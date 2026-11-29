@@ -3,10 +3,14 @@ import { COMMON_FLAGS } from '../../core/completions/shared-flags.js';
 import type {
   TaskAction,
   TaskCreateOptions,
+  TaskDoneOptions,
   TaskEditOptions,
+  TaskEvidenceOptions,
   TaskMoveOptions,
   TaskOptions,
+  TaskReadyOptions,
   TaskRemoveOptions,
+  TaskReopenOptions,
   TaskReorderOptions,
   TaskSplitOptions,
 } from '../../commands/task.js';
@@ -191,6 +195,64 @@ export function registerTaskCommand(
     await runTaskAction<TaskSplitOptions>(splitCmd, async (options) => {
       const { taskSplitCommand } = await import('../../commands/task.js');
       await taskSplitCommand(taskId, options);
+    });
+  });
+
+  const evidenceCmd = addSharedOrgTaskFlags(
+    task
+      .command('evidence <task-id>')
+      .description('Append verification evidence to a native Org task without changing its state')
+      .requiredOption('--result <result>', 'Evidence result: pass, fail, partial, or blocked')
+      .requiredOption('--body <text>', 'Verification evidence body')
+      .option('--summary <text>', 'Optional single-line evidence summary')
+      .option('--recorded-at <iso>', 'Optional ISO-8601 timestamp'),
+    hiddenStorePathOption
+  );
+  evidenceCmd.action(async (taskId: string) => {
+    await runTaskAction<TaskEvidenceOptions>(evidenceCmd, async (options) => {
+      const { taskEvidenceCommand } = await import('../../commands/task.js');
+      await taskEvidenceCommand(taskId, options);
+    });
+  });
+
+  const doneCmd = addSharedOrgTaskFlags(
+    task
+      .command('done <task-id>')
+      .description('Mark a native Org task DONE after verifying current evidence and dependencies'),
+    hiddenStorePathOption
+  );
+  doneCmd.action(async (taskId: string) => {
+    await runTaskAction<TaskDoneOptions>(doneCmd, async (options) => {
+      const { taskDoneCommand } = await import('../../commands/task.js');
+      await taskDoneCommand(taskId, options);
+    });
+  });
+
+  const reopenCmd = addSharedOrgTaskFlags(
+    task
+      .command('reopen <task-id>')
+      .description('Reopen a DONE Org task to TODO and record a reopened evidence entry')
+      .option('--reason <text>', 'Reason for reopening the task')
+      .option('--recorded-at <iso>', 'Optional ISO-8601 timestamp'),
+    hiddenStorePathOption
+  );
+  reopenCmd.action(async (taskId: string) => {
+    await runTaskAction<TaskReopenOptions>(reopenCmd, async (options) => {
+      const { taskReopenCommand } = await import('../../commands/task.js');
+      await taskReopenCommand(taskId, options);
+    });
+  });
+
+  const readyCmd = addSharedOrgTaskFlags(
+    task
+      .command('ready')
+      .description('Check whether all Org tasks are DONE with valid passing evidence'),
+    hiddenStorePathOption
+  );
+  readyCmd.action(async () => {
+    await runTaskAction<TaskReadyOptions>(readyCmd, async (options) => {
+      const { taskReadyCommand } = await import('../../commands/task.js');
+      await taskReadyCommand(options);
     });
   });
 }

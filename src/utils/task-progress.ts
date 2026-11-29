@@ -3,7 +3,8 @@ import path from 'path';
 import type { Artifact, SchemaYaml } from '../core/artifact-graph/index.js';
 import { resolveArtifactOutputPath, resolveArtifactOutputs, resolveSchema } from '../core/artifact-graph/index.js';
 import { resolveSchemaForChange } from './change-metadata.js';
-import { nextOrgTask, readOrgTasks } from '../core/parsers/org-tasks.js';
+import { nextOrgTask, parseOrgTasksDocument, readOrgTasks } from '../core/parsers/org-tasks.js';
+import { evaluateOrgTasksReadiness } from '../core/org-task-evidence.js';
 
 /**
  * A Markdown task line: a list item carrying a checkbox that holds at most one
@@ -321,6 +322,27 @@ export async function readOrgTaskProgress(changeDir: string, projectRoot: string
     sourcePath, missing: false, tasks,
     total: tasks.length, completed: tasks.filter((task) => task.state === 'DONE').length,
     next: nextOrgTask(tasks),
+  } as const;
+}
+
+export async function readOrgTasksReadiness(changeDir: string, projectRoot: string, schemaName: string) {
+  const artifact = findTrackedTasksArtifact(resolveSchema(schemaName, projectRoot));
+  if (!artifact || artifact.generates !== 'tasks.org') {
+    throw new Error('The Org workflow must track tasks.org');
+  }
+  const sourcePath = resolveArtifactOutputPath(changeDir, artifact.generates);
+  let content: string;
+  try {
+    content = await fs.readFile(sourcePath, 'utf-8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    return { sourcePath, missing: true } as const;
+  }
+  const doc = parseOrgTasksDocument(content, sourcePath);
+  return {
+    sourcePath,
+    missing: false,
+    readiness: evaluateOrgTasksReadiness(doc),
   } as const;
 }
 

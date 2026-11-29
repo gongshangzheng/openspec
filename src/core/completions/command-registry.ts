@@ -598,6 +598,95 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
           COMMON_FLAGS.store,
         ],
       },
+      {
+        name: 'evidence',
+        description: 'Append verification evidence to a native Org task without changing its state',
+        acceptsPositional: true,
+        positionals: [{ name: 'task-id' }],
+        flags: [
+          {
+            name: 'change',
+            description: 'Change name',
+            takesValue: true,
+          },
+          {
+            name: 'result',
+            description: 'Evidence result: pass, fail, partial, or blocked',
+            takesValue: true,
+            values: ['pass', 'fail', 'partial', 'blocked'],
+          },
+          {
+            name: 'body',
+            description: 'Verification evidence body',
+            takesValue: true,
+          },
+          {
+            name: 'summary',
+            description: 'Optional single-line evidence summary',
+            takesValue: true,
+          },
+          {
+            name: 'recorded-at',
+            description: 'Optional ISO-8601 timestamp',
+            takesValue: true,
+          },
+          COMMON_FLAGS.json,
+          COMMON_FLAGS.store,
+        ],
+      },
+      {
+        name: 'done',
+        description: 'Mark a native Org task DONE after verifying current evidence and dependencies',
+        acceptsPositional: true,
+        positionals: [{ name: 'task-id' }],
+        flags: [
+          {
+            name: 'change',
+            description: 'Change name',
+            takesValue: true,
+          },
+          COMMON_FLAGS.json,
+          COMMON_FLAGS.store,
+        ],
+      },
+      {
+        name: 'reopen',
+        description: 'Reopen a DONE Org task to TODO and record a reopened evidence entry',
+        acceptsPositional: true,
+        positionals: [{ name: 'task-id' }],
+        flags: [
+          {
+            name: 'change',
+            description: 'Change name',
+            takesValue: true,
+          },
+          {
+            name: 'reason',
+            description: 'Reason for reopening the task',
+            takesValue: true,
+          },
+          {
+            name: 'recorded-at',
+            description: 'Optional ISO-8601 timestamp',
+            takesValue: true,
+          },
+          COMMON_FLAGS.json,
+          COMMON_FLAGS.store,
+        ],
+      },
+      {
+        name: 'ready',
+        description: 'Check whether all Org tasks are DONE with valid passing evidence',
+        flags: [
+          {
+            name: 'change',
+            description: 'Change name',
+            takesValue: true,
+          },
+          COMMON_FLAGS.json,
+          COMMON_FLAGS.store,
+        ],
+      },
     ],
   },
   {

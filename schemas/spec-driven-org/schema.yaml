@@ -31,7 +31,10 @@ artifacts:
     description: Technical design and implementation trade-offs
     template: design.org
     instruction: |
-      Use the Org template to explain how the change works and why key choices were made. Reference the proposal for scope and the specs for behavior. Include risks, migration, and open questions only where they affect the change.
+      Use the Org template to explain how the change works and why key choices were made. Reference the proposal for scope and the specs for behavior.
+      Verify the repository's actual directory layout and existing conventions before proposing file placements; list concrete new or modified file paths and their responsibilities.
+      Document task dependencies, exclusive file ownership, and independent verification evidence for any parallelizable task groups, or state explicitly why tasks must execute serially.
+      Record risks, migration notes, and unconfirmed edge cases in Open Questions instead of expanding scope silently.
     requires: [proposal]
 
   - id: tasks
@@ -39,11 +42,17 @@ artifacts:
     description: Implementation tasks with verifiable outcomes
     template: tasks.org
     instruction: |
-      Use the Org template to break implementation into verifiable tasks ordered by dependency. Give each task a TODO heading with a short title, a unique TASK_ID property, a child description heading (** 描述), and a child acceptance criteria heading (** 验收标准). Do not use Markdown checkboxes.
+      Use the Org template to break implementation into semantic-level, evidence-verifiable tasks ordered by dependency. Each task should represent one verifiable outcome with concrete file paths, a short TODO heading, a unique TASK_ID property, a child description heading (** 描述), and a child acceptance criteria heading (** 验收标准).
+      Do not use Markdown checkboxes and do not nest TODO or DONE headings inside another task (group tasks under plain headings instead). Express hard prerequisites with :DEPENDS_ON: and record any parallel boundaries and exclusive file ownership in design.org.
+      Prefer `openspec task create`, `edit`, `remove`, `reorder`, `move`, and `split` (previewing structural changes with `--preview` and obtaining real user confirmation before applying) rather than hand-editing `tasks.org`.
     requires: [specs, design]
 
 apply:
   requires: [tasks]
   tracks: tasks.org
   instruction: |
-    Read the context files and work through pending Org tasks in order. Verify each task against its criteria before marking it DONE. Pause if a task is blocked or needs clarification.
+    Read the context files and work through pending Org tasks in document order using `openspec task list`, `openspec task show`, and `openspec task next`.
+    Verify each task against its `** 验收标准`, record structured evidence via `openspec task evidence <id> --change <name> --result pass|fail|partial|blocked --body "..."`, and only then run `openspec task done <id> --change <name>` (which requires matching `CRITERIA_SHA256` `pass` evidence and satisfied prerequisite dependencies).
+    Do not mark a task DONE if prerequisites remain unfinished or the task needs splitting; for scope edits, splits, or reorders, run the corresponding `openspec task` mutation with `--preview` and obtain real user confirmation before applying.
+    If a completed DONE task is overturned by the user or requires rework, run `openspec task reopen <id> --change <name> --reason "..."` to return it to TODO while preserving history, then re-verify, append fresh `pass` evidence, and mark DONE again.
+    Confirm all tasks pass `openspec task ready --change <name>` before handoff or archiving.

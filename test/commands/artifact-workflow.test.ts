@@ -777,6 +777,21 @@ rules:
     const tasksTemplate = await fs.readFile(templates.tasks.path, 'utf-8');
     expect(tasksTemplate).toContain('** 描述');
     expect(tasksTemplate).toContain('** 验收标准');
+    const designInstructions = await runJson(['instructions', 'design', '--change', 'org-change']);
+    expect(designInstructions.instruction).toContain('exclusive file ownership');
+    const tasksInstructions = await runJson(['instructions', 'tasks', '--change', 'org-change']);
+    expect(tasksInstructions.instruction).toContain('semantic-level');
+    expect(tasksInstructions.instruction).toContain('--preview');
+    await fs.writeFile(path.join(changeDir, 'design.org'), '* Context\nOrg design.\n');
+    await fs.writeFile(
+      path.join(changeDir, 'tasks.org'),
+      '* Group\n** TODO Item\n:PROPERTIES:\n:TASK_ID: 1.1\n:END:\n*** 描述\nDo\n*** 验收标准\nPass\n'
+    );
+    const applyInstructions = await runJson(['instructions', 'apply', '--change', 'org-change']);
+    expect(applyInstructions.instruction).toContain('openspec task evidence');
+    expect(applyInstructions.instruction).toContain('openspec task done');
+    expect(applyInstructions.instruction).toContain('openspec task reopen');
+    expect(applyInstructions.instruction).toContain('openspec task ready');
     const existing = await status('markdown-change');
     expect(existing.schemaName).toBe('spec-driven');
     expect(existing.artifactPaths).toEqual(before.artifactPaths);
