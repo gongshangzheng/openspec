@@ -383,7 +383,8 @@ ${SYNC_FALLBACK_SAFEGUARDS}
 - Operation guidance remains advisory; consider every entry and explain rejected advice
 - Keep runtime inputs, conflict analysis, CLI-derived values, and artifact rules separate
 - Artifact rules constrain only written specs
-- Never copy runtime input or artifact-rule text verbatim into output files`,
+- Never copy runtime input or artifact-rule text verbatim into output files
+- For native Org changes (\`spec-driven-org\` or custom \`.org\` forks), check \`openspec task ready --change "<name>" --json\`, honor the hard \`tasks.org\` evidence gate and native \`spec.org\` merge/retirement on archive, and never create \`tasks.md\``,
     license: 'MIT',
     compatibility: 'Requires openspec CLI.',
     metadata: { author: 'openspec', version: '1.0' },
@@ -752,6 +753,7 @@ ${SYNC_FALLBACK_SAFEGUARDS}
 - Operation guidance remains advisory; consider every entry and explain rejected advice
 - Keep runtime inputs, conflict analysis, CLI-derived values, and artifact rules separate
 - Artifact rules constrain only written specs
-- Never copy runtime input or artifact-rule text verbatim into output files`
+- Never copy runtime input or artifact-rule text verbatim into output files
+- For native Org changes (\`spec-driven-org\` or custom \`.org\` forks), check \`openspec task ready --change "<name>" --json\`, honor the hard \`tasks.org\` evidence gate and native \`spec.org\` merge/retirement on archive, and never create \`tasks.md\``
   };
 }

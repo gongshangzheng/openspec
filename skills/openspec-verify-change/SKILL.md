@@ -88,6 +88,7 @@ In both branches, never create the root as a side effect: do not run `openspec i
    - If `progress.remaining` is greater than 0:
      - Add CRITICAL issue for each listed incomplete task. If the remaining count exceeds the listed incomplete tasks, also report the incomplete checkboxes without descriptions and recommend adding descriptions and completing them. Do not infer completion from the listed tasks alone.
      - Recommendation: "Complete task: <description>" or "Mark as done if already implemented"
+   - **Org tracked tasks (`.org`)**: when the schema tracks `.org` tasks (`spec-driven-org` or custom `.org` forks), also run `openspec task ready --change "<name>" --json` to confirm every task in `tasks.org` is `DONE` with fresh `PASS` evidence (and never create a `tasks.md` projection); treat incomplete tasks or missing/stale evidence as CRITICAL issues with `openspec task evidence` / `openspec task done` recommendations
 
    **Spec Coverage**:
    - If status marks the spec artifact skipped by `skip_specs: true`, or the schema defines no spec artifact (no artifact whose `artifactPaths.<id>.outputPath` is under `specs/`), report the spec-dependent checks as not applicable.
@@ -211,6 +212,7 @@ In both branches, never create the root as a side effect: do not run `openspec i
 - **Coherence**: Look for glaring inconsistencies, don't nitpick style
 - **False Positives**: When uncertain, prefer SUGGESTION over WARNING, WARNING over CRITICAL
 - **Actionability**: Every issue must have a specific recommendation with file/line references where applicable
+- **Native Org artifacts (`.org`)**: For `spec-driven-org` or custom `.org` forks, inspect `specs/<capability-path>/spec.org` (`* ADDED/MODIFIED/REMOVED/RENAMED Requirements`, `** Requirement:`, `*** Scenario:`), `design.org`, and `tasks.org` (via `openspec task ready --change "<name>" --json`), and never create or require `tasks.md` or `spec.md` projections
 
 **Output Format**
 

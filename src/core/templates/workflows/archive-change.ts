@@ -122,6 +122,10 @@ ${PROJECT_ROOT_GUARD}
 
    **If \`totalTasks\` is zero:** Proceed without a task-related warning.
 
+   **Native Org task evidence gate (\`spec-driven-org\` or custom \`.org\` forks):**
+   - If the active schema tracks \`.org\` tasks (\`tasks.org\`), also run \`openspec task ready --change "<name>" --json\` with the same selected-root flags to check that every task is \`DONE\` with fresh, non-stale \`PASS\` evidence — never create or update a \`tasks.md\` projection
+   - Unlike Markdown task warnings, \`openspec archive\` enforces a hard Org evidence gate: unverified or stale \`tasks.org\` entries block archiving even when \`-y\` / \`--yes\` is passed; only explicit \`--no-validate\` bypasses the gate with a warning
+
 4. **Assess delta spec sync state**
 
    **Check the archive target first:** Record the target name as \`<target-name>\`: use the change name as-is when it already starts with a \`YYYY-MM-DD-\` prefix; otherwise prepend the current date as \`YYYY-MM-DD-<change-name>\`. Never stack a second date (same rule as \`openspec archive\`).
@@ -188,6 +192,8 @@ ${PROJECT_ROOT_GUARD}
 
 5. **Perform the archive**
 
+   For native Org schemas (\`spec-driven-org\` or custom \`.org\` forks), running \`openspec archive "<name>"\` enforces the \`tasks.org\` evidence gate, merges or retires native \`<planningHome.root>/openspec/specs/<capability-path>/spec.org\` specs idempotently (respecting \`retire_capabilities: true\`), and archives \`changeRoot\` without creating \`tasks.md\`.
+
    Create an \`archive\` directory under \`planningHome.changesDir\` if it doesn't exist:
    \`\`\`bash
    mkdir -p "<planningHome.changesDir>/archive"
@@ -239,7 +245,8 @@ ${SYNC_FALLBACK_SAFEGUARDS}
 - Consider every guidance entry and explain any inapplicable or conflicting advice
 - Existing CLI checks, resolved paths, prompts, and command contracts are unchanged
 - Artifact rules constrain only the specs being written and are never operation guidance
-- Never copy runtime context, operation guidance, or artifact-rule text verbatim into output files`,
+- Never copy runtime context, operation guidance, or artifact-rule text verbatim into output files
+- For native Org schemas (\`spec-driven-org\` or custom \`.org\` forks), check \`openspec task ready --change "<name>" --json\`, honor the hard Org evidence gate (\`-y\` does not bypass; only explicit \`--no-validate\` bypasses with a warning), sync/retire native \`spec.org\` specs, and never create \`tasks.md\``,
     license: 'MIT',
     compatibility: 'Requires openspec CLI.',
     metadata: { author: 'openspec', version: '1.0' },
@@ -341,6 +348,10 @@ ${PROJECT_ROOT_GUARD}
 
    **If \`totalTasks\` is zero:** Proceed without a task-related warning.
 
+   **Native Org task evidence gate (\`spec-driven-org\` or custom \`.org\` forks):**
+   - If the active schema tracks \`.org\` tasks (\`tasks.org\`), also run \`openspec task ready --change "<name>" --json\` with the same selected-root flags to check that every task is \`DONE\` with fresh, non-stale \`PASS\` evidence — never create or update a \`tasks.md\` projection
+   - Unlike Markdown task warnings, \`openspec archive\` enforces a hard Org evidence gate: unverified or stale \`tasks.org\` entries block archiving even when \`-y\` / \`--yes\` is passed; only explicit \`--no-validate\` bypasses the gate with a warning
+
 4. **Assess delta spec sync state**
 
    **Check the archive target first:** Record the target name as \`<target-name>\`: use the change name as-is when it already starts with a \`YYYY-MM-DD-\` prefix; otherwise prepend the current date as \`YYYY-MM-DD-<change-name>\`. Never stack a second date (same rule as \`openspec archive\`).
@@ -406,6 +417,8 @@ ${PROJECT_ROOT_GUARD}
    If the sync failed, or any capability does not match, report what differs and stop — do not archive. Nothing has moved and \`changeRoot\` is intact, so the user can fix the mismatch or re-run the sync and start the archive again.
 
 5. **Perform the archive**
+
+   For native Org schemas (\`spec-driven-org\` or custom \`.org\` forks), running \`openspec archive "<name>"\` enforces the \`tasks.org\` evidence gate, merges or retires native \`<planningHome.root>/openspec/specs/<capability-path>/spec.org\` specs idempotently (respecting \`retire_capabilities: true\`), and archives \`changeRoot\` without creating \`tasks.md\`.
 
    Create an \`archive\` directory under \`planningHome.changesDir\` if it doesn't exist:
    \`\`\`bash
@@ -505,6 +518,7 @@ ${SYNC_FALLBACK_SAFEGUARDS}
 - Consider every guidance entry and explain any inapplicable or conflicting advice
 - Existing CLI checks, resolved paths, prompts, and command contracts are unchanged
 - Artifact rules constrain only the specs being written and are never operation guidance
-- Never copy runtime context, operation guidance, or artifact-rule text verbatim into output files`
+- Never copy runtime context, operation guidance, or artifact-rule text verbatim into output files
+- For native Org schemas (\`spec-driven-org\` or custom \`.org\` forks), check \`openspec task ready --change "<name>" --json\`, honor the hard Org evidence gate (\`-y\` does not bypass; only explicit \`--no-validate\` bypasses with a warning), sync/retire native \`spec.org\` specs, and never create \`tasks.md\``
   };
 }

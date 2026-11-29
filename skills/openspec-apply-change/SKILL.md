@@ -42,7 +42,7 @@ In both branches, never create the root as a side effect: do not run `openspec i
    openspec status --change "<name>" --json
    ```
    Parse the JSON to understand:
-   - `schemaName`: The workflow being used (e.g., "spec-driven")
+   - `schemaName`: The workflow being used (e.g., "spec-driven", "spec-driven-org", or a custom fork)
    - `planningHome`, `changeRoot`, and `actionContext`: planning scope and edit constraints
    - Which artifact contains the tasks (typically "tasks" for spec-driven, check status for others)
 
@@ -88,6 +88,7 @@ In both branches, never create the root as a side effect: do not run `openspec i
    Read every file path listed under `contextFiles` from the apply instructions output.
    The files depend on the schema being used:
    - **spec-driven**: proposal, specs, design, tasks
+   - **Org schemas (`spec-driven-org` or custom `.org` forks)**: native `.org` artifacts (`proposal.org`, `specs/<capability-path>/spec.org`, `design.org`, `tasks.org`) returned in `contextFiles` — never create or maintain a `tasks.md` projection
    - Other schemas: follow the contextFiles from CLI output
 
    Do not copy `context` or `operationGuidance` verbatim into implementation
@@ -107,8 +108,13 @@ In both branches, never create the root as a side effect: do not run `openspec i
    - Show which task is being worked on
    - Make the code changes required
    - Keep changes minimal and focused
-   - Before editing, confirm the checkbox at the returned `sourcePath` and `line` still matches the task description; if it does not, rerun the apply instructions and use the refreshed location
-   - Mark the task complete at its returned `sourcePath` and `line`: `- [ ]` → `- [x]`
+   - **Markdown tracked tasks (`.md`)**:
+     - Before editing, confirm the checkbox at the returned `sourcePath` and `line` still matches the task description; if it does not, rerun the apply instructions and use the refreshed location
+     - Mark the task complete at its returned `sourcePath` and `line`: `- [ ]` → `- [x]`
+   - **Org tracked tasks (`.org`, e.g., `tasks.org` from `spec-driven-org` or custom `.org` forks)**:
+     - Inspect and navigate tasks with `openspec task list --change "<name>"`, `openspec task show <id> --change "<name>"`, and `openspec task next --change "<name>"`
+     - Record verification evidence first via `openspec task evidence <id> --change "<name>" --result pass --body "..."`, then mark complete via `openspec task done <id> --change "<name>"` (or `openspec task reopen <id> --change "<name>"` if follow-up work is needed)
+     - Verify archive readiness with `openspec task ready --change "<name>"` and never create a `tasks.md` projection
    - Rerun the apply instructions and confirm that task is now done and progress changed
    - Continue to next task
 
@@ -188,9 +194,9 @@ What would you like to do?
 - Update task checkbox immediately after completing each task
 - Pause on errors, blockers, or unclear requirements - don't guess
 - When a task needs work beyond what the spec describes, surface the added scope and pause - never silently narrow, defer, or simplify away specified behavior
-- Only mark a task `- [x]` when its specified behavior is fully implemented, not when it is partially done or deferred
+- Only mark a task `- [x]` (or `openspec task done` for `.org` tasks) when its specified behavior is fully implemented and verified, not when it is partially done or deferred
 - Use contextFiles from CLI output, don't assume specific file names
-- Use each task's sourcePath and line to update its exact checkbox
+- Use each Markdown task's sourcePath and line to update its exact checkbox; for Org schemas (`spec-driven-org` or custom `.org` forks), update `tasks.org` through `openspec task` (`list`/`show`/`next`/`evidence`/`done`/`reopen`/`ready`) rather than Markdown checkboxes or generating `tasks.md`
 - Do not use context or operation guidance as proof that a task is complete
 - Apply relevant project context; report conflicts with controlling workflow inputs
 - Consider every guidance entry; explain any inapplicable or conflicting advice

@@ -5,23 +5,66 @@ import { formatLocalDate } from './date.js';
 import { readProjectConfig } from '../core/project-config.js';
 import { isKebabId } from '../core/id.js';
 import { resolveSchema } from '../core/artifact-graph/resolver.js';
+import type { SchemaYaml } from '../core/artifact-graph/types.js';
 import { isSpecsArtifactPath } from '../core/artifact-graph/outputs.js';
 import type { ChangeMetadata } from '../core/change-metadata/index.js';
 
 const DEFAULT_SCHEMA = 'spec-driven';
 
-function formatForSchema(schema?: string): 'markdown' | 'org' {
-  return schema?.replace(/\.ya?ml$/, '') === 'spec-driven-org' ? 'org' : 'markdown';
+export class MixedSchemaArtifactFormatError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'MixedSchemaArtifactFormatError';
+  }
+}
+
+export function classifySchemaArtifactFormat(schema: SchemaYaml): 'markdown' | 'org' {
+  const candidates = [
+    ...schema.artifacts.map((artifact) => artifact.generates),
+    ...(schema.apply?.tracks ? [schema.apply.tracks] : []),
+  ];
+  let hasOrg = false;
+  let hasMarkdown = false;
+
+  for (const candidate of candidates) {
+    const normalized = candidate.trim().toLowerCase();
+    if (normalized.endsWith('.org')) hasOrg = true;
+    else if (normalized.endsWith('.md')) hasMarkdown = true;
+  }
+
+  if (hasOrg && hasMarkdown) {
+    throw new MixedSchemaArtifactFormatError(
+      `Schema '${schema.name}' mixes Markdown (.md) and Org (.org) artifact outputs, which is not supported.`
+    );
+  }
+
+  return hasOrg ? 'org' : 'markdown';
+}
+
+export function resolveSchemaArtifactFormat(
+  schemaName: string | undefined,
+  projectRoot: string
+): 'markdown' | 'org' {
+  if (!schemaName) {
+    return 'markdown';
+  }
+  let schema: SchemaYaml;
+  try {
+    schema = resolveSchema(schemaName, projectRoot);
+  } catch {
+    return 'markdown';
+  }
+  return classifySchemaArtifactFormat(schema);
 }
 
 export function mainSpecFormat(projectRoot: string): 'markdown' | 'org' {
-  return formatForSchema(readProjectConfig(projectRoot)?.schema);
+  return resolveSchemaArtifactFormat(readProjectConfig(projectRoot)?.schema, projectRoot);
 }
 
 export function changeArtifactFormat(projectRoot: string, changeDir: string): 'markdown' | 'org' {
   // A linked change directory is its own trust root, like its proposal.
   FileSystemUtils.assertPathWithin(changeDir, path.join(changeDir, METADATA_FILENAME));
-  return formatForSchema(resolveSchemaForChange(changeDir, undefined, projectRoot));
+  return resolveSchemaArtifactFormat(resolveSchemaForChange(changeDir, undefined, projectRoot), projectRoot);
 }
 
 export function specFilenameFor(format: 'markdown' | 'org'): 'spec.md' | 'spec.org' {

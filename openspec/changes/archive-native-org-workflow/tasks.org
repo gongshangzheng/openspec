@@ -1,0 +1,70 @@
+* DONE 泛化 Org schema 识别并拒绝混用格式的自定义 schema
+:PROPERTIES:
+:TASK_ID: 1.1
+:END:
+在 `src/utils/change-utils.ts` 实现基于已解析 schema 声明产物（`.org`/`.md`）的格式判定 `classifySchemaArtifactFormat` 与 `resolveSchemaArtifactFormat`，替换 `src/utils/task-progress.ts`、`src/commands/workflow/instructions.ts` 与 `src/commands/task.ts` 中全部字面量 `spec-driven-org` 判定，统一支持通过 `openspec schema fork spec-driven-org` 派生的自定义 Org schema，并显式报错拒绝混用 `.md` 与 `.org` 产物的自定义 schema。
+** 验收标准
+`test/core/org-schema-resolution.test.ts`、`test/commands/artifact-workflow.test.ts` 与 `test/commands/org-task-evidence.test.ts` 验证通过 `openspec schema fork spec-driven-org` 派生的自定义 Org schema 在 `new change`、`status`、`instructions`、`list`、`validate`、`task` 与 `sync` 上全链路一致生效，混用 `.md`/`.org` 的自定义 schema 明确报错拒绝，既有 Markdown 行为无回归。
+
+** 验收结果
+*** [PASS] 2026-11-29T10:02:07.987Z Org schema 泛化识别与混用格式拒绝通过单测与 CLI 集成测试
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 7da1e93b29796e0cf560a34a7f835e29a7e6571127b1869af0538d4b0636f0a2
+:RECORDED_AT: 2026-11-29T10:02:07.987Z
+:END:
+在 src/utils/change-utils.ts 新增 classifySchemaArtifactFormat 与 resolveSchemaArtifactFormat，清除 task-progress.ts、instructions.ts 与 task.ts 中全部字面量 spec-driven-org 判定；node build.js、./node_modules/.bin/eslint src/ 与 ./node_modules/.bin/vitest run test/core/org-schema-resolution.test.ts test/commands/artifact-workflow.test.ts test/commands/org-task-evidence.test.ts（3 文件 92/92 通过）均通过，覆盖 schema fork 派生 Org 工作流全链路与混用 .md/.org 拒绝。
+* DONE 在 openspec archive 接入 Org 证据门禁与原生规格合入
+:PROPERTIES:
+:TASK_ID: 1.2
+:END:
+扩展 `src/core/archive.ts`（并按需调整 `src/utils/spec-discovery.ts` 与 `src/core/validation/validator.ts` 调用），使 Org 变更归档接入 `readOrgTasksReadiness` 默认硬门禁（`-y` 不绕过，仅显式 `--no-validate` 经确认后告警跳过）、Org `proposal.org`/`specs/**/spec.org` 校验、跨格式写入拦截以及复用于 `specs-apply.ts`/`specs-apply-org.ts` 的保真更新与退场事务。
+** 验收标准
+`test/commands/archive-org.test.ts` 与 `test/core/archive.test.ts` 使用真实 CLI 验证 Org 变更证据就绪归档、先 `sync` 后 `archive` 幂等与冲突拦截、未就绪/失效证据即使传 `-y` 仍零改写阻断、`--no-validate` 告警绕过边界、跨格式拒绝、`retire_capabilities: true` 退场以及既有 Markdown 归档回归全量通过。
+
+** 验收结果
+*** [PASS] 2026-11-29T10:08:41.217Z Org archive gate, spec.org merge/retirement, and Markdown archive regression pass (312/312)
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: c7a6a35afb41539c2914bd56e400ac1d2bbec8d98d4d5fa68a09c0205ab115cb
+:RECORDED_AT: 2026-11-29T10:08:41.217Z
+:END:
+Built with `node build.js`, linted with `./node_modules/.bin/eslint src/` (0 errors), and ran `./node_modules/.bin/vitest run test/commands/archive-org.test.ts test/core/archive.test.ts test/core/specs-apply.test.ts`: 3/3 test files passed, 312/312 tests passed (archive-org 3/3, archive 305/305, specs-apply 4/4).
+* DONE 对齐共享 workflow skills 与 OPSX 命令模板并刷新校验哈希
+:PROPERTIES:
+:TASK_ID: 1.3
+:END:
+更新 `src/core/templates/workflows/` 中 `apply-change`、`propose`、`update-change`、`verify-change`、`sync-specs`、`archive-change` 及 `continue-change`、`ff-change`、`bulk-archive-change` 的任务与同步归档指引，使其按选定 schema 分流到 `openspec task`、`openspec sync` 与基于证据的 `openspec archive`，运行 `scripts/generate-skillssh.mjs` 与 `scripts/regen-parity-hashes.mjs` 刷新 `skills/` 与一致性校验哈希。
+** 验收标准
+`test/core/templates/workflow-org-routing.test.ts`、`test/core/templates/skill-templates-parity.test.ts`、`test/core/templates/` 与 `test/skills-docs-claims.test.ts` 验证生成的 skills 与 OPSX 模板同时包含 Markdown 复选框分支与 Org `openspec task`/`openspec sync`/证据门禁归档指引且哈希一致，`node build.js`、`./node_modules/.bin/eslint src/` 与四种壳层补全生成通过。
+
+** 验收结果
+*** [PASS] 2026-11-29T10:17:05.062Z Workflow templates, parity hashes, skills, docs-claims, and completions pass (361/361)
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: acb7abe576d9c7f3bf1d5c09c01dee9113b8a8cdc34afed75afd42048b699b73
+:RECORDED_AT: 2026-11-29T10:17:05.062Z
+:END:
+Updated Skill and OPSX Command templates across all 9 workflows (`apply-change`, `propose`, `update-change`, `verify-change`, `sync-specs`, `archive-change`, `continue-change`, `ff-change`, `bulk-archive-change`), regenerated 13 skills via `node scripts/generate-skillssh.mjs`, updated 27 parity hashes via `node scripts/regen-parity-hashes.mjs`, and added `test/core/templates/workflow-org-routing.test.ts`. Verified `node build.js`, `./node_modules/.bin/eslint src/` (0 errors), `./node_modules/.bin/vitest run test/core/templates/ test/skills-docs-claims.test.ts test/apply-docs-claims.test.ts` (25/25 files, 361/361 tests passed), and `node bin/openspec.js completion generate {bash,zsh,fish,powershell}` (all exit 0).
+* DONE 在 Windows 和 Unix 验证完整 Org 生命周期与派生 schema 端到端旅程
+:PROPERTIES:
+:TASK_ID: 1.4
+:END:
+新增 `test/cli-e2e/org-archive-lifecycle.test.ts`，并经由 `.github/workflows/ci.yml` 矩阵在 Windows、macOS 与 Linux 上验证派生 Org schema 从脚手架、任务编辑与证据门禁、先 `sync` 后 `archive`（含已应用 delta 与冲突拦截）到归档收口的完整端到端生命周期。
+** 验收标准
+保留 Windows 与 Unix CI 实测记录：覆盖 `openspec schema fork spec-driven-org` 派生 schema、子目录与 `--store`、CRLF+BOM、`task create/edit/evidence/done/reopen/ready`、先 `sync` 后 `archive`（幂等与冲突场景）、证据门禁阻断与 `--no-validate` 边界、Markdown 完整回归及零 `tasks.md` 投影。
+** 验收结果
+*** [PARTIAL] 2026-11-29T10:26:56.597Z macOS local E2E and full regression pass (270/270 runnable test files); Windows/Unix CI pending
+:PROPERTIES:
+:RESULT: partial
+:CRITERIA_SHA256: a73ea5f8fbe3edcc881ecb2fb5b52c962b86530b21938ecdf6401676c3e47eba
+:RECORDED_AT: 2026-11-29T10:26:56.597Z
+:END:
+Created `test/cli-e2e/org-archive-lifecycle.test.ts` (3/3 tests passing: custom-org fork from nested cwd + --store with CRLF+BOM, task create/edit/evidence/done/reopen/ready, archive blocked without valid DONE+evidence, --no-validate -y bypass warning, sync-then-archive idempotency, MODIFIED scenario-loss abort, retire_capabilities: true retirement, Markdown regression). Local verification on macOS: `node build.js` OK, `./node_modules/.bin/eslint src/` 0 errors, `node bin/openspec.js validate archive-native-org-workflow --strict` OK, `git diff --check` clean, all 4 completion generators (`bash`, `zsh`, `fish`, `powershell`) exit 0, full `./node_modules/.bin/vitest run` 265 passed + 1 skipped + 5 sandbox-restricted failed (6556 passed, 36 skipped / 6621), and unsandboxed rerun of the 5 sandbox-restricted files (`test/binary-installer.test.ts`, `test/package-install-scripts.test.ts`, `test/website-preview.test.ts`, `test/commands/config-edit.test.ts`, `test/core/version-check.test.ts`) passed 5/5 (150/150 tests). Pending: remote GitHub Actions cross-platform CI matrix (`windows-latest`, `ubuntu-latest`, `macos-latest`) to close out Task 1.4 as DONE.
+*** [PASS] 2026-11-29T10:52:21.328Z PR #5 and GitHub Actions CI Run #46253209929 passed across Windows, Linux, and macOS matrix
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: a73ea5f8fbe3edcc881ecb2fb5b52c962b86530b21938ecdf6401676c3e47eba
+:RECORDED_AT: 2026-11-29T10:52:21.328Z
+:END:
+PR: https://github.com/gongshangzheng/openspec-org/pull/5 (branch feat/archive-native-org-workflow, commit 2fc69417). GitHub Actions CI Run 46253209929 (https://github.com/gongshangzheng/openspec-org/actions/runs/46253209929) completed with conclusion=success across all active cross-platform matrix jobs: Detect changes (success), Upgrade from releases (ubuntu-latest: success, windows-latest: success), Test (macos-bash: success, windows-pwsh: success, linux-bash-node22: success, linux-bash-node24: success, linux-bash: success), and Lint & Type Check (success). Local macOS verification also passed: node build.js, eslint src/ (0 errors), openspec validate archive-native-org-workflow --strict, git diff --check, 4 shell completion generators (bash/zsh/fish/powershell), test/cli-e2e/org-archive-lifecycle.test.ts (3/3), and full Vitest suite (265 sandbox + 5 unsandboxed rerun = 270/270 runnable files passed; 1 pre-existing skipped).
