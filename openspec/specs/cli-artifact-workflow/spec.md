@@ -420,6 +420,13 @@ OpenSpec SHALL offer a built-in `spec-driven-org` workflow selectable by existin
 - **THEN** the CLI preserves the full capability path and resolves the delta inside the change root using native filesystem paths
 - **AND** the same artifact and dependency states are reported for an equivalent project on macOS or Linux
 
+#### Scenario: Org schema 提供撰写与执行工作流指引
+
+- **GIVEN** 规划目录使用 `spec-driven-org`
+- **WHEN** 用户请求 `design`、`tasks` 或 `apply` 指令
+- **THEN** `design` 与 `tasks` 指令明确说明文件落点、可并行任务归属边界与语义级原子化任务拆解要求
+- **AND** `apply` 指令说明通过 `openspec task` 推进任务、追加证据与标 `DONE` 前置校验、结构变更预览确认以及推翻 `DONE` 后的 `reopen` 回退闭环
+
 ### Requirement: Org apply 指令使用原生任务
 
 Org change 的 apply 指令 SHALL 从 schema 追踪的 `tasks.org` 返回任务和进度，并按与任务查询相同的规则报告下一项。任务进度和规划制品是否齐全是不同的状态。
