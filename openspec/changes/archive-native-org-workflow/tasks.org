@@ -46,7 +46,7 @@ Built with `node build.js`, linted with `./node_modules/.bin/eslint src/` (0 err
 :RECORDED_AT: 2026-11-29T10:17:05.062Z
 :END:
 Updated Skill and OPSX Command templates across all 9 workflows (`apply-change`, `propose`, `update-change`, `verify-change`, `sync-specs`, `archive-change`, `continue-change`, `ff-change`, `bulk-archive-change`), regenerated 13 skills via `node scripts/generate-skillssh.mjs`, updated 27 parity hashes via `node scripts/regen-parity-hashes.mjs`, and added `test/core/templates/workflow-org-routing.test.ts`. Verified `node build.js`, `./node_modules/.bin/eslint src/` (0 errors), `./node_modules/.bin/vitest run test/core/templates/ test/skills-docs-claims.test.ts test/apply-docs-claims.test.ts` (25/25 files, 361/361 tests passed), and `node bin/openspec.js completion generate {bash,zsh,fish,powershell}` (all exit 0).
-* TODO 在 Windows 和 Unix 验证完整 Org 生命周期与派生 schema 端到端旅程
+* DONE 在 Windows 和 Unix 验证完整 Org 生命周期与派生 schema 端到端旅程
 :PROPERTIES:
 :TASK_ID: 1.4
 :END:
@@ -61,3 +61,10 @@ Updated Skill and OPSX Command templates across all 9 workflows (`apply-change`,
 :RECORDED_AT: 2026-11-29T10:26:56.597Z
 :END:
 Created `test/cli-e2e/org-archive-lifecycle.test.ts` (3/3 tests passing: custom-org fork from nested cwd + --store with CRLF+BOM, task create/edit/evidence/done/reopen/ready, archive blocked without valid DONE+evidence, --no-validate -y bypass warning, sync-then-archive idempotency, MODIFIED scenario-loss abort, retire_capabilities: true retirement, Markdown regression). Local verification on macOS: `node build.js` OK, `./node_modules/.bin/eslint src/` 0 errors, `node bin/openspec.js validate archive-native-org-workflow --strict` OK, `git diff --check` clean, all 4 completion generators (`bash`, `zsh`, `fish`, `powershell`) exit 0, full `./node_modules/.bin/vitest run` 265 passed + 1 skipped + 5 sandbox-restricted failed (6556 passed, 36 skipped / 6621), and unsandboxed rerun of the 5 sandbox-restricted files (`test/binary-installer.test.ts`, `test/package-install-scripts.test.ts`, `test/website-preview.test.ts`, `test/commands/config-edit.test.ts`, `test/core/version-check.test.ts`) passed 5/5 (150/150 tests). Pending: remote GitHub Actions cross-platform CI matrix (`windows-latest`, `ubuntu-latest`, `macos-latest`) to close out Task 1.4 as DONE.
+*** [PASS] 2026-11-29T10:52:21.328Z PR #5 and GitHub Actions CI Run #46253209929 passed across Windows, Linux, and macOS matrix
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: a73ea5f8fbe3edcc881ecb2fb5b52c962b86530b21938ecdf6401676c3e47eba
+:RECORDED_AT: 2026-11-29T10:52:21.328Z
+:END:
+PR: https://github.com/gongshangzheng/openspec-org/pull/5 (branch feat/archive-native-org-workflow, commit 2fc69417). GitHub Actions CI Run 46253209929 (https://github.com/gongshangzheng/openspec-org/actions/runs/46253209929) completed with conclusion=success across all active cross-platform matrix jobs: Detect changes (success), Upgrade from releases (ubuntu-latest: success, windows-latest: success), Test (macos-bash: success, windows-pwsh: success, linux-bash-node22: success, linux-bash-node24: success, linux-bash: success), and Lint & Type Check (success). Local macOS verification also passed: node build.js, eslint src/ (0 errors), openspec validate archive-native-org-workflow --strict, git diff --check, 4 shell completion generators (bash/zsh/fish/powershell), test/cli-e2e/org-archive-lifecycle.test.ts (3/3), and full Vitest suite (265 sandbox + 5 unsandboxed rerun = 270/270 runnable files passed; 1 pre-existing skipped).
