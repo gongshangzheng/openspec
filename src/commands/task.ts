@@ -7,9 +7,10 @@ import {
   type ResolvedOpenSpecRoot,
 } from '../core/root-selection.js';
 import { resolveSchemaForChange } from '../utils/change-metadata.js';
-import { readOrgTaskProgress } from '../utils/task-progress.js';
+import { readOrgTaskProgress, readOrgTasksReadiness } from '../utils/task-progress.js';
 import { resolveArtifactOutputPath, resolveSchema } from '../core/artifact-graph/index.js';
 import type { OrgTask, OrgTaskNext } from '../core/parsers/org-tasks.js';
+import type { OrgTaskWritableEvidenceResult } from '../core/org-task-evidence.js';
 import {
   OrgTaskEditError,
   applyOrgTaskMutation,
@@ -75,6 +76,29 @@ export interface TaskMoveOptions extends TaskMutationBaseOptions {
 export interface TaskSplitOptions extends TaskMutationBaseOptions {
   into?: string[];
 }
+
+export interface TaskDirectMutationOptions {
+  change: string;
+  json?: boolean;
+  store?: string;
+  storePath?: string;
+}
+
+export interface TaskEvidenceOptions extends TaskDirectMutationOptions {
+  result: string;
+  body: string;
+  summary?: string;
+  recordedAt?: string;
+}
+
+export type TaskDoneOptions = TaskDirectMutationOptions;
+
+export interface TaskReopenOptions extends TaskDirectMutationOptions {
+  reason?: string;
+  recordedAt?: string;
+}
+
+export type TaskReadyOptions = TaskDirectMutationOptions;
 
 const sections = ['description', 'criteria', 'evidence', 'custom'] as const;
 
@@ -346,7 +370,8 @@ export async function taskMutateCommand(
           change,
           operation: result.operation,
           preview: false,
-          applied: true,
+          applied: result.applied,
+          changed: result.changed,
           snapshotHash: result.snapshotHash,
           previewHash: result.previewHash,
           summary: result.summary,
@@ -432,6 +457,81 @@ export async function taskSplitCommand(taskId: string, options: TaskSplitOptions
     },
     options
   );
+}
+
+export async function taskEvidenceCommand(
+  taskId: string,
+  options: TaskEvidenceOptions
+): Promise<void> {
+  await taskMutateCommand(
+    {
+      type: 'evidence',
+      taskId,
+      result: options.result as OrgTaskWritableEvidenceResult,
+      body: options.body,
+      ...(options.summary !== undefined ? { summary: options.summary } : {}),
+      ...(options.recordedAt !== undefined ? { recordedAt: options.recordedAt } : {}),
+    },
+    options
+  );
+}
+
+export async function taskDoneCommand(taskId: string, options: TaskDoneOptions): Promise<void> {
+  await taskMutateCommand({ type: 'done', taskId }, options);
+}
+
+export async function taskReopenCommand(
+  taskId: string,
+  options: TaskReopenOptions
+): Promise<void> {
+  await taskMutateCommand(
+    {
+      type: 'reopen',
+      taskId,
+      ...(options.reason !== undefined ? { reason: options.reason } : {}),
+      ...(options.recordedAt !== undefined ? { recordedAt: options.recordedAt } : {}),
+    },
+    options
+  );
+}
+
+export async function taskReadyCommand(options: TaskReadyOptions): Promise<void> {
+  const context = await resolveOrgTaskContext(options);
+  if (!context) return;
+  const { root, change, changeDir } = context;
+  const readinessResult = await readOrgTasksReadiness(changeDir, root.path, 'spec-driven-org');
+  if (readinessResult.missing) {
+    throw new Error(`Missing Org tasks file: ${readinessResult.sourcePath}`);
+  }
+
+  const { sourcePath, readiness } = readinessResult;
+  const rootOutput = options.json ? { root: toRootOutput(root) } : {};
+
+  if (options.json) {
+    console.log(
+      JSON.stringify(
+        {
+          change,
+          sourcePath,
+          ...readiness,
+          ...rootOutput,
+        },
+        null,
+        2
+      )
+    );
+  } else {
+    console.log(
+      `Ready: ${readiness.ready ? 'yes' : 'no'} (${readiness.verifiedDoneCount}/${readiness.total} verified DONE; raw DONE: ${readiness.doneCount})`
+    );
+    for (const issue of readiness.issues) {
+      console.log(`- [${issue.code}] ${issue.message}`);
+    }
+  }
+
+  if (!readiness.ready) {
+    process.exitCode = 1;
+  }
 }
 
 export async function taskCommand(

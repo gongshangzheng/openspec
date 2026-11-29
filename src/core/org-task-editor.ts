@@ -15,6 +15,13 @@ import {
   type OrgTaskStructure,
   type OrgTasksDocument,
 } from './parsers/org-tasks.js';
+import {
+  computeCriteriaSha256,
+  evaluateOrgTasksReadiness,
+  isOrgTaskWritableEvidenceResult,
+  type OrgTaskEvidenceResult,
+  type OrgTaskWritableEvidenceResult,
+} from './org-task-evidence.js';
 import type { StoreDiagnostic } from './store/errors.js';
 
 export class OrgTaskEditError extends Error {
@@ -97,13 +104,37 @@ export interface SplitOrgTaskMutation {
   parts: SplitOrgTaskPart[];
 }
 
+export interface RecordOrgTaskEvidenceMutation {
+  type: 'evidence';
+  taskId: string;
+  result: OrgTaskWritableEvidenceResult;
+  body: string;
+  summary?: string;
+  recordedAt?: string;
+}
+
+export interface MarkOrgTaskDoneMutation {
+  type: 'done';
+  taskId: string;
+}
+
+export interface ReopenOrgTaskMutation {
+  type: 'reopen';
+  taskId: string;
+  reason?: string;
+  recordedAt?: string;
+}
+
 export type OrgTaskMutation =
   | CreateOrgTaskMutation
   | EditOrgTaskMutation
   | RemoveOrgTaskMutation
   | ReorderOrgTasksMutation
   | MoveOrgTaskMutation
-  | SplitOrgTaskMutation;
+  | SplitOrgTaskMutation
+  | RecordOrgTaskEvidenceMutation
+  | MarkOrgTaskDoneMutation
+  | ReopenOrgTaskMutation;
 
 export interface OrgTaskMutationPlan {
   operation: OrgTaskMutation['type'];
@@ -112,6 +143,7 @@ export interface OrgTaskMutationPlan {
   nextContent: string;
   summary: string;
   preview: string;
+  changed: boolean;
   details: Record<string, unknown>;
 }
 
@@ -136,7 +168,12 @@ const RESERVED_SECTION_TITLES = new Set([
 ]);
 
 export function isStructuralOrgMutation(operation: OrgTaskMutation['type']): boolean {
-  return operation !== 'edit';
+  return (
+    operation !== 'edit' &&
+    operation !== 'evidence' &&
+    operation !== 'done' &&
+    operation !== 'reopen'
+  );
 }
 
 export function computeSnapshotHash(content: string): string {
@@ -224,6 +261,33 @@ function normalizeMutation(mutation: OrgTaskMutation): OrgTaskMutation {
           ...(part.criteria !== undefined ? { criteria: part.criteria } : {}),
           ...(part.dependsOn !== undefined ? { dependsOn: normalizeIds(part.dependsOn) } : {}),
         })),
+      };
+    case 'evidence':
+      return {
+        type: 'evidence',
+        taskId: mutation.taskId.trim(),
+        result: mutation.result,
+        body: mutation.body,
+        ...(mutation.summary !== undefined ? { summary: mutation.summary.trim() } : {}),
+        recordedAt:
+          mutation.recordedAt !== undefined
+            ? mutation.recordedAt.trim()
+            : new Date().toISOString(),
+      };
+    case 'done':
+      return {
+        type: 'done',
+        taskId: mutation.taskId.trim(),
+      };
+    case 'reopen':
+      return {
+        type: 'reopen',
+        taskId: mutation.taskId.trim(),
+        ...(mutation.reason !== undefined ? { reason: mutation.reason } : {}),
+        recordedAt:
+          mutation.recordedAt !== undefined
+            ? mutation.recordedAt.trim()
+            : new Date().toISOString(),
       };
   }
 }
@@ -1140,6 +1204,285 @@ function applySplit(
   };
 }
 
+function validateIsoTimestamp(value: string): string {
+  if (!value || /[\r\n]/.test(value) || Number.isNaN(Date.parse(value))) {
+    throw new OrgTaskEditError(
+      `Invalid timestamp '${value}': expected an ISO-8601 date-time string.`,
+      'invalid_recorded_at'
+    );
+  }
+  return value;
+}
+
+function deriveEvidenceSummary(body: string, explicitSummary?: string): string {
+  if (explicitSummary !== undefined) {
+    validateSingleLineTitle(explicitSummary, 'evidence summary');
+    return explicitSummary;
+  }
+  const firstLine =
+    body
+      .split(/\r\n|\r|\n/)
+      .map((line) => line.replace(/\s+/g, ' ').trim())
+      .find(Boolean) ?? '';
+  const codePoints = [...firstLine];
+  if (codePoints.length <= 80) return firstLine;
+  return `${codePoints.slice(0, 77).join('')}...`;
+}
+
+function buildEvidenceRecordLines(options: {
+  level: number;
+  result: OrgTaskEvidenceResult;
+  recordedAt: string;
+  summary: string;
+  criteriaSha256: string | null;
+  body: string;
+  eol: '\r\n' | '\n';
+}): OrgLine[] {
+  const stars = '*'.repeat(options.level);
+  const lines: OrgLine[] = [
+    makeLine(
+      `${stars} [${options.result.toUpperCase()}] ${options.recordedAt} ${options.summary}`,
+      options.eol
+    ),
+    makeLine(':PROPERTIES:', options.eol),
+    makeLine(`:RESULT: ${options.result}`, options.eol),
+  ];
+  if (options.criteriaSha256 !== null) {
+    lines.push(makeLine(`:CRITERIA_SHA256: ${options.criteriaSha256}`, options.eol));
+  }
+  lines.push(makeLine(`:RECORDED_AT: ${options.recordedAt}`, options.eol));
+  lines.push(makeLine(':END:', options.eol));
+  lines.push(...textToLines(options.body.trim(), options.eol));
+  return lines;
+}
+
+function appendEvidenceLinesToTask(
+  lines: OrgLine[],
+  target: OrgTaskStructure,
+  recordOptions: {
+    result: OrgTaskEvidenceResult;
+    recordedAt: string;
+    summary: string;
+    criteriaSha256: string | null;
+    body: string;
+    eol: '\r\n' | '\n';
+  }
+): OrgLine[] {
+  const existingEvidence = target.sections.find((section) => section.kind === 'evidence');
+  const recordLines = buildEvidenceRecordLines({
+    level: target.level + 2,
+    ...recordOptions,
+  });
+
+  if (existingEvidence) {
+    const trailingBlanks = trailingBlankLinesCount(
+      lines,
+      existingEvidence.contentStartLine,
+      existingEvidence.endLine
+    );
+    const insertAt = existingEvidence.endLine - trailingBlanks;
+    return replaceLineSpan(lines, insertAt, insertAt, recordLines);
+  }
+
+  const trailingBlanks = trailingBlankLinesCount(lines, target.startLine, target.endLine);
+  const insertAt = target.endLine - trailingBlanks;
+  const headingLine = makeLine(`${'*'.repeat(target.level + 1)} 验收结果`, recordOptions.eol);
+  return replaceLineSpan(lines, insertAt, insertAt, [headingLine, ...recordLines]);
+}
+
+function setTaskHeadingState(
+  line: OrgLine,
+  nextState: 'TODO' | 'DONE',
+  eol: '\r\n' | '\n'
+): OrgLine {
+  const updated = line.text.replace(/^(\*+[ \t]+)(?:TODO|DONE)(?=[ \t]|$)/, `$1${nextState}`);
+  return makeLine(updated, line.eol || eol);
+}
+
+function applyEvidence(
+  doc: OrgTasksDocument,
+  mutation: RecordOrgTaskEvidenceMutation
+): { nextLines: OrgLine[]; summary: string; changed: boolean; details: Record<string, unknown> } {
+  const target = findTask(doc, mutation.taskId);
+  if (!isOrgTaskWritableEvidenceResult(mutation.result)) {
+    throw new OrgTaskEditError(
+      `Invalid evidence result '${mutation.result}': expected pass, fail, partial, or blocked.`,
+      'invalid_evidence_result'
+    );
+  }
+  const normalizedBody = mutation.body.trim();
+  if (!normalizedBody) {
+    throw new OrgTaskEditError(
+      `Evidence body for task '${target.task.id}' must be non-empty.`,
+      'empty_evidence_body'
+    );
+  }
+  const criteriaSha256 = computeCriteriaSha256(target.task.criteria);
+  if (criteriaSha256 === null) {
+    throw new OrgTaskEditError(
+      `Task '${target.task.id}' has no acceptance criteria; add acceptance criteria before recording evidence.`,
+      'missing_criteria',
+      { fix: `Run 'openspec task edit ${target.task.id} --criteria "..."' first.` }
+    );
+  }
+
+  const recordedAt = validateIsoTimestamp(mutation.recordedAt ?? new Date().toISOString());
+  const summary = deriveEvidenceSummary(normalizedBody, mutation.summary);
+  const nextLines = appendEvidenceLinesToTask(doc.lines, target, {
+    result: mutation.result,
+    recordedAt,
+    summary,
+    criteriaSha256,
+    body: normalizedBody,
+    eol: doc.eol,
+  });
+
+  return {
+    nextLines,
+    changed: true,
+    summary: `Recorded ${mutation.result} evidence for task '${target.task.id}' (${criteriaSha256.slice(0, 12)})`,
+    details: {
+      taskId: target.task.id,
+      result: mutation.result,
+      criteriaSha256,
+      recordedAt,
+      summary,
+    },
+  };
+}
+
+function applyDone(
+  doc: OrgTasksDocument,
+  mutation: MarkOrgTaskDoneMutation
+): { nextLines: OrgLine[]; summary: string; changed: boolean; details: Record<string, unknown> } {
+  const target = findTask(doc, mutation.taskId);
+  const readiness = evaluateOrgTasksReadiness(doc);
+  const evaluation = readiness.tasks.find((entry) => entry.taskId === target.task.id)!;
+
+  if (evaluation.criteriaSha256 === null) {
+    throw new OrgTaskEditError(
+      `Task '${target.task.id}' cannot be marked DONE without acceptance criteria.`,
+      'missing_criteria',
+      { fix: `Add acceptance criteria with 'openspec task edit ${target.task.id} --criteria "..."'.` }
+    );
+  }
+
+  if (!evaluation.validPass) {
+    if (evaluation.status === 'stale_evidence') {
+      throw new OrgTaskEditError(
+        `Task '${target.task.id}' cannot be marked DONE: existing pass evidence is stale because acceptance criteria changed (current SHA-256: ${evaluation.criteriaSha256}).`,
+        'stale_evidence',
+        { fix: `Record fresh pass evidence for task '${target.task.id}' with 'openspec task evidence ${target.task.id} --result pass ...'.` }
+      );
+    }
+    if (evaluation.status === 'latest_not_pass') {
+      throw new OrgTaskEditError(
+        `Task '${target.task.id}' cannot be marked DONE: latest matching evidence result is '${evaluation.latestMatchingRecord?.result ?? 'unknown'}', not 'pass'.`,
+        'latest_evidence_not_pass',
+        { fix: `Re-verify and record 'pass' evidence for task '${target.task.id}'.` }
+      );
+    }
+    throw new OrgTaskEditError(
+      `Task '${target.task.id}' cannot be marked DONE: no passing verification evidence exists for the current acceptance criteria.`,
+      'missing_evidence',
+      { fix: `Run 'openspec task evidence ${target.task.id} --result pass --body "..."' before marking DONE.` }
+    );
+  }
+
+  if (evaluation.unsatisfiedDependencies.length > 0) {
+    throw new OrgTaskEditError(
+      `Task '${target.task.id}' cannot be marked DONE because prerequisite dependencies are not verified DONE: ${evaluation.unsatisfiedDependencies.join(', ')}.`,
+      'unsatisfied_dependency',
+      { fix: `Verify and mark prerequisite task(s) DONE first: ${evaluation.unsatisfiedDependencies.join(', ')}.` }
+    );
+  }
+
+  if (target.task.state === 'DONE') {
+    return {
+      nextLines: doc.lines,
+      changed: false,
+      summary: `Task '${target.task.id}' is already DONE with valid evidence.`,
+      details: {
+        taskId: target.task.id,
+        state: 'DONE',
+        alreadyDone: true,
+        criteriaSha256: evaluation.criteriaSha256,
+      },
+    };
+  }
+
+  const nextLines = [...doc.lines];
+  nextLines[target.headingLine] = setTaskHeadingState(
+    nextLines[target.headingLine],
+    'DONE',
+    doc.eol
+  );
+
+  return {
+    nextLines,
+    changed: true,
+    summary: `Marked task '${target.task.id}' DONE`,
+    details: {
+      taskId: target.task.id,
+      state: 'DONE',
+      alreadyDone: false,
+      criteriaSha256: evaluation.criteriaSha256,
+    },
+  };
+}
+
+function applyReopen(
+  doc: OrgTasksDocument,
+  mutation: ReopenOrgTaskMutation
+): { nextLines: OrgLine[]; summary: string; changed: boolean; details: Record<string, unknown> } {
+  const target = findTask(doc, mutation.taskId);
+  if (target.task.state !== 'DONE') {
+    throw new OrgTaskEditError(
+      `Task '${target.task.id}' is currently ${target.task.state} and cannot be reopened.`,
+      'task_not_done'
+    );
+  }
+
+  const recordedAt = validateIsoTimestamp(mutation.recordedAt ?? new Date().toISOString());
+  const reasonBody = mutation.reason?.trim() || 'Reopened for rework';
+  const summary = deriveEvidenceSummary(reasonBody);
+  const criteriaSha256 = computeCriteriaSha256(target.task.criteria);
+
+  const linesWithTodo = [...doc.lines];
+  linesWithTodo[target.headingLine] = setTaskHeadingState(
+    linesWithTodo[target.headingLine],
+    'TODO',
+    doc.eol
+  );
+
+  const nextLines = appendEvidenceLinesToTask(linesWithTodo, target, {
+    result: 'reopened',
+    recordedAt,
+    summary,
+    criteriaSha256,
+    body: reasonBody,
+    eol: doc.eol,
+  });
+
+  const dependentTaskIds = doc.tasks
+    .filter((entry) => entry.task.dependencies.includes(target.task.id))
+    .map((entry) => entry.task.id);
+
+  return {
+    nextLines,
+    changed: true,
+    summary: `Reopened task '${target.task.id}' to TODO${dependentTaskIds.length ? ` (downstream dependents: ${dependentTaskIds.join(', ')})` : ''}`,
+    details: {
+      taskId: target.task.id,
+      state: 'TODO',
+      criteriaSha256,
+      recordedAt,
+      reason: reasonBody,
+      dependentTaskIds,
+    },
+  };
+}
+
 export function planOrgTaskMutation(
   content: string,
   sourcePath: string,
@@ -1150,7 +1493,12 @@ export function planOrgTaskMutation(
   const previewHash = computePreviewHash(snapshotHash, normalized);
   const doc = parseOrgTasksDocument(content, sourcePath);
 
-  let applied: { nextLines: OrgLine[]; summary: string; details: Record<string, unknown> };
+  let applied: {
+    nextLines: OrgLine[];
+    summary: string;
+    changed?: boolean;
+    details: Record<string, unknown>;
+  };
   switch (normalized.type) {
     case 'create':
       applied = applyCreate(doc, normalized);
@@ -1170,14 +1518,26 @@ export function planOrgTaskMutation(
     case 'split':
       applied = applySplit(doc, normalized);
       break;
+    case 'evidence':
+      applied = applyEvidence(doc, normalized);
+      break;
+    case 'done':
+      applied = applyDone(doc, normalized);
+      break;
+    case 'reopen':
+      applied = applyReopen(doc, normalized);
+      break;
   }
 
-  const nextContent = serializeDocument(applied.nextLines, {
-    hasBom: doc.hasBom,
-    eol: doc.eol,
-    trailingNewline: doc.trailingNewline,
-    wasEmpty: content.replace(/^\uFEFF/, '') === '',
-  });
+  const changed = applied.changed ?? true;
+  const nextContent = changed
+    ? serializeDocument(applied.nextLines, {
+        hasBom: doc.hasBom,
+        eol: doc.eol,
+        trailingNewline: doc.trailingNewline,
+        wasEmpty: content.replace(/^\uFEFF/, '') === '',
+      })
+    : content;
   validateDependencyOrder(nextContent, sourcePath);
 
   return {
@@ -1186,7 +1546,8 @@ export function planOrgTaskMutation(
     previewHash,
     nextContent,
     summary: applied.summary,
-    preview: buildDiffPreview(content, nextContent),
+    preview: changed ? buildDiffPreview(content, nextContent) : '',
+    changed,
     details: applied.details,
   };
 }
@@ -1250,8 +1611,10 @@ export async function applyOrgTaskMutation(
       );
     }
 
-    await writeFileAtomically(sourcePath, plan.nextContent, { mode: 'preserve' });
-    return { ...plan, applied: true };
+    if (plan.changed) {
+      await writeFileAtomically(sourcePath, plan.nextContent, { mode: 'preserve' });
+    }
+    return { ...plan, applied: plan.changed };
   } finally {
     await releaseFileLock(lock, lockPath);
   }

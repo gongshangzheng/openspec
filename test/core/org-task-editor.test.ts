@@ -481,4 +481,177 @@ describe('org-task-editor', () => {
       await releaseFileLock(held, lockPath);
     }
   });
+
+  it('appends structured evidence into missing or existing Evidence/验收结果 sections while preserving BOM, CRLF, header, and inline markup', async () => {
+    const crlfBom =
+      '\uFEFF' +
+      [
+        '#+TITLE: Evidence Test',
+        '#+STARTUP: num',
+        '',
+        '* Group',
+        '** TODO Task without evidence',
+        ':PROPERTIES:',
+        ':TASK_ID: 1.1',
+        ':END:',
+        '*** 描述',
+        'Uses *bold* and ~code~.',
+        '*** 验收标准',
+        'Unit check passes.',
+        '',
+        '** TODO Task with English Evidence',
+        ':PROPERTIES:',
+        ':TASK_ID: 1.2',
+        ':END:',
+        '*** Acceptance Criteria',
+        'Integration passes.',
+        '*** Evidence',
+        '**** DONE Legacy manual note',
+        '  kept verbatim',
+        '',
+        '** TODO Task missing criteria',
+        ':PROPERTIES:',
+        ':TASK_ID: 1.3',
+        ':END:',
+        '',
+      ].join('\r\n');
+
+    expect(() =>
+      planOrgTaskMutation(crlfBom, 'tasks.org', {
+        type: 'evidence',
+        taskId: '1.3',
+        result: 'pass',
+        body: 'Cannot pass without criteria',
+      })
+    ).toThrow(/no acceptance criteria/i);
+
+    const step1 = planOrgTaskMutation(crlfBom, 'tasks.org', {
+      type: 'evidence',
+      taskId: '1.1',
+      result: 'pass',
+      body: 'vitest passed',
+      summary: 'Unit check ok',
+      recordedAt: '2026-11-29T12:00:00.000Z',
+    });
+    expect(step1.nextContent.startsWith('\uFEFF')).toBe(true);
+    expect(step1.nextContent.includes('\r\n')).toBe(true);
+    expect(step1.nextContent.replace(/\r\n/g, '')).not.toContain('\n');
+    expect(step1.nextContent).toContain('Uses *bold* and ~code~.');
+    expect(step1.nextContent).toContain('*** 验收结果\r\n**** [PASS] 2026-11-29T12:00:00.000Z Unit check ok');
+
+    const step2 = planOrgTaskMutation(step1.nextContent, 'tasks.org', {
+      type: 'evidence',
+      taskId: '1.2',
+      result: 'partial',
+      body: 'macOS passed, Windows pending',
+      recordedAt: '2026-11-29T12:05:00.000Z',
+    });
+    const parsed = readOrgTasks(step2.nextContent, 'tasks.org');
+    expect(parsed[0].state).toBe('TODO');
+    expect(parsed[1].state).toBe('TODO');
+    expect(parsed[1].evidence).toContain('**** DONE Legacy manual note');
+    expect(parsed[1].evidence).toContain('**** [PARTIAL] 2026-11-29T12:05:00.000Z macOS passed, Windows pending');
+  });
+
+  it('gates DONE transitions on valid matching evidence and dependencies, supports idempotent DONE, and reopens cleanly', async () => {
+    const sourcePath = path.join(tempDir, 'tasks.org');
+    const initial = [
+      '* Phase',
+      '** TODO First task',
+      ':PROPERTIES:',
+      ':TASK_ID: 1.1',
+      ':END:',
+      '*** 验收标准',
+      'First check',
+      '',
+      '** TODO Second task',
+      ':PROPERTIES:',
+      ':TASK_ID: 1.2',
+      ':DEPENDS_ON: 1.1',
+      ':END:',
+      '*** 验收标准',
+      'Second check',
+      '',
+    ].join('\n');
+    await nodeFs.writeFile(sourcePath, initial, 'utf-8');
+
+    // Missing evidence blocks done without touching disk.
+    await expect(
+      applyOrgTaskMutation(sourcePath, { type: 'done', taskId: '1.1' })
+    ).rejects.toThrow(/no passing verification evidence/i);
+    expect(await nodeFs.readFile(sourcePath, 'utf-8')).toBe(initial);
+
+    // Record partial -> still blocks done.
+    await applyOrgTaskMutation(sourcePath, {
+      type: 'evidence',
+      taskId: '1.1',
+      result: 'partial',
+      body: 'Only half done',
+      recordedAt: '2026-11-29T12:00:00.000Z',
+    });
+    await expect(
+      applyOrgTaskMutation(sourcePath, { type: 'done', taskId: '1.1' })
+    ).rejects.toThrow(/latest matching evidence result is 'partial'/i);
+
+    // Record pass on 1.2 while 1.1 is still TODO -> dependency blocks 1.2 done.
+    await applyOrgTaskMutation(sourcePath, {
+      type: 'evidence',
+      taskId: '1.2',
+      result: 'pass',
+      body: '2 passed locally',
+      recordedAt: '2026-11-29T12:01:00.000Z',
+    });
+    await expect(
+      applyOrgTaskMutation(sourcePath, { type: 'done', taskId: '1.2' })
+    ).rejects.toThrow(/prerequisite dependencies.*1\.1/i);
+
+    // Pass 1.1 -> done 1.1 -> idempotent done 1.1 -> done 1.2.
+    await applyOrgTaskMutation(sourcePath, {
+      type: 'evidence',
+      taskId: '1.1',
+      result: 'pass',
+      body: '1 passed',
+      recordedAt: '2026-11-29T12:02:00.000Z',
+    });
+    const done1 = await applyOrgTaskMutation(sourcePath, { type: 'done', taskId: '1.1' });
+    expect(done1.applied).toBe(true);
+    expect(done1.changed).toBe(true);
+
+    const idempotent1 = await applyOrgTaskMutation(sourcePath, { type: 'done', taskId: '1.1' });
+    expect(idempotent1.applied).toBe(false);
+    expect(idempotent1.changed).toBe(false);
+
+    const done2 = await applyOrgTaskMutation(sourcePath, { type: 'done', taskId: '1.2' });
+    expect(done2.applied).toBe(true);
+
+    // Reopen 1.1: flips to TODO, preserves history, appends [REOPENED], reports downstream 1.2, blocks immediate re-done.
+    const reopened = await applyOrgTaskMutation(sourcePath, {
+      type: 'reopen',
+      taskId: '1.1',
+      reason: 'Regression spotted by user',
+      recordedAt: '2026-11-29T12:10:00.000Z',
+    });
+    expect(reopened.applied).toBe(true);
+    expect(reopened.details.dependentTaskIds).toEqual(['1.2']);
+
+    const afterReopen = readOrgTasks(reopened.nextContent, sourcePath);
+    expect(afterReopen[0].state).toBe('TODO');
+    expect(afterReopen[1].state).toBe('DONE');
+    expect(afterReopen[0].evidence).toContain('**** [PASS] 2026-11-29T12:02:00.000Z');
+    expect(afterReopen[0].evidence).toContain('**** [REOPENED] 2026-11-29T12:10:00.000Z');
+
+    await expect(
+      applyOrgTaskMutation(sourcePath, { type: 'done', taskId: '1.1' })
+    ).rejects.toThrow(/reopened/i);
+
+    // Editing criteria on a DONE task (1.2) invalidates its done re-check.
+    await applyOrgTaskMutation(sourcePath, {
+      type: 'edit',
+      taskId: '1.2',
+      criteria: 'Second check updated',
+    });
+    await expect(
+      applyOrgTaskMutation(sourcePath, { type: 'done', taskId: '1.2' })
+    ).rejects.toThrow(/stale/i);
+  });
 });

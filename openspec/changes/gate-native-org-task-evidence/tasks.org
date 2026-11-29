@@ -1,0 +1,70 @@
+* DONE 实现验收标准规范化、证据解析与归档就绪评估
+:PROPERTIES:
+:TASK_ID: 1.1
+:END:
+新增 `src/core/org-task-evidence.ts` 并按需扩展 `src/core/parsers/org-tasks.ts` 与 `src/utils/task-progress.ts`，实现 `normalizeOrgTaskCriteria`、`computeCriteriaSha256`、`验收结果`/`Evidence` 结构化记录解析、同标准最新记录优先与变更失效判定，以及供切片 3b 归档消费的 `evaluateOrgTasksReadiness` / `readOrgTasksReadiness`。
+** 验收标准
+`test/core/org-task-evidence.test.ts` 验证 LF/CRLF 与行尾空白规范化后 `CRITERIA_SHA256` 一致（含与仓库既有记录兼容）、`pass`/`fail`/`partial`/`blocked`/`reopened` 解析、自由格式历史子标题不崩溃且不充当有效通过、验收标准修改导致旧通过证据失效、同哈希新非通过覆盖旧通过，以及就绪评估准确区分原始 `DONE` 数与验证通过数并报告全部阻塞类型。
+
+** 验收结果
+*** [PASS] 2026-11-29T07:52:57.555Z 验收标准规范化、证据解析与就绪评估通过测试与 lint
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 8e908fe36e89afa51a48ebc8bca891ee579dcd01e6c0d75a1d41845d1e256a68
+:RECORDED_AT: 2026-11-29T07:52:57.555Z
+:END:
+新增 src/core/org-task-evidence.ts 与 src/utils/task-progress.ts 的 readOrgTasksReadiness，./node_modules/.bin/vitest run test/core/org-task-evidence.test.ts（4/4 通过）、node build.js 与 ./node_modules/.bin/eslint src/ 均通过，覆盖 LF/CRLF 与行尾空白规范化（匹配仓库既有 CRITERIA_SHA256）、五类结构化结果解析、自由格式子标题兼容、标准变更失效、同哈希新非通过覆盖旧通过及就绪计数/阻塞类型。
+* DONE 扩展原生任务引擎支持追加证据与受控状态流转
+:PROPERTIES:
+:TASK_ID: 1.2
+:END:
+在 `src/core/org-task-editor.ts` 复用跨平台文件锁、快照校验与保留权限原子写，新增非结构变更 `evidence`（只追加记录且不改状态）、`done`（校验当前有效通过证据与依赖均已验证完成，支持幂等与失效报错）与 `reopen`（`DONE` 回退 `TODO`、保留历史并追加 `[REOPENED]` 记录且提示下游依赖）。
+** 验收标准
+`test/core/org-task-editor.test.ts` 验证 `evidence` 在缺失或既有 `验收结果`/`Evidence` 子节中正确追加并拒绝空验收标准、`done` 在缺证据/失效证据/非通过/未就绪依赖时零落盘拒绝且满足条件时原子标 `DONE`、`reopen` 保留历史并阻止未重验直接再次 `done` 同时返回下游依赖列表，以及 BOM/CRLF/文件头/行内标记保真。
+
+** 验收结果
+*** [PASS] 2026-11-29T07:55:46.050Z 任务写引擎扩展（evidence/done/reopen）通过单元测试与 lint
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 71c898a776a13a3c8569f0370c3f9211461736e2745d2916fe2be1359d05b845
+:RECORDED_AT: 2026-11-29T07:55:46.050Z
+:END:
+在 src/core/org-task-editor.ts 新增非结构变更 evidence、done 与 reopen 并复用跨平台锁、快照校验与保留权限原子写；./node_modules/.bin/vitest run test/core/org-task-editor.test.ts test/core/org-task-evidence.test.ts（2 文件 15/15 通过）、node build.js 与 ./node_modules/.bin/eslint src/ 均通过，覆盖缺失/既有证据子节追加、空标准拒写、证据与依赖门禁、幂等 DONE、reopen 回退与下游提醒及 BOM/CRLF/行内标记保真。
+* DONE 接入 CLI 证据门禁子命令、补齐 schema 指引并同步补全技能
+:PROPERTIES:
+:TASK_ID: 1.3
+:END:
+在 `src/cli/commands/task.ts` 与 `src/commands/task.ts` 注册 `openspec task evidence`、`done`、`reopen`、`ready`；补齐 `schemas/spec-driven-org/schema.yaml` 各制品与 `apply` 的 Org 撰写和执行指引；同步更新 `command-registry.ts`、`store-selection.ts`、`skills/` 及校验哈希。
+** 验收标准
+`test/commands/org-task-evidence.test.ts`、`test/commands/artifact-workflow.test.ts`、`test/core/completions/command-registry.test.ts` 与 `test/core/templates/skill-templates-parity.test.ts` 使用真实 CLI 验证四个子命令的文本/JSON、`--store`、非 Org 拒绝、`ready` 退出码（就绪 0 / 未就绪 1）、`schema.yaml` 指引内容完整，以及 bash/zsh/fish/powershell 四种壳层补全脚本生成通过。
+
+** 验收结果
+*** [PASS] 2026-11-29T08:00:50.006Z CLI 证据门禁子命令、schema 指引与补全技能同步通过测试与校验
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: efc1b0f5b1753456ef950b295e6935cf56e85b260742876ece58cb1c524bd661
+:RECORDED_AT: 2026-11-29T08:00:50.006Z
+:END:
+在 src/cli/commands/task.ts 与 src/commands/task.ts 接入 openspec task evidence/done/reopen/ready，补齐 schemas/spec-driven-org/schema.yaml 的 design/tasks/apply 指引，同步 command-registry.ts、store-selection.ts、skills/ 与校验哈希；./node_modules/.bin/eslint src/、37 个测试文件（799 项通过，含 test/commands/org-task-evidence.test.ts、test/commands/artifact-workflow.test.ts、test/core/completions/、test/core/templates/）及 bash/zsh/fish/powershell 四种壳层补全生成均通过。
+* DONE 在 Windows 和 Unix 验证证据门禁与回退闭环旅程
+:PROPERTIES:
+:TASK_ID: 1.4
+:END:
+新增 `test/cli-e2e/org-task-evidence.test.ts`，并经由 `.github/workflows/ci.yml` 矩阵在 Windows、macOS 与 Linux 上验证跨平台证据追加、失效重验、`reopen` 回退与 `ready` 就绪闭环。
+** 验收标准
+保留 Windows 与 Unix CI 实测记录：覆盖子目录与 `--store` 下含 CRLF+BOM 的 `tasks.org` 完整执行 `evidence` -> `done` -> 修改标准触发 `ready` 失效阻断 -> 追加新证据恢复 -> `reopen` 回退重验闭环，确认非 Org 拒绝、Markdown 工作流无回归且未生成 `tasks.md` 投影。
+** 验收结果
+*** [PARTIAL] 2026-11-29T08:07:52.452Z macOS 端到端旅程与本地全量回归通过，待 Windows 与 Unix CI
+:PROPERTIES:
+:RESULT: partial
+:CRITERIA_SHA256: 4d96e13bc0b7d7f81d8b9381a23ce0834fb938519c9ff5ba51393aa17a2c82c4
+:RECORDED_AT: 2026-11-29T08:07:52.452Z
+:END:
+新增 test/cli-e2e/org-task-evidence.test.ts 并完成 macOS 本地全量复验：node build.js、./node_modules/.bin/eslint src/、node bin/openspec.js validate gate-native-org-task-evidence --strict、git diff --check 及 bash/zsh/fish/powershell 四种壳层补全脚本生成均通过；./node_modules/.bin/vitest run 在沙箱内跑过 261/267 个文件（6538 项通过；1 个发布升级测试文件按条件跳过），受沙箱限制（本地端口/spawn/npm）失败的 5 个文件（test/binary-installer.test.ts、test/package-install-scripts.test.ts、test/website-preview.test.ts、test/core/version-check.test.ts、test/commands/config-edit.test.ts）在沙箱外复跑 5/5（150/150 项）全量通过。覆盖嵌套目录与 --store 下 CRLF+BOM tasks.org 的 evidence/done/标准失效/reopen/ready 闭环、非 Org 拒绝、Markdown 回归与无 tasks.md 投影。待提交推送并跑通 Windows 与 Unix 远端 CI 矩阵。
+*** [PASS] 2026-11-29T09:03:32.289Z PR #4 跨平台 CI 矩阵全量通过（Windows、macOS、Linux）
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 4d96e13bc0b7d7f81d8b9381a23ce0834fb938519c9ff5ba51393aa17a2c82c4
+:RECORDED_AT: 2026-11-29T09:03:32.289Z
+:END:
+PR #4（ci/gate-native-org-task-evidence，commit a8f279c6de620aa24642d65e2de6e6cf8707626d）GitHub Actions 跨平台 CI（https://github.com/gongshangzheng/openspec-org/actions/runs/46244222986）全量通过（说明：首轮 Run #46241482573 仅 `Test (windows-pwsh)` 在既有 `test/core/init.test.ts:1423` `--tools all` 10s 超时处偶发超时，其余全绿；重新派发的 Run #46244222986 全矩阵一次通过）：`Detect changes`、`Lint & Type Check`、`Nix Flake Validation`、`Test (windows-pwsh)`、`Test (macos-bash)`、`Test (linux-bash)`、`Test (linux-bash-node22)`、`Test (linux-bash-node24)`、`Upgrade from releases (ubuntu-latest)`、`Upgrade from releases (windows-latest)` 均返回 success；覆盖 `test/cli-e2e/org-task-evidence.test.ts` 中的嵌套目录与 `--store`、CRLF+BOM 保真、`evidence`/`done`/标准变更失效/`reopen` 回退/`ready` 门禁闭环、非 Org 拒绝、Markdown 回归及无 `tasks.md` 投影。

@@ -37,6 +37,25 @@ CLI SHALL 按变更选定的工作流定位 `tasks.org`，并提供只读的任�
 - **THEN** CLI 报告所属 change 的任务文件路径和正确行号
 - **AND** macOS 或 Linux 上用等价文件可得到相同的任务 ID、状态和行号
 
+#### Scenario: 兼容英文结构子节别名
+
+- **GIVEN** 任务使用 `Description`、`Acceptance Criteria` 或 `Evidence` 作为直属子节标题
+- **WHEN** 用户读取或查看该任务
+- **THEN** CLI 按与 `描述`、`验收标准`、`验收结果` 相同的语义映射它们，并保留原始行内标记和证据原文
+
+#### Scenario: 拒绝重复的特殊子节
+
+- **GIVEN** 同一任务下包含两个 `验收标准`/`Acceptance Criteria` 或两个 `验收结果`/`Evidence` 子节
+- **WHEN** CLI 读取该任务文件
+- **THEN** CLI 报告重复子节诊断与源行号，不静默覆盖前者
+
+#### Scenario: 拒绝任务下直接嵌套子任务
+
+- **GIVEN** 某条任务下在非证据区且非源码/示例区块内包含子级 `TODO` 或 `DONE` 标题
+- **WHEN** CLI 读取该任务文件
+- **THEN** CLI 报告嵌套任务冲突与源行号，不把它当作独立任务或自定义小节
+- **AND** 位于 `验收结果` 或 `Evidence` 子节内的记录标题仍按历史证据原文保留
+
 ### Requirement: 选择任务详情的小节
 
 `task show` SHALL 支持 `--sections`，在文本和 JSON 中应用相同的筛选规则。任务 ID、标题、状态、依赖和源位置始终返回，不受小节选择影响。
