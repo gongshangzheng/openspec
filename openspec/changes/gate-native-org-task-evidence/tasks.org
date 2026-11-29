@@ -46,7 +46,7 @@
 :RECORDED_AT: 2026-11-29T08:00:50.006Z
 :END:
 在 src/cli/commands/task.ts 与 src/commands/task.ts 接入 openspec task evidence/done/reopen/ready，补齐 schemas/spec-driven-org/schema.yaml 的 design/tasks/apply 指引，同步 command-registry.ts、store-selection.ts、skills/ 与校验哈希；./node_modules/.bin/eslint src/、37 个测试文件（799 项通过，含 test/commands/org-task-evidence.test.ts、test/commands/artifact-workflow.test.ts、test/core/completions/、test/core/templates/）及 bash/zsh/fish/powershell 四种壳层补全生成均通过。
-* TODO 在 Windows 和 Unix 验证证据门禁与回退闭环旅程
+* DONE 在 Windows 和 Unix 验证证据门禁与回退闭环旅程
 :PROPERTIES:
 :TASK_ID: 1.4
 :END:
@@ -61,3 +61,10 @@
 :RECORDED_AT: 2026-11-29T08:07:52.452Z
 :END:
 新增 test/cli-e2e/org-task-evidence.test.ts 并完成 macOS 本地全量复验：node build.js、./node_modules/.bin/eslint src/、node bin/openspec.js validate gate-native-org-task-evidence --strict、git diff --check 及 bash/zsh/fish/powershell 四种壳层补全脚本生成均通过；./node_modules/.bin/vitest run 在沙箱内跑过 261/267 个文件（6538 项通过；1 个发布升级测试文件按条件跳过），受沙箱限制（本地端口/spawn/npm）失败的 5 个文件（test/binary-installer.test.ts、test/package-install-scripts.test.ts、test/website-preview.test.ts、test/core/version-check.test.ts、test/commands/config-edit.test.ts）在沙箱外复跑 5/5（150/150 项）全量通过。覆盖嵌套目录与 --store 下 CRLF+BOM tasks.org 的 evidence/done/标准失效/reopen/ready 闭环、非 Org 拒绝、Markdown 回归与无 tasks.md 投影。待提交推送并跑通 Windows 与 Unix 远端 CI 矩阵。
+*** [PASS] 2026-11-29T09:03:32.289Z PR #4 跨平台 CI 矩阵全量通过（Windows、macOS、Linux）
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 4d96e13bc0b7d7f81d8b9381a23ce0834fb938519c9ff5ba51393aa17a2c82c4
+:RECORDED_AT: 2026-11-29T09:03:32.289Z
+:END:
+PR #4（ci/gate-native-org-task-evidence，commit a8f279c6de620aa24642d65e2de6e6cf8707626d）GitHub Actions 跨平台 CI（https://github.com/gongshangzheng/openspec-org/actions/runs/46244222986）全量通过（说明：首轮 Run #46241482573 仅 `Test (windows-pwsh)` 在既有 `test/core/init.test.ts:1423` `--tools all` 10s 超时处偶发超时，其余全绿；重新派发的 Run #46244222986 全矩阵一次通过）：`Detect changes`、`Lint & Type Check`、`Nix Flake Validation`、`Test (windows-pwsh)`、`Test (macos-bash)`、`Test (linux-bash)`、`Test (linux-bash-node22)`、`Test (linux-bash-node24)`、`Upgrade from releases (ubuntu-latest)`、`Upgrade from releases (windows-latest)` 均返回 success；覆盖 `test/cli-e2e/org-task-evidence.test.ts` 中的嵌套目录与 `--store`、CRLF+BOM 保真、`evidence`/`done`/标准变更失效/`reopen` 回退/`ready` 门禁闭环、非 Org 拒绝、Markdown 回归及无 `tasks.md` 投影。
