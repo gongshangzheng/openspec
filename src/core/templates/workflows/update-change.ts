@@ -35,6 +35,9 @@ const ARCHIVE_HANDOFF =
 const INTENT_CHANGE_GUARDRAIL =
   'ask for a distinct unused name and recommend `openspec new change "<new-change-name>"`';
 
+const ORG_UPDATE_GUIDANCE =
+  '- When revising a change whose schema uses `.org` artifacts (such as `spec-driven-org` or custom `.org` forks), edit `.org` artifacts natively and manage tracked `.org` tasks via `openspec task edit` / `create` / `remove` / `reorder` / `move` / `split` / `reopen` rather than creating Markdown task projections';
+
 export function getUpdateChangeSkillTemplate(): SkillTemplate {
   return {
     name: 'openspec-update-change',
@@ -126,6 +129,7 @@ After each invocation, show:
 - Edit only the concrete files in \`existingOutputPaths\`, plus any confirmed concrete path allowed under a partly populated glob artifact (step 4); never write to a glob \`resolvedOutputPath\`.
 - Do not advance the build frontier: if an artifact has empty \`existingOutputPaths\` and status \`ready\` or \`blocked\`, ${CONTINUE_FRONTIER}. Leave \`skipped\` artifacts untouched. The only new-file scope is a confirmed concrete path under a glob artifact whose \`existingOutputPaths\` is non-empty.
 - Confirm every edit with the user before writing.
+${ORG_UPDATE_GUIDANCE}.
 - If the request changes the change's *intent* rather than refining it, ${INTENT_CHANGE_GUARDRAIL}.`,
     license: 'MIT',
     compatibility: 'Requires openspec CLI.',
@@ -226,6 +230,7 @@ After each invocation, show:
 - Edit only the concrete files in \`existingOutputPaths\`, plus any confirmed concrete path allowed under a partly populated glob artifact (step 4); never write to a glob \`resolvedOutputPath\`.
 - Do not advance the build frontier: if an artifact has empty \`existingOutputPaths\` and status \`ready\` or \`blocked\`, ${CONTINUE_FRONTIER}. Leave \`skipped\` artifacts untouched. The only new-file scope is a confirmed concrete path under a glob artifact whose \`existingOutputPaths\` is non-empty.
 - Confirm every edit with the user before writing.
+${ORG_UPDATE_GUIDANCE}.
 - If the request changes the change's *intent* rather than refining it, ${INTENT_CHANGE_GUARDRAIL}.`
   };
 }

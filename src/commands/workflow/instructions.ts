@@ -17,6 +17,7 @@ import {
 } from '../../core/artifact-graph/index.js';
 import { isSpecsArtifactPath } from '../../core/artifact-graph/outputs.js';
 import { findUnreadDeltaFiles } from '../../utils/spec-discovery.js';
+import { resolveSchemaArtifactFormat } from '../../utils/change-utils.js';
 import {
   getChangeDir,
   resolveCurrentPlanningHomeSync,
@@ -598,7 +599,7 @@ export async function generateApplyInstructions(
   // Parse every concrete file matched by apply.tracks. A tracking path may be
   // a glob owned by an artifact with any ID, so treating it as one literal
   // path loses task evidence for valid custom schemas.
-  const org = context.schemaName === 'spec-driven-org';
+  const org = resolveSchemaArtifactFormat(context.schemaName, projectRoot) === 'org';
   const orgProgress = org ? await readOrgTaskProgress(changeDir, projectRoot, context.schemaName) : undefined;
   const orgRead = orgProgress?.missing === false ? orgProgress : undefined;
   const parsedTasks: LocatedTask[] = [];

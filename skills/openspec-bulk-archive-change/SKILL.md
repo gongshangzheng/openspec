@@ -375,3 +375,4 @@ No active changes found. Create a new change to get started.
 - Keep runtime inputs, conflict analysis, CLI-derived values, and artifact rules separate
 - Artifact rules constrain only written specs
 - Never copy runtime input or artifact-rule text verbatim into output files
+- For native Org changes (`spec-driven-org` or custom `.org` forks), check `openspec task ready --change "<name>" --json`, honor the hard `tasks.org` evidence gate and native `spec.org` merge/retirement on archive, and never create `tasks.md`

@@ -3,6 +3,7 @@ import path from 'path';
 import type { Artifact, SchemaYaml } from '../core/artifact-graph/index.js';
 import { resolveArtifactOutputPath, resolveArtifactOutputs, resolveSchema } from '../core/artifact-graph/index.js';
 import { resolveSchemaForChange } from './change-metadata.js';
+import { resolveSchemaArtifactFormat } from './change-utils.js';
 import { nextOrgTask, parseOrgTasksDocument, readOrgTasks } from '../core/parsers/org-tasks.js';
 import { evaluateOrgTasksReadiness } from '../core/org-task-evidence.js';
 
@@ -306,8 +307,8 @@ export async function getTaskProgressForChange(
 
 export async function readOrgTaskProgress(changeDir: string, projectRoot: string, schemaName: string) {
   const artifact = findTrackedTasksArtifact(resolveSchema(schemaName, projectRoot));
-  if (!artifact || artifact.generates !== 'tasks.org') {
-    throw new Error('The Org workflow must track tasks.org');
+  if (!artifact || !artifact.generates.toLowerCase().endsWith('.org')) {
+    throw new Error('The Org workflow must track an .org tasks file');
   }
   const sourcePath = resolveArtifactOutputPath(changeDir, artifact.generates);
   let content: string;
@@ -327,8 +328,8 @@ export async function readOrgTaskProgress(changeDir: string, projectRoot: string
 
 export async function readOrgTasksReadiness(changeDir: string, projectRoot: string, schemaName: string) {
   const artifact = findTrackedTasksArtifact(resolveSchema(schemaName, projectRoot));
-  if (!artifact || artifact.generates !== 'tasks.org') {
-    throw new Error('The Org workflow must track tasks.org');
+  if (!artifact || !artifact.generates.toLowerCase().endsWith('.org')) {
+    throw new Error('The Org workflow must track an .org tasks file');
   }
   const sourcePath = resolveArtifactOutputPath(changeDir, artifact.generates);
   let content: string;
@@ -356,7 +357,9 @@ export async function getListedTaskProgress(changesDir: string, changeName: stri
     // Preserve the existing list behavior for unreadable Markdown metadata.
     return getTaskProgressForChange(changesDir, changeName, projectRoot);
   }
-  if (schemaName !== 'spec-driven-org') return getTaskProgressForChange(changesDir, changeName, projectRoot);
+  if (resolveSchemaArtifactFormat(schemaName, projectRoot) !== 'org') {
+    return getTaskProgressForChange(changesDir, changeName, projectRoot);
+  }
   const result = await readOrgTaskProgress(changeDir, projectRoot, schemaName);
   return result.missing ? { total: 0, completed: 0 } : { total: result.total, completed: result.completed };
 }

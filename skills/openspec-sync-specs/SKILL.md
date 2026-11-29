@@ -275,6 +275,13 @@ Updated main specs:
 Main specs are now updated. The change remains active - archive when implementation is complete.
 ```
 
+**Native Org Specs (`spec.org`)**
+
+- When the change schema uses `.org` artifacts (`spec-driven-org` or a custom `.org` fork), delta specs live at `<changeRoot>/specs/<capability-path>/spec.org` and main specs live at `<planningHome.root>/openspec/specs/<capability-path>/spec.org`
+- Run `openspec sync "<name>"` (with the same selected-root flags) to merge native `spec.org` deltas into main `spec.org` files while preserving existing Org headers/headings (`#+TITLE:`, `* Purpose`, `* Requirements`, `** Requirement:`, `*** Scenario:`) and line endings
+- `openspec sync` keeps the change active after updating main `spec.org`, so `openspec archive "<name>"` can run idempotently once Org tasks pass evidence verification
+- Never convert `.org` specs into `.md` or create a `tasks.md` projection
+
 **Guardrails**
 - Read both delta and main specs before making changes
 - Preserve existing content not mentioned in delta
@@ -287,3 +294,4 @@ Main specs are now updated. The change remains active - archive when implementat
 - Fetch specs instructions once for direct sync, or reuse the archive-supplied snapshot inline
 - Stop before every main-spec write on a non-zero or invalid JSON specs-instruction response
 - Artifact rules constrain only the specs being written and are never copied into output files
+- For native Org schemas (`spec-driven-org` or custom `.org` forks), merge `spec.org` into `<planningHome.root>/openspec/specs/<capability-path>/spec.org` via `openspec sync "<name>"` and never create `tasks.md`

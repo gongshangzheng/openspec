@@ -2,6 +2,7 @@ import { promises as fs } from 'fs';
 import path from 'path';
 import { assertDiscoveredSpecFile } from './spec-path-containment.js';
 import { parseDeltaSpec } from '../core/parsers/requirement-blocks.js';
+import { readOrgDelta } from '../core/parsers/org-structure.js';
 
 export interface DiscoveredSpec {
   /** Spec id relative to the specs root, forward-slash separated on every platform (e.g. "web" or "platform/session-layout"). */
@@ -89,7 +90,12 @@ export interface UnreadDeltaFile {
  * followed, and a dangling link is skipped. A missing root yields an empty
  * list; any other read failure is thrown. Results are sorted by path.
  */
-export async function findUnreadDeltaFiles(specsRoot: string): Promise<UnreadDeltaFile[]> {
+export async function findUnreadDeltaFiles(
+  specsRoot: string,
+  format: 'markdown' | 'org' = 'markdown'
+): Promise<UnreadDeltaFile[]> {
+  const targetSpecName = format === 'org' ? 'spec.org' : 'spec.md';
+  const ext = format === 'org' ? '.org' : '.md';
   const results: UnreadDeltaFile[] = [];
   const walk = async (dir: string, segments: string[]): Promise<void> => {
     let entries;
@@ -106,7 +112,7 @@ export async function findUnreadDeltaFiles(specsRoot: string): Promise<UnreadDel
         continue;
       }
       if (!entry.isFile() && !entry.isSymbolicLink()) continue;
-      if (entry.name === 'spec.md' || !entry.name.toLowerCase().endsWith('.md')) continue;
+      if (entry.name === targetSpecName || !entry.name.toLowerCase().endsWith(ext)) continue;
       const filePath = path.join(dir, entry.name);
       let content: string;
       try {
@@ -117,10 +123,17 @@ export async function findUnreadDeltaFiles(specsRoot: string): Promise<UnreadDel
         if (err?.code === 'ENOENT') continue;
         throw err;
       }
-      if (!Object.values(parseDeltaSpec(content).sectionPresence).some(Boolean)) continue;
+      const presence =
+        format === 'org'
+          ? readOrgDelta(content).sectionPresence
+          : parseDeltaSpec(content).sectionPresence;
+      if (!Object.values(presence).some(Boolean)) continue;
       const capability =
-        segments.length > 0 ? segments.join('/') : entry.name.slice(0, -'.md'.length);
-      results.push({ path: [...segments, entry.name].join('/'), expected: `${capability}/spec.md` });
+        segments.length > 0 ? segments.join('/') : entry.name.slice(0, -ext.length);
+      results.push({
+        path: [...segments, entry.name].join('/'),
+        expected: `${capability}/${targetSpecName}`,
+      });
     }
   };
   await walk(specsRoot, []);

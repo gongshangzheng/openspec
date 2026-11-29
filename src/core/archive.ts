@@ -2,7 +2,16 @@ import { constants, createReadStream, promises as fs } from 'fs';
 import { createHash, randomUUID } from 'crypto';
 import path from 'path';
 import { formatLocalDate } from '../utils/date.js';
-import { getTaskProgressForChange, formatTaskStatus } from '../utils/task-progress.js';
+import {
+  getTaskProgressForChange,
+  formatTaskStatus,
+  readOrgTasksReadiness,
+} from '../utils/task-progress.js';
+import {
+  MixedSchemaArtifactFormatError,
+  resolveSchemaArtifactFormat,
+  specFilenameFor,
+} from '../utils/change-utils.js';
 import { Validator } from './validation/validator.js';
 import { VALIDATION_MESSAGES } from './validation/constants.js';
 import chalk from 'chalk';
@@ -16,12 +25,14 @@ import {
   isStoreSelectedRoot,
 } from './root-selection.js';
 import {
+  assertCompatibleSpecFormat,
   findSpecUpdates,
   buildUpdatedSpec,
   writeUpdatedSpec,
   retireSpec,
   finalizeRetiredSpec,
   pruneEmptyDirs,
+  type SpecFormat,
   type SpecUpdate,
 } from './specs-apply.js';
 import { discoverSpecFiles, findUnreadDeltaFiles, hasAnyFileUnder } from '../utils/spec-discovery.js';
@@ -31,6 +42,7 @@ import {
   readRetireCapabilitiesMarker,
   readSkipSpecsMarker,
   readUnknownChangeMetadataKeys,
+  resolveSchemaForChange,
 } from '../utils/change-metadata.js';
 import { confirmPrompt, isNonInteractivePromptError } from '../utils/interactive.js';
 import { FileSystemUtils } from '../utils/file-system.js';
@@ -69,8 +81,12 @@ const ARCHIVE_DATE_PREFIX_PATTERN = /^\d{4}-\d{2}-\d{2}-/;
  * parser only indexes canonical `### Requirement:` headers and sweeps the rest
  * into the preamble, which survives into the rebuilt spec.
  */
-export async function isRetirableSpec(specName: string, rebuilt: string): Promise<boolean> {
-  const report = await new Validator().validateSpecContent(specName, rebuilt);
+export async function isRetirableSpec(
+  specName: string,
+  rebuilt: string,
+  format: SpecFormat = 'markdown'
+): Promise<boolean> {
+  const report = await new Validator().validateSpecContent(specName, rebuilt, { format });
   if (report.valid) return false;
   const errors = report.issues.filter((issue) => issue.level === 'ERROR');
   return (
@@ -121,13 +137,14 @@ async function isRetirementCandidate(
     Awaited<ReturnType<typeof buildUpdatedSpec>>,
     'rebuilt' | 'noRequirementBlocks' | 'unaccountedContent'
   >,
-  skipValidation: boolean
+  skipValidation: boolean,
+  format: SpecFormat = 'markdown'
 ): Promise<boolean> {
   return (
     !skipValidation &&
     built.noRequirementBlocks &&
     built.unaccountedContent.length === 0 &&
-    (await isRetirableSpec(update.id, built.rebuilt))
+    (await isRetirableSpec(update.id, built.rebuilt, format))
   );
 }
 
@@ -135,7 +152,8 @@ async function decideSpecOutcome(
   update: SpecUpdate,
   built: Awaited<ReturnType<typeof buildUpdatedSpec>>,
   skipValidation: boolean,
-  retirementDeclared: boolean
+  retirementDeclared: boolean,
+  format: SpecFormat = 'markdown'
 ): Promise<SpecOutcome> {
   // The author has to have asked. Without the marker this falls through to the
   // ordinary write, which fails validation exactly as it always did - and the
@@ -159,7 +177,7 @@ async function decideSpecOutcome(
   // as "did anything land outside the parts I understand" rather than "does
   // anything look like a requirement" - the second question is the one six
   // review rounds each found a new way to answer wrongly.
-  const retirable = await isRetirementCandidate(update, built, skipValidation);
+  const retirable = await isRetirementCandidate(update, built, skipValidation, format);
 
   if (!retirable) return 'write';
   // Nothing on disk to write or retire: the capability is already retired.
@@ -1451,6 +1469,27 @@ export class ArchiveCommand {
       console.warn(chalk.yellow(unknownMetadataWarning));
     }
 
+    const projectRoot = root.path;
+    let changeFormat: SpecFormat = 'markdown';
+    let changeSchemaName: string | undefined;
+    try {
+      const resolvedSchema = resolveSchemaForChange(changeDir, undefined, projectRoot);
+      changeFormat = resolveSchemaArtifactFormat(resolvedSchema, projectRoot);
+      if (changeFormat === 'org') {
+        changeSchemaName = resolvedSchema;
+      }
+    } catch (error) {
+      if (error instanceof MixedSchemaArtifactFormatError) {
+        throw error;
+      }
+    }
+    const specFilename = specFilenameFor(changeFormat);
+    const proposalFilename = changeFormat === 'org' ? 'proposal.org' : 'proposal.md';
+    const deltaHeadingPattern =
+      changeFormat === 'org'
+        ? /^\*[ \t]+(ADDED|MODIFIED|REMOVED|RENAMED)[ \t]+Requirements/im
+        : /^##\s+(ADDED|MODIFIED|REMOVED|RENAMED)\s+Requirements/im;
+
     const skipValidation = options.validate === false || options.noValidate === true;
 
     // Validate specs and change before archiving
@@ -1458,12 +1497,12 @@ export class ArchiveCommand {
       const validator = new Validator();
       let hasValidationErrors = false;
 
-      // Validate proposal.md (informative only; human mode prints warnings)
+      // Validate proposal (informative only; human mode prints warnings)
       if (!json) {
-        const changeFile = path.join(changeDir, 'proposal.md');
+        const changeFile = path.join(changeDir, proposalFilename);
         try {
           await fs.access(changeFile);
-          const changeReport = await validator.validateChange(changeFile);
+          const changeReport = await validator.validateChange(changeFile, changeFormat);
           // Proposal validation is informative only (do not block archive).
           // `validateChange` parses the change together with its delta specs,
           // so it also raises requirement-level issues under
@@ -1479,7 +1518,7 @@ export class ArchiveCommand {
             (issue) => !/^deltas\.\d+\.requirements?\./.test(issue.path)
           );
           if (!changeReport.valid && proposalIssues.length > 0) {
-            console.log(chalk.yellow(`\nProposal warnings in proposal.md (non-blocking):`));
+            console.log(chalk.yellow(`\nProposal warnings in ${proposalFilename} (non-blocking):`));
             for (const issue of proposalIssues) {
               const symbol = issue.level === 'ERROR' ? '⚠' : (issue.level === 'WARNING' ? '⚠' : 'ℹ');
               console.log(chalk.yellow(`  ${symbol} ${issue.message}`));
@@ -1492,19 +1531,19 @@ export class ArchiveCommand {
 
       // Validate delta-formatted spec files under the change directory if present
       const changeSpecsDir = path.join(changeDir, 'specs');
-      // A spec.md at the specs/ root is never merged, so archiving a change
+      // A spec file at the specs/ root is never merged, so archiving a change
       // that has one drops its content whether or not it carries delta headers
       // (#1385). Its existence alone must run validation, which reports it and
-      // blocks the archive. A directory named spec.md is a normal capability
+      // blocks the archive. A directory named spec.md/spec.org is a normal capability
       // folder, so only a regular file counts.
-      const rootSpecStat = await fs.stat(path.join(changeSpecsDir, 'spec.md')).catch(() => null);
+      const rootSpecStat = await fs.stat(path.join(changeSpecsDir, specFilename)).catch(() => null);
       let hasDeltaSpecs = rootSpecStat?.isFile() === true;
       // Likewise for delta sections in any other file the merge path does not
       // read (specs/<capability>.md, a note beside spec.md): without this the
       // zero-delta leniency below archives the change as done with nothing
       // merged, although validate rejects it.
       if (!hasDeltaSpecs) {
-        hasDeltaSpecs = (await findUnreadDeltaFiles(changeSpecsDir)).length > 0;
+        hasDeltaSpecs = (await findUnreadDeltaFiles(changeSpecsDir, changeFormat)).length > 0;
       }
       // A change that declares skip_specs must not carry any file under
       // specs/ — validate reports that as a conflict, so archive has to run
@@ -1531,12 +1570,14 @@ export class ArchiveCommand {
           hasDeltaSpecs = specsDirHasFiles;
         }
       }
-      for (const { specFile } of hasDeltaSpecs ? [] : await discoverSpecFiles(changeSpecsDir)) {
+      for (const { specFile } of hasDeltaSpecs
+        ? []
+        : await discoverSpecFiles(changeSpecsDir, specFilename)) {
         try {
           const content = await fs.readFile(specFile, 'utf-8');
           // Case-insensitive to match the delta parser, so a lowercase header
           // routes through the same delta validation that validate runs.
-          if (/^##\s+(ADDED|MODIFIED|REMOVED|RENAMED)\s+Requirements/im.test(content)) {
+          if (deltaHeadingPattern.test(content)) {
             hasDeltaSpecs = true;
             break;
           }
@@ -1546,7 +1587,9 @@ export class ArchiveCommand {
         // No mainSpecsDir here on purpose: the scenario-loss check standalone
         // validate runs (#1477) is the same one buildUpdatedSpec enforces a few
         // steps later, and reporting it here would relabel that failure.
-        const deltaReport = await validator.validateChangeDeltaSpecs(changeDir);
+        const deltaReport = await validator.validateChangeDeltaSpecs(changeDir, {
+          format: changeFormat,
+        });
         if (!deltaReport.valid) {
           hasValidationErrors = true;
           if (!json) {
@@ -1612,42 +1655,112 @@ export class ArchiveCommand {
       console.log(chalk.yellow(`Affected files: ${changeDir}`));
     }
 
-    // Show progress and check for incomplete tasks
-    const progress = await getTaskProgressForChange(changesDir, changeName, path.resolve(changesDir, '..', '..'));
-    if (!json) {
-      const status = formatTaskStatus(progress);
-      console.log(`Task status: ${status}`);
-    }
-
-    const incompleteTasks = Math.max(progress.total - progress.completed, 0);
-    if (incompleteTasks > 0) {
-      if (json) {
-        if (!options.yes) {
-          throw new ArchiveBlockedError(
-            'archive_tasks_incomplete',
-            `${incompleteTasks} incomplete task(s) found for change '${changeName}'.`,
-            'Complete the tasks or rerun with --yes.'
-          );
-        }
-      } else if (!options.yes) {
-        const proceed = await confirmOrBlock(
-          {
-            message: `Warning: ${incompleteTasks} incomplete task(s) found. Continue?`,
-            default: false
-          },
-          () =>
-            new ArchiveBlockedError(
-              'archive_tasks_incomplete',
-              `${incompleteTasks} incomplete task(s) found for change '${describeChangeName(changeName!)}', and no answer could be read from stdin.`,
-              `Complete the tasks or rerun with ${rerunCommand(root, changeName!, options)}`
+    // Show progress and check task completion / Org evidence readiness
+    if (changeFormat === 'org') {
+      const orgReadiness = await readOrgTasksReadiness(changeDir, projectRoot, changeSchemaName!);
+      if (orgReadiness.missing) {
+        if (!skipValidation) {
+          if (json) {
+            throw new ArchiveBlockedError(
+              'archive_org_tasks_not_ready',
+              `Missing Org tasks file for change '${changeName}': ${orgReadiness.sourcePath}`,
+              `Create the tracked Org tasks file and verify tasks before archiving, or rerun with ${withStoreFlag(root, `openspec archive ${changeName} --no-validate --yes`)}.`
+            );
+          }
+          console.log(
+            chalk.red(
+              `\nCannot archive Org change '${changeName}': missing Org tasks file (${orgReadiness.sourcePath}).`
             )
-        );
-        if (!proceed) {
-          console.log('Archive cancelled.');
+          );
+          console.log(chalk.yellow('To skip validation (not recommended), pass --no-validate.'));
+          process.exitCode = 1;
           return null;
         }
+        if (!json) {
+          console.log(
+            chalk.yellow(
+              `⚠️  WARNING: Org tasks file is missing (${orgReadiness.sourcePath}); bypassing gate due to --no-validate.`
+            )
+          );
+        }
       } else {
-        console.log(`Warning: ${incompleteTasks} incomplete task(s) found. Continuing due to --yes flag.`);
+        const { readiness } = orgReadiness;
+        if (readiness.ready) {
+          if (!json) {
+            console.log(
+              `Task status: ✓ Complete (${readiness.verifiedDoneCount}/${readiness.total} verified DONE)`
+            );
+          }
+        } else if (!skipValidation) {
+          if (json) {
+            throw new ArchiveBlockedError(
+              'archive_org_tasks_not_ready',
+              `Org tasks for '${changeName}' are not archive-ready (${readiness.verifiedDoneCount}/${readiness.total} verified DONE; raw DONE: ${readiness.doneCount}; ${readiness.issues.length} issue(s)).`,
+              `Run ${withStoreFlag(root, `openspec task ready --change ${changeName}`)} to inspect issues, or rerun with ${withStoreFlag(root, `openspec archive ${changeName} --no-validate --yes`)}.`
+            );
+          }
+          console.log(
+            `Task status: ${readiness.verifiedDoneCount}/${readiness.total} verified DONE (raw DONE: ${readiness.doneCount})`
+          );
+          console.log(chalk.red(`\nOrg task evidence gate blocked archive for '${changeName}':`));
+          for (const issue of readiness.issues) {
+            console.log(chalk.red(`  ✗ [${issue.code}] ${issue.message}`));
+          }
+          console.log(
+            chalk.yellow(
+              `Run '${withStoreFlag(root, `openspec task ready --change ${changeName}`)}' for details, or pass --no-validate to bypass.`
+            )
+          );
+          process.exitCode = 1;
+          return null;
+        } else if (!json) {
+          console.log(
+            `Task status: ${readiness.verifiedDoneCount}/${readiness.total} verified DONE (raw DONE: ${readiness.doneCount})`
+          );
+          console.log(
+            chalk.yellow(
+              `⚠️  WARNING: Bypassing Org task evidence gate due to --no-validate (${readiness.issues.length} issue(s)).`
+            )
+          );
+        }
+      }
+    } else {
+      const progress = await getTaskProgressForChange(changesDir, changeName, projectRoot);
+      if (!json) {
+        const status = formatTaskStatus(progress);
+        console.log(`Task status: ${status}`);
+      }
+
+      const incompleteTasks = Math.max(progress.total - progress.completed, 0);
+      if (incompleteTasks > 0) {
+        if (json) {
+          if (!options.yes) {
+            throw new ArchiveBlockedError(
+              'archive_tasks_incomplete',
+              `${incompleteTasks} incomplete task(s) found for change '${changeName}'.`,
+              'Complete the tasks or rerun with --yes.'
+            );
+          }
+        } else if (!options.yes) {
+          const proceed = await confirmOrBlock(
+            {
+              message: `Warning: ${incompleteTasks} incomplete task(s) found. Continue?`,
+              default: false
+            },
+            () =>
+              new ArchiveBlockedError(
+                'archive_tasks_incomplete',
+                `${incompleteTasks} incomplete task(s) found for change '${describeChangeName(changeName!)}', and no answer could be read from stdin.`,
+                `Complete the tasks or rerun with ${rerunCommand(root, changeName!, options)}`
+              )
+          );
+          if (!proceed) {
+            console.log('Archive cancelled.');
+            return null;
+          }
+        } else {
+          console.log(`Warning: ${incompleteTasks} incomplete task(s) found. Continuing due to --yes flag.`);
+        }
       }
     }
 
@@ -1691,7 +1804,26 @@ export class ArchiveCommand {
       }
     } else {
       // Find specs to update
-      const specUpdates = await findSpecUpdates(changeDir, mainSpecsDir);
+      let specUpdates: SpecUpdate[];
+      try {
+        if (await hasAnyFileUnder(path.join(changeDir, 'specs'))) {
+          assertCompatibleSpecFormat(projectRoot, changeDir, changeFormat);
+        }
+        specUpdates = await findSpecUpdates(changeDir, mainSpecsDir, changeFormat);
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        if (json) {
+          throw new ArchiveBlockedError(
+            'archive_spec_update_failed',
+            message,
+            'Align the change and main specs format before archiving. No files were changed.'
+          );
+        }
+        console.log(chalk.red(message));
+        console.log('Aborted. No files were changed.');
+        process.exitCode = 1;
+        return null;
+      }
 
       if (specUpdates.length > 0) {
         if (!json) {
@@ -1723,7 +1855,10 @@ export class ArchiveCommand {
           for (const update of specUpdates) {
             const sourceBeforeBuild = await fingerprintPath(update.source);
             const targetBeforeBuild = await fingerprintPath(update.target);
-            const built = await buildUpdatedSpec(update, changeName!, { silent: true });
+            const built = await buildUpdatedSpec(update, changeName!, {
+              silent: true,
+              format: changeFormat,
+            });
             const sourceAfterBuild = await fingerprintPath(update.source);
             const targetAfterBuild = await fingerprintPath(update.target);
             if (
@@ -1742,7 +1877,8 @@ export class ArchiveCommand {
                 update,
                 built,
                 skipValidation,
-                retirementDeclared
+                retirementDeclared,
+                changeFormat
               ),
               noRequirementBlocks: built.noRequirementBlocks,
               unaccountedContent: built.unaccountedContent,
@@ -1806,7 +1942,7 @@ export class ArchiveCommand {
                   `The ${METADATA_FILENAME} retirement authorization changed while archive was awaiting confirmation.`
                 );
               }
-              const currentUpdates = await findSpecUpdates(changeDir, mainSpecsDir);
+              const currentUpdates = await findSpecUpdates(changeDir, mainSpecsDir, changeFormat);
               const currentById = new Map(currentUpdates.map((update) => [update.id, update]));
               if (currentUpdates.length !== prepared.length) {
                 throw new Error('The change specs changed while archive was awaiting confirmation.');
@@ -1827,12 +1963,16 @@ export class ArchiveCommand {
                       'No files were changed; review the new content and rerun.'
                   );
                 }
-                const rebuilt = await buildUpdatedSpec(current, changeName!, { silent: true });
+                const rebuilt = await buildUpdatedSpec(current, changeName!, {
+                  silent: true,
+                  format: changeFormat,
+                });
                 const outcome = await decideSpecOutcome(
                   current,
                   rebuilt,
                   skipValidation,
-                  retirementDeclared
+                  retirementDeclared,
+                  changeFormat
                 );
                 if (
                   current.exists !== proposed.update.exists ||
@@ -1876,7 +2016,10 @@ export class ArchiveCommand {
               // so re-reporting that one error would just abort the fix (#1302).
               if (p.outcome !== 'write') continue;
               const specName = p.update.id;
-              const report = await new Validator().validateSpecContent(specName, p.rebuilt);
+              const purposeSection = changeFormat === 'org' ? '* Purpose' : '## Purpose';
+              const report = await new Validator().validateSpecContent(specName, p.rebuilt, {
+                format: changeFormat,
+              });
               if (!report.valid) {
                 // This run is what emptied the capability, and "no
                 // requirements" is the only thing wrong with the spec that
@@ -1889,7 +2032,7 @@ export class ArchiveCommand {
                   p.update.exists &&
                   p.counts.removed > 0 &&
                   p.noRequirementBlocks &&
-                  (await isRetirableSpec(specName, p.rebuilt));
+                  (await isRetirableSpec(specName, p.rebuilt, changeFormat));
                 // The dead end #1302 describes: the rebuilt spec is unwritable
                 // for exactly one reason, and retiring the capability is the
                 // fix - but only the author can authorise deleting the spec, so
@@ -1920,7 +2063,7 @@ export class ArchiveCommand {
                       `archive does instead, and it is refused while the spec holds content the ` +
                       `merge cannot safely account for and deleting the file would take with it: ` +
                       `${describeUnaccountedContent(p.unaccountedContent)}. ` +
-                      'Move it into `## Purpose` or a canonical requirement, or delete the spec by hand, then rerun.' +
+                      `Move it into \`${purposeSection}\` or a canonical requirement, or delete the spec by hand, then rerun.` +
                       // Said here too, because an author looking at a marker they
                       // believe authorises the deletion should not have to clear
                       // the content first to find out it was never read.
@@ -1937,11 +2080,11 @@ export class ArchiveCommand {
                 const refusalReason =
                   retirementDeclared &&
                   p.unaccountedContent.length > 0 &&
-                  (await isRetirableSpec(specName, p.rebuilt))
+                  (await isRetirableSpec(specName, p.rebuilt, changeFormat))
                     ? `'${specName}' declares retire_capabilities, but the spec holds content the merge ` +
                       `cannot safely account for and deleting the file would take with it: ` +
                       `${describeUnaccountedContent(p.unaccountedContent)}. ` +
-                      'Move it into `## Purpose` or a canonical requirement, or delete the spec by hand.'
+                      `Move it into \`${purposeSection}\` or a canonical requirement, or delete the spec by hand.`
                     : undefined;
                 if (json) {
                   throw new ArchiveBlockedError(
@@ -2021,6 +2164,7 @@ export class ArchiveCommand {
             }
             await writeUpdatedSpec(p.update, p.rebuilt, p.counts, {
               silent: json,
+              format: changeFormat,
               beforeMutate: async () => {
                 if (
                   (await fingerprintSpecInputs(p.update)) !==
@@ -2052,6 +2196,7 @@ export class ArchiveCommand {
               {
                 silent: json,
                 deferDelete: true,
+                format: changeFormat,
                 beforeMutate: async () => {
                   if (retirementAuthorizationFingerprint === undefined) {
                     throw new Error(

@@ -28,6 +28,8 @@ I'll create a change with the artifacts your schema defines. With the default sp
 - design.md (how)
 - tasks.md (implementation steps)
 
+With a native Org schema (\`spec-driven-org\` or a custom \`.org\` fork), I create native \`.org\` artifacts (\`proposal.org\`, \`specs/<capability-path>/spec.org\`, \`design.org\`, \`tasks.org\`), seed tasks with \`openspec task create\`, and never generate a \`tasks.md\` projection.
+
 \`<capability-path>\` is the spec directory relative to \`specs/\` (for example, \`user-auth\` or \`identity/user-auth\`). Preserve an existing capability's full path and follow the project's established organization for new capabilities.
 
 When the user is ready to implement, they must start the apply workflow explicitly.
@@ -157,6 +159,7 @@ After completing all artifacts, summarize:
 **Artifact Creation Guidelines**
 
 - Follow the \`instruction\` field from \`openspec instructions\` for each artifact type - it is the authoritative guidance, even for familiar artifact names
+- When the active schema tracks \`.org\` tasks (\`spec-driven-org\` or a custom \`.org\` fork), seed or refine \`tasks.org\` using \`openspec task create\` with concrete acceptance criteria and never generate a \`tasks.md\` projection
 - If the \`instruction\` field directs you to use a specific skill or command to create the artifact, invoke it instead of writing the artifact directly - but only once you have chosen and checked the output path, and only if it can write there
 - The schema defines what each artifact should contain - follow it
 - Read dependency artifacts for context before creating new ones
@@ -193,6 +196,8 @@ I'll create a change with the artifacts your schema defines. With the default sp
 - \`specs/<capability-path>/spec.md\` (what the system must do - a delta, not the main spec)
 - design.md (how)
 - tasks.md (implementation steps)
+
+With a native Org schema (\`spec-driven-org\` or a custom \`.org\` fork), I create native \`.org\` artifacts (\`proposal.org\`, \`specs/<capability-path>/spec.org\`, \`design.org\`, \`tasks.org\`), seed tasks with \`openspec task create\`, and never generate a \`tasks.md\` projection.
 
 \`<capability-path>\` is the spec directory relative to \`specs/\` (for example, \`user-auth\` or \`identity/user-auth\`). Preserve an existing capability's full path and follow the project's established organization for new capabilities.
 
@@ -323,6 +328,7 @@ After completing all artifacts, summarize:
 **Artifact Creation Guidelines**
 
 - Follow the \`instruction\` field from \`openspec instructions\` for each artifact type - it is the authoritative guidance, even for familiar artifact names
+- When the active schema tracks \`.org\` tasks (\`spec-driven-org\` or a custom \`.org\` fork), seed or refine \`tasks.org\` using \`openspec task create\` with concrete acceptance criteria and never generate a \`tasks.md\` projection
 - If the \`instruction\` field directs you to use a specific skill or command to create the artifact, invoke it instead of writing the artifact directly - but only once you have chosen and checked the output path, and only if it can write there
 - The schema defines what each artifact should contain - follow it
 - Read dependency artifacts for context before creating new ones

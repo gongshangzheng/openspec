@@ -126,8 +126,12 @@ export function assertTrustedSpecPath(root: string, specPath: string): void {
  * Verify that the change workflow format matches the main-specs directory format.
  * Rejects cross-format merges before any spec read or write occurs.
  */
-export function assertCompatibleSpecFormat(projectRoot: string, changeDir: string): SpecFormat {
-  const changeFormat = changeArtifactFormat(projectRoot, changeDir);
+export function assertCompatibleSpecFormat(
+  projectRoot: string,
+  changeDir: string,
+  resolvedChangeFormat?: SpecFormat
+): SpecFormat {
+  const changeFormat = resolvedChangeFormat ?? changeArtifactFormat(projectRoot, changeDir);
   const targetFormat = mainSpecFormat(projectRoot);
   if (changeFormat !== targetFormat) {
     throw new Error(

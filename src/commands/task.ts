@@ -7,6 +7,7 @@ import {
   type ResolvedOpenSpecRoot,
 } from '../core/root-selection.js';
 import { resolveSchemaForChange } from '../utils/change-metadata.js';
+import { resolveSchemaArtifactFormat } from '../utils/change-utils.js';
 import { readOrgTaskProgress, readOrgTasksReadiness } from '../utils/task-progress.js';
 import { resolveArtifactOutputPath, resolveSchema } from '../core/artifact-graph/index.js';
 import type { OrgTask, OrgTaskNext } from '../core/parsers/org-tasks.js';
@@ -141,7 +142,7 @@ async function resolveOrgTaskContext(options: {
   json?: boolean;
   store?: string;
   storePath?: string;
-}): Promise<{ root: ResolvedOpenSpecRoot; change: string; changeDir: string; sourcePath: string } | undefined> {
+}): Promise<{ root: ResolvedOpenSpecRoot; change: string; changeDir: string; schemaName: string; sourcePath: string } | undefined> {
   const root = await resolveRootForCommand(options, { json: options.json });
   if (!root) return undefined;
   const change = await validateChangeExists(options.change, root.path, root.changesDir, {
@@ -149,8 +150,8 @@ async function resolveOrgTaskContext(options: {
   });
   const changeDir = path.join(root.changesDir, change);
   const schemaName = resolveSchemaForChange(changeDir, undefined, root.path);
-  if (schemaName !== 'spec-driven-org') {
-    throw new Error(`Change '${change}' does not use the Org workflow (spec-driven-org).`);
+  if (resolveSchemaArtifactFormat(schemaName, root.path) !== 'org') {
+    throw new Error(`Change '${change}' uses schema '${schemaName}' and does not use the Org workflow.`);
   }
   const schema = resolveSchema(schemaName, root.path);
   const tracks = schema.apply?.tracks;
@@ -158,11 +159,11 @@ async function resolveOrgTaskContext(options: {
     tracks != null
       ? schema.artifacts.find((item) => item.generates === tracks)
       : schema.artifacts.find((item) => item.id === 'tasks');
-  if (!artifact || artifact.generates !== 'tasks.org') {
-    throw new Error('The Org workflow must track tasks.org');
+  if (!artifact || !artifact.generates.toLowerCase().endsWith('.org')) {
+    throw new Error('The Org workflow must track an .org tasks file');
   }
   const sourcePath = resolveArtifactOutputPath(changeDir, artifact.generates);
-  return { root, change, changeDir, sourcePath };
+  return { root, change, changeDir, schemaName, sourcePath };
 }
 
 function parseDependsOnFlag(value?: string): string[] | undefined {
@@ -498,8 +499,8 @@ export async function taskReopenCommand(
 export async function taskReadyCommand(options: TaskReadyOptions): Promise<void> {
   const context = await resolveOrgTaskContext(options);
   if (!context) return;
-  const { root, change, changeDir } = context;
-  const readinessResult = await readOrgTasksReadiness(changeDir, root.path, 'spec-driven-org');
+  const { root, change, changeDir, schemaName } = context;
+  const readinessResult = await readOrgTasksReadiness(changeDir, root.path, schemaName);
   if (readinessResult.missing) {
     throw new Error(`Missing Org tasks file: ${readinessResult.sourcePath}`);
   }
@@ -547,8 +548,8 @@ export async function taskCommand(
   });
   const changeDir = path.join(root.changesDir, change);
   const schemaName = resolveSchemaForChange(changeDir, undefined, root.path);
-  if (schemaName !== 'spec-driven-org') {
-    throw new Error(`Change '${change}' does not use the Org workflow (spec-driven-org).`);
+  if (resolveSchemaArtifactFormat(schemaName, root.path) !== 'org') {
+    throw new Error(`Change '${change}' uses schema '${schemaName}' and does not use the Org workflow.`);
   }
   const result = await readOrgTaskProgress(changeDir, root.path, schemaName);
   if (result.missing) throw new Error(`Missing Org tasks file: ${result.sourcePath}`);
