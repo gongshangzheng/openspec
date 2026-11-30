@@ -1,0 +1,35 @@
+* Why
+
+用户此前使用独立的 ~tangwen-workflow~ 扩展来管理 Git worktree 生命周期、远端 SSH 配对、Orca 协同以及提案前的工作区门禁。现在 ~tangwen-workflow~ 已经整体退役，如果仅依赖原生 OpenSpec 的规格与任务命令，用户就会失去一整套隔离开发与远端运维能力。因此，本次变更将 ~tangwen-workflow~ 中尚未被原生 OpenSpec 覆盖的完整 worktree 引擎与工作区门禁能力，统一合并进入 OpenSpec 仓库。同时，本次合并会直接以原生 OpenSpec 架构为唯一入口，不再保留重复的旧版 ~tasks.md~ 投影、旧任务编辑器、动态规则注入和独立 MCP 服务。
+
+* What Changes
+
+- 新增完整的 Worktree 核心引擎（~src/core/worktree/~），涵盖平台原语、仓库与目标解析、本地 worktree 创建/配置/环境预置/批量删除、Python 运行时信任与受控执行、远端 SSH 配对检查与文件同步、远端资源与进度观测、安全 closeout 收尾，以及打包阶段复制 8 个远端 helper 脚本到 ~dist/~。
+- 新增 Orca 协同与多 Agent 联合观测能力（~src/core/worktree/orca/~），支持 Orca worktree 映射、handoff 交接提示、以及联合统计 Herdr 与 Orca 的独立运行 Agent 数量。
+- 新增提案工作区生命周期门禁（~src/core/worktree/workspace/~），在发起提案前提供 ~openspec_workspace~ 门禁与分支/worktree 检查（同时识别 ~proposal.md~ 与 ~proposal.org~），并在 ~openspec archive~ 归档完成后触发收尾验证提示。
+- 新增统一 CLI 命令树 ~openspec worktree~（~src/cli/commands/worktree.ts~），对外暴露本地管理、批量清理、远端配对、运行时操作与 closeout 子命令。
+- 扩展统一 MCP 工具层（~src/integrations/mcp/tools.ts~）与 Pi 宿主扩展适配器（~src/integrations/pi/adapter.ts~）。注意：本次变更会修改现有 ~mcp-host-adapter~ 与 ~pi-host-adapter~ 的契约，扩展 ~openspec mcp~ 与 ~.pi/extensions/openspec.ts~ 注册的工具集合，并更新对应的集成测试与规格。
+- 不迁移已被原生 OpenSpec 取代的 ~src/core/openspec/**~（~tasks.md~ 投影与旧任务编辑器）、~openspec_rules~ 动态规则注入引擎以及独立的外挂 MCP 服务进程。
+- 在 OpenSpec 合并构建并通过全量验收后，彻底删除 ~/Users/zhengxinyu/code/tangwen-pi-extensions/extensions/tangwen-workflow~ 源码目录，并清理 ~/Users/zhengxinyu/code/tangwen-pi-extensions/README.md~ 及宿主配置中的残留引用，同时保留 ~.gitmodules~ 与其余 6 个第三方 submodule 扩展。
+
+* Capabilities
+
+** New Capabilities
+
+- ~worktree-lifecycle~: 本地 Git worktree 解析、创建、环境配置与依赖预置、批量清理与当前 worktree 卸载、Python 环境信任与受控执行，以及跨平台路径与平台能力约束。
+- ~worktree-remote-pairing~: 远端 SSH 服务器登记、配对预检（pairing check）、单向同步（remote-sync）、远端环境保留与资源探测、GPU/进度观测（基于 8 个远端 helper 脚本）以及带证据校验的近端/远端 closeout 清理。
+- ~worktree-orca-and-agents~: Orca worktree 发现与 handoff 交接、Herdr 与 Orca 联合 Agent 观测计数、提案前 ~openspec_workspace~ 门禁（兼容 ~proposal.md~ 与 ~proposal.org~），以及 ~openspec archive~ 后的收尾提醒。
+- ~worktree-cli-and-host-integration~: 统一 ~openspec worktree~ CLI 子命令、~openspec mcp~ 对外暴露的 worktree/workspace MCP 工具、Pi 宿主扩展（~.pi/extensions/openspec.ts~）命令与工具注入，以及 ~build.js~ 远端辅助脚本产物打包。
+
+** Modified Capabilities
+
+- ~mcp-host-adapter~: 在统一 ~openspec mcp~ 服务中新增 worktree 与 workspace 相关 MCP 工具声明，并更新工具注册总数断言与参数校验契约。
+- ~pi-host-adapter~: 在自动生成并同步的 ~.pi/extensions/openspec.ts~ 中新增 ~/worktree~ 命令、Worktree 与 ~openspec_workspace~ 工具以及归档后收尾提示钩子，替代此前“不注册 worktree/remote/hook 工具”的旧约束。
+
+* Impact
+
+- 受影响源码目录：~src/core/worktree/**~（新建）、~src/commands/worktree.ts~（新建）、~src/cli/commands/worktree.ts~（新建）、~src/cli/index.ts~、~src/integrations/mcp/tools.ts~、~src/integrations/pi/adapter.ts~、~build.js~。
+- 受影响既有规格与测试：~openspec/specs/mcp-host-adapter/spec.md~、~openspec/specs/pi-host-adapter/spec.md~（由本变更随代码同步更新或通过 delta 明确约束）及 ~test/~ 下对应的 CLI、MCP、Pi 与 worktree 单元/集成测试。
+- 构建与运行依赖：要求 Node.js 22+（ESM/TypeScript 编译至 ~dist/~），远端同步与观测能力在运行时按需调用系统 ~git~、~ssh~、~rsync~、~python3~ 与 ~orca~ CLI，并在能力缺失时给出明确诊断或受控降级，而不静默吞掉错误。
+- 向后兼容性：~tangwen-workflow~ 用户迁移至原生 OpenSpec 后，无需再运行独立的 ~tangwen-workflow~ Pi 扩展、Codex MCP 或 ~agy~ MCP 服务，全部通过统一 ~openspec~ CLI、~openspec mcp~ 与 ~.pi/extensions/openspec.ts~ 使用。
+- 退役源码与文档清理（验收后执行）：~/Users/zhengxinyu/code/tangwen-pi-extensions/extensions/tangwen-workflow~（整目录移除）与 ~/Users/zhengxinyu/code/tangwen-pi-extensions/README.md~（清理失效引用），其余 6 个第三方扩展及 ~.gitmodules~ 保持不变。

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-为使用 Pi 编码代理的项目提供项目级 `.pi/extensions/openspec.ts` 扩展同步与清理能力，并通过可移植的 OpenSpec CLI 调用直接暴露任务与校验工具。
+为使用 Pi 编码代理的项目提供项目级 `.pi/extensions/openspec.ts` 扩展同步与清理能力，并通过可移植的 OpenSpec CLI 调用直接暴露任务、校验、Worktree 生命周期管理、`/worktree` 命令与归档收尾提醒。
 
 ## Requirements
 
@@ -34,13 +34,14 @@
 
 ### Requirement: Register zero-dependency portable Pi tools with direct CLI execution
 
-生成的 `.pi/extensions/openspec.ts` SHALL 不导入外部 Pi 运行期包且不硬编码本地检出路径，通过 `OPENSPEC_BIN` 与可选 `OPENSPEC_CLI_ARGS` 直接注册并执行任务读取、变更与校验工具，无需人类确认弹窗。
+生成的 `.pi/extensions/openspec.ts` SHALL 不导入外部 Pi 运行期包且不硬编码本地检出路径，通过 `OPENSPEC_BIN` 与可选 `OPENSPEC_CLI_ARGS` 直接注册任务、校验、Worktree 生命周期与提案工作区工具，并在宿主支持时挂载 `/worktree` 命令与 `openspec archive` 后的 `tool_result` 收尾提醒钩子，无需触发 `ctx.ui.confirm`。
 
-#### Scenario: Portable tool registration without external imports or checkout paths
+#### Scenario: Portable tool, command, and archive-reminder hook registration without external imports
 
 - **WHEN** 在独立测试上下文或 Pi 宿主中加载生成的 `.pi/extensions/openspec.ts`
-- **THEN** 扩展使用纯 JSON Schema 参数对象注册 `openspec_task_list`、`openspec_task_show`、`openspec_task_next`、`openspec_task_ready`、`openspec_task_mutate` 和 `openspec_validate`
-- **AND** 模块仅依赖 Node.js 内置模块，不包含开发机本地仓库路径，也不注册 Git worktree、远端操作、子代理编排或动态规则钩子
+- **THEN** 扩展使用纯 JSON Schema 参数对象注册 `openspec_task_list`、`openspec_task_show`、`openspec_task_next`、`openspec_task_ready`、`openspec_task_mutate`、`openspec_validate`、`worktree_list`、`worktree_add`、`worktree_remove`、`worktree_remove_batch`、`worktree_pairing_check`、`worktree_switch`、`worktree_runtime` 和 `openspec_workspace`
+- **AND** 当 `pi.registerCommand` 与 `pi.on` 可用时注册 `/worktree` 斜杠命令及 `tool_result` 归档收尾提醒钩子
+- **AND** 模块仅依赖 Node.js 内置模块，不包含开发机本地仓库路径，也不调用 `ctx.ui.confirm`
 
 #### Scenario: Direct task mutation execution supports optional preview and stale previewHash check
 

@@ -30,19 +30,43 @@ interface RegisteredPiTool {
   ) => Promise<{ content: Array<{ type: string; text: string }>; details?: Record<string, unknown> }>;
 }
 
-async function loadGeneratedPiTools(
-  extensionPath: string
-): Promise<Map<string, RegisteredPiTool>> {
+interface RegisteredPiHooks {
+  tools: Map<string, RegisteredPiTool>;
+  commands: Map<string, { description: string; handler: (args: string, ctx?: { cwd?: string; ui?: { notify?: (msg: string, level?: string) => void } }) => Promise<void> | void }>;
+  events: Map<string, Array<(event: Record<string, unknown>, ctx?: { cwd?: string }) => Promise<Record<string, unknown> | void> | Record<string, unknown> | void>>;
+}
+
+async function loadGeneratedPiExtension(extensionPath: string): Promise<RegisteredPiHooks> {
   const mod = (await import(pathToFileURL(extensionPath).href)) as {
-    default: (pi: { registerTool: (tool: RegisteredPiTool) => void }) => void;
+    default: (pi: {
+      registerTool: (tool: RegisteredPiTool) => void;
+      registerCommand?: RegisteredPiHooks['commands'] extends Map<string, infer V> ? (name: string, def: V) => void : never;
+      on?: (event: string, handler: (event: Record<string, unknown>, ctx?: { cwd?: string }) => Promise<Record<string, unknown> | void> | Record<string, unknown> | void) => void;
+    }) => void;
   };
   const tools = new Map<string, RegisteredPiTool>();
+  const commands = new Map<string, { description: string; handler: (args: string, ctx?: { cwd?: string; ui?: { notify?: (msg: string, level?: string) => void } }) => Promise<void> | void }>();
+  const events = new Map<string, Array<(event: Record<string, unknown>, ctx?: { cwd?: string }) => Promise<Record<string, unknown> | void> | Record<string, unknown> | void>>();
   mod.default({
     registerTool(tool) {
       tools.set(tool.name, tool);
     },
+    registerCommand(name, def) {
+      commands.set(name, def);
+    },
+    on(event, handler) {
+      const list = events.get(event) ?? [];
+      list.push(handler);
+      events.set(event, list);
+    },
   });
-  return tools;
+  return { tools, commands, events };
+}
+
+async function loadGeneratedPiTools(
+  extensionPath: string
+): Promise<Map<string, RegisteredPiTool>> {
+  return (await loadGeneratedPiExtension(extensionPath)).tools;
 }
 
 describe('pi host adapter lifecycle and extension tools', () => {
@@ -103,7 +127,8 @@ describe('pi host adapter lifecycle and extension tools', () => {
     expect(generated).not.toContain('ctx.ui.confirm');
     expect(generated).not.toContain('@mariozechner/pi-coding-agent');
     expect(generated).not.toContain('@sinclair/typebox');
-    expect(generated).not.toContain('worktree');
+    expect(generated).toContain('worktree_list');
+    expect(generated).toContain('openspec_workspace');
     expect(fs.existsSync(path.join(projectDir, '.agents', 'skills', 'openspec-apply-change', 'SKILL.md'))).toBe(true);
     expect(fs.readFileSync(customPiFile, 'utf-8')).toBe('// user-owned note\n');
     expect(fs.existsSync(path.join(tempDir, 'home', '.pi'))).toBe(false);
@@ -271,6 +296,14 @@ describe('pi host adapter lifecycle and extension tools', () => {
       'openspec_task_ready',
       'openspec_task_show',
       'openspec_validate',
+      'openspec_workspace',
+      'worktree_add',
+      'worktree_list',
+      'worktree_pairing_check',
+      'worktree_remove',
+      'worktree_remove_batch',
+      'worktree_runtime',
+      'worktree_switch',
     ]);
     for (const tool of tools.values()) {
       expect(tool.parameters.type).toBe('object');
@@ -790,5 +823,75 @@ describe('pi host adapter lifecycle and extension tools', () => {
     ).rejects.toMatchObject({
       name: 'OpenSpecCliError',
     });
+  });
+
+  it('executes Pi worktree tools, /worktree slash command, and archive-reminder tool_result hook', async () => {
+    const repoDir = path.join(tempDir, 'pi-worktree-repo');
+    const wtDir = path.join(tempDir, 'pi-worktree-linked');
+    fs.mkdirSync(repoDir, { recursive: true });
+    const { execFileSync } = await import('node:child_process');
+    execFileSync('git', ['init', '-b', 'main', repoDir]);
+    execFileSync('git', ['config', 'user.name', 'Test User'], { cwd: repoDir });
+    execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: repoDir });
+    fs.writeFileSync(path.join(repoDir, 'README.md'), '# Pi WT\n');
+    execFileSync('git', ['add', 'README.md'], { cwd: repoDir });
+    execFileSync('git', ['commit', '-m', 'init'], { cwd: repoDir });
+    execFileSync('git', ['worktree', 'add', '-b', 'feat/pi-wt', wtDir], { cwd: repoDir });
+
+    const extensionPath = resolvePiExtensionPath(repoDir);
+    fs.mkdirSync(path.dirname(extensionPath), { recursive: true });
+    fs.writeFileSync(extensionPath, renderPiExtensionSource(), 'utf-8');
+    const { tools, commands, events } = await loadGeneratedPiExtension(extensionPath);
+
+    const listRes = await tools.get('worktree_list')!.execute('wt-1', { cwd: repoDir });
+    expect(listRes.details?.worktrees).toHaveLength(2);
+
+    const wsRes = await tools.get('openspec_workspace')!.execute('ws-1', {
+      cwd: repoDir,
+      intent: 'continuing',
+    });
+    expect(wsRes.details?.protectedBranch).toBe(true);
+
+    const worktreeCmd = commands.get('worktree');
+    expect(worktreeCmd).toBeDefined();
+    let notified = '';
+    await worktreeCmd!.handler('list', {
+      cwd: repoDir,
+      ui: {
+        notify: (msg) => {
+          notified = msg;
+        },
+      },
+    });
+    expect(notified).toContain('feat/pi-wt');
+
+    const hookHandlers = events.get('tool_result') ?? [];
+    expect(hookHandlers.length).toBeGreaterThan(0);
+
+    // No reminder on main checkout
+    const mainHookRes = await hookHandlers[0](
+      {
+        toolName: 'bash',
+        input: { command: 'openspec archive demo-change' },
+        content: [{ type: 'text', text: 'Archived demo-change' }],
+        isError: false,
+      },
+      { cwd: repoDir }
+    );
+    expect(mainHookRes).toBeUndefined();
+
+    // Emits reminder inside linked worktree
+    const linkedHookRes = await hookHandlers[0](
+      {
+        toolName: 'bash',
+        input: { command: 'openspec archive demo-change' },
+        content: [{ type: 'text', text: 'Archived demo-change' }],
+        isError: false,
+      },
+      { cwd: wtDir }
+    );
+    expect(linkedHookRes).toBeDefined();
+    const content = (linkedHookRes as { content: Array<{ text: string }> }).content;
+    expect(content[content.length - 1].text).toContain('openspec worktree');
   });
 });

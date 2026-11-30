@@ -8,6 +8,7 @@ import {
   type HostAdapterCliExecutor,
 } from '../../core/host-adapters/protocol.js';
 import type { OrgTaskMutation } from '../../core/org-task-editor.js';
+import { runtimeActions } from '../../core/worktree/runtime-schema.js';
 
 /** JSON Schema object advertised by MCP `tools/list`. */
 export interface McpJsonSchema {
@@ -196,6 +197,29 @@ function defineOrgMutationTool<
 const SHOW_SECTIONS = ['description', 'criteria', 'evidence', 'custom', 'all'] as const;
 
 /** All 14 MCP tools served by `openspec mcp`. */
+export const WorktreeCwdSchema = {
+  cwd: z.string().min(1).optional(),
+};
+
+const WORKTREE_CWD_PROPERTIES: Record<string, unknown> = {
+  cwd: {
+    type: 'string',
+    description: 'Working directory inside the target Git repository or worktree (defaults to server cwd).',
+  },
+};
+
+function runWorktreeCli(
+  cliArgs: string[],
+  args: { cwd?: string },
+  context: McpToolContext
+): Promise<Record<string, unknown>> {
+  return executeCliJsonCommand<Record<string, unknown>>([...cliArgs, '--json'], {
+    cwd: resolveToolCwd(context.defaultCwd, args.cwd),
+    env: context.env,
+    executor: context.executor,
+  });
+}
+
 export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
   defineTool({
     name: 'openspec_task_list',
@@ -685,6 +709,254 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
           (parsed) => Array.isArray(parsed.items) || Array.isArray(parsed.itemFindings)
         ),
       });
+    },
+  }),
+
+  defineTool({
+    name: 'openspec_worktree_list',
+    description: 'List registered Git worktrees and clean/dirty states via openspec worktree list.',
+    schema: z
+      .object({
+        detailed: z.boolean().optional(),
+        ...WorktreeCwdSchema,
+      })
+      .strict(),
+    properties: {
+      detailed: { type: 'boolean', description: 'Include full paths, HEAD commits, and diagnostics.' },
+      ...WORKTREE_CWD_PROPERTIES,
+    },
+    execute: (args, context) => {
+      const cliArgs = ['worktree', 'list'];
+      if (args.detailed) cliArgs.push('--detailed');
+      return runWorktreeCli(cliArgs, args, context);
+    },
+  }),
+
+  defineTool({
+    name: 'openspec_worktree_add',
+    description: 'Plan or create an isolated feat/<name> Git worktree via openspec worktree add.',
+    schema: z
+      .object({
+        name: z.string().min(1),
+        startPoint: z.string().min(1).optional(),
+        agentDir: z.string().min(1).optional(),
+        preview: z.boolean().optional(),
+        confirm: z.boolean().optional(),
+        ...WorktreeCwdSchema,
+      })
+      .strict(),
+    properties: {
+      name: { type: 'string', description: 'Kebab-case task name (without feat/ prefix).' },
+      startPoint: { type: 'string', description: 'Optional Git start ref or commit.' },
+      agentDir: { type: 'string', description: 'Optional directory containing pi-worktree.json.' },
+      preview: { type: 'boolean', description: 'Preview creation plan without modifying Git.' },
+      confirm: { type: 'boolean', description: 'Explicit confirmation to create the worktree.' },
+      ...WORKTREE_CWD_PROPERTIES,
+    },
+    required: ['name'],
+    execute: (args, context) => {
+      const cliArgs = ['worktree', 'add', args.name];
+      if (args.startPoint !== undefined) cliArgs.push('--start-point', args.startPoint);
+      if (args.agentDir !== undefined) cliArgs.push('--agent-dir', args.agentDir);
+      if (args.preview) cliArgs.push('--preview');
+      if (args.confirm) cliArgs.push('--yes');
+      return runWorktreeCli(cliArgs, args, context);
+    },
+  }),
+
+  defineTool({
+    name: 'openspec_worktree_remove',
+    description: 'Preview or safely remove a local or paired Git worktree via openspec worktree remove.',
+    schema: z
+      .object({
+        target: z.string().min(1),
+        keepBranch: z.boolean().optional(),
+        targetBranch: z.string().min(1).optional(),
+        recordPath: z.string().min(1).optional(),
+        retainRemote: z.boolean().optional(),
+        preview: z.boolean().optional(),
+        confirm: z.boolean().optional(),
+        ...WorktreeCwdSchema,
+      })
+      .strict(),
+    properties: {
+      target: { type: 'string', description: 'Exact branch name or absolute path of the worktree.' },
+      keepBranch: { type: 'boolean', description: 'Keep the branch after removing the worktree.' },
+      targetBranch: { type: 'string', description: 'Closeout merge target branch for paired removal.' },
+      recordPath: { type: 'string', description: 'Closeout evidence Markdown path inside main checkout.' },
+      retainRemote: { type: 'boolean', description: 'Explicitly retain remote worktree during paired removal.' },
+      preview: { type: 'boolean', description: 'Preview safety checks without deleting.' },
+      confirm: { type: 'boolean', description: 'Explicit confirmation to execute removal.' },
+      ...WORKTREE_CWD_PROPERTIES,
+    },
+    required: ['target'],
+    execute: (args, context) => {
+      const cliArgs = ['worktree', 'remove', args.target];
+      if (args.keepBranch) cliArgs.push('--keep-branch');
+      if (args.targetBranch !== undefined) cliArgs.push('--target-branch', args.targetBranch);
+      if (args.recordPath !== undefined) cliArgs.push('--record-path', args.recordPath);
+      if (args.retainRemote) cliArgs.push('--retain-remote');
+      if (args.preview) cliArgs.push('--preview');
+      if (args.confirm) cliArgs.push('--yes');
+      return runWorktreeCli(cliArgs, args, context);
+    },
+  }),
+
+  defineTool({
+    name: 'openspec_worktree_remove_batch',
+    description: 'Preview or remove 2-10 local unmanaged/unpaired worktrees via openspec worktree remove-batch.',
+    schema: z
+      .object({
+        targets: z.array(z.string().min(1)).min(2).max(10),
+        reason: z.string().min(1).optional(),
+        keepBranch: z.boolean().optional(),
+        preview: z.boolean().optional(),
+        confirm: z.boolean().optional(),
+        ...WorktreeCwdSchema,
+      })
+      .strict(),
+    properties: {
+      targets: { type: 'array', items: { type: 'string' }, description: '2-10 exact branch names or paths.' },
+      reason: { type: 'string', description: 'Single-line cleanup reason.' },
+      keepBranch: { type: 'boolean', description: 'Retain task branches.' },
+      preview: { type: 'boolean', description: 'Preview blockers without removing.' },
+      confirm: { type: 'boolean', description: 'Explicit confirmation to execute batch removal.' },
+      ...WORKTREE_CWD_PROPERTIES,
+    },
+    required: ['targets'],
+    execute: (args, context) => {
+      const cliArgs = ['worktree', 'remove-batch', ...args.targets];
+      if (args.reason !== undefined) cliArgs.push('--reason', args.reason);
+      if (args.keepBranch) cliArgs.push('--keep-branch');
+      if (args.preview) cliArgs.push('--preview');
+      if (args.confirm) cliArgs.push('--yes');
+      return runWorktreeCli(cliArgs, args, context);
+    },
+  }),
+
+  defineTool({
+    name: 'openspec_worktree_pairing_check',
+    description: 'Inspect local remote-pairing declarations or probe remote drift via openspec worktree pairing-check.',
+    schema: z
+      .object({
+        target: z.string().min(1).optional(),
+        all: z.boolean().optional(),
+        probe: z.boolean().optional(),
+        agentDir: z.string().min(1).optional(),
+        confirm: z.boolean().optional(),
+        ...WorktreeCwdSchema,
+      })
+      .strict(),
+    properties: {
+      target: { type: 'string', description: 'Optional branch or worktree path.' },
+      all: { type: 'boolean', description: 'Inspect or probe all registered checkouts.' },
+      probe: { type: 'boolean', description: 'Run live SSH observation against enrolled servers (requires confirm).' },
+      agentDir: { type: 'string', description: 'Optional directory holding enrolled server state.' },
+      confirm: { type: 'boolean', description: 'Confirm active SSH probe.' },
+      ...WORKTREE_CWD_PROPERTIES,
+    },
+    execute: (args, context) => {
+      const cliArgs = ['worktree', 'pairing-check'];
+      if (args.target !== undefined) cliArgs.push(args.target);
+      if (args.all) cliArgs.push('--all');
+      if (args.probe) cliArgs.push('--probe');
+      if (args.agentDir !== undefined) cliArgs.push('--agent-dir', args.agentDir);
+      if (args.confirm) cliArgs.push('--yes');
+      return runWorktreeCli(cliArgs, args, context);
+    },
+  }),
+
+  defineTool({
+    name: 'openspec_worktree_switch',
+    description: 'Resolve target worktree location or start an Orca handoff chat via openspec worktree switch.',
+    schema: z
+      .object({
+        target: z.string().min(1),
+        handoff: z.boolean().optional(),
+        summary: z.string().min(1).optional(),
+        preview: z.boolean().optional(),
+        confirm: z.boolean().optional(),
+        ...WorktreeCwdSchema,
+      })
+      .strict(),
+    properties: {
+      target: { type: 'string', description: 'Target worktree branch or absolute path.' },
+      handoff: { type: 'boolean', description: 'Start a structured Orca handoff chat.' },
+      summary: { type: 'string', description: 'Task summary for Orca handoff.' },
+      preview: { type: 'boolean', description: 'Preview handoff without launching.' },
+      confirm: { type: 'boolean', description: 'Explicit confirmation to launch Orca handoff.' },
+      ...WORKTREE_CWD_PROPERTIES,
+    },
+    required: ['target'],
+    execute: (args, context) => {
+      const cliArgs = ['worktree', 'switch', args.target];
+      if (args.handoff) cliArgs.push('--handoff');
+      if (args.summary !== undefined) cliArgs.push('--summary', args.summary);
+      if (args.preview) cliArgs.push('--preview');
+      if (args.confirm) cliArgs.push('--yes');
+      return runWorktreeCli(cliArgs, args, context);
+    },
+  }),
+
+  defineTool({
+    name: 'openspec_worktree_runtime',
+    description: 'Execute worktree runtime lifecycle actions (inspect, agents, server-enroll, remote-*, closeout, remove) via CLI.',
+    schema: z
+      .object({
+        action: z.enum(runtimeActions),
+        target: z.string().min(1).optional(),
+        params: z.record(z.string(), z.unknown()).optional(),
+        agentDir: z.string().min(1).optional(),
+        preview: z.boolean().optional(),
+        confirm: z.boolean().optional(),
+        ...WorktreeCwdSchema,
+      })
+      .strict(),
+    properties: {
+      action: { type: 'string', enum: [...runtimeActions], description: 'Runtime lifecycle action.' },
+      target: { type: 'string', description: 'Optional registered branch or worktree path.' },
+      params: { type: 'object', description: 'Action-specific parameters object.' },
+      agentDir: { type: 'string', description: 'Optional directory holding enrolled server state.' },
+      preview: { type: 'boolean', description: 'Preview without mutating state.' },
+      confirm: { type: 'boolean', description: 'Explicit confirmation for mutating runtime actions.' },
+      ...WORKTREE_CWD_PROPERTIES,
+    },
+    required: ['action'],
+    execute: (args, context) => {
+      const cliArgs = ['worktree', 'runtime', args.action];
+      if (args.target !== undefined) cliArgs.push('--target', args.target);
+      if (args.params !== undefined) cliArgs.push('--params', JSON.stringify(args.params));
+      if (args.agentDir !== undefined) cliArgs.push('--agent-dir', args.agentDir);
+      if (args.preview) cliArgs.push('--preview');
+      if (args.confirm) cliArgs.push('--yes');
+      return runWorktreeCli(cliArgs, args, context);
+    },
+  }),
+
+  defineTool({
+    name: 'openspec_workspace',
+    description: 'Run read-only proposal workspace gate preflight and agent observation via openspec worktree workspace.',
+    schema: z
+      .object({
+        intent: z.enum(['continuing', 'independent']).optional(),
+        selfAddress: z.string().min(1).optional(),
+        ...WorktreeCwdSchema,
+      })
+      .strict(),
+    properties: {
+      intent: {
+        type: 'string',
+        enum: ['continuing', 'independent'],
+        description: 'Proposal intent at the current workspace.',
+      },
+      selfAddress: { type: 'string', description: 'Optional caller terminal/session address.' },
+      ...WORKTREE_CWD_PROPERTIES,
+    },
+    execute: (args, context) => {
+      const cliArgs = ['worktree', 'workspace'];
+      if (args.intent !== undefined) cliArgs.push('--intent', args.intent);
+      if (args.selfAddress !== undefined) cliArgs.push('--self-address', args.selfAddress);
+      return runWorktreeCli(cliArgs, args, context);
     },
   }),
 ];

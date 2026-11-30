@@ -1,0 +1,228 @@
+import { createHash } from 'node:crypto';
+import { lstatSync, realpathSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
+import { readConfigSnapshot } from '../local/config.js';
+import { formatAgentObservation, type AgentObservation, type AgentObserver } from '../orca/agents.js';
+import type { RunLocalCommand } from '../platform/contracts.js';
+import { displayValue } from '../platform/display.js';
+import { relativeWithin } from '../platform/paths.js';
+import { currentRoot, listCheckouts } from '../repository/checkouts.js';
+import { gitText } from '../repository/git.js';
+
+export interface WorkspaceSnapshot {
+  readonly state: 'observed' | 'unknown';
+  readonly root: string;
+  readonly branch: string;
+  readonly head: string;
+  readonly status: string;
+  /** Digest over the canonical root, branch, HEAD and porcelain status. */
+  readonly fingerprint: string;
+  readonly error?: string;
+}
+
+export interface ProposalPreflight {
+  readonly state: 'ready' | 'unknown';
+  readonly workspace: WorkspaceSnapshot;
+  readonly agents: AgentObservation;
+  readonly protectedBranch: boolean;
+  readonly linkedWorktree: boolean;
+  /** Compact text only; raw Git status and agent entries are never copied here. */
+  readonly summary: string;
+}
+
+export interface CanonicalTarget {
+  /** Canonical absolute path, resolving the deepest existing ancestor. */
+  readonly path: string;
+  /** Path relative to the checkout root, using `/` separators. */
+  readonly relative: string;
+}
+
+export interface ArchiveCloseoutReminder {
+  readonly remind: boolean;
+  readonly message?: string;
+  readonly worktree?: {
+    readonly path: string;
+    readonly branch: string | null;
+    readonly hasRemote: boolean;
+  };
+}
+
+function sha256(value: string): string {
+  return createHash('sha256').update(value).digest('hex');
+}
+
+function missing(error: unknown): boolean {
+  return (error as NodeJS.ErrnoException).code === 'ENOENT';
+}
+
+/**
+ * Resolve a path that may not exist yet without following a redirect outside the
+ * checkout. Existing ancestors are canonicalized; a missing tail is reattached.
+ */
+export function canonicalPath(targetPath: string): string {
+  const tail: string[] = [];
+  let current = resolve(targetPath);
+  for (;;) {
+    try {
+      lstatSync(current);
+      return join(realpathSync(current), ...tail);
+    } catch (error) {
+      if (!missing(error)) throw error;
+      const parent = dirname(current);
+      if (parent === current) throw new Error(`cannot resolve path: ${targetPath}`);
+      tail.unshift(basename(current));
+      current = parent;
+    }
+  }
+}
+
+/** A write target is accepted only when its canonical path stays inside the checkout. */
+export function canonicalTargetWithin(root: string, cwd: string, input: string): CanonicalTarget {
+  if (typeof input !== 'string' || !input.trim() || input.includes('\0')) throw new Error('write target path is invalid');
+  const canonicalRoot = realpathSync(root);
+  const absolute = isAbsolute(input) ? input : resolve(cwd, input);
+  const canonical = canonicalPath(absolute);
+  const relative = relativeWithin(canonicalRoot, canonical).split(sep).join('/');
+  return { path: canonical, relative };
+}
+
+/** `openspec/changes/<change>/proposal.org` or `proposal.md` inside the current checkout. */
+export function proposalChange(relative: string): string | null {
+  const match = /^openspec\/changes\/([A-Za-z0-9][A-Za-z0-9_-]*)\/proposal\.(?:md|org)$/u.exec(relative);
+  return match ? match[1] : null;
+}
+
+/** Identify a proposal-shaped write target before the checkout root is known. */
+export function looksLikeProposal(input: string): boolean {
+  if (typeof input !== 'string' || !input) return false;
+  return /(?:^|[\\/])openspec[\\/]changes[\\/][A-Za-z0-9][A-Za-z0-9_-]*[\\/]proposal\.(?:md|org)$/u.test(input);
+}
+
+export function captureWorkspace(run: RunLocalCommand, cwd: string): WorkspaceSnapshot {
+  try {
+    const root = currentRoot(run, cwd);
+    const branch = gitText(run, root, ['symbolic-ref', '--quiet', '--short', 'HEAD']);
+    const head = gitText(run, root, ['rev-parse', '--verify', 'HEAD']);
+    const status = gitText(run, root, ['status', '--porcelain=v1', '--untracked-files=all']);
+    return {
+      state: 'observed',
+      root,
+      branch,
+      head,
+      status,
+      fingerprint: sha256(JSON.stringify({ root, branch, head, status })),
+    };
+  } catch (error) {
+    return {
+      state: 'unknown',
+      root: '',
+      branch: '',
+      head: '',
+      status: '',
+      fingerprint: '',
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
+function preflightSummary(
+  workspace: WorkspaceSnapshot,
+  agents: AgentObservation,
+  protectedBranch: boolean,
+  linkedWorktree: boolean
+): string {
+  if (workspace.state === 'unknown') {
+    return `提案预检未知：${displayValue(workspace.error ?? 'Git 观测不可用')}。不能据此写入 proposal.org / proposal.md。`;
+  }
+  const dirty = workspace.status ? `${workspace.status.split('\n').length} 条未提交状态记录` : '无未提交改动';
+  const branchGuard =
+    protectedBranch && !linkedWorktree
+      ? ' 注意：当前处于受保护主分支，新建独立变更建议先创建隔离 worktree。'
+      : '';
+  return `继续提案预检：${displayValue(workspace.branch || '未附着分支')} @ ${workspace.head.slice(0, 12)}；${dirty}；${formatAgentObservation(agents)}。预检只读，不授权实施、不创建或切换工作树。${branchGuard}`;
+}
+
+/**
+ * Collect the automatic read-only proposal preflight. The Git snapshot determines
+ * whether a write gate can proceed; visibility from each source is reported separately.
+ */
+export function buildPreflight(
+  run: RunLocalCommand,
+  cwd: string,
+  agents: AgentObserver,
+  selfAddress?: string
+): ProposalPreflight {
+  const workspace = captureWorkspace(run, cwd);
+  let linkedWorktree = false;
+  if (workspace.state === 'observed') {
+    try {
+      const checkouts = listCheckouts(run, workspace.root);
+      const currentCheckout = checkouts.find((entry) => realpathSync(entry.path) === workspace.root);
+      linkedWorktree = Boolean(currentCheckout && !currentCheckout.main);
+    } catch {
+      linkedWorktree = false;
+    }
+  }
+  const protectedBranch = workspace.state === 'observed' && (workspace.branch === 'main' || workspace.branch === 'master');
+  let observation: AgentObservation;
+  try {
+    observation = agents.observe(cwd, selfAddress);
+  } catch (error) {
+    observation = {
+      state: 'unknown',
+      observedAt: new Date().toISOString(),
+      source: 'none',
+      coverage: 'agent observation failed',
+      sameWorktree: 0,
+      otherWorktree: 0,
+      entries: [],
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
+  return {
+    state: workspace.state === 'observed' ? 'ready' : 'unknown',
+    workspace,
+    agents: observation,
+    protectedBranch,
+    linkedWorktree,
+    summary: preflightSummary(workspace, observation, protectedBranch, linkedWorktree),
+  };
+}
+
+/**
+ * Inspect whether an `openspec archive` completed inside a linked or remote-paired
+ * worktree and build a concise closeout verification reminder without side effects.
+ */
+export function buildArchiveCloseoutReminder(run: RunLocalCommand, cwd: string): ArchiveCloseoutReminder {
+  try {
+    const root = currentRoot(run, cwd);
+    const checkouts = listCheckouts(run, root);
+    const current = checkouts.find((entry) => {
+      try {
+        return realpathSync(entry.path) === root;
+      } catch {
+        return false;
+      }
+    });
+    if (!current || current.main) {
+      return { remind: false };
+    }
+    const config = readConfigSnapshot(root).config;
+    const hasRemote = Boolean(config?.remote);
+    const branchLabel = current.branch ?? '当前分支';
+    const nextHint = hasRemote
+      ? '请运行 openspec worktree pairing-check 与 openspec worktree runtime closeout 检查远端同步与收尾状态。'
+      : '请运行 openspec worktree list / openspec worktree remove 确认是否清理该隔离 worktree。';
+    return {
+      remind: true,
+      message: `已在隔离 worktree（${displayValue(branchLabel)} @ ${displayValue(root)}）完成归档。${nextHint}`,
+      worktree: {
+        path: root,
+        branch: current.branch,
+        hasRemote,
+      },
+    };
+  } catch {
+    return { remind: false };
+  }
+}

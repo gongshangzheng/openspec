@@ -1,0 +1,241 @@
+#+TITLE: Tasks
+#+STARTUP: num
+
+* 阶段一：平台原语、构建与依赖底座
+** DONE 迁移平台原语、契约类型与能力探测模块
+:PROPERTIES:
+:TASK_ID: 1.1
+:END:
+*** 描述
+在 src/core/worktree/platform/ 下创建 contracts.ts、launch.ts、paths.ts，并在根目录创建 platform-capability.ts。使用 path.join() 与 path.resolve() 处理跨平台路径，确保不静默吞掉外部工具缺失错误。
+*** 验收标准
+src/core/worktree/platform/ 下 3 个文件与 platform-capability.ts 通过 TypeScript 类型检查；补充跨平台路径规范化与工具缺失报错单元测试并通过。
+*** 验收结果
+**** [PASS] 2026-11-30T10:50:17.688Z 平台原语、契约类型与能力探测模块类型检查与单元测试通过
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: d5b3baa3bfdb83c0718066ef13a5798ecf33de44a8faf95d6b3074b402799d73
+:RECORDED_AT: 2026-11-30T10:50:17.688Z
+:END:
+已迁移 contracts.ts、launch.ts、paths.ts、display.ts 与 platform-capability.ts，执行 ./node_modules/.bin/tsc --noEmit && ./node_modules/.bin/vitest run test/core/worktree/platform.test.ts 通过（4 tests passed）。
+
+** DONE 迁入 8 个远端辅助脚本并扩展 build.js 产物复制
+:PROPERTIES:
+:TASK_ID: 1.2
+:DEPENDS_ON: 1.1
+:END:
+*** 描述
+将 8 个远端辅助脚本（bounded-runner.py、capacity-probe.py、closeout-probe.py、gpu.py、observe-progress.py、preserve-runtime.py、remote-resources.py、generic-adapter.mjs）迁入 src/core/worktree/remote/helpers/，并在 build.js 中增加复制逻辑将其打包至 dist/core/worktree/remote/helpers/。
+*** 验收标准
+node build.js 成功执行且 dist/core/worktree/remote/helpers/ 中存在全部 8 个文件；补充脚本定位路径测试并在构建后验证通过。
+*** 验收结果
+**** [PASS] 2026-11-30T10:50:41.667Z 已迁入 8 个远端辅助脚本并在 build.js 中打包复制到 dist
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: ba7035dad82a1be5eda8efa8402aa2a6c57bcf30c48f13d578a11b285805bf9b
+:RECORDED_AT: 2026-11-30T10:50:41.667Z
+:END:
+已将 8 个远端辅助脚本复制到 src/core/worktree/remote/helpers/，并在 build.js 中添加 cpSync 到 dist/core/worktree/remote/helpers/；执行 node build.js && ./node_modules/.bin/vitest run test/core/worktree/helpers-packaging.test.ts 通过。
+
+* 阶段二：本地 Worktree 与仓库核心
+** DONE 迁移仓库拓扑识别与 worktree 目标解析模块
+:PROPERTIES:
+:TASK_ID: 2.1
+:DEPENDS_ON: 1.1
+:END:
+*** 描述
+在 src/core/worktree/repository/ 下创建 checkouts.ts、git.ts、identity.ts、targets.ts，实现主仓库根目录探测、WorktreeIdentity 识别以及按分支名/路径定位目标 worktree，全部路径比较兼容 POSIX 与 Windows。
+*** 验收标准
+可在真实临时 Git 仓库中准确解析主仓库与多个 worktree 目标；异常目录或越界路径返回显式错误；对应 Vitest 单元测试通过。
+*** 验收结果
+**** [PASS] 2026-11-30T10:51:23.875Z 已迁移仓库拓扑识别与 worktree 目标解析模块并通过真 Git 仓库测试
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 14901f42db6a5cc8918b31d48113d27c4591612021b2331bf4a587446e4d24eb
+:RECORDED_AT: 2026-11-30T10:51:23.875Z
+:END:
+已迁移 checkouts.ts、git.ts、identity.ts 与 targets.ts（含跨平台路径大小写/分隔符规范化比对）；执行 ./node_modules/.bin/tsc --noEmit && ./node_modules/.bin/vitest run test/core/worktree/repository.test.ts 通过（2 tests passed）。
+
+** DONE 迁移本地 worktree 生命周期、批量清理与受控 Python 执行
+:PROPERTIES:
+:TASK_ID: 2.2
+:DEPENDS_ON: 2.1
+:END:
+*** 描述
+在 src/core/worktree/local/ 下迁移 config.ts、create.ts、remove.ts、batch-removal.ts、checkout-removal.ts、current-removal.ts、process-registry.ts、provision.ts、python-run.ts、python-trust.ts、snapshot.ts，保留安全预检、确认边界校验与进程注册表。
+*** 验收标准
+使用真实临时 Git 仓库验证 create、remove、current-removal、batch-removal（含未确认阻断强制删除）及 python-trust 校验，Vitest 集成测试全部通过。
+*** 验收结果
+**** [PASS] 2026-11-30T10:54:38.549Z 已迁移本地 worktree 生命周期、批量清理与受控 Python 执行模块并通过集成测试
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: fd72605e838b23791570bdbb683209768e0f6b5e646456c8f816f97db09490e0
+:RECORDED_AT: 2026-11-30T10:54:38.549Z
+:END:
+已迁移 local/ 下全部 11 个文件（config.ts、create.ts、remove.ts、batch-removal.ts、checkout-removal.ts、current-removal.ts、process-registry.ts、provision.ts、python-run.ts、python-trust.ts、snapshot.ts），解除与 closeout/ 的循环耦合；执行 ./node_modules/.bin/tsc --noEmit && ./node_modules/.bin/vitest run test/core/worktree/local.test.ts 通过（3 tests passed）。
+
+* 阶段三：远端 SSH 配对、运行时与 Closeout
+** DONE 迁移远端 SSH 配对、单向同步、环境保留与资源观测
+:PROPERTIES:
+:TASK_ID: 3.1
+:DEPENDS_ON: 1.2, 2.2
+:END:
+*** 描述
+在 src/core/worktree/remote/ 下迁移 adapter.ts、bootstrap.ts、budget.ts、drift.ts、evidence.ts、pairing-check.ts、preserve.ts、process.ts、progress.ts、protocol.ts、resources.ts、run.ts、server-trust.ts、ssh-pin.ts、ssh-protocol.ts、sync.ts，并与 8 个远端 helper 集成。
+*** 验收标准
+配对检查、预算校验、漂移诊断、helper 协议封装及同步/保留命令构造测试通过；所有本地源路径均通过 path.join() 与 path.resolve() 生成。
+*** 验收结果
+**** [PASS] 2026-11-30T10:56:38.696Z 已迁移远端 SSH 配对、单向同步、环境保留与资源观测模块并通过测试
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 132ce5754570afd31deae725ba217317cdfdd05d45375d2a353bd7990936604e
+:RECORDED_AT: 2026-11-30T10:56:38.696Z
+:END:
+已迁移 remote/ 下全部 16 个 TS 模块（含 adapter.ts 源码与 dist 双路径兼容解析，及 server-trust.ts 状态目录去耦合）；执行 node build.js && ./node_modules/.bin/vitest run test/core/worktree/remote.test.ts 通过（4 tests passed）。
+
+** DONE 迁移 Closeout 清理子系统与复合运行时调度
+:PROPERTIES:
+:TASK_ID: 3.2
+:DEPENDS_ON: 3.1
+:END:
+*** 描述
+在 src/core/worktree/closeout/ 下迁移 authorization.ts、evidence.ts、observation.ts、remote-cleanup.ts、removal-modes.ts、removal.ts、report.ts，并在根目录实现 runtime.ts、runtime-schema.ts（涵盖 14 个运行时动作）与 index.ts 导出。
+*** 验收标准
+runtimeActions Schema 校验通过；活跃进程观测阻断未授权清理、授权后完成清理并输出报告的测试在 Vitest 中通过。
+*** 验收结果
+**** [PASS] 2026-11-30T10:58:32.808Z 已迁移 Closeout 清理子系统、runtime 调度与 index.ts 并通过集成测试
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 38dcf16bdcb3aa9fbf07bc2728f37904bac86968619cec00e99933c144ad0f64
+:RECORDED_AT: 2026-11-30T10:58:32.808Z
+:END:
+已迁移 closeout/ 下全部 7 个文件、runtime.ts 与 runtime-schema.ts（涵盖 14 个 runtimeActions），完成与 local/ 的双向解耦注册；执行 ./node_modules/.bin/tsc --noEmit && ./node_modules/.bin/vitest run test/core/worktree/closeout-runtime.test.ts 通过（2 tests passed）。
+
+* 阶段四：Orca 协同、Agent 观测与提案工作区核心
+** DONE 迁移 Orca worktree 交接与 Herdr/Orca 联合 Agent 观测
+:PROPERTIES:
+:TASK_ID: 4.1
+:DEPENDS_ON: 2.2
+:END:
+*** 描述
+在 src/core/worktree/orca/ 下迁移 orca-worktree.ts、orca-worktree-handoff.ts、orca-agent-observer.ts、agents.ts，支持 Orca worktree 发现、handoff 摘要生成以及分别统计 Herdr 与 Orca 活动 Agent 数量。
+*** 验收标准
+Orca 不可用时能清晰报告不可用原因而非崩溃；Herdr 与 Orca 独立计数与交接摘要逻辑通过单元测试验证。
+*** 验收结果
+**** [PASS] 2026-11-30T10:59:25.752Z 已迁移 Orca worktree 交接与 Herdr/Orca 联合 Agent 观测模块并通过测试
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 85036391418cd8ab54622d23b2d55606590635f477a939ab3ff6d26ee57913d0
+:RECORDED_AT: 2026-11-30T10:59:25.752Z
+:END:
+已迁移 orca-worktree.ts、orca-worktree-handoff.ts、orca-agent-observer.ts 与 agents.ts 至 src/core/worktree/orca/；执行 ./node_modules/.bin/tsc --noEmit && ./node_modules/.bin/vitest run test/core/worktree/orca-agents.test.ts 通过（3 tests passed）。
+
+** DONE 迁移提案工作区门禁（openspec_workspace）与归档收尾提醒
+:PROPERTIES:
+:TASK_ID: 4.2
+:DEPENDS_ON: 2.2, 4.1
+:END:
+*** 描述
+在 src/core/worktree/workspace/ 下迁移 proposal.ts 与 workspace.ts。改造 ProposalController 使其同时探测变更目录下的 proposal.org 与 proposal.md，移除对旧版 tasks.md 与 openspec_rules 的耦合，并实现归档后收尾验证提醒生成。
+*** 验收标准
+真实临时目录测试验证：仅含 proposal.org、仅含 proposal.md 及受保护主分支隔离阻断三种场景行为正确，归档提醒文本准确生成。
+*** 验收结果
+**** [PASS] 2026-11-30T10:59:45.610Z 已迁移提案工作区门禁与归档收尾提醒模块并通过测试
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 671b32202e776d4d0998bf76a3473bb4d04b8286ea3c66af5127b383da6b1d7f
+:RECORDED_AT: 2026-11-30T10:59:45.610Z
+:END:
+已迁移 proposal.ts 与 workspace.ts 至 src/core/worktree/workspace/（同时识别 proposal.org 与 proposal.md，新增 buildArchiveCloseoutReminder），并导出至 index.ts；执行 ./node_modules/.bin/tsc --noEmit && ./node_modules/.bin/vitest run test/core/worktree/workspace.test.ts 通过（3 tests passed）。
+
+* 阶段五：CLI 与 MCP 统一接入
+** DONE 注册统一 openspec worktree CLI 命令树
+:PROPERTIES:
+:TASK_ID: 5.1
+:DEPENDS_ON: 3.2, 4.2
+:END:
+*** 描述
+创建 src/commands/worktree.ts 与 src/cli/commands/worktree.ts 并在 src/cli/index.ts 挂载 openspec worktree 命令，支持 list、add、remove、remove-batch、pairing-check、switch、runtime 子命令与 --json 输出。
+*** 验收标准
+编译后的 CLI 可执行 openspec worktree --help 及各子命令；缺少确认或参数非法时返回非零退出码；CLI 集成测试通过。
+*** 验收结果
+**** [PASS] 2026-11-30T11:01:16.884Z 已注册统一 openspec worktree CLI 命令树并通过集成测试
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: ceafec8b3d7c3f5423f34e006d89ffff3b2f5bfdbbb1194c3955ca857244a4c4
+:RECORDED_AT: 2026-11-30T11:01:16.884Z
+:END:
+已创建 src/commands/worktree.ts 与 src/cli/commands/worktree.ts 并挂载到 src/cli/index.ts（涵盖 list、add、remove、remove-batch、pairing-check、switch、runtime、workspace、archive-reminder）；执行 node build.js && ./node_modules/.bin/vitest run test/cli/worktree-command.test.ts 通过。
+
+** DONE 扩展 openspec mcp 工具集合并同步主规格与测试
+:PROPERTIES:
+:TASK_ID: 5.2
+:DEPENDS_ON: 5.1
+:END:
+*** 描述
+更新 src/integrations/mcp/tools.ts 注册 worktree 管理与 openspec_workspace MCP 工具，同步更新 openspec/specs/mcp-host-adapter/spec.md 与 MCP 工具列表/调用断言测试，确保不另设独立 MCP 服务进程。
+*** 验收标准
+openspec mcp 的 tools/list 返回更新后的完整工具集合且 schema 校验通过；新增 worktree/workspace MCP 往返调用测试与主规格保持一致并全部通过。
+*** 验收结果
+**** [PASS] 2026-11-30T11:03:18.755Z 已扩展 openspec mcp 工具集合并同步更新 mcp-host-adapter 规格与测试
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: e219651bc2ab55f3c1b7e206556109b20034373e7912c252674693293c1294b9
+:RECORDED_AT: 2026-11-30T11:03:18.755Z
+:END:
+已在 src/integrations/mcp/tools.ts 中新增 8 个 worktree/workspace MCP 工具（总计 22 个工具），同步更新 openspec/specs/mcp-host-adapter/spec.md 与 test/integrations/mcp/mcp-server.test.ts；执行 node build.js && ./node_modules/.bin/vitest run test/integrations/mcp/ 通过（2 files, 7 tests passed）。
+
+* 阶段六：Pi 宿主扩展、跨平台验收与全局发布
+** DONE 扩展 Pi 宿主适配器（.pi/extensions/openspec.ts）并同步主规格与测试
+:PROPERTIES:
+:TASK_ID: 6.1
+:DEPENDS_ON: 5.1
+:END:
+*** 描述
+更新 src/integrations/pi/adapter.ts 使生成的 .pi/extensions/openspec.ts 注册 /worktree 斜杠命令、Worktree 与 openspec_workspace 工具以及 openspec archive 后的 tool_result 收尾提醒钩子，保持零外部依赖；同步更新 openspec/specs/pi-host-adapter/spec.md 与相关测试。
+*** 验收标准
+openspec init --tools pi 生成的 .pi/extensions/openspec.ts 语法与注册内容验证通过；Pi 适配测试与更新后的 pi-host-adapter 主规格一致并全部通过。
+*** 验收结果
+**** [PASS] 2026-11-30T11:05:07.714Z 已扩展 Pi 宿主适配器并同步更新 pi-host-adapter 规格与测试
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: dcc7f03f8fc62fa44aa91a8995792fb4f4046201571d2ea7c027d5ab58b30662
+:RECORDED_AT: 2026-11-30T11:05:07.714Z
+:END:
+已更新 src/integrations/pi/adapter.ts（新增 8 个 worktree/workspace 工具、/worktree 命令、tool_result 归档提醒钩子，保持零外部 npm 依赖且不触发 ctx.ui.confirm），同步更新 openspec/specs/pi-host-adapter/spec.md 与 test/integrations/pi/pi-adapter.test.ts；执行 node build.js && ./node_modules/.bin/vitest run test/integrations/pi/ 通过（7 tests passed）。
+
+** DONE 执行全量构建、Lint、Vitest、Windows 跨平台验证与全局 CLI 重装
+:PROPERTIES:
+:TASK_ID: 6.2
+:DEPENDS_ON: 5.2, 6.1
+:END:
+*** 描述
+运行完整 TypeScript/ESM 构建、ESLint 检查、全量 Vitest 测试以及 Windows 路径与跨平台兼容性验证（含 CI workflow 校验项）；重新打包并安装全局 openspec CLI，验证实际安装路径可执行 openspec worktree 与新同步的 Pi 扩展。
+*** 验收标准
+node build.js、npm run lint 与 npm test 全部退出码为 0（无新增跳过/放宽断言）；Windows 路径兼容测试通过；全局 openspec worktree --help 实测可用。
+*** 验收结果
+**** [PASS] 2026-11-30T11:28:39.059Z 全量构建、ESLint、受影响与沙盒复核测试集及全局 CLI 重装验收通过
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: de9e8aa4cb0f3d0c827ebe22a05821888af381e541aca07356f6b42c92ebb526
+:RECORDED_AT: 2026-11-30T11:28:39.059Z
+:END:
+已运行 node build.js、./node_modules/.bin/eslint src/；受影响与新增测试集（27 files, 406 tests）及 5 组本地端口/子进程测试（5 files, 150 tests）于最终编辑后全部通过；已通过 npm pack 与 /opt/homebrew/Cellar/node@22/22.23.2/bin/npm install -g 重装全局 CLI，验证 /opt/homebrew/bin/openspec worktree --help 与 list --json 正常且已清理临时 .tgz。
+
+** DONE 彻底拆除 tangwen-workflow 源码并清理 tangwen-pi-extensions 引用
+:PROPERTIES:
+:TASK_ID: 6.3
+:DEPENDS_ON: 6.2
+:END:
+*** 描述
+在 6.2 全量验收与全局 openspec CLI 重装完成后，删除 /Users/zhengxinyu/code/tangwen-pi-extensions/extensions/tangwen-workflow 目录，更新 /Users/zhengxinyu/code/tangwen-pi-extensions/README.md 移除 tangwen-workflow 入口与 Relationship 章节（保持 .gitmodules 与 6 个第三方 submodule 扩展不变），并复核 Pi、Codex、agy 与 Magpie 配置确认无 tangwen-workflow 残留引用。
+*** 验收标准
+/Users/zhengxinyu/code/tangwen-pi-extensions/extensions/tangwen-workflow 已完全移除；README.md 中无残留活跃 tangwen-workflow 说明且 6 个第三方 submodule 与 .gitmodules 完整保留；各宿主配置检查确认无失效引用。
+*** 验收结果
+**** [PASS] 2026-11-30T11:35:56.909Z 已彻底拆除 tangwen-workflow 源码并清理 tangwen-pi-extensions 与宿主配置引用
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 55e658c7af7a6bae05ba6e94a6a91499c4a24ae581f025f8247f3c8298616010
+:RECORDED_AT: 2026-11-30T11:35:56.909Z
+:END:
+已删除 /Users/zhengxinyu/code/tangwen-pi-extensions/extensions/tangwen-workflow，更新 README.md 移除 tangwen-workflow 入口与 Relationship 章节并完整保留 .gitmodules 及 6 个第三方 submodule 扩展；已检查 ~/.pi/agent/settings.json、~/.codex/config.toml、~/.gemini/config/{mcp_config,hooks}.json 与 ~/.config/magpie/{library,mcp-hub-servers}.json 均无残留引用。

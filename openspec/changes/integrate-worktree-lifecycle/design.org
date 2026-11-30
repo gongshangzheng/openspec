@@ -1,0 +1,74 @@
+* Context
+
+~tangwen-workflow~ 原本是一套独立的扩展包，包含约 49 个 worktree 相关核心文件、8 个远端 Python/Node 辅助脚本以及围绕旧版 ~tasks.md~ 的提案流程。目前，OpenSpec 本体已经原生提供规格校验、Org/Markdown 任务管理、MCP 服务和宿主适配器。为了避免双套系统并存导致的维护割裂，我们需要把 ~tangwen-workflow~ 中尚未被 OpenSpec 覆盖的 Worktree 全生命周期引擎、远端 SSH 运维、Orca 协同以及提案工作区门禁完整迁入 OpenSpec。同时，我们决定借此机会收拢架构，直接以 ~openspec~ CLI、~openspec mcp~ 与 ~.pi/extensions/openspec.ts~ 作为统一交付面。
+
+* Goals / Non-Goals
+
+** Goals
+
+- 在 ~src/core/worktree/~ 下建立模块化、零旧任务投影耦合的 Worktree 核心引擎。
+- 完整保留本地 worktree 管理、批量移除、受控 Python 执行、远端 SSH 配对与同步、8 个远端辅助脚本（~bounded-runner.py~、~capacity-probe.py~、~closeout-probe.py~、~gpu.py~、~observe-progress.py~、~preserve-runtime.py~、~remote-resources.py~、~generic-adapter.mjs~）、安全 closeout、Orca worktree 交接以及 Herdr/Orca 联合 Agent 观测。
+- 让 ~workspace/proposal.ts~ 同时兼容 ~proposal.org~ 与 ~proposal.md~，为提案阶段提供 ~openspec_workspace~ 分支隔离检查，并在 ~openspec archive~ 后提供收尾提示。
+- 通过 ~openspec worktree~ CLI 统一封装执行逻辑，并在此基础上扩展 ~openspec mcp~ 与 Pi 宿主适配器 ~src/integrations/pi/adapter.ts~。
+- 确保路径构造、脚本寻址和平台能力探测兼容 macOS、Linux 与 Windows，并在构建脚本 ~build.js~ 中完整复制远端辅助产物。
+- 在 OpenSpec 全量构建、测试与全局 CLI 安装验收通过后，彻底拆除 ~/Users/zhengxinyu/code/tangwen-pi-extensions/extensions/tangwen-workflow~ 并清理对应引用，同时保留 6 个第三方 submodule 扩展。
+
+** Non-Goals
+
+- 不迁移 ~src/core/openspec/**~（旧版 ~tasks.md~ 投影和自定义任务编辑器），避免与 OpenSpec 原生任务引擎冲突。
+- 不迁移 ~openspec_rules~ 动态规则注入系统与泛用 Hook 引擎，相关规范已由静态 ~AGENTS.md~ 与原生 OpenSpec skills 承担。
+- 不引入或维护额外的独立 Codex/~agy~ 外挂 MCP 进程，所有宿主统一接入 ~openspec mcp~ 或原生 Pi 扩展。
+
+* Decisions
+
+** 模块分层与文件落位
+
+我们将 ~src/core/worktree/~ 划分为七个职责清晰的子层，保持与 OpenSpec 现有 ESM TypeScript 编译规范一致：
+
+- ~src/core/worktree/platform/~: 放置 ~contracts.ts~（~WorktreeCheckout~、~WorktreeTarget~、~WorktreeIdentity~、~PlatformPaths~、~Confirmation~、~ReviewRequest~ 等核心类型与平台接口）、~launch.ts~（受控进程启动与环境探测）和 ~paths.ts~（基于 ~path.join()~ / ~path.resolve()~ 的跨平台路径工具）。
+- ~src/core/worktree/repository/~: 放置 ~checkouts.ts~、~git.ts~、~identity.ts~ 与 ~targets.ts~，负责只读 Git 拓扑解析与目标匹配。
+- ~src/core/worktree/local/~: 放置 ~config.ts~、~create.ts~、~remove.ts~、~batch-removal.ts~、~checkout-removal.ts~、~current-removal.ts~、~process-registry.ts~、~provision.ts~、~python-run.ts~、~python-trust.ts~ 与 ~snapshot.ts~。
+- ~src/core/worktree/remote/~: 放置 ~helpers/~（8 个远端辅助脚本）、~adapter.ts~、~bootstrap.ts~、~budget.ts~、~drift.ts~、~evidence.ts~、~pairing-check.ts~、~preserve.ts~、~process.ts~、~progress.ts~、~protocol.ts~、~resources.ts~、~run.ts~、~server-trust.ts~、~ssh-pin.ts~、~ssh-protocol.ts~ 与 ~sync.ts~。
+- ~src/core/worktree/closeout/~: 放置 ~authorization.ts~、~evidence.ts~、~observation.ts~、~remote-cleanup.ts~、~removal-modes.ts~、~removal.ts~、~report.ts~，外加根级 ~runtime.ts~、~runtime-schema.ts~、~platform-capability.ts~ 与 ~index.ts~。
+- ~src/core/worktree/orca/~: 放置 ~orca-worktree.ts~、~orca-worktree-handoff.ts~、~orca-agent-observer.ts~ 与 ~agents.ts~。
+- ~src/core/worktree/workspace/~: 放置 ~proposal.ts~ 与 ~workspace.ts~。其中 ~ProposalController~ 将同时检测变更目录中的 ~proposal.org~ 与 ~proposal.md~，避免在 ~spec-driven-org~ 仓库中误报缺失提案。
+
+** 统一 CLI、MCP 与 Pi 宿主边界
+
+在整合过程中，CLI 作为核心能力的第一执行边界，MCP 与 Pi 扩展则复用同一套核心服务或直接通过子进程调用 ~openspec worktree~。
+
+- CLI 层新增 ~src/commands/worktree.ts~ 与 ~src/cli/commands/worktree.ts~，并注册到 ~src/cli/index.ts~。命令包括 ~list~、~add~、~remove~、~remove-batch~、~pairing-check~、~switch~ 与 ~runtime~（覆盖 14 个运行时动作）。
+- MCP 层修改 ~src/integrations/mcp/tools.ts~，追加 ~worktree_*~ 与 ~openspec_workspace~ 工具定义，同时同步更新 ~openspec/specs/mcp-host-adapter/spec.md~ 及测试中的工具总数与 Schema 校验断言。
+- Pi 宿主层修改 ~src/integrations/pi/adapter.ts~ 内的模板生成逻辑，在 ~.pi/extensions/openspec.ts~ 中注册 ~/worktree~ 命令、Worktree 与 ~openspec_workspace~ 工具，以及监听 ~openspec archive~ 结果的收尾提醒钩子。同时，更新 ~openspec/specs/pi-host-adapter/spec.md~ 中不再适用的“不注册 worktree/remote/hook 工具”限制。
+- 生成的 ~.pi/extensions/openspec.ts~ 仍需保持零外部 npm 包依赖，通过 Node 内置模块调用全局或局部 ~openspec~ CLI 完成执行。
+
+** 跨平台路径、依赖探测与安全确认策略
+
+- 路径规范化：所有内部路径拼接、工作区归属判断以及远端 helper 目录解析一律使用 ~path.join()~ 与 ~path.resolve()~，并对 Windows 盘符大小写和反斜杠做规范化处理。~build.js~ 负责将 ~src/core/worktree/remote/helpers/~ 复制到 ~dist/core/worktree/remote/helpers/~。
+- 显式能力边界与错误透传：当系统缺少 ~ssh~、~rsync~、~python3~ 或 ~orca~ 等外部命令时，仅在对应能力被调用时返回明确的前置条件错误，不静默吞掉异常，也不让可选集成缺失阻塞纯本地 Git worktree 操作。
+- 破坏性操作安全门：~remove~、~remove-batch~ 中的强制删除、~closeout~ 及远端清理动作必须在参数校验与活跃进程观测后获得显式确认标志；一旦检测到未提交改动或远端运行中进程，默认阻断删除并输出观测证据。
+
+** 实施阶段依赖与并行切分
+
+- 阶段一（平台原语与构建产物复制）与阶段二（仓库拓扑与本地 worktree）构成基础底座。
+- 阶段三（远端 SSH 与 closeout，只改动 ~src/core/worktree/remote/~ 与 ~closeout/~）与阶段四（Orca 协同与工作区门禁，只改动 ~src/core/worktree/orca/~ 与 ~workspace/~）彼此文件完全 disjoint，均依赖阶段二完成，因此在实施阶段可以并行推进。
+- 阶段五（CLI 与 MCP 接入）汇总阶段三与阶段四成果；阶段六（Pi 宿主适配、跨平台 CI 验证与全局重装）完成最终联调与发布。
+
+* Risks / Trade-offs
+
+- **既有规格与测试契约变更**：扩展 ~openspec mcp~ 与 ~.pi/extensions/openspec.ts~ 后，现有基于工具总数（例如 MCP 的 14 个工具、Pi 的 6 个工具）的快照断言将失效。为此，实施任务已显式包含同步更新 ~mcp-host-adapter~、~pi-host-adapter~ 主规格和对应测试。
+- **跨平台远端工具差异**：Windows 开发者本机可能缺少 POSIX ~rsync~ 或 ~ssh~，或者使用不同路径分隔符。我们通过 ~platform-capability.ts~ 在动作入口明确校验依赖，并通过 Windows CI 验证路径逻辑来降低平台回归风险。
+- **遗留耦合剥离风险**：~tangwen-workflow~ 原代码中部分 ~ProposalController~ 与提示文案可能隐式引用了 ~tasks.md~ 或旧 ~openspec_rules~。在迁移 ~workspace/~ 时需逐一清理这些引用，改为依赖 ~proposal.org~ / ~proposal.md~ 与原生 ~openspec~ 命令。
+
+* Migration Plan
+
+1. 按 ~tasks.org~ 的阶段一至阶段四逐步迁移核心引擎模块与 8 个远端 helper 脚本，并在 ~build.js~ 中加入脚本复制步骤。
+2. 完成阶段五，将核心引擎接入 ~openspec worktree~ CLI 与 ~openspec mcp~，并更新 ~mcp-host-adapter~ 规格与测试。
+3. 完成阶段六，扩展 ~src/integrations/pi/adapter.ts~ 并更新 ~pi-host-adapter~ 规格与测试；执行 ~node build.js~、ESLint、Vitest 全量测试及 Windows 路径/跨平台验证。
+4. 重新安装全局 ~openspec~ CLI，并在需要 Pi 同步的仓库中运行 ~openspec update --force~ 验证生成的新版 ~.pi/extensions/openspec.ts~。
+5. 仅在阶段六任务 ~6.2~（全量构建、测试与全局重装）全部通过后，执行最终拆除：删除 ~/Users/zhengxinyu/code/tangwen-pi-extensions/extensions/tangwen-workflow~ 目录，更新 ~/Users/zhengxinyu/code/tangwen-pi-extensions/README.md~ 第 3–6 行与第 174–182 行以移除活跃 ~tangwen-workflow~ 入口与 Relationship 章节（保持 ~.gitmodules~ 与 6 个第三方 submodule 完整不变），并复核 Pi、Codex、~agy~ 与 Magpie 配置确认无残留引用。将拆除严格置于 ~6.2~ 之后（配合既有 Git 历史），可避免在迁移完成前提前丢失源码。
+6. 若迁移过程中某个阶段发现严重接口不兼容，由于核心模块新增在 ~src/core/worktree/~ 且原功能独立，可在不影响现有 ~openspec spec/task/validate~ 命令的前提下局部回滚对应适配提交。
+
+* Open Questions
+
+- 无未决设计分歧。工作范围（合并全部 Worktree + 远端 + Orca + ~openspec_workspace~，不迁移旧任务引擎与动态规则）及整合架构（统一收拢至 ~openspec~ CLI / ~openspec mcp~ / Pi adapter）均已由用户确认。

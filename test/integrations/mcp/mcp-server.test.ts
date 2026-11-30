@@ -332,12 +332,15 @@ describe('openspec mcp spawned stdio JSON-RPC server', () => {
         'openspec_task_show',
         'openspec_task_split',
         'openspec_validate',
+        'openspec_workspace',
+        'openspec_worktree_add',
+        'openspec_worktree_list',
+        'openspec_worktree_pairing_check',
+        'openspec_worktree_remove',
+        'openspec_worktree_remove_batch',
+        'openspec_worktree_runtime',
+        'openspec_worktree_switch',
       ]);
-
-      // Respects openspec-org boundary: no git/worktree/remote/subagent/hook tools.
-      for (const name of toolNames) {
-        expect(name).not.toMatch(/worktree|git|remote|subagent|hook/i);
-      }
 
       const unknownMethod = await client.request('resources/list');
       expect(unknownMethod.error?.code).toBe(-32601);
@@ -654,6 +657,32 @@ describe('openspec mcp spawned stdio JSON-RPC server', () => {
         '1.1',
         '2.1',
       ]);
+
+      // Worktree & workspace MCP round-trips inside a temporary Git repo
+      const gitRepoDir = path.join(tempDir, 'mcp-git-repo');
+      fs.mkdirSync(gitRepoDir, { recursive: true });
+      const { execFileSync } = await import('node:child_process');
+      execFileSync('git', ['init', '-b', 'main', gitRepoDir]);
+      execFileSync('git', ['config', 'user.name', 'Test User'], { cwd: gitRepoDir });
+      execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: gitRepoDir });
+      fs.writeFileSync(path.join(gitRepoDir, 'README.md'), '# MCP Git\n');
+      execFileSync('git', ['add', 'README.md'], { cwd: gitRepoDir });
+      execFileSync('git', ['commit', '-m', 'init'], { cwd: gitRepoDir });
+
+      const wtList = await client.callTool('openspec_worktree_list', { cwd: gitRepoDir });
+      expect(wtList.isError).toBe(false);
+      expect(wtList.structuredContent.worktrees).toHaveLength(1);
+
+      const wtPair = await client.callTool('openspec_worktree_pairing_check', { cwd: gitRepoDir });
+      expect(wtPair.isError).toBe(false);
+      expect(wtPair.structuredContent.rows).toHaveLength(1);
+
+      const wsCheck = await client.callTool('openspec_workspace', {
+        cwd: gitRepoDir,
+        intent: 'continuing',
+      });
+      expect(wsCheck.isError).toBe(false);
+      expect(wsCheck.structuredContent.protectedBranch).toBe(true);
     } finally {
       const exitCode = await client.close();
       expect(exitCode).toBe(0);

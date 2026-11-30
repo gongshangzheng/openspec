@@ -13,7 +13,7 @@ The `openspec mcp` command SHALL implement a newline-delimited JSON-RPC 2.0 stdi
 #### Scenario: Complete MCP handshake and tool discovery over stdio
 
 - **WHEN** an MCP client launches `openspec mcp` and sends `initialize`, `notifications/initialized`, `ping`, and `tools/list`
-- **THEN** the server responds with valid single-line JSON-RPC 2.0 payloads on `stdout` advertising `tools` capability and listing all 14 OpenSpec task and validation tools
+- **THEN** the server responds with valid single-line JSON-RPC 2.0 payloads on `stdout` advertising `tools` capability and listing all 22 OpenSpec task, validation, worktree, and workspace tools
 - **AND** no non-JSON-RPC log lines are emitted to `stdout`
 
 #### Scenario: Unknown methods and malformed JSON return standard JSON-RPC errors
@@ -21,9 +21,9 @@ The `openspec mcp` command SHALL implement a newline-delimited JSON-RPC 2.0 stdi
 - **WHEN** a client sends malformed JSON or an unknown JSON-RPC method with an `id`
 - **THEN** the server responds with JSON-RPC error `-32700` or `-32601` while keeping the stdio loop alive
 
-### Requirement: Execute task and validation tools directly through the OpenSpec CLI
+### Requirement: Execute task, validation, worktree, and workspace tools directly through the OpenSpec CLI
 
-All 14 OpenSpec MCP tools (task read/query, task mutation/evidence/lifecycle, and `openspec_validate`) SHALL accept optional `cwd` and `store` parameters and execute directly via OpenSpec CLI protocol helpers without human confirmation prompts, while preserving optional `preview` and stale `previewHash` concurrency checks.
+All 22 OpenSpec MCP tools (task read/query, task mutation/evidence/lifecycle, `openspec_validate`, `openspec_worktree_*`, and `openspec_workspace`) SHALL accept optional `cwd` (and `store` for OpenSpec task/validate tools) parameters and execute directly via OpenSpec CLI protocol helpers, preserving `preview`/`previewHash` concurrency checks for Org tasks and explicit confirmation flags (`confirm`/`preview`) for destructive worktree actions.
 
 #### Scenario: Task mutations apply directly without confirmation prompts
 
