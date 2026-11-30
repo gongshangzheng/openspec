@@ -4,6 +4,10 @@ import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
 
 import { getStoreMetadataPath } from './store/foundation.js';
+import {
+  HostAdaptersConfigSchema,
+  parseHostAdaptersConfig,
+} from './host-adapters/config.js';
 
 export const OPERATION_IDS = ['apply', 'archive'] as const;
 export type OperationId = (typeof OPERATION_IDS)[number];
@@ -93,6 +97,11 @@ export const ProjectConfigSchema = z.object({
     .enum(['project', 'global'])
     .optional()
     .describe('Where this project keeps its OpenSpec skills'),
+
+  // Optional: project-level enablement switches for host/editor adapters.
+  adapters: HostAdaptersConfigSchema.optional().describe(
+    'Project-level enablement switches for host and editor adapters'
+  ),
 });
 
 /** Normalized in-memory shape of a referenced store declaration. */
@@ -457,6 +466,11 @@ export function readProjectConfig(projectRoot: string): ProjectConfig | null {
       } else {
         console.warn(`Invalid 'skillsScope' field in config (must be "project" or "global")`);
       }
+    }
+
+    const adapters = parseHostAdaptersConfig(raw.adapters);
+    if (adapters) {
+      config.adapters = adapters;
     }
 
     // Return partial config even if some fields failed

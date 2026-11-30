@@ -92,6 +92,7 @@ async function gatherHealth(
       const pointerConfig = readProjectConfig(pointerRoot);
       const fields: string[] = [];
       if (pointerConfig?.references?.length) fields.push('references');
+      if (pointerConfig?.adapters !== undefined) fields.push('adapters');
       if (fields.length > 0) {
         const filePath =
           resolveConfigFilePath(pointerRoot) ??

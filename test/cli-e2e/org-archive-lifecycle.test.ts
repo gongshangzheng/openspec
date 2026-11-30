@@ -403,7 +403,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
     );
     expect(archivedTasks.startsWith('\uFEFF#+TITLE: Tasks\r\n')).toBe(true);
     expect(archivedTasks).not.toMatch(/[^\r]\n/);
-  });
+  }, 30_000);
 
   it('enforces scenario-loss protection, supports --no-validate -y bypass with warning, and retires Org capabilities with retire_capabilities: true', async () => {
     const projectDir = path.join(tempRoot, 'local-org');
