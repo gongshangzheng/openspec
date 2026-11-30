@@ -84,6 +84,7 @@ import {
   type UpdatePlan,
 } from './update-plan.js';
 import { includesGitHubCopilot, writeCopilotCloudFiles, removeCopilotCloudFiles, isCopilotCloudEnabled, readCopilotCloudOptIn, findUnmanagedCloudFiles, type CopilotCloudFileOps } from './github-copilot/cloud-agent.js';
+import { syncHostAdapters, type HostAdapterDefinition } from './host-adapters/index.js';
 
 const require = createRequire(import.meta.url);
 const { version: OPENSPEC_VERSION } = require('../../package.json');
@@ -124,6 +125,8 @@ export interface UpdateCommandOptions {
    * callers use that instead of passing this directly.
    */
   dryRun?: boolean;
+  /** Optional host adapter registry override (primarily for tests). */
+  hostAdapters?: readonly HostAdapterDefinition[];
 }
 
 /**
@@ -154,10 +157,12 @@ export class UpdateCommand {
   private settledWorkflows: readonly string[] | undefined;
   private removedGlobalSkills: string | undefined;
   private ops: UpdateFileOps = realFileOps;
+  private readonly hostAdapters?: readonly HostAdapterDefinition[];
 
   constructor(options: UpdateCommandOptions = {}) {
     this.force = options.force ?? false;
     this.dryRun = options.dryRun ?? false;
+    this.hostAdapters = options.hostAdapters;
   }
 
   /**
@@ -461,6 +466,7 @@ export class UpdateCommand {
         return;
       }
       await this.syncCopilotCloudFiles(resolvedProjectPath, configuredAndNewTools);
+      await this.syncConfiguredHostAdapters(resolvedProjectPath, configuredAndNewTools);
       if (this.hasGlobalSkills) return;
       this.log(chalk.yellow('No configured tools found.'));
       this.log(chalk.dim('Run "openspec init" to set up tools.'));
@@ -518,6 +524,7 @@ export class UpdateCommand {
       // All tools are up to date
       this.displayUpToDateMessage(toolStatuses);
       await this.syncCopilotCloudFiles(resolvedProjectPath, configuredAndNewTools);
+      await this.syncConfiguredHostAdapters(resolvedProjectPath, configuredAndNewTools);
 
       // Still check for new tool directories and extra workflows
       this.detectNewTools(resolvedProjectPath, configuredTools);
@@ -693,6 +700,7 @@ export class UpdateCommand {
     }
 
     await this.syncCopilotCloudFiles(resolvedProjectPath, configuredAndNewTools);
+    await this.syncConfiguredHostAdapters(resolvedProjectPath, configuredAndNewTools);
 
     // 13. Detect new tool directories not currently configured
     this.detectNewTools(resolvedProjectPath, configuredAndNewTools);
@@ -830,6 +838,20 @@ export class UpdateCommand {
         );
       }
     }
+  }
+
+  private async syncConfiguredHostAdapters(
+    projectPath: string,
+    configuredTools: readonly string[]
+  ): Promise<void> {
+    await syncHostAdapters({
+      projectPath,
+      selectedTools: configuredTools,
+      ops: this.ops,
+      view: this.view,
+      dryRun: this.dryRun,
+      adapters: this.hostAdapters,
+    });
   }
 
   private async syncCopilotCloudFiles(projectPath: string, configuredTools: string[]): Promise<void> {

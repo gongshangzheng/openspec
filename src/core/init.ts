@@ -81,6 +81,10 @@ import { formatOptionalWorkflowsNote } from './onboarding-commands.js';
 import { usesSharedSkills } from './shared/skill-paths.js';
 import { installSharedSkills } from './shared/shared-skill-install.js';
 import { realFileOps, UpdatePlanRecorder } from './update-plan.js';
+import {
+  syncHostAdapters,
+  type HostAdapterDefinition,
+} from './host-adapters/index.js';
 import { DISK_VIEW } from './file-view.js';
 import { rememberProject } from './known-projects.js';
 import { computeProfileMigration, migrateIfNeeded, migrateLegacyToolDirs, describeLegacyMigration, keptInPlaceNotice, hasMovableContent, scanInstalledWorkflows as scanInstalledWorkflowsShared } from './migration.js';
@@ -139,6 +143,8 @@ type InitCommandOptions = {
   copilotCloud?: boolean;
   /** `--scope`: keep the skills for this machine (`global`) or in the project (`project`). */
   scope?: string;
+  /** Optional host adapter registry override (primarily for tests). */
+  hostAdapters?: readonly HostAdapterDefinition[];
 };
 
 type ValidatedInitTool = {
@@ -168,6 +174,7 @@ export class InitCommand {
   private readonly animation: boolean;
   private readonly copilotCloudOption?: boolean;
   private readonly scopeOption?: SkillScope;
+  private readonly hostAdapters?: readonly HostAdapterDefinition[];
   /** True when no flag, environment variable or saved setting chose the scope. */
   private scopeIsDefault = false;
   /** What the tool picker returned, kept so a second step does not ask again. */
@@ -181,6 +188,7 @@ export class InitCommand {
     this.profileOverride = options.profile;
     this.animation = options.animation ?? true;
     this.copilotCloudOption = options.copilotCloud;
+    this.hostAdapters = options.hostAdapters;
     if (options.scope !== undefined && !(SKILL_SCOPES as readonly string[]).includes(options.scope)) {
       throw new Error(`Invalid --scope "${options.scope}". Use global or project.`);
     }
@@ -204,6 +212,7 @@ export class InitCommand {
     // refuse exactly where a normal command would resolve the pointer).
     const guardRoot = findRepoPlanningRootSync(projectPath);
     let integrationsOnly = false;
+    let adapterPlanningRoot = projectPath;
     if (guardRoot) {
       const { hasPlanningShape, pointer } = classifyOpenSpecDir(guardRoot);
       if (!hasPlanningShape) {
@@ -225,7 +234,8 @@ export class InitCommand {
           // A valid pointer repo already has its planning root in the declared
           // store. Init should still be able to install agent integrations in
           // the code repo, without creating a second local planning root.
-          await resolveOpenSpecRoot({ startPath: projectPath });
+          const resolvedRoot = await resolveOpenSpecRoot({ startPath: projectPath });
+          adapterPlanningRoot = resolvedRoot.path;
           integrationsOnly = true;
         }
       }
@@ -324,6 +334,16 @@ export class InitCommand {
         // Non-fatal: the files (if any) were still written correctly.
       }
     }
+
+    await syncHostAdapters({
+      projectPath,
+      planningRoot: adapterPlanningRoot,
+      selectedTools: validatedTools.map((tool) => tool.value),
+      ops: realFileOps,
+      view: DISK_VIEW,
+      dryRun: false,
+      adapters: this.hostAdapters,
+    });
 
     // An explicit opt-out means "no cloud files here": clean up any that a
     // previous run (or an older OpenSpec) generated. Only OpenSpec-managed
@@ -508,6 +528,14 @@ export class InitCommand {
     }
     if (!context.integrationsOnly) await this.createDirectoryStructure(openspecPath, context.extendMode);
     const configStatus = context.integrationsOnly ? 'exists' : await this.createConfig(openspecPath, context.extendMode);
+    await syncHostAdapters({
+      projectPath,
+      selectedTools: [...new Set([...supported.map((tool) => tool.value), ...movedTools])],
+      ops: realFileOps,
+      view: DISK_VIEW,
+      dryRun: false,
+      adapters: this.hostAdapters,
+    });
     this.displaySuccessMessage(
       projectPath,
       supported,

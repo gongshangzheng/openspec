@@ -1,0 +1,77 @@
+* DONE Implement resilient adapters config schema and inert-pointer diagnostics
+:PROPERTIES:
+:TASK_ID: 1.1
+:END:
+Implement `HostAdapterId`, `HostAdaptersConfig`, `parseHostAdaptersConfig`, and `resolveHostAdapterSwitch` in `src/core/host-adapters/config.ts`; extend `ProjectConfigSchema` and `readProjectConfig` in `src/core/project-config.ts`; emit `adapters` in `src/commands/doctor.ts` inert pointer checks; add `test/core/host-adapters/config.test.ts`.
+** 验收标准
+`test/core/host-adapters/config.test.ts` passes all unit and `openspec doctor` inert-pointer assertions, verifying valid `adapters` parsing, omitted default=enabled behavior, malformed-field resilience preserving `schema`, and `pointer_declarations_inert` diagnostics.
+
+** 验收结果
+*** [PASS] 2026-11-29T11:21:45.327Z Resilient adapters config schema, switch defaults, and doctor inert-pointer checks pass (75/75)
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: ac567164dd3df54ba11af2a5539a6b2ffe2599deb7e095bf39dfa62871270323
+:RECORDED_AT: 2026-11-29T11:21:45.327Z
+:END:
+Implemented `src/core/host-adapters/config.ts`, extended `ProjectConfigSchema`/`readProjectConfig` in `src/core/project-config.ts`, added `adapters` inert-pointer reporting in `src/commands/doctor.ts`, and added `test/core/host-adapters/config.test.ts`. Verified with `node build.js`, `./node_modules/.bin/eslint src/` (0 errors), and `./node_modules/.bin/vitest run test/core/host-adapters/config.test.ts test/core/project-config.test.ts test/commands/doctor.test.ts`: 3/3 test files passed (75/75 tests).
+* DONE Implement shared preview, real-approval, and CLI execution protocol
+:PROPERTIES:
+:TASK_ID: 1.2
+:END:
+Implement `HostAdapterApproval`, `HostAdapterProtocolError`, `CliExecutor`, `previewOrgTaskMutation`, `applyOrgTaskMutationWithApproval`, and `executeCliJsonCommand` in `src/core/host-adapters/protocol.ts` and barrel exports in `src/core/host-adapters/index.ts`; add `test/core/host-adapters/protocol.test.ts`.
+** 验收标准
+`test/core/host-adapters/protocol.test.ts` passes against the built CLI (`node build.js`), proving preview leaves disk untouched, missing approval fails with `approval_required`, `cancelled`/`rejected` abort without writes, stale preview fails with `preview_hash_mismatch`, CLI lock/validation errors propagate untouched, and approved apply mutates `tasks.org`.
+
+** 验收结果
+*** [PASS] 2026-11-29T11:23:17.314Z Shared preview, real-approval, stale-hash rejection, and CLI diagnostic propagation pass (7/7)
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 3aee767a7379ddfe8781960d0f71f9219788b96217d6be7e29ce47ef8a509999
+:RECORDED_AT: 2026-11-29T11:23:17.314Z
+:END:
+Implemented `src/core/host-adapters/protocol.ts`, `src/core/host-adapters/index.ts`, and `test/core/host-adapters/protocol.test.ts`. Verified with `node build.js`, `./node_modules/.bin/eslint src/` (0 errors), and `./node_modules/.bin/vitest run test/core/host-adapters/protocol.test.ts test/core/host-adapters/config.test.ts`: 2/2 test files passed (7/7 tests) against the built CLI.
+*** [PASS] 2026-11-29T13:37:21.452Z Added single-call interactive review + pre-apply guard (protocol.test.ts 4/4)
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 3aee767a7379ddfe8781960d0f71f9219788b96217d6be7e29ce47ef8a509999
+:RECORDED_AT: 2026-11-29T13:37:21.452Z
+:END:
+Added `executeOrgTaskMutationInteractive` (`HostAdapterConfirmationHandler`, post-confirmation `verifyBeforeApply` guard, fresh confirmation per structural mutation without reuse) to `src/core/host-adapters/protocol.ts` and `src/core/host-adapters/index.ts`, with tests in `test/core/host-adapters/protocol.test.ts`. Verified with `node build.js`, `./node_modules/.bin/eslint src/` (0 errors), and `./node_modules/.bin/vitest run test/core/host-adapters/` (3/3 files, 10/10 tests passed; protocol.test.ts 4/4).
+* DONE Wire shared host-adapter lifecycle registry into init and update
+:PROPERTIES:
+:TASK_ID: 1.3
+:END:
+Implement `HostAdapterDefinition`, `HostAdapterSyncContext`, and `syncHostAdapters` in `src/core/host-adapters/registry.ts`; integrate planning-home config lookup and adapter sync into `src/core/init.ts` and `src/core/update.ts` (including `UpdateCommand.plan()` dry-run); add `test/core/host-adapters/init-update-sync.test.ts`.
+** 验收标准
+`test/core/host-adapters/init-update-sync.test.ts` passes for both local repos and `store:` pointer repos, proving enabled adapters sync, disabled/deselected adapters remove only OpenSpec-managed entries, `openspec update --dry-run` plans without writing, user-owned files/unrelated config/skills/user global config remain untouched, and CLI workflows stay operational.
+
+** 验收结果
+*** [PASS] 2026-11-29T13:37:26.320Z Host adapter registry sync wired into init, update, and dry-run plans (init-update-sync 2/2)
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 15bb1703a6c95e005da0b1252bfd77a389099b495e50e480b4a65f7a8a4b6c4e
+:RECORDED_AT: 2026-11-29T13:37:26.320Z
+:END:
+Implemented `src/core/host-adapters/registry.ts` (`HostAdapterDefinition`, `resolveAdapterPlanningRoot`, `syncHostAdapters`) and wired it into `src/core/init.ts` and `src/core/update.ts` (all update exit paths + `--dry-run` `plan()`). Verified with `node build.js`, `./node_modules/.bin/eslint src/` (0 errors), `./node_modules/.bin/vitest run test/core/host-adapters/` (3/3 files, 10/10 passed; init-update-sync.test.ts 2/2 covering local & store pointer repos, dry-run, user-owned files, skills, and global config isolation), plus prior pass on `init.test.ts` (167/167), `update.test.ts` (168/168), and `update-dry-run.property.test.ts` (48/48).
+* DONE Verify full local regression and cross-platform CI matrix
+:PROPERTIES:
+:TASK_ID: 1.4
+:END:
+Run build, lint, strict validation, shell completions (`bash`, `zsh`, `fish`, `powershell`), full local Vitest regression suite, and cross-platform CI verification for Slice 4a.
+** 验收标准
+Local verification (`node build.js`, `eslint`, `openspec validate define-host-adapter-contract --strict`, 4 shell completion generators, full Vitest suite) and GitHub Actions cross-platform CI matrix (`windows-latest`, `ubuntu-latest`, `macos-latest`) all exit 0 cleanly.
+** 验收结果
+*** [PARTIAL] 2026-11-30T02:25:32.855Z macOS local build, lint, strict validate, completions, and all 273 runnable test files verified; remote CI matrix pending
+:PROPERTIES:
+:RESULT: partial
+:CRITERIA_SHA256: e31ce918aa41435470ca0226da539b110aff5f7ecbf6bfeb3d9956800365545d
+:RECORDED_AT: 2026-11-30T02:25:32.855Z
+:END:
+Local macOS verification passed: `node build.js` OK, `./node_modules/.bin/eslint src/` 0 errors, `node bin/openspec.js validate define-host-adapter-contract --strict` OK, `git diff --check` clean, and all 4 shell completion generators (`bash`, `zsh`, `fish`, `powershell`) exit 0. Full `./node_modules/.bin/vitest run` across 274 files: 262 passed + 1 skipped + 5 known sandbox-restricted + 6 multi-CLI/concurrent-load 10s timeouts; isolated reruns verified all 6 previously timed-out files pass (`basic.test.ts`, `init.test.ts` 167/167, `skills-2-0-hardening.test.ts` 29/29, `org-task-evidence.test.ts` 2/2, `artifact-workflow.test.ts` 87/87, `org-archive-lifecycle.test.ts` 3/3 with `30_000`ms timeout), and unsandboxed reruns verified all 5 sandbox-restricted files pass (`binary-installer.test.ts` 17/17, `website-preview.test.ts` 14/14, `config-edit.test.ts` 24/24, `version-check.test.ts` 87/87, `package-install-scripts.test.ts` 8/8). Pending: remote GitHub Actions cross-platform CI matrix (`windows-latest`, `ubuntu-latest`, `macos-latest`) to mark Task 1.4 DONE.
+*** [PASS] 2026-11-30T03:06:41.608Z Cross-platform CI Run #46342676853 (Windows/Linux/macOS, lint/typecheck, release upgrades) and local verification passed for PR #6
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: e31ce918aa41435470ca0226da539b110aff5f7ecbf6bfeb3d9956800365545d
+:RECORDED_AT: 2026-11-30T03:06:41.608Z
+:END:
+PR #6 (https://github.com/gongshangzheng/openspec-org/pull/6, head ac6d2f34) passed GitHub Actions CI Run #46342676853 (https://github.com/gongshangzheng/openspec-org/actions/runs/46342676853): Detect changes, Lint & Type Check, Upgrade from releases (windows-latest & ubuntu-latest), Test (windows-pwsh), Test (linux-bash, linux-bash-node22, linux-bash-node24), and Test (macos-bash) all completed with success. Local macOS verification also passed (vitest test/core/host-adapters/init-update-sync.test.ts 2/2, node build.js, eslint src/, openspec validate define-host-adapter-contract --strict, shell completions, and git diff --check).
