@@ -9,7 +9,7 @@
 - `src/core/view.ts`:
   - `getSpecsData(openspecDir)` resolves `mainSpecFormat(path.dirname(openspecDir))`, discovers `specFilenameFor(format)`, and parses Org specs with `readOrgMainSpec` while keeping `MarkdownParser` for Markdown roots.
 - `src/core/completions/completion-provider.ts`:
-  - `getSpecIds()` passes `specFilenameFor(mainSpecFormat(this.projectRoot))` to `getSpecIds(...)` so shell completion suggests main `spec.org` IDs in Org planning roots.
+  - `getSpecIds()` uses a lightweight zero-dependency check of `openspec/config.yaml` and project `openspec/schemas/<schema>/schema.yaml` to detect `spec.org` vs `spec.md` without importing `yaml`/`zod`/`change-utils.ts`, preserving CLI `__complete` startup-module isolation.
 
 ### 2. Cross-Project Fixture & Byte-Level Write Boundaries
 - `test/cli-e2e/shared-org-store-cross-project.test.ts` creates isolated temp roots with isolated `XDG_DATA_HOME`, `XDG_CONFIG_HOME`, `HOME`, and `USERPROFILE` so store/workset state never reads or writes global user directories.
