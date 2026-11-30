@@ -3,6 +3,8 @@ import * as path from 'path';
 import chalk from 'chalk';
 import { getTaskProgressForChange, formatTaskStatus } from '../utils/task-progress.js';
 import { MarkdownParser } from './parsers/markdown-parser.js';
+import { readOrgMainSpec } from './parsers/org-structure.js';
+import { mainSpecFormat, specFilenameFor } from '../utils/change-utils.js';
 import { discoverSpecFiles } from '../utils/spec-discovery.js';
 import { loadChangeContext, formatChangeStatus, type ChangeStatus } from './artifact-graph/index.js';
 
@@ -156,13 +158,15 @@ export class ViewCommand {
       return [];
     }
 
+    const format = mainSpecFormat(path.dirname(openspecDir));
     const specs: Array<{ name: string; requirementCount: number }> = [];
 
-    for (const { id, specFile } of await discoverSpecFiles(specsDir)) {
+    for (const { id, specFile } of await discoverSpecFiles(specsDir, specFilenameFor(format))) {
       try {
         const content = fs.readFileSync(specFile, 'utf-8');
-        const parser = new MarkdownParser(content);
-        const spec = parser.parseSpec(id);
+        const spec = format === 'org'
+          ? readOrgMainSpec(content, id).spec
+          : new MarkdownParser(content).parseSpec(id);
         const requirementCount = spec.requirements.length;
         specs.push({ name: id, requirementCount });
       } catch (error) {

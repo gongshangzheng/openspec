@@ -1,4 +1,5 @@
 import { getActiveChangeIds, getSpecIds } from '../../utils/item-discovery.js';
+import { mainSpecFormat, specFilenameFor } from '../../utils/change-utils.js';
 
 /**
  * Cache entry for completion data
@@ -71,7 +72,7 @@ export class CompletionProvider {
     }
 
     // Fetch fresh data
-    const specIds = await getSpecIds(this.projectRoot);
+    const specIds = await getSpecIds(this.projectRoot, specFilenameFor(mainSpecFormat(this.projectRoot)));
 
     // Update cache
     this.specCache = {

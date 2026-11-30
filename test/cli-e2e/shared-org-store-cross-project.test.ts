@@ -1,0 +1,786 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { execFile, spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { promisify } from 'node:util';
+
+import {
+  getGlobalDataDir,
+  registerStore,
+} from '../../src/core/index.js';
+import {
+  executeOrgTaskMutationInteractive,
+  type HostAdapterApplyResult,
+} from '../../src/core/host-adapters/index.js';
+import { renderPiExtensionSource } from '../../src/integrations/pi/index.js';
+import { snapshotDirectory } from '../helpers/fs-snapshot.js';
+import { createOpenSpecRoot, writeSpec } from '../helpers/openspec-fixtures.js';
+import { cliProjectRoot, ensureCliBuilt, runCLI } from '../helpers/run-cli.js';
+import { cleanupTempPath } from '../helpers/temp-cleanup.js';
+
+const execFileAsync = promisify(execFile);
+
+interface RegisteredPiTool {
+  name: string;
+  execute: (
+    toolCallId: string,
+    params: Record<string, unknown>,
+    signal?: AbortSignal,
+    onUpdate?: unknown,
+    ctx?: { cwd?: string }
+  ) => Promise<{ content: Array<{ type: string; text: string }>; details?: Record<string, unknown> }>;
+}
+
+interface JsonRpcResponse {
+  jsonrpc: '2.0';
+  id: string | number | null;
+  result?: Record<string, unknown>;
+  error?: { code: number; message: string; data?: unknown };
+}
+
+class StdioMcpSmokeClient {
+  private readonly child: ChildProcessWithoutNullStreams;
+  private readonly pending = new Map<
+    string | number,
+    { resolve: (msg: JsonRpcResponse) => void; reject: (err: Error) => void }
+  >();
+  private buffer = '';
+  private nextId = 1;
+  readonly stderrChunks: string[] = [];
+
+  constructor(cwd: string, env: NodeJS.ProcessEnv) {
+    const cliBin = path.join(cliProjectRoot, 'bin', 'openspec.js');
+    this.child = spawn(process.execPath, [cliBin, 'mcp'], {
+      cwd,
+      env: { ...process.env, ...env },
+      stdio: ['pipe', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
+    this.child.stdout.setEncoding('utf-8');
+    this.child.stdout.on('data', (chunk: string) => {
+      this.buffer += chunk;
+      let idx = this.buffer.indexOf('\n');
+      while (idx !== -1) {
+        const line = this.buffer.slice(0, idx).replace(/\r$/u, '');
+        this.buffer = this.buffer.slice(idx + 1);
+        if (line.trim().length > 0) {
+          const parsed = JSON.parse(line) as JsonRpcResponse;
+          if (parsed.id !== null && parsed.id !== undefined) {
+            const waiter = this.pending.get(parsed.id);
+            if (waiter) {
+              this.pending.delete(parsed.id);
+              waiter.resolve(parsed);
+            }
+          }
+        }
+        idx = this.buffer.indexOf('\n');
+      }
+    });
+    this.child.stderr.setEncoding('utf-8');
+    this.child.stderr.on('data', (chunk: string) => {
+      this.stderrChunks.push(chunk);
+    });
+    this.child.on('exit', (code, signal) => {
+      for (const waiter of this.pending.values()) {
+        waiter.reject(
+          new Error(`MCP exited prematurely (code=${code}, signal=${signal}): ${this.stderrChunks.join('')}`)
+        );
+      }
+      this.pending.clear();
+    });
+  }
+
+  request(method: string, params?: Record<string, unknown>): Promise<JsonRpcResponse> {
+    const id = this.nextId++;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        reject(new Error(`Timed out waiting for MCP ${method}`));
+      }, 20_000);
+      this.pending.set(id, {
+        resolve: (msg) => {
+          clearTimeout(timer);
+          resolve(msg);
+        },
+        reject: (err) => {
+          clearTimeout(timer);
+          reject(err);
+        },
+      });
+      this.child.stdin.write(
+        `${JSON.stringify({ jsonrpc: '2.0', id, method, ...(params !== undefined ? { params } : {}) })}\n`
+      );
+    });
+  }
+
+  notify(method: string): void {
+    this.child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method })}\n`);
+  }
+
+  async close(): Promise<void> {
+    this.child.stdin.end();
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(() => {
+        this.child.kill();
+        resolve();
+      }, 2_000);
+      this.child.once('exit', () => {
+        clearTimeout(timer);
+        resolve();
+      });
+    });
+  }
+}
+
+function createOrgRoot(rootDir: string): void {
+  fs.mkdirSync(path.join(rootDir, 'openspec', 'specs'), { recursive: true });
+  fs.mkdirSync(path.join(rootDir, 'openspec', 'changes', 'archive'), { recursive: true });
+  fs.writeFileSync(path.join(rootDir, 'openspec', 'config.yaml'), 'schema: spec-driven-org\n');
+}
+
+function writeOrgSpec(rootDir: string, specId: string, body: string): void {
+  const specDir = path.join(rootDir, 'openspec', 'specs', specId);
+  fs.mkdirSync(specDir, { recursive: true });
+  fs.writeFileSync(path.join(specDir, 'spec.org'), body);
+}
+
+function hasEmacsBinary(): boolean {
+  const probe = spawnSync('emacs', ['--version'], {
+    encoding: 'utf-8',
+    windowsHide: true,
+  });
+  return !probe.error && probe.status === 0;
+}
+
+describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
+  let tempRoot: string;
+  let env: NodeJS.ProcessEnv;
+  let globalDataDir: string;
+  let orgPlanning: string;
+  let orgStandards: string;
+  let mdStandards: string;
+  let serviceA: string;
+  let serviceB: string;
+  let legacyWeb: string;
+  const cliBin = path.join(cliProjectRoot, 'bin', 'openspec.js');
+
+  beforeEach(async () => {
+    await ensureCliBuilt();
+    tempRoot = fs.realpathSync.native(
+      fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-phase5-org-store-'))
+    );
+    const homeDir = path.join(tempRoot, 'home');
+    fs.mkdirSync(homeDir, { recursive: true });
+    env = {
+      HOME: homeDir,
+      USERPROFILE: homeDir,
+      XDG_DATA_HOME: path.join(tempRoot, 'xdg-data'),
+      XDG_CONFIG_HOME: path.join(tempRoot, 'xdg-config'),
+      OPEN_SPEC_INTERACTIVE: '0',
+      OPENSPEC_TELEMETRY: '0',
+    };
+    globalDataDir = getGlobalDataDir({ env });
+
+    orgStandards = path.join(tempRoot, 'org-standards');
+    createOrgRoot(orgStandards);
+    writeOrgSpec(
+      orgStandards,
+      'org-guidelines',
+      [
+        '#+TITLE: Org Standards',
+        '',
+        '* Purpose',
+        'Multi-service Org authentication and audit guidelines.',
+        '',
+        '* Requirements',
+        '** Requirement: Audit every token mutation',
+        'Services SHALL emit an audit record when issuing or revoking tokens.',
+        '*** Scenario: Audit logged',
+        '- *WHEN* token state changes',
+        '- *THEN* audit record is written',
+        '',
+      ].join('\n')
+    );
+    await registerStore({ id: 'org-standards', localPath: orgStandards, globalDataDir });
+
+    mdStandards = path.join(tempRoot, 'md-standards');
+    createOpenSpecRoot(mdStandards);
+    writeSpec(
+      mdStandards,
+      'api-style',
+      [
+        '# api-style',
+        '',
+        '## Purpose',
+        '',
+        'HTTP JSON response envelopes across microservices.',
+        '',
+        '## Requirements',
+        '',
+        '### Requirement: Standard JSON error envelope',
+        'Services SHALL return structured JSON diagnostics on failure.',
+        '',
+        '#### Scenario: Validation error',
+        '- **WHEN** input validation fails',
+        '- **THEN** response contains code and message fields',
+        '',
+      ].join('\n')
+    );
+    await registerStore({ id: 'md-standards', localPath: mdStandards, globalDataDir });
+
+    orgPlanning = path.join(tempRoot, 'org-planning');
+    createOrgRoot(orgPlanning);
+    fs.writeFileSync(
+      path.join(orgPlanning, 'openspec', 'config.yaml'),
+      [
+        'schema: spec-driven-org',
+        'references:',
+        '  - org-standards',
+        '  - md-standards',
+      ].join('\n') + '\n'
+    );
+    writeOrgSpec(
+      orgPlanning,
+      'platform-auth',
+      [
+        '#+TITLE: Platform Auth',
+        '',
+        '* Purpose',
+        'Centralized authentication across service-a and service-b.',
+        '',
+        '* Requirements',
+        '** Requirement: Session issuance',
+        'Auth gateway SHALL issue signed session tokens.',
+        '*** Scenario: Login succeeds',
+        '- *WHEN* credentials verify',
+        '- *THEN* signed session token is issued',
+        '',
+      ].join('\n')
+    );
+    await registerStore({ id: 'org-planning', localPath: orgPlanning, globalDataDir });
+
+    // Component project A: pointer repo pointing at org-planning.
+    serviceA = path.join(tempRoot, 'service-a');
+    fs.mkdirSync(path.join(serviceA, 'openspec'), { recursive: true });
+    fs.mkdirSync(path.join(serviceA, 'src'), { recursive: true });
+    fs.writeFileSync(path.join(serviceA, 'openspec', 'config.yaml'), 'store: org-planning\n');
+    fs.writeFileSync(path.join(serviceA, 'src', 'index.ts'), 'export const serviceA = true;\n');
+
+    // Component project B: no openspec/ directory at all.
+    serviceB = path.join(tempRoot, 'service-b');
+    fs.mkdirSync(path.join(serviceB, 'src'), { recursive: true });
+    fs.writeFileSync(path.join(serviceB, 'src', 'worker.ts'), 'export const serviceB = true;\n');
+
+    // Independent Markdown project to verify regression isolation.
+    legacyWeb = path.join(tempRoot, 'legacy-web');
+    createOpenSpecRoot(legacyWeb);
+    writeSpec(
+      legacyWeb,
+      'web-ui',
+      [
+        '# web-ui',
+        '',
+        '## Purpose',
+        '',
+        'Legacy storefront UI behaviors.',
+        '',
+        '## Requirements',
+        '',
+        '### Requirement: Render catalog',
+        'The web UI SHALL render catalog items.',
+        '',
+        '#### Scenario: Catalog loads',
+        '- **WHEN** user opens catalog',
+        '- **THEN** products render',
+        '',
+      ].join('\n')
+    );
+  });
+
+  afterEach(() => {
+    cleanupTempPath(tempRoot);
+  });
+
+  it(
+    'completes shared Org store CLI lifecycle from pointer & no-openspec repos with read-only references, workset zero-footprint, and Markdown regression',
+    async () => {
+      const snapServiceA = snapshotDirectory(serviceA);
+      const snapServiceB = snapshotDirectory(serviceB);
+      const snapOrgRefs = snapshotDirectory(orgStandards);
+      const snapMdRefs = snapshotDirectory(mdStandards);
+      const snapLegacyWeb = snapshotDirectory(legacyWeb);
+
+      // 1. Workset composition leaves member folders untouched and preserves context/doctor.
+      const contextBefore = await runCLI(['context', '--json'], { cwd: serviceA, env });
+      const doctorBefore = await runCLI(['doctor', '--json'], { cwd: serviceA, env });
+      expect(contextBefore.exitCode).toBe(0);
+      expect(doctorBefore.exitCode).toBe(0);
+
+      const wsCreate = await runCLI(
+        [
+          'workset',
+          'create',
+          'platform-org',
+          '--member',
+          orgPlanning,
+          '--member',
+          serviceA,
+          '--member',
+          serviceB,
+          '--member',
+          orgStandards,
+          '--json',
+        ],
+        { cwd: tempRoot, env }
+      );
+      expect(wsCreate.exitCode, wsCreate.stderr).toBe(0);
+      expect((await runCLI(['workset', 'list', '--json'], { cwd: tempRoot, env })).stdout).toContain(
+        'platform-org'
+      );
+      expect(snapshotDirectory(serviceA)).toEqual(snapServiceA);
+      expect(snapshotDirectory(serviceB)).toEqual(snapServiceB);
+      expect(snapshotDirectory(orgStandards)).toEqual(snapOrgRefs);
+      expect((await runCLI(['context', '--json'], { cwd: serviceA, env })).stdout).toBe(
+        contextBefore.stdout
+      );
+      expect((await runCLI(['doctor', '--json'], { cwd: serviceA, env })).stdout).toBe(
+        doctorBefore.stdout
+      );
+      expect(
+        (await runCLI(['workset', 'remove', 'platform-org', '--yes', '--json'], { cwd: tempRoot, env }))
+          .exitCode
+      ).toBe(0);
+
+      // 2. From service-b (no openspec/ dir) with --store org-planning: scaffold change & inspect live references.
+      const scaffoldRes = await runCLI(
+        ['new', 'change', 'cross-repo-auth', '--store', 'org-planning', '--json'],
+        { cwd: serviceB, env }
+      );
+      expect(scaffoldRes.exitCode, scaffoldRes.stderr).toBe(0);
+      const scaffoldJson = JSON.parse(scaffoldRes.stdout) as {
+        change: { path: string; schema: string };
+        root: { source: string; store_id: string };
+      };
+      expect(scaffoldJson.change.schema).toBe('spec-driven-org');
+      expect(scaffoldJson.root).toMatchObject({ source: 'store', store_id: 'org-planning' });
+      const changeDir = scaffoldJson.change.path;
+      expect(changeDir.startsWith(orgPlanning)).toBe(true);
+      expect(fs.existsSync(path.join(serviceB, 'openspec'))).toBe(false);
+
+      const proposalInstrRes = await runCLI(
+        ['instructions', 'proposal', '--change', 'cross-repo-auth', '--store', 'org-planning', '--json'],
+        { cwd: serviceB, env }
+      );
+      expect(proposalInstrRes.exitCode, proposalInstrRes.stderr).toBe(0);
+      const proposalInstr = JSON.parse(proposalInstrRes.stdout) as {
+        references: Array<{ store_id: string; specs: Array<{ id: string; summary: string }> }>;
+      };
+      expect(proposalInstr.references).toEqual([
+        expect.objectContaining({
+          store_id: 'org-standards',
+          specs: [
+            {
+              id: 'org-guidelines',
+              summary: 'Multi-service Org authentication and audit guidelines.',
+            },
+          ],
+        }),
+        expect.objectContaining({
+          store_id: 'md-standards',
+          specs: [
+            {
+              id: 'api-style',
+              summary: 'HTTP JSON response envelopes across microservices.',
+            },
+          ],
+        }),
+      ]);
+
+      // Fetch read-only Org reference spec cleanly from service-b.
+      const showRefRes = await runCLI(
+        ['show', 'org-guidelines', '--type', 'spec', '--store', 'org-standards', '--json'],
+        { cwd: serviceB, env }
+      );
+      expect(showRefRes.exitCode, showRefRes.stderr).toBe(0);
+      expect(showRefRes.stdout).toContain('Audit every token mutation');
+
+      // Author Org artifacts in org-planning and execute direct Org task workflow from service-b.
+      fs.writeFileSync(
+        path.join(changeDir, 'proposal.org'),
+        '* Why\nCross-service token rotation across service-a and service-b.\n\n* What Changes\n- Add token rotation requirement to platform-auth.\n',
+        'utf-8'
+      );
+      fs.mkdirSync(path.join(changeDir, 'specs', 'platform-auth'), { recursive: true });
+      fs.writeFileSync(
+        path.join(changeDir, 'specs', 'platform-auth', 'spec.org'),
+        [
+          '* ADDED Requirements',
+          '** Requirement: Rotate refresh tokens',
+          'Auth gateway SHALL rotate refresh tokens on each exchange.',
+          '*** Scenario: Refresh rotation succeeds',
+          '- *WHEN* client presents valid refresh token',
+          '- *THEN* new token pair is issued and prior token invalidated',
+          '',
+        ].join('\n'),
+        'utf-8'
+      );
+      fs.writeFileSync(
+        path.join(changeDir, 'design.org'),
+        '* Architecture\nToken family tracking shared between service-a and service-b.\n',
+        'utf-8'
+      );
+      fs.writeFileSync(path.join(changeDir, 'tasks.org'), '#+TITLE: Tasks\n\n* Implementation\n', 'utf-8');
+
+      // Direct task create without --confirm from component project service-b via --store.
+      const createTaskRes = await runCLI(
+        [
+          'task',
+          'create',
+          '--change',
+          'cross-repo-auth',
+          '--store',
+          'org-planning',
+          '--id',
+          '1.1',
+          '--title',
+          'Implement refresh rotation',
+          '--description',
+          'Rotate refresh token on exchange',
+          '--criteria',
+          'Unit and integration checks pass',
+          '--group',
+          'Implementation',
+          '--json',
+        ],
+        { cwd: serviceB, env }
+      );
+      expect(createTaskRes.exitCode, createTaskRes.stderr).toBe(0);
+      expect(JSON.parse(createTaskRes.stdout).applied).toBe(true);
+
+      const evidenceRes = await runCLI(
+        [
+          'task',
+          'evidence',
+          '1.1',
+          '--change',
+          'cross-repo-auth',
+          '--store',
+          'org-planning',
+          '--result',
+          'pass',
+          '--body',
+          'Verified across service-a and service-b',
+          '--json',
+        ],
+        { cwd: serviceB, env }
+      );
+      expect(evidenceRes.exitCode, evidenceRes.stderr).toBe(0);
+
+      const doneRes = await runCLI(
+        ['task', 'done', '1.1', '--change', 'cross-repo-auth', '--store', 'org-planning', '--json'],
+        { cwd: serviceB, env }
+      );
+      expect(doneRes.exitCode, doneRes.stderr).toBe(0);
+
+      const applyInstrRes = await runCLI(
+        ['instructions', 'apply', '--change', 'cross-repo-auth', '--store', 'org-planning', '--json'],
+        { cwd: serviceB, env }
+      );
+      expect(applyInstrRes.exitCode, applyInstrRes.stderr).toBe(0);
+      expect(JSON.parse(applyInstrRes.stdout).references).toHaveLength(2);
+      expect(fs.existsSync(path.join(changeDir, 'tasks.md'))).toBe(false);
+
+      // 3. Switch to component project service-a (pointer repo, NO --store flag): validate, view, sync, archive.
+      const listFromA = await runCLI(['task', 'list', '--change', 'cross-repo-auth', '--json'], {
+        cwd: serviceA,
+        env,
+      });
+      expect(listFromA.exitCode, listFromA.stderr).toBe(0);
+      expect(JSON.parse(listFromA.stdout).tasks[0]).toMatchObject({ id: '1.1', state: 'DONE' });
+
+      const validateFromA = await runCLI(['validate', 'cross-repo-auth', '--strict'], {
+        cwd: serviceA,
+        env,
+      });
+      expect(validateFromA.exitCode, validateFromA.stderr).toBe(0);
+
+      const syncFromA = await runCLI(['sync', 'cross-repo-auth'], { cwd: serviceA, env });
+      expect(syncFromA.exitCode, syncFromA.stderr).toBe(0);
+
+      const mainOrgSpec = fs.readFileSync(
+        path.join(orgPlanning, 'openspec', 'specs', 'platform-auth', 'spec.org'),
+        'utf-8'
+      );
+      expect(mainOrgSpec).toContain('Rotate refresh tokens');
+
+      const viewFromA = await runCLI(['view'], { cwd: serviceA, env });
+      expect(viewFromA.exitCode, viewFromA.stderr).toBe(0);
+      expect(viewFromA.stdout).toContain('platform-auth');
+      expect(viewFromA.stdout).toContain('2 requirements');
+
+      const archiveFromA = await runCLI(['archive', 'cross-repo-auth', '--yes'], {
+        cwd: serviceA,
+        env,
+      });
+      expect(archiveFromA.exitCode, archiveFromA.stderr).toBe(0);
+      expect(fs.existsSync(changeDir)).toBe(false);
+
+      // Verify strict read/write isolation across all sibling and reference directories.
+      expect(snapshotDirectory(serviceA)).toEqual(snapServiceA);
+      expect(snapshotDirectory(serviceB)).toEqual(snapServiceB);
+      expect(snapshotDirectory(orgStandards)).toEqual(snapOrgRefs);
+      expect(snapshotDirectory(mdStandards)).toEqual(snapMdRefs);
+      expect(snapshotDirectory(legacyWeb)).toEqual(snapLegacyWeb);
+
+      // 4. Verify standalone Markdown workflow regression remains intact and isolated.
+      const snapOrgPlanningAfterArchive = snapshotDirectory(orgPlanning);
+      expect((await runCLI(['new', 'change', 'md-regression', '--json'], { cwd: legacyWeb, env })).exitCode).toBe(0);
+      const mdChangeDir = path.join(legacyWeb, 'openspec', 'changes', 'md-regression');
+      fs.writeFileSync(path.join(mdChangeDir, 'proposal.md'), '## Why\nAdd filtering.\n\n## What Changes\nFilter endpoint.\n');
+      fs.mkdirSync(path.join(mdChangeDir, 'specs', 'web-ui'), { recursive: true });
+      fs.writeFileSync(
+        path.join(mdChangeDir, 'specs', 'web-ui', 'spec.md'),
+        [
+          '## ADDED Requirements',
+          '',
+          '### Requirement: Filter catalog',
+          'The web UI SHALL filter catalog items.',
+          '',
+          '#### Scenario: Filter applies',
+          '- **WHEN** filter is selected',
+          '- **THEN** matching items display',
+          '',
+        ].join('\n')
+      );
+      fs.writeFileSync(path.join(mdChangeDir, 'design.md'), '## Context\nClient-side state.\n');
+      fs.writeFileSync(path.join(mdChangeDir, 'tasks.md'), '- [x] 1.1 Implement filter\n');
+      expect(
+        (await runCLI(['validate', 'md-regression', '--strict'], { cwd: legacyWeb, env })).exitCode
+      ).toBe(0);
+      expect(
+        (await runCLI(['archive', 'md-regression', '--yes'], { cwd: legacyWeb, env })).exitCode
+      ).toBe(0);
+      expect(
+        fs.readFileSync(path.join(legacyWeb, 'openspec', 'specs', 'web-ui', 'spec.md'), 'utf-8')
+      ).toContain('Filter catalog');
+      expect(snapshotDirectory(orgPlanning)).toEqual(snapOrgPlanningAfterArchive);
+      expect(snapshotDirectory(serviceA)).toEqual(snapServiceA);
+      expect(snapshotDirectory(serviceB)).toEqual(snapServiceB);
+      expect(snapshotDirectory(orgStandards)).toEqual(snapOrgRefs);
+      expect(snapshotDirectory(mdStandards)).toEqual(snapMdRefs);
+    },
+    120_000
+  );
+
+  it(
+    'smoke-verifies Pi, shared stdio MCP, and Emacs adapters against the shared Org store with zero sibling or reference writes',
+    async () => {
+      const created = await runCLI(['new', 'change', 'adapter-smoke', '--store', 'org-planning', '--json'], {
+        cwd: serviceB,
+        env,
+      });
+      expect(created.exitCode, created.stderr).toBe(0);
+      const changeDir = (JSON.parse(created.stdout) as { change: { path: string } }).change.path;
+      fs.writeFileSync(path.join(changeDir, 'proposal.org'), '* Why\nSmoke check.\n\n* What Changes\n- Verify adapters.\n');
+      const tasksPath = path.join(changeDir, 'tasks.org');
+      fs.writeFileSync(
+        tasksPath,
+        [
+          '#+TITLE: Adapter Smoke',
+          '',
+          '* Verification',
+          '** TODO Baseline task',
+          ':PROPERTIES:',
+          ':TASK_ID: 2.0',
+          ':END:',
+          '*** 描述',
+          'Baseline smoke task.',
+          '*** 验收标准',
+          'Verified across hosts.',
+          '',
+        ].join('\n')
+      );
+
+      const snapServiceA = snapshotDirectory(serviceA);
+      const snapServiceB = snapshotDirectory(serviceB);
+      const snapOrgRefs = snapshotDirectory(orgStandards);
+      const snapMdRefs = snapshotDirectory(mdStandards);
+
+      // 1. Pi extension smoke: write extension outside repos, execute directly from service-b & service-a.
+      const piScratch = path.join(tempRoot, 'pi-runner');
+      fs.mkdirSync(piScratch, { recursive: true });
+      const piExtPath = path.join(piScratch, 'openspec.ts');
+      fs.writeFileSync(piExtPath, renderPiExtensionSource(), 'utf-8');
+      const mod = (await import(pathToFileURL(piExtPath).href)) as {
+        default: (pi: { registerTool: (tool: RegisteredPiTool) => void }) => void;
+      };
+      const piTools = new Map<string, RegisteredPiTool>();
+      mod.default({
+        registerTool(tool) {
+          piTools.set(tool.name, tool);
+        },
+      });
+
+      const savedEnv = { ...process.env };
+      try {
+        Object.assign(process.env, env, {
+          OPENSPEC_BIN: process.execPath,
+          OPENSPEC_CLI_ARGS: JSON.stringify([cliBin]),
+        });
+        const piMutate = await piTools.get('openspec_task_mutate')!.execute('call-pi-1', {
+          change: 'adapter-smoke',
+          operation: 'create',
+          id: '2.1',
+          title: 'Pi smoke task',
+          description: 'Created from service-b without confirmation.',
+          criteria: 'Persisted in org-planning.',
+          group: 'Verification',
+          cwd: serviceB,
+          store: 'org-planning',
+        });
+        expect(piMutate.details?.applied).toBe(true);
+
+        const piList = await piTools.get('openspec_task_list')!.execute('call-pi-2', {
+          change: 'adapter-smoke',
+          cwd: serviceA,
+        });
+        const piTasks = piList.details?.tasks as Array<{ id: string }>;
+        expect(piTasks.map((t) => t.id)).toContain('2.1');
+      } finally {
+        for (const key of Object.keys(process.env)) {
+          if (!(key in savedEnv)) delete process.env[key];
+        }
+        Object.assign(process.env, savedEnv);
+      }
+
+      // 2. Shared stdio MCP smoke: spawn `openspec mcp`, run direct task create + evidence + done from service-b and list from service-a.
+      const mcpClient = new StdioMcpSmokeClient(serviceB, env);
+      try {
+        const initRes = await mcpClient.request('initialize', {
+          protocolVersion: '2025-03-26',
+          capabilities: {},
+          clientInfo: { name: 'phase5-smoke', version: '1.0.0' },
+        });
+        expect(initRes.error).toBeUndefined();
+        mcpClient.notify('notifications/initialized');
+
+        const mcpCreate = await mcpClient.request('tools/call', {
+          name: 'openspec_task_create',
+          arguments: {
+            cwd: serviceB,
+            store: 'org-planning',
+            change: 'adapter-smoke',
+            id: '2.2',
+            title: 'MCP smoke task',
+            description: 'Created over stdio MCP from service-b.',
+            criteria: 'Completed in org-planning.',
+            group: 'Verification',
+          },
+        });
+        expect(mcpCreate.result?.isError).not.toBe(true);
+
+        expect(
+          (
+            await mcpClient.request('tools/call', {
+              name: 'openspec_task_evidence',
+              arguments: {
+                cwd: serviceB,
+                store: 'org-planning',
+                change: 'adapter-smoke',
+                taskId: '2.2',
+                result: 'pass',
+                body: 'MCP smoke passed',
+              },
+            })
+          ).result?.isError
+        ).not.toBe(true);
+
+        expect(
+          (
+            await mcpClient.request('tools/call', {
+              name: 'openspec_task_done',
+              arguments: {
+                cwd: serviceB,
+                store: 'org-planning',
+                change: 'adapter-smoke',
+                taskId: '2.2',
+              },
+            })
+          ).result?.isError
+        ).not.toBe(true);
+
+        const mcpListFromA = await mcpClient.request('tools/call', {
+          name: 'openspec_task_list',
+          arguments: {
+            cwd: serviceA,
+            change: 'adapter-smoke',
+          },
+        });
+        const listData = mcpListFromA.result?.structuredContent as {
+          tasks: Array<{ id: string; state: string }>;
+        };
+        expect(listData.tasks.find((t) => t.id === '2.2')?.state).toBe('DONE');
+      } finally {
+        await mcpClient.close();
+      }
+
+      // 3. Emacs adapter smoke: run real Elisp preview-confirm batch test from service-b when emacs is present, plus Node interactive protocol fallback.
+      if (hasEmacsBinary()) {
+        const emacsScript = [
+          `(let ((default-directory ${JSON.stringify(serviceB + path.sep)})`,
+          `      (openspec-org-cli-program ${JSON.stringify(process.execPath)})`,
+          `      (openspec-org-cli-extra-args (list ${JSON.stringify(cliBin)}))`,
+          '      (openspec-org-store "org-planning")',
+          '      (openspec-org-confirm-function (lambda (_prompt) t)))',
+          '  (openspec-org-create-task "adapter-smoke" "2.3" "Emacs smoke task" "Previewed and confirmed in Emacs." "Persisted in store." nil "Verification" nil nil nil)',
+          '  (let ((listed (openspec-org-list-tasks "adapter-smoke")))',
+          '    (unless (cl-some (lambda (item) (equal (plist-get item :id) "2.3")) (plist-get listed :tasks))',
+          '      (error "Missing task 2.3 after Emacs smoke test"))))',
+        ].join('\n');
+
+        await execFileAsync(
+          'emacs',
+          ['--batch', '-L', path.join(cliProjectRoot, 'editors', 'emacs'), '-l', 'openspec-org', '--eval', emacsScript],
+          { cwd: tempRoot, env: { ...process.env, ...env }, timeout: 60_000, windowsHide: true }
+        );
+      }
+
+      const interactiveRes: HostAdapterApplyResult = await executeOrgTaskMutationInteractive({
+        cwd: serviceB,
+        store: 'org-planning',
+        change: 'adapter-smoke',
+        env,
+        mutation: {
+          type: 'create',
+          id: '2.4',
+          title: 'Interactive protocol smoke task',
+          criteria: 'Confirmed preview succeeds across --store.',
+          group: 'Verification',
+        },
+        confirm: async (preview) => {
+          expect(preview.preview).toBe(true);
+          return { decision: 'approved', previewHash: preview.previewHash };
+        },
+      });
+      expect(interactiveRes.applied).toBe(true);
+
+      const finalTasksContent = fs.readFileSync(tasksPath, 'utf-8');
+      expect(finalTasksContent).toContain(':TASK_ID: 2.1');
+      expect(finalTasksContent).toContain(':TASK_ID: 2.2');
+      if (hasEmacsBinary()) {
+        expect(finalTasksContent).toContain(':TASK_ID: 2.3');
+      }
+      expect(finalTasksContent).toContain(':TASK_ID: 2.4');
+      expect(fs.existsSync(path.join(changeDir, 'tasks.md'))).toBe(false);
+
+      // Assert zero writes in either component repo or either read-only reference store.
+      expect(snapshotDirectory(serviceA)).toEqual(snapServiceA);
+      expect(snapshotDirectory(serviceB)).toEqual(snapServiceB);
+      expect(snapshotDirectory(orgStandards)).toEqual(snapOrgRefs);
+      expect(snapshotDirectory(mdStandards)).toEqual(snapMdRefs);
+    },
+    120_000
+  );
+});
