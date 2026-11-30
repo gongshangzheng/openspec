@@ -16,7 +16,7 @@ Proposal explains why and where the change stops; specification describes observ
 ## Release Evidence
 
 1. The default Markdown workflow passes its existing regression suite. A separate opt-in Org fixture completes a single-project change from scaffold to archive, with task evidence and independent spec sync demonstrated.
-2. Project-scoped host installs default to the tool entry point, honor its off switch, and preserve real user approval. CLI and skills still work with the tool entry point disabled.
+2. Project-scoped host installs default to the tool entry point and honor its off switch; CLI, Pi extension, and stdio MCP execute directly with optional preview/stale-hash checks, while Emacs interactive commands preserve real user approval. CLI and skills still work with the tool entry point disabled.
 3. A shared store and two component projects demonstrate target resolution, read-only reference context, and no writes to a sibling project or reference.
 
 See [roadmap.md](roadmap.md) for the proposed change sequence.
