@@ -666,6 +666,11 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
     ],
   },
   {
+    name: 'mcp',
+    description: 'Run the OpenSpec stdio MCP server',
+    flags: [],
+  },
+  {
     name: 'templates',
     description: 'Show resolved template paths for all artifacts in a schema',
     flags: [

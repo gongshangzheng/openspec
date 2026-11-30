@@ -728,7 +728,7 @@ metadata:
     });
 
     it('should migrate legacy Codex skills after writing replacements and preserve user files', async () => {
-      await new InitCommand({ tools: 'codex', force: true }).execute(testDir);
+      await new InitCommand({ tools: 'codex', force: true, hostAdapters: [] }).execute(testDir);
       await fs.rename(path.join(testDir, '.agents'), path.join(testDir, '.codex'));
       await fs.rm(path.join(testDir, '.codex', 'skills', '.openspec-target'));
 
@@ -752,9 +752,9 @@ metadata:
         fs.access(path.join(testDir, '.codex', 'skills', 'openspec-propose', 'SKILL.md'))
       ).rejects.toThrow();
       expect(await fs.readFile(userSkill, 'utf-8')).toBe('user skill');
-      expect(await fs.readFile(path.join(testDir, '.codex', 'config.toml'), 'utf-8')).toBe(
-        'user config'
-      );
+      const codexConfig = await fs.readFile(path.join(testDir, '.codex', 'config.toml'), 'utf-8');
+      expect(codexConfig).toContain('user config');
+      expect(codexConfig).toContain('# BEGIN OPENSPEC MANAGED MCP');
       expect(
         consoleSpy.mock.calls.flat().map(String).some((entry) =>
           entry.includes('.codex → .agents')
@@ -794,7 +794,7 @@ metadata:
     });
 
     it('should preserve and report a divergent legacy Codex skill', async () => {
-      await new InitCommand({ tools: 'codex', force: true }).execute(testDir);
+      await new InitCommand({ tools: 'codex', force: true, hostAdapters: [] }).execute(testDir);
       await fs.rename(path.join(testDir, '.agents'), path.join(testDir, '.codex'));
       await fs.rm(path.join(testDir, '.codex', 'skills', '.openspec-target'));
       const legacySkill = path.join(
@@ -978,7 +978,7 @@ metadata:
     });
 
     it('should keep both the agents target and Codex, and the user edit in .codex', async () => {
-      await new InitCommand({ tools: 'codex', force: true }).execute(testDir);
+      await new InitCommand({ tools: 'codex', force: true, hostAdapters: [] }).execute(testDir);
       await fs.rename(path.join(testDir, '.agents'), path.join(testDir, '.codex'));
       await fs.rm(path.join(testDir, '.codex', 'skills', '.openspec-target'));
       await fs.appendFile(
@@ -1086,7 +1086,7 @@ metadata:
     });
 
     it('should consolidate an existing unmarked agents tree with legacy Codex skills', async () => {
-      await new InitCommand({ tools: 'codex', force: true }).execute(testDir);
+      await new InitCommand({ tools: 'codex', force: true, hostAdapters: [] }).execute(testDir);
       await fs.rename(path.join(testDir, '.agents'), path.join(testDir, '.codex'));
       await fs.rm(path.join(testDir, '.codex', 'skills', '.openspec-target'));
       await new InitCommand({ tools: 'agents', force: true }).execute(testDir);
@@ -1185,7 +1185,7 @@ metadata:
     });
 
     it('should migrate legacy Codex skills under commands-only delivery', async () => {
-      await new InitCommand({ tools: 'codex', force: true }).execute(testDir);
+      await new InitCommand({ tools: 'codex', force: true, hostAdapters: [] }).execute(testDir);
       await fs.rename(path.join(testDir, '.agents'), path.join(testDir, '.codex'));
       await fs.rm(path.join(testDir, '.codex', 'skills', '.openspec-target'));
       setMockConfig({ featureFlags: {}, profile: 'core', delivery: 'commands' });
@@ -1208,7 +1208,7 @@ metadata:
     it('should not migrate legacy Codex skills through a symlink outside the project', async () => {
       const outsideDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-codex-outside-'));
       try {
-        await new InitCommand({ tools: 'codex', force: true }).execute(testDir);
+        await new InitCommand({ tools: 'codex', force: true, hostAdapters: [] }).execute(testDir);
         const outsideSkill = path.join(
           outsideDir,
           'skills',
@@ -1247,7 +1247,7 @@ metadata:
         path.join(os.tmpdir(), 'openspec-codex-skill-outside-')
       );
       try {
-        await new InitCommand({ tools: 'codex', force: true }).execute(testDir);
+        await new InitCommand({ tools: 'codex', force: true, hostAdapters: [] }).execute(testDir);
         const outsideSkill = path.join(outsideDir, 'SKILL.md');
         await fs.copyFile(
           path.join(testDir, '.agents', 'skills', 'openspec-propose', 'SKILL.md'),

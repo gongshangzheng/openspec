@@ -1,0 +1,662 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { getGlobalDataDir, registerStore } from '../../../src/core/index.js';
+import { cliProjectRoot, ensureCliBuilt, runCLI } from '../../helpers/run-cli.js';
+import { cleanupTempPath } from '../../helpers/temp-cleanup.js';
+
+interface JsonRpcResponseMessage {
+  jsonrpc: '2.0';
+  id: string | number | null;
+  result?: Record<string, unknown>;
+  error?: { code: number; message: string; data?: unknown };
+}
+
+class StdioMcpClient {
+  private readonly child: ChildProcessWithoutNullStreams;
+  private readonly pending = new Map<
+    string | number,
+    { resolve: (msg: JsonRpcResponseMessage) => void; reject: (err: Error) => void }
+  >();
+  private buffer = '';
+  private nextId = 1;
+  readonly rawStdoutLines: string[] = [];
+  readonly stderrChunks: string[] = [];
+
+  constructor(cwd: string, env: NodeJS.ProcessEnv) {
+    const binPath = path.join(cliProjectRoot, 'bin', 'openspec.js');
+    this.child = spawn(process.execPath, [binPath, 'mcp'], {
+      cwd,
+      env: {
+        ...process.env,
+        OPENSPEC_TELEMETRY: '0',
+        OPEN_SPEC_INTERACTIVE: '0',
+        ...env,
+      },
+      stdio: ['pipe', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
+
+    this.child.stdout.setEncoding('utf-8');
+    this.child.stdout.on('data', (chunk: string) => {
+      this.buffer += chunk;
+      let idx = this.buffer.indexOf('\n');
+      while (idx !== -1) {
+        const line = this.buffer.slice(0, idx).replace(/\r$/u, '');
+        this.buffer = this.buffer.slice(idx + 1);
+        if (line.trim().length > 0) {
+          this.rawStdoutLines.push(line);
+          let parsed: JsonRpcResponseMessage;
+          try {
+            parsed = JSON.parse(line) as JsonRpcResponseMessage;
+          } catch (error) {
+            for (const entry of this.pending.values()) {
+              entry.reject(new Error(`Non-JSON line on stdout: ${line} (${String(error)})`));
+            }
+            this.pending.clear();
+            return;
+          }
+          if (parsed.id !== null && parsed.id !== undefined) {
+            const waiter = this.pending.get(parsed.id);
+            if (waiter) {
+              this.pending.delete(parsed.id);
+              waiter.resolve(parsed);
+            }
+          }
+        }
+        idx = this.buffer.indexOf('\n');
+      }
+    });
+
+    this.child.stderr.setEncoding('utf-8');
+    this.child.stderr.on('data', (chunk: string) => {
+      this.stderrChunks.push(chunk);
+    });
+
+    this.child.on('exit', (code, signal) => {
+      for (const waiter of this.pending.values()) {
+        waiter.reject(
+          new Error(
+            `MCP server exited unexpectedly (code=${code}, signal=${signal}): ${this.stderrChunks.join('')}`
+          )
+        );
+      }
+      this.pending.clear();
+    });
+  }
+
+  async request(method: string, params?: Record<string, unknown>): Promise<JsonRpcResponseMessage> {
+    const id = this.nextId++;
+    const payload = {
+      jsonrpc: '2.0',
+      id,
+      method,
+      ...(params !== undefined ? { params } : {}),
+    };
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        reject(new Error(`Timed out waiting for MCP response to ${method} (id=${id})`));
+      }, 20_000);
+      this.pending.set(id, {
+        resolve: (msg) => {
+          clearTimeout(timer);
+          resolve(msg);
+        },
+        reject: (err) => {
+          clearTimeout(timer);
+          reject(err);
+        },
+      });
+      this.child.stdin.write(`${JSON.stringify(payload)}\n`);
+    });
+  }
+
+  notify(method: string, params?: Record<string, unknown>): void {
+    const payload = {
+      jsonrpc: '2.0',
+      method,
+      ...(params !== undefined ? { params } : {}),
+    };
+    this.child.stdin.write(`${JSON.stringify(payload)}\n`);
+  }
+
+  async sendRawLine(line: string): Promise<JsonRpcResponseMessage> {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        reject(new Error(`Timed out waiting for parse error response`));
+      }, 10_000);
+      const onData = (chunk: string) => {
+        for (const candidate of chunk.split('\n')) {
+          const trimmed = candidate.trim();
+          if (!trimmed) continue;
+          try {
+            const parsed = JSON.parse(trimmed) as JsonRpcResponseMessage;
+            if (parsed.id === null) {
+              clearTimeout(timer);
+              this.child.stdout.off('data', onData);
+              resolve(parsed);
+              return;
+            }
+          } catch {
+            // Wait for full line
+          }
+        }
+      };
+      this.child.stdout.on('data', onData);
+      this.child.stdin.write(`${line}\n`);
+    });
+  }
+
+  async callTool(
+    name: string,
+    args: Record<string, unknown>
+  ): Promise<{
+    isError: boolean;
+    structuredContent: Record<string, unknown>;
+    content: Array<{ type: string; text: string }>;
+  }> {
+    const response = await this.request('tools/call', { name, arguments: args });
+    expect(response.error, `Unexpected JSON-RPC error for ${name}: ${JSON.stringify(response.error)}`).toBeUndefined();
+    const result = response.result as {
+      isError: boolean;
+      structuredContent: Record<string, unknown>;
+      content: Array<{ type: string; text: string }>;
+    };
+    expect(Array.isArray(result.content)).toBe(true);
+    expect(result.content[0]?.type).toBe('text');
+    expect(JSON.parse(result.content[0]!.text)).toEqual(result.structuredContent);
+    return result;
+  }
+
+  async close(): Promise<number | null> {
+    return new Promise((resolve) => {
+      if (this.child.exitCode !== null) {
+        resolve(this.child.exitCode);
+        return;
+      }
+      this.child.once('close', (code) => resolve(code));
+      this.child.stdin.end();
+    });
+  }
+}
+
+function createOrgProject(projectDir: string): string {
+  fs.mkdirSync(path.join(projectDir, 'openspec', 'specs', 'sample'), { recursive: true });
+  fs.mkdirSync(path.join(projectDir, 'openspec', 'changes', 'archive'), { recursive: true });
+  fs.writeFileSync(
+    path.join(projectDir, 'openspec', 'config.yaml'),
+    'schema: spec-driven-org\n',
+    'utf-8'
+  );
+  fs.writeFileSync(
+    path.join(projectDir, 'openspec', 'specs', 'sample', 'spec.org'),
+    [
+      '#+TITLE: sample Specification',
+      '',
+      '* Purpose',
+      'Sample baseline spec for MCP validation.',
+      '',
+      '* Requirements',
+      '** Requirement: Sample baseline',
+      'The system SHALL provide a valid baseline spec.',
+      '*** Scenario: Baseline check',
+      '- *WHEN* validated',
+      '- *THEN* it passes',
+      '',
+    ].join('\n'),
+    'utf-8'
+  );
+
+  const changeDir = path.join(projectDir, 'openspec', 'changes', 'mcp-demo');
+  fs.mkdirSync(path.join(changeDir, 'specs', 'sample'), { recursive: true });
+  fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n', 'utf-8');
+  fs.writeFileSync(
+    path.join(changeDir, 'proposal.org'),
+    '* Why\nTest MCP server.\n\n* What Changes\n- Exercise Org tasks over MCP.\n',
+    'utf-8'
+  );
+  fs.writeFileSync(
+    path.join(changeDir, 'specs', 'sample', 'spec.org'),
+    [
+      '* ADDED Requirements',
+      '** Requirement: Added MCP requirement',
+      'The MCP server SHALL execute tasks directly.',
+      '*** Scenario: Direct execution',
+      '- *WHEN* a tool is called',
+      '- *THEN* it applies cleanly',
+      '',
+    ].join('\n'),
+    'utf-8'
+  );
+
+  const tasksPath = path.join(changeDir, 'tasks.org');
+  fs.writeFileSync(
+    tasksPath,
+    [
+      '#+TITLE: Tasks',
+      '',
+      '* Phase 1',
+      '** TODO Initial task',
+      ':PROPERTIES:',
+      ':TASK_ID: 1.1',
+      ':END:',
+      '*** 描述',
+      'First task description.',
+      '*** 验收标准',
+      'First task passes checks.',
+      '',
+      '* Phase 2',
+      '** TODO Follow-up task',
+      ':PROPERTIES:',
+      ':TASK_ID: 2.1',
+      ':DEPENDS_ON: 1.1',
+      ':END:',
+      '*** 描述',
+      'Second task description.',
+      '*** 验收标准',
+      'Second task passes checks.',
+      '',
+    ].join('\n'),
+    'utf-8'
+  );
+
+  return tasksPath;
+}
+
+describe('openspec mcp spawned stdio JSON-RPC server', () => {
+  let tempDir: string;
+  let projectDir: string;
+  let tasksPath: string;
+  let env: NodeJS.ProcessEnv;
+
+  beforeEach(async () => {
+    await ensureCliBuilt();
+    tempDir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-mcp-e2e-')));
+    projectDir = path.join(tempDir, 'project');
+    tasksPath = createOrgProject(projectDir);
+    env = {
+      HOME: path.join(tempDir, 'home'),
+      USERPROFILE: path.join(tempDir, 'home'),
+      XDG_CONFIG_HOME: path.join(tempDir, 'xdg-config'),
+      XDG_DATA_HOME: path.join(tempDir, 'xdg-data'),
+    };
+    fs.mkdirSync(env.HOME!, { recursive: true });
+    fs.mkdirSync(env.XDG_CONFIG_HOME!, { recursive: true });
+    fs.mkdirSync(env.XDG_DATA_HOME!, { recursive: true });
+  });
+
+  afterEach(() => {
+    cleanupTempPath(tempDir);
+  });
+
+  it('handles MCP handshake, ping, tools/list, and JSON-RPC errors without stdout noise', async () => {
+    const client = new StdioMcpClient(projectDir, env);
+    try {
+      const initRes = await client.request('initialize', {
+        protocolVersion: '2025-03-26',
+        capabilities: {},
+        clientInfo: { name: 'vitest-mcp', version: '1.0.0' },
+      });
+      expect(initRes.error).toBeUndefined();
+      expect(initRes.result).toMatchObject({
+        protocolVersion: '2025-03-26',
+        capabilities: { tools: { listChanged: false } },
+        serverInfo: { name: 'openspec' },
+      });
+
+      const lineCountBeforeNotify = client.rawStdoutLines.length;
+      client.notify('notifications/initialized');
+
+      const pingRes = await client.request('ping');
+      expect(pingRes.result).toEqual({});
+      expect(client.rawStdoutLines.length).toBe(lineCountBeforeNotify + 1);
+
+      const listRes = await client.request('tools/list');
+      const tools = (listRes.result as { tools: Array<{ name: string; inputSchema: Record<string, unknown> }> }).tools;
+      const toolNames = tools.map((t) => t.name).sort();
+      expect(toolNames).toEqual([
+        'openspec_task_create',
+        'openspec_task_done',
+        'openspec_task_edit',
+        'openspec_task_evidence',
+        'openspec_task_list',
+        'openspec_task_move',
+        'openspec_task_next',
+        'openspec_task_ready',
+        'openspec_task_remove',
+        'openspec_task_reopen',
+        'openspec_task_reorder',
+        'openspec_task_show',
+        'openspec_task_split',
+        'openspec_validate',
+      ]);
+
+      // Respects openspec-org boundary: no git/worktree/remote/subagent/hook tools.
+      for (const name of toolNames) {
+        expect(name).not.toMatch(/worktree|git|remote|subagent|hook/i);
+      }
+
+      const unknownMethod = await client.request('resources/list');
+      expect(unknownMethod.error?.code).toBe(-32601);
+
+      const unknownTool = await client.request('tools/call', {
+        name: 'nonexistent_tool',
+        arguments: {},
+      });
+      expect(unknownTool.error?.code).toBe(-32602);
+
+      const invalidArgs = await client.request('tools/call', {
+        name: 'openspec_task_list',
+        arguments: {},
+      });
+      expect(invalidArgs.error?.code).toBe(-32602);
+
+      const parseErr = await client.sendRawLine('{not-valid-json');
+      expect(parseErr.error?.code).toBe(-32700);
+    } finally {
+      const exitCode = await client.close();
+      expect(exitCode).toBe(0);
+    }
+  }, 30_000);
+
+  it('executes direct mutations without confirmation, supports preview/stale-hash checks, evidence/done/reopen, and validate', async () => {
+    const client = new StdioMcpClient(projectDir, env);
+    try {
+      await client.request('initialize', { protocolVersion: '2025-03-26' });
+      client.notify('notifications/initialized');
+
+      // Read tools
+      const listRes = await client.callTool('openspec_task_list', { change: 'mcp-demo' });
+      expect(listRes.isError).toBe(false);
+      expect((listRes.structuredContent.tasks as Array<{ id: string }>).map((t) => t.id)).toEqual([
+        '1.1',
+        '2.1',
+      ]);
+
+      const nextRes = await client.callTool('openspec_task_next', { change: 'mcp-demo' });
+      expect(nextRes.structuredContent.next).toMatchObject({ state: 'ready', taskId: '1.1' });
+
+      const showRes = await client.callTool('openspec_task_show', {
+        change: 'mcp-demo',
+        taskId: '1.1',
+        sections: ['description', 'criteria'],
+      });
+      expect(showRes.structuredContent.task).toMatchObject({
+        id: '1.1',
+        title: 'Initial task',
+        description: 'First task description.',
+      });
+
+      // Preview without touching disk
+      const beforePreview = fs.readFileSync(tasksPath, 'utf-8');
+      const previewCreate = await client.callTool('openspec_task_create', {
+        change: 'mcp-demo',
+        id: '1.2',
+        title: 'Previewed task',
+        description: 'Created after preview check.',
+        criteria: 'Preview hash check works.',
+        group: 'Phase 1',
+        preview: true,
+      });
+      expect(previewCreate.isError).toBe(false);
+      expect(previewCreate.structuredContent).toMatchObject({
+        preview: true,
+        applied: false,
+      });
+      const stalePreviewHash = previewCreate.structuredContent.previewHash as string;
+      expect(typeof stalePreviewHash).toBe('string');
+      expect(fs.readFileSync(tasksPath, 'utf-8')).toBe(beforePreview);
+
+      // Direct mutation without human confirmation applies cleanly
+      const directCreate = await client.callTool('openspec_task_create', {
+        change: 'mcp-demo',
+        id: '1.3',
+        title: 'Direct task',
+        description: 'Added directly without prompt.',
+        criteria: 'Direct execution succeeds.',
+        group: 'Phase 1',
+      });
+      expect(directCreate.isError).toBe(false);
+      expect(directCreate.structuredContent).toMatchObject({
+        applied: true,
+        changed: true,
+      });
+      expect(fs.readFileSync(tasksPath, 'utf-8')).toContain(':TASK_ID: 1.3');
+
+      // Stale previewHash from earlier preview must reject with preview_hash_mismatch
+      const diskBeforeStale = fs.readFileSync(tasksPath, 'utf-8');
+      const staleApply = await client.callTool('openspec_task_create', {
+        change: 'mcp-demo',
+        id: '1.2',
+        title: 'Previewed task',
+        description: 'Created after preview check.',
+        criteria: 'Preview hash check works.',
+        group: 'Phase 1',
+        previewHash: stalePreviewHash,
+      });
+      expect(staleApply.isError).toBe(true);
+      expect(staleApply.structuredContent).toMatchObject({
+        error: { code: 'preview_hash_mismatch' },
+      });
+      expect(fs.readFileSync(tasksPath, 'utf-8')).toBe(diskBeforeStale);
+
+      // Structural tools: edit, reorder, move, split, remove
+      const editRes = await client.callTool('openspec_task_edit', {
+        change: 'mcp-demo',
+        taskId: '1.3',
+        title: 'Edited direct task',
+        custom: [{ title: 'Notes', content: 'Custom MCP note.' }],
+      });
+      expect(editRes.isError).toBe(false);
+      expect(editRes.structuredContent.applied).toBe(true);
+
+      const reorderRes = await client.callTool('openspec_task_reorder', {
+        change: 'mcp-demo',
+        taskIds: ['1.3', '1.1'],
+      });
+      expect(reorderRes.isError).toBe(false);
+
+      const moveRes = await client.callTool('openspec_task_move', {
+        change: 'mcp-demo',
+        taskId: '1.3',
+        group: 'Phase 2',
+        position: 'end',
+      });
+      expect(moveRes.isError).toBe(false);
+
+      const splitRes = await client.callTool('openspec_task_split', {
+        change: 'mcp-demo',
+        taskId: '1.3',
+        parts: [
+          { id: '2.2', title: 'Split part A', criteria: 'Part A passes.' },
+          { id: '2.3', title: 'Split part B', criteria: 'Part B passes.' },
+        ],
+      });
+      expect(splitRes.isError).toBe(false);
+
+      const remove22 = await client.callTool('openspec_task_remove', {
+        change: 'mcp-demo',
+        taskId: '2.2',
+      });
+      expect(remove22.isError).toBe(false);
+      const remove23 = await client.callTool('openspec_task_remove', {
+        change: 'mcp-demo',
+        taskId: '2.3',
+      });
+      expect(remove23.isError).toBe(false);
+
+      // task_ready returns ready: false cleanly without throwing
+      const notReady = await client.callTool('openspec_task_ready', { change: 'mcp-demo' });
+      expect(notReady.isError).toBe(false);
+      expect(notReady.structuredContent.ready).toBe(false);
+
+      // evidence -> done -> ready -> reopen
+      expect(
+        (
+          await client.callTool('openspec_task_evidence', {
+            change: 'mcp-demo',
+            taskId: '1.1',
+            result: 'pass',
+            body: 'Verified 1.1 via unit tests.',
+            summary: '1.1 passed',
+          })
+        ).isError
+      ).toBe(false);
+      expect(
+        (await client.callTool('openspec_task_done', { change: 'mcp-demo', taskId: '1.1' })).isError
+      ).toBe(false);
+
+      expect(
+        (
+          await client.callTool('openspec_task_evidence', {
+            change: 'mcp-demo',
+            taskId: '2.1',
+            result: 'pass',
+            body: 'Verified 2.1 via integration tests.',
+            summary: '2.1 passed',
+          })
+        ).isError
+      ).toBe(false);
+      expect(
+        (await client.callTool('openspec_task_done', { change: 'mcp-demo', taskId: '2.1' })).isError
+      ).toBe(false);
+
+      const readyNow = await client.callTool('openspec_task_ready', { change: 'mcp-demo' });
+      expect(readyNow.isError).toBe(false);
+      expect(readyNow.structuredContent.ready).toBe(true);
+
+      const reopenRes = await client.callTool('openspec_task_reopen', {
+        change: 'mcp-demo',
+        taskId: '2.1',
+        reason: 'Follow-up regression check',
+      });
+      expect(reopenRes.isError).toBe(false);
+      expect(reopenRes.structuredContent.applied).toBe(true);
+
+      // Structured CLI errors propagate cleanly
+      const dupErr = await client.callTool('openspec_task_create', {
+        change: 'mcp-demo',
+        id: '1.1',
+        title: 'Duplicate ID',
+      });
+      expect(dupErr.isError).toBe(true);
+      expect(dupErr.structuredContent).toMatchObject({
+        error: { code: 'duplicate_task_id' },
+      });
+
+      const unsupportedPreview = await client.callTool('openspec_task_done', {
+        change: 'mcp-demo',
+        taskId: '1.1',
+        preview: true,
+      });
+      expect(unsupportedPreview.isError).toBe(true);
+      expect(unsupportedPreview.structuredContent).toMatchObject({
+        error: { code: 'unsupported_preview_operation' },
+      });
+
+      // Validate change & invalid spec handling
+      const validateValid = await client.callTool('openspec_validate', {
+        item: 'mcp-demo',
+        type: 'change',
+        strict: true,
+      });
+      expect(validateValid.isError).toBe(false);
+      expect(validateValid.structuredContent).toMatchObject({
+        summary: { totals: { items: 1, passed: 1, failed: 0 } },
+      });
+
+      // Write an invalid spec and verify openspec_validate returns structured valid: false
+      fs.writeFileSync(
+        path.join(projectDir, 'openspec', 'specs', 'sample', 'spec.org'),
+        '#+TITLE: sample Specification\n\n* Purpose\nMissing requirements.\n',
+        'utf-8'
+      );
+      const validateInvalid = await client.callTool('openspec_validate', {
+        item: 'sample',
+        type: 'spec',
+        strict: true,
+      });
+      expect(validateInvalid.isError).toBe(false);
+      expect(validateInvalid.structuredContent).toMatchObject({
+        summary: { totals: { items: 1, passed: 0, failed: 1 } },
+      });
+    } finally {
+      const exitCode = await client.close();
+      expect(exitCode).toBe(0);
+    }
+  }, 45_000);
+
+  it('supports explicit cwd and registered --store resolution from outside the store directory', async () => {
+    const storeRoot = path.join(tempDir, 'registered-store');
+    const outsideCwd = path.join(tempDir, 'outside-cwd');
+    fs.mkdirSync(outsideCwd, { recursive: true });
+    const storeTasksPath = createOrgProject(storeRoot);
+
+    const prevXdgConfig = process.env.XDG_CONFIG_HOME;
+    const prevXdgData = process.env.XDG_DATA_HOME;
+    process.env.XDG_CONFIG_HOME = env.XDG_CONFIG_HOME;
+    process.env.XDG_DATA_HOME = env.XDG_DATA_HOME;
+    try {
+      await registerStore({
+        id: 'team-store',
+        localPath: storeRoot,
+        globalDataDir: getGlobalDataDir(),
+      });
+    } finally {
+      if (prevXdgConfig === undefined) delete process.env.XDG_CONFIG_HOME;
+      else process.env.XDG_CONFIG_HOME = prevXdgConfig;
+      if (prevXdgData === undefined) delete process.env.XDG_DATA_HOME;
+      else process.env.XDG_DATA_HOME = prevXdgData;
+    }
+
+    // Sanity check CLI store resolution works under the same isolated env
+    const cliCheck = await runCLI(['task', 'list', '--change', 'mcp-demo', '--store', 'team-store', '--json'], {
+      cwd: outsideCwd,
+      env,
+    });
+    expect(cliCheck.exitCode).toBe(0);
+
+    const client = new StdioMcpClient(outsideCwd, env);
+    try {
+      await client.request('initialize', { protocolVersion: '2025-03-26' });
+      client.notify('notifications/initialized');
+
+      const storeList = await client.callTool('openspec_task_list', {
+        change: 'mcp-demo',
+        store: 'team-store',
+      });
+      expect(storeList.isError).toBe(false);
+      expect((storeList.structuredContent.tasks as Array<{ id: string }>).map((t) => t.id)).toEqual([
+        '1.1',
+        '2.1',
+      ]);
+
+      const storeCreate = await client.callTool('openspec_task_create', {
+        change: 'mcp-demo',
+        store: 'team-store',
+        id: '1.2',
+        title: 'Store task',
+        criteria: 'Created via store flag.',
+        group: 'Phase 1',
+      });
+      expect(storeCreate.isError).toBe(false);
+      expect(fs.readFileSync(storeTasksPath, 'utf-8')).toContain(':TASK_ID: 1.2');
+
+      const cwdList = await client.callTool('openspec_task_list', {
+        change: 'mcp-demo',
+        cwd: projectDir,
+      });
+      expect(cwdList.isError).toBe(false);
+      expect((cwdList.structuredContent.tasks as Array<{ id: string }>).map((t) => t.id)).toEqual([
+        '1.1',
+        '2.1',
+      ]);
+    } finally {
+      const exitCode = await client.close();
+      expect(exitCode).toBe(0);
+    }
+  }, 30_000);
+});
