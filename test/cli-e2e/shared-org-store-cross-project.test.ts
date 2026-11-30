@@ -730,19 +730,19 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
       if (hasEmacsBinary()) {
         const emacsScript = [
           `(let ((default-directory ${JSON.stringify(serviceB + path.sep)})`,
-          `      (openspec-org-cli-program ${JSON.stringify(process.execPath)})`,
-          `      (openspec-org-cli-extra-args (list ${JSON.stringify(cliBin)}))`,
-          '      (openspec-org-store "org-planning")',
-          '      (openspec-org-confirm-function (lambda (_prompt) t)))',
-          '  (openspec-org-create-task "adapter-smoke" "2.3" "Emacs smoke task" "Previewed and confirmed in Emacs." "Persisted in store." nil "Verification" nil nil nil)',
-          '  (let ((listed (openspec-org-list-tasks "adapter-smoke")))',
+          `      (openspec-cli-program ${JSON.stringify(process.execPath)})`,
+          `      (openspec-cli-extra-args (list ${JSON.stringify(cliBin)}))`,
+          '      (openspec-store "org-planning")',
+          '      (openspec-confirm-function (lambda (_prompt) t)))',
+          '  (openspec-create-task "adapter-smoke" "2.3" "Emacs smoke task" "Previewed and confirmed in Emacs." "Persisted in store." nil "Verification" nil nil nil)',
+          '  (let ((listed (openspec-list-tasks "adapter-smoke")))',
           '    (unless (cl-some (lambda (item) (equal (plist-get item :id) "2.3")) (plist-get listed :tasks))',
           '      (error "Missing task 2.3 after Emacs smoke test"))))',
         ].join('\n');
 
         await execFileAsync(
           'emacs',
-          ['--batch', '-L', path.join(cliProjectRoot, 'editors', 'emacs'), '-l', 'openspec-org', '--eval', emacsScript],
+          ['--batch', '-L', path.join(cliProjectRoot, 'editors', 'emacs'), '-l', 'openspec', '--eval', emacsScript],
           { cwd: tempRoot, env: { ...process.env, ...env }, timeout: 60_000, windowsHide: true }
         );
       }

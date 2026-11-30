@@ -20,8 +20,8 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const repoRoot = path.resolve(__dirname, '..', '..', '..');
 const emacsDir = path.join(repoRoot, 'editors', 'emacs');
-const emacsAdapterPath = path.join(emacsDir, 'openspec-org.el');
-const emacsTestPath = path.join(emacsDir, 'openspec-org-test.el');
+const emacsAdapterPath = path.join(emacsDir, 'openspec.el');
+const emacsTestPath = path.join(emacsDir, 'openspec-test.el');
 const emacsReadmePath = path.join(emacsDir, 'README.md');
 
 function hasEmacsBinary(): boolean {
@@ -51,23 +51,23 @@ describe('Emacs Org host adapter integration', () => {
     const elispSource = await fs.readFile(emacsAdapterPath, 'utf-8');
     expect(elispSource).toContain('lexical-binding: t');
     for (const symbol of [
-      'openspec-org-cli-program',
-      'openspec-org-cli-extra-args',
-      'openspec-org-store',
-      'openspec-org-confirm-function',
-      'openspec-org-list-tasks',
-      'openspec-org-show-task',
-      'openspec-org-next-task',
-      'openspec-org-ready',
-      'openspec-org-edit-task',
-      'openspec-org-record-evidence',
-      'openspec-org-mark-done',
-      'openspec-org-reopen-task',
-      'openspec-org-create-task',
-      'openspec-org-remove-task',
-      'openspec-org-reorder-tasks',
-      'openspec-org-move-task',
-      'openspec-org-split-task',
+      'openspec-cli-program',
+      'openspec-cli-extra-args',
+      'openspec-store',
+      'openspec-confirm-function',
+      'openspec-list-tasks',
+      'openspec-show-task',
+      'openspec-next-task',
+      'openspec-ready',
+      'openspec-edit-task',
+      'openspec-record-evidence',
+      'openspec-mark-done',
+      'openspec-reopen-task',
+      'openspec-create-task',
+      'openspec-remove-task',
+      'openspec-reorder-tasks',
+      'openspec-move-task',
+      'openspec-split-task',
       '*OpenSpec Preview*',
       '--preview',
       '--preview-hash',

@@ -12,7 +12,7 @@ Emacs 适配器 SHALL 通过可配置 CLI 入口直接执行只读与非结构 O
 
 #### Scenario: Direct read and non-structural mutations succeed without preview prompt
 
-- **WHEN** 用户或 Elisp 调用方在已启用的项目中执行 `openspec-org-list-tasks`、`openspec-org-show-task`、`openspec-org-next-task`、`openspec-org-ready`、`openspec-org-edit-task`、`openspec-org-record-evidence`、`openspec-org-mark-done` 或 `openspec-org-reopen-task`
+- **WHEN** 用户或 Elisp 调用方在已启用的项目中执行 `openspec-list-tasks`、`openspec-show-task`、`openspec-next-task`、`openspec-ready`、`openspec-edit-task`、`openspec-record-evidence`、`openspec-mark-done` 或 `openspec-reopen-task`
 - **THEN** 适配器直接执行对应的 `openspec task ... --json` 命令而不触发交互确认提示
 - **AND** 在 `openspec task ready --json` 返回 `ready: false` 时正常返回就绪报告而不是误报失败
 
@@ -22,7 +22,7 @@ Emacs 适配器 SHALL 对所有结构任务变更（create、remove、reorder、
 
 #### Scenario: Preview cancel or decline aborts without mutating disk
 
-- **WHEN** 用户执行结构变更命令且 `openspec-org-confirm-function` 返回 `nil`
+- **WHEN** 用户执行结构变更命令且 `openspec-confirm-function` 返回 `nil`
 - **THEN** 适配器仅执行 `--preview --json` 并填充 `*OpenSpec Preview*` 缓冲区
 - **AND** 中止执行且磁盘上的 `tasks.org` 保持原样未修改
 
@@ -59,5 +59,5 @@ Emacs 适配器 SHALL 提供针对真实 CLI 的 ERT 测试与跨平台 Vitest �
 #### Scenario: Vitest bridge adapts cleanly across macOS, Linux, and Windows runners
 
 - **WHEN** 在任意受支持操作系统上运行 `test/integrations/emacs/emacs-adapter.test.ts`
-- **THEN** 若 `PATH` 上存在 `emacs` 可执行文件则运行 `editors/emacs/openspec-org-test.el` 全套 ERT 用例
+- **THEN** 若 `PATH` 上存在 `emacs` 可执行文件则运行 `editors/emacs/openspec-test.el` 全套 ERT 用例
 - **AND** 若 `PATH` 上不存在 `emacs`，测试仍校验适配器文件存在性及 `adapters.emacs` 与 CLI 预览/过期哈希契约并正常通过

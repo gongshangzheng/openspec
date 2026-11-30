@@ -42,6 +42,6 @@ Delivered host adapters (`Pi`, stdio `MCP`, and `Emacs`) SHALL execute Org task 
 
 #### Scenario: Host adapters target shared Org store from component repositories
 
-- **WHEN** `Pi` extension tools, spawned `openspec mcp` JSON-RPC calls, and `Emacs` (`openspec-org.el` / interactive protocol) mutate or query tasks with `cwd` in a component repository and target the shared Org store
+- **WHEN** `Pi` extension tools, spawned `openspec mcp` JSON-RPC calls, and `Emacs` (`openspec.el` / interactive protocol) mutate or query tasks with `cwd` in a component repository and target the shared Org store
 - **THEN** direct `Pi` and `MCP` task mutations and preview-confirmed `Emacs` mutations persist exclusively in the Org store's `tasks.org`
 - **AND** all sibling repos and reference stores remain untouched byte-for-byte
