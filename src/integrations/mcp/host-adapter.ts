@@ -394,6 +394,12 @@ export const mcpHostAdapter: HostAdapterDefinition = {
     codex: 'codex',
     antigravity: 'antigravity',
   },
+  managedPaths: [
+    '.codex/config.toml',
+    '.agents/plugins/openspec/plugin.json',
+    '.agents/plugins/openspec/mcp_config.json',
+    '.agents/plugins/openspec/.openspec-managed',
+  ],
   async sync(context) {
     const touched: string[] = [];
     if (context.matchedTools.includes('codex')) {

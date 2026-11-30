@@ -740,6 +740,7 @@ export default function openspecExtension(pi: PiExtensionAPI): void {
 export const piHostAdapter: HostAdapterDefinition = {
   id: 'pi',
   toolIds: ['pi'],
+  managedPaths: ['.pi/extensions/openspec.ts'],
   async sync(context: HostAdapterSyncContext): Promise<readonly string[]> {
     const target = resolvePiExtensionPath(context.projectPath);
     const nextContent = renderPiExtensionSource();

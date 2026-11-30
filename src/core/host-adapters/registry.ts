@@ -37,6 +37,7 @@ export interface HostAdapterDefinition {
   readonly id: HostAdapterId;
   readonly toolIds: readonly string[];
   readonly mcpHostByToolId?: Readonly<Record<string, string>>;
+  readonly managedPaths?: readonly string[];
   sync(context: HostAdapterSyncContext): Promise<readonly string[]>;
   remove(context: HostAdapterSyncContext): Promise<readonly string[]>;
 }
