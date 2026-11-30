@@ -29,7 +29,7 @@ it('completes the cross-platform Org task editing journey from nested cwd and --
     expect(preview.preview).toBe(true);
     expect(preview.applied).toBe(false);
     const applied = await runJson(
-      [...args, '--confirm', '--preview-hash', preview.previewHash],
+      [...args, '--preview-hash', preview.previewHash],
       cwd
     );
     expect(applied.applied).toBe(true);

@@ -55,7 +55,7 @@ Org change 的任务全部保留在各自的 `tasks.org` 中，使用原生 `TOD
 
 ## 4. 项目级宿主与编辑器适配
 
-适配器层始终以现有 CLI 作为状态、预览与校验的唯一所有者。产品本身不包含 Git worktree 工作流、worktree 预检工具、远端操作或子代理编排；CLI 仅检查规划目录、会话与文件快照。工作流指引放在生成的 skills、OPSX prompts 和指令模板中，不使用 hooks 或动态规则注入。整体规则按职责分层落地：结构、依赖、确认与证据等硬约束由 CLI 强制执行；Org 工作流语义留在 `schemas/spec-driven-org/schema.yaml` 与生成的 skills / OPSX prompts 中；语言、汇报格式与测试/归档偏好等项目级习惯通过 `openspec/config.yaml`（`context`、`rules.<artifact>`、`operations.apply.guidance`、`operations.archive.guidance`）按项目注入；跨 OpenSpec 的通用编码与沟通纪律、subagent 派发规范及 Git/worktree/远端授权红线则继续留在外部全局规则中。各宿主均须保留既有信任规则，写入变更前要求真实用户确认（所有宿主共享同一确认契约，绝不把 `previewHash` 等同于同意），且不改动无关配置与用户级全局配置。以下源码目录在此作为建议提出，实际新增前须在对应 change 的 `design` 中确认。
+适配器层始终以现有 CLI 作为状态、预览与校验的唯一所有者。产品本身不包含 Git worktree 工作流、worktree 预检工具、远端操作或子代理编排；CLI 仅检查规划目录、会话与文件快照。工作流指引放在生成的 skills、OPSX prompts 和指令模板中，不使用 hooks 或动态规则注入。整体规则按职责分层落地：结构、依赖、确认与证据等硬约束由 CLI 强制执行；Org 工作流语义留在 `schemas/spec-driven-org/schema.yaml` 与生成的 skills / OPSX prompts 中；语言、汇报格式与测试/归档偏好等项目级习惯通过 `openspec/config.yaml`（`context`、`rules.<artifact>`、`operations.apply.guidance`、`operations.archive.guidance`）按项目注入；跨 OpenSpec 的通用编码与沟通纪律、subagent 派发规范及 Git/worktree/远端授权红线则继续留在外部全局规则中。各宿主均须保留既有信任规则，自动化适配器（Pi extension 与 stdio MCP server）与更新后的 CLI 保持一致，默认直接执行且支持可选 `--preview` 与过期 `--preview-hash` 防覆盖检查，无需人类确认提示；Emacs 交互式编辑器命令保留交互预览确认（基于 `previewHash` 与显式同意），且所有宿主均不改动无关配置与用户级全局配置。以下源码目录在此作为建议提出，实际新增前须在对应 change 的 `design` 中确认。
 
 ### 切片划分与并行结构
 

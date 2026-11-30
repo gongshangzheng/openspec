@@ -35,10 +35,9 @@ function addSharedOrgTaskFlags(command: Command, hiddenStorePathOption: () => Op
     .addOption(hiddenStorePathOption());
 }
 
-function addMutationConfirmFlags(command: Command): Command {
+function addMutationPreviewFlags(command: Command): Command {
   return command
     .option('--preview', 'Preview changes and previewHash without writing')
-    .option('--confirm', 'Confirm structural write in non-interactive mode')
     .option('--preview-hash <hash>', 'Expected previewHash from --preview');
 }
 
@@ -86,7 +85,7 @@ export function registerTaskCommand(
     });
   }
 
-  const createCmd = addMutationConfirmFlags(
+  const createCmd = addMutationPreviewFlags(
     addSharedOrgTaskFlags(
       task
         .command('create')
@@ -110,7 +109,7 @@ export function registerTaskCommand(
     });
   });
 
-  const editCmd = addMutationConfirmFlags(
+  const editCmd = addMutationPreviewFlags(
     addSharedOrgTaskFlags(
       task
         .command('edit <task-id>')
@@ -130,7 +129,7 @@ export function registerTaskCommand(
     });
   });
 
-  const removeCmd = addMutationConfirmFlags(
+  const removeCmd = addMutationPreviewFlags(
     addSharedOrgTaskFlags(
       task.command('remove <task-id>').description('Remove an eligible TODO Org task'),
       hiddenStorePathOption
@@ -143,7 +142,7 @@ export function registerTaskCommand(
     });
   });
 
-  const reorderCmd = addMutationConfirmFlags(
+  const reorderCmd = addMutationPreviewFlags(
     addSharedOrgTaskFlags(
       task
         .command('reorder <task-ids...>')
@@ -158,7 +157,7 @@ export function registerTaskCommand(
     });
   });
 
-  const moveCmd = addMutationConfirmFlags(
+  const moveCmd = addMutationPreviewFlags(
     addSharedOrgTaskFlags(
       task
         .command('move <task-id>')
@@ -177,7 +176,7 @@ export function registerTaskCommand(
     });
   });
 
-  const splitCmd = addMutationConfirmFlags(
+  const splitCmd = addMutationPreviewFlags(
     addSharedOrgTaskFlags(
       task
         .command('split <task-id>')

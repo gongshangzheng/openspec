@@ -153,7 +153,7 @@ export function createOpenSpecCliExecutor(
   };
 }
 
-function supportsConfirmationFlags(operation: OrgTaskMutation['type']): boolean {
+function supportsPreviewFlags(operation: OrgTaskMutation['type']): boolean {
   return (
     operation === 'create' ||
     operation === 'edit' ||
@@ -171,7 +171,6 @@ export function buildOrgTaskMutationArgs(
   options: {
     store?: string;
     preview?: boolean;
-    confirm?: boolean;
     previewHash?: string;
   } = {}
 ): string[] {
@@ -238,12 +237,9 @@ export function buildOrgTaskMutationArgs(
   if (options.store !== undefined && options.store.trim().length > 0) {
     args.push('--store', options.store);
   }
-  if (supportsConfirmationFlags(mutation.type)) {
+  if (supportsPreviewFlags(mutation.type)) {
     if (options.preview) {
       args.push('--preview');
-    }
-    if (options.confirm) {
-      args.push('--confirm');
     }
     if (options.previewHash !== undefined) {
       args.push('--preview-hash', options.previewHash);
@@ -318,7 +314,7 @@ export async function previewOrgTaskMutation(request: {
   env?: NodeJS.ProcessEnv;
   executor?: HostAdapterCliExecutor;
 }): Promise<HostAdapterPreviewResult> {
-  if (!supportsConfirmationFlags(request.mutation.type)) {
+  if (!supportsPreviewFlags(request.mutation.type)) {
     throw new HostAdapterProtocolError(
       'unsupported_preview_operation',
       `Operation '${request.mutation.type}' does not support preview confirmation flags.`
@@ -350,6 +346,57 @@ export async function previewOrgTaskMutation(request: {
   }
 
   return response;
+}
+
+/**
+ * Directly execute an Org task mutation without human confirmation prompts,
+ * for automated hosts (e.g., Pi extension and stdio MCP server).
+ * Passes optional `previewHash` so optimistic concurrency checks still apply.
+ */
+export async function executeOrgTaskMutation(request: {
+  cwd: string;
+  change: string;
+  mutation: OrgTaskMutation;
+  previewHash?: string;
+  store?: string;
+  env?: NodeJS.ProcessEnv;
+  executor?: HostAdapterCliExecutor;
+}): Promise<Extract<HostAdapterApplyResult, { applied: true }>> {
+  const previewHash = request.previewHash?.trim() || undefined;
+  const args = buildOrgTaskMutationArgs(request.change, request.mutation, {
+    store: request.store,
+    ...(previewHash !== undefined ? { previewHash } : {}),
+  });
+  const response = await executeCliJsonCommand<{
+    change: string;
+    operation: OrgTaskMutation['type'];
+    applied: boolean;
+    changed: boolean;
+    snapshotHash: string;
+    previewHash: string;
+    summary: string;
+    details: Record<string, unknown>;
+    sourcePath: string;
+    root?: Record<string, unknown>;
+  }>(args, {
+    cwd: request.cwd,
+    env: request.env,
+    executor: request.executor,
+  });
+
+  return {
+    applied: true,
+    cancelled: false,
+    change: response.change,
+    operation: response.operation,
+    changed: response.changed,
+    snapshotHash: response.snapshotHash,
+    previewHash: response.previewHash,
+    summary: response.summary,
+    details: response.details,
+    sourcePath: response.sourcePath,
+    ...(response.root !== undefined ? { root: response.root } : {}),
+  };
 }
 
 /**
@@ -391,42 +438,15 @@ export async function applyOrgTaskMutationWithApproval(request: {
 
   const previewHash =
     approval?.decision === 'approved' ? approval.previewHash.trim() : undefined;
-  const confirm = supportsConfirmationFlags(request.mutation.type) && (structural || Boolean(previewHash));
-  const args = buildOrgTaskMutationArgs(request.change, request.mutation, {
-    store: request.store,
-    confirm,
-    previewHash,
-  });
-  const response = await executeCliJsonCommand<{
-    change: string;
-    operation: OrgTaskMutation['type'];
-    applied: boolean;
-    changed: boolean;
-    snapshotHash: string;
-    previewHash: string;
-    summary: string;
-    details: Record<string, unknown>;
-    sourcePath: string;
-    root?: Record<string, unknown>;
-  }>(args, {
+  return executeOrgTaskMutation({
     cwd: request.cwd,
+    change: request.change,
+    mutation: request.mutation,
+    ...(previewHash !== undefined ? { previewHash } : {}),
+    store: request.store,
     env: request.env,
     executor: request.executor,
   });
-
-  return {
-    applied: true,
-    cancelled: false,
-    change: response.change,
-    operation: response.operation,
-    changed: response.changed,
-    snapshotHash: response.snapshotHash,
-    previewHash: response.previewHash,
-    summary: response.summary,
-    details: response.details,
-    sourcePath: response.sourcePath,
-    ...(response.root !== undefined ? { root: response.root } : {}),
-  };
 }
 
 /**

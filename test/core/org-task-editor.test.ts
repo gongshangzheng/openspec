@@ -24,7 +24,7 @@ describe('org-task-editor', () => {
     fs.rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it('computes deterministic snapshot and preview hashes and rejects drift or missing confirmation', async () => {
+  it('computes deterministic snapshot and preview hashes, applies directly without confirmation, and rejects stale previewHash drift', async () => {
     const sourcePath = path.join(tempDir, 'tasks.org');
     const initial = [
       '#+TITLE: Tasks',
@@ -57,17 +57,15 @@ describe('org-task-editor', () => {
       computePreviewHash(planA.snapshotHash, { ...mutation, title: '  Follow up  ' })
     );
 
-    // Missing confirmation or previewHash alone never writes.
-    await expect(
-      applyOrgTaskMutation(sourcePath, mutation, { previewHash: planA.previewHash })
-    ).rejects.toMatchObject({ name: 'OrgTaskEditError', diagnostic: { code: 'confirmation_required' } });
-    expect(await nodeFs.readFile(sourcePath, 'utf-8')).toBe(initial);
+    // Direct execution without confirmation writes cleanly.
+    const applied = await applyOrgTaskMutation(sourcePath, mutation);
+    expect(applied.applied).toBe(true);
+    expect(await nodeFs.readFile(sourcePath, 'utf-8')).toContain(':TASK_ID: 1.2');
 
-    // Concurrent external modification invalidates previewHash before write.
+    // Reset and simulate concurrent external modification -> stale previewHash must still fail.
     await nodeFs.writeFile(sourcePath, initial + '# external edit\n', 'utf-8');
     await expect(
       applyOrgTaskMutation(sourcePath, mutation, {
-        confirm: true,
         previewHash: planA.previewHash,
       })
     ).rejects.toMatchObject({ name: 'OrgTaskEditError', diagnostic: { code: 'preview_hash_mismatch' } });

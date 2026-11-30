@@ -1,0 +1,794 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { getGlobalDataDir, registerStore } from '../../../src/core/index.js';
+import { InitCommand } from '../../../src/core/init.js';
+import { UpdateCommand } from '../../../src/core/update.js';
+import {
+  PI_MANAGED_EXTENSION_HEADER,
+  isManagedPiExtension,
+  renderPiExtensionSource,
+  resolvePiExtensionPath,
+} from '../../../src/integrations/pi/index.js';
+import { createOpenSpecRoot } from '../../helpers/openspec-fixtures.js';
+import { ensureCliBuilt, runCLI } from '../../helpers/run-cli.js';
+import { cleanupTempPath } from '../../helpers/temp-cleanup.js';
+
+interface RegisteredPiTool {
+  name: string;
+  label: string;
+  description: string;
+  parameters: Record<string, unknown>;
+  execute: (
+    toolCallId: string,
+    params: Record<string, unknown>,
+    signal?: AbortSignal,
+    onUpdate?: unknown,
+    ctx?: { cwd?: string; ui?: { confirm: () => never } }
+  ) => Promise<{ content: Array<{ type: string; text: string }>; details?: Record<string, unknown> }>;
+}
+
+async function loadGeneratedPiTools(
+  extensionPath: string
+): Promise<Map<string, RegisteredPiTool>> {
+  const mod = (await import(pathToFileURL(extensionPath).href)) as {
+    default: (pi: { registerTool: (tool: RegisteredPiTool) => void }) => void;
+  };
+  const tools = new Map<string, RegisteredPiTool>();
+  mod.default({
+    registerTool(tool) {
+      tools.set(tool.name, tool);
+    },
+  });
+  return tools;
+}
+
+describe('pi host adapter lifecycle and extension tools', () => {
+  let tempDir: string;
+  let savedEnv: NodeJS.ProcessEnv;
+  const repoRoot = path.resolve(import.meta.dirname, '..', '..', '..');
+  const cliBin = path.join(repoRoot, 'bin', 'openspec.js');
+
+  beforeEach(async () => {
+    await ensureCliBuilt();
+    savedEnv = { ...process.env };
+    tempDir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-pi-adapter-')));
+    const homeDir = path.join(tempDir, 'home');
+    const xdgConfig = path.join(tempDir, 'xdg-config');
+    const xdgData = path.join(tempDir, 'xdg-data');
+    fs.mkdirSync(homeDir, { recursive: true });
+    fs.mkdirSync(xdgConfig, { recursive: true });
+    fs.mkdirSync(xdgData, { recursive: true });
+
+    Object.assign(process.env, {
+      HOME: homeDir,
+      USERPROFILE: homeDir,
+      XDG_CONFIG_HOME: xdgConfig,
+      XDG_DATA_HOME: xdgData,
+      OPENSPEC_TELEMETRY: '0',
+      OPEN_SPEC_INTERACTIVE: '0',
+      OPENSPEC_BIN: process.execPath,
+      OPENSPEC_CLI_ARGS: JSON.stringify([cliBin]),
+    });
+  });
+
+  afterEach(() => {
+    process.env = savedEnv;
+    cleanupTempPath(tempDir);
+  });
+
+  it('syncs on init --tools pi, refreshes on update, plans dry-run, removes only managed files on disable, and touches zero global config', async () => {
+    const projectDir = path.join(tempDir, 'local-pi-project');
+    fs.mkdirSync(projectDir, { recursive: true });
+    const customPiFile = path.join(projectDir, '.pi', 'custom-note.ts');
+    fs.mkdirSync(path.dirname(customPiFile), { recursive: true });
+    fs.writeFileSync(customPiFile, '// user-owned note\n', 'utf-8');
+
+    const initRes = await runCLI(['init', '--tools', 'pi', '--scope', 'project'], {
+      cwd: projectDir,
+      env: process.env,
+    });
+    expect(initRes.exitCode, initRes.stderr + initRes.stdout).toBe(0);
+
+    const extensionPath = resolvePiExtensionPath(projectDir);
+    expect(extensionPath).toBe(path.join(projectDir, '.pi', 'extensions', 'openspec.ts'));
+    expect(fs.existsSync(extensionPath)).toBe(true);
+
+    const generated = fs.readFileSync(extensionPath, 'utf-8');
+    expect(generated.startsWith(PI_MANAGED_EXTENSION_HEADER)).toBe(true);
+    expect(generated).toBe(renderPiExtensionSource());
+    expect(generated).not.toContain(repoRoot);
+    expect(generated).not.toContain('ctx.ui.confirm');
+    expect(generated).not.toContain('@mariozechner/pi-coding-agent');
+    expect(generated).not.toContain('@sinclair/typebox');
+    expect(generated).not.toContain('worktree');
+    expect(fs.existsSync(path.join(projectDir, '.agents', 'skills', 'openspec-apply-change', 'SKILL.md'))).toBe(true);
+    expect(fs.readFileSync(customPiFile, 'utf-8')).toBe('// user-owned note\n');
+    expect(fs.existsSync(path.join(tempDir, 'home', '.pi'))).toBe(false);
+    expect(fs.existsSync(path.join(tempDir, 'xdg-config', 'openspec'))).toBe(false);
+
+    // Outdated managed extension is detected by update --dry-run and refreshed by update.
+    fs.writeFileSync(extensionPath, `${PI_MANAGED_EXTENSION_HEADER}\n// stale managed version\n`, 'utf-8');
+    const dryRefreshPlan = await new UpdateCommand({ dryRun: true }).plan(projectDir);
+    expect(dryRefreshPlan.changes).toContainEqual(
+      expect.objectContaining({
+        action: 'update',
+        path: '.pi/extensions/openspec.ts',
+        tool: 'pi',
+      })
+    );
+    expect(fs.readFileSync(extensionPath, 'utf-8')).toContain('// stale managed version');
+
+    await new UpdateCommand().execute(projectDir);
+    expect(fs.readFileSync(extensionPath, 'utf-8')).toBe(renderPiExtensionSource());
+    const xdgSnapshotAfterFirstUpdate = fs.readdirSync(path.join(tempDir, 'xdg-config'));
+
+    // Disable adapters.pi in openspec/config.yaml -> dry-run plans delete, real update removes managed file only.
+    const configPath = path.join(projectDir, 'openspec', 'config.yaml');
+    fs.appendFileSync(configPath, 'adapters:\n  pi:\n    enabled: false\n', 'utf-8');
+
+    const dryDeletePlan = await new UpdateCommand({ dryRun: true }).plan(projectDir);
+    expect(dryDeletePlan.changes).toContainEqual(
+      expect.objectContaining({
+        action: 'delete',
+        path: '.pi/extensions/openspec.ts',
+        tool: 'pi',
+      })
+    );
+    expect(fs.existsSync(extensionPath)).toBe(true);
+
+    await new UpdateCommand().execute(projectDir);
+    expect(fs.existsSync(extensionPath)).toBe(false);
+    expect(fs.readFileSync(customPiFile, 'utf-8')).toBe('// user-owned note\n');
+    expect(fs.existsSync(path.join(projectDir, '.agents', 'skills', 'openspec-apply-change', 'SKILL.md'))).toBe(true);
+    expect((await runCLI(['status', '--json'], { cwd: projectDir })).exitCode).toBe(0);
+    expect(fs.existsSync(path.join(tempDir, 'home', '.pi'))).toBe(false);
+    expect(fs.existsSync(path.join(tempDir, 'xdg-config', 'pi'))).toBe(false);
+    expect(fs.readdirSync(path.join(tempDir, 'xdg-config'))).toEqual(xdgSnapshotAfterFirstUpdate);
+  });
+
+  it('preserves user-owned .pi/extensions/openspec.ts without managed header when enabled or disabled', async () => {
+    const projectDir = path.join(tempDir, 'user-owned-pi');
+    fs.mkdirSync(projectDir, { recursive: true });
+    const extensionPath = resolvePiExtensionPath(projectDir);
+    const userContent = '// custom user Pi extension\nexport default function () {}\n';
+    fs.mkdirSync(path.dirname(extensionPath), { recursive: true });
+    fs.writeFileSync(extensionPath, userContent, 'utf-8');
+
+    expect(isManagedPiExtension(userContent)).toBe(false);
+    expect(isManagedPiExtension(`\uFEFF${PI_MANAGED_EXTENSION_HEADER}\n`)).toBe(true);
+
+    await new InitCommand({
+      tools: 'pi',
+      interactive: false,
+      animation: false,
+      scope: 'project',
+    }).execute(projectDir);
+    expect(fs.readFileSync(extensionPath, 'utf-8')).toBe(userContent);
+
+    await new UpdateCommand().execute(projectDir);
+    expect(fs.readFileSync(extensionPath, 'utf-8')).toBe(userContent);
+
+    fs.appendFileSync(path.join(projectDir, 'openspec', 'config.yaml'), 'adapters:\n  pi:\n    enabled: false\n', 'utf-8');
+    await new UpdateCommand().execute(projectDir);
+    expect(fs.readFileSync(extensionPath, 'utf-8')).toBe(userContent);
+  });
+
+  it('resolves adapters.pi switch from declared store config in pointer repos without touching pointer config.yaml or store .pi', async () => {
+    const storeRoot = path.join(tempDir, 'pi-store');
+    createOpenSpecRoot(storeRoot);
+    fs.writeFileSync(
+      path.join(storeRoot, 'openspec', 'config.yaml'),
+      'schema: spec-driven-org\nadapters:\n  pi:\n    enabled: false\n',
+      'utf-8'
+    );
+    await registerStore({
+      id: 'pi-store',
+      localPath: storeRoot,
+      globalDataDir: getGlobalDataDir(),
+    });
+
+    const pointerRepo = path.join(tempDir, 'pointer-repo');
+    const pointerConfigPath = path.join(pointerRepo, 'openspec', 'config.yaml');
+    fs.mkdirSync(path.dirname(pointerConfigPath), { recursive: true });
+    const pointerYaml = 'store: pi-store\n';
+    fs.writeFileSync(pointerConfigPath, pointerYaml, 'utf-8');
+
+    await new InitCommand({
+      tools: 'pi',
+      interactive: false,
+      animation: false,
+      scope: 'project',
+    }).execute(pointerRepo);
+
+    const pointerExtension = resolvePiExtensionPath(pointerRepo);
+    expect(fs.existsSync(pointerExtension)).toBe(false);
+    expect(fs.readFileSync(pointerConfigPath, 'utf-8')).toBe(pointerYaml);
+
+    fs.writeFileSync(
+      path.join(storeRoot, 'openspec', 'config.yaml'),
+      'schema: spec-driven-org\nadapters:\n  pi:\n    enabled: true\n',
+      'utf-8'
+    );
+
+    const dryPlan = await new UpdateCommand({ dryRun: true }).plan(pointerRepo);
+    expect(dryPlan.changes).toContainEqual(
+      expect.objectContaining({
+        action: 'add',
+        path: '.pi/extensions/openspec.ts',
+        tool: 'pi',
+      })
+    );
+    expect(fs.existsSync(pointerExtension)).toBe(false);
+
+    await new UpdateCommand().execute(pointerRepo);
+    expect(fs.existsSync(pointerExtension)).toBe(true);
+    expect(fs.readFileSync(pointerConfigPath, 'utf-8')).toBe(pointerYaml);
+    expect(fs.existsSync(path.join(storeRoot, '.pi'))).toBe(false);
+  });
+
+  it('registers portable tools and executes Org task reads and mutations directly against the built CLI without confirmation', async () => {
+    const projectDir = path.join(tempDir, 'pi-runtime-project');
+    fs.mkdirSync(projectDir, { recursive: true });
+    expect(
+      (await runCLI(['init', '--tools', 'pi', '--scope', 'project'], { cwd: projectDir, env: process.env })).exitCode
+    ).toBe(0);
+    fs.writeFileSync(path.join(projectDir, 'openspec', 'config.yaml'), 'schema: spec-driven-org\n', 'utf-8');
+
+    const created = JSON.parse(
+      (await runCLI(['new', 'change', 'pi-change', '--json'], { cwd: projectDir, env: process.env })).stdout
+    ) as { change: { path: string } };
+    const changeDir = created.change.path;
+    fs.writeFileSync(
+      path.join(changeDir, 'proposal.org'),
+      '* Why\nValidate Pi adapter execution directly against CLI.\n\n* What Changes\n- Run Pi tools.\n',
+      'utf-8'
+    );
+    const tasksPath = path.join(changeDir, 'tasks.org');
+    const initialTasks = [
+      '#+TITLE: Tasks',
+      '',
+      '* Implementation',
+      '** TODO Existing task',
+      ':PROPERTIES:',
+      ':TASK_ID: 1.1',
+      ':END:',
+      '*** 描述',
+      'Initial task.',
+      '*** 验收标准',
+      'Initial criteria passes.',
+      '',
+    ].join('\n');
+    fs.writeFileSync(tasksPath, initialTasks, 'utf-8');
+
+    const tools = await loadGeneratedPiTools(resolvePiExtensionPath(projectDir));
+    expect([...tools.keys()].sort()).toEqual([
+      'openspec_task_list',
+      'openspec_task_mutate',
+      'openspec_task_next',
+      'openspec_task_ready',
+      'openspec_task_show',
+      'openspec_validate',
+    ]);
+    for (const tool of tools.values()) {
+      expect(tool.parameters.type).toBe('object');
+      expect(typeof tool.execute).toBe('function');
+    }
+
+    const strictCtx = {
+      cwd: projectDir,
+      ui: {
+        confirm(): never {
+          throw new Error('Pi extension must never prompt ctx.ui.confirm');
+        },
+      },
+    };
+
+    // Read operations: list, show, next, ready
+    const listRes = await tools.get('openspec_task_list')!.execute(
+      'call-list',
+      { change: 'pi-change' },
+      undefined,
+      undefined,
+      strictCtx
+    );
+    expect(listRes.details).toMatchObject({
+      change: 'pi-change',
+      tasks: [{ id: '1.1', state: 'TODO', title: 'Existing task' }],
+    });
+
+    const showRes = await tools.get('openspec_task_show')!.execute(
+      'call-show',
+      { change: 'pi-change', taskId: '1.1', sections: 'all' },
+      undefined,
+      undefined,
+      strictCtx
+    );
+    expect(showRes.details).toMatchObject({
+      change: 'pi-change',
+      task: { id: '1.1', criteria: 'Initial criteria passes.' },
+    });
+
+    const nextRes = await tools.get('openspec_task_next')!.execute(
+      'call-next',
+      { change: 'pi-change' },
+      undefined,
+      undefined,
+      strictCtx
+    );
+    expect(nextRes.details).toMatchObject({
+      change: 'pi-change',
+      next: { state: 'ready', taskId: '1.1' },
+    });
+
+    const notReadyRes = await tools.get('openspec_task_ready')!.execute(
+      'call-ready-1',
+      { change: 'pi-change' },
+      undefined,
+      undefined,
+      strictCtx
+    );
+    expect(notReadyRes.details).toMatchObject({
+      change: 'pi-change',
+      ready: false,
+      total: 1,
+      verifiedDoneCount: 0,
+    });
+
+    // Optional preview does not mutate disk; stale previewHash rejects cleanly.
+    const previewRes = await tools.get('openspec_task_mutate')!.execute(
+      'call-preview',
+      {
+        change: 'pi-change',
+        operation: 'create',
+        id: '1.2',
+        title: 'Previewed task',
+        description: 'Added via Pi tool.',
+        criteria: 'Preview hash works.',
+        group: 'Implementation',
+        preview: true,
+      },
+      undefined,
+      undefined,
+      strictCtx
+    );
+    expect(previewRes.details).toMatchObject({
+      preview: true,
+      applied: false,
+      operation: 'create',
+    });
+    const staleHash = String(previewRes.details?.previewHash);
+    expect(fs.readFileSync(tasksPath, 'utf-8')).toBe(initialTasks);
+
+    const externallyEdited = initialTasks.replace('Initial criteria passes.', 'External concurrent edit.');
+    fs.writeFileSync(tasksPath, externallyEdited, 'utf-8');
+
+    await expect(
+      tools.get('openspec_task_mutate')!.execute(
+        'call-stale',
+        {
+          change: 'pi-change',
+          operation: 'create',
+          id: '1.2',
+          title: 'Previewed task',
+          description: 'Added via Pi tool.',
+          criteria: 'Preview hash works.',
+          group: 'Implementation',
+          previewHash: staleHash,
+        },
+        undefined,
+        undefined,
+        strictCtx
+      )
+    ).rejects.toMatchObject({
+      name: 'OpenSpecCliError',
+      code: 'preview_hash_mismatch',
+    });
+    expect(fs.readFileSync(tasksPath, 'utf-8')).toBe(externallyEdited);
+
+    // Direct structural mutations without previewHash or human confirmation.
+    const createdRes = await tools.get('openspec_task_mutate')!.execute(
+      'call-create',
+      {
+        change: 'pi-change',
+        operation: 'create',
+        id: '1.2',
+        title: 'Direct task',
+        description: 'Direct Pi mutation.',
+        criteria: 'Direct apply passes.',
+        dependsOn: ['1.1'],
+        group: 'Implementation',
+      },
+      undefined,
+      undefined,
+      strictCtx
+    );
+    expect(createdRes.details).toMatchObject({ applied: true, changed: true, operation: 'create' });
+
+    const editRes = await tools.get('openspec_task_mutate')!.execute(
+      'call-edit',
+      {
+        change: 'pi-change',
+        operation: 'edit',
+        taskId: '1.2',
+        title: 'Edited direct task',
+        custom: [{ title: 'Notes', content: 'Updated via Pi.' }],
+      },
+      undefined,
+      undefined,
+      strictCtx
+    );
+    expect(editRes.details).toMatchObject({ applied: true, operation: 'edit' });
+
+    const splitRes = await tools.get('openspec_task_mutate')!.execute(
+      'call-split',
+      {
+        change: 'pi-change',
+        operation: 'split',
+        taskId: '1.2',
+        parts: [
+          { id: '1.2a', title: 'Part A', criteria: 'Part A passes.' },
+          { id: '1.2b', title: 'Part B', criteria: 'Part B passes.' },
+        ],
+      },
+      undefined,
+      undefined,
+      strictCtx
+    );
+    expect(splitRes.details).toMatchObject({ applied: true, operation: 'split' });
+
+    const reorderRes = await tools.get('openspec_task_mutate')!.execute(
+      'call-reorder',
+      {
+        change: 'pi-change',
+        operation: 'reorder',
+        taskIds: ['1.2b', '1.2a'],
+      },
+      undefined,
+      undefined,
+      strictCtx
+    );
+    expect(reorderRes.details).toMatchObject({ applied: true, operation: 'reorder' });
+
+    const moveRes = await tools.get('openspec_task_mutate')!.execute(
+      'call-move',
+      {
+        change: 'pi-change',
+        operation: 'move',
+        taskId: '1.2a',
+        group: 'Implementation',
+        position: 'end',
+      },
+      undefined,
+      undefined,
+      strictCtx
+    );
+    expect(moveRes.details).toMatchObject({ applied: true, operation: 'move' });
+
+    const removeRes = await tools.get('openspec_task_mutate')!.execute(
+      'call-remove',
+      {
+        change: 'pi-change',
+        operation: 'remove',
+        taskId: '1.2a',
+      },
+      undefined,
+      undefined,
+      strictCtx
+    );
+    expect(removeRes.details).toMatchObject({ applied: true, operation: 'remove' });
+
+    // Non-structural mutations: evidence + done + reopen + done, then ready === true.
+    for (const id of ['1.1', '1.2b']) {
+      await tools.get('openspec_task_mutate')!.execute(
+        `call-ev-${id}`,
+        {
+          change: 'pi-change',
+          operation: 'evidence',
+          taskId: id,
+          result: 'pass',
+          body: `Verified ${id} directly via Pi.`,
+        },
+        undefined,
+        undefined,
+        strictCtx
+      );
+      await tools.get('openspec_task_mutate')!.execute(
+        `call-done-${id}`,
+        {
+          change: 'pi-change',
+          operation: 'done',
+          taskId: id,
+        },
+        undefined,
+        undefined,
+        strictCtx
+      );
+    }
+
+    const readyRes = await tools.get('openspec_task_ready')!.execute(
+      'call-ready-2',
+      { change: 'pi-change' },
+      undefined,
+      undefined,
+      strictCtx
+    );
+    expect(readyRes.details).toMatchObject({
+      change: 'pi-change',
+      ready: true,
+      total: 2,
+      verifiedDoneCount: 2,
+    });
+
+    await tools.get('openspec_task_mutate')!.execute(
+      'call-reopen',
+      {
+        change: 'pi-change',
+        operation: 'reopen',
+        taskId: '1.2b',
+        reason: 'Re-check via Pi',
+      },
+      undefined,
+      undefined,
+      strictCtx
+    );
+    const afterReopen = await tools.get('openspec_task_ready')!.execute(
+      'call-ready-3',
+      { change: 'pi-change' },
+      undefined,
+      undefined,
+      strictCtx
+    );
+    expect(afterReopen.details).toMatchObject({ ready: false, verifiedDoneCount: 1 });
+
+    // Preview flag on non-structural operation is rejected explicitly.
+    await expect(
+      tools.get('openspec_task_mutate')!.execute(
+        'call-bad-preview',
+        {
+          change: 'pi-change',
+          operation: 'done',
+          taskId: '1.2b',
+          preview: true,
+        },
+        undefined,
+        undefined,
+        strictCtx
+      )
+    ).rejects.toMatchObject({
+      name: 'OpenSpecCliError',
+      code: 'unsupported_preview_operation',
+    });
+  }, 30_000);
+
+  it('runs openspec_validate and propagates structured CLI and environment errors without fallback', async () => {
+    const projectDir = path.join(tempDir, 'pi-validate-project');
+    fs.mkdirSync(projectDir, { recursive: true });
+    expect(
+      (await runCLI(['init', '--tools', 'pi', '--scope', 'project'], { cwd: projectDir, env: process.env })).exitCode
+    ).toBe(0);
+    fs.writeFileSync(path.join(projectDir, 'openspec', 'config.yaml'), 'schema: spec-driven-org\n', 'utf-8');
+
+    const created = JSON.parse(
+      (await runCLI(['new', 'change', 'pi-val-change', '--json'], { cwd: projectDir, env: process.env })).stdout
+    ) as { change: { path: string } };
+    const changeDir = created.change.path;
+    fs.writeFileSync(
+      path.join(changeDir, 'proposal.org'),
+      '* Why\nValidate Pi error and validation reporting.\n\n* What Changes\n- Check validate tool.\n',
+      'utf-8'
+    );
+    fs.writeFileSync(
+      path.join(changeDir, 'tasks.org'),
+      [
+        '#+TITLE: Tasks',
+        '',
+        '* Validation',
+        '** TODO Task one',
+        ':PROPERTIES:',
+        ':TASK_ID: V1',
+        ':END:',
+        '*** 描述',
+        'Task one.',
+        '*** 验收标准',
+        'Passes.',
+        '',
+      ].join('\n'),
+      'utf-8'
+    );
+
+    const specDir = path.join(changeDir, 'specs', 'pi-check');
+    fs.mkdirSync(specDir, { recursive: true });
+    const specFile = path.join(specDir, 'spec.org');
+    fs.writeFileSync(
+      specFile,
+      [
+        '#+TITLE: Spec Delta',
+        '',
+        '* Purpose',
+        'Enable portable Pi host extension tools that call the OpenSpec CLI directly.',
+        '',
+        '* ADDED Requirements',
+        '** Requirement: Execute Pi tools cleanly',
+        'Pi tools SHALL invoke the OpenSpec CLI directly.',
+        '',
+        '*** Scenario: Direct CLI invocation',
+        '- *WHEN* a Pi tool runs',
+        '- *THEN* it executes the OpenSpec CLI without confirmation',
+        '',
+      ].join('\n'),
+      'utf-8'
+    );
+
+    const tools = await loadGeneratedPiTools(resolvePiExtensionPath(projectDir));
+    const strictCtx = {
+      cwd: projectDir,
+      ui: {
+        confirm(): never {
+          throw new Error('Pi extension must never prompt ctx.ui.confirm');
+        },
+      },
+    };
+
+    // Structured CLI error propagation (duplicate_task_id).
+    await expect(
+      tools.get('openspec_task_mutate')!.execute(
+        'call-dup',
+        {
+          change: 'pi-val-change',
+          operation: 'create',
+          id: 'V1',
+          title: 'Duplicate ID',
+          criteria: 'Fails.',
+          group: 'Validation',
+        },
+        undefined,
+        undefined,
+        strictCtx
+      )
+    ).rejects.toMatchObject({
+      name: 'OpenSpecCliError',
+      code: 'duplicate_task_id',
+    });
+
+    // Validate change (with explicit cwd param overriding ctx).
+    const validateValid = await tools.get('openspec_validate')!.execute(
+      'call-validate-ok',
+      { item: 'pi-val-change', strict: true, cwd: projectDir },
+      undefined,
+      undefined,
+      undefined
+    );
+    expect(validateValid.details).toMatchObject({
+      summary: { totals: { items: 1, passed: 1, failed: 0 } },
+    });
+
+    // Invalid delta spec returns validation report JSON cleanly without throwing away issues.
+    fs.writeFileSync(
+      specFile,
+      '* ADDED Requirements\n** Requirement: Missing scenario\nNo scenario body.\n',
+      'utf-8'
+    );
+    const validateInvalid = await tools.get('openspec_validate')!.execute(
+      'call-validate-fail',
+      { item: 'pi-val-change', strict: true },
+      undefined,
+      undefined,
+      strictCtx
+    );
+    expect(validateInvalid.details).toMatchObject({
+      summary: { totals: { items: 1, passed: 0, failed: 1 } },
+    });
+
+    // Missing change throws structured CLI error instead of returning a ready report.
+    await expect(
+      tools.get('openspec_task_ready')!.execute(
+        'call-ready-missing',
+        { change: 'non-existent-change' },
+        undefined,
+        undefined,
+        strictCtx
+      )
+    ).rejects.toMatchObject({
+      name: 'OpenSpecCliError',
+    });
+
+    // Malformed OPENSPEC_CLI_ARGS fails explicitly with invalid_cli_args_env.
+    const prevCliArgs = process.env.OPENSPEC_CLI_ARGS;
+    process.env.OPENSPEC_CLI_ARGS = '{not-json';
+    try {
+      await expect(
+        tools.get('openspec_task_list')!.execute(
+          'call-bad-env',
+          { change: 'pi-val-change' },
+          undefined,
+          undefined,
+          strictCtx
+        )
+      ).rejects.toMatchObject({
+        name: 'OpenSpecCliError',
+        code: 'invalid_cli_args_env',
+      });
+    } finally {
+      if (prevCliArgs === undefined) delete process.env.OPENSPEC_CLI_ARGS;
+      else process.env.OPENSPEC_CLI_ARGS = prevCliArgs;
+    }
+  }, 30_000);
+
+  it('supports --store targeting from a component repo without local openspec/ and propagates invalid store errors', async () => {
+    const storeRoot = path.join(tempDir, 'shared-org-store');
+    createOpenSpecRoot(storeRoot);
+    fs.writeFileSync(path.join(storeRoot, 'openspec', 'config.yaml'), 'schema: spec-driven-org\n', 'utf-8');
+    await registerStore({
+      id: 'shared-org',
+      localPath: storeRoot,
+      globalDataDir: getGlobalDataDir(),
+    });
+
+    const storeChange = JSON.parse(
+      (await runCLI(['new', 'change', 'store-change', '--json'], { cwd: storeRoot, env: process.env })).stdout
+    ) as { change: { path: string } };
+    const storeTasksPath = path.join(storeChange.change.path, 'tasks.org');
+    fs.writeFileSync(
+      storeTasksPath,
+      [
+        '#+TITLE: Tasks',
+        '',
+        '* Store Work',
+        '** TODO Store task',
+        ':PROPERTIES:',
+        ':TASK_ID: S1',
+        ':END:',
+        '*** 描述',
+        'Shared store task.',
+        '*** 验收标准',
+        'Store check passes.',
+        '',
+      ].join('\n'),
+      'utf-8'
+    );
+
+    const componentRepo = path.join(tempDir, 'component-repo');
+    fs.mkdirSync(componentRepo, { recursive: true });
+    const extensionPath = resolvePiExtensionPath(componentRepo);
+    fs.mkdirSync(path.dirname(extensionPath), { recursive: true });
+    fs.writeFileSync(extensionPath, renderPiExtensionSource(), 'utf-8');
+    const tools = await loadGeneratedPiTools(extensionPath);
+
+    const listRes = await tools.get('openspec_task_list')!.execute(
+      'store-list',
+      { change: 'store-change', store: 'shared-org', cwd: componentRepo }
+    );
+    expect(listRes.details).toMatchObject({
+      change: 'store-change',
+      tasks: [{ id: 'S1', state: 'TODO', title: 'Store task' }],
+    });
+
+    await tools.get('openspec_task_mutate')!.execute(
+      'store-create',
+      {
+        change: 'store-change',
+        store: 'shared-org',
+        cwd: componentRepo,
+        operation: 'create',
+        id: 'S2',
+        title: 'Created from component',
+        criteria: 'Written only to store.',
+        group: 'Store Work',
+      }
+    );
+    expect(fs.readFileSync(storeTasksPath, 'utf-8')).toContain(':TASK_ID: S2');
+    expect(fs.existsSync(path.join(componentRepo, 'openspec'))).toBe(false);
+
+    await expect(
+      tools.get('openspec_task_list')!.execute(
+        'bad-store',
+        { change: 'store-change', store: 'missing-store', cwd: componentRepo }
+      )
+    ).rejects.toMatchObject({
+      name: 'OpenSpecCliError',
+    });
+  });
+});

@@ -528,14 +528,16 @@ export class InitCommand {
     }
     if (!context.integrationsOnly) await this.createDirectoryStructure(openspecPath, context.extendMode);
     const configStatus = context.integrationsOnly ? 'exists' : await this.createConfig(openspecPath, context.extendMode);
-    await syncHostAdapters({
-      projectPath,
-      selectedTools: [...new Set([...supported.map((tool) => tool.value), ...movedTools])],
-      ops: realFileOps,
-      view: DISK_VIEW,
-      dryRun: false,
-      adapters: this.hostAdapters,
-    });
+    if (movesProject) {
+      await syncHostAdapters({
+        projectPath,
+        selectedTools: [],
+        ops: realFileOps,
+        view: DISK_VIEW,
+        dryRun: false,
+        adapters: this.hostAdapters,
+      });
+    }
     this.displaySuccessMessage(
       projectPath,
       supported,

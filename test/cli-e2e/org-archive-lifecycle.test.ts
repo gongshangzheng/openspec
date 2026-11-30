@@ -24,7 +24,7 @@ async function runConfirmedTaskMutation(
   const preview = JSON.parse(previewRes.stdout) as { preview: boolean; previewHash: string };
   expect(preview.preview).toBe(true);
   const confirmRes = await runCLI(
-    [...args, '--confirm', '--preview-hash', preview.previewHash, '--json'],
+    [...args, '--preview-hash', preview.previewHash, '--json'],
     { cwd, env }
   );
   expect(confirmRes.exitCode, confirmRes.stdout + confirmRes.stderr).toBe(0);

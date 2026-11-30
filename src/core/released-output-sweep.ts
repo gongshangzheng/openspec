@@ -22,6 +22,7 @@ import { DISK_VIEW, type FileView } from './file-view.js';
 import { isToolListed } from './shared-skill-target.js';
 import { SHARED_SKILLS_ROOT, usesSharedSkills } from './shared/skill-paths.js';
 import { expectedSkillFiles } from './skill-installer.js';
+import { DEFAULT_HOST_ADAPTERS } from './host-adapters/registry.js';
 
 const SHARED_TARGET_MARKER = '.openspec-target';
 
@@ -87,6 +88,11 @@ export function currentGeneratablePaths(): Set<string> {
     // Releases before 2.0 kept this file in every shared skills root.
     if (tool.skillsDir && !tool.globalSkillsDir && !usesSharedSkills(tool)) {
       paths.add(`${tool.skillsDir}/skills/${SHARED_TARGET_MARKER}`);
+    }
+  }
+  for (const adapter of DEFAULT_HOST_ADAPTERS) {
+    for (const managedPath of adapter.managedPaths ?? []) {
+      paths.add(managedPath);
     }
   }
   return paths;

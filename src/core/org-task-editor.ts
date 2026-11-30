@@ -148,9 +148,7 @@ export interface OrgTaskMutationPlan {
 }
 
 export interface ApplyOrgTaskMutationOptions {
-  confirm?: boolean;
   previewHash?: string;
-  requireConfirmation?: boolean;
   lockTimeoutMs?: number;
 }
 
@@ -1582,17 +1580,6 @@ export async function applyOrgTaskMutation(
   mutation: OrgTaskMutation,
   options: ApplyOrgTaskMutationOptions = {}
 ): Promise<OrgTaskMutationResult> {
-  const requireConfirmation = options.requireConfirmation ?? isStructuralOrgMutation(mutation.type);
-  if (requireConfirmation) {
-    if (!options.confirm || !options.previewHash) {
-      throw new OrgTaskEditError(
-        `Structural Org task mutation '${mutation.type}' requires both --confirm and a matching --preview-hash in non-interactive mode.`,
-        'confirmation_required',
-        { fix: 'Run with --preview first, then re-run with --confirm --preview-hash <hash>.' }
-      );
-    }
-  }
-
   const lockPath = path.join(path.dirname(sourcePath), '.tasks.org.lock');
   const lock = await acquireFileLock({
     lockPath,

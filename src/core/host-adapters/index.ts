@@ -15,6 +15,7 @@ export {
   buildOrgTaskMutationArgs,
   createOpenSpecCliExecutor,
   executeCliJsonCommand,
+  executeOrgTaskMutation,
   executeOrgTaskMutationInteractive,
   previewOrgTaskMutation,
   type HostAdapterApplyResult,
@@ -24,6 +25,12 @@ export {
   type HostAdapterConfirmationHandler,
   type HostAdapterPreviewResult,
 } from './protocol.js';
+export {
+  mcpHostAdapter,
+} from '../../integrations/mcp/host-adapter.js';
+export {
+  piHostAdapter,
+} from '../../integrations/pi/index.js';
 export {
   DEFAULT_HOST_ADAPTERS,
   resolveAdapterPlanningRoot,
