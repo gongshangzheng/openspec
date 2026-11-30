@@ -6,6 +6,7 @@ import {
 } from '../project-config.js';
 import { resolveOpenSpecRoot } from '../root-selection.js';
 import type { UpdateFileOps } from '../update-plan.js';
+import { piHostAdapter } from '../../integrations/pi/index.js';
 import {
   resolveHostAdapterSwitch,
   type HostAdapterId,
@@ -40,10 +41,10 @@ export interface HostAdapterDefinition {
 }
 
 /**
- * Built-in project-scoped host adapters. Populated by follow-up Phase 4 changes
- * (`Pi`, `MCP`, `Emacs`) once their deliverables land; defaults to empty in 4a.
+ * Built-in project-scoped host adapters synchronized by `openspec init` and `openspec update`.
+ * Additional Phase 4 adapters (`MCP`, `Emacs`) register here as their deliverables land.
  */
-export const DEFAULT_HOST_ADAPTERS: readonly HostAdapterDefinition[] = [];
+export const DEFAULT_HOST_ADAPTERS: readonly HostAdapterDefinition[] = [piHostAdapter];
 
 /**
  * Resolve the authoritative planning home for reading project-level `adapters`
