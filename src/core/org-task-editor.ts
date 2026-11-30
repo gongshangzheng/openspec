@@ -605,7 +605,7 @@ function validateDependencyOrder(content: string, sourcePath: string): OrgTasksD
 }
 
 function buildDiffPreview(before: string, after: string): string {
-  const beforeLines = before.replace(/^\uFEFF/, '').split(/\r\n|\r|\n/);
+  const beforeLines = before === '' ? [] : before.replace(/^\uFEFF/, '').split(/\r\n|\r|\n/);
   const afterLines = after.replace(/^\uFEFF/, '').split(/\r\n|\r|\n/);
   let prefix = 0;
   while (
@@ -656,8 +656,129 @@ function applyCreate(
   const deps = mutation.dependsOn ?? [];
   for (const dep of deps) validateTaskIdValue(dep, 'DEPENDS_ON');
 
-  const placement = resolvePlacement(doc, mutation);
-  const newLines = buildTaskLines(placement.targetLevel, doc.eol, {
+  const isBlankDoc = doc.lines.every((line) => line.text.trim() === '');
+  const baseLines = isBlankDoc
+    ? [
+        makeLine('#+TITLE: Tasks', doc.eol),
+        makeLine('#+STARTUP: num', doc.eol),
+        makeLine('', doc.eol),
+      ]
+    : doc.lines;
+
+  let placement: ReturnType<typeof resolvePlacement> | undefined;
+  let missingGroupPlan:
+    | {
+        segments: string[];
+        startLevel: number;
+        missingSegments: string[];
+        insertAt: number;
+        targetLevel: number;
+      }
+    | undefined;
+
+  if (mutation.group !== undefined && mutation.group !== '/' && !mutation.before && !mutation.after) {
+    try {
+      placement = resolvePlacement(doc, mutation);
+    } catch (error) {
+      if (!(error instanceof OrgTaskEditError) || error.diagnostic.code !== 'group_not_found') {
+        throw error;
+      }
+      const segments = mutation.group
+        .split('/')
+        .map((segment) => segment.trim())
+        .filter(Boolean);
+      if (segments.length === 0) {
+        throw new OrgTaskEditError(`Invalid group path '${mutation.group}'.`, 'invalid_group_path');
+      }
+      for (const segment of segments) {
+        validateSingleLineTitle(segment, 'group');
+      }
+
+      const allGroups = flattenGroups(doc.groups);
+      let parentGroup: OrgGroupStructure | undefined;
+      let missingSegments = segments;
+      for (let k = segments.length - 1; k >= 1; k--) {
+        const prefix = segments.slice(0, k);
+        const matches = allGroups.filter(
+          (group) =>
+            group.path.length === prefix.length &&
+            group.path.every((part, index) => part === prefix[index])
+        );
+        if (matches.length > 1) {
+          throw new OrgTaskEditError(
+            `Group path '${prefix.join('/')}' matches multiple groups in ${doc.sourcePath}.`,
+            'ambiguous_group'
+          );
+        }
+        if (matches.length === 1) {
+          parentGroup = matches[0];
+          missingSegments = segments.slice(k);
+          break;
+        }
+      }
+
+      const startLevel = parentGroup ? parentGroup.level + 1 : 1;
+      const insertAt = parentGroup
+        ? (mutation.position === 'start' ? parentGroup.directEndLine : parentGroup.endLine)
+        : baseLines.length;
+      missingGroupPlan = {
+        segments,
+        startLevel,
+        missingSegments,
+        insertAt,
+        targetLevel: startLevel + missingSegments.length,
+      };
+    }
+  } else {
+    placement = resolvePlacement(doc, mutation);
+  }
+
+  if (missingGroupPlan) {
+    const groupHeadingLines = missingGroupPlan.missingSegments.map((title, idx) =>
+      makeLine(`${'*'.repeat(missingGroupPlan.startLevel + idx)} ${title}`, doc.eol)
+    );
+    const newLines = buildTaskLines(missingGroupPlan.targetLevel, doc.eol, {
+      id: mutation.id,
+      title: mutation.title,
+      description: mutation.description,
+      criteria: mutation.criteria,
+      dependsOn: deps,
+    });
+    const insertChunks: OrgLine[] = [...groupHeadingLines, ...newLines];
+    if (
+      missingGroupPlan.insertAt < baseLines.length &&
+      baseLines[missingGroupPlan.insertAt].text !== ''
+    ) {
+      insertChunks.push(makeLine('', doc.eol));
+    }
+    if (
+      missingGroupPlan.insertAt > 0 &&
+      baseLines[missingGroupPlan.insertAt - 1].text !== '' &&
+      !/^\*+[ \t]+/.test(baseLines[missingGroupPlan.insertAt - 1].text)
+    ) {
+      insertChunks.unshift(makeLine('', doc.eol));
+    }
+    const groupLabel = missingGroupPlan.segments.join('/');
+    const nextLines = replaceLineSpan(
+      baseLines,
+      missingGroupPlan.insertAt,
+      missingGroupPlan.insertAt,
+      insertChunks
+    );
+    return {
+      nextLines,
+      summary: `Create task '${mutation.id}' (${mutation.title}) in group '${groupLabel}'`,
+      details: {
+        taskId: mutation.id,
+        group: groupLabel,
+        level: missingGroupPlan.targetLevel,
+      },
+    };
+  }
+
+  const resolvedPlacement = placement!;
+  const insertAt = isBlankDoc ? baseLines.length : resolvedPlacement.insertAt;
+  const newLines = buildTaskLines(resolvedPlacement.targetLevel, doc.eol, {
     id: mutation.id,
     title: mutation.title,
     description: mutation.description,
@@ -667,25 +788,25 @@ function applyCreate(
 
   // Separate with a blank line when inserting before an existing line, or after a non-blank line.
   const insertChunks: OrgLine[] = [...newLines];
-  if (placement.insertAt < doc.lines.length && doc.lines[placement.insertAt].text !== '') {
+  if (insertAt < baseLines.length && baseLines[insertAt].text !== '') {
     insertChunks.push(makeLine('', doc.eol));
   }
   if (
-    placement.insertAt > 0 &&
-    doc.lines[placement.insertAt - 1].text !== '' &&
-    !/^\*+[ \t]+/.test(doc.lines[placement.insertAt - 1].text)
+    insertAt > 0 &&
+    baseLines[insertAt - 1].text !== '' &&
+    !/^\*+[ \t]+/.test(baseLines[insertAt - 1].text)
   ) {
     insertChunks.unshift(makeLine('', doc.eol));
   }
 
-  const nextLines = replaceLineSpan(doc.lines, placement.insertAt, placement.insertAt, insertChunks);
+  const nextLines = replaceLineSpan(baseLines, insertAt, insertAt, insertChunks);
   return {
     nextLines,
-    summary: `Create task '${mutation.id}' (${mutation.title}) in group '${placement.targetGroupLabel}'`,
+    summary: `Create task '${mutation.id}' (${mutation.title}) in group '${resolvedPlacement.targetGroupLabel}'`,
     details: {
       taskId: mutation.id,
-      group: placement.targetGroupLabel,
-      level: placement.targetLevel,
+      group: resolvedPlacement.targetGroupLabel,
+      level: resolvedPlacement.targetLevel,
     },
   };
 }
@@ -1588,7 +1709,16 @@ export async function applyOrgTaskMutation(
   });
 
   try {
-    const currentContent = await fs.readFile(sourcePath, 'utf-8');
+    let currentContent: string;
+    try {
+      currentContent = await fs.readFile(sourcePath, 'utf-8');
+    } catch (error) {
+      if (mutation.type === 'create' && (error as NodeJS.ErrnoException).code === 'ENOENT') {
+        currentContent = '';
+      } else {
+        throw error;
+      }
+    }
     const plan = planOrgTaskMutation(currentContent, sourcePath, mutation);
     if (options.previewHash !== undefined && plan.previewHash !== options.previewHash) {
       throw new OrgTaskEditError(

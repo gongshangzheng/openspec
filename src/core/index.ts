@@ -1,10 +1,12 @@
 // Core OpenSpec logic will be implemented here
 export {
+  BUILTIN_DEFAULT_SCHEMA,
   GLOBAL_CONFIG_DIR_NAME,
   GLOBAL_CONFIG_FILE_NAME,
   GLOBAL_DATA_DIR_NAME,
   type GlobalDataDirOptions,
   type GlobalConfig,
+  getDefaultSchema,
   getGlobalConfigDir,
   getGlobalConfigPath,
   getGlobalConfig,

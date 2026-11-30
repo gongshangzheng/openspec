@@ -11,6 +11,7 @@ import path from 'path';
 import { promises as fs } from 'fs';
 import { Document, YAMLMap, parseDocument, isMap } from 'yaml';
 import { FileSystemUtils } from '../../utils/file-system.js';
+import { getDefaultSchema } from '../global-config.js';
 import { readProjectConfig, resolveConfigFilePath } from '../project-config.js';
 
 const COPILOT_TOOL_ID = 'github-copilot';
@@ -580,7 +581,7 @@ export async function persistCopilotCloudOptIn(
   if (!configPath) {
     if (required) {
       const file = FileSystemUtils.resolveProjectArtifactPath(projectPath, 'openspec/config.yaml');
-      await FileSystemUtils.writeFile(file, `schema: spec-driven\ngithubCopilot:\n  cloudAgent: ${value}\n`);
+      await FileSystemUtils.writeFile(file, `schema: ${getDefaultSchema()}\ngithubCopilot:\n  cloudAgent: ${value}\n`);
     }
     return;
   }

@@ -266,9 +266,14 @@ export async function taskMutateCommand(
     currentContent = await fs.readFile(sourcePath, 'utf-8');
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      throw new Error(`Missing Org tasks file: ${sourcePath}`);
+      if (mutation.type === 'create') {
+        currentContent = '';
+      } else {
+        throw new Error(`Missing Org tasks file: ${sourcePath}`);
+      }
+    } else {
+      throw error;
     }
-    throw error;
   }
 
   const plan = planOrgTaskMutation(currentContent, sourcePath, mutation);

@@ -7,6 +7,7 @@
 
 import { Document, isMap, parseDocument } from 'yaml';
 import { FileSystemUtils } from '../utils/file-system.js';
+import { getDefaultSchema } from './global-config.js';
 import { readProjectConfig, resolveConfigFilePath } from './project-config.js';
 
 const KEY = 'skillsScope';
@@ -26,7 +27,7 @@ export async function rememberProjectSkills(projectPath: string): Promise<string
   const configPath = resolveConfigFilePath(projectPath);
   if (!configPath) {
     const file = FileSystemUtils.resolveProjectArtifactPath(projectPath, 'openspec/config.yaml');
-    await FileSystemUtils.writeFile(file, `schema: spec-driven\n${KEY}: project\n`);
+    await FileSystemUtils.writeFile(file, `schema: ${getDefaultSchema()}\n${KEY}: project\n`);
     return file;
   }
   FileSystemUtils.assertProjectArtifactPath(projectPath, configPath);

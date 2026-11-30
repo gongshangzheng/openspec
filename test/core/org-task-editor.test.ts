@@ -4,7 +4,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { acquireFileLock, releaseFileLock } from '../../src/core/file-state.js';
-import { readOrgTasks } from '../../src/core/parsers/org-tasks.js';
+import { parseOrgTasksDocument, readOrgTasks } from '../../src/core/parsers/org-tasks.js';
 import {
   OrgTaskEditError,
   applyOrgTaskMutation,
@@ -651,5 +651,73 @@ describe('org-task-editor', () => {
     await expect(
       applyOrgTaskMutation(sourcePath, { type: 'done', taskId: '1.2' })
     ).rejects.toThrow(/stale/i);
+  });
+
+  it('initializes missing tasks.org and creates missing group headings on Day-0 create with previewHash drift protection', async () => {
+    const missingTopLevelPath = path.join(tempDir, 'day0-top.org');
+    const topPreview = planOrgTaskMutation('', missingTopLevelPath, {
+      type: 'create',
+      id: '1.1',
+      title: 'Bootstrap top task',
+      description: 'First step',
+      criteria: 'Initial check passes',
+    });
+    expect(topPreview.preview).not.toContain('\n- \n');
+    expect(topPreview.nextContent).toContain('#+TITLE: Tasks\n#+STARTUP: num\n\n* TODO Bootstrap top task\n');
+
+    const topApplied = await applyOrgTaskMutation(missingTopLevelPath, {
+      type: 'create',
+      id: '1.1',
+      title: 'Bootstrap top task',
+      description: 'First step',
+      criteria: 'Initial check passes',
+    }, { previewHash: topPreview.previewHash });
+    expect(topApplied.applied).toBe(true);
+    expect(await nodeFs.readFile(missingTopLevelPath, 'utf-8')).toBe(topPreview.nextContent);
+
+    const missingGroupedPath = path.join(tempDir, 'day0-grouped.org');
+    const groupedPreview = planOrgTaskMutation('', missingGroupedPath, {
+      type: 'create',
+      id: '1.1',
+      title: 'Nested setup',
+      group: 'Phase 1/Build',
+      description: 'Create groups too',
+      criteria: 'Group headings exist',
+    });
+    expect(groupedPreview.nextContent).toContain(
+      '#+TITLE: Tasks\n#+STARTUP: num\n\n* Phase 1\n** Build\n*** TODO Nested setup\n'
+    );
+
+    const groupedApplied = await applyOrgTaskMutation(missingGroupedPath, {
+      type: 'create',
+      id: '1.1',
+      title: 'Nested setup',
+      group: 'Phase 1/Build',
+      description: 'Create groups too',
+      criteria: 'Group headings exist',
+    }, { previewHash: groupedPreview.previewHash });
+    expect(groupedApplied.applied).toBe(true);
+    expect(
+      parseOrgTasksDocument(groupedApplied.nextContent, missingGroupedPath).tasks[0].groupPath
+    ).toEqual(['Phase 1', 'Build']);
+
+    // Concurrent creation between preview (missing file) and apply must fail with preview_hash_mismatch.
+    const driftPath = path.join(tempDir, 'day0-drift.org');
+    const driftPreview = planOrgTaskMutation('', driftPath, {
+      type: 'create',
+      id: '1.1',
+      title: 'Expected first',
+    });
+    await nodeFs.writeFile(driftPath, '#+TITLE: Tasks\n#+STARTUP: num\n', 'utf-8');
+    await expect(
+      applyOrgTaskMutation(
+        driftPath,
+        { type: 'create', id: '1.1', title: 'Expected first' },
+        { previewHash: driftPreview.previewHash }
+      )
+    ).rejects.toMatchObject({
+      name: 'OrgTaskEditError',
+      diagnostic: { code: 'preview_hash_mismatch' },
+    });
   });
 });

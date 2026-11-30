@@ -130,6 +130,34 @@ describe('config command integration', () => {
     expect(getGlobalConfig().defaultStore).toBeUndefined();
   });
 
+  it('should set, get, and unset defaultSchema', async () => {
+    await runConfigCommand(['set', 'defaultSchema', 'spec-driven-org']);
+
+    const { getGlobalConfig, getDefaultSchema } = await import('../../src/core/global-config.js');
+    expect(getGlobalConfig().defaultSchema).toBe('spec-driven-org');
+    expect(getDefaultSchema()).toBe('spec-driven-org');
+    expect(consoleLogSpy).toHaveBeenCalledWith('Set defaultSchema = "spec-driven-org"');
+
+    await runConfigCommand(['get', 'defaultSchema']);
+    expect(consoleLogSpy).toHaveBeenCalledWith('spec-driven-org');
+
+    await runConfigCommand(['unset', 'defaultSchema']);
+    expect(getGlobalConfig().defaultSchema).toBeUndefined();
+    expect(getDefaultSchema()).toBe('spec-driven');
+  });
+
+  it('should reject empty or whitespace defaultSchema', async () => {
+    const prevExitCode = process.exitCode;
+    try {
+      await runConfigCommand(['set', 'defaultSchema', '   ']);
+      expect(process.exitCode).toBe(1);
+      const { getGlobalConfig } = await import('../../src/core/global-config.js');
+      expect(getGlobalConfig().defaultSchema).toBeUndefined();
+    } finally {
+      process.exitCode = prevExitCode;
+    }
+  });
+
   it('should set, get, and unset telemetry.enabled without wiping identity fields', async () => {
     const { getGlobalConfigDir, getGlobalConfig } = await import('../../src/core/global-config.js');
     const configDir = getGlobalConfigDir();
@@ -283,6 +311,16 @@ describe('config key validation', () => {
   it('rejects nested keys under defaultStore', async () => {
     const { validateConfigKeyPath } = await import('../../src/core/config-schema.js');
     expect(validateConfigKeyPath('defaultStore.nested').valid).toBe(false);
+  });
+
+  it('allows defaultSchema key', async () => {
+    const { validateConfigKeyPath } = await import('../../src/core/config-schema.js');
+    expect(validateConfigKeyPath('defaultSchema').valid).toBe(true);
+  });
+
+  it('rejects nested keys under defaultSchema', async () => {
+    const { validateConfigKeyPath } = await import('../../src/core/config-schema.js');
+    expect(validateConfigKeyPath('defaultSchema.nested').valid).toBe(false);
   });
 
   it('allows telemetry.enabled', async () => {

@@ -228,4 +228,57 @@ describe('openspec task editing CLI commands', () => {
       process.chdir(previousCwd);
     }
   });
+
+  it('initializes missing tasks.org on Day-0 task create --preview and apply while rejecting non-create on missing file', async () => {
+    await fs.rm(sourcePath, { force: true });
+
+    const editMissing = await runCLI(
+      ['task', 'edit', '1.1', '--change', 'demo', '--title', 'Nope', '--json'],
+      { cwd }
+    );
+    expect(editMissing.exitCode).toBe(1);
+    expect(editMissing.stderr + editMissing.stdout).toContain('Missing Org tasks file');
+
+    const createArgs = [
+      'task',
+      'create',
+      '--change',
+      'demo',
+      '--id',
+      '1.1',
+      '--title',
+      'Bootstrap',
+      '--group',
+      'Build',
+      '--description',
+      'Init',
+      '--criteria',
+      'Passes',
+      '--json',
+    ];
+
+    const previewRes = await runCLI([...createArgs, '--preview'], { cwd });
+    expect(previewRes.exitCode, previewRes.stderr + previewRes.stdout).toBe(0);
+    const previewJson = JSON.parse(previewRes.stdout);
+    expect(previewJson.preview).toBe(true);
+    expect(previewJson.applied).toBe(false);
+    expect(previewJson.diff).toContain('+ #+TITLE: Tasks');
+    expect(previewJson.diff).toContain('+ * Build');
+    expect(previewJson.diff).toContain('+ ** TODO Bootstrap');
+    await expect(fs.stat(sourcePath)).rejects.toMatchObject({ code: 'ENOENT' });
+
+    const applyRes = await runCLI(
+      [...createArgs, '--preview-hash', previewJson.previewHash],
+      { cwd }
+    );
+    expect(applyRes.exitCode, applyRes.stderr + applyRes.stdout).toBe(0);
+    const applyJson = JSON.parse(applyRes.stdout);
+    expect(applyJson.applied).toBe(true);
+
+    const listRes = await runCLI(['task', 'list', '--change', 'demo', '--json'], { cwd });
+    expect(listRes.exitCode).toBe(0);
+    const listJson = JSON.parse(listRes.stdout);
+    expect(listJson.tasks).toHaveLength(1);
+    expect(listJson.tasks[0]).toMatchObject({ id: '1.1', title: 'Bootstrap', state: 'TODO' });
+  });
 });

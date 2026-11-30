@@ -8,8 +8,7 @@ import { resolveSchema } from '../core/artifact-graph/resolver.js';
 import type { SchemaYaml } from '../core/artifact-graph/types.js';
 import { isSpecsArtifactPath } from '../core/artifact-graph/outputs.js';
 import type { ChangeMetadata } from '../core/change-metadata/index.js';
-
-const DEFAULT_SCHEMA = 'spec-driven';
+import { getDefaultSchema } from '../core/global-config.js';
 
 export class MixedSchemaArtifactFormatError extends Error {
   constructor(message: string) {
@@ -200,7 +199,7 @@ export async function createChange(
     throw new Error(validation.error);
   }
 
-  const defaultSchema = options.defaultSchema ?? DEFAULT_SCHEMA;
+  const defaultSchema = options.defaultSchema ?? getDefaultSchema();
 
   // Determine schema: explicit option → project config → supplied default
   let schemaName: string;

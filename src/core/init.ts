@@ -63,7 +63,7 @@ import {
   formatRetiredToolError,
 } from './retired-tools.js';
 import { pruneEmptyParents } from './released-output-sweep.js';
-import { getGlobalConfig, type Delivery, type Profile } from './global-config.js';
+import { getDefaultSchema, getGlobalConfig, type Delivery, type Profile } from './global-config.js';
 import {
   SKILL_SCOPES,
   describeRemovedSkills,
@@ -107,8 +107,6 @@ const { version: OPENSPEC_VERSION } = require('../../package.json');
 // -----------------------------------------------------------------------------
 // Constants
 // -----------------------------------------------------------------------------
-
-const DEFAULT_SCHEMA = 'spec-driven';
 
 function formatLanguageContext(language: string): string {
   return [
@@ -1346,7 +1344,7 @@ export class InitCommand {
 
     try {
       const yamlContent = serializeConfig({
-        schema: DEFAULT_SCHEMA,
+        schema: getDefaultSchema(),
         context: this.languageContext(),
       });
       FileSystemUtils.assertProjectArtifactPath(path.dirname(openspecPath), configPath);
@@ -1474,7 +1472,7 @@ export class InitCommand {
 
     // Config status
     if (configStatus === 'created') {
-      console.log(`Config: openspec/config.yaml (schema: ${DEFAULT_SCHEMA})`);
+      console.log(`Config: openspec/config.yaml (schema: ${getDefaultSchema()})`);
     } else if (configStatus === 'exists') {
       // Show actual filename (config.yaml or config.yml)
       const configYaml = path.join(projectPath, OPENSPEC_DIR_NAME, 'config.yaml');

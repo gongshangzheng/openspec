@@ -28,6 +28,15 @@ export const GlobalConfigSchema = z
       .describe(
         'Store id used as fallback root when no explicit --store, local root, or project-level store: pointer resolves'
       ),
+    defaultSchema: z
+      .string()
+      .refine((value) => value.trim().length > 0, {
+        message: 'defaultSchema must be a non-empty string',
+      })
+      .optional()
+      .describe(
+        'Default workflow schema used when creating configs or when no explicit --schema or project schema is set'
+      ),
     // passthrough keeps runtime-managed fields (anonymousId, noticeSeen) valid
     // under CLI validate when users only set telemetry.enabled.
     telemetry: z
@@ -58,6 +67,7 @@ const KNOWN_TOP_LEVEL_KEYS = new Set([
   ...Object.keys(DEFAULT_CONFIG),
   'workflows',
   'defaultStore',
+  'defaultSchema',
   'telemetry',
   'skillsScope',
 ]);

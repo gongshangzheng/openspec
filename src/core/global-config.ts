@@ -32,6 +32,12 @@ export interface GlobalConfig {
    * when no --store flag, local root, or project-level store: pointer resolves.
    */
   defaultStore?: string;
+  /**
+   * Machine-level default workflow schema (e.g., "spec-driven-org"), consulted
+   * when initializing a project/store config or resolving a change without an
+   * explicit --schema, change metadata, or project openspec/config.yaml schema.
+   */
+  defaultSchema?: string;
   /** Workset opener rows (slice 7.1); hand-edited, validated on use. */
   openers?: unknown;
   /** Anonymous usage analytics settings and identity. */
@@ -283,4 +289,21 @@ function withoutUnsetRetiredDelivery(config: GlobalConfig, configPath: string): 
 /** The bytes `saveGlobalConfig` writes, for a caller that only plans the write. */
 export function serializeGlobalConfig(config: GlobalConfig): string {
   return JSON.stringify(config, null, 2) + '\n';
+}
+
+export const BUILTIN_DEFAULT_SCHEMA = 'spec-driven';
+
+/**
+ * Returns the effective machine-level default workflow schema: the trimmed
+ * global `defaultSchema` when set to a non-empty string, otherwise `'spec-driven'`.
+ */
+export function getDefaultSchema(): string {
+  const configured = getGlobalConfig().defaultSchema;
+  if (typeof configured === 'string') {
+    const trimmed = configured.trim();
+    if (trimmed.length > 0) {
+      return trimmed;
+    }
+  }
+  return BUILTIN_DEFAULT_SCHEMA;
 }

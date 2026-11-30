@@ -2,6 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 import { FileSystemUtils } from '../utils/file-system.js';
+import { getDefaultSchema } from './global-config.js';
 
 export type PlanningHomeKind = 'repo';
 
@@ -16,8 +17,6 @@ export interface ResolvePlanningHomeOptions {
   startPath?: string;
   allowImplicitRepoRoot?: boolean;
 }
-
-const REPO_DEFAULT_SCHEMA = 'spec-driven';
 
 function pathExistsAsDirectory(candidatePath: string): boolean {
   try {
@@ -67,7 +66,7 @@ function repoPlanningHome(repoRoot: string): PlanningHome {
     kind: 'repo',
     root: repoRoot,
     changesDir: path.join(repoRoot, 'openspec', 'changes'),
-    defaultSchema: REPO_DEFAULT_SCHEMA,
+    defaultSchema: getDefaultSchema(),
   };
 }
 

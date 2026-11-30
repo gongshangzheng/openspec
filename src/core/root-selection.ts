@@ -39,7 +39,7 @@ import { toKebabCase, isKebabId } from './id.js';
 import { inspectOpenSpecRoot } from './openspec-root.js';
 import { findRepoPlanningRootSync, type PlanningHome } from './planning-home.js';
 import { classifyOpenSpecDir, storePointerProblem } from './project-config.js';
-import { getGlobalConfig } from './global-config.js';
+import { getDefaultSchema, getGlobalConfig } from './global-config.js';
 import { FileSystemUtils } from '../utils/file-system.js';
 
 export type OpenSpecRootSource =
@@ -65,7 +65,7 @@ export interface ResolvedOpenSpecRoot {
   changesDir: string;
   specsDir: string;
   archiveDir: string;
-  defaultSchema: 'spec-driven';
+  defaultSchema: string;
   source: OpenSpecRootSource;
   storeId?: string;
 }
@@ -126,7 +126,7 @@ function makeRoot(
     changesDir: path.join(rootPath, 'openspec', 'changes'),
     specsDir: path.join(rootPath, 'openspec', 'specs'),
     archiveDir: path.join(rootPath, 'openspec', 'changes', 'archive'),
-    defaultSchema: 'spec-driven',
+    defaultSchema: getDefaultSchema(),
     source,
     ...(storeId ? { storeId } : {}),
   };

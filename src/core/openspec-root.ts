@@ -3,6 +3,7 @@ import * as path from 'node:path';
 
 import { FileSystemUtils } from '../utils/file-system.js';
 import { serializeConfig } from './config-prompts.js';
+import { getDefaultSchema } from './global-config.js';
 import {
   makeStoreDiagnostic,
   type StoreDiagnostic,
@@ -262,7 +263,7 @@ async function ensureDefaultConfig(
 
   await FileSystemUtils.writeFile(
     configYamlPath,
-    serializeConfig({ schema: DEFAULT_OPENSPEC_SCHEMA })
+    serializeConfig({ schema: getDefaultSchema() })
   );
   ledger.push({
     relativePath: relativeArtifact(OPENSPEC_CONFIG_YAML, 'file'),
