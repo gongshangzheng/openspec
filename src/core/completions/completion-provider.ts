@@ -1,4 +1,41 @@
+import * as fs from 'node:fs';
+import path from 'node:path';
 import { getActiveChangeIds, getSpecIds } from '../../utils/item-discovery.js';
+
+/**
+ * Lightweight config/schema format check kept free of `yaml`/`zod` imports so
+ * CLI `__complete` startup loads only `commander`.
+ */
+function detectCompletionSpecFilename(projectRoot: string): 'spec.md' | 'spec.org' {
+  let configText: string;
+  try {
+    configText = fs.readFileSync(path.join(projectRoot, 'openspec', 'config.yaml'), 'utf-8');
+  } catch {
+    return 'spec.md';
+  }
+
+  const schemaMatch = configText.match(/^schema\s*:\s*["']?([^"'\s#]+)["']?/m);
+  const schemaName = schemaMatch?.[1]?.trim();
+  if (!schemaName) {
+    return 'spec.md';
+  }
+  if (schemaName === 'spec-driven-org') {
+    return 'spec.org';
+  }
+
+  try {
+    const schemaYaml = fs.readFileSync(
+      path.join(projectRoot, 'openspec', 'schemas', schemaName, 'schema.yaml'),
+      'utf-8'
+    );
+    if (/generates\s*:\s*["']?[^\n#]*\.org\b/i.test(schemaYaml)) {
+      return 'spec.org';
+    }
+  } catch {
+    // Missing or unreadable project schema defaults to standard Markdown specs.
+  }
+  return 'spec.md';
+}
 
 /**
  * Cache entry for completion data
@@ -71,7 +108,7 @@ export class CompletionProvider {
     }
 
     // Fetch fresh data
-    const specIds = await getSpecIds(this.projectRoot);
+    const specIds = await getSpecIds(this.projectRoot, detectCompletionSpecFilename(this.projectRoot));
 
     // Update cache
     this.specCache = {

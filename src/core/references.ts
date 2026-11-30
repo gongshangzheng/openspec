@@ -21,6 +21,7 @@ import {
 import { getStoreRootForBackend } from './store/registry.js';
 import { inspectRegisteredStore, type ResolvedOpenSpecRoot } from './root-selection.js';
 import { getSpecIds } from '../utils/item-discovery.js';
+import { mainSpecFormat, specFilenameFor } from '../utils/change-utils.js';
 import { FileSystemUtils } from '../utils/file-system.js';
 import { MAX_CONTEXT_SIZE, type DeclarationEntry } from './project-config.js';
 
@@ -167,18 +168,76 @@ export function extractFirstPurposeLine(markdown: string): string {
   return '';
 }
 
+/**
+ * Extract the first non-keyword body line under a top-level Org `* Purpose`
+ * or `* 目的` heading while skipping `#+BEGIN_*` blocks and `:PROPERTIES:` drawers.
+ */
+export function extractFirstOrgPurposeLine(orgContent: string): string {
+  const lines = orgContent.split(/\r?\n/);
+  let inPurpose = false;
+  let inBlock = false;
+  let inDrawer = false;
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    const upper = trimmed.toUpperCase();
+
+    if (inBlock) {
+      if (upper.startsWith('#+END_')) {
+        inBlock = false;
+      }
+      continue;
+    }
+    if (upper.startsWith('#+BEGIN_')) {
+      inBlock = true;
+      continue;
+    }
+
+    if (inDrawer) {
+      if (upper === ':END:') {
+        inDrawer = false;
+      }
+      continue;
+    }
+    if (upper === ':PROPERTIES:' || /^:[A-Za-z0-9_-]+:$/.test(upper)) {
+      inDrawer = true;
+      continue;
+    }
+
+    const headingMatch = line.match(/^\*+\s+(.*)$/);
+    if (headingMatch) {
+      if (inPurpose) {
+        return '';
+      }
+      const title = headingMatch[1].replace(/\s+:[A-Za-z0-9_@#%:]+:\s*$/, '').trim().toLowerCase();
+      inPurpose = title === 'purpose' || title === '目的';
+      continue;
+    }
+
+    if (inPurpose && trimmed.length > 0 && !trimmed.startsWith('#+')) {
+      return trimmed;
+    }
+  }
+
+  return '';
+}
+
 async function collectSpecEntries(referencedRoot: string): Promise<ReferenceSpecEntry[]> {
-  const specIds = await getSpecIds(referencedRoot);
+  const format = mainSpecFormat(referencedRoot);
+  const specFilename = specFilenameFor(format);
+  const specIds = await getSpecIds(referencedRoot, specFilename);
 
   return Promise.all(
     specIds.map(async (specId) => {
       let summary = '';
       try {
         const content = await fs.readFile(
-          path.join(referencedRoot, 'openspec', 'specs', specId, 'spec.md'),
+          path.join(referencedRoot, 'openspec', 'specs', specId, specFilename),
           'utf-8'
         );
-        summary = sanitizeInline(extractFirstPurposeLine(content));
+        summary = sanitizeInline(
+          format === 'org' ? extractFirstOrgPurposeLine(content) : extractFirstPurposeLine(content)
+        );
       } catch {
         // Unreadable spec file: index the id with an empty summary.
       }
