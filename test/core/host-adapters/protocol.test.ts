@@ -5,6 +5,7 @@ import * as path from 'node:path';
 import {
   HostAdapterProtocolError,
   applyOrgTaskMutationWithApproval,
+  executeOrgTaskMutation,
   executeOrgTaskMutationInteractive,
   previewOrgTaskMutation,
   type HostAdapterApproval,
@@ -368,5 +369,50 @@ describe('host-adapters shared preview/approval CLI protocol', () => {
     const diskAfter = await fs.readFile(tasksPath, 'utf-8');
     expect(diskAfter).toContain(':TASK_ID: 1.2');
     expect(diskAfter).toContain(':TASK_ID: 1.3');
+  });
+
+  it('executes structural mutations directly without confirmation via executeOrgTaskMutation while keeping stale previewHash checks', async () => {
+    const mutation = {
+      type: 'create' as const,
+      id: '1.2',
+      title: 'Direct adapter task',
+      description: 'Written without human confirmation.',
+      criteria: 'Direct execution succeeds.',
+      group: 'Implementation',
+    };
+
+    const preview = await previewOrgTaskMutation({
+      cwd,
+      change: 'proto-change',
+      mutation,
+    });
+
+    // External modification makes stale previewHash fail without writing.
+    const edited = initialTasks.replace('Initial criteria.', 'Concurrent edit.');
+    await fs.writeFile(tasksPath, edited, 'utf-8');
+    await expect(
+      executeOrgTaskMutation({
+        cwd,
+        change: 'proto-change',
+        mutation,
+        previewHash: preview.previewHash,
+      })
+    ).rejects.toMatchObject({
+      name: 'HostAdapterProtocolError',
+      code: 'preview_hash_mismatch',
+    });
+    expect(await fs.readFile(tasksPath, 'utf-8')).toBe(edited);
+
+    // Direct execution without previewHash or human approval applies cleanly.
+    const applied = await executeOrgTaskMutation({
+      cwd,
+      change: 'proto-change',
+      mutation,
+    });
+    expect(applied.applied).toBe(true);
+    expect(applied.changed).toBe(true);
+    const updatedDisk = await fs.readFile(tasksPath, 'utf-8');
+    expect(updatedDisk).toContain(':TASK_ID: 1.2');
+    expect(updatedDisk).toContain('** TODO Direct adapter task');
   });
 });

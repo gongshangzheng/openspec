@@ -395,10 +395,6 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
             description: 'Preview changes and previewHash without writing',
           },
           {
-            name: 'confirm',
-            description: 'Confirm structural write in non-interactive mode',
-          },
-          {
             name: 'preview-hash',
             description: 'Expected previewHash from --preview',
             takesValue: true,
@@ -448,10 +444,6 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
             description: 'Preview changes and previewHash without writing',
           },
           {
-            name: 'confirm',
-            description: 'Confirm structural write in non-interactive mode',
-          },
-          {
             name: 'preview-hash',
             description: 'Expected previewHash from --preview',
             takesValue: true,
@@ -476,10 +468,6 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
             description: 'Preview changes and previewHash without writing',
           },
           {
-            name: 'confirm',
-            description: 'Confirm structural write in non-interactive mode',
-          },
-          {
             name: 'preview-hash',
             description: 'Expected previewHash from --preview',
             takesValue: true,
@@ -502,10 +490,6 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
           {
             name: 'preview',
             description: 'Preview changes and previewHash without writing',
-          },
-          {
-            name: 'confirm',
-            description: 'Confirm structural write in non-interactive mode',
           },
           {
             name: 'preview-hash',
@@ -553,10 +537,6 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
             description: 'Preview changes and previewHash without writing',
           },
           {
-            name: 'confirm',
-            description: 'Confirm structural write in non-interactive mode',
-          },
-          {
             name: 'preview-hash',
             description: 'Expected previewHash from --preview',
             takesValue: true,
@@ -584,10 +564,6 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
           {
             name: 'preview',
             description: 'Preview changes and previewHash without writing',
-          },
-          {
-            name: 'confirm',
-            description: 'Confirm structural write in non-interactive mode',
           },
           {
             name: 'preview-hash',

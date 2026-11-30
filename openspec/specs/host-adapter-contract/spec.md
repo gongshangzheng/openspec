@@ -2,19 +2,25 @@
 
 ## Purpose
 
-Define the shared host-adapter preview/approval execution protocol and project-scoped managed-entry lifecycle registry used by host and editor integrations.
+Define the shared host-adapter execution, preview/approval, and project-scoped managed-entry lifecycle contracts used by automated adapters and interactive editor integrations.
 
 ## Requirements
 
-### Requirement: Separate preview snapshot binding from real user approval
+### Requirement: Separate direct adapter execution from interactive editor approval
 
-Structural mutations executed through the host-adapter protocol SHALL preview without mutating disk and return `snapshotHash` and `previewHash`, while applying a structural mutation SHALL require both a matching `previewHash` and an explicit user decision of `approved`, never treating `previewHash` alone as approval.
+Automated host adapters (Pi extension and stdio MCP server) SHALL execute task mutations directly via `executeOrgTaskMutation` without human confirmation prompts while preserving optional preview and stale `previewHash` rejection, whereas interactive editor hosts (Emacs) SHALL require both a matching `previewHash` and an explicit `approved` user decision before applying structural mutations.
 
 #### Scenario: Preview returns hashes without mutating disk
 
 - **WHEN** a host adapter requests preview for a structural mutation
 - **THEN** the protocol returns the diff summary, `snapshotHash`, and `previewHash` with `applied: false`
 - **AND** no files on disk are modified
+
+#### Scenario: Direct adapter execution applies without confirmation and blocks stale previewHash
+
+- **WHEN** an automated host adapter invokes `executeOrgTaskMutation` directly
+- **THEN** structural mutations execute cleanly without human confirmation prompts
+- **AND** passing a stale `previewHash` still rejects the write with code `preview_hash_mismatch` without touching disk
 
 #### Scenario: Apply without explicit approval is rejected
 

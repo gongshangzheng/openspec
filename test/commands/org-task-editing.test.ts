@@ -62,7 +62,7 @@ describe('openspec task editing CLI commands', () => {
     await fs.rm(cwd, { recursive: true, force: true });
   });
 
-  it('requires both --confirm and matching --preview-hash for non-interactive structural writes and never writes on preview', async () => {
+  it('supports non-mutating --preview, direct structural writes, and stale --preview-hash rejection', async () => {
     const createArgs = [
       'task',
       'create',
@@ -88,47 +88,53 @@ describe('openspec task editing CLI commands', () => {
     expect(typeof previewJson.previewHash).toBe('string');
     expect(await fs.readFile(sourcePath, 'utf-8')).toBe(initialSource);
 
-    // Missing both flags -> rejected, disk unchanged.
-    const noConfirmRes = await runCLI(createArgs, { cwd });
-    expect(noConfirmRes.exitCode).toBe(1);
-    expect(JSON.parse(noConfirmRes.stdout).status[0].code).toBe('confirmation_required');
-    expect(await fs.readFile(sourcePath, 'utf-8')).toBe(initialSource);
-
-    // Only --preview-hash without --confirm -> rejected, disk unchanged.
-    const hashOnlyRes = await runCLI([...createArgs, '--preview-hash', previewJson.previewHash], { cwd });
-    expect(hashOnlyRes.exitCode).toBe(1);
-    expect(JSON.parse(hashOnlyRes.stdout).status[0].code).toBe('confirmation_required');
-    expect(await fs.readFile(sourcePath, 'utf-8')).toBe(initialSource);
-
-    // Only --confirm without --preview-hash -> rejected, disk unchanged.
-    const confirmOnlyRes = await runCLI([...createArgs, '--confirm'], { cwd });
-    expect(confirmOnlyRes.exitCode).toBe(1);
-    expect(JSON.parse(confirmOnlyRes.stdout).status[0].code).toBe('confirmation_required');
-    expect(await fs.readFile(sourcePath, 'utf-8')).toBe(initialSource);
-
     // Stale/wrong --preview-hash -> rejected, disk unchanged.
     const staleRes = await runCLI(
-      [...createArgs, '--confirm', '--preview-hash', 'deadbeef'],
+      [...createArgs, '--preview-hash', 'deadbeef'],
       { cwd }
     );
     expect(staleRes.exitCode).toBe(1);
     expect(JSON.parse(staleRes.stdout).status[0].code).toBe('preview_hash_mismatch');
     expect(await fs.readFile(sourcePath, 'utf-8')).toBe(initialSource);
 
-    // Matching --confirm and --preview-hash -> writes atomically.
-    const applyRes = await runCLI(
-      [...createArgs, '--confirm', '--preview-hash', previewJson.previewHash],
+    // Matching --preview-hash -> writes atomically without --confirm.
+    const matchedRes = await runCLI(
+      [...createArgs, '--preview-hash', previewJson.previewHash],
       { cwd }
     );
-    expect(applyRes.exitCode, applyRes.stderr + applyRes.stdout).toBe(0);
-    const applyJson = JSON.parse(applyRes.stdout);
-    expect(applyJson.applied).toBe(true);
+    expect(matchedRes.exitCode, matchedRes.stderr + matchedRes.stdout).toBe(0);
+    const matchedJson = JSON.parse(matchedRes.stdout);
+    expect(matchedJson.applied).toBe(true);
+
+    // Direct structural create without --preview or --confirm -> also writes atomically.
+    const directRes = await runCLI(
+      [
+        'task',
+        'create',
+        '--change',
+        'demo',
+        '--id',
+        '1.5',
+        '--title',
+        'Direct check',
+        '--group',
+        'Build',
+        '--depends-on',
+        '1.4',
+        '--json',
+      ],
+      { cwd }
+    );
+    expect(directRes.exitCode, directRes.stderr + directRes.stdout).toBe(0);
+    expect(JSON.parse(directRes.stdout).applied).toBe(true);
+
     const listRes = await runCLI(['task', 'list', '--change', 'demo', '--json'], { cwd });
     expect(JSON.parse(listRes.stdout).tasks.map((t: { id: string }) => t.id)).toEqual([
       '1.1',
       '1.2',
       '1.3',
       '1.4',
+      '1.5',
     ]);
   });
 
@@ -185,100 +191,38 @@ describe('openspec task editing CLI commands', () => {
     expect(await fs.readFile(sourcePath, 'utf-8')).toBe(initialSource);
   });
 
-  it('prompts in interactive TTY mode, cancels cleanly on decline, and exits 130 on Ctrl-C', async () => {
+  it('executes taskCreateCommand directly without invoking confirmPrompt even in interactive TTY mode', async () => {
     const previousCwd = process.cwd();
     process.chdir(cwd);
     try {
-      // 1. Ctrl-C cancellation -> exitCode 130, zero mutation.
-      {
-        vi.resetModules();
-        process.exitCode = undefined;
-        const sigintError = new Error('User force closed the prompt with SIGINT');
-        sigintError.name = 'ExitPromptError';
-        vi.doMock('../../src/utils/interactive.js', async () => {
-          const actual = await vi.importActual<typeof import('../../src/utils/interactive.js')>(
-            '../../src/utils/interactive.js'
-          );
-          return {
-            ...actual,
-            isInteractive: () => true,
-            confirmPrompt: vi.fn().mockRejectedValue(sigintError),
-          };
-        });
-        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-        const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-        const { taskCreateCommand } = await import('../../src/commands/task.js');
+      vi.resetModules();
+      process.exitCode = undefined;
+      const confirmPromptSpy = vi.fn().mockRejectedValue(new Error('should not prompt'));
+      vi.doMock('../../src/utils/interactive.js', async () => {
+        const actual = await vi.importActual<typeof import('../../src/utils/interactive.js')>(
+          '../../src/utils/interactive.js'
+        );
+        return {
+          ...actual,
+          isInteractive: () => true,
+          confirmPrompt: confirmPromptSpy,
+        };
+      });
+      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+      const { taskCreateCommand } = await import('../../src/commands/task.js');
 
-        await taskCreateCommand({
-          change: 'demo',
-          id: '1.9',
-          title: 'Cancelled task',
-        });
+      await taskCreateCommand({
+        change: 'demo',
+        id: '1.9',
+        title: 'Direct TTY task',
+        group: 'Build',
+      });
 
-        expect(process.exitCode).toBe(130);
-        expect(errorSpy).toHaveBeenCalledWith('Cancelled.');
-        expect(await fs.readFile(sourcePath, 'utf-8')).toBe(initialSource);
-        errorSpy.mockRestore();
-        logSpy.mockRestore();
-      }
-
-      // 2. User declines prompt -> zero mutation.
-      {
-        vi.resetModules();
-        process.exitCode = undefined;
-        vi.doMock('../../src/utils/interactive.js', async () => {
-          const actual = await vi.importActual<typeof import('../../src/utils/interactive.js')>(
-            '../../src/utils/interactive.js'
-          );
-          return {
-            ...actual,
-            isInteractive: () => true,
-            confirmPrompt: vi.fn().mockResolvedValue(false),
-          };
-        });
-        const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-        const { taskCreateCommand } = await import('../../src/commands/task.js');
-
-        await taskCreateCommand({
-          change: 'demo',
-          id: '1.9',
-          title: 'Declined task',
-        });
-
-        expect(logSpy).toHaveBeenCalledWith('Cancelled.');
-        expect(await fs.readFile(sourcePath, 'utf-8')).toBe(initialSource);
-        logSpy.mockRestore();
-      }
-
-      // 3. User confirms prompt -> writes to disk.
-      {
-        vi.resetModules();
-        process.exitCode = undefined;
-        vi.doMock('../../src/utils/interactive.js', async () => {
-          const actual = await vi.importActual<typeof import('../../src/utils/interactive.js')>(
-            '../../src/utils/interactive.js'
-          );
-          return {
-            ...actual,
-            isInteractive: () => true,
-            confirmPrompt: vi.fn().mockResolvedValue(true),
-          };
-        });
-        const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-        const { taskCreateCommand } = await import('../../src/commands/task.js');
-
-        await taskCreateCommand({
-          change: 'demo',
-          id: '1.9',
-          title: 'Confirmed task',
-          group: 'Build',
-        });
-
-        const updated = await fs.readFile(sourcePath, 'utf-8');
-        expect(updated).toContain(':TASK_ID: 1.9');
-        expect(updated).toContain('** TODO Confirmed task');
-        logSpy.mockRestore();
-      }
+      expect(confirmPromptSpy).not.toHaveBeenCalled();
+      const updated = await fs.readFile(sourcePath, 'utf-8');
+      expect(updated).toContain(':TASK_ID: 1.9');
+      expect(updated).toContain('** TODO Direct TTY task');
+      logSpy.mockRestore();
     } finally {
       process.exitCode = undefined;
       process.chdir(previousCwd);

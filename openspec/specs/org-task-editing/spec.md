@@ -2,13 +2,13 @@
 
 ## Purpose
 
-让 Org 工作流通过 CLI 安全地新建、编辑、移除、重排、跨组移动和拆分原生任务，在保留文件格式、历史证据和依赖约束的前提下，确保结构变更经过真实预览与用户确认才落盘。
+让 Org 工作流通过 CLI 安全地新建、编辑、移除、重排、跨组移动和拆分原生任务，在保留文件格式、历史证据和依赖约束的前提下，默认直接原子写入并支持可选预览与快照防漂移校验。
 
 ## Requirements
 
 ### Requirement: 原生 Org 任务安全写入与预览确认
 
-CLI SHALL 对 `tasks.org` 写操作实施文件锁、原始快照校验与原子写；结构变更必须经过真实预览与确认后才能写入，且 `previewHash` 本身不构成用户同意。
+CLI SHALL 对 `tasks.org` 写操作实施文件锁与原子写，默认直接落盘，同时保留可选 `--preview` 非写入预览与 `--preview-hash` 过期快照阻断。
 
 #### Scenario: 预览与文本/结构编辑分离
 
@@ -17,12 +17,12 @@ CLI SHALL 对 `tasks.org` 写操作实施文件锁、原始快照校验与原子
 - **THEN** CLI 返回拟更改内容、变更摘要和当前快照对应的 `previewHash`
 - **AND** 不获取写锁也不改写磁盘文件
 
-#### Scenario: 结构变更必须经真实确认后落盘
+#### Scenario: 默认直接原子落盘并阻断过期快照
 
-- **GIVEN** 用户执行结构变更命令但未传入 `--preview`
-- **WHEN** 运行处于交互式 TTY 且用户在提示中确认，或处于非交互模式且同时提供显式确认参数与匹配的 `--preview-hash`
-- **THEN** CLI 持锁复核磁盘快照未漂移后原子写入 `tasks.org`
-- **AND** 若仅提供 `--preview-hash` 而缺少确认参数、用户取消提示或文件自预览后被改动，CLI 拒绝写入并保持文件字节不变
+- **GIVEN** 用户执行结构变更或文本编辑命令且未传入 `--preview`
+- **WHEN** 直接执行命令，或附带与当前文件匹配的 `--preview-hash`
+- **THEN** CLI 持锁复核后原子写入 `tasks.org`，无需额外 `--confirm` 或交互确认提示
+- **AND** 若传入的 `--preview-hash` 与当前快照不匹配，CLI 拒绝写入并返回 `preview_hash_mismatch`
 
 #### Scenario: 持有超时锁与跨平台原子替换
 

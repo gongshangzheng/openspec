@@ -15,6 +15,7 @@ export {
   buildOrgTaskMutationArgs,
   createOpenSpecCliExecutor,
   executeCliJsonCommand,
+  executeOrgTaskMutation,
   executeOrgTaskMutationInteractive,
   previewOrgTaskMutation,
   type HostAdapterApplyResult,

@@ -15,14 +15,11 @@ import type { OrgTaskWritableEvidenceResult } from '../core/org-task-evidence.js
 import {
   OrgTaskEditError,
   applyOrgTaskMutation,
-  isStructuralOrgMutation,
   planOrgTaskMutation,
   type EditOrgTaskCustomSection,
   type OrgTaskMutation,
   type SplitOrgTaskPart,
 } from '../core/org-task-editor.js';
-import { confirmPrompt, isInteractive } from '../utils/interactive.js';
-import { isPromptCancellationError } from './shared-output.js';
 import { validateChangeExists } from './workflow/shared.js';
 
 export type TaskAction = 'list' | 'show' | 'next';
@@ -40,7 +37,6 @@ export interface TaskMutationBaseOptions {
   store?: string;
   storePath?: string;
   preview?: boolean;
-  confirm?: boolean;
   previewHash?: string;
 }
 
@@ -316,52 +312,8 @@ export async function taskMutateCommand(
     );
   }
 
-  const structural = isStructuralOrgMutation(mutation.type);
-  let effectiveConfirm = Boolean(options.confirm);
-  let effectivePreviewHash = options.previewHash;
-
-  if (structural && !(effectiveConfirm && effectivePreviewHash)) {
-    if (!options.json && isInteractive()) {
-      console.log(plan.summary);
-      console.log(`Preview hash: ${plan.previewHash}`);
-      console.log('');
-      console.log(plan.preview);
-      console.log('');
-
-      let confirmed: boolean;
-      try {
-        confirmed = await confirmPrompt({
-          message: 'Apply these changes to tasks.org?',
-          default: false,
-        });
-      } catch (error) {
-        if (isPromptCancellationError(error)) {
-          console.error('Cancelled.');
-          process.exitCode = 130;
-          return;
-        }
-        throw error;
-      }
-
-      if (!confirmed) {
-        console.log('Cancelled.');
-        return;
-      }
-      effectiveConfirm = true;
-      effectivePreviewHash = plan.previewHash;
-    } else {
-      throw new OrgTaskEditError(
-        `Structural Org task mutation '${mutation.type}' requires both --confirm and a matching --preview-hash in non-interactive mode.`,
-        'confirmation_required',
-        { fix: 'Run with --preview first, then re-run with --confirm --preview-hash <hash>.' }
-      );
-    }
-  }
-
   const result = await applyOrgTaskMutation(sourcePath, mutation, {
-    confirm: effectiveConfirm,
-    previewHash: effectivePreviewHash,
-    requireConfirmation: structural,
+    previewHash: options.previewHash,
   });
 
   if (options.json) {
