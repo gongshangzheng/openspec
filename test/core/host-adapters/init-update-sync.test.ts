@@ -193,7 +193,7 @@ describe('host-adapters init/update lifecycle and dry-run sync', () => {
     const mcpEntry = path.join(pointerRepo, '.codex', 'openspec-mcp.json');
     expect(fs.existsSync(piEntry)).toBe(false);
     expect(fs.existsSync(mcpEntry)).toBe(true);
-    expect(fs.readFileSync(mcpEntry, 'utf-8')).toContain(storeRoot);
+    expect(fs.readFileSync(mcpEntry, 'utf-8')).toContain(JSON.stringify(storeRoot));
     expect(fs.readFileSync(pointerConfigPath, 'utf-8')).toBe(pointerYaml);
 
     // Flip switches in store config -> UpdateCommand in pointer repo follows store config cleanly
