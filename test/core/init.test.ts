@@ -1265,7 +1265,7 @@ describe('InitCommand', () => {
     });
 
     it('should migrate legacy Codex skills only after init writes their replacements', async () => {
-      await new InitCommand({ tools: 'codex', force: true }).execute(testDir);
+      await new InitCommand({ tools: 'codex', force: true, hostAdapters: [] }).execute(testDir);
       await fs.rename(path.join(testDir, '.agents'), path.join(testDir, '.codex'));
       await fs.rm(path.join(testDir, '.codex', 'skills', '.openspec-target'));
       const customSkill = path.join(testDir, '.codex', 'skills', 'custom', 'SKILL.md');

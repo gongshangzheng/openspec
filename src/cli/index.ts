@@ -12,6 +12,7 @@ import { registerDoctorCommand } from './commands/doctor.js';
 import { registerContextCommand } from './commands/context.js';
 import { registerWorksetCommand } from './commands/workset.js';
 import { registerTaskCommand } from './commands/task.js';
+import { registerMcpCommand } from './commands/mcp.js';
 import { DEFAULT_SCHEMA } from '../commands/workflow/default-schema.js';
 import type {
   StatusOptions,
@@ -141,7 +142,8 @@ export function isTabCompletionRun(commandPath: string): boolean {
  * usage would otherwise burn the user's one-shot tip into a log nobody opens.
  */
 export function shouldDeferCompletionTip(command: Command, stderrIsTty: boolean): boolean {
-  return isJsonRun(command) || isCompletionRun(getCommandPath(command)) || !stderrIsTty;
+  const commandPath = getCommandPath(command);
+  return isJsonRun(command) || isCompletionRun(commandPath) || commandPath === 'mcp' || !stderrIsTty;
 }
 
 program
@@ -214,12 +216,11 @@ program.hook('preAction', async (thisCommand, actionCommand) => {
   // Show first-run telemetry notice (if not seen). It's written to stderr, so it
   // never pollutes stdout — but --json runs still defer it (see isJsonRun) so the
   // very first invocation stays free of any incidental output on either stream.
+  const commandPath = getCommandPath(actionCommand);
   const { maybeShowTelemetryNotice, trackCommand } = await import('../telemetry/index.js');
-  await maybeShowTelemetryNotice({ silent: isJsonRun(actionCommand) });
+  await maybeShowTelemetryNotice({ silent: isJsonRun(actionCommand) || commandPath === 'mcp' });
 
   // Track command execution (use actionCommand to get the actual subcommand)
-  const commandPath = getCommandPath(actionCommand);
-
   await trackCommand(commandPath, version);
 });
 
@@ -858,6 +859,7 @@ program
   });
 
 registerTaskCommand(program, { hiddenStorePathOption, failWithError });
+registerMcpCommand(program, { failWithError });
 
 // Templates command
 program

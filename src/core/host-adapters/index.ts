@@ -26,6 +26,9 @@ export {
   type HostAdapterPreviewResult,
 } from './protocol.js';
 export {
+  mcpHostAdapter,
+} from '../../integrations/mcp/host-adapter.js';
+export {
   DEFAULT_HOST_ADAPTERS,
   resolveAdapterPlanningRoot,
   syncHostAdapters,
