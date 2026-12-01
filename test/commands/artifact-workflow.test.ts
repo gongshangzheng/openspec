@@ -765,7 +765,7 @@ rules:
       ['proposal', 'proposal.org', '* Why'],
       ['specs', 'specs/**/spec.org', '* ADDED Requirements'],
       ['design', 'design.org', '* Context'],
-      ['tasks', 'tasks.org', ':TASK_ID:'],
+      ['tasks', 'tasks.org', ':ID:'],
     ]) {
       const instructions = await runJson(['instructions', id, '--change', 'org-change']);
       expect(instructions.outputPath).toBe(output);
@@ -775,12 +775,12 @@ rules:
     }
     expect(templates.tasks).toBeDefined();
     const tasksTemplate = await fs.readFile(templates.tasks.path, 'utf-8');
-    expect(tasksTemplate).toContain('** 描述');
-    expect(tasksTemplate).toContain('** 验收标准');
+    expect(tasksTemplate).toMatch(/^\*\*\* Description\r?$/m);
+    expect(tasksTemplate).toMatch(/^\*\*\* Acceptance Criteria\r?$/m);
     const designInstructions = await runJson(['instructions', 'design', '--change', 'org-change']);
     expect(designInstructions.instruction).toContain('exclusive file ownership');
     const tasksInstructions = await runJson(['instructions', 'tasks', '--change', 'org-change']);
-    expect(tasksInstructions.instruction).toContain('semantic-level');
+    expect(tasksInstructions.instruction).toContain('smallest coherent behavior');
     expect(tasksInstructions.instruction).toContain('--preview');
     await fs.writeFile(path.join(changeDir, 'design.org'), '* Context\nOrg design.\n');
     await fs.writeFile(
