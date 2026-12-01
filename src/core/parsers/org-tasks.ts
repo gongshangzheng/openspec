@@ -1,23 +1,29 @@
+import { orgTaskPosition, type OrgTaskIdentityMode } from '../org-task-identity.js';
 import { OrgDocument, type Heading } from './org-structure.js';
+
+export type OrgTaskState = 'TODO' | 'DOING' | 'DONE' | 'CANCELLED';
 
 export interface OrgTask {
   id: string;
   title: string;
-  state: 'TODO' | 'DONE';
+  state: OrgTaskState;
+  position?: string;
+  parentId?: string;
   dependencies: string[];
   line: number;
   description: string;
   criteria: string;
   evidence?: string;
+  cancellation?: string;
   custom: Array<{ title: string; content: string }>;
 }
 
 export type OrgTaskNext =
   | { state: 'empty' | 'all_done' }
-  | { state: 'ready'; taskId: string }
-  | { state: 'blocked'; taskId: string; incomplete: string[]; unknown: string[] };
+  | { state: 'ready'; taskId: string; position?: string; orgId?: string; taskState?: OrgTaskState }
+  | { state: 'blocked'; taskId: string; incomplete: string[]; unknown: string[]; position?: string; orgId?: string; reason?: string };
 
-export type OrgTaskSectionKind = 'description' | 'criteria' | 'evidence' | 'custom';
+export type OrgTaskSectionKind = 'description' | 'criteria' | 'evidence' | 'cancellation' | 'custom';
 
 export interface OrgLine {
   text: string;
@@ -62,6 +68,7 @@ export interface OrgTaskStructure {
 
 export interface OrgGroupStructure {
   title: string;
+  position?: string;
   path: string[];
   level: number;
   startLine: number;
@@ -72,6 +79,7 @@ export interface OrgGroupStructure {
 
 export interface OrgTasksDocument {
   sourcePath: string;
+  identityMode: OrgTaskIdentityMode;
   hasBom: boolean;
   eol: '\r\n' | '\n';
   trailingNewline: boolean;
@@ -81,7 +89,11 @@ export interface OrgTasksDocument {
   tasks: OrgTaskStructure[];
 }
 
-const TASK_HEADING_PATTERN = /^(TODO|DONE)(?:[ \t]+(.+))?$/;
+const LEGACY_TASK_HEADING_PATTERN = /^(TODO|DONE)(?:[ \t]+(.+))?$/;
+const NATIVE_TASK_HEADING_PATTERN = /^(TODO|DOING|DONE|CANCELLED)(?:[ \t]+(.+))?$/;
+
+export const ORG_TASK_HISTORICAL_EVIDENCE = 'Historical Evidence';
+export const ORG_TASK_CANCELLATION = 'Cancellation';
 
 const SPECIAL_SECTION_ALIASES = new Map<string, Exclude<OrgTaskSectionKind, 'custom'>>([
   ['描述', 'description'],
@@ -90,7 +102,12 @@ const SPECIAL_SECTION_ALIASES = new Map<string, Exclude<OrgTaskSectionKind, 'cus
   ['Acceptance Criteria', 'criteria'],
   ['验收结果', 'evidence'],
   ['Evidence', 'evidence'],
+  [ORG_TASK_CANCELLATION, 'cancellation'],
 ]);
+
+export function isReservedOrgTaskSectionTitle(title: string): boolean {
+  return SPECIAL_SECTION_ALIASES.has(title);
+}
 
 function classifySection(title: string): OrgTaskSectionKind {
   return SPECIAL_SECTION_ALIASES.get(title) ?? 'custom';
@@ -132,16 +149,17 @@ function assertNoNestedTasks(
   headings: Heading[],
   sourcePath: string,
   ownerTaskId: string,
-  ownerLine: number
+  ownerLine: number,
+  taskPattern: RegExp
 ): void {
   for (const child of headings) {
-    const match = TASK_HEADING_PATTERN.exec(child.title);
+    const match = taskPattern.exec(child.title);
     if (match) {
       throw new Error(
         `${sourcePath}:${child.index + 1}: nested ${match[1]} heading inside task ${ownerTaskId} (line ${ownerLine}) is not allowed outside evidence sections`
       );
     }
-    assertNoNestedTasks(child.children, sourcePath, ownerTaskId, ownerLine);
+    assertNoNestedTasks(child.children, sourcePath, ownerTaskId, ownerLine, taskPattern);
   }
 }
 
@@ -162,18 +180,73 @@ export function parseOrgTasksDocument(content: string, sourcePath: string): OrgT
   const tasks: OrgTaskStructure[] = [];
   const groups: OrgGroupStructure[] = [];
 
+  function readTaskBody(heading: Heading) {
+    const directEnd = clampEnd(heading.children[0]?.index ?? heading.end);
+    let start = heading.index + 1;
+    while (start < directEnd && /^\s*(?:(?:CLOSED|SCHEDULED|DEADLINE):.*)?$/.test(doc.lines[start])) {
+      start++;
+    }
+    const planningEndLine = start;
+    const properties = new Map<string, string>();
+    let propertyDrawer: OrgTaskStructure['propertyDrawer'];
+    if (start < directEnd && /^\s*:PROPERTIES:\s*$/i.test(doc.visible[start])) {
+      const drawerStart = start;
+      const propEntries: OrgPropertyEntry[] = [];
+      start++;
+      while (start < directEnd && !/^\s*:END:\s*$/i.test(doc.visible[start])) {
+        const property = /^\s*:([\w_-]+):[ \t]*(.*)$/.exec(doc.visible[start]);
+        if (property) {
+          const key = property[1].toUpperCase();
+          const value = property[2].trim();
+          properties.set(key, value);
+          propEntries.push({ key, value, line: start });
+        }
+        start++;
+      }
+      if (start === directEnd) {
+        throw new Error(`${sourcePath}:${heading.index + 1}: unclosed PROPERTIES drawer`);
+      }
+      propertyDrawer = { startLine: drawerStart, endLine: start, properties: propEntries };
+      start++;
+    }
+
+    return { start, directEnd, planningEndLine, properties, propertyDrawer };
+  }
+
+  // Do not look in task content or evidence for mode markers. Legacy groups
+  // may start with DOING or CANCELLED, so those words alone cannot opt in.
+  function hasNativeTask(headings: Heading[]): boolean {
+    return headings.some((heading) => {
+      if (!NATIVE_TASK_HEADING_PATTERN.test(heading.title)) return hasNativeTask(heading.children);
+      const { properties } = readTaskBody(heading);
+      if (properties.has('ID') && !properties.has('TASK_ID')) return true;
+      if (LEGACY_TASK_HEADING_PATTERN.test(heading.title)) {
+        return hasNativeTask(heading.children.filter((child) => NATIVE_TASK_HEADING_PATTERN.test(child.title)));
+      }
+      return hasNativeTask(heading.children);
+    });
+  }
+
+  const identityMode: OrgTaskIdentityMode = hasNativeTask(doc.roots) ? 'native' : 'legacy';
+  const taskPattern = identityMode === 'native' ? NATIVE_TASK_HEADING_PATTERN : LEGACY_TASK_HEADING_PATTERN;
+  const identityKey = identityMode === 'native' ? 'ID' : 'TASK_ID';
+
   function visit(
     headings: Heading[],
     groupPath: string[],
     parentGroupStartLine: number | null,
-    targetGroups: OrgGroupStructure[]
+    targetGroups: OrgGroupStructure[],
+    parentPosition?: string,
+    parentId?: string
   ): void {
-    for (const heading of headings) {
-      const match = TASK_HEADING_PATTERN.exec(heading.title);
+    for (const [index, heading] of headings.entries()) {
+      const position = orgTaskPosition(parentPosition, index);
+      const match = taskPattern.exec(heading.title);
       if (!match) {
         const currentPath = [...groupPath, heading.title];
         const groupNode: OrgGroupStructure = {
           title: heading.title,
+          position,
           path: currentPath,
           level: heading.level,
           startLine: heading.index,
@@ -182,52 +255,29 @@ export function parseOrgTasksDocument(content: string, sourcePath: string): OrgT
           children: [],
         };
         targetGroups.push(groupNode);
-        visit(heading.children, currentPath, heading.index, groupNode.children);
+        visit(heading.children, currentPath, heading.index, groupNode.children, position);
         continue;
       }
 
       const taskEnd = clampEnd(heading.end);
-      const directEnd = clampEnd(heading.children[0]?.index ?? heading.end);
-      let start = heading.index + 1;
-      while (start < directEnd && /^\s*(?:(?:CLOSED|SCHEDULED|DEADLINE):.*)?$/.test(doc.lines[start])) {
-        start++;
-      }
-      const planningEndLine = start;
-      const properties = new Map<string, string>();
-      let propertyDrawer: OrgTaskStructure['propertyDrawer'];
-      if (start < directEnd && /^\s*:PROPERTIES:\s*$/i.test(doc.visible[start])) {
-        const drawerStart = start;
-        const propEntries: OrgPropertyEntry[] = [];
-        start++;
-        while (start < directEnd && !/^\s*:END:\s*$/i.test(doc.visible[start])) {
-          const property = /^\s*:([\w_-]+):[ \t]*(.*)$/.exec(doc.visible[start]);
-          if (property) {
-            const key = property[1].toUpperCase();
-            const value = property[2].trim();
-            properties.set(key, value);
-            propEntries.push({ key, value, line: start });
-          }
-          start++;
-        }
-        if (start === directEnd) {
-          throw new Error(`${sourcePath}:${heading.index + 1}: unclosed PROPERTIES drawer`);
-        }
-        propertyDrawer = { startLine: drawerStart, endLine: start, properties: propEntries };
-        start++;
-      }
-
-      const id = properties.get('TASK_ID');
+      const { start, directEnd, planningEndLine, properties, propertyDrawer } = readTaskBody(heading);
       const line = heading.index + 1;
-      if (!id) throw new Error(`${sourcePath}:${line}: ${match[1]} heading is missing TASK_ID`);
+      if (identityMode === 'native' && properties.has('TASK_ID')) {
+        throw new Error(`${sourcePath}:${line}: cannot mix ID and TASK_ID task modes`);
+      }
+      const id = properties.get(identityKey);
+      if (!id) throw new Error(`${sourcePath}:${line}: ${match[1]} heading is missing ${identityKey}`);
       const previous = taskById.get(id);
       if (previous) {
-        throw new Error(`${sourcePath}:${line}: duplicate TASK_ID ${id} (first defined at line ${previous.line})`);
+        throw new Error(`${sourcePath}:${line}: duplicate ${identityKey} ${id} (first defined at line ${previous.line})`);
       }
 
       const task: OrgTask = {
         id,
         title: match[2] ?? '',
-        state: match[1] === 'DONE' ? 'DONE' : 'TODO',
+        state: match[1] as OrgTaskState,
+        ...(identityMode === 'native' ? { position } : {}),
+        ...(parentId !== undefined ? { parentId } : {}),
         dependencies: [
           ...new Set(
             (properties.get('DEPENDS_ON') ?? '')
@@ -243,21 +293,26 @@ export function parseOrgTasksDocument(content: string, sourcePath: string): OrgT
       };
 
       const sections: OrgTaskSectionSpan[] = [];
+      const childTasks: Heading[] = [];
       let seenCriteriaLine: number | undefined;
       let seenEvidenceLine: number | undefined;
 
       for (const child of heading.children) {
         const childLine = child.index + 1;
-        const nestedTaskMatch = TASK_HEADING_PATTERN.exec(child.title);
+        const nestedTaskMatch = taskPattern.exec(child.title);
         if (nestedTaskMatch) {
+          if (identityMode === 'native') {
+            childTasks.push(child);
+            continue;
+          }
           throw new Error(
             `${sourcePath}:${childLine}: nested ${nestedTaskMatch[1]} heading inside task ${id} (line ${line}) is not allowed outside evidence sections`
           );
         }
 
         const kind = classifySection(child.title);
-        if (kind !== 'evidence') {
-          assertNoNestedTasks(child.children, sourcePath, id, line);
+        if (kind !== 'evidence' && !(identityMode === 'native' && child.title === ORG_TASK_HISTORICAL_EVIDENCE)) {
+          assertNoNestedTasks(child.children, sourcePath, id, line, taskPattern);
         }
 
         if (kind === 'criteria') {
@@ -276,6 +331,9 @@ export function parseOrgTasksDocument(content: string, sourcePath: string): OrgT
           }
           seenEvidenceLine = childLine;
           task.evidence = rawBody(child);
+        } else if (kind === 'cancellation') {
+          if (task.cancellation !== undefined) throw new Error(`${sourcePath}:${childLine}: duplicate Cancellation section in task ${id}`);
+          task.cancellation = rawBody(child);
         } else if (kind === 'description') {
           task.description = [task.description, rawBody(child).trim()].filter(Boolean).join('\n\n');
         } else {
@@ -311,6 +369,7 @@ export function parseOrgTasksDocument(content: string, sourcePath: string): OrgT
         sections,
         subheadings,
       });
+      visit(childTasks, groupPath, parentGroupStartLine, targetGroups, position, id);
     }
   }
 
@@ -318,6 +377,7 @@ export function parseOrgTasksDocument(content: string, sourcePath: string): OrgT
 
   return {
     sourcePath,
+    identityMode,
     hasBom,
     eol,
     trailingNewline,
@@ -330,6 +390,49 @@ export function parseOrgTasksDocument(content: string, sourcePath: string): OrgT
 
 export function readOrgTasks(content: string, sourcePath: string): OrgTask[] {
   return parseOrgTasksDocument(content, sourcePath).tasks.map((entry) => entry.task);
+}
+
+export function nextNativeOrgTask(tasks: readonly OrgTask[], verified: ReadonlySet<string>): OrgTaskNext {
+  const byId = new Map(tasks.map((task) => [task.id, task]));
+  const byParent = new Map<string | undefined, OrgTask[]>();
+  for (const task of tasks) {
+    const children = byParent.get(task.parentId) ?? [];
+    children.push(task);
+    byParent.set(task.parentId, children);
+  }
+  const ref = (task: OrgTask) => ({ taskId: task.position!, position: task.position, orgId: task.id });
+  function candidate(items: readonly OrgTask[]): OrgTask | undefined {
+    for (const task of items) {
+      if (task.state === 'CANCELLED') continue;
+      const child = candidate(byParent.get(task.id) ?? []);
+      if (child) return child;
+      if (task.state !== 'DONE') return task;
+    }
+    return undefined;
+  }
+  const task = candidate(byParent.get(undefined) ?? []) ?? tasks.find((item) =>
+    item.state !== 'CANCELLED' && item.dependencies.some((id) => byId.get(id)?.state === 'CANCELLED')
+  );
+  if (!task) return { state: tasks.length ? 'all_done' : 'empty' };
+  const incomplete = new Set<string>();
+  const unknown = new Set<string>();
+  for (let cursor: OrgTask | undefined = task; cursor; cursor = cursor.parentId ? byId.get(cursor.parentId) : undefined) {
+    for (const id of cursor.dependencies) {
+      const dep = byId.get(id);
+      if (!dep) unknown.add(`id:${id}`);
+      else if (!verified.has(id)) incomplete.add(`${dep.position} (id:${id}${dep.state === 'CANCELLED' ? ', CANCELLED' : ''})`);
+    }
+  }
+  if (incomplete.size || unknown.size) return { state: 'blocked', ...ref(task), incomplete: [...incomplete], unknown: [...unknown] };
+  const children = byParent.get(task.id) ?? [];
+  if (children.length && !task.criteria.trim() && children.every((child) => child.state === 'CANCELLED')) {
+    return { state: 'blocked', ...ref(task), incomplete: [], unknown: [], reason: 'All children are cancelled. Cancel the parent or revise the plan.' };
+  }
+  const invalidChild = children.find((child) => child.state === 'DONE' && !verified.has(child.id));
+  if (invalidChild) {
+    return { state: 'blocked', ...ref(task), incomplete: [], unknown: [], reason: `Child '${invalidChild.position}' (id:${invalidChild.id}) has not verified.` };
+  }
+  return { state: 'ready', ...ref(task), taskState: task.state };
 }
 
 export function nextOrgTask(tasks: readonly OrgTask[]): OrgTaskNext {

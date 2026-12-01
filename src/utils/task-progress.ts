@@ -4,7 +4,7 @@ import type { Artifact, SchemaYaml } from '../core/artifact-graph/index.js';
 import { resolveArtifactOutputPath, resolveArtifactOutputs, resolveSchema } from '../core/artifact-graph/index.js';
 import { resolveSchemaForChange } from './change-metadata.js';
 import { resolveSchemaArtifactFormat } from './change-utils.js';
-import { nextOrgTask, parseOrgTasksDocument, readOrgTasks } from '../core/parsers/org-tasks.js';
+import { nextNativeOrgTask, nextOrgTask, parseOrgTasksDocument } from '../core/parsers/org-tasks.js';
 import { evaluateOrgTasksReadiness } from '../core/org-task-evidence.js';
 
 /**
@@ -318,11 +318,21 @@ export async function readOrgTaskProgress(changeDir: string, projectRoot: string
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     return { sourcePath, missing: true } as const;
   }
-  const tasks = readOrgTasks(content, sourcePath);
+  const doc = parseOrgTasksDocument(content, sourcePath);
+  const tasks = doc.tasks.map(({ task }) => task);
+  const readiness = doc.identityMode === 'native' ? evaluateOrgTasksReadiness(doc) : undefined;
+  const next = readiness
+    ? nextNativeOrgTask(tasks, new Set(readiness.tasks.filter((entry) => entry.ready).map((entry) => entry.taskId)))
+    : nextOrgTask(tasks);
   return {
     sourcePath, missing: false, tasks,
-    total: tasks.length, completed: tasks.filter((task) => task.state === 'DONE').length,
-    next: nextOrgTask(tasks),
+    total: tasks.length,
+    completed: readiness?.closedCount ?? tasks.filter((task) => task.state === 'DONE').length,
+    ...(readiness ? { progress: {
+      doneCount: readiness.doneCount, verifiedDoneCount: readiness.verifiedDoneCount,
+      cancelledCount: readiness.cancelledCount, closedCount: readiness.closedCount,
+    } } : {}),
+    next,
   } as const;
 }
 

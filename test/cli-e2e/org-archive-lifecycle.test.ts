@@ -177,7 +177,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
       'utf-8'
     );
 
-    await runConfirmedTaskMutation(
+    const createdTask = await runConfirmedTaskMutation(
       [
         'task',
         'create',
@@ -193,12 +193,16 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
         'Implement session revocation endpoint and tests.',
         '--criteria',
         'Unit and CLI tests pass.',
-        '--group',
-        'Implementation',
       ],
       nestedCwd,
       env
     );
+
+    const selector = `id:${(createdTask.details as { orgId: string }).orgId}`;
+    const start = async () => {
+      const started = await runCLI(['task', 'start', selector, '--change', 'org-life', '--store', 'org-store'], { cwd: nestedCwd, env });
+      expect(started.exitCode, started.stdout + started.stderr).toBe(0);
+    };
 
     // Exercise status, instructions, list, and strict validate
     const statusRes = await runCLI(
@@ -237,6 +241,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
     expect(blockedJsonRes.exitCode).toBe(1);
     expect(JSON.parse(blockedJsonRes.stdout).status[0].code).toBe('archive_org_tasks_not_ready');
 
+    await start();
     // Add PASS evidence -> DONE -> reopen -> confirm ready/archive blocked -> refresh -> DONE
     expect(
       (
@@ -244,7 +249,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
           [
             'task',
             'evidence',
-            '1.1',
+            selector,
             '--change',
             'org-life',
             '--store',
@@ -264,7 +269,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
     expect(
       (
         await runCLI(
-          ['task', 'done', '1.1', '--change', 'org-life', '--store', 'org-store', '--json'],
+          ['task', 'done', selector, '--change', 'org-life', '--store', 'org-store', '--json'],
           { cwd: nestedCwd, env }
         )
       ).exitCode
@@ -277,7 +282,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
           [
             'task',
             'reopen',
-            '1.1',
+            selector,
             '--change',
             'org-life',
             '--store',
@@ -302,7 +307,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
       [
         'task',
         'edit',
-        '1.1',
+        selector,
         '--change',
         'org-life',
         '--store',
@@ -314,13 +319,14 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
       env
     );
 
+    await start();
     expect(
       (
         await runCLI(
           [
             'task',
             'evidence',
-            '1.1',
+            selector,
             '--change',
             'org-life',
             '--store',
@@ -340,7 +346,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
     expect(
       (
         await runCLI(
-          ['task', 'done', '1.1', '--change', 'org-life', '--store', 'org-store', '--json'],
+          ['task', 'done', selector, '--change', 'org-life', '--store', 'org-store', '--json'],
           { cwd: nestedCwd, env }
         )
       ).exitCode
@@ -559,6 +565,40 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
     });
     expect(retired.exitCode, retired.stdout + retired.stderr).toBe(0);
     await expect(fs.stat(legacyMain)).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('uses the same cancellation dependency gate for readiness and default archive', async () => {
+    const env = isolatedEnv(path.join(tempRoot, 'home'));
+    const openSpecDir = path.join(tempRoot, 'openspec');
+    const changeDir = path.join(openSpecDir, 'changes', 'cancel-gate');
+    await fs.mkdir(changeDir, { recursive: true });
+    await fs.writeFile(path.join(openSpecDir, 'config.yaml'), 'schema: spec-driven-org\n');
+    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\nskip_specs: true\n');
+    await fs.writeFile(path.join(changeDir, 'proposal.org'), '* Why\nExercise cancellation and dependency readiness.\n* What Changes\nNo spec changes in this fixture.\n');
+    const tasksPath = path.join(changeDir, 'tasks.org');
+    await fs.writeFile(tasksPath, [
+      '* TODO Optional', ':PROPERTIES:', ':ID: optional', ':END:',
+      '* TODO Dependent', ':PROPERTIES:', ':ID: dependent', ':DEPENDS_ON: optional', ':END:', '',
+    ].join('\n'));
+    const run = (args: string[]) => runCLI(args, { cwd: tempRoot, env });
+    const cancel = (id: string) => run(['task', 'cancel', `id:${id}`, '--change', 'cancel-gate', '--reason', 'No longer needed']);
+    expect((await cancel('optional')).exitCode).toBe(0);
+    const readyArgs = ['task', 'ready', '--change', 'cancel-gate', '--json'];
+    const archiveArgs = ['archive', 'cancel-gate', '--yes', '--json'];
+    const blocked = await run(readyArgs);
+    expect(blocked.exitCode).toBe(1);
+    expect(JSON.parse(blocked.stdout).issues).toContainEqual(expect.objectContaining({ code: 'unsatisfied_dependency', taskId: 'dependent', dependencies: ['optional'] }));
+    const failedArchive = await run(archiveArgs);
+    expect(failedArchive.exitCode).toBe(1);
+    expect(failedArchive.stdout + failedArchive.stderr).toContain('not archive-ready');
+    expect(await fs.stat(tasksPath)).toBeTruthy();
+    expect((await cancel('dependent')).exitCode).toBe(0);
+    const ready = await run(readyArgs);
+    expect(ready.exitCode, ready.stderr + ready.stdout).toBe(0);
+    expect(JSON.parse(ready.stdout)).toMatchObject({ ready: true, total: 2, verifiedDoneCount: 0 });
+    const archive = await run(archiveArgs);
+    expect(archive.exitCode, archive.stdout + archive.stderr).toBe(0);
+    await expect(fs.stat(tasksPath)).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
   it('preserves standard Markdown spec-driven archive behavior without regression', async () => {

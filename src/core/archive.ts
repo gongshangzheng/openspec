@@ -1688,7 +1688,7 @@ export class ArchiveCommand {
         if (readiness.ready) {
           if (!json) {
             console.log(
-              `Task status: ✓ Complete (${readiness.verifiedDoneCount}/${readiness.total} verified DONE)`
+              `Task status: ✓ Complete (${readiness.verifiedDoneCount}/${readiness.total} verified DONE${readiness.cancelledCount ? `; ${readiness.cancelledCount} cancelled` : ''})`
             );
           }
         } else if (!skipValidation) {

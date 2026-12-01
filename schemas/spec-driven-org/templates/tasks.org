@@ -1,12 +1,24 @@
 #+TITLE: Tasks
 #+STARTUP: num
+#+TODO: TODO DOING | DONE CANCELLED
 
-* TODO Example task
+* Deployment
+** TODO Example deployment task
 :PROPERTIES:
-:TASK_ID: 1.1
+:ID: 5bd76401-7c18-4bca-a555-5cee338ef6ad
 :END:
-** 描述
+*** Description
 Describe the work here.
 
-** 验收标准
+*** Acceptance Criteria
 State what observable result demonstrates completion.
+
+*** TODO Verify deployment prerequisites
+:PROPERTIES:
+:ID: e920642f-0723-42e1-84ad-981b73c9d99e
+:END:
+**** Description
+Describe the prerequisite check.
+
+**** Acceptance Criteria
+State what demonstrates that the prerequisite check passes.

@@ -160,7 +160,13 @@ function supportsPreviewFlags(operation: OrgTaskMutation['type']): boolean {
     operation === 'remove' ||
     operation === 'reorder' ||
     operation === 'move' ||
-    operation === 'split'
+    operation === 'split' ||
+    operation === 'start' ||
+    operation === 'cancel' ||
+    operation === 'migrate-ids' ||
+    operation === 'evidence' ||
+    operation === 'done' ||
+    operation === 'reopen'
   );
 }
 
@@ -214,6 +220,8 @@ export function buildOrgTaskMutationArgs(
       break;
     case 'split':
       args.push('split', mutation.taskId);
+      if (mutation.mode !== undefined) args.push('--mode', mutation.mode);
+      for (const redirect of mutation.redirects ?? []) args.push('--redirect', `${redirect.taskId}=${redirect.partIds.join(',')}`);
       for (const part of mutation.parts) {
         args.push('--into', JSON.stringify(part));
       }
@@ -222,6 +230,18 @@ export function buildOrgTaskMutationArgs(
       args.push('evidence', mutation.taskId, '--result', mutation.result, '--body', mutation.body);
       if (mutation.summary !== undefined) args.push('--summary', mutation.summary);
       if (mutation.recordedAt !== undefined) args.push('--recorded-at', mutation.recordedAt);
+      break;
+    case 'start':
+      args.push('start', mutation.taskId);
+      break;
+    case 'start-next':
+      args.push('next', '--start');
+      break;
+    case 'cancel':
+      args.push('cancel', mutation.taskId, '--reason', mutation.reason);
+      break;
+    case 'migrate-ids':
+      args.push('migrate-ids');
       break;
     case 'done':
       args.push('done', mutation.taskId);

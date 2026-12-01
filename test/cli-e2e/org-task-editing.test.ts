@@ -49,8 +49,12 @@ it('completes the cross-platform Org task editing journey from nested cwd and --
     ).change;
     const templates = await runJson(['templates', '--schema', 'spec-driven-org'], root);
     const templateContent = await fs.readFile(templates.tasks.path, 'utf-8');
-    expect(templateContent).toContain('** 描述');
-    expect(templateContent).toContain('** 验收标准');
+    expect(templateContent).toMatch(/^#\+TODO: TODO DOING \| DONE CANCELLED\r?$/m);
+    expect(templateContent).toMatch(/^\* Deployment\r?\n\*\* TODO /m);
+    expect(templateContent).toMatch(/^:ID: [a-f0-9-]{36}\r?$/m);
+    expect(templateContent).not.toContain(':TASK_ID:');
+    expect(templateContent).toMatch(/^\*\*\* Description\r?$/m);
+    expect(templateContent).toMatch(/^\*\*\* Acceptance Criteria\r?$/m);
 
     // Write CRLF + UTF-8 BOM fixture scaffolded from template conventions.
     const orgTasksPath = path.join(orgChange.path, 'tasks.org');
@@ -258,7 +262,7 @@ it('completes the cross-platform Org task editing journey from nested cwd and --
         '--title',
         'Store task',
         '--depends-on',
-        '1.1',
+        'id:5bd76401-7c18-4bca-a555-5cee338ef6ad',
         '--store',
         'orgstore',
       ],
@@ -267,7 +271,8 @@ it('completes the cross-platform Org task editing journey from nested cwd and --
     const storeList = (
       await runJson(['task', 'list', '--change', 'remote-org', '--store', 'orgstore'], outsideCwd)
     ).tasks;
-    expect(storeList.map((t: { id: string }) => t.id)).toEqual(['1.1', '1.2']);
+    expect(storeList.map((t: { position: string }) => t.position)).toEqual(['1.1', '1.1.1', '1.2']);
+    expect(await fs.readFile(storeTasksPath, 'utf-8')).toMatch(/^\*\* TODO Store task\r?$/m);
   } finally {
     await fs.rm(root, { recursive: true, force: true });
     await fs.rm(outsideCwd, { recursive: true, force: true });

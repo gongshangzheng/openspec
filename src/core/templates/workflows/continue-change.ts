@@ -136,7 +136,7 @@ If the \`instruction\` field directs you to use a specific skill or command to c
 - If context is unclear, ask the user before creating
 - Verify the artifact file exists after writing before marking progress
 - Use the schema's artifact sequence, don't assume specific artifact names
-- For native Org schemas (\`spec-driven-org\` or custom \`.org\` forks), follow schema-resolved \`.org\` artifact paths (\`proposal.org\`, \`spec.org\`, \`design.org\`, \`tasks.org\`), manage tracked tasks via \`openspec task\` (such as \`openspec task create\`), and never create \`tasks.md\`
+- For native Org schemas (\`spec-driven-org\` or custom \`.org\` forks), follow schema-resolved \`.org\` artifact paths (\`proposal.org\`, \`spec.org\`, \`design.org\`, \`tasks.org\`), manage tracked tasks via \`openspec task\` (such as \`openspec task create\`). For new native lists, write plain group headings first and use \`openspec task check-id <position>\` before creating at the next position; the CLI assigns Org IDs. Never create \`tasks.md\`
 - **IMPORTANT**: \`context\` and \`rules\` are constraints for YOU, not content for the file
   - Do NOT copy \`<context>\`, \`<rules>\`, \`<project_context>\` blocks into the artifact
   - These guide what you write, but should never appear in the output`,
@@ -263,7 +263,7 @@ If the \`instruction\` field directs you to use a specific skill or command to c
 - If context is unclear, ask the user before creating
 - Verify the artifact file exists after writing before marking progress
 - Use the schema's artifact sequence, don't assume specific artifact names
-- For native Org schemas (\`spec-driven-org\` or custom \`.org\` forks), follow schema-resolved \`.org\` artifact paths (\`proposal.org\`, \`spec.org\`, \`design.org\`, \`tasks.org\`), manage tracked tasks via \`openspec task\` (such as \`openspec task create\`), and never create \`tasks.md\`
+- For native Org schemas (\`spec-driven-org\` or custom \`.org\` forks), follow schema-resolved \`.org\` artifact paths (\`proposal.org\`, \`spec.org\`, \`design.org\`, \`tasks.org\`), manage tracked tasks via \`openspec task\` (such as \`openspec task create\`). For new native lists, write plain group headings first and use \`openspec task check-id <position>\` before creating at the next position; the CLI assigns Org IDs. Never create \`tasks.md\`
 - **IMPORTANT**: \`context\` and \`rules\` are constraints for YOU, not content for the file
   - Do NOT copy \`<context>\`, \`<rules>\`, \`<project_context>\` blocks into the artifact
   - These guide what you write, but should never appear in the output`

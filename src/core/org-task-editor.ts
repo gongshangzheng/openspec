@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 import {
@@ -9,9 +9,14 @@ import {
   type FileLockErrorKind,
 } from './file-state.js';
 import {
+  ORG_TASK_CANCELLATION,
+  ORG_TASK_HISTORICAL_EVIDENCE,
+  isReservedOrgTaskSectionTitle,
+  nextNativeOrgTask,
   parseOrgTasksDocument,
   type OrgGroupStructure,
   type OrgLine,
+  type OrgTaskState,
   type OrgTaskStructure,
   type OrgTasksDocument,
 } from './parsers/org-tasks.js';
@@ -22,6 +27,7 @@ import {
   type OrgTaskEvidenceResult,
   type OrgTaskWritableEvidenceResult,
 } from './org-task-evidence.js';
+import { checkOrgTaskPosition, indexOrgTasks } from './org-task-identity.js';
 import type { StoreDiagnostic } from './store/errors.js';
 
 export class OrgTaskEditError extends Error {
@@ -102,6 +108,8 @@ export interface SplitOrgTaskMutation {
   type: 'split';
   taskId: string;
   parts: SplitOrgTaskPart[];
+  mode?: 'children' | 'siblings';
+  redirects?: Array<{ taskId: string; partIds: string[] }>;
 }
 
 export interface RecordOrgTaskEvidenceMutation {
@@ -134,7 +142,11 @@ export type OrgTaskMutation =
   | SplitOrgTaskMutation
   | RecordOrgTaskEvidenceMutation
   | MarkOrgTaskDoneMutation
-  | ReopenOrgTaskMutation;
+  | ReopenOrgTaskMutation
+  | { type: 'migrate-ids' }
+  | { type: 'start'; taskId: string }
+  | { type: 'start-next' }
+  | { type: 'cancel'; taskId: string; reason: string; recordedAt?: string };
 
 export interface OrgTaskMutationPlan {
   operation: OrgTaskMutation['type'];
@@ -156,21 +168,14 @@ export interface OrgTaskMutationResult extends OrgTaskMutationPlan {
   applied: boolean;
 }
 
-const RESERVED_SECTION_TITLES = new Set([
-  '描述',
-  'Description',
-  '验收标准',
-  'Acceptance Criteria',
-  '验收结果',
-  'Evidence',
-]);
-
 export function isStructuralOrgMutation(operation: OrgTaskMutation['type']): boolean {
   return (
     operation !== 'edit' &&
     operation !== 'evidence' &&
     operation !== 'done' &&
-    operation !== 'reopen'
+    operation !== 'reopen' &&
+    operation !== 'start' &&
+    operation !== 'start-next'
   );
 }
 
@@ -199,6 +204,9 @@ function normalizeIds(ids: string[] | undefined): string[] | undefined {
 
 function normalizeMutation(mutation: OrgTaskMutation): OrgTaskMutation {
   switch (mutation.type) {
+    case 'migrate-ids':
+    case 'start-next':
+      return mutation;
     case 'create':
       return {
         type: 'create',
@@ -252,6 +260,8 @@ function normalizeMutation(mutation: OrgTaskMutation): OrgTaskMutation {
       return {
         type: 'split',
         taskId: mutation.taskId.trim(),
+        ...(mutation.mode === undefined ? {} : { mode: mutation.mode }),
+        ...(mutation.redirects === undefined ? {} : { redirects: mutation.redirects }),
         parts: mutation.parts.map((part) => ({
           id: part.id.trim(),
           title: part.title.trim(),
@@ -272,6 +282,10 @@ function normalizeMutation(mutation: OrgTaskMutation): OrgTaskMutation {
             ? mutation.recordedAt.trim()
             : new Date().toISOString(),
       };
+    case 'start':
+      return { type: 'start', taskId: mutation.taskId.trim() };
+    case 'cancel':
+      return { type: 'cancel', taskId: mutation.taskId.trim(), reason: mutation.reason.trim(), recordedAt: mutation.recordedAt ?? new Date().toISOString() };
     case 'done':
       return {
         type: 'done',
@@ -467,7 +481,7 @@ function resolvePlacement(
     targetLevel = 1;
   }
 
-  if (anchorTask && explicitGroup && anchorTask.parentGroupStartLine !== targetParentGroupStartLine) {
+  if (anchorTask && explicitGroup && (anchorTask.parentGroupStartLine !== targetParentGroupStartLine || anchorTask.task.parentId !== undefined)) {
     throw new OrgTaskEditError(
       `Anchor task '${anchorTask.task.id}' belongs to group '${anchorTask.groupPath.join('/') || '/'}', not '${targetGroupLabel}'.`,
       'anchor_group_mismatch'
@@ -496,6 +510,7 @@ function buildTaskLines(
     criteria?: string;
     dependsOn?: string[];
     evidenceLines?: OrgLine[];
+    native?: boolean;
   }
 ): OrgLine[] {
   const stars = '*'.repeat(level);
@@ -503,15 +518,15 @@ function buildTaskLines(
   const lines: OrgLine[] = [
     makeLine(`${stars} TODO ${task.title}`, eol),
     makeLine(':PROPERTIES:', eol),
-    makeLine(`:TASK_ID: ${task.id}`, eol),
+    makeLine(`:${task.native ? 'ID' : 'TASK_ID'}: ${task.id}`, eol),
   ];
   if (task.dependsOn && task.dependsOn.length > 0) {
     lines.push(makeLine(`:DEPENDS_ON: ${task.dependsOn.join(', ')}`, eol));
   }
   lines.push(makeLine(':END:', eol));
-  lines.push(makeLine(`${subStars} 描述`, eol));
+  lines.push(makeLine(`${subStars} Description`, eol));
   lines.push(...textToLines(task.description ?? '', eol));
-  lines.push(makeLine(`${subStars} 验收标准`, eol));
+  lines.push(makeLine(`${subStars} Acceptance Criteria`, eol));
   lines.push(...textToLines(task.criteria ?? '', eol));
   if (task.evidenceLines && task.evidenceLines.length > 0) {
     lines.push(...task.evidenceLines);
@@ -843,7 +858,7 @@ function applyEdit(
   if (mutation.custom) {
     for (const section of mutation.custom) {
       validateSingleLineTitle(section.title, 'custom section title');
-      if (RESERVED_SECTION_TITLES.has(section.title)) {
+      if (isReservedOrgTaskSectionTitle(section.title)) {
         throw new OrgTaskEditError(
           `Section '${section.title}' is a reserved task section and cannot be modified via --custom.`,
           'reserved_section_title'
@@ -935,7 +950,7 @@ function applyEdit(
         const subStars = '*'.repeat(target.level + 1);
         const insertAt = current.sections[0]?.startLine ?? slice.length - trailingBlankLinesCount(slice, 0, slice.length);
         slice = replaceLineSpan(slice, insertAt, insertAt, [
-          makeLine(`${subStars} 描述`, doc.eol),
+          makeLine(`${subStars} Description`, doc.eol),
           ...newBodyLines,
         ]);
       }
@@ -968,7 +983,7 @@ function applyEdit(
       const insertAt =
         evidenceOrCustom?.startLine ?? slice.length - trailingBlankLinesCount(slice, 0, slice.length);
       slice = replaceLineSpan(slice, insertAt, insertAt, [
-        makeLine(`${subStars} 验收标准`, doc.eol),
+        makeLine(`${subStars} Acceptance Criteria`, doc.eol),
         ...newBodyLines,
       ]);
     }
@@ -1027,24 +1042,33 @@ function applyRemove(
   mutation: RemoveOrgTaskMutation
 ): { nextLines: OrgLine[]; summary: string; details: Record<string, unknown> } {
   const target = findTask(doc, mutation.taskId);
+  const subtree = doc.tasks.filter((entry) => entry.startLine >= target.startLine && entry.startLine < target.endLine);
+  const subtreeIds = new Set(subtree.map(({ task }) => task.id));
   if (target.task.state === 'DONE') {
     throw new OrgTaskEditError(
       `Cannot remove task '${target.task.id}': completed (DONE) tasks are protected from removal.`,
       'cannot_remove_done'
     );
   }
-  if (target.task.evidence !== undefined) {
+  const nonPending = subtree.find(({ task }) => task.state !== 'TODO');
+  if (nonPending) {
     throw new OrgTaskEditError(
-      `Cannot remove task '${target.task.id}': tasks with existing 验收结果/Evidence are protected from removal.`,
+      `Cannot remove task '${target.task.id}': '${nonPending.task.id}' is ${nonPending.task.state}.`,
+      'cannot_remove_started'
+    );
+  }
+  if (subtree.some(({ task }) => task.evidence !== undefined)) {
+    throw new OrgTaskEditError(
+      `Cannot remove task '${target.task.id}': tasks with existing Evidence are protected from removal.`,
       'cannot_remove_with_evidence'
     );
   }
   const referrers = doc.tasks
-    .filter((entry) => entry.task.id !== target.task.id && entry.task.dependencies.includes(target.task.id))
+    .filter(({ task }) => !subtreeIds.has(task.id) && task.dependencies.some((id) => subtreeIds.has(id)))
     .map((entry) => entry.task.id);
   if (referrers.length > 0) {
     throw new OrgTaskEditError(
-      `Cannot remove task '${target.task.id}' because it is referenced in DEPENDS_ON by: ${referrers.join(', ')}.`,
+      `Cannot remove task '${target.task.id}' because it or a descendant is referenced in DEPENDS_ON by: ${referrers.join(', ')}.`,
       'cannot_remove_referenced',
       { fix: `Update DEPENDS_ON on ${referrers.join(', ')} before removing '${target.task.id}'.` }
     );
@@ -1059,6 +1083,9 @@ function applyRemove(
       taskId: target.task.id,
       group: groupLabel,
       line: target.task.line,
+      ...(doc.identityMode === 'native' ? {
+        removed: subtree.map(({ task }) => ({ orgId: task.id, position: task.position })),
+      } : {}),
     },
   };
 }
@@ -1086,9 +1113,10 @@ function applyReorder(
 
   const requestedTasks = mutation.taskIds.map((id) => findTask(doc, id));
   const groupKey = requestedTasks[0].parentGroupStartLine;
+  const parentId = requestedTasks[0].task.parentId;
   const groupLabel = requestedTasks[0].groupPath.length ? requestedTasks[0].groupPath.join('/') : '/';
   for (const entry of requestedTasks.slice(1)) {
-    if (entry.parentGroupStartLine !== groupKey) {
+    if (entry.parentGroupStartLine !== groupKey || entry.task.parentId !== parentId) {
       const otherLabel = entry.groupPath.length ? entry.groupPath.join('/') : '/';
       throw new OrgTaskEditError(
         `All reordered tasks must share the same direct parent group ('${requestedTasks[0].task.id}' is in '${groupLabel}', but '${entry.task.id}' is in '${otherLabel}').`,
@@ -1099,7 +1127,7 @@ function applyReorder(
   }
 
   const beforeGroupOrder = doc.tasks
-    .filter((entry) => entry.parentGroupStartLine === groupKey)
+    .filter((entry) => entry.parentGroupStartLine === groupKey && entry.task.parentId === parentId)
     .map((entry) => entry.task.id);
 
   // Slots in current document order; unselected sibling tasks remain untouched.
@@ -1172,6 +1200,16 @@ function applyMove(
   }
 
   const placement = resolvePlacement(doc, mutation);
+  const anchor = anchorId ? findTask(doc, anchorId) : undefined;
+  if (anchor && anchor.startLine > sourceTask.startLine && anchor.startLine < sourceTask.endLine) {
+    throw new OrgTaskEditError('A task cannot be moved relative to its own descendant.', 'descendant_anchor');
+  }
+  if (anchor?.task.parentId) {
+    const parent = findTask(doc, anchor.task.parentId);
+    if (parent.task.state === 'DONE' || parent.task.state === 'CANCELLED') {
+      throw new OrgTaskEditError('Cannot move a task into a closed parent task.', 'parent_closed');
+    }
+  }
   const shiftedSlice = shiftTaskSliceStarLevels(doc, sourceTask, placement.targetLevel);
   const removedCount = sourceTask.endLine - sourceTask.startLine;
   const withoutSource = replaceLineSpan(doc.lines, sourceTask.startLine, sourceTask.endLine, []);
@@ -1195,10 +1233,90 @@ function applyMove(
   };
 }
 
+function applyNativeSplit(doc: OrgTasksDocument, mutation: SplitOrgTaskMutation, seed: string) {
+  const source = findTask(doc, mutation.taskId);
+  if (mutation.mode !== 'children' && mutation.mode !== 'siblings') {
+    throw new OrgTaskEditError('Native split requires --mode children or --mode siblings.', 'split_mode_required');
+  }
+  if (source.task.state === 'DONE' || source.task.state === 'CANCELLED' || doc.tasks.some(({ task }) => task.parentId === source.task.id)) {
+    throw new OrgTaskEditError('Only a TODO or DOING leaf task can be split.', 'cannot_split_task');
+  }
+  if (mutation.parts.length < 2) throw new OrgTaskEditError('Split requires at least two new tasks.', 'insufficient_split_parts');
+  const idByPart = new Map<string, string>();
+  const replacement: OrgLine[] = [];
+  for (const [index, part] of mutation.parts.entries()) {
+    validateTaskIdValue(part.id, 'split part label');
+    validateSingleLineTitle(part.title);
+    if (!part.criteria?.trim()) throw new OrgTaskEditError('Each new task requires acceptance criteria.', 'missing_criteria');
+    if (idByPart.has(part.id)) throw new OrgTaskEditError(`Duplicate split part label '${part.id}'.`, 'duplicate_task_id');
+    const id = previewOrgId(seed, index);
+    idByPart.set(part.id, id);
+    replacement.push(...buildTaskLines(source.level + (mutation.mode === 'children' ? 1 : 0), doc.eol, {
+      ...part, id, native: true,
+    }));
+  }
+  if (mutation.mode === 'children') {
+    if (mutation.redirects?.length) throw new OrgTaskEditError('Child split retains downstream references to the parent.', 'unexpected_split_redirect');
+    return {
+      nextLines: replaceLineSpan(doc.lines, source.endLine, source.endLine, replacement),
+      summary: `Split '${source.task.id}' into child tasks`,
+      details: { taskId: source.task.id, newTaskIds: [...idByPart.values()] },
+    };
+  }
+  const downstream = doc.tasks.filter(({ task }) => task.dependencies.includes(source.task.id));
+  const redirects = new Map<string, string[]>();
+  for (const { taskId, partIds } of mutation.redirects ?? []) {
+    if (redirects.has(taskId) || !downstream.some(({ task }) => task.id === taskId) || !partIds.length) {
+      throw new OrgTaskEditError(`Invalid split redirect for '${taskId}'.`, 'invalid_split_redirect');
+    }
+    redirects.set(taskId, partIds.map((label) => {
+      const orgId = idByPart.get(label);
+      if (!orgId) throw new OrgTaskEditError(`Unknown split part '${label}'.`, 'invalid_split_redirect');
+      return orgId;
+    }));
+  }
+  for (const { task } of downstream) {
+    if (!redirects.has(task.id)) throw new OrgTaskEditError(`Specify replacement dependencies for '${task.id}' with --redirect.`, 'split_redirect_required');
+  }
+  const history = source.sections.filter((section) => section.kind === 'evidence' || section.title === ORG_TASK_HISTORICAL_EVIDENCE);
+  const siblings = mutation.parts.flatMap((part, index) => {
+    const lines = buildTaskLines(source.level, doc.eol, {
+      ...part,
+      id: idByPart.get(part.id)!,
+      dependsOn: [...new Set([...source.task.dependencies, ...(part.dependsOn ?? [])])],
+      native: true,
+    });
+    if (index === 0 && history.length) {
+      lines.push(makeLine(`${'*'.repeat(source.level + 1)} ${ORG_TASK_HISTORICAL_EVIDENCE}`, doc.eol));
+      lines.push(makeLine(`Source task: id:${source.task.id}`, doc.eol));
+      for (const section of history) lines.push(...doc.lines.slice(section.contentStartLine, section.endLine));
+    }
+    return lines;
+  });
+  let nextLines = doc.lines.slice();
+  for (const target of [...downstream].reverse()) {
+    const dependsOn = target.task.dependencies.flatMap((id) => id === source.task.id ? redirects.get(target.task.id)! : [id]);
+    nextLines = updateDependsOnInLines(nextLines, target, [...new Set(dependsOn)], doc.eol);
+  }
+  nextLines = replaceLineSpan(nextLines, source.startLine, source.endLine, siblings);
+  return {
+    nextLines,
+    summary: `Replaced '${source.task.id}' with sibling tasks`,
+    details: {
+      taskId: source.task.id,
+      newTaskIds: [...idByPart.values()],
+      redirects: [...redirects].map(([orgId, dependsOn]) => ({ orgId, dependsOn })),
+    },
+  };
+}
+
 function applySplit(
   doc: OrgTasksDocument,
   mutation: SplitOrgTaskMutation
 ): { nextLines: OrgLine[]; summary: string; details: Record<string, unknown> } {
+  if (mutation.mode !== undefined || mutation.redirects !== undefined) {
+    throw new OrgTaskEditError('Migrate legacy task IDs before using native split modes.', 'legacy_task_ids');
+  }
   const sourceTask = findTask(doc, mutation.taskId);
   if (sourceTask.task.state === 'DONE') {
     throw new OrgTaskEditError(
@@ -1405,16 +1523,16 @@ function appendEvidenceLinesToTask(
 
   const trailingBlanks = trailingBlankLinesCount(lines, target.startLine, target.endLine);
   const insertAt = target.endLine - trailingBlanks;
-  const headingLine = makeLine(`${'*'.repeat(target.level + 1)} 验收结果`, recordOptions.eol);
+  const headingLine = makeLine(`${'*'.repeat(target.level + 1)} Evidence`, recordOptions.eol);
   return replaceLineSpan(lines, insertAt, insertAt, [headingLine, ...recordLines]);
 }
 
 function setTaskHeadingState(
   line: OrgLine,
-  nextState: 'TODO' | 'DONE',
+  nextState: OrgTaskState,
   eol: '\r\n' | '\n'
 ): OrgLine {
-  const updated = line.text.replace(/^(\*+[ \t]+)(?:TODO|DONE)(?=[ \t]|$)/, `$1${nextState}`);
+  const updated = line.text.replace(/^(\*+[ \t]+)(?:TODO|DOING|DONE|CANCELLED)(?=[ \t]|$)/, `$1${nextState}`);
   return makeLine(updated, line.eol || eol);
 }
 
@@ -1470,15 +1588,83 @@ function applyEvidence(
   };
 }
 
+const TASK_START_GUIDANCE = {
+  code: 'review_task_granularity',
+  message: 'Before implementation, check for independent outcomes, unclear acceptance criteria, or missing inputs. If splitting is needed, propose children when the parent remains one deliverable, or sibling replacements otherwise. Explain criteria and dependencies and obtain approval before splitting. For an existing parent, work through its children before overall acceptance.',
+};
+
+function applyStart(doc: OrgTasksDocument, taskId: string) {
+  if (doc.identityMode !== 'native') {
+    throw new OrgTaskEditError('Migrate the legacy task list before starting tasks.', 'legacy_task_ids');
+  }
+  const target = findTask(doc, taskId);
+  const { task } = target;
+  if (task.state === 'DONE' || task.state === 'CANCELLED') {
+    throw new OrgTaskEditError(`Task '${taskId}' is already ${task.state}.`, 'task_closed');
+  }
+  const evaluation = evaluateOrgTasksReadiness(doc);
+  const byId = new Map(evaluation.tasks.map((entry) => [entry.taskId, entry]));
+  const blocking = new Set<string>();
+  for (let cursor = target; ; cursor = findTask(doc, cursor.task.parentId!)) {
+    for (const dep of cursor.task.dependencies) if (!byId.get(dep)?.ready) blocking.add(dep);
+    if (!cursor.task.parentId) break;
+  }
+  if (blocking.size) throw new OrgTaskEditError(`Task '${taskId}' has unfinished prerequisites: ${[...blocking].join(', ')}.`, 'unsatisfied_dependency');
+  const baseDetails = { taskId, orgId: taskId, position: task.position, state: 'DOING' };
+  if (task.state === 'DOING') {
+    return { nextLines: doc.lines, changed: false, summary: `Continue task '${taskId}'`, details: baseDetails };
+  }
+  const nextLines = doc.lines.slice();
+  nextLines[target.headingLine] = setTaskHeadingState(nextLines[target.headingLine], 'DOING', doc.eol);
+  return { nextLines, changed: true, summary: `Started task '${taskId}'`, details: { ...baseDetails, guidance: TASK_START_GUIDANCE } };
+}
+
+function applyStartNext(doc: OrgTasksDocument) {
+  if (doc.identityMode !== 'native' && doc.tasks.length) {
+    throw new OrgTaskEditError('Migrate the legacy task list before starting tasks.', 'legacy_task_ids');
+  }
+  const readiness = evaluateOrgTasksReadiness(doc);
+  const next = nextNativeOrgTask(doc.tasks.map(({ task }) => task), new Set(readiness.tasks.filter((entry) => entry.ready).map((entry) => entry.taskId)));
+  if (next.state !== 'ready') {
+    return { nextLines: doc.lines, changed: false, summary: 'No Org task started', details: { next } };
+  }
+  const started = applyStart(doc, next.orgId!);
+  return { ...started, details: { ...started.details, next: { ...next, taskState: 'DOING' } } };
+}
+
+function summarizeNativeAncestors(lines: OrgLine[], doc: OrgTasksDocument, task: OrgTaskStructure) {
+  const summarized: string[] = [];
+  let parentId = task.task.parentId;
+  while (parentId) {
+    const updated = parseOrgTasksDocument(serializeDocument(lines, { ...doc, wasEmpty: false }), doc.sourcePath);
+    const parent = findTask(updated, parentId);
+    const evaluation = evaluateOrgTasksReadiness(updated).tasks.find((entry) => entry.taskId === parentId)!;
+    if ((parent.task.state !== 'TODO' && parent.task.state !== 'DOING') || !evaluation.canSummarize) break;
+    lines[parent.headingLine] = setTaskHeadingState(lines[parent.headingLine], 'DONE', doc.eol);
+    summarized.push(parentId);
+    parentId = parent.task.parentId;
+  }
+  return summarized;
+}
+
 function applyDone(
   doc: OrgTasksDocument,
   mutation: MarkOrgTaskDoneMutation
 ): { nextLines: OrgLine[]; summary: string; changed: boolean; details: Record<string, unknown> } {
   const target = findTask(doc, mutation.taskId);
+  if (doc.identityMode === 'native' && target.task.state !== 'DOING' && target.task.state !== 'DONE') {
+    throw new OrgTaskEditError(
+      `Task '${target.task.id}' must be DOING before it can be marked DONE.`,
+      'task_not_doing'
+    );
+  }
   const readiness = evaluateOrgTasksReadiness(doc);
   const evaluation = readiness.tasks.find((entry) => entry.taskId === target.task.id)!;
 
-  if (evaluation.criteriaSha256 === null) {
+  if (evaluation.unfinishedChildren?.length || (evaluation.criteriaSha256 === null && evaluation.canSummarize === false)) {
+    throw new OrgTaskEditError(`Task '${target.task.id}' cannot be completed from its child tasks.`, 'unfinished_children');
+  }
+  if (evaluation.criteriaSha256 === null && !evaluation.canSummarize) {
     throw new OrgTaskEditError(
       `Task '${target.task.id}' cannot be marked DONE without acceptance criteria.`,
       'missing_criteria',
@@ -1486,7 +1672,7 @@ function applyDone(
     );
   }
 
-  if (!evaluation.validPass) {
+  if (!evaluation.validPass && !evaluation.canSummarize) {
     if (evaluation.status === 'stale_evidence') {
       throw new OrgTaskEditError(
         `Task '${target.task.id}' cannot be marked DONE: existing pass evidence is stale because acceptance criteria changed (current SHA-256: ${evaluation.criteriaSha256}).`,
@@ -1537,6 +1723,7 @@ function applyDone(
     doc.eol
   );
 
+  const summarized = doc.identityMode === 'native' ? summarizeNativeAncestors(nextLines, doc, target) : [];
   return {
     nextLines,
     changed: true,
@@ -1546,6 +1733,61 @@ function applyDone(
       state: 'DONE',
       alreadyDone: false,
       criteriaSha256: evaluation.criteriaSha256,
+      ...(summarized.length ? { summarized } : {}),
+    },
+  };
+}
+
+function isDatedMutation(mutation: OrgTaskMutation): mutation is Extract<OrgTaskMutation, { type: 'evidence' | 'reopen' | 'cancel' }> {
+  return mutation.type === 'evidence' || mutation.type === 'reopen' || mutation.type === 'cancel';
+}
+
+function cancellationLines(doc: OrgTasksDocument, task: OrgTaskStructure, reason: string, recordedAt: string) {
+  return [
+    makeLine(`${'*'.repeat(task.level + 1)} ${ORG_TASK_CANCELLATION}`, doc.eol),
+    makeLine(`Recorded at: ${recordedAt}`, doc.eol),
+    ...textToLines(reason, doc.eol),
+  ];
+}
+
+function applyCancel(
+  doc: OrgTasksDocument,
+  mutation: Extract<OrgTaskMutation, { type: 'cancel' }>,
+  commit?: { previewHash?: string }
+) {
+  if (doc.identityMode !== 'native') throw new OrgTaskEditError('Migrate the legacy task list before cancelling tasks.', 'legacy_task_ids');
+  if (!mutation.reason) throw new OrgTaskEditError('Cancellation requires a non-empty reason.', 'missing_cancellation_reason');
+  const target = findTask(doc, mutation.taskId);
+  const { task } = target;
+  if (task.state === 'DONE') throw new OrgTaskEditError('Reopen a DONE task before cancelling it.', 'task_done');
+  if (task.state === 'CANCELLED') return { nextLines: doc.lines, changed: false, summary: `Task '${task.id}' is already CANCELLED`, details: { taskId: task.id, state: task.state } };
+  const affected = doc.tasks.filter((entry) => entry.startLine >= target.startLine && entry.startLine < target.endLine
+    && (entry.task.state === 'TODO' || entry.task.state === 'DOING'));
+  if (affected.length > 1 && commit && commit.previewHash === undefined) {
+    throw new OrgTaskEditError('Cancelling a task with open descendants requires --preview and a matching --preview-hash.', 'cancel_preview_required');
+  }
+  if (affected.some((entry) => entry.task.cancellation !== undefined)) {
+    throw new OrgTaskEditError('A task already contains a cancellation record.', 'duplicate_cancellation');
+  }
+  const recordedAt = validateIsoTimestamp(mutation.recordedAt!);
+  let nextLines = doc.lines.slice();
+  for (const affectedTask of [...affected].reverse()) {
+    const currentDoc = parseOrgTasksDocument(serializeDocument(nextLines, { ...doc, wasEmpty: false }), doc.sourcePath);
+    const entry = findTask(currentDoc, affectedTask.task.id);
+    nextLines[entry.headingLine] = setTaskHeadingState(nextLines[entry.headingLine], 'CANCELLED', doc.eol);
+    nextLines = replaceLineSpan(nextLines, entry.endLine, entry.endLine, cancellationLines(doc, entry, mutation.reason, recordedAt));
+  }
+  const summarized = summarizeNativeAncestors(nextLines, doc, target);
+  const affectedIds = new Set(affected.map((entry) => entry.task.id));
+  const dependentTaskIds = doc.tasks.filter(({ task: other }) => other.state !== 'CANCELLED'
+    && !affectedIds.has(other.id) && other.dependencies.some((id) => affectedIds.has(id))).map(({ task: other }) => other.id);
+  return {
+    nextLines,
+    changed: true,
+    summary: `Cancelled task '${task.id}'${affected.length > 1 ? ` and ${affected.length - 1} unfinished descendant(s)` : ''}`,
+    details: {
+      taskId: task.id, state: 'CANCELLED', recordedAt, dependentTaskIds, summarized,
+      cancelled: affected.map(({ task: entry }) => ({ orgId: entry.id, position: entry.position })),
     },
   };
 }
@@ -1574,7 +1816,7 @@ function applyReopen(
     doc.eol
   );
 
-  const nextLines = appendEvidenceLinesToTask(linesWithTodo, target, {
+  let nextLines = appendEvidenceLinesToTask(linesWithTodo, target, {
     result: 'reopened',
     recordedAt,
     summary,
@@ -1583,8 +1825,28 @@ function applyReopen(
     eol: doc.eol,
   });
 
+  const reopenedAncestors: string[] = [];
+  if (doc.identityMode === 'native') {
+    for (let parentId = target.task.parentId; parentId;) {
+      const updated = parseOrgTasksDocument(serializeDocument(nextLines, { ...doc, wasEmpty: false }), doc.sourcePath);
+      const parent = findTask(updated, parentId);
+      if (parent.task.state === 'DONE') {
+        nextLines[parent.headingLine] = setTaskHeadingState(nextLines[parent.headingLine], 'DOING', doc.eol);
+        reopenedAncestors.push(parentId);
+      }
+      const parentCriteria = computeCriteriaSha256(parent.task.criteria);
+      if (parentCriteria !== null && parent.task.state !== 'CANCELLED') {
+        nextLines = appendEvidenceLinesToTask(nextLines, parent, {
+          result: 'reopened', recordedAt, summary: 'Child task reopened', criteriaSha256: parentCriteria,
+          body: `Child task id:${target.task.id} reopened. ${reasonBody}`, eol: doc.eol,
+        });
+      }
+      parentId = parent.task.parentId;
+    }
+  }
+  const affected = new Set([target.task.id, ...reopenedAncestors]);
   const dependentTaskIds = doc.tasks
-    .filter((entry) => entry.task.dependencies.includes(target.task.id))
+    .filter((entry) => !affected.has(entry.task.id) && entry.task.dependencies.some((id) => affected.has(id)))
     .map((entry) => entry.task.id);
 
   return {
@@ -1598,19 +1860,169 @@ function applyReopen(
       recordedAt,
       reason: reasonBody,
       dependentTaskIds,
+      ...(reopenedAncestors.length ? { reopenedAncestors } : {}),
     },
   };
+}
+
+function previewOrgId(seed: string, index: number): string {
+  const hex = createHash('sha256').update(`${seed}:${index}`).digest('hex').slice(0, 32);
+  const variant = ((Number.parseInt(hex[16], 16) & 3) | 8).toString(16);
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20)}`;
+}
+
+const NATIVE_STATE_DIRECTIVE = '#+TODO: TODO DOING | DONE CANCELLED';
+
+function applyMigrateIds(doc: OrgTasksDocument, seed: string) {
+  if (doc.identityMode === 'native' || doc.tasks.length === 0) {
+    return { nextLines: doc.lines, changed: false, summary: 'No legacy task IDs to migrate', details: { mapping: [] } };
+  }
+  const ids = new Map<string, string>();
+  const assigned = new Set<string>();
+  doc.tasks.forEach((entry, index) => {
+    const existing = entry.propertyDrawer!.properties.filter((prop) => prop.key === 'ID');
+    const orgId = existing[0]?.value ?? previewOrgId(seed, index);
+    if (existing.length > 1 || !orgId || /[,\s]/u.test(orgId) || assigned.has(orgId)) {
+      throw new OrgTaskEditError(`${doc.sourcePath}:${entry.task.line}: invalid or duplicate Org ID '${orgId}'.`, 'migration_identity_conflict');
+    }
+    ids.set(entry.task.id, orgId);
+    assigned.add(orgId);
+  });
+  const nextLines = doc.lines.slice();
+  for (const entry of [...doc.tasks].reverse()) {
+    const props = entry.propertyDrawer!.properties;
+    const legacy = props.filter(({ key }) => key === 'TASK_ID');
+    const deps = props.filter(({ key }) => key === 'DEPENDS_ON');
+    if (legacy.length !== 1 || deps.length > 1) {
+      throw new OrgTaskEditError(`${doc.sourcePath}:${entry.task.line}: ambiguous legacy task properties.`, 'migration_identity_conflict');
+    }
+    if (deps[0]) {
+      const mapped = deps[0].value.split(',').map((id) => id.trim()).filter(Boolean).map((id) => {
+        const target = ids.get(id);
+        if (!target) throw new OrgTaskEditError(`${doc.sourcePath}:${deps[0].line + 1}: unknown legacy dependency '${id}'.`, 'migration_dependency_not_found');
+        return target;
+      });
+      const line = nextLines[deps[0].line];
+      nextLines[deps[0].line] = makeLine(line.text.replace(/(:DEPENDS_ON:)[ \t]*.*/i, (_, name: string) => `${name} ${mapped.join(', ')}`), line.eol || doc.eol);
+    }
+    const line = nextLines[legacy[0].line];
+    if (props.some(({ key }) => key === 'ID')) nextLines.splice(legacy[0].line, 1);
+    else nextLines[legacy[0].line] = makeLine(line.text.replace(/:TASK_ID:[ \t]*.*/i, () => `:ID: ${ids.get(entry.task.id)}`), line.eol || doc.eol);
+  }
+  if (!doc.lines.slice(0, doc.firstHeadingLine).some(({ text }) => text.trim().toUpperCase() === NATIVE_STATE_DIRECTIVE)) {
+    nextLines.splice(doc.firstHeadingLine, 0, makeLine(NATIVE_STATE_DIRECTIVE, doc.eol));
+  }
+  const migrated = parseOrgTasksDocument(serializeDocument(nextLines, { ...doc, wasEmpty: false }), doc.sourcePath);
+  const migratedById = new Map(migrated.tasks.map(({ task }) => [task.id, task]));
+  const mapping = [...ids].map(([legacyId, orgId]) => ({ legacyId, orgId, position: migratedById.get(orgId)!.position }));
+  return { nextLines, summary: `Migrated ${mapping.length} legacy task IDs`, details: { mapping } };
+}
+
+function applyNativeCreate(doc: OrgTasksDocument, mutation: CreateOrgTaskMutation, seed: string) {
+  if (mutation.group !== undefined || mutation.position !== undefined || mutation.before !== undefined || mutation.after !== undefined) {
+    throw new OrgTaskEditError('Native creation uses --id <position> without --group, --position, --before, or --after.', 'conflicting_position');
+  }
+  validateSingleLineTitle(mutation.title);
+  const placement = checkOrgTaskPosition(doc, mutation.id);
+  if (!placement.valid) throw new OrgTaskEditError(placement.message, placement.code);
+  const id = previewOrgId(seed, 0);
+  const task = buildTaskLines(placement.level, doc.eol, {
+    id, title: mutation.title, description: mutation.description, criteria: mutation.criteria, dependsOn: mutation.dependsOn, native: true,
+  });
+  let nextLines = replaceLineSpan(doc.lines, placement.insertAt, placement.insertAt, task);
+  if (doc.lines.every(({ text }) => !text.trim())) {
+    nextLines = [makeLine('#+TITLE: Tasks', doc.eol), makeLine('#+STARTUP: num', doc.eol), makeLine(NATIVE_STATE_DIRECTIVE, doc.eol), makeLine('', doc.eol), ...task];
+  } else if (!doc.lines.slice(0, doc.firstHeadingLine).some(({ text }) => text.trim().toUpperCase() === NATIVE_STATE_DIRECTIVE)) {
+    nextLines.splice(doc.firstHeadingLine, 0, makeLine(NATIVE_STATE_DIRECTIVE, doc.eol));
+  }
+  return { nextLines, summary: `Created task at '${placement.position}'`, details: { position: placement.position, orgId: id } };
+}
+
+function resolveNativeMutationSelectors(doc: OrgTasksDocument, mutation: OrgTaskMutation) {
+  const index = indexOrgTasks(doc.tasks.map(({ task }) => task));
+  let usesPosition = false;
+  const resolve = (selector: string) => {
+    usesPosition ||= !selector.startsWith('id:');
+    const task = index.resolve(selector);
+    if (!task) throw new OrgTaskEditError(`Task '${selector}' not found in ${doc.sourcePath}.`, 'task_not_found');
+    return task.id;
+  };
+  const list = (selectors: string[] | undefined) => selectors?.map(resolve);
+  let resolved: OrgTaskMutation;
+  switch (mutation.type) {
+    case 'migrate-ids':
+    case 'start-next':
+      resolved = mutation;
+      break;
+    case 'create':
+      resolved = { ...mutation, dependsOn: list(mutation.dependsOn), before: mutation.before && resolve(mutation.before), after: mutation.after && resolve(mutation.after) };
+      break;
+    case 'reorder':
+      resolved = { ...mutation, taskIds: mutation.taskIds.map(resolve) };
+      break;
+    case 'move':
+      resolved = { ...mutation, taskId: resolve(mutation.taskId), before: mutation.before && resolve(mutation.before), after: mutation.after && resolve(mutation.after) };
+      break;
+    case 'edit':
+      resolved = { ...mutation, taskId: resolve(mutation.taskId), dependsOn: list(mutation.dependsOn) };
+      break;
+    case 'split':
+      resolved = {
+        ...mutation,
+        taskId: resolve(mutation.taskId),
+        parts: mutation.parts.map((part) => ({ ...part, dependsOn: list(part.dependsOn) })),
+        redirects: mutation.redirects?.map((entry) => ({ ...entry, taskId: resolve(entry.taskId) })),
+      };
+      break;
+    default:
+      resolved = { ...mutation, taskId: resolve(mutation.taskId) };
+  }
+  return { resolved, usesPosition };
 }
 
 export function planOrgTaskMutation(
   content: string,
   sourcePath: string,
-  mutation: OrgTaskMutation
+  mutation: OrgTaskMutation,
+  commit?: { previewHash?: string }
 ): OrgTaskMutationPlan {
-  const normalized = normalizeMutation(mutation);
+  const generatedTimestamp = isDatedMutation(mutation) && mutation.recordedAt === undefined;
+  const previewTimestamp = generatedTimestamp ? commit?.previewHash?.split('@')[1] : undefined;
+  const input = previewTimestamp !== undefined && isDatedMutation(mutation)
+    ? { ...mutation, recordedAt: previewTimestamp }
+    : mutation;
+  const request = normalizeMutation(input);
   const snapshotHash = computeSnapshotHash(content);
-  const previewHash = computePreviewHash(snapshotHash, normalized);
+  const timestamp = generatedTimestamp && isDatedMutation(request)
+    ? `@${request.recordedAt}`
+    : '';
   const doc = parseOrgTasksDocument(content, sourcePath);
+  const nativeCreate = request.type === 'create' && (doc.identityMode === 'native' || doc.tasks.length === 0);
+  const nativeSplit = request.type === 'split' && doc.identityMode === 'native';
+  const seed = request.type === 'migrate-ids' || nativeCreate || nativeSplit
+    ? commit?.previewHash?.match(/^[a-f0-9]{64}@([a-f0-9]{32})$/)?.[1] ?? randomBytes(16).toString('hex')
+    : undefined;
+  const previewHash = seed === undefined
+    ? computePreviewHash(snapshotHash, request) + timestamp
+    : `${createHash('sha256').update(computePreviewHash(snapshotHash, request)).update(seed).digest('hex')}@${seed}`;
+  if (commit?.previewHash !== undefined && previewHash !== commit.previewHash) {
+    throw new OrgTaskEditError(
+      `Preview hash mismatch for ${sourcePath}: the file or mutation parameters changed since preview.`,
+      'preview_hash_mismatch',
+      { fix: 'Re-run with --preview to inspect the current diff and obtain a fresh previewHash.' }
+    );
+  }
+  let normalized = request;
+  if (doc.identityMode === 'native' || nativeCreate) {
+    const { resolved, usesPosition } = resolveNativeMutationSelectors(doc, request);
+    if (usesPosition && commit && commit.previewHash === undefined) {
+      throw new OrgTaskEditError(
+        'Writing by task position requires --preview and a matching --preview-hash. Use id:<org-id> for a stable selector.',
+        'position_preview_required'
+      );
+    }
+    normalized = resolved;
+  }
 
   let applied: {
     nextLines: OrgLine[];
@@ -1619,8 +2031,14 @@ export function planOrgTaskMutation(
     details: Record<string, unknown>;
   };
   switch (normalized.type) {
+    case 'migrate-ids':
+      applied = applyMigrateIds(doc, seed!);
+      if (applied.changed !== false && commit && commit.previewHash === undefined) {
+        throw new OrgTaskEditError('Migration requires --preview and a matching --preview-hash.', 'migration_preview_required');
+      }
+      break;
     case 'create':
-      applied = applyCreate(doc, normalized);
+      applied = nativeCreate ? applyNativeCreate(doc, normalized, seed!) : applyCreate(doc, normalized);
       break;
     case 'edit':
       applied = applyEdit(doc, normalized);
@@ -1635,13 +2053,27 @@ export function planOrgTaskMutation(
       applied = applyMove(doc, normalized);
       break;
     case 'split':
-      applied = applySplit(doc, normalized);
+      if (nativeSplit && commit && commit.previewHash === undefined) {
+        throw new OrgTaskEditError('Native split requires --preview and a matching --preview-hash.', 'split_preview_required');
+      }
+      applied = nativeSplit ? applyNativeSplit(doc, normalized, seed!) : applySplit(doc, normalized);
       break;
     case 'evidence':
       applied = applyEvidence(doc, normalized);
       break;
+    case 'start':
+    case 'start-next':
+      applied = normalized.type === 'start' ? applyStart(doc, normalized.taskId) : applyStartNext(doc);
+      if (!commit && applied.details.guidance) {
+        const { guidance: _guidance, ...details } = applied.details;
+        applied = { ...applied, details };
+      }
+      break;
     case 'done':
       applied = applyDone(doc, normalized);
+      break;
+    case 'cancel':
+      applied = applyCancel(doc, normalized, commit);
       break;
     case 'reopen':
       applied = applyReopen(doc, normalized);
@@ -1657,7 +2089,14 @@ export function planOrgTaskMutation(
         wasEmpty: content.replace(/^\uFEFF/, '') === '',
       })
     : content;
-  validateDependencyOrder(nextContent, sourcePath);
+  const nextDoc = validateDependencyOrder(nextContent, sourcePath);
+  const previousPositions = new Map(doc.tasks.map(({ task }) => [task.id, task.position]));
+  const positionChanges = doc.identityMode === 'native' && (normalized.type === 'move' || normalized.type === 'reorder' || normalized.type === 'remove' || normalized.type === 'split')
+    ? nextDoc.tasks.flatMap(({ task }) => {
+        const from = previousPositions.get(task.id);
+        return from === task.position ? [] : [{ orgId: task.id, from: from ?? null, to: task.position }];
+      })
+    : undefined;
 
   return {
     operation: normalized.type,
@@ -1667,7 +2106,7 @@ export function planOrgTaskMutation(
     summary: applied.summary,
     preview: changed ? buildDiffPreview(content, nextContent) : '',
     changed,
-    details: applied.details,
+    details: { ...applied.details, ...(positionChanges === undefined ? {} : { positionChanges }) },
   };
 }
 
@@ -1719,15 +2158,7 @@ export async function applyOrgTaskMutation(
         throw error;
       }
     }
-    const plan = planOrgTaskMutation(currentContent, sourcePath, mutation);
-    if (options.previewHash !== undefined && plan.previewHash !== options.previewHash) {
-      throw new OrgTaskEditError(
-        `Preview hash mismatch for ${sourcePath}: the file or mutation parameters changed since preview.`,
-        'preview_hash_mismatch',
-        { fix: 'Re-run with --preview to inspect the current diff and obtain a fresh previewHash.' }
-      );
-    }
-
+    const plan = planOrgTaskMutation(currentContent, sourcePath, mutation, options);
     if (plan.changed) {
       await writeFileAtomically(sourcePath, plan.nextContent, { mode: 'preserve' });
     }

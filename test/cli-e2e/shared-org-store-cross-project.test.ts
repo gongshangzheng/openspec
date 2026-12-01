@@ -450,20 +450,22 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
           'Rotate refresh token on exchange',
           '--criteria',
           'Unit and integration checks pass',
-          '--group',
-          'Implementation',
           '--json',
         ],
         { cwd: serviceB, env }
       );
-      expect(createTaskRes.exitCode, createTaskRes.stderr).toBe(0);
-      expect(JSON.parse(createTaskRes.stdout).applied).toBe(true);
+      expect(createTaskRes.exitCode, createTaskRes.stderr + createTaskRes.stdout).toBe(0);
+      const createdTask = JSON.parse(createTaskRes.stdout);
+      expect(createdTask.applied).toBe(true);
+      const selector = `id:${createdTask.details.orgId}`;
+      const started = await runCLI(['task', 'start', selector, '--change', 'cross-repo-auth', '--store', 'org-planning', '--json'], { cwd: serviceB, env });
+      expect(started.exitCode, started.stderr + started.stdout).toBe(0);
 
       const evidenceRes = await runCLI(
         [
           'task',
           'evidence',
-          '1.1',
+          selector,
           '--change',
           'cross-repo-auth',
           '--store',
@@ -479,7 +481,7 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
       expect(evidenceRes.exitCode, evidenceRes.stderr).toBe(0);
 
       const doneRes = await runCLI(
-        ['task', 'done', '1.1', '--change', 'cross-repo-auth', '--store', 'org-planning', '--json'],
+        ['task', 'done', selector, '--change', 'cross-repo-auth', '--store', 'org-planning', '--json'],
         { cwd: serviceB, env }
       );
       expect(doneRes.exitCode, doneRes.stderr).toBe(0);

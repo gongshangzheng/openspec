@@ -60,6 +60,99 @@ it('shares section selection between text and JSON without writing any task arti
   await expect(fs.stat(path.join(changeDir, 'tasks.md'))).rejects.toMatchObject({ code: 'ENOENT' });
 });
 
+it('shows the same native task by position and stable Org ID, including tree and dependency references', async () => {
+  const native = [
+    '* DONE Prerequisite', ':PROPERTIES:', ':ID: prerequisite', ':END:',
+    '* DOING Parent', ':PROPERTIES:', ':ID: parent', ':END:',
+    '** Description', 'Root work',
+    '** TODO Child', ':PROPERTIES:', ':ID: child', ':DEPENDS_ON: prerequisite, missing', ':END:',
+    '*** Acceptance Criteria', 'Verify child', '',
+  ].join('\r\n');
+  await fs.writeFile(sourcePath, native);
+  const listed = JSON.parse(await run(['task', 'list', ...options, '--json']));
+  expect(listed.tasks).toEqual([
+    { id: '1', position: '1', orgId: 'prerequisite', state: 'DONE', title: 'Prerequisite' },
+    { id: '2', position: '2', orgId: 'parent', state: 'DOING', title: 'Parent' },
+    { id: '2.1', position: '2.1', orgId: 'child', state: 'TODO', title: 'Child' },
+  ]);
+  const show = async (selector: string) => JSON.parse(await run(['task', 'show', selector, ...options, '--json'])).task;
+  const child = await show('2.1');
+  expect(await show('id:child')).toEqual(child);
+  expect(child).toMatchObject({
+    orgId: 'child', position: '2.1', line: 11, sourcePath: await fs.realpath(sourcePath),
+    parent: { orgId: 'parent', position: '2' }, children: [],
+    dependencies: ['1', 'id:missing'], dependencyTasks: [{ orgId: 'prerequisite', position: '1' }, { orgId: 'missing' }],
+  });
+  expect((await show('2')).children).toEqual([{ orgId: 'child', position: '2.1' }]);
+  expect(await run(['task', 'show', 'id:child', ...options])).toContain('Org ID: child');
+  expect(await fs.readFile(sourcePath, 'utf8')).toBe(native);
+});
+
+it.each([
+  [':ID: first', ':ID: first', 'duplicate ID first'],
+  [':ID: first', ':TASK_ID: 2.1', 'cannot mix ID and TASK_ID'],
+  [':ID: first', ':DEPENDS_ON: first', 'heading is missing ID'],
+])('reports native identity errors without rewriting tasks (%s, %s)', async (first, second, error) => {
+  const native = ['* TODO First', ':PROPERTIES:', first, ':END:', '* TODO Second', ':PROPERTIES:', second, ':END:'].join('\n');
+  await fs.writeFile(sourcePath, native);
+  const result = await runCLI(['task', 'show', '2', ...options, '--json'], { cwd });
+  expect(result.exitCode).toBe(1);
+  expect(JSON.parse(result.stdout).status[0].message).toContain(`${await fs.realpath(sourcePath)}:5:`);
+  expect(JSON.parse(result.stdout).status[0].message).toContain(error);
+  expect(await fs.readFile(sourcePath, 'utf8')).toBe(native);
+});
+
+it('selects the earliest native branch without changing the task file', async () => {
+  const heading = (stars: string, state: string, id: string, dependsOn?: string) => [
+    `${stars} ${state} ${id}`, ':PROPERTIES:', `:ID: ${id}`, ...(dependsOn ? [`:DEPENDS_ON: ${dependsOn}`] : []), ':END:',
+  ];
+  const next = async (lines: string[]) => {
+    const content = lines.join('\n');
+    await fs.writeFile(sourcePath, content);
+    const result = JSON.parse(await run(['task', 'next', ...options, '--json'])).next;
+    expect(await fs.readFile(sourcePath, 'utf8')).toBe(content);
+    return result;
+  };
+  expect(await next([
+    ...heading('*', 'CANCELLED', 'skipped'), ...heading('*', 'TODO', 'parent'),
+    ...heading('**', 'DOING', 'child'), ...heading('*', 'TODO', 'later'),
+  ])).toMatchObject({ state: 'ready', position: '2.1', orgId: 'child', taskState: 'DOING' });
+  expect(await next([
+    ...heading('*', 'CANCELLED', 'skipped'), ...heading('*', 'TODO', 'parent', 'skipped'),
+    ...heading('**', 'TODO', 'child'), ...heading('*', 'TODO', 'later'),
+  ])).toMatchObject({ state: 'blocked', position: '2.1', orgId: 'child', incomplete: ['1 (id:skipped, CANCELLED)'] });
+  expect(await next([
+    ...heading('*', 'TODO', 'parent'), '** Acceptance Criteria', 'Verify overall outcome',
+    ...heading('**', 'CANCELLED', 'child'), ...heading('*', 'TODO', 'later'),
+  ])).toMatchObject({ state: 'ready', position: '1', orgId: 'parent' });
+  expect(await next([
+    ...heading('*', 'TODO', 'parent'), ...heading('**', 'CANCELLED', 'child'), ...heading('*', 'TODO', 'later'),
+  ])).toMatchObject({ state: 'blocked', position: '1', reason: expect.stringContaining('All children are cancelled') });
+});
+
+it('starts only the task selected by next and resumes it without repeating the start prompt', async () => {
+  const native = [
+    '* TODO Parent', ':PROPERTIES:', ':ID: parent', ':END:',
+    '** TODO Child', ':PROPERTIES:', ':ID: child', ':END:',
+    '* TODO Later', ':PROPERTIES:', ':ID: later', ':END:', '',
+  ].join('\n');
+  await fs.writeFile(sourcePath, native);
+  const args = ['task', 'next', ...options, '--json'];
+  const read = JSON.parse(await run(args)).next;
+  expect(read).toMatchObject({ state: 'ready', orgId: 'child', taskState: 'TODO' });
+  const first = JSON.parse(await run([...args, '--start']));
+  expect(first).toMatchObject({ applied: true, details: { next: { orgId: 'child', taskState: 'DOING' }, guidance: { code: 'review_task_granularity' } } });
+  const changed = native.replace('** TODO Child', '** DOING Child');
+  expect(await fs.readFile(sourcePath, 'utf8')).toBe(changed);
+  const again = JSON.parse(await run([...args, '--start']));
+  expect(again).toMatchObject({ applied: false, details: { next: { orgId: 'child', taskState: 'DOING' } } });
+  expect(again.details.guidance).toBeUndefined();
+  const blocked = native.replace(':ID: child', ':ID: child\n:DEPENDS_ON: missing');
+  await fs.writeFile(sourcePath, blocked);
+  expect(JSON.parse(await run([...args, '--start']))).toMatchObject({ applied: false, details: { next: { state: 'blocked', orgId: 'child' } } });
+  expect(await fs.readFile(sourcePath, 'utf8')).toBe(blocked);
+});
+
 it('reports a blocked first task and rejects unknown section names', async () => {
   expect(JSON.parse(await run(['task', 'next', ...options, '--json'])).next).toEqual({
     state: 'blocked', taskId: '3.2', incomplete: ['1.1'], unknown: ['7.2'],

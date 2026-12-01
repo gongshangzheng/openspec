@@ -159,7 +159,7 @@ After completing all artifacts, summarize:
 **Artifact Creation Guidelines**
 
 - Follow the \`instruction\` field from \`openspec instructions\` for each artifact type - it is the authoritative guidance, even for familiar artifact names
-- When the active schema tracks \`.org\` tasks (\`spec-driven-org\` or a custom \`.org\` fork), seed or refine \`tasks.org\` using \`openspec task create\` with concrete acceptance criteria and never generate a \`tasks.md\` projection
+- When the active schema tracks \`.org\` tasks (\`spec-driven-org\` or a custom \`.org\` fork), seed or refine \`tasks.org\` using \`openspec task create\` with concrete acceptance criteria. For new native lists, write plain group headings first and use \`openspec task check-id <position>\` before creating tasks by position; the CLI assigns Org IDs. Never generate a \`tasks.md\` projection
 - If the \`instruction\` field directs you to use a specific skill or command to create the artifact, invoke it instead of writing the artifact directly - but only once you have chosen and checked the output path, and only if it can write there
 - The schema defines what each artifact should contain - follow it
 - Read dependency artifacts for context before creating new ones
@@ -328,7 +328,7 @@ After completing all artifacts, summarize:
 **Artifact Creation Guidelines**
 
 - Follow the \`instruction\` field from \`openspec instructions\` for each artifact type - it is the authoritative guidance, even for familiar artifact names
-- When the active schema tracks \`.org\` tasks (\`spec-driven-org\` or a custom \`.org\` fork), seed or refine \`tasks.org\` using \`openspec task create\` with concrete acceptance criteria and never generate a \`tasks.md\` projection
+- When the active schema tracks \`.org\` tasks (\`spec-driven-org\` or a custom \`.org\` fork), seed or refine \`tasks.org\` using \`openspec task create\` with concrete acceptance criteria. For new native lists, write plain group headings first and use \`openspec task check-id <position>\` before creating tasks by position; the CLI assigns Org IDs. Never generate a \`tasks.md\` projection
 - If the \`instruction\` field directs you to use a specific skill or command to create the artifact, invoke it instead of writing the artifact directly - but only once you have chosen and checked the output path, and only if it can write there
 - The schema defines what each artifact should contain - follow it
 - Read dependency artifacts for context before creating new ones
