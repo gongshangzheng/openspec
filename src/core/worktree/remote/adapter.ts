@@ -75,12 +75,12 @@ function sha256(value: string | Uint8Array): string {
  */
 export function adapterIdentity(file: string): AdapterIdentity {
   if (!isAbsolute(file)) throw new Error("adapter path must be absolute");
-  const path = realpathSync(file);
+  const path = realpathSync.native(file);
   const stat = statSync(path, { bigint: true });
   if (!stat.isFile()) throw new Error("adapter must be a regular executable file");
   accessSync(path, constants.X_OK);
   const parts = [readFileSync(path), Buffer.from(`${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`)];
-  if (path === realpathSync(PACKAGED_ADAPTER)) {
+  if (path === realpathSync.native(PACKAGED_ADAPTER)) {
     for (const name of PACKAGED_HELPERS) {
       const helper = join(dirname(path), name);
       let helperStat;

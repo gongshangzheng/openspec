@@ -26,7 +26,7 @@ describe('worktree repository topology and targets', () => {
   });
 
   function setupRepo(): { mainDir: string; linkedDir: string } {
-    const base = realpathSync(mkdtempSync(path.join(tmpdir(), 'openspec-wt-repo-')));
+    const base = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'openspec-wt-repo-')));
     tempDirs.push(base);
     const mainDir = path.join(base, 'main');
     const linkedDir = path.join(base, 'wt-feat');

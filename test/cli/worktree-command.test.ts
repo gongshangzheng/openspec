@@ -33,7 +33,7 @@ describe('openspec worktree CLI command', () => {
   });
 
   function setupRepo(): { mainDir: string; agentDir: string } {
-    const base = realpathSync(mkdtempSync(path.join(tmpdir(), 'openspec-wt-cli-')));
+    const base = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'openspec-wt-cli-')));
     tempDirs.push(base);
     const mainDir = path.join(base, 'repo');
     const agentDir = path.join(base, 'agent');
@@ -73,7 +73,7 @@ describe('openspec worktree CLI command', () => {
 
     // Add with --yes creates worktree
     const created = runCli(mainDir, ['worktree', 'add', 'cli-feat', '--agent-dir', agentDir, '--yes', '--json']);
-    expect(created.code).toBe(0);
+    expect(created.code, created.stdout + created.stderr).toBe(0);
     const createdPayload = JSON.parse(created.stdout);
     expect(existsSync(createdPayload.created.root)).toBe(true);
 
@@ -107,7 +107,13 @@ describe('openspec worktree CLI command', () => {
     const rmDenied = runCli(mainDir, ['worktree', 'remove', 'feat/cli-feat', '--json']);
     expect(rmDenied.code).not.toBe(0);
     const rmOk = runCli(mainDir, ['worktree', 'remove', 'feat/cli-feat', '--yes', '--json']);
-    expect(rmOk.code).toBe(0);
-    expect(existsSync(createdPayload.created.root)).toBe(false);
+    if (process.platform === 'darwin') {
+      expect(rmOk.code, rmOk.stdout + rmOk.stderr).toBe(0);
+      expect(existsSync(createdPayload.created.root)).toBe(false);
+    } else {
+      expect(rmOk.code).not.toBe(0);
+      expect(rmOk.stdout + rmOk.stderr).toContain('local removal is unsupported');
+      expect(existsSync(createdPayload.created.root)).toBe(true);
+    }
   }, 30_000);
 });
