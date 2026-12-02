@@ -58,8 +58,14 @@ describe('worktree repository topology and targets', () => {
     writeFileSync(path.join(linkedDir, 'dirty.txt'), 'change');
     const overview = inspectWorktrees(runLocalCommand, linkedDir);
     expect(overview.current).toBe(linkedDir);
-    expect(overview.worktrees.find((w) => w.path === mainDir)?.state).toBe('clean');
-    expect(overview.worktrees.find((w) => w.path === linkedDir)?.state).toBe('dirty');
+    expect(overview.worktrees.find((w) => realpathSync.native(w.path) === mainDir)).toMatchObject({
+      state: 'clean',
+      current: false,
+    });
+    expect(overview.worktrees.find((w) => realpathSync.native(w.path) === linkedDir)).toMatchObject({
+      state: 'dirty',
+      current: true,
+    });
 
     const identity = readWorktreeIdentity(runLocalCommand, linkedDir, 'repo', 'task-1');
     expect(identity.mainCheckout).toBe(mainDir);
