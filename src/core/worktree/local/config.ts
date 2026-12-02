@@ -495,7 +495,7 @@ function ensureSharedExclude(run: RunLocalCommand, commonDir: string, worktree: 
   const exclude = nodePath.join(commonDir, 'info', 'exclude');
   const info = nodePath.dirname(exclude);
   mkdirSync(info, { recursive: true });
-  if (!lstatSync(info).isDirectory() || realpathSync(info) !== info) {
+  if (!lstatSync(info).isDirectory() || realpathSync.native(info) !== info) {
     throw new Error('Git info directory must not redirect');
   }
   let existing: string;

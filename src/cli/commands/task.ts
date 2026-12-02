@@ -2,11 +2,13 @@ import { Command, Option } from 'commander';
 import { COMMON_FLAGS } from '../../core/completions/shared-flags.js';
 import type {
   TaskAction,
+  TaskCancelOptions,
   TaskCreateOptions,
   TaskDoneOptions,
   TaskEditOptions,
   TaskEvidenceOptions,
   TaskMoveOptions,
+  TaskMutationBaseOptions,
   TaskOptions,
   TaskReadyOptions,
   TaskRemoveOptions,
@@ -69,13 +71,15 @@ export function registerTaskCommand(
           action === 'list'
             ? 'List tasks in document order'
             : action === 'show'
-              ? 'Show one task'
+              ? 'Show one task by position, id:<org-id>, or legacy task ID'
               : 'Find the next task'
         ),
       hiddenStorePathOption
     );
     if (action === 'show') {
       command.option('--sections <names>', 'Select description, criteria, evidence, custom, or all');
+    } else if (action === 'next') {
+      command.option('--start', 'Select and start the next native task atomically');
     }
     command.action(async (...args) => {
       await runTaskAction<TaskOptions>(command, async (options) => {
@@ -85,12 +89,34 @@ export function registerTaskCommand(
     });
   }
 
+  const checkIdCmd = addSharedOrgTaskFlags(
+    task.command('check-id <position>').description('Check whether a task position is available without writing'),
+    hiddenStorePathOption
+  );
+  checkIdCmd.action(async (position: string) => {
+    await runTaskAction<TaskOptions>(checkIdCmd, async (options) => {
+      const { taskCheckIdCommand } = await import('../../commands/task.js');
+      await taskCheckIdCommand(position, options);
+    });
+  });
+
+  const migrateIdsCmd = addMutationPreviewFlags(addSharedOrgTaskFlags(
+    task.command('migrate-ids').description('Explicitly migrate legacy Org task IDs and dependencies'),
+    hiddenStorePathOption
+  ));
+  migrateIdsCmd.action(async () => {
+    await runTaskAction<TaskMutationBaseOptions>(migrateIdsCmd, async (options) => {
+      const { taskMigrateIdsCommand } = await import('../../commands/task.js');
+      await taskMigrateIdsCommand(options);
+    });
+  });
+
   const createCmd = addMutationPreviewFlags(
     addSharedOrgTaskFlags(
       task
         .command('create')
         .description('Create a new native Org task')
-        .requiredOption('--id <task-id>', 'Unique TASK_ID for the new task')
+        .requiredOption('--id <task-id>', 'Next task position (or a unique TASK_ID in a legacy list)')
         .requiredOption('--title <text>', 'Task title')
         .option('--description <text>', 'Task description body')
         .option('--criteria <text>', 'Acceptance criteria body')
@@ -180,7 +206,9 @@ export function registerTaskCommand(
     addSharedOrgTaskFlags(
       task
         .command('split <task-id>')
-        .description('Split a TODO task into two or more replacement tasks')
+        .description('Split a task into children or sibling replacements')
+        .addOption(new Option('--mode <mode>', 'Split strategy for native tasks').choices(['children', 'siblings']))
+        .option('--redirect <selector=labels>', 'Redirect one downstream reference to comma-separated split part labels (repeatable)', collectOption, [] as string[])
         .option(
           '--into <spec>',
           'Replacement task as <id>=<title> or JSON object (repeatable, at least 2)',
@@ -197,7 +225,30 @@ export function registerTaskCommand(
     });
   });
 
-  const evidenceCmd = addSharedOrgTaskFlags(
+  const cancelCmd = addMutationPreviewFlags(addSharedOrgTaskFlags(
+    task.command('cancel <selector>').description('Cancel an unfinished Org task without marking it as delivered')
+      .requiredOption('--reason <text>', 'Cancellation reason'),
+    hiddenStorePathOption
+  ));
+  cancelCmd.action(async (selector: string) => {
+    await runTaskAction<TaskCancelOptions>(cancelCmd, async (options) => {
+      const { taskCancelCommand } = await import('../../commands/task.js');
+      await taskCancelCommand(selector, options);
+    });
+  });
+
+  const startCmd = addMutationPreviewFlags(addSharedOrgTaskFlags(
+    task.command('start <selector>').description('Start an Org task and review its scope before implementation'),
+    hiddenStorePathOption
+  ));
+  startCmd.action(async (selector: string) => {
+    await runTaskAction<TaskMutationBaseOptions>(startCmd, async (options) => {
+      const { taskStartCommand } = await import('../../commands/task.js');
+      await taskStartCommand(selector, options);
+    });
+  });
+
+  const evidenceCmd = addMutationPreviewFlags(addSharedOrgTaskFlags(
     task
       .command('evidence <task-id>')
       .description('Append verification evidence to a native Org task without changing its state')
@@ -206,7 +257,7 @@ export function registerTaskCommand(
       .option('--summary <text>', 'Optional single-line evidence summary')
       .option('--recorded-at <iso>', 'Optional ISO-8601 timestamp'),
     hiddenStorePathOption
-  );
+  ));
   evidenceCmd.action(async (taskId: string) => {
     await runTaskAction<TaskEvidenceOptions>(evidenceCmd, async (options) => {
       const { taskEvidenceCommand } = await import('../../commands/task.js');
@@ -214,12 +265,12 @@ export function registerTaskCommand(
     });
   });
 
-  const doneCmd = addSharedOrgTaskFlags(
+  const doneCmd = addMutationPreviewFlags(addSharedOrgTaskFlags(
     task
       .command('done <task-id>')
       .description('Mark a native Org task DONE after verifying current evidence and dependencies'),
     hiddenStorePathOption
-  );
+  ));
   doneCmd.action(async (taskId: string) => {
     await runTaskAction<TaskDoneOptions>(doneCmd, async (options) => {
       const { taskDoneCommand } = await import('../../commands/task.js');
@@ -227,14 +278,14 @@ export function registerTaskCommand(
     });
   });
 
-  const reopenCmd = addSharedOrgTaskFlags(
+  const reopenCmd = addMutationPreviewFlags(addSharedOrgTaskFlags(
     task
       .command('reopen <task-id>')
       .description('Reopen a DONE Org task to TODO and record a reopened evidence entry')
       .option('--reason <text>', 'Reason for reopening the task')
       .option('--recorded-at <iso>', 'Optional ISO-8601 timestamp'),
     hiddenStorePathOption
-  );
+  ));
   reopenCmd.action(async (taskId: string) => {
     await runTaskAction<TaskReopenOptions>(reopenCmd, async (options) => {
       const { taskReopenCommand } = await import('../../commands/task.js');

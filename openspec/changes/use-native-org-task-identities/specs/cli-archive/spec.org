@@ -1,0 +1,44 @@
+#+TITLE: Org 任务树归档证据门禁
+
+* MODIFIED Requirements
+
+** Requirement: 原生 Org 变更归档证据门禁与规格合入
+
+归档使用 Org 工作流的变更时，=openspec archive= SHALL 以 =task ready= 的有效完成规则为默认门禁，并按原生 =spec.org= 格式合入规格。Markdown 归档行为保持不变。
+
+*** Scenario: 全部任务证据就绪时归档并同步 Org 主规格
+- *GIVEN* Org 清单非空且通过就绪检查，delta 与主规格格式一致
+- *WHEN* 用户运行 =openspec archive <change-name>=
+- *THEN* CLI 校验提案与 delta，保真更新或退场主规格，并移动变更到归档目录
+- *AND* 若已有相同 delta 通过 =openspec sync= 应用，归档仍可幂等完成，不产生重复条目
+
+*** Scenario: 纯汇总父任务无独立证据也可归档
+- *GIVEN* Org 清单所有任务均有效完成，部分父任务没有独立标准，其子任务及前置均有效完成
+- *WHEN* 用户运行默认归档
+- *THEN* CLI 不要求汇总父任务另有通过记录，正常放行任务证据门禁
+
+*** Scenario: 取消项不阻断归档但不算验收通过
+- *GIVEN* 清单包含有有效取消记录的任务，且未取消任务没有依赖这些取消项
+- *WHEN* 用户运行默认归档
+- *THEN* CLI 允许满足其他门禁的变更归档，并区分已验收与已取消数量
+- *AND* 若仍有未取消任务依赖取消项，以未就绪阻断归档
+
+*** Scenario: 任务未就绪或证据失效时默认阻断归档
+- *GIVEN* Org 变更缺少任务文件、清单为空，或有未完成任务、无效验收、未就绪的子任务或前置依赖
+- *WHEN* 用户运行 =openspec archive <change-name>=（即使传入 =--yes= 或 =-y=）
+- *THEN* CLI 报告 =verifiedDoneCount=、=doneCount= 和结构化阻塞项，不修改主规格或移动变更目录
+
+*** Scenario: 显式传入 --no-validate 时允许告警绕过证据门禁
+- *GIVEN* Org 变更的任务未就绪
+- *WHEN* 用户显式传入 =--no-validate= 并交互确认，或在非交互模式配合 =--yes=
+- *THEN* CLI 输出未就绪摘要和明确告警后继续；非交互模式只有 =--no-validate= 而无 =--yes= 时仍拒绝
+
+*** Scenario: 跨格式不匹配或同步冲突时拒绝归档且不改写磁盘
+- *GIVEN* 目标主规格使用另一种格式、目标能力存在相反格式的文件、修改块遗漏原有场景、主规格结构损坏，或清空全部条款但未声明 =retire_capabilities: true=
+- *WHEN* 用户运行归档
+- *THEN* CLI 在写入主规格或移动变更目录前报告冲突，磁盘文件保持不变
+
+*** Scenario: Windows 嵌套路径与共享 store 下的端到端 Org 归档
+- *GIVEN* Windows 仓库从子目录运行，或通过 =--store= 选择带 CRLF 与 BOM 的 Org 规划目录，且有嵌套 delta =specs/a/b/spec.org=
+- *WHEN* 用户归档该变更
+- *THEN* CLI 正确解析规划根及嵌套相对路径，保留原 CRLF 与 BOM，不生成 =tasks.md= 投影；同仓既有 Markdown 归档行为不变

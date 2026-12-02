@@ -99,7 +99,7 @@ export function createOrcaAgentObserver(run: RunLocalCommand, {
           seen.add(id);
           if (!identities.has(workspace)) {
             try {
-              const path = realpathSync(workspace);
+              const path = realpathSync.native(workspace);
               const otherRepository = commonDirectory(run, path);
               if (currentRoot(run, path) !== path) throw new Error("Not a checkout root");
               const local = otherRepository === repository;

@@ -1,0 +1,502 @@
+#+TITLE: Tasks
+#+STARTUP: num
+
+* 任务树与身份
+** DONE 按 Org 树计算父子任务位置
+:PROPERTIES:
+:TASK_ID: 1.1
+:END:
+*** Description
+在 ~src/core/parsers/org-tasks.ts~ 解析四种状态和直属子任务；在 ~src/core/org-task-identity.ts~ 按结构条目计算位置。保留旧模式的读取行为。
+*** Acceptance Criteria
+~test/core/parsers/org-tasks.test.ts~ 证明三层任务的位置正确，普通内容小节与历史证据不占位、非法嵌套有源位置诊断；旧模式仍不把嵌套标题当任务。
+*** Evidence
+**** [PASS] 2026-12-01T11:41:14.526Z 运行 pnpm build 与 pnpm exec vitest run test/core/parsers/org-tasks.test.ts test...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 24911958969c7fe652a2ff786d9a104de5b5cc15b122f53c5695b7bff0dcb933
+:RECORDED_AT: 2026-12-01T11:41:14.526Z
+:END:
+运行 pnpm build 与 pnpm exec vitest run test/core/parsers/org-tasks.test.ts test/core/org-task-editor.test.ts test/core/org-task-evidence.test.ts，3 个文件 27 项通过。新解析用例在 LF 与带 BOM 的 CRLF 上得到相同的父子位置与身份；内容小节、历史证据和示例不占位，错误嵌套返回源行，旧模式仍拒绝嵌套并继续识别 TASK_ID。git diff --check 通过。
+
+** DONE 按位置或 Org ID 唯一查询任务
+:PROPERTIES:
+:TASK_ID: 1.2
+:DEPENDS_ON: 1.1
+:END:
+*** Description
+在 ~src/core/org-task-identity.ts~、~src/commands/task.ts~ 和 ~src/cli/commands/task.ts~ 接通 ~list~ 与 ~show~ 的位置和稳定身份，区分旧清单与原生清单。
+*** Acceptance Criteria
+~test/commands/org-task-reading.test.ts~ 证明位置与 ~id:<org-id>~ 指向同一任务，查询能区分父子关系和依赖身份；重复、缺失或混合模式给出诊断，既有 ~TASK_ID~ 查询不变。
+*** Evidence
+**** [PASS] 2026-12-01T11:45:18.367Z pnpm build 与 pnpm exec vitest run test/core/parsers/org-tasks.test.ts test/co...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: db53d6974ac2180fbdb2903dc4d2a61d7f0d1b327ac203e1943d0701c36a02f5
+:RECORDED_AT: 2026-12-01T11:45:18.367Z
+:END:
+pnpm build 与 pnpm exec vitest run test/core/parsers/org-tasks.test.ts test/commands/org-task-reading.test.ts test/cli-e2e/org-task-reading.test.ts 通过（3 文件、19 测试）。通过真实 CLI 验证位置与 id: 选择器返回同一任务和源行，JSON 显示父子及依赖身份；缺失、混用、重复身份均被拒绝且不写入。旧 TASK_ID、文本和 JSON 查询行为维持。git diff --check 通过。
+
+** DONE 阻止过期位置写错已有任务
+:PROPERTIES:
+:TASK_ID: 1.3
+:DEPENDS_ON: 1.2
+:END:
+*** Description
+在 ~src/core/org-task-editor.ts~ 与 ~src/cli/commands/task.ts~ 为已有任务的位置选择器统一接入预览哈希，覆盖目标、依赖及锚点。
+*** Acceptance Criteria
+~test/commands/org-task-editing.test.ts~ 证明位置从 A 变成 B 后旧预览不能编辑 B，无预览的已有位置写入被拒绝，稳定 ID 仍可精确编辑 A；失败后文件原样。
+*** Evidence
+**** [PASS] 2026-12-01T11:49:32.791Z pnpm build 与 pnpm exec vitest run test/commands/org-task-editing.test.ts test...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 2a5d3431a4df07953b893cfe002557c75f1cc3f78736085bfb55934919aa889a
+:RECORDED_AT: 2026-12-01T11:49:32.791Z
+:END:
+pnpm build 与 pnpm exec vitest run test/commands/org-task-editing.test.ts test/core/org-task-editor.test.ts test/commands/org-task-evidence.test.ts 通过（3 文件、20 测试）。真实 CLI 验证位置被交换时旧哈希失败，未预览的位置、锚点及依赖写入被拒绝，id: 仍定位原任务，带预览的证据写入复用记录时间。git diff --check 通过。
+
+* 迁移与结构操作
+** DONE 显式迁移旧任务身份与依赖
+:PROPERTIES:
+:TASK_ID: 2.1
+:DEPENDS_ON: 1.3
+:END:
+*** Description
+在 ~src/core/org-task-editor.ts~、~src/commands/task.ts~ 和 ~src/cli/commands/task.ts~ 提供 ~task migrate-ids~，以同次写入替换旧任务引用。
+*** Acceptance Criteria
+~test/commands/org-task-editing.test.ts~ 证明 ~0.1~ 和 ~1.2a~ 只经显式迁移才改用原生 ID；已有 Org ID 及历史原文保留，依赖仍指向同一任务，预览与提交映射一致，悬空和重复引用不落盘，重复迁移不改写。
+*** Evidence
+**** [PASS] 2026-12-01T11:53:31.573Z pnpm build 与 pnpm exec vitest run test/commands/org-task-editing.test.ts test...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: b9e05bebd0a32f5561b523a83f3350252102aaa1b1239ef3422acb393eadcdb9
+:RECORDED_AT: 2026-12-01T11:53:31.573Z
+:END:
+pnpm build 与 pnpm exec vitest run test/commands/org-task-editing.test.ts test/core/org-task-editor.test.ts test/core/parsers/org-tasks.test.ts 通过（3 文件、30 测试）。临时清单验证 0.1 和 1.2a 的显式迁移；保留已有 Org ID、CRLF/BOM 和历史证据，依赖改指原任务的 Org ID；预览与提交映射一致，过期、重复及悬空引用不写入，已迁移清单重复运行不写入。git diff --check 通过。
+
+** DONE 用同一位置规则预检并创建任务
+:PROPERTIES:
+:TASK_ID: 2.2
+:DEPENDS_ON: 1.3
+:END:
+*** Description
+在 ~src/core/org-task-identity.ts~、~src/core/org-task-editor.ts~ 和任务 CLI 接通 ~task check-id~ 与 ~task create --id~，仅允许在顶层或可用父条目下追加到下一位置。
+*** Acceptance Criteria
+~test/commands/org-task-editing.test.ts~ 证明预检不写文件，两命令对空清单、有效父级、已占用或跳号位置、终态父级给出相同判定；成功创建的任务有新原生 ID。
+*** Evidence
+**** [PASS] 2026-12-01T11:59:02.373Z pnpm build 与 pnpm exec vitest run test/commands/org-task-editing.test.ts test...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 4d3cea8267f6e231b2ba78c86a3dded5e463bfbe0d9b79c690552223968cad7e
+:RECORDED_AT: 2026-12-01T11:59:02.373Z
+:END:
+pnpm build 与 pnpm exec vitest run test/commands/org-task-editing.test.ts test/core/org-task-editor.test.ts test/core/parsers/org-tasks.test.ts 通过（3 文件、30 测试）。验证空清单预检不写入、首项从 1 开始、可在现有分组下创建、check-id 与 create 同拒绝已取消父节点，预览与提交生成相同 Org ID。旧清单新增保持旧参数，git diff --check 通过。
+
+** DONE 移动与重排后保持任务身份
+:PROPERTIES:
+:TASK_ID: 2.3
+:DEPENDS_ON: 1.3
+:END:
+*** Description
+在 ~src/core/org-task-editor.ts~ 和任务 CLI 用身份对照报告 ~move~、~reorder~ 后的新位置。
+*** Acceptance Criteria
+~test/commands/org-task-editing.test.ts~ 证明同组重排及整棵子树跨组移动只改变位置，保留身份、依赖与历史；造成依赖倒置的预览或提交均被拒绝。
+*** Evidence
+**** [PASS] 2026-12-01T12:01:37.191Z pnpm build 与 pnpm exec vitest run test/commands/org-task-editing.test.ts test...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 7769d645daa4229984774e81cbece1627ca5b2ad7f5ffc08e355a5a7ea0a4dc6
+:RECORDED_AT: 2026-12-01T12:01:37.191Z
+:END:
+pnpm build 与 pnpm exec vitest run test/commands/org-task-editing.test.ts test/core/org-task-editor.test.ts 通过（2 文件、20 测试）。重排及移动整棵子树返回父子的新旧位置，原生 ID、依赖和证据正文保留；倒置依赖、跨父级重排及移动到自身后代均拒绝不写入。git diff --check 通过。
+
+** DONE 保护待办任务子树的删除
+:PROPERTIES:
+:TASK_ID: 2.4
+:DEPENDS_ON: 1.3
+:END:
+*** Description
+在 ~src/core/org-task-editor.ts~ 和任务 CLI 让 ~remove~ 判断整棵子树是否可删，并返回受影响位置。
+*** Acceptance Criteria
+~test/commands/org-task-editing.test.ts~ 证明可删除无证据、无外部依赖的待办子树；有外部引用、证据或进行中、已结束后代时不写入，存续任务的身份不变。
+*** Evidence
+**** [PASS] 2026-12-01T12:03:23.974Z pnpm build 与 pnpm exec vitest run test/commands/org-task-editing.test.ts test...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 1975465bff3d7e60d0f71e27ce28ec5f97d2f492d28d998afafb8ed1781af9a3
+:RECORDED_AT: 2026-12-01T12:03:23.974Z
+:END:
+pnpm build 与 pnpm exec vitest run test/commands/org-task-editing.test.ts test/core/org-task-editor.test.ts 通过（2 文件、21 测试）。待办子树删除返回移除身份与剩余任务位置；有进行中或已取消后代、后代证据、外部依赖时均拒绝并保持原字节。既有 DONE 和证据保护通过回归测试。git diff --check 通过。
+
+** DONE 拆成子任务时保留父级交付
+:PROPERTIES:
+:TASK_ID: 2.5
+:DEPENDS_ON: 2.2
+:END:
+*** Description
+在 ~src/core/org-task-editor.ts~、~src/commands/task.ts~ 和 ~src/cli/commands/task.ts~ 提供 ~task split --mode children~。
+*** Acceptance Criteria
+~test/commands/org-task-editing.test.ts~ 证明经确认的拆分保留父任务身份、整体验收及其下游引用，子任务拥有独立原生 ID、~TODO~ 和验收标准；过期预览不写入。
+*** Evidence
+**** [PASS] 2026-12-01T12:05:50.485Z pnpm build 与 pnpm exec vitest run test/commands/org-task-editing.test.ts test...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 2d780a535ec3e84a165be2202e0c1e044688946ee24be6e641c5b421f3e86e74
+:RECORDED_AT: 2026-12-01T12:05:50.485Z
+:END:
+pnpm build 与 pnpm exec vitest run test/commands/org-task-editing.test.ts test/core/org-task-editor.test.ts 通过（2 文件、22 测试）。真实 CLI 验证 children 拆分保留父级身份、标准、历史及下游引用，生成独立 TODO 子任务和标准，预览身份与提交一致，无预览或过期预览不写入。git diff --check 通过。
+
+** DONE 同级替换时显式改写下游依赖
+:PROPERTIES:
+:TASK_ID: 2.6
+:DEPENDS_ON: 2.5
+:END:
+*** Description
+在 ~src/core/org-task-editor.ts~ 和任务 CLI 提供 ~task split --mode siblings~，提交时同步更新明确指定的下游依赖。
+*** Acceptance Criteria
+~test/commands/org-task-editing.test.ts~ 证明缺少下游映射时拒绝写入；同级替换后每个下游只等待确认的目标，新任务不继承原任务的通过状态，旧证据原文可追溯。
+*** Evidence
+**** [PASS] 2026-12-01T12:09:25.603Z pnpm build 与 pnpm exec vitest run test/commands/org-task-editing.test.ts test...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: e7b30dc3a407a6af71c3aa6771870830bdf31ecf4f7d4760679bcc48e60647e1
+:RECORDED_AT: 2026-12-01T12:09:25.603Z
+:END:
+pnpm build 与 pnpm exec vitest run test/commands/org-task-editing.test.ts test/core/org-task-editor.test.ts test/core/parsers/org-tasks.test.ts 通过（3 文件、34 测试）。siblings 拆分缺映射不写入；显式重定向后两个下游分别只依赖自己选定的新任务，历史证据以来源 ID 可追溯但不属于新任务验收。git diff --check 通过。
+
+* 执行状态与验收
+** DONE 开始任务并交付一次拆分检查提示
+:PROPERTIES:
+:TASK_ID: 3.1
+:DEPENDS_ON: 1.3
+:END:
+*** Description
+在 ~src/core/org-task-editor.ts~、~src/commands/task.ts~ 和 ~src/cli/commands/task.ts~ 提供 ~task start~，在真实开始时返回结构化指引。
+*** Acceptance Criteria
+~test/commands/org-task-editing.test.ts~ 证明仅实际 ~TODO~ 到 ~DOING~ 时有提示；重复开始、拒绝或预览不触发提示，前置未就绪不写入。
+*** Evidence
+**** [PASS] 2026-12-01T12:14:45.044Z pnpm build 与 pnpm exec vitest run test/commands/org-task-editing.test.ts test...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: b1f0f21abd4f51324312911b839fa094e2dd98771b6c4ac686926dc517e42503
+:RECORDED_AT: 2026-12-01T12:14:45.044Z
+:END:
+pnpm build 与 pnpm exec vitest run test/commands/org-task-editing.test.ts test/core/org-task-editor.test.ts 通过（2 文件、24 测试）。真实 CLI 仅实际 TODO→DOING 返回拆分检查；预览、重复开始和前置阻塞不触发提示或改写，按位置提交需匹配哈希。git diff --check 通过。
+
+** DONE 按任务树只读查询下一项
+:PROPERTIES:
+:TASK_ID: 3.2
+:DEPENDS_ON: 1.2
+:END:
+*** Description
+在 ~src/core/parsers/org-tasks.ts~ 和任务 CLI 让 ~task next~ 按文档顺序递归选择候选。
+*** Acceptance Criteria
+~test/commands/org-task-reading.test.ts~ 验证未结束子任务优先、跳过已取消项、阻塞不越序、等整体验收时返回父任务；文件字节保持不变。
+*** Evidence
+**** [PASS] 2026-12-01T12:20:38.827Z pnpm build 与 pnpm exec vitest run test/commands/org-task-reading.test.ts test...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 42132db51054cfcf7331daac708948411b6ca8d829d95d2f1cc9f6e792102994
+:RECORDED_AT: 2026-12-01T12:20:38.827Z
+:END:
+pnpm build 与 pnpm exec vitest run test/commands/org-task-reading.test.ts test/core/parsers/org-tasks.test.ts test/cli-e2e/org-task-reading.test.ts 通过（3 文件、20 测试）。真实 CLI 验证只读 next 返回最早分支子任务，跳过取消项但报告取消依赖，子项结束后返回需要整体核验的父项；全部取消且无独立标准时报阻塞，不改写文件。git diff --check 通过。
+
+** DONE 持锁选定并开始下一项
+:PROPERTIES:
+:TASK_ID: 3.3
+:DEPENDS_ON: 3.1, 3.2
+:END:
+*** Description
+在 ~src/core/org-task-editor.ts~ 与任务 CLI 让 ~task next --start~ 持锁选定候选并复用开始操作。
+*** Acceptance Criteria
+~test/commands/org-task-reading.test.ts~ 验证调用后只有被选任务进入 ~DOING~，只在真实开始时返回提示；已开始仅提示续做，阻塞不写入。
+*** Evidence
+**** [PASS] 2026-12-01T12:25:48.990Z pnpm build 与 pnpm exec vitest run test/commands/org-task-reading.test.ts test...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 5b9af877eb4bb1978d0912bf42bbe31c40ff6f108fdabf4f60c3cc36eeb38e06
+:RECORDED_AT: 2026-12-01T12:25:48.990Z
+:END:
+pnpm build 与 pnpm exec vitest run test/commands/org-task-reading.test.ts test/commands/org-task-editing.test.ts 通过（2 文件、21 测试）。真实 CLI 先只读选出子任务，再由 next --start 在同一写锁中选定并只修改该子任务，首次开始有提示、续做无提示，阻塞时文件保持原样。git diff --check 通过。
+
+** DONE 要求叶任务凭当前证据完成
+:PROPERTIES:
+:TASK_ID: 3.4
+:DEPENDS_ON: 3.1
+:END:
+*** Description
+在 ~src/core/org-task-editor.ts~、~src/core/org-task-evidence.ts~ 与任务 CLI 实施叶任务完成门禁。
+*** Acceptance Criteria
+~test/commands/org-task-evidence.test.ts~ 验证原生叶任务须先开始并具备有效通过证据，失败不落盘，旧模式完成行为不变。
+*** Evidence
+**** [PASS] 2026-12-01T12:31:50.168Z pnpm build 与 pnpm exec vitest run test/commands/org-task-evidence.test.ts tes...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 90020c89a5a51f0f90fe0163c18cd991b8f36a79cc942f8f51b2007c64aedf9d
+:RECORDED_AT: 2026-12-01T12:31:50.168Z
+:END:
+pnpm build 与 pnpm exec vitest run test/commands/org-task-evidence.test.ts test/core/org-task-evidence.test.ts test/core/org-task-editor.test.ts 通过（3 文件、19 测试）。实际 CLI 对原生未开始及未验收的叶任务拒绝完成且文件原样；开始并记录当前通过证据后才可 DONE。旧模式完成回归保持通过。git diff --check 通过。
+
+** DONE 根据子任务结束结果汇总父级
+:PROPERTIES:
+:TASK_ID: 3.5
+:DEPENDS_ON: 2.5, 3.4
+:END:
+*** Description
+在 ~src/core/org-task-evidence.ts~ 和 ~src/core/org-task-editor.ts~ 实现父级有效交付与自动收尾。
+*** Acceptance Criteria
+~test/core/org-task-evidence.test.ts~ 验证无独立标准的父级在子任务均有效结束且至少一项交付后自动完成；有独立标准时等待整体验收，全部取消不会自动交付父级。
+*** Evidence
+**** [PASS] 2026-12-01T12:43:40.803Z pnpm build 与 pnpm exec vitest run test/commands/org-task-evidence.test.ts tes...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: b2c4c5f1d41f6fcd04baa47725ca624f28464fe68d2541ac01b0e043b2adf949
+:RECORDED_AT: 2026-12-01T12:43:40.803Z
+:END:
+pnpm build 与 pnpm exec vitest run test/commands/org-task-evidence.test.ts test/core/org-task-evidence.test.ts test/core/org-task-editor.test.ts 通过（3 文件、20 测试）。验证混合有效交付与取消的子项可汇总纯父项，父项不伪造证据；独立标准父项仍等待整体结果，全部取消不交付父级。旧模式回归通过。git diff --check 通过。
+
+** DONE 重开子任务后使祖先整体验收失效
+:PROPERTIES:
+:TASK_ID: 3.6
+:DEPENDS_ON: 3.5
+:END:
+*** Description
+在 ~src/core/org-task-editor.ts~ 与 ~src/core/org-task-evidence.ts~ 让 ~task reopen~ 同次更新目标与受影响祖先。
+*** Acceptance Criteria
+~test/commands/org-task-evidence.test.ts~ 证明祖先回到 ~DOING~，历史不重写，子任务重新完成也不能复用旧整体验收，非祖先下游只报告阻塞。
+*** Evidence
+**** [PASS] 2026-12-01T12:49:40.040Z pnpm build 与 pnpm exec vitest run test/commands/org-task-evidence.test.ts tes...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 33e7787ed1e418cb398e6b2ce51e33c4474e41755c85ce6344d12c984e80bc86
+:RECORDED_AT: 2026-12-01T12:49:40.040Z
+:END:
+pnpm build 与 pnpm exec vitest run test/commands/org-task-evidence.test.ts test/core/org-task-evidence.test.ts test/core/org-task-editor.test.ts 通过（3 文件、21 测试）。真实 CLI 验证重开子任务同次回退父项并保留历史；子任务再次通过仍不能用旧整体验收完成父项，须新增独立通过记录；非祖先下游只报告不改写。git diff --check 通过。
+
+** DONE 有记录地取消单条未结束任务
+:PROPERTIES:
+:TASK_ID: 3.7
+:DEPENDS_ON: 1.3, 3.5
+:END:
+*** Description
+在 ~src/core/org-task-editor.ts~、~src/commands/task.ts~ 和 ~src/cli/commands/task.ts~ 实现 ~task cancel --reason~。
+*** Acceptance Criteria
+~test/commands/org-task-editing.test.ts~ 证明缺少原因和直接取消 ~DONE~ 会被拒绝；成功取消保留身份与历史，不产生通过证据，重复取消不覆盖原因。
+*** Evidence
+**** [PASS] 2026-12-01T12:58:23.397Z pnpm build 与 pnpm exec vitest run test/commands/org-task-editing.test.ts test...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 75e06586dd6daeaaace5ae13a5df49df9b5426caf9cd52f1fe22185592d94451
+:RECORDED_AT: 2026-12-01T12:58:23.397Z
+:END:
+pnpm build 与 pnpm exec vitest run test/commands/org-task-editing.test.ts test/core/org-task-editor.test.ts 通过（2 文件、25 测试）。单项取消拒绝空原因及 DONE，保留 ID 与验收历史，写入取消时间和原因、报告下游、不写通过证据，重复调用保持原记录。git diff --check 通过。
+
+** DONE 预览并原子取消父任务的未结束后代
+:PROPERTIES:
+:TASK_ID: 3.8
+:DEPENDS_ON: 3.7
+:END:
+*** Description
+在 ~src/core/org-task-editor.ts~ 和任务 CLI 显示取消级联范围以及受影响下游。
+*** Acceptance Criteria
+~test/commands/org-task-editing.test.ts~ 证明过期或未确认的预览不写入、已交付后代不改变、下游不被静默重写；全部子任务取消时无独立标准的父项不自动交付。
+*** Evidence
+**** [PASS] 2026-12-01T13:05:31.993Z pnpm build 与 pnpm exec vitest run test/commands/org-task-editing.test.ts test...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 6ff0ea6c6068f7e1b4072c95ee5abe4493301b780ebd7886133a80c214b50d5e
+:RECORDED_AT: 2026-12-01T13:05:31.993Z
+:END:
+pnpm build 与 pnpm exec vitest run test/commands/org-task-editing.test.ts test/core/org-task-editor.test.ts 通过（2 文件、26 测试）。验证取消父级需匹配预览，范围及下游在预览和提交一致，过期不写入；级联只取消未结束后代并保留既有 DONE 与证据，全部子任务取消不自动交付父项。git diff --check 通过。
+
+** DONE 用统一就绪规则阻断遗留的取消依赖
+:PROPERTIES:
+:TASK_ID: 3.9
+:DEPENDS_ON: 3.3, 3.6, 3.8
+:END:
+*** Description
+在 ~src/core/org-task-evidence.ts~、~src/core/archive.ts~ 和任务 CLI 使用同一有效完成判断。
+*** Acceptance Criteria
+~test/commands/org-task-evidence.test.ts~ 和 ~test/cli-e2e/org-archive-lifecycle.test.ts~ 证明有效取消不阻塞归档也不交付依赖；仍依赖取消项的未取消任务使默认归档被阻断。
+*** Evidence
+**** [PASS] 2026-12-01T13:36:59.727Z pnpm build 通过；pnpm exec vitest run test/commands/org-task-evidence.test.ts te...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 41348e5abfb1d0382527045600c4777459fccdf124d99a0c591dac5b3798f2bf
+:RECORDED_AT: 2026-12-01T13:36:59.727Z
+:END:
+pnpm build 通过；pnpm exec vitest run test/commands/org-task-evidence.test.ts test/cli-e2e/org-archive-lifecycle.test.ts test/core/org-task-editor.test.ts 通过（3 文件、21 测试）。临时仓库验证已取消前置阻断未取消下游及默认归档；处理下游后所有有效取消项可归档且 verifiedDoneCount 不增加。跨目录 store 归档回归保留 BOM/CRLF，git diff --check 通过。
+
+** DONE 在进度报告区分验收、取消和已结束
+:PROPERTIES:
+:TASK_ID: 3.10
+:DEPENDS_ON: 3.9
+:END:
+*** Description
+在 ~src/utils/task-progress.ts~、~src/commands/task.ts~ 和 ~src/core/org-task-evidence.ts~ 对外提供与读取模式一致的计数。
+*** Acceptance Criteria
+~test/commands/org-task-evidence.test.ts~ 证明同时含有效交付、有效取消及未完成任务时四个计数的含义各自正确，取消不增加 ~verifiedDoneCount~；旧模式计数不变。
+*** Evidence
+**** [PASS] 2026-12-01T13:50:42.979Z pnpm build 与 pnpm exec vitest run test/commands/org-task-evidence.test.ts tes...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 8dc8141329f4588192de97bc9292654924c633bef324da40056aa85e9912b677
+:RECORDED_AT: 2026-12-01T13:50:42.979Z
+:END:
+pnpm build 与 pnpm exec vitest run test/commands/org-task-evidence.test.ts test/core/org-task-evidence.test.ts test/cli-e2e/org-archive-lifecycle.test.ts 通过（3 文件、14 测试）。真实 CLI 混合清单分别返回 raw DONE=1、verified DONE=1、cancelled=1、closed=2；list 与 ready 一致，变更列表展示已结束数，旧模式字段不变。git diff --check 通过。
+
+* 宿主与技能
+** DONE 将原生任务契约接入 Pi
+:PROPERTIES:
+:TASK_ID: 4.1
+:DEPENDS_ON: 2.1, 2.3, 2.4, 2.6, 3.10
+:END:
+*** Description
+在 ~src/integrations/pi/adapter.ts~ 让工具显示位置、按稳定身份执行并传递开始提示及取消预览。
+*** Acceptance Criteria
+~test/integrations/pi/pi-adapter.test.ts~ 验证宿主转发相同 CLI 结果，缓存位置不会用来直接修改另一项。
+*** Evidence
+**** [PASS] 2026-12-01T14:00:17.464Z pnpm build 通过；pnpm exec vitest run test/integrations/pi/pi-adapter.test.ts 8 ...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 1029475823eaf2f26c5527b31b40ed1f71e322d012cfc846a03eb1d67e8a2d5c
+:RECORDED_AT: 2026-12-01T14:00:17.464Z
+:END:
+pnpm build 通过；pnpm exec vitest run test/integrations/pi/pi-adapter.test.ts 8 项通过。生成的 Pi 扩展以真实 CLI 返回开始提示与取消预览；重排后稳定选择器仍定位原任务，未确认的缓存位置写入被拒绝；现有任务工具回归通过。git diff --check 通过。
+
+** DONE 将原生任务契约接入 MCP
+:PROPERTIES:
+:TASK_ID: 4.2
+:DEPENDS_ON: 2.1, 2.3, 2.4, 2.6, 3.10
+:END:
+*** Description
+在 ~src/integrations/mcp/tools.ts~ 接入稳定选择器及新状态的 CLI 参数和响应。
+*** Acceptance Criteria
+~test/integrations/mcp/mcp-server.test.ts~ 验证 JSON 工具传递开始提示、取消预览与快照拒绝，不重做业务规则。
+*** Evidence
+**** [PASS] 2026-12-01T14:08:18.426Z pnpm build 通过；pnpm exec vitest run test/integrations/mcp/mcp-server.test.ts t...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: b4faad40d4c8a057308163414f3fe85e5d9abfc7b9b5e44cdd4bda8ee11badeb
+:RECORDED_AT: 2026-12-01T14:08:18.426Z
+:END:
+pnpm build 通过；pnpm exec vitest run test/integrations/mcp/mcp-server.test.ts test/core/host-adapters/protocol.test.ts 通过（2 文件、9 测试）。真实 stdio MCP 传递 next start 指引、稳定身份、取消预览和位置保护错误；旧工具、业务错误和预览协议回归通过。git diff --check 通过。
+
+** DONE 将原生任务契约接入 Emacs
+:PROPERTIES:
+:TASK_ID: 4.3
+:DEPENDS_ON: 2.1, 2.3, 2.4, 2.6, 3.10
+:END:
+*** Description
+在 ~editors/emacs/openspec.el~ 以当前位置展示任务，以 Org ID 操作任务并保持已有结构审批。
+*** Acceptance Criteria
+~test/integrations/emacs/emacs-adapter.test.ts~ 和 ~editors/emacs/openspec-test.el~ 验证重排后仍操作同一身份，状态与确认策略正确。
+*** Evidence
+**** [PASS] 2026-12-01T14:17:49.321Z pnpm exec vitest run test/integrations/emacs/emacs-adapter.test.ts 3 项通过，其中真实...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 0623bc8a377cc4712d4b1e4f6cd0c4e1e05bae29d970e9c9e57cfc57ad65bdae
+:RECORDED_AT: 2026-12-01T14:17:49.321Z
+:END:
+pnpm exec vitest run test/integrations/emacs/emacs-adapter.test.ts 3 项通过，其中真实 Emacs ERT 6 项通过。重排前选择位置，重排后开始及取消仍定位原 Org ID；取消仍通过预览与承认流程，旧任务工作流通过回归。git diff --check 通过。
+
+** DONE 让 Org 模板和创建指引使用原生任务结构
+:PROPERTIES:
+:TASK_ID: 4.4
+:DEPENDS_ON: 2.2, 3.3, 3.10
+:END:
+*** Description
+更新 ~schemas/spec-driven-org/schema.yaml~、~schemas/spec-driven-org/templates/tasks.org~、~src/core/templates/workflows/propose.ts~、~src/core/templates/workflows/continue-change.ts~ 及对应仓库内入口。
+*** Acceptance Criteria
+模板声明四种 Org 状态并示范原生 ID 和英文小节；创建指引使用候选位置并先逐条检查任务粒度。~pnpm generate:skills~ 后，~test/core/templates/skillssh-parity.test.ts~ 和任务模板测试通过。
+*** Evidence
+**** [PASS] 2026-12-01T14:26:03.192Z pnpm build、pnpm generate:skills 与 5 份模板、指引、生成 parity 和跨 store CLI 测试通过（106 项）...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 98c76e6a97602e13a2c13a8148d54adedd69ec686f13536e8e8630550982cf81
+:RECORDED_AT: 2026-12-01T14:26:03.192Z
+:END:
+pnpm build、pnpm generate:skills 与 5 份模板、指引、生成 parity 和跨 store CLI 测试通过（106 项）。Org 模板有四种状态、唯一示例 ID 与同构子任务、英文小节；编写指引要求先审查任务粒度，以 check-id 和候选位置创建，不再给新清单传分组创建参数。git diff --check 通过。
+
+** DONE 让 Apply 工作流消费开始任务的指引
+:PROPERTIES:
+:TASK_ID: 4.5
+:DEPENDS_ON: 3.3, 4.4
+:END:
+*** Description
+更新 ~src/core/templates/workflows/apply-change.ts~、~schemas/spec-driven-org/schema.yaml~ 和对应仓库内 Apply 入口。
+*** Acceptance Criteria
+~test/core/templates/apply-defer-guardrail.test.ts~ 或对应的 Apply 模板测试证明工作流先显式开始任务并消费返回的指引，不在 Skill 重复内嵌拆分提示；生成副本通过 parity 检查。
+*** Evidence
+**** [PASS] 2026-12-01T14:30:04.890Z pnpm build、pnpm generate:skills、pnpm exec vitest run test/core/templates/appl...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: b5171ddbfb4bb9cd61a1978af3e25ad5e9d838c1cb55a72b70125e4b4cddfbbd
+:RECORDED_AT: 2026-12-01T14:30:04.890Z
+:END:
+pnpm build、pnpm generate:skills、pnpm exec vitest run test/core/templates/apply-defer-guardrail.test.ts test/core/templates/workflow-org-routing.test.ts test/core/templates/skillssh-parity.test.ts 通过（3 文件、15 测试）。Apply 指引显式执行 next --start、读取实际返回的 guidance、用稳定选择器写入；没有复制运行时提示，并保留旧 Org 与 Markdown 路径。git diff --check 通过。
+
+** DONE 让命令补全匹配新任务参数
+:PROPERTIES:
+:TASK_ID: 4.6
+:DEPENDS_ON: 2.1, 2.2, 2.6, 3.10
+:END:
+*** Description
+在 ~src/core/completions/command-registry.ts~ 补齐 ~migrate-ids~、~check-id~、~start~、~next --start~、~cancel~ 与拆分模式的选项。
+*** Acceptance Criteria
+~test/core/completions/command-registry.test.ts~ 验证新增子命令和参数可发现，旧命令仍可补全。
+*** Evidence
+**** [PASS] 2026-12-01T14:35:36.386Z pnpm build、pnpm generate:skills 和 pnpm exec vitest run test/core/completions/...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 03994c810cdaf3e0243992bba668d8a7908756f95d29425abbaf23881db0d4be
+:RECORDED_AT: 2026-12-01T14:35:36.386Z
+:END:
+pnpm build、pnpm generate:skills 和 pnpm exec vitest run test/core/completions/command-registry.test.ts test/core/templates/skillssh-parity.test.ts 通过（2 文件、8 测试）。补全覆盖 check-id、migrate-ids、start、cancel、next --start 及拆分模式与重定向，命令与 Commander 参数保持一致；旧命令仍可发现。git diff --check 通过。
+
+* 跨平台归档
+** DONE 验证真实规划根下的任务树归档闭环
+:PROPERTIES:
+:TASK_ID: 5.1
+:DEPENDS_ON: 4.1, 4.2, 4.3, 4.4, 4.5, 4.6
+:END:
+*** Description
+用 ~test/cli-e2e/org-task-reading.test.ts~、~test/cli-e2e/org-task-editing.test.ts~、~test/cli-e2e/org-task-evidence.test.ts~、~test/cli-e2e/org-archive-lifecycle.test.ts~ 和现有 ~.github/workflows/ci.yml~ 在临时项目和 store 验证。
+*** Acceptance Criteria
+本地和 Windows CI 覆盖子目录、~--store~、CRLF/BOM、过期预览、正常归档和遗留取消依赖阻断；不迁移任何仓库现有清单。
+*** Evidence
+**** [PARTIAL] 2026-12-01T14:50:53.225Z macOS CLI end-to-end passed; Windows CI pending
+:PROPERTIES:
+:RESULT: partial
+:CRITERIA_SHA256: 1d9281fdc1ef1515773fef30149f9babe96d6691922ff34a57f9001bf8066ef6
+:RECORDED_AT: 2026-12-01T14:50:53.225Z
+:END:
+本机 Darwin：pnpm exec vitest run --maxWorkers=2 test/cli-e2e/{org-task-reading,org-task-editing,org-task-evidence,org-archive-lifecycle,shared-org-store-cross-project}.test.ts 通过，5 个文件、9 个测试。覆盖真实 CLI、共享 store 和子目录、CRLF/BOM、过期预览、正常归档和遗留取消依赖阻断。严格变更校验与 git diff --check 通过。Windows runner 未运行本次改动，未提交或推送，也未迁移仓库现有任务；因此只记录 partial。
+**** [PARTIAL] 2026-12-01T15:32:42.511Z Windows Org lifecycle passed; full CI and follow-up push unresolved
+:PROPERTIES:
+:RESULT: partial
+:CRITERIA_SHA256: 1d9281fdc1ef1515773fef30149f9babe96d6691922ff34a57f9001bf8066ef6
+:RECORDED_AT: 2026-12-01T15:32:42.511Z
+:END:
+GitHub Actions run https://github.com/gongshangzheng/openspec/actions/runs/46675590631, Windows job 142742536973, SHA 9531e14d4f160f06cc5b74ac5c7a7f00d2a966a9: relevant Org task CLI suites, shared store and archive lifecycle passed (5 E2E files, 9 tests). Overall Windows job failed on outdated Org template assertions, skill template parity and worktree suites. Follow-up commits c38dc71a and 3e714b9a update the first two expectations; 106 artifact/workflow checks and 39 parity checks passed locally. GitHub rejected pushing the updated branch with fatal error in commit_refs_rules; the remote ref still points at 9531e14d. Final snapshot not verified on Windows; keep TODO.
+**** [PARTIAL] 2026-12-02T02:57:24.037Z Corrected CI snapshot pushed; GitHub dispatch blocked
+:PROPERTIES:
+:RESULT: partial
+:CRITERIA_SHA256: 1d9281fdc1ef1515773fef30149f9babe96d6691922ff34a57f9001bf8066ef6
+:RECORDED_AT: 2026-12-02T02:57:24.037Z
+:END:
+测试修正已成功推送至 origin 的 ci/native-org-task-identities-windows；GitHub ref 确认为 3e714b9af26d3f4dcc0353eb9ecda30c870f74fa。两次调用 gh workflow run ci.yml 均返回 HTTP 422: Actions has been disabled for this repository；只读设置接口同时显示 enabled=true、CI workflow active，未查明原因。未改 GitHub 设置、未推送 main；远端没有新快照的 Windows 运行记录，保留 TODO。旧快照的 Org 端到端通过结果仍见前条记录。
+**** [PARTIAL] 2026-12-02T03:03:31.033Z Fork workflows restored; Windows rerun dispatched
+:PROPERTIES:
+:RESULT: partial
+:CRITERIA_SHA256: 1d9281fdc1ef1515773fef30149f9babe96d6691922ff34a57f9001bf8066ef6
+:RECORDED_AT: 2026-12-02T03:03:31.033Z
+:END:
+通过 GitHub Actions 页面确认 Workflows on this fork have been disabled；仓库权限接口仍为 enabled=true，CI 文件为 active。通过该页面恢复 fork 工作流后，gh workflow run ci.yml 成功。新运行 https://github.com/gongshangzheng/openspec/actions/runs/46799406667 对应独立分支提交 3e714b9af26d3f4dcc0353eb9ecda30c870f74fa。Windows 测试尚无最终结果；未推送 main、未合并或归档。
+**** [PASS] 2026-12-02T03:15:56.536Z Scoped Org lifecycle verified on Windows, macOS and Linux
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 1d9281fdc1ef1515773fef30149f9babe96d6691922ff34a57f9001bf8066ef6
+:RECORDED_AT: 2026-12-02T03:15:56.536Z
+:END:
+提交 3e714b9af26d3f4dcc0353eb9ecda30c870f74fa 在 GitHub Actions 46799406667 的 Windows 作业 https://github.com/gongshangzheng/openspec/actions/runs/46799406667/job/143181725938 中通过 org-task-reading、org-task-editing、org-task-evidence、org-archive-lifecycle、shared-org-store-cross-project 共 5 组端到端套件、9 项，覆盖子目录、--store、CRLF/BOM、过期预览、正常归档和取消依赖阻断。Windows 上 artifact-workflow 87 项及两组技能一致性测试 39 项也通过。macOS 作业 https://github.com/gongshangzheng/openspec/actions/runs/46799406667/job/143181727320 全量 6693 项通过；本机复跑这 5 组端到端也全部通过。Linux 作业 143181725580 的这 5 组同样通过。全量 Windows 作业仍有 9 个 worktree 测试失败，Linux 全量作业也非全绿；此处仅确认 5.1 的 Org 跨平台验收。未迁移仓库现有任务清单。

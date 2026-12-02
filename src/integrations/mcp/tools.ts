@@ -286,21 +286,23 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
 
   defineTool({
     name: 'openspec_task_next',
-    description: 'Find the next actionable or blocked native Org task in an OpenSpec change.',
+    description: 'Find the next Org task, or explicitly start it and return execution guidance.',
     schema: z
       .object({
         change: z.string().min(1),
+        start: z.boolean().optional(),
         ...BaseFieldsSchema,
       })
       .strict(),
     properties: {
       change: { type: 'string', description: 'OpenSpec change ID.' },
+      start: { type: 'boolean', description: 'Start the next task; omit for a read-only query.' },
       ...BASE_JSON_PROPERTIES,
     },
     required: ['change'],
     execute: async (args, context) =>
       executeCliJsonCommand<Record<string, unknown>>(
-        buildJsonToolArgs(['task', 'next', '--change', args.change], args.store),
+        buildJsonToolArgs(['task', 'next', '--change', args.change, ...(args.start ? ['--start'] : [])], args.store),
         {
           cwd: resolveToolCwd(context.defaultCwd, args.cwd),
           env: context.env,
@@ -524,11 +526,13 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
 
   defineOrgMutationTool({
     name: 'openspec_task_split',
-    description: 'Split a TODO native Org task into two or more replacement tasks.',
+    description: 'Split a task into children or sibling replacements.',
     schema: z
       .object({
         change: z.string().min(1),
         taskId: z.string().min(1),
+        mode: z.enum(['children', 'siblings']).optional(),
+        redirects: z.array(z.object({ taskId: z.string().min(1), partIds: z.array(z.string().min(1)).min(1) }).strict()).optional(),
         parts: z
           .array(
             z
@@ -546,7 +550,9 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
       })
       .strict(),
     properties: {
-      taskId: { type: 'string', description: 'Target TODO TASK_ID to split.' },
+      taskId: { type: 'string', description: 'Task selector; prefer stable id:<org-id>.' },
+      mode: { type: 'string', enum: ['children', 'siblings'], description: 'Strategy for native tasks.' },
+      redirects: { type: 'array', items: { type: 'object', properties: { taskId: { type: 'string' }, partIds: { type: 'array', items: { type: 'string' } } }, required: ['taskId', 'partIds'], additionalProperties: false } },
       parts: {
         type: 'array',
         minItems: 2,
@@ -570,7 +576,30 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
       type: 'split',
       taskId: args.taskId,
       parts: args.parts,
+      mode: args.mode,
+      redirects: args.redirects,
     }),
+  }),
+
+  defineOrgMutationTool({
+    name: 'openspec_task_start',
+    description: 'Start an Org task and return its implementation guidance.',
+    schema: z.object({ change: z.string().min(1), taskId: z.string().min(1), ...MutationPreviewFieldsSchema }).strict(),
+    properties: { taskId: { type: 'string', description: 'Task selector; prefer stable id:<org-id>.' } },
+    required: ['change', 'taskId'],
+    toMutation: (args) => ({ type: 'start', taskId: args.taskId }),
+  }),
+
+  defineOrgMutationTool({
+    name: 'openspec_task_cancel',
+    description: 'Cancel unfinished Org work without recording it as delivered.',
+    schema: z.object({ change: z.string().min(1), taskId: z.string().min(1), reason: z.string().min(1), ...MutationPreviewFieldsSchema }).strict(),
+    properties: {
+      taskId: { type: 'string', description: 'Task selector; prefer stable id:<org-id>.' },
+      reason: { type: 'string', description: 'Reason for cancelling the task.' },
+    },
+    required: ['change', 'taskId', 'reason'],
+    toMutation: (args) => ({ type: 'cancel', taskId: args.taskId, reason: args.reason }),
   }),
 
   defineOrgMutationTool({

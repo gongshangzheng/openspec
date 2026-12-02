@@ -28,7 +28,7 @@ export function readWorktreeIdentity(
   const commonDir = commonDirectory(run, cwd);
   const [mainRecord] = listCheckouts(run, cwd);
   if (mainRecord.bare) throw new Error('bare or missing main worktree is unsupported');
-  const mainCheckout = realpathSync(mainRecord.path);
+  const mainCheckout = realpathSync.native(mainRecord.path);
   assertSeparateGitDirectoryUnsupported(mainCheckout, commonDir);
   const branch = currentBranch(run, cwd);
   const sha = gitText(run, cwd, ['rev-parse', '--verify', 'HEAD']);
@@ -39,7 +39,7 @@ export function readWorktreeIdentity(
 function assertSeparateGitDirectoryUnsupported(mainCheckout: string, commonDir: string): void {
   const mainGitDir = join(mainCheckout, '.git');
   try {
-    if (!lstatSync(mainGitDir).isDirectory() || realpathSync(mainGitDir) !== commonDir) {
+    if (!lstatSync(mainGitDir).isDirectory() || realpathSync.native(mainGitDir) !== commonDir) {
       throw new Error('separate git directory is unsupported');
     }
   } catch (error) {

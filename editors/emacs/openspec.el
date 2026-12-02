@@ -413,18 +413,23 @@ returned instead of signaling an error."
       (read-string "Change: "))))
 
 (defun openspec--read-task-id (change &optional prompt)
-  "Prompt for a task ID inside CHANGE with PROMPT."
-  (let ((ids nil))
+  "Prompt by display position in CHANGE and return a stable selector when available."
+  (let ((choices nil))
     (condition-case nil
         (let* ((res (openspec--run-cli
                      (openspec--append-store-arg (list "task" "list" "--change" change "--json"))))
                (tasks (plist-get res :tasks)))
-          (setq ids (delq nil (mapcar (lambda (task) (plist-get task :id)) tasks))))
+          (setq choices
+                (mapcar (lambda (task)
+                          (let ((id (plist-get task :id))
+                                (org-id (plist-get task :orgId)))
+                            (cons (or (plist-get task :position) id)
+                                  (if org-id (concat "id:" org-id) id))))
+                        tasks)))
       (error nil))
-    (let ((label (or prompt "Task ID: ")))
-      (if ids
-          (completing-read label ids nil nil)
-        (read-string label)))))
+    (let* ((label (or prompt "Task position or ID: "))
+           (selected (if choices (completing-read label choices nil nil) (read-string label))))
+      (or (cdr (assoc selected choices)) selected))))
 
 (defun openspec--render-preview-buffer (preview-result)
   "Render PREVIEW-RESULT into `openspec-preview-buffer-name' and return buffer."
@@ -560,7 +565,7 @@ SECTIONS may be \"all\" or comma-separated section names."
             (when (plist-get task :description)
               (insert (format "\nDescription:\n%s\n" (plist-get task :description))))
             (when (plist-get task :criteria)
-              (insert (format "\nCriteria:\n%s\n" (plist-get task :criteria))))
+              (insert (format "\nAcceptance Criteria:\n%s\n" (plist-get task :criteria))))
             (when (plist-get task :evidence)
               (insert (format "\nEvidence:\n%s\n" (plist-get task :evidence))))
             (goto-char (point-min))))
@@ -581,6 +586,35 @@ SECTIONS may be \"all\" or comma-separated section names."
         (message "OpenSpec next (%s): %s%s"
                  change state (if task-id (format " (%s)" task-id) ""))))
     res))
+
+;;;###autoload
+(defun openspec-start-next-task (change)
+  "Select and start the next task in CHANGE, returning CLI guidance."
+  (interactive (list (openspec--read-change)))
+  (openspec--ensure-adapter-enabled)
+  (let* ((res (openspec--run-cli (openspec--build-task-command-args "next" change '("--start"))))
+         (guidance (plist-get (plist-get (plist-get res :details) :guidance) :message)))
+    (when (called-interactively-p 'any)
+      (message "%s" (or guidance (plist-get res :summary))))
+    res))
+
+;;;###autoload
+(defun openspec-start-task (change selector)
+  "Start SELECTOR in CHANGE and return CLI guidance."
+  (interactive (let ((change (openspec--read-change))) (list change (openspec--read-task-id change))))
+  (openspec--ensure-adapter-enabled)
+  (let* ((res (openspec--run-cli (openspec--build-task-command-args "start" change (list selector))))
+         (guidance (plist-get (plist-get (plist-get res :details) :guidance) :message)))
+    (when (called-interactively-p 'any)
+      (message "%s" (or guidance (plist-get res :summary))))
+    res))
+
+;;;###autoload
+(defun openspec-cancel-task (change selector reason)
+  "Preview and confirm cancellation of SELECTOR in CHANGE with REASON."
+  (interactive (let ((change (openspec--read-change)))
+                 (list change (openspec--read-task-id change) (read-string "Cancellation reason: "))))
+  (openspec--run-structural-mutation "cancel" change (list selector "--reason" reason)))
 
 ;;;###autoload
 (defun openspec-ready (change)
@@ -805,10 +839,11 @@ ARGS supports `:group', `:position', `:before', and `:after'."
     (error "Invalid split part specification: %S" part))))
 
 ;;;###autoload
-(defun openspec-split-task (change task-id parts)
+(defun openspec-split-task (change task-id parts &optional mode redirects)
   "Split TODO TASK-ID in CHANGE into PARTS after interactive preview approval.
 PARTS is a list of at least two replacement specs (`\"id=title\"', JSON strings,
-plists, or alists)."
+plists, or alists). MODE selects children or siblings. REDIRECTS is a list
+of selector=part-labels arguments for sibling replacements."
   (interactive
    (let* ((chg (openspec--read-change))
           (tid (openspec--read-task-id chg "Task ID to split: "))
@@ -821,6 +856,9 @@ plists, or alists)."
        (push extra more))
      (list chg tid (append (list p1 p2) (nreverse more)))))
   (let ((cli-args (list task-id)))
+    (when mode (setq cli-args (append cli-args (list "--mode" mode))))
+    (dolist (redirect redirects)
+      (setq cli-args (append cli-args (list "--redirect" redirect))))
     (dolist (part parts)
       (setq cli-args (append cli-args (list "--into" (openspec--encode-split-part part)))))
     (openspec--run-structural-mutation "split" change cli-args)))

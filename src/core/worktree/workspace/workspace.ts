@@ -65,7 +65,7 @@ export function canonicalPath(targetPath: string): string {
   for (;;) {
     try {
       lstatSync(current);
-      return join(realpathSync(current), ...tail);
+      return join(realpathSync.native(current), ...tail);
     } catch (error) {
       if (!missing(error)) throw error;
       const parent = dirname(current);
@@ -79,7 +79,7 @@ export function canonicalPath(targetPath: string): string {
 /** A write target is accepted only when its canonical path stays inside the checkout. */
 export function canonicalTargetWithin(root: string, cwd: string, input: string): CanonicalTarget {
   if (typeof input !== 'string' || !input.trim() || input.includes('\0')) throw new Error('write target path is invalid');
-  const canonicalRoot = realpathSync(root);
+  const canonicalRoot = realpathSync.native(root);
   const absolute = isAbsolute(input) ? input : resolve(cwd, input);
   const canonical = canonicalPath(absolute);
   const relative = relativeWithin(canonicalRoot, canonical).split(sep).join('/');
@@ -157,7 +157,7 @@ export function buildPreflight(
   if (workspace.state === 'observed') {
     try {
       const checkouts = listCheckouts(run, workspace.root);
-      const currentCheckout = checkouts.find((entry) => realpathSync(entry.path) === workspace.root);
+      const currentCheckout = checkouts.find((entry) => realpathSync.native(entry.path) === workspace.root);
       linkedWorktree = Boolean(currentCheckout && !currentCheckout.main);
     } catch {
       linkedWorktree = false;
@@ -199,7 +199,7 @@ export function buildArchiveCloseoutReminder(run: RunLocalCommand, cwd: string):
     const checkouts = listCheckouts(run, root);
     const current = checkouts.find((entry) => {
       try {
-        return realpathSync(entry.path) === root;
+        return realpathSync.native(entry.path) === root;
       } catch {
         return false;
       }

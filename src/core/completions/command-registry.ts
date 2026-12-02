@@ -1,5 +1,16 @@
 import { COMMON_FLAGS } from './shared-flags.js';
 import type { CommandDefinition } from './types.js';
+
+const ORG_TASK_SCOPE_FLAGS = [
+  { name: 'change', description: 'Change name', takesValue: true },
+  COMMON_FLAGS.json,
+  COMMON_FLAGS.store,
+];
+const ORG_TASK_PREVIEW_FLAGS = [
+  { name: 'preview', description: 'Preview changes without writing' },
+  { name: 'preview-hash', description: 'Expected previewHash from --preview', takesValue: true },
+];
+
 export const COMMAND_REGISTRY: CommandDefinition[] = [
   {
     name: 'init',
@@ -325,15 +336,33 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
       {
         name: 'next',
         description: 'Find the next task',
-        flags: [
-          {
-            name: 'change',
-            description: 'Change name',
-            takesValue: true,
-          },
-          COMMON_FLAGS.json,
-          COMMON_FLAGS.store,
-        ],
+        flags: [...ORG_TASK_SCOPE_FLAGS, { name: 'start', description: 'Select and start the next native task atomically' }],
+      },
+      {
+        name: 'check-id',
+        description: 'Check whether a task position is available without writing',
+        acceptsPositional: true,
+        positionals: [{ name: 'position' }],
+        flags: [...ORG_TASK_SCOPE_FLAGS],
+      },
+      {
+        name: 'migrate-ids',
+        description: 'Migrate legacy Org task IDs and dependencies',
+        flags: [...ORG_TASK_SCOPE_FLAGS, ...ORG_TASK_PREVIEW_FLAGS],
+      },
+      {
+        name: 'start',
+        description: 'Start an Org task',
+        acceptsPositional: true,
+        positionals: [{ name: 'selector' }],
+        flags: [...ORG_TASK_SCOPE_FLAGS, ...ORG_TASK_PREVIEW_FLAGS],
+      },
+      {
+        name: 'cancel',
+        description: 'Cancel an unfinished Org task without marking it as delivered',
+        acceptsPositional: true,
+        positionals: [{ name: 'selector' }],
+        flags: [...ORG_TASK_SCOPE_FLAGS, ...ORG_TASK_PREVIEW_FLAGS, { name: 'reason', description: 'Cancellation reason', takesValue: true }],
       },
       {
         name: 'create',
@@ -346,7 +375,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
           },
           {
             name: 'id',
-            description: 'Unique TASK_ID for the new task',
+            description: 'Next task position or a unique legacy TASK_ID',
             takesValue: true,
           },
           {
@@ -547,13 +576,24 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
       },
       {
         name: 'split',
-        description: 'Split a TODO task into two or more replacement tasks',
+        description: 'Split a task into children or sibling replacements',
         acceptsPositional: true,
         positionals: [{ name: 'task-id' }],
         flags: [
           {
             name: 'change',
             description: 'Change name',
+            takesValue: true,
+          },
+          {
+            name: 'mode',
+            description: 'Split strategy for native tasks',
+            takesValue: true,
+            values: ['children', 'siblings'],
+          },
+          {
+            name: 'redirect',
+            description: 'Redirect one downstream reference to split part labels',
             takesValue: true,
           },
           {
@@ -606,6 +646,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
             description: 'Optional ISO-8601 timestamp',
             takesValue: true,
           },
+          ...ORG_TASK_PREVIEW_FLAGS,
           COMMON_FLAGS.json,
           COMMON_FLAGS.store,
         ],
@@ -621,6 +662,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
             description: 'Change name',
             takesValue: true,
           },
+          ...ORG_TASK_PREVIEW_FLAGS,
           COMMON_FLAGS.json,
           COMMON_FLAGS.store,
         ],
@@ -646,6 +688,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
             description: 'Optional ISO-8601 timestamp',
             takesValue: true,
           },
+          ...ORG_TASK_PREVIEW_FLAGS,
           COMMON_FLAGS.json,
           COMMON_FLAGS.store,
         ],

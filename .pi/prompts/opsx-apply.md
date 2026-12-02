@@ -85,9 +85,10 @@ Implement tasks from an OpenSpec change.
 
    For each pending task:
    - Show which task is being worked on
+   - For native Org IDs, explicitly start the next task with `openspec task next --start --change "<name>" --json` and follow its returned guidance before editing code. Use `id:<org-id>` for subsequent writes; legacy Org lists do not require a start transition.
    - Make the code changes required
    - Keep changes minimal and focused
-   - Mark task complete in the tasks file: `- [ ]` → `- [x]`
+   - For Org tasks, record verification evidence with `openspec task evidence`, then run `openspec task done`. For Markdown tasks, update the exact checklist item.
    - Continue to next task
 
    **Pause if:**
@@ -161,7 +162,7 @@ What would you like to do?
 - If task is ambiguous, pause and ask before implementing
 - If implementation reveals issues, pause and suggest artifact updates
 - Keep code changes minimal and scoped to each task
-- Update task checkbox immediately after completing each task
+- Record Org evidence before marking tasks done; update checkboxes only in Markdown task files
 - Pause on errors, blockers, or unclear requirements - don't guess
 - Use contextFiles from CLI output, don't assume specific file names
 - Do not use context or operation guidance as proof that a task is complete

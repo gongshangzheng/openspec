@@ -127,6 +127,7 @@ After completing all artifacts, summarize:
 - Follow the `instruction` field from `openspec instructions` for each artifact type - it is the authoritative guidance, even for familiar artifact names
 - If the `instruction` field directs you to use a specific skill or command to create the artifact, invoke it instead of writing the artifact directly
 - The schema defines what each artifact should contain - follow it
+- For a new Org task list, write plain group headings first. Check each next position with `openspec task check-id`, then preview and create with `openspec task create --id <position>`. The CLI assigns the stable Org ID; do not pass flags that create groups.
 - Read dependency artifacts for context before creating new ones
 - Use `template` as the structure for your output file - fill in its sections
 - **IMPORTANT**: `context` and `rules` are constraints for YOU, not content for the file

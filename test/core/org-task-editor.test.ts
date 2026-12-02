@@ -72,7 +72,7 @@ describe('org-task-editor', () => {
     expect(await nodeFs.readFile(sourcePath, 'utf-8')).toBe(initial + '# external edit\n');
   });
 
-  it('creates tasks with canonical Chinese sections, target groups, anchors, and unique ID checks', () => {
+  it('creates tasks with canonical English sections, target groups, anchors, and unique ID checks', () => {
     const source = [
       '#+STARTUP: num',
       '',
@@ -106,7 +106,7 @@ describe('org-task-editor', () => {
       ['1.1', 'TODO', []],
       ['1.2', 'TODO', ['1.1']],
     ]);
-    expect(created.nextContent).toContain('** TODO Middle check\n:PROPERTIES:\n:TASK_ID: 1.2\n:DEPENDS_ON: 1.1\n:END:\n*** 描述\nCheck build output\n*** 验收标准\nAll checks pass');
+    expect(created.nextContent).toContain('** TODO Middle check\n:PROPERTIES:\n:TASK_ID: 1.2\n:DEPENDS_ON: 1.1\n:END:\n*** Description\nCheck build output\n*** Acceptance Criteria\nAll checks pass');
 
     expect(() =>
       planOrgTaskMutation(created.nextContent, 'tasks.org', {
@@ -204,7 +204,7 @@ describe('org-task-editor', () => {
 
     expect(() =>
       planOrgTaskMutation(source, 'tasks.org', { type: 'remove', taskId: '1.1' })
-    ).toThrow(/验收结果\/Evidence/);
+    ).toThrow(/existing Evidence/);
 
     expect(() =>
       planOrgTaskMutation(source, 'tasks.org', { type: 'remove', taskId: '1.2' })
@@ -535,7 +535,7 @@ describe('org-task-editor', () => {
     expect(step1.nextContent.includes('\r\n')).toBe(true);
     expect(step1.nextContent.replace(/\r\n/g, '')).not.toContain('\n');
     expect(step1.nextContent).toContain('Uses *bold* and ~code~.');
-    expect(step1.nextContent).toContain('*** 验收结果\r\n**** [PASS] 2026-11-29T12:00:00.000Z Unit check ok');
+    expect(step1.nextContent).toContain('*** Evidence\r\n**** [PASS] 2026-11-29T12:00:00.000Z Unit check ok');
 
     const step2 = planOrgTaskMutation(step1.nextContent, 'tasks.org', {
       type: 'evidence',
@@ -653,21 +653,21 @@ describe('org-task-editor', () => {
     ).rejects.toThrow(/stale/i);
   });
 
-  it('initializes missing tasks.org and creates missing group headings on Day-0 create with previewHash drift protection', async () => {
+  it('initializes missing tasks.org and uses existing group headings on Day-0 create with previewHash drift protection', async () => {
     const missingTopLevelPath = path.join(tempDir, 'day0-top.org');
     const topPreview = planOrgTaskMutation('', missingTopLevelPath, {
       type: 'create',
-      id: '1.1',
+      id: '1',
       title: 'Bootstrap top task',
       description: 'First step',
       criteria: 'Initial check passes',
     });
     expect(topPreview.preview).not.toContain('\n- \n');
-    expect(topPreview.nextContent).toContain('#+TITLE: Tasks\n#+STARTUP: num\n\n* TODO Bootstrap top task\n');
+    expect(topPreview.nextContent).toContain('#+TITLE: Tasks\n#+STARTUP: num\n#+TODO: TODO DOING | DONE CANCELLED\n\n* TODO Bootstrap top task\n');
 
     const topApplied = await applyOrgTaskMutation(missingTopLevelPath, {
       type: 'create',
-      id: '1.1',
+      id: '1',
       title: 'Bootstrap top task',
       description: 'First step',
       criteria: 'Initial check passes',
@@ -676,23 +676,23 @@ describe('org-task-editor', () => {
     expect(await nodeFs.readFile(missingTopLevelPath, 'utf-8')).toBe(topPreview.nextContent);
 
     const missingGroupedPath = path.join(tempDir, 'day0-grouped.org');
-    const groupedPreview = planOrgTaskMutation('', missingGroupedPath, {
+    const groupedSource = '#+TITLE: Tasks\n#+STARTUP: num\n\n* Phase 1\n** Build\n';
+    await nodeFs.writeFile(missingGroupedPath, groupedSource);
+    const groupedPreview = planOrgTaskMutation(groupedSource, missingGroupedPath, {
       type: 'create',
-      id: '1.1',
+      id: '1.1.1',
       title: 'Nested setup',
-      group: 'Phase 1/Build',
       description: 'Create groups too',
       criteria: 'Group headings exist',
     });
     expect(groupedPreview.nextContent).toContain(
-      '#+TITLE: Tasks\n#+STARTUP: num\n\n* Phase 1\n** Build\n*** TODO Nested setup\n'
+      '#+TITLE: Tasks\n#+STARTUP: num\n\n#+TODO: TODO DOING | DONE CANCELLED\n* Phase 1\n** Build\n*** TODO Nested setup\n'
     );
 
     const groupedApplied = await applyOrgTaskMutation(missingGroupedPath, {
       type: 'create',
-      id: '1.1',
+      id: '1.1.1',
       title: 'Nested setup',
-      group: 'Phase 1/Build',
       description: 'Create groups too',
       criteria: 'Group headings exist',
     }, { previewHash: groupedPreview.previewHash });
@@ -705,14 +705,14 @@ describe('org-task-editor', () => {
     const driftPath = path.join(tempDir, 'day0-drift.org');
     const driftPreview = planOrgTaskMutation('', driftPath, {
       type: 'create',
-      id: '1.1',
+      id: '1',
       title: 'Expected first',
     });
     await nodeFs.writeFile(driftPath, '#+TITLE: Tasks\n#+STARTUP: num\n', 'utf-8');
     await expect(
       applyOrgTaskMutation(
         driftPath,
-        { type: 'create', id: '1.1', title: 'Expected first' },
+        { type: 'create', id: '1', title: 'Expected first' },
         { previewHash: driftPreview.previewHash }
       )
     ).rejects.toMatchObject({

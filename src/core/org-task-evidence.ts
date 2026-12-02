@@ -38,7 +38,7 @@ export type OrgTaskEvidenceStatus =
 
 export interface OrgTaskEvidenceEvaluation {
   taskId: string;
-  state: 'TODO' | 'DONE';
+  state: OrgTask['state'];
   line: number;
   criteriaSha256: string | null;
   status: OrgTaskEvidenceStatus;
@@ -55,7 +55,9 @@ export type OrgTaskReadinessIssueCode =
   | 'missing_evidence'
   | 'stale_evidence'
   | 'latest_evidence_not_pass'
-  | 'unsatisfied_dependency';
+  | 'unsatisfied_dependency'
+  | 'unfinished_children'
+  | 'invalid_cancellation';
 
 export interface OrgTaskReadinessIssue {
   code: OrgTaskReadinessIssueCode;
@@ -71,6 +73,8 @@ export interface OrgTaskReadinessIssue {
 export interface OrgTaskReadinessEntry extends OrgTaskEvidenceEvaluation {
   dependencies: string[];
   unsatisfiedDependencies: string[];
+  unfinishedChildren?: string[];
+  canSummarize?: boolean;
   ready: boolean;
 }
 
@@ -79,6 +83,8 @@ export interface OrgTasksReadiness {
   total: number;
   doneCount: number;
   verifiedDoneCount: number;
+  cancelledCount?: number;
+  closedCount?: number;
   tasks: OrgTaskReadinessEntry[];
   issues: OrgTaskReadinessIssue[];
 }
@@ -264,6 +270,24 @@ export function evaluateOrgTasksReadiness(
   }));
   const evalById = new Map(evaluations.map((item) => [item.task.id, item]));
   const readinessMemo = new Map<string, boolean>();
+  const childrenById = new Map<string, OrgTask[]>();
+  for (const { task } of entries) {
+    if (!task.parentId) continue;
+    const children = childrenById.get(task.parentId) ?? [];
+    children.push(task);
+    childrenById.set(task.parentId, children);
+  }
+  const hasCancellation = (task: OrgTask) => task.state === 'CANCELLED' && Boolean(task.cancellation?.trim());
+  function prerequisites(task: OrgTask): string[] {
+    const ids = new Set(task.dependencies);
+    for (let parentId = task.parentId; parentId;) {
+      const parent = evalById.get(parentId)?.task;
+      if (!parent) break;
+      for (const id of parent.dependencies) ids.add(id);
+      parentId = parent.parentId;
+    }
+    return [...ids];
+  }
 
   const isTaskReady = (taskId: string, visiting: Set<string>): boolean => {
     const cached = readinessMemo.get(taskId);
@@ -271,30 +295,44 @@ export function evaluateOrgTasksReadiness(
     if (visiting.has(taskId)) return false;
 
     const item = evalById.get(taskId);
-    if (!item || item.task.state !== 'DONE' || !item.evaluation.validPass) {
+    if (!item || item.task.state !== 'DONE') {
       readinessMemo.set(taskId, false);
       return false;
     }
 
     visiting.add(taskId);
-    const depsReady = item.task.dependencies.every((depId) => isTaskReady(depId, visiting));
+    const children = childrenById.get(taskId) ?? [];
+    const childResults = children.map((child) => isTaskReady(child.id, visiting));
+    const canDeliver = item.evaluation.criteriaSha256 !== null
+      ? item.evaluation.validPass
+      : childResults.includes(true);
+    const ready = canDeliver && children.every((child, index) => childResults[index] || hasCancellation(child))
+      && prerequisites(item.task).every((depId) => isTaskReady(depId, visiting));
     visiting.delete(taskId);
-    readinessMemo.set(taskId, depsReady);
-    return depsReady;
+    readinessMemo.set(taskId, ready);
+    return ready;
   };
 
   const issues: OrgTaskReadinessIssue[] = [];
   const taskReadinessEntries: OrgTaskReadinessEntry[] = [];
 
   for (const { task, evaluation } of evaluations) {
-    const unsatisfiedDependencies = task.dependencies.filter((depId) => {
+    const cancelled = hasCancellation(task);
+    const children = childrenById.get(task.id) ?? [];
+    const unsatisfiedDependencies = (cancelled ? [] : prerequisites(task)).filter((depId) => {
       const dep = evalById.get(depId);
       if (!dep) return true;
       return !isTaskReady(depId, new Set([task.id]));
     });
     const taskReady = isTaskReady(task.id, new Set());
+    const unfinishedChildren = children.filter((child) => !hasCancellation(child) && !isTaskReady(child.id, new Set([task.id]))).map((child) => child.id);
+    const canSummarize = children.length > 0 && evaluation.criteriaSha256 === null && unfinishedChildren.length === 0
+      && children.some((child) => isTaskReady(child.id, new Set([task.id]))) && unsatisfiedDependencies.length === 0;
 
-    if (evaluation.criteriaSha256 === null) {
+    if (task.state === 'CANCELLED' && !cancelled) {
+      issues.push({ code: 'invalid_cancellation', taskId: task.id, line: task.line, message: `Task '${task.id}' is missing a cancellation record.` });
+    }
+    if (!cancelled && evaluation.criteriaSha256 === null && children.length === 0) {
       issues.push({
         code: 'missing_criteria',
         taskId: task.id,
@@ -303,14 +341,14 @@ export function evaluateOrgTasksReadiness(
       });
     }
 
-    if (task.state !== 'DONE') {
+    if (task.state !== 'DONE' && !cancelled) {
       issues.push({
         code: 'incomplete_task',
         taskId: task.id,
         line: task.line,
-        message: `Task '${task.id}' (line ${task.line}) is still TODO.`,
+        message: `Task '${task.id}' (line ${task.line}) is ${task.state === 'TODO' ? 'still TODO' : task.state}.`,
       });
-    } else if (!evaluation.validPass && evaluation.criteriaSha256 !== null) {
+    } else if (!cancelled && !evaluation.validPass && evaluation.criteriaSha256 !== null) {
       if (evaluation.status === 'stale_evidence') {
         issues.push({
           code: 'stale_evidence',
@@ -344,6 +382,9 @@ export function evaluateOrgTasksReadiness(
       }
     }
 
+    if (task.state === 'DONE' && children.length && (unfinishedChildren.length || (evaluation.criteriaSha256 === null && !canSummarize))) {
+      issues.push({ code: 'unfinished_children', taskId: task.id, line: task.line, message: `Task '${task.id}' cannot be verified from its child tasks.` });
+    }
     if (unsatisfiedDependencies.length > 0) {
       issues.push({
         code: 'unsatisfied_dependency',
@@ -358,6 +399,7 @@ export function evaluateOrgTasksReadiness(
       ...evaluation,
       dependencies: [...task.dependencies],
       unsatisfiedDependencies,
+      ...(children.length ? { unfinishedChildren, canSummarize } : {}),
       ready: taskReady,
     });
   }
@@ -365,12 +407,14 @@ export function evaluateOrgTasksReadiness(
   const doneCount = evaluations.filter(({ task }) => task.state === 'DONE').length;
   const verifiedDoneCount = taskReadinessEntries.filter((entry) => entry.ready).length;
   const total = taskReadinessEntries.length;
+  const cancelledCount = evaluations.filter(({ task }) => hasCancellation(task)).length;
 
   return {
-    ready: total > 0 && verifiedDoneCount === total && issues.length === 0,
+    ready: total > 0 && verifiedDoneCount + cancelledCount === total && issues.length === 0,
     total,
     doneCount,
     verifiedDoneCount,
+    ...(evaluations.some(({ task }) => task.position !== undefined) ? { cancelledCount, closedCount: verifiedDoneCount + cancelledCount } : {}),
     tasks: taskReadinessEntries,
     issues,
   };

@@ -143,6 +143,59 @@ it('rejects nested TODO or DONE headings outside evidence and code/example block
   expect(readOrgTasks(allowedSrcAndEvidence, 'tasks.org')).toHaveLength(1);
 });
 
+it('numbers native tasks by the tree without counting content sections, evidence, or examples', () => {
+  const source = [
+    '#+TODO: TODO DOING | DONE CANCELLED',
+    '* Empty phase',
+    '* Release',
+    '** DOING Parent', ':PROPERTIES:', ':ID: parent', ':END:',
+    '*** Description', 'Parent body',
+    '*** TODO Child', ':PROPERTIES:', ':ID: child', ':END:',
+    '**** Acceptance Criteria', 'Child criteria',
+    '**** TODO Grandchild', ':PROPERTIES:', ':ID: grandchild', ':END:',
+    '*** Evidence', '**** CANCELLED Historical heading', ':PROPERTIES:', ':ID: history', ':END:',
+    '*** CANCELLED Other child', ':PROPERTIES:', ':ID: cancelled', ':END:',
+    '*** DONE Completed child', ':PROPERTIES:', ':ID: done', ':END:',
+    '#+BEGIN_EXAMPLE', '*** TODO Fake child', '#+END_EXAMPLE',
+    '** Ordinary group', '*** TODO Grouped task', ':PROPERTIES:', ':ID: grouped', ':END:',
+  ].join('\n');
+  for (const content of [source, '\uFEFF' + source.replaceAll('\n', '\r\n')]) {
+    const parsed = parseOrgTasksDocument(content, 'tasks.org');
+    expect(parsed.identityMode).toBe('native');
+    expect(parsed.groups.map((group) => group.position)).toEqual(['1', '2']);
+    expect(parsed.tasks.map(({ task }) => [task.position, task.id, task.parentId, task.state])).toEqual([
+      ['2.1', 'parent', undefined, 'DOING'],
+      ['2.1.1', 'child', 'parent', 'TODO'],
+      ['2.1.1.1', 'grandchild', 'child', 'TODO'],
+      ['2.1.2', 'cancelled', 'parent', 'CANCELLED'],
+      ['2.1.3', 'done', 'parent', 'DONE'],
+      ['2.2.1', 'grouped', undefined, 'TODO'],
+    ]);
+    expect(parsed.tasks[0].task.description).toBe('Parent body');
+    expect(parsed.tasks[0].task.evidence).toContain('Historical heading');
+    expect(parsed.tasks[1].task.criteria).toBe('Child criteria');
+  }
+});
+
+it('reports the line of a native task hidden inside a content section', () => {
+  const source = [
+    '* TODO Parent', ':PROPERTIES:', ':ID: parent', ':END:',
+    '** Notes', '*** DOING Hidden', ':PROPERTIES:', ':ID: hidden', ':END:',
+  ].join('\n');
+  expect(() => readOrgTasks(source, 'tasks.org')).toThrow('tasks.org:6: nested DOING heading inside task parent');
+});
+
+it('keeps legacy groups and evidence from opting the document into native numbering', () => {
+  const source = [
+    '* DOING is a legacy group name', task('0.1'), ':ID: org-link',
+    '*** Evidence', '**** TODO Historical heading', ':PROPERTIES:', ':ID: history', ':END:',
+  ].join('\n').replace(':TASK_ID: 0.1\n:END:\n:ID: org-link', ':TASK_ID: 0.1\n:ID: org-link\n:END:');
+  const parsed = parseOrgTasksDocument(source, 'tasks.org');
+  expect(parsed.identityMode).toBe('legacy');
+  expect(parsed.tasks.map(({ task }) => [task.id, task.position])).toEqual([['0.1', undefined]]);
+  expect(parsed.groups[0].title).toBe('DOING is a legacy group name');
+});
+
 it('exports structural model with BOM, dominant EOL, group paths, drawer spans, and raw line slices', () => {
   const source =
     '\uFEFF' +

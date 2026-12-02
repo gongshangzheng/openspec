@@ -318,6 +318,7 @@ describe('openspec mcp spawned stdio JSON-RPC server', () => {
       const tools = (listRes.result as { tools: Array<{ name: string; inputSchema: Record<string, unknown> }> }).tools;
       const toolNames = tools.map((t) => t.name).sort();
       expect(toolNames).toEqual([
+        'openspec_task_cancel',
         'openspec_task_create',
         'openspec_task_done',
         'openspec_task_edit',
@@ -331,6 +332,7 @@ describe('openspec mcp spawned stdio JSON-RPC server', () => {
         'openspec_task_reorder',
         'openspec_task_show',
         'openspec_task_split',
+        'openspec_task_start',
         'openspec_validate',
         'openspec_workspace',
         'openspec_worktree_add',
@@ -364,6 +366,28 @@ describe('openspec mcp spawned stdio JSON-RPC server', () => {
       expect(exitCode).toBe(0);
     }
   }, 30_000);
+
+  it('passes start, stable selectors, and cancellation previews to the CLI over stdio', async () => {
+    const native = '* TODO Native\n:PROPERTIES:\n:ID: native\n:END:\n';
+    fs.writeFileSync(tasksPath, native);
+    const client = new StdioMcpClient(projectDir, env);
+    try {
+      await client.request('initialize', { protocolVersion: '2025-03-26' });
+      client.notify('notifications/initialized');
+      const change = 'mcp-demo';
+      const start = await client.callTool('openspec_task_next', { change, start: true });
+      expect(start.isError).toBe(false);
+      expect(start.structuredContent).toMatchObject({ details: { next: { orgId: 'native', position: '1' }, guidance: { code: 'review_task_granularity' } } });
+      const unsafe = await client.callTool('openspec_task_edit', { change, taskId: '1', title: 'Unsafe' });
+      expect(unsafe.structuredContent).toMatchObject({ error: { code: 'position_preview_required' } });
+      const preview = await client.callTool('openspec_task_cancel', { change, taskId: 'id:native', reason: 'Descoped', preview: true });
+      expect(preview.isError).toBe(false);
+      expect(preview.structuredContent).toMatchObject({ preview: true, details: { cancelled: [{ orgId: 'native', position: '1' }] } });
+      expect(fs.readFileSync(tasksPath, 'utf8')).toBe(native.replace('TODO', 'DOING'));
+    } finally {
+      expect(await client.close()).toBe(0);
+    }
+  });
 
   it('executes direct mutations without confirmation, supports preview/stale-hash checks, evidence/done/reopen, and validate', async () => {
     const client = new StdioMcpClient(projectDir, env);
@@ -550,14 +574,14 @@ describe('openspec mcp spawned stdio JSON-RPC server', () => {
         error: { code: 'duplicate_task_id' },
       });
 
-      const unsupportedPreview = await client.callTool('openspec_task_done', {
+      const evidenceGate = await client.callTool('openspec_task_done', {
         change: 'mcp-demo',
         taskId: '1.1',
         preview: true,
       });
-      expect(unsupportedPreview.isError).toBe(true);
-      expect(unsupportedPreview.structuredContent).toMatchObject({
-        error: { code: 'unsupported_preview_operation' },
+      expect(evidenceGate.isError).toBe(false);
+      expect(evidenceGate.structuredContent).toMatchObject({
+        preview: true, applied: false,
       });
 
       // Validate change & invalid spec handling

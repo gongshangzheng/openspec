@@ -576,7 +576,7 @@ describe('pi host adapter lifecycle and extension tools', () => {
     );
     expect(afterReopen.details).toMatchObject({ ready: false, verifiedDoneCount: 1 });
 
-    // Preview flag on non-structural operation is rejected explicitly.
+    // Preview also forwards non-structural operations; CLI still enforces evidence.
     await expect(
       tools.get('openspec_task_mutate')!.execute(
         'call-bad-preview',
@@ -592,9 +592,34 @@ describe('pi host adapter lifecycle and extension tools', () => {
       )
     ).rejects.toMatchObject({
       name: 'OpenSpecCliError',
-      code: 'unsupported_preview_operation',
+      code: 'latest_evidence_not_pass',
     });
   }, 30_000);
+
+  it('relays native stable selectors, start guidance, and cancellation previews from the CLI', async () => {
+    const projectDir = path.join(tempDir, 'native-task-pi');
+    const changeDir = path.join(projectDir, 'openspec', 'changes', 'native');
+    fs.mkdirSync(changeDir, { recursive: true });
+    fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    const tasksPath = path.join(changeDir, 'tasks.org');
+    const task = (id: string) => `* TODO ${id}\n:PROPERTIES:\n:ID: ${id}\n:END:\n`;
+    fs.writeFileSync(tasksPath, task('a') + task('b'));
+    const extension = path.join(projectDir, 'openspec.ts');
+    fs.writeFileSync(extension, renderPiExtensionSource());
+    const tools = await loadGeneratedPiTools(extension);
+    const ctx = { cwd: projectDir };
+    const invoke = (name: string, params = {}) => tools.get(name)!.execute('native', { change: 'native', ...params }, undefined, undefined, ctx);
+    const started = await invoke('openspec_task_next', { start: true });
+    expect(started.details).toMatchObject({ details: { next: { orgId: 'a', taskState: 'DOING' }, guidance: { code: 'review_task_granularity' } } });
+    fs.writeFileSync(tasksPath, task('b') + task('a').replace('TODO', 'DOING'));
+    await expect(invoke('openspec_task_mutate', { operation: 'edit', taskId: '1', title: 'Wrong target' })).rejects.toMatchObject({ code: 'position_preview_required' });
+    const shown = await invoke('openspec_task_show', { taskId: 'id:a' });
+    expect(shown.details).toMatchObject({ task: { position: '2', orgId: 'a' } });
+    const before = fs.readFileSync(tasksPath, 'utf8');
+    const preview = await invoke('openspec_task_mutate', { operation: 'cancel', taskId: 'id:a', reason: 'Out of scope', preview: true });
+    expect(preview.details).toMatchObject({ preview: true, details: { cancelled: [{ orgId: 'a', position: '2' }] } });
+    expect(fs.readFileSync(tasksPath, 'utf8')).toBe(before);
+  });
 
   it('runs openspec_validate and propagates structured CLI and environment errors without fallback', async () => {
     const projectDir = path.join(tempDir, 'pi-validate-project');

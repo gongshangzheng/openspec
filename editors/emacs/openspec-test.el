@@ -136,6 +136,33 @@ Returns plist `(:project-dir DIR :change \"demo\" :tasks-path PATH)'."
          (kill-buffer openspec-preview-buffer-name))
        (delete-directory ,env-var t))))
 
+(ert-deftest openspec-test-native-position-choices-bind-stable-identity ()
+  "Choosing a display position captures an Org ID before later writes."
+  (openspec-test--with-sandbox tmp
+    (let* ((ctx (openspec-test--setup-project tmp))
+           (default-directory (file-name-as-directory (plist-get ctx :project-dir)))
+           (change (plist-get ctx :change))
+           (tasks-path (plist-get ctx :tasks-path))
+           (a "* TODO Alpha\n:PROPERTIES:\n:ID: alpha\n:END:\n")
+           (b "* TODO Beta\n:PROPERTIES:\n:ID: beta\n:END:\n")
+           (confirm-calls 0)
+           (openspec-confirm-function (lambda (_prompt) (cl-incf confirm-calls) t)))
+      (openspec-test--write-file tasks-path (concat a b))
+      (let ((selector (cl-letf (((symbol-function 'completing-read)
+                                 (lambda (_prompt choices &rest _args)
+                                   (should (equal (cdr (assoc "1" choices)) "id:alpha"))
+                                   "1")))
+                        (openspec--read-task-id change))))
+        (openspec-test--write-file tasks-path (concat b a))
+        (let* ((started (openspec-start-task change selector))
+               (details (plist-get started :details)))
+          (should (equal (plist-get details :position) "2"))
+          (should (equal (plist-get (plist-get details :guidance) :code) "review_task_granularity")))
+        (should (equal (plist-get (plist-get (openspec-show-task change selector) :task) :state) "DOING"))
+        (should (eq (plist-get (openspec-cancel-task change selector "No longer in scope") :applied) t))
+        (should (= confirm-calls 1))
+        (should (equal (plist-get (plist-get (openspec-show-task change "2") :task) :state) "CANCELLED"))))))
+
 (ert-deftest openspec-test-direct-reads-and-non-structural-mutations ()
   "Read, edit, evidence, done, reopen, and ready run directly without confirmation."
   (openspec-test--with-sandbox tmp

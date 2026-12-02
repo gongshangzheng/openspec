@@ -81,11 +81,11 @@ function canonicalMissing(targetPath: string): string {
     missing.unshift(nodePath.basename(base));
     base = parent;
   }
-  return nodePath.join(realpathSync(base), ...missing);
+  return nodePath.join(realpathSync.native(base), ...missing);
 }
 
 function environmentPrefix(executable: string): string {
-  const directory = realpathSync(nodePath.dirname(executable));
+  const directory = realpathSync.native(nodePath.dirname(executable));
   const prefix = nodePath.dirname(directory);
   if (!lstatIfPresent(nodePath.join(prefix, 'pyvenv.cfg')) && !lstatIfPresent(nodePath.join(prefix, 'conda-meta'))) {
     throw new Error(`cannot determine environment prefix: ${executable}`);
@@ -134,7 +134,7 @@ export function planProvision(run: RunLocalCommand, value: WorktreeConfig, trust
         item.source = verified.prefix;
         const existing = lstatIfPresent(target);
         if (existing) {
-          if (existing.isSymbolicLink() && realpathSync(target) === realpathSync(verified.prefix)) {
+          if (existing.isSymbolicLink() && realpathSync.native(target) === realpathSync.native(verified.prefix)) {
             item.action = 'keep';
             return item;
           }
@@ -150,7 +150,7 @@ export function planProvision(run: RunLocalCommand, value: WorktreeConfig, trust
         const output = nodePath.join(base, config.task);
         item.source = output;
         const realOutput = canonicalMissing(output);
-        const main = realpathSync(settings.mainCheckout);
+        const main = realpathSync.native(settings.mainCheckout);
         const realBase = canonicalMissing(base);
         for (const record of listCheckouts(run, settings.worktree)) {
           const worktree = canonicalMissing(record.path);
@@ -212,7 +212,7 @@ export function planProvision(run: RunLocalCommand, value: WorktreeConfig, trust
         }
         const existing = lstatIfPresent(target);
         if (existing) {
-          if (existing.isSymbolicLink() && realpathSync(target) === realOutput) {
+          if (existing.isSymbolicLink() && realpathSync.native(target) === realOutput) {
             item.action = 'keep';
             return item;
           }
@@ -229,7 +229,7 @@ export function planProvision(run: RunLocalCommand, value: WorktreeConfig, trust
       const source = rule.local?.source;
       if (!source) throw new Error('missing source binding');
       item.source = source;
-      const realSource = realpathSync(source);
+      const realSource = realpathSync.native(source);
       if (rule.mode === 'config' && !lstatSync(source).isFile()) throw new Error('config source must be a file');
       if (rule.mode === 'deps') {
         if (!config.checks.dependencyFiles.length) throw new Error('dependency checks are required');
@@ -248,7 +248,7 @@ export function planProvision(run: RunLocalCommand, value: WorktreeConfig, trust
       }
       const existing = lstatIfPresent(target);
       if (existing) {
-        if (rule.mode !== 'config' && existing.isSymbolicLink() && realpathSync(target) === realSource) {
+        if (rule.mode !== 'config' && existing.isSymbolicLink() && realpathSync.native(target) === realSource) {
           item.action = 'keep';
           return item;
         }
@@ -278,7 +278,7 @@ function verifyApplied(item: ProvisionItem): void {
   if (!item.source) throw new Error(`missing source for ${item.path}`);
   const target = lstatSync(item.target);
   if (item.action === 'link') {
-    if (!target.isSymbolicLink() || realpathSync(item.target) !== realpathSync(item.source)) {
+    if (!target.isSymbolicLink() || realpathSync.native(item.target) !== realpathSync.native(item.source)) {
       throw new Error(`provisioned link does not match its source: ${item.path}`);
     }
     return;
@@ -404,6 +404,6 @@ export function verifiedIgnoredResources(
   const environment = plan.items.find((item) => item.mode === 'shared-environment');
   return {
     paths: verified,
-    environmentPrefix: environment?.source ? realpathSync(environment.source) : null,
+    environmentPrefix: environment?.source ? realpathSync.native(environment.source) : null,
   };
 }
