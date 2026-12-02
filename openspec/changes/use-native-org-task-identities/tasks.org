@@ -455,7 +455,7 @@ pnpm build、pnpm generate:skills、pnpm exec vitest run test/core/templates/app
 pnpm build、pnpm generate:skills 和 pnpm exec vitest run test/core/completions/command-registry.test.ts test/core/templates/skillssh-parity.test.ts 通过（2 文件、8 测试）。补全覆盖 check-id、migrate-ids、start、cancel、next --start 及拆分模式与重定向，命令与 Commander 参数保持一致；旧命令仍可发现。git diff --check 通过。
 
 * 跨平台归档
-** TODO 验证真实规划根下的任务树归档闭环
+** DONE 验证真实规划根下的任务树归档闭环
 :PROPERTIES:
 :TASK_ID: 5.1
 :DEPENDS_ON: 4.1, 4.2, 4.3, 4.4, 4.5, 4.6
@@ -472,3 +472,31 @@ pnpm build、pnpm generate:skills 和 pnpm exec vitest run test/core/completions
 :RECORDED_AT: 2026-12-01T14:50:53.225Z
 :END:
 本机 Darwin：pnpm exec vitest run --maxWorkers=2 test/cli-e2e/{org-task-reading,org-task-editing,org-task-evidence,org-archive-lifecycle,shared-org-store-cross-project}.test.ts 通过，5 个文件、9 个测试。覆盖真实 CLI、共享 store 和子目录、CRLF/BOM、过期预览、正常归档和遗留取消依赖阻断。严格变更校验与 git diff --check 通过。Windows runner 未运行本次改动，未提交或推送，也未迁移仓库现有任务；因此只记录 partial。
+**** [PARTIAL] 2026-12-01T15:32:42.511Z Windows Org lifecycle passed; full CI and follow-up push unresolved
+:PROPERTIES:
+:RESULT: partial
+:CRITERIA_SHA256: 1d9281fdc1ef1515773fef30149f9babe96d6691922ff34a57f9001bf8066ef6
+:RECORDED_AT: 2026-12-01T15:32:42.511Z
+:END:
+GitHub Actions run https://github.com/gongshangzheng/openspec/actions/runs/46675590631, Windows job 142742536973, SHA 9531e14d4f160f06cc5b74ac5c7a7f00d2a966a9: relevant Org task CLI suites, shared store and archive lifecycle passed (5 E2E files, 9 tests). Overall Windows job failed on outdated Org template assertions, skill template parity and worktree suites. Follow-up commits c38dc71a and 3e714b9a update the first two expectations; 106 artifact/workflow checks and 39 parity checks passed locally. GitHub rejected pushing the updated branch with fatal error in commit_refs_rules; the remote ref still points at 9531e14d. Final snapshot not verified on Windows; keep TODO.
+**** [PARTIAL] 2026-12-02T02:57:24.037Z Corrected CI snapshot pushed; GitHub dispatch blocked
+:PROPERTIES:
+:RESULT: partial
+:CRITERIA_SHA256: 1d9281fdc1ef1515773fef30149f9babe96d6691922ff34a57f9001bf8066ef6
+:RECORDED_AT: 2026-12-02T02:57:24.037Z
+:END:
+测试修正已成功推送至 origin 的 ci/native-org-task-identities-windows；GitHub ref 确认为 3e714b9af26d3f4dcc0353eb9ecda30c870f74fa。两次调用 gh workflow run ci.yml 均返回 HTTP 422: Actions has been disabled for this repository；只读设置接口同时显示 enabled=true、CI workflow active，未查明原因。未改 GitHub 设置、未推送 main；远端没有新快照的 Windows 运行记录，保留 TODO。旧快照的 Org 端到端通过结果仍见前条记录。
+**** [PARTIAL] 2026-12-02T03:03:31.033Z Fork workflows restored; Windows rerun dispatched
+:PROPERTIES:
+:RESULT: partial
+:CRITERIA_SHA256: 1d9281fdc1ef1515773fef30149f9babe96d6691922ff34a57f9001bf8066ef6
+:RECORDED_AT: 2026-12-02T03:03:31.033Z
+:END:
+通过 GitHub Actions 页面确认 Workflows on this fork have been disabled；仓库权限接口仍为 enabled=true，CI 文件为 active。通过该页面恢复 fork 工作流后，gh workflow run ci.yml 成功。新运行 https://github.com/gongshangzheng/openspec/actions/runs/46799406667 对应独立分支提交 3e714b9af26d3f4dcc0353eb9ecda30c870f74fa。Windows 测试尚无最终结果；未推送 main、未合并或归档。
+**** [PASS] 2026-12-02T03:15:56.536Z Scoped Org lifecycle verified on Windows, macOS and Linux
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 1d9281fdc1ef1515773fef30149f9babe96d6691922ff34a57f9001bf8066ef6
+:RECORDED_AT: 2026-12-02T03:15:56.536Z
+:END:
+提交 3e714b9af26d3f4dcc0353eb9ecda30c870f74fa 在 GitHub Actions 46799406667 的 Windows 作业 https://github.com/gongshangzheng/openspec/actions/runs/46799406667/job/143181725938 中通过 org-task-reading、org-task-editing、org-task-evidence、org-archive-lifecycle、shared-org-store-cross-project 共 5 组端到端套件、9 项，覆盖子目录、--store、CRLF/BOM、过期预览、正常归档和取消依赖阻断。Windows 上 artifact-workflow 87 项及两组技能一致性测试 39 项也通过。macOS 作业 https://github.com/gongshangzheng/openspec/actions/runs/46799406667/job/143181727320 全量 6693 项通过；本机复跑这 5 组端到端也全部通过。Linux 作业 143181725580 的这 5 组同样通过。全量 Windows 作业仍有 9 个 worktree 测试失败，Linux 全量作业也非全绿；此处仅确认 5.1 的 Org 跨平台验收。未迁移仓库现有任务清单。
