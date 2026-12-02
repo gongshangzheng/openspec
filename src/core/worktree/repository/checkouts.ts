@@ -42,10 +42,10 @@ export function listCheckouts(run: RunLocalCommand, cwd: string): WorktreeChecko
 
 /** Canonical top-level directory of the checkout containing `cwd`. */
 export function currentRoot(run: RunLocalCommand, cwd: string): string {
-  return realpathSync(gitText(run, cwd, ['rev-parse', '--show-toplevel']));
+  return realpathSync.native(gitText(run, cwd, ['rev-parse', '--show-toplevel']));
 }
 
 /** Canonical Git directory shared by every checkout of the repository. */
 export function commonDirectory(run: RunLocalCommand, cwd: string): string {
-  return realpathSync(gitText(run, cwd, ['rev-parse', '--path-format=absolute', '--git-common-dir']));
+  return realpathSync.native(gitText(run, cwd, ['rev-parse', '--path-format=absolute', '--git-common-dir']));
 }

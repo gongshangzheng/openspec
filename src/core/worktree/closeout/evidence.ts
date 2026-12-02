@@ -114,7 +114,7 @@ function recordLocation(snapshot: CloseoutSnapshot, filename: string, missing: b
   let cursor = dirname(filename);
   for (;;) {
     const stat = lstatSync(cursor);
-    if (!stat.isDirectory() || stat.isSymbolicLink() || realpathSync(cursor) !== cursor) {
+    if (!stat.isDirectory() || stat.isSymbolicLink() || realpathSync.native(cursor) !== cursor) {
       throw new Error("unsafe closeout record parent");
     }
     const parent = dirname(cursor);

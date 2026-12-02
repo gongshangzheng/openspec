@@ -38,7 +38,7 @@ describe('worktree local lifecycle', () => {
   });
 
   function setupMainRepo(): { base: string; mainDir: string; agentDir: string } {
-    const base = realpathSync(mkdtempSync(path.join(tmpdir(), 'openspec-wt-local-')));
+    const base = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'openspec-wt-local-')));
     tempDirs.push(base);
     const mainDir = path.join(base, 'repo');
     const agentDir = path.join(base, 'agent');
@@ -96,6 +96,12 @@ describe('worktree local lifecycle', () => {
     saveConfig(runLocalCommand, created.root, cfgPreview, 'approved');
     expect(readConfigSnapshot(created.root).config?.task).toBe('alpha-task');
 
+    if (process.platform !== 'darwin') {
+      expect(() => previewLocalRemoval(runLocalCommand, cfg)).toThrow(/local removal is unsupported/);
+      expect(existsSync(created.root)).toBe(true);
+      return;
+    }
+
     const removalPreview = previewLocalRemoval(runLocalCommand, cfg);
     expect(() => applyLocalRemoval(runLocalCommand, cfg, removalPreview, 'cancelled')).toThrow(/not confirmed/);
     applyLocalRemoval(runLocalCommand, cfg, removalPreview, 'approved');
@@ -109,6 +115,21 @@ describe('worktree local lifecycle', () => {
     const wtA = createWorktree(runLocalCommand, mainDir, agentDir, planA, 'approved');
     const planB = planWorktreeCreate(runLocalCommand, mainDir, agentDir, branchForWorktreeName('batch-b'));
     const wtB = createWorktree(runLocalCommand, mainDir, agentDir, planB, 'approved');
+
+    if (process.platform !== 'darwin') {
+      expect(() => previewBatchRemoval(runLocalCommand, mainDir, [
+        { target: wtA.branch, reason: 'cleanup a' },
+        { target: wtB.branch, reason: 'cleanup b' },
+      ])).toThrow(/local removal is unsupported/);
+      await expect(removeCurrentWorktree(
+        runLocalCommand, wtA.root, { previewOnly: false },
+        async () => { throw new Error('unsupported removal must not request approval'); },
+        () => {}
+      )).rejects.toThrow(/local removal is unsupported/);
+      expect(existsSync(wtA.root)).toBe(true);
+      expect(existsSync(wtB.root)).toBe(true);
+      return;
+    }
 
     // Mark wtB dirty first -> batch preview catches blocker
     writeFileSync(path.join(wtB.root, 'dirty.txt'), 'uncommitted');
