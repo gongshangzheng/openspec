@@ -10,7 +10,7 @@
 
 提供任务投影、当前任务和整图查询。
 
-** TODO 按稳定 ID 建立 Org 任务依赖图
+** DONE 按稳定 ID 建立 Org 任务依赖图
 :PROPERTIES:
 :ID: f256de07-0468-460a-80bc-f651cd49b206
 :END:
@@ -19,6 +19,14 @@
 
 *** Acceptance Criteria
 ~test/core/org-task-graph.test.ts~ 验证不等深的树中每个层级都是有稳定 ID 的任务，父、叶任务均可参与依赖。内容小节不进入图；旧 ~TASK_ID~ 与旧分组得到格式诊断，重排不改依赖端点。
+*** Evidence
+**** [PASS] 2026-12-03T07:32:43.357Z 独立复核图投影复用共享执行图
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 7d327fb42ec4a86dd394296a53fe888c9efae05bb5e3f0c0561bc6fd333ff719
+:RECORDED_AT: 2026-12-03T07:32:43.357Z
+:END:
+独立复跑 org-task-graph 8/8、org-task-execution 24/24、org-task-graph-store 5/5，tsc --noEmit、eslint src/ 与 git diff --check 通过。投影只消费 persisted/execution 结果，不复制门槛或环检测；归属用 ownership 边表达，箭头只来自显式 DEPENDS_ON；节点含稳定 ID、层级、角色与入口/交付，叶节点保留原始证据；深拷贝隔离缓存；旧格式统一抛带路径行号的解析错误。未接 CLI。
 ** TODO 列出全部已开始的任务
 :PROPERTIES:
 :ID: b97393b2-e332-4fb1-9766-09faccc37503
