@@ -75,7 +75,7 @@ Verification:
 - node build.js -> build completed successfully.
 - The unified mutation entry now recomputes and rewrites only affected ancestor headings from materializedState, leaves unrelated stale branches untouched, and reads the latest source inside the write lock before repair.
 
-* DOING 取消与失败语义
+* DONE 取消与失败语义
 :PROPERTIES:
 :ID: 6c3b50ff-5b5b-46cb-95ad-3b5dac4a5941
 :DEPENDS_ON: c76cc321-e094-4367-8778-0b27bbb8d8df
@@ -124,7 +124,7 @@ Verification:
 :END:
 Delivered task abort across core editor, commands, CLI, completions, host adapter protocol, MCP, Pi, and the store-selection workflow guide. Abort accepts only unfinished leaves (TODO/DOING); parent (parent_task_not_abortable), DONE (task_done), CANCELLED (task_cancelled), already ABORTED (already_aborted), and blank reason (missing_abort_reason) are rejected without writing. Success atomically writes ABORTED plus a Cancellation record, relies on repairMaterializedAncestors to materialize ancestors to WAITING, refreshes task-graph.json, and blocks ready plus archive. Tests: abort command/CLI case in test/commands/org-task-editing.test.ts; completion, MCP, and Pi entries. Verification: node build.js; ./node_modules/.bin/vitest run on command-registry, mcp-server, pi-adapter, host-adapters protocol (44 passed) and 11 org-task/archive suites (197 passed).
 
-** TODO 重开与中止解除等待
+** DONE 重开与中止解除等待
 :PROPERTIES:
 :ID: 312a002c-63fa-49a7-b482-1f19a9dd58b5
 :DEPENDS_ON: 54de4517-0838-4153-ade5-66d53046d4a4
@@ -134,6 +134,14 @@ Delivered task abort across core editor, commands, CLI, completions, host adapte
 
 *** Acceptance Criteria
 ~test/commands/org-task-evidence.test.ts~ 验证两条解除路径、开始检查提示只出现一次、下游在重开后再受阻而在取消后放行。
+*** Evidence
+**** [PASS] 2026-12-03T13:03:58.092Z Reopen and cancel now unblock ABORTED leaves; parent recomputes; re-abort history appends safely; targeted vitest 198/198
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 0edff2a41ff1f3ebbac71cdb178a7f2c0b28dd749c1cf0a2247db0a577a0f3b9
+:RECORDED_AT: 2026-12-03T13:03:58.092Z
+:END:
+applyReopen accepts ABORTED leaves in addition to DONE: both reopen and reopen --continue return the leaf to DOING, emit the start guidance once, and keep the existing reopened evidence record so re-completion still requires fresh pass evidence. applyCancel now accepts ABORTED and appends a Cancelled at record inside the existing Cancellation section instead of writing a duplicate section, preserving the abort reason. applyAbort likewise appends Aborted at when a reopened task is aborted again, so retry cycles do not violate the parser's single-Cancellation rule. Ancestors are recomputed on every path: a parent stays WAITING while any ABORTED descendant remains, becomes DOING when a reopened leaf is DOING and the other leaf is cancelled, and returns to WAITING on re-abort. Tests: new CLI case in test/commands/org-task-evidence.test.ts covers both unblocking paths, one guidance emission per invocation, downstream blocked after reopen and released after cancel, and the reopen/re-abort cycle. Verification: node build.js; targeted suites command-registry, mcp-server, pi-adapter, host-adapters protocol (44 passed earlier) and 11 org-task/archive suites (198 passed).
 
 * TODO 读取、门槛与图
 :PROPERTIES:

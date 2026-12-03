@@ -1929,7 +1929,10 @@ function applyCancel(
       'task_done'
     );
   }
-  if (target.task.state === 'CANCELLED' || target.task.cancellation !== undefined) {
+  if (
+    target.task.state === 'CANCELLED' ||
+    (target.task.state !== 'ABORTED' && target.task.cancellation !== undefined)
+  ) {
     throw new OrgTaskEditError(
       `Task '${target.task.id}' is already CANCELLED and cannot be cancelled again.`,
       'already_cancelled'
@@ -1943,18 +1946,38 @@ function applyCancel(
     'CANCELLED',
     doc.eol
   );
-  const trailingBlank = trailingBlankLinesCount(
-    linesWithCancelled,
-    target.startLine,
-    target.endLine
-  );
-  const insertAt = target.endLine - trailingBlank;
-  const nextLines = replaceLineSpan(
-    linesWithCancelled,
-    insertAt,
-    insertAt,
-    cancellationLines(doc, target, reason, recordedAt)
-  );
+  const wasAborted = target.task.state === 'ABORTED';
+  const cancellationSection = wasAborted
+    ? target.sections.find((section) => section.kind === 'cancellation')
+    : undefined;
+  let nextLines: OrgLine[];
+  if (cancellationSection) {
+    const trailingBlank = trailingBlankLinesCount(
+      linesWithCancelled,
+      cancellationSection.contentStartLine,
+      cancellationSection.endLine
+    );
+    const insertAt = cancellationSection.endLine - trailingBlank;
+    nextLines = replaceLineSpan(
+      linesWithCancelled,
+      insertAt,
+      insertAt,
+      [makeLine(`Cancelled at: ${recordedAt}`, doc.eol), ...textToLines(reason, doc.eol)]
+    );
+  } else {
+    const trailingBlank = trailingBlankLinesCount(
+      linesWithCancelled,
+      target.startLine,
+      target.endLine
+    );
+    const insertAt = target.endLine - trailingBlank;
+    nextLines = replaceLineSpan(
+      linesWithCancelled,
+      insertAt,
+      insertAt,
+      cancellationLines(doc, target, reason, recordedAt)
+    );
+  }
 
   const afterExecution = evaluateOrgTaskExecution(
     parseOrgTasksDocument(serializeDocument(nextLines, { ...doc, wasEmpty: false }), doc.sourcePath)
@@ -2051,13 +2074,29 @@ function applyAbort(
   const recordedAt = validateIsoTimestamp(mutation.recordedAt ?? new Date().toISOString());
   const nextLines = [...doc.lines];
   nextLines[target.headingLine] = setTaskHeadingState(nextLines[target.headingLine], 'ABORTED', doc.eol);
-  const trailingBlank = trailingBlankLinesCount(nextLines, target.startLine, target.endLine);
-  const insertAt = target.endLine - trailingBlank;
-  nextLines.splice(
-    insertAt,
-    0,
-    ...cancellationLines(doc, target, reason, recordedAt)
-  );
+  const existingCancellation = target.sections.find((section) => section.kind === 'cancellation');
+  if (existingCancellation) {
+    const trailingBlank = trailingBlankLinesCount(
+      nextLines,
+      existingCancellation.contentStartLine,
+      existingCancellation.endLine
+    );
+    const insertAt = existingCancellation.endLine - trailingBlank;
+    nextLines.splice(
+      insertAt,
+      0,
+      makeLine(`Aborted at: ${recordedAt}`, doc.eol),
+      ...textToLines(reason, doc.eol)
+    );
+  } else {
+    const trailingBlank = trailingBlankLinesCount(nextLines, target.startLine, target.endLine);
+    const insertAt = target.endLine - trailingBlank;
+    nextLines.splice(
+      insertAt,
+      0,
+      ...cancellationLines(doc, target, reason, recordedAt)
+    );
+  }
 
   const afterExecution = evaluateOrgTaskExecution(
     parseOrgTasksDocument(serializeDocument(nextLines, { ...doc, wasEmpty: false }), doc.sourcePath)
@@ -2127,7 +2166,8 @@ function applyReopen(
       'parent_task_not_reopenable'
     );
   }
-  if (target.task.state !== 'DONE') {
+  const wasAborted = target.task.state === 'ABORTED';
+  if (target.task.state !== 'DONE' && !wasAborted) {
     throw new OrgTaskEditError(
       `Task '${target.task.id}' is currently ${target.task.state} and cannot be reopened.`,
       'task_not_done'
@@ -2141,7 +2181,7 @@ function applyReopen(
   const reasonBody = mutation.reason?.trim() || 'Reopened for rework';
   const summary = deriveEvidenceSummary(reasonBody);
   const criteriaSha256 = node.delivery.evidence?.criteriaSha256 ?? null;
-  const nextState: OrgTaskState = mutation.continue ? 'DOING' : 'TODO';
+  const nextState: OrgTaskState = mutation.continue || wasAborted ? 'DOING' : 'TODO';
 
   const linesWithNextState = [...doc.lines];
   linesWithNextState[target.headingLine] = setTaskHeadingState(
@@ -2203,7 +2243,8 @@ function applyReopen(
     details: {
       taskId: target.task.id,
       state: nextState,
-      ...(mutation.continue ? { continue: true, guidance: TASK_START_GUIDANCE } : {}),
+      ...(mutation.continue ? { continue: true } : {}),
+      ...(mutation.continue || wasAborted ? { guidance: TASK_START_GUIDANCE } : {}),
       criteriaSha256,
       recordedAt,
       reason: reasonBody,

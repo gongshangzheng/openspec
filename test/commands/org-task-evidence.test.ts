@@ -764,6 +764,106 @@ describe('org-task-evidence (leaf-v1 reopen)', () => {
     expect(JSON.parse(rejected.stdout).status[0].code).toBe('unsatisfied_dependency');
     expect(Buffer.compare(await fs.readFile(tasksFile), beforeBlockedBytes)).toBe(0);
   }, 35_000);
+
+  it('reopens and cancels ABORTED leaves, emits start guidance once, and re-evaluates downstream gates', async () => {
+    const content = [
+      '#+TITLE: Leaf Tasks',
+      '#+STARTUP: num',
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
+      '',
+      '* TODO Parent Scope',
+      ':PROPERTIES:',
+      ':ID: parent-1',
+      ':END:',
+      '** TODO Retry Leaf',
+      ':PROPERTIES:',
+      ':ID: retry-1',
+      ':END:',
+      '** TODO Give Up Leaf',
+      ':PROPERTIES:',
+      ':ID: giveup-1',
+      ':END:',
+      '* TODO Downstream Retry',
+      ':PROPERTIES:',
+      ':ID: down-retry',
+      ':DEPENDS_ON: retry-1',
+      ':END:',
+      '* TODO Downstream Give Up',
+      ':PROPERTIES:',
+      ':ID: down-giveup',
+      ':DEPENDS_ON: giveup-1',
+      ':END:',
+      '',
+    ].join('\n');
+    await fs.writeFile(tasksFile, content, 'utf-8');
+
+    const run = (args: string[]) => runCLI(['task', ...args, '--change', 'leaf-reopen', '--json'], { cwd });
+    const guidanceMessage = 'Before implementation, check for independent outcomes';
+
+    expect((await run(['abort', 'id:retry-1', '--reason', 'Upstream API removed'])).exitCode).toBe(0);
+    expect((await run(['abort', 'id:giveup-1', '--reason', 'Upstream API removed'])).exitCode).toBe(0);
+    expect(await fs.readFile(tasksFile, 'utf-8')).toContain('* WAITING Parent Scope\n');
+
+    for (const downstream of ['down-retry', 'down-giveup']) {
+      const blocked = await run(['start', `id:${downstream}`]);
+      expect(blocked.exitCode).toBe(1);
+      expect(JSON.parse(blocked.stdout).status[0].code).toBe('unsatisfied_dependency');
+    }
+
+    const reopened = await run(['reopen', 'id:retry-1', '--reason', 'Retry after fix']);
+    expect(reopened.exitCode, reopened.stderr + reopened.stdout).toBe(0);
+    const reopenedJson = JSON.parse(reopened.stdout);
+    expect(reopenedJson.details).toMatchObject({
+      taskId: 'retry-1',
+      state: 'DOING',
+      guidance: { code: 'review_task_granularity' },
+    });
+    expect(reopenedJson.details.continue).toBeUndefined();
+    expect(reopened.stdout.match(new RegExp(guidanceMessage, 'g'))).toHaveLength(1);
+    expect(await fs.readFile(tasksFile, 'utf-8')).toContain('* WAITING Parent Scope\n');
+
+    const stillBlocked = await run(['start', 'id:down-retry']);
+    expect(stillBlocked.exitCode).toBe(1);
+    expect(JSON.parse(stillBlocked.stdout).status[0].code).toBe('unsatisfied_dependency');
+
+    const cancelled = await run(['cancel', 'id:giveup-1', '--reason', 'Feature dropped']);
+    expect(cancelled.exitCode, cancelled.stderr + cancelled.stdout).toBe(0);
+    expect(JSON.parse(cancelled.stdout).details).toMatchObject({
+      taskId: 'giveup-1',
+      state: 'CANCELLED',
+    });
+    const afterCancelText = await fs.readFile(tasksFile, 'utf-8');
+    expect(afterCancelText).toContain('** CANCELLED Give Up Leaf\n');
+    expect(afterCancelText).toContain('Upstream API removed');
+    expect(afterCancelText).toContain('Cancelled at: ');
+    expect(afterCancelText).toContain('Feature dropped');
+    expect(afterCancelText.match(/\*\*\* Cancellation/g)).toHaveLength(2);
+    expect(afterCancelText).toContain('* DOING Parent Scope\n');
+
+    const released = await run(['start', 'id:down-giveup']);
+    expect(released.exitCode, released.stderr + released.stdout).toBe(0);
+
+    expect((await run(['abort', 'id:retry-1', '--reason', 'Retry also failed'])).exitCode).toBe(0);
+    expect(await fs.readFile(tasksFile, 'utf-8')).toContain('* WAITING Parent Scope\n');
+    expect((await run(['start', 'id:down-retry'])).exitCode).toBe(1);
+
+    const continued = await run(['reopen', 'id:retry-1', '--continue', '--reason', 'Second retry']);
+    expect(continued.exitCode, continued.stderr + continued.stdout).toBe(0);
+    const continuedJson = JSON.parse(continued.stdout);
+    expect(continuedJson.details).toMatchObject({
+      taskId: 'retry-1',
+      state: 'DOING',
+      continue: true,
+      guidance: { code: 'review_task_granularity' },
+    });
+    expect(continued.stdout.match(new RegExp(guidanceMessage, 'g'))).toHaveLength(1);
+    const afterContinueText = await fs.readFile(tasksFile, 'utf-8');
+    expect(afterContinueText).toContain('** DOING Retry Leaf\n');
+    expect(afterContinueText).toContain('Aborted at: ');
+    expect(afterContinueText.match(/\*\*\* Cancellation/g)).toHaveLength(2);
+    expect((await run(['start', 'id:down-retry'])).exitCode).toBe(1);
+  }, 35_000);
 });
 
 describe('CLI status and evidence mutations refresh persisted task-graph.json', () => {
