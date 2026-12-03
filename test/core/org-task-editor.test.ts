@@ -3231,7 +3231,7 @@ describe('org-task-editor (unified commit graph refresh for structural writes)',
   let graphPath: string;
 
   beforeEach(() => {
-    tempDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-commit-graph-')));
+    tempDir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-commit-graph-')));
     sourcePath = path.join(tempDir, 'tasks.org');
     graphPath = path.join(tempDir, ORG_TASK_GRAPH_FILENAME);
   });
@@ -3517,7 +3517,7 @@ describe('persisted task-graph.json refresh for status and evidence mutations', 
   let graphPath: string;
 
   beforeEach(() => {
-    tempDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-org-status-graph-')));
+    tempDir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-org-status-graph-')));
     sourcePath = path.join(tempDir, 'tasks.org');
     graphPath = path.join(tempDir, ORG_TASK_GRAPH_FILENAME);
   });

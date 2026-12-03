@@ -720,7 +720,7 @@ it('counts leaf execution progress in readOrgTaskProgress and getListedTaskProgr
 });
 
 it('isolates invalid and legacy Org tasks in getListedTaskProgress while readOrgTaskProgress still throws OrgTaskParseError', async () => {
-  const projectRoot = realpathSync(await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-listed-org-invalid-')));
+  const projectRoot = realpathSync.native(await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-listed-org-invalid-')));
   try {
     const changesDir = path.join(projectRoot, 'openspec', 'changes');
     const legacyDir = path.join(changesDir, 'legacy-org');
