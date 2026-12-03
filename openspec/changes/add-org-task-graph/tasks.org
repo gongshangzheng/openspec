@@ -155,7 +155,7 @@
 :RECORDED_AT: 2026-12-03T09:23:22.820Z
 :END:
 独立复跑 18 个文件 450 项通过（org-task-dispatch 19、pi-adapter 14、org-task-graph 17、completions 361、技能一致性 39），tsc/eslint/diff check 通过。确认预检为纯逻辑且确定性：显式 authorized 才放行，拒绝码覆盖 file_ownership_overlap、path_escape、isolation_unavailable、missing_verification、writer_occupied、dispatch_not_authorized、missing_file_declaration、conflicting_candidate；路径规范化处理分隔符与大小写折叠、拒绝 glob/.. /盘符/段尾点空格，8.3 不假设展开；Pi 侧 preflightPiOrgTaskDispatch 复用现有 resolveProjectArtifactPath 做真实路径探针，被拒绝时不产生写者、不写文件、不产生批次。
-** TODO 只认领通过派发预检的任务子集
+** DONE 只认领通过派发预检的任务子集
 :PROPERTIES:
 :ID: 31d64d2f-beba-409e-a8bf-18b26d5f2999
 :DEPENDS_ON: 14232222-3a5b-45f5-a11c-aea40a37ad24, f6f36c16-e902-4fa4-8583-50ef8f69b365
@@ -165,6 +165,14 @@
 
 *** Acceptance Criteria
 ~test/core/org-task-editor.test.ts~ 验证未选就绪项不被置为 ~DOING~，重复认领、候选状态变化或旧快照被拒绝且不会部分写入。
+*** Evidence
+**** [PASS] 2026-12-03T09:31:33.128Z 独立复核锁内批次认领
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 71a91ea7e8d3a3306b9466054e5bfa64850a989e5423fcc79e1c2f8cf297b667
+:RECORDED_AT: 2026-12-03T09:31:33.128Z
+:END:
+独立复跑 17 个文件 493 项通过，tsc/eslint/diff check 通过。审阅 applyClaim：先收集全部发现再统一抛错，码覆盖 invalid_claim_request、claim_task_not_found、claim_parent_task、claim_task_not_approved、claim_state_conflict、unsatisfied_dependency、claim_snapshot_mismatch；只把预检获批且仍为 TODO 的叶改为 DOING，未选就绪项保持 TODO，全部已 DOING 时幂等 applied=false 且零写入；成功批次走统一两阶段提交并以匹配 sourceSha256 刷新 task-graph.json，图发布失败返回 repair_needed 不重放。未接 CLI 与派发执行，留待 4.3。
 ** TODO 将已认领任务交给独立写者并收集结果
 :PROPERTIES:
 :ID: 9804aabc-9fb6-48ce-ac7e-61e30447a47c

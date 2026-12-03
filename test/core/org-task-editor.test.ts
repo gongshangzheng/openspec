@@ -4150,3 +4150,298 @@ describe('persisted task-graph.json refresh for status and evidence mutations', 
     });
   });
 });
+
+describe('org-task-editor (leaf-v1 dispatch claim of preflight-approved subsets)', () => {
+  let tempDir: string;
+  let sourcePath: string;
+  let graphPath: string;
+
+  beforeEach(() => {
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-claim-'));
+    sourcePath = path.join(tempDir, 'tasks.org');
+    graphPath = path.join(tempDir, ORG_TASK_GRAPH_FILENAME);
+  });
+
+  afterEach(() => {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  });
+
+  const CLAIM_FIXTURE = [
+    '#+TITLE: Claim',
+    '#+STARTUP: num',
+    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TODO: TODO DOING | DONE CANCELLED',
+    '',
+    '* TODO Scope',
+    ':PROPERTIES:',
+    ':ID: scope',
+    ':END:',
+    '** TODO First leaf',
+    ':PROPERTIES:',
+    ':ID: leaf-a1',
+    ':END:',
+    '*** Acceptance Criteria',
+    '- First leaf passes',
+    '** TODO Second leaf',
+    ':PROPERTIES:',
+    ':ID: leaf-a2',
+    ':END:',
+    '*** Acceptance Criteria',
+    '- Second leaf passes',
+    '** DONE Finished leaf',
+    ':PROPERTIES:',
+    ':ID: leaf-done',
+    ':END:',
+    '*** Acceptance Criteria',
+    '- Finished earlier',
+    '* TODO Unselected leaf',
+    ':PROPERTIES:',
+    ':ID: leaf-out',
+    ':END:',
+    '*** Acceptance Criteria',
+    '- Never selected',
+    '* TODO Downstream',
+    ':PROPERTIES:',
+    ':ID: downstream',
+    ':DEPENDS_ON: scope',
+    ':END:',
+    '*** Acceptance Criteria',
+    '- Runs after scope delivery',
+    '',
+  ].join('\n');
+
+  const claim = (taskIds: string[], sourceSha256: string, acceptedTaskIds = taskIds) => ({
+    type: 'claim' as const,
+    taskIds,
+    preflight: { acceptedTaskIds, sourceSha256 },
+  });
+
+  const seedFixture = async () => {
+    await nodeFs.writeFile(sourcePath, CLAIM_FIXTURE, 'utf-8');
+    const seeded = await loadOrgTaskGraph({ changeDir: tempDir, sourcePath, mode: 'refresh' });
+    expect(seeded.persisted).toBe(true);
+    return computeSnapshotHash(CLAIM_FIXTURE);
+  };
+
+  const expectRejectedWithoutWrites = async (
+    mutation: ReturnType<typeof claim>,
+    expectedCode: string
+  ) => {
+    const beforeSource = await nodeFs.readFile(sourcePath);
+    const beforeGraph = await nodeFs.readFile(graphPath);
+    let previewError: unknown;
+    try {
+      planOrgTaskMutation(CLAIM_FIXTURE, sourcePath, mutation);
+    } catch (error) {
+      previewError = error;
+    }
+    expect(previewError).toBeInstanceOf(OrgTaskEditError);
+    expect((previewError as OrgTaskEditError).diagnostic.code).toBe(expectedCode);
+    await expect(applyOrgTaskMutation(sourcePath, mutation)).rejects.toMatchObject({
+      diagnostic: { code: expectedCode },
+    });
+    expect(Buffer.compare(await nodeFs.readFile(sourcePath), beforeSource)).toBe(0);
+    expect(Buffer.compare(await nodeFs.readFile(graphPath), beforeGraph)).toBe(0);
+  };
+
+  it('claims only the approved subset, leaves every other ready leaf TODO, and refreshes the matching graph', async () => {
+    const snapshotHash = await seedFixture();
+
+    const preview = planOrgTaskMutation(CLAIM_FIXTURE, sourcePath, claim(['leaf-a1'], snapshotHash));
+    expect(preview.changed).toBe(true);
+    expect((preview.details.claimed as Array<Record<string, unknown>>)[0].guidance).toBeUndefined();
+
+    const result = await applyOrgTaskMutation(sourcePath, claim(['leaf-a1'], snapshotHash));
+    expect(result.applied).toBe(true);
+    expect(result.changed).toBe(true);
+    expect(result.summary).toBe('Claimed 1 Org task');
+    expect(result.details.claimed).toEqual([
+      {
+        taskId: 'leaf-a1',
+        orgId: 'leaf-a1',
+        position: '1.1',
+        title: 'First leaf',
+        state: 'DOING',
+        guidance: { code: 'review_task_granularity', message: expect.any(String) },
+      },
+    ]);
+    expect(result.details.alreadyClaimed).toEqual([]);
+    expect(result.graph).toMatchObject({ status: 'refreshed', persisted: true });
+
+    const committed = await nodeFs.readFile(sourcePath, 'utf-8');
+    expect(committed).toContain('** DOING First leaf\n');
+    expect(committed).toContain('** TODO Second leaf\n');
+    expect(committed).toContain('** DONE Finished leaf\n');
+    expect(committed).toContain('* TODO Unselected leaf\n');
+    expect(committed).toContain('* TODO Downstream\n');
+    expect(committed).toContain('* TODO Scope\n');
+
+    const committedSha = computeOrgTaskSourceSha256(await nodeFs.readFile(sourcePath));
+    expect(result.graph?.sourceSha256).toBe(committedSha);
+    const validated = validatePersistedOrgTaskGraph(await nodeFs.readFile(graphPath, 'utf-8'), {
+      sourcePath: 'tasks.org',
+      sourceSha256: committedSha,
+    });
+    expect(validated.valid).toBe(true);
+    if (!validated.valid) throw new Error(validated.message);
+    expect(
+      validated.graph.nodes.filter((node) => node.state === 'DOING').map((node) => node.taskId)
+    ).toEqual(['leaf-a1']);
+  });
+
+  it('reports a repeated claim as already claimed and never rewrites the source or graph', async () => {
+    const preClaimHash = await seedFixture();
+    const first = await applyOrgTaskMutation(sourcePath, claim(['leaf-a1'], preClaimHash));
+    expect(first.applied).toBe(true);
+    const claimedSource = await nodeFs.readFile(sourcePath);
+    const claimedGraph = await nodeFs.readFile(graphPath);
+
+    // The literal repeat still carries the pre-claim snapshot; the candidate is already DOING.
+    const repeated = await applyOrgTaskMutation(sourcePath, claim(['leaf-a1'], preClaimHash));
+    expect(repeated.applied).toBe(false);
+    expect(repeated.changed).toBe(false);
+    expect(repeated.summary).toBe('Already claimed 1 Org task');
+    expect(repeated.details.claimed).toEqual([]);
+    expect(repeated.details.alreadyClaimed).toEqual([
+      { taskId: 'leaf-a1', orgId: 'leaf-a1', position: '1.1', title: 'First leaf', state: 'DOING' },
+    ]);
+    expect(Buffer.compare(await nodeFs.readFile(sourcePath), claimedSource)).toBe(0);
+    expect(Buffer.compare(await nodeFs.readFile(graphPath), claimedGraph)).toBe(0);
+
+    // A re-preflight of the committed source hashes the claim itself; it stays a no-op.
+    const refreshed = await applyOrgTaskMutation(
+      sourcePath,
+      claim(['leaf-a1'], computeSnapshotHash(claimedSource.toString('utf-8')))
+    );
+    expect(refreshed.applied).toBe(false);
+    expect(refreshed.changed).toBe(false);
+    expect(refreshed.details.alreadyClaimed).toHaveLength(1);
+    expect(Buffer.compare(await nodeFs.readFile(sourcePath), claimedSource)).toBe(0);
+  });
+
+  it('rejects unapproved, parent, closed, blocked, missing, malformed and stale-snapshot batches without writing', async () => {
+    const snapshotHash = await seedFixture();
+    const staleHash = '0'.repeat(64);
+
+    await expectRejectedWithoutWrites(
+      claim(['leaf-a1', 'leaf-a2'], snapshotHash, ['leaf-a1']),
+      'claim_task_not_approved'
+    );
+    await expectRejectedWithoutWrites(claim(['scope'], snapshotHash), 'claim_parent_task');
+    await expectRejectedWithoutWrites(claim(['leaf-done'], snapshotHash), 'claim_state_conflict');
+    await expectRejectedWithoutWrites(claim(['downstream'], snapshotHash), 'unsatisfied_dependency');
+    await expectRejectedWithoutWrites(claim(['missing'], snapshotHash), 'claim_task_not_found');
+    await expectRejectedWithoutWrites(claim(['leaf-a1'], staleHash), 'claim_snapshot_mismatch');
+    await expectRejectedWithoutWrites(claim([], snapshotHash), 'invalid_claim_request');
+    await expectRejectedWithoutWrites(
+      claim(['leaf-a1', 'leaf-a1'], snapshotHash),
+      'invalid_claim_request'
+    );
+
+    // One rejected batch reports every reason instead of only the first one.
+    let batchError: unknown;
+    try {
+      planOrgTaskMutation(CLAIM_FIXTURE, sourcePath, claim(['leaf-done', 'downstream', 'scope'], snapshotHash));
+    } catch (error) {
+      batchError = error;
+    }
+    expect(batchError).toBeInstanceOf(OrgTaskEditError);
+    const message = (batchError as OrgTaskEditError).message;
+    expect(message).toContain("task 'leaf-done' is already DONE");
+    expect(message).toContain("task 'downstream' has unfinished prerequisites: scope");
+    expect(message).toContain("task 'scope' is a parent task");
+    expect((batchError as OrgTaskEditError).message.split('\n')).toHaveLength(4);
+
+    expect(await nodeFs.readFile(sourcePath, 'utf-8')).toBe(CLAIM_FIXTURE);
+  });
+
+  it('rejects a batch whose candidates changed inside the write lock and leaves both files byte-identical', async () => {
+    const preflightHash = await seedFixture();
+    const preClaimGraph = await nodeFs.readFile(graphPath);
+    const lockPath = path.join(tempDir, '.tasks.org.lock');
+
+    // A concurrent writer starts one candidate while this claim waits for the lock.
+    const lock = await acquireFileLock({ lockPath, errorFor: () => new Error('unexpected') });
+    const waitingClaim = applyOrgTaskMutation(
+      sourcePath,
+      claim(['leaf-a1', 'leaf-a2'], preflightHash),
+      { lockTimeoutMs: 5000 }
+    );
+    const startedElsewhere = CLAIM_FIXTURE.replace('** TODO First leaf', '** DOING First leaf');
+    try {
+      await nodeFs.writeFile(sourcePath, startedElsewhere, 'utf-8');
+    } finally {
+      await releaseFileLock(lock, lockPath);
+    }
+    await expect(waitingClaim).rejects.toMatchObject({
+      diagnostic: { code: 'claim_snapshot_mismatch' },
+    });
+    expect(await nodeFs.readFile(sourcePath, 'utf-8')).toBe(startedElsewhere);
+    expect(Buffer.compare(await nodeFs.readFile(graphPath), preClaimGraph)).toBe(0);
+
+    // A candidate closed inside the lock is rejected as a state conflict, not replayed.
+    const refreshedHash = computeSnapshotHash(startedElsewhere);
+    const lockAgain = await acquireFileLock({ lockPath, errorFor: () => new Error('unexpected') });
+    const waitingClosedClaim = applyOrgTaskMutation(
+      sourcePath,
+      claim(['leaf-a1', 'leaf-a2'], refreshedHash),
+      { lockTimeoutMs: 5000 }
+    );
+    const closedElsewhere = startedElsewhere.replace('** TODO Second leaf', '** DONE Second leaf');
+    try {
+      await nodeFs.writeFile(sourcePath, closedElsewhere, 'utf-8');
+    } finally {
+      await releaseFileLock(lockAgain, lockPath);
+    }
+    await expect(waitingClosedClaim).rejects.toMatchObject({
+      diagnostic: { code: 'claim_state_conflict' },
+    });
+    expect(await nodeFs.readFile(sourcePath, 'utf-8')).toBe(closedElsewhere);
+    expect(Buffer.compare(await nodeFs.readFile(graphPath), preClaimGraph)).toBe(0);
+  });
+
+  it('commits source and graph together and reports repair_needed without replaying when the graph publish fails', async () => {
+    const snapshotHash = await seedFixture();
+
+    const failure = await applyOrgTaskMutation(sourcePath, claim(['leaf-a1', 'leaf-a2'], snapshotHash), {
+      changeDir: tempDir,
+      commitHooks: {
+        publishGraph: async () => {
+          throw new Error('injected publishGraph failure');
+        },
+      },
+    });
+    expect(failure.applied).toBe(true);
+    expect(failure.changed).toBe(true);
+    expect(failure.graph).toMatchObject({ status: 'repair_needed', persisted: false });
+
+    const committed = await nodeFs.readFile(sourcePath);
+    expect(committed.toString('utf-8')).toContain('** DOING First leaf\n');
+    expect(committed.toString('utf-8')).toContain('** DOING Second leaf\n');
+    const committedSha = computeOrgTaskSourceSha256(committed);
+    expect(failure.graph?.sourceSha256).toBe(committedSha);
+
+    const rebuilt = await loadOrgTaskGraph({ changeDir: tempDir, sourcePath, mode: 'readonly' });
+    expect(rebuilt).toMatchObject({
+      missing: false,
+      source: 'rebuilt',
+      invalidationReason: 'source_hash_mismatch',
+      sourceSha256: committedSha,
+      persisted: false,
+    });
+    if (rebuilt.missing) throw new Error('unreachable');
+    expect(
+      rebuilt.graph.nodes.filter((node) => node.state === 'DOING').map((node) => node.taskId).sort()
+    ).toEqual(['leaf-a1', 'leaf-a2']);
+
+    // Replaying the committed batch is an idempotent no-op, not a second write.
+    const noop = await applyOrgTaskMutation(sourcePath, claim(['leaf-a1', 'leaf-a2'], snapshotHash));
+    expect(noop.applied).toBe(false);
+    expect(noop.changed).toBe(false);
+    expect(Buffer.compare(await nodeFs.readFile(sourcePath), committed)).toBe(0);
+
+    const refreshed = await loadOrgTaskGraph({ changeDir: tempDir, sourcePath, mode: 'refresh' });
+    expect(refreshed).toMatchObject({ missing: false, persisted: true, sourceSha256: committedSha });
+    expect((await nodeFs.readdir(tempDir)).sort()).toEqual([ORG_TASK_GRAPH_FILENAME, 'tasks.org']);
+  });
+});
