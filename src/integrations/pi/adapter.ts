@@ -854,7 +854,8 @@ function assertSwitchIdle(): void {
 
 async function confirmSwitchTarget(
   ctx: PiExtensionContext | undefined,
-  target: SwitchTargetInfo
+  target: SwitchTargetInfo,
+  sharing?: string
 ): Promise<boolean> {
   if (!ctx || ctx.hasUI === false) {
     throw new Error('Switching the Pi session needs an interactive session; run openspec worktree switch for the target path.');
@@ -869,6 +870,7 @@ async function confirmSwitchTarget(
     'Target: ' + target.path,
     'Branch: ' + (target.branch ?? 'detached HEAD'),
     'Commit: ' + (target.head ?? 'unknown'),
+    ...(sharing === undefined ? [] : [sharing]),
   ];
   return (await confirm('Switch the Pi session?', lines.join('\\n'))) === true;
 }
@@ -945,6 +947,67 @@ function queuedSwitchResult(target: SwitchTargetInfo): PiToolResult {
   };
 }
 
+interface SharingReport {
+  readonly state: string;
+  readonly peers: ReadonlyArray<{ readonly agent: string; readonly source?: string; readonly status?: string }>;
+  readonly peerCount: number;
+  readonly brief?: string;
+}
+
+let sharingNotice: string | undefined;
+let sharingInjected = false;
+
+function sharingSelfAddress(): string | undefined {
+  const candidates = ['HC_TERMINAL_ID', 'HERDR_PANE_ID', 'ORCA_AGENT_SESSION_ID'];
+  for (const name of candidates) {
+    const value = process.env[name];
+    if (typeof value === 'string' && value.trim().length > 0) return value.trim();
+  }
+  return undefined;
+}
+
+async function observeSharing(cwd: string): Promise<SharingReport | undefined> {
+  const args = ['worktree', 'agents', '--json'];
+  const self = sharingSelfAddress();
+  if (self !== undefined) args.push('--self-address', self);
+  try {
+    const payload = await runOpenSpecJson(args, { cwd });
+    const observation = payload.observation && typeof payload.observation === 'object'
+      ? (payload.observation as Record<string, unknown>)
+      : {};
+    const peers = Array.isArray(payload.peers) ? payload.peers : [];
+    return {
+      state: typeof observation.state === 'string' ? observation.state : 'unknown',
+      peerCount: typeof payload.peerCount === 'number' ? payload.peerCount : peers.length,
+      peers: peers as SharingReport['peers'],
+      ...(typeof payload.brief === 'string' ? { brief: payload.brief } : {}),
+    };
+  } catch {
+    return { state: 'unknown', peerCount: 0, peers: [] };
+  }
+}
+
+function describeSharing(report: SharingReport | undefined): string | undefined {
+  if (!report) {
+    return 'Visible-assistant observation is unavailable for this checkout; that is not proof the directory is free. Run openspec worktree agents before editing if another assistant may be sharing it.';
+  }
+  if (report.peerCount > 0) {
+    const detail = report.peers
+      .slice(0, 3)
+      .map((peer) => peer.agent + (peer.source ? '@' + peer.source : '') + (peer.status === 'working' ? ' (working)' : ''))
+      .join('、');
+    return (
+      'Another ' + report.peerCount + ' visible assistant(s) share this worktree: ' + detail + '. ' +
+      'Visibility is not proof of who is writing; confirm with the user before editing shared files.'
+    );
+  }
+  if (report.state === 'unknown') {
+    return 'Visible-assistant observation is unavailable for this checkout; that is not proof the directory is free.';
+  }
+  // observed or partial with no peers: stay quiet instead of repeating coverage notes every session.
+  return undefined;
+}
+
 async function runWorktreeSwitchCommand(
   ctx: PiCommandContext | undefined,
   rawSelector: string
@@ -982,7 +1045,16 @@ async function runWorktreeSwitchCommand(
     ctx.ui?.notify?.('Already in ' + target.path + '.', 'info');
     return;
   }
-  if (!(await confirmSwitchTarget(ctx, target))) {
+  const sharingReport = await observeSharing(target.path);
+  const sharing = describeSharing(sharingReport);
+  if (sharingReport.peerCount > 0 && ctx.ui?.confirm) {
+    const proceed = await ctx.ui.confirm('Target worktree is shared', sharing + '\\nSwitch anyway?');
+    if (!proceed) {
+      ctx.ui?.notify?.('Switch cancelled; nothing was changed.', 'info');
+      return;
+    }
+  }
+  if (!(await confirmSwitchTarget(ctx, target, sharing))) {
     ctx.ui?.notify?.('Switch cancelled; nothing was changed.', 'info');
     return;
   }
@@ -1437,6 +1509,7 @@ export default function openspecExtension(pi: PiExtensionAPI): void {
       required: ['target'],
       properties: {
         target: { type: 'string', description: 'Exact registered branch or absolute path from worktree_list.' },
+        allowBusy: { type: 'boolean', description: 'Switch even when the target worktree already has other visible assistants.' },
         cwd: { type: 'string', description: 'Optional working directory override.' },
       },
     },
@@ -1448,7 +1521,16 @@ export default function openspecExtension(pi: PiExtensionAPI): void {
       if (samePath(target.path, cwd)) {
         return formatToolResult({ state: 'current', message: 'Already in ' + target.path + '.' });
       }
-      if (!(await confirmSwitchTarget(ctx, target))) {
+      const sharingReport = await observeSharing(target.path);
+      const sharing = describeSharing(sharingReport);
+      if (sharingReport.peerCount > 0 && params.allowBusy !== true) {
+        return formatToolResult({
+          state: 'shared',
+          target: target.path,
+          message: sharing + ' Confirm with the user, then retry with allowBusy: true to switch anyway.',
+        });
+      }
+      if (!(await confirmSwitchTarget(ctx, target, sharing))) {
         return formatToolResult({ state: 'cancelled', message: 'Switch cancelled; nothing was changed.' });
       }
       const confirmed = await resolveWorktreeTarget(target.path, cwd, signal);
@@ -1607,8 +1689,18 @@ export default function openspecExtension(pi: PiExtensionAPI): void {
       return undefined;
     });
 
-    pi.on('session_start', () => {
+    pi.on('session_start', async (_event, ctx) => {
       resetSwitchState();
+      sharingNotice = undefined;
+      sharingInjected = false;
+      const report = await observeSharing(resolveWorkingDir({}, ctx));
+      sharingNotice = describeSharing(report);
+    });
+
+    pi.on('before_agent_start', () => {
+      if (sharingInjected || sharingNotice === undefined) return undefined;
+      sharingInjected = true;
+      return { message: { customType: 'openspec-agent-sharing', content: sharingNotice } };
     });
 
     pi.on('session_shutdown', () => {

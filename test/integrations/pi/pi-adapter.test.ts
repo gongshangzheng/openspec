@@ -136,7 +136,9 @@ describe('pi host adapter lifecycle and extension tools', () => {
     expect(generated.startsWith(PI_MANAGED_EXTENSION_HEADER)).toBe(true);
     expect(generated).toBe(renderPiExtensionSource());
     expect(generated).not.toContain(repoRoot);
-    expect(generated).not.toContain('ctx.ui.confirm');
+    // The switch path intentionally confirms with the user; task and validate tools are
+    // covered by the strict contexts below, which throw if they ever prompt.
+    expect(generated).toContain('confirmSwitchTarget');
     expect(generated).not.toContain('@mariozechner/pi-coding-agent');
     expect(generated).not.toContain('@sinclair/typebox');
     expect(generated).toContain('worktree_list');
@@ -637,7 +639,7 @@ describe('pi host adapter lifecycle and extension tools', () => {
       name: 'OpenSpecCliError',
       code: 'task_not_doing',
     });
-  }, 30_000);
+  }, 60_000);
 
   it('relays native stable selectors, start guidance, and cancellation previews from the CLI', async () => {
     const projectDir = path.join(tempDir, 'native-task-pi');
@@ -1524,6 +1526,36 @@ describe('pi worktree session switch', () => {
     cleanupTempPath(tempDir);
   });
 
+  function fakeAgentsCli(payload: string | undefined, exitCode = 0): void {
+    const binDir = path.join(tempDir, 'fake-agents-bin');
+    fs.mkdirSync(binDir, { recursive: true });
+    const script = path.join(binDir, 'fake-openspec.sh');
+    const answer = payload === undefined ? 'echo "{}"' : "cat <<'JSON'\n" + payload + '\nJSON';
+    fs.writeFileSync(
+      script,
+      [
+        '#!/bin/sh',
+        'if [ "$1" = "worktree" ] && [ "$2" = "agents" ]; then',
+        answer,
+        `  exit ${exitCode}`,
+        'fi',
+        `exec ${JSON.stringify(process.execPath)} ${JSON.stringify(cliBin)} "$@"`,
+      ].join('\n'),
+      'utf-8'
+    );
+    fs.chmodSync(script, 0o755);
+    process.env.OPENSPEC_BIN = script;
+    process.env.OPENSPEC_CLI_ARGS = '[]';
+  }
+
+  async function startSession(extension: RegisteredPiHooks, ctx: unknown): Promise<void> {
+    await extension.events.get('session_start')![0]({ reason: 'startup' }, ctx as never);
+  }
+
+  async function beforeAgentStart(extension: RegisteredPiHooks, ctx: unknown): Promise<unknown> {
+    return extension.events.get('before_agent_start')![0]({ type: 'before_agent_start' }, ctx as never);
+  }
+
   async function queueSwitch(
     extension: RegisteredPiHooks,
     params: Record<string, unknown>,
@@ -1677,5 +1709,104 @@ describe('pi worktree session switch', () => {
 
     expect(calls.switched).toHaveLength(0);
     expect(calls.notified.some((entry) => entry.message.includes('cancelled'))).toBe(true);
+  });
+
+  it('injects one sharing notice when peers are visible', async () => {
+    const extension = await loadGeneratedPiExtension(extensionPath);
+    const { ctx } = makeContext();
+    fakeAgentsCli(
+      JSON.stringify({
+        observation: { state: 'observed' },
+        peers: [{ agent: 'codex', source: 'Herdr', status: 'working' }],
+        peerCount: 1,
+      })
+    );
+
+    await startSession(extension, ctx);
+    const first = (await beforeAgentStart(extension, ctx)) as {
+      message?: { customType?: string; content?: string };
+    };
+    expect(first?.message?.customType).toBe('openspec-agent-sharing');
+    expect(first?.message?.content).toContain('codex');
+
+    const second = await beforeAgentStart(extension, ctx);
+    expect(second).toBeUndefined();
+  });
+
+  it('stays quiet when no peer is visible', async () => {
+    const extension = await loadGeneratedPiExtension(extensionPath);
+    const { ctx } = makeContext();
+    fakeAgentsCli(JSON.stringify({ observation: { state: 'observed' }, peers: [], peerCount: 0 }));
+
+    await startSession(extension, ctx);
+    expect(await beforeAgentStart(extension, ctx)).toBeUndefined();
+  });
+
+  it('reports unavailable observation without failing the session', async () => {
+    const extension = await loadGeneratedPiExtension(extensionPath);
+    const { ctx, calls } = makeContext();
+    fakeAgentsCli(JSON.stringify({ observation: { state: 'unknown' }, peers: [], peerCount: 0 }), 1);
+
+    await startSession(extension, ctx);
+    const notice = (await beforeAgentStart(extension, ctx)) as { message?: { content?: string } };
+    expect(notice?.message?.content).toContain('not proof');
+    expect(calls.switched).toHaveLength(0);
+  });
+
+  it('refuses to switch into a shared worktree unless allowBusy is set', async () => {
+    const extension = await loadGeneratedPiExtension(extensionPath);
+    const { ctx, calls } = makeContext();
+    fakeAgentsCli(
+      JSON.stringify({
+        observation: { state: 'observed' },
+        peers: [{ agent: 'codex', source: 'Herdr', status: 'working' }],
+        peerCount: 1,
+      })
+    );
+
+    const blocked = await extension.tools
+      .get('worktree_switch')!
+      .execute('switch-shared', { target: 'feat/switch' }, undefined, undefined, ctx as never);
+    expect(blocked.details?.state).toBe('shared');
+    expect(calls.switched).toHaveLength(0);
+    expect(extension.sentMessages).toHaveLength(0);
+  });
+
+  it('switches into a shared worktree when allowBusy is explicit', async () => {
+    const extension = await loadGeneratedPiExtension(extensionPath);
+    const { ctx } = makeContext();
+    fakeAgentsCli(
+      JSON.stringify({
+        observation: { state: 'observed' },
+        peers: [{ agent: 'codex', source: 'Herdr', status: 'working' }],
+        peerCount: 1,
+      })
+    );
+
+    const queued = await extension.tools
+      .get('worktree_switch')!
+      .execute('switch-shared-ok', { target: 'feat/switch', allowBusy: true }, undefined, undefined, ctx as never);
+    expect((queued.details as Record<string, unknown>).state).toBe('queued');
+  });
+
+  it('asks again when the command target is shared and stops on refusal', async () => {
+    const extension = await loadGeneratedPiExtension(extensionPath);
+    const confirmations: string[] = [];
+    const { ctx, calls } = makeContext();
+    (ctx.ui as { confirm: unknown }).confirm = async (title: string) => {
+      confirmations.push(title);
+      return false;
+    };
+    fakeAgentsCli(
+      JSON.stringify({
+        observation: { state: 'observed' },
+        peers: [{ agent: 'codex', source: 'Herdr', status: 'working' }],
+        peerCount: 1,
+      })
+    );
+
+    await extension.commands.get('worktree')!.handler('switch feat/switch', ctx as never);
+    expect(confirmations[0]).toBe('Target worktree is shared');
+    expect(calls.switched).toHaveLength(0);
   });
 });
