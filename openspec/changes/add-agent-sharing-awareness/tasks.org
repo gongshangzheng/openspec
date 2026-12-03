@@ -20,10 +20,28 @@ busy 且无 ~--allow-busy~ 时非零退出且错误码为 ~shared_directory_busy
 在 ~test/cli/worktree-command.test.ts~ 用宿主替身与 ~observeAgents~ 替身覆盖三条路径：busy 拒绝、~--allow-busy~ 放行带回执 ~peers~、~--handoff~ 缺席时不观测。
 *** Acceptance Criteria
 三条用例各自断言退出码、错误码或回执字段；busy 用例断言未调用任何宿主 CLI；纯路径用例断言观测函数零调用。
+** TODO 新增 worktree agents 观测命令
+:PROPERTIES:
+:ID: aad96170-d9d0-49bb-bd02-664cd6ad9702
+:END:
+*** Description
+在 ~src/cli/commands/worktree.ts~ 与 ~src/commands/worktree.ts~ 增加 ~openspec worktree agents=：复用 ~createJointAgentObserver= 输出 ~observation=，支持 ~--json=、~--brief= 单行文本与 ~--self-address=；观测不可用时返回 ~agent_observation_unavailable= 且 JSON 仍带 ~observation.state=。
+*** Acceptance Criteria
+~--json= 输出含 state/source/coverage/计数/peer 条目；~--brief= 只输出一行；传 ~--self-address= 时该条目不计入 peer；不可用时非零退出且错误码为 ~agent_observation_unavailable=。
+** TODO 登记 agents 命令的补全并加测试
+:PROPERTIES:
+:ID: 7c12fe6a-36bf-46ca-ad3a-dc1476f270d3
+:DEPENDS_ON: aad96170-d9d0-49bb-bd02-664cd6ad9702
+:END:
+*** Description
+在 ~src/core/completions/command-registry.ts= 登记 ~agents= 子命令与三个选项，并在 ~test/commands/worktree-agents.test.ts= 覆盖 json、brief、self-address 与不可用四条路径。
+*** Acceptance Criteria
+补全双向比对测试通过；四条用例分别断言输出形状、单行约束、自身排除与错误码。
 * 阶段二：Pi 扩展的会话开始注入与切换确认
 ** TODO 会话开始观测一次并注入一条上下文消息
 :PROPERTIES:
 :ID: f535c7fd-44b8-4b8f-a45e-ed41b79c2bbf
+:DEPENDS_ON: aad96170-d9d0-49bb-bd02-664cd6ad9702
 :END:
 *** Description
 在 ~src/integrations/pi/adapter.ts~ 模板中于 ~session_start~ 调用 ~openspec worktree runtime agents --json~，缓存 ~{state, peers, coverage, error}~ 并重置已注入标记；首个 ~before_agent_start~ 在存在 peer 或观测非 ~observed~ 时返回 ~{ message: { customType: 'openspec-agent-sharing', content } }~，无 peer 时返回空。self 地址按 ~$HC_TERMINAL_ID~、~$HERDR_PANE_ID~、~$ORCA_AGENT_SESSION_ID~ 顺序取。
@@ -56,11 +74,20 @@ busy 目标且未传 ~allowBusy~ 时工具返回拒绝且不写会话文件；�
 用 ~renderPiExtensionSource()~ 重新生成仓库内 ~.pi/extensions/openspec.ts~，确认仅该文件变化、含新的注入与切换逻辑、受管头仍为首行。
 *** Acceptance Criteria
 生成物含 ~openspec-agent-sharing~ 与 ~allowBusy~；~openspec update --dry-run --json~ 对该文件计划变更为 0 条；工作区仅该文件内容变化。
+** TODO 在 MCP initialize 与 workspace 门禁中暴露同伴
+:PROPERTIES:
+:ID: 961a710e-a198-43aa-9789-32891ded5225
+:DEPENDS_ON: aad96170-d9d0-49bb-bd02-664cd6ad9702
+:END:
+*** Description
+在 ~src/integrations/mcp/protocol.ts= 的 ~initialize= 响应加入 ~instructions=；在 ~src/core/worktree/workspace/workspace.ts= 让存在同工作树 peer 时把结论放在返回文本首句，并在结构化结果中给出 peer 计数与条目。
+*** Acceptance Criteria
+~initialize= 响应含非空 ~instructions= 且原有字段不变；workspace 门禁在 busy 时首句即同伴结论；空目录输出与既有断言一致；MCP 与 Pi 工具用例均通过。
 * 阶段三：验证与发布
 ** TODO 在本仓库真实会话中验证
 :PROPERTIES:
 :ID: 46fa39f0-f9c7-422d-83ed-f3c2b95042ce
-:DEPENDS_ON: 1490c238-565a-4d98-af68-929104938ec0, 388b1897-aaf0-46b7-b61b-d5826e4e3278
+:DEPENDS_ON: 1490c238-565a-4d98-af68-929104938ec0, 388b1897-aaf0-46b7-b61b-d5826e4e3278, 961a710e-a198-43aa-9789-32891ded5225
 :END:
 *** Description
 在本仓库开一个真实 Pi 会话，确认会话开始出现同目录 peer 提示；再在 busy 的 worktree 上尝试切换与交接，确认分别被拒绝。

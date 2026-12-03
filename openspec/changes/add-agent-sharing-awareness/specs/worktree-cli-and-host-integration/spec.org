@@ -23,3 +23,21 @@
 - *WHEN* 调用方只执行 =openspec worktree switch <目标>= 而没有 =--handoff=
 - *THEN* 命令不调用观测、不启动宿主 CLI，仍返回目标路径与 =cd= 指引
 - *AND* 输出字段与既有契约一致
+
+** Requirement: worktree agents 提供统一的同伴观测入口
+系统 SHALL 提供 =openspec worktree agents=，复用联合观测器输出当前仓库可见的其他助手，支持 =--json= 的结构化输出与 =--brief= 的单行文本，并接受 =--self-address= 排除调用方自身；观测不可用时以独立状态表达，不返回"零个同伴"的成功结论。
+
+*** Scenario: JSON output carries the observation and peer list
+- *WHEN* 调用方执行 =openspec worktree agents --json=
+- *THEN* 输出包含 =observation= 的 =state=、=source=、=coverage=、同工作树与其他工作树计数，以及 peer 条目（类型、地址、关系）
+- *AND* 传入 =--self-address= 时该条目标记为自身且不计入 peer
+
+*** Scenario: Brief output is one injectable line
+- *WHEN* 调用方执行 =openspec worktree agents --brief=
+- *THEN* 输出单行文本，说明同工作树同伴数量与来源，或说明观测不可用
+- *AND* 不输出表格、颜色或换行分隔的多段内容
+
+*** Scenario: Unavailable observation is a distinct state
+- *WHEN* 宿主既没有 Herdr 也没有 Orca 的可见信息
+- *THEN* 命令以非零状态退出并给出 =agent_observation_unavailable=，说明"无法观测"不等于"没有同伴"
+- *AND* =--json= 输出仍包含 =observation.state=，便于调用方区分 =unknown= 与 =observed=

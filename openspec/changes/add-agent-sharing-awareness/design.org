@@ -63,9 +63,22 @@ self 地址按宿主取：Desktop ~$HC_TERMINAL_ID~、legacy ~$HERDR_PANE_ID~、
 ** 9. 与 lease 的关系
 本变更只做"可见即提示/拦截"，不做排他。lease 落地后，本变更的错误码与注入文本可以保留，判定来源换成租约，两者不冲突。
 
+** 10. 跨宿主交付矩阵
+
+| 宿主 | 是否自动 | 通道 |
+|---|---|---|
+| Pi | 是 | 扩展 `session_start` 观测一次，首个 `before_agent_start` 注入 |
+| Codex / Antigravity（MCP 客户端） | 部分：首个 OpenSpec 工具调用时必现 | MCP `initialize.instructions` 写明规则；`openspec_workspace` 返回首句给出 peer 结论；工具层不依赖模型自觉 |
+| 任意 CLI 或其它 agent | 否 | `openspec worktree agents --brief` 一行文本 |
+
+Codex 与 Antigravity 之所以不做"会话第一秒注入"，是因为 main 上只存在 `mcp` 与 `pi` 两个宿主适配器（`src/integrations/`），没有它们的 session hook 适配器，`rules-injection` 也只处理工件规则而不是宿主规则。因此对这两个宿主采用"指令面 + 工具面"：模型只要调用任何一个 OpenSpec 工具，就必须看到占用结论；要真正做到会话开始即注入，需要先补这两个宿主的 hook 适配器，那是另一个变更。
+
+`worktree agents` 命令是这张矩阵的共同底座：Pi 的注入、CLI 使用者、文档示例都指向同一条命令与同一份判定，避免三处各写一套。
+
 * Risks / Trade-offs
 - *误报*：self 地址取不到时，本会话可能被算成 peer；文本因此保留"可能包含本会话"的措辞，而不是给精确数字。
 - *漏报*：只看得到 Herdr 与 Orca 的可见 agent；编辑器内嵌助手、纯 shell 任务看不到。~coverage~ 必须随注入一起出现。
+- *模型可能长时间不调用 OpenSpec 工具*：Codex/Antigravity 的提示挂在 `openspec_workspace` 与 MCP instructions 上，若模型先去改文件就看不到。缓解：instructions 明确"改文件前先查"，并在文档与技能里重复同一条命令。
 - *注入噪音*：每次会话都要多一次子进程与一条候选消息。用"无 peer 不注入"压住噪音，代价是需要观测才能知道有没有 peer。
 - *`--allow-busy` 被当例行开关*：回执固定记录 ~peers~，让事后能看出是"明知有 peer 还继续"。
 - *启动变慢*：观测含两路查询。上限 3s，实测通常 <300ms；会话开始在后台完成，首个提示可能晚于首次观测完成，但注入只发生在首个请求之前。
