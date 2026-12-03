@@ -30,6 +30,12 @@
 
 =CANCELLED= 与 =DONE= 在依赖判定上等价：依赖一个已取消任务的叶可以开始，父任务可因此 =DONE=，不输出额外提醒。=ABORTED= 不放行：依赖它的任务保持受阻，其父任务为 =WAITING=，直到用户 =reopen= 重试、=cancel= 放弃或改依赖。=ABORTED= 不写通过证据，也不满足 =task ready= 或归档门槛。
 
+** 计划里不重复声明父子顺序
+
+子任务 SHALL NOT 在 =:DEPENDS_ON:= 里指向自己的父任务：父子先后已由 =child_delivery= 与入口继承保证，再写一条依赖会与「父等待子交付」形成环。实现期间本 change 自己的 =tasks.org= 就出现过这条自依赖，读取时被诊断为阻塞；修正后规则写入规格。
+
+手写文件违反该约定时，执行图在读命令上报告环路径与稳定身份，不自动改写；经由 =task create= / =task edit= 写入时由结构校验直接拒绝。Mermaid 为新状态增加 =stateWaiting= 与 =stateAborted= 两个 =classDef= 属于 1.1 的最小必要改动，图例文字与 =--depth= 汇总仍在 4.2 完成。
+
 ** 写时物化，读时只报告
 
 状态写入（=start=、=next --start=、=next --runnable --start=、=claim=、=done=、=cancel=、=abort=、=reopen=、=reopen --continue=）在统一提交入口内重算目标叶、其全部祖先以及受影响的直系父任务，把与派生结果不一致的标题一次改到位；同一写锁、同一两阶段提交（先源后图）。结构写入（=move=、=split=、=remove=、=reorder=、=edit=）在提交前对新树重算受影响祖先。读命令不写 =tasks.org=，只在文本与 JSON 中同时给出物化状态与派生交付；若两者不一致，附加 =stale_states= 诊断，提示下一次写入会修复。

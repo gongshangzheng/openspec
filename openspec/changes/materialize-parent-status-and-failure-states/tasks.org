@@ -47,7 +47,7 @@
 :END:
 独立复跑执行图/编辑器/图命令 98 项与 tsc/eslint/diff check 通过。审阅 deriveParentState：任一中止后代优先判 WAITING，全部结束（DONE 或 CANCELLED）判 DONE，存在进行中或部分已结束判 DOING，全部未开始判 TODO；叶任务把非法 WAITING 归一为 TODO 且不静默写回。节点新增 materializedState/derivedState/staleState/reason，父级 stale 可识别；entry/delivery/summary 语义未变，本任务不写 tasks.org。
 
-** TODO 在写入时修复不一致祖先
+** DOING 在写入时修复不一致祖先
 :PROPERTIES:
 :ID: fda3456f-2681-4ef5-b591-62c34d6c2029
 :DEPENDS_ON: a8e11782-5f51-47f6-9f51-5845cd71b059
