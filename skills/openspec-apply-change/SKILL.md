@@ -102,6 +102,14 @@ In both branches, never create the root as a side effect: do not run `openspec i
    - Remaining tasks overview
    - Dynamic instruction from CLI
 
+**Parallel writers (Org schemas)**
+
+- Read one graph snapshot with `openspec task graph --change "<name>" --json` (or `openspec task next --runnable --change "<name>" --json`) and show the ready leaf tasks. Candidates come from that snapshot alone — a task needs no parallel marker — and listing them starts no writer.
+- Dispatch writers only when this round already carries explicit user authorization for parallel execution. Without it, stop at the candidate list and ask once; never infer authorization from titles, readiness or dependencies.
+- Pass each candidate's confirmed repository-relative files, isolated workspace availability, independent verification and that same snapshot to the Pi dispatch flow (`runPiOrgTaskDispatchFlow`). It preflights, claims only the accepted stable IDs through the task editor, and calls the host's own subagent dispatcher once per accepted task in its own workspace. Never spawn writers as CLI subprocesses.
+- An authorized round does not re-ask for each batch. Report started and not-started tasks together with their reasons, and do not retry a failed dispatch.
+- The parent agent keeps `tasks.org`, the verification evidence and the merges; a dispatched writer must never edit `tasks.org`.
+
 6. **Implement tasks (loop until done or blocked)**
 
    For each pending task:

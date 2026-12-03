@@ -45,7 +45,7 @@ describe('proposal workspace gate and archive reminder', () => {
   });
 
   function setupRepo(): { mainDir: string; wtDir: string } {
-    const base = realpathSync(mkdtempSync(path.join(tmpdir(), 'openspec-wt-ws-')));
+    const base = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'openspec-wt-ws-')));
     tempDirs.push(base);
     const mainDir = path.join(base, 'main');
     const wtDir = path.join(base, 'wt-feat');

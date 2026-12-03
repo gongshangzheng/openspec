@@ -64,7 +64,7 @@ describe('worktree local lifecycle', () => {
   });
 
   function setupMainRepo(): { base: string; mainDir: string } {
-    const base = realpathSync(mkdtempSync(path.join(tmpdir(), 'openspec-wt-local-')));
+    const base = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'openspec-wt-local-')));
     tempDirs.push(base);
     const mainDir = path.join(base, 'repo');
     const worktreesRoot = path.join(base, 'worktrees');
@@ -127,6 +127,7 @@ describe('worktree local lifecycle', () => {
 
     if (!localRemovalSupported) {
       expect(() => previewLocalRemoval(runLocalCommand, cfg)).toThrow(/local removal is unsupported/);
+      expect(existsSync(created.root)).toBe(true);
       return;
     }
     const removalPreview = previewLocalRemoval(runLocalCommand, cfg);
@@ -319,6 +320,21 @@ describe('worktree local lifecycle', () => {
           { target: wtB.branch, reason: 'cleanup b' },
         ])
       ).toThrow(/local removal is unsupported/);
+      return;
+    }
+
+    if (process.platform !== 'darwin') {
+      expect(() => previewBatchRemoval(runLocalCommand, mainDir, [
+        { target: wtA.branch, reason: 'cleanup a' },
+        { target: wtB.branch, reason: 'cleanup b' },
+      ])).toThrow(/local removal is unsupported/);
+      await expect(removeCurrentWorktree(
+        runLocalCommand, wtA.root, { previewOnly: false },
+        async () => { throw new Error('unsupported removal must not request approval'); },
+        () => {}
+      )).rejects.toThrow(/local removal is unsupported/);
+      expect(existsSync(wtA.root)).toBe(true);
+      expect(existsSync(wtB.root)).toBe(true);
       return;
     }
 

@@ -658,7 +658,10 @@ describe('openspec task graph CLI', () => {
     expect(readOnlyRes.exitCode, readOnlyRes.stderr + readOnlyRes.stdout).toBe(0);
     const readOnlyParsed = JSON.parse(readOnlyRes.stdout);
     expect(readOnlyParsed.graph.nodes.map((node: { id: string }) => node.id)).toEqual(['ro-1']);
-    expect(readOnlyParsed.warnings).toMatchObject([{ code: 'graph_not_persisted' }]);
+    if (process.platform !== 'win32') {
+      // chmod does not deny writes on Windows, so only POSIX enforces this.
+      expect(readOnlyParsed.warnings).toMatchObject([{ code: 'graph_not_persisted' }]);
+    }
 
     const legacy = '* 1. Plain Legacy Group\n** TODO Item\n:PROPERTIES:\n:ID: leg-1\n:END:\n';
     await fs.writeFile(sourcePath, legacy, 'utf8');
@@ -827,4 +830,178 @@ describe('openspec task next --runnable --start batch start', () => {
     expect(json.details.started).toEqual([]);
     expect(await fs.readFile(sourcePath, 'utf8')).toBe(content);
   }, 60_000);
+});
+
+describe('openspec task graph --format mermaid', () => {
+  let cwd: string;
+  let changeDir: string;
+  let sourcePath: string;
+  const changeFlags = ['--change', 'graph-mermaid'];
+
+  function fixture(): string {
+    return [
+      '#+TITLE: Task Graph Mermaid Demo',
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '* TODO Platform Root',
+      ':PROPERTIES:',
+      ':ID: p-root',
+      ':END:',
+      '** DONE Direct "Leaf" <tag> & #1',
+      ':PROPERTIES:',
+      ':ID: l-direct',
+      ':END:',
+      '*** Acceptance Criteria',
+      '- Direct check',
+      ...makePassBlock('***', '- Direct check'),
+      '*** Notes',
+      '%%{init: {"theme":"dark"}}%%',
+      '--> leaked evidence arrow',
+      '** TODO Nested "Domain" <tag>',
+      ':PROPERTIES:',
+      ':ID: p-mid',
+      ':END:',
+      '*** TODO Deep Leaf',
+      ':PROPERTIES:',
+      ':ID: l-deep',
+      ':END:',
+      '* TODO Consumer Parent',
+      ':PROPERTIES:',
+      ':ID: p-consumer',
+      ':DEPENDS_ON: p-root, l-deep',
+      ':END:',
+      '** TODO Consumer Leaf',
+      ':PROPERTIES:',
+      ':ID: l-consumer',
+      ':DEPENDS_ON: l-deep',
+      ':END:',
+      '',
+    ].join('\n');
+  }
+
+  function subgraphIdFor(source: string, stableId: string): string | undefined {
+    return new RegExp(`^\\s*subgraph (\\w+)\\["[^"]*id:${stableId}`, 'mu').exec(source)?.[1];
+  }
+
+  function nodeIdFor(source: string, position: string): string | undefined {
+    return new RegExp(
+      `^\\s*(\\w+)\\["${position.replace(/\./gu, '\\.')} · `,
+      'mu'
+    ).exec(source)?.[1];
+  }
+
+  beforeEach(async () => {
+    cwd = realpathSync(await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-task-graph-mermaid-')));
+    changeDir = path.join(cwd, 'openspec', 'changes', 'graph-mermaid');
+    await fs.mkdir(changeDir, { recursive: true });
+    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n', 'utf8');
+    sourcePath = path.join(changeDir, 'tasks.org');
+    await fs.writeFile(sourcePath, fixture(), 'utf8');
+  });
+
+  afterEach(async () => {
+    await fs.rm(cwd, { recursive: true, force: true });
+  });
+
+  it('prints nested parent subgraphs, leaf nodes, and parent dependency endpoints while JSON stays complete', async () => {
+    const before = await fs.readFile(sourcePath);
+    const res = await runCLI(['task', 'graph', ...changeFlags, '--format', 'mermaid'], { cwd });
+    expect(res.exitCode, res.stderr + res.stdout).toBe(0);
+
+    const rootFrame = subgraphIdFor(res.stdout, 'p-root');
+    const consumerFrame = subgraphIdFor(res.stdout, 'p-consumer');
+    const midFrame = subgraphIdFor(res.stdout, 'p-mid');
+    const deepNode = nodeIdFor(res.stdout, '1.2.1');
+    expect(rootFrame).toBeDefined();
+    expect(midFrame).toBeDefined();
+    expect(consumerFrame).toBeDefined();
+    expect(deepNode).toBeDefined();
+    expect(res.stdout).toContain('flowchart TD');
+    expect(res.stdout).toContain('id:p-root · 1/2 leaves closed');
+    expect(res.stdout).toContain(`subgraph ${midFrame}`);
+    expect(res.stdout).toContain(`  ${consumerFrame} --> ${rootFrame}`);
+    expect(res.stdout).toContain(`  ${consumerFrame} --> ${deepNode}`);
+    expect(res.stdout).toContain('legend_details["Depth: all');
+    expect(res.stdout).not.toContain('leaked evidence arrow');
+    expect(res.stdout).not.toContain('init:');
+
+    const jsonRes = await runCLI(['task', 'graph', ...changeFlags, '--json'], { cwd });
+    expect(jsonRes.exitCode, jsonRes.stderr + jsonRes.stdout).toBe(0);
+    const parsed = JSON.parse(jsonRes.stdout);
+    expect(parsed.graph.nodes.map((node: { id: string }) => node.id)).toEqual([
+      'p-root',
+      'l-direct',
+      'p-mid',
+      'l-deep',
+      'p-consumer',
+      'l-consumer',
+    ]);
+    expect(jsonRes.stdout).not.toContain('flowchart');
+
+    const textRes = await runCLI(['task', 'graph', ...changeFlags], { cwd });
+    expect(textRes.exitCode, textRes.stderr + textRes.stdout).toBe(0);
+    expect(textRes.stdout).toContain('Nodes:');
+
+    expect(Buffer.compare(await fs.readFile(sourcePath), before)).toBe(0);
+  });
+
+  it('collapses at --depth with summary boxes and omitted counts, then restores the original edges when expanded', async () => {
+    const before = await fs.readFile(sourcePath);
+    const collapsed = await runCLI(
+      ['task', 'graph', ...changeFlags, '--format', 'mermaid', '--depth', '1'],
+      { cwd }
+    );
+    expect(collapsed.exitCode, collapsed.stderr + collapsed.stdout).toBe(0);
+    expect(collapsed.stdout).toContain('hidden tasks: 4 · omitted dependencies: 2');
+    expect(collapsed.stdout).toContain('id:p-root · 1/2 leaves closed · 3 hidden tasks');
+    expect(collapsed.stdout).not.toContain('subgraph frame_');
+    expect(collapsed.stdout).not.toContain('--> node_');
+
+    const midDepth = await runCLI(
+      ['task', 'graph', ...changeFlags, '--format', 'mermaid', '--depth', '2'],
+      { cwd }
+    );
+    expect(midDepth.exitCode, midDepth.stderr + midDepth.stdout).toBe(0);
+    expect(subgraphIdFor(midDepth.stdout, 'p-root')).toBeDefined();
+    expect(midDepth.stdout).toContain('id:p-mid · 0/1 leaves closed · 1 hidden task');
+    expect(midDepth.stdout).toContain('hidden tasks: 1 · omitted dependencies: 2');
+
+    const expanded = await runCLI(
+      ['task', 'graph', ...changeFlags, '--format', 'mermaid', '--depth', '3'],
+      { cwd }
+    );
+    expect(expanded.exitCode, expanded.stderr + expanded.stdout).toBe(0);
+    expect(subgraphIdFor(expanded.stdout, 'p-mid')).toBeDefined();
+    expect(expanded.stdout).toContain('hidden tasks: 0 · omitted dependencies: 0');
+    expect(expanded.stdout).toContain(`--> ${nodeIdFor(expanded.stdout, '1.2.1')}`);
+
+    expect(Buffer.compare(await fs.readFile(sourcePath), before)).toBe(0);
+  });
+
+  it('rejects non-positive or malformed depths, depth without mermaid, and mermaid with JSON', async () => {
+    const before = await fs.readFile(sourcePath);
+    for (const depth of ['0', 'abc', '1.5']) {
+      const res = await runCLI(
+        ['task', 'graph', ...changeFlags, '--format', 'mermaid', '--depth', depth],
+        { cwd }
+      );
+      expect(res.exitCode, `${depth}: ${res.stderr + res.stdout}`).not.toBe(0);
+      expect(res.stderr).toContain('expected a positive integer');
+    }
+
+    const noMermaid = await runCLI(['task', 'graph', ...changeFlags, '--depth', '2'], { cwd });
+    expect(noMermaid.exitCode, noMermaid.stderr + noMermaid.stdout).not.toBe(0);
+    expect(noMermaid.stderr).toContain('--depth is only supported with --format mermaid');
+
+    const bothFormats = await runCLI(
+      ['task', 'graph', ...changeFlags, '--format', 'mermaid', '--json'],
+      { cwd }
+    );
+    expect(bothFormats.exitCode, bothFormats.stderr + bothFormats.stdout).not.toBe(0);
+    expect(bothFormats.stdout + bothFormats.stderr).toContain(
+      'Use either --json or --format mermaid'
+    );
+
+    expect(Buffer.compare(await fs.readFile(sourcePath), before)).toBe(0);
+  });
 });

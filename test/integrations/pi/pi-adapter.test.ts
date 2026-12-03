@@ -4,14 +4,20 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { getGlobalDataDir, registerStore } from '../../../src/core/index.js';
+import type { OrgTaskDispatchCandidate } from '../../../src/core/org-task-dispatch.js';
 import { InitCommand } from '../../../src/core/init.js';
 import { UpdateCommand } from '../../../src/core/update.js';
 import {
   PI_MANAGED_EXTENSION_HEADER,
+  discoverPiOrgTaskDispatchCandidates,
   isManagedPiExtension,
+  preflightPiOrgTaskDispatch,
   renderPiExtensionSource,
   resolvePiExtensionPath,
+  runPiOrgTaskDispatchFlow,
+  type PiOrgTaskDispatchFlowDeps,
 } from '../../../src/integrations/pi/index.js';
+import { buildOrgTaskGraphFromContent } from '../../../src/core/org-task-graph.js';
 import { createOpenSpecRoot } from '../../helpers/openspec-fixtures.js';
 import { ensureCliBuilt, runCLI } from '../../helpers/run-cli.js';
 import { cleanupTempPath } from '../../helpers/temp-cleanup.js';
@@ -1001,4 +1007,463 @@ describe('pi host adapter lifecycle and extension tools', () => {
     const content = (linkedHookRes as { content: Array<{ text: string }> }).content;
     expect(content[content.length - 1].text).toContain('openspec worktree');
   }, 30_000);
+});
+
+describe('pi dispatch preflight refuses unsafe writer batches', () => {
+  let root: string;
+  let projectPath: string;
+
+  const candidate = (
+    taskId: string,
+    overrides: Partial<OrgTaskDispatchCandidate> = {}
+  ): OrgTaskDispatchCandidate => ({
+    taskId,
+    files: [`src/core/${taskId}.ts`],
+    isolation: 'available',
+    verification: `pnpm exec vitest run test/core/${taskId}.test.ts`,
+    ...overrides,
+  });
+
+  /** Every path, directory and link under the temp root with its content. */
+  const snapshotTree = (): Record<string, string> => {
+    const snapshot: Record<string, string> = {};
+    const walk = (dir: string): void => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        const relative = path.relative(root, full).split(path.sep).join('/');
+        if (entry.isSymbolicLink()) {
+          snapshot[relative] = `-> ${fs.readlinkSync(full)}`;
+        } else if (entry.isDirectory()) {
+          snapshot[`${relative}/`] = '';
+          walk(full);
+        } else {
+          snapshot[relative] = fs.readFileSync(full, 'utf-8');
+        }
+      }
+    };
+    walk(root);
+    return snapshot;
+  };
+
+  beforeEach(() => {
+    root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-pi-dispatch-')));
+    projectPath = path.join(root, 'project');
+    fs.mkdirSync(path.join(projectPath, 'src', 'core'), { recursive: true });
+    fs.mkdirSync(path.join(projectPath, 'test', 'core'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'outside'), { recursive: true });
+  });
+
+  afterEach(() => {
+    cleanupTempPath(root);
+  });
+
+  // The preflight entry owns no dispatch hook and touches no file, so a rejected
+  // batch is proof that the host starts no writer for it.
+  it('accepts an authorized batch with disjoint files and still writes nothing', () => {
+    const before = snapshotTree();
+    const decision = preflightPiOrgTaskDispatch({
+      projectPath,
+      authorized: true,
+      candidates: [candidate('alpha'), candidate('beta')],
+    });
+
+    expect(decision.verdicts).toEqual([
+      { taskId: 'alpha', status: 'accepted', reasons: [] },
+      { taskId: 'beta', status: 'accepted', reasons: [] },
+    ]);
+    expect(decision.acceptedTaskIds).toEqual(['alpha', 'beta']);
+    expect(decision.dispatchable).toBe(true);
+    expect(snapshotTree()).toEqual(before);
+  });
+
+  it('rejects writers whose declared files overlap and starts none', () => {
+    const before = snapshotTree();
+    const decision = preflightPiOrgTaskDispatch({
+      projectPath,
+      authorized: true,
+      candidates: [
+        candidate('alpha', { files: ['src/core/shared.ts'] }),
+        candidate('beta', { files: ['src\\core\\shared.ts'] }),
+      ],
+    });
+
+    expect(decision.verdicts.map((verdict) => verdict.status)).toEqual(['rejected', 'rejected']);
+    for (const verdict of decision.verdicts) {
+      expect(verdict.reasons).toHaveLength(1);
+      expect(verdict.reasons[0]).toMatchObject({
+        code: 'file_ownership_overlap',
+        files: ['src/core/shared.ts'],
+      });
+    }
+    expect(decision.acceptedTaskIds).toEqual([]);
+    expect(decision.dispatchable).toBe(false);
+    expect(snapshotTree()).toEqual(before);
+  });
+
+  it('rejects every candidate when the round was not authorized and starts none', () => {
+    const before = snapshotTree();
+    const decision = preflightPiOrgTaskDispatch({
+      projectPath,
+      authorized: false,
+      candidates: [candidate('alpha'), candidate('beta')],
+    });
+
+    expect(decision.verdicts.map((verdict) => verdict.status)).toEqual(['rejected', 'rejected']);
+    for (const verdict of decision.verdicts) {
+      expect(verdict.reasons).toHaveLength(1);
+      expect(verdict.reasons[0]).toMatchObject({ code: 'dispatch_not_authorized', files: [] });
+    }
+    expect(decision.acceptedTaskIds).toEqual([]);
+    expect(decision.dispatchable).toBe(false);
+    expect(snapshotTree()).toEqual(before);
+  });
+
+  it('rejects declarations that leave the project root, including through a symlink, and starts none', () => {
+    fs.symlinkSync(
+      path.join(root, 'outside'),
+      path.join(projectPath, 'docs'),
+      process.platform === 'win32' ? 'junction' : 'dir'
+    );
+    const before = snapshotTree();
+    const decision = preflightPiOrgTaskDispatch({
+      projectPath,
+      authorized: true,
+      candidates: [
+        candidate('alpha', { files: ['../outside/key.md'] }),
+        candidate('beta', { files: ['docs/key.md'] }),
+      ],
+    });
+
+    expect(decision.verdicts.map((verdict) => verdict.reasons.map((reason) => reason.code))).toEqual([
+      ['path_escape'],
+      ['path_escape'],
+    ]);
+    expect(decision.verdicts[0].reasons[0].detail).toContain('leaves the repository root');
+    expect(decision.verdicts[1].reasons[0].detail).toContain('outside the allowed directory');
+    expect(decision.acceptedTaskIds).toEqual([]);
+    expect(decision.dispatchable).toBe(false);
+    expect(snapshotTree()).toEqual(before);
+  });
+
+  it('rejects candidates without an available isolated workspace and starts none', () => {
+    const before = snapshotTree();
+    const decision = preflightPiOrgTaskDispatch({
+      projectPath,
+      authorized: true,
+      candidates: [
+        candidate('alpha', { isolation: 'unavailable' }),
+        candidate('beta', { isolation: 'undeclared' }),
+      ],
+    });
+
+    expect(decision.verdicts.map((verdict) => verdict.reasons[0].code)).toEqual([
+      'isolation_unavailable',
+      'isolation_unavailable',
+    ]);
+    expect(decision.verdicts[0].reasons[0].detail).toContain('not available');
+    expect(decision.verdicts[1].reasons[0].detail).toContain('not declared');
+    expect(decision.acceptedTaskIds).toEqual([]);
+    expect(decision.dispatchable).toBe(false);
+    expect(snapshotTree()).toEqual(before);
+  });
+
+  it('rejects candidates without an independently verifiable result and starts none', () => {
+    const before = snapshotTree();
+    const decision = preflightPiOrgTaskDispatch({
+      projectPath,
+      authorized: true,
+      candidates: [
+        candidate('alpha', { verification: '   ' }),
+        candidate('beta', { verification: undefined }),
+      ],
+    });
+
+    expect(decision.verdicts.map((verdict) => verdict.reasons[0].code)).toEqual([
+      'missing_verification',
+      'missing_verification',
+    ]);
+    expect(decision.acceptedTaskIds).toEqual([]);
+    expect(decision.dispatchable).toBe(false);
+    expect(snapshotTree()).toEqual(before);
+  });
+});
+
+describe('pi dispatch flow hands ready candidates to isolated writers once', () => {
+  let root: string;
+  let projectPath: string;
+  let sourcePath: string;
+
+  const DISPATCH_FIXTURE = [
+    '#+TITLE: Dispatch Round',
+    '#+STARTUP: num',
+    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TODO: TODO DOING | DONE CANCELLED',
+    '',
+    '* TODO Scope',
+    ':PROPERTIES:',
+    ':ID: scope',
+    ':END:',
+    '** TODO First leaf',
+    ':PROPERTIES:',
+    ':ID: leaf-a1',
+    ':END:',
+    '*** Acceptance Criteria',
+    '- First leaf passes',
+    '** TODO Second leaf',
+    ':PROPERTIES:',
+    ':ID: leaf-a2',
+    ':END:',
+    '*** Acceptance Criteria',
+    '- Second leaf passes',
+    '** TODO Third leaf',
+    ':PROPERTIES:',
+    ':ID: leaf-a3',
+    ':END:',
+    '*** Acceptance Criteria',
+    '- Third leaf passes',
+    '** TODO Waiting leaf',
+    ':PROPERTIES:',
+    ':ID: leaf-wait',
+    ':DEPENDS_ON: leaf-a1',
+    ':END:',
+    '*** Acceptance Criteria',
+    '- Runs after the first leaf',
+    '',
+  ].join('\n');
+
+  const candidate = (
+    taskId: string,
+    overrides: Partial<OrgTaskDispatchCandidate> = {}
+  ): OrgTaskDispatchCandidate => ({
+    taskId,
+    files: [`src/core/${taskId}.ts`],
+    isolation: 'available',
+    verification: `pnpm exec vitest run test/core/${taskId}.test.ts`,
+    ...overrides,
+  });
+
+  const writeSource = (content = DISPATCH_FIXTURE): void => {
+    fs.mkdirSync(path.dirname(sourcePath), { recursive: true });
+    fs.writeFileSync(sourcePath, content, 'utf-8');
+  };
+
+  const snapshotOf = (content = DISPATCH_FIXTURE) => buildOrgTaskGraphFromContent(content, sourcePath);
+
+  let bound: Array<{ taskId: string; position: string; boundAt: string }>;
+  let dispatched: Array<{
+    taskId: string;
+    position: string;
+    title: string;
+    workspace: string;
+    files: readonly string[];
+    verification: string;
+  }>;
+
+  // Only the host capabilities are injected; the claim is the real editor write.
+  const flowDeps = (overrides: Partial<PiOrgTaskDispatchFlowDeps> = {}): PiOrgTaskDispatchFlowDeps => ({
+    bindWorkspace: async (request) => {
+      bound.push({ taskId: request.taskId, position: request.position, boundAt: request.boundAt });
+      return { workspace: `writers/${request.taskId}` };
+    },
+    dispatch: async (writer) => {
+      dispatched.push({
+        taskId: writer.taskId,
+        position: writer.position,
+        title: writer.title,
+        workspace: writer.workspace,
+        files: writer.files,
+        verification: writer.verification,
+      });
+    },
+    clock: () => '2026-12-03T10:00:00.000Z',
+    ...overrides,
+  });
+
+  beforeEach(() => {
+    root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-pi-flow-')));
+    projectPath = path.join(root, 'project');
+    sourcePath = path.join(projectPath, 'openspec', 'changes', 'dispatch-demo', 'tasks.org');
+    bound = [];
+    dispatched = [];
+  });
+
+  afterEach(() => {
+    cleanupTempPath(root);
+  });
+
+  it('discovers every ready leaf from the snapshot without a parallel marker and starts nothing', () => {
+    expect(DISPATCH_FIXTURE).not.toMatch(/parallel/iu);
+    const snapshot = snapshotOf();
+
+    expect(discoverPiOrgTaskDispatchCandidates(snapshot)).toEqual([
+      { taskId: 'leaf-a1', position: '1.1', title: 'First leaf' },
+      { taskId: 'leaf-a2', position: '1.2', title: 'Second leaf' },
+      { taskId: 'leaf-a3', position: '1.3', title: 'Third leaf' },
+    ]);
+    expect(bound).toEqual([]);
+    expect(dispatched).toEqual([]);
+    expect(fs.existsSync(sourcePath)).toBe(false);
+  });
+
+  it('returns the candidates and asks for authorization without starting a writer', async () => {
+    writeSource();
+    const before = fs.readFileSync(sourcePath, 'utf-8');
+    const result = await runPiOrgTaskDispatchFlow(
+      {
+        projectPath,
+        taskSourcePath: sourcePath,
+        authorized: false,
+        snapshot: snapshotOf(),
+        candidates: [candidate('leaf-a1'), candidate('leaf-a2'), candidate('leaf-a3')],
+      },
+      flowDeps()
+    );
+
+    expect(result.state).toBe('authorization_required');
+    expect(result.candidates.map((entry) => entry.taskId)).toEqual(['leaf-a1', 'leaf-a2', 'leaf-a3']);
+    expect(result.preflight).toBeUndefined();
+    expect(result.claimed).toEqual([]);
+    expect(result.started).toEqual([]);
+    expect(result.message).toContain('explicit authorization');
+    expect(bound).toEqual([]);
+    expect(dispatched).toEqual([]);
+    expect(fs.readFileSync(sourcePath, 'utf-8')).toBe(before);
+  });
+
+  it('claims the preflight-approved stable IDs and dispatches each writer once in its own workspace', async () => {
+    writeSource();
+    const result = await runPiOrgTaskDispatchFlow(
+      {
+        projectPath,
+        taskSourcePath: sourcePath,
+        authorized: true,
+        snapshot: snapshotOf(),
+        candidates: [
+          candidate('leaf-a1'),
+          candidate('leaf-a2'),
+          candidate('leaf-a3', { verification: '   ' }),
+        ],
+      },
+      flowDeps()
+    );
+
+    expect(result.preflight?.verdicts.map((verdict) => verdict.status)).toEqual([
+      'accepted',
+      'accepted',
+      'rejected',
+    ]);
+    expect(result.preflight?.verdicts[2].reasons[0].code).toBe('missing_verification');
+    expect(result.state).toBe('dispatched');
+    expect(result.claimed).toEqual(['leaf-a1', 'leaf-a2']);
+    expect(result.notStarted).toEqual([]);
+
+    // Each claimed task is bound and dispatched exactly once, with its stable ID.
+    expect(bound).toEqual([
+      { taskId: 'leaf-a1', position: '1.1', boundAt: '2026-12-03T10:00:00.000Z' },
+      { taskId: 'leaf-a2', position: '1.2', boundAt: '2026-12-03T10:00:00.000Z' },
+    ]);
+    expect(dispatched).toEqual([
+      {
+        taskId: 'leaf-a1',
+        position: '1.1',
+        title: 'First leaf',
+        workspace: 'writers/leaf-a1',
+        files: ['src/core/leaf-a1.ts'],
+        verification: 'pnpm exec vitest run test/core/leaf-a1.test.ts',
+      },
+      {
+        taskId: 'leaf-a2',
+        position: '1.2',
+        title: 'Second leaf',
+        workspace: 'writers/leaf-a2',
+        files: ['src/core/leaf-a2.ts'],
+        verification: 'pnpm exec vitest run test/core/leaf-a2.test.ts',
+      },
+    ]);
+    expect(new Set(result.started.map((writer) => writer.workspace)).size).toBe(2);
+    expect(result.message).toContain('Started 2 of 2 claimed writers');
+
+    const committed = fs.readFileSync(sourcePath, 'utf-8');
+    expect(committed).toContain('** DOING First leaf\n');
+    expect(committed).toContain('** DOING Second leaf\n');
+    expect(committed).toContain('** TODO Third leaf\n');
+    expect(committed).toContain('* TODO Scope\n');
+  });
+
+  it('reports started and not-started writers separately and never retries a failed dispatch', async () => {
+    writeSource();
+    const result = await runPiOrgTaskDispatchFlow(
+      {
+        projectPath,
+        taskSourcePath: sourcePath,
+        authorized: true,
+        snapshot: snapshotOf(),
+        candidates: [candidate('leaf-a1'), candidate('leaf-a2'), candidate('leaf-a3')],
+      },
+      flowDeps({
+        bindWorkspace: async (request) => {
+          bound.push({ taskId: request.taskId, position: request.position, boundAt: request.boundAt });
+          if (request.taskId === 'leaf-a2') throw new Error('no isolated worktree available');
+          return { workspace: `writers/${request.taskId}` };
+        },
+        dispatch: async (writer) => {
+          dispatched.push({
+            taskId: writer.taskId,
+            position: writer.position,
+            title: writer.title,
+            workspace: writer.workspace,
+            files: writer.files,
+            verification: writer.verification,
+          });
+          if (writer.taskId === 'leaf-a1') throw new Error('subagent start failed');
+        },
+      })
+    );
+
+    expect(result.state).toBe('dispatched');
+    expect(result.claimed).toEqual(['leaf-a1', 'leaf-a2', 'leaf-a3']);
+    expect(result.started).toEqual([
+      { taskId: 'leaf-a3', position: '1.3', title: 'Third leaf', workspace: 'writers/leaf-a3' },
+    ]);
+    expect(result.notStarted.map((entry) => [entry.taskId, entry.reason])).toEqual([
+      ['leaf-a1', 'dispatch_failed'],
+      ['leaf-a2', 'isolation_unavailable'],
+    ]);
+    expect(result.notStarted[0].detail).toContain('subagent start failed');
+    expect(result.notStarted[1].detail).toContain('no isolated worktree available');
+    // The failed writer was dispatched once; nothing was re-dispatched.
+    expect(dispatched.map((writer) => writer.taskId)).toEqual(['leaf-a1', 'leaf-a3']);
+    expect(bound.map((entry) => entry.taskId)).toEqual(['leaf-a1', 'leaf-a2', 'leaf-a3']);
+    expect(fs.readFileSync(sourcePath, 'utf-8')).toContain('** DOING First leaf\n');
+  });
+
+  it('starts no writer when the task source changed after the snapshot was read', async () => {
+    writeSource();
+    const snapshot = snapshotOf();
+    fs.appendFileSync(sourcePath, '\n');
+    const before = fs.readFileSync(sourcePath, 'utf-8');
+
+    const result = await runPiOrgTaskDispatchFlow(
+      {
+        projectPath,
+        taskSourcePath: sourcePath,
+        authorized: true,
+        snapshot,
+        candidates: [candidate('leaf-a1'), candidate('leaf-a2')],
+      },
+      flowDeps()
+    );
+
+    expect(result.state).toBe('claim_rejected');
+    expect(result.claimed).toEqual([]);
+    expect(result.started).toEqual([]);
+    expect(result.notStarted.map((entry) => [entry.taskId, entry.reason])).toEqual([
+      ['leaf-a1', 'claim_rejected'],
+      ['leaf-a2', 'claim_rejected'],
+    ]);
+    expect(result.message).toContain('changed after the preflight snapshot');
+    expect(bound).toEqual([]);
+    expect(dispatched).toEqual([]);
+    expect(fs.readFileSync(sourcePath, 'utf-8')).toBe(before);
+  });
 });

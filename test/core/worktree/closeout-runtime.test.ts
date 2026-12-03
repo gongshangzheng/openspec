@@ -51,7 +51,7 @@ describe('worktree closeout and runtime engine', () => {
     wtDir: string;
     config: WorktreeConfig;
   } {
-    const base = realpathSync(mkdtempSync(path.join(tmpdir(), 'openspec-wt-closeout-')));
+    const base = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'openspec-wt-closeout-')));
     tempDirs.push(base);
     const mainDir = path.join(base, 'main');
     const wtDir = path.join(base, 'wt-task');
@@ -145,6 +145,11 @@ describe('worktree closeout and runtime engine', () => {
       owner: { pid: process.pid, start: 'Mon Nov 30 18:00:00 2026' },
     };
     writeFileSync(taskFile, JSON.stringify(taskRecord), { mode: 0o600 });
+    if (process.platform !== 'darwin') {
+      expect(() => previewLocalRemoval(runLocalCommand, config)).toThrow(/local removal is unsupported/);
+      expect(existsSync(wtDir)).toBe(true);
+      return;
+    }
     expect(() => previewLocalRemoval(runLocalCommand, config)).toThrow(/active or unknown task prevents removal/);
 
     // Finish active task -> removal preview succeeds

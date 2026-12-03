@@ -147,6 +147,19 @@ export interface ReopenOrgTaskMutation {
   continue?: boolean;
 }
 
+export interface ClaimOrgTaskDispatchMutation {
+  type: 'claim';
+  /** Stable task IDs the host selected out of the dispatch preflight's accepted set. */
+  taskIds: string[];
+  /** The dispatch preflight that approved this batch. */
+  preflight: {
+    /** Stable IDs the dispatch preflight accepted (`acceptedTaskIds`). */
+    acceptedTaskIds: string[];
+    /** sha256 of the task source bytes the preflight evaluated. */
+    sourceSha256: string;
+  };
+}
+
 export type OrgTaskMutation =
   | CreateOrgTaskMutation
   | EditOrgTaskMutation
@@ -157,6 +170,7 @@ export type OrgTaskMutation =
   | RecordOrgTaskEvidenceMutation
   | MarkOrgTaskDoneMutation
   | ReopenOrgTaskMutation
+  | ClaimOrgTaskDispatchMutation
   | { type: 'start'; taskId: string }
   | { type: 'start-next' }
   | { type: 'start-runnable' }
@@ -220,7 +234,8 @@ export function isStructuralOrgMutation(operation: OrgTaskMutation['type']): boo
     operation !== 'reopen' &&
     operation !== 'start' &&
     operation !== 'start-next' &&
-    operation !== 'start-runnable'
+    operation !== 'start-runnable' &&
+    operation !== 'claim'
   );
 }
 
@@ -324,6 +339,17 @@ function normalizeMutation(mutation: OrgTaskMutation): OrgTaskMutation {
       };
     case 'start':
       return { type: 'start', taskId: mutation.taskId.trim() };
+    case 'claim':
+      return {
+        type: 'claim',
+        taskIds: mutation.taskIds.map((taskId) => taskId.trim()),
+        preflight: {
+          acceptedTaskIds: [
+            ...new Set(mutation.preflight.acceptedTaskIds.map((taskId) => taskId.trim()).filter(Boolean)),
+          ],
+          sourceSha256: mutation.preflight.sourceSha256.trim().toLowerCase(),
+        },
+      };
     case 'cancel':
       return { type: 'cancel', taskId: mutation.taskId.trim(), reason: mutation.reason.trim(), recordedAt: mutation.recordedAt ?? new Date().toISOString() };
     case 'done':
@@ -1445,12 +1471,16 @@ const TASK_START_GUIDANCE = {
   message: 'Before implementation, check for independent outcomes, unclear acceptance criteria, or missing inputs. If splitting is needed, propose children when the parent remains one deliverable, or sibling replacements otherwise. Explain criteria and dependencies and obtain approval before splitting. For an existing parent, work through its children before overall acceptance.',
 };
 
+function formatEntryBlockers(node: OrgTaskExecutionNode): string {
+  return [...new Set(node.entry.blockedBy.map((blocker) => blocker.dependencyId))].join(', ');
+}
+
 function throwIfEntryBlocked(
   execution: OrgTaskExecutionGraph,
   node: OrgTaskExecutionNode
 ): void {
   if (node.entry.ready) return;
-  const blocking = [...new Set(node.entry.blockedBy.map((blocker) => blocker.dependencyId))];
+  const blocking = formatEntryBlockers(node);
   const inheritedFrom = [
     ...new Set(
       node.entry.blockedBy
@@ -1461,12 +1491,13 @@ function throwIfEntryBlocked(
   const inheritedSuffix = inheritedFrom.length
     ? ` (inherited from ancestor: ${inheritedFrom.join(', ')})`
     : '';
-  const detail = blocking.length
-    ? blocking.join(', ')
-    : execution.diagnostics
-        .filter((diag) => diag.code === 'dependency_cycle' && diag.taskIds.includes(node.taskId))
-        .map((diag) => diag.message)
-        .join('; ') || 'entry gate blocked';
+  const detail =
+    blocking ||
+    execution.diagnostics
+      .filter((diag) => diag.code === 'dependency_cycle' && diag.taskIds.includes(node.taskId))
+      .map((diag) => diag.message)
+      .join('; ') ||
+    'entry gate blocked';
   throw new OrgTaskEditError(
     `Task '${node.taskId}' has unfinished prerequisites: ${detail}${inheritedSuffix}.`,
     'unsatisfied_dependency'
@@ -1565,6 +1596,177 @@ function applyStartRunnable(doc: OrgTasksDocument) {
     changed: true,
     summary: `Started ${started.length} Org task${started.length === 1 ? '' : 's'}`,
     details: { started, resumable: runnable.resumable, blocked: runnable.blocked, runnableState: runnable.state },
+  };
+}
+
+interface OrgTaskClaimFinding {
+  readonly taskId: string;
+  readonly code: string;
+  readonly message: string;
+}
+
+interface OrgTaskClaimedEntry {
+  readonly taskId: string;
+  readonly orgId: string;
+  readonly position: string;
+  readonly title: string;
+  readonly state: 'DOING';
+  readonly guidance?: typeof TASK_START_GUIDANCE;
+}
+
+/** A preflight snapshot is a lowercase sha256 of the source bytes. */
+const CLAIM_SOURCE_SHA256 = /^[a-f0-9]{64}$/u;
+
+/**
+ * Claim the dispatch preflight's accepted stable IDs, restricted to the subset the
+ * host selected. The caller proves the preflight snapshot by sha256, so a batch
+ * that drifted, closed, blocked, turned into a parent or was never approved is
+ * refused as a whole: every finding is collected before any line changes, so a
+ * rejected batch writes nothing. Members that are already DOING are reported as
+ * already claimed instead of being rewritten.
+ */
+function applyClaim(
+  doc: OrgTasksDocument,
+  mutation: ClaimOrgTaskDispatchMutation,
+  snapshotHash: string
+): { nextLines: OrgLine[]; summary: string; changed: boolean; details: Record<string, unknown> } {
+  const requested = mutation.taskIds;
+  if (requested.length === 0) {
+    throw new OrgTaskEditError(
+      'A dispatch claim must name at least one stable task ID.',
+      'invalid_claim_request',
+      { fix: 'Pass the stable IDs the dispatch preflight accepted for this round.' }
+    );
+  }
+  if (requested.some((taskId) => !taskId)) {
+    throw new OrgTaskEditError(
+      'A dispatch claim cannot name an empty stable task ID.',
+      'invalid_claim_request',
+      { fix: 'Pass each preflight-accepted stable ID verbatim.' }
+    );
+  }
+  const duplicates = [...new Set(requested.filter((taskId, index) => requested.indexOf(taskId) !== index))];
+  if (duplicates.length > 0) {
+    throw new OrgTaskEditError(
+      `A dispatch claim cannot name a task twice: ${duplicates.join(', ')}.`,
+      'invalid_claim_request',
+      { fix: 'Claim each preflight-accepted stable ID once.' }
+    );
+  }
+  if (!CLAIM_SOURCE_SHA256.test(mutation.preflight.sourceSha256)) {
+    throw new OrgTaskEditError(
+      `A dispatch claim requires the preflight source sha256, got '${mutation.preflight.sourceSha256}'.`,
+      'invalid_claim_request',
+      { fix: 'Pass the sha256 of tasks.org captured before running the dispatch preflight.' }
+    );
+  }
+
+  const approved = new Set(mutation.preflight.acceptedTaskIds);
+  const execution = evaluateOrgTaskExecution(doc);
+  const findings: OrgTaskClaimFinding[] = [];
+  const pending: Array<{ target: OrgTaskStructure; node: OrgTaskExecutionNode }> = [];
+  const alreadyClaimed: OrgTaskClaimedEntry[] = [];
+
+  for (const taskId of requested) {
+    const node = execution.byId.get(taskId);
+    const target = doc.tasks.find((entry) => entry.task.id === taskId);
+    if (!node || !target) {
+      findings.push({
+        taskId,
+        code: 'claim_task_not_found',
+        message: `task '${taskId}' is not in ${doc.sourcePath}`,
+      });
+      continue;
+    }
+    if (node.role !== 'leaf') {
+      findings.push({
+        taskId,
+        code: 'claim_parent_task',
+        message: `task '${taskId}' is a parent task and cannot be claimed for execution`,
+      });
+      continue;
+    }
+    if (!approved.has(taskId)) {
+      findings.push({
+        taskId,
+        code: 'claim_task_not_approved',
+        message: `task '${taskId}' was not accepted by the dispatch preflight`,
+      });
+      continue;
+    }
+    if (node.state === 'DOING') {
+      alreadyClaimed.push({
+        taskId,
+        orgId: taskId,
+        position: node.position,
+        title: target.task.title,
+        state: 'DOING',
+      });
+      continue;
+    }
+    if (node.state !== 'TODO') {
+      findings.push({
+        taskId,
+        code: 'claim_state_conflict',
+        message: `task '${taskId}' is already ${node.state}`,
+      });
+      continue;
+    }
+    if (!node.entry.ready) {
+      findings.push({
+        taskId,
+        code: 'unsatisfied_dependency',
+        message: `task '${taskId}' has unfinished prerequisites: ${formatEntryBlockers(node) || 'entry gate blocked'}`,
+      });
+      continue;
+    }
+    pending.push({ target, node });
+  }
+
+  if (findings.length > 0) {
+    throw new OrgTaskEditError(
+      ['Cannot claim the dispatch batch; nothing was written:', ...findings.map((finding) => `- ${finding.message}`)].join('\n'),
+      findings[0].code,
+      { fix: 'Re-run the dispatch preflight against the current tasks.org and claim only the freshly accepted, still-ready subset.' }
+    );
+  }
+
+  // A batch whose members are all DOING already reached the claimed state (a repeated
+  // claim or a concurrent claim of the same subset), so report it without writing.
+  if (pending.length === 0) {
+    return {
+      nextLines: doc.lines,
+      changed: false,
+      summary: `Already claimed ${alreadyClaimed.length} Org task${alreadyClaimed.length === 1 ? '' : 's'}`,
+      details: { claimed: [], alreadyClaimed },
+    };
+  }
+
+  if (snapshotHash !== mutation.preflight.sourceSha256) {
+    throw new OrgTaskEditError(
+      `Cannot claim the dispatch batch: ${doc.sourcePath} changed after the preflight snapshot (preflight ${mutation.preflight.sourceSha256}, current ${snapshotHash}).`,
+      'claim_snapshot_mismatch',
+      { fix: 'Re-run the dispatch preflight against the current tasks.org before claiming.' }
+    );
+  }
+
+  const nextLines = doc.lines.slice();
+  const claimed: OrgTaskClaimedEntry[] = pending.map(({ target, node }) => {
+    nextLines[target.headingLine] = setTaskHeadingState(nextLines[target.headingLine], 'DOING', doc.eol);
+    return {
+      taskId: target.task.id,
+      orgId: target.task.id,
+      position: node.position,
+      title: target.task.title,
+      state: 'DOING' as const,
+      guidance: TASK_START_GUIDANCE,
+    };
+  });
+  return {
+    nextLines,
+    changed: true,
+    summary: `Claimed ${claimed.length} Org task${claimed.length === 1 ? '' : 's'}`,
+    details: { claimed, alreadyClaimed },
   };
 }
 
@@ -1951,6 +2153,7 @@ function resolveMutationSelectors(doc: OrgTasksDocument, mutation: OrgTaskMutati
   switch (mutation.type) {
     case 'start-next':
     case 'start-runnable':
+    case 'claim':
       resolved = mutation;
       break;
     case 'create':
@@ -2071,6 +2274,15 @@ function planOrgTaskMutationInternal(
           ({ guidance: _guidance, ...rest }) => rest
         );
         applied = { ...applied, details: { ...applied.details, started } };
+      }
+      break;
+    case 'claim':
+      applied = applyClaim(doc, normalized, snapshotHash);
+      if (!commit) {
+        const claimed = (applied.details.claimed as Array<Record<string, unknown>>).map(
+          ({ guidance: _guidance, ...rest }) => rest
+        );
+        applied = { ...applied, details: { ...applied.details, claimed } };
       }
       break;
     case 'done':

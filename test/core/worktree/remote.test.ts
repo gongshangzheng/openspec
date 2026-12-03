@@ -82,7 +82,7 @@ describe('worktree remote pairing, drift, budget, and packaged adapter', () => {
       repository: 'repo',
       task: 't1',
       branch: 'feat/t1',
-      local: { worktree: '/tmp/wt', mainCheckout: '/tmp/main', mainPython: null, python: null },
+      local: { worktree: path.resolve('wt'), mainCheckout: path.resolve('main'), mainPython: null, python: null },
       paths: [],
       checks: {
         dependencyFiles: [],
@@ -184,7 +184,7 @@ describe('worktree remote pairing, drift, budget, and packaged adapter', () => {
   });
 
   it('lists pairing states on a real temporary Git repository', () => {
-    const base = realpathSync(mkdtempSync(path.join(tmpdir(), 'openspec-wt-pair-')));
+    const base = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'openspec-wt-pair-')));
     tempDirs.push(base);
     const mainDir = path.join(base, 'main');
     execFileSync('git', ['init', '-b', 'main', mainDir]);

@@ -33,7 +33,7 @@ export function normalizeWorktreePath(
 
 function canonicalOrResolved(value: string): string {
   try {
-    return realpathSync(value);
+    return realpathSync.native(value);
   } catch {
     return resolve(value);
   }
@@ -44,7 +44,7 @@ function verifyCheckout(run: RunLocalCommand, record: WorktreeCheckout, reposito
   if (record.bare || record.prunable) {
     throw new Error('Target worktree is bare or prunable; repair it before retrying');
   }
-  const checkoutPath = realpathSync(record.path);
+  const checkoutPath = realpathSync.native(record.path);
   if (currentRoot(run, checkoutPath) !== checkoutPath || commonDirectory(run, checkoutPath) !== repository) {
     throw new Error('Worktree repository identity does not match');
   }

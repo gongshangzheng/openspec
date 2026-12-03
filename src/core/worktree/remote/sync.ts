@@ -254,7 +254,7 @@ function assertRemoteUrl(remoteUrl: string, remote: RemoteMachine): void {
 
 function canonicalOrResolved(path: string): string {
   try {
-    return realpathSync(path);
+    return realpathSync.native(path);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return nodePath.resolve(path);
     throw error;

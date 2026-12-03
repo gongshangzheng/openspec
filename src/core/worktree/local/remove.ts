@@ -84,7 +84,7 @@ function removalPlan(run: RunLocalCommand, config: WorktreeConfig, checkTasks: (
     throw new Error('worktree identity changed');
   }
   const records = listCheckouts(run, id.worktree).filter(
-    (record) => !record.bare && !record.prunable && realpathSync(record.path) === id.worktree
+    (record) => !record.bare && !record.prunable && realpathSync.native(record.path) === id.worktree
   );
   if (records.length !== 1 || records[0].locked) throw new Error('worktree is locked or not uniquely registered');
   const disk = readConfigSnapshot(id.worktree);
@@ -121,7 +121,7 @@ function removalPlan(run: RunLocalCommand, config: WorktreeConfig, checkTasks: (
     const full = join(id.worktree, name);
     const stat = lstatSync(full);
     if (stat.isSymbolicLink() && config.paths.some((item) => item.path === name)) {
-      const target = realpathSync(full);
+      const target = realpathSync.native(full);
       if (target === id.worktree || target.startsWith(id.worktree + sep)) {
         throw new Error(`unsafe resource link: ${name}`);
       }

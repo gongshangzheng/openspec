@@ -71,7 +71,7 @@ export function confirmPython(value: WorktreeConfig, confirmation: Confirmation)
   const token = {} as PythonTrust;
   trusted.set(token, {
     configDigest: configDigest(config),
-    executable: realpathSync(candidate),
+    executable: realpathSync.native(candidate),
     fingerprint: interpreterFingerprint(candidate),
   });
   return token;
@@ -82,7 +82,7 @@ function assertTrustCurrent(config: WorktreeConfig, candidate: string, trust: Py
   if (
     !authorization ||
     authorization.configDigest !== configDigest(config) ||
-    authorization.executable !== realpathSync(candidate) ||
+    authorization.executable !== realpathSync.native(candidate) ||
     authorization.fingerprint !== interpreterFingerprint(candidate)
   ) {
     throw new Error('interpreter trust is stale');
@@ -150,13 +150,13 @@ export function verifyPython(value: WorktreeConfig, trust: PythonTrust): PythonV
   if (entries.length !== requested.size || entries.some(([name]) => !requested.has(name))) {
     throw new Error('module probe response does not cover the requested modules');
   }
-  const root = realpathSync(config.local.worktree);
+  const root = realpathSync.native(config.local.worktree);
   const modules: [string, string][] = [];
   for (const [name, origin] of entries) {
     if (typeof origin !== 'string' || !nodePath.isAbsolute(origin)) {
       throw new Error(`module origin unavailable: ${name}`);
     }
-    const actual = realpathSync(origin);
+    const actual = realpathSync.native(origin);
     if (actual !== root && !actual.startsWith(root + nodePath.sep)) {
       throw new Error(`module outside worktree: ${name}: ${actual}`);
     }

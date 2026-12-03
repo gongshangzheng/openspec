@@ -350,7 +350,20 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
       {
         name: 'graph',
         description: 'Inspect the Org task dependency graph',
-        flags: [...ORG_TASK_SCOPE_FLAGS],
+        flags: [
+          ...ORG_TASK_SCOPE_FLAGS,
+          {
+            name: 'format',
+            description: 'Output format: text or mermaid',
+            takesValue: true,
+            values: ['text', 'mermaid'],
+          },
+          {
+            name: 'depth',
+            description: 'Mermaid expansion depth, counting the top level as 1',
+            takesValue: true,
+          },
+        ],
       },
       {
         name: 'check-id',

@@ -52,7 +52,7 @@ function assertNoNestedCheckouts(run: RunLocalCommand, cwd: string, target: Work
     };
     if (nested(record.path)) throw new Error('Target contains another registered Git checkout');
     try {
-      if (nested(realpathSync(record.path))) throw new Error('Target contains another registered Git checkout');
+      if (nested(realpathSync.native(record.path))) throw new Error('Target contains another registered Git checkout');
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     }
