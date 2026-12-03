@@ -1291,7 +1291,6 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
         positionals: [{ name: 'name' }],
         flags: [
           { name: 'start-point', description: 'Starting Git ref or commit (default HEAD)', takesValue: true },
-          { name: 'agent-dir', description: 'Directory holding pi-worktree.json', takesValue: true },
           { name: 'preview', description: 'Preview creation plan without writing' },
           { name: 'yes', description: 'Confirm worktree creation' },
           { name: 'confirm', description: 'Alias for --yes' },
