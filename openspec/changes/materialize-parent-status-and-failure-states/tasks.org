@@ -13,7 +13,6 @@
 ** TODO 解析 WAITING 与 ABORTED 关键字
 :PROPERTIES:
 :ID: 6f7aa606-3c97-4e02-95f8-73aa2403ad9a
-:DEPENDS_ON: c76cc321-e094-4367-8778-0b27bbb8d8df
 :END:
 
 在 ~src/core/parsers/org-tasks.ts~ 与模板接受 ~WAITING~（未结束）与 ~ABORTED~（终态）关键字，拒绝把 ~WAITING~ 用于叶任务、把 ~ABORTED~ 用于父任务的清单。
