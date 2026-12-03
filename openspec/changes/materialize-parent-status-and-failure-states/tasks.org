@@ -3,7 +3,7 @@
 #+OPENSPEC_TASK_MODEL: leaf-v1
 #+TODO: TODO DOING | DONE CANCELLED
 
-* TODO 状态模型与传播
+* DONE 状态模型与传播
 :PROPERTIES:
 :ID: c76cc321-e094-4367-8778-0b27bbb8d8df
 :END:
@@ -53,7 +53,7 @@ Verification:
 - node build.js -> build completed successfully.
 - OrgTaskExecutionNode now exposes materializedState: ABORTED descendant wins as WAITING; all leaves DONE/CANCELLED becomes DONE; all TODO becomes TODO; mixed or DOING becomes DOING.
 
-** TODO 在写入时修复不一致祖先
+** DONE 在写入时修复不一致祖先
 :PROPERTIES:
 :ID: fda3456f-2681-4ef5-b591-62c34d6c2029
 :DEPENDS_ON: a8e11782-5f51-47f6-9f51-5845cd71b059
@@ -63,6 +63,17 @@ Verification:
 
 *** Acceptance Criteria
 ~test/core/org-task-editor.test.ts~ 验证手工改坏父标题后写入修复、无关分支不被改动、写锁内以最新内容为准。
+*** Evidence
+**** [PASS] 2026-12-03T12:38:10.323Z Writes repair materialized ancestors under the lock
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 6d3175f5aa137e4ca46add9ca8e80e1d337698e5178671846d7fe6561d6ac96d
+:RECORDED_AT: 2026-12-03T12:38:10.323Z
+:END:
+Verification:
+- ./node_modules/.bin/vitest run test/core/org-task-editor.test.ts test/commands/org-task-editing.test.ts test/cli-e2e/org-task-editing.test.ts test/core/org-task-execution.test.ts test/core/org-task-graph.test.ts test/commands/org-task-graph.test.ts test/commands/org-task-reading.test.ts test/core/org-task-graph-store.test.ts -> 8 files, 174 tests passed.
+- node build.js -> build completed successfully.
+- The unified mutation entry now recomputes and rewrites only affected ancestor headings from materializedState, leaves unrelated stale branches untouched, and reads the latest source inside the write lock before repair.
 
 * TODO 取消与失败语义
 :PROPERTIES:

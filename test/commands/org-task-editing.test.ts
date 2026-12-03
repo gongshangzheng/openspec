@@ -1143,7 +1143,7 @@ describe('org-task-editing (leaf-v1 leaf-only cancel)', () => {
     expect(updated.startsWith('\uFEFF')).toBe(true);
     expect(updated).toContain('\r\n');
     expect(updated.replace(/\r\n/g, '')).not.toContain('\n');
-    expect(updated).toContain('* TODO Parent Deliverable\r\n');
+    expect(updated).toContain('* DONE Parent Deliverable\r\n');
     expect(updated).toContain('** CANCELLED Leaf Work\r\n');
     expect(updated).toContain('**** [FAIL] 2026-12-02T10:00:00.000Z Prior failed run\r\n');
     expect(updated).toContain('*** Cancellation\r\nRecorded at: ');

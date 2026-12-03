@@ -1402,7 +1402,10 @@ function setTaskHeadingState(
   nextState: OrgTaskState,
   eol: '\r\n' | '\n'
 ): OrgLine {
-  const updated = line.text.replace(/^(\*+[ \t]+)(?:TODO|DOING|DONE|CANCELLED)(?=[ \t]|$)/, `$1${nextState}`);
+  const updated = line.text.replace(
+    /^(\*+[ \t]+)(?:TODO|DOING|WAITING|DONE|CANCELLED|ABORTED)(?=[ \t]|$)/,
+    `$1${nextState}`
+  );
   return makeLine(updated, line.eol || eol);
 }
 
@@ -2187,6 +2190,86 @@ function resolveMutationSelectors(doc: OrgTasksDocument, mutation: OrgTaskMutati
   return { resolved, usesPosition };
 }
 
+function collectMutatedTaskIds(
+  mutation: OrgTaskMutation,
+  details: Record<string, unknown>
+): string[] {
+  const ids = new Set<string>();
+  if ('taskId' in mutation && typeof mutation.taskId === 'string') {
+    ids.add(mutation.taskId);
+  }
+  if (mutation.type === 'claim') {
+    for (const taskId of mutation.taskIds) ids.add(taskId);
+  }
+  if (mutation.type === 'create' && typeof details.orgId === 'string') {
+    ids.add(details.orgId);
+  }
+  for (const key of ['started', 'claimed'] as const) {
+    const entries = details[key];
+    if (!Array.isArray(entries)) continue;
+    for (const entry of entries) {
+      if (entry === null || typeof entry !== 'object') continue;
+      const record = entry as Record<string, unknown>;
+      const taskId = record.orgId ?? record.taskId;
+      if (typeof taskId === 'string') ids.add(taskId);
+    }
+  }
+  return [...ids];
+}
+
+interface MaterializedAncestorRepair {
+  orgId: string;
+  from: OrgTaskState;
+  to: OrgTaskState;
+}
+
+function repairMaterializedAncestors(
+  candidateContent: string,
+  sourcePath: string,
+  mutation: OrgTaskMutation,
+  details: Record<string, unknown>,
+  beforeDoc: OrgTasksDocument
+): { content: string; repairs: MaterializedAncestorRepair[] } {
+  const nextDoc = parseCandidateTasksDocument(candidateContent, sourcePath);
+  const nextGraph = evaluateOrgTaskExecution(nextDoc);
+  const beforeNodeById = new Map(
+    evaluateOrgTaskExecution(beforeDoc).nodes.map((node) => [node.taskId, node])
+  );
+  const ancestorIds = new Set<string>();
+  for (const taskId of collectMutatedTaskIds(mutation, details)) {
+    const node = nextGraph.byId.get(taskId) ?? beforeNodeById.get(taskId);
+    if (!node) continue;
+    for (const ancestorId of node.ancestorIds) ancestorIds.add(ancestorId);
+  }
+  if (ancestorIds.size === 0) return { content: candidateContent, repairs: [] };
+
+  const nextLines = nextDoc.lines.slice();
+  const repairs: MaterializedAncestorRepair[] = [];
+  for (const ancestorId of ancestorIds) {
+    const node = nextGraph.byId.get(ancestorId);
+    if (!node || node.role !== 'parent' || node.state === node.materializedState) continue;
+    const structure = nextDoc.tasks.find((entry) => entry.task.id === ancestorId);
+    if (!structure) continue;
+    nextLines[structure.headingLine] = setTaskHeadingState(
+      nextLines[structure.headingLine],
+      node.materializedState,
+      nextDoc.eol
+    );
+    repairs.push({ orgId: ancestorId, from: node.state, to: node.materializedState });
+  }
+  if (repairs.length === 0) return { content: candidateContent, repairs };
+
+  return {
+    content: serializeDocument(nextLines, {
+      hasBom: nextDoc.hasBom,
+      eol: nextDoc.eol,
+      trailingNewline: nextDoc.trailingNewline,
+      wasEmpty: false,
+    }),
+    repairs,
+  };
+}
+
 function planOrgTaskMutationInternal(
   content: string,
   sourcePath: string,
@@ -2309,8 +2392,15 @@ function planOrgTaskMutationInternal(
           wasEmpty: content.replace(/^\uFEFF/, '') === '',
         })
       : content;
-  const changed = (applied.changed ?? true) && candidateContent !== content;
-  const nextContent = changed ? candidateContent : content;
+  const repaired = repairMaterializedAncestors(
+    candidateContent,
+    sourcePath,
+    normalized,
+    applied.details,
+    doc
+  );
+  const nextContent = repaired.content;
+  const changed = nextContent !== content;
   const { nextDoc, nextGraph } = validateCandidateSnapshot(doc, nextContent, sourcePath, normalized.type);
   const previousPositions = new Map(doc.tasks.map(({ task }) => [task.id, task.position]));
   const positionChanges =
@@ -2333,7 +2423,11 @@ function planOrgTaskMutationInternal(
       summary: applied.summary,
       preview: changed ? buildDiffPreview(content, nextContent) : '',
       changed,
-      details: { ...applied.details, ...(positionChanges === undefined ? {} : { positionChanges }) },
+      details: {
+        ...applied.details,
+        ...(repaired.repairs.length ? { materializedAncestors: repaired.repairs } : {}),
+        ...(positionChanges === undefined ? {} : { positionChanges }),
+      },
     },
     nextDoc,
     ...(nextGraph ? { nextGraph } : {}),

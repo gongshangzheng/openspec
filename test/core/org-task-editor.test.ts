@@ -569,6 +569,205 @@ describe('org-task-editor', () => {
     }
   });
 
+  it('repairs only the written leaf ancestors and leaves unrelated stale parents alone', async () => {
+    const sourcePath = path.join(tempDir, 'tasks.org');
+    const sha = computeCriteriaSha256('Leaf verified')!;
+    const content = [
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
+      '* DONE Parent P',
+      ':PROPERTIES:',
+      ':ID: p',
+      ':END:',
+      '** DONE Leaf L1',
+      ':PROPERTIES:',
+      ':ID: l1',
+      ':END:',
+      '*** Acceptance Criteria',
+      'Leaf verified',
+      '*** Evidence',
+      '*** [PASS] Verified',
+      ':PROPERTIES:',
+      ':RESULT: pass',
+      `:CRITERIA_SHA256: ${sha}`,
+      ':RECORDED_AT: 2026-12-02T12:00:00Z',
+      ':END:',
+      'Verified',
+      '** TODO Leaf L2',
+      ':PROPERTIES:',
+      ':ID: l2',
+      ':END:',
+      '*** Acceptance Criteria',
+      'Leaf verified',
+      '* DONE Unrelated Q',
+      ':PROPERTIES:',
+      ':ID: q',
+      ':END:',
+      '** TODO Unrelated Q1',
+      ':PROPERTIES:',
+      ':ID: q1',
+      ':END:',
+      '*** Acceptance Criteria',
+      'Q verified',
+      '',
+    ].join('\n');
+    await nodeFs.writeFile(sourcePath, content, 'utf-8');
+
+    const result = await applyOrgTaskMutation(sourcePath, { type: 'start', taskId: 'id:l2' });
+    expect(result.applied).toBe(true);
+    expect(result.details.materializedAncestors).toEqual([
+      { orgId: 'p', from: 'DONE', to: 'DOING' },
+    ]);
+    const tasks = readOrgTasks(await nodeFs.readFile(sourcePath, 'utf-8'), sourcePath);
+    expect(tasks.find((task) => task.id === 'l2')?.state).toBe('DOING');
+    expect(tasks.find((task) => task.id === 'p')?.state).toBe('DOING');
+    expect(tasks.find((task) => task.id === 'q')?.state).toBe('DONE');
+  });
+
+  it('materializes a parent to DONE when cancelling its last open leaf and to WAITING while an aborted leaf remains', async () => {
+    const sha = computeCriteriaSha256('Leaf verified')!;
+    const cancelledPath = path.join(tempDir, 'cancel.org');
+    await nodeFs.writeFile(
+      cancelledPath,
+      [
+        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
+        '* TODO Parent P',
+        ':PROPERTIES:',
+        ':ID: p',
+        ':END:',
+        '** DONE Leaf L1',
+        ':PROPERTIES:',
+        ':ID: l1',
+        ':END:',
+        '*** Acceptance Criteria',
+        'Leaf verified',
+        '*** Evidence',
+        '*** [PASS] Verified',
+        ':PROPERTIES:',
+        ':RESULT: pass',
+        `:CRITERIA_SHA256: ${sha}`,
+        ':RECORDED_AT: 2026-12-02T12:00:00Z',
+        ':END:',
+        'Verified',
+        '** TODO Leaf L2',
+        ':PROPERTIES:',
+        ':ID: l2',
+        ':END:',
+        '*** Acceptance Criteria',
+        'Leaf verified',
+        '',
+      ].join('\n'),
+      'utf-8'
+    );
+    const cancelled = await applyOrgTaskMutation(cancelledPath, {
+      type: 'cancel',
+      taskId: 'id:l2',
+      reason: 'No longer needed',
+      recordedAt: '2026-12-02T12:00:00Z',
+    });
+    expect(cancelled.details.materializedAncestors).toEqual([
+      { orgId: 'p', from: 'TODO', to: 'DONE' },
+    ]);
+    expect(readOrgTasks(await nodeFs.readFile(cancelledPath, 'utf-8'), cancelledPath).find((task) => task.id === 'p')?.state).toBe('DONE');
+
+    const waitingPath = path.join(tempDir, 'waiting.org');
+    await nodeFs.writeFile(
+      waitingPath,
+      [
+        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
+        '* TODO Parent P',
+        ':PROPERTIES:',
+        ':ID: p',
+        ':END:',
+        '** DONE Leaf L1',
+        ':PROPERTIES:',
+        ':ID: l1',
+        ':END:',
+        '*** Acceptance Criteria',
+        'Leaf verified',
+        '*** Evidence',
+        '*** [PASS] Verified',
+        ':PROPERTIES:',
+        ':RESULT: pass',
+        `:CRITERIA_SHA256: ${sha}`,
+        ':RECORDED_AT: 2026-12-02T12:00:00Z',
+        ':END:',
+        'Verified',
+        '** ABORTED Leaf L2',
+        ':PROPERTIES:',
+        ':ID: l2',
+        ':END:',
+        '** TODO Leaf L3',
+        ':PROPERTIES:',
+        ':ID: l3',
+        ':END:',
+        '*** Acceptance Criteria',
+        'Leaf verified',
+        '',
+      ].join('\n'),
+      'utf-8'
+    );
+    const waiting = await applyOrgTaskMutation(waitingPath, { type: 'start', taskId: 'id:l3' });
+    expect(waiting.details.materializedAncestors).toEqual([
+      { orgId: 'p', from: 'TODO', to: 'WAITING' },
+    ]);
+    const waitingTasks = readOrgTasks(await nodeFs.readFile(waitingPath, 'utf-8'), waitingPath);
+    expect(waitingTasks.find((task) => task.id === 'p')?.state).toBe('WAITING');
+    expect(waitingTasks.find((task) => task.id === 'l3')?.state).toBe('DOING');
+  });
+
+  it('repairs against the latest file content read inside the write lock', async () => {
+    const sourcePath = path.join(tempDir, 'tasks.org');
+    const lockPath = path.join(tempDir, '.tasks.org.lock');
+    const initial = [
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
+      '* TODO Parent P',
+      ':PROPERTIES:',
+      ':ID: p',
+      ':END:',
+      '** TODO Leaf L',
+      ':PROPERTIES:',
+      ':ID: l',
+      ':END:',
+      '*** Acceptance Criteria',
+      'Leaf verified',
+      '',
+    ].join('\n');
+    const externallyEdited = initial
+      .replace('* TODO Parent P', '* DONE Parent P')
+      .replace('Leaf verified', 'Leaf verified\nExternal note');
+    await nodeFs.writeFile(sourcePath, initial, 'utf-8');
+
+    const held = await acquireFileLock({
+      lockPath,
+      errorFor: () => new Error('unexpected'),
+    });
+    const pending = applyOrgTaskMutation(
+      sourcePath,
+      { type: 'start', taskId: 'id:l' },
+      { lockTimeoutMs: 5000 }
+    );
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      await nodeFs.writeFile(sourcePath, externallyEdited, 'utf-8');
+    } finally {
+      await releaseFileLock(held, lockPath);
+    }
+
+    const result = await pending;
+    expect(result.details.materializedAncestors).toEqual([
+      { orgId: 'p', from: 'DONE', to: 'DOING' },
+    ]);
+    const written = await nodeFs.readFile(sourcePath, 'utf-8');
+    expect(written).toContain('External note');
+    const tasks = readOrgTasks(written, sourcePath);
+    expect(tasks.find((task) => task.id === 'p')?.state).toBe('DOING');
+    expect(tasks.find((task) => task.id === 'l')?.state).toBe('DOING');
+  });
+
   it('appends structured evidence into missing or existing Evidence sections while preserving BOM, CRLF, header, and inline markup', async () => {
     const crlfBom =
       '\uFEFF' +
@@ -2053,13 +2252,13 @@ describe('org-task-editor (leaf-v1 evidence and done gating)', () => {
     expect(completed.applied).toBe(true);
     expect(completed.details.deliveredAncestors).toEqual(['parent-1', 'gp-1']);
 
-    // Parent & grandparent headings MUST remain TODO and carry no fabricated Evidence section; BOM+CRLF preserved.
+    // Parent & grandparent headings materialize to DONE without fabricated Evidence sections; BOM+CRLF preserved.
     const finalText = await nodeFs.readFile(filePath, 'utf-8');
     expect(finalText.startsWith('\uFEFF')).toBe(true);
     expect(finalText).toContain('\r\n');
     expect(finalText).not.toMatch(/[^\r]\n/);
-    expect(finalText).toContain('* TODO Grandparent Scope\r\n');
-    expect(finalText).toContain('** TODO Parent Scope\r\n');
+    expect(finalText).toContain('* DONE Grandparent Scope\r\n');
+    expect(finalText).toContain('** DONE Parent Scope\r\n');
     expect(finalText).toContain('First attempt failed');
     expect(finalText).toContain('Second attempt passed');
     expect(finalText).toContain('Keep custom section intact.');
@@ -2297,8 +2496,8 @@ describe('org-task-editor (leaf-v1 reopen gating and impact)', () => {
     expect(afterText.startsWith('\uFEFF')).toBe(true);
     expect(afterText).toContain('\r\n');
     expect(afterText).not.toMatch(/[^\r]\n/);
-    // Parent, grandparent, and downstream headings/evidence remain untouched; only leaf-1 changed to TODO + reopened record.
-    expect(afterText).toContain('** DONE Parent Scope With Done Title\r\n');
+    // Only leaf-1's ancestors materialize; downstream branches and evidence remain untouched.
+    expect(afterText).toContain('** TODO Parent Scope With Done Title\r\n');
     expect(afterText).toContain('*** TODO Target Leaf\r\n');
     expect(afterText).toContain('Passed before reopen');
     expect(afterText).toContain('Regression found in edge case');
@@ -2466,7 +2665,7 @@ describe('org-task-editor (leaf-v1 reopen gating and impact)', () => {
     expect(afterText.startsWith('\uFEFF')).toBe(true);
     expect(afterText).toContain('\r\n');
     expect(afterText).not.toMatch(/[^\r]\n/);
-    expect(afterText).toContain('* DONE Parent Container\r\n');
+    expect(afterText).toContain('* DOING Parent Container\r\n');
     expect(afterText).toContain('** DOING Target Leaf\r\n');
     expect(afterText).toContain('Leaf verified earlier');
     expect(afterText).toContain('Need immediate rework');
@@ -2712,7 +2911,7 @@ describe('org-task-editor (leaf-v1 cancel gating and impact)', () => {
     expect(updated.startsWith('\uFEFF')).toBe(true);
     expect(updated).toContain('\r\n');
     expect(updated.replace(/\r\n/g, '')).not.toContain('\n');
-    expect(updated).toContain('* TODO Parent Scope\r\n');
+    expect(updated).toContain('* DONE Parent Scope\r\n');
     expect(updated).toContain('** CANCELLED Target Leaf\r\n');
     expect(updated).toContain('**** [FAIL] 2026-12-02T10:00:00.000Z Initial failed attempt\r\n');
     expect(updated).toContain('*** Notes\r\nKeep existing notes\r\n');
@@ -4011,7 +4210,11 @@ describe('persisted task-graph.json refresh for status and evidence mutations', 
   });
 
   it('keeps source and graph untouched on no-op/rejected status writes and handles two-file commit failure recovery without replay', async () => {
-    await nodeFs.writeFile(sourcePath, buildStatusFixture({ includeActiveLeaf: true }), 'utf-8');
+    await nodeFs.writeFile(
+      sourcePath,
+      buildStatusFixture({ includeActiveLeaf: true }).replace('* TODO Parent Gamma', '* DONE Parent Gamma'),
+      'utf-8'
+    );
     await applyOrgTaskMutation(sourcePath, { type: 'start', taskId: 'id:leaf-a1' });
 
     const stableSource = await nodeFs.readFile(sourcePath);
@@ -4274,7 +4477,7 @@ describe('org-task-editor (leaf-v1 dispatch claim of preflight-approved subsets)
     expect(committed).toContain('** DONE Finished leaf\n');
     expect(committed).toContain('* TODO Unselected leaf\n');
     expect(committed).toContain('* TODO Downstream\n');
-    expect(committed).toContain('* TODO Scope\n');
+    expect(committed).toContain('* DOING Scope\n');
 
     const committedSha = computeOrgTaskSourceSha256(await nodeFs.readFile(sourcePath));
     expect(result.graph?.sourceSha256).toBe(committedSha);
@@ -4286,7 +4489,7 @@ describe('org-task-editor (leaf-v1 dispatch claim of preflight-approved subsets)
     if (!validated.valid) throw new Error(validated.message);
     expect(
       validated.graph.nodes.filter((node) => node.state === 'DOING').map((node) => node.taskId)
-    ).toEqual(['leaf-a1']);
+    ).toEqual(['scope', 'leaf-a1']);
   });
 
   it('reports a repeated claim as already claimed and never rewrites the source or graph', async () => {
@@ -4432,7 +4635,7 @@ describe('org-task-editor (leaf-v1 dispatch claim of preflight-approved subsets)
     if (rebuilt.missing) throw new Error('unreachable');
     expect(
       rebuilt.graph.nodes.filter((node) => node.state === 'DOING').map((node) => node.taskId).sort()
-    ).toEqual(['leaf-a1', 'leaf-a2']);
+    ).toEqual(['leaf-a1', 'leaf-a2', 'scope']);
 
     // Replaying the committed batch is an idempotent no-op, not a second write.
     const noop = await applyOrgTaskMutation(sourcePath, claim(['leaf-a1', 'leaf-a2'], snapshotHash));
