@@ -1,6 +1,10 @@
 import { homedir } from 'node:os';
 import path from 'node:path';
 import {
+  executeVisibleHandoff,
+  resolveHandoffTarget,
+} from '../core/worktree/handoff/index.js';
+import {
   applyBatchRemoval,
   applyLocalRemoval,
   applyPairedRemoval,
@@ -66,6 +70,9 @@ export interface WorktreePairingCheckOptions extends WorktreeCliOptions {
 export interface WorktreeSwitchOptions extends WorktreeCliOptions {
   readonly handoff?: boolean;
   readonly summary?: string;
+  readonly handoffHost?: string;
+  readonly handoffAgent?: string;
+  readonly handoffPlace?: string;
 }
 
 export interface WorktreeRuntimeOptions extends WorktreeCliOptions {
@@ -315,20 +322,54 @@ export async function worktreeSwitchCommand(target: string, options: WorktreeSwi
     );
     return;
   }
-  const handoff = createOrcaHandoff(runLocalCommand);
-  const plan = handoff.plan(cwd, selected, options.summary ?? `Continue task in ${selected.record.branch ?? selected.path}`);
+  const summary = options.summary ?? `Continue task in ${selected.record.branch ?? selected.path}`;
+  const resolution = resolveHandoffTarget(
+    {
+      target: { path: selected.path, branch: selected.record.branch ?? null },
+      summary,
+      ...(options.handoffHost === undefined ? {} : { host: options.handoffHost }),
+      ...(options.handoffAgent === undefined ? {} : { agent: options.handoffAgent }),
+      ...(options.handoffPlace === undefined ? {} : { place: options.handoffPlace }),
+    },
+    { cwd }
+  );
+
+  if (resolution.kind === 'orca') {
+    const handoff = createOrcaHandoff(runLocalCommand);
+    const plan = handoff.plan(cwd, selected, summary);
+    if (options.preview) {
+      emitOutput(options.json, { preview: true, plan }, `Preview: Orca handoff to ${selected.path}.`);
+      return;
+    }
+    if (!isConfirmed(options)) {
+      throw new Error('Confirmation required for Orca handoff launch. Pass --yes to confirm or --preview to inspect.');
+    }
+    const receipt = handoff.start(cwd, plan, 'approved');
+    emitOutput(
+      options.json,
+      { preview: false, receipt },
+      `Started Orca handoff chat ${receipt.sessionId} for ${selected.path}.`
+    );
+    return;
+  }
+
+  const plan = resolution.plan;
   if (options.preview) {
-    emitOutput(options.json, { preview: true, plan }, `Preview: Orca handoff to ${selected.path}.`);
+    emitOutput(
+      options.json,
+      { preview: true, handoff: { backend: plan.backend, plan } },
+      `Preview: ${plan.backend} handoff of ${plan.name} to ${selected.path}.`
+    );
     return;
   }
   if (!isConfirmed(options)) {
-    throw new Error('Confirmation required for Orca handoff launch. Pass --yes to confirm or --preview to inspect.');
+    throw new Error('Confirmation required for the handoff. Pass --yes to confirm or --preview to inspect.');
   }
-  const receipt = handoff.start(cwd, plan, 'approved');
+  const receipt = executeVisibleHandoff(plan, { cwd });
   emitOutput(
     options.json,
-    { preview: false, receipt },
-    `Started Orca handoff chat ${receipt.sessionId} for ${selected.path}.`
+    { preview: false, handoff: receipt },
+    `Started ${receipt.backend} terminal ${receipt.terminal ?? receipt.name} in ${selected.path}.`
   );
 }
 

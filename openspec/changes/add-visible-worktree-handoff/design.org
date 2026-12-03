@@ -90,6 +90,16 @@ Desktop 的启动回执里有 ~first_message.sent~；为假时不重发，先 ~h
 
 ~worktree_switch~ 的工具参数保持 ~handoff~ 与 ~summary~ 不变，后端由 CLI 决定。这样 ~pi-worktree-session-switch~ 与本变更不会同时改同一条适配器规格，两个变更可以独立合并。
 
+** 11. 宿主就绪与命名冲突的有界重试
+
+实测发现三处时序差异，都在宿主侧，扩展无法改变：
+
+- `hc run --bg` 在窗口注册终端之前就返回，紧接着调用 `terminal.keep` 会得到 "no running terminal"。改为只对这条错误做有界重试（20 次，间隔 200ms），其它失败立即抛出。
+- `terminal.keep` 可能返回 `pending: true`，可见性要看回读。改为轮询 `hc get` 直到 `keep` 为真且 `labels.where` 存在（30 次，间隔 200ms），超时按上屏失败处理。
+- 仍然存活的终端会占用名字，重复交接会得到 `name_taken`。改为最多 5 次尝试 `~wt-<name>-2~` 之类的后缀名，并在回执里报告最终使用的名字。
+
+三条都是有界、可观察的适配：attempt 次数固定，超时或其它错误照常失败，绝不回退成不可见终端。
+
 * Risks / Trade-offs
 - *宿主 UI 与 CLI 演进*：~hc~ 与 ~herdr-app~ 的命令面可能变化（例如放置位置的枚举）。缓解：命令构造集中在一个模块，失败时透传宿主原始错误，手工验证任务固定覆盖 Desktop 与 legacy 两条路径。
 - *焦点漂移*：~terminal.keep~ 跟随聚焦的 space。缓解：每次 keep 前立刻 ~space.select~，并在回执中记录实际 space，便于发现漂移。
