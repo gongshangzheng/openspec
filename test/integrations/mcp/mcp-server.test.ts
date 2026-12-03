@@ -316,6 +316,7 @@ describe('openspec mcp spawned stdio JSON-RPC server', () => {
       const tools = (listRes.result as { tools: Array<{ name: string; inputSchema: Record<string, unknown> }> }).tools;
       const toolNames = tools.map((t) => t.name).sort();
       expect(toolNames).toEqual([
+        'openspec_task_abort',
         'openspec_task_cancel',
         'openspec_task_create',
         'openspec_task_done',
@@ -381,6 +382,9 @@ describe('openspec mcp spawned stdio JSON-RPC server', () => {
       const preview = await client.callTool('openspec_task_cancel', { change, taskId: 'id:native', reason: 'Descoped', preview: true });
       expect(preview.isError).toBe(false);
       expect(preview.structuredContent).toMatchObject({ preview: true, details: { taskId: 'native', state: 'CANCELLED', reason: 'Descoped' } });
+      const abortPreview = await client.callTool('openspec_task_abort', { change, taskId: 'id:native', reason: 'Deploy failed', preview: true });
+      expect(abortPreview.isError).toBe(false);
+      expect(abortPreview.structuredContent).toMatchObject({ preview: true, details: { taskId: 'native', state: 'ABORTED', reason: 'Deploy failed' } });
       expect(fs.readFileSync(tasksPath, 'utf8')).toBe(native.replace('* TODO Native', '* DOING Native'));
     } finally {
       expect(await client.close()).toBe(0);

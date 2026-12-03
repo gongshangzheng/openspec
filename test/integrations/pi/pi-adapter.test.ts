@@ -656,6 +656,8 @@ describe('pi host adapter lifecycle and extension tools', () => {
     const before = fs.readFileSync(tasksPath, 'utf8');
     const preview = await invoke('openspec_task_mutate', { operation: 'cancel', taskId: 'id:a', reason: 'Out of scope', preview: true });
     expect(preview.details).toMatchObject({ preview: true, details: { taskId: 'a', state: 'CANCELLED', reason: 'Out of scope' } });
+    const abortPreview = await invoke('openspec_task_mutate', { operation: 'abort', taskId: 'id:a', reason: 'Deploy failed', preview: true });
+    expect(abortPreview.details).toMatchObject({ preview: true, details: { taskId: 'a', state: 'ABORTED', reason: 'Deploy failed' } });
     expect(fs.readFileSync(tasksPath, 'utf8')).toBe(before);
   });
 

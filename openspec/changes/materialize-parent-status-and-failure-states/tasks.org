@@ -93,7 +93,7 @@ worker 超时但改动完整，我接管复核：目标套件 --maxWorkers=2 共
 :END:
 独立复核双传播实现：release 决定入口与 blockedBy（有效取消的叶在此视为已结束），satisfied 决定交付（取消不产生通过证据，父级 cancelled-only 子树 delivered=false、derivedState=DONE）。目标套件 157 项通过；org-task-evidence 命令套件在 --maxWorkers=2 并发下出现一次 10s 超时，单独以默认超时重跑 12/12 通过，属机器负载而非回归。tsc --noEmit、eslint src/、git diff --check 通过。旧断言的语义改写已在测试中逐条替换并保留「取消不写证据」覆盖。
 
-** TODO 新增 task abort 命令
+** DONE 新增 task abort 命令
 :PROPERTIES:
 :ID: 54de4517-0838-4153-ade5-66d53046d4a4
 :DEPENDS_ON: e1f54fe7-d1f9-4b57-a96f-1efe8f16e3c1
@@ -103,6 +103,14 @@ worker 超时但改动完整，我接管复核：目标套件 --maxWorkers=2 共
 
 *** Acceptance Criteria
 ~test/commands/org-task-editing.test.ts~ 验证父任务、已完成、已取消目标被拒绝且不写文件；成功时源与图一致刷新，~ready~ 与归档被阻断。
+*** Evidence
+**** [PASS] 2026-12-03T13:03:59.759Z 独立复核 task abort 与父级等待
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 2f7de48f3d38e79d7ec17cedf0bfed50aba11e4c84acac634e2e67d2cbbf9a63
+:RECORDED_AT: 2026-12-03T13:03:59.759Z
+:END:
+独立复跑编辑器、图存储、编辑命令、补全、技能一致性、MCP、Pi、证据命令共 20 文件 539 项通过，tsc/eslint/diff check 通过。实测临时清单：abort 叶任务后标题为 ABORTED 且追加 Cancellation 记录（含 recordedAt 与原因），父任务同次物化为 WAITING，图状态 refreshed；task ready 报 incomplete_task 并指明该任务 is ABORTED；abort 已加入补全、MCP 工具与 Pi 操作枚举，作为结构变更仍需预览保护。修复了图存储的状态白名单遗漏（WAITING/ABORTED），否则中止后的图在下次读取会校验失败。
 
 ** TODO 重开与中止解除等待
 :PROPERTIES:

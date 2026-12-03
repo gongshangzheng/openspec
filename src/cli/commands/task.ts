@@ -1,6 +1,7 @@
 import { Command, Option } from 'commander';
 import { COMMON_FLAGS } from '../../core/completions/shared-flags.js';
 import type {
+  TaskAbortOptions,
   TaskAction,
   TaskCancelOptions,
   TaskCreateOptions,
@@ -230,6 +231,21 @@ export function registerTaskCommand(
     await runTaskAction<TaskCancelOptions>(cancelCmd, async (options) => {
       const { taskCancelCommand } = await import('../../commands/task.js');
       await taskCancelCommand(selector, options);
+    });
+  });
+
+  const abortCmd = addMutationPreviewFlags(addSharedOrgTaskFlags(
+    task
+      .command('abort <selector>')
+      .description('Abort an unfinished Org task with a failure reason, blocking its dependents until it is handled')
+      .requiredOption('--reason <text>', 'Failure reason for aborting the task')
+      .option('--recorded-at <iso>', 'Optional ISO-8601 timestamp'),
+    hiddenStorePathOption
+  ));
+  abortCmd.action(async (selector: string) => {
+    await runTaskAction<TaskAbortOptions>(abortCmd, async (options) => {
+      const { taskAbortCommand } = await import('../../commands/task.js');
+      await taskAbortCommand(selector, options);
     });
   });
 

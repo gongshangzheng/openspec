@@ -2989,6 +2989,182 @@ describe('org-task-editor (write-time ancestor materialization)', () => {
     });
   });
 
+  it('aborts a leaf with a failure record, keeps its history, and materializes every ancestor to WAITING', async () => {
+    const filePath = path.join(tempDir, 'abort-leaf.org');
+    const criteria = '- Leaf ok';
+    const content = [
+      ...header,
+      '* TODO Grandparent',
+      ':PROPERTIES:',
+      ':ID: gp',
+      ':END:',
+      '** DOING Parent',
+      ':PROPERTIES:',
+      ':ID: parent',
+      ':END:',
+      '*** DOING Leaf',
+      ':PROPERTIES:',
+      ':ID: leaf',
+      ':END:',
+      'Body prose kept',
+      '**** Acceptance Criteria',
+      criteria,
+      '**** Evidence',
+      '***** [FAIL] 2026-12-02T10:00:00Z Prior run',
+      ':PROPERTIES:',
+      ':RESULT: fail',
+      `:CRITERIA_SHA256: ${computeCriteriaSha256(criteria)!}`,
+      ':RECORDED_AT: 2026-12-02T10:00:00Z',
+      ':END:',
+      'Prior run failed.',
+      '* TODO Downstream After Abort',
+      ':PROPERTIES:',
+      ':ID: down',
+      ':DEPENDS_ON: leaf',
+      ':END:',
+      '',
+    ].join('\n');
+    await nodeFs.writeFile(filePath, content, 'utf-8');
+
+    const result = await applyOrgTaskMutation(filePath, {
+      type: 'abort',
+      taskId: 'id:leaf',
+      reason: 'Upstream token exchange failed\nwith HTTP 503',
+      recordedAt: '2026-12-05T09:00:00.000Z',
+    });
+    expect(result.applied).toBe(true);
+    expect(result.details).toMatchObject({
+      taskId: 'leaf',
+      state: 'ABORTED',
+      reason: 'Upstream token exchange failed\nwith HTTP 503',
+      recordedAt: '2026-12-05T09:00:00.000Z',
+      ancestors: [
+        expect.objectContaining({ orgId: 'parent' }),
+        expect.objectContaining({ orgId: 'gp' }),
+      ],
+    });
+
+    const committed = await nodeFs.readFile(filePath, 'utf-8');
+    expect(committed).toContain('* WAITING Grandparent\n');
+    expect(committed).toContain('** WAITING Parent\n');
+    expect(committed).toContain('*** ABORTED Leaf\n');
+    // The failure record keeps the given timestamp and the raw reason, and the
+    // leaf's own body, criteria, and earlier non-pass evidence survive.
+    expect(committed).toContain(
+      '**** Cancellation\nRecorded at: 2026-12-05T09:00:00.000Z\nUpstream token exchange failed\nwith HTTP 503\n'
+    );
+    expect(committed).toContain('Body prose kept\n');
+    expect(committed).toContain('**** Acceptance Criteria\n- Leaf ok\n');
+    expect(committed).toContain('***** [FAIL] 2026-12-02T10:00:00Z Prior run\n');
+    expect(committed).toContain('Prior run failed.\n');
+    expect(committed).not.toContain('[PASS]');
+
+    const nodes = parseStates(committed, filePath);
+    expect(nodes.get('leaf')?.delivery).toMatchObject({
+      delivered: false,
+      cancelled: false,
+      closed: false,
+    });
+    for (const taskId of ['parent', 'gp']) {
+      expect(nodes.get(taskId)).toMatchObject({
+        materializedState: 'WAITING',
+        derivedState: 'WAITING',
+        staleState: false,
+      });
+    }
+    // Aborting closes nothing, so the dependent stays blocked.
+    expect(nodes.get('down')?.entry.ready).toBe(false);
+    expect(nodes.get('parent')?.delivery.delivered).toBe(false);
+  });
+
+  it('rejects aborting parent, DONE, CANCELLED, and already ABORTED tasks, and an empty reason, without writing', async () => {
+    const filePath = path.join(tempDir, 'abort-rejects.org');
+    const criteria = '- Done ok';
+    const content = [
+      ...header,
+      '* TODO Parent',
+      ':PROPERTIES:',
+      ':ID: parent',
+      ':END:',
+      '** TODO Leaf',
+      ':PROPERTIES:',
+      ':ID: leaf',
+      ':END:',
+      '* DONE Finished',
+      ':PROPERTIES:',
+      ':ID: finished',
+      ':END:',
+      '** Acceptance Criteria',
+      criteria,
+      ...passEvidence(criteria, '**'),
+      '* CANCELLED Dropped',
+      ':PROPERTIES:',
+      ':ID: dropped',
+      ':END:',
+      '** Cancellation',
+      'Recorded at: 2026-12-02T11:00:00Z',
+      'Out of scope.',
+      '* ABORTED Failed',
+      ':PROPERTIES:',
+      ':ID: failed',
+      ':END:',
+      '** Cancellation',
+      'Recorded at: 2026-12-02T12:00:00Z',
+      'Broke down.',
+      '',
+    ].join('\n');
+    await nodeFs.writeFile(filePath, content, 'utf-8');
+
+    const reject = async (mutation: OrgTaskMutation, code: string) => {
+      await expect(applyOrgTaskMutation(filePath, mutation)).rejects.toMatchObject({
+        name: 'OrgTaskEditError',
+        diagnostic: { code },
+      });
+      expect(await nodeFs.readFile(filePath, 'utf-8')).toBe(content);
+    };
+
+    await reject({ type: 'abort', taskId: 'id:parent', reason: 'Parent failed' }, 'parent_task_not_abortable');
+    await reject({ type: 'abort', taskId: 'id:finished', reason: 'Fail it' }, 'task_done');
+    await reject({ type: 'abort', taskId: 'id:dropped', reason: 'Fail it' }, 'already_cancelled');
+    await reject({ type: 'abort', taskId: 'id:failed', reason: 'Fail again' }, 'already_aborted');
+    await reject({ type: 'abort', taskId: 'id:leaf', reason: '   ' }, 'missing_abort_reason');
+  });
+
+  it('preserves BOM and CRLF when aborting a leaf', async () => {
+    const filePath = path.join(tempDir, 'abort-bom-crlf.org');
+    const content =
+      '\uFEFF' +
+      [
+        ...header,
+        '* TODO Parent',
+        ':PROPERTIES:',
+        ':ID: parent',
+        ':END:',
+        '** DOING Leaf',
+        ':PROPERTIES:',
+        ':ID: leaf',
+        ':END:',
+        'Existing body',
+        '',
+      ].join('\r\n');
+    await nodeFs.writeFile(filePath, content, 'utf-8');
+
+    await applyOrgTaskMutation(filePath, {
+      type: 'abort',
+      taskId: 'id:leaf',
+      reason: 'Deploy failed',
+      recordedAt: '2026-12-05T09:00:00.000Z',
+    });
+
+    const committed = await nodeFs.readFile(filePath, 'utf-8');
+    expect(committed.startsWith('\uFEFF')).toBe(true);
+    expect(committed.replace(/\r\n/g, '')).not.toContain('\n');
+    expect(committed).toContain('* WAITING Parent\r\n');
+    expect(committed).toContain('** ABORTED Leaf\r\n');
+    expect(committed).toContain('Existing body\r\n');
+    expect(committed).toContain('*** Cancellation\r\nRecorded at: 2026-12-05T09:00:00.000Z\r\nDeploy failed\r\n');
+  });
+
   it('drops a DONE ancestor back to DOING when a leaf is reopened --continue', async () => {
     const filePath = path.join(tempDir, 'reopen-ancestor.org');
     const first = '- First ok';

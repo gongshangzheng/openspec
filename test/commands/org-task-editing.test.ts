@@ -1171,6 +1171,249 @@ describe('org-task-editing (leaf-v1 leaf-only cancel)', () => {
   }, 25_000);
 });
 
+describe('org-task-editing (leaf-v1 leaf-only abort)', () => {
+  let rootDir: string;
+  let tasksFile: string;
+  const leafModelHeader = [
+    '#+TITLE: Leaf Tasks',
+    '#+STARTUP: num',
+    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
+    '',
+  ].join('\r\n');
+
+  beforeEach(async () => {
+    rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-leaf-abort-'));
+    const dir = path.join(rootDir, 'openspec', 'changes', 'leaf-abort');
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(path.join(dir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    tasksFile = path.join(dir, 'tasks.org');
+  });
+
+  afterEach(async () => {
+    await fs.rm(rootDir, { recursive: true, force: true });
+  });
+
+  it('rejects aborting parent tasks, DONE leaves, CANCELLED leaves, empty reasons, and stale previews via CLI without writing files', async () => {
+    const bomCrlf =
+      '\uFEFF' +
+      [
+        leafModelHeader,
+        '* TODO Parent Scope',
+        ':PROPERTIES:',
+        ':ID: parent-1',
+        ':END:',
+        '** TODO Child Open',
+        ':PROPERTIES:',
+        ':ID: child-1',
+        ':END:',
+        '* DONE Leaf Done',
+        ':PROPERTIES:',
+        ':ID: leaf-done',
+        ':END:',
+        '* CANCELLED Leaf Cancelled',
+        ':PROPERTIES:',
+        ':ID: leaf-cancelled',
+        ':END:',
+        '** Cancellation',
+        'Recorded at: 2026-12-02T10:00:00.000Z',
+        'Already cancelled',
+        '',
+      ].join('\r\n');
+    const rawBytes = Buffer.from(bomCrlf, 'utf-8');
+    await fs.writeFile(tasksFile, rawBytes);
+    const run = (args: string[]) =>
+      runCLI(['task', ...args, '--change', 'leaf-abort', '--json'], { cwd: rootDir });
+
+    for (const [args, expectedCode] of [
+      [['abort', 'id:parent-1', '--reason', 'Fail parent', '--preview'], 'parent_task_not_abortable'],
+      [['abort', 'id:parent-1', '--reason', 'Fail parent'], 'parent_task_not_abortable'],
+      [['abort', 'id:leaf-done', '--reason', 'Fail done'], 'task_done'],
+      [['abort', 'id:leaf-cancelled', '--reason', 'Fail it'], 'already_cancelled'],
+      [['abort', 'id:child-1', '--reason', '   '], 'missing_abort_reason'],
+    ] as const) {
+      const res = await run([...args]);
+      expect(res.exitCode).toBe(1);
+      expect(JSON.parse(res.stdout).status[0].code).toBe(expectedCode);
+      expect(await fs.readFile(tasksFile)).toEqual(rawBytes);
+    }
+
+    const previewRes = await run(['abort', 'id:child-1', '--reason', 'Deploy failed', '--preview']);
+    expect(previewRes.exitCode, previewRes.stderr + previewRes.stdout).toBe(0);
+    const { previewHash } = JSON.parse(previewRes.stdout);
+
+    const drifted = Buffer.from(bomCrlf.replace('** TODO Child Open', '** DOING Child Open'), 'utf-8');
+    await fs.writeFile(tasksFile, drifted);
+    const staleRes = await run([
+      'abort',
+      'id:child-1',
+      '--reason',
+      'Deploy failed',
+      '--preview-hash',
+      previewHash,
+    ]);
+    expect(staleRes.exitCode).toBe(1);
+    expect(JSON.parse(staleRes.stdout).status[0].code).toBe('preview_hash_mismatch');
+    expect(await fs.readFile(tasksFile)).toEqual(drifted);
+  }, 25_000);
+
+  it('aborts a leaf via CLI, materializes the parent to WAITING, keeps source and graph in step, and blocks ready plus archive', async () => {
+    const changeDir = path.join(rootDir, 'openspec', 'changes', 'abort-gate');
+    await fs.mkdir(path.join(changeDir, 'specs', 'abort-cap'), { recursive: true });
+    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    await fs.writeFile(
+      path.join(changeDir, 'proposal.org'),
+      ['* Why', 'Abort blocks the gates.', '', '* What Changes', '- Add abort handling.', ''].join('\n'),
+      'utf-8'
+    );
+    await fs.writeFile(
+      path.join(changeDir, 'design.org'),
+      ['* Context', 'Abort test context.', '', '* Decisions', 'Abort writes a failure record.', ''].join('\n'),
+      'utf-8'
+    );
+    await fs.writeFile(
+      path.join(changeDir, 'specs', 'abort-cap', 'spec.org'),
+      [
+        '* ADDED Requirements',
+        '** Requirement: Abort records a failure',
+        'Aborted leaves SHALL record why they failed.',
+        '*** Scenario: Failure recorded',
+        '- *WHEN* a leaf is aborted',
+        '- *THEN* the reason is recorded',
+        '',
+      ].join('\n'),
+      'utf-8'
+    );
+    const criteria = '- Leaf criterion';
+    const bomCrlf =
+      '\uFEFF' +
+      [
+        leafModelHeader,
+        '* TODO Parent Deliverable',
+        ':PROPERTIES:',
+        ':ID: parent-1',
+        ':END:',
+        '** DOING Leaf Work',
+        ':PROPERTIES:',
+        ':ID: leaf-1',
+        ':END:',
+        '*** Acceptance Criteria',
+        criteria,
+        '*** Evidence',
+        '**** [FAIL] 2026-12-02T10:00:00.000Z Prior failed run',
+        ':PROPERTIES:',
+        ':RESULT: fail',
+        `:CRITERIA_SHA256: ${computeCriteriaSha256(criteria)!}`,
+        ':RECORDED_AT: 2026-12-02T10:00:00.000Z',
+        ':END:',
+        '* TODO Downstream After Abort',
+        ':PROPERTIES:',
+        ':ID: down-leaf',
+        ':DEPENDS_ON: leaf-1',
+        ':END:',
+        '',
+      ].join('\r\n');
+    const tasksPath = path.join(changeDir, 'tasks.org');
+    await fs.writeFile(tasksPath, Buffer.from(bomCrlf, 'utf-8'));
+    const graphPath = path.join(changeDir, 'task-graph.json');
+    const run = (args: string[]) =>
+      runCLI(['task', ...args, '--change', 'abort-gate', '--json'], { cwd: rootDir });
+
+    const previewRes = await run([
+      'abort',
+      'id:leaf-1',
+      '--reason',
+      'Upstream deploy failed',
+      '--recorded-at',
+      '2026-12-05T09:00:00.000Z',
+      '--preview',
+    ]);
+    expect(previewRes.exitCode, previewRes.stderr + previewRes.stdout).toBe(0);
+    const previewJson = JSON.parse(previewRes.stdout);
+    expect(previewJson.applied).toBe(false);
+    expect(previewJson.details).toMatchObject({
+      taskId: 'leaf-1',
+      state: 'ABORTED',
+      reason: 'Upstream deploy failed',
+      recordedAt: '2026-12-05T09:00:00.000Z',
+    });
+    expect(await fs.readFile(tasksPath, 'utf-8')).toBe(bomCrlf);
+
+    const commitRes = await run([
+      'abort',
+      'id:leaf-1',
+      '--reason',
+      'Upstream deploy failed',
+      '--recorded-at',
+      '2026-12-05T09:00:00.000Z',
+      '--preview-hash',
+      previewJson.previewHash,
+    ]);
+    expect(commitRes.exitCode, commitRes.stderr + commitRes.stdout).toBe(0);
+    const commitJson = JSON.parse(commitRes.stdout);
+    expect(commitJson.applied).toBe(true);
+    expect(commitJson.details).toEqual(previewJson.details);
+
+    const updated = await fs.readFile(tasksPath, 'utf-8');
+    expect(updated.startsWith('\uFEFF')).toBe(true);
+    expect(updated.replace(/\r\n/g, '')).not.toContain('\n');
+    expect(updated).toContain('* WAITING Parent Deliverable\r\n');
+    expect(updated).toContain('** ABORTED Leaf Work\r\n');
+    expect(updated).toContain('*** Cancellation\r\nRecorded at: 2026-12-05T09:00:00.000Z\r\nUpstream deploy failed\r\n');
+    expect(updated).toContain('**** [FAIL] 2026-12-02T10:00:00.000Z Prior failed run\r\n');
+    expect(updated).toContain('* TODO Downstream After Abort\r\n');
+    expect(updated).not.toContain('[PASS]');
+
+    // Source and graph agree: the persisted graph is rebuilt from the refreshed source.
+    const committedSha = computeOrgTaskSourceSha256(await fs.readFile(tasksPath));
+    expect(commitJson.graph).toEqual({
+      path: await fs.realpath(graphPath),
+      sourcePath: 'tasks.org',
+      sourceSha256: committedSha,
+      status: 'refreshed',
+      persisted: true,
+    });
+    expect(
+      validatePersistedOrgTaskGraph(await fs.readFile(graphPath, 'utf-8'), {
+        sourcePath: 'tasks.org',
+        sourceSha256: committedSha,
+      }).valid
+    ).toBe(true);
+    const persisted = JSON.parse(await fs.readFile(graphPath, 'utf-8')) as {
+      nodes: Array<{ taskId: string; state: string; entry: { ready: boolean }; delivery: Record<string, unknown> }>;
+    };
+    const persistedLeaf = persisted.nodes.find((node) => node.taskId === 'leaf-1');
+    expect(persistedLeaf).toMatchObject({ state: 'ABORTED' });
+    expect(persistedLeaf?.delivery).toMatchObject({ delivered: false, closed: false, cancelled: false });
+    expect(persisted.nodes.find((node) => node.taskId === 'parent-1')).toMatchObject({
+      state: 'WAITING',
+    });
+    expect(persisted.nodes.find((node) => node.taskId === 'down-leaf')).toMatchObject({
+      entry: { ready: false },
+    });
+
+    // Readiness and the default archive gate both stay closed for the abort.
+    const readyRes = await run(['ready']);
+    expect(readyRes.exitCode).toBe(1);
+    const readiness = JSON.parse(readyRes.stdout);
+    expect(readiness).toMatchObject({ ready: false, doneCount: 0, verifiedDoneCount: 0, closedCount: 0 });
+    expect(readiness.issues).toContainEqual(
+      expect.objectContaining({
+        code: 'incomplete_task',
+        taskId: 'leaf-1',
+        message: expect.stringContaining('is ABORTED'),
+      })
+    );
+
+    const validateRes = await runCLI(['validate', 'abort-gate', '--json'], { cwd: rootDir });
+    expect(validateRes.exitCode, validateRes.stdout + validateRes.stderr).toBe(0);
+    const archiveRes = await runCLI(['archive', 'abort-gate', '-y', '--json'], { cwd: rootDir });
+    expect(archiveRes.exitCode).toBe(1);
+    expect(JSON.parse(archiveRes.stdout).status[0].code).toBe('archive_org_tasks_not_ready');
+    expect(await fs.readFile(tasksPath, 'utf-8')).toBe(updated);
+  }, 25_000);
+});
+
 describe('org-task-editing (leaf-v1 split with acceptance leaf)', () => {
   let rootDir: string;
   let tasksFile: string;
