@@ -13,6 +13,11 @@
 - *WHEN* 调用方触发 Orca worktree handoff 流程
 - *THEN* 系统采集目标 worktree 的仓库路径、分支、变更摘要与配对上下文并传递给交接入口
 
+*** Scenario: 未显式请求时不探测也不启动 Orca
+- *WHEN* 调用方执行 =openspec worktree switch= 或 Pi 的 =worktree_switch= 且未指定 =--handoff-host orca=
+- *THEN* 系统不调用 =orca= CLI、不生成 Orca 交接摘要、不启动 Orca 聊天
+- *AND* 交接改为在当前终端宿主内以可见终端完成，Orca CLI 缺失不影响该路径
+
 *** Scenario: Orca 不可用不影响其他交接后端
 - *WHEN* 调用方请求交接但当前环境没有可用的 Orca 运行时或缺少所需 capability，同时存在可用的终端宿主
 - *THEN* 系统使用该终端宿主完成可见交接，不因 Orca 缺失而失败
