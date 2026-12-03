@@ -62,7 +62,7 @@
 :RECORDED_AT: 2026-12-03T07:59:23.809Z
 :END:
 独立复跑图投影 13/13、图命令 4/4、读取命令 23/23，tsc/eslint/diff check 通过。用临时清单复现原缺口后确认修复：DONE 缺证据叶与可开始叶同现时 state=runnable 且该叶在 blocked 并给出 deliveryReason=missing_evidence；全部 DONE 无证据时 state=blocked 而非 all_done；startable/resumable/blocked 三者之和等于未关闭叶数。父任务不出现，只读且重复调用稳定，--runnable --start 明确拒绝留给第 2.1 项。
-** TODO 用文本和 JSON 查看任务图
+** DONE 用文本和 JSON 查看任务图
 :PROPERTIES:
 :ID: 91177cbd-ce71-42d1-a53a-1d1222f10373
 :DEPENDS_ON: f256de07-0468-460a-80bc-f651cd49b206, a512b2d1-1827-48ff-9adf-12b8373c9b71
@@ -72,6 +72,14 @@
 
 *** Acceptance Criteria
 ~test/commands/org-task-graph.test.ts~ 验证文本与 JSON 展示同一关系；不移动任务而修改依赖或状态后，下一次输出正确更新边、节点及状态，不改写任务原文，持久图由统一索引入口刷新。
+*** Evidence
+**** [PASS] 2026-12-03T08:11:02.041Z 独立复核图查询文本与 JSON 同源
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 1893b02d2d6de2b2bf81a0cf00b9d831132fb5498a371a5625c5ecb3df3edacd
+:RECORDED_AT: 2026-12-03T08:11:02.041Z
+:END:
+独立复跑图投影 13/13、图命令 7/7、补全 6/6、技能一致性与 parity 39/39，tsc/eslint 通过；实测 task graph 文本按树展示节点、父级汇总、叶任务状态与 blocked 原因，并列出 ownership 与显式依赖。实现复用 loadProjectedOrgTaskGraph(refresh)，只改派生图不改 tasks.org；原位改状态或依赖后再次调用即时反映；暂无 --format/--depth，Mermaid 留在 3.1。
 * TODO 批量开始
 :PROPERTIES:
 :ID: a21ad7e5-d5df-4a66-8e0f-445b11f8c8d2

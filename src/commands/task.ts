@@ -12,6 +12,8 @@ import { readOrgTaskProgress, readOrgTasksReadiness } from '../utils/task-progre
 import {
   loadProjectedOrgTaskGraph,
   selectRunnableOrgTasks,
+  type OrgTaskGraph,
+  type OrgTaskGraphNode,
   type OrgTaskRunnableResult,
 } from '../core/org-task-graph.js';
 import { resolveArtifactOutputPath, resolveSchema } from '../core/artifact-graph/index.js';
@@ -33,7 +35,7 @@ import {
 } from '../core/org-task-editor.js';
 import { validateChangeExists } from './workflow/shared.js';
 
-export type TaskAction = 'list' | 'current' | 'show' | 'next';
+export type TaskAction = 'list' | 'current' | 'show' | 'next' | 'graph';
 export interface TaskOptions {
   change: string;
   json?: boolean;
@@ -176,6 +178,79 @@ export function describeOrgTaskRunnable(runnable: OrgTaskRunnableResult): string
       lines.push(`- ${task.id} ${task.state} ${task.title} (id:${task.orgId})${detailSuffix}`);
     }
   }
+  return lines.join('\n');
+}
+
+function describeOrgTaskGraphLeafStatus(node: OrgTaskGraphNode): string {
+  if (node.delivery.delivered) return 'delivered';
+  if (node.delivery.cancelled) return 'cancelled';
+  if (node.state === 'DONE' || node.state === 'CANCELLED') return node.delivery.reason;
+  if (node.entry.ready) return node.state === 'DOING' ? 'resumable' : 'startable';
+  return 'blocked';
+}
+
+export function describeOrgTaskGraph(graph: OrgTaskGraph): string {
+  if (graph.nodes.length === 0) return 'No Org tasks have been defined.';
+
+  const byId = new Map(graph.nodes.map((node) => [node.id, node]));
+  const lines: string[] = ['Nodes:'];
+
+  for (const node of graph.nodes) {
+    const indent = '  '.repeat(Math.max(0, node.depth - 1));
+    const parentSuffix = node.parentId ? `; parent: id:${node.parentId}` : '';
+    if (node.role === 'parent') {
+      lines.push(
+        `${indent}- ${node.position} [parent] ${node.state} ${node.title} (id:${node.id}; ${node.summary.deliveredLeafCount} delivered, ${node.summary.cancelledLeafCount} cancelled, ${node.summary.closedLeafCount}/${node.summary.leafCount} closed${parentSuffix})`
+      );
+    } else {
+      lines.push(
+        `${indent}- ${node.position} [leaf] ${node.state} ${node.title} (id:${node.id}; ${describeOrgTaskGraphLeafStatus(node)}${parentSuffix})`
+      );
+    }
+  }
+
+  if (graph.ownership.length === 0) {
+    lines.push('Ownership: none');
+  } else {
+    lines.push('Ownership:');
+    for (const edge of graph.ownership) {
+      const parentPos = byId.get(edge.parentId)?.position ?? `id:${edge.parentId}`;
+      const childPos = byId.get(edge.childId)?.position ?? `id:${edge.childId}`;
+      lines.push(`- ${parentPos} (id:${edge.parentId}) owns ${childPos} (id:${edge.childId})`);
+    }
+  }
+
+  if (graph.edges.length === 0) {
+    lines.push('Dependencies: none');
+  } else {
+    lines.push('Dependencies:');
+    for (const edge of graph.edges) {
+      const fromPos = byId.get(edge.fromTaskId)?.position ?? `id:${edge.fromTaskId}`;
+      if (edge.resolved) {
+        const toPos = byId.get(edge.toTaskId)?.position ?? `id:${edge.toTaskId}`;
+        lines.push(
+          `- ${fromPos} [${edge.fromRole}] (id:${edge.fromTaskId}) -> ${toPos} [${edge.toRole}] (id:${edge.toTaskId})`
+        );
+      } else {
+        lines.push(
+          `- ${fromPos} [${edge.fromRole}] (id:${edge.fromTaskId}) -> id:${edge.toTaskId} [unresolved]`
+        );
+      }
+    }
+  }
+
+  if (graph.diagnostics.length === 0) {
+    lines.push('Diagnostics: none');
+  } else {
+    lines.push('Diagnostics:');
+    for (const diag of graph.diagnostics) {
+      lines.push(`- [${diag.code}] ${diag.message}`);
+    }
+  }
+
+  lines.push(
+    `Summary: ${graph.summary.deliveredLeafCount} delivered, ${graph.summary.cancelledLeafCount} cancelled, ${graph.summary.closedLeafCount}/${graph.summary.leafCount} closed, ${graph.summary.incompleteLeafCount} incomplete (${graph.parentIds.length} parents, ${graph.leafIds.length} leaves, ${graph.edges.length} dependencies, ${graph.diagnostics.length} diagnostics).`
+  );
   return lines.join('\n');
 }
 
@@ -596,7 +671,7 @@ export async function taskCommand(
     await taskMutateCommand({ type: 'start-next' }, options);
     return;
   }
-  if (action === 'next' && options.runnable) {
+  if (action === 'graph' || (action === 'next' && options.runnable)) {
     const context = await resolveOrgTaskContext(options);
     if (!context) return;
     const loaded = await loadProjectedOrgTaskGraph({
@@ -605,17 +680,20 @@ export async function taskCommand(
       mode: 'refresh',
     });
     if (loaded.missing) throw new Error(`Missing Org tasks file: ${loaded.sourcePath}`);
-    const runnable = selectRunnableOrgTasks(loaded.graph);
     const rootOutput = options.json ? { root: toRootOutput(context.root) } : {};
     const graphWarnings = loaded.persistenceWarning
       ? { warnings: [loaded.persistenceWarning] }
       : {};
     if (options.json) {
+      const payload =
+        action === 'graph'
+          ? { graph: loaded.graph }
+          : { runnable: selectRunnableOrgTasks(loaded.graph) };
       console.log(
         JSON.stringify(
           {
             change: context.change,
-            runnable,
+            ...payload,
             ...graphWarnings,
             ...rootOutput,
           },
@@ -624,7 +702,11 @@ export async function taskCommand(
         )
       );
     } else {
-      console.log(describeOrgTaskRunnable(runnable));
+      console.log(
+        action === 'graph'
+          ? describeOrgTaskGraph(loaded.graph)
+          : describeOrgTaskRunnable(selectRunnableOrgTasks(loaded.graph))
+      );
       if (loaded.persistenceWarning) {
         console.warn(
           `Warning: task-graph.json was not persisted (${loaded.persistenceWarning.code}): ${loaded.persistenceWarning.message}`

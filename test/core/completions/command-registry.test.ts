@@ -182,6 +182,7 @@ describe('command completion registry', () => {
       'task done',
       'task edit',
       'task evidence',
+      'task graph',
       'task list',
       'task move',
       'task next',

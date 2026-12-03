@@ -421,3 +421,291 @@ describe('openspec task next --runnable CLI', () => {
     expect(Buffer.compare(await fs.readFile(sourcePath), beforeAllBad)).toBe(0);
   });
 });
+
+describe('openspec task graph CLI', () => {
+  let cwd: string;
+  let changeDir: string;
+  let sourcePath: string;
+  const changeFlags = ['--change', 'graph-view-demo'];
+
+  beforeEach(async () => {
+    cwd = realpathSync(await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-task-graph-view-')));
+    changeDir = path.join(cwd, 'openspec', 'changes', 'graph-view-demo');
+    await fs.mkdir(changeDir, { recursive: true });
+    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n', 'utf8');
+    sourcePath = path.join(changeDir, 'tasks.org');
+  });
+
+  afterEach(async () => {
+    await fs.chmod(changeDir, 0o755).catch(() => undefined);
+    await fs.rm(cwd, { recursive: true, force: true });
+  });
+
+  it('displays the exact same nodes, ownership, explicit edges, diagnostics, and summary in text and JSON without modifying CRLF+BOM tasks', async () => {
+    const lfContent = [
+      '#+TITLE: Task Graph View Demo',
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '* TODO Platform Root',
+      ':PROPERTIES:',
+      ':ID: p-root',
+      ':END:',
+      '** DONE Direct Verified Leaf',
+      ':PROPERTIES:',
+      ':ID: l-direct',
+      ':END:',
+      '*** Acceptance Criteria',
+      '- Direct check',
+      ...makePassBlock('***', '- Direct check'),
+      '*** Custom Notes',
+      'Keep custom notes out of graph nodes',
+      '** TODO Whole Root Acceptance Leaf',
+      ':PROPERTIES:',
+      ':ID: l-accept',
+      ':DEPENDS_ON: l-direct',
+      ':END:',
+      '*** Acceptance Criteria',
+      '- Holistic check',
+      '* TODO Consumer Parent',
+      ':PROPERTIES:',
+      ':ID: p-consumer',
+      ':DEPENDS_ON: p-root',
+      ':END:',
+      '** DOING Active Deep Leaf',
+      ':PROPERTIES:',
+      ':ID: l-active',
+      ':DEPENDS_ON: missing-dep',
+      ':END:',
+      '* CANCELLED Dropped Leaf',
+      ':PROPERTIES:',
+      ':ID: l-cancel',
+      ':END:',
+      '** Cancellation',
+      'Recorded at: 2026-12-03T01:00:00.000Z',
+      'No longer required',
+      '',
+    ].join('\n');
+
+    const rawBytes = Buffer.from('\uFEFF' + lfContent.replace(/\n/g, '\r\n'), 'utf8');
+    await fs.writeFile(sourcePath, rawBytes);
+
+    const jsonRes = await runCLI(['task', 'graph', ...changeFlags, '--json'], { cwd });
+    expect(jsonRes.exitCode, jsonRes.stderr + jsonRes.stdout).toBe(0);
+    const parsed = JSON.parse(jsonRes.stdout);
+
+    expect(parsed.change).toBe('graph-view-demo');
+    expect(parsed.graph.nodes.map((node: { id: string }) => node.id)).toEqual([
+      'p-root',
+      'l-direct',
+      'l-accept',
+      'p-consumer',
+      'l-active',
+      'l-cancel',
+    ]);
+
+    const byId = new Map<string, { role: string; evidence?: string; summary: Record<string, number> }>(
+      parsed.graph.nodes.map((node: { id: string; role: string; evidence?: string; summary: Record<string, number> }) => [
+        node.id,
+        node,
+      ])
+    );
+    expect(byId.get('p-root')?.role).toBe('parent');
+    expect(byId.get('p-root')?.evidence).toBeUndefined();
+    expect(byId.get('p-root')?.summary).toMatchObject({
+      leafCount: 2,
+      deliveredLeafCount: 1,
+      incompleteLeafCount: 1,
+    });
+    expect(byId.get('l-direct')?.role).toBe('leaf');
+    expect(byId.get('l-direct')?.evidence).toContain('Checks passed');
+
+    expect(parsed.graph.ownership).toEqual([
+      { parentId: 'p-root', childId: 'l-direct', kind: 'owns' },
+      { parentId: 'p-root', childId: 'l-accept', kind: 'owns' },
+      { parentId: 'p-consumer', childId: 'l-active', kind: 'owns' },
+    ]);
+    expect(parsed.graph.edges).toEqual([
+      { fromTaskId: 'l-accept', toTaskId: 'l-direct', kind: 'depends_on', resolved: true, fromRole: 'leaf', toRole: 'leaf' },
+      { fromTaskId: 'p-consumer', toTaskId: 'p-root', kind: 'depends_on', resolved: true, fromRole: 'parent', toRole: 'parent' },
+      { fromTaskId: 'l-active', toTaskId: 'missing-dep', kind: 'depends_on', resolved: false, fromRole: 'leaf' },
+    ]);
+    expect(parsed.graph.summary).toEqual({
+      leafCount: 4,
+      deliveredLeafCount: 1,
+      cancelledLeafCount: 1,
+      closedLeafCount: 2,
+      incompleteLeafCount: 2,
+    });
+    expect(parsed.graph.diagnostics).toHaveLength(1);
+    expect(parsed.graph.diagnostics[0]).toMatchObject({
+      code: 'dangling_dependency',
+      dependencyId: 'missing-dep',
+    });
+
+    const textRes = await runCLI(['task', 'graph', ...changeFlags], { cwd });
+    expect(textRes.exitCode, textRes.stderr + textRes.stdout).toBe(0);
+    expect(textRes.stdout).toContain('Nodes:');
+    expect(textRes.stdout).toContain('1 [parent] TODO Platform Root (id:p-root; 1 delivered, 0 cancelled, 1/2 closed)');
+    expect(textRes.stdout).toContain('  - 1.1 [leaf] DONE Direct Verified Leaf (id:l-direct; delivered; parent: id:p-root)');
+    expect(textRes.stdout).toContain('Ownership:');
+    expect(textRes.stdout).toContain('1 (id:p-root) owns 1.1 (id:l-direct)');
+    expect(textRes.stdout).toContain('Dependencies:');
+    expect(textRes.stdout).toContain('1.2 [leaf] (id:l-accept) -> 1.1 [leaf] (id:l-direct)');
+    expect(textRes.stdout).toContain('2 [parent] (id:p-consumer) -> 1 [parent] (id:p-root)');
+    expect(textRes.stdout).toContain('2.1 [leaf] (id:l-active) -> id:missing-dep [unresolved]');
+    expect(textRes.stdout).toContain('Diagnostics:');
+    expect(textRes.stdout).toContain('[dangling_dependency]');
+    expect(textRes.stdout).toContain(
+      'Summary: 1 delivered, 1 cancelled, 2/4 closed, 2 incomplete (2 parents, 4 leaves, 3 dependencies, 1 diagnostics).'
+    );
+
+    expect(Buffer.compare(await fs.readFile(sourcePath), rawBytes)).toBe(0);
+    await expect(fs.stat(path.join(changeDir, ORG_TASK_GRAPH_FILENAME))).resolves.toBeDefined();
+  });
+
+  it('refreshes task-graph.json and updates text and JSON output immediately after in-place state or dependency edits without moving tasks', async () => {
+    const initial = [
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '* TODO Upstream Step',
+      ':PROPERTIES:',
+      ':ID: l-up',
+      ':END:',
+      '** Acceptance Criteria',
+      '- Upstream done',
+      '* TODO Downstream Step',
+      ':PROPERTIES:',
+      ':ID: l-down',
+      ':DEPENDS_ON: l-up',
+      ':END:',
+      '* TODO Optional Step',
+      ':PROPERTIES:',
+      ':ID: l-opt',
+      ':END:',
+      '',
+    ].join('\n');
+    await fs.writeFile(sourcePath, initial, 'utf8');
+
+    const beforeRes = await runCLI(['task', 'graph', ...changeFlags, '--json'], { cwd });
+    expect(beforeRes.exitCode, beforeRes.stderr + beforeRes.stdout).toBe(0);
+    const beforeGraph = JSON.parse(beforeRes.stdout).graph;
+    const beforePersisted = JSON.parse(await fs.readFile(path.join(changeDir, ORG_TASK_GRAPH_FILENAME), 'utf8'));
+    expect(beforeGraph.edges).toEqual([
+      { fromTaskId: 'l-down', toTaskId: 'l-up', kind: 'depends_on', resolved: true, fromRole: 'leaf', toRole: 'leaf' },
+    ]);
+
+    // Update state and dependency in-place at the exact same document positions without moving tasks.
+    const edited = initial
+      .replace('* TODO Upstream Step', '* DOING Upstream Step')
+      .replace(':DEPENDS_ON: l-up', ':DEPENDS_ON: l-opt');
+    await fs.writeFile(sourcePath, edited, 'utf8');
+    const beforeSecondReadBytes = await fs.readFile(sourcePath);
+
+    const afterJsonRes = await runCLI(['task', 'graph', ...changeFlags, '--json'], { cwd });
+    expect(afterJsonRes.exitCode, afterJsonRes.stderr + afterJsonRes.stdout).toBe(0);
+    const afterGraph = JSON.parse(afterJsonRes.stdout).graph;
+    const afterPersisted = JSON.parse(await fs.readFile(path.join(changeDir, ORG_TASK_GRAPH_FILENAME), 'utf8'));
+
+    expect(afterGraph.sourceSha256).not.toBe(beforeGraph.sourceSha256);
+    expect(afterPersisted.sourceSha256).toBe(afterGraph.sourceSha256);
+    expect(afterPersisted.sourceSha256).not.toBe(beforePersisted.sourceSha256);
+    expect(afterGraph.nodes.find((node: { id: string }) => node.id === 'l-up')?.state).toBe('DOING');
+    expect(afterGraph.edges).toEqual([
+      { fromTaskId: 'l-down', toTaskId: 'l-opt', kind: 'depends_on', resolved: true, fromRole: 'leaf', toRole: 'leaf' },
+    ]);
+
+    const afterTextRes = await runCLI(['task', 'graph', ...changeFlags], { cwd });
+    expect(afterTextRes.exitCode, afterTextRes.stderr + afterTextRes.stdout).toBe(0);
+    expect(afterTextRes.stdout).toContain('1 [leaf] DOING Upstream Step (id:l-up; resumable)');
+    expect(afterTextRes.stdout).toContain('2 [leaf] (id:l-down) -> 3 [leaf] (id:l-opt)');
+    expect(Buffer.compare(await fs.readFile(sourcePath), beforeSecondReadBytes)).toBe(0);
+  });
+
+  it('handles empty files, read-only directories, legacy rejection, and --store from nested subdirectories', async () => {
+    const emptyContent = '#+OPENSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n';
+    await fs.writeFile(sourcePath, emptyContent, 'utf8');
+
+    const emptyJson = await runCLI(['task', 'graph', ...changeFlags, '--json'], { cwd });
+    expect(emptyJson.exitCode, emptyJson.stderr + emptyJson.stdout).toBe(0);
+    expect(JSON.parse(emptyJson.stdout).graph).toMatchObject({
+      nodes: [],
+      ownership: [],
+      edges: [],
+      diagnostics: [],
+    });
+
+    const emptyText = await runCLI(['task', 'graph', ...changeFlags], { cwd });
+    expect(emptyText.exitCode, emptyText.stderr + emptyText.stdout).toBe(0);
+    expect(emptyText.stdout.trim()).toBe('No Org tasks have been defined.');
+
+    const singleTask = [
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '* TODO Read Only Leaf',
+      ':PROPERTIES:',
+      ':ID: ro-1',
+      ':END:',
+      '',
+    ].join('\n');
+    await fs.writeFile(sourcePath, singleTask, 'utf8');
+    await fs.rm(path.join(changeDir, ORG_TASK_GRAPH_FILENAME), { force: true });
+    await fs.chmod(changeDir, 0o555);
+    const readOnlyRes = await runCLI(['task', 'graph', ...changeFlags, '--json'], { cwd });
+    await fs.chmod(changeDir, 0o755);
+    expect(readOnlyRes.exitCode, readOnlyRes.stderr + readOnlyRes.stdout).toBe(0);
+    const readOnlyParsed = JSON.parse(readOnlyRes.stdout);
+    expect(readOnlyParsed.graph.nodes.map((node: { id: string }) => node.id)).toEqual(['ro-1']);
+    expect(readOnlyParsed.warnings).toMatchObject([{ code: 'graph_not_persisted' }]);
+
+    const legacy = '* 1. Plain Legacy Group\n** TODO Item\n:PROPERTIES:\n:ID: leg-1\n:END:\n';
+    await fs.writeFile(sourcePath, legacy, 'utf8');
+    const legacyRes = await runCLI(['task', 'graph', ...changeFlags], { cwd });
+    expect(legacyRes.exitCode).toBe(1);
+    expect(legacyRes.stderr + legacyRes.stdout).toContain('missing #+OPENSPEC_TASK_MODEL: leaf-v1 declaration');
+    expect(await fs.readFile(sourcePath, 'utf8')).toBe(legacy);
+
+    const storeRoot = path.join(cwd, 'ext-store');
+    const nestedCwd = path.join(cwd, 'apps', 'web', 'src');
+    const env = {
+      XDG_CONFIG_HOME: path.join(cwd, 'xdg-config'),
+      XDG_DATA_HOME: path.join(cwd, 'xdg-data'),
+      XDG_STATE_HOME: path.join(cwd, 'xdg-state'),
+      XDG_CACHE_HOME: path.join(cwd, 'xdg-cache'),
+      OPENSPEC_TELEMETRY: '0',
+    };
+    await fs.mkdir(storeRoot, { recursive: true });
+    await fs.mkdir(nestedCwd, { recursive: true });
+    expect(
+      (await runCLI(['store', 'setup', 'ext', '--path', storeRoot, '--no-init-git', '--json'], { cwd, env })).exitCode
+    ).toBe(0);
+
+    const storeChange = path.join(storeRoot, 'openspec', 'changes', 'store-graph-view');
+    const storeTasks = path.join(storeChange, 'tasks.org');
+    await fs.mkdir(storeChange, { recursive: true });
+    await fs.writeFile(path.join(storeChange, '.openspec.yaml'), 'schema: spec-driven-org\n', 'utf8');
+    await fs.writeFile(
+      storeTasks,
+      [
+        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TODO: TODO DOING | DONE CANCELLED',
+        '* TODO External Leaf',
+        ':PROPERTIES:',
+        ':ID: ext-leaf',
+        ':END:',
+        '',
+      ].join('\n'),
+      'utf8'
+    );
+    const beforeStoreBytes = await fs.readFile(storeTasks);
+
+    const storeRes = await runCLI(
+      ['task', 'graph', '--change', 'store-graph-view', '--store', 'ext', '--json'],
+      { cwd: nestedCwd, env }
+    );
+    expect(storeRes.exitCode, storeRes.stderr + storeRes.stdout).toBe(0);
+    const parsedStore = JSON.parse(storeRes.stdout);
+    expect(parsedStore.root).toMatchObject({ source: 'store', store_id: 'ext' });
+    expect(parsedStore.graph.nodes.map((node: { id: string }) => node.id)).toEqual(['ext-leaf']);
+    expect(Buffer.compare(await fs.readFile(storeTasks), beforeStoreBytes)).toBe(0);
+  });
+});

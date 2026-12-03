@@ -348,6 +348,11 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
         ],
       },
       {
+        name: 'graph',
+        description: 'Inspect the Org task dependency graph',
+        flags: [...ORG_TASK_SCOPE_FLAGS],
+      },
+      {
         name: 'check-id',
         description: 'Check whether a task position is available without writing',
         acceptsPositional: true,
