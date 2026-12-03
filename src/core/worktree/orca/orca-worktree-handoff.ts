@@ -82,7 +82,7 @@ export function createOrcaHandoff(run: RunLocalCommand, {
     const payload = invoke(cli, cwd, ["worktree", "show", "--worktree", `path:${target.path}`]);
     const row = object(payload.worktree);
     if (!row || row.hostId !== "local" || row.isBare !== false || !nonempty(row.id) || !nonempty(row.repoId) ||
-        !nonempty(row.instanceId) || !nonempty(row.path) || !isAbsolute(row.path) || realpathSync(row.path) !== target.path ||
+        !nonempty(row.instanceId) || !nonempty(row.path) || !isAbsolute(row.path) || realpathSync.native(row.path) !== target.path ||
         row.head !== target.record.head || row.branch !== (target.record.branch ? `refs/heads/${target.record.branch}` : "")) {
       throw new Error("Cannot verify the exact local Orca worktree against Git.");
     }

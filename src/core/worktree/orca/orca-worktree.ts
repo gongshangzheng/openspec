@@ -44,7 +44,7 @@ export function resolveOrcaSessionCli(): string {
   if (!cli || !isAbsolute(cli) || cli.includes("\0")) {
     throw new Error("The Orca worktree integration requires an absolute ORCA_CLI_COMMAND from this session.");
   }
-  const path = realpathSync(cli);
+  const path = realpathSync.native(cli);
   if (!statSync(path).isFile()) throw new Error("ORCA_CLI_COMMAND must resolve to a regular executable file.");
   accessSync(path, constants.X_OK);
   return path;
@@ -95,7 +95,7 @@ export function createOrcaWorktrees(run: RunLocalCommand, {
     const repository = commonDirectory(run, checkout);
     const [main] = listCheckouts(run, checkout);
     if (main.bare) throw new Error("Cannot create an Orca worktree for a bare repository.");
-    const repoRoot = realpathSync(main.path);
+    const repoRoot = realpathSync.native(main.path);
     const ref = runGit(run, checkout, ["show-ref", "--exists", `refs/heads/${branch}`]);
     if (ref.code === 0) throw new Error(`Branch ${branch} already exists; Orca may rename it. Use the existing Git flow instead.`);
     if (ref.code !== 2) throw new Error(`Cannot verify branch availability: ${diagnostic(ref.stderr) ?? `Git exited ${ref.code}`}`);
@@ -106,7 +106,7 @@ export function createOrcaWorktrees(run: RunLocalCommand, {
     const payload = invoke(cli, checkout, ["repo", "show", "--repo", `path:${repoRoot}`], 5_000);
     const repo = record(payload.repo);
     if (!repo || repo.kind !== "git" || typeof repo.id !== "string" || !repo.id.trim() ||
-        typeof repo.path !== "string" || !isAbsolute(repo.path) || realpathSync(repo.path) !== repoRoot ||
+        typeof repo.path !== "string" || !isAbsolute(repo.path) || realpathSync.native(repo.path) !== repoRoot ||
         commonDirectory(run, repoRoot) !== repository) {
       throw new Error("Orca did not return the registered local Git repository for this checkout.");
     }
@@ -136,7 +136,7 @@ export function createOrcaWorktrees(run: RunLocalCommand, {
         }
         const target = selectWorktreeTarget(run, approved.checkout, approved.branch);
         if (target.record.main || target.record.locked || target.record.detached || target.path === approved.checkout ||
-            target.repository !== approved.repository || target.path !== realpathSync(response.path) ||
+            target.repository !== approved.repository || target.path !== realpathSync.native(response.path) ||
             target.record.head !== approved.startCommit ||
             gitText(run, target.path, ["symbolic-ref", "--quiet", "HEAD"]) !== `refs/heads/${approved.branch}` ||
             gitText(run, target.path, ["rev-parse", "--verify", "HEAD^{commit}"]) !== approved.startCommit) {

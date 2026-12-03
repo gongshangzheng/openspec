@@ -45,7 +45,7 @@ function pathState(targetPath: string): unknown {
     const link = readlinkSync(targetPath);
     let resolved: string;
     try {
-      resolved = realpathSync(targetPath);
+      resolved = realpathSync.native(targetPath);
     } catch (error) {
       throw new Error(`Cannot verify resource link: ${targetPath}`, { cause: error });
     }

@@ -27,7 +27,7 @@ describe('Orca worktree integration and joint agent observation', () => {
   });
 
   function setupRepo(): { mainDir: string; wtDir: string } {
-    const base = realpathSync(mkdtempSync(path.join(tmpdir(), 'openspec-wt-orca-')));
+    const base = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'openspec-wt-orca-')));
     tempDirs.push(base);
     const mainDir = path.join(base, 'main');
     const wtDir = path.join(base, 'wt-feat');

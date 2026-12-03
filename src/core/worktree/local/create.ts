@@ -90,7 +90,7 @@ function resolveAncestor(targetPath: string): string {
       current = parent;
       continue;
     }
-    return join(realpathSync(current), ...tail);
+    return join(realpathSync.native(current), ...tail);
   }
 }
 
@@ -116,14 +116,14 @@ export function proposalWorktreeTarget(
   const existing = records.find((record) => record.branch === branch);
   if (existing) {
     if (newOnly) throw new Error(`Branch ${branch} already has a registered worktree`);
-    const root = realpathSync(existing.path);
+    const root = realpathSync.native(existing.path);
     return { root, branch, registered: true, physicalRoot: root };
   }
 
   const [main] = records;
   if (main.bare) throw new Error('Git main worktree unknown or bare; cannot suggest a path');
   const mainPath = main.path;
-  const mainRoot = realpathSync(mainPath);
+  const mainRoot = realpathSync.native(mainPath);
   const configuredRoot = configuredWorktreeRoot(agentDir);
   const segments = [basename(mainPath), branch.replaceAll('/', '-')];
   const root = resolve(configuredRoot, ...segments);
@@ -182,8 +182,8 @@ export function planWorktreeCreate(
   if (topLevel.code !== 0 || commonDir.code !== 0) {
     throw new Error('Cannot read the Git checkout and common directory');
   }
-  const checkout = realpathSync(stripTrailingNewline(topLevel.stdout));
-  const repository = realpathSync(stripTrailingNewline(commonDir.stdout));
+  const checkout = realpathSync.native(stripTrailingNewline(topLevel.stdout));
+  const repository = realpathSync.native(stripTrailingNewline(commonDir.stdout));
   const branchRef = `refs/heads/${target.branch}`;
   const attachedCommit = commit(run, cwd, branchRef, true);
   if (attachedCommit && startPoint !== undefined) {
@@ -237,7 +237,7 @@ export function createWorktree(
       `Git worktree add did not complete cleanly (exit ${result.code}). Inspect Git and ${plan.root} before retrying.${result.stderr ? `\n${result.stderr.trim()}` : ''}`
     );
   }
-  const root = realpathSync(plan.root);
+  const root = realpathSync.native(plan.root);
   if (
     root !== plan.physicalRoot ||
     proposalWorktreeTarget(run, cwd, plan.branch, agentDir).root !== root ||
