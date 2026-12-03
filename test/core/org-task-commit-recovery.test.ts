@@ -130,6 +130,70 @@ await applyOrgTaskMutation(sourcePath, mutation, {
 }
 
 describe('org-task two-file commit failure matrix and crash recovery', () => {
+
+  it('starts every ready leaf in one commit and reports repair_needed without replay when the graph publish fails', async () => {
+    const changeDir = path.join(rootDir, 'openspec', 'changes', 'batch-recovery');
+    await fs.mkdir(changeDir, { recursive: true });
+    const sourcePath = path.join(changeDir, 'tasks.org');
+    const content = [
+      '#+TITLE: Batch Recovery',
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '* TODO Scope',
+      ':PROPERTIES:',
+      ':ID: scope',
+      ':END:',
+      '** TODO First leaf',
+      ':PROPERTIES:',
+      ':ID: leaf-1',
+      ':END:',
+      '*** Acceptance Criteria',
+      '- First done',
+      '** TODO Second leaf',
+      ':PROPERTIES:',
+      ':ID: leaf-2',
+      ':END:',
+      '*** Acceptance Criteria',
+      '- Second done',
+      '',
+    ].join('\n');
+    await fs.writeFile(sourcePath, content, 'utf8');
+
+    const failure = await applyOrgTaskMutation(
+      sourcePath,
+      { type: 'start-runnable' },
+      {
+        changeDir,
+        commitHooks: {
+          publishGraph: async () => {
+            throw new Error('injected publishGraph failure');
+          },
+        },
+      }
+    );
+    expect(failure.applied).toBe(true);
+    expect(failure.graph).toMatchObject({ status: 'repair_needed', persisted: false });
+
+    const committed = await fs.readFile(sourcePath, 'utf8');
+    expect(committed).toMatch(/\*\* DOING First leaf/);
+    expect(committed).toMatch(/\*\* DOING Second leaf/);
+    expect(committed).toMatch(/\* TODO Scope/);
+
+    const rebuilt = await loadOrgTaskGraph({ changeDir, sourcePath, mode: 'readonly' });
+    expect(rebuilt.missing).toBe(false);
+    if (rebuilt.missing) throw new Error('unreachable');
+    expect(rebuilt.source).toBe('rebuilt');
+    expect(rebuilt.graph.nodes.filter((node) => node.state === 'DOING').map((node) => node.taskId).sort()).toEqual([
+      'leaf-1',
+      'leaf-2',
+    ]);
+    expect(await fs.readFile(sourcePath, 'utf8')).toBe(committed);
+
+    const noop = await applyOrgTaskMutation(sourcePath, { type: 'start-runnable' }, { changeDir });
+    expect(noop.applied).toBe(false);
+    expect(await fs.readFile(sourcePath, 'utf8')).toBe(committed);
+  });
+
   let rootDir: string;
   let changeDir: string;
   let sourcePath: string;

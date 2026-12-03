@@ -1555,6 +1555,7 @@ function applyStartRunnable(doc: OrgTasksDocument) {
       taskId: target.task.id,
       orgId: target.task.id,
       position: target.task.position,
+      title: target.task.title,
       state: 'DOING' as const,
       guidance: TASK_START_GUIDANCE,
     };

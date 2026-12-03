@@ -459,6 +459,16 @@ export async function taskMutateCommand(
     return;
   }
   console.log(result.summary);
+  const started = result.details.started as
+    | Array<{ position?: string; orgId: string; title?: string; guidance?: { message?: string } }>
+    | undefined;
+  if (started?.length) {
+    for (const item of started) {
+      console.log(`- ${item.position ?? item.orgId} ${item.title ?? ''} (id:${item.orgId})`.trimEnd());
+    }
+    const guidance = started.find((item) => item.guidance?.message)?.guidance;
+    if (guidance?.message) console.log(guidance.message);
+  }
   const guidance = result.details.guidance as { message?: string } | undefined;
   if (guidance?.message) console.log(guidance.message);
   if (mutation.type === 'start-next' && result.details.next) {
@@ -663,9 +673,8 @@ export async function taskCommand(
   taskId?: string
 ): Promise<void> {
   if (action === 'next' && options.start && options.runnable) {
-    throw new Error(
-      'task next --runnable --start is not implemented yet; omit --start to inspect runnable tasks without writing.'
-    );
+    await taskMutateCommand({ type: 'start-runnable' }, options);
+    return;
   }
   if (action === 'next' && options.start) {
     await taskMutateCommand({ type: 'start-next' }, options);
