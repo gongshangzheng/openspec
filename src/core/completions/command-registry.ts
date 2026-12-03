@@ -1356,6 +1356,15 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
         ],
       },
       {
+        name: 'agents',
+        description: 'Report the other assistants visible in this checkout',
+        flags: [
+          { name: 'brief', description: 'Print one injectable line instead of the full report' },
+          { name: 'self-address', description: 'Treat this terminal/session address as the caller', takesValue: true },
+          COMMON_FLAGS.json,
+        ],
+      },
+      {
         name: 'switch',
         description: 'Resolve target worktree location or hand the task to a visible agent there',
         acceptsPositional: true,

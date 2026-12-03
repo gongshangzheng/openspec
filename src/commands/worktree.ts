@@ -12,6 +12,7 @@ import {
   branchForWorktreeName,
   buildArchiveCloseoutReminder,
   buildPreflight,
+  collectSameWorktreePeers,
   createJointAgentObserver,
   createOrcaHandoff,
   createPairingChecks,
@@ -78,6 +79,11 @@ export interface WorktreeSwitchOptions extends WorktreeCliOptions {
 export interface WorktreeRuntimeOptions extends WorktreeCliOptions {
   readonly target?: string;
   readonly params?: string;
+}
+
+export interface WorktreeAgentsOptions extends WorktreeCliOptions {
+  readonly brief?: boolean;
+  readonly selfAddress?: string;
 }
 
 export interface WorktreeWorkspaceOptions extends WorktreeCliOptions {
@@ -411,6 +417,57 @@ export async function worktreeRuntimeCommand(action: string, options: WorktreeRu
     throw new Error(result.summary || 'Runtime action requires confirmation (--yes).');
   }
   emitOutput(options.json, result, result.summary);
+}
+
+function summarizePeerKinds(peers: readonly { readonly agent: string }[]): string {
+  const counts = new Map<string, number>();
+  for (const peer of peers) counts.set(peer.agent, (counts.get(peer.agent) ?? 0) + 1);
+  return [...counts.entries()].map(([kind, count]) => `${kind}×${count}`).join('、');
+}
+
+function peerBrief(
+  observation: { readonly state: string; readonly error?: string },
+  peers: readonly { readonly agent: string }[]
+): string {
+  if (observation.state === 'unknown') {
+    const reason = observation.error ? `：${observation.error.slice(0, 160)}` : '';
+    return `可见助手观测不可用${reason}；这不能证明同目录没有其他助手。`;
+  }
+  const scope = observation.state === 'partial' ? '部分覆盖' : '仅覆盖 Herdr 与 Orca 的可见终端';
+  if (peers.length === 0) return `同工作树没有可见的其他助手（${scope}）。`;
+  return `同工作树可见其他助手 ${peers.length} 个（${summarizePeerKinds(peers)}；${scope}）；可见性不构成写作证明。`;
+}
+
+/**
+ * Report the other assistants visible in this checkout. The command is the shared
+ * contract every host calls: Pi injects the brief at session start, MCP hosts see
+ * it through the workspace gate, and anyone can run it directly.
+ */
+export async function worktreeAgentsCommand(options: WorktreeAgentsOptions): Promise<void> {
+  const cwd = process.cwd();
+  const observation = createJointAgentObserver(runLocalCommand).observe(cwd, options.selfAddress);
+  const peers = collectSameWorktreePeers(observation);
+  const brief = peerBrief(observation, peers);
+  const unavailable = observation.state === 'unknown';
+  const payload = {
+    observation,
+    peers,
+    peerCount: peers.length,
+    brief,
+    ...(unavailable
+      ? {
+          status: [
+            {
+              severity: 'error' as const,
+              code: 'agent_observation_unavailable',
+              message: `${brief} Fix: run this from a Herdr or Orca session, or check the host CLI.`,
+            },
+          ],
+        }
+      : {}),
+  };
+  emitOutput(options.json, payload, brief);
+  if (unavailable) process.exitCode = 1;
 }
 
 export async function worktreeWorkspaceCommand(options: WorktreeWorkspaceOptions): Promise<void> {

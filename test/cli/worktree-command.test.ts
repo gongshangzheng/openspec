@@ -239,4 +239,67 @@ describe('openspec worktree CLI command', () => {
       briefDelivered: true,
     });
   }, 30_000);
+
+  it('reports visible peers and their absence through worktree agents', () => {
+    const { mainDir, agentDir } = setupRepo();
+    const binDir = path.join(mainDir, 'fake-hc-bin');
+    mkdirSync(binDir, { recursive: true });
+    const hc = path.join(binDir, 'hc');
+    writeFileSync(
+      hc,
+      [
+        '#!/bin/sh',
+        'case "$1" in',
+        `  ls) echo '{"terminals":[{"address":"t9","agent":"codex","status":"working"}]}' ;;`,
+        '  get) echo "{\\"address\\":\\"t9\\",\\"foreground\\":{\\"cwd\\":\\"$FAKE_PEER_CWD\\"}}" ;;',
+        `  *) echo '{}' ;;`,
+        'esac',
+      ].join('\n')
+    );
+    chmodSync(hc, 0o755);
+
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      PATH: binDir + path.delimiter + (process.env.PATH ?? ''),
+      FAKE_PEER_CWD: mainDir,
+    };
+    // Isolate the observation from the developer's own host session.
+    for (const key of [
+      'HC_TERMINAL_ID',
+      'HERDR_ENV',
+      'HERDR_PANE_ID',
+      'ORCA_CLI_COMMAND',
+      'ORCA_STRUCTURED_SESSION',
+      'ORCA_AGENT_SESSION_ID',
+      'ORCA_TERMINAL_HANDLE',
+    ]) {
+      delete env[key];
+    }
+
+    const full = runCli(mainDir, ['worktree', 'agents', '--json'], env);
+    expect(full.code, full.stdout + full.stderr).toBe(0);
+    const payload = JSON.parse(full.stdout);
+    // The Orca source reports partial with no Orca session, so the combined
+    // state is partial even though Herdr answered completely.
+    expect(['observed', 'partial']).toContain(payload.observation.state);
+    expect(payload.peerCount).toBe(1);
+    expect(payload.peers[0]).toMatchObject({ agent: 'codex', relation: 'same-worktree' });
+
+    const selfOnly = runCli(mainDir, ['worktree', 'agents', '--json', '--self-address', 't9'], env);
+    expect(selfOnly.code, selfOnly.stdout + selfOnly.stderr).toBe(0);
+    expect(JSON.parse(selfOnly.stdout).peerCount).toBe(0);
+
+    const brief = runCli(mainDir, ['worktree', 'agents', '--brief'], env);
+    expect(brief.code, brief.stderr).toBe(0);
+    expect(brief.stdout.trim().split('\n')).toHaveLength(1);
+    expect(brief.stdout).toContain('1');
+
+    // Without a host CLI the observation cannot be made and that is an error, not silence.
+    const blindEnv: NodeJS.ProcessEnv = { ...env, PATH: '/usr/bin:/bin' };
+    const blind = runCli(mainDir, ['worktree', 'agents', '--json'], blindEnv);
+    expect(blind.code).not.toBe(0);
+    const blindPayload = JSON.parse(blind.stdout);
+    expect(blindPayload.observation.state).toBe('unknown');
+    expect(blindPayload.status[0].code).toBe('agent_observation_unavailable');
+  }, 30_000);
 });

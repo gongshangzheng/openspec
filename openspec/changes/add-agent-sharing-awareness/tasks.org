@@ -25,16 +25,16 @@ busy 且无 ~--allow-busy~ 时非零退出且错误码为 ~shared_directory_busy
 :ID: aad96170-d9d0-49bb-bd02-664cd6ad9702
 :END:
 *** Description
-在 ~src/cli/commands/worktree.ts~ 与 ~src/commands/worktree.ts~ 增加 ~openspec worktree agents=：复用 ~createJointAgentObserver= 输出 ~observation=，支持 ~--json=、~--brief= 单行文本与 ~--self-address=；观测不可用时返回 ~agent_observation_unavailable= 且 JSON 仍带 ~observation.state=。
+在 ~src/cli/commands/worktree.ts~ 与 ~src/commands/worktree.ts~ 增加 ~openspec worktree agents~：复用 ~createJointAgentObserver~ 输出 ~observation~，支持 ~--json~、~--brief~ 单行文本与 ~--self-address~；观测不可用时返回 ~agent_observation_unavailable~ 且 JSON 仍带 ~observation.state~。
 *** Acceptance Criteria
-~--json= 输出含 state/source/coverage/计数/peer 条目；~--brief= 只输出一行；传 ~--self-address= 时该条目不计入 peer；不可用时非零退出且错误码为 ~agent_observation_unavailable=。
+~--json~ 输出含 state/source/coverage/计数/peer 条目；~--brief~ 只输出一行；传 ~--self-address~ 时该条目不计入 peer；不可用时非零退出且错误码为 ~agent_observation_unavailable~。
 ** TODO 登记 agents 命令的补全并加测试
 :PROPERTIES:
 :ID: 7c12fe6a-36bf-46ca-ad3a-dc1476f270d3
 :DEPENDS_ON: aad96170-d9d0-49bb-bd02-664cd6ad9702
 :END:
 *** Description
-在 ~src/core/completions/command-registry.ts= 登记 ~agents= 子命令与三个选项，并在 ~test/commands/worktree-agents.test.ts= 覆盖 json、brief、self-address 与不可用四条路径。
+在 ~src/core/completions/command-registry.ts~ 登记 ~agents~ 子命令与三个选项，并在 ~test/commands/worktree-agents.test.ts~ 覆盖 json、brief、self-address 与不可用四条路径。
 *** Acceptance Criteria
 补全双向比对测试通过；四条用例分别断言输出形状、单行约束、自身排除与错误码。
 * 阶段二：Pi 扩展的会话开始注入与切换确认
@@ -80,9 +80,9 @@ busy 目标且未传 ~allowBusy~ 时工具返回拒绝且不写会话文件；�
 :DEPENDS_ON: aad96170-d9d0-49bb-bd02-664cd6ad9702
 :END:
 *** Description
-在 ~src/integrations/mcp/protocol.ts= 的 ~initialize= 响应加入 ~instructions=；在 ~src/core/worktree/workspace/workspace.ts= 让存在同工作树 peer 时把结论放在返回文本首句，并在结构化结果中给出 peer 计数与条目。
+在 ~src/integrations/mcp/protocol.ts~ 的 ~initialize~ 响应加入 ~instructions~；在 ~src/core/worktree/workspace/workspace.ts~ 让存在同工作树 peer 时把结论放在返回文本首句，并在结构化结果中给出 peer 计数与条目。
 *** Acceptance Criteria
-~initialize= 响应含非空 ~instructions= 且原有字段不变；workspace 门禁在 busy 时首句即同伴结论；空目录输出与既有断言一致；MCP 与 Pi 工具用例均通过。
+~initialize~ 响应含非空 ~instructions~ 且原有字段不变；workspace 门禁在 busy 时首句即同伴结论；空目录输出与既有断言一致；MCP 与 Pi 工具用例均通过。
 * 阶段三：验证与发布
 ** TODO 在本仓库真实会话中验证
 :PROPERTIES:

@@ -2,6 +2,7 @@ import { Command } from 'commander';
 import { runtimeActions } from '../../core/worktree/runtime-schema.js';
 import type {
   WorktreeAddOptions,
+  WorktreeAgentsOptions,
   WorktreeCliOptions,
   WorktreeListOptions,
   WorktreePairingCheckOptions,
@@ -117,6 +118,19 @@ export function registerWorktreeCommand(
     await runAction<WorktreePairingCheckOptions>(pairingCmd, 'worktree_pairing_error', async (options) => {
       const { worktreePairingCheckCommand } = await import('../../commands/worktree.js');
       await worktreePairingCheckCommand(target, options);
+    });
+  });
+
+  const agentsCmd = worktree
+    .command('agents')
+    .description('Report the other assistants visible in this checkout')
+    .option('--brief', 'Print one injectable line instead of the full report')
+    .option('--self-address <address>', 'Treat this terminal/session address as the caller')
+    .option('--json', 'Output as JSON');
+  agentsCmd.action(async () => {
+    await runAction<WorktreeAgentsOptions>(agentsCmd, 'worktree_agents_error', async (options) => {
+      const { worktreeAgentsCommand } = await import('../../commands/worktree.js');
+      await worktreeAgentsCommand(options);
     });
   });
 
