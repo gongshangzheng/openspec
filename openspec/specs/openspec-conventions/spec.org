@@ -247,12 +247,12 @@ OpenSpec CLI design SHALL use verbs as top-level commands with nouns provided as
 - *GIVEN* 作者用内置 Org 模板创建 =tasks.org=
 - *WHEN* 用户在 Emacs 中打开任务文件
 - *THEN* 文件用 =#+STARTUP: num= 启用标题编号，无须修改用户配置；CLI 位置以完整任务树为准，不受折叠和个人显示设置影响
-- *AND* 每条任务保留独立的 Org =:ID:=；文件不保存计算得到的位置编号或另设 =TASK_UID=
+- *AND* 每个结构层级是有独立 Org =:ID:= 的任务，描述写在直属正文；文件不保存位置编号、不设旧编号或固定描述子节
 
 *** Scenario: Emacs 显示原生任务执行状态
-- *GIVEN* 新建清单或用户显式迁移旧清单到原生任务模式
+- *GIVEN* 使用唯一叶执行模型的清单
 - *WHEN* 用户在 Emacs 中打开 =tasks.org=
-- *THEN* 文件声明 =TODO=、=DOING= 为未结束状态，=DONE=、=CANCELLED= 为 Org 终态，无须修改用户配置；父任务与子任务使用相同状态
+- *THEN* 文件声明 =TODO=、=DOING= 为未结束状态，=DONE=、=CANCELLED= 为 Org 终态，无须修改用户配置；仅叶任务有执行流转，父任务不回写汇总状态
 
 *** Scenario: A file in another format is not a substitute
 - *GIVEN* 缺少 Org 制品，但对应路径上有 Markdown 文件
