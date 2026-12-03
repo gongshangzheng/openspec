@@ -1,11 +1,11 @@
 #+TITLE: Tasks
 #+STARTUP: num
 #+OPENSPEC_TASK_MODEL: leaf-v1
-#+TODO: TODO DOING | DONE CANCELLED
+#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED
 
 # 此清单从 tasks.md 迁移。原已勾选任务保留为 DONE；LEGACY_CHECKBOX 记录旧状态，不是验收证据。
 
-* TODO 1. Global Config Extension
+* DONE 1. Global Config Extension
 :PROPERTIES:
 :ID: ca046219-d024-4e67-94cd-c124d30baa06
 :END:
@@ -55,7 +55,7 @@ Update existing ~readGlobalConfig()~ to handle missing new fields with defaults
 # 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
 Add tests for schema evolution (existing config without new fields)
 
-* TODO 2. Profile System
+* DONE 2. Profile System
 :PROPERTIES:
 :ID: 1e30f604-a784-4972-bdec-e32c5e8285c2
 :END:
@@ -114,7 +114,7 @@ Implement ~getProfileWorkflows(profile, customWorkflows?)~ resolver function
 # 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
 Add tests for profile resolution
 
-* TODO 3. Config Profile Command (Interactive Picker)
+* DONE 3. Config Profile Command (Interactive Picker)
 :PROPERTIES:
 :ID: fbfe032c-bd35-4835-8ca4-6422703319b9
 :END:
@@ -218,7 +218,7 @@ Update ~openspec config list~ to display profile, delivery, and workflows settin
 # 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
 Add tests for config profile command and config list output
 
-* TODO 4. Available Tools Detection
+* DONE 4. Available Tools Detection
 :PROPERTIES:
 :ID: cde8bb60-5270-4148-a97a-6719a1434b52
 :END:
@@ -259,7 +259,7 @@ Use ~AI_TOOLS~ config to map directory names to tool IDs
 # 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
 Add tests for available tools detection including cross-platform paths
 
-* TODO 5. Propose Workflow Template
+* DONE 5. Propose Workflow Template
 :PROPERTIES:
 :ID: cc609822-ff09-40ba-9cc3-2746b8ca6a1b
 :END:
@@ -354,7 +354,7 @@ Add ~propose~ to ~COMMAND_IDS~ in ~src/core/shared/tool-detection.ts~
 # 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
 Add tests for propose template (creates change, generates artifacts, equivalent to new + ff)
 
-* TODO 6. Conditional Skill/Command Generation
+* DONE 6. Conditional Skill/Command Generation
 :PROPERTIES:
 :ID: 5102a245-872f-400b-abd8-6e3bd4d255b8
 :END:
@@ -413,7 +413,7 @@ Add logic to skip command generation when delivery is 'skills'
 # 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
 Add tests for conditional generation
 
-* TODO 7. Init Flow Updates
+* DONE 7. Init Flow Updates
 :PROPERTIES:
 :ID: 84df0fe5-8f5d-4c4c-a7a2-f5eb500f626c
 :END:
@@ -499,7 +499,7 @@ Update non-interactive mode to use defaults without prompting
 # 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
 Add tests for init flow with various scenarios (including migration on re-init and custom profile behavior)
 
-* TODO 8. Update Command (Profile Support + Migration)
+* DONE 8. Update Command (Profile Support + Migration)
 :PROPERTIES:
 :ID: ed84dc31-15a7-495b-a3bc-88b5cd03cd42
 :END:
@@ -639,7 +639,7 @@ Add tests for migration scenarios (existing user, partial workflows, multiple to
 # 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
 Add tests for update command with profile scenarios (including delivery changes, outside-project error, new tool detection)
 
-* TODO 9. Tool Selection UX Fix
+* DONE 9. Tool Selection UX Fix
 :PROPERTIES:
 :ID: 18602e55-46b3-41c3-8d88-36a549e29b10
 :END:
@@ -698,7 +698,7 @@ Add hint text "Space to toggle, Enter to confirm"
 # 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
 Add tests for keybinding behavior
 
-* TODO 10. Scaffolding Verification
+* DONE 10. Scaffolding Verification
 :PROPERTIES:
 :ID: e5a845d4-714e-45bb-90e8-92b09d5ef0ac
 :END:
@@ -716,7 +716,7 @@ Verify ~openspec new change~ creates ~.openspec.yaml~ with schema and created fi
 # - [ ] 10.2 Update ff skill to verify `.openspec.yaml` exists after `openspec new change`
 # - [ ] 10.3 Add guardrail to skills: "Never manually create files in openspec/changes/ - use openspec new change"
 
-* TODO 11. Template Next-Step Guidance
+* DONE 11. Template Next-Step Guidance
 :PROPERTIES:
 :ID: 8b01780e-c897-489d-b962-fe2967073243
 :END:
@@ -748,7 +748,7 @@ Replace any specific command references with generic concept-based guidance (e.g
 # 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
 Review explore → propose transition UX (see ~openspec/explorations/explore-workflow-ux.md~ for open questions)
 
-* TODO 12. Integration & Manual Testing
+* DONE 12. Integration & Manual Testing
 :PROPERTIES:
 :ID: 71fe6feb-f85f-4a42-8d13-a91b060c5ad8
 :END:
@@ -834,7 +834,7 @@ Manual: delivery change via update — verify correct files are deleted/created 
 # 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
 Manual: migration flow — run update on a pre-existing project with no profile in config, verify migration message and resulting config
 
-* TODO 13. Post-Implementation Hardening (Review Follow-up)
+* DONE 13. Post-Implementation Hardening (Review Follow-up)
 :PROPERTIES:
 :ID: 82dcc5e0-44bc-4e50-a162-adbe3d8b58f8
 :END:
