@@ -5,7 +5,7 @@ export const ORG_TASK_MODEL_DIRECTIVE = 'OPENSPEC_TASK_MODEL';
 export const ORG_TASK_MODEL_LEAF_V1 = 'leaf-v1' as const;
 export type OrgTaskModel = typeof ORG_TASK_MODEL_LEAF_V1;
 
-export type OrgTaskState = 'TODO' | 'DOING' | 'DONE' | 'CANCELLED';
+export type OrgTaskState = 'TODO' | 'DOING' | 'WAITING' | 'DONE' | 'CANCELLED' | 'ABORTED';
 
 export interface OrgTask {
   id: string;
@@ -96,7 +96,7 @@ export class OrgTaskParseError extends Error {
   }
 }
 
-const NATIVE_TASK_HEADING_PATTERN = /^(TODO|DOING|DONE|CANCELLED)(?:[ \t]+(.+))?$/;
+const NATIVE_TASK_HEADING_PATTERN = /^(TODO|DOING|WAITING|DONE|CANCELLED|ABORTED)(?:[ \t]+(.+))?$/;
 
 function parseOrgTaskModel(doc: OrgDocument, firstHeadingLine: number, sourcePath: string): OrgTaskModel {
   const declarations = doc.keywords.filter((entry) => entry.key === ORG_TASK_MODEL_DIRECTIVE);
@@ -230,6 +230,31 @@ function assertNoNestedTasks(
       ownerLine,
       { title: child.title, line: child.index + 1 },
       taskPattern
+    );
+  }
+}
+
+/**
+ * `WAITING` and `ABORTED` are placement-bound markers: a waiting state belongs to
+ * the parent that owns the failed leaf, and the failure itself belongs to the leaf.
+ */
+function assertNativeStatePlacement(
+  task: OrgTask,
+  hasChildTasks: boolean,
+  sourcePath: string
+): void {
+  if (task.state === 'WAITING' && !hasChildTasks) {
+    throw new OrgTaskParseError(
+      sourcePath,
+      task.line,
+      `WAITING is not allowed on leaf task ${task.id} in ${ORG_TASK_MODEL_LEAF_V1}; WAITING marks a parent task with an ABORTED descendant`
+    );
+  }
+  if (task.state === 'ABORTED' && hasChildTasks) {
+    throw new OrgTaskParseError(
+      sourcePath,
+      task.line,
+      `ABORTED is not allowed on parent task ${task.id} in ${ORG_TASK_MODEL_LEAF_V1}; ABORTED marks the leaf task that failed, and its parent is WAITING`
     );
   }
 }
@@ -404,6 +429,8 @@ export function parseOrgTasksDocument(content: string, sourcePath: string): OrgT
           contentStartLine: child.index + 1,
         });
       }
+
+      assertNativeStatePlacement(task, childTasks.length > 0, sourcePath);
 
       const subheadings: Array<{ line: number; level: number; title: string }> = [];
       collectSubheadings(heading.children, subheadings);

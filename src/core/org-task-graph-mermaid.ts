@@ -28,6 +28,8 @@ const CLASS_DEFS = [
   '  classDef stateDoing fill:#cfe8ff,stroke:#1a5fb4,color:#0b2540;',
   '  classDef stateDone fill:#d8f5d0,stroke:#2e7d32,color:#10320f;',
   '  classDef stateCancelled fill:#ececec,stroke:#7a7a7a,color:#3d3d3d,stroke-dasharray: 4 2;',
+  '  classDef stateWaiting fill:#f0e2ff,stroke:#6b3fa0,color:#2d1a45;',
+  '  classDef stateAborted fill:#ffe1e1,stroke:#b3261e,color:#5c1a17,stroke-dasharray: 4 2;',
   '  classDef summaryBox fill:#ede7ff,stroke:#4a3f8f,color:#221d47,stroke-dasharray: 4 2;',
   '  classDef legendNode fill:#ffffff,stroke:#9e9e9e,color:#424242;',
 ];
@@ -37,6 +39,8 @@ const STATE_CLASS: Record<OrgTaskGraphNode['state'], string> = {
   DOING: 'stateDoing',
   DONE: 'stateDone',
   CANCELLED: 'stateCancelled',
+  WAITING: 'stateWaiting',
+  ABORTED: 'stateAborted',
 };
 
 export interface RenderOrgTaskGraphMermaidOptions {

@@ -781,3 +781,119 @@ it('rejects legacy Description headings and Chinese section aliases with unified
     );
   }
 });
+
+it('parses WAITING parents and ABORTED leaves without rewriting their states', () => {
+  const source = [
+    MODEL_HEADER,
+    '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
+    '* WAITING Release', ':PROPERTIES:', ':ID: release', ':END:',
+    'Release body',
+    '** WAITING Rollout', ':PROPERTIES:', ':ID: rollout', ':END:',
+    '*** DONE Prepare', ':PROPERTIES:', ':ID: prepare', ':END:',
+    '*** ABORTED Deploy', ':PROPERTIES:', ':ID: deploy', ':END:',
+    'Deploy body',
+    '**** Acceptance Criteria', 'Deploy reaches production',
+    '* TODO Retry', ':PROPERTIES:', ':ID: retry', ':DEPENDS_ON: deploy', ':END:',
+  ].join('\n');
+
+  const parsed = parseOrgTasksDocument(source, 'tasks.org');
+  expect(parsed.tasks.map(({ task }) => [task.position, task.id, task.state])).toEqual([
+    ['1', 'release', 'WAITING'],
+    ['1.1', 'rollout', 'WAITING'],
+    ['1.1.1', 'prepare', 'DONE'],
+    ['1.1.2', 'deploy', 'ABORTED'],
+    ['2', 'retry', 'TODO'],
+  ]);
+  expect(parsed.tasks.map(({ task }) => task.title)).toEqual([
+    'Release',
+    'Rollout',
+    'Prepare',
+    'Deploy',
+    'Retry',
+  ]);
+  expect(parsed.tasks[3].task.description).toBe('Deploy body');
+  expect(parsed.tasks[3].task.criteria).toBe('Deploy reaches production');
+});
+
+it('keeps position numbering identical when new keywords replace existing ones', () => {
+  const plan = (release: string, prepare: string, deploy: string) => [
+    MODEL_HEADER,
+    `* ${release} Release`, ':PROPERTIES:', ':ID: release', ':END:',
+    `** ${prepare} Prepare`, ':PROPERTIES:', ':ID: prepare', ':END:',
+    `** ${deploy} Deploy`, ':PROPERTIES:', ':ID: deploy', ':END:',
+    '*** Acceptance Criteria', 'Deploy reaches production',
+    '* DONE Retry', ':PROPERTIES:', ':ID: retry', ':DEPENDS_ON: deploy', ':END:',
+  ].join('\n');
+
+  const positions = (content: string) =>
+    parseOrgTasksDocument(content, 'tasks.org').tasks.map(({ task }) => [task.position, task.id]);
+
+  expect(positions(plan('WAITING', 'DONE', 'ABORTED'))).toEqual(
+    positions(plan('DOING', 'DONE', 'CANCELLED'))
+  );
+  expect(positions(plan('WAITING', 'DONE', 'ABORTED'))).toEqual([
+    ['1', 'release'],
+    ['1.1', 'prepare'],
+    ['1.2', 'deploy'],
+    ['2', 'retry'],
+  ]);
+});
+
+it('rejects WAITING on a leaf task with the source path and line', () => {
+  const rootLeaf = [MODEL_HEADER, '* WAITING Alone', ':PROPERTIES:', ':ID: alone', ':END:'].join('\n');
+  expect(() => parseOrgTasksDocument(rootLeaf, 'tasks.org')).toThrow(
+    'tasks.org:2: WAITING is not allowed on leaf task alone in leaf-v1; WAITING marks a parent task with an ABORTED descendant'
+  );
+
+  const nestedLeaf = [
+    MODEL_HEADER,
+    '* TODO Parent', ':PROPERTIES:', ':ID: parent', ':END:',
+    '** WAITING Child', ':PROPERTIES:', ':ID: child', ':END:',
+    '*** Acceptance Criteria', 'Child passes',
+  ].join('\n');
+  expect(() => parseOrgTasksDocument(nestedLeaf, 'tasks.org')).toThrow(
+    'tasks.org:6: WAITING is not allowed on leaf task child in leaf-v1; WAITING marks a parent task with an ABORTED descendant'
+  );
+});
+
+it('rejects ABORTED on a parent task with the source path and line', () => {
+  const rootParent = [
+    MODEL_HEADER,
+    '* ABORTED Parent', ':PROPERTIES:', ':ID: parent', ':END:',
+    '** ABORTED Child', ':PROPERTIES:', ':ID: child', ':END:',
+  ].join('\n');
+  expect(() => parseOrgTasksDocument(rootParent, 'tasks.org')).toThrow(
+    'tasks.org:2: ABORTED is not allowed on parent task parent in leaf-v1; ABORTED marks the leaf task that failed, and its parent is WAITING'
+  );
+
+  const nestedParent = [
+    MODEL_HEADER,
+    '* TODO Release', ':PROPERTIES:', ':ID: release', ':END:',
+    '** ABORTED Rollout', ':PROPERTIES:', ':ID: rollout', ':END:',
+    '*** ABORTED Deploy', ':PROPERTIES:', ':ID: deploy', ':END:',
+  ].join('\n');
+  expect(() => parseOrgTasksDocument(nestedParent, 'tasks.org')).toThrow(
+    'tasks.org:6: ABORTED is not allowed on parent task rollout in leaf-v1; ABORTED marks the leaf task that failed, and its parent is WAITING'
+  );
+});
+
+it('preserves BOM, CRLF, and raw lines for documents using WAITING and ABORTED', () => {
+  const source = [
+    MODEL_HEADER,
+    '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
+    '* WAITING Release', ':PROPERTIES:', ':ID: release', ':END:',
+    '** ABORTED Deploy', ':PROPERTIES:', ':ID: deploy', ':END:',
+  ].join('\n');
+  const content = '\uFEFF' + source.replaceAll('\n', '\r\n') + '\r\n';
+
+  const parsed = parseOrgTasksDocument(content, 'tasks.org');
+  expect(parsed.hasBom).toBe(true);
+  expect(parsed.eol).toBe('\r\n');
+  expect(parsed.trailingNewline).toBe(true);
+  expect(parsed.tasks.map(({ task }) => [task.position, task.state, task.line])).toEqual([
+    ['1', 'WAITING', 3],
+    ['1.1', 'ABORTED', 7],
+  ]);
+  expect(parsed.lines.map((line) => line.raw).join('')).toBe(source.replaceAll('\n', '\r\n') + '\r\n');
+  expect(parsed.lines[2].text).toBe('* WAITING Release');
+});
