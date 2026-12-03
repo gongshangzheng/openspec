@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { join, posix } from "node:path";
 import type { RunLocalCommand } from "../platform/contracts.js";
-import { primaryRemote, readConfigSnapshot, type WorktreeConfig } from "../local/config.js";
+import { readConfigSnapshot, type WorktreeConfig } from "../local/config.js";
 import { currentRoot } from "../repository/checkouts.js";
 import { runGit } from "../repository/git.js";
 import { readWorktreeIdentity } from "../repository/identity.js";
@@ -37,17 +37,19 @@ export interface CloseoutReport {
     readonly origin: OriginSyncHints;
   };
   readonly remote: CloseoutRemoteReport;
+  /** Every declared remote, keyed by its configured name. */
+  readonly remotes: Readonly<Record<string, CloseoutRemoteEntry>>;
   readonly resources: readonly CloseoutResource[];
 }
 
-export interface CloseoutRemoteReport {
-  readonly state: "not-configured" | "configured";
+export interface CloseoutRemoteEntry {
+  readonly state: "configured";
   /** No remote connection is made while building or saving closeout evidence. */
   readonly observation: "not-observed";
   readonly cleanup: "pending";
   readonly runtime: "not-verified";
   /** The accepted pairing declaration; a reachable host is not required to record it. */
-  readonly declared?: {
+  readonly declared: {
     readonly host: string;
     readonly mainCheckout: string;
     readonly worktree: string;
@@ -55,6 +57,17 @@ export interface CloseoutRemoteReport {
     readonly syncedConfigDigest: string | null;
   };
 }
+
+export type CloseoutRemoteReport =
+  | {
+      readonly state: "not-configured";
+      readonly observation: "not-observed";
+      readonly cleanup: "pending";
+      readonly runtime: "not-verified";
+      readonly declared?: undefined;
+    }
+  | CloseoutRemoteEntry
+  | (Omit<CloseoutRemoteEntry, "declared"> & { readonly declared?: undefined });
 
 export interface CloseoutResource {
   readonly path: string;
@@ -91,23 +104,41 @@ function resourceDeclaration(config: WorktreeConfig): CloseoutResource[] {
   }));
 }
 
-function remoteDeclaration(config: WorktreeConfig): CloseoutRemoteReport {
-  const remote = primaryRemote(config);
-  if (!remote) {
-    return { state: "not-configured", observation: "not-observed", cleanup: "pending", runtime: "not-verified" };
+function remoteDeclarations(config: WorktreeConfig): {
+  readonly summary: CloseoutRemoteReport;
+  readonly remotes: Readonly<Record<string, CloseoutRemoteEntry>>;
+} {
+  const entries = Object.entries(config.remotes ?? {})
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([name, remote]) => [
+      name,
+      {
+        state: "configured" as const,
+        observation: "not-observed" as const,
+        cleanup: "pending" as const,
+        runtime: "not-verified" as const,
+        declared: {
+          host: remote.host,
+          mainCheckout: remote.mainCheckout,
+          worktree: remote.worktree,
+          syncedCommit: remote.syncedCommit,
+          syncedConfigDigest: remote.syncedConfigDigest ?? null,
+        },
+      },
+    ] as const);
+  const remotes = Object.fromEntries(entries);
+  if (entries.length === 0) {
+    return {
+      summary: { state: "not-configured", observation: "not-observed", cleanup: "pending", runtime: "not-verified" },
+      remotes,
+    };
   }
   return {
-    state: "configured",
-    observation: "not-observed",
-    cleanup: "pending",
-    runtime: "not-verified",
-    declared: {
-      host: remote.host,
-      mainCheckout: remote.mainCheckout,
-      worktree: remote.worktree,
-      syncedCommit: remote.syncedCommit,
-      syncedConfigDigest: remote.syncedConfigDigest ?? null,
-    },
+    summary:
+      entries.length === 1
+        ? entries[0][1]
+        : { state: "configured", observation: "not-observed", cleanup: "pending", runtime: "not-verified" },
+    remotes,
   };
 }
 
@@ -170,6 +201,7 @@ export function previewCloseout(run: RunLocalCommand, cwd: string, targetBranch:
     }
   }
   const origin = originSyncHints(run, root, targetBranch, identity.branch);
+  const remote = remoteDeclarations(config);
 
   const report: CloseoutReport = {
     observedAt: new Date().toISOString(),
@@ -187,7 +219,8 @@ export function previewCloseout(run: RunLocalCommand, cwd: string, targetBranch:
       diagnostic,
       origin,
     },
-    remote: remoteDeclaration(config),
+    remote: remote.summary,
+    remotes: remote.remotes,
     resources: resourceDeclaration(config),
   };
   const binding = sha256(
@@ -198,6 +231,7 @@ export function previewCloseout(run: RunLocalCommand, cwd: string, targetBranch:
       targetSha: report.local.targetSha,
       state,
       origin,
+      remotes: report.remotes,
     }),
   );
   return { config, report, binding };

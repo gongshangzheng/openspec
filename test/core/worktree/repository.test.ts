@@ -21,6 +21,10 @@ function git(cwd: string, ...args: string[]): string {
   return execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
 }
 
+function samePath(left: string, right: string): boolean {
+  return normalizeWorktreePath(realpathSync(left)) === normalizeWorktreePath(realpathSync(right));
+}
+
 describe('worktree repository topology and targets', () => {
   const tempDirs: string[] = [];
 
@@ -75,19 +79,19 @@ describe('worktree repository topology and targets', () => {
     expect(checkouts[1].branch).toBe('feat/alpha');
 
     const byBranch = selectWorktreeTarget(runLocalCommand, mainDir, 'feat/alpha');
-    expect(byBranch.path).toBe(linkedDir);
+    expect(samePath(byBranch.path, linkedDir)).toBe(true);
 
     const byPath = selectWorktreeTarget(runLocalCommand, mainDir, linkedDir);
     expect(byPath.record.branch).toBe('feat/alpha');
 
     writeFileSync(path.join(linkedDir, 'dirty.txt'), 'change');
     const overview = inspectWorktrees(runLocalCommand, linkedDir);
-    expect(overview.current).toBe(linkedDir);
+    expect(samePath(overview.current, linkedDir)).toBe(true);
     expect(overview.worktrees.find((w) => w.path === mainDir)?.state).toBe('clean');
     expect(overview.worktrees.find((w) => w.path === linkedDir)?.state).toBe('dirty');
 
     const identity = readWorktreeIdentity(runLocalCommand, linkedDir, 'repo', 'task-1');
-    expect(identity.mainCheckout).toBe(mainDir);
+    expect(samePath(identity.mainCheckout, mainDir)).toBe(true);
     expect(identity.branch).toBe('feat/alpha');
   });
 

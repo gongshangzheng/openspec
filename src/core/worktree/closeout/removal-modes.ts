@@ -1,6 +1,6 @@
 import type { Confirmation, Confirm, ReviewRequest } from "../platform/contracts.js";
 import type { RunLocalCommand } from "../platform/contracts.js";
-import { primaryRemote, readConfigSnapshot, serializeConfig, type WorktreeConfig } from "../local/config.js";
+import { readConfigSnapshot, serializeConfig, type WorktreeConfig } from "../local/config.js";
 import { applyLocalRemoval, previewLocalRemoval } from "../local/remove.js";
 import { assertWorktreeTarget, selectWorktreeTarget } from "../repository/targets.js";
 import type { AdapterIdentity } from "../remote/adapter.js";
@@ -11,8 +11,14 @@ import { applyRemoteCleanupWithReceipt, previewRemoteCleanup, type RemoteCleanup
 import { isMergedState } from "../repository/merge-check.js";
 
 export type PairedRemovalRequest =
-  | { readonly mode: "remote-only"; readonly target: string }
-  | { readonly mode: "with-remote"; readonly target: string; readonly targetBranch: string; readonly recordPath: string };
+  | { readonly mode: "remote-only"; readonly target: string; readonly remoteName: string }
+  | {
+      readonly mode: "with-remote";
+      readonly target: string;
+      readonly remoteName: string;
+      readonly targetBranch: string;
+      readonly recordPath: string;
+    };
 
 export interface PairedRemovalOutcome {
   readonly state: "ok" | "cancelled" | "blocked" | "unknown";
@@ -66,7 +72,7 @@ export async function removePairedWorktree(
   const evidence = request.mode === "with-remote" && closeout
     ? previewCloseoutEvidence(closeout, request.recordPath, "remove") : undefined;
   const adapter = dependencies.adapterFor(config);
-  const remoteOptions = { timeoutMs: 30_000, ...(signal ? { signal } : {}) };
+  const remoteOptions = { timeoutMs: 30_000, remoteName: request.remoteName, ...(signal ? { signal } : {}) };
   const remote = await previewRemoteCleanup(run, target.path, adapter, remoteOptions);
   const verifyLocal = () => {
     assertTarget();
@@ -82,7 +88,7 @@ export async function removePairedWorktree(
     current();
     return decision;
   };
-  const remoteTarget = `${primaryRemote(config)!.host}:${remote.target}`;
+  const remoteTarget = `${config.remotes?.[request.remoteName]?.host ?? request.remoteName}:${remote.target}`;
   if (evidence && await ask({ title: "保存收尾证据？", target: evidence.recordPath, detail: evidence.markdown }) !== "approved") {
     return stop("cancelled", "未确认保存收尾证据");
   }
@@ -116,7 +122,8 @@ export async function removePairedWorktree(
   const finish = (outcome: PairedRemovalOutcome): PairedRemovalOutcome => {
     if (!saved || !evidence) return outcome;
     const result = { ...outcome, recordPath: evidence.recordPath };
-    try { appendRemoteDisposition(saved, outcome.remote, "remote-first"); }
+    if (outcome.remote === "removed") return result;
+    try { appendRemoteDisposition(saved, request.remoteName, outcome.remote, "remote-first"); }
     catch (error) { return { ...result, evidenceDiagnostic: errorText(error) }; }
     return result;
   };

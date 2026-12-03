@@ -4,7 +4,7 @@ import type { Confirmation } from "../platform/contracts.js";
 import type { RunLocalCommand } from "../platform/contracts.js";
 import { assertOperation, operationSnapshot, type OperationSnapshot } from "../local/snapshot.js";
 import { assertWorktreePlatformCapability } from "../platform-capability.js";
-import { PATH_MODES, primaryRemote, serializeConfig, validateConfig, type PathMode, type WorktreeConfig } from "../local/config.js";
+import { PATH_MODES, resolveRemoteName, serializeConfig, validateConfig, type PathMode, type WorktreeConfig } from "../local/config.js";
 import type { AdapterIdentity } from "./adapter.js";
 import { validateGpuIdentity, validateResourceBudget, type GpuIdentity, type ResourceBudget } from "./budget.js";
 import { describeDrift, gateAssessment, pairedServer, readRemoteDrift } from "./evidence.js";
@@ -57,6 +57,7 @@ export interface RemotePythonIdentity {
 export interface RemotePythonCandidate {
   readonly identity: RemotePythonIdentity;
   readonly configDigest: string;
+  readonly remoteName: string;
 }
 
 declare const remotePythonTrustBrand: unique symbol;
@@ -95,6 +96,7 @@ export interface RemoteResourceReport {
 
 export interface RemoteResourcePlan {
   readonly config: WorktreeConfig;
+  readonly remoteName: string;
   readonly snapshot: OperationSnapshot;
   readonly candidate: RemotePythonCandidate | null;
   readonly configDigest: string;
@@ -106,6 +108,7 @@ export interface RemoteResourcePlan {
 export interface RemoteResourceVerification {
   readonly configDigest: string;
   readonly python: RemotePythonIdentity;
+  readonly remoteName: string;
 }
 
 export interface ResourceExchangeOptions {
@@ -138,8 +141,10 @@ function planSignature(plan: RemoteResourcePlan): string {
 }
 
 /** The configured remote interpreter, or null when the configuration declares none. */
-export function remotePython(value: WorktreeConfig): string | null {
-  return primaryRemote(validateConfig(value))?.python ?? null;
+export function remotePython(value: WorktreeConfig, requestedRemote?: string): string | null {
+  const config = validateConfig(value);
+  const name = resolveRemoteName(config, requestedRemote);
+  return name === undefined ? null : config.remotes![name].python;
 }
 
 function refusal(error: unknown): string {
@@ -307,22 +312,29 @@ export async function checkRemoteResources(
   adapter: AdapterIdentity,
   value: WorktreeConfig,
   budget: ResourceBudget,
-  options: { readonly cwd: string; readonly signal?: AbortSignal; readonly assertCurrent?: () => void },
+  options: {
+    readonly cwd: string;
+    readonly signal?: AbortSignal;
+    readonly assertCurrent?: () => void;
+    readonly remote?: string;
+  },
 ): Promise<RemoteResourceCheck> {
   const config = validateConfig(value);
   validateResourceBudget(budget);
-  const remote = primaryRemote(config);
-  if (!remote) throw new Error("remote is unconfigured");
+  const name = resolveRemoteName(config, options.remote);
+  if (name === undefined) throw new Error("remote is unconfigured");
+  const remote = config.remotes![name];
   if (!remote.syncedCommit) throw new Error("remote is not synchronized");
   let reply: string;
   try {
-    assertEnrolledAdapter(adapter, pairedServer(config));
+    assertEnrolledAdapter(adapter, pairedServer(config, name));
     const result = await runAdapterProcess(
       adapter,
       ["check"],
       JSON.stringify({
         version: 1,
         action: "check",
+        remote: name,
         cwd: remote.worktree,
         sha: remote.syncedCommit,
         python: remote.python,
@@ -388,18 +400,21 @@ export async function previewRemotePythonIdentity(
   value: WorktreeConfig,
   adapter: AdapterIdentity,
   budget: ResourceBudget,
-  options: ResourceExchangeOptions,
+  options: ResourceExchangeOptions & { readonly remote?: string },
 ): Promise<RemotePythonCandidate> {
   const config = validateConfig(value);
   validateResourceBudget(budget);
-  const remote = primaryRemote(config);
+  const name = resolveRemoteName(config, options.remote);
+  if (name === undefined) throw new Error("remote is unconfigured");
+  const remote = config.remotes![name];
   if (!remote?.syncedCommit || !remote.python) throw new Error("remote Python or synchronization missing");
-  assertEnrolledAdapter(adapter, pairedServer(config));
+  assertEnrolledAdapter(adapter, pairedServer(config, name));
   const reply = await exchange(
     adapter,
     {
       version: 1,
       action: "identity",
+      remote: name,
       root: remote.worktree,
       sha: remote.syncedCommit,
       configDigest: configurationDigest(config),
@@ -408,7 +423,7 @@ export async function previewRemotePythonIdentity(
     { ...options, timeoutMs: Math.min(options.timeoutMs, budget.timeoutMs) },
   );
   const identity = assertPythonIdentity(reply.pythonIdentity, remote.python);
-  const candidate = { identity, configDigest: configurationDigest(config) };
+  const candidate = { identity, configDigest: configurationDigest(config), remoteName: name };
   pythonCandidates.set(candidate, candidateSignature(candidate));
   return candidate;
 }
@@ -453,14 +468,16 @@ export async function previewRemoteResources(
   trust: RemotePythonTrust | undefined,
   adapter: AdapterIdentity,
   budget: ResourceBudget,
-  options: { readonly signal?: AbortSignal; readonly commonCommit?: string },
+  options: { readonly signal?: AbortSignal; readonly commonCommit?: string; readonly remote?: string },
 ): Promise<RemoteResourcePlan> {
   assertWorktreePlatformCapability("remote-guarded-execution");
   validateResourceBudget(budget);
   const before = operationSnapshot(run, cwd);
   const config = before.config;
-  const remote = primaryRemote(config);
-  if (!remote?.syncedCommit) throw new Error("remote is not synchronized");
+  const name = resolveRemoteName(config, options.remote);
+  if (name === undefined) throw new Error("remote is unconfigured");
+  const remote = config.remotes![name];
+  if (!remote.syncedCommit) throw new Error("remote is not synchronized");
   assertPythonTrust(candidate, trust, config);
   const reading = await readRemoteDrift(
     run,
@@ -473,6 +490,7 @@ export async function previewRemoteResources(
       timeoutMs: budget.timeoutMs,
       ...(options.signal ? { signal: options.signal } : {}),
       assertCurrent: () => assertOperation(run, cwd, before.snapshot),
+      remote: name,
     },
   );
   const gate = gateAssessment(reading.assessment);
@@ -486,6 +504,7 @@ export async function previewRemoteResources(
     {
       version: 1,
       action: "preview",
+      remote: name,
       root: remote.worktree,
       sha: remote.syncedCommit,
       configDigest: configurationDigest(config),
@@ -497,6 +516,7 @@ export async function previewRemoteResources(
   assertCurrent();
   const plan: RemoteResourcePlan = {
     config,
+    remoteName: name,
     snapshot: before.snapshot,
     candidate,
     configDigest: configurationDigest(config),
@@ -524,13 +544,15 @@ export async function applyRemoteResources(
   resourcePlans.delete(plan);
   const config = assertOperation(run, cwd, plan.snapshot);
   if (configurationDigest(config) !== plan.configDigest) throw new Error("remote resource plan is stale");
-  const remote = primaryRemote(config);
-  if (!remote?.syncedCommit) throw new Error("remote is not synchronized");
+  const name = resolveRemoteName(config, plan.remoteName);
+  if (name !== plan.remoteName) throw new Error("remote resource plan remote changed");
+  const remote = config.remotes![name];
+  if (!remote.syncedCommit) throw new Error("remote is not synchronized");
   const assertCurrent = () => assertOperation(run, cwd, plan.snapshot);
   let reply: Record<string, unknown>;
   try {
     const reading = await readRemoteDrift(run, cwd, config, { sha: remote.syncedCommit, commonCommit: rootCommit(run, cwd) }, adapter, {
-      cwd, timeoutMs: budget.timeoutMs, ...(options.signal ? { signal: options.signal } : {}), assertCurrent,
+      cwd, timeoutMs: budget.timeoutMs, ...(options.signal ? { signal: options.signal } : {}), assertCurrent, remote: name,
     });
     const gate = gateAssessment(reading.assessment);
     if (gate.state !== "ready") throw new Error(`${gate.state}: ${describeDrift(reading.assessment)}`);
@@ -539,6 +561,7 @@ export async function applyRemoteResources(
       {
         version: 1,
         action: "apply",
+        remote: name,
         root: remote.worktree,
         sha: remote.syncedCommit,
         configDigest: plan.configDigest,
@@ -559,7 +582,11 @@ export async function applyRemoteResources(
   }
   const applied = report(reply);
   if (!plan.candidate) return { report: applied };
-  const verification: RemoteResourceVerification = { configDigest: plan.configDigest, python: plan.candidate.identity };
+  const verification: RemoteResourceVerification = {
+    configDigest: plan.configDigest,
+    python: plan.candidate.identity,
+    remoteName: name,
+  };
   verifications.set(verification, verification);
   return { report: applied, verification };
 }
@@ -579,7 +606,9 @@ function resultItemsByAction(value: unknown, action: RemoteResourceItem["action"
 /** A verification token is only usable for the configuration and interpreter it was issued for. */
 export function assertRemoteVerification(verification: RemoteResourceVerification, value: WorktreeConfig): void {
   const expected = verifications.get(verification);
-  if (!expected || expected.configDigest !== configurationDigest(validateConfig(value))) {
+  const config = validateConfig(value);
+  const name = resolveRemoteName(config, verification.remoteName);
+  if (!expected || name !== verification.remoteName || expected.configDigest !== configurationDigest(config)) {
     throw new Error("remote resources not verified for this configuration");
   }
 }

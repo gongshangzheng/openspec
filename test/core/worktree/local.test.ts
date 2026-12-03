@@ -37,12 +37,20 @@ import { removeCurrentWorktree } from '../../../src/core/worktree/local/current-
 import { confirmPython, verifyPython } from '../../../src/core/worktree/local/python-trust.js';
 import { assertNoExternalProcesses } from '../../../src/core/worktree/local/process-scan.js';
 import { applyLocalRemoval, previewLocalRemoval } from '../../../src/core/worktree/local/remove.js';
+import { decideWorktreePlatformCapability } from '../../../src/core/worktree/platform-capability.js';
 import { runLocalCommand } from '../../../src/core/worktree/platform/launch.js';
 import { listCheckouts } from '../../../src/core/worktree/repository/checkouts.js';
 import { inspectWorktrees } from '../../../src/core/worktree/repository/targets.js';
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+}
+
+const localRemovalSupported = decideWorktreePlatformCapability('local-removal').supported;
+
+function normalizedTestPath(value: string): string {
+  const resolved = path.resolve(value);
+  return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
 }
 
 describe('worktree local lifecycle', () => {
@@ -117,6 +125,10 @@ describe('worktree local lifecycle', () => {
     expect(existsSync(storeFile)).toBe(true);
     expect(readConfigSnapshot(created.root).config?.task).toBe('alpha-task');
 
+    if (!localRemovalSupported) {
+      expect(() => previewLocalRemoval(runLocalCommand, cfg)).toThrow(/local removal is unsupported/);
+      return;
+    }
     const removalPreview = previewLocalRemoval(runLocalCommand, cfg);
     expect(() => applyLocalRemoval(runLocalCommand, cfg, removalPreview, 'cancelled')).toThrow(/not confirmed/);
     applyLocalRemoval(runLocalCommand, cfg, removalPreview, 'approved');
@@ -173,8 +185,10 @@ describe('worktree local lifecycle', () => {
       ...globalConfigModule.DEFAULT_CONFIG,
       worktree: { root: globalRoot, repoRoots: { [main]: repoRoot } },
     });
-    expect(resolveWorktreeRoot(main)).toBe(repoRoot);
-    expect(resolveWorktreeRoot(main, explicitRoot)).toBe(explicitRoot);
+    expect(normalizedTestPath(resolveWorktreeRoot(main))).toBe(normalizedTestPath(repoRoot));
+    expect(normalizedTestPath(resolveWorktreeRoot(main, explicitRoot))).toBe(
+      normalizedTestPath(explicitRoot)
+    );
     const explicitPlan = planWorktreeCreate(
       runLocalCommand,
       mainDir,
@@ -182,19 +196,23 @@ describe('worktree local lifecycle', () => {
       undefined,
       { root: explicitRoot, task: 'root-explicit' }
     );
-    expect(explicitPlan.root).toBe(path.join(explicitRoot, path.basename(mainDir), 'feat-root-explicit'));
+    expect(normalizedTestPath(explicitPlan.root)).toBe(
+      normalizedTestPath(path.join(explicitRoot, path.basename(mainDir), 'feat-root-explicit'))
+    );
 
     vi.mocked(globalConfigModule.getGlobalConfig).mockReturnValue({
       ...globalConfigModule.DEFAULT_CONFIG,
       worktree: { root: globalRoot },
     });
-    expect(resolveWorktreeRoot(main)).toBe(globalRoot);
+    expect(normalizedTestPath(resolveWorktreeRoot(main))).toBe(normalizedTestPath(globalRoot));
 
     vi.mocked(globalConfigModule.getGlobalConfig).mockReturnValue({
       ...globalConfigModule.DEFAULT_CONFIG,
       worktree: {},
     });
-    expect(resolveWorktreeRoot(main)).toBe(path.join(homedir(), '.worktrees'));
+    expect(normalizedTestPath(resolveWorktreeRoot(main))).toBe(
+      normalizedTestPath(path.join(homedir(), '.worktrees'))
+    );
 
     const redirect = path.join(base, 'redirect-root');
     symlinkSync(mainDir, redirect, 'dir');
@@ -293,6 +311,16 @@ describe('worktree local lifecycle', () => {
     const wtA = createWorktree(runLocalCommand, mainDir, planA, 'approved');
     const planB = planWorktreeCreate(runLocalCommand, mainDir, branchForWorktreeName('batch-b'));
     const wtB = createWorktree(runLocalCommand, mainDir, planB, 'approved');
+
+    if (!localRemovalSupported) {
+      expect(() =>
+        previewBatchRemoval(runLocalCommand, mainDir, [
+          { target: wtA.branch, reason: 'cleanup a' },
+          { target: wtB.branch, reason: 'cleanup b' },
+        ])
+      ).toThrow(/local removal is unsupported/);
+      return;
+    }
 
     // Mark wtB dirty first -> batch preview catches blocker
     writeFileSync(path.join(wtB.root, 'dirty.txt'), 'uncommitted');

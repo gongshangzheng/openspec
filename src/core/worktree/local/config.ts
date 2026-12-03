@@ -417,10 +417,29 @@ export function validateConfig(value: unknown, localPlatform: NodeJS.Platform = 
   return config as unknown as WorktreeConfig;
 }
 
-/** The remote a caller means when it does not name one, or undefined when unpaired. */
-export function primaryRemoteName(config: WorktreeConfig): string | undefined {
-  if (!config.remotes) return undefined;
-  const names = Object.keys(config.remotes);
+/**
+ * Resolve an explicit or implicit remote name. An explicit name must exist;
+ * otherwise a configured default is used, or the only configured remote. A
+ * multi-remote configuration without a default refuses instead of guessing.
+ */
+export function resolveRemoteName(config: WorktreeConfig, requested?: string): string | undefined {
+  const remotes = config.remotes;
+  if (!remotes) {
+    if (requested !== undefined) {
+      throw new Error(`remote ${JSON.stringify(requested)} is not configured`);
+    }
+    return undefined;
+  }
+  const names = Object.keys(remotes);
+  if (requested !== undefined) {
+    const name = remoteName(requested, 'requested remote');
+    if (!Object.hasOwn(remotes, name)) {
+      throw new Error(
+        `remote ${JSON.stringify(name)} is not configured; available remotes: ${names.join(', ')}`,
+      );
+    }
+    return name;
+  }
   const name = config.defaultRemote ?? (names.length === 1 ? names[0] : undefined);
   if (!name) {
     throw new Error(`multiple remotes configured (${names.join(', ')}); select one explicitly`);
@@ -428,9 +447,14 @@ export function primaryRemoteName(config: WorktreeConfig): string | undefined {
   return name;
 }
 
-/** The remote a caller means when it does not name one, or undefined when unpaired. */
+/** Backwards-compatible name for callers that only need the previously implicit remote. */
+export function primaryRemoteName(config: WorktreeConfig): string | undefined {
+  return resolveRemoteName(config);
+}
+
+/** Backwards-compatible machine lookup for callers that only need the implicit remote. */
 export function primaryRemote(config: WorktreeConfig): RemoteMachine | undefined {
-  const name = primaryRemoteName(config);
+  const name = resolveRemoteName(config);
   return name === undefined ? undefined : config.remotes![name];
 }
 

@@ -1,7 +1,7 @@
 import { posix } from "node:path";
 import { deflateSync } from "node:zlib";
 import type { RunLocalCommand } from "../platform/contracts.js";
-import { primaryRemote, syncedConfigDigest, validateConfig, type WorktreeConfig } from "../local/config.js";
+import { resolveRemoteName, syncedConfigDigest, validateConfig, type WorktreeConfig } from "../local/config.js";
 import { readWorktreeIdentity } from "../repository/identity.js";
 import { runGit } from "../repository/git.js";
 import { resolveAdapterPath } from "./adapter.js";
@@ -23,10 +23,15 @@ import { assertEnrolledAdapter, verifyEnrollment, type RunSsh } from "./server-t
 import type { AdapterIdentity } from "./adapter.js";
 
 /** The pairing recorded by the last verified sync; `null` before any sync completed. */
-export function confirmedSyncBaseline(value: WorktreeConfig): ConfirmedSyncBaseline | null {
+export function confirmedSyncBaseline(
+  value: WorktreeConfig,
+  requestedRemote?: string,
+): ConfirmedSyncBaseline | null {
   const config = validateConfig(value);
-  const remote = primaryRemote(config);
-  if (!remote || remote.syncedCommit === null) return null;
+  const name = resolveRemoteName(config, requestedRemote);
+  if (name === undefined) return null;
+  const remote = config.remotes![name];
+  if (remote.syncedCommit === null) return null;
   return { commit: remote.syncedCommit, configDigest: remote.syncedConfigDigest ?? null };
 }
 
@@ -93,23 +98,27 @@ export function gateAssessment(assessment: DriftAssessment): BaselineGate {
  * capability set refuses instead of borrowing the earlier trust.
  */
 export function enrollmentGuard(
-  agentDir: string,
   value: WorktreeConfig,
-  options: { readonly run?: RunSsh } = {},
+  options: { readonly run?: RunSsh; readonly remote?: string } = {},
 ): () => void {
   const config = validateConfig(value);
-  const remote = primaryRemote(config);
-  if (!remote) throw new Error("remote is unconfigured");
+  const name = resolveRemoteName(config, options.remote);
+  if (name === undefined) throw new Error("remote is unconfigured");
+  const remote = config.remotes![name];
   const adapter = resolveAdapterPath(config);
   const root = posixParent(posixParent(remote.worktree));
   return () => {
-    verifyEnrollment(agentDir, remote.host, root, adapter, options);
+    verifyEnrollment(remote.host, root, adapter, options);
   };
 }
 
-export function pairedServer(value: WorktreeConfig): { alias: string; root: string } {
-  const remote = primaryRemote(value);
-  if (!remote) throw new Error("remote is unconfigured");
+export function pairedServer(
+  value: WorktreeConfig,
+  requestedRemote?: string,
+): { alias: string; root: string } {
+  const name = resolveRemoteName(value, requestedRemote);
+  if (name === undefined) throw new Error("remote is unconfigured");
+  const remote = value.remotes![name];
   const root = posix.dirname(posix.dirname(remote.worktree));
   if (!posix.isAbsolute(root) || root === "/") throw new Error("Invalid paired server root");
   return { alias: remote.host, root };
@@ -130,9 +139,10 @@ export function assessRemoteDrift(
   cwd: string,
   value: WorktreeConfig,
   remote: RemoteEvidence,
+  requestedRemote?: string,
 ): DriftAssessment {
   return classifyDrift({
-    baseline: confirmedSyncBaseline(value),
+    baseline: confirmedSyncBaseline(value, requestedRemote),
     local: localSyncState(run, cwd, value),
     remote,
   });
@@ -174,20 +184,22 @@ export async function readRemoteDrift(
     readonly requireTargetObject?: true;
   },
   adapter: AdapterIdentity,
-  options: ObserveGitOptions & { readonly assertServer?: () => void },
+  options: ObserveGitOptions & { readonly assertServer?: () => void; readonly remote?: string },
 ): Promise<RemoteReading> {
-  assertEnrolledAdapter(adapter, pairedServer(value));
+  assertEnrolledAdapter(adapter, pairedServer(value, options.remote));
   options.assertServer?.();
   // A confirmed pairing is always read with the residue policy: the remote may hold a
   // verified output link or cache residue that the incoming commit does not claim.
-  const proof = target.syncTree ?? (confirmedSyncBaseline(value) === null ? undefined : syncTreeProof(run, cwd, target.sha));
+  const proof =
+    target.syncTree ??
+    (confirmedSyncBaseline(value, options.remote) === null ? undefined : syncTreeProof(run, cwd, target.sha));
   const request = remoteStateRequest(value, {
     sha: target.sha,
     commonCommit: target.commonCommit,
     ...(proof ? { syncTree: proof } : {}),
     ...(target.requireTargetObject ? { requireTargetObject: true as const } : {}),
-  });
+  }, options.remote);
   const state = await observeRemoteState(adapter, request, options);
   options.assertServer?.();
-  return { state, assessment: assessRemoteDrift(run, cwd, value, trustedRemoteEvidence(state)) };
+  return { state, assessment: assessRemoteDrift(run, cwd, value, trustedRemoteEvidence(state), options.remote) };
 }

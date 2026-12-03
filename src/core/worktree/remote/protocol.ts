@@ -2,7 +2,7 @@ import * as nodePath from "node:path";
 import { adapterIdentity, type AdapterIdentity } from "./adapter.js";
 import { assertEnrolledAdapter } from "./server-trust.js";
 import { runAdapterProcess, type AdapterProcessOptions } from "./process.js";
-import { primaryRemote, validateConfig, syncedConfigDigest, type WorktreeConfig } from "../local/config.js";
+import { resolveRemoteName, validateConfig, syncedConfigDigest, type WorktreeConfig } from "../local/config.js";
 import { assertWorktreePlatformCapability } from "../platform-capability.js";
 
 export const STATUS_REASONS = [
@@ -35,7 +35,13 @@ const PROTOCOL_REQUEST_BYTES = 65_536;
 const FULL_SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
 const DIGEST = /^[a-f0-9]{64}$/u;
 const IDENTITY = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
+const SSH_ALIAS = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
 export type GitRequestAction = "observe" | "state" | "checkout" | "config-write" | "config-verify";
+
+/** Explicit routing context when the adapter does not run inside a Git worktree. */
+export interface TransportContext {
+  readonly host: string;
+}
 
 export interface GitStatusEntry {
   /** `null` marks an empty directory discovered outside Git's own status output. */
@@ -76,6 +82,10 @@ export interface GitObservation {
 export interface ObserveRequest {
   readonly version: 1;
   readonly action: "observe";
+  /** Configured remote name selected for this exchange, when one was named. */
+  readonly remote?: string;
+  /** Explicit host when no local shared store is available (temporary cleanup directory). */
+  readonly context?: TransportContext;
   readonly main: string;
   readonly target: string;
   readonly sha: string;
@@ -90,6 +100,10 @@ export interface ObserveRequest {
 export interface RemoteStateRequest {
   readonly version: 1;
   readonly action: "state";
+  /** Configured remote name selected for this exchange, when one was named. */
+  readonly remote?: string;
+  /** Explicit host when no local shared store is available (temporary cleanup directory). */
+  readonly context?: TransportContext;
   readonly main: string;
   readonly target: string;
   readonly sha: string;
@@ -110,7 +124,7 @@ export interface RemoteState {
 
 /** The configuration fields a remote checkout must share with the confirmed candidate. */
 export interface RemoteConfigIdentity {
-  readonly version: 1;
+  readonly version: 2;
   readonly repository: string;
   readonly task: string;
   readonly branch: string;
@@ -136,6 +150,10 @@ export type SyncTree = { readonly version: 1; readonly sha: string } & (
 export interface RemoteWriteRequest {
   readonly version: 1;
   readonly action: "checkout" | "config-write" | "config-verify";
+  /** Configured remote name selected for this exchange. */
+  readonly remote?: string;
+  /** Explicit host when no local shared store is available (temporary cleanup directory). */
+  readonly context?: TransportContext;
   readonly main: string;
   readonly target: string;
   readonly sha: string;
@@ -285,6 +303,13 @@ function inside(candidate: string, parent: string): boolean {
   return candidate === parent || candidate.startsWith(`${parent}/`);
 }
 
+function assertTransportContext(value: unknown): void {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("invalid transport context");
+  const context = value as Record<string, unknown>;
+  if (Object.keys(context).some(key => key !== "host")) throw new Error("invalid transport context");
+  if (typeof context.host !== "string" || !SSH_ALIAS.test(context.host)) throw new Error("invalid transport context");
+}
+
 /** Base64 request encoding shared by every `git-protocol-v1` action. */
 export function encodeGitRequest(request: object): string {
   return Buffer.from(JSON.stringify(request)).toString("base64");
@@ -318,6 +343,16 @@ function assertRequestIdentity(
     throw new Error("invalid Git observation protocol");
   }
   if (
+    record.remote !== undefined &&
+    (typeof record.remote !== "string" ||
+      record.remote.length === 0 ||
+      record.remote.length > 128 ||
+      /[\x00-\x1f\x7f/\\]/u.test(record.remote))
+  ) {
+    throw new Error("invalid remote name");
+  }
+  if (record.context !== undefined) assertTransportContext(record.context);
+  if (
     nodePath.posix.basename(record.target) !== record.task ||
     nodePath.posix.basename(nodePath.posix.dirname(record.target)) !== record.repository
   ) {
@@ -334,6 +369,8 @@ export function validateObserveRequest(request: ObserveRequest): void {
   assertRequestIdentity(record, "observe", [
     "version",
     "action",
+    "remote",
+    "context",
     "main",
     "target",
     "sha",
@@ -361,6 +398,8 @@ export function validateRemoteStateRequest(request: RemoteStateRequest): void {
   assertRequestIdentity(record, "state", [
     "version",
     "action",
+    "remote",
+    "context",
     "main",
     "target",
     "sha",
@@ -406,6 +445,8 @@ export function validateSyncRequest(request: RemoteWriteRequest): void {
   const allowed = [
     "version",
     "action",
+    "remote",
+    "context",
     "main",
     "target",
     "sha",
@@ -442,7 +483,8 @@ export function validateSyncRequest(request: RemoteWriteRequest): void {
       throw new Error("invalid Git sync protocol");
     }
     const config = validateConfig(candidate);
-    const remote = primaryRemote(config);
+    const name = resolveRemoteName(config, request.remote);
+    const remote = name === undefined ? undefined : config.remotes![name];
     if (
       !remote ||
       remote.syncedCommit !== request.sha ||
@@ -467,7 +509,7 @@ export function validateSyncRequest(request: RemoteWriteRequest): void {
     }
     const remote = expected.remote as Record<string, unknown>;
     if (
-      expected.version !== 1 ||
+      expected.version !== 2 ||
       Object.keys(remote).sort().join(",") !== "gitRemote,host,mainCheckout,mainPython,python,syncedCommit,worktree" ||
       expected.repository !== request.repository ||
       expected.task !== request.task ||
@@ -491,13 +533,21 @@ export function validateSyncRequest(request: RemoteWriteRequest): void {
 
 
 /** Derive a read-only observation request from the accepted configuration; never from raw caller paths. */
-export function observationRequest(value: WorktreeConfig, target: ObservationTarget): ObserveRequest {
+export function observationRequest(
+  value: WorktreeConfig,
+  target: ObservationTarget,
+  requestedRemote?: string,
+  context?: TransportContext,
+): ObserveRequest {
   const config = validateConfig(value);
-  const remote = primaryRemote(config);
-  if (!remote) throw new Error("remote is unconfigured");
+  const name = resolveRemoteName(config, requestedRemote);
+  if (name === undefined) throw new Error("remote is unconfigured");
+  const remote = config.remotes![name];
   const request: ObserveRequest = {
     version: 1,
     action: "observe",
+    remote: name,
+    ...(context ? { context } : {}),
     main: remote.mainCheckout,
     target: remote.worktree,
     sha: target.sha,
@@ -520,13 +570,18 @@ export function remoteStateRequest(
     readonly syncTree?: SyncTree;
     readonly requireTargetObject?: true;
   },
+  requestedRemote?: string,
+  context?: TransportContext,
 ): RemoteStateRequest {
   const config = validateConfig(value);
-  const remote = primaryRemote(config);
-  if (!remote) throw new Error("remote is unconfigured");
+  const name = resolveRemoteName(config, requestedRemote);
+  if (name === undefined) throw new Error("remote is unconfigured");
+  const remote = config.remotes![name];
   const request: RemoteStateRequest = {
     version: 1,
     action: "state",
+    remote: name,
+    ...(context ? { context } : {}),
     main: remote.mainCheckout,
     target: remote.worktree,
     sha: target.sha,

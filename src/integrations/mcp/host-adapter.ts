@@ -321,8 +321,39 @@ function getAntigravityPluginPaths(projectPath: string) {
     pluginDir,
     pluginJsonPath: path.join(pluginDir, 'plugin.json'),
     mcpConfigPath: path.join(pluginDir, 'mcp_config.json'),
+    hooksPath: path.join(pluginDir, 'hooks.json'),
+    rulesDir: path.join(pluginDir, 'rules'),
+    rulesPath: path.join(pluginDir, 'rules', 'AGENTS.md'),
     markerPath: path.join(pluginDir, ANTIGRAVITY_MANAGED_MARKER),
   };
+}
+
+function antigravityHooksContent(): string {
+  return `${JSON.stringify(
+    {
+      hooks: {
+        PreToolUse: [
+          {
+            matcher: 'run_command|mcp_agy-fast_fast_run_checks',
+            hooks: [{ type: 'command', command: 'openspec worktree guard-hook' }],
+          },
+        ],
+      },
+    },
+    null,
+    2,
+  )}\n`;
+}
+
+function antigravityRulesContent(): string {
+  return [
+    '# OpenSpec worktree policy',
+    '',
+    'Use `openspec_worktree_add` or `openspec worktree add` to create Git worktrees.',
+    '',
+    'Do not run bare `git worktree add`; the PreToolUse guard denies it because it bypasses worktree root, change binding, and remote pairing.',
+    '',
+  ].join('\n');
 }
 
 async function syncAntigravityMcp(context: HostAdapterSyncContext): Promise<string[]> {
@@ -342,6 +373,8 @@ async function syncAntigravityMcp(context: HostAdapterSyncContext): Promise<stri
         2
       )}\n`,
     ],
+    [paths.hooksPath, antigravityHooksContent()],
+    [paths.rulesPath, antigravityRulesContent()],
     [paths.markerPath, ANTIGRAVITY_MANAGED_MARKER_CONTENT],
   ];
 
@@ -363,13 +396,25 @@ async function removeAntigravityMcp(context: HostAdapterSyncContext): Promise<st
   }
 
   const touched: string[] = [];
-  for (const filePath of [paths.pluginJsonPath, paths.mcpConfigPath, paths.markerPath]) {
+  for (const filePath of [
+    paths.pluginJsonPath,
+    paths.mcpConfigPath,
+    paths.hooksPath,
+    paths.rulesPath,
+    paths.markerPath,
+  ]) {
     if (context.view.exists(filePath)) {
       await context.ops.removeFile(filePath, 'antigravity');
       touched.push(filePath);
     }
   }
 
+  if (
+    context.view.isDirectory(paths.rulesDir) &&
+    (context.view.listDirectory?.(paths.rulesDir) ?? []).length === 0
+  ) {
+    await context.ops.removeEmptyDirectory(paths.rulesDir);
+  }
   if (
     context.view.isDirectory(paths.pluginDir) &&
     (context.view.listDirectory?.(paths.pluginDir) ?? []).length === 0
@@ -398,6 +443,8 @@ export const mcpHostAdapter: HostAdapterDefinition = {
     '.codex/config.toml',
     '.agents/plugins/openspec/plugin.json',
     '.agents/plugins/openspec/mcp_config.json',
+    '.agents/plugins/openspec/hooks.json',
+    '.agents/plugins/openspec/rules/AGENTS.md',
     '.agents/plugins/openspec/.openspec-managed',
   ],
   async sync(context) {

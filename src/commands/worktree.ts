@@ -1,4 +1,3 @@
-import { homedir } from 'node:os';
 import path from 'node:path';
 import {
   applyBatchRemoval,
@@ -7,16 +6,21 @@ import {
   applyUnmanagedCheckoutRemoval,
   branchForWorktreeName,
   buildArchiveCloseoutReminder,
+  buildDispatchHint,
+  buildHandoffBundle,
   buildPreflight,
+  commonDirectory,
   createJointAgentObserver,
   createOrcaHandoff,
   createPairingChecks,
   createWorktree,
+  evaluateGuardHook,
   finishCheckoutBranch,
   formatWorktreeList,
   formatOriginSyncHints,
   initialWorktreeConfig,
   inspectWorktrees,
+  orcaHandoffSupport,
   planWorktreeCreate,
   previewBatchRemoval,
   previewCheckoutRemoval,
@@ -30,6 +34,8 @@ import {
   runtimeActions,
   saveConfig,
   selectWorktreeTarget,
+  currentRoot,
+  LeaseStore,
   validateRuntimeInput,
   type PairedRemovalPlan,
   type RuntimeParams,
@@ -68,25 +74,37 @@ export interface WorktreeRemoveBatchOptions extends WorktreeCliOptions {
 export interface WorktreePairingCheckOptions extends WorktreeCliOptions {
   readonly all?: boolean;
   readonly probe?: boolean;
+  readonly remote?: string;
 }
 
 export interface WorktreeSwitchOptions extends WorktreeCliOptions {
   readonly handoff?: boolean;
   readonly summary?: string;
+  readonly format?: string;
+}
+
+export interface WorktreeLeaseOptions extends WorktreeCliOptions {
+  readonly sessionId?: string;
+  readonly agent?: string;
+  readonly host?: string;
+  readonly pid?: string;
+  readonly mode?: string;
+  readonly change?: string;
+  readonly worktree?: string;
+  readonly ttlMs?: string;
+  readonly singleWriter?: boolean;
 }
 
 export interface WorktreeRuntimeOptions extends WorktreeCliOptions {
   readonly target?: string;
   readonly params?: string;
+  readonly remote?: string;
+  readonly all?: boolean;
 }
 
 export interface WorktreeWorkspaceOptions extends WorktreeCliOptions {
   readonly intent?: 'continuing' | 'independent';
   readonly selfAddress?: string;
-}
-
-function defaultAgentDir(): string {
-  return path.join(homedir(), '.local', 'share', 'openspec', 'worktree');
 }
 
 function isConfirmed(options: WorktreeCliOptions): boolean {
@@ -117,11 +135,12 @@ export async function worktreeAddCommand(name: string, options: WorktreeAddOptio
     ...(options.preset !== undefined ? { preset: options.preset } : {}),
   };
   const plan = planWorktreeCreate(runLocalCommand, cwd, branch, options.startPoint, request);
+  const previewDispatchHint = buildDispatchHint(process.env, plan.root);
   if (options.preview) {
     emitOutput(
       options.json,
-      { preview: true, plan },
-      `Preview: create ${branch} at ${plan.root} from ${plan.source} (${plan.startCommit.slice(0, 12)}).`
+      { preview: true, plan, dispatchHint: previewDispatchHint },
+      `Preview: create ${branch} at ${plan.root} from ${plan.source} (${plan.startCommit.slice(0, 12)}). ${previewDispatchHint.text}`
     );
     return;
   }
@@ -134,10 +153,11 @@ export async function worktreeAddCommand(name: string, options: WorktreeAddOptio
   const config = initialWorktreeConfig(runLocalCommand, plan, request);
   const preview = previewConfig(runLocalCommand, created.root, config);
   saveConfig(runLocalCommand, created.root, preview, 'approved');
+  const dispatchHint = buildDispatchHint(process.env, created.root);
   emitOutput(
     options.json,
-    { preview: false, created, config: preview.config },
-    `Created ${created.branch} at ${created.root} (${created.startCommit.slice(0, 12)}); configuration saved.`
+    { preview: false, created, config: preview.config, dispatchHint },
+    `Created ${created.branch} at ${created.root} (${created.startCommit.slice(0, 12)}); configuration saved. ${dispatchHint.text}`
   );
 }
 
@@ -291,14 +311,16 @@ export async function worktreePairingCheckCommand(
   options: WorktreePairingCheckOptions
 ): Promise<void> {
   const cwd = process.cwd();
-  const agentDir = defaultAgentDir();
-  const checks = createPairingChecks(runLocalCommand, () => agentDir);
+  const checks = createPairingChecks(runLocalCommand);
 
   if (options.probe) {
     if (!isConfirmed(options)) {
       throw new Error('Probing remote pairing requires --yes to confirm SSH observation.');
     }
-    const selection = target ? { target } : { all: true as const };
+    const selection = {
+      ...(target ? { target } : { all: true as const }),
+      ...(options.remote === undefined ? {} : { remote: options.remote }),
+    };
     const plan = checks.preview(cwd, selection);
     const results = await checks.apply(plan, 'approved', () => {});
     emitOutput(
@@ -309,7 +331,7 @@ export async function worktreePairingCheckCommand(
     return;
   }
 
-  let rows = checks.list(cwd);
+  let rows = checks.list(cwd, options.remote);
   if (target) {
     const resolved = selectWorktreeTarget(runLocalCommand, cwd, target);
     rows = rows.filter((row) => row.path === resolved.path);
@@ -324,7 +346,10 @@ export async function worktreePairingCheckCommand(
 export async function worktreeSwitchCommand(target: string, options: WorktreeSwitchOptions): Promise<void> {
   const cwd = process.cwd();
   const selected = selectWorktreeTarget(runLocalCommand, cwd, target);
-  if (!options.handoff) {
+  if (options.format !== undefined && options.format !== 'bundle' && options.format !== 'orca') {
+    throw new Error('--format must be "bundle" or "orca"');
+  }
+  if (!options.handoff && options.format === undefined) {
     emitOutput(
       options.json,
       { switched: false, target: selected, note: 'Change directory in your shell to switch active cwd.' },
@@ -332,10 +357,35 @@ export async function worktreeSwitchCommand(target: string, options: WorktreeSwi
     );
     return;
   }
+  const summary = options.summary ?? `Continue task in ${selected.record.branch ?? selected.path}`;
+  const format = options.format ?? 'orca';
+  const dispatchHint = buildDispatchHint(process.env, selected.path);
+  if (format === 'bundle') {
+    const bundle = buildHandoffBundle(runLocalCommand, cwd, selected, summary);
+    emitOutput(
+      options.json,
+      { format: 'bundle', supported: true, recommendedDispatcher: dispatchHint.recommendedDispatcher, dispatchHint, bundle },
+      `${bundle.prompt}\n\n${dispatchHint.text}`,
+    );
+    return;
+  }
+  const support = orcaHandoffSupport();
+  if (!support.supported) {
+    emitOutput(
+      options.json,
+      { format: 'orca', supported: false, diagnostic: support.diagnostic, recommendedDispatcher: dispatchHint.recommendedDispatcher, dispatchHint },
+      `Orca handoff unsupported: ${support.diagnostic} ${dispatchHint.text}`,
+    );
+    return;
+  }
   const handoff = createOrcaHandoff(runLocalCommand);
-  const plan = handoff.plan(cwd, selected, options.summary ?? `Continue task in ${selected.record.branch ?? selected.path}`);
+  const plan = handoff.plan(cwd, selected, summary);
   if (options.preview) {
-    emitOutput(options.json, { preview: true, plan }, `Preview: Orca handoff to ${selected.path}.`);
+    emitOutput(
+      options.json,
+      { format: 'orca', supported: true, preview: true, recommendedDispatcher: dispatchHint.recommendedDispatcher, dispatchHint, plan },
+      `Preview: Orca handoff to ${selected.path}. ${dispatchHint.text}`,
+    );
     return;
   }
   if (!isConfirmed(options)) {
@@ -344,14 +394,142 @@ export async function worktreeSwitchCommand(target: string, options: WorktreeSwi
   const receipt = handoff.start(cwd, plan, 'approved');
   emitOutput(
     options.json,
-    { preview: false, receipt },
-    `Started Orca handoff chat ${receipt.sessionId} for ${selected.path}.`
+    { format: 'orca', supported: true, preview: false, recommendedDispatcher: dispatchHint.recommendedDispatcher, dispatchHint, receipt },
+    `Started Orca handoff chat ${receipt.sessionId} for ${selected.path}. ${dispatchHint.text}`,
   );
+}
+
+const LEASE_OPERATIONS = new Set(['acquire', 'heartbeat', 'release', 'list', 'prune']);
+
+function requiredLeaseOption(value: string | undefined, name: string): string {
+  if (value === undefined || !value.trim()) throw new Error(`worktree lease requires ${name}.`);
+  return value.trim();
+}
+
+function leaseTtl(value: string | undefined): number | undefined {
+  if (value === undefined) return undefined;
+  if (!/^[1-9][0-9]*$/u.test(value) || !Number.isSafeInteger(Number(value))) {
+    throw new Error('--ttl-ms must be a positive integer.');
+  }
+  return Number(value);
+}
+
+function leasePid(value: string | undefined): number | undefined {
+  if (value === undefined) return undefined;
+  const pid = Number(value);
+  if (!/^[1-9][0-9]*$/u.test(value) || !Number.isSafeInteger(pid) || pid > 2_147_483_647) {
+    throw new Error('--pid must be a positive process id.');
+  }
+  return pid;
+}
+
+export async function worktreeLeaseCommand(op: string, options: WorktreeLeaseOptions): Promise<void> {
+  if (!LEASE_OPERATIONS.has(op)) {
+    throw new Error(`Unknown worktree lease operation: ${op}. Use acquire, heartbeat, release, list, or prune.`);
+  }
+  const cwd = process.cwd();
+  const root = currentRoot(runLocalCommand, cwd);
+  const store = new LeaseStore(commonDirectory(runLocalCommand, root));
+
+  if (op === 'acquire') {
+    const sessionId = requiredLeaseOption(options.sessionId, '--session-id');
+    const agent = requiredLeaseOption(options.agent, '--agent');
+    const mode = options.mode ?? 'write';
+    if (mode !== 'read' && mode !== 'write') throw new Error('--mode must be "read" or "write".');
+    const worktree = options.worktree === undefined ? root : path.resolve(cwd, options.worktree);
+    const change = options.change ?? readConfigSnapshot(root).config?.change ?? '';
+    const result = store.acquire({
+      sessionId,
+      ...(options.host === undefined ? {} : { host: options.host }),
+      ...(options.pid === undefined ? {} : { pid: leasePid(options.pid) }),
+      agent,
+      worktree,
+      change,
+      mode,
+      ttlMs: leaseTtl(options.ttlMs),
+      singleWriter: options.singleWriter !== false,
+    });
+    if (result.acquired) {
+      emitOutput(
+        options.json,
+        result,
+        `Acquired ${result.lease.mode} lease ${result.lease.sessionId} on ${result.lease.worktree} until ${result.lease.expiresAt}.`,
+      );
+      return;
+    }
+    emitOutput(
+      options.json,
+      result,
+      `Lease conflict: ${result.conflict.agent} (${result.conflict.sessionId}) holds a write lease on ${result.conflict.worktree}. ${result.conflict.dispatchHint.text}`,
+    );
+    process.exitCode = 1;
+    return;
+  }
+
+  if (op === 'heartbeat') {
+    const sessionId = requiredLeaseOption(options.sessionId, '--session-id');
+    const lease = store.heartbeat({ sessionId, ttlMs: leaseTtl(options.ttlMs) });
+    emitOutput(options.json, { lease }, `Lease ${lease.sessionId} heartbeat until ${lease.expiresAt}.`);
+    return;
+  }
+
+  if (op === 'release') {
+    const sessionId = requiredLeaseOption(options.sessionId, '--session-id');
+    const released = store.release(sessionId);
+    emitOutput(options.json, { released, sessionId }, released ? `Released lease ${sessionId}.` : `Lease ${sessionId} was not found.`);
+    if (!released) process.exitCode = 1;
+    return;
+  }
+
+  if (op === 'list') {
+    const leases = store.list();
+    emitOutput(
+      options.json,
+      { leases },
+      leases.length
+        ? leases.map((entry) =>
+          `${entry.lease.sessionId} ${entry.lease.mode} ${entry.lease.worktree}${entry.stale ? ` stale (${entry.staleReason})` : ''}`
+        ).join('\n')
+        : 'No worktree leases.',
+    );
+    return;
+  }
+
+  const pruned = store.prune();
+  emitOutput(
+    options.json,
+    { pruned },
+    pruned.length ? `Pruned ${pruned.length} stale lease(s).` : 'No stale worktree leases.',
+  );
+}
+
+async function readStdinText(): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of process.stdin) {
+    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+/**
+ * Antigravity PreToolUse hook. The result is always JSON; non-target commands
+ * pass through as `{}` and are left to the host's native permission flow.
+ */
+export async function worktreeGuardHookCommand(): Promise<void> {
+  const raw = await readStdinText();
+  let input: unknown = {};
+  if (raw.trim()) {
+    try {
+      input = JSON.parse(raw);
+    } catch {
+      input = {};
+    }
+  }
+  process.stdout.write(`${JSON.stringify(evaluateGuardHook(input))}\n`);
 }
 
 export async function worktreeRuntimeCommand(action: string, options: WorktreeRuntimeOptions): Promise<void> {
   const cwd = process.cwd();
-  const agentDir = defaultAgentDir();
   let extraParams: Record<string, unknown> = {};
   if (options.params !== undefined) {
     const parsed: unknown = JSON.parse(options.params);
@@ -364,6 +542,8 @@ export async function worktreeRuntimeCommand(action: string, options: WorktreeRu
     ...extraParams,
     action,
     ...(options.preview ? { previewOnly: true } : {}),
+    ...(options.remote === undefined ? {} : { remote: options.remote }),
+    ...(options.all ? { all: true } : {}),
   };
   if (!runtimeActions.includes(action as RuntimeParams['action'])) {
     throw new Error(`Unknown runtime action "${action}". Expected one of: ${runtimeActions.join(', ')}`);
@@ -375,7 +555,6 @@ export async function worktreeRuntimeCommand(action: string, options: WorktreeRu
   const result = await runRuntimeAction(
     {
       run: runLocalCommand,
-      agentDir,
       confirm: async () => (confirmed ? 'approved' : 'cancelled'),
       assertCurrent: () => {},
       observeAgents: (obsCwd, selfAddress) => observer.observe(obsCwd, selfAddress),

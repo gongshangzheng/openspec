@@ -14,7 +14,7 @@ declare const savedCloseoutBrand: unique symbol;
 export type SavedCloseout = { readonly [savedCloseoutBrand]: true };
 
 /** What could be verified about the separately approved remote cleanup. */
-export type RemoteDisposition = "removed" | "unknown" | "not-started";
+export type RemoteDisposition = "removed" | "retained" | "unknown" | "not-started";
 
 export interface CloseoutEvidencePreview {
   readonly snapshot: CloseoutSnapshot;
@@ -28,9 +28,10 @@ interface SavedRecord {
   readonly snapshot: CloseoutSnapshot;
   readonly recordPath: string;
   /** SHA-256 of the exact bytes written and read back. */
-  readonly digest: string;
+  digest: string;
   readonly parentIdentity: string;
   readonly fileIdentity: string;
+  readonly dispositions: Map<string, RemoteDisposition>;
 }
 
 const previews = new WeakMap<CloseoutEvidencePreview, string>();
@@ -62,6 +63,9 @@ function line(label: string, value: unknown): string {
 
 function markdown(snapshot: CloseoutSnapshot, remoteAction: "retain" | "remove"): string {
   const report = snapshot.report;
+  const dispositions = Object.fromEntries(
+    Object.keys(report.remotes).map(name => [name, "pending"]),
+  );
   return [
     "# Paired worktree closeout evidence",
     "",
@@ -75,8 +79,11 @@ function markdown(snapshot: CloseoutSnapshot, remoteAction: "retain" | "remove")
     "## Local observation",
     line("Local", report.local),
     "",
-    "## Remote declaration and observation",
-    line("Remote", report.remote),
+    "## Remote declarations and dispositions",
+    line("Remote summary", report.remote),
+    line("Remotes", report.remotes),
+    ...Object.entries(report.remotes).map(([name, entry]) => line(`Remote ${name}`, entry)),
+    line("Remote dispositions", dispositions),
     "",
     "## Resources to preserve (declared paths; ownership not inferred)",
     line("Resources", report.resources),
@@ -203,6 +210,9 @@ export function saveCloseoutEvidence(
       digest: sha256(preview.markdown),
       parentIdentity: preview.parentIdentity,
       fileIdentity,
+      dispositions: new Map(
+        Object.keys(preview.snapshot.report.remotes).map(name => [name, "not-started" as const]),
+      ),
     });
     return saved;
   } catch (error) {
@@ -221,31 +231,76 @@ export function saveCloseoutEvidence(
  */
 export function appendRemoteDisposition(
   saved: SavedCloseout,
+  remoteName: string,
   disposition: RemoteDisposition,
   phase: "after-local" | "remote-first" = "after-local",
 ): void {
   assertWorktreePlatformCapability("local-removal");
   const record = savedRecords.get(saved);
   if (!record) throw new Error("closeout record not available");
+  if (!Object.hasOwn(record.snapshot.report.remotes, remoteName)) {
+    throw new Error(`unknown paired remote: ${remoteName}`);
+  }
+  const current = record.dispositions.get(remoteName);
+  if (current === "removed" || current === "retained") {
+    throw new Error(`paired remote ${remoteName} already recorded as ${current}`);
+  }
   if (recordLocation(record.snapshot, record.recordPath, false) !== record.parentIdentity) throw new Error("closeout evidence parent changed");
   const fd = openSync(
     record.recordPath,
     constants.O_RDWR | constants.O_APPEND | constants.O_NOFOLLOW | constants.O_NONBLOCK,
   );
+  let previous: string;
   try {
     const stat = fstatSync(fd, { bigint: true });
-    if (!stat.isFile() || stat.nlink !== 1n || identity(stat) !== record.fileIdentity || sha256(readFileSync(fd, "utf8")) !== record.digest) {
+    previous = readFileSync(fd, "utf8");
+    if (!stat.isFile() || stat.nlink !== 1n || identity(stat) !== record.fileIdentity || sha256(previous) !== record.digest) {
       throw new Error("closeout evidence changed; not appending");
     }
     writeFileSync(
       fd,
       `\n## ${phase === "remote-first" ? "Remote cleanup result" : "Remote cleanup after local removal"}\n` +
-        `${new Date().toISOString()} — ${disposition}. ` +
-        "Remote delivery and service state were not verified.\n",
+        `${line("Remote", remoteName)}\n` +
+        `${line("Disposition", disposition)}\n` +
+        `${line("Recorded at", new Date().toISOString())}\n`,
     );
   } finally {
     closeSync(fd);
   }
+  const updated = readFileSync(record.recordPath, "utf8");
+  if (updated === previous || sha256(updated) === record.digest) {
+    throw new Error("closeout evidence disposition was not appended");
+  }
+  record.digest = sha256(updated);
+  record.dispositions.set(remoteName, disposition);
+}
+
+/** Refuse local paired removal until every configured remote has a final disposition. */
+export function assertRemoteDispositionsComplete(saved: SavedCloseout, value: WorktreeConfig): void {
+  const record = savedRecords.get(saved);
+  if (!record) throw new Error("closeout record not available");
+  const config = validateConfig(value);
+  if (serializeConfig(record.snapshot.config) !== serializeConfig(config)) {
+    throw new Error("closeout record does not match the current configuration");
+  }
+  const names = Object.keys(config.remotes ?? {}).sort();
+  const unhandled = names.filter(name => {
+    const disposition = record.dispositions.get(name);
+    return disposition !== "removed" && disposition !== "retained";
+  });
+  if (unhandled.length > 0) {
+    throw new Error(`unhandled paired remotes: ${unhandled.join(", ")}`);
+  }
+}
+
+/** The final per-remote dispositions recorded in this saved closeout. */
+export function savedRemoteDispositions(
+  saved: SavedCloseout,
+  value: WorktreeConfig,
+): Readonly<Record<string, RemoteDisposition>> {
+  assertRemoteDispositionsComplete(saved, value);
+  const record = savedRecords.get(saved)!;
+  return Object.fromEntries(Object.keys(value.remotes ?? {}).sort().map(name => [name, record.dispositions.get(name)!]));
 }
 
 /**

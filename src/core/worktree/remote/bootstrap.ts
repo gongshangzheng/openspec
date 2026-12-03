@@ -6,7 +6,7 @@
  * `state` answers with the observation and the configuration digest read on the same
  * connection; `checkout`, `config-write` and `config-verify` are the only writes.
  */
-export const SSH_GIT_BOOTSTRAP: string = String.raw`import os,sys,json,base64,subprocess,re,hashlib,uuid,stat,zlib,bisect
+export const SSH_GIT_BOOTSTRAP: string = String.raw`import os,sys,json,base64,subprocess,re,hashlib,uuid,stat,zlib,bisect,copy
 from contextlib import ExitStack
 r=json.loads(base64.b64decode(sys.stdin.readline(),validate=True))
 if r.get('version')!=1 or r.get('action') not in ('observe','state','checkout','config-write','config-verify'): raise ValueError('invalid protocol')
@@ -35,24 +35,115 @@ def target_tree(proof):
  paths=raw.split(b'\0')[:-1]
  if any(any(part in (b'',b'.',b'..') for part in p.split(b'/')) for p in paths) or len(paths)!=len(set(paths)): raise ValueError('invalid sync tree paths')
  return sorted(paths)
-def residue_config():
- fn=os.path.join(target,'.worktree.json')
- if os.path.islink(fn) or not os.path.isfile(fn): raise ValueError('remote configuration unavailable for residue policy')
- with open(fn,encoding='utf-8') as f: old=json.load(f)
- if not isinstance(old,dict) or not isinstance(old.get('paths'),list) or not isinstance(old.get('remote'),dict) or not isinstance(old.get('task'),str): raise ValueError('invalid remote configuration for residue policy')
- if old['remote'].get('worktree')!=target or old['remote'].get('mainCheckout')!=main or old.get('repository')!=r.get('repository') or old.get('task')!=r.get('task'): raise ValueError('remote configuration identity mismatch')
+def store_file(common): return os.path.join(common,'openspec','worktrees',hashlib.sha256(target.encode('utf-8')).hexdigest()+'.json')
+def normalize_config(value,clear):
+ out=copy.deepcopy(value)
+ remotes=out.get('remotes')
+ if isinstance(remotes,dict):
+  for machine in remotes.values():
+   if isinstance(machine,dict):
+    machine.pop('lastPairingCheck',None)
+    if clear: machine['syncedConfigDigest']=None
+ return out
+def serial_config(value,clear): return json.dumps(normalize_config(value,clear),ensure_ascii=False,sort_keys=True,separators=(',',':')).encode('utf-8')
+def config_digest(value,clear): return hashlib.sha256(serial_config(value,clear)).hexdigest()
+def remote_name(config,requested):
+ remotes=config.get('remotes')
+ if not isinstance(remotes,dict) or not remotes: raise ValueError('remote configuration has no remotes')
+ if requested is not None:
+  if not isinstance(requested,str) or requested not in remotes: raise ValueError('unknown remote name')
+  return requested
+ default=config.get('defaultRemote')
+ if default is not None:
+  if not isinstance(default,str) or default not in remotes: raise ValueError('invalid default remote')
+  return default
+ if len(remotes)==1: return next(iter(remotes))
+ raise ValueError('multiple remotes require an explicit remote')
+def effective_binding(rule,name):
+ overrides=rule.get('remotes') if isinstance(rule.get('remotes'),dict) else {}
+ return overrides.get(name) or rule.get('remote')
+def validate_config(config,requested):
+ def text(value): return isinstance(value,str) and value!='' and re.search(r'[\x00-\x1f\x7f]',value) is None
+ def abs_path(value): return isinstance(value,str) and os.path.isabs(value) and re.search(r'[\x00-\x1f\x7f]',value) is None
+ def identifier(value): return isinstance(value,str) and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*',value) is not None
+ if not isinstance(config,dict) or set(config)-{'version','revision','repository','task','branch','change','local','remotes','defaultRemote','paths','checks','status'}: raise ValueError('remote configuration schema mismatch')
+ if config.get('version')!=2 or type(config.get('revision')) is not int or not 1<=config['revision']<=9007199254740991: raise ValueError('invalid remote configuration schema')
+ if not identifier(config.get('repository')) or not identifier(config.get('task')) or not text(config.get('branch')) or ('change' in config and not text(config['change'])): raise ValueError('invalid remote identity')
+ local=config.get('local')
+ if not isinstance(local,dict) or set(local)!={'worktree','mainCheckout','mainPython','python'}: raise ValueError('invalid remote local machine')
+ if not abs_path(local.get('worktree')) or not abs_path(local.get('mainCheckout')) or (local.get('mainPython') is not None and not abs_path(local['mainPython'])) or (local.get('python') is not None and not abs_path(local['python'])): raise ValueError('invalid remote path')
+ remotes=config.get('remotes')
+ if not isinstance(remotes,dict) or not remotes: raise ValueError('remote configuration has no remotes')
  modes={'shared','per-task','shared-environment','deps','config','local','forbidden'}
+ for key,machine in remotes.items():
+  if not text(key) or '/' in key or '\\' in key or key in ('.','..') or not isinstance(machine,dict) or set(machine)-{'host','worktree','mainCheckout','mainPython','python','gitRemote','syncedCommit','syncedConfigDigest','helper','lastPairingCheck'}: raise ValueError('invalid remote machine')
+  if not text(machine.get('host')) or not text(machine.get('gitRemote')) or not abs_path(machine.get('worktree')) or not abs_path(machine.get('mainCheckout')): raise ValueError('invalid remote binding')
+  if (machine.get('mainPython') is not None and not abs_path(machine['mainPython'])) or (machine.get('python') is not None and not abs_path(machine['python'])): raise ValueError('invalid remote path')
+  if machine.get('syncedCommit') is not None and not re.fullmatch(r'(?:[0-9a-f]{40}|[0-9a-f]{64})',machine['syncedCommit']): raise ValueError('invalid remote commit')
+  if machine.get('syncedConfigDigest') is not None and (not isinstance(machine['syncedConfigDigest'],str) or not re.fullmatch(r'[0-9a-f]{64}',machine['syncedConfigDigest'])): raise ValueError('invalid remote digest')
+  if 'lastPairingCheck' in machine and not isinstance(machine['lastPairingCheck'],dict): raise ValueError('invalid pairing check')
+  if 'helper' in machine:
+   h=machine['helper']
+   if not isinstance(h,dict) or not {'installDir','gitUrl','commit'}<=set(h) or set(h)-{'installDir','gitUrl','commit','ownership'} or not abs_path(h.get('installDir')) or not text(h.get('gitUrl')) or not re.fullmatch(r'(?:[0-9a-f]{40}|[0-9a-f]{64})',h.get('commit','')): raise ValueError('invalid helper config')
+ default=config.get('defaultRemote')
+ if default is not None and (not text(default) or default not in remotes): raise ValueError('invalid default remote')
+ name=remote_name(config,requested)
+ paths=config.get('paths')
+ if not isinstance(paths,list): raise ValueError('invalid remote paths')
  seen=[]
- for rule in old['paths']:
-  if not isinstance(rule,dict) or set(rule)-{'path','mode','local','remote'} or rule.get('mode') not in modes or not isinstance(rule.get('path'),str) or not rule['path'] or rule['path'].startswith('/') or re.search(r'[\\*?\[\]\x00-\x1f\x7f]',rule['path']) or any(x in ('','.','..') or x.lower()=='.git' for x in rule['path'].split('/')): raise ValueError('invalid remote path rule')
-  if any(p==rule['path'] or p.startswith(rule['path']+'/') or rule['path'].startswith(p+'/') for p in seen): raise ValueError('overlapping remote path rule')
-  seen.append(rule['path'])
-  if rule['mode']=='per-task':
-   binding=rule.get('remote',{})
-   if not isinstance(binding,dict) or set(binding)!={'base'} or not isinstance(binding['base'],str) or not os.path.isabs(binding['base']): raise ValueError('missing or invalid remote binding')
- return old
+ for rule in paths:
+  if not isinstance(rule,dict) or set(rule)-{'path','mode','local','remote','remotes'}: raise ValueError('invalid remote path rule')
+  path=rule.get('path')
+  if not isinstance(path,str) or not path or path.startswith('/') or re.search(r'[\\*?\[\]\x00-\x1f\x7f]',path) or any(x in ('','.','..') or x.lower()=='.git' for x in path.split('/')): raise ValueError('invalid remote path rule')
+  if any(p==path or p.startswith(path+'/') or path.startswith(p+'/') for p in seen): raise ValueError('overlapping remote path rule')
+  seen.append(path)
+  if rule.get('mode') not in modes: raise ValueError('invalid remote path mode')
+  for label in ('local','remote'):
+   if label in rule and (not isinstance(rule[label],dict) or len(rule[label])!=1): raise ValueError('invalid remote binding')
+  if 'remotes' in rule:
+   if not isinstance(rule['remotes'],dict): raise ValueError('invalid remote binding')
+   for override_key,override in rule['remotes'].items():
+    if not isinstance(override_key,str) or not override_key or override_key in ('.','..') or '/' in override_key or '\\' in override_key or not isinstance(override,dict) or len(override)!=1: raise ValueError('invalid remote binding')
+  required='base' if rule['mode']=='per-task' else 'source' if rule['mode'] in ('shared','deps','config') else None
+  binding=effective_binding(rule,name)
+  if required is None:
+   if rule.get('local') is not None or rule.get('remote') is not None or rule.get('remotes') is not None: raise ValueError('invalid remote binding')
+  else:
+   for candidate in [rule.get('local'),rule.get('remote')]+list((rule.get('remotes') or {}).values()):
+    if candidate is None: continue
+    if set(candidate)!={required} or not abs_path(candidate[required]): raise ValueError('invalid remote binding')
+   if binding is None: raise ValueError('missing remote binding')
+ checks=config.get('checks')
+ if not isinstance(checks,dict) or set(checks)-{'projectCheck'}!={'dependencyFiles','projectModules','requiredEnvNames','resourceAdapter'}: raise ValueError('invalid remote checks')
+ for key in ('dependencyFiles','projectModules','requiredEnvNames'):
+  if not isinstance(checks.get(key),list) or any(not text(x) for x in checks[key]): raise ValueError('invalid remote checks')
+ if any(re.search(r'[\\*?\[\]]',x) or os.path.isabs(x) or any(y in ('','.','..') or y.lower()=='.git' for y in x.split('/')) for x in checks['dependencyFiles']): raise ValueError('invalid dependency file')
+ if checks.get('resourceAdapter') is not None and not abs_path(checks['resourceAdapter']): raise ValueError('invalid remote adapter')
+ if checks.get('projectCheck') is not None and not abs_path(checks['projectCheck']): raise ValueError('invalid project check')
+ status=config.get('status')
+ if not isinstance(status,dict) or set(status)!={'provisioning','verification'} or any(not text(x) for x in status.values()): raise ValueError('invalid remote status')
+ return name
+def read_store_config(common):
+ fn=store_file(common)
+ try: s=os.lstat(fn)
+ except OSError: raise ValueError('invalid remote configuration') from None
+ if stat.S_ISLNK(s.st_mode) or not stat.S_ISREG(s.st_mode): raise ValueError('invalid remote configuration')
+ try:
+  with open(fn,'rb') as f: value=json.loads(f.read())
+ except (ValueError,UnicodeDecodeError,OSError): raise ValueError('invalid remote configuration') from None
+ if not isinstance(value,dict): raise ValueError('invalid remote configuration')
+ return value
+def ensure_store_dir(common):
+ base=os.path.join(common,'openspec')
+ if os.path.lexists(base) and (os.path.islink(base) or not os.path.isdir(base)): raise ValueError('configuration store directory must not redirect')
+ os.makedirs(base,mode=0o700,exist_ok=True)
+ if os.path.realpath(base)!=base: raise ValueError('configuration store directory must not redirect')
+ store=os.path.join(base,'worktrees')
+ if os.path.lexists(store) and (os.path.islink(store) or not os.path.isdir(store)): raise ValueError('configuration store directory must not redirect')
+ os.makedirs(store,mode=0o700,exist_ok=True)
+ if os.path.realpath(store)!=store: raise ValueError('configuration store directory must not redirect')
 
-def observe(config_temp=None):
+def observe():
  common=os.path.realpath(os.path.join(main,git(main,'rev-parse','--git-common-dir')))
  if os.path.realpath(git(main,'rev-parse','--show-toplevel'))!=main or os.path.commonpath([main,target]) in (main,target): raise ValueError('invalid remote boundary')
  git(main,'merge-base','--is-ancestor',r['commonCommit'],'HEAD')
@@ -87,79 +178,23 @@ def observe(config_temp=None):
   if 'R' in code or 'C' in code:
    if i>=len(records) or not records[i]: raise ValueError('invalid Git rename/copy status')
    i+=1
- old=None
- if exists and r.get('expectedDigest'):
-  fn=os.path.join(target,'.worktree.json')
-  if git(target,'ls-files','--','.worktree.json'): raise ValueError('remote configuration tracked')
-  if os.path.islink(fn) or not os.path.isfile(fn): raise ValueError('invalid remote configuration')
-  with open(fn,encoding='utf-8') as f: old=json.load(f)
-  if set(old)-{'version','revision','repository','task','branch','local','remote','paths','checks','status'} or set(old['remote'])-{'host','worktree','mainCheckout','mainPython','python','gitRemote','syncedCommit','syncedConfigDigest','helper'} or set(old['local'])!={'worktree','mainCheckout','mainPython','python'} or set(old['checks'])-{'projectCheck'}!={'dependencyFiles','projectModules','requiredEnvNames','resourceAdapter'} or set(old['status'])!={'provisioning','verification'}: raise ValueError('remote configuration schema mismatch')
-  if set(old)!={'version','revision','repository','task','branch','local','remote','paths','checks','status'} or set(old['remote'])-{'helper'}!={'host','worktree','mainCheckout','mainPython','python','gitRemote','syncedCommit','syncedConfigDigest'} or old['version']!=1 or type(old['revision']) is not int or old['revision']<1 or old['revision']>9007199254740991 or not isinstance(old['paths'],list): raise ValueError('invalid remote configuration schema')
-  if any(not isinstance(old['remote'].get(k),str) or not old['remote'][k] or re.search(r'[\x00-\x1f\x7f]',old['remote'][k]) for k in ('host','gitRemote')): raise ValueError('invalid remote binding')
-  if 'helper' in old['remote']:
-   from urllib.parse import urlsplit
-   h=old['remote']['helper']
-   def check_url(value):
-    if not isinstance(value,str) or re.search(r'[\x00-\x20\x7f]',value): raise ValueError('invalid helper URL')
-    u=urlsplit(value)
-    if u.scheme not in ('file','https','ssh') or u.username or u.password or u.query or u.fragment or (u.scheme=='file' and u.netloc) or (u.scheme!='file' and not u.hostname): raise ValueError('invalid helper URL')
-   def check_sha(value):
-    if not isinstance(value,str) or not re.fullmatch(r'(?:[0-9a-f]{40}|[0-9a-f]{64})',value): raise ValueError('invalid helper commit')
-   if not isinstance(h,dict) or set(h)-{'installDir','gitUrl','commit','ownership'} or not {'installDir','gitUrl','commit'}<=set(h) or not isinstance(h['installDir'],str) or not os.path.isabs(h['installDir']): raise ValueError('invalid helper config')
-   check_url(h['gitUrl']);check_sha(h['commit'])
-   if 'ownership' in h:
-    own=h['ownership']
-    if not isinstance(own,dict) or set(own)!={'realDir','commonDir','gitUrl','head'} or any(not isinstance(own[k],str) or not os.path.isabs(own[k]) for k in ('realDir','commonDir')): raise ValueError('invalid helper ownership')
-    check_url(own['gitUrl']);check_sha(own['head'])
-  if not isinstance(old['repository'],str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*',old['repository']) or not isinstance(old['task'],str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*',old['task']) or not isinstance(old['branch'],str) or not old['branch'] or re.search(r'[\x00-\x1f\x7f]',old['branch']): raise ValueError('invalid remote identity')
-  for machine in ('local','remote'):
-   for key in ('worktree','mainCheckout','mainPython','python'):
-    value=old[machine].get(key)
-    if value is None and key in ('mainPython','python'): continue
-    if not isinstance(value,str) or not os.path.isabs(value) or re.search(r'[\x00-\x1f\x7f]',value): raise ValueError('invalid remote path')
-  for key in ('dependencyFiles','projectModules','requiredEnvNames'):
-   if not isinstance(old['checks'][key],list) or any(not isinstance(x,str) or not x or re.search(r'[\x00-\x1f\x7f]',x) for x in old['checks'][key]): raise ValueError('invalid remote checks')
-  if any(re.search(r'[\\*?\[\]]',x) or os.path.isabs(x) or any(y in ('','.','..') or y.lower()=='.git' for y in x.split('/')) for x in old['checks']['dependencyFiles']): raise ValueError('invalid dependency file')
-  if old['checks']['resourceAdapter'] is not None and (not isinstance(old['checks']['resourceAdapter'],str) or not os.path.isabs(old['checks']['resourceAdapter']) or re.search(r'[\x00-\x1f\x7f]',old['checks']['resourceAdapter'])): raise ValueError('invalid remote adapter')
-  if old['checks'].get('projectCheck') is not None and (not isinstance(old['checks']['projectCheck'],str) or not os.path.isabs(old['checks']['projectCheck']) or re.search(r'[\x00-\x1f\x7f]',old['checks']['projectCheck'])): raise ValueError('invalid project check')
-  if any(not isinstance(x,str) or not x or re.search(r'[\x00-\x1f\x7f]',x) for x in old['status'].values()): raise ValueError('invalid remote status')
-  modes={'shared','per-task','shared-environment','deps','config','local','forbidden'}
-  paths=[]
-  for rule in old['paths']:
-   if not isinstance(rule,dict) or set(rule)-{'path','mode','local','remote'} or rule.get('mode') not in modes or not isinstance(rule.get('path'),str) or re.search(r'[\\*?\[\]\x00-\x1f\x7f]',rule['path']) or any(x in ('','.','..') or x.lower()=='.git' for x in rule['path'].split('/')): raise ValueError('invalid remote path rule')
-   if any(p==rule['path'] or p.startswith(rule['path']+'/') or rule['path'].startswith(p+'/') for p in paths): raise ValueError('overlapping remote path rule')
-   paths.append(rule['path'])
-   required='base' if rule['mode']=='per-task' else 'source' if rule['mode'] in ('shared','deps','config') else None
-   for machine in ('local','remote'):
-    if required and machine not in rule: raise ValueError('missing remote binding')
-    if machine in rule and (not required or not isinstance(rule[machine],dict) or set(rule[machine])!={required} or not isinstance(rule[machine][required],str) or not os.path.isabs(rule[machine][required]) or re.search(r'[\x00-\x1f\x7f]',rule[machine][required])): raise ValueError('invalid remote binding')
-  stored=old['remote']['syncedConfigDigest']; old['remote']['syncedConfigDigest']=None
-  encoded=json.dumps(old,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode('utf-8')
-  if stored!=r['expectedDigest'] or hashlib.sha256(encoded).hexdigest()!=stored or old['remote']['syncedCommit']!=r['expectedHead'] or old['remote']['worktree']!=target or old['remote']['mainCheckout']!=main or old['repository']!=r.get('repository') or old['task']!=r.get('task'): raise ValueError('remote configuration baseline mismatch')
-  expected=r.get('expectedConfig')
-  if not expected or any(old.get(k)!=expected.get(k) for k in ('version','repository','task','branch','local')) or any(old['remote'].get(k)!=expected['remote'].get(k) for k in ('host','worktree','mainCheckout','gitRemote','syncedCommit')): raise ValueError('remote configuration identity mismatch')
+ old=None; name=None; selected=None; outputs={}; parents=set()
+ if exists and (r.get('expectedDigest') or 'syncTree' in r):
+  old=read_store_config(common)
+  name=validate_config(old,r.get('remote'))
+  selected=old['remotes'][name]
+  if selected.get('worktree')!=target or selected.get('mainCheckout')!=main or old.get('repository')!=r.get('repository') or old.get('task')!=r.get('task'): raise ValueError('remote configuration identity mismatch')
+  if r.get('expectedDigest'):
+   stored=selected.get('syncedConfigDigest')
+   if stored!=r['expectedDigest'] or config_digest(old,True)!=stored or selected.get('syncedCommit')!=r.get('expectedHead'): raise ValueError('remote configuration baseline mismatch')
+   expected=r.get('expectedConfig')
+   if not expected or any(old.get(k)!=expected.get(k) for k in ('version','repository','task','branch','local')) or any(selected.get(k)!=expected['remote'].get(k) for k in ('host','worktree','mainCheckout','gitRemote','syncedCommit')): raise ValueError('remote configuration identity mismatch')
   outputs={rule['path']:rule for rule in old['paths'] if rule['mode']=='per-task'}
   parents={p.rsplit('/',1)[0] for p in outputs if '/' in p}
   parents.update(parent[:i] for parent in tuple(parents) for i,ch in enumerate(parent) if ch=='/')
-  residue_policy='syncTree' in r
-  incoming=target_tree(r['syncTree']) if residue_policy else None
-  if residue_policy:
-   has_target=subprocess.run(['git','--no-replace-objects','cat-file','-t',r['sha']],cwd=main,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=10)
-   if has_target.returncode==0:
-    if has_target.stdout!=b'commit\n': raise ValueError('target object is not a commit')
-    if incoming is not None:
-     actual=sorted(git_bytes(main,'--no-replace-objects','ls-tree','-rz','--name-only',r['sha']).split(b'\0')[:-1])
-     if incoming!=actual: raise ValueError('sync tree proof does not match target commit')
-     incoming=actual
-   elif r.get('requireTargetObject') is True or r['action'] not in ('observe','state'): raise ValueError('target commit unavailable for sync recheck')
- if exists and old is None and 'syncTree' in r:
-  old=residue_config()
-  outputs={rule['path']:rule for rule in old['paths'] if rule['mode']=='per-task'}
-  parents={p.rsplit('/',1)[0] for p in outputs if '/' in p}
-  parents.update(parent[:i] for parent in tuple(parents) for i,ch in enumerate(parent) if ch=='/')
-  parents.add('results')
-  residue_policy=True
-  incoming=target_tree(r['syncTree'])
+ residue_policy='syncTree' in r
+ incoming=target_tree(r['syncTree']) if residue_policy else None
+ if residue_policy and exists:
   has_target=subprocess.run(['git','--no-replace-objects','cat-file','-t',r['sha']],cwd=main,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=10)
   if has_target.returncode==0:
    if has_target.stdout!=b'commit\n': raise ValueError('target object is not a commit')
@@ -209,7 +244,7 @@ def observe(config_temp=None):
    if entry['code']!='!!': return False
    rule=outputs.get(entry['path'])
    if rule is None: return False
-   base=rule['remote']['base']; output=os.path.join(base,old['task']); link=os.path.join(target,rule['path'])
+   base=effective_binding(rule,name).get('base'); output=os.path.join(base,old['task']); link=os.path.join(target,rule['path'])
    def overlaps(a,b): return os.path.commonpath([a,b]) in (a,b)
    if os.path.normpath(base)!=base or os.path.realpath(base)!=base or os.path.realpath(output)!=output or not os.path.isdir(output): return False
    if not os.path.islink(link) or os.readlink(link)!=output or os.path.realpath(link)!=output: return False
@@ -218,7 +253,7 @@ def observe(config_temp=None):
    # The incoming object is absent before transfer; local preview checks its tracked paths.
    has_sha=subprocess.run(['git','cat-file','-e',r['sha']+'^{commit}'],cwd=main,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=10).returncode==0
    if has_sha and git(main,'ls-tree','-r','--name-only',r['sha'],'--',rule['path']): return False
-   if overlaps(base,common) or overlaps(base,os.path.join(main,'.worktree.json')): return False
+   if overlaps(base,common): return False
    for wt in git(main,'worktree','list','--porcelain','-z').split('\0\0'):
     first=wt.split('\0')[0]
     if not first.startswith('worktree '): continue
@@ -231,9 +266,11 @@ def observe(config_temp=None):
       if ignored.returncode!=0: return False
     elif overlaps(base,directory): return False
    for other in old['paths']:
-    if other['mode'] in ('shared','deps','config') and overlaps(base,os.path.realpath(other['remote']['source'])): return False
+    if other['mode'] in ('shared','deps','config'):
+     source=effective_binding(other,name)
+     if source is not None and overlaps(base,os.path.realpath(source['source'])): return False
    for key in ('mainPython','python'):
-    python=old['remote'][key]
+    python=selected[key]
     if python:
      prefix=os.path.dirname(os.path.realpath(os.path.dirname(python)))
      if not any(os.path.exists(os.path.join(prefix,p)) for p in ('pyvenv.cfg','conda-meta')) or overlaps(base,prefix): return False
@@ -265,7 +302,6 @@ def observe(config_temp=None):
   blockers=[]
   for entry in entries:
    for item in exact_entries(entry):
-    if item==dict(code='!!',path='.worktree.json'): continue
     if managed_output(item):
      verified_outputs.add(item['path']); continue
     if residue_policy and item['code']=='!!':
@@ -291,73 +327,61 @@ def observe(config_temp=None):
       reason=residue_reason(test_dir,'test-dir')
       if reason is not None: blockers.append(dict(code=None,path=test_dir,reason=reason))
   entries=blockers
- if config_temp is not None:
-  entries=[entry for entry in entries if entry!=dict(code='??',path=config_temp)]
  clean=not entries
  truncated=len(entries)>20 or any(len(entry['path'])>256 for entry in entries[:20])
  untracked=sum(entry['code']=='??' for entry in entries);ignored=sum(entry['code']=='!!' for entry in entries);checked=sum(entry['code'] is None for entry in entries)
  status=dict(entries=[dict(entry,path=entry['path'][:256]) for entry in entries[:20]],truncated=truncated,total=len(entries),tracked=len(entries)-untracked-ignored-checked,untracked=untracked,ignored=ignored)
  if checked: status['checked']=checked
  return dict(main=main,commonDir=common,target=target,head=head,clean=clean,registered=bool(record),detached=bool(record and 'detached' in record.split('\0')),status=status)
-def remote_digest():
- fn=os.path.join(target,'.worktree.json')
- if os.path.islink(fn) or not os.path.isfile(fn): return None
+def remote_digest(common):
  try:
-  with open(fn,encoding='utf-8') as f: value=json.load(f)
- except (ValueError,UnicodeDecodeError): return None
- if not isinstance(value,dict) or not isinstance(value.get('remote'),dict): return None
- if value.get('repository')!=r.get('repository') or value.get('task')!=r.get('task'): return None
- if value['remote'].get('worktree')!=target or value['remote'].get('mainCheckout')!=main: return None
- value['remote']['syncedConfigDigest']=None
- return hashlib.sha256(json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode('utf-8')).hexdigest()
+  value=read_store_config(common)
+  name=validate_config(value,r.get('remote'))
+  selected=value['remotes'][name]
+  if value.get('repository')!=r.get('repository') or value.get('task')!=r.get('task'): return None
+  if selected.get('worktree')!=target or selected.get('mainCheckout')!=main: return None
+  return config_digest(value,True)
+ except (OSError,ValueError,KeyError,TypeError): return None
 o=observe()
 if r['action']=='state':
- digest=remote_digest() if o['head'] is not None and o['registered'] else None
+ digest=remote_digest(o['commonDir']) if o['head'] is not None and o['registered'] else None
  print(json.dumps(dict(version=1,observation=o,configDigest=digest)));sys.exit(0)
 if r['action']=='config-verify':
  if not o['clean'] or o['head']!=r['sha'] or not o['detached']: raise ValueError('remote state changed')
- with open(os.path.join(target,'.worktree.json'),'rb') as f: actual=f.read()
- if actual!=json.dumps(r['candidate'],ensure_ascii=False,sort_keys=True,separators=(',',':')).encode('utf-8'): raise ValueError('configuration byte mismatch')
+ candidate=r['candidate']; name=validate_config(candidate,r.get('remote')); selected=candidate['remotes'][name]
+ if selected.get('syncedCommit')!=r['sha'] or candidate.get('repository')!=r.get('repository') or candidate.get('task')!=r.get('task') or selected.get('worktree')!=target or selected.get('mainCheckout')!=main: raise ValueError('candidate digest or identity mismatch')
+ fn=store_file(o['commonDir'])
+ s=os.lstat(fn)
+ if stat.S_ISLNK(s.st_mode) or not stat.S_ISREG(s.st_mode): raise ValueError('invalid remote configuration')
+ expected=serial_config(candidate,False)
+ with open(fn,'rb') as f: actual=f.read()
+ if actual!=expected: raise ValueError('configuration byte mismatch')
  print(json.dumps(dict(version=1,observation=o)));sys.exit(0)
 if r['action']=='config-write':
  if not o['registered'] or not o['detached'] or not o['clean'] or o['head']!=r['sha']: raise ValueError('target state changed')
- candidate=r['candidate']; remote=candidate['remote']
- def serial(v): return json.dumps(v,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode('utf-8')
- unsigned=dict(candidate);unsigned['remote']=dict(remote,syncedConfigDigest=None)
- if hashlib.sha256(serial(unsigned)).hexdigest()!=remote['syncedConfigDigest'] or remote['syncedCommit']!=r['sha'] or candidate['repository']!=r.get('repository') or candidate['task']!=r.get('task') or remote['worktree']!=target or remote['mainCheckout']!=main: raise ValueError('candidate digest or identity mismatch')
- if r.get('expectedDigest') and not o['clean']: raise ValueError('target state changed')
- fn=os.path.join(target,'.worktree.json')
- if git(target,'ls-files','--','.worktree.json'): raise ValueError('configuration tracked')
+ candidate=r['candidate']; name=validate_config(candidate,r.get('remote')); selected=candidate['remotes'][name]
+ written=serial_config(candidate,False)
+ if config_digest(candidate,True)!=selected.get('syncedConfigDigest') or selected.get('syncedCommit')!=r['sha'] or candidate.get('repository')!=r.get('repository') or candidate.get('task')!=r.get('task') or selected.get('worktree')!=target or selected.get('mainCheckout')!=main: raise ValueError('candidate digest or identity mismatch')
+ ensure_store_dir(o['commonDir'])
+ fn=store_file(o['commonDir'])
  if os.path.lexists(fn) and not r.get('expectedDigest'): raise ValueError('existing configuration not owned')
  if not os.path.lexists(fn) and r.get('expectedDigest'): raise ValueError('remote configuration missing')
- lock=os.path.join(o['commonDir'],'worktree-config-'+hashlib.sha256(target.encode()).hexdigest()+'.lock')
+ lock=fn+'.lock'
  fd=os.open(lock,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
  try:
   os.close(fd)
-  exclude=os.path.join(o['commonDir'],'info','exclude')
-  try:
-   with open(exclude,encoding='utf-8') as f: rules=f.read()
-  except FileNotFoundError: rules=''
-  if '/.worktree.json' not in rules.splitlines():
-   with open(exclude,'a',encoding='utf-8') as f: f.write(('\n' if rules and not rules.endswith('\n') else '')+'/.worktree.json\n')
-  git(target,'check-ignore','-q','--','.worktree.json')
-  if git(target,'ls-files','--','.worktree.json'): raise ValueError('configuration tracked')
   if r.get('expectedDigest'):
    current=observe()
-   if not current['clean'] or current['head']!=r['sha'] or not current['detached']: raise ValueError('target changed before configuration update')
-   temp=os.path.join(target,'.worktree.json.'+uuid.uuid4().hex+'.tmp')
-   try:
-    with open(temp,'xb') as f: f.write(serial(candidate))
-    current=observe(os.path.basename(temp))
-    if not current['clean'] or current['head']!=r['sha'] or not current['detached']: raise ValueError('target changed before configuration update')
-    os.replace(temp,fn)
-   finally:
-    if os.path.lexists(temp): os.unlink(temp)
-  else:
-   configfd=os.open(fn,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
-   with os.fdopen(configfd,'wb') as f: f.write(serial(candidate))
+   if not current['clean'] or current['head']!=r['sha'] or not current['detached'] or remote_digest(o['commonDir'])!=r['expectedDigest']: raise ValueError('target changed before configuration update')
+  temp=fn+'.'+uuid.uuid4().hex+'.tmp'
+  try:
+   configfd=os.open(temp,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+   with os.fdopen(configfd,'wb') as f: f.write(written)
+   os.replace(temp,fn)
+  finally:
+   if os.path.lexists(temp): os.unlink(temp)
   with open(fn,'rb') as f:
-   if f.read()!=serial(candidate): raise ValueError('configuration readback mismatch')
+   if f.read()!=written: raise ValueError('configuration readback mismatch')
   if git(target,'rev-parse','HEAD')!=r['sha']: raise ValueError('HEAD changed')
  finally: os.unlink(lock)
  print(json.dumps(dict(version=1,observation=o)));sys.exit(0)

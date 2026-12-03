@@ -196,7 +196,9 @@ function defineOrgMutationTool<
 
 const SHOW_SECTIONS = ['description', 'criteria', 'evidence', 'custom', 'all'] as const;
 
-/** All 14 MCP tools served by `openspec mcp`. */
+const LEASE_OPERATIONS = ['acquire', 'heartbeat', 'release', 'list', 'prune'] as const;
+
+/** Shared cwd schema for worktree and lease tools served by `openspec mcp`. */
 export const WorktreeCwdSchema = {
   cwd: z.string().min(1).optional(),
 };
@@ -752,8 +754,10 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
     schema: z
       .object({
         name: z.string().min(1),
+        root: z.string().min(1).optional(),
+        change: z.string().min(1).optional(),
+        preset: z.string().min(1).optional(),
         startPoint: z.string().min(1).optional(),
-        agentDir: z.string().min(1).optional(),
         preview: z.boolean().optional(),
         confirm: z.boolean().optional(),
         ...WorktreeCwdSchema,
@@ -761,8 +765,10 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
       .strict(),
     properties: {
       name: { type: 'string', description: 'Kebab-case task name (without feat/ prefix).' },
+      root: { type: 'string', description: 'Explicit worktree root (highest priority).' },
+      change: { type: 'string', description: 'Bind the worktree to an OpenSpec change.' },
+      preset: { type: 'string', description: 'Project remote preset used to initialize bindings.' },
       startPoint: { type: 'string', description: 'Optional Git start ref or commit.' },
-      agentDir: { type: 'string', description: 'Optional directory containing pi-worktree.json.' },
       preview: { type: 'boolean', description: 'Preview creation plan without modifying Git.' },
       confirm: { type: 'boolean', description: 'Explicit confirmation to create the worktree.' },
       ...WORKTREE_CWD_PROPERTIES,
@@ -770,8 +776,10 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
     required: ['name'],
     execute: (args, context) => {
       const cliArgs = ['worktree', 'add', args.name];
+      if (args.root !== undefined) cliArgs.push('--root', args.root);
+      if (args.change !== undefined) cliArgs.push('--change', args.change);
+      if (args.preset !== undefined) cliArgs.push('--preset', args.preset);
       if (args.startPoint !== undefined) cliArgs.push('--start-point', args.startPoint);
-      if (args.agentDir !== undefined) cliArgs.push('--agent-dir', args.agentDir);
       if (args.preview) cliArgs.push('--preview');
       if (args.confirm) cliArgs.push('--yes');
       return runWorktreeCli(cliArgs, args, context);
@@ -855,8 +863,8 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
       .object({
         target: z.string().min(1).optional(),
         all: z.boolean().optional(),
+        remote: z.string().min(1).optional(),
         probe: z.boolean().optional(),
-        agentDir: z.string().min(1).optional(),
         confirm: z.boolean().optional(),
         ...WorktreeCwdSchema,
       })
@@ -864,8 +872,8 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
     properties: {
       target: { type: 'string', description: 'Optional branch or worktree path.' },
       all: { type: 'boolean', description: 'Inspect or probe all registered checkouts.' },
+      remote: { type: 'string', description: 'Restrict checks to one named remote.' },
       probe: { type: 'boolean', description: 'Run live SSH observation against enrolled servers (requires confirm).' },
-      agentDir: { type: 'string', description: 'Optional directory holding enrolled server state.' },
       confirm: { type: 'boolean', description: 'Confirm active SSH probe.' },
       ...WORKTREE_CWD_PROPERTIES,
     },
@@ -873,8 +881,8 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
       const cliArgs = ['worktree', 'pairing-check'];
       if (args.target !== undefined) cliArgs.push(args.target);
       if (args.all) cliArgs.push('--all');
+      if (args.remote !== undefined) cliArgs.push('--remote', args.remote);
       if (args.probe) cliArgs.push('--probe');
-      if (args.agentDir !== undefined) cliArgs.push('--agent-dir', args.agentDir);
       if (args.confirm) cliArgs.push('--yes');
       return runWorktreeCli(cliArgs, args, context);
     },
@@ -888,6 +896,7 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
         target: z.string().min(1),
         handoff: z.boolean().optional(),
         summary: z.string().min(1).optional(),
+        format: z.enum(['bundle', 'orca']).optional(),
         preview: z.boolean().optional(),
         confirm: z.boolean().optional(),
         ...WorktreeCwdSchema,
@@ -897,6 +906,7 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
       target: { type: 'string', description: 'Target worktree branch or absolute path.' },
       handoff: { type: 'boolean', description: 'Start a structured Orca handoff chat.' },
       summary: { type: 'string', description: 'Task summary for Orca handoff.' },
+      format: { type: 'string', enum: ['bundle', 'orca'], description: 'Handoff output format.' },
       preview: { type: 'boolean', description: 'Preview handoff without launching.' },
       confirm: { type: 'boolean', description: 'Explicit confirmation to launch Orca handoff.' },
       ...WORKTREE_CWD_PROPERTIES,
@@ -906,9 +916,64 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
       const cliArgs = ['worktree', 'switch', args.target];
       if (args.handoff) cliArgs.push('--handoff');
       if (args.summary !== undefined) cliArgs.push('--summary', args.summary);
+      if (args.format !== undefined) cliArgs.push('--format', args.format);
       if (args.preview) cliArgs.push('--preview');
       if (args.confirm) cliArgs.push('--yes');
       return runWorktreeCli(cliArgs, args, context);
+    },
+  }),
+
+  defineTool({
+    name: 'openspec_worktree_lease',
+    description: 'Acquire, heartbeat, release, list, or prune host-neutral worktree leases via openspec worktree lease.',
+    schema: z
+      .object({
+        op: z.enum(LEASE_OPERATIONS),
+        sessionId: z.string().min(1).optional(),
+        agent: z.string().min(1).optional(),
+        host: z.string().min(1).optional(),
+        pid: z.number().int().positive().optional(),
+        mode: z.enum(['read', 'write']).optional(),
+        change: z.string().min(1).optional(),
+        worktree: z.string().min(1).optional(),
+        ttlMs: z.number().int().positive().optional(),
+        singleWriter: z.boolean().optional(),
+        ...WorktreeCwdSchema,
+      })
+      .strict(),
+    properties: {
+      op: { type: 'string', enum: [...LEASE_OPERATIONS], description: 'Lease operation.' },
+      sessionId: { type: 'string', description: 'Caller session identifier.' },
+      agent: { type: 'string', description: 'Agent name recorded on the lease.' },
+      host: { type: 'string', description: 'Host name recorded on the lease.' },
+      pid: { type: 'integer', minimum: 1, description: 'Long-lived caller process id recorded on the lease.' },
+      mode: { type: 'string', enum: ['read', 'write'], description: 'Lease mode.' },
+      change: { type: 'string', description: 'Bound OpenSpec change.' },
+      worktree: { type: 'string', description: 'Worktree path to lease (defaults to the current checkout).' },
+      ttlMs: { type: 'integer', minimum: 1, description: 'Lease lifetime in milliseconds.' },
+      singleWriter: { type: 'boolean', description: 'When false, allow a second active write lease.' },
+      ...WORKTREE_CWD_PROPERTIES,
+    },
+    required: ['op'],
+    execute: (args, context) => {
+      const cliArgs = ['worktree', 'lease', args.op];
+      if (args.sessionId !== undefined) cliArgs.push('--session-id', args.sessionId);
+      if (args.agent !== undefined) cliArgs.push('--agent', args.agent);
+      if (args.host !== undefined) cliArgs.push('--host', args.host);
+      if (args.op === 'acquire') cliArgs.push('--pid', String(args.pid ?? process.pid));
+      if (args.mode !== undefined) cliArgs.push('--mode', args.mode);
+      if (args.change !== undefined) cliArgs.push('--change', args.change);
+      if (args.worktree !== undefined) cliArgs.push('--worktree', args.worktree);
+      if (args.ttlMs !== undefined) cliArgs.push('--ttl-ms', String(args.ttlMs));
+      if (args.singleWriter === false) cliArgs.push('--no-single-writer');
+      return executeCliJsonCommand<Record<string, unknown>>(buildJsonToolArgs(cliArgs), {
+        cwd: resolveToolCwd(context.defaultCwd, args.cwd),
+        env: context.env,
+        executor: createNonZeroDomainExecutor(
+          context.executor,
+          (parsed) => parsed.acquired === false && typeof parsed.conflict === 'object' && parsed.conflict !== null
+        ),
+      });
     },
   }),
 
@@ -920,7 +985,12 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
         action: z.enum(runtimeActions),
         target: z.string().min(1).optional(),
         params: z.record(z.string(), z.unknown()).optional(),
-        agentDir: z.string().min(1).optional(),
+        root: z.string().min(1).optional(),
+        change: z.string().min(1).optional(),
+        preset: z.string().min(1).optional(),
+        format: z.enum(['bundle', 'orca']).optional(),
+        remote: z.string().min(1).optional(),
+        all: z.boolean().optional(),
         preview: z.boolean().optional(),
         confirm: z.boolean().optional(),
         ...WorktreeCwdSchema,
@@ -930,7 +1000,12 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
       action: { type: 'string', enum: [...runtimeActions], description: 'Runtime lifecycle action.' },
       target: { type: 'string', description: 'Optional registered branch or worktree path.' },
       params: { type: 'object', description: 'Action-specific parameters object.' },
-      agentDir: { type: 'string', description: 'Optional directory holding enrolled server state.' },
+      root: { type: 'string', description: 'Optional action root parameter.' },
+      change: { type: 'string', description: 'Optional bound change parameter.' },
+      preset: { type: 'string', description: 'Optional remote preset parameter.' },
+      format: { type: 'string', enum: ['bundle', 'orca'], description: 'Optional handoff format parameter.' },
+      remote: { type: 'string', description: 'Select one named remote.' },
+      all: { type: 'boolean', description: 'Run the action for every configured remote.' },
       preview: { type: 'boolean', description: 'Preview without mutating state.' },
       confirm: { type: 'boolean', description: 'Explicit confirmation for mutating runtime actions.' },
       ...WORKTREE_CWD_PROPERTIES,
@@ -938,9 +1013,17 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
     required: ['action'],
     execute: (args, context) => {
       const cliArgs = ['worktree', 'runtime', args.action];
+      const extra = {
+        ...(args.params ?? {}),
+        ...(args.root !== undefined ? { root: args.root } : {}),
+        ...(args.change !== undefined ? { change: args.change } : {}),
+        ...(args.preset !== undefined ? { preset: args.preset } : {}),
+        ...(args.format !== undefined ? { format: args.format } : {}),
+      };
       if (args.target !== undefined) cliArgs.push('--target', args.target);
-      if (args.params !== undefined) cliArgs.push('--params', JSON.stringify(args.params));
-      if (args.agentDir !== undefined) cliArgs.push('--agent-dir', args.agentDir);
+      if (Object.keys(extra).length > 0) cliArgs.push('--params', JSON.stringify(extra));
+      if (args.remote !== undefined) cliArgs.push('--remote', args.remote);
+      if (args.all) cliArgs.push('--all');
       if (args.preview) cliArgs.push('--preview');
       if (args.confirm) cliArgs.push('--yes');
       return runWorktreeCli(cliArgs, args, context);

@@ -15,10 +15,8 @@ import { fileURLToPath } from "node:url";
 import type { Confirmation } from "../platform/contracts.js";
 import type { RunLocalCommand } from "../platform/contracts.js";
 import {
-  CONFIG_FILENAME,
   previewConfig,
-  primaryRemote,
-  primaryRemoteName,
+  resolveRemoteName,
   readConfigSnapshot,
   saveConfig,
   serializeConfig,
@@ -58,7 +56,7 @@ const FULL_SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
 const MAX_ARTIFACT_ENTRIES = 10_000;
 const CACHE_NAMES = new Set([".pytest_cache", ".ruff_cache", "__pycache__"]);
 /** Files that are ordinary local runtime residue rather than uncommitted work. */
-const LOCAL_ARTIFACT_ROOT = ".pi-glla";
+const LOCAL_ARTIFACT_ROOT = ".openspec-runtime";
 
 export type RemoteSyncStage =
   | "not-executed"
@@ -115,6 +113,8 @@ export interface RemoteRecoveryPlan {
 export interface RemoteSyncPlan {
   readonly config: WorktreeConfig;
   readonly candidate: WorktreeConfig;
+  /** The exact named remote selected for this sync. */
+  readonly remoteName: string;
   /** The confirmed baseline, or `null` before the first sync. */
   readonly expected: { readonly commit: string; readonly configDigest: string } | null;
   readonly sha: string;
@@ -197,7 +197,7 @@ function assertLocalWorktreeClean(run: RunLocalCommand, config: WorktreeConfig, 
     "--ignored=matching",
   ]);
   if (status.code !== 0) throw new Error("local worktree status is unavailable");
-  const allowedPaths = new Set([CONFIG_FILENAME, ...allowed]);
+  const allowedPaths = new Set(allowed);
   const records = status.stdout.split("\0");
   for (let index = 0; index < records.length; index += 1) {
     const record = records[index];
@@ -212,11 +212,12 @@ function assertLocalWorktreeClean(run: RunLocalCommand, config: WorktreeConfig, 
   }
 }
 
-function remoteConfigIdentity(config: WorktreeConfig): RemoteConfigIdentity {
-  const remote = primaryRemote(config);
-  if (!remote) throw new Error("remote is unconfigured");
+function remoteConfigIdentity(config: WorktreeConfig, remoteName: string): RemoteConfigIdentity {
+  const name = resolveRemoteName(config, remoteName);
+  if (name !== remoteName) throw new Error("remote configuration identity changed");
+  const remote = config.remotes![name];
   return {
-    version: 1,
+    version: 2,
     repository: config.repository,
     task: config.task,
     branch: config.branch,
@@ -260,9 +261,10 @@ function canonicalOrResolved(path: string): string {
   }
 }
 
-function assertTargetIdentity(config: WorktreeConfig): string {
-  const remote = primaryRemote(config);
-  if (!remote) throw new Error("remote is unconfigured");
+function assertTargetIdentity(config: WorktreeConfig, remoteName: string): string {
+  const name = resolveRemoteName(config, remoteName);
+  if (name !== remoteName) throw new Error("remote target changed");
+  const remote = config.remotes![name];
   const target = remote.worktree;
   if (!remotePath(target)) throw new Error("invalid remote target");
   if (
@@ -284,15 +286,15 @@ function assertTargetIdentity(config: WorktreeConfig): string {
 export function previewRemoteSync(
   run: RunLocalCommand,
   cwd: string,
-  options: { readonly commonCommit: string; readonly pythonTrust?: PythonTrust },
+  options: { readonly commonCommit: string; readonly pythonTrust?: PythonTrust; readonly remote?: string },
 ): RemoteSyncPlan {
   assertWorktreePlatformCapability("remote-guarded-execution");
   if (!fullSha(options.commonCommit)) throw new Error("full common commit required");
   const before = operationSnapshot(run, cwd);
   const config = before.config;
-  const remote = primaryRemote(config);
-  if (!remote) throw new Error("remote is unconfigured");
-  const remoteName = primaryRemoteName(config)!;
+  const remoteName = resolveRemoteName(config, options.remote);
+  if (remoteName === undefined) throw new Error("remote is unconfigured");
+  const remote = config.remotes![remoteName];
   const verified = verifiedIgnoredResources(run, config, options.pythonTrust);
   const extra = verified.environmentPrefix ? [verified.environmentPrefix] : [];
   const state = operationSnapshot(run, cwd, extra);
@@ -304,7 +306,7 @@ export function previewRemoteSync(
   if (runGit(run, cwd, ["merge-base", "--is-ancestor", options.commonCommit, identity.sha]).code !== 0) {
     throw new Error("common commit is not an ancestor of the worktree commit");
   }
-  const target = assertTargetIdentity(config);
+  const target = assertTargetIdentity(config, remoteName);
   const remoteUrl = gitText(run, cwd, ["remote", "get-url", "--push", remote.gitRemote]);
   assertRemoteUrl(remoteUrl, remote);
 
@@ -325,6 +327,7 @@ export function previewRemoteSync(
   return {
     config,
     candidate: candidateWithDigest,
+    remoteName,
     expected,
     sha: identity.sha,
     commonCommit: options.commonCommit,
@@ -347,6 +350,7 @@ function assertPlanResolved(
   const current = previewRemoteSync(run, cwd, {
     commonCommit: plan.commonCommit,
     ...(pythonTrust ? { pythonTrust } : {}),
+    remote: plan.remoteName,
   });
   if (planSignature(current) !== planSignature(plan)) throw new Error("local sync plan changed");
 }
@@ -456,14 +460,17 @@ function syncRequest(
   const base = {
     version: 1 as const,
     action,
-    main: primaryRemote(plan.config)!.mainCheckout,
+    remote: plan.remoteName,
+    main: plan.config.remotes![plan.remoteName].mainCheckout,
     target: plan.target,
     sha: plan.sha,
     commonCommit: plan.commonCommit,
     expectedHead: observedHead,
     // A continuing write must still match the old baseline; the verification compares the new bytes.
     expectedDigest:
-      action === "config-verify" ? (primaryRemote(plan.candidate)?.syncedConfigDigest ?? null) : plan.expected?.configDigest || null,
+      action === "config-verify"
+        ? (plan.candidate.remotes![plan.remoteName].syncedConfigDigest ?? null)
+        : plan.expected?.configDigest || null,
     repository: plan.config.repository,
     task: plan.config.task,
     ...(options.syncTree ? { syncTree: options.syncTree } : {}),
@@ -472,7 +479,9 @@ function syncRequest(
   if (action === "checkout") {
     const request: RemoteWriteRequest = {
       ...base,
-      ...(plan.expected === null ? {} : { expectedConfig: remoteConfigIdentity(plan.config) }),
+      ...(plan.expected === null
+        ? {}
+        : { expectedConfig: remoteConfigIdentity(plan.config, plan.remoteName) }),
     };
     validateSyncRequest(request);
     return request;
@@ -480,7 +489,10 @@ function syncRequest(
   const request: RemoteWriteRequest = {
     ...base,
     candidate: plan.candidate,
-    expectedConfig: remoteConfigIdentity(action === "config-verify" ? plan.candidate : plan.config),
+    expectedConfig: remoteConfigIdentity(
+      action === "config-verify" ? plan.candidate : plan.config,
+      plan.remoteName,
+    ),
   };
   validateSyncRequest(request);
   return request;
@@ -521,13 +533,17 @@ export function previewRemoteRecovery(
 ): RemoteRecoveryPlan {
   assertWorktreePlatformCapability("remote-guarded-execution");
   assertPlanResolved(run, cwd, source, pythonTrust);
-  if (!fullSha(recoverSha) || source.expected !== null || primaryRemote(source.config)?.syncedConfigDigest) {
+  if (
+    !fullSha(recoverSha) ||
+    source.expected !== null ||
+    source.config.remotes![source.remoteName].syncedConfigDigest
+  ) {
     throw new Error("Recovery requires an unsynchronized pairing and an explicit full commit ID");
   }
   if (runGit(run, cwd, ["merge-base", "--is-ancestor", recoverSha, source.sha]).code !== 0) {
     throw new Error("Recovery commit is not an ancestor of the local worktree commit");
   }
-  const remoteName = primaryRemoteName(source.candidate)!;
+  const remoteName = source.remoteName;
   const draft: WorktreeConfig = {
     ...source.candidate,
     remotes: {
@@ -623,7 +639,7 @@ export async function applyRemoteSync(
   } catch (error) {
     return outcome(stage, "blocked", message(error));
   }
-  const remote = primaryRemote(plan.config)!;
+  const remote = plan.config.remotes![plan.remoteName];
   const serverRoot = nodePath.posix.dirname(nodePath.posix.dirname(remote.worktree));
   const targetServer = { alias: remote.host, root: serverRoot };
   try { assertEnrolledAdapter(adapter, targetServer); }
@@ -662,6 +678,7 @@ export async function applyRemoteSync(
         timeoutMs: budget.timeoutMs,
         ...(signal ? { signal } : {}),
         assertCurrent,
+        remote: plan.remoteName,
         ...(assertServer ? { assertServer } : {}),
       },
     );
@@ -705,6 +722,7 @@ export async function applyRemoteSync(
         cwd,
         ...(signal ? { signal } : {}),
         assertCurrent,
+        remote: plan.remoteName,
       });
       if (capacity.state !== "ready") {
         return outcome(stage, capacity.state === "blocked" ? "blocked" : "unknown", capacity.diagnostic, { drift });
@@ -803,6 +821,7 @@ export async function applyRemoteSync(
         cwd,
         ...(signal ? { signal } : {}),
         assertCurrent,
+        remote: plan.remoteName,
       });
       if (postCheckout.state !== "ready") {
         return outcome(stage, postCheckout.state === "blocked" ? "blocked" : "unknown", postCheckout.diagnostic, { drift });
@@ -883,7 +902,7 @@ export async function applyRemoteRecovery(
   }
   recoveryPlans.delete(plan);
   const source = plan.source;
-  const remote = primaryRemote(source.config)!;
+  const remote = source.config.remotes![source.remoteName];
   const targetServer = { alias: remote.host, root: nodePath.posix.dirname(nodePath.posix.dirname(remote.worktree)) };
   const budget = validateResourceBudget(options.budget);
   const signal = options.signal;
@@ -906,7 +925,7 @@ export async function applyRemoteRecovery(
   const observe = async () => {
     const state = await observeRemoteState(adapter, remoteStateRequest(source.config, {
       sha: plan.recoverSha, commonCommit: source.commonCommit, requireTargetObject: true,
-    }), exchange);
+    }, source.remoteName), exchange);
     const remoteHead = state.observation;
     if (state.configDigest !== null || remoteHead.head !== plan.recoverSha ||
         !remoteHead.clean || !remoteHead.registered || !remoteHead.detached) {

@@ -3,6 +3,7 @@ import { runtimeActions } from '../../core/worktree/runtime-schema.js';
 import type {
   WorktreeAddOptions,
   WorktreeCliOptions,
+  WorktreeLeaseOptions,
   WorktreeListOptions,
   WorktreePairingCheckOptions,
   WorktreeRemoveBatchOptions,
@@ -110,8 +111,8 @@ export function registerWorktreeCommand(
     .command('pairing-check [target]')
     .description('Inspect local remote-pairing declarations or probe remote drift')
     .option('--all', 'Inspect or probe all registered checkouts')
+    .option('--remote <name>', 'Restrict checks to one named remote')
     .option('--probe', 'Actively probe enrolled remote servers over SSH (requires --yes)')
-    .option('--agent-dir <dir>', 'Directory holding enrolled server state')
     .option('--yes', 'Confirm SSH probe execution')
     .option('--confirm', 'Alias for --yes')
     .option('--json', 'Output as JSON');
@@ -127,6 +128,7 @@ export function registerWorktreeCommand(
     .description('Resolve target worktree location or start an Orca handoff chat')
     .option('--handoff', 'Start a structured Orca handoff chat in the target worktree')
     .option('--summary <text>', 'Task summary for Orca handoff')
+    .option('--format <format>', 'Handoff output format: bundle or orca')
     .option('--preview', 'Preview handoff without launching')
     .option('--yes', 'Confirm Orca handoff launch')
     .option('--confirm', 'Alias for --yes')
@@ -138,12 +140,43 @@ export function registerWorktreeCommand(
     });
   });
 
+  const leaseCmd = worktree
+    .command('lease <op>')
+    .description('Acquire, heartbeat, release, list, or prune subagent worktree leases')
+    .option('--session-id <id>', 'Caller session identifier')
+    .option('--agent <name>', 'Agent name recorded on the lease')
+    .option('--host <name>', 'Host name recorded on the lease')
+    .option('--pid <pid>', 'Long-lived caller process id recorded on the lease')
+    .option('--mode <mode>', 'Lease mode: read or write (default write)')
+    .option('--change <id>', 'Bound OpenSpec change (defaults to the worktree configuration)')
+    .option('--worktree <dir>', 'Worktree path to lease (defaults to the current checkout)')
+    .option('--ttl-ms <ms>', 'Lease lifetime in milliseconds')
+    .option('--no-single-writer', 'Allow a second active write lease on the same worktree')
+    .option('--json', 'Output as JSON');
+  leaseCmd.action(async (op: string) => {
+    await runAction<WorktreeLeaseOptions>(leaseCmd, 'worktree_lease_error', async (options) => {
+      const { worktreeLeaseCommand } = await import('../../commands/worktree.js');
+      await worktreeLeaseCommand(op, options);
+    });
+  });
+
+  const guardHookCmd = worktree
+    .command('guard-hook')
+    .description('Antigravity PreToolUse guard for bare git worktree add commands');
+  guardHookCmd.action(async () => {
+    await runAction<WorktreeCliOptions>(guardHookCmd, 'worktree_guard_hook_error', async () => {
+      const { worktreeGuardHookCommand } = await import('../../commands/worktree.js');
+      await worktreeGuardHookCommand();
+    });
+  });
+
   const runtimeCmd = worktree
     .command('runtime <action>')
     .description(`Run worktree runtime lifecycle action (${runtimeActions.join(', ')})`)
     .option('--target <target>', 'Optional registered branch or worktree path')
     .option('--params <json>', 'JSON object with action-specific parameters')
-    .option('--agent-dir <dir>', 'Directory holding enrolled server state')
+    .option('--remote <name>', 'Select one named remote')
+    .option('--all', 'Run the action for every configured remote')
     .option('--preview', 'Preview action without mutating state')
     .option('--yes', 'Confirm mutating runtime action')
     .option('--confirm', 'Alias for --yes')

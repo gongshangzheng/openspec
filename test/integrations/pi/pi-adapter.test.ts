@@ -128,6 +128,8 @@ describe('pi host adapter lifecycle and extension tools', () => {
     expect(generated).not.toContain('@mariozechner/pi-coding-agent');
     expect(generated).not.toContain('@sinclair/typebox');
     expect(generated).toContain('worktree_list');
+    expect(generated).toContain('worktree_lease');
+    expect(generated).not.toContain('agentDir');
     expect(generated).toContain('openspec_workspace');
     expect(fs.existsSync(path.join(projectDir, '.agents', 'skills', 'openspec-apply-change', 'SKILL.md'))).toBe(true);
     expect(fs.readFileSync(customPiFile, 'utf-8')).toBe('// user-owned note\n');
@@ -298,6 +300,7 @@ describe('pi host adapter lifecycle and extension tools', () => {
       'openspec_validate',
       'openspec_workspace',
       'worktree_add',
+      'worktree_lease',
       'worktree_list',
       'worktree_pairing_check',
       'worktree_remove',
@@ -309,6 +312,14 @@ describe('pi host adapter lifecycle and extension tools', () => {
       expect(tool.parameters.type).toBe('object');
       expect(typeof tool.execute).toBe('function');
     }
+    const addProperties = tools.get('worktree_add')!.parameters.properties as Record<string, unknown>;
+    expect(Object.keys(addProperties)).toEqual(expect.arrayContaining(['root', 'change', 'preset']));
+    const pairingProperties = tools.get('worktree_pairing_check')!.parameters.properties as Record<string, unknown>;
+    expect(Object.keys(pairingProperties)).toContain('remote');
+    const switchProperties = tools.get('worktree_switch')!.parameters.properties as Record<string, unknown>;
+    expect(Object.keys(switchProperties)).toContain('format');
+    const runtimeProperties = tools.get('worktree_runtime')!.parameters.properties as Record<string, unknown>;
+    expect(Object.keys(runtimeProperties)).toEqual(expect.arrayContaining(['remote', 'all']));
 
     const strictCtx = {
       cwd: projectDir,
@@ -901,6 +912,47 @@ describe('pi host adapter lifecycle and extension tools', () => {
     const listRes = await tools.get('worktree_list')!.execute('wt-1', { cwd: repoDir });
     expect(listRes.details?.worktrees).toHaveLength(2);
 
+    const leaseAcquire = await tools.get('worktree_lease')!.execute('lease-1', {
+      cwd: repoDir,
+      op: 'acquire',
+      sessionId: 'pi-holder',
+      agent: 'pi',
+      mode: 'write',
+      change: 'demo-change',
+    });
+    expect(leaseAcquire.details).toMatchObject({
+      acquired: true,
+      lease: { sessionId: 'pi-holder', mode: 'write', change: 'demo-change' },
+    });
+
+    const leaseConflict = await tools.get('worktree_lease')!.execute('lease-2', {
+      cwd: repoDir,
+      op: 'acquire',
+      sessionId: 'pi-contender',
+      agent: 'pi',
+      mode: 'write',
+    });
+    expect(leaseConflict.details).toMatchObject({
+      acquired: false,
+      conflict: {
+        sessionId: 'pi-holder',
+        dispatchHint: { target: path.resolve(repoDir) },
+      },
+    });
+
+    const leaseList = await tools.get('worktree_lease')!.execute('lease-3', {
+      cwd: repoDir,
+      op: 'list',
+    });
+    expect((leaseList.details?.leases as unknown[]).length).toBe(1);
+
+    const leaseRelease = await tools.get('worktree_lease')!.execute('lease-4', {
+      cwd: repoDir,
+      op: 'release',
+      sessionId: 'pi-holder',
+    });
+    expect(leaseRelease.details).toEqual({ released: true, sessionId: 'pi-holder' });
+
     const wsRes = await tools.get('openspec_workspace')!.execute('ws-1', {
       cwd: repoDir,
       intent: 'continuing',
@@ -948,5 +1000,5 @@ describe('pi host adapter lifecycle and extension tools', () => {
     expect(linkedHookRes).toBeDefined();
     const content = (linkedHookRes as { content: Array<{ text: string }> }).content;
     expect(content[content.length - 1].text).toContain('openspec worktree');
-  });
+  }, 30_000);
 });

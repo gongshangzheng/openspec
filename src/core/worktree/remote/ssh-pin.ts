@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { assertWorktreePlatformCapability } from "../platform-capability.js";
-import type { ServerIdentity } from "./server-trust.js";
+import type { ServerEndpoint } from "./server-trust.js";
 
 const PIN_NAME = "tangwen-enrolled-host";
 export const SSH_PIN_ENV = "TANGWEN_ENROLLED_SSH";
@@ -55,7 +55,7 @@ function localLookup(executable: "ssh" | "ssh-keygen", argv: string[]) {
 }
 
 /** Read existing public keys locally. This does not contact the host or add a key. */
-export function readEnrolledHostKey(server: ServerIdentity): string {
+export function readEnrolledHostKey(server: ServerEndpoint): string {
   assertWorktreePlatformCapability("remote-enrollment");
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/u.test(server.alias)) throw new Error("Invalid SSH alias");
   const config = localLookup("ssh", ["-G", server.alias]);
@@ -89,7 +89,7 @@ export function readEnrolledHostKey(server: ServerIdentity): string {
  * to OpenSSH before the destination. Ordinary known_hosts files and connection reuse
  * cannot authorize a second key. Never infer a pin from an unverified wire response.
  */
-export function createSshHostPin(server: ServerIdentity, key?: string): {
+export function createSshHostPin(server: ServerEndpoint, key?: string): {
   readonly options: readonly string[];
   readonly env: string;
   cleanup(): void;
