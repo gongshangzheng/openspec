@@ -1,4 +1,10 @@
 import path from 'node:path';
+import {
+  preflightOrgTaskDispatch,
+  type OrgTaskDispatchCandidate,
+  type OrgTaskDispatchPreflight,
+} from '../../core/org-task-dispatch.js';
+import { FileSystemUtils } from '../../utils/file-system.js';
 import type {
   HostAdapterDefinition,
   HostAdapterSyncContext,
@@ -15,6 +21,53 @@ export function resolvePiExtensionPath(projectPath: string): string {
 /** Check whether file content carries OpenSpec's managed header marker. */
 export function isManagedPiExtension(content: string): boolean {
   return content.replace(/^\uFEFF/, '').startsWith(PI_MANAGED_EXTENSION_HEADER);
+}
+
+/**
+ * One round of parallel writer dispatch the host is about to perform. The host
+ * supplies the candidates it discovered, the files each writer claims, whether
+ * the user authorized dispatch for this round and which isolation it can offer.
+ */
+export interface PiOrgTaskDispatchRequest {
+  /** Project root every declared file must stay inside. */
+  readonly projectPath: string;
+  /** Explicit round-level authorization; never inferred from titles or dependencies. */
+  readonly authorized: boolean;
+  readonly candidates: readonly OrgTaskDispatchCandidate[];
+  /** Repository-relative files held by writers that are already running. */
+  readonly occupiedFiles?: readonly string[];
+}
+
+/**
+ * Prove a declared file names one file inside the project root, reusing the
+ * shared containment check: it throws for absolute declarations and for any
+ * path whose canonical form leaves the root, including through a symlink.
+ */
+function createProjectRepoFileProbe(projectPath: string): (declaredPath: string) => string {
+  return (declaredPath) =>
+    FileSystemUtils.toPosixPath(
+      path.relative(projectPath, FileSystemUtils.resolveProjectArtifactPath(projectPath, declaredPath))
+    );
+}
+
+/**
+ * Read-only Pi-side gate in front of parallel writer dispatch. It binds the
+ * declared files to `projectPath` and leaves authorization, ownership, isolation
+ * and verification decisions to the task graph module. It writes nothing, claims
+ * nothing and spawns nothing: a rejected candidate is reported with its concrete
+ * reasons and no writer is started for it.
+ */
+export function preflightPiOrgTaskDispatch(
+  request: PiOrgTaskDispatchRequest
+): OrgTaskDispatchPreflight {
+  return preflightOrgTaskDispatch(
+    {
+      authorized: request.authorized,
+      candidates: request.candidates,
+      occupiedFiles: request.occupiedFiles,
+    },
+    { resolveRepoFile: createProjectRepoFileProbe(request.projectPath) }
+  );
 }
 
 /** Render the self-contained, zero-dependency Pi extension source for a project. */

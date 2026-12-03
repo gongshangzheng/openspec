@@ -137,7 +137,7 @@
 
 验证授权、文件归属、认领与交接。
 
-** TODO 拒绝不满足安全条件的并行派发
+** DONE 拒绝不满足安全条件的并行派发
 :PROPERTIES:
 :ID: f6f36c16-e902-4fa4-8583-50ef8f69b365
 :DEPENDS_ON: a512b2d1-1827-48ff-9adf-12b8373c9b71
@@ -147,6 +147,14 @@
 
 *** Acceptance Criteria
 ~test/integrations/pi/pi-adapter.test.ts~ 验证重叠文件、缺少授权、越界路径、不可用隔离或缺少可独立核验结果时，不启动相应写者并给出具体原因。
+*** Evidence
+**** [PASS] 2026-12-03T09:23:22.820Z 独立复核并行派发预检与 Pi 侧拒绝
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 34a982b5c6b79201b23d5a7e55b2613dbaf14162797c30a0100fb90b72975cc5
+:RECORDED_AT: 2026-12-03T09:23:22.820Z
+:END:
+独立复跑 18 个文件 450 项通过（org-task-dispatch 19、pi-adapter 14、org-task-graph 17、completions 361、技能一致性 39），tsc/eslint/diff check 通过。确认预检为纯逻辑且确定性：显式 authorized 才放行，拒绝码覆盖 file_ownership_overlap、path_escape、isolation_unavailable、missing_verification、writer_occupied、dispatch_not_authorized、missing_file_declaration、conflicting_candidate；路径规范化处理分隔符与大小写折叠、拒绝 glob/.. /盘符/段尾点空格，8.3 不假设展开；Pi 侧 preflightPiOrgTaskDispatch 复用现有 resolveProjectArtifactPath 做真实路径探针，被拒绝时不产生写者、不写文件、不产生批次。
 ** TODO 只认领通过派发预检的任务子集
 :PROPERTIES:
 :ID: 31d64d2f-beba-409e-a8bf-18b26d5f2999

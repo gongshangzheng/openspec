@@ -4,11 +4,13 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { getGlobalDataDir, registerStore } from '../../../src/core/index.js';
+import type { OrgTaskDispatchCandidate } from '../../../src/core/org-task-dispatch.js';
 import { InitCommand } from '../../../src/core/init.js';
 import { UpdateCommand } from '../../../src/core/update.js';
 import {
   PI_MANAGED_EXTENSION_HEADER,
   isManagedPiExtension,
+  preflightPiOrgTaskDispatch,
   renderPiExtensionSource,
   resolvePiExtensionPath,
 } from '../../../src/integrations/pi/index.js';
@@ -948,5 +950,184 @@ describe('pi host adapter lifecycle and extension tools', () => {
     expect(linkedHookRes).toBeDefined();
     const content = (linkedHookRes as { content: Array<{ text: string }> }).content;
     expect(content[content.length - 1].text).toContain('openspec worktree');
+  });
+});
+
+describe('pi dispatch preflight refuses unsafe writer batches', () => {
+  let root: string;
+  let projectPath: string;
+
+  const candidate = (
+    taskId: string,
+    overrides: Partial<OrgTaskDispatchCandidate> = {}
+  ): OrgTaskDispatchCandidate => ({
+    taskId,
+    files: [`src/core/${taskId}.ts`],
+    isolation: 'available',
+    verification: `pnpm exec vitest run test/core/${taskId}.test.ts`,
+    ...overrides,
+  });
+
+  /** Every path, directory and link under the temp root with its content. */
+  const snapshotTree = (): Record<string, string> => {
+    const snapshot: Record<string, string> = {};
+    const walk = (dir: string): void => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        const relative = path.relative(root, full).split(path.sep).join('/');
+        if (entry.isSymbolicLink()) {
+          snapshot[relative] = `-> ${fs.readlinkSync(full)}`;
+        } else if (entry.isDirectory()) {
+          snapshot[`${relative}/`] = '';
+          walk(full);
+        } else {
+          snapshot[relative] = fs.readFileSync(full, 'utf-8');
+        }
+      }
+    };
+    walk(root);
+    return snapshot;
+  };
+
+  beforeEach(() => {
+    root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-pi-dispatch-')));
+    projectPath = path.join(root, 'project');
+    fs.mkdirSync(path.join(projectPath, 'src', 'core'), { recursive: true });
+    fs.mkdirSync(path.join(projectPath, 'test', 'core'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'outside'), { recursive: true });
+  });
+
+  afterEach(() => {
+    cleanupTempPath(root);
+  });
+
+  // The preflight entry owns no dispatch hook and touches no file, so a rejected
+  // batch is proof that the host starts no writer for it.
+  it('accepts an authorized batch with disjoint files and still writes nothing', () => {
+    const before = snapshotTree();
+    const decision = preflightPiOrgTaskDispatch({
+      projectPath,
+      authorized: true,
+      candidates: [candidate('alpha'), candidate('beta')],
+    });
+
+    expect(decision.verdicts).toEqual([
+      { taskId: 'alpha', status: 'accepted', reasons: [] },
+      { taskId: 'beta', status: 'accepted', reasons: [] },
+    ]);
+    expect(decision.acceptedTaskIds).toEqual(['alpha', 'beta']);
+    expect(decision.dispatchable).toBe(true);
+    expect(snapshotTree()).toEqual(before);
+  });
+
+  it('rejects writers whose declared files overlap and starts none', () => {
+    const before = snapshotTree();
+    const decision = preflightPiOrgTaskDispatch({
+      projectPath,
+      authorized: true,
+      candidates: [
+        candidate('alpha', { files: ['src/core/shared.ts'] }),
+        candidate('beta', { files: ['src\\core\\shared.ts'] }),
+      ],
+    });
+
+    expect(decision.verdicts.map((verdict) => verdict.status)).toEqual(['rejected', 'rejected']);
+    for (const verdict of decision.verdicts) {
+      expect(verdict.reasons).toHaveLength(1);
+      expect(verdict.reasons[0]).toMatchObject({
+        code: 'file_ownership_overlap',
+        files: ['src/core/shared.ts'],
+      });
+    }
+    expect(decision.acceptedTaskIds).toEqual([]);
+    expect(decision.dispatchable).toBe(false);
+    expect(snapshotTree()).toEqual(before);
+  });
+
+  it('rejects every candidate when the round was not authorized and starts none', () => {
+    const before = snapshotTree();
+    const decision = preflightPiOrgTaskDispatch({
+      projectPath,
+      authorized: false,
+      candidates: [candidate('alpha'), candidate('beta')],
+    });
+
+    expect(decision.verdicts.map((verdict) => verdict.status)).toEqual(['rejected', 'rejected']);
+    for (const verdict of decision.verdicts) {
+      expect(verdict.reasons).toHaveLength(1);
+      expect(verdict.reasons[0]).toMatchObject({ code: 'dispatch_not_authorized', files: [] });
+    }
+    expect(decision.acceptedTaskIds).toEqual([]);
+    expect(decision.dispatchable).toBe(false);
+    expect(snapshotTree()).toEqual(before);
+  });
+
+  it('rejects declarations that leave the project root, including through a symlink, and starts none', () => {
+    fs.symlinkSync(
+      path.join(root, 'outside'),
+      path.join(projectPath, 'docs'),
+      process.platform === 'win32' ? 'junction' : 'dir'
+    );
+    const before = snapshotTree();
+    const decision = preflightPiOrgTaskDispatch({
+      projectPath,
+      authorized: true,
+      candidates: [
+        candidate('alpha', { files: ['../outside/key.md'] }),
+        candidate('beta', { files: ['docs/key.md'] }),
+      ],
+    });
+
+    expect(decision.verdicts.map((verdict) => verdict.reasons.map((reason) => reason.code))).toEqual([
+      ['path_escape'],
+      ['path_escape'],
+    ]);
+    expect(decision.verdicts[0].reasons[0].detail).toContain('leaves the repository root');
+    expect(decision.verdicts[1].reasons[0].detail).toContain('outside the allowed directory');
+    expect(decision.acceptedTaskIds).toEqual([]);
+    expect(decision.dispatchable).toBe(false);
+    expect(snapshotTree()).toEqual(before);
+  });
+
+  it('rejects candidates without an available isolated workspace and starts none', () => {
+    const before = snapshotTree();
+    const decision = preflightPiOrgTaskDispatch({
+      projectPath,
+      authorized: true,
+      candidates: [
+        candidate('alpha', { isolation: 'unavailable' }),
+        candidate('beta', { isolation: 'undeclared' }),
+      ],
+    });
+
+    expect(decision.verdicts.map((verdict) => verdict.reasons[0].code)).toEqual([
+      'isolation_unavailable',
+      'isolation_unavailable',
+    ]);
+    expect(decision.verdicts[0].reasons[0].detail).toContain('not available');
+    expect(decision.verdicts[1].reasons[0].detail).toContain('not declared');
+    expect(decision.acceptedTaskIds).toEqual([]);
+    expect(decision.dispatchable).toBe(false);
+    expect(snapshotTree()).toEqual(before);
+  });
+
+  it('rejects candidates without an independently verifiable result and starts none', () => {
+    const before = snapshotTree();
+    const decision = preflightPiOrgTaskDispatch({
+      projectPath,
+      authorized: true,
+      candidates: [
+        candidate('alpha', { verification: '   ' }),
+        candidate('beta', { verification: undefined }),
+      ],
+    });
+
+    expect(decision.verdicts.map((verdict) => verdict.reasons[0].code)).toEqual([
+      'missing_verification',
+      'missing_verification',
+    ]);
+    expect(decision.acceptedTaskIds).toEqual([]);
+    expect(decision.dispatchable).toBe(false);
+    expect(snapshotTree()).toEqual(before);
   });
 });
