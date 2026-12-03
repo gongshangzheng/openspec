@@ -5,8 +5,8 @@
 
 参考实现在旧扩展里已经跑通过，本设计逐条对齐，避免重新发明或被简化掉：
 
-- 旧 ~worktree-location~：~/Users/zhengxinyu/.pi/agent/extensions/worktree-location/lib/switch.ts~ 的 ~switchConfirmed()~ 是切换序列的最小可用版本（可从 ~git -C /Users/zhengxinyu/.pi show HEAD:agent/extensions/worktree-location/lib/switch.ts~ 取回）。
-- 旧 ~tangwen-workflow~：~/Users/zhengxinyu/.local/share/pi/tangwen-workflow/src/hosts/pi/~ 下的 ~worktree.ts~、~session.ts~、~confirm.ts~ 是完整版本，包含排队协议、会话代次、确认界面与 Bash 守卫。
+- 旧 ~worktree-location~：~$HOME/.pi/agent/extensions/worktree-location/lib/switch.ts~ 的 ~switchConfirmed()~ 是切换序列的最小可用版本（可从 ~git -C $HOME/.pi show HEAD:agent/extensions/worktree-location/lib/switch.ts~ 取回）。
+- 旧 ~tangwen-workflow~：~$HOME/.local/share/pi/tangwen-workflow/src/hosts/pi~ 下的 ~worktree.ts~、~session.ts~、~confirm.ts~ 是完整版本，包含排队协议、会话代次、确认界面与 Bash 守卫。
 
 约束与既有事实：
 
