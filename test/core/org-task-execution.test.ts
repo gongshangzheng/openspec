@@ -350,7 +350,7 @@ describe('org-task-execution', () => {
     expect(graph.byId.get('wait-recovered')?.entry.ready).toBe(true);
   });
 
-  it('treats cancelled leaves as closed without delivery and blocks downstream depending on cancelled leaves or parents', () => {
+  it('treats cancelled leaves as closed without delivery and releases downstream depending on cancelled leaves or parents', () => {
     const sha = computeCriteriaSha256('Done criteria')!;
     const docText = [
       MODEL,
@@ -442,14 +442,82 @@ describe('org-task-execution', () => {
     });
 
     expect(graph.byId.get('after-leaf')?.entry).toMatchObject({
-      ready: false,
-      blockedBy: [{ dependencyId: 'cancelled-child', sourceTaskId: 'after-leaf', inherited: false, reason: 'cancelled' }],
+      ready: true,
+      blockedBy: [],
     });
-    expect(graph.byId.get('after-parent')?.entry).toMatchObject({
-      ready: false,
-      blockedBy: [{ dependencyId: 'mixed-parent', sourceTaskId: 'after-parent', inherited: false, reason: 'not_delivered' }],
+    expect(graph.byId.get('after-leaf')?.delivery).toMatchObject({ delivered: false, closed: false });
+    expect(graph.byId.get('after-parent')?.entry).toMatchObject({ ready: true, blockedBy: [] });
+    expect(graph.byId.get('after-all-cancelled')?.entry.ready).toBe(true);
+    // The release covers parents too: a subtree closed by cancellation derives DONE state and
+    // still delivers nothing of its own.
+    expect(graph.byId.get('mixed-parent')?.derivedState).toBe('DONE');
+    expect(graph.byId.get('all-cancelled-parent')?.derivedState).toBe('DONE');
+    expect(graph.byId.get('mixed-parent')?.delivery.delivered).toBe(false);
+    expect(graph.summary).toMatchObject({
+      deliveredLeafCount: 1,
+      cancelledLeafCount: 2,
+      closedLeafCount: 3,
     });
-    expect(graph.byId.get('after-all-cancelled')?.entry.ready).toBe(false);
+  });
+
+  it('keeps an ABORTED subtree WAITING and blocked while a cancelled sibling still releases its own dependents', () => {
+    const sha = computeCriteriaSha256('Delivered')!;
+    const docText = [
+      MODEL,
+      makeTaskBlock({ stars: '*', state: 'WAITING', id: 'mixed', title: 'Mixed subtree' }),
+      makeTaskBlock({
+        stars: '**',
+        state: 'DONE',
+        id: 'mixed-done',
+        title: 'Delivered leaf',
+        criteria: 'Delivered',
+        evidence: [evidenceEntry('pass', sha, '***')],
+      }),
+      makeTaskBlock({
+        stars: '**',
+        state: 'CANCELLED',
+        id: 'mixed-dropped',
+        title: 'Dropped leaf',
+        cancellation: 'No longer needed',
+      }),
+      makeTaskBlock({ stars: '**', state: 'ABORTED', id: 'mixed-failed', title: 'Failed leaf' }),
+      makeTaskBlock({
+        stars: '*',
+        state: 'TODO',
+        id: 'after-mixed',
+        title: 'Depends on mixed subtree',
+        dependsOn: ['mixed'],
+      }),
+      makeTaskBlock({
+        stars: '*',
+        state: 'TODO',
+        id: 'after-dropped',
+        title: 'Depends on the cancelled leaf',
+        dependsOn: ['mixed-dropped'],
+      }),
+    ].join('\n');
+
+    const graph = evaluateOrgTaskExecution(parseOrgTasksDocument(docText, 'tasks.org'));
+    expect(graph.byId.get('mixed')).toMatchObject({
+      materializedState: 'WAITING',
+      derivedState: 'WAITING',
+      staleState: false,
+    });
+    expect(graph.byId.get('mixed')?.delivery).toMatchObject({ delivered: false, closed: false });
+    expect(graph.byId.get('after-mixed')?.entry).toMatchObject({
+      ready: false,
+      blockedBy: [{ dependencyId: 'mixed', sourceTaskId: 'after-mixed', inherited: false, reason: 'not_delivered' }],
+    });
+    // Cancelling one leaf releases the leaves that depend on it, but never the failed subtree.
+    expect(graph.byId.get('after-dropped')?.entry.ready).toBe(true);
+    expect(selectNextOrgTask(graph)).toEqual({
+      state: 'blocked',
+      taskId: '2',
+      position: '2',
+      orgId: 'after-mixed',
+      incomplete: ['1 (id:mixed)'],
+      unknown: [],
+    });
   });
 
   it('derives TODO, DOING, DONE, and WAITING parent states from descendant leaves', () => {
@@ -785,8 +853,9 @@ describe('org-task-execution', () => {
     expect(graph.byId.get('P1')?.entry.ready).toBe(false);
     expect(graph.byId.get('C')?.entry.blockedBy).toEqual([
       { dependencyId: 'P', sourceTaskId: 'C', inherited: false, reason: 'not_delivered' },
-      { dependencyId: 'P2', sourceTaskId: 'C', inherited: false, reason: 'cancelled' },
     ]);
+    // P2 is cancelled, so it releases C like a delivered prerequisite and adds no blocker.
+    expect(graph.byId.get('C')?.entry.ready).toBe(false);
   });
 
   it('diagnoses dangling explicit dependencies with position, ID, and line while leaving independent branches ready', () => {
@@ -1601,10 +1670,10 @@ describe('selectNextOrgTask (leaf-only next selection)', () => {
     }
   });
 
-  it('never picks an all-cancelled parent and keeps downstream parent-dependents blocked while selecting acceptance leaves when ready', () => {
+  it('never picks an all-cancelled parent and releases downstream parent-dependents while selecting acceptance leaves when ready', () => {
     const sha = computeCriteriaSha256('Verified')!;
 
-    // Parent whose children are all CANCELLED is never picked; downstream leaf waiting on it is blocked.
+    // Parent whose children are all CANCELLED is never picked; a leaf waiting on it may start.
     expect(
       selectFrom([
         MODEL,
@@ -1625,12 +1694,11 @@ describe('selectNextOrgTask (leaf-only next selection)', () => {
         }),
       ])
     ).toEqual({
-      state: 'blocked',
+      state: 'ready',
       taskId: '2',
       position: '2',
       orgId: 'downstream',
-      incomplete: ['1 (id:cancelled-parent)'],
-      unknown: [],
+      taskState: 'TODO',
     });
 
     // When another independent TODO leaf exists after an all-cancelled parent, that leaf is selected (not the parent).
@@ -1686,32 +1754,40 @@ describe('selectNextOrgTask (leaf-only next selection)', () => {
     });
   });
 
-  it('reports unresolved cancelled-dependency conflict on DONE leaf instead of all_done', () => {
-    expect(
-      selectFrom([
-        MODEL,
-        makeTaskBlock({
-          stars: '*',
-          state: 'CANCELLED',
-          id: 'dropped',
-          title: 'Cancelled prereq',
-          cancellation: 'Cancelled',
-        }),
-        makeTaskBlock({
-          stars: '*',
-          state: 'DONE',
-          id: 'done-waiting-cancelled',
-          title: 'Done leaf depending on cancelled task',
-          dependsOn: ['dropped'],
-        }),
-      ])
-    ).toEqual({
-      state: 'blocked',
-      taskId: '2',
-      position: '2',
-      orgId: 'done-waiting-cancelled',
-      incomplete: ['1 (id:dropped, CANCELLED)'],
-      unknown: [],
+  it('selects a DONE leaf released by a cancelled prerequisite instead of reporting a cancelled-dependency conflict', () => {
+    const sha = computeCriteriaSha256('Verified')!;
+    const docText = [
+      MODEL,
+      makeTaskBlock({
+        stars: '*',
+        state: 'CANCELLED',
+        id: 'dropped',
+        title: 'Cancelled prereq',
+        cancellation: 'Cancelled',
+      }),
+      makeTaskBlock({
+        stars: '*',
+        state: 'DONE',
+        id: 'done-waiting-cancelled',
+        title: 'Done leaf depending on cancelled task',
+        dependsOn: ['dropped'],
+        criteria: 'Verified',
+        evidence: [evidenceEntry('pass', sha, '***')],
+      }),
+    ].join('\n');
+
+    expect(selectFrom([docText])).toEqual({ state: 'all_done' });
+    const graph = evaluateOrgTaskExecution(parseOrgTasksDocument(docText, 'tasks.org'));
+    expect(graph.byId.get('done-waiting-cancelled')?.entry.ready).toBe(true);
+    expect(graph.byId.get('done-waiting-cancelled')?.delivery).toMatchObject({
+      delivered: true,
+      reason: 'delivered',
+    });
+    // Cancellation releases the dependency but never counts as delivery on its own.
+    expect(graph.summary).toMatchObject({
+      deliveredLeafCount: 1,
+      cancelledLeafCount: 1,
+      closedLeafCount: 2,
     });
   });
 });

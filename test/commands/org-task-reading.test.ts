@@ -527,7 +527,7 @@ describe('org-task-reading (leaf-v1 next selection)', () => {
     expect(textOut).toContain('inherited from ancestor 2 (id:ancestor-p)');
   });
 
-  it('keeps downstream dependents blocked on an all-cancelled parent and selects independent leaves instead of the parent', async () => {
+  it('releases downstream dependents of an all-cancelled parent and selects independent leaves instead of the parent', async () => {
     const blockedByCancelledParent = [
       leafModelHeader,
       '* TODO Cancelled Parent',
@@ -548,12 +548,11 @@ describe('org-task-reading (leaf-v1 next selection)', () => {
       '',
     ].join('\n');
     expect(await runNext(blockedByCancelledParent)).toEqual({
-      state: 'blocked',
+      state: 'ready',
       taskId: '2',
       position: '2',
       orgId: 'down-leaf',
-      incomplete: ['1 (id:cancelled-parent)'],
-      unknown: [],
+      taskState: 'TODO',
     });
 
     const readyIndependent = [

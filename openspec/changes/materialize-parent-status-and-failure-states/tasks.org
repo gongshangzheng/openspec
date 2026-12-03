@@ -66,7 +66,7 @@
 :END:
 worker 超时但改动完整，我接管复核：目标套件 --maxWorkers=2 共 190 项通过（编辑器、执行图、提交恢复、编辑/读取/证据/图命令），tsc --noEmit、eslint src/、git diff --check 通过。审阅 repairStaleAncestorStates：只在提交路径按前后执行图收集「被操作叶的祖先 + 结构写入移动/拆分/移除的父链」，仅改写 stale 父标题并再解析确认稳定；预览与拒绝零写入；无关分支的坏标题不被修复；图发布失败返回 repair_needed 不重放；读命令仅输出 staleStates。BOM/CRLF 保留用例已覆盖。
 
-* TODO 取消与失败语义
+* DOING 取消与失败语义
 :PROPERTIES:
 :ID: 6c3b50ff-5b5b-46cb-95ad-3b5dac4a5941
 :DEPENDS_ON: c76cc321-e094-4367-8778-0b27bbb8d8df
@@ -74,7 +74,7 @@ worker 超时但改动完整，我接管复核：目标套件 --maxWorkers=2 共
 
 区分计划性放弃与技术性失败。
 
-** TODO 让取消放行下游依赖
+** DONE 让取消放行下游依赖
 :PROPERTIES:
 :ID: e1f54fe7-d1f9-4b57-a96f-1efe8f16e3c1
 :DEPENDS_ON: a8e11782-5f51-47f6-9f51-5845cd71b059
@@ -84,6 +84,14 @@ worker 超时但改动完整，我接管复核：目标套件 --maxWorkers=2 共
 
 *** Acceptance Criteria
 ~test/core/org-task-execution.test.ts~ 与 ~test/core/org-task-evidence.test.ts~ 验证取消满足依赖、父级完成、就绪通过，且不产生通过证据。
+*** Evidence
+**** [PASS] 2026-12-03T12:52:22.194Z 独立复核取消放行依赖与交付分离
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 686ecf7ee059507737f3fc3f5d8648e1d204e829d8a852f6fb4536f889b08aa4
+:RECORDED_AT: 2026-12-03T12:52:22.194Z
+:END:
+独立复核双传播实现：release 决定入口与 blockedBy（有效取消的叶在此视为已结束），satisfied 决定交付（取消不产生通过证据，父级 cancelled-only 子树 delivered=false、derivedState=DONE）。目标套件 157 项通过；org-task-evidence 命令套件在 --maxWorkers=2 并发下出现一次 10s 超时，单独以默认超时重跑 12/12 通过，属机器负载而非回归。tsc --noEmit、eslint src/、git diff --check 通过。旧断言的语义改写已在测试中逐条替换并保留「取消不写证据」覆盖。
 
 ** TODO 新增 task abort 命令
 :PROPERTIES:

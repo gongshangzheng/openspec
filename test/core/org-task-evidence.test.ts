@@ -361,7 +361,7 @@ describe('org-task-evidence (leaf-v1 execution readiness)', () => {
     ]);
   });
 
-  it('counts valid cancellation as closed but not delivered, keeping parent-dependent uncancelled downstream blocked until also cancelled', () => {
+  it('counts valid cancellation as closed but not delivered and releases parent-dependent downstream', () => {
     const baseContent = [
       leafHeader,
       '* TODO Parent Scope',
@@ -393,28 +393,28 @@ describe('org-task-evidence (leaf-v1 execution readiness)', () => {
       '',
     ].join('\n');
 
-    const blockedReadiness = evaluateOrgTasksReadiness(parseOrgTasksDocument(baseContent, 'tasks.org'));
-    expect(blockedReadiness.ready).toBe(false);
-    expect(blockedReadiness.total).toBe(3);
-    expect(blockedReadiness.doneCount).toBe(2);
-    expect(blockedReadiness.verifiedDoneCount).toBe(1);
-    expect(blockedReadiness.cancelledCount).toBe(1);
-    expect(blockedReadiness.closedCount).toBe(2);
-    expect(blockedReadiness.parents).toEqual([
+    const releasedReadiness = evaluateOrgTasksReadiness(parseOrgTasksDocument(baseContent, 'tasks.org'));
+    expect(releasedReadiness.ready).toBe(true);
+    expect(releasedReadiness.total).toBe(3);
+    expect(releasedReadiness.doneCount).toBe(2);
+    expect(releasedReadiness.verifiedDoneCount).toBe(2);
+    expect(releasedReadiness.cancelledCount).toBe(1);
+    expect(releasedReadiness.closedCount).toBe(3);
+    expect(releasedReadiness.parents).toEqual([
       expect.objectContaining({
         taskId: 'parent-scope',
         delivered: false,
         closed: true,
       }),
     ]);
-    expect(blockedReadiness.issues).toEqual([
-      expect.objectContaining({
-        code: 'unsatisfied_dependency',
-        taskId: 'down-parent',
-        dependencies: ['parent-scope'],
-        message: expect.stringContaining('parent not delivered: cancelled descendant(s)'),
-      }),
-    ]);
+    // The cancelled sibling releases the parent, so the downstream leaf delivers on its own pass.
+    expect(releasedReadiness.tasks).toContainEqual(
+      expect.objectContaining({ taskId: 'down-parent', delivered: true, cancelled: false, ready: true })
+    );
+    expect(releasedReadiness.tasks).toContainEqual(
+      expect.objectContaining({ taskId: 'leaf-cancelled', delivered: false, cancelled: true })
+    );
+    expect(releasedReadiness.issues).toEqual([]);
 
     const resolvedContent = [
       leafHeader,
@@ -472,7 +472,7 @@ describe('org-task-evidence (leaf-v1 execution readiness)', () => {
       '* TODO Blocking Parent',
       ':PROPERTIES:',
       ':ID: blocking-parent',
-      ':DEPENDS_ON: only-child',
+      ':DEPENDS_ON: bad-cancel',
       ':END:',
       ...verifiedLeafLines('inherited-leaf', 'Child With Inherited Dep'),
       '',
@@ -490,10 +490,11 @@ describe('org-task-evidence (leaf-v1 execution readiness)', () => {
         code: 'invalid_cancellation',
         taskId: 'bad-cancel',
       }),
+      // A cancellation without a record still blocks: only valid cancellations release.
       expect.objectContaining({
         code: 'unsatisfied_dependency',
         taskId: 'inherited-leaf',
-        dependencies: ['only-child'],
+        dependencies: ['bad-cancel'],
         message: expect.stringContaining('inherited from blocking-parent'),
       }),
     ]);

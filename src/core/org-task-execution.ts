@@ -399,10 +399,43 @@ export function evaluateOrgTaskExecution(doc: OrgTasksDocument): OrgTaskExecutio
     }
   }
 
+  // Delivery means "verified with passing evidence"; release means "no longer needs delivery".
+  // A validly cancelled leaf releases its dependents exactly like a delivered one, so compute
+  // release first on a copy of the counts that starts cancelled leaves closed. ABORTED leaves
+  // are neither delivered nor cancelled, so they close nothing and keep their subtree blocked.
+  const releaseRemaining = Int32Array.from(remaining);
+  for (let i = 0; i < taskCount; i++) {
+    if (childIndices[i].length === 0 && validlyCancelledLeaf[i] === 1) {
+      releaseRemaining[2 * i + 1] = 0;
+    }
+  }
+  const released = new Uint8Array(vertexCount);
+  const releaseQueue: number[] = [];
+  for (let v = 0; v < vertexCount; v++) {
+    if (releaseRemaining[v] === 0) {
+      released[v] = 1;
+      releaseQueue.push(v);
+    }
+  }
+  for (let head = 0; head < releaseQueue.length; head++) {
+    const w = releaseQueue[head];
+    for (const v of dependents[w]) {
+      if (released[v]) continue;
+      releaseRemaining[v]--;
+      if (releaseRemaining[v] === 0) {
+        released[v] = 1;
+        releaseQueue.push(v);
+      }
+    }
+  }
+
+  // An entry gate opens once its prerequisites are released, so a released entry satisfies the
+  // `entry_gate` edge while delivery still requires the task's own evidence and, for parents,
+  // delivered children rather than merely closed ones.
   const satisfied = new Uint8Array(vertexCount);
   const queue: number[] = [];
   for (let v = 0; v < vertexCount; v++) {
-    if (remaining[v] === 0) {
+    if (remaining[v] === 0 || ((v & 1) === 0 && released[v] === 1)) {
       satisfied[v] = 1;
       queue.push(v);
     }
@@ -537,7 +570,9 @@ export function evaluateOrgTaskExecution(doc: OrgTasksDocument): OrgTaskExecutio
       for (const depId of sourceTask.dependencies) {
         effectiveDepSet.add(depId);
         const depIdx = indexById.get(depId);
-        if (depIdx !== undefined && satisfied[2 * depIdx + 1] === 1) continue;
+        if (depIdx !== undefined && released[2 * depIdx + 1] === 1) continue;
+        // A validly cancelled leaf is released above, so `cancelled` here means the dependency
+        // carries the state without a cancellation record and therefore still blocks.
         const reason: OrgTaskEntryBlockReason =
           depIdx === undefined
             ? 'unknown'
@@ -555,7 +590,7 @@ export function evaluateOrgTaskExecution(doc: OrgTasksDocument): OrgTaskExecutio
       }
     }
 
-    const entryReady = satisfied[2 * i] === 1;
+    const entryReady = released[2 * i] === 1;
     const entry: OrgTaskEntryState = {
       ready: entryReady,
       ownDependencies: [...task.dependencies],

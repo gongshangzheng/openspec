@@ -2611,7 +2611,7 @@ describe('org-task-editor (leaf-v1 cancel gating and impact)', () => {
     expect(await nodeFs.readFile(filePath)).toEqual(modifiedBytes);
   });
 
-  it('cancels an open leaf atomically with CRLF/BOM and history preservation, counts closed not delivered, and reports affected downstream without modifying them', async () => {
+  it('cancels an open leaf atomically with CRLF/BOM and history preservation, counts closed not delivered, and releases downstream without rewriting them', async () => {
     const filePath = path.join(tempDir, 'cancel-impact.org');
     const criteriaSha = computeCriteriaSha256('- Sibling done criterion');
     const bomCrlf =
@@ -2684,7 +2684,7 @@ describe('org-task-editor (leaf-v1 cancel gating and impact)', () => {
       taskId: 'target-leaf',
       state: 'CANCELLED',
       reason: 'Requirement removed',
-      dependentTaskIds: ['direct-dep', 'parent-dep'],
+      dependentTaskIds: [],
       deliveredAncestors: [],
       ancestors: [
         expect.objectContaining({
@@ -2734,13 +2734,15 @@ describe('org-task-editor (leaf-v1 cancel gating and impact)', () => {
       closed: true,
       cancelled: false,
     });
-    expect(execution.byId.get('parent-dep')?.entry.ready).toBe(false);
+    expect(execution.byId.get('parent-dep')?.entry.ready).toBe(true);
 
-    await expect(
-      applyOrgTaskMutation(filePath, { type: 'start', taskId: 'id:parent-dep' })
-    ).rejects.toMatchObject({
-      diagnostic: { code: 'unsatisfied_dependency' },
-    });
+    // Cancellation releases the parent-dependent leaf: starting it now succeeds without touching
+    // the downstream rows that the cancel itself left alone.
+    const startedDependent = await applyOrgTaskMutation(filePath, { type: 'start', taskId: 'id:parent-dep' });
+    expect(startedDependent.applied).toBe(true);
+    const afterStart = await nodeFs.readFile(filePath, 'utf-8');
+    expect(afterStart).toContain('* DOING Parent Dependent\r\n');
+    expect(afterStart.match(/\[PASS\]/g)).toHaveLength(1);
 
     await expect(
       applyOrgTaskMutation(filePath, {
@@ -2895,6 +2897,64 @@ describe('org-task-editor (write-time ancestor materialization)', () => {
       derivedState: 'DONE',
       staleState: false,
     });
+  });
+
+  it('starts a leaf released by a cancelled prerequisite while the closed parent stays undelivered', async () => {
+    const filePath = path.join(tempDir, 'released-start.org');
+    const criteria = '- Delivered check';
+    const content = [
+      ...header,
+      '* TODO Parent',
+      ':PROPERTIES:',
+      ':ID: parent',
+      ':END:',
+      '** DONE Delivered Leaf',
+      ':PROPERTIES:',
+      ':ID: delivered',
+      ':END:',
+      '*** Acceptance Criteria',
+      criteria,
+      ...passEvidence(criteria, '***'),
+      '** CANCELLED Dropped Leaf',
+      ':PROPERTIES:',
+      ':ID: dropped',
+      ':END:',
+      '*** Cancellation',
+      'Recorded at: 2026-12-02T11:00:00Z',
+      'Out of scope.',
+      '* TODO Dependent Of Cancelled Leaf',
+      ':PROPERTIES:',
+      ':ID: dependent',
+      ':DEPENDS_ON: dropped',
+      ':END:',
+      '* TODO Dependent Of Closed Parent',
+      ':PROPERTIES:',
+      ':ID: late',
+      ':DEPENDS_ON: parent',
+      ':END:',
+      '',
+    ].join('\n');
+    await nodeFs.writeFile(filePath, content, 'utf-8');
+
+    const before = parseStates(content, filePath);
+    expect(before.get('parent')?.derivedState).toBe('DONE');
+    expect(before.get('dependent')?.entry.ready).toBe(true);
+    expect(before.get('late')?.entry.ready).toBe(true);
+
+    const startedDependent = await applyOrgTaskMutation(filePath, { type: 'start', taskId: 'id:dependent' });
+    expect(startedDependent.applied).toBe(true);
+    const startedLate = await applyOrgTaskMutation(filePath, { type: 'start', taskId: 'id:late' });
+    expect(startedLate.applied).toBe(true);
+
+    const committed = await nodeFs.readFile(filePath, 'utf-8');
+    expect(committed).toContain('* DOING Dependent Of Cancelled Leaf\n');
+    expect(committed).toContain('* DOING Dependent Of Closed Parent\n');
+    expect(committed).toContain('** CANCELLED Dropped Leaf\n');
+    // Cancellation releases the dependency without writing any passing evidence.
+    expect(committed.match(/\[PASS\]/g)).toHaveLength(1);
+    const nodes = parseStates(committed, filePath);
+    expect(nodes.get('dropped')?.delivery).toMatchObject({ delivered: false, cancelled: true, closed: true });
+    expect(nodes.get('parent')?.delivery).toMatchObject({ delivered: false, closed: true });
   });
 
   it('materializes the parent to WAITING when the subtree already carries an ABORTED leaf', async () => {
@@ -4131,8 +4191,9 @@ describe('persisted task-graph.json refresh for status and evidence mutations', 
           cancelled: false,
         });
         const downD = graph.nodes.find((n) => n.taskId === 'down-d');
-        expect(downD?.entry.ready).toBe(false);
-        expect(downD?.entry.blockedBy.some((b) => b.dependencyId === 'parent-d')).toBe(true);
+        // Cancelling the last open leaf closes parent-d and releases the downstream dependent.
+        expect(downD?.entry.ready).toBe(true);
+        expect(downD?.entry.blockedBy.some((b) => b.dependencyId === 'parent-d')).toBe(false);
         expect(graphRaw).not.toContain('CANCEL_PROSE_SECRET_REASON');
       },
     },
@@ -4345,7 +4406,7 @@ describe('persisted task-graph.json refresh for status and evidence mutations', 
     });
     expect(afterContinue.graph.nodes.find((n) => n.taskId === 'b1')?.entry.ready).toBe(false);
 
-    // Cancel closes parent p1 without delivery so b1 remains blocked.
+    // Cancel closes parent p1 without delivery, which releases b1 without writing evidence.
     await applyOrgTaskMutation(sourcePath, {
       type: 'cancel',
       taskId: 'id:a1',
@@ -4362,7 +4423,7 @@ describe('persisted task-graph.json refresh for status and evidence mutations', 
       closed: true,
       delivered: false,
     });
-    expect(afterCancel.graph.nodes.find((n) => n.taskId === 'b1')?.entry.ready).toBe(false);
+    expect(afterCancel.graph.nodes.find((n) => n.taskId === 'b1')?.entry.ready).toBe(true);
   });
 
   it('keeps source and graph untouched on no-op/rejected status writes and handles two-file commit failure recovery without replay', async () => {

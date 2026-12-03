@@ -590,7 +590,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
     await expect(fs.stat(legacyMain)).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
-  it('uses the same cancellation dependency gate for readiness and default archive', async () => {
+  it('releases a cancelled dependency for readiness and default archive once remaining leaves close', async () => {
     const env = isolatedEnv(path.join(tempRoot, 'home'));
     const openSpecDir = path.join(tempRoot, 'openspec');
     const changeDir = path.join(openSpecDir, 'changes', 'cancel-gate');
@@ -612,11 +612,20 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
     const archiveArgs = ['archive', 'cancel-gate', '--yes', '--json'];
     const blocked = await run(readyArgs);
     expect(blocked.exitCode).toBe(1);
-    expect(JSON.parse(blocked.stdout).issues).toContainEqual(expect.objectContaining({ code: 'unsatisfied_dependency', taskId: 'dependent', dependencies: ['optional'] }));
+    // Cancelling the prerequisite releases the dependency: only the unfinished leaf holds the gate.
+    expect(JSON.parse(blocked.stdout).issues).toContainEqual(
+      expect.objectContaining({ code: 'incomplete_task', taskId: 'dependent' })
+    );
+    expect(JSON.parse(blocked.stdout).issues).not.toContainEqual(
+      expect.objectContaining({ code: 'unsatisfied_dependency', taskId: 'dependent' })
+    );
     const failedArchive = await run(archiveArgs);
     expect(failedArchive.exitCode).toBe(1);
     expect(failedArchive.stdout + failedArchive.stderr).toContain('not archive-ready');
     expect(await fs.stat(tasksPath)).toBeTruthy();
+    expect(
+      (await run(['task', 'start', 'id:dependent', '--change', 'cancel-gate', '--json'])).exitCode
+    ).toBe(0);
     expect((await cancel('dependent')).exitCode).toBe(0);
     const ready = await run(readyArgs);
     expect(ready.exitCode, ready.stderr + ready.stdout).toBe(0);
@@ -790,12 +799,9 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
     expect(partialJson.issues).toContainEqual(
       expect.objectContaining({ code: 'incomplete_task', taskId: 'down-leaf' })
     );
-    expect(partialJson.issues).toContainEqual(
-      expect.objectContaining({
-        code: 'unsatisfied_dependency',
-        taskId: 'down-leaf',
-        dependencies: ['parent-scope'],
-      })
+    // The cancelled child released parent-scope, so no dependency issue remains for down-leaf.
+    expect(partialJson.issues).not.toContainEqual(
+      expect.objectContaining({ code: 'unsatisfied_dependency', taskId: 'down-leaf' })
     );
     expect(await fs.readFile(blockedTasksPath)).toEqual(beforeCheckBytes);
     const blockedGraph = JSON.parse(
@@ -1180,11 +1186,11 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
       expect(g.nodes.find((n) => n.taskId === 'p1')?.delivery.delivered).toBe(true);
     });
 
-    // 4. Cancel c1 blocks d1 and rejects default archive; cancelling d1 satisfies archive gate.
+    // 4. Cancel c1 releases d1 but leaves it unfinished; cancelling d1 satisfies archive gate.
     expect((await runTask(['cancel', 'id:c1', '--reason', 'Dropped optional'])).exitCode).toBe(0);
     await assertPersistedState((g) => {
       expect(g.nodes.find((n) => n.taskId === 'p2')?.delivery).toMatchObject({ closed: true, delivered: false });
-      expect(g.nodes.find((n) => n.taskId === 'd1')?.entry.ready).toBe(false);
+      expect(g.nodes.find((n) => n.taskId === 'd1')?.entry.ready).toBe(true);
     });
     const cancelBlockedArchive = await runExt(['archive', 'xplat-gate', '-y', '--store', 'ext-store', '--json']);
     expect(cancelBlockedArchive.exitCode).toBe(1);

@@ -385,7 +385,7 @@ describe('openspec task editing CLI commands', () => {
     expect(await fs.readFile(sourcePath, 'utf8')).toBe(native);
     const cancelled = await run(['cancel', 'id:optional', '--reason', 'No longer in scope']);
     expect(cancelled.exitCode, cancelled.stdout + cancelled.stderr).toBe(0);
-    expect(JSON.parse(cancelled.stdout)).toMatchObject({ applied: true, details: { state: 'CANCELLED', dependentTaskIds: ['dependent'] } });
+    expect(JSON.parse(cancelled.stdout)).toMatchObject({ applied: true, details: { state: 'CANCELLED', dependentTaskIds: [] } });
     const after = await fs.readFile(sourcePath, 'utf8');
     expect(after).toContain('* CANCELLED Optional');
     expect(after).toContain('*** [FAIL] Historical check\nPreserve history\n');
@@ -416,7 +416,7 @@ describe('openspec task editing CLI commands', () => {
 
     const leafCancel = await run(['cancel', 'id:pending', '--reason', 'Drop pending leaf']);
     expect(leafCancel.exitCode, leafCancel.stdout + leafCancel.stderr).toBe(0);
-    expect(JSON.parse(leafCancel.stdout).details.dependentTaskIds).toEqual(['dependent']);
+    expect(JSON.parse(leafCancel.stdout).details.dependentTaskIds).toEqual([]);
     const updated = await fs.readFile(sourcePath, 'utf8');
     expect(updated).toContain('** DONE Delivered');
     expect(updated).toContain('**** [PASS] Preserve delivered work');
@@ -1062,7 +1062,7 @@ describe('org-task-editing (leaf-v1 leaf-only cancel)', () => {
     expect(await fs.readFile(tasksFile)).toEqual(drifted);
   }, 25_000);
 
-  it('cancels a leaf with reason via CLI without fabricating pass evidence or unblocking parent-dependent downstream tasks', async () => {
+  it('cancels a leaf with reason via CLI without fabricating pass evidence and releases parent-dependent downstream tasks', async () => {
     const bomCrlf =
       '\uFEFF' +
       [
@@ -1114,7 +1114,7 @@ describe('org-task-editing (leaf-v1 leaf-only cancel)', () => {
       taskId: 'leaf-1',
       state: 'CANCELLED',
       reason: 'Dropped from release',
-      dependentTaskIds: ['down-parent', 'down-leaf'],
+      dependentTaskIds: [],
       deliveredAncestors: [],
       ancestors: [
         expect.objectContaining({
@@ -1152,16 +1152,22 @@ describe('org-task-editing (leaf-v1 leaf-only cancel)', () => {
     expect(updated).toContain('* TODO Downstream After Leaf\r\n');
     expect(updated).not.toContain('[PASS]');
 
-    const blockedStart = await run(['start', 'id:down-parent']);
-    expect(blockedStart.exitCode).toBe(1);
-    expect(JSON.parse(blockedStart.stdout).status[0].code).toBe('unsatisfied_dependency');
-
+    // Both downstream tasks depend on the cancelled work, so both may start.
     const nextRes = await run(['next']);
     expect(nextRes.exitCode, nextRes.stderr + nextRes.stdout).toBe(0);
     expect(JSON.parse(nextRes.stdout).next).toMatchObject({
-      state: 'blocked',
+      state: 'ready',
       orgId: 'down-parent',
+      taskState: 'TODO',
     });
+
+    const startedDownParent = await run(['start', 'id:down-parent']);
+    expect(startedDownParent.exitCode, startedDownParent.stderr + startedDownParent.stdout).toBe(0);
+    const startedDownLeaf = await run(['start', 'id:down-leaf']);
+    expect(startedDownLeaf.exitCode, startedDownLeaf.stderr + startedDownLeaf.stdout).toBe(0);
+    const released = await fs.readFile(tasksFile, 'utf-8');
+    expect(released).toContain('* DOING Downstream After Parent\r\n');
+    expect(released).toContain('* DOING Downstream After Leaf\r\n');
   }, 25_000);
 });
 

@@ -732,7 +732,7 @@ describe('selectRunnableOrgTasks', () => {
     expect(afterDelivery.blocked[0].reason).toBeUndefined();
   });
 
-  it('blocks on cancelled prerequisites, invalid evidence, dangling references, self-locks, and cross-subtree cycles', () => {
+  it('releases cancelled prerequisites while still blocking on invalid evidence, dangling references, self-locks, and cross-subtree cycles', () => {
     const content = [
       '#+OPENSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
@@ -820,20 +820,20 @@ describe('selectRunnableOrgTasks', () => {
     ].join('\n');
 
     const result = selectRunnableOrgTasks(buildOrgTaskGraphFromContent(content, 'tasks.org'));
-    expect(result.state).toBe('blocked');
-    expect(result.startable).toEqual([]);
+    expect(result.state).toBe('runnable');
+    // A cancelled leaf and a parent whose leaves are all cancelled both release their dependents.
+    expect(result.startable.map((item) => item.orgId)).toEqual(['l-wait-cancel', 'l-wait-parent-cancel']);
     expect(result.resumable).toEqual([]);
 
     const byOrgId = new Map(result.blocked.map((item) => [item.orgId, item]));
-    expect(byOrgId.get('l-wait-cancel')?.incomplete).toEqual(['1 (id:l-cancel, CANCELLED)']);
-    expect(byOrgId.get('l-wait-parent-cancel')?.incomplete).toEqual(['2 (id:p-cancel)']);
-    expect(byOrgId.get('l-wait-parent-cancel')?.blockedBy).toMatchObject([
-      {
-        dependencyId: 'p-cancel',
-        dependencyPosition: '2',
-        deliveryReason: 'undelivered_children',
-        reason: 'not_delivered',
-      },
+    expect(result.blocked.map((item) => item.orgId)).toEqual([
+      'l-no-ev',
+      'l-stale-ev',
+      'l-wait-ev',
+      'l-wait-missing',
+      'l-self',
+      'l-xa',
+      'l-xb',
     ]);
     expect(byOrgId.get('l-wait-ev')?.incomplete).toEqual([
       '3 (id:l-no-ev, missing_evidence)',

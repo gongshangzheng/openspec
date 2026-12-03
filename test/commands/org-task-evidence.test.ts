@@ -148,6 +148,44 @@ describe('openspec task evidence, done, reopen, and ready CLI commands', () => {
     expect(JSON.parse(changes.stdout).changes).toContainEqual(expect.objectContaining({ name: 'demo', completedTasks: 2, totalTasks: 3 }));
   });
 
+  it('releases a dependent leaf after cancellation so it can start and ready still passes without fabricated evidence', async () => {
+    const source = [
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '* TODO Upstream', ':PROPERTIES:', ':ID: upstream', ':END:',
+      '* TODO Downstream', ':PROPERTIES:', ':ID: downstream', ':DEPENDS_ON: upstream', ':END:',
+      '** Acceptance Criteria', 'Downstream passes', '',
+    ].join('\n');
+    await fs.writeFile(sourcePath, source);
+    const run = (args: string[]) => runCLI(['task', ...args, '--change', 'demo', '--json'], { cwd });
+    expect(JSON.parse((await run(['start', 'id:downstream'])).stdout).status[0].code).toBe(
+      'unsatisfied_dependency'
+    );
+
+    expect((await run(['cancel', 'id:upstream', '--reason', 'No longer needed'])).exitCode).toBe(0);
+    expect(JSON.parse((await run(['next'])).stdout).next).toMatchObject({
+      state: 'ready',
+      orgId: 'downstream',
+      taskState: 'TODO',
+    });
+    expect((await run(['start', 'id:downstream'])).exitCode).toBe(0);
+    expect((await run(['evidence', 'id:downstream', '--result', 'pass', '--body', 'Released dependent checked'])).exitCode).toBe(0);
+    expect((await run(['done', 'id:downstream'])).exitCode).toBe(0);
+
+    const ready = await run(['ready']);
+    expect(ready.exitCode, ready.stderr + ready.stdout).toBe(0);
+    // Cancellation closes the upstream leaf without counting as a verified delivery.
+    expect(JSON.parse(ready.stdout)).toMatchObject({
+      ready: true,
+      total: 2,
+      doneCount: 1,
+      verifiedDoneCount: 1,
+      cancelledCount: 1,
+      closedCount: 2,
+      issues: [],
+    });
+  }, 25_000);
+
   it('supports evidence, done (including idempotent and stale rejection), reopen with downstream warning, and ready exit codes in text and JSON', async () => {
     // Initially ready fails with exit 1.
     const initialReady = await runCLI(['task', 'ready', '--change', 'demo', '--json'], { cwd });
@@ -996,7 +1034,7 @@ describe('CLI status and evidence mutations refresh persisted task-graph.json', 
     });
     expect(afterCont.graph.nodes.find((n) => n.taskId === 'b1')?.entry.ready).toBe(false);
 
-    // 8. cancel marks leaf closed-not-delivered and blocks downstream d1 cleanly.
+    // 8. cancel marks leaf closed-not-delivered and releases the downstream d1 dependents cleanly.
     const cancelPreview = await run(['cancel', 'id:c1', '--reason', 'Dropped scope', '--preview']);
     expect(cancelPreview.exitCode).toBe(0);
     expect(computeOrgTaskSourceSha256(await fs.readFile(tasksFile))).toBe(afterCont.sourceSha);
@@ -1015,6 +1053,6 @@ describe('CLI status and evidence mutations refresh persisted task-graph.json', 
       closed: true,
       delivered: false,
     });
-    expect(afterCancel.graph.nodes.find((n) => n.taskId === 'd1')?.entry.ready).toBe(false);
+    expect(afterCancel.graph.nodes.find((n) => n.taskId === 'd1')?.entry.ready).toBe(true);
   }, 40_000);
 });
