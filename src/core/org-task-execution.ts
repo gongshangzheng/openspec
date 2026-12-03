@@ -115,6 +115,7 @@ export interface OrgTaskExecutionNode {
   position: string;
   line: number;
   state: OrgTaskState;
+  materializedState: OrgTaskState;
   role: OrgTaskExecutionRole;
   parentId?: string;
   ancestorIds: string[];
@@ -165,6 +166,14 @@ function summarizeLeaves(
     closedLeafCount,
     incompleteLeafCount: leafCount - closedLeafCount,
   };
+}
+
+function materializeParentState(descendantLeafStates: readonly OrgTaskState[]): OrgTaskState {
+  if (descendantLeafStates.length === 0) return 'TODO';
+  if (descendantLeafStates.some((state) => state === 'ABORTED')) return 'WAITING';
+  if (descendantLeafStates.every((state) => state === 'DONE' || state === 'CANCELLED')) return 'DONE';
+  if (descendantLeafStates.every((state) => state === 'TODO')) return 'TODO';
+  return 'DOING';
 }
 
 function findCyclicSccs(prereqs: readonly PrereqEdge[][]): number[][] {
@@ -503,6 +512,10 @@ export function evaluateOrgTaskExecution(doc: OrgTasksDocument): OrgTaskExecutio
     const ancestorIds = ancestorIndicesByIdx[i].map((ancIdx) => structures[ancIdx].task.id);
     const descendantLeafIndices = descendantLeafIndicesByIdx[i];
     const descendantLeafIds = descendantLeafIndices.map((leafIdx) => structures[leafIdx].task.id);
+    const materializedState =
+      role === 'leaf'
+        ? task.state
+        : materializeParentState(descendantLeafIndices.map((leafIdx) => structures[leafIdx].task.state));
 
     const effectiveDepSet = new Set<string>();
     const blockedBy: OrgTaskEntryBlocker[] = [];
@@ -599,6 +612,7 @@ export function evaluateOrgTaskExecution(doc: OrgTasksDocument): OrgTaskExecutio
       position: task.position ?? '',
       line: task.line,
       state: task.state,
+      materializedState,
       role,
       ...(task.parentId !== undefined ? { parentId: task.parentId } : {}),
       ancestorIds,

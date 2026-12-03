@@ -31,7 +31,7 @@ Verification:
 - node build.js -> build completed successfully.
 - Parser now accepts WAITING and ABORTED, rejects WAITING leaves and ABORTED parents with path:line diagnostics, and preserves BOM/CRLF; templates emit #+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED.
 
-** TODO 按子树物化父状态
+** DONE 按子树物化父状态
 :PROPERTIES:
 :ID: a8e11782-5f51-47f6-9f51-5845cd71b059
 :DEPENDS_ON: 6f7aa606-3c97-4e02-95f8-73aa2403ad9a
@@ -41,6 +41,17 @@ Verification:
 
 *** Acceptance Criteria
 ~test/core/org-task-execution.test.ts~ 覆盖四种父状态、取消计入结束、中止导致 ~WAITING~，以及重开后从 ~DONE~ 回到 ~DOING~。
+*** Evidence
+**** [PASS] 2026-12-03T12:29:27.768Z Parent materialized state derived from descendant leaves
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 7f2d3d628839c43bd71751c9809fb970cb2f698e89ace86207715fe99e2891d2
+:RECORDED_AT: 2026-12-03T12:29:27.768Z
+:END:
+Verification:
+- ./node_modules/.bin/vitest run test/core/org-task-execution.test.ts test/core/org-task-graph.test.ts test/core/org-task-graph-store.test.ts test/commands/org-task-reading.test.ts test/commands/org-task-graph.test.ts test/commands/org-task-editing.test.ts test/core/org-task-editor.test.ts -> 7 files, 169 tests passed.
+- node build.js -> build completed successfully.
+- OrgTaskExecutionNode now exposes materializedState: ABORTED descendant wins as WAITING; all leaves DONE/CANCELLED becomes DONE; all TODO becomes TODO; mixed or DOING becomes DOING.
 
 ** TODO 在写入时修复不一致祖先
 :PROPERTIES:

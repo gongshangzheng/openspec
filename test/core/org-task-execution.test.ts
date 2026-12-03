@@ -259,6 +259,64 @@ describe('org-task-execution', () => {
     }
   );
 
+  it('materializes parent states from descendant leaf states', () => {
+    const sha = computeCriteriaSha256('Leaf work verified')!;
+    const buildDoc = (a: OrgTaskState, b: OrgTaskState, c: OrgTaskState) =>
+      [
+        MODEL,
+        makeTaskBlock({ stars: '*', state: 'TODO', id: 'P', title: 'Parent' }),
+        makeTaskBlock({
+          stars: '**',
+          state: a,
+          id: 'A',
+          title: 'Leaf A',
+          criteria: 'Leaf work verified',
+          evidence: a === 'DONE' ? [evidenceEntry('pass', sha, '***')] : undefined,
+          cancellation: a === 'CANCELLED' ? 'No longer needed' : undefined,
+        }),
+        makeTaskBlock({ stars: '**', state: 'TODO', id: 'N', title: 'Nested parent' }),
+        makeTaskBlock({
+          stars: '***',
+          state: b,
+          id: 'B',
+          title: 'Leaf B',
+          criteria: 'Leaf work verified',
+          evidence: b === 'DONE' ? [evidenceEntry('pass', sha, '****')] : undefined,
+          cancellation: b === 'CANCELLED' ? 'No longer needed' : undefined,
+        }),
+        makeTaskBlock({
+          stars: '**',
+          state: c,
+          id: 'C',
+          title: 'Leaf C',
+          criteria: 'Leaf work verified',
+          evidence: c === 'DONE' ? [evidenceEntry('pass', sha, '***')] : undefined,
+          cancellation: c === 'CANCELLED' ? 'No longer needed' : undefined,
+        }),
+      ].join('\n');
+    const materialized = (a: OrgTaskState, b: OrgTaskState, c: OrgTaskState) =>
+      evaluateOrgTaskExecution(parseOrgTasksDocument(buildDoc(a, b, c), 'tasks.org'));
+
+    const untouched = materialized('TODO', 'TODO', 'TODO');
+    expect(untouched.byId.get('P')?.materializedState).toBe('TODO');
+    expect(untouched.byId.get('N')?.materializedState).toBe('TODO');
+
+    const inProgress = materialized('DONE', 'TODO', 'TODO');
+    expect(inProgress.byId.get('P')?.materializedState).toBe('DOING');
+
+    const finished = materialized('DONE', 'DONE', 'CANCELLED');
+    expect(finished.byId.get('P')?.materializedState).toBe('DONE');
+    expect(finished.byId.get('N')?.materializedState).toBe('DONE');
+
+    const aborted = materialized('DONE', 'DONE', 'ABORTED');
+    expect(aborted.byId.get('P')?.materializedState).toBe('WAITING');
+    expect(aborted.byId.get('C')?.materializedState).toBe('ABORTED');
+
+    const reopened = materialized('DONE', 'DOING', 'DONE');
+    expect(reopened.byId.get('P')?.materializedState).toBe('DOING');
+    expect(reopened.byId.get('N')?.materializedState).toBe('DOING');
+  });
+
   it('blocks delivery and downstream entry on missing, stale, or overridden evidence, and recovers on fresh pass', () => {
     const oldSha = computeCriteriaSha256('Old criterion')!;
     const currentSha = computeCriteriaSha256('Current criterion')!;
