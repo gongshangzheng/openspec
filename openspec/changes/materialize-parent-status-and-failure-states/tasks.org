@@ -203,7 +203,7 @@ Persisted and projected graph nodes now carry both state (the task heading) and 
 :DEPENDS_ON: 46d3fde8-ec1a-43b6-a71d-8afd988b3632
 :END:
 
-更新 ~editors/emacs/openspec.el~ 与内置说明以认识新状态，并给用户配置片段：~org-todo-keywords~ 增加 ~WAITING~（未完成）与 ~ABORTED~（完成侧），两者设置 face；~#+TODO:= 模板同步。
+更新 ~editors/emacs/openspec.el~ 与内置说明以认识新状态，并给用户配置片段：~org-todo-keywords~ 增加 ~WAITING~（未完成）与 ~ABORTED~（完成侧），两者设置 face；~#+TODO:~ 模板同步。
 
 *** Acceptance Criteria
 ~editors/emacs/openspec-test.el~ 与 ~test/core/templates~ 验证状态识别、模板与生成技能一致；用户配置片段在 ~neomacs --batch~ 下能正常加载。
@@ -216,7 +216,7 @@ Persisted and projected graph nodes now carry both state (the task heading) and 
 :END:
 Added leaf-v1 state directive and keywords to editors/emacs/openspec.el: TODO/DOING/WAITING active, DONE/CANCELLED/ABORTED done-side, with dedicated WAITING and ABORTED faces. openspec-configure-org-task-states installs them buffer-locally and openspec-org-task-file-p detects #+OPENSPEC_TASK_MODEL: leaf-v1. openspec-task-delivery-summary reads task graph JSON and renders parent materialized state plus closed/leaf counts, marking stale_states when a heading disagrees; README documents the org-mode-hook snippet and new face/command behavior. Added ERT tests for state recognition and delivery summaries, and a new test/core/templates/emacs-task-states-parity.test.ts tying the Org template, schema, Emacs directive, README, and generated workflow skills to the new state model; regenerated skills and parity hashes. Verification: neomacs --batch ERT 8/8 passed; node build.js succeeded; ./node_modules/.bin/vitest run test/core/templates test/integrations/emacs/emacs-adapter.test.ts --testTimeout=60000 --maxWorkers=2 -> 25 files, 364 tests passed. README snippet was also loaded under neomacs --batch and produced the expected org-todo-keywords and ABORTED face binding.
 
-** TODO 跨平台验证与归档门槛
+** DOING 跨平台验证与归档门槛
 :PROPERTIES:
 :ID: c912a5b8-3efe-43d9-af86-0b58866f37d1
 :DEPENDS_ON: 312a002c-63fa-49a7-b482-1f19a9dd58b5, 02006705-c352-4a58-8e6e-0828ffbd17de

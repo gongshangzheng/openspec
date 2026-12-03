@@ -777,7 +777,7 @@ rules:
     const tasksTemplate = await fs.readFile(templates.tasks.path, 'utf-8');
     expect(tasksTemplate).toMatch(/^#\+STARTUP: num\r?$/m);
     expect(tasksTemplate).toMatch(/^#\+OPENSPEC_TASK_MODEL: leaf-v1\r?$/m);
-    expect(tasksTemplate).toMatch(/^#\+TODO: TODO DOING \| DONE CANCELLED\r?$/m);
+    expect(tasksTemplate).toMatch(/^#\+TODO: TODO DOING WAITING \| DONE CANCELLED ABORTED\r?$/m);
     expect(tasksTemplate).toMatch(/^\* TODO Deployment\r?$/m);
     expect(tasksTemplate).not.toMatch(/^\*+ Description\r?$/m);
     expect(tasksTemplate).not.toContain(':TASK_ID:');
