@@ -44,7 +44,7 @@
 :RECORDED_AT: 2026-12-03T07:43:16.497Z
 :END:
 独立复跑读取命令 23/23、补全注册表 6/6、技能模板一致性 37/37、图投影 8/8，tsc --noEmit 与 eslint src/ 通过；隔离副本实测 task current 文本与 --json 按文档顺序返回 DOING 叶任务并带位置与稳定 ID。实现复用 readOrgTaskProgress，用 parentId 集合排除父任务与分组，不重算续做门槛、不写 tasks.org；空结果退出 0。生成技能与补全随 store-selection 模板同步刷新。
-** TODO 查询全部可开始、可续做和受阻任务
+** DONE 查询全部可开始、可续做和受阻任务
 :PROPERTIES:
 :ID: a512b2d1-1827-48ff-9adf-12b8373c9b71
 :DEPENDS_ON: f256de07-0468-460a-80bc-f651cd49b206
@@ -54,6 +54,14 @@
 
 *** Acceptance Criteria
 ~test/core/org-task-graph.test.ts~ 和 ~test/commands/org-task-graph.test.ts~ 验证完整图区分就绪、可续做和阻塞的叶任务：多层父级前置生效，后面的独立分支不遗漏，取消不放行依赖，自环及跨子树环不放行。位置不变也能看到更新；普通 ~next~ 仍按序返回单项叶任务。
+*** Evidence
+**** [PASS] 2026-12-03T07:59:23.809Z 独立复核全图候选分类不变量
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 2c6eacb31a52fad24dbdc1cded222cc4f7f1b9a84f88a280ec8c293d4ca1a1a6
+:RECORDED_AT: 2026-12-03T07:59:23.809Z
+:END:
+独立复跑图投影 13/13、图命令 4/4、读取命令 23/23，tsc/eslint/diff check 通过。用临时清单复现原缺口后确认修复：DONE 缺证据叶与可开始叶同现时 state=runnable 且该叶在 blocked 并给出 deliveryReason=missing_evidence；全部 DONE 无证据时 state=blocked 而非 all_done；startable/resumable/blocked 三者之和等于未关闭叶数。父任务不出现，只读且重复调用稳定，--runnable --start 明确拒绝留给第 2.1 项。
 ** TODO 用文本和 JSON 查看任务图
 :PROPERTIES:
 :ID: 91177cbd-ce71-42d1-a53a-1d1222f10373

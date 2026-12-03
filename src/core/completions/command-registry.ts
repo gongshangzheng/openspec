@@ -341,7 +341,11 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
       {
         name: 'next',
         description: 'Find the next leaf task',
-        flags: [...ORG_TASK_SCOPE_FLAGS, { name: 'start', description: 'Select and start the next leaf task atomically' }],
+        flags: [
+          ...ORG_TASK_SCOPE_FLAGS,
+          { name: 'start', description: 'Select and start the next leaf task atomically' },
+          { name: 'runnable', description: 'List all startable, resumable, and blocked leaf tasks without writing' },
+        ],
       },
       {
         name: 'check-id',

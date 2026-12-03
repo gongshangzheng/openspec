@@ -9,6 +9,11 @@ import {
 import { resolveSchemaForChange } from '../utils/change-metadata.js';
 import { resolveSchemaArtifactFormat } from '../utils/change-utils.js';
 import { readOrgTaskProgress, readOrgTasksReadiness } from '../utils/task-progress.js';
+import {
+  loadProjectedOrgTaskGraph,
+  selectRunnableOrgTasks,
+  type OrgTaskRunnableResult,
+} from '../core/org-task-graph.js';
 import { resolveArtifactOutputPath, resolveSchema } from '../core/artifact-graph/index.js';
 import {
   parseOrgTasksDocument,
@@ -36,6 +41,7 @@ export interface TaskOptions {
   storePath?: string;
   sections?: string;
   start?: boolean;
+  runnable?: boolean;
 }
 
 export interface TaskMutationBaseOptions {
@@ -139,6 +145,38 @@ export function describeOrgTaskNext(next: OrgTaskNext): string {
       return `Task ${next.taskId} is blocked (${details.join('; ')}).`;
     }
   }
+}
+
+export function describeOrgTaskRunnable(runnable: OrgTaskRunnableResult): string {
+  if (runnable.state === 'empty') return 'No Org tasks have been defined.';
+  if (runnable.state === 'all_done') return 'All Org tasks are complete.';
+
+  const lines: string[] = [];
+  if (runnable.startable.length > 0) {
+    lines.push('Startable:');
+    for (const task of runnable.startable) {
+      lines.push(`- ${task.id} ${task.state} ${task.title} (id:${task.orgId})`);
+    }
+  }
+  if (runnable.resumable.length > 0) {
+    lines.push('Resumable:');
+    for (const task of runnable.resumable) {
+      lines.push(`- ${task.id} ${task.state} ${task.title} (id:${task.orgId})`);
+    }
+  }
+  if (runnable.blocked.length > 0) {
+    lines.push('Blocked:');
+    for (const task of runnable.blocked) {
+      const details = [
+        task.incomplete.length ? `incomplete dependencies: ${task.incomplete.join(', ')}` : '',
+        task.unknown.length ? `unknown dependencies: ${task.unknown.join(', ')}` : '',
+        task.reason ?? '',
+      ].filter(Boolean);
+      const detailSuffix = details.length ? ` (${details.join('; ')})` : '';
+      lines.push(`- ${task.id} ${task.state} ${task.title} (id:${task.orgId})${detailSuffix}`);
+    }
+  }
+  return lines.join('\n');
 }
 
 async function resolveOrgTaskContext(options: {
@@ -549,8 +587,50 @@ export async function taskCommand(
   options: TaskOptions,
   taskId?: string
 ): Promise<void> {
+  if (action === 'next' && options.start && options.runnable) {
+    throw new Error(
+      'task next --runnable --start is not implemented yet; omit --start to inspect runnable tasks without writing.'
+    );
+  }
   if (action === 'next' && options.start) {
     await taskMutateCommand({ type: 'start-next' }, options);
+    return;
+  }
+  if (action === 'next' && options.runnable) {
+    const context = await resolveOrgTaskContext(options);
+    if (!context) return;
+    const loaded = await loadProjectedOrgTaskGraph({
+      changeDir: context.changeDir,
+      sourcePath: context.sourcePath,
+      mode: 'refresh',
+    });
+    if (loaded.missing) throw new Error(`Missing Org tasks file: ${loaded.sourcePath}`);
+    const runnable = selectRunnableOrgTasks(loaded.graph);
+    const rootOutput = options.json ? { root: toRootOutput(context.root) } : {};
+    const graphWarnings = loaded.persistenceWarning
+      ? { warnings: [loaded.persistenceWarning] }
+      : {};
+    if (options.json) {
+      console.log(
+        JSON.stringify(
+          {
+            change: context.change,
+            runnable,
+            ...graphWarnings,
+            ...rootOutput,
+          },
+          null,
+          2
+        )
+      );
+    } else {
+      console.log(describeOrgTaskRunnable(runnable));
+      if (loaded.persistenceWarning) {
+        console.warn(
+          `Warning: task-graph.json was not persisted (${loaded.persistenceWarning.code}): ${loaded.persistenceWarning.message}`
+        );
+      }
+    }
     return;
   }
   const selected = action === 'show' ? selectSections(options.sections) : new Set<string>();

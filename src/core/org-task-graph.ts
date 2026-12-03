@@ -1,4 +1,6 @@
 import {
+  type OrgTaskDeliveryReason,
+  type OrgTaskEntryBlocker,
   type OrgTaskEntryState,
   type OrgTaskExecutionCycleEdge,
   type OrgTaskExecutionDiagnostic,
@@ -318,5 +320,201 @@ export async function loadProjectedOrgTaskGraph(
     ...(loaded.persistenceWarning !== undefined
       ? { persistenceWarning: loaded.persistenceWarning }
       : {}),
+  };
+}
+
+export interface OrgTaskRunnableCandidate {
+  id: string;
+  taskId: string;
+  position: string;
+  orgId: string;
+  title: string;
+  state: OrgTaskState;
+  parentId?: string;
+}
+
+export interface OrgTaskRunnableBlocker {
+  dependencyId: string;
+  dependencyPosition?: string;
+  dependencyTitle?: string;
+  dependencyState?: OrgTaskState;
+  deliveryReason?: OrgTaskDeliveryReason;
+  sourceTaskId: string;
+  sourcePosition?: string;
+  inherited: boolean;
+  reason: OrgTaskEntryBlocker['reason'];
+}
+
+export interface OrgTaskBlockedCandidate extends OrgTaskRunnableCandidate {
+  blockedBy: OrgTaskRunnableBlocker[];
+  incomplete: string[];
+  unknown: string[];
+  deliveryReason?: OrgTaskDeliveryReason;
+  reason?: string;
+}
+
+export interface OrgTaskRunnableResult {
+  state: 'empty' | 'all_done' | 'runnable' | 'blocked';
+  startable: OrgTaskRunnableCandidate[];
+  resumable: OrgTaskRunnableCandidate[];
+  blocked: OrgTaskBlockedCandidate[];
+  summary: OrgTaskSubtreeSummary;
+  diagnostics: OrgTaskExecutionDiagnostic[];
+}
+
+function toRunnableCandidate(node: OrgTaskGraphNode): OrgTaskRunnableCandidate {
+  return {
+    id: node.position,
+    taskId: node.position,
+    position: node.position,
+    orgId: node.id,
+    title: node.title,
+    state: node.state,
+    ...(node.parentId !== undefined ? { parentId: node.parentId } : {}),
+  };
+}
+
+function buildBlockedCandidate(
+  node: OrgTaskGraphNode,
+  byId: ReadonlyMap<string, OrgTaskGraphNode>,
+  diagnostics: readonly OrgTaskExecutionDiagnostic[]
+): OrgTaskBlockedCandidate {
+  const blockedBy: OrgTaskRunnableBlocker[] = [];
+  const incomplete = new Set<string>();
+  const unknown = new Set<string>();
+  const inheritedAncestors = new Set<string>();
+  const blockedIds = new Set<string>([node.id, ...node.ancestorIds]);
+
+  for (const blocker of node.entry.blockedBy) {
+    blockedIds.add(blocker.dependencyId);
+    blockedIds.add(blocker.sourceTaskId);
+    const dep = byId.get(blocker.dependencyId);
+    const source = byId.get(blocker.sourceTaskId);
+
+    blockedBy.push({
+      dependencyId: blocker.dependencyId,
+      ...(dep ? { dependencyPosition: dep.position, dependencyTitle: dep.title, dependencyState: dep.state, deliveryReason: dep.delivery.reason } : {}),
+      sourceTaskId: blocker.sourceTaskId,
+      ...(source ? { sourcePosition: source.position } : {}),
+      inherited: blocker.inherited,
+      reason: blocker.reason,
+    });
+
+    if (blocker.inherited) {
+      inheritedAncestors.add(
+        source ? `${source.position} (id:${source.id})` : `id:${blocker.sourceTaskId}`
+      );
+    }
+
+    if (blocker.reason === 'unknown' || !dep) {
+      unknown.add(`id:${blocker.dependencyId}`);
+      continue;
+    }
+
+    if (blocker.reason === 'cancelled') {
+      incomplete.add(`${dep.position} (id:${dep.id}, CANCELLED)`);
+    } else if (blocker.reason === 'cycle') {
+      incomplete.add(`${dep.position} (id:${dep.id}, CYCLE)`);
+    } else if (dep.state === 'DONE' && !dep.delivery.delivered) {
+      incomplete.add(`${dep.position} (id:${dep.id}, ${dep.delivery.reason})`);
+    } else {
+      incomplete.add(`${dep.position} (id:${dep.id})`);
+    }
+  }
+
+  const reasonParts: string[] = [];
+  if (inheritedAncestors.size > 0) {
+    reasonParts.push(`inherited from ancestor ${[...inheritedAncestors].join(', ')}`);
+  }
+
+  const hasCycleBlocker =
+    !node.entry.ready &&
+    (node.entry.blockedBy.some((blocker) => blocker.reason === 'cycle') ||
+      node.entry.blockedBy.length === 0);
+  if (hasCycleBlocker) {
+    const cycleMessages = new Set<string>();
+    for (const diag of diagnostics) {
+      if (
+        diag.code === 'dependency_cycle' &&
+        diag.taskIds.some((taskId) => blockedIds.has(taskId))
+      ) {
+        cycleMessages.add(diag.message);
+      }
+    }
+    reasonParts.push(...cycleMessages);
+  }
+
+  if (node.state === 'DONE' && !node.delivery.delivered) {
+    if (node.delivery.reason !== 'entry_blocked') {
+      reasonParts.push(`DONE leaf is not delivered (${node.delivery.reason})`);
+    } else if (node.delivery.evidence && !node.delivery.evidence.validPass) {
+      reasonParts.push(`DONE leaf is not delivered (${node.delivery.evidence.status})`);
+    }
+  } else if (node.state === 'CANCELLED' && !node.delivery.cancelled) {
+    reasonParts.push(`CANCELLED leaf lacks a valid cancellation record (${node.delivery.reason})`);
+  }
+
+  const reason = reasonParts.join('; ');
+  return {
+    ...toRunnableCandidate(node),
+    blockedBy,
+    incomplete: [...incomplete],
+    unknown: [...unknown],
+    ...(node.state === 'DONE' || node.state === 'CANCELLED'
+      ? { deliveryReason: node.delivery.reason }
+      : {}),
+    ...(reason ? { reason } : {}),
+  };
+}
+
+/**
+ * Classifies all unclosed leaf tasks across the shared execution graph into startable (`TODO`),
+ * resumable (`DOING`), and blocked candidates without re-evaluating gate or cycle logic.
+ */
+export function selectRunnableOrgTasks(graph: OrgTaskGraph): OrgTaskRunnableResult {
+  const summary = { ...graph.summary };
+  const diagnostics = graph.diagnostics.map(cloneDiagnostic);
+  if (graph.nodes.length === 0) {
+    return {
+      state: 'empty',
+      startable: [],
+      resumable: [],
+      blocked: [],
+      summary,
+      diagnostics,
+    };
+  }
+
+  const byId = new Map(graph.nodes.map((node) => [node.id, node]));
+  const startable: OrgTaskRunnableCandidate[] = [];
+  const resumable: OrgTaskRunnableCandidate[] = [];
+  const blocked: OrgTaskBlockedCandidate[] = [];
+
+  for (const node of graph.nodes) {
+    if (node.role !== 'leaf' || node.delivery.closed) continue;
+
+    if (node.state === 'TODO' && node.entry.ready) {
+      startable.push(toRunnableCandidate(node));
+    } else if (node.state === 'DOING' && node.entry.ready) {
+      resumable.push(toRunnableCandidate(node));
+    } else {
+      blocked.push(buildBlockedCandidate(node, byId, graph.diagnostics));
+    }
+  }
+
+  const state: OrgTaskRunnableResult['state'] =
+    startable.length > 0 || resumable.length > 0
+      ? 'runnable'
+      : blocked.length > 0
+        ? 'blocked'
+        : 'all_done';
+
+  return {
+    state,
+    startable,
+    resumable,
+    blocked,
+    summary,
+    diagnostics,
   };
 }

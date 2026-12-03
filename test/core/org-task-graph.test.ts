@@ -9,6 +9,7 @@ import {
   buildOrgTaskGraphFromContent,
   loadProjectedOrgTaskGraph,
   projectOrgTaskGraph,
+  selectRunnableOrgTasks,
 } from '../../src/core/org-task-graph.js';
 import { ORG_TASK_GRAPH_FILENAME, computeOrgTaskSourceSha256 } from '../../src/core/org-task-graph-store.js';
 import { OrgTaskParseError, parseOrgTasksDocument } from '../../src/core/parsers/org-tasks.js';
@@ -557,5 +558,514 @@ describe('org-task-graph projection', () => {
         toRole: 'parent',
       },
     ]);
+  });
+});
+
+describe('selectRunnableOrgTasks', () => {
+  it('classifies startable, resumable, and blocked leaves without hiding later branches or listing parents', () => {
+    const content = [
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '* DOING Blocked Branch',
+      ':PROPERTIES:',
+      ':ID: p-blocked',
+      ':DEPENDS_ON: l-upstream',
+      ':END:',
+      '** TODO Blocked Direct Leaf',
+      ':PROPERTIES:',
+      ':ID: l-branch-direct',
+      ':END:',
+      '** DOING Active But Blocked Leaf',
+      ':PROPERTIES:',
+      ':ID: l-doing-blocked',
+      ':DEPENDS_ON: l-upstream',
+      ':END:',
+      '* TODO Upstream Branch',
+      ':PROPERTIES:',
+      ':ID: p-upstream',
+      ':END:',
+      '** DONE Done Upstream Leaf',
+      ':PROPERTIES:',
+      ':ID: l-upstream-done',
+      ':END:',
+      '*** Acceptance Criteria',
+      '- Upstream done',
+      ...makePassLines('***', '- Upstream done'),
+      '** TODO Remaining Upstream Leaf',
+      ':PROPERTIES:',
+      ':ID: l-upstream',
+      ':END:',
+      '* TODO Independent Later Branch',
+      ':PROPERTIES:',
+      ':ID: p-later',
+      ':END:',
+      '** TODO Ready Leaf One',
+      ':PROPERTIES:',
+      ':ID: l-ready-1',
+      ':END:',
+      '** TODO Ready Leaf Two',
+      ':PROPERTIES:',
+      ':ID: l-ready-2',
+      ':DEPENDS_ON: l-upstream-done',
+      ':END:',
+      '** DOING Resumable Leaf',
+      ':PROPERTIES:',
+      ':ID: l-resume',
+      ':END:',
+      '** TODO Consumer Waiting On Two',
+      ':PROPERTIES:',
+      ':ID: l-wait-two',
+      ':DEPENDS_ON: l-ready-1, l-ready-2',
+      ':END:',
+      '',
+    ].join('\n');
+
+    const graph = buildOrgTaskGraphFromContent(content, 'tasks.org');
+    const first = selectRunnableOrgTasks(graph);
+    const second = selectRunnableOrgTasks(graph);
+
+    expect(second).toEqual(first);
+    expect(first.state).toBe('runnable');
+    expect(first.startable.map((item) => item.orgId)).toEqual(['l-upstream', 'l-ready-1', 'l-ready-2']);
+    expect(first.resumable.map((item) => item.orgId)).toEqual(['l-resume']);
+    expect(first.blocked.map((item) => item.orgId)).toEqual([
+      'l-branch-direct',
+      'l-doing-blocked',
+      'l-wait-two',
+    ]);
+
+    const allListedIds = [
+      ...first.startable.map((item) => item.orgId),
+      ...first.resumable.map((item) => item.orgId),
+      ...first.blocked.map((item) => item.orgId),
+    ];
+    expect(allListedIds).not.toContain('p-blocked');
+    expect(allListedIds).not.toContain('p-upstream');
+    expect(allListedIds).not.toContain('p-later');
+
+    expect(first.blocked[0]).toMatchObject({
+      orgId: 'l-branch-direct',
+      state: 'TODO',
+      incomplete: ['2.2 (id:l-upstream)'],
+      reason: 'inherited from ancestor 1 (id:p-blocked)',
+    });
+    expect(first.blocked[1]).toMatchObject({
+      orgId: 'l-doing-blocked',
+      state: 'DOING',
+      incomplete: ['2.2 (id:l-upstream)'],
+    });
+    expect(first.blocked[2]).toMatchObject({
+      orgId: 'l-wait-two',
+      incomplete: ['3.1 (id:l-ready-1)', '3.2 (id:l-ready-2)'],
+    });
+  });
+
+  it('unlocks uneven-depth subtree leaves only after multi-level parent prerequisite delivers', () => {
+    const buildTree = (upstreamDone: boolean) =>
+      [
+        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TODO: TODO DOING | DONE CANCELLED',
+        '* TODO Parent A',
+        ':PROPERTIES:',
+        ':ID: p-a',
+        ':END:',
+        ...(upstreamDone
+          ? [
+              '** DONE Step A',
+              ':PROPERTIES:',
+              ':ID: l-a',
+              ':END:',
+              '*** Acceptance Criteria',
+              '- A done',
+              ...makePassLines('***', '- A done'),
+            ]
+          : [
+              '** TODO Step A',
+              ':PROPERTIES:',
+              ':ID: l-a',
+              ':END:',
+              '*** Acceptance Criteria',
+              '- A done',
+            ]),
+        '* TODO Parent B',
+        ':PROPERTIES:',
+        ':ID: p-b',
+        ':DEPENDS_ON: p-a',
+        ':END:',
+        '** TODO Direct Leaf B',
+        ':PROPERTIES:',
+        ':ID: l-b1',
+        ':END:',
+        '** TODO Nested Group B',
+        ':PROPERTIES:',
+        ':ID: p-b2',
+        ':END:',
+        '*** TODO Deep Leaf B',
+        ':PROPERTIES:',
+        ':ID: l-b2-1',
+        ':DEPENDS_ON: l-b1',
+        ':END:',
+        '* TODO Later Independent Leaf C',
+        ':PROPERTIES:',
+        ':ID: l-c',
+        ':END:',
+        '',
+      ].join('\n');
+
+    const beforeDelivery = selectRunnableOrgTasks(buildOrgTaskGraphFromContent(buildTree(false), 'tasks.org'));
+    expect(beforeDelivery.startable.map((item) => item.orgId)).toEqual(['l-a', 'l-c']);
+    expect(beforeDelivery.blocked.map((item) => item.orgId)).toEqual(['l-b1', 'l-b2-1']);
+    expect(beforeDelivery.blocked[0].reason).toContain('inherited from ancestor 2 (id:p-b)');
+    expect(beforeDelivery.blocked[1].reason).toContain('inherited from ancestor 2 (id:p-b)');
+
+    const afterDelivery = selectRunnableOrgTasks(buildOrgTaskGraphFromContent(buildTree(true), 'tasks.org'));
+    expect(afterDelivery.startable.map((item) => item.orgId)).toEqual(['l-b1', 'l-c']);
+    expect(afterDelivery.blocked).toHaveLength(1);
+    expect(afterDelivery.blocked[0]).toMatchObject({
+      orgId: 'l-b2-1',
+      incomplete: ['2.1 (id:l-b1)'],
+    });
+    expect(afterDelivery.blocked[0].reason).toBeUndefined();
+  });
+
+  it('blocks on cancelled prerequisites, invalid evidence, dangling references, self-locks, and cross-subtree cycles', () => {
+    const content = [
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '* CANCELLED Cancelled Leaf',
+      ':PROPERTIES:',
+      ':ID: l-cancel',
+      ':END:',
+      '** Acceptance Criteria',
+      '- N/A',
+      '** Cancellation',
+      'Recorded at: 2026-12-03T01:00:00.000Z',
+      'Dropped',
+      '* TODO Cancelled Parent Only',
+      ':PROPERTIES:',
+      ':ID: p-cancel',
+      ':END:',
+      '** CANCELLED Child Cancel',
+      ':PROPERTIES:',
+      ':ID: l-child-cancel',
+      ':END:',
+      '*** Cancellation',
+      'Recorded at: 2026-12-03T01:00:00.000Z',
+      'Dropped child',
+      '* DONE Done Missing Evidence',
+      ':PROPERTIES:',
+      ':ID: l-no-ev',
+      ':END:',
+      '** Acceptance Criteria',
+      '- Missing pass',
+      '* DONE Done Stale Evidence',
+      ':PROPERTIES:',
+      ':ID: l-stale-ev',
+      ':END:',
+      '** Acceptance Criteria',
+      '- Updated criteria',
+      ...makePassLines('**', '- Old criteria'),
+      '* TODO Waiting On Cancelled Leaf',
+      ':PROPERTIES:',
+      ':ID: l-wait-cancel',
+      ':DEPENDS_ON: l-cancel',
+      ':END:',
+      '* TODO Waiting On Cancelled Parent',
+      ':PROPERTIES:',
+      ':ID: l-wait-parent-cancel',
+      ':DEPENDS_ON: p-cancel',
+      ':END:',
+      '* TODO Waiting On Evidence Issues',
+      ':PROPERTIES:',
+      ':ID: l-wait-ev',
+      ':DEPENDS_ON: l-no-ev, l-stale-ev',
+      ':END:',
+      '* TODO Waiting On Missing',
+      ':PROPERTIES:',
+      ':ID: l-wait-missing',
+      ':DEPENDS_ON: nope-id',
+      ':END:',
+      '* TODO Self Locked Parent',
+      ':PROPERTIES:',
+      ':ID: p-self',
+      ':DEPENDS_ON: l-self',
+      ':END:',
+      '** TODO Self Locked Leaf',
+      ':PROPERTIES:',
+      ':ID: l-self',
+      ':END:',
+      '* TODO Cross A',
+      ':PROPERTIES:',
+      ':ID: p-xa',
+      ':DEPENDS_ON: p-xb',
+      ':END:',
+      '** TODO Leaf Cross A',
+      ':PROPERTIES:',
+      ':ID: l-xa',
+      ':END:',
+      '* TODO Cross B',
+      ':PROPERTIES:',
+      ':ID: p-xb',
+      ':END:',
+      '** TODO Leaf Cross B',
+      ':PROPERTIES:',
+      ':ID: l-xb',
+      ':DEPENDS_ON: p-xa',
+      ':END:',
+      '',
+    ].join('\n');
+
+    const result = selectRunnableOrgTasks(buildOrgTaskGraphFromContent(content, 'tasks.org'));
+    expect(result.state).toBe('blocked');
+    expect(result.startable).toEqual([]);
+    expect(result.resumable).toEqual([]);
+
+    const byOrgId = new Map(result.blocked.map((item) => [item.orgId, item]));
+    expect(byOrgId.get('l-wait-cancel')?.incomplete).toEqual(['1 (id:l-cancel, CANCELLED)']);
+    expect(byOrgId.get('l-wait-parent-cancel')?.incomplete).toEqual(['2 (id:p-cancel)']);
+    expect(byOrgId.get('l-wait-parent-cancel')?.blockedBy).toMatchObject([
+      {
+        dependencyId: 'p-cancel',
+        dependencyPosition: '2',
+        deliveryReason: 'undelivered_children',
+        reason: 'not_delivered',
+      },
+    ]);
+    expect(byOrgId.get('l-wait-ev')?.incomplete).toEqual([
+      '3 (id:l-no-ev, missing_evidence)',
+      '4 (id:l-stale-ev, stale_evidence)',
+    ]);
+    expect(byOrgId.get('l-wait-missing')?.unknown).toEqual(['id:nope-id']);
+    expect(byOrgId.get('l-self')?.reason).toMatch(/cycle/i);
+    expect(byOrgId.get('l-xa')?.reason).toMatch(/cycle/i);
+    expect(byOrgId.get('l-xb')?.reason).toMatch(/cycle/i);
+  });
+
+  it('handles empty, all-done, and reopen --continue rework transitions', () => {
+    const empty = selectRunnableOrgTasks(
+      buildOrgTaskGraphFromContent('#+OPENSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n', 'tasks.org')
+    );
+    expect(empty.state).toBe('empty');
+    expect(empty.startable).toEqual([]);
+    expect(empty.resumable).toEqual([]);
+    expect(empty.blocked).toEqual([]);
+
+    const completedDoc = [
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '* DONE Finished Leaf',
+      ':PROPERTIES:',
+      ':ID: l-done',
+      ':END:',
+      '** Acceptance Criteria',
+      '- Complete',
+      ...makePassLines('**', '- Complete'),
+      '* TODO Consumer Leaf',
+      ':PROPERTIES:',
+      ':ID: l-consumer',
+      ':DEPENDS_ON: l-done',
+      ':END:',
+      '',
+    ].join('\n');
+
+    const beforeReopen = selectRunnableOrgTasks(buildOrgTaskGraphFromContent(completedDoc, 'tasks.org'));
+    expect(beforeReopen.startable.map((item) => item.orgId)).toEqual(['l-consumer']);
+
+    const reopened = planOrgTaskMutation(completedDoc, 'tasks.org', {
+      type: 'reopen',
+      taskId: 'id:l-done',
+      continue: true,
+      reason: 'Need follow-up fix',
+    });
+    const afterReopen = selectRunnableOrgTasks(buildOrgTaskGraphFromContent(reopened.nextContent, 'tasks.org'));
+    expect(afterReopen.state).toBe('runnable');
+    expect(afterReopen.startable).toEqual([]);
+    expect(afterReopen.resumable.map((item) => item.orgId)).toEqual(['l-done']);
+    expect(afterReopen.blocked.map((item) => item.orgId)).toEqual(['l-consumer']);
+    expect(afterReopen.blocked[0].incomplete).toEqual(['1 (id:l-done)']);
+
+    const allDoneDoc = [
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '* DONE Only Leaf',
+      ':PROPERTIES:',
+      ':ID: l-only',
+      ':END:',
+      '** Acceptance Criteria',
+      '- Only check',
+      ...makePassLines('**', '- Only check'),
+      '',
+    ].join('\n');
+    const allDone = selectRunnableOrgTasks(buildOrgTaskGraphFromContent(allDoneDoc, 'tasks.org'));
+    expect(allDone.state).toBe('all_done');
+    expect(allDone.startable).toEqual([]);
+    expect(allDone.resumable).toEqual([]);
+    expect(allDone.blocked).toEqual([]);
+  });
+
+  it('classifies unclosed DONE/CANCELLED leaves as blocked with delivery reasons and never swallows them or falsely returns all_done', () => {
+    const reproDoc = [
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '* DONE Missing Evidence Leaf',
+      ':PROPERTIES:',
+      ':ID: s1',
+      ':END:',
+      '** Acceptance Criteria',
+      '- Requires passing evidence',
+      '* TODO Ready Startable Leaf',
+      ':PROPERTIES:',
+      ':ID: r1',
+      ':END:',
+      '',
+    ].join('\n');
+
+    const repro = selectRunnableOrgTasks(buildOrgTaskGraphFromContent(reproDoc, 'tasks.org'));
+    expect(repro.state).toBe('runnable');
+    expect(repro.summary).toMatchObject({ leafCount: 2, deliveredLeafCount: 0, incompleteLeafCount: 2 });
+    expect(repro.startable.map((item) => item.orgId)).toEqual(['r1']);
+    expect(repro.resumable).toEqual([]);
+    expect(repro.blocked).toMatchObject([
+      {
+        orgId: 's1',
+        state: 'DONE',
+        deliveryReason: 'missing_evidence',
+      },
+    ]);
+    expect(repro.blocked[0].reason).toContain('missing_evidence');
+    expect(repro.startable.length + repro.resumable.length + repro.blocked.length).toBe(
+      repro.summary.incompleteLeafCount
+    );
+
+    const failAfterPassCriteria = '- Latest check must pass';
+    const failAfterPassSha = computeCriteriaSha256(failAfterPassCriteria);
+    const allUndeliveredDoc = [
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '* DONE Done Missing Evidence',
+      ':PROPERTIES:',
+      ':ID: d-missing',
+      ':END:',
+      '** Acceptance Criteria',
+      '- Check A',
+      '* DONE Done Stale Evidence',
+      ':PROPERTIES:',
+      ':ID: d-stale',
+      ':END:',
+      '** Acceptance Criteria',
+      '- Updated criteria B',
+      ...makePassLines('**', '- Old criteria B'),
+      '* DONE Done Latest Fail',
+      ':PROPERTIES:',
+      ':ID: d-fail',
+      ':END:',
+      '** Acceptance Criteria',
+      failAfterPassCriteria,
+      '** Evidence',
+      '*** [PASS] 2026-12-01T00:00:00.000Z Old pass',
+      ':PROPERTIES:',
+      ':RESULT: pass',
+      `:CRITERIA_SHA256: ${failAfterPassSha}`,
+      ':RECORDED_AT: 2026-12-01T00:00:00.000Z',
+      ':END:',
+      'Passed initially',
+      '*** [FAIL] 2026-12-03T00:00:00.000Z Latest fail',
+      ':PROPERTIES:',
+      ':RESULT: fail',
+      `:CRITERIA_SHA256: ${failAfterPassSha}`,
+      ':RECORDED_AT: 2026-12-03T00:00:00.000Z',
+      ':END:',
+      'Regressed',
+      '* CANCELLED Invalid Cancelled Leaf',
+      ':PROPERTIES:',
+      ':ID: c-invalid',
+      ':END:',
+      '',
+    ].join('\n');
+
+    const allUndelivered = selectRunnableOrgTasks(buildOrgTaskGraphFromContent(allUndeliveredDoc, 'tasks.org'));
+    expect(allUndelivered.state).toBe('blocked');
+    expect(allUndelivered.startable).toEqual([]);
+    expect(allUndelivered.resumable).toEqual([]);
+    expect(allUndelivered.blocked.map((item) => [item.orgId, item.deliveryReason])).toEqual([
+      ['d-missing', 'missing_evidence'],
+      ['d-stale', 'stale_evidence'],
+      ['d-fail', 'latest_not_pass'],
+      ['c-invalid', 'invalid_cancellation'],
+    ]);
+    for (const item of allUndelivered.blocked) {
+      expect(item.reason).toContain(item.deliveryReason);
+    }
+
+    const mixedDoc = [
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '* DONE Verified Closed Leaf',
+      ':PROPERTIES:',
+      ':ID: l-verified',
+      ':END:',
+      '** Acceptance Criteria',
+      '- Verified ok',
+      ...makePassLines('**', '- Verified ok'),
+      '* CANCELLED Valid Cancelled Leaf',
+      ':PROPERTIES:',
+      ':ID: l-cancelled-ok',
+      ':END:',
+      '** Cancellation',
+      'Recorded at: 2026-12-03T01:00:00.000Z',
+      'Out of scope',
+      '* TODO Startable Todo',
+      ':PROPERTIES:',
+      ':ID: l-startable',
+      ':END:',
+      '* DOING Resumable Doing',
+      ':PROPERTIES:',
+      ':ID: l-resumable',
+      ':END:',
+      '* TODO Entry Blocked Todo',
+      ':PROPERTIES:',
+      ':ID: l-entry-blocked',
+      ':DEPENDS_ON: l-startable',
+      ':END:',
+      '* DONE Done Latest Fail',
+      ':PROPERTIES:',
+      ':ID: l-done-fail',
+      ':END:',
+      '** Acceptance Criteria',
+      failAfterPassCriteria,
+      '** Evidence',
+      '*** [FAIL] 2026-12-03T00:00:00.000Z Latest fail',
+      ':PROPERTIES:',
+      ':RESULT: fail',
+      `:CRITERIA_SHA256: ${failAfterPassSha}`,
+      ':RECORDED_AT: 2026-12-03T00:00:00.000Z',
+      ':END:',
+      'Failed check',
+      '* DONE Done Entry Blocked And Missing Evidence',
+      ':PROPERTIES:',
+      ':ID: l-done-entry-and-ev',
+      ':DEPENDS_ON: l-startable',
+      ':END:',
+      '** Acceptance Criteria',
+      '- Missing evidence',
+      '',
+    ].join('\n');
+
+    const mixed = selectRunnableOrgTasks(buildOrgTaskGraphFromContent(mixedDoc, 'tasks.org'));
+    expect(mixed.state).toBe('runnable');
+    expect(mixed.startable.map((item) => item.orgId)).toEqual(['l-startable']);
+    expect(mixed.resumable.map((item) => item.orgId)).toEqual(['l-resumable']);
+    expect(mixed.blocked.map((item) => item.orgId)).toEqual([
+      'l-entry-blocked',
+      'l-done-fail',
+      'l-done-entry-and-ev',
+    ]);
+    expect(mixed.startable.length + mixed.resumable.length + mixed.blocked.length).toBe(
+      mixed.summary.incompleteLeafCount
+    );
+    const doneBoth = mixed.blocked.find((item) => item.orgId === 'l-done-entry-and-ev');
+    expect(doneBoth?.deliveryReason).toBe('entry_blocked');
+    expect(doneBoth?.incomplete).toEqual(['3 (id:l-startable)']);
+    expect(doneBoth?.reason).toContain('missing_evidence');
   });
 });
