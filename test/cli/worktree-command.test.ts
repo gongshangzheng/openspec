@@ -170,6 +170,7 @@ describe('openspec worktree CLI command', () => {
       [
         '#!/bin/sh',
         'case "$1" in',
+        '  ls) echo \'{"terminals":[]}\' ;;',
         '  get)',
         '    if [ "$2" = "t1" ]; then',
         `      echo '{"address":"t1","state":"live","labels":{"herdr.space":"sp-caller"},"status":{"app":"pi"}}'`,
@@ -302,4 +303,80 @@ describe('openspec worktree CLI command', () => {
     expect(blindPayload.observation.state).toBe('unknown');
     expect(blindPayload.status[0].code).toBe('agent_observation_unavailable');
   }, 30_000);
+
+  it('refuses to hand off into an occupied worktree unless explicitly allowed', () => {
+    const { mainDir, agentDir } = setupRepo();
+    const created = runCli(mainDir, ['worktree', 'add', 'busy-feat', '--agent-dir', agentDir, '--yes', '--json']);
+    expect(created.code, created.stdout + created.stderr).toBe(0);
+    const linkedRoot = JSON.parse(created.stdout).created.root as string;
+
+    const binDir = path.join(mainDir, 'fake-busy-bin');
+    mkdirSync(binDir, { recursive: true });
+    const hc = path.join(binDir, 'hc');
+    writeFileSync(
+      hc,
+      [
+        '#!/bin/sh',
+        'case "$1" in',
+        `  ls) echo '{"terminals":[{"address":"t9","agent":"codex","status":"working"}]}' ;;`,
+        '  get)',
+        '    if [ "$2" = "t9" ]; then',
+        `      echo "{\\"address\\":\\"t9\\",\\"foreground\\":{\\"cwd\\":\\"$FAKE_PEER_CWD\\"}}"`,
+        '    elif [ "$2" = "t1" ]; then',
+        `      echo '{"address":"t1","state":"live","labels":{"herdr.space":"sp-caller"},"status":{"app":"pi"}}'`,
+        '    else',
+        `      echo "{\\"address\\":\\"t2\\",\\"state\\":\\"live\\",\\"cwd\\":\\"$FAKE_TARGET\\",\\"keep\\":true,\\"die_with_parent\\":false,\\"labels\\":{\\"where\\":\\"openspec / wt\\"},\\"first_message\\":{\\"sent\\":true}}"`,
+        '    fi',
+        '    ;;',
+        `  run) echo '{"address":"t2"}' ;;`,
+        `  *) echo '{}' ;;`,
+        'esac',
+      ].join('\n')
+    );
+    chmodSync(hc, 0o755);
+    const herdrApp = path.join(binDir, 'herdr-app');
+    writeFileSync(
+      herdrApp,
+      ['#!/bin/sh', 'case "$2" in', `  terminal.keep) echo '{"tab":"tb1"}' ;;`, `  *) echo '{}' ;;`, 'esac'].join('\n')
+    );
+    chmodSync(herdrApp, 0o755);
+
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      PATH: binDir + path.delimiter + (process.env.PATH ?? ''),
+      HC_TERMINAL_ID: 't1',
+      FAKE_PEER_CWD: linkedRoot,
+      FAKE_TARGET: linkedRoot,
+    };
+    for (const key of ['HERDR_ENV', 'HERDR_PANE_ID', 'ORCA_CLI_COMMAND', 'ORCA_STRUCTURED_SESSION', 'ORCA_AGENT_SESSION_ID', 'ORCA_TERMINAL_HANDLE']) {
+      delete env[key];
+    }
+
+    const blocked = runCli(
+      mainDir,
+      ['worktree', 'switch', 'feat/busy-feat', '--handoff', '--handoff-host', 'herdr-desktop', '--handoff-agent', 'sh', '--yes', '--json'],
+      env
+    );
+    expect(blocked.code).not.toBe(0);
+    const blockedPayload = JSON.parse(blocked.stdout);
+    expect(blockedPayload.status[0].code).toBe('shared_directory_busy');
+    expect(blockedPayload.status[0].message).toContain('codex');
+
+    const allowed = runCli(
+      mainDir,
+      ['worktree', 'switch', 'feat/busy-feat', '--handoff', '--handoff-host', 'herdr-desktop', '--handoff-agent', 'sh', '--allow-busy', '--yes', '--json'],
+      env
+    );
+    expect(allowed.code, allowed.stdout + allowed.stderr).toBe(0);
+    expect(JSON.parse(allowed.stdout).handoff.peers).toBe(1);
+
+    const blindEnv: NodeJS.ProcessEnv = { ...env, PATH: '/usr/bin:/bin' };
+    const blind = runCli(
+      mainDir,
+      ['worktree', 'switch', 'feat/busy-feat', '--handoff', '--handoff-host', 'herdr-desktop', '--handoff-agent', 'sh', '--yes', '--json'],
+      blindEnv
+    );
+    expect(blind.code).not.toBe(0);
+    expect(JSON.parse(blind.stdout).status[0].code).toBe('agent_observation_unavailable');
+  }, 60_000);
 });

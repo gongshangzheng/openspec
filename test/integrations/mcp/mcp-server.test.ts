@@ -312,6 +312,9 @@ describe('openspec mcp spawned stdio JSON-RPC server', () => {
       expect(pingRes.result).toEqual({});
       expect(client.rawStdoutLines.length).toBe(lineCountBeforeNotify + 1);
 
+      expect(typeof (initRes.result as { instructions?: unknown }).instructions).toBe('string');
+      expect((initRes.result as { instructions: string }).instructions).toContain('openspec worktree agents');
+
       const listRes = await client.request('tools/list');
       const tools = (listRes.result as { tools: Array<{ name: string; inputSchema: Record<string, unknown> }> }).tools;
       const toolNames = tools.map((t) => t.name).sort();

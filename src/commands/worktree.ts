@@ -74,6 +74,8 @@ export interface WorktreeSwitchOptions extends WorktreeCliOptions {
   readonly handoffHost?: string;
   readonly handoffAgent?: string;
   readonly handoffPlace?: string;
+  readonly allowBusy?: boolean;
+  readonly selfAddress?: string;
 }
 
 export interface WorktreeRuntimeOptions extends WorktreeCliOptions {
@@ -317,6 +319,45 @@ export async function worktreePairingCheckCommand(
   );
 }
 
+/** Handoff refusal that must reach the agent contract with its own code. */
+class HandoffGuardError extends Error {
+  readonly diagnostic: { severity: 'error'; code: string; message: string; fix?: string };
+
+  constructor(code: string, message: string, options: { fix?: string } = {}) {
+    super(message);
+    this.name = 'HandoffGuardError';
+    this.diagnostic = { severity: 'error', code, message, ...options };
+  }
+}
+
+/**
+ * Refuse to add another writer where someone already works. Failure is closed:
+ * an observation that cannot be made is not evidence that the directory is free.
+ */
+function assertTargetNotShared(targetPath: string, options: WorktreeSwitchOptions): number {
+  const observation = createJointAgentObserver(runLocalCommand).observe(targetPath, options.selfAddress);
+  const peers = collectSameWorktreePeers(observation);
+  if (options.allowBusy === true) return peers.length;
+  if (observation.state === 'unknown') {
+    throw new HandoffGuardError(
+      'agent_observation_unavailable',
+      `Cannot observe who else is working in ${targetPath}: ${observation.error ?? 'unknown'}. That is not proof the directory is free.`,
+      { fix: 'Make the host observation available, or pass --allow-busy to accept the concurrency risk.' }
+    );
+  }
+  if (peers.length > 0) {
+    const detail = peers
+      .map((peer) => `${peer.agent}@${peer.source}${peer.status === 'working' ? ' (working)' : ''}`)
+      .join('、');
+    throw new HandoffGuardError(
+      'shared_directory_busy',
+      `${targetPath} already has ${peers.length} other visible assistant(s): ${detail}.`,
+      { fix: 'Hand off to a different worktree, or pass --allow-busy after confirming the overlap.' }
+    );
+  }
+  return 0;
+}
+
 export async function worktreeSwitchCommand(target: string, options: WorktreeSwitchOptions): Promise<void> {
   const cwd = process.cwd();
   const selected = selectWorktreeTarget(runLocalCommand, cwd, target);
@@ -341,6 +382,7 @@ export async function worktreeSwitchCommand(target: string, options: WorktreeSwi
   );
 
   if (resolution.kind === 'orca') {
+    const peerCount = assertTargetNotShared(selected.path, options);
     const handoff = createOrcaHandoff(runLocalCommand);
     const plan = handoff.plan(cwd, selected, summary);
     if (options.preview) {
@@ -353,13 +395,14 @@ export async function worktreeSwitchCommand(target: string, options: WorktreeSwi
     const receipt = handoff.start(cwd, plan, 'approved');
     emitOutput(
       options.json,
-      { preview: false, receipt },
+      { preview: false, receipt: { ...receipt, peers: peerCount } },
       `Started Orca handoff chat ${receipt.sessionId} for ${selected.path}.`
     );
     return;
   }
 
   const plan = resolution.plan;
+  const peerCount = options.preview === true ? 0 : assertTargetNotShared(selected.path, options);
   if (options.preview) {
     emitOutput(
       options.json,
@@ -371,7 +414,7 @@ export async function worktreeSwitchCommand(target: string, options: WorktreeSwi
   if (!isConfirmed(options)) {
     throw new Error('Confirmation required for the handoff. Pass --yes to confirm or --preview to inspect.');
   }
-  const receipt = executeVisibleHandoff(plan, { cwd });
+  const receipt = { ...executeVisibleHandoff(plan, { cwd }), peers: peerCount };
   emitOutput(
     options.json,
     { preview: false, handoff: receipt },

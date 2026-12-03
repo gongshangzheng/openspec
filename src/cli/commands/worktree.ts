@@ -145,6 +145,8 @@ export function registerWorktreeCommand(
     )
     .option('--handoff-agent <kind>', 'Agent to start in the target worktree (default: this session agent, then pi)')
     .option('--handoff-place <place>', 'Where the new terminal appears: tab, right, or down')
+    .option('--allow-busy', 'Launch even when the target worktree already has other visible assistants')
+    .option('--self-address <address>', 'Treat this terminal/session address as the caller')
     .option('--preview', 'Preview handoff without launching')
     .option('--yes', 'Confirm handoff launch')
     .option('--confirm', 'Alias for --yes')
