@@ -10,8 +10,9 @@
 - *AND* 该消息不产生额外的模型回合、不在对话流里作为用户消息显示，且同一会话内只注入一次
 
 *** Scenario: A clean worktree injects nothing
-- *WHEN* 观测为 =observed= 且同工作树没有其他可见助手
+- *WHEN* 观测为 =observed= 或 =partial=，且同工作树没有其他可见助手
 - *THEN* 扩展不注入任何消息，会话上下文与该变更之前一致
+- *AND* =partial= 只在同伴数量大于零或观测完全不可用时才影响注入，避免每次会话都出现覆盖范围提示
 
 *** Scenario: Unavailable observation is reported as unknown, not as safe
 - *WHEN* 观测返回 =unknown= 或 =partial=，例如宿主既没有 Herdr 也没有 Orca 的可见信息

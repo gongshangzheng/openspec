@@ -1,3 +1,9 @@
+/** Sent on initialize so every MCP host sees the shared-directory rule once. */
+export const MCP_INSTRUCTIONS =
+  'Before changing files, check who else is working in this checkout: call the openspec_workspace tool, or run `openspec worktree agents --brief`. ' +
+  'If it reports other visible assistants in the same worktree, tell the user before editing. ' +
+  'Visibility is not proof that nobody is writing; an unavailable observation is not a clean directory.';
+
 import { createRequire } from 'node:module';
 import { HostAdapterProtocolError, type HostAdapterCliExecutor } from '../../core/host-adapters/protocol.js';
 import { getMcpTool, listMcpTools, type McpToolContext, type McpToolDefinition } from './tools.js';
@@ -189,6 +195,7 @@ export function createMcpRequestHandler(options: {
             name: 'openspec',
             version: serverVersion,
           },
+          instructions: MCP_INSTRUCTIONS,
         });
       }
 

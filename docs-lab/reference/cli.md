@@ -2092,6 +2092,80 @@ No references declared; the working set is this root alone.
 - `0`: the report printed.
 - `1`: no root resolved (no `openspec/` above your cwd and no `--store`), or the `--code-workspace` write was refused.
 
+## openspec worktree
+
+Manages Git worktrees for parallel tasks, the remote servers they pair with, and the handoff of work from one checkout to another.
+
+```bash
+openspec worktree list
+openspec worktree add checkout-fix
+openspec worktree switch feat/checkout-fix --handoff
+openspec worktree agents --brief
+openspec worktree remove feat/checkout-fix --yes
+```
+
+| Subcommand | What it does |
+|---|---|
+| `list` | Show registered checkouts with branch, current marker, and clean/dirty state. |
+| `add <name>` | Plan or create a `feat/<name>` checkout under the configured worktree root. |
+| `remove <target>` | Remove one local or paired checkout after its safety checks. |
+| `remove-batch <targets...>` | Remove 2-10 unmanaged or unpaired checkouts in one approved batch. |
+| `pairing-check [target]` | Report local pairing declarations, or probe the enrolled server. |
+| `agents` | Report the other assistants visible in this checkout. |
+| `switch <target>` | Resolve the target path, or hand the task to a visible agent there. |
+| `runtime <action>` | Drive remote pairing, sync, execution, observation, and closeout. |
+| `workspace` | Read-only preflight before writing a proposal. |
+| `archive-reminder` | Report whether the current checkout still needs closeout work after `openspec archive`. |
+
+`switch` is the only subcommand that changes where you work, and it never moves anything by itself: without `--handoff` it prints the target path and the `cd` command, and the interactive Pi extension replaces the session instead.
+
+### openspec worktree agents
+
+Reports who else is working in this checkout, using the assistants the host can see (Herdr terminals and Orca sessions).
+
+```bash
+openspec worktree agents --brief
+openspec worktree agents --json
+openspec worktree agents --json --self-address t12x
+```
+
+**Options**
+
+| Flag | Effect |
+|---|---|
+| `--brief` | Print one line that can be pasted into a prompt. |
+| `--json` | Print the observation plus the peer list. |
+| `--self-address <address>` | Treat this terminal as the caller so it is not counted as a peer. |
+
+Observation is visibility, not proof: an assistant that is not visible may still be writing, and an unavailable observation is not a clean directory. `openspec worktree agents` exits 1 with `agent_observation_unavailable` when the host cannot report anything, and the Pi extension injects that same caveat at session start.
+
+### openspec worktree switch
+
+Resolves a registered checkout, or hands the task to a new agent working there.
+
+```bash
+openspec worktree switch feat/checkout-fix
+openspec worktree switch feat/checkout-fix --handoff
+openspec worktree switch feat/checkout-fix --handoff --handoff-agent codex --handoff-place right
+```
+
+Without `--handoff` the command is read-only: it prints the path, branch, and `cd` line. With `--handoff` it starts the agent in the target checkout, keeps the new terminal on screen, and reports the receipt.
+
+**Options**
+
+| Flag | Effect |
+|---|---|
+| `--handoff` | Start a visible agent in the target checkout instead of printing a path. |
+| `--summary <text>` | Brief delivered as the new agent's first message. |
+| `--handoff-host <host>` | `herdr-desktop`, `herdr-tui`, or `orca`. Defaults to the host detected from the current session. |
+| `--handoff-agent <kind>` | Agent to start. Defaults to this session's agent, then `pi`. |
+| `--handoff-place <place>` | `tab`, `right`, or `down`. |
+| `--allow-busy` | Hand off even when the target already has other visible assistants. |
+| `--preview` | Print the plan without starting anything. |
+| `--yes` | Confirm the handoff. |
+
+A handoff fails closed: `shared_directory_busy` when peers are visible in the target, and `agent_observation_unavailable` when the target cannot be observed at all. Both are refusals, not warnings; `--allow-busy` is the explicit override, and the receipt then records how many peers were there.
+
 ## openspec workset
 
 Composes, keeps, and opens personal working views. A workset is a saved, named list of folders you work across together.

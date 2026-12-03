@@ -2,7 +2,12 @@ import { createHash } from 'node:crypto';
 import { lstatSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { readConfigSnapshot } from '../local/config.js';
-import { formatAgentObservation, type AgentObservation, type AgentObserver } from '../orca/agents.js';
+import {
+  collectSameWorktreePeers,
+  formatAgentObservation,
+  type AgentObservation,
+  type AgentObserver,
+} from '../orca/agents.js';
 import type { RunLocalCommand } from '../platform/contracts.js';
 import { displayValue } from '../platform/display.js';
 import { relativeWithin } from '../platform/paths.js';
@@ -24,6 +29,8 @@ export interface ProposalPreflight {
   readonly state: 'ready' | 'unknown';
   readonly workspace: WorkspaceSnapshot;
   readonly agents: AgentObservation;
+  /** Other visible assistants in this checkout; zero when none were observed. */
+  readonly sharedWith: number;
   readonly protectedBranch: boolean;
   readonly linkedWorktree: boolean;
   /** Compact text only; raw Git status and agent entries are never copied here. */
@@ -139,6 +146,11 @@ function preflightSummary(
     protectedBranch && !linkedWorktree
       ? ' 注意：当前处于受保护主分支，新建独立变更建议先创建隔离 worktree。'
       : '';
+  const peers = collectSameWorktreePeers(agents);
+  if (peers.length > 0) {
+    const detail = peers.map((peer) => `${peer.agent}@${peer.source}`).join('、');
+    return `同工作树还有其他可见助手 ${peers.length} 个（${detail}）；动手前先确认谁在写这一批文件。${formatAgentObservation(agents)}。预检只读，不授权实施。${branchGuard}`;
+  }
   return `继续提案预检：${displayValue(workspace.branch || '未附着分支')} @ ${workspace.head.slice(0, 12)}；${dirty}；${formatAgentObservation(agents)}。预检只读，不授权实施、不创建或切换工作树。${branchGuard}`;
 }
 
@@ -183,6 +195,7 @@ export function buildPreflight(
     state: workspace.state === 'observed' ? 'ready' : 'unknown',
     workspace,
     agents: observation,
+    sharedWith: collectSameWorktreePeers(observation).length,
     protectedBranch,
     linkedWorktree,
     summary: preflightSummary(workspace, observation, protectedBranch, linkedWorktree),

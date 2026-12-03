@@ -39,7 +39,18 @@ export interface AgentObserver {
 const HERDR_COVERAGE =
   "Herdr live terminals only; excludes other sources, remote agents and terminals without an identifiable agent; visibility or status does not prove whether another assistant is writing";
 
-const KNOWN_AGENTS = new Set(["pi", "claude", "codex", "gemini", "opencode", "agy"]);
+// Herdr reports a terminal's agent as the product name; Antigravity appears as
+// both "antigravity" and its CLI name "agy", so both must be classifiable or the
+// whole observation degrades to partial.
+const KNOWN_AGENTS = new Set([
+  "pi",
+  "claude",
+  "codex",
+  "gemini",
+  "opencode",
+  "agy",
+  "antigravity",
+]);
 const SHELLS = new Set(["zsh", "bash", "fish", "sh"]);
 
 function unknown(error: string, source: AgentObservation["source"] = "Herdr"): AgentObservation {
@@ -183,6 +194,23 @@ export function createJointAgentObserver(run: RunLocalCommand, {
       };
     },
   };
+}
+
+/**
+ * Peer entries live on each source, never on the combined object: the combined
+ * report drops entries so the same agent appearing in Herdr and Orca is not
+ * counted twice. Every caller that needs "who else is in this checkout" must
+ * therefore read the sources.
+ */
+export function collectSameWorktreePeers(
+  observation: AgentObservation
+): Array<AgentEntry & { readonly source: string }> {
+  const sources = observation.source === "combined" ? observation.sources ?? [] : [observation];
+  return sources.flatMap((source) =>
+    source.entries
+      .filter((entry) => entry.relation === "same-worktree" && entry.self !== "yes")
+      .map((entry) => ({ ...entry, source: source.source }))
+  );
 }
 
 /** Shared phrasing for explicit and automatic preflight and for `worktree_runtime agents`. */

@@ -1363,6 +1363,15 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
         ],
       },
       {
+        name: 'agents',
+        description: 'Report the other assistants visible in this checkout',
+        flags: [
+          { name: 'brief', description: 'Print one injectable line instead of the full report' },
+          { name: 'self-address', description: 'Treat this terminal/session address as the caller', takesValue: true },
+          COMMON_FLAGS.json,
+        ],
+      },
+      {
         name: 'switch',
         description: 'Resolve target worktree location or hand the task to a visible agent there',
         acceptsPositional: true,
@@ -1377,6 +1386,8 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
           },
           { name: 'handoff-agent', description: 'Agent kind to start in the target worktree', takesValue: true },
           { name: 'handoff-place', description: 'Where the new terminal appears: tab, right, or down', takesValue: true },
+          { name: 'allow-busy', description: 'Launch even when the target already has other visible assistants' },
+          { name: 'self-address', description: 'Treat this terminal/session address as the caller', takesValue: true },
           { name: 'preview', description: 'Preview handoff without launching' },
           { name: 'yes', description: 'Confirm handoff launch' },
           { name: 'confirm', description: 'Alias for --yes' },

@@ -1,3 +1,4 @@
+import { collectSameWorktreePeers, type AgentObservation } from "./orca/agents.js";
 import { join, posix } from "node:path";
 import type { Confirmation, Confirm, ToolPresentation } from "./platform/contracts.js";
 import type { RunLocalCommand } from "./platform/contracts.js";
@@ -43,13 +44,7 @@ export interface RuntimeDependencies {
   readonly agentDir: string;
   readonly confirm: Confirm;
   readonly assertCurrent: () => void;
-  readonly observeAgents?: (cwd: string, selfAddress?: string) => {
-    readonly state: "observed" | "partial" | "unknown";
-    readonly entries: readonly { readonly relation: string; readonly self: string }[];
-    readonly error?: string;
-    readonly sameWorktree: number;
-    readonly otherWorktree: number;
-  };
+  readonly observeAgents?: (cwd: string, selfAddress?: string) => AgentObservation;
 
 }
 
@@ -166,7 +161,7 @@ export async function runRuntimeAction(
   if (params.action === "agents") {
     const observation = dependencies.observeAgents?.(cwd, params.selfAddress);
     if (!observation) return present("unknown", "Agent observation is unavailable in this host; this does not establish that there are no peers.");
-    const peers = observation.entries.filter(entry => entry.relation === "same-worktree" && entry.self !== "yes");
+    const peers = collectSameWorktreePeers(observation);
     const reminders = [
       ...(peers.length ? [`当前工作树有 ${peers.length} 条可能属于其他助手的可见记录；状态不能证明其是否在写入。`] : []),
       ...(params.intent === "independent" && params.isolationReason?.trim()
