@@ -1,142 +1,142 @@
 #+TITLE: Design: 在 Pi 宿主扩展内完成真实的工作区会话切换
 
 * Context
-本设计对应 [[file:proposal.org][proposal.org]] 与 [[file:specs/][specs/]] 下的三份规格增量，目标是在保持 OpenSpec CLI 与 MCP 行为不变的前提下，让 =openspec init= / =update= 生成的 =.pi/extensions/openspec.ts= 自己完成工作区会话切换。
+本设计对应 [[file:proposal.org][proposal.org]] 与 [[file:specs/][specs/]] 下的三份规格增量，目标是在保持 OpenSpec CLI 与 MCP 行为不变的前提下，让 ~openspec init~ / ~update~ 生成的 ~.pi/extensions/openspec.ts~ 自己完成工作区会话切换。
 
 参考实现在旧扩展里已经跑通过，本设计逐条对齐，避免重新发明或被简化掉：
 
-- 旧 =worktree-location=：=~/.pi/agent/extensions/worktree-location/lib/switch.ts= 的 =switchConfirmed()= 是切换序列的最小可用版本（可从 =git -C ~/.pi show HEAD:agent/extensions/worktree-location/lib/switch.ts= 取回）。
-- 旧 =tangwen-workflow=：=~/.local/share/pi/tangwen-workflow/src/hosts/pi/= 下的 ~worktree.ts=、~session.ts=、~confirm.ts= 是完整版本，包含排队协议、会话代次、确认界面与 Bash 守卫。
+- 旧 ~worktree-location~：~/Users/zhengxinyu/.pi/agent/extensions/worktree-location/lib/switch.ts~ 的 ~switchConfirmed()~ 是切换序列的最小可用版本（可从 ~git -C /Users/zhengxinyu/.pi show HEAD:agent/extensions/worktree-location/lib/switch.ts~ 取回）。
+- 旧 ~tangwen-workflow~：~/Users/zhengxinyu/.local/share/pi/tangwen-workflow/src/hosts/pi/~ 下的 ~worktree.ts~、~session.ts~、~confirm.ts~ 是完整版本，包含排队协议、会话代次、确认界面与 Bash 守卫。
 
 约束与既有事实：
 
-- 生成物是单文件受管扩展（=PI_MANAGED_EXTENSION_HEADER=，由 =renderPiExtensionSource()= 渲染），每次 =init= / =update= 整体重写，因此改动落在渲染源 ~src/integrations/pi/adapter.ts~。
-- Pi 把 ~@earendil-works/pi-coding-agent~ 映射到自身副本，扩展可静态导入 =SessionManager=。工具上下文 =ExtensionToolContext= 没有 =switchSession()=，只有 =ExtensionCommandContext=（命令与 =withSession= 回调）具备。
-- =SessionManager.create(cwd, sessionDir?, { parentSession })= 会立刻确定会话文件路径、生成 =session= 表头，但直到首条消息才落盘；=ctx.switchSession(path)= 用该文件的 =cwd= 重建运行期。因此切换的真实语义是"先自己写出会话文件，再替换会话"。
-- 目标解析与登记校验已存在于 ~src/core/worktree/repository/targets.ts~（=selectWorktreeTarget()=、=assertWorktreeTarget()=），并通过 ~openspec worktree switch --json~ 暴露 =target= 记录（=path=、=source=、=branch=、=head=）。
-- 仓库测试用 =import(pathToFileURL(extensionPath))= 直接加载生成的扩展（~test/integrations/pi/pi-adapter.test.ts~），不在 Pi 进程内，Pi 运行期包在测试里不可解析。
+- 生成物是单文件受管扩展（~PI_MANAGED_EXTENSION_HEADER~，由 ~renderPiExtensionSource()~ 渲染），每次 ~init~ / ~update~ 整体重写，因此改动落在渲染源 ~src/integrations/pi/adapter.ts~。
+- Pi 把 ~@earendil-works/pi-coding-agent~ 映射到自身副本，扩展可静态导入 ~SessionManager~。工具上下文 ~ExtensionToolContext~ 没有 ~switchSession()~，只有 ~ExtensionCommandContext~（命令与 ~withSession~ 回调）具备。
+- ~SessionManager.create(cwd, sessionDir?, { parentSession })~ 会立刻确定会话文件路径、生成 ~session~ 表头，但直到首条消息才落盘；~ctx.switchSession(path)~ 用该文件的 ~cwd~ 重建运行期。因此切换的真实语义是"先自己写出会话文件，再替换会话"。
+- 目标解析与登记校验已存在于 ~src/core/worktree/repository/targets.ts~（~selectWorktreeTarget()~、~assertWorktreeTarget()~），并通过 ~openspec worktree switch --json~ 暴露 ~target~ 记录（~path~、~source~、~branch~、~head~）。
+- 仓库测试用 ~import(pathToFileURL(extensionPath))~ 直接加载生成的扩展（~test/integrations/pi/pi-adapter.test.ts~），不在 Pi 进程内，Pi 运行期包在测试里不可解析。
 
 * Goals / Non-Goals
 ** Goals
-- 让 =worktree_switch= 与 =worktree switch= 在 Pi 中真正迁移会话：目标 worktree 成为新会话工作目录，对话分支随行，原会话保留。
+- 让 ~worktree_switch~ 与 ~worktree switch~ 在 Pi 中真正迁移会话：目标 worktree 成为新会话工作目录，对话分支随行，原会话保留。
 - 切换在会话替换、并发操作、取消与目标漂移下都不产生半完成状态。
-- 保持 CLI、MCP、Codex、Antigravity 的 =openspec worktree switch= 输出契约不变。
+- 保持 CLI、MCP、Codex、Antigravity 的 ~openspec worktree switch~ 输出契约不变。
 - 用可重复的测试覆盖派生、排队、取消、目标复核与能力缺失。
 
 ** Non-Goals
-- 不搬旧实现的 Bash 守卫（=isWorktreeMutation()= 拦截裸 =git worktree add/remove/move/prune/repair= 与 ~orca worktree create/rm~）。它属于"防止绕过确认"的独立能力，有误伤风险（例如用户主动 ~git worktree prune~），留给后续变更。
-- 不搬旧实现的全屏 review 组件（=ctx.ui.custom= 加 ~@earendil-works/pi-tui~ 的翻页详情）。切换确认只有四行事实，=ctx.ui.confirm= 足够；引入 pi-tui 会让生成文件从"零依赖"变成依赖 UI 库。
-- 不搬 =worktree_list= 的自定义渲染与 Orca 直接交接（=handoff= 摘要、=orca= 会话回执）。前者是展示优化，后者与"Pi 自己就能切换"的结论相反，CLI 的 ~--handoff= 仍然是 Orca 用户的入口。
-- 不实现"切换后自动执行 =openspec_workspace= 门禁"，只发提示。
+- 不搬旧实现的 Bash 守卫（~isWorktreeMutation()~ 拦截裸 ~git worktree add/remove/move/prune/repair~ 与 ~orca worktree create/rm~）。它属于"防止绕过确认"的独立能力，有误伤风险（例如用户主动 ~git worktree prune~），留给后续变更。
+- 不搬旧实现的全屏 review 组件（~ctx.ui.custom~ 加 ~@earendil-works/pi-tui~ 的翻页详情）。切换确认只有四行事实，~ctx.ui.confirm~ 足够；引入 pi-tui 会让生成文件从"零依赖"变成依赖 UI 库。
+- 不搬 ~worktree_list~ 的自定义渲染与 Orca 直接交接（~handoff~ 摘要、~orca~ 会话回执）。前者是展示优化，后者与"Pi 自己就能切换"的结论相反，CLI 的 ~--handoff~ 仍然是 Orca 用户的入口。
+- 不实现"切换后自动执行 ~openspec_workspace~ 门禁"，只发提示。
 
 * Decisions
 ** 1. 三层职责划分
 
 | 环节 | 承担者 | 理由 |
 |---|---|---|
-| 目标解析、登记校验、未登记即报错 | =openspec worktree switch --json=（复用 =selectWorktreeTarget=） | Codex/agy/MCP 与 Pi 共用一份 Git 判定 |
-| 确认、会话文件派生、会话替换、切换后提示 | 生成的 Pi 扩展 | 只有进程内上下文拥有 =sessionManager= 与 =switchSession= |
-| Orca 交接 | 既有 CLI =--handoff= | 显式请求才走，不进 Pi 工具参数 |
+| 目标解析、登记校验、未登记即报错 | ~openspec worktree switch --json~（复用 ~selectWorktreeTarget~） | Codex/agy/MCP 与 Pi 共用一份 Git 判定 |
+| 确认、会话文件派生、会话替换、切换后提示 | 生成的 Pi 扩展 | 只有进程内上下文拥有 ~sessionManager~ 与 ~switchSession~ |
+| Orca 交接 | 既有 CLI ~--handoff~ | 显式请求才走，不进 Pi 工具参数 |
 
-** 2. 会话派生与替换序列（对齐旧 =switchConfirmed=）
+** 2. 会话派生与替换序列（对齐旧 ~switchConfirmed~）
 
-1. =openspec worktree switch <target> --json= 取回 =target=；=target.path === ctx.cwd= 时通知"已在该工作树"并返回，不弹确认。
-2. =ctx.ui.confirm= 展示当前路径、目标路径、分支、提交，正文说明"当前回复结束后把对话复制到目标工作树；不创建工作树、不修改文件或分支"。
-3. 再取一次 =--json= 与第 1 步结果逐字段比较；不一致则中止（目标在确认期间被移动或换分支时不会切换）。
-4. =SessionManager.create(target.path, undefined, { parentSession: ctx.sessionManager.getSessionFile() })=，取 =getSessionFile()= 与 =getHeader()=；任一为空即报错并停止。
-5. 手写会话文件：=writeFileSync(file, [header, ...ctx.sessionManager.getBranch()].map(JSON.stringify).join("\n") + "\n", { flag: "wx", mode: 0o600 })=。
-   - 用 =wx= 而不是覆盖，避免踩到同名文件；用 =create()= 而不是 =forkFrom()=，因为后者要求来源会话已落盘。手写这两行同样覆盖"会话还没发过消息"的场景（`parentSession` 为 =undefined=、分支为空）。
-6. =SessionManager.open(file)= 复核 =getCwd() === target.path= 且 =getLeafId() === 来源 leaf=；不一致时保留文件并报错（错误文本包含文件路径，便于检查）。
-7. 再次确认目标仍属于当前仓库（第二次 =assertTarget=），防止第 5 步与替换之间被移动。
-8. =ctx.switchSession(file, { withSession })=；回调内先断言 =replacement.cwd === target.path=，再 =notify= 提示已切换，并 =sendMessage({ customType: "worktree-workspace-changed", display: false, content })= 让新会话知道要重新评估工作区。
-9. =switchSession= 返回 =cancelled= 时通知"切换已取消；已保留目标会话 <file>"，不当作成功。
+1. ~openspec worktree switch <target> --json~ 取回 ~target~；~target.path~ 与 ~ctx.cwd~ 相同时通知“已在该工作树”并返回，不弹确认。
+2. ~ctx.ui.confirm~ 展示当前路径、目标路径、分支、提交，正文说明"当前回复结束后把对话复制到目标工作树；不创建工作树、不修改文件或分支"。
+3. 再取一次 ~--json~ 与第 1 步结果逐字段比较；不一致则中止（目标在确认期间被移动或换分支时不会切换）。
+4. ~SessionManager.create(target.path, undefined, { parentSession: ctx.sessionManager.getSessionFile() })~，取 ~getSessionFile()~ 与 ~getHeader()~；任一为空即报错并停止。
+5. 手写会话文件：~writeFileSync(file, [header, ...ctx.sessionManager.getBranch()].map(JSON.stringify).join("\n") + "\n", { flag: "wx", mode: 0o600 })~。
+   - 用 ~wx~ 而不是覆盖，避免踩到同名文件；用 ~create()~ 而不是 ~forkFrom()~，因为后者要求来源会话已落盘。手写这两行同样覆盖"会话还没发过消息"的场景（`parentSession` 为 ~undefined~、分支为空）。
+6. ~SessionManager.open(file)~ 复核 ~getCwd()~ 与 ~target.path~ 相同、且 ~getLeafId()~ 与来源 leaf 相同；不一致时保留文件并报错（错误文本包含文件路径，便于检查）。
+7. 再次确认目标仍属于当前仓库（第二次 ~assertTarget~），防止第 5 步与替换之间被移动。
+8. ~ctx.switchSession(file, { withSession })~；回调内先断言 ~replacement.cwd~ 与 ~target.path~ 相同，再 ~notify~ 提示已切换，并 ~sendMessage({ customType: "worktree-workspace-changed", display: false, content })~ 让新会话知道要重新评估工作区。
+9. ~switchSession~ 返回 ~cancelled~ 时通知"切换已取消；已保留目标会话 <file>"，不当作成功。
 
 第 5 步的手写落盘是这段实现的核心：它同时解决"未持久化会话无法派生"和"派生必须可验证"两个问题，因此规格里不把未持久化会话列为失败路径。
 
 ** 3. 状态机与会话代次
 
-- 三个互斥标志：=pending=（已批准、待派发的切换）、=dispatching=（正在派发命令）、=mutationInFlight=（正在执行任何工作树改动）。任一为真时新的 =worktree_switch= / =worktree_remove= 直接抛 "A worktree operation is already pending"。
-- =SessionGuard=：模块内维护 =generation= 计数，=session_start= 与 =session_shutdown= 都累加并清空 =pending=/=dispatching=/=mutationInFlight=。派发前用 =capture()= 得到的闭包断言代次未变，因此排队中的切换不会被应用到替换后的新会话。
+- 三个互斥标志：~pending~（已批准、待派发的切换）、~dispatching~（正在派发命令）、~mutationInFlight~（正在执行任何工作树改动）。任一为真时新的 ~worktree_switch~ / ~worktree_remove~ 直接抛 "A worktree operation is already pending"。
+- ~SessionGuard~：模块内维护 ~generation~ 计数，~session_start~ 与 ~session_shutdown~ 都累加并清空 ~pending~/~dispatching~/~mutationInFlight~。派发前用 ~capture()~ 得到的闭包断言代次未变，因此排队中的切换不会被应用到替换后的新会话。
 - 与旧实现一致：代次失败即丢弃排队，不重试、不迁移到新会话。
 
-** 4. 工具排队，命令直切（对齐旧 =register()= 的协议）
+** 4. 工具排队，命令直切（对齐旧 ~register()~ 的协议）
 
-工具侧（=ExtensionToolContext= 无 =switchSession=）：
+工具侧（~ExtensionToolContext~ 无 ~switchSession~）：
 
-1. 解析与确认完成后写入 =pending = { nonce: randomUUID(), target, sessionId: ctx.sessionManager.getSessionId(), generation }=，返回 =terminate: true= 让本轮结束。
-2. =pi.on("agent_settled")=：=event.aborted= 为真则清空 =pending=；否则当 =pending.sessionId=== 当前会话且代次一致时置 =dispatching=true=，用 =pi.sendUserMessage("/worktree-switch-approved <nonce>", { expandPromptTemplates: true })= 派发。
-3. 内部命令 =worktree-switch-approved=：只接受 nonce，不能挑选目标；校验 =dispatching=、nonce、会话 ID 与代次全匹配；执行前要求 =ctx.isIdle()=，否则抛 "Pi is not idle; request the switch again"。
-4. =pi.on("tool_call")= 在 =pending= 或 =dispatching= 期间阻断其它工具调用（=block: true= 并带原因），避免切换过程中继续写文件。
-5. =session_start= / =session_shutdown= 清空状态（见第 3 节）。
+1. 解析与确认完成后写入 ~pending~（含 ~nonce~、~target~、~sessionId~ 与 ~generation~，~nonce~ 由 ~randomUUID()~ 生成），返回 ~terminate: true~ 让本轮结束。
+2. ~pi.on("agent_settled")~：~event.aborted~ 为真则清空 ~pending~；否则当 ~pending.sessionId~ 与当前会话 ID 相同且代次一致时置 ~dispatching~ 为真，用 ~pi.sendUserMessage("/worktree-switch-approved <nonce>", { expandPromptTemplates: true })~ 派发。
+3. 内部命令 ~worktree-switch-approved~：只接受 nonce，不能挑选目标；校验 ~dispatching~、nonce、会话 ID 与代次全匹配；执行前要求 ~ctx.isIdle()~，否则抛 "Pi is not idle; request the switch again"。
+4. ~pi.on("tool_call")~ 在 ~pending~ 或 ~dispatching~ 期间阻断其它工具调用（~block: true~ 并带原因），避免切换过程中继续写文件。
+5. ~session_start~ / ~session_shutdown~ 清空状态（见第 3 节）。
 
-命令侧（=ExtensionCommandContext=）：
+命令侧（~ExtensionCommandContext~）：
 
-- =/worktree switch <target>= 在命令里直接执行第 2 节序列，不排队；执行前 =ctx.waitForIdle()=，并用同一个 =mutationInFlight= 闸门防止与工具并发。
-- =ctx.hasUI === false= 时直接返回，不打印伪成功。
+- ~/worktree switch <target>~ 在命令里直接执行第 2 节序列，不排队；执行前 ~ctx.waitForIdle()~，并用同一个 ~mutationInFlight~ 闸门防止与工具并发。
+- ~ctx.hasUI~ 为假时直接返回，不打印伪成功。
 
-** 5. 确认界面用 =ctx.ui.confirm=，不自建 TUI
+** 5. 确认界面用 ~ctx.ui.confirm~，不自建 TUI
 
-旧实现有 =confirmReview()=：=ctx.ui.custom= 全屏对话框、=d= 展开详情、按终端高度分页、=blocked: { kind: "permission" }= 让状态栏显示阻塞原因，并在非 TUI 宿主退回 =ctx.ui.confirm=。切换确认只有四行事实加一句效果说明，这些能力用不到。
+旧实现有 ~confirmReview()~：~ctx.ui.custom~ 全屏对话框、~d~ 展开详情、按终端高度分页、~blocked: { kind: "permission" }~ 让状态栏显示阻塞原因，并在非 TUI 宿主退回 ~ctx.ui.confirm~。切换确认只有四行事实加一句效果说明，这些能力用不到。
 
-取舍：统一用 =ctx.ui.confirm(title, body, { signal })=，正文按"效果 → 当前 → 目标 → 分支 → 提交"顺序拼成多行；=ctx.hasUI= 为假或 =signal= 已中止时返回未确认（=cancelled= 语义），不产生任何写入。代价是超长内容无法分页，但切换确认的内容长度可控。
+取舍：统一用 ~ctx.ui.confirm(title, body, { signal })~，正文按"效果 → 当前 → 目标 → 分支 → 提交"顺序拼成多行；~ctx.hasUI~ 为假或 ~signal~ 已中止时返回未确认（~cancelled~ 语义），不产生任何写入。代价是超长内容无法分页，但切换确认的内容长度可控。
 
 ** 6. 目标解析复用 CLI，不新增参数
 
-=worktree switch --json= 已返回 ={ switched: false, target, note }=。扩展用两次相同调用做"前后比对"，因此不需要给 CLI 增加 =--for-pi= 之类开关，CLI 与扩展的校验逻辑不会分叉。CLI 侧唯一改动是帮助与提示文案对齐；=switched: false= 与 =cd= 指引的含义不变。
+~worktree switch --json~ 已返回 ~{ switched: false, target, note }~。扩展用两次相同调用做"前后比对"，因此不需要给 CLI 增加 ~--for-pi~ 之类开关，CLI 与扩展的校验逻辑不会分叉。CLI 侧唯一改动是帮助与提示文案对齐；~switched: false~ 与 ~cd~ 指引的含义不变。
 
 ** 7. 可观测性
 
-- 成功：=ui.notify= 一条人类可读消息，并在新会话写入 =worktree-workspace-changed= 自定义消息（=display: false=），让模型在新工作区重新评估 OpenSpec 状态。
-- 取消/失败：只 =notify= 错误文本，不写文件、不改工作树；保留的派生会话文件路径必须出现在提示里。
-- 工具返回值用 ={ state, message, details }= 的紧凑文本，不新增自定义渲染器（见 Non-Goals）。
+- 成功：~ui.notify~ 一条人类可读消息，并在新会话写入 ~worktree-workspace-changed~ 自定义消息（~display: false~），让模型在新工作区重新评估 OpenSpec 状态。
+- 取消/失败：只 ~notify~ 错误文本，不写文件、不改工作树；保留的派生会话文件路径必须出现在提示里。
+- 工具返回值用 ~{ state, message, details }~ 的紧凑文本，不新增自定义渲染器（见 Non-Goals）。
 
 ** 8. 依赖与可测试性
 
-- 生成的扩展静态导入 =SessionManager=；只使用 =create/open/getHeader/getBranch/getLeafId/getCwd/getSessionFile= 与 =ctx.switchSession=，不依赖 =forkFrom=，因此对 Pi 版本的要求更窄（Pi 1.6.0 已满足）。
-- 仓库测试不在 Pi 进程内：=vitest.config.ts= 增加 =resolve.alias=，把 ~@earendil-works/pi-coding-agent= 指向 ~test/fixtures/pi-session-manager-stub.ts=。替身实现 =create/open= 的最小可观察行为（按目标 =cwd= 生成表头、按路径读回 =cwd=/=leafId=），并用环境变量模拟"缺少 =create= 或 =open="以覆盖能力缺失报错。
+- 生成的扩展静态导入 ~SessionManager~；只使用 ~create/open/getHeader/getBranch/getLeafId/getCwd/getSessionFile~ 与 ~ctx.switchSession~，不依赖 ~forkFrom~，因此对 Pi 版本的要求更窄（Pi 1.6.0 已满足）。
+- 仓库测试不在 Pi 进程内：~vitest.config.ts~ 增加 ~resolve.alias~，把 ~@earendil-works/pi-coding-agent~ 指向 ~test/fixtures/pi-session-manager-stub.ts~。替身实现 ~create/open~ 的最小可观察行为（按目标 ~cwd~ 生成表头、按路径读回 ~cwd~/~leafId~），并用环境变量模拟"缺少 ~create~ 或 ~open~"以覆盖能力缺失报错。
 - 替身的代价是新版 Pi 的 API 变化只能靠手工验证任务（3.1）发现；换来的是不把 Pi 运行期包列成 devDependency。
-- 真实 =switchSession= 与项目信任行为由任务 3.1 在真实 Pi 中验证。
+- 真实 ~switchSession~ 与项目信任行为由任务 3.1 在真实 Pi 中验证。
 
 ** 9. 工具元数据
 
-- =worktree_switch= 用 =executionMode: "sequential"= 与 =exposure: "model-only"=（模型可调用、不出现在用户斜杠命令列表），与旧实现一致，避免与其它工作树工具并发。
-- 在 =before_agent_start= 注入一条简短指引：切走之后立即停止本轮，在目标会话重新评估工作区；不要用 Bash 绕过。
+- ~worktree_switch~ 用 ~executionMode: "sequential"~ 与 ~exposure: "model-only"~（模型可调用、不出现在用户斜杠命令列表），与旧实现一致，避免与其它工作树工具并发。
+- 在 ~before_agent_start~ 注入一条简短指引：切走之后立即停止本轮，在目标会话重新评估工作区；不要用 Bash 绕过。
 
 ** 10. 跨平台与路径
 
-- 扩展内只用 =node:path= 的 =join/resolve=，会话路径由 =SessionManager.create()= 依目标 cwd 推导（含 =PI_CODING_AGENT_SESSION_DIR= 与 =sessionDir= 设置），不自行计算 =sessions/--...--= 布局。
-- 目标比较交给 CLI 的 =normalizeWorktreePath= 与 =canonicalOrResolved=，扩展不复制大小写或盘符规则。
-- Windows 上 =mode: 0o600= 不生效但无害；=flag: "wx"= 的独占语义跨平台一致。
+- 扩展内只用 ~node:path~ 的 ~join/resolve~，会话路径由 ~SessionManager.create()~ 依目标 cwd 推导（含 ~PI_CODING_AGENT_SESSION_DIR~ 与 ~sessionDir~ 设置），不自行计算 ~sessions/--...--~ 布局。
+- 目标比较交给 CLI 的 ~normalizeWorktreePath~ 与 ~canonicalOrResolved~，扩展不复制大小写或盘符规则。
+- Windows 上 ~mode: 0o600~ 不生效但无害；~flag: "wx"~ 的独占语义跨平台一致。
 
 ** 11. 改动文件与职责
 
-- =~src/integrations/pi/adapter.ts=：模板新增 =SessionManager= 导入、=SessionGuard= 与状态标志、第 2 节切换序列、=agent_settled= / =tool_call= 钩子、=worktree-switch-approved= 命令，替换 =worktree_switch= 的 CLI 转发，并让 =/worktree switch= 走本地实现。
-- =~src/commands/worktree.ts=：=worktreeSwitchCommand= 保持 =cd= / =--handoff= 行为，仅对齐帮助与提示文本。
-- =~test/fixtures/pi-session-manager-stub.ts=（新增）：=SessionManager= 替身。
-- =~vitest.config.ts=：=resolve.alias= 指向替身。
-- =~test/integrations/pi/pi-adapter.test.ts=：确认、排队、派发、=isIdle= 拒绝、目标复核失败、未持久化会话成功、能力缺失、取消保留文件等用例。
-- =~test/commands/worktree-command.test.ts=：CLI 仍返回 =switched: false= 与 =cd=，未显式 =--handoff= 不触达 Orca。
-- =~.changeset/pi-worktree-session-switch.md=：minor 发布说明。
-- =.pi/extensions/openspec.ts=（仓库内受管副本）：由 =openspec update= 重新生成，不手工编辑。
+- ~src/integrations/pi/adapter.ts~：模板新增 ~SessionManager~ 导入、~SessionGuard~ 与状态标志、第 2 节切换序列、~agent_settled~ / ~tool_call~ 钩子、~worktree-switch-approved~ 命令，替换 ~worktree_switch~ 的 CLI 转发，并让 ~/worktree switch~ 走本地实现。
+- ~src/commands/worktree.ts~：~worktreeSwitchCommand~ 保持 ~cd~ / ~--handoff~ 行为，仅对齐帮助与提示文本。
+- ~test/fixtures/pi-session-manager-stub.ts~（新增）：~SessionManager~ 替身。
+- ~vitest.config.ts~：~resolve.alias~ 指向替身。
+- ~test/integrations/pi/pi-adapter.test.ts~：确认、排队、派发、~isIdle~ 拒绝、目标复核失败、未持久化会话成功、能力缺失、取消保留文件等用例。
+- ~test/commands/worktree-command.test.ts~：CLI 仍返回 ~switched: false~ 与 ~cd~，未显式 ~--handoff~ 不触达 Orca。
+- ~.changeset/pi-worktree-session-switch.md~：minor 发布说明。
+- ~.pi/extensions/openspec.ts~（仓库内受管副本）：由 ~openspec update~ 重新生成，不手工编辑。
 
 ** 12. 执行顺序
 
 任务串行：模板、替身、测试与生成副本集中在同一文件与同一条生成链路上，并行写入会互相覆盖；唯一可并行的 CLI 文案依赖模板定稿后的措辞。
 
 * Risks / Trade-offs
-- *结构化聊天里的工具切换*：=agent_settled= 派发依赖斜杠命令输入处理；Orca 的结构化聊天不执行输入处理，因此在那里工具排队后会停在 pending（由 =session_start=/=session_shutdown= 清空）。缓解：错误信息与文档指向 =/worktree switch=（交互终端）或 CLI =--handoff=，并列入 Open Questions 决定是否改为直接执行。
-- *运行期包版本漂移*：只用 =create/open= 与 =switchSession=，API 面比 =forkFrom= 更老更稳；缺失时明确报错，不退回 =cd=。
+- *结构化聊天里的工具切换*：~agent_settled~ 派发依赖斜杠命令输入处理；Orca 的结构化聊天不执行输入处理，因此在那里工具排队后会停在 pending（由 ~session_start~/~session_shutdown~ 清空）。缓解：错误信息与文档指向 ~/worktree switch~（交互终端）或 CLI ~--handoff~，并列入 Open Questions 决定是否改为直接执行。
+- *运行期包版本漂移*：只用 ~create/open~ 与 ~switchSession~，API 面比 ~forkFrom~ 更老更稳；缺失时明确报错，不退回 ~cd~。
 - *静态导入让加载期依赖 Pi*：扩展只能在 Pi 进程内加载，仓库测试靠替身解析。若 Pi 改包名，生成物与替身需同步改。
-- *残留会话文件*：=switchSession= 被取消或代次变化时，目标目录会留一个已写好的会话文件。当前设计保留并在提示中给出路径，不自动删除（删除已确认派生文件属于破坏性动作）。
-- *项目信任*：替换会话进入新 cwd 会再次触发 project trust，除非该目录已有 =trust.json= 记录；首切多一次确认属于既有 Pi 行为。
-- *并发工作树改动*：未搬 Bash 守卫，用户或其它工具在切换窗口期执行 =git worktree remove= 仍可能导致目标消失；第 3、7 步的双重校验把它变成明确错误，而不是半完成切换。
+- *残留会话文件*：~switchSession~ 被取消或代次变化时，目标目录会留一个已写好的会话文件。当前设计保留并在提示中给出路径，不自动删除（删除已确认派生文件属于破坏性动作）。
+- *项目信任*：替换会话进入新 cwd 会再次触发 project trust，除非该目录已有 ~trust.json~ 记录；首切多一次确认属于既有 Pi 行为。
+- *并发工作树改动*：未搬 Bash 守卫，用户或其它工具在切换窗口期执行 ~git worktree remove~ 仍可能导致目标消失；第 3、7 步的双重校验把它变成明确错误，而不是半完成切换。
 
 * Migration Plan
-- 已安装扩展的项目执行一次 =openspec update=，内容哈希变化即重写受管文件；无受管头的用户文件不动。
-- 语义变更以 changeset minor 发布，说明 =worktree_switch= 从"解析路径/启动 Orca"变为"切换会话"，脚本应改用 CLI。
-- 回滚：=git revert= 模板提交后重新 =openspec update=；CLI 与 MCP 契约未变，回滚不影响非 Pi 宿主。
+- 已安装扩展的项目执行一次 ~openspec update~，内容哈希变化即重写受管文件；无受管头的用户文件不动。
+- 语义变更以 changeset minor 发布，说明 ~worktree_switch~ 从"解析路径/启动 Orca"变为"切换会话"，脚本应改用 CLI。
+- 回滚：~git revert~ 模板提交后重新 ~openspec update~；CLI 与 MCP 契约未变，回滚不影响非 Pi 宿主。
 
 * Open Questions
-- 是否补齐旧实现的 Bash 守卫（拦截裸 =git worktree add/remove=），还是保持"只在工具体验层保护"？
-- 结构化 Orca 聊天里是否改为在 =agent_settled= 直接执行切换（放弃 nonce 派发），以覆盖不跑输入处理的宿主？
-- 切换成功后是否自动触发一次 =openspec_workspace= 预检，而不只是发提示？
+- 是否补齐旧实现的 Bash 守卫（拦截裸 ~git worktree add/remove~），还是保持"只在工具体验层保护"？
+- 结构化 Orca 聊天里是否改为在 ~agent_settled~ 直接执行切换（放弃 nonce 派发），以覆盖不跑输入处理的宿主？
+- 切换成功后是否自动触发一次 ~openspec_workspace~ 预检，而不只是发提示？

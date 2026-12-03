@@ -8,71 +8,71 @@
 :ID: da6b3c48-89d9-40c1-88dd-804e4376f12c
 :END:
 *** Description
-在 ~src/integrations/pi/adapter.ts~ 的 =renderPiExtensionSource()= 模板中实现切换序列：用 ~openspec worktree switch <target> --json= 解析目标并复核，~ctx.ui.confirm= 确认后由 ~SessionManager.create()= 取目标 cwd 的表头与会话文件路径，手工写入 ~[header, ...getBranch()]=（=flag: "wx"=、=mode: 0o600=），再用 ~SessionManager.open()= 复核 =cwd= 与 leaf，最后 ~ctx.switchSession()= 替换并在 =withSession= 中提示重新评估工作区。
+在 ~src/integrations/pi/adapter.ts~ 的 ~renderPiExtensionSource()~ 模板中实现切换序列：用 ~openspec worktree switch <target> --json~ 解析目标并复核，~ctx.ui.confirm~ 确认后由 ~SessionManager.create()~ 取目标 cwd 的表头与会话文件路径，手工写入 ~[header, ...getBranch()]~（~flag: "wx"~、~mode: 0o600~），再用 ~SessionManager.open()~ 复核 ~cwd~ 与 leaf，最后 ~ctx.switchSession()~ 替换并在 ~withSession~ 中提示重新评估工作区。
 *** Acceptance Criteria
-已登记目标下写出会话文件并完成替换；未持久化会话同样可以切换；缺少会话 API、复核不一致、=switchSession= 被取消三种情况各自给出可读结果且不误报成功，取消时提示保留的会话文件路径。
+已登记目标下写出会话文件并完成替换；未持久化会话同样可以切换；缺少会话 API、复核不一致、~switchSession~ 被取消三种情况各自给出可读结果且不误报成功，取消时提示保留的会话文件路径。
 ** TODO 让 worktree_switch 在会话空闲后排队执行切换
 :PROPERTIES:
 :ID: bc661f83-112d-4e7d-9080-c94cc69a5f07
 :DEPENDS_ON: da6b3c48-89d9-40c1-88dd-804e4376f12c
 :END:
 *** Description
-把 ~worktree_switch= 工具改为记录 pending（nonce、目标、会话 ID、代次）并 ~terminate= 本轮：由 =agent_settled= 派发内部命令 ~worktree-switch-approved= 执行切换；同一模块维护 =generation= 代次与 =pending/dispatching/mutationInFlight= 三个互斥标志，=session_start= 与 =session_shutdown= 累加代次并清空状态，pending 期间 =tool_call= 阻断其它工具，派发前用代次闭包断言会话未被替换。
+把 ~worktree_switch~ 工具改为记录 pending（nonce、目标、会话 ID、代次）并 ~terminate~ 本轮：由 ~agent_settled~ 派发内部命令 ~worktree-switch-approved~ 执行切换；同一模块维护 ~generation~ 代次与 ~pending/dispatching/mutationInFlight~ 三个互斥标志，~session_start~ 与 ~session_shutdown~ 累加代次并清空状态，pending 期间 ~tool_call~ 阻断其它工具，派发前用代次闭包断言会话未被替换。
 *** Acceptance Criteria
-工具调用不在一轮中途替换会话；本轮结束且空闲后自动切换一次；pending 期间其它工具调用被拒绝；=ctx.isIdle()= 为假时给出可重试错误；中止、关闭或替换会话后不残留 pending，代次不匹配的排队切换被丢弃。
+工具调用不在一轮中途替换会话；本轮结束且空闲后自动切换一次；pending 期间其它工具调用被拒绝；~ctx.isIdle()~ 为假时给出可重试错误；中止、关闭或替换会话后不残留 pending，代次不匹配的排队切换被丢弃。
 ** TODO 让 /worktree switch 命令直接切换并展示确认信息
 :PROPERTIES:
 :ID: f58ba78d-a53b-46a3-8644-6e0a062ebefc
 :DEPENDS_ON: da6b3c48-89d9-40c1-88dd-804e4376f12c
 :END:
 *** Description
-在 =/worktree= 命令处理器中识别 ~switch= 子命令，展示当前路径、目标路径、分支与提交，确认后直接执行切换序列；~list=、~add=、~remove= 等子命令保持 CLI 转发。
+在 ~/worktree~ 命令处理器中识别 ~switch~ 子命令，展示当前路径、目标路径、分支与提交，确认后直接执行切换序列；~list~、~add~、~remove~ 等子命令保持 CLI 转发。
 *** Acceptance Criteria
-交互执行 ~/worktree switch <target>= 后会话进入目标 worktree；取消确认时不派生会话、不写文件、不替换会话；其它子命令输出与此前一致。
+交互执行 ~/worktree switch <target>~ 后会话进入目标 worktree；取消确认时不派生会话、不写文件、不替换会话；其它子命令输出与此前一致。
 * 阶段二：测试与生成受管副本
 ** TODO 提供 SessionManager 测试替身并接入模块解析
 :PROPERTIES:
 :ID: 91c79ecc-80d9-4a84-be68-7218d1479192
 :END:
 *** Description
-新增 ~test/fixtures/pi-session-manager-stub.ts=，实现 ~forkFrom/create/open= 的最小可观察行为，并在 ~vitest.config.ts= 的 =resolve.alias= 中把 ~@earendil-works/pi-coding-agent= 指向该替身，使仓库测试能加载生成的扩展而不新增 npm 依赖。
+新增 ~test/fixtures/pi-session-manager-stub.ts~，实现 ~forkFrom/create/open~ 的最小可观察行为，并在 ~vitest.config.ts~ 的 ~resolve.alias~ 中把 ~@earendil-works/pi-coding-agent~ 指向该替身，使仓库测试能加载生成的扩展而不新增 npm 依赖。
 *** Acceptance Criteria
-现有 Pi 扩展测试在替身下全部通过；替身按目标 =cwd= 写出会话文件并可被 ~open= 读回；环境变量可模拟缺少 ~forkFrom=。
+现有 Pi 扩展测试在替身下全部通过；替身按目标 ~cwd~ 写出会话文件并可被 ~open~ 读回；环境变量可模拟缺少 ~forkFrom~。
 ** TODO 覆盖会话切换成功路径
 :PROPERTIES:
 :ID: be6ef60b-0b86-486b-8811-e28128cd9ee3
 :DEPENDS_ON: da6b3c48-89d9-40c1-88dd-804e4376f12c, bc661f83-112d-4e7d-9080-c94cc69a5f07, 91c79ecc-80d9-4a84-be68-7218d1479192
 :END:
 *** Description
-在 ~test/integrations/pi/pi-adapter.test.ts= 中构造两个已登记 worktree，驱动工具确认、排队、=agent_settled= 派发与命令执行，断言派生会话的 =cwd=、leaf 与替换调用参数。
+在 ~test/integrations/pi/pi-adapter.test.ts~ 中构造两个已登记 worktree，驱动工具确认、排队、~agent_settled~ 派发与命令执行，断言派生会话的 ~cwd~、leaf 与替换调用参数。
 *** Acceptance Criteria
-成功路径断言派生文件头 =cwd= 为目标路径、写入内容为首行表头加来源分支、复核通过、~switchSession= 只被调用一次且收到该文件；来源会话尚未落盘时同样完成切换；切换后提示包含目标路径。
+成功路径断言派生文件头 ~cwd~ 为目标路径、写入内容为首行表头加来源分支、复核通过、~switchSession~ 只被调用一次且收到该文件；来源会话尚未落盘时同样完成切换；切换后提示包含目标路径。
 ** TODO 覆盖拒绝与失败路径
 :PROPERTIES:
 :ID: c8f1ed48-bba1-48b1-86ae-c967d91d5e3f
 :DEPENDS_ON: da6b3c48-89d9-40c1-88dd-804e4376f12c, 91c79ecc-80d9-4a84-be68-7218d1479192
 :END:
 *** Description
-在 ~test/integrations/pi/pi-adapter.test.ts= 中覆盖缺少会话 API、用户取消确认、目标在确认后被移除、~ctx.isIdle()= 为假、以及 ~switchSession= 返回取消五种情况。
+在 ~test/integrations/pi/pi-adapter.test.ts~ 中覆盖缺少会话 API、用户取消确认、目标在确认后被移除、~ctx.isIdle()~ 为假、以及 ~switchSession~ 返回取消五种情况。
 *** Acceptance Criteria
-每种情况返回对应错误或取消结果：失败路径不调用 ~switchSession= 且不写入会话文件；~switchSession= 取消时提示保留的会话文件路径且不报告成功。
+每种情况返回对应错误或取消结果：失败路径不调用 ~switchSession~ 且不写入会话文件；~switchSession~ 取消时提示保留的会话文件路径且不报告成功。
 ** TODO 断言 CLI 与非 Pi 宿主契约不变
 :PROPERTIES:
 :ID: a25ad87c-816a-4bd6-84c3-82fc41f12246
 :END:
 *** Description
-在 ~test/commands/worktree-command.test.ts= 中断言 ~openspec worktree switch= 仍返回 =switched: false= 与 =cd= 指引，未显式 ~--handoff= 时不调用 Orca CLI，显式 ~--handoff --preview= 只返回计划。
+在 ~test/commands/worktree-command.test.ts~ 中断言 ~openspec worktree switch~ 仍返回 ~switched: false~ 与 ~cd~ 指引，未显式 ~--handoff~ 时不调用 Orca CLI，显式 ~--handoff --preview~ 只返回计划。
 *** Acceptance Criteria
-用例在没有 Orca 的 PATH 下通过；~--json= 字段与退出码与变更前一致。
+用例在没有 Orca 的 PATH 下通过；~--json~ 字段与退出码与变更前一致。
 ** TODO 重新生成仓库内受管副本并核对内容
 :PROPERTIES:
 :ID: abd9be00-39b7-4c38-90fc-b939e879192e
 :DEPENDS_ON: bc661f83-112d-4e7d-9080-c94cc69a5f07, f58ba78d-a53b-46a3-8644-6e0a062ebefc
 :END:
 *** Description
-在仓库根执行 ~openspec update= 重新生成 =.pi/extensions/openspec.ts=，确认生成物包含新实现、受管头保持不变，并与 ~renderPiExtensionSource()= 的输出逐字一致。
+在仓库根执行 ~openspec update~ 重新生成 ~.pi/extensions/openspec.ts~，确认生成物包含新实现、受管头保持不变，并与 ~renderPiExtensionSource()~ 的输出逐字一致。
 *** Acceptance Criteria
-=openspec update= 后仅该文件内容变化；生成物含 ~worktree-switch-approved= 与 ~SessionManager.create~；受管头仍为首行。
+~openspec update~ 后仅该文件内容变化；生成物含 ~worktree-switch-approved~ 与 ~SessionManager.create~；受管头仍为首行。
 * 阶段三：真实 Pi 验证与发布说明
 ** TODO 在真实 Pi 中验证切换
 :PROPERTIES:
@@ -82,13 +82,13 @@
 *** Description
 在本仓库开启真实 Pi 会话，建立一个临时 worktree，执行切换并检查新会话的工作目录、对话内容与提示文本，随后清理临时 worktree。
 *** Acceptance Criteria
-新会话 =cwd= 为目标 worktree；对话历史与原会话一致；提示文本出现；原会话文件仍可打开；临时 worktree 已删除。
+新会话 ~cwd~ 为目标 worktree；对话历史与原会话一致；提示文本出现；原会话文件仍可打开；临时 worktree 已删除。
 ** TODO 添加 changeset 发布说明
 :PROPERTIES:
 :ID: 585bbc97-8a94-4b55-aed5-f09c8855d411
 :DEPENDS_ON: 9cbab227-506f-4df9-8d67-1a99881e8539
 :END:
 *** Description
-新增 ~.changeset/pi-worktree-session-switch.md=，标注 ~"@fission-ai/openspec": minor=，说明 ~worktree_switch= 语义变更、项目需要执行 ~openspec update=、非 Pi 宿主行为不变。
+新增 ~.changeset/pi-worktree-session-switch.md~，标注 ~"@fission-ai/openspec": minor~，说明 ~worktree_switch~ 语义变更、项目需要执行 ~openspec update~、非 Pi 宿主行为不变。
 *** Acceptance Criteria
-changeset 文件被 ~pnpm exec changeset status= 识别；说明包含重新 ~openspec update= 的回退指引。
+changeset 文件被 ~pnpm exec changeset status~ 识别；说明包含重新 ~openspec update~ 的回退指引。
