@@ -1,5 +1,9 @@
 import path from 'node:path';
 import {
+  executeVisibleHandoff,
+  resolveHandoffTarget,
+} from '../core/worktree/handoff/index.js';
+import {
   applyBatchRemoval,
   applyLocalRemoval,
   applyPairedRemoval,
@@ -81,6 +85,9 @@ export interface WorktreeSwitchOptions extends WorktreeCliOptions {
   readonly handoff?: boolean;
   readonly summary?: string;
   readonly format?: string;
+  readonly handoffHost?: string;
+  readonly handoffAgent?: string;
+  readonly handoffPlace?: string;
 }
 
 export interface WorktreeLeaseOptions extends WorktreeCliOptions {
@@ -358,9 +365,9 @@ export async function worktreeSwitchCommand(target: string, options: WorktreeSwi
     return;
   }
   const summary = options.summary ?? `Continue task in ${selected.record.branch ?? selected.path}`;
-  const format = options.format ?? 'orca';
   const dispatchHint = buildDispatchHint(process.env, selected.path);
-  if (format === 'bundle') {
+
+  if (options.format === 'bundle') {
     const bundle = buildHandoffBundle(runLocalCommand, cwd, selected, summary);
     emitOutput(
       options.json,
@@ -369,33 +376,90 @@ export async function worktreeSwitchCommand(target: string, options: WorktreeSwi
     );
     return;
   }
-  const support = orcaHandoffSupport();
-  if (!support.supported) {
+
+  if (options.format === 'orca') {
+    const support = orcaHandoffSupport();
+    if (!support.supported) {
+      emitOutput(
+        options.json,
+        { format: 'orca', supported: false, diagnostic: support.diagnostic, recommendedDispatcher: dispatchHint.recommendedDispatcher, dispatchHint },
+        `Orca handoff unsupported: ${support.diagnostic} ${dispatchHint.text}`,
+      );
+      return;
+    }
+    const handoff = createOrcaHandoff(runLocalCommand);
+    const plan = handoff.plan(cwd, selected, summary);
+    if (options.preview) {
+      emitOutput(
+        options.json,
+        { format: 'orca', supported: true, preview: true, recommendedDispatcher: dispatchHint.recommendedDispatcher, dispatchHint, plan },
+        `Preview: Orca handoff to ${selected.path}. ${dispatchHint.text}`,
+      );
+      return;
+    }
+    if (!isConfirmed(options)) {
+      throw new Error('Confirmation required for Orca handoff launch. Pass --yes to confirm or --preview to inspect.');
+    }
+    const receipt = handoff.start(cwd, plan, 'approved');
     emitOutput(
       options.json,
-      { format: 'orca', supported: false, diagnostic: support.diagnostic, recommendedDispatcher: dispatchHint.recommendedDispatcher, dispatchHint },
-      `Orca handoff unsupported: ${support.diagnostic} ${dispatchHint.text}`,
+      { format: 'orca', supported: true, preview: false, recommendedDispatcher: dispatchHint.recommendedDispatcher, dispatchHint, receipt },
+      `Started Orca handoff chat ${receipt.sessionId} for ${selected.path}. ${dispatchHint.text}`,
     );
     return;
   }
-  const handoff = createOrcaHandoff(runLocalCommand);
-  const plan = handoff.plan(cwd, selected, summary);
+
+  const resolution = resolveHandoffTarget(
+    {
+      target: { path: selected.path, branch: selected.record.branch ?? null },
+      summary,
+      ...(options.handoffHost === undefined ? {} : { host: options.handoffHost }),
+      ...(options.handoffAgent === undefined ? {} : { agent: options.handoffAgent }),
+      ...(options.handoffPlace === undefined ? {} : { place: options.handoffPlace }),
+    },
+    { cwd }
+  );
+
+  if (resolution.kind === 'orca') {
+    const handoff = createOrcaHandoff(runLocalCommand);
+    const plan = handoff.plan(cwd, selected, summary);
+    if (options.preview) {
+      emitOutput(
+        options.json,
+        { format: 'orca', supported: true, preview: true, recommendedDispatcher: dispatchHint.recommendedDispatcher, dispatchHint, plan },
+        `Preview: Orca handoff to ${selected.path}. ${dispatchHint.text}`,
+      );
+      return;
+    }
+    if (!isConfirmed(options)) {
+      throw new Error('Confirmation required for Orca handoff launch. Pass --yes to confirm or --preview to inspect.');
+    }
+    const receipt = handoff.start(cwd, plan, 'approved');
+    emitOutput(
+      options.json,
+      { format: 'orca', supported: true, preview: false, recommendedDispatcher: dispatchHint.recommendedDispatcher, dispatchHint, receipt },
+      `Started Orca handoff chat ${receipt.sessionId} for ${selected.path}. ${dispatchHint.text}`,
+    );
+    return;
+  }
+
+  const plan = resolution.plan;
   if (options.preview) {
     emitOutput(
       options.json,
-      { format: 'orca', supported: true, preview: true, recommendedDispatcher: dispatchHint.recommendedDispatcher, dispatchHint, plan },
-      `Preview: Orca handoff to ${selected.path}. ${dispatchHint.text}`,
+      { preview: true, handoff: { backend: plan.backend, plan }, recommendedDispatcher: dispatchHint.recommendedDispatcher, dispatchHint },
+      `Preview: ${plan.backend} handoff of ${plan.name} to ${selected.path}. ${dispatchHint.text}`,
     );
     return;
   }
   if (!isConfirmed(options)) {
-    throw new Error('Confirmation required for Orca handoff launch. Pass --yes to confirm or --preview to inspect.');
+    throw new Error('Confirmation required for the handoff. Pass --yes to confirm or --preview to inspect.');
   }
-  const receipt = handoff.start(cwd, plan, 'approved');
+  const receipt = executeVisibleHandoff(plan, { cwd });
   emitOutput(
     options.json,
-    { format: 'orca', supported: true, preview: false, recommendedDispatcher: dispatchHint.recommendedDispatcher, dispatchHint, receipt },
-    `Started Orca handoff chat ${receipt.sessionId} for ${selected.path}. ${dispatchHint.text}`,
+    { preview: false, handoff: receipt, recommendedDispatcher: dispatchHint.recommendedDispatcher, dispatchHint },
+    `Started ${receipt.backend} terminal ${receipt.terminal ?? receipt.name} in ${selected.path}. ${dispatchHint.text}`,
   );
 }
 

@@ -31,12 +31,12 @@
 - *AND* 错误结果以规范化的 ~isError: true~ MCP 响应透传给调用方
 
 ** Requirement: Pi 宿主扩展自动同步（.pi/extensions/openspec.ts）
-系统 SHALL 扩展 ~src/integrations/pi/adapter.ts~，使生成并同步到项目的 ~.pi/extensions/openspec.ts~ 包含 ~/worktree~ 斜杠命令、Worktree 与 ~worktree_lease~ 工具、~openspec_workspace~ 门禁工具与归档后收尾提示钩子，支持 ~root~ / ~change~ / ~preset~ / ~remote~ / ~all~ / ~format~ 参数并移除 ~agentDir~ 参数。
+系统 SHALL 扩展 ~src/integrations/pi/adapter.ts~，使生成并同步到项目的 ~.pi/extensions/openspec.ts~ 包含 ~/worktree~ 斜杠命令、Worktree 与 ~worktree_lease~ 工具、~openspec_workspace~ 门禁工具与归档后收尾提示钩子，支持 ~root~ / ~change~ / ~preset~ / ~remote~ / ~all~ / ~format~ 参数并移除 ~agentDir~ 参数；同时在 Pi 宿主内完成真实的工作区会话切换。
 
 *** Scenario: 在 Pi 中执行 openspec init 或 update 后获得完整 worktree 能力
 - *WHEN* 用户运行 ~openspec init --tools pi~ 或 ~openspec update~ 同步 Pi 宿主适配文件
 - *THEN* 生成的 ~.pi/extensions/openspec.ts~ 除既有任务与校验工具外，同时注册 ~/worktree~ 命令、Worktree 与 ~worktree_lease~ 工具、~openspec_workspace~ 门禁工具与 ~tool_result~ 归档收尾提醒
-- *AND* 工具实现优先通过 ~openspec~ CLI 执行，保持扩展自身的零外部 npm 依赖特性
+- *AND* 任务、校验、Worktree 生命周期与工作区工具通过 ~openspec~ CLI 执行，保持扩展自身的零外部 npm 依赖特性，会话切换在扩展内调用 Pi 会话 API 完成
 
 ** Requirement: 构建阶段远端辅助脚本打包与跨平台路径安全
 系统 SHALL 更新 ~build.js~，在执行构建时将 ~src/core/worktree/remote/helpers/~ 下的 8 个远端辅助脚本（Python 与 MJS）原样复制到 ~dist/core/worktree/remote/helpers/~，并在全部定位逻辑中使用跨平台路径拼接，确保脚本从 ~<common-dir>/openspec/worktrees/<hash>.json~ 读取配置。
@@ -45,3 +45,55 @@
 - *WHEN* 开发者运行 ~node build.js~ 并通过全局安装执行 ~openspec worktree~ 远端动作
 - *THEN* ~dist/core/worktree/remote/helpers/~ 中存在全部 8 个脚本且保留可执行逻辑，能够读取 ~<common-dir>/openspec/worktrees/<hash>.json~
 - *AND* 脚本路径解析全部通过 ~path.join()~ / ~path.resolve()~ 基于包目录推导，在 macOS、Linux 与 Windows 下均能准确定位
+
+** Requirement: worktree switch 按宿主能力分层
+系统 SHALL 让 =openspec worktree switch= 在不具备会话替换能力的宿主（CLI、Codex、Antigravity 与 MCP）中返回目标 worktree 的路径、分支与 =cd= 指引，并把 Orca 交接保留为显式请求的旁路；Pi 宿主通过项目级扩展执行真实切换，不再以路径提示作为默认结果。
+
+*** Scenario: CLI and non-Pi hosts return the resolved target and cd guidance
+- *WHEN* 用户在终端、Codex、Antigravity 或 MCP 中调用 =openspec worktree switch <目标>=
+- *THEN* 命令返回目标路径、分支与 =cd= 指引，=switched= 为 =false=，不启动任何外部应用
+- *AND* =--json= 输出的字段与退出码保持现有契约，目标未登记或不属于当前仓库时报错
+
+*** Scenario: Orca handoff only starts on explicit request
+- *WHEN* 调用方未指定 =--handoff= 或 =--format orca=
+- *THEN* 命令不检查 Orca CLI、不启动 Orca 聊天，仅在显式指定时执行交接流程
+- *AND* =--preview= 返回交接计划而不启动会话，缺少确认标识时拒绝启动
+
+*** Scenario: Pi keeps the CLI switch available for pinning and regression
+- *WHEN* 在 Pi 中调用 =worktree_switch= 且模型需要说明目标位置
+- *THEN* 扩展可先用 =openspec worktree switch --json= 解析并展示目标，再在同一工具调用内完成会话切换
+- *AND* 解析结果被替换或目标消失时，切换中止并报告当前状态
+
+** Requirement: worktree switch 的宿主交接
+当调用方显式请求交接时，系统 SHALL 在当前终端宿主内为目标 worktree 启动一个可见的标签页或窗格，运行选定的 agent，并把交接摘要作为该 agent 的第一条消息；启动后 SHALL 回读宿主状态，确认终端已在屏幕上、工作目录为目标 worktree、且摘要已送达。
+
+*** Scenario: Herdr Desktop 交接落到可见标签页
+- *WHEN* 当前会话带有 =$HC_TERMINAL_ID= 且调用方执行 =openspec worktree switch <目标> --handoff=
+- *THEN* 系统解析目标 worktree，按 =--handoff-agent= 与默认值选定 agent，并用 =hc run --bg --name <名称> --cwd <目标路径>= 启动该 agent，把摘要作为它的首条消息
+- *AND* 随后在同一个操作里选择调用方所在 space 并执行 =terminal.keep --place <位置>= 与 =tab.rename=，使终端出现在屏幕上
+- *AND* 回读 =hc ls= 与 =hc get=，返回包含终端标识、名称、放置位置与工作目录的回执
+
+*** Scenario: legacy Herdr TUI 交接落到分割窗格
+- *WHEN* 当前会话的 =HERDR_ENV= 为 =1= 且调用方请求交接
+- *THEN* 系统用 =herdr pane split --cwd <目标路径> --no-focus= 创建窗格，再用 =herdr agent start <名称> --kind <agent> --pane <窗格>= 启动 agent
+- *AND* 通过 =herdr agent get= 与 =herdr agent read= 回读状态后才报告交接结果
+
+*** Scenario: 不在受支持的宿主内时明确报错
+- *WHEN* 调用方既没有 Herdr 也没有 Orca 的宿主标识，却请求交接
+- *THEN* 命令以非零状态退出并说明当前宿主不受支持，同时给出可直接执行的目标路径与启动命令作为替代
+- *AND* 系统不启动任何进程、不写文件、不把该情况报告为已交接
+
+*** Scenario: 上屏或摘要送达失败时不报告成功
+- *WHEN* 宿主 CLI 返回失败、终端未能放置到屏幕，或启动结果中的首条消息标记为未发送
+- *THEN* 系统返回失败状态，列出已执行步骤与失败环节，并给出恢复建议（读取该终端、先解决阻塞对话框再补发摘要）
+- *AND* 系统不重复发送摘要、不重复启动新终端
+
+*** Scenario: 显式选择 Orca 后端时沿用既有协议校验
+- *WHEN* 调用方传入 =--handoff-host orca=
+- *THEN* 系统使用既有 Orca 结构化交接实现，并在其运行时或 capability 不满足时按原样报错
+- *AND* 其余后端不因为 Orca 不可用而失效
+
+*** Scenario: 宿主探测与路径解析在 Windows 与 POSIX 上一致
+- *WHEN* 系统在 Windows 或 POSIX 上探测宿主并把目标 worktree 路径传给宿主 CLI
+- *THEN* 宿主探测只依据环境变量，路径一律通过原生路径拼接得到绝对路径后再传递
+- *AND* 宿主 CLI 名称通过 PATH 查找，缺失时归类为"宿主 CLI 不可用"而不是路径错误

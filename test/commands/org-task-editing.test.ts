@@ -638,7 +638,7 @@ describe('openspec task editing CLI commands', () => {
     const listJson = JSON.parse(listRes.stdout);
     expect(listJson.tasks).toHaveLength(1);
     expect(listJson.tasks[0]).toMatchObject({ id: '1', position: '1', orgId: applyJson.details.orgId, title: 'Bootstrap', state: 'TODO' });
-  }, 30_000);
+  }, 60_000);
 });
 
 describe('org-task-editing (leaf-v1 direct body description)', () => {

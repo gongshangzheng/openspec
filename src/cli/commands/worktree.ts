@@ -125,12 +125,18 @@ export function registerWorktreeCommand(
 
   const switchCmd = worktree
     .command('switch <target>')
-    .description('Resolve target worktree location or start an Orca handoff chat')
-    .option('--handoff', 'Start a structured Orca handoff chat in the target worktree')
-    .option('--summary <text>', 'Task summary for Orca handoff')
+    .description('Resolve target worktree location or hand the task to a visible agent there')
+    .option('--handoff', 'Start a visible agent or Orca handoff in the target worktree')
+    .option('--summary <text>', 'Task summary or brief for the handoff')
     .option('--format <format>', 'Handoff output format: bundle or orca')
+    .option(
+      '--handoff-host <host>',
+      'Handoff backend: herdr-desktop, herdr-tui, or orca (default: detected from this session)'
+    )
+    .option('--handoff-agent <kind>', 'Agent to start in the target worktree (default: this session agent, then pi)')
+    .option('--handoff-place <place>', 'Where the new terminal appears: tab, right, or down')
     .option('--preview', 'Preview handoff without launching')
-    .option('--yes', 'Confirm Orca handoff launch')
+    .option('--yes', 'Confirm handoff launch')
     .option('--confirm', 'Alias for --yes')
     .option('--json', 'Output as JSON');
   switchCmd.action(async (target: string) => {

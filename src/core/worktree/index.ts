@@ -47,6 +47,7 @@ export * from './closeout/removal.js';
 export * from './closeout/report.js';
 export * from './runtime-schema.js';
 export * from './runtime.js';
+export * from './handoff/index.js';
 export * from './orca/agents.js';
 export * from './orca/dispatch-hint.js';
 export * from './orca/orca-agent-observer.js';

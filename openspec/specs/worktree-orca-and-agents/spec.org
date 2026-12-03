@@ -5,7 +5,7 @@
 
 * Requirements
 ** Requirement: Orca worktree 发现与交接
-系统 SHALL 在 ~src/core/worktree/orca/~ 中保留 Orca worktree 状态发现与启动适配，同时将交接拆分为宿主无关上下文包（~--format bundle~，默认）与可选 ~--format orca~ 启动器，并在输出中附带环境感知的 ~dispatchHint~ 与 ~recommendedDispatcher~。
+系统 SHALL 在 ~src/core/worktree/orca/~ 中保留 Orca worktree 状态发现与启动适配，并将交接拆分为宿主无关上下文包（~--format bundle~）、显式 Orca 启动器（~--format orca~）与默认的宿主内可见交接；输出附带环境感知的 ~dispatchHint~ 与 ~recommendedDispatcher~。Orca 交接是可选后端之一，只有调用方显式选择 Orca 或当前会话本身就是 Orca 结构化聊天时才使用该后端。
 
 *** Scenario: 发现 Orca 托管的 worktree 状态
 - *WHEN* 当前环境可用 ~orca~ CLI 且系统检查 worktree 列表或运行时动作（~inspect~）
@@ -16,6 +16,21 @@
 - *WHEN* 调用方触发 worktree handoff 流程（通过 ~--format bundle~ 或 ~--format orca~）
 - *THEN* 系统采集目标 worktree 的仓库路径、分支、HEAD、关联 ~change~、待办任务概要、多远端配对上下文以及当前环境的 ~recommendedDispatcher~ / ~dispatchHint~ 生成标准化交接包（且不继承原审批授权）
 - *AND* 当选择 ~--format orca~ 时通过 Orca 适配器传递摘要启动目标会话，在非 Orca 环境下明确报错
+
+*** Scenario: 未显式请求时不探测也不启动 Orca
+- *WHEN* 调用方执行 =openspec worktree switch= 或 Pi 的 =worktree_switch= 且未指定 =--handoff-host orca=
+- *THEN* 系统不调用 =orca= CLI、不生成 Orca 交接摘要、不启动 Orca 聊天
+- *AND* 交接改为在当前终端宿主内以可见终端完成，Orca CLI 缺失不影响该路径
+
+*** Scenario: Orca 不可用不影响其他交接后端
+- *WHEN* 调用方请求交接但当前环境没有可用的 Orca 运行时或缺少所需 capability，同时存在可用的终端宿主
+- *THEN* 系统使用该终端宿主完成可见交接，不因 Orca 缺失而失败
+- *AND* 只有调用方显式要求 Orca 后端时，才按其协议校验报错
+
+*** Scenario: 显式要求 Orca 后端时保持原有校验
+- *WHEN* 调用方以 =--handoff-host orca= 请求交接
+- *THEN* 系统沿用既有的本地调用方校验与 capability 要求，缺项时给出原有错误信息
+- *AND* 系统不回退到其他后端，也不假装交接已排队
 
 ** Requirement: Herdr 与 Orca 联合 Agent 观测计数
 系统 SHALL 实现包含 ~Herdr~、~Orca~ 与 ~Leases~ 三路独立来源的联合 Agent 观测器（~orca-agent-observer.ts~、~agents.ts~、~lease-store.ts~），分别统计三类来源的运行计数并在 ~worktree agents~ 的文本与 ~reminders~ 中附带环境感知 ~dispatchHint~。

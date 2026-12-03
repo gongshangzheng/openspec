@@ -352,7 +352,16 @@ describe('openspec mcp spawned stdio JSON-RPC server', () => {
         expect.arrayContaining(['root', 'change', 'preset'])
       );
       expect(Object.keys(registeredTool('openspec_worktree_pairing_check').inputSchema.properties)).toContain('remote');
-      expect(Object.keys(registeredTool('openspec_worktree_switch').inputSchema.properties)).toContain('format');
+      const switchProperties = registeredTool('openspec_worktree_switch').inputSchema.properties as Record<
+        string,
+        { enum?: string[] }
+      >;
+      expect(Object.keys(switchProperties)).toEqual(
+        expect.arrayContaining(['format', 'handoffAgent', 'handoffHost', 'handoffPlace', 'handoff', 'summary', 'target'])
+      );
+      expect(switchProperties.format?.enum).toEqual(['bundle', 'orca']);
+      expect(switchProperties.handoffHost?.enum).toEqual(['herdr-desktop', 'herdr-tui', 'orca']);
+      expect(switchProperties.handoffPlace?.enum).toEqual(['tab', 'right', 'down']);
       expect(Object.keys(registeredTool('openspec_worktree_runtime').inputSchema.properties)).toEqual(
         expect.arrayContaining(['remote', 'all'])
       );

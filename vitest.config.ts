@@ -29,6 +29,19 @@ function resolveMaxWorkers(): number | undefined {
 }
 
 export default defineConfig({
+  resolve: {
+    alias: {
+      // The generated project extension imports Pi's session helpers. Inside a
+      // real Pi process that specifier maps to Pi's own copy; tests get a small
+      // stand-in so the generated file loads without depending on Pi.
+      '@earendil-works/pi-coding-agent': path.join(
+        import.meta.dirname,
+        'test',
+        'fixtures',
+        'pi-session-manager-stub.ts'
+      ),
+    },
+  },
   test: {
     globals: true,
     environment: 'node',
