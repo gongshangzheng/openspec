@@ -115,6 +115,10 @@ export interface OrgTaskExecutionNode {
   position: string;
   line: number;
   state: OrgTaskState;
+  materializedState: OrgTaskState;
+  derivedState: OrgTaskState;
+  staleState: boolean;
+  staleStateReason?: string;
   role: OrgTaskExecutionRole;
   parentId?: string;
   ancestorIds: string[];
@@ -140,6 +144,28 @@ interface PrereqEdge {
 
 function compareStrings(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function deriveLeafState(state: OrgTaskState): OrgTaskState {
+  // WAITING marks a parent whose subtree contains a failure; parses reject it on leaves,
+  // so an unstarted state is the only safe derivation if one is constructed directly.
+  return state === 'WAITING' ? 'TODO' : state;
+}
+
+function deriveParentState(descendantLeafStates: readonly OrgTaskState[]): OrgTaskState {
+  let closedLeafCount = 0;
+  let hasDoingLeaf = false;
+  for (const state of descendantLeafStates) {
+    if (state === 'ABORTED') return 'WAITING';
+    if (state === 'DONE' || state === 'CANCELLED') {
+      closedLeafCount++;
+    } else if (state !== 'TODO') {
+      hasDoingLeaf = true;
+    }
+  }
+  if (descendantLeafStates.length > 0 && closedLeafCount === descendantLeafStates.length) return 'DONE';
+  if (hasDoingLeaf || closedLeafCount > 0) return 'DOING';
+  return 'TODO';
 }
 
 function summarizeLeaves(
@@ -594,11 +620,24 @@ export function evaluateOrgTaskExecution(doc: OrgTasksDocument): OrgTaskExecutio
       };
     }
 
+    const materializedState = task.state;
+    const derivedState =
+      role === 'leaf'
+        ? deriveLeafState(materializedState)
+        : deriveParentState(descendantLeafIndices.map((leafIdx) => deriveLeafState(structures[leafIdx].task.state)));
+    const staleState = materializedState !== derivedState;
+
     const node: OrgTaskExecutionNode = {
       taskId: id,
       position: task.position ?? '',
       line: task.line,
       state: task.state,
+      materializedState,
+      derivedState,
+      staleState,
+      ...(staleState
+        ? { staleStateReason: `Materialized state ${materializedState} does not match derived state ${derivedState}` }
+        : {}),
       role,
       ...(task.parentId !== undefined ? { parentId: task.parentId } : {}),
       ancestorIds,

@@ -28,7 +28,7 @@
 :END:
 独立复跑解析、图、命令、E2E 与模板/词汇相关 28 个文件 496 项通过，tsc --noEmit、eslint src/、git diff --check 通过。审阅确认：状态联合类型扩为 6 值，标题正则接受 WAITING/ABORTED；新状态归属校验在已收集子任务基础上判断，WAITING 用于叶任务、ABORTED 用于父任务都抛带路径与行号的解析错误且不静默改写；模板与 schema 说明同步为 TODO DOING WAITING | DONE CANCELLED ABORTED；Mermaid 仅补 stateWaiting/stateAborted classDef 与映射，未扩写图例。
 
-** TODO 按子树物化父状态
+** DONE 按子树物化父状态
 :PROPERTIES:
 :ID: a8e11782-5f51-47f6-9f51-5845cd71b059
 :DEPENDS_ON: 6f7aa606-3c97-4e02-95f8-73aa2403ad9a
@@ -38,6 +38,14 @@
 
 *** Acceptance Criteria
 ~test/core/org-task-execution.test.ts~ 覆盖四种父状态、取消计入结束、中止导致 ~WAITING~，以及重开后从 ~DONE~ 回到 ~DOING~。
+*** Evidence
+**** [PASS] 2026-12-03T11:53:03.393Z 独立复核父状态推导与 stale 标记
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 7f2d3d628839c43bd71751c9809fb970cb2f698e89ace86207715fe99e2891d2
+:RECORDED_AT: 2026-12-03T11:53:03.393Z
+:END:
+独立复跑执行图/编辑器/图命令 98 项与 tsc/eslint/diff check 通过。审阅 deriveParentState：任一中止后代优先判 WAITING，全部结束（DONE 或 CANCELLED）判 DONE，存在进行中或部分已结束判 DOING，全部未开始判 TODO；叶任务把非法 WAITING 归一为 TODO 且不静默写回。节点新增 materializedState/derivedState/staleState/reason，父级 stale 可识别；entry/delivery/summary 语义未变，本任务不写 tasks.org。
 
 ** TODO 在写入时修复不一致祖先
 :PROPERTIES:

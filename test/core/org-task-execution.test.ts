@@ -452,6 +452,180 @@ describe('org-task-execution', () => {
     expect(graph.byId.get('after-all-cancelled')?.entry.ready).toBe(false);
   });
 
+  it('derives TODO, DOING, DONE, and WAITING parent states from descendant leaves', () => {
+    const sha = computeCriteriaSha256('Leaf verified')!;
+    const docText = [
+      MODEL,
+      makeTaskBlock({ stars: '*', state: 'TODO', id: 'parent-todo', title: 'Parent todo' }),
+      makeTaskBlock({ stars: '**', state: 'TODO', id: 'leaf-todo', title: 'Leaf todo' }),
+      makeTaskBlock({ stars: '*', state: 'DOING', id: 'parent-doing', title: 'Parent doing' }),
+      makeTaskBlock({ stars: '**', state: 'DOING', id: 'leaf-doing', title: 'Leaf doing' }),
+      makeTaskBlock({ stars: '*', state: 'DONE', id: 'parent-done', title: 'Parent done' }),
+      makeTaskBlock({
+        stars: '**',
+        state: 'DONE',
+        id: 'leaf-done',
+        title: 'Leaf done',
+        criteria: 'Leaf verified',
+        evidence: [evidenceEntry('pass', sha, '****')],
+      }),
+      makeTaskBlock({ stars: '*', state: 'WAITING', id: 'parent-waiting', title: 'Parent waiting' }),
+      makeTaskBlock({ stars: '**', state: 'TODO', id: 'nested-parent', title: 'Nested parent' }),
+      makeTaskBlock({ stars: '***', state: 'ABORTED', id: 'leaf-aborted', title: 'Aborted leaf' }),
+    ].join('\n');
+
+    const graph = evaluateOrgTaskExecution(parseOrgTasksDocument(docText, 'tasks.org'));
+
+    expect(graph.byId.get('parent-todo')).toMatchObject({
+      materializedState: 'TODO',
+      derivedState: 'TODO',
+      staleState: false,
+    });
+    expect(graph.byId.get('parent-doing')).toMatchObject({
+      materializedState: 'DOING',
+      derivedState: 'DOING',
+      staleState: false,
+    });
+    expect(graph.byId.get('parent-done')).toMatchObject({
+      materializedState: 'DONE',
+      derivedState: 'DONE',
+      staleState: false,
+    });
+    expect(graph.byId.get('parent-waiting')).toMatchObject({
+      materializedState: 'WAITING',
+      derivedState: 'WAITING',
+      staleState: false,
+    });
+    // ABORTED anywhere in the subtree waits the whole branch, including a still-unstarted nested parent.
+    expect(graph.byId.get('nested-parent')).toMatchObject({
+      materializedState: 'TODO',
+      derivedState: 'WAITING',
+      staleState: true,
+    });
+    expect(graph.byId.get('leaf-aborted')).toMatchObject({ derivedState: 'ABORTED', staleState: false });
+    expect(graph.byId.get('leaf-todo')).toMatchObject({ derivedState: 'TODO', staleState: false });
+    expect(graph.byId.get('leaf-doing')).toMatchObject({ derivedState: 'DOING', staleState: false });
+    expect(graph.byId.get('leaf-done')).toMatchObject({ derivedState: 'DONE', staleState: false });
+  });
+
+  it('counts CANCELLED as closed and drops a DONE parent back to DOING when a leaf is reopened', () => {
+    const sha = computeCriteriaSha256('Leaf verified')!;
+    const docText = [
+      MODEL,
+      makeTaskBlock({ stars: '*', state: 'TODO', id: 'all-cancelled-parent', title: 'All cancelled parent' }),
+      makeTaskBlock({
+        stars: '**',
+        state: 'CANCELLED',
+        id: 'cancelled-one',
+        title: 'Cancelled one',
+        cancellation: 'No longer needed',
+      }),
+      makeTaskBlock({
+        stars: '**',
+        state: 'CANCELLED',
+        id: 'cancelled-two',
+        title: 'Cancelled two',
+        cancellation: 'No longer needed',
+      }),
+      makeTaskBlock({ stars: '*', state: 'DONE', id: 'mixed-done-parent', title: 'Done with a dropped sibling' }),
+      makeTaskBlock({
+        stars: '**',
+        state: 'DONE',
+        id: 'done-leaf',
+        title: 'Done leaf',
+        criteria: 'Leaf verified',
+        evidence: [evidenceEntry('pass', sha, '****')],
+      }),
+      makeTaskBlock({
+        stars: '**',
+        state: 'CANCELLED',
+        id: 'cancelled-sibling',
+        title: 'Cancelled sibling',
+        cancellation: 'No longer needed',
+      }),
+      makeTaskBlock({ stars: '*', state: 'DONE', id: 'reopened-parent', title: 'Parent whose leaf was reopened' }),
+      makeTaskBlock({
+        stars: '**',
+        state: 'DONE',
+        id: 'finished-leaf',
+        title: 'Finished leaf',
+        criteria: 'Leaf verified',
+        evidence: [evidenceEntry('pass', sha, '****')],
+      }),
+      makeTaskBlock({ stars: '**', state: 'DOING', id: 'reopened-leaf', title: 'Reopened leaf' }),
+    ].join('\n');
+
+    const graph = evaluateOrgTaskExecution(parseOrgTasksDocument(docText, 'tasks.org'));
+
+    expect(graph.byId.get('all-cancelled-parent')).toMatchObject({
+      materializedState: 'TODO',
+      derivedState: 'DONE',
+      staleState: true,
+    });
+    expect(graph.byId.get('mixed-done-parent')).toMatchObject({
+      materializedState: 'DONE',
+      derivedState: 'DONE',
+      staleState: false,
+    });
+    expect(graph.byId.get('reopened-parent')).toMatchObject({
+      materializedState: 'DONE',
+      derivedState: 'DOING',
+      staleState: true,
+    });
+    // The reopened leaf keeps its own DOING title while the finished sibling stays DONE.
+    expect(graph.byId.get('reopened-leaf')).toMatchObject({ derivedState: 'DOING', staleState: false });
+    // Delivery still requires a valid pass per leaf, so cancellation closes without delivering the parent.
+    expect(graph.byId.get('mixed-done-parent')?.delivery).toMatchObject({
+      delivered: false,
+      closed: true,
+      reason: 'undelivered_children',
+      undeliveredChildIds: ['cancelled-sibling'],
+    });
+  });
+
+  it('derives DOING for partially delivered subtrees and marks stale parent titles', () => {
+    const sha = computeCriteriaSha256('Leaf verified')!;
+    const docText = [
+      MODEL,
+      makeTaskBlock({ stars: '*', state: 'TODO', id: 'partial-parent', title: 'Partial parent' }),
+      makeTaskBlock({
+        stars: '**',
+        state: 'DONE',
+        id: 'delivered-leaf',
+        title: 'Delivered leaf',
+        criteria: 'Leaf verified',
+        evidence: [evidenceEntry('pass', sha, '****')],
+      }),
+      makeTaskBlock({ stars: '**', state: 'TODO', id: 'pending-leaf', title: 'Not started leaf' }),
+      makeTaskBlock({ stars: '*', state: 'DOING', id: 'stale-parent', title: 'Stale heading' }),
+      makeTaskBlock({ stars: '**', state: 'TODO', id: 'stale-child-one', title: 'Stale child one' }),
+      makeTaskBlock({ stars: '**', state: 'TODO', id: 'stale-child-two', title: 'Stale child two' }),
+    ].join('\n');
+
+    const graph = evaluateOrgTaskExecution(parseOrgTasksDocument(docText, 'tasks.org'));
+
+    expect(graph.byId.get('partial-parent')).toMatchObject({
+      materializedState: 'TODO',
+      derivedState: 'DOING',
+      staleState: true,
+      staleStateReason: 'Materialized state TODO does not match derived state DOING',
+    });
+    expect(graph.byId.get('partial-parent')?.delivery).toMatchObject({
+      delivered: false,
+      closed: false,
+      reason: 'undelivered_children',
+      undeliveredChildIds: ['pending-leaf'],
+    });
+    expect(graph.byId.get('stale-parent')).toMatchObject({
+      materializedState: 'DOING',
+      derivedState: 'TODO',
+      staleState: true,
+      staleStateReason: 'Materialized state DOING does not match derived state TODO',
+    });
+    expect(graph.byId.get('stale-child-one')?.staleState).toBe(false);
+    expect(graph.byId.get('stale-child-one')?.staleStateReason).toBeUndefined();
+  });
+
   it('prevents infinite recursion and false delivery on dependency/containment cycles while keeping independent branches working', () => {
     const sha = computeCriteriaSha256('Verified')!;
     const docText = [
