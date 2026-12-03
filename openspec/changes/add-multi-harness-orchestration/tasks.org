@@ -1,0 +1,124 @@
+#+TITLE: Tasks
+#+STARTUP: num
+#+TODO: TODO DOING | DONE CANCELLED
+
+* 阶段一：Org 任务编排属性、动态修正历史与模板扩展
+** TODO 扩展 Org 解析器支持编排属性继承与 Orchestration History 读取
+:PROPERTIES:
+:ID: d38a4182-d50c-4444-b5eb-a0c9d1341688
+:END:
+*** Description
+在 ~src/core/parsers/org-tasks.ts~ 与 ~src/core/org-task-identity.ts~ 中读取 ~:ORCHESTRATION:~、~:EQUIPMENT:~、~:HARNESS:~ 与 ~:SHARED_RESOURCES:~，实现父任务向子任务继承与叶任务覆写，将 ~Orchestration History~ 纳入保留特殊小节并扩展 ~task show~ / ~task list~（含 ~--sections orchestration~）。
+*** Acceptance Criteria
+~test/core/parsers/org-tasks.test.ts~ 验证继承/覆写、默认值 ~direct~、重复 ~Orchestration History~ 小节报错以及 Windows CRLF/BOM 下的 ~--sections orchestration~ 只读查询。
+** TODO 扩展 org-task-editor 与模板支持静态编辑及 task orchestrate 动态修正
+:PROPERTIES:
+:ID: e6a0fce8-818b-427c-9ea3-eddfa5122586
+:DEPENDS_ON: d38a4182-d50c-4444-b5eb-a0c9d1341688
+:END:
+*** Description
+在 ~src/core/org-task-editor.ts~ 中扩展 ~create~ / ~edit~ 的编排属性写入并新增 ~orchestrate~ 变更操作（更新当前 ~:PROPERTIES:~ 且只追加 ~Orchestration History~ 原因记录），同时更新 ~schemas/spec-driven-org/schema.yaml~ 与 ~schemas/spec-driven-org/templates/tasks.org~。
+*** Acceptance Criteria
+~test/core/org-task-editor.test.ts~ 验证 ~task create~/~edit~ 读写编排属性、~orchestrate~ 在 ~--preview~ / ~--preview-hash~ 保护下只追加历史且保留 ~Evidence~ 原文、空 ~--reason~ 或终态任务被拒绝。
+* 阶段二：Hana 风格装备档案、项目配置与装备编译器
+** TODO 定义编排与 Hana 风格装备档案并在项目配置与 doctor 中解析
+:PROPERTIES:
+:ID: 20d3ae60-502c-4709-9c87-21963d2dcb64
+:END:
+*** Description
+新增 ~src/core/orchestration/types.ts~ 定义 ~AgentEquipmentProfile~ 与编排模式类型；在 ~src/core/project-config.ts~ 中独立解析 ~openspec/config.yaml~ 的 ~orchestration~ 段及 ~openspec/agents/*.yaml~，并在 ~src/core/relationship-health.ts~ 中对指针仓库声明 ~orchestration~ 发出 ~pointer_declarations_inert~ 警告。
+*** Acceptance Criteria
+~test/core/project-config.test.ts~ 验证合法 profile 解析、默认 ~restricted~ / ~inherit~、单个畸形 profile 仅告警不丢弃 ~schema~、跨平台相对路径越界校验及 ~openspec doctor~ 指针警告。
+** TODO 实现装备编译器区分硬隔离与建议级隔离并拦截 strictIsolation 降级
+:PROPERTIES:
+:ID: 48cc0634-291a-4723-aa19-722cd1aae56c
+:DEPENDS_ON: 20d3ae60-502c-4709-9c87-21963d2dcb64
+:END:
+*** Description
+新增 ~src/core/orchestration/equipment.ts~，将 ~AgentEquipmentProfile~ 编译至 ~<git-common-dir>/openspec/orchestration/compiled/<dispatchId>~ 下的目标 Harness 最小权限配置（MCP 白/黑名单、技能列表、扩展参数与权限模式），并按 ~hard-isolated~ / ~advisory-scoped~ 分类校验 ~strictIsolation~。
+*** Acceptance Criteria
+~test/core/orchestration/equipment.test.ts~ 验证 ~herdr~/~orca~/~pi~ 子进程产出裁剪后 ~hard-isolated~ 工件、~agy~ 产出 ~advisory-scoped~ 提示、以及 ~strictIsolation: true~ 遇到 ~agy~ 时明确拒绝静默降级（覆盖 POSIX 与 Windows 路径）。
+* 阶段三：编排规划内核、共享资源冲突校验与跨 Harness 消息板
+** TODO 实现跨 Harness 只追加共享消息板 board.jsonl
+:PROPERTIES:
+:ID: c7f6bcdc-2dc3-495b-b7ed-d2f3e437a34a
+:END:
+*** Description
+新增 ~src/core/orchestration/board.ts~，在 ~<git-common-dir>/openspec/boards/<change>.jsonl~ 维护结构化 Swarm 消息板（~claim~ / ~contract~ / ~handoff~ / ~blocker~ / ~note~），实现带文件锁的 ~post~、按序号/主题过滤的 ~read~ 与增量 ~watch~。
+*** Acceptance Criteria
+~test/core/orchestration/board.test.ts~ 验证并发只追加写入不丢消息、~--since-seq~ 与 ~--topic~ 过滤准确、消息板不写入工作树工作目录内，且在 POSIX 与 Windows 上通过 ~path.join()~ 稳定定位。
+** TODO 实现编排规划内核与派发门禁联动任务图、共享资源与租约
+:PROPERTIES:
+:ID: a33c4e40-031f-4a84-a2e5-7486c76af140
+:DEPENDS_ON: d38a4182-d50c-4444-b5eb-a0c9d1341688, 48cc0634-291a-4723-aa19-722cd1aae56c, c7f6bcdc-2dc3-495b-b7ed-d2f3e437a34a
+:END:
+*** Description
+新增 ~src/core/orchestration/planner.ts~、~dispatcher.ts~ 与 ~index.ts~，结合 ~org-task-graph~ 就绪叶候选、~:SHARED_RESOURCES:~ 互斥资源串行拆批、~equipment.ts~ 隔离校验以及 ~.git/openspec/leases/~ 活跃写租约检查生成与执行 ~DispatchPlan~。
+*** Acceptance Criteria
+~test/core/orchestration/planner.test.ts~ 验证共享 ~db:postgres~ 的无代码冲突候选被自动串行化、活跃 ~write~ 租约阻断并发派发、未传 ~--yes~ 时仅输出预览计划。
+* 阶段四：四类 Harness 编排驱动实现（AGY / Pi / Herdr / Orca）
+** TODO 实现 Antigravity (agy) 编排驱动与用户 /swarm 守卫
+:PROPERTIES:
+:ID: ace173b0-b38c-42d2-8526-b33c1117b82c
+:DEPENDS_ON: a33c4e40-031f-4a84-a2e5-7486c76af140
+:END:
+*** Description
+新增 ~src/core/orchestration/drivers/agy-driver.ts~，实现 ~orchestrator~（大小核模型层级分工）、~subagent~（~invoke_subagent~ 载荷与 ~advisory-scoped~ 约束）、~swarm~（严格要求用户触发 ~/swarm~ 而不自动调用）与 ~workflow~（生成 ~run_workflow~ Python ~parallel()~ / ~pipeline()~ 脚本）。
+*** Acceptance Criteria
+~test/core/orchestration/drivers/agy-driver.test.ts~ 验证四种模式输出结构化动作、~swarm~ 明确设置 ~requiresUserSlashSwarm: true~、且生成的 Python 工作流脚本符合语法与依赖层级。
+** TODO 实现 Pi Extension (pi) 内部大小核、子进程与流水线驱动
+:PROPERTIES:
+:ID: 9cdca206-56a0-43c0-a4d2-ac422dfaf5a5
+:DEPENDS_ON: a33c4e40-031f-4a84-a2e5-7486c76af140
+:END:
+*** Description
+新增 ~src/core/orchestration/drivers/pi-driver.ts~，支持在 Pi 内部映射 ~orchestrator~（轻量模型子步骤）、~subagent~（加载 ~hard-isolated~ 编译装备的隔离 Pi 子进程）、~swarm~（多角色 Pi Worker + ~board.jsonl~）与 ~workflow~（分阶段 headless Pi 流水线）。
+*** Acceptance Criteria
+~test/core/orchestration/drivers/pi-driver.test.ts~ 验证各模式下生成的子进程参数、编译装备配置文件路径（~path.join()~）及 ~board.jsonl~ 绑定与错误透传。
+** TODO 实现 Herdr CLI (hc / herdr-app / herdr) 跨 Harness 编排驱动
+:PROPERTIES:
+:ID: 4489a8d9-1541-4113-84df-07dda29de13d
+:DEPENDS_ON: a33c4e40-031f-4a84-a2e5-7486c76af140
+:END:
+*** Description
+新增 ~src/core/orchestration/drivers/herdr-driver.ts~，基于 ~HC_TERMINAL_ID~ / ~HERDR_ENV~ 与明确能力探测调用 ~hc run --bg --cwd <worktree>~、~hc send~、~hc wait~、~hc read~ 与 ~herdr-app do pane.split~，支持 ~agy~ / ~claude~ / ~codex~ / ~pi~ / ~gemini~ / ~opencode~ 异构代理、~hard-isolated~ 装备与基于 ~board.jsonl~ 的 Swarm/DAG。
+*** Acceptance Criteria
+~test/core/orchestration/drivers/herdr-driver.test.ts~ 使用受控桩二进制验证 ~orchestrator~ / ~subagent~ / ~swarm~ / ~workflow~ 的命令构造、隔离 worktree 校验、装备注入及不可用时的明确报错。
+** TODO 实现 Orca CLI (orca) 跨 Harness Worker 与 DAG 驱动
+:PROPERTIES:
+:ID: 7699337f-8de5-4973-bc5b-311885afbab8
+:DEPENDS_ON: a33c4e40-031f-4a84-a2e5-7486c76af140
+:END:
+*** Description
+新增 ~src/core/orchestration/drivers/orca-driver.ts~，封装 ~orca~ CLI 原语以支持本地或配对远端 Orca worktree 下的 ~orchestrator~、~subagent~、~swarm~（~ask/reply~ + ~board.jsonl~）与 ~workflow~（DAG 监督与决策门禁），注入 ~hard-isolated~ 编译装备并在缺少 ~orca~ 的平台返回结构化不支持诊断。
+*** Acceptance Criteria
+~test/core/orchestration/drivers/orca-driver.test.ts~ 验证受控 Orca 会话下的多模式派发命令、~worker_done~ / 门禁错误处理及非支持平台下的显式拒绝行为。
+* 阶段五：CLI、补全、MCP 与 Pi 扩展适配集成
+** TODO 注册 task orchestrate 与 openspec orchestrate CLI 命令树及补全
+:PROPERTIES:
+:ID: 39333c2a-148f-4d2c-9dfd-ac7edf28636e
+:DEPENDS_ON: e6a0fce8-818b-427c-9ea3-eddfa5122586, ace173b0-b38c-42d2-8526-b33c1117b82c, 9cdca206-56a0-43c0-a4d2-ac422dfaf5a5, 4489a8d9-1541-4113-84df-07dda29de13d, 7699337f-8de5-4973-bc5b-311885afbab8
+:END:
+*** Description
+新增 ~src/commands/orchestrate.ts~ 与 ~src/cli/commands/orchestrate.ts~，更新 ~src/commands/task.ts~、~src/cli/commands/task.ts~、~src/cli/index.ts~ 与 ~src/core/completions/command-registry.ts~，暴露 ~task orchestrate~ 及 ~orchestrate plan|dispatch|board~ 子命令与参数校验。
+*** Acceptance Criteria
+~test/cli/orchestrate-command.test.ts~ 与补全测试验证全部新命令、~--json~ 输出、~--preview~ / ~--yes~ 确认守卫、以及 ~--store~ 与跨平台 ~cwd~ 传递。
+** TODO 更新 openspec mcp 与 Pi 宿主适配器暴露编排与消息板工具
+:PROPERTIES:
+:ID: c5179670-ebf9-48b1-9a9c-558a6531a6ca
+:DEPENDS_ON: 39333c2a-148f-4d2c-9dfd-ac7edf28636e
+:END:
+*** Description
+更新 ~src/integrations/mcp/tools.ts~ 与 ~src/integrations/pi/adapter.ts~，注册 ~openspec_task_orchestrate~、~openspec_orchestrate_plan~、~openspec_orchestrate_dispatch~ 与 ~openspec_orchestrate_board~（及 Pi ~/orchestrate~ 命令与内部 Pi 编排扩展桥接），保持 Pi 扩展零外部 npm 依赖。
+*** Acceptance Criteria
+~test/integrations/mcp/mcp-server.test.ts~ 与 ~test/integrations/pi/pi-adapter.test.ts~ 验证新工具 Schema、~--preview~/~previewHash~ 与确认边界、以及 ~openspec init/update~ 同步正确性。
+* 阶段六：全量构建、端到端测试与跨平台（含 Windows CI）验证
+** TODO 运行全量构建、端到端测试与跨平台（含 Windows CI）验证
+:PROPERTIES:
+:ID: 73b47f76-8296-4c38-9c91-5add67b345eb
+:DEPENDS_ON: c5179670-ebf9-48b1-9a9c-558a6531a6ca
+:END:
+*** Description
+执行 ~pnpm build~ 与全量 ~pnpm test~，并验证 Org 编排读写（CRLF/BOM）、装备编译路径、~board.jsonl~ 路径与 ~hard-isolated~ / ~advisory-scoped~ 边界在 POSIX 与 Windows CI 上的表现。
+*** Acceptance Criteria
+~pnpm build~ 与 ~pnpm test~ 全部通过且无跳过断言；涉及路径构造、Org 写入与编排驱动能力检测的测试在 macOS、Linux 与 Windows CI 矩阵上全部通过。

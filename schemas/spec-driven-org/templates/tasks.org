@@ -1,12 +1,29 @@
 #+TITLE: Tasks
 #+STARTUP: num
+#+OPENSPEC_TASK_MODEL: leaf-v1
+#+TODO: TODO DOING | DONE CANCELLED
 
-* TODO Example task
+* TODO Deployment
 :PROPERTIES:
-:TASK_ID: 1.1
+:ID: 5bd76401-7c18-4bca-a555-5cee338ef6ad
 :END:
-** 描述
-Describe the work here.
+Coordinate deployment scope and prerequisites.
 
-** 验收标准
+** TODO Verify deployment prerequisites
+:PROPERTIES:
+:ID: e920642f-0723-42e1-84ad-981b73c9d99e
+:END:
+Check target environment readiness and configuration.
+
+*** Acceptance Criteria
+State what demonstrates that the prerequisite check passes.
+
+** TODO Execute deployment rollout
+:PROPERTIES:
+:ID: 9f4d8d1e-2c7b-4f8a-9c5e-1a7b3d6e2f4c
+:DEPENDS_ON: e920642f-0723-42e1-84ad-981b73c9d99e
+:END:
+Describe the rollout work here.
+
+*** Acceptance Criteria
 State what observable result demonstrates completion.

@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'crypto';
 import path from 'path';
 import { formatLocalDate } from '../utils/date.js';
 import {
+  getListedTaskProgress,
   getTaskProgressForChange,
   formatTaskStatus,
   readOrgTasksReadiness,
@@ -1685,22 +1686,26 @@ export class ArchiveCommand {
         }
       } else {
         const { readiness } = orgReadiness;
+        const countSuffix =
+          readiness.closedCount === undefined
+            ? ''
+            : `; cancelled: ${readiness.cancelledCount}; closed: ${readiness.closedCount}`;
         if (readiness.ready) {
           if (!json) {
             console.log(
-              `Task status: ✓ Complete (${readiness.verifiedDoneCount}/${readiness.total} verified DONE)`
+              `Task status: ✓ Complete (${readiness.verifiedDoneCount}/${readiness.total} verified DONE${readiness.cancelledCount ? `; ${readiness.cancelledCount} cancelled` : ''}${readiness.closedCount !== undefined ? `; ${readiness.closedCount}/${readiness.total} closed` : ''})`
             );
           }
         } else if (!skipValidation) {
           if (json) {
             throw new ArchiveBlockedError(
               'archive_org_tasks_not_ready',
-              `Org tasks for '${changeName}' are not archive-ready (${readiness.verifiedDoneCount}/${readiness.total} verified DONE; raw DONE: ${readiness.doneCount}; ${readiness.issues.length} issue(s)).`,
+              `Org tasks for '${changeName}' are not archive-ready (${readiness.verifiedDoneCount}/${readiness.total} verified DONE; raw DONE: ${readiness.doneCount}${countSuffix}; ${readiness.issues.length} issue(s)).`,
               `Run ${withStoreFlag(root, `openspec task ready --change ${changeName}`)} to inspect issues, or rerun with ${withStoreFlag(root, `openspec archive ${changeName} --no-validate --yes`)}.`
             );
           }
           console.log(
-            `Task status: ${readiness.verifiedDoneCount}/${readiness.total} verified DONE (raw DONE: ${readiness.doneCount})`
+            `Task status: ${readiness.verifiedDoneCount}/${readiness.total} verified DONE (raw DONE: ${readiness.doneCount}${countSuffix})`
           );
           console.log(chalk.red(`\nOrg task evidence gate blocked archive for '${changeName}':`));
           for (const issue of readiness.issues) {
@@ -1715,7 +1720,7 @@ export class ArchiveCommand {
           return null;
         } else if (!json) {
           console.log(
-            `Task status: ${readiness.verifiedDoneCount}/${readiness.total} verified DONE (raw DONE: ${readiness.doneCount})`
+            `Task status: ${readiness.verifiedDoneCount}/${readiness.total} verified DONE (raw DONE: ${readiness.doneCount}${countSuffix})`
           );
           console.log(
             chalk.yellow(
@@ -2524,8 +2529,10 @@ export class ArchiveCommand {
     try {
       const progressList: Array<{ id: string; status: string }> = [];
       for (const id of changeDirs) {
-        const progress = await getTaskProgressForChange(changesDir, id, path.resolve(changesDir, '..', '..'));
-        const status = formatTaskStatus(progress);
+        const progress = await getListedTaskProgress(changesDir, id, path.resolve(changesDir, '..', '..'));
+        const status = progress.invalid
+          ? `✗ Invalid tasks (${progress.invalid.message})`
+          : formatTaskStatus(progress);
         progressList.push({ id, status });
       }
       const nameWidth = Math.max(...progressList.map(p => p.id.length));

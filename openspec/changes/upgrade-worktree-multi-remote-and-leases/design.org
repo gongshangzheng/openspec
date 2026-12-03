@@ -1,0 +1,138 @@
+#+TITLE: Design: 升级 Worktree 配置收口、多远端配对与 Subagent 租约体系
+
+* Context
+本设计对应提案 [[file:proposal.org][proposal.org]] 与 [[file:specs/][specs/]] 下的 8 份规格增量，目标是在不污染工作目录且不保留历史路径回退的前提下，将 OpenSpec worktree 管理、多远端配对与宿主无关 subagent 租约统一整合到 OpenSpec 的配置与 ~.git/openspec/~ 存储体系中。
+
+项目约束与跨平台边界：
+- 技术栈为 TypeScript + Node.js（>=22.20.0）+ ESM + Commander.js + pnpm。
+- 工具需运行于 macOS、Linux 与 Windows，全部路径构造与比较必须使用 ~path.join()~ / ~path.resolve()~（POSIX 远端路径显式使用 ~path.posix~），不得假设正斜杠或忽略 Windows 盘符大小写规范化。
+- 受限于原语安全性，Windows 暂不支持 ~local-removal~（缺等价的开放文件句柄与工作目录扫描原语）与受控远端 SSH Pin 执行；Linux 补齐 ~/proc~ 进程扫描后开放 ~local-removal~，macOS 维持 ~/usr/sbin/lsof~ 扫描。
+
+* Goals / Non-Goals
+** Goals
+- 收口配置体系：在 ~src/core/global-config.ts~ 中接管 ~worktree.root~ 与 ~worktree.repoRoots~，在 ~getGlobalDataDir()/worktree/servers/~ 持久化远端服务器基线，在 ~src/core/project-config.ts~ 中新增 ~worktree~ 项目策略段，并彻底移除 ~~/.pi/agent/~ 默认路径与 ~--agent-dir~。
+- 统一仓库本地状态进 ~.git/openspec/~：本地与远端 worktree 实例配置分别存放在 ~<git-common-dir>/openspec/worktrees/<hash>.json~ 与 ~<remote-common-dir>/openspec/worktrees/<hash>.json~；subagent 租约存放在 ~<git-common-dir>/openspec/leases/<session-id>.json~。
+- 支持同服务器多根目录与单 worktree 多远端配对：~ServerBaseline~ 支持 ~roots: string[]~；~WorktreeConfig~ 升级为 ~version: 2~，使用 ~remotes: Record<string, RemoteMachine>~ 与 ~defaultRemote~，支持逐远端配对、同步、运行与逐远端 closeout 处置。
+- 实现宿主无关的 subagent 租约、单 ~write~ 冲突保护、三路 Agent 观测（~Herdr~ / ~Orca~ / ~Leases~）与解耦的 Handoff 上下文包。
+- 补齐 Linux ~local-removal~、GitHub Squash/Rebase 补丁等价合入识别、~origin/<target>~ 只读漂移提示、worktree ~--change~ / ~--preset~ 绑定与旧命名清理（~.openspec-runtime~、~openspec-paired-cleanup-~）。
+
+** Non-Goals
+- 不保留对 ~.worktree.json~、~~/.pi/agent/pi-worktree.json~、~~/.pi/agent/openspec-worktree/~ 或 ~WorktreeConfig~ version 1 的回退读取或自动静默迁移。
+- 不代表用户自动执行 ~git fetch~、~git push~（向 GitHub）、~git commit~ 或调用 ~gh~ CLI。
+- 不在 Windows 上实现或降级放行 ~local-removal~ 与 ~remote-guarded-execution~。
+- ~openspec worktree guard-hook~ 仅拦截终端工具的裸 ~git worktree add~ 调用；Antigravity 运行时内部 ~invoke_subagent(..., workspace: "share" | "branch")~ 管理的临时沙箱目录仍归宿主运行时所有，不受本开关或 ~worktree.root~ 控制。
+
+* Decisions
+** 1. 配置与数据存储布局
+1. *OpenSpec 全局配置（~~/.config/openspec/config.json~ 或 ~%APPDATA%\openspec\config.json~）*
+   - 在 ~GlobalConfig~（~src/core/global-config.ts~）中新增可选 ~worktree?: { root?: string; repoRoots?: Record<string, string> }~。
+   - ~resolveWorktreeRoot()~（~src/core/worktree/local/create.ts~）按以下严格优先级解析目标根目录：
+     1) CLI 显式 ~--root <dir>~；
+     2) ~globalConfig.worktree?.repoRoots?.[canonicalMainCheckout]~；
+     3) ~globalConfig.worktree?.root~；
+     4) 默认 ~path.join(os.homedir(), '.worktrees')~。
+   - 保留主仓库外部隔离校验与符号链接祖先校验；移除 ~pi-worktree.json~ 读取与 ~--agent-dir~ 参数。
+
+2. *OpenSpec 全局数据目录（~getGlobalDataDir()/worktree/servers/~）*
+   - 在 ~src/core/worktree/remote/server-trust.ts~ 中通过 ~getGlobalDataDir()~ 解析 ~path.join(getGlobalDataDir(), 'worktree', 'servers')~，按 ~<sha256(alias)>.json~ 存储服务器基线。
+   - ~ServerBaseline~（~version: 2~）将 ~server.root: string~ 替换为 ~server.roots: string[]~（全部为去重排序后的规范化 POSIX 绝对路径）。同一 ~alias~ 对新 ~root~ 执行 ~server-enroll~ 时，校验主机名、端口、用户、Host Key SHA256 指纹与适配器摘要一致后将新路径合入 ~roots~；远端操作放行条件为目标 ~mainCheckout~ 与 ~worktree~ 均位于 ~roots~ 的某个已授权根目录下。
+
+3. *OpenSpec 项目配置（~openspec/config.yaml~）*
+   - 在 ~src/core/project-config.ts~ 中新增独立解析的 ~worktree~ 字段，包含：
+     - ~branchPrefix?: string~（默认 ~'feat/'~）
+     - ~protectedBranches?: string[]~（默认 ~['main', 'master']~）
+     - ~paths?: ProjectWorktreePathTemplate[]~（只存仓库相对路径、~mode~ 与相对模版参数，不存本机绝对路径）
+     - ~remotePresets?: Record<string, { host: string; mainCheckout: string; worktreeBase: string; gitRemote: string; python?: string | null; mainPython?: string | null }>~
+     - ~agents?: { singleWriter?: boolean }~（默认 ~true~）
+   - 在 ~src/core/relationship-health.ts~ 中将 ~worktree~ 加入指针仓库 ~pointer_declarations_inert~ 检查列表。
+
+4. *~<git-common-dir>/openspec/~ 统一仓库运行时目录*
+   - *本地 Worktree 实例配置*：路径为 ~path.join(commonDir, 'openspec', 'worktrees', `${sha256(canonicalWorktreePath)}.json`)~。Windows 下对盘符及规范路径做一致的大小写规范化后再取 SHA-256。读写沿用原 ~.lock~ 锁与原子临时文件替换机制，不再写入工作树内文件，也不再修改 ~<commonDir>/info/exclude~。
+   - *远端 Worktree 实例配置*：远端主机上同理落盘于 ~posix.join(remoteCommonDir, 'openspec', 'worktrees', `${sha256(remoteWorktreePath)}.json`)~。~bootstrap.ts~、~generic-adapter.mjs~ 及 6 个 Python helper 全部从传递的 ~commonDir~（或由 ~target~ 经 ~git rev-parse --git-common-dir~ 推导的共享目录）读取对应配置，不再检查或生成远端工作树中的 ~.worktree.json~。
+   - *Subagent 租约目录*：路径为 ~path.join(commonDir, 'openspec', 'leases', `${sessionId}.json`)~，每个会话独占一个文件，使用 ~wx~ 独占写与原子 ~rename~，天然跨所有 worktree 共享且互不覆盖。
+
+** 2. WorktreeConfig v2 与多远端配对契约
+- ~WorktreeConfig~ 升级为 ~version: 2~：
+  - 新增可选 ~change?: string~（绑定 OpenSpec 变更名）。
+  - 将单一 ~remote?: RemoteMachine~ 替换为 ~remotes?: Record<string, RemoteMachine>~ 与可选 ~defaultRemote?: string~；每条 ~RemoteMachine~ 内部保留 ~host~、~worktree~、~mainCheckout~、~mainPython~、~python~、~gitRemote~、~syncedCommit~、~syncedConfigDigest~ 与可选 ~lastPairingCheck~。
+  - ~PathRule~ 保留通用 ~remote?: PathBinding~，并增加可选 ~remotes?: Record<string, PathBinding>~ 用于针对特定命名远端覆写数据/环境绑定。
+- *远端目标解析规则（~resolveRemoteSelection~）*：
+  - 传入 ~--remote <name>~ 时精确选择该远端（不存在则报错）。
+  - 未传 ~--remote~ 时：若恰好配置 1 个远端或显式设置了 ~defaultRemote~ 且未要求显式确认（如 ~remote-remove~ 等破坏性动作在多远端下始终要求显式 ~--remote~），选中对应远端；若配置了 >=2 个远端且无适用默认，立即报错列出可用远端名，禁止静默猜测。
+  - ~pairing-check~ 与 ~remote-sync~ 支持 ~--all~，逐个串行或受控并发执行后聚合返回每台远端独立的结果数组。
+- *多远端 Closeout 门禁*：
+  - ~closeout~ 报告按 ~remotes~ 映射逐条记录每个远端的状态（~removed~ 或 ~retained~）。
+  - 本地 paired worktree 清理（~applyPairedRemoval~）在调用 ~applyLocalRemoval~ 前必须核验所有已配对远端均已获得验证移除凭证或显式保留确认；~remote-cleanup.ts~ 的临时工作目录前缀统一改为 ~openspec-paired-cleanup-~，~sync.ts~ 常规运行残余白名单目录从 ~.pi-glla~ 改为 ~.openspec-runtime~。
+
+** 3. Linux 本地清理与 GitHub 合并/漂移识别
+- *Linux 外部进程扫描*：在 ~src/core/worktree/local/process-registry.ts~（或独立 ~process-scan.ts~）与 ~platform-capability.ts~ 中新增 Linux 实现：遍历 ~/proc/<pid>/cwd~ 与 ~/proc/<pid>/fd/*~ 的 ~readlink~，跳过当前进程及不可读权限条目（权限受限且无法完整覆盖他人进程时显式返回受阻/未知诊断而非静默放行），检测到指向目标 worktree 内部路径的进程即阻断移除；Windows 仍由 ~platform-capability.ts~ 显式拒绝 ~local-removal~。
+- *GitHub Squash/Rebase 合并识别与只读漂移提示*：
+  - 在 ~checkout-removal.ts~ 与 ~closeout/report.ts~ 中抽取出共享的分支合入检测辅助函数：
+    1) 先执行 ~git merge-base --is-ancestor <taskSha> <targetSha>~，命中返回 ~merged-by-ancestry~；
+    2) 未命中时，使用只读 ~git cherry <targetRef> <taskSha>~ 检查是否全部提交已有等价补丁；若仍存在未匹配提交，进一步构造临时内存提交（~git commit-tree <taskTree> -p <mergeBase> -m probe~ 仅写入本地临时对象或使用 ~git diff <mergeBase>...<taskSha>~ 与目标分支最近提交补丁比对）并在不改写任何分支引用的前提下识别单 commit squash 等价，命中返回 ~merged-by-patch~；否则返回 ~not-merged~。
+  - 同时使用 ~git for-each-ref~ / ~git rev-list --left-right --count~（完全离线只读本地 refs）检测 ~refs/remotes/origin/<targetBranch>~ 与 ~refs/remotes/origin/<taskBranch>~ 相对本地分支的领先/落后状态，作为提示字段附着于 ~closeout~ 与 ~remove --preview~ 输出中。
+
+** 4. 宿主无关 Subagent 租约与解耦 Handoff
+- 新增 ~src/core/worktree/leases/lease-store.ts~：
+  - 租约 JSON 结构：~{ version: 1, sessionId, host, agent, pid, worktree, change, mode, startedAt, heartbeatAt, expiresAt }~。
+  - ~acquire~：先扫描 ~leases/~ 下全部条目，按 ~Date.now() > Date.parse(expiresAt)~ 或 ~process.kill(pid, 0)~（捕获 ~ESRCH~ 判为已退出，~EPERM~ 视为存活）识别失活租约；当项目配置 ~singleWriter !== false~ 且拟申请 ~mode === 'write'~ 时，若存在另一 ~sessionId~ 的活跃 ~write~ 租约绑定到同一规范化 ~worktree~，拒绝申请并返回冲突详情。
+  - ~heartbeat~ / ~release~ / ~list~ / ~prune~：均通过原子临时文件 + ~rename~ 写入，不破坏既有租约。
+- 联合观测与门禁：
+  - 在 ~src/core/worktree/orca/agents.ts~ 的 ~createJointAgentObserver~ 中接入第三路 ~Leases~ 观测器，与 ~Herdr~、~Orca~ 并列汇报。
+  - 在 ~src/core/worktree/workspace/workspace.ts~ 中读取 ~openspec/config.yaml~ 的 ~worktree.protectedBranches~，并把 ~Leases~ 活跃 ~write~ 租约冲突提示纳入 ~openspec_workspace~ 返回结果。
+- Handoff 解耦：
+  - 在 ~src/core/worktree/orca/orca-worktree-handoff.ts~（及共享层）提供宿主无关的 ~buildHandoffBundle()~，输出目标 worktree、分支、HEAD、关联 ~change~、从 ~tasks.org~ / ~tasks.md~ 提取的待办摘要与多远端概览；~openspec worktree switch <target> --handoff --format bundle~ 默认输出该结构化包，~--format orca~ 调用 Orca 适配器启动会话。
+- 双层环境感知的 Subagent 分配提示（~src/core/worktree/orca/dispatch-hint.ts~）：
+  - 仅依据当前调用会话环境变量进行两层正交识别，而非扫描本机安装的二进制：
+    - 终端编排层（~orchestrator~）：~HC_TERMINAL_ID~ -> ~'herdr-desktop'~（提示使用 ~hc~ / ~herdr-app~，如 ~hc run --bg --cwd <worktree>~ 与 ~hc get~ / ~hc read~ / ~hc wait~）；~HERDR_ENV === '1'~ -> ~'herdr-tui'~（提示使用 ~herdr agent~ / ~herdr pane~）；任一 ~ORCA_CLI_COMMAND~ / ~ORCA_STRUCTURED_SESSION~ / ~ORCA_TERMINAL_HANDLE~ / ~ORCA_AGENT_SESSION_ID~ -> ~'orca'~（提示使用 ~openspec worktree switch <target> --handoff --format orca~ 或 ~orca~）。
+    - Agent 宿主层（~agentHost~）：~ANTIGRAVITY_AGENT~ -> ~'antigravity'~。
+  - 当 ~agentHost === 'antigravity'~ 时，提示模型常规子代理委派优先使用 ~invoke_subagent~（写任务配合 ~workspace: "share"~ 或 ~"branch"~ 隔离）；仅当任务需要多角色共享消息板分片协同时，提示模型**向用户推荐使用 ~/swarm~**，并明确写明用户未触发 ~/swarm~ 时模型不得自行调用 ~swarm~。
+  - 若两层同时命中（如 Antigravity 嵌套运行在 Herdr Desktop 或 Orca 终端内），提示同时输出两层指引并分别界定同宿主内委派与跨终端/跨 worktree 编排的适用场景；两层均未命中时回退 ~recommendedDispatcher: 'generic'~，提示使用通用 ~--format bundle~ 与 ~openspec worktree lease acquire~。
+  - 统一接入 5 个入口（文本 + 结构化 JSON ~dispatchHint~）：~openspec_workspace~ / ~openspec worktree workspace~、~openspec worktree runtime agents~（~reminders~）、~openspec worktree add~、~openspec worktree switch --handoff~ 与 ~openspec worktree lease acquire~ 写租约冲突错误。
+
+** 5. Antigravity PreToolUse 硬拦截与插件规则同步
+- 新增 ~src/core/worktree/guard-hook.ts~ 与 CLI 子命令 ~openspec worktree guard-hook~：
+  - *输入契约*：从 ~stdin~ 读取 Antigravity ~PreToolUse~ camelCase JSON（提取 ~toolCall.name~，对 ~run_command~ 读取 ~toolCall.args.CommandLine~，对 ~mcp_agy-fast_fast_run_checks~ 遍历 ~toolCall.args.commands[].command~）。
+  - *识别逻辑*：使用壳语法感知的命令分段与词法检查识别裸 ~git [global-opts] worktree add~（覆盖 ~git -C <dir> worktree add~、~&&~ / ~;~ / ~|~ 链式命令等），放行 ~openspec worktree add~、~git worktree list~ / ~prune~ 等安全命令。
+  - *安全不变量*：仅当命中裸 ~git worktree add~ 时输出 ~{"decision":"deny","reason":"..."}~（引导改用 ~openspec_worktree_add~ 或 ~openspec worktree add~）；未命中或非目标工具统一输出 ~{}~，**绝不返回 ~"decision": "allow"~**，避免任何无关危险命令绕过 Antigravity 原生权限审批。
+- 扩展 ~src/integrations/mcp/host-adapter.ts~ 中的 ~mcpHostAdapter~：
+  - 在 ~managedPaths~ 常量列表中新增 ~.agents/plugins/openspec/hooks.json~（注册 ~PreToolUse~ matcher ~run_command|mcp_agy-fast_fast_run_checks~ 调用 ~openspec worktree guard-hook~）与 ~.agents/plugins/openspec/rules/AGENTS.md~（指引模型优先调用 ~openspec_worktree_add~ / ~openspec worktree add~）。
+  - 保持 ~.openspec-managed~ 守卫与用户自管目录保护，并在禁用或清理时一并删除空置的 ~rules/~ 子目录。
+
+** 6. 修改与新增文件清单
+- 新增核心模块：
+  - ~src/core/worktree/leases/lease-store.ts~（租约存储、存活校验、单 writer 锁判定）
+  - ~src/core/worktree/local/process-scan.ts~（macOS ~lsof~ 与 Linux ~/proc~ 外部进程扫描）
+  - ~src/core/worktree/repository/merge-check.ts~（祖先/补丁等价合入识别与只读 ~origin/*~ 提示）
+  - ~src/core/worktree/guard-hook.ts~（Antigravity ~PreToolUse~ 裸 ~git worktree add~ 拦截逻辑）
+- 修改既有模块：
+  - ~src/core/global-config.ts~、~src/core/project-config.ts~、~src/core/relationship-health.ts~
+  - ~src/core/worktree/local/{config,create,provision,remove,checkout-removal,current-removal,batch-removal,snapshot}.ts~
+  - ~src/core/worktree/platform-capability.ts~、~src/core/worktree/index.ts~
+  - ~src/core/worktree/remote/{server-trust,sync,bootstrap,pairing-check,evidence,preserve,progress,resources,run,protocol,ssh-pin}.ts~
+  - ~src/core/worktree/remote/helpers/{generic-adapter.mjs,remote-resources.py,closeout-probe.py,observe-progress.py,preserve-runtime.py,bounded-runner.py}~
+  - ~src/core/worktree/closeout/{report,removal,remote-cleanup,evidence,observation,authorization}.ts~
+  - ~src/core/worktree/orca/{agents,dispatch-hint,orca-worktree-handoff}.ts~、~src/core/worktree/workspace/workspace.ts~
+  - ~src/core/worktree/runtime.ts~、~src/core/worktree/runtime-schema.ts~
+  - ~src/commands/worktree.ts~、~src/cli/commands/worktree.ts~、~src/core/completions/command-registry.ts~
+  - ~src/integrations/mcp/tools.ts~、~src/integrations/mcp/host-adapter.ts~、~src/integrations/pi/adapter.ts~
+
+** 7. 任务执行顺序与并行边界
+- *阶段一（配置底座）* 与 *阶段五前半部分（租约核心存储 ~lease-store.ts~）* 互不重叠，可并行启动；但其余阶段之间共享 ~WorktreeConfig~ v2 与 ~<commonDir>/openspec/worktrees/~ 存储契约，必须按以下串行依赖推进：
+  - 阶段一（全局与项目配置收口） -> 阶段二（~.git/openspec/worktrees/~ 存储迁移与本地生命周期） -> 阶段三（Linux 清理与 GitHub 合并识别） & 阶段四（多根目录登记与多远端配对） -> 阶段五（租约集成、三路观测、门禁与解耦 Handoff） -> 阶段六（CLI/MCP/Pi 集成、打包与跨平台验证）。
+- 在阶段三与阶段四中，~local/process-scan.ts~ + ~platform-capability.ts~ 与 ~remote/server-trust.ts~ + ~remote/bootstrap.ts~ 拥有互斥文件集合，可在阶段二完成后并行实施，最终在 ~runtime.ts~ 与 ~commands/worktree.ts~ 汇合。
+
+* Risks / Trade-offs
+- *Clean cutover 的破坏性风险*：不回退读取 ~.worktree.json~ 与 ~~/.pi/agent/~ 会使现有已配置 worktree 立即报“未配置/需要按新路径重新配置”。缓解措施是在错误信息中直接给出精确的新路径指引与 ~server-enroll~ / ~runtime configure~ 命令示例。
+- *远端存储迁移需双端同步代码一致*：远端 helper（~bootstrap.ts~、~remote-resources.py~ 等）改从 ~<remote-common-dir>/openspec/worktrees/~ 读配置后，旧版本地 CLI 与新版远端或反之将无法匹配协议；通过内置随包分发的 ~generic-adapter.mjs~ 与 ~protocol: 2~ / ~PACKAGED_ADAPTER~ 摘要校验可防止版本混用。
+- *Squash 补丁等价在存在大冲突改写时的边界*：当 PR 合入前在目标分支上经过较大人工冲突解决时，补丁内容可能与原分支 diff 不再完全等价，此时系统保守回退为 ~not-merged~，需用户人工确认或使用 ~--keep-branch~，避免误删未合入分支。
+- *Linux ~/proc~ 权限隔离*：在部分开启 ~hidepid~ 或多用户容器环境，无法读取他人的 ~/proc/<pid>/fd~ 时，扫描器将明确报告覆盖不完整而非静默视为无进程占用。
+
+* Migration Plan
+1. 升级 OpenSpec CLI 后，在 ~/.config/openspec/config.json（或通过 ~openspec config set worktree.root <path>~）重新设置默认 worktree 根目录。
+2. 对正在使用的远端算力机重新执行 ~openspec worktree runtime server-enroll~，将信任基线与多个授权 ~roots~ 写入 ~<getGlobalDataDir()>/worktree/servers/~。
+3. 对仍在活跃开发中的本地 worktree 重新执行 ~openspec worktree runtime configure~（支持多远端映射与预设模板），并手动删除工作树目录内遗留的旧 ~.worktree.json~ 与 ~<git-common-dir>/info/exclude~ 中的旧条目。
+4. 如需确认新环境清洁，可依次运行 ~openspec worktree list --detailed~、~openspec worktree pairing-check --all --probe --yes~ 与 ~openspec worktree lease list~。
+
+* Open Questions
+- 无阻塞当前提案与设计的未决架构问题；若后续需要支持多远端并行同时写入或远端向本地反向提交代码（双向同步），将另行立项评估冲突解决与审阅流程。

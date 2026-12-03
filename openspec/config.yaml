@@ -1,4 +1,4 @@
-schema: spec-driven
+schema: spec-driven-org
 
 context: |
   Tech stack: TypeScript, Node.js (≥22.20.0), ESM modules
@@ -14,7 +14,8 @@ context: |
   - Write OpenSpec proposals and specs in user-facing product behavior language
   - Requirements should describe the experience, observable behavior, and product contract
   - Avoid implementation-negative SHALL statements when a positive user outcome can express the same rule
-  - Put internal mechanisms in design.md or tasks.md unless the mechanism is itself part of the user-facing contract
+  - Put internal mechanisms in design.org or tasks.org unless the mechanism is itself part of the user-facing contract
+  - Record task acceptance evidence in tasks.org with openspec task evidence; do not create a separate evidence file
 
   Cross-platform requirements:
   - This tool runs on macOS, Linux, AND Windows

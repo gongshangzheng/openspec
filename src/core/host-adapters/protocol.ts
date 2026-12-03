@@ -160,7 +160,12 @@ function supportsPreviewFlags(operation: OrgTaskMutation['type']): boolean {
     operation === 'remove' ||
     operation === 'reorder' ||
     operation === 'move' ||
-    operation === 'split'
+    operation === 'split' ||
+    operation === 'start' ||
+    operation === 'cancel' ||
+    operation === 'evidence' ||
+    operation === 'done' ||
+    operation === 'reopen'
   );
 }
 
@@ -182,10 +187,6 @@ export function buildOrgTaskMutationArgs(
       if (mutation.description !== undefined) args.push('--description', mutation.description);
       if (mutation.criteria !== undefined) args.push('--criteria', mutation.criteria);
       if (mutation.dependsOn !== undefined) args.push('--depends-on', mutation.dependsOn.join(','));
-      if (mutation.group !== undefined) args.push('--group', mutation.group);
-      if (mutation.position !== undefined) args.push('--position', mutation.position);
-      if (mutation.before !== undefined) args.push('--before', mutation.before);
-      if (mutation.after !== undefined) args.push('--after', mutation.after);
       break;
     case 'edit':
       args.push('edit', mutation.taskId);
@@ -207,13 +208,13 @@ export function buildOrgTaskMutationArgs(
       break;
     case 'move':
       args.push('move', mutation.taskId);
-      if (mutation.group !== undefined) args.push('--group', mutation.group);
       if (mutation.position !== undefined) args.push('--position', mutation.position);
       if (mutation.before !== undefined) args.push('--before', mutation.before);
       if (mutation.after !== undefined) args.push('--after', mutation.after);
       break;
     case 'split':
-      args.push('split', mutation.taskId);
+      args.push('split', mutation.taskId, '--mode', mutation.mode);
+      for (const redirect of mutation.redirects ?? []) args.push('--redirect', `${redirect.taskId}=${redirect.partIds.join(',')}`);
       for (const part of mutation.parts) {
         args.push('--into', JSON.stringify(part));
       }
@@ -223,6 +224,15 @@ export function buildOrgTaskMutationArgs(
       if (mutation.summary !== undefined) args.push('--summary', mutation.summary);
       if (mutation.recordedAt !== undefined) args.push('--recorded-at', mutation.recordedAt);
       break;
+    case 'start':
+      args.push('start', mutation.taskId);
+      break;
+    case 'start-next':
+      args.push('next', '--start');
+      break;
+    case 'cancel':
+      args.push('cancel', mutation.taskId, '--reason', mutation.reason);
+      break;
     case 'done':
       args.push('done', mutation.taskId);
       break;
@@ -230,6 +240,7 @@ export function buildOrgTaskMutationArgs(
       args.push('reopen', mutation.taskId);
       if (mutation.reason !== undefined) args.push('--reason', mutation.reason);
       if (mutation.recordedAt !== undefined) args.push('--recorded-at', mutation.recordedAt);
+      if (mutation.continue) args.push('--continue');
       break;
   }
 

@@ -1,0 +1,23 @@
+#+TITLE: Spec Delta: config-loading
+
+* ADDED Requirements
+** Requirement: Load project-level orchestration profiles and defaults independently
+系统 SHALL 在 ~openspec/config.yaml~（及 ~.yml~）中独立解析可选的 ~orchestration~ 配置段（含默认编排策略、~profiles~ 装备档案映射与额外 ~openspec/agents/<profile>.yaml~ 装载规则），对畸形子字段仅发出可诊断警告而不丢弃 ~schema~、~context~ 或其他有效配置；当指针仓库自身声明 ~orchestration~ 时，~openspec doctor~ SHALL 报告 ~pointer_declarations_inert~。
+
+*** Scenario: Valid orchestration profiles and defaults load cleanly
+- *WHEN* ~openspec/config.yaml~ 定义了合法的 ~orchestration.defaultMode~、~orchestration.defaultHarness~ 与 ~orchestration.profiles~（或项目下存在 ~openspec/agents/<profile>.yaml~）
+- *THEN* ~readProjectConfig~ 返回完整的 ~orchestration~ 对象，并将 ~openspec/agents/<profile>.yaml~（同名时显式声明冲突报错或按固定优先级覆盖）解析为强类型 ~AgentEquipmentProfile~
+- *AND* 省略 ~permissionMode~ 时默认为 ~restricted~，省略 ~modelTier~ 时默认为 ~inherit~
+
+*** Scenario: Malformed orchestration profile warns without discarding valid config
+- *WHEN* ~openspec/config.yaml~ 中某个 ~orchestration.profiles.<name>~ 的 ~permissionMode~ 非法或路径片段包含 ~..~ / 绝对路径，而 ~schema~ 与其余 profile 有效
+- *THEN* ~readProjectConfig~ 向 ~stderr~ 输出定位到该 profile 的警告并仅跳过无效条目
+- *AND* 仍然保留有效的 ~schema~ 与其余合法装备档案
+
+*** Scenario: Pointer repository orchestration declaration warns in doctor
+- *WHEN* 仅包含 ~store:~ 指针的仓库在其自身 ~openspec/config.yaml~ 中声明了 ~orchestration~ 而非在目标 Store 配置中声明
+- *THEN* ~openspec doctor~ 在 ~pointer_declarations_inert~ 警告中明确列出 ~orchestration~
+
+*** Scenario: Cross-platform skill and extension path validation inside equipment profiles
+- *WHEN* 在 Windows 或 POSIX 主机上解析 ~AgentEquipmentProfile~ 中的 ~skills~ 或 ~extensions~ 相对路径
+- *THEN* 系统拒绝包含盘符、反斜杠、~..~ 或 ~.git~ 的越界路径，并在编译到目标 Harness 时通过 ~path.join()~ / ~path.resolve()~ 转为当前平台原生路径

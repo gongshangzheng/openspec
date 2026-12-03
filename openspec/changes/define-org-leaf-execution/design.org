@@ -1,0 +1,49 @@
+#+TITLE: Org 叶任务执行与持久图设计
+
+* Context
+
+现有 Org 任务层同时支持旧编号、普通分组和可执行父任务。开发期间将其替换为一套叶执行契约，并把运行图作为 change 的派生状态保存。=add-org-task-graph= 只消费这份图，不另建评估器。
+
+* Goals / Non-Goals
+
+- 任务树的每个层级都有稳定 ID，树可以不等深；父任务是进入门槛和交付汇总，叶任务才执行和验收。
+- 不保留旧 Org 格式的运行时读取、双写、自动推断、迁移命令或适配器兼容参数。独立 Markdown 工作流和历史归档原文不在清理范围内；历史 Org 归档不承诺用新版任务命令执行或复验。
+- 不在本变更实现 Mermaid、=task current=、全候选查询或派发。
+
+* Decisions
+
+** 只支持一套 Org 任务语法
+
+=#+OPENSPEC_TASK_MODEL: leaf-v1= 声明唯一模型。=src/core/parsers/org-tasks.ts= 校验声明、稳定 =:ID:= 和层级；不再使用旧 =TASK_ID=、无声明默认模式、纯分组、中文子节别名或 =Description= 子节解释任务。描述是计划行和属性抽屉之后、第一个直属小节或子任务之前的正文。=Acceptance Criteria=、=Evidence= 和合法内容小节不计入任务树。=task show= 的 =description= 字段和 =--description= 参数仍代表直属正文，不是旧格式兼容分支。未知或旧格式给出清楚的源位置诊断，不静默猜测、跳过或改写。
+
+删除 =src/core/org-task-identity.ts= 的旧身份选择器和 =src/core/org-task-editor.ts= 的旧建立、写入和父级执行分支。移除 =migrate-ids=，不新增 =migrate-execution=；CLI、补全、Pi、MCP、Emacs 和生成的技能同时删除旧模式用法。清理旧分组定位参数时保留真实任务定位能力：跨父移动按稳定任务选择器或明确锚点定位，不再按纯分组标题寻址。真实子树的移动、拆分、重排、位置预览保护和状态审计仍受支持。
+
+** 共享执行图分开计算入口和交付
+
+=src/core/org-task-execution.ts= 为每个任务计算入口与交付。入口等待自身显式依赖和祖先入口；叶交付等待入口、=DONE= 和当前有效证据，父交付等待入口及所有后代交付。取消只算结束，不算交付。循环诊断检查合成执行图，不只检查显式边；移入一个依赖自己的父任务也会形成环。=next= 保留单项文档顺序，但只选叶任务。就绪和归档按叶任务计数，父标题不充当独立通过记录。
+
+** 持久化每个 change 的派生图
+
+新增 =src/core/org-task-graph-store.ts=，在计划根所选 change 下维护 =task-graph.json=。内容包括格式版本、模型版本、跟踪任务文件相对路径、源文件原始字节 SHA-256、节点和显式边、祖先归属、入口、交付、汇总及诊断。不复制描述或验收、证据正文；=tasks.org= 是唯一事实来源。路径通过现有规划根和路径安全检查定位，不跟随越界链接。
+
+读命令对照当前源快照、版本、哈希及索引结构，只复用匹配图。缺失、损坏或过时就重算；普通查询可在锁内确认源仍匹配后原子刷新图。只读 store 无法落盘时明确告知，仍可返回基于当前快照的结果；从不使用旧图代替。预览、预检和归档前核验不落盘。
+
+所有任务写入走同一提交入口：持写锁读取源文件，校验拟提交的图，暂存任务与图，然后依次原子替换源和图。不声称两个文件的一次原子提交。源未提交则两份正式文件不改；源已提交但图发布失败时，结果明确显示已提交及图待修复，下一次读写根据源哈希重建，不重放原操作。无实际变化不重写。直接编辑 Org 后同样按内容哈希重新计算，不按位置判断。
+
+** 逐命令维护范围
+
+- =create=（新建待办）、=edit=、=move=、=reorder=、=split=、=remove=：提交前验证完整的拟提交图，拒绝新增悬空、身份冲突、非法角色转换或合成环。合法修复不因旧图有错而被阻止。
+- =start=、=next --start=、=done=、=reopen=、=reopen --continue=、=cancel= 和 =evidence=：仅对叶任务执行。每次成功写入更新父级交付和下游入口；合法的暂时阻塞不是结构错误，报告受影响项而不改写后继执行状态或证据。普通 =reopen= 回到 =TODO=；=--continue= 在自身及祖先前置满足时同次写入重开记录和 =DOING=，返回开始检查提示，否则整次拒绝。现有 =create=、=done= 即 open、finish 对应操作，不另加别名。
+- =list=、=show=、=next=、=ready= 和归档使用统一求值；=check-id= 与预览不写任何文件。后继变更的 =current=、=next --runnable=、=graph= 复用读入口，批量开始和派发认领复用写入口。
+
+** 交叉切换一次，不增加产品兼容代码
+
+实现切换时仅对仓库仍活跃的旧 Org 清单做一次受审格式整理，先确认涉及的清单和结构变更，不自动处理用户的其他项目。保留有效身份、历史和引用；有独立标准或记录的父任务把原 ID 和证据转给显式验收叶任务。普通旧分组成为有 ID 的汇总父任务；不把空分组捏造成待办任务。归档原文不动。以后只解析一种任务格式。
+
+* Migration Plan
+
+在 =src/core/parsers/org-tasks.ts=、=src/core/org-task-identity.ts=、=src/core/org-task-execution.ts=、=src/core/org-task-graph-store.ts= 和 =src/core/org-task-editor.ts= 落地模型、索引、提交及命令。更新 =src/commands/task.ts=、=src/cli/commands/task.ts=、=src/core/host-adapters/protocol.ts=、Pi/MCP/Emacs 接口、模板和补全，并验证生成产物。测试覆盖原生任务解析、图存储、生命周期、明确拒绝旧格式以及 Windows/macOS/Linux 的 store、路径和 CRLF/BOM；写同一文件的工作安排串行。
+
+* Open Questions
+
+- 是否把生成的图文件提交 Git 属项目策略；首版不自动修改项目忽略规则。

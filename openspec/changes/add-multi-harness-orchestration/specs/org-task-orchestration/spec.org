@@ -1,0 +1,52 @@
+#+TITLE: org-task-orchestration Specification
+
+* Purpose
+定义 OpenSpec 从“单一派活”升级为“按任务形态选择编排方式（~direct~ / ~orchestrator~ / ~subagent~ / ~swarm~ / ~workflow~）、按 Hana 风格装备档案配置 Skill/Extension/MCP、在执行中动态修正并留痕，以及通过 AGY、Pi、Herdr、Orca 四类 Harness 驱动真实落地执行”的产品契约。
+
+* ADDED Requirements
+** Requirement: 任务级编排声明、继承与动态修正
+系统 SHALL 支持在原生 ~tasks.org~ 的 ~:PROPERTIES:~ 中声明 ~:ORCHESTRATION:~（~direct~ | ~orchestrator~ | ~subagent~ | ~swarm~ | ~workflow~）、~:EQUIPMENT:~、~:HARNESS:~（~auto~ | ~agy~ | ~pi~ | ~herdr~ | ~orca~）与 ~:SHARED_RESOURCES:~，由父任务向子任务继承并允许叶任务覆写，并通过 ~openspec task orchestrate~ 在执行中修改编排属性且以只追加方式将原因记录到直属 ~Orchestration History~ 小节。
+
+*** Scenario: 父任务编排声明向子任务继承并允许叶任务覆写
+- *GIVEN* 父任务在 ~:PROPERTIES:~ 中声明了 ~:ORCHESTRATION: swarm~ 与 ~:EQUIPMENT: worker-backend~，其中一个子任务覆写为 ~:ORCHESTRATION: direct~
+- *WHEN* 系统解析该变更的任务编排信息
+- *THEN* 未显式声明的子任务继承 ~swarm~ 与 ~worker-backend~，覆写子任务生效为 ~direct~
+- *AND* 任何任务未声明且无祖先声明时默认视为 ~direct~，不强制触发子代理交接
+
+*** Scenario: 执行中修正编排方式并只追加原因历史
+- *WHEN* 用户或主 Agent 在执行中运行 ~openspec task orchestrate <selector> --mode subagent --reason "接口耦合超出预期，改由单子代理收口"~（可选附带 ~--equipment~、~--harness~、~--shared-resources~）
+- *THEN* 系统持锁原子更新任务 ~:PROPERTIES:~ 中的当前编排属性，并在直属 ~Orchestration History~ 小节追加一条包含 ~FROM~、~TO~、~REASON~ 与 ~RECORDED_AT~ 的记录
+- *AND* 既有的历史 ~Orchestration History~、~Evidence~ 与 ~Cancellation~ 正文保持原文不变，非法的模式或空原因被明确拒绝
+
+** Requirement: Hana 风格 Agent 装备档案与硬/软隔离编译
+系统 SHALL 支持通过 ~AgentEquipmentProfile~ 定义子代理/Worker 的能力装备（~skills~、~mcp.allow~ / ~mcp.deny~、~extensions~、~permissionMode: restricted | full-access~、~modelTier: planner | executor | light | inherit~ 与 ~strictIsolation~），并由装备编译器将档案编译为目标 Harness 工件，同时明确标注每类驱动的隔离级别为 ~hard-isolated~ 或 ~advisory-scoped~。
+
+*** Scenario: 为并行 Swarm Worker 编译差异化硬隔离装备
+- *WHEN* 任务 A 与任务 B 分别引用仅允许 ~db-mcp~ 与仅允许 ~browser-mcp~ 且标记 ~strictIsolation: true~ 的装备档案，并选用 ~herdr~、~orca~ 或 ~pi~ 子进程驱动
+- *THEN* 装备编译器在共享构建目录为每个 Worker 生成独立裁剪的最小权限 MCP 配置、技能清单与扩展参数（归类为 ~hard-isolated~）
+- *AND* 跨平台生成文件时统一采用 ~path.join()~ 与 ~path.resolve()~ 解析路径，在 Windows、macOS 与 Linux 上均可被子进程正确加载
+
+*** Scenario: 强隔离需求遇到仅支持建议级隔离的驱动时显式阻断或改道
+- *WHEN* 任务引用了 ~strictIsolation: true~ 的装备档案，而所选目标驱动仅支持 ~advisory-scoped~（例如 Antigravity 进程内子代理）
+- *THEN* 编排规划器明确拒绝静默降级运行并给出升级至 ~hard-isolated~ 驱动（~herdr~ / ~orca~ / ~pi~）的建议，保障不同 Worker 工具面不隐式撞车
+
+** Requirement: 编排规划、共享资源防冲突与跨 Harness 共享消息板
+系统 SHALL 提供 ~openspec orchestrate plan~、~openspec orchestrate dispatch~ 与 ~openspec orchestrate board post|read|watch~，结合 ~org-task-graph~ 就绪叶候选、~:SHARED_RESOURCES:~ 与 ~.git/openspec/leases/~ 生成并执行调度计划，并在 ~<git-common-dir>/openspec/boards/<change>.jsonl~ 维护跨 Harness 的只追加 Swarm 共享消息板。
+
+*** Scenario: 共享运行资源声明将并行候选拆分为串行批次
+- *WHEN* 两个无文件归属重叠、依赖均已就绪的叶任务在 ~:SHARED_RESOURCES:~ 中共同声明了 ~db:postgres~，而用户运行 ~openspec orchestrate plan --change <id>~
+- *THEN* 规划器识别共享环境资源竞争并将两项拆入串行阶段或标出冲突阻塞，不因代码路径互不重叠而贸然同时派发
+- *AND* 规划过程同步检查 ~.git/openspec/leases/~ 活跃 ~write~ 租约冲突
+
+*** Scenario: 通过共享消息板完成跨 Harness Swarm 协同
+- *WHEN* 位于不同 worktree 的多个 Worker 通过 ~openspec orchestrate board post --change <id>~ 发布字段变更通知或通过 ~read~ / ~watch~ 订阅消息
+- *THEN* 系统将结构化 JSONL 消息原子追加到 ~<git-common-dir>/openspec/boards/<change>.jsonl~（在 Windows 与 POSIX 上均通过 ~path.join()~ 定位）
+- *AND* 共享消息板不写入工作树工作目录内，也不受单一客户端进程限制
+
+** Requirement: 四类 Harness 编排驱动执行契约
+系统 SHALL 为 ~agy~、~pi~、~herdr~ 与 ~orca~ 四类 Harness 提供具体执行驱动，将 ~orchestrator~、~subagent~、~swarm~ 与 ~workflow~ 映射到各平台真实工具或 CLI 原语，并在 ~agy~ 驱动下严格遵守仅当用户主动触发 ~/swarm~ 时才允许调用原生 ~swarm~ 的边界。
+
+*** Scenario: 按不同编排方式生成或执行四类驱动动作
+- *WHEN* 调用方执行 ~openspec orchestrate dispatch --change <id> --harness <driver>~（支持 ~--preview~ 与 ~--yes~）
+- *THEN* ~herdr~ 驱动通过 ~hc run --bg --cwd <worktree>~ / ~herdr-app~ / ~herdr~ 启动异构 CLI Worker 与基于 JSONL 板的 Swarm/DAG；~orca~ 驱动通过 ~orca~ CLI 编排 Worker、DAG 与决策门禁；~pi~ 驱动通过 Pi Extension 内部子会话或隔离 Pi 子进程执行；~agy~ 驱动输出或衔接 ~invoke_subagent~、~run_workflow~ 脚本以及受用户触发守卫保护的 ~/swarm~ 指引
+- *AND* 未经确认的派发只输出预览计划而不启动外部进程，外部进程失败时精确报告失败任务与工作区状态

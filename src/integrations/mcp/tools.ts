@@ -259,7 +259,7 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
       .strict(),
     properties: {
       change: { type: 'string', description: 'OpenSpec change ID.' },
-      taskId: { type: 'string', description: 'Target TASK_ID.' },
+      taskId: { type: 'string', description: 'Target task selector (position or id:<org-id>).' },
       sections: {
         type: 'array',
         items: { type: 'string', enum: [...SHOW_SECTIONS] },
@@ -286,21 +286,23 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
 
   defineTool({
     name: 'openspec_task_next',
-    description: 'Find the next actionable or blocked native Org task in an OpenSpec change.',
+    description: 'Find the next Org task, or explicitly start it and return execution guidance.',
     schema: z
       .object({
         change: z.string().min(1),
+        start: z.boolean().optional(),
         ...BaseFieldsSchema,
       })
       .strict(),
     properties: {
       change: { type: 'string', description: 'OpenSpec change ID.' },
+      start: { type: 'boolean', description: 'Start the next task; omit for a read-only query.' },
       ...BASE_JSON_PROPERTIES,
     },
     required: ['change'],
     execute: async (args, context) =>
       executeCliJsonCommand<Record<string, unknown>>(
-        buildJsonToolArgs(['task', 'next', '--change', args.change], args.store),
+        buildJsonToolArgs(['task', 'next', '--change', args.change, ...(args.start ? ['--start'] : [])], args.store),
         {
           cwd: resolveToolCwd(context.defaultCwd, args.cwd),
           env: context.env,
@@ -339,7 +341,7 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
 
   defineOrgMutationTool({
     name: 'openspec_task_create',
-    description: 'Create a new native Org task in an OpenSpec change.',
+    description: 'Create a new Org task in an OpenSpec change.',
     schema: z
       .object({
         change: z.string().min(1),
@@ -348,27 +350,19 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
         description: z.string().optional(),
         criteria: z.string().optional(),
         dependsOn: z.array(z.string().min(1)).optional(),
-        group: z.string().min(1).optional(),
-        position: z.enum(['start', 'end']).optional(),
-        before: z.string().min(1).optional(),
-        after: z.string().min(1).optional(),
         ...MutationPreviewFieldsSchema,
       })
       .strict(),
     properties: {
-      id: { type: 'string', description: 'Unique TASK_ID for the new task.' },
+      id: { type: 'string', description: 'Next task position (e.g., 1 or 1.2).' },
       title: { type: 'string', description: 'Task title.' },
       description: { type: 'string', description: 'Task description body.' },
       criteria: { type: 'string', description: 'Acceptance criteria body.' },
       dependsOn: {
         type: 'array',
         items: { type: 'string' },
-        description: 'Dependency TASK_IDs.',
+        description: 'Dependency task selectors.',
       },
-      group: { type: 'string', description: 'Target group title or path (use "/" for top-level).' },
-      position: { type: 'string', enum: ['start', 'end'], description: 'Position within target group.' },
-      before: { type: 'string', description: 'Insert before an existing TASK_ID.' },
-      after: { type: 'string', description: 'Insert after an existing TASK_ID.' },
     },
     required: ['change', 'id', 'title'],
     toMutation: (args) => ({
@@ -378,16 +372,12 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
       ...(args.description !== undefined ? { description: args.description } : {}),
       ...(args.criteria !== undefined ? { criteria: args.criteria } : {}),
       ...(args.dependsOn !== undefined ? { dependsOn: args.dependsOn } : {}),
-      ...(args.group !== undefined ? { group: args.group } : {}),
-      ...(args.position !== undefined ? { position: args.position } : {}),
-      ...(args.before !== undefined ? { before: args.before } : {}),
-      ...(args.after !== undefined ? { after: args.after } : {}),
     }),
   }),
 
   defineOrgMutationTool({
     name: 'openspec_task_edit',
-    description: 'Edit an existing native Org task without overwriting recorded verification evidence.',
+    description: 'Edit an existing Org task without overwriting recorded verification evidence.',
     schema: z
       .object({
         change: z.string().min(1),
@@ -410,14 +400,14 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
       })
       .strict(),
     properties: {
-      taskId: { type: 'string', description: 'Target TASK_ID to edit.' },
+      taskId: { type: 'string', description: 'Target task selector to edit (prefer id:<org-id>).' },
       title: { type: 'string', description: 'Updated task title.' },
       description: { type: 'string', description: 'Updated task description body.' },
       criteria: { type: 'string', description: 'Updated acceptance criteria body.' },
       dependsOn: {
         type: 'array',
         items: { type: 'string' },
-        description: 'Updated dependency TASK_IDs (pass empty array to clear).',
+        description: 'Updated dependency task selectors (pass empty array to clear).',
       },
       custom: {
         type: 'array',
@@ -447,7 +437,7 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
 
   defineOrgMutationTool({
     name: 'openspec_task_remove',
-    description: 'Remove an eligible TODO native Org task.',
+    description: 'Remove an eligible TODO Org task.',
     schema: z
       .object({
         change: z.string().min(1),
@@ -456,7 +446,7 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
       })
       .strict(),
     properties: {
-      taskId: { type: 'string', description: 'Target TASK_ID to remove.' },
+      taskId: { type: 'string', description: 'Target task selector to remove (prefer id:<org-id>).' },
     },
     required: ['change', 'taskId'],
     toMutation: (args) => ({
@@ -467,7 +457,7 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
 
   defineOrgMutationTool({
     name: 'openspec_task_reorder',
-    description: 'Reorder selected native Org tasks within the same group.',
+    description: 'Reorder selected sibling Org tasks under the same parent.',
     schema: z
       .object({
         change: z.string().min(1),
@@ -480,7 +470,7 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
         type: 'array',
         items: { type: 'string' },
         minItems: 1,
-        description: 'Ordered TASK_IDs within the same group.',
+        description: 'Ordered sibling task selectors under the same parent.',
       },
     },
     required: ['change', 'taskIds'],
@@ -492,12 +482,11 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
 
   defineOrgMutationTool({
     name: 'openspec_task_move',
-    description: 'Move a native Org task subtree to another group or relative position.',
+    description: 'Move an Org task subtree to another position or anchor task.',
     schema: z
       .object({
         change: z.string().min(1),
         taskId: z.string().min(1),
-        group: z.string().min(1).optional(),
         position: z.enum(['start', 'end']).optional(),
         before: z.string().min(1).optional(),
         after: z.string().min(1).optional(),
@@ -505,17 +494,15 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
       })
       .strict(),
     properties: {
-      taskId: { type: 'string', description: 'Target TASK_ID to move.' },
-      group: { type: 'string', description: 'Target group title or path (use "/" for top-level).' },
-      position: { type: 'string', enum: ['start', 'end'], description: 'Position within target group.' },
-      before: { type: 'string', description: 'Move before an existing TASK_ID.' },
-      after: { type: 'string', description: 'Move after an existing TASK_ID.' },
+      taskId: { type: 'string', description: 'Target task selector to move.' },
+      position: { type: 'string', enum: ['start', 'end'], description: 'Top-level insertion position: start or end.' },
+      before: { type: 'string', description: 'Move before an existing task selector.' },
+      after: { type: 'string', description: 'Move after an existing task selector.' },
     },
     required: ['change', 'taskId'],
     toMutation: (args) => ({
       type: 'move',
       taskId: args.taskId,
-      ...(args.group !== undefined ? { group: args.group } : {}),
       ...(args.position !== undefined ? { position: args.position } : {}),
       ...(args.before !== undefined ? { before: args.before } : {}),
       ...(args.after !== undefined ? { after: args.after } : {}),
@@ -524,11 +511,13 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
 
   defineOrgMutationTool({
     name: 'openspec_task_split',
-    description: 'Split a TODO native Org task into two or more replacement tasks.',
+    description: 'Split a task into children or sibling replacements.',
     schema: z
       .object({
         change: z.string().min(1),
         taskId: z.string().min(1),
+        mode: z.enum(['children', 'siblings']),
+        redirects: z.array(z.object({ taskId: z.string().min(1), partIds: z.array(z.string().min(1)).min(1) }).strict()).optional(),
         parts: z
           .array(
             z
@@ -546,7 +535,9 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
       })
       .strict(),
     properties: {
-      taskId: { type: 'string', description: 'Target TODO TASK_ID to split.' },
+      taskId: { type: 'string', description: 'Task selector; prefer stable id:<org-id>.' },
+      mode: { type: 'string', enum: ['children', 'siblings'], description: 'Split strategy: children or siblings.' },
+      redirects: { type: 'array', items: { type: 'object', properties: { taskId: { type: 'string' }, partIds: { type: 'array', items: { type: 'string' } } }, required: ['taskId', 'partIds'], additionalProperties: false } },
       parts: {
         type: 'array',
         minItems: 2,
@@ -565,12 +556,35 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
         description: 'Replacement tasks (at least two).',
       },
     },
-    required: ['change', 'taskId', 'parts'],
+    required: ['change', 'taskId', 'mode', 'parts'],
     toMutation: (args) => ({
       type: 'split',
       taskId: args.taskId,
       parts: args.parts,
+      mode: args.mode,
+      redirects: args.redirects,
     }),
+  }),
+
+  defineOrgMutationTool({
+    name: 'openspec_task_start',
+    description: 'Start an Org task and return its implementation guidance.',
+    schema: z.object({ change: z.string().min(1), taskId: z.string().min(1), ...MutationPreviewFieldsSchema }).strict(),
+    properties: { taskId: { type: 'string', description: 'Task selector; prefer stable id:<org-id>.' } },
+    required: ['change', 'taskId'],
+    toMutation: (args) => ({ type: 'start', taskId: args.taskId }),
+  }),
+
+  defineOrgMutationTool({
+    name: 'openspec_task_cancel',
+    description: 'Cancel unfinished Org work without recording it as delivered.',
+    schema: z.object({ change: z.string().min(1), taskId: z.string().min(1), reason: z.string().min(1), ...MutationPreviewFieldsSchema }).strict(),
+    properties: {
+      taskId: { type: 'string', description: 'Task selector; prefer stable id:<org-id>.' },
+      reason: { type: 'string', description: 'Reason for cancelling the task.' },
+    },
+    required: ['change', 'taskId', 'reason'],
+    toMutation: (args) => ({ type: 'cancel', taskId: args.taskId, reason: args.reason }),
   }),
 
   defineOrgMutationTool({
@@ -588,7 +602,7 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
       })
       .strict(),
     properties: {
-      taskId: { type: 'string', description: 'Target TASK_ID.' },
+      taskId: { type: 'string', description: 'Target leaf task selector (prefer id:<org-id>).' },
       result: {
         type: 'string',
         enum: ['pass', 'fail', 'partial', 'blocked'],
@@ -620,7 +634,7 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
       })
       .strict(),
     properties: {
-      taskId: { type: 'string', description: 'Target TASK_ID to mark DONE.' },
+      taskId: { type: 'string', description: 'Target leaf task selector to mark DONE (prefer id:<org-id>).' },
     },
     required: ['change', 'taskId'],
     toMutation: (args) => ({
@@ -642,7 +656,7 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
       })
       .strict(),
     properties: {
-      taskId: { type: 'string', description: 'Target DONE TASK_ID to reopen.' },
+      taskId: { type: 'string', description: 'Target DONE leaf task selector to reopen (prefer id:<org-id>).' },
       reason: { type: 'string', description: 'Optional reason for reopening the task.' },
       recordedAt: { type: 'string', description: 'Optional ISO-8601 timestamp.' },
     },

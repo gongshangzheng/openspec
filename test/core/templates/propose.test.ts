@@ -421,10 +421,15 @@ describe('propose schema selection', () => {
       expect(statusStep, `${label} is missing status lookup`).toBeGreaterThan(createStep);
 
       const createSection = body.slice(createStep, statusStep);
-      expect(createSection, label).toMatch(/^\s*openspec new change "<name>"\s*$/m);
+      expect(createSection, label).toMatch(/^\s*openspec new change "<name>" --json\s*$/m);
       expect(createSection, label).toMatch(
-        /^\s*openspec new change "<name>" --schema "<schema-name>"\s*$/m
+        /^\s*openspec new change "<name>" --schema "<schema-name>" --json\s*$/m
       );
+      expect(createSection, label).toContain('apply the returned `context`, when present');
+      expect(createSection, label).toContain('before drafting any artifact');
+      expect(createSection, label).toContain('unless the user explicitly requests another language');
+      expect(createSection, label).toContain('template examples do not set the writing language');
+      expect(createSection, label).toContain('do not copy it into artifacts');
       expect(createSection, label).toContain(
         'If a registered store is selected, append `--store "<store-id>"` to that command and each later OpenSpec command shown below that accepts `--store`'
       );

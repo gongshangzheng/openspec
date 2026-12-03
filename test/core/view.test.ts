@@ -386,4 +386,31 @@ describe('ViewCommand', () => {
     expect(barStart(longName)).toBeGreaterThan(barStart('short-change'));
     expect(activeLines.find(l => l.includes(longName))).toContain(longName);
   });
+
+  it('isolates an invalid Org tasks.org change under Invalid Changes without aborting valid Org changes', async () => {
+    const changesDir = path.join(tempDir, 'openspec', 'changes');
+    const validDir = path.join(changesDir, 'valid-org');
+    const brokenDir = path.join(changesDir, 'broken-org');
+    await fs.mkdir(validDir, { recursive: true });
+    await fs.mkdir(brokenDir, { recursive: true });
+
+    await fs.writeFile(path.join(validDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    await fs.writeFile(
+      path.join(validDir, 'tasks.org'),
+      '#+OPENSPEC_TASK_MODEL: leaf-v1\n* TODO First\n:PROPERTIES:\n:ID: 1.1\n:END:\n'
+    );
+
+    await fs.writeFile(path.join(brokenDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    await fs.writeFile(path.join(brokenDir, 'tasks.org'), '* TODO Missing task model\n');
+
+    await new ViewCommand().execute(tempDir);
+
+    const output = logOutput.map(stripAnsi).join('\n');
+    expect(output).toContain('Invalid Changes: 1');
+    expect(output).toContain('Invalid Changes');
+    expect(output).toContain('✗ broken-org:');
+    expect(output).toContain(path.join('broken-org', 'tasks.org'));
+    expect(output).toContain('missing #+OPENSPEC_TASK_MODEL: leaf-v1 declaration');
+    expect(output).toContain('◉ valid-org');
+  });
 });

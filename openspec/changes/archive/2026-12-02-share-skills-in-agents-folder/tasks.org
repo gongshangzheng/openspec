@@ -1,0 +1,480 @@
+#+TITLE: Tasks
+#+STARTUP: num
+
+# 此清单从 tasks.md 迁移。原已勾选任务保留为 DONE；LEGACY_CHECKBOX 记录旧状态，不是验收证据。
+
+* 1. Paths and links
+
+** DONE Resolve every project-skill tool to ~.agents/skills~; add the linked-tool set and link paths
+:PROPERTIES:
+:TASK_ID: 1.1
+:LEGACY_CHECKBOX: [x]
+:END:
+*** 描述
+Resolve every project-skill tool to ~.agents/skills~; add the linked-tool set and link paths
+
+*** 验收标准
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Resolve every project-skill tool to ~.agents/skills~; add the linked-tool set and link paths
+*** Evidence
+**** [PASS] 2026-12-02T04:45:16.501Z 复核当前实现与验收行为
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 13b5ce40764b7fd52312e3b1c85b2f753f8abb709036bbef7ef138606368c65f
+:RECORDED_AT: 2026-12-02T04:45:16.501Z
+:END:
+test/core/shared/skill-paths.test.ts 验证项目工具解析到共享 .agents/skills；隔离目录真实 init --scope project --tools claude,cursor,openclaw 后 Claude/OpenClaw 各链接到共享文件，Cursor 使用共享目录。
+
+** DONE Link primitive: relative symlink, copy fallback, through the update write seam and dry-run plan
+:PROPERTIES:
+:TASK_ID: 1.2
+:LEGACY_CHECKBOX: [x]
+:END:
+*** 描述
+Link primitive: relative symlink, copy fallback, through the update write seam and dry-run plan
+
+*** 验收标准
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Link primitive: relative symlink, copy fallback, through the update write seam and dry-run plan
+*** Evidence
+**** [PASS] 2026-12-02T04:45:16.609Z 复核当前实现与验收行为
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 44fe3a3e3dcec6cdb64fa764655c16aabf28a2c8ce141857a5a7107e1ff53bce
+:RECORDED_AT: 2026-12-02T04:45:16.609Z
+:END:
+test/core/skills-2-0-hardening.test.ts 验证相对链接、不能创建链接时的拷贝及更新后保留拷贝；test/core/update-dry-run.test.ts 验证链接/拷贝变更预演无写入。现行 Windows 安装主动使用可提交的拷贝，见后续 4ff226bb。
+
+* 2. Tool list
+
+** DONE Marker holds a list of tools; still read the one-id format
+:PROPERTIES:
+:TASK_ID: 2.1
+:LEGACY_CHECKBOX: [x]
+:END:
+*** 描述
+Marker holds a list of tools; still read the one-id format
+
+*** 验收标准
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Marker holds a list of tools; still read the one-id format
+*** Evidence
+**** [PASS] 2026-12-02T04:45:16.721Z 复核当前实现与验收行为
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 7082e0eb96117df5b71c412d48e5c32288c1a07e7718a31bc2ac809dfd2daad1
+:RECORDED_AT: 2026-12-02T04:45:16.721Z
+:END:
+test/core/shared-skill-target.test.ts 验证排序列表写入、读取多个工具以及旧版单 ID；真实 init 的 marker 同时列出 claude、cursor、openclaw。
+
+** DONE Detection, status and drift use the list, links, commands and old copies
+:PROPERTIES:
+:TASK_ID: 2.2
+:LEGACY_CHECKBOX: [x]
+:END:
+*** 描述
+Detection, status and drift use the list, links, commands and old copies
+
+*** 验收标准
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Detection, status and drift use the list, links, commands and old copies
+*** Evidence
+**** [PASS] 2026-12-02T04:45:16.828Z 复核当前实现与验收行为
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 8a4a8117484d88141de617925978a460b964743930dc2c46cdf8385791acbedf
+:RECORDED_AT: 2026-12-02T04:45:16.828Z
+:END:
+test/core/shared-skill-target.test.ts、test/core/profile-sync-drift.test.ts 与 test/core/update.test.ts 验证 marker、链接、旧目录和仅命令安装对检测及 drift 的作用，删除自有工具目录后不复活该工具。
+
+* 3. Generation
+
+** DONE init, update and the legacy upgrade write one neutral copy with the union of workflows, then links
+:PROPERTIES:
+:TASK_ID: 3.1
+:LEGACY_CHECKBOX: [x]
+:END:
+*** 描述
+init, update and the legacy upgrade write one neutral copy with the union of workflows, then links
+
+*** 验收标准
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+init, update and the legacy upgrade write one neutral copy with the union of workflows, then links
+*** Evidence
+**** [PASS] 2026-12-02T04:45:16.941Z 复核当前实现与验收行为
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 360ffaa98937cee2bf34b8848857d0ac6f34920062b00a6f34250dd287d0c37d
+:RECORDED_AT: 2026-12-02T04:45:16.941Z
+:END:
+test/core/init.test.ts、test/core/update.test.ts 和发布版升级矩阵验证共享技能不按工具重复生成、旧布局迁移及需要时链接；真实 Claude/Cursor 多工具安装只有一份共享技能正文。 发布版升级矩阵：Windows https://github.com/gongshangzheng/openspec/actions/runs/46805649222/job/143202939649；Linux https://github.com/gongshangzheng/openspec/actions/runs/46805649222/job/143202939668。
+
+** DONE Remove the owner arbitration and the Codex dual wording
+:PROPERTIES:
+:TASK_ID: 3.2
+:LEGACY_CHECKBOX: [x]
+:END:
+*** 描述
+Remove the owner arbitration and the Codex dual wording
+
+*** 验收标准
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Remove the owner arbitration and the Codex dual wording
+*** Evidence
+**** [PASS] 2026-12-02T04:45:17.048Z 复核当前实现与验收行为
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 7eb6462035c4f69f1815c0935c1638c29698dedd670b0a202b410ddd625ca6e8
+:RECORDED_AT: 2026-12-02T04:45:17.048Z
+:END:
+test/core/update.test.ts 的 listed Codex shared skill tree 用例和 test/core/templates/skillssh-parity.test.ts 验证共享措辞不绑定工具，test/core/shared-skill-target.test.ts 验证 marker 列表取代单 owner。
+
+* 4. Moving existing projects
+
+** DONE Skills-only former location for each tool's own folder; classify the link spot
+:PROPERTIES:
+:TASK_ID: 4.1
+:LEGACY_CHECKBOX: [x]
+:END:
+*** 描述
+Skills-only former location for each tool's own folder; classify the link spot
+
+*** 验收标准
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Skills-only former location for each tool's own folder; classify the link spot
+*** Evidence
+**** [PASS] 2026-12-02T04:45:17.154Z 复核当前实现与验收行为
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: d4940696df7365ecb1d120a512879c5e11f67d88bba807e745cf06d3024848b7
+:RECORDED_AT: 2026-12-02T04:45:17.154Z
+:END:
+test/core/update.test.ts 的 legacy Codex/Kimi 迁移、test/core/skills-2-0-hardening.test.ts 的链接位置分类、旧文本副本刷新和用户编辑保留用例均通过。
+
+** DONE Released-output sweep knows the new current paths and leaves old skill folders to the move
+:PROPERTIES:
+:TASK_ID: 4.2
+:LEGACY_CHECKBOX: [x]
+:END:
+*** 描述
+Released-output sweep knows the new current paths and leaves old skill folders to the move
+
+*** 验收标准
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Released-output sweep knows the new current paths and leaves old skill folders to the move
+*** Evidence
+**** [PASS] 2026-12-02T04:45:17.269Z 复核当前实现与验收行为
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 673c01c87898249548278f7eecf34ccb7c541410ebc83a0d341f99969d769e77
+:RECORDED_AT: 2026-12-02T04:45:17.269Z
+:END:
+test/core/released-output-sweep.test.ts 明确测试 leaves former-root skills to the root migration、当前生成路径、已有替代物才能清理和用户文件保留。
+
+* 5. Proof and docs
+
+** DONE Upgrade test from every release lands on the new layout
+:PROPERTIES:
+:TASK_ID: 5.1
+:LEGACY_CHECKBOX: [x]
+:END:
+*** 描述
+Upgrade test from every release lands on the new layout
+
+*** 验收标准
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Upgrade test from every release lands on the new layout
+*** Evidence
+**** [PASS] 2026-12-02T04:45:17.378Z 复核当前实现与验收行为
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 9857d10683fed36c0cdd177c42f0f152cf4a96df75de405c5c026a0a9f1896e4
+:RECORDED_AT: 2026-12-02T04:45:17.378Z
+:END:
+发布版升级矩阵 test/cli-e2e/upgrade-from-releases.test.ts 的历史版本清单与 d97d7e2d 一致；Windows/Linux 各 19 项通过。逐版测试验证一次 update 进入共享布局、无旧路径残留以及第二次 update 无改动。 发布版升级矩阵：Windows https://github.com/gongshangzheng/openspec/actions/runs/46805649222/job/143202939649；Linux https://github.com/gongshangzheng/openspec/actions/runs/46805649222/job/143202939668。
+
+** DONE docs-lab: supported tools, setup, linking guide
+:PROPERTIES:
+:TASK_ID: 5.2
+:LEGACY_CHECKBOX: [x]
+:END:
+*** 描述
+docs-lab: supported tools, setup, linking guide
+
+*** 验收标准
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+docs-lab: supported tools, setup, linking guide
+*** Evidence
+**** [PASS] 2026-12-02T04:45:17.484Z 复核当前实现与验收行为
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 8f335689ce2a2e43ad0eac0704c2f6f59147c2ecab7129f2c4761f83fa50af59
+:RECORDED_AT: 2026-12-02T04:45:17.484Z
+:END:
+核对 docs-lab/reference/supported-tools.md 的 Where skills go 和 Link another tool、docs-lab/start/setup.md 的共享安装及 Windows 拷贝说明、docs-lab/help/upgrade-to-2.md 的链接与升级说明。
+
+* 6. Skills only (2.0)
+
+** DONE One switch in ~command-surface.ts~: no command files for any tool or delivery; reconcile removes generated ones, keeps edited ones
+:PROPERTIES:
+:TASK_ID: 6.1
+:LEGACY_CHECKBOX: [x]
+:END:
+*** 描述
+One switch in ~command-surface.ts~: no command files for any tool or delivery; reconcile removes generated ones, keeps edited ones
+
+*** 验收标准
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+One switch in ~command-surface.ts~: no command files for any tool or delivery; reconcile removes generated ones, keeps edited ones
+*** Evidence
+**** [PASS] 2026-12-02T04:45:17.589Z 复核当前实现与验收行为
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 9e63e88877e3c046b757a236a6bf4756855b510643a08db69000e271d9545630
+:RECORDED_AT: 2026-12-02T04:45:17.589Z
+:END:
+test/core/init.test.ts 验证即使 delivery=commands 也仅安装技能，test/core/update-dry-run.test.ts 验证任意 delivery 的历史命令清理，test/core/update.test.ts 验证编辑过的命令保留；src/core/command-surface.ts 的 adapter 仍用于检测清理而非生成。
+
+** DONE Skills name workflows as skills only; commands-only 1.x installs need an update; prune emptied folders
+:PROPERTIES:
+:TASK_ID: 6.2
+:LEGACY_CHECKBOX: [x]
+:END:
+*** 描述
+Skills name workflows as skills only; commands-only 1.x installs need an update; prune emptied folders
+
+*** 验收标准
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Skills name workflows as skills only; commands-only 1.x installs need an update; prune emptied folders
+*** Evidence
+**** [PASS] 2026-12-02T04:45:17.697Z 复核当前实现与验收行为
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 440cd0a74b131f14fe4456c2de698249dbe75bb5f6031681f923bf22484c4957
+:RECORDED_AT: 2026-12-02T04:45:17.697Z
+:END:
+test/core/update.test.ts 的 commands-only Claude、AtomCode、OpenCode 和获取技能后清除旧命令用例通过；test/core/released-output-sweep.test.ts 验证只剪除清理后变空的目录。
+
+** DONE Retire ~delivery~: config set note, default ~skills~, picker without delivery; drop the 1.x notice
+:PROPERTIES:
+:TASK_ID: 6.3
+:LEGACY_CHECKBOX: [x]
+:END:
+*** 描述
+Retire ~delivery~: config set note, default ~skills~, picker without delivery; drop the 1.x notice
+
+*** 验收标准
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Retire ~delivery~: config set note, default ~skills~, picker without delivery; drop the 1.x notice
+*** Evidence
+**** [PASS] 2026-12-02T04:45:17.801Z 复核当前实现与验收行为
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: fa7d4136d6392a8927cbeceb5d2f93d6c41102c6fadabfbf705feca6ca5117eb
+:RECORDED_AT: 2026-12-02T04:45:17.801Z
+:END:
+test/commands/config.test.ts 与 test/core/skills-2-0-hardening.test.ts 验证 delivery 仍可读写但保存不凭空新增，config-schema.ts 默认 skills，config profile 仅选择工作流；docs-lab/customize/profiles.md 与之相符。
+
+** DONE Tests converted; upgrade matrix and edit-safety runs across every release
+:PROPERTIES:
+:TASK_ID: 6.4
+:LEGACY_CHECKBOX: [x]
+:END:
+*** 描述
+Tests converted; upgrade matrix and edit-safety runs across every release
+
+*** 验收标准
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Tests converted; upgrade matrix and edit-safety runs across every release
+*** Evidence
+**** [PASS] 2026-12-02T04:45:17.908Z 复核当前实现与验收行为
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 097679eb6740962ce55d47dfc271cf72e04d2b553f0358d89f932b21150f4d8a
+:RECORDED_AT: 2026-12-02T04:45:17.908Z
+:END:
+干净工作树复跑 init、update、dry-run、skills-2-0-hardening 等套件；Windows/Linux 各 19 项升级矩阵通过，包含每个历史夹具的布局及编辑文件、链接安全检查。 发布版升级矩阵：Windows https://github.com/gongshangzheng/openspec/actions/runs/46805649222/job/143202939649；Linux https://github.com/gongshangzheng/openspec/actions/runs/46805649222/job/143202939668。
+
+** DONE Docs: upgrade guide, supported tools, setup, profiles, CLI, config.json, README, install.md
+:PROPERTIES:
+:TASK_ID: 6.5
+:LEGACY_CHECKBOX: [x]
+:END:
+*** 描述
+Docs: upgrade guide, supported tools, setup, profiles, CLI, config.json, README, install.md
+
+*** 验收标准
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Docs: upgrade guide, supported tools, setup, profiles, CLI, config.json, README, install.md
+*** Evidence
+**** [PASS] 2026-12-02T04:45:18.012Z 复核当前实现与验收行为
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 1477fcb438d182dff78c91f95f745ccc345e39bc9e66caf38abe2cad2f0f4998
+:RECORDED_AT: 2026-12-02T04:45:18.012Z
+:END:
+核对 docs-lab/help/upgrade-to-2.md、reference/supported-tools.md、start/setup.md、customize/profiles.md、reference/cli.md、reference/configuration/config-json.md、README.md 和 install.md；均指向技能、配置或迁移流程，说明旧命令/旧 delivery 的兼容处理。
+
+* 7. Retire Amazon Q and delete dead code
+
+** DONE Delete the code that wrote command files (behavior unchanged: same tests, matrix and release tests)
+:PROPERTIES:
+:TASK_ID: 7.1
+:LEGACY_CHECKBOX: [x]
+:END:
+*** 描述
+Delete the code that wrote command files (behavior unchanged: same tests, matrix and release tests)
+
+*** 验收标准
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Delete the code that wrote command files (behavior unchanged: same tests, matrix and release tests)
+*** Evidence
+**** [PASS] 2026-12-02T04:45:18.122Z 复核当前实现与验收行为
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: f380b2843174f68437f188e19cbf84727a61dc0f109635fdc5c0d6644b744aaf
+:RECORDED_AT: 2026-12-02T04:45:18.122Z
+:END:
+init/update 的命令路径现调用 reconcileCommandFiles；共享生成不写命令。test/core/init.test.ts、test/core/update.test.ts 和 Windows/Linux 发布版回归矩阵复核行为。 发布版升级矩阵：Windows https://github.com/gongshangzheng/openspec/actions/runs/46805649222/job/143202939649；Linux https://github.com/gongshangzheng/openspec/actions/runs/46805649222/job/143202939668。
+
+** DONE Retire Amazon Q: not offered, ~--tools amazon-q~ names Kiro, update/init remove its generated files and keep edited ones
+:PROPERTIES:
+:TASK_ID: 7.2
+:LEGACY_CHECKBOX: [x]
+:END:
+*** 描述
+Retire Amazon Q: not offered, ~--tools amazon-q~ names Kiro, update/init remove its generated files and keep edited ones
+
+*** 验收标准
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Retire Amazon Q: not offered, ~--tools amazon-q~ names Kiro, update/init remove its generated files and keep edited ones
+*** Evidence
+**** [PASS] 2026-12-02T04:45:18.230Z 复核当前实现与验收行为
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: ecc3c01eae647030cb523192f1fe5143800b6d29142844f3ad590619b0df5f69
+:RECORDED_AT: 2026-12-02T04:45:18.230Z
+:END:
+test/core/retired-tools.test.ts、test/core/init.test.ts 及 test/core/update.test.ts 验证 Amazon Q 不被选择、--tools amazon-q 指向 Kiro、已生成内容被清理而编辑内容和其他文件保留。
+
+* 8. Harden against user setups
+
+** DONE Links the user made (a tool folder linked to ~.agents/skills~, or a shared skill linked elsewhere) are never written or deleted through
+:PROPERTIES:
+:TASK_ID: 8.1
+:LEGACY_CHECKBOX: [x]
+:END:
+*** 描述
+Links the user made (a tool folder linked to ~.agents/skills~, or a shared skill linked elsewhere) are never written or deleted through
+
+*** 验收标准
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Links the user made (a tool folder linked to ~.agents/skills~, or a shared skill linked elsewhere) are never written or deleted through
+*** Evidence
+**** [PASS] 2026-12-02T04:45:18.336Z 复核当前实现与验收行为
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 695016bb5eaa4f2b858388ad0aec198e3ca974f4292eb24fd44b26e66e409a19
+:RECORDED_AT: 2026-12-02T04:45:18.336Z
+:END:
+test/core/skills-2-0-hardening.test.ts 验证工具目录链接到 .agents/skills、共享技能链接到外部均不会被写穿；发布版矩阵检查外部链接目标不被清理。 发布版升级矩阵：Windows https://github.com/gongshangzheng/openspec/actions/runs/46805649222/job/143202939649；Linux https://github.com/gongshangzheng/openspec/actions/runs/46805649222/job/143202939668。
+
+** DONE Links checked out as text files, and a missing ~.agents/~, are recognized and repaired
+:PROPERTIES:
+:TASK_ID: 8.2
+:LEGACY_CHECKBOX: [x]
+:END:
+*** 描述
+Links checked out as text files, and a missing ~.agents/~, are recognized and repaired
+
+*** 验收标准
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Links checked out as text files, and a missing ~.agents/~, are recognized and repaired
+*** Evidence
+**** [PASS] 2026-12-02T04:45:18.441Z 复核当前实现与验收行为
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: a047ab125c164b7c6bf37a0d396c96d59d9333c506b87522be2a344a8ae4f139
+:RECORDED_AT: 2026-12-02T04:45:18.441Z
+:END:
+test/core/skills-2-0-hardening.test.ts 验证 Git 检出成普通文本的链接可修复、共享 .agents 缺失而链接还在时重建共享内容。
+
+** DONE Kept skills: an edited skill the profile drops, a pre-existing ~openspec-*~ skill; update settles when every skill is the user's
+:PROPERTIES:
+:TASK_ID: 8.3
+:LEGACY_CHECKBOX: [x]
+:END:
+*** 描述
+Kept skills: an edited skill the profile drops, a pre-existing ~openspec-*~ skill; update settles when every skill is the user's
+
+*** 验收标准
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Kept skills: an edited skill the profile drops, a pre-existing ~openspec-*~ skill; update settles when every skill is the user's
+*** Evidence
+**** [PASS] 2026-12-02T04:45:18.550Z 复核当前实现与验收行为
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 05a0c55fe4ab731386c971649ef126560316814ae9cc64ada40006dfc4666448
+:RECORDED_AT: 2026-12-02T04:45:18.550Z
+:END:
+test/core/skills-2-0-hardening.test.ts 的 dropped edited skill 与 every skill the profile wants is the user’s own 用例验证保留用户内容、再次更新不持续报 drift。
+
+** DONE Only released text counts as OpenSpec's: unlisted shared folders, global Codex prompts, OS junk ignored beside copies
+:PROPERTIES:
+:TASK_ID: 8.4
+:LEGACY_CHECKBOX: [x]
+:END:
+*** 描述
+Only released text counts as OpenSpec's: unlisted shared folders, global Codex prompts, OS junk ignored beside copies
+
+*** 验收标准
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Only released text counts as OpenSpec's: unlisted shared folders, global Codex prompts, OS junk ignored beside copies
+*** Evidence
+**** [PASS] 2026-12-02T04:45:18.655Z 复核当前实现与验收行为
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 54188345adcb364756153c7e1e1366edfee15715726a2982f52805b0796a1fb3
+:RECORDED_AT: 2026-12-02T04:45:18.655Z
+:END:
+test/core/shared-skill-target.test.ts 甄别格式化前的已发布技能与用户文件；test/core/skills-2-0-hardening.test.ts 验证编辑过的 Codex prompt 保留及忽略 OS 文件；test/core/released-output-sweep.test.ts 验证仅移除识别的工具产物。另有自有 skills/ 发布目录与 OpenClaw 安装路径重名，本条证据不覆盖该源码仓库误识别。
+
+** DONE Profile migration records ~core~ for the core set and no delivery
+:PROPERTIES:
+:TASK_ID: 8.5
+:LEGACY_CHECKBOX: [x]
+:END:
+*** 描述
+Profile migration records ~core~ for the core set and no delivery
+
+*** 验收标准
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Profile migration records ~core~ for the core set and no delivery
+*** Evidence
+**** [PASS] 2026-12-02T04:45:18.760Z 复核当前实现与验收行为
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: a26ed568f0c3eae35411dd5b22123f72a737e4f78f4f58dc3537c040077174ae
+:RECORDED_AT: 2026-12-02T04:45:18.760Z
+:END:
+test/core/skills-2-0-hardening.test.ts 的 exactly the core workflows 用例验证记录 core、不写 delivery；test/core/migration.test.ts 验证 commands-only 与混合安装迁移。
+
+** DONE 2.0 wording: welcome screen, init summary, getting-started hints, dry run, ~config list~, skill templates
+:PROPERTIES:
+:TASK_ID: 8.6
+:LEGACY_CHECKBOX: [x]
+:END:
+*** 描述
+2.0 wording: welcome screen, init summary, getting-started hints, dry run, ~config list~, skill templates
+
+*** 验收标准
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+2.0 wording: welcome screen, init summary, getting-started hints, dry run, ~config list~, skill templates
+*** Evidence
+**** [PASS] 2026-12-02T04:45:18.868Z 复核当前实现与验收行为
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 4364c3eea7a287260fa2d718ecc64e5bfcbe8a453fc7d4d6f9cc2bfa895e9f43
+:RECORDED_AT: 2026-12-02T04:45:18.868Z
+:END:
+真实隔离 CLI init 输出 Created、共享技能数量/位置、/openspec-propose 提示；test/core/init.test.ts、test/core/update-dry-run.test.ts、test/commands/config.test.ts 与技能快照验证 2.0 文案及忽略旧 delivery。

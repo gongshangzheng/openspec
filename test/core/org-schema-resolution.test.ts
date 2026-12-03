@@ -108,14 +108,20 @@ describe('org schema resolution and forked schema generalization', () => {
     await fs.writeFile(
       path.join(changeDir, 'tasks.org'),
       [
-        '* Work',
+        '#+TITLE: Tasks',
+        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TODO: TODO DOING | DONE CANCELLED',
+        '',
+        '* TODO Work',
+        ':PROPERTIES:',
+        ':ID: grp-1',
+        ':END:',
         '** TODO Verify forked workflow',
         ':PROPERTIES:',
-        ':TASK_ID: 1.1',
+        ':ID: leaf-1',
         ':END:',
-        '*** 描述',
         'Check forked schema.',
-        '*** 验收标准',
+        '*** Acceptance Criteria',
         'Forked workflow passes.',
         '',
       ].join('\n'),
@@ -134,15 +140,18 @@ describe('org schema resolution and forked schema generalization', () => {
     expect(applyInstructions.progress).toEqual({ total: 1, complete: 0, remaining: 1 });
 
     expect(
+      (await runCLI(['task', 'start', 'id:leaf-1', '--change', 'forked-change'], { cwd })).exitCode
+    ).toBe(0);
+    expect(
       (
         await runCLI(
-          ['task', 'evidence', '1.1', '--change', 'forked-change', '--result', 'pass', '--body', 'ok'],
+          ['task', 'evidence', 'id:leaf-1', '--change', 'forked-change', '--result', 'pass', '--body', 'ok'],
           { cwd }
         )
       ).exitCode
     ).toBe(0);
     expect(
-      (await runCLI(['task', 'done', '1.1', '--change', 'forked-change'], { cwd })).exitCode
+      (await runCLI(['task', 'done', 'id:leaf-1', '--change', 'forked-change'], { cwd })).exitCode
     ).toBe(0);
     expect(
       (await runCLI(['task', 'ready', '--change', 'forked-change'], { cwd })).exitCode

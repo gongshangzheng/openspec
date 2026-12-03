@@ -3,6 +3,7 @@ import { promises as fs } from 'fs';
 import path from 'path';
 import os from 'os';
 import { ListCommand } from '../../src/core/list.js';
+import { computeCriteriaSha256 } from '../../src/core/org-task-evidence.js';
 import { runCLI } from '../helpers/run-cli.js';
 
 describe('ListCommand', () => {
@@ -39,7 +40,27 @@ describe('ListCommand', () => {
       await fs.writeFile(path.join(dir, '.openspec.yaml'), `schema: ${name.startsWith('org-') ? 'spec-driven-org' : 'spec-driven'}\n`);
       await fs.writeFile(path.join(dir, 'tasks.md'), '- [x] Markdown task\n');
     }
-    const orgText = '* DONE First\n:PROPERTIES:\n:TASK_ID: 1.1\n:END:\n* TODO Second\n:PROPERTIES:\n:TASK_ID: 1.2\n:END:\n';
+    const orgText = [
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '* DONE First',
+      ':PROPERTIES:',
+      ':ID: 1.1',
+      ':END:',
+      '** Acceptance Criteria',
+      'Done',
+      '** Evidence',
+      '*** [PASS] 2026-12-03T00:00:00.000Z Verified',
+      ':PROPERTIES:',
+      ':RESULT: pass',
+      `:CRITERIA_SHA256: ${computeCriteriaSha256('Done')}`,
+      ':RECORDED_AT: 2026-12-03T00:00:00.000Z',
+      ':END:',
+      '* TODO Second',
+      ':PROPERTIES:',
+      ':ID: 1.2',
+      ':END:',
+    ].join('\n');
     for (const name of ['org-change', 'markdown-change']) {
       await fs.writeFile(path.join(changes, name, 'tasks.org'), orgText);
     }
@@ -686,6 +707,100 @@ Regular text that should be ignored
       expect(JSON.parse(result.stdout).changes.map((change: { name: string }) => change.name)).toEqual([
         'cli-change',
       ]);
+    }, 60_000);
+  });
+
+  describe('per-change Org task parse isolation', () => {
+    it('keeps list working when one Org change has a legacy/invalid tasks.org while single-change commands fail', async () => {
+      const changesDir = path.join(tempDir, 'openspec', 'changes');
+      const validDir = path.join(changesDir, 'alpha-valid-leaf');
+      const legacyDir = path.join(changesDir, 'beta-legacy-org');
+      await fs.mkdir(validDir, { recursive: true });
+      await fs.mkdir(legacyDir, { recursive: true });
+
+      await fs.writeFile(path.join(validDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+      await fs.writeFile(
+        path.join(validDir, 'tasks.org'),
+        [
+          '#+OPENSPEC_TASK_MODEL: leaf-v1',
+          '#+TODO: TODO DOING | DONE CANCELLED',
+          '* DONE Verified Task',
+          ':PROPERTIES:',
+          ':ID: 1.1',
+          ':END:',
+          '** Acceptance Criteria',
+          'Done',
+          '** Evidence',
+          '*** [PASS] 2026-12-03T00:00:00.000Z Verified',
+          ':PROPERTIES:',
+          ':RESULT: pass',
+          `:CRITERIA_SHA256: ${computeCriteriaSha256('Done')}`,
+          ':RECORDED_AT: 2026-12-03T00:00:00.000Z',
+          ':END:',
+          '* TODO Remaining Task',
+          ':PROPERTIES:',
+          ':ID: 1.2',
+          ':END:',
+        ].join('\n')
+      );
+
+      await fs.writeFile(path.join(legacyDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+      await fs.writeFile(
+        path.join(legacyDir, 'tasks.org'),
+        '* TODO Old format without task model directive\n'
+      );
+
+      const listJson = await runCLI(['list', '--json', '--sort', 'name'], { cwd: tempDir });
+      expect(listJson.exitCode, listJson.stdout + listJson.stderr).toBe(0);
+      const parsed = JSON.parse(listJson.stdout);
+      expect(parsed.changes).toMatchObject([
+        { name: 'alpha-valid-leaf', completedTasks: 1, totalTasks: 2, status: 'in-progress' },
+        {
+          name: 'beta-legacy-org',
+          completedTasks: 0,
+          totalTasks: 0,
+          status: 'invalid-tasks',
+          invalidTasks: {
+            path: expect.stringContaining(path.join('beta-legacy-org', 'tasks.org')),
+            message: expect.stringContaining('missing #+OPENSPEC_TASK_MODEL: leaf-v1 declaration'),
+          },
+        },
+      ]);
+      expect(parsed.warnings).toEqual([
+        {
+          code: 'invalid_tasks_file',
+          name: 'beta-legacy-org',
+          path: expect.stringContaining(path.join('beta-legacy-org', 'tasks.org')),
+          message: expect.stringContaining('missing #+OPENSPEC_TASK_MODEL: leaf-v1 declaration'),
+        },
+      ]);
+
+      const listText = await runCLI(['list', '--sort', 'name'], { cwd: tempDir });
+      expect(listText.exitCode, listText.stdout + listText.stderr).toBe(0);
+      expect(listText.stdout).toContain('alpha-valid-leaf');
+      expect(listText.stdout).toContain('1/2 tasks');
+      expect(listText.stdout).toContain('beta-legacy-org');
+      expect(listText.stdout).toContain('invalid tasks');
+      expect(listText.stdout).toContain('Warning: beta-legacy-org: invalid tasks file:');
+      expect(listText.stdout).toContain(path.join('beta-legacy-org', 'tasks.org'));
+      expect(listText.stdout).toContain('missing #+OPENSPEC_TASK_MODEL: leaf-v1 declaration');
+
+      const validTaskList = await runCLI(['task', 'list', '--change', 'alpha-valid-leaf', '--json'], {
+        cwd: tempDir,
+      });
+      expect(validTaskList.exitCode).toBe(0);
+
+      for (const args of [
+        ['task', 'list', '--change', 'beta-legacy-org'],
+        ['status', '--change', 'beta-legacy-org'],
+        ['archive', 'beta-legacy-org', '-y', '--json'],
+      ]) {
+        const res = await runCLI(args, { cwd: tempDir });
+        expect(res.exitCode, `${args.join(' ')} unexpectedly succeeded`).not.toBe(0);
+        const combined = res.stdout + res.stderr;
+        expect(combined).toContain(path.join('beta-legacy-org', 'tasks.org'));
+        expect(combined).toContain('missing #+OPENSPEC_TASK_MODEL: leaf-v1 declaration');
+      }
     }, 60_000);
   });
 });

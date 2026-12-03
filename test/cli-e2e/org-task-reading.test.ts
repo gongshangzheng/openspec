@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { computeCriteriaSha256 } from '../../src/core/org-task-evidence.js';
 import { runCLI } from '../helpers/run-cli.js';
 
 it('reads Org tasks from a nested working directory without changing the Markdown workflow', async () => {
@@ -21,21 +22,63 @@ it('reads Org tasks from a nested working directory without changing the Markdow
     const markdownTasks = path.join(markdown.path, 'tasks.md');
     await fs.writeFile(markdownTasks, '- [ ] Markdown task\n');
     const orgTasks = path.join(org.path, 'tasks.org');
-    const content = ['#+STARTUP: num', '* Deployment', '** DONE Setup', ':PROPERTIES:', ':TASK_ID: 1.1', ':END:',
-      '** TODO Validate', ':PROPERTIES:', ':TASK_ID: 3.2', ':DEPENDS_ON: 1.1', ':END:', 'Check ~state~.',
-      '*** 验收标准', 'The state is retained.', ''].join('\r\n');
+    const content = [
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '#+STARTUP: num',
+      '* TODO Deployment',
+      ':PROPERTIES:',
+      ':ID: deploy',
+      ':END:',
+      '** DONE Setup',
+      ':PROPERTIES:',
+      ':ID: setup',
+      ':END:',
+      '*** Acceptance Criteria',
+      'Done.',
+      '*** Evidence',
+      '**** [PASS] 2026-12-03T00:00:00.000Z Verified',
+      ':PROPERTIES:',
+      ':RESULT: pass',
+      `:CRITERIA_SHA256: ${computeCriteriaSha256('Done.')}`,
+      ':RECORDED_AT: 2026-12-03T00:00:00.000Z',
+      ':END:',
+      '** TODO Validate',
+      ':PROPERTIES:',
+      ':ID: validate',
+      ':DEPENDS_ON: setup',
+      ':END:',
+      'Check ~state~.',
+      '*** Acceptance Criteria',
+      'The state is retained.',
+      '',
+    ].join('\r\n');
     await fs.writeFile(orgTasks, content);
 
     const target = ['--change', 'org-change'];
     const summary = await run(['task', 'list', ...target]);
-    expect(summary.tasks.map(({ id, state }: { id: string; state: string }) => [id, state])).toEqual([['1.1', 'DONE'], ['3.2', 'TODO']]);
+    expect(summary.tasks.map(({ orgId, state }: { orgId: string; state: string }) => [orgId, state])).toEqual([
+      ['deploy', 'TODO'],
+      ['setup', 'DONE'],
+      ['validate', 'TODO'],
+    ]);
     const sourcePath = await fs.realpath(orgTasks);
-    expect((await run(['task', 'show', '3.2', ...target])).task).toMatchObject({ id: '3.2', sourcePath, line: 7,
-      description: 'Check ~state~.', criteria: 'The state is retained.' });
+    expect((await run(['task', 'show', 'id:validate', ...target])).task).toMatchObject({
+      orgId: 'validate',
+      position: '1.2',
+      sourcePath,
+      line: 21,
+      description: 'Check ~state~.',
+      criteria: 'The state is retained.',
+    });
     const next = (await run(['task', 'next', ...target])).next;
-    expect(next).toEqual({ state: 'ready', taskId: '3.2' });
-    expect(await run(['instructions', 'apply', ...target])).toMatchObject({ state: 'ready', next,
-      orgTaskPath: sourcePath, progress: { total: 2, complete: 1, remaining: 1 } });
+    expect(next).toMatchObject({ state: 'ready', position: '1.2', orgId: 'validate', taskId: '1.2' });
+    expect(await run(['instructions', 'apply', ...target])).toMatchObject({
+      state: 'ready',
+      next,
+      orgTaskPath: sourcePath,
+      progress: { total: 2, complete: 1, remaining: 1 },
+    });
 
     const changes = (await run(['list', '--sort', 'name'])).changes;
     expect(changes).toMatchObject([

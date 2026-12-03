@@ -1,0 +1,41 @@
+#+TITLE: Proposal: 升级 Worktree 配置收口、多远端配对与 Subagent 租约体系
+
+* Why
+当前 OpenSpec 的 worktree 生命周期、远端配对与多 Agent 协同能力在配置归属、状态存储与多远端协作上存在明显割裂，主要体现在以下几个方面：
+
+- 新建 worktree 的根目录和远端服务器登记状态仍沿用历史遗留路径（~~/.pi/agent/pi-worktree.json~ 与 ~~/.pi/agent/openspec-worktree/servers/~），未纳入 OpenSpec 自身的全局配置与数据目录体系，团队级策略也缺少统一的项目配置入口。
+- 单 worktree 实例配置落在工作目录根目录的 ~.worktree.json~（需依赖修改 ~info/exclude~ 防止误追踪），不仅会干扰工作树文件视图，也难以在无 ~openspec/~ 目录或使用外部 Store 的仓库中保持工作区纯净；同时缺少跨 worktree 共享的宿主无关 subagent 状态记录。
+- 远端服务器登记将一个 SSH 别名绑定到单个根路径，且单 worktree 只能 1 对 1 绑定一个远端目标（~remote~），无法支持同一任务同时配对多台算力机或同一服务器上的多个工作区根目录。
+- 多 Agent 观测仅覆盖本机 Herdr 与 macOS Orca，缺少面向所有宿主的并发写保护租约；此外还存在 Linux 本地清理能力缺失、GitHub Squash/Rebase 合并识别不足、Handoff 绑定 Pi/Orca 以及旧标识残留等体验短板。
+
+* What Changes
+本变更将一次性完成以下架构升级与体验优化，并采取**直接切换至新路径、不保留旧路径回退兼容**的策略（属于明确的破坏性升级）：
+
+- *OpenSpec 全局与项目配置收口*：在 OpenSpec 全局配置（~~/.config/openspec/config.json~）中增加 ~worktree.root~ 与按仓库覆盖的 ~worktree.repoRoots~，将已登记的 SSH 服务器基线迁入 OpenSpec 全局数据目录（~<getGlobalDataDir()>/worktree/servers/~）；在 ~openspec/config.yaml~ 中新增可选的 ~worktree~ 配置段（支持 ~branchPrefix~、~protectedBranches~、~paths~ 模板、~remotePresets~ 与 ~agents.singleWriter~）。移除所有 ~~/.pi/agent~ 与 ~pi-worktree.json~ 默认路径及 CLI ~--agent-dir~ 参数。
+- *统一迁入 ~.git/openspec/~ 存储*：本地 worktree 实例配置从 ~<worktree>/.worktree.json~ 迁至 ~<git-common-dir>/openspec/worktrees/<sha256(realpath(worktree))>.json~，不再改写 ~info/exclude~；远端 worktree 同步配置从 ~<remote-worktree>/.worktree.json~ 迁至 ~<remote-common-dir>/openspec/worktrees/<sha256(remoteWorktree)>.json~，确保本地与远端工作目录均保持完全干净；宿主无关的 subagent 租约文件统一存放在 ~<git-common-dir>/openspec/leases/<session-id>.json~。
+- *多根目录服务器登记与多远端配对*：重构服务器登记格式以支持同一 SSH 别名下授权多个远端根路径（~roots: string[]~）；将 Worktree 配置升级为 ~version: 2~，把单一 ~remote~ 替换为命名远端映射 ~remotes: Record<string, RemoteMachine>~ 与可选 ~defaultRemote~，支持逐远端配对检查、~--remote <name>~ 定向同步/运行/清理以及逐远端收尾处置。
+- *宿主无关 Subagent 租约与单 Writer 保护*：新增基于 ~.git/openspec/leases/~ 的租约生命周期（~acquire~ / ~heartbeat~ / ~release~ / ~list~ / ~prune~），通过 PID 存活与 TTL 校验识别有效会话；当 ~singleWriter~ 启用时阻止同一 worktree 出现多个活跃 ~write~ 租约（允许并发 ~read~）；将该租约作为独立来源接入联合 Agent 观测及 ~openspec_workspace~ 门禁。
+- *双层环境感知的 Subagent 分配提示*：基于当前会话环境变量区分终端编排层（Herdr Desktop ~HC_TERMINAL_ID~ / Legacy Herdr TUI ~HERDR_ENV=1~ 提示使用 Herdr；Orca ~ORCA_*~ 提示使用 Orca）与 Agent 宿主层（Antigravity ~ANTIGRAVITY_AGENT~ 提示模型常规委派使用 ~invoke_subagent~ 并隔离写工作区，仅在需要多角色共享消息板协同时向用户推荐使用 ~/swarm~ 而不自行调用 ~swarm~；未命中则回退通用 ~bundle~ 与 ~lease~），在 ~workspace~、~runtime agents~、~add~、~switch --handoff~ 与 ~lease acquire~ 写冲突时以文本与结构化 ~dispatchHint~ 输出。
+- *Antigravity CLI 裸 ~git worktree add~ 硬拦截与插件同步*：新增 ~openspec worktree guard-hook~ 命令（匹配 ~PreToolUse~ 下的 ~run_command~ 与 ~mcp_agy-fast_fast_run_checks~，命中裸 ~git worktree add~ 时返回 ~{"decision":"deny","reason":...}~ 引导改用 ~openspec_worktree_add~ / ~openspec worktree add~，其余命令返回 ~{}~ 安全透传且绝不返回 ~"allow"~），并由 ~mcpHostAdapter~ 在 ~.agents/plugins/openspec/~ 下同步受管 ~hooks.json~ 与 ~rules/AGENTS.md~。
+- *跨平台清理、GitHub 合并识别与协作链路优化*：在 Linux 上通过 ~/proc~ 补齐外部进程扫描以开放 ~local-removal~；在分支删除与 closeout 报告中增加补丁等价判定（识别 GitHub Squash/Rebase 合并）及只读 ~origin/<target>~ 漂移提示；为 ~worktree add~ 增加 ~--root~、~--change~ 与 ~--preset~ 选项；将 Handoff 拆分为宿主无关上下文包（~--format bundle~）与 Orca 启动适配器（~--format orca~）；清理 ~.pi-glla~ 与 ~tangwen-paired-cleanup-~ 等遗留命名。
+- *BREAKING*：不兼容旧路径与旧版本配置。不再回退读取 ~.worktree.json~、~~/.pi/agent/pi-worktree.json~ 或 ~~/.pi/agent/openspec-worktree/~，也不再支持 ~WorktreeConfig~ version 1 与 CLI ~--agent-dir~；已有用户需按新路径重新执行服务器登记与 worktree 配置。
+
+* Capabilities
+** New Capabilities
+# 无新增顶层能力目录，全部增量演进归入以下既有能力规格。
+
+** Modified Capabilities
+- ~global-config~
+- ~config-loading~
+- ~worktree-lifecycle~
+- ~worktree-remote-pairing~
+- ~worktree-orca-and-agents~
+- ~worktree-cli-and-host-integration~
+- ~mcp-host-adapter~
+- ~pi-host-adapter~
+
+* Impact
+- *核心配置与存储模块*：~src/core/global-config.ts~、~src/core/project-config.ts~、~src/core/worktree/local/config.ts~、~src/core/worktree/local/create.ts~、~src/core/worktree/local/provision.ts~、~src/core/worktree/local/remove.ts~、~src/core/worktree/local/checkout-removal.ts~、~src/core/worktree/platform-capability.ts~。
+- *远端协议、Helper 与 Closeout 模块*：~src/core/worktree/remote/server-trust.ts~、~src/core/worktree/remote/sync.ts~、~src/core/worktree/remote/bootstrap.ts~、~src/core/worktree/remote/pairing-check.ts~、~src/core/worktree/remote/evidence.ts~、~src/core/worktree/remote/helpers/*~、~src/core/worktree/closeout/*~。
+- *Agent 观测、租约与工作区门禁*：~src/core/worktree/orca/agents.ts~、~src/core/worktree/orca/dispatch-hint.ts~、~src/core/worktree/orca/orca-worktree-handoff.ts~、~src/core/worktree/workspace/workspace.ts~ 及新增的租约管理模块。
+- *CLI、补全与宿主适配层*：~src/cli/commands/worktree.ts~、~src/commands/worktree.ts~、~src/core/worktree/guard-hook.ts~、~src/core/completions/command-registry.ts~、~src/integrations/mcp/tools.ts~、~src/integrations/mcp/host-adapter.ts~、~src/integrations/pi/adapter.ts~，以及对应的 ~test/~ 单元测试与端到端测试。

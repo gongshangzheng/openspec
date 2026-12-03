@@ -164,56 +164,56 @@ describe('org-task-evidence', () => {
     const sha2 = computeCriteriaSha256('C2')!;
     const sha3 = computeCriteriaSha256('C3')!;
     const orgContent = [
-      '* Phase',
-      '** DONE Task 1 stale',
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '* DONE Task 1 stale',
       ':PROPERTIES:',
-      ':TASK_ID: 1.1',
+      ':ID: 1.1',
       ':END:',
-      '*** 验收标准',
+      '** Acceptance Criteria',
       'C1 updated',
-      '*** 验收结果',
-      '**** [PASS] 2026-11-29T09:00:00.000Z Old',
+      '** Evidence',
+      '*** [PASS] 2026-11-29T09:00:00.000Z Old',
       ':PROPERTIES:',
       ':RESULT: pass',
       `:CRITERIA_SHA256: ${sha1}`,
       ':END:',
       'old ok',
-      '** DONE Task 2 depends on 1.1',
+      '* DONE Task 2 depends on 1.1',
       ':PROPERTIES:',
-      ':TASK_ID: 1.2',
+      ':ID: 1.2',
       ':DEPENDS_ON: 1.1',
       ':END:',
-      '*** 验收标准',
+      '** Acceptance Criteria',
       'C2',
-      '*** 验收结果',
-      '**** [PASS] 2026-11-29T09:05:00.000Z Passed',
+      '** Evidence',
+      '*** [PASS] 2026-11-29T09:05:00.000Z Passed',
       ':PROPERTIES:',
       ':RESULT: pass',
       `:CRITERIA_SHA256: ${sha2}`,
       ':END:',
       'ok',
-      '** DONE Task 3 latest fail',
+      '* DONE Task 3 latest fail',
       ':PROPERTIES:',
-      ':TASK_ID: 1.3',
+      ':ID: 1.3',
       ':END:',
-      '*** Acceptance Criteria',
+      '** Acceptance Criteria',
       'C3',
-      '*** Evidence',
-      '**** [FAIL] 2026-11-29T09:06:00.000Z Failed',
+      '** Evidence',
+      '*** [FAIL] 2026-11-29T09:06:00.000Z Failed',
       ':PROPERTIES:',
       ':RESULT: fail',
       `:CRITERIA_SHA256: ${sha3}`,
       ':END:',
       'nope',
-      '** TODO Task 4 incomplete and no criteria',
+      '* TODO Task 4 incomplete and no criteria',
       ':PROPERTIES:',
-      ':TASK_ID: 1.4',
+      ':ID: 1.4',
       ':END:',
-      '** DONE Task 5 missing evidence',
+      '* DONE Task 5 missing evidence',
       ':PROPERTIES:',
-      ':TASK_ID: 1.5',
+      ':ID: 1.5',
       ':END:',
-      '*** 验收标准',
+      '** Acceptance Criteria',
       'C5',
     ].join('\n');
 
@@ -232,5 +232,296 @@ describe('org-task-evidence', () => {
       'missing_evidence',
     ]);
     expect(readiness.tasks.find((t) => t.taskId === '1.1')?.records[0].line).toBe(9);
+  });
+});
+
+describe('org-task-evidence (leaf-v1 execution readiness)', () => {
+  const leafHeader = [
+    '#+TITLE: Leaf Tasks',
+    '#+STARTUP: num',
+    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TODO: TODO DOING | DONE CANCELLED',
+    '',
+  ].join('\n');
+
+  function verifiedLeafLines(id: string, title: string, deps: string[] = []): string[] {
+    const sha = computeCriteriaSha256(`Criteria for ${id}`)!;
+    return [
+      `** DONE ${title}`,
+      ':PROPERTIES:',
+      `:ID: ${id}`,
+      ...(deps.length > 0 ? [`:DEPENDS_ON: ${deps.join(', ')}`] : []),
+      ':END:',
+      '*** Acceptance Criteria',
+      `Criteria for ${id}`,
+      '*** Evidence',
+      `**** [PASS] 2026-12-03T00:00:00.000Z Verified ${id}`,
+      ':PROPERTIES:',
+      ':RESULT: pass',
+      `:CRITERIA_SHA256: ${sha}`,
+      ':RECORDED_AT: 2026-12-03T00:00:00.000Z',
+      ':END:',
+      `Passed ${id}.`,
+    ];
+  }
+
+  it('ignores parent TODO heading and absence of parent criteria when all descendant leaves are verified DONE', () => {
+    const content = [
+      leafHeader,
+      '* TODO Parent Deliverable',
+      ':PROPERTIES:',
+      ':ID: parent-1',
+      ':END:',
+      ...verifiedLeafLines('leaf-1', 'Leaf One'),
+      ...verifiedLeafLines('leaf-2', 'Leaf Two'),
+      '* DONE Downstream Consumer',
+      ':PROPERTIES:',
+      ':ID: down-1',
+      ':DEPENDS_ON: parent-1',
+      ':END:',
+      '** Acceptance Criteria',
+      'Criteria for down-1',
+      '** Evidence',
+      '*** [PASS] 2026-12-03T00:05:00.000Z Downstream verified',
+      ':PROPERTIES:',
+      ':RESULT: pass',
+      `:CRITERIA_SHA256: ${computeCriteriaSha256('Criteria for down-1')}`,
+      ':RECORDED_AT: 2026-12-03T00:05:00.000Z',
+      ':END:',
+      'Ready.',
+      '',
+    ].join('\n');
+
+    const readiness = evaluateOrgTasksReadiness(parseOrgTasksDocument(content, 'tasks.org'));
+    expect(readiness.ready).toBe(true);
+    expect(readiness.total).toBe(3);
+    expect(readiness.doneCount).toBe(3);
+    expect(readiness.verifiedDoneCount).toBe(3);
+    expect(readiness.cancelledCount).toBe(0);
+    expect(readiness.closedCount).toBe(3);
+    expect(readiness.issues).toEqual([]);
+    expect(readiness.tasks.map((entry) => entry.taskId)).toEqual(['leaf-1', 'leaf-2', 'down-1']);
+    expect(readiness.parents).toEqual([
+      expect.objectContaining({
+        taskId: 'parent-1',
+        state: 'TODO',
+        delivered: true,
+        closed: true,
+        undeliveredChildIds: [],
+      }),
+    ]);
+  });
+
+  it('does not inflate leaf counts from a DONE parent heading when a child leaf has stale evidence', () => {
+    const staleSha = computeCriteriaSha256('Old child criteria')!;
+    const content = [
+      leafHeader,
+      '* DONE Stale Parent',
+      ':PROPERTIES:',
+      ':ID: parent-done',
+      ':END:',
+      '** DONE Stale Child',
+      ':PROPERTIES:',
+      ':ID: child-stale',
+      ':END:',
+      '*** Acceptance Criteria',
+      'Updated child criteria',
+      '*** Evidence',
+      '**** [PASS] 2026-12-03T00:00:00.000Z Old pass',
+      ':PROPERTIES:',
+      ':RESULT: pass',
+      `:CRITERIA_SHA256: ${staleSha}`,
+      ':RECORDED_AT: 2026-12-03T00:00:00.000Z',
+      ':END:',
+      '* DONE Downstream Leaf',
+      ':PROPERTIES:',
+      ':ID: down-leaf',
+      ':DEPENDS_ON: parent-done',
+      ':END:',
+      '** Acceptance Criteria',
+      'Criteria for down-leaf',
+      '** Evidence',
+      '*** [PASS] 2026-12-03T00:05:00.000Z Verified downstream',
+      ':PROPERTIES:',
+      ':RESULT: pass',
+      `:CRITERIA_SHA256: ${computeCriteriaSha256('Criteria for down-leaf')}`,
+      ':RECORDED_AT: 2026-12-03T00:05:00.000Z',
+      ':END:',
+      '',
+    ].join('\n');
+
+    const readiness = evaluateOrgTasksReadiness(parseOrgTasksDocument(content, 'tasks.org'));
+    expect(readiness.ready).toBe(false);
+    expect(readiness.total).toBe(2);
+    expect(readiness.doneCount).toBe(2);
+    expect(readiness.verifiedDoneCount).toBe(0);
+    expect(readiness.issues.map((issue) => [issue.code, issue.taskId])).toEqual([
+      ['stale_evidence', 'child-stale'],
+      ['unsatisfied_dependency', 'down-leaf'],
+    ]);
+  });
+
+  it('counts valid cancellation as closed but not delivered, keeping parent-dependent uncancelled downstream blocked until also cancelled', () => {
+    const baseContent = [
+      leafHeader,
+      '* TODO Parent Scope',
+      ':PROPERTIES:',
+      ':ID: parent-scope',
+      ':END:',
+      ...verifiedLeafLines('leaf-ok', 'Verified Sibling'),
+      '** CANCELLED Dropped Sibling',
+      ':PROPERTIES:',
+      ':ID: leaf-cancelled',
+      ':END:',
+      '*** Cancellation',
+      'Recorded at: 2026-12-03T00:02:00.000Z',
+      'Removed from scope.',
+      '* DONE Downstream Of Parent',
+      ':PROPERTIES:',
+      ':ID: down-parent',
+      ':DEPENDS_ON: parent-scope',
+      ':END:',
+      '** Acceptance Criteria',
+      'Criteria for down-parent',
+      '** Evidence',
+      '*** [PASS] 2026-12-03T00:05:00.000Z Pass evidence present',
+      ':PROPERTIES:',
+      ':RESULT: pass',
+      `:CRITERIA_SHA256: ${computeCriteriaSha256('Criteria for down-parent')}`,
+      ':RECORDED_AT: 2026-12-03T00:05:00.000Z',
+      ':END:',
+      '',
+    ].join('\n');
+
+    const blockedReadiness = evaluateOrgTasksReadiness(parseOrgTasksDocument(baseContent, 'tasks.org'));
+    expect(blockedReadiness.ready).toBe(false);
+    expect(blockedReadiness.total).toBe(3);
+    expect(blockedReadiness.doneCount).toBe(2);
+    expect(blockedReadiness.verifiedDoneCount).toBe(1);
+    expect(blockedReadiness.cancelledCount).toBe(1);
+    expect(blockedReadiness.closedCount).toBe(2);
+    expect(blockedReadiness.parents).toEqual([
+      expect.objectContaining({
+        taskId: 'parent-scope',
+        delivered: false,
+        closed: true,
+      }),
+    ]);
+    expect(blockedReadiness.issues).toEqual([
+      expect.objectContaining({
+        code: 'unsatisfied_dependency',
+        taskId: 'down-parent',
+        dependencies: ['parent-scope'],
+        message: expect.stringContaining('parent not delivered: cancelled descendant(s)'),
+      }),
+    ]);
+
+    const resolvedContent = [
+      leafHeader,
+      '* TODO Parent Scope',
+      ':PROPERTIES:',
+      ':ID: parent-scope',
+      ':END:',
+      ...verifiedLeafLines('leaf-ok', 'Verified Sibling'),
+      '** CANCELLED Dropped Sibling',
+      ':PROPERTIES:',
+      ':ID: leaf-cancelled',
+      ':END:',
+      '*** Cancellation',
+      'Recorded at: 2026-12-03T00:02:00.000Z',
+      'Removed from scope.',
+      '* CANCELLED Downstream Of Parent',
+      ':PROPERTIES:',
+      ':ID: down-parent',
+      ':DEPENDS_ON: parent-scope',
+      ':END:',
+      '** Cancellation',
+      'Recorded at: 2026-12-03T00:06:00.000Z',
+      'Cancelled after parent partial cancellation.',
+      '',
+    ].join('\n');
+
+    const readyResult = evaluateOrgTasksReadiness(parseOrgTasksDocument(resolvedContent, 'tasks.org'));
+    expect(readyResult.ready).toBe(true);
+    expect(readyResult.total).toBe(3);
+    expect(readyResult.doneCount).toBe(1);
+    expect(readyResult.verifiedDoneCount).toBe(1);
+    expect(readyResult.cancelledCount).toBe(2);
+    expect(readyResult.closedCount).toBe(3);
+    expect(readyResult.issues).toEqual([]);
+  });
+
+  it('rejects invalid cancellations and inherited unsatisfied ancestor dependencies while allowing an all-cancelled unreferenced parent', () => {
+    const content = [
+      leafHeader,
+      '* CANCELLED Unrecorded Cancel',
+      ':PROPERTIES:',
+      ':ID: bad-cancel',
+      ':END:',
+      '* TODO Cancelled Only Parent',
+      ':PROPERTIES:',
+      ':ID: all-cancelled-parent',
+      ':END:',
+      '** CANCELLED Only Child',
+      ':PROPERTIES:',
+      ':ID: only-child',
+      ':END:',
+      '*** Cancellation',
+      'Recorded at: 2026-12-03T00:01:00.000Z',
+      'Dropped.',
+      '* TODO Blocking Parent',
+      ':PROPERTIES:',
+      ':ID: blocking-parent',
+      ':DEPENDS_ON: only-child',
+      ':END:',
+      ...verifiedLeafLines('inherited-leaf', 'Child With Inherited Dep'),
+      '',
+    ].join('\n');
+
+    const readiness = evaluateOrgTasksReadiness(parseOrgTasksDocument(content, 'tasks.org'));
+    expect(readiness.ready).toBe(false);
+    expect(readiness.total).toBe(3);
+    expect(readiness.doneCount).toBe(1);
+    expect(readiness.verifiedDoneCount).toBe(0);
+    expect(readiness.cancelledCount).toBe(1);
+    expect(readiness.closedCount).toBe(1);
+    expect(readiness.issues).toEqual([
+      expect.objectContaining({
+        code: 'invalid_cancellation',
+        taskId: 'bad-cancel',
+      }),
+      expect.objectContaining({
+        code: 'unsatisfied_dependency',
+        taskId: 'inherited-leaf',
+        dependencies: ['only-child'],
+        message: expect.stringContaining('inherited from blocking-parent'),
+      }),
+    ]);
+
+    const onlyCancelledParent = [
+      leafHeader,
+      '* TODO Cancelled Only Parent',
+      ':PROPERTIES:',
+      ':ID: all-cancelled-parent',
+      ':END:',
+      '** CANCELLED Only Child',
+      ':PROPERTIES:',
+      ':ID: only-child',
+      ':END:',
+      '*** Cancellation',
+      'Recorded at: 2026-12-03T00:01:00.000Z',
+      'Dropped.',
+      '',
+    ].join('\n');
+    const cleanCancelled = evaluateOrgTasksReadiness(
+      parseOrgTasksDocument(onlyCancelledParent, 'tasks.org')
+    );
+    expect(cleanCancelled.ready).toBe(true);
+    expect(cleanCancelled.total).toBe(1);
+    expect(cleanCancelled.doneCount).toBe(0);
+    expect(cleanCancelled.verifiedDoneCount).toBe(0);
+    expect(cleanCancelled.cancelledCount).toBe(1);
+    expect(cleanCancelled.closedCount).toBe(1);
+    expect(cleanCancelled.issues).toEqual([]);
   });
 });

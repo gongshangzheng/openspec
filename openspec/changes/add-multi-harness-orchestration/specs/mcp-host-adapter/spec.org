@@ -1,0 +1,31 @@
+#+TITLE: Spec Delta: mcp-host-adapter
+
+* MODIFIED Requirements
+** Requirement: Serve MCP tools over newline-delimited JSON-RPC 2.0 stdio
+The ~openspec mcp~ command SHALL implement a newline-delimited JSON-RPC 2.0 stdio MCP server handling ~initialize~, ~notifications/initialized~, ~ping~, ~tools/list~, and ~tools/call~ using only ~stdout~ for JSON-RPC messages and ~stderr~ for diagnostics.
+
+*** Scenario: Complete MCP handshake and tool discovery over stdio
+- *WHEN* an MCP client launches ~openspec mcp~ and sends ~initialize~, ~notifications/initialized~, ~ping~, and ~tools/list~
+- *THEN* the server responds with valid single-line JSON-RPC 2.0 payloads on ~stdout~ advertising ~tools~ capability and listing all OpenSpec task, validation, worktree, workspace, and orchestration tools (including ~openspec_task_orchestrate~, ~openspec_orchestrate_plan~, ~openspec_orchestrate_dispatch~, and ~openspec_orchestrate_board~)
+- *AND* no non-JSON-RPC log lines are emitted to ~stdout~
+
+*** Scenario: Unknown methods and malformed JSON return standard JSON-RPC errors
+- *WHEN* a client sends malformed JSON or an unknown JSON-RPC method with an ~id~
+- *THEN* the server responds with JSON-RPC error ~-32700~ or ~-32601~ while keeping the stdio loop alive
+
+** Requirement: Execute task, validation, worktree, and workspace tools directly through the OpenSpec CLI
+All OpenSpec MCP tools (including ~openspec_task_orchestrate~, ~openspec_orchestrate_plan~, ~openspec_orchestrate_dispatch~, and ~openspec_orchestrate_board~) SHALL accept optional ~cwd~ (and ~store~ for planning tools) and execute via OpenSpec CLI helpers, preserving ~preview~/~previewHash~ checks for Org mutations and explicit confirmation flags (~confirm~/~preview~) for destructive or external dispatch actions.
+
+*** Scenario: Task mutations apply directly without confirmation prompts
+- *WHEN* a client invokes ~openspec_task_create~, ~openspec_task_edit~, ~openspec_task_orchestrate~, ~openspec_task_evidence~, or ~openspec_task_done~ without ~preview: true~
+- *THEN* the server executes the CLI mutation directly without waiting for human confirmation
+- *AND* returns structured JSON output including ~applied: true~ and updated hashes or results
+
+*** Scenario: Optional preview and stale previewHash checks remain enforced
+- *WHEN* a client calls a structural task mutation or ~openspec_task_orchestrate~ with ~preview: true~ and later passes a stale ~previewHash~ after external edits
+- *THEN* ~preview: true~ returns ~previewHash~ without modifying disk
+- *AND* the stale apply returns a structured error (~isError: true~) with code ~preview_hash_mismatch~ without touching disk
+
+*** Scenario: Tools resolve cross-platform working directories and registered stores
+- *WHEN* a client invokes ~openspec_task_list~, ~openspec_validate~, or ~openspec_orchestrate_plan~ / ~openspec_orchestrate_dispatch~ / ~openspec_orchestrate_board~ with ~cwd~ (including Windows or POSIX paths) or ~store~
+- *THEN* the server resolves the path with ~path.resolve()~ and passes corresponding flags (~--store <id>~ or orchestration flags) to the CLI, propagating structured CLI errors cleanly

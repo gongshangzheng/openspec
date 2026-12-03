@@ -1,0 +1,35 @@
+#+TITLE: Proposal: 升级多 Harness 任务编排与 Agent 装备体系
+
+* Why
+当前 OpenSpec 的多代理与任务推进能力仍停留在“单向派活”阶段：上游的 ~add-org-task-graph~ 仅支持从硬依赖图中发现可并行叶任务，而下层 ~upgrade-worktree-multi-remote-and-leases~ 只解决工作区隔离与租约冲突，两者之间缺少“按任务形态选编排方式、按角色配装备、并落地到各 Harness 真实执行”的编排层，导致以下真实痛点：
+
+- 并非所有任务都适合用同一套 subagent 机制：修改几行代码强拆交接反而更慢；批量独立检查适合无通信流水线；需要规划与执行分层的任务适合大小核分工；真正需要 Worker 之间直接协同的任务才值得启 Swarm 并承担协调成本。
+- 缺少任务级的编排方式标注与执行中修正追溯：任务在 ~tasks.org~ 中无法声明首选编排方式、所需共享资源（如数据库或端口）与执行中调整编排模式的原因历史。
+- 缺少子 Agent 的“装备”控制：每个子 Agent 的上下文不仅是任务描述，还包括其携带的 Skill、Extension、MCP 白/黑名单、权限模式（~restricted~ / ~full-access~）与模型档位。若 Swarm 中不同 Worker 无法装不同 MCP 或隔离权限，并行协作极易在工具层撞车。
+- 缺少面向真实执行器的统一驱动：编排不能只停留在静态配置，还必须能借助 Antigravity（~agy~）、Pi Extension、Herdr CLI 与 Orca CLI 各自的原语落地执行，并在不具备物理 MCP 隔离能力的宿主上诚实声明能力边界。
+
+* What Changes
+本变更架设于前置变更 ~define-org-leaf-execution~、~add-org-task-graph~ 与 ~upgrade-worktree-multi-remote-and-leases~ 之上，新增任务编排与装备体系：
+
+- *任务级编排声明、继承与动态修正*：在 ~tasks.org~ 的 ~:PROPERTIES:~ 抽屉中支持 ~:ORCHESTRATION: direct | orchestrator | subagent | swarm | workflow~、~:EQUIPMENT: <profile-id>~、~:HARNESS: auto | agy | pi | herdr | orca~ 与 ~:SHARED_RESOURCES: <res1, res2>~；支持父任务向子任务继承与叶任务覆写，并新增 ~openspec task orchestrate <selector> --mode <mode> --reason "<why>"~ 在执行中动态调整编排方式且只追加记录原因至直属 ~Orchestration History~ 小节。
+- *Hana（~lilimozi/openhanako~）风格 Agent 装备档案与编译器*：支持在 ~openspec/config.yaml~（~orchestration.profiles~）或 ~openspec/agents/<profile>.yaml~ 中定义 ~AgentEquipmentProfile~（涵盖 ~skills~、~mcp.allow/deny~、~extensions~、~permissionMode: restricted | full-access~、~modelTier~ 与 ~strictIsolation~）。装备编译器显式区分 ~hard-isolated~（进程级独立配置）与 ~advisory-scoped~（宿主内粗粒度/建议级约束）两类执行能力；当 ~strictIsolation: true~ 时禁止静默降级到仅支持 ~advisory-scoped~ 的驱动。
+- *统一编排规划内核与跨 Harness 共享消息板*：新增 ~openspec orchestrate plan~、~openspec orchestrate dispatch~ 与 ~openspec orchestrate board post|read|watch~。规划器联动 ~org-task-graph~ 就绪叶候选、~:SHARED_RESOURCES:~ 与 ~.git/openspec/leases/~ 计算并行批次与串行门禁；共享消息板落盘于 ~<git-common-dir>/openspec/boards/<change>.jsonl~，让无原生共享板的 Harness 也能完成 Swarm Worker 间点对点协同。
+- *四类 Harness 编排驱动落地*：提供 ~agy~（映射 ~invoke_subagent~、用户触发守卫下的原生 ~swarm~ 与 ~run_workflow~）、~pi~（Pi Extension 内部大小核、隔离 Pi 子进程、基于 JSONL 板的 Swarm 与阶段流水线）、~herdr~（经 ~hc~ / ~herdr-app~ / ~herdr~ 编排 ~agy~ / ~claude~ / ~codex~ / ~pi~ 等异构代理与 DAG 并行/串行）与 ~orca~（经 ~orca~ CLI 编排多 Harness Worker、DAG、决策门禁与远端工作区）。
+
+* Capabilities
+** New Capabilities
+- ~org-task-orchestration~
+
+** Modified Capabilities
+- ~config-loading~
+- ~org-task-reading~
+- ~org-task-editing~
+- ~mcp-host-adapter~
+- ~pi-host-adapter~
+
+* Impact
+- *前置依赖变更*：~define-org-leaf-execution~、~add-org-task-graph~、~upgrade-worktree-multi-remote-and-leases~。
+- *新增核心编排目录*：~src/core/orchestration/~（含 ~types.ts~、~equipment.ts~、~planner.ts~、~board.ts~、~dispatcher.ts~ 及 ~drivers/{agy,pi,herdr,orca}-driver.ts~）。
+- *Org 解析与编辑层*：~src/core/parsers/org-tasks.ts~、~src/core/org-task-editor.ts~、~src/core/org-task-identity.ts~、~schemas/spec-driven-org/schema.yaml~、~schemas/spec-driven-org/templates/tasks.org~。
+- *项目配置与健康检查*：~src/core/project-config.ts~、~src/core/relationship-health.ts~。
+- *CLI、补全与宿主适配层*：~src/cli/commands/task.ts~、~src/commands/task.ts~、~src/cli/commands/orchestrate.ts~、~src/commands/orchestrate.ts~、~src/cli/index.ts~、~src/core/completions/command-registry.ts~、~src/integrations/mcp/tools.ts~、~src/integrations/pi/adapter.ts~，以及对应 ~test/~ 单元测试与集成测试。

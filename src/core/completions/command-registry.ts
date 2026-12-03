@@ -1,5 +1,16 @@
 import { COMMON_FLAGS } from './shared-flags.js';
 import type { CommandDefinition } from './types.js';
+
+const ORG_TASK_SCOPE_FLAGS = [
+  { name: 'change', description: 'Change name', takesValue: true },
+  COMMON_FLAGS.json,
+  COMMON_FLAGS.store,
+];
+const ORG_TASK_PREVIEW_FLAGS = [
+  { name: 'preview', description: 'Preview changes without writing' },
+  { name: 'preview-hash', description: 'Expected previewHash from --preview', takesValue: true },
+];
+
 export const COMMAND_REGISTRY: CommandDefinition[] = [
   {
     name: 'init',
@@ -324,20 +335,33 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
       },
       {
         name: 'next',
-        description: 'Find the next task',
-        flags: [
-          {
-            name: 'change',
-            description: 'Change name',
-            takesValue: true,
-          },
-          COMMON_FLAGS.json,
-          COMMON_FLAGS.store,
-        ],
+        description: 'Find the next leaf task',
+        flags: [...ORG_TASK_SCOPE_FLAGS, { name: 'start', description: 'Select and start the next leaf task atomically' }],
+      },
+      {
+        name: 'check-id',
+        description: 'Check whether a task position is available without writing',
+        acceptsPositional: true,
+        positionals: [{ name: 'position' }],
+        flags: [...ORG_TASK_SCOPE_FLAGS],
+      },
+      {
+        name: 'start',
+        description: 'Start an Org task',
+        acceptsPositional: true,
+        positionals: [{ name: 'selector' }],
+        flags: [...ORG_TASK_SCOPE_FLAGS, ...ORG_TASK_PREVIEW_FLAGS],
+      },
+      {
+        name: 'cancel',
+        description: 'Cancel an unfinished Org task without marking it as delivered',
+        acceptsPositional: true,
+        positionals: [{ name: 'selector' }],
+        flags: [...ORG_TASK_SCOPE_FLAGS, ...ORG_TASK_PREVIEW_FLAGS, { name: 'reason', description: 'Cancellation reason', takesValue: true }],
       },
       {
         name: 'create',
-        description: 'Create a new native Org task',
+        description: 'Create a new Org task',
         flags: [
           {
             name: 'change',
@@ -346,7 +370,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
           },
           {
             name: 'id',
-            description: 'Unique TASK_ID for the new task',
+            description: 'Next task position (e.g., 1 or 1.2)',
             takesValue: true,
           },
           {
@@ -366,28 +390,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
           },
           {
             name: 'depends-on',
-            description: 'Comma-separated dependency task IDs',
-            takesValue: true,
-          },
-          {
-            name: 'group',
-            description: 'Target group title or path (use "/" for top-level)',
-            takesValue: true,
-          },
-          {
-            name: 'position',
-            description: 'Insertion position within group: start or end',
-            takesValue: true,
-            values: ['start', 'end'],
-          },
-          {
-            name: 'before',
-            description: 'Insert before an existing task ID',
-            takesValue: true,
-          },
-          {
-            name: 'after',
-            description: 'Insert after an existing task ID',
+            description: 'Comma-separated dependency task selectors',
             takesValue: true,
           },
           {
@@ -478,7 +481,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
       },
       {
         name: 'reorder',
-        description: 'Reorder selected tasks within the same group',
+        description: 'Reorder selected sibling tasks under the same parent',
         acceptsPositional: true,
         positionals: [{ name: 'task-ids' }],
         flags: [
@@ -502,7 +505,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
       },
       {
         name: 'move',
-        description: 'Move a task subtree to another group or position',
+        description: 'Move a task subtree to another position or anchor task',
         acceptsPositional: true,
         positionals: [{ name: 'task-id' }],
         flags: [
@@ -512,24 +515,19 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
             takesValue: true,
           },
           {
-            name: 'group',
-            description: 'Target group title or path (use "/" for top-level)',
-            takesValue: true,
-          },
-          {
             name: 'position',
-            description: 'Target position within group: start or end',
+            description: 'Top-level insertion position: start or end',
             takesValue: true,
             values: ['start', 'end'],
           },
           {
             name: 'before',
-            description: 'Move before an existing task ID',
+            description: 'Move before an existing task selector',
             takesValue: true,
           },
           {
             name: 'after',
-            description: 'Move after an existing task ID',
+            description: 'Move after an existing task selector',
             takesValue: true,
           },
           {
@@ -547,13 +545,24 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
       },
       {
         name: 'split',
-        description: 'Split a TODO task into two or more replacement tasks',
+        description: 'Split a task into children or sibling replacements',
         acceptsPositional: true,
         positionals: [{ name: 'task-id' }],
         flags: [
           {
             name: 'change',
             description: 'Change name',
+            takesValue: true,
+          },
+          {
+            name: 'mode',
+            description: 'Split strategy: children or siblings',
+            takesValue: true,
+            values: ['children', 'siblings'],
+          },
+          {
+            name: 'redirect',
+            description: 'Redirect one downstream reference to split part labels',
             takesValue: true,
           },
           {
@@ -606,6 +615,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
             description: 'Optional ISO-8601 timestamp',
             takesValue: true,
           },
+          ...ORG_TASK_PREVIEW_FLAGS,
           COMMON_FLAGS.json,
           COMMON_FLAGS.store,
         ],
@@ -621,6 +631,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
             description: 'Change name',
             takesValue: true,
           },
+          ...ORG_TASK_PREVIEW_FLAGS,
           COMMON_FLAGS.json,
           COMMON_FLAGS.store,
         ],
@@ -646,6 +657,11 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
             description: 'Optional ISO-8601 timestamp',
             takesValue: true,
           },
+          {
+            name: 'continue',
+            description: 'Atomically transition the reopened leaf directly to DOING when entry prerequisites are satisfied',
+          },
+          ...ORG_TASK_PREVIEW_FLAGS,
           COMMON_FLAGS.json,
           COMMON_FLAGS.store,
         ],

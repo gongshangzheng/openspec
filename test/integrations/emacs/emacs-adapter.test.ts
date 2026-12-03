@@ -58,6 +58,9 @@ describe('Emacs Org host adapter integration', () => {
       'openspec-list-tasks',
       'openspec-show-task',
       'openspec-next-task',
+      'openspec-start-next-task',
+      'openspec-start-task',
+      'openspec-cancel-task',
       'openspec-ready',
       'openspec-edit-task',
       'openspec-record-evidence',
@@ -97,15 +100,19 @@ describe('Emacs Org host adapter integration', () => {
     const tasksPath = path.join(changeDir, 'tasks.org');
     const initialTasks = [
       '#+TITLE: Tasks',
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
       '',
-      '* Implementation',
+      '* TODO Implementation',
+      ':PROPERTIES:',
+      ':ID: impl',
+      ':END:',
       '** TODO Initial task',
       ':PROPERTIES:',
-      ':TASK_ID: 1.1',
+      ':ID: t1',
       ':END:',
-      '*** 描述',
       'Baseline task.',
-      '*** 验收标准',
+      '*** Acceptance Criteria',
       'Baseline criteria.',
       '',
     ].join('\n');
@@ -131,7 +138,6 @@ describe('Emacs Org host adapter integration', () => {
           type: 'create',
           id: '1.2',
           title: 'Second task',
-          group: 'Implementation',
         },
         confirm: async (preview) => {
           expect(preview.preview).toBe(true);
@@ -154,7 +160,6 @@ describe('Emacs Org host adapter integration', () => {
         type: 'create',
         id: '1.2',
         title: 'Second task',
-        group: 'Implementation',
       },
       confirm: async (preview) => ({
         decision: 'approved',
@@ -162,7 +167,7 @@ describe('Emacs Org host adapter integration', () => {
       }),
     });
     expect(applied.applied).toBe(true);
-    expect(await fs.readFile(tasksPath, 'utf-8')).toContain(':TASK_ID: 1.2');
+    expect(await fs.readFile(tasksPath, 'utf-8')).toContain('** TODO Second task');
   }, 30_000);
 
   it(
@@ -191,7 +196,7 @@ describe('Emacs Org host adapter integration', () => {
       );
 
       const combined = `${stdout}\n${stderr}`;
-      expect(combined).toContain('Ran 5 tests, 5 results as expected, 0 unexpected');
+      expect(combined).toContain('Ran 6 tests, 6 results as expected, 0 unexpected');
     },
     60_000
   );

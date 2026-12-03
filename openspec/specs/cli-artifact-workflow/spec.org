@@ -1,0 +1,395 @@
+#+TITLE: cli-artifact-workflow Specification
+
+* Purpose
+Define artifact workflow CLI behavior (=status=, =instructions=, =templates=, and setup flows) for scaffolded and active changes.
+
+* Requirements
+** Requirement: Status Command
+The system SHALL display artifact completion status for a change, including scaffolded (empty) changes.
+
+#+begin_quote
+*Fixes bug*: Previously required =proposal.md= to exist via =getActiveChangeIds()=.
+#+end_quote
+
+*** Scenario: Show status with all states
+- *WHEN* user runs =openspec status --change <id>=
+- *THEN* the system displays each artifact with status indicator:
+  - =[x]= for completed artifacts
+  - =[ ]= for ready artifacts
+  - =[-]= for blocked artifacts (with missing dependencies listed)
+
+*** Scenario: Status shows completion summary
+- *WHEN* user runs =openspec status --change <id>=
+- *THEN* output includes completion percentage and count (e.g., "2/4 artifacts complete")
+
+*** Scenario: Status JSON output
+- *WHEN* user runs =openspec status --change <id> --json=
+- *THEN* the system outputs JSON with changeName, schemaName, isPlanningComplete, isComplete, and artifacts array
+- *AND* =isPlanningComplete= is true only when every non-skipped planning artifact exists
+- *AND* a skipped artifact counts as satisfied without being created
+- *AND* =isComplete= remains a compatibility alias with the same value
+
+*** Scenario: Status JSON includes apply requirements
+- *WHEN* user runs =openspec status --change <id> --json=
+- *THEN* the system outputs JSON with:
+  - =changeName=, =schemaName=, =isPlanningComplete=, =isComplete=, =artifacts= array
+  - =applyRequires=: array of artifact IDs needed for apply phase
+
+*** Scenario: Status JSON exposes each artifact's dependency edges
+- *WHEN* user runs =openspec status --change <id> --json=
+- *THEN* every entry in the =artifacts= array includes =requires=: the array of artifact IDs it directly depends on
+- *AND* =requires= is present regardless of the artifact's status, so a =done= artifact still reports its dependencies (letting agents compute the transitive required set from status alone)
+
+*** Scenario: Status lists artifacts in dependency order, declaration order breaking ties
+- *WHEN* user runs =openspec status --change <id>= (text or =--json=)
+- *THEN* artifacts appear in dependency order, so a dependency is never listed after something that requires it
+- *AND* artifacts that become ready at the same time keep the order the schema declares them, rather than being reordered alphabetically
+- *AND* the first =ready= entry is therefore the artifact to write next
+- *AND* a blocked artifact's =missingDeps= uses that same order
+
+*** Scenario: Status on scaffolded change
+- *WHEN* user runs =openspec status --change <id>= on a change with no artifacts
+- *THEN* system displays all artifacts with their status
+- *AND* root artifacts (no dependencies) show as ready =[ ]=
+- *AND* dependent artifacts show as blocked =[-]=
+
+*** Scenario: Missing change parameter
+- *WHEN* user runs =openspec status= without =--change=
+- *THEN* the system displays an error with list of available changes
+- *AND* includes scaffolded changes (directories without proposal.md)
+
+*** Scenario: Unknown change
+- *WHEN* user runs =openspec status --change unknown-id=
+- *AND* directory =openspec/changes/unknown-id/= does not exist
+- *THEN* the system displays an error listing all available change directories
+
+** Requirement: Next Artifact Discovery
+The workflow SHALL use =openspec status= output to determine what can be created next, rather than a separate next-command surface.
+
+*** Scenario: Discover next artifacts from status output
+- *WHEN* a user needs to know which artifact to create next
+- *THEN* =openspec status --change <id>= identifies ready artifacts with =[ ]=
+- *AND* the first =[ ]= entry is the schema's recommended next artifact
+- *AND* no dedicated "next command" is required to continue the workflow
+
+*** Scenario: Status names the command that moves the change forward
+- *WHEN* a user runs =openspec status --change <id>= in text mode and a next step resolves
+- *THEN* the output ends with a =Next:= line naming exactly one command to run
+- *AND* that command is =openspec instructions <artifact> --change "<id>" --json= for the first ready artifact while any planning artifact is still ready
+- *AND* it is =openspec instructions apply --change "<id>" --json= once every non-skipped planning artifact exists, printed after the completion line rather than in place of it, because that line alone reads as "you are done" while implementation tasks remain
+- *AND* the named artifact is never one the change skipped, which satisfies its dependents but must not be created
+- *AND* the artifact id comes from the resolved schema, so a project whose schema declares neither of the default artifact names still gets a usable command
+
+*** Scenario: The named command carries the store selection
+- *WHEN* the resolved root is a store
+- *THEN* the =Next:= command includes =--store <id>=, so it resolves against the same root the status was read from rather than the pointer repo
+
+*** Scenario: Both surfaces name the same command
+- *WHEN* a next step resolves
+- *THEN* the command printed on the =Next:= line and the command inside the JSON =nextSteps= sentence are derived from one resolution, so the two surfaces cannot name different commands
+- *AND* the =Next:= line never appears in =--json= output, which stays parseable
+
+*** Scenario: No next step resolves
+- *WHEN* no artifact is ready and planning is not complete, or a change in an =--all= sweep failed to load
+- *THEN* no =Next:= line is printed for it, rather than a guessed or shared command
+
+** Requirement: Instructions Command
+The system SHALL output enriched instructions for creating an artifact, including for scaffolded changes.
+
+*** Scenario: Show enriched instructions
+- *WHEN* user runs =openspec instructions <artifact> --change <id>=
+- *THEN* the system outputs:
+  - Artifact metadata (ID, output path, description)
+  - Template content
+  - Dependency status (done/missing)
+  - Unlocked artifacts (what becomes available after completion)
+
+*** Scenario: Instructions JSON output
+- *WHEN* user runs =openspec instructions <artifact> --change <id> --json=
+- *THEN* the system outputs JSON matching ArtifactInstructions interface
+
+*** Scenario: Unknown artifact
+- *WHEN* user runs =openspec instructions unknown-artifact --change <id>=
+- *THEN* the system displays an error listing valid artifact IDs for the schema
+
+*** Scenario: Artifact with unmet dependencies
+- *WHEN* user requests instructions for a blocked artifact
+- *THEN* the system displays instructions with a warning about missing dependencies
+
+*** Scenario: Instructions on scaffolded change
+- *WHEN* user runs =openspec instructions proposal --change <id>= on a scaffolded change
+- *THEN* system outputs template and metadata for creating the proposal
+- *AND* does not require any artifacts to already exist
+
+** Requirement: Templates Command
+The system SHALL show resolved template paths for all artifacts in a schema.
+
+*** Scenario: List template paths with default schema
+- *WHEN* user runs =openspec templates=
+- *THEN* the system displays each artifact with its resolved template path using the default schema
+
+*** Scenario: List template paths with custom schema
+- *WHEN* user runs =openspec templates --schema tdd=
+- *THEN* the system displays template paths for the specified schema
+
+*** Scenario: Templates JSON output
+- *WHEN* user runs =openspec templates --json=
+- *THEN* the system outputs JSON mapping artifact IDs to template paths
+
+*** Scenario: Template resolution source
+- *WHEN* displaying template paths
+- *THEN* the system indicates whether each template is from user override or package built-in
+
+** Requirement: New Change Command
+The system SHALL create new change directories with validation.
+
+*** Scenario: Create valid change
+- *WHEN* user runs =openspec new change add-feature=
+- *THEN* the system creates =openspec/changes/add-feature/= directory
+
+*** Scenario: Invalid change name
+- *WHEN* user runs =openspec new change "Add Feature"= with invalid name
+- *THEN* the system displays validation error with guidance
+
+*** Scenario: Duplicate change name
+- *WHEN* user runs =openspec new change existing-change= for an existing change
+- *THEN* the system displays an error indicating the change already exists
+
+*** Scenario: Create with description
+- *WHEN* user runs =openspec new change add-feature --description "Add new feature"=
+- *THEN* the system creates the change directory with description in README.md
+
+** Requirement: Schema Selection
+The system SHALL support custom schema selection for workflow commands.
+
+*** Scenario: Default schema
+- *WHEN* user runs workflow commands without =--schema=
+- *THEN* the system uses the "spec-driven" schema
+
+*** Scenario: Custom schema
+- *WHEN* user runs =openspec status --change <id> --schema tdd=
+- *THEN* the system uses the specified schema for artifact graph
+
+*** Scenario: Unknown schema
+- *WHEN* user specifies an unknown schema
+- *THEN* the system displays an error listing available schemas
+
+** Requirement: Output Formatting
+The system SHALL provide consistent output formatting.
+
+*** Scenario: Color output
+- *WHEN* terminal supports colors
+- *THEN* status indicators use colors: green (done), yellow (ready), red (blocked)
+
+*** Scenario: No color output
+- *WHEN* =--no-color= flag is used or NO_COLOR environment variable is set
+- *THEN* output uses text-only indicators without ANSI colors
+
+*** Scenario: Progress indication
+- *WHEN* loading change state takes time
+- *THEN* the system displays a spinner during loading
+
+** Requirement: Schema Apply Block
+The system SHALL support an =apply= block in schema definitions that controls when and how implementation begins.
+
+*** Scenario: Schema with apply block
+- *WHEN* a schema defines an =apply= block
+- *THEN* the system uses =apply.requires= to determine which artifacts must exist before apply
+- *AND* uses =apply.tracks= to identify the file for progress tracking (or null if none)
+- *AND* uses =apply.instruction= for guidance shown to the agent
+
+*** Scenario: Schema without apply block
+- *WHEN* a schema has no =apply= block
+- *THEN* the system requires all non-skipped artifacts to exist before apply is available
+- *AND* once those artifacts exist, uses default instruction: "All required artifacts complete. Proceed with implementation."
+
+** Requirement: Apply Instructions Command
+The system SHALL generate schema-aware apply instructions via =openspec instructions apply=.
+
+*** Scenario: Generate apply instructions
+- *WHEN* user runs =openspec instructions apply --change <id>=
+- *AND* all required artifacts (per schema's =apply.requires=) exist
+- *THEN* the system outputs:
+  - =contextFiles= mapping artifact IDs to arrays of concrete paths for all existing artifacts
+  - Schema-specific instruction text
+  - Progress tracking file path (if =apply.tracks= is set)
+
+*** Scenario: Apply blocked by missing artifacts
+- *WHEN* user runs =openspec instructions apply --change <id>=
+- *AND* required artifacts are missing
+- *THEN* the system indicates apply is blocked
+- *AND* lists which artifacts must be created first
+
+*** Scenario: Apply instructions JSON output
+- *WHEN* user runs =openspec instructions apply --change <id> --json=
+- *THEN* the system outputs JSON with:
+  - =contextFiles=: object mapping artifact IDs to arrays of concrete paths for existing artifacts
+  - =instruction=: the apply instruction text
+  - =tracks=: path to progress file or null
+  - =applyRequires=: list of required artifact IDs
+
+** Requirement: Output messaging
+The =openspec init= command SHALL display clear output about what was generated and what it removed.
+
+*** Scenario: Show target tool in output
+- *WHEN* initialization creates or refreshes a tool configuration
+- *THEN* output includes the tool name under =Created:= or =Refreshed:=, respectively
+
+*** Scenario: Show generated paths
+- *WHEN* initialization generates skills
+- *THEN* output summarizes their count and destination folders, naming each tool folder that links to the shared copy
+
+*** Scenario: Show removed command files
+- *WHEN* initialization removes command files an earlier version generated
+- *THEN* output includes =Removed: <n> command file(s) (OpenSpec 2.0 installs skills only)=
+- *AND* any command file it kept because it differs from what OpenSpec generated is listed
+
+*** Scenario: Show skipped commands message
+- *WHEN* initialization runs for any tool, with or without a command adapter
+- *THEN* output includes no "Commands skipped" message, since no tool gets command files
+
+** Requirement: Status JSON provides planning context
+The status command SHALL provide machine-readable planning context for changes.
+
+*** Scenario: Reporting next steps
+- *WHEN* a user runs =openspec status --change <id> --json=
+- *THEN* the output SHALL include next step guidance for agents
+- *AND* the guidance SHALL use plain action language
+
+** Requirement: Status JSON action context
+The status command SHALL expose action context that lets agents act without hardcoded filesystem assumptions.
+
+*** Scenario: Repo-local action context
+- *GIVEN* the change is repo-local
+- *WHEN* a user runs =openspec status --change <id> --json=
+- *THEN* status JSON SHALL preserve existing artifact status behavior
+- *AND* it SHALL report a repo-local planning home for agents that use action context
+
+** Requirement: Instructions use resolved planning paths
+Artifact and apply instructions SHALL use resolved planning paths rather than hardcoded repo-local change paths.
+
+*** Scenario: Repo-local artifact instructions
+- *GIVEN* the change is repo-local
+- *WHEN* a user runs =openspec instructions <artifact> --change <id> --json=
+- *THEN* instruction output SHALL preserve existing repo-local paths
+
+** Requirement: Workflow skills use CLI artifact context
+Generated workflow skills SHALL use OpenSpec CLI output as the source of truth for artifact locations.
+
+*** Scenario: Skills inspect status before artifact work
+- *WHEN* a generated workflow skill needs to inspect or create artifacts for a change
+- *THEN* it SHALL instruct the agent to run =openspec status --change <id> --json=
+- *AND* it SHALL use returned planning context and artifact paths rather than assuming a repo-local change path
+
+*** Scenario: Skills use instructions before writing artifacts
+- *WHEN* a generated workflow skill is about to create or update an artifact
+- *THEN* it SHALL instruct the agent to run =openspec instructions <artifact> --change <id> --json=
+- *AND* it SHALL write to the resolved artifact path returned by the command
+
+** Requirement: Apply instructions include current operation inputs
+The system SHALL include current project context and apply operation guidance as separate optional fields in schema-aware apply instruction output without changing existing apply state behavior.
+
+*** Scenario: Apply JSON contains context and guidance
+- *WHEN* a user runs =openspec instructions apply --change <id> --json=
+- *AND* config contains project context and =operations.apply.guidance=
+- *THEN* the JSON contains separate =context= and =operationGuidance= fields
+- *AND* preserves existing apply state, task, progress, context-file, reference, and root fields
+
+*** Scenario: Apply text contains context and guidance
+- *WHEN* a user runs =openspec instructions apply --change <id>= with configured context and apply guidance
+- *THEN* text output labels project context as a required instruction input
+- *AND* labels operation guidance as separate advisory input
+- *AND* preserves the built-in apply instruction content
+
+*** Scenario: Apply has artifact rules only
+- *WHEN* config contains artifact rules but no apply operation guidance
+- *THEN* apply instruction output does not expose artifact rules as operation guidance
+
+*** Scenario: Apply reads current config
+- *WHEN* config changes between two apply instruction calls
+- *THEN* the second output reflects the current context and apply guidance
+
+*** Scenario: Apply operation inputs are absent
+- *WHEN* config has no non-empty context or apply guidance
+- *THEN* apply output omits both optional fields
+- *AND* otherwise matches existing apply behavior
+
+** Requirement: Opt-in workflow resolves Org artifacts
+OpenSpec SHALL offer a built-in =spec-driven-org= workflow selectable by existing project schema configuration. =spec-driven= SHALL remain the Markdown default.
+
+*** Scenario: Default workflow stays Markdown
+- *GIVEN* a planning home has no explicit schema or selects =spec-driven=
+- *WHEN* a user creates a change and requests its artifact instructions
+- *THEN* the CLI uses the existing Markdown artifact paths, templates, and dependencies
+
+*** Scenario: Org instructions and templates
+- *GIVEN* the planning home selects =spec-driven-org=
+- *WHEN* a user creates a change and requests artifact instructions or template paths
+- *THEN* the CLI identifies the Org templates and destinations
+- *AND* examples in the instructions use native Org markup for that artifact
+
+*** Scenario: Status detects only selected artifacts
+- *GIVEN* a =spec-driven-org= change contains =proposal.org= and only a Markdown design file
+- *WHEN* a user requests change status
+- *THEN* status marks the proposal complete and does not mark design complete
+- *AND* apply tracks =tasks.org=, not the Markdown checklist
+
+*** Scenario: A new default does not reinterpret an existing change
+- *GIVEN* an existing change records =spec-driven= in its metadata and the planning home changes its default to =spec-driven-org=
+- *WHEN* the user requests status for that change or creates a new change without a schema override
+- *THEN* status for the existing change still uses Markdown paths
+- *AND* the new change uses Org paths
+
+*** Scenario: Resolve a nested capability on Windows
+- *GIVEN* an Org change on Windows has a delta under a nested capability path
+- *WHEN* a user requests JSON status and specification instructions
+- *THEN* the CLI preserves the full capability path and resolves the delta inside the change root using native filesystem paths
+- *AND* the same artifact and dependency states are reported for an equivalent project on macOS or Linux
+
+*** Scenario: Org schema 提供撰写与执行工作流指引
+- *GIVEN* 规划目录使用 =spec-driven-org=
+- *WHEN* 用户请求 =design=、=tasks= 或 =apply= 指令
+- *THEN* =design= 与 =tasks= 指令明确说明文件落点、可并行任务归属边界与语义级原子化任务拆解要求
+- *AND* =apply= 指令说明通过 =openspec task= 推进任务、追加证据与标 =DONE= 前置校验、结构变更预览确认以及推翻 =DONE= 后的 =reopen= 回退闭环
+
+** Requirement: Org apply 指令使用原生任务
+Org change 的 apply 指令 SHALL 从 schema 追踪的 =tasks.org= 返回任务和进度，并按与任务查询相同的规则报告下一项。任务进度和规划制品是否齐全是不同的状态。
+
+*** Scenario: 返回进度与下一项
+- *GIVEN* Org change 已具备 apply 所需制品，=tasks.org= 有已完成和未完成的任务
+- *WHEN* 用户执行 =openspec instructions apply --change <id>=
+- *THEN* 指令列出任务、进度和下一项，与只读任务命令的结果一致
+- *AND* JSON 指出原生 =tasks.org= 路径，即使目录中同时存在 Markdown 文件也不读取它
+
+*** Scenario: 候选任务受依赖阻塞
+- *GIVEN* Org change 已具备 apply 所需制品，但第一条未完成任务有未满足的依赖
+- *WHEN* 用户请求 apply 指令
+- *THEN* 输出报告被阻塞的任务和前置任务 ID，而不是推荐后项开始执行
+
+*** Scenario: 缺少原生任务文件
+- *GIVEN* Org change 缺少 =tasks.org=
+- *WHEN* 用户请求 apply 指令
+- *THEN* 现有的制品缺失检查保持生效，返回阻塞及预期的 Org 路径
+
+*** Scenario: Markdown apply 保持原样
+- *GIVEN* change 使用既有 Markdown 工作流
+- *WHEN* 用户请求 apply 指令
+- *THEN* 现有 checkbox 进度、输出结构和状态规则不变
+
+** Requirement: 按 schema 声明的 Org 产物识别派生工作流
+OpenSpec SHALL 根据已解析 schema 声明的产物扩展名（=.org= 与 =.md=）识别 Org 工作流，使通过 =openspec schema fork spec-driven-org= 派生的自定义 Org schema 在全链路命令中获得一致支持，同时拒绝混用 =.md= 与 =.org= 产物的自定义 schema，并使共享 workflow skills 与 OPSX 模板按选定 schema 分流。
+
+*** Scenario: 通过 schema fork 派生的自定义 Org schema 获得完整 Org 工作流支持
+- *GIVEN* 用户使用 =openspec schema fork spec-driven-org <custom>= 派生自定义 Org schema，并将其配置为项目或变更 schema
+- *WHEN* 用户执行 =new change=、=status=、=instructions=、=list=、=validate=、=task=、=sync= 与 =archive=
+- *THEN* 全链路命令均按原生 Org 工作流运行，不再依赖字面量 =spec-driven-org=
+
+*** Scenario: 拒绝混用 Markdown 与 Org 产物的自定义 schema
+- *GIVEN* 自定义 schema 同时声明了 =.org= 与 =.md= 规划产物（例如 =proposal.md= 与 =tasks.org=，或 =spec.org= 与 =tasks.md=）
+- *WHEN* CLI 解析该 schema 的工作流格式
+- *THEN* CLI 明确报错指出该 schema 混用 Markdown 与 Org 产物格式，不静默回退到任一格式
+
+*** Scenario: 共享 workflow skills 与 OPSX 模板按所选 schema 分流
+- *GIVEN* CLI 重新生成共享 workflow skills 与 OPSX 命令模板
+- *WHEN* 代理阅读生成的 =apply-change=、=propose=、=update-change=、=verify-change=、=sync-specs=、=archive-change=（以及 =continue-change=、=ff-change=、=bulk-archive-change= 中的任务追踪指引）
+- *THEN* 指引依据所选 schema 或追踪任务路径分流：Markdown 变更沿用复选框流程，Org 变更使用 =openspec task=、=openspec sync= 与基于证据的 =openspec archive=，不再写死 =tasks.md= 复选框

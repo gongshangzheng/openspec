@@ -2,6 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { promises as fs } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import {
+  computeOrgTaskSourceSha256,
+  validatePersistedOrgTaskGraph,
+} from '../../src/core/org-task-graph-store.js';
+import { computeCriteriaSha256 } from '../../src/core/org-task-evidence.js';
 import { runCLI } from '../helpers/run-cli.js';
 
 describe('openspec task editing CLI commands', () => {
@@ -11,38 +16,40 @@ describe('openspec task editing CLI commands', () => {
   const initialSource = [
     '#+TITLE: Tasks',
     '#+STARTUP: num',
+    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TODO: TODO DOING | DONE CANCELLED',
     '',
-    '* Build',
+    '* TODO Build',
+    ':PROPERTIES:',
+    ':ID: build',
+    ':END:',
     '** DONE Base setup',
     ':PROPERTIES:',
-    ':TASK_ID: 1.1',
+    ':ID: base',
     ':END:',
-    '*** 描述',
     'Base description',
-    '*** 验收标准',
+    '*** Acceptance Criteria',
     'Base ready',
-    '*** 验收结果',
+    '*** Evidence',
     '**** DONE Recorded verification',
     '  kept verbatim',
     '',
     '** TODO Core work',
     ':PROPERTIES:',
-    ':TASK_ID: 1.2',
-    ':DEPENDS_ON: 1.1',
+    ':ID: core',
+    ':DEPENDS_ON: base',
     ':END:',
-    '*** 描述',
     'Core work',
-    '*** 验收标准',
+    '*** Acceptance Criteria',
     'Core passes',
     '',
     '** TODO Downstream',
     ':PROPERTIES:',
-    ':TASK_ID: 1.3',
-    ':DEPENDS_ON: 1.2',
+    ':ID: down',
+    ':DEPENDS_ON: core',
     ':END:',
-    '*** 描述',
-    'Depends on 1.2',
-    '*** 验收标准',
+    'Depends on core',
+    '*** Acceptance Criteria',
     'Downstream passes',
     '',
   ].join('\n');
@@ -72,10 +79,8 @@ describe('openspec task editing CLI commands', () => {
       '1.4',
       '--title',
       'New check',
-      '--group',
-      'Build',
       '--depends-on',
-      '1.3',
+      'id:down',
       '--json',
     ];
 
@@ -117,10 +122,8 @@ describe('openspec task editing CLI commands', () => {
         '1.5',
         '--title',
         'Direct check',
-        '--group',
-        'Build',
         '--depends-on',
-        '1.4',
+        `id:${matchedJson.details.orgId}`,
         '--json',
       ],
       { cwd }
@@ -129,7 +132,8 @@ describe('openspec task editing CLI commands', () => {
     expect(JSON.parse(directRes.stdout).applied).toBe(true);
 
     const listRes = await runCLI(['task', 'list', '--change', 'demo', '--json'], { cwd });
-    expect(JSON.parse(listRes.stdout).tasks.map((t: { id: string }) => t.id)).toEqual([
+    expect(JSON.parse(listRes.stdout).tasks.map((t: { position: string }) => t.position)).toEqual([
+      '1',
       '1.1',
       '1.2',
       '1.3',
@@ -138,12 +142,293 @@ describe('openspec task editing CLI commands', () => {
     ]);
   });
 
+  it('protects existing task positions in targets, dependencies, anchors, and evidence writes', async () => {
+    const header = '#+OPENSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n';
+    const first = '* TODO First\n:PROPERTIES:\n:ID: first\n:END:\n** Acceptance Criteria\nFirst passes\n';
+    const second = '* TODO Second\n:PROPERTIES:\n:ID: second\n:END:\n** Acceptance Criteria\nSecond passes\n';
+    const flags = ['--change', 'demo', '--json'];
+    const run = (args: string[]) => runCLI(['task', ...args, ...flags], { cwd });
+    await fs.writeFile(sourcePath, header + first + second);
+    const edit = ['edit', '1', '--title', 'Renamed'];
+    const preview = await run([...edit, '--preview']);
+    expect(preview.exitCode, preview.stderr + preview.stdout).toBe(0);
+    await fs.writeFile(sourcePath, header + second + first);
+    const stale = await run([...edit, '--preview-hash', JSON.parse(preview.stdout).previewHash]);
+    expect(stale.exitCode).toBe(1);
+    expect(JSON.parse(stale.stdout).status[0].code).toBe('preview_hash_mismatch');
+    for (const args of [edit, ['edit', 'id:first', '--depends-on', '1'], ['move', 'id:first', '--after', '1']]) {
+      const result = await run(args);
+      expect(result.exitCode).toBe(1);
+      expect(JSON.parse(result.stdout).status[0].code).toBe('position_preview_required');
+    }
+    expect(await fs.readFile(sourcePath, 'utf8')).toBe(header + second + first);
+    expect((await run(['edit', 'id:first', '--title', 'Renamed'])).exitCode).toBe(0);
+    const evidenceArgs = ['evidence', '2', '--result', 'pass', '--body', 'Actual check'];
+    const evidencePreview = await run([...evidenceArgs, '--preview']);
+    expect(evidencePreview.exitCode, evidencePreview.stderr + evidencePreview.stdout).toBe(0);
+    const applied = await run([...evidenceArgs, '--preview-hash', JSON.parse(evidencePreview.stdout).previewHash]);
+    expect(applied.exitCode, applied.stderr + applied.stdout).toBe(0);
+    expect(JSON.parse(applied.stdout).applied).toBe(true);
+    const result = await fs.readFile(sourcePath, 'utf8');
+    expect(result).toContain(header + second + '* TODO Renamed\n:PROPERTIES:\n:ID: first');
+    expect(result).toContain('Actual check');
+  });
+
+  it('rejects removed legacy migrate-ids subcommand, removed legacy placement flags, and legacy pre-leaf-v1 edits without touching disk', async () => {
+    const migrateRes = await runCLI(['task', 'migrate-ids', '--change', 'demo'], { cwd });
+    expect(migrateRes.exitCode).toBe(1);
+    expect(migrateRes.stderr + migrateRes.stdout).toMatch(/unknown command/i);
+
+    for (const removedArgs of [
+      ['task', 'create', '--change', 'demo', '--id', '1.4', '--title', 'Legacy', '--group', 'Build'],
+      ['task', 'create', '--change', 'demo', '--id', '1.4', '--title', 'Legacy', '--position', 'start'],
+      ['task', 'create', '--change', 'demo', '--id', '1.4', '--title', 'Legacy', '--before', '1.1'],
+      ['task', 'create', '--change', 'demo', '--id', '1.4', '--title', 'Legacy', '--after', '1.1'],
+      ['task', 'move', 'id:core', '--change', 'demo', '--group', 'Build'],
+    ]) {
+      const res = await runCLI(removedArgs, { cwd });
+      expect(res.exitCode).toBe(1);
+      expect(res.stderr + res.stdout).toMatch(/unknown option/i);
+    }
+    expect(await fs.readFile(sourcePath, 'utf8')).toBe(initialSource);
+
+    const legacy = ['* Build', '** TODO Legacy task', ':PROPERTIES:', ':TASK_ID: 1.1', ':END:', ''].join('\n');
+    await fs.writeFile(sourcePath, legacy, 'utf8');
+    const legacyEdit = await runCLI(['task', 'edit', '1.1', '--change', 'demo', '--title', 'Nope', '--json'], { cwd });
+    expect(legacyEdit.exitCode).toBe(1);
+    expect(legacyEdit.stderr + legacyEdit.stdout).toContain('missing #+OPENSPEC_TASK_MODEL: leaf-v1 declaration');
+    expect(await fs.readFile(sourcePath, 'utf8')).toBe(legacy);
+  });
+
+  it('reports current positions after moving a subtree and reordering siblings without rewriting references', async () => {
+    const native = [
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '* TODO Phase', ':PROPERTIES:', ':ID: phase', ':END:',
+      '** DONE Base', ':PROPERTIES:', ':ID: base', ':END:',
+      '** TODO Parent', ':PROPERTIES:', ':ID: parent', ':DEPENDS_ON: base', ':END:',
+      '*** TODO Child', ':PROPERTIES:', ':ID: child', ':END:',
+      '**** Evidence', '***** [PASS] Historical record', 'Preserve the evidence body.',
+      '** TODO Independent', ':PROPERTIES:', ':ID: independent', ':END:',
+      '* TODO Destination', ':PROPERTIES:', ':ID: dest', ':END:',
+      '** TODO Dest Child', ':PROPERTIES:', ':ID: dest-child', ':END:',
+      '',
+    ].join('\n');
+    const run = (args: string[]) => runCLI(['task', ...args, '--change', 'demo', '--json'], { cwd });
+    await fs.writeFile(sourcePath, native);
+    const inverted = await run(['reorder', 'id:parent', 'id:base', '--preview']);
+    expect(JSON.parse(inverted.stdout).status[0].code).toBe('dependency_conflict');
+    const crossParent = await run(['reorder', 'id:parent', 'id:child', '--preview']);
+    expect(JSON.parse(crossParent.stdout).status[0].code).toBe('cross_group_reorder');
+    const selfMove = await run(['move', 'id:parent', '--after', 'id:child', '--preview']);
+    expect(JSON.parse(selfMove.stdout).status[0].code).toBe('descendant_anchor');
+    expect(await fs.readFile(sourcePath, 'utf8')).toBe(native);
+    const reordered = await run(['reorder', 'id:independent', 'id:parent']);
+    expect(reordered.exitCode, reordered.stdout + reordered.stderr).toBe(0);
+    expect(JSON.parse(reordered.stdout).details.positionChanges).toContainEqual({ orgId: 'child', from: '1.2.1', to: '1.3.1' });
+    const moved = await run(['move', 'id:parent', '--after', 'id:dest-child']);
+    expect(moved.exitCode, moved.stdout + moved.stderr).toBe(0);
+    expect(JSON.parse(moved.stdout).details.positionChanges).toEqual([
+      { orgId: 'parent', from: '1.3', to: '2.2' },
+      { orgId: 'child', from: '1.3.1', to: '2.2.1' },
+    ]);
+    const changed = await fs.readFile(sourcePath, 'utf8');
+    expect(changed).toContain(':DEPENDS_ON: base');
+    expect(changed).toContain('***** [PASS] Historical record\nPreserve the evidence body.');
+    const shown = await run(['show', 'id:child']);
+    expect(JSON.parse(shown.stdout).task).toMatchObject({ orgId: 'child', position: '2.2.1' });
+  });
+
+  it('protects an entire task subtree from unsafe removal', async () => {
+    const header = '#+OPENSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n';
+    const parent = '* TODO Parent\n:PROPERTIES:\n:ID: parent\n:END:\n';
+    const child = '** TODO Child\n:PROPERTIES:\n:ID: child\n:END:\n';
+    const next = '* TODO Next\n:PROPERTIES:\n:ID: next\n:END:\n';
+    const args = ['task', 'remove', 'id:parent', '--change', 'demo', '--json'];
+    const refused = [
+      [child.replace('TODO', 'DOING'), next, 'cannot_remove_started'],
+      [child.replace('TODO', 'CANCELLED'), next, 'cannot_remove_started'],
+      [child + '*** Evidence\nHistorical check\n', next, 'cannot_remove_with_evidence'],
+      [child, next.replace(':END:', ':DEPENDS_ON: child\n:END:'), 'cannot_remove_referenced'],
+    ];
+    for (const [descendant, downstream, code] of refused) {
+      const current = header + parent + descendant + downstream;
+      await fs.writeFile(sourcePath, current);
+      const result = await runCLI([...args, '--preview'], { cwd });
+      expect(result.exitCode).toBe(1);
+      expect(JSON.parse(result.stdout).status[0].code).toBe(code);
+      expect(await fs.readFile(sourcePath, 'utf8')).toBe(current);
+    }
+    await fs.writeFile(sourcePath, header + parent + child + next);
+    const preview = await runCLI([...args, '--preview'], { cwd });
+    const { previewHash, details } = JSON.parse(preview.stdout);
+    expect(details.removed).toEqual([{ orgId: 'parent', position: '1' }, { orgId: 'child', position: '1.1' }]);
+    expect(details.positionChanges).toEqual([{ orgId: 'next', from: '2', to: '1' }]);
+    const applied = await runCLI([...args, '--preview-hash', previewHash], { cwd });
+    expect(applied.exitCode, applied.stdout + applied.stderr).toBe(0);
+    expect(await fs.readFile(sourcePath, 'utf8')).toBe(header + next);
+  });
+
+  it('splits a native leaf into children while preserving its acceptance and downstream references', async () => {
+    const native = [
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '* DOING Parent', ':PROPERTIES:', ':ID: parent', ':END:',
+      '** Acceptance Criteria', 'Overall behavior works', '** Evidence', '*** [FAIL] Original record',
+      ':PROPERTIES:', ':RESULT: fail', ':CRITERIA_SHA256: none', ':RECORDED_AT: 2026-12-03T00:00:00.000Z', ':END:',
+      '* TODO Downstream', ':PROPERTIES:', ':ID: downstream', ':DEPENDS_ON: parent', ':END:', '',
+    ].join('\n');
+    await fs.writeFile(sourcePath, native);
+    const run = (args: string[]) => runCLI(['task', ...args, '--change', 'demo', '--json'], { cwd });
+    const part = (id: string) => JSON.stringify({ id, title: id, criteria: `Verify ${id}` });
+    const args = ['split', 'id:parent', '--mode', 'children', '--into', part('First'), '--into', part('Second')];
+    const previewResult = await run([...args, '--preview']);
+    expect(previewResult.exitCode, previewResult.stdout + previewResult.stderr).toBe(0);
+    const preview = JSON.parse(previewResult.stdout);
+    expect(preview.details.acceptanceTaskId).toBe('parent');
+    expect((await run(args)).exitCode).toBe(1);
+    const revised = native.replace('Overall behavior works', 'Overall behavior still works');
+    await fs.writeFile(sourcePath, revised);
+    expect((await run([...args, '--preview-hash', preview.previewHash])).exitCode).toBe(1);
+    expect(await fs.readFile(sourcePath, 'utf8')).toBe(revised);
+    await fs.writeFile(sourcePath, native);
+    const applied = await run([...args, '--preview-hash', preview.previewHash]);
+    expect(applied.exitCode, applied.stdout + applied.stderr).toBe(0);
+    expect(JSON.parse(applied.stdout).details.newTaskIds).toEqual(preview.details.newTaskIds);
+    const { tasks } = JSON.parse((await run(['list'])).stdout);
+    expect(tasks.map(({ position, orgId, state }: { position: string; orgId: string; state: string }) => [position, orgId, state])).toEqual([
+      ['1', preview.details.parentTaskId, 'TODO'],
+      ['1.1', preview.details.newTaskIds[0], 'TODO'],
+      ['1.2', preview.details.newTaskIds[1], 'TODO'],
+      ['1.3', 'parent', 'TODO'],
+      ['2', 'downstream', 'TODO'],
+    ]);
+    const changed = await fs.readFile(sourcePath, 'utf8');
+    expect(changed).toContain('Overall behavior works\n*** Evidence\n**** [FAIL] Original record');
+    expect(changed).toContain(':DEPENDS_ON: parent');
+    expect(changed).toContain('*** Acceptance Criteria\nVerify First');
+  });
+
+  it('requires an explicit redirect for every downstream reference when replacing a native task with siblings', async () => {
+    const native = [
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '* TODO Combined', ':PROPERTIES:', ':ID: combined', ':END:',
+      '** Acceptance Criteria', 'Old criterion', '** Evidence', '*** DONE Historical heading', 'Original note',
+      '* TODO Deliver A', ':PROPERTIES:', ':ID: down-a', ':DEPENDS_ON: combined', ':END:',
+      '* TODO Deliver B', ':PROPERTIES:', ':ID: down-b', ':DEPENDS_ON: combined', ':END:', '',
+    ].join('\n');
+    await fs.writeFile(sourcePath, native);
+    const run = (args: string[]) => runCLI(['task', ...args, '--change', 'demo', '--json'], { cwd });
+    const part = (id: string) => JSON.stringify({ id, title: id, criteria: 'Old criterion' });
+    const args = ['split', 'id:combined', '--mode', 'siblings', '--into', part('A'), '--into', part('B')];
+    expect(JSON.parse((await run([...args, '--preview'])).stdout).status[0].code).toBe('split_redirect_required');
+    expect(await fs.readFile(sourcePath, 'utf8')).toBe(native);
+    const assigned = [...args, '--redirect', 'id:down-a=A', '--redirect', 'id:down-b=B'];
+    const preview = await run([...assigned, '--preview']);
+    expect(preview.exitCode, preview.stderr + preview.stdout).toBe(0);
+    const plan = JSON.parse(preview.stdout);
+    const [a, b] = plan.details.newTaskIds;
+    expect(plan.details.redirects).toEqual([{ orgId: 'down-a', dependsOn: [a] }, { orgId: 'down-b', dependsOn: [b] }]);
+    const saved = await run([...assigned, '--preview-hash', plan.previewHash]);
+    expect(saved.exitCode, saved.stderr + saved.stdout).toBe(0);
+    const show = async (id: string) => JSON.parse((await run(['show', `id:${id}`, '--sections', 'all'])).stdout).task;
+    expect((await show('down-a')).dependencyTasks).toEqual([{ orgId: a, position: '1' }]);
+    expect((await show('down-b')).dependencyTasks).toEqual([{ orgId: b, position: '2' }]);
+    const result = await show(a);
+    expect(result.state).toBe('TODO');
+    expect(result.evidence).toBeUndefined();
+    expect(result.custom).toEqual([{ title: 'Historical Evidence', content: 'Source task: id:combined\n*** DONE Historical heading\nOriginal note\n' }]);
+  });
+
+  it('emits a scope review only when starting actually changes a native task to DOING', async () => {
+    const native = [
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '* TODO First', ':PROPERTIES:', ':ID: first', ':END:',
+      '* TODO Blocked', ':PROPERTIES:', ':ID: blocked', ':DEPENDS_ON: first', ':END:', '',
+    ].join('\n');
+    await fs.writeFile(sourcePath, native);
+    const run = (args: string[]) => runCLI(['task', ...args, '--change', 'demo', '--json'], { cwd });
+    const blocked = await run(['start', 'id:blocked']);
+    expect(blocked.exitCode).toBe(1);
+    expect(JSON.parse(blocked.stdout).status[0].code).toBe('unsatisfied_dependency');
+    const preview = await run(['start', '1', '--preview']);
+    expect(preview.exitCode, preview.stderr + preview.stdout).toBe(0);
+    const draft = JSON.parse(preview.stdout);
+    expect(draft.details.guidance).toBeUndefined();
+    expect(await fs.readFile(sourcePath, 'utf8')).toBe(native);
+    const started = await run(['start', '1', '--preview-hash', draft.previewHash]);
+    expect(started.exitCode, started.stderr + started.stdout).toBe(0);
+    expect(JSON.parse(started.stdout)).toMatchObject({ applied: true, details: { state: 'DOING', guidance: { code: 'review_task_granularity' } } });
+    const current = await fs.readFile(sourcePath, 'utf8');
+    expect(current).toBe(native.replace('* TODO First', '* DOING First'));
+    const again = await run(['start', 'id:first']);
+    expect(again.exitCode, again.stderr + again.stdout).toBe(0);
+    expect(JSON.parse(again.stdout)).toMatchObject({ applied: false, details: { state: 'DOING' } });
+    expect(JSON.parse(again.stdout).details.guidance).toBeUndefined();
+    expect(await fs.readFile(sourcePath, 'utf8')).toBe(current);
+  });
+
+  it('cancels a leaf with a reason without overwriting history or treating cancellation as delivery', async () => {
+    const native = [
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '* DONE Delivered', ':PROPERTIES:', ':ID: delivered', ':END:',
+      '* DOING Optional', ':PROPERTIES:', ':ID: optional', ':END:', '** Evidence', '*** [FAIL] Historical check', 'Preserve history',
+      '* TODO Dependent', ':PROPERTIES:', ':ID: dependent', ':DEPENDS_ON: optional', ':END:', '',
+    ].join('\n');
+    await fs.writeFile(sourcePath, native);
+    const run = (args: string[]) => runCLI(['task', ...args, '--change', 'demo', '--json'], { cwd });
+    expect((await run(['cancel', 'id:optional', '--reason', ' '])).exitCode).toBe(1);
+    expect(JSON.parse((await run(['cancel', 'id:delivered', '--reason', 'No'])).stdout).status[0].code).toBe('task_done');
+    expect(await fs.readFile(sourcePath, 'utf8')).toBe(native);
+    const cancelled = await run(['cancel', 'id:optional', '--reason', 'No longer in scope']);
+    expect(cancelled.exitCode, cancelled.stdout + cancelled.stderr).toBe(0);
+    expect(JSON.parse(cancelled.stdout)).toMatchObject({ applied: true, details: { state: 'CANCELLED', dependentTaskIds: ['dependent'] } });
+    const after = await fs.readFile(sourcePath, 'utf8');
+    expect(after).toContain('* CANCELLED Optional');
+    expect(after).toContain('*** [FAIL] Historical check\nPreserve history\n');
+    expect(after).toContain('** Cancellation\nRecorded at:');
+    expect(after).toContain('No longer in scope');
+    expect(after).not.toContain('[PASS]');
+    const duplicateCancel = await run(['cancel', 'id:optional', '--reason', 'Replacement reason']);
+    expect(duplicateCancel.exitCode).toBe(1);
+    expect(JSON.parse(duplicateCancel.stdout).status[0].code).toBe('already_cancelled');
+    expect(await fs.readFile(sourcePath, 'utf8')).toBe(after);
+  });
+
+  it('rejects cancelling a parent task and cancels only the remaining unfinished leaf cleanly', async () => {
+    const source = [
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '* DOING Parent', ':PROPERTIES:', ':ID: parent', ':END:',
+      '** DONE Delivered', ':PROPERTIES:', ':ID: delivered', ':END:', '*** Evidence', '**** [PASS] Preserve delivered work',
+      '** TODO Pending', ':PROPERTIES:', ':ID: pending', ':END:',
+      '* TODO Dependent', ':PROPERTIES:', ':ID: dependent', ':DEPENDS_ON: pending', ':END:', '',
+    ].join('\n');
+    await fs.writeFile(sourcePath, source);
+    const run = (args: string[]) => runCLI(['task', ...args, '--change', 'demo', '--json'], { cwd });
+    const rejectedParent = await run(['cancel', 'id:parent', '--reason', 'Drop this work']);
+    expect(rejectedParent.exitCode).toBe(1);
+    expect(JSON.parse(rejectedParent.stdout).status[0].code).toBe('parent_task_not_cancellable');
+    expect(await fs.readFile(sourcePath, 'utf8')).toBe(source);
+
+    const leafCancel = await run(['cancel', 'id:pending', '--reason', 'Drop pending leaf']);
+    expect(leafCancel.exitCode, leafCancel.stdout + leafCancel.stderr).toBe(0);
+    expect(JSON.parse(leafCancel.stdout).details.dependentTaskIds).toEqual(['dependent']);
+    const updated = await fs.readFile(sourcePath, 'utf8');
+    expect(updated).toContain('** DONE Delivered');
+    expect(updated).toContain('**** [PASS] Preserve delivered work');
+    expect(updated).toContain('** CANCELLED Pending');
+  });
+
   it('supports edit without structural confirm and preserves DONE status and raw evidence', async () => {
     const editRes = await runCLI(
       [
         'task',
         'edit',
-        '1.1',
+        'id:base',
         '--change',
         'demo',
         '--title',
@@ -156,7 +441,7 @@ describe('openspec task editing CLI commands', () => {
     );
     expect(editRes.exitCode, editRes.stderr + editRes.stdout).toBe(0);
     const showRes = await runCLI(
-      ['task', 'show', '1.1', '--change', 'demo', '--sections', 'all', '--json'],
+      ['task', 'show', 'id:base', '--change', 'demo', '--sections', 'all', '--json'],
       { cwd }
     );
     const task = JSON.parse(showRes.stdout).task;
@@ -213,14 +498,12 @@ describe('openspec task editing CLI commands', () => {
 
       await taskCreateCommand({
         change: 'demo',
-        id: '1.9',
+        id: '1.4',
         title: 'Direct TTY task',
-        group: 'Build',
       });
 
       expect(confirmPromptSpy).not.toHaveBeenCalled();
       const updated = await fs.readFile(sourcePath, 'utf-8');
-      expect(updated).toContain(':TASK_ID: 1.9');
       expect(updated).toContain('** TODO Direct TTY task');
       logSpy.mockRestore();
     } finally {
@@ -229,7 +512,7 @@ describe('openspec task editing CLI commands', () => {
     }
   });
 
-  it('initializes missing tasks.org on Day-0 task create --preview and apply while rejecting non-create on missing file', async () => {
+  it('bootstraps Day-0 missing and blank tasks.org via check-id/create with leaf-v1 while rejecting legacy files and drift', async () => {
     await fs.rm(sourcePath, { force: true });
 
     const editMissing = await runCLI(
@@ -239,17 +522,84 @@ describe('openspec task editing CLI commands', () => {
     expect(editMissing.exitCode).toBe(1);
     expect(editMissing.stderr + editMissing.stdout).toContain('Missing Org tasks file');
 
+    const check = (position: string) => runCLI(['task', 'check-id', position, '--change', 'demo', '--json'], { cwd });
+    expect(JSON.parse((await check('1')).stdout)).toMatchObject({ valid: true, position: '1' });
+    expect((await check('1.1')).exitCode).toBe(1);
+    await expect(fs.stat(sourcePath)).rejects.toMatchObject({ code: 'ENOENT' });
+
+    const day0Args = [
+      'task',
+      'create',
+      '--change',
+      'demo',
+      '--id',
+      '1',
+      '--title',
+      'Bootstrap',
+      '--description',
+      'Init prose',
+      '--criteria',
+      'Passes',
+      '--json',
+    ];
+    const day0Preview = await runCLI([...day0Args, '--preview'], { cwd });
+    expect(day0Preview.exitCode, day0Preview.stderr + day0Preview.stdout).toBe(0);
+    const day0PreviewJson = JSON.parse(day0Preview.stdout);
+    expect(day0PreviewJson.preview).toBe(true);
+    expect(day0PreviewJson.applied).toBe(false);
+    expect(day0PreviewJson.diff).toContain('+ #+OPENSPEC_TASK_MODEL: leaf-v1');
+    expect(day0PreviewJson.diff).toContain('+ * TODO Bootstrap');
+    await expect(fs.stat(sourcePath)).rejects.toMatchObject({ code: 'ENOENT' });
+
+    // Creating the file between preview and commit invalidates previewHash cleanly.
+    await fs.writeFile(sourcePath, '#+OPENSPEC_TASK_MODEL: leaf-v1\n', 'utf-8');
+    const day0Drift = await runCLI([...day0Args, '--preview-hash', day0PreviewJson.previewHash], { cwd });
+    expect(day0Drift.exitCode).toBe(1);
+    expect(JSON.parse(day0Drift.stdout).status[0].code).toBe('preview_hash_mismatch');
+    await fs.rm(sourcePath, { force: true });
+
+    const day0Apply = await runCLI([...day0Args, '--preview-hash', day0PreviewJson.previewHash], { cwd });
+    expect(day0Apply.exitCode, day0Apply.stderr + day0Apply.stdout).toBe(0);
+    const day0AppliedContent = await fs.readFile(sourcePath, 'utf-8');
+    expect(day0AppliedContent).toContain('#+OPENSPEC_TASK_MODEL: leaf-v1\n');
+    expect(day0AppliedContent).toContain('\nInit prose\n** Acceptance Criteria\nPasses');
+    expect(day0AppliedContent).not.toContain('** Description');
+
+    // Blank/whitespace-only tasks.org also works cleanly for check-id and create.
+    await fs.writeFile(sourcePath, '   \n\n', 'utf-8');
+    expect(JSON.parse((await check('1')).stdout)).toMatchObject({ valid: true, position: '1' });
+    const blankPreview = JSON.parse((await runCLI([...day0Args, '--preview'], { cwd })).stdout);
+    const blankApply = await runCLI([...day0Args, '--preview-hash', blankPreview.previewHash], { cwd });
+    expect(blankApply.exitCode, blankApply.stderr + blankApply.stdout).toBe(0);
+    expect(await fs.readFile(sourcePath, 'utf-8')).toContain('#+OPENSPEC_TASK_MODEL: leaf-v1\n');
+
+    // Non-blank legacy file without #+OPENSPEC_TASK_MODEL: leaf-v1 is strictly rejected on check-id and create.
+    const legacyRaw = '* TODO Legacy without directive\n';
+    await fs.writeFile(sourcePath, legacyRaw, 'utf-8');
+    const legacyCheck = await check('1');
+    expect(legacyCheck.exitCode).toBe(1);
+    expect(legacyCheck.stderr + legacyCheck.stdout).toContain('missing #+OPENSPEC_TASK_MODEL: leaf-v1 declaration');
+    const legacyCreate = await runCLI(day0Args, { cwd });
+    expect(legacyCreate.exitCode).toBe(1);
+    expect(legacyCreate.stderr + legacyCreate.stdout).toContain('missing #+OPENSPEC_TASK_MODEL: leaf-v1 declaration');
+    expect(await fs.readFile(sourcePath, 'utf-8')).toBe(legacyRaw);
+
+    // Header-only leaf-v1 file appends cleanly without duplicating header directives.
+    const emptyLeafHeader = '#+TITLE: Tasks\n#+STARTUP: num\n#+OPENSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n';
+    await fs.writeFile(sourcePath, emptyLeafHeader, 'utf-8');
+
+    expect(JSON.parse((await check('1')).stdout)).toMatchObject({ valid: true, position: '1' });
+    expect((await check('1.1')).exitCode).toBe(1);
+
     const createArgs = [
       'task',
       'create',
       '--change',
       'demo',
       '--id',
-      '1.1',
+      '1',
       '--title',
       'Bootstrap',
-      '--group',
-      'Build',
       '--description',
       'Init',
       '--criteria',
@@ -262,10 +612,15 @@ describe('openspec task editing CLI commands', () => {
     const previewJson = JSON.parse(previewRes.stdout);
     expect(previewJson.preview).toBe(true);
     expect(previewJson.applied).toBe(false);
-    expect(previewJson.diff).toContain('+ #+TITLE: Tasks');
-    expect(previewJson.diff).toContain('+ * Build');
-    expect(previewJson.diff).toContain('+ ** TODO Bootstrap');
-    await expect(fs.stat(sourcePath)).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(previewJson.diff).toContain('+ * TODO Bootstrap');
+    expect(await fs.readFile(sourcePath, 'utf-8')).toBe(emptyLeafHeader);
+
+    // Concurrent drift invalidates previewHash cleanly.
+    await fs.writeFile(sourcePath, emptyLeafHeader + '# concurrent comment\n', 'utf-8');
+    const driftRes = await runCLI([...createArgs, '--preview-hash', previewJson.previewHash], { cwd });
+    expect(driftRes.exitCode).toBe(1);
+    expect(JSON.parse(driftRes.stdout).status[0].code).toBe('preview_hash_mismatch');
+    await fs.writeFile(sourcePath, emptyLeafHeader, 'utf-8');
 
     const applyRes = await runCLI(
       [...createArgs, '--preview-hash', previewJson.previewHash],
@@ -274,11 +629,977 @@ describe('openspec task editing CLI commands', () => {
     expect(applyRes.exitCode, applyRes.stderr + applyRes.stdout).toBe(0);
     const applyJson = JSON.parse(applyRes.stdout);
     expect(applyJson.applied).toBe(true);
+    expect(applyJson.details).toEqual(previewJson.details);
+    expect((await check('1')).exitCode).toBe(1);
+    expect(JSON.parse((await check('1.1')).stdout)).toMatchObject({ valid: true, parentPosition: '1', parentOrgId: applyJson.details.orgId });
 
     const listRes = await runCLI(['task', 'list', '--change', 'demo', '--json'], { cwd });
     expect(listRes.exitCode).toBe(0);
     const listJson = JSON.parse(listRes.stdout);
     expect(listJson.tasks).toHaveLength(1);
-    expect(listJson.tasks[0]).toMatchObject({ id: '1.1', title: 'Bootstrap', state: 'TODO' });
+    expect(listJson.tasks[0]).toMatchObject({ id: '1', position: '1', orgId: applyJson.details.orgId, title: 'Bootstrap', state: 'TODO' });
+  });
+});
+
+describe('org-task-editing (leaf-v1 direct body description)', () => {
+  let rootDir: string;
+  let tasksFile: string;
+  const leafModelHeader = [
+    '#+TITLE: Leaf Tasks',
+    '#+STARTUP: num',
+    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TODO: TODO DOING | DONE CANCELLED',
+    '',
+  ].join('\n');
+
+  beforeEach(async () => {
+    rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-leaf-edit-'));
+    const dir = path.join(rootDir, 'openspec', 'changes', 'leaf-edit');
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(path.join(dir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    tasksFile = path.join(dir, 'tasks.org');
+  });
+
+  afterEach(async () => {
+    await fs.rm(rootDir, { recursive: true, force: true });
+  });
+
+  async function runConfirmed(args: string[]) {
+    const preview = await runCLI([...args, '--preview', '--json'], { cwd: rootDir });
+    expect(preview.exitCode, preview.stderr + preview.stdout).toBe(0);
+    const previewHash = JSON.parse(preview.stdout).previewHash as string;
+    const commit = await runCLI([...args, '--preview-hash', previewHash, '--json'], { cwd: rootDir });
+    expect(commit.exitCode, commit.stderr + commit.stdout).toBe(0);
+    return JSON.parse(commit.stdout);
+  }
+
+  it('creates, edits, and splits using direct body descriptions without emitting Description headings', async () => {
+    await fs.writeFile(tasksFile, `${leafModelHeader}\n`, 'utf-8');
+
+    const createdParent = await runConfirmed([
+      'task',
+      'create',
+      '--change',
+      'leaf-edit',
+      '--id',
+      '1',
+      '--title',
+      'Parent Task',
+      '--description',
+      '- Parent item\n#+begin_src org\n* Fake\n#+end_src',
+    ]);
+    const parentId = createdParent.details.orgId as string;
+
+    const createdLeaf = await runConfirmed([
+      'task',
+      'create',
+      '--change',
+      'leaf-edit',
+      '--id',
+      '1.1',
+      '--title',
+      'Leaf Task',
+      '--description',
+      'Initial *bold* body',
+      '--criteria',
+      '- Verify direct body',
+    ]);
+    const leafId = createdLeaf.details.orgId as string;
+
+    let raw = await fs.readFile(tasksFile, 'utf-8');
+    expect(raw).not.toMatch(/^\*+\s+Description\b/m);
+
+    // Edit leaf description and verify criteria, parent, and children remain intact.
+    await runConfirmed([
+      'task',
+      'edit',
+      `id:${leafId}`,
+      '--change',
+      'leaf-edit',
+      '--description',
+      'Updated ~leaf~ body\n- Item A\n  - Item B\n#+begin_example\n** Description\n#+end_example',
+      '--custom',
+      'Notes=Keep note',
+    ]);
+    await runConfirmed([
+      'task',
+      'edit',
+      `id:${parentId}`,
+      '--change',
+      'leaf-edit',
+      '--description',
+      'Updated parent prose',
+    ]);
+
+    raw = await fs.readFile(tasksFile, 'utf-8');
+    expect(raw).not.toContain('*** Description');
+
+    const parentShow = await runCLI(
+      ['task', 'show', `id:${parentId}`, '--change', 'leaf-edit', '--json'],
+      { cwd: rootDir }
+    );
+    expect(JSON.parse(parentShow.stdout).task.description).toBe('Updated parent prose');
+
+    const leafShow = await runCLI(
+      ['task', 'show', `id:${leafId}`, '--change', 'leaf-edit', '--sections', 'all', '--json'],
+      { cwd: rootDir }
+    );
+    expect(JSON.parse(leafShow.stdout).task).toMatchObject({
+      description: 'Updated ~leaf~ body\n- Item A\n  - Item B\n#+begin_example\n** Description\n#+end_example',
+      criteria: '- Verify direct body',
+      custom: [{ title: 'Notes', content: 'Keep note\n' }],
+    });
+
+    // Split leaf into siblings and check direct descriptions are isolated per sibling.
+    await runConfirmed([
+      'task',
+      'split',
+      `id:${leafId}`,
+      '--change',
+      'leaf-edit',
+      '--mode',
+      'siblings',
+      '--into',
+      JSON.stringify({ id: 'p1', title: 'Split Part 1', description: 'Part 1 *direct*', criteria: '- Crit 1' }),
+      '--into',
+      JSON.stringify({ id: 'p2', title: 'Split Part 2', description: 'Part 2 ~direct~', criteria: '- Crit 2' }),
+    ]);
+
+    raw = await fs.readFile(tasksFile, 'utf-8');
+    expect(raw).not.toContain('*** Description');
+    const p1Show = JSON.parse(
+      (await runCLI(['task', 'show', '1.1', '--change', 'leaf-edit', '--json'], { cwd: rootDir })).stdout
+    ).task;
+    const p2Show = JSON.parse(
+      (await runCLI(['task', 'show', '1.2', '--change', 'leaf-edit', '--json'], { cwd: rootDir })).stdout
+    ).task;
+    expect(p1Show.description).toBe('Part 1 *direct*');
+    expect(p2Show.description).toBe('Part 2 ~direct~');
+  }, 25_000);
+
+  it('rejects legacy Description and Chinese alias sections on CLI edit without modifying the file', async () => {
+    for (const [heading, hint] of [
+      ['Description', 'use direct body prose after the task properties instead'],
+      ['描述', 'use direct body prose after the task properties instead'],
+      ['验收标准', "use 'Acceptance Criteria' instead"],
+      ['验收结果', "use 'Evidence' instead"],
+    ] as const) {
+      const legacy = [
+        leafModelHeader,
+        '* TODO Legacy Task',
+        ':PROPERTIES:',
+        ':ID: legacy-1',
+        ':END:',
+        `** ${heading}`,
+        'Old value',
+        '',
+      ].join('\n');
+      await fs.writeFile(tasksFile, legacy, 'utf-8');
+
+      const res = await runCLI(
+        ['task', 'edit', 'id:legacy-1', '--change', 'leaf-edit', '--description', 'New value', '--json'],
+        { cwd: rootDir }
+      );
+      expect(res.exitCode).toBe(1);
+      expect(res.stderr + res.stdout).toContain(
+        `legacy section heading '${heading}' in task legacy-1 is not supported in leaf-v1; ${hint}`
+      );
+      expect(await fs.readFile(tasksFile, 'utf-8')).toBe(legacy);
+    }
+  }, 20_000);
+});
+
+describe('org-task-editing (leaf-v1 start and next --start gating)', () => {
+  let rootDir: string;
+  let tasksFile: string;
+  const leafModelHeader = [
+    '#+TITLE: Leaf Tasks',
+    '#+STARTUP: num',
+    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TODO: TODO DOING | DONE CANCELLED',
+    '',
+  ].join('\n');
+
+  beforeEach(async () => {
+    rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-leaf-start-'));
+    const dir = path.join(rootDir, 'openspec', 'changes', 'leaf-start');
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(path.join(dir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    tasksFile = path.join(dir, 'tasks.org');
+  });
+
+  afterEach(async () => {
+    await fs.rm(rootDir, { recursive: true, force: true });
+  });
+
+  it('rejects parent start and ancestor-blocked leaves without writing files or emitting guidance', async () => {
+    const content = [
+      leafModelHeader,
+      '* DONE Unverified Upstream',
+      ':PROPERTIES:',
+      ':ID: up-unverified',
+      ':END:',
+      '** Acceptance Criteria',
+      '- Requires evidence',
+      '* TODO Parent Scope',
+      ':PROPERTIES:',
+      ':ID: parent-1',
+      ':DEPENDS_ON: up-unverified',
+      ':END:',
+      '** TODO Blocked Child',
+      ':PROPERTIES:',
+      ':ID: child-1',
+      ':END:',
+      '* TODO Later Ready Leaf',
+      ':PROPERTIES:',
+      ':ID: later-1',
+      ':END:',
+      '',
+    ].join('\n');
+    await fs.writeFile(tasksFile, content, 'utf-8');
+
+    const parentStart = await runCLI(
+      ['task', 'start', 'id:parent-1', '--change', 'leaf-start', '--json'],
+      { cwd: rootDir }
+    );
+    expect(parentStart.exitCode).toBe(1);
+    expect(JSON.parse(parentStart.stdout).status[0].code).toBe('parent_task_not_startable');
+    expect(await fs.readFile(tasksFile, 'utf-8')).toBe(content);
+
+    const childStart = await runCLI(
+      ['task', 'start', 'id:child-1', '--change', 'leaf-start', '--json'],
+      { cwd: rootDir }
+    );
+    expect(childStart.exitCode).toBe(1);
+    expect(JSON.parse(childStart.stdout).status[0].code).toBe('unsatisfied_dependency');
+    expect(await fs.readFile(tasksFile, 'utf-8')).toBe(content);
+
+    const blockedNextStart = await runCLI(
+      ['task', 'next', '--start', '--change', 'leaf-start', '--json'],
+      { cwd: rootDir }
+    );
+    expect(blockedNextStart.exitCode, blockedNextStart.stderr + blockedNextStart.stdout).toBe(0);
+    const blockedJson = JSON.parse(blockedNextStart.stdout);
+    expect(blockedJson.applied).toBe(false);
+    expect(blockedJson.changed).toBe(false);
+    expect(blockedJson.details.guidance).toBeUndefined();
+    expect(blockedJson.details.next).toMatchObject({
+      state: 'blocked',
+      orgId: 'child-1',
+      incomplete: ['1 (id:up-unverified)'],
+    });
+    expect(await fs.readFile(tasksFile, 'utf-8')).toBe(content);
+  }, 20_000);
+
+  it('emits review guidance only on the first TODO->DOING transition for both start and next --start', async () => {
+    const content = [
+      leafModelHeader,
+      '* TODO Parent Scope',
+      ':PROPERTIES:',
+      ':ID: parent-1',
+      ':END:',
+      '** TODO First Leaf',
+      ':PROPERTIES:',
+      ':ID: leaf-1',
+      ':END:',
+      '** TODO Second Leaf',
+      ':PROPERTIES:',
+      ':ID: leaf-2',
+      ':END:',
+      '',
+    ].join('\n');
+    await fs.writeFile(tasksFile, content, 'utf-8');
+
+    // Read-only next selects leaf-1 without mutating disk; first next --start transitions leaf-1 -> DOING with review guidance.
+    const nextRead = await runCLI(
+      ['task', 'next', '--change', 'leaf-start', '--json'],
+      { cwd: rootDir }
+    );
+    expect(nextRead.exitCode, nextRead.stderr + nextRead.stdout).toBe(0);
+    expect(JSON.parse(nextRead.stdout).next).toMatchObject({
+      state: 'ready',
+      orgId: 'leaf-1',
+      taskState: 'TODO',
+    });
+    expect(JSON.parse(nextRead.stdout).guidance).toBeUndefined();
+    expect(await fs.readFile(tasksFile, 'utf-8')).toBe(content);
+
+    const firstNextStart = await runCLI(
+      ['task', 'next', '--start', '--change', 'leaf-start', '--json'],
+      { cwd: rootDir }
+    );
+    expect(firstNextStart.exitCode, firstNextStart.stderr + firstNextStart.stdout).toBe(0);
+    const firstNextJson = JSON.parse(firstNextStart.stdout);
+    expect(firstNextJson.applied).toBe(true);
+    expect(firstNextJson.details.guidance).toMatchObject({ code: 'review_task_granularity' });
+    const expectedGuidance = firstNextJson.details.guidance;
+
+    const afterFirstBytes = await fs.readFile(tasksFile, 'utf-8');
+    // Repeated next --start and repeated task start on already-DOING leaf-1 do not repeat guidance.
+    const repeatNextStart = await runCLI(
+      ['task', 'next', '--start', '--change', 'leaf-start', '--json'],
+      { cwd: rootDir }
+    );
+    expect(repeatNextStart.exitCode).toBe(0);
+    expect(JSON.parse(repeatNextStart.stdout)).toMatchObject({
+      applied: false,
+      changed: false,
+      details: { next: { state: 'ready', orgId: 'leaf-1', taskState: 'DOING' } },
+    });
+    expect(JSON.parse(repeatNextStart.stdout).details.guidance).toBeUndefined();
+    expect(await fs.readFile(tasksFile, 'utf-8')).toBe(afterFirstBytes);
+
+    // Explicit start preview vs first commit on leaf-2 produces the exact same guidance once.
+    const leaf2Preview = await runCLI(
+      ['task', 'start', 'id:leaf-2', '--change', 'leaf-start', '--preview', '--json'],
+      { cwd: rootDir }
+    );
+    expect(JSON.parse(leaf2Preview.stdout).details.guidance).toBeUndefined();
+    expect(await fs.readFile(tasksFile, 'utf-8')).toBe(afterFirstBytes);
+
+    const leaf2Start = await runCLI(
+      ['task', 'start', 'id:leaf-2', '--change', 'leaf-start', '--json'],
+      { cwd: rootDir }
+    );
+    expect(leaf2Start.exitCode).toBe(0);
+    const leaf2StartJson = JSON.parse(leaf2Start.stdout);
+    expect(leaf2StartJson.applied).toBe(true);
+    expect(leaf2StartJson.details.guidance).toEqual(expectedGuidance);
+
+    const leaf2Repeat = await runCLI(
+      ['task', 'start', 'id:leaf-2', '--change', 'leaf-start', '--json'],
+      { cwd: rootDir }
+    );
+    expect(leaf2Repeat.exitCode).toBe(0);
+    expect(JSON.parse(leaf2Repeat.stdout).applied).toBe(false);
+    expect(JSON.parse(leaf2Repeat.stdout).details.guidance).toBeUndefined();
+  }, 25_000);
+});
+
+describe('org-task-editing (leaf-v1 leaf-only cancel)', () => {
+  let rootDir: string;
+  let tasksFile: string;
+  const leafModelHeader = [
+    '#+TITLE: Leaf Tasks',
+    '#+STARTUP: num',
+    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TODO: TODO DOING | DONE CANCELLED',
+    '',
+  ].join('\r\n');
+
+  beforeEach(async () => {
+    rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-leaf-cancel-'));
+    const dir = path.join(rootDir, 'openspec', 'changes', 'leaf-cancel');
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(path.join(dir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    tasksFile = path.join(dir, 'tasks.org');
+  });
+
+  afterEach(async () => {
+    await fs.rm(rootDir, { recursive: true, force: true });
+  });
+
+  it('rejects cancelling parent tasks, DONE leaves, already cancelled leaves, empty reasons, and stale previews via CLI without writing files', async () => {
+    const bomCrlf =
+      '\uFEFF' +
+      [
+        leafModelHeader,
+        '* TODO Parent Scope',
+        ':PROPERTIES:',
+        ':ID: parent-1',
+        ':END:',
+        '** TODO Child Open',
+        ':PROPERTIES:',
+        ':ID: child-1',
+        ':END:',
+        '* DONE Leaf Done',
+        ':PROPERTIES:',
+        ':ID: leaf-done',
+        ':END:',
+        '* CANCELLED Leaf Cancelled',
+        ':PROPERTIES:',
+        ':ID: leaf-cancelled',
+        ':END:',
+        '** Cancellation',
+        'Recorded at: 2026-12-02T10:00:00.000Z',
+        'Already cancelled',
+        '',
+      ].join('\r\n');
+    const rawBytes = Buffer.from(bomCrlf, 'utf-8');
+    await fs.writeFile(tasksFile, rawBytes);
+    const run = (args: string[]) =>
+      runCLI(['task', ...args, '--change', 'leaf-cancel', '--json'], { cwd: rootDir });
+
+    for (const [args, expectedCode] of [
+      [['cancel', 'id:parent-1', '--reason', 'Drop parent', '--preview'], 'parent_task_not_cancellable'],
+      [['cancel', 'id:parent-1', '--reason', 'Drop parent'], 'parent_task_not_cancellable'],
+      [['cancel', 'id:leaf-done', '--reason', 'Drop done'], 'task_done'],
+      [['cancel', 'id:leaf-cancelled', '--reason', 'Drop again'], 'already_cancelled'],
+      [['cancel', 'id:child-1', '--reason', '   '], 'missing_cancellation_reason'],
+    ] as const) {
+      const res = await run([...args]);
+      expect(res.exitCode).toBe(1);
+      expect(JSON.parse(res.stdout).status[0].code).toBe(expectedCode);
+      expect(await fs.readFile(tasksFile)).toEqual(rawBytes);
+    }
+
+    const previewRes = await run(['cancel', 'id:child-1', '--reason', 'Valid drop', '--preview']);
+    expect(previewRes.exitCode, previewRes.stderr + previewRes.stdout).toBe(0);
+    const { previewHash } = JSON.parse(previewRes.stdout);
+
+    const drifted = Buffer.from(bomCrlf.replace('** TODO Child Open', '** DOING Child Open'), 'utf-8');
+    await fs.writeFile(tasksFile, drifted);
+    const staleRes = await run([
+      'cancel',
+      'id:child-1',
+      '--reason',
+      'Valid drop',
+      '--preview-hash',
+      previewHash,
+    ]);
+    expect(staleRes.exitCode).toBe(1);
+    expect(JSON.parse(staleRes.stdout).status[0].code).toBe('preview_hash_mismatch');
+    expect(await fs.readFile(tasksFile)).toEqual(drifted);
+  }, 25_000);
+
+  it('cancels a leaf with reason via CLI without fabricating pass evidence or unblocking parent-dependent downstream tasks', async () => {
+    const bomCrlf =
+      '\uFEFF' +
+      [
+        leafModelHeader,
+        '* TODO Parent Deliverable',
+        ':PROPERTIES:',
+        ':ID: parent-1',
+        ':END:',
+        '** DOING Leaf Work',
+        ':PROPERTIES:',
+        ':ID: leaf-1',
+        ':END:',
+        '*** Acceptance Criteria',
+        '- Leaf criterion',
+        '*** Evidence',
+        '**** [FAIL] 2026-12-02T10:00:00.000Z Prior failed run',
+        ':PROPERTIES:',
+        ':RESULT: fail',
+        ':CRITERIA_SHA256: none',
+        ':RECORDED_AT: 2026-12-02T10:00:00.000Z',
+        ':END:',
+        '* TODO Downstream After Parent',
+        ':PROPERTIES:',
+        ':ID: down-parent',
+        ':DEPENDS_ON: parent-1',
+        ':END:',
+        '* TODO Downstream After Leaf',
+        ':PROPERTIES:',
+        ':ID: down-leaf',
+        ':DEPENDS_ON: leaf-1',
+        ':END:',
+        '',
+      ].join('\r\n');
+    await fs.writeFile(tasksFile, Buffer.from(bomCrlf, 'utf-8'));
+    const run = (args: string[]) =>
+      runCLI(['task', ...args, '--change', 'leaf-cancel', '--json'], { cwd: rootDir });
+
+    const previewRes = await run([
+      'cancel',
+      'id:leaf-1',
+      '--reason',
+      'Dropped from release',
+      '--preview',
+    ]);
+    expect(previewRes.exitCode, previewRes.stderr + previewRes.stdout).toBe(0);
+    const previewJson = JSON.parse(previewRes.stdout);
+    expect(previewJson.applied).toBe(false);
+    expect(previewJson.details).toMatchObject({
+      taskId: 'leaf-1',
+      state: 'CANCELLED',
+      reason: 'Dropped from release',
+      dependentTaskIds: ['down-parent', 'down-leaf'],
+      deliveredAncestors: [],
+      ancestors: [
+        expect.objectContaining({
+          orgId: 'parent-1',
+          closed: true,
+          delivered: false,
+        }),
+      ],
+    });
+    expect(await fs.readFile(tasksFile, 'utf-8')).toBe(bomCrlf);
+
+    const commitRes = await run([
+      'cancel',
+      'id:leaf-1',
+      '--reason',
+      'Dropped from release',
+      '--preview-hash',
+      previewJson.previewHash,
+    ]);
+    expect(commitRes.exitCode, commitRes.stderr + commitRes.stdout).toBe(0);
+    const commitJson = JSON.parse(commitRes.stdout);
+    expect(commitJson.applied).toBe(true);
+    expect(commitJson.details).toEqual(previewJson.details);
+
+    const updated = await fs.readFile(tasksFile, 'utf-8');
+    expect(updated.startsWith('\uFEFF')).toBe(true);
+    expect(updated).toContain('\r\n');
+    expect(updated.replace(/\r\n/g, '')).not.toContain('\n');
+    expect(updated).toContain('* TODO Parent Deliverable\r\n');
+    expect(updated).toContain('** CANCELLED Leaf Work\r\n');
+    expect(updated).toContain('**** [FAIL] 2026-12-02T10:00:00.000Z Prior failed run\r\n');
+    expect(updated).toContain('*** Cancellation\r\nRecorded at: ');
+    expect(updated).toContain('Dropped from release\r\n');
+    expect(updated).toContain('* TODO Downstream After Parent\r\n');
+    expect(updated).toContain('* TODO Downstream After Leaf\r\n');
+    expect(updated).not.toContain('[PASS]');
+
+    const blockedStart = await run(['start', 'id:down-parent']);
+    expect(blockedStart.exitCode).toBe(1);
+    expect(JSON.parse(blockedStart.stdout).status[0].code).toBe('unsatisfied_dependency');
+
+    const nextRes = await run(['next']);
+    expect(nextRes.exitCode, nextRes.stderr + nextRes.stdout).toBe(0);
+    expect(JSON.parse(nextRes.stdout).next).toMatchObject({
+      state: 'blocked',
+      orgId: 'down-parent',
+    });
+  }, 25_000);
+});
+
+describe('org-task-editing (leaf-v1 split with acceptance leaf)', () => {
+  let rootDir: string;
+  let tasksFile: string;
+  const leafModelHeader = [
+    '#+TITLE: Leaf Tasks',
+    '#+STARTUP: num',
+    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TODO: TODO DOING | DONE CANCELLED',
+    '',
+  ].join('\r\n');
+
+  beforeEach(async () => {
+    rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-leaf-split-'));
+    const dir = path.join(rootDir, 'openspec', 'changes', 'leaf-split');
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(path.join(dir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    tasksFile = path.join(dir, 'tasks.org');
+  });
+
+  afterEach(async () => {
+    await fs.rm(rootDir, { recursive: true, force: true });
+  });
+
+  it('preserves acceptance identity, criteria, history, and direct body across CLI split --mode children, next, and ready', async () => {
+    const bomCrlf =
+      '\uFEFF' +
+      [
+        leafModelHeader,
+        '* DONE Prereq',
+        ':PROPERTIES:',
+        ':ID: prereq-1',
+        ':END:',
+        '** Acceptance Criteria',
+        '- Prereq ready',
+        '* DOING Feature To Split',
+        ':PROPERTIES:',
+        ':ID: feat-1',
+        ':DEPENDS_ON: prereq-1',
+        ':END:',
+        'Overall feature acceptance prose',
+        '** Acceptance Criteria',
+        '- Overall feature acceptance passes',
+        '** Evidence',
+        '*** [FAIL] 2026-12-03T00:00:00.000Z Old attempt before split',
+        ':PROPERTIES:',
+        ':RESULT: fail',
+        ':CRITERIA_SHA256: none',
+        ':RECORDED_AT: 2026-12-03T00:00:00.000Z',
+        ':END:',
+        '* TODO Consumer After Feature',
+        ':PROPERTIES:',
+        ':ID: consumer-1',
+        ':DEPENDS_ON: feat-1',
+        ':END:',
+        '** Acceptance Criteria',
+        '- Consumer passes',
+        '',
+      ].join('\r\n');
+    await fs.writeFile(tasksFile, Buffer.from(bomCrlf, 'utf-8'));
+
+    const run = (args: string[]) =>
+      runCLI(['task', ...args, '--change', 'leaf-split', '--json'], { cwd: rootDir });
+
+    const { computeCriteriaSha256 } = await import('../../src/core/org-task-evidence.js');
+    const prereqSha = computeCriteriaSha256('- Prereq ready')!;
+    const withPrereqPass = await fs.readFile(tasksFile, 'utf-8');
+    await fs.writeFile(
+      tasksFile,
+      withPrereqPass.replace(
+        '** Acceptance Criteria\r\n- Prereq ready',
+        `** Acceptance Criteria\r\n- Prereq ready\r\n** Evidence\r\n*** [PASS] 2026-12-03T00:00:00.000Z Verified prereq\r\n:PROPERTIES:\r\n:RESULT: pass\r\n:CRITERIA_SHA256: ${prereqSha}\r\n:RECORDED_AT: 2026-12-03T00:00:00.000Z\r\n:END:`
+      ),
+      'utf-8'
+    );
+
+    const beforeSplitBytes = await fs.readFile(tasksFile);
+    const previewRes = await run([
+      'split',
+      'id:feat-1',
+      '--mode',
+      'children',
+      '--into',
+      JSON.stringify({
+        id: 'p1',
+        title: 'Backend Slice',
+        description: 'Backend direct body',
+        criteria: '- Backend verified',
+      }),
+      '--into',
+      JSON.stringify({
+        id: 'p2',
+        title: 'Frontend Slice',
+        description: 'Frontend direct body',
+        criteria: '- Frontend verified',
+        dependsOn: ['p1'],
+      }),
+      '--preview',
+    ]);
+    expect(previewRes.exitCode, previewRes.stderr + previewRes.stdout).toBe(0);
+    expect(await fs.readFile(tasksFile)).toEqual(beforeSplitBytes);
+    const previewJson = JSON.parse(previewRes.stdout);
+    const [child1Id, child2Id] = previewJson.details.newTaskIds as [string, string];
+    const parentId = previewJson.details.parentTaskId as string;
+    expect(previewJson.details.acceptanceTaskId).toBe('feat-1');
+
+    const commitRes = await run([
+      'split',
+      'id:feat-1',
+      '--mode',
+      'children',
+      '--into',
+      JSON.stringify({
+        id: 'p1',
+        title: 'Backend Slice',
+        description: 'Backend direct body',
+        criteria: '- Backend verified',
+      }),
+      '--into',
+      JSON.stringify({
+        id: 'p2',
+        title: 'Frontend Slice',
+        description: 'Frontend direct body',
+        criteria: '- Frontend verified',
+        dependsOn: ['p1'],
+      }),
+      '--preview-hash',
+      previewJson.previewHash,
+    ]);
+    expect(commitRes.exitCode, commitRes.stderr + commitRes.stdout).toBe(0);
+
+    const updated = await fs.readFile(tasksFile, 'utf-8');
+    expect(updated.startsWith('\uFEFF')).toBe(true);
+    expect(updated).toContain('\r\n');
+    expect(updated.replace(/\r\n/g, '')).not.toContain('\n');
+    expect(updated).not.toContain('Description');
+    expect(updated).toContain('Old attempt before split');
+
+    // Container parent holds entry prereq, never becomes next candidate, and carries no criteria.
+    const parentShow = JSON.parse((await run(['show', `id:${parentId}`])).stdout).task;
+    expect(parentShow).toMatchObject({
+      state: 'TODO',
+      dependencyTasks: [{ orgId: 'prereq-1', position: '1' }],
+      description: '',
+      criteria: '',
+    });
+
+    const child1Show = JSON.parse((await run(['show', `id:${child1Id}`])).stdout).task;
+    expect(child1Show.description).toBe('Backend direct body');
+
+    const acceptShow = JSON.parse((await run(['show', 'id:feat-1'])).stdout).task;
+    expect(acceptShow).toMatchObject({
+      state: 'TODO',
+      description: 'Overall feature acceptance prose',
+      criteria: '- Overall feature acceptance passes',
+      dependencyTasks: [
+        { orgId: child1Id, position: '2.1' },
+        { orgId: child2Id, position: '2.2' },
+      ],
+    });
+
+    // Verify next selects Backend Slice -> Frontend Slice -> Feature To Split acceptance leaf -> Consumer.
+    expect(JSON.parse((await run(['next'])).stdout).next).toMatchObject({
+      state: 'ready',
+      orgId: child1Id,
+    });
+    for (const id of [child1Id, child2Id, 'feat-1', 'consumer-1']) {
+      expect(JSON.parse((await run(['next'])).stdout).next).toMatchObject({
+        state: 'ready',
+        orgId: id,
+      });
+      expect((await run(['start', `id:${id}`])).exitCode).toBe(0);
+      expect(
+        (await run(['evidence', `id:${id}`, '--result', 'pass', '--body', `Verified ${id}`])).exitCode
+      ).toBe(0);
+      expect((await run(['done', `id:${id}`])).exitCode).toBe(0);
+    }
+
+    const readyRes = await run(['ready']);
+    expect(readyRes.exitCode, readyRes.stderr + readyRes.stdout).toBe(0);
+    expect(JSON.parse(readyRes.stdout)).toMatchObject({
+      ready: true,
+      total: 5,
+      doneCount: 5,
+      verifiedDoneCount: 5,
+      cancelledCount: 0,
+      closedCount: 5,
+      parents: [expect.objectContaining({ taskId: parentId, delivered: true, closed: true })],
+    });
+  }, 30_000);
+
+  it('keeps clean TODO children split simple, enforces sibling redirect rules, and preserves historical evidence on failure or sibling split', async () => {
+    const initial = [
+      leafModelHeader,
+      '* TODO Clean Parent',
+      ':PROPERTIES:',
+      ':ID: clean-1',
+      ':END:',
+      '* DOING Combo Task',
+      ':PROPERTIES:',
+      ':ID: combo-1',
+      ':END:',
+      '** Acceptance Criteria',
+      '- Combo checks',
+      '** Evidence',
+      '*** [PASS] 2026-12-03T00:00:00.000Z Old pass not reusable',
+      ':PROPERTIES:',
+      ':RESULT: pass',
+      ':CRITERIA_SHA256: 0000000000000000000000000000000000000000000000000000000000000000',
+      ':RECORDED_AT: 2026-12-03T00:00:00.000Z',
+      ':END:',
+      '* TODO Downstream Task',
+      ':PROPERTIES:',
+      ':ID: down-1',
+      ':DEPENDS_ON: combo-1',
+      ':END:',
+      '** Acceptance Criteria',
+      '- Down checks',
+      '* DONE Completed Task',
+      ':PROPERTIES:',
+      ':ID: done-1',
+      ':END:',
+      '',
+    ].join('\r\n');
+    await fs.writeFile(tasksFile, initial, 'utf-8');
+    const run = (args: string[]) =>
+      runCLI(['task', ...args, '--change', 'leaf-split', '--json'], { cwd: rootDir });
+
+    // Clean TODO leaf splits without minting a second container parent.
+    const cleanPreview = await run([
+      'split',
+      'id:clean-1',
+      '--mode',
+      'children',
+      '--into',
+      JSON.stringify({ id: 'a', title: 'Sub A', criteria: '- Crit A' }),
+      '--into',
+      JSON.stringify({ id: 'b', title: 'Sub B', criteria: '- Crit B' }),
+      '--preview',
+    ]);
+    expect(cleanPreview.exitCode).toBe(0);
+    const cleanJson = JSON.parse(cleanPreview.stdout);
+    expect(cleanJson.details.parentTaskId).toBeUndefined();
+    expect(cleanJson.details.acceptanceTaskId).toBeUndefined();
+
+    // Missing redirect rejects sibling split without touching file; DONE target rejects cleanly.
+    const rawBeforeErrors = await fs.readFile(tasksFile, 'utf-8');
+    const missingRedirect = await run([
+      'split',
+      'id:combo-1',
+      '--mode',
+      'siblings',
+      '--into',
+      JSON.stringify({ id: 's1', title: 'Sib 1', criteria: '- S1' }),
+      '--into',
+      JSON.stringify({ id: 's2', title: 'Sib 2', criteria: '- S2' }),
+      '--preview',
+    ]);
+    expect(missingRedirect.exitCode).toBe(1);
+    expect(JSON.parse(missingRedirect.stdout).status[0].code).toBe('split_redirect_required');
+    expect(await fs.readFile(tasksFile, 'utf-8')).toBe(rawBeforeErrors);
+
+    const doneSplit = await run([
+      'split',
+      'id:done-1',
+      '--mode',
+      'children',
+      '--into',
+      JSON.stringify({ id: 'x1', title: 'X1', criteria: '- X1' }),
+      '--into',
+      JSON.stringify({ id: 'x2', title: 'X2', criteria: '- X2' }),
+      '--preview',
+    ]);
+    expect(doneSplit.exitCode).toBe(1);
+    expect(JSON.parse(doneSplit.stdout).status[0].code).toBe('cannot_split_task');
+    expect(await fs.readFile(tasksFile, 'utf-8')).toBe(rawBeforeErrors);
+
+    // Valid sibling split preserves historical evidence without turning it into pass evidence.
+    const siblingArgs = [
+      'split',
+      'id:combo-1',
+      '--mode',
+      'siblings',
+      '--into',
+      JSON.stringify({ id: 's1', title: 'Sib 1', description: 'Sib 1 direct', criteria: '- S1' }),
+      '--into',
+      JSON.stringify({ id: 's2', title: 'Sib 2', description: 'Sib 2 direct', criteria: '- S2' }),
+      '--redirect',
+      'id:down-1=s1,s2',
+    ];
+    const sibPreview = await run([...siblingArgs, '--preview']);
+    expect(sibPreview.exitCode, sibPreview.stderr + sibPreview.stdout).toBe(0);
+    const sibPreviewJson = JSON.parse(sibPreview.stdout);
+    const sibCommit = await run([...siblingArgs, '--preview-hash', sibPreviewJson.previewHash]);
+    expect(sibCommit.exitCode, sibCommit.stderr + sibCommit.stdout).toBe(0);
+
+    const afterSib = await fs.readFile(tasksFile, 'utf-8');
+    expect(afterSib).toContain('** Historical Evidence');
+    expect(afterSib).toContain('Source task: id:combo-1');
+    expect(afterSib).toContain('Old pass not reusable');
+    const [s1Id, s2Id] = sibPreviewJson.details.newTaskIds as [string, string];
+    expect(JSON.parse((await run(['show', `id:${s1Id}`])).stdout).task.evidence).toBeUndefined();
+    expect(JSON.parse((await run(['show', `id:${s2Id}`])).stdout).task.evidence).toBeUndefined();
+    expect(JSON.parse((await run(['show', 'id:down-1'])).stdout).task.dependencyTasks).toEqual([
+      { orgId: s1Id, position: '2' },
+      { orgId: s2Id, position: '3' },
+    ]);
+  }, 25_000);
+});
+
+describe('openspec task editing CLI commands (unified commit graph refresh)', () => {
+  let cwd: string;
+  let changeDir: string;
+  let sourcePath: string;
+
+  beforeEach(async () => {
+    cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-cli-commit-graph-'));
+    changeDir = path.join(cwd, 'openspec', 'changes', 'demo');
+    await fs.mkdir(changeDir, { recursive: true });
+    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    sourcePath = path.join(changeDir, 'tasks.org');
+    const doneSha = computeCriteriaSha256('Base passes');
+    await fs.writeFile(
+      sourcePath,
+      [
+        '#+TITLE: Tasks',
+        '#+STARTUP: num',
+        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TODO: TODO DOING | DONE CANCELLED',
+        '',
+        '* DONE Base',
+        ':PROPERTIES:',
+        ':ID: base',
+        ':END:',
+        '** Acceptance Criteria',
+        'Base passes',
+        '** Evidence',
+        '*** [PASS] 2026-12-03T00:00:00.000Z Verified',
+        ':PROPERTIES:',
+        ':RESULT: pass',
+        `:CRITERIA_SHA256: ${doneSha}`,
+        ':RECORDED_AT: 2026-12-03T00:00:00.000Z',
+        ':END:',
+        '* TODO Build',
+        ':PROPERTIES:',
+        ':ID: build',
+        ':END:',
+        '** TODO Core Impl',
+        ':PROPERTIES:',
+        ':ID: impl',
+        ':DEPENDS_ON: base',
+        ':END:',
+        '* TODO Verify',
+        ':PROPERTIES:',
+        ':ID: verify',
+        ':END:',
+        '** TODO Independent Check',
+        ':PROPERTIES:',
+        ':ID: check',
+        ':END:',
+        '* TODO Removable',
+        ':PROPERTIES:',
+        ':ID: extra',
+        ':END:',
+        '',
+      ].join('\n'),
+      'utf-8'
+    );
+  });
+
+  afterEach(async () => {
+    await fs.rm(cwd, { recursive: true, force: true });
+  });
+
+  it.each<{ label: string; args: string[] }>([
+    {
+      label: 'create',
+      args: ['create', '--id', '2.2', '--title', 'New Leaf', '--description', 'New work', '--criteria', 'Passes'],
+    },
+    {
+      label: 'edit',
+      args: ['edit', 'id:impl', '--title', 'Updated Implement', '--criteria', 'Updated criterion'],
+    },
+    {
+      label: 'move',
+      args: ['move', 'id:extra', '--before', 'id:impl'],
+    },
+    {
+      label: 'reorder',
+      args: ['reorder', 'id:base', 'id:verify', 'id:build', 'id:extra'],
+    },
+    {
+      label: 'split',
+      args: [
+        'split',
+        'id:check',
+        '--mode',
+        'children',
+        '--into',
+        JSON.stringify({ id: 'v1', title: 'Part 1', criteria: 'C1' }),
+        '--into',
+        JSON.stringify({ id: 'v2', title: 'Part 2', criteria: 'C2', dependsOn: ['v1'] }),
+      ],
+    },
+    {
+      label: 'remove',
+      args: ['remove', 'id:extra'],
+    },
+  ])('$label refreshes task-graph.json cleanly on commit and leaves preview non-writing via CLI', async ({ args }) => {
+    const graphPath = path.join(changeDir, 'task-graph.json');
+    await expect(fs.stat(graphPath)).rejects.toMatchObject({ code: 'ENOENT' });
+
+    const run = (subArgs: string[]) => runCLI(['task', ...subArgs, '--change', 'demo', '--json'], { cwd });
+
+    const preview = await run([...args, '--preview']);
+    expect(preview.exitCode, preview.stderr + preview.stdout).toBe(0);
+    const previewJson = JSON.parse(preview.stdout);
+    await expect(fs.stat(graphPath)).rejects.toMatchObject({ code: 'ENOENT' });
+
+    const commit = await run([...args, '--preview-hash', previewJson.previewHash]);
+    expect(commit.exitCode, commit.stderr + commit.stdout).toBe(0);
+    const commitJson = JSON.parse(commit.stdout);
+    const committedSha = computeOrgTaskSourceSha256(await fs.readFile(sourcePath));
+    expect(commitJson.graph).toEqual({
+      path: await fs.realpath(graphPath),
+      sourcePath: 'tasks.org',
+      sourceSha256: committedSha,
+      status: 'refreshed',
+      persisted: true,
+    });
+    expect(
+      validatePersistedOrgTaskGraph(await fs.readFile(graphPath, 'utf-8'), {
+        sourcePath: 'tasks.org',
+        sourceSha256: committedSha,
+      }).valid
+    ).toBe(true);
+    expect((await run(['next'])).exitCode).toBe(0);
   });
 });

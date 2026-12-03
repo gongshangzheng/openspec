@@ -237,26 +237,24 @@ function createOrgProject(projectDir: string): string {
     tasksPath,
     [
       '#+TITLE: Tasks',
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
       '',
-      '* Phase 1',
-      '** TODO Initial task',
+      '* TODO Initial task',
       ':PROPERTIES:',
-      ':TASK_ID: 1.1',
+      ':ID: t1',
       ':END:',
-      '*** 描述',
       'First task description.',
-      '*** 验收标准',
+      '** Acceptance Criteria',
       'First task passes checks.',
       '',
-      '* Phase 2',
-      '** TODO Follow-up task',
+      '* TODO Follow-up task',
       ':PROPERTIES:',
-      ':TASK_ID: 2.1',
-      ':DEPENDS_ON: 1.1',
+      ':ID: t2',
+      ':DEPENDS_ON: t1',
       ':END:',
-      '*** 描述',
       'Second task description.',
-      '*** 验收标准',
+      '** Acceptance Criteria',
       'Second task passes checks.',
       '',
     ].join('\n'),
@@ -318,6 +316,7 @@ describe('openspec mcp spawned stdio JSON-RPC server', () => {
       const tools = (listRes.result as { tools: Array<{ name: string; inputSchema: Record<string, unknown> }> }).tools;
       const toolNames = tools.map((t) => t.name).sort();
       expect(toolNames).toEqual([
+        'openspec_task_cancel',
         'openspec_task_create',
         'openspec_task_done',
         'openspec_task_edit',
@@ -331,6 +330,7 @@ describe('openspec mcp spawned stdio JSON-RPC server', () => {
         'openspec_task_reorder',
         'openspec_task_show',
         'openspec_task_split',
+        'openspec_task_start',
         'openspec_validate',
         'openspec_workspace',
         'openspec_worktree_add',
@@ -365,6 +365,28 @@ describe('openspec mcp spawned stdio JSON-RPC server', () => {
     }
   }, 30_000);
 
+  it('passes start, stable selectors, and cancellation previews to the CLI over stdio', async () => {
+    const native = '#+OPENSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n* TODO Native\n:PROPERTIES:\n:ID: native\n:END:\n';
+    fs.writeFileSync(tasksPath, native);
+    const client = new StdioMcpClient(projectDir, env);
+    try {
+      await client.request('initialize', { protocolVersion: '2025-03-26' });
+      client.notify('notifications/initialized');
+      const change = 'mcp-demo';
+      const start = await client.callTool('openspec_task_next', { change, start: true });
+      expect(start.isError).toBe(false);
+      expect(start.structuredContent).toMatchObject({ details: { next: { orgId: 'native', position: '1' }, guidance: { code: 'review_task_granularity' } } });
+      const unsafe = await client.callTool('openspec_task_edit', { change, taskId: '1', title: 'Unsafe' });
+      expect(unsafe.structuredContent).toMatchObject({ error: { code: 'position_preview_required' } });
+      const preview = await client.callTool('openspec_task_cancel', { change, taskId: 'id:native', reason: 'Descoped', preview: true });
+      expect(preview.isError).toBe(false);
+      expect(preview.structuredContent).toMatchObject({ preview: true, details: { taskId: 'native', state: 'CANCELLED', reason: 'Descoped' } });
+      expect(fs.readFileSync(tasksPath, 'utf8')).toBe(native.replace('* TODO Native', '* DOING Native'));
+    } finally {
+      expect(await client.close()).toBe(0);
+    }
+  });
+
   it('executes direct mutations without confirmation, supports preview/stale-hash checks, evidence/done/reopen, and validate', async () => {
     const client = new StdioMcpClient(projectDir, env);
     try {
@@ -375,33 +397,45 @@ describe('openspec mcp spawned stdio JSON-RPC server', () => {
       const listRes = await client.callTool('openspec_task_list', { change: 'mcp-demo' });
       expect(listRes.isError).toBe(false);
       expect((listRes.structuredContent.tasks as Array<{ id: string }>).map((t) => t.id)).toEqual([
-        '1.1',
-        '2.1',
+        '1',
+        '2',
       ]);
 
       const nextRes = await client.callTool('openspec_task_next', { change: 'mcp-demo' });
-      expect(nextRes.structuredContent.next).toMatchObject({ state: 'ready', taskId: '1.1' });
+      expect(nextRes.structuredContent.next).toMatchObject({ state: 'ready', orgId: 't1' });
 
       const showRes = await client.callTool('openspec_task_show', {
         change: 'mcp-demo',
-        taskId: '1.1',
+        taskId: 'id:t1',
         sections: ['description', 'criteria'],
       });
       expect(showRes.structuredContent.task).toMatchObject({
-        id: '1.1',
+        id: '1',
+        orgId: 't1',
         title: 'Initial task',
         description: 'First task description.',
       });
+
+      // Strict schema rejects removed legacy group field on create.
+      const rejectedGroup = await client.request('tools/call', {
+        name: 'openspec_task_create',
+        arguments: {
+          change: 'mcp-demo',
+          id: '3',
+          title: 'Rejected legacy group',
+          group: 'Phase 1',
+        },
+      });
+      expect(rejectedGroup.error?.code).toBe(-32602);
 
       // Preview without touching disk
       const beforePreview = fs.readFileSync(tasksPath, 'utf-8');
       const previewCreate = await client.callTool('openspec_task_create', {
         change: 'mcp-demo',
-        id: '1.2',
+        id: '3',
         title: 'Previewed task',
         description: 'Created after preview check.',
         criteria: 'Preview hash check works.',
-        group: 'Phase 1',
         preview: true,
       });
       expect(previewCreate.isError).toBe(false);
@@ -416,28 +450,28 @@ describe('openspec mcp spawned stdio JSON-RPC server', () => {
       // Direct mutation without human confirmation applies cleanly
       const directCreate = await client.callTool('openspec_task_create', {
         change: 'mcp-demo',
-        id: '1.3',
+        id: '3',
         title: 'Direct task',
         description: 'Added directly without prompt.',
-        criteria: 'Direct execution succeeds.',
-        group: 'Phase 1',
       });
       expect(directCreate.isError).toBe(false);
       expect(directCreate.structuredContent).toMatchObject({
         applied: true,
         changed: true,
       });
-      expect(fs.readFileSync(tasksPath, 'utf-8')).toContain(':TASK_ID: 1.3');
+      const directOrgId = String(
+        (directCreate.structuredContent.details as { orgId: string }).orgId
+      );
+      expect(fs.readFileSync(tasksPath, 'utf-8')).toContain('* TODO Direct task');
 
       // Stale previewHash from earlier preview must reject with preview_hash_mismatch
       const diskBeforeStale = fs.readFileSync(tasksPath, 'utf-8');
       const staleApply = await client.callTool('openspec_task_create', {
         change: 'mcp-demo',
-        id: '1.2',
+        id: '4',
         title: 'Previewed task',
         description: 'Created after preview check.',
         criteria: 'Preview hash check works.',
-        group: 'Phase 1',
         previewHash: stalePreviewHash,
       });
       expect(staleApply.isError).toBe(true);
@@ -449,7 +483,7 @@ describe('openspec mcp spawned stdio JSON-RPC server', () => {
       // Structural tools: edit, reorder, move, split, remove
       const editRes = await client.callTool('openspec_task_edit', {
         change: 'mcp-demo',
-        taskId: '1.3',
+        taskId: `id:${directOrgId}`,
         title: 'Edited direct task',
         custom: [{ title: 'Notes', content: 'Custom MCP note.' }],
       });
@@ -458,73 +492,108 @@ describe('openspec mcp spawned stdio JSON-RPC server', () => {
 
       const reorderRes = await client.callTool('openspec_task_reorder', {
         change: 'mcp-demo',
-        taskIds: ['1.3', '1.1'],
+        taskIds: [`id:${directOrgId}`, 'id:t2'],
       });
       expect(reorderRes.isError).toBe(false);
 
       const moveRes = await client.callTool('openspec_task_move', {
         change: 'mcp-demo',
-        taskId: '1.3',
-        group: 'Phase 2',
-        position: 'end',
+        taskId: `id:${directOrgId}`,
+        after: 'id:t2',
       });
       expect(moveRes.isError).toBe(false);
 
+      const splitPreview = await client.callTool('openspec_task_split', {
+        change: 'mcp-demo',
+        taskId: `id:${directOrgId}`,
+        mode: 'children',
+        parts: [
+          { id: '3a', title: 'Split part A', criteria: 'Part A passes.' },
+          { id: '3b', title: 'Split part B', criteria: 'Part B passes.' },
+        ],
+        preview: true,
+      });
+      expect(splitPreview.isError).toBe(false);
       const splitRes = await client.callTool('openspec_task_split', {
         change: 'mcp-demo',
-        taskId: '1.3',
+        taskId: `id:${directOrgId}`,
+        mode: 'children',
         parts: [
-          { id: '2.2', title: 'Split part A', criteria: 'Part A passes.' },
-          { id: '2.3', title: 'Split part B', criteria: 'Part B passes.' },
+          { id: '3a', title: 'Split part A', criteria: 'Part A passes.' },
+          { id: '3b', title: 'Split part B', criteria: 'Part B passes.' },
         ],
+        previewHash: splitPreview.structuredContent.previewHash,
       });
       expect(splitRes.isError).toBe(false);
+      const [splitAId, splitBId] = (
+        splitRes.structuredContent.details as { newTaskIds: string[] }
+      ).newTaskIds;
 
-      const remove22 = await client.callTool('openspec_task_remove', {
+      const removeA = await client.callTool('openspec_task_remove', {
         change: 'mcp-demo',
-        taskId: '2.2',
+        taskId: `id:${splitAId}`,
       });
-      expect(remove22.isError).toBe(false);
-      const remove23 = await client.callTool('openspec_task_remove', {
+      expect(removeA.isError).toBe(false);
+      // Removing the sole remaining child of a parent rejects parent->leaf conversion; removing parent removes subtree cleanly.
+      const removeBOnly = await client.callTool('openspec_task_remove', {
         change: 'mcp-demo',
-        taskId: '2.3',
+        taskId: `id:${splitBId}`,
       });
-      expect(remove23.isError).toBe(false);
+      expect(removeBOnly.isError).toBe(true);
+      const removeParent = await client.callTool('openspec_task_remove', {
+        change: 'mcp-demo',
+        taskId: `id:${directOrgId}`,
+      });
+      expect(removeParent.isError).toBe(false);
 
       // task_ready returns ready: false cleanly without throwing
       const notReady = await client.callTool('openspec_task_ready', { change: 'mcp-demo' });
       expect(notReady.isError).toBe(false);
       expect(notReady.structuredContent.ready).toBe(false);
 
-      // evidence -> done -> ready -> reopen
+      // start -> evidence -> done -> ready -> reopen
+      expect(
+        (await client.callTool('openspec_task_start', { change: 'mcp-demo', taskId: 'id:t1' })).isError
+      ).toBe(false);
       expect(
         (
           await client.callTool('openspec_task_evidence', {
             change: 'mcp-demo',
-            taskId: '1.1',
+            taskId: 'id:t1',
             result: 'pass',
-            body: 'Verified 1.1 via unit tests.',
-            summary: '1.1 passed',
+            body: 'Verified t1 via unit tests.',
+            summary: 't1 passed',
           })
         ).isError
       ).toBe(false);
       expect(
-        (await client.callTool('openspec_task_done', { change: 'mcp-demo', taskId: '1.1' })).isError
+        (await client.callTool('openspec_task_done', { change: 'mcp-demo', taskId: 'id:t1' })).isError
       ).toBe(false);
 
       expect(
+        (await client.callTool('openspec_task_start', { change: 'mcp-demo', taskId: 'id:t2' })).isError
+      ).toBe(false);
+      expect(
         (
           await client.callTool('openspec_task_evidence', {
             change: 'mcp-demo',
-            taskId: '2.1',
+            taskId: 'id:t2',
             result: 'pass',
-            body: 'Verified 2.1 via integration tests.',
-            summary: '2.1 passed',
+            body: 'Verified t2 via integration tests.',
+            summary: 't2 passed',
           })
         ).isError
       ).toBe(false);
       expect(
-        (await client.callTool('openspec_task_done', { change: 'mcp-demo', taskId: '2.1' })).isError
+        (await client.callTool('openspec_task_done', { change: 'mcp-demo', taskId: 'id:t2' })).isError
+      ).toBe(false);
+      expect(
+        (
+          await client.callTool('openspec_task_done', {
+            change: 'mcp-demo',
+            taskId: 'id:t2',
+          })
+        ).isError
       ).toBe(false);
 
       const readyNow = await client.callTool('openspec_task_ready', { change: 'mcp-demo' });
@@ -533,7 +602,7 @@ describe('openspec mcp spawned stdio JSON-RPC server', () => {
 
       const reopenRes = await client.callTool('openspec_task_reopen', {
         change: 'mcp-demo',
-        taskId: '2.1',
+        taskId: 'id:t2',
         reason: 'Follow-up regression check',
       });
       expect(reopenRes.isError).toBe(false);
@@ -542,22 +611,22 @@ describe('openspec mcp spawned stdio JSON-RPC server', () => {
       // Structured CLI errors propagate cleanly
       const dupErr = await client.callTool('openspec_task_create', {
         change: 'mcp-demo',
-        id: '1.1',
-        title: 'Duplicate ID',
+        id: '1',
+        title: 'Duplicate position',
       });
       expect(dupErr.isError).toBe(true);
       expect(dupErr.structuredContent).toMatchObject({
-        error: { code: 'duplicate_task_id' },
+        error: { code: 'position_occupied' },
       });
 
-      const unsupportedPreview = await client.callTool('openspec_task_done', {
+      const evidenceGate = await client.callTool('openspec_task_done', {
         change: 'mcp-demo',
-        taskId: '1.1',
+        taskId: '1',
         preview: true,
       });
-      expect(unsupportedPreview.isError).toBe(true);
-      expect(unsupportedPreview.structuredContent).toMatchObject({
-        error: { code: 'unsupported_preview_operation' },
+      expect(evidenceGate.isError).toBe(false);
+      expect(evidenceGate.structuredContent).toMatchObject({
+        preview: true, applied: false,
       });
 
       // Validate change & invalid spec handling
@@ -633,20 +702,19 @@ describe('openspec mcp spawned stdio JSON-RPC server', () => {
       });
       expect(storeList.isError).toBe(false);
       expect((storeList.structuredContent.tasks as Array<{ id: string }>).map((t) => t.id)).toEqual([
-        '1.1',
-        '2.1',
+        '1',
+        '2',
       ]);
 
       const storeCreate = await client.callTool('openspec_task_create', {
         change: 'mcp-demo',
         store: 'team-store',
-        id: '1.2',
+        id: '3',
         title: 'Store task',
         criteria: 'Created via store flag.',
-        group: 'Phase 1',
       });
       expect(storeCreate.isError).toBe(false);
-      expect(fs.readFileSync(storeTasksPath, 'utf-8')).toContain(':TASK_ID: 1.2');
+      expect(fs.readFileSync(storeTasksPath, 'utf-8')).toContain('* TODO Store task');
 
       const cwdList = await client.callTool('openspec_task_list', {
         change: 'mcp-demo',
@@ -654,8 +722,8 @@ describe('openspec mcp spawned stdio JSON-RPC server', () => {
       });
       expect(cwdList.isError).toBe(false);
       expect((cwdList.structuredContent.tasks as Array<{ id: string }>).map((t) => t.id)).toEqual([
-        '1.1',
-        '2.1',
+        '1',
+        '2',
       ]);
 
       // Worktree & workspace MCP round-trips inside a temporary Git repo

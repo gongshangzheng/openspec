@@ -1,0 +1,346 @@
+#+TITLE: Tasks
+#+OPENSPEC_TASK_MODEL: leaf-v1
+#+STARTUP: num
+#+TODO: TODO DOING | DONE CANCELLED
+
+* DONE 只识别唯一叶执行模型
+:PROPERTIES:
+:ID: 605173e5-ef3d-462d-bb92-f33e590e816c
+:END:
+
+在 ~src/core/parsers/org-tasks.ts~ 读取模型声明并校验唯一性，拒绝无声明或不受支持的格式。
+
+** Acceptance Criteria
+~test/core/parsers/org-tasks.test.ts~ 验证 ~leaf-v1~，并拒绝无声明、未知值、重复声明，源码块内示例不视为声明；读取不改变原文。
+** Evidence
+*** [PASS] 2026-12-02T11:37:15.965Z 独立复核唯一模型声明及 Org 代码块处理
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 2caf54a203228d23a45063ad8596bb3ca322c160c4389f317d2b485ad5429436
+:RECORDED_AT: 2026-12-02T11:37:15.965Z
+:END:
+在 AGY 隔离副本独立复跑 pnpm exec vitest run test/core/parsers/org-structure.test.ts test/core/parsers/org-tasks.test.ts test/core/parsers/change-parser.test.ts test/core/parsers/change-parser-delta-agreement.test.ts test/core/specs-apply.test.ts：49/49 通过；pnpm exec tsc --noEmit、pnpm exec eslint src/ 与 git diff --check 通过。覆盖 leaf-v1、缺失/未知/重复/错位声明、BOM/CRLF、代码块内示例和读取不改字节。此记录只验收解析器；严格门禁尚未合入，Day-0 create/check-id、模板、活跃清单和端到端验证仍需在切换前完成。
+* DONE 校验每个任务层级的稳定身份
+:PROPERTIES:
+:ID: eb5c6eda-138f-46b9-8e5e-728b2a7aa99b
+:DEPENDS_ON: 605173e5-ef3d-462d-bb92-f33e590e816c
+:END:
+
+在 ~src/core/parsers/org-tasks.ts~ 与 ~src/core/org-task-identity.ts~ 区分有身份的任务层和直属内容小节；按任务树计算位置。
+
+** Acceptance Criteria
+~test/core/parsers/org-tasks.test.ts~ 验证不等深父子树、纯分组源位置诊断及正文、标准和证据不计为节点。
+** Evidence
+*** [PASS] 2026-12-02T11:49:51.831Z 独立复核稳定身份、真实任务层及内容节边界
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 499d936f6bb9a99f7741a5ad5941480a201e9dcaeb96f9801402fd800d9be555
+:RECORDED_AT: 2026-12-02T11:49:51.831Z
+:END:
+独立复跑 pnpm exec vitest run test/core/parsers/org-structure.test.ts test/core/parsers/org-tasks.test.ts test/core/parsers/change-parser.test.ts test/core/parsers/change-parser-delta-agreement.test.ts test/core/specs-apply.test.ts：54/54 通过；pnpm exec tsc --noEmit、pnpm exec eslint src/ 和 git diff --check 均通过。覆盖不等深任务树、ID 稳定选择、缺失/重复 ID、纯分组源位置及直属正文、验收、证据和其他内容不占任务位置。空分组字段暂留供尚未切换的编辑器编译，合入前删除；未以旧 dist 的 CLI 测试作为本任务证据。
+* DONE 用共享执行图判定任务入口和交付
+:PROPERTIES:
+:ID: 4a1b069d-90bb-4ee6-9125-b8b3203de7be
+:DEPENDS_ON: eb5c6eda-138f-46b9-8e5e-728b2a7aa99b
+:END:
+
+在 ~src/core/org-task-execution.ts~ 复用 ~src/core/org-task-evidence.ts~ 的证据核验，计算叶任务和父任务的入口与交付。
+
+** Acceptance Criteria
+~test/core/org-task-execution.test.ts~ 验证多层继承前置、父任务等待全部后代有效交付、取消不交付、过期或后来撤销的证据阻断依赖，父标题状态不能放行。
+** Evidence
+*** [PASS] 2026-12-02T12:00:04.927Z 独立复核入口、叶证据与父级交付
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 71d4249b5f7f928aa84440dcff8fb1300dfe791179f2e112045ee7eb769ca430
+:RECORDED_AT: 2026-12-02T12:00:04.927Z
+:END:
+独立复跑 pnpm exec vitest run --configLoader native test/core/org-task-execution.test.ts test/core/parsers/org-tasks.test.ts test/core/parsers/org-structure.test.ts test/core/parsers/change-parser.test.ts test/core/parsers/change-parser-delta-agreement.test.ts test/core/specs-apply.test.ts：63/63 通过；pnpm exec tsc --noEmit、pnpm exec eslint src/、git diff --check 均通过。新评估器覆盖祖先入口、有效叶证据、父标题不放行、撤销及取消不交付；循环不误放行。未用旧 dist 的 CLI 或把已知切换回归计为通过。
+* DONE 诊断归属和依赖合成的环
+:PROPERTIES:
+:ID: 7ef9d97f-7c9b-40dc-b3d4-922e630d4666
+:DEPENDS_ON: 4a1b069d-90bb-4ee6-9125-b8b3203de7be
+:END:
+
+在 ~src/core/org-task-execution.ts~ 报告悬空引用及包含继承门槛和子树汇总的依赖环。
+
+** Acceptance Criteria
+~test/core/org-task-execution.test.ts~ 覆盖叶任务等待祖先交付、跨子树环、缺失引用及无关分支；诊断包含稳定身份和位置，不产生假就绪项。
+** Evidence
+*** [PASS] 2026-12-02T12:25:38.799Z 独立复核悬空依赖、合成环及稳定环边
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 4e2d4b7d1ddb94365422d1a64ab3c53fbeca3cce83529636585cd2b8a4e5019e
+:RECORDED_AT: 2026-12-02T12:25:38.799Z
+:END:
+独立复跑 org-task-execution、org-tasks、org-structure、change-parser、change-parser-delta-agreement、specs-apply 源码测试：73/73 通过；tsc --noEmit、eslint src/、git diff --check 通过。审阅确认同一合成图用于求值和诊断，每个循环强连通分量只生成一条见证路径，稳定环边可独立比较。覆盖见证路径不变但环内新增边、重排键不变、长环及无关分支。未验收编辑器接线。
+* DONE 在结构写入前拒绝无效执行图
+:PROPERTIES:
+:ID: 6793c586-12c5-4e77-8a28-ce2479d4fcf8
+:DEPENDS_ON: 7ef9d97f-7c9b-40dc-b3d4-922e630d4666
+:END:
+
+在 ~src/core/org-task-editor.ts~ 验证拟提交快照的身份、归属和依赖，不让创建、编辑、重排、移动、拆分或移除留下新增错误。
+
+** Acceptance Criteria
+~test/core/org-task-editor.test.ts~ 复现移动引入继承环、删除导致断裂引用及非法父子转换；预览和提交均拒绝，原文件不变。合法修复既有错误仍可提交。
+** Evidence
+*** [PASS] 2026-12-02T13:16:56.784Z 独立复核拟提交图校验与历史叶保护
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 30cff925317a96e53575c2c906d7ef51458c2bc684186cc49bd24f8ac2bc6dea
+:RECORDED_AT: 2026-12-02T13:16:56.784Z
+:END:
+独立复跑 leaf-v1 编辑器用例 8/8，org-task-execution/org-tasks/org-structure/change-parser/change-parser-delta-agreement/specs-apply 73/73；tsc --noEmit、eslint src/、git diff --check 通过。确认 create/edit/reorder/move/split/remove 预览与提交都按稳定悬空键和环边键比较，同一环内新增边、继承环、断裂引用和非法角色转换被拒且源字节不变；带直属 Historical Evidence 的 TODO 叶不能隐式转父，源码块内同名标题不误判；合法修复放行。旧 :TASK_ID: 用例属待切换范围，不计入通过。
+* DONE 用直接正文读取与更新任务描述
+:PROPERTIES:
+:ID: 49868034-451e-4e88-b8f3-c01b21d1f6a0
+:DEPENDS_ON: eb5c6eda-138f-46b9-8e5e-728b2a7aa99b
+:END:
+
+在 ~src/core/parsers/org-tasks.ts~ 和 ~src/core/org-task-editor.ts~ 让叶执行模型的描述只占属性抽屉后的正文跨度。~task show~ 继续返回 ~description~。
+
+** Acceptance Criteria
+~test/commands/org-task-reading.test.ts~ 和 ~test/commands/org-task-editing.test.ts~ 验证列表、Org 代码标记与块内容保留；创建及编辑不写 ~Description~ 子标题，不覆盖后代、标准或证据；旧描述标题和中文兼容别名受到明确拒绝。
+** Evidence
+*** [PASS] 2026-12-02T13:49:02.686Z 独立复核直属正文与旧小节拒绝
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 87c03940031a63f020cbc8ee6b4415a87e9bf5432834a2f8239c22a0a8bad046
+:RECORDED_AT: 2026-12-02T13:49:02.686Z
+:END:
+独立复跑：parser/执行图等 6 个源码套件 75/75；编辑器 leaf-v1 用例 11/11；命令层 leaf-v1 读取与编辑 4/4；tsc --noEmit、eslint src/、git diff --check 通过。确认 create/edit 共用直属正文跨度，不生成 Description 子节，不写空 Acceptance Criteria；旧描述与中文节标题统一拒绝；编辑保留后代、标准和证据。命令测试使用隔离副本内重建的 dist，与全局 CLI 区分。
+* DONE 让 next 按文档顺序选择一项叶任务
+:PROPERTIES:
+:ID: ec5f9600-7ebb-4a0b-a0db-8e83a81d41bd
+:DEPENDS_ON: 7ef9d97f-7c9b-40dc-b3d4-922e630d4666
+:END:
+
+在 ~src/core/parsers/org-tasks.ts~、~src/utils/task-progress.ts~ 与 ~src/commands/task.ts~ 使用共享评估结果返回首个未结束叶任务或其阻塞原因。
+
+** Acceptance Criteria
+~test/commands/org-task-reading.test.ts~ 验证父项不作为候选、祖先前置失效报告阻塞、不跳过前面阻塞叶。
+** Evidence
+*** [PASS] 2026-12-02T14:07:58.436Z 独立复核 next 的叶任务选择与阻塞顺序
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 6e0f5550c4e092174035333238090260e8b4caddf79d850267b2eecbb3189f16
+:RECORDED_AT: 2026-12-02T14:07:58.436Z
+:END:
+独立复跑 core-org 六套件 80/80、读取命令 leaf-v1 5/5、tsc --noEmit、eslint src/ 和 git diff --check 通过。确认 next 复用执行图的入口判定，只选 TODO/DOING 叶、按文档顺序不跳项，父任务不作为候选，祖先前置失效和取消/环/缺失引用分别报告；all_done 与 ready/归档仍然分开。
+* DONE 仅允许符合门槛的叶任务开始
+:PROPERTIES:
+:ID: 76af8e95-e7ea-4b0e-aeb2-ecc2e8a9fbce
+:DEPENDS_ON: 6793c586-12c5-4e77-8a28-ce2479d4fcf8, ec5f9600-7ebb-4a0b-a0db-8e83a81d41bd
+:END:
+
+在 ~src/core/org-task-editor.ts~ 让 ~start~ 和 ~next --start~ 在已有锁内复核叶角色及进入门槛。
+
+** Acceptance Criteria
+~test/commands/org-task-editing.test.ts~ 验证开始父级或被祖先前置阻塞时不写文件；成功叶任务只在第一次进入 ~DOING~ 时返回检查提示。
+** Evidence
+*** [PASS] 2026-12-02T14:18:12.940Z 独立复核叶任务开始门禁与一次性提示
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: b268c178218c8b33fe60b857da832e316a2fc857dec655b893ba7bc56d753a61
+:RECORDED_AT: 2026-12-02T14:18:12.940Z
+:END:
+独立复跑 core-org 六套件 80/80、编辑器与编辑命令 leaf-v1 17/17、tsc --noEmit、eslint src/ 与 git diff --check 通过。确认 start / next --start 复用执行图入口，父任务与祖先前置未满足均拒绝且不改文件，不跳过受阻叶；只有真实 TODO->DOING 提交返回同一份检查提示，预览与重复开始不返回。锁内按最新清单复核。
+* DONE 将验收与完成写入限定为叶任务
+:PROPERTIES:
+:ID: 23af999f-a3ac-4195-84ff-2be3de74671e
+:DEPENDS_ON: 6793c586-12c5-4e77-8a28-ce2479d4fcf8, 76af8e95-e7ea-4b0e-aeb2-ecc2e8a9fbce
+:END:
+
+在 ~src/core/org-task-editor.ts~ 与 ~src/core/org-task-evidence.ts~ 保证叶执行模式只为叶任务追加新证据和执行 ~done~。
+
+** Acceptance Criteria
+~test/commands/org-task-evidence.test.ts~ 验证父级证据或完成写入被拒绝、叶任务缺当前通过记录不能完成，完成叶任务只派生祖先进度、不改父标题或伪造证据。
+** Evidence
+*** [PASS] 2026-12-02T19:57:16.769Z 独立复核叶任务证据与完成写入
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 66edac586661dce2cc1f27016761600f5c88810ee062f6c46eb0ba1f36b60228
+:RECORDED_AT: 2026-12-02T19:57:16.769Z
+:END:
+独立复跑 core-org 六套件 80/80、编辑器 leaf-v1 16/16、证据命令 leaf-v1 2/2、tsc --noEmit、eslint src/ 与 git diff --check 通过。确认 evidence/done 只作用于叶任务，父任务分别以 parent_task_no_evidence、parent_task_not_completable 拒绝且不写文件；done 复用交付判定拒绝未开始、缺标准、证据失效或非通过以及前置未满足；完成只改叶标题，保留父标题与历史，BOM/CRLF 不变，锁内按最新内容复核。
+* DONE 重开叶任务后重新判定交付
+:PROPERTIES:
+:ID: 0c1c9b37-d273-4cd0-8aba-4f79bf9745eb
+:DEPENDS_ON: 23af999f-a3ac-4195-84ff-2be3de74671e
+:END:
+
+在 ~src/core/org-task-editor.ts~ 与 ~src/core/org-task-evidence.ts~ 保留普通 ~reopen~ 的待办写入，并通过共享图更新受影响项。
+
+** Acceptance Criteria
+~test/commands/org-task-evidence.test.ts~ 验证新的重开记录使原通过不再放行，父级和后继立即受阻，但其标题和历史原文不被改写。
+** Evidence
+*** [PASS] 2026-12-02T20:02:44.024Z 独立复核叶任务重开与交付重新判定
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: d56261a8f4e58e6217ba12e552cc35ea3bf05c65a8ee7b862d2f4bc1cbd5ba58
+:RECORDED_AT: 2026-12-02T20:02:44.024Z
+:END:
+独立复跑 core-org 六套件 80/80、编辑器 leaf-v1 19/19、证据命令 leaf-v1 3/3、tsc --noEmit、eslint src/ 与 git diff --check 通过。确认重开只作用于 DONE 叶，父任务与未完成项拒绝且不写文件；只把目标改回 TODO 并追加当前标准的 reopened 记录，保留历史与 BOM/CRLF；父级和后继只重新判定并报告，不改写标题或证据。
+* DONE 重开时可原子进入返工
+:PROPERTIES:
+:ID: 0ae1477e-f048-4f12-9ace-bfb2ca1b8269
+:DEPENDS_ON: 0c1c9b37-d273-4cd0-8aba-4f79bf9745eb
+:END:
+
+在 ~src/cli/commands/task.ts~、~src/commands/task.ts~、~src/core/org-task-editor.ts~ 与补全注册表接通 ~reopen --continue~。
+
+** Acceptance Criteria
+~test/commands/org-task-evidence.test.ts~ 验证一次写入追加重开记录并返回 ~DOING~ 和开始提示；格式非法、前置失效或过期预览时不写文件，不降级到 ~TODO~。
+** Evidence
+*** [PASS] 2026-12-02T20:08:05.826Z 独立复核 reopen --continue 的原子返工与整次拒绝
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: f14dc16cb0671e97e1ae7e2b4d9670eeb37e5d9198ea2dfd47a7dd8ea470f603
+:RECORDED_AT: 2026-12-02T20:08:05.826Z
+:END:
+独立复跑编辑器 leaf-v1 20/20、证据命令 leaf-v1 4/4、补全与解析/执行图 54/54、tsc --noEmit、eslint src/ 与 git diff --check 通过。确认 --continue 在入口满足时同次写入 reopened 记录并进入 DOING，仅真实提交返回开始提示；前置失效、非叶、过期或跨模式预览整次拒绝且不降级为 TODO，BOM/CRLF 与历史保留。CLI 与补全已注册该选项。
+* DONE 取消只关闭叶任务而不交付
+:PROPERTIES:
+:ID: 91f4152e-ffaf-4b5e-be20-49c7844cde0b
+:DEPENDS_ON: 23af999f-a3ac-4195-84ff-2be3de74671e
+:END:
+
+在 ~src/core/org-task-editor.ts~ 让取消仅作用于叶任务，移除父任务级联取消。
+
+** Acceptance Criteria
+~test/commands/org-task-editing.test.ts~ 验证新模型拒绝取消父级，取消叶任务记录原因、不生成通过证据、不放行依赖父级整体交付的后继。
+** Evidence
+*** [PASS] 2026-12-02T20:15:01.945Z 独立复核叶任务取消与交付边界
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 42ed0e77058dd6a0ca5ecb167a69ff2880bbd179a4046c6bf7486baad906dc19
+:RECORDED_AT: 2026-12-02T20:15:01.945Z
+:END:
+独立复跑编辑器 leaf-v1 23/23、编辑命令 leaf-v1 6/6、解析/执行图/补全 54/54、tsc --noEmit、eslint src/ 与 git diff --check 通过。确认取消只作用于未结束叶任务，父任务、DONE、重复取消、空原因和过期预览均拒绝且不写文件；原子写入 CANCELLED 与取消记录，保留历史与 BOM/CRLF，计为结束不计交付，只报告受阻后继与祖先状态而不改写。级联取消与父级汇总改写代码已移除。
+* DONE 让就绪与归档使用同一叶执行结果
+:PROPERTIES:
+:ID: 1d123aca-eac9-4a5b-9946-ec931efc29a9
+:DEPENDS_ON: 0c1c9b37-d273-4cd0-8aba-4f79bf9745eb, 91f4152e-ffaf-4b5e-be20-49c7844cde0b
+:END:
+
+在 ~src/core/org-task-evidence.ts~、~src/utils/task-progress.ts~ 及归档入口以共享评估结果判断叶进度、任务就绪和归档门槛。
+
+** Acceptance Criteria
+~test/core/org-task-evidence.test.ts~ 和 ~test/cli-e2e/org-archive-lifecycle.test.ts~ 验证父级标题及无独立证据不阻断，合法取消计入关闭但不算交付；仍有后继依赖未交付父级时归档受阻。
+** Evidence
+*** [PASS] 2026-12-02T20:31:44.750Z 独立复核 ready 与归档共用叶执行结果
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 56bc04636012b8ab263f54cdfd75a226fb464e51a6b6e8f91d8e1c707905664d
+:RECORDED_AT: 2026-12-02T20:31:44.750Z
+:END:
+独立复跑 evidence/task-progress/归档 E2E：50 通过，5 条失败均为切换前旧夹具缺 leaf-v1 声明（与 list.test 同类，留待 15/16/22），无新回归；tsc --noEmit、eslint src/ 与 git diff --check 通过。确认 ready 与默认归档复用同一执行图：按叶计数、取消计结束不计交付、父任务单列且不阻断归档、依赖未交付父级的未取消下游仍受阻；输出区分原始 DONE、已验收完成、cancelledCount 与 closedCount。归档列表选择改用同一 progress 来源，Markdown 走原路径。已知切换期现象：仓库内两份旧格式 tasks.org 会使 list 报解析错误，属 15/16/22 的切换范围。
+* DONE 拆分并保留原任务的独立验收身份
+:PROPERTIES:
+:ID: 2b860782-20ae-4d26-9cb9-656ccd97c6bb
+:DEPENDS_ON: 6793c586-12c5-4e77-8a28-ce2479d4fcf8, 49868034-451e-4e88-b8f3-c01b21d1f6a0, 23af999f-a3ac-4195-84ff-2be3de74671e
+:END:
+
+在 ~src/core/org-task-editor.ts~ 让叶执行模式的子任务拆分把既有独立验收保留到显式验收叶任务；同级替换仍要求显式重定向。
+
+** Acceptance Criteria
+~test/commands/org-task-editing.test.ts~ 验证原身份、标准与历史留在验收叶任务，归属父级持有入口且不会参与执行，不形成祖先交付自锁；新叶任务写直接正文。
+** Evidence
+d** [PASS] 2026-12-03T01:34:39.980Z 独立复核拆分保留原 ID 的验收叶任务
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 6c4bd7321af7ba7120553400b202dd61fcf29f3f6f6a5deaf3e25829303a2dd2
+:RECORDED_AT: 2026-12-03T01:34:39.980Z
+:END:
+独立复跑编辑器 leaf-v1 26/26、编辑命令 leaf-v1 8/8、解析与执行图 48/48、tsc --noEmit、eslint src/ 与 git diff --check 通过。确认带标准/证据/历史的叶拆分时，原 ID、标准、历史与下游引用保留到显式验收叶，新 ID 容器父任务承接原前置，验收叶依赖工作子叶而非父交付，执行图无环且 next 依次推进；clean TODO 保持普通拆分；逆序、成环、DONE、过期预览与锁内变更均拒绝且不写文件，BOM/CRLF 与代码块字面行保留。
+* TODO 移除 Org 旧模式的运行时入口
+:PROPERTIES:
+:ID: 911f787b-bf8a-4fca-919f-2218b18c3aa9
+:DEPENDS_ON: 6793c586-12c5-4e77-8a28-ce2479d4fcf8, 49868034-451e-4e88-b8f3-c01b21d1f6a0, 1d123aca-eac9-4a5b-9946-ec931efc29a9, 2b860782-20ae-4d26-9cb9-656ccd97c6bb
+:END:
+
+删除 ~src/core/org-task-editor.ts~、~src/commands/task.ts~、~src/cli/commands/task.ts~、补全、Pi/MCP/Emacs 及生成技能中的旧模式入口和参数，不新增运行时迁移命令。
+
+** Acceptance Criteria
+~test/commands/org-task-editing.test.ts~ 等验证旧命令、旧身份与分组参数不再提供且没有静默后备；新模型的移动、拆分、稳定 ID 定位与预览仍可用。Markdown 测试及生成技能一致性通过。
+* TODO 让全新任务清单默认使用叶执行模型
+:PROPERTIES:
+:ID: d9754d32-ee05-40c3-b4d7-1ad2c7260a7c
+:DEPENDS_ON: 49868034-451e-4e88-b8f3-c01b21d1f6a0, 1d123aca-eac9-4a5b-9946-ec931efc29a9, 911f787b-bf8a-4fca-919f-2218b18c3aa9
+:END:
+
+更新 ~src/core/org-task-editor.ts~ 初次创建逻辑、~schemas/spec-driven-org/schema.yaml~ 和 ~schemas/spec-driven-org/templates/tasks.org~ 的默认声明与说明。
+
+** Acceptance Criteria
+~test/cli-e2e/org-task-editing.test.ts~ 验证新原生清单写入模型声明、直接正文和真实任务层，旧文件不自动转换；内置技能的验收与模板一致。
+* TODO 保存和读取可校验的执行图
+:PROPERTIES:
+:ID: c4052d16-f742-49a4-8c58-3a483ca88aec
+:DEPENDS_ON: 7ef9d97f-7c9b-40dc-b3d4-922e630d4666
+:END:
+
+在 ~src/core/org-task-graph-store.ts~ 实现持久图序列化、源路径和字节哈希、格式版本及原子发布。
+
+** Acceptance Criteria
+~test/core/org-task-graph-store.test.ts~ 验证 JSON 内容稳定、只复用匹配图，损坏、过期或错配的图不被接受。
+* TODO 在读取时恢复缺失或过期的执行图
+:PROPERTIES:
+:ID: 8f602d2d-edcf-4aaf-b567-c3659b6a183a
+:DEPENDS_ON: c4052d16-f742-49a4-8c58-3a483ca88aec
+:END:
+
+让 ~list~、~show~、~next~ 和 ~ready~ 走新存储入口；持锁复核后刷新缺失、错误或过期图。
+
+** Acceptance Criteria
+命令测试验证同位置与同大小的手工编辑不误命中；只读 store 返回当前结果和未持久化提示；预检、预览及归档前核验均不落盘。
+* TODO 让所有结构写入刷新持久图
+:PROPERTIES:
+:ID: 889bc20a-b3b3-4b0f-884e-e1c87e180964
+:DEPENDS_ON: c4052d16-f742-49a4-8c58-3a483ca88aec, 2b860782-20ae-4d26-9cb9-656ccd97c6bb
+:END:
+
+在 ~src/core/org-task-editor.ts~ 建立统一提交入口并接入 ~create~、~edit~、~move~、~reorder~、~split~、~remove~。
+
+** Acceptance Criteria
+表驱动测试逐个验证提交后的图与源哈希和关系匹配；预览、过期预览、无变化及拒绝不改正式文件。
+* TODO 让任务状态与证据写入刷新持久图
+:PROPERTIES:
+:ID: cf2d9f22-edd4-4436-afb8-e073108ad9d7
+:DEPENDS_ON: 889bc20a-b3b3-4b0f-884e-e1c87e180964, 0ae1477e-f048-4f12-9ace-bfb2ca1b8269, 91f4152e-ffaf-4b5e-be20-49c7844cde0b
+:END:
+
+把 ~start~、~next --start~、~done~、两种 ~reopen~、~cancel~ 和 ~evidence~ 接入同一提交入口。
+
+** Acceptance Criteria
+逐命令验证新状态、证据有效性、父级交付及后继阻塞；失败不改历史，后继标题状态不因派生门槛变化而被改写。
+* TODO 验证两文件提交中断后的恢复
+:PROPERTIES:
+:ID: 2b8ea3f3-e10f-4152-97b9-20edc8569afe
+:DEPENDS_ON: 8f602d2d-edcf-4aaf-b567-c3659b6a183a, cf2d9f22-edd4-4436-afb8-e073108ad9d7
+:END:
+
+在图和源的暂存与发布处注入失败，验证并发或进程中断窗口不留下可误用的图。
+
+** Acceptance Criteria
+源未提交时两份正式文件保持原样；源已提交时返回已提交和图待修复结果，下次查询据源重建，不重放证据、重开或开始操作。
+* TODO 一次性整理仓库活跃 Org 清单
+:PROPERTIES:
+:ID: 9ec8edf8-1934-4372-a796-d7871fb7dcc2
+:DEPENDS_ON: 911f787b-bf8a-4fca-919f-2218b18c3aa9, d9754d32-ee05-40c3-b4d7-1ad2c7260a7c
+:END:
+
+为仓库当前活跃旧清单审查并转换为稳定 ID 的真实树、模型声明和直属描述，不改其他项目或历史归档。
+
+** Acceptance Criteria
+比较前后身份、状态、依赖与证据原文；需独立验收的旧父任务保留显式验收叶。无法无损转换的清单单独报告，不伪造证据。
+* TODO 跨平台验收所选清单的图与执行
+:PROPERTIES:
+:ID: 66aaa96d-a03b-4714-b87f-c3fdbd14a62a
+:DEPENDS_ON: 0c1c9b37-d273-4cd0-8aba-4f79bf9745eb, 0ae1477e-f048-4f12-9ace-bfb2ca1b8269, 91f4152e-ffaf-4b5e-be20-49c7844cde0b, 1d123aca-eac9-4a5b-9946-ec931efc29a9, 911f787b-bf8a-4fca-919f-2218b18c3aa9, d9754d32-ee05-40c3-b4d7-1ad2c7260a7c, 2b8ea3f3-e10f-4152-97b9-20edc8569afe, 9ec8edf8-1934-4372-a796-d7871fb7dcc2
+:END:
+
+用 ~test/cli-e2e/org-archive-lifecycle.test.ts~ 和既有 ~.github/workflows/ci.yml~ 从真实临时项目和 store 检查唯一模型、图文件与执行。
+
+** Acceptance Criteria
+Windows、macOS、Linux 实际验证嵌套目录、~--store~、CRLF/BOM、过期预览、重开返工和默认归档门禁，包括图丢失或错配后的恢复。

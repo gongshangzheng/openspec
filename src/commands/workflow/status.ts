@@ -27,6 +27,8 @@ import {
   findNestedChanges,
 } from '../../utils/nested-change.js';
 import type { StoreDiagnostic } from '../../core/store/errors.js';
+import { resolveSchemaArtifactFormat } from '../../utils/change-utils.js';
+import { readOrgTaskProgress } from '../../utils/task-progress.js';
 import {
   validateChangeExists,
   validateSchemaExists,
@@ -107,14 +109,19 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
 
     // Single definition of "load one change's status" so the batch and
     // single-change payloads can never drift apart.
-    const loadStatus = (changeName: string): ChangeStatus =>
-      formatChangeStatus(
-        loadChangeContext(projectRoot, changeName, options.schema, {
-          changeDir: getChangeDir(planningHome, changeName),
-          planningHome,
-        }),
-        statusOptions
-      );
+    const loadStatus = async (changeName: string): Promise<ChangeStatus> => {
+      const context = loadChangeContext(projectRoot, changeName, options.schema, {
+        changeDir: getChangeDir(planningHome, changeName),
+        planningHome,
+      });
+      if (resolveSchemaArtifactFormat(context.schemaName, projectRoot) === 'org') {
+        await readOrgTaskProgress(context.changeDir, projectRoot, context.schemaName, {
+          graphMode: 'readonly',
+          includeTasks: false,
+        });
+      }
+      return formatChangeStatus(context, statusOptions);
+    };
 
     // Handle no-changes case gracefully — status is informational,
     // so "no changes" is a valid state, not an error.
@@ -167,7 +174,7 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
             continue;
           }
           try {
-            entries.push(loadStatus(changeName));
+            entries.push(await loadStatus(changeName));
           } catch (error) {
             // One malformed change must not blank the sweep; carry its
             // diagnostic in place and keep going.
@@ -227,7 +234,7 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
     }
 
     // loadChangeContext will auto-detect schema from metadata if not provided
-    const status = loadStatus(changeName);
+    const status = await loadStatus(changeName);
 
     spinner?.stop();
 

@@ -10,8 +10,14 @@ import { resolveSchemaForChange } from '../utils/change-metadata.js';
 import { resolveSchemaArtifactFormat } from '../utils/change-utils.js';
 import { readOrgTaskProgress, readOrgTasksReadiness } from '../utils/task-progress.js';
 import { resolveArtifactOutputPath, resolveSchema } from '../core/artifact-graph/index.js';
-import type { OrgTask, OrgTaskNext } from '../core/parsers/org-tasks.js';
+import {
+  parseOrgTasksDocument,
+  parseOrgTasksDocumentOrEmpty,
+  type OrgTask,
+  type OrgTaskNext,
+} from '../core/parsers/org-tasks.js';
 import type { OrgTaskWritableEvidenceResult } from '../core/org-task-evidence.js';
+import { checkOrgTaskPosition, indexOrgTasks } from '../core/org-task-identity.js';
 import {
   OrgTaskEditError,
   applyOrgTaskMutation,
@@ -29,6 +35,7 @@ export interface TaskOptions {
   store?: string;
   storePath?: string;
   sections?: string;
+  start?: boolean;
 }
 
 export interface TaskMutationBaseOptions {
@@ -46,10 +53,6 @@ export interface TaskCreateOptions extends TaskMutationBaseOptions {
   description?: string;
   criteria?: string;
   dependsOn?: string;
-  group?: string;
-  position?: string;
-  before?: string;
-  after?: string;
 }
 
 export interface TaskEditOptions extends TaskMutationBaseOptions {
@@ -64,7 +67,6 @@ export type TaskRemoveOptions = TaskMutationBaseOptions;
 export type TaskReorderOptions = TaskMutationBaseOptions;
 
 export interface TaskMoveOptions extends TaskMutationBaseOptions {
-  group?: string;
   position?: string;
   before?: string;
   after?: string;
@@ -72,14 +74,11 @@ export interface TaskMoveOptions extends TaskMutationBaseOptions {
 
 export interface TaskSplitOptions extends TaskMutationBaseOptions {
   into?: string[];
+  mode?: 'children' | 'siblings';
+  redirect?: string[];
 }
 
-export interface TaskDirectMutationOptions {
-  change: string;
-  json?: boolean;
-  store?: string;
-  storePath?: string;
-}
+export type TaskDirectMutationOptions = TaskMutationBaseOptions;
 
 export interface TaskEvidenceOptions extends TaskDirectMutationOptions {
   result: string;
@@ -89,10 +88,14 @@ export interface TaskEvidenceOptions extends TaskDirectMutationOptions {
 }
 
 export type TaskDoneOptions = TaskDirectMutationOptions;
+export interface TaskCancelOptions extends TaskMutationBaseOptions {
+  reason: string;
+}
 
 export interface TaskReopenOptions extends TaskDirectMutationOptions {
   reason?: string;
   recordedAt?: string;
+  continue?: boolean;
 }
 
 export type TaskReadyOptions = TaskDirectMutationOptions;
@@ -111,8 +114,12 @@ function selectSections(value?: string) {
   return new Set(values);
 }
 
-function taskSummary({ id, title, state }: OrgTask) {
-  return { id, title, state };
+function nativeTaskRef(task: OrgTask) {
+  return { orgId: task.id, position: task.position };
+}
+
+function taskSummary({ id, title, state, position }: OrgTask) {
+  return { id: position ?? id, title, state, position, orgId: id };
 }
 
 export function describeOrgTaskNext(next: OrgTaskNext): string {
@@ -127,6 +134,7 @@ export function describeOrgTaskNext(next: OrgTaskNext): string {
       const details = [
         next.incomplete.length ? `incomplete dependencies: ${next.incomplete.join(', ')}` : '',
         next.unknown.length ? `unknown dependencies: ${next.unknown.join(', ')}` : '',
+        next.reason ?? '',
       ].filter(Boolean);
       return `Task ${next.taskId} is blocked (${details.join('; ')}).`;
     }
@@ -259,27 +267,20 @@ export async function taskMutateCommand(
 ): Promise<void> {
   const context = await resolveOrgTaskContext(options);
   if (!context) return;
-  const { root, change, sourcePath } = context;
+  const { root, change, changeDir, sourcePath } = context;
 
-  let currentContent: string;
-  try {
-    currentContent = await fs.readFile(sourcePath, 'utf-8');
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      if (mutation.type === 'create') {
-        currentContent = '';
-      } else {
-        throw new Error(`Missing Org tasks file: ${sourcePath}`);
-      }
-    } else {
-      throw error;
-    }
-  }
-
-  const plan = planOrgTaskMutation(currentContent, sourcePath, mutation);
   const rootOutput = options.json ? { root: toRootOutput(root) } : {};
 
   if (options.preview) {
+    let currentContent: string;
+    try {
+      currentContent = await fs.readFile(sourcePath, 'utf-8');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      if (mutation.type !== 'create') throw new Error(`Missing Org tasks file: ${sourcePath}`);
+      currentContent = '';
+    }
+    const plan = planOrgTaskMutation(currentContent, sourcePath, mutation);
     if (options.json) {
       console.log(
         JSON.stringify(
@@ -309,18 +310,17 @@ export async function taskMutateCommand(
     return;
   }
 
-  if (options.previewHash !== undefined && options.previewHash !== plan.previewHash) {
-    throw new OrgTaskEditError(
-      `Preview hash mismatch for ${sourcePath}: the file or mutation parameters changed since preview.`,
-      'preview_hash_mismatch',
-      { fix: 'Re-run with --preview to inspect the current diff and obtain a fresh previewHash.' }
-    );
-  }
-
   const result = await applyOrgTaskMutation(sourcePath, mutation, {
     previewHash: options.previewHash,
+    changeDir,
+  }).catch((error: unknown) => {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      throw new Error(`Missing Org tasks file: ${sourcePath}`, { cause: error });
+    }
+    throw error;
   });
 
+  const graphWarnings = result.graph?.warning ? { warnings: [result.graph.warning] } : {};
   if (options.json) {
     console.log(
       JSON.stringify(
@@ -334,6 +334,8 @@ export async function taskMutateCommand(
           previewHash: result.previewHash,
           summary: result.summary,
           details: result.details,
+          ...(result.graph ? { graph: result.graph } : {}),
+          ...graphWarnings,
           sourcePath,
           ...rootOutput,
         },
@@ -344,6 +346,40 @@ export async function taskMutateCommand(
     return;
   }
   console.log(result.summary);
+  const guidance = result.details.guidance as { message?: string } | undefined;
+  if (guidance?.message) console.log(guidance.message);
+  if (mutation.type === 'start-next' && result.details.next) {
+    console.log(describeOrgTaskNext(result.details.next as OrgTaskNext));
+  }
+  if (result.graph?.warning) {
+    console.warn(`Warning: ${result.graph.warning.message}`);
+  }
+}
+
+export async function taskCancelCommand(taskId: string, options: TaskCancelOptions): Promise<void> {
+  await taskMutateCommand({ type: 'cancel', taskId, reason: options.reason }, options);
+}
+
+export async function taskStartCommand(taskId: string, options: TaskMutationBaseOptions): Promise<void> {
+  await taskMutateCommand({ type: 'start', taskId }, options);
+}
+
+export async function taskCheckIdCommand(position: string, options: TaskOptions): Promise<void> {
+  const context = await resolveOrgTaskContext(options);
+  if (!context) return;
+  const { root, change, sourcePath } = context;
+  const content = await fs.readFile(sourcePath, 'utf8').catch((error: unknown) => {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return '';
+    throw error;
+  });
+  const result = checkOrgTaskPosition(parseOrgTasksDocumentOrEmpty(content, sourcePath), position);
+  if (!result.valid) throw new OrgTaskEditError(result.message, result.code);
+  const { parentPosition, parentOrgId } = result;
+  if (options.json) {
+    console.log(JSON.stringify({ change, valid: true, position, parentPosition, parentOrgId, root: toRootOutput(root) }, null, 2));
+  } else {
+    console.log(`Task position '${position}' is available${parentPosition ? ` under '${parentPosition}'` : ' at the top level'}.`);
+  }
 }
 
 export async function taskCreateCommand(options: TaskCreateOptions): Promise<void> {
@@ -355,10 +391,6 @@ export async function taskCreateCommand(options: TaskCreateOptions): Promise<voi
       ...(options.description !== undefined ? { description: options.description } : {}),
       ...(options.criteria !== undefined ? { criteria: options.criteria } : {}),
       ...(options.dependsOn !== undefined ? { dependsOn: parseDependsOnFlag(options.dependsOn) } : {}),
-      ...(options.group !== undefined ? { group: options.group } : {}),
-      ...(options.position !== undefined ? { position: parsePositionFlag(options.position) } : {}),
-      ...(options.before !== undefined ? { before: options.before } : {}),
-      ...(options.after !== undefined ? { after: options.after } : {}),
     },
     options
   );
@@ -397,7 +429,6 @@ export async function taskMoveCommand(taskId: string, options: TaskMoveOptions):
     {
       type: 'move',
       taskId,
-      ...(options.group !== undefined ? { group: options.group } : {}),
       ...(options.position !== undefined ? { position: parsePositionFlag(options.position) } : {}),
       ...(options.before !== undefined ? { before: options.before } : {}),
       ...(options.after !== undefined ? { after: options.after } : {}),
@@ -407,11 +438,22 @@ export async function taskMoveCommand(taskId: string, options: TaskMoveOptions):
 }
 
 export async function taskSplitCommand(taskId: string, options: TaskSplitOptions): Promise<void> {
+  const redirects = options.redirect?.map((value) => {
+    const index = value.indexOf('=');
+    const taskId = value.slice(0, index).trim();
+    const partIds = parseDependsOnFlag(value.slice(index + 1)) ?? [];
+    if (index <= 0 || !taskId || !partIds.length) {
+      throw new OrgTaskEditError(`Invalid --redirect '${value}': expected <selector>=<part-labels>.`, 'invalid_split_redirect');
+    }
+    return { taskId, partIds };
+  });
   await taskMutateCommand(
     {
       type: 'split',
       taskId,
       parts: parseSplitIntoFlag(options.into),
+      mode: options.mode!,
+      ...(redirects?.length ? { redirects } : {}),
     },
     options
   );
@@ -448,6 +490,7 @@ export async function taskReopenCommand(
       taskId,
       ...(options.reason !== undefined ? { reason: options.reason } : {}),
       ...(options.recordedAt !== undefined ? { recordedAt: options.recordedAt } : {}),
+      ...(options.continue ? { continue: true } : {}),
     },
     options
   );
@@ -457,13 +500,16 @@ export async function taskReadyCommand(options: TaskReadyOptions): Promise<void>
   const context = await resolveOrgTaskContext(options);
   if (!context) return;
   const { root, change, changeDir, schemaName } = context;
-  const readinessResult = await readOrgTasksReadiness(changeDir, root.path, schemaName);
+  const readinessResult = await readOrgTasksReadiness(changeDir, root.path, schemaName, {
+    graphMode: 'refresh',
+  });
   if (readinessResult.missing) {
     throw new Error(`Missing Org tasks file: ${readinessResult.sourcePath}`);
   }
 
-  const { sourcePath, readiness } = readinessResult;
+  const { sourcePath, readiness, graph } = readinessResult;
   const rootOutput = options.json ? { root: toRootOutput(root) } : {};
+  const graphWarnings = graph.warning ? { warnings: [graph.warning] } : {};
 
   if (options.json) {
     console.log(
@@ -472,6 +518,7 @@ export async function taskReadyCommand(options: TaskReadyOptions): Promise<void>
           change,
           sourcePath,
           ...readiness,
+          ...graphWarnings,
           ...rootOutput,
         },
         null,
@@ -480,10 +527,15 @@ export async function taskReadyCommand(options: TaskReadyOptions): Promise<void>
     );
   } else {
     console.log(
-      `Ready: ${readiness.ready ? 'yes' : 'no'} (${readiness.verifiedDoneCount}/${readiness.total} verified DONE; raw DONE: ${readiness.doneCount})`
+      `Ready: ${readiness.ready ? 'yes' : 'no'} (${readiness.verifiedDoneCount}/${readiness.total} verified DONE; raw DONE: ${readiness.doneCount}${readiness.closedCount === undefined ? '' : `; cancelled: ${readiness.cancelledCount}; closed: ${readiness.closedCount}`})`
     );
     for (const issue of readiness.issues) {
       console.log(`- [${issue.code}] ${issue.message}`);
+    }
+    if (graph.warning) {
+      console.warn(
+        `Warning: task-graph.json was not persisted (${graph.warning.code}): ${graph.warning.message}`
+      );
     }
   }
 
@@ -497,6 +549,10 @@ export async function taskCommand(
   options: TaskOptions,
   taskId?: string
 ): Promise<void> {
+  if (action === 'next' && options.start) {
+    await taskMutateCommand({ type: 'start-next' }, options);
+    return;
+  }
   const selected = action === 'show' ? selectSections(options.sections) : new Set<string>();
   const root = await resolveRootForCommand(options, { json: options.json });
   if (!root) return;
@@ -508,28 +564,73 @@ export async function taskCommand(
   if (resolveSchemaArtifactFormat(schemaName, root.path) !== 'org') {
     throw new Error(`Change '${change}' uses schema '${schemaName}' and does not use the Org workflow.`);
   }
-  const result = await readOrgTaskProgress(changeDir, root.path, schemaName);
+  const result = await readOrgTaskProgress(changeDir, root.path, schemaName, {
+    graphMode: 'refresh',
+    includeTasks: action !== 'next',
+  });
   if (result.missing) throw new Error(`Missing Org tasks file: ${result.sourcePath}`);
   const rootOutput = options.json ? { root: toRootOutput(root) } : {};
+  const graphWarnings = result.graph.warning ? { warnings: [result.graph.warning] } : {};
+  const emitGraphWarning = () => {
+    if (result.graph.warning) {
+      console.warn(
+        `Warning: task-graph.json was not persisted (${result.graph.warning.code}): ${result.graph.warning.message}`
+      );
+    }
+  };
 
   if (action === 'list') {
     const tasks = result.tasks.map(taskSummary);
-    if (options.json) console.log(JSON.stringify({ change, tasks, ...rootOutput }, null, 2));
-    else if (!tasks.length) console.log('No Org tasks have been defined.');
-    else for (const task of tasks) console.log(`${task.id} ${task.state} ${task.title}`);
+    if (options.json) {
+      console.log(
+        JSON.stringify(
+          {
+            change,
+            tasks,
+            ...('progress' in result ? { progress: result.progress } : {}),
+            ...graphWarnings,
+            ...rootOutput,
+          },
+          null,
+          2
+        )
+      );
+    } else if (!tasks.length) {
+      console.log('No Org tasks have been defined.');
+      emitGraphWarning();
+    } else {
+      for (const task of tasks) console.log(`${task.id} ${task.state} ${task.title}`);
+      if ('progress' in result && result.progress) {
+        console.log(`${result.progress.verifiedDoneCount} verified DONE; ${result.progress.cancelledCount} cancelled; ${result.progress.closedCount}/${result.total} closed.`);
+      }
+      emitGraphWarning();
+    }
     return;
   }
   if (action === 'next') {
-    if (options.json) console.log(JSON.stringify({ change, next: result.next, ...rootOutput }, null, 2));
-    else console.log(describeOrgTaskNext(result.next));
+    if (options.json) {
+      console.log(JSON.stringify({ change, next: result.next, ...graphWarnings, ...rootOutput }, null, 2));
+    } else {
+      console.log(describeOrgTaskNext(result.next));
+      emitGraphWarning();
+    }
     return;
   }
 
-  const found = result.tasks.find((task) => task.id === taskId);
+  const index = indexOrgTasks(result.tasks);
+  const found = taskId === undefined ? undefined : index.resolve(taskId);
   if (!found) throw new Error(`Task '${taskId}' not found in ${result.sourcePath}`);
+  const parent = found.parentId === undefined ? undefined : index.byId.get(found.parentId);
+  const displayDependency = (orgId: string) => {
+    const dependency = index.byId.get(orgId);
+    return dependency ? nativeTaskRef(dependency) : { orgId };
+  };
   const task = {
     ...taskSummary(found),
-    dependencies: found.dependencies,
+    dependencies: found.dependencies.map((id) => index.byId.get(id)?.position ?? `id:${id}`),
+    ...(parent ? { parent: nativeTaskRef(parent) } : {}),
+    children: result.tasks.filter((candidate) => candidate.parentId === found.id).map(nativeTaskRef),
+    dependencyTasks: found.dependencies.map(displayDependency),
     sourcePath: result.sourcePath,
     line: found.line,
     ...(selected.has('description') ? { description: found.description } : {}),
@@ -538,18 +639,22 @@ export async function taskCommand(
     ...(selected.has('custom') ? { custom: found.custom } : {}),
   };
   if (options.json) {
-    console.log(JSON.stringify({ change, task, ...rootOutput }, null, 2));
+    console.log(JSON.stringify({ change, task, ...graphWarnings, ...rootOutput }, null, 2));
     return;
   }
   console.log(`${task.id} ${task.state} ${task.title}`);
   console.log(`Source: ${task.sourcePath}:${task.line}`);
+  if (task.orgId !== undefined) console.log(`Org ID: ${task.orgId}`);
+  if (task.parent) console.log(`Parent: ${task.parent.position}`);
+  if (task.children?.length) console.log(`Children: ${task.children.map(({ position }) => position).join(', ')}`);
   console.log(`Dependencies: ${task.dependencies.join(', ') || 'none'}`);
-  if (task.description !== undefined) console.log(`\n描述\n${task.description}`);
-  if (task.criteria !== undefined) console.log(`\n验收标准\n${task.criteria}`);
+  if (task.description !== undefined) console.log(`\nDescription\n${task.description}`);
+  if (task.criteria !== undefined) console.log(`\nAcceptance Criteria\n${task.criteria}`);
   if (task.evidence !== undefined) {
-    console.log('\n验收结果');
+    console.log('\nEvidence');
     process.stdout.write(task.evidence);
     if (!/[\r\n]$/.test(task.evidence)) process.stdout.write('\n');
   }
   for (const section of task.custom ?? []) console.log(`\n${section.title}\n${section.content}`);
+  emitGraphWarning();
 }

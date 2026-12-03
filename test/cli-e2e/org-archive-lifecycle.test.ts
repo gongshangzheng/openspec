@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { promises as fs } from 'node:fs';
+import { promises as fs, realpathSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import {
+  ORG_TASK_GRAPH_FILENAME,
+  computeOrgTaskSourceSha256,
+  validatePersistedOrgTaskGraph,
+} from '../../src/core/org-task-graph-store.js';
 import { runCLI } from '../helpers/run-cli.js';
 
 function isolatedEnv(home: string): NodeJS.ProcessEnv {
@@ -173,11 +178,21 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
     // Seed CRLF+BOM skeleton tasks.org and manage it purely through `openspec task`
     await fs.writeFile(
       path.join(changeDir, 'tasks.org'),
-      '\uFEFF' + ['#+TITLE: Tasks', '', '* Implementation', ''].join('\r\n'),
+      '\uFEFF' + [
+        '#+TITLE: Tasks',
+        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TODO: TODO DOING | DONE CANCELLED',
+        '',
+        '* TODO Implementation',
+        ':PROPERTIES:',
+        ':ID: impl',
+        ':END:',
+        '',
+      ].join('\r\n'),
       'utf-8'
     );
 
-    await runConfirmedTaskMutation(
+    const createdTask = await runConfirmedTaskMutation(
       [
         'task',
         'create',
@@ -193,12 +208,16 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
         'Implement session revocation endpoint and tests.',
         '--criteria',
         'Unit and CLI tests pass.',
-        '--group',
-        'Implementation',
       ],
       nestedCwd,
       env
     );
+
+    const selector = `id:${(createdTask.details as { orgId: string }).orgId}`;
+    const start = async () => {
+      const started = await runCLI(['task', 'start', selector, '--change', 'org-life', '--store', 'org-store'], { cwd: nestedCwd, env });
+      expect(started.exitCode, started.stdout + started.stderr).toBe(0);
+    };
 
     // Exercise status, instructions, list, and strict validate
     const statusRes = await runCLI(
@@ -237,6 +256,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
     expect(blockedJsonRes.exitCode).toBe(1);
     expect(JSON.parse(blockedJsonRes.stdout).status[0].code).toBe('archive_org_tasks_not_ready');
 
+    await start();
     // Add PASS evidence -> DONE -> reopen -> confirm ready/archive blocked -> refresh -> DONE
     expect(
       (
@@ -244,7 +264,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
           [
             'task',
             'evidence',
-            '1.1',
+            selector,
             '--change',
             'org-life',
             '--store',
@@ -264,7 +284,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
     expect(
       (
         await runCLI(
-          ['task', 'done', '1.1', '--change', 'org-life', '--store', 'org-store', '--json'],
+          ['task', 'done', selector, '--change', 'org-life', '--store', 'org-store', '--json'],
           { cwd: nestedCwd, env }
         )
       ).exitCode
@@ -277,7 +297,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
           [
             'task',
             'reopen',
-            '1.1',
+            selector,
             '--change',
             'org-life',
             '--store',
@@ -302,7 +322,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
       [
         'task',
         'edit',
-        '1.1',
+        selector,
         '--change',
         'org-life',
         '--store',
@@ -314,13 +334,14 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
       env
     );
 
+    await start();
     expect(
       (
         await runCLI(
           [
             'task',
             'evidence',
-            '1.1',
+            selector,
             '--change',
             'org-life',
             '--store',
@@ -340,7 +361,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
     expect(
       (
         await runCLI(
-          ['task', 'done', '1.1', '--change', 'org-life', '--store', 'org-store', '--json'],
+          ['task', 'done', selector, '--change', 'org-life', '--store', 'org-store', '--json'],
           { cwd: nestedCwd, env }
         )
       ).exitCode
@@ -463,7 +484,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
     );
     await fs.writeFile(
       path.join(lossDir, 'tasks.org'),
-      '#+TITLE: Tasks\n\n* Work\n** TODO Pending\n:PROPERTIES:\n:TASK_ID: 1.1\n:END:\n*** 验收标准\nPass.\n',
+      '#+TITLE: Tasks\n#+OPENSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n\n* TODO Pending\n:PROPERTIES:\n:ID: t1\n:END:\n** Acceptance Criteria\nPass.\n',
       'utf-8'
     );
 
@@ -490,7 +511,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
     );
     await fs.writeFile(
       path.join(bypassDir, 'tasks.org'),
-      '#+TITLE: Tasks\n\n* Work\n** TODO Still pending\n:PROPERTIES:\n:TASK_ID: 1.1\n:END:\n*** 验收标准\nDone.\n',
+      '#+TITLE: Tasks\n#+OPENSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n\n* TODO Still pending\n:PROPERTIES:\n:ID: t1\n:END:\n** Acceptance Criteria\nDone.\n',
       'utf-8'
     );
     const bypassRes = await runCLI(['archive', 'bypass-gate', '--no-validate', '-y'], {
@@ -522,16 +543,24 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
     );
     await fs.writeFile(
       path.join(retireDir, 'tasks.org'),
-      '#+TITLE: Tasks\n\n* Work\n** TODO Verify legacy removal\n:PROPERTIES:\n:TASK_ID: 1.1\n:END:\n*** 验收标准\nDone.\n',
+      '#+TITLE: Tasks\n#+OPENSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n\n* TODO Verify legacy removal\n:PROPERTIES:\n:ID: t1\n:END:\n** Acceptance Criteria\nDone.\n',
       'utf-8'
     );
+    expect(
+      (
+        await runCLI(
+          ['task', 'start', 'id:t1', '--change', 'retire-legacy', '--json'],
+          { cwd: projectDir, env }
+        )
+      ).exitCode
+    ).toBe(0);
     expect(
       (
         await runCLI(
           [
             'task',
             'evidence',
-            '1.1',
+            'id:t1',
             '--change',
             'retire-legacy',
             '--result',
@@ -546,7 +575,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
     ).toBe(0);
     expect(
       (
-        await runCLI(['task', 'done', '1.1', '--change', 'retire-legacy', '--json'], {
+        await runCLI(['task', 'done', 'id:t1', '--change', 'retire-legacy', '--json'], {
           cwd: projectDir,
           env,
         })
@@ -559,6 +588,42 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
     });
     expect(retired.exitCode, retired.stdout + retired.stderr).toBe(0);
     await expect(fs.stat(legacyMain)).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('uses the same cancellation dependency gate for readiness and default archive', async () => {
+    const env = isolatedEnv(path.join(tempRoot, 'home'));
+    const openSpecDir = path.join(tempRoot, 'openspec');
+    const changeDir = path.join(openSpecDir, 'changes', 'cancel-gate');
+    await fs.mkdir(changeDir, { recursive: true });
+    await fs.writeFile(path.join(openSpecDir, 'config.yaml'), 'schema: spec-driven-org\n');
+    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\nskip_specs: true\n');
+    await fs.writeFile(path.join(changeDir, 'proposal.org'), '* Why\nExercise cancellation and dependency readiness.\n* What Changes\nNo spec changes in this fixture.\n');
+    const tasksPath = path.join(changeDir, 'tasks.org');
+    await fs.writeFile(tasksPath, [
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '* TODO Optional', ':PROPERTIES:', ':ID: optional', ':END:',
+      '* TODO Dependent', ':PROPERTIES:', ':ID: dependent', ':DEPENDS_ON: optional', ':END:', '',
+    ].join('\n'));
+    const run = (args: string[]) => runCLI(args, { cwd: tempRoot, env });
+    const cancel = (id: string) => run(['task', 'cancel', `id:${id}`, '--change', 'cancel-gate', '--reason', 'No longer needed']);
+    expect((await cancel('optional')).exitCode).toBe(0);
+    const readyArgs = ['task', 'ready', '--change', 'cancel-gate', '--json'];
+    const archiveArgs = ['archive', 'cancel-gate', '--yes', '--json'];
+    const blocked = await run(readyArgs);
+    expect(blocked.exitCode).toBe(1);
+    expect(JSON.parse(blocked.stdout).issues).toContainEqual(expect.objectContaining({ code: 'unsatisfied_dependency', taskId: 'dependent', dependencies: ['optional'] }));
+    const failedArchive = await run(archiveArgs);
+    expect(failedArchive.exitCode).toBe(1);
+    expect(failedArchive.stdout + failedArchive.stderr).toContain('not archive-ready');
+    expect(await fs.stat(tasksPath)).toBeTruthy();
+    expect((await cancel('dependent')).exitCode).toBe(0);
+    const ready = await run(readyArgs);
+    expect(ready.exitCode, ready.stderr + ready.stdout).toBe(0);
+    expect(JSON.parse(ready.stdout)).toMatchObject({ ready: true, total: 2, verifiedDoneCount: 0 });
+    const archive = await run(archiveArgs);
+    expect(archive.exitCode, archive.stdout + archive.stderr).toBe(0);
+    await expect(fs.stat(tasksPath)).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
   it('preserves standard Markdown spec-driven archive behavior without regression', async () => {
@@ -606,4 +671,565 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
     const mainMd = await fs.readFile(path.join(mdDir, 'openspec', 'specs', 'billing', 'spec.md'), 'utf-8');
     expect(mainMd).toContain('### Requirement: Invoice generation');
   });
+
+  it('uses unified leaf execution readiness for task ready and default archive in leaf-v1', async () => {
+    const env = isolatedEnv(path.join(tempRoot, 'home-leaf'));
+    const openSpecDir = path.join(tempRoot, 'openspec');
+    await fs.mkdir(openSpecDir, { recursive: true });
+    await fs.writeFile(path.join(openSpecDir, 'config.yaml'), 'schema: spec-driven-org\n', 'utf-8');
+    const run = (args: string[]) => runCLI(args, { cwd: tempRoot, env });
+
+    const blockedChangeDir = path.join(openSpecDir, 'changes', 'leaf-cancel-gate');
+    await fs.mkdir(blockedChangeDir, { recursive: true });
+    await fs.writeFile(
+      path.join(blockedChangeDir, '.openspec.yaml'),
+      'schema: spec-driven-org\nskip_specs: true\n',
+      'utf-8'
+    );
+    await fs.writeFile(
+      path.join(blockedChangeDir, 'proposal.org'),
+      '* Why\nVerify leaf readiness and archive gating.\n* What Changes\nNo spec changes.\n',
+      'utf-8'
+    );
+    const blockedTasksPath = path.join(blockedChangeDir, 'tasks.org');
+    const initialBlockedTasks =
+      '\uFEFF' +
+      [
+        '#+TITLE: Leaf Tasks',
+        '#+STARTUP: num',
+        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TODO: TODO DOING | DONE CANCELLED',
+        '',
+        '* TODO Parent Scope',
+        ':PROPERTIES:',
+        ':ID: parent-scope',
+        ':END:',
+        '** DOING Verified Child',
+        ':PROPERTIES:',
+        ':ID: leaf-1',
+        ':END:',
+        '*** Acceptance Criteria',
+        '- Criterion one',
+        '** DOING Cancelled Child',
+        ':PROPERTIES:',
+        ':ID: leaf-2',
+        ':END:',
+        '*** Acceptance Criteria',
+        '- Criterion two',
+        '* TODO Downstream Leaf',
+        ':PROPERTIES:',
+        ':ID: down-leaf',
+        ':DEPENDS_ON: parent-scope',
+        ':END:',
+        '** Acceptance Criteria',
+        '- Downstream criterion',
+        '',
+      ].join('\r\n');
+    await fs.writeFile(blockedTasksPath, initialBlockedTasks, 'utf-8');
+
+    // Verify leaf-1 + down-leaf DONE cleanly, leaving leaf-2 DOING.
+    expect(
+      (
+        await run([
+          'task',
+          'evidence',
+          'id:leaf-1',
+          '--change',
+          'leaf-cancel-gate',
+          '--result',
+          'pass',
+          '--body',
+          'Leaf 1 verified',
+          '--json',
+        ])
+      ).exitCode
+    ).toBe(0);
+    expect((await run(['task', 'done', 'id:leaf-1', '--change', 'leaf-cancel-gate', '--json'])).exitCode).toBe(0);
+
+    // Cancel leaf-2 -> parent-scope is closed but not delivered.
+    expect(
+      (
+        await run([
+          'task',
+          'cancel',
+          'id:leaf-2',
+          '--change',
+          'leaf-cancel-gate',
+          '--reason',
+          'Dropped child leaf',
+          '--json',
+        ])
+      ).exitCode
+    ).toBe(0);
+
+    const blockedGraphPath = path.join(blockedChangeDir, 'task-graph.json');
+    const preArchiveGraph = JSON.parse(await fs.readFile(blockedGraphPath, 'utf-8'));
+    expect(preArchiveGraph.formatVersion).toBe(1);
+    await fs.rm(blockedGraphPath);
+
+    const beforeCheckBytes = await fs.readFile(blockedTasksPath);
+    const blockedArchive = await run(['archive', 'leaf-cancel-gate', '--yes', '--json']);
+    expect(blockedArchive.exitCode).toBe(1);
+    expect(blockedArchive.stdout + blockedArchive.stderr).toContain('not archive-ready');
+    expect(await fs.readFile(blockedTasksPath)).toEqual(beforeCheckBytes);
+    await expect(fs.stat(blockedGraphPath)).rejects.toMatchObject({
+      code: 'ENOENT',
+    });
+
+    const partialReady = await run(['task', 'ready', '--change', 'leaf-cancel-gate', '--json']);
+    expect(partialReady.exitCode).toBe(1);
+    const partialJson = JSON.parse(partialReady.stdout);
+    expect(partialJson).toMatchObject({
+      ready: false,
+      total: 3,
+      doneCount: 1,
+      verifiedDoneCount: 1,
+      cancelledCount: 1,
+      closedCount: 2,
+    });
+    expect(partialJson.issues).toContainEqual(
+      expect.objectContaining({ code: 'incomplete_task', taskId: 'down-leaf' })
+    );
+    expect(partialJson.issues).toContainEqual(
+      expect.objectContaining({
+        code: 'unsatisfied_dependency',
+        taskId: 'down-leaf',
+        dependencies: ['parent-scope'],
+      })
+    );
+    expect(await fs.readFile(blockedTasksPath)).toEqual(beforeCheckBytes);
+    const blockedGraph = JSON.parse(
+      await fs.readFile(path.join(blockedChangeDir, 'task-graph.json'), 'utf-8')
+    );
+    expect(blockedGraph.formatVersion).toBe(1);
+
+    // Now cancel down-leaf as well -> 1 verified DONE + 2 cancelled = 3 closed, no undelivered blocker.
+    expect(
+      (
+        await run([
+          'task',
+          'cancel',
+          'id:down-leaf',
+          '--change',
+          'leaf-cancel-gate',
+          '--reason',
+          'Drop downstream because parent was not delivered',
+          '--json',
+        ])
+      ).exitCode
+    ).toBe(0);
+
+    const closedReady = await run(['task', 'ready', '--change', 'leaf-cancel-gate', '--json']);
+    expect(closedReady.exitCode, closedReady.stdout + closedReady.stderr).toBe(0);
+    expect(JSON.parse(closedReady.stdout)).toMatchObject({
+      ready: true,
+      total: 3,
+      doneCount: 1,
+      verifiedDoneCount: 1,
+      cancelledCount: 2,
+      closedCount: 3,
+      issues: [],
+    });
+
+    const closedArchive = await run(['archive', 'leaf-cancel-gate', '--yes', '--json']);
+    expect(closedArchive.exitCode, closedArchive.stdout + closedArchive.stderr).toBe(0);
+    const archiveEntries = await fs.readdir(path.join(openSpecDir, 'changes', 'archive'));
+    const archivedCancelled = archiveEntries.find((name) => name.endsWith('-leaf-cancel-gate'));
+    expect(archivedCancelled).toBeDefined();
+    const archivedOrg = await fs.readFile(
+      path.join(openSpecDir, 'changes', 'archive', archivedCancelled!, 'tasks.org'),
+      'utf-8'
+    );
+    expect(archivedOrg.startsWith('\uFEFF')).toBe(true);
+    expect(archivedOrg).toContain('\r\n');
+    expect(archivedOrg.replace(/\r\n/g, '')).not.toContain('\n');
+    expect(archivedOrg).toContain('* TODO Parent Scope\r\n');
+    await expect(
+      fs.stat(path.join(openSpecDir, 'changes', 'archive', archivedCancelled!, 'tasks.md'))
+    ).rejects.toMatchObject({ code: 'ENOENT' });
+    const archivedGraph = JSON.parse(
+      await fs.readFile(
+        path.join(openSpecDir, 'changes', 'archive', archivedCancelled!, 'task-graph.json'),
+        'utf-8'
+      )
+    );
+    expect(archivedGraph.summary).toMatchObject({ closedLeafCount: 3, cancelledLeafCount: 2 });
+
+    // Delivered parent with TODO heading & no parent criteria unblocks downstream & archives cleanly.
+    const passChangeDir = path.join(openSpecDir, 'changes', 'leaf-parent-pass');
+    await fs.mkdir(passChangeDir, { recursive: true });
+    await fs.writeFile(
+      path.join(passChangeDir, '.openspec.yaml'),
+      'schema: spec-driven-org\nskip_specs: true\n',
+      'utf-8'
+    );
+    await fs.writeFile(
+      path.join(passChangeDir, 'proposal.org'),
+      '* Why\nVerify TODO parent delivery passes archive.\n* What Changes\nNo spec changes.\n',
+      'utf-8'
+    );
+    const passTasksPath = path.join(passChangeDir, 'tasks.org');
+    await fs.writeFile(
+      passTasksPath,
+      [
+        '#+TITLE: Pass Parent Tasks',
+        '#+STARTUP: num',
+        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TODO: TODO DOING | DONE CANCELLED',
+        '',
+        '* TODO Parent Container',
+        ':PROPERTIES:',
+        ':ID: p-1',
+        ':END:',
+        '** DOING Leaf A',
+        ':PROPERTIES:',
+        ':ID: a-1',
+        ':END:',
+        '*** Acceptance Criteria',
+        '- Criterion A',
+        '** DOING Leaf B',
+        ':PROPERTIES:',
+        ':ID: b-1',
+        ':END:',
+        '*** Acceptance Criteria',
+        '- Criterion B',
+        '* TODO Downstream Leaf',
+        ':PROPERTIES:',
+        ':ID: c-1',
+        ':DEPENDS_ON: p-1',
+        ':END:',
+        '** Acceptance Criteria',
+        '- Criterion C',
+        '',
+      ].join('\n'),
+      'utf-8'
+    );
+
+    for (const id of ['a-1', 'b-1', 'c-1']) {
+      expect(
+        (
+          await run([
+            'task',
+            'evidence',
+            `id:${id}`,
+            '--change',
+            'leaf-parent-pass',
+            '--result',
+            'pass',
+            '--body',
+            `Passed ${id}`,
+            '--json',
+          ])
+        ).exitCode
+      ).toBe(0);
+      if (id === 'c-1') {
+        expect(
+          (await run(['task', 'start', `id:${id}`, '--change', 'leaf-parent-pass', '--json'])).exitCode
+        ).toBe(0);
+      }
+      expect(
+        (await run(['task', 'done', `id:${id}`, '--change', 'leaf-parent-pass', '--json'])).exitCode
+      ).toBe(0);
+    }
+
+    const beforePassReady = await fs.readFile(passTasksPath);
+    const passReady = await run(['task', 'ready', '--change', 'leaf-parent-pass', '--json']);
+    expect(passReady.exitCode, passReady.stdout + passReady.stderr).toBe(0);
+    expect(JSON.parse(passReady.stdout)).toMatchObject({
+      ready: true,
+      total: 3,
+      doneCount: 3,
+      verifiedDoneCount: 3,
+      cancelledCount: 0,
+      closedCount: 3,
+      issues: [],
+      parents: [expect.objectContaining({ taskId: 'p-1', delivered: true, closed: true })],
+    });
+    expect(await fs.readFile(passTasksPath)).toEqual(beforePassReady);
+
+    const passArchive = await run(['archive', 'leaf-parent-pass', '--yes', '--json']);
+    expect(passArchive.exitCode, passArchive.stdout + passArchive.stderr).toBe(0);
+  }, 45_000);
+
+  it('verifies nested cwd, --store isolation, CRLF+BOM, stale preview, reopen rework, archive gates, and graph recovery end-to-end', async () => {
+    const base = realpathSync(tempRoot);
+    const storeRoot = path.join(base, 'ext-store');
+    const localProject = path.join(base, 'local-project');
+    const localChangeDir = path.join(localProject, 'openspec', 'changes', 'local-only');
+    const localTasksPath = path.join(localChangeDir, 'tasks.org');
+    const nestedCwd = path.join(localProject, 'packages', 'app', 'src');
+    const env = isolatedEnv(path.join(base, 'home'));
+
+    await fs.mkdir(storeRoot, { recursive: true });
+    await fs.mkdir(localChangeDir, { recursive: true });
+    await fs.mkdir(nestedCwd, { recursive: true });
+
+    const localSentinel = [
+      '#+TITLE: Local Sentinel Tasks',
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '* TODO Stay Untouched',
+      ':PROPERTIES:',
+      ':ID: local-1',
+      ':END:',
+      '** Acceptance Criteria',
+      '- Untouched when targeting external --store',
+      '',
+    ].join('\n');
+    await fs.writeFile(
+      path.join(localChangeDir, '.openspec.yaml'),
+      'schema: spec-driven-org\nskip_specs: true\n',
+      'utf-8'
+    );
+    await fs.writeFile(localTasksPath, localSentinel, 'utf-8');
+    const localSentinelBytes = await fs.readFile(localTasksPath);
+
+    expect(
+      (
+        await runCLI(
+          ['store', 'setup', 'ext-store', '--path', storeRoot, '--no-init-git', '--json'],
+          { cwd: base, env }
+        )
+      ).exitCode
+    ).toBe(0);
+
+    const changeDir = path.join(storeRoot, 'openspec', 'changes', 'xplat-gate');
+    await fs.mkdir(changeDir, { recursive: true });
+    await fs.writeFile(
+      path.join(changeDir, '.openspec.yaml'),
+      'schema: spec-driven-org\nskip_specs: true\n',
+      'utf-8'
+    );
+    await fs.writeFile(
+      path.join(changeDir, 'proposal.org'),
+      '* Why\nCross-platform E2E leaf graph verification.\n* What Changes\nNo spec changes.\n',
+      'utf-8'
+    );
+
+    const tasksPath = path.join(changeDir, 'tasks.org');
+    const graphPath = path.join(changeDir, ORG_TASK_GRAPH_FILENAME);
+    await fs.writeFile(
+      tasksPath,
+      '\uFEFF' +
+        [
+          '#+TITLE: Cross-Platform Gate Tasks',
+          '#+STARTUP: num',
+          '#+OPENSPEC_TASK_MODEL: leaf-v1',
+          '#+TODO: TODO DOING | DONE CANCELLED',
+          '',
+          '* TODO Primary Scope',
+          ':PROPERTIES:',
+          ':ID: p1',
+          ':END:',
+          '** TODO Core Leaf',
+          ':PROPERTIES:',
+          ':ID: a1',
+          ':END:',
+          '*** Acceptance Criteria',
+          '- Core passes v1',
+          '* TODO Downstream Leaf',
+          ':PROPERTIES:',
+          ':ID: b1',
+          ':DEPENDS_ON: p1',
+          ':END:',
+          '** Acceptance Criteria',
+          '- Downstream passes',
+          '* TODO Optional Scope',
+          ':PROPERTIES:',
+          ':ID: p2',
+          ':END:',
+          '** TODO Optional Leaf',
+          ':PROPERTIES:',
+          ':ID: c1',
+          ':END:',
+          '*** Acceptance Criteria',
+          '- Optional passes',
+          '* TODO Waiting On Optional',
+          ':PROPERTIES:',
+          ':ID: d1',
+          ':DEPENDS_ON: p2',
+          ':END:',
+          '** Acceptance Criteria',
+          '- Needs optional',
+          '',
+        ].join('\r\n'),
+      'utf-8'
+    );
+
+    const runExt = (args: string[]) => runCLI(args, { cwd: nestedCwd, env });
+    const runTask = (args: string[]) =>
+      runExt(['task', ...args, '--change', 'xplat-gate', '--store', 'ext-store', '--json']);
+
+    const assertPersistedState = async (
+      checkGraph?: (graph: NonNullable<ReturnType<typeof validatePersistedOrgTaskGraph> & { valid: true }>['graph']) => void
+    ) => {
+      const sourceBytes = await fs.readFile(tasksPath);
+      const sourceText = sourceBytes.toString('utf-8');
+      expect(sourceText.startsWith('\uFEFF')).toBe(true);
+      expect(sourceText).toContain('\r\n');
+      expect(sourceText.replace(/\r\n/g, '')).not.toContain('\n');
+
+      const sha = computeOrgTaskSourceSha256(sourceBytes);
+      const validated = validatePersistedOrgTaskGraph(await fs.readFile(graphPath, 'utf-8'), {
+        sourcePath: 'tasks.org',
+        sourceSha256: sha,
+      });
+      expect(validated.valid).toBe(true);
+      if (!validated.valid) throw new Error(validated.message);
+      if (checkGraph) checkGraph(validated.graph);
+
+      expect((await fs.readdir(changeDir)).sort()).toEqual([
+        '.openspec.yaml',
+        'proposal.org',
+        ORG_TASK_GRAPH_FILENAME,
+        'tasks.org',
+      ]);
+      expect(Buffer.compare(await fs.readFile(localTasksPath), localSentinelBytes)).toBe(0);
+      await expect(fs.stat(path.join(localChangeDir, ORG_TASK_GRAPH_FILENAME))).rejects.toMatchObject({
+        code: 'ENOENT',
+      });
+      return { sourceBytes, sha, graph: validated.graph };
+    };
+
+    // 1. Preview non-writing + stale preview rejection.
+    const editPreview = await runTask(['edit', 'id:a1', '--title', 'Core Leaf Renamed', '--preview']);
+    expect(editPreview.exitCode, editPreview.stdout + editPreview.stderr).toBe(0);
+    const stalePreviewHash = JSON.parse(editPreview.stdout).previewHash as string;
+    await expect(fs.stat(graphPath)).rejects.toMatchObject({ code: 'ENOENT' });
+
+    const started = await runTask(['start', 'id:a1']);
+    expect(started.exitCode, started.stdout + started.stderr).toBe(0);
+    const afterStart = await assertPersistedState((g) => {
+      expect(g.nodes.find((n) => n.taskId === 'a1')?.state).toBe('DOING');
+    });
+
+    const staleEdit = await runTask([
+      'edit',
+      'id:a1',
+      '--title',
+      'Core Leaf Renamed',
+      '--preview-hash',
+      stalePreviewHash,
+    ]);
+    expect(staleEdit.exitCode).toBe(1);
+    expect(JSON.parse(staleEdit.stdout).status[0].code).toBe('preview_hash_mismatch');
+    expect(Buffer.compare(await fs.readFile(tasksPath), afterStart.sourceBytes)).toBe(0);
+    await assertPersistedState();
+
+    // 2. Evidence -> done -> reopen -> downstream blocked -> fresh pass recovery -> reopen --continue.
+    expect((await runTask(['evidence', 'id:a1', '--result', 'pass', '--body', 'Pass v1'])).exitCode).toBe(0);
+    expect((await runTask(['done', 'id:a1'])).exitCode).toBe(0);
+    await assertPersistedState((g) => {
+      expect(g.nodes.find((n) => n.taskId === 'p1')?.delivery.delivered).toBe(true);
+      expect(g.nodes.find((n) => n.taskId === 'b1')?.entry.ready).toBe(true);
+    });
+
+    expect((await runTask(['reopen', 'id:a1', '--reason', 'Rework needed'])).exitCode).toBe(0);
+    await assertPersistedState((g) => {
+      expect(g.nodes.find((n) => n.taskId === 'a1')?.state).toBe('TODO');
+      expect(g.nodes.find((n) => n.taskId === 'p1')?.delivery.delivered).toBe(false);
+      expect(g.nodes.find((n) => n.taskId === 'b1')?.entry.ready).toBe(false);
+    });
+    expect(await fs.readFile(tasksPath, 'utf-8')).toContain('* TODO Downstream Leaf\r\n');
+    const blockedStartB1 = await runTask(['start', 'id:b1']);
+    expect(blockedStartB1.exitCode).toBe(1);
+    expect(JSON.parse(blockedStartB1.stdout).status[0].code).toBe('unsatisfied_dependency');
+
+    expect((await runTask(['start', 'id:a1'])).exitCode).toBe(0);
+    expect((await runTask(['evidence', 'id:a1', '--result', 'pass', '--body', 'Recovered pass v1'])).exitCode).toBe(0);
+    expect((await runTask(['done', 'id:a1'])).exitCode).toBe(0);
+    await assertPersistedState((g) => {
+      expect(g.nodes.find((n) => n.taskId === 'b1')?.entry.ready).toBe(true);
+    });
+
+    const reopenCont = await runTask(['reopen', 'id:a1', '--continue', '--reason', 'Atomic check']);
+    expect(reopenCont.exitCode).toBe(0);
+    await assertPersistedState((g) => {
+      expect(g.nodes.find((n) => n.taskId === 'a1')?.state).toBe('DOING');
+      expect(g.nodes.find((n) => n.taskId === 'b1')?.entry.ready).toBe(false);
+    });
+    expect((await runTask(['evidence', 'id:a1', '--result', 'pass', '--body', 'Pass after continue'])).exitCode).toBe(0);
+    expect((await runTask(['done', 'id:a1'])).exitCode).toBe(0);
+
+    expect((await runTask(['start', 'id:b1'])).exitCode).toBe(0);
+    expect((await runTask(['evidence', 'id:b1', '--result', 'pass', '--body', 'Downstream verified'])).exitCode).toBe(0);
+    expect((await runTask(['done', 'id:b1'])).exitCode).toBe(0);
+
+    // 3. Stale evidence invalidation blocks ready & default archive until fresh pass.
+    await runConfirmedTaskMutation(
+      ['task', 'edit', 'id:a1', '--change', 'xplat-gate', '--store', 'ext-store', '--criteria', '- Core passes v2'],
+      nestedCwd,
+      env
+    );
+    await assertPersistedState((g) => {
+      expect(g.nodes.find((n) => n.taskId === 'a1')?.delivery.evidence?.status).toBe('stale_evidence');
+      expect(g.nodes.find((n) => n.taskId === 'p1')?.delivery.delivered).toBe(false);
+    });
+    const staleReady = await runTask(['ready']);
+    expect(staleReady.exitCode).toBe(1);
+    expect(JSON.parse(staleReady.stdout).issues).toContainEqual(
+      expect.objectContaining({ code: 'stale_evidence', taskId: 'a1' })
+    );
+    const staleArchive = await runExt(['archive', 'xplat-gate', '-y', '--store', 'ext-store', '--json']);
+    expect(staleArchive.exitCode).toBe(1);
+    expect(JSON.parse(staleArchive.stdout).status[0].code).toBe('archive_org_tasks_not_ready');
+
+    expect((await runTask(['evidence', 'id:a1', '--result', 'pass', '--body', 'Pass v2'])).exitCode).toBe(0);
+    await assertPersistedState((g) => {
+      expect(g.nodes.find((n) => n.taskId === 'a1')?.delivery.evidence?.status).toBe('verified_pass');
+      expect(g.nodes.find((n) => n.taskId === 'p1')?.delivery.delivered).toBe(true);
+    });
+
+    // 4. Cancel c1 blocks d1 and rejects default archive; cancelling d1 satisfies archive gate.
+    expect((await runTask(['cancel', 'id:c1', '--reason', 'Dropped optional'])).exitCode).toBe(0);
+    await assertPersistedState((g) => {
+      expect(g.nodes.find((n) => n.taskId === 'p2')?.delivery).toMatchObject({ closed: true, delivered: false });
+      expect(g.nodes.find((n) => n.taskId === 'd1')?.entry.ready).toBe(false);
+    });
+    const cancelBlockedArchive = await runExt(['archive', 'xplat-gate', '-y', '--store', 'ext-store', '--json']);
+    expect(cancelBlockedArchive.exitCode).toBe(1);
+
+    expect((await runTask(['cancel', 'id:d1', '--reason', 'Drop waiting leaf'])).exitCode).toBe(0);
+    const readyFinal = await runTask(['ready']);
+    expect(readyFinal.exitCode, readyFinal.stdout + readyFinal.stderr).toBe(0);
+    expect(JSON.parse(readyFinal.stdout)).toMatchObject({
+      ready: true,
+      total: 4,
+      verifiedDoneCount: 2,
+      cancelledCount: 2,
+      closedCount: 4,
+    });
+
+    // 5. Missing, corrupt, and hash-mismatched graph recovery without altering tasks.org bytes.
+    const stableSourceBytes = await fs.readFile(tasksPath);
+    await fs.rm(graphPath);
+    expect((await runTask(['next'])).exitCode).toBe(0);
+    await assertPersistedState();
+    expect(Buffer.compare(await fs.readFile(tasksPath), stableSourceBytes)).toBe(0);
+
+    await fs.writeFile(graphPath, '{corrupt', 'utf-8');
+    expect((await runTask(['ready'])).exitCode).toBe(0);
+    await assertPersistedState();
+
+    const wrongHashGraph = JSON.parse(await fs.readFile(graphPath, 'utf-8')) as Record<string, unknown>;
+    wrongHashGraph.sourceSha256 = '0'.repeat(64);
+    await fs.writeFile(graphPath, JSON.stringify(wrongHashGraph), 'utf-8');
+    expect((await runTask(['ready'])).exitCode).toBe(0);
+    await assertPersistedState();
+    expect(Buffer.compare(await fs.readFile(tasksPath), stableSourceBytes)).toBe(0);
+
+    // 6. Default archive succeeds in external store and leaves local sentinel untouched.
+    const archived = await runExt(['archive', 'xplat-gate', '-y', '--store', 'ext-store', '--json']);
+    expect(archived.exitCode, archived.stdout + archived.stderr).toBe(0);
+    const archiveEntries = await fs.readdir(path.join(storeRoot, 'openspec', 'changes', 'archive'));
+    const archivedName = archiveEntries.find((name) => name.endsWith('-xplat-gate'));
+    expect(archivedName).toBeDefined();
+    const archivedTasks = await fs.readFile(
+      path.join(storeRoot, 'openspec', 'changes', 'archive', archivedName!, 'tasks.org'),
+      'utf-8'
+    );
+    expect(archivedTasks.startsWith('\uFEFF')).toBe(true);
+    expect(archivedTasks).not.toMatch(/[^\r]\n/);
+    expect(Buffer.compare(await fs.readFile(localTasksPath), localSentinelBytes)).toBe(0);
+  }, 60_000);
 });

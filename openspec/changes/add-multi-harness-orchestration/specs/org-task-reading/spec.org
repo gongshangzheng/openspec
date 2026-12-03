@@ -1,0 +1,74 @@
+#+TITLE: Spec Delta: org-task-reading
+
+* MODIFIED Requirements
+** Requirement: 原生 Org 任务读取
+CLI SHALL 按变更选定的工作流定位 ~tasks.org~，并允许通过当前位置或 ~id:<org-id>~ 只读查找任务，在保留现有编号与直属内容规则的同时返回解析（含父任务继承）后的 ~orchestration~、~equipment~、~harness~ 与 ~sharedResources~ 元数据，不改写任务文件或生成 Markdown 投影。
+
+*** Scenario: 查看分组下的任务
+- *GIVEN* ~tasks.org~ 有分组、~TODO~、~DOING~、~DONE~ 和 ~CANCELLED~ 任务、正文、直属验收标准及可选编排属性
+- *WHEN* 用户列出任务或查看其中一项
+- *THEN* 列表按文档顺序显示当前位置、状态和标题；JSON 分别返回位置、原生 ID 以及解析后的编排与装备字段
+- *AND* 查看单项默认返回正文、验收标准、依赖的当前位置与稳定身份、有效编排属性以及源位置；保留源文本的 Org 行内标记
+
+*** Scenario: 缺少选定的任务文件
+- *GIVEN* 一个 Org change 只有 ~tasks.md~，没有 ~tasks.org~
+- *WHEN* 用户列举或查看 Org 任务
+- *THEN* CLI 明确报告缺少 ~tasks.org~，不读取 ~tasks.md~，也不创建任何文件
+
+*** Scenario: 任务 ID 无法唯一定位
+- *GIVEN* 两个任务使用相同的原生 ID，或未迁移清单中的两个任务使用相同的旧 ~TASK_ID~
+- *WHEN* 用户尝试按该身份查看任务
+- *THEN* CLI 报告冲突及源位置，不任意选择其中一项
+
+*** Scenario: Windows 上定位任务来源
+- *GIVEN* Windows 项目的 Org 清单使用 CRLF，命令从仓库子目录运行
+- *WHEN* 用户查看任务详情
+- *THEN* CLI 报告正确的源路径与行号；等价文件在 macOS 和 Linux 上得到相同的位置、身份与状态
+
+*** Scenario: 兼容英文结构子节别名
+- *GIVEN* 任务使用 ~Description~、~Acceptance Criteria~ 或 ~Evidence~ 作为直属子节标题
+- *WHEN* 用户读取或查看该任务
+- *THEN* CLI 将三者识别为各自的结构小节，继续接受旧标题，并保留原始行内标记和证据原文
+
+*** Scenario: 拒绝重复的特殊子节
+- *GIVEN* 同一任务下包含重复的验收标准、验收结果或 ~Orchestration History~ 子节
+- *WHEN* CLI 读取该任务文件
+- *THEN* CLI 报告重复子节及源行号，不静默覆盖前者
+
+*** Scenario: 拒绝任务下直接嵌套子任务
+- *GIVEN* 状态标题位于任务的直属「描述」等内容小节内，而非直属任务位置或源码/示例块内
+- *WHEN* CLI 读取原生模式的任务文件
+- *THEN* CLI 报告非法位置及源行号；直属状态标题则识别为子任务
+- *AND* 历史证据中的记录标题按原文保留，旧模式仍拒绝嵌套执行任务
+
+*** Scenario: 查看同构的父子任务
+- *GIVEN* 一个任务有直属子任务，子任务各有原生 ID、状态、验收标准与继承或覆写的编排属性
+- *WHEN* 用户列出任务或查看父任务
+- *THEN* 列表返回各任务的位置、身份与有效编排摘要，单项查询可区分父任务、直属子任务与内容小节
+
+** Requirement: 选择任务详情的小节
+~task show~ SHALL 支持 ~--sections~（新增 ~orchestration~ 选项用于读取 ~Orchestration History~），在文本和 JSON 中应用相同的筛选规则。任务 ID、标题、状态、依赖、编排摘要和源位置始终返回，不受小节选择影响。
+
+*** Scenario: 不指定小节
+- *WHEN* 用户运行 ~task show~ 且未提供 ~--sections~
+- *THEN* 除固定的任务信息外，只返回描述和验收标准
+
+*** Scenario: 只看验收标准和历史证据
+- *GIVEN* 任务含描述、验收标准、验收结果和自定义小节
+- *WHEN* 用户传入 ~--sections criteria,evidence~
+- *THEN* 仅返回所选小节和固定的任务信息
+- *AND* 已有证据按原文返回，不判断它是否符合当前验收标准
+
+*** Scenario: 查看所有小节
+- *WHEN* 用户传入 ~--sections all~
+- *THEN* 返回描述、验收标准、已有验收结果、~Orchestration History~ 及自定义小节
+- *AND* 自定义小节保留原来的标题和正文
+
+*** Scenario: 选项不合法
+- *WHEN* ~--sections~ 含 ~description~、~criteria~、~evidence~、~orchestration~、~custom~ 以外的值，且不是单独的 ~all~
+- *THEN* CLI 报告无效选择，列出可用值，不静默忽略
+
+*** Scenario: 单独查看编排修正历史
+- *GIVEN* 任务包含 ~Orchestration History~ 记录
+- *WHEN* 用户传入 ~--sections orchestration~
+- *THEN* CLI 仅返回固定的任务信息与 ~Orchestration History~ 历史记录原文

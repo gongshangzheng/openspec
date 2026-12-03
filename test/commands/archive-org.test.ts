@@ -14,18 +14,18 @@ function buildVerifiedTasksOrg(eol: '\n' | '\r\n' = '\n', bom = ''): string {
     bom +
     [
       '#+TITLE: Tasks',
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
       '',
-      '* Work',
-      '** DONE Implement core',
+      '* DONE Implement core',
       ':PROPERTIES:',
-      ':TASK_ID: 1.1',
+      ':ID: core-1',
       ':END:',
-      '*** 描述',
       'Core work.',
-      '*** 验收标准',
+      '** Acceptance Criteria',
       criteria1,
-      '*** 验收结果',
-      '**** [PASS] 2026-11-29T10:00:00.000Z Verified 1.1',
+      '** Evidence',
+      '*** [PASS] 2026-11-29T10:00:00.000Z Verified 1.1',
       ':PROPERTIES:',
       ':RESULT: pass',
       `:CRITERIA_SHA256: ${sha1}`,
@@ -33,17 +33,16 @@ function buildVerifiedTasksOrg(eol: '\n' | '\r\n' = '\n', bom = ''): string {
       ':END:',
       'passed 1.1',
       '',
-      '** DONE Prepare archive',
+      '* DONE Prepare archive',
       ':PROPERTIES:',
-      ':TASK_ID: 1.2',
-      ':DEPENDS_ON: 1.1',
+      ':ID: prep-2',
+      ':DEPENDS_ON: core-1',
       ':END:',
-      '*** 描述',
       'Archive prep.',
-      '*** 验收标准',
+      '** Acceptance Criteria',
       criteria2,
-      '*** 验收结果',
-      '**** [PASS] 2026-11-29T10:05:00.000Z Verified 1.2',
+      '** Evidence',
+      '*** [PASS] 2026-11-29T10:05:00.000Z Verified 1.2',
       ':PROPERTIES:',
       ':RESULT: pass',
       `:CRITERIA_SHA256: ${sha2}`,
@@ -190,12 +189,13 @@ describe('openspec archive for native Org workflow', () => {
       'no-evidence',
       deltaSpec,
       [
-        '* Work',
-        '** DONE Unverified task',
+        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TODO: TODO DOING | DONE CANCELLED',
+        '* DONE Unverified task',
         ':PROPERTIES:',
-        ':TASK_ID: 1.1',
+        ':ID: unverified-1',
         ':END:',
-        '*** 验收标准',
+        '** Acceptance Criteria',
         'Needs verification.',
         '',
       ].join('\n')
@@ -213,14 +213,14 @@ describe('openspec archive for native Org workflow', () => {
     expect(
       (
         await runCLI(
-          ['task', 'edit', '1.1', '--change', 'stale-ev', '--criteria', 'Updated criteria'],
+          ['task', 'edit', 'id:core-1', '--change', 'stale-ev', '--criteria', 'Updated criteria'],
           { cwd }
         )
       ).exitCode
     ).toBe(0);
     const blockedStale = await runCLI(['archive', 'stale-ev', '-y'], { cwd });
     expect(blockedStale.exitCode).toBe(1);
-    expect(blockedStale.stdout).toContain('0/2 verified DONE (raw DONE: 2)');
+    expect(blockedStale.stdout).toContain('0/2 verified DONE (raw DONE: 2;');
     expect(blockedStale.stdout).toContain('stale_evidence');
     await expect(fs.stat(staleDir)).resolves.toBeDefined();
 

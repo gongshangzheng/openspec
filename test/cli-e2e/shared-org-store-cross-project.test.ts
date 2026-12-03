@@ -431,7 +431,21 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
         '* Architecture\nToken family tracking shared between service-a and service-b.\n',
         'utf-8'
       );
-      fs.writeFileSync(path.join(changeDir, 'tasks.org'), '#+TITLE: Tasks\n\n* Implementation\n', 'utf-8');
+      fs.writeFileSync(
+        path.join(changeDir, 'tasks.org'),
+        [
+          '#+TITLE: Tasks',
+          '#+OPENSPEC_TASK_MODEL: leaf-v1',
+          '#+TODO: TODO DOING | DONE CANCELLED',
+          '',
+          '* TODO Implementation',
+          ':PROPERTIES:',
+          ':ID: impl',
+          ':END:',
+          '',
+        ].join('\n'),
+        'utf-8'
+      );
 
       // Direct task create without --confirm from component project service-b via --store.
       const createTaskRes = await runCLI(
@@ -450,20 +464,22 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
           'Rotate refresh token on exchange',
           '--criteria',
           'Unit and integration checks pass',
-          '--group',
-          'Implementation',
           '--json',
         ],
         { cwd: serviceB, env }
       );
-      expect(createTaskRes.exitCode, createTaskRes.stderr).toBe(0);
-      expect(JSON.parse(createTaskRes.stdout).applied).toBe(true);
+      expect(createTaskRes.exitCode, createTaskRes.stderr + createTaskRes.stdout).toBe(0);
+      const createdTask = JSON.parse(createTaskRes.stdout);
+      expect(createdTask.applied).toBe(true);
+      const selector = `id:${createdTask.details.orgId}`;
+      const started = await runCLI(['task', 'start', selector, '--change', 'cross-repo-auth', '--store', 'org-planning', '--json'], { cwd: serviceB, env });
+      expect(started.exitCode, started.stderr + started.stdout).toBe(0);
 
       const evidenceRes = await runCLI(
         [
           'task',
           'evidence',
-          '1.1',
+          selector,
           '--change',
           'cross-repo-auth',
           '--store',
@@ -479,7 +495,7 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
       expect(evidenceRes.exitCode, evidenceRes.stderr).toBe(0);
 
       const doneRes = await runCLI(
-        ['task', 'done', '1.1', '--change', 'cross-repo-auth', '--store', 'org-planning', '--json'],
+        ['task', 'done', selector, '--change', 'cross-repo-auth', '--store', 'org-planning', '--json'],
         { cwd: serviceB, env }
       );
       expect(doneRes.exitCode, doneRes.stderr).toBe(0);
@@ -498,7 +514,9 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
         env,
       });
       expect(listFromA.exitCode, listFromA.stderr).toBe(0);
-      expect(JSON.parse(listFromA.stdout).tasks[0]).toMatchObject({ id: '1.1', state: 'DONE' });
+      expect(JSON.parse(listFromA.stdout).tasks).toContainEqual(
+        expect.objectContaining({ id: '1.1', state: 'DONE' })
+      );
 
       const validateFromA = await runCLI(['validate', 'cross-repo-auth', '--strict'], {
         cwd: serviceA,
@@ -589,15 +607,19 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
         tasksPath,
         [
           '#+TITLE: Adapter Smoke',
+          '#+OPENSPEC_TASK_MODEL: leaf-v1',
+          '#+TODO: TODO DOING | DONE CANCELLED',
           '',
-          '* Verification',
+          '* TODO Verification',
+          ':PROPERTIES:',
+          ':ID: verify',
+          ':END:',
           '** TODO Baseline task',
           ':PROPERTIES:',
-          ':TASK_ID: 2.0',
+          ':ID: t0',
           ':END:',
-          '*** 描述',
           'Baseline smoke task.',
-          '*** 验收标准',
+          '*** Acceptance Criteria',
           'Verified across hosts.',
           '',
         ].join('\n')
@@ -632,11 +654,10 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
         const piMutate = await piTools.get('openspec_task_mutate')!.execute('call-pi-1', {
           change: 'adapter-smoke',
           operation: 'create',
-          id: '2.1',
+          id: '1.2',
           title: 'Pi smoke task',
           description: 'Created from service-b without confirmation.',
           criteria: 'Persisted in org-planning.',
-          group: 'Verification',
           cwd: serviceB,
           store: 'org-planning',
         });
@@ -646,8 +667,8 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
           change: 'adapter-smoke',
           cwd: serviceA,
         });
-        const piTasks = piList.details?.tasks as Array<{ id: string }>;
-        expect(piTasks.map((t) => t.id)).toContain('2.1');
+        const piTasks = piList.details?.tasks as Array<{ position: string }>;
+        expect(piTasks.map((t) => t.position)).toContain('1.2');
       } finally {
         for (const key of Object.keys(process.env)) {
           if (!(key in savedEnv)) delete process.env[key];
@@ -655,7 +676,7 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
         Object.assign(process.env, savedEnv);
       }
 
-      // 2. Shared stdio MCP smoke: spawn `openspec mcp`, run direct task create + evidence + done from service-b and list from service-a.
+      // 2. Shared stdio MCP smoke: spawn `openspec mcp`, run direct task create + start + evidence + done from service-b and list from service-a.
       const mcpClient = new StdioMcpSmokeClient(serviceB, env);
       try {
         const initRes = await mcpClient.request('initialize', {
@@ -672,14 +693,31 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
             cwd: serviceB,
             store: 'org-planning',
             change: 'adapter-smoke',
-            id: '2.2',
+            id: '1.3',
             title: 'MCP smoke task',
             description: 'Created over stdio MCP from service-b.',
             criteria: 'Completed in org-planning.',
-            group: 'Verification',
           },
         });
         expect(mcpCreate.result?.isError).not.toBe(true);
+        const mcpOrgId = String(
+          ((mcpCreate.result?.structuredContent as { details?: { orgId?: string } } | undefined)
+            ?.details ?? {}).orgId
+        );
+
+        expect(
+          (
+            await mcpClient.request('tools/call', {
+              name: 'openspec_task_start',
+              arguments: {
+                cwd: serviceB,
+                store: 'org-planning',
+                change: 'adapter-smoke',
+                taskId: `id:${mcpOrgId}`,
+              },
+            })
+          ).result?.isError
+        ).not.toBe(true);
 
         expect(
           (
@@ -689,7 +727,7 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
                 cwd: serviceB,
                 store: 'org-planning',
                 change: 'adapter-smoke',
-                taskId: '2.2',
+                taskId: `id:${mcpOrgId}`,
                 result: 'pass',
                 body: 'MCP smoke passed',
               },
@@ -705,7 +743,7 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
                 cwd: serviceB,
                 store: 'org-planning',
                 change: 'adapter-smoke',
-                taskId: '2.2',
+                taskId: `id:${mcpOrgId}`,
               },
             })
           ).result?.isError
@@ -719,9 +757,9 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
           },
         });
         const listData = mcpListFromA.result?.structuredContent as {
-          tasks: Array<{ id: string; state: string }>;
+          tasks: Array<{ orgId: string; state: string }>;
         };
-        expect(listData.tasks.find((t) => t.id === '2.2')?.state).toBe('DONE');
+        expect(listData.tasks.find((t) => t.orgId === mcpOrgId)?.state).toBe('DONE');
       } finally {
         await mcpClient.close();
       }
@@ -734,10 +772,10 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
           `      (openspec-cli-extra-args (list ${JSON.stringify(cliBin)}))`,
           '      (openspec-store "org-planning")',
           '      (openspec-confirm-function (lambda (_prompt) t)))',
-          '  (openspec-create-task "adapter-smoke" "2.3" "Emacs smoke task" "Previewed and confirmed in Emacs." "Persisted in store." nil "Verification" nil nil nil)',
+          '  (openspec-create-task "adapter-smoke" "1.4" "Emacs smoke task" :description "Previewed and confirmed in Emacs." :criteria "Persisted in store.")',
           '  (let ((listed (openspec-list-tasks "adapter-smoke")))',
-          '    (unless (cl-some (lambda (item) (equal (plist-get item :id) "2.3")) (plist-get listed :tasks))',
-          '      (error "Missing task 2.3 after Emacs smoke test"))))',
+          '    (unless (cl-some (lambda (item) (equal (plist-get item :position) "1.4")) (plist-get listed :tasks))',
+          '      (error "Missing task 1.4 after Emacs smoke test"))))',
         ].join('\n');
 
         await execFileAsync(
@@ -754,10 +792,9 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
         env,
         mutation: {
           type: 'create',
-          id: '2.4',
+          id: hasEmacsBinary() ? '1.5' : '1.4',
           title: 'Interactive protocol smoke task',
           criteria: 'Confirmed preview succeeds across --store.',
-          group: 'Verification',
         },
         confirm: async (preview) => {
           expect(preview.preview).toBe(true);
@@ -767,12 +804,12 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
       expect(interactiveRes.applied).toBe(true);
 
       const finalTasksContent = fs.readFileSync(tasksPath, 'utf-8');
-      expect(finalTasksContent).toContain(':TASK_ID: 2.1');
-      expect(finalTasksContent).toContain(':TASK_ID: 2.2');
+      expect(finalTasksContent).toContain('** TODO Pi smoke task');
+      expect(finalTasksContent).toContain('** DONE MCP smoke task');
       if (hasEmacsBinary()) {
-        expect(finalTasksContent).toContain(':TASK_ID: 2.3');
+        expect(finalTasksContent).toContain('** TODO Emacs smoke task');
       }
-      expect(finalTasksContent).toContain(':TASK_ID: 2.4');
+      expect(finalTasksContent).toContain('** TODO Interactive protocol smoke task');
       expect(fs.existsSync(path.join(changeDir, 'tasks.md'))).toBe(false);
 
       // Assert zero writes in either component repo or either read-only reference store.

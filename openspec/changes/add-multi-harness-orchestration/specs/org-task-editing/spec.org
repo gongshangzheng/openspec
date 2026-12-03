@@ -1,0 +1,27 @@
+#+TITLE: Spec Delta: org-task-editing
+
+* MODIFIED Requirements
+** Requirement: 新建与编辑原生 Org 任务
+CLI SHALL 提供 ~task create~ 与 ~task edit~，支持为原生任务读写 ~--orchestration~、~--equipment~、~--harness~ 与 ~--shared-resources~ 属性，默认生成 ~Acceptance Criteria~（兼容 ~Description~）小节；原生身份模式使用当前位置或 ~id:<org-id>~ 引用已有任务。
+
+*** Scenario: 新建任务与默认结构
+- *GIVEN* 用户提供标题、~--id <position>~ 和可选的依赖及编排属性（~--orchestration~、~--equipment~、~--harness~、~--shared-resources~）
+- *WHEN* 用户预览并创建任务
+- *THEN* CLI 在所解析的目标位置插入 ~TODO~ 任务，含直属 ~:ID:~、对应编排抽屉属性与标准结构小节
+- *AND* CLI 校验可用位置、依赖先后顺序与合法编排值，内置 ~tasks.org~ 模板体现相同编排属性规范
+
+*** Scenario: 编辑文本与依赖而不破坏证据
+- *GIVEN* 一条已有历史 ~Evidence~、~Orchestration History~、自定义小节或处于 ~DONE~ 状态的任务
+- *WHEN* 用户更新标题、描述、验收标准、依赖、自定义小节或直接静态编辑编排属性
+- *THEN* CLI 更新对应区域并校验依赖顺序；新清单的依赖以原生 ID 写入
+- *AND* 任务身份、状态、其他未改小节与历史证据/编排历史原文保持不变
+
+* ADDED Requirements
+** Requirement: 执行中修正任务编排并追加原因历史
+CLI SHALL 提供 ~openspec task orchestrate <selector> --mode <mode> --reason <text>~（可选 ~--equipment~、~--harness~、~--shared-resources~、~--preview~、~--preview-hash~ 与 ~--store~），原子更新任务 ~:PROPERTIES:~ 中当前生效的编排属性，并向直属 ~Orchestration History~ 小节只追加一条包含前后模式与原因的历史记录。
+
+*** Scenario: 修正进行中任务的编排方式并记录原因
+- *GIVEN* 处于 ~TODO~ 或 ~DOING~ 状态的任务当前编排为 ~subagent~
+- *WHEN* 用户或主 Agent 执行 ~openspec task orchestrate <selector> --mode swarm --reason "两模块接口耦合需实时协同"~
+- *THEN* CLI 持锁原子将 ~:ORCHESTRATION:~ 更新为 ~swarm~，并在 ~Orchestration History~ 追加含 ~FROM: subagent~、~TO: swarm~、~REASON~ 与 ~RECORDED_AT~ 的记录
+- *AND* 在 Windows（保留 CRLF 与 BOM）及 POSIX 上均遵守 ~--preview~ 与 ~--preview-hash~ 并发防漂移校验，且 ~--reason~ 为空或目标为 ~DONE~/~CANCELLED~ 时拒绝修改

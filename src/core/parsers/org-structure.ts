@@ -13,9 +13,17 @@ const operations = ['added', 'modified', 'removed', 'renamed'] as const;
 const requirementName = (title: string) => /^Requirement:[ \t]*(\S.*)$/i.exec(title)?.[1];
 const scenarioName = (title: string) => /^Scenario:[ \t]*(\S.*)$/i.exec(title)?.[1];
 
+export interface OrgKeyword {
+  key: string;
+  value: string;
+  index: number;
+  line: number;
+}
+
 export class OrgDocument {
   readonly lines: string[];
   readonly visible: string[] = [];
+  readonly keywords: OrgKeyword[] = [];
   readonly roots: Heading[] = [];
 
   constructor(content: string) {
@@ -29,8 +37,23 @@ export class OrgDocument {
         continue;
       }
       const start = /^[ \t]*#\+begin_(src|example)(?:[ \t]|$)/i.exec(line);
-      if (start) block = start[1].toLowerCase();
-      const hidden = start || /^[ \t]*#(?:[ \t]|\+|$)/.test(line);
+      if (start) {
+        block = start[1].toLowerCase();
+        this.visible.push('');
+        continue;
+      }
+      const keyword = /^[ \t]*#\+([A-Za-z0-9_-]+):[ \t]*(.*)$/.exec(line);
+      if (keyword) {
+        this.keywords.push({
+          key: keyword[1].toUpperCase(),
+          value: keyword[2].trim(),
+          index,
+          line: index + 1,
+        });
+        this.visible.push('');
+        continue;
+      }
+      const hidden = /^[ \t]*#(?:[ \t]|\+|$)/.test(line);
       this.visible.push(hidden ? '' : line);
       if (hidden) continue;
       const heading = /^(\*+)[ \t]+(\S.*)$/.exec(line);

@@ -5,12 +5,14 @@ import os from 'os';
 import {
   countTasksFromContent,
   formatTaskStatus,
+  getListedTaskProgress,
   getTaskProgressForChange,
   getTaskProgressDetailForChange,
   parseTaskLines,
   readOrgTaskProgress,
 } from '../../src/utils/task-progress.js';
 import { resolveArtifactOutputs } from '../../src/core/artifact-graph/index.js';
+import { OrgTaskParseError } from '../../src/core/parsers/org-tasks.js';
 
 it('reads the schema-tracked Org source and never substitutes a Markdown task file', async () => {
   const projectRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-task-progress-'));
@@ -21,9 +23,9 @@ it('reads the schema-tracked Org source and never substitutes a Markdown task fi
     await fs.writeFile(path.join(changeDir, 'tasks.md'), '- [x] Not the selected artifact\n');
     const read = () => readOrgTaskProgress(changeDir, projectRoot, 'spec-driven-org');
     expect(await read()).toMatchObject({ sourcePath: expect.stringContaining('tasks.org'), missing: true });
-    await fs.writeFile(sourcePath, '* TODO Org task\n:PROPERTIES:\n:TASK_ID: 3.2\n:END:\n');
+    await fs.writeFile(sourcePath, '#+OPENSPEC_TASK_MODEL: leaf-v1\n* TODO Org task\n:PROPERTIES:\n:ID: 3.2\n:END:\n');
     expect(await read()).toMatchObject({
-      missing: false, total: 1, completed: 0, next: { state: 'ready', taskId: '3.2' },
+      missing: false, total: 1, completed: 0, next: { state: 'ready', taskId: '1', orgId: '3.2' },
     });
   } finally {
     await fs.rm(projectRoot, { recursive: true, force: true });
@@ -642,4 +644,126 @@ describe('getTaskProgressDetailForChange (#205 unreadable reporting)', () => {
     const detail = await getTaskProgressDetailForChange(changesDir, 'empty', root);
     expect(detail).toEqual({ total: 0, completed: 0, unreadable: [] });
   });
+});
+
+it('counts leaf execution progress in readOrgTaskProgress and getListedTaskProgress without counting parent headings', async () => {
+  const projectRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-leaf-progress-'));
+  try {
+    const changesDir = path.join(projectRoot, 'openspec', 'changes');
+    const changeDir = path.join(changesDir, 'leaf-progress');
+    await fs.mkdir(changeDir, { recursive: true });
+    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n', 'utf-8');
+    const sha = 'a'.repeat(64);
+    await fs.writeFile(
+      path.join(changeDir, 'tasks.org'),
+      [
+        '#+TITLE: Leaf Tasks',
+        '#+STARTUP: num',
+        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TODO: TODO DOING | DONE CANCELLED',
+        '',
+        '* TODO Parent Scope',
+        ':PROPERTIES:',
+        ':ID: parent-1',
+        ':END:',
+        '** DONE Verified Leaf',
+        ':PROPERTIES:',
+        ':ID: leaf-done',
+        ':END:',
+        '*** Acceptance Criteria',
+        'Passes checks',
+        '*** Evidence',
+        '**** [PASS] 2026-12-03T00:00:00.000Z Verified',
+        ':PROPERTIES:',
+        ':RESULT: pass',
+        `:CRITERIA_SHA256: ${sha.slice(0, 64)}`,
+        ':RECORDED_AT: 2026-12-03T00:00:00.000Z',
+        ':END:',
+        '** CANCELLED Cancelled Leaf',
+        ':PROPERTIES:',
+        ':ID: leaf-cancel',
+        ':END:',
+        '*** Cancellation',
+        'Recorded at: 2026-12-03T00:01:00.000Z',
+        'Dropped.',
+        '',
+      ].join('\n'),
+      'utf-8'
+    );
+
+    // Ensure criteria hash matches 'Passes checks' exactly:
+    const { computeCriteriaSha256 } = await import('../../src/core/org-task-evidence.js');
+    const actualSha = computeCriteriaSha256('Passes checks')!;
+    const raw = await fs.readFile(path.join(changeDir, 'tasks.org'), 'utf-8');
+    await fs.writeFile(path.join(changeDir, 'tasks.org'), raw.replace(sha, actualSha), 'utf-8');
+
+    const progress = await readOrgTaskProgress(changeDir, projectRoot, 'spec-driven-org');
+    expect(progress).toMatchObject({
+      missing: false,
+      total: 2,
+      completed: 2,
+      progress: {
+        doneCount: 1,
+        verifiedDoneCount: 1,
+        cancelledCount: 1,
+        closedCount: 2,
+      },
+      next: { state: 'all_done' },
+    });
+    expect(await getListedTaskProgress(changesDir, 'leaf-progress', projectRoot)).toEqual({
+      total: 2,
+      completed: 2,
+    });
+  } finally {
+    await fs.rm(projectRoot, { recursive: true, force: true });
+  }
+});
+
+it('isolates invalid and legacy Org tasks in getListedTaskProgress while readOrgTaskProgress still throws OrgTaskParseError', async () => {
+  const projectRoot = realpathSync(await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-listed-org-invalid-')));
+  try {
+    const changesDir = path.join(projectRoot, 'openspec', 'changes');
+    const legacyDir = path.join(changesDir, 'legacy-org');
+    const brokenDir = path.join(changesDir, 'broken-org');
+    await fs.mkdir(legacyDir, { recursive: true });
+    await fs.mkdir(brokenDir, { recursive: true });
+
+    await fs.writeFile(path.join(legacyDir, '.openspec.yaml'), 'schema: spec-driven-org\n', 'utf-8');
+    await fs.writeFile(path.join(legacyDir, 'tasks.org'), '* TODO Legacy heading\n', 'utf-8');
+
+    await fs.writeFile(path.join(brokenDir, '.openspec.yaml'), 'schema: spec-driven-org\n', 'utf-8');
+    await fs.writeFile(
+      path.join(brokenDir, 'tasks.org'),
+      '#+OPENSPEC_TASK_MODEL: leaf-v1\n* TODO Broken task\n',
+      'utf-8'
+    );
+
+    const legacyListed = await getListedTaskProgress(changesDir, 'legacy-org', projectRoot);
+    expect(legacyListed).toEqual({
+      total: 0,
+      completed: 0,
+      invalid: {
+        path: path.join(legacyDir, 'tasks.org'),
+        message: expect.stringContaining('missing #+OPENSPEC_TASK_MODEL: leaf-v1 declaration'),
+      },
+    });
+    await expect(readOrgTaskProgress(legacyDir, projectRoot, 'spec-driven-org')).rejects.toBeInstanceOf(
+      OrgTaskParseError
+    );
+
+    const brokenListed = await getListedTaskProgress(changesDir, 'broken-org', projectRoot);
+    expect(brokenListed).toEqual({
+      total: 0,
+      completed: 0,
+      invalid: {
+        path: path.join(brokenDir, 'tasks.org'),
+        message: expect.stringContaining('TODO heading is missing ID'),
+      },
+    });
+    await expect(readOrgTaskProgress(brokenDir, projectRoot, 'spec-driven-org')).rejects.toBeInstanceOf(
+      OrgTaskParseError
+    );
+  } finally {
+    await fs.rm(projectRoot, { recursive: true, force: true });
+  }
 });

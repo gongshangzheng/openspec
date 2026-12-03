@@ -1,27 +1,50 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
+import { FileSystemUtils } from '../utils/file-system.js';
 import {
   acquireFileLock,
+  isNodeErrorCode,
   releaseFileLock,
-  writeFileAtomically,
   type FileLockErrorInfo,
   type FileLockErrorKind,
 } from './file-state.js';
 import {
+  buildPersistedOrgTaskGraph,
+  cleanupOrphanedOrgTaskTempFiles,
+  computeOrgTaskSourceSha256,
+  resolveOrgTaskGraphPaths,
+  stageOrgTaskGraph,
+  type PersistedOrgTaskGraph,
+  type StagedOrgTaskGraph,
+} from './org-task-graph-store.js';
+import {
+  ORG_TASK_CANCELLATION,
+  ORG_TASK_HISTORICAL_EVIDENCE,
+  ORG_TASK_MODEL_DIRECTIVE,
+  ORG_TASK_MODEL_LEAF_V1,
+  getOrgTaskDirectBodySpan,
+  isReservedOrgTaskSectionTitle,
   parseOrgTasksDocument,
-  type OrgGroupStructure,
+  parseOrgTasksDocumentOrEmpty,
   type OrgLine,
+  type OrgTaskState,
   type OrgTaskStructure,
   type OrgTasksDocument,
 } from './parsers/org-tasks.js';
+import { OrgDocument } from './parsers/org-structure.js';
 import {
-  computeCriteriaSha256,
-  evaluateOrgTasksReadiness,
   isOrgTaskWritableEvidenceResult,
   type OrgTaskEvidenceResult,
   type OrgTaskWritableEvidenceResult,
 } from './org-task-evidence.js';
+import {
+  evaluateOrgTaskExecution,
+  selectNextOrgTask,
+  type OrgTaskExecutionGraph,
+  type OrgTaskExecutionNode,
+} from './org-task-execution.js';
+import { checkOrgTaskPosition, indexOrgTasks } from './org-task-identity.js';
 import type { StoreDiagnostic } from './store/errors.js';
 
 export class OrgTaskEditError extends Error {
@@ -50,10 +73,6 @@ export interface CreateOrgTaskMutation {
   description?: string;
   criteria?: string;
   dependsOn?: string[];
-  group?: string;
-  position?: 'start' | 'end';
-  before?: string;
-  after?: string;
 }
 
 export interface EditOrgTaskCustomSection {
@@ -84,7 +103,6 @@ export interface ReorderOrgTasksMutation {
 export interface MoveOrgTaskMutation {
   type: 'move';
   taskId: string;
-  group?: string;
   position?: 'start' | 'end';
   before?: string;
   after?: string;
@@ -102,6 +120,8 @@ export interface SplitOrgTaskMutation {
   type: 'split';
   taskId: string;
   parts: SplitOrgTaskPart[];
+  mode: 'children' | 'siblings';
+  redirects?: Array<{ taskId: string; partIds: string[] }>;
 }
 
 export interface RecordOrgTaskEvidenceMutation {
@@ -123,6 +143,7 @@ export interface ReopenOrgTaskMutation {
   taskId: string;
   reason?: string;
   recordedAt?: string;
+  continue?: boolean;
 }
 
 export type OrgTaskMutation =
@@ -134,7 +155,10 @@ export type OrgTaskMutation =
   | SplitOrgTaskMutation
   | RecordOrgTaskEvidenceMutation
   | MarkOrgTaskDoneMutation
-  | ReopenOrgTaskMutation;
+  | ReopenOrgTaskMutation
+  | { type: 'start'; taskId: string }
+  | { type: 'start-next' }
+  | { type: 'cancel'; taskId: string; reason: string; recordedAt?: string };
 
 export interface OrgTaskMutationPlan {
   operation: OrgTaskMutation['type'];
@@ -147,30 +171,53 @@ export interface OrgTaskMutationPlan {
   details: Record<string, unknown>;
 }
 
+export interface StagedOrgTaskSourceFile {
+  sourcePath: string;
+  tempPath: string;
+  content: string;
+  publish: () => Promise<void>;
+  cleanup: () => Promise<void>;
+}
+
+export interface OrgTaskGraphCommitHooks {
+  stageSource?: (sourcePath: string, nextContent: string) => Promise<StagedOrgTaskSourceFile>;
+  publishSource?: (staged: StagedOrgTaskSourceFile) => Promise<void>;
+  stageGraph?: (graphPath: string, graph: PersistedOrgTaskGraph) => Promise<StagedOrgTaskGraph>;
+  publishGraph?: (staged: StagedOrgTaskGraph) => Promise<void>;
+}
+
+export interface OrgTaskGraphCommitStatus {
+  path: string;
+  sourcePath: string;
+  sourceSha256: string;
+  status: 'refreshed' | 'repair_needed';
+  persisted: boolean;
+  warning?: {
+    code: 'graph_repair_needed';
+    message: string;
+  };
+}
+
 export interface ApplyOrgTaskMutationOptions {
   previewHash?: string;
   lockTimeoutMs?: number;
+  changeDir?: string;
+  commitHooks?: OrgTaskGraphCommitHooks;
 }
 
 export interface OrgTaskMutationResult extends OrgTaskMutationPlan {
   applied: boolean;
+  graph?: OrgTaskGraphCommitStatus;
 }
-
-const RESERVED_SECTION_TITLES = new Set([
-  '描述',
-  'Description',
-  '验收标准',
-  'Acceptance Criteria',
-  '验收结果',
-  'Evidence',
-]);
 
 export function isStructuralOrgMutation(operation: OrgTaskMutation['type']): boolean {
   return (
     operation !== 'edit' &&
     operation !== 'evidence' &&
     operation !== 'done' &&
-    operation !== 'reopen'
+    operation !== 'reopen' &&
+    operation !== 'start' &&
+    operation !== 'start-next'
   );
 }
 
@@ -199,6 +246,8 @@ function normalizeIds(ids: string[] | undefined): string[] | undefined {
 
 function normalizeMutation(mutation: OrgTaskMutation): OrgTaskMutation {
   switch (mutation.type) {
+    case 'start-next':
+      return mutation;
     case 'create':
       return {
         type: 'create',
@@ -207,10 +256,6 @@ function normalizeMutation(mutation: OrgTaskMutation): OrgTaskMutation {
         ...(mutation.description !== undefined ? { description: mutation.description } : {}),
         ...(mutation.criteria !== undefined ? { criteria: mutation.criteria } : {}),
         ...(mutation.dependsOn !== undefined ? { dependsOn: normalizeIds(mutation.dependsOn) } : {}),
-        ...(mutation.group !== undefined ? { group: mutation.group.trim() } : {}),
-        ...(mutation.position !== undefined ? { position: mutation.position } : {}),
-        ...(mutation.before !== undefined ? { before: mutation.before.trim() } : {}),
-        ...(mutation.after !== undefined ? { after: mutation.after.trim() } : {}),
       };
     case 'edit':
       return {
@@ -243,7 +288,6 @@ function normalizeMutation(mutation: OrgTaskMutation): OrgTaskMutation {
       return {
         type: 'move',
         taskId: mutation.taskId.trim(),
-        ...(mutation.group !== undefined ? { group: mutation.group.trim() } : {}),
         ...(mutation.position !== undefined ? { position: mutation.position } : {}),
         ...(mutation.before !== undefined ? { before: mutation.before.trim() } : {}),
         ...(mutation.after !== undefined ? { after: mutation.after.trim() } : {}),
@@ -252,6 +296,8 @@ function normalizeMutation(mutation: OrgTaskMutation): OrgTaskMutation {
       return {
         type: 'split',
         taskId: mutation.taskId.trim(),
+        mode: mutation.mode,
+        ...(mutation.redirects === undefined ? {} : { redirects: mutation.redirects }),
         parts: mutation.parts.map((part) => ({
           id: part.id.trim(),
           title: part.title.trim(),
@@ -272,6 +318,10 @@ function normalizeMutation(mutation: OrgTaskMutation): OrgTaskMutation {
             ? mutation.recordedAt.trim()
             : new Date().toISOString(),
       };
+    case 'start':
+      return { type: 'start', taskId: mutation.taskId.trim() };
+    case 'cancel':
+      return { type: 'cancel', taskId: mutation.taskId.trim(), reason: mutation.reason.trim(), recordedAt: mutation.recordedAt ?? new Date().toISOString() };
     case 'done':
       return {
         type: 'done',
@@ -282,6 +332,7 @@ function normalizeMutation(mutation: OrgTaskMutation): OrgTaskMutation {
         type: 'reopen',
         taskId: mutation.taskId.trim(),
         ...(mutation.reason !== undefined ? { reason: mutation.reason } : {}),
+        ...(mutation.continue ? { continue: true } : {}),
         recordedAt:
           mutation.recordedAt !== undefined
             ? mutation.recordedAt.trim()
@@ -327,7 +378,7 @@ function serializeDocument(
   return (options.hasBom ? '\uFEFF' : '') + out.join('');
 }
 
-function validateTaskIdValue(id: string, label = 'TASK_ID'): void {
+function validateTaskIdValue(id: string, label = 'ID'): void {
   if (!id || /[,\r\n]/.test(id)) {
     throw new OrgTaskEditError(
       `Invalid ${label} '${id}': must be non-empty and must not contain commas or line breaks.`,
@@ -345,6 +396,15 @@ function validateSingleLineTitle(title: string, label = 'title'): void {
   }
 }
 
+function validateDirectBodyDescription(description: string): void {
+  if (new OrgDocument(description).roots.length > 0) {
+    throw new OrgTaskEditError(
+      'Task description must be direct body prose and cannot contain unquoted Org headings outside #+begin_src/#+begin_example blocks.',
+      'invalid_description'
+    );
+  }
+}
+
 function findTask(doc: OrgTasksDocument, taskId: string): OrgTaskStructure {
   const found = doc.tasks.find((entry) => entry.task.id === taskId);
   if (!found) {
@@ -356,68 +416,11 @@ function findTask(doc: OrgTasksDocument, taskId: string): OrgTaskStructure {
   return found;
 }
 
-function flattenGroups(groups: OrgGroupStructure[]): OrgGroupStructure[] {
-  const flat: OrgGroupStructure[] = [];
-  for (const group of groups) {
-    flat.push(group, ...flattenGroups(group.children));
-  }
-  return flat;
-}
-
-function resolveTargetGroup(doc: OrgTasksDocument, groupSpec: string): OrgGroupStructure {
-  const allGroups = flattenGroups(doc.groups);
-  if (groupSpec.includes('/')) {
-    const segments = groupSpec
-      .split('/')
-      .map((segment) => segment.trim())
-      .filter(Boolean);
-    if (segments.length === 0) {
-      throw new OrgTaskEditError(`Invalid group path '${groupSpec}'.`, 'invalid_group_path');
-    }
-    const matches = allGroups.filter(
-      (group) =>
-        group.path.length === segments.length &&
-        group.path.every((part, index) => part === segments[index])
-    );
-    if (matches.length === 0) {
-      throw new OrgTaskEditError(
-        `Group path '${segments.join('/')}' not found in ${doc.sourcePath}.`,
-        'group_not_found'
-      );
-    }
-    if (matches.length > 1) {
-      throw new OrgTaskEditError(
-        `Group path '${segments.join('/')}' matches multiple groups in ${doc.sourcePath}.`,
-        'ambiguous_group'
-      );
-    }
-    return matches[0];
-  }
-
-  const matches = allGroups.filter((group) => group.title === groupSpec);
-  if (matches.length === 0) {
-    throw new OrgTaskEditError(
-      `Group '${groupSpec}' not found in ${doc.sourcePath}.`,
-      'group_not_found'
-    );
-  }
-  if (matches.length > 1) {
-    const paths = matches.map((group) => group.path.join('/')).join(', ');
-    throw new OrgTaskEditError(
-      `Group name '${groupSpec}' is ambiguous (matches: ${paths}). Specify the full group path.`,
-      'ambiguous_group',
-      { fix: `Re-run with --group using one of: ${paths}` }
-    );
-  }
-  return matches[0];
-}
-
-function resolvePlacement(
+function resolveMovePlacement(
   doc: OrgTasksDocument,
-  options: { group?: string; position?: 'start' | 'end'; before?: string; after?: string }
+  options: { position?: 'start' | 'end'; before?: string; after?: string }
 ): {
-  targetParentGroupStartLine: number | null;
-  targetGroupLabel: string;
+  targetParentId: string | undefined;
   targetLevel: number;
   insertAt: number;
 } {
@@ -439,51 +442,19 @@ function resolvePlacement(
 
   const anchorId = options.before ?? options.after;
   const anchorTask = anchorId ? findTask(doc, anchorId) : undefined;
-  const explicitGroup = options.group !== undefined;
-  const resolvedGroup =
-    options.group !== undefined && options.group !== '/'
-      ? resolveTargetGroup(doc, options.group)
-      : undefined;
-
-  let targetParentGroupStartLine: number | null;
-  let targetGroupLabel: string;
-  let targetLevel: number;
-
-  if (options.group === '/') {
-    targetParentGroupStartLine = null;
-    targetGroupLabel = '/';
-    targetLevel = 1;
-  } else if (resolvedGroup) {
-    targetParentGroupStartLine = resolvedGroup.startLine;
-    targetGroupLabel = resolvedGroup.path.join('/');
-    targetLevel = resolvedGroup.level + 1;
-  } else if (anchorTask) {
-    targetParentGroupStartLine = anchorTask.parentGroupStartLine;
-    targetGroupLabel = anchorTask.groupPath.length ? anchorTask.groupPath.join('/') : '/';
-    targetLevel = anchorTask.level;
-  } else {
-    targetParentGroupStartLine = null;
-    targetGroupLabel = '/';
-    targetLevel = 1;
-  }
-
-  if (anchorTask && explicitGroup && anchorTask.parentGroupStartLine !== targetParentGroupStartLine) {
-    throw new OrgTaskEditError(
-      `Anchor task '${anchorTask.task.id}' belongs to group '${anchorTask.groupPath.join('/') || '/'}', not '${targetGroupLabel}'.`,
-      'anchor_group_mismatch'
-    );
-  }
-
-  let insertAt: number;
   if (anchorTask) {
-    insertAt = options.before ? anchorTask.startLine : anchorTask.endLine;
-  } else if (resolvedGroup) {
-    insertAt = (options.position ?? 'end') === 'start' ? resolvedGroup.directEndLine : resolvedGroup.endLine;
-  } else {
-    insertAt = (options.position ?? 'end') === 'start' ? doc.firstHeadingLine : doc.lines.length;
+    return {
+      targetParentId: anchorTask.task.parentId,
+      targetLevel: anchorTask.level,
+      insertAt: options.before ? anchorTask.startLine : anchorTask.endLine,
+    };
   }
 
-  return { targetParentGroupStartLine, targetGroupLabel, targetLevel, insertAt };
+  return {
+    targetParentId: undefined,
+    targetLevel: 1,
+    insertAt: (options.position ?? 'end') === 'start' ? doc.firstHeadingLine : doc.lines.length,
+  };
 }
 
 function buildTaskLines(
@@ -495,7 +466,6 @@ function buildTaskLines(
     description?: string;
     criteria?: string;
     dependsOn?: string[];
-    evidenceLines?: OrgLine[];
   }
 ): OrgLine[] {
   const stars = '*'.repeat(level);
@@ -503,18 +473,19 @@ function buildTaskLines(
   const lines: OrgLine[] = [
     makeLine(`${stars} TODO ${task.title}`, eol),
     makeLine(':PROPERTIES:', eol),
-    makeLine(`:TASK_ID: ${task.id}`, eol),
+    makeLine(`:ID: ${task.id}`, eol),
   ];
   if (task.dependsOn && task.dependsOn.length > 0) {
     lines.push(makeLine(`:DEPENDS_ON: ${task.dependsOn.join(', ')}`, eol));
   }
+  if (task.description !== undefined) {
+    validateDirectBodyDescription(task.description);
+  }
   lines.push(makeLine(':END:', eol));
-  lines.push(makeLine(`${subStars} 描述`, eol));
   lines.push(...textToLines(task.description ?? '', eol));
-  lines.push(makeLine(`${subStars} 验收标准`, eol));
-  lines.push(...textToLines(task.criteria ?? '', eol));
-  if (task.evidenceLines && task.evidenceLines.length > 0) {
-    lines.push(...task.evidenceLines);
+  if (task.criteria !== undefined) {
+    lines.push(makeLine(`${subStars} Acceptance Criteria`, eol));
+    lines.push(...textToLines(task.criteria, eol));
   }
   return lines;
 }
@@ -530,7 +501,7 @@ function updateDependsOnInLines(
     if (newDeps.length === 0) return lines;
     const inserted = [
       makeLine(':PROPERTIES:', eol),
-      makeLine(`:TASK_ID: ${task.task.id}`, eol),
+      makeLine(`:ID: ${task.task.id}`, eol),
       makeLine(`:DEPENDS_ON: ${newDeps.join(', ')}`, eol),
       makeLine(':END:', eol),
     ];
@@ -577,22 +548,137 @@ function replaceLineSpan(
   return [...lines.slice(0, start), ...replacement, ...lines.slice(end)];
 }
 
-function validateDependencyOrder(content: string, sourcePath: string): OrgTasksDocument {
-  const nextDoc = parseOrgTasksDocument(content, sourcePath);
+const GRAPH_VALIDATED_OPERATIONS = new Set<OrgTaskMutation['type']>([
+  'create',
+  'edit',
+  'reorder',
+  'move',
+  'split',
+  'remove',
+]);
+
+function hasIndependentLeafState(entry: OrgTaskStructure): boolean {
+  const { task } = entry;
+  return (
+    task.state !== 'TODO' ||
+    task.criteria.trim() !== '' ||
+    task.evidence !== undefined ||
+    task.cancellation !== undefined ||
+    entry.sections.some((section) => section.title === ORG_TASK_HISTORICAL_EVIDENCE)
+  );
+}
+
+function collectDependencyInversionKeys(doc: OrgTasksDocument): Set<string> {
+  const indexById = new Map<string, number>();
+  doc.tasks.forEach((entry, index) => indexById.set(entry.task.id, index));
+  const inversions = new Set<string>();
+  for (let index = 0; index < doc.tasks.length; index++) {
+    const task = doc.tasks[index].task;
+    for (const depId of task.dependencies) {
+      const depIndex = indexById.get(depId);
+      if (depIndex !== undefined && depIndex > index) {
+        inversions.add(JSON.stringify([task.id, depId]));
+      }
+    }
+  }
+  return inversions;
+}
+
+function parseCandidateTasksDocument(content: string, sourcePath: string): OrgTasksDocument {
+  try {
+    return parseOrgTasksDocument(content, sourcePath);
+  } catch (error) {
+    if (error instanceof OrgTaskEditError) throw error;
+    const message = error instanceof Error ? error.message : String(error);
+    const code = /duplicate ID/i.test(message)
+      ? 'duplicate_task_id'
+      : 'invalid_task_structure';
+    throw new OrgTaskEditError(message, code);
+  }
+}
+
+function validateCandidateSnapshot(
+  beforeDoc: OrgTasksDocument,
+  nextContent: string,
+  sourcePath: string,
+  operation: OrgTaskMutation['type']
+): { nextDoc: OrgTasksDocument; nextGraph?: OrgTaskExecutionGraph } {
+  const nextDoc = parseCandidateTasksDocument(nextContent, sourcePath);
+  if (!GRAPH_VALIDATED_OPERATIONS.has(operation)) {
+    return { nextDoc };
+  }
+
+  const beforeGraph = evaluateOrgTaskExecution(beforeDoc);
+  const nextGraph = evaluateOrgTaskExecution(nextDoc);
+
+  const beforeDanglingKeys = new Set(
+    beforeGraph.diagnostics
+      .filter((diag) => diag.code === 'dangling_dependency')
+      .map((diag) => diag.key)
+  );
+  const newDangling = nextGraph.diagnostics.find(
+    (diag) => diag.code === 'dangling_dependency' && !beforeDanglingKeys.has(diag.key)
+  );
+  if (newDangling && newDangling.code === 'dangling_dependency') {
+    throw new OrgTaskEditError(newDangling.message, 'dangling_dependency', {
+      fix: `Remove or redirect references to '${newDangling.dependencyId}' in ${sourcePath}.`,
+    });
+  }
+
+  const beforeCycleEdgeKeys = new Set(beforeGraph.cycleEdges.map((edge) => edge.key));
+  const newCycleEdge = nextGraph.cycleEdges.find((edge) => !beforeCycleEdgeKeys.has(edge.key));
+  if (newCycleEdge) {
+    const cycleDiag = nextGraph.diagnostics.find(
+      (diag) => diag.code === 'dependency_cycle' && diag.edgeKeys.includes(newCycleEdge.key)
+    );
+    throw new OrgTaskEditError(
+      cycleDiag?.message ??
+        `Dependency cycle introduced via ${newCycleEdge.fromTaskId}.${newCycleEdge.fromPhase} -> ${newCycleEdge.toTaskId}.${newCycleEdge.toPhase} (${newCycleEdge.kind}).`,
+      'dependency_cycle',
+      {
+        fix: `Break the cyclic dependency involving '${newCycleEdge.fromTaskId}' and '${newCycleEdge.toTaskId}' in ${sourcePath}.`,
+      }
+    );
+  }
+
+  const beforeEntryById = new Map(beforeDoc.tasks.map((entry) => [entry.task.id, entry]));
+  for (const [taskId, nextNode] of nextGraph.byId) {
+    const beforeNode = beforeGraph.byId.get(taskId);
+    if (!beforeNode || beforeNode.role === nextNode.role) continue;
+    if (beforeNode.role === 'leaf' && nextNode.role === 'parent') {
+      const beforeEntry = beforeEntryById.get(taskId);
+      if (beforeEntry && hasIndependentLeafState(beforeEntry)) {
+        throw new OrgTaskEditError(
+          `Illegal role conversion: leaf task '${taskId}' cannot become a parent while it has state '${beforeEntry.task.state}', criteria, evidence, historical evidence, or cancellation.`,
+          'illegal_role_conversion',
+          {
+            fix: `Use a clean TODO task without leaf criteria/evidence/historical evidence/cancellation as a parent, or split '${taskId}' into sibling tasks.`,
+          }
+        );
+      }
+    } else if (beforeNode.role === 'parent' && nextNode.role === 'leaf') {
+      throw new OrgTaskEditError(
+        `Illegal role conversion: parent task '${taskId}' cannot lose all children and become a leaf task.`,
+        'illegal_role_conversion',
+        {
+          fix: `Keep at least one child under '${taskId}', or remove '${taskId}' itself.`,
+        }
+      );
+    }
+  }
+
+  const beforeInversions = collectDependencyInversionKeys(beforeDoc);
   const indexById = new Map<string, number>();
   nextDoc.tasks.forEach((entry, index) => indexById.set(entry.task.id, index));
-
   for (let index = 0; index < nextDoc.tasks.length; index++) {
     const task = nextDoc.tasks[index].task;
     for (const depId of task.dependencies) {
-      if (depId === task.id) {
-        throw new OrgTaskEditError(
-          `Dependency conflict: task '${task.id}' cannot depend on itself.`,
-          'dependency_conflict'
-        );
-      }
       const depIndex = indexById.get(depId);
-      if (depIndex !== undefined && depIndex > index) {
+      if (
+        depIndex !== undefined &&
+        depIndex > index &&
+        !beforeInversions.has(JSON.stringify([task.id, depId]))
+      ) {
         throw new OrgTaskEditError(
           `Dependency conflict: task '${task.id}' (order ${index + 1}) depends on '${depId}' (order ${depIndex + 1}), which appears later in document order.`,
           'dependency_conflict',
@@ -601,7 +687,8 @@ function validateDependencyOrder(content: string, sourcePath: string): OrgTasksD
       }
     }
   }
-  return nextDoc;
+
+  return { nextDoc, nextGraph };
 }
 
 function buildDiffPreview(before: string, after: string): string {
@@ -640,177 +727,6 @@ function buildDiffPreview(before: string, after: string): string {
   ].join('\n');
 }
 
-function applyCreate(
-  doc: OrgTasksDocument,
-  mutation: CreateOrgTaskMutation
-): { nextLines: OrgLine[]; summary: string; details: Record<string, unknown> } {
-  validateTaskIdValue(mutation.id);
-  validateSingleLineTitle(mutation.title);
-  const existing = doc.tasks.find((entry) => entry.task.id === mutation.id);
-  if (existing) {
-    throw new OrgTaskEditError(
-      `TASK_ID '${mutation.id}' already exists in ${doc.sourcePath} at line ${existing.task.line}.`,
-      'duplicate_task_id'
-    );
-  }
-  const deps = mutation.dependsOn ?? [];
-  for (const dep of deps) validateTaskIdValue(dep, 'DEPENDS_ON');
-
-  const isBlankDoc = doc.lines.every((line) => line.text.trim() === '');
-  const baseLines = isBlankDoc
-    ? [
-        makeLine('#+TITLE: Tasks', doc.eol),
-        makeLine('#+STARTUP: num', doc.eol),
-        makeLine('', doc.eol),
-      ]
-    : doc.lines;
-
-  let placement: ReturnType<typeof resolvePlacement> | undefined;
-  let missingGroupPlan:
-    | {
-        segments: string[];
-        startLevel: number;
-        missingSegments: string[];
-        insertAt: number;
-        targetLevel: number;
-      }
-    | undefined;
-
-  if (mutation.group !== undefined && mutation.group !== '/' && !mutation.before && !mutation.after) {
-    try {
-      placement = resolvePlacement(doc, mutation);
-    } catch (error) {
-      if (!(error instanceof OrgTaskEditError) || error.diagnostic.code !== 'group_not_found') {
-        throw error;
-      }
-      const segments = mutation.group
-        .split('/')
-        .map((segment) => segment.trim())
-        .filter(Boolean);
-      if (segments.length === 0) {
-        throw new OrgTaskEditError(`Invalid group path '${mutation.group}'.`, 'invalid_group_path');
-      }
-      for (const segment of segments) {
-        validateSingleLineTitle(segment, 'group');
-      }
-
-      const allGroups = flattenGroups(doc.groups);
-      let parentGroup: OrgGroupStructure | undefined;
-      let missingSegments = segments;
-      for (let k = segments.length - 1; k >= 1; k--) {
-        const prefix = segments.slice(0, k);
-        const matches = allGroups.filter(
-          (group) =>
-            group.path.length === prefix.length &&
-            group.path.every((part, index) => part === prefix[index])
-        );
-        if (matches.length > 1) {
-          throw new OrgTaskEditError(
-            `Group path '${prefix.join('/')}' matches multiple groups in ${doc.sourcePath}.`,
-            'ambiguous_group'
-          );
-        }
-        if (matches.length === 1) {
-          parentGroup = matches[0];
-          missingSegments = segments.slice(k);
-          break;
-        }
-      }
-
-      const startLevel = parentGroup ? parentGroup.level + 1 : 1;
-      const insertAt = parentGroup
-        ? (mutation.position === 'start' ? parentGroup.directEndLine : parentGroup.endLine)
-        : baseLines.length;
-      missingGroupPlan = {
-        segments,
-        startLevel,
-        missingSegments,
-        insertAt,
-        targetLevel: startLevel + missingSegments.length,
-      };
-    }
-  } else {
-    placement = resolvePlacement(doc, mutation);
-  }
-
-  if (missingGroupPlan) {
-    const groupHeadingLines = missingGroupPlan.missingSegments.map((title, idx) =>
-      makeLine(`${'*'.repeat(missingGroupPlan.startLevel + idx)} ${title}`, doc.eol)
-    );
-    const newLines = buildTaskLines(missingGroupPlan.targetLevel, doc.eol, {
-      id: mutation.id,
-      title: mutation.title,
-      description: mutation.description,
-      criteria: mutation.criteria,
-      dependsOn: deps,
-    });
-    const insertChunks: OrgLine[] = [...groupHeadingLines, ...newLines];
-    if (
-      missingGroupPlan.insertAt < baseLines.length &&
-      baseLines[missingGroupPlan.insertAt].text !== ''
-    ) {
-      insertChunks.push(makeLine('', doc.eol));
-    }
-    if (
-      missingGroupPlan.insertAt > 0 &&
-      baseLines[missingGroupPlan.insertAt - 1].text !== '' &&
-      !/^\*+[ \t]+/.test(baseLines[missingGroupPlan.insertAt - 1].text)
-    ) {
-      insertChunks.unshift(makeLine('', doc.eol));
-    }
-    const groupLabel = missingGroupPlan.segments.join('/');
-    const nextLines = replaceLineSpan(
-      baseLines,
-      missingGroupPlan.insertAt,
-      missingGroupPlan.insertAt,
-      insertChunks
-    );
-    return {
-      nextLines,
-      summary: `Create task '${mutation.id}' (${mutation.title}) in group '${groupLabel}'`,
-      details: {
-        taskId: mutation.id,
-        group: groupLabel,
-        level: missingGroupPlan.targetLevel,
-      },
-    };
-  }
-
-  const resolvedPlacement = placement!;
-  const insertAt = isBlankDoc ? baseLines.length : resolvedPlacement.insertAt;
-  const newLines = buildTaskLines(resolvedPlacement.targetLevel, doc.eol, {
-    id: mutation.id,
-    title: mutation.title,
-    description: mutation.description,
-    criteria: mutation.criteria,
-    dependsOn: deps,
-  });
-
-  // Separate with a blank line when inserting before an existing line, or after a non-blank line.
-  const insertChunks: OrgLine[] = [...newLines];
-  if (insertAt < baseLines.length && baseLines[insertAt].text !== '') {
-    insertChunks.push(makeLine('', doc.eol));
-  }
-  if (
-    insertAt > 0 &&
-    baseLines[insertAt - 1].text !== '' &&
-    !/^\*+[ \t]+/.test(baseLines[insertAt - 1].text)
-  ) {
-    insertChunks.unshift(makeLine('', doc.eol));
-  }
-
-  const nextLines = replaceLineSpan(baseLines, insertAt, insertAt, insertChunks);
-  return {
-    nextLines,
-    summary: `Create task '${mutation.id}' (${mutation.title}) in group '${resolvedPlacement.targetGroupLabel}'`,
-    details: {
-      taskId: mutation.id,
-      group: resolvedPlacement.targetGroupLabel,
-      level: resolvedPlacement.targetLevel,
-    },
-  };
-}
-
 function trailingBlankLinesCount(lines: OrgLine[], start: number, end: number): number {
   let count = 0;
   for (let i = end - 1; i >= start; i--) {
@@ -843,7 +759,7 @@ function applyEdit(
   if (mutation.custom) {
     for (const section of mutation.custom) {
       validateSingleLineTitle(section.title, 'custom section title');
-      if (RESERVED_SECTION_TITLES.has(section.title)) {
+      if (isReservedOrgTaskSectionTitle(section.title)) {
         throw new OrgTaskEditError(
           `Section '${section.title}' is a reserved task section and cannot be modified via --custom.`,
           'reserved_section_title'
@@ -857,14 +773,45 @@ function applyEdit(
   let slice = doc.lines.slice(target.startLine, target.endLine);
 
   const reparseSlice = (): OrgTaskStructure => {
-    const temp = serializeDocument(slice, {
+    const preamble = doc.lines.slice(0, doc.firstHeadingLine);
+    const prefixCount = preamble.length;
+    const temp = serializeDocument([...preamble, ...slice], {
       hasBom: false,
       eol: doc.eol,
       trailingNewline: true,
       wasEmpty: false,
     });
     const parsed = parseOrgTasksDocument(temp, doc.sourcePath);
-    return parsed.tasks[0];
+    const parsedTask = parsed.tasks[0];
+    return {
+      ...parsedTask,
+      startLine: parsedTask.startLine - prefixCount,
+      endLine: parsedTask.endLine - prefixCount,
+      headingLine: parsedTask.headingLine - prefixCount,
+      planningEndLine: parsedTask.planningEndLine - prefixCount,
+      propertyDrawer: parsedTask.propertyDrawer
+        ? {
+            startLine: parsedTask.propertyDrawer.startLine - prefixCount,
+            endLine: parsedTask.propertyDrawer.endLine - prefixCount,
+            properties: parsedTask.propertyDrawer.properties.map((prop) => ({
+              ...prop,
+              line: prop.line - prefixCount,
+            })),
+          }
+        : undefined,
+      directBodyStartLine: parsedTask.directBodyStartLine - prefixCount,
+      directBodyEndLine: parsedTask.directBodyEndLine - prefixCount,
+      sections: parsedTask.sections.map((section) => ({
+        ...section,
+        startLine: section.startLine - prefixCount,
+        endLine: section.endLine - prefixCount,
+        contentStartLine: section.contentStartLine - prefixCount,
+      })),
+      subheadings: parsedTask.subheadings.map((sub) => ({
+        ...sub,
+        line: sub.line - prefixCount,
+      })),
+    };
   };
 
   if (mutation.title !== undefined) {
@@ -881,65 +828,17 @@ function applyEdit(
   }
 
   if (mutation.description !== undefined) {
+    validateDirectBodyDescription(mutation.description);
     const current = reparseSlice();
-    const descSections = current.sections.filter((section) => section.kind === 'description');
+    const bodySpan = getOrgTaskDirectBodySpan(current);
     const newBodyLines = textToLines(mutation.description, doc.eol);
-
-    if (descSections.length > 0) {
-      // Remove extra description sections from bottom to top first, preserving the first one.
-      for (let i = descSections.length - 1; i >= 1; i--) {
-        slice = replaceLineSpan(slice, descSections[i].startLine, descSections[i].endLine, []);
-      }
-      const refreshed = reparseSlice();
-      const firstDesc = refreshed.sections.find((section) => section.kind === 'description')!;
-      const trailingBlanks = trailingBlankLinesCount(slice, firstDesc.contentStartLine, firstDesc.endLine);
-      const preservedTail =
-        trailingBlanks > 0 ? slice.slice(firstDesc.endLine - trailingBlanks, firstDesc.endLine) : [];
-      slice = replaceLineSpan(slice, firstDesc.contentStartLine, firstDesc.endLine, [
-        ...newBodyLines,
-        ...preservedTail,
-      ]);
-
-      // Clear any non-empty direct body prose before the first child section so the edited description matches cleanly.
-      const afterDescEdit = reparseSlice();
-      const directHasText = slice
-        .slice(afterDescEdit.directBodyStartLine, afterDescEdit.directBodyEndLine)
-        .some((line) => line.text.trim() !== '');
-      if (directHasText) {
-        slice = replaceLineSpan(
-          slice,
-          afterDescEdit.directBodyStartLine,
-          afterDescEdit.directBodyEndLine,
-          []
-        );
-      }
-    } else {
-      const directHasText = slice
-        .slice(current.directBodyStartLine, current.directBodyEndLine)
-        .some((line) => line.text.trim() !== '');
-      if (directHasText) {
-        const trailingBlanks = trailingBlankLinesCount(
-          slice,
-          current.directBodyStartLine,
-          current.directBodyEndLine
-        );
-        const preservedTail =
-          trailingBlanks > 0
-            ? slice.slice(current.directBodyEndLine - trailingBlanks, current.directBodyEndLine)
-            : [];
-        slice = replaceLineSpan(slice, current.directBodyStartLine, current.directBodyEndLine, [
-          ...newBodyLines,
-          ...preservedTail,
-        ]);
-      } else {
-        const subStars = '*'.repeat(target.level + 1);
-        const insertAt = current.sections[0]?.startLine ?? slice.length - trailingBlankLinesCount(slice, 0, slice.length);
-        slice = replaceLineSpan(slice, insertAt, insertAt, [
-          makeLine(`${subStars} 描述`, doc.eol),
-          ...newBodyLines,
-        ]);
-      }
-    }
+    const trailingBlanks = trailingBlankLinesCount(slice, bodySpan.startLine, bodySpan.endLine);
+    const preservedTail =
+      trailingBlanks > 0 ? slice.slice(bodySpan.endLine - trailingBlanks, bodySpan.endLine) : [];
+    slice = replaceLineSpan(slice, bodySpan.startLine, bodySpan.endLine, [
+      ...newBodyLines,
+      ...preservedTail,
+    ]);
   }
 
   if (mutation.criteria !== undefined) {
@@ -968,7 +867,7 @@ function applyEdit(
       const insertAt =
         evidenceOrCustom?.startLine ?? slice.length - trailingBlankLinesCount(slice, 0, slice.length);
       slice = replaceLineSpan(slice, insertAt, insertAt, [
-        makeLine(`${subStars} 验收标准`, doc.eol),
+        makeLine(`${subStars} Acceptance Criteria`, doc.eol),
         ...newBodyLines,
       ]);
     }
@@ -1027,38 +926,46 @@ function applyRemove(
   mutation: RemoveOrgTaskMutation
 ): { nextLines: OrgLine[]; summary: string; details: Record<string, unknown> } {
   const target = findTask(doc, mutation.taskId);
+  const subtree = doc.tasks.filter((entry) => entry.startLine >= target.startLine && entry.startLine < target.endLine);
+  const subtreeIds = new Set(subtree.map(({ task }) => task.id));
   if (target.task.state === 'DONE') {
     throw new OrgTaskEditError(
       `Cannot remove task '${target.task.id}': completed (DONE) tasks are protected from removal.`,
       'cannot_remove_done'
     );
   }
-  if (target.task.evidence !== undefined) {
+  const nonPending = subtree.find(({ task }) => task.state !== 'TODO');
+  if (nonPending) {
     throw new OrgTaskEditError(
-      `Cannot remove task '${target.task.id}': tasks with existing 验收结果/Evidence are protected from removal.`,
+      `Cannot remove task '${target.task.id}': '${nonPending.task.id}' is ${nonPending.task.state}.`,
+      'cannot_remove_started'
+    );
+  }
+  if (subtree.some(({ task }) => task.evidence !== undefined)) {
+    throw new OrgTaskEditError(
+      `Cannot remove task '${target.task.id}': tasks with existing Evidence are protected from removal.`,
       'cannot_remove_with_evidence'
     );
   }
   const referrers = doc.tasks
-    .filter((entry) => entry.task.id !== target.task.id && entry.task.dependencies.includes(target.task.id))
+    .filter(({ task }) => !subtreeIds.has(task.id) && task.dependencies.some((id) => subtreeIds.has(id)))
     .map((entry) => entry.task.id);
   if (referrers.length > 0) {
     throw new OrgTaskEditError(
-      `Cannot remove task '${target.task.id}' because it is referenced in DEPENDS_ON by: ${referrers.join(', ')}.`,
+      `Cannot remove task '${target.task.id}' because it or a descendant is referenced in DEPENDS_ON by: ${referrers.join(', ')}.`,
       'cannot_remove_referenced',
       { fix: `Update DEPENDS_ON on ${referrers.join(', ')} before removing '${target.task.id}'.` }
     );
   }
 
   const nextLines = replaceLineSpan(doc.lines, target.startLine, target.endLine, []);
-  const groupLabel = target.groupPath.length ? target.groupPath.join('/') : '/';
   return {
     nextLines,
-    summary: `Remove task '${target.task.id}' (${target.task.title}) from group '${groupLabel}' at line ${target.task.line}`,
+    summary: `Remove task '${target.task.id}' (${target.task.title}) at line ${target.task.line}`,
     details: {
       taskId: target.task.id,
-      group: groupLabel,
       line: target.task.line,
+      removed: subtree.map(({ task }) => ({ orgId: task.id, position: task.position })),
     },
   };
 }
@@ -1085,21 +992,20 @@ function applyReorder(
   }
 
   const requestedTasks = mutation.taskIds.map((id) => findTask(doc, id));
-  const groupKey = requestedTasks[0].parentGroupStartLine;
-  const groupLabel = requestedTasks[0].groupPath.length ? requestedTasks[0].groupPath.join('/') : '/';
+  const parentId = requestedTasks[0].task.parentId;
+  const parentLabel = parentId ?? '/';
   for (const entry of requestedTasks.slice(1)) {
-    if (entry.parentGroupStartLine !== groupKey) {
-      const otherLabel = entry.groupPath.length ? entry.groupPath.join('/') : '/';
+    if (entry.task.parentId !== parentId) {
       throw new OrgTaskEditError(
-        `All reordered tasks must share the same direct parent group ('${requestedTasks[0].task.id}' is in '${groupLabel}', but '${entry.task.id}' is in '${otherLabel}').`,
+        `All reordered tasks must share the same direct parent ('${requestedTasks[0].task.id}' belongs to '${parentLabel}', but '${entry.task.id}' belongs to '${entry.task.parentId ?? '/'}').`,
         'cross_group_reorder',
-        { fix: 'Use "openspec task move" to move tasks across groups.' }
+        { fix: 'Use "openspec task move" to move tasks across parents.' }
       );
     }
   }
 
-  const beforeGroupOrder = doc.tasks
-    .filter((entry) => entry.parentGroupStartLine === groupKey)
+  const beforeOrder = doc.tasks
+    .filter((entry) => entry.task.parentId === parentId)
     .map((entry) => entry.task.id);
 
   // Slots in current document order; unselected sibling tasks remain untouched.
@@ -1117,17 +1023,17 @@ function applyReorder(
 
   const selectedSet = new Set(mutation.taskIds);
   let cursor = 0;
-  const afterGroupOrder = beforeGroupOrder.map((id) =>
+  const afterOrder = beforeOrder.map((id) =>
     selectedSet.has(id) ? mutation.taskIds[cursor++] : id
   );
 
   return {
     nextLines,
-    summary: `Reorder tasks in '${groupLabel}': [${beforeGroupOrder.join(', ')}] -> [${afterGroupOrder.join(', ')}]`,
+    summary: `Reorder tasks under '${parentLabel}': [${beforeOrder.join(', ')}] -> [${afterOrder.join(', ')}]`,
     details: {
-      group: groupLabel,
-      beforeOrder: beforeGroupOrder,
-      afterOrder: afterGroupOrder,
+      ...(parentId !== undefined ? { parentId } : {}),
+      beforeOrder,
+      afterOrder,
     },
   };
 }
@@ -1171,7 +1077,17 @@ function applyMove(
     );
   }
 
-  const placement = resolvePlacement(doc, mutation);
+  const placement = resolveMovePlacement(doc, mutation);
+  const anchor = anchorId ? findTask(doc, anchorId) : undefined;
+  if (anchor && anchor.startLine > sourceTask.startLine && anchor.startLine < sourceTask.endLine) {
+    throw new OrgTaskEditError('A task cannot be moved relative to its own descendant.', 'descendant_anchor');
+  }
+  if (anchor?.task.parentId) {
+    const parent = findTask(doc, anchor.task.parentId);
+    if (parent.task.state === 'DONE' || parent.task.state === 'CANCELLED') {
+      throw new OrgTaskEditError('Cannot move a task into a closed parent task.', 'parent_closed');
+    }
+  }
   const shiftedSlice = shiftTaskSliceStarLevels(doc, sourceTask, placement.targetLevel);
   const removedCount = sourceTask.endLine - sourceTask.startLine;
   const withoutSource = replaceLineSpan(doc.lines, sourceTask.startLine, sourceTask.endLine, []);
@@ -1181,144 +1097,186 @@ function applyMove(
       : placement.insertAt;
   const nextLines = replaceLineSpan(withoutSource, adjustedInsertAt, adjustedInsertAt, shiftedSlice);
 
-  const fromGroup = sourceTask.groupPath.length ? sourceTask.groupPath.join('/') : '/';
   return {
     nextLines,
-    summary: `Move task '${sourceTask.task.id}' from '${fromGroup}' (level ${sourceTask.level}) to '${placement.targetGroupLabel}' (level ${placement.targetLevel})`,
+    summary: `Move task '${sourceTask.task.id}' (level ${sourceTask.level} -> ${placement.targetLevel})`,
     details: {
       taskId: sourceTask.task.id,
-      fromGroup,
-      toGroup: placement.targetGroupLabel,
       fromLevel: sourceTask.level,
       toLevel: placement.targetLevel,
+      ...(sourceTask.task.parentId !== undefined ? { fromParentId: sourceTask.task.parentId } : {}),
+      ...(placement.targetParentId !== undefined ? { toParentId: placement.targetParentId } : {}),
     },
   };
 }
 
-function applySplit(
-  doc: OrgTasksDocument,
-  mutation: SplitOrgTaskMutation
-): { nextLines: OrgLine[]; summary: string; details: Record<string, unknown> } {
-  const sourceTask = findTask(doc, mutation.taskId);
-  if (sourceTask.task.state === 'DONE') {
+function applySplit(doc: OrgTasksDocument, mutation: SplitOrgTaskMutation, seed: string) {
+  const source = findTask(doc, mutation.taskId);
+  if (mutation.mode !== 'children' && mutation.mode !== 'siblings') {
     throw new OrgTaskEditError(
-      `Cannot split task '${sourceTask.task.id}': completed (DONE) tasks cannot be split.`,
-      'cannot_split_done'
+      'Split requires --mode children or --mode siblings.',
+      'split_mode_required'
     );
+  }
+  if (
+    source.task.state === 'DONE' ||
+    source.task.state === 'CANCELLED' ||
+    doc.tasks.some(({ task }) => task.parentId === source.task.id)
+  ) {
+    throw new OrgTaskEditError('Only a TODO or DOING leaf task can be split.', 'cannot_split_task');
   }
   if (mutation.parts.length < 2) {
     throw new OrgTaskEditError(
-      'task split requires at least two replacement tasks.',
+      'Split requires at least two new tasks.',
       'insufficient_split_parts'
     );
   }
 
-  const newIds = new Set<string>();
-  const otherExistingIds = new Set(
-    doc.tasks.filter((entry) => entry.task.id !== sourceTask.task.id).map((entry) => entry.task.id)
-  );
-  for (const part of mutation.parts) {
-    validateTaskIdValue(part.id);
+  const idByPart = new Map<string, string>();
+  for (const [index, part] of mutation.parts.entries()) {
+    validateTaskIdValue(part.id, 'split part label');
     validateSingleLineTitle(part.title);
-    if (newIds.has(part.id)) {
+    if (!part.criteria?.trim()) {
+      throw new OrgTaskEditError('Each new task requires acceptance criteria.', 'missing_criteria');
+    }
+    if (idByPart.has(part.id)) {
       throw new OrgTaskEditError(
-        `Duplicate new TASK_ID '${part.id}' in split specification.`,
+        `Duplicate split part label '${part.id}'.`,
         'duplicate_task_id'
       );
     }
-    if (otherExistingIds.has(part.id)) {
+    idByPart.set(part.id, previewOrgId(seed, index));
+  }
+
+  const resolvePartDeps = (deps?: string[]) => [
+    ...new Set((deps ?? []).map((dep) => idByPart.get(dep) ?? dep)),
+  ];
+
+  if (mutation.mode === 'children') {
+    if (mutation.redirects?.length) {
       throw new OrgTaskEditError(
-        `New TASK_ID '${part.id}' conflicts with an existing task in ${doc.sourcePath}.`,
-        'duplicate_task_id'
+        'Child split retains downstream references to the parent.',
+        'unexpected_split_redirect'
       );
     }
-    for (const dep of part.dependsOn ?? []) {
-      validateTaskIdValue(dep, 'DEPENDS_ON');
-    }
-    newIds.add(part.id);
-  }
-
-  const evidenceSection = sourceTask.sections.find((section) => section.kind === 'evidence');
-  const evidenceLines = evidenceSection
-    ? doc.lines.slice(evidenceSection.startLine, evidenceSection.endLine)
-    : undefined;
-
-  // Update downstream/other tasks referencing old ID (1-for-1 line updates preserve line indices).
-  let workingLines = [...doc.lines];
-  const updatedDownstreamIds: string[] = [];
-  const allNewIds = mutation.parts.map((part) => part.id);
-  const otherTasksBottomUp = doc.tasks
-    .filter((entry) => entry.task.id !== sourceTask.task.id)
-    .sort((a, b) => b.startLine - a.startLine);
-
-  for (const other of otherTasksBottomUp) {
-    if (!other.task.dependencies.includes(sourceTask.task.id)) continue;
-    const expandedDeps: string[] = [];
-    for (const dep of other.task.dependencies) {
-      if (dep === sourceTask.task.id) {
-        expandedDeps.push(...allNewIds);
-      } else {
-        expandedDeps.push(dep);
-      }
-    }
-    const dedupedDeps = [...new Set(expandedDeps)];
-    workingLines = updateDependsOnInLines(workingLines, other, dedupedDeps, doc.eol);
-    updatedDownstreamIds.unshift(other.task.id);
-  }
-
-  // Re-locate sourceTask in workingLines in case any task BEFORE sourceTask changed line count
-  // (though valid dependencies should only be AFTER sourceTask).
-  const refreshedSource =
-    parseOrgTasksDocument(
-      serializeDocument(workingLines, {
-        hasBom: false,
-        eol: doc.eol,
-        trailingNewline: doc.trailingNewline,
-        wasEmpty: doc.lines.length === 0,
-      }),
-      doc.sourcePath
-    ).tasks.find((entry) => entry.task.id === sourceTask.task.id)!;
-
-  const replacementLines: OrgLine[] = [];
-  mutation.parts.forEach((part, index) => {
-    const inheritedDeps = index === 0 ? sourceTask.task.dependencies : [];
-    const mergedDeps = [...new Set([...inheritedDeps, ...(part.dependsOn ?? [])])];
-    replacementLines.push(
-      ...buildTaskLines(refreshedSource.level, doc.eol, {
-        id: part.id,
-        title: part.title,
-        description: part.description,
-        criteria: part.criteria,
-        dependsOn: mergedDeps,
-        evidenceLines: index === 0 ? evidenceLines : undefined,
+    const childLines = mutation.parts.flatMap((part) =>
+      buildTaskLines(source.level + 1, doc.eol, {
+        ...part,
+        id: idByPart.get(part.id)!,
+        dependsOn: resolvePartDeps(part.dependsOn),
       })
     );
-  });
+    const childIds = [...idByPart.values()];
+    const trailingBlanks = trailingBlankLinesCount(doc.lines, source.startLine, source.endLine);
+    const contentEndLine = source.endLine - trailingBlanks;
 
-  // Preserve trailing blank line separator if the original task had one.
-  const trailingBlanks = trailingBlankLinesCount(
-    workingLines,
-    refreshedSource.startLine,
-    refreshedSource.endLine
-  );
-  for (let i = 0; i < trailingBlanks; i++) {
-    replacementLines.push(makeLine('', doc.eol));
+    if (!hasIndependentLeafState(source)) {
+      return {
+        nextLines: replaceLineSpan(doc.lines, contentEndLine, contentEndLine, childLines),
+        summary: `Split '${source.task.id}' into child tasks`,
+        details: { taskId: source.task.id, newTaskIds: childIds },
+      };
+    }
+
+    const parentId = previewOrgId(seed, mutation.parts.length);
+    const parentLines = buildTaskLines(source.level, doc.eol, {
+      id: parentId,
+      title: source.task.title,
+      dependsOn: source.task.dependencies,
+    });
+    const updatedDocLines = updateDependsOnInLines(doc.lines, source, childIds, doc.eol);
+    const lineDelta = updatedDocLines.length - doc.lines.length;
+    const headingLineIndices = new Set([
+      source.headingLine,
+      ...source.subheadings.map((sub) => sub.line + lineDelta),
+    ]);
+    const acceptanceLines = updatedDocLines
+      .slice(source.startLine, contentEndLine + lineDelta)
+      .map((line, offset) => {
+        const lineIdx = source.startLine + offset;
+        if (!headingLineIndices.has(lineIdx)) return line;
+        const starsMatch = /^(\*+)(.*)$/.exec(line.text);
+        const eol = line.eol === '\r\n' || line.eol === '\n' ? line.eol : doc.eol;
+        const shiftedLine = starsMatch
+          ? makeLine(`${'*'.repeat(starsMatch[1].length + 1)}${starsMatch[2]}`, eol)
+          : line;
+        return lineIdx === source.headingLine
+          ? setTaskHeadingState(shiftedLine, 'TODO', eol)
+          : shiftedLine;
+      });
+
+    return {
+      nextLines: replaceLineSpan(doc.lines, source.startLine, contentEndLine, [
+        ...parentLines,
+        ...childLines,
+        ...acceptanceLines,
+      ]),
+      summary: `Split '${source.task.id}' into child tasks with preserved acceptance leaf`,
+      details: {
+        taskId: source.task.id,
+        parentTaskId: parentId,
+        acceptanceTaskId: source.task.id,
+        newTaskIds: childIds,
+      },
+    };
   }
 
-  const nextLines = replaceLineSpan(
-    workingLines,
-    refreshedSource.startLine,
-    refreshedSource.endLine,
-    replacementLines
+  const downstream = doc.tasks.filter(({ task }) => task.dependencies.includes(source.task.id));
+  const redirects = new Map<string, string[]>();
+  for (const { taskId, partIds } of mutation.redirects ?? []) {
+    if (redirects.has(taskId) || !downstream.some(({ task }) => task.id === taskId) || !partIds.length) {
+      throw new OrgTaskEditError(`Invalid split redirect for '${taskId}'.`, 'invalid_split_redirect');
+    }
+    redirects.set(
+      taskId,
+      partIds.map((label) => {
+        const orgId = idByPart.get(label);
+        if (!orgId) throw new OrgTaskEditError(`Unknown split part '${label}'.`, 'invalid_split_redirect');
+        return orgId;
+      })
+    );
+  }
+  for (const { task } of downstream) {
+    if (!redirects.has(task.id)) {
+      throw new OrgTaskEditError(
+        `Specify replacement dependencies for '${task.id}' with --redirect.`,
+        'split_redirect_required'
+      );
+    }
+  }
+  const history = source.sections.filter(
+    (section) => section.kind === 'evidence' || section.title === ORG_TASK_HISTORICAL_EVIDENCE
   );
-
+  const siblings = mutation.parts.flatMap((part, index) => {
+    const lines = buildTaskLines(source.level, doc.eol, {
+      ...part,
+      id: idByPart.get(part.id)!,
+      dependsOn: [...new Set([...source.task.dependencies, ...resolvePartDeps(part.dependsOn)])],
+    });
+    if (index === 0 && history.length) {
+      lines.push(makeLine(`${'*'.repeat(source.level + 1)} ${ORG_TASK_HISTORICAL_EVIDENCE}`, doc.eol));
+      lines.push(makeLine(`Source task: id:${source.task.id}`, doc.eol));
+      for (const section of history) {
+        lines.push(...doc.lines.slice(section.contentStartLine, section.endLine));
+      }
+    }
+    return lines;
+  });
+  let nextLines = doc.lines.slice();
+  for (const target of [...downstream].reverse()) {
+    const dependsOn = target.task.dependencies.flatMap((id) =>
+      id === source.task.id ? redirects.get(target.task.id)! : [id]
+    );
+    nextLines = updateDependsOnInLines(nextLines, target, [...new Set(dependsOn)], doc.eol);
+  }
+  nextLines = replaceLineSpan(nextLines, source.startLine, source.endLine, siblings);
   return {
     nextLines,
-    summary: `Split task '${sourceTask.task.id}' into [${allNewIds.join(', ')}]${updatedDownstreamIds.length ? ` (updated DEPENDS_ON on: ${updatedDownstreamIds.join(', ')})` : ''}`,
+    summary: `Replaced '${source.task.id}' with sibling tasks`,
     details: {
-      taskId: sourceTask.task.id,
-      newTaskIds: allNewIds,
-      updatedDependenciesOn: updatedDownstreamIds,
+      taskId: source.task.id,
+      newTaskIds: [...idByPart.values()],
+      redirects: [...redirects].map(([orgId, dependsOn]) => ({ orgId, dependsOn })),
     },
   };
 }
@@ -1405,16 +1363,16 @@ function appendEvidenceLinesToTask(
 
   const trailingBlanks = trailingBlankLinesCount(lines, target.startLine, target.endLine);
   const insertAt = target.endLine - trailingBlanks;
-  const headingLine = makeLine(`${'*'.repeat(target.level + 1)} 验收结果`, recordOptions.eol);
+  const headingLine = makeLine(`${'*'.repeat(target.level + 1)} Evidence`, recordOptions.eol);
   return replaceLineSpan(lines, insertAt, insertAt, [headingLine, ...recordLines]);
 }
 
 function setTaskHeadingState(
   line: OrgLine,
-  nextState: 'TODO' | 'DONE',
+  nextState: OrgTaskState,
   eol: '\r\n' | '\n'
 ): OrgLine {
-  const updated = line.text.replace(/^(\*+[ \t]+)(?:TODO|DONE)(?=[ \t]|$)/, `$1${nextState}`);
+  const updated = line.text.replace(/^(\*+[ \t]+)(?:TODO|DOING|DONE|CANCELLED)(?=[ \t]|$)/, `$1${nextState}`);
   return makeLine(updated, line.eol || eol);
 }
 
@@ -1423,6 +1381,14 @@ function applyEvidence(
   mutation: RecordOrgTaskEvidenceMutation
 ): { nextLines: OrgLine[]; summary: string; changed: boolean; details: Record<string, unknown> } {
   const target = findTask(doc, mutation.taskId);
+  const execution = evaluateOrgTaskExecution(doc);
+  const node = execution.byId.get(target.task.id);
+  if (!node || node.role !== 'leaf') {
+    throw new OrgTaskEditError(
+      `Task '${target.task.id}' is a parent task and cannot record independent acceptance evidence; record evidence on its leaf tasks instead.`,
+      'parent_task_no_evidence'
+    );
+  }
   if (!isOrgTaskWritableEvidenceResult(mutation.result)) {
     throw new OrgTaskEditError(
       `Invalid evidence result '${mutation.result}': expected pass, fail, partial, or blocked.`,
@@ -1436,7 +1402,7 @@ function applyEvidence(
       'empty_evidence_body'
     );
   }
-  const criteriaSha256 = computeCriteriaSha256(target.task.criteria);
+  const criteriaSha256 = node.delivery.evidence?.criteriaSha256 ?? null;
   if (criteriaSha256 === null) {
     throw new OrgTaskEditError(
       `Task '${target.task.id}' has no acceptance criteria; add acceptance criteria before recording evidence.`,
@@ -1470,33 +1436,139 @@ function applyEvidence(
   };
 }
 
+const TASK_START_GUIDANCE = {
+  code: 'review_task_granularity',
+  message: 'Before implementation, check for independent outcomes, unclear acceptance criteria, or missing inputs. If splitting is needed, propose children when the parent remains one deliverable, or sibling replacements otherwise. Explain criteria and dependencies and obtain approval before splitting. For an existing parent, work through its children before overall acceptance.',
+};
+
+function throwIfEntryBlocked(
+  execution: OrgTaskExecutionGraph,
+  node: OrgTaskExecutionNode
+): void {
+  if (node.entry.ready) return;
+  const blocking = [...new Set(node.entry.blockedBy.map((blocker) => blocker.dependencyId))];
+  const inheritedFrom = [
+    ...new Set(
+      node.entry.blockedBy
+        .filter((blocker) => blocker.inherited)
+        .map((blocker) => blocker.sourceTaskId)
+    ),
+  ];
+  const inheritedSuffix = inheritedFrom.length
+    ? ` (inherited from ancestor: ${inheritedFrom.join(', ')})`
+    : '';
+  const detail = blocking.length
+    ? blocking.join(', ')
+    : execution.diagnostics
+        .filter((diag) => diag.code === 'dependency_cycle' && diag.taskIds.includes(node.taskId))
+        .map((diag) => diag.message)
+        .join('; ') || 'entry gate blocked';
+  throw new OrgTaskEditError(
+    `Task '${node.taskId}' has unfinished prerequisites: ${detail}${inheritedSuffix}.`,
+    'unsatisfied_dependency'
+  );
+}
+
+function deriveAncestorProgress(
+  execution: OrgTaskExecutionGraph,
+  ancestorIds: readonly string[]
+) {
+  const ancestors = [...ancestorIds].reverse().flatMap((ancestorId) => {
+    const ancestor = execution.byId.get(ancestorId);
+    if (!ancestor) return [];
+    return [
+      {
+        orgId: ancestor.taskId,
+        position: ancestor.position,
+        delivered: ancestor.delivery.delivered,
+        closed: ancestor.delivery.closed,
+        summary: ancestor.summary,
+      },
+    ];
+  });
+  return {
+    ancestors,
+    deliveredAncestors: ancestors.filter((entry) => entry.delivered).map((entry) => entry.orgId),
+  };
+}
+
+function applyStart(
+  doc: OrgTasksDocument,
+  taskId: string,
+  execution: OrgTaskExecutionGraph = evaluateOrgTaskExecution(doc)
+) {
+  const target = findTask(doc, taskId);
+  const { task } = target;
+  const node = execution.byId.get(taskId);
+  if (!node || node.role !== 'leaf') {
+    throw new OrgTaskEditError(
+      `Task '${taskId}' is a parent task and cannot be started directly; start one of its leaf tasks instead.`,
+      'parent_task_not_startable'
+    );
+  }
+  if (task.state === 'DONE' || task.state === 'CANCELLED') {
+    throw new OrgTaskEditError(`Task '${taskId}' is already ${task.state}.`, 'task_closed');
+  }
+  throwIfEntryBlocked(execution, node);
+  const baseDetails = { taskId, orgId: taskId, position: task.position, state: 'DOING' };
+  if (task.state === 'DOING') {
+    return { nextLines: doc.lines, changed: false, summary: `Continue task '${taskId}'`, details: baseDetails };
+  }
+  const nextLines = doc.lines.slice();
+  nextLines[target.headingLine] = setTaskHeadingState(nextLines[target.headingLine], 'DOING', doc.eol);
+  return { nextLines, changed: true, summary: `Started task '${taskId}'`, details: { ...baseDetails, guidance: TASK_START_GUIDANCE } };
+}
+
+function applyStartNext(doc: OrgTasksDocument) {
+  const execution = evaluateOrgTaskExecution(doc);
+  const next = selectNextOrgTask(execution);
+  if (next.state !== 'ready') {
+    return { nextLines: doc.lines, changed: false, summary: 'No Org task started', details: { next } };
+  }
+  const started = applyStart(doc, next.orgId!, execution);
+  return { ...started, details: { ...started.details, next: { ...next, taskState: 'DOING' } } };
+}
+
+
 function applyDone(
   doc: OrgTasksDocument,
   mutation: MarkOrgTaskDoneMutation
 ): { nextLines: OrgLine[]; summary: string; changed: boolean; details: Record<string, unknown> } {
   const target = findTask(doc, mutation.taskId);
-  const readiness = evaluateOrgTasksReadiness(doc);
-  const evaluation = readiness.tasks.find((entry) => entry.taskId === target.task.id)!;
+  const execution = evaluateOrgTaskExecution(doc);
+  const node = execution.byId.get(target.task.id);
+  if (!node || node.role !== 'leaf') {
+    throw new OrgTaskEditError(
+      `Task '${target.task.id}' is a parent task and cannot be marked DONE directly; its delivery is derived from its entry gate and descendant leaf tasks.`,
+      'parent_task_not_completable'
+    );
+  }
+  if (target.task.state !== 'DOING' && target.task.state !== 'DONE') {
+    throw new OrgTaskEditError(
+      `Task '${target.task.id}' must be DOING before it can be marked DONE.`,
+      'task_not_doing'
+    );
+  }
 
-  if (evaluation.criteriaSha256 === null) {
+  const evidence = node.delivery.evidence;
+  if (!evidence || evidence.criteriaSha256 === null) {
     throw new OrgTaskEditError(
       `Task '${target.task.id}' cannot be marked DONE without acceptance criteria.`,
       'missing_criteria',
       { fix: `Add acceptance criteria with 'openspec task edit ${target.task.id} --criteria "..."'.` }
     );
   }
-
-  if (!evaluation.validPass) {
-    if (evaluation.status === 'stale_evidence') {
+  if (!evidence.validPass) {
+    if (evidence.status === 'stale_evidence') {
       throw new OrgTaskEditError(
-        `Task '${target.task.id}' cannot be marked DONE: existing pass evidence is stale because acceptance criteria changed (current SHA-256: ${evaluation.criteriaSha256}).`,
+        `Task '${target.task.id}' cannot be marked DONE: existing pass evidence is stale because acceptance criteria changed (current SHA-256: ${evidence.criteriaSha256}).`,
         'stale_evidence',
         { fix: `Record fresh pass evidence for task '${target.task.id}' with 'openspec task evidence ${target.task.id} --result pass ...'.` }
       );
     }
-    if (evaluation.status === 'latest_not_pass') {
+    if (evidence.status === 'latest_not_pass') {
       throw new OrgTaskEditError(
-        `Task '${target.task.id}' cannot be marked DONE: latest matching evidence result is '${evaluation.latestMatchingRecord?.result ?? 'unknown'}', not 'pass'.`,
+        `Task '${target.task.id}' cannot be marked DONE: latest matching evidence result is '${evidence.latestMatchingRecord?.result ?? 'unknown'}', not 'pass'.`,
         'latest_evidence_not_pass',
         { fix: `Re-verify and record 'pass' evidence for task '${target.task.id}'.` }
       );
@@ -1508,15 +1580,10 @@ function applyDone(
     );
   }
 
-  if (evaluation.unsatisfiedDependencies.length > 0) {
-    throw new OrgTaskEditError(
-      `Task '${target.task.id}' cannot be marked DONE because prerequisite dependencies are not verified DONE: ${evaluation.unsatisfiedDependencies.join(', ')}.`,
-      'unsatisfied_dependency',
-      { fix: `Verify and mark prerequisite task(s) DONE first: ${evaluation.unsatisfiedDependencies.join(', ')}.` }
-    );
-  }
+  throwIfEntryBlocked(execution, node);
 
   if (target.task.state === 'DONE') {
+    const progress = deriveAncestorProgress(execution, node.ancestorIds);
     return {
       nextLines: doc.lines,
       changed: false,
@@ -1525,7 +1592,10 @@ function applyDone(
         taskId: target.task.id,
         state: 'DONE',
         alreadyDone: true,
-        criteriaSha256: evaluation.criteriaSha256,
+        criteriaSha256: evidence.criteriaSha256,
+        ...(progress.ancestors.length
+          ? { ancestors: progress.ancestors, deliveredAncestors: progress.deliveredAncestors }
+          : {}),
       },
     };
   }
@@ -1537,6 +1607,10 @@ function applyDone(
     doc.eol
   );
 
+  const nextExecution = evaluateOrgTaskExecution(
+    parseOrgTasksDocument(serializeDocument(nextLines, { ...doc, wasEmpty: false }), doc.sourcePath)
+  );
+  const progress = deriveAncestorProgress(nextExecution, node.ancestorIds);
   return {
     nextLines,
     changed: true,
@@ -1545,7 +1619,140 @@ function applyDone(
       taskId: target.task.id,
       state: 'DONE',
       alreadyDone: false,
-      criteriaSha256: evaluation.criteriaSha256,
+      criteriaSha256: evidence.criteriaSha256,
+      ...(progress.ancestors.length
+        ? { ancestors: progress.ancestors, deliveredAncestors: progress.deliveredAncestors }
+        : {}),
+    },
+  };
+}
+
+function isDatedMutation(mutation: OrgTaskMutation): mutation is Extract<OrgTaskMutation, { type: 'evidence' | 'reopen' | 'cancel' }> {
+  return mutation.type === 'evidence' || mutation.type === 'reopen' || mutation.type === 'cancel';
+}
+
+function cancellationLines(doc: OrgTasksDocument, task: OrgTaskStructure, reason: string, recordedAt: string) {
+  return [
+    makeLine(`${'*'.repeat(task.level + 1)} ${ORG_TASK_CANCELLATION}`, doc.eol),
+    makeLine(`Recorded at: ${recordedAt}`, doc.eol),
+    ...textToLines(reason, doc.eol),
+  ];
+}
+
+function applyCancel(
+  doc: OrgTasksDocument,
+  mutation: Extract<OrgTaskMutation, { type: 'cancel' }>
+): { nextLines: OrgLine[]; summary: string; changed: boolean; details: Record<string, unknown> } {
+  const reason = mutation.reason?.trim() ?? '';
+  if (!reason) {
+    throw new OrgTaskEditError(
+      'Cancellation requires a non-empty reason.',
+      'missing_cancellation_reason'
+    );
+  }
+
+  const target = findTask(doc, mutation.taskId);
+  const beforeExecution = evaluateOrgTaskExecution(doc);
+  const node = beforeExecution.byId.get(target.task.id);
+  if (!node || node.role !== 'leaf') {
+    throw new OrgTaskEditError(
+      `Task '${target.task.id}' is a parent task and cannot be cancelled directly; cancel its open leaf tasks instead.`,
+      'parent_task_not_cancellable'
+    );
+  }
+  if (target.task.state === 'DONE') {
+    throw new OrgTaskEditError(
+      'Reopen a DONE task before cancelling it.',
+      'task_done'
+    );
+  }
+  if (target.task.state === 'CANCELLED' || target.task.cancellation !== undefined) {
+    throw new OrgTaskEditError(
+      `Task '${target.task.id}' is already CANCELLED and cannot be cancelled again.`,
+      'already_cancelled'
+    );
+  }
+
+  const recordedAt = validateIsoTimestamp(mutation.recordedAt ?? new Date().toISOString());
+  const linesWithCancelled = [...doc.lines];
+  linesWithCancelled[target.headingLine] = setTaskHeadingState(
+    linesWithCancelled[target.headingLine],
+    'CANCELLED',
+    doc.eol
+  );
+  const trailingBlank = trailingBlankLinesCount(
+    linesWithCancelled,
+    target.startLine,
+    target.endLine
+  );
+  const insertAt = target.endLine - trailingBlank;
+  const nextLines = replaceLineSpan(
+    linesWithCancelled,
+    insertAt,
+    insertAt,
+    cancellationLines(doc, target, reason, recordedAt)
+  );
+
+  const afterExecution = evaluateOrgTaskExecution(
+    parseOrgTasksDocument(serializeDocument(nextLines, { ...doc, wasEmpty: false }), doc.sourcePath)
+  );
+  const ancestorProgress = deriveAncestorProgress(afterExecution, node.ancestorIds);
+  const impactedIds = new Set([target.task.id, ...node.ancestorIds]);
+  const ancestorSet = new Set(node.ancestorIds);
+  const affectedDownstream = afterExecution.nodes.flatMap((afterNode) => {
+    if (
+      afterNode.taskId === target.task.id ||
+      ancestorSet.has(afterNode.taskId) ||
+      afterNode.state === 'CANCELLED' ||
+      afterNode.delivery.cancelled ||
+      afterNode.delivery.delivered
+    ) {
+      return [];
+    }
+    const beforeNode = beforeExecution.byId.get(afterNode.taskId);
+    const blockedByImpacted = afterNode.entry.blockedBy.some((b) =>
+      impactedIds.has(b.dependencyId)
+    );
+    const beforeBlockerKeys = new Set(
+      beforeNode?.entry.blockedBy.map((b) =>
+        JSON.stringify([b.sourceTaskId, b.dependencyId, b.reason])
+      ) ?? []
+    );
+    const newlyBlocked = Boolean(beforeNode?.entry.ready && !afterNode.entry.ready);
+    const lostDelivery = Boolean(beforeNode?.delivery.delivered && !afterNode.delivery.delivered);
+    const gainedBlocker = afterNode.entry.blockedBy.some(
+      (b) => !beforeBlockerKeys.has(JSON.stringify([b.sourceTaskId, b.dependencyId, b.reason]))
+    );
+    if (!blockedByImpacted && !newlyBlocked && !lostDelivery && !gainedBlocker) return [];
+    return [
+      {
+        orgId: afterNode.taskId,
+        position: afterNode.position,
+        role: afterNode.role,
+        entryReady: afterNode.entry.ready,
+        delivered: afterNode.delivery.delivered,
+      },
+    ];
+  });
+  const dependentTaskIds = affectedDownstream.map((entry) => entry.orgId);
+
+  return {
+    nextLines,
+    changed: true,
+    summary: `Cancelled task '${target.task.id}'${dependentTaskIds.length ? ` (downstream dependents: ${dependentTaskIds.join(', ')})` : ''}`,
+    details: {
+      taskId: target.task.id,
+      state: 'CANCELLED',
+      recordedAt,
+      reason,
+      dependentTaskIds,
+      ...(affectedDownstream.length ? { affectedDownstream } : {}),
+      ...(ancestorProgress.ancestors.length
+        ? {
+            ancestors: ancestorProgress.ancestors,
+            deliveredAncestors: ancestorProgress.deliveredAncestors,
+          }
+        : {}),
     },
   };
 }
@@ -1555,26 +1762,38 @@ function applyReopen(
   mutation: ReopenOrgTaskMutation
 ): { nextLines: OrgLine[]; summary: string; changed: boolean; details: Record<string, unknown> } {
   const target = findTask(doc, mutation.taskId);
+  const beforeExecution = evaluateOrgTaskExecution(doc);
+  const node = beforeExecution.byId.get(target.task.id);
+  if (!node || node.role !== 'leaf') {
+    throw new OrgTaskEditError(
+      `Task '${target.task.id}' is a parent task and cannot be reopened directly; reopen one of its DONE leaf tasks instead.`,
+      'parent_task_not_reopenable'
+    );
+  }
   if (target.task.state !== 'DONE') {
     throw new OrgTaskEditError(
       `Task '${target.task.id}' is currently ${target.task.state} and cannot be reopened.`,
       'task_not_done'
     );
   }
+  if (mutation.continue) {
+    throwIfEntryBlocked(beforeExecution, node);
+  }
 
   const recordedAt = validateIsoTimestamp(mutation.recordedAt ?? new Date().toISOString());
   const reasonBody = mutation.reason?.trim() || 'Reopened for rework';
   const summary = deriveEvidenceSummary(reasonBody);
-  const criteriaSha256 = computeCriteriaSha256(target.task.criteria);
+  const criteriaSha256 = node.delivery.evidence?.criteriaSha256 ?? null;
+  const nextState: OrgTaskState = mutation.continue ? 'DOING' : 'TODO';
 
-  const linesWithTodo = [...doc.lines];
-  linesWithTodo[target.headingLine] = setTaskHeadingState(
-    linesWithTodo[target.headingLine],
-    'TODO',
+  const linesWithNextState = [...doc.lines];
+  linesWithNextState[target.headingLine] = setTaskHeadingState(
+    linesWithNextState[target.headingLine],
+    nextState,
     doc.eol
   );
 
-  const nextLines = appendEvidenceLinesToTask(linesWithTodo, target, {
+  const nextLines = appendEvidenceLinesToTask(linesWithNextState, target, {
     result: 'reopened',
     recordedAt,
     summary,
@@ -1583,34 +1802,189 @@ function applyReopen(
     eol: doc.eol,
   });
 
-  const dependentTaskIds = doc.tasks
-    .filter((entry) => entry.task.dependencies.includes(target.task.id))
-    .map((entry) => entry.task.id);
+  const afterExecution = evaluateOrgTaskExecution(
+    parseOrgTasksDocument(serializeDocument(nextLines, { ...doc, wasEmpty: false }), doc.sourcePath)
+  );
+  const ancestorProgress = deriveAncestorProgress(afterExecution, node.ancestorIds);
+  const invalidatedAncestors = ancestorProgress.ancestors
+    .filter(
+      (entry) =>
+        beforeExecution.byId.get(entry.orgId)?.delivery.delivered === true && !entry.delivered
+    )
+    .map((entry) => entry.orgId);
+
+  const ancestorSet = new Set(node.ancestorIds);
+  const affectedDownstream = afterExecution.nodes.flatMap((afterNode) => {
+    if (afterNode.taskId === target.task.id || ancestorSet.has(afterNode.taskId)) return [];
+    const beforeNode = beforeExecution.byId.get(afterNode.taskId);
+    if (!beforeNode) return [];
+    const beforeBlockerKeys = new Set(
+      beforeNode.entry.blockedBy.map((b) => JSON.stringify([b.sourceTaskId, b.dependencyId, b.reason]))
+    );
+    const newlyBlocked = beforeNode.entry.ready && !afterNode.entry.ready;
+    const lostDelivery = beforeNode.delivery.delivered && !afterNode.delivery.delivered;
+    const gainedBlocker = afterNode.entry.blockedBy.some(
+      (b) => !beforeBlockerKeys.has(JSON.stringify([b.sourceTaskId, b.dependencyId, b.reason]))
+    );
+    if (!newlyBlocked && !lostDelivery && !gainedBlocker) return [];
+    return [
+      {
+        orgId: afterNode.taskId,
+        position: afterNode.position,
+        role: afterNode.role,
+        entryReady: afterNode.entry.ready,
+        delivered: afterNode.delivery.delivered,
+      },
+    ];
+  });
+  const dependentTaskIds = affectedDownstream.map((entry) => entry.orgId);
 
   return {
     nextLines,
     changed: true,
-    summary: `Reopened task '${target.task.id}' to TODO${dependentTaskIds.length ? ` (downstream dependents: ${dependentTaskIds.join(', ')})` : ''}`,
+    summary: `Reopened task '${target.task.id}' to ${nextState}${dependentTaskIds.length ? ` (downstream dependents: ${dependentTaskIds.join(', ')})` : ''}`,
     details: {
       taskId: target.task.id,
-      state: 'TODO',
+      state: nextState,
+      ...(mutation.continue ? { continue: true, guidance: TASK_START_GUIDANCE } : {}),
       criteriaSha256,
       recordedAt,
       reason: reasonBody,
       dependentTaskIds,
+      ...(affectedDownstream.length ? { affectedDownstream } : {}),
+      ...(ancestorProgress.ancestors.length
+        ? {
+            ancestors: ancestorProgress.ancestors,
+            deliveredAncestors: ancestorProgress.deliveredAncestors,
+            invalidatedAncestors,
+          }
+        : {}),
     },
   };
 }
 
-export function planOrgTaskMutation(
+function previewOrgId(seed: string, index: number): string {
+  const hex = createHash('sha256').update(`${seed}:${index}`).digest('hex').slice(0, 32);
+  const variant = ((Number.parseInt(hex[16], 16) & 3) | 8).toString(16);
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20)}`;
+}
+
+const NATIVE_STATE_DIRECTIVE = '#+TODO: TODO DOING | DONE CANCELLED';
+
+function applyCreate(doc: OrgTasksDocument, mutation: CreateOrgTaskMutation, seed: string) {
+  validateSingleLineTitle(mutation.title);
+  const placement = checkOrgTaskPosition(doc, mutation.id);
+  if (!placement.valid) throw new OrgTaskEditError(placement.message, placement.code);
+  const id = previewOrgId(seed, 0);
+  const task = buildTaskLines(placement.level, doc.eol, {
+    id,
+    title: mutation.title,
+    description: mutation.description,
+    criteria: mutation.criteria,
+    dependsOn: mutation.dependsOn,
+  });
+  let nextLines = replaceLineSpan(doc.lines, placement.insertAt, placement.insertAt, task);
+  if (doc.lines.every(({ text }) => !text.trim())) {
+    nextLines = [
+      makeLine('#+TITLE: Tasks', doc.eol),
+      makeLine('#+STARTUP: num', doc.eol),
+      makeLine(`#+${ORG_TASK_MODEL_DIRECTIVE}: ${ORG_TASK_MODEL_LEAF_V1}`, doc.eol),
+      makeLine(NATIVE_STATE_DIRECTIVE, doc.eol),
+      makeLine('', doc.eol),
+      ...task,
+    ];
+  } else if (!doc.lines.slice(0, doc.firstHeadingLine).some(({ text }) => text.trim().toUpperCase() === NATIVE_STATE_DIRECTIVE)) {
+    nextLines.splice(doc.firstHeadingLine, 0, makeLine(NATIVE_STATE_DIRECTIVE, doc.eol));
+  }
+  return { nextLines, summary: `Created task at '${placement.position}'`, details: { position: placement.position, orgId: id } };
+}
+
+function resolveMutationSelectors(doc: OrgTasksDocument, mutation: OrgTaskMutation) {
+  const index = indexOrgTasks(doc.tasks.map(({ task }) => task));
+  let usesPosition = false;
+  const resolve = (selector: string) => {
+    usesPosition ||= !selector.startsWith('id:');
+    const task = index.resolve(selector);
+    if (!task) throw new OrgTaskEditError(`Task '${selector}' not found in ${doc.sourcePath}.`, 'task_not_found');
+    return task.id;
+  };
+  const list = (selectors: string[] | undefined) => selectors?.map(resolve);
+  let resolved: OrgTaskMutation;
+  switch (mutation.type) {
+    case 'start-next':
+      resolved = mutation;
+      break;
+    case 'create':
+      resolved = { ...mutation, dependsOn: list(mutation.dependsOn) };
+      break;
+    case 'reorder':
+      resolved = { ...mutation, taskIds: mutation.taskIds.map(resolve) };
+      break;
+    case 'move':
+      resolved = { ...mutation, taskId: resolve(mutation.taskId), before: mutation.before && resolve(mutation.before), after: mutation.after && resolve(mutation.after) };
+      break;
+    case 'edit':
+      resolved = { ...mutation, taskId: resolve(mutation.taskId), dependsOn: list(mutation.dependsOn) };
+      break;
+    case 'split': {
+      const partLabels = new Set(mutation.parts.map((part) => part.id));
+      resolved = {
+        ...mutation,
+        taskId: resolve(mutation.taskId),
+        parts: mutation.parts.map((part) => ({
+          ...part,
+          dependsOn: part.dependsOn?.map((dep) => (partLabels.has(dep) ? dep : resolve(dep))),
+        })),
+        redirects: mutation.redirects?.map((entry) => ({ ...entry, taskId: resolve(entry.taskId) })),
+      };
+      break;
+    }
+    default:
+      resolved = { ...mutation, taskId: resolve(mutation.taskId) };
+  }
+  return { resolved, usesPosition };
+}
+
+function planOrgTaskMutationInternal(
   content: string,
   sourcePath: string,
-  mutation: OrgTaskMutation
-): OrgTaskMutationPlan {
-  const normalized = normalizeMutation(mutation);
+  mutation: OrgTaskMutation,
+  commit?: { previewHash?: string }
+): { plan: OrgTaskMutationPlan; nextDoc: OrgTasksDocument; nextGraph?: OrgTaskExecutionGraph } {
+  const generatedTimestamp = isDatedMutation(mutation) && mutation.recordedAt === undefined;
+  const previewTimestamp = generatedTimestamp ? commit?.previewHash?.split('@')[1] : undefined;
+  const input = previewTimestamp !== undefined && isDatedMutation(mutation)
+    ? { ...mutation, recordedAt: previewTimestamp }
+    : mutation;
+  const request = normalizeMutation(input);
   const snapshotHash = computeSnapshotHash(content);
-  const previewHash = computePreviewHash(snapshotHash, normalized);
-  const doc = parseOrgTasksDocument(content, sourcePath);
+  const timestamp = generatedTimestamp && isDatedMutation(request)
+    ? `@${request.recordedAt}`
+    : '';
+  const doc =
+    request.type === 'create'
+      ? parseOrgTasksDocumentOrEmpty(content, sourcePath)
+      : parseOrgTasksDocument(content, sourcePath);
+  const seed = request.type === 'create' || request.type === 'split'
+    ? commit?.previewHash?.match(/^[a-f0-9]{64}@([a-f0-9]{32})$/)?.[1] ?? randomBytes(16).toString('hex')
+    : undefined;
+  const previewHash = seed === undefined
+    ? computePreviewHash(snapshotHash, request) + timestamp
+    : `${createHash('sha256').update(computePreviewHash(snapshotHash, request)).update(seed).digest('hex')}@${seed}`;
+  if (commit?.previewHash !== undefined && previewHash !== commit.previewHash) {
+    throw new OrgTaskEditError(
+      `Preview hash mismatch for ${sourcePath}: the file or mutation parameters changed since preview.`,
+      'preview_hash_mismatch',
+      { fix: 'Re-run with --preview to inspect the current diff and obtain a fresh previewHash.' }
+    );
+  }
+  const { resolved: normalized, usesPosition } = resolveMutationSelectors(doc, request);
+  if (usesPosition && commit && commit.previewHash === undefined) {
+    throw new OrgTaskEditError(
+      'Writing by task position requires --preview and a matching --preview-hash. Use id:<org-id> for a stable selector.',
+      'position_preview_required'
+    );
+  }
 
   let applied: {
     nextLines: OrgLine[];
@@ -1620,7 +1994,7 @@ export function planOrgTaskMutation(
   };
   switch (normalized.type) {
     case 'create':
-      applied = applyCreate(doc, normalized);
+      applied = applyCreate(doc, normalized, seed!);
       break;
     case 'edit':
       applied = applyEdit(doc, normalized);
@@ -1635,40 +2009,84 @@ export function planOrgTaskMutation(
       applied = applyMove(doc, normalized);
       break;
     case 'split':
-      applied = applySplit(doc, normalized);
+      if (commit && commit.previewHash === undefined) {
+        throw new OrgTaskEditError('Splitting a task requires --preview and a matching --preview-hash.', 'split_preview_required');
+      }
+      applied = applySplit(doc, normalized, seed!);
       break;
     case 'evidence':
       applied = applyEvidence(doc, normalized);
       break;
+    case 'start':
+    case 'start-next':
+      applied = normalized.type === 'start' ? applyStart(doc, normalized.taskId) : applyStartNext(doc);
+      if (!commit && applied.details.guidance) {
+        const { guidance: _guidance, ...details } = applied.details;
+        applied = { ...applied, details };
+      }
+      break;
     case 'done':
       applied = applyDone(doc, normalized);
       break;
+    case 'cancel':
+      applied = applyCancel(doc, normalized);
+      break;
     case 'reopen':
       applied = applyReopen(doc, normalized);
+      if (!commit && applied.details.guidance) {
+        const { guidance: _guidance, ...details } = applied.details;
+        applied = { ...applied, details };
+      }
       break;
   }
 
-  const changed = applied.changed ?? true;
-  const nextContent = changed
-    ? serializeDocument(applied.nextLines, {
-        hasBom: doc.hasBom,
-        eol: doc.eol,
-        trailingNewline: doc.trailingNewline,
-        wasEmpty: content.replace(/^\uFEFF/, '') === '',
-      })
-    : content;
-  validateDependencyOrder(nextContent, sourcePath);
+  const candidateContent =
+    (applied.changed ?? true)
+      ? serializeDocument(applied.nextLines, {
+          hasBom: doc.hasBom,
+          eol: doc.eol,
+          trailingNewline: doc.trailingNewline,
+          wasEmpty: content.replace(/^\uFEFF/, '') === '',
+        })
+      : content;
+  const changed = (applied.changed ?? true) && candidateContent !== content;
+  const nextContent = changed ? candidateContent : content;
+  const { nextDoc, nextGraph } = validateCandidateSnapshot(doc, nextContent, sourcePath, normalized.type);
+  const previousPositions = new Map(doc.tasks.map(({ task }) => [task.id, task.position]));
+  const positionChanges =
+    normalized.type === 'move' ||
+    normalized.type === 'reorder' ||
+    normalized.type === 'remove' ||
+    normalized.type === 'split'
+      ? nextDoc.tasks.flatMap(({ task }) => {
+          const from = previousPositions.get(task.id);
+          return from === task.position ? [] : [{ orgId: task.id, from: from ?? null, to: task.position }];
+        })
+      : undefined;
 
   return {
-    operation: normalized.type,
-    snapshotHash,
-    previewHash,
-    nextContent,
-    summary: applied.summary,
-    preview: changed ? buildDiffPreview(content, nextContent) : '',
-    changed,
-    details: applied.details,
+    plan: {
+      operation: normalized.type,
+      snapshotHash,
+      previewHash,
+      nextContent,
+      summary: applied.summary,
+      preview: changed ? buildDiffPreview(content, nextContent) : '',
+      changed,
+      details: { ...applied.details, ...(positionChanges === undefined ? {} : { positionChanges }) },
+    },
+    nextDoc,
+    ...(nextGraph ? { nextGraph } : {}),
   };
+}
+
+export function planOrgTaskMutation(
+  content: string,
+  sourcePath: string,
+  mutation: OrgTaskMutation,
+  commit?: { previewHash?: string }
+): OrgTaskMutationPlan {
+  return planOrgTaskMutationInternal(content, sourcePath, mutation, commit).plan;
 }
 
 function makeOrgTaskLockError(kind: FileLockErrorKind, info: FileLockErrorInfo): OrgTaskEditError {
@@ -1696,14 +2114,103 @@ function makeOrgTaskLockError(kind: FileLockErrorKind, info: FileLockErrorInfo):
   );
 }
 
-export async function applyOrgTaskMutation(
+const TRANSIENT_RENAME_DELAYS_MS = [15, 30, 60, 120] as const;
+
+async function stageOrgTaskSourceFile(
+  sourcePath: string,
+  nextContent: string
+): Promise<StagedOrgTaskSourceFile> {
+  const dirPath = path.dirname(sourcePath);
+  await FileSystemUtils.createDirectory(dirPath);
+
+  let preservedMode: number | undefined;
+  try {
+    preservedMode = (await fs.stat(sourcePath)).mode & 0o777;
+  } catch {
+    preservedMode = undefined;
+  }
+
+  const tempPath = path.join(
+    dirPath,
+    `.${path.basename(sourcePath)}.${process.pid}.${Date.now()}.${randomUUID()}.tmp`
+  );
+  const openMode = preservedMode ?? 0o666;
+  const cleanup = async () => {
+    await fs.rm(tempPath, { force: true }).catch(() => undefined);
+  };
+
+  try {
+    const handle = await fs.open(tempPath, 'wx', openMode);
+    try {
+      await handle.writeFile(Buffer.from(nextContent, 'utf-8'));
+      if (preservedMode !== undefined) {
+        await handle.chmod(preservedMode).catch(() => undefined);
+      }
+      try {
+        await handle.sync();
+      } catch (error) {
+        if (
+          !isNodeErrorCode(error, 'EINVAL') &&
+          !isNodeErrorCode(error, 'ENOTSUP') &&
+          !isNodeErrorCode(error, 'ENOSYS')
+        ) {
+          throw error;
+        }
+      }
+    } finally {
+      await handle.close().catch(() => undefined);
+    }
+  } catch (error) {
+    await cleanup();
+    throw error;
+  }
+
+  return {
+    sourcePath,
+    tempPath,
+    content: nextContent,
+    cleanup,
+    publish: async () => {
+      let attempt = 0;
+      try {
+        while (true) {
+          try {
+            await fs.rename(tempPath, sourcePath);
+            return;
+          } catch (error) {
+            const retryable =
+              isNodeErrorCode(error, 'EPERM') ||
+              isNodeErrorCode(error, 'EACCES') ||
+              isNodeErrorCode(error, 'EBUSY');
+            if (!retryable || attempt >= TRANSIENT_RENAME_DELAYS_MS.length) {
+              throw error;
+            }
+            await new Promise((resolve) =>
+              setTimeout(resolve, TRANSIENT_RENAME_DELAYS_MS[attempt])
+            );
+            attempt++;
+          }
+        }
+      } catch (error) {
+        await cleanup();
+        throw error;
+      }
+    },
+  };
+}
+
+async function commitOrgTaskMutation(
   sourcePath: string,
   mutation: OrgTaskMutation,
   options: ApplyOrgTaskMutationOptions = {}
 ): Promise<OrgTaskMutationResult> {
-  const lockPath = path.join(path.dirname(sourcePath), '.tasks.org.lock');
+  const graphPaths = resolveOrgTaskGraphPaths(
+    options.changeDir ?? path.dirname(sourcePath),
+    sourcePath
+  );
+
   const lock = await acquireFileLock({
-    lockPath,
+    lockPath: graphPaths.lockPath,
     timeoutMs: options.lockTimeoutMs,
     errorFor: makeOrgTaskLockError,
   });
@@ -1711,28 +2218,109 @@ export async function applyOrgTaskMutation(
   try {
     let currentContent: string;
     try {
-      currentContent = await fs.readFile(sourcePath, 'utf-8');
+      currentContent = await fs.readFile(graphPaths.sourcePath, 'utf-8');
     } catch (error) {
-      if (mutation.type === 'create' && (error as NodeJS.ErrnoException).code === 'ENOENT') {
+      if (mutation.type === 'create' && isNodeErrorCode(error, 'ENOENT')) {
         currentContent = '';
       } else {
         throw error;
       }
     }
-    const plan = planOrgTaskMutation(currentContent, sourcePath, mutation);
-    if (options.previewHash !== undefined && plan.previewHash !== options.previewHash) {
-      throw new OrgTaskEditError(
-        `Preview hash mismatch for ${sourcePath}: the file or mutation parameters changed since preview.`,
-        'preview_hash_mismatch',
-        { fix: 'Re-run with --preview to inspect the current diff and obtain a fresh previewHash.' }
-      );
+
+    const { plan, nextDoc, nextGraph } = planOrgTaskMutationInternal(
+      currentContent,
+      graphPaths.sourcePath,
+      mutation,
+      options
+    );
+    if (!plan.changed) {
+      return { ...plan, applied: false };
     }
 
-    if (plan.changed) {
-      await writeFileAtomically(sourcePath, plan.nextContent, { mode: 'preserve' });
+    await cleanupOrphanedOrgTaskTempFiles([graphPaths.sourcePath, graphPaths.graphPath]);
+
+    const nextSourceSha256 = computeOrgTaskSourceSha256(Buffer.from(plan.nextContent, 'utf-8'));
+    const persistedGraph = buildPersistedOrgTaskGraph(nextDoc, {
+      sourcePath: graphPaths.sourceRelativePath,
+      sourceSha256: nextSourceSha256,
+      execution: nextGraph,
+    });
+    const hooks = options.commitHooks;
+
+    const stagedSource = await (hooks?.stageSource ?? stageOrgTaskSourceFile)(
+      graphPaths.sourcePath,
+      plan.nextContent
+    );
+    let stagedGraph: StagedOrgTaskGraph;
+    try {
+      stagedGraph = await (hooks?.stageGraph ?? stageOrgTaskGraph)(
+        graphPaths.graphPath,
+        persistedGraph
+      );
+    } catch (error) {
+      await stagedSource.cleanup();
+      throw error;
     }
-    return { ...plan, applied: plan.changed };
+
+    try {
+      if (hooks?.publishSource) {
+        await hooks.publishSource(stagedSource);
+      } else {
+        await stagedSource.publish();
+      }
+    } catch (error) {
+      await Promise.all([stagedSource.cleanup(), stagedGraph.cleanup()]);
+      throw error;
+    }
+
+    // Source is now formally committed: any subsequent graph publish failure
+    // must report committed + repair_needed instead of rejecting as uncommitted.
+    try {
+      if (hooks?.publishGraph) {
+        await hooks.publishGraph(stagedGraph);
+      } else {
+        await stagedGraph.publish();
+      }
+    } catch (error) {
+      await stagedGraph.cleanup();
+      const detail = error instanceof Error ? error.message : String(error);
+      return {
+        ...plan,
+        applied: true,
+        graph: {
+          path: graphPaths.graphPath,
+          sourcePath: graphPaths.sourceRelativePath,
+          sourceSha256: nextSourceSha256,
+          status: 'repair_needed',
+          persisted: false,
+          warning: {
+            code: 'graph_repair_needed',
+            message: `Committed ${graphPaths.sourcePath}, but failed to publish ${graphPaths.graphPath}: ${detail}. Do not replay this task mutation; the next read will rebuild the graph from source.`,
+          },
+        },
+      };
+    }
+
+    return {
+      ...plan,
+      applied: true,
+      graph: {
+        path: graphPaths.graphPath,
+        sourcePath: graphPaths.sourceRelativePath,
+        sourceSha256: nextSourceSha256,
+        status: 'refreshed',
+        persisted: true,
+      },
+    };
   } finally {
-    await releaseFileLock(lock, lockPath);
+    await releaseFileLock(lock, graphPaths.lockPath);
   }
+}
+
+export async function applyOrgTaskMutation(
+  sourcePath: string,
+  mutation: OrgTaskMutation,
+  options: ApplyOrgTaskMutationOptions = {}
+): Promise<OrgTaskMutationResult> {
+  return commitOrgTaskMutation(sourcePath, mutation, options);
 }

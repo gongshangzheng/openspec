@@ -1,0 +1,20 @@
+#+TITLE: Spec Delta: pi-host-adapter
+
+* MODIFIED Requirements
+** Requirement: Register zero-dependency portable Pi tools with direct CLI execution
+生成的 ~.pi/extensions/openspec.ts~ SHALL 不导入外部 Pi 运行期包且不硬编码本地检出路径，通过 ~OPENSPEC_BIN~ 与可选 ~OPENSPEC_CLI_ARGS~ 直接注册任务、校验、Worktree、提案工作区与编排工具（~openspec_task_orchestrate~、~orchestrate_plan~、~orchestrate_dispatch~、~orchestrate_board~），并挂载 ~/worktree~、~/orchestrate~ 命令与内部 Pi 编排执行钩子，无需触发 ~ctx.ui.confirm~。
+
+*** Scenario: Portable tool, command, and archive-reminder hook registration without external imports
+- *WHEN* 在独立测试上下文或 Pi 宿主中加载生成的 ~.pi/extensions/openspec.ts~
+- *THEN* 扩展使用纯 JSON Schema 参数对象注册既有的任务、校验、Worktree 工具以及 ~openspec_task_orchestrate~、~orchestrate_plan~、~orchestrate_dispatch~、~orchestrate_board~
+- *AND* 当 ~pi.registerCommand~ 与 ~pi.on~ 可用时注册 ~/worktree~、~/orchestrate~ 命令与归档收尾钩子及 Pi 内部子会话/进程编排桥接
+- *AND* 模块仅依赖 Node.js 内置模块，不包含开发机本地仓库路径，也不调用 ~ctx.ui.confirm~
+
+*** Scenario: Direct task mutation execution supports optional preview and stale previewHash check
+- *WHEN* 调用 ~openspec_task_mutate~ 或 ~openspec_task_orchestrate~ 执行任务变更或编排修正
+- *THEN* 工具直接调用 ~openspec task <op> ... --json~，不触发 ~ctx.ui.confirm~ 或其他人工确认交互
+- *AND* 传入 ~preview: true~ 时透传 ~--preview~ 返回差异与哈希而不写入磁盘；传入过期的 ~previewHash~ 时由 CLI 拒绝并返回 ~preview_hash_mismatch~ 错误码
+
+*** Scenario: Structured CLI errors and store scoping propagate without fallback
+- *WHEN* 调用任务工具、编排工具或 ~openspec_validate~ 时指定了 ~--store~、无效参数或发生 CLI 锁定/校验失败
+- *THEN* 扩展将 ~--store~ 与目标工作目录（经 ~path.resolve()~ 跨平台解析）精确透传至 CLI，并将 CLI 返回的原始 ~code~、~message~ 与 ~fix~ 诊断信息作为异常抛出，不做静默吞错或默认回退

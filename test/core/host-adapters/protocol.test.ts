@@ -35,15 +35,19 @@ describe('host-adapters shared preview/approval CLI protocol', () => {
     tasksPath = path.join(changeDir, 'tasks.org');
     initialTasks = [
       '#+TITLE: Tasks',
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
       '',
-      '* Implementation',
+      '* TODO Implementation',
+      ':PROPERTIES:',
+      ':ID: impl',
+      ':END:',
       '** TODO Existing task',
       ':PROPERTIES:',
-      ':TASK_ID: 1.1',
+      ':ID: existing-task',
       ':END:',
-      '*** 描述',
       'Initial task.',
-      '*** 验收标准',
+      '*** Acceptance Criteria',
       'Initial criteria.',
       '',
     ].join('\n');
@@ -57,11 +61,10 @@ describe('host-adapters shared preview/approval CLI protocol', () => {
   it('previews structural mutations without touching disk and rejects missing or cancelled approval', async () => {
     const mutation = {
       type: 'create' as const,
-      id: '1.2',
+      id: '2',
       title: 'Second task',
       description: 'Add second task via protocol.',
       criteria: 'Protocol test passes.',
-      group: 'Implementation',
     };
 
     const preview = await previewOrgTaskMutation({
@@ -140,11 +143,10 @@ describe('host-adapters shared preview/approval CLI protocol', () => {
   it('rejects stale previewHash with preview_hash_mismatch and applies cleanly with fresh approved preview', async () => {
     const mutation = {
       type: 'create' as const,
-      id: '1.2',
+      id: '2',
       title: 'Second task',
       description: 'Add second task.',
       criteria: 'Tests pass.',
-      group: 'Implementation',
     };
 
     const stalePreview = await previewOrgTaskMutation({
@@ -188,12 +190,11 @@ describe('host-adapters shared preview/approval CLI protocol', () => {
       expect(applied.previewHash).toBe(freshPreview.previewHash);
     }
     const updatedDisk = await fs.readFile(tasksPath, 'utf-8');
-    expect(updatedDisk).toContain(':TASK_ID: 1.2');
-    expect(updatedDisk).toContain('** TODO Second task');
+    expect(updatedDisk).toContain('* TODO Second task');
   });
 
   it('propagates CLI validation and file-lock error codes without silent fallback', async () => {
-    // Real CLI validation failure (duplicate task ID) preserves structured CLI code.
+    // Real CLI validation failure (duplicate position) preserves structured CLI code.
     const duplicatePreview = await previewOrgTaskMutation({
       cwd,
       change: 'proto-change',
@@ -202,12 +203,11 @@ describe('host-adapters shared preview/approval CLI protocol', () => {
         id: '1.1',
         title: 'Duplicate',
         criteria: 'Fails.',
-        group: 'Implementation',
       },
     }).catch((error: unknown) => error);
 
     expect(duplicatePreview).toBeInstanceOf(HostAdapterProtocolError);
-    expect((duplicatePreview as HostAdapterProtocolError).code).toBe('duplicate_task_id');
+    expect((duplicatePreview as HostAdapterProtocolError).code).toBe('position_occupied');
 
     // Lock failure from CLI executor propagates original file_locked code untouched.
     const lockedExecutor: HostAdapterCliExecutor = async () => ({
@@ -231,7 +231,7 @@ describe('host-adapters shared preview/approval CLI protocol', () => {
         change: 'proto-change',
         mutation: {
           type: 'create',
-          id: '1.2',
+          id: '2',
           title: 'Locked test',
           criteria: 'Checks lock.',
         },
@@ -253,10 +253,9 @@ describe('host-adapters shared preview/approval CLI protocol', () => {
       change: 'proto-change',
       mutation: {
         type: 'create',
-        id: '1.2',
+        id: '2',
         title: 'Cancelled interactive',
         criteria: 'Should not write.',
-        group: 'Implementation',
       },
       confirm: async (preview) => ({
         decision: 'cancelled',
@@ -283,10 +282,9 @@ describe('host-adapters shared preview/approval CLI protocol', () => {
         change: 'proto-change',
         mutation: {
           type: 'create',
-          id: '1.2',
+          id: '2',
           title: 'Aborted by guard',
           criteria: 'Should not write.',
-          group: 'Implementation',
         },
         confirm: async (preview) => ({
           decision: 'approved',
@@ -306,10 +304,9 @@ describe('host-adapters shared preview/approval CLI protocol', () => {
         change: 'proto-change',
         mutation: {
           type: 'create',
-          id: '1.2',
+          id: '2',
           title: 'Hash mismatch',
           criteria: 'Should fail.',
-          group: 'Implementation',
         },
         confirm: async () => ({
           decision: 'approved',
@@ -329,10 +326,9 @@ describe('host-adapters shared preview/approval CLI protocol', () => {
       change: 'proto-change',
       mutation: {
         type: 'create',
-        id: '1.2',
+        id: '2',
         title: 'First interactive task',
         criteria: 'First passes.',
-        group: 'Implementation',
       },
       confirm: async (preview) => {
         confirmCalls += 1;
@@ -349,10 +345,9 @@ describe('host-adapters shared preview/approval CLI protocol', () => {
       change: 'proto-change',
       mutation: {
         type: 'create',
-        id: '1.3',
+        id: '3',
         title: 'Second interactive task',
         criteria: 'Second passes.',
-        group: 'Implementation',
       },
       confirm: async (preview) => {
         confirmCalls += 1;
@@ -367,18 +362,17 @@ describe('host-adapters shared preview/approval CLI protocol', () => {
     expect(verifiedCount).toBe(2);
 
     const diskAfter = await fs.readFile(tasksPath, 'utf-8');
-    expect(diskAfter).toContain(':TASK_ID: 1.2');
-    expect(diskAfter).toContain(':TASK_ID: 1.3');
+    expect(diskAfter).toContain('* TODO First interactive task');
+    expect(diskAfter).toContain('* TODO Second interactive task');
   });
 
   it('executes structural mutations directly without confirmation via executeOrgTaskMutation while keeping stale previewHash checks', async () => {
     const mutation = {
       type: 'create' as const,
-      id: '1.2',
+      id: '2',
       title: 'Direct adapter task',
       description: 'Written without human confirmation.',
       criteria: 'Direct execution succeeds.',
-      group: 'Implementation',
     };
 
     const preview = await previewOrgTaskMutation({
@@ -412,7 +406,6 @@ describe('host-adapters shared preview/approval CLI protocol', () => {
     expect(applied.applied).toBe(true);
     expect(applied.changed).toBe(true);
     const updatedDisk = await fs.readFile(tasksPath, 'utf-8');
-    expect(updatedDisk).toContain(':TASK_ID: 1.2');
-    expect(updatedDisk).toContain('** TODO Direct adapter task');
+    expect(updatedDisk).toContain('* TODO Direct adapter task');
   });
 });

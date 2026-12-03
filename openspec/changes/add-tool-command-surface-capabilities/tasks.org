@@ -1,0 +1,338 @@
+#+TITLE: Tasks
+#+STARTUP: num
+#+OPENSPEC_TASK_MODEL: leaf-v1
+#+TODO: TODO DOING | DONE CANCELLED
+
+# 此清单从 tasks.md 迁移。旧勾选状态仅以 LEGACY_CHECKBOX 保留，不是验收证据。
+
+* TODO 0. Stacking Coordination
+:PROPERTIES:
+:ID: 88c4cd5a-d5b4-450f-87c0-f7bb0f94b5b1
+:END:
+
+** TODO Rebase this change on latest ~main~ before implementation
+:PROPERTIES:
+:ID: 0b1b757a-1194-47eb-b10e-1a230ff6c1f9
+:LEGACY_CHECKBOX: [ ]
+:END:
+*** Acceptance Criteria
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Rebase this change on latest ~main~ before implementation
+
+** TODO If ~simplify-skill-installation~ is merged first, preserve its profile/delivery model and apply this change as a capability-aware refinement
+:PROPERTIES:
+:ID: 57160628-bc0f-4d8e-87d8-8526365f918f
+:LEGACY_CHECKBOX: [ ]
+:END:
+*** Acceptance Criteria
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+If ~simplify-skill-installation~ is merged first, preserve its profile/delivery model and apply this change as a capability-aware refinement
+
+** TODO If this change merges first, ensure follow-up rebases do not reintroduce a blanket "commands = remove all skills" rule
+:PROPERTIES:
+:ID: 9bb559a3-fe44-4f18-94d8-d36573f4d507
+:LEGACY_CHECKBOX: [ ]
+:END:
+*** Acceptance Criteria
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+If this change merges first, ensure follow-up rebases do not reintroduce a blanket "commands = remove all skills" rule
+
+** TODO If ~add-global-install-scope~ is merged, verify combined scope × delivery × command-surface behavior remains deterministic
+:PROPERTIES:
+:ID: 906717d8-c708-4891-ab19-5794a44c5384
+:LEGACY_CHECKBOX: [ ]
+:END:
+*** Acceptance Criteria
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+If ~add-global-install-scope~ is merged, verify combined scope × delivery × command-surface behavior remains deterministic
+
+* TODO 1. Tool Command-Surface Capability Model
+:PROPERTIES:
+:ID: 501fbb08-0311-4f65-9397-1cc93cc27074
+:END:
+
+** TODO Extend tool metadata in ~src/core/config.ts~ with an optional command-surface capability field
+:PROPERTIES:
+:ID: 8b61465a-b373-41d6-ab3f-8479992cfac6
+:LEGACY_CHECKBOX: [ ]
+:END:
+*** Acceptance Criteria
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Extend tool metadata in ~src/core/config.ts~ with an optional command-surface capability field
+
+** TODO Define supported capability values: ~adapter~, ~skills-invocable~, ~none~
+:PROPERTIES:
+:ID: f00cadff-46c8-4a04-a018-f44adb0da91c
+:LEGACY_CHECKBOX: [ ]
+:END:
+*** Acceptance Criteria
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Define supported capability values: ~adapter~, ~skills-invocable~, ~none~
+
+** TODO Mark known skills-invocable tools such as ForgeCode, Kimi CLI, and Mistral Vibe as ~skills-invocable~
+:PROPERTIES:
+:ID: f5c1efd6-6cc2-4f02-a5e8-8bb0d075d9da
+:LEGACY_CHECKBOX: [ ]
+:END:
+*** Acceptance Criteria
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Mark known skills-invocable tools such as ForgeCode, Kimi CLI, and Mistral Vibe as ~skills-invocable~
+
+** TODO Add a shared capability resolver (explicit metadata override first, inferred fallback from adapter presence second)
+:PROPERTIES:
+:ID: 27d51058-e53c-42dd-9a55-3fc675d52010
+:LEGACY_CHECKBOX: [ ]
+:END:
+*** Acceptance Criteria
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Add a shared capability resolver (explicit metadata override first, inferred fallback from adapter presence second)
+
+** TODO Add focused unit tests for capability resolution (explicit override, inferred adapter, inferred none)
+:PROPERTIES:
+:ID: 79d06e35-d734-4066-9f93-701e5f16cd9b
+:LEGACY_CHECKBOX: [ ]
+:END:
+*** Acceptance Criteria
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Add focused unit tests for capability resolution (explicit override, inferred adapter, inferred none)
+
+* TODO 2. Init: Capability-Aware Delivery Planning
+:PROPERTIES:
+:ID: 02871e36-bfd9-4f54-8261-20d918349dd8
+:END:
+
+** TODO Refactor init generation logic to compute per-tool effective actions (generate/remove skills and commands) instead of using only global booleans
+:PROPERTIES:
+:ID: fa85d0bd-06c1-496c-9ab3-0736443c124a
+:LEGACY_CHECKBOX: [ ]
+:END:
+*** Acceptance Criteria
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Refactor init generation logic to compute per-tool effective actions (generate/remove skills and commands) instead of using only global booleans
+
+** TODO In ~delivery=commands~, keep/generate skills for ~skills-invocable~ tools and do not remove those managed skill directories
+:PROPERTIES:
+:ID: 8b04747a-f1f2-4e0d-bb9b-2358ad096679
+:LEGACY_CHECKBOX: [ ]
+:END:
+*** Acceptance Criteria
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+In ~delivery=commands~, keep/generate skills for ~skills-invocable~ tools and do not remove those managed skill directories
+
+** TODO In ~delivery=commands~, fail fast before writes when any selected tool resolves to ~none~
+:PROPERTIES:
+:ID: b553fec2-2797-4f9e-88de-ddd4a8f9635d
+:LEGACY_CHECKBOX: [ ]
+:END:
+*** Acceptance Criteria
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+In ~delivery=commands~, fail fast before writes when any selected tool resolves to ~none~
+
+** TODO Update init output to clearly report effective behavior for ~skills-invocable~ tools (skills used as command surface)
+:PROPERTIES:
+:ID: 82b7c7f4-2096-4d4d-a445-377ab6fcef06
+:LEGACY_CHECKBOX: [ ]
+:END:
+*** Acceptance Criteria
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Update init output to clearly report effective behavior for ~skills-invocable~ tools (skills used as command surface)
+
+** TODO Ensure init no longer reports "no adapter" for tools intentionally using ~skills-invocable~
+:PROPERTIES:
+:ID: 90755166-27a5-47d0-83ea-c559da3717cb
+:LEGACY_CHECKBOX: [ ]
+:END:
+*** Acceptance Criteria
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Ensure init no longer reports "no adapter" for tools intentionally using ~skills-invocable~
+
+** TODO Add/adjust init tests for ~delivery=commands~ + ~kimi~ (skills retained/generated, no adapter error), mixed tools (~claude,kimi~) with per-tool expected outputs, and deterministic failure path for unsupported command surface (~none~)
+:PROPERTIES:
+:ID: 34e638f3-a08e-41bf-b3c3-c52f72f1ad5e
+:LEGACY_CHECKBOX: [ ]
+:END:
+*** Acceptance Criteria
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Add/adjust init tests for ~delivery=commands~ + ~kimi~ (skills retained/generated, no adapter error), mixed tools (~claude,kimi~) with per-tool expected outputs, and deterministic failure path for unsupported command surface (~none~)
+
+* TODO 3. Update: Capability-Aware Sync and Drift Detection
+:PROPERTIES:
+:ID: e5b85699-17e8-4420-bc1b-0c002ae80742
+:END:
+
+** TODO Refactor update sync logic to apply delivery behavior per tool capability (not globally per run)
+:PROPERTIES:
+:ID: daca6dd7-d6f8-42da-8a17-b17f7dac61ce
+:LEGACY_CHECKBOX: [ ]
+:END:
+*** Acceptance Criteria
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Refactor update sync logic to apply delivery behavior per tool capability (not globally per run)
+
+** TODO In ~delivery=commands~, keep/generate managed skills for ~skills-invocable~ tools
+:PROPERTIES:
+:ID: e5c913e1-3dfb-4bcb-945e-88650b717ae4
+:LEGACY_CHECKBOX: [ ]
+:END:
+*** Acceptance Criteria
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+In ~delivery=commands~, keep/generate managed skills for ~skills-invocable~ tools
+
+** TODO In ~delivery=commands~, fail before partial updates when configured tools include a ~none~ command surface
+:PROPERTIES:
+:ID: 077cbced-06bc-4362-9e9b-3dafbc330977
+:LEGACY_CHECKBOX: [ ]
+:END:
+*** Acceptance Criteria
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+In ~delivery=commands~, fail before partial updates when configured tools include a ~none~ command surface
+
+** TODO Update profile/delivery drift detection to avoid perpetual drift for ~skills-invocable~ tools under commands delivery
+:PROPERTIES:
+:ID: 6f1a5aba-630b-40ff-86c1-218c383e6500
+:LEGACY_CHECKBOX: [ ]
+:END:
+*** Acceptance Criteria
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Update profile/delivery drift detection to avoid perpetual drift for ~skills-invocable~ tools under commands delivery
+
+** TODO Ensure configured-tool detection still includes ~skills-invocable~ tools under commands delivery when managed skills exist
+:PROPERTIES:
+:ID: 1a7c042d-de09-45fc-b532-4d77e3a96d51
+:LEGACY_CHECKBOX: [ ]
+:END:
+*** Acceptance Criteria
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Ensure configured-tool detection still includes ~skills-invocable~ tools under commands delivery when managed skills exist
+
+** TODO Update summary output so skills-invocable behavior is reported as expected behavior (not implicit skip/error)
+:PROPERTIES:
+:ID: c018d293-800d-4268-8de0-b58877189240
+:LEGACY_CHECKBOX: [ ]
+:END:
+*** Acceptance Criteria
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Update summary output so skills-invocable behavior is reported as expected behavior (not implicit skip/error)
+
+** TODO Add/adjust update tests for ~delivery=commands~ + configured Kimi CLI (skills retained/generated), idempotent second update (no false drift loop), mixed configured tools (~claude~ + ~kimi~), and deterministic preflight failure for unsupported command surface (~none~)
+:PROPERTIES:
+:ID: 105b96b3-86c3-457d-a3bb-5e99814e9402
+:LEGACY_CHECKBOX: [ ]
+:END:
+*** Acceptance Criteria
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Add/adjust update tests for ~delivery=commands~ + configured Kimi CLI (skills retained/generated), idempotent second update (no false drift loop), mixed configured tools (~claude~ + ~kimi~), and deterministic preflight failure for unsupported command surface (~none~)
+
+* TODO 4. UX and Error Messaging
+:PROPERTIES:
+:ID: 69931144-c18e-4db0-a6ea-df4de11314ea
+:END:
+
+** TODO Add interactive init compatibility note for ~delivery=commands~ when selected tools include ~skills-invocable~
+:PROPERTIES:
+:ID: b416ab3b-7442-4296-8dd0-eabdf35a53e9
+:LEGACY_CHECKBOX: [ ]
+:END:
+*** Acceptance Criteria
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Add interactive init compatibility note for ~delivery=commands~ when selected tools include ~skills-invocable~
+
+** TODO Add deterministic non-interactive error text with incompatible tool IDs and suggested alternatives (~both~ or ~skills~)
+:PROPERTIES:
+:ID: 3df8780c-c6ad-43f0-899a-d7fa308eb3ff
+:LEGACY_CHECKBOX: [ ]
+:END:
+*** Acceptance Criteria
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Add deterministic non-interactive error text with incompatible tool IDs and suggested alternatives (~both~ or ~skills~)
+
+** TODO Align init and update wording so capability-related behavior/messages are consistent
+:PROPERTIES:
+:ID: 7388ea03-cb15-41dd-a619-eb34d2eb70b9
+:LEGACY_CHECKBOX: [ ]
+:END:
+*** Acceptance Criteria
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Align init and update wording so capability-related behavior/messages are consistent
+
+* TODO 5. Documentation Updates
+:PROPERTIES:
+:ID: a469ff69-6846-437f-973e-51011b34bea0
+:END:
+
+** TODO Update ~docs/supported-tools.md~ to document command-surface semantics for skills-invocable tools and clarify delivery interactions
+:PROPERTIES:
+:ID: 633e0503-6393-4d6f-a4bc-0ea34fdeaa44
+:LEGACY_CHECKBOX: [ ]
+:END:
+*** Acceptance Criteria
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Update ~docs/supported-tools.md~ to document command-surface semantics for skills-invocable tools and clarify delivery interactions
+
+** TODO Update ~docs/cli.md~ delivery guidance to explain capability-aware behavior for ~delivery=commands~
+:PROPERTIES:
+:ID: db845de9-c0e4-4337-a0df-b55e533a2fae
+:LEGACY_CHECKBOX: [ ]
+:END:
+*** Acceptance Criteria
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Update ~docs/cli.md~ delivery guidance to explain capability-aware behavior for ~delivery=commands~
+
+** TODO Add a short troubleshooting note for "commands-only + unsupported tool" failures
+:PROPERTIES:
+:ID: 7b6bcb23-1b51-4b06-a565-02948795d915
+:LEGACY_CHECKBOX: [ ]
+:END:
+*** Acceptance Criteria
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Add a short troubleshooting note for "commands-only + unsupported tool" failures
+
+* TODO 6. Verification
+:PROPERTIES:
+:ID: 235cb657-e664-45b4-8cfe-263423d7a250
+:END:
+
+** TODO Run targeted tests: ~test/core/init.test.ts~ and ~test/core/update.test.ts~
+:PROPERTIES:
+:ID: 0eaf8140-7b89-4911-839d-bafe7a319223
+:LEGACY_CHECKBOX: [ ]
+:END:
+*** Acceptance Criteria
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Run targeted tests: ~test/core/init.test.ts~ and ~test/core/update.test.ts~
+
+** TODO Run any new capability/unit test files added in this change
+:PROPERTIES:
+:ID: 2cd3bfa0-9167-41e6-ae68-7e7f836b1eb8
+:LEGACY_CHECKBOX: [ ]
+:END:
+*** Acceptance Criteria
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Run any new capability/unit test files added in this change
+
+** TODO Run full test suite (~pnpm test~) and resolve regressions
+:PROPERTIES:
+:ID: 0685698b-7af2-46ca-ab3a-197f618ad264
+:LEGACY_CHECKBOX: [ ]
+:END:
+*** Acceptance Criteria
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Run full test suite (~pnpm test~) and resolve regressions
+
+** TODO Manual smoke check: ~openspec init --tools kimi~ with ~delivery=commands~
+:PROPERTIES:
+:ID: fb7afd4c-bbf8-4607-9d95-1a1f824d0020
+:LEGACY_CHECKBOX: [ ]
+:END:
+*** Acceptance Criteria
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Manual smoke check: ~openspec init --tools kimi~ with ~delivery=commands~
+
+** TODO Manual smoke check: mixed tools (~claude,kimi~) with ~delivery=commands~
+:PROPERTIES:
+:ID: 3659f993-a58a-42a7-93ca-6cd1bb270af9
+:LEGACY_CHECKBOX: [ ]
+:END:
+*** Acceptance Criteria
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Manual smoke check: mixed tools (~claude,kimi~) with ~delivery=commands~

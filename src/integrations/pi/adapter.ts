@@ -106,13 +106,18 @@ export class OpenSpecCliError extends Error {
   }
 }
 
-const STRUCTURAL_OPERATIONS = new Set([
+const PREVIEW_OPERATIONS = new Set([
   'create',
   'edit',
   'remove',
   'reorder',
   'move',
   'split',
+  'start',
+  'cancel',
+  'evidence',
+  'done',
+  'reopen',
 ]);
 
 function requireNonEmptyString(params: Record<string, unknown>, field: string): string {
@@ -409,17 +414,9 @@ function buildTaskMutationArgs(params: Record<string, unknown>): string[] {
       const description = optionalRawString(params, 'description');
       const criteria = optionalRawString(params, 'criteria');
       const dependsOn = optionalStringArray(params, 'dependsOn');
-      const group = optionalString(params, 'group');
-      const position = optionalString(params, 'position');
-      const before = optionalString(params, 'before');
-      const after = optionalString(params, 'after');
       if (description !== undefined) args.push('--description', description);
       if (criteria !== undefined) args.push('--criteria', criteria);
       if (dependsOn !== undefined) args.push('--depends-on', dependsOn.join(','));
-      if (group !== undefined) args.push('--group', group);
-      if (position !== undefined) args.push('--position', position);
-      if (before !== undefined) args.push('--before', before);
-      if (after !== undefined) args.push('--after', after);
       break;
     }
     case 'edit': {
@@ -477,11 +474,9 @@ function buildTaskMutationArgs(params: Record<string, unknown>): string[] {
     case 'move': {
       const taskId = requireNonEmptyString(params, 'taskId');
       args.push('move', taskId);
-      const group = optionalString(params, 'group');
       const position = optionalString(params, 'position');
       const before = optionalString(params, 'before');
       const after = optionalString(params, 'after');
-      if (group !== undefined) args.push('--group', group);
       if (position !== undefined) args.push('--position', position);
       if (before !== undefined) args.push('--before', before);
       if (after !== undefined) args.push('--after', after);
@@ -496,6 +491,9 @@ function buildTaskMutationArgs(params: Record<string, unknown>): string[] {
         );
       }
       args.push('split', taskId);
+      const mode = optionalString(params, 'mode');
+      if (mode !== undefined) args.push('--mode', mode);
+      for (const redirect of optionalStringArray(params, 'redirects') ?? []) args.push('--redirect', redirect);
       for (const part of params.parts) {
         if (
           !part ||
@@ -529,6 +527,12 @@ function buildTaskMutationArgs(params: Record<string, unknown>): string[] {
       if (recordedAt !== undefined) args.push('--recorded-at', recordedAt);
       break;
     }
+    case 'start':
+      args.push('start', requireNonEmptyString(params, 'taskId'));
+      break;
+    case 'cancel':
+      args.push('cancel', requireNonEmptyString(params, 'taskId'), '--reason', requireNonEmptyString(params, 'reason'));
+      break;
     case 'done': {
       const taskId = requireNonEmptyString(params, 'taskId');
       args.push('done', taskId);
@@ -558,7 +562,7 @@ function buildTaskMutationArgs(params: Record<string, unknown>): string[] {
   if (params.preview !== undefined && typeof params.preview !== 'boolean') {
     throw new OpenSpecCliError('invalid_tool_input', 'Parameter "preview" must be a boolean.');
   }
-  if ((preview || previewHash !== undefined) && !STRUCTURAL_OPERATIONS.has(operation)) {
+  if ((preview || previewHash !== undefined) && !PREVIEW_OPERATIONS.has(operation)) {
     throw new OpenSpecCliError(
       'unsupported_preview_operation',
       \`Operation "\${operation}" does not support preview or previewHash flags.\`
@@ -604,13 +608,13 @@ export default function openspecExtension(pi: PiExtensionAPI): void {
   pi.registerTool({
     name: 'openspec_task_show',
     label: 'OpenSpec Task Show',
-    description: 'Inspect one native Org task by TASK_ID for an OpenSpec change.',
+    description: 'Inspect one Org task by position or id:<org-id>.',
     parameters: {
       type: 'object',
       additionalProperties: false,
       properties: {
         change: { type: 'string', description: 'OpenSpec change ID.' },
-        taskId: { type: 'string', description: 'Task ID (:TASK_ID:) to inspect.' },
+        taskId: { type: 'string', description: 'Display position or stable id:<org-id> returned by the CLI.' },
         sections: {
           type: 'string',
           description: 'Optional sections: comma-separated description,criteria,evidence,custom or "all".',
@@ -640,12 +644,13 @@ export default function openspecExtension(pi: PiExtensionAPI): void {
   pi.registerTool({
     name: 'openspec_task_next',
     label: 'OpenSpec Task Next',
-    description: 'Find the next actionable native Org task in document order.',
+    description: 'Find the next Org task, or explicitly start it and return any execution guidance.',
     parameters: {
       type: 'object',
       additionalProperties: false,
       properties: {
         change: { type: 'string', description: 'OpenSpec change ID.' },
+        start: { type: 'boolean', description: 'Explicitly start the next task; omit for a read-only query.' },
         store: { type: 'string', description: 'Optional shared store ID.' },
         cwd: { type: 'string', description: 'Optional working directory override.' },
       },
@@ -654,6 +659,7 @@ export default function openspecExtension(pi: PiExtensionAPI): void {
     async execute(_toolCallId, params, signal, _onUpdate, ctx) {
       const change = requireNonEmptyString(params, 'change');
       const args = ['task', 'next', '--change', change, '--json'];
+      if (params.start === true) args.push('--start');
       appendStoreArg(args, params);
       const payload = await runOpenSpecJson(args, {
         cwd: resolveWorkingDir(params, ctx),
@@ -702,23 +708,22 @@ export default function openspecExtension(pi: PiExtensionAPI): void {
         change: { type: 'string', description: 'OpenSpec change ID.' },
         operation: {
           type: 'string',
-          enum: ['create', 'edit', 'remove', 'reorder', 'move', 'split', 'evidence', 'done', 'reopen'],
+          enum: ['create', 'edit', 'remove', 'reorder', 'move', 'split', 'start', 'cancel', 'evidence', 'done', 'reopen'],
           description: 'Task mutation operation.',
         },
-        taskId: { type: 'string', description: 'Target TASK_ID (edit, remove, move, split, evidence, done, reopen).' },
-        id: { type: 'string', description: 'New unique TASK_ID (create).' },
+        taskId: { type: 'string', description: 'Target selector. Prefer id:<org-id> for mutations; positions require a current preview hash.' },
+        id: { type: 'string', description: 'Next task position for creation (e.g., 1 or 1.2).' },
         title: { type: 'string', description: 'Task title (create, edit).' },
         description: { type: 'string', description: 'Task description body (create, edit).' },
         criteria: { type: 'string', description: 'Acceptance criteria body (create, edit).' },
         dependsOn: {
           type: 'array',
           items: { type: 'string' },
-          description: 'Dependency TASK_ID list (create, edit).',
+          description: 'Dependency selector list (create, edit).',
         },
-        group: { type: 'string', description: 'Target group title or path (create, move).' },
-        position: { type: 'string', enum: ['start', 'end'], description: 'Group insertion position (create, move).' },
-        before: { type: 'string', description: 'Insert before TASK_ID (create, move).' },
-        after: { type: 'string', description: 'Insert after TASK_ID (create, move).' },
+        position: { type: 'string', enum: ['start', 'end'], description: 'Top-level insertion position (move).' },
+        before: { type: 'string', description: 'Move before existing task selector (move).' },
+        after: { type: 'string', description: 'Move after existing task selector (move).' },
         custom: {
           type: 'array',
           items: {
@@ -735,8 +740,10 @@ export default function openspecExtension(pi: PiExtensionAPI): void {
         taskIds: {
           type: 'array',
           items: { type: 'string' },
-          description: 'Ordered TASK_ID list within one group (reorder).',
+          description: 'Ordered sibling task selectors under the same parent (reorder).',
         },
+        mode: { type: 'string', enum: ['children', 'siblings'], description: 'Split strategy: children or siblings.' },
+        redirects: { type: 'array', items: { type: 'string' }, description: 'Sibling split redirects in selector=part-labels form.' },
         parts: {
           type: 'array',
           items: {
@@ -760,7 +767,7 @@ export default function openspecExtension(pi: PiExtensionAPI): void {
         },
         body: { type: 'string', description: 'Verification evidence body (evidence).' },
         summary: { type: 'string', description: 'Optional single-line evidence summary (evidence).' },
-        reason: { type: 'string', description: 'Optional reason for reopening a DONE task (reopen).' },
+        reason: { type: 'string', description: 'Required cancellation reason (cancel) or optional reopen reason (reopen).' },
         recordedAt: { type: 'string', description: 'Optional ISO-8601 timestamp (evidence, reopen).' },
         preview: {
           type: 'boolean',

@@ -1,6 +1,10 @@
 import { promises as fs } from 'fs';
 import path from 'path';
-import { getListedTaskProgress, formatTaskStatus } from '../utils/task-progress.js';
+import {
+  getListedTaskProgress,
+  formatTaskStatus,
+  type InvalidTaskFileDiagnostic,
+} from '../utils/task-progress.js';
 import { readFileSync, type Dirent } from 'fs';
 import { MarkdownParser } from './parsers/markdown-parser.js';
 import { readOrgMainSpec } from './parsers/org-structure.js';
@@ -21,6 +25,7 @@ interface ChangeInfo {
   archived: boolean;
   /** Set when the entry is a namespace folder rather than a change (#1846). */
   nested?: string[];
+  invalidTasks?: InvalidTaskFileDiagnostic;
 }
 
 interface ListOptions {
@@ -177,15 +182,15 @@ export class ListCommand {
         const progress = await getListedTaskProgress(changeDir.parent, changeDir.name, targetPath);
         const changePath = path.join(changeDir.parent, changeDir.name);
         const lastModified = await getLastModified(changePath, changeDir.archived);
+        const nested = !changeDir.archived ? nestedByName.get(changeDir.name)?.nested : undefined;
         changes.push({
           name: changeDir.name,
           completedTasks: progress.completed,
           totalTasks: progress.total,
           lastModified,
           archived: changeDir.archived,
-          ...(!changeDir.archived && nestedByName.has(changeDir.name)
-            ? { nested: nestedByName.get(changeDir.name)!.nested }
-            : {})
+          ...(nested ? { nested } : {}),
+          ...(!nested && progress.invalid ? { invalidTasks: progress.invalid } : {})
         });
       }
 
@@ -203,18 +208,38 @@ export class ListCommand {
           completedTasks: c.completedTasks,
           totalTasks: c.totalTasks,
           lastModified: c.lastModified.toISOString(),
-          status: c.totalTasks === 0 ? 'no-tasks' : c.completedTasks === c.totalTasks ? 'complete' : 'in-progress',
+          status: c.invalidTasks
+            ? 'invalid-tasks'
+            : c.totalTasks === 0
+              ? 'no-tasks'
+              : c.completedTasks === c.totalTasks
+                ? 'complete'
+                : 'in-progress',
           ...(includeArchived ? { archived: c.archived } : {}),
-          ...(c.nested ? { nested: c.nested } : {})
+          ...(c.nested ? { nested: c.nested } : {}),
+          ...(c.invalidTasks ? { invalidTasks: c.invalidTasks } : {})
         }));
         // Additive: the entries keep their shape so existing consumers are
         // unaffected, and the nesting is reported alongside them.
-        const warnings = nestedFindings.map((finding) => ({
-          code: 'nested_change_directory',
-          name: finding.name,
-          nested: finding.nested,
-          message: describeNestedChange(finding)
-        }));
+        type ListWarning =
+          | { code: 'nested_change_directory'; name: string; nested: string[]; message: string }
+          | { code: 'invalid_tasks_file'; name: string; path: string; message: string };
+        const warnings: ListWarning[] = [
+          ...nestedFindings.map((finding) => ({
+            code: 'nested_change_directory' as const,
+            name: finding.name,
+            nested: finding.nested,
+            message: describeNestedChange(finding)
+          })),
+          ...changes
+            .filter((change): change is ChangeInfo & { invalidTasks: InvalidTaskFileDiagnostic } => Boolean(change.invalidTasks))
+            .map((change) => ({
+              code: 'invalid_tasks_file' as const,
+              name: change.name,
+              path: change.invalidTasks.path,
+              message: change.invalidTasks.message
+            }))
+        ];
         console.log(JSON.stringify({
           changes: jsonOutput,
           ...(warnings.length > 0 ? { warnings } : {}),
@@ -237,7 +262,9 @@ export class ListCommand {
           const paddedName = change.name.padEnd(nameWidth);
           const status = change.nested
             ? 'not a change'
-            : formatTaskStatus({ total: change.totalTasks, completed: change.completedTasks });
+            : change.invalidTasks
+              ? 'invalid tasks'
+              : formatTaskStatus({ total: change.totalTasks, completed: change.completedTasks });
           const timeAgo = formatRelativeTime(change.lastModified);
           console.log(`${padding}${paddedName}     ${status.padEnd(12)}  ${timeAgo}`);
         }
@@ -245,6 +272,11 @@ export class ListCommand {
       for (const finding of nestedFindings) {
         console.log('');
         console.log(`Warning: ${describeNestedChange(finding)}`);
+      }
+      for (const change of changes) {
+        if (!change.invalidTasks) continue;
+        console.log('');
+        console.log(`Warning: ${change.name}: invalid tasks file: ${change.invalidTasks.message}`);
       }
       return;
     }

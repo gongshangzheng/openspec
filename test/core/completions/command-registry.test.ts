@@ -175,6 +175,8 @@ describe('command completion registry', () => {
       'show',
       'status',
       'sync',
+      'task cancel',
+      'task check-id',
       'task create',
       'task done',
       'task edit',
@@ -188,9 +190,18 @@ describe('command completion registry', () => {
       'task reorder',
       'task show',
       'task split',
+      'task start',
       'validate',
       'view',
     ]);
+
+    const taskCmd = command('task');
+    const taskSub = (name: string) => taskCmd?.subcommands?.find((entry) => entry.name === name);
+    expect(taskSub('migrate-ids')).toBeUndefined();
+    expect(taskSub('create')?.flags.map((flag) => flag.name)).not.toEqual(
+      expect.arrayContaining(['group', 'position', 'before', 'after'])
+    );
+    expect(taskSub('move')?.flags.map((flag) => flag.name)).not.toContain('group');
 
     // The store-selection guidance interpolated into every generated skill
     // enumerates exactly these commands; drift here means agents are taught

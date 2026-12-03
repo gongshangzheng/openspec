@@ -1,0 +1,119 @@
+#+TITLE: Design: 多 Harness 任务编排与 Agent 装备体系
+
+* Context
+本设计对应提案 [[file:proposal.org][proposal.org]] 与 [[file:specs/][specs/]] 下的 6 份规格增量，构建于三项前置变更之上：
+- ~define-org-leaf-execution~：提供 ~leaf-v1~ 原生 Org 任务模型、任意深度父子任务与 ~task-graph.json~ 派生索引。
+- ~add-org-task-graph~：提供 ~openspec task graph~、~task current~ 与 ~task next --runnable~ 就绪候选计算。
+- ~upgrade-worktree-multi-remote-and-leases~：提供 ~<git-common-dir>/openspec/worktrees/~、~<git-common-dir>/openspec/leases/~ 单 writer 租约及双层环境提示。
+
+工程约束与平台边界：
+- 技术栈为 TypeScript + Node.js（>=22.20.0）+ ESM + Commander.js + pnpm。
+- 全部路径解析与编译工件目录构造使用 ~path.join()~ / ~path.resolve()~，兼容 Windows CRLF/BOM、macOS 与 Linux。
+- 跨 Harness 外部进程驱动（~herdr~、~orca~）受限于外部 CLI 平台可用性（如 Orca 本地工作区主要面向 macOS），在不可用平台返回结构化能力诊断，不影响内核规划、~pi~、~agy~ 或 ~board~ 能力。
+
+* Goals / Non-Goals
+** Goals
+- 让任务清单本身表达“选什么编排方式、带什么装备、用哪个 Harness、竞争哪些共享资源”，并在执行期可审计地修正。
+- 借鉴 ~lilimozi/openhanako~ 的模块化装备思想，让 ~AgentEquipmentProfile~ 控制每个子代理/Worker 的 Skill、Extension、MCP 权限与模型档位，区分 ~hard-isolated~ 与 ~advisory-scoped~。
+- 将 ~direct~ / ~orchestrator~ / ~subagent~ / ~swarm~ / ~workflow~ 真实落地到 ~agy~、~pi~、~herdr~ 与 ~orca~ 四类 Harness 驱动，并提供跨 Harness 的 ~<git-common-dir>/openspec/boards/<change>.jsonl~ 共享消息板。
+
+** Non-Goals
+- 不在 OpenSpec CLI 内重新发明完整的 LLM 推理循环或容器沙箱；驱动层调用目标 Harness 原生能力或 CLI 原语。
+- 不代表用户自动切换或擅自触发 Antigravity 的 ~/swarm~；仅在用户主动处于 Swarm 上下文或由用户触发时才使用原生 ~swarm~。
+- 不将临时编译出的装备配置文件或 ~boards/*.jsonl~ 提交进 Git 工作目录。
+
+* Decisions
+** 1. Org 任务编排属性与动态修正机制
+- 在 ~src/core/parsers/org-tasks.ts~ 中扩展 ~OrgTask~，从 ~:PROPERTIES:~ 读取四个可选强类型字段：
+  - ~:ORCHESTRATION:~ — 取值 ~direct | orchestrator | subagent | swarm | workflow~（未设置时沿祖先父任务向下继承；若整条链路均未设置则默认 ~direct~）。
+  - ~:EQUIPMENT:~ — 引用的 ~AgentEquipmentProfile~ ID（支持沿父任务继承）。
+  - ~:HARNESS:~ — 首选驱动 ~auto | agy | pi | herdr | orca~（默认 ~auto~，由规划器结合当前会话环境变量与 ~strictIsolation~ 解析）。
+  - ~:SHARED_RESOURCES:~ — 逗号分隔的逻辑运行资源锁名（如 ~db:postgres, port:3000, cache:redis~），用于发现工作树隔离无法避免的环境竞争。
+- 在 ~src/core/org-task-editor.ts~ 新增 ~orchestrate~ 变更操作（CLI ~openspec task orchestrate <selector>~）：
+  - 校验目标任务处于 ~TODO~ 或 ~DOING~、~--reason~ 非空、~--mode~ 合法，且遵循 ~--preview~ / ~--preview-hash~ 与文件锁原子写入。
+  - 更新 ~:PROPERTIES:~ 中对应键的当前生效值，同时向直属特殊小节 ~Orchestration History~（~kind: 'orchestration'~，纳入 ~SPECIAL_SECTIONS~ 保留字并防止重复小节）只追加一条包含 ~FROM~、~TO~、~REASON~ 与 ~RECORDED_AT~ 的记录；保留 ~Evidence~ 与 ~Cancellation~ 原文不动。
+- 更新 ~schemas/spec-driven-org/schema.yaml~ 与 ~schemas/spec-driven-org/templates/tasks.org~ 的指令与示例注释，引导在 ~proposal~ / ~tasks~ 阶段标注合适的编排方式。
+
+** 2. Hana（openhanako）风格装备档案与编译器
+- *档案定义（~AgentEquipmentProfile~）*：
+  - 在 ~openspec/config.yaml~ 的 ~orchestration.profiles~ 或 ~openspec/agents/<profile>.yaml~ 中声明（由 ~src/core/project-config.ts~ 独立解析，不合法的单个 profile 告警跳过；指针仓库声明时 ~src/core/relationship-health.ts~ 报告 ~pointer_declarations_inert~）：
+    - ~skills: string[]~：注入该角色的子技能相对路径或技能名（禁止越界 ~..~ / 绝对路径）。
+    - ~mcp: { allow?: string[]; deny?: string[] }~：允许或屏蔽的 MCP Server 名称清单。
+    - ~extensions: string[]~：面向 Pi/宿主扩展列表。
+    - ~permissionMode: 'restricted' | 'full-access'~（默认 ~'restricted'~，借鉴 ~openhanako~ 的受限默认 + 显式全权限授权模型）。
+    - ~modelTier: 'planner' | 'executor' | 'light' | 'inherit'~（默认 ~'inherit'~）。
+    - ~strictIsolation?: boolean~（默认 ~false~；设为 ~true~ 时要求目标 Harness 必须达到 ~hard-isolated~）。
+- *装备编译器（~src/core/orchestration/equipment.ts~）*：
+  - 针对每次派发，将选定档案在 ~path.join(commonDir, 'openspec', 'orchestration', 'compiled', `${dispatchId}`)~ 下生成对应 Harness 的受管配置：
+    - ~herdr~ / ~orca~ / ~pi~（子进程模式） -> *~hard-isolated~*：按 ~mcp.allow/deny~ 与 ~permissionMode~ 裁剪并写出最小权限 MCP JSON、指定 ~skills~ 目录与扩展参数，子进程启动时物理不可见未授权 MCP。
+    - ~agy~（进程内 ~invoke_subagent~ / ~swarm~） -> *~advisory-scoped~*：受限于 ~define_subagent~ 仅支持粗粒度布尔开关（~EnableWriteTools~ / ~EnableMCPTools~ / ~EnableSubagentTools~），编译器将其映射为粗粒度开关 + 系统提示中的工具白/黑名单约束；当档案设置 ~strictIsolation: true~ 时，规划器直接阻止在 ~agy~ 上静默运行，改为路由或建议 ~herdr~ / ~orca~ / ~pi~。
+
+** 3. 编排规划内核、共享资源防冲突与 SharedBoard
+- *规划内核（~src/core/orchestration/planner.ts~）*：
+  - 基于 ~org-task-graph~ 的 ~evaluateOrgTaskExecution~ 收集就绪叶候选，按以下规则生成 ~DispatchPlan~：
+    1) 解析每个任务的生效 ~orchestration~、~equipment~、~harness~、~sharedResources~ 与隔离级别；
+    2) 结合工作树归属与 ~<git-common-dir>/openspec/leases/~ 活跃写租约检查并发冲突；
+    3) 凡共享同一 ~:SHARED_RESOURCES:~ 标识的候选，规划器将其拆入互斥串行批次（~serialGroups~）而不并排放入同一并行批次，避免“代码 worktree 隔离但共用 DB/端口撞车”。
+- *跨 Harness 共享消息板（~src/core/orchestration/board.ts~）*：
+  - 数据文件位于 ~path.join(commonDir, 'openspec', 'boards', `${changeId}.jsonl`)~，每行一条 JSON：~{ id, seq, ts, author, worktree, taskId, topic, kind: 'claim' | 'contract' | 'handoff' | 'blocker' | 'note', body }~。
+  - 通过文件锁只追加写入；~openspec orchestrate board post|read|watch~ 支持按 ~--since-seq~、~--topic~ 轮询与读取。
+
+** 4. 四类 Harness 驱动具体实现（~src/core/orchestration/drivers/~）
+- ~src/core/orchestration/dispatcher.ts~ 统一校验确认标识（~--yes~）、注册或核验 ~.git/openspec/leases/~ 租约，并分发至具体驱动：
+  1. *~agy-driver.ts~（Antigravity 内部驱动）*：
+     - ~orchestrator~：生成大小核分工指令与任务负载，明确 Planner（高阶模型）与 Executor（轻量模型 / ~invoke_subagent(Model: "flash")~）边界。
+     - ~subagent~：输出结构化 ~invoke_subagent~ 调用载荷（含 ~Role~、~Model~、~Workspace: "share" | "branch" | "inherit"~ 及由 ~advisory-scoped~ 编译得到的工具/技能 Prompt）。
+     - ~swarm~：仅输出面向用户的 ~/swarm~ 准备方案与推荐 worker ~tasks~ 分片清单，并在协议层标记 ~requiresUserSlashSwarm: true~，禁止未获用户触发擅自调用 ~swarm~。
+     - ~workflow~：自动生成可直接交由 ~run_workflow~ 执行的 Python 编排脚本模板（~parallel()~ / ~pipeline()~ / ~phase()~），并在无 ~strictIsolation~ 冲突时扇出叶任务。
+  2. *~pi-driver.ts~（Pi Extension 内部驱动）*：
+     - 配合 ~src/integrations/pi/adapter.ts~ 生成的 ~.pi/extensions/openspec.ts~：
+       - ~orchestrator~：在 Pi 会话内部用轻量模型执行子步骤并回传主模型验收；
+       - ~subagent~：派生隔离的 Pi 子进程，通过编译后的 ~hard-isolated~ 装备配置加载指定 ~skills~ / ~extensions~ / ~MCP~；
+       - ~swarm~：并发启动多个配备不同 ~AgentEquipmentProfile~ 的 Pi Worker，并绑定同一 ~<commonDir>/openspec/boards/<change>.jsonl~；
+       - ~workflow~：在扩展内按 DAG 分阶段串行/并行调用 headless Pi，将上一阶段结构化输出传入下一阶段。
+  3. *~herdr-driver.ts~（Herdr CLI 跨 Harness 驱动）*：
+     - 识别 Herdr Desktop（~hc~ / ~herdr-app~）或 Legacy TUI（~herdr~）：
+       - ~orchestrator~：主终端保留 Planner，通过 ~hc run --bg --cwd <worktree>~ 派发轻量模型执行器并以 ~hc send~ 回收摘要；
+       - ~subagent~：按目标 ~cli~（~agy~ / ~claude~ / ~codex~ / ~pi~ / ~gemini~ / ~opencode~）注入 ~hard-isolated~ 装备参数，用 ~hc run --bg --name <worker> --cwd <worktree>~ 启动并经 ~hc wait~ / ~hc read~ 收集输出；
+       - ~swarm~：在独立 worktree 中用 ~hc run --bg~ 或 ~herdr-app do pane.split~ 启动多个异构 Worker，分别挂载不同 MCP 档案并接入 ~openspec orchestrate board~；
+       - ~workflow~：按 DAG 批次扇出 ~hc run --bg~ + ~hc wait~ 推进流水线阶段。
+  4. *~orca-driver.ts~（Orca CLI 跨 Harness 驱动）*：
+     - 封装 ~orca~ CLI 编排原语（要求平台支持 Orca）：
+       - ~orchestrator~ / ~subagent~：通过 Orca 派生指定 Agent 与独立 Orca worktree（支持本地或配对远端），携带编译后的 ~hard-isolated~ 装备配置并经 ~worker_done~ 回传；
+       - ~swarm~：在各自 Orca worktree 中启动多 Worker 并用 Orca ~ask/reply~ 与 ~<commonDir>/openspec/boards/~ 协同；
+       - ~workflow~：映射为 Orca 任务 DAG（~orchestration~ monitor + decision gate），管理批次与阶段验收。
+
+** 5. 修改与新增文件清单
+- 新增核心编排模块：
+  - ~src/core/orchestration/types.ts~（编排模式、~AgentEquipmentProfile~、~DispatchPlan~ 等类型与校验）
+  - ~src/core/orchestration/equipment.ts~（Hana 风格档案加载与 ~hard-isolated~/~advisory-scoped~ 编译器）
+  - ~src/core/orchestration/board.ts~（~<commonDir>/openspec/boards/<change>.jsonl~ 只追加共享板）
+  - ~src/core/orchestration/planner.ts~（联动 ~org-task-graph~、~SHARED_RESOURCES~ 与租约的调度规划器）
+  - ~src/core/orchestration/dispatcher.ts~（统一派发入口与租约/隔离前置门禁）
+  - ~src/core/orchestration/drivers/{agy-driver,pi-driver,herdr-driver,orca-driver}.ts~
+  - ~src/core/orchestration/index.ts~
+- 修改既有核心与模板：
+  - ~src/core/parsers/org-tasks.ts~、~src/core/org-task-editor.ts~、~src/core/org-task-identity.ts~
+  - ~src/core/project-config.ts~、~src/core/relationship-health.ts~
+  - ~schemas/spec-driven-org/schema.yaml~、~schemas/spec-driven-org/templates/tasks.org~
+- 修改 CLI、补全与宿主适配层：
+  - ~src/commands/task.ts~、~src/cli/commands/task.ts~
+  - ~src/commands/orchestrate.ts~、~src/cli/commands/orchestrate.ts~（新增）
+  - ~src/cli/index.ts~、~src/core/completions/command-registry.ts~
+  - ~src/integrations/mcp/tools.ts~、~src/integrations/pi/adapter.ts~
+
+** 6. 任务依赖与并行边界
+- *阶段一（Org 编排属性与修正历史）* 与 *阶段二前半部分（~project-config.ts~ 中的 ~orchestration.profiles~ 解析及 ~types.ts~）* 触及互斥文件集合，可并行开发；两者汇合后进入 ~equipment.ts~ 编译器与 *阶段三（规划内核 + 消息板）*。
+- 阶段三完成后，*阶段四* 中的 4 个独立驱动文件（~agy-driver.ts~、~pi-driver.ts~、~herdr-driver.ts~、~orca-driver.ts~）拥有严格互斥的文件所有权，可并行实现与单元测试；全部汇合后串行推进 *阶段五（CLI/MCP/Pi 集成）* 与 *阶段六（构建与跨平台验证）*。
+
+* Risks / Trade-offs
+- *依赖三条前置活跃变更*：本变更加在 ~define-org-leaf-execution~、~add-org-task-graph~ 与 ~upgrade-worktree-multi-remote-and-leases~ 之上，实施时需按顺序基线合并，避免直接在不兼容的旧 Org 任务模型上施工。
+- *~advisory-scoped~ 宿主的隐式工具泄漏风险*：Antigravity 进程内尚无细粒度 MCP 白名单 API，因此通过 ~strictIsolation: true~ 明确拒绝静默降级，防止用户误以为已物理隔离。
+- *跨 Harness CLI 版本差异*：~hc~ / ~orca~ 的部分子命令参数随桌面客户端升级演进；驱动层通过结构化错误诊断与能力探测失败透传处理，不做静默兜底。
+
+* Migration Plan
+1. 所有新增字段（~:ORCHESTRATION:~、~:EQUIPMENT:~、~:HARNESS:~、~:SHARED_RESOURCES:~、~Orchestration History~、~orchestration~ 配置段）均为可选扩展；未标注的既有 ~tasks.org~ 与项目配置保持完全兼容，默认按 ~direct~ 处理。
+2. 团队可先在 ~openspec/config.yaml~ 中按角色补充 ~orchestration.profiles~，再逐步在 ~tasks.org~ 的阶段或叶任务上启用对应编排模式。
+
+* Open Questions
+- 未来是否需要引入跨机器（SSH 远端节点）的 ~board.jsonl~ 同步协议，待多节点 Swarm 真实需求出现后再单独评估。

@@ -1,0 +1,179 @@
+#+TITLE: Tasks
+#+STARTUP: num
+
+# 此清单从 tasks.md 迁移。原已勾选任务保留为 DONE；LEGACY_CHECKBOX 记录旧状态，不是验收证据。
+
+* Implementation
+
+** DONE 从当前 CLI 的内置技能包安装并保留项目锁文件
+:PROPERTIES:
+:TASK_ID: 1.1
+:LEGACY_CHECKBOX: [x]
+:END:
+*** 描述
+用技能安装器在项目和全局作用域安装随当前 CLI 交付的技能。
+
+*** 验收标准
+未安装 Git、无法访问网络时，两种作用域安装的技能与当前 CLI 一致；项目安装不创建或改写技能锁文件。
+*** Evidence
+**** [PARTIAL] 2026-12-02T04:45:15.547Z 旧安装来源与现行实现不一致
+:PROPERTIES:
+:RESULT: partial
+:CRITERIA_SHA256: 641f6282e3fe60c21665ab656dac21bb9e4adc67dd40281f14bf1bb1358e5739
+:RECORDED_AT: 2026-12-02T04:45:15.547Z
+:END:
+test/core/project-skills-vercel.test.ts 的项目锁与双作用域离线安装用例通过；但提交 4ff226bb 已把安装源从 GitHub release tag 改为随 CLI 交付的技能，src/core/skill-installer.ts 不再 fetch tag。原标准的安装来源未满足，不能按现有标准记 pass。
+**** [REOPENED] 2026-12-02T06:26:50.640Z 后续 4ff226bb 将技能安装源改为随 CLI 交付；保留原 tag 契约的复核记录并按已确认的现行契约重新验收。
+:PROPERTIES:
+:RESULT: reopened
+:CRITERIA_SHA256: 641f6282e3fe60c21665ab656dac21bb9e4adc67dd40281f14bf1bb1358e5739
+:RECORDED_AT: 2026-12-02T06:26:50.640Z
+:END:
+后续 4ff226bb 将技能安装源改为随 CLI 交付；保留原 tag 契约的复核记录并按已确认的现行契约重新验收。
+**** [PASS] 2026-12-02T06:28:35.416Z 复验 CLI 随包技能与项目锁文件
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 6c591ee7b576d89790b8c35165df1ee13b3de9f9b9206be62db2488fe4e7b9bc
+:RECORDED_AT: 2026-12-02T06:28:35.416Z
+:END:
+已按 4ff226bb 的随包安装契约复跑 test/core/project-skills-vercel.test.ts 中 both scopes / project lock / third-party lock 三项，全部通过。无 Git / 网络时项目和全局安装仍采用当前 CLI 的技能；项目无锁时不建锁，已有第三方锁保持原样。旧 release tag 标准和 partial 记录保留。
+
+** DONE Preserve public tool IDs, project markers and aliases while exposing the package registry.
+:PROPERTIES:
+:TASK_ID: 1.2
+:LEGACY_CHECKBOX: [x]
+:END:
+*** 描述
+Preserve public tool IDs, project markers and aliases while exposing the package registry.
+
+*** 验收标准
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Preserve public tool IDs, project markers and aliases while exposing the package registry.
+*** Evidence
+**** [PASS] 2026-12-02T04:45:15.671Z 复核当前实现与验收行为
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 82cf889832c6ebe3b8396a8a6283c0a846659a0cf4c7eae1046472a01f8b3946
+:RECORDED_AT: 2026-12-02T04:45:15.671Z
+:END:
+test/core/init.test.ts 验证保留现有工具 ID、windsurf 路由至 Devin Desktop 并能选择扩展注册表工具；test/core/project-skills-vercel.test.ts 验证 AiderDesk 安装及 .openspec-target 保留项目工具。
+
+** DONE Default new projects to global skills and offer existing repositories a migration through update.
+:PROPERTIES:
+:TASK_ID: 1.3
+:LEGACY_CHECKBOX: [x]
+:END:
+*** 描述
+Default new projects to global skills and offer existing repositories a migration through update.
+
+*** 验收标准
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Default new projects to global skills and offer existing repositories a migration through update.
+*** Evidence
+**** [PASS] 2026-12-02T04:45:15.818Z 复核当前实现与验收行为
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: d47231e29f7a895b7687c9476cfefb839f6b3d16f2384e092e64a4d148b94e40
+:RECORDED_AT: 2026-12-02T04:45:15.818Z
+:END:
+test/core/global-skills.test.ts 验证脚本未指定 scope 时默认为全局、已保存 project 选择优先，以及既有项目切换全局。src/core/update.ts 的交互流程提供 Keep in this project（默认）和 Switch to global，前者持久化项目选择；升级指南列出相同选项。
+
+** DONE Verify the global install before applying the hosted Copilot opt-out and removing project skills.
+:PROPERTIES:
+:TASK_ID: 1.4
+:LEGACY_CHECKBOX: [x]
+:END:
+*** 描述
+Verify the global install before applying the hosted Copilot opt-out and removing project skills.
+
+*** 验收标准
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Verify the global install before applying the hosted Copilot opt-out and removing project skills.
+*** Evidence
+**** [PASS] 2026-12-02T04:45:15.935Z 复核当前实现与验收行为
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 271e8811cadea14da977552678098d0e318dbf43e623f22059effef535301d97
+:RECORDED_AT: 2026-12-02T04:45:15.935Z
+:END:
+test/core/global-skills.test.ts 验证请求中的全局目标失败时保留 Copilot 文件和项目技能并可重试；src/core/init.ts 在全局安装验证后才处理 opt-out 与项目文件清理，removeCopilotCloudFiles 在删除或保存选项失败时恢复先前移除的文件。
+
+** DONE Keep project history local and limit setup to the current repository.
+:PROPERTIES:
+:TASK_ID: 1.5
+:LEGACY_CHECKBOX: [x]
+:END:
+*** 描述
+Keep project history local and limit setup to the current repository.
+
+*** 验收标准
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Keep project history local and limit setup to the current repository.
+*** Evidence
+**** [PASS] 2026-12-02T04:45:16.062Z 复核当前实现与验收行为
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 75c3c6c7b4960d93b89cd7e7b16de9ac17210d8456fd3306f31dedacb76b0ffa
+:RECORDED_AT: 2026-12-02T04:45:16.062Z
+:END:
+test/core/known-projects.test.ts 验证 init/update 写本地记录、dry-run 不记录且已记录项目不读取其他项目；项目设置只作用于命令目标目录。
+
+** DONE Simplify the workflow instructions, preserve profiles and keep archive safeguards.
+:PROPERTIES:
+:TASK_ID: 1.6
+:LEGACY_CHECKBOX: [x]
+:END:
+*** 描述
+Simplify the workflow instructions, preserve profiles and keep archive safeguards.
+
+*** 验收标准
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Simplify the workflow instructions, preserve profiles and keep archive safeguards.
+*** Evidence
+**** [PASS] 2026-12-02T04:45:16.172Z 复核当前实现与验收行为
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 053f1076615727e2792994926cc913fade9dafd7167af5b5a342537d5c6cb246
+:RECORDED_AT: 2026-12-02T04:45:16.172Z
+:END:
+test/core/project-skills-vercel.test.ts 核对单项与批量归档技能中的同步保护，test/core/archive.test.ts 核对归档行为，test/core/profiles.test.ts 和 workflow-org-routing / skill-templates-parity 验证 profile 与工作流入口。
+
+** DONE Align installation requirements, setup docs, migration instructions and release notes.
+:PROPERTIES:
+:TASK_ID: 1.7
+:LEGACY_CHECKBOX: [x]
+:END:
+*** 描述
+Align installation requirements, setup docs, migration instructions and release notes.
+
+*** 验收标准
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Align installation requirements, setup docs, migration instructions and release notes.
+*** Evidence
+**** [PASS] 2026-12-02T04:45:16.287Z 复核当前实现与验收行为
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 40d0ef6e6c1b06c5d84a069de394aeab357fa50ba1e62bc75ca46b21a6168849
+:RECORDED_AT: 2026-12-02T04:45:16.287Z
+:END:
+对照 package.json 的 Node >=22.20.0 与 install.md、docs-lab/start/installation.md，核对 docs-lab/start/setup.md 和 docs-lab/help/upgrade-to-2-1.md 的项目/全局选择与迁移说明。CHANGELOG.md 2.1.0 记录 #2241，#2283 单独记录后来的离线安装变更。
+
+** DONE Exercise upgrade parity, retry behavior, checkout portability and repeated updates.
+:PROPERTIES:
+:TASK_ID: 1.8
+:LEGACY_CHECKBOX: [x]
+:END:
+*** 描述
+Exercise upgrade parity, retry behavior, checkout portability and repeated updates.
+
+*** 验收标准
+# 原清单未单列验收标准；核验以下原任务要求，不将旧勾选当作通过。
+Exercise upgrade parity, retry behavior, checkout portability and repeated updates.
+*** Evidence
+**** [PASS] 2026-12-02T04:45:16.394Z 复核当前实现与验收行为
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: b5fa2543e9f9f75afb52ff916160368420bf172a0b82024877eda52121049fac
+:RECORDED_AT: 2026-12-02T04:45:16.394Z
+:END:
+test/core/global-skills.test.ts 的失败后重试和刷新一致性用例通过；test/core/project-skills-vercel.test.ts 验证第二个 Git checkout、2.0 到当前版本与全新安装一致、重复更新不改文件；发布版升级矩阵在 Windows、Linux 各通过 19 项。 发布版升级矩阵：Windows https://github.com/gongshangzheng/openspec/actions/runs/46805649222/job/143202939649；Linux https://github.com/gongshangzheng/openspec/actions/runs/46805649222/job/143202939668。

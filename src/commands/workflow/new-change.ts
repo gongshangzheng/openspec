@@ -47,6 +47,7 @@ interface NewChangeOutput {
     metadataPath: string;
     schema: string;
   };
+  context?: string;
   root: RootOutput;
 }
 
@@ -152,8 +153,8 @@ export async function newChangeCommand(name: string | undefined, options: NewCha
     // and hand it to createChange, so the progress line names the schema the
     // change gets and config warnings print only once. An empty --schema is
     // absent, matching createChange's `if (options.schema)`.
-    const resolvedSchema =
-      options.schema || (readProjectConfig(projectRoot)?.schema ?? root.defaultSchema);
+    const projectConfig = !options.schema || options.json ? readProjectConfig(projectRoot) : null;
+    const resolvedSchema = options.schema || (projectConfig?.schema ?? root.defaultSchema);
     if (spinner) {
       spinner.start(`Creating change '${name}' with schema '${resolvedSchema}'...`);
     }
@@ -174,6 +175,7 @@ export async function newChangeCommand(name: string | undefined, options: NewCha
       await fs.writeFile(readmePath, `# ${name}\n\n${options.description}\n`, 'utf-8');
     }
 
+    const context = options.json ? projectConfig?.context?.trim() : undefined;
     const payload: NewChangeOutput = {
       change: {
         id: name,
@@ -181,6 +183,7 @@ export async function newChangeCommand(name: string | undefined, options: NewCha
         metadataPath: path.join(result.changeDir, '.openspec.yaml'),
         schema: result.schema,
       },
+      ...(context ? { context } : {}),
       root: toRootOutput(root),
     };
 

@@ -385,4 +385,60 @@ describe('status --all', () => {
       expect(good.schemaName).toBe('spec-driven');
     });
   });
+
+  describe('per-change Org task parse isolation', () => {
+    it('reports legacy/invalid tasks.org per change in status --all while keeping valid Org changes and failing single-change status', async () => {
+      const validDir = path.join(changesDir, 'valid-org');
+      const legacyDir = path.join(changesDir, 'legacy-org');
+      await fs.mkdir(validDir, { recursive: true });
+      await fs.mkdir(legacyDir, { recursive: true });
+
+      await fs.writeFile(path.join(validDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+      await fs.writeFile(path.join(validDir, 'proposal.org'), '#+TITLE: Valid Proposal\n');
+      await fs.writeFile(
+        path.join(validDir, 'tasks.org'),
+        '#+OPENSPEC_TASK_MODEL: leaf-v1\n* TODO Task 1\n:PROPERTIES:\n:ID: 1.1\n:END:\n'
+      );
+
+      await fs.writeFile(path.join(legacyDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+      await fs.writeFile(path.join(legacyDir, 'proposal.org'), '#+TITLE: Legacy Proposal\n');
+      await fs.writeFile(path.join(legacyDir, 'tasks.org'), '* TODO Missing task model\n');
+
+      const allJson = await runCLI(['status', '--all', '--json'], { cwd: tempDir });
+      expect(allJson.exitCode).toBe(1);
+      const payload = JSON.parse(allJson.stdout);
+      expect(payload.changes.map((c: { changeName: string }) => c.changeName)).toEqual([
+        'legacy-org',
+        'valid-org',
+      ]);
+      const broken = payload.changes.find((c: { changeName: string }) => c.changeName === 'legacy-org');
+      expect(broken).not.toHaveProperty('artifacts');
+      expect(broken.status).toEqual([
+        expect.objectContaining({
+          code: 'change_error',
+          severity: 'error',
+          message: expect.stringContaining('missing #+OPENSPEC_TASK_MODEL: leaf-v1 declaration'),
+        }),
+      ]);
+      const valid = payload.changes.find((c: { changeName: string }) => c.changeName === 'valid-org');
+      expect(valid.schemaName).toBe('spec-driven-org');
+      expect(Array.isArray(valid.artifacts)).toBe(true);
+
+      const allText = await runCLI(['status', '--all'], { cwd: tempDir });
+      expect(allText.exitCode).toBe(1);
+      expect(allText.stdout).toContain('✗ legacy-org:');
+      expect(allText.stdout).toContain(path.join('legacy-org', 'tasks.org'));
+      expect(allText.stdout).toContain('missing #+OPENSPEC_TASK_MODEL: leaf-v1 declaration');
+      expect(allText.stdout).toContain('Change: valid-org');
+      expect(allText.stdout).not.toContain('--change "legacy-org"');
+
+      const singleValid = await runCLI(['status', '--change', 'valid-org', '--json'], { cwd: tempDir });
+      expect(singleValid.exitCode).toBe(0);
+
+      const singleBroken = await runCLI(['status', '--change', 'legacy-org'], { cwd: tempDir });
+      expect(singleBroken.exitCode).toBe(1);
+      expect(getOutput(singleBroken)).toContain(path.join('legacy-org', 'tasks.org'));
+      expect(getOutput(singleBroken)).toContain('missing #+OPENSPEC_TASK_MODEL: leaf-v1 declaration');
+    }, 60_000);
+  });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readOrgDelta, readOrgMainSpec, readOrgProposal, readOrgRequirement } from '../../../src/core/parsers/org-structure.js';
+import { OrgDocument, readOrgDelta, readOrgMainSpec, readOrgProposal, readOrgRequirement } from '../../../src/core/parsers/org-structure.js';
 
 const body = 'The system SHALL retain *bold*, /italic/, ~code~, and =verbatim=.';
 const scenario = '*** Scenario: Preserved\n- *WHEN* reading ~source~\n- *THEN* it retains /formatting/';
@@ -44,5 +44,44 @@ describe('Org deltas', () => {
     const plan = readOrgDelta('* RENAMED Requirements\n- FROM: Old\n* RENAMED Requirements\n- TO: New');
     expect(plan.renamed).toEqual([]);
     expect(plan.unpairedRenames).toEqual([{ side: 'FROM', name: 'Old', line: 2 }, { side: 'TO', name: 'New', line: 4 }]);
+  });
+
+  it('extracts keywords and visible lines from one shared src/example block scan', () => {
+    const content = '\uFEFF' + [
+      '#+TITLE: Shared Scanner',
+      '#+openspec_task_model:  leaf-v1 ',
+      '# #+TITLE: Commented out',
+      '* Heading',
+      'Body text',
+      '#+BEGIN_SRC org',
+      '#+END_EXAMPLE',
+      '#+OPENSPEC_TASK_MODEL: legacy',
+      '* Fake heading inside src',
+      '#+END_SRC',
+      '#+begin_example',
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '* Unclosed example heading',
+    ].join('\r\n');
+    const doc = new OrgDocument(content);
+    expect(doc.keywords).toEqual([
+      { key: 'TITLE', value: 'Shared Scanner', index: 0, line: 1 },
+      { key: 'OPENSPEC_TASK_MODEL', value: 'leaf-v1', index: 1, line: 2 },
+    ]);
+    expect(doc.visible).toEqual([
+      '',
+      '',
+      '',
+      '* Heading',
+      'Body text',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+    ]);
+    expect(doc.roots.map((heading) => heading.title)).toEqual(['Heading']);
   });
 });

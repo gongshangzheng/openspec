@@ -4,8 +4,19 @@ import type { Artifact, SchemaYaml } from '../core/artifact-graph/index.js';
 import { resolveArtifactOutputPath, resolveArtifactOutputs, resolveSchema } from '../core/artifact-graph/index.js';
 import { resolveSchemaForChange } from './change-metadata.js';
 import { resolveSchemaArtifactFormat } from './change-utils.js';
-import { nextOrgTask, parseOrgTasksDocument, readOrgTasks } from '../core/parsers/org-tasks.js';
-import { evaluateOrgTasksReadiness } from '../core/org-task-evidence.js';
+import {
+  OrgTaskParseError,
+  parseOrgTasksDocument,
+  type OrgTask,
+} from '../core/parsers/org-tasks.js';
+import { evaluateOrgTasksReadinessFromGraph } from '../core/org-task-evidence.js';
+import { selectNextOrgTask } from '../core/org-task-execution.js';
+import {
+  loadOrgTaskGraph,
+  type LoadOrgTaskGraphResult,
+  type OrgTaskGraphInvalidReason,
+  type OrgTaskGraphPersistenceWarning,
+} from '../core/org-task-graph-store.js';
 
 /**
  * A Markdown task line: a list item carrying a checkbox that holds at most one
@@ -305,50 +316,123 @@ export async function getTaskProgressForChange(
   return { total, completed };
 }
 
-export async function readOrgTaskProgress(changeDir: string, projectRoot: string, schemaName: string) {
+export interface OrgTaskGraphLoadSummary {
+  path: string;
+  source: 'cache' | 'rebuilt';
+  persisted: boolean;
+  invalidationReason?: OrgTaskGraphInvalidReason;
+  warning?: OrgTaskGraphPersistenceWarning;
+}
+
+export interface ReadOrgTaskOptions {
+  graphMode?: 'readonly' | 'refresh';
+  includeTasks?: boolean;
+}
+
+function resolveOrgTasksSourcePath(changeDir: string, projectRoot: string, schemaName: string): string {
   const artifact = findTrackedTasksArtifact(resolveSchema(schemaName, projectRoot));
   if (!artifact || !artifact.generates.toLowerCase().endsWith('.org')) {
     throw new Error('The Org workflow must track an .org tasks file');
   }
-  const sourcePath = resolveArtifactOutputPath(changeDir, artifact.generates);
-  let content: string;
-  try {
-    content = await fs.readFile(sourcePath, 'utf-8');
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    return { sourcePath, missing: true } as const;
-  }
-  const tasks = readOrgTasks(content, sourcePath);
+  return resolveArtifactOutputPath(changeDir, artifact.generates);
+}
+
+function summarizeLoadedOrgGraph(
+  loaded: Extract<LoadOrgTaskGraphResult, { missing: false }>
+): OrgTaskGraphLoadSummary {
   return {
-    sourcePath, missing: false, tasks,
-    total: tasks.length, completed: tasks.filter((task) => task.state === 'DONE').length,
-    next: nextOrgTask(tasks),
+    path: loaded.graphPath,
+    source: loaded.source,
+    persisted: loaded.persisted,
+    ...(loaded.invalidationReason ? { invalidationReason: loaded.invalidationReason } : {}),
+    ...(loaded.persistenceWarning ? { warning: loaded.persistenceWarning } : {}),
+  };
+}
+
+export async function readOrgTaskProgress(
+  changeDir: string,
+  projectRoot: string,
+  schemaName: string,
+  options?: ReadOrgTaskOptions
+) {
+  const sourcePath = resolveOrgTasksSourcePath(changeDir, projectRoot, schemaName);
+  const loaded = await loadOrgTaskGraph({
+    changeDir,
+    sourcePath,
+    mode: options?.graphMode ?? 'readonly',
+  });
+  if (loaded.missing) {
+    return { sourcePath: loaded.sourcePath, missing: true } as const;
+  }
+
+  const readiness = evaluateOrgTasksReadinessFromGraph(loaded.graph);
+  const next = selectNextOrgTask({
+    nodes: loaded.graph.nodes,
+    byId: new Map(loaded.graph.nodes.map((node) => [node.taskId, node])),
+    diagnostics: loaded.graph.diagnostics,
+  });
+  const includeTasks = options?.includeTasks !== false;
+  const tasks: OrgTask[] = includeTasks
+    ? (loaded.doc ?? parseOrgTasksDocument(loaded.sourceBytes.toString('utf-8'), loaded.sourcePath))
+        .tasks.map(({ task }) => task)
+    : [];
+
+  return {
+    sourcePath: loaded.sourcePath,
+    missing: false,
+    tasks,
+    total: readiness.total,
+    completed: readiness.closedCount ?? 0,
+    progress: {
+      doneCount: readiness.doneCount,
+      verifiedDoneCount: readiness.verifiedDoneCount,
+      cancelledCount: readiness.cancelledCount,
+      closedCount: readiness.closedCount,
+    },
+    next,
+    graph: summarizeLoadedOrgGraph(loaded),
   } as const;
 }
 
-export async function readOrgTasksReadiness(changeDir: string, projectRoot: string, schemaName: string) {
-  const artifact = findTrackedTasksArtifact(resolveSchema(schemaName, projectRoot));
-  if (!artifact || !artifact.generates.toLowerCase().endsWith('.org')) {
-    throw new Error('The Org workflow must track an .org tasks file');
-  }
-  const sourcePath = resolveArtifactOutputPath(changeDir, artifact.generates);
-  let content: string;
-  try {
-    content = await fs.readFile(sourcePath, 'utf-8');
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    return { sourcePath, missing: true } as const;
-  }
-  const doc = parseOrgTasksDocument(content, sourcePath);
-  return {
+export async function readOrgTasksReadiness(
+  changeDir: string,
+  projectRoot: string,
+  schemaName: string,
+  options?: Pick<ReadOrgTaskOptions, 'graphMode'>
+) {
+  const sourcePath = resolveOrgTasksSourcePath(changeDir, projectRoot, schemaName);
+  const loaded = await loadOrgTaskGraph({
+    changeDir,
     sourcePath,
+    mode: options?.graphMode ?? 'readonly',
+  });
+  if (loaded.missing) {
+    return { sourcePath: loaded.sourcePath, missing: true } as const;
+  }
+
+  return {
+    sourcePath: loaded.sourcePath,
     missing: false,
-    readiness: evaluateOrgTasksReadiness(doc),
+    readiness: evaluateOrgTasksReadinessFromGraph(loaded.graph),
+    graph: summarizeLoadedOrgGraph(loaded),
   } as const;
+}
+
+export interface InvalidTaskFileDiagnostic {
+  path: string;
+  message: string;
+}
+
+export interface ListedTaskProgress extends TaskProgress {
+  invalid?: InvalidTaskFileDiagnostic;
 }
 
 /** List may display native progress without enabling it for archive gates. */
-export async function getListedTaskProgress(changesDir: string, changeName: string, projectRoot: string): Promise<TaskProgress> {
+export async function getListedTaskProgress(
+  changesDir: string,
+  changeName: string,
+  projectRoot: string
+): Promise<ListedTaskProgress> {
   const changeDir = path.join(changesDir, changeName);
   let schemaName: string;
   try {
@@ -360,8 +444,22 @@ export async function getListedTaskProgress(changesDir: string, changeName: stri
   if (resolveSchemaArtifactFormat(schemaName, projectRoot) !== 'org') {
     return getTaskProgressForChange(changesDir, changeName, projectRoot);
   }
-  const result = await readOrgTaskProgress(changeDir, projectRoot, schemaName);
-  return result.missing ? { total: 0, completed: 0 } : { total: result.total, completed: result.completed };
+  try {
+    const result = await readOrgTaskProgress(changeDir, projectRoot, schemaName, {
+      graphMode: 'readonly',
+      includeTasks: false,
+    });
+    return result.missing ? { total: 0, completed: 0 } : { total: result.total, completed: result.completed };
+  } catch (error) {
+    if (error instanceof OrgTaskParseError) {
+      return {
+        total: 0,
+        completed: 0,
+        invalid: { path: error.sourcePath, message: error.message },
+      };
+    }
+    throw error;
+  }
 }
 
 export function formatTaskStatus(progress: TaskProgress): string {

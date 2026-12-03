@@ -30,24 +30,23 @@
 (defconst openspec-test--sample-tasks
   (concat
    "#+TITLE: Tasks\n"
-   "#+STARTUP: num\n\n"
-   "* Implementation\n"
-   "** TODO First task\n"
+   "#+STARTUP: num\n"
+   "#+OPENSPEC_TASK_MODEL: leaf-v1\n"
+   "#+TODO: TODO DOING | DONE CANCELLED\n\n"
+   "* TODO First task\n"
    ":PROPERTIES:\n"
-   ":TASK_ID: 1.1\n"
+   ":ID: t1\n"
    ":END:\n"
-   "*** 描述\n"
    "Implement first task.\n"
-   "*** 验收标准\n"
+   "** Acceptance Criteria\n"
    "First task tests pass.\n\n"
-   "** TODO Second task\n"
+   "* TODO Second task\n"
    ":PROPERTIES:\n"
-   ":TASK_ID: 1.2\n"
-   ":DEPENDS_ON: 1.1\n"
+   ":ID: t2\n"
+   ":DEPENDS_ON: t1\n"
    ":END:\n"
-   "*** 描述\n"
    "Implement second task.\n"
-   "*** 验收标准\n"
+   "** Acceptance Criteria\n"
    "Second task tests pass.\n")
   "Baseline `tasks.org' content for ERT tests.")
 
@@ -136,6 +135,34 @@ Returns plist `(:project-dir DIR :change \"demo\" :tasks-path PATH)'."
          (kill-buffer openspec-preview-buffer-name))
        (delete-directory ,env-var t))))
 
+(ert-deftest openspec-test-native-position-choices-bind-stable-identity ()
+  "Choosing a display position captures an Org ID before later writes."
+  (openspec-test--with-sandbox tmp
+    (let* ((ctx (openspec-test--setup-project tmp))
+           (default-directory (file-name-as-directory (plist-get ctx :project-dir)))
+           (change (plist-get ctx :change))
+           (tasks-path (plist-get ctx :tasks-path))
+           (header "#+OPENSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n")
+           (a "* TODO Alpha\n:PROPERTIES:\n:ID: alpha\n:END:\n")
+           (b "* TODO Beta\n:PROPERTIES:\n:ID: beta\n:END:\n")
+           (confirm-calls 0)
+           (openspec-confirm-function (lambda (_prompt) (cl-incf confirm-calls) t)))
+      (openspec-test--write-file tasks-path (concat header a b))
+      (let ((selector (cl-letf (((symbol-function 'completing-read)
+                                 (lambda (_prompt choices &rest _args)
+                                   (should (equal (cdr (assoc "1" choices)) "id:alpha"))
+                                   "1")))
+                        (openspec--read-task-id change))))
+        (openspec-test--write-file tasks-path (concat header b a))
+        (let* ((started (openspec-start-task change selector))
+               (details (plist-get started :details)))
+          (should (equal (plist-get details :position) "2"))
+          (should (equal (plist-get (plist-get details :guidance) :code) "review_task_granularity")))
+        (should (equal (plist-get (plist-get (openspec-show-task change selector) :task) :state) "DOING"))
+        (should (eq (plist-get (openspec-cancel-task change selector "No longer in scope") :applied) t))
+        (should (= confirm-calls 1))
+        (should (equal (plist-get (plist-get (openspec-show-task change "2") :task) :state) "CANCELLED"))))))
+
 (ert-deftest openspec-test-direct-reads-and-non-structural-mutations ()
   "Read, edit, evidence, done, reopen, and ready run directly without confirmation."
   (openspec-test--with-sandbox tmp
@@ -151,14 +178,14 @@ Returns plist `(:project-dir DIR :change \"demo\" :tasks-path PATH)'."
       (let* ((listed (openspec-list-tasks change))
              (tasks (plist-get listed :tasks)))
         (should (= (length tasks) 2))
-        (should (equal (plist-get (car tasks) :id) "1.1")))
+        (should (equal (plist-get (car tasks) :orgId) "t1")))
       (let* ((next-res (openspec-next-task change))
              (next-info (plist-get next-res :next)))
         (should (equal (plist-get next-info :state) "ready"))
-        (should (equal (plist-get next-info :taskId) "1.1")))
-      (let* ((shown (openspec-show-task change "1.1" "all"))
+        (should (equal (plist-get next-info :orgId) "t1")))
+      (let* ((shown (openspec-show-task change "id:t1" "all"))
              (task (plist-get shown :task)))
-        (should (equal (plist-get task :id) "1.1"))
+        (should (equal (plist-get task :orgId) "t1"))
         (should (string-match-p "First task tests pass" (plist-get task :criteria))))
 
       ;; ready when tasks are TODO returns :ready :false without signaling an error.
@@ -168,35 +195,38 @@ Returns plist `(:project-dir DIR :change \"demo\" :tasks-path PATH)'."
 
       ;; edit (non-structural) directly modifies task
       (let ((edited (openspec-edit-task
-                     change "1.1"
+                     change "id:t1"
                      :title "First task updated"
                      :description "Updated description."
                      :custom '(("Notes" . "Custom note entry")))))
         (should (eq (plist-get edited :applied) t))
         (should (eq (plist-get edited :changed) t)))
-      (let ((shown (openspec-show-task change "1.1" "all")))
+      (let ((shown (openspec-show-task change "id:t1" "all")))
         (should (equal (plist-get (plist-get shown :task) :title) "First task updated"))
         (should (equal (plist-get (car (plist-get (plist-get shown :task) :custom)) :title)
                        "Notes")))
 
-      ;; evidence + done + reopen on 1.1
+      ;; start + evidence + done + reopen on t1
+      (openspec-start-task change "id:t1")
       (let ((ev (openspec-record-evidence
-                 change "1.1" "pass" "All checks passed." "Verified 1.1")))
+                 change "id:t1" "pass" "All checks passed." "Verified t1")))
         (should (eq (plist-get ev :applied) t)))
-      (let ((done-res (openspec-mark-done change "1.1")))
+      (let ((done-res (openspec-mark-done change "id:t1")))
         (should (eq (plist-get done-res :applied) t)))
-      (should (equal (plist-get (plist-get (openspec-next-task change) :next) :taskId) "1.2"))
+      (should (equal (plist-get (plist-get (openspec-next-task change) :next) :orgId) "t2"))
 
-      ;; Reopen 1.1 back to TODO
-      (let ((reopen-res (openspec-reopen-task change "1.1" "Needs refinement")))
+      ;; Reopen t1 back to TODO
+      (let ((reopen-res (openspec-reopen-task change "id:t1" "Needs refinement")))
         (should (eq (plist-get reopen-res :applied) t)))
-      (should (equal (plist-get (plist-get (openspec-next-task change) :next) :taskId) "1.1"))
+      (should (equal (plist-get (plist-get (openspec-next-task change) :next) :orgId) "t1"))
 
       ;; Complete both tasks to verify ready = t
-      (openspec-record-evidence change "1.1" "pass" "Re-verified 1.1.")
-      (openspec-mark-done change "1.1")
-      (openspec-record-evidence change "1.2" "pass" "Verified 1.2.")
-      (openspec-mark-done change "1.2")
+      (openspec-start-task change "id:t1")
+      (openspec-record-evidence change "id:t1" "pass" "Re-verified t1.")
+      (openspec-mark-done change "id:t1")
+      (openspec-start-task change "id:t2")
+      (openspec-record-evidence change "id:t2" "pass" "Verified t2.")
+      (openspec-mark-done change "id:t2")
       (let ((ready-res (openspec-ready change)))
         (should (eq (plist-get ready-res :ready) t))
         (should (= (plist-get ready-res :verifiedDoneCount) 2)))
@@ -214,8 +244,7 @@ Returns plist `(:project-dir DIR :change \"demo\" :tasks-path PATH)'."
       ;; 1. Decline preview -> no write, preview buffer populated
       (let* ((openspec-confirm-function (lambda (_prompt) nil))
              (cancel-res (openspec-create-task
-                          change "1.3" "Third task"
-                          :group "Implementation"
+                          change "3" "Third task"
                           :description "Should not be written"
                           :criteria "Never written")))
         (should (eq (plist-get cancel-res :applied) :false))
@@ -233,30 +262,35 @@ Returns plist `(:project-dir DIR :change \"demo\" :tasks-path PATH)'."
       ;; 2. Approve create -> writes disk
       (let* ((openspec-confirm-function (lambda (_prompt) t))
              (create-res (openspec-create-task
-                          change "1.3" "Third task"
-                          :group "Implementation"
-                          :description "Created via Emacs"
-                          :criteria "Passes ERT")))
+                          change "3" "Third task"
+                          :description "Created via Emacs"))
+             (third-id (concat "id:" (plist-get (plist-get create-res :details) :orgId))))
         (should (eq (plist-get create-res :applied) t))
-        (should (string-match-p ":TASK_ID: 1.3" (openspec-test--read-file tasks-path)))
+        (should (string-match-p "\\* TODO Third task" (openspec-test--read-file tasks-path)))
 
         ;; 3. Approve reorder, move, split, remove
-        (let ((reorder-res (openspec-reorder-tasks change '("1.1" "1.3" "1.2"))))
+        (let ((reorder-res (openspec-reorder-tasks change (list "id:t1" third-id "id:t2"))))
           (should (eq (plist-get reorder-res :applied) t)))
-        (let ((move-res (openspec-move-task change "1.3" :position "end")))
+        (let ((move-res (openspec-move-task change third-id :after "id:t2")))
           (should (eq (plist-get move-res :applied) t)))
-        (let ((split-res (openspec-split-task
-                          change "1.3"
-                          '((:id "1.3a" :title "Split part A" :criteria "Part A ready")
-                            (:id "1.3b" :title "Split part B" :criteria "Part B ready")))))
+        (let* ((split-res (openspec-split-task
+                           change third-id
+                           '((:id "3a" :title "Split part A" :criteria "Part A ready")
+                             (:id "3b" :title "Split part B" :criteria "Part B ready"))
+                           "children"))
+               (parts (plist-get (plist-get split-res :details) :newTaskIds))
+               (part-a (concat "id:" (nth 0 parts)))
+               (part-b (concat "id:" (nth 1 parts))))
           (should (eq (plist-get split-res :applied) t))
           (let ((disk (openspec-test--read-file tasks-path)))
-            (should (string-match-p ":TASK_ID: 1.3a" disk))
-            (should (string-match-p ":TASK_ID: 1.3b" disk))))
-        (let ((remove-res (openspec-remove-task change "1.3b")))
-          (should (eq (plist-get remove-res :applied) t))
-          (should-not (string-match-p ":TASK_ID: 1.3b"
-                                      (openspec-test--read-file tasks-path))))))))
+            (should (string-match-p "Split part A" disk))
+            (should (string-match-p "Split part B" disk)))
+          (let ((remove-res (openspec-remove-task change part-b)))
+            (should (eq (plist-get remove-res :applied) t))
+            (should-not (string-match-p "Split part B"
+                                        (openspec-test--read-file tasks-path)))
+            (should (string-match-p "Split part A"
+                                    (openspec-test--read-file tasks-path)))))))))
 
 (ert-deftest openspec-test-stale-preview-hash-mismatch ()
   "External file modification between preview and approval rejects with `preview_hash_mismatch'."
@@ -277,8 +311,7 @@ Returns plist `(:project-dir DIR :change \"demo\" :tasks-path PATH)'."
               t)))
       (let ((err (should-error
                   (openspec-create-task
-                   change "1.3" "Stale preview task"
-                   :group "Implementation")
+                   change "3" "Stale preview task")
                   :type 'openspec-cli-error)))
         (should (equal (openspec-error-code err) "preview_hash_mismatch"))
         (should (string-match-p "preview_hash_mismatch" (error-message-string err)))
@@ -305,7 +338,7 @@ Returns plist `(:project-dir DIR :change \"demo\" :tasks-path PATH)'."
       (let ((err (should-error (openspec-list-tasks change)
                                :type 'openspec-disabled-error)))
         (should (equal (openspec-error-code err) "adapter_disabled")))
-      (should-error (openspec-create-task change "1.3" "Blocked" :group "Implementation")
+      (should-error (openspec-create-task change "3" "Blocked")
                     :type 'openspec-disabled-error)
       (should (equal (openspec-test--read-file tasks-path)
                      openspec-test--sample-tasks))
@@ -342,7 +375,7 @@ Returns plist `(:project-dir DIR :change \"demo\" :tasks-path PATH)'."
       ;; Explicit --store from unrelated directory works too.
       (let ((default-directory (file-name-as-directory other-dir))
             (openspec-store "team-org"))
-        (let ((edited (openspec-edit-task "demo" "1.1" :title "Edited via store")))
+        (let ((edited (openspec-edit-task "demo" "id:t1" :title "Edited via store")))
           (should (eq (plist-get edited :applied) t))
           (should (string-match-p "Edited via store"
                                   (openspec-test--read-file
@@ -368,18 +401,19 @@ Returns plist `(:project-dir DIR :change \"demo\" :tasks-path PATH)'."
            (change (plist-get ctx :change))
            (openspec-confirm-function (lambda (_prompt) t)))
       ;; Marking DONE without passing evidence preserves CLI code & fix.
-      (let ((err (should-error (openspec-mark-done change "1.1")
+      (openspec-start-task change "id:t1")
+      (let ((err (should-error (openspec-mark-done change "id:t1")
                                :type 'openspec-cli-error)))
         (should (openspec--nonempty-string-p (openspec-error-code err)))
         (should-not (equal (openspec-error-code err) "cli_execution_failed"))
         (should (openspec--nonempty-string-p (openspec-error-message err)))
         (should (openspec--nonempty-string-p (openspec-error-fix err))))
 
-      ;; Duplicate task ID surfaces `duplicate_task_id' during structural preview.
+      ;; Duplicate position surfaces `position_occupied' during structural preview.
       (let ((err (should-error
-                  (openspec-create-task change "1.1" "Duplicate" :group "Implementation")
+                  (openspec-create-task change "1" "Duplicate")
                   :type 'openspec-cli-error)))
-        (should (equal (openspec-error-code err) "duplicate_task_id"))))))
+        (should (equal (openspec-error-code err) "position_occupied"))))))
 
 (provide 'openspec-test)
 ;;; openspec-test.el ends here

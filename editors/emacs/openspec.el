@@ -413,18 +413,23 @@ returned instead of signaling an error."
       (read-string "Change: "))))
 
 (defun openspec--read-task-id (change &optional prompt)
-  "Prompt for a task ID inside CHANGE with PROMPT."
-  (let ((ids nil))
+  "Prompt by display position in CHANGE and return a stable selector when available."
+  (let ((choices nil))
     (condition-case nil
         (let* ((res (openspec--run-cli
                      (openspec--append-store-arg (list "task" "list" "--change" change "--json"))))
                (tasks (plist-get res :tasks)))
-          (setq ids (delq nil (mapcar (lambda (task) (plist-get task :id)) tasks))))
+          (setq choices
+                (mapcar (lambda (task)
+                          (let ((id (plist-get task :id))
+                                (org-id (plist-get task :orgId)))
+                            (cons (or (plist-get task :position) id)
+                                  (if org-id (concat "id:" org-id) id))))
+                        tasks)))
       (error nil))
-    (let ((label (or prompt "Task ID: ")))
-      (if ids
-          (completing-read label ids nil nil)
-        (read-string label)))))
+    (let* ((label (or prompt "Task position or ID: "))
+           (selected (if choices (completing-read label choices nil nil) (read-string label))))
+      (or (cdr (assoc selected choices)) selected))))
 
 (defun openspec--render-preview-buffer (preview-result)
   "Render PREVIEW-RESULT into `openspec-preview-buffer-name' and return buffer."
@@ -560,7 +565,7 @@ SECTIONS may be \"all\" or comma-separated section names."
             (when (plist-get task :description)
               (insert (format "\nDescription:\n%s\n" (plist-get task :description))))
             (when (plist-get task :criteria)
-              (insert (format "\nCriteria:\n%s\n" (plist-get task :criteria))))
+              (insert (format "\nAcceptance Criteria:\n%s\n" (plist-get task :criteria))))
             (when (plist-get task :evidence)
               (insert (format "\nEvidence:\n%s\n" (plist-get task :evidence))))
             (goto-char (point-min))))
@@ -581,6 +586,35 @@ SECTIONS may be \"all\" or comma-separated section names."
         (message "OpenSpec next (%s): %s%s"
                  change state (if task-id (format " (%s)" task-id) ""))))
     res))
+
+;;;###autoload
+(defun openspec-start-next-task (change)
+  "Select and start the next task in CHANGE, returning CLI guidance."
+  (interactive (list (openspec--read-change)))
+  (openspec--ensure-adapter-enabled)
+  (let* ((res (openspec--run-cli (openspec--build-task-command-args "next" change '("--start"))))
+         (guidance (plist-get (plist-get (plist-get res :details) :guidance) :message)))
+    (when (called-interactively-p 'any)
+      (message "%s" (or guidance (plist-get res :summary))))
+    res))
+
+;;;###autoload
+(defun openspec-start-task (change selector)
+  "Start SELECTOR in CHANGE and return CLI guidance."
+  (interactive (let ((change (openspec--read-change))) (list change (openspec--read-task-id change))))
+  (openspec--ensure-adapter-enabled)
+  (let* ((res (openspec--run-cli (openspec--build-task-command-args "start" change (list selector))))
+         (guidance (plist-get (plist-get (plist-get res :details) :guidance) :message)))
+    (when (called-interactively-p 'any)
+      (message "%s" (or guidance (plist-get res :summary))))
+    res))
+
+;;;###autoload
+(defun openspec-cancel-task (change selector reason)
+  "Preview and confirm cancellation of SELECTOR in CHANGE with REASON."
+  (interactive (let ((change (openspec--read-change)))
+                 (list change (openspec--read-task-id change) (read-string "Cancellation reason: "))))
+  (openspec--run-structural-mutation "cancel" change (list selector "--reason" reason)))
 
 ;;;###autoload
 (defun openspec-ready (change)
@@ -705,19 +739,16 @@ set `--summary' and `--recorded-at'."
 
 ;;;###autoload
 (defun openspec-create-task (change id title &rest args)
-  "Create Org task ID with TITLE in CHANGE after interactive preview approval.
-ARGS supports `:description', `:criteria', `:depends-on', `:group',
-`:position', `:before', and `:after'."
+  "Create Org task at position ID with TITLE in CHANGE after preview approval.
+ARGS supports `:description', `:criteria', and `:depends-on'."
   (interactive
    (let* ((chg (openspec--read-change))
-          (tid (read-string "New task ID: "))
+          (tid (read-string "New task position: "))
           (ttl (read-string "Title: "))
-          (grp (read-string "Group (optional, '/' for top-level): "))
           (desc (read-string "Description (optional): "))
           (crit (read-string "Criteria (optional): "))
-          (deps (read-string "Depends on (comma-separated IDs, optional): ")))
+          (deps (read-string "Depends on (comma-separated selectors, optional): ")))
      (nconc (list chg tid ttl)
-            (unless (string-empty-p grp) (list :group grp))
             (unless (string-empty-p desc) (list :description desc))
             (unless (string-empty-p crit) (list :criteria crit))
             (unless (string-empty-p deps) (list :depends-on deps)))))
@@ -731,14 +762,6 @@ ARGS supports `:description', `:criteria', `:depends-on', `:group',
                              (list "--depends-on"
                                    (openspec--normalize-depends-on
                                     (plist-get args :depends-on))))))
-    (when-let* ((group (openspec--nonempty-string-p (plist-get args :group))))
-      (setq cli-args (append cli-args (list "--group" group))))
-    (when-let* ((position (openspec--nonempty-string-p (plist-get args :position))))
-      (setq cli-args (append cli-args (list "--position" position))))
-    (when-let* ((before (openspec--nonempty-string-p (plist-get args :before))))
-      (setq cli-args (append cli-args (list "--before" before))))
-    (when-let* ((after (openspec--nonempty-string-p (plist-get args :after))))
-      (setq cli-args (append cli-args (list "--after" after))))
     (openspec--run-structural-mutation "create" change cli-args)))
 
 ;;;###autoload
@@ -751,32 +774,28 @@ ARGS supports `:description', `:criteria', `:depends-on', `:group',
 
 ;;;###autoload
 (defun openspec-reorder-tasks (change task-ids)
-  "Reorder TASK-IDS within the same group in CHANGE after preview approval."
+  "Reorder sibling TASK-IDS under the same parent in CHANGE after preview approval."
   (interactive
    (let* ((chg (openspec--read-change))
-          (raw (read-string "Task IDs in desired order (space or comma separated): ")))
+          (raw (read-string "Task selectors in desired order (space or comma separated): ")))
      (list chg (split-string raw "[ ,]+" t))))
   (openspec--run-structural-mutation "reorder" change task-ids))
 
 ;;;###autoload
 (defun openspec-move-task (change task-id &rest args)
   "Move TASK-ID in CHANGE after interactive preview approval.
-ARGS supports `:group', `:position', `:before', and `:after'."
+ARGS supports `:position', `:before', and `:after'."
   (interactive
    (let* ((chg (openspec--read-change))
-          (tid (openspec--read-task-id chg "Task ID to move: "))
-          (grp (read-string "Target group (optional, '/' for top-level): "))
-          (pos (read-string "Position (start/end, optional): "))
-          (bef (read-string "Before task ID (optional): "))
-          (aft (read-string "After task ID (optional): ")))
+          (tid (openspec--read-task-id chg "Task selector to move: "))
+          (pos (read-string "Top-level position (start/end, optional): "))
+          (bef (read-string "Before task selector (optional): "))
+          (aft (read-string "After task selector (optional): ")))
      (nconc (list chg tid)
-            (unless (string-empty-p grp) (list :group grp))
             (unless (string-empty-p pos) (list :position pos))
             (unless (string-empty-p bef) (list :before bef))
             (unless (string-empty-p aft) (list :after aft)))))
   (let ((cli-args (list task-id)))
-    (when-let* ((group (openspec--nonempty-string-p (plist-get args :group))))
-      (setq cli-args (append cli-args (list "--group" group))))
     (when-let* ((position (openspec--nonempty-string-p (plist-get args :position))))
       (setq cli-args (append cli-args (list "--position" position))))
     (when-let* ((before (openspec--nonempty-string-p (plist-get args :before))))
@@ -805,10 +824,11 @@ ARGS supports `:group', `:position', `:before', and `:after'."
     (error "Invalid split part specification: %S" part))))
 
 ;;;###autoload
-(defun openspec-split-task (change task-id parts)
+(defun openspec-split-task (change task-id parts &optional mode redirects)
   "Split TODO TASK-ID in CHANGE into PARTS after interactive preview approval.
 PARTS is a list of at least two replacement specs (`\"id=title\"', JSON strings,
-plists, or alists)."
+plists, or alists). MODE selects children or siblings. REDIRECTS is a list
+of selector=part-labels arguments for sibling replacements."
   (interactive
    (let* ((chg (openspec--read-change))
           (tid (openspec--read-task-id chg "Task ID to split: "))
@@ -821,6 +841,9 @@ plists, or alists)."
        (push extra more))
      (list chg tid (append (list p1 p2) (nreverse more)))))
   (let ((cli-args (list task-id)))
+    (when mode (setq cli-args (append cli-args (list "--mode" mode))))
+    (dolist (redirect redirects)
+      (setq cli-args (append cli-args (list "--redirect" redirect))))
     (dolist (part parts)
       (setq cli-args (append cli-args (list "--into" (openspec--encode-split-part part)))))
     (openspec--run-structural-mutation "split" change cli-args)))

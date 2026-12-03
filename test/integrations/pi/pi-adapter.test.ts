@@ -274,15 +274,15 @@ describe('pi host adapter lifecycle and extension tools', () => {
     const tasksPath = path.join(changeDir, 'tasks.org');
     const initialTasks = [
       '#+TITLE: Tasks',
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
       '',
-      '* Implementation',
-      '** TODO Existing task',
+      '* TODO Existing task',
       ':PROPERTIES:',
-      ':TASK_ID: 1.1',
+      ':ID: t1',
       ':END:',
-      '*** 描述',
       'Initial task.',
-      '*** 验收标准',
+      '** Acceptance Criteria',
       'Initial criteria passes.',
       '',
     ].join('\n');
@@ -329,19 +329,19 @@ describe('pi host adapter lifecycle and extension tools', () => {
     );
     expect(listRes.details).toMatchObject({
       change: 'pi-change',
-      tasks: [{ id: '1.1', state: 'TODO', title: 'Existing task' }],
+      tasks: [{ id: '1', orgId: 't1', state: 'TODO', title: 'Existing task' }],
     });
 
     const showRes = await tools.get('openspec_task_show')!.execute(
       'call-show',
-      { change: 'pi-change', taskId: '1.1', sections: 'all' },
+      { change: 'pi-change', taskId: 'id:t1', sections: 'all' },
       undefined,
       undefined,
       strictCtx
     );
     expect(showRes.details).toMatchObject({
       change: 'pi-change',
-      task: { id: '1.1', criteria: 'Initial criteria passes.' },
+      task: { id: '1', orgId: 't1', criteria: 'Initial criteria passes.' },
     });
 
     const nextRes = await tools.get('openspec_task_next')!.execute(
@@ -353,7 +353,7 @@ describe('pi host adapter lifecycle and extension tools', () => {
     );
     expect(nextRes.details).toMatchObject({
       change: 'pi-change',
-      next: { state: 'ready', taskId: '1.1' },
+      next: { state: 'ready', orgId: 't1' },
     });
 
     const notReadyRes = await tools.get('openspec_task_ready')!.execute(
@@ -376,11 +376,10 @@ describe('pi host adapter lifecycle and extension tools', () => {
       {
         change: 'pi-change',
         operation: 'create',
-        id: '1.2',
+        id: '2',
         title: 'Previewed task',
         description: 'Added via Pi tool.',
         criteria: 'Preview hash works.',
-        group: 'Implementation',
         preview: true,
       },
       undefined,
@@ -404,11 +403,10 @@ describe('pi host adapter lifecycle and extension tools', () => {
         {
           change: 'pi-change',
           operation: 'create',
-          id: '1.2',
+          id: '2',
           title: 'Previewed task',
           description: 'Added via Pi tool.',
           criteria: 'Preview hash works.',
-          group: 'Implementation',
           previewHash: staleHash,
         },
         undefined,
@@ -427,25 +425,26 @@ describe('pi host adapter lifecycle and extension tools', () => {
       {
         change: 'pi-change',
         operation: 'create',
-        id: '1.2',
+        id: '2',
         title: 'Direct task',
         description: 'Direct Pi mutation.',
-        criteria: 'Direct apply passes.',
-        dependsOn: ['1.1'],
-        group: 'Implementation',
+        dependsOn: ['id:t1'],
       },
       undefined,
       undefined,
       strictCtx
     );
     expect(createdRes.details).toMatchObject({ applied: true, changed: true, operation: 'create' });
+    const createdOrgId = String(
+      ((createdRes.details as { details?: { orgId?: string } }).details ?? {}).orgId
+    );
 
     const editRes = await tools.get('openspec_task_mutate')!.execute(
       'call-edit',
       {
         change: 'pi-change',
         operation: 'edit',
-        taskId: '1.2',
+        taskId: `id:${createdOrgId}`,
         title: 'Edited direct task',
         custom: [{ title: 'Notes', content: 'Updated via Pi.' }],
       },
@@ -455,29 +454,51 @@ describe('pi host adapter lifecycle and extension tools', () => {
     );
     expect(editRes.details).toMatchObject({ applied: true, operation: 'edit' });
 
+    const splitPreview = await tools.get('openspec_task_mutate')!.execute(
+      'call-split-preview',
+      {
+        change: 'pi-change',
+        operation: 'split',
+        taskId: `id:${createdOrgId}`,
+        mode: 'children',
+        parts: [
+          { id: '2a', title: 'Part A', criteria: 'Part A passes.' },
+          { id: '2b', title: 'Part B', criteria: 'Part B passes.' },
+        ],
+        preview: true,
+      },
+      undefined,
+      undefined,
+      strictCtx
+    );
     const splitRes = await tools.get('openspec_task_mutate')!.execute(
       'call-split',
       {
         change: 'pi-change',
         operation: 'split',
-        taskId: '1.2',
+        taskId: `id:${createdOrgId}`,
+        mode: 'children',
         parts: [
-          { id: '1.2a', title: 'Part A', criteria: 'Part A passes.' },
-          { id: '1.2b', title: 'Part B', criteria: 'Part B passes.' },
+          { id: '2a', title: 'Part A', criteria: 'Part A passes.' },
+          { id: '2b', title: 'Part B', criteria: 'Part B passes.' },
         ],
+        previewHash: String((splitPreview.details as { previewHash?: string }).previewHash),
       },
       undefined,
       undefined,
       strictCtx
     );
     expect(splitRes.details).toMatchObject({ applied: true, operation: 'split' });
+    const [partAId, partBId] = (
+      (splitRes.details as { details?: { newTaskIds?: string[] } }).details?.newTaskIds ?? []
+    );
 
     const reorderRes = await tools.get('openspec_task_mutate')!.execute(
       'call-reorder',
       {
         change: 'pi-change',
         operation: 'reorder',
-        taskIds: ['1.2b', '1.2a'],
+        taskIds: [`id:${partBId}`, `id:${partAId}`],
       },
       undefined,
       undefined,
@@ -490,9 +511,8 @@ describe('pi host adapter lifecycle and extension tools', () => {
       {
         change: 'pi-change',
         operation: 'move',
-        taskId: '1.2a',
-        group: 'Implementation',
-        position: 'end',
+        taskId: `id:${partAId}`,
+        after: `id:${partBId}`,
       },
       undefined,
       undefined,
@@ -505,7 +525,7 @@ describe('pi host adapter lifecycle and extension tools', () => {
       {
         change: 'pi-change',
         operation: 'remove',
-        taskId: '1.2a',
+        taskId: `id:${partAId}`,
       },
       undefined,
       undefined,
@@ -513,8 +533,19 @@ describe('pi host adapter lifecycle and extension tools', () => {
     );
     expect(removeRes.details).toMatchObject({ applied: true, operation: 'remove' });
 
-    // Non-structural mutations: evidence + done + reopen + done, then ready === true.
-    for (const id of ['1.1', '1.2b']) {
+    // Non-structural mutations: start + evidence + done + reopen + ready.
+    for (const id of ['id:t1', `id:${partBId}`]) {
+      await tools.get('openspec_task_mutate')!.execute(
+        `call-start-${id}`,
+        {
+          change: 'pi-change',
+          operation: 'start',
+          taskId: id,
+        },
+        undefined,
+        undefined,
+        strictCtx
+      );
       await tools.get('openspec_task_mutate')!.execute(
         `call-ev-${id}`,
         {
@@ -560,7 +591,7 @@ describe('pi host adapter lifecycle and extension tools', () => {
       {
         change: 'pi-change',
         operation: 'reopen',
-        taskId: '1.2b',
+        taskId: `id:${partBId}`,
         reason: 'Re-check via Pi',
       },
       undefined,
@@ -576,14 +607,14 @@ describe('pi host adapter lifecycle and extension tools', () => {
     );
     expect(afterReopen.details).toMatchObject({ ready: false, verifiedDoneCount: 1 });
 
-    // Preview flag on non-structural operation is rejected explicitly.
+    // Preview also forwards non-structural operations; CLI still enforces start & evidence.
     await expect(
       tools.get('openspec_task_mutate')!.execute(
         'call-bad-preview',
         {
           change: 'pi-change',
           operation: 'done',
-          taskId: '1.2b',
+          taskId: `id:${partBId}`,
           preview: true,
         },
         undefined,
@@ -592,9 +623,35 @@ describe('pi host adapter lifecycle and extension tools', () => {
       )
     ).rejects.toMatchObject({
       name: 'OpenSpecCliError',
-      code: 'unsupported_preview_operation',
+      code: 'task_not_doing',
     });
   }, 30_000);
+
+  it('relays native stable selectors, start guidance, and cancellation previews from the CLI', async () => {
+    const projectDir = path.join(tempDir, 'native-task-pi');
+    const changeDir = path.join(projectDir, 'openspec', 'changes', 'native');
+    fs.mkdirSync(changeDir, { recursive: true });
+    fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    const tasksPath = path.join(changeDir, 'tasks.org');
+    const header = '#+OPENSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n';
+    const task = (id: string) => `* TODO ${id}\n:PROPERTIES:\n:ID: ${id}\n:END:\n`;
+    fs.writeFileSync(tasksPath, header + task('a') + task('b'));
+    const extension = path.join(projectDir, 'openspec.ts');
+    fs.writeFileSync(extension, renderPiExtensionSource());
+    const tools = await loadGeneratedPiTools(extension);
+    const ctx = { cwd: projectDir };
+    const invoke = (name: string, params = {}) => tools.get(name)!.execute('native', { change: 'native', ...params }, undefined, undefined, ctx);
+    const started = await invoke('openspec_task_next', { start: true });
+    expect(started.details).toMatchObject({ details: { next: { orgId: 'a', taskState: 'DOING' }, guidance: { code: 'review_task_granularity' } } });
+    fs.writeFileSync(tasksPath, header + task('b') + task('a').replace('TODO', 'DOING'));
+    await expect(invoke('openspec_task_mutate', { operation: 'edit', taskId: '1', title: 'Wrong target' })).rejects.toMatchObject({ code: 'position_preview_required' });
+    const shown = await invoke('openspec_task_show', { taskId: 'id:a' });
+    expect(shown.details).toMatchObject({ task: { position: '2', orgId: 'a' } });
+    const before = fs.readFileSync(tasksPath, 'utf8');
+    const preview = await invoke('openspec_task_mutate', { operation: 'cancel', taskId: 'id:a', reason: 'Out of scope', preview: true });
+    expect(preview.details).toMatchObject({ preview: true, details: { taskId: 'a', state: 'CANCELLED', reason: 'Out of scope' } });
+    expect(fs.readFileSync(tasksPath, 'utf8')).toBe(before);
+  });
 
   it('runs openspec_validate and propagates structured CLI and environment errors without fallback', async () => {
     const projectDir = path.join(tempDir, 'pi-validate-project');
@@ -617,15 +674,15 @@ describe('pi host adapter lifecycle and extension tools', () => {
       path.join(changeDir, 'tasks.org'),
       [
         '#+TITLE: Tasks',
+        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TODO: TODO DOING | DONE CANCELLED',
         '',
-        '* Validation',
-        '** TODO Task one',
+        '* TODO Task one',
         ':PROPERTIES:',
-        ':TASK_ID: V1',
+        ':ID: v1',
         ':END:',
-        '*** 描述',
         'Task one.',
-        '*** 验收标准',
+        '** Acceptance Criteria',
         'Passes.',
         '',
       ].join('\n'),
@@ -672,10 +729,9 @@ describe('pi host adapter lifecycle and extension tools', () => {
         {
           change: 'pi-val-change',
           operation: 'create',
-          id: 'V1',
+          id: '1',
           title: 'Duplicate ID',
           criteria: 'Fails.',
-          group: 'Validation',
         },
         undefined,
         undefined,
@@ -683,7 +739,7 @@ describe('pi host adapter lifecycle and extension tools', () => {
       )
     ).rejects.toMatchObject({
       name: 'OpenSpecCliError',
-      code: 'duplicate_task_id',
+      code: 'position_occupied',
     });
 
     // Validate change (with explicit cwd param overriding ctx).
@@ -768,15 +824,15 @@ describe('pi host adapter lifecycle and extension tools', () => {
       storeTasksPath,
       [
         '#+TITLE: Tasks',
+        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TODO: TODO DOING | DONE CANCELLED',
         '',
-        '* Store Work',
-        '** TODO Store task',
+        '* TODO Store task',
         ':PROPERTIES:',
-        ':TASK_ID: S1',
+        ':ID: s1',
         ':END:',
-        '*** 描述',
         'Shared store task.',
-        '*** 验收标准',
+        '** Acceptance Criteria',
         'Store check passes.',
         '',
       ].join('\n'),
@@ -796,7 +852,7 @@ describe('pi host adapter lifecycle and extension tools', () => {
     );
     expect(listRes.details).toMatchObject({
       change: 'store-change',
-      tasks: [{ id: 'S1', state: 'TODO', title: 'Store task' }],
+      tasks: [{ id: '1', orgId: 's1', state: 'TODO', title: 'Store task' }],
     });
 
     await tools.get('openspec_task_mutate')!.execute(
@@ -806,13 +862,12 @@ describe('pi host adapter lifecycle and extension tools', () => {
         store: 'shared-org',
         cwd: componentRepo,
         operation: 'create',
-        id: 'S2',
+        id: '2',
         title: 'Created from component',
         criteria: 'Written only to store.',
-        group: 'Store Work',
       }
     );
-    expect(fs.readFileSync(storeTasksPath, 'utf-8')).toContain(':TASK_ID: S2');
+    expect(fs.readFileSync(storeTasksPath, 'utf-8')).toContain('* TODO Created from component');
     expect(fs.existsSync(path.join(componentRepo, 'openspec'))).toBe(false);
 
     await expect(

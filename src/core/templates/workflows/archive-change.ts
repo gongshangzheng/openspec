@@ -123,7 +123,7 @@ ${PROJECT_ROOT_GUARD}
    **If \`totalTasks\` is zero:** Proceed without a task-related warning.
 
    **Native Org task evidence gate (\`spec-driven-org\` or custom \`.org\` forks):**
-   - If the active schema tracks \`.org\` tasks (\`tasks.org\`), also run \`openspec task ready --change "<name>" --json\` with the same selected-root flags to check that every task is \`DONE\` with fresh, non-stale \`PASS\` evidence — never create or update a \`tasks.md\` projection
+   - If the active schema tracks \`.org\` tasks (\`tasks.org\`), also run \`openspec task ready --change "<name>" --json\` with the same selected-root flags to check that every leaf task is \`DONE\` with fresh, non-stale \`PASS\` evidence (or explicitly cancelled without breaking downstream delivery) — never create or update a \`tasks.md\` projection
    - Unlike Markdown task warnings, \`openspec archive\` enforces a hard Org evidence gate: unverified or stale \`tasks.org\` entries block archiving even when \`-y\` / \`--yes\` is passed; only explicit \`--no-validate\` bypasses the gate with a warning
 
 4. **Assess delta spec sync state**
@@ -349,7 +349,7 @@ ${PROJECT_ROOT_GUARD}
    **If \`totalTasks\` is zero:** Proceed without a task-related warning.
 
    **Native Org task evidence gate (\`spec-driven-org\` or custom \`.org\` forks):**
-   - If the active schema tracks \`.org\` tasks (\`tasks.org\`), also run \`openspec task ready --change "<name>" --json\` with the same selected-root flags to check that every task is \`DONE\` with fresh, non-stale \`PASS\` evidence — never create or update a \`tasks.md\` projection
+   - If the active schema tracks \`.org\` tasks (\`tasks.org\`), also run \`openspec task ready --change "<name>" --json\` with the same selected-root flags to check that every leaf task is \`DONE\` with fresh, non-stale \`PASS\` evidence (or explicitly cancelled without breaking downstream delivery) — never create or update a \`tasks.md\` projection
    - Unlike Markdown task warnings, \`openspec archive\` enforces a hard Org evidence gate: unverified or stale \`tasks.org\` entries block archiving even when \`-y\` / \`--yes\` is passed; only explicit \`--no-validate\` bypasses the gate with a warning
 
 4. **Assess delta spec sync state**

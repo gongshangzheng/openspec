@@ -1,0 +1,1110 @@
+// Managed by OpenSpec — do not edit manually
+import { execFile } from 'node:child_process';
+import * as path from 'node:path';
+import { promisify } from 'node:util';
+
+const execFileAsync = promisify(execFile);
+
+export interface PiToolContent {
+  type: 'text';
+  text: string;
+}
+
+export interface PiToolResult {
+  content: PiToolContent[];
+  details?: unknown;
+}
+
+export interface PiExtensionContext {
+  cwd?: string;
+  ui?: {
+    notify?: (message: string, level?: 'info' | 'warning' | 'error') => void;
+  };
+}
+
+export interface PiCommandDefinition {
+  description: string;
+  handler: (args: string, ctx?: PiExtensionContext) => Promise<void> | void;
+}
+
+export interface PiToolResultHookEvent {
+  toolName?: string;
+  input?: Record<string, unknown>;
+  content?: PiToolContent[];
+  isError?: boolean;
+}
+
+export interface PiToolDefinition {
+  name: string;
+  label: string;
+  description: string;
+  parameters: Record<string, unknown>;
+  execute: (
+    toolCallId: string,
+    params: Record<string, unknown>,
+    signal?: AbortSignal,
+    onUpdate?: unknown,
+    ctx?: PiExtensionContext
+  ) => Promise<PiToolResult>;
+}
+
+export interface PiExtensionAPI {
+  registerTool(tool: PiToolDefinition): void;
+  registerCommand?(name: string, definition: PiCommandDefinition): void;
+  on?(
+    event: string,
+    handler: (
+      event: PiToolResultHookEvent,
+      ctx?: PiExtensionContext
+    ) => Promise<Record<string, unknown> | void> | Record<string, unknown> | void
+  ): void;
+}
+
+export class OpenSpecCliError extends Error {
+  readonly code: string;
+  readonly fix?: string;
+  readonly target?: string;
+  readonly exitCode?: number;
+  readonly stderr?: string;
+
+  constructor(
+    code: string,
+    message: string,
+    options: { fix?: string; target?: string; exitCode?: number; stderr?: string } = {}
+  ) {
+    const parts = [`[${code}] ${message}`];
+    if (options.target) parts.push(`Target: ${options.target}`);
+    if (options.fix) parts.push(`Fix: ${options.fix}`);
+    super(parts.join(' '));
+    this.name = 'OpenSpecCliError';
+    this.code = code;
+    this.fix = options.fix;
+    this.target = options.target;
+    this.exitCode = options.exitCode;
+    this.stderr = options.stderr;
+  }
+}
+
+const PREVIEW_OPERATIONS = new Set([
+  'create',
+  'edit',
+  'remove',
+  'reorder',
+  'move',
+  'split',
+  'start',
+  'cancel',
+  'evidence',
+  'done',
+  'reopen',
+]);
+
+function requireNonEmptyString(params: Record<string, unknown>, field: string): string {
+  const value = params[field];
+  if (typeof value !== 'string' || value.trim().length === 0) {
+    throw new OpenSpecCliError(
+      'invalid_tool_input',
+      `Parameter "${field}" must be a non-empty string.`
+    );
+  }
+  return value.trim();
+}
+
+function optionalString(params: Record<string, unknown>, field: string): string | undefined {
+  const value = params[field];
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== 'string') {
+    throw new OpenSpecCliError('invalid_tool_input', `Parameter "${field}" must be a string.`);
+  }
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function optionalRawString(params: Record<string, unknown>, field: string): string | undefined {
+  const value = params[field];
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== 'string') {
+    throw new OpenSpecCliError('invalid_tool_input', `Parameter "${field}" must be a string.`);
+  }
+  return value;
+}
+
+function optionalStringArray(
+  params: Record<string, unknown>,
+  field: string
+): string[] | undefined {
+  const value = params[field];
+  if (value === undefined || value === null) return undefined;
+  if (!Array.isArray(value) || value.some((entry) => typeof entry !== 'string')) {
+    throw new OpenSpecCliError(
+      'invalid_tool_input',
+      `Parameter "${field}" must be an array of strings.`
+    );
+  }
+  return value.map((entry) => entry.trim()).filter((entry) => entry.length > 0);
+}
+
+function optionalRecord(
+  params: Record<string, unknown>,
+  field: string
+): Record<string, unknown> | undefined {
+  const value = params[field];
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== 'object' || Array.isArray(value)) {
+    throw new OpenSpecCliError(
+      'invalid_tool_input',
+      `Parameter "${field}" must be an object.`
+    );
+  }
+  return value as Record<string, unknown>;
+}
+
+function splitCommandArgs(input: string): string[] {
+  const args: string[] = [];
+  let current = '';
+  let quote: '"' | "'" | null = null;
+  let escaping = false;
+  for (const ch of input.trim()) {
+    if (escaping) {
+      current += ch;
+      escaping = false;
+      continue;
+    }
+    if (ch === '\\' && quote !== "'") {
+      escaping = true;
+      continue;
+    }
+    if (quote) {
+      if (ch === quote) {
+        quote = null;
+      } else {
+        current += ch;
+      }
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
+    if (/\s/u.test(ch)) {
+      if (current.length > 0) {
+        args.push(current);
+        current = '';
+      }
+      continue;
+    }
+    current += ch;
+  }
+  if (current.length > 0) {
+    args.push(current);
+  }
+  return args;
+}
+
+async function runOpenSpecText(
+  args: readonly string[],
+  options: { cwd: string; signal?: AbortSignal }
+): Promise<string> {
+  const { bin, prefixArgs } = resolveOpenSpecCommand();
+  try {
+    const { stdout } = await execFileAsync(bin, [...prefixArgs, ...args], {
+      cwd: options.cwd,
+      env: process.env,
+      signal: options.signal,
+      windowsHide: true,
+    });
+    return stdout.trim();
+  } catch (error) {
+    const failed = error as { code?: number | string; stdout?: string; stderr?: string; message?: string };
+    if (typeof failed.code === 'number') {
+      throw parseCliError(failed.stdout ?? '', failed.stderr ?? '', failed.code);
+    }
+    throw new OpenSpecCliError('cli_spawn_failed', failed.message ?? String(error), {
+      stderr: failed.stderr,
+    });
+  }
+}
+
+function resolveWorkingDir(params: Record<string, unknown>, ctx?: PiExtensionContext): string {
+  const paramCwd = optionalString(params, 'cwd');
+  const ctxCwd =
+    typeof ctx?.cwd === 'string' && ctx.cwd.trim().length > 0 ? ctx.cwd.trim() : undefined;
+  return path.resolve(paramCwd ?? ctxCwd ?? process.cwd());
+}
+
+function resolveOpenSpecCommand(): { bin: string; prefixArgs: string[] } {
+  const rawBin = process.env.OPENSPEC_BIN?.trim();
+  const bin = rawBin && rawBin.length > 0 ? rawBin : 'openspec';
+  const rawArgs = process.env.OPENSPEC_CLI_ARGS?.trim();
+  if (!rawArgs) {
+    return { bin, prefixArgs: [] };
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawArgs);
+  } catch (error) {
+    throw new OpenSpecCliError(
+      'invalid_cli_args_env',
+      `OPENSPEC_CLI_ARGS must be a valid JSON string array: ${error instanceof Error ? error.message : String(error)}`
+    );
+  }
+  if (!Array.isArray(parsed) || parsed.some((entry) => typeof entry !== 'string')) {
+    throw new OpenSpecCliError(
+      'invalid_cli_args_env',
+      'OPENSPEC_CLI_ARGS must be a JSON array of strings.'
+    );
+  }
+  return { bin, prefixArgs: parsed };
+}
+
+function tryParseJson(raw: string): Record<string, unknown> | undefined {
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  try {
+    const parsed = JSON.parse(trimmed);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as Record<string, unknown>;
+    }
+  } catch {
+    // Caller inspects raw output on failure.
+  }
+  return undefined;
+}
+
+function parseCliError(
+  stdout: string,
+  stderr: string,
+  exitCode: number
+): OpenSpecCliError {
+  for (const raw of [stdout, stderr]) {
+    const parsed = tryParseJson(raw);
+    const statusList = Array.isArray(parsed?.status) ? parsed.status : undefined;
+    const first =
+      statusList && statusList[0] && typeof statusList[0] === 'object'
+        ? (statusList[0] as Record<string, unknown>)
+        : undefined;
+    if (first && typeof first.code === 'string' && typeof first.message === 'string') {
+      return new OpenSpecCliError(first.code, first.message, {
+        fix: typeof first.fix === 'string' ? first.fix : undefined,
+        target: typeof first.target === 'string' ? first.target : undefined,
+        exitCode,
+        stderr: stderr || undefined,
+      });
+    }
+  }
+
+  const detail =
+    stderr.trim() || stdout.trim() || `OpenSpec CLI exited with code ${exitCode}.`;
+  return new OpenSpecCliError('cli_execution_failed', detail, {
+    exitCode,
+    stderr: stderr || undefined,
+  });
+}
+
+function isNonZeroReportPayload(parsed: Record<string, unknown>): boolean {
+  if (Array.isArray(parsed.status) && parsed.status.length > 0) {
+    return false;
+  }
+  return (
+    typeof parsed.ready === 'boolean' ||
+    Array.isArray(parsed.items) ||
+    Array.isArray(parsed.itemFindings)
+  );
+}
+
+async function runOpenSpecJson(
+  args: readonly string[],
+  options: {
+    cwd: string;
+    signal?: AbortSignal;
+    allowNonZeroJsonReport?: boolean;
+  }
+): Promise<Record<string, unknown>> {
+  const { bin, prefixArgs } = resolveOpenSpecCommand();
+  try {
+    const { stdout, stderr } = await execFileAsync(bin, [...prefixArgs, ...args], {
+      cwd: options.cwd,
+      env: process.env,
+      signal: options.signal,
+      windowsHide: true,
+    });
+    const parsed = tryParseJson(stdout);
+    if (!parsed) {
+      throw new OpenSpecCliError(
+        'invalid_cli_json',
+        'OpenSpec CLI returned non-JSON output on stdout.',
+        { exitCode: 0, stderr: stderr || undefined }
+      );
+    }
+    return parsed;
+  } catch (error) {
+    if (error instanceof OpenSpecCliError) {
+      throw error;
+    }
+    const failed = error as {
+      code?: number | string;
+      stdout?: string;
+      stderr?: string;
+      message?: string;
+    };
+    if (typeof failed.code === 'number') {
+      const stdout = failed.stdout ?? '';
+      const stderr = failed.stderr ?? '';
+      if (options.allowNonZeroJsonReport) {
+        const report = tryParseJson(stdout);
+        if (report && isNonZeroReportPayload(report)) {
+          return report;
+        }
+      }
+      throw parseCliError(stdout, stderr, failed.code);
+    }
+    throw new OpenSpecCliError(
+      'cli_spawn_failed',
+      failed.message ?? String(error),
+      { stderr: failed.stderr }
+    );
+  }
+}
+
+function formatToolResult(payload: Record<string, unknown>): PiToolResult {
+  return {
+    content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }],
+    details: payload,
+  };
+}
+
+function appendStoreArg(args: string[], params: Record<string, unknown>): void {
+  const store = optionalString(params, 'store');
+  if (store !== undefined) {
+    args.push('--store', store);
+  }
+}
+
+function buildTaskMutationArgs(params: Record<string, unknown>): string[] {
+  const change = requireNonEmptyString(params, 'change');
+  const operation = requireNonEmptyString(params, 'operation');
+  const args = ['task'];
+
+  switch (operation) {
+    case 'create': {
+      const id = requireNonEmptyString(params, 'id');
+      const title = requireNonEmptyString(params, 'title');
+      args.push('create', '--id', id, '--title', title);
+      const description = optionalRawString(params, 'description');
+      const criteria = optionalRawString(params, 'criteria');
+      const dependsOn = optionalStringArray(params, 'dependsOn');
+      const group = optionalString(params, 'group');
+      const position = optionalString(params, 'position');
+      const before = optionalString(params, 'before');
+      const after = optionalString(params, 'after');
+      if (description !== undefined) args.push('--description', description);
+      if (criteria !== undefined) args.push('--criteria', criteria);
+      if (dependsOn !== undefined) args.push('--depends-on', dependsOn.join(','));
+      if (group !== undefined) args.push('--group', group);
+      if (position !== undefined) args.push('--position', position);
+      if (before !== undefined) args.push('--before', before);
+      if (after !== undefined) args.push('--after', after);
+      break;
+    }
+    case 'edit': {
+      const taskId = requireNonEmptyString(params, 'taskId');
+      args.push('edit', taskId);
+      const title = optionalString(params, 'title');
+      const description = optionalRawString(params, 'description');
+      const criteria = optionalRawString(params, 'criteria');
+      const dependsOn = optionalStringArray(params, 'dependsOn');
+      if (title !== undefined) args.push('--title', title);
+      if (description !== undefined) args.push('--description', description);
+      if (criteria !== undefined) args.push('--criteria', criteria);
+      if (dependsOn !== undefined) args.push('--depends-on', dependsOn.join(','));
+      if (params.custom !== undefined) {
+        if (!Array.isArray(params.custom)) {
+          throw new OpenSpecCliError(
+            'invalid_mutation_input',
+            'Parameter "custom" must be an array of { title, content } objects.'
+          );
+        }
+        for (const section of params.custom) {
+          if (
+            !section ||
+            typeof section !== 'object' ||
+            typeof (section as Record<string, unknown>).title !== 'string' ||
+            typeof (section as Record<string, unknown>).content !== 'string'
+          ) {
+            throw new OpenSpecCliError(
+              'invalid_mutation_input',
+              'Each "custom" section must contain string "title" and "content" fields.'
+            );
+          }
+          const typed = section as { title: string; content: string };
+          args.push('--custom', `${typed.title}=${typed.content}`);
+        }
+      }
+      break;
+    }
+    case 'remove': {
+      const taskId = requireNonEmptyString(params, 'taskId');
+      args.push('remove', taskId);
+      break;
+    }
+    case 'reorder': {
+      const taskIds = optionalStringArray(params, 'taskIds');
+      if (!taskIds || taskIds.length === 0) {
+        throw new OpenSpecCliError(
+          'invalid_mutation_input',
+          'Operation "reorder" requires a non-empty "taskIds" array.'
+        );
+      }
+      args.push('reorder', ...taskIds);
+      break;
+    }
+    case 'move': {
+      const taskId = requireNonEmptyString(params, 'taskId');
+      args.push('move', taskId);
+      const group = optionalString(params, 'group');
+      const position = optionalString(params, 'position');
+      const before = optionalString(params, 'before');
+      const after = optionalString(params, 'after');
+      if (group !== undefined) args.push('--group', group);
+      if (position !== undefined) args.push('--position', position);
+      if (before !== undefined) args.push('--before', before);
+      if (after !== undefined) args.push('--after', after);
+      break;
+    }
+    case 'split': {
+      const taskId = requireNonEmptyString(params, 'taskId');
+      if (!Array.isArray(params.parts) || params.parts.length < 2) {
+        throw new OpenSpecCliError(
+          'insufficient_split_parts',
+          'Operation "split" requires at least two replacement objects in "parts".'
+        );
+      }
+      args.push('split', taskId);
+      const mode = optionalString(params, 'mode');
+      if (mode !== undefined) args.push('--mode', mode);
+      for (const redirect of optionalStringArray(params, 'redirects') ?? []) args.push('--redirect', redirect);
+      for (const part of params.parts) {
+        if (
+          !part ||
+          typeof part !== 'object' ||
+          typeof (part as Record<string, unknown>).id !== 'string' ||
+          typeof (part as Record<string, unknown>).title !== 'string'
+        ) {
+          throw new OpenSpecCliError(
+            'invalid_split_spec',
+            'Each split part must be an object with string "id" and "title" fields.'
+          );
+        }
+        args.push('--into', JSON.stringify(part));
+      }
+      break;
+    }
+    case 'evidence': {
+      const taskId = requireNonEmptyString(params, 'taskId');
+      const result = requireNonEmptyString(params, 'result');
+      const body = optionalRawString(params, 'body');
+      if (body === undefined || body.trim().length === 0) {
+        throw new OpenSpecCliError(
+          'invalid_mutation_input',
+          'Operation "evidence" requires a non-empty "body" string.'
+        );
+      }
+      args.push('evidence', taskId, '--result', result, '--body', body);
+      const summary = optionalString(params, 'summary');
+      const recordedAt = optionalString(params, 'recordedAt');
+      if (summary !== undefined) args.push('--summary', summary);
+      if (recordedAt !== undefined) args.push('--recorded-at', recordedAt);
+      break;
+    }
+    case 'start':
+      args.push('start', requireNonEmptyString(params, 'taskId'));
+      break;
+    case 'cancel':
+      args.push('cancel', requireNonEmptyString(params, 'taskId'), '--reason', requireNonEmptyString(params, 'reason'));
+      break;
+    case 'done': {
+      const taskId = requireNonEmptyString(params, 'taskId');
+      args.push('done', taskId);
+      break;
+    }
+    case 'reopen': {
+      const taskId = requireNonEmptyString(params, 'taskId');
+      args.push('reopen', taskId);
+      const reason = optionalRawString(params, 'reason');
+      const recordedAt = optionalString(params, 'recordedAt');
+      if (reason !== undefined) args.push('--reason', reason);
+      if (recordedAt !== undefined) args.push('--recorded-at', recordedAt);
+      break;
+    }
+    default:
+      throw new OpenSpecCliError(
+        'invalid_mutation_operation',
+        `Unsupported task mutation operation "${operation}".`
+      );
+  }
+
+  args.push('--change', change, '--json');
+  appendStoreArg(args, params);
+
+  const preview = params.preview === true;
+  const previewHash = optionalString(params, 'previewHash');
+  if (params.preview !== undefined && typeof params.preview !== 'boolean') {
+    throw new OpenSpecCliError('invalid_tool_input', 'Parameter "preview" must be a boolean.');
+  }
+  if ((preview || previewHash !== undefined) && !PREVIEW_OPERATIONS.has(operation)) {
+    throw new OpenSpecCliError(
+      'unsupported_preview_operation',
+      `Operation "${operation}" does not support preview or previewHash flags.`
+    );
+  }
+  if (preview) {
+    args.push('--preview');
+  }
+  if (previewHash !== undefined) {
+    args.push('--preview-hash', previewHash);
+  }
+
+  return args;
+}
+
+export default function openspecExtension(pi: PiExtensionAPI): void {
+  pi.registerTool({
+    name: 'openspec_task_list',
+    label: 'OpenSpec Task List',
+    description: 'List native Org tasks for an OpenSpec change in document order.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        change: { type: 'string', description: 'OpenSpec change ID.' },
+        store: { type: 'string', description: 'Optional shared store ID.' },
+        cwd: { type: 'string', description: 'Optional working directory override.' },
+      },
+      required: ['change'],
+    },
+    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+      const change = requireNonEmptyString(params, 'change');
+      const args = ['task', 'list', '--change', change, '--json'];
+      appendStoreArg(args, params);
+      const payload = await runOpenSpecJson(args, {
+        cwd: resolveWorkingDir(params, ctx),
+        signal,
+      });
+      return formatToolResult(payload);
+    },
+  });
+
+  pi.registerTool({
+    name: 'openspec_task_show',
+    label: 'OpenSpec Task Show',
+    description: 'Inspect one Org task by position, id:<org-id>, or legacy TASK_ID.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        change: { type: 'string', description: 'OpenSpec change ID.' },
+        taskId: { type: 'string', description: 'Display position or stable id:<org-id> returned by the CLI; legacy lists use TASK_ID.' },
+        sections: {
+          type: 'string',
+          description: 'Optional sections: comma-separated description,criteria,evidence,custom or "all".',
+        },
+        store: { type: 'string', description: 'Optional shared store ID.' },
+        cwd: { type: 'string', description: 'Optional working directory override.' },
+      },
+      required: ['change', 'taskId'],
+    },
+    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+      const change = requireNonEmptyString(params, 'change');
+      const taskId = requireNonEmptyString(params, 'taskId');
+      const sections = optionalString(params, 'sections');
+      const args = ['task', 'show', taskId, '--change', change, '--json'];
+      if (sections !== undefined) {
+        args.push('--sections', sections);
+      }
+      appendStoreArg(args, params);
+      const payload = await runOpenSpecJson(args, {
+        cwd: resolveWorkingDir(params, ctx),
+        signal,
+      });
+      return formatToolResult(payload);
+    },
+  });
+
+  pi.registerTool({
+    name: 'openspec_task_next',
+    label: 'OpenSpec Task Next',
+    description: 'Find the next Org task, or explicitly start it and return any execution guidance.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        change: { type: 'string', description: 'OpenSpec change ID.' },
+        start: { type: 'boolean', description: 'Explicitly start the next task; omit for a read-only query.' },
+        store: { type: 'string', description: 'Optional shared store ID.' },
+        cwd: { type: 'string', description: 'Optional working directory override.' },
+      },
+      required: ['change'],
+    },
+    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+      const change = requireNonEmptyString(params, 'change');
+      const args = ['task', 'next', '--change', change, '--json'];
+      if (params.start === true) args.push('--start');
+      appendStoreArg(args, params);
+      const payload = await runOpenSpecJson(args, {
+        cwd: resolveWorkingDir(params, ctx),
+        signal,
+      });
+      return formatToolResult(payload);
+    },
+  });
+
+  pi.registerTool({
+    name: 'openspec_task_ready',
+    label: 'OpenSpec Task Ready',
+    description: 'Check whether all Org tasks in a change are DONE with verified passing evidence.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        change: { type: 'string', description: 'OpenSpec change ID.' },
+        store: { type: 'string', description: 'Optional shared store ID.' },
+        cwd: { type: 'string', description: 'Optional working directory override.' },
+      },
+      required: ['change'],
+    },
+    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+      const change = requireNonEmptyString(params, 'change');
+      const args = ['task', 'ready', '--change', change, '--json'];
+      appendStoreArg(args, params);
+      const payload = await runOpenSpecJson(args, {
+        cwd: resolveWorkingDir(params, ctx),
+        signal,
+        allowNonZeroJsonReport: true,
+      });
+      return formatToolResult(payload);
+    },
+  });
+
+  pi.registerTool({
+    name: 'openspec_task_mutate',
+    label: 'OpenSpec Task Mutate',
+    description:
+      'Execute an OpenSpec Org task mutation directly via CLI (supports optional preview and previewHash concurrency checks).',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        change: { type: 'string', description: 'OpenSpec change ID.' },
+        operation: {
+          type: 'string',
+          enum: ['create', 'edit', 'remove', 'reorder', 'move', 'split', 'start', 'cancel', 'evidence', 'done', 'reopen'],
+          description: 'Task mutation operation.',
+        },
+        taskId: { type: 'string', description: 'Target selector. Prefer id:<org-id> for mutations; positions need a current preview hash. Legacy lists use TASK_ID.' },
+        id: { type: 'string', description: 'Next position for native creation, or unique TASK_ID for legacy lists.' },
+        title: { type: 'string', description: 'Task title (create, edit).' },
+        description: { type: 'string', description: 'Task description body (create, edit).' },
+        criteria: { type: 'string', description: 'Acceptance criteria body (create, edit).' },
+        dependsOn: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Dependency TASK_ID list (create, edit).',
+        },
+        group: { type: 'string', description: 'Target group title or path (create, move).' },
+        position: { type: 'string', enum: ['start', 'end'], description: 'Group insertion position (create, move).' },
+        before: { type: 'string', description: 'Insert before TASK_ID (create, move).' },
+        after: { type: 'string', description: 'Insert after TASK_ID (create, move).' },
+        custom: {
+          type: 'array',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              title: { type: 'string' },
+              content: { type: 'string' },
+            },
+            required: ['title', 'content'],
+          },
+          description: 'Custom task subsections to create or update (edit).',
+        },
+        taskIds: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Ordered TASK_ID list within one group (reorder).',
+        },
+        mode: { type: 'string', enum: ['children', 'siblings'], description: 'Split strategy for native mode.' },
+        redirects: { type: 'array', items: { type: 'string' }, description: 'Sibling split redirects in selector=part-labels form.' },
+        parts: {
+          type: 'array',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              id: { type: 'string' },
+              title: { type: 'string' },
+              description: { type: 'string' },
+              criteria: { type: 'string' },
+              dependsOn: { type: 'array', items: { type: 'string' } },
+            },
+            required: ['id', 'title'],
+          },
+          description: 'Replacement tasks (split, at least 2).',
+        },
+        result: {
+          type: 'string',
+          enum: ['pass', 'fail', 'partial', 'blocked'],
+          description: 'Verification evidence result (evidence).',
+        },
+        body: { type: 'string', description: 'Verification evidence body (evidence).' },
+        summary: { type: 'string', description: 'Optional single-line evidence summary (evidence).' },
+        reason: { type: 'string', description: 'Required cancellation reason (cancel) or optional reopen reason (reopen).' },
+        recordedAt: { type: 'string', description: 'Optional ISO-8601 timestamp (evidence, reopen).' },
+        preview: {
+          type: 'boolean',
+          description: 'Preview structural mutation diff and previewHash without writing to disk.',
+        },
+        previewHash: {
+          type: 'string',
+          description: 'Expected previewHash from a prior preview for optimistic concurrency control.',
+        },
+        store: { type: 'string', description: 'Optional shared store ID.' },
+        cwd: { type: 'string', description: 'Optional working directory override.' },
+      },
+      required: ['change', 'operation'],
+    },
+    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+      const args = buildTaskMutationArgs(params);
+      const payload = await runOpenSpecJson(args, {
+        cwd: resolveWorkingDir(params, ctx),
+        signal,
+      });
+      return formatToolResult(payload);
+    },
+  });
+
+  pi.registerTool({
+    name: 'openspec_validate',
+    label: 'OpenSpec Validate',
+    description: 'Validate OpenSpec changes and specifications via CLI.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        item: { type: 'string', description: 'Optional change or spec ID to validate.' },
+        all: { type: 'boolean', description: 'Validate all active changes and specs.' },
+        changes: { type: 'boolean', description: 'Validate all active changes.' },
+        specs: { type: 'boolean', description: 'Validate all main specifications.' },
+        archived: { type: 'boolean', description: 'Validate archived changes for task completion.' },
+        report: {
+          type: 'string',
+          enum: ['full', 'findings'],
+          description: 'Bulk validation report mode.',
+        },
+        type: {
+          type: 'string',
+          enum: ['change', 'spec'],
+          description: 'Disambiguate item type when ambiguous.',
+        },
+        strict: { type: 'boolean', description: 'Enable strict validation mode.' },
+        store: { type: 'string', description: 'Optional shared store ID.' },
+        cwd: { type: 'string', description: 'Optional working directory override.' },
+      },
+    },
+    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+      const item = optionalString(params, 'item');
+      const report = optionalString(params, 'report');
+      const itemType = optionalString(params, 'type');
+      const args = ['validate'];
+      if (item !== undefined) args.push(item);
+      if (params.all === true) args.push('--all');
+      if (params.changes === true) args.push('--changes');
+      if (params.specs === true) args.push('--specs');
+      if (params.archived === true) args.push('--archived');
+      if (report !== undefined) args.push('--report', report);
+      if (itemType !== undefined) args.push('--type', itemType);
+      if (params.strict === true) args.push('--strict');
+      args.push('--no-interactive', '--json');
+      appendStoreArg(args, params);
+      const payload = await runOpenSpecJson(args, {
+        cwd: resolveWorkingDir(params, ctx),
+        signal,
+        allowNonZeroJsonReport: true,
+      });
+      return formatToolResult(payload);
+    },
+  });
+
+  pi.registerTool({
+    name: 'worktree_list',
+    label: 'Worktree List',
+    description: 'List registered Git worktrees and clean/dirty states via CLI.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        detailed: { type: 'boolean', description: 'Include full paths, HEAD commits, and diagnostics.' },
+        cwd: { type: 'string', description: 'Optional working directory override.' },
+      },
+    },
+    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+      const args = ['worktree', 'list'];
+      if (params.detailed === true) args.push('--detailed');
+      args.push('--json');
+      const payload = await runOpenSpecJson(args, { cwd: resolveWorkingDir(params, ctx), signal });
+      return formatToolResult(payload);
+    },
+  });
+
+  pi.registerTool({
+    name: 'worktree_add',
+    label: 'Worktree Add',
+    description: 'Plan or create an isolated feat/<name> Git worktree via CLI.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['name'],
+      properties: {
+        name: { type: 'string', description: 'Kebab-case task name (without feat/ prefix).' },
+        startPoint: { type: 'string', description: 'Optional Git start ref or commit.' },
+        agentDir: { type: 'string', description: 'Optional directory holding pi-worktree.json.' },
+        preview: { type: 'boolean', description: 'Preview plan without modifying Git.' },
+        confirm: { type: 'boolean', description: 'Explicit confirmation to create the worktree.' },
+        cwd: { type: 'string', description: 'Optional working directory override.' },
+      },
+    },
+    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+      const args = ['worktree', 'add', requireNonEmptyString(params, 'name')];
+      const startPoint = optionalString(params, 'startPoint');
+      const agentDir = optionalString(params, 'agentDir');
+      if (startPoint !== undefined) args.push('--start-point', startPoint);
+      if (agentDir !== undefined) args.push('--agent-dir', agentDir);
+      if (params.preview === true) args.push('--preview');
+      if (params.confirm === true) args.push('--yes');
+      args.push('--json');
+      const payload = await runOpenSpecJson(args, { cwd: resolveWorkingDir(params, ctx), signal });
+      return formatToolResult(payload);
+    },
+  });
+
+  pi.registerTool({
+    name: 'worktree_remove',
+    label: 'Worktree Remove',
+    description: 'Preview or safely remove a local or paired Git worktree via CLI.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['target'],
+      properties: {
+        target: { type: 'string', description: 'Exact branch name or absolute worktree path.' },
+        keepBranch: { type: 'boolean', description: 'Retain branch after worktree removal.' },
+        targetBranch: { type: 'string', description: 'Closeout target branch for paired removal.' },
+        recordPath: { type: 'string', description: 'Closeout evidence path inside main checkout.' },
+        retainRemote: { type: 'boolean', description: 'Explicitly confirm retaining remote checkout.' },
+        preview: { type: 'boolean', description: 'Preview removal checks without modifying Git.' },
+        confirm: { type: 'boolean', description: 'Explicit confirmation to remove worktree.' },
+        cwd: { type: 'string', description: 'Optional working directory override.' },
+      },
+    },
+    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+      const args = ['worktree', 'remove', requireNonEmptyString(params, 'target')];
+      const targetBranch = optionalString(params, 'targetBranch');
+      const recordPath = optionalString(params, 'recordPath');
+      if (params.keepBranch === true) args.push('--keep-branch');
+      if (targetBranch !== undefined) args.push('--target-branch', targetBranch);
+      if (recordPath !== undefined) args.push('--record-path', recordPath);
+      if (params.retainRemote === true) args.push('--retain-remote');
+      if (params.preview === true) args.push('--preview');
+      if (params.confirm === true) args.push('--yes');
+      args.push('--json');
+      const payload = await runOpenSpecJson(args, { cwd: resolveWorkingDir(params, ctx), signal });
+      return formatToolResult(payload);
+    },
+  });
+
+  pi.registerTool({
+    name: 'worktree_remove_batch',
+    label: 'Worktree Remove Batch',
+    description: 'Preview or remove 2-10 unmanaged/unpaired local worktrees via CLI.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['targets'],
+      properties: {
+        targets: { type: 'array', items: { type: 'string' }, description: '2-10 exact branch names or paths.' },
+        reason: { type: 'string', description: 'Single-line cleanup reason.' },
+        keepBranch: { type: 'boolean', description: 'Retain task branches.' },
+        preview: { type: 'boolean', description: 'Preview blockers without removing.' },
+        confirm: { type: 'boolean', description: 'Explicit confirmation to execute batch removal.' },
+        cwd: { type: 'string', description: 'Optional working directory override.' },
+      },
+    },
+    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+      const targets = optionalStringArray(params, 'targets');
+      if (!targets || targets.length < 2) {
+        throw new OpenSpecCliError('invalid_tool_input', 'Parameter "targets" must contain at least 2 entries.');
+      }
+      const args = ['worktree', 'remove-batch', ...targets];
+      const reason = optionalString(params, 'reason');
+      if (reason !== undefined) args.push('--reason', reason);
+      if (params.keepBranch === true) args.push('--keep-branch');
+      if (params.preview === true) args.push('--preview');
+      if (params.confirm === true) args.push('--yes');
+      args.push('--json');
+      const payload = await runOpenSpecJson(args, { cwd: resolveWorkingDir(params, ctx), signal });
+      return formatToolResult(payload);
+    },
+  });
+
+  pi.registerTool({
+    name: 'worktree_pairing_check',
+    label: 'Worktree Pairing Check',
+    description: 'Inspect local remote-pairing declarations or probe remote drift via CLI.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        target: { type: 'string', description: 'Optional branch or worktree path.' },
+        all: { type: 'boolean', description: 'Inspect or probe all checkouts.' },
+        probe: { type: 'boolean', description: 'Probe enrolled remote servers over SSH (requires confirm).' },
+        agentDir: { type: 'string', description: 'Optional directory holding enrolled server state.' },
+        confirm: { type: 'boolean', description: 'Confirm live SSH probe execution.' },
+        cwd: { type: 'string', description: 'Optional working directory override.' },
+      },
+    },
+    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+      const args = ['worktree', 'pairing-check'];
+      const target = optionalString(params, 'target');
+      const agentDir = optionalString(params, 'agentDir');
+      if (target !== undefined) args.push(target);
+      if (params.all === true) args.push('--all');
+      if (params.probe === true) args.push('--probe');
+      if (agentDir !== undefined) args.push('--agent-dir', agentDir);
+      if (params.confirm === true) args.push('--yes');
+      args.push('--json');
+      const payload = await runOpenSpecJson(args, { cwd: resolveWorkingDir(params, ctx), signal });
+      return formatToolResult(payload);
+    },
+  });
+
+  pi.registerTool({
+    name: 'worktree_switch',
+    label: 'Worktree Switch',
+    description: 'Resolve target worktree location or start an Orca handoff chat via CLI.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['target'],
+      properties: {
+        target: { type: 'string', description: 'Target worktree branch or path.' },
+        handoff: { type: 'boolean', description: 'Start a structured Orca handoff chat.' },
+        summary: { type: 'string', description: 'Task summary for Orca handoff.' },
+        preview: { type: 'boolean', description: 'Preview handoff without launching.' },
+        confirm: { type: 'boolean', description: 'Explicit confirmation to launch Orca handoff.' },
+        cwd: { type: 'string', description: 'Optional working directory override.' },
+      },
+    },
+    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+      const args = ['worktree', 'switch', requireNonEmptyString(params, 'target')];
+      const summary = optionalString(params, 'summary');
+      if (params.handoff === true) args.push('--handoff');
+      if (summary !== undefined) args.push('--summary', summary);
+      if (params.preview === true) args.push('--preview');
+      if (params.confirm === true) args.push('--yes');
+      args.push('--json');
+      const payload = await runOpenSpecJson(args, { cwd: resolveWorkingDir(params, ctx), signal });
+      return formatToolResult(payload);
+    },
+  });
+
+  pi.registerTool({
+    name: 'worktree_runtime',
+    label: 'Worktree Runtime',
+    description: 'Execute worktree runtime lifecycle actions (inspect, agents, remote-*, closeout, remove) via CLI.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['action'],
+      properties: {
+        action: { type: 'string', description: 'Runtime lifecycle action name.' },
+        target: { type: 'string', description: 'Optional branch or worktree path.' },
+        params: { type: 'object', description: 'Action-specific parameters object.' },
+        agentDir: { type: 'string', description: 'Optional directory holding enrolled server state.' },
+        preview: { type: 'boolean', description: 'Preview without mutating state.' },
+        confirm: { type: 'boolean', description: 'Explicit confirmation for mutating runtime actions.' },
+        cwd: { type: 'string', description: 'Optional working directory override.' },
+      },
+    },
+    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+      const args = ['worktree', 'runtime', requireNonEmptyString(params, 'action')];
+      const target = optionalString(params, 'target');
+      const extra = optionalRecord(params, 'params');
+      const agentDir = optionalString(params, 'agentDir');
+      if (target !== undefined) args.push('--target', target);
+      if (extra !== undefined) args.push('--params', JSON.stringify(extra));
+      if (agentDir !== undefined) args.push('--agent-dir', agentDir);
+      if (params.preview === true) args.push('--preview');
+      if (params.confirm === true) args.push('--yes');
+      args.push('--json');
+      const payload = await runOpenSpecJson(args, { cwd: resolveWorkingDir(params, ctx), signal });
+      return formatToolResult(payload);
+    },
+  });
+
+  pi.registerTool({
+    name: 'openspec_workspace',
+    label: 'OpenSpec Workspace Gate',
+    description: 'Run read-only proposal workspace preflight and agent observation via CLI.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        intent: { type: 'string', enum: ['continuing', 'independent'], description: 'Proposal workspace intent.' },
+        selfAddress: { type: 'string', description: 'Optional caller terminal/session address.' },
+        cwd: { type: 'string', description: 'Optional working directory override.' },
+      },
+    },
+    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+      const args = ['worktree', 'workspace'];
+      const intent = optionalString(params, 'intent');
+      const selfAddress = optionalString(params, 'selfAddress');
+      if (intent !== undefined) args.push('--intent', intent);
+      if (selfAddress !== undefined) args.push('--self-address', selfAddress);
+      args.push('--json');
+      const payload = await runOpenSpecJson(args, { cwd: resolveWorkingDir(params, ctx), signal });
+      return formatToolResult(payload);
+    },
+  });
+
+  if (typeof pi.registerCommand === 'function') {
+    pi.registerCommand('worktree', {
+      description: 'Run OpenSpec Git worktree subcommands (list, add, remove, pairing-check, switch, runtime, workspace).',
+      async handler(rawArgs, ctx) {
+        const subArgs = splitCommandArgs(rawArgs);
+        const cliArgs = ['worktree', ...(subArgs.length > 0 ? subArgs : ['list'])];
+        const output = await runOpenSpecText(cliArgs, { cwd: resolveWorkingDir({}, ctx) });
+        ctx?.ui?.notify?.(output || 'Done', 'info');
+      },
+    });
+  }
+
+  if (typeof pi.on === 'function') {
+    pi.on('tool_result', async (event, ctx) => {
+      if (event.isError === true) return;
+      const commandText =
+        typeof event.input?.command === 'string' ? event.input.command : undefined;
+      if (!commandText || !/\bopenspec\s+archive\b/u.test(commandText)) return;
+      const reminder = await runOpenSpecJson(['worktree', 'archive-reminder', '--json'], {
+        cwd: resolveWorkingDir({}, ctx),
+      });
+      if (reminder.remind === true && typeof reminder.message === 'string' && reminder.message.trim().length > 0) {
+        return {
+          content: [
+            ...(Array.isArray(event.content) ? event.content : []),
+            { type: 'text', text: `\n${reminder.message}` },
+          ],
+        };
+      }
+      return;
+    });
+  }
+}

@@ -190,6 +190,22 @@ describe('store root selection for normal commands', () => {
     30_000
   );
 
+  it('returns the local project context on creation without persisting it in the change', async () => {
+    createOpenSpecRoot(appRepo);
+    const context = '新建变更默认用简体中文。\n保留 schema 的结构标题。';
+    fs.writeFileSync(
+      path.join(appRepo, 'openspec', 'config.yaml'),
+      `schema: spec-driven-org\ncontext: ${JSON.stringify(context)}\n`
+    );
+
+    const result = await runCLI(['new', 'change', 'add-billing', '--json'], { cwd: appRepo, env });
+    expect(result.exitCode).toBe(0);
+    const json = parseJson(result);
+    expect(json.context).toBe(context);
+    expect(json.change.schema).toBe('spec-driven-org');
+    expect(fs.readFileSync(json.change.metadataPath, 'utf8')).not.toContain('context:');
+  });
+
   describe('selecting a registered store by id', () => {
     it('creates a change only in the store and names the root on stderr', async () => {
       const result = await runCLI(['new', 'change', 'add-billing', '--store', 'team-context'], {
@@ -222,11 +238,30 @@ describe('store root selection for normal commands', () => {
         source: 'store',
         store_id: 'team-context',
       });
+      expect(json).not.toHaveProperty('context');
       expect(path.isAbsolute(json.change.path)).toBe(true);
       expect(json.change.path).toBe(
         path.join(storeRoot, 'openspec', 'changes', 'add-billing')
       );
       expectNoLocalOpenSpec();
+    });
+
+    it('returns the selected store context even with an explicit schema', async () => {
+      createOpenSpecRoot(appRepo);
+      fs.appendFileSync(path.join(appRepo, 'openspec', 'config.yaml'), 'context: Write in English.\n');
+      const context = '规划文档用简体中文。';
+      fs.appendFileSync(path.join(storeRoot, 'openspec', 'config.yaml'), `context: ${context}\n`);
+
+      const result = await runCLI(
+        ['new', 'change', 'add-billing', '--store', 'team-context', '--schema', 'spec-driven-org', '--json'],
+        { cwd: appRepo, env }
+      );
+      expect(result.exitCode).toBe(0);
+      const json = parseJson(result);
+      expect(json.context).toBe(context);
+      expect(json.change.schema).toBe('spec-driven-org');
+      expect(json.root.path).toBe(storeRoot);
+      expect(fs.existsSync(path.join(appRepo, 'openspec', 'changes', 'add-billing'))).toBe(false);
     });
 
     it('wins over the nearest local root', async () => {

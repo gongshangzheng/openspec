@@ -1,0 +1,27 @@
+* MODIFIED Requirements
+** Requirement: Output messaging
+The =openspec init= command SHALL display clear output about what was generated and what it removed.
+
+*** Scenario: Show target tool in output
+- *WHEN* initialization creates or refreshes a tool configuration
+- *THEN* output includes the tool name under =Created:= or =Refreshed:=, respectively
+
+*** Scenario: Show generated paths
+- *WHEN* initialization generates skills
+- *THEN* output summarizes their count and destination folders, naming each tool folder that links to the shared copy
+
+*** Scenario: Show removed command files
+- *WHEN* initialization removes command files an earlier version generated
+- *THEN* output includes =Removed: <n> command file(s) (OpenSpec 2.0 installs skills only)=
+- *AND* any command file it kept because it differs from what OpenSpec generated is listed
+
+*** Scenario: Show skipped commands message
+- *WHEN* initialization runs for any tool, with or without a command adapter
+- *THEN* output includes no "Commands skipped" message, since no tool gets command files
+
+* REMOVED Requirements
+** Requirement: Tool selection flag
+
+*Reason*: =artifact-experimental-setup= 已移除，不再作为工作流安装入口。
+
+*Migration*: 用 =openspec init --tools <tool-ids>= 选择工具，已有项目用 =openspec update= 刷新已配置工具。

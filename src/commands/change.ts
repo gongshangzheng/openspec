@@ -505,8 +505,12 @@ export class ChangeCommand {
         const format = changeArtifactFormat(process.cwd(), changeDir);
         const proposalFilename = format === 'org' ? 'proposal.org' : 'proposal.md';
         const proposalPath = path.join(changeDir, proposalFilename);
-        const { total, completed } = await getListedTaskProgress(changesPath, changeName, process.cwd());
-        const taskStatusText = total > 0 ? ` [tasks ${completed}/${total}]` : '';
+        const progress = await getListedTaskProgress(changesPath, changeName, process.cwd());
+        const taskStatusText = progress.invalid
+          ? ` [invalid tasks: ${progress.invalid.message}]`
+          : progress.total > 0
+            ? ` [tasks ${progress.completed}/${progress.total}]`
+            : '';
         if (await isDefinitelyMissing(proposalPath)) {
           console.log(`${changeName}: (no ${proposalFilename} yet)${taskStatusText}`);
           continue;

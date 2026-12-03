@@ -31,7 +31,9 @@ const EXPECTATIONS: Record<WorkflowId, WorkflowSurfaceExpectation> = {
       /tasks\.org/,
       /openspec task list/,
       /openspec task show/,
-      /openspec task next/,
+      /openspec task next --start/,
+      /follow any returned guidance/,
+      /id:<org-id>/,
       /openspec task evidence .*--result pass --body/,
       /openspec task done/,
       /openspec task reopen/,
@@ -193,4 +195,17 @@ describe('workflow skill and command templates preserve Markdown and route Org s
       }
     });
   }
+
+  it('teaches leaf-v1 rather than plain group headings in propose and continue templates', () => {
+    for (const workflowId of ['propose', 'continue'] as const) {
+      for (const [surfaceName, body] of [
+        ['skill', skillByWorkflow.get(workflowId)],
+        ['command', commandByWorkflow.get(workflowId)],
+      ] as const) {
+        expect(body, `${workflowId} ${surfaceName}`).toContain('leaf-v1');
+        expect(body, `${workflowId} ${surfaceName}`).toContain('openspec task check-id');
+        expect(body, `${workflowId} ${surfaceName}`).not.toContain('write plain group headings first');
+      }
+    }
+  });
 });

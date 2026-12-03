@@ -170,3 +170,6 @@ opencode.json
 # Standalone binaries (scripts/binary/build.mjs); Bun can leave .bun-build temp files
 dist-bin/
 *.bun-build
+
+# Derived Org task graph cache (rebuilt from tasks.org on read/write)
+openspec/changes/**/task-graph.json

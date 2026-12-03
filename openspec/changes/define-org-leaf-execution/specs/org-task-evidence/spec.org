@@ -1,0 +1,112 @@
+#+TITLE: Org 单一叶执行模型
+
+* MODIFIED Requirements
+
+** Requirement: 追加式原生 Org 验收证据
+
+CLI SHALL 通过 =openspec task evidence <selector>= 将结构化记录追加到目标任务的直属 =Evidence= ，保留全部历史。支持 =--change=、=--result=、=--body=、=--summary=、=--recorded-at=、=--json= 与 =--store=。原生模式按当前位置写入时遵守预览哈希保护；用稳定身份可直接写入。
+
+叶执行模式下只为叶任务追加验收证据，父任务不接受独立验收证据。
+
+*** Scenario: 向待办任务追加结构化验收证据
+- *GIVEN* 目标任务有非空直属验收标准，且以合法选择器选定
+- *WHEN* 用户通过 =task evidence= 提交 =pass=、=fail=、=partial= 或 =blocked= 及证据正文
+- *THEN* CLI 持锁复核并原子追加一条含 =RESULT=、当前 =CRITERIA_SHA256= 和 =RECORDED_AT= 的记录；不存在证据小节时创建直属 =Evidence= 小节
+- *AND* 只写入目标任务的证据，不写到父任务或子任务，不改变任务状态
+
+*** Scenario: 空验收标准或非法结果值拒绝写入
+- *GIVEN* 目标任务没有非空验收标准、提交的结果非法，或变更不是 Org 工作流
+- *WHEN* 用户调用 =task evidence=
+- *THEN* CLI 报告原因且不改写文件；纯汇总父任务也不能因此生成自己的通过记录
+
+*** Scenario: 追加证据保留文件格式与历史记录
+- *GIVEN* 文件有自定义小节、已有验收记录，并使用 LF 或含 BOM 的 CRLF
+- *WHEN* CLI 追加证据
+- *THEN* 原 BOM、主导换行、文件头、其他任务和全部历史记录原文保持不变
+
+** Requirement: 验收标准规范化与证据失效判定
+
+CLI SHALL 对非空验收标准正文跨平台规范化后计算 =CRITERIA_SHA256=。验收只认与当前标准匹配的最新有效通过记录；失效的记录保留原文。
+
+叶执行清单中的整体验收由验收叶任务承担。旧父任务的独立标准不得在读取时隐式转化为子任务证据。
+
+*** Scenario: 跨换行符与行尾空白的一致哈希
+- *GIVEN* 同一份验收标准分别用 LF 与 CRLF，或行尾有额外空格
+- *WHEN* CLI 计算 =CRITERIA_SHA256=
+- *THEN* 等价内容得到相同摘要，并保留既有单行验收标准的哈希兼容性
+
+*** Scenario: 修改验收标准使旧通过证据失效
+- *GIVEN* 任务已有匹配旧标准的通过记录
+- *WHEN* 作者修改该任务的验收标准正文
+- *THEN* 旧记录原文保留，但不能用于当前完成或就绪判断
+
+*** Scenario: 同标准下较新的非通过记录覆盖旧通过记录
+- *GIVEN* 同一标准哈希有旧 =pass=，以及更晚的 =fail=、=partial=、=blocked= 或 =reopened=
+- *WHEN* CLI 判断当前验收结果
+- *THEN* 该标准尚未通过，直至出现新的有效 =pass=
+
+*** Scenario: 子任务变化使父任务整体验收需重核
+- *GIVEN* 一条整体验收叶任务的证据有效，但它依赖的工作已失效
+- *WHEN* CLI 检查整体验收交付
+- *THEN* 旧证据保留，入口受阻；父级没有第二份独立验收记录可用来放行
+
+** Requirement: 受控的 TODO 与 DONE 状态流转
+
+原生身份模式下，任务 SHALL 通过 =task start= 或 =task next --start= 开始，再由 =task done= 验证完成。完成与重开仍支持 =--change=、=--json=、=--store= 并遵守位置写入保护。
+
+叶执行模式中，完成与重开只针对叶任务；父任务不会独立变成 DONE 或 DOING。
+
+*** Scenario: 满足证据与依赖门禁时标记完成
+- *GIVEN* 原生模式的叶任务为 =DOING=，有当前有效的通过记录，适用的前置均有效交付
+- *WHEN* 用户执行 =task done=
+- *THEN* CLI 持锁原子标为 =DONE=，保留正文、验收标准与历史；重新求值父级交付，不改写父任务标题
+
+*** Scenario: 缺少有效通过证据或前置未就绪时拒绝标记完成
+- *GIVEN* 原生模式中需要独立验收的任务尚未开始、无标准或无有效通过记录，或者目标任务有未交付的前置，或目标不是叶任务
+- *WHEN* 用户执行 =task done=
+- *THEN* CLI 指明具体门禁并拒绝写入
+
+*** Scenario: 对已完成任务重复执行完成校验
+- *GIVEN* 目标任务已经标为 =DONE=
+- *WHEN* 用户再次调用 =task done=
+- *THEN* 仍有效完成时幂等成功，不改写文件；任一门禁失效时明确报错
+
+*** Scenario: 推翻已完成任务回退为待办
+- *GIVEN* 目标任务状态为 =DONE=
+- *WHEN* 用户调用 =task reopen=，可附带 =--reason=
+- *THEN* CLI 原子将目标改回 =TODO=，保留历史并追加重开记录；有独立标准时记录绑定其当前哈希
+- *AND* 在同次写入使父级派生交付失效，不修改父标题
+- *AND* 输出提示受影响的下游任务，但不改写非祖先下游的状态或依赖；目标若不是 =DONE= 则拒绝
+
+*** Scenario: 重开已完成叶任务并立即继续
+- *GIVEN* 叶执行清单里有一条 =DONE= 叶任务，自身及祖先的前置仍有效
+- *WHEN* 用户执行 =task reopen --continue= 并满足已有的选择器与快照保护
+- *THEN* CLI 在同一次原子写入中追加重开记录、使旧通过证据不再放行，并直接改为 =DOING=；返回开始检查提示
+- *AND* 后继与父级交付按当前清单重新判断，不改写后继状态或历史；再次完成须提交新的有效证据
+
+*** Scenario: 无法立即继续时拒绝整个操作
+- *GIVEN* 目标不是已完成叶任务，或自身或祖先的前置未交付
+- *WHEN* 用户执行 =task reopen --continue=
+- *THEN* CLI 报告原因，既不切到 =TODO= 或 =DOING=，也不追加重开记录；需要排队返工时可使用适用的普通 =reopen=
+
+** Requirement: 基于证据的任务就绪检查与跨平台支持
+
+CLI SHALL 用同一叶执行图判断 =task ready= 与默认归档门槛。有效取消计为结束，不算交付；未取消任务依赖未交付任务时仍受阻。父任务不需独立证据，不计入叶任务计数。就绪检查不改写任务原文；归档前核验不写派生图。
+
+*** Scenario: 全部任务完成且证据有效时判定就绪
+- *GIVEN* =tasks.org= 非空，所有任务均有效交付或有记录地取消，且不存在未取消任务依赖取消项
+- *WHEN* 用户执行 =task ready --change <id>=（可用 =--json= 与 =--store=）
+- *THEN* CLI 退出码为 0；JSON 包含 =ready: true=、任务总数、=doneCount=、=verifiedDoneCount= 和空问题列表
+- *AND* 汇总父任务无需单独通过记录；=cancelledCount= 和 =closedCount= 分别报告有效取消与有效结束，取消项不计入 =doneCount= 或 =verifiedDoneCount=
+- *AND* 叶执行模式在叶任务上统计通过与结束；父任务汇总单列，不因它没有独立的 DONE 写入或通过记录而阻断归档。
+
+*** Scenario: 存在未完成、失效或非通过证据时判定未就绪
+- *GIVEN* 清单为空，或有任务未完成、适用的验收证据无效，或子任务或依赖未有效完成
+- *WHEN* 用户执行 =task ready=
+- *THEN* CLI 非零退出并列出阻塞任务及具体原因，同时区分原始 =DONE= 和已验收完成数量
+- *AND* 即使父任务标题仍是 =DONE=，有应交付子任务的证据失效时也不计为已验收；未取消任务依赖取消项时报告阻塞，取消项缺少有效取消记录时也不可放行
+
+*** Scenario: Windows 嵌套目录与共享 store 下的跨平台验证
+- *GIVEN* Windows 仓库从嵌套子目录运行，或 macOS、Linux、Windows 通过 =--store= 选择带 CRLF 与 BOM 的 Org 清单
+- *WHEN* 用户开始任务、追加证据、完成或重开，并查询就绪
+- *THEN* CLI 解析同一规划根，只修改目标 =tasks.org=，保留原 BOM 与 CRLF，不生成 =tasks.md= 投影

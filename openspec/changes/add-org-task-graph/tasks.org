@@ -1,0 +1,138 @@
+#+TITLE: Tasks
+#+OPENSPEC_TASK_MODEL: leaf-v1
+#+STARTUP: num
+#+TODO: TODO DOING | DONE CANCELLED
+
+* TODO 任务图与只读查询
+:PROPERTIES:
+:ID: 20f2dcf7-b9a3-41dc-a39e-eb4370f10626
+:END:
+
+提供任务投影、当前任务和整图查询。
+
+** TODO 按稳定 ID 建立 Org 任务依赖图
+:PROPERTIES:
+:ID: f256de07-0468-460a-80bc-f651cd49b206
+:END:
+
+在 ~src/core/org-task-graph.ts~ 投影共享执行图，以稳定 ID 返回父任务、叶任务与显式依赖。只提供统一模型的视图，不支持旧纯分组。
+
+*** Acceptance Criteria
+~test/core/org-task-graph.test.ts~ 验证不等深的树中每个层级都是有稳定 ID 的任务，父、叶任务均可参与依赖。内容小节不进入图；旧 ~TASK_ID~ 与旧分组得到格式诊断，重排不改依赖端点。
+** TODO 列出全部已开始的任务
+:PROPERTIES:
+:ID: b97393b2-e332-4fb1-9766-09faccc37503
+:END:
+
+在 ~src/commands/task.ts~、~src/cli/commands/task.ts~ 和 ~src/core/completions/command-registry.ts~ 提供 ~task current~，复用选定规划根的任务读取。
+
+*** Acceptance Criteria
+~test/commands/org-task-reading.test.ts~ 验证按文档顺序只返回 ~DOING~ 叶任务，包括后来受阻的叶任务，排除父任务和普通分组；文本、JSON 支持空结果，任务文件不变。
+** TODO 查询全部可开始、可续做和受阻任务
+:PROPERTIES:
+:ID: a512b2d1-1827-48ff-9adf-12b8373c9b71
+:DEPENDS_ON: f256de07-0468-460a-80bc-f651cd49b206
+:END:
+
+在 ~src/core/org-task-graph.ts~ 复用前置模型的持久图与入口、交付判定，并在 ~src/commands/task.ts~、~src/cli/commands/task.ts~ 和 ~src/core/completions/command-registry.ts~ 接通只读 ~next --runnable~。
+
+*** Acceptance Criteria
+~test/core/org-task-graph.test.ts~ 和 ~test/commands/org-task-graph.test.ts~ 验证完整图区分就绪、可续做和阻塞的叶任务：多层父级前置生效，后面的独立分支不遗漏，取消不放行依赖，自环及跨子树环不放行。位置不变也能看到更新；普通 ~next~ 仍按序返回单项叶任务。
+** TODO 用文本和 JSON 查看任务图
+:PROPERTIES:
+:ID: 91177cbd-ce71-42d1-a53a-1d1222f10373
+:DEPENDS_ON: f256de07-0468-460a-80bc-f651cd49b206, a512b2d1-1827-48ff-9adf-12b8373c9b71
+:END:
+
+在 ~src/commands/task.ts~、~src/cli/commands/task.ts~ 和 ~src/core/completions/command-registry.ts~ 接入只读 ~task graph~，使用同一快照构成稳定节点、边和状态。
+
+*** Acceptance Criteria
+~test/commands/org-task-graph.test.ts~ 验证文本与 JSON 展示同一关系；不移动任务而修改依赖或状态后，下一次输出正确更新边、节点及状态，不改写任务原文，持久图由统一索引入口刷新。
+* TODO 批量开始
+:PROPERTIES:
+:ID: a21ad7e5-d5df-4a66-8e0f-445b11f8c8d2
+:END:
+
+在同一个写锁内开始新就绪任务。
+
+** TODO 在单次写入中开始所有新就绪任务
+:PROPERTIES:
+:ID: 14232222-3a5b-45f5-a11c-aea40a37ad24
+:DEPENDS_ON: a512b2d1-1827-48ff-9adf-12b8373c9b71
+:END:
+
+在 ~src/core/org-task-editor.ts~ 与任务 CLI 让 ~next --runnable --start~ 在已有写锁内计算当前候选并一次提交。
+
+*** Acceptance Criteria
+~test/commands/org-task-graph.test.ts~ 验证只有新就绪的 ~TODO~ 叶任务变为 ~DOING~ 并分别收到提示，父任务不开始，旧格式拒绝批量写入，已执行任务不重复提示；没有候选时源原样，成功则刷新匹配图；区分源未提交与源已提交、图待修复。
+* TODO Mermaid 导出
+:PROPERTIES:
+:ID: cdd5963c-9d4b-441c-af4f-6fefeaf7150e
+:END:
+
+从统一图投影生成无外部依赖的 Mermaid 源码。
+
+** TODO 导出无需外部依赖的 Mermaid 源码
+:PROPERTIES:
+:ID: ddae63c0-66b9-4b55-b617-deb5e8c580b2
+:DEPENDS_ON: 91177cbd-ce71-42d1-a53a-1d1222f10373
+:END:
+
+在 ~src/core/org-task-graph-mermaid.ts~ 用固定模板输出嵌套 ~subgraph~ 和叶任务节点，并在任务 CLI 与补全接入 ~task graph --format mermaid --depth <n>~。
+
+*** Acceptance Criteria
+~test/core/org-task-graph.test.ts~ 和 ~test/commands/org-task-graph.test.ts~ 验证新模型只有父任务生成子图、只有叶任务显示为执行节点，父任务上的显式依赖保留子图端点。收起时报告省略的后代箭头，展开后可见原边；标题安全转义且不需要外部 skill、渲染器或新依赖。
+* TODO 隔离写者派发
+:PROPERTIES:
+:ID: 9564caec-1416-4d8e-87a9-215d8b27fae6
+:END:
+
+验证授权、文件归属、认领与交接。
+
+** TODO 拒绝不满足安全条件的并行派发
+:PROPERTIES:
+:ID: f6f36c16-e902-4fa4-8583-50ef8f69b365
+:DEPENDS_ON: a512b2d1-1827-48ff-9adf-12b8373c9b71
+:END:
+
+在 ~src/integrations/pi/adapter.ts~ 与任务图模块校验已确认的文件清单、授权、已占用任务及隔离条件。以仓库相对路径和现有规范化校验文件归属。
+
+*** Acceptance Criteria
+~test/integrations/pi/pi-adapter.test.ts~ 验证重叠文件、缺少授权、越界路径、不可用隔离或缺少可独立核验结果时，不启动相应写者并给出具体原因。
+** TODO 只认领通过派发预检的任务子集
+:PROPERTIES:
+:ID: 31d64d2f-beba-409e-a8bf-18b26d5f2999
+:DEPENDS_ON: 14232222-3a5b-45f5-a11c-aea40a37ad24, f6f36c16-e902-4fa4-8583-50ef8f69b365
+:END:
+
+在 ~src/core/org-task-editor.ts~ 按稳定身份及预检时的源快照提交受控批次，只改变被批准的原生任务。
+
+*** Acceptance Criteria
+~test/core/org-task-editor.test.ts~ 验证未选就绪项不被置为 ~DOING~，重复认领、候选状态变化或旧快照被拒绝且不会部分写入。
+** TODO 将已认领任务交给独立写者并收集结果
+:PROPERTIES:
+:ID: 9804aabc-9fb6-48ce-ac7e-61e30447a47c
+:DEPENDS_ON: 31d64d2f-beba-409e-a8bf-18b26d5f2999
+:END:
+
+在 ~src/integrations/pi/adapter.ts~ 与 ~src/core/templates/workflows/apply-change.ts~ 默认发现独立的就绪候选；本轮获得明确派发授权后，用宿主已有隔离和派发能力自动执行经过预检和认领的批次。父代理管理正式任务清单和验收证据。
+
+*** Acceptance Criteria
+~test/integrations/pi/pi-adapter.test.ts~ 验证任务没有额外并行标记也可出现在候选中；本轮已获授权则通过预检的批次自动派发，独立绑定工作区和稳定任务 ID，不逐批重复确认。无授权不启动写者；失败分别报告已启动和未启动项，不重复派发。技能生成与 ~test/core/templates/skillssh-parity.test.ts~ 一致。
+* TODO 跨平台验收
+:PROPERTIES:
+:ID: 9ea2d05f-16fd-4389-815d-a4b238a92806
+:END:
+
+验证各支持平台从选定规划根读取或提交任务。
+
+** TODO 验证跨平台 store 下的任务图与状态变更
+:PROPERTIES:
+:ID: 1db31c04-2ff8-4e36-aa18-220ba1034cd8
+:DEPENDS_ON: b97393b2-e332-4fb1-9766-09faccc37503, 14232222-3a5b-45f5-a11c-aea40a37ad24, ddae63c0-66b9-4b55-b617-deb5e8c580b2, 9804aabc-9fb6-48ce-ac7e-61e30447a47c
+:END:
+
+在 ~test/commands/org-task-graph.test.ts~ 用真实临时项目与 store 核验完整 CLI 流程，沿用 ~.github/workflows/ci.yml~ 的 Windows、macOS 和 Linux 矩阵。
+
+*** Acceptance Criteria
+在嵌套目录从 ~--store~ 查询图、候选和当前任务，只定位目标清单；读命令保留 CRLF/BOM 及文件字节，批量开始只写选定清单。跨平台 CI 实际通过才记录完成。

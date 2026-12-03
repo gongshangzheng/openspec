@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import chalk from 'chalk';
-import { getTaskProgressForChange, formatTaskStatus } from '../utils/task-progress.js';
+import { getListedTaskProgress, type InvalidTaskFileDiagnostic } from '../utils/task-progress.js';
 import { MarkdownParser } from './parsers/markdown-parser.js';
 import { readOrgMainSpec } from './parsers/org-structure.js';
 import { mainSpecFormat, specFilenameFor } from '../utils/change-utils.js';
@@ -70,6 +70,15 @@ export class ViewCommand {
       });
     }
 
+    // Display invalid changes
+    if (changesData.invalid.length > 0) {
+      console.log(chalk.bold.red('\nInvalid Changes'));
+      console.log('─'.repeat(60));
+      changesData.invalid.forEach((change) => {
+        console.log(`  ${chalk.red('✗')} ${chalk.bold(change.name)}: ${this.sanitizeWorkflowText(change.invalid.message)}`);
+      });
+    }
+
     // Display specifications
     if (specsData.length > 0) {
       console.log(chalk.bold.blue('\nSpecifications'));
@@ -94,23 +103,29 @@ export class ViewCommand {
     draft: Array<{ name: string }>;
     active: Array<{ name: string; progress: { total: number; completed: number }; workflowStatus?: ChangeStatus }>;
     completed: Array<{ name: string }>;
+    invalid: Array<{ name: string; invalid: InvalidTaskFileDiagnostic }>;
   }> {
     const changesDir = path.join(openspecDir, 'changes');
     const projectRoot = path.dirname(openspecDir);
 
     if (!fs.existsSync(changesDir)) {
-      return { draft: [], active: [], completed: [] };
+      return { draft: [], active: [], completed: [], invalid: [] };
     }
 
     const draft: Array<{ name: string }> = [];
     const active: Array<{ name: string; progress: { total: number; completed: number }; workflowStatus?: ChangeStatus }> = [];
     const completed: Array<{ name: string }> = [];
+    const invalid: Array<{ name: string; invalid: InvalidTaskFileDiagnostic }> = [];
 
     const entries = fs.readdirSync(changesDir, { withFileTypes: true });
 
     for (const entry of entries) {
       if (entry.isDirectory() && entry.name !== 'archive') {
-        const progress = await getTaskProgressForChange(changesDir, entry.name, path.dirname(openspecDir));
+        const progress = await getListedTaskProgress(changesDir, entry.name, projectRoot);
+        if (progress.invalid) {
+          invalid.push({ name: entry.name, invalid: progress.invalid });
+          continue;
+        }
 
         if (progress.total === 0) {
           // No tasks defined yet - still in planning/draft phase
@@ -147,8 +162,9 @@ export class ViewCommand {
       return a.name.localeCompare(b.name);
     });
     completed.sort((a, b) => a.name.localeCompare(b.name));
+    invalid.sort((a, b) => a.name.localeCompare(b.name));
 
-    return { draft, active, completed };
+    return { draft, active, completed, invalid };
   }
 
   private async getSpecsData(openspecDir: string): Promise<Array<{ name: string; requirementCount: number }>> {
@@ -179,11 +195,14 @@ export class ViewCommand {
   }
 
   private displaySummary(
-    changesData: { draft: any[]; active: any[]; completed: any[] },
-    specsData: any[]
+    changesData: {
+      draft: Array<{ name: string }>;
+      active: Array<{ name: string; progress: { total: number; completed: number }; workflowStatus?: ChangeStatus }>;
+      completed: Array<{ name: string }>;
+      invalid: Array<{ name: string; invalid: InvalidTaskFileDiagnostic }>;
+    },
+    specsData: Array<{ name: string; requirementCount: number }>
   ): void {
-    const totalChanges =
-      changesData.draft.length + changesData.active.length + changesData.completed.length;
     const totalSpecs = specsData.length;
     const totalRequirements = specsData.reduce((sum, spec) => sum + spec.requirementCount, 0);
 
@@ -212,6 +231,9 @@ export class ViewCommand {
       `  ${chalk.yellow('●')} Active Changes: ${chalk.bold(changesData.active.length)} in progress`
     );
     console.log(`  ${chalk.green('●')} Completed Changes: ${chalk.bold(changesData.completed.length)}`);
+    if (changesData.invalid.length > 0) {
+      console.log(`  ${chalk.red('●')} Invalid Changes: ${chalk.bold(changesData.invalid.length)}`);
+    }
 
     if (totalTasks > 0) {
       const overallProgress = Math.round((completedTasks / totalTasks) * 100);

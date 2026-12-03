@@ -120,6 +120,7 @@ ${PROJECT_ROOT_GUARD}
      - Mark the task complete at its returned \`sourcePath\` and \`line\`: \`- [ ]\` → \`- [x]\`
    - **Org tracked tasks (\`.org\`, e.g., \`tasks.org\` from \`spec-driven-org\` or custom \`.org\` forks)**:
      - Inspect and navigate tasks with \`openspec task list --change "<name>"\`, \`openspec task show <id> --change "<name>"\`, and \`openspec task next --change "<name>"\`
+     - Call \`openspec task next --start --change "<name>" --json\` before implementation. Read and follow any returned guidance, and use the stable \`id:<org-id>\` selector for writes.
      - Record verification evidence first via \`openspec task evidence <id> --change "<name>" --result pass --body "..."\`, then mark complete via \`openspec task done <id> --change "<name>"\` (or \`openspec task reopen <id> --change "<name>"\` if follow-up work is needed)
      - Verify archive readiness with \`openspec task ready --change "<name>"\` and never create a \`tasks.md\` projection
    - Rerun the apply instructions and confirm that task is now done and progress changed

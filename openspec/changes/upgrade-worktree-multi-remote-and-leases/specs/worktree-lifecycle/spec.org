@@ -1,0 +1,51 @@
+#+TITLE: Spec Delta: worktree-lifecycle
+
+* MODIFIED Requirements
+** Requirement: 本地 worktree 创建与配置持久化
+系统 SHALL 按 ~CLI --root > 本机全局配置 worktree.repoRoots[repo] > 全局配置 worktree.root > 默认 ~/.worktrees~ 的优先级解析新 worktree 根目录，依据项目 ~openspec/config.yaml~ 中的 ~worktree.branchPrefix~（默认 ~feat/~）与可选 ~--change <id>~、~--preset <name>~ 创建隔离的 Git worktree；系统 SHALL 将每个受管 worktree 的实例化配置（~WorktreeConfig~ version 2）持久化在仓库共享目录下的 ~<git-common-dir>/openspec/worktrees/<sha256(realpath(worktree))>.json~ 中，保持工作目录及 ~info/exclude~ 完全干净，且不回退读取历史 ~.worktree.json~ 或 ~~/.pi/agent/pi-worktree.json~。
+
+*** Scenario: 创建带独立分支的新 worktree
+- *WHEN* 调用方请求为新特性创建 worktree 并指定分支名与目标路径（或传入 ~--root~、~--change~、~--preset~）
+- *THEN* 系统按 ~--root~ > 全局 ~worktree.repoRoots~ > 全局 ~worktree.root~ > ~~/.worktrees~ 解析目标根目录并调用 ~git worktree add~ 创建隔离工作目录
+- *AND* 在 ~<git-common-dir>/openspec/worktrees/<hash>.json~ 中初始化版本 2 元数据状态（含可选 ~change~ 绑定与预设规则），保持工作树内无 ~.worktree.json~ 且不修改 ~info/exclude~
+
+*** Scenario: 目标分支已占用或路径冲突时显式报错
+- *WHEN* 指定的分支已在其他 worktree 检出、目标目录非空，或目录中仅存在旧版 ~.worktree.json~ 配置
+- *THEN* 系统中止操作并透传底层 Git 错误或给出重新配置指引
+- *AND* 不会静默覆盖现有目录、吞掉异常，也不回退读取 ~.worktree.json~ 或 ~~/.pi/agent/pi-worktree.json~
+
+*** Scenario: Windows 与 POSIX 下的配置路径与仓库路径规范化
+- *WHEN* 系统在 Windows 或 POSIX 平台上基于 ~<git-common-dir>~ 计算 worktree 配置哈希与路径
+- *THEN* 系统先对 worktree 根路径执行跨平台规范化（统一使用 ~path.join()~ / ~path.resolve()~ 与大小写一致的规范路径）后再计算 SHA-256 文件名
+- *AND* 确保在 Windows 盘符大小写或反斜杠差异下能稳定命中同一份 ~<git-common-dir>/openspec/worktrees/<hash>.json~
+
+** Requirement: 单个清理、当前 worktree 卸载与批量删除
+系统 SHALL 支持安全删除指定 worktree（~remove.ts~）、清理当前所在 worktree（~current-removal.ts~、~checkout-removal.ts~）以及批量清理多个本地 worktree（~batch-removal.ts~），在删除前于 macOS 与 Linux 上完成外部进程占用检查（Windows 因无已验证的等价进程检查而显式拒绝），在判断任务分支是否已合入目标分支时同时识别祖先提交合入（~merged-by-ancestry~）与 GitHub Squash/Rebase 补丁等价合入（~merged-by-patch~），并在删除或 closeout 预览中附带只读的本地 ~refs/remotes/origin/<target>~ 漂移与未推送提交提示。
+
+*** Scenario: 批量清理前校验状态并拒绝无确认强制删除
+- *WHEN* 调用方提交多个 worktree 进行批量清理且其中包含未提交改动、未合并分支或存在外部进程占用
+- *THEN* 系统在预检阶段报告受阻项与原因，未获得显式确认时拒绝强制删除（~force~）
+- *AND* 仅对通过安全检查并明确获批的条目执行 worktree 移除，同时清理其在 ~<git-common-dir>/openspec/worktrees/~ 下的对应配置
+
+*** Scenario: 卸载当前工作目录所在的 worktree
+- *WHEN* 命令在 macOS 或 Linux 平台的目标 worktree 目录内部或外部执行移除动作
+- *THEN* 系统在 macOS 使用 ~/usr/sbin/lsof~、在 Linux 扫描 ~/proc/<pid>/cwd~ 与 ~/proc/<pid>/fd~ 检查占用进程
+- *AND* 基于主仓库上下文执行移除、同步清理 ~<git-common-dir>/openspec/worktrees/<hash>.json~ 并返回切换回主仓库或目标路径的指引，不因工作目录位于被删目录内而静默损坏仓库状态
+
+*** Scenario: 识别 GitHub Squash/Rebase 合入并展示远端追踪分支只读提示
+- *WHEN* 任务分支已通过 GitHub Squash Merge 或 Rebase Merge 合入主分支（提交 SHA 发生变化），或本地目标分支落后于本地缓存的 ~origin/<target>~
+- *THEN* 系统在祖先检查未命中时执行本地补丁等价检查（不触发任何网络 ~git fetch~ / ~push~），将其识别为 ~merged-by-patch~ 并允许在确认后清理分支
+- *AND* 若任务分支尚有未出现在 ~origin/<branch>~ 的本地提交或本地主分支落后于 ~origin/<target>~，在报告与预览中清晰提示用户确认
+
+** Requirement: 平台能力探测与显式错误透传
+系统 SHALL 在平台原语层（~platform/paths.ts~、~platform/launch.ts~、~platform-capability.ts~）统一探测系统工具与平台原语可用性，在 macOS 与 Linux 上启用 ~local-removal~、~local-process-control~、~guarded-python-run~、~remote-guarded-execution~ 与 ~remote-enrollment~，并在 Windows 或缺少外部工具（如 ~orca~）时返回结构化的不支持原因与前置条件说明。
+
+*** Scenario: Linux 平台支持 local-removal 而 Windows 保持显式拦截
+- *WHEN* 分别在 Linux 与 Windows 平台上调用 ~decideWorktreePlatformCapability('local-removal')~
+- *THEN* Linux 返回 ~supported: true~（基于 ~/proc~ 进程检查），Windows 返回 ~supported: false~ 及未验证原因说明
+- *AND* Windows 下基于纯 Git 的只读列表与基础创建检查仍按跨平台路径规范正常运行
+
+*** Scenario: 运行时缺少可选平台工具
+- *WHEN* 当前平台缺少执行某项动作所需的外部二进制（如非 macOS 环境缺少 ~orca~）
+- *THEN* 平台能力层返回结构化的不支持原因与前置条件说明
+- *AND* 不影响本地纯 Git worktree 基础功能与宿主无关租约功能的正常运行

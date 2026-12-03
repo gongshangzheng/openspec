@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import { generateApplyInstructions } from '../../src/commands/workflow/instructions.js';
+import { computeCriteriaSha256 } from '../../src/core/org-task-evidence.js';
 import { getTaskProgressForChange } from '../../src/utils/task-progress.js';
 import { runCLI } from '../helpers/run-cli.js';
 
@@ -44,23 +45,51 @@ describe('generateApplyInstructions task list', () => {
     const instructions = () => read(['instructions', 'apply']);
     const missing = await instructions();
     expect(missing).toMatchObject({ state: 'blocked', missingArtifacts: ['tasks'], orgTaskPath: path.join(fs.realpathSync.native(changeDir), 'tasks.org') });
-    const source = '* DONE Completed\n:PROPERTIES:\n:TASK_ID: 2.1\n:END:\n* TODO Candidate\n:PROPERTIES:\n:TASK_ID: 3.2\n:DEPENDS_ON: 1.1\n:END:\n* TODO Dependency\n:PROPERTIES:\n:TASK_ID: 1.1\n:END:\n';
+    const passSha = computeCriteriaSha256('Done');
+    const verifiedBlock = (title: string, id: string) => [
+      `* DONE ${title}`,
+      ':PROPERTIES:',
+      `:ID: ${id}`,
+      ':END:',
+      '** Acceptance Criteria',
+      'Done',
+      '** Evidence',
+      '*** [PASS] 2026-12-03T00:00:00.000Z Verified',
+      ':PROPERTIES:',
+      ':RESULT: pass',
+      `:CRITERIA_SHA256: ${passSha}`,
+      ':RECORDED_AT: 2026-12-03T00:00:00.000Z',
+      ':END:',
+    ].join('\n');
+    const depTodo = '* TODO Dependency\n:PROPERTIES:\n:ID: dep\n:END:';
+    const source = [
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      verifiedBlock('Completed', 'completed'),
+      '* TODO Candidate',
+      ':PROPERTIES:',
+      ':ID: candidate',
+      ':DEPENDS_ON: dep',
+      ':END:',
+      depTodo,
+      '',
+    ].join('\n');
     fs.writeFileSync(sourcePath, source);
     const next = await read(['task', 'next']);
     const apply = await instructions();
     expect(apply).toMatchObject({ state: 'blocked', next: next.next, orgTaskPath: fs.realpathSync.native(sourcePath),
       progress: { total: 3, complete: 1, remaining: 2 },
-      tasks: [{ id: '2.1', done: true }, { id: '3.2', done: false }, { id: '1.1', done: false }] });
+      tasks: [{ id: 'completed', done: true }, { id: 'candidate', done: false }, { id: 'dep', done: false }] });
     const text = await cli(['instructions', 'apply', '--change', 'my-change']);
-    expect(text.stdout).toContain('Task 3.2 is blocked (incomplete dependencies: 1.1).');
+    expect(text.stdout).toContain('Task 2 is blocked (incomplete dependencies: 3 (id:dep)).');
     expect(fs.readFileSync(sourcePath, 'utf8')).toBe(source);
     expect(fs.existsSync(path.join(changeDir, 'tasks.md'))).toBe(false);
     writeTasks('- [x] Decoy\n');
-    fs.writeFileSync(sourcePath, source.replace('* TODO Dependency', '* DONE Dependency'));
+    fs.writeFileSync(sourcePath, source.replace(depTodo, verifiedBlock('Dependency', 'dep')));
     const ready = await instructions();
     expect(ready).toMatchObject({ state: 'ready', next: (await read(['task', 'next'])).next,
       progress: { total: 3, complete: 2, remaining: 1 } });
-    expect(ready.instruction).toContain('Next task: 3.2.');
+    expect(ready.instruction).toContain('Next task: 2.');
     expect(fs.readFileSync(path.join(changeDir, 'tasks.md'), 'utf8')).toBe('- [x] Decoy\n');
   });
 

@@ -1,6 +1,18 @@
 import { createHash } from 'node:crypto';
 import { OrgDocument } from './parsers/org-structure.js';
 import type { OrgTask, OrgTasksDocument } from './parsers/org-tasks.js';
+import {
+  evaluateOrgTaskExecution,
+  type OrgTaskDeliveryReason,
+  type OrgTaskEntryBlocker,
+  type OrgTaskExecutionGraph,
+  type OrgTaskExecutionRole,
+  type OrgTaskSubtreeSummary,
+} from './org-task-execution.js';
+import type {
+  PersistedOrgTaskEvidenceSummary,
+  PersistedOrgTaskGraph,
+} from './org-task-graph-store.js';
 
 export const ORG_TASK_WRITABLE_EVIDENCE_RESULTS = [
   'pass',
@@ -38,7 +50,7 @@ export type OrgTaskEvidenceStatus =
 
 export interface OrgTaskEvidenceEvaluation {
   taskId: string;
-  state: 'TODO' | 'DONE';
+  state: OrgTask['state'];
   line: number;
   criteriaSha256: string | null;
   status: OrgTaskEvidenceStatus;
@@ -55,7 +67,9 @@ export type OrgTaskReadinessIssueCode =
   | 'missing_evidence'
   | 'stale_evidence'
   | 'latest_evidence_not_pass'
-  | 'unsatisfied_dependency';
+  | 'unsatisfied_dependency'
+  | 'unfinished_children'
+  | 'invalid_cancellation';
 
 export interface OrgTaskReadinessIssue {
   code: OrgTaskReadinessIssueCode;
@@ -68,20 +82,58 @@ export interface OrgTaskReadinessIssue {
   latestResult?: OrgTaskEvidenceResult;
 }
 
-export interface OrgTaskReadinessEntry extends OrgTaskEvidenceEvaluation {
+export interface OrgTaskParentReadinessEntry {
+  taskId: string;
+  position?: string;
+  state: OrgTask['state'];
+  line: number;
   dependencies: string[];
   unsatisfiedDependencies: string[];
+  childIds: string[];
+  undeliveredChildIds: string[];
+  delivered: boolean;
+  closed: boolean;
+  reason: OrgTaskDeliveryReason;
+  summary: OrgTaskSubtreeSummary;
+}
+
+export interface OrgTaskReadinessEntry extends OrgTaskEvidenceEvaluation {
+  position?: string;
+  dependencies: string[];
+  unsatisfiedDependencies: string[];
+  cancelled?: boolean;
+  closed?: boolean;
+  delivered?: boolean;
   ready: boolean;
 }
 
-export interface OrgTasksReadiness {
+export interface OrgTaskGraphReadinessEntry extends PersistedOrgTaskEvidenceSummary {
+  taskId: string;
+  state: OrgTask['state'];
+  line: number;
+  position?: string;
+  dependencies: string[];
+  unsatisfiedDependencies: string[];
+  cancelled?: boolean;
+  closed?: boolean;
+  delivered?: boolean;
+  ready: boolean;
+}
+
+export interface OrgTasksReadinessBase<TEntry> {
   ready: boolean;
   total: number;
   doneCount: number;
   verifiedDoneCount: number;
-  tasks: OrgTaskReadinessEntry[];
+  cancelledCount?: number;
+  closedCount?: number;
+  tasks: TEntry[];
+  parents?: OrgTaskParentReadinessEntry[];
   issues: OrgTaskReadinessIssue[];
 }
+
+export type OrgTasksReadiness = OrgTasksReadinessBase<OrgTaskReadinessEntry>;
+export type OrgTasksGraphReadiness = OrgTasksReadinessBase<OrgTaskGraphReadinessEntry>;
 
 const VALID_EVIDENCE_RESULT_SET = new Set<string>(ORG_TASK_EVIDENCE_RESULTS);
 const SHA256_HEX_PATTERN = /^[0-9a-f]{64}$/;
@@ -229,25 +281,73 @@ export function evaluateOrgTaskEvidence(
   };
 }
 
-export function evaluateOrgTasksReadiness(
-  tasksOrDoc: readonly OrgTask[] | OrgTasksDocument
-): OrgTasksReadiness {
-  const entries: Array<{ task: OrgTask; evidenceBaseLineOffset: number }> = isOrgTasksDocument(
-    tasksOrDoc
-  )
-    ? tasksOrDoc.tasks.map((structure) => ({
-        task: structure.task,
-        evidenceBaseLineOffset:
-          structure.sections.find((section) => section.kind === 'evidence')?.contentStartLine ?? 0,
-      }))
-    : tasksOrDoc.map((task) => ({ task, evidenceBaseLineOffset: 0 }));
+export function hasValidOrgTaskCancellation(task: OrgTask): boolean {
+  return task.state === 'CANCELLED' && Boolean(task.cancellation?.trim());
+}
 
-  if (entries.length === 0) {
+function toOrgTasksDocument(tasks: readonly OrgTask[]): OrgTasksDocument {
+  return {
+    sourcePath: 'tasks.org',
+    taskModel: 'leaf-v1',
+    hasBom: false,
+    eol: '\n',
+    trailingNewline: true,
+    firstHeadingLine: 0,
+    lines: [],
+    tasks: tasks.map((task) => ({
+      task,
+      level: 1,
+      startLine: task.line,
+      endLine: task.line + 1,
+      headingLine: task.line,
+      planningEndLine: task.line,
+      directBodyStartLine: task.line,
+      directBodyEndLine: task.line,
+      sections: [],
+      subheadings: [],
+    })),
+  };
+}
+
+interface ReadinessEvaluationNode {
+  taskId: string;
+  position: string;
+  line: number;
+  state: OrgTask['state'];
+  role: OrgTaskExecutionRole;
+  childIds: readonly string[];
+  entry: {
+    ownDependencies: readonly string[];
+    blockedBy: readonly OrgTaskEntryBlocker[];
+  };
+  delivery: {
+    delivered: boolean;
+    closed: boolean;
+    cancelled: boolean;
+    reason: OrgTaskDeliveryReason;
+    undeliveredChildIds: readonly string[];
+  };
+  summary: OrgTaskSubtreeSummary;
+  evidenceSummary?: PersistedOrgTaskEvidenceSummary;
+  fullEvidence?: OrgTaskEvidenceEvaluation;
+}
+
+function evaluateReadinessNodes<TEntry>(
+  nodes: readonly ReadinessEvaluationNode[],
+  summary: OrgTaskSubtreeSummary,
+  mapEntry: (
+    node: ReadinessEvaluationNode,
+    state: { unsatisfiedDependencies: string[]; cancelled: boolean }
+  ) => TEntry
+): OrgTasksReadinessBase<TEntry> {
+  if (nodes.length === 0) {
     return {
       ready: false,
       total: 0,
       doneCount: 0,
       verifiedDoneCount: 0,
+      cancelledCount: 0,
+      closedCount: 0,
       tasks: [],
       issues: [
         {
@@ -258,120 +358,250 @@ export function evaluateOrgTasksReadiness(
     };
   }
 
-  const evaluations = entries.map(({ task, evidenceBaseLineOffset }) => ({
-    task,
-    evaluation: evaluateOrgTaskEvidence(task, evidenceBaseLineOffset),
-  }));
-  const evalById = new Map(evaluations.map((item) => [item.task.id, item]));
-  const readinessMemo = new Map<string, boolean>();
-
-  const isTaskReady = (taskId: string, visiting: Set<string>): boolean => {
-    const cached = readinessMemo.get(taskId);
-    if (cached !== undefined) return cached;
-    if (visiting.has(taskId)) return false;
-
-    const item = evalById.get(taskId);
-    if (!item || item.task.state !== 'DONE' || !item.evaluation.validPass) {
-      readinessMemo.set(taskId, false);
-      return false;
-    }
-
-    visiting.add(taskId);
-    const depsReady = item.task.dependencies.every((depId) => isTaskReady(depId, visiting));
-    visiting.delete(taskId);
-    readinessMemo.set(taskId, depsReady);
-    return depsReady;
-  };
-
+  const byId = new Map(nodes.map((node) => [node.taskId, node]));
   const issues: OrgTaskReadinessIssue[] = [];
-  const taskReadinessEntries: OrgTaskReadinessEntry[] = [];
+  const taskReadinessEntries: TEntry[] = [];
+  const parentEntries: OrgTaskParentReadinessEntry[] = [];
+  let doneCount = 0;
 
-  for (const { task, evaluation } of evaluations) {
-    const unsatisfiedDependencies = task.dependencies.filter((depId) => {
-      const dep = evalById.get(depId);
-      if (!dep) return true;
-      return !isTaskReady(depId, new Set([task.id]));
-    });
-    const taskReady = isTaskReady(task.id, new Set());
-
-    if (evaluation.criteriaSha256 === null) {
-      issues.push({
-        code: 'missing_criteria',
-        taskId: task.id,
-        line: task.line,
-        message: `Task '${task.id}' (line ${task.line}) is missing acceptance criteria.`,
+  for (const node of nodes) {
+    if (node.role === 'parent') {
+      parentEntries.push({
+        taskId: node.taskId,
+        ...(node.position ? { position: node.position } : {}),
+        state: node.state,
+        line: node.line,
+        dependencies: [...node.entry.ownDependencies],
+        unsatisfiedDependencies: [
+          ...new Set(node.entry.blockedBy.map((blocker) => blocker.dependencyId)),
+        ],
+        childIds: [...node.childIds],
+        undeliveredChildIds: [...node.delivery.undeliveredChildIds],
+        delivered: node.delivery.delivered,
+        closed: node.delivery.closed,
+        reason: node.delivery.reason,
+        summary: { ...node.summary },
       });
+      continue;
     }
 
-    if (task.state !== 'DONE') {
+    const evidence = node.evidenceSummary!;
+    const cancelled = node.delivery.cancelled;
+    const unsatisfiedDependencies = cancelled
+      ? []
+      : [...new Set(node.entry.blockedBy.map((blocker) => blocker.dependencyId))];
+
+    if (node.state === 'DONE') {
+      doneCount++;
+    }
+
+    if (node.state === 'CANCELLED' && !cancelled) {
       issues.push({
-        code: 'incomplete_task',
-        taskId: task.id,
-        line: task.line,
-        message: `Task '${task.id}' (line ${task.line}) is still TODO.`,
+        code: 'invalid_cancellation',
+        taskId: node.taskId,
+        line: node.line,
+        message: `Task '${node.taskId}' (line ${node.line}) is CANCELLED without a valid cancellation record.`,
       });
-    } else if (!evaluation.validPass && evaluation.criteriaSha256 !== null) {
-      if (evaluation.status === 'stale_evidence') {
+    } else if (!cancelled) {
+      if (evidence.criteriaSha256 === null) {
         issues.push({
-          code: 'stale_evidence',
-          taskId: task.id,
-          line: task.line,
-          currentCriteriaSha256: evaluation.criteriaSha256,
-          ...(evaluation.latestPassRecord
-            ? { latestPassCriteriaSha256: evaluation.latestPassRecord.criteriaSha256 }
-            : {}),
-          message: `Task '${task.id}' (line ${task.line}) has stale evidence because its acceptance criteria changed (current SHA-256: ${evaluation.criteriaSha256}).`,
+          code: 'missing_criteria',
+          taskId: node.taskId,
+          line: node.line,
+          message: `Task '${node.taskId}' (line ${node.line}) is missing acceptance criteria.`,
         });
-      } else if (evaluation.status === 'latest_not_pass') {
+      }
+
+      if (node.state !== 'DONE') {
         issues.push({
-          code: 'latest_evidence_not_pass',
-          taskId: task.id,
-          line: task.line,
-          currentCriteriaSha256: evaluation.criteriaSha256,
-          ...(evaluation.latestMatchingRecord
-            ? { latestResult: evaluation.latestMatchingRecord.result }
-            : {}),
-          message: `Task '${task.id}' (line ${task.line}) has latest matching evidence '${evaluation.latestMatchingRecord?.result ?? 'unknown'}', not 'pass'.`,
+          code: 'incomplete_task',
+          taskId: node.taskId,
+          line: node.line,
+          message: `Task '${node.taskId}' (line ${node.line}) is ${node.state === 'TODO' ? 'still TODO' : node.state}.`,
         });
-      } else {
+      } else if (!evidence.validPass && evidence.criteriaSha256 !== null) {
+        if (evidence.status === 'stale_evidence') {
+          issues.push({
+            code: 'stale_evidence',
+            taskId: node.taskId,
+            line: node.line,
+            currentCriteriaSha256: evidence.criteriaSha256,
+            ...(evidence.latestPassCriteriaSha256
+              ? { latestPassCriteriaSha256: evidence.latestPassCriteriaSha256 }
+              : {}),
+            message: `Task '${node.taskId}' (line ${node.line}) has stale evidence because its acceptance criteria changed (current SHA-256: ${evidence.criteriaSha256}).`,
+          });
+        } else if (evidence.status === 'latest_not_pass') {
+          issues.push({
+            code: 'latest_evidence_not_pass',
+            taskId: node.taskId,
+            line: node.line,
+            currentCriteriaSha256: evidence.criteriaSha256,
+            ...(evidence.latestMatchingResult
+              ? { latestResult: evidence.latestMatchingResult }
+              : {}),
+            message: `Task '${node.taskId}' (line ${node.line}) has latest matching evidence '${evidence.latestMatchingResult ?? 'unknown'}', not 'pass'.`,
+          });
+        } else {
+          issues.push({
+            code: 'missing_evidence',
+            taskId: node.taskId,
+            line: node.line,
+            currentCriteriaSha256: evidence.criteriaSha256,
+            message: `Task '${node.taskId}' (line ${node.line}) is marked DONE without passing verification evidence for the current criteria.`,
+          });
+        }
+      }
+
+      if (unsatisfiedDependencies.length > 0) {
+        const blockerDetails = node.entry.blockedBy.map((blocker) => {
+          const depNode = byId.get(blocker.dependencyId);
+          const status =
+            blocker.reason === 'cancelled'
+              ? 'cancelled'
+              : blocker.reason === 'unknown'
+                ? 'unknown task'
+                : blocker.reason === 'cycle'
+                  ? 'dependency cycle'
+                  : depNode?.role === 'parent' &&
+                      depNode.delivery.closed &&
+                      !depNode.delivery.delivered
+                    ? 'parent not delivered: cancelled descendant(s)'
+                    : 'not delivered';
+          return blocker.inherited
+            ? `${blocker.dependencyId} (${status}, inherited from ${blocker.sourceTaskId})`
+            : `${blocker.dependencyId} (${status})`;
+        });
         issues.push({
-          code: 'missing_evidence',
-          taskId: task.id,
-          line: task.line,
-          currentCriteriaSha256: evaluation.criteriaSha256,
-          message: `Task '${task.id}' (line ${task.line}) is marked DONE without passing verification evidence for the current criteria.`,
+          code: 'unsatisfied_dependency',
+          taskId: node.taskId,
+          line: node.line,
+          dependencies: unsatisfiedDependencies,
+          message: `Task '${node.taskId}' (line ${node.line}) has unsatisfied dependencies: ${blockerDetails.join('; ')}.`,
         });
       }
     }
 
-    if (unsatisfiedDependencies.length > 0) {
-      issues.push({
-        code: 'unsatisfied_dependency',
-        taskId: task.id,
-        line: task.line,
-        dependencies: unsatisfiedDependencies,
-        message: `Task '${task.id}' (line ${task.line}) has unsatisfied dependencies: ${unsatisfiedDependencies.join(', ')}.`,
-      });
-    }
-
-    taskReadinessEntries.push({
-      ...evaluation,
-      dependencies: [...task.dependencies],
-      unsatisfiedDependencies,
-      ready: taskReady,
-    });
+    taskReadinessEntries.push(mapEntry(node, { unsatisfiedDependencies, cancelled }));
   }
 
-  const doneCount = evaluations.filter(({ task }) => task.state === 'DONE').length;
-  const verifiedDoneCount = taskReadinessEntries.filter((entry) => entry.ready).length;
-  const total = taskReadinessEntries.length;
+  const total = summary.leafCount;
+  const verifiedDoneCount = summary.deliveredLeafCount;
+  const cancelledCount = summary.cancelledLeafCount;
+  const closedCount = summary.closedLeafCount;
 
   return {
-    ready: total > 0 && verifiedDoneCount === total && issues.length === 0,
+    ready: total > 0 && closedCount === total && issues.length === 0,
     total,
     doneCount,
     verifiedDoneCount,
+    cancelledCount,
+    closedCount,
     tasks: taskReadinessEntries,
+    ...(parentEntries.length > 0 ? { parents: parentEntries } : {}),
     issues,
   };
+}
+
+export function evaluateOrgTasksReadiness(
+  tasksOrDoc: readonly OrgTask[] | OrgTasksDocument,
+  precomputedExecution?: OrgTaskExecutionGraph
+): OrgTasksReadiness {
+  const isDoc = isOrgTasksDocument(tasksOrDoc);
+  const taskCount = isDoc ? tasksOrDoc.tasks.length : tasksOrDoc.length;
+
+  if (taskCount === 0) {
+    return {
+      ready: false,
+      total: 0,
+      doneCount: 0,
+      verifiedDoneCount: 0,
+      ...(isDoc ? { cancelledCount: 0, closedCount: 0 } : {}),
+      tasks: [],
+      issues: [
+        {
+          code: 'empty_tasks',
+          message: 'No Org tasks have been defined.',
+        },
+      ],
+    };
+  }
+
+  const execution =
+    precomputedExecution ??
+    evaluateOrgTaskExecution(isDoc ? tasksOrDoc : toOrgTasksDocument(tasksOrDoc));
+
+  const nodes: ReadinessEvaluationNode[] = execution.nodes.map((node) => {
+    const evidence = node.delivery.evidence;
+    return {
+      taskId: node.taskId,
+      position: node.position,
+      line: node.line,
+      state: node.state,
+      role: node.role,
+      childIds: node.childIds,
+      entry: node.entry,
+      delivery: node.delivery,
+      summary: node.summary,
+      ...(evidence
+        ? {
+            fullEvidence: evidence,
+            evidenceSummary: {
+              criteriaSha256: evidence.criteriaSha256,
+              status: evidence.status,
+              validPass: evidence.validPass,
+              recordCount: evidence.records.length,
+              ...(evidence.latestMatchingRecord
+                ? { latestMatchingResult: evidence.latestMatchingRecord.result }
+                : {}),
+              ...(evidence.latestPassRecord
+                ? { latestPassCriteriaSha256: evidence.latestPassRecord.criteriaSha256 }
+                : {}),
+            },
+          }
+        : {}),
+    };
+  });
+
+  return evaluateReadinessNodes(nodes, execution.summary, (node, { unsatisfiedDependencies, cancelled }) => ({
+    ...node.fullEvidence!,
+    ...(node.position ? { position: node.position } : {}),
+    dependencies: [...node.entry.ownDependencies],
+    unsatisfiedDependencies,
+    cancelled,
+    closed: node.delivery.closed,
+    delivered: node.delivery.delivered,
+    ready: node.delivery.delivered,
+  }));
+}
+
+export function evaluateOrgTasksReadinessFromGraph(
+  graph: PersistedOrgTaskGraph
+): OrgTasksGraphReadiness {
+  const nodes: ReadinessEvaluationNode[] = graph.nodes.map((node) => ({
+    taskId: node.taskId,
+    position: node.position,
+    line: node.line,
+    state: node.state,
+    role: node.role,
+    childIds: node.childIds,
+    entry: node.entry,
+    delivery: node.delivery,
+    summary: node.summary,
+    ...(node.delivery.evidence ? { evidenceSummary: node.delivery.evidence } : {}),
+  }));
+
+  return evaluateReadinessNodes(nodes, graph.summary, (node, { unsatisfiedDependencies, cancelled }) => ({
+    ...node.evidenceSummary!,
+    taskId: node.taskId,
+    state: node.state,
+    line: node.line,
+    ...(node.position ? { position: node.position } : {}),
+    dependencies: [...node.entry.ownDependencies],
+    unsatisfiedDependencies,
+    cancelled,
+    closed: node.delivery.closed,
+    delivered: node.delivery.delivered,
+    ready: node.delivery.delivered,
+  }));
 }
