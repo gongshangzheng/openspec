@@ -671,7 +671,7 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
 
   defineOrgMutationTool({
     name: 'openspec_task_reopen',
-    description: 'Reopen a DONE native Org task to TODO and record a reopened evidence entry.',
+    description: 'Reopen a DONE or ABORTED native Org task to TODO and record a reopened evidence entry.',
     schema: z
       .object({
         change: z.string().min(1),

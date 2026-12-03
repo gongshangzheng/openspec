@@ -3211,6 +3211,212 @@ describe('org-task-editor (write-time ancestor materialization)', () => {
     });
   });
 
+  it('reopens an ABORTED leaf --continue with its failure record intact and lifts the parent out of WAITING', async () => {
+    const filePath = path.join(tempDir, 'reopen-aborted-continue.org');
+    const content =
+      '\uFEFF' +
+      [
+        ...header,
+        '* TODO Parent Scope',
+        ':PROPERTIES:',
+        ':ID: parent',
+        ':END:',
+        '** ABORTED Work Leaf',
+        ':PROPERTIES:',
+        ':ID: leaf',
+        ':END:',
+        '*** Acceptance Criteria',
+        '- Leaf works',
+        '*** Cancellation',
+        'Recorded at: 2026-12-05T09:00:00.000Z',
+        'Token exchange failed',
+        '** DONE Follow-up Leaf',
+        ':PROPERTIES:',
+        ':ID: sibling',
+        ':END:',
+        '*** Acceptance Criteria',
+        '- Follow-up works',
+        '',
+      ].join('\r\n');
+    await nodeFs.writeFile(filePath, content, 'utf-8');
+
+    const result = await applyOrgTaskMutation(filePath, {
+      type: 'reopen',
+      taskId: 'id:leaf',
+      continue: true,
+      reason: 'Retry after config fix',
+      recordedAt: '2026-12-06T09:00:00.000Z',
+    });
+    expect(result.applied).toBe(true);
+    expect(result.details).toMatchObject({
+      taskId: 'leaf',
+      state: 'DOING',
+      continue: true,
+      guidance: { code: 'review_task_granularity' },
+    });
+
+    const committed = await nodeFs.readFile(filePath, 'utf-8');
+    expect(committed.startsWith('\uFEFF')).toBe(true);
+    expect(committed.replace(/\r\n/g, '')).not.toContain('\n');
+    expect(committed).toContain('** DOING Work Leaf\r\n');
+    // The failure record survives verbatim and the reopened entry lands as separate evidence.
+    expect(committed).toContain(
+      '*** Cancellation\r\nRecorded at: 2026-12-05T09:00:00.000Z\r\nToken exchange failed\r\n'
+    );
+    expect(committed).toContain(
+      '*** Evidence\r\n**** [REOPENED] 2026-12-06T09:00:00.000Z Retry after config fix\r\n'
+    );
+    // The reopened leaf is open again, so the parent leaves WAITING for DOING rather than DONE.
+    expect(committed).toContain('* DOING Parent Scope\r\n');
+    expect(committed).toContain('** DONE Follow-up Leaf\r\n');
+
+    const nodes = parseStates(committed, filePath);
+    expect(nodes.get('leaf')?.delivery).toMatchObject({
+      delivered: false,
+      cancelled: false,
+      closed: false,
+    });
+    expect(nodes.get('parent')).toMatchObject({
+      materializedState: 'DOING',
+      derivedState: 'DOING',
+      staleState: false,
+    });
+  });
+
+  it('reopens an ABORTED leaf to TODO and appends a later failure below the kept record', async () => {
+    const filePath = path.join(tempDir, 'reopen-aborted-todo.org');
+    const content = [
+      ...header,
+      '* WAITING Parent Scope',
+      ':PROPERTIES:',
+      ':ID: parent',
+      ':END:',
+      '** ABORTED Work Leaf',
+      ':PROPERTIES:',
+      ':ID: leaf',
+      ':END:',
+      '*** Acceptance Criteria',
+      '- Leaf works',
+      '*** Cancellation',
+      'Recorded at: 2026-12-05T09:00:00.000Z',
+      'Token exchange failed',
+      '** DONE Follow-up Leaf',
+      ':PROPERTIES:',
+      ':ID: sibling',
+      ':END:',
+      '*** Acceptance Criteria',
+      '- Follow-up works',
+      '',
+    ].join('\n');
+    await nodeFs.writeFile(filePath, content, 'utf-8');
+
+    const reopened = await applyOrgTaskMutation(filePath, {
+      type: 'reopen',
+      taskId: 'id:leaf',
+      reason: 'Back to backlog',
+      recordedAt: '2026-12-06T10:00:00.000Z',
+    });
+    expect(reopened.details).toMatchObject({ taskId: 'leaf', state: 'TODO' });
+    expect(reopened.details.guidance).toBeUndefined();
+    let committed = await nodeFs.readFile(filePath, 'utf-8');
+    expect(committed).toContain('** TODO Work Leaf\n');
+    expect(committed).toContain('* DOING Parent Scope\n');
+    expect(committed).toContain('Token exchange failed\n');
+
+    // Retrying after a reopen fails again: the second failure joins the one Cancellation section.
+    await applyOrgTaskMutation(filePath, {
+      type: 'abort',
+      taskId: 'id:leaf',
+      reason: 'Retry failed too',
+      recordedAt: '2026-12-06T11:00:00.000Z',
+    });
+    committed = await nodeFs.readFile(filePath, 'utf-8');
+    expect(committed.match(/\*\*\* Cancellation\n/g)).toHaveLength(1);
+    expect(committed).toContain(
+      '*** Cancellation\nRecorded at: 2026-12-05T09:00:00.000Z\nToken exchange failed\n\nRecorded at: 2026-12-06T11:00:00.000Z\nRetry failed too\n'
+    );
+    expect(committed).toContain('[REOPENED] 2026-12-06T10:00:00.000Z Back to backlog');
+    expect(committed).toContain('** ABORTED Work Leaf\n');
+    expect(committed).toContain('* WAITING Parent Scope\n');
+    expect(parseStates(committed, filePath).get('parent')).toMatchObject({
+      materializedState: 'WAITING',
+      derivedState: 'WAITING',
+      staleState: false,
+    });
+  });
+
+  it('cancels an ABORTED leaf without overwriting its failure record and materializes the parent to DONE', async () => {
+    const filePath = path.join(tempDir, 'cancel-aborted.org');
+    const content =
+      '\uFEFF' +
+      [
+        ...header,
+        '* WAITING Parent Scope',
+        ':PROPERTIES:',
+        ':ID: parent',
+        ':END:',
+        '** ABORTED Work Leaf',
+        ':PROPERTIES:',
+        ':ID: leaf',
+        ':END:',
+        'Body prose kept',
+        '*** Acceptance Criteria',
+        '- Leaf works',
+        '*** Cancellation',
+        'Recorded at: 2026-12-05T09:00:00.000Z',
+        'Token exchange failed',
+        '* TODO Downstream Dependent',
+        ':PROPERTIES:',
+        ':ID: down',
+        ':DEPENDS_ON: leaf',
+        ':END:',
+        '** Acceptance Criteria',
+        '- Downstream works',
+        '',
+      ].join('\r\n');
+    await nodeFs.writeFile(filePath, content, 'utf-8');
+
+    const result = await applyOrgTaskMutation(filePath, {
+      type: 'cancel',
+      taskId: 'id:leaf',
+      reason: 'No longer needed',
+      recordedAt: '2026-12-06T09:00:00.000Z',
+    });
+    expect(result.applied).toBe(true);
+    expect(result.details).toMatchObject({
+      taskId: 'leaf',
+      state: 'CANCELLED',
+      reason: 'No longer needed',
+      recordedAt: '2026-12-06T09:00:00.000Z',
+    });
+
+    const committed = await nodeFs.readFile(filePath, 'utf-8');
+    expect(committed.startsWith('\uFEFF')).toBe(true);
+    expect(committed.replace(/\r\n/g, '')).not.toContain('\n');
+    expect(committed).toContain('** CANCELLED Work Leaf\r\n');
+    expect(committed).toContain('Body prose kept\r\n');
+    // The failure record is kept and the cancellation is appended in the same section.
+    expect(committed.match(/\*\*\* Cancellation\r\n/g)).toHaveLength(1);
+    expect(committed).toContain(
+      '*** Cancellation\r\nRecorded at: 2026-12-05T09:00:00.000Z\r\nToken exchange failed\r\n\r\nCancelled at: 2026-12-06T09:00:00.000Z\r\nNo longer needed\r\n'
+    );
+    // Cancelling the last open leaf closes the subtree without claiming a delivery.
+    expect(committed).toContain('* DONE Parent Scope\r\n');
+
+    const nodes = parseStates(committed, filePath);
+    expect(nodes.get('leaf')?.delivery).toMatchObject({
+      delivered: false,
+      cancelled: true,
+      closed: true,
+    });
+    expect(nodes.get('down')?.entry.ready).toBe(true);
+    expect(nodes.get('parent')).toMatchObject({
+      materializedState: 'DONE',
+      derivedState: 'DONE',
+      staleState: false,
+    });
+  });
+
   it('repairs only the affected ancestor chain and leaves an unrelated stale parent heading untouched', async () => {
     const filePath = path.join(tempDir, 'unrelated-stale.org');
     const staleCriteria = '- Stale ok';

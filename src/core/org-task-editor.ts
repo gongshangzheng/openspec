@@ -1894,6 +1894,31 @@ function cancellationRecordLines(doc: OrgTasksDocument, task: OrgTaskStructure, 
   ];
 }
 
+/**
+ * A leaf keeps at most one Cancellation section, so a later failure or cancellation entry is
+ * appended below the earlier record with its own timestamp line instead of replacing it.
+ */
+function appendedCancellationRecordLines(
+  headerLine: string,
+  reason: string,
+  eol: '\r\n' | '\n'
+): OrgLine[] {
+  return [makeLine('', eol), makeLine(headerLine, eol), ...textToLines(reason, eol)];
+}
+
+function cancellationEntryInsertion(
+  lines: OrgLine[],
+  task: OrgTaskStructure
+): { insertAt: number; existing: boolean } {
+  const existingCancellation = task.sections.find((section) => section.kind === 'cancellation');
+  const from = existingCancellation?.contentStartLine ?? task.startLine;
+  const to = existingCancellation?.endLine ?? task.endLine;
+  return {
+    insertAt: to - trailingBlankLinesCount(lines, from, to),
+    existing: existingCancellation !== undefined,
+  };
+}
+
 function applyCancel(
   doc: OrgTasksDocument,
   mutation: Extract<OrgTaskMutation, { type: 'cancel' }>
@@ -1921,7 +1946,11 @@ function applyCancel(
       'task_done'
     );
   }
-  if (target.task.state === 'CANCELLED' || target.task.cancellation !== undefined) {
+  // An ABORTED leaf is the one open state that already owns a failure record; cancelling it
+  // converts the state and keeps that record, so a stray record on any other open state still
+  // means the leaf was already cancelled.
+  const wasAborted = target.task.state === 'ABORTED';
+  if (target.task.state === 'CANCELLED' || (!wasAborted && target.task.cancellation !== undefined)) {
     throw new OrgTaskEditError(
       `Task '${target.task.id}' is already CANCELLED and cannot be cancelled again.`,
       'already_cancelled'
@@ -1935,17 +1964,17 @@ function applyCancel(
     'CANCELLED',
     doc.eol
   );
-  const trailingBlank = trailingBlankLinesCount(
+  const { insertAt, existing: keepsFailureRecord } = cancellationEntryInsertion(
     linesWithCancelled,
-    target.startLine,
-    target.endLine
+    target
   );
-  const insertAt = target.endLine - trailingBlank;
   const nextLines = replaceLineSpan(
     linesWithCancelled,
     insertAt,
     insertAt,
-    cancellationRecordLines(doc, target, reason, recordedAt)
+    keepsFailureRecord
+      ? appendedCancellationRecordLines(`Cancelled at: ${recordedAt}`, reason, doc.eol)
+      : cancellationRecordLines(doc, target, reason, recordedAt)
   );
 
   const afterExecution = evaluateOrgTaskExecution(
@@ -2059,19 +2088,20 @@ function applyAbort(
     'ABORTED',
     doc.eol
   );
-  const trailingBlank = trailingBlankLinesCount(
+  const { insertAt, existing: keepsEarlierRecord } = cancellationEntryInsertion(
     linesWithAborted,
-    target.startLine,
-    target.endLine
+    target
   );
-  const insertAt = target.endLine - trailingBlank;
-  // The failure record lands after the existing body, criteria, and evidence, so
-  // nothing already written under the heading is rewritten or dropped.
+  // The failure record lands after the existing body, criteria, and evidence, so nothing already
+  // written under the heading is rewritten or dropped; a leaf that failed before and was reopened
+  // appends its next failure below the earlier record instead of duplicating the section.
   const nextLines = replaceLineSpan(
     linesWithAborted,
     insertAt,
     insertAt,
-    cancellationRecordLines(doc, target, reason, recordedAt)
+    keepsEarlierRecord
+      ? appendedCancellationRecordLines(`Recorded at: ${recordedAt}`, reason, doc.eol)
+      : cancellationRecordLines(doc, target, reason, recordedAt)
   );
 
   const afterExecution = evaluateOrgTaskExecution(
@@ -2107,11 +2137,13 @@ function applyReopen(
   const node = beforeExecution.byId.get(target.task.id);
   if (!node || node.role !== 'leaf') {
     throw new OrgTaskEditError(
-      `Task '${target.task.id}' is a parent task and cannot be reopened directly; reopen one of its DONE leaf tasks instead.`,
+      `Task '${target.task.id}' is a parent task and cannot be reopened directly; reopen one of its DONE or ABORTED leaf tasks instead.`,
       'parent_task_not_reopenable'
     );
   }
-  if (target.task.state !== 'DONE') {
+  // ABORTED reopens like DONE: the failure record stays in place and a reopened evidence
+  // entry is appended on top of it.
+  if (target.task.state !== 'DONE' && target.task.state !== 'ABORTED') {
     throw new OrgTaskEditError(
       `Task '${target.task.id}' is currently ${target.task.state} and cannot be reopened.`,
       'task_not_done'

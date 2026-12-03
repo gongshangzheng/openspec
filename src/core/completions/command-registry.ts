@@ -677,7 +677,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
       },
       {
         name: 'reopen',
-        description: 'Reopen a DONE Org task to TODO and record a reopened evidence entry',
+        description: 'Reopen a DONE or ABORTED Org task to TODO and record a reopened evidence entry',
         acceptsPositional: true,
         positionals: [{ name: 'task-id' }],
         flags: [

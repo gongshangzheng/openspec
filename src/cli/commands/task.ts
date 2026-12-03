@@ -293,7 +293,7 @@ export function registerTaskCommand(
   const reopenCmd = addMutationPreviewFlags(addSharedOrgTaskFlags(
     task
       .command('reopen <task-id>')
-      .description('Reopen a DONE Org task to TODO and record a reopened evidence entry')
+      .description('Reopen a DONE or ABORTED Org task to TODO and record a reopened evidence entry')
       .option('--reason <text>', 'Reason for reopening the task')
       .option('--recorded-at <iso>', 'Optional ISO-8601 timestamp')
       .option('--continue', 'Atomically transition the reopened leaf directly to DOING when entry prerequisites are satisfied'),

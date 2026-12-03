@@ -355,7 +355,7 @@ describe('openspec task evidence, done, reopen, and ready CLI commands', () => {
     // Reopen on already TODO task fails.
     const reopenAgain = await runCLI(['task', 'reopen', 'id:parser', '--change', 'demo'], { cwd });
     expect(reopenAgain.exitCode).toBe(1);
-  });
+  }, 30_000);
 
   it('rejects non-Org changes and supports --store targeting', async () => {
     const mdDir = path.join(cwd, 'openspec', 'changes', 'md-change');
@@ -802,6 +802,213 @@ describe('org-task-evidence (leaf-v1 reopen)', () => {
     expect(JSON.parse(rejected.stdout).status[0].code).toBe('unsatisfied_dependency');
     expect(Buffer.compare(await fs.readFile(tasksFile), beforeBlockedBytes)).toBe(0);
   }, 35_000);
+});
+
+describe('org-task-evidence (leaf-v1 abort release)', () => {
+  let cwd: string;
+  let tasksFile: string;
+
+  const startGuidanceText = 'Before implementation, check for independent outcomes';
+  const header = [
+    '#+TITLE: Abort Release',
+    '#+STARTUP: num',
+    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
+    '',
+  ];
+
+  beforeEach(async () => {
+    cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-abort-release-cmd-'));
+    const changeDir = path.join(cwd, 'openspec', 'changes', 'abort-release');
+    await fs.mkdir(changeDir, { recursive: true });
+    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    tasksFile = path.join(changeDir, 'tasks.org');
+  });
+
+  afterEach(async () => {
+    await fs.rm(cwd, { recursive: true, force: true });
+  });
+
+  const writeTasks = (lines: string[]) => fs.writeFile(tasksFile, [...lines, ''].join('\n'), 'utf-8');
+
+  it('reopens ABORTED into DOING with one start guidance line and into TODO with downstream still blocked', async () => {
+    await writeTasks([
+      ...header,
+      '* TODO Parent Scope',
+      ':PROPERTIES:',
+      ':ID: parent',
+      ':END:',
+      '** DOING Work Leaf',
+      ':PROPERTIES:',
+      ':ID: leaf-a',
+      ':END:',
+      '*** Acceptance Criteria',
+      '- Leaf A works',
+      '** DOING Follow-up Leaf',
+      ':PROPERTIES:',
+      ':ID: leaf-b',
+      ':END:',
+      '* TODO Downstream Dependent',
+      ':PROPERTIES:',
+      ':ID: down',
+      ':DEPENDS_ON: leaf-a',
+      ':END:',
+      '** Acceptance Criteria',
+      '- Downstream works',
+    ]);
+
+    const run = (args: string[]) => runCLI(['task', ...args, '--change', 'abort-release', '--json'], { cwd });
+    const runText = (args: string[]) => runCLI(['task', ...args, '--change', 'abort-release'], { cwd });
+
+    expect(
+      (
+        await run([
+          'abort',
+          'id:leaf-a',
+          '--reason',
+          'Token exchange failed',
+          '--recorded-at',
+          '2026-12-05T09:00:00.000Z',
+        ])
+      ).exitCode
+    ).toBe(0);
+    expect(await fs.readFile(tasksFile, 'utf-8')).toContain('* WAITING Parent Scope\n');
+    const blockedAfterAbort = await run(['start', 'id:down']);
+    expect(blockedAfterAbort.exitCode).toBe(1);
+    expect(JSON.parse(blockedAfterAbort.stdout).status[0].code).toBe('unsatisfied_dependency');
+
+    // reopen --continue 解除 WAITING：父级回到 DOING，开始检查提示只出现一次。
+    const continued = await runText([
+      'reopen',
+      'id:leaf-a',
+      '--continue',
+      '--reason',
+      'Retry after config fix',
+      '--recorded-at',
+      '2026-12-05T10:00:00.000Z',
+    ]);
+    expect(continued.exitCode, continued.stderr + continued.stdout).toBe(0);
+    expect(
+      continued.stdout.split('\n').filter((line) => line.includes(startGuidanceText))
+    ).toHaveLength(1);
+    expect(continued.stdout).toContain("Reopened task 'leaf-a' to DOING");
+    const afterContinue = await fs.readFile(tasksFile, 'utf-8');
+    expect(afterContinue).toContain('** DOING Work Leaf\n');
+    expect(afterContinue).toContain('* DOING Parent Scope\n');
+    expect(afterContinue).toContain('Token exchange failed\n');
+
+    // Reopening does not release dependents: the leaf is open again but not delivered.
+    const blockedAfterReopen = await run(['start', 'id:down']);
+    expect(blockedAfterReopen.exitCode).toBe(1);
+    expect(JSON.parse(blockedAfterReopen.stdout).status[0].code).toBe('unsatisfied_dependency');
+
+    // A plain reopen returns the failed leaf to the backlog and still keeps the downstream blocked.
+    expect(
+      (
+        await run([
+          'abort',
+          'id:leaf-a',
+          '--reason',
+          'Retry failed',
+          '--recorded-at',
+          '2026-12-05T11:00:00.000Z',
+        ])
+      ).exitCode
+    ).toBe(0);
+    const reopened = await run([
+      'reopen',
+      'id:leaf-a',
+      '--reason',
+      'Back to backlog',
+      '--recorded-at',
+      '2026-12-05T12:00:00.000Z',
+    ]);
+    expect(reopened.exitCode, reopened.stderr + reopened.stdout).toBe(0);
+    const reopenedJson = JSON.parse(reopened.stdout);
+    expect(reopenedJson.details).toMatchObject({ taskId: 'leaf-a', state: 'TODO' });
+    expect(reopenedJson.details.guidance).toBeUndefined();
+    const afterTodo = await fs.readFile(tasksFile, 'utf-8');
+    expect(afterTodo).toContain('** TODO Work Leaf\n');
+    expect(afterTodo).toContain('* DOING Parent Scope\n');
+    expect(afterTodo).toContain('Retry failed\n');
+    expect(JSON.parse((await run(['start', 'id:down'])).stdout).status[0].code).toBe(
+      'unsatisfied_dependency'
+    );
+  }, 30_000);
+
+  it('cancels an ABORTED leaf, keeps the failure record, materializes the parent to DONE, and releases downstream', async () => {
+    await writeTasks([
+      ...header,
+      '* DOING Parent Scope',
+      ':PROPERTIES:',
+      ':ID: parent',
+      ':END:',
+      '** DOING Work Leaf',
+      ':PROPERTIES:',
+      ':ID: leaf-a',
+      ':END:',
+      '*** Acceptance Criteria',
+      '- Leaf A works',
+      '** DONE Follow-up Leaf',
+      ':PROPERTIES:',
+      ':ID: leaf-b',
+      ':END:',
+      '*** Acceptance Criteria',
+      '- Follow-up works',
+      '* TODO Downstream Dependent',
+      ':PROPERTIES:',
+      ':ID: down',
+      ':DEPENDS_ON: leaf-a',
+      ':END:',
+      '** Acceptance Criteria',
+      '- Downstream works',
+    ]);
+
+    const run = (args: string[]) => runCLI(['task', ...args, '--change', 'abort-release', '--json'], { cwd });
+
+    expect(
+      (
+        await run([
+          'abort',
+          'id:leaf-a',
+          '--reason',
+          'Token exchange failed',
+          '--recorded-at',
+          '2026-12-05T09:00:00.000Z',
+        ])
+      ).exitCode
+    ).toBe(0);
+    const abortedFile = await fs.readFile(tasksFile, 'utf-8');
+    expect(abortedFile).toContain('* WAITING Parent Scope\n');
+    expect(JSON.parse((await run(['start', 'id:down'])).stdout).status[0].code).toBe(
+      'unsatisfied_dependency'
+    );
+
+    const cancelled = await run(['cancel', 'id:leaf-a', '--reason', 'No longer needed']);
+    expect(cancelled.exitCode, cancelled.stderr + cancelled.stdout).toBe(0);
+    expect(JSON.parse(cancelled.stdout).details).toMatchObject({
+      taskId: 'leaf-a',
+      state: 'CANCELLED',
+      reason: 'No longer needed',
+    });
+
+    const cancelledFile = await fs.readFile(tasksFile, 'utf-8');
+    expect(cancelledFile).toContain('** CANCELLED Work Leaf\n');
+    // The failure record survives the cancellation and the cancellation reason is appended below it.
+    expect(cancelledFile.match(/\*\*\* Cancellation\n/g)).toHaveLength(1);
+    expect(cancelledFile).toContain('Recorded at: 2026-12-05T09:00:00.000Z\nToken exchange failed\n');
+    expect(cancelledFile).toContain('Cancelled at: ');
+    expect(cancelledFile).toContain('\nNo longer needed\n');
+    // Cancelling the last open leaf closes the waiting parent without inventing a delivery.
+    expect(cancelledFile).toContain('* DONE Parent Scope\n');
+
+    expect(JSON.parse((await run(['next'])).stdout).next).toMatchObject({
+      state: 'ready',
+      orgId: 'down',
+      taskState: 'TODO',
+    });
+    expect((await run(['start', 'id:down'])).exitCode).toBe(0);
+  }, 30_000);
 });
 
 describe('CLI status and evidence mutations refresh persisted task-graph.json', () => {
