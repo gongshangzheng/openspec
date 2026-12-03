@@ -44,6 +44,7 @@ import {
   type OrgTaskExecutionGraph,
   type OrgTaskExecutionNode,
 } from './org-task-execution.js';
+import { projectOrgTaskGraph, selectRunnableOrgTasks } from './org-task-graph.js';
 import { checkOrgTaskPosition, indexOrgTasks } from './org-task-identity.js';
 import type { StoreDiagnostic } from './store/errors.js';
 
@@ -158,6 +159,7 @@ export type OrgTaskMutation =
   | ReopenOrgTaskMutation
   | { type: 'start'; taskId: string }
   | { type: 'start-next' }
+  | { type: 'start-runnable' }
   | { type: 'cancel'; taskId: string; reason: string; recordedAt?: string };
 
 export interface OrgTaskMutationPlan {
@@ -217,7 +219,8 @@ export function isStructuralOrgMutation(operation: OrgTaskMutation['type']): boo
     operation !== 'done' &&
     operation !== 'reopen' &&
     operation !== 'start' &&
-    operation !== 'start-next'
+    operation !== 'start-next' &&
+    operation !== 'start-runnable'
   );
 }
 
@@ -247,6 +250,7 @@ function normalizeIds(ids: string[] | undefined): string[] | undefined {
 function normalizeMutation(mutation: OrgTaskMutation): OrgTaskMutation {
   switch (mutation.type) {
     case 'start-next':
+    case 'start-runnable':
       return mutation;
     case 'create':
       return {
@@ -1530,6 +1534,40 @@ function applyStartNext(doc: OrgTasksDocument) {
 }
 
 
+function applyStartRunnable(doc: OrgTasksDocument) {
+  const execution = evaluateOrgTaskExecution(doc);
+  const graph = projectOrgTaskGraph(doc, { execution });
+  const runnable = selectRunnableOrgTasks(graph);
+  const startable = runnable.startable;
+  if (startable.length === 0) {
+    return {
+      nextLines: doc.lines,
+      changed: false,
+      summary: 'No Org task started',
+      details: { started: [], resumable: runnable.resumable, blocked: runnable.blocked, runnableState: runnable.state },
+    };
+  }
+  const nextLines = doc.lines.slice();
+  const started = startable.map((candidate) => {
+    const target = findTask(doc, candidate.orgId);
+    nextLines[target.headingLine] = setTaskHeadingState(nextLines[target.headingLine], 'DOING', doc.eol);
+    return {
+      taskId: target.task.id,
+      orgId: target.task.id,
+      position: target.task.position,
+      title: target.task.title,
+      state: 'DOING' as const,
+      guidance: TASK_START_GUIDANCE,
+    };
+  });
+  return {
+    nextLines,
+    changed: true,
+    summary: `Started ${started.length} Org task${started.length === 1 ? '' : 's'}`,
+    details: { started, resumable: runnable.resumable, blocked: runnable.blocked, runnableState: runnable.state },
+  };
+}
+
 function applyDone(
   doc: OrgTasksDocument,
   mutation: MarkOrgTaskDoneMutation
@@ -1912,6 +1950,7 @@ function resolveMutationSelectors(doc: OrgTasksDocument, mutation: OrgTaskMutati
   let resolved: OrgTaskMutation;
   switch (mutation.type) {
     case 'start-next':
+    case 'start-runnable':
       resolved = mutation;
       break;
     case 'create':
@@ -2023,6 +2062,15 @@ function planOrgTaskMutationInternal(
       if (!commit && applied.details.guidance) {
         const { guidance: _guidance, ...details } = applied.details;
         applied = { ...applied, details };
+      }
+      break;
+    case 'start-runnable':
+      applied = applyStartRunnable(doc);
+      if (!commit) {
+        const started = (applied.details.started as Array<Record<string, unknown>>).map(
+          ({ guidance: _guidance, ...rest }) => rest
+        );
+        applied = { ...applied, details: { ...applied.details, started } };
       }
       break;
     case 'done':

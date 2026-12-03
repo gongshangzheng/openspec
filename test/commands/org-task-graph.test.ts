@@ -249,7 +249,7 @@ describe('openspec task next --runnable CLI', () => {
     ]);
   });
 
-  it('rejects --runnable --start without mutating tasks, rejects legacy formats, and supports --store from nested subdirectories', async () => {
+  it('starts the ready leaf with --runnable --start, rejects legacy formats, and supports --store from nested subdirectories', async () => {
     const valid = [
       '#+OPENSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
@@ -262,12 +262,12 @@ describe('openspec task next --runnable CLI', () => {
     await fs.writeFile(sourcePath, valid, 'utf8');
     const beforeValid = await fs.readFile(sourcePath);
 
-    const unsupportedStart = await runCLI(['task', 'next', '--runnable', '--start', ...changeFlags, '--json'], {
-      cwd,
-    });
-    expect(unsupportedStart.exitCode).toBe(1);
-    expect(unsupportedStart.stdout + unsupportedStart.stderr).toContain('not implemented');
-    expect(Buffer.compare(await fs.readFile(sourcePath), beforeValid)).toBe(0);
+    const batchStart = await runCLI(['task', 'next', '--runnable', '--start', ...changeFlags, '--json'], { cwd });
+    expect(batchStart.exitCode, batchStart.stderr).toBe(0);
+    const batchJson = JSON.parse(batchStart.stdout);
+    expect(batchJson.applied).toBe(true);
+    expect((batchJson.details.started as Array<{ orgId: string }>).map((item) => item.orgId)).toEqual(['l-1']);
+    expect(await fs.readFile(sourcePath, 'utf8')).toMatch(/\* DOING Only Task/);
 
     const legacy = [
       '* 1. Legacy Group',
@@ -277,6 +277,9 @@ describe('openspec task next --runnable CLI', () => {
       ':END:',
       '',
     ].join('\n');
+    // Drop the graph written by the successful batch start so this checks a
+    // rejected read creates none of its own.
+    await fs.rm(path.join(changeDir, ORG_TASK_GRAPH_FILENAME), { force: true });
     await fs.writeFile(sourcePath, legacy, 'utf8');
     const legacyRes = await runCLI(['task', 'next', '--runnable', ...changeFlags], { cwd });
     expect(legacyRes.exitCode).toBe(1);
@@ -708,4 +711,120 @@ describe('openspec task graph CLI', () => {
     expect(parsedStore.graph.nodes.map((node: { id: string }) => node.id)).toEqual(['ext-leaf']);
     expect(Buffer.compare(await fs.readFile(storeTasks), beforeStoreBytes)).toBe(0);
   });
+});
+
+describe('openspec task next --runnable --start batch start', () => {
+  let cwd: string;
+  let changeDir: string;
+  let sourcePath: string;
+  const changeFlags = ['--change', 'batch-demo'];
+
+  beforeEach(async () => {
+    cwd = realpathSync(await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-task-batch-')));
+    changeDir = path.join(cwd, 'openspec', 'changes', 'batch-demo');
+    await fs.mkdir(changeDir, { recursive: true });
+    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n', 'utf8');
+    sourcePath = path.join(changeDir, 'tasks.org');
+  });
+
+  afterEach(async () => {
+    await fs.rm(cwd, { recursive: true, force: true });
+  });
+
+  const seed = async (): Promise<string> => {
+    const content = [
+      '#+TITLE: Batch Demo',
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '* TODO 阶段一',
+      ':PROPERTIES:',
+      ':ID: parent-1',
+      ':END:',
+      '** TODO Alpha',
+      ':PROPERTIES:',
+      ':ID: alpha',
+      ':END:',
+      '*** Acceptance Criteria',
+      'Alpha done.',
+      '** TODO Beta',
+      ':PROPERTIES:',
+      ':ID: beta',
+      ':END:',
+      '*** Acceptance Criteria',
+      'Beta done.',
+      '** DOING Gamma',
+      ':PROPERTIES:',
+      ':ID: gamma',
+      ':END:',
+      '*** Acceptance Criteria',
+      'Gamma done.',
+      '** TODO Blocked Delta',
+      ':PROPERTIES:',
+      ':ID: delta',
+      ':DEPENDS_ON: missing-task',
+      ':END:',
+      '*** Acceptance Criteria',
+      'Delta done.',
+      '',
+    ].join('\n');
+    await fs.writeFile(sourcePath, content, 'utf8');
+    return content;
+  };
+
+  it('starts every newly ready leaf in one write, keeps DOING and blocked leaves alone, and does not repeat guidance', async () => {
+    const original = await seed();
+    const first = await runCLI(['task', 'next', '--runnable', '--start', ...changeFlags, '--json'], { cwd });
+    expect(first.exitCode, first.stderr).toBe(0);
+    const firstJson = JSON.parse(first.stdout);
+
+    expect(firstJson.applied).toBe(true);
+    expect(firstJson.graph).toMatchObject({ status: 'refreshed', persisted: true });
+    expect(
+      (firstJson.details.started as Array<{ orgId: string; guidance?: unknown }>).map((item) => item.orgId).sort()
+    ).toEqual(['alpha', 'beta']);
+    expect(firstJson.details.started.every((item: { guidance?: unknown }) => item.guidance)).toBe(true);
+    expect((firstJson.details.resumable as Array<{ orgId: string }>).map((item) => item.orgId)).toEqual(['gamma']);
+    expect((firstJson.details.blocked as Array<{ orgId: string }>).map((item) => item.orgId)).toEqual(['delta']);
+    expect(firstJson.summary).toBe('Started 2 Org tasks');
+
+    const afterFirst = await fs.readFile(sourcePath, 'utf8');
+    expect(afterFirst).not.toBe(original);
+    expect(afterFirst).toMatch(/\*\* DOING Alpha/);
+    expect(afterFirst).toMatch(/\*\* DOING Beta/);
+    expect(afterFirst).toMatch(/\*\* DOING Gamma/);
+    expect(afterFirst).toMatch(/\*\* TODO Blocked Delta/);
+
+    const graph = JSON.parse(await fs.readFile(path.join(changeDir, ORG_TASK_GRAPH_FILENAME), 'utf8'));
+    expect(graph.nodes.filter((node: { state: string }) => node.state === 'DOING').length).toBeGreaterThanOrEqual(3);
+
+    const second = await runCLI(['task', 'next', '--runnable', '--start', ...changeFlags, '--json'], { cwd });
+    expect(second.exitCode, second.stderr).toBe(0);
+    const secondJson = JSON.parse(second.stdout);
+    expect(secondJson.applied).toBe(false);
+    expect(secondJson.details.started).toEqual([]);
+    expect(await fs.readFile(sourcePath, 'utf8')).toBe(afterFirst);
+  }, 60_000);
+
+  it('writes nothing when no leaf is newly startable', async () => {
+    const content = [
+      '#+TITLE: Batch Demo',
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '* DOING Only Doing',
+      ':PROPERTIES:',
+      ':ID: only',
+      ':END:',
+      '** Acceptance Criteria',
+      'Only done.',
+      '',
+    ].join('\n');
+    await fs.writeFile(sourcePath, content, 'utf8');
+
+    const result = await runCLI(['task', 'next', '--runnable', '--start', ...changeFlags, '--json'], { cwd });
+    expect(result.exitCode, result.stderr).toBe(0);
+    const json = JSON.parse(result.stdout);
+    expect(json.applied).toBe(false);
+    expect(json.details.started).toEqual([]);
+    expect(await fs.readFile(sourcePath, 'utf8')).toBe(content);
+  }, 60_000);
 });
