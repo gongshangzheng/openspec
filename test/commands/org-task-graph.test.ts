@@ -3,7 +3,10 @@ import { promises as fs, realpathSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { computeCriteriaSha256 } from '../../src/core/org-task-evidence.js';
-import { ORG_TASK_GRAPH_FILENAME } from '../../src/core/org-task-graph-store.js';
+import {
+  ORG_TASK_GRAPH_FILENAME,
+  computeOrgTaskSourceSha256,
+} from '../../src/core/org-task-graph-store.js';
 import { runCLI } from '../helpers/run-cli.js';
 
 function makePassBlock(stars: string, criteriaText: string, recordedAt = '2026-12-03T00:00:00.000Z'): string[] {
@@ -271,6 +274,81 @@ describe('openspec task next --runnable CLI', () => {
     const readyText = await runCLI(['task', 'ready', ...changeFlags], { cwd });
     expect(readyText.exitCode).toBe(1);
     expect(readyText.stdout).toContain('aborted: 1');
+  });
+
+  it('shows heading and materialized states together, marks stale parents, and exports WAITING/ABORTED Mermaid labels', async () => {
+    const content = [
+      '#+TITLE: Materialized States',
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
+      '* DONE Parent Scope',
+      ':PROPERTIES:',
+      ':ID: p-stale',
+      ':END:',
+      '** ABORTED Failed Child',
+      ':PROPERTIES:',
+      ':ID: l-failed',
+      ':END:',
+      '*** Cancellation',
+      'Recorded at: 2026-12-03T01:00:00.000Z',
+      'Upstream API removed',
+      '** TODO Pending Child Two',
+      ':PROPERTIES:',
+      ':ID: l-two',
+      ':END:',
+      '** TODO Pending Child Three',
+      ':PROPERTIES:',
+      ':ID: l-three',
+      ':END:',
+      '** TODO Pending Child Four',
+      ':PROPERTIES:',
+      ':ID: l-four',
+      ':END:',
+      '',
+    ].join('\n');
+    await fs.writeFile(sourcePath, content, 'utf-8');
+
+    const graphRes = await runCLI(['task', 'graph', ...changeFlags, '--json'], { cwd });
+    expect(graphRes.exitCode, graphRes.stderr + graphRes.stdout).toBe(0);
+    const graph = JSON.parse(graphRes.stdout).graph;
+    expect(graph.sourceSha256).toBe(computeOrgTaskSourceSha256(Buffer.from(content, 'utf-8')));
+    const parent = graph.nodes.find((node: { id: string }) => node.id === 'p-stale');
+    expect(parent).toMatchObject({
+      state: 'DONE',
+      materializedState: 'WAITING',
+      staleStates: true,
+      summary: { leafCount: 4, closedLeafCount: 0 },
+    });
+    expect(
+      graph.nodes.find((node: { id: string }) => node.id === 'l-failed')
+    ).toMatchObject({
+      state: 'ABORTED',
+      materializedState: 'ABORTED',
+      staleStates: false,
+    });
+
+    const persisted = JSON.parse(
+      await fs.readFile(path.join(changeDir, ORG_TASK_GRAPH_FILENAME), 'utf-8')
+    );
+    expect(persisted.sourceSha256).toBe(graph.sourceSha256);
+    expect(persisted.nodes.find((node: { taskId: string }) => node.taskId === 'p-stale')).toMatchObject({
+      state: 'DONE',
+      materializedState: 'WAITING',
+    });
+
+    const textRes = await runCLI(['task', 'graph', ...changeFlags], { cwd });
+    expect(textRes.exitCode, textRes.stderr + textRes.stdout).toBe(0);
+    expect(textRes.stdout).toContain(
+      '1 [parent] WAITING Parent Scope (id:p-stale; 0 delivered, 0 cancelled, 0/4 closed; stale_states (heading DONE))'
+    );
+    expect(textRes.stdout).toContain('1.1 [leaf] ABORTED Failed Child (id:l-failed; aborted');
+
+    const mermaidRes = await runCLI(['task', 'graph', ...changeFlags, '--format', 'mermaid'], { cwd });
+    expect(mermaidRes.exitCode, mermaidRes.stderr + mermaidRes.stdout).toBe(0);
+    expect(mermaidRes.stdout).toContain('WAITING · stale_states (heading DONE)');
+    expect(mermaidRes.stdout).toContain('ABORTED · Failed Child');
+    expect(mermaidRes.stdout).toContain('legend_waiting');
+    expect(mermaidRes.stdout).toContain('legend_aborted');
   });
 
   it('reflects same-position state and dependency edits immediately without stale cache', async () => {
@@ -635,7 +713,7 @@ describe('openspec task graph CLI', () => {
     const textRes = await runCLI(['task', 'graph', ...changeFlags], { cwd });
     expect(textRes.exitCode, textRes.stderr + textRes.stdout).toBe(0);
     expect(textRes.stdout).toContain('Nodes:');
-    expect(textRes.stdout).toContain('1 [parent] TODO Platform Root (id:p-root; 1 delivered, 0 cancelled, 1/2 closed)');
+    expect(textRes.stdout).toContain('1 [parent] DOING Platform Root (id:p-root; 1 delivered, 0 cancelled, 1/2 closed; stale_states (heading TODO))');
     expect(textRes.stdout).toContain('  - 1.1 [leaf] DONE Direct Verified Leaf (id:l-direct; delivered; parent: id:p-root)');
     expect(textRes.stdout).toContain('Ownership:');
     expect(textRes.stdout).toContain('1 (id:p-root) owns 1.1 (id:l-direct)');

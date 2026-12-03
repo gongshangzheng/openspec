@@ -227,6 +227,61 @@ describe('org-task-graph projection', () => {
     expect(graph.diagnostics).toEqual([]);
   });
 
+  it('keeps heading state and materialized state side by side and flags stale parents', () => {
+    const content = [
+      '#+TITLE: Materialized Projection',
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
+      '* DONE Parent Scope',
+      ':PROPERTIES:',
+      ':ID: parent',
+      ':END:',
+      '** ABORTED Failed Leaf',
+      ':PROPERTIES:',
+      ':ID: failed',
+      ':END:',
+      '*** Cancellation',
+      'Recorded at: 2026-12-03T01:00:00.000Z',
+      'Upstream API removed',
+      '** TODO Pending Leaf',
+      ':PROPERTIES:',
+      ':ID: pending',
+      ':END:',
+      '',
+    ].join('\n');
+    const doc = parseOrgTasksDocument(content, 'tasks.org');
+    const execution = evaluateOrgTaskExecution(doc);
+    const graph = projectOrgTaskGraph(doc, { execution });
+
+    const parent = graph.nodes.find((node) => node.id === 'parent');
+    expect(parent).toMatchObject({
+      state: 'DONE',
+      materializedState: 'WAITING',
+      staleStates: true,
+    });
+    expect(parent?.summary).toMatchObject({ leafCount: 2, closedLeafCount: 0 });
+    expect(graph.nodes.find((node) => node.id === 'failed')).toMatchObject({
+      state: 'ABORTED',
+      materializedState: 'ABORTED',
+      staleStates: false,
+    });
+    expect(graph.nodes.find((node) => node.id === 'pending')).toMatchObject({
+      state: 'TODO',
+      materializedState: 'TODO',
+      staleStates: false,
+    });
+
+    const aligned = buildOrgTaskGraphFromContent(
+      content.replace('* DONE Parent Scope', '* WAITING Parent Scope'),
+      'tasks.org'
+    );
+    expect(aligned.nodes.find((node) => node.id === 'parent')).toMatchObject({
+      state: 'WAITING',
+      materializedState: 'WAITING',
+      staleStates: false,
+    });
+  });
+
   it('propagates dangling dependencies, self-locks, and cross-subtree cycles verbatim from the shared evaluator', () => {
     const content = [
       '#+OPENSPEC_TASK_MODEL: leaf-v1',

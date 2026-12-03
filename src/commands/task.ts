@@ -194,8 +194,14 @@ export function describeOrgTaskRunnable(runnable: OrgTaskRunnableResult): string
 function describeOrgTaskGraphLeafStatus(node: OrgTaskGraphNode): string {
   if (node.delivery.delivered) return 'delivered';
   if (node.delivery.cancelled) return 'cancelled';
-  if (node.state === 'DONE' || node.state === 'CANCELLED') return node.delivery.reason;
-  if (node.entry.ready) return node.state === 'DOING' ? 'resumable' : 'startable';
+  if (node.materializedState === 'ABORTED') return 'aborted';
+  if (node.materializedState === 'WAITING') return 'waiting';
+  if (node.materializedState === 'DONE' || node.materializedState === 'CANCELLED') {
+    return node.delivery.reason;
+  }
+  if (node.entry.ready) {
+    return node.materializedState === 'DOING' ? 'resumable' : 'startable';
+  }
   return 'blocked';
 }
 
@@ -208,13 +214,16 @@ export function describeOrgTaskGraph(graph: OrgTaskGraph): string {
   for (const node of graph.nodes) {
     const indent = '  '.repeat(Math.max(0, node.depth - 1));
     const parentSuffix = node.parentId ? `; parent: id:${node.parentId}` : '';
+    const staleSuffix = node.staleStates
+      ? `; stale_states (heading ${node.state})`
+      : '';
     if (node.role === 'parent') {
       lines.push(
-        `${indent}- ${node.position} [parent] ${node.state} ${node.title} (id:${node.id}; ${node.summary.deliveredLeafCount} delivered, ${node.summary.cancelledLeafCount} cancelled, ${node.summary.closedLeafCount}/${node.summary.leafCount} closed${parentSuffix})`
+        `${indent}- ${node.position} [parent] ${node.materializedState} ${node.title} (id:${node.id}; ${node.summary.deliveredLeafCount} delivered, ${node.summary.cancelledLeafCount} cancelled, ${node.summary.closedLeafCount}/${node.summary.leafCount} closed${staleSuffix}${parentSuffix})`
       );
     } else {
       lines.push(
-        `${indent}- ${node.position} [leaf] ${node.state} ${node.title} (id:${node.id}; ${describeOrgTaskGraphLeafStatus(node)}${parentSuffix})`
+        `${indent}- ${node.position} [leaf] ${node.materializedState} ${node.title} (id:${node.id}; ${describeOrgTaskGraphLeafStatus(node)}${staleSuffix}${parentSuffix})`
       );
     }
   }

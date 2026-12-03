@@ -49,6 +49,8 @@ export interface OrgTaskGraphNode {
   depth: number;
   line: number;
   state: OrgTaskState;
+  materializedState: OrgTaskState;
+  staleStates: boolean;
   role: OrgTaskExecutionRole;
   parentId?: string;
   ancestorIds: string[];
@@ -165,6 +167,8 @@ function projectNode(
     depth: persistedNode.ancestorIds.length + 1,
     line: persistedNode.line,
     state: persistedNode.state,
+    materializedState: persistedNode.materializedState,
+    staleStates: persistedNode.materializedState !== persistedNode.state,
     role: persistedNode.role,
     ...(persistedNode.parentId !== undefined ? { parentId: persistedNode.parentId } : {}),
     ancestorIds: [...persistedNode.ancestorIds],

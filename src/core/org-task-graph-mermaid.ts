@@ -15,8 +15,10 @@ const LEGEND_HEADER = [
   '    direction LR',
   '    legend_todo["TODO · startable"]:::stateTodo',
   '    legend_doing["DOING · in progress"]:::stateDoing',
+  '    legend_waiting["WAITING · parent blocked by ABORTED subtree"]:::stateWaiting',
   '    legend_done["DONE · delivered"]:::stateDone',
   '    legend_cancelled["CANCELLED"]:::stateCancelled',
+  '    legend_aborted["ABORTED · failed leaf"]:::stateAborted',
   '    legend_summary["Summary box · collapsed descendants"]:::summaryBox',
   '    legend_edge["--> explicit DEPENDS_ON"]:::legendNode',
 ];
@@ -106,8 +108,14 @@ function summaryProgress(node: OrgTaskGraphNode): string {
   return `${node.summary.closedLeafCount}/${node.summary.leafCount} leaves closed`;
 }
 
+function stateLabel(node: OrgTaskGraphNode): string {
+  return node.staleStates
+    ? `${node.materializedState} · stale_states (heading ${node.state})`
+    : node.materializedState;
+}
+
 function parentLabel(node: OrgTaskGraphNode): string {
-  return `${node.position} · ${node.state} · ${escapeMermaidLabel(node.title)} · id:${escapeMermaidLabel(node.id)} · ${summaryProgress(node)}`;
+  return `${node.position} · ${stateLabel(node)} · ${escapeMermaidLabel(node.title)} · id:${escapeMermaidLabel(node.id)} · ${summaryProgress(node)}`;
 }
 
 function summaryLabel(graph: OrgTaskGraph, node: OrgTaskGraphNode): string {
@@ -117,7 +125,7 @@ function summaryLabel(graph: OrgTaskGraph, node: OrgTaskGraphNode): string {
 }
 
 function leafLabel(node: OrgTaskGraphNode): string {
-  return `${node.position} · ${node.state} · ${escapeMermaidLabel(node.title)}`;
+  return `${node.position} · ${stateLabel(node)} · ${escapeMermaidLabel(node.title)}`;
 }
 
 /**
@@ -161,7 +169,7 @@ export function renderOrgTaskGraphMermaid(
     const id = identifiers.get(node.id);
     if (id === undefined) return;
     if (node.role === 'leaf') {
-      lines.push(`${indent}${id}["${leafLabel(node)}"]:::${STATE_CLASS[node.state]}`);
+      lines.push(`${indent}${id}["${leafLabel(node)}"]:::${STATE_CLASS[node.materializedState]}`);
       return;
     }
     if (node.depth === visibleDepth) {

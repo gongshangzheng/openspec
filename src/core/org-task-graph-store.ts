@@ -109,6 +109,7 @@ export interface PersistedOrgTaskNode {
   position: string;
   line: number;
   state: OrgTaskState;
+  materializedState: OrgTaskState;
   role: OrgTaskExecutionRole;
   parentId?: string;
   ancestorIds: string[];
@@ -259,6 +260,7 @@ function toPersistedNode(node: OrgTaskExecutionNode): PersistedOrgTaskNode {
     position: node.position,
     line: node.line,
     state: node.state,
+    materializedState: node.materializedState,
     role: node.role,
     ...(node.parentId !== undefined ? { parentId: node.parentId } : {}),
     ancestorIds: [...node.ancestorIds],
@@ -503,6 +505,8 @@ function validatePersistedNode(value: unknown): value is PersistedOrgTaskNode {
     !isPositiveInteger(value.line) ||
     typeof value.state !== 'string' ||
     !VALID_TASK_STATES.has(value.state as OrgTaskState) ||
+    typeof value.materializedState !== 'string' ||
+    !VALID_TASK_STATES.has(value.materializedState as OrgTaskState) ||
     typeof value.role !== 'string' ||
     !VALID_ROLES.has(value.role as OrgTaskExecutionRole) ||
     (value.parentId !== undefined && !isNonEmptyString(value.parentId)) ||
