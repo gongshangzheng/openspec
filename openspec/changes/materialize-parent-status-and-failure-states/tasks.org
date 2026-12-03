@@ -189,7 +189,7 @@ next and next --runnable select the earliest unfinished leaf in document order, 
 :END:
 Persisted and projected graph nodes now carry both state (the task heading) and materializedState (the derived state), plus a staleStates flag when they differ. task graph text renders the materialized state for parents and leaves, keeps the subtree summary like 0/4 closed, and appends stale_states (heading <state>) on mismatches; leaf status reports aborted or waiting explicitly. Mermaid labels use the materialized state and annotate stale headings, the class mapping is applied from materializedState, and the legend now documents WAITING and ABORTED. The persisted task-graph.json records both states and the source hash check still ties the cache to tasks.org. Added a core projection test for stale and aligned parents and a CLI test covering JSON, persisted graph, text, Mermaid labels, and sourceSha256. Verification: node build.js; 11 targeted suites with ./node_modules/.bin/vitest run --testTimeout=60000 --maxWorkers=2 -> 206/206 tests passed.
 
-* TODO 外观与验收
+* DOING 外观与验收
 :PROPERTIES:
 :ID: 36a9fda3-e42a-457e-a465-0e031d6020d2
 :DEPENDS_ON: c90128c0-f02d-4d6e-a74b-6768fb3bd2e0
@@ -197,7 +197,7 @@ Persisted and projected graph nodes now carry both state (the task heading) and 
 
 让使用者在编辑器里看清状态，并在三平台收尾。
 
-** TODO 在 Emacs 中显示 WAITING 与 ABORTED
+** DONE 在 Emacs 中显示 WAITING 与 ABORTED
 :PROPERTIES:
 :ID: 02006705-c352-4a58-8e6e-0828ffbd17de
 :DEPENDS_ON: 46d3fde8-ec1a-43b6-a71d-8afd988b3632
@@ -207,6 +207,14 @@ Persisted and projected graph nodes now carry both state (the task heading) and 
 
 *** Acceptance Criteria
 ~editors/emacs/openspec-test.el~ 与 ~test/core/templates~ 验证状态识别、模板与生成技能一致；用户配置片段在 ~neomacs --batch~ 下能正常加载。
+*** Evidence
+**** [PASS] 2026-12-03T13:35:18.368Z Emacs adapter recognizes WAITING/ABORTED, exposes materialized delivery summaries, and keeps templates/skills aligned; ERT 8/8 and 364 targeted vitest tests green
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: b11f400e5f9d924b7cdaf6d1a941640433169e24ae984522a374169e2e4defdf
+:RECORDED_AT: 2026-12-03T13:35:18.368Z
+:END:
+Added leaf-v1 state directive and keywords to editors/emacs/openspec.el: TODO/DOING/WAITING active, DONE/CANCELLED/ABORTED done-side, with dedicated WAITING and ABORTED faces. openspec-configure-org-task-states installs them buffer-locally and openspec-org-task-file-p detects #+OPENSPEC_TASK_MODEL: leaf-v1. openspec-task-delivery-summary reads task graph JSON and renders parent materialized state plus closed/leaf counts, marking stale_states when a heading disagrees; README documents the org-mode-hook snippet and new face/command behavior. Added ERT tests for state recognition and delivery summaries, and a new test/core/templates/emacs-task-states-parity.test.ts tying the Org template, schema, Emacs directive, README, and generated workflow skills to the new state model; regenerated skills and parity hashes. Verification: neomacs --batch ERT 8/8 passed; node build.js succeeded; ./node_modules/.bin/vitest run test/core/templates test/integrations/emacs/emacs-adapter.test.ts --testTimeout=60000 --maxWorkers=2 -> 25 files, 364 tests passed. README snippet was also loaded under neomacs --batch and produced the expected org-todo-keywords and ABORTED face binding.
 
 ** TODO 跨平台验证与归档门槛
 :PROPERTIES:

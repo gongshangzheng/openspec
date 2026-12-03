@@ -21,6 +21,11 @@
 ;; Project enablement respects `adapters.emacs.enabled' from the resolved
 ;; planning home's `openspec/config.yaml' (including `store:' pointer
 ;; repositories and `openspec-store').
+;;
+;; Leaf-v1 task lists use TODO, DOING, and WAITING as active states and
+;; DONE, CANCELLED, and ABORTED on the done side.  Call
+;; `openspec-configure-org-task-states' in an Org buffer to install those
+;; keywords and faces buffer-locally; this adapter never edits user config.
 
 ;;; Code:
 
@@ -61,6 +66,42 @@ It receives a single prompt string and must return non-nil to proceed."
   "Buffer name used to display structural mutation previews."
   :type 'string
   :group 'openspec)
+
+(defconst openspec-task-state-directive
+  "#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED"
+  "Org state directive written by OpenSpec for leaf-v1 task lists.")
+
+(defconst openspec-task-state-keywords
+  '((sequence "TODO" "DOING" "WAITING" "|" "DONE" "CANCELLED" "ABORTED"))
+  "Org TODO keyword sequence for leaf-v1 task lists.")
+
+(defface openspec-task-waiting-face
+  '((t :foreground "#8e44ad" :weight bold))
+  "Face used for WAITING parent tasks."
+  :group 'openspec)
+
+(defface openspec-task-aborted-face
+  '((t :foreground "#c0392b" :strike-through t))
+  "Face used for ABORTED leaf tasks."
+  :group 'openspec)
+
+(defun openspec-org-task-file-p ()
+  "Return non-nil when the current buffer declares the leaf-v1 task model."
+  (save-excursion
+    (goto-char (point-min))
+    (re-search-forward "^#\\+OPENSPEC_TASK_MODEL: leaf-v1\\s-*$" nil t)))
+
+(defun openspec-configure-org-task-states ()
+  "Configure the current Org buffer for OpenSpec leaf-v1 task states.
+Install TODO, DOING, WAITING, DONE, CANCELLED, and ABORTED as
+buffer-local Org TODO keywords, and map WAITING and ABORTED to the
+adapter faces.  User configuration is never modified."
+  (interactive)
+  (setq-local org-todo-keywords openspec-task-state-keywords)
+  (setq-local org-todo-keyword-faces
+              (append '(("WAITING" . openspec-task-waiting-face)
+                        ("ABORTED" . openspec-task-aborted-face))
+                      org-todo-keyword-faces)))
 
 (define-error 'openspec-error "OpenSpec Org error")
 (define-error 'openspec-disabled-error "OpenSpec Emacs adapter disabled" 'openspec-error)
@@ -631,6 +672,53 @@ SECTIONS may be \"all\" or comma-separated section names."
                (or (plist-get res :verifiedDoneCount) 0)
                (or (plist-get res :total) 0)))
     res))
+
+(defun openspec--delivery-summary-line (node)
+  "Format one derived delivery line for graph NODE."
+  (let* ((role (plist-get node :role))
+         (state (or (plist-get node :materializedState) (plist-get node :state)))
+         (heading-state (plist-get node :state))
+         (stale (plist-get node :staleStates))
+         (summary (plist-get node :summary))
+         (stale-text (if (eq stale t)
+                         (format " [stale_states: heading %s]" heading-state)
+                       "")))
+    (if (equal role "parent")
+        (format "%s %s %s (%s/%s closed)%s"
+                (plist-get node :position)
+                state
+                (plist-get node :title)
+                (or (plist-get summary :closedLeafCount) 0)
+                (or (plist-get summary :leafCount) 0)
+                stale-text)
+      (format "%s %s %s%s"
+              (plist-get node :position)
+              state
+              (plist-get node :title)
+              stale-text))))
+
+;;;###autoload
+(defun openspec-task-delivery-summary (change)
+  "Return derived delivery lines for CHANGE.
+Parent lines show the materialized state and closed/leaf counts; a
+heading that disagrees with the derived state is marked as stale."
+  (interactive (list (openspec--read-change)))
+  (openspec--ensure-adapter-enabled)
+  (let* ((res (openspec--run-cli
+               (openspec--append-store-arg
+                (list "task" "graph" "--change" change "--json"))))
+         (nodes (plist-get (plist-get res :graph) :nodes))
+         (summary (mapconcat #'openspec--delivery-summary-line nodes "\n")))
+    (when (called-interactively-p 'any)
+      (let ((buf (get-buffer-create "*OpenSpec Delivery*")))
+        (with-current-buffer buf
+          (unless (derived-mode-p 'special-mode) (special-mode))
+          (let ((inhibit-read-only t))
+            (erase-buffer)
+            (insert (format "OpenSpec Delivery (%s)\n\n%s\n" change summary))
+            (goto-char (point-min))))
+        (unless noninteractive (display-buffer buf))))
+    summary))
 
 ;;;###autoload
 (defun openspec-edit-task (change task-id &rest args)

@@ -9,6 +9,7 @@
 
 (require 'ert)
 (require 'cl-lib)
+(require 'org)
 (require 'subr-x)
 (require 'openspec)
 
@@ -414,6 +415,59 @@ Returns plist `(:project-dir DIR :change \"demo\" :tasks-path PATH)'."
                   (openspec-create-task change "1" "Duplicate")
                   :type 'openspec-cli-error)))
         (should (equal (openspec-error-code err) "position_occupied"))))))
+
+(ert-deftest openspec-test-recognizes-waiting-and-aborted-states ()
+  "The adapter exposes leaf-v1 keywords and configures Org faces buffer-locally."
+  (should (equal openspec-task-state-directive
+                 "#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED"))
+  (with-temp-buffer
+    (insert "#+TITLE: Tasks\n#+OPENSPEC_TASK_MODEL: leaf-v1\n")
+    (org-mode)
+    (should (openspec-org-task-file-p))
+    (openspec-configure-org-task-states)
+    (should (equal org-todo-keywords
+                   '((sequence "TODO" "DOING" "WAITING" "|" "DONE" "CANCELLED" "ABORTED"))))
+    (should (eq (cdr (assoc "WAITING" org-todo-keyword-faces))
+                'openspec-task-waiting-face))
+    (should (eq (cdr (assoc "ABORTED" org-todo-keyword-faces))
+                'openspec-task-aborted-face)))
+  (with-temp-buffer
+    (insert "#+TITLE: Other\n")
+    (org-mode)
+    (should-not (openspec-org-task-file-p))))
+
+(ert-deftest openspec-test-task-delivery-summary-shows-materialized-states ()
+  "Delivery summary reports parent WAITING, closed counts, and stale headings."
+  (openspec-test--with-sandbox tmp
+    (let* ((ctx (openspec-test--setup-project tmp))
+           (default-directory (file-name-as-directory (plist-get ctx :project-dir)))
+           (change (plist-get ctx :change))
+           (tasks-path (plist-get ctx :tasks-path))
+           (content
+            (concat
+             "#+TITLE: Tasks\n"
+             "#+STARTUP: num\n"
+             "#+OPENSPEC_TASK_MODEL: leaf-v1\n"
+             "#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED\n\n"
+             "* DONE Parent Scope\n"
+             ":PROPERTIES:\n:ID: p1\n:END:\n"
+             "** ABORTED Failed Child\n"
+             ":PROPERTIES:\n:ID: c1\n:END:\n"
+             "*** Cancellation\nRecorded at: 2026-12-03T01:00:00.000Z\nUpstream API removed\n"
+             "** TODO Pending Child Two\n"
+             ":PROPERTIES:\n:ID: c2\n:END:\n"
+             "** TODO Pending Child Three\n"
+             ":PROPERTIES:\n:ID: c3\n:END:\n"
+             "** TODO Pending Child Four\n"
+             ":PROPERTIES:\n:ID: c4\n:END:\n"))
+           (before nil))
+      (openspec-test--write-file tasks-path content)
+      (setq before (openspec-test--read-file tasks-path))
+      (let ((summary (openspec-task-delivery-summary change)))
+        (should (string-match-p "WAITING Parent Scope (0/4 closed)" summary))
+        (should (string-match-p "stale_states: heading DONE" summary))
+        (should (string-match-p "ABORTED Failed Child" summary)))
+      (should (equal (openspec-test--read-file tasks-path) before)))))
 
 (provide 'openspec-test)
 ;;; openspec-test.el ends here

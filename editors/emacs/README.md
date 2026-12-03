@@ -11,6 +11,20 @@ Add `editors/emacs` to `load-path` in your Emacs configuration (never modified a
 (require 'openspec)
 ```
 
+### Org task states
+
+Leaf-v1 task lists use `TODO`, `DOING`, and `WAITING` as active states, and `DONE`, `CANCELLED`, and `ABORTED` on the done side. Add the following snippet to your own Emacs configuration if you want arbitrary Org buffers to recognize these keywords. The adapter never edits user configuration; `openspec-configure-org-task-states` only sets buffer-local variables.
+
+```elisp
+(add-hook 'org-mode-hook
+          (lambda ()
+            (when (and (buffer-file-name)
+                       (openspec-org-task-file-p))
+              (openspec-configure-org-task-states))))
+```
+
+The adapter defines `openspec-task-waiting-face` and `openspec-task-aborted-face`, and `openspec-configure-org-task-states` sets buffer-local `org-todo-keywords` and `org-todo-keyword-faces`. The directive it expects matches the `#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED` line written into new `tasks.org` files.
+
 ### Customization
 
 - `openspec-cli-program` (default `"openspec"`): CLI binary name or path.
@@ -28,6 +42,7 @@ These commands invoke `openspec task ... --json` directly without a preview conf
 - `openspec-show-task` (`change task-id &optional sections`)
 - `openspec-next-task` (`change`)
 - `openspec-ready` (`change`)
+- `openspec-task-delivery-summary` (`change`)
 - `openspec-edit-task` (`change task-id &rest args`)
 - `openspec-record-evidence` (`change task-id result body &optional summary recorded-at`)
 - `openspec-mark-done` (`change task-id`)
