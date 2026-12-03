@@ -177,7 +177,7 @@ worker 超时但改动完整，我接管复核：目标套件 --maxWorkers=2 共
 :END:
 独立复跑图投影、图命令、读取、补全与模板一致性 17 文件 459 项通过，tsc/eslint/diff check 通过。实测临时清单：文本父行显示物化状态、派生进度与 stale 标记（物化 TODO → 派生 WAITING），叶行显示 ABORTED 与 aborted；Mermaid 父 subgraph 标题在 stale 时标 derived WAITING，叶节点使用 stateAborted，图例含 WAITING 与 ABORTED 说明；只读查询未改 tasks.org，图哈希与源一致。
 
-* DOING 外观与验收
+* DONE 外观与验收
 :PROPERTIES:
 :ID: 36a9fda3-e42a-457e-a465-0e031d6020d2
 :DEPENDS_ON: c90128c0-f02d-4d6e-a74b-6768fb3bd2e0
@@ -203,8 +203,15 @@ worker 超时但改动完整，我接管复核：目标套件 --maxWorkers=2 共
 :RECORDED_AT: 2026-12-03T13:51:06.973Z
 :END:
 独立运行 neomacs ERT 8/8 通过，适配器与模板一致性 43 项通过，tsc/eslint/diff check 通过。确认：openspec.el 新增规范关键字常量（WAITING 在竖线前、ABORTED 在后）与 face（warning/error），其余代码只透传状态不会把新状态当未知；README 给出用户 org-todo-keywords/org-todo-keyword-faces 片段并说明 WAITING 仅父任务、ABORTED 仅叶任务；openspec-test.el 新增 WAITING 父/ABORTED 叶夹具与列表摘要用例，并直接求值 README 片段验证；模板关键字已由 1.1 更新，生成物无需刷新。
+**** [PASS] 2026-12-03T18:02:37.125Z 三平台 CI 实际通过
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: b11f400e5f9d924b7cdaf6d1a941640433169e24ae984522a374169e2e4defdf
+:RECORDED_AT: 2026-12-03T18:02:37.125Z
+:END:
+CI run 47162577663（feat/parent-status）：Linux 三个作业、Windows、macOS 重跑后全部 success，Lint、Nix、Emacs ERT 与升级矩阵同时通过。覆盖新状态解析、父状态物化与写时修复、取消放行、中止与 WAITING 解除、next/current/ready、图文本与 Mermaid、Emacs 适配，以及 CRLF/BOM 与 --store 嵌套目录行为。期间修复了本分支与合并基线的三处平台问题：tasks.org 中一处 Org emphasis 分隔符不匹配、worktree 宿主模拟脚本在 Windows 无法直接 spawn（改为 node 脚本）、以及 Linux 上 handoff 预览先被观测门禁拦截时的断言。
 
-** TODO 跨平台验证与归档门槛
+** DONE 跨平台验证与归档门槛
 :PROPERTIES:
 :ID: c912a5b8-3efe-43d9-af86-0b58866f37d1
 :DEPENDS_ON: 312a002c-63fa-49a7-b482-1f19a9dd58b5, 02006705-c352-4a58-8e6e-0828ffbd17de
@@ -214,3 +221,11 @@ worker 超时但改动完整，我接管复核：目标套件 --maxWorkers=2 共
 
 *** Acceptance Criteria
 跨平台 CI 实际通过后记录完成；CRLF/BOM 保留，~task ready~ 与默认归档对 ~ABORTED~ 与非中止子树给出一致结论。
+*** Evidence
+**** [PASS] 2026-12-03T18:02:49.147Z 三平台 CI 实际通过
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: b221a969a5dc9af1857ef3c8762d3f1c0fe403d180985b6d725f14f2654a0368
+:RECORDED_AT: 2026-12-03T18:02:49.147Z
+:END:
+CI run 47162577663（feat/parent-status）：Linux 三个作业、Windows 与 macOS（重跑）全部 success，Lint、Nix、Emacs ERT 与升级矩阵同时通过。覆盖新状态解析、父状态物化与写时修复、取消放行、中止与 WAITING 解除、next/current/ready、图文本与 Mermaid、Emacs 适配，以及 CRLF/BOM 与 --store 嵌套目录行为。期间修复三处平台问题：tasks.org 的 Org emphasis 分隔符不匹配、worktree 宿主模拟脚本在 Windows 无法直接 spawn（改为 node 脚本）、Linux 上 handoff 预览先被观测门禁拦截时的断言。

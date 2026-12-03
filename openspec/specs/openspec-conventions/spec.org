@@ -252,7 +252,8 @@ OpenSpec CLI design SHALL use verbs as top-level commands with nouns provided as
 *** Scenario: Emacs 显示原生任务执行状态
 - *GIVEN* 使用唯一叶执行模型的清单
 - *WHEN* 用户在 Emacs 中打开 =tasks.org=
-- *THEN* 文件声明 =TODO=、=DOING= 为未结束状态，=DONE=、=CANCELLED= 为 Org 终态，无须修改用户配置；仅叶任务有执行流转，父任务不回写汇总状态
+- *THEN* 文件声明 =TODO=、=DOING=、=WAITING= 为未结束状态，=DONE=、=CANCELLED=、=ABORTED= 为 Org 终态
+- *AND* 叶任务执行流转，父任务标题随子树物化为 =TODO=、=DOING=、=WAITING= 或 =DONE=；用户可在个人配置中为 =WAITING= 与 =ABORTED= 设置 face，产品不修改用户配置
 
 *** Scenario: A file in another format is not a substitute
 - *GIVEN* 缺少 Org 制品，但对应路径上有 Markdown 文件
