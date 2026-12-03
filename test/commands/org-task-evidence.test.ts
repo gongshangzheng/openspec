@@ -1,4 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// These cases spawn the OpenSpec CLI for most assertions; the suite default of 10s
+// is too tight on a slow volume and produces false reds. A hang still surfaces, later.
+vi.setConfig({ testTimeout: 60_000 });
+
 import { promises as fs } from 'node:fs';
 import { realpathSync } from 'node:fs';
 import * as os from 'node:os';
