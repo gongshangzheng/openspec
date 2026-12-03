@@ -3,6 +3,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { describe, it, expect } from 'vitest';
 import { MarkdownParser } from '../../src/core/parsers/markdown-parser.js';
+import { OrgDocument, readOrgMainSpec } from '../../src/core/parsers/org-structure.js';
 import {
   findMainSpecStructureIssues,
   stripFencedCodeBlocksPreservingLines,
@@ -16,18 +17,25 @@ const specsRoot = path.join(projectRoot, 'openspec', 'specs');
 const PURPOSE_PLACEHOLDER_PATTERN = /TBD - created by archiving change .*?\. Update Purpose after archive\./;
 const REQUIREMENT_HEADER_PATTERN = /^###\s+Requirement:/gm;
 
+const DELTA_HEADING_PATTERN = /^\*\s+(?:ADDED|MODIFIED|REMOVED|RENAMED)\s+Requirements\s*$/m;
+const ORG_REQUIREMENT_PATTERN = /^\*\*\s+Requirement:/gm;
+
 async function getSpecFiles(): Promise<string[]> {
   const entries = await fs.readdir(specsRoot, { withFileTypes: true });
   const files: string[] = [];
 
   for (const entry of entries) {
     if (!entry.isDirectory()) continue;
-    const specFile = path.join(specsRoot, entry.name, 'spec.md');
-    try {
-      await fs.access(specFile);
-      files.push(specFile);
-    } catch {
-      // Ignore directories without spec.md
+    // Org repositories keep main specs as spec.org; Markdown repositories keep spec.md.
+    for (const name of ['spec.md', 'spec.org']) {
+      const specFile = path.join(specsRoot, entry.name, name);
+      try {
+        await fs.access(specFile);
+        files.push(specFile);
+        break;
+      } catch {
+        // Try the next supported main-spec file name.
+      }
     }
   }
 
@@ -75,9 +83,33 @@ describe('source-of-truth specs normalization', () => {
     for (const file of files) {
       const content = await fs.readFile(file, 'utf8');
       const relativeFile = path.relative(projectRoot, file);
+      const specName = path.basename(path.dirname(file));
+
+      if (file.endsWith('.org')) {
+        expect(content, `${relativeFile} must include * Purpose`).toMatch(/^\* Purpose$/m);
+        expect(content, `${relativeFile} must include * Requirements`).toMatch(/^\* Requirements$/m);
+        expect(content, `${relativeFile} must not contain delta requirement headers`).not.toMatch(
+          DELTA_HEADING_PATTERN
+        );
+        const purpose = new OrgDocument(content).section('Purpose');
+        expect(
+          purpose ? new OrgDocument(content).body(purpose) : '',
+          `${relativeFile} must not include archive placeholder purpose text`
+        ).not.toMatch(PURPOSE_PLACEHOLDER_PATTERN);
+        const { spec, blocks } = readOrgMainSpec(content, specName);
+        const visibleRequirements = new OrgDocument(content)
+          .visible.join('\n')
+          .match(ORG_REQUIREMENT_PATTERN)?.length ?? 0;
+        expect(spec.requirements.length, `${relativeFile} parsed requirement count must match visible requirement headers`).toBe(
+          visibleRequirements
+        );
+        expect(blocks.length, `${relativeFile} requirement blocks must be non-empty`).toBeGreaterThan(0);
+        continue;
+      }
+
       const structureIssues = findMainSpecStructureIssues(content);
       const parser = new MarkdownParser(content);
-      const spec = parser.parseSpec(path.basename(path.dirname(file)));
+      const spec = parser.parseSpec(specName);
       const rawRequirementCount =
         stripFencedCodeBlocksPreservingLines(content).match(REQUIREMENT_HEADER_PATTERN)?.length ?? 0;
 
