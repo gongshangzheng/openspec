@@ -588,6 +588,18 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
   }),
 
   defineOrgMutationTool({
+    name: 'openspec_task_abort',
+    description: 'Abort unfinished Org work and record the failure reason.',
+    schema: z.object({ change: z.string().min(1), taskId: z.string().min(1), reason: z.string().min(1), ...MutationPreviewFieldsSchema }).strict(),
+    properties: {
+      taskId: { type: 'string', description: 'Task selector; prefer stable id:<org-id>.' },
+      reason: { type: 'string', description: 'Failure reason for aborting the task.' },
+    },
+    required: ['change', 'taskId', 'reason'],
+    toMutation: (args) => ({ type: 'abort', taskId: args.taskId, reason: args.reason }),
+  }),
+
+  defineOrgMutationTool({
     name: 'openspec_task_evidence',
     description: 'Append verification evidence to a native Org task without changing its state.',
     schema: z

@@ -105,7 +105,7 @@ Verification:
 - node build.js -> build completed successfully.
 - Dependency satisfaction now treats DONE and validly CANCELLED as settled while deliveredLeafCount still excludes cancellation; parent delivery closes, downstream entry becomes ready, and cancellation writes no pass evidence.
 
-** TODO 新增 task abort 命令
+** DONE 新增 task abort 命令
 :PROPERTIES:
 :ID: 54de4517-0838-4153-ade5-66d53046d4a4
 :DEPENDS_ON: e1f54fe7-d1f9-4b57-a96f-1efe8f16e3c1
@@ -115,6 +115,14 @@ Verification:
 
 *** Acceptance Criteria
 ~test/commands/org-task-editing.test.ts~ 验证父任务、已完成、已取消目标被拒绝且不写文件；成功时源与图一致刷新，~ready~ 与归档被阻断。
+*** Evidence
+**** [PASS] 2026-12-03T12:58:21.966Z Added task abort for unfinished leaves with ABORTED+Cancellation, WAITING ancestors, host sync; targeted vitest 197/197
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 2f7de48f3d38e79d7ec17cedf0bfed50aba11e4c84acac634e2e67d2cbbf9a63
+:RECORDED_AT: 2026-12-03T12:58:21.966Z
+:END:
+Delivered task abort across core editor, commands, CLI, completions, host adapter protocol, MCP, Pi, and the store-selection workflow guide. Abort accepts only unfinished leaves (TODO/DOING); parent (parent_task_not_abortable), DONE (task_done), CANCELLED (task_cancelled), already ABORTED (already_aborted), and blank reason (missing_abort_reason) are rejected without writing. Success atomically writes ABORTED plus a Cancellation record, relies on repairMaterializedAncestors to materialize ancestors to WAITING, refreshes task-graph.json, and blocks ready plus archive. Tests: abort command/CLI case in test/commands/org-task-editing.test.ts; completion, MCP, and Pi entries. Verification: node build.js; ./node_modules/.bin/vitest run on command-registry, mcp-server, pi-adapter, host-adapters protocol (44 passed) and 11 org-task/archive suites (197 passed).
 
 ** TODO 重开与中止解除等待
 :PROPERTIES:

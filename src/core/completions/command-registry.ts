@@ -387,6 +387,13 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
         flags: [...ORG_TASK_SCOPE_FLAGS, ...ORG_TASK_PREVIEW_FLAGS, { name: 'reason', description: 'Cancellation reason', takesValue: true }],
       },
       {
+        name: 'abort',
+        description: 'Abort unfinished Org work and record the failure reason',
+        acceptsPositional: true,
+        positionals: [{ name: 'selector' }],
+        flags: [...ORG_TASK_SCOPE_FLAGS, ...ORG_TASK_PREVIEW_FLAGS, { name: 'reason', description: 'Failure reason', takesValue: true }],
+      },
+      {
         name: 'create',
         description: 'Create a new Org task',
         flags: [

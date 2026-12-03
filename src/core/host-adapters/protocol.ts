@@ -163,6 +163,7 @@ function supportsPreviewFlags(operation: OrgTaskMutation['type']): boolean {
     operation === 'split' ||
     operation === 'start' ||
     operation === 'cancel' ||
+    operation === 'abort' ||
     operation === 'evidence' ||
     operation === 'done' ||
     operation === 'reopen'
@@ -232,6 +233,9 @@ export function buildOrgTaskMutationArgs(
       break;
     case 'cancel':
       args.push('cancel', mutation.taskId, '--reason', mutation.reason);
+      break;
+    case 'abort':
+      args.push('abort', mutation.taskId, '--reason', mutation.reason);
       break;
     case 'done':
       args.push('done', mutation.taskId);

@@ -175,6 +175,7 @@ describe('command completion registry', () => {
       'show',
       'status',
       'sync',
+      'task abort',
       'task cancel',
       'task check-id',
       'task create',

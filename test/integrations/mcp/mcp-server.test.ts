@@ -316,6 +316,7 @@ describe('openspec mcp spawned stdio JSON-RPC server', () => {
       const tools = (listRes.result as { tools: Array<{ name: string; inputSchema: Record<string, unknown> }> }).tools;
       const toolNames = tools.map((t) => t.name).sort();
       expect(toolNames).toEqual([
+        'openspec_task_abort',
         'openspec_task_cancel',
         'openspec_task_create',
         'openspec_task_done',

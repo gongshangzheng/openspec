@@ -304,6 +304,7 @@ const PREVIEW_OPERATIONS = new Set([
   'split',
   'start',
   'cancel',
+  'abort',
   'evidence',
   'done',
   'reopen',
@@ -722,6 +723,9 @@ function buildTaskMutationArgs(params: Record<string, unknown>): string[] {
     case 'cancel':
       args.push('cancel', requireNonEmptyString(params, 'taskId'), '--reason', requireNonEmptyString(params, 'reason'));
       break;
+    case 'abort':
+      args.push('abort', requireNonEmptyString(params, 'taskId'), '--reason', requireNonEmptyString(params, 'reason'));
+      break;
     case 'done': {
       const taskId = requireNonEmptyString(params, 'taskId');
       args.push('done', taskId);
@@ -1136,7 +1140,7 @@ export default function openspecExtension(pi: PiExtensionAPI): void {
         change: { type: 'string', description: 'OpenSpec change ID.' },
         operation: {
           type: 'string',
-          enum: ['create', 'edit', 'remove', 'reorder', 'move', 'split', 'start', 'cancel', 'evidence', 'done', 'reopen'],
+          enum: ['create', 'edit', 'remove', 'reorder', 'move', 'split', 'start', 'cancel', 'abort', 'evidence', 'done', 'reopen'],
           description: 'Task mutation operation.',
         },
         taskId: { type: 'string', description: 'Target selector. Prefer id:<org-id> for mutations; positions require a current preview hash.' },
@@ -1195,7 +1199,7 @@ export default function openspecExtension(pi: PiExtensionAPI): void {
         },
         body: { type: 'string', description: 'Verification evidence body (evidence).' },
         summary: { type: 'string', description: 'Optional single-line evidence summary (evidence).' },
-        reason: { type: 'string', description: 'Required cancellation reason (cancel) or optional reopen reason (reopen).' },
+        reason: { type: 'string', description: 'Required cancellation reason (cancel), abort reason (abort), or optional reopen reason (reopen).' },
         recordedAt: { type: 'string', description: 'Optional ISO-8601 timestamp (evidence, reopen).' },
         preview: {
           type: 'boolean',

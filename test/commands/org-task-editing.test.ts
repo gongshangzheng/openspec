@@ -3,6 +3,7 @@ import { promises as fs } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import {
+  ORG_TASK_GRAPH_FILENAME,
   computeOrgTaskSourceSha256,
   validatePersistedOrgTaskGraph,
 } from '../../src/core/org-task-graph-store.js';
@@ -422,6 +423,139 @@ describe('openspec task editing CLI commands', () => {
     expect(updated).toContain('**** [PASS] Preserve delivered work');
     expect(updated).toContain('** CANCELLED Pending');
   });
+
+  it('aborts only unfinished leaves, materializes WAITING, refreshes the graph, and blocks ready/archive', async () => {
+    const criteriaSha = computeCriteriaSha256('Finished criterion')!;
+    const source = [
+      '#+TITLE: Tasks',
+      '#+STARTUP: num',
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
+      '',
+      '* TODO Parent',
+      ':PROPERTIES:',
+      ':ID: parent',
+      ':END:',
+      '** TODO Target Leaf',
+      ':PROPERTIES:',
+      ':ID: target',
+      ':END:',
+      '*** Acceptance Criteria',
+      'Target passes',
+      '** DONE Finished Leaf',
+      ':PROPERTIES:',
+      ':ID: finished',
+      ':END:',
+      '*** Acceptance Criteria',
+      'Finished criterion',
+      '*** Evidence',
+      '**** [PASS] 2026-12-02T09:00:00.000Z Finished',
+      ':PROPERTIES:',
+      ':RESULT: pass',
+      `:CRITERIA_SHA256: ${criteriaSha}`,
+      ':RECORDED_AT: 2026-12-02T09:00:00.000Z',
+      ':END:',
+      '** CANCELLED Dropped Leaf',
+      ':PROPERTIES:',
+      ':ID: dropped',
+      ':END:',
+      '*** Cancellation',
+      'Recorded at: 2026-12-02T08:00:00.000Z',
+      'Out of scope',
+      '* TODO Downstream',
+      ':PROPERTIES:',
+      ':ID: downstream',
+      ':DEPENDS_ON: target',
+      ':END:',
+      '',
+    ].join('\n');
+    await fs.writeFile(sourcePath, source, 'utf-8');
+    const run = (args: string[]) => runCLI(['task', ...args, '--change', 'demo', '--json'], { cwd });
+
+    for (const [selector, code] of [
+      ['id:parent', 'parent_task_not_abortable'],
+      ['id:finished', 'task_done'],
+      ['id:dropped', 'task_cancelled'],
+    ] as const) {
+      const rejected = await run(['abort', selector, '--reason', 'Failure']);
+      expect(rejected.exitCode).toBe(1);
+      expect(JSON.parse(rejected.stdout).status[0].code).toBe(code);
+      expect(await fs.readFile(sourcePath, 'utf-8')).toBe(source);
+    }
+    const missingReason = await run(['abort', 'id:target', '--reason', ' ']);
+    expect(missingReason.exitCode).toBe(1);
+    expect(JSON.parse(missingReason.stdout).status[0].code).toBe('missing_abort_reason');
+    expect(await fs.readFile(sourcePath, 'utf-8')).toBe(source);
+
+    const aborted = await run(['abort', 'id:target', '--reason', 'Upstream API removed']);
+    expect(aborted.exitCode, aborted.stderr + aborted.stdout).toBe(0);
+    expect(JSON.parse(aborted.stdout)).toMatchObject({
+      applied: true,
+      details: { taskId: 'target', state: 'ABORTED', reason: 'Upstream API removed' },
+    });
+
+    const updated = await fs.readFile(sourcePath, 'utf-8');
+    expect(updated).toContain('* WAITING Parent');
+    expect(updated).toContain('** ABORTED Target Leaf');
+    expect(updated).toContain('*** Cancellation');
+    expect(updated).toContain('Upstream API removed');
+    expect(updated.match(/\[PASS\]/g)).toHaveLength(1);
+
+    const sourceSha256 = computeOrgTaskSourceSha256(await fs.readFile(sourcePath));
+    const graph = validatePersistedOrgTaskGraph(
+      await fs.readFile(path.join(changeDir, ORG_TASK_GRAPH_FILENAME), 'utf-8'),
+      { sourcePath: 'tasks.org', sourceSha256 }
+    );
+    expect(graph.valid).toBe(true);
+    if (!graph.valid) throw new Error(graph.message);
+    expect(graph.graph.nodes.find((node) => node.taskId === 'target')?.state).toBe('ABORTED');
+    expect(graph.graph.nodes.find((node) => node.taskId === 'parent')?.state).toBe('WAITING');
+    expect(graph.graph.nodes.find((node) => node.taskId === 'downstream')?.entry.ready).toBe(false);
+
+    const ready = await run(['ready']);
+    expect(ready.exitCode).toBe(1);
+    const readyJson = JSON.parse(ready.stdout);
+    expect(readyJson.ready).toBe(false);
+    expect(readyJson.issues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          code: 'incomplete_task',
+          taskId: 'target',
+          message: expect.stringContaining('ABORTED'),
+        }),
+      ])
+    );
+
+    await fs.writeFile(
+      path.join(cwd, 'openspec', 'config.yaml'),
+      'schema: spec-driven-org\n',
+      'utf-8'
+    );
+    await fs.writeFile(
+      path.join(changeDir, 'proposal.org'),
+      '* Why\nAbort must block archive.\n\n* What Changes\n- Gate archive.\n',
+      'utf-8'
+    );
+    await fs.writeFile(path.join(changeDir, 'design.org'), '* Context\nDesign.\n', 'utf-8');
+    const capabilityDir = path.join(changeDir, 'specs', 'tasks', 'abort');
+    await fs.mkdir(capabilityDir, { recursive: true });
+    await fs.writeFile(
+      path.join(capabilityDir, 'spec.org'),
+      [
+        '* ADDED Requirements',
+        '** Requirement: Abort blocks archive',
+        'Aborted tasks SHALL block archive.',
+        '*** Scenario: Aborted task',
+        '- *WHEN* a task is ABORTED',
+        '- *THEN* archive aborts',
+        '',
+      ].join('\n'),
+      'utf-8'
+    );
+    const archive = await runCLI(['archive', 'demo', '-y', '--json'], { cwd });
+    expect(archive.exitCode).toBe(1);
+    expect(JSON.parse(archive.stdout).status[0].code).toBe('archive_org_tasks_not_ready');
+  }, 25_000);
 
   it('supports edit without structural confirm and preserves DONE status and raw evidence', async () => {
     const editRes = await runCLI(

@@ -139,6 +139,13 @@ export interface MarkOrgTaskDoneMutation {
   taskId: string;
 }
 
+export interface AbortOrgTaskMutation {
+  type: 'abort';
+  taskId: string;
+  reason: string;
+  recordedAt?: string;
+}
+
 export interface ReopenOrgTaskMutation {
   type: 'reopen';
   taskId: string;
@@ -169,6 +176,7 @@ export type OrgTaskMutation =
   | SplitOrgTaskMutation
   | RecordOrgTaskEvidenceMutation
   | MarkOrgTaskDoneMutation
+  | AbortOrgTaskMutation
   | ReopenOrgTaskMutation
   | ClaimOrgTaskDispatchMutation
   | { type: 'start'; taskId: string }
@@ -352,6 +360,13 @@ function normalizeMutation(mutation: OrgTaskMutation): OrgTaskMutation {
       };
     case 'cancel':
       return { type: 'cancel', taskId: mutation.taskId.trim(), reason: mutation.reason.trim(), recordedAt: mutation.recordedAt ?? new Date().toISOString() };
+    case 'abort':
+      return {
+        type: 'abort',
+        taskId: mutation.taskId.trim(),
+        reason: mutation.reason.trim(),
+        recordedAt: mutation.recordedAt ?? new Date().toISOString(),
+      };
     case 'done':
       return {
         type: 'done',
@@ -1870,8 +1885,13 @@ function applyDone(
   };
 }
 
-function isDatedMutation(mutation: OrgTaskMutation): mutation is Extract<OrgTaskMutation, { type: 'evidence' | 'reopen' | 'cancel' }> {
-  return mutation.type === 'evidence' || mutation.type === 'reopen' || mutation.type === 'cancel';
+function isDatedMutation(mutation: OrgTaskMutation): mutation is Extract<OrgTaskMutation, { type: 'evidence' | 'reopen' | 'cancel' | 'abort' }> {
+  return (
+    mutation.type === 'evidence' ||
+    mutation.type === 'reopen' ||
+    mutation.type === 'cancel' ||
+    mutation.type === 'abort'
+  );
 }
 
 function cancellationLines(doc: OrgTasksDocument, task: OrgTaskStructure, reason: string, recordedAt: string) {
@@ -1986,6 +2006,100 @@ function applyCancel(
     details: {
       taskId: target.task.id,
       state: 'CANCELLED',
+      recordedAt,
+      reason,
+      dependentTaskIds,
+      ...(affectedDownstream.length ? { affectedDownstream } : {}),
+      ...(ancestorProgress.ancestors.length
+        ? {
+            ancestors: ancestorProgress.ancestors,
+            deliveredAncestors: ancestorProgress.deliveredAncestors,
+          }
+        : {}),
+    },
+  };
+}
+
+function applyAbort(
+  doc: OrgTasksDocument,
+  mutation: AbortOrgTaskMutation
+): { nextLines: OrgLine[]; summary: string; changed: boolean; details: Record<string, unknown> } {
+  const reason = mutation.reason?.trim() ?? '';
+  if (!reason) {
+    throw new OrgTaskEditError('Abort requires a non-empty reason.', 'missing_abort_reason');
+  }
+
+  const target = findTask(doc, mutation.taskId);
+  const beforeExecution = evaluateOrgTaskExecution(doc);
+  const node = beforeExecution.byId.get(target.task.id);
+  if (!node || node.role !== 'leaf') {
+    throw new OrgTaskEditError(
+      `Task '${target.task.id}' is a parent task and cannot be aborted directly; abort one of its unfinished leaf tasks instead.`,
+      'parent_task_not_abortable'
+    );
+  }
+  if (target.task.state === 'DONE') {
+    throw new OrgTaskEditError('Abort only accepts unfinished leaf tasks; reopen a DONE task first.', 'task_done');
+  }
+  if (target.task.state === 'CANCELLED') {
+    throw new OrgTaskEditError('Abort only accepts unfinished leaf tasks; this task is CANCELLED.', 'task_cancelled');
+  }
+  if (target.task.state === 'ABORTED') {
+    throw new OrgTaskEditError(`Task '${target.task.id}' is already ABORTED.`, 'already_aborted');
+  }
+
+  const recordedAt = validateIsoTimestamp(mutation.recordedAt ?? new Date().toISOString());
+  const nextLines = [...doc.lines];
+  nextLines[target.headingLine] = setTaskHeadingState(nextLines[target.headingLine], 'ABORTED', doc.eol);
+  const trailingBlank = trailingBlankLinesCount(nextLines, target.startLine, target.endLine);
+  const insertAt = target.endLine - trailingBlank;
+  nextLines.splice(
+    insertAt,
+    0,
+    ...cancellationLines(doc, target, reason, recordedAt)
+  );
+
+  const afterExecution = evaluateOrgTaskExecution(
+    parseOrgTasksDocument(serializeDocument(nextLines, { ...doc, wasEmpty: false }), doc.sourcePath)
+  );
+  const ancestorProgress = deriveAncestorProgress(afterExecution, node.ancestorIds);
+  const impactedIds = new Set([target.task.id, ...node.ancestorIds]);
+  const ancestorSet = new Set(node.ancestorIds);
+  const affectedDownstream = afterExecution.nodes.flatMap((afterNode) => {
+    if (
+      afterNode.taskId === target.task.id ||
+      ancestorSet.has(afterNode.taskId) ||
+      afterNode.state === 'CANCELLED' ||
+      afterNode.delivery.cancelled ||
+      afterNode.delivery.delivered
+    ) {
+      return [];
+    }
+    const beforeNode = beforeExecution.byId.get(afterNode.taskId);
+    const blockedByImpacted = afterNode.entry.blockedBy.some((b) =>
+      impactedIds.has(b.dependencyId)
+    );
+    const newlyBlocked = Boolean(beforeNode?.entry.ready && !afterNode.entry.ready);
+    if (!blockedByImpacted && !newlyBlocked) return [];
+    return [
+      {
+        orgId: afterNode.taskId,
+        position: afterNode.position,
+        role: afterNode.role,
+        entryReady: afterNode.entry.ready,
+        delivered: afterNode.delivery.delivered,
+      },
+    ];
+  });
+  const dependentTaskIds = affectedDownstream.map((entry) => entry.orgId);
+
+  return {
+    nextLines,
+    changed: true,
+    summary: `Aborted task '${target.task.id}'${dependentTaskIds.length ? ` (downstream dependents: ${dependentTaskIds.join(', ')})` : ''}`,
+    details: {
+      taskId: target.task.id,
+      state: 'ABORTED',
       recordedAt,
       reason,
       dependentTaskIds,
@@ -2373,6 +2487,9 @@ function planOrgTaskMutationInternal(
       break;
     case 'cancel':
       applied = applyCancel(doc, normalized);
+      break;
+    case 'abort':
+      applied = applyAbort(doc, normalized);
       break;
     case 'reopen':
       applied = applyReopen(doc, normalized);

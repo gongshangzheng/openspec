@@ -1341,7 +1341,7 @@ describe('pi dispatch flow hands ready candidates to isolated writers once', () 
     expect(committed).toContain('** DOING First leaf\n');
     expect(committed).toContain('** DOING Second leaf\n');
     expect(committed).toContain('** TODO Third leaf\n');
-    expect(committed).toContain('* TODO Scope\n');
+    expect(committed).toContain('* DOING Scope\n');
   });
 
   it('reports started and not-started writers separately and never retries a failed dispatch', async () => {
