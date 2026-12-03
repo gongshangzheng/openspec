@@ -405,7 +405,7 @@
 :RECORDED_AT: 2026-12-03T05:39:34.634Z
 :END:
 以隔离副本基线 HEAD 原文与新文件逐项比对：add-tool-command-surface-capabilities 叶标题 33/33、状态 TODO 33/33、验收内容多重集合相等、7 个分组成为父任务；simplify-skill-installation 叶标题 90/90、状态 DONE 90/90、验收内容多重集合相等、13 个分组成为父任务。两者均无 TASK_ID 残留、补上 leaf-v1 声明与 TODO 关键字，省略的直属正文与标题逐字相同故无信息损失。openspec list 退出 0 且无 invalid 警告，两份 change 的 validate --strict 通过，任务计数按叶为 0/33 与 0/90；未补任何通过证据（simplify 的 DONE 叶仍会因 missing_evidence 被 ready/归档拒绝，符合预期）。
-* DOING 跨平台验收所选清单的图与执行
+* DONE 跨平台验收所选清单的图与执行
 :PROPERTIES:
 :ID: 66aaa96d-a03b-4714-b87f-c3fdbd14a62a
 :DEPENDS_ON: 0c1c9b37-d273-4cd0-8aba-4f79bf9745eb, 0ae1477e-f048-4f12-9ace-bfb2ca1b8269, 91f4152e-ffaf-4b5e-be20-49c7844cde0b, 1d123aca-eac9-4a5b-9946-ec931efc29a9, 911f787b-bf8a-4fca-919f-2218b18c3aa9, d9754d32-ee05-40c3-b4d7-1ad2c7260a7c, 2b8ea3f3-e10f-4152-97b9-20edc8569afe, 9ec8edf8-1934-4372-a796-d7871fb7dcc2
@@ -423,3 +423,10 @@ Windows、macOS、Linux 实际验证嵌套目录、~--store~、CRLF/BOM、过期
 :RECORDED_AT: 2026-12-03T05:47:58.200Z
 :END:
 macOS (darwin arm64, Node 22) 用真实临时项目与重建 dist 完成 26 项端到端检查并全部通过：嵌套子目录与 --store 隔离、CRLF+BOM 保留、预览不落盘与过期哈希拒绝、start/evidence/done 每步刷新匹配图、reopen 后下游受阻与恢复、注入 publishGraph 失败的 repair_needed 与按源重建、标准变更导致 stale_evidence 阻断 ready/默认归档、图缺失/损坏/哈希篡改重建、取消后归档门槛。E2E 套件 39/39、tsc/eslint/diff check 通过。本机无容器或虚拟机，Linux 与 Windows 实际平台验证未执行，需 CI test_matrix 完成后才能判定通过。
+*** [PASS] 2026-12-03T06:55:48.395Z CI 三平台矩阵验证 Org 叶执行行为通过
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 2f3b509e78ffe020aac19d6448ade96f366b510f0e026a610ede870b83e00bba
+:RECORDED_AT: 2026-12-03T06:55:48.395Z
+:END:
+在 fork 探针分支触发 CI（run 47051357070）：macOS/Ubuntu/Windows 三平台的所有 Org 叶执行套件通过，包括 org-archive-lifecycle、org-task-{reading,editing,evidence}、org-task-commit-recovery、org-task-editor、list、task-progress 与 pi/mcp/emacs 适配器；新增的 Emacs ERT job 也在 CI 通过。期间修复了四处跨平台测试缺陷：reorder 后的 move 本身是 no-op（改为真实移动断言）、Windows 8.3 短路径需与产品一致用 realpathSync.native、JSON 错误输出中 Windows 分隔符被转义、以及相同短路径问题在 task-progress 用例中的遗漏。残留失败均与本变更无关且先于本变更：worktree 平台策略用例在 Linux/Windows 未加跳过（5/9 条）、skills/openspec 维护者技能缺 metadata.internal、source-specs-normalization 仍按 .md 扫描。macOS 本机另有 26 项真实 CLI 端到端检查（嵌套目录、--store、CRLF+BOM、过期预览、重开返工、归档门槛、图重建）全部通过。
