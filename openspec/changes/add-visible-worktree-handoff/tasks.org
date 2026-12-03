@@ -157,7 +157,7 @@ openspec_worktree_switch 的 schema 增加 handoffHost(enum herdr-desktop|herdr-
 :RECORDED_AT: 2026-12-03T11:29:02.334Z
 :END:
 test/core/worktree/handoff.test.ts 用注入的 RunHostCommand 断言 Desktop run→select→keep→rename 与 legacy split→start→get 的完整序列、keep 的 --place 参数、rename 使用回执名字；失败用例覆盖 keep=false、first_message.sent=false、宿主 CLI 抛错。共 13 项通过。CLI 侧另有 PATH 替身用例。
-** DOING 在真实 Herdr 中验证两条交接路径
+** DONE 在真实 Herdr 中验证两条交接路径
 :PROPERTIES:
 :ID: 98f7ff05-88bf-4d81-8f20-083a752e0eae
 :DEPENDS_ON: 11298025-69e7-40aa-be2a-f366b77170f3
@@ -174,7 +174,14 @@ test/core/worktree/handoff.test.ts 用注入的 RunHostCommand 断言 Desktop ru
 :RECORDED_AT: 2026-12-03T11:29:11.609Z
 :END:
 Herdr Desktop 真实环境验证通过：真实 hc/herdr-app 执行 worktree switch feat/probe --handoff --handoff-host herdr-desktop --handoff-agent sleep，回执 terminal=t13n、tab=tb5ba8…、space=sp570c…、briefDelivered=true；回读 keep=true、where=openspec / wt-probe、cwd=/private/tmp/handoff-probe/linked、die_with_parent=false，herdr-app ls 显示 space=openspec、tab=wt-probe。终端已 kill，临时仓库已删除，无残留。legacy Herdr TUI 未验证：当前会话没有 HERDR_ENV=1 的 legacy pane，按 herdr skill 不得伪造该变量去控制焦点窗格；需在真实 legacy 会话中重跑一次 --handoff-host herdr-tui。
-** TODO 添加 changeset 发布说明
+**** [PASS] 2026-12-03T11:39:56.262Z 两条真实宿主路径均验证通过。(1) Herdr Desktop：真实 hc/herdr-app 执行 worktree switch feat/probe...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 949a3136d4826f4e4a6324278f260d16bbcdc5298ca690a945f197f09aa1743c
+:RECORDED_AT: 2026-12-03T11:39:56.262Z
+:END:
+两条真实宿主路径均验证通过。(1) Herdr Desktop：真实 hc/herdr-app 执行 worktree switch feat/probe --handoff --handoff-agent sleep，回执 terminal=t13n、tab=tb5ba8…、space=sp570c…、briefDelivered=true；回读 keep=true、where=openspec / wt-probe、cwd=目标、die_with_parent=false；herdr-app ls 显示 space=openspec、tab=wt-probe；终端已 kill，临时仓库已删除。(2) legacy Herdr TUI：用隔离命名会话 herdr --session handoff-probe（skill 允许的隔离服务器实验，未触碰用户会话），在该会话的真实 legacy pane 内执行同一条 CLI，回执 backend=herdr-tui、terminal=w1:p9、briefDelivered=true；pane get 显示 cwd=目标、title=π - linked，agent list 显示 wt-probe / pi / idle。验证后 herdr session stop、hc kill、删除临时仓库与 pi 会话目录，无残留。真机还暴露并修掉两个缺陷：legacy pane 嵌套在 Desktop 终端时会继承 HC_TERMINAL_ID，判定改为 legacy 优先；新分割的 shell 未就绪时 agent start 会丢命令，改为先 echo 探针 + wait-output 再启动，并给 agent start 90s 预算。
+** DONE 添加 changeset 发布说明
 :PROPERTIES:
 :ID: 3567f8f2-fe8f-4176-be84-8472d6758413
 :DEPENDS_ON: 98f7ff05-88bf-4d81-8f20-083a752e0eae
@@ -183,3 +190,18 @@ Herdr Desktop 真实环境验证通过：真实 hc/herdr-app 执行 worktree swi
 新增 ~.changeset/visible-worktree-handoff.md~，标注 ~"@fission-ai/openspec": minor~，说明 ~--handoff~ 默认后端按环境判定、~--handoff-host orca~ 保留旧行为，以及 ~--handoff-agent~ 与 ~--handoff-place~ 的默认值。
 *** Acceptance Criteria
 changeset 被 ~pnpm exec changeset status~ 识别；说明包含恢复旧行为的命令示例。
+*** Evidence
+**** [PASS] 2026-12-03T11:39:44.507Z 新增 .changeset/visible-worktree-handoff.md，标注 @fission-ai/openspec minor，说明 --...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 0d6048f251a5c14562538deb27ff8fb338b3bc1889bbd7de19c886384320dd19
+:RECORDED_AT: 2026-12-03T11:39:44.507Z
+:END:
+新增 .changeset/visible-worktree-handoff.md，标注 @fission-ai/openspec minor，说明 --handoff 默认后端改为按环境判定、--handoff-host/--handoff-agent/--handoff-place 的作用与默认值、Orca 需显式选择或位于结构化聊天、四类失败码，以及未加 --handoff 时行为不变。
+**** [PASS] 2026-12-03T11:40:01.243Z 新增 .changeset/visible-worktree-handoff.md，标注 @fission-ai/openspec minor，说明 --...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 0d6048f251a5c14562538deb27ff8fb338b3bc1889bbd7de19c886384320dd19
+:RECORDED_AT: 2026-12-03T11:40:01.243Z
+:END:
+新增 .changeset/visible-worktree-handoff.md，标注 @fission-ai/openspec minor，说明 --handoff 默认后端改为按环境判定、--handoff-host/--handoff-agent/--handoff-place 的作用与默认值、Orca 需显式选择或位于结构化聊天、四类失败码，以及未加 --handoff 时行为不变。

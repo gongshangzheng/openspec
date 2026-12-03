@@ -105,7 +105,7 @@ export function planTuiHandoff(input: HandoffPlanInput): TuiHandoffPlan {
     agent: input.agent,
     target: input.targetPath,
     splitArgv: ['pane', 'split', '--direction', direction, '--cwd', input.targetPath, '--no-focus'],
-    startPrefix: ['agent', 'start', name, '--kind', input.agent],
+    startPrefix: ['agent', 'start', name, '--kind', input.agent, '--timeout', '60000'],
     agentArgs: handoffAgentArgs(input.agent, input.brief),
   };
 }

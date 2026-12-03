@@ -74,8 +74,10 @@ export function detectHandoffBackend(
   requested?: HandoffBackend
 ): HandoffBackend {
   if (requested) return requested;
-  if (env.HC_TERMINAL_ID) return 'herdr-desktop';
+  // A legacy pane nested inside a Herdr Desktop terminal inherits HC_TERMINAL_ID,
+  // so the innermost host wins: the legacy marker is the more specific one.
   if (env.HERDR_ENV === '1' || env.HERDR_PANE_ID) return 'herdr-tui';
+  if (env.HC_TERMINAL_ID) return 'herdr-desktop';
   if (env.ORCA_STRUCTURED_SESSION === '1' || env.ORCA_AGENT_SESSION_ID) return 'orca';
   throw new HandoffError(
     'host_unsupported',
@@ -125,7 +127,7 @@ export interface HostCommandResult {
 export type RunHostCommand = (
   executable: string,
   argv: readonly string[],
-  options: { readonly cwd: string }
+  options: { readonly cwd: string; readonly timeoutMs?: number }
 ) => HostCommandResult;
 
 const HOST_TIMEOUT_MS = 30_000;
@@ -136,7 +138,7 @@ export const runHostCommand: RunHostCommand = (executable, argv, options) => {
   const result = spawnSync(executable, [...argv], {
     cwd: options.cwd,
     encoding: 'utf8',
-    timeout: HOST_TIMEOUT_MS,
+    timeout: options.timeoutMs ?? HOST_TIMEOUT_MS,
     maxBuffer: HOST_MAX_BUFFER,
     shell: false,
   });
@@ -160,9 +162,18 @@ export function runHostJson(
   run: RunHostCommand,
   executable: string,
   argv: readonly string[],
-  options: { readonly cwd: string; readonly code: HandoffFailureCode; readonly step: string; readonly steps: readonly string[] }
+  options: {
+    readonly cwd: string;
+    readonly code: HandoffFailureCode;
+    readonly step: string;
+    readonly steps: readonly string[];
+    readonly timeoutMs?: number;
+  }
 ): Record<string, unknown> {
-  const result = run(executable, argv, { cwd: options.cwd });
+  const result = run(executable, argv, {
+    cwd: options.cwd,
+    ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
+  });
   if (result.code !== 0) {
     throw new HandoffError(
       options.code,
@@ -178,6 +189,33 @@ export function runHostJson(
     });
   }
   return parsed;
+}
+
+/** Run one host call that answers with plain text or nothing at all. */
+export function runHostOk(
+  run: RunHostCommand,
+  executable: string,
+  argv: readonly string[],
+  options: {
+    readonly cwd: string;
+    readonly code: HandoffFailureCode;
+    readonly step: string;
+    readonly steps: readonly string[];
+    readonly timeoutMs?: number;
+  }
+): string {
+  const result = run(executable, argv, {
+    cwd: options.cwd,
+    ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
+  });
+  if (result.code !== 0) {
+    throw new HandoffError(
+      options.code,
+      `${executable} ${argv[0] ?? ''} failed with exit code ${result.code}: ${(result.stderr || result.stdout).trim() || 'no output'}`,
+      { steps: [...options.steps, options.step], failedStep: options.step }
+    );
+  }
+  return result.stdout;
 }
 
 export function parseJsonObject(raw: string): Record<string, unknown> | undefined {

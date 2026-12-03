@@ -52,6 +52,11 @@ describe('handoff host detection', () => {
     expect(detectHandoffBackend({ ORCA_STRUCTURED_SESSION: '1' })).toBe('orca');
   });
 
+  it('prefers the innermost host when a legacy pane runs inside a Desktop terminal', () => {
+    expect(detectHandoffBackend({ HC_TERMINAL_ID: 't1', HERDR_ENV: '1' })).toBe('herdr-tui');
+    expect(detectHandoffBackend({ HC_TERMINAL_ID: 't1', HERDR_PANE_ID: 'w1:p1' })).toBe('herdr-tui');
+  });
+
   it('refuses to guess when no host identifies the session', () => {
     try {
       detectHandoffBackend({});
@@ -108,7 +113,7 @@ describe('handoff plans', () => {
 
     const tui = planTuiHandoff({ targetPath: target, branch: 'feat/demo', agent: 'pi', brief: 'b', place: 'down' });
     expect(tui.splitArgv).toEqual(['pane', 'split', '--direction', 'down', '--cwd', target, '--no-focus']);
-    expect(tui.startPrefix).toEqual(['agent', 'start', 'wt-demo', '--kind', 'pi']);
+    expect(tui.startPrefix).toEqual(['agent', 'start', 'wt-demo', '--kind', 'pi', '--timeout', '60000']);
   });
 });
 
@@ -221,7 +226,9 @@ describe('visible handoff execution', () => {
   it('splits, starts, and verifies a legacy Herdr pane', () => {
     const { run, calls } = fakeRunner((executable, argv) => {
       if (executable !== 'herdr') return undefined;
-      if (argv[0] === 'pane') return json({ pane: { pane_id: 'w1:p1' } });
+      if (argv[0] === 'pane' && argv[1] === 'split') return json({ pane: { pane_id: 'w1:p1' } });
+      if (argv[0] === 'pane' && argv[1] === 'run') return { code: 0, stdout: '', stderr: '' };
+      if (argv[0] === 'pane' && argv[1] === 'wait-output') return json({ matched: true });
       if (argv[0] === 'agent' && argv[1] === 'start') return json({ name: 'wt-demo' });
       if (argv[0] === 'agent' && argv[1] === 'get') return json({ name: 'wt-demo', state: 'idle' });
       return undefined;
@@ -240,7 +247,19 @@ describe('visible handoff execution', () => {
 
     expect(receipt).toMatchObject({ backend: 'herdr-tui', terminal: 'w1:p1', briefDelivered: true });
     const start = calls.find((call) => call.argv[1] === 'start');
-    expect(start?.argv).toEqual(['agent', 'start', 'wt-demo', '--kind', 'pi', '--pane', 'w1:p1', '--', 'Continue task in feat/demo']);
+    expect(start?.argv).toEqual([
+      'agent',
+      'start',
+      'wt-demo',
+      '--kind',
+      'pi',
+      '--timeout',
+      '60000',
+      '--pane',
+      'w1:p1',
+      '--',
+      'Continue task in feat/demo',
+    ]);
   });
 
   it('reports a missing host CLI through the runner seam', () => {

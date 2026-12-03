@@ -1,6 +1,7 @@
 import {
   HandoffError,
   runHostJson,
+  runHostOk,
   type HandoffReceipt,
   type HostHandoffDeps,
 } from './host.js';
@@ -24,6 +25,27 @@ function pickPaneId(source: Record<string, unknown>): string | undefined {
 }
 
 /**
+ * A freshly split pane returns before its shell reaches the prompt. Typing an
+ * agent start into a booting shell loses the command, so probe the shell with a
+ * marker and wait for its echo first.
+ */
+function waitForShellPrompt(deps: HostHandoffDeps, pane: string, steps: readonly string[]): void {
+  const marker = '__openspec_handoff_ready__';
+  runHostOk(deps.run, 'herdr', ['pane', 'run', pane, `echo ${marker}`], {
+    cwd: deps.cwd,
+    code: 'placement_failed',
+    step: 'wait for shell',
+    steps,
+  });
+  runHostJson(
+    deps.run,
+    'herdr',
+    ['pane', 'wait-output', pane, '--match', marker, '--timeout', '10000'],
+    { cwd: deps.cwd, code: 'placement_failed', step: 'wait for shell', steps, timeoutMs: 20_000 }
+  );
+}
+
+/**
  * Start one visible legacy-Herdr pane in the target worktree. The split pane is
  * part of the layout by construction, so visibility follows from the split.
  */
@@ -43,12 +65,16 @@ export function startTuiHandoff(plan: TuiHandoffPlan, deps: HostHandoffDeps): Ha
     });
   }
   steps.push('split pane');
+  waitForShellPrompt(deps, pane, steps);
+  steps.push('wait for shell');
 
   runHostJson(
     deps.run,
     'herdr',
     [...plan.startPrefix, '--pane', pane, '--', ...plan.agentArgs],
-    { cwd: deps.cwd, code: 'placement_failed', step: 'start agent', steps }
+    // `agent start` waits for Herdr to detect the agent, which outlives the
+    // default host timeout; give it room and let herdr's own --timeout decide.
+    { cwd: deps.cwd, code: 'placement_failed', step: 'start agent', steps, timeoutMs: 90_000 }
   );
   steps.push('start agent');
 
