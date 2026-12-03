@@ -1,0 +1,19 @@
+#+TITLE: worktree-orca-and-agents Specification Delta
+
+* MODIFIED Requirements
+** Requirement: Orca worktree 发现与交接
+系统 SHALL 在 =src/core/worktree/orca/= 中实现与 Orca CLI 的集成（=orca-worktree.ts=、=orca-worktree-handoff.ts=），识别仓库关联的 Orca worktree 状态并生成标准化的 handoff 上下文。交接仅在调用方显式请求（=--handoff= 或 =--format orca=）时启动，Pi 宿主的会话切换不依赖 Orca CLI。
+
+*** Scenario: 发现 Orca 托管的 worktree 状态
+- *WHEN* 当前环境可用 =orca= CLI 且系统检查 worktree 列表或运行时动作（=inspect=）
+- *THEN* 系统查询 Orca 托管的 worktree 与上下文状态并合并展示给调用方
+- *AND* 在 =orca= 不可用的平台或环境中明确标明 Orca 观测不可用而不崩溃
+
+*** Scenario: 为指定 worktree 生成交接摘要
+- *WHEN* 调用方触发 Orca worktree handoff 流程
+- *THEN* 系统采集目标 worktree 的仓库路径、分支、变更摘要与配对上下文并传递给交接入口
+
+*** Scenario: 未显式请求时不探测也不启动 Orca
+- *WHEN* 调用方执行 =openspec worktree switch= 或 Pi 的 =worktree_switch= 且未指定 =--handoff=
+- *THEN* 系统不调用 =orca= CLI、不生成交接摘要、不启动 Orca 聊天
+- *AND* Pi 宿主通过扩展内的会话切换完成工作区迁移，Orca CLI 缺失不影响该路径

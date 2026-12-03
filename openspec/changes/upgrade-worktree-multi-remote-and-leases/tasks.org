@@ -113,7 +113,7 @@ node build.js 成功。./node_modules/.bin/vitest run test/core/worktree/local.t
 :END:
 node build.js 成功。./node_modules/.bin/vitest run test/core/worktree/platform.test.ts test/core/worktree/local.test.ts 全绿（11 passed，2 files）。新增 local/process-scan.ts：macOS 使用 lsof，Linux 读取 /proc/<pid>/cwd 与 fd，EACCES/EPERM 明确报 unknown 而不放行；platform-capability 在 Linux 开放 local-removal、Windows 继续拒绝；remove/checkout-removal 统一接入扫描；本地 worktree 验证删除后同步清理 <commonDir>/openspec/worktrees/<hash>.json。测试覆盖 Linux 占用、权限不足、成功清理 store 文件。
 
-** DOING 实现 GitHub Squash/Rebase 补丁等价合入识别与只读 origin 提示
+** DONE 实现 GitHub Squash/Rebase 补丁等价合入识别与只读 origin 提示
 :PROPERTIES:
 :ID: 2f298e1a-4afa-4f97-9cf3-b2a740a8cf55
 :DEPENDS_ON: 375f3efc-c3a4-4244-b388-84622e467d87
@@ -122,6 +122,14 @@ node build.js 成功。./node_modules/.bin/vitest run test/core/worktree/platfor
 
 *** Acceptance Criteria
 ~test/core/worktree/repository.test.ts~ 与 ~test/core/worktree/closeout-runtime.test.ts~ 使用真实 Git 仓库验证普通 merge、GitHub squash merge、rebase merge 与未合并分支的识别结果，以及无网络操作下的 ~origin/*~ 提示输出。
+*** Evidence
+**** [PASS] 2026-12-03T09:47:06.899Z node build.js 成功；./node_modules/.bin/vitest run test/core/worktree/repository...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 104e9975aadf285db5f4d706ab26502979f3cb8d7d9b3acde9a63d203b3e881a
+:RECORDED_AT: 2026-12-03T09:47:06.899Z
+:END:
+node build.js 成功；./node_modules/.bin/vitest run test/core/worktree/repository.test.ts test/core/worktree/closeout-runtime.test.ts test/core/worktree/local.test.ts test/core/worktree/remote.test.ts test/core/worktree/platform.test.ts 全绿（24 passed，5 files）。新增 repository/merge-check.ts 提供 merged-by-ancestry / merged-by-patch / not-merged 三态判定（patch 等价判定 squash 与 rebase 合入），originSyncHints 只读比对 refs/remotes/origin/*；checkout-removal.ts、closeout/report.ts、closeout/evidence.ts、closeout/removal*.ts 与 runtime.ts 已集成。repository.test.ts 覆盖普通 merge、squash merge、rebase merge 与未合并分支，closeout-runtime.test.ts 覆盖无网络下的 origin 漂移提示。
 
 ** TODO 让 worktree 平台能力用例与 Windows 路径断言一致
 :PROPERTIES:
