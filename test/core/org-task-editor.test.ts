@@ -2133,7 +2133,7 @@ describe('org-task-editor (leaf-v1 evidence and done gating)', () => {
     }
   });
 
-  it('gates leaf done on DOING, valid matching pass evidence, and entry prerequisites without rewriting parent headings', async () => {
+  it('gates leaf done on DOING, valid matching pass evidence, and entry prerequisites while materializing ancestors', async () => {
     const filePath = path.join(tempDir, 'leaf-done-ancestors.org');
     const bomCrlf =
       '\uFEFF' +
@@ -2810,7 +2810,7 @@ describe('org-task-editor (leaf-v1 cancel gating and impact)', () => {
     expect(await nodeFs.readFile(filePath)).toEqual(modifiedBytes);
   });
 
-  it('cancels an open leaf atomically with CRLF/BOM and history preservation, counts closed not delivered, and reports affected downstream without modifying them', async () => {
+  it('cancels an open leaf atomically with CRLF/BOM and history preservation, counts closed not delivered, and unblocks downstream', async () => {
     const filePath = path.join(tempDir, 'cancel-impact.org');
     const criteriaSha = computeCriteriaSha256('- Sibling done criterion');
     const bomCrlf =
@@ -2883,7 +2883,7 @@ describe('org-task-editor (leaf-v1 cancel gating and impact)', () => {
       taskId: 'target-leaf',
       state: 'CANCELLED',
       reason: 'Requirement removed',
-      dependentTaskIds: ['direct-dep', 'parent-dep'],
+      dependentTaskIds: [],
       deliveredAncestors: [],
       ancestors: [
         expect.objectContaining({
@@ -2933,13 +2933,13 @@ describe('org-task-editor (leaf-v1 cancel gating and impact)', () => {
       closed: true,
       cancelled: false,
     });
-    expect(execution.byId.get('parent-dep')?.entry.ready).toBe(false);
+    expect(execution.byId.get('parent-dep')?.entry.ready).toBe(true);
 
-    await expect(
-      applyOrgTaskMutation(filePath, { type: 'start', taskId: 'id:parent-dep' })
-    ).rejects.toMatchObject({
-      diagnostic: { code: 'unsatisfied_dependency' },
+    const startedDownstream = await applyOrgTaskMutation(filePath, {
+      type: 'start',
+      taskId: 'id:parent-dep',
     });
+    expect(startedDownstream.applied).toBe(true);
 
     await expect(
       applyOrgTaskMutation(filePath, {
@@ -3975,8 +3975,8 @@ describe('persisted task-graph.json refresh for status and evidence mutations', 
           cancelled: false,
         });
         const downD = graph.nodes.find((n) => n.taskId === 'down-d');
-        expect(downD?.entry.ready).toBe(false);
-        expect(downD?.entry.blockedBy.some((b) => b.dependencyId === 'parent-d')).toBe(true);
+        expect(downD?.entry.ready).toBe(true);
+        expect(downD?.entry.blockedBy.some((b) => b.dependencyId === 'parent-d')).toBe(false);
         expect(graphRaw).not.toContain('CANCEL_PROSE_SECRET_REASON');
       },
     },
@@ -4206,7 +4206,7 @@ describe('persisted task-graph.json refresh for status and evidence mutations', 
       closed: true,
       delivered: false,
     });
-    expect(afterCancel.graph.nodes.find((n) => n.taskId === 'b1')?.entry.ready).toBe(false);
+    expect(afterCancel.graph.nodes.find((n) => n.taskId === 'b1')?.entry.ready).toBe(true);
   });
 
   it('keeps source and graph untouched on no-op/rejected status writes and handles two-file commit failure recovery without replay', async () => {

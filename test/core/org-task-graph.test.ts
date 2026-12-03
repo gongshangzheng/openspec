@@ -820,21 +820,15 @@ describe('selectRunnableOrgTasks', () => {
     ].join('\n');
 
     const result = selectRunnableOrgTasks(buildOrgTaskGraphFromContent(content, 'tasks.org'));
-    expect(result.state).toBe('blocked');
-    expect(result.startable).toEqual([]);
+    expect(result.state).toBe('runnable');
+    expect(result.startable.map((item) => item.orgId)).toEqual(
+      expect.arrayContaining(['l-wait-cancel', 'l-wait-parent-cancel'])
+    );
     expect(result.resumable).toEqual([]);
 
     const byOrgId = new Map(result.blocked.map((item) => [item.orgId, item]));
-    expect(byOrgId.get('l-wait-cancel')?.incomplete).toEqual(['1 (id:l-cancel, CANCELLED)']);
-    expect(byOrgId.get('l-wait-parent-cancel')?.incomplete).toEqual(['2 (id:p-cancel)']);
-    expect(byOrgId.get('l-wait-parent-cancel')?.blockedBy).toMatchObject([
-      {
-        dependencyId: 'p-cancel',
-        dependencyPosition: '2',
-        deliveryReason: 'undelivered_children',
-        reason: 'not_delivered',
-      },
-    ]);
+    expect(byOrgId.has('l-wait-cancel')).toBe(false);
+    expect(byOrgId.has('l-wait-parent-cancel')).toBe(false);
     expect(byOrgId.get('l-wait-ev')?.incomplete).toEqual([
       '3 (id:l-no-ev, missing_evidence)',
       '4 (id:l-stale-ev, stale_evidence)',

@@ -361,7 +361,7 @@ describe('org-task-evidence (leaf-v1 execution readiness)', () => {
     ]);
   });
 
-  it('counts valid cancellation as closed but not delivered, keeping parent-dependent uncancelled downstream blocked until also cancelled', () => {
+  it('counts valid cancellation as closed but not delivered and lets parent-dependent downstream proceed', () => {
     const baseContent = [
       leafHeader,
       '* TODO Parent Scope',
@@ -394,12 +394,12 @@ describe('org-task-evidence (leaf-v1 execution readiness)', () => {
     ].join('\n');
 
     const blockedReadiness = evaluateOrgTasksReadiness(parseOrgTasksDocument(baseContent, 'tasks.org'));
-    expect(blockedReadiness.ready).toBe(false);
+    expect(blockedReadiness.ready).toBe(true);
     expect(blockedReadiness.total).toBe(3);
     expect(blockedReadiness.doneCount).toBe(2);
-    expect(blockedReadiness.verifiedDoneCount).toBe(1);
+    expect(blockedReadiness.verifiedDoneCount).toBe(2);
     expect(blockedReadiness.cancelledCount).toBe(1);
-    expect(blockedReadiness.closedCount).toBe(2);
+    expect(blockedReadiness.closedCount).toBe(3);
     expect(blockedReadiness.parents).toEqual([
       expect.objectContaining({
         taskId: 'parent-scope',
@@ -407,14 +407,7 @@ describe('org-task-evidence (leaf-v1 execution readiness)', () => {
         closed: true,
       }),
     ]);
-    expect(blockedReadiness.issues).toEqual([
-      expect.objectContaining({
-        code: 'unsatisfied_dependency',
-        taskId: 'down-parent',
-        dependencies: ['parent-scope'],
-        message: expect.stringContaining('parent not delivered: cancelled descendant(s)'),
-      }),
-    ]);
+    expect(blockedReadiness.issues).toEqual([]);
 
     const resolvedContent = [
       leafHeader,
@@ -482,19 +475,13 @@ describe('org-task-evidence (leaf-v1 execution readiness)', () => {
     expect(readiness.ready).toBe(false);
     expect(readiness.total).toBe(3);
     expect(readiness.doneCount).toBe(1);
-    expect(readiness.verifiedDoneCount).toBe(0);
+    expect(readiness.verifiedDoneCount).toBe(1);
     expect(readiness.cancelledCount).toBe(1);
-    expect(readiness.closedCount).toBe(1);
+    expect(readiness.closedCount).toBe(2);
     expect(readiness.issues).toEqual([
       expect.objectContaining({
         code: 'invalid_cancellation',
         taskId: 'bad-cancel',
-      }),
-      expect.objectContaining({
-        code: 'unsatisfied_dependency',
-        taskId: 'inherited-leaf',
-        dependencies: ['only-child'],
-        message: expect.stringContaining('inherited from blocking-parent'),
       }),
     ]);
 

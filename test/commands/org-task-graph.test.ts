@@ -156,7 +156,7 @@ describe('openspec task next --runnable CLI', () => {
     );
     expect(blockedById.get('l-b-deep')?.reason).toContain('inherited from ancestor 2 (id:p-blocked)');
     expect(blockedById.get('l-wait-bad')).toMatchObject({
-      incomplete: ['3 (id:l-cancel, CANCELLED)'],
+      incomplete: [],
       unknown: ['id:missing-node'],
     });
     expect(blockedById.get('l-self')?.reason).toMatch(/cycle/i);

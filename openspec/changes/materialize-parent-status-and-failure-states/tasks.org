@@ -75,7 +75,7 @@ Verification:
 - node build.js -> build completed successfully.
 - The unified mutation entry now recomputes and rewrites only affected ancestor headings from materializedState, leaves unrelated stale branches untouched, and reads the latest source inside the write lock before repair.
 
-* TODO 取消与失败语义
+* DOING 取消与失败语义
 :PROPERTIES:
 :ID: 6c3b50ff-5b5b-46cb-95ad-3b5dac4a5941
 :DEPENDS_ON: c76cc321-e094-4367-8778-0b27bbb8d8df
@@ -83,7 +83,7 @@ Verification:
 
 区分计划性放弃与技术性失败。
 
-** TODO 让取消放行下游依赖
+** DONE 让取消放行下游依赖
 :PROPERTIES:
 :ID: e1f54fe7-d1f9-4b57-a96f-1efe8f16e3c1
 :DEPENDS_ON: a8e11782-5f51-47f6-9f51-5845cd71b059
@@ -93,6 +93,17 @@ Verification:
 
 *** Acceptance Criteria
 ~test/core/org-task-execution.test.ts~ 与 ~test/core/org-task-evidence.test.ts~ 验证取消满足依赖、父级完成、就绪通过，且不产生通过证据。
+*** Evidence
+**** [PASS] 2026-12-03T12:52:20.616Z Valid cancellation satisfies dependencies without counting as delivery
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 686ecf7ee059507737f3fc3f5d8648e1d204e829d8a852f6fb4536f889b08aa4
+:RECORDED_AT: 2026-12-03T12:52:20.616Z
+:END:
+Verification:
+- ./node_modules/.bin/vitest run test/core/org-task-execution.test.ts test/core/org-task-evidence.test.ts test/core/org-task-editor.test.ts test/core/org-task-graph.test.ts test/core/org-task-graph-store.test.ts test/commands/org-task-reading.test.ts test/commands/org-task-graph.test.ts test/commands/org-task-editing.test.ts test/commands/org-task-evidence.test.ts test/cli-e2e/org-task-editing.test.ts -> 10 files, 193 tests passed.
+- node build.js -> build completed successfully.
+- Dependency satisfaction now treats DONE and validly CANCELLED as settled while deliveredLeafCount still excludes cancellation; parent delivery closes, downstream entry becomes ready, and cancellation writes no pass evidence.
 
 ** TODO 新增 task abort 命令
 :PROPERTIES:

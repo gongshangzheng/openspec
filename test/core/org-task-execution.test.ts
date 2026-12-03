@@ -408,7 +408,7 @@ describe('org-task-execution', () => {
     expect(graph.byId.get('wait-recovered')?.entry.ready).toBe(true);
   });
 
-  it('treats cancelled leaves as closed without delivery and blocks downstream depending on cancelled leaves or parents', () => {
+  it('treats cancelled leaves as closed without delivery and lets downstream depending on them proceed', () => {
     const sha = computeCriteriaSha256('Done criteria')!;
     const docText = [
       MODEL,
@@ -499,15 +499,9 @@ describe('org-task-execution', () => {
       undeliveredChildIds: ['c1'],
     });
 
-    expect(graph.byId.get('after-leaf')?.entry).toMatchObject({
-      ready: false,
-      blockedBy: [{ dependencyId: 'cancelled-child', sourceTaskId: 'after-leaf', inherited: false, reason: 'cancelled' }],
-    });
-    expect(graph.byId.get('after-parent')?.entry).toMatchObject({
-      ready: false,
-      blockedBy: [{ dependencyId: 'mixed-parent', sourceTaskId: 'after-parent', inherited: false, reason: 'not_delivered' }],
-    });
-    expect(graph.byId.get('after-all-cancelled')?.entry.ready).toBe(false);
+    expect(graph.byId.get('after-leaf')?.entry).toMatchObject({ ready: true, blockedBy: [] });
+    expect(graph.byId.get('after-parent')?.entry).toMatchObject({ ready: true, blockedBy: [] });
+    expect(graph.byId.get('after-all-cancelled')?.entry.ready).toBe(true);
   });
 
   it('prevents infinite recursion and false delivery on dependency/containment cycles while keeping independent branches working', () => {
@@ -1485,10 +1479,10 @@ describe('selectNextOrgTask (leaf-only next selection)', () => {
     }
   });
 
-  it('never picks an all-cancelled parent and keeps downstream parent-dependents blocked while selecting acceptance leaves when ready', () => {
+  it('never picks an all-cancelled parent and lets downstream parent-dependents proceed while selecting acceptance leaves when ready', () => {
     const sha = computeCriteriaSha256('Verified')!;
 
-    // Parent whose children are all CANCELLED is never picked; downstream leaf waiting on it is blocked.
+    // Parent whose children are all CANCELLED is never picked; downstream leaf waiting on it becomes ready.
     expect(
       selectFrom([
         MODEL,
@@ -1509,12 +1503,11 @@ describe('selectNextOrgTask (leaf-only next selection)', () => {
         }),
       ])
     ).toEqual({
-      state: 'blocked',
+      state: 'ready',
       taskId: '2',
       position: '2',
       orgId: 'downstream',
-      incomplete: ['1 (id:cancelled-parent)'],
-      unknown: [],
+      taskState: 'TODO',
     });
 
     // When another independent TODO leaf exists after an all-cancelled parent, that leaf is selected (not the parent).
@@ -1570,7 +1563,7 @@ describe('selectNextOrgTask (leaf-only next selection)', () => {
     });
   });
 
-  it('reports unresolved cancelled-dependency conflict on DONE leaf instead of all_done', () => {
+  it('reports all_done when a DONE leaf depends on a validly cancelled leaf', () => {
     expect(
       selectFrom([
         MODEL,
@@ -1589,13 +1582,6 @@ describe('selectNextOrgTask (leaf-only next selection)', () => {
           dependsOn: ['dropped'],
         }),
       ])
-    ).toEqual({
-      state: 'blocked',
-      taskId: '2',
-      position: '2',
-      orgId: 'done-waiting-cancelled',
-      incomplete: ['1 (id:dropped, CANCELLED)'],
-      unknown: [],
-    });
+    ).toEqual({ state: 'all_done' });
   });
 });

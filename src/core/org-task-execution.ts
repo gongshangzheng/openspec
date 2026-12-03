@@ -145,14 +145,14 @@ function compareStrings(a: string, b: string): number {
 
 function summarizeLeaves(
   leafIndices: readonly number[],
-  delivered: Uint8Array,
+  deliveredLeaf: Uint8Array,
   validlyCancelled: Uint8Array
 ): OrgTaskSubtreeSummary {
   let deliveredLeafCount = 0;
   let cancelledLeafCount = 0;
   let closedLeafCount = 0;
   for (const idx of leafIndices) {
-    const isDelivered = delivered[2 * idx + 1] === 1;
+    const isDelivered = deliveredLeaf[idx] === 1;
     const isCancelled = validlyCancelled[idx] === 1;
     if (isDelivered) deliveredLeafCount++;
     if (isCancelled) cancelledLeafCount++;
@@ -377,11 +377,17 @@ export function evaluateOrgTaskExecution(doc: OrgTasksDocument): OrgTaskExecutio
       for (const childIdx of childIndices[i]) {
         addPrereq(deliveryV, 2 * childIdx + 1, 'child_delivery');
       }
-    } else if (!(task.state === 'DONE' && leafEvidenceByIdx.get(i)!.validPass)) {
+    } else if (
+      !(task.state === 'DONE' && leafEvidenceByIdx.get(i)!.validPass) &&
+      !(task.state === 'CANCELLED' && validlyCancelledLeaf[i] === 1)
+    ) {
       remaining[deliveryV]++;
     }
   }
 
+  // Satisfied means settled: delivered, or cancelled with a valid cancellation
+  // record. Parent delivery and downstream entry treat both as closed, while
+  // evidence-based delivery is tracked separately in deliveredLeaf.
   const satisfied = new Uint8Array(vertexCount);
   const queue: number[] = [];
   for (let v = 0; v < vertexCount; v++) {
@@ -401,6 +407,19 @@ export function evaluateOrgTaskExecution(doc: OrgTasksDocument): OrgTaskExecutio
       }
     }
   }
+
+  const deliveredLeaf = new Uint8Array(taskCount);
+  for (const idx of allLeafIndices) {
+    deliveredLeaf[idx] =
+      satisfied[2 * idx + 1] === 1 && validlyCancelledLeaf[idx] !== 1 ? 1 : 0;
+  }
+  const isNodeDelivered = (idx: number): boolean => {
+    if (childIndices[idx].length === 0) return deliveredLeaf[idx] === 1;
+    return (
+      satisfied[2 * idx + 1] === 1 &&
+      descendantLeafIndicesByIdx[idx].every((leafIdx) => deliveredLeaf[leafIdx] === 1)
+    );
+  };
 
   const cyclicSccs = findCyclicSccs(prereqs);
   const cycleVertexSet = new Set<number>();
@@ -550,7 +569,7 @@ export function evaluateOrgTaskExecution(doc: OrgTasksDocument): OrgTaskExecutio
       blockedBy,
     };
 
-    const isDelivered = satisfied[2 * i + 1] === 1;
+    const isDelivered = isNodeDelivered(i);
     let delivery: OrgTaskDeliveryState;
     let summary: OrgTaskSubtreeSummary;
 
@@ -588,9 +607,9 @@ export function evaluateOrgTaskExecution(doc: OrgTasksDocument): OrgTaskExecutio
       };
     } else {
       const undeliveredChildIds = childIndices[i]
-        .filter((childIdx) => satisfied[2 * childIdx + 1] !== 1)
+        .filter((childIdx) => !isNodeDelivered(childIdx))
         .map((childIdx) => structures[childIdx].task.id);
-      summary = summarizeLeaves(descendantLeafIndices, satisfied, validlyCancelledLeaf);
+      summary = summarizeLeaves(descendantLeafIndices, deliveredLeaf, validlyCancelledLeaf);
       const isClosed = isDelivered || (summary.leafCount > 0 && summary.closedLeafCount === summary.leafCount);
       const reason: OrgTaskDeliveryReason = isDelivered
         ? 'delivered'
@@ -630,7 +649,7 @@ export function evaluateOrgTaskExecution(doc: OrgTasksDocument): OrgTaskExecutio
   return {
     nodes,
     byId,
-    summary: summarizeLeaves(allLeafIndices, satisfied, validlyCancelledLeaf),
+    summary: summarizeLeaves(allLeafIndices, deliveredLeaf, validlyCancelledLeaf),
     cycleEdges: allCycleEdges,
     diagnostics: [...danglingDiagnostics, ...cycleDiagnostics],
   };
