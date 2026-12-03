@@ -112,7 +112,7 @@
 
 从统一图投影生成无外部依赖的 Mermaid 源码。
 
-** TODO 导出无需外部依赖的 Mermaid 源码
+** DONE 导出无需外部依赖的 Mermaid 源码
 :PROPERTIES:
 :ID: ddae63c0-66b9-4b55-b617-deb5e8c580b2
 :DEPENDS_ON: 91177cbd-ce71-42d1-a53a-1d1222f10373
@@ -122,6 +122,14 @@
 
 *** Acceptance Criteria
 ~test/core/org-task-graph.test.ts~ 和 ~test/commands/org-task-graph.test.ts~ 验证新模型只有父任务生成子图、只有叶任务显示为执行节点，父任务上的显式依赖保留子图端点。收起时报告省略的后代箭头，展开后可见原边；标题安全转义且不需要外部 skill、渲染器或新依赖。
+*** Evidence
+**** [PASS] 2026-12-03T09:03:04.844Z 独立复核 Mermaid 导出与深度收起
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 5b17991d139f72bd45982f5a6da450dc3bc69f3ee8ac6ca1d3b1759033491eee
+:RECORDED_AT: 2026-12-03T09:03:04.844Z
+:END:
+复核 worker 实现并实测：固定 flowchart TD 模板，仅父任务生成嵌套 subgraph、仅叶任务为节点，归属只用包含框，箭头只来自 DEPENDS_ON，父任务端点落到子图/摘要框；--depth 1 时全部父任务成为摘要框并在图例报告 hidden tasks 10、omitted dependencies 13、unresolved 0，展开后恢复原边；标题转义且不泄漏 evidence；--depth 非正整数报错、--json 与 --format mermaid 互斥退出 1。测试：org-task-graph 17/17、图命令 12/12、completions 361/361、技能一致性 39/39，tsc/eslint/diff check 通过。
 * TODO 隔离写者派发
 :PROPERTIES:
 :ID: 9564caec-1416-4d8e-87a9-215d8b27fae6
