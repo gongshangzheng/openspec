@@ -4,6 +4,15 @@ import {
   type OrgTaskDispatchCandidate,
   type OrgTaskDispatchPreflight,
 } from '../../core/org-task-dispatch.js';
+import {
+  discoverOrgTaskDispatchCandidates,
+  runOrgTaskDispatchFlow,
+  type OrgTaskDispatchDiscoveredTask,
+  type OrgTaskDispatchFlowDeps,
+  type OrgTaskDispatchFlowResult,
+} from '../../core/org-task-dispatch-flow.js';
+import { applyOrgTaskMutation } from '../../core/org-task-editor.js';
+import type { OrgTaskGraph } from '../../core/org-task-graph.js';
 import { FileSystemUtils } from '../../utils/file-system.js';
 import type {
   HostAdapterDefinition,
@@ -67,6 +76,96 @@ export function preflightPiOrgTaskDispatch(
       occupiedFiles: request.occupiedFiles,
     },
     { resolveRepoFile: createProjectRepoFileProbe(request.projectPath) }
+  );
+}
+
+/**
+ * The ready leaf tasks of one execution graph snapshot. A task is a candidate
+ * because its entry gate is open, not because it carries a parallel marker, and
+ * reading this list starts no writer.
+ */
+export function discoverPiOrgTaskDispatchCandidates(
+  snapshot: OrgTaskGraph
+): OrgTaskDispatchDiscoveredTask[] {
+  return discoverOrgTaskDispatchCandidates(snapshot);
+}
+
+/**
+ * One dispatch round the host is about to run: the same graph snapshot the
+ * candidates came from, plus the `sourcePath` the CLI reported for the change.
+ * The snapshot proves the claimed batch by source sha256; the parent agent owns
+ * that task file and writers are never asked to edit it.
+ */
+export interface PiOrgTaskDispatchFlowRequest extends PiOrgTaskDispatchRequest {
+  readonly snapshot: OrgTaskGraph;
+  readonly taskSourcePath: string;
+}
+
+/**
+ * Host capabilities for a dispatch round. Pi supplies its own subagent
+ * dispatcher and its own isolated workspace binder (for example a per-writer Git
+ * worktree); the CLI never spawns a writer process. `claim` and `clock` are
+ * seams so a test can pin the editor write and the workspace timestamp.
+ */
+export interface PiOrgTaskDispatchFlowDeps {
+  readonly bindWorkspace: OrgTaskDispatchFlowDeps['bindWorkspace'];
+  readonly dispatch: OrgTaskDispatchFlowDeps['dispatch'];
+  readonly claim?: OrgTaskDispatchFlowDeps['claim'];
+  readonly clock?: OrgTaskDispatchFlowDeps['clock'];
+}
+
+/**
+ * Claim a preflight-approved batch through the shared task editor, so the same
+ * lock, snapshot proof and graph refresh apply as any other Org task mutation.
+ */
+function createOrgTaskDispatchClaim(
+  sourcePath: string
+): OrgTaskDispatchFlowDeps['claim'] {
+  return async (request) => {
+    const result = await applyOrgTaskMutation(sourcePath, {
+      type: 'claim',
+      taskIds: [...request.taskIds],
+      preflight: {
+        acceptedTaskIds: [...request.preflight.acceptedTaskIds],
+        sourceSha256: request.preflight.sourceSha256,
+      },
+    });
+    const details = result.details as {
+      claimed?: ReadonlyArray<{ taskId: string }>;
+      alreadyClaimed?: ReadonlyArray<{ taskId: string }>;
+    };
+    return {
+      claimed: (details.claimed ?? []).map((entry) => entry.taskId),
+      alreadyClaimed: (details.alreadyClaimed ?? []).map((entry) => entry.taskId),
+    };
+  };
+}
+
+/**
+ * Run one Pi dispatch round end to end: discover candidates from the snapshot,
+ * stop unless the round is authorized, preflight the declared files inside the
+ * project, claim the accepted stable IDs and dispatch each claimed task once in
+ * its own isolated workspace. Without authorization nothing is claimed or
+ * started; the result carries the candidate list and the missing authorization.
+ */
+export function runPiOrgTaskDispatchFlow(
+  request: PiOrgTaskDispatchFlowRequest,
+  deps: PiOrgTaskDispatchFlowDeps
+): Promise<OrgTaskDispatchFlowResult> {
+  return runOrgTaskDispatchFlow(
+    {
+      snapshot: request.snapshot,
+      authorized: request.authorized,
+      candidates: request.candidates,
+      occupiedFiles: request.occupiedFiles,
+    },
+    {
+      preflight: (input) => preflightPiOrgTaskDispatch({ projectPath: request.projectPath, ...input }),
+      claim: deps.claim ?? createOrgTaskDispatchClaim(request.taskSourcePath),
+      bindWorkspace: deps.bindWorkspace,
+      dispatch: deps.dispatch,
+      clock: deps.clock,
+    }
   );
 }
 
@@ -697,13 +796,19 @@ export default function openspecExtension(pi: PiExtensionAPI): void {
   pi.registerTool({
     name: 'openspec_task_next',
     label: 'OpenSpec Task Next',
-    description: 'Find the next Org task, or explicitly start it and return any execution guidance.',
+    description:
+      'Find the next Org task, list every ready leaf candidate of the current graph snapshot, or explicitly start the next task and return any execution guidance.',
     parameters: {
       type: 'object',
       additionalProperties: false,
       properties: {
         change: { type: 'string', description: 'OpenSpec change ID.' },
         start: { type: 'boolean', description: 'Explicitly start the next task; omit for a read-only query.' },
+        runnable: {
+          type: 'boolean',
+          description:
+            'List every ready, resumable and blocked leaf task from the current graph snapshot without starting a writer.',
+        },
         store: { type: 'string', description: 'Optional shared store ID.' },
         cwd: { type: 'string', description: 'Optional working directory override.' },
       },
@@ -713,6 +818,7 @@ export default function openspecExtension(pi: PiExtensionAPI): void {
       const change = requireNonEmptyString(params, 'change');
       const args = ['task', 'next', '--change', change, '--json'];
       if (params.start === true) args.push('--start');
+      if (params.runnable === true) args.push('--runnable');
       appendStoreArg(args, params);
       const payload = await runOpenSpecJson(args, {
         cwd: resolveWorkingDir(params, ctx),

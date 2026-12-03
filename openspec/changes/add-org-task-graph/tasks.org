@@ -173,7 +173,7 @@
 :RECORDED_AT: 2026-12-03T09:31:33.128Z
 :END:
 独立复跑 17 个文件 493 项通过，tsc/eslint/diff check 通过。审阅 applyClaim：先收集全部发现再统一抛错，码覆盖 invalid_claim_request、claim_task_not_found、claim_parent_task、claim_task_not_approved、claim_state_conflict、unsatisfied_dependency、claim_snapshot_mismatch；只把预检获批且仍为 TODO 的叶改为 DOING，未选就绪项保持 TODO，全部已 DOING 时幂等 applied=false 且零写入；成功批次走统一两阶段提交并以匹配 sourceSha256 刷新 task-graph.json，图发布失败返回 repair_needed 不重放。未接 CLI 与派发执行，留待 4.3。
-** TODO 将已认领任务交给独立写者并收集结果
+** DONE 将已认领任务交给独立写者并收集结果
 :PROPERTIES:
 :ID: 9804aabc-9fb6-48ce-ac7e-61e30447a47c
 :DEPENDS_ON: 31d64d2f-beba-409e-a8bf-18b26d5f2999
@@ -183,6 +183,14 @@
 
 *** Acceptance Criteria
 ~test/integrations/pi/pi-adapter.test.ts~ 验证任务没有额外并行标记也可出现在候选中；本轮已获授权则通过预检的批次自动派发，独立绑定工作区和稳定任务 ID，不逐批重复确认。无授权不启动写者；失败分别报告已启动和未启动项，不重复派发。技能生成与 ~test/core/templates/skillssh-parity.test.ts~ 一致。
+*** Evidence
+**** [PASS] 2026-12-03T09:59:54.275Z 独立复核授权派发编排与失败报告
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: bc8b7f798c4c7ac32cf44c12ec3e6fd037637279c8da43ab8eff7783daa8d492
+:RECORDED_AT: 2026-12-03T09:59:54.275Z
+:END:
+独立复跑 20 个文件 524 项通过（pi-adapter、org-task-dispatch、org-task-editor、org-task-graph、completions、技能一致性、apply-change 路由），tsc/eslint/diff check 通过。审阅 runOrgTaskDispatchFlow：未授权时停在 authorization_required 且不调用 preflight/claim/dispatch；无候选返回 no_candidates；预检拒绝则零认领零派发；认领失败整批不派发；获批后按稳定 ID 逐任务绑定独立工作区并只派发一次；工作区绑定失败与派发失败分别以 workspace_unavailable / dispatch_failed 记入 notStarted，已启动项单独列出且不重试。测试断言两个写者工作区互不相同、部分失败场景 started 与 notStarted 分离。
 * TODO 跨平台验收
 :PROPERTIES:
 :ID: 9ea2d05f-16fd-4389-815d-a4b238a92806
