@@ -1,0 +1,95 @@
+#+TITLE: Design: 会话开始即告知同目录的其他助手
+
+* Context
+本设计对应 [[file:proposal.org][proposal.org]] 与 [[file:specs/][specs/]] 下的两份增量。目标是把"同目录还有别的助手"从"要人手动查"变成"会话一开始就知道，并在切换与交接时不再静默"。
+
+已核实的接缝：
+
+- 观测：~src/core/worktree/orca/agents.ts~ 定义 ~AgentObserver.observe(cwd, selfAddress)~ 与 ~AgentObservation~（~state~、~sameWorktree~、~otherWorktree~、~entries[]~、~coverage~）。~entries~ 里每项有 ~address~、~agent~、~status~、~cwd~、~relation~、~self~；~self~ 的判定是把 ~record.address~ 与调用方给出的 self 地址做字符串相等比较。
+- 已有动作：~openspec worktree runtime agents --json --self-address <addr>~ 已经过滤出 ~relation~ 为 same-worktree、且 ~self~ 不为 yes 的 peer，并区分 ~observed~ / ~partial~ / ~unknown~，同时声明"可见性不是写作证明"（~runtime.ts:166~）。
+- 依赖注入：~runtime.ts:46~ 的 ~observeAgents?~ 是现成测试替身入口。
+- Pi 注入：~before_agent_start~ 可以返回 ~{ message: { customType, content } }~，语义是"持久消息，写入会话并进入 LLM 上下文"；~session_start~ 的 ~reason~ 区分 ~startup~ / ~reload~ / ~new~ / ~resume~ / ~fork~。
+- 切换确认：已合并的扩展在切换前调用 ~ctx.ui.confirm~，确认文本由目标记录拼成。
+
+* Goals / Non-Goals
+** Goals
+- 会话开始时一次性注入同目录 peer 结论，没有 peer 时保持安静。
+- 切换与交接在目标被占用时不再静默通过。
+- 观测不可用时，结论是"不知道"，不是"安全"。
+- 复用现有观测器与依赖注入，不复制判定逻辑。
+
+** Non-Goals
+- 不建立排他锁或写入租约（那是 ~feat/upgrade-worktree-multi-remote-and-leases~ 上的 lease 工作）。
+- 不观测 Herdr / Orca 之外的助手（VS Code 内嵌、纯 shell 脚本等）。
+- 不在每次工具调用或每轮都重新观测。
+- 不改 ~worktree add~ 与 ~openspec_workspace~ 的现有判定。
+
+* Decisions
+** 1. 检测与注入分开：session_start 查，首个 before_agent_start 注入
+~session_start~ 里执行观测并缓存结果，但不在那里 ~sendMessage~：那会插入一条消息并可能触发回合。注入走 ~before_agent_start~ 返回 ~{ message }~，这是官方"持久、进入 LLM 上下文"的路径，也保证只在真正要发请求时出现一次。
+
+缓存以会话为界：~session_start~ 重新观测并重置"已注入"标记，因此 ~/reload~ 或会话替换后会重新检查一次，且新会话最多注入一次。
+
+** 2. 观测来源是 CLI，不是扩展内的复制品
+生成扩展调用 ~openspec worktree runtime agents --json --self-address <addr>~，读取 ~details.observation~。这样判定、过滤与措辞只有一份实现，CLI 与 Pi 同步变化。
+
+self 地址按宿主取：Desktop ~$HC_TERMINAL_ID~、legacy ~$HERDR_PANE_ID~、Orca ~$ORCA_AGENT_SESSION_ID~。取不到时不传，并在注入文本里写成"可见记录 N 条（可能包含本会话）"，不假装自己是已知的。
+
+** 3. 注入条件与内容
+- peer 数 > 0：注入，列出数量、来源与最多三条 peer 摘要（agent 类型 + 工作树关系），外加一句"可见性不证明谁在写"。
+- peer 数为 0 且 ~observed~：不注入。
+- peer 数为 0 且 ~partial~：不注入。实测 Orca 未配置时联合观测恒为 ~partial~，若按"partial 即注入"处理，每次会话都会多一条覆盖范围提示，纯噪音；Herdr 侧已给出完整答复时保持安静。
+- ~unknown~：注入"观测不可用：<原因>；这不是没有其他助手的证明"。
+- 单条消息不超过 6 行，~customType~ 固定为 ~openspec-agent-sharing~。
+
+** 4. 切换：目标观测放在确认之前
+~worktree_switch~ 与 ~/worktree switch~ 在解析目标之后、弹确认之前观测**目标路径**。busy 时确认文本追加 peer 摘要，并要求比普通切换更明确的确认：工具侧新增 ~allowBusy~ 参数（默认 false，busy 且未传时直接拒绝并说明要先确认），命令侧要求二次确认。任何未确认路径都不写会话文件。
+
+** 5. 交接：CLI 侧 fail-closed
+~openspec worktree switch --handoff~ 在启动终端前观测目标：
+- busy 且无 ~--allow-busy~ → ~shared_directory_busy~，列出证据，不启动。
+- ~unknown~ / ~partial~ 且无 ~--allow-busy~ → ~agent_observation_unavailable~。
+- 有 ~--allow-busy~ → 执行，回执增加 ~peers~ 数字，并提示多个助手共写同一批文件的风险。
+
+** 6. 失败开放与失败关闭的边界
+会话开始是 fail-open：观测超时、CLI 缺失、JSON 异常都只导致"注入一条不可用提示"，绝不阻止会话。交接是 fail-closed：无法判断就不启动。切换沿用已有的确认交互，把 busy 当作确认等级提升。
+
+** 7. 成本与超时
+观测一次是一条 CLI 子进程（Herdr/Orca 查询各带 3s 上限）。会话开始时的调用放在 ~session_start~ 内同步完成，异常吞掉并记录在缓存里；不阻塞首轮超过一个 CLI 启动时间。
+
+** 8. 测试策略
+- Pi 侧：用现有 ~OPENSPEC_BIN~ / ~OPENSPEC_CLI_ARGS~ 机制让扩展调用替身 CLI，返回构造好的 ~observation~，断言注入内容、静默条件、只注入一次、~unknown~ 措辞、替换后重查、busy 时切换被拒。
+- CLI 侧：用 ~observeAgents~ 依赖注入返回 busy / unknown，断言两个错误码、~--allow-busy~ 的回执 ~peers~、以及未请求交接时完全不观测。
+
+** 9. 与 lease 的关系
+本变更只做"可见即提示/拦截"，不做排他。lease 落地后，本变更的错误码与注入文本可以保留，判定来源换成租约，两者不冲突。
+
+** 10. 跨宿主交付矩阵
+
+| 宿主 | 是否自动 | 通道 |
+|---|---|---|
+| Pi | 是 | 扩展 `session_start` 观测一次，首个 `before_agent_start` 注入 |
+| Codex / Antigravity（MCP 客户端） | 部分：首个 OpenSpec 工具调用时必现 | MCP `initialize.instructions` 写明规则；`openspec_workspace` 返回首句给出 peer 结论；工具层不依赖模型自觉 |
+| 任意 CLI 或其它 agent | 否 | `openspec worktree agents --brief` 一行文本 |
+
+Codex 与 Antigravity 之所以不做"会话第一秒注入"，是因为 main 上只存在 `mcp` 与 `pi` 两个宿主适配器（`src/integrations/`），没有它们的 session hook 适配器，`rules-injection` 也只处理工件规则而不是宿主规则。因此对这两个宿主采用"指令面 + 工具面"：模型只要调用任何一个 OpenSpec 工具，就必须看到占用结论；要真正做到会话开始即注入，需要先补这两个宿主的 hook 适配器，那是另一个变更。
+
+`worktree agents` 命令是这张矩阵的共同底座：Pi 的注入、CLI 使用者、文档示例都指向同一条命令与同一份判定，避免三处各写一套。
+
+* Risks / Trade-offs
+- *误报*：self 地址取不到时，本会话可能被算成 peer；文本因此保留"可能包含本会话"的措辞，而不是给精确数字。
+- *漏报*：只看得到 Herdr 与 Orca 的可见 agent；编辑器内嵌助手、纯 shell 任务看不到。~coverage~ 必须随注入一起出现。
+- *模型可能长时间不调用 OpenSpec 工具*：Codex/Antigravity 的提示挂在 `openspec_workspace` 与 MCP instructions 上，若模型先去改文件就看不到。缓解：instructions 明确"改文件前先查"，并在文档与技能里重复同一条命令。
+- *注入噪音*：每次会话都要多一次子进程与一条候选消息。用"无 peer 不注入"压住噪音，代价是需要观测才能知道有没有 peer。
+- *`--allow-busy` 被当例行开关*：回执固定记录 ~peers~，让事后能看出是"明知有 peer 还继续"。
+- *启动变慢*：观测含两路查询。上限 3s，实测通常 <300ms；会话开始在后台完成，首个提示可能晚于首次观测完成，但注入只发生在首个请求之前。
+
+* Migration Plan
+- 已安装扩展的项目执行 ~openspec update~ 刷新受管文件；关闭适配器的项目不受影响。
+- changeset minor：会话开始可能出现一条不可见上下文提示；~--allow-busy~ 为新增可选参数，默认行为对空目录完全不变。
+- 回滚：模板回退后重新 ~openspec update~；CLI 的两个错误码随实现一起回退。
+
+* Open Questions
+- ~worktree add~ 创建新工作树时是否也要检查"同仓库其他工作树已有人在写"，还是交给 lease？
+- ~openspec_workspace~ 的 ~independent~ 分支是否应把"目标已有 peer"从提示升级为拒绝？
+- 注入文本是否需要中英双语，还是跟随项目的 artifact 语言配置？

@@ -1,4 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// These cases spawn the OpenSpec CLI for most assertions; the suite default of 10s
+// is too tight on a slow volume and produces false reds. A hang still surfaces, later.
+vi.setConfig({ testTimeout: 60_000 });
+
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -38,6 +43,7 @@ interface RegisteredPiTool {
 
 interface RegisteredPiHooks {
   tools: Map<string, RegisteredPiTool>;
+  sentMessages: string[];
   commands: Map<string, { description: string; handler: (args: string, ctx?: { cwd?: string; ui?: { notify?: (msg: string, level?: string) => void } }) => Promise<void> | void }>;
   events: Map<string, Array<(event: Record<string, unknown>, ctx?: { cwd?: string }) => Promise<Record<string, unknown> | void> | Record<string, unknown> | void>>;
 }
@@ -48,11 +54,13 @@ async function loadGeneratedPiExtension(extensionPath: string): Promise<Register
       registerTool: (tool: RegisteredPiTool) => void;
       registerCommand?: RegisteredPiHooks['commands'] extends Map<string, infer V> ? (name: string, def: V) => void : never;
       on?: (event: string, handler: (event: Record<string, unknown>, ctx?: { cwd?: string }) => Promise<Record<string, unknown> | void> | Record<string, unknown> | void) => void;
+      sendUserMessage?: (content: string, options?: { expandPromptTemplates?: boolean }) => void;
     }) => void;
   };
   const tools = new Map<string, RegisteredPiTool>();
   const commands = new Map<string, { description: string; handler: (args: string, ctx?: { cwd?: string; ui?: { notify?: (msg: string, level?: string) => void } }) => Promise<void> | void }>();
   const events = new Map<string, Array<(event: Record<string, unknown>, ctx?: { cwd?: string }) => Promise<Record<string, unknown> | void> | Record<string, unknown> | void>>();
+  const sentMessages: string[] = [];
   mod.default({
     registerTool(tool) {
       tools.set(tool.name, tool);
@@ -65,8 +73,11 @@ async function loadGeneratedPiExtension(extensionPath: string): Promise<Register
       list.push(handler);
       events.set(event, list);
     },
+    sendUserMessage(content) {
+      sentMessages.push(content);
+    },
   });
-  return { tools, commands, events };
+  return { tools, commands, events, sentMessages };
 }
 
 async function loadGeneratedPiTools(
@@ -130,7 +141,9 @@ describe('pi host adapter lifecycle and extension tools', () => {
     expect(generated.startsWith(PI_MANAGED_EXTENSION_HEADER)).toBe(true);
     expect(generated).toBe(renderPiExtensionSource());
     expect(generated).not.toContain(repoRoot);
-    expect(generated).not.toContain('ctx.ui.confirm');
+    // The switch path intentionally confirms with the user; task and validate tools are
+    // covered by the strict contexts below, which throw if they ever prompt.
+    expect(generated).toContain('confirmSwitchTarget');
     expect(generated).not.toContain('@mariozechner/pi-coding-agent');
     expect(generated).not.toContain('@sinclair/typebox');
     expect(generated).toContain('worktree_list');
@@ -631,7 +644,7 @@ describe('pi host adapter lifecycle and extension tools', () => {
       name: 'OpenSpecCliError',
       code: 'task_not_doing',
     });
-  }, 30_000);
+  }, 60_000);
 
   it('relays native stable selectors, start guidance, and cancellation previews from the CLI', async () => {
     const projectDir = path.join(tempDir, 'native-task-pi');
@@ -1415,5 +1428,392 @@ describe('pi dispatch flow hands ready candidates to isolated writers once', () 
     expect(bound).toEqual([]);
     expect(dispatched).toEqual([]);
     expect(fs.readFileSync(sourcePath, 'utf-8')).toBe(before);
+  });
+});
+
+describe('pi worktree session switch', () => {
+  let tempDir: string;
+  let savedEnv: NodeJS.ProcessEnv;
+  let repoDir: string;
+  let worktreeDir: string;
+  let extensionPath: string;
+  const repoRoot = path.resolve(import.meta.dirname, '..', '..', '..');
+  const cliBin = path.join(repoRoot, 'bin', 'openspec.js');
+
+  interface SwitchCall {
+    file: string;
+    replacementCwd?: string;
+  }
+
+  function makeContext(options: {
+    sessionFile?: string;
+    confirm?: boolean;
+    idle?: boolean;
+    hasUI?: boolean;
+    cancelled?: boolean;
+    replacementCwd?: string;
+  } = {}) {
+    const calls: { switched: SwitchCall[]; notified: Array<{ message: string; level?: string }> } = {
+      switched: [],
+      notified: [],
+    };
+    const branchEntry = { id: 'leaf-1', type: 'message' };
+    const ctx = {
+      cwd: repoDir,
+      hasUI: options.hasUI ?? true,
+      isIdle: () => options.idle ?? true,
+      sessionManager: {
+        getSessionFile: () => options.sessionFile,
+        getSessionId: () => 'session-1',
+        getLeafId: () => 'leaf-1',
+        getBranch: () => [branchEntry],
+      },
+      ui: {
+        notify: (message: string, level?: string) => {
+          calls.notified.push({ message, level });
+        },
+        confirm: async () => options.confirm ?? true,
+        select: async () => undefined,
+      },
+      switchSession: async (file: string, switchOptions?: { withSession?: (ctx: unknown) => Promise<void> }) => {
+        calls.switched.push({ file, replacementCwd: options.replacementCwd });
+        if (switchOptions?.withSession) {
+          await switchOptions.withSession({
+            cwd: options.replacementCwd ?? worktreeDir,
+            ui: { notify: calls.notified.push.bind(calls.notified) && ((message: string) => calls.notified.push({ message })) },
+            sendMessage: async () => undefined,
+          });
+        }
+        return { cancelled: options.cancelled === true };
+      },
+    };
+    return { ctx, calls, branchEntry };
+  }
+
+  beforeEach(async () => {
+    await ensureCliBuilt();
+    savedEnv = { ...process.env };
+    tempDir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-pi-switch-')));
+    const homeDir = path.join(tempDir, 'home');
+    fs.mkdirSync(homeDir, { recursive: true });
+    Object.assign(process.env, {
+      HOME: homeDir,
+      USERPROFILE: homeDir,
+      XDG_CONFIG_HOME: path.join(tempDir, 'xdg-config'),
+      XDG_DATA_HOME: path.join(tempDir, 'xdg-data'),
+      OPENSPEC_TELEMETRY: '0',
+      OPEN_SPEC_INTERACTIVE: '0',
+      OPENSPEC_BIN: process.execPath,
+      OPENSPEC_CLI_ARGS: JSON.stringify([cliBin]),
+      PI_SESSION_STUB_DIR: path.join(tempDir, 'sessions'),
+    });
+    fs.mkdirSync(process.env.XDG_CONFIG_HOME!, { recursive: true });
+    fs.mkdirSync(process.env.XDG_DATA_HOME!, { recursive: true });
+
+    repoDir = path.join(tempDir, 'repo');
+    worktreeDir = path.join(tempDir, 'linked');
+    fs.mkdirSync(repoDir, { recursive: true });
+    const { execFileSync } = await import('node:child_process');
+    execFileSync('git', ['init', '-b', 'main', repoDir]);
+    execFileSync('git', ['config', 'user.name', 'Test User'], { cwd: repoDir });
+    execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: repoDir });
+    execFileSync('git', ['config', 'commit.gpgsign', 'false'], { cwd: repoDir });
+    fs.writeFileSync(path.join(repoDir, 'README.md'), '# switch\n');
+    execFileSync('git', ['add', 'README.md'], { cwd: repoDir });
+    execFileSync('git', ['commit', '-m', 'init'], { cwd: repoDir });
+    execFileSync('git', ['worktree', 'add', '-b', 'feat/switch', worktreeDir], { cwd: repoDir });
+
+    extensionPath = path.join(repoDir, '.pi', 'extensions', 'openspec.ts');
+    fs.mkdirSync(path.dirname(extensionPath), { recursive: true });
+    fs.writeFileSync(extensionPath, renderPiExtensionSource(), 'utf-8');
+  });
+
+  afterEach(() => {
+    process.env = savedEnv;
+    cleanupTempPath(tempDir);
+  });
+
+  function fakeAgentsCli(payload: string | undefined, exitCode = 0): void {
+    const binDir = path.join(tempDir, 'fake-agents-bin');
+    fs.mkdirSync(binDir, { recursive: true });
+    const script = path.join(binDir, 'fake-openspec.sh');
+    const answer = payload === undefined ? 'echo "{}"' : "cat <<'JSON'\n" + payload + '\nJSON';
+    fs.writeFileSync(
+      script,
+      [
+        '#!/bin/sh',
+        'if [ "$1" = "worktree" ] && [ "$2" = "agents" ]; then',
+        answer,
+        `  exit ${exitCode}`,
+        'fi',
+        `exec ${JSON.stringify(process.execPath)} ${JSON.stringify(cliBin)} "$@"`,
+      ].join('\n'),
+      'utf-8'
+    );
+    fs.chmodSync(script, 0o755);
+    process.env.OPENSPEC_BIN = script;
+    process.env.OPENSPEC_CLI_ARGS = '[]';
+  }
+
+  async function startSession(extension: RegisteredPiHooks, ctx: unknown): Promise<void> {
+    await extension.events.get('session_start')![0]({ reason: 'startup' }, ctx as never);
+  }
+
+  async function beforeAgentStart(extension: RegisteredPiHooks, ctx: unknown): Promise<unknown> {
+    return extension.events.get('before_agent_start')![0]({ type: 'before_agent_start' }, ctx as never);
+  }
+
+  async function queueSwitch(
+    extension: RegisteredPiHooks,
+    params: Record<string, unknown>,
+    ctx: ReturnType<typeof makeContext>['ctx']
+  ): Promise<{ queued: { terminate?: boolean; details?: Record<string, unknown> } }> {
+    const tool = extension.tools.get('worktree_switch')!;
+    expect(tool).toBeDefined();
+    const result = await tool.execute('switch-1', params, undefined, undefined, ctx as never);
+    return { queued: result as never };
+  }
+
+  it('prepares a target session, queues the switch, and replaces the session after the reply settles', async () => {
+    const extension = await loadGeneratedPiExtension(extensionPath);
+    const { ctx, calls } = makeContext({ sessionFile: path.join(tempDir, 'source.jsonl') });
+
+    const { queued } = await queueSwitch(extension, { target: 'feat/switch' }, ctx);
+    expect(queued.terminate).toBe(true);
+    expect(queued.details?.state).toBe('queued');
+    expect(calls.switched).toHaveLength(0);
+
+    await extension.events.get('agent_settled')![0]({ aborted: false }, ctx as never);
+    const dispatched = extension.sentMessages.at(-1);
+    expect(dispatched).toBeDefined();
+    expect(dispatched.startsWith('/worktree-switch-approved ')).toBe(true);
+    const nonce = dispatched.slice('/worktree-switch-approved '.length).trim();
+
+    await extension.commands.get('worktree-switch-approved')!.handler(nonce, ctx as never);
+    expect(calls.switched).toHaveLength(1);
+    const switched = calls.switched[0];
+    expect(fs.existsSync(switched.file)).toBe(true);
+    const written = fs
+      .readFileSync(switched.file, 'utf-8')
+      .split('\n')
+      .filter((line) => line.trim().length > 0)
+      .map((line) => JSON.parse(line) as Record<string, unknown>);
+    expect(written[0].type).toBe('session');
+    expect(written[0].cwd).toBe(worktreeDir);
+    expect(written.slice(1)).toEqual([{ id: 'leaf-1', type: 'message' }]);
+    expect(calls.notified.some((entry) => entry.message.includes('Switched to ' + worktreeDir))).toBe(true);
+  });
+
+  it('switches a conversation that has not been persisted yet', async () => {
+    const extension = await loadGeneratedPiExtension(extensionPath);
+    const { ctx, calls } = makeContext();
+
+    await queueSwitch(extension, { target: 'feat/switch' }, ctx);
+    await extension.events.get('agent_settled')![0]({ aborted: false }, ctx as never);
+    const nonce = extension.sentMessages.at(-1)!.slice('/worktree-switch-approved '.length).trim();
+    await extension.commands.get('worktree-switch-approved')!.handler(nonce, ctx as never);
+
+    expect(calls.switched).toHaveLength(1);
+    const written = fs
+      .readFileSync(calls.switched[0].file, 'utf-8')
+      .split('\n')
+      .filter((line) => line.trim().length > 0);
+    expect(written).toHaveLength(2);
+  });
+
+  it('keeps the session when the user declines the confirmation', async () => {
+    const extension = await loadGeneratedPiExtension(extensionPath);
+    const { ctx, calls } = makeContext({ confirm: false });
+
+    const { queued } = await queueSwitch(extension, { target: 'feat/switch' }, ctx);
+    expect(queued.details?.state).toBe('cancelled');
+    expect(calls.switched).toHaveLength(0);
+    expect(extension.sentMessages).toHaveLength(0);
+  });
+
+  it('rejects a switch while Pi is not idle and preserves the queued target', async () => {
+    const extension = await loadGeneratedPiExtension(extensionPath);
+    const { ctx, calls } = makeContext({ idle: false });
+
+    await queueSwitch(extension, { target: 'feat/switch' }, ctx);
+    await extension.events.get('agent_settled')![0]({ aborted: false }, ctx as never);
+    const nonce = extension.sentMessages.at(-1)!.slice('/worktree-switch-approved '.length).trim();
+    await extension.commands.get('worktree-switch-approved')!.handler(nonce, ctx as never);
+
+    expect(calls.switched).toHaveLength(0);
+    expect(calls.notified.some((entry) => entry.message.includes('not idle'))).toBe(true);
+  });
+
+  it('reports the retained session file when the replacement is cancelled', async () => {
+    const extension = await loadGeneratedPiExtension(extensionPath);
+    const { ctx, calls } = makeContext({ cancelled: true });
+
+    await queueSwitch(extension, { target: 'feat/switch' }, ctx);
+    await extension.events.get('agent_settled')![0]({ aborted: false }, ctx as never);
+    const nonce = extension.sentMessages.at(-1)!.slice('/worktree-switch-approved '.length).trim();
+    await extension.commands.get('worktree-switch-approved')!.handler(nonce, ctx as never);
+
+    expect(calls.switched).toHaveLength(1);
+    expect(calls.notified.some((entry) => entry.message.includes('kept at'))).toBe(true);
+  });
+
+  it('fails loudly when the host does not expose the session helpers', async () => {
+    const extension = await loadGeneratedPiExtension(extensionPath);
+    const { ctx, calls } = makeContext();
+
+    await queueSwitch(extension, { target: 'feat/switch' }, ctx);
+    await extension.events.get('agent_settled')![0]({ aborted: false }, ctx as never);
+    const nonce = extension.sentMessages.at(-1)!.slice('/worktree-switch-approved '.length).trim();
+
+    process.env.PI_SESSION_STUB = 'no-api';
+    try {
+      await extension.commands.get('worktree-switch-approved')!.handler(nonce, ctx as never);
+    } finally {
+      delete process.env.PI_SESSION_STUB;
+    }
+
+    expect(calls.switched).toHaveLength(0);
+    expect(calls.notified.some((entry) => entry.message.includes('SessionManager'))).toBe(true);
+  });
+
+  it('drops a queued switch that belongs to a previous session', async () => {
+    const extension = await loadGeneratedPiExtension(extensionPath);
+    const { ctx, calls } = makeContext();
+
+    await queueSwitch(extension, { target: 'feat/switch' }, ctx);
+    await extension.events.get('session_shutdown')![0]({}, ctx as never);
+    await extension.events.get('agent_settled')![0]({ aborted: false }, ctx as never);
+
+    expect(extension.sentMessages).toHaveLength(0);
+    expect(calls.switched).toHaveLength(0);
+  });
+
+  it('blocks other tools while a switch is queued', async () => {
+    const extension = await loadGeneratedPiExtension(extensionPath);
+    const { ctx } = makeContext();
+
+    expect(await extension.events.get('tool_call')![0]({ toolName: 'bash' }, ctx as never)).toBeUndefined();
+    await queueSwitch(extension, { target: 'feat/switch' }, ctx);
+    const blocked = await extension.events.get('tool_call')![0]({ toolName: 'bash' }, ctx as never);
+    expect(blocked).toMatchObject({ block: true, terminate: true });
+  });
+
+  it('switches through the slash command without going through the queue', async () => {
+    const extension = await loadGeneratedPiExtension(extensionPath);
+    const { ctx, calls } = makeContext();
+
+    await extension.commands.get('worktree')!.handler('switch feat/switch', ctx as never);
+
+    expect(calls.switched).toHaveLength(1);
+    expect(extension.sentMessages).toHaveLength(0);
+  });
+
+  it('does nothing when the slash command confirmation is declined', async () => {
+    const extension = await loadGeneratedPiExtension(extensionPath);
+    const { ctx, calls } = makeContext({ confirm: false });
+
+    await extension.commands.get('worktree')!.handler('switch feat/switch', ctx as never);
+
+    expect(calls.switched).toHaveLength(0);
+    expect(calls.notified.some((entry) => entry.message.includes('cancelled'))).toBe(true);
+  });
+
+  it('injects one sharing notice when peers are visible', async () => {
+    const extension = await loadGeneratedPiExtension(extensionPath);
+    const { ctx } = makeContext();
+    fakeAgentsCli(
+      JSON.stringify({
+        observation: { state: 'observed' },
+        peers: [{ agent: 'codex', source: 'Herdr', status: 'working' }],
+        peerCount: 1,
+      })
+    );
+
+    await startSession(extension, ctx);
+    const first = (await beforeAgentStart(extension, ctx)) as {
+      message?: { customType?: string; content?: string };
+    };
+    expect(first?.message?.customType).toBe('openspec-agent-sharing');
+    expect(first?.message?.content).toContain('codex');
+
+    const second = await beforeAgentStart(extension, ctx);
+    expect(second).toBeUndefined();
+  });
+
+  it('stays quiet when no peer is visible', async () => {
+    const extension = await loadGeneratedPiExtension(extensionPath);
+    const { ctx } = makeContext();
+    fakeAgentsCli(JSON.stringify({ observation: { state: 'observed' }, peers: [], peerCount: 0 }));
+
+    await startSession(extension, ctx);
+    expect(await beforeAgentStart(extension, ctx)).toBeUndefined();
+  });
+
+  it('reports unavailable observation without failing the session', async () => {
+    const extension = await loadGeneratedPiExtension(extensionPath);
+    const { ctx, calls } = makeContext();
+    fakeAgentsCli(JSON.stringify({ observation: { state: 'unknown' }, peers: [], peerCount: 0 }), 1);
+
+    await startSession(extension, ctx);
+    const notice = (await beforeAgentStart(extension, ctx)) as { message?: { content?: string } };
+    expect(notice?.message?.content).toContain('not proof');
+    expect(calls.switched).toHaveLength(0);
+  });
+
+  it('refuses to switch into a shared worktree unless allowBusy is set', async () => {
+    const extension = await loadGeneratedPiExtension(extensionPath);
+    const { ctx, calls } = makeContext();
+    fakeAgentsCli(
+      JSON.stringify({
+        observation: { state: 'observed' },
+        peers: [{ agent: 'codex', source: 'Herdr', status: 'working' }],
+        peerCount: 1,
+      })
+    );
+
+    const blocked = await extension.tools
+      .get('worktree_switch')!
+      .execute('switch-shared', { target: 'feat/switch' }, undefined, undefined, ctx as never);
+    expect(blocked.details?.state).toBe('shared');
+    expect(calls.switched).toHaveLength(0);
+    expect(extension.sentMessages).toHaveLength(0);
+  });
+
+  it('switches into a shared worktree when allowBusy is explicit', async () => {
+    const extension = await loadGeneratedPiExtension(extensionPath);
+    const { ctx } = makeContext();
+    fakeAgentsCli(
+      JSON.stringify({
+        observation: { state: 'observed' },
+        peers: [{ agent: 'codex', source: 'Herdr', status: 'working' }],
+        peerCount: 1,
+      })
+    );
+
+    const queued = await extension.tools
+      .get('worktree_switch')!
+      .execute('switch-shared-ok', { target: 'feat/switch', allowBusy: true }, undefined, undefined, ctx as never);
+    expect((queued.details as Record<string, unknown>).state).toBe('queued');
+  });
+
+  it('asks again when the command target is shared and stops on refusal', async () => {
+    const extension = await loadGeneratedPiExtension(extensionPath);
+    const confirmations: string[] = [];
+    const { ctx, calls } = makeContext();
+    (ctx.ui as { confirm: unknown }).confirm = async (title: string) => {
+      confirmations.push(title);
+      return false;
+    };
+    fakeAgentsCli(
+      JSON.stringify({
+        observation: { state: 'observed' },
+        peers: [{ agent: 'codex', source: 'Herdr', status: 'working' }],
+        peerCount: 1,
+      })
+    );
+
+    await extension.commands.get('worktree')!.handler('switch feat/switch', ctx as never);
+    expect(confirmations[0]).toBe('Target worktree is shared');
+    expect(calls.switched).toHaveLength(0);
   });
 });

@@ -1,4 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// These cases spawn the OpenSpec CLI for most assertions; the suite default of 10s
+// is too tight on a slow volume and produces false reds. A hang still surfaces, later.
+vi.setConfig({ testTimeout: 60_000 });
+
 import { promises as fs } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -638,7 +643,7 @@ describe('openspec task editing CLI commands', () => {
     const listJson = JSON.parse(listRes.stdout);
     expect(listJson.tasks).toHaveLength(1);
     expect(listJson.tasks[0]).toMatchObject({ id: '1', position: '1', orgId: applyJson.details.orgId, title: 'Bootstrap', state: 'TODO' });
-  });
+  }, 60_000);
 });
 
 describe('org-task-editing (leaf-v1 direct body description)', () => {

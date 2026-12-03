@@ -8,6 +8,7 @@ import { runLocalCommand } from '../../../src/core/worktree/platform/launch.js';
 import { ProposalController } from '../../../src/core/worktree/workspace/proposal.js';
 import {
   buildArchiveCloseoutReminder,
+  buildPreflight,
   looksLikeProposal,
   proposalChange,
 } from '../../../src/core/worktree/workspace/workspace.js';
@@ -62,6 +63,39 @@ describe('proposal workspace gate and archive reminder', () => {
     expect(looksLikeProposal('C:\\repo\\openspec\\changes\\abc\\proposal.md')).toBe(true);
     expect(looksLikeProposal('C:\\repo\\openspec\\changes\\abc\\proposal.org')).toBe(true);
     expect(looksLikeProposal('openspec/changes/abc/tasks.org')).toBe(false);
+  });
+
+  it('leads the proposal preflight with peers when the checkout is shared', () => {
+    const { mainDir } = setupRepo();
+    const sharedAgents: AgentObserver = {
+      observe: () => ({
+        state: 'observed',
+        observedAt: new Date().toISOString(),
+        source: 'Herdr',
+        coverage: 'test',
+        sameWorktree: 1,
+        otherWorktree: 0,
+        entries: [
+          {
+            address: 't9',
+            agent: 'codex',
+            status: 'working',
+            cwd: mainDir,
+            relation: 'same-worktree',
+            self: 'no',
+          },
+        ],
+      }),
+    };
+
+    const preflight = buildPreflight(runLocalCommand, mainDir, sharedAgents);
+    expect(preflight.sharedWith).toBe(1);
+    expect(preflight.summary.startsWith('同工作树还有其他可见助手 1 个')).toBe(true);
+    expect(preflight.summary).toContain('codex@Herdr');
+
+    const quiet = buildPreflight(runLocalCommand, mainDir, silentAgents);
+    expect(quiet.sharedWith).toBe(0);
+    expect(quiet.summary.startsWith('继续提案预检')).toBe(true);
   });
 
   it('enforces workspace gate before writing proposal.org or proposal.md and invalidates stale fingerprints', () => {

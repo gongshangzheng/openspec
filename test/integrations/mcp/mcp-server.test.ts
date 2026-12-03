@@ -312,6 +312,9 @@ describe('openspec mcp spawned stdio JSON-RPC server', () => {
       expect(pingRes.result).toEqual({});
       expect(client.rawStdoutLines.length).toBe(lineCountBeforeNotify + 1);
 
+      expect(typeof (initRes.result as { instructions?: unknown }).instructions).toBe('string');
+      expect((initRes.result as { instructions: string }).instructions).toContain('openspec worktree agents');
+
       const listRes = await client.request('tools/list');
       const tools = (listRes.result as { tools: Array<{ name: string; inputSchema: Record<string, unknown> }> }).tools;
       const toolNames = tools.map((t) => t.name).sort();
@@ -342,6 +345,15 @@ describe('openspec mcp spawned stdio JSON-RPC server', () => {
         'openspec_worktree_runtime',
         'openspec_worktree_switch',
       ]);
+
+      const switchTool = tools.find((tool) => tool.name === 'openspec_worktree_switch');
+      const switchProperties = (switchTool?.inputSchema as { properties?: Record<string, { enum?: string[] }> })
+        ?.properties;
+      expect(Object.keys(switchProperties ?? {}).sort()).toEqual(
+        expect.arrayContaining(['handoffAgent', 'handoffHost', 'handoffPlace', 'handoff', 'summary', 'target'])
+      );
+      expect(switchProperties?.handoffHost?.enum).toEqual(['herdr-desktop', 'herdr-tui', 'orca']);
+      expect(switchProperties?.handoffPlace?.enum).toEqual(['tab', 'right', 'down']);
 
       const unknownMethod = await client.request('resources/list');
       expect(unknownMethod.error?.code).toBe(-32601);

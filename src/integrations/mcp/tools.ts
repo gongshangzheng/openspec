@@ -908,12 +908,16 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
 
   defineTool({
     name: 'openspec_worktree_switch',
-    description: 'Resolve target worktree location or start an Orca handoff chat via openspec worktree switch.',
+    description:
+      'Resolve target worktree location or hand the task to a visible agent there via openspec worktree switch.',
     schema: z
       .object({
         target: z.string().min(1),
         handoff: z.boolean().optional(),
         summary: z.string().min(1).optional(),
+        handoffHost: z.enum(['herdr-desktop', 'herdr-tui', 'orca']).optional(),
+        handoffAgent: z.string().min(1).optional(),
+        handoffPlace: z.enum(['tab', 'right', 'down']).optional(),
         preview: z.boolean().optional(),
         confirm: z.boolean().optional(),
         ...WorktreeCwdSchema,
@@ -921,10 +925,21 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
       .strict(),
     properties: {
       target: { type: 'string', description: 'Target worktree branch or absolute path.' },
-      handoff: { type: 'boolean', description: 'Start a structured Orca handoff chat.' },
-      summary: { type: 'string', description: 'Task summary for Orca handoff.' },
+      handoff: { type: 'boolean', description: 'Start a visible agent instead of printing a path.' },
+      summary: { type: 'string', description: 'Brief delivered as the new agent first message.' },
+      handoffHost: {
+        type: 'string',
+        enum: ['herdr-desktop', 'herdr-tui', 'orca'],
+        description: 'Handoff backend; defaults to the host detected from this session.',
+      },
+      handoffAgent: { type: 'string', description: 'Agent kind to start in the target worktree.' },
+      handoffPlace: {
+        type: 'string',
+        enum: ['tab', 'right', 'down'],
+        description: 'Where the new terminal appears.',
+      },
       preview: { type: 'boolean', description: 'Preview handoff without launching.' },
-      confirm: { type: 'boolean', description: 'Explicit confirmation to launch Orca handoff.' },
+      confirm: { type: 'boolean', description: 'Explicit confirmation to launch the handoff.' },
       ...WORKTREE_CWD_PROPERTIES,
     },
     required: ['target'],
@@ -932,6 +947,9 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
       const cliArgs = ['worktree', 'switch', args.target];
       if (args.handoff) cliArgs.push('--handoff');
       if (args.summary !== undefined) cliArgs.push('--summary', args.summary);
+      if (args.handoffHost !== undefined) cliArgs.push('--handoff-host', args.handoffHost);
+      if (args.handoffAgent !== undefined) cliArgs.push('--handoff-agent', args.handoffAgent);
+      if (args.handoffPlace !== undefined) cliArgs.push('--handoff-place', args.handoffPlace);
       if (args.preview) cliArgs.push('--preview');
       if (args.confirm) cliArgs.push('--yes');
       return runWorktreeCli(cliArgs, args, context);

@@ -1,0 +1,192 @@
+#+TITLE: Tasks
+#+STARTUP: num
+#+TODO: TODO DOING | DONE CANCELLED
+
+* 阶段一：CLI 侧的占用判定
+** DONE 交接前观测目标并区分占用与不可用
+:PROPERTIES:
+:ID: 53e03f9b-63b8-40c8-becf-dfc92f97a45a
+:END:
+*** Description
+在 ~src/commands/worktree.ts~ 的 ~worktreeSwitchCommand~ 中，~--handoff~ 分支启动终端前调用 ~openspec worktree runtime agents --json --self-address <addr>~ 观测目标 worktree；busy 抛 ~shared_directory_busy~，~unknown~/~partial~ 抛 ~agent_observation_unavailable~，两者都列出证据；新增 ~--allow-busy~ 放行并在回执写入 ~peers~。未请求交接时完全不观测。
+*** Acceptance Criteria
+busy 且无 ~--allow-busy~ 时非零退出且错误码为 ~shared_directory_busy~，不启动任何宿主命令；观测不可用时错误码为 ~agent_observation_unavailable~；传 ~--allow-busy~ 后交接执行且 JSON 回执含 ~peers~ 数字；无 ~--handoff~ 时不产生观测调用。
+*** Evidence
+**** [PASS] 2026-12-03T12:36:52.570Z worktreeSwitchCommand 的交接分支在启动前观测目标：新增 assertTargetNotShared 用 collectSameWor...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 379c0a989e583e878105a215228f80cee43602294028d9c3a5d23b25b4f1bed0
+:RECORDED_AT: 2026-12-03T12:36:52.570Z
+:END:
+worktreeSwitchCommand 的交接分支在启动前观测目标：新增 assertTargetNotShared 用 collectSameWorktreePeers 判定，busy 抛 shared_directory_busy（消息含 agent@source 与 working 状态），观测 unknown 抛 agent_observation_unavailable（说明无法观测不等于空目录）；两者都带 diagnostic 供 JSON 输出使用。新增 --allow-busy 与 --self-address，回执写入 peers 数字。预览路径不做观测。验证：test/cli/worktree-command.test.ts 新增用例断言拒绝、放行后 peers=1、宿主缺失时的不可用错误码。
+** DONE 覆盖占用拒绝、放行与不观测三条路径
+:PROPERTIES:
+:ID: 388b1897-aaf0-46b7-b61b-d5826e4e3278
+:DEPENDS_ON: 53e03f9b-63b8-40c8-becf-dfc92f97a45a
+:END:
+*** Description
+在 ~test/cli/worktree-command.test.ts~ 用宿主替身与 ~observeAgents~ 替身覆盖三条路径：busy 拒绝、~--allow-busy~ 放行带回执 ~peers~、~--handoff~ 缺席时不观测。
+*** Acceptance Criteria
+三条用例各自断言退出码、错误码或回执字段；busy 用例断言未调用任何宿主 CLI；纯路径用例断言观测函数零调用。
+*** Evidence
+**** [PASS] 2026-12-03T12:37:05.075Z test/cli/worktree-command.test.ts 的 busy 用例外置 fake hc（ls 返回 t9/codex，get t9 返...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: fbe11cc6791b78dec1c685c280807861665bb7b03dcd0cca6101aea5d124cf69
+:RECORDED_AT: 2026-12-03T12:37:05.075Z
+:END:
+test/cli/worktree-command.test.ts 的 busy 用例外置 fake hc（ls 返回 t9/codex，get t9 返回目标 worktree 的 foreground.cwd）覆盖三条路径：默认拒绝且错误码 shared_directory_busy 并含 codex；--allow-busy 时交接执行且 handoff.peers=1；PATH 去掉宿主时错误码 agent_observation_unavailable。既有 handoff 用例的 fake hc 补上 ls 返回空列表，保证空目录路径不被新守卫误伤。
+** DONE 新增 worktree agents 观测命令
+:PROPERTIES:
+:ID: aad96170-d9d0-49bb-bd02-664cd6ad9702
+:END:
+*** Description
+在 ~src/cli/commands/worktree.ts~ 与 ~src/commands/worktree.ts~ 增加 ~openspec worktree agents~：复用 ~createJointAgentObserver~ 输出 ~observation~，支持 ~--json~、~--brief~ 单行文本与 ~--self-address~；观测不可用时返回 ~agent_observation_unavailable~ 且 JSON 仍带 ~observation.state~。
+*** Acceptance Criteria
+~--json~ 输出含 state/source/coverage/计数/peer 条目；~--brief~ 只输出一行；传 ~--self-address~ 时该条目不计入 peer；不可用时非零退出且错误码为 ~agent_observation_unavailable~。
+*** Evidence
+**** [PASS] 2026-12-03T12:27:51.949Z 新增 openspec worktree agents：--json 输出 observation/peers/peerCount/brief，--bri...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 12fa0b3e6974b2da8fd7731c6f1620c58224d5ede3732e4ce6d3073f14b3a413
+:RECORDED_AT: 2026-12-03T12:27:51.949Z
+:END:
+新增 openspec worktree agents：--json 输出 observation/peers/peerCount/brief，--brief 输出单行，--self-address 排除自身；observation.state 为 unknown 时带 status code agent_observation_unavailable 且退出码 1。实现中发现并修复一个既有缺陷：combined 观测为防重复计数把 entries 置空，导致所有只读 combined.entries 的调用方（包括既有 runtime agents 与本次新命令）恒报 0 个同伴；新增 collectSameWorktreePeers 从各 source 汇总，runtime agents 同步改用。另外把 Herdr 上报的 antigravity 加入可识别 agent 集合，否则真机上 Antigravity 会话会让观测降级为 partial。验证：test/cli/worktree-command.test.ts 的 agents 用例（JSON 形状、self 排除、单行 brief、宿主缺失时的不可用错误码）通过；test/core/worktree + test/integrations/mcp + completions 共 409 项通过；eslint src 干净。
+** DONE 登记 agents 命令的补全并加测试
+:PROPERTIES:
+:ID: 7c12fe6a-36bf-46ca-ad3a-dc1476f270d3
+:DEPENDS_ON: aad96170-d9d0-49bb-bd02-664cd6ad9702
+:END:
+*** Description
+在 ~src/core/completions/command-registry.ts~ 登记 ~agents~ 子命令与三个选项，并在 ~test/commands/worktree-agents.test.ts~ 覆盖 json、brief、self-address 与不可用四条路径。
+*** Acceptance Criteria
+补全双向比对测试通过；四条用例分别断言输出形状、单行约束、自身排除与错误码。
+*** Evidence
+**** [PASS] 2026-12-03T12:28:03.415Z 在 src/core/completions/command-registry.ts 登记 agents 子命令与 --brief/--self-addr...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: a5bc76db52c8b3cb2771a0996e77a42e428eda130302ce9245f5087681843f7d
+:RECORDED_AT: 2026-12-03T12:28:03.415Z
+:END:
+在 src/core/completions/command-registry.ts 登记 agents 子命令与 --brief/--self-address，补全与 Commander 的双向比对测试通过（381 项补全测试全绿）；CLI 用例覆盖 JSON 输出形状、单行 brief、--self-address 排除自身、无宿主时的 agent_observation_unavailable 四条路径，并在用例内隔离 HC_/HERDR_/ORCA_ 环境变量，避免开发者本机会话污染观测。
+* 阶段二：Pi 扩展的会话开始注入与切换确认
+** DONE 会话开始观测一次并注入一条上下文消息
+:PROPERTIES:
+:ID: f535c7fd-44b8-4b8f-a45e-ed41b79c2bbf
+:DEPENDS_ON: aad96170-d9d0-49bb-bd02-664cd6ad9702
+:END:
+*** Description
+在 ~src/integrations/pi/adapter.ts~ 模板中于 ~session_start~ 调用 ~openspec worktree runtime agents --json~，缓存 ~{state, peers, coverage, error}~ 并重置已注入标记；首个 ~before_agent_start~ 在存在 peer 或观测非 ~observed~ 时返回 ~{ message: { customType: 'openspec-agent-sharing', content } }~，无 peer 时返回空。self 地址按 ~$HC_TERMINAL_ID~、~$HERDR_PANE_ID~、~$ORCA_AGENT_SESSION_ID~ 顺序取。
+*** Acceptance Criteria
+存在 peer 时首个请求前注入一次且不产生额外回合；同会话不重复注入；无 peer 时不注入任何消息；观测失败时注入不可用提示且会话照常开始；~session_start~ 以 reload 或替换触发时重新观测并允许重新注入一次。
+*** Evidence
+**** [PASS] 2026-12-03T12:44:47.563Z 生成扩展在 session_start 调 openspec worktree agents --json（带 --self-address，按 HC_T...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 162349fbf1909fd2e99ac8de62cb5797748ef9addecf293e11b509bbd79775fd
+:RECORDED_AT: 2026-12-03T12:44:47.563Z
+:END:
+生成扩展在 session_start 调 openspec worktree agents --json（带 --self-address，按 HC_TERMINAL_ID / HERDR_PANE_ID / ORCA_AGENT_SESSION_ID 取值）并缓存；首个 before_agent_start 在 peer>0 或观测不可用时返回 { message: { customType: 'openspec-agent-sharing', content } }，否则返回空，同会话只注入一次。观测失败按 fail-open 处理：注入不可用提示，会话照常开始。验证：pi-adapter 新增 3 条用例（有 peer 注入一次、无 peer 静默、不可用提示）；真实 Pi RPC 会话在主检出中注入 'Another 2 visible assistant(s) share this worktree: pi@Herdr、codex@Herdr (working).'。
+** DONE 切换前观测目标并要求更明确的确认
+:PROPERTIES:
+:ID: 61eedead-6f88-4a0d-8020-857ea2aa46ba
+:DEPENDS_ON: f535c7fd-44b8-4b8f-a45e-ed41b79c2bbf
+:END:
+*** Description
+在 ~worktree_switch~ 工具与 ~/worktree switch~ 命令解析目标后、确认前观测目标路径；busy 时确认文本追加 peer 摘要，并新增 ~allowBusy~ 工具参数（默认 false，busy 且未传时拒绝并说明）。确认前不写会话文件。
+*** Acceptance Criteria
+busy 目标且未传 ~allowBusy~ 时工具返回拒绝且不写会话文件；命令路径在 busy 时要求二次确认；非 busy 目标行为与此前一致；确认文本包含 peer 数量与来源。
+*** Evidence
+**** [PASS] 2026-12-03T12:44:53.278Z worktree_switch 增加 allowBusy 参数：确认前观测目标，peerCount>0 且未传 allowBusy 时返回 state=s...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: d581f0871700b3d48409b87367e37a9cdad84f8f39fb539aee2594aefd1c8b11
+:RECORDED_AT: 2026-12-03T12:44:53.278Z
+:END:
+worktree_switch 增加 allowBusy 参数：确认前观测目标，peerCount>0 且未传 allowBusy 时返回 state=shared 并提示先与用户确认，不写会话文件；传入后正常排队。命令路径在目标被占用时先弹一次 Target worktree is shared 的二次确认，拒绝即不切换。观测不可用只作为确认文本里的说明，不阻断切换（fail-open）。验证：用例覆盖工具拒绝、allowBusy 放行、命令二次确认拒绝。
+** DONE 覆盖注入、静默、不可用与切换确认
+:PROPERTIES:
+:ID: 2f953d8e-693a-4d02-aefd-3dcb84c39fca
+:DEPENDS_ON: f535c7fd-44b8-4b8f-a45e-ed41b79c2bbf, 61eedead-6f88-4a0d-8020-857ea2aa46ba
+:END:
+*** Description
+在 ~test/integrations/pi/pi-adapter.test.ts~ 用 ~OPENSPEC_BIN~ 替身返回构造的 observation，覆盖：peer 存在注入一次、无 peer 静默、~unknown~ 措辞、替换后重新检查、busy 切换被拒、非 busy 切换不受影响。
+*** Acceptance Criteria
+注入用例断言 ~customType~ 与内容要点且只出现一次；静默用例断言没有任何注入；不可用用例断言包含「不是没有其他助手的证明」；切换用例断言 busy 时无 ~switchSession~ 调用。
+*** Evidence
+**** [PASS] 2026-12-03T12:44:59.450Z test/integrations/pi/pi-adapter.test.ts 新增 6 条用例：有 peer 注入一次且第二次为空、无 peer 静默、...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 12beb24cfe392bba0490748d51c055f92f7c296cfe974810200d92ffab87d2a3
+:RECORDED_AT: 2026-12-03T12:44:59.450Z
+:END:
+test/integrations/pi/pi-adapter.test.ts 新增 6 条用例：有 peer 注入一次且第二次为空、无 peer 静默、观测不可用提示且不切换、工具在 shared 目标上拒绝、allowBusy 显式放行后正常排队、命令路径在 shared 目标上先弹 Target worktree is shared 并因拒绝而不切换。用例通过同时命中 agents 的假 CLI 与委托真实 CLI 的脚本隔离两类调用。
+** DONE 重新生成受管扩展副本并核对
+:PROPERTIES:
+:ID: 1490c238-565a-4d98-af68-929104938ec0
+:DEPENDS_ON: 61eedead-6f88-4a0d-8020-857ea2aa46ba
+:END:
+*** Description
+用 ~renderPiExtensionSource()~ 重新生成仓库内 ~.pi/extensions/openspec.ts~，确认仅该文件变化、含新的注入与切换逻辑、受管头仍为首行。
+*** Acceptance Criteria
+生成物含 ~openspec-agent-sharing~ 与 ~allowBusy~；~openspec update --dry-run --json~ 对该文件计划变更为 0 条；工作区仅该文件内容变化。
+*** Evidence
+**** [PASS] 2026-12-03T12:45:05.806Z 用 dist 的 renderPiExtensionSource() 重新生成 .pi/extensions/openspec.ts：工作区仅该文件变化，...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 142704bf777c79382791e0491ab70197e6b737bc93b79a188bc4c1304413a35d
+:RECORDED_AT: 2026-12-03T12:45:05.806Z
+:END:
+用 dist 的 renderPiExtensionSource() 重新生成 .pi/extensions/openspec.ts：工作区仅该文件变化，生成物含 openspec-agent-sharing 与 allowBusy，受管头仍为首行；openspec update --dry-run --json 对该文件计划变更 0 条。
+** DONE 在 MCP initialize 与 workspace 门禁中暴露同伴
+:PROPERTIES:
+:ID: 961a710e-a198-43aa-9789-32891ded5225
+:DEPENDS_ON: aad96170-d9d0-49bb-bd02-664cd6ad9702
+:END:
+*** Description
+在 ~src/integrations/mcp/protocol.ts~ 的 ~initialize~ 响应加入 ~instructions~；在 ~src/core/worktree/workspace/workspace.ts~ 让存在同工作树 peer 时把结论放在返回文本首句，并在结构化结果中给出 peer 计数与条目。
+*** Acceptance Criteria
+~initialize~ 响应含非空 ~instructions~ 且原有字段不变；workspace 门禁在 busy 时首句即同伴结论；空目录输出与既有断言一致；MCP 与 Pi 工具用例均通过。
+*** Evidence
+**** [PASS] 2026-12-03T12:37:12.227Z MCP initialize 响应新增 instructions（常量 MCP_INSTRUCTIONS），说明改文件前先查同伴、发现即报告、可见性不等于...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 0abd39f5fffdcbd37676382933a942a7c079fc593e8e3e5552bce0c46b0f906a
+:RECORDED_AT: 2026-12-03T12:37:12.227Z
+:END:
+MCP initialize 响应新增 instructions（常量 MCP_INSTRUCTIONS），说明改文件前先查同伴、发现即报告、可见性不等于无人写、观测不可用不等于空目录，原有 protocolVersion/capabilities/serverInfo 不变。buildPreflight 在存在同工作树 peer 时把同伴结论放在 summary 首句，并在结构化结果新增 sharedWith 计数。验证：test/integrations/mcp/mcp-server.test.ts 断言 instructions 为字符串且含 openspec worktree agents；test/core/worktree/workspace.test.ts 新增用例断言 sharedWith=1、summary 以同伴句开头、安静场景仍以既有句开头。
+* 阶段三：验证与发布
+** DONE 在本仓库真实会话中验证
+:PROPERTIES:
+:ID: 46fa39f0-f9c7-422d-83ed-f3c2b95042ce
+:DEPENDS_ON: 1490c238-565a-4d98-af68-929104938ec0, 388b1897-aaf0-46b7-b61b-d5826e4e3278, 961a710e-a198-43aa-9789-32891ded5225
+:END:
+*** Description
+在本仓库开一个真实 Pi 会话，确认会话开始出现同目录 peer 提示；再在 busy 的 worktree 上尝试切换与交接，确认分别被拒绝。
+*** Acceptance Criteria
+真实会话的首个请求上下文含 ~openspec-agent-sharing~ 消息且内容与实际 agent 一致；busy 目标切换需二次确认或拒绝；交接返回 ~shared_directory_busy~；验证后不残留额外终端。
+*** Evidence
+**** [PASS] 2026-12-03T12:45:11.191Z 真实 Pi 1.6.0 RPC 会话（--no-extensions -e 生成本目录受管扩展）在主检出验证：CLI 不可用时注入 'Visible-as...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 6cf57c2e3f3e6e97ac3154c8cb2f0c78f651aa27745f1ef6f5e85a0b0be472ae
+:RECORDED_AT: 2026-12-03T12:45:11.191Z
+:END:
+真实 Pi 1.6.0 RPC 会话（--no-extensions -e 生成本目录受管扩展）在主检出验证：CLI 不可用时注入 'Visible-assistant observation is unavailable ... not proof the directory is free.' 且会话照常运行；指向本地构建的 CLI 时注入 'Another 2 visible assistant(s) share this worktree: pi@Herdr、codex@Herdr (working).'，与当时 hc ls 中的 pi/codex 终端一致。两条路径均为 fail-open，未产生额外终端，验证后未留下会话文件（--no-session）。
+** DONE 添加 changeset 发布说明
+:PROPERTIES:
+:ID: 74b05d34-7f13-4686-b505-abad6ad0c495
+:DEPENDS_ON: 46fa39f0-f9c7-422d-83ed-f3c2b95042ce
+:END:
+*** Description
+新增 ~.changeset/agent-sharing-awareness.md~，标注 minor，说明会话开始会注入不可见的同目录提示、~--allow-busy~ 与两个新错误码、以及空目录行为不变。
+*** Acceptance Criteria
+changeset 被 ~pnpm exec changeset status~ 识别；说明包含回退方式。
+*** Evidence
+**** [PASS] 2026-12-03T12:45:17.908Z 新增 .changeset/agent-sharing-awareness.md，标注 minor，说明 worktree agents 命令、Pi 会话...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 18808e0b63e022a0b7a96dd49046878042b99b15a10fcef9650851ce5c7d54d7
+:RECORDED_AT: 2026-12-03T12:45:17.908Z
+:END:
+新增 .changeset/agent-sharing-awareness.md，标注 minor，说明 worktree agents 命令、Pi 会话开始注入、MCP initialize/openspec_workspace 的同伴暴露、--handoff 的 shared_directory_busy 与 agent_observation_unavailable、--allow-busy，以及 combined 观测丢 entries 的修复。

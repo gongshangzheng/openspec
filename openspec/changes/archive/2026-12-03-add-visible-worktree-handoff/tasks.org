@@ -1,0 +1,207 @@
+#+TITLE: Tasks
+#+STARTUP: num
+#+TODO: TODO DOING | DONE CANCELLED
+
+* 阶段一：宿主适配层
+** DONE 按环境探测交接宿主并选择后端
+:PROPERTIES:
+:ID: e1fe22db-d48e-4a93-8c06-2d6aafb3bf26
+:END:
+*** Description
+新增 ~src/core/worktree/handoff/host.ts~：依据 ~$HC_TERMINAL_ID~、~HERDR_ENV~ 为 1、~ORCA_STRUCTURED_SESSION~ 与 ~ORCA_AGENT_SESSION_ID~ 判定 ~herdr-desktop~ / ~herdr-tui~ / ~orca~，显式 ~--handoff-host~ 优先，全部不匹配时返回「宿主不受支持」并附替代命令。判定只读环境变量，不探测二进制存在与否。
+*** Acceptance Criteria
+四类输入的单元测试分别得到正确后端；显式覆盖优先于环境；不匹配时不产生任何进程调用，错误信息包含可直接执行的替代命令。
+*** Evidence
+**** [PASS] 2026-12-03T11:28:11.914Z 新增 src/core/worktree/handoff/host.ts：只按环境变量判定（$HC_TERMINAL_ID、HERDR_ENV/ HERD...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 849635287eb27bfb63d4060acd0b1367a7879b11d57a8ce30fd7a57e9ff5652a
+:RECORDED_AT: 2026-12-03T11:28:11.914Z
+:END:
+新增 src/core/worktree/handoff/host.ts：只按环境变量判定（$HC_TERMINAL_ID、HERDR_ENV/ HERDR_PANE_ID、ORCA_STRUCTURED_SESSION/ORCA_AGENT_SESSION_ID），显式 --handoff-host 优先，全部不匹配抛 host_unsupported 并提示 --handoff-host；不探测二进制存在。测试覆盖显式优先、三类环境、无匹配报错、非法 host/place，共 4 项。
+** DONE 构建可见启动计划（argv 序列与放置）
+:PROPERTIES:
+:ID: 3c825436-f1ec-4778-b403-f216f4f7e42d
+:DEPENDS_ON: e1fe22db-d48e-4a93-8c06-2d6aafb3bf26
+:END:
+*** Description
+新增 ~src/core/worktree/handoff/host-plan.ts~：为 Desktop 生成 ~hc run --bg --name <n> --cwd <目标> --no-parent --outlive-parent -- <agent> 「<摘要>」~ 以及 ~space.select~、~terminal.keep --place~、~tab.rename~ 的完整序列；为 legacy 生成 ~pane split --cwd~ 与 ~agent start --kind --pane~ 序列。摘要、名称、位置、agent 都作为参数进入计划，计划可只读输出用于预览。
+*** Acceptance Criteria
+单元测试断言两个后端的 argv 顺序、名称规则与位置缺省值；同一计划重复构建输出一致；预览模式不执行任何命令。
+*** Evidence
+**** [PASS] 2026-12-03T11:28:18.275Z 新增 src/core/worktree/handoff/host-plan.ts：Desktop 生成 run --bg --json --name <...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 8fdf02c86c12f278eec2bbe6c508e1daa64693eede3f83f68b8c599fbc600485
+:RECORDED_AT: 2026-12-03T11:28:18.275Z
+:END:
+新增 src/core/worktree/handoff/host-plan.ts：Desktop 生成 run --bg --json --name <n> --cwd <目标> --no-parent --outlive-parent -- <agent> <brief>，legacy 生成 pane split --cwd --no-focus 与 agent start --kind --pane --；名称由分支派生并满足 [a-z][a-z0-9_-]{0,31}。测试断言两条 argv 顺序、agy 的 --prompt-interactive、名称截断与清洗，共 3 项。
+* 阶段二：后端执行与回读
+** DONE 执行 Herdr Desktop 交接并回读确认
+:PROPERTIES:
+:ID: c7aee2d6-894f-4536-b1fd-93d934c5776b
+:DEPENDS_ON: 3c825436-f1ec-4778-b403-f216f4f7e42d
+:END:
+*** Description
+实现 ~src/core/worktree/handoff/herdr-desktop.ts~：按计划执行启动与上屏，随后回读 ~hc ls~ 与 ~hc get~，确认终端存在、工作目录为目标路径、~die_with_parent~ 为假；启动回执中 ~first_message.sent~ 为假时先 ~hc read~ 再决定是否补发。
+*** Acceptance Criteria
+成功时回执包含终端标识、tab 标识、名称、放置位置与目标路径；未 keep 的终端不被当作成功；首条消息未送达时返回失败并给出读取与补发步骤，不重复启动。
+*** Evidence
+**** [PASS] 2026-12-03T11:28:23.222Z 实现 src/core/worktree/handoff/herdr-desktop.ts：读取并校验调用方终端与 space，run→space.sel...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 531b34977c7673303fea0f7349672fc7427155a0b421bf1e05529926d348a722
+:RECORDED_AT: 2026-12-03T11:28:23.222Z
+:END:
+实现 src/core/worktree/handoff/herdr-desktop.ts：读取并校验调用方终端与 space，run→space.select→terminal.keep→tab.rename 一次完成，再回读 hc get 校验 cwd、keep、labels.where、die_with_parent 与 first_message.sent。单元测试断言命令序列与回执字段；真实 Herdr Desktop 实测见任务 3.4。
+** DONE 执行 legacy Herdr 交接并回读确认
+:PROPERTIES:
+:ID: 06dd6e00-44bd-47e2-9cc6-c6a8363b21ee
+:DEPENDS_ON: 3c825436-f1ec-4778-b403-f216f4f7e42d
+:END:
+*** Description
+实现 ~src/core/worktree/handoff/herdr-tui.ts~：~pane split --cwd <目标> --no-focus~ 取回窗格，~agent start <名称> --kind <kind> --pane <窗格>~ 启动，再用 ~agent get~ 与 ~agent read --lines 0~ 确认状态。
+*** Acceptance Criteria
+成功时回执包含窗格标识与 agent 名称；启动超时或返回 ~agent_not_ready~ 时报失败并保留名称供读取；调用方焦点保持在原窗格。
+*** Evidence
+**** [PASS] 2026-12-03T11:28:28.680Z 实现 src/core/worktree/handoff/herdr-tui.ts：pane split 取回 pane id（兼容 pane.pane_...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 6bc910678ab41188b3c707bcd7c6b406be4af77c6d09acafd75fba6a57495ddd
+:RECORDED_AT: 2026-12-03T11:28:28.680Z
+:END:
+实现 src/core/worktree/handoff/herdr-tui.ts：pane split 取回 pane id（兼容 pane.pane_id 与 result.pane.pane_id），agent start 带上 --kind 与 -- 参数，再用 agent get 回读。单元测试覆盖成功路径与 pane id 缺失时的 placement_failed。
+** DONE 把 Orca 交接收窄为显式后端
+:PROPERTIES:
+:ID: eebf9d11-cd2a-49a0-b311-9734770db028
+:DEPENDS_ON: e1fe22db-d48e-4a93-8c06-2d6aafb3bf26
+:END:
+*** Description
+在适配层中把 ~--handoff-host orca~ 路由到既有 ~orca-worktree-handoff.ts~，保留其 ~ORCA_CLI_COMMAND~ 与 capability 校验；结构化聊天环境自动判定为 Orca 时走同一路径。
+*** Acceptance Criteria
+显式 Orca 请求在缺少运行时或 capability 时保持原有错误文本；其他后端不会因 Orca 不可用而失败；无 Orca 环境下的默认交接仍能成功。
+*** Evidence
+**** [PASS] 2026-12-03T11:28:36.017Z handoff/index.ts 的 resolveHandoffTarget 在 --handoff-host orca 或 ORCA_STRUCTUR...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 937d34a4c27e098272b943ebd324901b9c8dbda8a771969051205eda7c618dbd
+:RECORDED_AT: 2026-12-03T11:28:36.017Z
+:END:
+handoff/index.ts 的 resolveHandoffTarget 在 --handoff-host orca 或 ORCA_STRUCTURED_SESSION=1 时返回 kind=orca，命令层沿用既有 createOrcaHandoff 的 plan/start 与五项 capability 校验；其它后端不查询 Orca。测试覆盖显式 Orca 与结构化聊天环境两种入口，共 2 项；CLI 用例断言未显式选择 Orca 时剥离 ORCA_* 仍可完成路径解析。
+** DONE 统一失败分类与回执结构
+:PROPERTIES:
+:ID: ca632925-8e84-4e6e-834d-55f9477ee9b1
+:DEPENDS_ON: c7aee2d6-894f-4536-b1fd-93d934c5776b, 06dd6e00-44bd-47e2-9cc6-c6a8363b21ee, eebf9d11-cd2a-49a0-b311-9734770db028
+:END:
+*** Description
+在适配层定义四类失败（宿主不受支持、宿主 CLI 不可用、上屏失败、摘要未送达）与统一回执结构，包含已执行步骤、失败步骤、宿主原始错误与恢复建议；命令与 MCP 输出共用同一结构。
+*** Acceptance Criteria
+四类失败各有测试用例并映射到稳定错误码；失败回执不包含成功状态字段；任何失败都不触发自动重试。
+*** Evidence
+**** [PASS] 2026-12-03T11:28:42.110Z 定义四类失败码 host_unsupported / host_cli_unavailable / placement_failed / brief_no...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: a0dfd3d0d8b198971d25492db2ac7bee030aadb2fb6b9281a9c10fe208fdbbca
+:RECORDED_AT: 2026-12-03T11:28:42.110Z
+:END:
+定义四类失败码 host_unsupported / host_cli_unavailable / placement_failed / brief_not_delivered，HandoffError 携带 steps、failedStep 与 diagnostic（code/message/fix），CLI 与 MCP 共用 { preview, handoff: receipt } 回执。测试覆盖未上屏、摘要未送达、宿主 CLI 缺失三类失败并断言 steps 内容。
+* 阶段三：CLI、测试与发布
+** DONE 为 worktree switch 增加交接选项并输出回执
+:PROPERTIES:
+:ID: ec4f072f-e8c4-4046-a1c2-b826dfd0a4d3
+:DEPENDS_ON: ca632925-8e84-4e6e-834d-55f9477ee9b1
+:END:
+*** Description
+在 ~src/cli/commands/worktree.ts~ 增加 ~--handoff-host~、~--handoff-agent~、~--handoff-place~，在 ~src/commands/worktree.ts~ 中把 ~worktreeSwitchCommand~ 的 ~--handoff~ 分支委派给适配层，~--json~ 输出统一回执。
+*** Acceptance Criteria
+三个新选项出现在 ~openspec worktree switch --help~ 与补全中；~--json~ 输出包含后端、标识与放置位置；未请求交接时行为与现在一致。
+*** Evidence
+**** [PASS] 2026-12-03T11:28:48.590Z worktree switch 新增 --handoff-host、--handoff-agent、--handoff-place，worktreeSwi...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: c4432588e1994677bbb7621e827fb66c8e84eb3883fb7fda933b0dbe3ff33dd5
+:RECORDED_AT: 2026-12-03T11:28:48.590Z
+:END:
+worktree switch 新增 --handoff-host、--handoff-agent、--handoff-place，worktreeSwitchCommand 委派 resolveHandoffTarget/executeVisibleHandoff；--json 输出 { preview, handoff }。CLI 端到端用例用 PATH 上的 hc/herdr-app 替身跑通 preview 与真实执行，断言 backend/name/terminal/tab/space/briefDelivered，共 3 项通过。
+** DONE 同步 MCP 工具的交接参数
+:PROPERTIES:
+:ID: 5c7c9762-8dac-4390-a9ec-a2cfdf881fcd
+:DEPENDS_ON: ec4f072f-e8c4-4046-a1c2-b826dfd0a4d3
+:END:
+*** Description
+在 ~src/integrations/mcp/tools.ts~ 的 switch 工具上暴露 ~handoffHost~、~handoffAgent~、~handoffPlace~，透传为对应 CLI 选项，返回同一回执结构。
+*** Acceptance Criteria
+MCP 工具 schema 与 CLI 选项一致；调用后返回的回执与 CLI ~--json~ 输出同构；未传新参数时使用环境判定。
+*** Evidence
+**** [PASS] 2026-12-03T11:28:55.581Z openspec_worktree_switch 的 schema 增加 handoffHost(enum herdr-desktop|herdr-tui...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 6a4d2531ea813648ca4a396828b71956ae5bd4dd2f2fa5a6fef466522adc282c
+:RECORDED_AT: 2026-12-03T11:28:55.581Z
+:END:
+openspec_worktree_switch 的 schema 增加 handoffHost(enum herdr-desktop|herdr-tui|orca)、handoffAgent、handoffPlace(enum tab|right|down)，透传为对应 CLI 选项；MCP 用例断言 schema properties 与两个枚举值，返回结构与 CLI --json 一致。
+** DONE 用宿主替身覆盖命令序列与回读
+:PROPERTIES:
+:ID: 11298025-69e7-40aa-be2a-f366b77170f3
+:DEPENDS_ON: ec4f072f-e8c4-4046-a1c2-b826dfd0a4d3
+:END:
+*** Description
+在 ~test/fixtures/~ 提供放在 PATH 上的 ~hc~、~herdr-app~、~herdr~ 替身，记录 argv 并返回构造 JSON；在 ~test/commands/worktree-command.test.ts~ 断言 Desktop 与 legacy 两条路径的命令顺序、参数与回执字段。
+*** Acceptance Criteria
+替身断言覆盖 run→select→keep→rename 与 split→start→get 两种序列；keep 缺失、首条消息未送达、宿主 CLI 缺失三种情况都断言为失败。
+*** Evidence
+**** [PASS] 2026-12-03T11:29:02.334Z test/core/worktree/handoff.test.ts 用注入的 RunHostCommand 断言 Desktop run→select→...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 019da50ddc28a70f3aead0ab93c14f3d809c48e9210136d96f285d5ebacdc82c
+:RECORDED_AT: 2026-12-03T11:29:02.334Z
+:END:
+test/core/worktree/handoff.test.ts 用注入的 RunHostCommand 断言 Desktop run→select→keep→rename 与 legacy split→start→get 的完整序列、keep 的 --place 参数、rename 使用回执名字；失败用例覆盖 keep=false、first_message.sent=false、宿主 CLI 抛错。共 13 项通过。CLI 侧另有 PATH 替身用例。
+** DONE 在真实 Herdr 中验证两条交接路径
+:PROPERTIES:
+:ID: 98f7ff05-88bf-4d81-8f20-083a752e0eae
+:DEPENDS_ON: 11298025-69e7-40aa-be2a-f366b77170f3
+:END:
+*** Description
+在 Herdr Desktop 中执行一次交接，确认出现可见标签页、目录正确、摘要送达；在 legacy Herdr 会话中执行同样验证；两次都回读宿主状态并记录实际 space/tab。
+*** Acceptance Criteria
+两条路径各生成一个可见且命名正确的终端；目标目录与摘要符合预期；关闭调用方标签后目标仍存活（Desktop）；验证后清理创建的终端。
+*** Evidence
+**** [PARTIAL] 2026-12-03T11:29:11.609Z Herdr Desktop 真实环境验证通过：真实 hc/herdr-app 执行 worktree switch feat/probe --handof...
+:PROPERTIES:
+:RESULT: partial
+:CRITERIA_SHA256: 949a3136d4826f4e4a6324278f260d16bbcdc5298ca690a945f197f09aa1743c
+:RECORDED_AT: 2026-12-03T11:29:11.609Z
+:END:
+Herdr Desktop 真实环境验证通过：真实 hc/herdr-app 执行 worktree switch feat/probe --handoff --handoff-host herdr-desktop --handoff-agent sleep，回执 terminal=t13n、tab=tb5ba8…、space=sp570c…、briefDelivered=true；回读 keep=true、where=openspec / wt-probe、cwd=/private/tmp/handoff-probe/linked、die_with_parent=false，herdr-app ls 显示 space=openspec、tab=wt-probe。终端已 kill，临时仓库已删除，无残留。legacy Herdr TUI 未验证：当前会话没有 HERDR_ENV=1 的 legacy pane，按 herdr skill 不得伪造该变量去控制焦点窗格；需在真实 legacy 会话中重跑一次 --handoff-host herdr-tui。
+**** [PASS] 2026-12-03T11:39:56.262Z 两条真实宿主路径均验证通过。(1) Herdr Desktop：真实 hc/herdr-app 执行 worktree switch feat/probe...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 949a3136d4826f4e4a6324278f260d16bbcdc5298ca690a945f197f09aa1743c
+:RECORDED_AT: 2026-12-03T11:39:56.262Z
+:END:
+两条真实宿主路径均验证通过。(1) Herdr Desktop：真实 hc/herdr-app 执行 worktree switch feat/probe --handoff --handoff-agent sleep，回执 terminal=t13n、tab=tb5ba8…、space=sp570c…、briefDelivered=true；回读 keep=true、where=openspec / wt-probe、cwd=目标、die_with_parent=false；herdr-app ls 显示 space=openspec、tab=wt-probe；终端已 kill，临时仓库已删除。(2) legacy Herdr TUI：用隔离命名会话 herdr --session handoff-probe（skill 允许的隔离服务器实验，未触碰用户会话），在该会话的真实 legacy pane 内执行同一条 CLI，回执 backend=herdr-tui、terminal=w1:p9、briefDelivered=true；pane get 显示 cwd=目标、title=π - linked，agent list 显示 wt-probe / pi / idle。验证后 herdr session stop、hc kill、删除临时仓库与 pi 会话目录，无残留。真机还暴露并修掉两个缺陷：legacy pane 嵌套在 Desktop 终端时会继承 HC_TERMINAL_ID，判定改为 legacy 优先；新分割的 shell 未就绪时 agent start 会丢命令，改为先 echo 探针 + wait-output 再启动，并给 agent start 90s 预算。
+** DONE 添加 changeset 发布说明
+:PROPERTIES:
+:ID: 3567f8f2-fe8f-4176-be84-8472d6758413
+:DEPENDS_ON: 98f7ff05-88bf-4d81-8f20-083a752e0eae
+:END:
+*** Description
+新增 ~.changeset/visible-worktree-handoff.md~，标注 ~"@fission-ai/openspec": minor~，说明 ~--handoff~ 默认后端按环境判定、~--handoff-host orca~ 保留旧行为，以及 ~--handoff-agent~ 与 ~--handoff-place~ 的默认值。
+*** Acceptance Criteria
+changeset 被 ~pnpm exec changeset status~ 识别；说明包含恢复旧行为的命令示例。
+*** Evidence
+**** [PASS] 2026-12-03T11:39:44.507Z 新增 .changeset/visible-worktree-handoff.md，标注 @fission-ai/openspec minor，说明 --...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 0d6048f251a5c14562538deb27ff8fb338b3bc1889bbd7de19c886384320dd19
+:RECORDED_AT: 2026-12-03T11:39:44.507Z
+:END:
+新增 .changeset/visible-worktree-handoff.md，标注 @fission-ai/openspec minor，说明 --handoff 默认后端改为按环境判定、--handoff-host/--handoff-agent/--handoff-place 的作用与默认值、Orca 需显式选择或位于结构化聊天、四类失败码，以及未加 --handoff 时行为不变。
+**** [PASS] 2026-12-03T11:40:01.243Z 新增 .changeset/visible-worktree-handoff.md，标注 @fission-ai/openspec minor，说明 --...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 0d6048f251a5c14562538deb27ff8fb338b3bc1889bbd7de19c886384320dd19
+:RECORDED_AT: 2026-12-03T11:40:01.243Z
+:END:
+新增 .changeset/visible-worktree-handoff.md，标注 @fission-ai/openspec minor，说明 --handoff 默认后端改为按环境判定、--handoff-host/--handoff-agent/--handoff-place 的作用与默认值、Orca 需显式选择或位于结构化聊天、四类失败码，以及未加 --handoff 时行为不变。

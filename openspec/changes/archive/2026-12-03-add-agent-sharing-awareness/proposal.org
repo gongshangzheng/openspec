@@ -1,0 +1,29 @@
+#+TITLE: Proposal: 让会话一开始就知道目录里还有别的助手
+
+* Why
+同一个工作目录被两个助手同时使用是当前最容易撞车的情形：一个在改文件、另一个在同一批文件上写，git 状态互相污染，谁也不知道对方存在。今天能查到的只有 ~openspec worktree runtime agents~ 这个需要人主动执行的观测动作，它只报告、不拦截，也从不出现在会话上下文里。结果是我在这个仓库里和另一个 ~codex~ 会话共处了半小时，直到手动查进程才发现；~--handoff~ 也会毫不犹豫地往一个已经有 agent 的 worktree 里再起一个写者。
+
+既有观测已经够用：联合观测器按工作树归类 Herdr 与 Orca 的可见 agent，区分 ~same-worktree~ / ~other-worktree~ / ~self~，并明确声明"可见性不等于写作证明"。缺的不是数据，是三个触发点：会话开始、切换会话、起交接 agent。
+
+* What Changes
+- *共同契约先立住*：新增 ~openspec worktree agents --json|--brief~ 作为唯一判定入口（内部复用现有联合观测器），任何宿主都能调用；~--brief~ 输出一行可直接进上下文的文本。
+- *Pi 自动注入*：项目扩展在 ~session_start~ 观测一次，首个 ~before_agent_start~ 注入一条不可见上下文消息（有 peer 或观测不可用才注入）。
+- *Codex / Antigravity 走指令面与工具面*：MCP ~initialize~ 返回 ~instructions~ 写明开工前先查同伴并报告；~openspec_workspace~ 的返回把同目录 peer 提到最前（工具层强制暴露，不依赖模型自觉）。这两个宿主在 main 上没有 session-start 钩子，因此不做"自动注入"，而是"指令 + 首个 OpenSpec 工具调用必现"。
+- *切换与交接加检查*：~worktree_switch~ / ~/worktree switch~ 在确认前观测目标；~--handoff~ 在启动终端前观测，busy 抛 ~shared_directory_busy~，观测不可用抛 ~agent_observation_unavailable~，~--allow-busy~ 才放行并记录 ~peers~。
+
+
+* Capabilities
+** New Capabilities
+# 无新增能力目录。
+
+** Modified Capabilities
+- ~pi-host-adapter~
+- ~worktree-cli-and-host-integration~
+- ~mcp-host-adapter~
+
+* Impact
+- *Pi 宿主扩展模板*：~src/integrations/pi/adapter.ts~ 增加会话开始的观测与一次性上下文注入、切换前的目标观测与二次确认。
+- *CLI*：~src/commands/worktree.ts~ 的 ~worktreeSwitchCommand~ 在 ~--handoff~ 前做同一观测，新增 ~--allow-busy~，错误码 ~agent_observation_unavailable~ / ~shared_directory_busy~。
+- *观测复用*：沿用 ~src/core/worktree/orca/agents.ts~ 的 ~AgentObserver~ 与 ~AgentObservation~，不改观测语义；只在 ~selfAddress~ 缺失时的措辞上避免把本会话算成 peer。
+- *测试*：~test/integrations/pi/pi-adapter.test.ts~（注入内容与静默条件）、~test/cli/worktree-command.test.ts~（拒绝、放行、观测不可用）、~test/core/worktree/handoff.test.ts~ 需要跟随新的拒绝路径。
+- *发布说明*：changeset minor，说明会话开始会注入一条上下文提示，以及 ~--allow-busy~ 的存在。

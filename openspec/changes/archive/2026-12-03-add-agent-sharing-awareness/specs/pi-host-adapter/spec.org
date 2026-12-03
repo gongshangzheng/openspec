@@ -1,0 +1,29 @@
+#+TITLE: pi-host-adapter Specification Delta
+
+* ADDED Requirements
+** Requirement: Report shared-directory peers when a Pi session starts
+生成的 Pi 扩展 SHALL 在会话开始时观测一次当前仓库的可见 agent，并在存在同工作树的其他助手、或观测不可用（=unknown= / =partial=）时，把结论作为一条不可见的自定义消息注入该会话的首次请求上下文；没有其他助手时不注入，观测失败不阻止会话继续。
+
+*** Scenario: Peers in the same worktree are reported once at session start
+- *WHEN* 新的 Pi 会话在 / 某个工作树中启动，联合观测显示同工作树存在其他可见助手
+- *THEN* 扩展在首个 =before_agent_start= 注入一条 =openspec-agent-sharing= 自定义消息，内容包括 peer 数量、来源（Herdr / Orca）与覆盖范围
+- *AND* 该消息不产生额外的模型回合、不在对话流里作为用户消息显示，且同一会话内只注入一次
+
+*** Scenario: A clean worktree injects nothing
+- *WHEN* 观测为 =observed= 或 =partial=，且同工作树没有其他可见助手
+- *THEN* 扩展不注入任何消息，会话上下文与该变更之前一致
+- *AND* =partial= 只在同伴数量大于零或观测完全不可用时才影响注入，避免每次会话都出现覆盖范围提示
+
+*** Scenario: Unavailable observation is reported as unknown, not as safe
+- *WHEN* 观测返回 =unknown= 或 =partial=，例如宿主既没有 Herdr 也没有 Orca 的可见信息
+- *THEN* 注入内容明确说明"观测不可用/部分可用，这不是没有其他助手的证明"
+- *AND* 会话照常开始，扩展不抛出错误、不阻止后续工具调用
+
+*** Scenario: The check follows session replacement
+- *WHEN* 会话被 =/reload=、切换或其他替换方式重建
+- *THEN* 新会话重新观测一次并最多注入一次，旧会话的缓存结果不沿用
+
+*** Scenario: Switching into an occupied worktree asks again
+- *WHEN* =worktree_switch= 的目标工作树存在同工作树的其他可见助手
+- *THEN* 确认文本列出 peer 数量与来源，并要求比普通切换更明确的确认
+- *AND* 用户未给出该确认时不写会话文件、不替换会话
