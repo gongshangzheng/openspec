@@ -1929,10 +1929,7 @@ function applyCancel(
       'task_done'
     );
   }
-  if (
-    target.task.state === 'CANCELLED' ||
-    (target.task.state !== 'ABORTED' && target.task.cancellation !== undefined)
-  ) {
+  if (target.task.state === 'CANCELLED') {
     throw new OrgTaskEditError(
       `Task '${target.task.id}' is already CANCELLED and cannot be cancelled again.`,
       'already_cancelled'
@@ -1946,10 +1943,9 @@ function applyCancel(
     'CANCELLED',
     doc.eol
   );
-  const wasAborted = target.task.state === 'ABORTED';
-  const cancellationSection = wasAborted
-    ? target.sections.find((section) => section.kind === 'cancellation')
-    : undefined;
+  const cancellationSection = target.sections.find(
+    (section) => section.kind === 'cancellation'
+  );
   let nextLines: OrgLine[];
   if (cancellationSection) {
     const trailingBlank = trailingBlankLinesCount(

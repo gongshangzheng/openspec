@@ -1247,4 +1247,277 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
     expect(archivedTasks).not.toMatch(/[^\r]\n/);
     expect(Buffer.compare(await fs.readFile(localTasksPath), localSentinelBytes)).toBe(0);
   }, 60_000);
+
+  it('propagates WAITING and ABORTED through --store, blocks default archive on abort, and releases after cancel', async () => {
+    const storeRoot = path.join(tempRoot, 'abort-store');
+    const nestedCwd = path.join(tempRoot, 'outside', 'packages', 'app');
+    const env = isolatedEnv(path.join(tempRoot, 'abort-home'));
+
+    await fs.mkdir(storeRoot, { recursive: true });
+    await fs.mkdir(nestedCwd, { recursive: true });
+
+    expect(
+      (
+        await runCLI(
+          ['store', 'setup', 'abort-store', '--path', storeRoot, '--no-init-git', '--json'],
+          { cwd: tempRoot, env }
+        )
+      ).exitCode
+    ).toBe(0);
+
+    const changeDir = path.join(storeRoot, 'openspec', 'changes', 'abort-gate');
+    await fs.mkdir(changeDir, { recursive: true });
+    await fs.writeFile(
+      path.join(changeDir, '.openspec.yaml'),
+      'schema: spec-driven-org\nskip_specs: true\n',
+      'utf-8'
+    );
+    await fs.writeFile(
+      path.join(changeDir, 'proposal.org'),
+      '* Why\nCross-platform abort gate verification.\n* What Changes\nNo spec changes.\n',
+      'utf-8'
+    );
+
+    const tasksPath = path.join(changeDir, 'tasks.org');
+    const graphPath = path.join(changeDir, ORG_TASK_GRAPH_FILENAME);
+    await fs.writeFile(
+      tasksPath,
+      '\uFEFF' +
+        [
+          '#+TITLE: Abort Gate Tasks',
+          '#+STARTUP: num',
+          '#+OPENSPEC_TASK_MODEL: leaf-v1',
+          '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
+          '',
+          '* TODO Delivered branch',
+          ':PROPERTIES:',
+          ':ID: p-done',
+          ':END:',
+          '** TODO Ship API',
+          ':PROPERTIES:',
+          ':ID: l-done',
+          ':END:',
+          '*** Acceptance Criteria',
+          '- API ships',
+          '',
+          '* TODO Failed branch',
+          ':PROPERTIES:',
+          ':ID: p-failed',
+          ':END:',
+          '** TODO Ship worker',
+          ':PROPERTIES:',
+          ':ID: l-abort',
+          ':END:',
+          '*** Acceptance Criteria',
+          '- Worker ships',
+          '',
+          '* TODO Downstream',
+          ':PROPERTIES:',
+          ':ID: l-downstream',
+          ':DEPENDS_ON: l-abort',
+          ':END:',
+          '*** Acceptance Criteria',
+          '- Downstream ships',
+          '',
+        ].join('\r\n'),
+      'utf-8'
+    );
+
+    const runTask = (args: string[]) =>
+      runCLI(['task', ...args, '--change', 'abort-gate', '--store', 'abort-store', '--json'], {
+        cwd: nestedCwd,
+        env,
+      });
+    const runArchive = () =>
+      runCLI(['archive', 'abort-gate', '-y', '--store', 'abort-store', '--json'], {
+        cwd: nestedCwd,
+        env,
+      });
+
+    const assertSourceFidelity = async () => {
+      const bytes = await fs.readFile(tasksPath);
+      const text = bytes.toString('utf-8');
+      expect(text.startsWith('\uFEFF')).toBe(true);
+      expect(text).toContain('\r\n');
+      expect(text.replace(/\r\n/g, '')).not.toContain('\n');
+      return { bytes, text };
+    };
+
+    const assertGraph = async (
+      check: (graph: NonNullable<ReturnType<typeof validatePersistedOrgTaskGraph> & { valid: true }>['graph']) => void
+    ) => {
+      const { bytes } = await assertSourceFidelity();
+      const validated = validatePersistedOrgTaskGraph(await fs.readFile(graphPath, 'utf-8'), {
+        sourcePath: 'tasks.org',
+        sourceSha256: computeOrgTaskSourceSha256(bytes),
+      });
+      expect(validated.valid).toBe(true);
+      if (!validated.valid) throw new Error(validated.message);
+      check(validated.graph);
+    };
+
+    // 1. A delivered branch closes normally while the other branch is still open.
+    expect((await runTask(['start', 'id:l-done'])).exitCode).toBe(0);
+    expect((await runTask(['evidence', 'id:l-done', '--result', 'pass', '--body', 'API shipped'])).exitCode).toBe(0);
+    expect((await runTask(['done', 'id:l-done'])).exitCode).toBe(0);
+    await assertGraph((graph) => {
+      expect(graph.nodes.find((node) => node.taskId === 'p-done')).toMatchObject({
+        state: 'DONE',
+        materializedState: 'DONE',
+      });
+    });
+
+    // 2. Abort writes ABORTED and a failure record, materializes the parent WAITING,
+    // and blocks the dependent leaf.
+    expect((await runTask(['start', 'id:l-abort'])).exitCode).toBe(0);
+    const aborted = await runTask(['abort', 'id:l-abort', '--reason', 'Upstream service removed']);
+    expect(aborted.exitCode, aborted.stdout + aborted.stderr).toBe(0);
+    expect(JSON.parse(aborted.stdout)).toMatchObject({
+      applied: true,
+      details: { taskId: 'l-abort', state: 'ABORTED', reason: 'Upstream service removed' },
+    });
+
+    const afterAbort = await assertSourceFidelity();
+    expect(afterAbort.text).toContain('* WAITING Failed branch');
+    expect(afterAbort.text).toContain('** ABORTED Ship worker');
+    expect(afterAbort.text).toContain('*** Cancellation');
+    expect(afterAbort.text).toContain('Upstream service removed');
+
+    await assertGraph((graph) => {
+      expect(graph.nodes.find((node) => node.taskId === 'l-abort')).toMatchObject({
+        state: 'ABORTED',
+        materializedState: 'ABORTED',
+      });
+      expect(graph.nodes.find((node) => node.taskId === 'p-failed')).toMatchObject({
+        state: 'WAITING',
+        materializedState: 'WAITING',
+      });
+      expect(graph.nodes.find((node) => node.taskId === 'l-downstream')?.entry).toMatchObject({
+        ready: false,
+      });
+      expect(graph.nodes.find((node) => node.taskId === 'l-downstream')?.entry.blockedBy).toContainEqual(
+        expect.objectContaining({ dependencyId: 'l-abort', reason: 'aborted' })
+      );
+    });
+
+    const abortedGraphJson = await runCLI(
+      ['task', 'graph', '--change', 'abort-gate', '--store', 'abort-store', '--json'],
+      { cwd: nestedCwd, env }
+    );
+    expect(abortedGraphJson.exitCode, abortedGraphJson.stdout + abortedGraphJson.stderr).toBe(0);
+    const abortedProjection = JSON.parse(abortedGraphJson.stdout).graph;
+    expect(
+      abortedProjection.nodes.find((node: { id: string }) => node.id === 'p-failed')
+    ).toMatchObject({ materializedState: 'WAITING', staleStates: false });
+    expect(
+      abortedProjection.nodes.find((node: { id: string }) => node.id === 'l-abort')
+    ).toMatchObject({ materializedState: 'ABORTED', staleStates: false });
+
+    const abortedGraphText = await runCLI(
+      ['task', 'graph', '--change', 'abort-gate', '--store', 'abort-store'],
+      { cwd: nestedCwd, env }
+    );
+    expect(abortedGraphText.exitCode, abortedGraphText.stdout + abortedGraphText.stderr).toBe(0);
+    expect(abortedGraphText.stdout).toContain('WAITING');
+    expect(abortedGraphText.stdout).toContain('ABORTED');
+
+    // 3. task ready and default archive agree that the aborted subtree blocks.
+    const blockedReady = await runTask(['ready']);
+    expect(blockedReady.exitCode).toBe(1);
+    const blockedReadyJson = JSON.parse(blockedReady.stdout);
+    expect(blockedReadyJson).toMatchObject({
+      ready: false,
+      total: 3,
+      abortedCount: 1,
+      cancelledCount: 0,
+      closedCount: 1,
+    });
+    expect(blockedReadyJson.issues).toContainEqual(
+      expect.objectContaining({ code: 'incomplete_task', taskId: 'l-abort' })
+    );
+
+    const blockedArchive = await runArchive();
+    expect(blockedArchive.exitCode).toBe(1);
+    expect(JSON.parse(blockedArchive.stdout).status[0].code).toBe('archive_org_tasks_not_ready');
+    await expect(fs.stat(changeDir)).resolves.toBeTruthy();
+
+    // 4. Reopen retries the leaf, then cancel closes it; the parent leaves WAITING and
+    // the dependent leaf becomes ready.
+    const reopened = await runTask([
+      'reopen',
+      'id:l-abort',
+      '--continue',
+      '--reason',
+      'Retry after upstream fix',
+    ]);
+    expect(reopened.exitCode, reopened.stdout + reopened.stderr).toBe(0);
+    await assertGraph((graph) => {
+      expect(graph.nodes.find((node) => node.taskId === 'l-abort')?.state).toBe('DOING');
+      expect(graph.nodes.find((node) => node.taskId === 'p-failed')?.materializedState).toBe('DOING');
+      expect(graph.nodes.find((node) => node.taskId === 'l-downstream')?.entry.ready).toBe(false);
+    });
+
+    const cancelled = await runTask([
+      'cancel',
+      'id:l-abort',
+      '--reason',
+      'Dropped after failure',
+    ]);
+    expect(cancelled.exitCode, cancelled.stdout + cancelled.stderr).toBe(0);
+    const afterCancel = await assertSourceFidelity();
+    expect(afterCancel.text).toContain('* DONE Failed branch');
+    expect(afterCancel.text).toContain('** CANCELLED Ship worker');
+    expect(afterCancel.text).toContain('Recorded at:');
+    expect(afterCancel.text).toContain('Cancelled at');
+    expect(afterCancel.text).toContain('Upstream service removed');
+    expect(afterCancel.text).toContain('Dropped after failure');
+
+    await assertGraph((graph) => {
+      expect(graph.nodes.find((node) => node.taskId === 'l-abort')).toMatchObject({
+        state: 'CANCELLED',
+        materializedState: 'CANCELLED',
+      });
+      expect(graph.nodes.find((node) => node.taskId === 'p-failed')).toMatchObject({
+        state: 'DONE',
+        materializedState: 'DONE',
+      });
+      expect(graph.nodes.find((node) => node.taskId === 'l-downstream')?.entry.ready).toBe(true);
+    });
+
+    // 5. Cancelling instead of aborting releases the subtree; finish the dependent leaf.
+    expect((await runTask(['start', 'id:l-downstream'])).exitCode).toBe(0);
+    expect(
+      (await runTask(['evidence', 'id:l-downstream', '--result', 'pass', '--body', 'Downstream verified']))
+        .exitCode
+    ).toBe(0);
+    expect((await runTask(['done', 'id:l-downstream'])).exitCode).toBe(0);
+
+    const finalReady = await runTask(['ready']);
+    expect(finalReady.exitCode, finalReady.stdout + finalReady.stderr).toBe(0);
+    expect(JSON.parse(finalReady.stdout)).toMatchObject({
+      ready: true,
+      total: 3,
+      doneCount: 2,
+      verifiedDoneCount: 2,
+      cancelledCount: 1,
+      abortedCount: 0,
+      closedCount: 3,
+    });
+
+    // 6. Default archive now succeeds, preserving CRLF/BOM in the archived task file.
+    const archived = await runArchive();
+    expect(archived.exitCode, archived.stdout + archived.stderr).toBe(0);
+    const archiveEntries = await fs.readdir(path.join(storeRoot, 'openspec', 'changes', 'archive'));
+    const archivedName = archiveEntries.find((name) => name.endsWith('-abort-gate'));
+    expect(archivedName).toBeDefined();
+    const archivedTasks = await fs.readFile(
+      path.join(storeRoot, 'openspec', 'changes', 'archive', archivedName!, 'tasks.org'),
+      'utf-8'
+    );
+    expect(archivedTasks.startsWith('\uFEFF')).toBe(true);
+    expect(archivedTasks).toContain('** CANCELLED Ship worker');
+    expect(archivedTasks).toContain('Cancelled at');
+    expect(archivedTasks).not.toMatch(/[^\r]\n/);
+    await expect(fs.stat(changeDir)).rejects.toMatchObject({ code: 'ENOENT' });
+  }, 60_000);
 });

@@ -869,6 +869,22 @@ describe('org-task-evidence (leaf-v1 reopen)', () => {
     expect(afterContinueText).toContain('Aborted at: ');
     expect(afterContinueText.match(/\*\*\* Cancellation/g)).toHaveLength(2);
     expect((await run(['start', 'id:down-retry'])).exitCode).toBe(1);
+
+    // A reopened leaf still carries its historical Cancellation section; cancelling it
+    // again must append to that section instead of failing as already cancelled.
+    const cancelledAfterReopen = await run(['cancel', 'id:retry-1', '--reason', 'Abandon after retry']);
+    expect(cancelledAfterReopen.exitCode, cancelledAfterReopen.stderr + cancelledAfterReopen.stdout).toBe(0);
+    expect(JSON.parse(cancelledAfterReopen.stdout).details).toMatchObject({
+      taskId: 'retry-1',
+      state: 'CANCELLED',
+    });
+    const afterReopenCancelText = await fs.readFile(tasksFile, 'utf-8');
+    expect(afterReopenCancelText).toContain('** CANCELLED Retry Leaf\n');
+    expect(afterReopenCancelText).toContain('* DONE Parent Scope\n');
+    expect(afterReopenCancelText.match(/\*\*\* Cancellation/g)).toHaveLength(2);
+    expect(afterReopenCancelText).toContain('Retry also failed');
+    expect(afterReopenCancelText).toContain('Abandon after retry');
+    expect((await run(['start', 'id:down-retry'])).exitCode).toBe(0);
   }, 35_000);
 });
 
