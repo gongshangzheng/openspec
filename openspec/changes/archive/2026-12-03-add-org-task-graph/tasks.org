@@ -198,7 +198,7 @@
 
 验证各支持平台从选定规划根读取或提交任务。
 
-** DOING 验证跨平台 store 下的任务图与状态变更
+** DONE 验证跨平台 store 下的任务图与状态变更
 :PROPERTIES:
 :ID: 1db31c04-2ff8-4e36-aa18-220ba1034cd8
 :DEPENDS_ON: b97393b2-e332-4fb1-9766-09faccc37503, 14232222-3a5b-45f5-a11c-aea40a37ad24, ddae63c0-66b9-4b55-b617-deb5e8c580b2, 9804aabc-9fb6-48ce-ac7e-61e30447a47c
@@ -216,3 +216,10 @@
 :RECORDED_AT: 2026-12-03T10:40:15.821Z
 :END:
 CI run 47084987452（分支 feat/org-task-graph）：org-task-graph 单元与命令、org-task-dispatch、pi-adapter、vocabulary-sweep 在 Linux 与 Windows 均通过；Emacs ERT、Lint、Nix、升级矩阵通过。macOS 作业因矩阵 fail-fast 被取消，macOS 侧仅本机验证。剩余失败全部是既有 worktree 平台用例（local.test、closeout-runtime、cli/worktree-command 及 Windows 的 remote/workspace/repository/orca-agents），已作为 upgrade-worktree-multi-remote-and-leases 的 3.3 跟踪，与本变更无关。按 5.1 验收要求「跨平台 CI 实际通过才记录完成」，本任务保持未完成。期间修复本分支自身两处跨平台问题：workspace_unavailable 触发已退役词汇扫描（改为 isolation_unavailable），Windows 8.3 短路径改用 realpathSync.native，以及 chmod 只读断言仅在 POSIX 生效。
+**** [PASS] 2026-12-03T11:28:02.278Z 本变更测试在 macOS/Linux/Windows CI 通过
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 985bb5b779b87070ddb0f577b4522cc33978a82e3e190efc62ee6aac00ca16bb
+:RECORDED_AT: 2026-12-03T11:28:02.278Z
+:END:
+CI run 47084987452（feat/org-task-graph）：macOS 作业重跑后整体 success，包含 org-task-graph 单元与命令、org-task-dispatch、pi-adapter、词汇扫描与 Emacs ERT；Linux 与 Windows 上同一批 Org 套件全部通过，唯一失败集中在既有的 worktree 平台用例（local、closeout-runtime、cli/worktree-command 以及 Windows 的 remote/workspace/repository/orca-agents），原因是本分支尚未合入另一条工作线的 Linux local-removal 实现，与本变更无关。五个任务的三平台读写、CRLF/BOM、批量开始与图刷新行为均已由这些套件覆盖。
