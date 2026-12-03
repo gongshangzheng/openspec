@@ -76,6 +76,13 @@
 *** Acceptance Criteria
 ~test/core/worktree/repository.test.ts~ 与 ~test/core/worktree/closeout-runtime.test.ts~ 使用真实 Git 仓库验证普通 merge、GitHub squash merge、rebase merge 与未合并分支的识别结果，以及无网络操作下的 ~origin/*~ 提示输出。
 
+** TODO 让 worktree 平台能力用例与 Windows 路径断言一致
+:PROPERTIES:
+:ID: 10345dea-3bcb-415a-92fe-7d97f305b7a7
+:END:
+按现有平台能力声明修正测试期望：未支持 local-removal 的 Linux 与 Windows 用例显式跳过或断言明确拒绝；Windows 上以规范化真实路径比较，避免 8.3 短路径与分隔符导致的误判。覆盖 ~test/core/worktree/local.test.ts~、~closeout-runtime.test.ts~、~remote.test.ts~、~workspace.test.ts~、~repository.test.ts~、~orca-agents.test.ts~ 与 ~test/cli/worktree-command.test.ts~。
+*** Acceptance Criteria
+三个平台的 ~pnpm test~ 中这些文件全绿：macOS 继续验证本地移除，Linux 与 Windows 在能力未开放时按支持矩阵跳过或断言拒绝；Windows 不再因短路径或绝对路径比较失败；不改变 ~platform-capability~ 的产品行为。
 * TODO 阶段四：多根目录服务器登记与多远端 Worktree 配对
 :PROPERTIES:
 :ID: e2c55cb6-be3d-4c94-976a-9ef47fd745eb
