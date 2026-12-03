@@ -1,0 +1,36 @@
+#+TITLE: Proposal: 在 Pi 宿主扩展内完成真实的工作区会话切换
+
+* Why
+Pi 自身支持把当前会话完整迁移到另一个工作目录：扩展可以调用 ~SessionManager~ 为目标的 worktree 派生会话，再通过 ~ctx.switchSession~ 替换当前会话，对话历史、模型与上下文随之进入新的工作目录。旧的自建扩展 ~worktree-location~ 就是这么做的。
+
+当前 OpenSpec 生成的 =.pi/extensions/openspec.ts= 把全部能力都实现为对 ~openspec= CLI 的子进程调用，而会话切换是 Pi 进程内的 API，子进程无法触达。结果 ~worktree_switch= 只能退化为二选一：打印目标路径让用户自己 ~cd=，或者启动一个 Orca 交接聊天。这带来三个具体问题：
+
+- 用户在 Pi 里执行切换后并没有真正离开当前工作区，需要退出、换目录、再开会话，中间状态与上下文都要自己搬运。
+- 想获得"在目标工作区继续同一段对话"的体验，就必须额外安装并运行 Orca，把一项 Pi 原生能力变成外部依赖。
+- 文档与工具描述把 Orca 交接写成主路径，新用户会误以为 Pi 无法自行切换，而且两种行为共用同一个工具名，实际语义无法从参数上分辨。
+
+因此需要把会话切换收回 Pi 扩展内部实现，使 ~openspec init= 安装的项目级扩展具备完整能力，而不是次一级的替代方案。
+
+* What Changes
+- *Pi 内置真实切换*：生成的 =.pi/extensions/openspec.ts= 在确认后为目标的已登记 worktree 派生会话（继承当前对话分支与新工作目录），校验落盘结果与目标路径、叶子节点一致，再调用 ~ctx.switchSession= 替换当前会话；原会话保留，切换后在新会话中提示重新评估 OpenSpec 工作区。
+- *工具与命令共用同一实现*：~worktree_switch= 工具与 ~/worktree switch= 命令都走这条内置路径；工具在回复结束、会话空闲后执行切换，命令在交互执行时直接切换。
+- *Orca 交接降为显式旁路*：~--handoff= 仅在用户明确要求时启动 Orca 聊天，不再是 Pi 切换的默认行为，也不再是文档推荐的路径。
+- *非 Pi 宿主保持现状*：~openspec worktree switch= 在 CLI、Codex、Antigravity 与 MCP 中继续返回目标路径与 ~cd= 指引，行为与输出保持不变。
+- *扩展依赖约束调整*：为使用会话 API，扩展允许导入 Pi 运行期包；通用工具继续保持零外部 npm 依赖。扩展在会话 API 不可用时以明确错误停止，不静默退回 ~cd= 打印。
+- *BREAKING*：~worktree_switch= 的语义从"解析路径/启动 Orca"变为"切换当前 Pi 会话"。依赖旧行为的脚本应改用 ~openspec worktree switch= 或 ~--handoff=。
+
+* Capabilities
+** New Capabilities
+# 无新增能力目录，全部为既有能力内的行为变更。
+
+** Modified Capabilities
+- ~pi-host-adapter~
+- ~worktree-cli-and-host-integration~
+- ~worktree-orca-and-agents~
+
+* Impact
+- *Pi 宿主适配模板*：~src/integrations/pi/adapter.ts~（~renderPiExtensionSource()~ 生成的单文件扩展及其工具、命令注册），以及仓库内受管副本 =.pi/extensions/openspec.ts=。
+- *CLI 切换语义*：~src/commands/worktree.ts~ 的 ~worktreeSwitchCommand~ 保留 ~cd= 与 ~--handoff= 分支，工具描述与帮助文案需与新语义对齐。
+- *测试*：~test/integrations/pi/pi-adapter.test.ts~ 的扩展生成与加载用例，~test/commands/worktree-command.test.ts~ 的切换输出用例，以及会话派生替身模块（~test/fixtures/~）。
+- *面向用户的说明*：生成扩展内的工具与命令描述、切换成功后的提示文本，以及一份 changeset 发布说明（~worktree_switch= 语义变更属于破坏性调整）。
+- *兼容性*：需 Pi 提供 ~SessionManager.forkFrom~ 与 ~ctx.switchSession~；旧版 Pi 上切换会明确报错，其余工具不受影响。
