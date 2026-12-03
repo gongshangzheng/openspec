@@ -53,7 +53,7 @@ it('completes the cross-platform Org task editing journey from nested cwd and --
     const templateContent = await fs.readFile(templates.tasks.path, 'utf-8');
     expect(templateContent).toMatch(/^#\+STARTUP: num\r?$/m);
     expect(templateContent).toMatch(/^#\+OPENSPEC_TASK_MODEL: leaf-v1\r?$/m);
-    expect(templateContent).toMatch(/^#\+TODO: TODO DOING \| DONE CANCELLED\r?$/m);
+    expect(templateContent).toMatch(/^#\+TODO: TODO DOING WAITING \| DONE CANCELLED ABORTED\r?$/m);
     expect(templateContent).toMatch(/^\* TODO Deployment\r?\n:PROPERTIES:\r?\n:ID: [a-f0-9-]{36}\r?\n:END:\r?\n[^\n*]+\r?\n\r?\n\*\* TODO /m);
     expect(templateContent).toMatch(/^:ID: [a-f0-9-]{36}\r?$/m);
     expect(templateContent).not.toContain(':TASK_ID:');
@@ -420,7 +420,7 @@ it('creates a brand-new spec-driven-org change with Day-0 check-id/create using 
 
     const generatedBytes = await fs.readFile(freshTasksPath, 'utf-8');
     expect(generatedBytes).toContain('#+OPENSPEC_TASK_MODEL: leaf-v1\n');
-    expect(generatedBytes).toContain('#+TODO: TODO DOING | DONE CANCELLED\n');
+    expect(generatedBytes).toContain('#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED\n');
     expect(generatedBytes).toContain('\nImplement Day-0 behavior.\n*** Acceptance Criteria\nTests pass');
     expect(generatedBytes).not.toMatch(/^\*+ Description$/m);
     expect(parseOrgTasksDocument(generatedBytes, freshTasksPath).tasks).toHaveLength(2);

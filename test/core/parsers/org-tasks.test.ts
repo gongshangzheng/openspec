@@ -385,6 +385,47 @@ it('numbers native tasks by the tree without counting content sections, evidence
   }
 });
 
+it('parses WAITING parents and ABORTED leaves with positions while preserving BOM and CRLF', () => {
+  const source = [
+    MODEL_HEADER,
+    '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
+    '* WAITING Release', ':PROPERTIES:', ':ID: release', ':END:',
+    '** ABORTED Publish', ':PROPERTIES:', ':ID: publish', ':END:',
+    '*** Acceptance Criteria', 'Publish completes.',
+    '** TODO Follow-up', ':PROPERTIES:', ':ID: follow-up', ':END:',
+  ].join('\n');
+  for (const content of [source, '\uFEFF' + source.replaceAll('\n', '\r\n')]) {
+    const parsed = parseOrgTasksDocument(content, 'tasks.org');
+    expect(parsed.tasks.map(({ task }) => [task.position, task.id, task.parentId, task.state])).toEqual([
+      ['1', 'release', undefined, 'WAITING'],
+      ['1.1', 'publish', 'release', 'ABORTED'],
+      ['1.2', 'follow-up', 'release', 'TODO'],
+    ]);
+    expect(parsed.tasks[1].task.criteria).toBe('Publish completes.');
+    expect(parsed.hasBom).toBe(content.startsWith('\uFEFF'));
+    expect(parsed.eol).toBe(content.includes('\r\n') ? '\r\n' : '\n');
+  }
+});
+
+it('rejects WAITING leaves and ABORTED parents with source-position diagnostics', () => {
+  const waitingLeaf = [
+    MODEL_HEADER,
+    '* WAITING Solo', ':PROPERTIES:', ':ID: solo', ':END:',
+  ].join('\n');
+  expect(() => parseOrgTasksDocument(waitingLeaf, 'tasks.org')).toThrow(
+    "tasks.org:2: WAITING is only allowed on parent tasks; task solo at '1' has no child tasks"
+  );
+
+  const abortedParent = [
+    MODEL_HEADER,
+    '* ABORTED Group', ':PROPERTIES:', ':ID: group', ':END:',
+    '** TODO Child', ':PROPERTIES:', ':ID: child', ':END:',
+  ].join('\n');
+  expect(() => parseOrgTasksDocument(abortedParent, 'tasks.org')).toThrow(
+    "tasks.org:2: ABORTED is only allowed on leaf tasks; task group at '1' has child tasks"
+  );
+});
+
 it('reports the line of a native task hidden inside a content section', () => {
   const source = [
     MODEL_HEADER,

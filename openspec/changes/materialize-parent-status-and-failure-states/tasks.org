@@ -10,7 +10,7 @@
 
 让父任务标题跟随子树，并把失败与取消分开表达。
 
-** TODO 解析 WAITING 与 ABORTED 关键字
+** DONE 解析 WAITING 与 ABORTED 关键字
 :PROPERTIES:
 :ID: 6f7aa606-3c97-4e02-95f8-73aa2403ad9a
 :END:
@@ -19,6 +19,17 @@
 
 *** Acceptance Criteria
 ~test/core/parsers/org-tasks.test.ts~ 验证两种新状态的解析与位置计算，非法归属给出源位置诊断，CRLF/BOM 保留。
+*** Evidence
+**** [PASS] 2026-12-03T12:26:29.202Z Parser and template accept WAITING/ABORTED with ownership checks
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: fad73430a5c1c70fd3d11188fbb932de5a6f487b6b7119a83afdb7404aac04ca
+:RECORDED_AT: 2026-12-03T12:26:29.202Z
+:END:
+Verification:
+- ./node_modules/.bin/vitest run test/core/parsers/org-tasks.test.ts test/core/org-task-editor.test.ts test/commands/org-task-editing.test.ts test/cli-e2e/org-task-editing.test.ts test/core/org-task-graph-store.test.ts test/core/org-task-graph.test.ts test/commands/org-task-graph.test.ts test/core/org-schema-resolution.test.ts -> 8 files, 152 tests passed.
+- node build.js -> build completed successfully.
+- Parser now accepts WAITING and ABORTED, rejects WAITING leaves and ABORTED parents with path:line diagnostics, and preserves BOM/CRLF; templates emit #+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED.
 
 ** TODO 按子树物化父状态
 :PROPERTIES:

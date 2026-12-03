@@ -2109,7 +2109,7 @@ function previewOrgId(seed: string, index: number): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20)}`;
 }
 
-const NATIVE_STATE_DIRECTIVE = '#+TODO: TODO DOING | DONE CANCELLED';
+const NATIVE_STATE_DIRECTIVE = '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED';
 
 function applyCreate(doc: OrgTasksDocument, mutation: CreateOrgTaskMutation, seed: string) {
   validateSingleLineTitle(mutation.title);
@@ -2133,7 +2133,7 @@ function applyCreate(doc: OrgTasksDocument, mutation: CreateOrgTaskMutation, see
       makeLine('', doc.eol),
       ...task,
     ];
-  } else if (!doc.lines.slice(0, doc.firstHeadingLine).some(({ text }) => text.trim().toUpperCase() === NATIVE_STATE_DIRECTIVE)) {
+  } else if (!doc.lines.slice(0, doc.firstHeadingLine).some(({ text }) => /^#\+TODO:/i.test(text.trim()))) {
     nextLines.splice(doc.firstHeadingLine, 0, makeLine(NATIVE_STATE_DIRECTIVE, doc.eol));
   }
   return { nextLines, summary: `Created task at '${placement.position}'`, details: { position: placement.position, orgId: id } };

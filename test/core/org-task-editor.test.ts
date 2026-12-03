@@ -770,7 +770,7 @@ describe('org-task-editor', () => {
       description: 'First step',
       criteria: 'Initial check passes',
     });
-    expect(missingPreview.nextContent).toContain('#+TITLE: Tasks\n#+STARTUP: num\n#+OPENSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n\n* TODO Bootstrap top task\n');
+    expect(missingPreview.nextContent).toContain('#+TITLE: Tasks\n#+STARTUP: num\n#+OPENSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED\n\n* TODO Bootstrap top task\n');
     expect(missingPreview.nextContent).toContain('\nFirst step\n** Acceptance Criteria\nInitial check passes');
     expect(missingPreview.nextContent).not.toContain('** Description');
 
@@ -798,7 +798,7 @@ describe('org-task-editor', () => {
       criteria: 'Init passes',
     });
     expect(blankApplied.applied).toBe(true);
-    expect(blankApplied.nextContent.startsWith('\uFEFF#+TITLE: Tasks\r\n#+STARTUP: num\r\n#+OPENSPEC_TASK_MODEL: leaf-v1\r\n#+TODO: TODO DOING | DONE CANCELLED\r\n')).toBe(true);
+    expect(blankApplied.nextContent.startsWith('\uFEFF#+TITLE: Tasks\r\n#+STARTUP: num\r\n#+OPENSPEC_TASK_MODEL: leaf-v1\r\n#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED\r\n')).toBe(true);
 
     // Non-blank legacy file without leaf-v1 is still strictly rejected.
     const legacyPath = path.join(tempDir, 'day0-legacy.org');

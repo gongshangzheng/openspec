@@ -42,7 +42,7 @@ artifacts:
     description: Implementation tasks with verifiable outcomes
     template: tasks.org
     instruction: |
-      Use the unique `leaf-v1` Org task model (`#+OPENSPEC_TASK_MODEL: leaf-v1`, `#+STARTUP: num`, and `#+TODO: TODO DOING | DONE CANCELLED`). Order tasks by dependency.
+      Use the unique `leaf-v1` Org task model (`#+OPENSPEC_TASK_MODEL: leaf-v1`, `#+STARTUP: num`, and `#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED`). Order tasks by dependency.
       Every level in the task tree must be a task heading with a unique `:ID:` property; pure grouping headings without `:ID:` are not allowed. Parent tasks organize subtrees, define entry gates, and derive delivery from their descendants; only leaf tasks execute, carry `Acceptance Criteria`, and record `Evidence`.
       Write task descriptions as direct body prose immediately after the `:PROPERTIES:` drawer and before the first child heading — never add `Description` child headings or legacy Chinese aliases. Keep section headings (`Acceptance Criteria`, `Evidence`) in English; prose follows the project's configured language.
       Each leaf task must cover the smallest coherent behavior that can be implemented and accepted as a unit with concrete file paths. Before running `openspec task create --preview`, name the single behavior that passing the leaf would prove; if outcomes require separate acceptance decisions, split into leaves or a parent with component child leaves. Repeat this review for each proposed leaf before writing. A valid CLI preview only checks structure.

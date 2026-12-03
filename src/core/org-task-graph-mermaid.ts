@@ -26,8 +26,10 @@ const LEGEND_TAIL = ['  end'];
 const CLASS_DEFS = [
   '  classDef stateTodo fill:#fff4d6,stroke:#8a6d3b,color:#3a2f0b;',
   '  classDef stateDoing fill:#cfe8ff,stroke:#1a5fb4,color:#0b2540;',
+  '  classDef stateWaiting fill:#ffe6c7,stroke:#b35c00,color:#3d1f00;',
   '  classDef stateDone fill:#d8f5d0,stroke:#2e7d32,color:#10320f;',
   '  classDef stateCancelled fill:#ececec,stroke:#7a7a7a,color:#3d3d3d,stroke-dasharray: 4 2;',
+  '  classDef stateAborted fill:#ffd6d6,stroke:#b00020,color:#3d0008;',
   '  classDef summaryBox fill:#ede7ff,stroke:#4a3f8f,color:#221d47,stroke-dasharray: 4 2;',
   '  classDef legendNode fill:#ffffff,stroke:#9e9e9e,color:#424242;',
 ];
@@ -35,8 +37,10 @@ const CLASS_DEFS = [
 const STATE_CLASS: Record<OrgTaskGraphNode['state'], string> = {
   TODO: 'stateTodo',
   DOING: 'stateDoing',
+  WAITING: 'stateWaiting',
   DONE: 'stateDone',
   CANCELLED: 'stateCancelled',
+  ABORTED: 'stateAborted',
 };
 
 export interface RenderOrgTaskGraphMermaidOptions {

@@ -5,7 +5,7 @@ export const ORG_TASK_MODEL_DIRECTIVE = 'OPENSPEC_TASK_MODEL';
 export const ORG_TASK_MODEL_LEAF_V1 = 'leaf-v1' as const;
 export type OrgTaskModel = typeof ORG_TASK_MODEL_LEAF_V1;
 
-export type OrgTaskState = 'TODO' | 'DOING' | 'DONE' | 'CANCELLED';
+export type OrgTaskState = 'TODO' | 'DOING' | 'WAITING' | 'DONE' | 'CANCELLED' | 'ABORTED';
 
 export interface OrgTask {
   id: string;
@@ -96,7 +96,7 @@ export class OrgTaskParseError extends Error {
   }
 }
 
-const NATIVE_TASK_HEADING_PATTERN = /^(TODO|DOING|DONE|CANCELLED)(?:[ \t]+(.+))?$/;
+const NATIVE_TASK_HEADING_PATTERN = /^(TODO|DOING|WAITING|DONE|CANCELLED|ABORTED)(?:[ \t]+(.+))?$/;
 
 function parseOrgTaskModel(doc: OrgDocument, firstHeadingLine: number, sourcePath: string): OrgTaskModel {
   const declarations = doc.keywords.filter((entry) => entry.key === ORG_TASK_MODEL_DIRECTIVE);
@@ -407,6 +407,21 @@ export function parseOrgTasksDocument(content: string, sourcePath: string): OrgT
 
       const subheadings: Array<{ line: number; level: number; title: string }> = [];
       collectSubheadings(heading.children, subheadings);
+
+      if (task.state === 'WAITING' && childTasks.length === 0) {
+        throw new OrgTaskParseError(
+          sourcePath,
+          line,
+          `WAITING is only allowed on parent tasks; task ${id} at '${position}' has no child tasks`
+        );
+      }
+      if (task.state === 'ABORTED' && childTasks.length > 0) {
+        throw new OrgTaskParseError(
+          sourcePath,
+          line,
+          `ABORTED is only allowed on leaf tasks; task ${id} at '${position}' has child tasks`
+        );
+      }
 
       taskById.set(id, task);
       tasks.push({
