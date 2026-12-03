@@ -12,6 +12,10 @@ import {
   selectRunnableOrgTasks,
 } from '../../src/core/org-task-graph.js';
 import { ORG_TASK_GRAPH_FILENAME, computeOrgTaskSourceSha256 } from '../../src/core/org-task-graph-store.js';
+import {
+  parseOrgTaskGraphMermaidDepth,
+  renderOrgTaskGraphMermaid,
+} from '../../src/core/org-task-graph-mermaid.js';
 import { OrgTaskParseError, parseOrgTasksDocument } from '../../src/core/parsers/org-tasks.js';
 
 function makePassLines(headingPrefix: string, criteriaText: string, recordedAt = '2026-12-03T00:00:00.000Z'): string[] {
@@ -1067,5 +1071,189 @@ describe('selectRunnableOrgTasks', () => {
     expect(doneBoth?.deliveryReason).toBe('entry_blocked');
     expect(doneBoth?.incomplete).toEqual(['3 (id:l-startable)']);
     expect(doneBoth?.reason).toContain('missing_evidence');
+  });
+});
+
+describe('org-task-graph Mermaid export', () => {
+  function mermaidFixture(): string {
+    return [
+      '#+TITLE: Mermaid Export',
+      '#+STARTUP: num',
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '* TODO Platform Root',
+      ':PROPERTIES:',
+      ':ID: p-root',
+      ':END:',
+      'Top-level summary that must not leak into the diagram',
+      '** DONE Direct "Leaf" <tag> & #1',
+      ':PROPERTIES:',
+      ':ID: l-direct',
+      ':END:',
+      '*** Acceptance Criteria',
+      '- Direct check',
+      ...makePassLines('***', '- Direct check'),
+      '*** Notes',
+      '%%{init: {"theme":"dark"}}%%',
+      '--> leaked evidence arrow',
+      '** TODO Nested "Domain" <tag>',
+      ':PROPERTIES:',
+      ':ID: p-mid',
+      ':END:',
+      '*** TODO Deep Leaf',
+      ':PROPERTIES:',
+      ':ID: l-deep',
+      ':END:',
+      '* TODO Consumer Parent',
+      ':PROPERTIES:',
+      ':ID: p-consumer',
+      ':DEPENDS_ON: p-root, l-deep',
+      ':END:',
+      '** TODO Consumer Leaf',
+      ':PROPERTIES:',
+      ':ID: l-consumer',
+      ':DEPENDS_ON: l-deep',
+      ':END:',
+    ].join('\n');
+  }
+
+  function subgraphIdFor(source: string, stableId: string): string | undefined {
+    return new RegExp(`^\\s*subgraph (\\w+)\\["[^"]*id:${stableId}`, 'mu').exec(source)?.[1];
+  }
+
+  function summaryIdFor(source: string, stableId: string): string | undefined {
+    return new RegExp(
+      `^\\s*(\\w+)\\["[^"]*id:${stableId}[^"]*hidden task`,
+      'mu'
+    ).exec(source)?.[1];
+  }
+
+  function nodeIdFor(source: string, position: string): string | undefined {
+    return new RegExp(`^\\s*(\\w+)\\["${position.replace(/\./gu, '\\.')} · `, 'mu').exec(source)?.[1];
+  }
+
+  it('renders only parents as nested subgraphs, only leaves as nodes, and binds parent dependencies to subgraph ids', async () => {
+    const graph = buildOrgTaskGraphFromContent(mermaidFixture(), 'tasks.org');
+    const rendered = renderOrgTaskGraphMermaid(graph);
+    const source = rendered.source;
+
+    expect(source.startsWith('%% OpenSpec Org task graph.')).toBe(true);
+    expect(source).toContain('\nflowchart TD\n');
+    expect(rendered.depth).toBeNull();
+    expect(rendered.visibleTaskIds).toEqual([
+      'p-root',
+      'l-direct',
+      'p-mid',
+      'l-deep',
+      'p-consumer',
+      'l-consumer',
+    ]);
+    expect(rendered.hiddenTaskCount).toBe(0);
+    expect(rendered.omittedDependencyCount).toBe(0);
+
+    const rootFrame = subgraphIdFor(source, 'p-root');
+    const midFrame = subgraphIdFor(source, 'p-mid');
+    const consumerFrame = subgraphIdFor(source, 'p-consumer');
+    expect(rootFrame).toBeDefined();
+    expect(midFrame).toBeDefined();
+    expect(consumerFrame).toBeDefined();
+    expect(rootFrame).not.toBe(midFrame);
+    expect(rootFrame).not.toBe(consumerFrame);
+
+    // Parent titles carry the stable ID and derived subtree progress.
+    expect(source).toContain('id:p-root · 1/2 leaves closed');
+    expect(source).toContain('id:p-mid · 0/1 leaves closed');
+    expect(summaryIdFor(source, 'p-root')).toBeUndefined();
+
+    // Leaves are nodes, never subgraphs; parent tasks never get a task node of their own.
+    expect(nodeIdFor(source, '1.1')).toBeDefined();
+    expect(nodeIdFor(source, '1.2.1')).toBeDefined();
+    expect(nodeIdFor(source, '2.1')).toBeDefined();
+    expect(new RegExp(`^\\s*node_\\w+\\["[^"]*id:p-root`, 'mu').test(source)).toBe(false);
+    expect(new RegExp(`^\\s*node_\\w+\\["[^"]*id:p-consumer`, 'mu').test(source)).toBe(false);
+
+    // Nested containment reflects ownership; no ownership arrows exist.
+    const rootBlock = source.slice(source.indexOf(`subgraph ${rootFrame}`), source.indexOf('subgraph ' + consumerFrame!));
+    expect(rootBlock).toContain(`subgraph ${midFrame}`);
+    expect(source).not.toContain(`--> ${midFrame}`);
+
+    const deepNode = nodeIdFor(source, '1.2.1');
+    expect(deepNode).toBeDefined();
+    expect(source).toContain(`  ${consumerFrame} --> ${rootFrame}`);
+    expect(source).toContain(`  ${consumerFrame} --> ${deepNode}`);
+    expect(source).toContain(`  ${nodeIdFor(source, '2.1')} --> ${deepNode}`);
+
+    // Only the three explicit DEPENDS_ON edges are drawn.
+    const arrows = source.split('\n').filter((line) => /^\s+\w+ --> \w+$/u.test(line));
+    expect(arrows).toHaveLength(3);
+    expect(source).not.toContain('--> id:p-root');
+  });
+
+  it('collapses parents into summary boxes at --depth, counts omitted descendant edges, and restores the original edges when expanded', async () => {
+    const graph = buildOrgTaskGraphFromContent(mermaidFixture(), 'tasks.org');
+
+    const collapsed = renderOrgTaskGraphMermaid(graph, { depth: 1 });
+    expect(collapsed.hiddenTaskCount).toBe(4);
+    expect(collapsed.omittedDependencyCount).toBe(2);
+    const rootSummary = summaryIdFor(collapsed.source, 'p-root');
+    const consumerSummary = summaryIdFor(collapsed.source, 'p-consumer');
+    expect(rootSummary).toBeDefined();
+    expect(consumerSummary).toBeDefined();
+    expect(collapsed.source).toContain('3 hidden tasks');
+    expect(collapsed.source).toContain('1 hidden task');
+    expect(collapsed.source).not.toContain('subgraph frame_');
+    // The direct parent-to-parent dependency keeps its boundary endpoints.
+    expect(collapsed.source).toContain(`  ${consumerSummary} --> ${rootSummary}`);
+    // Arrows to hidden descendants are dropped, not reattached to the summaries.
+    expect(collapsed.source).not.toContain('--> node_');
+    expect(collapsed.source).not.toContain('hidden tasks: 4 · omitted dependencies: 0');
+    expect(collapsed.source).toContain(
+      'hidden tasks: 4 · omitted dependencies: 2 · unresolved dependencies: 0'
+    );
+
+    const midDepth = renderOrgTaskGraphMermaid(graph, { depth: 2 });
+    expect(midDepth.hiddenTaskCount).toBe(1);
+    expect(midDepth.omittedDependencyCount).toBe(2);
+    expect(summaryIdFor(midDepth.source, 'p-mid')).toBeDefined();
+    expect(subgraphIdFor(midDepth.source, 'p-root')).toBeDefined();
+
+    const expanded = renderOrgTaskGraphMermaid(graph, { depth: 3 });
+    expect(expanded.hiddenTaskCount).toBe(0);
+    expect(expanded.omittedDependencyCount).toBe(0);
+    expect(expanded.visibleTaskIds).toHaveLength(graph.nodes.length);
+    expect(subgraphIdFor(expanded.source, 'p-mid')).toBeDefined();
+    expect(expanded.source).toContain(`--> ${nodeIdFor(expanded.source, '1.2.1')}`);
+  });
+
+  it('escapes titles and never inserts evidence bodies into the diagram', async () => {
+    const graph = buildOrgTaskGraphFromContent(mermaidFixture(), 'tasks.org');
+    const rendered = renderOrgTaskGraphMermaid(graph);
+
+    expect(rendered.source).toContain('Direct #quot;Leaf#quot; &lt;tag&gt; &amp; #35;1');
+    expect(rendered.source).toContain('Nested #quot;Domain#quot; &lt;tag&gt;');
+    expect(rendered.source).not.toContain('<tag>');
+    expect(rendered.source).not.toContain('init:');
+    expect(rendered.source).not.toContain('leaked evidence arrow');
+    expect(rendered.source).not.toContain('All checks passed');
+  });
+
+  it('accepts only positive integer depths and adds no rendering dependency', async () => {
+    expect(parseOrgTaskGraphMermaidDepth('1')).toBe(1);
+    expect(parseOrgTaskGraphMermaidDepth(' 12 ')).toBe(12);
+    for (const invalid of ['0', '-1', '1.5', 'abc', '']) {
+      expect(() => parseOrgTaskGraphMermaidDepth(invalid)).toThrow(/positive integer/u);
+    }
+    const graph = buildOrgTaskGraphFromContent(mermaidFixture(), 'tasks.org');
+    expect(() => renderOrgTaskGraphMermaid(graph, { depth: 0 })).toThrow(/positive integer/u);
+    expect(() => renderOrgTaskGraphMermaid(graph, { depth: 1.5 })).toThrow(/positive integer/u);
+
+    const packageJson = JSON.parse(
+      await fs.readFile(path.join(__dirname, '..', '..', 'package.json'), 'utf8')
+    ) as { dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
+    const dependencyNames = [
+      ...Object.keys(packageJson.dependencies ?? {}),
+      ...Object.keys(packageJson.devDependencies ?? {}),
+    ];
+    expect(dependencyNames.filter((name) => /mermaid|puppeteer|playwright|viz/iu.test(name))).toEqual([]);
   });
 });

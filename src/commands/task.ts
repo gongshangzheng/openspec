@@ -16,6 +16,10 @@ import {
   type OrgTaskGraphNode,
   type OrgTaskRunnableResult,
 } from '../core/org-task-graph.js';
+import {
+  parseOrgTaskGraphMermaidDepth,
+  renderOrgTaskGraphMermaid,
+} from '../core/org-task-graph-mermaid.js';
 import { resolveArtifactOutputPath, resolveSchema } from '../core/artifact-graph/index.js';
 import {
   parseOrgTasksDocument,
@@ -44,6 +48,8 @@ export interface TaskOptions {
   sections?: string;
   start?: boolean;
   runnable?: boolean;
+  format?: string;
+  depth?: string;
 }
 
 export interface TaskMutationBaseOptions {
@@ -459,6 +465,16 @@ export async function taskMutateCommand(
     return;
   }
   console.log(result.summary);
+  const started = result.details.started as
+    | Array<{ position?: string; orgId: string; title?: string; guidance?: { message?: string } }>
+    | undefined;
+  if (started?.length) {
+    for (const item of started) {
+      console.log(`- ${item.position ?? item.orgId} ${item.title ?? ''} (id:${item.orgId})`.trimEnd());
+    }
+    const guidance = started.find((item) => item.guidance?.message)?.guidance;
+    if (guidance?.message) console.log(guidance.message);
+  }
   const guidance = result.details.guidance as { message?: string } | undefined;
   if (guidance?.message) console.log(guidance.message);
   if (mutation.type === 'start-next' && result.details.next) {
@@ -663,15 +679,26 @@ export async function taskCommand(
   taskId?: string
 ): Promise<void> {
   if (action === 'next' && options.start && options.runnable) {
-    throw new Error(
-      'task next --runnable --start is not implemented yet; omit --start to inspect runnable tasks without writing.'
-    );
+    await taskMutateCommand({ type: 'start-runnable' }, options);
+    return;
   }
   if (action === 'next' && options.start) {
     await taskMutateCommand({ type: 'start-next' }, options);
     return;
   }
   if (action === 'graph' || (action === 'next' && options.runnable)) {
+    const format = options.format ?? 'text';
+    if (format !== 'text' && format !== 'mermaid') {
+      throw new Error(`Invalid --format '${options.format}': expected text or mermaid.`);
+    }
+    if (options.depth !== undefined && format !== 'mermaid') {
+      throw new Error('--depth is only supported with --format mermaid.');
+    }
+    if (format === 'mermaid' && options.json) {
+      throw new Error('Use either --json or --format mermaid, not both.');
+    }
+    const mermaidDepth =
+      options.depth !== undefined ? parseOrgTaskGraphMermaidDepth(options.depth) : undefined;
     const context = await resolveOrgTaskContext(options);
     if (!context) return;
     const loaded = await loadProjectedOrgTaskGraph({
@@ -684,7 +711,18 @@ export async function taskCommand(
     const graphWarnings = loaded.persistenceWarning
       ? { warnings: [loaded.persistenceWarning] }
       : {};
-    if (options.json) {
+    if (format === 'mermaid') {
+      const rendered = renderOrgTaskGraphMermaid(
+        loaded.graph,
+        mermaidDepth !== undefined ? { depth: mermaidDepth } : {}
+      );
+      console.log(rendered.source);
+      if (loaded.persistenceWarning) {
+        console.warn(
+          `Warning: task-graph.json was not persisted (${loaded.persistenceWarning.code}): ${loaded.persistenceWarning.message}`
+        );
+      }
+    } else if (options.json) {
       const payload =
         action === 'graph'
           ? { graph: loaded.graph }

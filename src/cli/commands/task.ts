@@ -86,6 +86,12 @@ export function registerTaskCommand(
       command
         .option('--start', 'Select and start the next leaf task atomically')
         .option('--runnable', 'List all startable, resumable, and blocked leaf tasks without writing');
+    } else if (action === 'graph') {
+      command
+        .addOption(
+          new Option('--format <format>', 'Output format: text or mermaid').choices(['text', 'mermaid'])
+        )
+        .option('--depth <n>', 'Mermaid expansion depth, counting the top level as 1');
     }
     command.action(async (...args) => {
       await runTaskAction<TaskOptions>(command, async (options) => {
