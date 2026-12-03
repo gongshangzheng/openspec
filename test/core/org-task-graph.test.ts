@@ -44,7 +44,7 @@ describe('org-task-graph projection', () => {
   let tempDir: string;
 
   beforeEach(async () => {
-    tempDir = realpathSync(await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-task-graph-')));
+    tempDir = realpathSync.native(await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-task-graph-')));
   });
 
   afterEach(async () => {

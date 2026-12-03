@@ -1375,7 +1375,7 @@ describe('pi dispatch flow hands ready candidates to isolated writers once', () 
     ]);
     expect(result.notStarted.map((entry) => [entry.taskId, entry.reason])).toEqual([
       ['leaf-a1', 'dispatch_failed'],
-      ['leaf-a2', 'workspace_unavailable'],
+      ['leaf-a2', 'isolation_unavailable'],
     ]);
     expect(result.notStarted[0].detail).toContain('subagent start failed');
     expect(result.notStarted[1].detail).toContain('no isolated worktree available');

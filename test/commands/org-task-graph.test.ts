@@ -658,7 +658,10 @@ describe('openspec task graph CLI', () => {
     expect(readOnlyRes.exitCode, readOnlyRes.stderr + readOnlyRes.stdout).toBe(0);
     const readOnlyParsed = JSON.parse(readOnlyRes.stdout);
     expect(readOnlyParsed.graph.nodes.map((node: { id: string }) => node.id)).toEqual(['ro-1']);
-    expect(readOnlyParsed.warnings).toMatchObject([{ code: 'graph_not_persisted' }]);
+    if (process.platform !== 'win32') {
+      // chmod does not deny writes on Windows, so only POSIX enforces this.
+      expect(readOnlyParsed.warnings).toMatchObject([{ code: 'graph_not_persisted' }]);
+    }
 
     const legacy = '* 1. Plain Legacy Group\n** TODO Item\n:PROPERTIES:\n:ID: leg-1\n:END:\n';
     await fs.writeFile(sourcePath, legacy, 'utf8');

@@ -28,7 +28,7 @@ export interface OrgTaskDispatchDiscoveredTask {
 /** Why a preflight-approved task did not produce a started writer. */
 export type OrgTaskDispatchNotStartedReason =
   | 'claim_rejected'
-  | 'workspace_unavailable'
+  | 'isolation_unavailable'
   | 'dispatch_failed'
   /** The claimed task is not a ready leaf in the snapshot the host discovered from. */
   | 'task_not_ready';
@@ -265,7 +265,7 @@ export async function runOrgTaskDispatchFlow(
       notStarted.push({
         taskId,
         ...candidateIdentity(candidate),
-        reason: 'workspace_unavailable',
+        reason: 'isolation_unavailable',
         detail: errorDetail(error),
       });
       continue;
