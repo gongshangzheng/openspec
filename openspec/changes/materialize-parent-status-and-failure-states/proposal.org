@@ -1,0 +1,33 @@
+#+TITLE: 让父任务状态跟随子树，并区分取消与失败
+
+* Why
+
+叶执行清单把父任务的状态留成派生值，标题永远停在 =TODO=。在 Emacs agenda、纯 Org 过滤和人工浏览里，父任务看不出是在进行、已完成，还是卡住了；用户只能回到 CLI 才能知道子树进展。
+
+取消当前的语义也不符合直觉：取消一项会被算作「未交付」，于是依赖它的任务永久受阻，即使这项工作已经不再需要。反过来，真正失败的项没有独立状态，只能靠取消或一直 =DOING= 表达，导致「计划性放弃」和「技术性失败」混在一起，下游是该继续还是该停下完全没有区分。
+
+* What Changes
+
+- 父任务标题状态由子树物化：有后代在进行或部分已交付为 =DOING=，全部有效交付为 =DONE=，还有叶任务未开始为 =TODO=；叶任务 =reopen= 时，原本 =DONE= 的祖先回到 =DOING=。派生状态与标题不一致时，下一次写入自动修复受影响祖先。
+- 取消等于「不再需要」，与 =DONE= 一样放行下游依赖；父任务可因此收尾为 =DONE=，不额外提示。
+- 新增 =ABORTED=：叶任务在此失败，必须有用户决策。它不写通过证据、不放行下游；存在 =ABORTED= 后代的父任务进入新增的 =WAITING=，等用户 =reopen= 重试、=cancel= 放弃或调整依赖后自动解除。
+- 新增 =task abort <selector> --reason <text>=；=WAITING= 只用于父任务，叶任务用 =ABORTED= 表达失败。
+- =#+TODO:= 关键字扩展为 =TODO DOING WAITING | DONE CANCELLED ABORTED=，解析、执行图、=task next/current/ready=、归档门槛、图投影与文本视图同步。
+
+* Capabilities
+
+** New Capabilities
+
+- 无新增能力；状态模型并入既有任务能力。
+
+** Modified Capabilities
+
+- =org-leaf-execution=：父状态物化与传播，取消放行依赖，=WAITING= 的来源。
+- =org-task-editing=：=done=、=cancel=、=reopen= 的父级回写，新增 =abort=。
+- =org-task-evidence=：=ABORTED= 与 =WAITING= 的状态流转和就绪门槛。
+- =org-task-reading=：=next=、=current= 与详情展示新状态。
+- =openspec-conventions=：Org 任务关键字与模板约定包含 =WAITING=、=ABORTED=。
+
+* Impact
+
+影响 Org 任务解析与校验、写入器、执行图与就绪判定、图投影、CLI 与补全、Emacs 适配、生成技能和模板。已有清单需要一次性把父任务标题从 =TODO= 调整为物化状态（或由下一次写入自动修复）；历史归档与 Markdown 工作流不变。本变更依赖 =add-org-task-graph= 已落地的图投影与派发能力。

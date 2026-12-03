@@ -1,0 +1,59 @@
+#+TITLE: 任务写入与取消、中止
+
+* MODIFIED Requirements
+
+** Requirement: 父任务在子任务验收后完成
+
+父任务的交付 SHALL 由其前置与全部后代叶任务的结束状态推导，并物化为父任务标题：全部叶 =DONE= 或 =CANCELLED= 且无 =ABORTED= 后代时为 =DONE=，存在 =ABORTED= 后代时为 =WAITING=。父任务不写独立验收证据。
+
+*** Scenario: 子任务完成后向上汇总
+- *WHEN* 最后一项所需叶任务以有效证据完成或以理由取消
+- *THEN* 同一写入把父任务标题改为 =DONE=，重新求值后续入口并刷新图，不补造父级证据
+
+*** Scenario: 阻止绕过开始或验收
+- *GIVEN* 目标是父任务，或是未开始、前置不满足或缺少通过证据的叶任务
+- *WHEN* 用户调用 =task done=
+- *THEN* CLI 报告门槛，不写文件
+
+*** Scenario: 重开子任务使已完成祖先失效
+- *GIVEN* 叶任务的完成曾使祖先变为 =DONE=
+- *WHEN* 用户重开该叶任务
+- *THEN* 同次写入把受影响祖先改回 =DOING=，保留其历史与下游依赖
+
+*** Scenario: 用相同完成规则判断归档就绪
+- *WHEN* CLI 检查任务就绪或归档门槛
+- *THEN* 根据同一执行图检查叶证据与结束状态，不要求父任务自身通过记录，也不把 =ABORTED= 计入结束
+
+* REMOVED Requirements
+
+** Requirement: 显式取消任务而不声明交付
+
+*Reason*: 取消的语义从「结束但不交付」改为「不再需要，且在依赖判定上放行下游」，旧条文与场景与新规则相反。
+
+*Migration*: 取消仍写入 =CANCELLED= 与取消记录，但依赖判定等同 =DONE=；失败改用新增的 =ABORTED=，由 =task abort= 写入。
+
+* ADDED Requirements
+
+** Requirement: 显式中止任务并要求处理
+
+CLI SHALL 提供 =task abort <selector> --reason <text>=，将 =TODO= 或 =DOING= 的叶任务改为 =ABORTED=，并写入直属 =Cancellation= 记录。=ABORTED= 表示在此失败：不写通过证据、不放行下游依赖、不计入就绪或归档门槛。父任务因此进入 =WAITING=，等用户重试、取消或调整依赖后自动解除。
+
+*** Scenario: 有理由地中止叶任务
+- *GIVEN* 一个 =TODO= 或 =DOING= 的叶任务与一段非空失败原因
+- *WHEN* 用户执行 =task abort= 并满足位置写入与预览保护
+- *THEN* CLI 原子写入 =ABORTED= 与失败记录，父任务在同一提交内变为 =WAITING=，图随之刷新
+
+*** Scenario: 中止后的三种处理方式
+- *GIVEN* 一条 =ABORTED= 叶任务
+- *WHEN* 用户 =reopen= 它、=cancel= 它或调整依赖
+- *THEN* =reopen= 让它回到 =DOING= 并返回开始检查提示；=cancel= 让它转为 =CANCELLED=；两种情况下父任务重新计算并可能离开 =WAITING=
+
+*** Scenario: 中止不放行下游
+- *GIVEN* 叶任务 B 依赖已中止的 A
+- *WHEN* 用户尝试开始 B 或查询就绪
+- *THEN* CLI 报告依赖已中止，B 保持未开始，归档门槛不通过
+
+*** Scenario: 拒绝非法目标
+- *GIVEN* 目标是父任务、已完成叶任务或已取消叶任务
+- *WHEN* 用户尝试中止
+- *THEN* CLI 报告只接受未结束的叶任务，不写文件
