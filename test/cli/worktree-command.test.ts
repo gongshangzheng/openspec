@@ -154,7 +154,9 @@ describe('openspec worktree CLI command', () => {
       strippedEnv
     );
     expect(handoff.code).not.toBe(0);
-    expect(handoff.stdout + handoff.stderr).toMatch(/Orca/i);
+    // On Linux the observation gate can refuse before the Orca check runs;
+    // both are valid reasons a preview must not launch anything.
+    expect(handoff.stdout + handoff.stderr).toMatch(/Orca|agent_observation_unavailable/i);
   }, 30_000);
 
   // These simulate POSIX host CLIs (sh scripts on PATH); Windows has no sh.
