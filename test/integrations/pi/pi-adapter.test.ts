@@ -1536,23 +1536,23 @@ describe('pi worktree session switch', () => {
   function fakeAgentsCli(payload: string | undefined, exitCode = 0): void {
     const binDir = path.join(tempDir, 'fake-agents-bin');
     fs.mkdirSync(binDir, { recursive: true });
-    const script = path.join(binDir, 'fake-openspec.sh');
-    const answer = payload === undefined ? 'echo "{}"' : "cat <<'JSON'\n" + payload + '\nJSON';
+    // Run the stub through node: a shell script cannot be spawned on Windows.
+    const script = path.join(binDir, 'fake-openspec.mjs');
     fs.writeFileSync(
       script,
       [
-        '#!/bin/sh',
-        'if [ "$1" = "worktree" ] && [ "$2" = "agents" ]; then',
-        answer,
-        `  exit ${exitCode}`,
-        'fi',
-        `exec ${JSON.stringify(process.execPath)} ${JSON.stringify(cliBin)} "$@"`,
+        "import { execFileSync } from 'node:child_process';",
+        'const args = process.argv.slice(2);',
+        "if (args[0] === 'worktree' && args[1] === 'agents') {",
+        `  process.stdout.write(${JSON.stringify(payload ?? '{}')});`,
+        `  process.exit(${exitCode});`,
+        '}',
+        `execFileSync(${JSON.stringify(process.execPath)}, [${JSON.stringify(cliBin)}, ...args], { stdio: 'inherit' });`,
       ].join('\n'),
       'utf-8'
     );
-    fs.chmodSync(script, 0o755);
-    process.env.OPENSPEC_BIN = script;
-    process.env.OPENSPEC_CLI_ARGS = '[]';
+    process.env.OPENSPEC_BIN = process.execPath;
+    process.env.OPENSPEC_CLI_ARGS = JSON.stringify([script]);
   }
 
   async function startSession(extension: RegisteredPiHooks, ctx: unknown): Promise<void> {
