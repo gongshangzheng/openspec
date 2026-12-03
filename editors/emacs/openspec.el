@@ -62,6 +62,23 @@ It receives a single prompt string and must return non-nil to proceed."
   :type 'string
   :group 'openspec)
 
+(defconst openspec-org-todo-keywords
+  '((sequence "TODO" "DOING" "WAITING" "|" "DONE" "CANCELLED" "ABORTED"))
+  "Org TODO keywords matching the `spec-driven-org' task model.
+
+WAITING is unfinished and only appears on parent tasks whose subtree
+contains an ABORTED leaf; ABORTED is on the completion side but marks the
+leaf task that failed.  Matches the `#+TODO' directive written by
+`schemas/spec-driven-org/templates/tasks.org'.")
+
+(defconst openspec-org-todo-keyword-faces
+  '(("WAITING" . warning)
+    ("ABORTED" . error))
+  "Recommended `org-todo-keyword-faces' entries for OpenSpec task states.
+
+WAITING is unfinished (warning) while ABORTED is terminal but failed
+(error), so failures stay visible next to DONE and CANCELLED.")
+
 (define-error 'openspec-error "OpenSpec Org error")
 (define-error 'openspec-disabled-error "OpenSpec Emacs adapter disabled" 'openspec-error)
 (define-error 'openspec-cli-error "OpenSpec CLI failed" 'openspec-error)

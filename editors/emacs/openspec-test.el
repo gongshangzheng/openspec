@@ -50,6 +50,33 @@
    "Second task tests pass.\n")
   "Baseline `tasks.org' content for ERT tests.")
 
+(defconst openspec-test--waiting-aborted-tasks
+  (concat
+   "#+TITLE: Tasks\n"
+   "#+STARTUP: num\n"
+   "#+OPENSPEC_TASK_MODEL: leaf-v1\n"
+   "#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED\n\n"
+   "* WAITING Release\n"
+   ":PROPERTIES:\n"
+   ":ID: release\n"
+   ":END:\n"
+   "Release the deployment.\n"
+   "** ABORTED Deploy\n"
+   ":PROPERTIES:\n"
+   ":ID: deploy\n"
+   ":END:\n"
+   "Deploy failed.\n"
+   "*** Acceptance Criteria\n"
+   "Deploy reaches production.\n\n"
+   "** TODO Verify\n"
+   ":PROPERTIES:\n"
+   ":ID: verify\n"
+   ":END:\n"
+   "Verify the release.\n"
+   "*** Acceptance Criteria\n"
+   "Release is verified.\n")
+  "Tasks.org content mixing a WAITING parent with an ABORTED leaf.")
+
 (defun openspec-test--write-file (path content)
   "Create parent directories as needed and write CONTENT to PATH."
   (make-directory (file-name-directory path) t)
@@ -61,6 +88,24 @@
   (with-temp-buffer
     (insert-file-contents path)
     (buffer-string)))
+
+(defun openspec-test--readme-elisp-block (needle)
+  "Return the first ```elisp block in editors/emacs/README.md containing NEEDLE."
+  (let* ((path (expand-file-name "editors/emacs/README.md" openspec-test--repo-root))
+         (text (openspec-test--read-file path))
+         (pos 0)
+         (block nil))
+    (while (and (not block) (string-match "^```elisp\n" text pos))
+      (let ((start (match-end 0)))
+        (if-let* ((end (string-match "^```" text start)))
+            (let ((candidate (string-trim (substring text start end))))
+              (setq pos end)
+              (when (string-match-p needle candidate)
+                (setq block candidate)))
+          (setq pos (length text)))))
+    (unless block
+      (error "No Elisp README snippet containing %S" needle))
+    block))
 
 (defun openspec-test--raw-cli (cwd &rest args)
   "Run `node bin/openspec.js' directly in CWD with ARGS.
@@ -414,6 +459,53 @@ Returns plist `(:project-dir DIR :change \"demo\" :tasks-path PATH)'."
                   (openspec-create-task change "1" "Duplicate")
                   :type 'openspec-cli-error)))
         (should (equal (openspec-error-code err) "position_occupied"))))))
+
+(ert-deftest openspec-test-displays-waiting-and-aborted-states ()
+  "List and show commands pass WAITING and ABORTED states through unchanged."
+  (openspec-test--with-sandbox tmp
+    (let* ((ctx (openspec-test--setup-project tmp))
+           (default-directory (file-name-as-directory (plist-get ctx :project-dir)))
+           (change (plist-get ctx :change))
+           (tasks-path (plist-get ctx :tasks-path)))
+      (openspec-test--write-file tasks-path openspec-test--waiting-aborted-tasks)
+      (let* ((listed (openspec-list-tasks change))
+             (states (mapcar (lambda (task) (plist-get task :state))
+                             (plist-get listed :tasks))))
+        (should (equal states '("WAITING" "ABORTED" "TODO"))))
+      ;; The interactive list summary renders both states without error.
+      (cl-letf (((symbol-function 'completing-read) (lambda (&rest _args) change)))
+        (call-interactively #'openspec-list-tasks))
+      (unwind-protect
+          (with-current-buffer (get-buffer "*OpenSpec Tasks*")
+            (let ((text (buffer-string)))
+              (should (string-match-p "^1\\s-+WAITING\\s-+Release" text))
+              (should (string-match-p "^1\\.1\\s-+ABORTED\\s-+Deploy" text))))
+        (when (get-buffer "*OpenSpec Tasks*")
+          (kill-buffer "*OpenSpec Tasks*")))
+      (let ((parent (plist-get (openspec-show-task change "id:release") :task)))
+        (should (equal (plist-get parent :state) "WAITING"))
+        (should (equal (plist-get parent :materializedState) "WAITING"))
+        (should (eq (plist-get parent :staleState) :false)))
+      (let ((leaf (plist-get (openspec-show-task change "id:deploy") :task)))
+        (should (equal (plist-get leaf :state) "ABORTED"))
+        (should (equal (plist-get leaf :materializedState) "ABORTED"))
+        (should (eq (plist-get leaf :staleState) :false))))))
+
+(ert-deftest openspec-test-readme-org-todo-keyword-snippet ()
+  "The README Org snippet loads and registers WAITING/ABORTED keywords and faces."
+  (require 'org)
+  (let* ((snippet (openspec-test--readme-elisp-block "openspec-org-todo-keyword-faces"))
+         (org-todo-keywords '((sequence "TODO" "|" "DONE")))
+         (org-todo-keyword-faces nil))
+    (eval (car (read-from-string (concat "(progn\n" snippet "\n)"))) t)
+    (should (equal org-todo-keywords openspec-org-todo-keywords))
+    (should (eq (cdr (assoc "WAITING" org-todo-keyword-faces)) 'warning))
+    (should (eq (cdr (assoc "ABORTED" org-todo-keyword-faces)) 'error))
+    (let ((sequence (car openspec-org-todo-keywords)))
+      (should (< (cl-position "WAITING" sequence :test #'equal)
+                 (cl-position "|" sequence :test #'equal)))
+      (should (> (cl-position "ABORTED" sequence :test #'equal)
+                 (cl-position "|" sequence :test #'equal))))))
 
 (provide 'openspec-test)
 ;;; openspec-test.el ends here

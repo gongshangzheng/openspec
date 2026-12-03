@@ -55,6 +55,8 @@ describe('Emacs Org host adapter integration', () => {
       'openspec-cli-extra-args',
       'openspec-store',
       'openspec-confirm-function',
+      'openspec-org-todo-keywords',
+      'openspec-org-todo-keyword-faces',
       'openspec-list-tasks',
       'openspec-show-task',
       'openspec-next-task',
@@ -196,7 +198,7 @@ describe('Emacs Org host adapter integration', () => {
       );
 
       const combined = `${stdout}\n${stderr}`;
-      expect(combined).toContain('Ran 6 tests, 6 results as expected, 0 unexpected');
+      expect(combined).toContain('Ran 8 tests, 8 results as expected, 0 unexpected');
     },
     60_000
   );

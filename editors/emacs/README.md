@@ -18,6 +18,25 @@ Add `editors/emacs` to `load-path` in your Emacs configuration (never modified a
 - `openspec-store` (default `nil`): Optional store ID passed via `--store`.
 - `openspec-confirm-function` (default `#'y-or-n-p`): Confirmation predicate invoked for structural mutations.
 
+#### Org TODO keywords and faces
+
+`tasks.org` files open with `#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED`
+from the `spec-driven-org` template.  To teach your global Org setup the same
+states and color the failure states, load the adapter and add:
+
+```elisp
+(with-eval-after-load 'org
+  (setq org-todo-keywords openspec-org-todo-keywords)
+  (setq org-todo-keyword-faces
+        (append openspec-org-todo-keyword-faces org-todo-keyword-faces)))
+```
+
+`WAITING` is unfinished and only appears on parent tasks whose subtree contains
+an `ABORTED` leaf; `ABORTED` is on the completion side but marks the leaf task
+that failed.  Keep `WAITING` before the `|` separator and `ABORTED` after it so
+Org groups them as unfinished and finished states; merge the list with your own
+keywords instead of replacing them if you define additional states.
+
 ## Commands
 
 ### Direct Read & Non-Structural Commands

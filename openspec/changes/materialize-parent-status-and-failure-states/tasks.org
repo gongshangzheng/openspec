@@ -177,7 +177,7 @@ worker 超时但改动完整，我接管复核：目标套件 --maxWorkers=2 共
 :END:
 独立复跑图投影、图命令、读取、补全与模板一致性 17 文件 459 项通过，tsc/eslint/diff check 通过。实测临时清单：文本父行显示物化状态、派生进度与 stale 标记（物化 TODO → 派生 WAITING），叶行显示 ABORTED 与 aborted；Mermaid 父 subgraph 标题在 stale 时标 derived WAITING，叶节点使用 stateAborted，图例含 WAITING 与 ABORTED 说明；只读查询未改 tasks.org，图哈希与源一致。
 
-* TODO 外观与验收
+* DOING 外观与验收
 :PROPERTIES:
 :ID: 36a9fda3-e42a-457e-a465-0e031d6020d2
 :DEPENDS_ON: c90128c0-f02d-4d6e-a74b-6768fb3bd2e0
@@ -185,7 +185,7 @@ worker 超时但改动完整，我接管复核：目标套件 --maxWorkers=2 共
 
 让使用者在编辑器里看清状态，并在三平台收尾。
 
-** TODO 在 Emacs 中显示 WAITING 与 ABORTED
+** DONE 在 Emacs 中显示 WAITING 与 ABORTED
 :PROPERTIES:
 :ID: 02006705-c352-4a58-8e6e-0828ffbd17de
 :DEPENDS_ON: 46d3fde8-ec1a-43b6-a71d-8afd988b3632
@@ -195,6 +195,14 @@ worker 超时但改动完整，我接管复核：目标套件 --maxWorkers=2 共
 
 *** Acceptance Criteria
 ~editors/emacs/openspec-test.el~ 与 ~test/core/templates~ 验证状态识别、模板与生成技能一致；用户配置片段在 ~neomacs --batch~ 下能正常加载。
+*** Evidence
+**** [PASS] 2026-12-03T13:51:06.973Z 独立复核 Emacs 状态展示与配置片段
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: b11f400e5f9d924b7cdaf6d1a941640433169e24ae984522a374169e2e4defdf
+:RECORDED_AT: 2026-12-03T13:51:06.973Z
+:END:
+独立运行 neomacs ERT 8/8 通过，适配器与模板一致性 43 项通过，tsc/eslint/diff check 通过。确认：openspec.el 新增规范关键字常量（WAITING 在竖线前、ABORTED 在后）与 face（warning/error），其余代码只透传状态不会把新状态当未知；README 给出用户 org-todo-keywords/org-todo-keyword-faces 片段并说明 WAITING 仅父任务、ABORTED 仅叶任务；openspec-test.el 新增 WAITING 父/ABORTED 叶夹具与列表摘要用例，并直接求值 README 片段验证；模板关键字已由 1.1 更新，生成物无需刷新。
 
 ** TODO 跨平台验证与归档门槛
 :PROPERTIES:
