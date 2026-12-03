@@ -314,6 +314,11 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
         ],
       },
       {
+        name: 'current',
+        description: 'List currently DOING leaf tasks in document order',
+        flags: [...ORG_TASK_SCOPE_FLAGS],
+      },
+      {
         name: 'show',
         description: 'Show one task',
         acceptsPositional: true,

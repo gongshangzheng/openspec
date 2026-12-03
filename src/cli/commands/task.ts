@@ -63,16 +63,18 @@ export function registerTaskCommand(
     }
   };
 
-  for (const action of ['list', 'show', 'next'] as const satisfies readonly TaskAction[]) {
+  for (const action of ['list', 'current', 'show', 'next'] as const satisfies readonly TaskAction[]) {
     const command = addSharedOrgTaskFlags(
       task
         .command(action === 'show' ? 'show <task-id>' : action)
         .description(
           action === 'list'
             ? 'List tasks in document order'
-            : action === 'show'
-              ? 'Show one task by position or id:<org-id>'
-              : 'Find the next leaf task'
+            : action === 'current'
+              ? 'List currently DOING leaf tasks in document order'
+              : action === 'show'
+                ? 'Show one task by position or id:<org-id>'
+                : 'Find the next leaf task'
         ),
       hiddenStorePathOption
     );

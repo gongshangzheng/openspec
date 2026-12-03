@@ -780,3 +780,240 @@ describe('org-task-reading (task-graph.json read recovery & non-writing)', () =>
     });
   });
 });
+
+describe('openspec task current', () => {
+  it('lists all DOING leaf tasks in document order across depths, excluding DOING parents and preserving raw bytes', async () => {
+    const content =
+      '\uFEFF' +
+      [
+        '#+TITLE: Current Tasks',
+        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TODO: TODO DOING | DONE CANCELLED',
+        '',
+        '* DOING Parent Scope',
+        ':PROPERTIES:',
+        ':ID: p-1',
+        ':END:',
+        '** DOING First Leaf',
+        ':PROPERTIES:',
+        ':ID: l-1',
+        ':END:',
+        '*** Acceptance Criteria',
+        '- First criterion',
+        '** DONE Completed Leaf',
+        ':PROPERTIES:',
+        ':ID: l-2',
+        ':END:',
+        '*** Acceptance Criteria',
+        '- Done criterion',
+        '** TODO Pending Leaf',
+        ':PROPERTIES:',
+        ':ID: l-3',
+        ':END:',
+        '* TODO Second Parent',
+        ':PROPERTIES:',
+        ':ID: p-2',
+        ':END:',
+        '** DOING Deep Parent',
+        ':PROPERTIES:',
+        ':ID: p-2-1',
+        ':END:',
+        '*** DOING Deep Leaf',
+        ':PROPERTIES:',
+        ':ID: l-4',
+        ':END:',
+        '**** Acceptance Criteria',
+        '- Deep criterion',
+        '** CANCELLED Dropped Leaf',
+        ':PROPERTIES:',
+        ':ID: l-5',
+        ':END:',
+        '* DOING Top Level Leaf',
+        ':PROPERTIES:',
+        ':ID: l-6',
+        ':END:',
+        '** Acceptance Criteria',
+        '- Solo criterion',
+        '',
+      ].join('\r\n');
+    await fs.writeFile(sourcePath, Buffer.from(content, 'utf-8'));
+    const beforeBytes = await fs.readFile(sourcePath);
+
+    const jsonRes = await runCLI(['task', 'current', ...options, '--json'], { cwd });
+    expect(jsonRes.exitCode, jsonRes.stderr + jsonRes.stdout).toBe(0);
+    const parsed = JSON.parse(jsonRes.stdout);
+    expect(parsed.change).toBe('demo');
+    expect(parsed.tasks).toEqual([
+      { id: '1.1', position: '1.1', orgId: 'l-1', title: 'First Leaf', state: 'DOING' },
+      { id: '2.1.1', position: '2.1.1', orgId: 'l-4', title: 'Deep Leaf', state: 'DOING' },
+      { id: '3', position: '3', orgId: 'l-6', title: 'Top Level Leaf', state: 'DOING' },
+    ]);
+
+    const textRes = await runCLI(['task', 'current', ...options], { cwd });
+    expect(textRes.exitCode, textRes.stderr + textRes.stdout).toBe(0);
+    expect(textRes.stdout).toBe(
+      [
+        '1.1 DOING First Leaf (id:l-1)',
+        '2.1.1 DOING Deep Leaf (id:l-4)',
+        '3 DOING Top Level Leaf (id:l-6)',
+      ].join('\n') + '\n'
+    );
+
+    expect(Buffer.compare(await fs.readFile(sourcePath), beforeBytes)).toBe(0);
+  });
+
+  it('continues listing DOING leaves that later became blocked without re-evaluating resume conditions or mutating tasks.org', async () => {
+    const passSha = computeCriteriaSha256('- Upstream pass');
+    const content = [
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '* DONE Unverified Upstream',
+      ':PROPERTIES:',
+      ':ID: up-unverified',
+      ':END:',
+      '** Acceptance Criteria',
+      '- Requires fresh pass',
+      '* DONE Valid Upstream',
+      ':PROPERTIES:',
+      ':ID: up-reopen',
+      ':END:',
+      '** Acceptance Criteria',
+      '- Upstream pass',
+      '** Evidence',
+      '*** [PASS] 2026-12-03T00:00:00.000Z Verified',
+      ':PROPERTIES:',
+      ':RESULT: pass',
+      `:CRITERIA_SHA256: ${passSha}`,
+      ':RECORDED_AT: 2026-12-03T00:00:00.000Z',
+      ':END:',
+      '* DOING Blocked Active Leaf',
+      ':PROPERTIES:',
+      ':ID: l-blocked',
+      ':DEPENDS_ON: up-unverified, missing-dep',
+      ':END:',
+      '** Acceptance Criteria',
+      '- Blocked criterion',
+      '* TODO Ready Later Leaf',
+      ':PROPERTIES:',
+      ':ID: l-later',
+      ':END:',
+      '',
+    ].join('\n');
+    await fs.writeFile(sourcePath, content, 'utf-8');
+
+    // Also reopen up-reopen with --continue -> enters DOING directly in document order.
+    const reopened = await runCLI(
+      ['task', 'reopen', 'id:up-reopen', '--continue', '--reason', 'Need rework', ...options, '--json'],
+      { cwd }
+    );
+    expect(reopened.exitCode, reopened.stderr + reopened.stdout).toBe(0);
+
+    const beforeBytes = await fs.readFile(sourcePath);
+    const curRes = await runCLI(['task', 'current', ...options, '--json'], { cwd });
+    expect(curRes.exitCode, curRes.stderr + curRes.stdout).toBe(0);
+    expect(JSON.parse(curRes.stdout).tasks).toEqual([
+      { id: '2', position: '2', orgId: 'up-reopen', title: 'Valid Upstream', state: 'DOING' },
+      { id: '3', position: '3', orgId: 'l-blocked', title: 'Blocked Active Leaf', state: 'DOING' },
+    ]);
+    expect(Buffer.compare(await fs.readFile(sourcePath), beforeBytes)).toBe(0);
+  });
+
+  it('supports empty results cleanly in both text and JSON even when a parent is marked DOING', async () => {
+    await fs.writeFile(
+      sourcePath,
+      [
+        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TODO: TODO DOING | DONE CANCELLED',
+        '* DOING Parent Only',
+        ':PROPERTIES:',
+        ':ID: p-only',
+        ':END:',
+        '** TODO Child Todo',
+        ':PROPERTIES:',
+        ':ID: c-todo',
+        ':END:',
+        '* CANCELLED Dropped Leaf',
+        ':PROPERTIES:',
+        ':ID: l-drop',
+        ':END:',
+        '',
+      ].join('\n'),
+      'utf-8'
+    );
+    const beforeBytes = await fs.readFile(sourcePath);
+
+    const jsonRes = await runCLI(['task', 'current', ...options, '--json'], { cwd });
+    expect(jsonRes.exitCode).toBe(0);
+    expect(JSON.parse(jsonRes.stdout).tasks).toEqual([]);
+
+    const textRes = await runCLI(['task', 'current', ...options], { cwd });
+    expect(textRes.exitCode).toBe(0);
+    expect(textRes.stdout.trim()).toBe('No Org tasks are currently in progress.');
+    expect(Buffer.compare(await fs.readFile(sourcePath), beforeBytes)).toBe(0);
+  });
+
+  it('rejects legacy plain groupings and supports --store from nested subdirectories', async () => {
+    await fs.writeFile(
+      sourcePath,
+      [
+        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '* 1. Plain Group',
+        '** DOING Child',
+        ':PROPERTIES:',
+        ':ID: c-1',
+        ':END:',
+        '',
+      ].join('\n'),
+      'utf-8'
+    );
+    const badRes = await runCLI(['task', 'current', ...options, '--json'], { cwd });
+    expect(badRes.exitCode).toBe(1);
+    expect(badRes.stdout + badRes.stderr).toMatch(/pure grouping heading/i);
+
+    const storeRoot = path.join(cwd, 'ext-store');
+    const nestedCwd = path.join(cwd, 'packages', 'sub', 'src');
+    const env = {
+      XDG_CONFIG_HOME: path.join(cwd, 'xdg-config'),
+      XDG_DATA_HOME: path.join(cwd, 'xdg-data'),
+      XDG_STATE_HOME: path.join(cwd, 'xdg-state'),
+      XDG_CACHE_HOME: path.join(cwd, 'xdg-cache'),
+      OPENSPEC_TELEMETRY: '0',
+    };
+    await fs.mkdir(storeRoot, { recursive: true });
+    await fs.mkdir(nestedCwd, { recursive: true });
+    expect(
+      (await runCLI(['store', 'setup', 'ext', '--path', storeRoot, '--no-init-git', '--json'], { cwd, env })).exitCode
+    ).toBe(0);
+
+    const storeChange = path.join(storeRoot, 'openspec', 'changes', 'store-demo');
+    const storeTasks = path.join(storeChange, 'tasks.org');
+    await fs.mkdir(storeChange, { recursive: true });
+    await fs.writeFile(path.join(storeChange, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    await fs.writeFile(
+      storeTasks,
+      [
+        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TODO: TODO DOING | DONE CANCELLED',
+        '* DOING Store Active Leaf',
+        ':PROPERTIES:',
+        ':ID: store-1',
+        ':END:',
+        '',
+      ].join('\n'),
+      'utf-8'
+    );
+    const beforeStoreBytes = await fs.readFile(storeTasks);
+
+    const storeRes = await runCLI(
+      ['task', 'current', '--change', 'store-demo', '--store', 'ext', '--json'],
+      { cwd: nestedCwd, env }
+    );
+    expect(storeRes.exitCode, storeRes.stderr + storeRes.stdout).toBe(0);
+    const parsed = JSON.parse(storeRes.stdout);
+    expect(parsed.root).toMatchObject({ source: 'store', store_id: 'ext' });
+    expect(parsed.tasks).toEqual([
+      { id: '1', position: '1', orgId: 'store-1', title: 'Store Active Leaf', state: 'DOING' },
+    ]);
+    expect(Buffer.compare(await fs.readFile(storeTasks), beforeStoreBytes)).toBe(0);
+  });
+});

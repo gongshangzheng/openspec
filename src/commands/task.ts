@@ -28,7 +28,7 @@ import {
 } from '../core/org-task-editor.js';
 import { validateChangeExists } from './workflow/shared.js';
 
-export type TaskAction = 'list' | 'show' | 'next';
+export type TaskAction = 'list' | 'current' | 'show' | 'next';
 export interface TaskOptions {
   change: string;
   json?: boolean;
@@ -602,6 +602,37 @@ export async function taskCommand(
       for (const task of tasks) console.log(`${task.id} ${task.state} ${task.title}`);
       if ('progress' in result && result.progress) {
         console.log(`${result.progress.verifiedDoneCount} verified DONE; ${result.progress.cancelledCount} cancelled; ${result.progress.closedCount}/${result.total} closed.`);
+      }
+      emitGraphWarning();
+    }
+    return;
+  }
+  if (action === 'current') {
+    const parentIds = new Set(
+      result.tasks.flatMap((task) => (task.parentId === undefined ? [] : [task.parentId]))
+    );
+    const tasks = result.tasks
+      .filter((task) => !parentIds.has(task.id) && task.state === 'DOING')
+      .map(taskSummary);
+    if (options.json) {
+      console.log(
+        JSON.stringify(
+          {
+            change,
+            tasks,
+            ...graphWarnings,
+            ...rootOutput,
+          },
+          null,
+          2
+        )
+      );
+    } else if (!tasks.length) {
+      console.log('No Org tasks are currently in progress.');
+      emitGraphWarning();
+    } else {
+      for (const task of tasks) {
+        console.log(`${task.id} ${task.state} ${task.title} (id:${task.orgId})`);
       }
       emitGraphWarning();
     }

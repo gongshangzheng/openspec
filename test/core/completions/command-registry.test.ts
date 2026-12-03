@@ -178,6 +178,7 @@ describe('command completion registry', () => {
       'task cancel',
       'task check-id',
       'task create',
+      'task current',
       'task done',
       'task edit',
       'task evidence',

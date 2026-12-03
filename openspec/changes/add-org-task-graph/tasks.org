@@ -27,7 +27,7 @@
 :RECORDED_AT: 2026-12-03T07:32:43.357Z
 :END:
 独立复跑 org-task-graph 8/8、org-task-execution 24/24、org-task-graph-store 5/5，tsc --noEmit、eslint src/ 与 git diff --check 通过。投影只消费 persisted/execution 结果，不复制门槛或环检测；归属用 ownership 边表达，箭头只来自显式 DEPENDS_ON；节点含稳定 ID、层级、角色与入口/交付，叶节点保留原始证据；深拷贝隔离缓存；旧格式统一抛带路径行号的解析错误。未接 CLI。
-** TODO 列出全部已开始的任务
+** DONE 列出全部已开始的任务
 :PROPERTIES:
 :ID: b97393b2-e332-4fb1-9766-09faccc37503
 :END:
@@ -36,6 +36,14 @@
 
 *** Acceptance Criteria
 ~test/commands/org-task-reading.test.ts~ 验证按文档顺序只返回 ~DOING~ 叶任务，包括后来受阻的叶任务，排除父任务和普通分组；文本、JSON 支持空结果，任务文件不变。
+*** Evidence
+**** [PASS] 2026-12-03T07:43:16.497Z 独立复核 task current 的叶任务选择
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: f22fbefa1b1640a0027c429a8e1a0838ca494dc6ebfa3cd3d0d473b12c3e9b50
+:RECORDED_AT: 2026-12-03T07:43:16.497Z
+:END:
+独立复跑读取命令 23/23、补全注册表 6/6、技能模板一致性 37/37、图投影 8/8，tsc --noEmit 与 eslint src/ 通过；隔离副本实测 task current 文本与 --json 按文档顺序返回 DOING 叶任务并带位置与稳定 ID。实现复用 readOrgTaskProgress，用 parentId 集合排除父任务与分组，不重算续做门槛、不写 tasks.org；空结果退出 0。生成技能与补全随 store-selection 模板同步刷新。
 ** TODO 查询全部可开始、可续做和受阻任务
 :PROPERTIES:
 :ID: a512b2d1-1827-48ff-9adf-12b8373c9b71
