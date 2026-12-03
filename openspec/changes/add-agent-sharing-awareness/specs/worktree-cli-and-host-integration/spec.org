@@ -1,0 +1,25 @@
+#+TITLE: worktree-cli-and-host-integration Specification Delta
+
+* ADDED Requirements
+** Requirement: 交接前的同目录占用检查
+系统 SHALL 在 =openspec worktree switch <目标> --handoff= 启动可见 agent 之前观测目标 worktree 的可见 agent；存在同工作树的其他可见助手时默认拒绝并报告证据，只有显式 =--allow-busy= 才继续，并在回执中记录目标已有几个 agent。未请求交接时不做该观测。
+
+*** Scenario: Occupied target blocks the handoff with evidence
+- *WHEN* 目标 worktree 的观测显示存在同工作树的其他可见助手，且调用方未传 =--allow-busy=
+- *THEN* 命令以非零状态退出，错误码为 =shared_directory_busy=，消息列出 agent 类型、来源与工作树关系
+- *AND* 不启动任何终端、不写文件、不报告"已交接"
+
+*** Scenario: Explicit allowance proceeds and records the peer count
+- *WHEN* 调用方传入 =--allow-busy= 且目标仍有其他可见助手
+- *THEN* 交接照常执行，回执增加 =peers= 字段记录启动时目标的 peer 数量
+- *AND* 提示文本明确说明目标目录当前有多个助手在写同一批文件的风险
+
+*** Scenario: Unavailable observation fails closed for handoff
+- *WHEN* 观测返回 =unknown= 或 =partial=，无法判断目标是否被占用
+- *THEN* 命令以错误码 =agent_observation_unavailable= 退出，除非同时传入 =--allow-busy=
+- *AND* 错误信息说明"无法观测"不等于"没有其他助手"
+
+*** Scenario: Path-only switch stays observation-free
+- *WHEN* 调用方只执行 =openspec worktree switch <目标>= 而没有 =--handoff=
+- *THEN* 命令不调用观测、不启动宿主 CLI，仍返回目标路径与 =cd= 指引
+- *AND* 输出字段与既有契约一致
