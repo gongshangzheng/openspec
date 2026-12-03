@@ -6,11 +6,16 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 const CLI_ENTRY = path.resolve(process.cwd(), 'bin', 'openspec.js');
 
-function runCli(cwd: string, args: string[]): { code: number; stdout: string; stderr: string } {
+function runCli(
+  cwd: string,
+  args: string[],
+  env: NodeJS.ProcessEnv = process.env
+): { code: number; stdout: string; stderr: string } {
   try {
     const stdout = execFileSync(process.execPath, [CLI_ENTRY, ...args], {
       cwd,
       encoding: 'utf8',
+      env,
     });
     return { code: 0, stdout, stderr: '' };
   } catch (error) {
@@ -115,5 +120,39 @@ describe('openspec worktree CLI command', () => {
       expect(rmOk.stdout + rmOk.stderr).toContain('local removal is unsupported');
       expect(existsSync(createdPayload.created.root)).toBe(true);
     }
+  }, 30_000);
+
+  it('resolves a switch without Orca and keeps the JSON contract', () => {
+    const { mainDir, agentDir } = setupRepo();
+    const created = runCli(mainDir, ['worktree', 'add', 'switch-feat', '--agent-dir', agentDir, '--yes', '--json']);
+    expect(created.code, created.stdout + created.stderr).toBe(0);
+    const linkedRoot = JSON.parse(created.stdout).created.root as string;
+
+    // Strip Orca from the environment: resolving a switch must not need it.
+    const strippedEnv: NodeJS.ProcessEnv = { ...process.env, PATH: '/usr/bin:/bin' };
+    delete strippedEnv.ORCA_CLI_COMMAND;
+    delete strippedEnv.ORCA_STRUCTURED_SESSION;
+    delete strippedEnv.ORCA_AGENT_SESSION_ID;
+    delete strippedEnv.ORCA_TERMINAL_HANDLE;
+
+    const resolved = runCli(mainDir, ['worktree', 'switch', 'feat/switch-feat', '--json'], strippedEnv);
+    expect(resolved.code, resolved.stdout + resolved.stderr).toBe(0);
+    const payload = JSON.parse(resolved.stdout);
+    expect(payload.switched).toBe(false);
+    expect(payload.target.path).toBe(linkedRoot);
+    expect(payload.target.record.branch).toBe('feat/switch-feat');
+    expect(payload.note).toContain('Change directory');
+
+    const unknown = runCli(mainDir, ['worktree', 'switch', 'feat/missing', '--json'], strippedEnv);
+    expect(unknown.code).not.toBe(0);
+
+    // An explicit handoff preview never launches anything, and reports Orca as unavailable.
+    const handoff = runCli(
+      mainDir,
+      ['worktree', 'switch', 'feat/switch-feat', '--handoff', '--preview', '--json'],
+      strippedEnv
+    );
+    expect(handoff.code).not.toBe(0);
+    expect(handoff.stdout + handoff.stderr).toMatch(/Orca/i);
   }, 30_000);
 });
