@@ -512,7 +512,7 @@ describe('pi host adapter lifecycle and extension tools', () => {
         change: 'pi-change',
         operation: 'move',
         taskId: `id:${partAId}`,
-        after: `id:${partBId}`,
+        before: `id:${partBId}`,
       },
       undefined,
       undefined,

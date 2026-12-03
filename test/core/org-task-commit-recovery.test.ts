@@ -136,7 +136,7 @@ describe('org-task two-file commit failure matrix and crash recovery', () => {
   let graphPath: string;
 
   beforeEach(async () => {
-    rootDir = realpathSync(await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-commit-recovery-')));
+    rootDir = realpathSync.native(await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-commit-recovery-')));
     changeDir = path.join(rootDir, 'openspec', 'changes', 'recovery-case');
     await fs.mkdir(changeDir, { recursive: true });
     await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n', 'utf-8');

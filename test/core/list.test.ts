@@ -797,7 +797,8 @@ Regular text that should be ignored
       ]) {
         const res = await runCLI(args, { cwd: tempDir });
         expect(res.exitCode, `${args.join(' ')} unexpectedly succeeded`).not.toBe(0);
-        const combined = res.stdout + res.stderr;
+        // JSON error output escapes Windows path separators; compare unescaped text.
+        const combined = (res.stdout + res.stderr).replaceAll('\\\\', '\\');
         expect(combined).toContain(path.join('beta-legacy-org', 'tasks.org'));
         expect(combined).toContain('missing #+OPENSPEC_TASK_MODEL: leaf-v1 declaration');
       }

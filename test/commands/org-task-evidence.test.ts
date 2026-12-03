@@ -773,7 +773,7 @@ describe('CLI status and evidence mutations refresh persisted task-graph.json', 
   let graphFile: string;
 
   beforeEach(async () => {
-    cwd = realpathSync(await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-status-graph-cli-')));
+    cwd = realpathSync.native(await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-status-graph-cli-')));
     changeDir = path.join(cwd, 'openspec', 'changes', 'status-graph');
     await fs.mkdir(changeDir, { recursive: true });
     await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
