@@ -39,8 +39,18 @@
 - *THEN* 扩展按平台路径规则规范化并比较目标路径与已登记 worktree，主检出与当前工作区不会被选为切换目标
 - *AND* 派生会话文件写入目标工作目录对应的会话目录，路径解析全部使用原生路径拼接
 
+*** Scenario: Unstarted conversations switch without losing the original session
+- *WHEN* 用户在一个还没发出任何消息、尚未落盘的会话中请求切换
+- *THEN* 扩展仍然在目标 worktree 写出只含表头的新会话并完成替换，新会话从空对话开始
+- *AND* 来源会话如果尚未落盘则保持不落盘，不在旧工作区留下多余文件
+
+*** Scenario: Cancelled replacement reports the prepared session file
+- *WHEN* 会话替换在写入派生会话之后被取消或被新的会话替换打断
+- *THEN* 扩展提示切换未完成，并给出已写出会话文件的完整路径供检查
+- *AND* 扩展不把该情况报告为切换成功，也不自动删除该文件
+
 *** Scenario: Missing host session API fails loudly without falling back to cd output
-- *WHEN* 运行的 Pi 版本缺少派生会话或会话替换 API，或当前会话尚未持久化到磁盘而无法派生
+- *WHEN* 运行的 Pi 版本缺少会话派生或会话替换 API
 - *THEN* 扩展以明确的错误信息停止切换，指出需要的能力与替代命令，不打印静默降级的 =cd= 指引，也不启动 Orca 交接
 
 *** Scenario: Switched session resumes with the target workspace and a reassessment prompt
