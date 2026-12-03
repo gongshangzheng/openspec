@@ -92,3 +92,44 @@
 - *WHEN* 系统在 Windows 或 POSIX 上探测宿主并把目标 worktree 路径传给宿主 CLI
 - *THEN* 宿主探测只依据环境变量，路径一律通过原生路径拼接得到绝对路径后再传递
 - *AND* 宿主 CLI 名称通过 PATH 查找，缺失时归类为"宿主 CLI 不可用"而不是路径错误
+
+** Requirement: 交接前的同目录占用检查
+系统 SHALL 在 =openspec worktree switch <目标> --handoff= 启动可见 agent 之前观测目标 worktree 的可见 agent；存在同工作树的其他可见助手时默认拒绝并报告证据，只有显式 =--allow-busy= 才继续，并在回执中记录目标已有几个 agent。未请求交接时不做该观测。
+
+*** Scenario: Occupied target blocks the handoff with evidence
+- *WHEN* 目标 worktree 的观测显示存在同工作树的其他可见助手，且调用方未传 =--allow-busy=
+- *THEN* 命令以非零状态退出，错误码为 =shared_directory_busy=，消息列出 agent 类型、来源与工作树关系
+- *AND* 不启动任何终端、不写文件、不报告"已交接"
+
+*** Scenario: Explicit allowance proceeds and records the peer count
+- *WHEN* 调用方传入 =--allow-busy= 且目标仍有其他可见助手
+- *THEN* 交接照常执行，回执增加 =peers= 字段记录启动时目标的 peer 数量
+- *AND* 提示文本明确说明目标目录当前有多个助手在写同一批文件的风险
+
+*** Scenario: Unavailable observation fails closed for handoff
+- *WHEN* 观测返回 =unknown= 或 =partial=，无法判断目标是否被占用
+- *THEN* 命令以错误码 =agent_observation_unavailable= 退出，除非同时传入 =--allow-busy=
+- *AND* 错误信息说明"无法观测"不等于"没有其他助手"
+
+*** Scenario: Path-only switch stays observation-free
+- *WHEN* 调用方只执行 =openspec worktree switch <目标>= 而没有 =--handoff=
+- *THEN* 命令不调用观测、不启动宿主 CLI，仍返回目标路径与 =cd= 指引
+- *AND* 输出字段与既有契约一致
+
+** Requirement: worktree agents 提供统一的同伴观测入口
+系统 SHALL 提供 =openspec worktree agents=，复用联合观测器输出当前仓库可见的其他助手，支持 =--json= 的结构化输出与 =--brief= 的单行文本，并接受 =--self-address= 排除调用方自身；观测不可用时以独立状态表达，不返回"零个同伴"的成功结论。
+
+*** Scenario: JSON output carries the observation and peer list
+- *WHEN* 调用方执行 =openspec worktree agents --json=
+- *THEN* 输出包含 =observation= 的 =state=、=source=、=coverage=、同工作树与其他工作树计数，以及 peer 条目（类型、地址、关系）
+- *AND* 传入 =--self-address= 时该条目标记为自身且不计入 peer
+
+*** Scenario: Brief output is one injectable line
+- *WHEN* 调用方执行 =openspec worktree agents --brief=
+- *THEN* 输出单行文本，说明同工作树同伴数量与来源，或说明观测不可用
+- *AND* 不输出表格、颜色或换行分隔的多段内容
+
+*** Scenario: Unavailable observation is a distinct state
+- *WHEN* 宿主既没有 Herdr 也没有 Orca 的可见信息
+- *THEN* 命令以非零状态退出并给出 =agent_observation_unavailable=，说明"无法观测"不等于"没有同伴"
+- *AND* =--json= 输出仍包含 =observation.state=，便于调用方区分 =unknown= 与 =observed=

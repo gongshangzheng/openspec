@@ -50,3 +50,25 @@ The registered =mcpHostAdapter= SHALL manage =# BEGIN OPENSPEC MANAGED MCP= bloc
 - *WHEN* =adapters.mcp.enabled: false= or =openspec update --dry-run= runs on POSIX or Windows paths
 - *THEN* removal strips only the Codex managed block (deleting =.codex/config.toml= only if empty) and removes only marked Antigravity plugin files without touching global config files
 - *AND* =--dry-run= reports exact planned paths through =context.view= and =context.ops= without writing to disk
+
+** Requirement: Share agent observation through MCP instructions and the workspace gate
+系统 SHALL 在 MCP =initialize= 响应中返回 =instructions=，要求宿主在改动文件前先检查同目录的其他可见助手并在发现时先报告；=openspec_workspace= 的响应 SHALL 把同工作树 peer 摘要在文本与结构化字段中一并返回，使任何 MCP 宿主在首个 OpenSpec 工具调用时看到占用情况。
+
+*** Scenario: Initialize advertises the shared-directory rule
+- *WHEN* MCP 客户端完成 =initialize=
+- *THEN* 响应包含非空 =instructions=，其中说明开工前检查同伴、发现时先报告、以及可见性不构成写作证明
+- *AND* 既有 =protocolVersion=、=capabilities=、=serverInfo= 字段保持不变
+
+*** Scenario: Workspace gate leads with peers when the directory is shared
+- *WHEN* 调用 =openspec_workspace= 且同工作树存在其他可见助手
+- *THEN* 返回文本第一句说明同工作树有 N 个其他可见助手及其来源
+- *AND* 结构化结果包含 peer 计数与条目，且不把观测结论写成可以安全写入
+
+*** Scenario: Workspace gate stays unchanged without peers
+- *WHEN* 观测为 =observed= 且没有同工作树的其他助手
+- *THEN* =openspec_workspace= 的文本与字段除既有 agent 观测摘要外不变
+- *AND* 不产生额外警告
+
+*** Scenario: Unavailable observation is surfaced, not hidden
+- *WHEN* 观测返回 =unknown= 或 =partial=
+- *THEN* =openspec_workspace= 的输出说明观测不可用或部分可用，并声明这不是没有其他同伴的证明
