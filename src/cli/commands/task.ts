@@ -309,7 +309,9 @@ export function registerTaskCommand(
   const readyCmd = addSharedOrgTaskFlags(
     task
       .command('ready')
-      .description('Check whether all Org tasks are DONE with valid passing evidence'),
+      .description(
+        'Check Org task readiness: verified DONE, cancelled, and ABORTED counts (ABORTED blocks archive)'
+      ),
     hiddenStorePathOption
   );
   readyCmd.action(async () => {

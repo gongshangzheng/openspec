@@ -1396,10 +1396,16 @@ describe('org-task-editing (leaf-v1 leaf-only abort)', () => {
     const readyRes = await run(['ready']);
     expect(readyRes.exitCode).toBe(1);
     const readiness = JSON.parse(readyRes.stdout);
-    expect(readiness).toMatchObject({ ready: false, doneCount: 0, verifiedDoneCount: 0, closedCount: 0 });
+    expect(readiness).toMatchObject({
+      ready: false,
+      doneCount: 0,
+      verifiedDoneCount: 0,
+      abortedCount: 1,
+      closedCount: 0,
+    });
     expect(readiness.issues).toContainEqual(
       expect.objectContaining({
-        code: 'incomplete_task',
+        code: 'aborted_task',
         taskId: 'leaf-1',
         message: expect.stringContaining('is ABORTED'),
       })

@@ -506,17 +506,20 @@ describe('org-task-execution', () => {
     expect(graph.byId.get('mixed')?.delivery).toMatchObject({ delivered: false, closed: false });
     expect(graph.byId.get('after-mixed')?.entry).toMatchObject({
       ready: false,
-      blockedBy: [{ dependencyId: 'mixed', sourceTaskId: 'after-mixed', inherited: false, reason: 'not_delivered' }],
+      blockedBy: [{ dependencyId: 'mixed', sourceTaskId: 'after-mixed', inherited: false, reason: 'aborted' }],
     });
     // Cancelling one leaf releases the leaves that depend on it, but never the failed subtree.
     expect(graph.byId.get('after-dropped')?.entry.ready).toBe(true);
+    // The ABORTED leaf is the earliest unfinished leaf, so next reports it instead of skipping
+    // ahead to the blocked dependent or claiming everything is complete.
     expect(selectNextOrgTask(graph)).toEqual({
       state: 'blocked',
-      taskId: '2',
-      position: '2',
-      orgId: 'after-mixed',
-      incomplete: ['1 (id:mixed)'],
+      taskId: '1.3',
+      position: '1.3',
+      orgId: 'mixed-failed',
+      incomplete: [],
       unknown: [],
+      reason: 'ABORTED leaf is not runnable; reopen it to retry or cancel it',
     });
   });
 

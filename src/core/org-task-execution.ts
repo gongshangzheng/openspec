@@ -7,7 +7,12 @@ import type { OrgTaskNext, OrgTaskState, OrgTaskStructure, OrgTasksDocument } fr
 
 export type OrgTaskExecutionRole = 'leaf' | 'parent';
 
-export type OrgTaskEntryBlockReason = 'unknown' | 'not_delivered' | 'cancelled' | 'cycle';
+export type OrgTaskEntryBlockReason =
+  | 'unknown'
+  | 'not_delivered'
+  | 'cancelled'
+  | 'aborted'
+  | 'cycle';
 
 export interface OrgTaskEntryBlocker {
   dependencyId: string;
@@ -399,6 +404,28 @@ export function evaluateOrgTaskExecution(doc: OrgTasksDocument): OrgTaskExecutio
     }
   }
 
+  // A cancelled or aborted leaf is never delivered, yet only the cancellation releases dependents.
+  // ABORTED therefore stays on the blocked side and, unlike a plain unstarted task, must be named
+  // in the block reason. Mark the delivery vertices that can never satisfy a prerequisite because
+  // an ABORTED leaf sits upstream: seeds are ABORTED leaves, and the reverse edges reach every
+  // dependent leaf and the ancestors whose delivery needs it.
+  const abortedBlocked = new Uint8Array(vertexCount);
+  const abortedQueue: number[] = [];
+  for (let i = 0; i < taskCount; i++) {
+    if (childIndices[i].length === 0 && structures[i].task.state === 'ABORTED') {
+      abortedBlocked[2 * i + 1] = 1;
+      abortedQueue.push(2 * i + 1);
+    }
+  }
+  for (let head = 0; head < abortedQueue.length; head++) {
+    const w = abortedQueue[head];
+    for (const v of dependents[w]) {
+      if (abortedBlocked[v]) continue;
+      abortedBlocked[v] = 1;
+      abortedQueue.push(v);
+    }
+  }
+
   // Delivery means "verified with passing evidence"; release means "no longer needs delivery".
   // A validly cancelled leaf releases its dependents exactly like a delivered one, so compute
   // release first on a copy of the counts that starts cancelled leaves closed. ABORTED leaves
@@ -571,8 +598,9 @@ export function evaluateOrgTaskExecution(doc: OrgTasksDocument): OrgTaskExecutio
         effectiveDepSet.add(depId);
         const depIdx = indexById.get(depId);
         if (depIdx !== undefined && released[2 * depIdx + 1] === 1) continue;
-        // A validly cancelled leaf is released above, so `cancelled` here means the dependency
-        // carries the state without a cancellation record and therefore still blocks.
+        // A cancelled leaf with a valid record is released above, so `cancelled` here means the
+        // dependency carries the state without a cancellation record and therefore still blocks.
+        // `aborted` marks a dependency that can never deliver because an ABORTED leaf is upstream.
         const reason: OrgTaskEntryBlockReason =
           depIdx === undefined
             ? 'unknown'
@@ -580,7 +608,9 @@ export function evaluateOrgTaskExecution(doc: OrgTasksDocument): OrgTaskExecutio
               ? 'cycle'
               : childIndices[depIdx].length === 0 && structures[depIdx].task.state === 'CANCELLED'
                 ? 'cancelled'
-                : 'not_delivered';
+                : abortedBlocked[2 * depIdx + 1] === 1
+                  ? 'aborted'
+                  : 'not_delivered';
         blockedBy.push({
           dependencyId: depId,
           sourceTaskId: sourceTask.id,
@@ -710,8 +740,16 @@ export interface OrgTaskExecutionNextInput {
 export function selectNextOrgTask(graph: OrgTaskExecutionNextInput): OrgTaskNext {
   if (graph.nodes.length === 0) return { state: 'empty' };
 
+  // Only leaves are candidates: a WAITING parent is a display state for its failed subtree and
+  // never becomes work itself. An ABORTED leaf is unfinished, so it is selected in document order
+  // like a blocked TODO leaf (never skipped for a later task) and reported blocked instead of
+  // claiming everything is complete.
   const candidate =
-    graph.nodes.find((node) => node.role === 'leaf' && (node.state === 'TODO' || node.state === 'DOING')) ??
+    graph.nodes.find(
+      (node) =>
+        node.role === 'leaf' &&
+        (node.state === 'TODO' || node.state === 'DOING' || node.state === 'ABORTED')
+    ) ??
     graph.nodes.find(
       (node) =>
         node.role === 'leaf' &&
@@ -727,7 +765,7 @@ export function selectNextOrgTask(graph: OrgTaskExecutionNextInput): OrgTaskNext
     orgId: candidate.taskId,
   };
 
-  if (candidate.entry.ready) {
+  if (candidate.entry.ready && candidate.state !== 'ABORTED') {
     return {
       state: 'ready',
       ...ref,
@@ -759,6 +797,8 @@ export function selectNextOrgTask(graph: OrgTaskExecutionNextInput): OrgTaskNext
     }
     if (blocker.reason === 'cancelled') {
       incomplete.add(`${dep.position} (id:${dep.taskId}, CANCELLED)`);
+    } else if (blocker.reason === 'aborted') {
+      incomplete.add(`${dep.position} (id:${dep.taskId}, ABORTED)`);
     } else if (blocker.reason === 'cycle') {
       incomplete.add(`${dep.position} (id:${dep.taskId}, CYCLE)`);
     } else {
@@ -767,6 +807,9 @@ export function selectNextOrgTask(graph: OrgTaskExecutionNextInput): OrgTaskNext
   }
 
   const reasonParts: string[] = [];
+  if (candidate.state === 'ABORTED') {
+    reasonParts.push('ABORTED leaf is not runnable; reopen it to retry or cancel it');
+  }
   if (inheritedAncestors.size > 0) {
     reasonParts.push(`inherited from ancestor ${[...inheritedAncestors].join(', ')}`);
   }

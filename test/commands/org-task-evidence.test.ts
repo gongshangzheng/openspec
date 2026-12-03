@@ -141,7 +141,7 @@ describe('openspec task evidence, done, reopen, and ready CLI commands', () => {
     expect((await run(['cancel', 'id:skip', '--reason', 'Not required'])).exitCode).toBe(0);
     const ready = await run(['ready']);
     expect(ready.exitCode).toBe(1);
-    const expected = { doneCount: 1, verifiedDoneCount: 1, cancelledCount: 1, closedCount: 2 };
+    const expected = { doneCount: 1, verifiedDoneCount: 1, cancelledCount: 1, abortedCount: 0, closedCount: 2 };
     expect(JSON.parse(ready.stdout)).toMatchObject(expected);
     expect(JSON.parse((await run(['list'])).stdout).progress).toEqual(expected);
     const changes = await runCLI(['list', '--json'], { cwd });
@@ -1008,6 +1008,75 @@ describe('org-task-evidence (leaf-v1 abort release)', () => {
       taskState: 'TODO',
     });
     expect((await run(['start', 'id:down'])).exitCode).toBe(0);
+  }, 30_000);
+
+  it('reports abortedCount apart from cancelled and done counts while ABORTED blocks ready', async () => {
+    await writeTasks([
+      ...header,
+      '* WAITING Parent Scope',
+      ':PROPERTIES:',
+      ':ID: parent',
+      ':END:',
+      '** ABORTED Failed Leaf',
+      ':PROPERTIES:',
+      ':ID: failed-leaf',
+      ':END:',
+      '*** Acceptance Criteria',
+      '- Failed leaf works',
+      '*** Cancellation',
+      'Recorded at: 2026-12-05T09:00:00.000Z',
+      'Token exchange failed',
+      '** CANCELLED Dropped Leaf',
+      ':PROPERTIES:',
+      ':ID: dropped-leaf',
+      ':END:',
+      '*** Cancellation',
+      'Recorded at: 2026-12-05T09:01:00.000Z',
+      'No longer needed',
+      '* TODO Downstream Dependent',
+      ':PROPERTIES:',
+      ':ID: down',
+      ':DEPENDS_ON: failed-leaf',
+      ':END:',
+      '** Acceptance Criteria',
+      '- Downstream works',
+    ]);
+
+    const run = (args: string[]) => runCLI(['task', ...args, '--change', 'abort-release', '--json'], { cwd });
+
+    const ready = await run(['ready']);
+    expect(ready.exitCode).toBe(1);
+    const readyJson = JSON.parse(ready.stdout);
+    expect(readyJson).toMatchObject({
+      ready: false,
+      total: 3,
+      doneCount: 0,
+      verifiedDoneCount: 0,
+      cancelledCount: 1,
+      abortedCount: 1,
+      closedCount: 1,
+    });
+    expect(readyJson.issues.map((issue: { code: string }) => issue.code)).toEqual([
+      'aborted_task',
+      'incomplete_task',
+      'unsatisfied_dependency',
+    ]);
+    expect(readyJson.issues[0]).toMatchObject({
+      taskId: 'failed-leaf',
+      message: expect.stringContaining('ABORTED'),
+    });
+    expect(readyJson.issues[2].message).toContain('aborted');
+    // The WAITING parent is listed next to the leaves and is not a candidate or an issue itself.
+    expect(readyJson.parents).toEqual([
+      expect.objectContaining({ taskId: 'parent', state: 'WAITING' }),
+    ]);
+    expect(readyJson.tasks.map((task: { taskId: string }) => task.taskId)).not.toContain('parent');
+
+    const readyText = await runCLI(['task', 'ready', '--change', 'abort-release'], { cwd });
+    expect(readyText.exitCode).toBe(1);
+    expect(readyText.stdout).toContain('cancelled: 1; aborted: 1; closed: 1');
+    expect(readyText.stdout).toContain('[aborted_task]');
+    expect(JSON.parse((await run(['list'])).stdout).progress).toMatchObject({ abortedCount: 1 });
   }, 30_000);
 });
 

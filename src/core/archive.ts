@@ -1689,7 +1689,7 @@ export class ArchiveCommand {
         const countSuffix =
           readiness.closedCount === undefined
             ? ''
-            : `; cancelled: ${readiness.cancelledCount}; closed: ${readiness.closedCount}`;
+            : `; cancelled: ${readiness.cancelledCount}; aborted: ${readiness.abortedCount}; closed: ${readiness.closedCount}`;
         if (readiness.ready) {
           if (!json) {
             console.log(

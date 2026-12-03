@@ -156,6 +156,7 @@ describe('org-task-evidence', () => {
       total: 0,
       doneCount: 0,
       verifiedDoneCount: 0,
+      abortedCount: 0,
       tasks: [],
       issues: [{ code: 'empty_tasks', message: 'No Org tasks have been defined.' }],
     });
@@ -449,6 +450,80 @@ describe('org-task-evidence (leaf-v1 execution readiness)', () => {
     expect(readyResult.cancelledCount).toBe(2);
     expect(readyResult.closedCount).toBe(3);
     expect(readyResult.issues).toEqual([]);
+  });
+
+  it('counts ABORTED leaves apart from cancelled and verified leaves and reports the failure as a blocking issue', () => {
+    const content = [
+      leafHeader.replace(
+        '#+TODO: TODO DOING | DONE CANCELLED',
+        '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED'
+      ),
+      '* WAITING Parent Scope',
+      ':PROPERTIES:',
+      ':ID: parent-abort',
+      ':END:',
+      '** ABORTED Failed Leaf',
+      ':PROPERTIES:',
+      ':ID: leaf-failed',
+      ':END:',
+      '*** Acceptance Criteria',
+      'Failed leaf criteria',
+      '*** Cancellation',
+      'Recorded at: 2026-12-05T09:00:00.000Z',
+      'Token exchange failed',
+      '** CANCELLED Dropped Leaf',
+      ':PROPERTIES:',
+      ':ID: leaf-dropped',
+      ':END:',
+      '*** Cancellation',
+      'Recorded at: 2026-12-05T09:01:00.000Z',
+      'No longer needed',
+      '* TODO Downstream Dependent',
+      ':PROPERTIES:',
+      ':ID: down-abort',
+      ':DEPENDS_ON: leaf-failed',
+      ':END:',
+      '** Acceptance Criteria',
+      'Downstream criteria',
+      '',
+    ].join('\n');
+
+    const readiness = evaluateOrgTasksReadiness(parseOrgTasksDocument(content, 'tasks.org'));
+    expect(readiness.ready).toBe(false);
+    expect(readiness.total).toBe(3);
+    expect(readiness.doneCount).toBe(0);
+    expect(readiness.verifiedDoneCount).toBe(0);
+    expect(readiness.cancelledCount).toBe(1);
+    expect(readiness.abortedCount).toBe(1);
+    // Cancellation closes its leaf without counting as delivered; a failure closes nothing.
+    expect(readiness.closedCount).toBe(1);
+    expect(readiness.issues).toEqual([
+      expect.objectContaining({
+        code: 'aborted_task',
+        taskId: 'leaf-failed',
+        message: expect.stringContaining('ABORTED'),
+      }),
+      expect.objectContaining({ code: 'incomplete_task', taskId: 'down-abort' }),
+      expect.objectContaining({
+        code: 'unsatisfied_dependency',
+        taskId: 'down-abort',
+        message: expect.stringContaining('aborted'),
+      }),
+    ]);
+    expect(readiness.tasks.map((entry) => entry.taskId)).toEqual([
+      'leaf-failed',
+      'leaf-dropped',
+      'down-abort',
+    ]);
+    // The WAITING parent is reported next to the leaves and never becomes a readiness issue itself.
+    expect(readiness.parents).toEqual([
+      expect.objectContaining({ taskId: 'parent-abort', state: 'WAITING', delivered: false, closed: false }),
+    ]);
+    expect(readiness.tasks.find((entry) => entry.taskId === 'leaf-dropped')).toMatchObject({
+      cancelled: true,
+      closed: true,
+      delivered: false,
+    });
   });
 
   it('rejects invalid cancellations and inherited unsatisfied ancestor dependencies while allowing an all-cancelled unreferenced parent', () => {

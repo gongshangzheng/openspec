@@ -63,6 +63,7 @@ export interface OrgTaskEvidenceEvaluation {
 export type OrgTaskReadinessIssueCode =
   | 'empty_tasks'
   | 'incomplete_task'
+  | 'aborted_task'
   | 'missing_criteria'
   | 'missing_evidence'
   | 'stale_evidence'
@@ -126,6 +127,7 @@ export interface OrgTasksReadinessBase<TEntry> {
   doneCount: number;
   verifiedDoneCount: number;
   cancelledCount?: number;
+  abortedCount: number;
   closedCount?: number;
   tasks: TEntry[];
   parents?: OrgTaskParentReadinessEntry[];
@@ -347,6 +349,7 @@ function evaluateReadinessNodes<TEntry>(
       doneCount: 0,
       verifiedDoneCount: 0,
       cancelledCount: 0,
+      abortedCount: 0,
       closedCount: 0,
       tasks: [],
       issues: [
@@ -363,6 +366,7 @@ function evaluateReadinessNodes<TEntry>(
   const taskReadinessEntries: TEntry[] = [];
   const parentEntries: OrgTaskParentReadinessEntry[] = [];
   let doneCount = 0;
+  let abortedCount = 0;
 
   for (const node of nodes) {
     if (node.role === 'parent') {
@@ -394,6 +398,9 @@ function evaluateReadinessNodes<TEntry>(
     if (node.state === 'DONE') {
       doneCount++;
     }
+    if (node.state === 'ABORTED') {
+      abortedCount++;
+    }
 
     if (node.state === 'CANCELLED' && !cancelled) {
       issues.push({
@@ -412,7 +419,14 @@ function evaluateReadinessNodes<TEntry>(
         });
       }
 
-      if (node.state !== 'DONE') {
+      if (node.state === 'ABORTED') {
+        issues.push({
+          code: 'aborted_task',
+          taskId: node.taskId,
+          line: node.line,
+          message: `Task '${node.taskId}' (line ${node.line}) is ABORTED (failed); reopen it to retry or cancel it before this change can be verified.`,
+        });
+      } else if (node.state !== 'DONE') {
         issues.push({
           code: 'incomplete_task',
           taskId: node.taskId,
@@ -459,15 +473,17 @@ function evaluateReadinessNodes<TEntry>(
           const status =
             blocker.reason === 'cancelled'
               ? 'cancelled'
-              : blocker.reason === 'unknown'
-                ? 'unknown task'
-                : blocker.reason === 'cycle'
-                  ? 'dependency cycle'
-                  : depNode?.role === 'parent' &&
-                      depNode.delivery.closed &&
-                      !depNode.delivery.delivered
-                    ? 'parent not delivered: cancelled descendant(s)'
-                    : 'not delivered';
+              : blocker.reason === 'aborted'
+                ? 'aborted'
+                : blocker.reason === 'unknown'
+                  ? 'unknown task'
+                  : blocker.reason === 'cycle'
+                    ? 'dependency cycle'
+                    : depNode?.role === 'parent' &&
+                        depNode.delivery.closed &&
+                        !depNode.delivery.delivered
+                      ? 'parent not delivered: cancelled descendant(s)'
+                      : 'not delivered';
           return blocker.inherited
             ? `${blocker.dependencyId} (${status}, inherited from ${blocker.sourceTaskId})`
             : `${blocker.dependencyId} (${status})`;
@@ -496,6 +512,7 @@ function evaluateReadinessNodes<TEntry>(
     doneCount,
     verifiedDoneCount,
     cancelledCount,
+    abortedCount,
     closedCount,
     tasks: taskReadinessEntries,
     ...(parentEntries.length > 0 ? { parents: parentEntries } : {}),
@@ -516,6 +533,7 @@ export function evaluateOrgTasksReadiness(
       total: 0,
       doneCount: 0,
       verifiedDoneCount: 0,
+      abortedCount: 0,
       ...(isDoc ? { cancelledCount: 0, closedCount: 0 } : {}),
       tasks: [],
       issues: [

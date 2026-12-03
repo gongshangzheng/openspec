@@ -131,7 +131,7 @@ worker 超时但改动完整，我接管复核：目标套件 --maxWorkers=2 共
 :END:
 独立复跑编辑器、证据命令、读取、执行图、图存储、MCP、Pi 共 7 套件 167 项通过（证据命令在并发下限流下曾触发默认 10s 超时，单独运行与提高该长用例超时后均通过），tsc/eslint/diff check 通过。确认：reopen 接受 DONE 与 ABORTED，普通 reopen 回 TODO、--continue 回 DOING 且开始提示仅一次；cancel 接受 ABORTED 并保留原失败记录、追加取消记录；两者在同一提交内重算祖先，父级自 WAITING 转 DOING 或 DONE，下游按取消放行、按重开再受阻。修复了「中止→重开→再次中止」会生成第二个 Cancellation 小节导致解析失败的死路，改为在同一小节追加记录。
 
-* TODO 读取、门槛与图
+* DOING 读取、门槛与图
 :PROPERTIES:
 :ID: c90128c0-f02d-4d6e-a74b-6768fb3bd2e0
 :DEPENDS_ON: 6c3b50ff-5b5b-46cb-95ad-3b5dac4a5941
@@ -139,7 +139,7 @@ worker 超时但改动完整，我接管复核：目标套件 --maxWorkers=2 共
 
 让查询、就绪和图形与新状态一致。
 
-** TODO 让 next、current、ready 适配新状态
+** DONE 让 next、current、ready 适配新状态
 :PROPERTIES:
 :ID: d71fa060-ed03-4bf0-97c2-f44bf23dbc36
 :DEPENDS_ON: e1f54fe7-d1f9-4b57-a96f-1efe8f16e3c1
@@ -149,6 +149,14 @@ worker 超时但改动完整，我接管复核：目标套件 --maxWorkers=2 共
 
 *** Acceptance Criteria
 ~test/commands/org-task-reading.test.ts~ 与 ~test/commands/org-task-graph.test.ts~ 验证候选分类、空结果与就绪输出。
+*** Evidence
+**** [PASS] 2026-12-03T13:42:23.929Z 独立复核查询与就绪适配中止状态
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: b0d35daf6cf8ef74edf96f0ac67fa1608ecb9c4280c097049268b587b723ecd4
+:RECORDED_AT: 2026-12-03T13:42:23.929Z
+:END:
+独立复跑执行图、证据单元与命令、读取、图命令、task-progress 共 153 项通过，tsc/eslint/diff check 通过。确认：入口阻塞原因新增 aborted，并通过反向可达把「上游存在中止」的链统一标记，取消仍走 release 放行不产生阻塞；next 只选叶、不跳过最早的未结束项，ABORTED 叶返回 blocked 且原因写明 ABORTED，不再误报 all_done；current 仍只列 DOING 叶；ready 与默认归档输出 doneCount、verifiedDoneCount、cancelledCount、abortedCount 与 closedCount，存在中止时 ready=false 且问题为 aborted_task。
 
 ** TODO 在图投影与文本视图显示物化状态
 :PROPERTIES:

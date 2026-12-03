@@ -413,6 +413,8 @@ function buildBlockedCandidate(
 
     if (blocker.reason === 'cancelled') {
       incomplete.add(`${dep.position} (id:${dep.id}, CANCELLED)`);
+    } else if (blocker.reason === 'aborted') {
+      incomplete.add(`${dep.position} (id:${dep.id}, ABORTED)`);
     } else if (blocker.reason === 'cycle') {
       incomplete.add(`${dep.position} (id:${dep.id}, CYCLE)`);
     } else if (dep.state === 'DONE' && !dep.delivery.delivered) {
@@ -452,6 +454,8 @@ function buildBlockedCandidate(
     }
   } else if (node.state === 'CANCELLED' && !node.delivery.cancelled) {
     reasonParts.push(`CANCELLED leaf lacks a valid cancellation record (${node.delivery.reason})`);
+  } else if (node.state === 'ABORTED') {
+    reasonParts.push('ABORTED leaf is not runnable; reopen it to retry or cancel it');
   }
 
   const reason = reasonParts.join('; ');

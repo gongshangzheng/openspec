@@ -427,6 +427,17 @@ describe('org-task-reading (leaf-v1 next selection)', () => {
     return json ? JSON.parse(res.stdout).next : res.stdout;
   };
 
+  const runRunnable = async (content: string, json = true) => {
+    await fs.writeFile(tasksFile, content, 'utf-8');
+    const res = await runCLI(
+      ['task', 'next', '--runnable', '--change', 'leaf-next', ...(json ? ['--json'] : [])],
+      { cwd: rootDir }
+    );
+    expect(res.exitCode, res.stderr + res.stdout).toBe(0);
+    expect(await fs.readFile(tasksFile, 'utf-8')).toBe(content);
+    return json ? JSON.parse(res.stdout).runnable : res.stdout;
+  };
+
   it('never picks parent tasks and selects explicit acceptance or DOING leaves in document order', async () => {
     expect(await runNext(`${leafModelHeader}\n`)).toEqual({ state: 'empty' });
 
@@ -580,6 +591,261 @@ describe('org-task-reading (leaf-v1 next selection)', () => {
       orgId: 'indep-leaf',
       taskState: 'TODO',
     });
+  });
+
+  it('reports an ABORTED leaf as blocked instead of claiming every task is complete', async () => {
+    const abortedOnly = [
+      leafModelHeader,
+      '* WAITING Parent Scope',
+      ':PROPERTIES:',
+      ':ID: parent-scope',
+      ':END:',
+      '** ABORTED Failed Leaf',
+      ':PROPERTIES:',
+      ':ID: failed-leaf',
+      ':END:',
+      '*** Acceptance Criteria',
+      'Exchange tokens',
+      '*** Cancellation',
+      'Recorded at: 2026-12-05T09:00:00.000Z',
+      'Token exchange failed',
+      '',
+    ].join('\n');
+
+    expect(await runNext(abortedOnly)).toEqual({
+      state: 'blocked',
+      taskId: '1.1',
+      position: '1.1',
+      orgId: 'failed-leaf',
+      incomplete: [],
+      unknown: [],
+      reason: 'ABORTED leaf is not runnable; reopen it to retry or cancel it',
+    });
+    const textOut = await runNext(abortedOnly, false);
+    expect(textOut).toContain('Task 1.1 is blocked');
+    expect(textOut).toContain('ABORTED');
+  });
+
+  it('names ABORTED for a failed dependency or waiting parent and keeps cancelled dependencies released', async () => {
+    // The dependent is first in document order so next reports it blocked by the later failure.
+    const blockedByFailedLeaf = [
+      leafModelHeader,
+      '* TODO Downstream First',
+      ':PROPERTIES:',
+      ':ID: down-leaf',
+      ':DEPENDS_ON: failed-leaf',
+      ':END:',
+      '** Acceptance Criteria',
+      'Downstream works',
+      '* WAITING Parent Scope',
+      ':PROPERTIES:',
+      ':ID: parent-scope',
+      ':END:',
+      '** ABORTED Failed Leaf',
+      ':PROPERTIES:',
+      ':ID: failed-leaf',
+      ':END:',
+      '*** Acceptance Criteria',
+      'Exchange tokens',
+      '*** Cancellation',
+      'Recorded at: 2026-12-05T09:00:00.000Z',
+      'Token exchange failed',
+      '',
+    ].join('\n');
+    expect(await runNext(blockedByFailedLeaf)).toEqual({
+      state: 'blocked',
+      taskId: '1',
+      position: '1',
+      orgId: 'down-leaf',
+      incomplete: ['2.1 (id:failed-leaf, ABORTED)'],
+      unknown: [],
+    });
+    const failedText = await runNext(blockedByFailedLeaf, false);
+    expect(failedText).toContain('incomplete dependencies: 2.1 (id:failed-leaf, ABORTED)');
+    expect(failedText).not.toContain('CANCELLED');
+
+    // Depending on a WAITING parent reports the failure that waits it, not a generic undelivered task.
+    const blockedByWaitingParent = [
+      leafModelHeader,
+      '* TODO Child Of Failed Parent',
+      ':PROPERTIES:',
+      ':ID: down-parent-leaf',
+      ':DEPENDS_ON: failed-parent',
+      ':END:',
+      '** Acceptance Criteria',
+      'Child works',
+      '* WAITING Failed Parent',
+      ':PROPERTIES:',
+      ':ID: failed-parent',
+      ':END:',
+      '** ABORTED Failed Leaf',
+      ':PROPERTIES:',
+      ':ID: failed-leaf',
+      ':END:',
+      '*** Acceptance Criteria',
+      'Exchange tokens',
+      '*** Cancellation',
+      'Recorded at: 2026-12-05T09:00:00.000Z',
+      'Token exchange failed',
+      '',
+    ].join('\n');
+    expect(await runNext(blockedByWaitingParent)).toEqual({
+      state: 'blocked',
+      taskId: '1',
+      position: '1',
+      orgId: 'down-parent-leaf',
+      incomplete: ['2 (id:failed-parent, ABORTED)'],
+      unknown: [],
+    });
+
+    // A recorded cancellation satisfies its dependents exactly like delivery, so it never blocks.
+    const releasedByCancellation = [
+      leafModelHeader,
+      '* CANCELLED Dropped Upstream',
+      ':PROPERTIES:',
+      ':ID: dropped-upstream',
+      ':END:',
+      '*** Cancellation',
+      'Recorded at: 2026-12-05T09:10:00.000Z',
+      'Scope removed',
+      '* TODO Released Downstream',
+      ':PROPERTIES:',
+      ':ID: released-downstream',
+      ':DEPENDS_ON: dropped-upstream',
+      ':END:',
+      '** Acceptance Criteria',
+      'Downstream works',
+      '',
+    ].join('\n');
+    expect(await runNext(releasedByCancellation)).toEqual({
+      state: 'ready',
+      taskId: '2',
+      position: '2',
+      orgId: 'released-downstream',
+      taskState: 'TODO',
+    });
+  });
+
+  it('does not skip an earlier ABORTED leaf for a later independent leaf', async () => {
+    const abortedBeforeIndependent = [
+      leafModelHeader,
+      '* WAITING Parent Scope',
+      ':PROPERTIES:',
+      ':ID: parent-scope',
+      ':END:',
+      '** ABORTED Failed Leaf',
+      ':PROPERTIES:',
+      ':ID: failed-leaf',
+      ':END:',
+      '*** Acceptance Criteria',
+      'Exchange tokens',
+      '*** Cancellation',
+      'Recorded at: 2026-12-05T09:00:00.000Z',
+      'Token exchange failed',
+      '* TODO Independent Later Leaf',
+      ':PROPERTIES:',
+      ':ID: later-leaf',
+      ':END:',
+      '** Acceptance Criteria',
+      'Later leaf works',
+      '',
+    ].join('\n');
+
+    expect(await runNext(abortedBeforeIndependent)).toEqual({
+      state: 'blocked',
+      taskId: '1.1',
+      position: '1.1',
+      orgId: 'failed-leaf',
+      incomplete: [],
+      unknown: [],
+      reason: 'ABORTED leaf is not runnable; reopen it to retry or cancel it',
+    });
+  });
+
+  it('classifies ABORTED leaves and their dependents as blocked while WAITING parents stay out of every candidate list', async () => {
+    const content = [
+      leafModelHeader,
+      '* WAITING Parent Scope',
+      ':PROPERTIES:',
+      ':ID: parent-scope',
+      ':END:',
+      '** ABORTED Failed Leaf',
+      ':PROPERTIES:',
+      ':ID: failed-leaf',
+      ':END:',
+      '*** Acceptance Criteria',
+      'Exchange tokens',
+      '*** Cancellation',
+      'Recorded at: 2026-12-05T09:00:00.000Z',
+      'Token exchange failed',
+      '** TODO Sibling Leaf',
+      ':PROPERTIES:',
+      ':ID: sibling-leaf',
+      ':END:',
+      '*** Acceptance Criteria',
+      'Sibling works',
+      '* TODO Downstream Dependent',
+      ':PROPERTIES:',
+      ':ID: down-leaf',
+      ':DEPENDS_ON: failed-leaf',
+      ':END:',
+      '** Acceptance Criteria',
+      'Downstream works',
+      '',
+    ].join('\n');
+
+    const runnable = await runRunnable(content);
+    expect(runnable.state).toBe('runnable');
+    expect(runnable.startable.map((candidate: { orgId: string }) => candidate.orgId)).toEqual([
+      'sibling-leaf',
+    ]);
+    expect(runnable.resumable).toEqual([]);
+    expect(runnable.blocked.map((candidate: { orgId: string }) => candidate.orgId)).toEqual([
+      'failed-leaf',
+      'down-leaf',
+    ]);
+    expect(runnable.blocked[0]).toMatchObject({
+      state: 'ABORTED',
+      reason: 'ABORTED leaf is not runnable; reopen it to retry or cancel it',
+    });
+    expect(runnable.blocked[1]).toMatchObject({
+      incomplete: ['1.1 (id:failed-leaf, ABORTED)'],
+      blockedBy: [
+        expect.objectContaining({ dependencyId: 'failed-leaf', reason: 'aborted' }),
+      ],
+    });
+    expect(
+      [...runnable.startable, ...runnable.resumable, ...runnable.blocked].map(
+        (candidate: { orgId: string }) => candidate.orgId
+      )
+    ).not.toContain('parent-scope');
+    expect(await runRunnable(content, false)).toContain('ABORTED');
+
+    // With nothing startable left the runnable view reports the blocked failure instead of all_done.
+    const abortedOnly = [
+      leafModelHeader,
+      '* WAITING Parent Scope',
+      ':PROPERTIES:',
+      ':ID: parent-scope',
+      ':END:',
+      '** ABORTED Failed Leaf',
+      ':PROPERTIES:',
+      ':ID: failed-leaf',
+      ':END:',
+      '*** Acceptance Criteria',
+      'Exchange tokens',
+      '*** Cancellation',
+      'Recorded at: 2026-12-05T09:00:00.000Z',
+      'Token exchange failed',
+      '',
+    ].join('\n');
+    const abortedRunnable = await runRunnable(abortedOnly);
+    expect(abortedRunnable.state).toBe('blocked');
+    expect(abortedRunnable.startable).toEqual([]);
+    expect(abortedRunnable.resumable).toEqual([]);
+    expect(abortedRunnable.blocked.map((candidate: { orgId: string }) => candidate.orgId)).toEqual([
+      'failed-leaf',
+    ]);
   });
 });
 
@@ -979,6 +1245,55 @@ describe('openspec task current', () => {
     const textRes = await runCLI(['task', 'current', ...options], { cwd });
     expect(textRes.exitCode).toBe(0);
     expect(textRes.stdout.trim()).toBe('No Org tasks are currently in progress.');
+    expect(Buffer.compare(await fs.readFile(sourcePath), beforeBytes)).toBe(0);
+  });
+
+  it('lists only DOING leaves and omits ABORTED, WAITING, and parent rows', async () => {
+    await fs.writeFile(
+      sourcePath,
+      [
+        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
+        '* WAITING Active Parent',
+        ':PROPERTIES:',
+        ':ID: p-active',
+        ':END:',
+        '** DOING Active Leaf',
+        ':PROPERTIES:',
+        ':ID: l-active',
+        ':END:',
+        '*** Acceptance Criteria',
+        '- Active criterion',
+        '** WAITING Waiting Parent',
+        ':PROPERTIES:',
+        ':ID: p-waiting',
+        ':END:',
+        '*** ABORTED Failed Leaf',
+        ':PROPERTIES:',
+        ':ID: l-aborted',
+        ':END:',
+        '**** Acceptance Criteria',
+        '- Failed criterion',
+        '**** Cancellation',
+        'Recorded at: 2026-12-05T09:00:00.000Z',
+        'Token exchange failed',
+        '',
+      ].join('\n'),
+      'utf-8'
+    );
+    const beforeBytes = await fs.readFile(sourcePath);
+
+    const jsonRes = await runCLI(['task', 'current', ...options, '--json'], { cwd });
+    expect(jsonRes.exitCode, jsonRes.stderr + jsonRes.stdout).toBe(0);
+    expect(JSON.parse(jsonRes.stdout).tasks).toEqual([
+      { id: '1.1', position: '1.1', orgId: 'l-active', title: 'Active Leaf', state: 'DOING' },
+    ]);
+
+    const textRes = await runCLI(['task', 'current', ...options], { cwd });
+    expect(textRes.exitCode, textRes.stderr + textRes.stdout).toBe(0);
+    expect(textRes.stdout).toBe('1.1 DOING Active Leaf (id:l-active)\n');
+    expect(textRes.stdout).not.toContain('ABORTED');
+    expect(textRes.stdout).not.toContain('WAITING');
     expect(Buffer.compare(await fs.readFile(sourcePath), beforeBytes)).toBe(0);
   });
 
