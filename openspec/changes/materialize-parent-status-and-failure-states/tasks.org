@@ -1,0 +1,145 @@
+#+TITLE: Tasks
+#+STARTUP: num
+#+OPENSPEC_TASK_MODEL: leaf-v1
+#+TODO: TODO DOING | DONE CANCELLED
+
+* TODO 状态模型与传播
+:PROPERTIES:
+:ID: c76cc321-e094-4367-8778-0b27bbb8d8df
+:END:
+
+让父任务标题跟随子树，并把失败与取消分开表达。
+
+** TODO 解析 WAITING 与 ABORTED 关键字
+:PROPERTIES:
+:ID: 6f7aa606-3c97-4e02-95f8-73aa2403ad9a
+:DEPENDS_ON: c76cc321-e094-4367-8778-0b27bbb8d8df
+:END:
+
+在 ~src/core/parsers/org-tasks.ts~ 与模板接受 ~WAITING~（未结束）与 ~ABORTED~（终态）关键字，拒绝把 ~WAITING~ 用于叶任务、把 ~ABORTED~ 用于父任务的清单。
+
+*** Acceptance Criteria
+~test/core/parsers/org-tasks.test.ts~ 验证两种新状态的解析与位置计算，非法归属给出源位置诊断，CRLF/BOM 保留。
+
+** TODO 按子树物化父状态
+:PROPERTIES:
+:ID: a8e11782-5f51-47f6-9f51-5845cd71b059
+:DEPENDS_ON: 6f7aa606-3c97-4e02-95f8-73aa2403ad9a
+:END:
+
+在 ~src/core/org-task-execution.ts~ 计算并暴露父任务物化状态：有直属子任务进行或部分已交付为 ~DOING~、全部结束且无中止为 ~DONE~、存在中止后代为 ~WAITING~、尚未开始为 ~TODO~；取消与完成一样计入结束。
+
+*** Acceptance Criteria
+~test/core/org-task-execution.test.ts~ 覆盖四种父状态、取消计入结束、中止导致 ~WAITING~，以及重开后从 ~DONE~ 回到 ~DOING~。
+
+** TODO 在写入时修复不一致祖先
+:PROPERTIES:
+:ID: fda3456f-2681-4ef5-b591-62c34d6c2029
+:DEPENDS_ON: a8e11782-5f51-47f6-9f51-5845cd71b059
+:END:
+
+在 ~src/core/org-task-editor.ts~ 的统一提交入口内，用同一执行图对比物化状态与派生结果，只修复目标叶的祖先与直系父任务；读命令不写文件，只报告 ~stale_states~。
+
+*** Acceptance Criteria
+~test/core/org-task-editor.test.ts~ 验证手工改坏父标题后写入修复、无关分支不被改动、写锁内以最新内容为准。
+
+* TODO 取消与失败语义
+:PROPERTIES:
+:ID: 6c3b50ff-5b5b-46cb-95ad-3b5dac4a5941
+:DEPENDS_ON: c76cc321-e094-4367-8778-0b27bbb8d8df
+:END:
+
+区分计划性放弃与技术性失败。
+
+** TODO 让取消放行下游依赖
+:PROPERTIES:
+:ID: e1f54fe7-d1f9-4b57-a96f-1efe8f16e3c1
+:DEPENDS_ON: a8e11782-5f51-47f6-9f51-5845cd71b059
+:END:
+
+在入口判定与就绪检查中把 ~CANCELLED~ 与 ~DONE~ 等同处理，取消后父任务可收尾为 ~DONE~，下游可以开始且不输出额外提醒。
+
+*** Acceptance Criteria
+~test/core/org-task-execution.test.ts~ 与 ~test/core/org-task-evidence.test.ts~ 验证取消满足依赖、父级完成、就绪通过，且不产生通过证据。
+
+** TODO 新增 task abort 命令
+:PROPERTIES:
+:ID: 54de4517-0838-4153-ade5-66d53046d4a4
+:DEPENDS_ON: e1f54fe7-d1f9-4b57-a96f-1efe8f16e3c1
+:END:
+
+在 ~src/core/org-task-editor.ts~、~src/commands/task.ts~ 与 ~src/cli/commands/task.ts~ 增加 ~task abort <selector> --reason <text>~：只接受未结束叶任务，原子写入 ~ABORTED~ 与失败记录，父任务进入 ~WAITING~；补全与宿主入口同步。
+
+*** Acceptance Criteria
+~test/commands/org-task-editing.test.ts~ 验证父任务、已完成、已取消目标被拒绝且不写文件；成功时源与图一致刷新，~ready~ 与归档被阻断。
+
+** TODO 重开与中止解除等待
+:PROPERTIES:
+:ID: 312a002c-63fa-49a7-b482-1f19a9dd58b5
+:DEPENDS_ON: 54de4517-0838-4153-ade5-66d53046d4a4
+:END:
+
+允许 ~reopen~ 与 ~reopen --continue~ 从 ~ABORTED~ 回到 ~DOING~ 重试，允许 ~cancel~ 把 ~ABORTED~ 转为 ~CANCELLED~；两种路径都重新计算父任务并离开 ~WAITING~。
+
+*** Acceptance Criteria
+~test/commands/org-task-evidence.test.ts~ 验证两条解除路径、开始检查提示只出现一次、下游在重开后再受阻而在取消后放行。
+
+* TODO 读取、门槛与图
+:PROPERTIES:
+:ID: c90128c0-f02d-4d6e-a74b-6768fb3bd2e0
+:DEPENDS_ON: 6c3b50ff-5b5b-46cb-95ad-3b5dac4a5941
+:END:
+
+让查询、就绪和图形与新状态一致。
+
+** TODO 让 next、current、ready 适配新状态
+:PROPERTIES:
+:ID: d71fa060-ed03-4bf0-97c2-f44bf23dbc36
+:DEPENDS_ON: e1f54fe7-d1f9-4b57-a96f-1efe8f16e3c1
+:END:
+
+更新 ~src/core/org-task-execution.ts~、~src/utils/task-progress.ts~ 与任务 CLI：~next~ 不选 ~WAITING~ 父任务并报告中止阻塞，~current~ 只列 ~DOING~ 叶，~ready~ 统计 ~abortedCount~ 且中止项阻断归档。
+
+*** Acceptance Criteria
+~test/commands/org-task-reading.test.ts~ 与 ~test/commands/org-task-graph.test.ts~ 验证候选分类、空结果与就绪输出。
+
+** TODO 在图投影与文本视图显示物化状态
+:PROPERTIES:
+:ID: 46d3fde8-ec1a-43b6-a71d-8afd988b3632
+:DEPENDS_ON: d71fa060-ed03-4bf0-97c2-f44bf23dbc36
+:END:
+
+在 ~src/core/org-task-graph.ts~ 与 ~task graph~ 文本中同时给出物化状态与派生交付，父任务显示 ~WAITING~ 与 ~0/4 closed~ 一类汇总，派生不一致时标记 ~stale_states~；持久图随之记录两种状态。
+
+*** Acceptance Criteria
+~test/core/org-task-graph.test.ts~ 与 ~test/commands/org-task-graph.test.ts~ 验证两种状态并存、Mermaid 标签包含新状态、图哈希与源一致。
+
+* TODO 外观与验收
+:PROPERTIES:
+:ID: 36a9fda3-e42a-457e-a465-0e031d6020d2
+:DEPENDS_ON: c90128c0-f02d-4d6e-a74b-6768fb3bd2e0
+:END:
+
+让使用者在编辑器里看清状态，并在三平台收尾。
+
+** TODO 在 Emacs 中显示 WAITING 与 ABORTED
+:PROPERTIES:
+:ID: 02006705-c352-4a58-8e6e-0828ffbd17de
+:DEPENDS_ON: 46d3fde8-ec1a-43b6-a71d-8afd988b3632
+:END:
+
+更新 ~editors/emacs/openspec.el~ 与内置说明以认识新状态，并给用户配置片段：~org-todo-keywords~ 增加 ~WAITING~（未完成）与 ~ABORTED~（完成侧），两者设置 face；~#+TODO:= 模板同步。
+
+*** Acceptance Criteria
+~editors/emacs/openspec-test.el~ 与 ~test/core/templates~ 验证状态识别、模板与生成技能一致；用户配置片段在 ~neomacs --batch~ 下能正常加载。
+
+** TODO 跨平台验证与归档门槛
+:PROPERTIES:
+:ID: c912a5b8-3efe-43d9-af86-0b58866f37d1
+:DEPENDS_ON: 312a002c-63fa-49a7-b482-1f19a9dd58b5, 02006705-c352-4a58-8e6e-0828ffbd17de
+:END:
+
+在 Windows、macOS 与 Linux 用真实临时项目与 ~--store~ 验证新状态读写、父状态传播、中止阻断与取消放行、图刷新与归档门槛。
+
+*** Acceptance Criteria
+跨平台 CI 实际通过后记录完成；CRLF/BOM 保留，~task ready~ 与默认归档对 ~ABORTED~ 与非中止子树给出一致结论。

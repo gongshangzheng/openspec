@@ -1,0 +1,30 @@
+#+TITLE: Org 规划制品与任务状态约定
+
+* MODIFIED Requirements
+
+** Requirement: Org planning artifact conventions
+
+使用内置 Org 工作流的规划根 SHALL 使用 Org 规划制品。Markdown 工作流保持既有文件布局与约定。
+
+*** Scenario: Creating an Org change
+- *GIVEN* 规划根选择 Org 工作流
+- *WHEN* 用户或代理创建规划制品
+- *THEN* change 目录使用 =proposal.org=、=design.org= 与 =tasks.org=
+- *AND* delta 写入相对 OpenSpec 目录的 =changes/<change-id>/specs/<capability-path>/spec.org=，主规格写入 =specs/<capability-path>/spec.org=
+
+*** Scenario: Emacs 显示任务标题编号
+- *GIVEN* 作者用内置 Org 模板创建 =tasks.org=
+- *WHEN* 用户在 Emacs 中打开任务文件
+- *THEN* 文件用 =#+STARTUP: num= 启用标题编号，无须修改用户配置；CLI 位置以完整任务树为准，不受折叠和个人显示设置影响
+- *AND* 每个结构层级是有独立 Org =:ID:= 的任务，描述写在直属正文；文件不保存位置编号、不设旧编号或固定描述子节
+
+*** Scenario: Emacs 显示原生任务执行状态
+- *GIVEN* 使用唯一叶执行模型的清单
+- *WHEN* 用户在 Emacs 中打开 =tasks.org=
+- *THEN* 文件声明 =TODO=、=DOING=、=WAITING= 为未结束状态，=DONE=、=CANCELLED=、=ABORTED= 为 Org 终态
+- *AND* 叶任务执行流转，父任务标题随子树物化为 =TODO=、=DOING=、=WAITING= 或 =DONE=；用户可在个人配置中为 =WAITING= 与 =ABORTED= 设置 face，产品不修改用户配置
+
+*** Scenario: A file in another format is not a substitute
+- *GIVEN* 缺少 Org 制品，但对应路径上有 Markdown 文件
+- *WHEN* OpenSpec 检查该 Org 制品
+- *THEN* 不将 Markdown 文件计为已满足，且不修改该文件

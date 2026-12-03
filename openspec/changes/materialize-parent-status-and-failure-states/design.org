@@ -1,0 +1,60 @@
+#+TITLE: 父状态物化与失败状态设计
+
+* Context
+
+已归档的 =define-org-leaf-execution= 把父任务状态改成纯派生：标题不写回，交付由图计算。这样不会出现「标题说完成、子树没交付」的漂移，但普通 Org 视图看不到父任务进展，取消又与失败混在一起。本变更按使用者反馈把父状态物化，并把「不再需要」与「在此失败」分开。依赖 =add-org-task-graph= 已落地的执行图投影与派发能力。
+
+* Goals / Non-Goals
+
+- 父任务标题显示 =TODO=、=DOING=、=WAITING=、=DONE=，跟随子树变化；=reopen= 让原 =DONE= 祖先回到 =DOING=。
+- =CANCELLED= 表示计划性放弃，与 =DONE= 同样放行下游；=ABORTED= 表示技术性失败，不放行下游，必须由用户处理。
+- 不做「跨子树下游也改写标题」：一次取消不改动别的分支，受阻下游仍由候选查询报告。
+- 不保留旧语义的兼容开关；与已归档条款冲突处用 delta 显式替换。
+
+* Decisions
+
+** 状态与传播规则
+
+=#+TODO:= 关键字为 =TODO DOING WAITING | DONE CANCELLED ABORTED=。=WAITING= 与 =ABORTED= 都是终态之外的显式标记：=WAITING= 只用于父任务，=ABORTED= 只用于叶任务。
+
+父任务状态由直属子任务与后代叶任务共同决定：
+
+- 任一直属子任务为 =DOING=，或部分叶已交付且有叶未结束：=DOING=；
+- 全部后代叶 =TODO= 且没有 =DOING=、没有已交付叶：=TODO=；
+- 全部后代叶 =DONE= 或 =CANCELLED=，且不存在 =ABORTED= 后代：=DONE=；
+- 存在 =ABORTED= 后代：=WAITING=。
+
+叶任务 =reopen= 后，原 =DONE= 祖先按上述规则重算，通常回到 =DOING=；父任务的验收叶仍保留自己的 =DONE= 记录，但因入口不再交付而参与父级重算。
+
+** 取消放行、失败阻断
+
+=CANCELLED= 与 =DONE= 在依赖判定上等价：依赖一个已取消任务的叶可以开始，父任务可因此 =DONE=，不输出额外提醒。=ABORTED= 不放行：依赖它的任务保持受阻，其父任务为 =WAITING=，直到用户 =reopen= 重试、=cancel= 放弃或改依赖。=ABORTED= 不写通过证据，也不满足 =task ready= 或归档门槛。
+
+** 写时物化，读时只报告
+
+状态写入（=start=、=next --start=、=next --runnable --start=、=claim=、=done=、=cancel=、=abort=、=reopen=、=reopen --continue=）在统一提交入口内重算目标叶、其全部祖先以及受影响的直系父任务，把与派生结果不一致的标题一次改到位；同一写锁、同一两阶段提交（先源后图）。结构写入（=move=、=split=、=remove=、=reorder=、=edit=）在提交前对新树重算受影响祖先。读命令不写 =tasks.org=，只在文本与 JSON 中同时给出物化状态与派生交付；若两者不一致，附加 =stale_states= 诊断，提示下一次写入会修复。
+
+手工改文件或提交中断后，下一条写命令以当前内容为准修复所有不一致祖先；图文件仍按源哈希重建，不单独存第二份状态真值。
+
+** 中止命令与解除
+
+新增 =task abort <selector> --reason <text>=：仅接受 =TODO= 或 =DOING= 的叶任务，写入 =ABORTED= 与直属 =Cancellation= 记录（=reason= 必填，注明失败原因），保留历史，不写通过证据。=reopen= 允许从 =ABORTED= 回到 =DOING= 重试（返回开始检查提示）；=cancel= 允许从 =ABORTED= 转为 =CANCELLED=，此时父任务可收尾为 =DONE=。=WAITING= 不提供手工命令，随 =ABORTED= 后代消失自动解除。
+
+** Emacs 与文本外观
+
+=editors/emacs/openspec.el= 认识新增状态并提供派生交付摘要；README 与内置说明给出用户配置片段：=org-todo-keywords= 增加 =WAITING=（未完成）与 =ABORTED=（完成侧），并为两者设置 face。本机 =~/.emacs.d/always.el= 已加入关键字与配色（=WAITING= 紫色、=ABORTED= 红色划线），随变更说明一并维护。
+
+* Risks / Trade-offs
+
+- 祖先标题成为热点：并发写者改动不同子树时会在共同祖先上竞争，写锁范围需要覆盖祖先行；派发仍要求文件归属不重叠。
+- 物化状态可能与派生结果短暂不一致（手改、崩溃窗口）。规则是写入修复、读取报告，不引入第二份持久真值。
+- 取消放行下游意味着下游可能基于「不需要的产物」继续；这是有意选择，取消应表达「不再需要」而不是「做不完」。
+- 改动期间旧清单的父标题多为 =TODO=，首次写入会批量修复，diff 会比较大。
+
+* Migration Plan
+
+在 =src/core/parsers/org-tasks.ts=、=src/core/org-task-execution.ts=、=src/core/org-task-editor.ts=、=src/core/org-task-graph.ts=、=src/core/org-task-evidence.ts=、=src/commands/task.ts=、=src/cli/commands/task.ts=、=src/core/completions/command-registry.ts=、=src/integrations/pi/adapter.ts=、=editors/emacs/openspec.el=、模板与生成技能落地。测试覆盖解析关键字、传播与回退、=WAITING= 产生与自动解除、取消放行与 =ABORTED= 阻断、写入修复、二次提交失败恢复、以及 Windows/macOS/Linux 下的读写与图刷新。仓库内活跃清单在实现完成后一次性回填物化状态，历史归档不改。
+
+* Open Questions
+
+- 父任务带验收叶时，验收叶自身的 =DONE= 与父级 =DOING= 并存是否符合预期，需要在首个真实清单上确认展示效果。
