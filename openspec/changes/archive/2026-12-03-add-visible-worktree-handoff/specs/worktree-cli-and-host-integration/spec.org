@@ -1,0 +1,36 @@
+#+TITLE: worktree-cli-and-host-integration Specification Delta
+
+* ADDED Requirements
+** Requirement: worktree switch 的宿主交接
+当调用方显式请求交接时，系统 SHALL 在当前终端宿主内为目标 worktree 启动一个可见的标签页或窗格，运行选定的 agent，并把交接摘要作为该 agent 的第一条消息；启动后 SHALL 回读宿主状态，确认终端已在屏幕上、工作目录为目标 worktree、且摘要已送达。
+
+*** Scenario: Herdr Desktop 交接落到可见标签页
+- *WHEN* 当前会话带有 =$HC_TERMINAL_ID= 且调用方执行 =openspec worktree switch <目标> --handoff=
+- *THEN* 系统解析目标 worktree，按 =--handoff-agent= 与默认值选定 agent，并用 =hc run --bg --name <名称> --cwd <目标路径>= 启动该 agent，把摘要作为它的首条消息
+- *AND* 随后在同一个操作里选择调用方所在 space 并执行 =terminal.keep --place <位置>= 与 =tab.rename=，使终端出现在屏幕上
+- *AND* 回读 =hc ls= 与 =hc get=，返回包含终端标识、名称、放置位置与工作目录的回执
+
+*** Scenario: legacy Herdr TUI 交接落到分割窗格
+- *WHEN* 当前会话的 =HERDR_ENV= 为 =1= 且调用方请求交接
+- *THEN* 系统用 =herdr pane split --cwd <目标路径> --no-focus= 创建窗格，再用 =herdr agent start <名称> --kind <agent> --pane <窗格>= 启动 agent
+- *AND* 通过 =herdr agent get= 与 =herdr agent read= 回读状态后才报告交接结果
+
+*** Scenario: 不在受支持的宿主内时明确报错
+- *WHEN* 调用方既没有 Herdr 也没有 Orca 的宿主标识，却请求交接
+- *THEN* 命令以非零状态退出并说明当前宿主不受支持，同时给出可直接执行的目标路径与启动命令作为替代
+- *AND* 系统不启动任何进程、不写文件、不把该情况报告为已交接
+
+*** Scenario: 上屏或摘要送达失败时不报告成功
+- *WHEN* 宿主 CLI 返回失败、终端未能放置到屏幕，或启动结果中的首条消息标记为未发送
+- *THEN* 系统返回失败状态，列出已执行步骤与失败环节，并给出恢复建议（读取该终端、先解决阻塞对话框再补发摘要）
+- *AND* 系统不重复发送摘要、不重复启动新终端
+
+*** Scenario: 显式选择 Orca 后端时沿用既有协议校验
+- *WHEN* 调用方传入 =--handoff-host orca=
+- *THEN* 系统使用既有 Orca 结构化交接实现，并在其运行时或 capability 不满足时按原样报错
+- *AND* 其余后端不因为 Orca 不可用而失效
+
+*** Scenario: 宿主探测与路径解析在 Windows 与 POSIX 上一致
+- *WHEN* 系统在 Windows 或 POSIX 上探测宿主并把目标 worktree 路径传给宿主 CLI
+- *THEN* 宿主探测只依据环境变量，路径一律通过原生路径拼接得到绝对路径后再传递
+- *AND* 宿主 CLI 名称通过 PATH 查找，缺失时归类为"宿主 CLI 不可用"而不是路径错误

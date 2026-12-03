@@ -342,6 +342,15 @@ describe('openspec mcp spawned stdio JSON-RPC server', () => {
         'openspec_worktree_switch',
       ]);
 
+      const switchTool = tools.find((tool) => tool.name === 'openspec_worktree_switch');
+      const switchProperties = (switchTool?.inputSchema as { properties?: Record<string, { enum?: string[] }> })
+        ?.properties;
+      expect(Object.keys(switchProperties ?? {}).sort()).toEqual(
+        expect.arrayContaining(['handoffAgent', 'handoffHost', 'handoffPlace', 'handoff', 'summary', 'target'])
+      );
+      expect(switchProperties?.handoffHost?.enum).toEqual(['herdr-desktop', 'herdr-tui', 'orca']);
+      expect(switchProperties?.handoffPlace?.enum).toEqual(['tab', 'right', 'down']);
+
       const unknownMethod = await client.request('resources/list');
       expect(unknownMethod.error?.code).toBe(-32601);
 

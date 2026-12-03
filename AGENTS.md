@@ -2,3 +2,12 @@
 
 - Preserve schema-required headings and parser keywords, and keep existing requirement and scenario names verbatim when a delta must match them. Keep code, paths, commands, and identifiers unchanged.
 - Before drafting an artifact, read and apply the `context` and `rules` from `openspec instructions <artifact-id> --change <id> --json` for the change's planning home. Use the template for structure, not as a language preference.
+
+## Org markup
+
+These rules cover every `.org` file under `openspec/` and are enforced by `test/specs/org-emphasis.test.ts`.
+
+- Wrap inline code in one marker per span and close it with the same character: `~...~` or `=...=`. Never open with `~` and close with `=`, or the reverse; the mismatch renders as literal text and is invisible in review.
+- Use `=` in `openspec/specs/`, where main specs are written that way, and `~` in `proposal.org`, `design.org`, and `tasks.org`. Mixing the two kinds of span in one paragraph is allowed only when each span is internally matched.
+- Do not put comparison expressions inside an inline-code span. Org closes `=...=` at the first `=`, so write the comparison as prose (`~target.path~ 与 ~ctx.cwd~ 相同`) instead of `=target.path === ctx.cwd=`.
+- Write home directories as `~$HOME/.pi/agent~`, never as an absolute `/Users/<name>/...` path or a bare `~/...` inside a span.

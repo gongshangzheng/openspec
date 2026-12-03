@@ -1,0 +1,174 @@
+#+TITLE: Tasks
+#+STARTUP: num
+#+TODO: TODO DOING | DONE CANCELLED
+
+* 阶段一：扩展内会话切换
+** DONE 在生成模板中实现会话派生与替换序列
+:PROPERTIES:
+:ID: da6b3c48-89d9-40c1-88dd-804e4376f12c
+:END:
+*** Description
+在 ~src/integrations/pi/adapter.ts~ 的 ~renderPiExtensionSource()~ 模板中实现切换序列：用 ~openspec worktree switch <target> --json~ 解析目标并复核，~ctx.ui.confirm~ 确认后由 ~SessionManager.create()~ 取目标 cwd 的表头与会话文件路径，手工写入 ~[header, ...getBranch()]~（~flag: "wx"~、~mode: 0o600~），再用 ~SessionManager.open()~ 复核 ~cwd~ 与 leaf，最后 ~ctx.switchSession()~ 替换并在 ~withSession~ 中提示重新评估工作区。
+*** Acceptance Criteria
+已登记目标下写出会话文件并完成替换；未持久化会话同样可以切换；缺少会话 API、复核不一致、~switchSession~ 被取消三种情况各自给出可读结果且不误报成功，取消时提示保留的会话文件路径。
+*** Evidence
+**** [PASS] 2026-12-03T10:57:09.950Z adapter.ts 模板新增会话准备与替换序列：SessionManager.create 取表头与会话文件路径，手工写 [header, ...get...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 718e077e7fbbcbae04adebe03d69e7ae5e0a71f87ce8f89ddbc19c5df0b1595f
+:RECORDED_AT: 2026-12-03T10:57:09.950Z
+:END:
+adapter.ts 模板新增会话准备与替换序列：SessionManager.create 取表头与会话文件路径，手工写 [header, ...getBranch()]（flag wx、mode 0600），SessionManager.open 复核 cwd 与 leaf，ctx.switchSession 替换并在 withSession 内提示；未持久化会话走仅表头分支，缺少 SessionManager 与替换被取消各有明确结果。pnpm build（node build.js）通过；vitest run test/integrations/pi/pi-adapter.test.ts 29 项通过，其中包含未持久化切换、取消后保留文件路径、缺少会话 API 报错三项。
+** DONE 让 worktree_switch 在会话空闲后排队执行切换
+:PROPERTIES:
+:ID: bc661f83-112d-4e7d-9080-c94cc69a5f07
+:DEPENDS_ON: da6b3c48-89d9-40c1-88dd-804e4376f12c
+:END:
+*** Description
+把 ~worktree_switch~ 工具改为记录 pending（nonce、目标、会话 ID、代次）并 ~terminate~ 本轮：由 ~agent_settled~ 派发内部命令 ~worktree-switch-approved~ 执行切换；同一模块维护 ~generation~ 代次与 ~pending/dispatching/mutationInFlight~ 三个互斥标志，~session_start~ 与 ~session_shutdown~ 累加代次并清空状态，pending 期间 ~tool_call~ 阻断其它工具，派发前用代次闭包断言会话未被替换。
+*** Acceptance Criteria
+工具调用不在一轮中途替换会话；本轮结束且空闲后自动切换一次；pending 期间其它工具调用被拒绝；~ctx.isIdle()~ 为假时给出可重试错误；中止、关闭或替换会话后不残留 pending，代次不匹配的排队切换被丢弃。
+*** Evidence
+**** [PASS] 2026-12-03T10:57:28.869Z worktree_switch 改为排队：pending 记录 nonce、目标、会话 ID 与代次；agent_settled 派发 /worktree...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: a7b03f1bf978aa3fbfc3443b2db079da4906a9fe95bd0b3175c2c084a5ee4723
+:RECORDED_AT: 2026-12-03T10:57:28.869Z
+:END:
+worktree_switch 改为排队：pending 记录 nonce、目标、会话 ID 与代次；agent_settled 派发 /worktree-switch-approved；tool_call 在 pending 或派发中阻断其它工具；session_start 与 session_shutdown 递增代次并清空状态。测试覆盖派发一次、ctx.isIdle 为假时拒绝且不切换、session_shutdown 后排队被丢弃、pending 期间 bash 调用被 block。
+** DONE 让 /worktree switch 命令直接切换并展示确认信息
+:PROPERTIES:
+:ID: f58ba78d-a53b-46a3-8644-6e0a062ebefc
+:DEPENDS_ON: da6b3c48-89d9-40c1-88dd-804e4376f12c
+:END:
+*** Description
+在 ~/worktree~ 命令处理器中识别 ~switch~ 子命令，展示当前路径、目标路径、分支与提交，确认后直接执行切换序列；~list~、~add~、~remove~ 等子命令保持 CLI 转发。
+*** Acceptance Criteria
+交互执行 ~/worktree switch <target>~ 后会话进入目标 worktree；取消确认时不派生会话、不写文件、不替换会话；其它子命令输出与此前一致。
+*** Evidence
+**** [PASS] 2026-12-03T10:57:38.002Z /worktree switch <目标> 在命令上下文直接执行本地序列，无参数时用 worktree list 选择其它已登记工作树；确认取消时不派生会...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: a24cfbbab9113118998f21d216e4ddaeb9cc5d1a1a7e27da6eeee1e93c9eb81d
+:RECORDED_AT: 2026-12-03T10:57:38.002Z
+:END:
+/worktree switch <目标> 在命令上下文直接执行本地序列，无参数时用 worktree list 选择其它已登记工作树；确认取消时不派生会话、不写文件。测试断言命令路径直接完成一次替换且不产生排队消息，取消时只提示 cancelled。其余子命令仍按原样转发 CLI。
+* 阶段二：测试与生成受管副本
+** DONE 提供 SessionManager 测试替身并接入模块解析
+:PROPERTIES:
+:ID: 91c79ecc-80d9-4a84-be68-7218d1479192
+:END:
+*** Description
+新增 ~test/fixtures/pi-session-manager-stub.ts~，实现 ~forkFrom/create/open~ 的最小可观察行为，并在 ~vitest.config.ts~ 的 ~resolve.alias~ 中把 ~@earendil-works/pi-coding-agent~ 指向该替身，使仓库测试能加载生成的扩展而不新增 npm 依赖。
+*** Acceptance Criteria
+现有 Pi 扩展测试在替身下全部通过；替身按目标 ~cwd~ 写出会话文件并可被 ~open~ 读回；环境变量可模拟缺少 ~forkFrom~。
+*** Evidence
+**** [PASS] 2026-12-03T10:57:44.306Z 新增 test/fixtures/pi-session-manager-stub.ts 并在 vitest.config.ts 用 resolve.ali...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 0cadff36d4c9f2346a09e7f79d9856375905933447a23455d0488a1f8230ca4c
+:RECORDED_AT: 2026-12-03T10:57:44.306Z
+:END:
+新增 test/fixtures/pi-session-manager-stub.ts 并在 vitest.config.ts 用 resolve.alias 把 @earendil-works/pi-coding-agent 指向替身；替身按目标 cwd 生成会话文件、从文件读回 cwd 与 leaf，并用 getter 支持 PI_SESSION_STUB=no-api。既有 19 项 Pi 适配器测试在替身下全部通过，未新增 npm 依赖。
+** DONE 覆盖会话切换成功路径
+:PROPERTIES:
+:ID: be6ef60b-0b86-486b-8811-e28128cd9ee3
+:DEPENDS_ON: da6b3c48-89d9-40c1-88dd-804e4376f12c, bc661f83-112d-4e7d-9080-c94cc69a5f07, 91c79ecc-80d9-4a84-be68-7218d1479192
+:END:
+*** Description
+在 ~test/integrations/pi/pi-adapter.test.ts~ 中构造两个已登记 worktree，驱动工具确认、排队、~agent_settled~ 派发与命令执行，断言派生会话的 ~cwd~、leaf 与替换调用参数。
+*** Acceptance Criteria
+成功路径断言派生文件头 ~cwd~ 为目标路径、写入内容为首行表头加来源分支、复核通过、~switchSession~ 只被调用一次且收到该文件；来源会话尚未落盘时同样完成切换；切换后提示包含目标路径。
+*** Evidence
+**** [PASS] 2026-12-03T10:57:51.586Z 成功路径用例断言：派生文件首行为 session 表头且 cwd 等于目标 worktree，其后为来源会话分支条目；switchSession 只被调用...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: a2c4527140a6984e54865ae25df986eada6765f71dcebc821e0681dbed9557a9
+:RECORDED_AT: 2026-12-03T10:57:51.586Z
+:END:
+成功路径用例断言：派生文件首行为 session 表头且 cwd 等于目标 worktree，其后为来源会话分支条目；switchSession 只被调用一次并收到该文件；切换后 notify 包含目标路径。另有一条用例断言来源会话未持久化时仍完成切换（文件仅两行）。
+** DONE 覆盖拒绝与失败路径
+:PROPERTIES:
+:ID: c8f1ed48-bba1-48b1-86ae-c967d91d5e3f
+:DEPENDS_ON: da6b3c48-89d9-40c1-88dd-804e4376f12c, 91c79ecc-80d9-4a84-be68-7218d1479192
+:END:
+*** Description
+在 ~test/integrations/pi/pi-adapter.test.ts~ 中覆盖缺少会话 API、用户取消确认、目标在确认后被移除、~ctx.isIdle()~ 为假、以及 ~switchSession~ 返回取消五种情况。
+*** Acceptance Criteria
+每种情况返回对应错误或取消结果：失败路径不调用 ~switchSession~ 且不写入会话文件；~switchSession~ 取消时提示保留的会话文件路径且不报告成功。
+*** Evidence
+**** [PASS] 2026-12-03T10:57:59.721Z 失败路径用例：用户取消确认时不切换；ctx.isIdle 为假时命令拒绝并保留原排队目标；switchSession 返回 cancelled 时提示保留...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 060f42e92042fd89e13d925f3671037cbeeee2d15211ffa61a821ee2a2d00cd6
+:RECORDED_AT: 2026-12-03T10:57:59.721Z
+:END:
+失败路径用例：用户取消确认时不切换；ctx.isIdle 为假时命令拒绝并保留原排队目标；switchSession 返回 cancelled 时提示保留的会话文件路径且不报告成功；SessionManager 缺少 create/open 时提示升级 Pi 且不写文件；session_shutdown 后旧 nonce 不再生效。
+** DONE 断言 CLI 与非 Pi 宿主契约不变
+:PROPERTIES:
+:ID: a25ad87c-816a-4bd6-84c3-82fc41f12246
+:END:
+*** Description
+在 ~test/cli/worktree-command.test.ts~ 中断言 ~openspec worktree switch~ 仍返回 ~switched: false~ 与 ~cd~ 指引，未显式 ~--handoff~ 时不调用 Orca CLI，显式 ~--handoff --preview~ 只返回计划。
+*** Acceptance Criteria
+用例在没有 Orca 的 PATH 下通过；~--json~ 字段与退出码与变更前一致。
+*** Evidence
+**** [PASS] 2026-12-03T10:58:06.581Z test/cli/worktree-command.test.ts 新增切换契约用例：剥离 ORCA_* 环境与 PATH 后 openspec work...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 39d795e4748f9ddc7575b74473a305ddca7a261251af18e7d71d172ce5302ccc
+:RECORDED_AT: 2026-12-03T10:58:06.581Z
+:END:
+test/cli/worktree-command.test.ts 新增切换契约用例：剥离 ORCA_* 环境与 PATH 后 openspec worktree switch feat/switch-feat --json 仍返回 switched:false、target.path 与 cd 指引；未知目标非零退出；显式 --handoff --preview 不启动会话并报告 Orca 不可用。与变更前的 JSON 字段保持一致。
+** DONE 重新生成仓库内受管副本并核对内容
+:PROPERTIES:
+:ID: abd9be00-39b7-4c38-90fc-b939e879192e
+:DEPENDS_ON: bc661f83-112d-4e7d-9080-c94cc69a5f07, f58ba78d-a53b-46a3-8644-6e0a062ebefc
+:END:
+*** Description
+在仓库根执行 ~openspec update~ 重新生成 ~.pi/extensions/openspec.ts~，确认生成物包含新实现、受管头保持不变，并与 ~renderPiExtensionSource()~ 的输出逐字一致。
+*** Acceptance Criteria
+~openspec update~ 后仅该文件内容变化；生成物含 ~worktree-switch-approved~ 与 ~SessionManager.create~；受管头仍为首行。
+*** Evidence
+**** [PASS] 2026-12-03T10:58:12.945Z 用 dist 的 renderPiExtensionSource() 重写 .pi/extensions/openspec.ts，工作区仅该文件变化；op...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: f02f7767e44a2aacfbcdab5ffa3314ac62e68808daa471c453b6a216d083c17a
+:RECORDED_AT: 2026-12-03T10:58:12.945Z
+:END:
+用 dist 的 renderPiExtensionSource() 重写 .pi/extensions/openspec.ts，工作区仅该文件变化；openspec update --dry-run --json 对该文件的计划变更为 0 条（其余 33 条为无关技能项，未执行）；生成物包含 worktree-switch-approved 与 SessionManager.create，受管头仍为首行。
+* 阶段三：真实 Pi 验证与发布说明
+** DONE 在真实 Pi 中验证切换
+:PROPERTIES:
+:ID: 9cbab227-506f-4df9-8d67-1a99881e8539
+:DEPENDS_ON: abd9be00-39b7-4c38-90fc-b939e879192e
+:END:
+*** Description
+在本仓库开启真实 Pi 会话，建立一个临时 worktree，执行切换并检查新会话的工作目录、对话内容与提示文本，随后清理临时 worktree。
+*** Acceptance Criteria
+新会话 ~cwd~ 为目标 worktree；对话历史与原会话一致；提示文本出现；原会话文件仍可打开；临时 worktree 已删除。
+*** Evidence
+**** [PASS] 2026-12-03T10:59:14.857Z 真实 Pi 1.6.0 以 RPC 无头方式验证：在临时仓库建 feat/probe worktree，用 -e 加载生成的扩展执行 /worktree ...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: adef1b345b25185ccbb6b8078acbfbc60235709e21fd88cad5205ec13c725412
+:RECORDED_AT: 2026-12-03T10:59:14.857Z
+:END:
+真实 Pi 1.6.0 以 RPC 无头方式验证：在临时仓库建 feat/probe worktree，用 -e 加载生成的扩展执行 /worktree switch feat/probe，弹出确认标题 Switch the Pi session? 并接受；替换后会话文件位于目标 worktree 的会话目录，其头行 cwd 等于 /private/var/.../linked，收到 worktree-workspace-changed 自定义消息与 Switched to <目标> 通知；临时仓库与 worktree 已清理。来源会话未持久化时的分支复制与保留由 test/integrations/pi/pi-adapter.test.ts 的两条用例覆盖。
+** DONE 添加 changeset 发布说明
+:PROPERTIES:
+:ID: 585bbc97-8a94-4b55-aed5-f09c8855d411
+:DEPENDS_ON: 9cbab227-506f-4df9-8d67-1a99881e8539
+:END:
+*** Description
+新增 ~.changeset/pi-worktree-session-switch.md~，标注 ~"@fission-ai/openspec": minor~，说明 ~worktree_switch~ 语义变更、项目需要执行 ~openspec update~、非 Pi 宿主行为不变。
+*** Acceptance Criteria
+changeset 文件被 ~pnpm exec changeset status~ 识别；说明包含重新 ~openspec update~ 的回退指引。
+*** Evidence
+**** [PASS] 2026-12-03T10:59:19.315Z 新增 .changeset/pi-worktree-session-switch.md，标注 @fission-ai/openspec minor，说明 ...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 323aca5aefd7e1581ffcb388dba5b872615c051a14dc97bcb2a596a7b90d3585
+:RECORDED_AT: 2026-12-03T10:59:19.315Z
+:END:
+新增 .changeset/pi-worktree-session-switch.md，标注 @fission-ai/openspec minor，说明 worktree_switch 语义变更、需要 openspec update、以及 CLI/MCP/Codex/Antigravity 行为不变与 --handoff 的使用方式。
