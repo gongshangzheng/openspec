@@ -126,6 +126,7 @@ export interface OrgTasksReadinessBase<TEntry> {
   doneCount: number;
   verifiedDoneCount: number;
   cancelledCount?: number;
+  abortedCount?: number;
   closedCount?: number;
   tasks: TEntry[];
   parents?: OrgTaskParentReadinessEntry[];
@@ -347,6 +348,7 @@ function evaluateReadinessNodes<TEntry>(
       doneCount: 0,
       verifiedDoneCount: 0,
       cancelledCount: 0,
+      abortedCount: 0,
       closedCount: 0,
       tasks: [],
       issues: [
@@ -363,6 +365,7 @@ function evaluateReadinessNodes<TEntry>(
   const taskReadinessEntries: TEntry[] = [];
   const parentEntries: OrgTaskParentReadinessEntry[] = [];
   let doneCount = 0;
+  let abortedCount = 0;
 
   for (const node of nodes) {
     if (node.role === 'parent') {
@@ -387,6 +390,7 @@ function evaluateReadinessNodes<TEntry>(
 
     const evidence = node.evidenceSummary!;
     const cancelled = node.delivery.cancelled;
+    if (node.state === 'ABORTED') abortedCount++;
     const unsatisfiedDependencies = cancelled
       ? []
       : [...new Set(node.entry.blockedBy.map((blocker) => blocker.dependencyId))];
@@ -459,6 +463,8 @@ function evaluateReadinessNodes<TEntry>(
           const status =
             blocker.reason === 'cancelled'
               ? 'cancelled'
+              : blocker.reason === 'aborted'
+                ? 'aborted'
               : blocker.reason === 'unknown'
                 ? 'unknown task'
                 : blocker.reason === 'cycle'
@@ -496,6 +502,7 @@ function evaluateReadinessNodes<TEntry>(
     doneCount,
     verifiedDoneCount,
     cancelledCount,
+    abortedCount,
     closedCount,
     tasks: taskReadinessEntries,
     ...(parentEntries.length > 0 ? { parents: parentEntries } : {}),
@@ -516,7 +523,7 @@ export function evaluateOrgTasksReadiness(
       total: 0,
       doneCount: 0,
       verifiedDoneCount: 0,
-      ...(isDoc ? { cancelledCount: 0, closedCount: 0 } : {}),
+      ...(isDoc ? { cancelledCount: 0, abortedCount: 0, closedCount: 0 } : {}),
       tasks: [],
       issues: [
         {

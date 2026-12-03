@@ -413,6 +413,8 @@ function buildBlockedCandidate(
 
     if (blocker.reason === 'cancelled') {
       incomplete.add(`${dep.position} (id:${dep.id}, CANCELLED)`);
+    } else if (blocker.reason === 'aborted') {
+      incomplete.add(`${dep.position} (id:${dep.id}, ABORTED)`);
     } else if (blocker.reason === 'cycle') {
       incomplete.add(`${dep.position} (id:${dep.id}, CYCLE)`);
     } else if (dep.state === 'DONE' && !dep.delivery.delivered) {
@@ -425,6 +427,9 @@ function buildBlockedCandidate(
   const reasonParts: string[] = [];
   if (inheritedAncestors.size > 0) {
     reasonParts.push(`inherited from ancestor ${[...inheritedAncestors].join(', ')}`);
+  }
+  if (node.entry.blockedBy.some((blocker) => blocker.reason === 'aborted')) {
+    reasonParts.push('aborted dependency; reopen, cancel, or adjust dependencies');
   }
 
   const hasCycleBlocker =
@@ -444,7 +449,9 @@ function buildBlockedCandidate(
     reasonParts.push(...cycleMessages);
   }
 
-  if (node.state === 'DONE' && !node.delivery.delivered) {
+  if (node.state === 'ABORTED') {
+    reasonParts.push('task is ABORTED; reopen, cancel, or adjust dependencies');
+  } else if (node.state === 'DONE' && !node.delivery.delivered) {
     if (node.delivery.reason !== 'entry_blocked') {
       reasonParts.push(`DONE leaf is not delivered (${node.delivery.reason})`);
     } else if (node.delivery.evidence && !node.delivery.evidence.validPass) {

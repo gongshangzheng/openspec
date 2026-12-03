@@ -186,6 +186,93 @@ describe('openspec task next --runnable CLI', () => {
     expect(Buffer.compare(await fs.readFile(sourcePath), rawBytes)).toBe(0);
   });
 
+  it('classifies aborted leaves as blocked, reports the aborted dependency, and counts them in ready output', async () => {
+    const content = [
+      '#+TITLE: Aborted Graph',
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
+      '* ABORTED Failed Leaf',
+      ':PROPERTIES:',
+      ':ID: l-fail',
+      ':END:',
+      '** Cancellation',
+      'Recorded at: 2026-12-03T01:00:00.000Z',
+      'Upstream API removed',
+      '* TODO Blocked By Aborted',
+      ':PROPERTIES:',
+      ':ID: l-blocked',
+      ':DEPENDS_ON: l-fail',
+      ':END:',
+      '* TODO Independent Later',
+      ':PROPERTIES:',
+      ':ID: l-later',
+      ':END:',
+      '',
+    ].join('\n');
+    await fs.writeFile(sourcePath, content, 'utf-8');
+
+    const runnableRes = await runCLI(['task', 'next', '--runnable', ...changeFlags, '--json'], { cwd });
+    expect(runnableRes.exitCode, runnableRes.stderr + runnableRes.stdout).toBe(0);
+    const runnable = JSON.parse(runnableRes.stdout).runnable;
+    expect(runnable.startable.map((item: { orgId: string }) => item.orgId)).toEqual(['l-later']);
+    expect(runnable.blocked.map((item: { orgId: string }) => item.orgId)).toEqual([
+      'l-fail',
+      'l-blocked',
+    ]);
+    const blockedById = new Map(
+      runnable.blocked.map((item: { orgId: string }) => [item.orgId, item])
+    );
+    expect(blockedById.get('l-fail')?.reason).toContain('ABORTED');
+    expect(blockedById.get('l-blocked')?.incomplete).toContain('1 (id:l-fail, ABORTED)');
+    expect(blockedById.get('l-blocked')?.reason).toContain('aborted dependency');
+    expect(blockedById.get('l-blocked')?.blockedBy).toEqual([
+      expect.objectContaining({ dependencyId: 'l-fail', reason: 'aborted' }),
+    ]);
+
+    const nextRes = await runCLI(['task', 'next', ...changeFlags, '--json'], { cwd });
+    expect(nextRes.exitCode, nextRes.stderr + nextRes.stdout).toBe(0);
+    expect(JSON.parse(nextRes.stdout).next).toEqual({
+      state: 'blocked',
+      taskId: '1',
+      position: '1',
+      orgId: 'l-fail',
+      incomplete: [],
+      unknown: [],
+      reason: 'task is ABORTED; reopen, cancel, or adjust dependencies',
+    });
+
+    const readyRes = await runCLI(['task', 'ready', ...changeFlags, '--json'], { cwd });
+    expect(readyRes.exitCode).toBe(1);
+    const ready = JSON.parse(readyRes.stdout);
+    expect(ready).toMatchObject({
+      ready: false,
+      total: 3,
+      doneCount: 0,
+      verifiedDoneCount: 0,
+      cancelledCount: 0,
+      abortedCount: 1,
+      closedCount: 0,
+    });
+    expect(ready.issues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          code: 'incomplete_task',
+          taskId: 'l-fail',
+          message: expect.stringContaining('ABORTED'),
+        }),
+        expect.objectContaining({
+          code: 'unsatisfied_dependency',
+          taskId: 'l-blocked',
+          message: expect.stringContaining('aborted'),
+        }),
+      ])
+    );
+
+    const readyText = await runCLI(['task', 'ready', ...changeFlags], { cwd });
+    expect(readyText.exitCode).toBe(1);
+    expect(readyText.stdout).toContain('aborted: 1');
+  });
+
   it('reflects same-position state and dependency edits immediately without stale cache', async () => {
     const initial = [
       '#+OPENSPEC_TASK_MODEL: leaf-v1',

@@ -7,7 +7,12 @@ import type { OrgTaskNext, OrgTaskState, OrgTaskStructure, OrgTasksDocument } fr
 
 export type OrgTaskExecutionRole = 'leaf' | 'parent';
 
-export type OrgTaskEntryBlockReason = 'unknown' | 'not_delivered' | 'cancelled' | 'cycle';
+export type OrgTaskEntryBlockReason =
+  | 'unknown'
+  | 'not_delivered'
+  | 'cancelled'
+  | 'aborted'
+  | 'cycle';
 
 export interface OrgTaskEntryBlocker {
   dependencyId: string;
@@ -420,6 +425,12 @@ export function evaluateOrgTaskExecution(doc: OrgTasksDocument): OrgTaskExecutio
       descendantLeafIndicesByIdx[idx].every((leafIdx) => deliveredLeaf[leafIdx] === 1)
     );
   };
+  const hasAbortedLeaf = (idx: number): boolean => {
+    if (childIndices[idx].length === 0) return structures[idx].task.state === 'ABORTED';
+    return descendantLeafIndicesByIdx[idx].some(
+      (leafIdx) => structures[leafIdx].task.state === 'ABORTED'
+    );
+  };
 
   const cyclicSccs = findCyclicSccs(prereqs);
   const cycleVertexSet = new Set<number>();
@@ -549,6 +560,8 @@ export function evaluateOrgTaskExecution(doc: OrgTasksDocument): OrgTaskExecutio
             ? 'unknown'
             : cycleVertexSet.has(2 * depIdx + 1)
               ? 'cycle'
+              : hasAbortedLeaf(depIdx)
+                ? 'aborted'
               : childIndices[depIdx].length === 0 && structures[depIdx].task.state === 'CANCELLED'
                 ? 'cancelled'
                 : 'not_delivered';
@@ -669,14 +682,10 @@ export interface OrgTaskExecutionNextInput {
 export function selectNextOrgTask(graph: OrgTaskExecutionNextInput): OrgTaskNext {
   if (graph.nodes.length === 0) return { state: 'empty' };
 
-  const candidate =
-    graph.nodes.find((node) => node.role === 'leaf' && (node.state === 'TODO' || node.state === 'DOING')) ??
-    graph.nodes.find(
-      (node) =>
-        node.role === 'leaf' &&
-        node.state !== 'CANCELLED' &&
-        node.entry.blockedBy.some((blocker) => blocker.reason === 'cancelled')
-    );
+  const candidate = graph.nodes.find(
+    (node) =>
+      node.role === 'leaf' && node.state !== 'DONE' && node.state !== 'CANCELLED'
+  );
 
   if (!candidate) return { state: 'all_done' };
 
@@ -685,6 +694,16 @@ export function selectNextOrgTask(graph: OrgTaskExecutionNextInput): OrgTaskNext
     position: candidate.position,
     orgId: candidate.taskId,
   };
+
+  if (candidate.state === 'ABORTED') {
+    return {
+      state: 'blocked',
+      ...ref,
+      incomplete: [],
+      unknown: [],
+      reason: 'task is ABORTED; reopen, cancel, or adjust dependencies',
+    };
+  }
 
   if (candidate.entry.ready) {
     return {
@@ -698,6 +717,7 @@ export function selectNextOrgTask(graph: OrgTaskExecutionNextInput): OrgTaskNext
   const unknown = new Set<string>();
   const inheritedAncestors = new Set<string>();
   const blockedIds = new Set<string>([candidate.taskId]);
+  let hasAbortedBlocker = false;
 
   for (const blocker of candidate.entry.blockedBy) {
     blockedIds.add(blocker.dependencyId);
@@ -718,6 +738,9 @@ export function selectNextOrgTask(graph: OrgTaskExecutionNextInput): OrgTaskNext
     }
     if (blocker.reason === 'cancelled') {
       incomplete.add(`${dep.position} (id:${dep.taskId}, CANCELLED)`);
+    } else if (blocker.reason === 'aborted') {
+      hasAbortedBlocker = true;
+      incomplete.add(`${dep.position} (id:${dep.taskId}, ABORTED)`);
     } else if (blocker.reason === 'cycle') {
       incomplete.add(`${dep.position} (id:${dep.taskId}, CYCLE)`);
     } else {
@@ -728,6 +751,9 @@ export function selectNextOrgTask(graph: OrgTaskExecutionNextInput): OrgTaskNext
   const reasonParts: string[] = [];
   if (inheritedAncestors.size > 0) {
     reasonParts.push(`inherited from ancestor ${[...inheritedAncestors].join(', ')}`);
+  }
+  if (hasAbortedBlocker) {
+    reasonParts.push('aborted dependency; reopen, cancel, or adjust dependencies');
   }
   const hasCycleBlocker =
     candidate.entry.blockedBy.some((blocker) => blocker.reason === 'cycle') ||

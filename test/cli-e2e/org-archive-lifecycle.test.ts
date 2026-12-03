@@ -604,6 +604,9 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Optional', ':PROPERTIES:', ':ID: optional', ':END:',
       '* TODO Dependent', ':PROPERTIES:', ':ID: dependent', ':DEPENDS_ON: optional', ':END:', '',
+      '** Acceptance Criteria',
+      '- Dependent check',
+      '',
     ].join('\n'));
     const run = (args: string[]) => runCLI(args, { cwd: tempRoot, env });
     const cancel = (id: string) => run(['task', 'cancel', `id:${id}`, '--change', 'cancel-gate', '--reason', 'No longer needed']);
@@ -612,7 +615,13 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
     const archiveArgs = ['archive', 'cancel-gate', '--yes', '--json'];
     const blocked = await run(readyArgs);
     expect(blocked.exitCode).toBe(1);
-    expect(JSON.parse(blocked.stdout).issues).toContainEqual(expect.objectContaining({ code: 'unsatisfied_dependency', taskId: 'dependent', dependencies: ['optional'] }));
+    const blockedIssues = JSON.parse(blocked.stdout).issues;
+    expect(blockedIssues).not.toContainEqual(
+      expect.objectContaining({ code: 'unsatisfied_dependency', taskId: 'dependent' })
+    );
+    expect(blockedIssues).toContainEqual(
+      expect.objectContaining({ code: 'incomplete_task', taskId: 'dependent' })
+    );
     const failedArchive = await run(archiveArgs);
     expect(failedArchive.exitCode).toBe(1);
     expect(failedArchive.stdout + failedArchive.stderr).toContain('not archive-ready');
@@ -746,7 +755,8 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
     ).toBe(0);
     expect((await run(['task', 'done', 'id:leaf-1', '--change', 'leaf-cancel-gate', '--json'])).exitCode).toBe(0);
 
-    // Cancel leaf-2 -> parent-scope is closed but not delivered.
+    // Cancel leaf-2 -> parent-scope closes because DONE and CANCELLED both settle; the cancelled
+    // leaf is not content-delivered, but the parent entry gate is satisfied for downstream work.
     expect(
       (
         await run([
@@ -790,18 +800,20 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
     expect(partialJson.issues).toContainEqual(
       expect.objectContaining({ code: 'incomplete_task', taskId: 'down-leaf' })
     );
-    expect(partialJson.issues).toContainEqual(
-      expect.objectContaining({
-        code: 'unsatisfied_dependency',
-        taskId: 'down-leaf',
-        dependencies: ['parent-scope'],
-      })
+    expect(partialJson.issues).not.toContainEqual(
+      expect.objectContaining({ code: 'unsatisfied_dependency', taskId: 'down-leaf' })
     );
     expect(await fs.readFile(blockedTasksPath)).toEqual(beforeCheckBytes);
     const blockedGraph = JSON.parse(
       await fs.readFile(path.join(blockedChangeDir, 'task-graph.json'), 'utf-8')
     );
     expect(blockedGraph.formatVersion).toBe(1);
+    expect(
+      blockedGraph.nodes.find((node: { taskId: string }) => node.taskId === 'parent-scope')?.delivery
+    ).toMatchObject({ closed: true, delivered: false });
+    expect(
+      blockedGraph.nodes.find((node: { taskId: string }) => node.taskId === 'down-leaf')?.entry.ready
+    ).toBe(true);
 
     // Now cancel down-leaf as well -> 1 verified DONE + 2 cancelled = 3 closed, no undelivered blocker.
     expect(
@@ -843,7 +855,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
     expect(archivedOrg.startsWith('\uFEFF')).toBe(true);
     expect(archivedOrg).toContain('\r\n');
     expect(archivedOrg.replace(/\r\n/g, '')).not.toContain('\n');
-    expect(archivedOrg).toContain('* TODO Parent Scope\r\n');
+    expect(archivedOrg).toContain('* DONE Parent Scope\r\n');
     await expect(
       fs.stat(path.join(openSpecDir, 'changes', 'archive', archivedCancelled!, 'tasks.md'))
     ).rejects.toMatchObject({ code: 'ENOENT' });
@@ -1180,11 +1192,14 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
       expect(g.nodes.find((n) => n.taskId === 'p1')?.delivery.delivered).toBe(true);
     });
 
-    // 4. Cancel c1 blocks d1 and rejects default archive; cancelling d1 satisfies archive gate.
+    // 4. Cancel c1 closes p2 and releases d1; archive still fails until d1 is cancelled.
     expect((await runTask(['cancel', 'id:c1', '--reason', 'Dropped optional'])).exitCode).toBe(0);
     await assertPersistedState((g) => {
-      expect(g.nodes.find((n) => n.taskId === 'p2')?.delivery).toMatchObject({ closed: true, delivered: false });
-      expect(g.nodes.find((n) => n.taskId === 'd1')?.entry.ready).toBe(false);
+      expect(g.nodes.find((n) => n.taskId === 'p2')?.delivery).toMatchObject({
+        closed: true,
+        delivered: false,
+      });
+      expect(g.nodes.find((n) => n.taskId === 'd1')?.entry.ready).toBe(true);
     });
     const cancelBlockedArchive = await runExt(['archive', 'xplat-gate', '-y', '--store', 'ext-store', '--json']);
     expect(cancelBlockedArchive.exitCode).toBe(1);

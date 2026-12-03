@@ -664,7 +664,7 @@ export async function taskReadyCommand(options: TaskReadyOptions): Promise<void>
     );
   } else {
     console.log(
-      `Ready: ${readiness.ready ? 'yes' : 'no'} (${readiness.verifiedDoneCount}/${readiness.total} verified DONE; raw DONE: ${readiness.doneCount}${readiness.closedCount === undefined ? '' : `; cancelled: ${readiness.cancelledCount}; closed: ${readiness.closedCount}`})`
+      `Ready: ${readiness.ready ? 'yes' : 'no'} (${readiness.verifiedDoneCount}/${readiness.total} verified DONE; raw DONE: ${readiness.doneCount}${readiness.closedCount === undefined ? '' : `; cancelled: ${readiness.cancelledCount}; aborted: ${readiness.abortedCount ?? 0}; closed: ${readiness.closedCount}`})`
     );
     for (const issue of readiness.issues) {
       console.log(`- [${issue.code}] ${issue.message}`);
@@ -809,7 +809,7 @@ export async function taskCommand(
     } else {
       for (const task of tasks) console.log(`${task.id} ${task.state} ${task.title}`);
       if ('progress' in result && result.progress) {
-        console.log(`${result.progress.verifiedDoneCount} verified DONE; ${result.progress.cancelledCount} cancelled; ${result.progress.closedCount}/${result.total} closed.`);
+        console.log(`${result.progress.verifiedDoneCount} verified DONE; ${result.progress.cancelledCount} cancelled; ${result.progress.abortedCount ?? 0} aborted; ${result.progress.closedCount}/${result.total} closed.`);
       }
       emitGraphWarning();
     }

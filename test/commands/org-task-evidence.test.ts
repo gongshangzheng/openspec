@@ -141,7 +141,13 @@ describe('openspec task evidence, done, reopen, and ready CLI commands', () => {
     expect((await run(['cancel', 'id:skip', '--reason', 'Not required'])).exitCode).toBe(0);
     const ready = await run(['ready']);
     expect(ready.exitCode).toBe(1);
-    const expected = { doneCount: 1, verifiedDoneCount: 1, cancelledCount: 1, closedCount: 2 };
+    const expected = {
+      doneCount: 1,
+      verifiedDoneCount: 1,
+      cancelledCount: 1,
+      abortedCount: 0,
+      closedCount: 2,
+    };
     expect(JSON.parse(ready.stdout)).toMatchObject(expected);
     expect(JSON.parse((await run(['list'])).stdout).progress).toEqual(expected);
     const changes = await runCLI(['list', '--json'], { cwd });

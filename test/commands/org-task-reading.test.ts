@@ -550,6 +550,71 @@ describe('org-task-reading (leaf-v1 next selection)', () => {
       taskState: 'TODO',
     });
   });
+
+  it('reports an aborted earliest leaf instead of skipping ahead or claiming all done', async () => {
+    const abortedFirst = [
+      '#+TITLE: Leaf Tasks',
+      '#+STARTUP: num',
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
+      '',
+      '* ABORTED Failed Leaf',
+      ':PROPERTIES:',
+      ':ID: failed-leaf',
+      ':END:',
+      '** Cancellation',
+      'Recorded at: 2026-12-03T01:00:00.000Z',
+      'Upstream API removed',
+      '* TODO Later Independent Leaf',
+      ':PROPERTIES:',
+      ':ID: later-leaf',
+      ':END:',
+      '',
+    ].join('\n');
+    expect(await runNext(abortedFirst)).toEqual({
+      state: 'blocked',
+      taskId: '1',
+      position: '1',
+      orgId: 'failed-leaf',
+      incomplete: [],
+      unknown: [],
+      reason: 'task is ABORTED; reopen, cancel, or adjust dependencies',
+    });
+
+    const textOut = await runNext(abortedFirst, false);
+    expect(textOut).toContain('Task 1 is blocked');
+    expect(textOut).toContain('ABORTED');
+
+    const dependentAfterAborted = [
+      '#+TITLE: Leaf Tasks',
+      '#+STARTUP: num',
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
+      '',
+      '* TODO Downstream Dependent',
+      ':PROPERTIES:',
+      ':ID: downstream',
+      ':DEPENDS_ON: failed-leaf',
+      ':END:',
+      '* ABORTED Failed Leaf',
+      ':PROPERTIES:',
+      ':ID: failed-leaf',
+      ':END:',
+      '** Cancellation',
+      'Recorded at: 2026-12-03T01:00:00.000Z',
+      'Upstream API removed',
+      '',
+    ].join('\n');
+    expect(await runNext(dependentAfterAborted)).toEqual({
+      state: 'blocked',
+      taskId: '1',
+      position: '1',
+      orgId: 'downstream',
+      incomplete: ['2 (id:failed-leaf, ABORTED)'],
+      unknown: [],
+      reason: 'aborted dependency; reopen, cancel, or adjust dependencies',
+    });
+  });
 });
 
 describe('org-task-reading (task-graph.json read recovery & non-writing)', () => {

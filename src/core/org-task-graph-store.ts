@@ -51,6 +51,7 @@ const VALID_ENTRY_BLOCK_REASONS = new Set<OrgTaskEntryBlockReason>([
   'unknown',
   'not_delivered',
   'cancelled',
+  'aborted',
   'cycle',
 ]);
 const VALID_DELIVERY_REASONS = new Set<OrgTaskDeliveryReason>([

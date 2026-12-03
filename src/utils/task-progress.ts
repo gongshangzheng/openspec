@@ -387,6 +387,7 @@ export async function readOrgTaskProgress(
       doneCount: readiness.doneCount,
       verifiedDoneCount: readiness.verifiedDoneCount,
       cancelledCount: readiness.cancelledCount,
+      abortedCount: readiness.abortedCount,
       closedCount: readiness.closedCount,
     },
     next,
