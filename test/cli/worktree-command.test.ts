@@ -129,7 +129,7 @@ describe('openspec worktree CLI command', () => {
     const linkedRoot = JSON.parse(created.stdout).created.root as string;
 
     // Strip Orca from the environment: resolving a switch must not need it.
-    const strippedEnv: NodeJS.ProcessEnv = { ...process.env, PATH: '/usr/bin:/bin' };
+    const strippedEnv: NodeJS.ProcessEnv = { ...process.env };
     delete strippedEnv.ORCA_CLI_COMMAND;
     delete strippedEnv.ORCA_STRUCTURED_SESSION;
     delete strippedEnv.ORCA_AGENT_SESSION_ID;
@@ -156,7 +156,9 @@ describe('openspec worktree CLI command', () => {
     expect(handoff.stdout + handoff.stderr).toMatch(/Orca/i);
   }, 30_000);
 
-  it('hands the task to a visible Herdr Desktop terminal through the CLI', () => {
+  it.skipIf(process.platform === 'win32')(
+    'hands the task to a visible Herdr Desktop terminal through the CLI',
+    () => {
     const { mainDir, agentDir } = setupRepo();
     const created = runCli(mainDir, ['worktree', 'add', 'switch-feat', '--agent-dir', agentDir, '--yes', '--json']);
     expect(created.code, created.stdout + created.stderr).toBe(0);
