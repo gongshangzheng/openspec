@@ -189,7 +189,7 @@ next and next --runnable select the earliest unfinished leaf in document order, 
 :END:
 Persisted and projected graph nodes now carry both state (the task heading) and materializedState (the derived state), plus a staleStates flag when they differ. task graph text renders the materialized state for parents and leaves, keeps the subtree summary like 0/4 closed, and appends stale_states (heading <state>) on mismatches; leaf status reports aborted or waiting explicitly. Mermaid labels use the materialized state and annotate stale headings, the class mapping is applied from materializedState, and the legend now documents WAITING and ABORTED. The persisted task-graph.json records both states and the source hash check still ties the cache to tasks.org. Added a core projection test for stale and aligned parents and a CLI test covering JSON, persisted graph, text, Mermaid labels, and sourceSha256. Verification: node build.js; 11 targeted suites with ./node_modules/.bin/vitest run --testTimeout=60000 --maxWorkers=2 -> 206/206 tests passed.
 
-* DOING 外观与验收
+* DONE 外观与验收
 :PROPERTIES:
 :ID: 36a9fda3-e42a-457e-a465-0e031d6020d2
 :DEPENDS_ON: c90128c0-f02d-4d6e-a74b-6768fb3bd2e0
@@ -216,7 +216,7 @@ Persisted and projected graph nodes now carry both state (the task heading) and 
 :END:
 Added leaf-v1 state directive and keywords to editors/emacs/openspec.el: TODO/DOING/WAITING active, DONE/CANCELLED/ABORTED done-side, with dedicated WAITING and ABORTED faces. openspec-configure-org-task-states installs them buffer-locally and openspec-org-task-file-p detects #+OPENSPEC_TASK_MODEL: leaf-v1. openspec-task-delivery-summary reads task graph JSON and renders parent materialized state plus closed/leaf counts, marking stale_states when a heading disagrees; README documents the org-mode-hook snippet and new face/command behavior. Added ERT tests for state recognition and delivery summaries, and a new test/core/templates/emacs-task-states-parity.test.ts tying the Org template, schema, Emacs directive, README, and generated workflow skills to the new state model; regenerated skills and parity hashes. Verification: neomacs --batch ERT 8/8 passed; node build.js succeeded; ./node_modules/.bin/vitest run test/core/templates test/integrations/emacs/emacs-adapter.test.ts --testTimeout=60000 --maxWorkers=2 -> 25 files, 364 tests passed. README snippet was also loaded under neomacs --batch and produced the expected org-todo-keywords and ABORTED face binding.
 
-** DOING 跨平台验证与归档门槛
+** DONE 跨平台验证与归档门槛
 :PROPERTIES:
 :ID: c912a5b8-3efe-43d9-af86-0b58866f37d1
 :DEPENDS_ON: 312a002c-63fa-49a7-b482-1f19a9dd58b5, 02006705-c352-4a58-8e6e-0828ffbd17de
@@ -226,3 +226,11 @@ Added leaf-v1 state directive and keywords to editors/emacs/openspec.el: TODO/DO
 
 *** Acceptance Criteria
 跨平台 CI 实际通过后记录完成；CRLF/BOM 保留，~task ready~ 与默认归档对 ~ABORTED~ 与非中止子树给出一致结论。
+*** Evidence
+**** [PASS] 2026-12-03T18:08:53.939Z Cross-platform CI passed on Linux, Windows, and macOS for ABORTED/WAITING gates, CRLF/BOM fidelity, graph refresh, and store isolation
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: b221a969a5dc9af1857ef3c8762d3f1c0fe403d180985b6d725f14f2654a0368
+:RECORDED_AT: 2026-12-03T18:08:53.939Z
+:END:
+Added a real temp-project --store CLI E2E in test/cli-e2e/org-archive-lifecycle.test.ts covering ABORTED/WAITING read-write, parent WAITING materialization, downstream blocking with an aborted blocker, task ready abortedCount, default archive rejection, reopen, cancel release, Mermaid/text graph states, persisted graph refresh, archive success, and BOM/CRLF preservation. The test exposed a cancel-after-reopen bug: a DOING leaf that still had its historical Cancellation section was rejected as already cancelled; applyCancel now accepts it and appends Cancelled at inside the existing section, with a focused command test. Updated the Org template assertion to the six-state directive, expected the materialized DOING parent in batch recovery, fixed mixed Org emphasis markers, made the worktree CLI suite portable to Windows (host PATH retained; Herdr shell handoff skipped), raised the macOS matrix timeout to 25 minutes, and gave the slow reopen CLI scenario a 30s timeout. Also backfilled leaf-v1 active task lists per the design migration plan (six-state directive; simplify-skill-installation DONE parents; legacy add-agent-sharing-awareness left unchanged). Verification: GitHub Actions run 47167972568 on commit 173a07a1 succeeded: linux-bash-node22, linux-bash-node24, linux-bash, macos-bash (7m14s), windows-pwsh (10m37s), Emacs ERT, Lint & Type Check, Nix Flake Validation, and both upgrade-from-releases jobs all passed. Local macOS full run excluding the three localhost-listen suites (blocked by sandbox EPERM): 295 files, 6837 tests passed, 19 skipped. node build.js succeeded.
