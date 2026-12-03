@@ -131,7 +131,7 @@ worker 超时但改动完整，我接管复核：目标套件 --maxWorkers=2 共
 :END:
 独立复跑编辑器、证据命令、读取、执行图、图存储、MCP、Pi 共 7 套件 167 项通过（证据命令在并发下限流下曾触发默认 10s 超时，单独运行与提高该长用例超时后均通过），tsc/eslint/diff check 通过。确认：reopen 接受 DONE 与 ABORTED，普通 reopen 回 TODO、--continue 回 DOING 且开始提示仅一次；cancel 接受 ABORTED 并保留原失败记录、追加取消记录；两者在同一提交内重算祖先，父级自 WAITING 转 DOING 或 DONE，下游按取消放行、按重开再受阻。修复了「中止→重开→再次中止」会生成第二个 Cancellation 小节导致解析失败的死路，改为在同一小节追加记录。
 
-* DOING 读取、门槛与图
+* DONE 读取、门槛与图
 :PROPERTIES:
 :ID: c90128c0-f02d-4d6e-a74b-6768fb3bd2e0
 :DEPENDS_ON: 6c3b50ff-5b5b-46cb-95ad-3b5dac4a5941
@@ -158,7 +158,7 @@ worker 超时但改动完整，我接管复核：目标套件 --maxWorkers=2 共
 :END:
 独立复跑执行图、证据单元与命令、读取、图命令、task-progress 共 153 项通过，tsc/eslint/diff check 通过。确认：入口阻塞原因新增 aborted，并通过反向可达把「上游存在中止」的链统一标记，取消仍走 release 放行不产生阻塞；next 只选叶、不跳过最早的未结束项，ABORTED 叶返回 blocked 且原因写明 ABORTED，不再误报 all_done；current 仍只列 DOING 叶；ready 与默认归档输出 doneCount、verifiedDoneCount、cancelledCount、abortedCount 与 closedCount，存在中止时 ready=false 且问题为 aborted_task。
 
-** TODO 在图投影与文本视图显示物化状态
+** DONE 在图投影与文本视图显示物化状态
 :PROPERTIES:
 :ID: 46d3fde8-ec1a-43b6-a71d-8afd988b3632
 :DEPENDS_ON: d71fa060-ed03-4bf0-97c2-f44bf23dbc36
@@ -168,6 +168,14 @@ worker 超时但改动完整，我接管复核：目标套件 --maxWorkers=2 共
 
 *** Acceptance Criteria
 ~test/core/org-task-graph.test.ts~ 与 ~test/commands/org-task-graph.test.ts~ 验证两种状态并存、Mermaid 标签包含新状态、图哈希与源一致。
+*** Evidence
+**** [PASS] 2026-12-03T13:46:49.960Z 独立复核图文本与 Mermaid 的物化状态展示
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 64280a8a3f3837f854ec1b49eddcd5b6cdbc75e0704ae81848901d0cd22501ae
+:RECORDED_AT: 2026-12-03T13:46:49.960Z
+:END:
+独立复跑图投影、图命令、读取、补全与模板一致性 17 文件 459 项通过，tsc/eslint/diff check 通过。实测临时清单：文本父行显示物化状态、派生进度与 stale 标记（物化 TODO → 派生 WAITING），叶行显示 ABORTED 与 aborted；Mermaid 父 subgraph 标题在 stale 时标 derived WAITING，叶节点使用 stateAborted，图例含 WAITING 与 ABORTED 说明；只读查询未改 tasks.org，图哈希与源一致。
 
 * TODO 外观与验收
 :PROPERTIES:

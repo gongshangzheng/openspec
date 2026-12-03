@@ -278,6 +278,69 @@ describe('org-task-graph projection', () => {
     expect(projected.diagnostics.some((d) => d.code === 'dependency_cycle')).toBe(true);
   });
 
+  it('exposes materialized and derived states on projected nodes and reports stale parents without failing the build', () => {
+    const content = [
+      '#+TITLE: Materialized States',
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
+      '* TODO 阶段一',
+      ':PROPERTIES:',
+      ':ID: p-stale',
+      ':END:',
+      '** DONE 已完成步骤',
+      ':PROPERTIES:',
+      ':ID: l-done',
+      ':END:',
+      '** TODO 待办步骤',
+      ':PROPERTIES:',
+      ':ID: l-todo',
+      ':END:',
+      '* WAITING 阶段二',
+      ':PROPERTIES:',
+      ':ID: p-wait',
+      ':END:',
+      '** ABORTED 失败步骤',
+      ':PROPERTIES:',
+      ':ID: l-abort',
+      ':END:',
+      '',
+    ].join('\n');
+
+    const graph = buildOrgTaskGraphFromContent(content, 'tasks.org');
+    const byId = new Map(graph.nodes.map((node) => [node.id, node]));
+
+    expect(byId.get('p-stale')).toMatchObject({
+      state: 'TODO',
+      materializedState: 'TODO',
+      derivedState: 'DOING',
+      staleState: true,
+      staleStateReason: 'Materialized state TODO does not match derived state DOING',
+    });
+    expect(byId.get('p-wait')).toMatchObject({
+      state: 'WAITING',
+      materializedState: 'WAITING',
+      derivedState: 'WAITING',
+      staleState: false,
+    });
+    expect(byId.get('p-wait')?.staleStateReason).toBeUndefined();
+    expect(byId.get('l-abort')).toMatchObject({
+      state: 'ABORTED',
+      materializedState: 'ABORTED',
+      derivedState: 'ABORTED',
+      staleState: false,
+    });
+    expect(byId.get('l-done')).toMatchObject({
+      materializedState: 'DONE',
+      derivedState: 'DONE',
+      staleState: false,
+    });
+
+    // Stale materialization is a read-only diagnostic, never a projection error.
+    expect(graph.parentIds).toEqual(['p-stale', 'p-wait']);
+    expect(graph.leafIds).toEqual(['l-done', 'l-todo', 'l-abort']);
+    expect(graph.diagnostics).toEqual([]);
+  });
+
   it.each<{ label: string; content: string; expectedMessage: RegExp; expectedLine: number }>([
     {
       label: 'missing OPENSPEC_TASK_MODEL',
@@ -1223,6 +1286,54 @@ describe('org-task-graph Mermaid export', () => {
     expect(expanded.visibleTaskIds).toHaveLength(graph.nodes.length);
     expect(subgraphIdFor(expanded.source, 'p-mid')).toBeDefined();
     expect(expanded.source).toContain(`--> ${nodeIdFor(expanded.source, '1.2.1')}`);
+  });
+
+  it('labels parent subgraphs with materialized state and derived state when stale, and styles WAITING/ABORTED', () => {
+    const content = [
+      '#+TITLE: Materialized Mermaid',
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
+      '* TODO 阶段一',
+      ':PROPERTIES:',
+      ':ID: p-stale',
+      ':END:',
+      '** DONE 已完成步骤',
+      ':PROPERTIES:',
+      ':ID: l-done',
+      ':END:',
+      '** TODO 待办步骤',
+      ':PROPERTIES:',
+      ':ID: l-todo',
+      ':END:',
+      '* WAITING 阶段二',
+      ':PROPERTIES:',
+      ':ID: p-wait',
+      ':END:',
+      '** ABORTED 失败步骤',
+      ':PROPERTIES:',
+      ':ID: l-abort',
+      ':END:',
+      '',
+    ].join('\n');
+
+    const graph = buildOrgTaskGraphFromContent(content, 'tasks.org');
+    const rendered = renderOrgTaskGraphMermaid(graph);
+    const source = rendered.source;
+
+    expect(source).toContain('· TODO (derived DOING) · 阶段一 ·');
+    expect(source).toContain('· WAITING · 阶段二 ·');
+    expect(source).not.toContain('· WAITING (derived');
+    expect(source).toContain(':::stateAborted');
+    expect(source).toContain('classDef stateWaiting');
+    expect(source).toContain('classDef stateAborted');
+    expect(source).toContain('WAITING · parent waiting on an aborted descendant');
+    expect(source).toContain('ABORTED · failed leaf');
+
+    const collapsed = renderOrgTaskGraphMermaid(graph, { depth: 1 });
+    expect(collapsed.hiddenTaskCount).toBe(3);
+    expect(collapsed.source).toContain('· WAITING · 阶段二 ·');
+    expect(collapsed.source).toContain('1 hidden task');
+    expect(collapsed.source).toContain('hidden tasks: 3 · omitted dependencies: 0');
   });
 
   it('escapes titles and never inserts evidence bodies into the diagram', async () => {

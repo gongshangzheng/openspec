@@ -17,6 +17,8 @@ const LEGEND_HEADER = [
   '    legend_doing["DOING · in progress"]:::stateDoing',
   '    legend_done["DONE · delivered"]:::stateDone',
   '    legend_cancelled["CANCELLED"]:::stateCancelled',
+  '    legend_waiting["WAITING · parent waiting on an aborted descendant"]:::stateWaiting',
+  '    legend_aborted["ABORTED · failed leaf"]:::stateAborted',
   '    legend_summary["Summary box · collapsed descendants"]:::summaryBox',
   '    legend_edge["--> explicit DEPENDS_ON"]:::legendNode',
 ];
@@ -106,8 +108,14 @@ function summaryProgress(node: OrgTaskGraphNode): string {
   return `${node.summary.closedLeafCount}/${node.summary.leafCount} leaves closed`;
 }
 
+function stateLabel(node: OrgTaskGraphNode): string {
+  return node.staleState
+    ? `${node.materializedState} (derived ${node.derivedState})`
+    : node.materializedState;
+}
+
 function parentLabel(node: OrgTaskGraphNode): string {
-  return `${node.position} · ${node.state} · ${escapeMermaidLabel(node.title)} · id:${escapeMermaidLabel(node.id)} · ${summaryProgress(node)}`;
+  return `${node.position} · ${stateLabel(node)} · ${escapeMermaidLabel(node.title)} · id:${escapeMermaidLabel(node.id)} · ${summaryProgress(node)}`;
 }
 
 function summaryLabel(graph: OrgTaskGraph, node: OrgTaskGraphNode): string {

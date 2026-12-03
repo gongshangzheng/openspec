@@ -26,6 +26,7 @@ import {
   parseOrgTasksDocumentOrEmpty,
   type OrgTask,
   type OrgTaskNext,
+  type OrgTaskState,
 } from '../core/parsers/org-tasks.js';
 import type { OrgTaskWritableEvidenceResult } from '../core/org-task-evidence.js';
 import { checkOrgTaskPosition, indexOrgTasks } from '../core/org-task-identity.js';
@@ -195,9 +196,40 @@ export function describeOrgTaskRunnable(runnable: OrgTaskRunnableResult): string
 function describeOrgTaskGraphLeafStatus(node: OrgTaskGraphNode): string {
   if (node.delivery.delivered) return 'delivered';
   if (node.delivery.cancelled) return 'cancelled';
+  if (node.state === 'ABORTED') return 'aborted';
   if (node.state === 'DONE' || node.state === 'CANCELLED') return node.delivery.reason;
   if (node.entry.ready) return node.state === 'DOING' ? 'resumable' : 'startable';
   return 'blocked';
+}
+
+function describeOrgTaskGraphParentStatus(node: OrgTaskGraphNode): string {
+  const parts = [
+    `${node.summary.deliveredLeafCount} delivered`,
+    `${node.summary.cancelledLeafCount} cancelled`,
+    `${node.summary.closedLeafCount}/${node.summary.leafCount} closed`,
+  ];
+  if (node.staleState) {
+    return `${parts.join(', ')}; stale: 物化 ${node.materializedState} → 派生 ${node.derivedState}`;
+  }
+  return parts.join(', ');
+}
+
+function describeOrgTaskGraphStaleStates(graph: OrgTaskGraph): Array<{
+  orgId: string;
+  position: string;
+  materializedState: OrgTaskState;
+  derivedState: OrgTaskState;
+  reason?: string;
+}> {
+  return graph.nodes
+    .filter((node) => node.staleState)
+    .map((node) => ({
+      orgId: node.id,
+      position: node.position,
+      materializedState: node.materializedState,
+      derivedState: node.derivedState,
+      ...(node.staleStateReason ? { reason: node.staleStateReason } : {}),
+    }));
 }
 
 export function describeOrgTaskGraph(graph: OrgTaskGraph): string {
@@ -211,7 +243,7 @@ export function describeOrgTaskGraph(graph: OrgTaskGraph): string {
     const parentSuffix = node.parentId ? `; parent: id:${node.parentId}` : '';
     if (node.role === 'parent') {
       lines.push(
-        `${indent}- ${node.position} [parent] ${node.state} ${node.title} (id:${node.id}; ${node.summary.deliveredLeafCount} delivered, ${node.summary.cancelledLeafCount} cancelled, ${node.summary.closedLeafCount}/${node.summary.leafCount} closed${parentSuffix})`
+        `${indent}- ${node.position} [parent] ${node.materializedState} ${node.title} (id:${node.id}; ${describeOrgTaskGraphParentStatus(node)}${parentSuffix})`
       );
     } else {
       lines.push(
@@ -744,16 +776,7 @@ export async function taskCommand(
         );
       }
     } else if (options.json) {
-      const execution = evaluateOrgTaskExecution(loaded.doc);
-      const staleStates = execution.nodes
-        .filter((node) => node.staleState)
-        .map((node) => ({
-          orgId: node.taskId,
-          position: node.position,
-          materializedState: node.materializedState,
-          derivedState: node.derivedState,
-          ...(node.staleStateReason ? { reason: node.staleStateReason } : {}),
-        }));
+      const staleStates = describeOrgTaskGraphStaleStates(loaded.graph);
       const payload =
         action === 'graph'
           ? { graph: loaded.graph, staleStates }

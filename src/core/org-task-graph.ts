@@ -1,10 +1,12 @@
 import {
+  evaluateOrgTaskExecution,
   type OrgTaskDeliveryReason,
   type OrgTaskEntryBlocker,
   type OrgTaskEntryState,
   type OrgTaskExecutionCycleEdge,
   type OrgTaskExecutionDiagnostic,
   type OrgTaskExecutionGraph,
+  type OrgTaskExecutionNode,
   type OrgTaskExecutionRole,
   type OrgTaskSubtreeSummary,
 } from './org-task-execution.js';
@@ -49,6 +51,10 @@ export interface OrgTaskGraphNode {
   depth: number;
   line: number;
   state: OrgTaskState;
+  materializedState: OrgTaskState;
+  derivedState: OrgTaskState;
+  staleState: boolean;
+  staleStateReason?: string;
   role: OrgTaskExecutionRole;
   parentId?: string;
   ancestorIds: string[];
@@ -149,7 +155,8 @@ function cloneDiagnostic(diagnostic: OrgTaskExecutionDiagnostic): OrgTaskExecuti
 function projectNode(
   persistedNode: PersistedOrgTaskNode,
   doc: OrgTasksDocument,
-  taskById: ReadonlyMap<string, OrgTasksDocument['tasks'][number]>
+  taskById: ReadonlyMap<string, OrgTasksDocument['tasks'][number]>,
+  executionNode: OrgTaskExecutionNode | undefined
 ): OrgTaskGraphNode {
   const structure = taskById.get(persistedNode.taskId);
   if (!structure) {
@@ -157,6 +164,9 @@ function projectNode(
       `Projected graph node '${persistedNode.taskId}' does not exist in parsed Org document '${doc.sourcePath}'.`
     );
   }
+  const materializedState = persistedNode.state;
+  const derivedState = executionNode?.derivedState ?? materializedState;
+  const staleState = materializedState !== derivedState;
   return {
     id: persistedNode.taskId,
     position: persistedNode.position,
@@ -164,7 +174,15 @@ function projectNode(
     level: structure.level,
     depth: persistedNode.ancestorIds.length + 1,
     line: persistedNode.line,
-    state: persistedNode.state,
+    state: materializedState,
+    materializedState,
+    derivedState,
+    staleState,
+    ...(staleState
+      ? {
+          staleStateReason: `Materialized state ${materializedState} does not match derived state ${derivedState}`,
+        }
+      : {}),
     role: persistedNode.role,
     ...(persistedNode.parentId !== undefined ? { parentId: persistedNode.parentId } : {}),
     ancestorIds: [...persistedNode.ancestorIds],
@@ -182,12 +200,15 @@ function projectNode(
 
 /**
  * Projects a parsed leaf-v1 Org task document and its shared execution/persisted graph
- * into an ownership + explicit-dependency graph without re-computing readiness gates.
+ * into an ownership + explicit-dependency graph. Entry/delivery gates come from the persisted
+ * graph; each node also exposes its materialized and derived state so read-only views can mark
+ * stale parent headings without treating them as graph errors.
  */
 export function projectOrgTaskGraph(
   doc: OrgTasksDocument,
   options: ProjectOrgTaskGraphOptions = {}
 ): OrgTaskGraph {
+  const execution = options.execution ?? evaluateOrgTaskExecution(doc);
   const persisted =
     options.persistedGraph ??
     buildPersistedOrgTaskGraph(doc, {
@@ -197,15 +218,20 @@ export function projectOrgTaskGraph(
         computeOrgTaskSourceSha256(
           Buffer.from((doc.hasBom ? '\uFEFF' : '') + doc.lines.map((line) => line.raw).join(''), 'utf-8')
         ),
-      execution: options.execution,
+      execution,
     });
 
   const taskById = new Map(doc.tasks.map((entry) => [entry.task.id, entry]));
+  const executionNodeById = new Map(
+    execution.nodes.map((node) => [node.taskId, node] as const)
+  );
   const roleById = new Map<string, OrgTaskExecutionRole>(
     persisted.nodes.map((node) => [node.taskId, node.role])
   );
 
-  const nodes = persisted.nodes.map((node) => projectNode(node, doc, taskById));
+  const nodes = persisted.nodes.map((node) =>
+    projectNode(node, doc, taskById, executionNodeById.get(node.taskId))
+  );
   const rootIds: string[] = [];
   const parentIds: string[] = [];
   const leafIds: string[] = [];
@@ -273,6 +299,7 @@ export function buildOrgTaskGraphFromContent(
   return projectOrgTaskGraph(doc, {
     sourcePath,
     sourceSha256: computeOrgTaskSourceSha256(Buffer.from(content, 'utf-8')),
+    execution: evaluateOrgTaskExecution(doc),
   });
 }
 
@@ -301,6 +328,7 @@ export async function loadProjectedOrgTaskGraph(
     persistedGraph: loaded.graph,
     sourcePath: loaded.sourceRelativePath,
     sourceSha256: loaded.sourceSha256,
+    execution: loaded.execution,
   });
 
   return {

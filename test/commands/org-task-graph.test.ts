@@ -3,7 +3,7 @@ import { promises as fs, realpathSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { computeCriteriaSha256 } from '../../src/core/org-task-evidence.js';
-import { ORG_TASK_GRAPH_FILENAME } from '../../src/core/org-task-graph-store.js';
+import { ORG_TASK_GRAPH_FILENAME, computeOrgTaskSourceSha256 } from '../../src/core/org-task-graph-store.js';
 import { runCLI } from '../helpers/run-cli.js';
 
 function makePassBlock(stars: string, criteriaText: string, recordedAt = '2026-12-03T00:00:00.000Z'): string[] {
@@ -546,10 +546,45 @@ describe('openspec task graph CLI', () => {
       dependencyId: 'missing-dep',
     });
 
+    const staleStates = parsed.staleStates as Array<Record<string, string>>;
+    expect(staleStates).toEqual([
+      {
+        orgId: 'p-root',
+        position: '1',
+        materializedState: 'TODO',
+        derivedState: 'DOING',
+        reason: 'Materialized state TODO does not match derived state DOING',
+      },
+      {
+        orgId: 'p-consumer',
+        position: '2',
+        materializedState: 'TODO',
+        derivedState: 'DOING',
+        reason: 'Materialized state TODO does not match derived state DOING',
+      },
+    ]);
+    expect(parsed.graph.nodes.find((node: { id: string }) => node.id === 'p-root')).toMatchObject({
+      materializedState: 'TODO',
+      derivedState: 'DOING',
+      staleState: true,
+    });
+    expect(parsed.graph.nodes.find((node: { id: string }) => node.id === 'l-direct')).toMatchObject({
+      state: 'DONE',
+      materializedState: 'DONE',
+      derivedState: 'DONE',
+      staleState: false,
+    });
+    expect(parsed.graph.sourceSha256).toBe(computeOrgTaskSourceSha256(rawBytes));
+
     const textRes = await runCLI(['task', 'graph', ...changeFlags], { cwd });
     expect(textRes.exitCode, textRes.stderr + textRes.stdout).toBe(0);
     expect(textRes.stdout).toContain('Nodes:');
-    expect(textRes.stdout).toContain('1 [parent] TODO Platform Root (id:p-root; 1 delivered, 0 cancelled, 1/2 closed)');
+    expect(textRes.stdout).toContain(
+      '1 [parent] TODO Platform Root (id:p-root; 1 delivered, 0 cancelled, 1/2 closed; stale: 物化 TODO → 派生 DOING)'
+    );
+    expect(textRes.stdout).toContain(
+      '2 [parent] TODO Consumer Parent (id:p-consumer; 0 delivered, 0 cancelled, 0/1 closed; stale: 物化 TODO → 派生 DOING)'
+    );
     expect(textRes.stdout).toContain('  - 1.1 [leaf] DONE Direct Verified Leaf (id:l-direct; delivered; parent: id:p-root)');
     expect(textRes.stdout).toContain('Ownership:');
     expect(textRes.stdout).toContain('1 (id:p-root) owns 1.1 (id:l-direct)');
@@ -565,6 +600,123 @@ describe('openspec task graph CLI', () => {
 
     expect(Buffer.compare(await fs.readFile(sourcePath), rawBytes)).toBe(0);
     await expect(fs.stat(path.join(changeDir, ORG_TASK_GRAPH_FILENAME))).resolves.toBeDefined();
+  });
+
+  it('shows WAITING parents, ABORTED leaves, and stale derived progress in text, JSON, and Mermaid without writing tasks.org', async () => {
+    const doneCriteria = '- 步骤完成';
+    const content = [
+      '#+TITLE: Waiting And Aborted Demo',
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
+      '* WAITING 阶段一',
+      ':PROPERTIES:',
+      ':ID: p-wait',
+      ':END:',
+      '** ABORTED 失败步骤',
+      ':PROPERTIES:',
+      ':ID: l-abort',
+      ':END:',
+      '*** Cancellation',
+      'Recorded at: 2026-12-03T02:00:00.000Z',
+      'Syntax error in build',
+      '** TODO 待办步骤',
+      ':PROPERTIES:',
+      ':ID: l-todo-under-wait',
+      ':END:',
+      '* TODO 阶段二',
+      ':PROPERTIES:',
+      ':ID: p-stale',
+      ':END:',
+      '** DONE 已完成步骤',
+      ':PROPERTIES:',
+      ':ID: l-done',
+      ':END:',
+      '*** Acceptance Criteria',
+      doneCriteria,
+      ...makePassBlock('***', doneCriteria),
+      '** TODO 待办步骤',
+      ':PROPERTIES:',
+      ':ID: l-todo-under-stale',
+      ':END:',
+      '',
+    ].join('\n');
+    const sourceBytes = Buffer.from(content, 'utf8');
+    await fs.writeFile(sourcePath, sourceBytes);
+    const expectedSha = computeOrgTaskSourceSha256(sourceBytes);
+
+    const jsonRes = await runCLI(['task', 'graph', ...changeFlags, '--json'], { cwd });
+    expect(jsonRes.exitCode, jsonRes.stderr + jsonRes.stdout).toBe(0);
+    const parsed = JSON.parse(jsonRes.stdout);
+    expect(parsed.graph.sourceSha256).toBe(expectedSha);
+    const nodeById = new Map(
+      (parsed.graph.nodes as Array<{ id: string }>).map((node) => [node.id, node])
+    );
+    expect(nodeById.get('p-wait')).toMatchObject({
+      state: 'WAITING',
+      materializedState: 'WAITING',
+      derivedState: 'WAITING',
+      staleState: false,
+    });
+    expect(nodeById.get('l-abort')).toMatchObject({
+      state: 'ABORTED',
+      materializedState: 'ABORTED',
+      derivedState: 'ABORTED',
+      staleState: false,
+    });
+    expect(nodeById.get('p-stale')).toMatchObject({
+      state: 'TODO',
+      materializedState: 'TODO',
+      derivedState: 'DOING',
+      staleState: true,
+    });
+    expect(parsed.staleStates).toEqual([
+      {
+        orgId: 'p-stale',
+        position: '2',
+        materializedState: 'TODO',
+        derivedState: 'DOING',
+        reason: 'Materialized state TODO does not match derived state DOING',
+      },
+    ]);
+
+    const textRes = await runCLI(['task', 'graph', ...changeFlags], { cwd });
+    expect(textRes.exitCode, textRes.stderr + textRes.stdout).toBe(0);
+    expect(textRes.stdout).toContain(
+      '1 [parent] WAITING 阶段一 (id:p-wait; 0 delivered, 0 cancelled, 0/2 closed)'
+    );
+    expect(textRes.stdout).toContain(
+      '1.1 [leaf] ABORTED 失败步骤 (id:l-abort; aborted; parent: id:p-wait)'
+    );
+    expect(textRes.stdout).toContain(
+      '2 [parent] TODO 阶段二 (id:p-stale; 1 delivered, 0 cancelled, 1/2 closed; stale: 物化 TODO → 派生 DOING)'
+    );
+    expect(textRes.stdout).not.toContain('stale: 物化 WAITING');
+
+    const mermaidRes = await runCLI(
+      ['task', 'graph', ...changeFlags, '--format', 'mermaid'],
+      { cwd }
+    );
+    expect(mermaidRes.exitCode, mermaidRes.stderr + mermaidRes.stdout).toBe(0);
+    expect(mermaidRes.stdout).toContain('· WAITING · 阶段一 ·');
+    expect(mermaidRes.stdout).toContain('· TODO (derived DOING) · 阶段二 ·');
+    expect(mermaidRes.stdout).toContain(':::stateAborted');
+    expect(mermaidRes.stdout).toContain('classDef stateWaiting');
+    expect(mermaidRes.stdout).toContain('classDef stateAborted');
+    expect(mermaidRes.stdout).toContain('WAITING · parent waiting on an aborted descendant');
+    expect(mermaidRes.stdout).toContain('ABORTED · failed leaf');
+
+    const collapsed = await runCLI(
+      ['task', 'graph', ...changeFlags, '--format', 'mermaid', '--depth', '1'],
+      { cwd }
+    );
+    expect(collapsed.exitCode, collapsed.stderr + collapsed.stdout).toBe(0);
+    expect(collapsed.stdout).toContain('hidden tasks: 4 · omitted dependencies: 0');
+
+    expect(Buffer.compare(await fs.readFile(sourcePath), sourceBytes)).toBe(0);
+    const persisted = JSON.parse(
+      await fs.readFile(path.join(changeDir, ORG_TASK_GRAPH_FILENAME), 'utf8')
+    );
+    expect(persisted.sourceSha256).toBe(expectedSha);
   });
 
   it('refreshes task-graph.json and updates text and JSON output immediately after in-place state or dependency edits without moving tasks', async () => {
