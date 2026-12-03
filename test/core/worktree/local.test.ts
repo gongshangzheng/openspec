@@ -2,7 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as globalConfigModule from '../../../src/core/global-config.js';
 import {
   applyBatchRemoval,
   previewBatchRemoval,
@@ -32,20 +33,22 @@ describe('worktree local lifecycle', () => {
   const tempDirs: string[] = [];
 
   afterEach(() => {
+    vi.restoreAllMocks();
     for (const dir of tempDirs.splice(0)) {
       rmSync(dir, { recursive: true, force: true });
     }
   });
 
-  function setupMainRepo(): { base: string; mainDir: string; agentDir: string } {
+  function setupMainRepo(): { base: string; mainDir: string } {
     const base = realpathSync(mkdtempSync(path.join(tmpdir(), 'openspec-wt-local-')));
     tempDirs.push(base);
     const mainDir = path.join(base, 'repo');
-    const agentDir = path.join(base, 'agent');
     const worktreesRoot = path.join(base, 'worktrees');
-    mkdirSync(agentDir, { recursive: true });
     mkdirSync(worktreesRoot, { recursive: true });
-    writeFileSync(path.join(agentDir, 'pi-worktree.json'), JSON.stringify({ worktreeRoot: worktreesRoot }));
+    vi.spyOn(globalConfigModule, 'getGlobalConfig').mockReturnValue({
+      ...globalConfigModule.DEFAULT_CONFIG,
+      worktree: { root: worktreesRoot },
+    });
 
     execFileSync('git', ['init', '-b', 'main', mainDir]);
     git(mainDir, 'config', 'user.name', 'Test User');
@@ -53,7 +56,7 @@ describe('worktree local lifecycle', () => {
     writeFileSync(path.join(mainDir, 'README.md'), '# Repo\n');
     git(mainDir, 'add', 'README.md');
     git(mainDir, 'commit', '-m', 'initial');
-    return { base, mainDir, agentDir };
+    return { base, mainDir };
   }
 
   function makeConfig(mainDir: string, worktreeDir: string, branch: string, task: string): WorktreeConfig {
@@ -84,10 +87,10 @@ describe('worktree local lifecycle', () => {
   }
 
   it('creates a worktree, saves config, and removes it locally', () => {
-    const { mainDir, agentDir } = setupMainRepo();
+    const { mainDir } = setupMainRepo();
     const branch = branchForWorktreeName('alpha-task');
-    const plan = planWorktreeCreate(runLocalCommand, mainDir, agentDir, branch);
-    const created = createWorktree(runLocalCommand, mainDir, agentDir, plan, 'approved');
+    const plan = planWorktreeCreate(runLocalCommand, mainDir, branch);
+    const created = createWorktree(runLocalCommand, mainDir, plan, 'approved');
     expect(created.branch).toBe('feat/alpha-task');
     expect(existsSync(created.root)).toBe(true);
 
@@ -104,11 +107,11 @@ describe('worktree local lifecycle', () => {
   });
 
   it('supports current-worktree removal and batch removal while refusing unconfirmed execution', async () => {
-    const { mainDir, agentDir } = setupMainRepo();
-    const planA = planWorktreeCreate(runLocalCommand, mainDir, agentDir, branchForWorktreeName('batch-a'));
-    const wtA = createWorktree(runLocalCommand, mainDir, agentDir, planA, 'approved');
-    const planB = planWorktreeCreate(runLocalCommand, mainDir, agentDir, branchForWorktreeName('batch-b'));
-    const wtB = createWorktree(runLocalCommand, mainDir, agentDir, planB, 'approved');
+    const { mainDir } = setupMainRepo();
+    const planA = planWorktreeCreate(runLocalCommand, mainDir, branchForWorktreeName('batch-a'));
+    const wtA = createWorktree(runLocalCommand, mainDir, planA, 'approved');
+    const planB = planWorktreeCreate(runLocalCommand, mainDir, branchForWorktreeName('batch-b'));
+    const wtB = createWorktree(runLocalCommand, mainDir, planB, 'approved');
 
     // Mark wtB dirty first -> batch preview catches blocker
     writeFileSync(path.join(wtB.root, 'dirty.txt'), 'uncommitted');
@@ -133,8 +136,8 @@ describe('worktree local lifecycle', () => {
     expect(batchResults.every((r) => r.state === 'removed')).toBe(true);
 
     // Current-worktree removal
-    const planC = planWorktreeCreate(runLocalCommand, mainDir, agentDir, branchForWorktreeName('cur-c'));
-    const wtC = createWorktree(runLocalCommand, mainDir, agentDir, planC, 'approved');
+    const planC = planWorktreeCreate(runLocalCommand, mainDir, branchForWorktreeName('cur-c'));
+    const wtC = createWorktree(runLocalCommand, mainDir, planC, 'approved');
     const cfgC = makeConfig(mainDir, wtC.root, wtC.branch, 'cur-c');
     saveConfig(runLocalCommand, wtC.root, previewConfig(runLocalCommand, wtC.root, cfgC), 'approved');
 

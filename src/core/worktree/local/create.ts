@@ -1,7 +1,8 @@
-import { lstatSync, readFileSync, realpathSync } from 'node:fs';
+import { lstatSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path';
 import type { Confirmation, RunLocalCommand } from '../platform/contracts.js';
+import { getGlobalConfig } from '../../global-config.js';
 import { listCheckouts } from '../repository/checkouts.js';
 import { runGit, stripTrailingNewline } from '../repository/git.js';
 
@@ -9,12 +10,17 @@ export const WORKTREE_NAME_PATTERN = '^[a-z0-9]+(-[a-z0-9]+)*$';
 export const WORKTREE_NAME_DESCRIPTION =
   'Task name in kebab-case, e.g. threejs-pilot; do not include feat/ or a path.';
 
-/** Turn a task name into the one branch prefix this extension creates. */
-export function branchForWorktreeName(name: string): string {
+/**
+ * Resolve a worktree name into the branch this extension creates.
+ *
+ * The branch prefix comes from the project worktree policy when configured;
+ * 'feat/' is the built-in default.
+ */
+export function branchForWorktreeName(name: string, branchPrefix = 'feat'): string {
   if (typeof name !== 'string' || !new RegExp(WORKTREE_NAME_PATTERN, 'u').test(name)) {
     throw new Error('Use a kebab-case task name such as threejs-pilot (no branch prefix or path).');
   }
-  return `feat/${name}`;
+  return `${branchPrefix}/${name}`;
 }
 
 export interface ProposalWorktreeTarget {
@@ -42,39 +48,27 @@ function missing(error: unknown): boolean {
   return (error as NodeJS.ErrnoException).code === 'ENOENT';
 }
 
-/** Read pi-worktree's configured root; an unreadable or unsafe setting never falls back. */
-function configuredWorktreeRoot(agentDir: string): string {
-  const file = join(agentDir, 'pi-worktree.json');
-  try {
-    let stat;
-    try {
-      stat = lstatSync(file);
-    } catch (error) {
-      if (missing(error)) return join(homedir(), '.worktrees');
-      throw error;
-    }
-    if (!stat.isFile()) throw new Error('expected a regular file (not a symlink)');
-    const config: unknown = JSON.parse(readFileSync(file, 'utf8'));
-    if (!config || typeof config !== 'object' || Array.isArray(config)) throw new Error('expected a JSON object');
-    if (!('worktreeRoot' in config)) return join(homedir(), '.worktrees');
-    const value = (config as Record<string, unknown>).worktreeRoot;
-    if (typeof value !== 'string' || !value || /\0|\$|%[^%]+%/u.test(value)) {
-      throw new Error('worktreeRoot must be a non-empty path without NUL or shell variables');
-    }
-    const root =
-      value === '~'
-        ? homedir()
-        : value.startsWith('~/') || (process.platform === 'win32' && value.startsWith('~\\'))
-          ? resolve(homedir(), value.slice(2))
-          : value;
-    if (!isAbsolute(root)) throw new Error('worktreeRoot must be absolute or start with ~/');
-    return normalize(root);
-  } catch (error) {
-    throw new Error(
-      `Cannot determine the pi-worktree root from ${file}: ${error instanceof Error ? error.message : String(error)}`,
-      { cause: error }
-    );
+/**
+ * Resolve the one worktree root for a repository from global configuration.
+ * A per-repository override wins over the shared default; when neither is set
+ * the built-in ~/.worktrees default applies. Unsafe settings never fall back.
+ */
+function configuredWorktreeRoot(mainCheckoutPath: string): string {
+  const worktree = getGlobalConfig().worktree;
+  const repoRoot = worktree?.repoRoots?.[mainCheckoutPath] ?? worktree?.repoRoots?.[normalize(mainCheckoutPath)];
+  const value = repoRoot ?? worktree?.root;
+  if (value === undefined) return join(homedir(), '.worktrees');
+  if (typeof value !== 'string' || !value || /\0|\$|%[^%]+%/u.test(value)) {
+    throw new Error('worktree.root must be a non-empty path without NUL or shell variables');
   }
+  const root =
+    value === '~'
+      ? homedir()
+      : value.startsWith('~/') || (process.platform === 'win32' && value.startsWith('~\\'))
+        ? resolve(homedir(), value.slice(2))
+        : value;
+  if (!isAbsolute(root)) throw new Error('worktree.root must be absolute or start with ~/');
+  return normalize(root);
 }
 
 function resolveAncestor(targetPath: string): string {
@@ -103,7 +97,6 @@ export function proposalWorktreeTarget(
   run: RunLocalCommand,
   cwd: string,
   requestedBranch: string,
-  agentDir: string,
   { newOnly = false }: { newOnly?: boolean } = {}
 ): ProposalWorktreeTarget {
   const requested = requestedBranch.trim();
@@ -124,7 +117,7 @@ export function proposalWorktreeTarget(
   if (main.bare) throw new Error('Git main worktree unknown or bare; cannot suggest a path');
   const mainPath = main.path;
   const mainRoot = realpathSync(mainPath);
-  const configuredRoot = configuredWorktreeRoot(agentDir);
+  const configuredRoot = configuredWorktreeRoot(mainRoot);
   const segments = [basename(mainPath), branch.replaceAll('/', '-')];
   const root = resolve(configuredRoot, ...segments);
   const physicalRoot = resolveAncestor(root);
@@ -172,11 +165,10 @@ function commit(run: RunLocalCommand, cwd: string, ref: string, optional = false
 export function planWorktreeCreate(
   run: RunLocalCommand,
   cwd: string,
-  agentDir: string,
   requestedBranch: string,
   startPoint?: string
 ): WorktreeCreationPlan {
-  const target = proposalWorktreeTarget(run, cwd, requestedBranch, agentDir, { newOnly: true });
+  const target = proposalWorktreeTarget(run, cwd, requestedBranch, { newOnly: true });
   const topLevel = runGit(run, cwd, ['rev-parse', '--show-toplevel']);
   const commonDir = runGit(run, cwd, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
   if (topLevel.code !== 0 || commonDir.code !== 0) {
@@ -215,7 +207,6 @@ function branchAt(run: RunLocalCommand, root: string, branch: string): boolean {
 export function createWorktree(
   run: RunLocalCommand,
   cwd: string,
-  agentDir: string,
   plan: WorktreeCreationPlan,
   confirmation: Confirmation,
   startPoint?: string,
@@ -223,7 +214,7 @@ export function createWorktree(
 ): CreatedWorktree {
   signal?.throwIfAborted();
   if (confirmation !== 'approved') throw new Error(`Confirmation ${confirmation}; worktree not created`);
-  const latest = planWorktreeCreate(run, cwd, agentDir, plan.branch, startPoint);
+  const latest = planWorktreeCreate(run, cwd, plan.branch, startPoint);
   if (JSON.stringify(latest) !== JSON.stringify(plan)) {
     throw new Error('Worktree creation plan changed during confirmation; reassess before retrying.');
   }
@@ -240,7 +231,7 @@ export function createWorktree(
   const root = realpathSync(plan.root);
   if (
     root !== plan.physicalRoot ||
-    proposalWorktreeTarget(run, cwd, plan.branch, agentDir).root !== root ||
+    proposalWorktreeTarget(run, cwd, plan.branch).root !== root ||
     !branchAt(run, root, plan.branch) ||
     commit(run, root, 'HEAD') !== plan.startCommit
   ) {

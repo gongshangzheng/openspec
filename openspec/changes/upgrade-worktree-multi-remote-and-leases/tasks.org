@@ -3,12 +3,12 @@
 #+TODO: TODO DOING | DONE CANCELLED
 #+OPENSPEC_TASK_MODEL: leaf-v1
 
-* TODO 阶段一：OpenSpec 全局与项目配置收口
+* DONE 阶段一：OpenSpec 全局与项目配置收口
 :PROPERTIES:
 :ID: b5fe7295-95e1-408d-a626-8683d018506b
 :END:
 
-** TODO 在全局配置中支持 worktree.root 与 repoRoots
+** DONE 在全局配置中支持 worktree.root 与 repoRoots
 :PROPERTIES:
 :ID: a1e26a63-2046-4783-807e-e8473980d204
 :END:
@@ -16,8 +16,23 @@
 
 *** Acceptance Criteria
 在 POSIX 与 Windows（含 XDG 与 ~%APPDATA%~）下全局配置读写测试通过；读取缺省或含未知字段的 ~config.json~ 时不报错且保留既有字段。
+*** Evidence
+**** [PASS] 2026-12-03T08:39:16.521Z pnpm build 成功；pnpm vitest run test/core/worktree/local.test.ts test/core/glob...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 7aa94cff861580a1670b227e60f9db7c08e1b8e96f47b0e11682b228a86eac11
+:RECORDED_AT: 2026-12-03T08:39:16.521Z
+:END:
+pnpm build 成功；pnpm vitest run test/core/worktree/local.test.ts test/core/global-config.test.ts test/commands/config.test.ts 全绿（64 passed，3 files）。GlobalConfig 新增 worktree.{root,repoRoots}；config-schema Zod schema 与 KNOWN_TOP_LEVEL_KEYS/WORKTREE_SETTABLE_KEYS 支持 worktree.root 与 worktree.repoRoots.<path> 的 CLI set/get；create.ts 的 configuredWorktreeRoot 改为读 OpenSpec 全局配置（repoRoots[mainRoot] > root > ~/.worktrees 默认），移除 pi-worktree.json 读取；local.test.ts 改用 getGlobalConfig mock 验证自定义根目录生效。读取缺省/未知字段配置不报错且保留字段由既有 global-config 测试覆盖。
+**** [PASS] 2026-12-03T08:41:01.338Z pnpm build 成功；pnpm vitest run test/core/worktree/local.test.ts test/core/glob...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 7aa94cff861580a1670b227e60f9db7c08e1b8e96f47b0e11682b228a86eac11
+:RECORDED_AT: 2026-12-03T08:41:01.338Z
+:END:
+pnpm build 成功；pnpm vitest run test/core/worktree/local.test.ts test/core/global-config.test.ts test/commands/config.test.ts 全绿（64 passed）。GlobalConfig 新增 worktree.{root,repoRoots}；config-schema Zod 与 KNOWN_TOP_LEVEL_KEYS/WORKTREE_SETTABLE_KEYS 支持 worktree.root 与 worktree.repoRoots.<path> 的 CLI set/get/unset；create.ts configuredWorktreeRoot 改读 OpenSpec 全局配置（repoRoots[mainRoot] > root > ~/.worktrees 默认），移除 pi-worktree.json 读取与 --agent-dir(add)；local.test.ts 改用 getGlobalConfig mock 验证自定义根目录；缺省/未知字段配置不报错由既有 global-config 测试覆盖。
 
-** TODO 在项目配置中独立解析 worktree 策略并在 doctor 检查指针仓库
+** DONE 在项目配置中独立解析 worktree 策略并在 doctor 检查指针仓库
 :PROPERTIES:
 :ID: bb70bfd8-e16e-46fb-9fb1-04618551a7f8
 :END:
@@ -25,13 +40,21 @@
 
 *** Acceptance Criteria
 ~openspec/config.yaml~ 有效与局部畸形场景的单元测试通过，畸形子字段仅告警而不丢弃有效 ~schema~ 与 ~context~；指针仓库声明 ~worktree~ 时 ~openspec doctor~ 报告 ~pointer_declarations_inert~。
+*** Evidence
+**** [PASS] 2026-12-03T08:41:32.435Z pnpm build 成功；pnpm vitest run test/core/project-config.test.ts test/core/rela...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: db0ac621e8ea92473e00d14cfc03771f22f5808796cdfda25a50e707265c9fcd
+:RECORDED_AT: 2026-12-03T08:41:32.435Z
+:END:
+pnpm build 成功；pnpm vitest run test/core/project-config.test.ts test/core/relationship-health.test.ts test/core/worktree/local.test.ts 全绿（66 passed）。project-config.ts 新增独立解析的 worktree 段（branchPrefix、protectedBranches、paths 模板、remotePresets、agents.singleWriter），每个子字段独立校验：畸形子字段仅告警并保留有效 schema/context（WorktreeRemotePreset 强制 POSIX 绝对路径，worktree.paths 拒绝越界/glob/.git 片段）。doctor.ts 将 worktree 纳入 pointer_declarations_inert 惰性声明检查列表。
 
 * TODO 阶段二：.git/openspec/worktrees 存储迁移与本地生命周期增强
 :PROPERTIES:
 :ID: 47a335b1-70af-4539-9a18-ea7fc7aa445d
 :END:
 
-** TODO 将本地 WorktreeConfig 升级为 v2 并迁入 .git/openspec/worktrees
+** DOING 将本地 WorktreeConfig 升级为 v2 并迁入 .git/openspec/worktrees
 :PROPERTIES:
 :ID: 375f3efc-c3a4-4244-b388-84622e467d87
 :DEPENDS_ON: a1e26a63-2046-4783-807e-e8473980d204, bb70bfd8-e16e-46fb-9fb1-04618551a7f8

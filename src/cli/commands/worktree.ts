@@ -58,7 +58,6 @@ export function registerWorktreeCommand(
     .command('add <name>')
     .description('Plan or create a feat/<name> worktree checkout')
     .option('--start-point <ref>', 'Starting Git ref or commit (default HEAD)')
-    .option('--agent-dir <dir>', 'Directory holding pi-worktree.json')
     .option('--preview', 'Preview creation plan without writing')
     .option('--yes', 'Confirm worktree creation')
     .option('--confirm', 'Alias for --yes')

@@ -111,8 +111,38 @@ export interface DeclarationEntry {
   remote?: string;
 }
 
+/** One named remote preset for worktree pairing (host + paths, no credentials). */
+export interface WorktreeRemotePreset {
+  host: string;
+  mainCheckout: string;
+  worktreeBase: string;
+  gitRemote: string;
+  python?: string | null;
+  mainPython?: string | null;
+}
+
+/** One repo-relative path rule template for worktree instances. */
+export interface WorktreePathTemplate {
+  path: string;
+  mode: 'shared' | 'per-task' | 'shared-environment' | 'deps' | 'config' | 'local' | 'forbidden';
+  /** Repo-relative source path for shared/deps/config modes. */
+  source?: string;
+  /** Repo-relative parent directory for per-task mode. */
+  base?: string;
+}
+
+/** Project-level worktree policy; all fields optional with safe defaults. */
+export interface WorktreeProjectConfig {
+  branchPrefix?: string;
+  protectedBranches?: string[];
+  paths?: WorktreePathTemplate[];
+  remotePresets?: Record<string, WorktreeRemotePreset>;
+  agents?: { singleWriter?: boolean };
+}
+
 export type ProjectConfig = z.infer<typeof ProjectConfigSchema> & {
   references?: DeclarationEntry[];
+  worktree?: WorktreeProjectConfig;
 };
 
 export interface OperationInputs {
@@ -260,6 +290,160 @@ function parseDeclarationList(raw: unknown): DeclarationEntry[] | undefined {
     );
   }
   return byId.size > 0 ? [...byId.values()] : undefined;
+}
+
+/** Repo-relative worktree path label: no drive, no backslash, no .. or .git segments. */
+function parseWorktreeRelativePath(raw: unknown): string | undefined {
+  if (typeof raw !== 'string' || raw.length === 0) return undefined;
+  if (path.isAbsolute(raw) || raw.includes('\\')) return undefined;
+  if (/[*?[\]]/u.test(raw)) return undefined;
+  const segments = raw.split('/');
+  if (segments.some((segment) => !segment || segment === '.' || segment === '..' || segment.toLowerCase() === '.git')) {
+    return undefined;
+  }
+  return raw;
+}
+
+const WORKTREE_PATH_MODES = new Set([
+  'shared',
+  'per-task',
+  'shared-environment',
+  'deps',
+  'config',
+  'local',
+  'forbidden',
+]);
+
+function parseWorktreeRemotePreset(name: string, raw: unknown): WorktreeRemotePreset | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const candidate = raw as Record<string, unknown>;
+  const host = candidate.host;
+  const mainCheckout = candidate.mainCheckout;
+  const worktreeBase = candidate.worktreeBase;
+  const gitRemote = candidate.gitRemote;
+  if (typeof host !== 'string' || !host.trim()) return undefined;
+  if (
+    typeof mainCheckout !== 'string' ||
+    !path.posix.isAbsolute(mainCheckout) ||
+    typeof worktreeBase !== 'string' ||
+    !path.posix.isAbsolute(worktreeBase) ||
+    typeof gitRemote !== 'string' ||
+    !gitRemote.trim()
+  ) {
+    return undefined;
+  }
+  const preset: WorktreeRemotePreset = {
+    host: host.trim(),
+    mainCheckout: path.posix.normalize(mainCheckout),
+    worktreeBase: path.posix.normalize(worktreeBase),
+    gitRemote: gitRemote.trim(),
+  };
+  for (const key of ['python', 'mainPython'] as const) {
+    const value = candidate[key];
+    if (value === undefined) continue;
+    if (typeof value !== 'string' || !path.posix.isAbsolute(value)) return undefined;
+    preset[key] = value;
+  }
+  return preset;
+}
+
+function parseWorktreePathTemplate(raw: unknown): WorktreePathTemplate | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const candidate = raw as Record<string, unknown>;
+  const worktreePath = parseWorktreeRelativePath(candidate.path);
+  const mode = candidate.mode;
+  if (!worktreePath || typeof mode !== 'string' || !WORKTREE_PATH_MODES.has(mode)) return undefined;
+  const template: WorktreePathTemplate = { path: worktreePath, mode: mode as WorktreePathTemplate['mode'] };
+  if (candidate.source !== undefined) {
+    if (typeof candidate.source !== 'string') return undefined;
+    template.source = candidate.source;
+  }
+  if (candidate.base !== undefined) {
+    if (typeof candidate.base !== 'string') return undefined;
+    template.base = candidate.base;
+  }
+  return template;
+}
+
+/**
+ * Parser for the optional `worktree:` project policy section. Each sub-field is
+ * validated independently, so a malformed entry drops with a warning while the
+ * rest of the policy (and the rest of the config) stays intact.
+ */
+function parseWorktreeSection(raw: unknown): WorktreeProjectConfig | undefined {
+  if (raw === undefined) return undefined;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    console.warn(`Invalid 'worktree' field in config (must be an object)`);
+    return undefined;
+  }
+  const candidate = raw as Record<string, unknown>;
+  const config: WorktreeProjectConfig = {};
+
+  if (candidate.branchPrefix !== undefined) {
+    if (typeof candidate.branchPrefix === 'string' && candidate.branchPrefix.trim().length > 0) {
+      config.branchPrefix = candidate.branchPrefix.trim();
+    } else {
+      console.warn(`Invalid 'worktree.branchPrefix' field in config (must be a non-empty string)`);
+    }
+  }
+
+  if (candidate.protectedBranches !== undefined) {
+    if (
+      Array.isArray(candidate.protectedBranches) &&
+      candidate.protectedBranches.every((entry) => typeof entry === 'string' && entry.trim().length > 0)
+    ) {
+      config.protectedBranches = (candidate.protectedBranches as string[]).map((entry) => entry.trim());
+    } else {
+      console.warn(`Invalid 'worktree.protectedBranches' field in config (must be an array of non-empty strings)`);
+    }
+  }
+
+  if (candidate.paths !== undefined) {
+    if (Array.isArray(candidate.paths)) {
+      const templates: WorktreePathTemplate[] = [];
+      let dropped = false;
+      candidate.paths.forEach((entry, index) => {
+        const template = parseWorktreePathTemplate(entry);
+        if (template) templates.push(template);
+        else dropped = true;
+      });
+      if (dropped) console.warn(`Some 'worktree.paths' entries are invalid, ignoring them`);
+      if (templates.length > 0) config.paths = templates;
+    } else {
+      console.warn(`Invalid 'worktree.paths' field in config (must be an array)`);
+    }
+  }
+
+  if (candidate.remotePresets !== undefined) {
+    if (candidate.remotePresets && typeof candidate.remotePresets === 'object' && !Array.isArray(candidate.remotePresets)) {
+      const presets: Record<string, WorktreeRemotePreset> = {};
+      let dropped = false;
+      for (const [name, rawPreset] of Object.entries(candidate.remotePresets as Record<string, unknown>)) {
+        const preset = parseWorktreeRemotePreset(name, rawPreset);
+        if (preset) presets[name] = preset;
+        else dropped = true;
+      }
+      if (dropped) console.warn(`Some 'worktree.remotePresets' entries are invalid, ignoring them`);
+      if (Object.keys(presets).length > 0) config.remotePresets = presets;
+    } else {
+      console.warn(`Invalid 'worktree.remotePresets' field in config (must be an object)`);
+    }
+  }
+
+  if (candidate.agents !== undefined) {
+    if (candidate.agents && typeof candidate.agents === 'object' && !Array.isArray(candidate.agents)) {
+      const singleWriter = (candidate.agents as Record<string, unknown>).singleWriter;
+      if (singleWriter === undefined || typeof singleWriter === 'boolean') {
+        config.agents = singleWriter === undefined ? {} : { singleWriter };
+      } else {
+        console.warn(`Invalid 'worktree.agents.singleWriter' field in config (must be a boolean)`);
+      }
+    } else {
+      console.warn(`Invalid 'worktree.agents' field in config (must be an object)`);
+    }
+  }
+
+  return Object.keys(config).length > 0 ? config : undefined;
 }
 
 export const MAX_CONTEXT_SIZE = 50 * 1024; // 50KB hard limit, shared with the references index
@@ -426,6 +610,11 @@ export function readProjectConfig(projectRoot: string): ProjectConfig | null {
     const references = parseDeclarationList(raw.references);
     if (references) {
       config.references = references;
+    }
+
+    const worktree = parseWorktreeSection(raw.worktree);
+    if (worktree) {
+      config.worktree = worktree;
     }
 
     // Parse store pointer field: a string, or dropped with a warning.

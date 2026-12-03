@@ -35,7 +35,6 @@ export interface WorktreeCliOptions {
   readonly preview?: boolean;
   readonly yes?: boolean;
   readonly confirm?: boolean;
-  readonly agentDir?: string;
 }
 
 export interface WorktreeListOptions extends WorktreeCliOptions {
@@ -78,8 +77,8 @@ export interface WorktreeWorkspaceOptions extends WorktreeCliOptions {
   readonly selfAddress?: string;
 }
 
-function defaultAgentDir(explicit?: string): string {
-  return explicit ? path.resolve(explicit) : path.join(homedir(), '.pi', 'agent');
+function defaultAgentDir(): string {
+  return path.join(homedir(), '.local', 'share', 'openspec', 'worktree');
 }
 
 function isConfirmed(options: WorktreeCliOptions): boolean {
@@ -102,9 +101,8 @@ export async function worktreeListCommand(options: WorktreeListOptions): Promise
 
 export async function worktreeAddCommand(name: string, options: WorktreeAddOptions): Promise<void> {
   const cwd = process.cwd();
-  const agentDir = defaultAgentDir(options.agentDir);
   const branch = branchForWorktreeName(name);
-  const plan = planWorktreeCreate(runLocalCommand, cwd, agentDir, branch, options.startPoint);
+  const plan = planWorktreeCreate(runLocalCommand, cwd, branch, options.startPoint);
   if (options.preview) {
     emitOutput(
       options.json,
@@ -118,7 +116,7 @@ export async function worktreeAddCommand(name: string, options: WorktreeAddOptio
       `Confirmation required to create worktree at ${plan.root}. Pass --yes to confirm or --preview to inspect.`
     );
   }
-  const created = createWorktree(runLocalCommand, cwd, agentDir, plan, 'approved', options.startPoint);
+  const created = createWorktree(runLocalCommand, cwd, plan, 'approved', options.startPoint);
   emitOutput(
     options.json,
     { preview: false, created },
@@ -274,7 +272,7 @@ export async function worktreePairingCheckCommand(
   options: WorktreePairingCheckOptions
 ): Promise<void> {
   const cwd = process.cwd();
-  const agentDir = defaultAgentDir(options.agentDir);
+  const agentDir = defaultAgentDir();
   const checks = createPairingChecks(runLocalCommand, () => agentDir);
 
   if (options.probe) {
@@ -334,7 +332,7 @@ export async function worktreeSwitchCommand(target: string, options: WorktreeSwi
 
 export async function worktreeRuntimeCommand(action: string, options: WorktreeRuntimeOptions): Promise<void> {
   const cwd = process.cwd();
-  const agentDir = defaultAgentDir(options.agentDir);
+  const agentDir = defaultAgentDir();
   let extraParams: Record<string, unknown> = {};
   if (options.params !== undefined) {
     const parsed: unknown = JSON.parse(options.params);
