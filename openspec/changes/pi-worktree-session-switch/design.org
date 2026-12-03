@@ -140,3 +140,4 @@
 - 是否补齐旧实现的 Bash 守卫（拦截裸 ~git worktree add/remove~），还是保持"只在工具体验层保护"？
 - 结构化 Orca 聊天里是否改为在 ~agent_settled~ 直接执行切换（放弃 nonce 派发），以覆盖不跑输入处理的宿主？
 - 切换成功后是否自动触发一次 ~openspec_workspace~ 预检，而不只是发提示？
+- 交接是否增加 Herdr 后端？Herdr Desktop 可用 ~hc run --bg --name <name> --cwd <checkout> -- <agent> "<brief>"~ 加 ~herdr-app do terminal.keep --place tab~ 把目标 worktree 里的新 agent 作为独立标签页交付，再用 ~hc get/read/wait~ 观测；legacy TUI 提供 ~herdr worktree open --branch <name>~ 与 ~herdr agent prompt <target> <text> --wait~。它不需要 Orca 的结构化会话协议，但需要按环境选 CLI（~$HC_TERMINAL_ID~ 与 ~HERDR_ENV=1~ 分属两套）、把摘要作为 agent 首条消息传入，并明确目标 agent 仍有自己的审批弹窗、默认随父终端结束（需 ~--no-parent --outlive-parent~）。建议作为独立变更实现 ~--handoff=herdr~ 后端，不并入本次 Pi 切换。
