@@ -27,7 +27,7 @@ export function authorizePairedRemoval(
     throw new Error("explicit remote retention confirmation required");
   }
   const config = validateConfig(value);
-  if (!config.remote) throw new Error("paired removal requires a paired configuration");
+  if (!config.remotes) throw new Error("paired removal requires a paired configuration");
   assertSavedCloseout(run, saved, config);
   const authorization = {} as PairedRemovalAuthorization;
   authorizations.set(authorization, saved);

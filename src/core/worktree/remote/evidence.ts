@@ -1,7 +1,7 @@
 import { posix } from "node:path";
 import { deflateSync } from "node:zlib";
 import type { RunLocalCommand } from "../platform/contracts.js";
-import { syncedConfigDigest, validateConfig, type WorktreeConfig } from "../local/config.js";
+import { primaryRemote, syncedConfigDigest, validateConfig, type WorktreeConfig } from "../local/config.js";
 import { readWorktreeIdentity } from "../repository/identity.js";
 import { runGit } from "../repository/git.js";
 import { resolveAdapterPath } from "./adapter.js";
@@ -25,7 +25,7 @@ import type { AdapterIdentity } from "./adapter.js";
 /** The pairing recorded by the last verified sync; `null` before any sync completed. */
 export function confirmedSyncBaseline(value: WorktreeConfig): ConfirmedSyncBaseline | null {
   const config = validateConfig(value);
-  const remote = config.remote;
+  const remote = primaryRemote(config);
   if (!remote || remote.syncedCommit === null) return null;
   return { commit: remote.syncedCommit, configDigest: remote.syncedConfigDigest ?? null };
 }
@@ -37,7 +37,7 @@ export function confirmedSyncBaseline(value: WorktreeConfig): ConfirmedSyncBasel
  */
 export function localSyncState(run: RunLocalCommand, cwd: string, value: WorktreeConfig): LocalSyncState {
   const config = validateConfig(value);
-  if (!config.remote) throw new Error("remote is unconfigured");
+  if (!config.remotes) throw new Error("remote is unconfigured");
   const identity = readWorktreeIdentity(run, cwd, config.repository, config.task);
   return { commit: identity.sha, configDigest: syncedConfigDigest(config) };
 }
@@ -98,7 +98,7 @@ export function enrollmentGuard(
   options: { readonly run?: RunSsh } = {},
 ): () => void {
   const config = validateConfig(value);
-  const remote = config.remote;
+  const remote = primaryRemote(config);
   if (!remote) throw new Error("remote is unconfigured");
   const adapter = resolveAdapterPath(config);
   const root = posixParent(posixParent(remote.worktree));
@@ -108,10 +108,11 @@ export function enrollmentGuard(
 }
 
 export function pairedServer(value: WorktreeConfig): { alias: string; root: string } {
-  if (!value.remote) throw new Error("remote is unconfigured");
-  const root = posix.dirname(posix.dirname(value.remote.worktree));
+  const remote = primaryRemote(value);
+  if (!remote) throw new Error("remote is unconfigured");
+  const root = posix.dirname(posix.dirname(remote.worktree));
   if (!posix.isAbsolute(root) || root === "/") throw new Error("Invalid paired server root");
-  return { alias: value.remote.host, root };
+  return { alias: remote.host, root };
 }
 
 function posixParent(path: string): string {

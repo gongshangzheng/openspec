@@ -355,12 +355,14 @@ function parseWorktreePathTemplate(raw: unknown): WorktreePathTemplate | undefin
   if (!worktreePath || typeof mode !== 'string' || !WORKTREE_PATH_MODES.has(mode)) return undefined;
   const template: WorktreePathTemplate = { path: worktreePath, mode: mode as WorktreePathTemplate['mode'] };
   if (candidate.source !== undefined) {
-    if (typeof candidate.source !== 'string') return undefined;
-    template.source = candidate.source;
+    const source = parseWorktreeRelativePath(candidate.source);
+    if (!source) return undefined;
+    template.source = source;
   }
   if (candidate.base !== undefined) {
-    if (typeof candidate.base !== 'string') return undefined;
-    template.base = candidate.base;
+    const base = parseWorktreeRelativePath(candidate.base);
+    if (!base) return undefined;
+    template.base = base;
   }
   return template;
 }

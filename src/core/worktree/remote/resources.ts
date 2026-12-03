@@ -4,7 +4,7 @@ import type { Confirmation } from "../platform/contracts.js";
 import type { RunLocalCommand } from "../platform/contracts.js";
 import { assertOperation, operationSnapshot, type OperationSnapshot } from "../local/snapshot.js";
 import { assertWorktreePlatformCapability } from "../platform-capability.js";
-import { PATH_MODES, serializeConfig, validateConfig, type PathMode, type WorktreeConfig } from "../local/config.js";
+import { PATH_MODES, primaryRemote, serializeConfig, validateConfig, type PathMode, type WorktreeConfig } from "../local/config.js";
 import type { AdapterIdentity } from "./adapter.js";
 import { validateGpuIdentity, validateResourceBudget, type GpuIdentity, type ResourceBudget } from "./budget.js";
 import { describeDrift, gateAssessment, pairedServer, readRemoteDrift } from "./evidence.js";
@@ -139,7 +139,7 @@ function planSignature(plan: RemoteResourcePlan): string {
 
 /** The configured remote interpreter, or null when the configuration declares none. */
 export function remotePython(value: WorktreeConfig): string | null {
-  return validateConfig(value).remote?.python ?? null;
+  return primaryRemote(validateConfig(value))?.python ?? null;
 }
 
 function refusal(error: unknown): string {
@@ -311,7 +311,7 @@ export async function checkRemoteResources(
 ): Promise<RemoteResourceCheck> {
   const config = validateConfig(value);
   validateResourceBudget(budget);
-  const remote = config.remote;
+  const remote = primaryRemote(config);
   if (!remote) throw new Error("remote is unconfigured");
   if (!remote.syncedCommit) throw new Error("remote is not synchronized");
   let reply: string;
@@ -392,7 +392,7 @@ export async function previewRemotePythonIdentity(
 ): Promise<RemotePythonCandidate> {
   const config = validateConfig(value);
   validateResourceBudget(budget);
-  const remote = config.remote;
+  const remote = primaryRemote(config);
   if (!remote?.syncedCommit || !remote.python) throw new Error("remote Python or synchronization missing");
   assertEnrolledAdapter(adapter, pairedServer(config));
   const reply = await exchange(
@@ -459,7 +459,7 @@ export async function previewRemoteResources(
   validateResourceBudget(budget);
   const before = operationSnapshot(run, cwd);
   const config = before.config;
-  const remote = config.remote;
+  const remote = primaryRemote(config);
   if (!remote?.syncedCommit) throw new Error("remote is not synchronized");
   assertPythonTrust(candidate, trust, config);
   const reading = await readRemoteDrift(
@@ -524,7 +524,7 @@ export async function applyRemoteResources(
   resourcePlans.delete(plan);
   const config = assertOperation(run, cwd, plan.snapshot);
   if (configurationDigest(config) !== plan.configDigest) throw new Error("remote resource plan is stale");
-  const remote = config.remote;
+  const remote = primaryRemote(config);
   if (!remote?.syncedCommit) throw new Error("remote is not synchronized");
   const assertCurrent = () => assertOperation(run, cwd, plan.snapshot);
   let reply: Record<string, unknown>;

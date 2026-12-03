@@ -66,7 +66,7 @@ export async function removeCurrentWorktree(
     assertCurrent();
     return decision;
   };
-  if (disk.config.remote) {
+  if (disk.config.remotes) {
     const runner = request.pairedRunner ?? pairedCloseoutRunner;
     if (!runner) {
       throw new Error('Paired removal requires closeout handler; closeout module is not initialized');

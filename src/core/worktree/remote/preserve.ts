@@ -1,6 +1,6 @@
 import type { Confirmation } from "../platform/contracts.js";
 import type { RunLocalCommand } from "../platform/contracts.js";
-import { validateConfig, type WorktreeConfig } from "../local/config.js";
+import { primaryRemote, validateConfig, type WorktreeConfig } from "../local/config.js";
 import { assertOperation, operationSnapshot, type OperationSnapshot } from "../local/snapshot.js";
 import { assertWorktreePlatformCapability } from "../platform-capability.js";
 import type { AdapterIdentity } from "./adapter.js";
@@ -181,7 +181,7 @@ async function preservationExchange(
 }
 
 function request(config: WorktreeConfig, mode: PreservationMode): Record<string, unknown> {
-  const remote = config.remote;
+  const remote = primaryRemote(config);
   if (!remote) throw new Error("remote unconfigured");
   return {
     version: 1,
@@ -210,7 +210,7 @@ export async function previewPreservation(
   if (!["files", "relocate"].includes(mode)) throw new Error("invalid preservation mode");
   const before = operationSnapshot(run, cwd);
   const config = validateConfig(before.config);
-  const remote = config.remote;
+  const remote = primaryRemote(config);
   if (!remote?.syncedCommit) return { state: "blocked", diagnostic: "remote is not synchronized" };
   const assertCurrent = () => assertOperation(run, cwd, before.snapshot);
   let drift;
@@ -299,7 +299,7 @@ export async function applyPreservation(
   if (JSON.stringify(config) !== JSON.stringify(plan.config)) {
     return { state: "blocked", diagnostic: "preservation configuration changed" };
   }
-  const remote = config.remote;
+  const remote = primaryRemote(config);
   if (!remote?.syncedCommit) return { state: "blocked", diagnostic: "verified remote pairing required" };
   const assertCurrent = () => assertOperation(run, cwd, plan.snapshot);
   try {

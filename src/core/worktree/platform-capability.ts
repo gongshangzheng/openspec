@@ -4,9 +4,8 @@
  * A capability is either verified on the running platform or the operation must refuse
  * before it spawns a process, takes a lock, or writes registry, evidence or enrollment
  * state. Windows has no verified equivalent for POSIX process groups and identity, the
- * macOS `lsof` process scan or private SSH pin files, so those operations stop here.
- * macOS keeps its verified scan, process groups and confirmations, and other POSIX hosts
- * keep the behavior they already had.
+ * private SSH pin files, so those operations stop here. macOS uses `lsof` and Linux
+ * uses `/proc` for the external-process scan; other hosts remain explicitly refused.
  */
 export type WorktreePlatformCapability =
   | 'local-process-control'
@@ -40,9 +39,9 @@ const reasons: Record<WorktreePlatformCapability, (platform: NodeJS.Platform) =>
   'local-removal': (platform) =>
     platform === WINDOWS
       ? 'local removal is unsupported on Windows: process groups, process identity and the external process check are unverified'
-      : platform === 'darwin'
+      : platform === 'darwin' || platform === 'linux'
         ? null
-        : 'local removal is unsupported on this platform: the external process check is verified on macOS only',
+        : 'local removal is unsupported on this platform: the external process check is verified on macOS and Linux only',
   'guarded-python-run': (platform) =>
     platform === WINDOWS
       ? 'guarded Python execution is unsupported on Windows: process-group cancellation and process identity are unverified'

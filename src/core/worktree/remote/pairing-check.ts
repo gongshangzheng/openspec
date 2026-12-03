@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Confirmation } from "../platform/contracts.js";
 import type { RunLocalCommand, WorktreeIdentity, WorktreeTarget } from "../platform/contracts.js";
-import { pairingConfigDigest, readConfigSnapshot, savePairingCheck, type ConfigSnapshot, type LastPairingCheck, type WorktreeConfig } from "../local/config.js";
+import { pairingConfigDigest, primaryRemote, primaryRemoteName, readConfigSnapshot, savePairingCheck, type ConfigSnapshot, type LastPairingCheck, type WorktreeConfig } from "../local/config.js";
 import { assertWorktreePlatformCapability } from "../platform-capability.js";
 import { listCheckouts } from "../repository/checkouts.js";
 import { readWorktreeIdentity } from "../repository/identity.js";
@@ -51,9 +51,10 @@ function inspect(run: RunLocalCommand, cwd: string, selector: string): { row: Pa
         identity.worktree !== config.local.worktree || identity.branch !== config.branch || identity.sha !== target.record.head || identity.branch !== branch) {
       throw new Error("invalid local Git identity");
     }
-    if (!config.remote) return { row: { path, branch, state: "unconfigured" } };
-    const cache = disk.lastPairingCheck;
-    return { row: { path, branch, state: "declared", server: config.remote.host, remotePath: config.remote.worktree,
+    const remote = primaryRemote(config);
+    if (!remote) return { row: { path, branch, state: "unconfigured" } };
+    const cache = remote.lastPairingCheck;
+    return { row: { path, branch, state: "declared", server: remote.host, remotePath: remote.worktree,
       ...(cache ? { lastCheck: { checkedAt: cache.checkedAt, state: cache.state, reason: cache.reason,
         stale: cache.localHead !== identity.sha || cache.configDigest !== pairingConfigDigest(config) } } : {}),
     }, entry: { target, identity, disk: { ...disk, config } } };
@@ -120,8 +121,8 @@ export function createPairingChecks(run: RunLocalCommand, agentDir: () => string
           directory: entry.target.directory,
           branch: entry.target.record.branch,
           sha: entry.identity.sha,
-          server: entry.disk.config.remote?.host ?? null,
-          remotePath: entry.disk.config.remote?.worktree ?? null,
+          server: primaryRemote(entry.disk.config)?.host ?? null,
+          remotePath: primaryRemote(entry.disk.config)?.worktree ?? null,
           configDigest: confirmedSyncBaseline(entry.disk.config)?.configDigest ?? null,
         }])
         .sort((left, right) => left.path.localeCompare(right.path));
@@ -171,7 +172,7 @@ export function createPairingChecks(run: RunLocalCommand, agentDir: () => string
         let saved = false;
         try {
           recheck();
-          savePairingCheck(run, entry.target.path, entry.disk, entry.identity, check, approval);
+          savePairingCheck(run, entry.target.path, entry.disk, entry.identity, primaryRemoteName(config)!, check, approval);
           saved = true;
         } catch { /* Report the observation separately from the refused local write. */ }
         results.push({ ...row, outcome, result: state, reason, saved });

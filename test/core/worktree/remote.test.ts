@@ -46,7 +46,7 @@ describe('worktree remote pairing, drift, budget, and packaged adapter', () => {
     expect(preview.identity).toEqual(identity);
 
     const cfg = validateConfig({
-      version: 1,
+      version: 2,
       revision: 1,
       repository: 'repo',
       task: 't1',
@@ -67,7 +67,7 @@ describe('worktree remote pairing, drift, budget, and packaged adapter', () => {
   it('validates Windows local paths alongside POSIX remote paths in config', () => {
     const winCfg = validateConfig(
       {
-        version: 1,
+        version: 2,
         revision: 1,
         repository: 'repo',
         task: 't1',
@@ -78,15 +78,17 @@ describe('worktree remote pairing, drift, budget, and packaged adapter', () => {
           mainPython: null,
           python: null,
         },
-        remote: {
-          host: 'gpu-box',
-          worktree: '/srv/worktrees/t1',
-          mainCheckout: '/srv/repos/main',
-          mainPython: null,
-          python: '/srv/venv/bin/python',
-          gitRemote: 'origin',
-          syncedCommit: COMMIT_A,
-          syncedConfigDigest: DIGEST_A,
+        remotes: {
+          gpu: {
+            host: 'gpu-box',
+            worktree: '/srv/worktrees/t1',
+            mainCheckout: '/srv/repos/main',
+            mainPython: null,
+            python: '/srv/venv/bin/python',
+            gitRemote: 'origin',
+            syncedCommit: COMMIT_A,
+            syncedConfigDigest: DIGEST_A,
+          },
         },
         paths: [],
         checks: {
@@ -99,7 +101,7 @@ describe('worktree remote pairing, drift, budget, and packaged adapter', () => {
       },
       'win32'
     );
-    expect(winCfg.remote?.worktree).toBe('/srv/worktrees/t1');
+    expect(winCfg.remotes?.gpu?.worktree).toBe('/srv/worktrees/t1');
   });
 
   it('enforces resource budget completeness and classifies drift states', () => {

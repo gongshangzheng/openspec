@@ -63,7 +63,7 @@ describe('worktree closeout and runtime engine', () => {
 
     const headSha = git(wtDir, 'rev-parse', 'HEAD');
     const config: WorktreeConfig = {
-      version: 1,
+      version: 2,
       revision: 1,
       repository: 'demo',
       task: 'closeout-demo',
@@ -74,14 +74,16 @@ describe('worktree closeout and runtime engine', () => {
         mainPython: null,
         python: null,
       },
-      remote: {
-        host: 'gpu-box',
-        worktree: '/srv/wt/closeout-demo',
-        mainCheckout: '/srv/repo',
-        mainPython: null,
-        python: null,
-        gitRemote: 'origin',
-        syncedCommit: headSha,
+      remotes: {
+        gpu: {
+          host: 'gpu-box',
+          worktree: '/srv/wt/closeout-demo',
+          mainCheckout: '/srv/repo',
+          mainPython: null,
+          python: null,
+          gitRemote: 'origin',
+          syncedCommit: headSha,
+        },
       },
       paths: [],
       checks: {
@@ -161,7 +163,15 @@ describe('worktree closeout and runtime engine', () => {
     // Explicitly save closeout evidence on a fresh path and authorize paired local removal
     const recordPath2 = path.join(mainDir, 'closeout-authorized.md');
     const snapshot = previewCloseout(runLocalCommand, wtDir, 'main');
-    expect(snapshot.report.local.state).toBe('merged');
+    expect(snapshot.report.local.state).toBe('merged-by-ancestry');
+    expect(snapshot.report.local.origin.target).toMatchObject({
+      branch: 'main',
+      state: 'remote-missing',
+    });
+    expect(snapshot.report.local.origin.task).toMatchObject({
+      branch: 'feat/closeout-demo',
+      state: 'remote-missing',
+    });
     const evPreview = previewCloseoutEvidence(snapshot, recordPath2);
     const saved = saveCloseoutEvidence(runLocalCommand, evPreview, 'approved');
     const auth = authorizePairedRemoval(runLocalCommand, saved, config, true, 'approved');

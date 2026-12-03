@@ -2,7 +2,7 @@ import * as nodePath from "node:path";
 import { adapterIdentity, type AdapterIdentity } from "./adapter.js";
 import { assertEnrolledAdapter } from "./server-trust.js";
 import { runAdapterProcess, type AdapterProcessOptions } from "./process.js";
-import { validateConfig, syncedConfigDigest, type WorktreeConfig } from "../local/config.js";
+import { primaryRemote, validateConfig, syncedConfigDigest, type WorktreeConfig } from "../local/config.js";
 import { assertWorktreePlatformCapability } from "../platform-capability.js";
 
 export const STATUS_REASONS = [
@@ -442,7 +442,7 @@ export function validateSyncRequest(request: RemoteWriteRequest): void {
       throw new Error("invalid Git sync protocol");
     }
     const config = validateConfig(candidate);
-    const remote = config.remote;
+    const remote = primaryRemote(config);
     if (
       !remote ||
       remote.syncedCommit !== request.sha ||
@@ -493,7 +493,7 @@ export function validateSyncRequest(request: RemoteWriteRequest): void {
 /** Derive a read-only observation request from the accepted configuration; never from raw caller paths. */
 export function observationRequest(value: WorktreeConfig, target: ObservationTarget): ObserveRequest {
   const config = validateConfig(value);
-  const remote = config.remote;
+  const remote = primaryRemote(config);
   if (!remote) throw new Error("remote is unconfigured");
   const request: ObserveRequest = {
     version: 1,
@@ -522,7 +522,7 @@ export function remoteStateRequest(
   },
 ): RemoteStateRequest {
   const config = validateConfig(value);
-  const remote = config.remote;
+  const remote = primaryRemote(config);
   if (!remote) throw new Error("remote is unconfigured");
   const request: RemoteStateRequest = {
     version: 1,

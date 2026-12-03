@@ -5,6 +5,7 @@ import type { Confirmation } from "../platform/contracts.js";
 import type { RunLocalCommand } from "../platform/contracts.js";
 import { assertWorktreePlatformCapability } from "../platform-capability.js";
 import { CONFIG_FILENAME, serializeConfig, validateConfig, type WorktreeConfig } from "../local/config.js";
+import { isMergedState } from "../repository/merge-check.js";
 import { assertCloseout, type CloseoutSnapshot } from "./report.js";
 
 declare const savedCloseoutBrand: unique symbol;
@@ -257,7 +258,7 @@ export function assertSavedCloseout(
   value: WorktreeConfig,
 ): { readonly recordPath: string } {
   const record = savedRecords.get(saved);
-  if (!record || record.snapshot.report.local.state !== "merged") {
+  if (!record || !isMergedState(record.snapshot.report.local.state)) {
     throw new Error("verified closeout record missing or task branch not merged");
   }
   const config = validateConfig(value);

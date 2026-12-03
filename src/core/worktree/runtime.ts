@@ -29,9 +29,10 @@ import { observeCloseoutRemote } from "./closeout/observation.js";
 import { previewCloseoutEvidence, saveCloseoutEvidence } from "./closeout/evidence.js";
 import { previewCloseout, type CloseoutSnapshot } from "./closeout/report.js";
 import { applyPairedRemoval, previewPairedRemoval, type PairedRemovalPlan } from "./closeout/removal.js";
-import { previewConfig, readConfigSnapshot, saveConfig, type WorktreeConfig } from "./local/config.js";
+import { previewConfig, primaryRemote, readConfigSnapshot, saveConfig, type WorktreeConfig } from "./local/config.js";
 import { currentRoot } from "./repository/checkouts.js";
 import { readWorktreeIdentity } from "./repository/identity.js";
+import { formatOriginSyncHints, isMergedState } from "./repository/merge-check.js";
 import { operationSnapshot } from "./local/snapshot.js";
 import { previewProvision, applyProvision } from "./local/provision.js";
 import { applyPythonRun, previewPythonRun } from "./local/python-run.js";
@@ -101,7 +102,7 @@ function budgetOf(value: unknown): ResourceBudget {
 
 function listState(config: WorktreeConfig | null): { readonly state: string; readonly remote: string } {
   if (!config) return { state: "unconfigured", remote: "unconfigured" };
-  return { state: "configured", remote: config.remote ? "unverified" : "unconfigured" };
+  return { state: "configured", remote: config.remotes ? "unverified" : "unconfigured" };
 }
 
 function assertAlias(alias: string | undefined, root: string | undefined): { alias: string; root: string } {
@@ -110,18 +111,25 @@ function assertAlias(alias: string | undefined, root: string | undefined): { ali
 }
 
 function pairedAdapter(dependencies: RuntimeDependencies, config: WorktreeConfig): AdapterIdentity {
-  const remote = config.remote;
+  const remote = primaryRemote(config);
   if (!remote) throw new Error("remote is unconfigured");
   const root = posix.dirname(posix.dirname(remote.worktree));
   return enrolledAdapter(dependencies.agentDir, remote.host, root, resolveAdapterPath(config));
 }
 
 function taskSummary(report: CloseoutSnapshot["report"]): string {
-  const local = report.local.state === "merged" ? "已合入目标分支" : report.local.state === "not-merged" ? "未合入目标分支" : "合入状态未知";
+  const local = isMergedState(report.local.state)
+    ? report.local.state === "merged-by-patch"
+      ? "已通过补丁等价合入目标分支"
+      : "已合入目标分支"
+    : report.local.state === "not-merged"
+      ? "未合入目标分支"
+      : "合入状态未知";
   const remote = report.remote.state === "not-configured"
     ? "未配置远端"
     : `远端已声明但未观测（清理 ${report.remote.cleanup}）`;
-  return `收尾「${displayValue(report.task)}」：${local}；${remote}；资源 ${report.resources.length} 项。`;
+  const origin = formatOriginSyncHints(report.local.origin);
+  return `收尾「${displayValue(report.task)}」：${local}；${remote}；资源 ${report.resources.length} 项${origin ? `；origin 提示：${origin}` : ""}。`;
 }
 
 /**
@@ -199,6 +207,9 @@ export async function runRuntimeAction(
       state: state.state,
       branch: identity.branch,
       remote: state.remote,
+      change: disk.config.change ?? null,
+      defaultRemote: disk.config.defaultRemote ?? null,
+      remotes: disk.config.remotes ? Object.keys(disk.config.remotes) : [],
       paths: disk.config.paths.map(rule => ({ path: rule.path, mode: rule.mode })),
     });
   }
@@ -261,7 +272,7 @@ export async function runRuntimeAction(
     const python = local.python === undefined ? (old ? old.local.python : mainPython) : local.python;
     const config = {
       ...input,
-      version: 1 as const,
+      version: 2 as const,
       revision: (old?.revision ?? 0) + 1,
       branch: identity.branch,
       local: { worktree: identity.worktree, mainCheckout: identity.mainCheckout, mainPython, python },
@@ -342,7 +353,7 @@ export async function runRuntimeAction(
       throw new Error("synchronization not confirmed");
     }
     const trust = confirmRemoteSync(dependencies.run, cwd, plan, adapter, "approved", pythonTrust);
-    verifyEnrollment(dependencies.agentDir, plan.config.remote!.host, posix.dirname(posix.dirname(plan.target)), resolveAdapterPath(plan.config));
+    verifyEnrollment(dependencies.agentDir, primaryRemote(plan.config)!.host, posix.dirname(posix.dirname(plan.target)), resolveAdapterPath(plan.config));
     const result = await applyRemoteSync(dependencies.run, cwd, plan, trust, {
       budget,
       ...(pythonTrust ? { pythonTrust } : {}),
@@ -377,7 +388,7 @@ export async function runRuntimeAction(
     const budget = budgetOf(params.budget);
     const config = operationSnapshot(dependencies.run, cwd).config;
     const adapter = pairedAdapter(dependencies, config);
-    const remote = config.remote;
+    const remote = primaryRemote(config);
     if (!remote?.syncedCommit) throw new Error("remote is not synchronized");
     let candidate = null;
     let pythonTrust;
@@ -456,7 +467,7 @@ export async function runRuntimeAction(
     if (!params.closeout?.targetBranch) throw new Error("closeout.targetBranch required");
     const snapshot = previewCloseout(dependencies.run, cwd, params.closeout.targetBranch);
     let observation;
-    if (params.closeout.observeRemote && snapshot.config.remote && !previewOnly) {
+    if (params.closeout.observeRemote && snapshot.config.remotes && !previewOnly) {
       if (!snapshot.report.local.targetSha) throw new Error("local target SHA unavailable");
       const adapter = pairedAdapter(dependencies, snapshot.config);
       if (await confirm("Observe remote closeout (read only)?", JSON.stringify({

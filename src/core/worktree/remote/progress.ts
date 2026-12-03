@@ -1,5 +1,5 @@
 import type { RunLocalCommand } from "../platform/contracts.js";
-import { validateConfig, type WorktreeConfig } from "../local/config.js";
+import { primaryRemote, validateConfig, type WorktreeConfig } from "../local/config.js";
 import { assertOperation, operationSnapshot, type OperationSnapshot } from "../local/snapshot.js";
 import { assertWorktreePlatformCapability } from "../platform-capability.js";
 import type { AdapterIdentity } from "./adapter.js";
@@ -94,7 +94,7 @@ export function previewProgressObservation(
   assertWorktreePlatformCapability("remote-guarded-execution");
   const state = operationSnapshot(run, cwd);
   const config = validateConfig(state.config);
-  const remote = config.remote;
+  const remote = primaryRemote(config);
   if (!remote?.syncedCommit || !remote.syncedConfigDigest) {
     throw new Error("verified remote pairing required");
   }
@@ -114,7 +114,7 @@ function parseObservation(value: unknown, plan: ProgressObservationPlan): Progre
     typeof reply.observedAt !== "number" ||
     !Number.isFinite(reply.observedAt) ||
     reply.run !== plan.run ||
-    reply.sha !== plan.config.remote?.syncedCommit ||
+    reply.sha !== primaryRemote(plan.config)?.syncedCommit ||
     typeof reply.coverage !== "string" ||
     reply.coverage.length > 512
   ) {
@@ -183,7 +183,7 @@ export async function applyProgressObservation(
 ): Promise<ProgressObservationResult> {
   assertWorktreePlatformCapability("remote-guarded-execution");
   validateResourceBudget(budget);
-  const remote = plan.config.remote;
+  const remote = primaryRemote(plan.config);
   if (!remote?.syncedCommit) return { state: "blocked", diagnostic: "verified remote pairing required" };
   const assertCurrent = () => assertOperation(run, cwd, plan.snapshot);
   let drift;

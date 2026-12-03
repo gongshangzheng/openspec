@@ -1,10 +1,16 @@
 import { createHash } from "node:crypto";
 import { join, posix } from "node:path";
 import type { RunLocalCommand } from "../platform/contracts.js";
-import { readConfigSnapshot, type WorktreeConfig } from "../local/config.js";
+import { primaryRemote, readConfigSnapshot, type WorktreeConfig } from "../local/config.js";
 import { currentRoot } from "../repository/checkouts.js";
 import { runGit } from "../repository/git.js";
 import { readWorktreeIdentity } from "../repository/identity.js";
+import {
+  checkBranchMerged,
+  originSyncHints,
+  type MergeState,
+  type OriginSyncHints,
+} from "../repository/merge-check.js";
 
 const FULL_SHA = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u;
 
@@ -26,8 +32,9 @@ export interface CloseoutReport {
     readonly taskSha: string;
     readonly targetBranch: string;
     readonly targetSha: string | null;
-    readonly state: "merged" | "not-merged" | "unknown";
+    readonly state: MergeState | "unknown";
     readonly diagnostic: string;
+    readonly origin: OriginSyncHints;
   };
   readonly remote: CloseoutRemoteReport;
   readonly resources: readonly CloseoutResource[];
@@ -85,7 +92,7 @@ function resourceDeclaration(config: WorktreeConfig): CloseoutResource[] {
 }
 
 function remoteDeclaration(config: WorktreeConfig): CloseoutRemoteReport {
-  const remote = config.remote;
+  const remote = primaryRemote(config);
   if (!remote) {
     return { state: "not-configured", observation: "not-observed", cleanup: "pending", runtime: "not-verified" };
   }
@@ -148,20 +155,21 @@ export function previewCloseout(run: RunLocalCommand, cwd: string, targetBranch:
     const resolved = target.stdout.trim();
     if (FULL_SHA.test(resolved)) {
       targetSha = resolved;
-      const ancestor = runGit(run, root, ["merge-base", "--is-ancestor", identity.sha, resolved]);
-      if (ancestor.code === 0) {
-        state = "merged";
-        diagnostic = "task HEAD is contained in the entire selected target snapshot";
-      } else if (ancestor.code === 1) {
-        state = "not-merged";
-        diagnostic = "task HEAD is not contained in the selected target snapshot";
-      } else {
-        diagnostic = `Git ancestry observation failed: ${firstDiagnosticLine(ancestor.stdout, ancestor.stderr)}`;
+      try {
+        const merged = checkBranchMerged(run, root, identity.sha, resolved);
+        state = merged.state;
+        diagnostic = merged.diagnostic;
+      } catch (error) {
+        diagnostic = `Git merge observation failed: ${firstDiagnosticLine(
+          "",
+          error instanceof Error ? error.message : String(error)
+        )}`;
       }
     } else {
       diagnostic = "Git returned an invalid target commit";
     }
   }
+  const origin = originSyncHints(run, root, targetBranch, identity.branch);
 
   const report: CloseoutReport = {
     observedAt: new Date().toISOString(),
@@ -177,12 +185,20 @@ export function previewCloseout(run: RunLocalCommand, cwd: string, targetBranch:
       targetSha,
       state,
       diagnostic,
+      origin,
     },
     remote: remoteDeclaration(config),
     resources: resourceDeclaration(config),
   };
   const binding = sha256(
-    JSON.stringify({ config: disk.text, identity, targetBranch, targetSha: report.local.targetSha, state }),
+    JSON.stringify({
+      config: disk.text,
+      identity,
+      targetBranch,
+      targetSha: report.local.targetSha,
+      state,
+      origin,
+    }),
   );
   return { config, report, binding };
 }

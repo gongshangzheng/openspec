@@ -1,6 +1,15 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as globalConfigModule from '../../../src/core/global-config.js';
@@ -9,6 +18,8 @@ import {
   previewBatchRemoval,
 } from '../../../src/core/worktree/local/batch-removal.js';
 import {
+  commonDirFor,
+  configStorePath,
   previewConfig,
   readConfigSnapshot,
   saveConfig,
@@ -17,13 +28,18 @@ import {
 import {
   branchForWorktreeName,
   createWorktree,
+  initialWorktreeConfig,
   planWorktreeCreate,
+  projectBranchPrefix,
+  resolveWorktreeRoot,
 } from '../../../src/core/worktree/local/create.js';
 import { removeCurrentWorktree } from '../../../src/core/worktree/local/current-removal.js';
 import { confirmPython, verifyPython } from '../../../src/core/worktree/local/python-trust.js';
+import { assertNoExternalProcesses } from '../../../src/core/worktree/local/process-scan.js';
 import { applyLocalRemoval, previewLocalRemoval } from '../../../src/core/worktree/local/remove.js';
 import { runLocalCommand } from '../../../src/core/worktree/platform/launch.js';
 import { listCheckouts } from '../../../src/core/worktree/repository/checkouts.js';
+import { inspectWorktrees } from '../../../src/core/worktree/repository/targets.js';
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
@@ -61,7 +77,7 @@ describe('worktree local lifecycle', () => {
 
   function makeConfig(mainDir: string, worktreeDir: string, branch: string, task: string): WorktreeConfig {
     return {
-      version: 1,
+      version: 2,
       revision: 1,
       repository: 'repo',
       task,
@@ -97,13 +113,178 @@ describe('worktree local lifecycle', () => {
     const cfg = makeConfig(mainDir, created.root, created.branch, 'alpha-task');
     const cfgPreview = previewConfig(runLocalCommand, created.root, cfg);
     saveConfig(runLocalCommand, created.root, cfgPreview, 'approved');
+    const storeFile = configStorePath(commonDirFor(created.root), created.root);
+    expect(existsSync(storeFile)).toBe(true);
     expect(readConfigSnapshot(created.root).config?.task).toBe('alpha-task');
 
     const removalPreview = previewLocalRemoval(runLocalCommand, cfg);
     expect(() => applyLocalRemoval(runLocalCommand, cfg, removalPreview, 'cancelled')).toThrow(/not confirmed/);
     applyLocalRemoval(runLocalCommand, cfg, removalPreview, 'approved');
     expect(existsSync(created.root)).toBe(false);
+    expect(existsSync(storeFile)).toBe(false);
     expect(listCheckouts(runLocalCommand, mainDir)).toHaveLength(1);
+  });
+
+  it('stores v2 config under the git common dir and refuses the legacy file', () => {
+    const { mainDir } = setupMainRepo();
+    const plan = planWorktreeCreate(runLocalCommand, mainDir, branchForWorktreeName('store-v2'));
+    const created = createWorktree(runLocalCommand, mainDir, plan, 'approved');
+    const commonDir = commonDirFor(created.root);
+    const excludePath = path.join(commonDir, 'info', 'exclude');
+    const excludeBefore = existsSync(excludePath) ? readFileSync(excludePath) : null;
+
+    const cfg = makeConfig(mainDir, created.root, created.branch, 'store-v2');
+    const preview = previewConfig(runLocalCommand, created.root, cfg);
+    saveConfig(runLocalCommand, created.root, preview, 'approved');
+
+    expect(existsSync(path.join(created.root, '.worktree.json'))).toBe(false);
+    expect(existsSync(excludePath) ? readFileSync(excludePath) : null).toEqual(excludeBefore);
+
+    const storeFile = configStorePath(commonDir, created.root);
+    expect(existsSync(storeFile)).toBe(true);
+    expect(JSON.parse(readFileSync(storeFile, 'utf8')).version).toBe(2);
+    expect(readConfigSnapshot(created.root).config).toEqual(cfg);
+
+    expect(() => saveConfig(runLocalCommand, created.root, preview, 'approved')).toThrow(
+      /configuration changed since preview/
+    );
+
+    const lockedPreview = previewConfig(runLocalCommand, created.root, { ...cfg, revision: 2 });
+    const lockFile = `${storeFile}.lock`;
+    writeFileSync(lockFile, '');
+    expect(() => saveConfig(runLocalCommand, created.root, lockedPreview, 'approved')).toThrow(/EEXIST/);
+    rmSync(lockFile);
+    saveConfig(runLocalCommand, created.root, lockedPreview, 'approved');
+    expect(readConfigSnapshot(created.root).config?.revision).toBe(2);
+
+    writeFileSync(path.join(created.root, '.worktree.json'), '{"version":1}');
+    expect(() => readConfigSnapshot(created.root)).toThrow(/runtime configure/);
+  });
+
+  it('resolves the four root priorities and refuses redirects into the main checkout', () => {
+    const { base, mainDir } = setupMainRepo();
+    const main = realpathSync(mainDir);
+    const explicitRoot = path.join(base, 'explicit-root');
+    const repoRoot = path.join(base, 'repo-root');
+    const globalRoot = path.join(base, 'global-root');
+    for (const root of [explicitRoot, repoRoot, globalRoot]) mkdirSync(root, { recursive: true });
+
+    vi.mocked(globalConfigModule.getGlobalConfig).mockReturnValue({
+      ...globalConfigModule.DEFAULT_CONFIG,
+      worktree: { root: globalRoot, repoRoots: { [main]: repoRoot } },
+    });
+    expect(resolveWorktreeRoot(main)).toBe(repoRoot);
+    expect(resolveWorktreeRoot(main, explicitRoot)).toBe(explicitRoot);
+    const explicitPlan = planWorktreeCreate(
+      runLocalCommand,
+      mainDir,
+      branchForWorktreeName('root-explicit'),
+      undefined,
+      { root: explicitRoot, task: 'root-explicit' }
+    );
+    expect(explicitPlan.root).toBe(path.join(explicitRoot, path.basename(mainDir), 'feat-root-explicit'));
+
+    vi.mocked(globalConfigModule.getGlobalConfig).mockReturnValue({
+      ...globalConfigModule.DEFAULT_CONFIG,
+      worktree: { root: globalRoot },
+    });
+    expect(resolveWorktreeRoot(main)).toBe(globalRoot);
+
+    vi.mocked(globalConfigModule.getGlobalConfig).mockReturnValue({
+      ...globalConfigModule.DEFAULT_CONFIG,
+      worktree: {},
+    });
+    expect(resolveWorktreeRoot(main)).toBe(path.join(homedir(), '.worktrees'));
+
+    const redirect = path.join(base, 'redirect-root');
+    symlinkSync(mainDir, redirect, 'dir');
+    expect(() =>
+      planWorktreeCreate(runLocalCommand, mainDir, branchForWorktreeName('root-redirect'), undefined, {
+        root: redirect,
+        task: 'root-redirect',
+      })
+    ).toThrow(/outside the main checkout/);
+  });
+
+  it('persists project branch prefixes, change binding, and preset paths', () => {
+    const { mainDir } = setupMainRepo();
+    mkdirSync(path.join(mainDir, 'openspec'), { recursive: true });
+    writeFileSync(
+      path.join(mainDir, 'openspec', 'config.yaml'),
+      [
+        'worktree:',
+        '  branchPrefix: team/',
+        '  paths:',
+        '    - path: cache',
+        '      mode: per-task',
+        '      base: data/cache',
+        '  remotePresets:',
+        '    gpu:',
+        '      host: gpu-box',
+        '      mainCheckout: /srv/repo',
+        '      worktreeBase: /srv/worktrees',
+        '      gitRemote: origin',
+        '      python: /srv/venv/bin/python',
+        '',
+      ].join('\n')
+    );
+
+    const prefix = projectBranchPrefix(mainDir);
+    expect(prefix).toBe('team/');
+    const branch = branchForWorktreeName('preset-task', prefix);
+    const request = { task: 'preset-task', change: 'add-preset', preset: 'gpu' };
+    const plan = planWorktreeCreate(runLocalCommand, mainDir, branch, undefined, request);
+    const created = createWorktree(runLocalCommand, mainDir, plan, 'approved');
+    const config = initialWorktreeConfig(runLocalCommand, plan, request);
+    saveConfig(runLocalCommand, created.root, previewConfig(runLocalCommand, created.root, config), 'approved');
+
+    const stored = readConfigSnapshot(created.root).config;
+    expect(stored?.change).toBe('add-preset');
+    expect(stored?.defaultRemote).toBe('gpu');
+    expect(stored?.remotes?.gpu.worktree).toBe('/srv/worktrees/repo/team-preset-task');
+    expect(stored?.paths[0]).toEqual({
+      path: 'cache',
+      mode: 'per-task',
+      local: { base: path.join(mainDir, 'data', 'cache') },
+      remote: { base: '/srv/repo/data/cache' },
+    });
+
+    const inspected = inspectWorktrees(runLocalCommand, mainDir).worktrees.find(
+      (worktree) => realpathSync(worktree.path) === created.root
+    );
+    expect(inspected?.config).toEqual({
+      change: 'add-preset',
+      defaultRemote: 'gpu',
+      remotes: ['gpu'],
+    });
+  });
+
+  it('blocks Linux process occupancy or incomplete /proc permission coverage', () => {
+    const missing = Object.assign(new Error('missing'), { code: 'ENOENT' });
+    expect(() =>
+      assertNoExternalProcesses('/repo/worktree', {
+        platform: 'linux',
+        procRoot: '/proc',
+        readdir: (target) => (target === '/proc' ? ['101'] : target === '/proc/101/fd' ? ['9'] : []),
+        readlink: (target) => {
+          if (target === '/proc/101/cwd') return '/repo/worktree/subdir';
+          if (target === '/proc/101/fd/9') return '/repo/worktree/cache.bin';
+          throw missing;
+        },
+      })
+    ).toThrow(/external process: 101/);
+
+    const denied = Object.assign(new Error('denied'), { code: 'EACCES' });
+    expect(() =>
+      assertNoExternalProcesses('/repo/worktree', {
+        platform: 'linux',
+        procRoot: '/proc',
+        readdir: (target) => (target === '/proc' ? ['202'] : []),
+        readlink: () => {
+          throw denied;
+        },
+      })
+    ).toThrow(/permission denied/);
   });
 
   it('supports current-worktree removal and batch removal while refusing unconfirmed execution', async () => {

@@ -49,12 +49,12 @@ pnpm build 成功；pnpm vitest run test/core/worktree/local.test.ts test/core/g
 :END:
 pnpm build 成功；pnpm vitest run test/core/project-config.test.ts test/core/relationship-health.test.ts test/core/worktree/local.test.ts 全绿（66 passed）。project-config.ts 新增独立解析的 worktree 段（branchPrefix、protectedBranches、paths 模板、remotePresets、agents.singleWriter），每个子字段独立校验：畸形子字段仅告警并保留有效 schema/context（WorktreeRemotePreset 强制 POSIX 绝对路径，worktree.paths 拒绝越界/glob/.git 片段）。doctor.ts 将 worktree 纳入 pointer_declarations_inert 惰性声明检查列表。
 
-* TODO 阶段二：.git/openspec/worktrees 存储迁移与本地生命周期增强
+* DONE 阶段二：.git/openspec/worktrees 存储迁移与本地生命周期增强
 :PROPERTIES:
 :ID: 47a335b1-70af-4539-9a18-ea7fc7aa445d
 :END:
 
-** DOING 将本地 WorktreeConfig 升级为 v2 并迁入 .git/openspec/worktrees
+** DONE 将本地 WorktreeConfig 升级为 v2 并迁入 .git/openspec/worktrees
 :PROPERTIES:
 :ID: 375f3efc-c3a4-4244-b388-84622e467d87
 :DEPENDS_ON: a1e26a63-2046-4783-807e-e8473980d204, bb70bfd8-e16e-46fb-9fb1-04618551a7f8
@@ -63,8 +63,16 @@ pnpm build 成功；pnpm vitest run test/core/project-config.test.ts test/core/r
 
 *** Acceptance Criteria
 ~test/core/worktree/local.test.ts~ 验证工作树目录无 ~.worktree.json~ 且 ~info/exclude~ 未被修改，v2 原子锁写回与读回正确；存在旧 ~.worktree.json~ 时显式报错并给出新配置指引。
+*** Evidence
+**** [PASS] 2026-12-03T09:30:49.485Z node build.js 成功（本环境 pnpm 版本签名校验不可用，使用等价 build 入口）。./node_modules/.bin/vitest...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: d27dd1ba908beb73d17b6143f4d803dd294871290ae6b0e8faa339f99b8ee044
+:RECORDED_AT: 2026-12-03T09:30:49.485Z
+:END:
+node build.js 成功（本环境 pnpm 版本签名校验不可用，使用等价 build 入口）。./node_modules/.bin/vitest run test/core/worktree/local.test.ts test/core/worktree/closeout-runtime.test.ts test/core/worktree/remote.test.ts 全绿（10 passed，3 files）。WorktreeConfig 为 version 2，支持 change、remotes、defaultRemote 与按远端路径覆写；配置存储于 <commonDir>/openspec/worktrees/<sha256(canonicalPath)>.json；工作树无 .worktree.json，info/exclude 字节不变；旧 .worktree.json 显式报错并提示 runtime configure；锁文件存在时写入被拒绝，释放后递增 revision 可读回。
 
-** TODO 按配置优先级解析新建根目录并支持 --root、--change 与 --preset
+** DONE 按配置优先级解析新建根目录并支持 --root、--change 与 --preset
 :PROPERTIES:
 :ID: 79f13185-d66d-4713-8567-6e49c57c47d3
 :DEPENDS_ON: 375f3efc-c3a4-4244-b388-84622e467d87
@@ -73,13 +81,21 @@ pnpm build 成功；pnpm vitest run test/core/project-config.test.ts test/core/r
 
 *** Acceptance Criteria
 ~test/core/worktree/local.test.ts~ 覆盖全部四级根目录优先级、跨平台路径外部隔离校验、自定义前缀分支创建以及 ~--change~ / ~--preset~ 写入 ~<commonDir>/openspec/worktrees/~ 的端到端断言。
+*** Evidence
+**** [PASS] 2026-12-03T09:34:21.349Z node build.js 成功。./node_modules/.bin/vitest run test/core/worktree/local.test...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 4725b35762045853cb99180c8a0b08fe69dbff06b2b0d551c04ae67d7ff2c920
+:RECORDED_AT: 2026-12-03T09:34:21.349Z
+:END:
+node build.js 成功。./node_modules/.bin/vitest run test/core/worktree/local.test.ts 全绿（6 passed）。新增 create.ts 根目录解析 resolveWorktreeRoot：CLI --root > worktree.repoRoots（含 Windows 大小写归一）> worktree.root > ~/.worktrees；projectBranchPrefix 读取项目 branchPrefix 并避免重复斜杠；plan/create/initialWorktreeConfig 支持 --change、--preset 与项目 paths 模板，preset 生成命名 remote/defaultRemote 及 POSIX 远端绑定；add 后自动写入 v2 store。local.test 覆盖四级优先级、symlink 重定向进入主检出拒绝、自定义 team/ 前缀、change+preset 端到端读回，以及 list 的 change/defaultRemote/remotes 展示。
 
 * TODO 阶段三：Linux 本地清理与 GitHub 合并/漂移识别
 :PROPERTIES:
 :ID: c0b6e4c1-7e2a-426c-8d68-64be184fcd1e
 :END:
 
-** TODO 实现跨平台外部进程扫描并开放 Linux local-removal 能力
+** DONE 实现跨平台外部进程扫描并开放 Linux local-removal 能力
 :PROPERTIES:
 :ID: 6bee2f46-d249-46ac-b8a5-400178f1a10f
 :DEPENDS_ON: 375f3efc-c3a4-4244-b388-84622e467d87
@@ -88,8 +104,16 @@ pnpm build 成功；pnpm vitest run test/core/project-config.test.ts test/core/r
 
 *** Acceptance Criteria
 ~test/core/worktree/platform.test.ts~ 与 ~test/core/worktree/local.test.ts~ 验证 Linux 开放 ~local-removal~ 且进程占用/权限不足时安全阻断、Windows 仍明确拒绝 ~local-removal~，成功移除后对应共享配置文件被删除。
+*** Evidence
+**** [PASS] 2026-12-03T09:38:09.861Z node build.js 成功。./node_modules/.bin/vitest run test/core/worktree/platform.t...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: af100e4692dfbd501460d25bc91aa121c269a14597a87c872a8ceaa2b70be8fc
+:RECORDED_AT: 2026-12-03T09:38:09.861Z
+:END:
+node build.js 成功。./node_modules/.bin/vitest run test/core/worktree/platform.test.ts test/core/worktree/local.test.ts 全绿（11 passed，2 files）。新增 local/process-scan.ts：macOS 使用 lsof，Linux 读取 /proc/<pid>/cwd 与 fd，EACCES/EPERM 明确报 unknown 而不放行；platform-capability 在 Linux 开放 local-removal、Windows 继续拒绝；remove/checkout-removal 统一接入扫描；本地 worktree 验证删除后同步清理 <commonDir>/openspec/worktrees/<hash>.json。测试覆盖 Linux 占用、权限不足、成功清理 store 文件。
 
-** TODO 实现 GitHub Squash/Rebase 补丁等价合入识别与只读 origin 提示
+** DOING 实现 GitHub Squash/Rebase 补丁等价合入识别与只读 origin 提示
 :PROPERTIES:
 :ID: 2f298e1a-4afa-4f97-9cf3-b2a740a8cf55
 :DEPENDS_ON: 375f3efc-c3a4-4244-b388-84622e467d87

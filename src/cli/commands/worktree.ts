@@ -56,7 +56,10 @@ export function registerWorktreeCommand(
 
   const addCmd = worktree
     .command('add <name>')
-    .description('Plan or create a feat/<name> worktree checkout')
+    .description('Plan or create a project-prefixed worktree checkout')
+    .option('--root <dir>', 'Explicit worktree root (highest priority)')
+    .option('--change <id>', 'Bind the worktree to an OpenSpec change')
+    .option('--preset <name>', 'Initialize remotes and paths from a project preset')
     .option('--start-point <ref>', 'Starting Git ref or commit (default HEAD)')
     .option('--preview', 'Preview creation plan without writing')
     .option('--yes', 'Confirm worktree creation')

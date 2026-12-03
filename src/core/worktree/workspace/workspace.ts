@@ -208,7 +208,7 @@ export function buildArchiveCloseoutReminder(run: RunLocalCommand, cwd: string):
       return { remind: false };
     }
     const config = readConfigSnapshot(root).config;
-    const hasRemote = Boolean(config?.remote);
+    const hasRemote = Boolean(config?.remotes);
     const branchLabel = current.branch ?? '当前分支';
     const nextHint = hasRemote
       ? '请运行 openspec worktree pairing-check 与 openspec worktree runtime closeout 检查远端同步与收尾状态。'

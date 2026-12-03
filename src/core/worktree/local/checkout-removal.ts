@@ -1,11 +1,12 @@
 import { spawnSync } from 'node:child_process';
 import { assertWorktreePlatformCapability } from '../platform-capability.js';
 import type { Confirmation, RunLocalCommand, WorktreeTarget } from '../platform/contracts.js';
-import { runBoundedProcess } from '../platform/launch.js';
 import { listCheckouts } from '../repository/checkouts.js';
-import { gitText, runGit } from '../repository/git.js';
+import { gitText } from '../repository/git.js';
+import { checkBranchMerged, originSyncHints, type OriginSyncHints } from '../repository/merge-check.js';
 import { assertWorktreeTarget, selectWorktreeTarget } from '../repository/targets.js';
 import { readConfigSnapshot } from './config.js';
+import { assertNoExternalProcesses } from './process-scan.js';
 
 export type BranchCleanupPlan =
   | { readonly action: 'keep'; readonly branch: string | null; readonly reason: string }
@@ -24,12 +25,7 @@ export interface CheckoutRemovalPlan {
   readonly branch: BranchCleanupPlan;
   readonly keepBranch: boolean;
   readonly targetBranch?: string;
-}
-
-function ancestor(run: RunLocalCommand, cwd: string, head: string, target: string): boolean {
-  const status = runGit(run, cwd, ['merge-base', '--is-ancestor', head, target]);
-  if (status.code !== 0 && status.code !== 1) throw new Error('Cannot verify branch merge relationship');
-  return status.code === 0;
+  readonly origin: OriginSyncHints;
 }
 
 function branchPlan(
@@ -54,7 +50,9 @@ function branchPlan(
   if (JSON.stringify(selectWorktreeTarget(run, cwd, main.path).record) !== JSON.stringify(main)) {
     return keep('primary-checkout-not-verified');
   }
-  if (!ancestor(run, cwd, head, main.head)) return keep('not-merged-into-primary-branch');
+  if (checkBranchMerged(run, cwd, head, main.head).state === 'not-merged') {
+    return keep('not-merged-into-primary-branch');
+  }
   return { action: 'delete', branch, head, mainBranch: main.branch, mainHead: main.head, mainPath: main.path };
 }
 
@@ -81,15 +79,7 @@ function unmanagedClean(run: RunLocalCommand, targetPath: string): void {
   ) {
     throw new Error('Hidden or unmerged index entries prevent removal');
   }
-  const scan = runBoundedProcess('/usr/sbin/lsof', ['-n', '-P', '-F', 'pn', '+D', targetPath], {
-    cwd: '/',
-    timeoutMs: 15_000,
-    maxBuffer: 1024 * 1024,
-  });
-  if ((scan.code !== 0 && scan.code !== 1) || scan.stderr.trim()) {
-    throw new Error('External worktree process check is unknown');
-  }
-  if (scan.stdout) throw new Error('Worktree has an external process or open files; removal stopped');
+  assertNoExternalProcesses(targetPath);
 }
 
 /** Host-facing preflight; managed deletion still flows through its existing guarded core. */
@@ -107,13 +97,17 @@ export function previewCheckoutRemoval(
   assertWorktreeTarget(run, cwd, target);
   const { text, config } = readConfigSnapshot(target.path);
   if (text === null) unmanagedClean(run, target.path);
-  const pairedTarget = config?.remote ? targetBranch : undefined;
-  const holdBranch = keepBranch || Boolean(config?.remote && pairedTarget === undefined);
+  const pairedTarget = config?.remotes ? targetBranch : undefined;
+  const holdBranch = keepBranch || Boolean(config?.remotes && pairedTarget === undefined);
+  const primary = listCheckouts(run, cwd)[0];
+  const hintTarget = pairedTarget ?? targetBranch ?? primary.branch ?? 'main';
+  const hintTask = target.record.branch ?? primary.branch ?? 'main';
   return {
     target,
     config: text,
     branch: branchPlan(run, cwd, target, holdBranch, pairedTarget),
     keepBranch,
+    origin: originSyncHints(run, cwd, hintTarget, hintTask),
     ...(targetBranch === undefined ? {} : { targetBranch }),
   };
 }
@@ -166,7 +160,7 @@ export function finishCheckoutBranch(
       main.prunable ||
       others.some((record) => record.path === plan.target.record.path || record.branch === branch.branch) ||
       gitText(run, cwd, ['rev-parse', '--verify', `refs/heads/${branch.branch}`]).trimEnd() !== branch.head ||
-      !ancestor(run, cwd, branch.head, branch.mainHead)
+      checkBranchMerged(run, cwd, branch.head, branch.mainHead).state === 'not-merged'
     ) {
       throw new Error('Branch or primary checkout changed after approval');
     }

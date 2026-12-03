@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Confirmation } from "../platform/contracts.js";
 import type { RunLocalCommand } from "../platform/contracts.js";
-import { serializeConfig, validateConfig, type WorktreeConfig } from "../local/config.js";
+import { primaryRemote, serializeConfig, validateConfig, type WorktreeConfig } from "../local/config.js";
 import { beginTask, type TaskHandle } from "../local/process-registry.js";
 import { assertOperation, operationSnapshot } from "../local/snapshot.js";
 import { assertWorktreePlatformCapability } from "../platform-capability.js";
@@ -180,7 +180,7 @@ export async function applyRemotePythonRun(
   if (configDigest(state.config) !== preview.configDigest) {
     return { state: "blocked", code: null, diagnostic: "remote run configuration changed" };
   }
-  const remote = state.config.remote;
+  const remote = primaryRemote(state.config);
   if (!remote?.syncedCommit || !remote.python) {
     return { state: "blocked", code: null, diagnostic: "remote pairing or interpreter is missing" };
   }

@@ -8,6 +8,7 @@ import { assertWorktreePlatformCapability } from "../platform-capability.js";
 import { authorizePairedRemoval } from "./authorization.js";
 import { previewCloseoutEvidence, saveCloseoutEvidence, type CloseoutEvidencePreview, type SavedCloseout } from "./evidence.js";
 import { assertCloseout, previewCloseout, type CloseoutSnapshot } from "./report.js";
+import { isMergedState } from "../repository/merge-check.js";
 
 /** Everything a paired closeout removal shows and verifies before deleting anything. */
 export interface PairedRemovalPlan {
@@ -51,8 +52,8 @@ export function previewPairedRemoval(
 ): PairedRemovalPlan {
   assertWorktreePlatformCapability("local-removal");
   const closeout = previewCloseout(run, cwd, options.targetBranch);
-  if (!closeout.config.remote) throw new Error("paired removal requires a paired configuration");
-  if (closeout.report.local.state !== "merged") {
+  if (!closeout.config.remotes) throw new Error("paired removal requires a paired configuration");
+  if (!isMergedState(closeout.report.local.state)) {
     throw new Error(`task branch is ${closeout.report.local.state}; paired removal requires a merged target`);
   }
   const evidence = previewCloseoutEvidence(closeout, options.recordPath);

@@ -41,7 +41,11 @@ function remoteConfig() {
   } catch (error) {
     throw new Error("cannot read worktree configuration", { cause: error });
   }
-  const host = config?.remote?.host;
+  // Version-2 configurations name remotes; the full store-path migration of this
+  // packaged helper happens with the remote multi-remote task.
+  const remotes = config?.remotes && typeof config.remotes === "object" ? config.remotes : null;
+  const name = config?.defaultRemote ?? (remotes ? Object.keys(remotes)[0] : undefined);
+  const host = name && remotes ? remotes[name]?.host : undefined;
   if (typeof host !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(host)) {
     throw new Error("configured SSH alias required");
   }

@@ -9,6 +9,11 @@ export interface WorktreeListItemView {
   readonly locked: boolean;
   readonly prunable: boolean;
   readonly state: string;
+  readonly config?: {
+    readonly change: string | null;
+    readonly defaultRemote: string | null;
+    readonly remotes: readonly string[];
+  } | null;
   readonly error?: string;
 }
 
@@ -59,7 +64,12 @@ export function formatWorktreeList(view: WorktreeListView, detailed = false): st
           : worktree.state === 'clean'
             ? '干净'
             : '状态未知';
-      const labels = [worktree.current && '当前', state, worktree.locked && '已锁定']
+      const labels = [
+        worktree.current && '当前',
+        state,
+        worktree.locked && '已锁定',
+        worktree.config?.change && `变更 ${displayValue(worktree.config.change)}`,
+      ]
         .filter(Boolean)
         .join(' · ');
       const line = `${worktree.current ? '●' : ' '} ${displayValue(branch)}  ${labels}`;
@@ -68,6 +78,12 @@ export function formatWorktreeList(view: WorktreeListView, detailed = false): st
         line,
         `  路径：${displayValue(worktree.path)}`,
         ...(worktree.head ? [`  提交：${displayValue(worktree.head)}`] : []),
+        ...(worktree.config?.defaultRemote
+          ? [`  默认远端：${displayValue(worktree.config.defaultRemote)}`]
+          : []),
+        ...(worktree.config?.remotes.length
+          ? [`  远端：${worktree.config.remotes.map(displayValue).join(', ')}`]
+          : []),
         ...(worktree.error ? [`  诊断：${displayValue(worktree.error)}`] : []),
       ].join('\n');
     })

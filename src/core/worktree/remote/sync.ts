@@ -17,11 +17,14 @@ import type { RunLocalCommand } from "../platform/contracts.js";
 import {
   CONFIG_FILENAME,
   previewConfig,
+  primaryRemote,
+  primaryRemoteName,
   readConfigSnapshot,
   saveConfig,
   serializeConfig,
   syncedConfigDigest,
   type ConfigWritePreview,
+  type RemoteMachine,
   type WorktreeConfig,
 } from "../local/config.js";
 import { verifiedIgnoredResources } from "../local/provision.js";
@@ -210,7 +213,7 @@ function assertLocalWorktreeClean(run: RunLocalCommand, config: WorktreeConfig, 
 }
 
 function remoteConfigIdentity(config: WorktreeConfig): RemoteConfigIdentity {
-  const remote = config.remote;
+  const remote = primaryRemote(config);
   if (!remote) throw new Error("remote is unconfigured");
   return {
     version: 1,
@@ -231,7 +234,7 @@ function remoteConfigIdentity(config: WorktreeConfig): RemoteConfigIdentity {
 }
 
 /** Accept only the two documented Git destinations: the registered SSH URL or a local file URL. */
-function assertRemoteUrl(remoteUrl: string, remote: NonNullable<WorktreeConfig["remote"]>): void {
+function assertRemoteUrl(remoteUrl: string, remote: RemoteMachine): void {
   if (remoteUrl.startsWith("file://")) {
     let path: string;
     try {
@@ -258,7 +261,7 @@ function canonicalOrResolved(path: string): string {
 }
 
 function assertTargetIdentity(config: WorktreeConfig): string {
-  const remote = config.remote;
+  const remote = primaryRemote(config);
   if (!remote) throw new Error("remote is unconfigured");
   const target = remote.worktree;
   if (!remotePath(target)) throw new Error("invalid remote target");
@@ -287,8 +290,9 @@ export function previewRemoteSync(
   if (!fullSha(options.commonCommit)) throw new Error("full common commit required");
   const before = operationSnapshot(run, cwd);
   const config = before.config;
-  const remote = config.remote;
+  const remote = primaryRemote(config);
   if (!remote) throw new Error("remote is unconfigured");
+  const remoteName = primaryRemoteName(config)!;
   const verified = verifiedIgnoredResources(run, config, options.pythonTrust);
   const extra = verified.environmentPrefix ? [verified.environmentPrefix] : [];
   const state = operationSnapshot(run, cwd, extra);
@@ -307,11 +311,14 @@ export function previewRemoteSync(
   const candidate: WorktreeConfig = {
     ...config,
     revision: config.revision + 1,
-    remote: { ...remote, syncedCommit: identity.sha, syncedConfigDigest: null },
+    remotes: { ...config.remotes, [remoteName]: { ...remote, syncedCommit: identity.sha, syncedConfigDigest: null } },
   };
   const candidateWithDigest: WorktreeConfig = {
     ...candidate,
-    remote: { ...candidate.remote!, syncedConfigDigest: syncedConfigDigest(candidate) },
+    remotes: {
+      ...candidate.remotes,
+      [remoteName]: { ...candidate.remotes![remoteName], syncedConfigDigest: syncedConfigDigest(candidate) },
+    },
   };
   const expected =
     remote.syncedCommit === null ? null : { commit: remote.syncedCommit, configDigest: remote.syncedConfigDigest ?? "" };
@@ -449,14 +456,14 @@ function syncRequest(
   const base = {
     version: 1 as const,
     action,
-    main: plan.config.remote!.mainCheckout,
+    main: primaryRemote(plan.config)!.mainCheckout,
     target: plan.target,
     sha: plan.sha,
     commonCommit: plan.commonCommit,
     expectedHead: observedHead,
     // A continuing write must still match the old baseline; the verification compares the new bytes.
     expectedDigest:
-      action === "config-verify" ? (plan.candidate.remote?.syncedConfigDigest ?? null) : plan.expected?.configDigest || null,
+      action === "config-verify" ? (primaryRemote(plan.candidate)?.syncedConfigDigest ?? null) : plan.expected?.configDigest || null,
     repository: plan.config.repository,
     task: plan.config.task,
     ...(options.syncTree ? { syncTree: options.syncTree } : {}),
@@ -514,17 +521,26 @@ export function previewRemoteRecovery(
 ): RemoteRecoveryPlan {
   assertWorktreePlatformCapability("remote-guarded-execution");
   assertPlanResolved(run, cwd, source, pythonTrust);
-  if (!fullSha(recoverSha) || source.expected !== null || source.config.remote?.syncedConfigDigest) {
+  if (!fullSha(recoverSha) || source.expected !== null || primaryRemote(source.config)?.syncedConfigDigest) {
     throw new Error("Recovery requires an unsynchronized pairing and an explicit full commit ID");
   }
   if (runGit(run, cwd, ["merge-base", "--is-ancestor", recoverSha, source.sha]).code !== 0) {
     throw new Error("Recovery commit is not an ancestor of the local worktree commit");
   }
+  const remoteName = primaryRemoteName(source.candidate)!;
   const draft: WorktreeConfig = {
-    ...source.candidate, remote: { ...source.candidate.remote!, syncedCommit: recoverSha, syncedConfigDigest: null },
+    ...source.candidate,
+    remotes: {
+      ...source.candidate.remotes,
+      [remoteName]: { ...source.candidate.remotes![remoteName], syncedCommit: recoverSha, syncedConfigDigest: null },
+    },
   };
   const candidate: WorktreeConfig = {
-    ...draft, remote: { ...draft.remote!, syncedConfigDigest: syncedConfigDigest(draft) },
+    ...draft,
+    remotes: {
+      ...draft.remotes,
+      [remoteName]: { ...draft.remotes![remoteName], syncedConfigDigest: syncedConfigDigest(draft) },
+    },
   };
   const plan: RemoteRecoveryPlan = { source, candidate, recoverSha, operation: "restore-configuration-only" };
   recoveryPlans.set(plan, JSON.stringify(plan));
@@ -607,7 +623,7 @@ export async function applyRemoteSync(
   } catch (error) {
     return outcome(stage, "blocked", message(error));
   }
-  const remote = plan.config.remote!;
+  const remote = primaryRemote(plan.config)!;
   const serverRoot = nodePath.posix.dirname(nodePath.posix.dirname(remote.worktree));
   const targetServer = { alias: remote.host, root: serverRoot };
   try { assertEnrolledAdapter(adapter, targetServer); }
@@ -867,7 +883,7 @@ export async function applyRemoteRecovery(
   }
   recoveryPlans.delete(plan);
   const source = plan.source;
-  const remote = source.config.remote!;
+  const remote = primaryRemote(source.config)!;
   const targetServer = { alias: remote.host, root: nodePath.posix.dirname(nodePath.posix.dirname(remote.worktree)) };
   const budget = validateResourceBudget(options.budget);
   const signal = options.signal;

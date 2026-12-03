@@ -6,6 +6,7 @@ import type { Confirmation } from "../platform/contracts.js";
 import type { RunLocalCommand } from "../platform/contracts.js";
 import {
   CONFIG_FILENAME,
+  primaryRemote,
   readConfigSnapshot,
   serializeConfig,
   validateConfig,
@@ -146,7 +147,7 @@ async function readRemoteEvidence(
   syncTree: SyncTree,
   options: EvidenceReadOptions,
 ): Promise<RemoteEvidence> {
-  const remote = config.remote;
+  const remote = primaryRemote(config);
   if (!remote?.syncedCommit) throw new Error("remote is not synchronized");
   try {
     const state = await observeRemoteState(
@@ -169,7 +170,7 @@ function removalRequest(
   config: WorktreeConfig,
   snapshot?: string,
 ): Record<string, unknown> {
-  const remote = config.remote;
+  const remote = primaryRemote(config);
   if (!remote?.syncedCommit) throw new Error("remote is not synchronized");
   return {
     version: 1,
@@ -240,7 +241,7 @@ function validateRemovalReply(
   action: "remove-preview" | "remove-apply",
   expected?: VerifiedRemoval,
 ): VerifiedRemoval {
-  const remote = config.remote;
+  const remote = primaryRemote(config);
   if (!remote) throw new Error("remote is unconfigured");
   if (
     Object.keys(reply).some(
@@ -297,7 +298,7 @@ export async function previewRemoteCleanup(
   const disk = readConfigSnapshot(root);
   if (!disk.config || disk.text === null) throw new Error("worktree is not configured");
   const config = validateConfig(disk.config);
-  const remote = config.remote;
+  const remote = primaryRemote(config);
   if (!remote) throw new Error("remote is unconfigured");
   if (remote.syncedCommit === null || !remote.syncedConfigDigest) throw new Error("remote is not synchronized");
   const identity = readWorktreeIdentity(run, root, config.repository, config.task);

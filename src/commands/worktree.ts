@@ -14,16 +14,21 @@ import {
   createWorktree,
   finishCheckoutBranch,
   formatWorktreeList,
+  formatOriginSyncHints,
+  initialWorktreeConfig,
   inspectWorktrees,
   planWorktreeCreate,
   previewBatchRemoval,
   previewCheckoutRemoval,
+  previewConfig,
   previewLocalRemoval,
   previewPairedRemoval,
+  projectBranchPrefix,
   readConfigSnapshot,
   runLocalCommand,
   runRuntimeAction,
   runtimeActions,
+  saveConfig,
   selectWorktreeTarget,
   validateRuntimeInput,
   type PairedRemovalPlan,
@@ -43,6 +48,9 @@ export interface WorktreeListOptions extends WorktreeCliOptions {
 
 export interface WorktreeAddOptions extends WorktreeCliOptions {
   readonly startPoint?: string;
+  readonly root?: string;
+  readonly change?: string;
+  readonly preset?: string;
 }
 
 export interface WorktreeRemoveOptions extends WorktreeCliOptions {
@@ -101,8 +109,14 @@ export async function worktreeListCommand(options: WorktreeListOptions): Promise
 
 export async function worktreeAddCommand(name: string, options: WorktreeAddOptions): Promise<void> {
   const cwd = process.cwd();
-  const branch = branchForWorktreeName(name);
-  const plan = planWorktreeCreate(runLocalCommand, cwd, branch, options.startPoint);
+  const branch = branchForWorktreeName(name, projectBranchPrefix(cwd));
+  const request = {
+    task: name,
+    ...(options.root !== undefined ? { root: options.root } : {}),
+    ...(options.change !== undefined ? { change: options.change } : {}),
+    ...(options.preset !== undefined ? { preset: options.preset } : {}),
+  };
+  const plan = planWorktreeCreate(runLocalCommand, cwd, branch, options.startPoint, request);
   if (options.preview) {
     emitOutput(
       options.json,
@@ -117,10 +131,13 @@ export async function worktreeAddCommand(name: string, options: WorktreeAddOptio
     );
   }
   const created = createWorktree(runLocalCommand, cwd, plan, 'approved', options.startPoint);
+  const config = initialWorktreeConfig(runLocalCommand, plan, request);
+  const preview = previewConfig(runLocalCommand, created.root, config);
+  saveConfig(runLocalCommand, created.root, preview, 'approved');
   emitOutput(
     options.json,
-    { preview: false, created },
-    `Created ${created.branch} at ${created.root} (${created.startCommit.slice(0, 12)}).`
+    { preview: false, created, config: preview.config },
+    `Created ${created.branch} at ${created.root} (${created.startCommit.slice(0, 12)}); configuration saved.`
   );
 }
 
@@ -134,6 +151,8 @@ export async function worktreeRemoveCommand(target: string, options: WorktreeRem
     options.keepBranch === true,
     options.targetBranch
   );
+  const originHint = formatOriginSyncHints(checkout.origin);
+  const originNote = originHint ? ` origin 提示：${originHint}.` : '';
   const snapshot = readConfigSnapshot(selected.path);
   if (snapshot.text !== checkout.config) {
     throw new Error('Worktree configuration changed during inspection; retry.');
@@ -144,7 +163,7 @@ export async function worktreeRemoveCommand(target: string, options: WorktreeRem
       emitOutput(
         options.json,
         { preview: true, managed: false, checkout },
-        `Preview: remove unmanaged checkout ${selected.path}; branch plan: ${checkout.branch.action}.`
+        `Preview: remove unmanaged checkout ${selected.path}; branch plan: ${checkout.branch.action}.${originNote}`
       );
       return;
     }
@@ -164,7 +183,7 @@ export async function worktreeRemoveCommand(target: string, options: WorktreeRem
   }
 
   const config = snapshot.config;
-  if (config.remote) {
+  if (config.remotes) {
     if (!options.targetBranch || !options.recordPath || options.retainRemote !== true) {
       throw new Error(
         'Paired removal requires --target-branch <branch>, --record-path <path>, and --retain-remote.'
@@ -178,7 +197,7 @@ export async function worktreeRemoveCommand(target: string, options: WorktreeRem
       emitOutput(
         options.json,
         { preview: true, managed: true, paired: true, plan },
-        `Preview: paired closeout removal for ${selected.path} with evidence ${options.recordPath} (remote retained).`
+        `Preview: paired closeout removal for ${selected.path} with evidence ${options.recordPath} (remote retained).${originNote}`
       );
       return;
     }
@@ -205,7 +224,7 @@ export async function worktreeRemoveCommand(target: string, options: WorktreeRem
     emitOutput(
       options.json,
       { preview: true, managed: true, paired: false, localPreview, checkout },
-      `Preview: remove managed checkout ${selected.path}; preserved links: ${localPreview.preserved.length}.`
+      `Preview: remove managed checkout ${selected.path}; preserved links: ${localPreview.preserved.length}.${originNote}`
     );
     return;
   }
