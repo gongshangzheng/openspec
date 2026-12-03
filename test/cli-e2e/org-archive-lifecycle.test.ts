@@ -843,7 +843,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
     expect(archivedOrg.startsWith('\uFEFF')).toBe(true);
     expect(archivedOrg).toContain('\r\n');
     expect(archivedOrg.replace(/\r\n/g, '')).not.toContain('\n');
-    expect(archivedOrg).toContain('* TODO Parent Scope\r\n');
+    expect(archivedOrg).toContain('* DONE Parent Scope\r\n');
     await expect(
       fs.stat(path.join(openSpecDir, 'changes', 'archive', archivedCancelled!, 'tasks.md'))
     ).rejects.toMatchObject({ code: 'ENOENT' });

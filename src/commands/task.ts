@@ -29,6 +29,7 @@ import {
 } from '../core/parsers/org-tasks.js';
 import type { OrgTaskWritableEvidenceResult } from '../core/org-task-evidence.js';
 import { checkOrgTaskPosition, indexOrgTasks } from '../core/org-task-identity.js';
+import { evaluateOrgTaskExecution } from '../core/org-task-execution.js';
 import {
   OrgTaskEditError,
   applyOrgTaskMutation,
@@ -723,10 +724,20 @@ export async function taskCommand(
         );
       }
     } else if (options.json) {
+      const execution = evaluateOrgTaskExecution(loaded.doc);
+      const staleStates = execution.nodes
+        .filter((node) => node.staleState)
+        .map((node) => ({
+          orgId: node.taskId,
+          position: node.position,
+          materializedState: node.materializedState,
+          derivedState: node.derivedState,
+          ...(node.staleStateReason ? { reason: node.staleStateReason } : {}),
+        }));
       const payload =
         action === 'graph'
-          ? { graph: loaded.graph }
-          : { runnable: selectRunnableOrgTasks(loaded.graph) };
+          ? { graph: loaded.graph, staleStates }
+          : { runnable: selectRunnableOrgTasks(loaded.graph), staleStates };
       console.log(
         JSON.stringify(
           {
@@ -852,12 +863,25 @@ export async function taskCommand(
   const found = taskId === undefined ? undefined : index.resolve(taskId);
   if (!found) throw new Error(`Task '${taskId}' not found in ${result.sourcePath}`);
   const parent = found.parentId === undefined ? undefined : index.byId.get(found.parentId);
+  const nodeState = options.json
+    ? evaluateOrgTaskExecution(
+        parseOrgTasksDocument(await fs.readFile(result.sourcePath, 'utf-8'), result.sourcePath)
+      ).byId.get(found.id)
+    : undefined;
   const displayDependency = (orgId: string) => {
     const dependency = index.byId.get(orgId);
     return dependency ? nativeTaskRef(dependency) : { orgId };
   };
   const task = {
     ...taskSummary(found),
+    ...(nodeState
+      ? {
+          materializedState: nodeState.materializedState,
+          derivedState: nodeState.derivedState,
+          staleState: nodeState.staleState,
+          ...(nodeState.staleStateReason ? { staleStateReason: nodeState.staleStateReason } : {}),
+        }
+      : {}),
     dependencies: found.dependencies.map((id) => index.byId.get(id)?.position ?? `id:${id}`),
     ...(parent ? { parent: nativeTaskRef(parent) } : {}),
     children: result.tasks.filter((candidate) => candidate.parentId === found.id).map(nativeTaskRef),

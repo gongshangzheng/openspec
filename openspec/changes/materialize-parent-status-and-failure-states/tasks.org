@@ -3,7 +3,7 @@
 #+OPENSPEC_TASK_MODEL: leaf-v1
 #+TODO: TODO DOING | DONE CANCELLED
 
-* TODO 状态模型与传播
+* DONE 状态模型与传播
 :PROPERTIES:
 :ID: c76cc321-e094-4367-8778-0b27bbb8d8df
 :END:
@@ -47,7 +47,7 @@
 :END:
 独立复跑执行图/编辑器/图命令 98 项与 tsc/eslint/diff check 通过。审阅 deriveParentState：任一中止后代优先判 WAITING，全部结束（DONE 或 CANCELLED）判 DONE，存在进行中或部分已结束判 DOING，全部未开始判 TODO；叶任务把非法 WAITING 归一为 TODO 且不静默写回。节点新增 materializedState/derivedState/staleState/reason，父级 stale 可识别；entry/delivery/summary 语义未变，本任务不写 tasks.org。
 
-** DOING 在写入时修复不一致祖先
+** DONE 在写入时修复不一致祖先
 :PROPERTIES:
 :ID: fda3456f-2681-4ef5-b591-62c34d6c2029
 :DEPENDS_ON: a8e11782-5f51-47f6-9f51-5845cd71b059
@@ -57,6 +57,14 @@
 
 *** Acceptance Criteria
 ~test/core/org-task-editor.test.ts~ 验证手工改坏父标题后写入修复、无关分支不被改动、写锁内以最新内容为准。
+*** Evidence
+**** [PASS] 2026-12-03T12:25:26.532Z 独立复核写时修复祖先与只读报告
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 6d3175f5aa137e4ca46add9ca8e80e1d337698e5178671846d7fe6561d6ac96d
+:RECORDED_AT: 2026-12-03T12:25:26.532Z
+:END:
+worker 超时但改动完整，我接管复核：目标套件 --maxWorkers=2 共 190 项通过（编辑器、执行图、提交恢复、编辑/读取/证据/图命令），tsc --noEmit、eslint src/、git diff --check 通过。审阅 repairStaleAncestorStates：只在提交路径按前后执行图收集「被操作叶的祖先 + 结构写入移动/拆分/移除的父链」，仅改写 stale 父标题并再解析确认稳定；预览与拒绝零写入；无关分支的坏标题不被修复；图发布失败返回 repair_needed 不重放；读命令仅输出 staleStates。BOM/CRLF 保留用例已覆盖。
 
 * TODO 取消与失败语义
 :PROPERTIES:

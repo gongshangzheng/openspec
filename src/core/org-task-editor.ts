@@ -1402,7 +1402,7 @@ function setTaskHeadingState(
   nextState: OrgTaskState,
   eol: '\r\n' | '\n'
 ): OrgLine {
-  const updated = line.text.replace(/^(\*+[ \t]+)(?:TODO|DOING|DONE|CANCELLED)(?=[ \t]|$)/, `$1${nextState}`);
+  const updated = line.text.replace(/^(\*+[ \t]+)(?:TODO|DOING|WAITING|DONE|CANCELLED|ABORTED)(?=[ \t]|$)/, `$1${nextState}`);
   return makeLine(updated, line.eol || eol);
 }
 
@@ -2187,6 +2187,134 @@ function resolveMutationSelectors(doc: OrgTasksDocument, mutation: OrgTaskMutati
   return { resolved, usesPosition };
 }
 
+function startedTaskIds(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry) => {
+    if (!entry || typeof entry !== 'object') return [];
+    const taskId = (entry as { taskId?: unknown }).taskId;
+    return typeof taskId === 'string' && taskId ? [taskId] : [];
+  });
+}
+
+function addAncestorIds(
+  graph: OrgTaskExecutionGraph,
+  taskId: string | undefined,
+  into: Set<string>
+): void {
+  if (!taskId) return;
+  const node = graph.byId.get(taskId);
+  if (!node) return;
+  for (const ancestorId of node.ancestorIds) into.add(ancestorId);
+}
+
+/**
+ * The write-time repair set: ancestors of the operated leaf task, plus the
+ * parent chains a structural write moves, splits, or removes. Everything else
+ * keeps its materialized heading even when it is stale.
+ */
+function collectMaterializationAncestorIds(
+  beforeGraph: OrgTaskExecutionGraph,
+  nextGraph: OrgTaskExecutionGraph,
+  mutation: OrgTaskMutation,
+  details: Record<string, unknown>
+): Set<string> {
+  const ancestorIds = new Set<string>();
+  const addBoth = (taskId: string | undefined) => {
+    addAncestorIds(beforeGraph, taskId, ancestorIds);
+    addAncestorIds(nextGraph, taskId, ancestorIds);
+  };
+  switch (mutation.type) {
+    case 'start-next':
+      addBoth(typeof details.taskId === 'string' ? details.taskId : undefined);
+      break;
+    case 'start-runnable':
+      for (const taskId of startedTaskIds(details.started)) addBoth(taskId);
+      break;
+    case 'claim':
+      for (const taskId of mutation.taskIds) addBoth(taskId);
+      break;
+    case 'create':
+      addAncestorIds(
+        nextGraph,
+        typeof details.orgId === 'string' ? details.orgId : undefined,
+        ancestorIds
+      );
+      break;
+    case 'split':
+      addBoth(mutation.taskId);
+      // A plain leaf split turns the split task into a parent whose heading follows its new children.
+      if (nextGraph.byId.get(mutation.taskId)?.role === 'parent') ancestorIds.add(mutation.taskId);
+      break;
+    case 'remove':
+      addAncestorIds(beforeGraph, mutation.taskId, ancestorIds);
+      break;
+    case 'reorder':
+      // Reordering siblings leaves every parent chain and derived state intact.
+      break;
+    case 'move':
+    case 'edit':
+    case 'start':
+    case 'evidence':
+    case 'done':
+    case 'cancel':
+    case 'reopen':
+      addBoth(mutation.taskId);
+      break;
+  }
+  return ancestorIds;
+}
+
+function repairStaleAncestorStates(
+  beforeDoc: OrgTasksDocument,
+  nextContent: string,
+  sourcePath: string,
+  mutation: OrgTaskMutation,
+  details: Record<string, unknown>
+): string {
+  const nextDoc = parseCandidateTasksDocument(nextContent, sourcePath);
+  if (nextDoc.tasks.length === 0) return nextContent;
+
+  const beforeGraph = evaluateOrgTaskExecution(beforeDoc);
+  const nextGraph = evaluateOrgTaskExecution(nextDoc);
+  const ancestorIds = collectMaterializationAncestorIds(beforeGraph, nextGraph, mutation, details);
+  if (ancestorIds.size === 0) return nextContent;
+
+  const headingLineByTaskId = new Map(
+    nextDoc.tasks.map((entry) => [entry.task.id, entry.headingLine])
+  );
+  const lines = [...nextDoc.lines];
+  const repaired: string[] = [];
+  for (const taskId of ancestorIds) {
+    const node = nextGraph.byId.get(taskId);
+    if (!node || node.role !== 'parent' || !node.staleState) continue;
+    const headingLine = headingLineByTaskId.get(taskId);
+    if (headingLine === undefined) continue;
+    lines[headingLine] = setTaskHeadingState(lines[headingLine], node.derivedState, nextDoc.eol);
+    repaired.push(taskId);
+  }
+  if (repaired.length === 0) return nextContent;
+
+  const repairedContent = serializeDocument(lines, {
+    hasBom: nextDoc.hasBom,
+    eol: nextDoc.eol,
+    trailingNewline: nextDoc.trailingNewline,
+    wasEmpty: false,
+  });
+  // A parent heading never feeds the derivation above it, so one pass must stay
+  // stable; re-parse to prove the result is structurally valid and settled.
+  const reparsedGraph = evaluateOrgTaskExecution(
+    parseCandidateTasksDocument(repairedContent, sourcePath)
+  );
+  const unstable = repaired.find((taskId) => reparsedGraph.byId.get(taskId)?.staleState);
+  if (unstable) {
+    throw new OrgTaskEditError(
+      `Cannot materialize parent state for '${unstable}' in ${sourcePath}: the repaired heading still differs from its derived state.`,
+      'materialization_unstable'
+    );
+  }
+  return repairedContent;
+}
+
 function planOrgTaskMutationInternal(
   content: string,
   sourcePath: string,
@@ -2310,7 +2438,12 @@ function planOrgTaskMutationInternal(
         })
       : content;
   const changed = (applied.changed ?? true) && candidateContent !== content;
-  const nextContent = changed ? candidateContent : content;
+  const plannedContent = changed ? candidateContent : content;
+  // Only the commit path repairs stale ancestor headings; previews stay byte-for-byte read-only.
+  const nextContent =
+    commit !== undefined && changed
+      ? repairStaleAncestorStates(doc, plannedContent, sourcePath, normalized, applied.details)
+      : plannedContent;
   const { nextDoc, nextGraph } = validateCandidateSnapshot(doc, nextContent, sourcePath, normalized.type);
   const previousPositions = new Map(doc.tasks.map(({ task }) => [task.id, task.position]));
   const positionChanges =

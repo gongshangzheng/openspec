@@ -46,6 +46,9 @@ it('shares section selection between text and JSON without writing any task arti
     orgId: 'pending',
     title: 'Pending title',
     state: 'TODO',
+    materializedState: 'TODO',
+    derivedState: 'TODO',
+    staleState: false,
     dependencies: ['1.2', 'id:missing'],
     dependencyTasks: [{ orgId: 'pre', position: '1.2' }, { orgId: 'missing' }],
     parent: { orgId: 'grp', position: '1' },
@@ -177,7 +180,7 @@ it('starts only the task selected by next and resumes it without repeating the s
   const first = JSON.parse(await run([...args, '--start']));
   expect(first).toMatchObject({ applied: true, details: { next: { orgId: 'child', taskState: 'DOING' }, guidance: { code: 'review_task_granularity' } } });
   const changed = native.replace('** TODO Child', '** DOING Child');
-  expect(await fs.readFile(sourcePath, 'utf8')).toBe(changed);
+  expect(await fs.readFile(sourcePath, 'utf8')).toBe(changed.replace('* TODO Parent', '* DOING Parent'));
   const again = JSON.parse(await run([...args, '--start']));
   expect(again).toMatchObject({ applied: false, details: { next: { orgId: 'child', taskState: 'DOING' } } });
   expect(again.details.guidance).toBeUndefined();
@@ -226,6 +229,34 @@ it('reports a missing Org file and rejects a Markdown change without rewriting e
   expect(unsupported.stderr + unsupported.stdout).toContain('does not use the Org workflow');
   expect(await fs.readFile(markdown, 'utf8')).toBe('- [ ] Decoy\n');
 });
+
+it('reports materialized versus derived parent state as stale in show and graph JSON without rewriting tasks.org', async () => {
+  const stale = header + [
+    '* TODO Parent', ':PROPERTIES:', ':ID: parent', ':END:',
+    '** DONE Child', ':PROPERTIES:', ':ID: child', ':END:', '',
+  ].join('\r\n');
+  await fs.writeFile(sourcePath, stale);
+
+  const showJson = JSON.parse(await run(['task', 'show', '1', ...options, '--json']));
+  expect(showJson.task).toMatchObject({
+    orgId: 'parent',
+    materializedState: 'TODO',
+    derivedState: 'DONE',
+    staleState: true,
+  });
+  expect(showJson.task.staleStateReason).toContain('does not match derived state');
+
+  const graphJson = JSON.parse(await run(['task', 'graph', ...options, '--json']));
+  expect(graphJson.staleStates).toEqual([
+    expect.objectContaining({
+      orgId: 'parent',
+      position: '1',
+      materializedState: 'TODO',
+      derivedState: 'DONE',
+    }),
+  ]);
+  expect(await fs.readFile(sourcePath, 'utf8')).toBe(stale);
+}, 20_000);
 
 describe('org-task-reading (leaf-v1 direct body description)', () => {
   let rootDir: string;

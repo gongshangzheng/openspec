@@ -177,7 +177,7 @@ describe('org-task two-file commit failure matrix and crash recovery', () => {
     const committed = await fs.readFile(sourcePath, 'utf8');
     expect(committed).toMatch(/\*\* DOING First leaf/);
     expect(committed).toMatch(/\*\* DOING Second leaf/);
-    expect(committed).toMatch(/\* TODO Scope/);
+    expect(committed).toMatch(/\* DOING Scope/);
 
     const rebuilt = await loadOrgTaskGraph({ changeDir, sourcePath, mode: 'readonly' });
     expect(rebuilt.missing).toBe(false);
@@ -186,6 +186,7 @@ describe('org-task two-file commit failure matrix and crash recovery', () => {
     expect(rebuilt.graph.nodes.filter((node) => node.state === 'DOING').map((node) => node.taskId).sort()).toEqual([
       'leaf-1',
       'leaf-2',
+      'scope',
     ]);
     expect(await fs.readFile(sourcePath, 'utf8')).toBe(committed);
 

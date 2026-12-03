@@ -483,7 +483,7 @@ describe('org-task-evidence (leaf-v1 leaf-only evidence and done)', () => {
     expect(Buffer.compare(await fs.readFile(tasksFile), rawBytes)).toBe(0);
   }, 20_000);
 
-  it('appends leaf evidence, rejects blocked/stale completion, and derives ancestor delivery without rewriting parent headings', async () => {
+  it('appends leaf evidence, rejects blocked/stale completion, and materializes ancestor headings', async () => {
     const content = [
       leafModelHeader,
       '* DONE Upstream Unverified',
@@ -529,7 +529,7 @@ describe('org-task-evidence (leaf-v1 leaf-only evidence and done)', () => {
     expect(blockedDone.exitCode).toBe(1);
     expect(JSON.parse(blockedDone.stdout).status[0].code).toBe('unsatisfied_dependency');
 
-    // Verify upstream-1, then complete child-1 -> derives parent-1 delivery without changing * TODO Parent Scope.
+    // Verify upstream-1, then complete child-1 -> parent-1 delivery and heading become DONE.
     expect(
       (await run(['evidence', 'id:upstream-1', '--result', 'pass', '--body', 'Upstream verified'])).exitCode
     ).toBe(0);
@@ -538,7 +538,7 @@ describe('org-task-evidence (leaf-v1 leaf-only evidence and done)', () => {
     expect(JSON.parse(doneRes.stdout).details.deliveredAncestors).toEqual(['parent-1']);
 
     const afterDone = await fs.readFile(tasksFile, 'utf-8');
-    expect(afterDone).toContain('* TODO Parent Scope\n');
+    expect(afterDone).toContain('* DONE Parent Scope\n');
     expect(afterDone).toContain('Keep history');
     expect(afterDone).toContain('Leaf verified v1');
 
@@ -619,7 +619,7 @@ describe('org-task-evidence (leaf-v1 reopen)', () => {
     expect(JSON.parse(staleReopen.stdout).status[0].code).toBe('preview_hash_mismatch');
     expect(Buffer.compare(await fs.readFile(tasksFile), beforeReopenBytes)).toBe(0);
 
-    // Real reopen via preview + commit resets leaf-1 -> TODO, appends reopened record, preserves BOM+CRLF & parent heading.
+    // Real reopen via preview + commit resets leaf-1 -> TODO and its DONE ancestor follows to TODO, while BOM+CRLF survive.
     const preview = await run(['reopen', '1.1', '--reason', 'Regression found', '--preview']);
     expect(preview.exitCode, preview.stderr + preview.stdout).toBe(0);
     const previewHash = JSON.parse(preview.stdout).previewHash as string;
@@ -637,7 +637,7 @@ describe('org-task-evidence (leaf-v1 reopen)', () => {
     const afterText = await fs.readFile(tasksFile, 'utf-8');
     expect(afterText.startsWith('\uFEFF')).toBe(true);
     expect(afterText).toContain('\r\n');
-    expect(afterText).toContain('* DONE Parent Scope\r\n');
+    expect(afterText).toContain('* TODO Parent Scope\r\n');
     expect(afterText).toContain('** TODO Work Leaf\r\n');
     expect(afterText).toContain('Initial pass');
     expect(afterText).toContain('Regression found');
