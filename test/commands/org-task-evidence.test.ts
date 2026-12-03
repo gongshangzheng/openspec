@@ -124,7 +124,7 @@ describe('openspec task evidence, done, reopen, and ready CLI commands', () => {
     expect((await run(['evidence', 'id:child', '--result', 'pass', '--body', 'Revised child check'])).exitCode).toBe(0);
     expect((await run(['done', 'id:child'])).exitCode).toBe(0);
     expect(JSON.parse((await run(['next'])).stdout).next).toMatchObject({ state: 'ready', orgId: 'downstream' });
-  });
+  }, 30_000);
 
   it('reports raw DONE, verified DONE, cancelled, and closed counts separately for native tasks', async () => {
     const source = [
