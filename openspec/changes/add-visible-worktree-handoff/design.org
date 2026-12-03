@@ -1,0 +1,108 @@
+#+TITLE: Design: 宿主内可见的工作树交接
+
+* Context
+本设计对应 [[file:proposal.org][proposal.org]] 与 [[file:specs/][specs/]] 下的两份规格增量。它要实现的原则只有两条：交接不带协议依赖，交接必须看得见。
+
+已经核实的现状与能力：
+
+- *现有交接是重依赖*：=src/core/worktree/orca/orca-worktree-handoff.ts:13= 要求 ~ORCA_CLI_COMMAND~、运行时可达，以及 ~agent.launch.v2~、~agent.launch.prompt-carry.v1~、~agent.launch.surface.v1~、~agent.launch.local-presentation.v1~、~agent-session.structured.v1~ 五项 capability；任一缺失在 =:111-113= 抛出 "Cannot verify the live local Orca caller and required structured launch capabilities."。~orca-worktree.ts:43-48~ 还要求 ~ORCA_CLI_COMMAND~ 是绝对路径的可执行文件。
+- *Herdr Desktop 的启动面*（=hc run --help= 实测）：~--name~、~--cwd~、~--on <machine>~、~--parent/--no-parent~、~--outlive-parent~、~--keep~、~--bg~、~--rm~、~--json~。~--bg~ 的含义是"启动后立刻返回、不把终端屏幕回流到调用方输出"，它本身不产生可见面。
+- *Herdr Desktop 的上屏面*（=herdr-app commands= 实测）：~terminal.keep --terminal <id> --place <位置>~、~space.select --index|--id~、~tab.rename --id --name~。
+- *legacy Herdr TUI*：~herdr pane split --direction right|down --cwd <path> --no-focus~、~herdr agent start <name> --kind <kind> --pane <id>~、~herdr agent prompt <target> <text> --wait~、~herdr agent get/read~、~herdr worktree open --branch <name>~。
+- *既有观测可复用*：~src/core/worktree/orca/agents.ts:77-98~ 已经用 ~herdr ls --json~ 统计 Herdr 侧 agent，说明宿主探测不引入新的依赖面。
+- *宿主内约束*：Desktop 只有在 ~$HC_TERMINAL_ID~ 存在时才能控制终端；legacy TUI 只有在 ~HERDR_ENV~ 为 1 时才能控制窗格。两者都不能从任意终端"凭空"操作。
+
+* Goals / Non-Goals
+** Goals
+- 交接 = 在目标 worktree 起一个 agent，并把它放到屏幕上，摘要是它唯一携带的上下文。
+- 后端按当前宿主选择：Herdr Desktop、legacy Herdr TUI、Orca（显式或结构化聊天环境）。
+- 每一步都可回读验证：终端在屏幕上、目录正确、摘要已送达、生命周期符合预期。
+- 失败可解释：报错指出失败环节与恢复方式，绝不报告伪成功。
+
+** Non-Goals
+- 不做会话迁移。把当前对话搬到目标 worktree 是 ~pi-worktree-session-switch~ 的范围；交接永远是新 agent 加摘要。
+- 不接管目标 agent 的审批。交接只负责"起起来、放到屏幕上、确认收到摘要"。
+- 不实现远端机器交接（~hc run --on <machine>~）。远端 worktree 配对已有独立能力，两者组合留作后续。
+- 不做 tab/窗格布局优化（自动选方向、避免过窄列），位置由 ~--handoff-place~ 或用户指定。
+
+* Decisions
+** 1. 与 Pi 会话切换的分工
+
+| 场景 | 机制 | 携带内容 | 用户看到 |
+|---|---|---|---|
+| 同一个任务换目录继续 | ~ctx.switchSession~（另一变更） | 整段对话分支 | 同一个 Pi 会话换了 cwd |
+| 把任务交给另一个 agent | 宿主可见启动（本变更） | 一段摘要 | 多一个标签页或窗格 |
+
+两者不互相替代：切换要求宿主的会话 API，交接只要求宿主能开终端。因此 Orca/不支持会话替换的宿主仍可用交接。
+
+** 2. 后端选择顺序
+
+1. 显式 ~--handoff-host herdr-desktop|herdr-tui|orca~ 优先。
+2. 否则按环境：~$HC_TERMINAL_ID~ 存在 → ~herdr-desktop~；~HERDR_ENV~ 为 1 → ~herdr-tui~；~ORCA_STRUCTURED_SESSION=1~ 或 ~ORCA_AGENT_SESSION_ID~ 存在 → ~orca~。
+3. 都不匹配 → 报错并给出替代命令（目标路径加启动命令），不猜、不启动任何进程。
+
+把 Orca 放在环境判定而非默认值，是因为结构化聊天里拿不到斜杠命令输入；那里的用户确实只有交接这一条路。
+
+** 3. 可见性协议（Desktop）
+
+一次操作内顺序执行，不中间回报：
+
+1. ~hc run --bg --json --name <名称> --cwd <目标路径> --no-parent --outlive-parent -- <agent> "<摘要>"~
+2. ~herdr-app do space.select --id <调用方 space>~
+3. ~herdr-app do terminal.keep --terminal <终端 id> --place tab|right|down~
+4. ~herdr-app do tab.rename --id <tab id> --name <名称>~
+
+三条硬约束来自宿主本身：只 ~--bg~ 不 keep 的终端在屏幕上不可见；~terminal.keep~ 跟随当前聚焦的 space，所以必须先选 space；~run~ 与 ~keep~ 之间停顿会导致"agent 起来了但屏幕上什么都没有"。
+
+** 4. 可见性协议（legacy TUI）
+
+1. ~herdr pane split --direction right|down --cwd <目标路径> --no-focus~ 取回窗格 id。
+2. ~herdr agent start <名称> --kind <kind> --pane <窗格 id>~。
+3. ~herdr agent get <名称>~ 回读状态；必要时 ~herdr agent read <名称> --lines 0~ 确认首屏。
+
+legacy 的分割窗格本身就在布局里，不需要额外上屏步骤；~--no-focus~ 保持调用方焦点不变。
+
+** 5. 摘要传递与送达确认
+
+摘要只作为 agent 的第一条消息传入（Desktop 在 ~hc run~ 的 argv 里，legacy 用 ~agent prompt --wait~ 前的启动参数）。启动后再 ~send~ 可能被丢弃，所以不作为主路径。
+
+Desktop 的启动回执里有 ~first_message.sent~；为假时不重发，先 ~hc read~ 看是否被信任对话框或审批弹窗挡住，再按提示补发。legacy 用 ~agent prompt --wait~ 的返回状态判断，超时或 stalled 同样先读再决定。
+
+** 6. 生命周期
+
+交接默认脱离调用方：Desktop 传 ~--no-parent --outlive-parent~，并回读 ~hc get~ 的 ~die_with_parent~ 为假才算"关掉当前标签也还在"；legacy 用 ~pane move --new-tab~ 或 ~new-workspace~ 达到同样效果。不传这些参数时，子终端会随父终端退出，这一点必须写进交接提示，避免用户关标签后以为任务还在。
+
+** 7. agent 选择
+
+~--handoff-agent pi|codex|agy|...~；默认值按顺序判定：Desktop 用 ~hc get "$HC_TERMINAL_ID"~ 的 agent 字段（当前这个终端里正在跑什么就起什么），否则 ~pi~。kind 列表以 ~herdr agent~ 输出的为准，不硬编码全集。
+
+** 8. 回执与失败语义
+
+成功回执包含：后端、终端或窗格标识、tab 标识、名称、放置位置、目标路径、agent kind、摘要送达标记。失败回执包含：已执行步骤、失败步骤、宿主原始错误、恢复建议。
+
+失败分类固定为四种：宿主不受支持、宿主 CLI 不可用、上屏失败、摘要未送达。四类都不允许返回成功状态，也不允许自动重试启动。
+
+** 9. 依赖与测试边界
+
+运行期依赖只有宿主 CLI 与目标 agent 可执行文件，不新增 npm 依赖。测试用 ~test/fixtures/~ 下放在 PATH 上的 ~hc~、~herdr-app~、~herdr~ 替身：替身记录 argv 序列并返回构造好的 JSON，用来断言顺序、参数与回读逻辑；真实宿主的观感与焦点行为由一次手工验证任务覆盖。宿主探测函数单独做单元测试：只凭环境变量判定，不看二进制是否存在。
+
+** 10. 与 Pi 扩展的边界
+
+~worktree_switch~ 的工具参数保持 ~handoff~ 与 ~summary~ 不变，后端由 CLI 决定。这样 ~pi-worktree-session-switch~ 与本变更不会同时改同一条适配器规格，两个变更可以独立合并。
+
+* Risks / Trade-offs
+- *宿主 UI 与 CLI 演进*：~hc~ 与 ~herdr-app~ 的命令面可能变化（例如放置位置的枚举）。缓解：命令构造集中在一个模块，失败时透传宿主原始错误，手工验证任务固定覆盖 Desktop 与 legacy 两条路径。
+- *焦点漂移*：~terminal.keep~ 跟随聚焦的 space。缓解：每次 keep 前立刻 ~space.select~，并在回执中记录实际 space，便于发现漂移。
+- *审批弹窗*：目标 agent 有自己的审批 UI，交接后可能停在对话框中。这是宿主的正确行为，交接只报告"已启动、摘要已送达"，不声称任务已推进。
+- *并发写*：交接后源会话与目标 agent 可能同时写同一批文件。缓解：交接提示要求源会话在交接后停止推进（与 Pi 切换的 ~terminate~ 语义一致），并在摘要中写明写范围。
+- *Windows*：~hc~ / ~herdr~ 在 Windows 上的可用性未验证。探测只认环境变量，缺失时归为"宿主不受支持"，不会产生半执行状态。
+
+* Migration Plan
+- ~--handoff~ 的默认后端从 Orca 变为按环境判定，属于用户可见的行为变更；changeset 记 minor 并说明 ~--handoff-host orca~ 可保留旧行为。
+- 已配置 Orca 的用户无需改动即可继续使用结构化交接（结构化聊天环境自动判定为 Orca）。
+- 回滚：适配层是新增模块，~worktreeSwitchCommand~ 回退到直接调用 Orca 实现即可；规格按 delta 反演。
+
+* Open Questions
+- 是否支持 ~hc run --on <machine>~ 的远端交接，与现有远端配对如何共用证据链？
+- 默认放置位置用 ~tab~ 还是继承调用方的分屏习惯（宽则右、窄则下）？
+- 交接是否需要独立于 ~--yes~ 的确认提示（现有 ~--handoff~ 已有确认语义），还是保持"预览加确认"两段式？

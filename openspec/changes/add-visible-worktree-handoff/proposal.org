@@ -1,0 +1,34 @@
+#+TITLE: Proposal: 把工作树交接实现为宿主内的可见启动
+
+* Why
+交接（handoff）的目的很简单：把接下来要做的事交给目标 worktree 里的另一个 agent，让它看得见、能接管、能等结果。当前实现把这件事绑在 Orca 的结构化启动协议上：=orca-worktree-handoff.ts= 要求 ~ORCA_CLI_COMMAND~ 是绝对路径、Orca 运行时可达，并且五项 capability 齐备（~agent.launch.v2~、~agent.launch.prompt-carry.v1~、~agent.launch.surface.v1~、~agent.launch.local-presentation.v1~、~agent-session.structured.v1~）。任一项不满足就整体失败，提示 "Cannot verify the live local Orca caller and required structured launch capabilities"。
+
+这带来两个后果：
+
+- *依赖过重*：不装 Orca、或 Orca 版本差一点，交接就完全不可用，尽管"在另一个目录起一个 agent"本身是终端宿主早就具备的能力。
+- *结果不可见*：结构化聊天是否真的起来、在哪个标签页、在哪个目录，调用方拿不到可核对的界面证据；而在终端里工作的用户对交接的预期恰恰是"屏幕上多出一个我能看的标签页"。
+
+Herdr 已经提供了依赖极少的原语：在指定目录启动一个 agent（~hc run --cwd~）、把它放到屏幕上（~herdr-app do terminal.keep~）、用名字寻址并读取状态（~hc get~ / ~hc read~ / ~hc wait~）；legacy TUI 对应 ~herdr pane split --cwd~ 加 ~herdr agent start~。这些都不需要协议协商，也不需要额外运行时——宿主本来就是用户正在使用的终端。
+
+* What Changes
+- *交接改为宿主内可见启动*：默认在当前终端宿主里，为目标 worktree 启动一个新的可见标签页或窗格，运行指定 agent，并把交接摘要作为它的第一条消息；随后回读宿主状态，确认它真的在屏幕上、在正确目录、并已收到摘要。
+- *后端按环境判定*：Herdr Desktop（~$HC_TERMINAL_ID~）、legacy Herdr TUI（~HERDR_ENV=1~）、Orca 结构化聊天（~ORCA_*~）；新增 ~--handoff-host~ 显式覆盖，Orca 不再默认。
+- *新增两个选项*：~--handoff-agent <kind>~ 选择目标 agent（默认按当前宿主判定，兜底 ~pi~），~--handoff-place tab|right|down~ 选择可见位置（默认 ~tab~）；交接默认脱离调用方进程存活，并回读确认。
+- *失败即报错*：不在受支持的宿主内、宿主 CLI 缺失、上屏失败、摘要未送达，都返回明确错误与可执行的替代命令，不静默退回、不猜、不报告伪成功。
+- *BREAKING*：~--handoff~ 不再默认等于"启动 Orca 聊天"。依赖该行为的脚本应显式传 ~--handoff-host orca~。
+
+* Capabilities
+** New Capabilities
+# 无新增能力目录，交接仍归入既有能力。
+
+** Modified Capabilities
+- ~worktree-cli-and-host-integration~
+- ~worktree-orca-and-agents~
+
+* Impact
+- *新增交接适配层*：~src/core/worktree/handoff/host.ts~（宿主探测与后端选择）、~host-plan.ts~（命令序列与可见放置计划）、~herdr-desktop.ts~、~herdr-tui.ts~（各自执行与回读）。
+- *改造既有 Orca 交接*：~src/core/worktree/orca/orca-worktree-handoff.ts~ 收窄为一个后端，保留其协议校验，但只在显式选择 Orca 时使用。
+- *CLI 与 MCP*：~src/cli/commands/worktree.ts~ 增加 ~--handoff-host~、~--handoff-agent~、~--handoff-place~，~src/commands/worktree.ts~ 的 ~worktreeSwitchCommand~ 改为委派适配层；~src/integrations/mcp/tools.ts~ 同步参数。
+- *Pi 宿主扩展*：~worktree_switch~ 的参数不变（~handoff~ 与 ~summary~），后端由 CLI 决定，避免两个变更同时修改同一条适配器规格。
+- *测试*：~test/core/worktree/handoff/~（宿主探测、命令序列、回读失败）、~test/commands/worktree-command.test.ts~（选项与 JSON 回执）、~test/fixtures/~ 下的宿主 CLI 替身。
+- *发布说明*：changeset minor，写明 ~--handoff~ 的默认后端变化与回退方式。
