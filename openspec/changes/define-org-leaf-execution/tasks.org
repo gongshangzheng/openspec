@@ -405,6 +405,20 @@
 :RECORDED_AT: 2026-12-03T05:39:34.634Z
 :END:
 以隔离副本基线 HEAD 原文与新文件逐项比对：add-tool-command-surface-capabilities 叶标题 33/33、状态 TODO 33/33、验收内容多重集合相等、7 个分组成为父任务；simplify-skill-installation 叶标题 90/90、状态 DONE 90/90、验收内容多重集合相等、13 个分组成为父任务。两者均无 TASK_ID 残留、补上 leaf-v1 声明与 TODO 关键字，省略的直属正文与标题逐字相同故无信息损失。openspec list 退出 0 且无 invalid 警告，两份 change 的 validate --strict 通过，任务计数按叶为 0/33 与 0/90；未补任何通过证据（simplify 的 DONE 叶仍会因 missing_evidence 被 ready/归档拒绝，符合预期）。
+*** [REOPENED] 2026-12-03T06:56:31.999Z 发现另外两份旧格式 tasks.org 未迁移：add-multi-harness-orchestration 与 upgrade-worktree-mu...
+:PROPERTIES:
+:RESULT: reopened
+:CRITERIA_SHA256: 6a16a58bf2172640cc02da4fae068976d3fe60f42858b7e20164b00a8da9df64
+:RECORDED_AT: 2026-12-03T06:56:31.999Z
+:END:
+发现另外两份旧格式 tasks.org 未迁移：add-multi-harness-orchestration 与 upgrade-worktree-multi-remote-and-leases
+*** [PASS] 2026-12-03T07:02:29.992Z 补充迁移两份遗漏清单并核对守恒
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 6a16a58bf2172640cc02da4fae068976d3fe60f42858b7e20164b00a8da9df64
+:RECORDED_AT: 2026-12-03T07:02:29.992Z
+:END:
+add-multi-harness-orchestration 与 upgrade-worktree-multi-remote-and-leases 由旧分组+Description 结构迁移为 leaf-v1：父任务各 6 个、叶任务 13/17 个；叶标题、状态（全部 TODO）、原 UUID 与 DEPENDS_ON（10/14 条）逐一保留，Acceptance Criteria 内容多重集合逐字一致，直属正文由原 Description 迁移且无省略。两份文件补上模型声明，task list 可读（19/23 项含父任务），openspec list 无 invalid 警告，两个 change 的 validate --strict 通过，未补任何证据。
 * DONE 跨平台验收所选清单的图与执行
 :PROPERTIES:
 :ID: 66aaa96d-a03b-4714-b87f-c3fdbd14a62a
