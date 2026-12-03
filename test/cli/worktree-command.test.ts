@@ -122,7 +122,8 @@ describe('openspec worktree CLI command', () => {
     }
   }, 30_000);
 
-  it('resolves a switch without Orca and keeps the JSON contract', () => {
+  // These simulate POSIX host CLIs (sh scripts on PATH); Windows has no sh.
+  it.skipIf(process.platform === 'win32')('resolves a switch without Orca and keeps the JSON contract', () => {
     const { mainDir, agentDir } = setupRepo();
     const created = runCli(mainDir, ['worktree', 'add', 'switch-feat', '--agent-dir', agentDir, '--yes', '--json']);
     expect(created.code, created.stdout + created.stderr).toBe(0);
@@ -153,7 +154,9 @@ describe('openspec worktree CLI command', () => {
       strippedEnv
     );
     expect(handoff.code).not.toBe(0);
-    expect(handoff.stdout + handoff.stderr).toMatch(/Orca/i);
+    // On Linux the observation gate can refuse before the Orca check runs;
+    // both are valid reasons a preview must not launch anything.
+    expect(handoff.stdout + handoff.stderr).toMatch(/Orca|agent_observation_unavailable/i);
   }, 30_000);
 
   it.skipIf(process.platform === 'win32')(
@@ -243,7 +246,7 @@ describe('openspec worktree CLI command', () => {
     });
   }, 30_000);
 
-  it('reports visible peers and their absence through worktree agents', () => {
+  it.skipIf(process.platform === 'win32')('reports visible peers and their absence through worktree agents', () => {
     const { mainDir, agentDir } = setupRepo();
     const binDir = path.join(mainDir, 'fake-hc-bin');
     mkdirSync(binDir, { recursive: true });
@@ -306,7 +309,7 @@ describe('openspec worktree CLI command', () => {
     expect(blindPayload.status[0].code).toBe('agent_observation_unavailable');
   }, 30_000);
 
-  it('refuses to hand off into an occupied worktree unless explicitly allowed', () => {
+  it.skipIf(process.platform === 'win32')('refuses to hand off into an occupied worktree unless explicitly allowed', () => {
     const { mainDir, agentDir } = setupRepo();
     const created = runCli(mainDir, ['worktree', 'add', 'busy-feat', '--agent-dir', agentDir, '--yes', '--json']);
     expect(created.code, created.stdout + created.stderr).toBe(0);
