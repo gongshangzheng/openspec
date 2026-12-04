@@ -122,7 +122,10 @@ export function registerTaskCommand(
         .requiredOption('--title <text>', 'Task title')
         .option('--description <text>', 'Task description body')
         .option('--criteria <text>', 'Acceptance criteria body')
-        .option('--depends-on <ids>', 'Comma-separated dependency task selectors'),
+        .option('--depends-on <ids>', 'Comma-separated dependency task selectors')
+        .option('--files <patterns>', 'Comma-separated repository-relative file patterns')
+        .option('--resources <names>', 'Comma-separated exclusive resource names')
+        .option('--driver <name>', 'Preferred dispatch driver'),
       hiddenStorePathOption
     )
   );
@@ -142,6 +145,9 @@ export function registerTaskCommand(
         .option('--description <text>', 'Updated description body')
         .option('--criteria <text>', 'Updated acceptance criteria body')
         .option('--depends-on <ids>', 'Updated comma-separated dependency task IDs (empty clears)')
+        .option('--files <patterns>', 'Updated comma-separated file patterns (empty clears)')
+        .option('--resources <names>', 'Updated comma-separated resource names (empty clears)')
+        .option('--driver <name>', 'Updated dispatch driver (empty clears)')
         .option('--custom <name=content>', 'Create or update a custom section (repeatable)', collectOption, [] as string[]),
       hiddenStorePathOption
     )

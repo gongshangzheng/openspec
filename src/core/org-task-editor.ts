@@ -74,6 +74,9 @@ export interface CreateOrgTaskMutation {
   description?: string;
   criteria?: string;
   dependsOn?: string[];
+  files?: string;
+  resources?: string;
+  driver?: string;
 }
 
 export interface EditOrgTaskCustomSection {
@@ -89,6 +92,9 @@ export interface EditOrgTaskMutation {
   criteria?: string;
   dependsOn?: string[];
   custom?: EditOrgTaskCustomSection[];
+  files?: string;
+  resources?: string;
+  driver?: string;
 }
 
 export interface RemoveOrgTaskMutation {
@@ -283,6 +289,9 @@ function normalizeMutation(mutation: OrgTaskMutation): OrgTaskMutation {
         ...(mutation.description !== undefined ? { description: mutation.description } : {}),
         ...(mutation.criteria !== undefined ? { criteria: mutation.criteria } : {}),
         ...(mutation.dependsOn !== undefined ? { dependsOn: normalizeIds(mutation.dependsOn) } : {}),
+        ...(mutation.files !== undefined ? { files: mutation.files } : {}),
+        ...(mutation.resources !== undefined ? { resources: mutation.resources } : {}),
+        ...(mutation.driver !== undefined ? { driver: mutation.driver } : {}),
       };
     case 'edit':
       return {
@@ -300,6 +309,9 @@ function normalizeMutation(mutation: OrgTaskMutation): OrgTaskMutation {
               })),
             }
           : {}),
+        ...(mutation.files !== undefined ? { files: mutation.files } : {}),
+        ...(mutation.resources !== undefined ? { resources: mutation.resources } : {}),
+        ...(mutation.driver !== undefined ? { driver: mutation.driver } : {}),
       };
     case 'remove':
       return {
@@ -511,6 +523,9 @@ function buildTaskLines(
     description?: string;
     criteria?: string;
     dependsOn?: string[];
+    files?: string;
+    resources?: string;
+    driver?: string;
   }
 ): OrgLine[] {
   const stars = '*'.repeat(level);
@@ -522,6 +537,15 @@ function buildTaskLines(
   ];
   if (task.dependsOn && task.dependsOn.length > 0) {
     lines.push(makeLine(`:DEPENDS_ON: ${task.dependsOn.join(', ')}`, eol));
+  }
+  if (task.files !== undefined) {
+    lines.push(makeLine(`:FILES: ${task.files}`, eol));
+  }
+  if (task.resources !== undefined) {
+    lines.push(makeLine(`:RESOURCES: ${task.resources}`, eol));
+  }
+  if (task.driver !== undefined) {
+    lines.push(makeLine(`:DRIVER: ${task.driver}`, eol));
   }
   if (task.description !== undefined) {
     validateDirectBodyDescription(task.description);
@@ -582,6 +606,102 @@ function updateDependsOnInLines(
     insertedLine,
     ...lines.slice(drawer.endLine),
   ];
+}
+
+type OrgTaskDispatchPropertyKey = 'FILES' | 'RESOURCES' | 'DRIVER';
+
+const ORG_TASK_DISPATCH_PROPERTY_KEYS: readonly OrgTaskDispatchPropertyKey[] = [
+  'FILES',
+  'RESOURCES',
+  'DRIVER',
+];
+
+function updateDispatchPropertiesInLines(
+  lines: OrgLine[],
+  task: OrgTaskStructure,
+  updates: ReadonlyArray<{ key: OrgTaskDispatchPropertyKey; value: string | undefined }>,
+  eol: '\r\n' | '\n'
+): OrgLine[] {
+  const changes = updates.filter(
+    (update): update is { key: OrgTaskDispatchPropertyKey; value: string } =>
+      update.value !== undefined
+  );
+  if (changes.length === 0) return lines;
+
+  const drawer = task.propertyDrawer;
+  if (!drawer) {
+    const added = changes
+      .filter((update) => update.value !== '')
+      .map((update) => makeLine(`:${update.key}: ${update.value}`, eol));
+    if (added.length === 0) return lines;
+    return [
+      ...lines.slice(0, task.planningEndLine),
+      makeLine(':PROPERTIES:', eol),
+      makeLine(`:ID: ${task.task.id}`, eol),
+      ...added,
+      makeLine(':END:', eol),
+      ...lines.slice(task.planningEndLine),
+    ];
+  }
+
+  let next = lines.slice();
+  const additions = changes.filter(
+    (update) =>
+      update.value !== '' && !drawer.properties.some((property) => property.key === update.key)
+  );
+  if (additions.length > 0) {
+    const indent = /^([ \t]*)/.exec(lines[drawer.endLine].text)?.[1] ?? '';
+    const addedLines = additions.map((update) =>
+      makeLine(`${indent}:${update.key}: ${update.value}`, eol)
+    );
+    next = [
+      ...next.slice(0, drawer.endLine),
+      ...addedLines,
+      ...next.slice(drawer.endLine),
+    ];
+  }
+
+  const replacements = changes
+    .flatMap((update) => {
+      const existing = drawer.properties.find((property) => property.key === update.key);
+      return existing ? [{ key: update.key, line: existing.line, value: update.value }] : [];
+    })
+    .sort((left, right) => right.line - left.line);
+
+  for (const replacement of replacements) {
+    if (replacement.value === '') {
+      next = [...next.slice(0, replacement.line), ...next.slice(replacement.line + 1)];
+      continue;
+    }
+    const indent = /^([ \t]*)/.exec(next[replacement.line].text)?.[1] ?? '';
+    next = [
+      ...next.slice(0, replacement.line),
+      makeLine(
+        `${indent}:${replacement.key}: ${replacement.value}`,
+        next[replacement.line].eol || eol
+      ),
+      ...next.slice(replacement.line + 1),
+    ];
+  }
+
+  return next;
+}
+
+function stripDispatchPropertiesInLines(
+  lines: OrgLine[],
+  task: OrgTaskStructure
+): OrgLine[] {
+  const drawer = task.propertyDrawer;
+  if (!drawer) return lines;
+  const dispatchLines = new Set(
+    drawer.properties
+      .filter((property) =>
+        ORG_TASK_DISPATCH_PROPERTY_KEYS.includes(property.key as OrgTaskDispatchPropertyKey)
+      )
+      .map((property) => property.line)
+  );
+  if (dispatchLines.size === 0) return lines;
+  return lines.filter((_, index) => !dispatchLines.has(index));
 }
 
 function replaceLineSpan(
@@ -790,10 +910,13 @@ function applyEdit(
     mutation.description !== undefined ||
     mutation.criteria !== undefined ||
     mutation.dependsOn !== undefined ||
+    mutation.files !== undefined ||
+    mutation.resources !== undefined ||
+    mutation.driver !== undefined ||
     (mutation.custom !== undefined && mutation.custom.length > 0);
   if (!hasAnyUpdate) {
     throw new OrgTaskEditError(
-      'No edits specified. Pass at least one of --title, --description, --criteria, --depends-on, or --custom.',
+      'No edits specified. Pass at least one of --title, --description, --criteria, --depends-on, --custom, --files, --resources, or --driver.',
       'no_edits_specified'
     );
   }
@@ -870,6 +993,24 @@ function applyEdit(
   if (mutation.dependsOn !== undefined) {
     const current = reparseSlice();
     slice = updateDependsOnInLines(slice, current, mutation.dependsOn, doc.eol);
+  }
+
+  if (
+    mutation.files !== undefined ||
+    mutation.resources !== undefined ||
+    mutation.driver !== undefined
+  ) {
+    const current = reparseSlice();
+    slice = updateDispatchPropertiesInLines(
+      slice,
+      current,
+      [
+        { key: 'FILES', value: mutation.files },
+        { key: 'RESOURCES', value: mutation.resources },
+        { key: 'DRIVER', value: mutation.driver },
+      ],
+      doc.eol
+    );
   }
 
   if (mutation.description !== undefined) {
@@ -956,6 +1097,9 @@ function applyEdit(
     mutation.description !== undefined ? 'description' : '',
     mutation.criteria !== undefined ? 'criteria' : '',
     mutation.dependsOn !== undefined ? 'dependsOn' : '',
+    mutation.files !== undefined ? 'files' : '',
+    mutation.resources !== undefined ? 'resources' : '',
+    mutation.driver !== undefined ? 'driver' : '',
     mutation.custom?.length ? `custom(${mutation.custom.map((c) => c.title).join(', ')})` : '',
   ].filter(Boolean);
 
@@ -1193,6 +1337,17 @@ function applySplit(doc: OrgTasksDocument, mutation: SplitOrgTaskMutation, seed:
     idByPart.set(part.id, previewOrgId(seed, index));
   }
 
+  const splitDispatchNotice =
+    source.task.files !== undefined ||
+    source.task.resources !== undefined ||
+    source.task.driver !== undefined
+      ? {
+          guidance: {
+            message: '原声明不再生效，请给子任务重新声明（--files/--resources/--driver）。',
+          },
+        }
+      : {};
+
   const resolvePartDeps = (deps?: string[]) => [
     ...new Set((deps ?? []).map((dep) => idByPart.get(dep) ?? dep)),
   ];
@@ -1216,10 +1371,17 @@ function applySplit(doc: OrgTasksDocument, mutation: SplitOrgTaskMutation, seed:
     const contentEndLine = source.endLine - trailingBlanks;
 
     if (!hasIndependentLeafState(source)) {
+      const baseLines = stripDispatchPropertiesInLines(doc.lines, source);
+      const removedLineCount = doc.lines.length - baseLines.length;
       return {
-        nextLines: replaceLineSpan(doc.lines, contentEndLine, contentEndLine, childLines),
+        nextLines: replaceLineSpan(
+          baseLines,
+          contentEndLine - removedLineCount,
+          contentEndLine - removedLineCount,
+          childLines
+        ),
         summary: `Split '${source.task.id}' into child tasks`,
-        details: { taskId: source.task.id, newTaskIds: childIds },
+        details: { taskId: source.task.id, newTaskIds: childIds, ...splitDispatchNotice },
       };
     }
 
@@ -1235,19 +1397,28 @@ function applySplit(doc: OrgTasksDocument, mutation: SplitOrgTaskMutation, seed:
       source.headingLine,
       ...source.subheadings.map((sub) => sub.line + lineDelta),
     ]);
+    const dispatchPropertyLines = new Set(
+      source.propertyDrawer?.properties
+        .filter((property) =>
+          ORG_TASK_DISPATCH_PROPERTY_KEYS.includes(property.key as OrgTaskDispatchPropertyKey)
+        )
+        .map((property) => property.line) ?? []
+    );
     const acceptanceLines = updatedDocLines
       .slice(source.startLine, contentEndLine + lineDelta)
-      .map((line, offset) => {
+      .flatMap((line, offset) => {
         const lineIdx = source.startLine + offset;
-        if (!headingLineIndices.has(lineIdx)) return line;
+        if (dispatchPropertyLines.has(lineIdx)) return [];
+        if (!headingLineIndices.has(lineIdx)) return [line];
         const starsMatch = /^(\*+)(.*)$/.exec(line.text);
         const eol = line.eol === '\r\n' || line.eol === '\n' ? line.eol : doc.eol;
         const shiftedLine = starsMatch
           ? makeLine(`${'*'.repeat(starsMatch[1].length + 1)}${starsMatch[2]}`, eol)
           : line;
-        return lineIdx === source.headingLine
+        const updatedLine = lineIdx === source.headingLine
           ? setTaskHeadingState(shiftedLine, 'TODO', eol)
           : shiftedLine;
+        return [updatedLine];
       });
 
     return {
@@ -1262,6 +1433,7 @@ function applySplit(doc: OrgTasksDocument, mutation: SplitOrgTaskMutation, seed:
         parentTaskId: parentId,
         acceptanceTaskId: source.task.id,
         newTaskIds: childIds,
+        ...splitDispatchNotice,
       },
     };
   }
@@ -1322,6 +1494,7 @@ function applySplit(doc: OrgTasksDocument, mutation: SplitOrgTaskMutation, seed:
       taskId: source.task.id,
       newTaskIds: [...idByPart.values()],
       redirects: [...redirects].map(([orgId, dependsOn]) => ({ orgId, dependsOn })),
+      ...splitDispatchNotice,
     },
   };
 }
@@ -2276,6 +2449,9 @@ function applyCreate(doc: OrgTasksDocument, mutation: CreateOrgTaskMutation, see
     description: mutation.description,
     criteria: mutation.criteria,
     dependsOn: mutation.dependsOn,
+    files: mutation.files,
+    resources: mutation.resources,
+    driver: mutation.driver,
   });
   let nextLines = replaceLineSpan(doc.lines, placement.insertAt, placement.insertAt, task);
   if (doc.lines.every(({ text }) => !text.trim())) {
