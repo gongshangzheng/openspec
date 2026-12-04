@@ -2,9 +2,11 @@
  * Telemetry module for anonymous usage analytics.
  *
  * Privacy-first design:
+ * - Off by default: nothing is sent unless the user explicitly opts in with
+ *   OPENSPEC_TELEMETRY=1 or `openspec config set telemetry.enabled true`
  * - Only tracks command name and version
  * - No arguments, file paths, or content
- * - Opt-out via OPENSPEC_TELEMETRY=0, DO_NOT_TRACK=1, or
+ * - Opt-out always wins: DO_NOT_TRACK=1, OPENSPEC_TELEMETRY=0, or
  *   `openspec config set telemetry.enabled false`
  * - Auto-disabled in CI environments
  * - Anonymous ID is a random UUID with no relation to the user
@@ -23,7 +25,7 @@ import { randomUUID } from 'crypto';
 import { getGlobalConfig, isGlobalConfigUnreadable } from '../core/global-config.js';
 import { isCiEnvironment } from '../utils/ci.js';
 import { getTelemetryConfig, updateTelemetryConfig } from './config.js';
-import { isTelemetryOptedOutByEnv } from './opt-out.js';
+import { isTelemetryOptedInByEnv, isTelemetryOptedOutByEnv } from './opt-out.js';
 
 // PostHog API key - public key for client-side analytics
 // This is safe to embed as it only allows sending events, not reading data
@@ -62,44 +64,50 @@ async function safeTelemetryFetch(url: string, options: RequestInit): Promise<Re
 }
 
 /**
- * Check if telemetry is enabled.
+ * Check if telemetry is enabled. Opt-in model: absent permission is off.
  *
  * Precedence (first match wins):
- * 1. OPENSPEC_TELEMETRY set to anything but an on-value (1/true/yes/on) → disabled
- * 2. DO_NOT_TRACK set to anything but an off-value (0/false/no/off) → disabled
- * 3. CI set to a truthy/on value → disabled (same rule as version-check)
- * 4. global config telemetry.enabled === false → disabled
- * 5. global config file exists but cannot be parsed → disabled
- * 6. otherwise enabled (unset config means on; opt-out model)
+ * 1. DO_NOT_TRACK set to anything but an off-value (0/false/no/off) → disabled
+ * 2. CI set to a truthy/on value → disabled (same rule as version-check)
+ * 3. OPENSPEC_TELEMETRY set → enabled only for an on-value (1/true/yes/on),
+ *    any other value (0/false/no/off or garbage) is disabled; an explicit
+ *    env opt-in outranks the global config
+ * 4. global config file exists but cannot be parsed → disabled
+ * 5. global config telemetry.enabled === true → enabled
+ * 6. otherwise disabled (unset config means off)
  *
  * Kept synchronous so call sites need not become async. Reads config via
  * sync getGlobalConfig() rather than async getTelemetryConfig().
  */
 export function isTelemetryEnabled(): boolean {
-  // Explicit opt-out, and the DO_NOT_TRACK standard. Both are read
-  // tolerantly (see opt-out.ts): an opt-out that only worked for one exact
-  // spelling would leave users tracked who believe they are not.
+  // The DO_NOT_TRACK standard and an explicit OPENSPEC_TELEMETRY off-value.
+  // Both are read tolerantly (see opt-out.ts): an opt-out that only worked
+  // for one exact spelling would leave users tracked who believe they are not.
   if (isTelemetryOptedOutByEnv()) {
     return false;
   }
 
-  // Auto-disable in CI environments (providers use true/1/yes/…)
+  // Auto-disable in CI environments (providers use true/1/yes/…), even when
+  // the user opted in: CI credentials are not the user's consent.
   if (isCiEnvironment()) {
     return false;
   }
 
-  // Global config opt-out (env/CI remain hard overrides above)
-  if (getGlobalConfig().telemetry?.enabled === false) {
-    return false;
+  // Explicit env opt-in wins over the config. Checked before the config read
+  // so an opted-in shell never depends on the config file at all.
+  if (isTelemetryOptedInByEnv()) {
+    return true;
   }
 
   // A config file that cannot be parsed reads as defaults, which carry no
-  // opt-out, but the file itself may hold one. Unknown is not consent.
+  // opt-in, but the file itself may hold one. Unknown is not consent.
   if (isGlobalConfigUnreadable()) {
     return false;
   }
 
-  return true;
+  // Config opt-in, in the one form the spec names. Anything else — including
+  // a missing section — stays off.
+  return getGlobalConfig().telemetry?.enabled === true;
 }
 
 /**
