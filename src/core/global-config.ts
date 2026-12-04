@@ -37,8 +37,6 @@ export interface GlobalConfig {
    * explicit --schema, change metadata, or project openspec/config.yaml schema.
    */
   defaultSchema?: string;
-  /** Workset opener rows (slice 7.1); hand-edited, validated on use. */
-  openers?: unknown;
   /** Anonymous usage analytics settings and identity. */
   telemetry?: TelemetryConfig;
   /** Whether the first-run shell-completions tip has been shown. */

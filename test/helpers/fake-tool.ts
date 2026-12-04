@@ -4,11 +4,11 @@ import * as path from 'node:path';
 import { withPrependedPathEnv } from './path-env.js';
 
 /**
- * Fake opener executables for workset launch tests (resurrected from
- * the f858c19^ workspace-open pattern). Each fake records its cwd and
- * argv to its own JSON log instead of opening anything; an optional
- * exit code exercises the honest-propagation contract. Paths are baked
- * into each shim so several fakes can sit on PATH at once.
+ * Fake external executables for tests that spawn a tool by name. Each
+ * fake records its cwd and argv to its own JSON log instead of doing
+ * anything; an optional exit code exercises the honest-propagation
+ * contract. Paths are baked into each shim so several fakes can sit on
+ * PATH at once.
  */
 
 export interface FakeTool {
@@ -56,11 +56,4 @@ export function envWithFakeTools(
     env = withPrependedPathEnv(env, fake.binDir);
   }
   return env;
-}
-
-export function readLaunchLog(logPath: string): {
-  cwd: string;
-  args: string[];
-} {
-  return JSON.parse(fs.readFileSync(logPath, 'utf-8'));
 }
