@@ -312,8 +312,7 @@ describe('openspec mcp spawned stdio JSON-RPC server', () => {
       expect(pingRes.result).toEqual({});
       expect(client.rawStdoutLines.length).toBe(lineCountBeforeNotify + 1);
 
-      expect(typeof (initRes.result as { instructions?: unknown }).instructions).toBe('string');
-      expect((initRes.result as { instructions: string }).instructions).toContain('openspec worktree agents');
+      expect(typeof (initRes.result as { instructions?: unknown }).instructions).toBe('undefined');
 
       const listRes = await client.request('tools/list');
       const tools = (listRes.result as { tools: Array<{ name: string; inputSchema: Record<string, unknown> }> }).tools;
@@ -336,40 +335,24 @@ describe('openspec mcp spawned stdio JSON-RPC server', () => {
         'openspec_task_split',
         'openspec_task_start',
         'openspec_validate',
-        'openspec_workspace',
-        'openspec_worktree_add',
-        'openspec_worktree_lease',
-        'openspec_worktree_list',
-        'openspec_worktree_pairing_check',
-        'openspec_worktree_remove',
-        'openspec_worktree_remove_batch',
-        'openspec_worktree_runtime',
-        'openspec_worktree_switch',
       ]);
+      expect(toolNames.filter((name) => name.includes('worktree') || name.includes('workspace'))).toEqual(
+        []
+      );
+      expect(toolNames.every((name) => name.startsWith('openspec_'))).toBe(true);
 
       const registeredTool = (name: string) => {
         const tool = tools.find((entry) => entry.name === name);
         if (!tool) throw new Error(`missing MCP tool ${name}`);
         return tool;
       };
-      expect(Object.keys(registeredTool('openspec_worktree_add').inputSchema.properties)).toEqual(
-        expect.arrayContaining(['root', 'change', 'preset'])
+      expect(Object.keys(registeredTool('openspec_task_list').inputSchema.properties)).toEqual(
+        expect.arrayContaining(['change', 'cwd', 'store'])
       );
-      expect(Object.keys(registeredTool('openspec_worktree_pairing_check').inputSchema.properties)).toContain('remote');
-      const switchProperties = registeredTool('openspec_worktree_switch').inputSchema.properties as Record<
-        string,
-        { enum?: string[] }
-      >;
-      expect(Object.keys(switchProperties)).toEqual(
-        expect.arrayContaining(['format', 'handoffAgent', 'handoffHost', 'handoffPlace', 'handoff', 'summary', 'target'])
+      expect(Object.keys(registeredTool('openspec_task_create').inputSchema.properties)).toEqual(
+        expect.arrayContaining(['change', 'id', 'title', 'preview', 'previewHash'])
       );
-      expect(switchProperties.format?.enum).toEqual(['bundle', 'orca']);
-      expect(switchProperties.handoffHost?.enum).toEqual(['herdr-desktop', 'herdr-tui', 'orca']);
-      expect(switchProperties.handoffPlace?.enum).toEqual(['tab', 'right', 'down']);
-      expect(Object.keys(registeredTool('openspec_worktree_runtime').inputSchema.properties)).toEqual(
-        expect.arrayContaining(['remote', 'all'])
-      );
-      expect(registeredTool('openspec_worktree_lease').inputSchema.required).toEqual(['op']);
+      expect(registeredTool('openspec_validate').inputSchema.required).toBeUndefined();
       expect(JSON.stringify(tools)).not.toContain('agentDir');
 
       const unknownMethod = await client.request('resources/list');
@@ -756,76 +739,14 @@ describe('openspec mcp spawned stdio JSON-RPC server', () => {
         '2',
       ]);
 
-      // Worktree & workspace MCP round-trips inside a temporary Git repo
-      const gitRepoDir = path.join(tempDir, 'mcp-git-repo');
-      fs.mkdirSync(gitRepoDir, { recursive: true });
-      const { execFileSync } = await import('node:child_process');
-      execFileSync('git', ['init', '-b', 'main', gitRepoDir]);
-      execFileSync('git', ['config', 'user.name', 'Test User'], { cwd: gitRepoDir });
-      execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: gitRepoDir });
-      fs.writeFileSync(path.join(gitRepoDir, 'README.md'), '# MCP Git\n');
-      execFileSync('git', ['add', 'README.md'], { cwd: gitRepoDir });
-      execFileSync('git', ['commit', '-m', 'init'], { cwd: gitRepoDir });
-
-      const wtList = await client.callTool('openspec_worktree_list', { cwd: gitRepoDir });
-      expect(wtList.isError).toBe(false);
-      expect(wtList.structuredContent.worktrees).toHaveLength(1);
-
-      const wtPair = await client.callTool('openspec_worktree_pairing_check', { cwd: gitRepoDir });
-      expect(wtPair.isError).toBe(false);
-      expect(wtPair.structuredContent.rows).toHaveLength(1);
-
-      const leaseAcquire = await client.callTool('openspec_worktree_lease', {
-        cwd: gitRepoDir,
-        op: 'acquire',
-        sessionId: 'mcp-holder',
-        agent: 'codex',
-        mode: 'write',
-        change: 'mcp-demo',
-      });
-      expect(leaseAcquire.isError).toBe(false);
-      expect(leaseAcquire.structuredContent).toMatchObject({
-        acquired: true,
-        lease: { sessionId: 'mcp-holder', mode: 'write', change: 'mcp-demo' },
-      });
-
-      const leaseConflict = await client.callTool('openspec_worktree_lease', {
-        cwd: gitRepoDir,
-        op: 'acquire',
-        sessionId: 'mcp-contender',
-        agent: 'codex',
-        mode: 'write',
-      });
-      expect(leaseConflict.isError).toBe(false);
-      expect(leaseConflict.structuredContent).toMatchObject({
-        acquired: false,
-        conflict: {
-          sessionId: 'mcp-holder',
-          dispatchHint: { target: path.resolve(gitRepoDir) },
-        },
-      });
-
-      const leaseList = await client.callTool('openspec_worktree_lease', {
-        cwd: gitRepoDir,
-        op: 'list',
-      });
-      expect(leaseList.isError).toBe(false);
-      expect(leaseList.structuredContent.leases).toHaveLength(1);
-
-      const leaseRelease = await client.callTool('openspec_worktree_lease', {
-        cwd: gitRepoDir,
-        op: 'release',
-        sessionId: 'mcp-holder',
-      });
-      expect(leaseRelease.isError).toBe(false);
-      expect(leaseRelease.structuredContent).toEqual({ released: true, sessionId: 'mcp-holder' });
-
-      const wsCheck = await client.callTool('openspec_workspace', {
-        cwd: gitRepoDir,
-        intent: 'continuing',
-      });
-      expect(wsCheck.isError).toBe(false);
-      expect(wsCheck.structuredContent.protectedBranch).toBe(true);
+      // Retired worktree and workspace tools must be rejected as unknown MCP tools.
+      for (const retiredTool of ['openspec_worktree_list', 'openspec_worktree_lease', 'openspec_workspace']) {
+        const retired = await client.request('tools/call', {
+          name: retiredTool,
+          arguments: { cwd: projectDir },
+        });
+        expect(retired.error?.code).toBe(-32602);
+      }
     } finally {
       const exitCode = await client.close();
       expect(exitCode).toBe(0);
