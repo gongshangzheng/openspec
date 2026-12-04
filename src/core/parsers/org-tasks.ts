@@ -14,6 +14,9 @@ export interface OrgTask {
   position?: string;
   parentId?: string;
   dependencies: string[];
+  files?: string[];
+  resources?: string[];
+  driver?: string;
   line: number;
   description: string;
   criteria: string;
@@ -97,6 +100,100 @@ export class OrgTaskParseError extends Error {
 }
 
 const NATIVE_TASK_HEADING_PATTERN = /^(TODO|DOING|WAITING|DONE|CANCELLED|ABORTED)(?:[ \t]+(.+))?$/;
+
+const ORG_TASK_DISPATCH_KEYS = ['FILES', 'RESOURCES', 'DRIVER'] as const;
+type OrgTaskDispatchPropertyKey = (typeof ORG_TASK_DISPATCH_KEYS)[number];
+
+type OrgTaskDispatchDeclaration = Partial<Pick<OrgTask, 'files' | 'resources' | 'driver'>>;
+
+function lastOrgTaskProperty(
+  drawer: OrgTaskStructure['propertyDrawer'],
+  key: OrgTaskDispatchPropertyKey
+): OrgPropertyEntry | undefined {
+  if (!drawer) return undefined;
+  for (let index = drawer.properties.length - 1; index >= 0; index--) {
+    const property = drawer.properties[index];
+    if (property.key === key) return property;
+  }
+  return undefined;
+}
+
+function splitOrgTaskFilesProperty(value: string): string[] {
+  const items: string[] = [];
+  let current = '';
+  let braceDepth = 0;
+  for (const character of value) {
+    if (character === '{') braceDepth++;
+    else if (character === '}' && braceDepth > 0) braceDepth--;
+    if (character === ',' && braceDepth === 0) {
+      items.push(current.trim());
+      current = '';
+      continue;
+    }
+    current += character;
+  }
+  items.push(current.trim());
+  return items;
+}
+
+function parseOrgTaskDispatchDeclaration(
+  drawer: OrgTaskStructure['propertyDrawer'],
+  sourcePath: string,
+  taskId: string,
+  position: string | undefined,
+  hasChildTasks: boolean
+): OrgTaskDispatchDeclaration {
+  const declarations = ORG_TASK_DISPATCH_KEYS.flatMap((key) => {
+    const property = lastOrgTaskProperty(drawer, key);
+    return property ? [{ key, property }] : [];
+  }).sort((left, right) => left.property.line - right.property.line);
+
+  if (hasChildTasks && declarations.length > 0) {
+    const [{ key, property }] = declarations;
+    throw new OrgTaskParseError(
+      sourcePath,
+      property.line + 1,
+      `:${key}: is only allowed on leaf tasks; task ${taskId} at '${position}' has child tasks`
+    );
+  }
+
+  const declaration: OrgTaskDispatchDeclaration = {};
+  for (const { key, property } of declarations) {
+    if (key === 'DRIVER') {
+      if (property.value === '') {
+        throw new OrgTaskParseError(
+          sourcePath,
+          property.line + 1,
+          `invalid :DRIVER: value in task ${taskId}: must not be empty`
+        );
+      }
+      declaration.driver = property.value;
+      continue;
+    }
+
+    const items = key === 'FILES'
+      ? splitOrgTaskFilesProperty(property.value)
+      : property.value.split(',').map((item) => item.trim());
+    const emptyIndex = items.findIndex((item) => item === '');
+    if (emptyIndex !== -1) {
+      throw new OrgTaskParseError(
+        sourcePath,
+        property.line + 1,
+        `invalid :${key}: value in task ${taskId}: entry ${emptyIndex + 1} is empty; comma-separated entries must not be empty`
+      );
+    }
+    if (key === 'FILES' && !items.some((item) => !item.startsWith('!'))) {
+      throw new OrgTaskParseError(
+        sourcePath,
+        property.line + 1,
+        `invalid :FILES: value in task ${taskId}: at least one non-excluded entry is required when using ! exclusions`
+      );
+    }
+    if (key === 'FILES') declaration.files = items;
+    else declaration.resources = items;
+  }
+  return declaration;
+}
 
 function parseOrgTaskModel(doc: OrgDocument, firstHeadingLine: number, sourcePath: string): OrgTaskModel {
   const declarations = doc.keywords.filter((entry) => entry.key === ORG_TASK_MODEL_DIRECTIVE);
@@ -404,6 +501,11 @@ export function parseOrgTasksDocument(content: string, sourcePath: string): OrgT
           contentStartLine: child.index + 1,
         });
       }
+
+      Object.assign(
+        task,
+        parseOrgTaskDispatchDeclaration(propertyDrawer, sourcePath, id, position, childTasks.length > 0)
+      );
 
       const subheadings: Array<{ line: number; level: number; title: string }> = [];
       collectSubheadings(heading.children, subheadings);
