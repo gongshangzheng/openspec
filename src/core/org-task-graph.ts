@@ -61,6 +61,9 @@ export interface OrgTaskGraphNode {
   delivery: PersistedOrgTaskDeliveryState;
   summary: OrgTaskSubtreeSummary;
   evidence?: string;
+  files?: string[];
+  resources?: string[];
+  driver?: string;
 }
 
 export interface OrgTaskGraph {
@@ -181,6 +184,11 @@ function projectNode(
     ...(persistedNode.role === 'leaf' && structure.task.evidence !== undefined
       ? { evidence: structure.task.evidence }
       : {}),
+    ...(structure.task.files !== undefined ? { files: [...structure.task.files] } : {}),
+    ...(structure.task.resources !== undefined
+      ? { resources: [...structure.task.resources] }
+      : {}),
+    ...(structure.task.driver !== undefined ? { driver: structure.task.driver } : {}),
   };
 }
 
@@ -335,6 +343,9 @@ export interface OrgTaskRunnableCandidate {
   title: string;
   state: OrgTaskState;
   parentId?: string;
+  files?: string[];
+  resources?: string[];
+  driver?: string;
 }
 
 export interface OrgTaskRunnableBlocker {
@@ -375,6 +386,9 @@ function toRunnableCandidate(node: OrgTaskGraphNode): OrgTaskRunnableCandidate {
     title: node.title,
     state: node.state,
     ...(node.parentId !== undefined ? { parentId: node.parentId } : {}),
+    ...(node.files !== undefined ? { files: [...node.files] } : {}),
+    ...(node.resources !== undefined ? { resources: [...node.resources] } : {}),
+    ...(node.driver !== undefined ? { driver: node.driver } : {}),
   };
 }
 
