@@ -37,6 +37,9 @@ import {
 
 const require = createRequire(import.meta.url);
 const { version: OPENSPEC_VERSION } = require('../../package.json');
+// Fork builds carry a suffix and deliberately skip upstream update checks, so
+// the comparisons below only describe an unsuffixed (upstream) build.
+const isForkVersion = /[-+]/.test(OPENSPEC_VERSION);
 
 // Resolved so the fixtures carry a drive letter on Windows, where an
 // unresolved POSIX path can never prefix-match a resolved one.
@@ -1604,7 +1607,7 @@ describe('standalone update check', () => {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   });
 
-  it('does not offer a release whose files are still being attached (#2185)', async () => {
+  it.skipIf(isForkVersion)('does not offer a release whose files are still being attached (#2185)', async () => {
     const newer = nextMinor(OPENSPEC_VERSION);
     feed(newer, OPENSPEC_VERSION);
     complete(OPENSPEC_VERSION);
@@ -1636,7 +1639,7 @@ describe('standalone update check', () => {
     await expect(checkForCliUpdate()).resolves.toEqual({ status: 'available', latest: newer });
   });
 
-  it('needs only the feed when nothing in it is newer', async () => {
+  it.skipIf(isForkVersion)('needs only the feed when nothing in it is newer', async () => {
     feed(OPENSPEC_VERSION, '0.1.0');
     const { checkForCliUpdate } = await loadStandalone();
 
@@ -1644,7 +1647,7 @@ describe('standalone update check', () => {
     expect(requests).toEqual([`${RELEASES}.atom`]);
   });
 
-  it('skips prerelease tags, as the installer does', async () => {
+  it.skipIf(isForkVersion)('skips prerelease tags, as the installer does', async () => {
     routes[`${RELEASES}.atom`] = (res) => {
       res.writeHead(200);
       res.end(
@@ -1701,7 +1704,7 @@ describe('standalone update check', () => {
     server.closeAllConnections();
   });
 
-  it('is not disabled by a registry setting it never uses', async () => {
+  it.skipIf(isForkVersion)('is not disabled by a registry setting it never uses', async () => {
     process.env.npm_config_registry = 'http://registry.internal/';
     feed(OPENSPEC_VERSION);
     const { checkForCliUpdate } = await loadStandalone();

@@ -166,6 +166,10 @@ export function parseLocatedTaskLines(content: string): LocatedParsedTask[] {
 export interface TaskProgress {
   total: number;
   completed: number;
+  /** Native Org tasks only: executable leaves, i.e. the `total` denominator. */
+  leafCount?: number;
+  /** Native Org tasks only: grouping parents, which never execute or close. */
+  parentCount?: number;
 }
 
 export function countTasksFromContent(content: string): TaskProgress {
@@ -377,12 +381,21 @@ export async function readOrgTaskProgress(
         .tasks.map(({ task }) => task)
     : [];
 
+  const parentIds = new Set<string>();
+  for (const node of loaded.graph.nodes) {
+    if (node.parentId !== undefined) parentIds.add(node.parentId);
+  }
+  const parentCount = parentIds.size;
+  const leafCount = loaded.graph.nodes.length - parentCount;
+
   return {
     sourcePath: loaded.sourcePath,
     missing: false,
     tasks,
     total: readiness.total,
     completed: readiness.closedCount ?? 0,
+    leafCount,
+    parentCount,
     progress: {
       doneCount: readiness.doneCount,
       verifiedDoneCount: readiness.verifiedDoneCount,
@@ -450,7 +463,14 @@ export async function getListedTaskProgress(
       graphMode: 'readonly',
       includeTasks: false,
     });
-    return result.missing ? { total: 0, completed: 0 } : { total: result.total, completed: result.completed };
+    return result.missing
+      ? { total: 0, completed: 0 }
+      : {
+          total: result.total,
+          completed: result.completed,
+          leafCount: result.leafCount,
+          parentCount: result.parentCount,
+        };
   } catch (error) {
     if (error instanceof OrgTaskParseError) {
       return {
@@ -465,8 +485,11 @@ export async function getListedTaskProgress(
 
 export function formatTaskStatus(progress: TaskProgress): string {
   if (progress.total === 0) return 'No tasks';
+  // Native Org trees count only executable leaves; parents never close, so say
+  // which denominator the ratio uses instead of implying tasks went missing.
+  const unit = progress.parentCount ? `leaves, ${progress.parentCount} parents` : 'tasks';
   if (progress.completed === progress.total) return '✓ Complete';
-  return `${progress.completed}/${progress.total} tasks`;
+  return `${progress.completed}/${progress.total} ${unit}`;
 }
 
 

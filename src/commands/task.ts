@@ -818,7 +818,8 @@ export async function taskCommand(
     } else {
       for (const task of tasks) console.log(`${task.id} ${task.state} ${task.title}`);
       if ('progress' in result && result.progress) {
-        console.log(`${result.progress.verifiedDoneCount} verified DONE; ${result.progress.cancelledCount} cancelled; ${result.progress.abortedCount ?? 0} aborted; ${result.progress.closedCount}/${result.total} closed.`);
+        const parentNote = result.parentCount ? ` (${result.parentCount} parents)` : '';
+        console.log(`${result.progress.verifiedDoneCount} verified DONE; ${result.progress.cancelledCount} cancelled; ${result.progress.abortedCount ?? 0} aborted; ${result.progress.closedCount}/${result.total} leaves closed${parentNote}.`);
       }
       emitGraphWarning();
     }

@@ -713,6 +713,8 @@ it('counts leaf execution progress in readOrgTaskProgress and getListedTaskProgr
     expect(await getListedTaskProgress(changesDir, 'leaf-progress', projectRoot)).toEqual({
       total: 2,
       completed: 2,
+      leafCount: 2,
+      parentCount: 1,
     });
   } finally {
     await fs.rm(projectRoot, { recursive: true, force: true });

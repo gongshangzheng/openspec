@@ -509,7 +509,9 @@ export class ChangeCommand {
         const taskStatusText = progress.invalid
           ? ` [invalid tasks: ${progress.invalid.message}]`
           : progress.total > 0
-            ? ` [tasks ${progress.completed}/${progress.total}]`
+            ? progress.parentCount
+              ? ` [tasks ${progress.completed}/${progress.leafCount} leaves, ${progress.parentCount} parents]`
+              : ` [tasks ${progress.completed}/${progress.total}]`
             : '';
         if (await isDefinitelyMissing(proposalPath)) {
           console.log(`${changeName}: (no ${proposalFilename} yet)${taskStatusText}`);

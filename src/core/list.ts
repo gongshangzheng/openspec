@@ -21,6 +21,8 @@ interface ChangeInfo {
   name: string;
   completedTasks: number;
   totalTasks: number;
+  /** Native Org trees: grouping parents, which never execute or close. */
+  parentCount?: number;
   lastModified: Date;
   archived: boolean;
   /** Set when the entry is a namespace folder rather than a change (#1846). */
@@ -186,6 +188,7 @@ export class ListCommand {
         changes.push({
           name: changeDir.name,
           completedTasks: progress.completed,
+          parentCount: progress.parentCount,
           totalTasks: progress.total,
           lastModified,
           archived: changeDir.archived,
@@ -264,7 +267,11 @@ export class ListCommand {
             ? 'not a change'
             : change.invalidTasks
               ? 'invalid tasks'
-              : formatTaskStatus({ total: change.totalTasks, completed: change.completedTasks });
+              : formatTaskStatus({
+                  total: change.totalTasks,
+                  completed: change.completedTasks,
+                  ...(change.parentCount ? { parentCount: change.parentCount } : {}),
+                });
           const timeAgo = formatRelativeTime(change.lastModified);
           console.log(`${padding}${paddedName}     ${status.padEnd(12)}  ${timeAgo}`);
         }
