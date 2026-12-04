@@ -225,7 +225,7 @@ program.hook('preAction', async (thisCommand, actionCommand) => {
   await trackCommand(commandPath, version);
 });
 
-// Shutdown telemetry after command completes
+// Release telemetry after the command completes, without waiting on it
 program.hook('postAction', async (_thisCommand, actionCommand) => {
   // Nothing to flush (preAction tracked nothing), and the tip is always
   // deferred for completion runs, so skip loading either module.
@@ -245,10 +245,19 @@ program.hook('postAction', async (_thisCommand, actionCommand) => {
       silent: shouldDeferCompletionTip(actionCommand, Boolean(process.stderr.isTTY)),
     });
   } finally {
-    // The flush runs even if the hint throws: parse() is synchronous, so a
-    // rejection here has no catch anywhere above it.
+    // The flush is started even if the hint throws: parse() is synchronous, so
+    // a rejection here has no catch anywhere above it.
+    //
+    // Deliberately never awaited. The event request was already started in
+    // preAction and is bounded by its own abort timeout, so awaiting the flush
+    // put that timeout (~1s against an unreachable endpoint) on the critical
+    // path of every CLI exit. Releasing the reference instead means a very
+    // short-lived opted-in command may exit before its event lands; that is the
+    // accepted trade — telemetry never buys itself tail latency.
     const { shutdown } = await import('../telemetry/index.js');
-    await shutdown();
+    void shutdown().catch(() => {
+      // Silent failure - telemetry must never affect CLI exit.
+    });
   }
 });
 
