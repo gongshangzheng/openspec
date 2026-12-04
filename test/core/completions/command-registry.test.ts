@@ -348,4 +348,15 @@ describe('command completion registry', () => {
       'json',
     ]);
   });
+
+  it('no longer offers the retired worktree command', () => {
+    // `openspec worktree` is retired in favour of external orchestration, so
+    // neither the completion data nor the CLI may advertise it.
+    expect(command('worktree'), 'worktree completion entry').toBeUndefined();
+    expect(
+      program.commands.some((child) => child.name() === 'worktree'),
+      'worktree Commander command'
+    ).toBe(false);
+    expect(COMMAND_REGISTRY.map((entry) => entry.name)).not.toContain('worktree');
+  });
 });

@@ -13,7 +13,6 @@ import { registerContextCommand } from './commands/context.js';
 import { registerWorksetCommand } from './commands/workset.js';
 import { registerTaskCommand } from './commands/task.js';
 import { registerMcpCommand } from './commands/mcp.js';
-import { registerWorktreeCommand } from './commands/worktree.js';
 import { DEFAULT_SCHEMA } from '../commands/workflow/default-schema.js';
 import type {
   StatusOptions,
@@ -882,7 +881,6 @@ program
 
 registerTaskCommand(program, { hiddenStorePathOption, failWithError });
 registerMcpCommand(program, { failWithError });
-registerWorktreeCommand(program, { failWithError });
 
 // Templates command
 program
