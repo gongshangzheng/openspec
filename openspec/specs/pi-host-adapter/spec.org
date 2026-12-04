@@ -1,109 +1,43 @@
 #+TITLE: pi-host-adapter Specification
 
 * Purpose
-为使用 Pi 编码代理的项目提供项目级 =.pi/extensions/openspec.ts= 扩展同步与清理能力，并通过可移植的 OpenSpec CLI 调用直接暴露任务、校验、Worktree 生命周期管理、=/worktree= 命令与归档收尾提醒。
+为使用 Pi 编码代理的项目提供项目级 =.pi/extensions/openspec.ts= 扩展同步与清理能力，并通过可移植的 OpenSpec CLI 调用直接暴露任务与校验工具。
 
 * Requirements
 ** Requirement: Synchronize and clean up project-local Pi extension safely
-当项目选择 =pi= 工具且未在生效的 =openspec/config.yaml= 中关闭 =adapters.pi.enabled= 时，=piHostAdapter= SHALL 在项目根目录下同步受管的 =.pi/extensions/openspec.ts=，支持 =--dry-run= 规划；当适配器被禁用或不再选中时仅删除带受管头标识的文件，保留用户自管文件、技能、CLI 与全局配置。
+当项目选择 ~pi~ 工具且未在生效的 ~openspec/config.yaml~ 中关闭 ~adapters.pi.enabled~ 时， ~piHostAdapter~ SHALL 在项目根目录下同步单一精简的受管 ~.pi/extensions/openspec.ts~ （不按角色拆分多份扩展），支持 ~--dry-run~ 规划；当适配器被禁用或不再选中时仅删除带受管头标识的文件，保留用户自管文件、技能、CLI 与全局配置。
 
 *** Scenario: Init and update write managed Pi extension using resolved planning root
-- *WHEN* 用户在本地仓库或 =store:= 指针仓库执行 =openspec init --tools pi= 或 =openspec update=，且规划归属配置中的 =adapters.pi.enabled= 未设为 =false=
-- *THEN* 适配器使用跨平台路径解析写入带有受管头注释的 =.pi/extensions/openspec.ts=
-- *AND* 不修改 =store:= 指针仓库自身的 =openspec/config.yaml=，也不创建或修改任何用户级全局配置文件
+- *WHEN* 用户在本地仓库或 ~store:~ 指针仓库执行 ~openspec init --tools pi~ 或 ~openspec update~ ，且规划归属配置中的 ~adapters.pi.enabled~ 未设为 ~false~
+- *THEN* 适配器使用 ~path.join()~ 解析并写入带有受管头注释的单一 ~.pi/extensions/openspec.ts~
+- *AND* 不修改 ~store:~ 指针仓库自身的 ~openspec/config.yaml~ ，也不创建或修改任何用户级全局配置文件
 
 *** Scenario: Disable or deselect removes only OpenSpec-managed extension and supports dry-run
-- *WHEN* =adapters.pi.enabled= 设为 =false= 并执行 =openspec update --dry-run= 及真实 =openspec update=
-- *THEN* =--dry-run= 计划记录删除 =.pi/extensions/openspec.ts= 而不修改磁盘
-- *AND* 真实更新仅删除带受管头注释的 =.pi/extensions/openspec.ts=，同时完整保留无关用户文件、=.agents/skills/= 技能与 CLI 命令
+- *WHEN* ~adapters.pi.enabled~ 设为 ~false~ 并执行 ~openspec update --dry-run~ 及真实 ~openspec update~
+- *THEN* ~--dry-run~ 计划记录删除 ~.pi/extensions/openspec.ts~ 而不修改磁盘
+- *AND* 真实更新仅删除带受管头注释的 ~.pi/extensions/openspec.ts~ ，同时完整保留无关用户文件、 ~.agents/skills/~ 技能与 CLI 命令
 
 *** Scenario: User-owned extension without managed header is preserved
-- *WHEN* 项目中的 =.pi/extensions/openspec.ts= 不包含 OpenSpec 受管头注释
-- *THEN* 无论 =adapters.pi.enabled= 为启用还是禁用，=sync= 与 =remove= 均不得覆盖或删除该用户文件
+- *WHEN* 项目中的 ~.pi/extensions/openspec.ts~ 不包含 OpenSpec 受管头注释
+- *THEN* 无论 ~adapters.pi.enabled~ 为启用还是禁用， ~sync~ 与 ~remove~ 均不得覆盖或删除该用户文件
 
 *** Scenario: Cross-platform extension path resolution on Windows and POSIX
-- *WHEN* 适配器在不同操作系统上构建或规划 =.pi/extensions/openspec.ts= 路径
+- *WHEN* 适配器在不同操作系统上构建或规划 ~.pi/extensions/openspec.ts~ 路径
 - *THEN* 路径始终通过原生路径拼接 API 解析自项目根目录，并按所运行平台的路径分隔符与大小写规则正确读写文件
 
 ** Requirement: Register zero-dependency portable Pi tools with direct CLI execution
-生成的 ~.pi/extensions/openspec.ts~ SHALL 不导入外部 Pi 运行期包且不硬编码本地检出路径，通过 ~OPENSPEC_BIN~ 与可选 ~OPENSPEC_CLI_ARGS~ 直接注册任务、校验、Worktree 生命周期（含 ~worktree_lease~ 及多远端/预设/交接参数，移除 ~agentDir~）与提案工作区工具，并在宿主支持时挂载 ~/worktree~ 命令与 ~openspec archive~ 后的 ~tool_result~ 收尾提醒钩子。会话切换工具按 ~Switch the Pi session into a registered worktree~ 的要求在宿主内实现，其余工具不触发 ~ctx.ui.confirm~。
+生成的 ~.pi/extensions/openspec.ts~ SHALL 保持零外部包依赖且不硬编码本地检出路径，通过 ~OPENSPEC_BIN~ 与可选 ~OPENSPEC_CLI_ARGS~ 仅注册纯 OpenSpec 任务与校验工具（ ~openspec_task_list~ 、 ~openspec_task_show~ 、 ~openspec_task_next~ 含可选 ~role~ 参数、 ~openspec_task_ready~ 、 ~openspec_task_mutate~ 、 ~openspec_validate~ ），不再注册任何 ~worktree_*~ 工具、 ~openspec_workspace~ 、 ~runPiOrgTaskDispatchFlow~ 、 ~/worktree~ 命令或 worktree 生命周期钩子，也不触发 ~ctx.ui.confirm~ 。
 
 *** Scenario: Portable tool, command, and archive-reminder hook registration without external imports
 - *WHEN* 在独立测试上下文或 Pi 宿主中加载生成的 ~.pi/extensions/openspec.ts~
-- *THEN* 扩展使用纯 JSON Schema 参数对象注册 ~openspec_task_list~、~openspec_task_show~、~openspec_task_next~、~openspec_task_ready~、~openspec_task_mutate~、~openspec_validate~、~worktree_list~、~worktree_add~、~worktree_remove~、~worktree_remove_batch~、~worktree_pairing_check~、~worktree_switch~、~worktree_runtime~、~worktree_lease~ 和 ~openspec_workspace~
-- *AND* 当 ~pi.registerCommand~ 与 ~pi.on~ 可用时注册 ~/worktree~ 斜杠命令及 ~tool_result~ 归档收尾提醒钩子
-- *AND* 除 ~worktree_switch~ 外的工具仅通过 Node.js 内置模块与 OpenSpec CLI 工作，不导入 Pi 运行期包，不包含开发机本地仓库路径，也不调用 ~ctx.ui.confirm~
+- *THEN* 扩展使用纯 JSON Schema 参数对象仅注册 ~openspec_task_list~ 、 ~openspec_task_show~ 、 ~openspec_task_next~ 、 ~openspec_task_ready~ 、 ~openspec_task_mutate~ 与 ~openspec_validate~ 六个工具
+- *AND* 扩展仅使用 Node.js 内置模块与 OpenSpec CLI 工作，不导入 ~@earendil-works/pi-coding-agent~ 或任何外部 Pi 运行期包，不包含 ~worktree_*~ 工具、 ~openspec_workspace~ 、 ~/worktree~ 命令或归档提醒/共享目录钩子，也不调用 ~ctx.ui.confirm~
 
 *** Scenario: Direct task mutation execution supports optional preview and stale previewHash check
-- *WHEN* 调用 ~openspec_task_mutate~ 执行结构化或状态类任务变更
-- *THEN* 工具直接调用 ~openspec task <op> ... --json~，不触发 ~ctx.ui.confirm~ 或其他人工确认交互
+- *WHEN* 调用 ~openspec_task_next~ （传入 ~start: true~ 与可选 ~role~ ）或 ~openspec_task_mutate~ 执行任务变更
+- *THEN* 工具直接调用 ~openspec task ... --json~ ，透传 ~--role <role>~ （如指定）且不触发 ~ctx.ui.confirm~
 - *AND* 传入 ~preview: true~ 时透传 ~--preview~ 返回差异与哈希而不写入磁盘；传入过期的 ~previewHash~ 时由 CLI 拒绝并返回 ~preview_hash_mismatch~ 错误码
 
 *** Scenario: Structured CLI errors and store scoping propagate without fallback
-- *WHEN* 调用任务工具、~worktree_lease~ 或 ~openspec_validate~ 时指定了 ~--store~、无效任务参数或发生 CLI 锁定/校验失败
-- *THEN* 扩展将参数与目标工作目录（通过 ~path.resolve()~ 跨平台解析）精确透传至 CLI，并将 CLI 返回的原始 ~code~、~message~ 与 ~fix~ 诊断信息作为异常抛出，不做静默吞错或默认回退
-
-** Requirement: Switch the Pi session into a registered worktree
-生成的 Pi 扩展 SHALL 在用户确认后把当前对话迁移到目标 worktree 并替换当前会话，使新会话的工作目录为目标 worktree、对话历史与原会话一致，且原会话保留可用；目标必须来自当前仓库已登记的 worktree 列表，命令与 =worktree_switch= 工具共用同一实现。
-
-*** Scenario: Tool switch runs after the reply settles and preserves the original session
-- *WHEN* 模型在回复过程中调用 =worktree_switch= 并选择了一个已登记的目标 worktree，用户确认切换
-- *THEN* 扩展在本次回复结束且会话空闲后为目标 worktree 派生会话，写入带目标工作目录的表头与当前对话分支
-- *AND* 切换前重新校验目标仍属于当前仓库的已登记 worktree，校验失败的切换不执行
-- *AND* 派生会话的工作目录与叶子节点与来源会话一致后才替换当前会话，原会话文件保留可再次打开
-
-*** Scenario: Slash command switches immediately from an idle session
-- *WHEN* 用户在空闲会话中执行 =/worktree switch <目标>=
-- *THEN* 扩展展示目标分支、提交与路径供确认，确认后直接完成会话替换并提示已进入新工作区
-- *AND* 取消确认时不创建派生会话、不替换会话、不修改任何 worktree 文件
-
-*** Scenario: Target selection covers branches and absolute paths on every platform
-- *WHEN* 用户以分支名或绝对路径指定目标，或在 Windows 与 POSIX 上运行切换
-- *THEN* 扩展按平台路径规则规范化并比较目标路径与已登记 worktree，主检出与当前工作区不会被选为切换目标
-- *AND* 派生会话文件写入目标工作目录对应的会话目录，路径解析全部使用原生路径拼接
-
-*** Scenario: Unstarted conversations switch without losing the original session
-- *WHEN* 用户在一个还没发出任何消息、尚未落盘的会话中请求切换
-- *THEN* 扩展仍然在目标 worktree 写出只含表头的新会话并完成替换，新会话从空对话开始
-- *AND* 来源会话如果尚未落盘则保持不落盘，不在旧工作区留下多余文件
-
-*** Scenario: Cancelled replacement reports the prepared session file
-- *WHEN* 会话替换在写入派生会话之后被取消或被新的会话替换打断
-- *THEN* 扩展提示切换未完成，并给出已写出会话文件的完整路径供检查
-- *AND* 扩展不把该情况报告为切换成功，也不自动删除该文件
-
-*** Scenario: Missing host session API fails loudly without falling back to cd output
-- *WHEN* 运行的 Pi 版本缺少会话派生或会话替换 API
-- *THEN* 扩展以明确的错误信息停止切换，指出需要的能力与替代命令，不打印静默降级的 =cd= 指引，也不启动 Orca 交接
-
-*** Scenario: Switched session resumes with the target workspace and a reassessment prompt
-- *WHEN* 会话替换完成
-- *THEN* 新会话在目标 worktree 中继续使用同一段对话，并收到重新评估 OpenSpec 工作区的提示
-- *AND* 目标 worktree 中的受管扩展按项目信任规则重新加载，工具在信任通过后可用
-
-** Requirement: Report shared-directory peers when a Pi session starts
-生成的 Pi 扩展 SHALL 在会话开始时观测一次当前仓库的可见 agent，并在存在同工作树的其他助手、或观测不可用（=unknown= / =partial=）时，把结论作为一条不可见的自定义消息注入该会话的首次请求上下文；没有其他助手时不注入，观测失败不阻止会话继续。
-
-*** Scenario: Peers in the same worktree are reported once at session start
-- *WHEN* 新的 Pi 会话在 / 某个工作树中启动，联合观测显示同工作树存在其他可见助手
-- *THEN* 扩展在首个 =before_agent_start= 注入一条 =openspec-agent-sharing= 自定义消息，内容包括 peer 数量、来源（Herdr / Orca）与覆盖范围
-- *AND* 该消息不产生额外的模型回合、不在对话流里作为用户消息显示，且同一会话内只注入一次
-
-*** Scenario: A clean worktree injects nothing
-- *WHEN* 观测为 =observed= 或 =partial=，且同工作树没有其他可见助手
-- *THEN* 扩展不注入任何消息，会话上下文与该变更之前一致
-- *AND* =partial= 只在同伴数量大于零或观测完全不可用时才影响注入，避免每次会话都出现覆盖范围提示
-
-*** Scenario: Unavailable observation is reported as unknown, not as safe
-- *WHEN* 观测返回 =unknown= 或 =partial=，例如宿主既没有 Herdr 也没有 Orca 的可见信息
-- *THEN* 注入内容明确说明"观测不可用/部分可用，这不是没有其他助手的证明"
-- *AND* 会话照常开始，扩展不抛出错误、不阻止后续工具调用
-
-*** Scenario: The check follows session replacement
-- *WHEN* 会话被 =/reload=、切换或其他替换方式重建
-- *THEN* 新会话重新观测一次并最多注入一次，旧会话的缓存结果不沿用
-
-*** Scenario: Switching into an occupied worktree asks again
-- *WHEN* =worktree_switch= 的目标工作树存在同工作树的其他可见助手
-- *THEN* 确认文本列出 peer 数量与来源，并要求比普通切换更明确的确认
-- *AND* 用户未给出该确认时不写会话文件、不替换会话
+- *WHEN* 调用任务工具或 ~openspec_validate~ 时指定了 ~--store~ 、无效任务参数或发生 CLI 锁定/校验失败
+- *THEN* 扩展将参数与目标工作目录（通过 ~path.resolve()~ 跨平台解析）精确透传至 CLI，并将 CLI 返回的原始 ~code~ 、 ~message~ 与 ~fix~ 诊断信息作为异常抛出，不做静默吞错或默认回退

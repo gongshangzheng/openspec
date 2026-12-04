@@ -5,15 +5,21 @@ This spec defines how OpenSpec collects anonymous usage telemetry to help improv
 
 * Requirements
 ** Requirement: Command execution tracking
-The system SHALL send a =command_executed= event to PostHog when any CLI command executes, including only the command name and OpenSpec version as properties.
+The system SHALL keep telemetry disabled by default and SHALL send a ~command_executed~ event to PostHog only when telemetry is explicitly opted in and disclosure has been shown, including only the command name and OpenSpec version as properties.
+
+*** Scenario: Default command execution without opt-in
+- *WHEN* a user runs any openspec command with no explicit telemetry opt-in in environment variables or global config
+- *THEN* the system sends no telemetry requests and performs no network I/O
 
 *** Scenario: Standard command execution
-- *WHEN* a user runs any openspec command
-- *THEN* the system sends a =command_executed= event with =command= and =version= properties
+- *WHEN* telemetry is explicitly enabled and notice has been shown
+- *AND* a user runs any openspec command
+- *THEN* the system sends a ~command_executed~ event with ~command~ and ~version~ properties
 
 *** Scenario: Subcommand execution
-- *WHEN* a user runs a nested command like =openspec change apply=
-- *THEN* the system sends a =command_executed= event with the full command path (e.g., =change:apply=)
+- *WHEN* telemetry is explicitly enabled and notice has been shown
+- *AND* a user runs a nested command like ~openspec change apply~
+- *THEN* the system sends a ~command_executed~ event with the full command path (e.g., ~change:apply~)
 
 ** Requirement: Privacy-preserving event design
 The system SHALL NOT include command arguments, file paths, project names, spec content, error messages, or IP addresses in telemetry events.
@@ -27,19 +33,27 @@ The system SHALL NOT include command arguments, file paths, project names, spec 
 - *THEN* the event explicitly sets =$ip: null= to prevent IP tracking
 
 ** Requirement: Environment variable opt-out
-The system SHALL disable telemetry when =OPENSPEC_TELEMETRY=0= or =DO_NOT_TRACK=1= environment variables are set.
+The system SHALL default to disabled telemetry when neither ~OPENSPEC_TELEMETRY~ nor global config ~telemetry.enabled~ explicitly opts in, SHALL enable telemetry only on explicit opt-in (~OPENSPEC_TELEMETRY~ set to ~1~/~true~/~yes~/~on~ or global config ~telemetry.enabled: true~), and SHALL disable telemetry whenever ~OPENSPEC_TELEMETRY~ is an explicit off-value or ~DO_NOT_TRACK~ is set to any non-off value.
+
+*** Scenario: Default unset state keeps telemetry disabled
+- *WHEN* ~OPENSPEC_TELEMETRY~, ~DO_NOT_TRACK~, ~CI~, and global config ~telemetry.enabled~ are unset
+- *THEN* ~isTelemetryEnabled()~ returns ~false~ and the system sends no telemetry events
+
+*** Scenario: Explicit OPENSPEC_TELEMETRY opt-in enables telemetry
+- *WHEN* ~OPENSPEC_TELEMETRY~ is set to ~1~, ~true~, ~yes~, or ~on~ and ~DO_NOT_TRACK~ and ~CI~ do not disable it
+- *THEN* ~isTelemetryEnabled()~ returns ~true~
 
 *** Scenario: OPENSPEC_TELEMETRY opt-out
-- *WHEN* =OPENSPEC_TELEMETRY=0= is set in the environment
+- *WHEN* ~OPENSPEC_TELEMETRY=0~ is set in the environment
 - *THEN* the system sends no telemetry events
 
 *** Scenario: DO_NOT_TRACK opt-out
-- *WHEN* =DO_NOT_TRACK=1= is set in the environment
+- *WHEN* ~DO_NOT_TRACK=1~ is set in the environment
 - *THEN* the system sends no telemetry events
 
 *** Scenario: Environment variable takes precedence
-- *WHEN* the user has previously used the CLI (config exists)
-- *AND* the user sets =OPENSPEC_TELEMETRY=0=
+- *WHEN* the user has enabled telemetry in global config (~telemetry.enabled: true~)
+- *AND* the user sets ~OPENSPEC_TELEMETRY=0~ or ~DO_NOT_TRACK=1~
 - *THEN* telemetry is disabled regardless of config state
 
 ** Requirement: CI environment auto-disable
@@ -55,47 +69,52 @@ The system SHALL automatically disable telemetry when =CI=true= environment vari
 - *THEN* telemetry remains disabled (CI takes precedence for privacy)
 
 ** Requirement: First-run telemetry notice
-The system SHALL display a one-line telemetry disclosure notice on the first command execution, before any telemetry is sent. In =--json= mode the system SHALL NOT display the notice on that run and SHALL leave =noticeSeen= unset, deferring the disclosure to the first later non-JSON run.
+The system SHALL NOT display a first-run telemetry disclosure notice on default runs while telemetry is disabled; only when telemetry is explicitly enabled without ~--json~ SHALL it display the one-line disclosure notice before any telemetry is sent, deferring disclosure on ~--json~ runs while leaving ~noticeSeen~ unset.
+
+*** Scenario: Default run emits no telemetry notice
+- *WHEN* telemetry is disabled by default
+- *AND* a user runs any openspec command
+- *THEN* no telemetry disclosure notice is printed to stderr and global config is not created
 
 *** Scenario: First command execution
-- *WHEN* a user runs their first openspec command without =--json=
-- *AND* telemetry is enabled
+- *WHEN* telemetry is explicitly enabled
+- *AND* a user runs their first openspec command without ~--json~
 - *THEN* the system displays on stderr: "Note: OpenSpec collects anonymous usage stats. Opt out: OPENSPEC_TELEMETRY=0 or openspec config set telemetry.enabled false"
 
 *** Scenario: Subsequent command execution
-- *WHEN* a user has already seen the notice (noticeSeen: true in config)
+- *WHEN* telemetry is explicitly enabled and a user has already seen the notice (noticeSeen: true in config)
 - *THEN* the system does not display the notice
 
 *** Scenario: Notice before telemetry
-- *WHEN* displaying the first-run notice
+- *WHEN* telemetry is explicitly enabled and displaying the first-run notice
 - *THEN* the notice appears before any telemetry event is sent
 
 *** Scenario: First command execution in JSON mode
-- *WHEN* a user's first openspec command passes =--json=
-- *AND* telemetry is enabled
+- *WHEN* telemetry is explicitly enabled
+- *AND* a user's first openspec command passes ~--json~
 - *THEN* the system displays no notice
-- *AND* =noticeSeen= remains unset
+- *AND* ~noticeSeen~ remains unset
 
 *** Scenario: Disclosure deferred, not skipped
-- *WHEN* a user's first run was in =--json= mode and displayed no notice
-- *AND* the user later runs a command without =--json=
+- *WHEN* telemetry is explicitly enabled and a user's first run was in ~--json~ mode and displayed no notice
+- *AND* the user later runs a command without ~--json~
 - *THEN* the system displays the disclosure notice on that later run
 
 ** Requirement: Anonymous user identification
-The system SHALL generate a random UUID as an anonymous identifier on first telemetry send, stored in global config.
+The system SHALL generate a random UUID as an anonymous identifier only when telemetry is explicitly enabled and about to send its first event, stored in global config, and SHALL NOT create an ~anonymousId~ or global config file on default disabled runs.
 
 *** Scenario: First telemetry event
-- *WHEN* the first telemetry event is sent
-- *AND* no anonymousId exists in config
+- *WHEN* telemetry is explicitly enabled and the first telemetry event is sent
+- *AND* no ~anonymousId~ exists in config
 - *THEN* the system generates a random UUID v4 and stores it in config
 
 *** Scenario: Persistent identity
-- *WHEN* a user runs multiple commands across sessions
-- *THEN* the same anonymousId is used for all events
+- *WHEN* telemetry is explicitly enabled and a user runs multiple commands across sessions
+- *THEN* the same ~anonymousId~ is used for all events
 
 *** Scenario: Lazy generation with opt-out
-- *WHEN* a user opts out before running any command
-- *THEN* no anonymousId is ever generated or stored
+- *WHEN* telemetry remains at default disabled state or a user opts out before running any command
+- *THEN* no ~anonymousId~ is ever generated or stored
 
 ** Requirement: Immediate event sending
 The system SHALL send telemetry events immediately without batching, using =flushAt: 1= and =flushInterval: 0= configuration.
@@ -105,15 +124,19 @@ The system SHALL send telemetry events immediately without batching, using =flus
 - *THEN* the telemetry event is sent immediately, not queued for batch transmission
 
 ** Requirement: Graceful shutdown
-The system SHALL call =posthog.shutdown()= before CLI exit to ensure pending events are flushed.
+The CLI ~postAction~ hook SHALL NOT block CLI exit waiting on telemetry network requests or remote timeouts, ensuring machine (~--json~), non-TTY, and interactive invocations return immediately when command work completes; ~shutdown()~ SHALL remain silent and non-throwing if invoked explicitly.
 
 *** Scenario: Normal exit
-- *WHEN* a command completes successfully
-- *THEN* the system awaits =shutdown()= before exiting
+- *WHEN* a command completes successfully (whether telemetry is disabled by default or opted in against an unreachable endpoint)
+- *THEN* ~postAction~ exits promptly without waiting on remote telemetry network timeouts
 
 *** Scenario: Error exit
 - *WHEN* a command fails with an error
-- *THEN* the system still awaits =shutdown()= before exiting
+- *THEN* the CLI still exits promptly without waiting on remote telemetry network timeouts
+
+*** Scenario: Explicit shutdown call remains safe
+- *WHEN* ~shutdown()~ is invoked directly in module tests
+- *THEN* it resolves cleanly without throwing on network or abort failures
 
 ** Requirement: Silent failure handling
 The system SHALL silently ignore telemetry failures without affecting CLI functionality.

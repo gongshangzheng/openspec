@@ -5,12 +5,12 @@ Define =/opsx:onboard= behavior for guiding users through an end-to-end OpenSpec
 
 * Requirements
 ** Requirement: OPSX Onboard Skill
-The system SHALL provide an =/opsx:onboard= skill that guides users through their first complete OpenSpec workflow cycle with narration and real codebase work.
+The system SHALL provide a slim ~/opsx:onboard~ skill (without repeating multi-kilobyte root/store boilerplate) that guides users through their first complete OpenSpec workflow cycle with narration and real codebase work.
 
 *** Scenario: Skill invocation
-- *WHEN* user invokes =/opsx:onboard=
-- *THEN* agent checks if OpenSpec is initialized
-- *AND* if not initialized, prompts user to run =openspec init= first
+- *WHEN* user invokes ~/opsx:onboard~
+- *THEN* agent checks if OpenSpec is initialized via concise CLI root checks
+- *AND* if not initialized, prompts user to run ~openspec init~ first
 - *AND* if initialized, proceeds with onboarding flow
 
 *** Scenario: Welcome and expectations

@@ -31,7 +31,7 @@ The system SHALL load change context combining graph and completion state.
 - *THEN* the system returns context with empty completed set
 
 ** Requirement: Template Enrichment
-The system SHALL enrich templates with change-specific context.
+The system SHALL enrich templates with change-specific context, and SHALL include a concise Org-mode syntax card (~syntaxHint~) only when the active schema's resolved artifact format is ~org~ and the target artifact outputs an ~.org~ file.
 
 *** Scenario: Include artifact metadata
 - *WHEN* instructions are generated for an artifact
@@ -44,11 +44,19 @@ The system SHALL enrich templates with change-specific context.
 *** Scenario: Include unlocked artifacts
 - *WHEN* instructions are generated
 - *THEN* the output includes which artifacts become available after this one
-- *AND* they are listed in the order the schema declares them, matching the order =openspec status= recommends them
+- *AND* they are listed in the order the schema declares them, matching the order ~openspec status~ recommends them
 
 *** Scenario: Root artifact indicator
 - *WHEN* an artifact has no dependencies
 - *THEN* the dependency section indicates this is a root artifact
+
+*** Scenario: Include Org-mode syntax card for Org schema artifacts
+- *WHEN* ~generateInstructions~ runs for an Org schema (such as ~spec-driven-org~ or a derived ~.org~ fork) and an ~.org~ artifact
+- *THEN* the returned instructions include ~syntaxHint~ containing concise Org-mode rules (star headings, matched inline emphasis, ~#+BEGIN_SRC~ blocks, ~$HOME/...~ paths, no Markdown headings or backticks)
+
+*** Scenario: Omit Org-mode syntax card for Markdown schemas
+- *WHEN* ~generateInstructions~ runs for a Markdown schema (such as ~spec-driven~)
+- *THEN* ~syntaxHint~ is omitted from the returned instructions
 
 ** Requirement: Status Formatting
 The system SHALL format change status as readable output.

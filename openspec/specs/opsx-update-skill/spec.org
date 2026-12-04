@@ -5,28 +5,28 @@ Provides the =/opsx:update= workflow for revising a change's planning artifacts,
 
 * Requirements
 ** Requirement: Update Workflow Command
-The system SHALL provide a =/opsx:update= workflow skill that revises a change's existing planning artifacts in place. It SHALL NOT advance the build frontier (it does not create a not-yet-started artifact) and SHALL edit planning artifacts only, never implementation code.
+The system SHALL provide a slim ~/opsx:update~ workflow skill (without repeating multi-kilobyte root/store boilerplate) that revises a change's existing planning artifacts in place, consumes any conditional Org-mode syntax card returned by ~openspec instructions <artifact>~ for ~.org~ artifacts, SHALL NOT advance the build frontier, and SHALL edit planning artifacts only, never implementation code.
 
 *** Scenario: Select the change to update
-- *WHEN* the user invokes =/opsx:update= without a change name
+- *WHEN* the user invokes ~/opsx:update~ without a change name
 - *THEN* the skill infers the change from conversation context if possible, or auto-selects the change when only one active change exists
-- *AND* if it is still ambiguous, it lists available changes (most-recently-modified first) via =openspec list --json= and asks the user to choose
+- *AND* if it is still ambiguous, it lists available changes (most-recently-modified first) via ~openspec list --json~ and asks the user to choose
 - *AND* it announces which change was selected and how to override
 
 *** Scenario: Revise without advancing the frontier
-- *WHEN* the user asks =/opsx:update= to revise an existing artifact
-- *THEN* the skill updates that artifact and reconciles the change's other existing artifacts with it
-- *AND* it does NOT create any artifact that does not yet exist (that remains the job of =/opsx:continue=/=/opsx:propose=)
+- *WHEN* the user asks ~/opsx:update~ to revise an existing artifact
+- *THEN* the skill updates that artifact (honoring any returned ~syntaxHint~ when revising ~.org~ artifacts) and reconciles the change's other existing artifacts with it
+- *AND* it does NOT create any artifact that does not yet exist (that remains the job of ~/opsx:continue~ or ~/opsx:propose~)
 
 *** Scenario: Missing artifacts are deferred to continue
-- *WHEN* keeping the change coherent would require an artifact with no existing output files and status =ready= or =blocked=
+- *WHEN* keeping the change coherent would require an artifact with no existing output files and status ~ready~ or ~blocked~
 - *THEN* the skill revises only the artifacts that currently exist
-- *AND* it notes the not-yet-created artifacts and points the user to =/opsx:continue= to create them
+- *AND* it notes the not-yet-created artifacts and points the user to ~/opsx:continue~ to create them
 
 *** Scenario: Update stays within the plan
 - *WHEN* revising artifacts would imply changes to implementation code
 - *THEN* the skill updates the planning artifacts only
-- *AND* it directs the user to =/opsx:apply= to carry the revised plan into code, rather than editing code itself
+- *AND* it directs the user to ~/opsx:apply~ to carry the revised plan into code, rather than editing code itself
 
 ** Requirement: Schema-Driven Artifact Resolution
 The =/opsx:update= skill SHALL learn which artifacts exist and where they live by reading the change's status from the CLI, and SHALL NOT rely on hardcoded artifact names or assumed path separators. This makes the skill correct for custom schemas and on every platform, not only the default =spec-driven= schema.
