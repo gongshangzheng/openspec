@@ -11,7 +11,6 @@ import {
   getBulkArchiveChangeSkillTemplate,
   getContinueChangeSkillTemplate,
   getExploreSkillTemplate,
-  getFeedbackSkillTemplate,
   getFfChangeSkillTemplate,
   getNewChangeSkillTemplate,
   getOnboardSkillTemplate,
@@ -84,7 +83,6 @@ const EXPECTED_FUNCTION_HASHES: Record<string, string> = {
   getOpsxVerifyCommandTemplate: '041e85a8c84c245e81348d6d2f4b2f87572f740776aaa3e388b5e0e313179830',
   getOpsxProposeSkillTemplate: '02b1f4c05319d69809787c1a7be105d919bd49bb9d02b1e31dfb18a44636acfe',
   getOpsxProposeCommandTemplate: 'a8d09290e9e6d568e86dbb6e6b97eb35b9dfe0e4884846e0050baf37167cc819',
-  getFeedbackSkillTemplate: 'dabeb5e825b9349abc8156c3e7b8608f27987912a6d9bf47ef29addde6138133',
   getUpdateChangeSkillTemplate: '35d560f7d3c2190b1f3a4613b481d823ea1d7d834de746aaa59c258d54e133b2',
   getOpsxUpdateCommandTemplate: 'd22e337530b44436c536e350c0e98fa270601ce257acf0229cdf4e4ca05a391b',
 };
@@ -102,11 +100,9 @@ const EXPECTED_GENERATED_SKILL_CONTENT_HASHES: Record<string, string> = {
   'openspec-onboard': 'd6660db59f8387516752f158b69ddab440b354b29eeb128b60cb6028a44532e2',
   'openspec-propose': '50b54ed76c4fd3ed0bd4a89b8c5f49e804f16bfa06812fffede84c532fdd5a14',
   'openspec-update-change': '5a4f669749d291e58246c0af598fe01709fbb109f30c9d0226f7241acac32afb',
-  'openspec': 'fe92ae3c5fb77941329619f5c663c45e4743e3ce8e27363097f3bf9ea482c01d',
+  'openspec': '1026c1842333727b939fa8bfaa1078c114525c64b58ecf9e16962cf76f59b470',
 };
 
-// Intentionally excludes getFeedbackSkillTemplate: this list only models templates
-// deployed via generateSkillContent, while feedback is covered in function payload parity.
 const GENERATED_SKILL_FACTORIES: Array<[string, () => SkillTemplate]> = [
   ['openspec-explore', getExploreSkillTemplate],
   ['openspec-new-change', getNewChangeSkillTemplate],
@@ -213,7 +209,6 @@ describe('skill templates split parity', () => {
       getOpsxVerifyCommandTemplate,
       getOpsxProposeSkillTemplate,
       getOpsxProposeCommandTemplate,
-      getFeedbackSkillTemplate,
       getUpdateChangeSkillTemplate,
       getOpsxUpdateCommandTemplate,
     };
@@ -272,10 +267,6 @@ describe('skill templates split parity', () => {
     for (const entry of getCommandContents()) {
       expect(entry.body, entry.id).toContain(STORE_SELECTION_GUIDANCE);
     }
-
-    // Feedback has no store-capable command and intentionally carries no
-    // store teaching; it ships outside both registries.
-    expect(getFeedbackSkillTemplate().instructions).not.toContain('**Store selection:**');
   });
 
   it('keeps a selected store on every applicable workflow command', () => {

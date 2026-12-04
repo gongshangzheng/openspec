@@ -32,4 +32,3 @@ A store is a separate OpenSpec repository registered on this machine, for specs 
 ## Something is wrong
 
 - Run `openspec doctor` and read what it reports.
-- To tell the maintainers, use `openspec feedback "<message>"`, after the user approves the message.
