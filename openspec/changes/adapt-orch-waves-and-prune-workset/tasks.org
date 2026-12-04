@@ -175,13 +175,13 @@ feedback removal: 51 passed, zero hits for openspec feedback in src/skills; comb
 :END:
 removed stale simplify-skill-installation (8 files), list/validate/emphasis green; combined Wave 1 merge: 16 test files green.
 
-* DOING Wave 2：命令层接线
+* DONE Wave 2：命令层接线
 :PROPERTIES:
 :ID: 6db2961a-dabd-4e4b-b3f5-3756a07782ab
 :END:
 把 Wave 1 的契约接到 ~task~ 与 ~validate~ 命令上，并清掉 CLI 注册层对已删命令的引用。本波次三个叶子文件互斥。
 
-** DOING task 命令处理器
+** DONE task 命令处理器
 :PROPERTIES:
 :ID: 731fcfd1-1bdd-4ae4-abdd-496df70bdb30
 :DEPENDS_ON: 956a72ca-6ecb-49f2-a318-61b94482f2b0,c3a76c91-e9ad-4d04-a103-4ee4ccb69229,262fce75-4d6f-440b-826b-169d4976a3ad,cbd8393a-d486-41d4-81ab-649d9d591215
@@ -194,8 +194,16 @@ removed stale simplify-skill-installation (8 files), list/validate/emphasis gree
 - 新增用例覆盖：波次查询返回 ~waves~ 且任务项带 ~orgId~ 与 ~taskRole~ ；只传 ~--waves~ 报错；~--body~ 与 ~--report-file~ 同传或都不传都报错。
 - ~pnpm exec vitest run test/commands/task-evidence-report.test.ts~ 通过：命令级用例证明长报告落盘为摘要加 ~Report: <绝对路径> (N bytes, M lines)~ 引用行、短报告整段落盘、不可读文件不写入。
 - 批量成功只写一次、批量失败返回 ~applied: false~ 且文件逐字节不变、批量拒绝位置选择器。
+*** Evidence
+**** [PASS] 2026-12-04T20:05:30.977Z 2.1 task handlers tsc=0 build=ok 39 tests passed
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 607985fa4bed4264d81ae27a37dcc192f9829786005dd5c8030320c86dbf2f27
+:RECORDED_AT: 2026-12-04T20:05:30.977Z
+:END:
+Merged feat/opsx-m-w2-1 into feat/adapt-orch-waves-and-prune-workset. Verified pre-merge: OPENSPEC_TELEMETRY=0 ./node_modules/.bin/vitest run test/commands/org-task-reading.test.ts test/commands/task-batch.test.ts test/commands/task-evidence-report.test.ts -> 3 files, 39 passed. Verified post-merge in opsx-adapt-orch-prop: ./node_modules/.bin/tsc --noEmit -> exit 0; node build.js -> Build completed successfully.
 
-** DOING validate 接线
+** DONE validate 接线
 :PROPERTIES:
 :ID: 0522092e-7f8c-4fa0-a553-f258a0d34b91
 :DEPENDS_ON: 29599ac2-0819-4afe-bdfb-143aeac7cf48
@@ -209,8 +217,20 @@ removed stale simplify-skill-installation (8 files), list/validate/emphasis gree
 - 关闭严格模式后同一命令退出 0，证明分组没有改变判定。
 - ~--changes~ 与 ~--all~ 用例证明 change 自身问题进 ~changedIssues~ ，且每个条目的 ~issues~ 数组原样保留。
 - 既有 JSON 字段的形状断言保持通过，证明新字段是附加信息。
+*** Evidence
+**** [PASS] 2026-12-04T19:52:18.782Z 2.2 validate changedIssues/baselineWarnings 23 tests passed
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: eee9dbc255e156be178906b81ef4341f83e3110b9d048d4325d096f6b76af1ae
+:RECORDED_AT: 2026-12-04T19:52:18.782Z
+:END:
+Merged feat/opsx-m-w2-2 into feat/adapt-orch-waves-and-prune-workset.
+Verified in /Volumes/LEGION_PSSD/code/.worktrees/opsx-m-w2-2:
+- OPENSPEC_TELEMETRY=0 ./node_modules/.bin/vitest run test/commands/validate.test.ts --maxWorkers=1 -> 1 file, 23 passed.
+- Regression validate suites -> 7 files, 67 passed.
+- node bin/openspec.js validate --specs --strict --json -> exit 1 with baselineWarnings=12, changedIssues=[]; without --strict -> exit 0.
 
-** DOING CLI 注册清理与 e2e 调整
+** DONE CLI 注册清理与 e2e 调整
 :PROPERTIES:
 :ID: 09deb339-2434-4b50-8feb-8e5f1fbe0737
 :DEPENDS_ON: d2a152fc-f082-4a2d-b005-add955cf6ab5,17924918-013a-40a2-9c65-363281f39357
@@ -222,6 +242,19 @@ removed stale simplify-skill-installation (8 files), list/validate/emphasis gree
 - 上述四个测试文件全部通过：~pnpm exec vitest run test/cli-e2e/startup-modules.test.ts test/cli-e2e/shared-org-store-cross-project.test.ts test/core/cli-is-json-run.test.ts test/core/templates/workflow-verb-triggers.test.ts~。
 - ~node bin/openspec.js workset list~ 与 ~node bin/openspec.js feedback "x"~ 都以未知命令失败，且不产生任何文件写入。
 - ~pnpm build~ 通过，证明删除后没有悬空引用。
+*** Evidence
+**** [PASS] 2026-12-04T19:52:18.730Z 2.3 cli workset/feedback removal tsc=0 build=0 82 tests passed
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 14c16a8eaf36d64543481f815fdd71124115b83a3b89962b950ca779a127dbaf
+:RECORDED_AT: 2026-12-04T19:52:18.730Z
+:END:
+Merged feat/opsx-m-w2-3 into feat/adapt-orch-waves-and-prune-workset.
+Verified in /Volumes/LEGION_PSSD/code/.worktrees/opsx-m-w2-3:
+- ./node_modules/.bin/tsc --noEmit -> exit 0 (whole repo)
+- node build.js -> exit 0, no dist/**/workset* or **/feedback*
+- OPENSPEC_TELEMETRY=0 ./node_modules/.bin/vitest run test/cli-e2e/startup-modules.test.ts test/cli-e2e/shared-org-store-cross-project.test.ts test/core/cli-is-json-run.test.ts test/core/templates/workflow-verb-triggers.test.ts -> 4 files, 82 passed.
+- node bin/openspec.js workset list & feedback "x" -> exit 1 unknown command, zero files written.
 
 * DOING Wave 3：宿主、注册与 schema
 :PROPERTIES:
