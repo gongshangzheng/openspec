@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import * as path from 'node:path';
 import { OrgDocument } from './parsers/org-structure.js';
 import type { OrgTask, OrgTasksDocument } from './parsers/org-tasks.js';
 import {
@@ -13,6 +15,7 @@ import type {
   PersistedOrgTaskEvidenceSummary,
   PersistedOrgTaskGraph,
 } from './org-task-graph-store.js';
+import type { StoreDiagnostic } from './store/errors.js';
 
 export const ORG_TASK_WRITABLE_EVIDENCE_RESULTS = [
   'pass',
@@ -29,6 +32,111 @@ export const ORG_TASK_EVIDENCE_RESULTS = [
 export type OrgTaskWritableEvidenceResult =
   (typeof ORG_TASK_WRITABLE_EVIDENCE_RESULTS)[number];
 export type OrgTaskEvidenceResult = (typeof ORG_TASK_EVIDENCE_RESULTS)[number];
+
+export const ORG_TASK_EVIDENCE_REPORT_MAX_CHARS = 2048;
+
+export type OrgTaskEvidenceReportErrorCode =
+  | 'report_file_missing'
+  | 'report_file_unreadable'
+  | 'report_file_empty';
+
+export class OrgTaskEvidenceReportError extends Error {
+  readonly diagnostic: StoreDiagnostic;
+
+  constructor(
+    message: string,
+    code: OrgTaskEvidenceReportErrorCode,
+    options: { target?: string; fix?: string } = {}
+  ) {
+    super(message);
+    this.name = 'OrgTaskEvidenceReportError';
+    this.diagnostic = {
+      severity: 'error',
+      code,
+      message,
+      ...options,
+    };
+  }
+}
+
+export interface OrgTaskEvidenceReportBody {
+  body: string;
+  absolutePath: string;
+  byteLength: number;
+  lineCount: number;
+  truncated: boolean;
+}
+
+export function isOrgTaskEvidenceReportError(
+  error: unknown
+): error is OrgTaskEvidenceReportError {
+  return error instanceof OrgTaskEvidenceReportError;
+}
+
+/**
+ * Counts logical lines independently of the newline convention so that the same
+ * text serialized with LF or CRLF reports the same line count. A trailing
+ * newline terminates the last line instead of adding an empty one.
+ */
+export function countOrgTaskEvidenceReportLines(content: string): number {
+  const normalized = content.replace(/\r\n|\r/g, '\n');
+  if (normalized.length === 0) return 0;
+  const lines = normalized.split('\n');
+  if (lines[lines.length - 1] === '') lines.pop();
+  return lines.length;
+}
+
+/**
+ * Reads a report file as UTF-8 and composes the evidence body. Short reports are
+ * used verbatim; long reports are truncated on a code point boundary (never
+ * splitting a surrogate pair) and get a traceable `Report:` reference line.
+ */
+export function composeOrgTaskEvidenceReportBody(reportPath: string): OrgTaskEvidenceReportBody {
+  const absolutePath = path.resolve(reportPath);
+  let buffer: Buffer;
+  try {
+    buffer = readFileSync(absolutePath);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT') {
+      throw new OrgTaskEvidenceReportError(
+        `Report file does not exist: ${absolutePath}`,
+        'report_file_missing',
+        { target: absolutePath, fix: 'Pass --report-file with an existing file path.' }
+      );
+    }
+    throw new OrgTaskEvidenceReportError(
+      `Report file is not readable: ${absolutePath}`,
+      'report_file_unreadable',
+      { target: absolutePath, fix: 'Check that the report file is a readable regular file.' }
+    );
+  }
+
+  const byteLength = buffer.byteLength;
+  if (byteLength === 0) {
+    throw new OrgTaskEvidenceReportError(
+      `Report file is empty: ${absolutePath}`,
+      'report_file_empty',
+      { target: absolutePath, fix: 'Write the report content before passing --report-file.' }
+    );
+  }
+
+  const content = buffer.toString('utf8');
+  const lineCount = countOrgTaskEvidenceReportLines(content);
+  const characters = Array.from(content);
+  const truncated = characters.length > ORG_TASK_EVIDENCE_REPORT_MAX_CHARS;
+  const body = truncated
+    ? `${characters.slice(0, ORG_TASK_EVIDENCE_REPORT_MAX_CHARS).join('')}\nReport: ${absolutePath} (${byteLength} bytes, ${lineCount} lines)`
+    : content;
+
+  return {
+    body,
+    absolutePath,
+    byteLength,
+    lineCount,
+    truncated,
+  };
+}
 
 export interface OrgTaskEvidenceRecord {
   result: OrgTaskEvidenceResult;
