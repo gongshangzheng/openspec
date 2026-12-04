@@ -3,12 +3,12 @@
 #+OPENSPEC_TASK_MODEL: leaf-v1
 #+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED
 
-* TODO CLI 遥测默认禁用与零阻塞退出
+* DOING CLI 遥测默认禁用与零阻塞退出
 :PROPERTIES:
 :ID: 7ed645de-bac1-48be-abe7-b028ea669c86
 :END:
 将遥测切换为默认关闭（opt-in），并消除 CLI postAction 对远端网络超时的阻塞等待。
-** TODO 将遥测开关设为默认关闭并迁移遥测单元测试
+** DOING 将遥测开关设为默认关闭并迁移遥测单元测试
 :PROPERTIES:
 :ID: c524efd1-4515-47fe-a2bc-7e72de41c511
 :FILES: src/telemetry/index.ts,src/telemetry/opt-out.ts,test/telemetry/index.test.ts,test/telemetry/config.test.ts
@@ -30,12 +30,12 @@
 1. ~src/cli/index.ts~ 的 ~postAction~ 不再同步等待远端遥测请求超时。
 2. 实测未配置 ~OPENSPEC_TELEMETRY~ 时， ~openspec task next --runnable --json~ 与 ~openspec list --json~ 无网络等待、耗时接近 ~OPENSPEC_TELEMETRY=0~ 基线。
 3. ~pnpm exec vitest run test/cli-e2e/startup-modules.test.ts~ 通过。
-* TODO 显式 --role 契约卡与按需 Org 语法卡注入
+* DOING 显式 --role 契约卡与按需 Org 语法卡注入
 :PROPERTIES:
 :ID: 5fb621ad-c517-496c-985f-27ec60869809
 :END:
 实现 ~openspec instructions apply --role <role>~ 与 ~openspec task next --start --role <role>~ 角色契约卡，以及面向 Org schema 工件阶段的按需 Org-mode 语法卡注入。
-** TODO 在 instruction-loader 中按 schema 与工件格式条件注入精简 Org 语法卡
+** DOING 在 instruction-loader 中按 schema 与工件格式条件注入精简 Org 语法卡
 :PROPERTIES:
 :ID: 070b1ab4-ede8-4f9b-8c0d-df284fbb88c6
 :FILES: src/core/artifact-graph/instruction-loader.ts,test/core/artifact-graph/instruction-loader.test.ts,test/core/org-schema-resolution.test.ts
@@ -67,12 +67,12 @@
 *** Acceptance Criteria
 1. ~openspec instructions apply --change <id> --role <role>~ 与 ~openspec task next --change <id> --start --role <role>~ 在文本与 ~--json~ 模式下均可解析并透传角色。
 2. ~pnpm exec vitest run test/core/completions/command-registry.test.ts~ 通过。
-* TODO Skill 模板瘦身与生成产物去重刷新
+* DOING Skill 模板瘦身与生成产物去重刷新
 :PROPERTIES:
 :ID: d9e43abd-ac55-4dc2-a5d5-e4cf0242193b
 :END:
 把 Harness 确定性保证的不变量移出静态 prompt，精简工作流模板与重复守卫块并刷新生成技能。
-** TODO 精简 store-selection、project-root 及常规工作流模板
+** DOING 精简 store-selection、project-root 及常规工作流模板
 :PROPERTIES:
 :ID: 772f8c20-9cdf-4369-b75e-eff7f99fec89
 :FILES: src/core/templates/workflows/store-selection.ts,src/core/templates/workflows/project-root.ts,src/core/templates/workflows/archive-change.ts,src/core/templates/workflows/bulk-archive-change.ts,src/core/templates/workflows/continue-change.ts,src/core/templates/workflows/explore.ts,src/core/templates/workflows/ff-change.ts,src/core/templates/workflows/new-change.ts,src/core/templates/workflows/onboard.ts,src/core/templates/workflows/propose.ts,src/core/templates/workflows/sync-specs.ts,src/core/templates/workflows/update-change.ts,src/core/templates/workflows/verify-change.ts,test/core/templates/project-root-guard.test.ts,test/core/templates/verify-change.test.ts,test/core/templates/update-change.test.ts
