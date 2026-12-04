@@ -1,0 +1,35 @@
+#+TITLE: Tasks
+#+STARTUP: num
+#+OPENSPEC_TASK_MODEL: leaf-v1
+#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED
+
+* TODO 解析并校验派发声明
+:PROPERTIES:
+:ID: b18b7fb0-4c26-4c09-86c3-73985c05a7f3
+:END:
+在 Org 任务解析中读取属性抽屉的 :FILES:、:RESOURCES:、:DRIVER: 三个键：逗号分隔、两端空白忽略、空值报错；:FILES: 允许 ! 开头的排除项但不得只有排除项；父任务声明这三个键报错并给行号。落点 src/core/parsers/org-tasks.ts 与相关类型。
+** Acceptance Criteria
+解析结果携带三个可选字段；四类非法输入各自报错含文件与行号；父任务声明被拒绝；现有解析测试不退化。
+* TODO 读取面暴露派发声明
+:PROPERTIES:
+:ID: 57e63465-2cac-483b-9ee3-8b0d56515d08
+:DEPENDS_ON: b18b7fb0-4c26-4c09-86c3-73985c05a7f3
+:END:
+把三个字段接到 task list/show/next --runnable/graph 的 JSON 输出：声明时出现，未声明时不出现（不用空数组占位），保留原始条目顺序与 ! 表达式的原样文本，不做 glob 展开。
+** Acceptance Criteria
+四个命令的 JSON 各有一条测试覆盖声明与未声明两种情形；字段名与 design 一致；不改变既有字段。
+* TODO 创建与编辑保留派发声明
+:PROPERTIES:
+:ID: b5b628d1-b26b-4890-93de-223e2a1f858c
+:DEPENDS_ON: b18b7fb0-4c26-4c09-86c3-73985c05a7f3
+:END:
+创建与编辑任务时支持写入这三个键（命令行选项 + 属性抽屉），未涉及它们时原样保留；语法非法时创建或编辑失败且不落盘；预览哈希包含这些键。
+** Acceptance Criteria
+编辑标题后声明不变；新建带声明的任务成功；非法值失败且文件未改；模板不预置这三个键。
+* TODO 补约定文档与示例
+:PROPERTIES:
+:ID: 61b3d0b9-580e-4040-a11d-0e07d98adab9
+:END:
+在 schema 的 tasks 模板说明与 openspec-conventions 相关文档中写明三个键的作用、语法与"只有叶子可声明"，并给一个完整示例；不预置到模板。
+** Acceptance Criteria
+文档含示例与三条语法规则；模板未被预置这些键；validate 通过。

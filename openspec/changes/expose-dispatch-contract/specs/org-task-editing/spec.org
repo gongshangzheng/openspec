@@ -1,0 +1,27 @@
+#+TITLE: Spec Delta: org-task-editing
+
+* Purpose
+创建与编辑任务时，派发声明随任务一起写入并被保留下来。
+
+* ADDED Requirements
+
+** Requirement: 新建与编辑保留派发声明
+
+创建或编辑原生 Org 任务时，若调用方未指定 ~:FILES:~、~:RESOURCES:~、~:DRIVER:~，现有的这三个键 MUST 原样保留；若指定了，MUST 连同属性抽屉一起写入并参与预览哈希。
+
+*** Scenario: 编辑标题不影响声明
+- *GIVEN* 一个任务声明了 ~:FILES: src/a.ts~
+- *WHEN* 用户只修改标题
+- *THEN* 修改后的任务仍保留该键与取值
+- *AND* 预览输出包含未变化的声明
+
+*** Scenario: 新建任务时写入声明
+- *GIVEN* 调用方给出 ~--files src/a.ts,src/b.ts~ 与 ~--resources test-db~
+- *WHEN* 创建任务
+- *THEN* 新任务的抽屉里出现这两个键
+- *AND* 语法非法时创建失败且不落盘
+
+*** Scenario: 模板不预置声明
+- *WHEN* 新建一个 change 的任务清单
+- *THEN* 模板中不出现这三个键
+- *AND* 文档说明它们按需添加

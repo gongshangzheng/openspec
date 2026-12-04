@@ -1,0 +1,64 @@
+#+TITLE: Design — dispatch contract fields on tasks
+#+STATUS: accepted
+
+* Context
+
+编排器（~tangwen-orchestration~）派发前要知道三件事：改哪些文件、独占哪些共享资源、偏好哪个驱动。这三项目前写在编排器的 ~orch.config.json~ 里，带 ~"source": "config"~ 标记，与任务是两份数据，会腐坏且只有编排器看得见。
+
+任务节点已经有属性抽屉（~:ID:~ 与其它键），解析器把抽屉读成键值表（~src/core/parsers/org-tasks.ts~ 的 ~properties~ / ~propertyDrawer~），因此不需要新语法。
+
+* Decisions
+
+** D1 字段位置与名字
+
+写在任务节点的属性抽屉里，与 ~:ID:~ 同层，键名用复数：
+
+#+BEGIN_SRC org
+** TODO 实现派发参数与模型分工
+:PROPERTIES:
+:ID: 580fee78-0fb6-44f0-a042-1365c1fc5a23
+:FILES: src/dispatch.ts,src/cli.ts,test/dispatch-options.test.ts
+:RESOURCES: test-db
+:DRIVER: orca
+:END:
+#+END_SRC
+
+** D2 取值语法
+
+- ~:FILES:~ 逗号分隔，每项相对仓库根，按 picomatch 语法解释，所以 ~src/{a,b}.ts~ 与 ~src/**/*.ts~ 都成立。
+- 以 ~!~ 开头表示排除，例如 ~src/**/*.ts,!src/generated/**~；只写排除项视为非法（没有主体可减）。
+- ~:RESOURCES:~ 逗号分隔的自由命名，例如 ~test-db~、~migration~、~port:3000~。
+- ~:DRIVER:~ 单值自由字符串。不校验枚举：驱动名属于编排器，写死在 OpenSpec 里会把两个仓库绑死。
+- 所有值两端空白忽略；值不得为空。
+
+** D3 只有叶子可声明
+
+父任务的职责是分组与门禁，它的写入范围没有意义。父任务声明这三个键时报错，错误带文件与行号，说明把它们写到叶子任务上。
+
+** D4 读取面必须暴露
+
+~task list --json~、~task show --json~、~task next --runnable --json~、~task graph --json~ 的每个任务节点在声明时带上 ~files~、~resources~、~driver~ 字段；未声明时字段不出现，不用空数组占位（与现有可选字段的处理一致）。
+
+** D5 写入面必须保留
+
+创建与编辑任务时这三个键随属性抽屉一起写；编辑未涉及它们时原样保留。模板不预置这三个键——多数任务用不到，预置会诱导乱填。
+
+** D6 与编排器的分工
+
+OpenSpec 只管"声明存在且语法合法"。冲突判定、资源独占、驱动选择都属于编排器。这条例外让两个仓库都能独立演进：加一种资源不需要改 OpenSpec。
+
+* Risks
+
+- 逗号分隔遇到含逗号的路径会歧义。缓解：路径里的逗号是罕见情况，真的需要时可以写成 glob 或用排除表达式；文档注明。
+- 自由字符串的 ~:DRIVER:~ 拼错不会被 OpenSpec 拦住。缓解：编排器在派发时报"未知驱动"并拒绝，而不是猜一个默认值。
+- 父任务禁止声明可能挡住未来"整棵子树共用资源"的用法。缓解：真有需要时再引入继承，现在不做隐式继承。
+
+* Migration
+
+- 无兼容路径：三个键是新增的，旧任务文件不写就没有。
+- ~orch.config.json~ 的 ~ownership~ 与 ~exclusiveResources~ 在编排器侧保留一个版本作为回退，等编排器读完任务字段后删除。
+
+* Open Questions
+
+- 是否需要 ~:MODEL:~？当前决定不需要，见提案。
+- ~:FILES:~ 是否该支持大小写不敏感（macOS 默认文件系统）？暂按字面匹配，路径由人写。

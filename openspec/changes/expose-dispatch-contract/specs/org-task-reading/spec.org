@@ -1,0 +1,43 @@
+#+TITLE: Spec Delta: org-task-reading
+
+* Purpose
+让读取面把任务自己声明的执行侧字段一并返回，编排器不必再维护一份影子配置。
+
+* ADDED Requirements
+
+** Requirement: 读取面暴露任务的派发声明
+
+当任务在属性抽屉里声明了 ~:FILES:~、~:RESOURCES:~ 或 ~:DRIVER:~，~task list --json~、~task show --json~、~task next --runnable --json~ 与 ~task graph --json~ SHALL 在对应任务节点上返回 ~files~、~resources~、~driver~ 字段。未声明的字段 MUST 不出现，不得以空数组或空字符串占位。
+
+*** Scenario: 声明齐全的叶子任务
+- *GIVEN* 一个叶子任务的抽屉里有 ~:FILES: src/a.ts,src/{b,c}.ts~、~:RESOURCES: test-db~、~:DRIVER: orca~
+- *WHEN* 用户运行 ~task next --runnable --json~
+- *THEN* 该节点的 ~files~ 是三个原始条目、~resources~ 是 ~["test-db"]~、~driver~ 是 ~"orca"~
+- *AND* 返回值保留原始书写顺序与条目文本，不做 glob 展开
+
+*** Scenario: 未声明的任务
+- *WHEN* 一个任务没有这些键
+- *THEN* 输出里既没有 ~files~ 也没有 ~resources~、~driver~
+- *AND* 不因为缺少它们而报错或被跳过
+
+*** Scenario: 排除表达式原样返回
+- *GIVEN* ~:FILES: src/**/*.ts,!src/generated/**~
+- *WHEN* 读取任务
+- *THEN* ~files~ 返回两个条目，包含 ~!~ 开头的排除项
+- *AND* 是否展开由调用方决定
+
+** Requirement: 非法的派发声明在读取时报错
+
+声明违反语法时，读取命令 MUST 报错并给出来源文件与行号，不得静默丢弃该字段：~:FILES:~ 只有排除项、任一项为空、~:RESOURCES:~ 为空值，以及在父任务上声明这三个键。
+
+*** Scenario: 父任务声明写入范围
+- *GIVEN* 一个带子任务的父节点声明了 ~:FILES:~
+- *WHEN* 用户列出或查看任务
+- *THEN* CLI 报错，指出该行与"只有叶子任务可声明"
+- *AND* 不返回部分结果
+
+*** Scenario: 只有排除项
+- *GIVEN* ~:FILES: !src/generated/**~
+- *WHEN* 用户读取任务
+- *THEN* CLI 报错说明缺少被排除的主体
+- *AND* 错误包含行号

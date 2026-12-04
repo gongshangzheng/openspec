@@ -1,0 +1,22 @@
+#+TITLE: Spec Delta: openspec-conventions
+
+* Purpose
+把派发声明的写法写进约定，说明它属于任务本身，且只用于执行侧。
+
+* ADDED Requirements
+
+** Requirement: 派发声明是任务的一部分
+
+原生 Org 任务的属性抽屉 MAY 声明 ~:FILES:~、~:RESOURCES:~、~:DRIVER:~。这些键与描述、验收判据一样属于任务本身，随任务移动、随 change 归档，不是编排器的私有配置。它们只描述执行约束，MUST NOT 改变任务状态、依赖或验收判定。
+
+*** Scenario: 归档保留声明
+- *GIVEN* 一个 change 的任务声明了写入范围
+- *WHEN* 该 change 被归档
+- *THEN* 归档后的任务清单仍包含这些键与取值
+- *AND* 不需要额外迁移步骤
+
+*** Scenario: 声明不参与状态判定
+- *GIVEN* 两个任务都声明了同一个 ~:RESOURCES:~
+- *WHEN* 用户查询就绪任务
+- *THEN* 就绪判定只依据状态与依赖
+- *AND* 资源冲突不在 ~validate~ 或就绪查询中报错，由编排器判定
