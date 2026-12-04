@@ -210,12 +210,12 @@ Planner merged feat/opsx-w5-pi and ran ./node_modules/.bin/tsc --noEmit && node 
 :RECORDED_AT: 2026-12-04T11:12:09.450Z
 :END:
 Planner merged feat/opsx-w2-mcp and ran ./node_modules/.bin/tsc --noEmit && node build.js && ./node_modules/.bin/vitest run test/integrations/mcp/mcp-server.test.ts test/integrations/mcp/mcp-host-sync.test.ts (2 files, 9 passed).
-* TODO openspec worktree 退场与旧提案清理
+* DOING openspec worktree 退场与旧提案清理
 :PROPERTIES:
 :ID: d69cc004-054a-45ee-9383-ee3a571ed8bf
 :END:
 在外部编排器就绪门禁通过后，直接移除 openspec worktree 命令面、核心实现、测试与主规格，并清理原 retire-worktree-command 提案。
-** TODO 外部门禁核验：确认 tangwen-orchestration 已上线 orch workspace 与 orch init --tools pi
+** DONE 外部门禁核验：确认 tangwen-orchestration 已上线 orch workspace 与 orch init --tools pi
 :PROPERTIES:
 :ID: 78ce1750-abfd-406a-9e53-880f227c94e7
 :DEPENDS_ON: bd1eeda8-9255-47ea-abb7-f8ea1ff3cb4a, 957fc54b-afd9-49da-a40f-c8a271cbf541
@@ -226,6 +226,14 @@ Planner merged feat/opsx-w2-mcp and ran ./node_modules/.bin/tsc --noEmit && node
 *** Acceptance Criteria
 1. 目标环境可运行 ~orch workspace --help~ 与 ~orch init --tools pi~ 相关能力，具备对 ~openspec worktree~ 的替代。
 2. 在 ~openspec task evidence~ 记录核验时间、编排器提交哈希或版本号。
+*** Evidence
+**** [PASS] 2026-12-04T13:53:04.318Z Verified tangwen-orchestration master 3ef4e42 ships orch workspace and orch init --tools pi
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: d5ea39ab1b90c59cd36385bf371f570c0d9b8cbefb4f8d75f664064b4d9f7a31
+:RECORDED_AT: 2026-12-04T13:53:04.318Z
+:END:
+Verified at 2026-12-04: tangwen-orchestration master HEAD 3ef4e42 runs node dist/cli.js workspace --help and init --help (--tools pi); plus harden-parallel-orch-loop Wave 1-2 already merged in orch-harden-prop.
 ** TODO 移除 openspec worktree CLI 命令、补全注册、配置模式与构建辅助脚本
 :PROPERTIES:
 :ID: f0e44397-b104-4282-858e-7a8fee61e224
