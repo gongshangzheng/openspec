@@ -19,10 +19,14 @@ import {
 } from '../../src/core/org-task-graph-store.js';
 import {
   OrgTaskEditError,
+  applyOrgTaskBatch,
   applyOrgTaskMutation,
+  computeOrgTaskBatchPreviewHash,
   computePreviewHash,
   computeSnapshotHash,
+  planOrgTaskBatch,
   planOrgTaskMutation,
+  throwIfOrgTaskBatchRejected,
   type OrgTaskMutation,
 } from '../../src/core/org-task-editor.js';
 
@@ -4862,5 +4866,257 @@ describe('org-task-editor (leaf-v1 dispatch claim of preflight-approved subsets)
     const refreshed = await loadOrgTaskGraph({ changeDir: tempDir, sourcePath, mode: 'refresh' });
     expect(refreshed).toMatchObject({ missing: false, persisted: true, sourceSha256: committedSha });
     expect((await nodeFs.readdir(tempDir)).sort()).toEqual([ORG_TASK_GRAPH_FILENAME, 'tasks.org']);
+  });
+});
+
+describe('org-task-editor (batch transactions)', () => {
+  let tempDir: string;
+
+  beforeEach(() => {
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-org-batch-'));
+  });
+
+  afterEach(() => {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  });
+
+  const BATCH_HEADER = [
+    '#+TITLE: Tasks',
+    '#+STARTUP: num',
+    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TODO: TODO DOING | DONE CANCELLED',
+    '',
+  ].join('\n');
+
+  function leaf(id: string, state: string, extra: string[] = []): string[] {
+    return [
+      `* ${state} ${id} title`,
+      ':PROPERTIES:',
+      `:ID: ${id}`,
+      ...extra,
+      ':END:',
+      `** Acceptance Criteria`,
+      `- ${id} met`,
+      '',
+    ];
+  }
+
+  const threeReadyLeaves = [
+    BATCH_HEADER,
+    ...leaf('leaf-a', 'TODO'),
+    ...leaf('leaf-b', 'TODO'),
+    ...leaf('leaf-c', 'TODO'),
+  ].join('\n');
+
+  it('applies three stable-identity changes on one snapshot and commits once', async () => {
+    const filePath = path.join(tempDir, 'tasks.org');
+    await nodeFs.writeFile(filePath, threeReadyLeaves, 'utf-8');
+
+    const request = {
+      action: 'start' as const,
+      taskIds: ['id:leaf-a', 'id:leaf-b', 'id:leaf-c'],
+    };
+    const plan = planOrgTaskBatch(threeReadyLeaves, filePath, request);
+
+    expect(plan.applied).toBe(true);
+    expect(plan.error).toBeUndefined();
+    expect(plan.changed).toBe(true);
+    expect(plan.items.map((item) => item.status)).toEqual(['applied', 'applied', 'applied']);
+    expect(plan.items.map((item) => item.orgId)).toEqual(['leaf-a', 'leaf-b', 'leaf-c']);
+    expect(plan.items.every((item) => item.position !== undefined)).toBe(true);
+    // One chained snapshot: both the single nextContent and a single diff.
+    expect(plan.nextContent.match(/^\* DOING /gm)?.length).toBe(3);
+    expect(plan.nextContent.match(/^\* TODO /gm)).toBeNull();
+    expect(plan.preview.match(/^--- a\/tasks\.org$/gm)?.length).toBe(1);
+    expect(Object.keys(plan).filter((key) => key.toLowerCase().endsWith('content'))).toEqual([
+      'nextContent',
+    ]);
+    expect(plan.previewHash).toBe(computeOrgTaskBatchPreviewHash(plan.snapshotHash, request));
+
+    const committed = await applyOrgTaskBatch(filePath, request, {
+      previewHash: plan.previewHash,
+      changeDir: tempDir,
+    });
+    expect(committed.applied).toBe(true);
+    expect(committed.changed).toBe(true);
+    expect(committed.graph).toMatchObject({ status: 'refreshed', persisted: true });
+    expect(await nodeFs.readFile(filePath, 'utf-8')).toBe(plan.nextContent);
+  });
+
+  it('abandons the whole batch byte-for-byte when one item fails its gate', async () => {
+    const filePath = path.join(tempDir, 'tasks.org');
+    const content = [
+      BATCH_HEADER,
+      ...leaf('leaf-a', 'TODO'),
+      ...leaf('leaf-x', 'TODO'),
+      ...leaf('leaf-b', 'TODO', [':DEPENDS_ON: leaf-x']),
+      ...leaf('leaf-c', 'TODO'),
+    ].join('\n');
+    await nodeFs.writeFile(filePath, content, 'utf-8');
+    const rawBytes = await nodeFs.readFile(filePath);
+
+    const plan = planOrgTaskBatch(content, filePath, {
+      action: 'start',
+      taskIds: ['id:leaf-a', 'id:leaf-b', 'id:leaf-c'],
+    });
+    expect(plan.applied).toBe(false);
+    expect(plan.changed).toBe(false);
+    expect(plan.nextContent).toBe(content);
+    expect(plan.preview).toBe('');
+    expect(plan.items.map((item) => item.status)).toEqual(['applied', 'rejected', 'applied']);
+    const rejected = plan.items[1];
+    expect(rejected).toMatchObject({
+      orgId: 'leaf-b',
+      code: 'unsatisfied_dependency',
+    });
+    expect(rejected.reason).toContain('unfinished prerequisites');
+    expect(rejected.fix).toBeUndefined();
+    expect(plan.error?.code).toBe('unsatisfied_dependency');
+    expect(plan.error?.message).toContain('nothing was written');
+    expect(plan.error?.message.split('\n').filter((line) => line.startsWith('- '))).toHaveLength(1);
+
+    let thrown: unknown;
+    try {
+      throwIfOrgTaskBatchRejected(plan);
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(OrgTaskEditError);
+    expect((thrown as OrgTaskEditError).diagnostic.code).toBe('unsatisfied_dependency');
+
+    // Committing the rejected batch is a no-op write: bytes and graph untouched.
+    const committed = await applyOrgTaskBatch(filePath, {
+      action: 'start',
+      taskIds: ['id:leaf-a', 'id:leaf-b', 'id:leaf-c'],
+    });
+    expect(committed.applied).toBe(false);
+    expect(committed.changed).toBe(false);
+    expect(Buffer.compare(await nodeFs.readFile(filePath), rawBytes)).toBe(0);
+    expect((await nodeFs.readdir(tempDir)).sort()).toEqual(['tasks.org']);
+  });
+
+  it('rejects position selectors during planning without reading or rewriting the task file', async () => {
+    const filePath = path.join(tempDir, 'tasks.org');
+    await nodeFs.writeFile(filePath, threeReadyLeaves, 'utf-8');
+    const rawBytes = await nodeFs.readFile(filePath);
+
+    expect(() =>
+      planOrgTaskBatch(threeReadyLeaves, filePath, { action: 'start', taskIds: ['1', 'id:leaf-a'] })
+    ).toThrow(
+      expect.objectContaining({
+        name: 'OrgTaskEditError',
+        diagnostic: expect.objectContaining({ code: 'batch_position_selector_rejected' }),
+      })
+    );
+    expect(() =>
+      planOrgTaskBatch(threeReadyLeaves, filePath, { action: 'start', taskIds: ['1.1'] })
+    ).toThrow(expect.objectContaining({ diagnostic: expect.objectContaining({ code: 'batch_position_selector_rejected' }) }));
+
+    await expect(
+      applyOrgTaskBatch(filePath, { action: 'start', taskIds: ['1.1'] })
+    ).rejects.toMatchObject({
+      name: 'OrgTaskEditError',
+      diagnostic: { code: 'batch_position_selector_rejected' },
+    });
+    expect(Buffer.compare(await nodeFs.readFile(filePath), rawBytes)).toBe(0);
+    expect((await nodeFs.readdir(tempDir)).sort()).toEqual(['tasks.org']);
+  });
+
+  it('shares one preview hash between batch preview and apply and rejects concurrent drift', async () => {
+    const filePath = path.join(tempDir, 'tasks.org');
+    await nodeFs.writeFile(filePath, threeReadyLeaves, 'utf-8');
+
+    const request = { action: 'start' as const, taskIds: ['id:leaf-a', 'id:leaf-b'] };
+    const preview = planOrgTaskBatch(threeReadyLeaves, filePath, request);
+    expect(preview.previewHash).toHaveLength(64);
+
+    // Same hash with different parameters is a mismatch, not a partial apply.
+    await expect(
+      applyOrgTaskBatch(
+        filePath,
+        { action: 'start', taskIds: ['id:leaf-a', 'id:leaf-b', 'id:leaf-c'] },
+        { previewHash: preview.previewHash }
+      )
+    ).rejects.toMatchObject({ diagnostic: { code: 'preview_hash_mismatch' } });
+    expect(await nodeFs.readFile(filePath, 'utf-8')).toBe(threeReadyLeaves);
+
+    // Concurrent file drift between preview and apply is rejected the same way.
+    const drifted = threeReadyLeaves + '# concurrent note\n';
+    await nodeFs.writeFile(filePath, drifted, 'utf-8');
+    await expect(
+      applyOrgTaskBatch(filePath, request, { previewHash: preview.previewHash })
+    ).rejects.toMatchObject({ diagnostic: { code: 'preview_hash_mismatch' } });
+    expect(await nodeFs.readFile(filePath, 'utf-8')).toBe(drifted);
+
+    // Re-previewing the drifted file yields a fresh hash that applies cleanly.
+    const refreshed = planOrgTaskBatch(drifted, filePath, request);
+    expect(refreshed.previewHash).not.toBe(preview.previewHash);
+    const committed = await applyOrgTaskBatch(filePath, request, {
+      previewHash: refreshed.previewHash,
+      changeDir: tempDir,
+    });
+    expect(committed.applied).toBe(true);
+    expect(await nodeFs.readFile(filePath, 'utf-8')).toBe(refreshed.nextContent);
+  });
+
+  it('chains completion so a downstream member becomes ready inside the same batch', async () => {
+    const filePath = path.join(tempDir, 'tasks.org');
+    const content = [
+      BATCH_HEADER,
+      ...leaf('leaf-a', 'DOING'),
+      ...leaf('leaf-b', 'DOING', [':DEPENDS_ON: leaf-a']),
+    ].join('\n');
+    await nodeFs.writeFile(filePath, content, 'utf-8');
+    await applyOrgTaskMutation(filePath, {
+      type: 'evidence',
+      taskId: 'id:leaf-a',
+      result: 'pass',
+      body: 'leaf-a verified',
+    });
+    await applyOrgTaskMutation(filePath, {
+      type: 'evidence',
+      taskId: 'id:leaf-b',
+      result: 'pass',
+      body: 'leaf-b verified',
+    });
+    const withEvidence = await nodeFs.readFile(filePath, 'utf-8');
+
+    // A single-task completion of the downstream member is still blocked.
+    await expect(
+      applyOrgTaskMutation(filePath, { type: 'done', taskId: 'id:leaf-b' })
+    ).rejects.toMatchObject({ diagnostic: { code: 'unsatisfied_dependency' } });
+    expect(await nodeFs.readFile(filePath, 'utf-8')).toBe(withEvidence);
+
+    const plan = planOrgTaskBatch(withEvidence, filePath, {
+      action: 'done',
+      taskIds: ['id:leaf-a', 'id:leaf-b'],
+    });
+    expect(plan.applied).toBe(true);
+    expect(plan.items.map((item) => item.status)).toEqual(['applied', 'applied']);
+    expect(plan.nextContent.match(/^\* DONE /gm)?.length).toBe(2);
+
+    const committed = await applyOrgTaskBatch(
+      filePath,
+      { action: 'done', taskIds: ['id:leaf-a', 'id:leaf-b'] },
+      { previewHash: plan.previewHash, changeDir: tempDir }
+    );
+    expect(committed.applied).toBe(true);
+    expect(committed.items.map((item) => item.status)).toEqual(['applied', 'applied']);
+    expect(await nodeFs.readFile(filePath, 'utf-8')).toBe(plan.nextContent);
+  });
+
+  it('reports already-satisfied members as skipped while still committing the rest', async () => {
+    const filePath = path.join(tempDir, 'tasks.org');
+    const content = [BATCH_HEADER, ...leaf('leaf-a', 'DOING'), ...leaf('leaf-b', 'TODO')].join('\n');
+    await nodeFs.writeFile(filePath, content, 'utf-8');
+
+    const plan = planOrgTaskBatch(content, filePath, {
+      action: 'start',
+      taskIds: ['id:leaf-a', 'id:leaf-b'],
+    });
+    expect(plan.applied).toBe(true);
+    expect(plan.items.map((item) => item.status)).toEqual(['skipped', 'applied']);
+    expect(plan.details.changedTaskIds).toEqual(['leaf-b']);
+    expect(plan.nextContent.match(/^\* DOING /gm)?.length).toBe(2);
   });
 });
