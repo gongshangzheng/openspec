@@ -175,13 +175,13 @@ feedback removal: 51 passed, zero hits for openspec feedback in src/skills; comb
 :END:
 removed stale simplify-skill-installation (8 files), list/validate/emphasis green; combined Wave 1 merge: 16 test files green.
 
-* TODO Wave 2：命令层接线
+* DOING Wave 2：命令层接线
 :PROPERTIES:
 :ID: 6db2961a-dabd-4e4b-b3f5-3756a07782ab
 :END:
 把 Wave 1 的契约接到 ~task~ 与 ~validate~ 命令上，并清掉 CLI 注册层对已删命令的引用。本波次三个叶子文件互斥。
 
-** TODO task 命令处理器
+** DOING task 命令处理器
 :PROPERTIES:
 :ID: 731fcfd1-1bdd-4ae4-abdd-496df70bdb30
 :DEPENDS_ON: 956a72ca-6ecb-49f2-a318-61b94482f2b0,c3a76c91-e9ad-4d04-a103-4ee4ccb69229,262fce75-4d6f-440b-826b-169d4976a3ad,cbd8393a-d486-41d4-81ab-649d9d591215
@@ -195,7 +195,7 @@ removed stale simplify-skill-installation (8 files), list/validate/emphasis gree
 - ~pnpm exec vitest run test/commands/task-evidence-report.test.ts~ 通过：命令级用例证明长报告落盘为摘要加 ~Report: <绝对路径> (N bytes, M lines)~ 引用行、短报告整段落盘、不可读文件不写入。
 - 批量成功只写一次、批量失败返回 ~applied: false~ 且文件逐字节不变、批量拒绝位置选择器。
 
-** TODO validate 接线
+** DOING validate 接线
 :PROPERTIES:
 :ID: 0522092e-7f8c-4fa0-a553-f258a0d34b91
 :DEPENDS_ON: 29599ac2-0819-4afe-bdfb-143aeac7cf48
@@ -210,7 +210,7 @@ removed stale simplify-skill-installation (8 files), list/validate/emphasis gree
 - ~--changes~ 与 ~--all~ 用例证明 change 自身问题进 ~changedIssues~ ，且每个条目的 ~issues~ 数组原样保留。
 - 既有 JSON 字段的形状断言保持通过，证明新字段是附加信息。
 
-** TODO CLI 注册清理与 e2e 调整
+** DOING CLI 注册清理与 e2e 调整
 :PROPERTIES:
 :ID: 09deb339-2434-4b50-8feb-8e5f1fbe0737
 :DEPENDS_ON: d2a152fc-f082-4a2d-b005-add955cf6ab5,17924918-013a-40a2-9c65-363281f39357
@@ -223,7 +223,7 @@ removed stale simplify-skill-installation (8 files), list/validate/emphasis gree
 - ~node bin/openspec.js workset list~ 与 ~node bin/openspec.js feedback "x"~ 都以未知命令失败，且不产生任何文件写入。
 - ~pnpm build~ 通过，证明删除后没有悬空引用。
 
-* TODO Wave 3：宿主、注册与 schema
+* DOING Wave 3：宿主、注册与 schema
 :PROPERTIES:
 :ID: 7c3a4b22-ed6e-4b34-9106-fb8061dc2afe
 :END:
@@ -268,7 +268,7 @@ removed stale simplify-skill-installation (8 files), list/validate/emphasis gree
 - 新增用例断言 ~tools/list~ 中 ~openspec_task_next~ 的参数含 ~runnable~ 与 ~waves~ ，且工具返回的波次结构与直接 CLI 调用一致。
 - 传入非法组合时返回结构化工具错误，携带原始 ~code~ 与 ~message~ 。
 
-** TODO schema 说明文字
+** DONE schema 说明文字
 :PROPERTIES:
 :ID: 24a1f863-3836-44a0-8827-4f78852cd566
 :DEPENDS_ON: c3a76c91-e9ad-4d04-a103-4ee4ccb69229
@@ -280,6 +280,14 @@ removed stale simplify-skill-installation (8 files), list/validate/emphasis gree
 - ~rg -n "ROLE|EFFORT" schemas/spec-driven-org/schema.yaml~ 命中，且说明中保留“仅叶子可声明、不改变状态与验收”的措辞。
 - ~node bin/openspec.js instructions tasks --change adapt-orch-waves-and-prune-workset --json~ 的输出包含 ~:ROLE:~ 与 ~:EFFORT:~ 说明。
 - ~node bin/openspec.js validate adapt-orch-waves-and-prune-workset --strict --json~ 仍然通过。
+*** Evidence
+**** [PASS] 2026-12-04T19:38:07.113Z schemas/spec-driven-org/schema.yaml updated for :ROLE: (taskRole) and :EFFORT: hints; validate --strict green
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 70c33d7b074338e42bd711f154b88703d6645450cf01ba53b71381ff0c3de173
+:RECORDED_AT: 2026-12-04T19:38:07.113Z
+:END:
+schemas/spec-driven-org/schema.yaml updated for :ROLE: (taskRole) and :EFFORT: hints; validate --strict green
 
 * TODO Wave 4：补全与文档
 :PROPERTIES:
