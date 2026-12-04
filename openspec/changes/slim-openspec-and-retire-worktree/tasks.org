@@ -273,7 +273,7 @@ Planner merged feat/opsx-p5-cli and ran ./node_modules/.bin/tsc --noEmit && node
 :RECORDED_AT: 2026-12-04T14:12:15.966Z
 :END:
 Planner merged feat/opsx-p5-core (deleted 70 src/core/worktree + 13 test files) and ran ./node_modules/.bin/tsc --noEmit && node build.js (exit 0).
-** TODO 清理原搁置提案 openspec/changes/retire-worktree-command/ 并同步主规格
+** DOING 清理原搁置提案 openspec/changes/retire-worktree-command/ 并同步主规格
 :PROPERTIES:
 :ID: eee6899f-0fe7-45ac-b2ac-5eae5b88bea7
 :DEPENDS_ON: b391dfac-06eb-43b6-a584-2fba584716ac
