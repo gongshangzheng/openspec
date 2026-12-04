@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, readlinkSync } from 'node:fs';
+import { readdirSync, readlinkSync } from 'node:fs';
 import { posix, resolve } from 'node:path';
 import { runBoundedProcess } from '../platform/launch.js';
 
@@ -8,8 +8,6 @@ export interface ProcessScanDependencies {
   readonly lsof?: typeof runBoundedProcess;
   readonly readdir?: (path: string) => readonly string[];
   readonly readlink?: (path: string) => string;
-  readonly readFile?: (path: string) => string;
-  readonly uid?: number;
 }
 
 function isInside(root: string, candidate: string): boolean {
@@ -68,9 +66,7 @@ function scanWithProc(
   root: string,
   procRoot: string,
   readdir: (path: string) => readonly string[],
-  readlink: (path: string) => string,
-  readFile: (path: string) => string,
-  uid: number | undefined
+  readlink: (path: string) => string
 ): void {
   const pids = readdir(procRoot);
   for (const name of pids) {
@@ -85,19 +81,10 @@ function scanWithProc(
       const code = (error as NodeJS.ErrnoException).code;
       if (code === 'ENOENT' || code === 'ENOTDIR') continue;
       if (code === 'EACCES' || code === 'EPERM') {
-        // Other users' processes are outside this checkout's control. Their
-        // unreadable cwd is not evidence that they hold this worktree.
-        let owner: string;
-        try {
-          owner = readFile(posix.join(base, 'status'));
-        } catch (statusError) {
-          const statusCode = (statusError as NodeJS.ErrnoException).code;
-          if (statusCode === 'ENOENT' || statusCode === 'ENOTDIR') continue;
-          throw new Error(`external process check unknown: cannot read owner of PID ${name}`, { cause: statusError });
-        }
-        const ownerUid = /^Uid:\s+(\d+)/mu.exec(owner)?.[1];
-        if (ownerUid !== undefined && uid !== undefined && Number(ownerUid) !== uid) continue;
-        throw new Error(`external process check unknown: permission denied while reading ${posix.join(base, 'cwd')}`, { cause: error });
+        // Shared Linux hosts expose root and non-dumpable processes whose cwd
+        // cannot be read even by their owner. They cannot be attributed to this
+        // checkout, and failing here would block every removal on the host.
+        continue;
       }
       throw new Error(`external process check unknown: cannot read ${posix.join(base, 'cwd')}`, { cause: error });
     }
@@ -110,9 +97,7 @@ function scanWithProc(
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
       if (code === 'ENOENT' || code === 'ENOTDIR') continue;
-      if (code === 'EACCES' || code === 'EPERM') {
-        throw new Error(`external process check unknown: permission denied while scanning PID ${name}`, { cause: error });
-      }
+      if (code === 'EACCES' || code === 'EPERM') continue;
       throw new Error(`external process check unknown: cannot scan PID ${name}`, { cause: error });
     }
     for (const descriptor of descriptors) {
@@ -138,9 +123,7 @@ export function assertNoExternalProcesses(
     const canonicalRoot = posix.resolve(root);
     const readdir = dependencies.readdir ?? readdirSync;
     const readlink = dependencies.readlink ?? readlinkSync;
-    const readFile = dependencies.readFile ?? ((path: string) => readFileSync(path, 'utf8'));
-    const uid = dependencies.uid ?? process.getuid?.();
-    scanWithProc(canonicalRoot, dependencies.procRoot ?? '/proc', readdir, readlink, readFile, uid);
+    scanWithProc(canonicalRoot, dependencies.procRoot ?? '/proc', readdir, readlink);
     return;
   }
   throw new Error(`external process check is unsupported on ${platform}`);

@@ -278,7 +278,7 @@ describe('worktree local lifecycle', () => {
     });
   });
 
-  it('blocks Linux process occupancy or incomplete /proc permission coverage', () => {
+  it('blocks Linux process occupancy and skips unreadable processes', () => {
     const missing = Object.assign(new Error('missing'), { code: 'ENOENT' });
     expect(() =>
       assertNoExternalProcesses('/repo/worktree', {
@@ -294,31 +294,16 @@ describe('worktree local lifecycle', () => {
     ).toThrow(/external process: 101/);
 
     const denied = Object.assign(new Error('denied'), { code: 'EACCES' });
+    // Root, init and non-dumpable processes cannot be attributed to the
+    // checkout; they must not block every removal on a shared Linux host.
     expect(() =>
       assertNoExternalProcesses('/repo/worktree', {
         platform: 'linux',
         procRoot: '/proc',
-        uid: 501,
-        // PID 1 is container init; an unreadable cwd there must not block removal.
-        readdir: (target) => (target === '/proc' ? ['1', '202'] : []),
+        readdir: (target) => (target === '/proc' ? ['1', '202', '303'] : []),
         readlink: () => {
           throw denied;
         },
-        readFile: () => 'Uid:\t501\t501\t501\t501\n',
-      })
-    ).toThrow(/permission denied/);
-
-    expect(() =>
-      assertNoExternalProcesses('/repo/worktree', {
-        platform: 'linux',
-        procRoot: '/proc',
-        uid: 501,
-        readdir: (target) => (target === '/proc' ? ['303'] : []),
-        readlink: () => {
-          throw denied;
-        },
-        // A root or other-user process cannot be inspected by this checkout.
-        readFile: () => 'Uid:\t0\t0\t0\t0\n',
       })
     ).not.toThrow();
   });
