@@ -111,44 +111,8 @@ export interface DeclarationEntry {
   remote?: string;
 }
 
-/** One named remote preset for worktree pairing (host + paths, no credentials). */
-export interface WorktreeRemotePreset {
-  host: string;
-  mainCheckout: string;
-  worktreeBase: string;
-  gitRemote: string;
-  python?: string | null;
-  mainPython?: string | null;
-}
-
-/** One repo-relative path rule template for worktree instances. */
-export interface WorktreePathTemplate {
-  path: string;
-  mode: 'shared' | 'per-task' | 'shared-environment' | 'deps' | 'config' | 'local' | 'forbidden';
-  /** Repo-relative source path for shared/deps/config modes. */
-  source?: string;
-  /** Repo-relative parent directory for per-task mode. */
-  base?: string;
-}
-
-/** Project-level worktree policy shape (legacy; never populated from config). */
-export interface WorktreeProjectConfig {
-  branchPrefix?: string;
-  protectedBranches?: string[];
-  paths?: WorktreePathTemplate[];
-  remotePresets?: Record<string, WorktreeRemotePreset>;
-  agents?: { singleWriter?: boolean };
-}
-
 export type ProjectConfig = z.infer<typeof ProjectConfigSchema> & {
   references?: DeclarationEntry[];
-  /**
-   * Legacy worktree policy. The worktree command is retired and nothing parses
-   * a `worktree:` section any more; the optional field and the Worktree* types
-   * above stay only so the remaining `src/core/worktree` sources keep
-   * type-checking until they are removed.
-   */
-  worktree?: WorktreeProjectConfig;
 };
 
 export interface OperationInputs {
