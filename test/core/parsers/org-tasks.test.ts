@@ -888,6 +888,61 @@ it('rejects empty dispatch entries, exclusion-only FILES, empty DRIVER, and pare
   }
 });
 
+it('rejects absolute and home-relative FILES entries with source line diagnostics', () => {
+  for (const value of [
+    '/Users/someone/repo/src/a.ts',
+    '~/src/a.ts',
+    '!/Users/someone/repo/src/a.ts',
+  ]) {
+    const source = [
+      MODEL_HEADER,
+      '* TODO Dispatch leaf',
+      ':PROPERTIES:',
+      ':ID: leaf',
+      `:FILES: ${value}`,
+      ':END:',
+    ].join('\n');
+    expect(() => readOrgTasks(source, 'tasks.org')).toThrow(
+      `tasks.org:5: invalid :FILES: value in task leaf: entry '${value}' must be relative to the change's OpenSpec root; absolute paths and paths starting with ~ are not allowed`
+    );
+  }
+});
+
+it('rejects duplicate dispatch declarations and reports both source lines', () => {
+  for (const [key, value] of [
+    ['FILES', 'src/a.ts'],
+    ['RESOURCES', 'test-db'],
+    ['DRIVER', 'orca'],
+  ] as const) {
+    const source = [
+      MODEL_HEADER,
+      '* TODO Dispatch leaf',
+      ':PROPERTIES:',
+      ':ID: leaf',
+      `:${key}: ${value}`,
+      `:${key}: ${value}`,
+      ':END:',
+    ].join('\n');
+    expect(() => readOrgTasks(source, 'tasks.org')).toThrow(
+      `tasks.org:6: duplicate :${key}: declaration in task leaf (first defined at line 5)`
+    );
+  }
+});
+
+it('treats a leading ! in RESOURCES entries as a literal identifier, not an exclusion', () => {
+  const source = [
+    MODEL_HEADER,
+    '* TODO Dispatch leaf',
+    ':PROPERTIES:',
+    ':ID: leaf',
+    ':RESOURCES: !test-db, test-db, !migration',
+    ':END:',
+  ].join('\n');
+
+  const [leaf] = readOrgTasks(source, 'tasks.org');
+  expect(leaf.resources).toEqual(['!test-db', 'test-db', '!migration']);
+});
+
 it('rejects legacy Description headings and Chinese section aliases with unified diagnostics', () => {
   for (const [heading, expectedHint] of [
     ['Description', 'use direct body prose after the task properties instead'],
