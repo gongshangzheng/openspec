@@ -258,7 +258,7 @@ describe('worktree closeout and runtime engine', () => {
         { run: runLocalCommand, confirm: async () => 'approved', assertCurrent: () => {} },
         wtDir,
         { action: 'remote-remove', budget: { cpu: 1, rssBytes: 1 << 20, diskBytes: 1 << 20, timeoutMs: 1_000 } },
-      )).rejects.toThrow(/remote-remove requires an explicit --remote/u);
+      )).rejects.toThrow(/remote execution is unsupported/u);
       return;
     }
     await expect(

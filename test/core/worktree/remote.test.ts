@@ -200,7 +200,7 @@ describe('worktree remote pairing, drift, budget, and packaged adapter', () => {
   });
 
   it('lists and filters each named remote independently', async () => {
-    const base = realpathSync(mkdtempSync(path.join(tmpdir(), 'openspec-wt-multi-')));
+    const base = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'openspec-wt-multi-')));
     tempDirs.push(base);
     const mainDir = path.join(base, 'main');
     const wtPath = path.join(base, 'wt-feat');
