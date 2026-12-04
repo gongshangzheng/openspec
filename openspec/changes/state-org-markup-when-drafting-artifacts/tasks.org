@@ -1,0 +1,40 @@
+#+TITLE: Tasks
+#+STARTUP: num
+#+OPENSPEC_TASK_MODEL: leaf-v1
+#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED
+
+* TODO 四段工件指令与 apply 指令携带同一条 Org 标记条款
+:PROPERTIES:
+:ID: 0ff86046-3a53-42ad-90fd-9c0fdb3a276f
+:END:
+在 ~schemas/spec-driven-org/schema.yaml~ 的 proposal、specs、design、tasks 四段 instruction 末尾，以及 apply instruction 中，各追加同一条 Org 标记条款：行内代码、路径、命令、选项与标识符用 ~...~ 包裹，源码块用 ~#+BEGIN_SRC <lang>~ 与 ~#+END_SRC~，标题用 Org 星号，反引号与 Markdown 围栏在 Org 工件里只是普通字符。四段使用完全相同的句子，不各自改写。
+** Acceptance Criteria
+五段 instruction 都能 grep 到同一句子；~node dist/cli/index.js instructions proposal --change add-a100-remote --json~ 的 context 之外，instruction 字段本身也含该条款。
+* TODO 指令正文改用 Org 标记，不再用反引号示范工件语法
+:PROPERTIES:
+:ID: b5e106ce-d493-419b-a690-cb7396461986
+:END:
+把 ~schemas/spec-driven-org/schema.yaml~ 中所有 instruction 与 apply instruction 正文里的反引号全部替换为 Org 行内标记 ~...~，包括 delta 操作标题、~specs/<capability>/spec.org~ 的路径形态与 CLI 命令示例。替换后 instruction 文本不再出现 ASCII 反引号。
+** Acceptance Criteria
+~rg -n "\x60" schemas/spec-driven-org/schema.yaml~ 无输出；~openspec instructions~ 各工件的输出里路径与命令均为 ~...~ 形式。
+* TODO 模板给出可模仿的 Org 标记示例
+:PROPERTIES:
+:ID: b94b60ce-0d5a-4f5b-b682-3458f6d35974
+:END:
+在 ~schemas/spec-driven-org/templates/proposal.org~、~design.org~、~tasks.org~ 各补一行注释示例，示范路径与命令用 ~...~、源码块用 ~#+BEGIN_SRC~ 与 ~#+END_SRC~，使执行者能直接照抄。
+** Acceptance Criteria
+三个模板各含至少一处 ~...~ 示例且不含反引号；示例写法与 ~spec.org~ 模板已有示例风格一致。
+* TODO 新增回归测试锁定指令与模板的标记约定
+:PROPERTIES:
+:ID: 79633af1-2d15-40a0-86e0-de38465fa041
+:END:
+新增 ~test/core/templates/org-schema-markup-instructions.test.ts~：用现有 ~parseSchema~ 解析 ~schemas/spec-driven-org/schema.yaml~，断言四段工件 instruction 与 apply instruction 均含标记条款、均不含 ASCII 反引号；并读取三个模板，断言各含 ~...~ 示例且不含反引号。断言文本性质，不用整段快照。
+** Acceptance Criteria
+新测试在未应用本 change 的 main 上失败、应用后通过；~./node_modules/.bin/vitest run --configLoader native --maxWorkers=2 test/core/templates/org-schema-markup-instructions.test.ts~ 全绿。
+* TODO 验证既有 schema 与指令测试并跑严格校验
+:PROPERTIES:
+:ID: de4daa26-ec78-4bb5-9b68-4f08b3d3e286
+:END:
+按顺序运行 ~node build.js~、新测试、~test/core/templates~ 与 ~test/core/artifact-graph~ 相关套件、以及 ~node dist/cli/index.js validate --specs --strict~；确认只有仓库既有的 6 条长需求警告，没有新增失败。
+** Acceptance Criteria
+上述命令全部通过；validate --specs --strict 的失败项仍恰为既有 6 条长需求警告；把命令与结论记入本任务的 Evidence。

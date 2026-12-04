@@ -1,0 +1,20 @@
+#+TITLE: Spec Delta: openspec-conventions
+
+* ADDED Requirements
+** Requirement: Org 标记约定随起草指令一同给出
+使用 =spec-driven-org= schema 时，每一段工件指令（=proposal=、=specs=、=design=、=tasks=）以及 =apply= 指令 SHALL 在描述该工件内容之前说明 Org 标记约定：行内代码、路径、命令、选项与标识符用 =~...~= 包裹，源码块用 =#+BEGIN_SRC <lang>= 与 =#+END_SRC=，标题用 Org 星号，反引号与 Markdown 围栏在 Org 工件里只是普通字符。
+
+*** Scenario: 每个工件的指令都携带标记约定
+- *WHEN* 执行者运行 =openspec instructions <artifact> --change <id>=，且项目 schema 为 =spec-driven-org=
+- *THEN* 返回的 instruction 文本包含行内标记、源码块与标题星号三项约定
+- *AND* 该约定在 proposal、specs、design、tasks 四个工件上都出现，而不是只出现在最后使用的工件上
+
+*** Scenario: 指令正文示范与工件约定一致
+- *WHEN* 读取 =schemas/spec-driven-org/schema.yaml= 中任一 instruction 或 apply instruction
+- *THEN* 该文本不包含 ASCII 反引号，也不使用 Markdown 围栏示例工件语法
+- *AND* 路径、命令与工件语法一律以 =~...~= 形式示范
+
+*** Scenario: 模板给出可模仿的标记示例
+- *WHEN* 打开 =schemas/spec-driven-org/templates= 下的 =proposal.org=、=design.org= 与 =tasks.org=
+- *THEN* 每个模板至少包含一处 =~...~= 示例，且不含反引号
+- *AND* 示例与实际工件写法一致，可直接照抄

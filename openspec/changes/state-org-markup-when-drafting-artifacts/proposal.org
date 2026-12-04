@@ -1,0 +1,27 @@
+#+TITLE: Proposal: 起草 Org 工件时就给出标记约定
+
+* Why
+~spec-driven-org~ 的四段工件 instruction 里只有 tasks 提到 Org 行内标记，proposal、specs、design 三段完全没有提。执行者写 proposal 时上下文里与 Org 有关的唯一线索是「Use Org headings」，于是 Markdown 反引号成为默认习惯；等写到 tasks 才看到约定，只能回头整体回补。
+
+更直接的问题是 instruction 正文自己就在用 Markdown 反引号示范工件语法：它把 ~specs/<capability>/spec.org~ 写成反引号形式，把 ~* ADDED Requirements~ 也写成反引号形式。末尾就算补一句「用 ~...~」，也会和前面的示范互相矛盾，示范的作用大于条款。
+
+模板同样没有提供可模仿的写法：~spec-driven-org/templates~ 下只有 ~spec.org~ 出现 ~...~ 示例，~proposal.org~、~design.org~、~tasks.org~ 一个都没有。
+
+这不是理论风险。下游项目按当前指令生成的 proposal 与 design 全部使用反引号，事后需要一次专门回补才恢复一致；回补也只能靠人工判断每一处该用哪种标记。
+
+* What Changes
+1. 四段工件 instruction 与 apply instruction 统一携带同一条 Org 标记条款，条款写明行内标记、源码块与标题星号，并说明反引号在 Org 里只是普通字符。
+2. instruction 正文自身改用 Org 标记，不再用反引号示范工件语法，消除示范矛盾。
+3. ~proposal.org~、~design.org~、~tasks.org~ 模板各补一行可模仿示例。
+4. 新增回归测试：解析 schema 与模板，断言每段 instruction 不含反引号且含条款，模板含 ~...~ 示例。
+
+明确不在本次范围：给 ~openspec validate~ 增加反引号或围栏诊断。原因与后续形态记在 design.org 的 Decisions 与 Open Questions 里。
+
+* Capabilities
+** Modified Capabilities
+- ~openspec-conventions~
+
+* Impact
+- ~schemas/spec-driven-org/schema.yaml~：四段工件 instruction 与 apply instruction 的措辞与标记
+- ~schemas/spec-driven-org/templates/proposal.org~、~design.org~、~tasks.org~：补示例
+- ~test/core/templates/org-schema-markup-instructions.test.ts~：新增回归测试
