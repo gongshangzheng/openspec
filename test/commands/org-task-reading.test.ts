@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { runCLI } from '../helpers/run-cli.js';
 import { computeCriteriaSha256 } from '../../src/core/org-task-evidence.js';
+import { taskCommand } from '../../src/commands/task.js';
 
 let cwd: string;
 let changeDir: string;
@@ -100,11 +101,11 @@ it('exposes dispatch declarations on task list, show, runnable, and graph JSON n
     '* TODO Parent Group', ':PROPERTIES:', ':ID: group', ':END:',
     '** TODO Declared Leaf', ':PROPERTIES:', ':ID: declared',
     ':FILES: src/a.ts,src/{b,c}.ts,!src/generated/**',
-    ':RESOURCES: test-db,gpu', ':DRIVER: orca', ':END:',
+    ':RESOURCES: test-db,gpu', ':DRIVER: orca', ':ROLE: executor', ':EFFORT: M', ':END:',
     '*** Acceptance Criteria', 'Verify declared leaf',
     '** TODO Undeclared Leaf', ':PROPERTIES:', ':ID: plain', ':END:',
     '*** Acceptance Criteria', 'Verify plain leaf',
-    '** TODO Partial Leaf', ':PROPERTIES:', ':ID: partial', ':DRIVER: local', ':END:',
+    '** TODO Partial Leaf', ':PROPERTIES:', ':ID: partial', ':DRIVER: local', ':ROLE: verifier', ':END:',
     '*** Acceptance Criteria', 'Verify partial leaf',
     '',
   ].join('\n');
@@ -113,15 +114,20 @@ it('exposes dispatch declarations on task list, show, runnable, and graph JSON n
     files: ['src/a.ts', 'src/{b,c}.ts', '!src/generated/**'],
     resources: ['test-db', 'gpu'],
     driver: 'orca',
+    taskRole: 'executor',
+    effort: 'M',
   };
   const expectNoDeclaration = (task: Record<string, unknown>) => {
     expect(task).not.toHaveProperty('files');
     expect(task).not.toHaveProperty('resources');
     expect(task).not.toHaveProperty('driver');
+    expect(task).not.toHaveProperty('taskRole');
+    expect(task).not.toHaveProperty('effort');
   };
   const expectNoFilesOrResources = (task: Record<string, unknown>) => {
     expect(task).not.toHaveProperty('files');
     expect(task).not.toHaveProperty('resources');
+    expect(task).not.toHaveProperty('effort');
   };
 
   const listed = JSON.parse(await run(['task', 'list', ...options, '--json'])).tasks;
@@ -130,6 +136,7 @@ it('exposes dispatch declarations on task list, show, runnable, and graph JSON n
   expectNoDeclaration(listed.find((task: { orgId: string }) => task.orgId === 'group'));
   expect(listed.find((task: { orgId: string }) => task.orgId === 'partial')).toMatchObject({
     driver: 'local',
+    taskRole: 'verifier',
   });
   expectNoFilesOrResources(listed.find((task: { orgId: string }) => task.orgId === 'partial'));
 
@@ -137,14 +144,19 @@ it('exposes dispatch declarations on task list, show, runnable, and graph JSON n
   expect(shown).toMatchObject(declaration);
   expectNoDeclaration(JSON.parse(await run(['task', 'show', '1.2', ...options, '--json'])).task);
 
-  const runnable = JSON.parse(
+  const runnablePayload = JSON.parse(
     await run(['task', 'next', '--runnable', ...options, '--json'])
-  ).runnable;
+  );
+  // Node-level `:ROLE:` never becomes the top-level execution role contract.
+  expect(runnablePayload).not.toHaveProperty('roleContract');
+  expect(runnablePayload).not.toHaveProperty('role');
+  expect(runnablePayload).not.toHaveProperty('waves');
+  const runnable = runnablePayload.runnable;
   expect(runnable.state).toBe('runnable');
   expect(runnable.startable.find((task: { orgId: string }) => task.orgId === 'declared')).toMatchObject(declaration);
   expectNoDeclaration(runnable.startable.find((task: { orgId: string }) => task.orgId === 'plain'));
   const partialRunnable = runnable.startable.find((task: { orgId: string }) => task.orgId === 'partial');
-  expect(partialRunnable).toMatchObject({ driver: 'local' });
+  expect(partialRunnable).toMatchObject({ driver: 'local', taskRole: 'verifier' });
   expectNoFilesOrResources(partialRunnable);
 
   const graph = JSON.parse(await run(['task', 'graph', ...options, '--json'])).graph;
@@ -152,9 +164,88 @@ it('exposes dispatch declarations on task list, show, runnable, and graph JSON n
   expectNoDeclaration(graph.nodes.find((node: { id: string }) => node.id === 'plain'));
   expectNoDeclaration(graph.nodes.find((node: { id: string }) => node.id === 'group'));
   const partialNode = graph.nodes.find((node: { id: string }) => node.id === 'partial');
-  expect(partialNode).toMatchObject({ driver: 'local' });
+  expect(partialNode).toMatchObject({ driver: 'local', taskRole: 'verifier' });
   expectNoFilesOrResources(partialNode);
   expect(await fs.readFile(sourcePath, 'utf8')).toBe(dispatchSource);
+});
+
+it('groups runnable leaves into mutex waves and carries role/effort hints on wave items', async () => {
+  const waveSource = [
+    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TODO: TODO DOING | DONE CANCELLED',
+    '* TODO Wave A', ':PROPERTIES:', ':ID: wave-a', ':FILES: src/a.ts', ':ROLE: executor', ':EFFORT: M', ':END:',
+    '*** Acceptance Criteria', 'Wave A done',
+    '* TODO Wave B', ':PROPERTIES:', ':ID: wave-b', ':FILES: src/b.ts', ':END:',
+    '*** Acceptance Criteria', 'Wave B done',
+    '* TODO Wave C', ':PROPERTIES:', ':ID: wave-c', ':FILES: src/a.ts', ':ROLE: planner', ':END:',
+    '*** Acceptance Criteria', 'Wave C done',
+    '* TODO Unscoped', ':PROPERTIES:', ':ID: wave-d', ':END:',
+    '*** Acceptance Criteria', 'Unscoped done',
+    '',
+  ].join('\n');
+  await fs.writeFile(sourcePath, waveSource);
+
+  const readWaves = async () => {
+    const previousCwd = process.cwd();
+    process.chdir(cwd);
+    const lines: string[] = [];
+    const spy = vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => {
+      lines.push(args.join(' '));
+    });
+    try {
+      await taskCommand('next', { change: 'demo', runnable: true, waves: true, json: true });
+    } finally {
+      spy.mockRestore();
+      process.chdir(previousCwd);
+    }
+    return JSON.parse(lines.join('\n'));
+  };
+
+  const payload = await readWaves();
+  const waves = payload.waves as Array<{
+    index: number;
+    tasks: Array<Record<string, unknown> & { orgId: string; position: string }>;
+  }>;
+  expect(waves.map((wave) => wave.index)).toEqual([1, 2, 3]);
+  expect(waves.map((wave) => wave.tasks.map((task) => task.orgId))).toEqual([
+    ['wave-a', 'wave-b'],
+    ['wave-c'],
+    ['wave-d'],
+  ]);
+  const byOrgId = new Map(waves.flatMap((wave) => wave.tasks).map((task) => [task.orgId, task]));
+  expect(byOrgId.get('wave-a')).toMatchObject({
+    orgId: 'wave-a',
+    position: '1',
+    taskRole: 'executor',
+    effort: 'M',
+    files: ['src/a.ts'],
+  });
+  expect(byOrgId.get('wave-b')).not.toHaveProperty('taskRole');
+  expect(byOrgId.get('wave-b')).not.toHaveProperty('effort');
+  expect(byOrgId.get('wave-c')).toMatchObject({ taskRole: 'planner' });
+  expect(byOrgId.get('wave-c')).not.toHaveProperty('effort');
+  expect(byOrgId.get('wave-d')).not.toHaveProperty('taskRole');
+  expect(byOrgId.get('wave-d')).not.toHaveProperty('effort');
+  // The runnable view and the wave view share the same hint pass-through.
+  expect(
+    (payload.runnable.startable as Array<{ orgId: string }>).find(
+      (task) => task.orgId === 'wave-a'
+    )
+  ).toMatchObject({ taskRole: 'executor', effort: 'M' });
+  expect(payload).not.toHaveProperty('roleContract');
+  expect(await fs.readFile(sourcePath, 'utf8')).toBe(waveSource);
+
+  // `--waves` never stands alone: it must not read or rewrite the task state.
+  const previousCwd = process.cwd();
+  process.chdir(cwd);
+  try {
+    await expect(
+      taskCommand('next', { change: 'demo', waves: true, json: true })
+    ).rejects.toThrow(/--waves requires --runnable/);
+  } finally {
+    process.chdir(previousCwd);
+  }
+  expect(await fs.readFile(sourcePath, 'utf8')).toBe(waveSource);
 });
 
 it('shows the same native task by position and stable Org ID, including tree and dependency references', async () => {
