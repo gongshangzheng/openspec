@@ -1,0 +1,37 @@
+#+TITLE: Design: 起草时给出 Org 标记约定
+
+* Context
+当前 ~schemas/spec-driven-org/schema.yaml~ 的分布是：proposal 只说「Use Org headings and the supplied template」；specs 只说 delta 的结构与操作标题；design 只说「Use the Org template」；只有 tasks 提到行内标记，而 tasks 是最后才用到的工件。模板侧只有 ~spec.org~ 出现 ~...~ 示例。
+
+四段 instruction 正文本身使用 Markdown 反引号引用命令、路径与工件语法，等于给执行者示范了反引号。下游项目按这些示范写出反引号工件，与 ~openspec/config.yaml~ 项目级 context 里声明的约定不一致，需要事后回补。
+
+* Goals / Non-Goals
+- 目标：无论执行者从哪个工件开始写，起草那一刻拿到的指令里都有同一套 Org 标记约定，并且指令正文与约定不矛盾。
+- 目标：约定可被测试机械核验，避免四份措辞各自漂移。
+- 非目标：不改 ~spec-driven~（Markdown）schema。
+- 非目标：不改 ~openspec validate~ 的判定，不让既有 Org 项目因为历史工件突然变红。
+- 非目标：批量重写下游项目的历史 proposal、design、spec。
+
+* Decisions
+** D1：约定放在 instruction，而不是 validate 诊断
+~openspec instructions <artifact>~ 是起草时唯一必定被读取的通道，规则放在这里才「在正确时机出现」。validate 诊断会让所有使用 ~spec-driven-org~ 的既有项目立刻失败，必须先有 opt-in 形态，见 Open Questions。
+
+** D2：四段使用同一句条款
+条款以固定句子出现在 proposal、specs、design、tasks 的末尾，apply instruction 也带上同一句。复制同一句而不是各自改写，是为了让回归测试可以断言同一个子串，也让执行者在不同工件之间看到一致措辞。
+
+** D3：instruction 正文不再使用反引号
+把 instruction 里的 ~code~ 全部改为 Org 行内标记。路径、命令、选项、标识符都用 ~...~，包括工件语法示例（例如 delta 操作标题与 ~specs/<capability>/spec.org~ 的路径形态）。这样指令正文与工件约定同构，执行者照抄示范即得正确标记。
+
+** D4：测试断言文本性质
+新增测试用现有 ~parseSchema~ 解析 schema，断言每段 instruction 不含 ASCII 反引号、含条款关键字，并断言三个模板各至少有一处 ~...~ 示例。断言性质而不是整段快照，避免措辞微调就大面积失败。
+
+* Risks / Trade-offs
+- Org 行内标记在终端里不如反引号显眼，指令可读性略降；一致性优先于排版观感。
+- 条款是四份复制文本，仍可能被单点修改；由 D4 的测试兜住最低要求。
+- 只覆盖 ~spec-driven-org~。若未来出现第三个 Org 类 schema，需要复用同一测试思路。
+
+* Open Questions
+- validate 级诊断的 opt-in 形态：在 schema 里声明标记约定（例如 ~markup: org~），只有声明后才检查反引号与围栏。等第二个项目提出同类需求再开。
+
+* Migration
+- 下游项目的历史工件不自动改写；本项目只改指令与模板，新增工件从下次起草起遵循新约定。

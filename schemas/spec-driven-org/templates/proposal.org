@@ -15,3 +15,4 @@
 
 * Impact
 # Identify affected code, systems, or interfaces.
+# Reference paths like ~openspec/changes/<change>/proposal.org~, commands like ~openspec validate <change>~, and source blocks with ~#+BEGIN_SRC org~ and ~#+END_SRC~.

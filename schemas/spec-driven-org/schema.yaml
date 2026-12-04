@@ -9,8 +9,9 @@ artifacts:
     instruction: |
       Explain why the change is needed, what changes, which capabilities it affects, and its impact.
       Use Org headings and the supplied template. Keep the proposal focused on intent and scope; technical decisions belong in design.org.
-      Use `openspec list --specs` to check the current capability inventory, then read the relevant specifications before deciding whether to add or modify a capability.
-      List the full capability path for each affected capability. Each entry needs a `specs/<capability-path>/spec.org` delta. Declare `skip_specs: true` only when the change does not affect observable behavior.
+      Use ~openspec list --specs~ to check the current capability inventory, then read the relevant specifications before deciding whether to add or modify a capability.
+      List the full capability path for each affected capability. Each entry needs a ~specs/<capability-path>/spec.org~ delta. Declare ~skip_specs: true~ only when the change does not affect observable behavior.
+      Markup convention: wrap inline code, paths, commands, options, and identifiers in ~...~; write source blocks as ~#+BEGIN_SRC <lang>~ and ~#+END_SRC~; use Org asterisks for headings; backticks and Markdown fences are plain characters in Org artifacts.
     requires: []
 
   - id: specs
@@ -18,12 +19,13 @@ artifacts:
     description: Detailed specifications for the change
     template: spec.org
     instruction: |
-      Create one `specs/<capability-path>/spec.org` for each capability listed in the proposal. Preserve the full capability path, including intermediate directories.
-      Describe observable behavior, not implementation steps. Use level-one headings `* ADDED Requirements`, `* MODIFIED Requirements`, `* REMOVED Requirements`, and `* RENAMED Requirements` for the applicable operations.
-      Under ADDED and MODIFIED, use `** Requirement: <name>` with normative prose and at least one `*** Scenario: <name>` child. Give each scenario a trigger (`- *WHEN*` or `- *GIVEN*`) and outcome (`- *THEN*`); use `- *AND*` for additional steps.
-      Under MODIFIED, use the existing requirement name and include the whole updated block with all its scenarios. Read the original under `openspec/specs/` in the resolved planning home, not the caller's working directory.
-      For removals, include the reason and any migration path. For renames, include the old and new headings with `FROM:` and `TO:` entries.
-      Include `* Purpose` only when introducing a new capability.
+      Create one ~specs/<capability-path>/spec.org~ for each capability listed in the proposal. Preserve the full capability path, including intermediate directories.
+      Describe observable behavior, not implementation steps. Use level-one headings ~* ADDED Requirements~, ~* MODIFIED Requirements~, ~* REMOVED Requirements~, and ~* RENAMED Requirements~ for the applicable operations.
+      Under ADDED and MODIFIED, use ~** Requirement: <name>~ with normative prose and at least one ~*** Scenario: <name>~ child. Give each scenario a trigger (~- *WHEN*~ or ~- *GIVEN*~) and outcome (~- *THEN*~); use ~- *AND*~ for additional steps.
+      Under MODIFIED, use the existing requirement name and include the whole updated block with all its scenarios. Read the original under ~openspec/specs/~ in the resolved planning home, not the caller's working directory.
+      For removals, include the reason and any migration path. For renames, include the old and new headings with ~FROM:~ and ~TO:~ entries.
+      Include ~* Purpose~ only when introducing a new capability.
+      Markup convention: wrap inline code, paths, commands, options, and identifiers in ~...~; write source blocks as ~#+BEGIN_SRC <lang>~ and ~#+END_SRC~; use Org asterisks for headings; backticks and Markdown fences are plain characters in Org artifacts.
     requires: [proposal]
 
   - id: design
@@ -35,6 +37,7 @@ artifacts:
       Verify the repository's actual directory layout and existing conventions before proposing file placements; list concrete new or modified file paths and their responsibilities.
       Document task dependencies, exclusive file ownership, and independent verification evidence for any parallelizable task groups, or state explicitly why tasks must execute serially.
       Record risks, migration notes, and unconfirmed edge cases in Open Questions instead of expanding scope silently.
+      Markup convention: wrap inline code, paths, commands, options, and identifiers in ~...~; write source blocks as ~#+BEGIN_SRC <lang>~ and ~#+END_SRC~; use Org asterisks for headings; backticks and Markdown fences are plain characters in Org artifacts.
     requires: [proposal]
 
   - id: tasks
@@ -42,22 +45,24 @@ artifacts:
     description: Implementation tasks with verifiable outcomes
     template: tasks.org
     instruction: |
-      Use the unique `leaf-v1` Org task model (`#+OPENSPEC_TASK_MODEL: leaf-v1`, `#+STARTUP: num`, and `#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED`). Order tasks by dependency.
-      Every level in the task tree must be a task heading with a unique `:ID:` property; pure grouping headings without `:ID:` are not allowed. Parent tasks organize subtrees, define entry gates, and derive delivery from their descendants; only leaf tasks execute, carry `Acceptance Criteria`, and record `Evidence`.
-      Write task descriptions as direct body prose immediately after the `:PROPERTIES:` drawer and before the first child heading — never add `Description` child headings or legacy Chinese aliases. Keep section headings (`Acceptance Criteria`, `Evidence`) in English; prose follows the project's configured language.
-      Each leaf task must cover the smallest coherent behavior that can be implemented and accepted as a unit with concrete file paths. Before running `openspec task create --preview`, name the single behavior that passing the leaf would prove; if outcomes require separate acceptance decisions, split into leaves or a parent with component child leaves. Repeat this review for each proposed leaf before writing. A valid CLI preview only checks structure.
-      For a new list (even when `tasks.org` does not exist yet or is blank), run `openspec task check-id <position>` (starting at position `1` at the top level, or `1.1` under task `1`), then run `openspec task create --id <position> --preview` before applying the approved preview. `openspec task create` writes `#+OPENSPEC_TASK_MODEL: leaf-v1`, `:ID:`, and direct body prose automatically.
-      Use Org inline code (~...~) for file paths, commands, options, and identifiers in task prose. Keep heading syntax and property drawer values unmarked. Do not use Markdown checkboxes or put tasks inside content sections. `:DEPENDS_ON:` values refer to Org `:ID:` values. A child task must not depend on its own parent: ordering between a parent and its children is implied by ownership, and such an edge would form a cycle. Record parallel boundaries and exclusive file ownership in design.org.
-      Prefer `openspec task create`, `edit`, `remove`, `reorder`, `move`, and `split` (previewing structural changes with `--preview` and obtaining real user confirmation before applying) rather than hand-editing `tasks.org`.
+      Use the unique ~leaf-v1~ Org task model (~#+OPENSPEC_TASK_MODEL: leaf-v1~, ~#+STARTUP: num~, and ~#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED~). Order tasks by dependency.
+      Every level in the task tree must be a task heading with a unique ~:ID:~ property; pure grouping headings without ~:ID:~ are not allowed. Parent tasks organize subtrees, define entry gates, and derive delivery from their descendants; only leaf tasks execute, carry ~Acceptance Criteria~, and record ~Evidence~.
+      Write task descriptions as direct body prose immediately after the ~:PROPERTIES:~ drawer and before the first child heading — never add ~Description~ child headings or legacy Chinese aliases. Keep section headings (~Acceptance Criteria~, ~Evidence~) in English; prose follows the project's configured language.
+      Each leaf task must cover the smallest coherent behavior that can be implemented and accepted as a unit with concrete file paths. Before running ~openspec task create --preview~, name the single behavior that passing the leaf would prove; if outcomes require separate acceptance decisions, split into leaves or a parent with component child leaves. Repeat this review for each proposed leaf before writing. A valid CLI preview only checks structure.
+      For a new list (even when ~tasks.org~ does not exist yet or is blank), run ~openspec task check-id <position>~ (starting at position ~1~ at the top level, or ~1.1~ under task ~1~), then run ~openspec task create --id <position> --preview~ before applying the approved preview. ~openspec task create~ writes ~#+OPENSPEC_TASK_MODEL: leaf-v1~, ~:ID:~, and direct body prose automatically.
+      Use Org inline code (~...~) for file paths, commands, options, and identifiers in task prose. Keep heading syntax and property drawer values unmarked. Do not use Markdown checkboxes or put tasks inside content sections. ~:DEPENDS_ON:~ values refer to Org ~:ID:~ values. A child task must not depend on its own parent: ordering between a parent and its children is implied by ownership, and such an edge would form a cycle. Record parallel boundaries and exclusive file ownership in design.org.
+      Prefer ~openspec task create~, ~edit~, ~remove~, ~reorder~, ~move~, and ~split~ (previewing structural changes with ~--preview~ and obtaining real user confirmation before applying) rather than hand-editing ~tasks.org~.
+      Markup convention: wrap inline code, paths, commands, options, and identifiers in ~...~; write source blocks as ~#+BEGIN_SRC <lang>~ and ~#+END_SRC~; use Org asterisks for headings; backticks and Markdown fences are plain characters in Org artifacts.
     requires: [specs, design]
 
 apply:
   requires: [tasks]
   tracks: tasks.org
   instruction: |
-    Read the context files and inspect pending `leaf-v1` Org tasks in document order using `openspec task list`, `openspec task show`, and `openspec task next`.
-    Only leaf tasks execute and carry evidence; parent tasks define entry gates and derive delivery from their descendants. Select and start the next eligible leaf with `openspec task next --start --change <name> --json`, read and follow the returned guidance before implementation, and use `id:<org-id>` for evidence and other writes.
-    Verify each leaf task against its direct `Acceptance Criteria` child heading, record structured evidence via `openspec task evidence <id> --change <name> --result pass|fail|partial|blocked --body "..."`, and only then run `openspec task done <id> --change <name>` (which requires matching `CRITERIA_SHA256` `pass` evidence and satisfied self and ancestor prerequisite dependencies).
-    Do not mark a task DONE if prerequisites remain unfinished or the task needs splitting; for scope edits, splits, or reorders, run the corresponding `openspec task` mutation with `--preview` and obtain real user confirmation before applying.
-    Use `openspec task cancel <id> --change <name> --reason "..."` to end an open leaf without declaring delivery, or `openspec task reopen <id> --change <name> --reason "..."` (or `--continue` when prerequisites remain delivered) to rework a completed leaf while preserving history.
-    Confirm all tasks pass `openspec task ready --change <name>` before handoff or archiving.
+    Read the context files and inspect pending ~leaf-v1~ Org tasks in document order using ~openspec task list~, ~openspec task show~, and ~openspec task next~.
+    Only leaf tasks execute and carry evidence; parent tasks define entry gates and derive delivery from their descendants. Select and start the next eligible leaf with ~openspec task next --start --change <name> --json~, read and follow the returned guidance before implementation, and use ~id:<org-id>~ for evidence and other writes.
+    Verify each leaf task against its direct ~Acceptance Criteria~ child heading, record structured evidence via ~openspec task evidence <id> --change <name> --result pass|fail|partial|blocked --body "..."~, and only then run ~openspec task done <id> --change <name>~ (which requires matching ~CRITERIA_SHA256~ ~pass~ evidence and satisfied self and ancestor prerequisite dependencies).
+    Do not mark a task DONE if prerequisites remain unfinished or the task needs splitting; for scope edits, splits, or reorders, run the corresponding ~openspec task~ mutation with ~--preview~ and obtain real user confirmation before applying.
+    Use ~openspec task cancel <id> --change <name> --reason "..."~ to end an open leaf without declaring delivery, or ~openspec task reopen <id> --change <name> --reason "..."~ (or ~--continue~ when prerequisites remain delivered) to rework a completed leaf while preserving history.
+    Confirm all tasks pass ~openspec task ready --change <name>~ before handoff or archiving.
+    Markup convention: wrap inline code, paths, commands, options, and identifiers in ~...~; write source blocks as ~#+BEGIN_SRC <lang>~ and ~#+END_SRC~; use Org asterisks for headings; backticks and Markdown fences are plain characters in Org artifacts.

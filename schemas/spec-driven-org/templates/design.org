@@ -17,3 +17,4 @@
 
 * Open Questions
 # List only decisions that can safely be deferred.
+# Reference files like ~schemas/spec-driven-org/templates/design.org~, commands like ~openspec instructions design --json~, and source blocks with ~#+BEGIN_SRC org~ and ~#+END_SRC~.

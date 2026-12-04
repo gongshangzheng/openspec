@@ -2,6 +2,7 @@
 #+STARTUP: num
 #+OPENSPEC_TASK_MODEL: leaf-v1
 #+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED
+# Reference files like ~openspec/changes/<change>/tasks.org~, commands like ~openspec task next --start~, and source blocks with ~#+BEGIN_SRC org~ and ~#+END_SRC~.
 
 * TODO Deployment
 :PROPERTIES:
