@@ -521,8 +521,11 @@ describe('InitCommand', () => {
         expect(content).toContain(
           'treat `--store <id>` as sticky for the rest of the workflow'
         );
+        // The guidance states the rule once and keeps every example unscoped
+        // (#1493, slimmed in slim-openspec-and-retire-worktree): the agent
+        // appends the flag itself instead of copying one pre-scoped example.
         expect(content).toContain(
-          'openspec status --change "<name>" --json --store "<id>"'
+          'Every unscoped example of those commands below is shorthand: before running it, append the flag'
         );
       }
 

@@ -21,18 +21,6 @@ export interface TelemetryConfig {
   noticeSeen?: boolean;
 }
 
-/**
- * Machine-level worktree settings. The worktree command is retired, so nothing
- * reads this section; it stays in the shape only so an existing config.json
- * still loads unchanged.
- */
-export interface WorktreeGlobalConfig {
-  /** Default root directory for new worktrees (defaults to ~/.worktrees when unset). */
-  root?: string;
-  /** Per-repository overrides keyed by canonical main-checkout path. */
-  repoRoots?: Record<string, string>;
-}
-
 // TypeScript interfaces
 export interface GlobalConfig {
   featureFlags?: Record<string, boolean>;
@@ -49,8 +37,6 @@ export interface GlobalConfig {
    * explicit --schema, change metadata, or project openspec/config.yaml schema.
    */
   defaultSchema?: string;
-  /** Legacy machine-level worktree settings (see WorktreeGlobalConfig). */
-  worktree?: WorktreeGlobalConfig;
   /** Workset opener rows (slice 7.1); hand-edited, validated on use. */
   openers?: unknown;
   /** Anonymous usage analytics settings and identity. */
