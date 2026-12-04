@@ -140,6 +140,14 @@ function taskSummary({ id, title, state, position }: OrgTask) {
   return { id: position ?? id, title, state, position, orgId: id };
 }
 
+function taskDispatchDeclaration({ files, resources, driver }: OrgTask) {
+  return {
+    ...(files !== undefined ? { files: [...files] } : {}),
+    ...(resources !== undefined ? { resources: [...resources] } : {}),
+    ...(driver !== undefined ? { driver } : {}),
+  };
+}
+
 export function describeOrgTaskNext(next: OrgTaskNext): string {
   switch (next.state) {
     case 'empty':
@@ -797,7 +805,10 @@ export async function taskCommand(
   };
 
   if (action === 'list') {
-    const tasks = result.tasks.map(taskSummary);
+    const tasks = result.tasks.map((task) => ({
+      ...taskSummary(task),
+      ...taskDispatchDeclaration(task),
+    }));
     if (options.json) {
       console.log(
         JSON.stringify(
@@ -876,6 +887,7 @@ export async function taskCommand(
   };
   const task = {
     ...taskSummary(found),
+    ...taskDispatchDeclaration(found),
     dependencies: found.dependencies.map((id) => index.byId.get(id)?.position ?? `id:${id}`),
     ...(parent ? { parent: nativeTaskRef(parent) } : {}),
     children: result.tasks.filter((candidate) => candidate.parentId === found.id).map(nativeTaskRef),

@@ -93,6 +93,70 @@ it('shares section selection between text and JSON without writing any task arti
   await expect(fs.stat(path.join(changeDir, 'tasks.md'))).rejects.toMatchObject({ code: 'ENOENT' });
 });
 
+it('exposes dispatch declarations on task list, show, runnable, and graph JSON nodes', async () => {
+  const dispatchSource = [
+    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TODO: TODO DOING | DONE CANCELLED',
+    '* TODO Parent Group', ':PROPERTIES:', ':ID: group', ':END:',
+    '** TODO Declared Leaf', ':PROPERTIES:', ':ID: declared',
+    ':FILES: src/a.ts,src/{b,c}.ts,!src/generated/**',
+    ':RESOURCES: test-db,gpu', ':DRIVER: orca', ':END:',
+    '*** Acceptance Criteria', 'Verify declared leaf',
+    '** TODO Undeclared Leaf', ':PROPERTIES:', ':ID: plain', ':END:',
+    '*** Acceptance Criteria', 'Verify plain leaf',
+    '** TODO Partial Leaf', ':PROPERTIES:', ':ID: partial', ':DRIVER: local', ':END:',
+    '*** Acceptance Criteria', 'Verify partial leaf',
+    '',
+  ].join('\n');
+  await fs.writeFile(sourcePath, dispatchSource);
+  const declaration = {
+    files: ['src/a.ts', 'src/{b,c}.ts', '!src/generated/**'],
+    resources: ['test-db', 'gpu'],
+    driver: 'orca',
+  };
+  const expectNoDeclaration = (task: Record<string, unknown>) => {
+    expect(task).not.toHaveProperty('files');
+    expect(task).not.toHaveProperty('resources');
+    expect(task).not.toHaveProperty('driver');
+  };
+  const expectNoFilesOrResources = (task: Record<string, unknown>) => {
+    expect(task).not.toHaveProperty('files');
+    expect(task).not.toHaveProperty('resources');
+  };
+
+  const listed = JSON.parse(await run(['task', 'list', ...options, '--json'])).tasks;
+  expect(listed.find((task: { orgId: string }) => task.orgId === 'declared')).toMatchObject(declaration);
+  expectNoDeclaration(listed.find((task: { orgId: string }) => task.orgId === 'plain'));
+  expectNoDeclaration(listed.find((task: { orgId: string }) => task.orgId === 'group'));
+  expect(listed.find((task: { orgId: string }) => task.orgId === 'partial')).toMatchObject({
+    driver: 'local',
+  });
+  expectNoFilesOrResources(listed.find((task: { orgId: string }) => task.orgId === 'partial'));
+
+  const shown = JSON.parse(await run(['task', 'show', '1.1', ...options, '--json'])).task;
+  expect(shown).toMatchObject(declaration);
+  expectNoDeclaration(JSON.parse(await run(['task', 'show', '1.2', ...options, '--json'])).task);
+
+  const runnable = JSON.parse(
+    await run(['task', 'next', '--runnable', ...options, '--json'])
+  ).runnable;
+  expect(runnable.state).toBe('runnable');
+  expect(runnable.startable.find((task: { orgId: string }) => task.orgId === 'declared')).toMatchObject(declaration);
+  expectNoDeclaration(runnable.startable.find((task: { orgId: string }) => task.orgId === 'plain'));
+  const partialRunnable = runnable.startable.find((task: { orgId: string }) => task.orgId === 'partial');
+  expect(partialRunnable).toMatchObject({ driver: 'local' });
+  expectNoFilesOrResources(partialRunnable);
+
+  const graph = JSON.parse(await run(['task', 'graph', ...options, '--json'])).graph;
+  expect(graph.nodes.find((node: { id: string }) => node.id === 'declared')).toMatchObject(declaration);
+  expectNoDeclaration(graph.nodes.find((node: { id: string }) => node.id === 'plain'));
+  expectNoDeclaration(graph.nodes.find((node: { id: string }) => node.id === 'group'));
+  const partialNode = graph.nodes.find((node: { id: string }) => node.id === 'partial');
+  expect(partialNode).toMatchObject({ driver: 'local' });
+  expectNoFilesOrResources(partialNode);
+  expect(await fs.readFile(sourcePath, 'utf8')).toBe(dispatchSource);
+});
+
 it('shows the same native task by position and stable Org ID, including tree and dependency references', async () => {
   const native = [
     '#+OPENSPEC_TASK_MODEL: leaf-v1',
