@@ -298,13 +298,29 @@ describe('worktree local lifecycle', () => {
       assertNoExternalProcesses('/repo/worktree', {
         platform: 'linux',
         procRoot: '/proc',
+        uid: 501,
         // PID 1 is container init; an unreadable cwd there must not block removal.
         readdir: (target) => (target === '/proc' ? ['1', '202'] : []),
         readlink: () => {
           throw denied;
         },
+        readFile: () => 'Uid:\t501\t501\t501\t501\n',
       })
     ).toThrow(/permission denied/);
+
+    expect(() =>
+      assertNoExternalProcesses('/repo/worktree', {
+        platform: 'linux',
+        procRoot: '/proc',
+        uid: 501,
+        readdir: (target) => (target === '/proc' ? ['303'] : []),
+        readlink: () => {
+          throw denied;
+        },
+        // A root or other-user process cannot be inspected by this checkout.
+        readFile: () => 'Uid:\t0\t0\t0\t0\n',
+      })
+    ).not.toThrow();
   });
 
   it('supports current-worktree removal and batch removal while refusing unconfirmed execution', async () => {

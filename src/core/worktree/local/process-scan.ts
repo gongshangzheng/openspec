@@ -1,4 +1,4 @@
-import { readdirSync, readlinkSync } from 'node:fs';
+import { readdirSync, readFileSync, readlinkSync } from 'node:fs';
 import { posix, resolve } from 'node:path';
 import { runBoundedProcess } from '../platform/launch.js';
 
@@ -8,6 +8,8 @@ export interface ProcessScanDependencies {
   readonly lsof?: typeof runBoundedProcess;
   readonly readdir?: (path: string) => readonly string[];
   readonly readlink?: (path: string) => string;
+  readonly readFile?: (path: string) => string;
+  readonly uid?: number;
 }
 
 function isInside(root: string, candidate: string): boolean {
@@ -66,7 +68,9 @@ function scanWithProc(
   root: string,
   procRoot: string,
   readdir: (path: string) => readonly string[],
-  readlink: (path: string) => string
+  readlink: (path: string) => string,
+  readFile: (path: string) => string,
+  uid: number | undefined
 ): void {
   const pids = readdir(procRoot);
   for (const name of pids) {
@@ -74,7 +78,29 @@ function scanWithProc(
     // cannot read its cwd, and init does not hold a user's worktree as cwd.
     if (!/^\d+$/u.test(name) || Number(name) === process.pid || Number(name) === 1) continue;
     const base = posix.join(procRoot, name);
-    const cwd = readLink(posix.join(base, 'cwd'), readlink);
+    let cwd: string | undefined;
+    try {
+      cwd = readlink(posix.join(base, 'cwd'));
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === 'ENOENT' || code === 'ENOTDIR') continue;
+      if (code === 'EACCES' || code === 'EPERM') {
+        // Other users' processes are outside this checkout's control. Their
+        // unreadable cwd is not evidence that they hold this worktree.
+        let owner: string;
+        try {
+          owner = readFile(posix.join(base, 'status'));
+        } catch (statusError) {
+          const statusCode = (statusError as NodeJS.ErrnoException).code;
+          if (statusCode === 'ENOENT' || statusCode === 'ENOTDIR') continue;
+          throw new Error(`external process check unknown: cannot read owner of PID ${name}`, { cause: statusError });
+        }
+        const ownerUid = /^Uid:\s+(\d+)/mu.exec(owner)?.[1];
+        if (ownerUid !== undefined && uid !== undefined && Number(ownerUid) !== uid) continue;
+        throw new Error(`external process check unknown: permission denied while reading ${posix.join(base, 'cwd')}`, { cause: error });
+      }
+      throw new Error(`external process check unknown: cannot read ${posix.join(base, 'cwd')}`, { cause: error });
+    }
     if (cwd && posix.isAbsolute(cwd) && isInside(root, posix.resolve(cwd))) {
       throw new Error(`worktree has an external process: ${name}`);
     }
@@ -112,7 +138,9 @@ export function assertNoExternalProcesses(
     const canonicalRoot = posix.resolve(root);
     const readdir = dependencies.readdir ?? readdirSync;
     const readlink = dependencies.readlink ?? readlinkSync;
-    scanWithProc(canonicalRoot, dependencies.procRoot ?? '/proc', readdir, readlink);
+    const readFile = dependencies.readFile ?? ((path: string) => readFileSync(path, 'utf8'));
+    const uid = dependencies.uid ?? process.getuid?.();
+    scanWithProc(canonicalRoot, dependencies.procRoot ?? '/proc', readdir, readlink, readFile, uid);
     return;
   }
   throw new Error(`external process check is unsupported on ${platform}`);
