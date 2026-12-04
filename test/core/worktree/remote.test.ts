@@ -35,6 +35,7 @@ import {
 import { classifyDrift } from '../../../src/core/worktree/remote/drift.js';
 import { listPairings } from '../../../src/core/worktree/remote/pairing-check.js';
 import { runRuntimeAction } from '../../../src/core/worktree/runtime.js';
+import { decideWorktreePlatformCapability } from '../../../src/core/worktree/platform-capability.js';
 import {
   assertEnrolledAdapter,
   enrolledAdapter,
@@ -266,6 +267,25 @@ describe('worktree remote pairing, drift, budget, and packaged adapter', () => {
     const rootCommit = git(mainDir, 'rev-list', '--max-parents=0', 'HEAD');
     git(mainDir, 'remote', 'add', 'gpu-origin', 'file:///srv/gpu/main');
     git(mainDir, 'remote', 'add', 'cpu-origin', 'file:///srv/cpu/main');
+    if (!decideWorktreePlatformCapability('remote-guarded-execution').supported) {
+      await expect(runRuntimeAction({
+        run: runLocalCommand,
+        confirm: async () => 'approved',
+        assertCurrent: () => {},
+      }, wtDir, {
+        action: 'remote-sync',
+        commonCommit: rootCommit,
+        all: true,
+        previewOnly: true,
+        budget: {
+          cpu: 1,
+          rssBytes: 64 * 1024 * 1024,
+          diskBytes: 64 * 1024 * 1024,
+          timeoutMs: 30_000,
+        },
+      })).rejects.toThrow(/remote execution is unsupported/u);
+      return;
+    }
     const preview = await runRuntimeAction({
       run: runLocalCommand,
       confirm: async () => 'approved',
