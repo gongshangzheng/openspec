@@ -210,7 +210,7 @@ Planner merged feat/opsx-w5-pi and ran ./node_modules/.bin/tsc --noEmit && node 
 :RECORDED_AT: 2026-12-04T11:12:09.450Z
 :END:
 Planner merged feat/opsx-w2-mcp and ran ./node_modules/.bin/tsc --noEmit && node build.js && ./node_modules/.bin/vitest run test/integrations/mcp/mcp-server.test.ts test/integrations/mcp/mcp-host-sync.test.ts (2 files, 9 passed).
-* DOING openspec worktree 退场与旧提案清理
+* DONE openspec worktree 退场与旧提案清理
 :PROPERTIES:
 :ID: d69cc004-054a-45ee-9383-ee3a571ed8bf
 :END:
@@ -273,7 +273,7 @@ Planner merged feat/opsx-p5-cli and ran ./node_modules/.bin/tsc --noEmit && node
 :RECORDED_AT: 2026-12-04T14:12:15.966Z
 :END:
 Planner merged feat/opsx-p5-core (deleted 70 src/core/worktree + 13 test files) and ran ./node_modules/.bin/tsc --noEmit && node build.js (exit 0).
-** DOING 清理原搁置提案 openspec/changes/retire-worktree-command/ 并同步主规格
+** DONE 清理原搁置提案 openspec/changes/retire-worktree-command/ 并同步主规格
 :PROPERTIES:
 :ID: eee6899f-0fe7-45ac-b2ac-5eae5b88bea7
 :DEPENDS_ON: b391dfac-06eb-43b6-a584-2fba584716ac
@@ -283,6 +283,14 @@ Planner merged feat/opsx-p5-core (deleted 70 src/core/worktree + 13 test files) 
 *** Acceptance Criteria
 1. ~openspec/changes/retire-worktree-command/~ 不再残留于活跃变更目录。
 2. ~openspec/specs/~ 下的 ~worktree-*~ 主规格完成退场且 ~openspec validate --specs --strict~ 通过。
+*** Evidence
+**** [PASS] 2026-12-04T14:14:33.280Z Planner verified 5.4 retire-worktree-command removal & main specs sync: strict valid + org-emphasis 3 passed
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 9e583a31a919f890f9607ea14147b5b566587adbef9f0fea89d2d311beeda5a6
+:RECORDED_AT: 2026-12-04T14:14:33.280Z
+:END:
+Planner merged feat/opsx-p5-specs (deleted 4 worktree-* specs and openspec/changes/retire-worktree-command, synced 15 specs) and verified strict validation + org-emphasis.
 * TODO 全量构建、跨平台回归与严格校验收尾
 :PROPERTIES:
 :ID: b5955de4-1040-4d45-a460-18df04fe702d
