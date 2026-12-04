@@ -1,3 +1,13 @@
+* Superseded
+This change is superseded by the OpenSpec 2.0 skills-only delivery model introduced in commit =d97d7e2d=. Delivery no longer gates skill installation, so the 33-task per-tool delivery matrix in this proposal no longer describes the product.
+
+The replacement behavior was verified on =main= before archiving:
+
+- With =delivery= set to =commands=, =openspec init --tools kimi,forgecode= still installs skills under =.forge/skills= and prints both the =/skill:openspec-propose= and =/openspec-propose= hints. There is no no-adapter failure.
+- =openspec config set delivery ...= prints "delivery no longer changes anything; OpenSpec 2.0 installs skills only".
+
+The capability metadata this change proposed is therefore obsolete, and the change is archived without merging its delta specs into the main specifications.
+
 * Why
 OpenSpec currently assumes command delivery maps directly to command adapters. That assumption does not hold for all tools.
 
