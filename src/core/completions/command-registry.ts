@@ -1,5 +1,5 @@
 import { COMMON_FLAGS } from './shared-flags.js';
-import type { CommandDefinition } from './types.js';
+import type { CommandDefinition, FlagDefinition } from './types.js';
 
 const ORG_TASK_SCOPE_FLAGS = [
   { name: 'change', description: 'Change name', takesValue: true },
@@ -10,6 +10,15 @@ const ORG_TASK_PREVIEW_FLAGS = [
   { name: 'preview', description: 'Preview changes without writing' },
   { name: 'preview-hash', description: 'Expected previewHash from --preview', takesValue: true },
 ];
+// One enum on both surfaces that render a role contract card (`instructions
+// apply` and `task next --start`). The completion test pins `values` to
+// WORKFLOW_ROLES so shell suggestions cannot drift from the CLI validation.
+const WORKFLOW_ROLE_FLAG: FlagDefinition = {
+  name: 'role',
+  description: 'Execution role for the role contract card: solo, planner, executor, or verifier (default: solo)',
+  takesValue: true,
+  values: ['solo', 'planner', 'executor', 'verifier'],
+};
 
 export const COMMAND_REGISTRY: CommandDefinition[] = [
   {
@@ -291,6 +300,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
         description: 'Schema override',
         takesValue: true,
       },
+      WORKFLOW_ROLE_FLAG,
       COMMON_FLAGS.json,
       COMMON_FLAGS.store,
     ],
@@ -345,6 +355,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
           ...ORG_TASK_SCOPE_FLAGS,
           { name: 'start', description: 'Select and start the next leaf task atomically' },
           { name: 'runnable', description: 'List all startable, resumable, and blocked leaf tasks without writing' },
+          WORKFLOW_ROLE_FLAG,
         ],
       },
       {
@@ -1318,167 +1329,6 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
             description: 'Overwrite existing schema',
           },
         ],
-      },
-    ],
-  },
-  {
-    name: 'worktree',
-    description: 'Manage Git worktrees, remote pairings, and lifecycle runtime',
-    flags: [],
-    subcommands: [
-      {
-        name: 'list',
-        description: 'List registered Git worktrees and clean/dirty states',
-        flags: [
-          { name: 'detailed', description: 'Show full path, commit, and diagnostics' },
-          COMMON_FLAGS.json,
-        ],
-      },
-      {
-        name: 'add',
-        description: 'Plan or create a feat/<name> worktree checkout',
-        acceptsPositional: true,
-        positionals: [{ name: 'name' }],
-        flags: [
-          { name: 'root', description: 'Explicit worktree root (highest priority)', takesValue: true },
-          { name: 'change', description: 'Bind the worktree to an OpenSpec change', takesValue: true },
-          { name: 'preset', description: 'Initialize remotes and paths from a project preset', takesValue: true },
-          { name: 'start-point', description: 'Starting Git ref or commit (default HEAD)', takesValue: true },
-          { name: 'preview', description: 'Preview creation plan without writing' },
-          { name: 'yes', description: 'Confirm worktree creation' },
-          { name: 'confirm', description: 'Alias for --yes' },
-          COMMON_FLAGS.json,
-        ],
-      },
-      {
-        name: 'remove',
-        description: 'Remove a local or paired worktree safely',
-        acceptsPositional: true,
-        positionals: [{ name: 'target' }],
-        flags: [
-          { name: 'keep-branch', description: 'Retain the task branch after removal' },
-          { name: 'target-branch', description: 'Closeout target branch for paired removal', takesValue: true },
-          { name: 'record-path', description: 'Closeout evidence Markdown path inside main checkout', takesValue: true },
-          { name: 'retain-remote', description: 'Explicitly confirm retaining the remote checkout' },
-          { name: 'preview', description: 'Preview removal checks without modifying Git' },
-          { name: 'yes', description: 'Confirm worktree removal' },
-          { name: 'confirm', description: 'Alias for --yes' },
-          COMMON_FLAGS.json,
-        ],
-      },
-      {
-        name: 'remove-batch',
-        description: 'Validate and remove 2-10 unmanaged or unpaired local worktrees',
-        acceptsPositional: true,
-        positionals: [{ name: 'targets' }],
-        flags: [
-          { name: 'reason', description: 'Single-line cleanup reason', takesValue: true },
-          { name: 'keep-branch', description: 'Retain task branches' },
-          { name: 'preview', description: 'Preview batch blockers without removing' },
-          { name: 'yes', description: 'Confirm batch removal' },
-          { name: 'confirm', description: 'Alias for --yes' },
-          COMMON_FLAGS.json,
-        ],
-      },
-      {
-        name: 'pairing-check',
-        description: 'Inspect local remote-pairing declarations or probe remote drift',
-        acceptsPositional: true,
-        positionals: [{ name: 'target', optional: true }],
-        flags: [
-          { name: 'all', description: 'Inspect or probe all registered checkouts' },
-          { name: 'remote', description: 'Restrict checks to one named remote', takesValue: true },
-          { name: 'probe', description: 'Actively probe enrolled remote servers over SSH (requires --yes)' },
-          { name: 'yes', description: 'Confirm SSH probe execution' },
-          { name: 'confirm', description: 'Alias for --yes' },
-          COMMON_FLAGS.json,
-        ],
-      },
-      {
-        name: 'agents',
-        description: 'Report the other assistants visible in this checkout',
-        flags: [
-          { name: 'brief', description: 'Print one injectable line instead of the full report' },
-          { name: 'self-address', description: 'Treat this terminal/session address as the caller', takesValue: true },
-          COMMON_FLAGS.json,
-        ],
-      },
-      {
-        name: 'switch',
-        description: 'Resolve target worktree location or hand the task to a visible agent there',
-        acceptsPositional: true,
-        positionals: [{ name: 'target' }],
-        flags: [
-          { name: 'handoff', description: 'Start a visible agent or Orca handoff in the target worktree' },
-          { name: 'summary', description: 'Task summary or brief for the handoff', takesValue: true },
-          { name: 'format', description: 'Handoff output format: bundle or orca', takesValue: true },
-          {
-            name: 'handoff-host',
-            description: 'Handoff backend: herdr-desktop, herdr-tui, or orca (default: detected from this session)',
-            takesValue: true,
-          },
-          { name: 'handoff-agent', description: 'Agent kind to start in the target worktree', takesValue: true },
-          { name: 'handoff-place', description: 'Where the new terminal appears: tab, right, or down', takesValue: true },
-          { name: 'allow-busy', description: 'Launch even when the target already has other visible assistants' },
-          { name: 'self-address', description: 'Treat this terminal/session address as the caller', takesValue: true },
-          { name: 'preview', description: 'Preview handoff without launching' },
-          { name: 'yes', description: 'Confirm handoff launch' },
-          { name: 'confirm', description: 'Alias for --yes' },
-          COMMON_FLAGS.json,
-        ],
-      },
-      {
-        name: 'lease',
-        description: 'Acquire, heartbeat, release, list, or prune subagent worktree leases',
-        acceptsPositional: true,
-        positionals: [{ name: 'op' }],
-        flags: [
-          { name: 'session-id', description: 'Caller session identifier', takesValue: true },
-          { name: 'agent', description: 'Agent name recorded on the lease', takesValue: true },
-          { name: 'host', description: 'Host name recorded on the lease', takesValue: true },
-          { name: 'pid', description: 'Long-lived caller process id recorded on the lease', takesValue: true },
-          { name: 'mode', description: 'Lease mode: read or write (default write)', takesValue: true },
-          { name: 'change', description: 'Bound OpenSpec change (defaults to the worktree configuration)', takesValue: true },
-          { name: 'worktree', description: 'Worktree path to lease (defaults to the current checkout)', takesValue: true },
-          { name: 'ttl-ms', description: 'Lease lifetime in milliseconds', takesValue: true },
-          { name: 'no-single-writer', description: 'Allow a second active write lease on the same worktree' },
-          COMMON_FLAGS.json,
-        ],
-      },
-      {
-        name: 'guard-hook',
-        description: 'Antigravity PreToolUse guard for bare git worktree add commands',
-        flags: [],
-      },
-      {
-        name: 'runtime',
-        description: 'Run worktree runtime lifecycle action',
-        acceptsPositional: true,
-        positionals: [{ name: 'action' }],
-        flags: [
-          { name: 'target', description: 'Optional registered branch or worktree path', takesValue: true },
-          { name: 'params', description: 'JSON object with action-specific parameters', takesValue: true },
-          { name: 'remote', description: 'Select one named remote', takesValue: true },
-          { name: 'all', description: 'Run the action for every configured remote' },
-          { name: 'preview', description: 'Preview action without mutating state' },
-          { name: 'yes', description: 'Confirm mutating runtime action' },
-          { name: 'confirm', description: 'Alias for --yes' },
-          COMMON_FLAGS.json,
-        ],
-      },
-      {
-        name: 'workspace',
-        description: 'Run read-only proposal workspace gate preflight and agent observation',
-        flags: [
-          { name: 'intent', description: 'Proposal workspace intent: continuing or independent', takesValue: true },
-          { name: 'self-address', description: 'Optional caller terminal/session address', takesValue: true },
-          COMMON_FLAGS.json,
-        ],
-      },
-      {
-        name: 'archive-reminder',
-        description: 'Check whether current checkout needs a post-archive worktree closeout reminder',
-        flags: [COMMON_FLAGS.json],
       },
     ],
   },

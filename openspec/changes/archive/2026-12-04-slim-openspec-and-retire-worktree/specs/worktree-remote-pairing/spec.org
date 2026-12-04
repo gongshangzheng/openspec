@@ -1,0 +1,18 @@
+#+TITLE: worktree-remote-pairing Specification Delta
+
+* REMOVED Requirements
+** Requirement: 远端服务器登记与配对检查
+- *Reason*: 远端 SSH 服务器登记与配对检查已随 ~src/core/worktree/**~ 移出 OpenSpec。
+- *Migration*: 由外部编排器或独立远端运维工具承担 SSH 配对与基线维护。
+
+** Requirement: 远端单向同步与环境保留
+- *Reason*: 远端单向同步不再属于 OpenSpec 职责。
+- *Migration*: 由外部编排器或项目部署脚本负责远端同步。
+
+** Requirement: 远端资源、GPU 与进度观测辅助脚本分发
+- *Reason*: ~src/core/worktree/remote/helpers/~ 辅助脚本已移除。
+- *Migration*: 由外部远端运行管理层自行维护观测脚本。
+
+** Requirement: 带授权与证据校验的安全 Closeout
+- *Reason*: 远端与本地配对 closeout 流程已随 worktree 命令树删除。
+- *Migration*: 使用外部编排器提供的 closeout 流程或人工核验后清理。

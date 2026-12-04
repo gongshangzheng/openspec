@@ -1,0 +1,129 @@
+#+TITLE: 精简 OpenSpec 提示词、消除 CLI 遥测阻塞并退场 worktree 命令面 — 技术设计
+#+STATUS: draft
+#+CREATED: 2026-12-05
+
+* Context
+
+本设计落地 ~openspec/changes/slim-openspec-and-retire-worktree/proposal.org~ 中已获批的五项决策，在最新主干基线 ~cc5c2499~ （ ~expose-dispatch-contract~ 已归档， ~:FILES:~ / ~:RESOURCES:~ / ~:DRIVER:~ 调度声明契约已就绪）上展开实现规划。
+
+当前仓库存在三处主要耦合与开销：
+
+1. *遥测阻塞 CLI 退出*： ~src/cli/index.ts~ 的 ~postAction~ 钩子每次都会异步导入并等待 ~shutdown()~ （ ~src/telemetry/index.ts~ ）。而 ~isTelemetryEnabled()~ 默认把未配置视为开启，导致常规 CLI 调用在 ~noticeSeen~ 为真时向 ~https://edge.openspec.dev/batch/~ 发起请求；网络受阻时等待 ~TELEMETRY_REQUEST_TIMEOUT_MS~ （1000ms）才退出。
+2. *模板冗余与角色混杂*： ~src/core/templates/workflows/*.ts~ （16 个文件、5,309 行）向每份生成的 Skill 与 Command 重复注入 ~PROJECT_ROOT_GUARD~ （3,394 字节）与 ~STORE_SELECTION_GUIDANCE~ （1,489 字节）。同时， ~src/core/templates/workflows/apply-change.ts~ 仍引用 Pi 专用函数 ~runPiOrgTaskDispatchFlow~ ，且无法区分独立执行（ ~solo~ ）、编排规划（ ~planner~ ）、派发执行（ ~executor~ ）与只读核验（ ~verifier~ ）。
+3. *worktree 命令与适配器冗余*： ~src/cli/commands/worktree.ts~ 、 ~src/commands/worktree.ts~ 、 ~src/core/worktree/**~ （62 个 ~.ts~ 文件与 8 个远端辅助脚本）、 ~src/integrations/pi/adapter.ts~ （1,863 行，产出 ~.pi/extensions/openspec.ts~ ）与 ~src/integrations/mcp/tools.ts~ 承载了大量 workspace 生命周期逻辑，与 ~tangwen-orchestration~ 、Orca、Herdr 重复。
+
+* Goals / Non-Goals
+
+** Goals
+
+- 将遥测切换为默认关闭（opt-in），并保证 ~postAction~ 绝不阻塞 CLI 退出，默认路径零网络请求、无首次运行提示污染、无 1000ms 尾延迟。
+- 在 ~openspec instructions apply~ 与 ~openspec task next --start~ 上支持显式 ~--role <solo|planner|executor|verifier>~ （默认 ~solo~ ），在输出末尾按角色切换 5 至 10 行的精简契约卡，同时全仓保持单一精简 ~.pi/extensions/openspec.ts~ 与单一静态 Skill 模板集。
+- 仅在激活 schema 为 Org 格式（通过 ~resolveSchemaArtifactFormat(...)~ 判定为 ~org~ ）且处于起草、更新或校验 ~.org~ 工件阶段时按需注入精简 Org-mode 语法卡；Markdown schema 与编码阶段绝不注入。
+- 精简 ~src/core/templates/workflows/*.ts~ 与 ~.agents/skills/~ 、 ~.pi/skills/~ 生成产物，把确定性不变量留给 Harness 代码，只将模型决策所需规则送入上下文。
+- 精简 ~src/integrations/pi/adapter.ts~ 与 ~src/integrations/mcp/tools.ts~ ，移除 ~worktree_*~ 、 ~openspec_workspace~ 、 ~runPiOrgTaskDispatchFlow~ 、 ~/worktree~ 及相关 hooks。
+- 待 ~tangwen-orchestration~ 上线 ~orch workspace~ 与 ~orch init --tools pi~ 后，直接删除 ~openspec worktree~ CLI、补全注册、 ~src/core/worktree/**~ 、13 个测试文件及四个 ~worktree-*~ 主规格，并清理 ~retire-worktree-command~ 提案目录。
+
+** Non-Goals
+
+- 不引入 ~orch~ 、 ~orca~ 或 ~hc~ 作为 OpenSpec 运行时依赖。
+- 不保留 ~openspec worktree~ 占位命令或兼容桥接层。
+- 不改动 ~expose-dispatch-contract~ 已落地的 ~:FILES:~ / ~:RESOURCES:~ / ~:DRIVER:~ 调度字段模型。
+- 不按角色拆分多套 Skill 文件或生成多份 Pi 扩展。
+
+* Decisions
+
+** 1. 遥测默认关闭与非阻塞退出（ ~src/telemetry/~ 与 ~src/cli/index.ts~ ）
+
+- *激活优先级（opt-in 模型）*：修改 ~src/telemetry/index.ts~ 的 ~isTelemetryEnabled()~ 与 ~src/telemetry/opt-out.ts~ ，判定顺序如下（先命中者胜出）：
+  1. ~DO_NOT_TRACK~ 设为非关闭值（非空且非 ~0~ / ~false~ / ~no~ / ~off~ ）时禁用；
+  2. ~CI~ 设为真值时禁用；
+  3. ~OPENSPEC_TELEMETRY~ 已设置时，仅显式开启值（ ~1~ / ~true~ / ~yes~ / ~on~ ）允许开启，其余值（含 ~0~ / ~false~ / ~no~ / ~off~ 或非法值）一律禁用，且优先于全局配置；
+  4. 全局配置文件存在但不可解析时禁用；
+  5. 全局配置 ~telemetry.enabled~ 显式为布尔值 ~true~ 时开启；缺省（未设置）或为 ~false~ 时默认禁用。
+- *默认行为收益*：未显式开启时， ~maybeShowTelemetryNotice~ 与 ~trackCommand~ 均立即返回，不写全局配置文件、不生成 ~anonymousId~ 、不向 ~stderr~ 打印首次提示、不发起任何 HTTP 请求。
+- * ~postAction~ 零阻塞退出*：在 ~src/cli/index.ts~ 的 ~postAction~ 中移除同步 ~await shutdown()~ 对进程退出的阻塞。即便用户显式开启遥测， ~postAction~ 也不得等待网络超时才结束进程：事件发送使用短生命非阻塞派发（或仅在 ~pendingEvents~ 存在且明确非阻塞策略下释放引用，不阻塞事件循环退出），确保 ~--json~ 、非 TTY 与常规 CLI 命令退出延迟不叠加远端超时。 ~shutdown()~ 函数导出继续保留供显式测试调用， ~test/telemetry/index.test.ts~ 与 ~test/telemetry/config.test.ts~ 同步迁移至默认关闭与显式开启语义。
+
+** 2. 显式 ~--role~ 参数与精简角色契约卡
+
+- *角色集合与默认值*：新增共享类型 ~WorkflowRole = 'solo' | 'planner' | 'executor' | 'verifier'~ ，默认值为 ~'solo'~ 。使用显式常量集合校验输入，遇到未知角色值时立即抛出结构化错误并列出合法值，不做隐式回退。
+- *CLI 接口挂点*：
+  - ~src/cli/index.ts~ 的 ~openspec instructions [artifact]~ 与 ~src/commands/workflow/instructions.ts~ （ ~applyInstructionsCommand~ / ~generateApplyInstructions~ / ~printApplyInstructionsText~ ）接收 ~--role <role>~ ；仅当目标为 ~apply~ 阶段时生效（传入非法值同样拒绝）。
+  - ~src/cli/commands/task.ts~ 的 ~openspec task next~ 与 ~src/commands/task.ts~ 接收 ~--role <role>~ ；当使用 ~--start~ 时按所选角色生成角色契约卡。
+  - ~src/core/completions/command-registry.ts~ 同步注册 ~--role~ 补全选项。
+  - ~src/integrations/pi/adapter.ts~ 中的 ~openspec_task_next~ 工具增加可选枚举参数 ~role~ （ ~solo~ / ~planner~ / ~executor~ / ~verifier~ ），在 ~start: true~ 时透传 ~--role~ 。
+- *输出形态与契约卡内容*：在 JSON 输出中附带 ~role~ 与 ~roleContract~ （5 至 10 行精简文本数组或字符串），在文本输出末尾追加 ~### Role Contract (<role>)~ 小节（ ~task next --start~ 同步包含于引导信息与文本末尾）：
+  - ~solo~ ：读取上下文并读写业务实现；自跑校验命令；完成后先执行 ~openspec task evidence~ 再执行 ~openspec task done~ 。
+  - ~planner~ ：维护 ~tasks.org~ 任务树、依赖与 ~:FILES:~ / ~:RESOURCES:~ / ~:DRIVER:~ 属性；派发独立叶子任务；收尾核验后统一执行 ~openspec task evidence~ 、 ~done~ 或 ~reopen~ ；不替派发出的 worker 直接改动业务文件。
+  - ~executor~ ：仅实现当前指派任务并执行自检；严禁修改 ~tasks.org~ 、调整任务图或执行 ~openspec task done~ / ~abort~ / ~reopen~ / ~evidence~ ；按“变更文件、验证命令与结果、遗留阻塞或说明”三段式向父级回报。
+  - ~verifier~ ：只读核验业务实现、规格覆盖与 ~Acceptance Criteria~ ；执行检查与测试命令；严禁改动业务源码，也不修改任何任务状态（ ~opsx-verify~ 对齐此角色）。
+
+** 3. 按 schema 与环节条件注入精简 Org-mode 语法卡
+
+- *判定条件*：复用现有 ~resolveSchemaArtifactFormat(context.schemaName, projectRoot)~ （ ~src/utils/change-utils.ts~ ）与当前工件产物扩展名 ~artifact.generates~ 。仅当两者同时满足：
+  1. schema 产出格式为 ~org~ （如 ~spec-driven-org~ 或其派生 ~.org~ schema）；
+  2. 当前处于起草、更新或校验 ~.org~ 工件的指令请求（即 ~openspec instructions <artifact>~ 且非 ~apply~ 、非 ~archive~ 、非 skipped 工件）。
+- *禁止注入的场景*：
+  - Markdown schema（ ~spec-driven~ 等）绝不注入 Org 语法卡。
+  - ~openspec instructions apply~ 与 ~openspec task next --start~ 编码阶段绝不注入 Org 语法卡。
+- *注入载体与内容*：在 ~src/core/artifact-graph/instruction-loader.ts~ 的 ~ArtifactInstructions~ 增加可选字段 ~syntaxHint?: string~ （或 ~formatCard?: string~ ），并在 ~src/commands/workflow/instructions.ts~ 的 ~printInstructionsText~ 中渲染为 ~<syntax_hint>~ 区块（不超过 10 行），概括 Org 核心约束：使用星号标题（ ~* Heading~ ）、 ~proposal.org~ / ~design.org~ / ~tasks.org~ 内行内代码用 ~...~ 、主规格用成对等号标记（由规则卡给出完整说明而不引入未配对符号）、代码块使用 ~#+BEGIN_SRC <lang>~ 与 ~#+END_SRC~ 、禁止 Markdown ~#~ 标题与反引号、禁止在行内强调中写比较表达式、家目录统一写作 ~$HOME/...~ 。
+
+** 4. Harness 与 Prompt 边界分离及静态模板瘦身
+
+- *不变量留在 Harness*：
+  - 根路径与 Store 解析错误（ ~root: null~ 、未注册 Store 的 ~Declared in~ / ~Invalid store declaration in~ 诊断与 ~fix~ 提示）由 CLI 结构化错误直接保证；
+  - 变更结构合法性、Org 任务模型、 ~:FILES:~ 校验与证据要求由 ~openspec validate~ 、 ~openspec task~ 与写锁门禁保证；
+  - 遥测静默与非阻塞由 ~src/telemetry/~ 与 ~src/cli/index.ts~ 保证。
+- *静态模板瘦身（ ~src/core/templates/workflows/*.ts~ ）*：
+  - 将 ~store-selection.ts~ 与 ~project-root.ts~ 从每份技能重复内嵌约 4.9KB 的冗长说明压缩为极简前置契约（不超过 3 至 5 行，保留 ~openspec list --json~ 探根、 ~--store <id>~ 透传与遇诊断报错时停止并展示 ~fix~ 的核心约束），由 ~router.ts~ 承担路由分流说明；同步更新 ~test/core/templates/project-root-guard.test.ts~ 等模板断言测试。
+  - 从 ~apply-change.ts~ 移除 ~runPiOrgTaskDispatchFlow~ 内部函数名与 Pi 专属派发话术，改为通用的指令调用契约：引导代理调用 ~openspec instructions apply --change "<name>" --role <role> --json~ 与 ~openspec task next --start --role <role> --json~ ，依据返回的角色契约卡行事，不硬编码某一宿主的私有函数。
+  - 从 ~archive-change.ts~ 、 ~bulk-archive-change.ts~ 、 ~verify-change.ts~ 、 ~update-change.ts~ 、 ~onboard.ts~ 、 ~sync-specs.ts~ 等模板移除重复守卫长文与过时的 ~openspec worktree~ 引用，保持单套静态模板，并运行 ~openspec update~ 刷新仓库内 ~.agents/skills/~ 与 ~.pi/skills/~ 。
+  - ~verify-change.ts~ 明确对接只读核验语义（相当于 ~verifier~ 角色：不修改业务源码、不修改任务状态）。
+
+** 5. Pi 与 MCP 宿主适配器精简（与 ~openspec worktree~ 退场解耦但收敛到同一纯面）
+
+- *Pi 适配器（ ~src/integrations/pi/adapter.ts~ 与 ~src/integrations/pi/index.ts~ ）*：
+  - 移除 ~preflightPiOrgTaskDispatch~ 、 ~discoverPiOrgTaskDispatchCandidates~ 、 ~runPiOrgTaskDispatchFlow~ 及相关类型导出；
+  - 从生成的 ~.pi/extensions/openspec.ts~ 移除 8 个 worktree/workspace 工具（ ~worktree_list~ 、 ~worktree_add~ 、 ~worktree_remove~ 、 ~worktree_remove_batch~ 、 ~worktree_pairing_check~ 、 ~worktree_switch~ 、 ~worktree_lease~ 、 ~worktree_runtime~ 、 ~openspec_workspace~ ——实际共 9 个）、 ~/worktree~ 与 ~/worktree-switch-approved~ 斜杠命令、 ~session_start~ / ~before_agent_start~ 共享目录观测注入、 ~agent_settled~ / ~tool_call~ 会话切换拦截与 ~tool_result~ 归档提醒钩子；
+  - 仅保留纯 OpenSpec 规划/任务/校验工具： ~openspec_task_list~ 、 ~openspec_task_show~ 、 ~openspec_task_next~ （增加可选 ~role~ 参数）、 ~openspec_task_ready~ 、 ~openspec_task_mutate~ 、 ~openspec_validate~ ，去掉对 ~@earendil-works/pi-coding-agent~ ~SessionManager~ 的导入，回归真正的零外部包依赖与极简体积。
+- *MCP 适配器（ ~src/integrations/mcp/tools.ts~ 、 ~host-adapter.ts~ 、 ~protocol.ts~ ）*：
+  - 从 ~src/integrations/mcp/tools.ts~ 移除 9 个 ~openspec_worktree_*~ 与 ~openspec_workspace~ 工具及 ~runtimeActions~ 导入，保留 13 个纯任务与校验工具；
+  - 从 ~src/integrations/mcp/protocol.ts~ 移除 ~openspec_workspace~ 与 ~openspec worktree agents --brief~ 提示；
+  - 从 ~src/integrations/mcp/host-adapter.ts~ 移除 Antigravity ~hooks.json~ 中的 ~openspec worktree guard-hook~ 与 ~rules/AGENTS.md~ 中的 worktree 政策引导（若 Antigravity 仅剩纯 MCP 配置 ~plugin.json~ / ~mcp_config.json~ / ~.openspec-managed~ ，则清理无用 hooks 与 rules 文件）。
+
+** 6. ~openspec worktree~ 退场（选项 A：外部条件就绪后直接移除）
+
+- *前置里程碑门禁*：仅当 ~tangwen-orchestration~ 侧上线 ~orch workspace~ 与 ~orch init --tools pi~ 后，才执行本阶段物理删除任务（在 ~tasks.org~ 中以明确门禁叶子任务与依赖链锁定，避免提前删空用户能力）。
+- *物理删除与清理清单*：
+  - 命令与补全：删除 ~src/cli/commands/worktree.ts~ 与 ~src/commands/worktree.ts~ ；从 ~src/cli/index.ts~ 移除 ~registerWorktreeCommand~ ；从 ~src/core/completions/command-registry.ts~ 移除 ~worktree~ 命令组定义；
+  - 核心实现与构建：删除 ~src/core/worktree/**~ （62 个 ~.ts~ 文件与 ~remote/helpers/~ 下 8 个辅助脚本）；移除 ~build.js~ 中复制 ~src/core/worktree/remote/helpers~ 的逻辑；
+  - 配置模式收敛：从 ~src/core/global-config.ts~ 移除 ~WorktreeGlobalConfig~ ，从 ~src/core/project-config.ts~ 移除 ~parseWorktreeSection~ 及 ~worktree~ 策略字段（仍保持未知字段容错，避免用户旧配置报错）；
+  - 测试与规格：删除 ~test/cli/worktree-command.test.ts~ 与 12 个 ~test/core/worktree/*.test.ts~ ；从主规格移除 ~worktree-cli-and-host-integration~ 、 ~worktree-lifecycle~ 、 ~worktree-orca-and-agents~ 、 ~worktree-remote-pairing~ 四个能力目录，并更新 ~config-loading~ 与 ~global-config~ 主规格；
+  - 旧提案清理：清理或归档原搁置的 ~openspec/changes/retire-worktree-command/~ 。
+
+** 7. 跨平台路径与并发文件归属
+
+- *跨平台路径约定*：所有新增或修改的路径处理（如角色提示加载、模板定位、Pi 扩展路径解析、 ~sync~ / ~remove~ 清理路径）均使用 Node.js ~path.join()~ 与 ~path.resolve()~ ，测试预期路径统一使用 ~path.join()~ 构造，禁止硬编码正斜杠或假设大小写敏感。
+- *并行执行与独占文件归属（对应 ~tasks.org~ 分组）*：
+  - 阶段 1（遥测默认禁用与零阻塞）：独占 ~src/telemetry/**~ 、 ~src/cli/index.ts~ （仅遥测 hook 段，若需与阶段 2/5 协调则设为先序或由 ~src/cli/index.ts~ 专属任务串行）、 ~test/telemetry/**~ ；
+  - 阶段 2（ ~--role~ 契约卡与按需 Org 语法卡）：独占 ~src/core/artifact-graph/instruction-loader.ts~ 、 ~src/commands/workflow/instructions.ts~ 、 ~src/commands/workflow/shared.ts~ 、 ~src/commands/task.ts~ 、 ~src/cli/commands/task.ts~ 及对应单测；
+  - 阶段 3（模板瘦身与生成刷新）：独占 ~src/core/templates/workflows/**~ 、 ~test/core/templates/**~ 及 ~.agents/skills/**~ 、 ~.pi/skills/**~ ；
+  - 阶段 4（Pi 与 MCP 宿主适配器精简）：独占 ~src/integrations/pi/**~ 、 ~src/integrations/mcp/**~ 、 ~.pi/extensions/openspec.ts~ 及 ~test/integrations/**~ ；
+  - 阶段 5（ ~openspec worktree~ 退场，受对侧上线门禁阻塞）：独占 ~src/core/worktree/**~ 、 ~src/cli/commands/worktree.ts~ 、 ~src/commands/worktree.ts~ 、 ~src/core/completions/command-registry.ts~ 、 ~src/core/global-config.ts~ 、 ~src/core/project-config.ts~ 、 ~build.js~ 、 ~test/cli/worktree-command.test.ts~ 、 ~test/core/worktree/**~ 与 ~openspec/changes/retire-worktree-command/~ ；
+  - 对共享 ~src/cli/index.ts~ 或触发 ~node build.js~ / 全量测试的任务，在 ~tasks.org~ 中通过 ~:DEPENDS_ON:~ 与 ~:RESOURCES: cli-entry,build-dist~ 串行化，避免并发写入冲突。
+
+* Risks / Trade-offs
+
+- *移除 ~PROJECT_ROOT_GUARD~ 冗长文本后的误触发风险*：在未初始化目录中，代理仍可能被全局技能触发。缓解方式是保留 3 行精简探根规则（先以 ~openspec list --json~ 检查 ~root~ 与 ~fix~ ），并在 ~router.ts~ 中保持路由分流护栏；同时依赖 CLI 自身的结构化诊断输出。
+- *直接移除 ~openspec worktree~ 无兼容占位命令*：老脚本若直接调用 ~openspec worktree~ 会收到 Commander 未知命令错误。通过前置门禁确保 ~tangwen-orchestration~ 的 ~orch workspace~ 与 ~orch init --tools pi~ 先行上线，并在发布说明中给出迁移对照表来缓解。
+- *显式开启遥测后的发送成功率下降*：解除 ~postAction~ 阻塞后，极短命 CLI 命令若刚好在 ~POST~ 发出前退出，可能丢失该次统计事件；这符合本 fork“绝不以 1000ms 尾延迟换取遥测送达率”的优先级。
+- *多文件共享 ~src/cli/index.ts~ 的修改冲突*：遥测 hook、 ~instructions --role~ 参数注册、 ~registerWorktreeCommand~ 移除三处均落在 ~src/cli/index.ts~ 。通过将 ~src/cli/index.ts~ 的改动拆分在明确依赖链上并声明 ~:RESOURCES: cli-entry~ 避免并行 writer 踩踏。
+
+* Migration Plan
+
+1. *Phase 1–4（可先行交付，不破坏现有 ~openspec worktree~ 用户）*：先落地遥测默认禁用与零阻塞、 ~--role~ 与按需 Org 语法卡、静态模板瘦身（重跑 ~openspec update~ ）以及 Pi/MCP 适配器收敛，即可立即获得 ~100ms CLI 响应与轻量上下文收益。
+2. *外部就绪门禁*：确认 ~tangwen-orchestration~ 已合并并发布 ~orch workspace~ 与 ~orch init --tools pi~ ，并在目标环境验证可用。
+3. *Phase 5–6（直接退场与验证收尾）*：删除 ~openspec worktree~ 命令、 ~src/core/worktree/**~ 、13 个测试文件及四个 ~worktree-*~ 主规格，清理 ~openspec/changes/retire-worktree-command/~ ，完成构建、全量测试与跨平台（POSIX + Windows）验证后归档本变更。
+
+* Open Questions
+
+无；全部开放问题均已拍板并在 ~proposal.org~ 与本设计中固化。

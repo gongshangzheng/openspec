@@ -32,8 +32,19 @@ The =/opsx:apply= skill SHALL consume current project context and apply operatio
 - *THEN* it does not copy those fields verbatim into implementation files or planning artifacts unless separately requested by the user
 
 ** Requirement: Preserve apply workflow behavior
-The =/opsx:apply= skill template and CLI contract SHALL keep their existing change selection, context loading, task progression, pause-on-blocker behavior, and completion reporting structure in this change.
+The ~/opsx:apply~ skill template and CLI contract SHALL keep a single static template set across all roles, SHALL rely on ~openspec instructions apply --role <role>~ and ~openspec task next --start --role <role>~ for role-scoped execution contracts (~solo~, ~planner~, ~executor~, ~verifier~), SHALL remove ~runPiOrgTaskDispatchFlow~ and duplicate multi-kilobyte root/store boilerplate, and SHALL preserve change selection, context loading, pause-on-blocker behavior, and completion reporting.
 
 *** Scenario: Runtime inputs are consumed
 - *WHEN* apply instructions return configured operation inputs
 - *THEN* no CLI-controlled apply state transition, required implementation task, or completion criterion is added, removed, or replaced solely by this change
+
+*** Scenario: Runtime inputs and role contracts are consumed from a single skill
+- *WHEN* ~/opsx:apply~ runs for ~solo~, ~planner~, ~executor~, or ~verifier~
+- *THEN* the skill passes the corresponding ~--role <role>~ to ~openspec instructions apply~ and ~openspec task next --start~
+- *AND* follows the returned role contract (for example, an ~executor~ implements and self-checks without calling ~openspec task done~ or editing ~tasks.org~)
+- *AND* no per-role duplicate skill files are generated
+
+*** Scenario: Obsolete Pi dispatch internals and duplicated guards are absent
+- *WHEN* the ~/opsx:apply~ skill and command are generated
+- *THEN* they contain concise root/store precondition references rather than repeated multi-kilobyte boilerplate
+- *AND* they do not mention ~runPiOrgTaskDispatchFlow~ or ~openspec worktree~

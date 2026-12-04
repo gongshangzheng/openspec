@@ -1,0 +1,6 @@
+#+TITLE: global-config Specification Delta
+
+* REMOVED Requirements
+** Requirement: Worktree Global Configuration and Data Directory
+- *Reason*: ~worktree.root~ 、 ~worktree.repoRoots~ 全局配置及 ~worktree/servers/~ 远端主机基线存储职责已整体移出 OpenSpec，由外部编排器（ ~tangwen-orchestration~ ）承接。
+- *Migration*: ~Config Schema Evolution~ 仍保留未知字段兼容，既有 ~config.json~ 中的历史 ~worktree~ 字段不会导致读取报错。

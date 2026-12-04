@@ -1,0 +1,32 @@
+#+TITLE: org-task-editing Specification Delta
+
+* MODIFIED Requirements
+** Requirement: 显式开始任务并返回拆分检查
+
+原生模式的交付状态 SHALL 按 ~TODO → DOING → DONE~ 流转，或由未结束状态显式转为 ~CANCELLED~ 。CLI 提供 ~task start <selector>~ 和 ~task next --start~ ；只有实际进入 ~DOING~ 的成功响应包含任务粒度检查提示。~task next --start~ SHALL 支持 ~--role <solo|planner|executor|verifier>~ （默认 ~solo~ ），在返回末尾附加对应角色的 5 至 10 行执行契约卡（并拒绝未知角色值），不注入 Org 语法撰写卡。
+
+在叶执行模式下，开始命令只接受叶任务，父任务或祖先入口未解锁时拒绝开始，不返回执行提示。
+
+*** Scenario: 开始任务前检查粒度和输入
+- *GIVEN* ~TODO~ 任务的前置条件已满足
+- *WHEN* 用户或模型调用 ~task start~
+- *THEN* CLI 将其标为 ~DOING~ ，返回结构化提示，要求开始实施前核对验收结果、范围、歧义和缺失输入
+- *AND* 若需要拆分，提示按原任务是否仍有整体验收结果提出子任务或同级替换，说明各任务的验收和依赖，先取得用户确认
+
+*** Scenario: 选择并开始下一项
+- *GIVEN* 文档有可执行的下一项
+- *WHEN* 用户调用 ~task next --start~ （未传 ~--role~ ）
+- *THEN* CLI 在同一写锁内使用只读 ~next~ 的选择规则选定目标，并复用 ~start~ 的状态转换及提示
+- *AND* 返回中附带 ~role: "solo"~ 与对应角色契约卡（读写实现、自检、 ~task evidence~ 与 ~task done~ ）
+- *AND* 若候选已在 ~DOING~ ，返回它但不重复开始提示；若阻塞或没有候选，保持文件原样
+
+*** Scenario: task next --start 按 executor 角色抑制自行完结引导
+- *GIVEN* 文档有可执行的下一项
+- *WHEN* 编排器或代理调用 ~task next --start --role executor~
+- *THEN* 返回中的角色契约卡明确限定仅实现当前任务并自检，禁止修改 ~tasks.org~ 或执行 ~task done~ / ~abort~ / ~reopen~ / ~evidence~ ，并要求三段式回报
+- *AND* 传入非法 ~--role~ 值时 CLI 直接报错并列出合法角色枚举
+
+*** Scenario: 预览与宿主传递
+- *GIVEN* 用户或代理通过 CLI、Pi 或 MCP 发起开始操作
+- *WHEN* 操作仅预览、被拒绝，或实际完成向 ~DOING~ 的转换
+- *THEN* 只有实际转换的结果携带同一份内置检查提示；宿主不因读取 Skill 或查询下一项而注入此提示

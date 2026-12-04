@@ -1,0 +1,82 @@
+#+TITLE: 精简 OpenSpec 提示词、消除 CLI 遥测阻塞并退场 worktree 命令面
+#+STATUS: draft
+#+CREATED: 2026-12-05
+
+* Why
+
+当前 OpenSpec 在 CLI 延迟、提示词载荷与外部工具职责边界三方面存在明显负担，直接影响编码代理调用体验与多工具协同。
+
+1. *CLI 遥测阻塞退出*：当前 ~src/cli/index.ts~ 的 ~postAction~ 钩子会在命令结束后同步执行 ~await shutdown()~ 。当 ~src/telemetry/index.ts~ 向 ~https://edge.openspec.dev/batch/~ 发送请求遇到网络不可达或慢响应时，进程必须等待 ~TELEMETRY_REQUEST_TIMEOUT_MS~（1000ms）超时后才退出。实测 ~openspec task next --runnable --json~ 耗时约 1799ms（设置 ~OPENSPEC_TELEMETRY=0~ 时仅约 100ms）， ~openspec list --json~ 耗时约 993ms（关闭遥测时仅约 182ms），严重拖慢机器与代理高频调用。
+2. *提示词与 Pi 扩展臃肿且与编排器冲突*： ~src/core/templates/workflows/*.ts~ 共 16 个文件、5,309 行代码，生成后的 ~.agents/skills/~ 与 ~.pi/skills/~ 合计约 200KB。每份工作流模板均重复内嵌 ~PROJECT_ROOT_GUARD~（3,394 字节）与 ~STORE_SELECTION_GUIDANCE~（1,489 字节）等大段静态守卫，挤占代理上下文。此外， ~src/core/templates/workflows/apply-change.ts~ 硬编码了 Pi 专用内部函数 ~runPiOrgTaskDispatchFlow~ ，且无论调用方是否为外部编排器派发的 worker，均要求其自行执行 ~openspec task done~ ，这与 ~tangwen-orchestration~ 、Orca 的主从契约冲突。同时， ~src/integrations/pi/adapter.ts~ 膨胀至 1,863 行，同步至项目的 ~.pi/extensions/openspec.ts~ 达 59KB（1,556 行）。
+3. *worktree 职责与外部编排器重叠*：OpenSpec 的核心职责是规范规划、任务图、证据与校验；git worktree 生命周期、远端配对与多助手占用感知正在由 ~tangwen-orchestration~ 、Orca 与 Herdr 协同承接。此前已搁置的 ~openspec/changes/retire-worktree-command/~ 需要并入本次治理，在编排器侧具备替代能力后，将 worktree 生命周期、远端配对与 Pi worktree 扩展整体移出 OpenSpec，保持双方功能解耦。
+
+* What Changes
+
+1. *解除 CLI 遥测阻塞，回到约 100ms 级响应*
+   - 取消 ~postAction~ 对 ~telemetry.shutdown()~ 网络请求的同步阻塞等待，尤其保证 ~--json~ 、非 TTY 与高频代理调用路径不再死等远端遥测超时，同时保持静默容错与既有隐私边界不变。
+
+2. *分离 Harness 不变量与 AI 上下文，并改为按需注入*
+   - *边界切分*：由 Harness 代码确定性保证的不变量（如状态门禁、路径解析、结构校验、证据校验与非阻塞退出）不再靠大段静态提示词重复声明，只把真正需要模型做决策的规则送入上下文。
+   - *静态模板瘦身*：精简 ~src/core/templates/workflows/*.ts~ 与生成出的 Skill/Command 文本，移除每份模板重复内嵌的 ~STORE_SELECTION_GUIDANCE~ 、 ~PROJECT_ROOT_GUARD~ 冗长段落、Pi 专用内部函数名（ ~runPiOrgTaskDispatchFlow~ ）以及过时的 ~openspec worktree~ 引导。
+   - *按规则按需注入*：仅当激活 schema 为 Org 类型（如 ~spec-driven-org~ ）且处于起草或校验 ~.org~ 工件的环节时，注入精简 Org-mode 语法卡（如星号标题、行内代码标记、主规格标记与 ~#+BEGIN_SRC~ 代码块），避免向 Markdown schema 混入 Org 规则；在执行引导中区分 ~solo~ 、 ~planner~ 与编排 ~executor~ 角色，不再向由编排器派发的 ~executor~ 注入自行执行 ~openspec task done~ 的提示。
+
+3. *收容 ~retire-worktree-command~ （选项 A：对侧就绪后直接退场）*
+   - 待 ~tangwen-orchestration~ 的配套变更（ ~absorb-pi-worktree-and-dispatch-contract~ ）完成上线后，直接删除 ~openspec worktree~ 命令树（含 ~src/cli/commands/worktree.ts~ 、 ~src/commands/worktree.ts~ 及补全注册）、 ~src/core/worktree/**~ （62 个 ~.ts~ 实现文件，连同辅助资源共 70 个文件）及其 13 个测试文件（ ~test/cli/worktree-command.test.ts~ 与 12 个 ~test/core/worktree/*.test.ts~ ）。
+   - 移除或归档 ~worktree-cli-and-host-integration~ 、 ~worktree-lifecycle~ 、 ~worktree-orca-and-agents~ 、 ~worktree-remote-pairing~ 四个主规格。
+   - 精简 ~src/integrations/pi/adapter.ts~ 与 ~src/integrations/mcp/tools.ts~ ：移除 Pi 中的 ~worktree_*~ 工具、 ~openspec_workspace~ 、 ~runPiOrgTaskDispatchFlow~ 、 ~/worktree~ 斜杠命令以及工作树切换、共享目录检测与归档收尾提醒钩子，并从 ~openspec mcp~ 移除 9 个 ~openspec_worktree_*~ 与 ~openspec_workspace~ 工具，使 Pi 与 MCP 适配器回归纯 OpenSpec 规划、任务、校验与按需提示能力。
+
+* Non-Goals
+
+- 不将 ~orch~ 、 ~orca~ 或 ~hc~ 引入 OpenSpec 的运行时依赖；OpenSpec 不直接调用外部编排器或终端调度 CLI。
+- 不在 OpenSpec 中长期保留 ~openspec worktree~ 兼容桥接代码或双轨实现；待编排器配套能力就绪后直接退场。
+- 不在本变更中定义任务节点上的调度声明字段（如写入范围与独占资源）；该部分由 ~openspec/changes/expose-dispatch-contract/~ 负责。
+- 不接管编排器侧的 workspace 创建、同步或租约实现细节。
+
+* Capabilities
+
+** Modified Capabilities
+
+- ~telemetry~ ：默认关闭遥测上报（仅在显式配置或环境变量开启时激活），取消 ~postAction~ 对网络请求的同步阻塞等待，保持静默失败与隐私设计不变。
+- ~cli-artifact-workflow~ ： ~instructions apply~ 支持 ~--role <solo|planner|executor|verifier>~ 输出精简角色契约卡； ~instructions <artifact>~ 仅对 Org schema 的 ~.org~ 工件注入精简 Org-mode 语法卡。
+- ~instruction-loader~ ：按当前 schema 格式与工件类型按需注入精简 Org-mode 语法提示，避免对 Markdown schema 或编码阶段混入 Org 语法说明。
+- ~org-task-editing~ ： ~openspec task next --start~ 支持 ~--role <solo|planner|executor|verifier>~ 在返回中附加对应角色契约卡。
+- ~pi-host-adapter~ ：保持单一精简 ~.pi/extensions/openspec.ts~ ；移除 ~worktree_*~ 、 ~openspec_workspace~ 、 ~runPiOrgTaskDispatchFlow~ 、 ~/worktree~ 命令及相关生命周期钩子，回归纯任务与校验工具集（支持透传 ~role~ ）。
+- ~mcp-host-adapter~ ：从 ~openspec mcp~ 移除 ~openspec_worktree_*~ 与 ~openspec_workspace~ 工具，移除 Antigravity ~guard-hook~ 与 MCP ~initialize~ 中的工作区占用提示，回归任务与校验工具契约。
+- ~opsx-apply-skill~ ：移除 ~runPiOrgTaskDispatchFlow~ 与重复守卫块，保持单一静态模板并通过 ~--role~ 区分 ~solo~ / ~planner~ / ~executor~ / ~verifier~ 执行收尾契约。
+- ~opsx-archive-skill~ ：精简重复守卫文本，移除过时 worktree 收尾引导。
+- ~opsx-bulk-archive-skill~ ：精简重复守卫文本，保留批量归档与上下文边界契约。
+- ~opsx-update-skill~ ：精简重复守卫文本，并配合按需 Org 语法卡完成规划工件修订。
+- ~opsx-verify-skill~ ：精简重复守卫文本，与只读 ~verifier~ 角色契约对齐。
+- ~opsx-onboard-skill~ ：精简重复守卫文本，移除过时辅助说明。
+- ~specs-sync-skill~ ：精简重复守卫文本，保持规格同步幂等行为。
+- ~config-loading~ ：移除 OpenSpec 项目配置对 ~worktree~ 段（ ~branchPrefix~ 、 ~protectedBranches~ 、 ~paths~ 、 ~remotePresets~ 、 ~agents.singleWriter~ ）的所有权要求。
+- ~global-config~ ：移除全局配置对 ~worktree.root~ 、 ~worktree.repoRoots~ 与 ~worktree/servers/~ 数据目录的所有权要求。
+
+** Removed Capabilities
+
+- ~worktree-cli-and-host-integration~ ：随 ~openspec worktree~ 命令树与宿主 worktree 工具整体移出而删除。
+- ~worktree-lifecycle~ ：本地 worktree 生命周期职责迁出至外部编排器。
+- ~worktree-orca-and-agents~ ：Orca 与 Herdr 联合观测、 ~openspec_workspace~ 门禁与归档提醒迁出。
+- ~worktree-remote-pairing~ ：远端 SSH 登记、同步、探测与 closeout 契约迁出。
+
+* Impact
+
+- *CLI 与遥测*：修改 ~src/cli/index.ts~ 与 ~src/telemetry/index.ts~ 及对应遥测单测，消除高频 CLI 调用的 1000ms 尾延迟。
+- *模板与指令管线*：重构 ~src/core/templates/workflows/*.ts~ （包括 ~apply-change.ts~ 、 ~store-selection.ts~ 、 ~project-root.ts~ 等）以及 ~src/core/artifact-graph/instruction-loader.ts~ 、 ~src/commands/workflow/instructions.ts~ ，并通过 ~openspec update~ 刷新 ~.agents/skills/~ 与 ~.pi/skills/~ 生成产物。
+- *宿主适配器*：大幅缩减 ~src/integrations/pi/adapter.ts~ （同步生成 ~.pi/extensions/openspec.ts~ ）、 ~src/integrations/pi/index.ts~ 与 ~src/integrations/mcp/tools.ts~ 的代码量与暴露工具数。
+- *Worktree 代码与测试删除*：删除 ~src/cli/commands/worktree.ts~ 、 ~src/commands/worktree.ts~ 、 ~src/core/worktree/**~ 、 ~test/cli/worktree-command.test.ts~ 与 12 个 ~test/core/worktree/*.test.ts~ ，清理 ~src/core/completions/command-registry.ts~ 与 CI 测试清单，并清理或标记 superseded 原 ~openspec/changes/retire-worktree-command/~ 。
+- *外部协同约束*：worktree 退场部分必须在 ~tangwen-orchestration~ 的 ~absorb-pi-worktree-and-dispatch-contract~ 落地后合并，避免用户与代理在过渡期失去 workspace 管理能力。
+
+* Decisions
+
+以下决策已经确认，作为后续 ~design.org~ 、 ~specs/~ 与 ~tasks.org~ 的约束基线：
+
+- *调用角色参数设计*：采用显式 ~--role <solo|planner|executor|verifier>~ （默认 ~solo~ ），作用于 ~openspec instructions apply~ 与 ~openspec task next --start~ 。全仓保持单一精简的 ~.pi/extensions/openspec.ts~ 与单一静态 skill 模板集，不按角色拆出多套扩展或技能；上述两个 CLI 入口在输出末尾按角色切换 5 至 10 行的精简契约卡（ ~solo~ 负责读写实现与 ~task evidence~ / ~task done~ ； ~planner~ 负责维护任务图与调度属性、派发及审验收尾； ~executor~ 仅实现并自检当前任务，禁止改任务图或执行 ~task done~ / ~abort~ / ~reopen~ ； ~verifier~ 只读核验实现与验收标准，不改业务源码也不改任务状态）。
+- *Org 语法卡注入时机*：仅当激活 schema 为 Org 类型且处于起草、更新或校验 ~.org~ 工件阶段（ ~proposal~ 、 ~design~ 、 ~specs~ 、 ~tasks~ ）时注入精简 Org-mode 语法卡；Markdown schema 与编码实现阶段均不注入。
+- *遥测默认禁用与零阻塞*：在本 fork 中将遥测改为默认关闭（仅在显式配置或环境变量开启时发送），默认零网络请求、无首次运行提示、无 1000ms 尾延迟，且 ~postAction~ 绝不阻塞 CLI 退出。
+- *worktree 退场方式（选项 A）*：待 ~tangwen-orchestration~ 上线 ~orch workspace~ 与 ~orch init --tools pi~ 后，直接移除 ~openspec worktree~ 命令树、补全注册、 ~src/core/worktree/**~ 、对应 13 个测试文件及四个 ~worktree-*~ 主规格，不保留占位命令或兼容桥接代码。
+- *旧提案目录处置*：在收尾阶段清理或归档原已搁置的 ~openspec/changes/retire-worktree-command/~ 目录。
+
+* Open Questions
+
+已全部确认，无待决问题。

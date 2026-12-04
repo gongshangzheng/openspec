@@ -40,8 +40,8 @@ describe('an unparseable global config', () => {
     process.env.HOME = tempDir;
     process.env.USERPROFILE = tempDir;
     process.env.APPDATA = path.join(tempDir, 'appdata');
-    // Telemetry stays on at the environment level, as in a user's shell, so
-    // only the config file decides.
+    // Telemetry is opt-in: the shell signals stay clear, so a test that wants
+    // the config/network path to run at all has to opt in explicitly.
     delete process.env.OPENSPEC_TELEMETRY;
     delete process.env.DO_NOT_TRACK;
     delete process.env.CI;
@@ -152,6 +152,15 @@ describe('an unparseable global config', () => {
       vi.resetModules();
     });
 
+    /**
+     * Opt in through the environment, which is what gives the file a chance to
+     * be read at all: telemetry is off unless something says otherwise, and a
+     * config file the reader cannot parse can never be the thing that says so.
+     */
+    function optInTelemetry(): void {
+      process.env.OPENSPEC_TELEMETRY = '1';
+    }
+
     it('is off when the file cannot be parsed', async () => {
       fs.writeFileSync(configPath, TYPO);
       const { isTelemetryEnabled } = await import('../../src/telemetry/index.js');
@@ -159,16 +168,26 @@ describe('an unparseable global config', () => {
       expect(isTelemetryEnabled()).toBe(false);
     });
 
-    it('is on for a valid file with no opt-out', async () => {
+    it('is off for a valid file that does not opt in, and on when it does', async () => {
       fs.writeFileSync(configPath, JSON.stringify({ profile: 'core' }));
-      const { isTelemetryEnabled } = await import('../../src/telemetry/index.js');
+      let { isTelemetryEnabled } = await import('../../src/telemetry/index.js');
+      expect(isTelemetryEnabled()).toBe(false);
 
+      fs.writeFileSync(
+        configPath,
+        JSON.stringify({ profile: 'core', telemetry: { enabled: true } })
+      );
+      ({ isTelemetryEnabled } = await import('../../src/telemetry/index.js'));
       expect(isTelemetryEnabled()).toBe(true);
     });
 
     it('sends nothing and writes nothing when a command runs', async () => {
       fs.writeFileSync(configPath, TYPO);
+      // Opted in, so the run really does reach telemetry's config read: only
+      // the file itself, which cannot be read as consent, keeps it off the net.
+      optInTelemetry();
       const { maybeShowTelemetryNotice, trackCommand, shutdown } = await import('../../src/telemetry/index.js');
+      const { getGlobalConfig } = await import('../../src/core/global-config.js');
 
       await maybeShowTelemetryNotice();
       await trackCommand('list', '0.0.0-test');
@@ -176,12 +195,19 @@ describe('an unparseable global config', () => {
 
       expect(fetchSpy).not.toHaveBeenCalled();
       expect(read()).toBe(TYPO);
-      // The existing warning still tells the user their settings are ignored.
-      expect(consoleErrorSpy).toHaveBeenCalledWith(expect.stringContaining('Invalid JSON'));
+      // The existing warning still tells the user their settings are ignored —
+      // a whole command reads the file for its own settings too, once.
+      getGlobalConfig();
+      getGlobalConfig();
+      const warnings = consoleErrorSpy.mock.calls.filter((call) =>
+        String(call[0]).includes('Invalid JSON')
+      );
+      expect(warnings).toHaveLength(1);
     });
 
     it('still records the notice and identity in a valid file, keeping its other settings', async () => {
       fs.writeFileSync(configPath, JSON.stringify({ profile: 'custom', workflows: ['propose'] }, null, 2));
+      optInTelemetry();
       const { maybeShowTelemetryNotice, trackCommand, shutdown } = await import('../../src/telemetry/index.js');
 
       await maybeShowTelemetryNotice();
@@ -197,6 +223,7 @@ describe('an unparseable global config', () => {
     });
 
     it('still creates the file on a first run', async () => {
+      optInTelemetry();
       const { maybeShowTelemetryNotice, trackCommand, shutdown } = await import('../../src/telemetry/index.js');
 
       // Nothing is tracked until the notice has been shown, so a first run

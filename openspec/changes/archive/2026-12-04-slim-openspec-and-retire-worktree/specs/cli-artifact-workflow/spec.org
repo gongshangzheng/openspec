@@ -1,0 +1,131 @@
+#+TITLE: cli-artifact-workflow Specification Delta
+
+* MODIFIED Requirements
+** Requirement: Instructions Command
+The system SHALL output enriched instructions for creating an artifact, including for scaffolded changes, and SHALL attach a concise Org-mode syntax card only when the resolved schema uses ~org~ artifacts and the target artifact is a ~.org~ planning artifact.
+
+*** Scenario: Show enriched instructions
+- *WHEN* user runs ~openspec instructions <artifact> --change <id>~
+- *THEN* the system outputs:
+  - Artifact metadata (ID, output path, description)
+  - Template content
+  - Dependency status (done/missing)
+  - Unlocked artifacts (what becomes available after completion)
+
+*** Scenario: Instructions JSON output
+- *WHEN* user runs ~openspec instructions <artifact> --change <id> --json~
+- *THEN* the system outputs JSON matching ArtifactInstructions interface
+
+*** Scenario: Org schema artifact instructions include concise Org syntax card
+- *WHEN* user runs ~openspec instructions <artifact> --change <id>~ (text or ~--json~) for an Org schema (such as ~spec-driven-org~ or a derived ~.org~ fork) and an ~.org~ artifact (~proposal~, ~specs~, ~design~, or ~tasks~)
+- *THEN* the output includes a concise Org-mode syntax card (~syntaxHint~ in JSON and a ~<syntax_hint>~ section in text) covering headings, inline code delimiters, source blocks, and cross-platform path rules
+
+*** Scenario: Markdown schema instructions omit Org syntax card
+- *WHEN* user runs ~openspec instructions <artifact> --change <id>~ for a Markdown schema (such as ~spec-driven~)
+- *THEN* the output omits ~syntaxHint~ and emits no Org-mode syntax guidance
+
+*** Scenario: Unknown artifact
+- *WHEN* user runs ~openspec instructions unknown-artifact --change <id>~
+- *THEN* the system displays an error listing valid artifact IDs for the schema
+
+*** Scenario: Artifact with unmet dependencies
+- *WHEN* user requests instructions for a blocked artifact
+- *THEN* the system displays instructions with a warning about missing dependencies
+
+*** Scenario: Instructions on scaffolded change
+- *WHEN* user runs ~openspec instructions proposal --change <id>~ on a scaffolded change
+- *THEN* system outputs template and metadata for creating the proposal
+- *AND* does not require any artifacts to already exist
+
+** Requirement: Apply Instructions Command
+The system SHALL generate schema-aware apply instructions via ~openspec instructions apply~, accepting an explicit ~--role <solo|planner|executor|verifier>~ option (default ~solo~) that emits a concise 5-to-10-line role contract card without injecting Org-mode authoring syntax cards during coding.
+
+*** Scenario: Generate apply instructions
+- *WHEN* user runs ~openspec instructions apply --change <id>~ without ~--role~
+- *AND* all required artifacts (per schema's ~apply.requires~) exist
+- *THEN* the system defaults ~role~ to ~solo~ and outputs:
+  - ~contextFiles~ mapping artifact IDs to arrays of concrete paths for all existing artifacts
+  - Schema-specific instruction text
+  - Progress tracking file path (if ~apply.tracks~ is set)
+  - Role contract card for ~solo~ (read/write implementation, self-check, ~openspec task evidence~, ~openspec task done~)
+- *AND* omits any Org-mode syntax authoring card even for Org schemas
+
+*** Scenario: Generate apply instructions for planner, executor, or verifier role
+- *WHEN* user runs ~openspec instructions apply --change <id> --role <role>~ (text or ~--json~) with ~role~ set to ~planner~, ~executor~, or ~verifier~
+- *THEN* the JSON includes ~role~ and ~roleContract~, and text output ends with the matching role contract section
+- *AND* ~executor~ forbids modifying ~tasks.org~ or running ~openspec task done~ / ~abort~ / ~reopen~ / ~evidence~ and specifies a three-part summary return
+- *AND* ~verifier~ specifies read-only verification of implementation and criteria without modifying business code or task state
+
+*** Scenario: Reject invalid role value
+- *WHEN* user passes an unrecognized value to ~--role~ on ~openspec instructions apply~
+- *THEN* the CLI exits non-zero and reports valid role choices (~solo~, ~planner~, ~executor~, ~verifier~)
+
+*** Scenario: Apply blocked by missing artifacts
+- *WHEN* user runs ~openspec instructions apply --change <id>~
+- *AND* required artifacts are missing
+- *THEN* the system indicates apply is blocked
+- *AND* lists which artifacts must be created first
+
+*** Scenario: Apply instructions JSON output
+- *WHEN* user runs ~openspec instructions apply --change <id> --json~
+- *THEN* the system outputs JSON with:
+  - ~contextFiles~: object mapping artifact IDs to arrays of concrete paths for existing artifacts
+  - ~instruction~: the apply instruction text
+  - ~tracks~: path to progress file or null
+  - ~applyRequires~: list of required artifact IDs
+  - ~role~ and ~roleContract~
+
+** Requirement: Workflow skills use CLI artifact context
+Generated workflow skills SHALL keep static instructions slim, rely on CLI diagnostics rather than duplicating large boilerplate root/store prose or host-specific internal dispatch names, and use OpenSpec CLI output as the source of truth for artifact locations.
+
+*** Scenario: Skills inspect status before artifact work
+- *WHEN* a generated workflow skill needs to inspect or create artifacts for a change
+- *THEN* it SHALL instruct the agent to run ~openspec status --change <id> --json~
+- *AND* it SHALL use returned planning context and artifact paths rather than assuming a repo-local change path
+
+*** Scenario: Skills use instructions before writing artifacts
+- *WHEN* a generated workflow skill is about to create or update an artifact
+- *THEN* it SHALL instruct the agent to run ~openspec instructions <artifact> --change <id> --json~
+- *AND* it SHALL write to the resolved artifact path returned by the command
+
+*** Scenario: Skills avoid host-specific dispatch internals and obsolete worktree instructions
+- *WHEN* workflow skills and OPSX commands are generated
+- *THEN* they contain a single slim static template set without duplicating multi-kilobyte root/store boilerplate, without naming Pi-specific internal functions such as ~runPiOrgTaskDispatchFlow~, and without referencing ~openspec worktree~ commands
+
+** Requirement: Opt-in workflow resolves Org artifacts
+OpenSpec SHALL offer a built-in ~spec-driven-org~ workflow selectable by existing project schema configuration. ~spec-driven~ SHALL remain the Markdown default.
+
+*** Scenario: Default workflow stays Markdown
+- *GIVEN* a planning home has no explicit schema or selects ~spec-driven~
+- *WHEN* a user creates a change and requests its artifact instructions
+- *THEN* the CLI uses the existing Markdown artifact paths, templates, and dependencies
+
+*** Scenario: Org instructions and templates
+- *GIVEN* the planning home selects ~spec-driven-org~
+- *WHEN* a user creates a change and requests artifact instructions or template paths
+- *THEN* the CLI identifies the Org templates and destinations
+- *AND* examples and the conditional syntax card in artifact instructions use native Org markup for that artifact
+
+*** Scenario: Status detects only selected artifacts
+- *GIVEN* a ~spec-driven-org~ change contains ~proposal.org~ and only a Markdown design file
+- *WHEN* a user requests change status
+- *THEN* status marks the proposal complete and does not mark design complete
+- *AND* apply tracks ~tasks.org~, not the Markdown checklist
+
+*** Scenario: A new default does not reinterpret an existing change
+- *GIVEN* an existing change records ~spec-driven~ in its metadata and the planning home changes its default to ~spec-driven-org~
+- *WHEN* the user requests status for that change or creates a new change without a schema override
+- *THEN* status for the existing change still uses Markdown paths
+- *AND* the new change uses Org paths
+
+*** Scenario: Resolve a nested capability on Windows
+- *GIVEN* an Org change on Windows has a delta under a nested capability path
+- *WHEN* a user requests JSON status and specification instructions
+- *THEN* the CLI preserves the full capability path and resolves the delta inside the change root using native filesystem paths
+- *AND* the same artifact and dependency states are reported for an equivalent project on macOS or Linux
+
+*** Scenario: Org schema 提供撰写与执行工作流指引
+- *GIVEN* 规划目录使用 ~spec-driven-org~
+- *WHEN* 用户请求 ~design~ 、 ~tasks~ 或 ~apply~ 指令
+- *THEN* ~design~ 与 ~tasks~ 指令明确说明文件落点、可并行任务归属边界与语义级原子化任务拆解要求，并在工件指令阶段附带精简 Org 语法卡
+- *AND* ~apply~ 指令按 ~--role~ 参数输出角色契约卡并说明通过 ~openspec task~ 推进、追加证据、审验或回报的边界，不注入 Org 语法卡

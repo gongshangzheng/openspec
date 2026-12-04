@@ -1,0 +1,22 @@
+#+TITLE: worktree-lifecycle Specification Delta
+
+* REMOVED Requirements
+** Requirement: 仓库标识与 worktree 目标解析
+- *Reason*: Git worktree 拓扑识别与目标解析职责已迁出 OpenSpec。
+- *Migration*: 由 ~tangwen-orchestration~ 侧 ~orch workspace~ 承担 worktree 识别与解析。
+
+** Requirement: 本地 worktree 创建与配置持久化
+- *Reason*: 本地 worktree 创建与元数据持久化不再由 OpenSpec 维护。
+- *Migration*: 由编排器管理 worktree 创建与状态文件。
+
+** Requirement: 本地依赖预置与 Python 受控执行
+- *Reason*: worktree 环境预置与 Python 受控执行迁出 OpenSpec。
+- *Migration*: 由编排器或项目自身运行时脚本承接。
+
+** Requirement: 单个清理、当前 worktree 卸载与批量删除
+- *Reason*: 本地与批量 worktree 清理逻辑随 ~src/core/worktree/**~ 删除。
+- *Migration*: 使用 ~orch workspace~ 清理命令或原生 ~git worktree~ 工具链。
+
+** Requirement: 平台能力探测与显式错误透传
+- *Reason*: worktree 平台能力探测层仅服务于已移除的 ~src/core/worktree/**~ 模块。
+- *Migration*: 由编排器侧按目标平台实现自身能力探测。

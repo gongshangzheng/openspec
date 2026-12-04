@@ -1,0 +1,6 @@
+#+TITLE: config-loading Specification Delta
+
+* REMOVED Requirements
+** Requirement: Load project-level worktree policy and presets independently
+- *Reason*: ~openspec worktree~ 及其 ~worktree.branchPrefix~ 、 ~protectedBranches~ 、 ~paths~ 、 ~remotePresets~ 与 ~agents.singleWriter~ 策略已整体移出 OpenSpec，交由外部编排器管理。
+- *Migration*: OpenSpec 不再校验或解析 ~openspec/config.yaml~ 中的 ~worktree~ 段；历史项目中若残留该段配置不会影响其他有效配置字段读取。

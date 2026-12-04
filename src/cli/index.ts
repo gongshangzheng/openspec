@@ -13,7 +13,6 @@ import { registerContextCommand } from './commands/context.js';
 import { registerWorksetCommand } from './commands/workset.js';
 import { registerTaskCommand } from './commands/task.js';
 import { registerMcpCommand } from './commands/mcp.js';
-import { registerWorktreeCommand } from './commands/worktree.js';
 import { DEFAULT_SCHEMA } from '../commands/workflow/default-schema.js';
 import type {
   StatusOptions,
@@ -225,7 +224,7 @@ program.hook('preAction', async (thisCommand, actionCommand) => {
   await trackCommand(commandPath, version);
 });
 
-// Shutdown telemetry after command completes
+// Release telemetry after the command completes, without waiting on it
 program.hook('postAction', async (_thisCommand, actionCommand) => {
   // Nothing to flush (preAction tracked nothing), and the tip is always
   // deferred for completion runs, so skip loading either module.
@@ -245,10 +244,19 @@ program.hook('postAction', async (_thisCommand, actionCommand) => {
       silent: shouldDeferCompletionTip(actionCommand, Boolean(process.stderr.isTTY)),
     });
   } finally {
-    // The flush runs even if the hint throws: parse() is synchronous, so a
-    // rejection here has no catch anywhere above it.
+    // The flush is started even if the hint throws: parse() is synchronous, so
+    // a rejection here has no catch anywhere above it.
+    //
+    // Deliberately never awaited. The event request was already started in
+    // preAction and is bounded by its own abort timeout, so awaiting the flush
+    // put that timeout (~1s against an unreachable endpoint) on the critical
+    // path of every CLI exit. Releasing the reference instead means a very
+    // short-lived opted-in command may exit before its event lands; that is the
+    // accepted trade — telemetry never buys itself tail latency.
     const { shutdown } = await import('../telemetry/index.js');
-    await shutdown();
+    void shutdown().catch(() => {
+      // Silent failure - telemetry must never affect CLI exit.
+    });
   }
 });
 
@@ -838,11 +846,23 @@ program
   .description('Output enriched instructions for artifacts, apply, or archive')
   .option('--change <id>', 'Change name')
   .option('--schema <name>', 'Schema override (auto-detected from config.yaml)')
+  .option(
+    '--role <role>',
+    'Execution role for the apply contract card: solo, planner, executor, or verifier (default: solo)'
+  )
   .option('--json', 'Output as JSON')
   .option('--store <id>', STORE_OPTION_DESCRIPTION)
   .addOption(hiddenStorePathOption())
   .action(async (artifactId: string | undefined, options: InstructionsOptions) => {
     try {
+      // `--role` only takes effect on `apply`, but an unknown value is a usage
+      // error on every branch of this command, so it is rejected here before
+      // any root or file work. Thrown inside the action, not declared as a
+      // Commander choice, so a --json run still gets its status document.
+      if (options.role !== undefined) {
+        const { resolveWorkflowRole } = await import('../commands/workflow/role-contract.js');
+        resolveWorkflowRole(options.role);
+      }
       const { applyInstructionsCommand, archiveInstructionsCommand, instructionsCommand } =
         await import('../commands/workflow/instructions.js');
       // Workflow instruction surfaces are reserved command branches, not artifacts.
@@ -861,7 +881,6 @@ program
 
 registerTaskCommand(program, { hiddenStorePathOption, failWithError });
 registerMcpCommand(program, { failWithError });
-registerWorktreeCommand(program, { failWithError });
 
 // Templates command
 program

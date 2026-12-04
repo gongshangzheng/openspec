@@ -11,25 +11,14 @@ export const GLOBAL_DATA_DIR_NAME = 'openspec';
 export type Profile = 'core' | 'custom';
 export type Delivery = 'both' | 'skills' | 'commands';
 
-/** Telemetry section of global config (identity + opt-out). */
+/** Telemetry section of global config (identity + opt-in). */
 export interface TelemetryConfig {
-  /** When false, telemetry is disabled. Unset means enabled (opt-out model). */
+  /** When true, telemetry is enabled. Unset means disabled (opt-in model). */
   enabled?: boolean;
   /** Anonymous random UUID; no relation to the user. */
   anonymousId?: string;
   /** Whether the first-run telemetry notice has been shown. */
   noticeSeen?: boolean;
-}
-
-/**
- * Machine-level worktree lifecycle configuration: where new worktrees are created.
- * Per-repository overrides win over the shared default root.
- */
-export interface WorktreeGlobalConfig {
-  /** Default root directory for new worktrees (defaults to ~/.worktrees when unset). */
-  root?: string;
-  /** Per-repository overrides keyed by canonical main-checkout path. */
-  repoRoots?: Record<string, string>;
 }
 
 // TypeScript interfaces
@@ -48,8 +37,6 @@ export interface GlobalConfig {
    * explicit --schema, change metadata, or project openspec/config.yaml schema.
    */
   defaultSchema?: string;
-  /** Machine-level worktree lifecycle configuration. */
-  worktree?: WorktreeGlobalConfig;
   /** Workset opener rows (slice 7.1); hand-edited, validated on use. */
   openers?: unknown;
   /** Anonymous usage analytics settings and identity. */

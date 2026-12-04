@@ -13,6 +13,7 @@ import {
   validatePersistedOrgTaskGraph,
 } from '../../src/core/org-task-graph-store.js';
 import { computeCriteriaSha256 } from '../../src/core/org-task-evidence.js';
+import { taskMutateCommand } from '../../src/commands/task.js';
 import { runCLI } from '../helpers/run-cli.js';
 
 describe('openspec task editing CLI commands', () => {
@@ -1838,5 +1839,100 @@ describe('openspec task editing CLI commands (unified commit graph refresh)', ()
       }).valid
     ).toBe(true);
     expect((await run(['next'])).exitCode).toBe(0);
+  });
+});
+
+describe('task next --start role contracts', () => {
+  let rootDir: string;
+  let tasksFile: string;
+  const tasksSource = [
+    '#+TITLE: Role Tasks',
+    '#+STARTUP: num',
+    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TODO: TODO DOING | DONE CANCELLED',
+    '',
+    '* TODO Role Leaf',
+    ':PROPERTIES:',
+    ':ID: role-leaf',
+    ':END:',
+    'Implement the leaf.',
+    '',
+    '** Acceptance Criteria',
+    'Leaf passes.',
+    '',
+  ].join('\n');
+
+  beforeEach(async () => {
+    rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-role-start-'));
+    const dir = path.join(rootDir, 'openspec', 'changes', 'role-start');
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(path.join(dir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    tasksFile = path.join(dir, 'tasks.org');
+    await fs.writeFile(tasksFile, tasksSource, 'utf-8');
+  });
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await fs.rm(rootDir, { recursive: true, force: true });
+  });
+
+  it('returns the solo contract by default in JSON and at the end of the text', async () => {
+    const jsonRun = await runCLI(
+      ['task', 'next', '--start', '--change', 'role-start', '--json'],
+      { cwd: rootDir }
+    );
+    expect(jsonRun.exitCode, jsonRun.stderr + jsonRun.stdout).toBe(0);
+    const payload = JSON.parse(jsonRun.stdout);
+    expect(payload.role).toBe('solo');
+    const contractLines = (payload.roleContract as string).split('\n').filter(Boolean);
+    expect(contractLines.length).toBeGreaterThanOrEqual(5);
+    expect(contractLines.length).toBeLessThanOrEqual(10);
+    expect(await fs.readFile(tasksFile, 'utf-8')).toContain('* DOING Role Leaf');
+  });
+
+  it('renders the selected role card without an Org syntax card and rejects unknown roles', async () => {
+    const originalCwd = process.cwd();
+    process.chdir(rootDir);
+    try {
+      const lines: string[] = [];
+      const spy = vi
+        .spyOn(console, 'log')
+        .mockImplementation((...args: unknown[]) => {
+          lines.push(args.join(' '));
+        });
+      await taskMutateCommand({ type: 'start-next' }, { change: 'role-start', role: 'executor' });
+      spy.mockRestore();
+
+      const output = lines.join('\n');
+      expect(output).toContain('### Role Contract (executor)');
+      expect(output).not.toContain('<syntax_hint>');
+      // The card is the last thing the command prints.
+      expect(output.trimEnd().split(/\r?\n/).at(-1)).toContain('three parts');
+
+      const jsonLines: string[] = [];
+      const jsonSpy = vi
+        .spyOn(console, 'log')
+        .mockImplementation((...args: unknown[]) => {
+          jsonLines.push(args.join(' '));
+        });
+      await taskMutateCommand(
+        { type: 'start-next' },
+        { change: 'role-start', role: 'verifier', json: true }
+      );
+      jsonSpy.mockRestore();
+      const payload = JSON.parse(jsonLines.join('\n'));
+      expect(payload.role).toBe('verifier');
+      expect(payload.roleContract).toContain('Do not change task state');
+    } finally {
+      vi.restoreAllMocks();
+      process.chdir(originalCwd);
+    }
+
+    const before = await fs.readFile(tasksFile, 'utf-8');
+    await expect(
+      taskMutateCommand({ type: 'start-next' }, { change: 'role-start', role: 'auditor' })
+    ).rejects.toThrow(/solo, planner, executor, verifier/);
+    // Rejected before the write lock, so the file keeps its state.
+    expect(await fs.readFile(tasksFile, 'utf-8')).toBe(before);
   });
 });

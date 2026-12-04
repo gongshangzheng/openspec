@@ -171,6 +171,47 @@ describe('org schema resolution and forked schema generalization', () => {
     ).toContain('** Requirement: Forked Org capability');
   });
 
+  it('surfaces the Org syntax card only for Org schema artifacts', async () => {
+    expect((await runCLI(['init', '--tools', 'none'], { cwd })).exitCode).toBe(0);
+    expect(
+      (await runCLI(['schema', 'fork', 'spec-driven-org', 'custom-org'], { cwd })).exitCode
+    ).toBe(0);
+    await fs.writeFile(path.join(cwd, 'openspec', 'config.yaml'), 'schema: custom-org\n', 'utf-8');
+
+    const orgChange = JSON.parse(
+      (await runCLI(['new', 'change', 'syntax-card', '--json'], { cwd })).stdout
+    );
+    await fs.writeFile(
+      path.join(orgChange.change.path, 'proposal.org'),
+      '* Why\nOrg schema change.\n',
+      'utf-8'
+    );
+
+    const orgInstructions = JSON.parse(
+      (await runCLI(['instructions', 'proposal', '--change', 'syntax-card', '--json'], { cwd }))
+        .stdout
+    );
+    expect(typeof orgInstructions.syntaxHint).toBe('string');
+    expect(orgInstructions.syntaxHint).toContain('#+BEGIN_SRC');
+    expect(orgInstructions.syntaxHint).toContain('$HOME/...');
+    expect((orgInstructions.syntaxHint as string).trimEnd().split('\n').length).toBeLessThanOrEqual(10);
+
+    // Same repo, Markdown schema: no Org card on the drafting surface.
+    const mdChange = JSON.parse(
+      (
+        await runCLI(['new', 'change', 'markdown-card', '--schema', 'spec-driven', '--json'], {
+          cwd,
+        })
+      ).stdout
+    );
+    expect(mdChange.change.schema).toBe('spec-driven');
+    const mdInstructions = JSON.parse(
+      (await runCLI(['instructions', 'proposal', '--change', 'markdown-card', '--json'], { cwd }))
+        .stdout
+    );
+    expect(mdInstructions.syntaxHint).toBeUndefined();
+  });
+
   it('rejects custom schemas that mix .md and .org artifact declarations', async () => {
     expect((await runCLI(['init', '--tools', 'none'], { cwd })).exitCode).toBe(0);
     const mixedSchemaDir = path.join(cwd, 'openspec', 'schemas', 'mixed-org-md');

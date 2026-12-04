@@ -1,0 +1,26 @@
+#+TITLE: worktree-orca-and-agents Specification Delta
+
+* REMOVED Requirements
+** Requirement: Orca worktree 发现与交接
+- *Reason*: Orca worktree 发现与交接已移出 OpenSpec。
+- *Migration*: 由 ~tangwen-orchestration~ 与 ~orca~ CLI 直接对接。
+
+** Requirement: Herdr 与 Orca 联合 Agent 观测计数
+- *Reason*: 联合 Agent 观测已迁出 OpenSpec。
+- *Migration*: 由编排器或终端宿主工具直接提供同伴观测。
+
+** Requirement: 提案前工作区门禁（openspec_workspace）
+- *Reason*: ~openspec_workspace~ 门禁工具及命令行入口随 worktree 命令面退场。
+- *Migration*: 由编排器与 Pi worktree 插件在工作区层完成提案前隔离检查。
+
+** Requirement: 归档后的 worktree 收尾提醒
+- *Reason*: 归档后工作树清理提示不再由 OpenSpec 发出。
+- *Migration*: 由编排器在工作流收尾阶段检查分支合入与 worktree 清理。
+
+** Requirement: 宿主无关的 Subagent Worktree 租约与单 Writer 保护
+- *Reason*: 写租约与并发隔离属于编排器调度职责，而非规范工具职责。
+- *Migration*: 结合 ~expose-dispatch-contract~ 任务字段与编排器调度锁实现并发控制。
+
+** Requirement: 按调用环境提供 Subagent 分配提示
+- *Reason*: 宿主环境 ~dispatchHint~ 探测已迁出 OpenSpec。
+- *Migration*: 由编排器根据自身宿主环境决定 subagent 分配方式。

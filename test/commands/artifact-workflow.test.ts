@@ -74,6 +74,37 @@ describe('artifact-workflow CLI commands', () => {
     return changeDir;
   }
 
+  /**
+   * Creates a complete Org-schema change: every planning artifact and a single
+   * leaf task, so apply is ready and instructions resolve the `.org` format.
+   */
+  async function createOrgChange(changeName: string): Promise<string> {
+    const changeDir = path.join(changesDir, changeName);
+    await fs.mkdir(path.join(changeDir, 'specs', 'demo'), { recursive: true });
+    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    await fs.writeFile(path.join(changeDir, 'proposal.org'), '* Why\nOrg proposal.\n');
+    await fs.writeFile(path.join(changeDir, 'specs', 'demo', 'spec.org'), '* ADDED Requirements\n');
+    await fs.writeFile(path.join(changeDir, 'design.org'), '* Context\nOrg design.\n');
+    await fs.writeFile(
+      path.join(changeDir, 'tasks.org'),
+      [
+        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TODO: TODO DOING | DONE CANCELLED',
+        '',
+        '* TODO Item',
+        ':PROPERTIES:',
+        ':ID: item-1',
+        ':END:',
+        'Do it.',
+        '',
+        '** Acceptance Criteria',
+        'Pass.',
+        '',
+      ].join('\n')
+    );
+    return changeDir;
+  }
+
   describe('status command', () => {
     it('shows status for scaffolded change without proposal.md', async () => {
       // Create empty change directory (no proposal.md)
@@ -641,6 +672,29 @@ rules:
       expect(result.exitCode).toBe(0);
       expect(result.stdout).toContain('<warning>');
       expect(result.stdout).toContain('status="missing"');
+    });
+
+    it('renders the Org syntax card for .org artifacts of an Org schema', async () => {
+      await createOrgChange('org-card-change');
+
+      const result = await runCLI(['instructions', 'design', '--change', 'org-card-change'], {
+        cwd: tempDir,
+      });
+      expect(result.exitCode, getOutput(result)).toBe(0);
+      expect(result.stdout).toContain('<syntax_hint>');
+      expect(result.stdout).toContain('#+BEGIN_SRC');
+      expect(result.stdout).toContain('$HOME/...');
+      // The card is an authoring constraint, so it sits before the template.
+      expect(result.stdout.indexOf('<syntax_hint>')).toBeLessThan(
+        result.stdout.indexOf('<template>')
+      );
+
+      await createTestChange('md-card-change', ['proposal']);
+      const markdown = await runCLI(['instructions', 'design', '--change', 'md-card-change'], {
+        cwd: tempDir,
+      });
+      expect(markdown.exitCode, getOutput(markdown)).toBe(0);
+      expect(markdown.stdout).not.toContain('<syntax_hint>');
     });
 
     it('outputs JSON for instructions', async () => {
@@ -1458,6 +1512,35 @@ artifacts:
       expect(json.schemaName).toBe('no-apply-full');
       expect(json.state).toBe('ready');
       expect(json.instruction).toContain('All required artifacts complete');
+    });
+
+    it('appends the default solo role contract and no Org syntax card', async () => {
+      await createOrgChange('role-apply-change');
+
+      const text = await runCLI(['instructions', 'apply', '--change', 'role-apply-change'], {
+        cwd: tempDir,
+      });
+      expect(text.exitCode, getOutput(text)).toBe(0);
+      expect(text.stdout).toContain('### Role Contract (solo)');
+      expect(text.stdout).toContain('openspec task done');
+      expect(text.stdout).not.toContain('<syntax_hint>');
+      expect(text.stdout.trimEnd().endsWith('reopen it if verification fails later.')).toBe(true);
+    });
+
+    it('outputs role and roleContract in apply JSON', async () => {
+      await createOrgChange('role-apply-json');
+
+      const result = await runCLI(
+        ['instructions', 'apply', '--change', 'role-apply-json', '--json'],
+        { cwd: tempDir }
+      );
+      expect(result.exitCode, getOutput(result)).toBe(0);
+      const json = JSON.parse(result.stdout);
+      expect(json.role).toBe('solo');
+      const contractLines = (json.roleContract as string).split('\n').filter(Boolean);
+      expect(contractLines.length).toBeGreaterThanOrEqual(5);
+      expect(contractLines.length).toBeLessThanOrEqual(10);
+      expect(json.syntaxHint).toBeUndefined();
     });
   });
 

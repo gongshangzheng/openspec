@@ -36,7 +36,7 @@ const INTENT_CHANGE_GUARDRAIL =
   'ask for a distinct unused name and recommend `openspec new change "<new-change-name>"`';
 
 const ORG_UPDATE_GUIDANCE =
-  '- When revising a change whose schema uses `.org` artifacts (such as `spec-driven-org` or custom `.org` forks), edit `.org` artifacts natively and manage tracked `.org` tasks via `openspec task edit` / `create` / `remove` / `reorder` / `move` / `split` / `reopen` rather than creating Markdown task projections';
+  '- When revising a change whose schema uses `.org` artifacts (such as `spec-driven-org` or custom `.org` forks), edit `.org` artifacts natively, honor any `syntaxHint` returned by `openspec instructions <artifact-id>`, and manage tracked `.org` tasks via `openspec task edit` / `create` / `remove` / `reorder` / `move` / `split` / `reopen` rather than creating Markdown task projections';
 
 export function getUpdateChangeSkillTemplate(): SkillTemplate {
   return {

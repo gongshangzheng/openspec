@@ -246,6 +246,23 @@ describe('telemetry/config', () => {
     });
   });
 
+  describe('opt-in default', () => {
+    it('should not invent a telemetry.enabled flag when none is configured', async () => {
+      // Telemetry is opt-in: an absent section stays absent rather than being
+      // filled with a default that would read as consent.
+      await expect(getTelemetryConfig()).resolves.toEqual({});
+      expect(fs.existsSync(defaultConfigPath())).toBe(false);
+    });
+
+    it('should keep bookkeeping fields without adding an enabled flag', async () => {
+      await updateTelemetryConfig({ anonymousId: 'id', noticeSeen: true });
+
+      const parsed = JSON.parse(fs.readFileSync(defaultConfigPath(), 'utf-8'));
+      expect(parsed.telemetry).toEqual({ anonymousId: 'id', noticeSeen: true });
+      expect(parsed.telemetry.enabled).toBeUndefined();
+    });
+  });
+
   describe('getTelemetryConfig', () => {
     it('should return empty object when no config exists', async () => {
       const config = await getTelemetryConfig();

@@ -5,11 +5,11 @@ Define the shared stdio MCP server (=openspec mcp=), its CLI-backed task and val
 
 * Requirements
 ** Requirement: Serve MCP tools over newline-delimited JSON-RPC 2.0 stdio
-The ~openspec mcp~ command SHALL implement a newline-delimited JSON-RPC 2.0 stdio MCP server handling ~initialize~, ~notifications/initialized~, ~ping~, ~tools/list~, and ~tools/call~ using only ~stdout~ for JSON-RPC messages and ~stderr~ for diagnostics.
+The ~openspec mcp~ command SHALL implement a newline-delimited JSON-RPC 2.0 stdio MCP server handling ~initialize~, ~notifications/initialized~, ~ping~, ~tools/list~, and ~tools/call~ using only ~stdout~ for JSON-RPC messages and ~stderr~ for diagnostics, advertising only the pure OpenSpec task and validation tools.
 
 *** Scenario: Complete MCP handshake and tool discovery over stdio
 - *WHEN* an MCP client launches ~openspec mcp~ and sends ~initialize~, ~notifications/initialized~, ~ping~, and ~tools/list~
-- *THEN* the server responds with valid single-line JSON-RPC 2.0 payloads on ~stdout~ advertising ~tools~ capability and listing all 23 OpenSpec task, validation, worktree, lease, and workspace tools
+- *THEN* the server responds with valid single-line JSON-RPC 2.0 payloads on ~stdout~ advertising ~tools~ capability and listing only the OpenSpec task and validation tools (omitting ~openspec_worktree_*~ and ~openspec_workspace~)
 - *AND* no non-JSON-RPC log lines are emitted to ~stdout~
 
 *** Scenario: Unknown methods and malformed JSON return standard JSON-RPC errors
@@ -17,7 +17,7 @@ The ~openspec mcp~ command SHALL implement a newline-delimited JSON-RPC 2.0 stdi
 - *THEN* the server responds with JSON-RPC error ~-32700~ or ~-32601~ while keeping the stdio loop alive
 
 ** Requirement: Execute task, validation, worktree, and workspace tools directly through the OpenSpec CLI
-All 23 OpenSpec MCP tools (task tools, ~openspec_validate~, ~openspec_worktree_*~, ~openspec_worktree_lease~, and ~openspec_workspace~) SHALL accept optional ~cwd~ (and ~store~ for planning tools) and execute via OpenSpec CLI helpers, preserving ~preview~/~previewHash~ checks, updated worktree parameters without ~agentDir~, and confirmation flags (~confirm~/~preview~) for destructive actions.
+All pure OpenSpec MCP tools (task tools and ~openspec_validate~) SHALL accept optional ~cwd~ and ~store~ and execute via OpenSpec CLI helpers, preserving ~preview~/~previewHash~ checks; ~openspec_worktree_*~ and ~openspec_workspace~ tools SHALL NOT be exposed.
 
 *** Scenario: Task mutations apply directly without confirmation prompts
 - *WHEN* a client invokes ~openspec_task_create~, ~openspec_task_edit~, ~openspec_task_evidence~, or ~openspec_task_done~ without ~preview: true~
@@ -30,11 +30,11 @@ All 23 OpenSpec MCP tools (task tools, ~openspec_validate~, ~openspec_worktree_*
 - *AND* the stale apply returns a structured error (~isError: true~) with code ~preview_hash_mismatch~ without touching disk
 
 *** Scenario: Tools resolve cross-platform working directories and registered stores
-- *WHEN* a client invokes ~openspec_task_list~, ~openspec_validate~, or ~openspec_worktree_lease~ with ~cwd~ (including Windows or POSIX paths) or ~store~
-- *THEN* the server resolves the path with ~path.resolve()~ and passes corresponding flags (~--store <id>~ or worktree/lease options such as ~--root~, ~--change~, ~--preset~, ~--remote~, ~--all~, ~--format~) to the CLI, propagating structured CLI errors cleanly
+- *WHEN* a client invokes ~openspec_task_list~ or ~openspec_validate~ with ~cwd~ (including Windows or POSIX paths) or ~store~
+- *THEN* the server resolves the path with ~path.resolve()~ and passes ~--store <id>~ when specified, propagating structured CLI errors cleanly
 
 ** Requirement: Synchronize project-scoped MCP config for Codex and Antigravity CLI
-The registered ~mcpHostAdapter~ SHALL manage ~# BEGIN OPENSPEC MANAGED MCP~ blocks in ~.codex/config.toml~ for ~codex~ and marker-guarded ~.agents/plugins/openspec/~ files (~plugin.json~, ~mcp_config.json~, ~hooks.json~, ~rules/AGENTS.md~, and ~.openspec-managed~) for ~antigravity~, preserving user-owned definitions and global configuration across macOS, Linux, and Windows.
+The registered ~mcpHostAdapter~ SHALL manage ~# BEGIN OPENSPEC MANAGED MCP~ blocks in ~.codex/config.toml~ for ~codex~ and marker-guarded ~.agents/plugins/openspec/~ MCP config files (~plugin.json~, ~mcp_config.json~, and ~.openspec-managed~) for ~antigravity~ without injecting ~openspec worktree guard-hook~ hooks or worktree policy rules, preserving user-owned definitions and global configuration across macOS, Linux, and Windows.
 
 *** Scenario: Codex managed block preserves unrelated TOML and user-owned servers
 - *WHEN* ~codex~ is enabled during ~openspec init~ or ~openspec update~
@@ -43,32 +43,10 @@ The registered ~mcpHostAdapter~ SHALL manage ~# BEGIN OPENSPEC MANAGED MCP~ bloc
 
 *** Scenario: Antigravity plugin sync respects managed marker and per-host toggles
 - *WHEN* ~antigravity~ is enabled and later disabled via ~adapters.mcp.hosts.antigravity: false~ while ~codex~ remains enabled
-- *THEN* sync creates ~.agents/plugins/openspec/plugin.json~, ~mcp_config.json~, ~hooks.json~ (invoking ~openspec worktree guard-hook~ on ~PreToolUse~ for ~run_command|mcp_agy-fast_fast_run_checks~), ~rules/AGENTS.md~ (directing agents to use ~openspec_worktree_add~ / ~openspec worktree add~ instead of bare ~git worktree add~), and ~.openspec-managed~ using ~path.join()~
+- *THEN* sync creates ~.agents/plugins/openspec/plugin.json~, ~mcp_config.json~, and ~.openspec-managed~ using ~path.join()~, without writing ~hooks.json~ (~openspec worktree guard-hook~) or ~rules/AGENTS.md~ worktree policy files
 - *AND* disabling ~antigravity~ removes only the managed plugin files while keeping ~.codex/config.toml~ active and leaving any user-owned ~.agents/plugins/openspec/~ lacking ~.openspec-managed~ untouched
 
 *** Scenario: Removal and dry-run planning respect project boundaries on all platforms
 - *WHEN* ~adapters.mcp.enabled: false~ or ~openspec update --dry-run~ runs on POSIX or Windows paths
-- *THEN* removal strips only the Codex managed block (deleting ~.codex/config.toml~ only if empty) and removes all managed Antigravity plugin files (including ~hooks.json~ and ~rules/AGENTS.md~) and empty ~rules/~ / ~openspec/~ / ~plugins/~ directories without touching global config files
+- *THEN* removal strips only the Codex managed block (deleting ~.codex/config.toml~ only if empty) and removes all managed Antigravity plugin files and empty ~openspec/~ / ~plugins/~ directories without touching global config files
 - *AND* ~--dry-run~ reports exact planned paths through ~context.view~ and ~context.ops~ without writing to disk
-
-** Requirement: Share agent observation through MCP instructions and the workspace gate
-系统 SHALL 在 MCP =initialize= 响应中返回 =instructions=，要求宿主在改动文件前先检查同目录的其他可见助手并在发现时先报告；=openspec_workspace= 的响应 SHALL 把同工作树 peer 摘要在文本与结构化字段中一并返回，使任何 MCP 宿主在首个 OpenSpec 工具调用时看到占用情况。
-
-*** Scenario: Initialize advertises the shared-directory rule
-- *WHEN* MCP 客户端完成 =initialize=
-- *THEN* 响应包含非空 =instructions=，其中说明开工前检查同伴、发现时先报告、以及可见性不构成写作证明
-- *AND* 既有 =protocolVersion=、=capabilities=、=serverInfo= 字段保持不变
-
-*** Scenario: Workspace gate leads with peers when the directory is shared
-- *WHEN* 调用 =openspec_workspace= 且同工作树存在其他可见助手
-- *THEN* 返回文本第一句说明同工作树有 N 个其他可见助手及其来源
-- *AND* 结构化结果包含 peer 计数与条目，且不把观测结论写成可以安全写入
-
-*** Scenario: Workspace gate stays unchanged without peers
-- *WHEN* 观测为 =observed= 且没有同工作树的其他助手
-- *THEN* =openspec_workspace= 的文本与字段除既有 agent 观测摘要外不变
-- *AND* 不产生额外警告
-
-*** Scenario: Unavailable observation is surfaced, not hidden
-- *WHEN* 观测返回 =unknown= 或 =partial=
-- *THEN* =openspec_workspace= 的输出说明观测不可用或部分可用，并声明这不是没有其他同伴的证明

@@ -23,6 +23,7 @@ import {
   type PlanningHomeSummary,
 } from '../change-status-policy.js';
 import { readProjectConfig, validateConfigRules, type ProjectConfig } from '../project-config.js';
+import { resolveSchemaArtifactFormat } from '../../utils/change-utils.js';
 import type { ReferenceIndexEntry } from '../references.js';
 import type { PlanningHome } from '../planning-home.js';
 import type { ChangeMetadata } from '../change-metadata/index.js';
@@ -113,6 +114,12 @@ export interface ArtifactInstructions {
   references?: ReferenceIndexEntry[];
   /** Template content (structure to follow - this IS the output format) */
   template: string;
+  /**
+   * Concise Org-mode syntax card. Present only when the active schema's
+   * resolved artifact format is `org` and this artifact writes an `.org`
+   * file; Markdown schemas and coding phases never receive it.
+   */
+  syntaxHint?: string;
   /** Dependencies with completion status and paths */
   dependencies: DependencyInfo[];
   /** Artifacts that become available after completing this one */
@@ -327,12 +334,32 @@ export function loadChangeContext(
 }
 
 /**
+ * Concise Org-mode syntax card injected while drafting Org artifacts.
+ *
+ * Kept short on purpose: the deterministic parts of Org authoring are enforced
+ * by `openspec validate` and the Org task model, so the card only states the
+ * rules a model must know up front to produce a valid first draft. Every
+ * inline span is closed with the marker that opened it, and no comparison
+ * expression sits inside a span (Org would close it at the first match).
+ */
+export const ORG_SYNTAX_HINT = [
+  'Org syntax card (this artifact is an .org file):',
+  '- Headings use asterisks: * Section, ** Subsection - never Markdown # headings.',
+  '- Inline code in proposal.org / design.org / tasks.org uses ~code~; main specs use =code=.',
+  '- Close each inline span with the same marker that opened it; backticks render literally.',
+  '- Source blocks: #+BEGIN_SRC <lang> ... #+END_SRC.',
+  '- No comparison expressions inside an inline span - write that as prose.',
+  '- Write home directories as $HOME/... .',
+].join('\n');
+
+/**
  * Generates enriched instructions for creating an artifact.
  *
  * Instruction injection order:
  * 1. <context> - Project context from config (if present)
  * 2. <rules> - Artifact-specific rules from config (if present)
- * 3. <template> - Schema's template content
+ * 3. <syntax_hint> - Org-mode card, only for Org schema .org artifacts
+ * 4. <template> - Schema's template content
  *
  * @param context - Change context
  * @param artifactId - Artifact ID to generate instructions for
@@ -361,6 +388,7 @@ export function generateInstructions(
   const templateContent = loadTemplate(context.schemaName, artifact.template, context.projectRoot);
   const dependencies = getDependencyInfo(artifact, context.graph, context.completed, context.skippedArtifacts);
   const unlocks = getUnlockedArtifacts(context.graph, artifactId);
+  const syntaxHint = resolveSyntaxHint(context, artifact);
 
   // Use projectRoot from context if not explicitly provided
   const effectiveProjectRoot = projectRoot ?? context.projectRoot;
@@ -422,7 +450,33 @@ export function generateInstructions(
     template: templateContent,
     dependencies,
     unlocks,
+    ...(syntaxHint ? { syntaxHint } : {}),
   };
+}
+
+/**
+ * Decides whether this artifact's instructions need the Org syntax card.
+ *
+ * Both conditions must hold: the schema resolves to the Org artifact format,
+ * and this specific artifact writes an `.org` file. Artifacts skipped through
+ * `skip_specs` are never drafted, so they carry no card. A schema whose
+ * declarations mix formats is rejected elsewhere; here it resolves to "no
+ * card" rather than interrupting instruction rendering.
+ */
+function resolveSyntaxHint(context: ChangeContext, artifact: Artifact): string | undefined {
+  if (!artifact.generates.toLowerCase().endsWith('.org')) {
+    return undefined;
+  }
+  if (context.skippedArtifacts?.has(artifact.id)) {
+    return undefined;
+  }
+  try {
+    return resolveSchemaArtifactFormat(context.schemaName, context.projectRoot) === 'org'
+      ? ORG_SYNTAX_HINT
+      : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**

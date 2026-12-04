@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
-import { generateApplyInstructions } from '../../src/commands/workflow/instructions.js';
+import { generateApplyInstructions, printApplyInstructionsText } from '../../src/commands/workflow/instructions.js';
 import { computeCriteriaSha256 } from '../../src/core/org-task-evidence.js';
 import { getTaskProgressForChange } from '../../src/utils/task-progress.js';
 import { runCLI } from '../helpers/run-cli.js';
@@ -422,5 +422,131 @@ ${tracked ? '  tracks: checklist.md\n' : ''}`
 
     expect(instructions.progress).toEqual({ total: 2, complete: 1, remaining: 1 });
     expect(instructions.state).toBe('ready');
+  });
+});
+
+describe('apply role contracts', () => {
+  let tempDir: string;
+  let changeDir: string;
+  const tasksSource = [
+    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TODO: TODO DOING | DONE CANCELLED',
+    '',
+    '* TODO Alpha',
+    ':PROPERTIES:',
+    ':ID: alpha',
+    ':END:',
+    'Do alpha.',
+    '',
+    '** Acceptance Criteria',
+    'Alpha passes.',
+    '',
+  ].join('\n');
+
+  beforeEach(() => {
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-apply-role-'));
+    changeDir = path.join(tempDir, 'openspec', 'changes', 'role-change');
+    fs.mkdirSync(path.join(changeDir, 'specs', 'demo'), { recursive: true });
+    fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    fs.writeFileSync(path.join(changeDir, 'proposal.org'), '* Why\nOrg proposal.\n');
+    fs.writeFileSync(path.join(changeDir, 'specs', 'demo', 'spec.org'), '* ADDED Requirements\n');
+    fs.writeFileSync(path.join(changeDir, 'design.org'), '* Context\nOrg design.\n');
+    fs.writeFileSync(path.join(changeDir, 'tasks.org'), tasksSource);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  });
+
+  const renderText = (instructions: Awaited<ReturnType<typeof generateApplyInstructions>>) => {
+    const lines: string[] = [];
+    vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => {
+      lines.push(args.join(' '));
+    });
+    printApplyInstructionsText(instructions);
+    vi.restoreAllMocks();
+    return lines.join('\n');
+  };
+
+  it.each(['solo', 'planner', 'executor', 'verifier'] as const)(
+    'emits a 5-to-10-line contract card for the %s role',
+    async (role) => {
+      const instructions = await generateApplyInstructions(tempDir, 'role-change', undefined, { role });
+
+      expect(instructions.role).toBe(role);
+      const lines = (instructions.roleContract ?? '').split('\n').filter(Boolean);
+      expect(lines.length).toBeGreaterThanOrEqual(5);
+      expect(lines.length).toBeLessThanOrEqual(10);
+      expect(renderText(instructions)).toContain(`### Role Contract (${role})`);
+    }
+  );
+
+  it('defaults to solo when no role is given', async () => {
+    const instructions = await generateApplyInstructions(tempDir, 'role-change');
+
+    expect(instructions.role).toBe('solo');
+    expect(instructions.roleContract).toContain('openspec task done');
+  });
+
+  it('scopes the executor card to implementation plus a three-part report', async () => {
+    const instructions = await generateApplyInstructions(tempDir, 'role-change', undefined, {
+      role: 'executor',
+    });
+    const contract = instructions.roleContract ?? '';
+
+    expect(contract).toContain('tasks.org');
+    expect(contract).toContain('openspec task done');
+    expect(contract).toContain('abort');
+    expect(contract).toContain('reopen');
+    expect(contract).toContain('evidence');
+    expect(contract).toContain('three parts');
+  });
+
+  it('scopes the verifier card to read-only verification', async () => {
+    const instructions = await generateApplyInstructions(tempDir, 'role-change', undefined, {
+      role: 'verifier',
+    });
+    const contract = instructions.roleContract ?? '';
+
+    expect(contract).toContain('Read only');
+    expect(contract).toContain('Acceptance Criteria');
+    expect(contract).toContain('Do not modify business source');
+    expect(contract).toContain('Do not change task state');
+  });
+
+  it('scopes the planner card to the task graph and evidence-before-done', async () => {
+    const instructions = await generateApplyInstructions(tempDir, 'role-change', undefined, {
+      role: 'planner',
+    });
+    const contract = instructions.roleContract ?? '';
+
+    expect(contract).toContain(':FILES:');
+    expect(contract).toContain(':RESOURCES:');
+    expect(contract).toContain('openspec task evidence');
+    expect(contract).toContain('openspec task reopen');
+  });
+
+  it('rejects an unknown role and lists the valid choices', async () => {
+    await expect(
+      generateApplyInstructions(tempDir, 'role-change', undefined, { role: 'auditor' })
+    ).rejects.toThrow(/solo, planner, executor, verifier/);
+    // Rejected before any output is built for the change.
+    expect(fs.readFileSync(path.join(changeDir, 'tasks.org'), 'utf-8')).toBe(tasksSource);
+  });
+
+  it('never attaches an Org syntax card to apply, even for an Org schema', async () => {
+    const instructions = await generateApplyInstructions(tempDir, 'role-change', undefined, {
+      role: 'executor',
+    });
+
+    expect(instructions).not.toHaveProperty('syntaxHint');
+    const text = renderText(instructions);
+    expect(text).not.toContain('<syntax_hint>');
+    // The contract is the last section, after the instruction it scopes.
+    expect(text.indexOf('### Role Contract (executor)')).toBeGreaterThan(
+      text.indexOf('### Instruction')
+    );
+    expect(text.trimEnd().split(/\r?\n/).at(-1)).toContain('three parts');
   });
 });

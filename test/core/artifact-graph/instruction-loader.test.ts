@@ -599,6 +599,104 @@ rules:
       });
     });
 
+    describe('Org syntax hint', () => {
+      const ORG_ARTIFACTS = ['proposal', 'specs', 'design', 'tasks'];
+
+      /**
+       * Writes a project-local schema that forks the Org artifact layout, so the
+       * card is proven to follow the *resolved format*, not a schema-name list.
+       */
+      function writeForkedOrgSchema(projectRoot: string, name: string): void {
+        const schemaDir = path.join(projectRoot, 'openspec', 'schemas', name);
+        const templatesDir = path.join(schemaDir, 'templates');
+        fs.mkdirSync(templatesDir, { recursive: true });
+        fs.writeFileSync(
+          path.join(schemaDir, 'schema.yaml'),
+          [
+            `name: ${name}`,
+            'version: 1',
+            'description: Derived Org schema',
+            'artifacts:',
+            '  - id: proposal',
+            '    generates: proposal.org',
+            '    description: Proposal',
+            '    template: proposal.org',
+            '    requires: []',
+            '  - id: specs',
+            '    generates: "specs/**/spec.org"',
+            '    description: Spec deltas',
+            '    template: spec.org',
+            '    requires: [proposal]',
+            '  - id: tasks',
+            '    generates: tasks.org',
+            '    description: Tasks',
+            '    template: tasks.org',
+            '    requires: [specs]',
+            'apply:',
+            '  requires: [tasks]',
+            '  tracks: tasks.org',
+            '',
+          ].join('\n')
+        );
+        fs.writeFileSync(path.join(templatesDir, 'proposal.org'), '#+TITLE: Proposal\n\n* Why\n');
+        fs.writeFileSync(path.join(templatesDir, 'spec.org'), '#+TITLE: Spec Delta\n\n* ADDED Requirements\n');
+        fs.writeFileSync(path.join(templatesDir, 'tasks.org'), '#+TITLE: Tasks\n\n* TODO Work\n');
+      }
+
+      it.each(ORG_ARTIFACTS)(
+        'should include a concise Org syntax card for %s in spec-driven-org',
+        (artifactId) => {
+          const context = loadChangeContext(tempDir, 'my-change', 'spec-driven-org');
+          const instructions = generateInstructions(context, artifactId, tempDir);
+
+          expect(instructions.syntaxHint).toBeDefined();
+          const hint = instructions.syntaxHint ?? '';
+          // The card rides in the prompt, so it must stay a card, not a chapter.
+          expect(hint.trimEnd().split('\n').length).toBeLessThanOrEqual(10);
+          expect(hint).toContain('* Section');
+          expect(hint).toContain('~code~');
+          expect(hint).toContain('=code=');
+          expect(hint).toContain('#+BEGIN_SRC <lang>');
+          expect(hint).toContain('$HOME/...');
+          expect(hint).not.toContain('`');
+          expect(hint).toContain('Markdown');
+        }
+      );
+
+      it('should include the card for a schema derived from spec-driven-org', () => {
+        writeForkedOrgSchema(tempDir, 'custom-org');
+        const context = loadChangeContext(tempDir, 'my-change', 'custom-org');
+
+        for (const artifactId of ['proposal', 'specs', 'tasks']) {
+          expect(generateInstructions(context, artifactId, tempDir).syntaxHint).toBeDefined();
+        }
+      });
+
+      it('should omit the card for Markdown schema artifacts', () => {
+        const context = loadChangeContext(tempDir, 'my-change', 'spec-driven');
+
+        for (const artifactId of ORG_ARTIFACTS) {
+          expect(generateInstructions(context, artifactId, tempDir).syntaxHint).toBeUndefined();
+        }
+      });
+
+      it('should omit the card for artifacts skipped via skip_specs', () => {
+        const changeDir = path.join(tempDir, 'openspec', 'changes', 'my-change');
+        fs.mkdirSync(changeDir, { recursive: true });
+        fs.writeFileSync(
+          path.join(changeDir, '.openspec.yaml'),
+          'schema: spec-driven-org\nskip_specs: true\n'
+        );
+
+        const context = loadChangeContext(tempDir, 'my-change');
+
+        expect(generateInstructions(context, 'specs').skipped).toBe(true);
+        expect(generateInstructions(context, 'specs').syntaxHint).toBeUndefined();
+        // Non-skipped Org artifacts still get it in the same change.
+        expect(generateInstructions(context, 'proposal').syntaxHint).toBeDefined();
+      });
+    });
+
     describe('validation and warnings', () => {
       let consoleWarnSpy: ReturnType<typeof vi.spyOn>;
 
