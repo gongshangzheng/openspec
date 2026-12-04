@@ -801,6 +801,93 @@ it('reads direct body with lists, Org markup, and src/example blocks without pul
   );
 });
 
+it('parses optional dispatch declarations on leaf tasks and omits them when undeclared', () => {
+  const source = [
+    MODEL_HEADER,
+    '* TODO Dispatch leaf',
+    ':PROPERTIES:',
+    ':ID: leaf',
+    ':FILES:  src/a.ts , src/{b,c}.ts, !src/generated/** ',
+    ':RESOURCES: test-db, port:3000',
+    ':DRIVER: orca',
+    ':END:',
+    '* TODO Plain leaf',
+    ':PROPERTIES:',
+    ':ID: plain',
+    ':END:',
+  ].join('\n');
+
+  const [declared, plain] = readOrgTasks(source, 'tasks.org');
+  expect(declared.files).toEqual(['src/a.ts', 'src/{b,c}.ts', '!src/generated/**']);
+  expect(declared.resources).toEqual(['test-db', 'port:3000']);
+  expect(declared.driver).toBe('orca');
+  expect(plain).not.toHaveProperty('files');
+  expect(plain).not.toHaveProperty('resources');
+  expect(plain).not.toHaveProperty('driver');
+});
+
+it('rejects empty dispatch entries, exclusion-only FILES, empty DRIVER, and parent declarations', () => {
+  const invalidValues = [
+    {
+      key: 'FILES',
+      value: 'src/a.ts,,src/b.ts',
+      message: 'invalid :FILES: value in task leaf: entry 2 is empty; comma-separated entries must not be empty',
+    },
+    {
+      key: 'FILES',
+      value: 'src/a.ts,   ',
+      message: 'invalid :FILES: value in task leaf: entry 2 is empty; comma-separated entries must not be empty',
+    },
+    {
+      key: 'RESOURCES',
+      value: 'test-db,  ,port:3000',
+      message: 'invalid :RESOURCES: value in task leaf: entry 2 is empty; comma-separated entries must not be empty',
+    },
+    {
+      key: 'RESOURCES',
+      value: '   ',
+      message: 'invalid :RESOURCES: value in task leaf: entry 1 is empty; comma-separated entries must not be empty',
+    },
+    {
+      key: 'FILES',
+      value: '!src/generated/**',
+      message: 'invalid :FILES: value in task leaf: at least one non-excluded entry is required when using ! exclusions',
+    },
+    {
+      key: 'DRIVER',
+      value: '   ',
+      message: 'invalid :DRIVER: value in task leaf: must not be empty',
+    },
+  ];
+
+  for (const { key, value, message } of invalidValues) {
+    const source = [
+      MODEL_HEADER,
+      '* TODO Dispatch leaf',
+      ':PROPERTIES:',
+      ':ID: leaf',
+      `:${key}: ${value}`,
+      ':END:',
+    ].join('\n');
+    expect(() => readOrgTasks(source, 'tasks.org')).toThrow(`tasks.org:5: ${message}`);
+  }
+
+  for (const [key, value] of [
+    ['FILES', 'src/a.ts'],
+    ['RESOURCES', 'test-db'],
+    ['DRIVER', 'orca'],
+  ] as const) {
+    const source = [
+      MODEL_HEADER,
+      '* TODO Parent', ':PROPERTIES:', ':ID: parent', `:${key}: ${value}`, ':END:',
+      '** TODO Child', ':PROPERTIES:', ':ID: child', ':END:',
+    ].join('\n');
+    expect(() => readOrgTasks(source, 'tasks.org')).toThrow(
+      `tasks.org:5: :${key}: is only allowed on leaf tasks; task parent at '1' has child tasks`
+    );
+  }
+});
+
 it('rejects legacy Description headings and Chinese section aliases with unified diagnostics', () => {
   for (const [heading, expectedHint] of [
     ['Description', 'use direct body prose after the task properties instead'],
