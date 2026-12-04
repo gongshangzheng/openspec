@@ -3,13 +3,21 @@
 #+OPENSPEC_TASK_MODEL: leaf-v1
 #+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED
 
-* TODO 解析并校验派发声明
+* DONE 解析并校验派发声明
 :PROPERTIES:
 :ID: b18b7fb0-4c26-4c09-86c3-73985c05a7f3
 :END:
 在 Org 任务解析中读取属性抽屉的 :FILES:、:RESOURCES:、:DRIVER: 三个键：逗号分隔、两端空白忽略、空值报错；:FILES: 允许 ! 开头的排除项但不得只有排除项；父任务声明这三个键报错并给行号。落点 src/core/parsers/org-tasks.ts 与相关类型。
 ** Acceptance Criteria
 解析结果携带三个可选字段；四类非法输入各自报错含文件与行号；父任务声明被拒绝；现有解析测试不退化。
+** Evidence
+*** [PASS] 2026-12-04T09:13:00.590Z Planner 验收（独立重跑）：node build.js 通过；test/core/parsers/org-tasks.test.ts + test/...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 6bc8002dfe13bdfb162f4ee52f5ecb0230798baf8a9105c49cb1b96300fcbdd7
+:RECORDED_AT: 2026-12-04T09:13:00.590Z
+:END:
+Planner 验收（独立重跑）：node build.js 通过；test/core/parsers/org-tasks.test.ts + test/core/org-task-editor.test.ts → 2 files / 90 tests passed；全量 vitest 7012 passed / 23 skipped（另一轮出现过 2 条 artifact-workflow 与 org-schema-resolution 超时，单跑与重跑均通过，属长 CLI 测试在并行负载下的已知抖动）。实现落点 src/core/parsers/org-tasks.ts：属性抽屉读 :FILES:/:RESOURCES:/:DRIVER:，逗号分隔（花括号内的逗号不拆，src/{a,b}.ts 保持一个条目）、两端空白忽略、空项报错、:FILES: 只有排除项报错、:DRIVER: 空值报错、父任务声明报错并带行号；解析结果以可选 files/resources/driver 暴露。
 * TODO 读取面暴露派发声明
 :PROPERTIES:
 :ID: 57e63465-2cac-483b-9ee3-8b0d56515d08
@@ -26,10 +34,33 @@
 创建与编辑任务时支持写入这三个键（命令行选项 + 属性抽屉），未涉及它们时原样保留；语法非法时创建或编辑失败且不落盘；预览哈希包含这些键。
 ** Acceptance Criteria
 编辑标题后声明不变；新建带声明的任务成功；非法值失败且文件未改；模板不预置这三个键。
-* TODO 补约定文档与示例
+* DONE 补约定文档与示例
 :PROPERTIES:
 :ID: 61b3d0b9-580e-4040-a11d-0e07d98adab9
 :END:
 在 schema 的 tasks 模板说明与 openspec-conventions 相关文档中写明三个键的作用、语法与"只有叶子可声明"，并给一个完整示例；不预置到模板。
 ** Acceptance Criteria
 文档含示例与三条语法规则；模板未被预置这些键；validate 通过。
+** Evidence
+*** [PASS] 2026-12-04T09:13:06.399Z Planner 验收（独立重跑）：schemas/spec-driven-org/schema.yaml 的 tasks 指令补充三条执行约束及其语义（p...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: f17affd03c292cf0acc339b40e978203bdeaef52467ffefc90a4a8536262df90
+:RECORDED_AT: 2026-12-04T09:13:06.399Z
+:END:
+Planner 验收（独立重跑）：schemas/spec-driven-org/schema.yaml 的 tasks 指令补充三条执行约束及其语义（picomatch、! 排除、仅叶子可声明、不影响状态/依赖/验收）；templates/tasks.org 加了一行示例说明但不预置这些键；docs/agent-contract.md 新增 4.14 说明 --json 输出会带 files/resources/driver 且未声明时省略。node dist/cli/index.js validate --all → 63 passed / 0 failed。schema 新增段落已由 Planner 改为英文，与文件其余指令一致。
+* TODO 补齐路径与重复声明的校验
+:PROPERTIES:
+:ID: 4c775be5-cf3a-4a3a-b9b3-278b8ed202c2
+:END:
+在解析层补三条规则：:FILES: 的每项必须相对 change 的 OpenSpec 根，拒绝绝对路径与以 ~ 开头的路径；同一抽屉里同一个键出现两次时报错并同时指出两处行号（当前是最后一个赢且静默）；:RESOURCES: 里的 ! 前缀按字面资源名处理，不解释为排除。
+** Acceptance Criteria
+绝对路径与 ~ 路径各自报错含行号；重复键报错含两处行号；!test-db 被当作普通资源名；原有 90 条解析用例不退化。
+* TODO validate 对未知驱动名给警告
+:PROPERTIES:
+:ID: d52661c6-8d30-4f19-8063-47a28d3a15fb
+:DEPENDS_ON: b18b7fb0-4c26-4c09-86c3-73985c05a7f3
+:END:
+validate 遇到不在已知集合里的 :DRIVER: 值时输出 warning，说明驱动名由编排器定义、OpenSpec 不作为注册表；该 change 仍判定为有效，不因未知驱动失败。
+** Acceptance Criteria
+未知驱动名产生一条 warning 且 validate 退出码为成功；合法驱动名不产生 warning；warning 文本包含任务位置与驱动名。

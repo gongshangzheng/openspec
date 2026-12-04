@@ -36,6 +36,18 @@
 - *THEN* CLI 报错，指出该行与"只有叶子任务可声明"
 - *AND* 不返回部分结果
 
+*** Scenario: 绝对路径被拒绝
+- *GIVEN* ~:FILES: /Users/someone/repo/src/a.ts~ 或 ~:FILES: ~/src/a.ts~
+- *WHEN* 用户读取任务
+- *THEN* CLI 报错说明写入范围必须相对 change 的 OpenSpec 根
+- *AND* 错误包含行号
+
+*** Scenario: 同一键重复声明
+- *GIVEN* 抽屉里出现两个 ~:FILES:~
+- *WHEN* 用户读取任务
+- *THEN* CLI 报错并同时指出两处行号
+- *AND* 不静默采用最后一个
+
 *** Scenario: 只有排除项
 - *GIVEN* ~:FILES: !src/generated/**~
 - *WHEN* 用户读取任务

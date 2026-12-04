@@ -21,6 +21,18 @@
 - *THEN* 新任务的抽屉里出现这两个键
 - *AND* 语法非法时创建失败且不落盘
 
+*** Scenario: 用空串清除声明
+- *GIVEN* 一个任务声明了 ~:RESOURCES: test-db~
+- *WHEN* 用户运行编辑并传 ~--resources ""~
+- *THEN* 该键被移除
+- *AND* 未传的其它键保持不变
+
+*** Scenario: 拆分不继承声明
+- *GIVEN* 一个声明了 ~:FILES:~ 的叶子被拆成两个子任务
+- *WHEN* 执行 ~task split~
+- *THEN* 两个子任务都没有继承这些键
+- *AND* 输出提示原声明不再生效、请重新声明
+
 *** Scenario: 模板不预置声明
 - *WHEN* 新建一个 change 的任务清单
 - *THEN* 模板中不出现这三个键

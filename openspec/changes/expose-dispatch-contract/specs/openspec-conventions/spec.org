@@ -15,6 +15,18 @@
 - *THEN* 归档后的任务清单仍包含这些键与取值
 - *AND* 不需要额外迁移步骤
 
+*** Scenario: 未知驱动名只给警告
+- *GIVEN* 一个任务声明 ~:DRIVER: ocra~
+- *WHEN* 用户运行 ~validate~
+- *THEN* 输出一条 warning，说明驱动名由编排器定义
+- *AND* 该 change 仍判定为有效
+
+*** Scenario: 资源名不支持排除语法
+- *GIVEN* ~:RESOURCES: !test-db~
+- *WHEN* 用户读取任务
+- *THEN* 该值按字面资源名处理
+- *AND* 不解释为排除
+
 *** Scenario: 声明不参与状态判定
 - *GIVEN* 两个任务都声明了同一个 ~:RESOURCES:~
 - *WHEN* 用户查询就绪任务
