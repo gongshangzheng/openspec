@@ -1,10 +1,18 @@
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { cliProjectRoot, ensureCliBuilt } from '../helpers/run-cli.js';
+import { cliProjectRoot, ensureCliBuilt, runCLI } from '../helpers/run-cli.js';
 
 // Every CLI call pays for the modules it loads before the command runs, and
 // callers such as editors and agents run the CLI many times. A command loads
@@ -246,4 +254,195 @@ describe('CLI startup loads only what the command needs', () => {
     expect(implementationsLoaded(own)).toEqual([command]);
     expect([...packages]).not.toContain('ora');
   });
+});
+
+// Telemetry must never buy itself a place on the CLI's exit path.
+//
+// Two things follow. Telemetry is opt-in, so a run with no explicit opt-in may
+// not attempt a request at all; and postAction releases the flush instead of
+// awaiting it, so no request's timeout can be added to a command's exit.
+//
+// The empty-fetch-log assertions are only worth anything next to a positive
+// control proving the recorder actually sees requests, hence the opted-in case
+// below. The "endpoint never answers" case is deliberately not asserted on
+// timing: any stub that keeps the event loop alive keeps it alive whether or
+// not the hook awaits it, so such a test would pass on both designs.
+const NETWORK_PROBE_HOOK = `// Preloaded with --import by startup-modules.test.ts.
+import { appendFileSync, writeFileSync } from 'node:fs';
+const log = process.env.OPENSPEC_TEST_FETCH_LOG;
+writeFileSync(log, '');
+globalThis.fetch = (input) => {
+  appendFileSync(log, String(input) + '\\n');
+  return Promise.resolve(new Response(null, { status: 204 }));
+};
+`;
+
+const TELEMETRY_ENDPOINT = 'https://edge.openspec.dev/batch/';
+// A global config that has already consented: the notice has been shown, so an
+// opted-in run reaches the point where it actually sends the event.
+const SEEDED_TELEMETRY_CONFIG = `${JSON.stringify(
+  {
+    telemetry: {
+      enabled: true,
+      noticeSeen: true,
+      anonymousId: '0e249867-af5d-445b-92c7-722fbec024f1',
+    },
+  },
+  null,
+  2
+)}\n`;
+
+interface NetworkProbe {
+  status: number | null;
+  signal: NodeJS.Signals | null;
+  elapsedMs: number;
+  fetchUrls: string[];
+  stderr: string;
+}
+
+/**
+ * Run the built CLI with a home of its own and a fetch that never leaves the
+ * process. Anything the CLI tries to send is recorded and answered locally, so
+ * the assertions can distinguish "did not request" from "requested".
+ */
+function probeNetwork(
+  args: string[],
+  cwd: string,
+  options: { env?: Record<string, string | undefined>; seedTelemetryConfig?: string } = {}
+): NetworkProbe {
+  const home = mkdtempSync(path.join(os.tmpdir(), 'openspec-network-probe-'));
+  workDirs.push(home);
+  const fetchLog = path.join(home, 'fetch.log');
+  const hookFile = path.join(home, 'record-fetch.mjs');
+  writeFileSync(hookFile, NETWORK_PROBE_HOOK);
+
+  const configHome = path.join(home, 'config');
+  if (options.seedTelemetryConfig) {
+    mkdirSync(path.join(configHome, 'openspec'), { recursive: true });
+    writeFileSync(path.join(configHome, 'openspec', 'config.json'), options.seedTelemetryConfig);
+  }
+
+  // An isolated home and config directory: a developer machine with telemetry
+  // opted in (or a legacy config to migrate) must not decide the outcome.
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    HOME: home,
+    USERPROFILE: home,
+    XDG_CONFIG_HOME: configHome,
+    XDG_DATA_HOME: path.join(home, 'data'),
+    APPDATA: path.join(home, 'appdata'),
+    OPEN_SPEC_INTERACTIVE: '0',
+    OPENSPEC_TEST_FETCH_LOG: fetchLog,
+  };
+  // Deleted, not blanked: a blank value is an explicit off-value, which would
+  // make the "default" run pass for the wrong reason.
+  delete env.OPENSPEC_TELEMETRY;
+  delete env.DO_NOT_TRACK;
+  delete env.CI;
+  for (const [key, value] of Object.entries(options.env ?? {})) {
+    if (value === undefined) {
+      delete env[key];
+    } else {
+      env[key] = value;
+    }
+  }
+
+  const startedAt = performance.now();
+  const result = spawnSync(
+    process.execPath,
+    ['--import', pathToFileURL(hookFile).href, binPath, ...args],
+    { cwd, env, encoding: 'utf-8', timeout: 30_000, windowsHide: true }
+  );
+  const elapsedMs = performance.now() - startedAt;
+  expect(result.error).toBeUndefined();
+
+  return {
+    status: result.status,
+    signal: result.signal,
+    elapsedMs,
+    fetchUrls: existsSync(fetchLog)
+      ? readFileSync(fetchLog, 'utf-8').split('\n').filter(Boolean)
+      : [],
+    stderr: result.stderr,
+  };
+}
+
+describe('telemetry never makes a CLI exit wait', () => {
+  let fixtureRoot: string;
+
+  const tasksOrg = [
+    '#+TITLE: Tasks',
+    '#+STARTUP: num',
+    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TODO: TODO DOING | DONE CANCELLED ABORTED',
+    '',
+    '* DOING Parent',
+    ':PROPERTIES:',
+    ':ID: parent',
+    ':END:',
+    'Deliver the probe.',
+    '** TODO Runnable leaf',
+    ':PROPERTIES:',
+    ':ID: leaf',
+    ':END:',
+    'Do the thing.',
+    '*** Acceptance Criteria',
+    '1. The thing is done.',
+    '',
+  ].join('\n');
+
+  beforeAll(async () => {
+    await ensureCliBuilt();
+    fixtureRoot = mkdtempSync(path.join(os.tmpdir(), 'openspec-exit-fixture-'));
+    workDirs.push(fixtureRoot);
+
+    const init = await runCLI(['init', '--tools', 'none'], { cwd: fixtureRoot });
+    expect(init.exitCode, init.stderr).toBe(0);
+    const created = await runCLI(
+      ['new', 'change', 'probe', '--schema', 'spec-driven-org', '--json'],
+      { cwd: fixtureRoot }
+    );
+    expect(created.exitCode, created.stderr).toBe(0);
+    writeFileSync(
+      path.join(fixtureRoot, 'openspec', 'changes', 'probe', 'tasks.org'),
+      tasksOrg
+    );
+  }, 60_000);
+
+  it.each<[string, string[]]>([
+    ['list --json', ['list', '--json']],
+    ['task next --runnable --json', ['task', 'next', '--runnable', '--change', 'probe', '--json']],
+  ])(
+    '`openspec %s` makes no request without opt-in and exits as fast as the opted-out baseline',
+    async (_label, args) => {
+      // The baseline first: it absorbs the cold-start cost, so the default run
+      // is never the slow one for a reason that is not the one under test.
+      const optedOut = probeNetwork(args, fixtureRoot, { env: { OPENSPEC_TELEMETRY: '0' } });
+      const byDefault = probeNetwork(args, fixtureRoot);
+
+      for (const probe of [optedOut, byDefault]) {
+        expect(probe.status, probe.stderr).toBe(0);
+        expect(probe.signal).toBeNull();
+        // Neither state may reach the network: one opted out explicitly, the
+        // other never opted in at all.
+        expect(probe.fetchUrls).toEqual([]);
+      }
+
+      // The 1000ms telemetry timeout used to be able to land here. Staying
+      // within noise of the explicit opt-out is the user-visible promise.
+      expect(byDefault.elapsedMs).toBeLessThan(optedOut.elapsedMs + 500);
+    },
+    60_000
+  );
+
+  it('records an opted-in request, so the empty logs above mean something', async () => {
+    const probe = probeNetwork(['list', '--json'], fixtureRoot, {
+      env: { OPENSPEC_TELEMETRY: '1' },
+      seedTelemetryConfig: SEEDED_TELEMETRY_CONFIG,
+    });
+
+    expect(probe.status, probe.stderr).toBe(0);
+    // Exactly one command_executed event, to the endpoint and nowhere else.
+    expect(probe.fetchUrls).toEqual([TELEMETRY_ENDPOINT]);
+  }, 60_000);
 });
