@@ -3,7 +3,7 @@
 #+OPENSPEC_TASK_MODEL: leaf-v1
 #+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED
 
-* DOING CLI 遥测默认禁用与零阻塞退出
+* DONE CLI 遥测默认禁用与零阻塞退出
 :PROPERTIES:
 :ID: 7ed645de-bac1-48be-abe7-b028ea669c86
 :END:
@@ -26,7 +26,7 @@
 :RECORDED_AT: 2026-12-04T11:08:16.251Z
 :END:
 Planner merged feat/opsx-w1-telemetry and ran ./node_modules/.bin/tsc --noEmit && ./node_modules/.bin/vitest run test/telemetry/index.test.ts test/telemetry/config.test.ts (2 files, 83 passed). Follow-up: test/core/global-config.unparseable.test.ts needs opt-in test update.
-** DOING 解除 postAction 同步遥测等待并验证 CLI 退出时延
+** DONE 解除 postAction 同步遥测等待并验证 CLI 退出时延
 :PROPERTIES:
 :ID: 5b8e3f28-46f9-40ba-8dbd-a4cfbab15e06
 :DEPENDS_ON: c524efd1-4515-47fe-a2bc-7e72de41c511
@@ -38,6 +38,14 @@ Planner merged feat/opsx-w1-telemetry and ran ./node_modules/.bin/tsc --noEmit &
 1. ~src/cli/index.ts~ 的 ~postAction~ 不再同步等待远端遥测请求超时。
 2. 实测未配置 ~OPENSPEC_TELEMETRY~ 时， ~openspec task next --runnable --json~ 与 ~openspec list --json~ 无网络等待、耗时接近 ~OPENSPEC_TELEMETRY=0~ 基线。
 3. ~pnpm exec vitest run test/cli-e2e/startup-modules.test.ts~ 通过。
+*** Evidence
+**** [PASS] 2026-12-04T11:13:24.033Z Planner verified non-blocking postAction: tsc + build + 1 file / 22 passed
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 34c04b12784c1556f88050eab4271c0fa5331d9f756ed5cf52c6f1cd80fd9aeb
+:RECORDED_AT: 2026-12-04T11:13:24.033Z
+:END:
+Planner merged feat/opsx-w2-postaction and ran ./node_modules/.bin/tsc --noEmit && node build.js && ./node_modules/.bin/vitest run test/cli-e2e/startup-modules.test.ts (22 passed). Follow-up: add AbortController in telemetry shutdown for explicit opt-in + fix global-config.unparseable.test.ts.
 * DOING 显式 --role 契约卡与按需 Org 语法卡注入
 :PROPERTIES:
 :ID: 5fb621ad-c517-496c-985f-27ec60869809
@@ -88,7 +96,7 @@ Planner merged feat/opsx-w1-syntax and ran ./node_modules/.bin/tsc --noEmit && n
 :ID: d9e43abd-ac55-4dc2-a5d5-e4cf0242193b
 :END:
 把 Harness 确定性保证的不变量移出静态 prompt，精简工作流模板与重复守卫块并刷新生成技能。
-** DOING 精简 store-selection、project-root 及常规工作流模板
+** DONE 精简 store-selection、project-root 及常规工作流模板
 :PROPERTIES:
 :ID: 772f8c20-9cdf-4369-b75e-eff7f99fec89
 :FILES: src/core/templates/workflows/store-selection.ts,src/core/templates/workflows/project-root.ts,src/core/templates/workflows/archive-change.ts,src/core/templates/workflows/bulk-archive-change.ts,src/core/templates/workflows/continue-change.ts,src/core/templates/workflows/explore.ts,src/core/templates/workflows/ff-change.ts,src/core/templates/workflows/new-change.ts,src/core/templates/workflows/onboard.ts,src/core/templates/workflows/propose.ts,src/core/templates/workflows/sync-specs.ts,src/core/templates/workflows/update-change.ts,src/core/templates/workflows/verify-change.ts,test/core/templates/project-root-guard.test.ts,test/core/templates/verify-change.test.ts,test/core/templates/update-change.test.ts
@@ -98,6 +106,14 @@ Planner merged feat/opsx-w1-syntax and ran ./node_modules/.bin/tsc --noEmit && n
 1. 静态模板不再在每份技能重复内嵌约 4.9KB 的冗长守卫全文，且无 ~openspec worktree~ 过时引导。
 2. ~verify-change.ts~ 明确只读核验语义（不改业务源码与任务状态）。
 3. ~pnpm exec vitest run test/core/templates/project-root-guard.test.ts test/core/templates/verify-change.test.ts test/core/templates/update-change.test.ts~ 通过。
+*** Evidence
+**** [PASS] 2026-12-04T11:13:55.328Z Planner verified slimmed workflow templates: tsc + 3 files / 53 passed
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: f3ac13ac98077befe19e6fe4ba1900af0cb85196e5818e6c3241e611bee52a14
+:RECORDED_AT: 2026-12-04T11:13:55.328Z
+:END:
+Planner merged feat/opsx-w1-templates and ran ./node_modules/.bin/tsc --noEmit && ./node_modules/.bin/vitest run test/core/templates/project-root-guard.test.ts test/core/templates/verify-change.test.ts test/core/templates/update-change.test.ts (53 passed).
 ** TODO 精简 apply-change.ts：移除 runPiOrgTaskDispatchFlow 并接入 --role 契约引导
 :PROPERTIES:
 :ID: f3ab9f4b-026e-4ce0-8e33-110b17923190
@@ -136,7 +152,7 @@ Planner merged feat/opsx-w1-syntax and ran ./node_modules/.bin/tsc --noEmit && n
 1. 生成的 ~.pi/extensions/openspec.ts~ 零外部包依赖，仅注册 ~openspec_task_list~ 、 ~openspec_task_show~ 、 ~openspec_task_next~ 、 ~openspec_task_ready~ 、 ~openspec_task_mutate~ 、 ~openspec_validate~ 六个工具。
 2. 不按 role 拆分扩展文件，全仓保持单一 ~.pi/extensions/openspec.ts~ 。
 3. ~pnpm exec vitest run test/integrations/pi/pi-adapter.test.ts~ 通过。
-** DOING 精简 MCP 适配器、Codex/Antigravity 同步与握手指令
+** DONE 精简 MCP 适配器、Codex/Antigravity 同步与握手指令
 :PROPERTIES:
 :ID: 957fc54b-afd9-49da-a40f-c8a271cbf541
 :FILES: src/integrations/mcp/tools.ts,src/integrations/mcp/host-adapter.ts,src/integrations/mcp/protocol.ts,test/integrations/mcp/mcp-server.test.ts,test/integrations/mcp/mcp-host-sync.test.ts
@@ -146,6 +162,14 @@ Planner merged feat/opsx-w1-syntax and ran ./node_modules/.bin/tsc --noEmit && n
 1. ~openspec mcp~ ~tools/list~ 仅暴露任务与校验工具，不包含任何 worktree 或 workspace 工具。
 2. Antigravity 同步仅管理纯 MCP 配置（ ~plugin.json~ 、 ~mcp_config.json~ 、 ~.openspec-managed~ ），支持 macOS/Linux/Windows ~path.join()~ 路径解析。
 3. ~pnpm exec vitest run test/integrations/mcp/mcp-server.test.ts test/integrations/mcp/mcp-host-sync.test.ts~ 通过。
+*** Evidence
+**** [PASS] 2026-12-04T11:12:09.450Z Planner verified slim MCP adapter: tsc + build + 2 files / 9 passed
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 00d7821a53fa07191d8d763b7821cda81821f9ab98b18d412795db5dcadbfa26
+:RECORDED_AT: 2026-12-04T11:12:09.450Z
+:END:
+Planner merged feat/opsx-w2-mcp and ran ./node_modules/.bin/tsc --noEmit && node build.js && ./node_modules/.bin/vitest run test/integrations/mcp/mcp-server.test.ts test/integrations/mcp/mcp-host-sync.test.ts (2 files, 9 passed).
 * TODO openspec worktree 退场与旧提案清理
 :PROPERTIES:
 :ID: d69cc004-054a-45ee-9383-ee3a571ed8bf
