@@ -78,6 +78,15 @@ describe('verify-change templates', () => {
     }
   });
 
+  it('enforces the read-only verifier contract without editing code or task state', () => {
+    for (const [label, body] of bodies) {
+      expect(body, label).toContain('read-only `verifier` contract');
+      expect(body, label).toContain('NEVER edit business source code, modify planning artifacts, or mutate task states');
+      expect(body, label).toContain('**Read-only verifier**: Never edit business source files, modify planning artifacts, or mutate task states');
+      expect(body, label).not.toContain('openspec worktree');
+    }
+  });
+
   it('preserves optional artifacts and the existing archive workflow', () => {
     for (const [label, body] of bodies) {
       expect(body, label).toContain('Verification is advisory');
