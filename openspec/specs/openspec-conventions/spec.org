@@ -294,3 +294,31 @@ Org specifications SHALL use Org headings for requirements and scenarios and ret
 - *WHEN* 打开 =schemas/spec-driven-org/templates= 下的 =proposal.org=、=design.org= 与 =tasks.org=
 - *THEN* 每个模板至少包含一处 =~...~= 示例，且不含反引号
 - *AND* 示例与实际工件写法一致，可直接照抄
+
+** Requirement: 派发声明是任务的一部分
+
+原生 Org 任务的属性抽屉 MAY 声明 ~:FILES:~、~:RESOURCES:~、~:DRIVER:~。这些键与描述、验收判据一样属于任务本身，随任务移动、随 change 归档，不是编排器的私有配置。它们只描述执行约束，MUST NOT 改变任务状态、依赖或验收判定。
+
+*** Scenario: 归档保留声明
+- *GIVEN* 一个 change 的任务声明了写入范围
+- *WHEN* 该 change 被归档
+- *THEN* 归档后的任务清单仍包含这些键与取值
+- *AND* 不需要额外迁移步骤
+
+*** Scenario: 未知驱动名只给警告
+- *GIVEN* 一个任务声明 ~:DRIVER: ocra~
+- *WHEN* 用户运行 ~validate~
+- *THEN* 输出一条 warning，说明驱动名由编排器定义
+- *AND* 该 change 仍判定为有效
+
+*** Scenario: 资源名不支持排除语法
+- *GIVEN* ~:RESOURCES: !test-db~
+- *WHEN* 用户读取任务
+- *THEN* 该值按字面资源名处理
+- *AND* 不解释为排除
+
+*** Scenario: 声明不参与状态判定
+- *GIVEN* 两个任务都声明了同一个 ~:RESOURCES:~
+- *WHEN* 用户查询就绪任务
+- *THEN* 就绪判定只依据状态与依赖
+- *AND* 资源冲突不在 ~validate~ 或就绪查询中报错，由编排器判定
