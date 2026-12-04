@@ -3,7 +3,13 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
 
-import { isTelemetryEnabled, maybeShowTelemetryNotice, shutdown, trackCommand } from '../../src/telemetry/index.js';
+import {
+  abortPendingEvents,
+  isTelemetryEnabled,
+  maybeShowTelemetryNotice,
+  shutdown,
+  trackCommand,
+} from '../../src/telemetry/index.js';
 import { getTelemetryConfig } from '../../src/telemetry/config.js';
 
 describe('telemetry/index', () => {
@@ -440,13 +446,18 @@ describe('telemetry/index', () => {
   });
 
   describe('shutdown', () => {
+    /** Seed the disclosure gate so an opted-in run actually sends an event. */
+    function optInWithNoticeSeen(): void {
+      optInTelemetry();
+      writeTelemetryConfig({ noticeSeen: true });
+    }
+
     it('should not throw when nothing is pending', async () => {
       await expect(shutdown()).resolves.not.toThrow();
     });
 
     it('should flush an in-flight event before returning', async () => {
-      optInTelemetry();
-      writeTelemetryConfig({ noticeSeen: true });
+      optInWithNoticeSeen();
 
       let settle!: (response: Response) => void;
       fetchSpy.mockImplementationOnce(
@@ -467,6 +478,86 @@ describe('telemetry/index', () => {
       settle(new Response(null, { status: 200 }));
       await flushing;
       expect(flushed).toBe(true);
+    });
+
+    it('should abort an in-flight request rather than wait out its timeout', async () => {
+      // An unreachable endpoint leaves the request pending for the full 1000ms
+      // timeout. postAction no longer awaits the flush, but the open socket
+      // still holds the event loop open, so exit waits anyway. Aborting is what
+      // keeps an opted-in CLI exit fast.
+      optInWithNoticeSeen();
+
+      let requestSignal: AbortSignal | undefined;
+      fetchSpy.mockImplementationOnce((_url, init) => {
+        requestSignal = init?.signal ?? undefined;
+        return new Promise<Response>((_resolve, reject) => {
+          requestSignal?.addEventListener('abort', () => {
+            reject(new DOMException('This operation was aborted', 'AbortError'));
+          });
+        });
+      });
+
+      await trackCommand('test', '1.0.0');
+      expect(requestSignal?.aborted).toBe(false);
+
+      const startedAt = Date.now();
+      await expect(shutdown()).resolves.toBeUndefined();
+      const elapsedMs = Date.now() - startedAt;
+
+      expect(requestSignal?.aborted).toBe(true);
+      // Well inside the request timeout, which is what the user would have felt.
+      expect(elapsedMs).toBeLessThan(500);
+    });
+
+    it('should stop waiting even when the request ignores its abort signal', async () => {
+      optInWithNoticeSeen();
+
+      // A transport that never settles and never honors the signal: shutdown is
+      // bounded, so it must still return rather than hang the exit forever.
+      fetchSpy.mockImplementationOnce(() => new Promise<Response>(() => {}));
+
+      await trackCommand('test', '1.0.0');
+
+      const startedAt = Date.now();
+      await expect(shutdown()).resolves.toBeUndefined();
+
+      expect(Date.now() - startedAt).toBeLessThan(500);
+    });
+
+    it('should abort nothing when the event already settled', async () => {
+      optInWithNoticeSeen();
+
+      let requestSignal: AbortSignal | undefined;
+      fetchSpy.mockImplementationOnce((_url, init) => {
+        requestSignal = init?.signal ?? undefined;
+        return Promise.resolve(new Response(null, { status: 204 }));
+      });
+
+      await trackCommand('test', '1.0.0');
+      await shutdown();
+
+      expect(requestSignal?.aborted).toBe(false);
+    });
+
+    it('should abort every in-flight request on demand, for an exit cleanup path', async () => {
+      optInWithNoticeSeen();
+
+      const signals: AbortSignal[] = [];
+      fetchSpy.mockImplementation((_url, init) => {
+        if (init?.signal) {
+          signals.push(init.signal);
+        }
+        return new Promise<Response>(() => {});
+      });
+
+      await trackCommand('test', '1.0.0');
+      await trackCommand('list', '1.0.0');
+      expect(signals).toHaveLength(2);
+      expect(signals.map((signal) => signal.aborted)).toEqual([false, false]);
+
+      abortPendingEvents();
+
+      expect(signals.map((signal) => signal.aborted)).toEqual([true, true]);
     });
   });
 
