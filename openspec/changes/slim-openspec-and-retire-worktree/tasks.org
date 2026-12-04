@@ -234,7 +234,7 @@ Planner merged feat/opsx-w2-mcp and ran ./node_modules/.bin/tsc --noEmit && node
 :RECORDED_AT: 2026-12-04T13:53:04.318Z
 :END:
 Verified at 2026-12-04: tangwen-orchestration master HEAD 3ef4e42 runs node dist/cli.js workspace --help and init --help (--tools pi); plus harden-parallel-orch-loop Wave 1-2 already merged in orch-harden-prop.
-** TODO 移除 openspec worktree CLI 命令、补全注册、配置模式与构建辅助脚本
+** DOING 移除 openspec worktree CLI 命令、补全注册、配置模式与构建辅助脚本
 :PROPERTIES:
 :ID: f0e44397-b104-4282-858e-7a8fee61e224
 :DEPENDS_ON: 78ce1750-abfd-406a-9e53-880f227c94e7, 3c813b20-92e0-4baf-9ccc-20ece3840b4d
