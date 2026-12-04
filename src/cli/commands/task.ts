@@ -86,7 +86,11 @@ export function registerTaskCommand(
     } else if (action === 'next') {
       command
         .option('--start', 'Select and start the next leaf task atomically')
-        .option('--runnable', 'List all startable, resumable, and blocked leaf tasks without writing');
+        .option('--runnable', 'List all startable, resumable, and blocked leaf tasks without writing')
+        .option(
+          '--role <role>',
+          'Execution role for the --start contract card: solo, planner, executor, or verifier (default: solo)'
+        );
     } else if (action === 'graph') {
       command
         .addOption(
@@ -96,6 +100,15 @@ export function registerTaskCommand(
     }
     command.action(async (...args) => {
       await runTaskAction<TaskOptions>(command, async (options) => {
+        // Only `next` declares --role. It is validated here for the whole
+        // command rather than only inside --start, so a typo is reported
+        // instead of silently dropping the contract the caller asked for.
+        // Thrown inside the action, not declared as a Commander choice, so a
+        // --json run still gets its status document.
+        if (options.role !== undefined) {
+          const { resolveWorkflowRole } = await import('../../commands/workflow/role-contract.js');
+          resolveWorkflowRole(options.role);
+        }
         const { taskCommand } = await import('../../commands/task.js');
         await taskCommand(action, options, action === 'show' ? (args[0] as string) : undefined);
       });

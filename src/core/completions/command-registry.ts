@@ -1,5 +1,5 @@
 import { COMMON_FLAGS } from './shared-flags.js';
-import type { CommandDefinition } from './types.js';
+import type { CommandDefinition, FlagDefinition } from './types.js';
 
 const ORG_TASK_SCOPE_FLAGS = [
   { name: 'change', description: 'Change name', takesValue: true },
@@ -10,6 +10,15 @@ const ORG_TASK_PREVIEW_FLAGS = [
   { name: 'preview', description: 'Preview changes without writing' },
   { name: 'preview-hash', description: 'Expected previewHash from --preview', takesValue: true },
 ];
+// One enum on both surfaces that render a role contract card (`instructions
+// apply` and `task next --start`). The completion test pins `values` to
+// WORKFLOW_ROLES so shell suggestions cannot drift from the CLI validation.
+const WORKFLOW_ROLE_FLAG: FlagDefinition = {
+  name: 'role',
+  description: 'Execution role for the role contract card: solo, planner, executor, or verifier (default: solo)',
+  takesValue: true,
+  values: ['solo', 'planner', 'executor', 'verifier'],
+};
 
 export const COMMAND_REGISTRY: CommandDefinition[] = [
   {
@@ -291,6 +300,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
         description: 'Schema override',
         takesValue: true,
       },
+      WORKFLOW_ROLE_FLAG,
       COMMON_FLAGS.json,
       COMMON_FLAGS.store,
     ],
@@ -345,6 +355,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
           ...ORG_TASK_SCOPE_FLAGS,
           { name: 'start', description: 'Select and start the next leaf task atomically' },
           { name: 'runnable', description: 'List all startable, resumable, and blocked leaf tasks without writing' },
+          WORKFLOW_ROLE_FLAG,
         ],
       },
       {

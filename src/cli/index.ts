@@ -847,11 +847,23 @@ program
   .description('Output enriched instructions for artifacts, apply, or archive')
   .option('--change <id>', 'Change name')
   .option('--schema <name>', 'Schema override (auto-detected from config.yaml)')
+  .option(
+    '--role <role>',
+    'Execution role for the apply contract card: solo, planner, executor, or verifier (default: solo)'
+  )
   .option('--json', 'Output as JSON')
   .option('--store <id>', STORE_OPTION_DESCRIPTION)
   .addOption(hiddenStorePathOption())
   .action(async (artifactId: string | undefined, options: InstructionsOptions) => {
     try {
+      // `--role` only takes effect on `apply`, but an unknown value is a usage
+      // error on every branch of this command, so it is rejected here before
+      // any root or file work. Thrown inside the action, not declared as a
+      // Commander choice, so a --json run still gets its status document.
+      if (options.role !== undefined) {
+        const { resolveWorkflowRole } = await import('../commands/workflow/role-contract.js');
+        resolveWorkflowRole(options.role);
+      }
       const { applyInstructionsCommand, archiveInstructionsCommand, instructionsCommand } =
         await import('../commands/workflow/instructions.js');
       // Workflow instruction surfaces are reserved command branches, not artifacts.
