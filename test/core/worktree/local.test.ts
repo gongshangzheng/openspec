@@ -298,7 +298,8 @@ describe('worktree local lifecycle', () => {
       assertNoExternalProcesses('/repo/worktree', {
         platform: 'linux',
         procRoot: '/proc',
-        readdir: (target) => (target === '/proc' ? ['202'] : []),
+        // PID 1 is container init; an unreadable cwd there must not block removal.
+        readdir: (target) => (target === '/proc' ? ['1', '202'] : []),
         readlink: () => {
           throw denied;
         },
@@ -320,21 +321,6 @@ describe('worktree local lifecycle', () => {
           { target: wtB.branch, reason: 'cleanup b' },
         ])
       ).toThrow(/local removal is unsupported/);
-      return;
-    }
-
-    if (process.platform !== 'darwin') {
-      expect(() => previewBatchRemoval(runLocalCommand, mainDir, [
-        { target: wtA.branch, reason: 'cleanup a' },
-        { target: wtB.branch, reason: 'cleanup b' },
-      ])).toThrow(/local removal is unsupported/);
-      await expect(removeCurrentWorktree(
-        runLocalCommand, wtA.root, { previewOnly: false },
-        async () => { throw new Error('unsupported removal must not request approval'); },
-        () => {}
-      )).rejects.toThrow(/local removal is unsupported/);
-      expect(existsSync(wtA.root)).toBe(true);
-      expect(existsSync(wtB.root)).toBe(true);
       return;
     }
 

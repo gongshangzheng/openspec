@@ -70,7 +70,9 @@ function scanWithProc(
 ): void {
   const pids = readdir(procRoot);
   for (const name of pids) {
-    if (!/^\d+$/u.test(name) || Number(name) === process.pid) continue;
+    // PID 1 is the container init or system init. Unprivileged Linux commonly
+    // cannot read its cwd, and init does not hold a user's worktree as cwd.
+    if (!/^\d+$/u.test(name) || Number(name) === process.pid || Number(name) === 1) continue;
     const base = posix.join(procRoot, name);
     const cwd = readLink(posix.join(base, 'cwd'), readlink);
     if (cwd && posix.isAbsolute(cwd) && isInside(root, posix.resolve(cwd))) {
