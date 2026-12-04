@@ -18,7 +18,7 @@
 :RECORDED_AT: 2026-12-04T09:13:00.590Z
 :END:
 Planner 验收（独立重跑）：node build.js 通过；test/core/parsers/org-tasks.test.ts + test/core/org-task-editor.test.ts → 2 files / 90 tests passed；全量 vitest 7012 passed / 23 skipped（另一轮出现过 2 条 artifact-workflow 与 org-schema-resolution 超时，单跑与重跑均通过，属长 CLI 测试在并行负载下的已知抖动）。实现落点 src/core/parsers/org-tasks.ts：属性抽屉读 :FILES:/:RESOURCES:/:DRIVER:，逗号分隔（花括号内的逗号不拆，src/{a,b}.ts 保持一个条目）、两端空白忽略、空项报错、:FILES: 只有排除项报错、:DRIVER: 空值报错、父任务声明报错并带行号；解析结果以可选 files/resources/driver 暴露。
-* TODO 读取面暴露派发声明
+* DONE 读取面暴露派发声明
 :PROPERTIES:
 :ID: 57e63465-2cac-483b-9ee3-8b0d56515d08
 :DEPENDS_ON: b18b7fb0-4c26-4c09-86c3-73985c05a7f3
@@ -26,7 +26,15 @@ Planner 验收（独立重跑）：node build.js 通过；test/core/parsers/org-
 把三个字段接到 task list/show/next --runnable/graph 的 JSON 输出：声明时出现，未声明时不出现（不用空数组占位），保留原始条目顺序与 ! 表达式的原样文本，不做 glob 展开。
 ** Acceptance Criteria
 四个命令的 JSON 各有一条测试覆盖声明与未声明两种情形；字段名与 design 一致；不改变既有字段。
-* TODO 创建与编辑保留派发声明
+** Evidence
+*** [PASS] 2026-12-04T10:15:08.186Z Planner 验收（独立重跑）：node build.js、tsc --noEmit、eslint、test/commands/org-task-rea...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 494e054c3fc173e7bc4c967412d0bd23fc49d62307ad667e3d45de4ae95a66c4
+:RECORDED_AT: 2026-12-04T10:15:08.186Z
+:END:
+Planner 验收（独立重跑）：node build.js、tsc --noEmit、eslint、test/commands/org-task-reading.test.ts（25 passed）及后台全量 vitest（job 0ndsus，302 files / 7025 passed / 23 skipped）全部通过。实现：src/commands/task.ts（task list/show）与 src/core/org-task-graph.ts（task graph / next --runnable）在节点 JSON 上暴露可选 files/resources/driver，未声明时字段省略，保留原始顺序与 ! 排除文本、不做 glob 展开。
+* DONE 创建与编辑保留派发声明
 :PROPERTIES:
 :ID: b5b628d1-b26b-4890-93de-223e2a1f858c
 :DEPENDS_ON: b18b7fb0-4c26-4c09-86c3-73985c05a7f3
@@ -34,6 +42,14 @@ Planner 验收（独立重跑）：node build.js 通过；test/core/parsers/org-
 创建与编辑任务时支持写入这三个键（命令行选项 + 属性抽屉），未涉及它们时原样保留；语法非法时创建或编辑失败且不落盘；预览哈希包含这些键。
 ** Acceptance Criteria
 编辑标题后声明不变；新建带声明的任务成功；非法值失败且文件未改；模板不预置这三个键。
+** Evidence
+*** [PASS] 2026-12-04T10:15:14.999Z Planner 验收（独立重跑）：node build.js、tsc --noEmit、eslint、test/core/org-task-editor....
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: fe86bb8196a30252572fbdeb0754bbe8be8c8f246442025e8f2c348bb5730acb
+:RECORDED_AT: 2026-12-04T10:15:14.999Z
+:END:
+Planner 验收（独立重跑）：node build.js、tsc --noEmit、eslint、test/core/org-task-editor.test.ts + test/commands/org-task-editing.test.ts（2 files / 96 passed）、command-registry.test.ts（6 passed）及后台全量 vitest（job 0ndsus，302 files / 7025 passed / 23 skipped）全部通过。实现：src/cli/commands/task.ts、src/commands/task.ts、src/core/org-task-editor.ts 与补全表 src/core/completions/command-registry.ts 新增 --files/--resources/--driver（create 写入、edit 不传保留/空串清除、非法值拒写盘、previewHash 覆盖、split 不继承并输出提示）。
 * DONE 补约定文档与示例
 :PROPERTIES:
 :ID: 61b3d0b9-580e-4040-a11d-0e07d98adab9
@@ -49,14 +65,22 @@ Planner 验收（独立重跑）：node build.js 通过；test/core/parsers/org-
 :RECORDED_AT: 2026-12-04T09:13:06.399Z
 :END:
 Planner 验收（独立重跑）：schemas/spec-driven-org/schema.yaml 的 tasks 指令补充三条执行约束及其语义（picomatch、! 排除、仅叶子可声明、不影响状态/依赖/验收）；templates/tasks.org 加了一行示例说明但不预置这些键；docs/agent-contract.md 新增 4.14 说明 --json 输出会带 files/resources/driver 且未声明时省略。node dist/cli/index.js validate --all → 63 passed / 0 failed。schema 新增段落已由 Planner 改为英文，与文件其余指令一致。
-* TODO 补齐路径与重复声明的校验
+* DONE 补齐路径与重复声明的校验
 :PROPERTIES:
 :ID: 4c775be5-cf3a-4a3a-b9b3-278b8ed202c2
 :END:
 在解析层补三条规则：:FILES: 的每项必须相对 change 的 OpenSpec 根，拒绝绝对路径与以 ~ 开头的路径；同一抽屉里同一个键出现两次时报错并同时指出两处行号（当前是最后一个赢且静默）；:RESOURCES: 里的 ! 前缀按字面资源名处理，不解释为排除。
 ** Acceptance Criteria
 绝对路径与 ~ 路径各自报错含行号；重复键报错含两处行号；!test-db 被当作普通资源名；原有 90 条解析用例不退化。
-* TODO validate 对未知驱动名给警告
+** Evidence
+*** [PASS] 2026-12-04T09:33:48.512Z Planner 验收（独立重跑）：node build.js 通过；解析 + 编辑器测试 2 files / 93 passed（原 90 + 3）；合并...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: c459de97a68e6c1df22b34531c18e28b9c39b3d219bbcfb0b21033edd275ddba
+:RECORDED_AT: 2026-12-04T09:33:48.512Z
+:END:
+Planner 验收（独立重跑）：node build.js 通过；解析 + 编辑器测试 2 files / 93 passed（原 90 + 3）；合并后全量 7019 passed / 23 skipped。实现：:FILES: 绝对路径与 ~ 开头一律报错，文案指向"必须相对 change 的 OpenSpec 根"，含行号；同一键重复声明报错并指出 first defined at line N；:RESOURCES: 的 ! 前缀按字面资源名处理并有测试固定。
+* DONE validate 对未知驱动名给警告
 :PROPERTIES:
 :ID: d52661c6-8d30-4f19-8063-47a28d3a15fb
 :DEPENDS_ON: b18b7fb0-4c26-4c09-86c3-73985c05a7f3
@@ -64,3 +88,11 @@ Planner 验收（独立重跑）：schemas/spec-driven-org/schema.yaml 的 tasks
 validate 遇到不在已知集合里的 :DRIVER: 值时输出 warning，说明驱动名由编排器定义、OpenSpec 不作为注册表；该 change 仍判定为有效，不因未知驱动失败。
 ** Acceptance Criteria
 未知驱动名产生一条 warning 且 validate 退出码为成功；合法驱动名不产生 warning；warning 文本包含任务位置与驱动名。
+** Evidence
+*** [PASS] 2026-12-04T09:33:55.908Z Planner 验收（独立重跑）：node build.js 通过；validate 测试 16 passed；合并后全量 7019 passed。实现：...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: d39fff535ab9f1fc477573747bc32b655f89759e6d47800ff0a115f511d5837e
+:RECORDED_AT: 2026-12-04T09:33:55.908Z
+:END:
+Planner 验收（独立重跑）：node build.js 通过；validate 测试 16 passed；合并后全量 7019 passed。实现：KNOWN_ORG_TASK_DRIVERS 常量（orca/herdr/plain）放在 src/core/validation/constants.ts，注释写明它只是提示用、不是枚举；validator.ts 对不在集合内的 :DRIVER: 输出 warning 并带上任务位置与驱动名，validate 仍判定 change 有效、退出码不变。

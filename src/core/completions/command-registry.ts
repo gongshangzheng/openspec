@@ -428,6 +428,21 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
             takesValue: true,
           },
           {
+            name: 'files',
+            description: 'Comma-separated repository-relative file patterns',
+            takesValue: true,
+          },
+          {
+            name: 'resources',
+            description: 'Comma-separated exclusive resource names',
+            takesValue: true,
+          },
+          {
+            name: 'driver',
+            description: 'Preferred dispatch driver',
+            takesValue: true,
+          },
+          {
             name: 'preview',
             description: 'Preview changes and previewHash without writing',
           },
@@ -469,6 +484,21 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
           {
             name: 'depends-on',
             description: 'Updated comma-separated dependency task IDs (empty clears)',
+            takesValue: true,
+          },
+          {
+            name: 'files',
+            description: 'Updated comma-separated file patterns (empty clears)',
+            takesValue: true,
+          },
+          {
+            name: 'resources',
+            description: 'Updated comma-separated resource names (empty clears)',
+            takesValue: true,
+          },
+          {
+            name: 'driver',
+            description: 'Updated dispatch driver (empty clears)',
             takesValue: true,
           },
           {
