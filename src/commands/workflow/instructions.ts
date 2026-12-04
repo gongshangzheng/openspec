@@ -54,6 +54,11 @@ import {
 } from './shared.js';
 import { parseLocatedTaskLines, readOrgTaskProgress, type ParsedTask } from '../../utils/task-progress.js';
 import { describeOrgTaskNext } from '../task.js';
+import {
+  getRoleContract,
+  renderRoleContractText,
+  resolveWorkflowRole,
+} from './role-contract.js';
 import { METADATA_FILENAME } from '../../utils/change-metadata.js';
 
 // -----------------------------------------------------------------------------
@@ -66,6 +71,8 @@ export interface InstructionsOptions {
   store?: string;
   storePath?: string;
   json?: boolean;
+  /** Explicit execution role; validated on every surface, applied on `apply`. */
+  role?: string;
 }
 
 export interface ApplyInstructionsOptions {
@@ -74,6 +81,8 @@ export interface ApplyInstructionsOptions {
   store?: string;
   storePath?: string;
   json?: boolean;
+  /** Explicit execution role; `solo` when omitted. Validated against the enum. */
+  role?: string;
 }
 
 export type ArchiveInstructionsOptions = ApplyInstructionsOptions;
@@ -117,6 +126,12 @@ export async function instructionsCommand(
   artifactId: string | undefined,
   options: InstructionsOptions
 ): Promise<void> {
+  // An unknown role is rejected here too: the option is part of this command's
+  // surface, so a typo must not silently draft an artifact for `solo`.
+  if (options.role !== undefined) {
+    resolveWorkflowRole(options.role);
+  }
+
   // Resolve (and banner) before the spinner starts so stderr stays readable.
   const root = await resolveRootForCommand(options, { json: options.json });
   if (!root) {
@@ -282,6 +297,15 @@ export function printInstructionsText(instructions: ArtifactInstructions, isBloc
       console.log(`- ${escapeEnvelopeTags(sanitizeInline(rule, Infinity))}`);
     }
     console.log('</rules>');
+    console.log();
+  }
+
+  // Org syntax card (AI constraint - only Org schema .org artifacts carry one)
+  if (instructions.syntaxHint) {
+    console.log('<syntax_hint>');
+    console.log('<!-- Authoring rules for this .org artifact. Do NOT include this in your output. -->');
+    console.log(escapeEnvelopeTags(instructions.syntaxHint));
+    console.log('</syntax_hint>');
     console.log();
   }
 
@@ -530,6 +554,8 @@ export interface GenerateApplyInstructionsOptions {
   planningHome?: PlanningHome;
   references?: ReferenceIndexEntry[];
   projectConfig?: ProjectConfig | null;
+  /** Explicit execution role; `solo` when omitted. Validated against the enum. */
+  role?: string;
 }
 
 /**
@@ -545,6 +571,9 @@ export async function generateApplyInstructions(
 ): Promise<ApplyInstructions> {
   const planningHome =
     options.planningHome ?? resolveCurrentPlanningHomeSync({ startPath: projectRoot });
+  // Resolved before any file work: an unknown role must fail without touching
+  // the change, and the contract it names is what the rest of the output serves.
+  const role = resolveWorkflowRole(options.role);
   const references = options.references;
   // loadChangeContext will auto-detect schema from metadata if not provided
   const context = loadChangeContext(projectRoot, changeName, schemaName, {
@@ -730,10 +759,18 @@ export async function generateApplyInstructions(
     instruction,
     ...(references !== undefined ? { references } : {}),
     ...operationInputs,
+    role,
+    roleContract: getRoleContract(role),
   };
 }
 
 export async function applyInstructionsCommand(options: ApplyInstructionsOptions): Promise<void> {
+  // Validated before the root banner and spinner: an unknown role is a usage
+  // error, not a change-level one.
+  if (options.role !== undefined) {
+    resolveWorkflowRole(options.role);
+  }
+
   // Resolve (and banner) before the spinner starts so stderr stays readable.
   const root = await resolveRootForCommand(options, { json: options.json });
   if (!root) {
@@ -768,6 +805,7 @@ export async function applyInstructionsCommand(options: ApplyInstructionsOptions
       planningHome,
       references,
       projectConfig,
+      ...(options.role !== undefined ? { role: options.role } : {}),
     });
 
     spinner?.stop();
@@ -860,6 +898,14 @@ export function printApplyInstructionsText(instructions: ApplyInstructions): voi
   console.log();
 
   printOperationInputsText(instructions);
+
+  // Role contract last: it is the boundary the agent acts inside, and the
+  // coding phase never receives an Org authoring card.
+  if (instructions.role && instructions.roleContract) {
+    console.log();
+    console.log(renderRoleContractText(instructions.role));
+    console.log();
+  }
 }
 
 export function generateArchiveInstructions(

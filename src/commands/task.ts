@@ -38,6 +38,11 @@ import {
   type SplitOrgTaskPart,
 } from '../core/org-task-editor.js';
 import { validateChangeExists } from './workflow/shared.js';
+import {
+  getRoleContract,
+  renderRoleContractText,
+  resolveWorkflowRole,
+} from './workflow/role-contract.js';
 
 export type TaskAction = 'list' | 'current' | 'show' | 'next' | 'graph';
 export interface TaskOptions {
@@ -48,6 +53,8 @@ export interface TaskOptions {
   sections?: string;
   start?: boolean;
   runnable?: boolean;
+  /** Explicit execution role for `--start`; defaults to `solo`. */
+  role?: string;
   format?: string;
   depth?: string;
 }
@@ -59,6 +66,8 @@ export interface TaskMutationBaseOptions {
   storePath?: string;
   preview?: boolean;
   previewHash?: string;
+  /** Execution role for `start-next` / `start-runnable`; ignored by other mutations. */
+  role?: string;
 }
 
 export interface TaskCreateOptions extends TaskMutationBaseOptions {
@@ -411,6 +420,12 @@ export async function taskMutateCommand(
   mutation: OrgTaskMutation,
   options: TaskMutationBaseOptions
 ): Promise<void> {
+  // Validated before the context read and the write lock: an unknown role must
+  // fail without starting a task or touching the file.
+  const role = resolveWorkflowRole(options.role);
+  // Only a real start carries the contract; previews and other mutations do not.
+  const roleScoped = mutation.type === 'start-next' || mutation.type === 'start-runnable';
+  const rolePayload = roleScoped ? { role, roleContract: getRoleContract(role) } : {};
   const context = await resolveOrgTaskContext(options);
   if (!context) return;
   const { root, change, changeDir, sourcePath } = context;
@@ -484,6 +499,7 @@ export async function taskMutateCommand(
           details: result.details,
           ...(result.graph ? { graph: result.graph } : {}),
           ...graphWarnings,
+          ...rolePayload,
           sourcePath,
           ...rootOutput,
         },
@@ -508,6 +524,10 @@ export async function taskMutateCommand(
   if (guidance?.message) console.log(guidance.message);
   if (mutation.type === 'start-next' && result.details.next) {
     console.log(describeOrgTaskNext(result.details.next as OrgTaskNext));
+  }
+  if (roleScoped) {
+    console.log();
+    console.log(renderRoleContractText(role));
   }
   if (result.graph?.warning) {
     console.warn(`Warning: ${result.graph.warning.message}`);
