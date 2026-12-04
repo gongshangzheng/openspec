@@ -254,7 +254,7 @@ Verified at 2026-12-04: tangwen-orchestration master HEAD 3ef4e42 runs node dist
 :RECORDED_AT: 2026-12-04T14:09:12.856Z
 :END:
 Planner merged feat/opsx-p5-cli and ran ./node_modules/.bin/tsc --noEmit && node build.js && ./node_modules/.bin/vitest run test/core/completions/command-registry.test.ts test/core/config-schema.test.ts (105 passed).
-** TODO 删除 src/core/worktree/** 与 13 个 worktree 测试文件
+** DOING 删除 src/core/worktree/** 与 13 个 worktree 测试文件
 :PROPERTIES:
 :ID: b391dfac-06eb-43b6-a584-2fba584716ac
 :DEPENDS_ON: f0e44397-b104-4282-858e-7a8fee61e224
