@@ -321,39 +321,35 @@ function getAntigravityPluginPaths(projectPath: string) {
     pluginDir,
     pluginJsonPath: path.join(pluginDir, 'plugin.json'),
     mcpConfigPath: path.join(pluginDir, 'mcp_config.json'),
-    hooksPath: path.join(pluginDir, 'hooks.json'),
-    rulesDir: path.join(pluginDir, 'rules'),
-    rulesPath: path.join(pluginDir, 'rules', 'AGENTS.md'),
     markerPath: path.join(pluginDir, ANTIGRAVITY_MANAGED_MARKER),
+    // Legacy worktree guard files retired from the managed plugin surface.
+    legacyHooksPath: path.join(pluginDir, 'hooks.json'),
+    legacyRulesDir: path.join(pluginDir, 'rules'),
+    legacyRulesPath: path.join(pluginDir, 'rules', 'AGENTS.md'),
   };
 }
 
-function antigravityHooksContent(): string {
-  return `${JSON.stringify(
-    {
-      hooks: {
-        PreToolUse: [
-          {
-            matcher: 'run_command|mcp_agy-fast_fast_run_checks',
-            hooks: [{ type: 'command', command: 'openspec worktree guard-hook' }],
-          },
-        ],
-      },
-    },
-    null,
-    2,
-  )}\n`;
-}
+type AntigravityPluginPaths = ReturnType<typeof getAntigravityPluginPaths>;
 
-function antigravityRulesContent(): string {
-  return [
-    '# OpenSpec worktree policy',
-    '',
-    'Use `openspec_worktree_add` or `openspec worktree add` to create Git worktrees.',
-    '',
-    'Do not run bare `git worktree add`; the PreToolUse guard denies it because it bypasses worktree root, change binding, and remote pairing.',
-    '',
-  ].join('\n');
+async function removeLegacyAntigravityWorktreeFiles(
+  context: HostAdapterSyncContext,
+  paths: AntigravityPluginPaths
+): Promise<string[]> {
+  const touched: string[] = [];
+  for (const filePath of [paths.legacyHooksPath, paths.legacyRulesPath]) {
+    if (context.view.exists(filePath) && !context.view.isDirectory(filePath)) {
+      await context.ops.removeFile(filePath, 'antigravity');
+      touched.push(filePath);
+    }
+  }
+
+  if (
+    context.view.isDirectory(paths.legacyRulesDir) &&
+    (context.view.listDirectory?.(paths.legacyRulesDir) ?? []).length === 0
+  ) {
+    await context.ops.removeEmptyDirectory(paths.legacyRulesDir);
+  }
+  return touched;
 }
 
 async function syncAntigravityMcp(context: HostAdapterSyncContext): Promise<string[]> {
@@ -373,8 +369,6 @@ async function syncAntigravityMcp(context: HostAdapterSyncContext): Promise<stri
         2
       )}\n`,
     ],
-    [paths.hooksPath, antigravityHooksContent()],
-    [paths.rulesPath, antigravityRulesContent()],
     [paths.markerPath, ANTIGRAVITY_MANAGED_MARKER_CONTENT],
   ];
 
@@ -386,6 +380,8 @@ async function syncAntigravityMcp(context: HostAdapterSyncContext): Promise<stri
     await context.ops.writeFile(filePath, desiredContent, 'antigravity');
     touched.push(filePath);
   }
+
+  touched.push(...(await removeLegacyAntigravityWorktreeFiles(context, paths)));
   return touched;
 }
 
@@ -396,25 +392,15 @@ async function removeAntigravityMcp(context: HostAdapterSyncContext): Promise<st
   }
 
   const touched: string[] = [];
-  for (const filePath of [
-    paths.pluginJsonPath,
-    paths.mcpConfigPath,
-    paths.hooksPath,
-    paths.rulesPath,
-    paths.markerPath,
-  ]) {
+  for (const filePath of [paths.pluginJsonPath, paths.mcpConfigPath, paths.markerPath]) {
     if (context.view.exists(filePath)) {
       await context.ops.removeFile(filePath, 'antigravity');
       touched.push(filePath);
     }
   }
 
-  if (
-    context.view.isDirectory(paths.rulesDir) &&
-    (context.view.listDirectory?.(paths.rulesDir) ?? []).length === 0
-  ) {
-    await context.ops.removeEmptyDirectory(paths.rulesDir);
-  }
+  touched.push(...(await removeLegacyAntigravityWorktreeFiles(context, paths)));
+
   if (
     context.view.isDirectory(paths.pluginDir) &&
     (context.view.listDirectory?.(paths.pluginDir) ?? []).length === 0
@@ -443,8 +429,6 @@ export const mcpHostAdapter: HostAdapterDefinition = {
     '.codex/config.toml',
     '.agents/plugins/openspec/plugin.json',
     '.agents/plugins/openspec/mcp_config.json',
-    '.agents/plugins/openspec/hooks.json',
-    '.agents/plugins/openspec/rules/AGENTS.md',
     '.agents/plugins/openspec/.openspec-managed',
   ],
   async sync(context) {

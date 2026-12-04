@@ -8,6 +8,7 @@ import { InitCommand } from '../../../src/core/init.js';
 import { UpdateCommand } from '../../../src/core/update.js';
 import {
   ANTIGRAVITY_MANAGED_MARKER,
+  ANTIGRAVITY_MANAGED_MARKER_CONTENT,
   CODEX_MCP_BEGIN_MARKER,
   CODEX_MCP_END_MARKER,
 } from '../../../src/integrations/mcp/index.js';
@@ -76,20 +77,12 @@ describe('MCP project-scoped host config sync (Codex + Antigravity)', () => {
         },
       },
     });
-    expect(JSON.parse(fs.readFileSync(path.join(pluginDir, 'hooks.json'), 'utf-8'))).toEqual({
-      hooks: {
-        PreToolUse: [
-          {
-            matcher: 'run_command|mcp_agy-fast_fast_run_checks',
-            hooks: [{ type: 'command', command: 'openspec worktree guard-hook' }],
-          },
-        ],
-      },
-    });
-    const rules = fs.readFileSync(path.join(pluginDir, 'rules', 'AGENTS.md'), 'utf-8');
-    expect(rules).toContain('openspec_worktree_add');
-    expect(rules).toContain('git worktree add');
-    expect(fs.existsSync(path.join(pluginDir, ANTIGRAVITY_MANAGED_MARKER))).toBe(true);
+    // Antigravity sync manages MCP config only: no worktree guard hooks or policy rules.
+    expect(fs.existsSync(path.join(pluginDir, 'hooks.json'))).toBe(false);
+    expect(fs.existsSync(path.join(pluginDir, 'rules'))).toBe(false);
+    expect(fs.readFileSync(path.join(pluginDir, ANTIGRAVITY_MANAGED_MARKER), 'utf-8')).toBe(
+      ANTIGRAVITY_MANAGED_MARKER_CONTENT
+    );
     // Must NOT use .agents/mcp_config.json
     expect(fs.existsSync(path.join(projectDir, '.agents', 'mcp_config.json'))).toBe(false);
 
@@ -195,6 +188,72 @@ describe('MCP project-scoped host config sync (Codex + Antigravity)', () => {
     expect(fs.existsSync(path.join(customPluginDir, 'mcp_config.json'))).toBe(true);
   });
 
+  it('cleans up legacy Antigravity worktree hook and rule files while preserving user-owned plugin dirs', async () => {
+    // Managed plugin dir from an older OpenSpec version that still shipped hooks and rules.
+    const projectDir = path.join(tempDir, 'legacy-managed-project');
+    fs.mkdirSync(projectDir, { recursive: true });
+    await new InitCommand({
+      tools: 'codex,antigravity',
+      interactive: false,
+      animation: false,
+      scope: 'project',
+    }).execute(projectDir);
+
+    const pluginDir = path.join(projectDir, '.agents', 'plugins', 'openspec');
+    fs.mkdirSync(path.join(pluginDir, 'rules'), { recursive: true });
+    fs.writeFileSync(
+      path.join(pluginDir, 'hooks.json'),
+      JSON.stringify({ hooks: { PreToolUse: [] } }),
+      'utf-8'
+    );
+    fs.writeFileSync(
+      path.join(pluginDir, 'rules', 'AGENTS.md'),
+      '# OpenSpec worktree policy\n',
+      'utf-8'
+    );
+
+    const dryRun = await new UpdateCommand({ dryRun: true }).plan(projectDir);
+    expect(dryRun.changes).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          action: 'delete',
+          path: '.agents/plugins/openspec/hooks.json',
+          tool: 'antigravity',
+        }),
+        expect.objectContaining({
+          action: 'delete',
+          path: '.agents/plugins/openspec/rules/AGENTS.md',
+          tool: 'antigravity',
+        }),
+      ])
+    );
+    expect(fs.existsSync(path.join(pluginDir, 'hooks.json'))).toBe(true);
+
+    await new UpdateCommand().execute(projectDir);
+    expect(fs.existsSync(path.join(pluginDir, 'hooks.json'))).toBe(false);
+    expect(fs.existsSync(path.join(pluginDir, 'rules'))).toBe(false);
+    expect(fs.existsSync(path.join(pluginDir, 'mcp_config.json'))).toBe(true);
+    expect(fs.existsSync(path.join(pluginDir, ANTIGRAVITY_MANAGED_MARKER))).toBe(true);
+
+    // User-owned plugin dir without the managed marker keeps its own hooks and rules.
+    const userProject = path.join(tempDir, 'legacy-user-project');
+    const userPluginDir = path.join(userProject, '.agents', 'plugins', 'openspec');
+    fs.mkdirSync(path.join(userPluginDir, 'rules'), { recursive: true });
+    fs.writeFileSync(path.join(userPluginDir, 'hooks.json'), '{"hooks":{}}\n', 'utf-8');
+    fs.writeFileSync(path.join(userPluginDir, 'rules', 'AGENTS.md'), '# user rules\n', 'utf-8');
+
+    await new InitCommand({
+      tools: 'codex,antigravity',
+      interactive: false,
+      animation: false,
+      scope: 'project',
+    }).execute(userProject);
+
+    expect(fs.readFileSync(path.join(userPluginDir, 'hooks.json'), 'utf-8')).toBe('{"hooks":{}}\n');
+    expect(fs.readFileSync(path.join(userPluginDir, 'rules', 'AGENTS.md'), 'utf-8')).toBe('# user rules\n');
+    expect(fs.existsSync(path.join(userPluginDir, ANTIGRAVITY_MANAGED_MARKER))).toBe(false);
+  });
+
   it('supports per-host toggles (adapters.mcp.hosts.<host>: false), empty file deletion on remove, and --dry-run planning', async () => {
     const projectDir = path.join(tempDir, 'per-host-project');
     fs.mkdirSync(projectDir, { recursive: true });
@@ -225,11 +284,14 @@ describe('MCP project-scoped host config sync (Codex + Antigravity)', () => {
       expect.arrayContaining([
         expect.objectContaining({ action: 'delete', path: '.agents/plugins/openspec/plugin.json', tool: 'antigravity' }),
         expect.objectContaining({ action: 'delete', path: '.agents/plugins/openspec/mcp_config.json', tool: 'antigravity' }),
-        expect.objectContaining({ action: 'delete', path: '.agents/plugins/openspec/hooks.json', tool: 'antigravity' }),
-        expect.objectContaining({ action: 'delete', path: '.agents/plugins/openspec/rules/AGENTS.md', tool: 'antigravity' }),
         expect.objectContaining({ action: 'delete', path: '.agents/plugins/openspec/.openspec-managed', tool: 'antigravity' }),
       ])
     );
+    expect(
+      dryAntigravityOff.changes.some(
+        (c) => c.path.includes('hooks.json') || c.path.includes('rules/')
+      )
+    ).toBe(false);
     expect(dryAntigravityOff.changes.some((c) => c.path === '.codex/config.toml')).toBe(false);
     expect(fs.existsSync(pluginDir)).toBe(true);
 
@@ -250,10 +312,11 @@ describe('MCP project-scoped host config sync (Codex + Antigravity)', () => {
         expect.objectContaining({ action: 'delete', path: '.codex/config.toml', tool: 'codex' }),
         expect.objectContaining({ action: 'add', path: '.agents/plugins/openspec/plugin.json', tool: 'antigravity' }),
         expect.objectContaining({ action: 'add', path: '.agents/plugins/openspec/mcp_config.json', tool: 'antigravity' }),
-        expect.objectContaining({ action: 'add', path: '.agents/plugins/openspec/hooks.json', tool: 'antigravity' }),
-        expect.objectContaining({ action: 'add', path: '.agents/plugins/openspec/rules/AGENTS.md', tool: 'antigravity' }),
         expect.objectContaining({ action: 'add', path: '.agents/plugins/openspec/.openspec-managed', tool: 'antigravity' }),
       ])
+    );
+    expect(dryFlip.changes.some((c) => c.path.includes('hooks.json') || c.path.includes('rules/'))).toBe(
+      false
     );
     expect(fs.existsSync(codexConfigPath)).toBe(true);
     expect(fs.existsSync(pluginDir)).toBe(false);
