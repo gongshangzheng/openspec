@@ -240,6 +240,68 @@ export interface OrgTaskMutationResult extends OrgTaskMutationPlan {
   graph?: OrgTaskGraphCommitStatus;
 }
 
+export type OrgTaskBatchAction = 'start' | 'done';
+
+/**
+ * A batch of stable-identity changes applied to one document copy.
+ * `taskIds` only accepts `id:<org-id>` selectors; position selectors are rejected
+ * before the document is parsed or written.
+ */
+export interface OrgTaskBatchRequest {
+  action: OrgTaskBatchAction;
+  taskIds: string[];
+}
+
+export type OrgTaskBatchItemStatus = 'applied' | 'skipped' | 'rejected';
+
+export interface OrgTaskBatchItem {
+  /** The selector exactly as the caller spelled it. */
+  selector: string;
+  taskId: string;
+  orgId: string;
+  /** Never a bare position: batch planning only resolves stable identities. */
+  position?: string;
+  title?: string;
+  status: OrgTaskBatchItemStatus;
+  summary?: string;
+  details?: Record<string, unknown>;
+  /** Present for rejected items: the same code the single-task command reports. */
+  code?: string;
+  reason?: string;
+  fix?: string;
+}
+
+export interface OrgTaskBatchError {
+  code: string;
+  message: string;
+  fix?: string;
+}
+
+/**
+ * A batch plan is all-or-nothing: when any item is rejected the plan keeps
+ * `nextContent` byte-identical to the input, and `changed` stays false, so the
+ * commit layer never touches the file.
+ */
+export interface OrgTaskBatchPlan {
+  operation: 'batch';
+  action: OrgTaskBatchAction;
+  snapshotHash: string;
+  previewHash: string;
+  nextContent: string;
+  summary: string;
+  preview: string;
+  changed: boolean;
+  /** True only when every item passed its gates and one snapshot was produced. */
+  applied: boolean;
+  items: OrgTaskBatchItem[];
+  error?: OrgTaskBatchError;
+  details: Record<string, unknown>;
+}
+
+export interface OrgTaskBatchResult extends OrgTaskBatchPlan {
+  graph?: OrgTaskGraphCommitStatus;
+}
+
 export function isStructuralOrgMutation(operation: OrgTaskMutation['type']): boolean {
   return (
     operation !== 'edit' &&
@@ -2550,11 +2612,10 @@ interface MaterializedAncestorRepair {
   to: OrgTaskState;
 }
 
-function repairMaterializedAncestors(
+function repairMaterializedAncestorsForIds(
   candidateContent: string,
   sourcePath: string,
-  mutation: OrgTaskMutation,
-  details: Record<string, unknown>,
+  mutatedTaskIds: readonly string[],
   beforeDoc: OrgTasksDocument
 ): { content: string; repairs: MaterializedAncestorRepair[] } {
   const nextDoc = parseCandidateTasksDocument(candidateContent, sourcePath);
@@ -2563,7 +2624,7 @@ function repairMaterializedAncestors(
     evaluateOrgTaskExecution(beforeDoc).nodes.map((node) => [node.taskId, node])
   );
   const ancestorIds = new Set<string>();
-  for (const taskId of collectMutatedTaskIds(mutation, details)) {
+  for (const taskId of mutatedTaskIds) {
     const node = nextGraph.byId.get(taskId) ?? beforeNodeById.get(taskId);
     if (!node) continue;
     for (const ancestorId of node.ancestorIds) ancestorIds.add(ancestorId);
@@ -2595,6 +2656,21 @@ function repairMaterializedAncestors(
     }),
     repairs,
   };
+}
+
+function repairMaterializedAncestors(
+  candidateContent: string,
+  sourcePath: string,
+  mutation: OrgTaskMutation,
+  details: Record<string, unknown>,
+  beforeDoc: OrgTasksDocument
+): { content: string; repairs: MaterializedAncestorRepair[] } {
+  return repairMaterializedAncestorsForIds(
+    candidateContent,
+    sourcePath,
+    collectMutatedTaskIds(mutation, details),
+    beforeDoc
+  );
 }
 
 function planOrgTaskMutationInternal(
@@ -2773,6 +2849,309 @@ export function planOrgTaskMutation(
   return planOrgTaskMutationInternal(content, sourcePath, mutation, commit).plan;
 }
 
+const STABLE_SELECTOR_PREFIX = 'id:';
+
+function normalizeOrgTaskBatchRequest(request: OrgTaskBatchRequest): OrgTaskBatchRequest {
+  return {
+    action: request.action,
+    taskIds: request.taskIds.map((selector) => selector.trim()),
+  };
+}
+
+/**
+ * Reject anything a batch cannot resolve before the document is read: position
+ * selectors, blank selectors, empty stable IDs and repeated members.
+ */
+function assertValidOrgTaskBatchRequest(request: OrgTaskBatchRequest): void {
+  if (request.action !== 'start' && request.action !== 'done') {
+    throw new OrgTaskEditError(
+      `Invalid batch action '${String(request.action)}': expected start or done.`,
+      'invalid_batch_request'
+    );
+  }
+  if (request.taskIds.length === 0) {
+    throw new OrgTaskEditError(
+      'A task batch must name at least one stable task ID.',
+      'invalid_batch_request',
+      { fix: 'Pass --task id:<org-id> once per batch member.' }
+    );
+  }
+  const blanks = request.taskIds.filter((selector) => selector === '').length;
+  if (blanks > 0) {
+    throw new OrgTaskEditError(
+      'A task batch cannot name an empty selector.',
+      'invalid_batch_request',
+      { fix: 'Pass --task id:<org-id> for every batch member.' }
+    );
+  }
+  const positional = request.taskIds.filter(
+    (selector) => !selector.startsWith(STABLE_SELECTOR_PREFIX)
+  );
+  if (positional.length > 0) {
+    throw new OrgTaskEditError(
+      `A task batch only accepts stable identity selectors (id:<org-id>); got position selector${positional.length === 1 ? '' : 's'}: ${positional.join(', ')}.`,
+      'batch_position_selector_rejected',
+      { fix: 'Read the stable IDs from `openspec task list --json` and re-run with --task id:<org-id>.' }
+    );
+  }
+  if (request.taskIds.some((selector) => !selector.slice(STABLE_SELECTOR_PREFIX.length))) {
+    throw new OrgTaskEditError(
+      'A task batch cannot name an empty stable task ID.',
+      'invalid_batch_request',
+      { fix: 'Pass each stable ID verbatim as --task id:<org-id>.' }
+    );
+  }
+  const duplicates = [
+    ...new Set(request.taskIds.filter((selector, index) => request.taskIds.indexOf(selector) !== index)),
+  ];
+  if (duplicates.length > 0) {
+    throw new OrgTaskEditError(
+      `A task batch cannot name a task twice: ${duplicates.join(', ')}.`,
+      'invalid_batch_request',
+      { fix: 'Name each batch member once.' }
+    );
+  }
+}
+
+export function computeOrgTaskBatchPreviewHash(
+  snapshotHash: string,
+  request: OrgTaskBatchRequest
+): string {
+  const normalized = normalizeOrgTaskBatchRequest(request);
+  return createHash('sha256')
+    .update(
+      stableStringify({
+        kind: 'batch',
+        snapshotHash,
+        action: normalized.action,
+        taskIds: normalized.taskIds,
+      }),
+      'utf8'
+    )
+    .digest('hex');
+}
+
+/**
+ * Re-derive an intermediate document from the accumulated line copy instead of
+ * serializing and re-parsing it: `start` and `done` only change one heading
+ * state, so patching the in-memory structure is byte-equivalent to a re-parse.
+ * The batch therefore serializes the document exactly once, at the end.
+ */
+function withBatchTaskState(
+  doc: OrgTasksDocument,
+  lines: OrgLine[],
+  taskId: string,
+  state: OrgTaskState
+): OrgTasksDocument {
+  return {
+    ...doc,
+    lines,
+    tasks: doc.tasks.map((entry) =>
+      entry.task.id === taskId ? { ...entry, task: { ...entry.task, state } } : entry
+    ),
+  };
+}
+
+function batchItemFromError(
+  selector: string,
+  taskId: string,
+  target: OrgTaskStructure | undefined,
+  error: OrgTaskEditError
+): OrgTaskBatchItem {
+  return {
+    selector,
+    taskId,
+    orgId: taskId,
+    ...(target ? { position: target.task.position, title: target.task.title } : {}),
+    status: 'rejected',
+    code: error.diagnostic.code,
+    reason: error.diagnostic.message,
+    ...(error.diagnostic.fix ? { fix: error.diagnostic.fix } : {}),
+  };
+}
+
+function planOrgTaskBatchInternal(
+  content: string,
+  sourcePath: string,
+  request: OrgTaskBatchRequest,
+  commit?: { previewHash?: string }
+): PlannedOrgTaskEdit<OrgTaskBatchPlan> {
+  const normalized = normalizeOrgTaskBatchRequest(request);
+  // Stable-identity validation runs before parsing so a rejected selector never
+  // reads, reshapes or rewrites the task file.
+  assertValidOrgTaskBatchRequest(normalized);
+
+  const doc = parseOrgTasksDocument(content, sourcePath);
+  const snapshotHash = computeSnapshotHash(content);
+  const previewHash = computeOrgTaskBatchPreviewHash(snapshotHash, normalized);
+  if (commit?.previewHash !== undefined && commit.previewHash !== previewHash) {
+    throw new OrgTaskEditError(
+      `Preview hash mismatch for ${sourcePath}: the file or batch parameters changed since preview.`,
+      'preview_hash_mismatch',
+      { fix: 'Re-run with --preview to inspect the current diff and obtain a fresh previewHash.' }
+    );
+  }
+
+  const items: OrgTaskBatchItem[] = [];
+  const changedTaskIds: string[] = [];
+  let currentDoc = doc;
+  let currentLines = doc.lines;
+
+  for (const selector of normalized.taskIds) {
+    const taskId = selector.slice(STABLE_SELECTOR_PREFIX.length);
+    const target = currentDoc.tasks.find((entry) => entry.task.id === taskId);
+    if (!target) {
+      items.push({
+        selector,
+        taskId,
+        orgId: taskId,
+        status: 'rejected',
+        code: 'task_not_found',
+        reason: `Task '${selector}' not found in ${sourcePath}.`,
+        fix: 'Read the stable IDs from `openspec task list --json` before planning the batch.',
+      });
+      continue;
+    }
+
+    try {
+      const applied =
+        normalized.action === 'start'
+          ? applyStart(currentDoc, taskId)
+          : applyDone(currentDoc, { type: 'done', taskId });
+      items.push({
+        selector,
+        taskId: target.task.id,
+        orgId: target.task.id,
+        ...(target.task.position ? { position: target.task.position } : {}),
+        title: target.task.title,
+        status: applied.changed ? 'applied' : 'skipped',
+        summary: applied.summary,
+        details: applied.details,
+      });
+      if (applied.changed) {
+        currentLines = applied.nextLines;
+        currentDoc = withBatchTaskState(
+          currentDoc,
+          currentLines,
+          target.task.id,
+          normalized.action === 'start' ? 'DOING' : 'DONE'
+        );
+        changedTaskIds.push(target.task.id);
+      }
+    } catch (error) {
+      if (!(error instanceof OrgTaskEditError)) throw error;
+      items.push(batchItemFromError(selector, target.task.id, target, error));
+    }
+  }
+
+  const rejected = items.filter((item) => item.status === 'rejected');
+  const skipped = items.filter((item) => item.status === 'skipped');
+  const appliedCount = changedTaskIds.length;
+  const appliesNothing = appliedCount === 0;
+
+  if (rejected.length > 0) {
+    const first = rejected[0];
+    return {
+      plan: {
+        operation: 'batch',
+        action: normalized.action,
+        snapshotHash,
+        previewHash,
+        // All-or-nothing: the rejected batch keeps the source bytes untouched.
+        nextContent: content,
+        summary: `Rejected ${rejected.length} of ${items.length} planned Org task change${items.length === 1 ? '' : 's'}`,
+        preview: '',
+        changed: false,
+        applied: false,
+        items,
+        error: {
+          code: first.code ?? 'batch_rejected',
+          message: [
+            'Cannot apply the task batch; nothing was written:',
+            ...rejected.map((item) => `- ${item.reason ?? item.taskId}`),
+          ].join('\n'),
+          ...(first.fix ? { fix: first.fix } : {}),
+        },
+        details: { action: normalized.action, items, changedTaskIds, skipped },
+      },
+      nextDoc: doc,
+    };
+  }
+
+  const candidateContent = appliesNothing
+    ? content
+    : serializeDocument(currentLines, {
+        hasBom: doc.hasBom,
+        eol: doc.eol,
+        trailingNewline: doc.trailingNewline,
+        wasEmpty: content.replace(/^\uFEFF/, '') === '',
+      });
+  const repaired = appliesNothing
+    ? { content: candidateContent, repairs: [] as MaterializedAncestorRepair[] }
+    : repairMaterializedAncestorsForIds(candidateContent, sourcePath, changedTaskIds, doc);
+  const nextContent = repaired.content;
+  const changed = nextContent !== content;
+  const { nextDoc, nextGraph } = validateCandidateSnapshot(
+    doc,
+    nextContent,
+    sourcePath,
+    normalized.action
+  );
+
+  const taskNoun = `Org task${appliedCount === 1 ? '' : 's'}`;
+  const summary = appliesNothing
+    ? `No Org task ${normalized.action === 'start' ? 'started' : 'marked DONE'} (no changes)`
+    : normalized.action === 'start'
+      ? `Started ${appliedCount} ${taskNoun}`
+      : `Marked ${appliedCount} ${taskNoun} DONE`;
+
+  return {
+    plan: {
+      operation: 'batch',
+      action: normalized.action,
+      snapshotHash,
+      previewHash,
+      nextContent,
+      summary,
+      preview: changed ? buildDiffPreview(content, nextContent) : '',
+      changed,
+      applied: true,
+      items,
+      details: {
+        action: normalized.action,
+        items,
+        changedTaskIds,
+        skipped,
+        ...(repaired.repairs.length ? { materializedAncestors: repaired.repairs } : {}),
+      },
+    },
+    nextDoc,
+    ...(nextGraph ? { nextGraph } : {}),
+  };
+}
+
+export function planOrgTaskBatch(
+  content: string,
+  sourcePath: string,
+  request: OrgTaskBatchRequest,
+  commit?: { previewHash?: string }
+): OrgTaskBatchPlan {
+  return planOrgTaskBatchInternal(content, sourcePath, request, commit).plan;
+}
+
+/**
+ * Raise the batch rejection as the same diagnostic the single-task command
+ * would report, so CLI wiring keeps error codes and exit statuses aligned.
+ */
+export function throwIfOrgTaskBatchRejected(plan: OrgTaskBatchPlan): void {
+  if (!plan.error) return;
+  throw new OrgTaskEditError(
+    plan.error.message,
+    plan.error.code,
+    plan.error.fix ? { fix: plan.error.fix } : {}
+  );
+}
+
 function makeOrgTaskLockError(kind: FileLockErrorKind, info: FileLockErrorInfo): OrgTaskEditError {
   if (kind === 'create-failed') {
     const code = (info.cause as NodeJS.ErrnoException | undefined)?.code ?? String(info.cause);
@@ -2883,11 +3262,32 @@ async function stageOrgTaskSourceFile(
   };
 }
 
-async function commitOrgTaskMutation(
+interface OrgTaskEditPlanLike {
+  changed: boolean;
+  nextContent: string;
+}
+
+interface PlannedOrgTaskEdit<Plan extends OrgTaskEditPlanLike> {
+  plan: Plan;
+  nextDoc: OrgTasksDocument;
+  nextGraph?: OrgTaskExecutionGraph;
+}
+
+/**
+ * Shared commit pipeline for one atomic task edit: one lock, one staged source
+ * write and one graph refresh. Both the single-mutation and the batch entries
+ * go through it, so a batch can never take more than one lock or write twice.
+ */
+async function commitOrgTaskEdit<Plan extends OrgTaskEditPlanLike>(
   sourcePath: string,
-  mutation: OrgTaskMutation,
-  options: ApplyOrgTaskMutationOptions = {}
-): Promise<OrgTaskMutationResult> {
+  planFor: (
+    content: string,
+    resolvedSourcePath: string,
+    commit: ApplyOrgTaskMutationOptions
+  ) => PlannedOrgTaskEdit<Plan>,
+  options: ApplyOrgTaskMutationOptions,
+  allowMissingSource: boolean
+): Promise<Plan & { applied: boolean; graph?: OrgTaskGraphCommitStatus }> {
   const graphPaths = resolveOrgTaskGraphPaths(
     options.changeDir ?? path.dirname(sourcePath),
     sourcePath
@@ -2904,17 +3304,16 @@ async function commitOrgTaskMutation(
     try {
       currentContent = await fs.readFile(graphPaths.sourcePath, 'utf-8');
     } catch (error) {
-      if (mutation.type === 'create' && isNodeErrorCode(error, 'ENOENT')) {
+      if (allowMissingSource && isNodeErrorCode(error, 'ENOENT')) {
         currentContent = '';
       } else {
         throw error;
       }
     }
 
-    const { plan, nextDoc, nextGraph } = planOrgTaskMutationInternal(
+    const { plan, nextDoc, nextGraph } = planFor(
       currentContent,
       graphPaths.sourcePath,
-      mutation,
       options
     );
     if (!plan.changed) {
@@ -3006,5 +3405,25 @@ export async function applyOrgTaskMutation(
   mutation: OrgTaskMutation,
   options: ApplyOrgTaskMutationOptions = {}
 ): Promise<OrgTaskMutationResult> {
-  return commitOrgTaskMutation(sourcePath, mutation, options);
+  return commitOrgTaskEdit(
+    sourcePath,
+    (content, resolvedSourcePath, commit) =>
+      planOrgTaskMutationInternal(content, resolvedSourcePath, mutation, commit),
+    options,
+    mutation.type === 'create'
+  );
+}
+
+export async function applyOrgTaskBatch(
+  sourcePath: string,
+  request: OrgTaskBatchRequest,
+  options: ApplyOrgTaskMutationOptions = {}
+): Promise<OrgTaskBatchResult> {
+  return commitOrgTaskEdit(
+    sourcePath,
+    (content, resolvedSourcePath, commit) =>
+      planOrgTaskBatchInternal(content, resolvedSourcePath, request, commit),
+    options,
+    false
+  );
 }
