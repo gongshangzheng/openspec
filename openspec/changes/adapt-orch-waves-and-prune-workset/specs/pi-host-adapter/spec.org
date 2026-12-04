@@ -1,0 +1,30 @@
+* MODIFIED Requirements
+
+** Requirement: Register zero-dependency portable Pi tools with direct CLI execution
+
+生成的 =.pi/extensions/openspec.ts= SHALL 保持零外部包依赖且不硬编码本地检出路径，通过 =OPENSPEC_BIN= 与可选 =OPENSPEC_CLI_ARGS= 仅注册纯 OpenSpec 任务与校验工具（ =openspec_task_list= 、 =openspec_task_show= 、 =openspec_task_next= 含可选 =role= 、 =runnable= 与 =waves= 参数、 =openspec_task_ready= 、 =openspec_task_mutate= 、 =openspec_validate= ），不注册任何 worktree 或 workspace 工具与钩子，也不触发 =ctx.ui.confirm= 。
+
+*** Scenario: Portable tool, command, and archive-reminder hook registration without external imports
+- *WHEN* 在独立测试上下文或 Pi 宿主中加载生成的 =.pi/extensions/openspec.ts=
+- *THEN* 扩展使用纯 JSON Schema 参数对象仅注册 =openspec_task_list= 、 =openspec_task_show= 、 =openspec_task_next= 、 =openspec_task_ready= 、 =openspec_task_mutate= 与 =openspec_validate= 六个工具
+- *AND* 扩展仅使用 Node.js 内置模块与 OpenSpec CLI 工作，不导入 =@earendil-works/pi-coding-agent= 或任何外部 Pi 运行期包，不包含 =worktree_*= 工具、 =openspec_workspace= 、 =/worktree= 命令或归档提醒/共享目录钩子，也不调用 =ctx.ui.confirm=
+
+*** Scenario: Direct task mutation execution supports optional preview and stale previewHash check
+- *WHEN* 调用 =openspec_task_next= （传入 =start: true= 与可选 =role= ）或 =openspec_task_mutate= 执行任务变更
+- *THEN* 工具直接调用 =openspec task ... --json= ，透传 =--role <role>= （如指定）且不触发 =ctx.ui.confirm=
+- *AND* 传入 =preview: true= 时透传 =--preview= 返回差异与哈希而不写入磁盘；传入过期的 =previewHash= 时由 CLI 拒绝并返回 =preview_hash_mismatch= 错误码
+
+*** Scenario: Structured CLI errors and store scoping propagate without fallback
+- *WHEN* 调用任务工具或 =openspec_validate= 时指定了 =--store= 、无效任务参数或发生 CLI 锁定/校验失败
+- *THEN* 扩展将参数与目标工作目录（通过 =path.resolve()= 跨平台解析）精确透传至 CLI，并将 CLI 返回的原始 =code= 、 =message= 与 =fix= 诊断信息作为异常抛出，不做静默吞错或默认回退
+
+*** Scenario: Ready candidates and waves are reachable from Pi
+- *WHEN* 调用 =openspec_task_next= 并传入 =runnable: true= 与 =waves: true=
+- *THEN* 工具透传 =--runnable --waves --json= ，返回与 CLI 相同的 =waves= 结构
+- *AND* 每个波次任务项都带稳定 =orgId= ，未声明约束的字段不出现
+
+*** Scenario: Role and effort hints pass through unchanged
+- *GIVEN* 任务声明了 =:ROLE: verifier= 与 =:EFFORT: S=
+- *WHEN* Pi 侧读取任务或波次
+- *THEN* 返回体中的 =taskRole= 与 =effort= 与清单原文一致
+- *AND* 扩展不解释、不映射、也不校验这两个取值，也不因此生成角色合同卡

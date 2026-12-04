@@ -1,0 +1,25 @@
+* ADDED Requirements
+
+** Requirement: Completion registry stays in sync with the task command surface
+
+The completion registry SHALL list the new =task batch= subcommand and the =--waves=, =--report-file=, =--task-role=, =--effort= and =--role= options by name, and SHALL no longer list the =workset= command group or the =feedback= command. Generated scripts for every supported shell SHALL derive their completions from that registry.
+
+*** Scenario: Task batch completion
+- *WHEN* the user types =openspec task ba<TAB>=
+- *THEN* the shell completes to =openspec task batch=
+- *AND* the registry exposes =--action=, =--task=, =--change=, =--preview= and =--preview-hash= for it
+
+*** Scenario: New task options complete
+- *WHEN* the user types =openspec task next --r<TAB>= or =openspec task evidence --r<TAB>=
+- *THEN* =--runnable=, =--waves= and =--role= are offered for =task next=, and =--report-file= is offered for =task evidence=
+- *AND* =--task-role= and =--effort= are offered for =task create= and =task edit=, while =--role= stays the execution contract flag of =task next=
+
+*** Scenario: Retired command groups are no longer offered
+- *WHEN* the user types =openspec wor<TAB>= or =openspec fee<TAB>=
+- *THEN* neither =openspec workset= nor =openspec feedback= is suggested
+- *AND* their subcommands and flags are absent from every generated script
+
+*** Scenario: Every shell stays consistent with the registry
+- *WHEN* completion scripts are generated for zsh, bash, fish and PowerShell
+- *THEN* all four scripts contain the same new entries and the same removals
+- *AND* the registry unit test enumerates those entries by name instead of pattern matching

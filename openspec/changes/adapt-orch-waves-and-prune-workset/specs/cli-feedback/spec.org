@@ -1,0 +1,29 @@
+* REMOVED Requirements
+
+** Requirement: Feedback command
+- *Reason*: =openspec feedback= 随反馈渠道退场一并移除；OpenSpec 不再内置创建 GitHub Issue 的命令面。
+- *Migration*: 通过仓库自身的 Issue 模板或用户所在宿主/编排器的反馈渠道提交反馈；不需要 CLI 中转。
+
+** Requirement: GitHub CLI dependency
+- *Reason*: 命令退场后不再需要 =gh= 可用性探测、登录状态检查与手动兜底输出。
+- *Migration*: 直接使用 =gh=(或网页) 提交 Issue；OpenSpec 不再代为探测或调用。
+
+** Requirement: Issue metadata
+- *Reason*: 元数据拼装属于已删除的反馈命令实现。
+- *Migration*: 由提交通道的模板承担版本、平台与时间戳字段。
+
+** Requirement: Feedback always works
+- *Reason*: 该契约描述已删除命令在遥测开关与 CI 环境下的行为。
+- *Migration*: 无；反馈提交与 OpenSpec 遥测设置不再相关。
+
+** Requirement: Error handling
+- *Reason*: 错误映射只服务于已删除的 =gh= 调用路径。
+- *Migration*: 由用户所选提交通道自行报告错误。
+
+** Requirement: Feedback skill for agents
+- *Reason*: =/feedback= 技能模板随命令一并移除，代理不再代为起草并提交反馈。
+- *Migration*: 代理可在对话中直接给出建议文本，由用户自行提交到所选渠道。
+
+** Requirement: Shell completions
+- *Reason*: 命令退场后其补全条目一并从注册表移除。
+- *Migration*: 无需迁移；补全脚本重新生成后不再出现 =openspec feedback= 。

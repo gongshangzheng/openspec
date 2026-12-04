@@ -1,0 +1,10 @@
+* MODIFIED Requirements
+
+** Requirement: Enforce shared Org store read and write boundaries across component projects
+
+From both a =store:= pointer repo and a no-=openspec/= component repo using =--store=, Org CLI commands SHALL write changes, tasks, and main specs exclusively inside the resolved Org planning store while keeping sibling repos, read-only reference stores, and standalone Markdown projects byte-unchanged.
+
+*** Scenario: Multi-repo Org workflow and Markdown regression maintain strict isolation
+- *WHEN* a full Org change lifecycle runs from a no-=openspec/= component with =--store= and a pointer component without =--store= alongside a standalone Markdown change
+- *THEN* Org artifacts and =spec.org= updates land only inside the registered Org planning store with zero =tasks.md= projections
+- *AND* sibling repos, read-only Org and Markdown reference stores, and the Markdown project stay byte-identical on disk

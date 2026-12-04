@@ -1,0 +1,271 @@
+#+TITLE: Tasks
+#+STARTUP: num
+#+OPENSPEC_TASK_MODEL: leaf-v1
+#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED
+
+本清单按波次组织。同一波次内的叶子写入范围两两互斥，可以并行执行；跨波次由依赖强制顺序。最后一个波次跑全量类型检查与测试。
+
+* TODO Wave 1：核心契约与退场底座
+:PROPERTIES:
+:ID: be74cc33-ae72-4cb5-83b4-5e74575d090b
+:END:
+先落地五个 core 层契约与三项退场清理，彼此文件互斥。本波次的删除叶子会让构建在收口前短暂缺少引用，由 Wave 2 与 Wave 4 补齐。
+
+** TODO 波次分组计算
+:PROPERTIES:
+:ID: 956a72ca-6ecb-49f2-a318-61b94482f2b0
+:FILES: src/core/org-task-graph.ts,test/core/org-task-graph.test.ts,test/commands/org-task-graph.test.ts
+:END:
+在 ~src/core/org-task-graph.ts~ 增加波次分组的导出函数：在同一执行图快照上按文档位置贪心装填，写入范围 ~:FILES:~ 可能重叠或独占资源 ~:RESOURCES:~ 同名即判冲突，不能证明互不冲突时一律按冲突处理。路径归一直接复用 ~src/core/org-task-dispatch.ts~ 已导出的 ~normalizeOrgTaskDispatchPath~ ，在本文件内实现所有权比较器与波次装填，不修改 ~org-task-dispatch.ts~ ；组内任务项带稳定 ~orgId~ 与文档位置。既有 ~selectRunnableOrgTasks~ 的返回保持不变。
+
+*** Acceptance Criteria
+- ~pnpm exec vitest run test/core/org-task-graph.test.ts~ 通过，且新增用例覆盖：写入范围重叠的两项分属不同波次、资源同名分属不同波次、未声明约束的叶子单独成波、同一输入两次调用得到相同分组。
+- ~pnpm exec vitest run test/commands/org-task-graph.test.ts~ 通过，证明既有 ~runnable~ 输出没有回归。
+- 波次函数不读取也不写入 ~task-graph.json~ ，不改变任何任务状态。
+- ~git diff --stat~ 不包含 ~src/core/org-task-dispatch.ts~ ，证明只做了导入复用。
+
+** TODO 角色与估工提示解析
+:PROPERTIES:
+:ID: c3a76c91-e9ad-4d04-a103-4ee4ccb69229
+:FILES: src/core/parsers/org-tasks.ts,test/core/parsers/org-tasks.test.ts
+:END:
+把解析键集合从 ~FILES~ 、 ~RESOURCES~ 、 ~DRIVER~ 扩展为五键，加入 ~ROLE~ 与 ~EFFORT~ 。二者是纯字符串提示：只要求非空、单行、不含逗号，不校验任何角色名或档位集合。~ROLE~ 与 ~EFFORT~ 走独立解析分支，各自只产出一个单值，绝不进入会产出数组的 ~RESOURCES~ 分支，避免提示值被当成资源名写入。复用既有的“仅叶子可声明、同键重复报错、父任务声明报错”诊断路径。
+
+*** Acceptance Criteria
+- ~pnpm exec vitest run test/core/parsers/org-tasks.test.ts~ 通过。
+- 新增用例覆盖四类拒绝：空值、含逗号、跨行值、父任务声明；每类都带来源行号。
+- 合法值原样返回，不规范化大小写、不做别名映射；同一清单的重复读取结果稳定。
+- 断言 ~role~ 与 ~effort~ 在解析结果里是标量字符串，且不会出现在 ~resources~ 数组中。
+
+** TODO 证据报告摘要
+:PROPERTIES:
+:ID: 262fce75-4d6f-440b-826b-169d4976a3ad
+:FILES: src/core/org-task-evidence.ts,test/core/org-task-evidence.test.ts,test/commands/org-task-evidence.test.ts
+:END:
+在 ~src/core/org-task-evidence.ts~ 增加报告正文合成：按 UTF-8 读取文件，统计字节数与行数；正文不超过 2048 字符时整段使用，超过时截断到 2048 个字符边界并在末尾追加一行 ~Report: <绝对路径> (N bytes, M lines)~ 。文件不存在、不可读或为空时抛出可诊断错误，绝不产生半条证据。
+
+*** Acceptance Criteria
+- ~pnpm exec vitest run test/core/org-task-evidence.test.ts~ 通过。
+- 新增用例覆盖短报告整段写入、长报告截断加引用行、空文件与缺失文件报错、多字节字符不被截断。
+- 同一份内容的 LF 与 CRLF 报告得到相同的行数结论；期望路径用 ~path.join~ 构造。
+- ~pnpm exec vitest run test/commands/org-task-evidence.test.ts~ 通过，证明既有证据写入没有回归。
+
+** TODO 批量事务规划
+:PROPERTIES:
+:ID: cbd8393a-d486-41d4-81ab-649d9d591215
+:FILES: src/core/org-task-editor.ts,test/core/org-task-editor.test.ts,test/commands/org-task-editing.test.ts
+:END:
+在 ~src/core/org-task-editor.ts~ 增加批量变更：把多项稳定身份变更链式应用到同一份文档副本上，任一项失败整体放弃并返回逐项原因，成功时只序列化一次、只产出一个新快照；批量规划拒绝位置选择器，仍支持预览哈希。
+
+*** Acceptance Criteria
+- ~pnpm exec vitest run test/core/org-task-editor.test.ts~ 通过。
+- 新增用例覆盖：三项全部成功时只序列化一次并返回三项详情；第二项失败时文件内容与输入逐字节相同；位置选择器在规划阶段被拒绝。
+- ~pnpm exec vitest run test/commands/org-task-editing.test.ts~ 通过，证明单项变更没有回归。
+
+** TODO 校验报告分组
+:PROPERTIES:
+:ID: 29599ac2-0819-4afe-bdfb-143aeac7cf48
+:FILES: src/core/validation/report-scope.ts,test/core/validation/report-scope.test.ts
+:END:
+新增 ~src/core/validation/report-scope.ts~ ，把一次校验的问题按严重级别与定位路径分类为 ~changedIssues~ 与 ~baselineWarnings~ ：ERROR 一律归入增量，WARNING 按所在目录归类，直接校验 spec 条目时全部归入增量。分组只读不判定，退出码由调用方按增量集决定。
+
+*** Acceptance Criteria
+- ~pnpm exec vitest run test/core/validation/report-scope.test.ts~ 通过。
+- 新增用例覆盖：change 目录内的 WARNING 归入增量、主规格目录内的 WARNING 归入基线、ERROR 归入增量、spec 条目全部归入增量。
+- Windows 与 POSIX 路径用例都用 ~path.join~ 构造，分组结果一致。
+
+** TODO workset 命令族退场
+:PROPERTIES:
+:ID: d2a152fc-f082-4a2d-b005-add955cf6ab5
+:FILES: src/commands/workset.ts,src/commands/workset-input.ts,src/commands/workset-prompts.ts,src/core/worksets.ts,src/core/openers.ts,src/core/global-config.ts,test/commands/workset.test.ts,test/core/worksets.test.ts,test/core/openers.test.ts,test/helpers/fake-tool.ts,test/cli-e2e/workset-journey.test.ts
+:END:
+按名字删除 9 个 workset 实现与测试文件；~src/core/global-config.ts~ 保留文件、只移除 ~openers~ 配置键；~test/helpers/fake-tool.ts~ 保留文件、只删除专属于 workset 的 ~readLaunchLog~ 导出，~createFakeTool~ 与 ~envWithFakeTools~ 继续服务 ~test/core/root-selection.test.ts~ 与 ~test/package-install-scripts.test.ts~ 。保留 ~shared-gather~ 与 ~shared-output~ 及其使用方 ~doctor~ 与 ~context~ 。本叶子不处理 CLI 注册与补全，那两处由 Wave 2 与 Wave 4 收口。
+
+*** Acceptance Criteria
+- 被删除的 9 个 workset 文件都不再存在：~src/commands/workset.ts~ 、 ~workset-input.ts~ 、 ~workset-prompts.ts~ 、 ~src/core/worksets.ts~ 、 ~src/core/openers.ts~ 、 ~test/commands/workset.test.ts~ 、 ~test/core/worksets.test.ts~ 、 ~test/core/openers.test.ts~ 与 ~test/cli-e2e/workset-journey.test.ts~ 。
+- ~src/core/global-config.ts~ 仍然存在，且 ~rg -n "openers" src/core/global-config.ts~ 零命中。
+- ~test/helpers/fake-tool.ts~ 仍然存在，导出 ~createFakeTool~ 与 ~envWithFakeTools~ ，且 ~rg -n "readLaunchLog" test/helpers/fake-tool.ts~ 零命中。
+- 残留引用只出现在 ~src/cli/index.ts~ 、补全注册表与文档中，且在各自由后续叶子处理。
+- ~rg -n "shared-gather|shared-output" src/commands/doctor.ts src/commands/context.ts~ 仍命中，证明共享聚合层未被误删。
+
+** TODO feedback 命令退场
+:PROPERTIES:
+:ID: 17924918-013a-40a2-9c65-363281f39357
+:FILES: src/commands/feedback.ts,src/core/templates/workflows/feedback.ts,src/core/templates/skill-templates.ts,src/core/templates/workflows/router.ts,test/commands/feedback.test.ts,test/core/templates/project-root-guard.test.ts,test/core/templates/skill-templates-parity.test.ts,skills/openspec/references/answers.md
+:END:
+删除 feedback 命令实现与其工作流模板，移除 ~skill-templates.ts~ 中的对应导出，并清理 router 模板与技能参考里指向 ~openspec feedback~ 的引导行。onboard 模板里与命令无关的“等待用户确认”文案保持不变。
+
+*** Acceptance Criteria
+- ~src/commands/feedback.ts~ 与 ~src/core/templates/workflows/feedback.ts~ 不再存在，~rg -n "getFeedbackSkillTemplate" src~ 零命中。
+- ~rg -n "openspec feedback" src skills~ 零命中。
+- ~pnpm exec vitest run test/core/templates/project-root-guard.test.ts test/core/templates/skill-templates-parity.test.ts~ 通过。
+
+** TODO 历史草稿删除
+:PROPERTIES:
+:ID: 4dbd3810-eeb2-4665-8247-2b657bd3cd06
+:FILES: openspec/changes/simplify-skill-installation
+:END:
+整体删除 ~openspec/changes/simplify-skill-installation~ 目录（提案、设计与 90 个无证据的原始 DONE 任务及其规格增量），其实现已在上游落地，规格缺口不在本变更范围。
+
+*** Acceptance Criteria
+- 该目录不再存在，~node bin/openspec.js list --changes~ 不再列出 ~simplify-skill-installation~ 。
+- ~node bin/openspec.js validate --changes --json~ 不再因该目录报告任何条目。
+
+* TODO Wave 2：命令层接线
+:PROPERTIES:
+:ID: 6db2961a-dabd-4e4b-b3f5-3756a07782ab
+:END:
+把 Wave 1 的契约接到 ~task~ 与 ~validate~ 命令上，并清掉 CLI 注册层对已删命令的引用。本波次三个叶子文件互斥。
+
+** TODO task 命令处理器
+:PROPERTIES:
+:ID: 731fcfd1-1bdd-4ae4-abdd-496df70bdb30
+:DEPENDS_ON: 956a72ca-6ecb-49f2-a318-61b94482f2b0,c3a76c91-e9ad-4d04-a103-4ee4ccb69229,262fce75-4d6f-440b-826b-169d4976a3ad,cbd8393a-d486-41d4-81ab-649d9d591215
+:FILES: src/commands/task.ts,test/commands/org-task-reading.test.ts,test/commands/task-batch.test.ts,test/commands/task-evidence-report.test.ts
+:END:
+在 ~src/commands/task.ts~ 接线四处：~next --runnable --waves~ 输出波次、~evidence~ 支持 ~--report-file~ 的正文来源校验与摘要落盘、~batch~ 复用批量规划并保证一次写锁一次写入、读取面透传 ~role~ 与 ~effort~ 。~--waves~ 缺少 ~--runnable~ 时直接报错，~--body~ 与 ~--report-file~ 必须恰好给一个。
+
+*** Acceptance Criteria
+- ~pnpm exec vitest run test/commands/org-task-reading.test.ts test/commands/task-batch.test.ts~ 通过。
+- 新增用例覆盖：波次查询返回 ~waves~ 且任务项带 ~orgId~ 与 ~taskRole~ ；只传 ~--waves~ 报错；~--body~ 与 ~--report-file~ 同传或都不传都报错。
+- ~pnpm exec vitest run test/commands/task-evidence-report.test.ts~ 通过：命令级用例证明长报告落盘为摘要加 ~Report: <绝对路径> (N bytes, M lines)~ 引用行、短报告整段落盘、不可读文件不写入。
+- 批量成功只写一次、批量失败返回 ~applied: false~ 且文件逐字节不变、批量拒绝位置选择器。
+
+** TODO validate 接线
+:PROPERTIES:
+:ID: 0522092e-7f8c-4fa0-a553-f258a0d34b91
+:DEPENDS_ON: 29599ac2-0819-4afe-bdfb-143aeac7cf48
+:FILES: src/commands/validate.ts,test/commands/validate.test.ts
+:END:
+在 ~src/commands/validate.ts~ 调用分组函数，把结果作为附加字段 ~changedIssues~ 与 ~baselineWarnings~ 输出：定位在 ~openspec/specs/**~ 的 WARNING 进基线，其余问题（含全部 ERROR 与 change 自身问题）进增量。退出码与严格模式语义保持不变，既有 ~items~ 、 ~summary~ 、 ~version~ 与 ~root~ 字段保持不变。
+
+*** Acceptance Criteria
+- ~pnpm exec vitest run test/commands/validate.test.ts~ 通过。
+- 用真实基线数据实测：在本仓库运行 ~node bin/openspec.js validate --specs --strict --json~ 时 ~baselineWarnings~ 收纳主规格目录的 WARNING、~changedIssues~ 为空，退出码与今天一致（严格模式下仍为非零）。
+- 关闭严格模式后同一命令退出 0，证明分组没有改变判定。
+- ~--changes~ 与 ~--all~ 用例证明 change 自身问题进 ~changedIssues~ ，且每个条目的 ~issues~ 数组原样保留。
+- 既有 JSON 字段的形状断言保持通过，证明新字段是附加信息。
+
+** TODO CLI 注册清理与 e2e 调整
+:PROPERTIES:
+:ID: 09deb339-2434-4b50-8feb-8e5f1fbe0737
+:DEPENDS_ON: d2a152fc-f082-4a2d-b005-add955cf6ab5,17924918-013a-40a2-9c65-363281f39357
+:FILES: src/cli/index.ts,src/cli/commands/workset.ts,test/cli-e2e/startup-modules.test.ts,test/cli-e2e/shared-org-store-cross-project.test.ts,test/core/cli-is-json-run.test.ts,test/core/templates/workflow-verb-triggers.test.ts
+:END:
+移除 ~src/cli/index.ts~ 对 workset 与 feedback 的导入与注册，删除 ~src/cli/commands/workset.ts~ ，并调整四个受影响的测试：启动模块清单、跨项目门店生命周期用例、JSON 运行判定用例与命令组动词清单。
+
+*** Acceptance Criteria
+- 上述四个测试文件全部通过：~pnpm exec vitest run test/cli-e2e/startup-modules.test.ts test/cli-e2e/shared-org-store-cross-project.test.ts test/core/cli-is-json-run.test.ts test/core/templates/workflow-verb-triggers.test.ts~。
+- ~node bin/openspec.js workset list~ 与 ~node bin/openspec.js feedback "x"~ 都以未知命令失败，且不产生任何文件写入。
+- ~pnpm build~ 通过，证明删除后没有悬空引用。
+
+* TODO Wave 3：宿主、注册与 schema
+:PROPERTIES:
+:ID: 7c3a4b22-ed6e-4b34-9106-fb8061dc2afe
+:END:
+补齐 CLI 子命令注册、两个宿主适配器与 schema 说明。本波次四个叶子文件互斥。
+
+** TODO task 子命令注册
+:PROPERTIES:
+:ID: 16100f0a-363b-43ed-92c5-1684851855d1
+:DEPENDS_ON: 731fcfd1-1bdd-4ae4-abdd-496df70bdb30
+:FILES: src/cli/commands/task.ts
+:END:
+在 ~src/cli/commands/task.ts~ 注册 ~batch~ 子命令（ ~--change~ 、 ~--action~ 、 可重复 ~--task~ 、 ~--preview~ 、 ~--preview-hash~ 、 ~--json~ 、 ~--store~ ），并给 ~next~ 增加 ~--waves~ 、给 ~evidence~ 增加 ~--report-file~ 、给 ~create~ 与 ~edit~ 增加 ~--task-role~ 与 ~--effort~ （不占用 ~next --role~ 的执行角色合同参数名）。
+
+*** Acceptance Criteria
+- ~node bin/openspec.js task batch --help~ 列出上述选项；~node bin/openspec.js task next --help~ 含 ~--waves~ ，~task evidence --help~ 含 ~--report-file~。
+- ~node bin/openspec.js task create --help~ 与 ~task edit --help~ 都含 ~--task-role~ 与 ~--effort~ ，而 ~task next --help~ 的 ~--role~ 语义保持不变。
+- ~pnpm build~ 通过。
+
+** TODO Pi 适配器与受管扩展
+:PROPERTIES:
+:ID: 4dd5cd93-ad65-41ef-98cb-c93e66d030e3
+:DEPENDS_ON: 731fcfd1-1bdd-4ae4-abdd-496df70bdb30
+:FILES: src/integrations/pi/adapter.ts,.pi/extensions/openspec.ts,test/integrations/pi/pi-adapter.test.ts,test/core/host-adapters/init-update-sync.test.ts
+:END:
+给 ~openspec_task_next~ 增加 ~runnable~ 与 ~waves~ 参数并透传 ~--runnable --waves~ ，任务读取类工具原样返回 ~role~ 与 ~effort~ 。同步更新受管的 ~.pi/extensions/openspec.ts~ ，保持与适配器源码一致。
+
+*** Acceptance Criteria
+- ~pnpm exec vitest run test/integrations/pi/pi-adapter.test.ts test/core/host-adapters/init-update-sync.test.ts~ 通过。
+- ~rg -n "waves:" .pi/extensions/openspec.ts~ 命中（匹配对象属性而不是带双引号的键），且扩展仍只注册六个工具。
+- 传入 ~waves~ 而不传 ~runnable~ 时，宿主把 CLI 的结构化错误原样抛出，不静默重试。
+
+** TODO MCP 适配器
+:PROPERTIES:
+:ID: 237f5eb5-64ae-4b1f-8a93-1ad6d9af0b46
+:DEPENDS_ON: 731fcfd1-1bdd-4ae4-abdd-496df70bdb30
+:FILES: src/integrations/mcp/tools.ts,test/integrations/mcp/mcp-server.test.ts
+:END:
+给 MCP 的 ~openspec_task_next~ 增加 ~runnable~ 与 ~waves~ 参数并透传，保持与 Pi 能力对齐；任务工具返回体保留 CLI 原样的 ~role~ 与 ~effort~ 字段，服务端不重新排序、过滤或推导波次。
+
+*** Acceptance Criteria
+- ~pnpm exec vitest run test/integrations/mcp/mcp-server.test.ts~ 通过。
+- 新增用例断言 ~tools/list~ 中 ~openspec_task_next~ 的参数含 ~runnable~ 与 ~waves~ ，且工具返回的波次结构与直接 CLI 调用一致。
+- 传入非法组合时返回结构化工具错误，携带原始 ~code~ 与 ~message~ 。
+
+** TODO schema 说明文字
+:PROPERTIES:
+:ID: 24a1f863-3836-44a0-8827-4f78852cd566
+:DEPENDS_ON: c3a76c91-e9ad-4d04-a103-4ee4ccb69229
+:FILES: schemas/spec-driven-org/schema.yaml
+:END:
+更新 ~schemas/spec-driven-org/schema.yaml~ 的任务编写说明：把“三个执行约束键”改为五个，并写明 ~:ROLE:~ 与 ~:EFFORT:~ 是可选弱提示、只允许叶子声明、不影响状态与验收。
+
+*** Acceptance Criteria
+- ~rg -n "ROLE|EFFORT" schemas/spec-driven-org/schema.yaml~ 命中，且说明中保留“仅叶子可声明、不改变状态与验收”的措辞。
+- ~node bin/openspec.js instructions tasks --change adapt-orch-waves-and-prune-workset --json~ 的输出包含 ~:ROLE:~ 与 ~:EFFORT:~ 说明。
+- ~node bin/openspec.js validate adapt-orch-waves-and-prune-workset --strict --json~ 仍然通过。
+
+* TODO Wave 4：补全与文档
+:PROPERTIES:
+:ID: 925d9e6e-2d6f-4380-9e13-58f69e173f78
+:END:
+把新命令面与退场结果同步到补全注册表和全部文档。
+
+** TODO 补全注册表
+:PROPERTIES:
+:ID: 1dfed203-b022-4b40-8ec5-f14648de0049
+:DEPENDS_ON: 16100f0a-363b-43ed-92c5-1684851855d1,09deb339-2434-4b50-8feb-8e5f1fbe0737
+:FILES: src/core/completions/command-registry.ts,test/core/completions/command-registry.test.ts,test/commands/completion.test.ts
+:END:
+在注册表中按名字增加 ~task batch~ 子命令与 ~--waves~ 、 ~--report-file~ 、 ~--task-role~ 、 ~--effort~ 与 ~--role~ 选项，并按名字删除 workset 命令组与 feedback 命令；四个 shell 的生成脚本继续由注册表派生。
+
+*** Acceptance Criteria
+- ~pnpm exec vitest run test/core/completions/command-registry.test.ts test/commands/completion.test.ts~ 通过。
+- ~node bin/openspec.js completion generate bash~ 的输出含 ~batch~ 与 ~waves~ ，且不含 workset 与 feedback 的命令名。
+- 注册表用例按名字枚举新增与删除项，不使用模式匹配。
+
+** TODO 文档与站点同步
+:PROPERTIES:
+:ID: bae5da2c-0c09-4f3a-b981-e352095add7e
+:DEPENDS_ON: 09deb339-2434-4b50-8feb-8e5f1fbe0737,16100f0a-363b-43ed-92c5-1684851855d1,4dd5cd93-ad65-41ef-98cb-c93e66d030e3,237f5eb5-64ae-4b1f-8a93-1ad6d9af0b46
+:FILES: docs/cli.md,docs/README.md,docs/faq.md,docs/troubleshooting.md,docs/installation.md,docs/glossary.md,docs/stores-beta/user-guide.md,CONTRIBUTING.md,website/docs.sync.config.mjs,SECURITY.md,.agents/skills/openspec/references/answers.md,docs-lab/README.md,docs-lab/sources.md,docs-lab/message-map.md,docs-lab/reference/cli.md,docs-lab/reference/configuration/config-json.md,docs-lab/reference/glossary.md,docs-lab/multi-repo/stores.md,docs-lab/multi-repo/worksets.md
+:END:
+删除文档中的 workset 章节、反馈命令段与相关源映射，包括 ~docs/README.md~ 、 ~docs/faq.md~ 、 ~docs/troubleshooting.md~ 、 ~docs/installation.md~ 的示例行、 ~CONTRIBUTING.md~ 与 ~.agents/skills/openspec/references/answers.md~ 的命令说明；补充任务与校验的新选项说明（波次、批量、任务角色与估工提示、执行角色合同、报告文件、基线告警与增量问题）。~docs-lab/multi-repo/worksets.md~ 一并移除。
+
+*** Acceptance Criteria
+- ~rg -n "workset" docs website SECURITY.md docs-lab~ 零命中；~rg -n "openspec feedback" docs CONTRIBUTING.md website skills .agents/skills~ 零命中（覆盖 ~docs/README.md~ 、 ~docs/faq.md~ 、 ~docs/troubleshooting.md~ 、 ~docs/installation.md~ 、 ~CONTRIBUTING.md~ 与 ~.agents/skills/openspec/references/answers.md~ ）。
+- ~docs/installation.md~ 的 --allow-run 示例行不再把 feedback 列为子命令；~docs/opsx.md~ 面向 Discord 的反馈指引保留。
+- ~docs/cli.md~ 的任务章节列出 ~task batch~ 、 ~--waves~ 、 ~--report-file~ 、 ~--role~ 与 ~--effort~ ，校验章节说明 ~baselineWarnings~ 与 ~changedIssues~ 。
+- ~pnpm exec vitest run test/vocabulary-sweep.test.ts~ 通过（文档词汇与命令名一致）。
+
+* TODO Wave 5：全量验证
+:PROPERTIES:
+:ID: 4c0adb55-033f-4c83-85e6-c5ac4e3b861a
+:END:
+在全部前序叶子完成后跑一次全量验证，确认类型、测试、规格与任务图都干净。
+
+** TODO 全量类型检查与测试
+:PROPERTIES:
+:ID: a1fa3d48-f514-4f07-9cf3-3985b03faa8f
+:DEPENDS_ON: 956a72ca-6ecb-49f2-a318-61b94482f2b0,c3a76c91-e9ad-4d04-a103-4ee4ccb69229,262fce75-4d6f-440b-826b-169d4976a3ad,cbd8393a-d486-41d4-81ab-649d9d591215,29599ac2-0819-4afe-bdfb-143aeac7cf48,d2a152fc-f082-4a2d-b005-add955cf6ab5,17924918-013a-40a2-9c65-363281f39357,731fcfd1-1bdd-4ae4-abdd-496df70bdb30,0522092e-7f8c-4fa0-a553-f258a0d34b91,09deb339-2434-4b50-8feb-8e5f1fbe0737,16100f0a-363b-43ed-92c5-1684851855d1,4dd5cd93-ad65-41ef-98cb-c93e66d030e3,237f5eb5-64ae-4b1f-8a93-1ad6d9af0b46,24a1f863-3836-44a0-8827-4f78852cd566,4dbd3810-eeb2-4665-8247-2b657bd3cd06,1dfed203-b022-4b40-8ec5-f14648de0049,bae5da2c-0c09-4f3a-b981-e352095add7e
+:END:
+跑全量类型检查与测试，并复核规格、任务图与 Org 规范；发现回归时回到对应波次的叶子修复，不在本叶子内直接改正序。
+
+*** Acceptance Criteria
+- ~pnpm build~ 通过（tsc 类型检查与打包均无错误）。
+- ~pnpm test~ 全量通过，没有失败或被跳过的用例。
+- ~node bin/openspec.js validate adapt-orch-waves-and-prune-workset --strict --json~ 返回 ~valid: true~ 与空的 ~issues~ 。
+- ~node bin/openspec.js task graph --change adapt-orch-waves-and-prune-workset --json~ 的诊断数组为空，且没有任何两个同波次叶子的 ~:FILES:~ 重叠。
+- 三份 Org 工件中不出现绝对主目录路径，家目录统一写作 ~$HOME/...~ 形式。
