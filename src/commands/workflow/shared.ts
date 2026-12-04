@@ -16,6 +16,7 @@ import { getSchemaDir, listSchemas } from '../../core/artifact-graph/index.js';
 import type { ReferenceIndexEntry } from '../../core/references.js';
 import { isRootSelectionError } from '../../core/root-selection.js';
 import type { OrgTaskNext } from '../../core/parsers/org-tasks.js';
+import type { WorkflowRole } from './role-contract.js';
 
 // -----------------------------------------------------------------------------
 // Types
@@ -72,6 +73,10 @@ export interface ApplyInstructions {
   context?: string;
   /** Current advisory guidance for apply. */
   operationGuidance?: string[];
+  /** Role the apply instruction is written for (explicit `--role`, default `solo`). */
+  role?: WorkflowRole;
+  /** The 5-to-10-line execution contract for `role`, newline-separated. */
+  roleContract?: string;
 }
 
 export interface ArchiveInstructions {
