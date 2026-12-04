@@ -19,6 +19,7 @@ import {
   type PersistedOrgTaskGraph,
   type PersistedOrgTaskNode,
 } from './org-task-graph-store.js';
+import { normalizeOrgTaskDispatchPath } from './org-task-dispatch.js';
 import {
   parseOrgTasksDocument,
   type OrgTaskModel,
@@ -490,6 +491,140 @@ function buildBlockedCandidate(
       : {}),
     ...(reason ? { reason } : {}),
   };
+}
+
+export interface OrgTaskWave {
+  /** 1-based position of this wave in the deterministic greedy packing. */
+  index: number;
+  tasks: OrgTaskRunnableCandidate[];
+}
+
+export interface GroupOrgTaskWavesOptions {
+  /** Path semantics for ownership folding; defaults to the running platform. */
+  platform?: NodeJS.Platform;
+}
+
+interface OrgTaskWaveClaims {
+  /** Normalized ownership keys of every provable, non-excluded file claim. */
+  fileKeys: string[];
+  /** True only when at least one positive `:FILES:` pattern was declared and every one normalized. */
+  filesProvable: boolean;
+  resources: string[];
+}
+
+function positionParts(position: string): number[] | undefined {
+  const parts = position.split('.');
+  if (parts.length === 0 || parts.some((part) => !/^\d+$/u.test(part))) return undefined;
+  return parts.map((part) => Number(part));
+}
+
+/**
+ * Document order for wave packing: numeric position segments compare before the
+ * lexical spelling, and the stable org ID breaks any remaining tie so one input
+ * always yields one ordering.
+ */
+function compareOrgTaskWaveOrder(
+  left: OrgTaskRunnableCandidate,
+  right: OrgTaskRunnableCandidate
+): number {
+  const leftParts = positionParts(left.position);
+  const rightParts = positionParts(right.position);
+  if (leftParts && rightParts) {
+    const length = Math.min(leftParts.length, rightParts.length);
+    for (let index = 0; index < length; index += 1) {
+      if (leftParts[index] !== rightParts[index]) return leftParts[index] - rightParts[index];
+    }
+    if (leftParts.length !== rightParts.length) return leftParts.length - rightParts.length;
+  } else if (leftParts) {
+    return -1;
+  } else if (rightParts) {
+    return 1;
+  } else if (left.position !== right.position) {
+    return left.position < right.position ? -1 : 1;
+  }
+  return left.orgId < right.orgId ? -1 : left.orgId > right.orgId ? 1 : 0;
+}
+
+/** A leading `!` marks a picomatch exclusion, so it never claims ownership itself. */
+function splitOrgTaskWaveFilePattern(declared: string): { pattern: string; excluded: boolean } {
+  let bangs = 0;
+  while (bangs < declared.length && declared[bangs] === '!') bangs += 1;
+  return { pattern: declared.slice(bangs), excluded: bangs % 2 === 1 };
+}
+
+/** Windows and macOS fold case, so two spellings may name one file there. */
+function waveOwnershipKey(normalized: string, platform: NodeJS.Platform): string {
+  return platform === 'win32' || platform === 'darwin' ? normalized.toLowerCase() : normalized;
+}
+
+/**
+ * Derives what a candidate provably owns. A glob, absolute, escaping or otherwise
+ * unusable pattern cannot be proven disjoint from anything, and a candidate that
+ * declares no positive `:FILES:` pattern has no provable ownership at all; both
+ * cases are recorded as unprovable instead of being repaired or ignored.
+ */
+function buildOrgTaskWaveClaims(
+  candidate: OrgTaskRunnableCandidate,
+  platform: NodeJS.Platform
+): OrgTaskWaveClaims {
+  const keys = new Set<string>();
+  let positive = 0;
+  let provable = true;
+  for (const declared of candidate.files ?? []) {
+    const { pattern, excluded } = splitOrgTaskWaveFilePattern(declared);
+    if (excluded) continue;
+    positive += 1;
+    const normalized = normalizeOrgTaskDispatchPath(pattern);
+    if (!normalized.ok) {
+      provable = false;
+      continue;
+    }
+    keys.add(waveOwnershipKey(normalized.path, platform));
+  }
+  return {
+    fileKeys: [...keys].sort(),
+    filesProvable: provable && positive > 0,
+    resources: [...new Set(candidate.resources ?? [])].sort(),
+  };
+}
+
+/** Any unprovable claim conflicts with everything; otherwise overlap is exact key or resource equality. */
+function orgTaskWaveClaimsConflict(
+  left: OrgTaskWaveClaims,
+  right: OrgTaskWaveClaims
+): boolean {
+  if (!left.filesProvable || !right.filesProvable) return true;
+  const rightKeys = new Set(right.fileKeys);
+  if (left.fileKeys.some((key) => rightKeys.has(key))) return true;
+  const rightResources = new Set(right.resources);
+  return left.resources.some((resource) => rightResources.has(resource));
+}
+
+/**
+ * Groups the startable and resumable candidates of one `--runnable` snapshot into
+ * ordered mutex waves by greedy first-fit on the current wave: candidates are visited
+ * in document order, join the current wave only when every declared write scope and
+ * exclusive resource proves disjoint, and otherwise open the next wave. Nothing is
+ * read from or written to `task-graph.json`, and no task state changes.
+ */
+export function groupOrgTaskWaves(
+  runnable: OrgTaskRunnableResult,
+  options: GroupOrgTaskWavesOptions = {}
+): OrgTaskWave[] {
+  const platform = options.platform ?? process.platform;
+  const ordered = [...runnable.startable, ...runnable.resumable].sort(compareOrgTaskWaveOrder);
+  const packed: { index: number; tasks: OrgTaskRunnableCandidate[]; claims: OrgTaskWaveClaims[] }[] = [];
+  for (const task of ordered) {
+    const claims = buildOrgTaskWaveClaims(task, platform);
+    const current = packed[packed.length - 1];
+    if (current && current.claims.every((existing) => !orgTaskWaveClaimsConflict(existing, claims))) {
+      current.tasks.push(task);
+      current.claims.push(claims);
+      continue;
+    }
+    packed.push({ index: packed.length + 1, tasks: [task], claims: [claims] });
+  }
+  return packed.map(({ index, tasks }) => ({ index, tasks }));
 }
 
 /**
