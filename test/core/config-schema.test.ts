@@ -385,6 +385,18 @@ describe('config-schema', () => {
       });
       expect(result.success).toBe(false);
     });
+
+    it('should keep loading a config that still carries the retired worktree section', () => {
+      // `openspec worktree` is retired, but an existing config.json may still
+      // hold the machine-level roots it used to read. Dropping the command must
+      // never make an old file fail validation.
+      const result = GlobalConfigSchema.safeParse({
+        featureFlags: {},
+        worktree: { root: '/tmp/worktrees', repoRoots: { '/repo/main': '/tmp/worktrees/repo' } },
+        someFutureField: true,
+      });
+      expect(result.success).toBe(true);
+    });
   });
 
   describe('validateConfigKeyPath telemetry', () => {
