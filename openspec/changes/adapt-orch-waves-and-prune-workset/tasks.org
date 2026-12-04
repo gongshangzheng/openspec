@@ -5,13 +5,13 @@
 
 本清单按波次组织。同一波次内的叶子写入范围两两互斥，可以并行执行；跨波次由依赖强制顺序。最后一个波次跑全量类型检查与测试。
 
-* TODO Wave 1：核心契约与退场底座
+* DONE Wave 1：核心契约与退场底座
 :PROPERTIES:
 :ID: be74cc33-ae72-4cb5-83b4-5e74575d090b
 :END:
 先落地五个 core 层契约与三项退场清理，彼此文件互斥。本波次的删除叶子会让构建在收口前短暂缺少引用，由 Wave 2 与 Wave 4 补齐。
 
-** TODO 波次分组计算
+** DONE 波次分组计算
 :PROPERTIES:
 :ID: 956a72ca-6ecb-49f2-a318-61b94482f2b0
 :FILES: src/core/org-task-graph.ts,test/core/org-task-graph.test.ts,test/commands/org-task-graph.test.ts
@@ -23,8 +23,16 @@
 - ~pnpm exec vitest run test/commands/org-task-graph.test.ts~ 通过，证明既有 ~runnable~ 输出没有回归。
 - 波次函数不读取也不写入 ~task-graph.json~ ，不改变任何任务状态。
 - ~git diff --stat~ 不包含 ~src/core/org-task-dispatch.ts~ ，证明只做了导入复用。
+*** Evidence
+**** [PASS] 2026-12-04T19:33:11.217Z org-task-graph.ts: wave grouping 26+15 passed, org-task-dispatch.ts untouched
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 291d3927cbdd4c2889ea29d614048f86eb870667619b9d70539f5a18ad1bd1b5
+:RECORDED_AT: 2026-12-04T19:33:11.217Z
+:END:
+org-task-graph.ts: wave grouping 26+15 passed, org-task-dispatch.ts untouched; combined Wave 1 merge: 16 test files green.
 
-** TODO 角色与估工提示解析
+** DONE 角色与估工提示解析
 :PROPERTIES:
 :ID: c3a76c91-e9ad-4d04-a103-4ee4ccb69229
 :FILES: src/core/parsers/org-tasks.ts,test/core/parsers/org-tasks.test.ts
@@ -36,8 +44,16 @@
 - 新增用例覆盖四类拒绝：空值、含逗号、跨行值、父任务声明；每类都带来源行号。
 - 合法值原样返回，不规范化大小写、不做别名映射；同一清单的重复读取结果稳定。
 - 断言 ~role~ 与 ~effort~ 在解析结果里是标量字符串，且不会出现在 ~resources~ 数组中。
+*** Evidence
+**** [PASS] 2026-12-04T19:33:11.576Z org-tasks.ts: scalar :ROLE:/:EFFORT: parser 35 passed, tsc exit 0
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 34a4fcf1d36610f59855dad83c40892dcb05bdbba61dd6181e7b8c4087536400
+:RECORDED_AT: 2026-12-04T19:33:11.576Z
+:END:
+org-tasks.ts: scalar :ROLE:/:EFFORT: parser 35 passed, tsc exit 0; combined Wave 1 merge: 16 test files green.
 
-** TODO 证据报告摘要
+** DONE 证据报告摘要
 :PROPERTIES:
 :ID: 262fce75-4d6f-440b-826b-169d4976a3ad
 :FILES: src/core/org-task-evidence.ts,test/core/org-task-evidence.test.ts,test/commands/org-task-evidence.test.ts
@@ -49,8 +65,16 @@
 - 新增用例覆盖短报告整段写入、长报告截断加引用行、空文件与缺失文件报错、多字节字符不被截断。
 - 同一份内容的 LF 与 CRLF 报告得到相同的行数结论；期望路径用 ~path.join~ 构造。
 - ~pnpm exec vitest run test/commands/org-task-evidence.test.ts~ 通过，证明既有证据写入没有回归。
+*** Evidence
+**** [PASS] 2026-12-04T19:33:11.890Z org-task-evidence.ts: report body composer 13+12 passed, tsc exit 0
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 94ee42953e26531237a7df2cf0342fc11a01ada0e75b84186ccd2b181c1f8a26
+:RECORDED_AT: 2026-12-04T19:33:11.890Z
+:END:
+org-task-evidence.ts: report body composer 13+12 passed, tsc exit 0; combined Wave 1 merge: 16 test files green.
 
-** TODO 批量事务规划
+** DONE 批量事务规划
 :PROPERTIES:
 :ID: cbd8393a-d486-41d4-81ab-649d9d591215
 :FILES: src/core/org-task-editor.ts,test/core/org-task-editor.test.ts,test/commands/org-task-editing.test.ts
@@ -61,8 +85,16 @@
 - ~pnpm exec vitest run test/core/org-task-editor.test.ts~ 通过。
 - 新增用例覆盖：三项全部成功时只序列化一次并返回三项详情；第二项失败时文件内容与输入逐字节相同；位置选择器在规划阶段被拒绝。
 - ~pnpm exec vitest run test/commands/org-task-editing.test.ts~ 通过，证明单项变更没有回归。
+*** Evidence
+**** [PASS] 2026-12-04T19:33:12.219Z org-task-editor.ts: atomic batch planner 71+33 passed, tsc exit 0
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 95e96493b3f5efc923f0016e5bc544b83da6807cabf695d8683552276f809249
+:RECORDED_AT: 2026-12-04T19:33:12.219Z
+:END:
+org-task-editor.ts: atomic batch planner 71+33 passed, tsc exit 0; combined Wave 1 merge: 16 test files green.
 
-** TODO 校验报告分组
+** DONE 校验报告分组
 :PROPERTIES:
 :ID: 29599ac2-0819-4afe-bdfb-143aeac7cf48
 :FILES: src/core/validation/report-scope.ts,test/core/validation/report-scope.test.ts
@@ -73,8 +105,16 @@
 - ~pnpm exec vitest run test/core/validation/report-scope.test.ts~ 通过。
 - 新增用例覆盖：change 目录内的 WARNING 归入增量、主规格目录内的 WARNING 归入基线、ERROR 归入增量、spec 条目全部归入增量。
 - Windows 与 POSIX 路径用例都用 ~path.join~ 构造，分组结果一致。
+*** Evidence
+**** [PASS] 2026-12-04T19:33:12.529Z validation/report-scope.ts: 17 passed, tsc exit 0
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 3cc9f471f5760463b6878ac7427d3b79b34eec459664a8e398d17877e88aee44
+:RECORDED_AT: 2026-12-04T19:33:12.529Z
+:END:
+validation/report-scope.ts: 17 passed, tsc exit 0; combined Wave 1 merge: 16 test files green.
 
-** TODO workset 命令族退场
+** DONE workset 命令族退场
 :PROPERTIES:
 :ID: d2a152fc-f082-4a2d-b005-add955cf6ab5
 :FILES: src/commands/workset.ts,src/commands/workset-input.ts,src/commands/workset-prompts.ts,src/core/worksets.ts,src/core/openers.ts,src/core/global-config.ts,test/commands/workset.test.ts,test/core/worksets.test.ts,test/core/openers.test.ts,test/helpers/fake-tool.ts,test/cli-e2e/workset-journey.test.ts
@@ -87,8 +127,16 @@
 - ~test/helpers/fake-tool.ts~ 仍然存在，导出 ~createFakeTool~ 与 ~envWithFakeTools~ ，且 ~rg -n "readLaunchLog" test/helpers/fake-tool.ts~ 零命中。
 - 残留引用只出现在 ~src/cli/index.ts~ 、补全注册表与文档中，且在各自由后续叶子处理。
 - ~rg -n "shared-gather|shared-output" src/commands/doctor.ts src/commands/context.ts~ 仍命中，证明共享聚合层未被误删。
+*** Evidence
+**** [PASS] 2026-12-04T19:33:12.852Z workset removal (9 deleted, global-config/fake-tool trimmed): 66+8 passed
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: c397ceede4227d7d879419f315f137f3e9ace9ac5dc1db3cd7b207ae422383e9
+:RECORDED_AT: 2026-12-04T19:33:12.852Z
+:END:
+workset removal (9 deleted, global-config/fake-tool trimmed): 66+8 passed; combined Wave 1 merge: 16 test files green.
 
-** TODO feedback 命令退场
+** DONE feedback 命令退场
 :PROPERTIES:
 :ID: 17924918-013a-40a2-9c65-363281f39357
 :FILES: src/commands/feedback.ts,src/core/templates/workflows/feedback.ts,src/core/templates/skill-templates.ts,src/core/templates/workflows/router.ts,test/commands/feedback.test.ts,test/core/templates/project-root-guard.test.ts,test/core/templates/skill-templates-parity.test.ts,skills/openspec/references/answers.md
@@ -99,8 +147,16 @@
 - ~src/commands/feedback.ts~ 与 ~src/core/templates/workflows/feedback.ts~ 不再存在，~rg -n "getFeedbackSkillTemplate" src~ 零命中。
 - ~rg -n "openspec feedback" src skills~ 零命中。
 - ~pnpm exec vitest run test/core/templates/project-root-guard.test.ts test/core/templates/skill-templates-parity.test.ts~ 通过。
+*** Evidence
+**** [PASS] 2026-12-04T19:33:13.199Z feedback removal: 51 passed, zero hits for openspec feedback in src/skills
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: f2e16c9405b1719e1628da77c558a10a020692a1995ecc4c9d5efd85fe7af014
+:RECORDED_AT: 2026-12-04T19:33:13.199Z
+:END:
+feedback removal: 51 passed, zero hits for openspec feedback in src/skills; combined Wave 1 merge: 16 test files green.
 
-** TODO 历史草稿删除
+** DONE 历史草稿删除
 :PROPERTIES:
 :ID: 4dbd3810-eeb2-4665-8247-2b657bd3cd06
 :FILES: openspec/changes/simplify-skill-installation
@@ -110,6 +166,14 @@
 *** Acceptance Criteria
 - 该目录不再存在，~node bin/openspec.js list --changes~ 不再列出 ~simplify-skill-installation~ 。
 - ~node bin/openspec.js validate --changes --json~ 不再因该目录报告任何条目。
+*** Evidence
+**** [PASS] 2026-12-04T19:33:13.500Z removed stale simplify-skill-installation (8 files), list/validate/emphasis green
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: d1d803c9069f1a5ef5e31f455c9f4b10e9b0aa7d2f3038f00d857890b1c59198
+:RECORDED_AT: 2026-12-04T19:33:13.500Z
+:END:
+removed stale simplify-skill-installation (8 files), list/validate/emphasis green; combined Wave 1 merge: 16 test files green.
 
 * TODO Wave 2：命令层接线
 :PROPERTIES:
