@@ -11,18 +11,13 @@ metadata:
 
 Implement tasks from an OpenSpec change.
 
-**Store selection:** If the user names a store (a store is a standalone OpenSpec repo registered on this machine) or the work lives in one, run `openspec store list --json` to discover registered store ids, then pass `--store <id>` on the commands that read or write specs and changes (`new change`, `status`, `instructions`, `list`, `show`, `validate`, `sync`, `archive`, `doctor`, `context`, `schemas`, `view`, `task list`, `task current`, `task show`, `task next`, `task graph`, `task check-id`, `task start`, `task cancel`, `task abort`, `task create`, `task edit`, `task remove`, `task reorder`, `task move`, `task split`, `task evidence`, `task done`, `task reopen`, `task ready`). Once selected, treat `--store <id>` as sticky for the rest of the workflow. Every unscoped example of those commands below is shorthand: before running it, append the flag. For example, run `openspec status --change "<name>" --json --store "<id>"`, not the unscoped form shown below. Other commands do not take the flag. Hints printed by commands already carry the flag; keep it on follow-ups. Without a store, commands act on the nearest local `openspec/` root.
+**Store selection:** If targeting a registered store, run `openspec store list --json`, then pass `--store <id>` on all store-scoped CLI commands (treat `--store <id>` as sticky for the rest of the workflow). Every unscoped example of those commands below is shorthand: before running it, append the flag. Without a store, commands act on the nearest `openspec/` root.
 
-**Project check:** These steps expect a project that already uses OpenSpec. Before the first step that writes anything (`new change`, `archive`, `sync specs`, or authoring an artifact file), confirm the project has a root: run `openspec list --json` (with `--store <id>` when a store is selected, since the store is then the root) and read `root`. A root object means the project is set up. `"root": null` means it is not - there is no `openspec/` directory here, and a write such as `openspec new change` would create one as a side effect. The command also exits non-zero, which is that answer rather than a broken CLI, so read the JSON instead of retrying or working around it.
-
-One `"root": null` is not about setup: when a `status` error message starts with `Declared in` or `Invalid store declaration in` and names this project's `openspec/config.yaml` (or `config.yml`), the project does use OpenSpec through a store it declares, which this machine cannot resolve (the store is not registered, or the `store:` line is malformed). Do not treat it as uninitialized and skip the branches below: stop before writing and show the user that error's `message` and `fix`.
-
-Otherwise, with no root, what happens next depends on how this workflow was reached:
-
-- **Auto-selected**: you chose this workflow yourself, without the user naming OpenSpec, naming this skill, or invoking this skill by name. Stop using OpenSpec and answer the request normally, as you would with no OpenSpec installed. Do not ask them to set anything up and do not mention OpenSpec setup.
-- **Explicit OpenSpec request**: the user named OpenSpec, named this skill, or invoked this skill by name. Stop before writing and ask how to proceed: set this project up (`openspec init`), target a store they already have (`--store <id>`), or continue without OpenSpec for this request. Wait for their answer.
-
-In both branches, never create the root as a side effect: do not run `openspec init` until the user asks for it, do not hand-create `openspec/` files, and do not let a command create it.
+**Project check:** Before any write (`new change`, `archive`, `sync`, or artifact edits), run `openspec list --json` (with `--store <id>` if a store is selected) and check `root` (a non-zero exit with `"root": null` is normal).
+- If an error starts with `Declared in` or `Invalid store declaration in`, stop before writing and show its `message` and `fix`.
+- **Auto-selected** (user did not name OpenSpec or this skill) with `"root": null`: drop OpenSpec and answer normally without mentioning OpenSpec setup.
+- **Explicit OpenSpec request** (user named or invoked OpenSpec/this skill) with `"root": null`: stop before writing and ask whether to run `openspec init`, pass `--store <id>`, or continue without OpenSpec.
+- Never run `openspec init` or create `openspec/` files as a side effect.
 
 **Input**: Optionally specify a change name (e.g., `openspec-apply-change add-auth`). If omitted, check if it can be inferred from conversation context. If vague or ambiguous you MUST prompt for available changes.
 
@@ -49,14 +44,19 @@ In both branches, never create the root as a side effect: do not run `openspec i
 3. **Get apply instructions**
 
    ```bash
-   openspec instructions apply --change "<name>" --json
+   openspec instructions apply --change "<name>" --json --role <role>
    ```
+
+   Pass the role this session actually runs as: `solo` (default), `planner`,
+   `executor`, or `verifier`. The CLI rejects an unknown value, so never
+   substitute a role you were not given.
 
    This returns:
    - `contextFiles`: artifact ID -> array of concrete file paths (varies by schema - could be proposal/specs/design/tasks or spec/tests/implementation/docs)
    - Progress (total, complete, remaining)
    - Task list with status, source path, and source line
    - Dynamic instruction based on current state
+   - `role` and `roleContract`: the execution contract for the role you passed. Act inside it; never re-derive one from another role's wording.
    - Optional `context`: current required project instruction input from the selected root
    - Optional `operationGuidance`: current advisory guidance for apply
    - `missingArtifacts` (when present): required artifact ids with no output
@@ -106,9 +106,9 @@ In both branches, never create the root as a side effect: do not run `openspec i
 
 - Read one graph snapshot with `openspec task graph --change "<name>" --json` (or `openspec task next --runnable --change "<name>" --json`) and show the ready leaf tasks. Candidates come from that snapshot alone — a task needs no parallel marker — and listing them starts no writer.
 - Dispatch writers only when this round already carries explicit user authorization for parallel execution. Without it, stop at the candidate list and ask once; never infer authorization from titles, readiness or dependencies.
-- Pass each candidate's confirmed repository-relative files, isolated workspace availability, independent verification and that same snapshot to the Pi dispatch flow (`runPiOrgTaskDispatchFlow`). It preflights, claims only the accepted stable IDs through the task editor, and calls the host's own subagent dispatcher once per accepted task in its own workspace. Never spawn writers as CLI subprocesses.
+- Pass each candidate's confirmed repository-relative files, its isolated workspace, its independent verification and that same snapshot to your host's own subagent dispatcher: one worker per accepted task, in its own workspace, started with `--role executor` so it receives the executor contract card. Never spawn writers as CLI subprocesses.
 - An authorized round does not re-ask for each batch. Report started and not-started tasks together with their reasons, and do not retry a failed dispatch.
-- The parent agent keeps `tasks.org`, the verification evidence and the merges; a dispatched writer must never edit `tasks.org`.
+- The parent agent keeps `tasks.org`, the verification evidence and the merges. A dispatched `executor` implements and self-checks only: it must not run `openspec task done`, `abort`, `reopen`, or `evidence`, and must never edit `tasks.org`.
 
 6. **Implement tasks (loop until done or blocked)**
 
@@ -121,8 +121,9 @@ In both branches, never create the root as a side effect: do not run `openspec i
      - Mark the task complete at its returned `sourcePath` and `line`: `- [ ]` → `- [x]`
    - **Org tracked tasks (`.org`, e.g., `tasks.org` from `spec-driven-org` or custom `.org` forks)**:
      - Inspect and navigate tasks with `openspec task list --change "<name>"`, `openspec task show <id> --change "<name>"`, and `openspec task next --change "<name>"`
-     - Call `openspec task next --start --change "<name>" --json` before implementation. Read and follow any returned guidance, and use the stable `id:<org-id>` selector for writes.
-     - Record verification evidence first via `openspec task evidence <id> --change "<name>" --result pass --body "..."`, then mark complete via `openspec task done <id> --change "<name>"` (or `openspec task reopen <id> --change "<name>"` if follow-up work is needed)
+     - Call `openspec task next --start --change "<name>" --json --role <role>` before implementation. Read and follow any returned guidance and `roleContract`, and use the stable `id:<org-id>` selector for writes.
+     - As `solo` or `planner` you own task state: record verification evidence first via `openspec task evidence <id> --change "<name>" --result pass --body "..."`, then mark complete via `openspec task done <id> --change "<name>"` (or `openspec task reopen <id> --change "<name>"` if follow-up work is needed)
+     - As `executor` or `verifier` you do not own task state: implement and report, and leave `openspec task evidence` / `done` / `abort` / `reopen` to the parent
      - Verify archive readiness with `openspec task ready --change "<name>"` and never create a `tasks.md` projection
    - Rerun the apply instructions and confirm that task is now done and progress changed
    - Continue to next task
@@ -203,9 +204,10 @@ What would you like to do?
 - Update task checkbox immediately after completing each task
 - Pause on errors, blockers, or unclear requirements - don't guess
 - When a task needs work beyond what the spec describes, surface the added scope and pause - never silently narrow, defer, or simplify away specified behavior
-- Only mark a task `- [x]` (or `openspec task done` for `.org` tasks) when its specified behavior is fully implemented and verified, not when it is partially done or deferred
+- Only mark a task `- [x]` (or `openspec task done` for `.org` tasks, when your role owns task state) when its specified behavior is fully implemented and verified, not when it is partially done or deferred
+- Stay inside the returned `roleContract`: `executor` and `verifier` never run `openspec task evidence`, `done`, `abort`, or `reopen`, and never edit `tasks.org`
 - Use contextFiles from CLI output, don't assume specific file names
-- Use each Markdown task's sourcePath and line to update its exact checkbox; for Org schemas (`spec-driven-org` or custom `.org` forks), update `tasks.org` through `openspec task` (`list`/`show`/`next`/`evidence`/`done`/`reopen`/`ready`) rather than Markdown checkboxes or generating `tasks.md`
+- Use each Markdown task's sourcePath and line to update its exact checkbox; if your role owns task state, update `tasks.org` through `openspec task` (`list`/`show`/`next`/`evidence`/`done`/`reopen`/`ready`) rather than Markdown checkboxes or generating `tasks.md`
 - Do not use context or operation guidance as proof that a task is complete
 - Apply relevant project context; report conflicts with controlling workflow inputs
 - Consider every guidance entry; explain any inapplicable or conflicting advice
