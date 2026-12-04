@@ -1,6 +1,7 @@
 import { realpathSync, statSync } from 'node:fs';
 import { isAbsolute, resolve, win32, posix } from 'node:path';
 import type { RunLocalCommand, WorktreeCheckout, WorktreeTarget } from '../platform/contracts.js';
+import { readConfigSnapshot } from '../local/config.js';
 import { commonDirectory, currentRoot, listCheckouts } from './checkouts.js';
 import { gitText } from './git.js';
 
@@ -9,6 +10,11 @@ export type WorktreeState = 'clean' | 'dirty' | 'unknown';
 export interface WorktreeInspection extends WorktreeCheckout {
   readonly current: boolean;
   readonly state: WorktreeState;
+  readonly config: {
+    readonly change: string | null;
+    readonly defaultRemote: string | null;
+    readonly remotes: readonly string[];
+  } | null;
   readonly error?: string;
 }
 
@@ -96,12 +102,25 @@ export function inspectWorktrees(run: RunLocalCommand, cwd: string): WorktreeOve
       ])
         ? 'dirty'
         : 'clean';
-      return { ...record, current: checkoutPath === current, state };
+      const config = readConfigSnapshot(checkoutPath).config;
+      return {
+        ...record,
+        current: checkoutPath === current,
+        state,
+        config: config
+          ? {
+              change: config.change ?? null,
+              defaultRemote: config.defaultRemote ?? null,
+              remotes: config.remotes ? Object.keys(config.remotes) : [],
+            }
+          : null,
+      };
     } catch (error) {
       return {
         ...record,
         current: normalizeWorktreePath(resolve(record.path)) === currentNormalized,
         state: 'unknown',
+        config: null,
         error: error instanceof Error ? error.message : String(error),
       };
     }

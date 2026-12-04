@@ -8,10 +8,17 @@ import { authorizeAfterRemoteRemoval } from "./authorization.js";
 import { appendRemoteDisposition, assertSavedCloseout, previewCloseoutEvidence, saveCloseoutEvidence, type SavedCloseout } from "./evidence.js";
 import { assertCloseout, previewCloseout } from "./report.js";
 import { applyRemoteCleanupWithReceipt, previewRemoteCleanup, type RemoteCleanupResult } from "./remote-cleanup.js";
+import { isMergedState } from "../repository/merge-check.js";
 
 export type PairedRemovalRequest =
-  | { readonly mode: "remote-only"; readonly target: string }
-  | { readonly mode: "with-remote"; readonly target: string; readonly targetBranch: string; readonly recordPath: string };
+  | { readonly mode: "remote-only"; readonly target: string; readonly remoteName: string }
+  | {
+      readonly mode: "with-remote";
+      readonly target: string;
+      readonly remoteName: string;
+      readonly targetBranch: string;
+      readonly recordPath: string;
+    };
 
 export interface PairedRemovalOutcome {
   readonly state: "ok" | "cancelled" | "blocked" | "unknown";
@@ -46,7 +53,7 @@ export async function removePairedWorktree(
     throw new Error("Cannot remove a main or locked worktree, or remove both sides from the current checkout");
   }
   const { config, text } = readConfigSnapshot(target.path);
-  if (!config?.remote) throw new Error("Target does not have a configured paired remote");
+  if (!config?.remotes) throw new Error("Target does not have a configured paired remote");
   const localKept = request.mode === "remote-only" ? "retained" : "not-started";
   const stop = (state: "cancelled" | "blocked", diagnostic: string): PairedRemovalOutcome =>
     ({ state, local: localKept, remote: "not-started", diagnostic });
@@ -57,7 +64,7 @@ export async function removePairedWorktree(
   };
 
   const closeout = request.mode === "with-remote" ? previewCloseout(run, target.path, request.targetBranch) : undefined;
-  if (closeout && closeout.report.local.state !== "merged") {
+  if (closeout && !isMergedState(closeout.report.local.state)) {
     throw new Error(`Task branch is ${closeout.report.local.state}; paired removal requires a merged target`);
   }
   if (closeout && serializeConfig(closeout.config) !== serializeConfig(config)) throw new Error("Pairing changed during preview");
@@ -65,7 +72,7 @@ export async function removePairedWorktree(
   const evidence = request.mode === "with-remote" && closeout
     ? previewCloseoutEvidence(closeout, request.recordPath, "remove") : undefined;
   const adapter = dependencies.adapterFor(config);
-  const remoteOptions = { timeoutMs: 30_000, ...(signal ? { signal } : {}) };
+  const remoteOptions = { timeoutMs: 30_000, remoteName: request.remoteName, ...(signal ? { signal } : {}) };
   const remote = await previewRemoteCleanup(run, target.path, adapter, remoteOptions);
   const verifyLocal = () => {
     assertTarget();
@@ -81,7 +88,7 @@ export async function removePairedWorktree(
     current();
     return decision;
   };
-  const remoteTarget = `${config.remote.host}:${remote.target}`;
+  const remoteTarget = `${config.remotes?.[request.remoteName]?.host ?? request.remoteName}:${remote.target}`;
   if (evidence && await ask({ title: "保存收尾证据？", target: evidence.recordPath, detail: evidence.markdown }) !== "approved") {
     return stop("cancelled", "未确认保存收尾证据");
   }
@@ -115,7 +122,8 @@ export async function removePairedWorktree(
   const finish = (outcome: PairedRemovalOutcome): PairedRemovalOutcome => {
     if (!saved || !evidence) return outcome;
     const result = { ...outcome, recordPath: evidence.recordPath };
-    try { appendRemoteDisposition(saved, outcome.remote, "remote-first"); }
+    if (outcome.remote === "removed") return result;
+    try { appendRemoteDisposition(saved, request.remoteName, outcome.remote, "remote-first"); }
     catch (error) { return { ...result, evidenceDiagnostic: errorText(error) }; }
     return result;
   };

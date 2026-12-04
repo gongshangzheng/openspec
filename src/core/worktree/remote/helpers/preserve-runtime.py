@@ -31,7 +31,7 @@ def canonical(data):
 
 def allowed_file(relative):
     parts = relative.split("/")
-    if relative in (".worktree.json", "data/papers.db", "data/papers.db-wal", "data/papers.db-shm"):
+    if relative in ("data/papers.db", "data/papers.db-wal", "data/papers.db-shm"):
         return True
     if parts[0] == ".run" and len(parts) > 1:
         return True

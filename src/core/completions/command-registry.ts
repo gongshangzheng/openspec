@@ -1310,8 +1310,10 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
         acceptsPositional: true,
         positionals: [{ name: 'name' }],
         flags: [
+          { name: 'root', description: 'Explicit worktree root (highest priority)', takesValue: true },
+          { name: 'change', description: 'Bind the worktree to an OpenSpec change', takesValue: true },
+          { name: 'preset', description: 'Initialize remotes and paths from a project preset', takesValue: true },
           { name: 'start-point', description: 'Starting Git ref or commit (default HEAD)', takesValue: true },
-          { name: 'agent-dir', description: 'Directory holding pi-worktree.json', takesValue: true },
           { name: 'preview', description: 'Preview creation plan without writing' },
           { name: 'yes', description: 'Confirm worktree creation' },
           { name: 'confirm', description: 'Alias for --yes' },
@@ -1355,8 +1357,8 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
         positionals: [{ name: 'target', optional: true }],
         flags: [
           { name: 'all', description: 'Inspect or probe all registered checkouts' },
+          { name: 'remote', description: 'Restrict checks to one named remote', takesValue: true },
           { name: 'probe', description: 'Actively probe enrolled remote servers over SSH (requires --yes)' },
-          { name: 'agent-dir', description: 'Directory holding enrolled server state', takesValue: true },
           { name: 'yes', description: 'Confirm SSH probe execution' },
           { name: 'confirm', description: 'Alias for --yes' },
           COMMON_FLAGS.json,
@@ -1377,8 +1379,9 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
         acceptsPositional: true,
         positionals: [{ name: 'target' }],
         flags: [
-          { name: 'handoff', description: 'Start a visible agent in the target worktree instead of printing a path' },
-          { name: 'summary', description: 'Brief delivered as the new agent first message', takesValue: true },
+          { name: 'handoff', description: 'Start a visible agent or Orca handoff in the target worktree' },
+          { name: 'summary', description: 'Task summary or brief for the handoff', takesValue: true },
+          { name: 'format', description: 'Handoff output format: bundle or orca', takesValue: true },
           {
             name: 'handoff-host',
             description: 'Handoff backend: herdr-desktop, herdr-tui, or orca (default: detected from this session)',
@@ -1395,6 +1398,29 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
         ],
       },
       {
+        name: 'lease',
+        description: 'Acquire, heartbeat, release, list, or prune subagent worktree leases',
+        acceptsPositional: true,
+        positionals: [{ name: 'op' }],
+        flags: [
+          { name: 'session-id', description: 'Caller session identifier', takesValue: true },
+          { name: 'agent', description: 'Agent name recorded on the lease', takesValue: true },
+          { name: 'host', description: 'Host name recorded on the lease', takesValue: true },
+          { name: 'pid', description: 'Long-lived caller process id recorded on the lease', takesValue: true },
+          { name: 'mode', description: 'Lease mode: read or write (default write)', takesValue: true },
+          { name: 'change', description: 'Bound OpenSpec change (defaults to the worktree configuration)', takesValue: true },
+          { name: 'worktree', description: 'Worktree path to lease (defaults to the current checkout)', takesValue: true },
+          { name: 'ttl-ms', description: 'Lease lifetime in milliseconds', takesValue: true },
+          { name: 'no-single-writer', description: 'Allow a second active write lease on the same worktree' },
+          COMMON_FLAGS.json,
+        ],
+      },
+      {
+        name: 'guard-hook',
+        description: 'Antigravity PreToolUse guard for bare git worktree add commands',
+        flags: [],
+      },
+      {
         name: 'runtime',
         description: 'Run worktree runtime lifecycle action',
         acceptsPositional: true,
@@ -1402,7 +1428,8 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
         flags: [
           { name: 'target', description: 'Optional registered branch or worktree path', takesValue: true },
           { name: 'params', description: 'JSON object with action-specific parameters', takesValue: true },
-          { name: 'agent-dir', description: 'Directory holding enrolled server state', takesValue: true },
+          { name: 'remote', description: 'Select one named remote', takesValue: true },
+          { name: 'all', description: 'Run the action for every configured remote' },
           { name: 'preview', description: 'Preview action without mutating state' },
           { name: 'yes', description: 'Confirm mutating runtime action' },
           { name: 'confirm', description: 'Alias for --yes' },

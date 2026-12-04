@@ -338,6 +338,7 @@ describe('openspec mcp spawned stdio JSON-RPC server', () => {
         'openspec_validate',
         'openspec_workspace',
         'openspec_worktree_add',
+        'openspec_worktree_lease',
         'openspec_worktree_list',
         'openspec_worktree_pairing_check',
         'openspec_worktree_remove',
@@ -346,14 +347,30 @@ describe('openspec mcp spawned stdio JSON-RPC server', () => {
         'openspec_worktree_switch',
       ]);
 
-      const switchTool = tools.find((tool) => tool.name === 'openspec_worktree_switch');
-      const switchProperties = (switchTool?.inputSchema as { properties?: Record<string, { enum?: string[] }> })
-        ?.properties;
-      expect(Object.keys(switchProperties ?? {}).sort()).toEqual(
-        expect.arrayContaining(['handoffAgent', 'handoffHost', 'handoffPlace', 'handoff', 'summary', 'target'])
+      const registeredTool = (name: string) => {
+        const tool = tools.find((entry) => entry.name === name);
+        if (!tool) throw new Error(`missing MCP tool ${name}`);
+        return tool;
+      };
+      expect(Object.keys(registeredTool('openspec_worktree_add').inputSchema.properties)).toEqual(
+        expect.arrayContaining(['root', 'change', 'preset'])
       );
-      expect(switchProperties?.handoffHost?.enum).toEqual(['herdr-desktop', 'herdr-tui', 'orca']);
-      expect(switchProperties?.handoffPlace?.enum).toEqual(['tab', 'right', 'down']);
+      expect(Object.keys(registeredTool('openspec_worktree_pairing_check').inputSchema.properties)).toContain('remote');
+      const switchProperties = registeredTool('openspec_worktree_switch').inputSchema.properties as Record<
+        string,
+        { enum?: string[] }
+      >;
+      expect(Object.keys(switchProperties)).toEqual(
+        expect.arrayContaining(['format', 'handoffAgent', 'handoffHost', 'handoffPlace', 'handoff', 'summary', 'target'])
+      );
+      expect(switchProperties.format?.enum).toEqual(['bundle', 'orca']);
+      expect(switchProperties.handoffHost?.enum).toEqual(['herdr-desktop', 'herdr-tui', 'orca']);
+      expect(switchProperties.handoffPlace?.enum).toEqual(['tab', 'right', 'down']);
+      expect(Object.keys(registeredTool('openspec_worktree_runtime').inputSchema.properties)).toEqual(
+        expect.arrayContaining(['remote', 'all'])
+      );
+      expect(registeredTool('openspec_worktree_lease').inputSchema.required).toEqual(['op']);
+      expect(JSON.stringify(tools)).not.toContain('agentDir');
 
       const unknownMethod = await client.request('resources/list');
       expect(unknownMethod.error?.code).toBe(-32601);
@@ -757,6 +774,51 @@ describe('openspec mcp spawned stdio JSON-RPC server', () => {
       const wtPair = await client.callTool('openspec_worktree_pairing_check', { cwd: gitRepoDir });
       expect(wtPair.isError).toBe(false);
       expect(wtPair.structuredContent.rows).toHaveLength(1);
+
+      const leaseAcquire = await client.callTool('openspec_worktree_lease', {
+        cwd: gitRepoDir,
+        op: 'acquire',
+        sessionId: 'mcp-holder',
+        agent: 'codex',
+        mode: 'write',
+        change: 'mcp-demo',
+      });
+      expect(leaseAcquire.isError).toBe(false);
+      expect(leaseAcquire.structuredContent).toMatchObject({
+        acquired: true,
+        lease: { sessionId: 'mcp-holder', mode: 'write', change: 'mcp-demo' },
+      });
+
+      const leaseConflict = await client.callTool('openspec_worktree_lease', {
+        cwd: gitRepoDir,
+        op: 'acquire',
+        sessionId: 'mcp-contender',
+        agent: 'codex',
+        mode: 'write',
+      });
+      expect(leaseConflict.isError).toBe(false);
+      expect(leaseConflict.structuredContent).toMatchObject({
+        acquired: false,
+        conflict: {
+          sessionId: 'mcp-holder',
+          dispatchHint: { target: path.resolve(gitRepoDir) },
+        },
+      });
+
+      const leaseList = await client.callTool('openspec_worktree_lease', {
+        cwd: gitRepoDir,
+        op: 'list',
+      });
+      expect(leaseList.isError).toBe(false);
+      expect(leaseList.structuredContent.leases).toHaveLength(1);
+
+      const leaseRelease = await client.callTool('openspec_worktree_lease', {
+        cwd: gitRepoDir,
+        op: 'release',
+        sessionId: 'mcp-holder',
+      });
+      expect(leaseRelease.isError).toBe(false);
+      expect(leaseRelease.structuredContent).toEqual({ released: true, sessionId: 'mcp-holder' });
 
       const wsCheck = await client.callTool('openspec_workspace', {
         cwd: gitRepoDir,

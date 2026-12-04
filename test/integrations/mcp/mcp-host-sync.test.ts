@@ -76,6 +76,19 @@ describe('MCP project-scoped host config sync (Codex + Antigravity)', () => {
         },
       },
     });
+    expect(JSON.parse(fs.readFileSync(path.join(pluginDir, 'hooks.json'), 'utf-8'))).toEqual({
+      hooks: {
+        PreToolUse: [
+          {
+            matcher: 'run_command|mcp_agy-fast_fast_run_checks',
+            hooks: [{ type: 'command', command: 'openspec worktree guard-hook' }],
+          },
+        ],
+      },
+    });
+    const rules = fs.readFileSync(path.join(pluginDir, 'rules', 'AGENTS.md'), 'utf-8');
+    expect(rules).toContain('openspec_worktree_add');
+    expect(rules).toContain('git worktree add');
     expect(fs.existsSync(path.join(pluginDir, ANTIGRAVITY_MANAGED_MARKER))).toBe(true);
     // Must NOT use .agents/mcp_config.json
     expect(fs.existsSync(path.join(projectDir, '.agents', 'mcp_config.json'))).toBe(false);
@@ -212,6 +225,8 @@ describe('MCP project-scoped host config sync (Codex + Antigravity)', () => {
       expect.arrayContaining([
         expect.objectContaining({ action: 'delete', path: '.agents/plugins/openspec/plugin.json', tool: 'antigravity' }),
         expect.objectContaining({ action: 'delete', path: '.agents/plugins/openspec/mcp_config.json', tool: 'antigravity' }),
+        expect.objectContaining({ action: 'delete', path: '.agents/plugins/openspec/hooks.json', tool: 'antigravity' }),
+        expect.objectContaining({ action: 'delete', path: '.agents/plugins/openspec/rules/AGENTS.md', tool: 'antigravity' }),
         expect.objectContaining({ action: 'delete', path: '.agents/plugins/openspec/.openspec-managed', tool: 'antigravity' }),
       ])
     );
@@ -235,6 +250,8 @@ describe('MCP project-scoped host config sync (Codex + Antigravity)', () => {
         expect.objectContaining({ action: 'delete', path: '.codex/config.toml', tool: 'codex' }),
         expect.objectContaining({ action: 'add', path: '.agents/plugins/openspec/plugin.json', tool: 'antigravity' }),
         expect.objectContaining({ action: 'add', path: '.agents/plugins/openspec/mcp_config.json', tool: 'antigravity' }),
+        expect.objectContaining({ action: 'add', path: '.agents/plugins/openspec/hooks.json', tool: 'antigravity' }),
+        expect.objectContaining({ action: 'add', path: '.agents/plugins/openspec/rules/AGENTS.md', tool: 'antigravity' }),
         expect.objectContaining({ action: 'add', path: '.agents/plugins/openspec/.openspec-managed', tool: 'antigravity' }),
       ])
     );

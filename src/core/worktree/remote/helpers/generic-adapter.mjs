@@ -2,8 +2,10 @@
 // Packaged resource adapter. It is the only process the core starts for remote work:
 // every action runs a fixed helper over the authenticated SSH alias and answers with
 // one bounded JSON object. It never evaluates request data as code.
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { spawn, spawnSync } from "node:child_process";
+import { join, resolve, sep } from "node:path";
 import { sshGitProtocol } from "../ssh-protocol.js";
 import { inheritedSshPin } from "../ssh-pin.js";
 
@@ -33,19 +35,99 @@ async function input(line = false) {
   return Buffer.concat(parts).toString("utf8");
 }
 
-/** Read the paired SSH alias from the accepted configuration; never from argv. */
-function remoteConfig() {
-  let config;
+const ALIAS = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+function gitValue(cwd, args) {
+  const result = spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8", timeout: 10000 });
+  if (result.error || result.status !== 0) return null;
+  return result.stdout.trimEnd();
+}
+
+function canonicalWorktreePath(root) {
+  let resolved = realpathSync(root);
+  if (process.platform === "win32") {
+    resolved = resolved.replace(/^([A-Za-z]):/u, (_match, drive) => `${drive.toUpperCase()}:`);
+  }
+  return resolved.split(sep).join("/");
+}
+
+/** Resolve the local worktree root and common dir, then the shared configuration store file. */
+function localStore() {
+  const cwd = process.cwd();
+  const top = gitValue(cwd, ["rev-parse", "--show-toplevel"]);
+  const commonValue = gitValue(cwd, ["rev-parse", "--git-common-dir"]);
+  if (!top || !commonValue) return null;
+  const root = realpathSync(top);
+  const common = realpathSync(resolve(root, commonValue));
+  const digest = createHash("sha256").update(canonicalWorktreePath(root)).digest("hex");
+  return { root, common, store: join(common, "openspec", "worktrees", `${digest}.json`) };
+}
+
+function readStore(store) {
+  let stat;
   try {
-    config = JSON.parse(readFileSync(".worktree.json", "utf8"));
+    stat = lstatSync(store);
   } catch (error) {
-    throw new Error("cannot read worktree configuration", { cause: error });
+    throw new Error("cannot read worktree configuration store", { cause: error });
   }
-  const host = config?.remote?.host;
-  if (typeof host !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(host)) {
-    throw new Error("configured SSH alias required");
+  if (stat.isSymbolicLink() || !stat.isFile()) throw new Error("worktree configuration store must be a regular file");
+  try {
+    return JSON.parse(readFileSync(store, "utf8"));
+  } catch (error) {
+    throw new Error("cannot read worktree configuration store", { cause: error });
   }
-  return { host, config };
+}
+
+function resolveRemoteName(config, requested) {
+  const remotes = config?.remotes && typeof config.remotes === "object" ? config.remotes : null;
+  if (!remotes || Object.keys(remotes).length === 0) throw new Error("configured remotes required");
+  if (requested !== undefined) {
+    if (typeof requested !== "string" || !Object.hasOwn(remotes, requested)) throw new Error("configured remote not found");
+    return requested;
+  }
+  const name = config.defaultRemote ?? (Object.keys(remotes).length === 1 ? Object.keys(remotes)[0] : undefined);
+  if (typeof name !== "string" || !Object.hasOwn(remotes, name)) {
+    throw new Error("multiple remotes configured; select one explicitly");
+  }
+  return name;
+}
+
+function remoteFromConfig(config, requested, expectedHost) {
+  let name;
+  if (requested === undefined && expectedHost !== undefined) {
+    const remotes = config?.remotes && typeof config.remotes === "object" ? config.remotes : {};
+    const matches = Object.keys(remotes).filter(candidate => remotes[candidate]?.host === expectedHost);
+    name = matches.length === 1 ? matches[0] : resolveRemoteName(config, undefined);
+  } else {
+    name = resolveRemoteName(config, requested);
+  }
+  const host = config.remotes[name]?.host;
+  if (typeof host !== "string" || !ALIAS.test(host)) throw new Error("configured SSH alias required");
+  return { host, config, remoteName: name };
+}
+
+function explicitHost(request) {
+  const value = request?.context?.host ?? request?.host;
+  if (value === undefined) return undefined;
+  if (typeof value !== "string" || !ALIAS.test(value)) throw new Error("configured SSH alias required");
+  return value;
+}
+
+/** Read the selected named remote from the shared store; temp cleanup supplies explicit context. */
+function remoteConfig(request) {
+  const explicit = explicitHost(request);
+  const location = localStore();
+  if (location) {
+    const config = readStore(location.store);
+    const resolved = remoteFromConfig(config, request?.remote, explicit);
+    if (explicit !== undefined && explicit !== resolved.host) {
+      throw new Error("explicit remote host does not match worktree configuration");
+    }
+    return resolved;
+  }
+  if (explicit !== undefined) return { host: explicit, config: null, remoteName: request?.remote };
+  if (request?.config && typeof request.config === "object") return remoteFromConfig(request.config, request?.remote);
+  throw new Error("cannot read worktree configuration");
 }
 
 /** Run one fixed Python helper over SSH with request data on stdin. */
@@ -209,47 +291,50 @@ try {
   if (action === "capabilities-v1") {
     process.stdout.write(JSON.stringify({ version: 1, capabilities: CAPABILITIES }));
   } else if (action === "git-protocol-v1") {
-    const { host } = remoteConfig();
     const request = JSON.parse(Buffer.from(raw, "base64").toString("utf8"));
+    const { host } = remoteConfig(request);
     const reply = await sshGitProtocol(host, request, { timeoutMs: 30000 });
     process.stdout.write(
       JSON.stringify(request.action === "state" ? { version: 1, ...reply } : { version: 1, observation: reply }),
     );
   } else if (action === "remote-resources-v1") {
-    const { host } = remoteConfig();
     const request = JSON.parse(raw);
+    const { host } = remoteConfig(request);
     if (!["identity", "preview", "apply", "remove-preview", "remove-apply"].includes(request.action))
       throw new Error("invalid resource action");
     const result = remotePython(host, RESOURCES, request, 30000, MAX);
     if (result.error || result.signal) throw new Error("resource transport failed; state unknown");
     printReply(result.stdout);
   } else if (action === "preserve-runtime-v1") {
-    const { host } = remoteConfig();
-    const result = remotePython(host, PRESERVE, JSON.parse(raw), 45000, 1024 * 1024);
+    const request = JSON.parse(raw);
+    const { host } = remoteConfig(request);
+    const result = remotePython(host, PRESERVE, request, 45000, 1024 * 1024);
     if (result.error || result.signal) throw new Error("preservation transport failed; state unknown");
     printReply(result.stdout);
   } else if (action === "observe-progress-v1") {
-    const { host } = remoteConfig();
     const request = JSON.parse(raw);
+    const { host } = remoteConfig(request);
     if (request.version !== 1) throw new Error("invalid observation request");
     const result = remotePython(host, OBSERVE, request, 20000, 16384);
     if (result.error || result.signal) throw new Error("progress observation failed; state unknown");
     printReply(result.stdout);
   } else if (action === "closeout-v1") {
-    const { host } = remoteConfig();
     const request = JSON.parse(raw);
+    const { host } = remoteConfig(request);
     if (request.version !== 1 || request.host !== host) throw new Error("invalid closeout request");
     const result = remotePython(host, CLOSEOUT, request, 20000, MAX);
     if (result.error || result.signal || result.status !== 0) throw new Error("closeout observation unavailable");
     printReply(result.stdout);
   } else if (action === "run") {
-    const { host } = remoteConfig();
-    process.stdout.write(await run(host, JSON.parse(raw)));
+    const request = JSON.parse(raw);
+    const { host } = remoteConfig(request);
+    process.stdout.write(await run(host, request));
   } else if (action === "check") {
-    const { host } = remoteConfig();
     try {
+      const request = JSON.parse(raw);
+      const { host } = remoteConfig(request);
       let gpuIdentity;
-      const state = capacity(host, JSON.parse(raw), identity => {
+      const state = capacity(host, request, identity => {
         gpuIdentity = identity;
       });
       process.stdout.write(

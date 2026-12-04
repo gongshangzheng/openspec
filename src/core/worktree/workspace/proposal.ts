@@ -56,9 +56,14 @@ export class ProposalController {
    * preflight; a redundant `independent` assessment at the current checkout is
    * also usable, because the caller explicitly selected that workspace.
    */
-  assess(cwd: string, intent: 'continuing' | 'independent', selfAddress?: string): ProposalPreflight {
+  assess(
+    cwd: string,
+    intent: 'continuing' | 'independent',
+    selfAddress?: string,
+    selfLeaseSessionId?: string
+  ): ProposalPreflight {
     this.intent = intent;
-    const preflight = buildPreflight(this.run, cwd, this.agents, selfAddress);
+    const preflight = buildPreflight(this.run, cwd, this.agents, selfAddress, selfLeaseSessionId);
     this.approval =
       preflight.state === 'ready'
         ? {
@@ -75,9 +80,9 @@ export class ProposalController {
    * Refresh the automatic preflight before the next model decision. Without an
    * explicit continuing assessment this does not create approval.
    */
-  refresh(cwd: string, selfAddress?: string): ProposalPreflight | undefined {
+  refresh(cwd: string, selfAddress?: string, selfLeaseSessionId?: string): ProposalPreflight | undefined {
     if (!this.approval && this.intent !== 'continuing') return undefined;
-    const preflight = buildPreflight(this.run, cwd, this.agents, selfAddress);
+    const preflight = buildPreflight(this.run, cwd, this.agents, selfAddress, selfLeaseSessionId);
     this.approval =
       preflight.state === 'ready'
         ? {
@@ -100,7 +105,12 @@ export class ProposalController {
    * session/worktree and a freshly observed snapshot. Non-proposal targets are not
    * this controller's concern.
    */
-  gateProposalWrite(cwd: string, input: string, selfAddress?: string): ProposalGate {
+  gateProposalWrite(
+    cwd: string,
+    input: string,
+    selfAddress?: string,
+    selfLeaseSessionId?: string
+  ): ProposalGate {
     if (!looksLikeProposal(input)) return { block: false };
     const workspace = captureWorkspace(this.run, cwd);
     if (workspace.state !== 'observed') {
@@ -124,7 +134,7 @@ export class ProposalController {
       return { block: true, reason: PROPOSAL_GUIDANCE };
     }
     if (this.intent === undefined) return { block: true, reason: PROPOSAL_GUIDANCE };
-    const preflight = buildPreflight(this.run, cwd, this.agents, selfAddress);
+    const preflight = buildPreflight(this.run, cwd, this.agents, selfAddress, selfLeaseSessionId);
     if (preflight.state !== 'ready') {
       return {
         block: true,

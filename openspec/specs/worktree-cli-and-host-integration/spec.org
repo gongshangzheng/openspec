@@ -5,41 +5,46 @@
 
 * Requirements
 ** Requirement: 统一 openspec worktree CLI 命令树
-系统 SHALL 在 =src/cli/commands/worktree.ts= 与 =src/commands/worktree.ts= 中注册 =openspec worktree= 命令树并挂载到 =src/cli/index.ts=，提供本地、批量、远端与运行时子命令。
+系统 SHALL 在 ~src/cli/commands/worktree.ts~ 与 ~src/commands/worktree.ts~ 中注册 ~openspec worktree~ 命令树（包括 ~list~、~add~、~remove~、~remove-batch~、~pairing-check~、~switch~、~runtime <action>~、~workspace~、~archive-reminder~、~lease <op>~ 与 ~guard-hook~），支持 ~--root~ / ~--change~ / ~--preset~ / ~--remote~ / ~--all~ / ~--format~ 并移除 ~--agent-dir~，并在 ~add~、~workspace~、~runtime agents~、~switch --handoff~ 与 ~lease acquire~ 冲突时输出环境感知 ~dispatchHint~。
 
 *** Scenario: 执行 worktree 基础与批量管理子命令
-- *WHEN* 用户运行 =openspec worktree list=、=add=、=remove=、=remove-batch=、=pairing-check= 或 =switch=
-- *THEN* CLI 解析参数并调用 =src/core/worktree/= 对应服务执行操作
-- *AND* 支持 =--json= 机器可读输出并在错误时返回非零退出码
+- *WHEN* 用户运行 ~openspec worktree list~、~add~（含 ~--root~ / ~--change~ / ~--preset~）、~remove~、~remove-batch~、~pairing-check~（含 ~--remote~ / ~--all~）、~switch~（含 ~--handoff --format~）或 ~lease <acquire|heartbeat|release|list|prune>~
+- *THEN* CLI 解析参数并调用 ~src/core/worktree/~ 对应服务执行操作，在 ~add~、~workspace~、~switch --handoff~ 与 ~lease acquire~ 写冲突时于文本和 ~--json~ 中附带环境感知 ~dispatchHint~
+- *AND* 支持 ~--json~ 机器可读输出并在错误时返回非零退出码，同时更新 ~src/core/completions/command-registry.ts~ 补全且不再暴露 ~--agent-dir~
 
 *** Scenario: 执行 worktree runtime 复合动作与安全确认标志
-- *WHEN* 用户运行 =openspec worktree runtime <action>=（覆盖 =inspect=、=agents=、=configure=、=provision=、=python=、=server-enroll=、=remote-sync=、=remote-preserve=、=remote-resources=、=remote-python=、=remote-observe=、=closeout=、=remove=、=remote-remove=）
-- *THEN* CLI 将参数校验后分发到 =src/core/worktree/runtime.ts= 执行
+- *WHEN* 用户运行 ~openspec worktree runtime <action>~（覆盖 ~inspect~、~agents~、~configure~、~provision~、~python~、~server-enroll~、~remote-sync~、~remote-preserve~、~remote-resources~、~remote-python~、~remote-observe~、~closeout~、~remove~、~remote-remove~）并可选传入 ~--remote <name>~ 或 ~--all~
+- *THEN* CLI 将参数校验后分发到 ~src/core/worktree/runtime.ts~ 执行
 - *AND* 破坏性操作在缺少显式确认标识时拒绝执行并返回交互提示
 
+*** Scenario: 通过 PreToolUse guard-hook 拦截裸 git worktree add 并安全透传其他命令
+- *WHEN* Antigravity 在 ~PreToolUse~ 阶段调用 ~openspec worktree guard-hook~ 并将 ~run_command~ 或 ~mcp_agy-fast_fast_run_checks~ 的参数 JSON 传入 ~stdin~
+- *THEN* 若命令包含裸 ~git worktree add~（含 ~git -C <dir> worktree add~ 或 ~&& git worktree add~ 等链式命令），命令向 ~stdout~ 输出 ~{"decision":"deny","reason":...}~ 引导改用 ~openspec_worktree_add~ 或 ~openspec worktree add~
+- *AND* 若命令不属于裸 ~git worktree add~（如 ~openspec worktree add~、~git worktree list~ 或普通命令），在 macOS、Linux 与 Windows 下统一输出 ~{}~ 而不返回 ~"decision": "allow"~，保持宿主原有权限校验不变
+
 ** Requirement: 统一 MCP 工具暴露（openspec mcp）
-系统 SHALL 扩展 =src/integrations/mcp/tools.ts=，在 =openspec mcp= 中注册 worktree 管理与 =openspec_workspace= MCP 工具，同步更新 =openspec/specs/mcp-host-adapter/spec.org= 及 MCP 测试断言，并不再维护独立的外挂 MCP 服务器。
+系统 SHALL 扩展 ~src/integrations/mcp/tools.ts~，在 ~openspec mcp~ 中注册 worktree 管理、~openspec_worktree_lease~ 与 ~openspec_workspace~ MCP 工具（共 23 个工具），支持 ~root~、~change~、~preset~、~remote~、~all~ 与 ~format~ 参数并移除 ~agentDir~ 参数。
 
 *** Scenario: 通过 openspec mcp 列出并调用 worktree 与 workspace 工具
-- *WHEN* MCP 客户端连接 =openspec mcp= 并请求 =tools/list= 或调用 =openspec_worktree_*= / =openspec_workspace= 工具
-- *THEN* 服务端返回包含完整输入 Schema 的工具定义并委托给 =src/core/worktree/= 或 =openspec worktree= 执行
-- *AND* 错误结果以规范化的 =isError: true= MCP 响应透传给调用方
+- *WHEN* MCP 客户端连接 ~openspec mcp~ 并请求 ~tools/list~ 或调用 ~openspec_worktree_*~、~openspec_worktree_lease~、~openspec_workspace~ 工具
+- *THEN* 服务端返回包含完整输入 Schema 的工具定义并委托给 ~src/core/worktree/~ 或 ~openspec worktree~ 执行
+- *AND* 错误结果以规范化的 ~isError: true~ MCP 响应透传给调用方
 
 ** Requirement: Pi 宿主扩展自动同步（.pi/extensions/openspec.ts）
-系统 SHALL 扩展 =src/integrations/pi/adapter.ts=，使生成并同步到项目的 =.pi/extensions/openspec.ts= 包含 =/worktree= 斜杠命令、Worktree 与 =openspec_workspace= 工具以及归档后收尾提示钩子，并在 Pi 宿主内完成真实的工作区会话切换；同时同步更新 =openspec/specs/pi-host-adapter/spec.org= 与相关测试。
+系统 SHALL 扩展 ~src/integrations/pi/adapter.ts~，使生成并同步到项目的 ~.pi/extensions/openspec.ts~ 包含 ~/worktree~ 斜杠命令、Worktree 与 ~worktree_lease~ 工具、~openspec_workspace~ 门禁工具与归档后收尾提示钩子，支持 ~root~ / ~change~ / ~preset~ / ~remote~ / ~all~ / ~format~ 参数并移除 ~agentDir~ 参数；同时在 Pi 宿主内完成真实的工作区会话切换。
 
 *** Scenario: 在 Pi 中执行 openspec init 或 update 后获得完整 worktree 能力
-- *WHEN* 用户运行 =openspec init --tools pi= 或 =openspec update= 同步 Pi 宿主适配文件
-- *THEN* 生成的 =.pi/extensions/openspec.ts= 注册 =/worktree= 命令、Worktree 工具、=openspec_workspace= 门禁工具与 =tool_result= 归档收尾提醒
-- *AND* 任务、校验、Worktree 生命周期与工作区工具通过 =openspec= CLI 执行，会话切换在扩展内调用 Pi 会话 API 完成
+- *WHEN* 用户运行 ~openspec init --tools pi~ 或 ~openspec update~ 同步 Pi 宿主适配文件
+- *THEN* 生成的 ~.pi/extensions/openspec.ts~ 除既有任务与校验工具外，同时注册 ~/worktree~ 命令、Worktree 与 ~worktree_lease~ 工具、~openspec_workspace~ 门禁工具与 ~tool_result~ 归档收尾提醒
+- *AND* 任务、校验、Worktree 生命周期与工作区工具通过 ~openspec~ CLI 执行，保持扩展自身的零外部 npm 依赖特性，会话切换在扩展内调用 Pi 会话 API 完成
 
 ** Requirement: 构建阶段远端辅助脚本打包与跨平台路径安全
-系统 SHALL 更新 =build.js=，在执行构建时将 =src/core/worktree/remote/helpers/= 下的 8 个远端辅助脚本（Python 与 MJS）原样复制到 =dist/core/worktree/remote/helpers/=，并在全部定位逻辑中使用跨平台路径拼接。
+系统 SHALL 更新 ~build.js~，在执行构建时将 ~src/core/worktree/remote/helpers/~ 下的 8 个远端辅助脚本（Python 与 MJS）原样复制到 ~dist/core/worktree/remote/helpers/~，并在全部定位逻辑中使用跨平台路径拼接，确保脚本从 ~<common-dir>/openspec/worktrees/<hash>.json~ 读取配置。
 
 *** Scenario: 构建产物包含完整远端辅助脚本并在全局安装后可定位
-- *WHEN* 开发者运行 =node build.js= 并通过全局安装执行 =openspec worktree= 远端动作
-- *THEN* =dist/core/worktree/remote/helpers/= 中存在全部 8 个脚本且保留可执行逻辑
-- *AND* 脚本路径解析全部通过 =path.join()= / =path.resolve()= 基于包目录推导，在 macOS、Linux 与 Windows 下均能准确定位
+- *WHEN* 开发者运行 ~node build.js~ 并通过全局安装执行 ~openspec worktree~ 远端动作
+- *THEN* ~dist/core/worktree/remote/helpers/~ 中存在全部 8 个脚本且保留可执行逻辑，能够读取 ~<common-dir>/openspec/worktrees/<hash>.json~
+- *AND* 脚本路径解析全部通过 ~path.join()~ / ~path.resolve()~ 基于包目录推导，在 macOS、Linux 与 Windows 下均能准确定位
 
 ** Requirement: worktree switch 按宿主能力分层
 系统 SHALL 让 =openspec worktree switch= 在不具备会话替换能力的宿主（CLI、Codex、Antigravity 与 MCP）中返回目标 worktree 的路径、分支与 =cd= 指引，并把 Orca 交接保留为显式请求的旁路；Pi 宿主通过项目级扩展执行真实切换，不再以路径提示作为默认结果。

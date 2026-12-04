@@ -68,6 +68,12 @@ describe('worktree platform primitives', () => {
       reason: expect.stringContaining('unsupported on Windows'),
     });
     expect(decideWorktreePlatformCapability('local-removal', 'darwin').supported).toBe(true);
+    expect(decideWorktreePlatformCapability('local-removal', 'linux')).toEqual({
+      capability: 'local-removal',
+      platform: 'linux',
+      supported: true,
+      reason: null,
+    });
     expect(() => assertWorktreePlatformCapability('remote-enrollment', 'win32')).toThrow(
       /unsupported on Windows/
     );

@@ -1,0 +1,117 @@
+import { readdirSync, readlinkSync } from 'node:fs';
+import { posix, resolve } from 'node:path';
+import { runBoundedProcess } from '../platform/launch.js';
+
+export interface ProcessScanDependencies {
+  readonly platform?: NodeJS.Platform;
+  readonly procRoot?: string;
+  readonly lsof?: typeof runBoundedProcess;
+  readonly readdir?: (path: string) => readonly string[];
+  readonly readlink?: (path: string) => string;
+}
+
+function isInside(root: string, candidate: string): boolean {
+  const delta = posix.relative(root, candidate);
+  return delta === '' || (!posix.isAbsolute(delta) && delta !== '..' && !delta.startsWith('../'));
+}
+
+function scanWithLsof(root: string, lsof: typeof runBoundedProcess): void {
+  let scan;
+  try {
+    scan = lsof('/usr/sbin/lsof', ['-n', '-P', '-F', 'pcn', '+D', root], {
+      cwd: '/',
+      timeoutMs: 15_000,
+      maxBuffer: 1024 * 1024,
+    });
+  } catch (error) {
+    throw new Error(
+      `external process check unknown: ${error instanceof Error ? error.message : String(error)}`,
+      { cause: error }
+    );
+  }
+  if ((scan.code !== 0 && scan.code !== 1) || scan.stderr.trim()) {
+    throw new Error(`external process check unknown: ${scan.stderr.trim() || `exit code ${scan.code}`}`);
+  }
+  let pid = 0;
+  let command = '';
+  for (const line of scan.stdout.split('\n')) {
+    if (line.startsWith('p')) {
+      pid = Number(line.slice(1));
+      command = '';
+    } else if (line.startsWith('c')) {
+      command = line.slice(1);
+    } else if (line.startsWith('n') && pid !== process.pid) {
+      throw new Error(`worktree has an external process: ${pid}${command ? ` (${command})` : ''}`);
+    }
+  }
+}
+
+function readLink(
+  target: string,
+  readlink: (path: string) => string
+): string | undefined {
+  try {
+    return readlink(target);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT' || code === 'ENOTDIR') return undefined;
+    if (code === 'EACCES' || code === 'EPERM') {
+      throw new Error(`external process check unknown: permission denied while reading ${target}`, { cause: error });
+    }
+    throw new Error(`external process check unknown: cannot read ${target}`, { cause: error });
+  }
+}
+
+function scanWithProc(
+  root: string,
+  procRoot: string,
+  readdir: (path: string) => readonly string[],
+  readlink: (path: string) => string
+): void {
+  const pids = readdir(procRoot);
+  for (const name of pids) {
+    if (!/^\d+$/u.test(name) || Number(name) === process.pid) continue;
+    const base = posix.join(procRoot, name);
+    const cwd = readLink(posix.join(base, 'cwd'), readlink);
+    if (cwd && posix.isAbsolute(cwd) && isInside(root, posix.resolve(cwd))) {
+      throw new Error(`worktree has an external process: ${name}`);
+    }
+    let descriptors: readonly string[];
+    try {
+      descriptors = readdir(posix.join(base, 'fd'));
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === 'ENOENT' || code === 'ENOTDIR') continue;
+      if (code === 'EACCES' || code === 'EPERM') {
+        throw new Error(`external process check unknown: permission denied while scanning PID ${name}`, { cause: error });
+      }
+      throw new Error(`external process check unknown: cannot scan PID ${name}`, { cause: error });
+    }
+    for (const descriptor of descriptors) {
+      const target = readLink(posix.join(base, 'fd', descriptor), readlink);
+      if (target && posix.isAbsolute(target) && isInside(root, posix.resolve(target))) {
+        throw new Error(`worktree has an external process: ${name}`);
+      }
+    }
+  }
+}
+
+/** Refuse removal when a process has the worktree as cwd or keeps one of its files open. */
+export function assertNoExternalProcesses(
+  root: string,
+  dependencies: ProcessScanDependencies = {}
+): void {
+  const platform = dependencies.platform ?? process.platform;
+  if (platform === 'darwin') {
+    scanWithLsof(resolve(root), dependencies.lsof ?? runBoundedProcess);
+    return;
+  }
+  if (platform === 'linux') {
+    const canonicalRoot = posix.resolve(root);
+    const readdir = dependencies.readdir ?? readdirSync;
+    const readlink = dependencies.readlink ?? readlinkSync;
+    scanWithProc(canonicalRoot, dependencies.procRoot ?? '/proc', readdir, readlink);
+    return;
+  }
+  throw new Error(`external process check is unsupported on ${platform}`);
+}

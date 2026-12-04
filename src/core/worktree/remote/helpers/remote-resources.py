@@ -1,4 +1,5 @@
 """Fixed, installation-free resource protocol. Input and output are JSON."""
+import copy
 import hashlib
 import json
 import os
@@ -28,6 +29,41 @@ def inside(value, root):
 
 def overlap(a, b):
     return inside(a, b) or inside(b, a)
+
+
+def common_dir(root):
+    value = git(root, "rev-parse", "--git-common-dir")
+    return os.path.realpath(value if os.path.isabs(value) else os.path.join(root, value))
+
+
+def store_path(root):
+    common = common_dir(root)
+    name = hashlib.sha256(root.encode("utf-8")).hexdigest() + ".json"
+    return os.path.join(common, "openspec", "worktrees", name)
+
+
+def selected_name(config, requested):
+    remotes = config.get("remotes")
+    if not isinstance(remotes, dict) or not remotes:
+        raise ValueError("remote configuration has no remotes")
+    if requested is not None:
+        if not isinstance(requested, str) or requested not in remotes:
+            raise ValueError("unknown remote name")
+        return requested
+    default = config.get("defaultRemote")
+    if default is not None:
+        if not isinstance(default, str) or default not in remotes:
+            raise ValueError("invalid default remote")
+        return default
+    if len(remotes) == 1:
+        return next(iter(remotes))
+    raise ValueError("multiple remotes require an explicit remote")
+
+
+def binding(rule, name, key):
+    overrides = rule.get("remotes") if isinstance(rule.get("remotes"), dict) else {}
+    value = overrides.get(name) or rule.get("remote")
+    return None if not isinstance(value, dict) else value.get(key)
 
 
 def relative(value):
@@ -72,8 +108,8 @@ def python_identity(python):
     return {"path": python, "real": real, "digest": hashlib.sha256(content + stamp.encode()).hexdigest()}
 
 
-def dependencies(config):
-    remote = config["remote"]
+def dependencies(config, remote_name):
+    remote = config["remotes"][remote_name]
     for name in config["checks"]["dependencyFiles"]:
         relative(name)
         with open(os.path.join(remote["mainCheckout"], name), "rb") as f:
@@ -83,12 +119,12 @@ def dependencies(config):
                 raise ValueError("dependency mismatch: " + name)
 
 
-def environment(config, identity):
-    remote, checks = config["remote"], config["checks"]
+def environment(config, identity, name):
+    remote, checks = config["remotes"][name], config["checks"]
     missing = [name for name in checks["requiredEnvNames"] if not os.environ.get(name)]
     if missing:
         raise ValueError("missing environment variables: " + ", ".join(missing))
-    dependencies(config)
+    dependencies(config, name)
     script = ('import importlib.util,json,sys\n'
               'names=json.loads(sys.argv[1])\n'
               'print(json.dumps({"prefix":sys.prefix,"version":sys.version,"modules":'
@@ -112,18 +148,18 @@ def environment(config, identity):
     return {"executable": identity["real"], **value}
 
 
-def validate_paths(config):
+def validate_paths(config, remote_name):
     seen = []
     modes = ("shared", "per-task", "shared-environment", "deps", "config", "local", "forbidden")
     for rule in config["paths"]:
-        name = relative(rule["path"])
-        if any(overlap(name, p) for p in seen) or rule["mode"] not in modes:
+        path = relative(rule["path"])
+        if any(overlap(path, p) for p in seen) or rule["mode"] not in modes:
             raise ValueError("invalid or overlapping resource rule")
-        seen.append(name)
+        seen.append(path)
         if rule["mode"] in ("shared", "per-task", "deps", "config"):
-            binding = rule.get("remote", {})
             key = "base" if rule["mode"] == "per-task" else "source"
-            if set(binding) != {key} or not isinstance(binding[key], str) or not os.path.isabs(binding[key]):
+            value = binding(rule, remote_name, key)
+            if not isinstance(value, str) or not os.path.isabs(value):
                 raise ValueError("missing or invalid remote binding")
 
 
@@ -131,23 +167,32 @@ def load(request):
     root = request["root"]
     if not os.path.isabs(root) or os.path.realpath(root) != root:
         raise ValueError("noncanonical task root")
-    filename = os.path.join(root, ".worktree.json")
+    filename = store_path(root)
     s = os.lstat(filename)
-    if not stat.S_ISREG(s.st_mode):
+    if stat.S_ISLNK(s.st_mode) or not stat.S_ISREG(s.st_mode):
         raise ValueError("remote configuration must be a regular file")
     with open(filename, "rb") as f:
         text = f.read()
     config = json.loads(text)
-    remote = config["remote"]
-    if config["version"] != 1 or remote["worktree"] != root or remote["syncedCommit"] != request["sha"]:
+    if not isinstance(config, dict) or config.get("version") != 2 or not isinstance(config.get("remotes"), dict):
+        raise ValueError("remote configuration identity mismatch")
+    name = selected_name(config, request.get("remote"))
+    remote = config["remotes"][name]
+    for machine in config["remotes"].values():
+        if isinstance(machine, dict):
+            machine.pop("lastPairingCheck", None)
+    if remote["worktree"] != root or remote["syncedCommit"] != request["sha"]:
         raise ValueError("remote configuration identity mismatch")
     # Legacy helper metadata remains part of the synchronized bytes, never executable input.
-    unsigned = {**config, "remote": {**remote, "syncedConfigDigest": None}}
+    unsigned = copy.deepcopy(config)
+    for machine in unsigned["remotes"].values():
+        if isinstance(machine, dict):
+            machine["syncedConfigDigest"] = None
     if not remote.get("syncedConfigDigest") or digest(unsigned) != remote["syncedConfigDigest"]:
         raise ValueError("remote configuration lacks verified sync digest")
     if request.get("configDigest") != digest(config):
         raise ValueError("remote configuration differs from confirmed local configuration")
-    validate_paths(config)
+    validate_paths(config, name)
     main = remote["mainCheckout"]
     if os.path.realpath(main) != main or git(main, "rev-parse", "--show-toplevel") != main:
         raise ValueError("remote main checkout identity mismatch")
@@ -159,20 +204,20 @@ def load(request):
         raise ValueError("remote task checkout identity mismatch")
     if git(root, "rev-parse", "--show-toplevel") != root or git(root, "rev-parse", "HEAD") != request["sha"]:
         raise ValueError("remote Git identity mismatch")
-    if git(root, "ls-files", "--", ".worktree.json"):
-        raise ValueError("remote configuration is tracked")
     status = git(root, "status", "--porcelain=v1", "--untracked-files=all")
     declared = {r["path"] for r in config["paths"]}
     for line in status.splitlines():
         if not line.startswith("?? ") or (line[3:].rstrip("/") not in declared):
             raise ValueError("remote worktree contains tracked or unexpected untracked changes")
-    return config, text, records
+    return config, text, records, name
 
 
-def output_boundary(config, rule, env, records):
-    remote = config["remote"]
+def output_boundary(config, rule, env, records, name):
+    remote = config["remotes"][name]
     main = remote["mainCheckout"]
-    base = rule["remote"]["base"]
+    base = binding(rule, name, "base")
+    if not isinstance(base, str) or not os.path.isabs(base):
+        raise ValueError("missing or invalid remote binding")
     actual_base = os.path.realpath(base)
     if base != actual_base:
         raise ValueError("output base is not canonical or contains a symlink")
@@ -199,7 +244,7 @@ def output_boundary(config, rule, env, records):
                 git(main, "check-ignore", "-q", "--", os.path.relpath(actual, main) + "/")
         elif overlap(actual_base, worktree):
             raise ValueError("output overlaps a worktree")
-    for protected in (os.path.join(main, ".git"), os.path.join(main, ".worktree.json")):
+    for protected in (os.path.join(main, ".git"), os.path.join(common_dir(remote["worktree"]), "openspec")):
         if overlap(actual_base, os.path.realpath(protected)):
             raise ValueError("output overlaps protected path")
     for python in {remote["mainPython"], remote["python"]} - {None}:
@@ -213,16 +258,20 @@ def output_boundary(config, rule, env, records):
             raise ValueError("output overlaps environment")
     for other in config["paths"]:
         if other["mode"] in ("shared", "deps", "config"):
-            if overlap(actual_base, os.path.realpath(other["remote"]["source"])):
+            source = binding(other, name, "source")
+            if source is not None and overlap(actual_base, os.path.realpath(source)):
                 raise ValueError("output overlaps shared input or protected source")
         elif (other != rule and other["mode"] == "per-task"
-              and overlap(actual, os.path.realpath(os.path.join(other["remote"]["base"], config["task"])))):
-            raise ValueError("outputs overlap")
+              and binding(other, name, "base") is not None):
+            other_base = binding(other, name, "base")
+            if overlap(actual, os.path.realpath(os.path.join(other_base, config["task"]))):
+                raise ValueError("outputs overlap")
     return output
 
 
-def plan(config, env, records):
-    root = config["remote"]["worktree"]
+def plan(config, env, records, name):
+    remote = config["remotes"][name]
+    root = remote["worktree"]
     items = []
     for rule in config["paths"]:
         target = os.path.join(root, rule["path"])
@@ -243,12 +292,12 @@ def plan(config, env, records):
                     raise ValueError("environment requires verification")
                 source = env["prefix"]
             elif mode == "per-task":
-                source = output_boundary(config, rule, env, records)
-                base = rule["remote"]["base"]
+                source = output_boundary(config, rule, env, records, name)
+                base = binding(rule, name, "base")
                 if not os.path.lexists(base):
                     item["createBase"] = base
             else:
-                source = rule["remote"]["source"]
+                source = binding(rule, name, "source")
                 if not os.path.exists(source):
                     raise ValueError("missing source: " + source)
                 if mode == "config" and not os.path.isfile(source):
@@ -256,7 +305,7 @@ def plan(config, env, records):
                 if mode == "deps":
                     if not config["checks"]["dependencyFiles"]:
                         raise ValueError("dependency checks are required")
-                    dependencies(config)
+                    dependencies(config, name)
                 if mode == "shared" and os.access(source, os.W_OK):
                     item["warning"] = "shared source is writable; symlinks do not enforce read-only access"
             item["source"] = source
@@ -282,8 +331,8 @@ def plan(config, env, records):
 
 def removal(request):
     """Preview and re-check a synchronized detached checkout. Never force Git removal."""
-    config, text, records = load(request)
-    target, remote = request['root'], config['remote']
+    config, text, records, name = load(request)
+    target, remote = request['root'], config['remotes'][name]
     main, sha = remote['mainCheckout'], request['sha']
     fields = next(r.split('\0') for r in records if r.split('\0')[0] == 'worktree ' + target)
     if (config['task'] != request['task'] or config['repository'] != request['repository']
@@ -294,7 +343,6 @@ def removal(request):
     git(main, 'check-ref-format', 'refs/worktree-lifecycle/' + config['repository'] + '/' + config['task'])
     if git(main, 'rev-parse', '--verify', 'refs/worktree-lifecycle/' + config['repository'] + '/' + config['task']) != sha:
         raise ValueError('task ref changed')
-    git(target, 'check-ignore', '-q', '--', '.worktree.json')
     # Skip-worktree / assume-unchanged flags can hide modified tracked files from status.
     if any(not row.startswith('H ') for row in git(target, 'ls-files', '-v', '-z').split('\0') if row):
         raise ValueError('hidden or unmerged index entries')
@@ -302,19 +350,17 @@ def removal(request):
     rules = {rule['path']: rule for rule in config['paths']}
     preserved = []
     for item in filter(None, status.split('\0')):
-        if item == '!! .worktree.json':
-            continue
-        name = item[3:]
-        rule = rules.get(name)
-        link = os.path.join(target, name)
+        relative_path = item[3:]
+        rule = rules.get(relative_path)
+        link = os.path.join(target, relative_path)
         if item[:2] != '!!' or not rule or not os.path.islink(link):
             raise ValueError('uncommitted or unowned files; remote worktree retained')
-        safe_parents(target, name)
+        safe_parents(target, relative_path)
         mode = rule['mode']
         if mode == 'per-task':
-            expected = output_boundary(config, rule, None, records)
+            expected = output_boundary(config, rule, None, records, name)
         elif mode in ('shared', 'deps'):
-            expected = rule['remote']['source']
+            expected = binding(rule, name, 'source')
         elif mode == 'shared-environment' and remote['python']:
             expected = os.path.dirname(os.path.dirname(remote['python']))
         else:
@@ -346,8 +392,8 @@ def evaluate(request):
             or not isinstance(request.get("root"), str)
             or not re.fullmatch(r"(?:[a-f0-9]{40}|[a-f0-9]{64})", request.get("sha", ""))):
         raise ValueError("invalid resource request")
-    config, text, records = load(request)
-    remote = config["remote"]
+    config, text, records, name = load(request)
+    remote = config["remotes"][name]
     identity = python_identity(remote["python"]) if remote["python"] else None
     if request["action"] == "identity":
         if identity is None:
@@ -356,8 +402,8 @@ def evaluate(request):
     needs_python = bool(remote["python"]) or any(r["mode"] == "shared-environment" for r in config["paths"]) or bool(config["checks"]["projectModules"])
     if needs_python and (identity is None or request.get("pythonIdentity") != identity):
         raise ValueError("remote interpreter trust missing or identity changed")
-    env = environment(config, identity) if needs_python else None
-    resource_plan = plan(config, env, records)
+    env = environment(config, identity, name) if needs_python else None
+    resource_plan = plan(config, env, records, name)
     paths = sorted({p for item in resource_plan["items"] for p in (item["target"], item.get("source")) if p})
     paths += sorted({p for item in resource_plan["items"] if "createBase" in item
                      for p in (item["createBase"], os.path.dirname(item["createBase"]))})
@@ -384,7 +430,7 @@ def evaluate(request):
             safe_parents(remote["worktree"], item["path"])
             if item["mode"] == "per-task":
                 rule = next(r for r in config["paths"] if r["path"] == item["path"])
-                if output_boundary(config, rule, env, records) != item["source"]:
+                if output_boundary(config, rule, env, records, name) != item["source"]:
                     raise ValueError("output boundary changed")
                 if "createBase" in item:
                     os.mkdir(item["createBase"])

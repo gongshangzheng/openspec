@@ -21,6 +21,17 @@ export interface TelemetryConfig {
   noticeSeen?: boolean;
 }
 
+/**
+ * Machine-level worktree lifecycle configuration: where new worktrees are created.
+ * Per-repository overrides win over the shared default root.
+ */
+export interface WorktreeGlobalConfig {
+  /** Default root directory for new worktrees (defaults to ~/.worktrees when unset). */
+  root?: string;
+  /** Per-repository overrides keyed by canonical main-checkout path. */
+  repoRoots?: Record<string, string>;
+}
+
 // TypeScript interfaces
 export interface GlobalConfig {
   featureFlags?: Record<string, boolean>;
@@ -32,12 +43,13 @@ export interface GlobalConfig {
    * when no --store flag, local root, or project-level store: pointer resolves.
    */
   defaultStore?: string;
-  /**
-   * Machine-level default workflow schema (e.g., "spec-driven-org"), consulted
+  /** Machine-level default workflow schema (e.g., "spec-driven-org"), consulted
    * when initializing a project/store config or resolving a change without an
    * explicit --schema, change metadata, or project openspec/config.yaml schema.
    */
   defaultSchema?: string;
+  /** Machine-level worktree lifecycle configuration. */
+  worktree?: WorktreeGlobalConfig;
   /** Workset opener rows (slice 7.1); hand-edited, validated on use. */
   openers?: unknown;
   /** Anonymous usage analytics settings and identity. */

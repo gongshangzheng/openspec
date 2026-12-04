@@ -37,6 +37,13 @@ export const GlobalConfigSchema = z
       .describe(
         'Default workflow schema used when creating configs or when no explicit --schema or project schema is set'
       ),
+    worktree: z
+      .object({
+        root: z.string().optional(),
+        repoRoots: z.record(z.string(), z.string()).optional(),
+      })
+      .passthrough()
+      .optional(),
     // passthrough keeps runtime-managed fields (anonymousId, noticeSeen) valid
     // under CLI validate when users only set telemetry.enabled.
     telemetry: z
@@ -70,10 +77,14 @@ const KNOWN_TOP_LEVEL_KEYS = new Set([
   'defaultSchema',
   'telemetry',
   'skillsScope',
+  'worktree',
 ]);
 
 /** Nested keys users may set under `telemetry` via the CLI. */
 const TELEMETRY_SETTABLE_KEYS = new Set(['enabled']);
+
+/** Nested keys users may set under `worktree` via the CLI (worktree.root, worktree.repoRoots.<path>). */
+const WORKTREE_SETTABLE_KEYS = new Set(['root', 'repoRoots']);
 
 /**
  * Key segments that would reach the prototype chain instead of the config object.
@@ -129,6 +140,19 @@ export function validateConfigKeyPath(path: string): { valid: boolean; reason?: 
       return {
         valid: false,
         reason: `Unknown telemetry key "${rawKeys.slice(1).join('.')}" (allowed: enabled)`,
+      };
+    }
+    return { valid: true };
+  }
+
+  if (rootKey === 'worktree') {
+    if (rawKeys.length === 1) {
+      return { valid: false, reason: 'Set nested keys under worktree (e.g. worktree.root or worktree.repoRoots.<path>)' };
+    }
+    if (!WORKTREE_SETTABLE_KEYS.has(rawKeys[1])) {
+      return {
+        valid: false,
+        reason: `Unknown worktree key "${rawKeys.slice(1).join('.')}" (allowed: root, repoRoots.<path>)`,
       };
     }
     return { valid: true };

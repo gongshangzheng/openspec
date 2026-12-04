@@ -1,11 +1,10 @@
 import { createHash } from "node:crypto";
-import { lstatSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
 import type { Confirmation } from "../platform/contracts.js";
 import type { RunLocalCommand } from "../platform/contracts.js";
 import {
-  CONFIG_FILENAME,
   readConfigSnapshot,
   serializeConfig,
   validateConfig,
@@ -25,7 +24,6 @@ import {
   type RemoteEvidence,
 } from "../remote/drift.js";
 import {
-  confirmedSyncBaseline,
   describeDrift,
   gateAssessment,
   localSyncState,
@@ -44,9 +42,11 @@ const REMOVAL_OUTPUT_BYTES = 65_536;
 const DIGEST = /^[a-f0-9]{64}$/u;
 const POSIX = /^\/[^\x00-\x1f\x7f]*$/u;
 const MAX_PRESERVED = 256;
+const REMOTE_CLEANUP_PREFIX = "openspec-paired-cleanup-";
 
 /** The remote side of one explicit paired cleanup preview; nothing was removed. */
 export interface RemoteCleanupPreview {
+  readonly remoteName: string;
   readonly target: string;
   readonly sha: string;
   /** Digest over the remote-verified target, configuration, status and preserved links. */
@@ -66,8 +66,8 @@ interface VerifiedRemoval {
 
 interface CapturedCleanup {
   readonly config: WorktreeConfig;
-  /** Exact accepted configuration bytes; the adapter reads the host alias from them. */
-  readonly configText: string;
+  readonly remoteName: string;
+  readonly scopedConfig: WorktreeConfig;
   readonly baseline: ConfirmedSyncBaseline;
   readonly local: LocalSyncState;
   readonly commonCommit: string;
@@ -81,11 +81,13 @@ interface CapturedCleanup {
 
 export interface RemoteExchangeOptions {
   readonly timeoutMs: number;
+  /** Required by remote cleanup; a destructive action never falls back to a default remote. */
+  readonly remoteName?: string;
   readonly signal?: AbortSignal;
 }
 
 interface EvidenceReadOptions {
-  /** Directory the adapter reads `.worktree.json` from. */
+  /** Directory the adapter resolves the shared store from, or a temporary cleanup directory. */
   readonly cwd: string;
   readonly timeoutMs: number;
   readonly signal?: AbortSignal;
@@ -96,16 +98,31 @@ export type RemoteCleanupResult =
   | { readonly state: "unknown"; readonly diagnostic: string };
 
 const plans = new WeakMap<RemoteCleanupPreview, CapturedCleanup>();
-const verifiedRemovals = new WeakMap<RemoteCleanupResult, { preview: RemoteCleanupPreview; config: string }>();
+const verifiedRemovals = new WeakMap<
+  RemoteCleanupResult,
+  { preview: RemoteCleanupPreview; config: string; remoteName: string }
+>();
+
+/** Create the private adapter working directory with the common OpenSpec cleanup prefix. */
+export function createRemoteCleanupDirectory(): string {
+  return mkdtempSync(join(tmpdir(), REMOTE_CLEANUP_PREFIX));
+}
 
 /** Consume proof of a verified removal of exactly the previewed pairing. */
 export function consumeVerifiedRemoteRemoval(
   preview: RemoteCleanupPreview,
   result: RemoteCleanupResult,
   config: WorktreeConfig,
+  remoteName: string = preview.remoteName,
 ): void {
   const proof = verifiedRemovals.get(result);
-  if (result.state !== "removed" || proof?.preview !== preview || proof.config !== serializeConfig(config)) {
+  if (
+    result.state !== "removed" ||
+    proof?.preview !== preview ||
+    proof.config !== serializeConfig(config) ||
+    proof.remoteName !== remoteName ||
+    preview.remoteName !== remoteName
+  ) {
     throw new Error("verified removal of this paired remote is required");
   }
   verifiedRemovals.delete(result);
@@ -117,6 +134,26 @@ function sha256(value: string | Uint8Array): string {
 
 function configurationDigest(config: WorktreeConfig): string {
   return sha256(serializeConfig(config));
+}
+
+function selectedRemote(
+  config: WorktreeConfig,
+  remoteName: string | undefined,
+): { readonly remoteName: string; readonly remote: NonNullable<WorktreeConfig["remotes"]>[string]; readonly scopedConfig: WorktreeConfig } {
+  if (typeof remoteName !== "string" || remoteName.length === 0) {
+    throw new Error("explicit remoteName required for remote cleanup");
+  }
+  const remote = config.remotes?.[remoteName];
+  if (!remote) throw new Error(`unknown paired remote: ${remoteName}`);
+  return {
+    remoteName,
+    remote,
+    scopedConfig: validateConfig({
+      ...config,
+      remotes: { [remoteName]: remote },
+      defaultRemote: remoteName,
+    }),
+  };
 }
 
 function previewSignature(preview: RemoteCleanupPreview): string {
@@ -142,16 +179,23 @@ function refusal(error: Record<string, unknown>): string {
 async function readRemoteEvidence(
   adapter: AdapterIdentity,
   config: WorktreeConfig,
+  remoteName: string,
   commonCommit: string,
   syncTree: SyncTree,
   options: EvidenceReadOptions,
 ): Promise<RemoteEvidence> {
-  const remote = config.remote;
+  const selected = selectedRemote(config, remoteName);
+  const remote = selected.remote;
   if (!remote?.syncedCommit) throw new Error("remote is not synchronized");
   try {
     const state = await observeRemoteState(
       adapter,
-      remoteStateRequest(config, { sha: remote.syncedCommit, commonCommit, syncTree }),
+      remoteStateRequest(
+        selected.scopedConfig,
+        { sha: remote.syncedCommit, commonCommit, syncTree },
+        selected.remoteName,
+        { host: remote.host },
+      ),
       {
         cwd: options.cwd,
         timeoutMs: options.timeoutMs,
@@ -167,13 +211,15 @@ async function readRemoteEvidence(
 function removalRequest(
   action: "remove-preview" | "remove-apply",
   config: WorktreeConfig,
+  remoteName: string,
   snapshot?: string,
 ): Record<string, unknown> {
-  const remote = config.remote;
+  const remote = selectedRemote(config, remoteName).remote;
   if (!remote?.syncedCommit) throw new Error("remote is not synchronized");
   return {
     version: 1,
     action,
+    remote: remoteName,
     root: remote.worktree,
     main: remote.mainCheckout,
     sha: remote.syncedCommit,
@@ -237,11 +283,11 @@ function validPreserved(value: unknown): value is readonly string[] {
 function validateRemovalReply(
   reply: Record<string, unknown>,
   config: WorktreeConfig,
+  remoteName: string,
   action: "remove-preview" | "remove-apply",
   expected?: VerifiedRemoval,
 ): VerifiedRemoval {
-  const remote = config.remote;
-  if (!remote) throw new Error("remote is unconfigured");
+  const remote = selectedRemote(config, remoteName).remote;
   if (
     Object.keys(reply).some(
       key => !["ok", "version", "target", "sha", "snapshot", "preserved", "state", "taskState"].includes(key),
@@ -297,8 +343,8 @@ export async function previewRemoteCleanup(
   const disk = readConfigSnapshot(root);
   if (!disk.config || disk.text === null) throw new Error("worktree is not configured");
   const config = validateConfig(disk.config);
-  const remote = config.remote;
-  if (!remote) throw new Error("remote is unconfigured");
+  const selected = selectedRemote(config, options.remoteName);
+  const remote = selected.remote;
   if (remote.syncedCommit === null || !remote.syncedConfigDigest) throw new Error("remote is not synchronized");
   const identity = readWorktreeIdentity(run, root, config.repository, config.task);
   if (
@@ -312,15 +358,17 @@ export async function previewRemoteCleanup(
   const localOperation = operationSnapshot(run, cwd);
   if (serializeConfig(localOperation.config) !== serializeConfig(config)) throw new Error("paired configuration changed");
   const registry = captureStoppedTasksGuard(run, config);
-  const baseline = confirmedSyncBaseline(config);
-  if (!baseline) throw new Error("remote is not synchronized");
+  const baseline: ConfirmedSyncBaseline = {
+    commit: remote.syncedCommit,
+    configDigest: remote.syncedConfigDigest,
+  };
   const local = localSyncState(run, cwd, config);
   const commonCommit = rootCommit(run, cwd);
-  // The residue policy makes the synced configuration file an expected ignored entry.
+  // The residue policy is still needed for preserved output links and runtime caches.
   const syncTree: SyncTree =
     syncTreeProof(run, cwd, remote.syncedCommit) ?? { version: 1, sha: remote.syncedCommit, unavailable: true };
-  assertEnrolledAdapter(adapter, pairedServer(config));
-  const evidence = await readRemoteEvidence(adapter, config, commonCommit, syncTree, {
+  assertEnrolledAdapter(adapter, pairedServer(selected.scopedConfig));
+  const evidence = await readRemoteEvidence(adapter, config, selected.remoteName, commonCommit, syncTree, {
     cwd: root,
     timeoutMs: options.timeoutMs,
     ...(options.signal ? { signal: options.signal } : {}),
@@ -328,14 +376,25 @@ export async function previewRemoteCleanup(
   const assessment = classifyDrift({ baseline, local, remote: evidence });
   const gate = gateAssessment(assessment);
   if (gate.state !== "ready") throw new Error(`${gate.state}: ${describeDrift(assessment)}`);
-  const reply = await removalExchange(adapter, removalRequest("remove-preview", config), root, options);
+  const reply = await removalExchange(
+    adapter,
+    removalRequest("remove-preview", config, selected.remoteName),
+    root,
+    options,
+  );
   assertOperation(run, cwd, localOperation.snapshot);
   registry.assertCurrent();
-  const verified = validateRemovalReply(reply, config, "remove-preview");
-  const preview: RemoteCleanupPreview = { ...verified, assessment, taskState: "not-checked" };
+  const verified = validateRemovalReply(reply, config, selected.remoteName, "remove-preview");
+  const preview: RemoteCleanupPreview = {
+    remoteName: selected.remoteName,
+    ...verified,
+    assessment,
+    taskState: "not-checked",
+  };
   plans.set(preview, {
     config,
-    configText: disk.text,
+    remoteName: selected.remoteName,
+    scopedConfig: selected.scopedConfig,
     baseline,
     local,
     commonCommit,
@@ -348,7 +407,7 @@ export async function previewRemoteCleanup(
 /**
  * Apply one approved remote cleanup preview. A fresh authenticated observation is
  * classified against the captured baseline before the helper is asked to remove
- * anything; the exchange runs from a private copy of the accepted configuration,
+ * anything; the exchange supplies the selected remote as explicit transport context,
  * so it still works after the local worktree was removed. A started exchange that
  * cannot be verified reports `unknown`, never success.
  */
@@ -375,9 +434,12 @@ export async function applyRemoteCleanupWithReceipt(
   if (!captured || captured.signature !== previewSignature(preview)) {
     throw new Error("remote removal preview missing or changed");
   }
+  if (options.remoteName !== captured.remoteName) {
+    throw new Error("explicit remoteName required for remote cleanup and must match the preview");
+  }
   plans.delete(preview);
   const config = captured.config;
-  assertEnrolledAdapter(adapter, pairedServer(config));
+  assertEnrolledAdapter(adapter, pairedServer(captured.scopedConfig));
   return await captured.registry.hold(async () => {
     // If the original checkout still exists, do not reuse its old local snapshot.
     const verifyLocal = () => {
@@ -386,14 +448,20 @@ export async function applyRemoteCleanupWithReceipt(
       assertOperation(captured.run, config.local.worktree, captured.snapshot);
     };
     verifyLocal();
-    const directory = mkdtempSync(join(tmpdir(), "tangwen-paired-cleanup-"));
+    const directory = createRemoteCleanupDirectory();
     try {
-      writeFileSync(join(directory, CONFIG_FILENAME), captured.configText, { flag: "wx", mode: 0o600 });
-      const evidence = await readRemoteEvidence(adapter, config, captured.commonCommit, captured.syncTree, {
-        cwd: directory,
-        timeoutMs: options.timeoutMs,
-        ...(options.signal ? { signal: options.signal } : {}),
-      });
+      const evidence = await readRemoteEvidence(
+        adapter,
+        config,
+        captured.remoteName,
+        captured.commonCommit,
+        captured.syncTree,
+        {
+          cwd: directory,
+          timeoutMs: options.timeoutMs,
+          ...(options.signal ? { signal: options.signal } : {}),
+        },
+      );
       const assessment = classifyDrift({ baseline: captured.baseline, local: captured.local, remote: evidence });
       const gate = gateAssessment(assessment);
       if (gate.state !== "ready") throw new Error(`${gate.state}: ${describeDrift(assessment)}`);
@@ -407,13 +475,17 @@ export async function applyRemoteCleanupWithReceipt(
       try {
         const reply = await removalExchange(
           adapter,
-          removalRequest("remove-apply", config, preview.snapshot),
+          removalRequest("remove-apply", config, captured.remoteName, preview.snapshot),
           directory,
           options,
         );
-        validateRemovalReply(reply, config, "remove-apply", preview);
+        validateRemovalReply(reply, config, captured.remoteName, "remove-apply", preview);
         const result = { state: "removed" } as const;
-        verifiedRemovals.set(result, { preview, config: serializeConfig(config) });
+        verifiedRemovals.set(result, {
+          preview,
+          config: serializeConfig(config),
+          remoteName: captured.remoteName,
+        });
         return result;
       } catch (error) {
         return { state: "unknown", diagnostic: error instanceof Error ? error.message : String(error) };

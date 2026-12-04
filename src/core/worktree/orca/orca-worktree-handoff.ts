@@ -1,11 +1,17 @@
-import { realpathSync, statSync } from "node:fs";
-import { isAbsolute } from "node:path";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { isAbsolute, join } from "node:path";
 import type { Confirmation } from "../platform/contracts.js";
 import type { RunLocalCommand, WorktreeTarget } from "../platform/contracts.js";
 import { selectWorktreeTarget, assertWorktreeTarget } from "../repository/targets.js";
 import { runBoundedProcess } from "../platform/launch.js";
 import { resolveOrcaSessionCli } from "./orca-worktree.js";
 import { displayValue } from "../platform/display.js";
+import { readConfigSnapshot } from "../local/config.js";
+import {
+  buildDispatchHint,
+  type DispatchHint,
+  type RecommendedDispatcher,
+} from "./dispatch-hint.js";
 
 export const MAX_HANDOFF_LENGTH = 2000;
 const SESSION_ID = /^(?:orca_session_id:)?([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/u;
@@ -25,10 +31,156 @@ export interface OrcaHandoffPlan {
 }
 interface OrcaWorkspace { readonly id: string; readonly repo: string; readonly instance: string }
 export interface OrcaHandoffReceipt { readonly sessionId: string; readonly operationId?: string }
+export interface HandoffBundle {
+  readonly version: 1;
+  readonly createdAt: string;
+  readonly summary: string;
+  readonly target: {
+    readonly path: string;
+    readonly branch: string;
+    readonly head: string;
+  };
+  readonly change: string | null;
+  readonly tasks: {
+    readonly state: "available" | "missing";
+    readonly pending: readonly {
+      readonly state: "TODO" | "DOING";
+      readonly title: string;
+    }[];
+    readonly totalPending: number;
+  };
+  readonly remotes: {
+    readonly defaultRemote: string | null;
+    readonly entries: readonly {
+      readonly name: string;
+      readonly host: string;
+      readonly worktree: string;
+      readonly syncedCommit: string | null;
+    }[];
+  };
+  readonly recommendedDispatcher: RecommendedDispatcher;
+  readonly dispatchHint: DispatchHint;
+  readonly policy: {
+    readonly readOnly: true;
+    readonly inheritsApproval: false;
+    readonly transfersUncommittedChanges: false;
+    readonly verifyBeforeWrite: true;
+  };
+  readonly prompt: string;
+}
 export interface OrcaHandoff {
   managed(): boolean;
   plan(cwd: string, target: WorktreeTarget, summary: string): OrcaHandoffPlan;
   start(cwd: string, plan: OrcaHandoffPlan, approval: Confirmation, signal?: AbortSignal): OrcaHandoffReceipt;
+}
+
+function pendingTasks(targetPath: string, change: string | null): HandoffBundle["tasks"] {
+  if (!change) return { state: "missing", pending: [], totalPending: 0 };
+  const filename = join(targetPath, "openspec", "changes", change, "tasks.org");
+  if (!existsSync(filename)) return { state: "missing", pending: [], totalPending: 0 };
+  const pending: { state: "TODO" | "DOING"; title: string }[] = [];
+  for (const line of readFileSync(filename, "utf8").split(/\r?\n/u)) {
+    const match = /^\*+\s+(TODO|DOING)\s+(.+?)\s*$/u.exec(line);
+    if (!match) continue;
+    const title = match[2].replace(/\s+:PROPERTIES:\s*$/u, "").trim();
+    if (title) pending.push({ state: match[1] as "TODO" | "DOING", title });
+  }
+  return { state: "available", pending: pending.slice(0, 12), totalPending: pending.length };
+}
+
+/**
+ * Build the host-neutral handoff package. This reads only Git and the bound
+ * OpenSpec configuration; it never requires Orca, starts a process or inherits
+ * approval from the calling session.
+ */
+export function buildHandoffBundle(
+  run: RunLocalCommand,
+  cwd: string,
+  target: WorktreeTarget,
+  summary: string,
+  env: NodeJS.ProcessEnv = process.env,
+): HandoffBundle {
+  const brief = summary.trim();
+  if (!brief || brief.length > MAX_HANDOFF_LENGTH || /[\x00-\x08\x0b-\x1f\x7f]/u.test(brief)) {
+    throw new Error(
+      `Provide a plain-text task summary of at most ${MAX_HANDOFF_LENGTH} characters, without credentials or inherited approvals.`,
+    );
+  }
+  assertWorktreeTarget(run, cwd, target);
+  if (target.path === target.source || target.record.locked || target.record.detached || !target.record.branch || !target.record.head) {
+    throw new Error("Choose a different, unlocked worktree with a verified Git branch and commit.");
+  }
+  const config = readConfigSnapshot(target.path).config;
+  const change = config?.change ?? null;
+  const tasks = pendingTasks(target.path, change);
+  const remoteEntries = Object.entries(config?.remotes ?? {})
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([name, remote]) => ({
+      name,
+      host: remote.host,
+      worktree: remote.worktree,
+      syncedCommit: remote.syncedCommit,
+    }));
+  const defaultRemote = config?.defaultRemote ?? null;
+  const dispatchHint = buildDispatchHint(env, target.path);
+  const taskLines = tasks.pending.length
+    ? tasks.pending.map(item => `- ${item.state} ${item.title}`).join("\n")
+    : "(no pending leaf task found)";
+  const remoteLines = remoteEntries.length
+    ? remoteEntries.map(item =>
+      `- ${item.name}${item.name === defaultRemote ? " (default)" : ""} → ${item.host}:${item.worktree} @ ${item.syncedCommit ?? "unsynced"}`,
+    ).join("\n")
+    : "(no paired remote)";
+  const prompt = [
+    "Continue the task outlined below in this target checkout. First verify the branch and Git commit.",
+    `Target: ${target.path} · ${target.record.branch} · ${target.record.head}`,
+    `Bound change: ${change ?? "(none)"}`,
+    "Uncommitted changes were not transferred. Reassess the OpenSpec workspace before writing a proposal.",
+    "Do not inherit any approval from the prior session; verify authorization before gated actions.",
+    "", "Pending task summary:", taskLines,
+    "", "Paired remotes:", remoteLines,
+    "", `Recommended dispatcher: ${dispatchHint.recommendedDispatcher}`,
+    dispatchHint.text,
+    "", "Task handoff summary:", brief,
+  ].join("\n");
+  return {
+    version: 1,
+    createdAt: new Date().toISOString(),
+    summary: brief,
+    target: {
+      path: target.path,
+      branch: target.record.branch,
+      head: target.record.head,
+    },
+    change,
+    tasks,
+    remotes: { defaultRemote, entries: remoteEntries },
+    recommendedDispatcher: dispatchHint.recommendedDispatcher,
+    dispatchHint,
+    policy: {
+      readOnly: true,
+      inheritsApproval: false,
+      transfersUncommittedChanges: false,
+      verifyBeforeWrite: true,
+    },
+    prompt,
+  };
+}
+
+export function orcaHandoffSupport(
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+): { readonly supported: true } | { readonly supported: false; readonly diagnostic: string } {
+  if (platform !== "darwin") {
+    return { supported: false, diagnostic: "Orca worktree integration is supported only on macOS." };
+  }
+  if (!env.ORCA_CLI_COMMAND) {
+    return { supported: false, diagnostic: "ORCA_CLI_COMMAND is not available in this session." };
+  }
+  if (env.ORCA_STRUCTURED_SESSION !== "1" || !env.ORCA_AGENT_SESSION_ID) {
+    return { supported: false, diagnostic: "A verified structured Orca Pi chat is required for Orca handoff." };
+  }
+  return { supported: true };
 }
 
 function object(value: unknown): Record<string, unknown> | undefined {

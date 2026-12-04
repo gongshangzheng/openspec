@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Confirmation } from "../platform/contracts.js";
 import type { RunLocalCommand } from "../platform/contracts.js";
-import { serializeConfig, validateConfig, type WorktreeConfig } from "../local/config.js";
+import { resolveRemoteName, serializeConfig, validateConfig, type WorktreeConfig } from "../local/config.js";
 import { beginTask, type TaskHandle } from "../local/process-registry.js";
 import { assertOperation, operationSnapshot } from "../local/snapshot.js";
 import { assertWorktreePlatformCapability } from "../platform-capability.js";
@@ -36,6 +36,7 @@ export interface RemotePythonRunPreview {
   readonly budget: ResourceBudget;
   readonly outputMaxBytes?: number;
   readonly configDigest: string;
+  readonly remoteName: string;
   readonly verification: RemoteResourceVerification;
 }
 
@@ -65,6 +66,7 @@ function signature(preview: RemotePythonRunPreview): string {
       budget: preview.budget,
       outputMaxBytes: preview.outputMaxBytes ?? null,
       configDigest: preview.configDigest,
+      remoteName: preview.remoteName,
       python: preview.verification.python,
     }),
   );
@@ -93,11 +95,14 @@ export function previewRemotePythonRun(
   validateOutputLimit(outputMaxBytes);
   assertArgv(argv);
   assertRemoteVerification(verification, config);
+  const name = resolveRemoteName(config, verification.remoteName);
+  if (name !== verification.remoteName) throw new Error("remote run verification changed");
   const preview: RemotePythonRunPreview = {
     argv: [...argv],
     budget,
     ...(outputMaxBytes === undefined ? {} : { outputMaxBytes }),
     configDigest: configDigest(config),
+    remoteName: verification.remoteName,
     verification,
   };
   previews.set(preview, signature(preview));
@@ -180,8 +185,12 @@ export async function applyRemotePythonRun(
   if (configDigest(state.config) !== preview.configDigest) {
     return { state: "blocked", code: null, diagnostic: "remote run configuration changed" };
   }
-  const remote = state.config.remote;
-  if (!remote?.syncedCommit || !remote.python) {
+  const name = resolveRemoteName(state.config, preview.remoteName);
+  if (name !== preview.remoteName) {
+    return { state: "blocked", code: null, diagnostic: "remote run remote changed" };
+  }
+  const remote = state.config.remotes![name];
+  if (!remote.syncedCommit || !remote.python) {
     return { state: "blocked", code: null, diagnostic: "remote pairing or interpreter is missing" };
   }
   try {
@@ -209,6 +218,7 @@ export async function applyRemotePythonRun(
         timeoutMs: preview.budget.timeoutMs,
         ...(signal ? { signal } : {}),
         assertCurrent,
+        remote: name,
         ...(options.assertServer ? { assertServer: options.assertServer } : {}),
       },
     );
@@ -234,7 +244,7 @@ export async function applyRemotePythonRun(
     const observed = await previewRemotePythonIdentity(state.config, adapter, preview.budget, {
       cwd,
       timeoutMs: preview.budget.timeoutMs,
-      ...(signal ? { signal } : {}), assertCurrent,
+      ...(signal ? { signal } : {}), assertCurrent, remote: name,
     });
     identity = observed.identity;
   } catch (error) {
@@ -250,7 +260,7 @@ export async function applyRemotePythonRun(
 
   const capacity = await checkRemoteResources(adapter, state.config, preview.budget, {
     cwd,
-    ...(signal ? { signal } : {}), assertCurrent,
+    ...(signal ? { signal } : {}), assertCurrent, remote: name,
   });
   if (capacity.state !== "ready") {
     return {
@@ -279,6 +289,7 @@ export async function applyRemotePythonRun(
       JSON.stringify({
         version: 1,
         action: "run",
+        remote: name,
         cwd: remote.worktree,
         sha: remote.syncedCommit,
         python: remote.python,

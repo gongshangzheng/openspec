@@ -1,4 +1,5 @@
 """Read fixed progress metadata from an explicitly paired task output; never run user argv."""
+import copy
 import hashlib
 import json
 import os
@@ -23,6 +24,40 @@ def git(root, *args):
                           text=True, timeout=5).stdout.strip()
 
 
+def selected_name(config, requested):
+    remotes = config.get('remotes')
+    if not isinstance(remotes, dict) or not remotes:
+        raise ValueError('remote configuration has no remotes')
+    if requested is not None:
+        if not isinstance(requested, str) or requested not in remotes:
+            raise ValueError('unknown remote name')
+        return requested
+    default = config.get('defaultRemote')
+    if default is not None:
+        if not isinstance(default, str) or default not in remotes:
+            raise ValueError('invalid default remote')
+        return default
+    if len(remotes) == 1:
+        return next(iter(remotes))
+    raise ValueError('multiple remotes require an explicit remote')
+
+
+def strip_volatile(config):
+    value = copy.deepcopy(config)
+    remotes = value.get('remotes') if isinstance(value, dict) else None
+    if isinstance(remotes, dict):
+        for machine in remotes.values():
+            if isinstance(machine, dict):
+                machine.pop('lastPairingCheck', None)
+    return value
+
+
+def store_path(root):
+    common = git(root, 'rev-parse', '--git-common-dir')
+    common = os.path.realpath(common if os.path.isabs(common) else os.path.join(root, common))
+    return os.path.join(common, 'openspec', 'worktrees', hashlib.sha256(root.encode('utf-8')).hexdigest() + '.json')
+
+
 def regular_read(filename, maximum):
     fd = os.open(filename, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     try:
@@ -41,18 +76,25 @@ def regular_read(filename, maximum):
 
 
 def evaluate(request):
-    if set(request) != {'version', 'config', 'run'} or request['version'] != 1:
+    if (not {'version', 'config', 'run'} <= set(request) or set(request) - {'version', 'config', 'run', 'remote'}
+            or request['version'] != 1):
         raise ValueError('invalid observation request')
     config = request['config']
-    remote = config['remote']
+    name = selected_name(config, request.get('remote'))
+    remote = config['remotes'][name]
     root = remote['worktree']
     if not os.path.isabs(root) or os.path.realpath(root) != root:
         raise ValueError('noncanonical paired worktree')
-    content, _ = regular_read(os.path.join(root, '.worktree.json'), MAX_FILE)
+    content, _ = regular_read(store_path(root), MAX_FILE)
     actual = json.loads(content)
-    if actual != config:
+    if not isinstance(actual, dict) or actual.get('version') != 2 or not isinstance(actual.get('remotes'), dict):
+        raise ValueError('remote configuration identity mismatch')
+    if strip_volatile(actual) != strip_volatile(config):
         raise ValueError('remote configuration differs from paired local configuration')
-    unsigned = {**config, 'remote': {**remote, 'syncedConfigDigest': None}}
+    unsigned = copy.deepcopy(actual)
+    for machine in unsigned['remotes'].values():
+        if isinstance(machine, dict):
+            machine['syncedConfigDigest'] = None
     digest = hashlib.sha256(json.dumps(unsigned, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
     if not remote.get('syncedCommit') or digest != remote.get('syncedConfigDigest'):
         raise ValueError('remote synchronized configuration digest mismatch')
@@ -73,7 +115,11 @@ def evaluate(request):
     rule = next((r for r in config['paths'] if r['mode'] == 'per-task' and run.startswith(r['path'] + '/')), None)
     if rule is None:
         raise ValueError('run is outside declared per-task output')
-    base = os.path.join(rule['remote']['base'], config['task'])
+    bindings = rule.get('remotes') if isinstance(rule.get('remotes'), dict) else {}
+    binding = bindings.get(name) or rule.get('remote')
+    if not isinstance(binding, dict) or not isinstance(binding.get('base'), str):
+        raise ValueError('declared task output binding changed')
+    base = os.path.join(binding['base'], config['task'])
     if os.path.realpath(base) != base or not os.path.isdir(base):
         raise ValueError('noncanonical task output root')
     declared = os.path.join(root, rule['path'])

@@ -1,4 +1,5 @@
 import contextlib
+import copy
 import hashlib
 import json
 import stat
@@ -37,24 +38,58 @@ def read_request():
     output_max = request.get("outputMaxBytes")
     if output_max is not None and (type(output_max) is not int or not 1 <= output_max <= 8192):
         raise Refused("invalid output byte limit")
-    return python, cwd, argv, sha, budget, output_max, request.get("gpuIdentity"), request.get("configDigest"), request.get("pythonIdentity")
+    return python, cwd, argv, sha, budget, output_max, request.get("gpuIdentity"), request.get("configDigest"), request.get("pythonIdentity"), request.get("remote")
 
 
-def verify_run_identity(python, cwd, sha, expected_digest, expected_python):
+def selected_name(config, requested):
+    remotes = config.get("remotes")
+    if not isinstance(remotes, dict) or not remotes:
+        raise ValueError("remote configuration has no remotes")
+    if requested is not None:
+        if not isinstance(requested, str) or requested not in remotes:
+            raise ValueError("unknown remote name")
+        return requested
+    default = config.get("defaultRemote")
+    if default is not None:
+        if not isinstance(default, str) or default not in remotes:
+            raise ValueError("invalid default remote")
+        return default
+    if len(remotes) == 1:
+        return next(iter(remotes))
+    raise ValueError("multiple remotes require an explicit remote")
+
+
+def strip_volatile(config):
+    value = copy.deepcopy(config)
+    for machine in (value.get("remotes") or {}).values():
+        if isinstance(machine, dict):
+            machine.pop("lastPairingCheck", None)
+    return value
+
+
+def store_path(cwd):
+    common = subprocess.run(["git", "-C", cwd, "rev-parse", "--git-common-dir"],
+                            capture_output=True, text=True, timeout=8, check=True).stdout.strip()
+    common = os.path.realpath(common if os.path.isabs(common) else os.path.join(cwd, common))
+    return os.path.join(common, "openspec", "worktrees", hashlib.sha256(cwd.encode("utf-8")).hexdigest() + ".json")
+
+
+def verify_run_identity(python, cwd, sha, expected_digest, expected_python, requested):
     if os.path.realpath(cwd) != cwd:
         raise Refused("remote worktree path changed before launch")
     try:
-        filename = os.path.join(cwd, ".worktree.json")
+        filename = store_path(cwd)
         if not stat.S_ISREG(os.lstat(filename).st_mode):
             raise Refused("remote configuration must be a regular file")
         with open(filename, "rb") as source:
             raw = source.read(1024 * 1024 + 1)
         if len(raw) > 1024 * 1024:
             raise Refused("remote configuration exceeds read limit")
-        config = json.loads(raw)
+        config = strip_volatile(json.loads(raw))
+        name = selected_name(config, requested)
+        remote = config["remotes"][name]
         encoded = json.dumps(config, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
-        remote = config["remote"]
-        if (hashlib.sha256(encoded).hexdigest() != expected_digest or config["version"] != 1
+        if (hashlib.sha256(encoded).hexdigest() != expected_digest or config["version"] != 2
                 or remote["worktree"] != cwd or remote["syncedCommit"] != sha or remote["python"] != python):
             raise Refused("remote configuration changed before launch")
         real = os.path.realpath(python)
@@ -66,7 +101,7 @@ def verify_run_identity(python, cwd, sha, expected_digest, expected_python):
         digest.update(f"{state.st_dev}:{state.st_ino}:{state.st_size}:{state.st_mtime_ns}:{state.st_ctime_ns}".encode())
         if expected_python != {"path": python, "real": real, "digest": digest.hexdigest()}:
             raise Refused("remote interpreter changed before launch")
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError):
         raise Refused("remote run identity could not be verified") from None
 
 
@@ -109,7 +144,7 @@ def kill_group(pgid):
 
 
 def main():
-    python, cwd, argv, sha, budget, output_max, gpu_identity, config_digest, python_identity = read_request()
+    python, cwd, argv, sha, budget, output_max, gpu_identity, config_digest, python_identity, requested = read_request()
     wall = budget["timeoutMs"] / 1000.0 * 0.9
     cpu_seconds = max(1, int(wall * budget["cpu"]))
 
@@ -130,7 +165,7 @@ def main():
         if not all(device["sufficient"] for device in devices):
             raise Refused("GPU available memory below budget before launch")
         env = {**os.environ, "CUDA_DEVICE_ORDER": "PCI_BUS_ID", "CUDA_VISIBLE_DEVICES": ",".join(device["uuid"] for device in devices)}
-    verify_run_identity(python, cwd, sha, config_digest, python_identity)
+    verify_run_identity(python, cwd, sha, config_digest, python_identity, requested)
     verify_code_state(cwd, sha, "before launch")
     child = subprocess.Popen([python, *argv], cwd=cwd, stdin=subprocess.DEVNULL, stdout=sink,
                              stderr=sink, start_new_session=True, preexec_fn=limits, env=env)

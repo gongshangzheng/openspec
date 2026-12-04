@@ -3,6 +3,7 @@ import type { RunLocalCommand } from "../platform/contracts.js";
 import { assertWorktreePlatformCapability } from "../platform-capability.js";
 import type { AdapterIdentity } from "../remote/adapter.js";
 import { readRemoteDrift, describeDrift, pairedServer } from "../remote/evidence.js";
+import { primaryRemote } from "../local/config.js";
 import { runAdapterProcess } from "../remote/process.js";
 import { rootCommit } from "../remote/resources.js";
 import { assertEnrolledAdapter } from "../remote/server-trust.js";
@@ -23,7 +24,7 @@ export async function observeCloseoutRemote(
   options: { readonly timeoutMs: number; readonly signal?: AbortSignal },
 ): Promise<RemoteCloseoutObservation> {
   const config = snapshot.config;
-  const remote = config.remote;
+  const remote = primaryRemote(config);
   if (!remote) return { state: "not-configured", diagnostic: "No paired remote declared" };
   if (!remote.syncedCommit || !remote.syncedConfigDigest || !snapshot.report.local.targetSha) {
     return { state: "unknown", diagnostic: "Remote baseline or target revision is unverified" };

@@ -519,7 +519,8 @@ function isNonZeroReportPayload(parsed: Record<string, unknown>): boolean {
   return (
     typeof parsed.ready === 'boolean' ||
     Array.isArray(parsed.items) ||
-    Array.isArray(parsed.itemFindings)
+    Array.isArray(parsed.itemFindings) ||
+    (parsed.acquired === false && typeof parsed.conflict === 'object' && parsed.conflict !== null)
   );
 }
 
@@ -1379,8 +1380,10 @@ export default function openspecExtension(pi: PiExtensionAPI): void {
       required: ['name'],
       properties: {
         name: { type: 'string', description: 'Kebab-case task name (without feat/ prefix).' },
+        root: { type: 'string', description: 'Explicit worktree root (highest priority).' },
+        change: { type: 'string', description: 'Bind the worktree to an OpenSpec change.' },
+        preset: { type: 'string', description: 'Project remote preset used to initialize bindings.' },
         startPoint: { type: 'string', description: 'Optional Git start ref or commit.' },
-        agentDir: { type: 'string', description: 'Optional directory holding pi-worktree.json.' },
         preview: { type: 'boolean', description: 'Preview plan without modifying Git.' },
         confirm: { type: 'boolean', description: 'Explicit confirmation to create the worktree.' },
         cwd: { type: 'string', description: 'Optional working directory override.' },
@@ -1388,10 +1391,14 @@ export default function openspecExtension(pi: PiExtensionAPI): void {
     },
     async execute(_toolCallId, params, signal, _onUpdate, ctx) {
       const args = ['worktree', 'add', requireNonEmptyString(params, 'name')];
+      const root = optionalString(params, 'root');
+      const change = optionalString(params, 'change');
+      const preset = optionalString(params, 'preset');
       const startPoint = optionalString(params, 'startPoint');
-      const agentDir = optionalString(params, 'agentDir');
+      if (root !== undefined) args.push('--root', root);
+      if (change !== undefined) args.push('--change', change);
+      if (preset !== undefined) args.push('--preset', preset);
       if (startPoint !== undefined) args.push('--start-point', startPoint);
-      if (agentDir !== undefined) args.push('--agent-dir', agentDir);
       if (params.preview === true) args.push('--preview');
       if (params.confirm === true) args.push('--yes');
       args.push('--json');
@@ -1479,8 +1486,8 @@ export default function openspecExtension(pi: PiExtensionAPI): void {
       properties: {
         target: { type: 'string', description: 'Optional branch or worktree path.' },
         all: { type: 'boolean', description: 'Inspect or probe all checkouts.' },
+        remote: { type: 'string', description: 'Restrict checks to one named remote.' },
         probe: { type: 'boolean', description: 'Probe enrolled remote servers over SSH (requires confirm).' },
-        agentDir: { type: 'string', description: 'Optional directory holding enrolled server state.' },
         confirm: { type: 'boolean', description: 'Confirm live SSH probe execution.' },
         cwd: { type: 'string', description: 'Optional working directory override.' },
       },
@@ -1488,11 +1495,11 @@ export default function openspecExtension(pi: PiExtensionAPI): void {
     async execute(_toolCallId, params, signal, _onUpdate, ctx) {
       const args = ['worktree', 'pairing-check'];
       const target = optionalString(params, 'target');
-      const agentDir = optionalString(params, 'agentDir');
+      const remote = optionalString(params, 'remote');
       if (target !== undefined) args.push(target);
       if (params.all === true) args.push('--all');
+      if (remote !== undefined) args.push('--remote', remote);
       if (params.probe === true) args.push('--probe');
-      if (agentDir !== undefined) args.push('--agent-dir', agentDir);
       if (params.confirm === true) args.push('--yes');
       args.push('--json');
       const payload = await runOpenSpecJson(args, { cwd: resolveWorkingDir(params, ctx), signal });
@@ -1553,6 +1560,76 @@ export default function openspecExtension(pi: PiExtensionAPI): void {
   });
 
   pi.registerTool({
+    name: 'worktree_lease',
+    label: 'Worktree Lease',
+    description: 'Acquire, heartbeat, release, list, or prune host-neutral worktree leases via CLI.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['op'],
+      properties: {
+        op: { type: 'string', enum: ['acquire', 'heartbeat', 'release', 'list', 'prune'], description: 'Lease operation.' },
+        sessionId: { type: 'string', description: 'Caller session identifier.' },
+        agent: { type: 'string', description: 'Agent name recorded on the lease.' },
+        host: { type: 'string', description: 'Host name recorded on the lease.' },
+        pid: { type: 'integer', minimum: 1, description: 'Long-lived caller process id recorded on the lease.' },
+        mode: { type: 'string', enum: ['read', 'write'], description: 'Lease mode.' },
+        change: { type: 'string', description: 'Bound OpenSpec change.' },
+        worktree: { type: 'string', description: 'Worktree path to lease (defaults to the current checkout).' },
+        ttlMs: { type: 'integer', minimum: 1, description: 'Lease lifetime in milliseconds.' },
+        singleWriter: { type: 'boolean', description: 'When false, allow a second active write lease.' },
+        cwd: { type: 'string', description: 'Optional working directory override.' },
+      },
+    },
+    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+      const op = requireNonEmptyString(params, 'op');
+      if (!['acquire', 'heartbeat', 'release', 'list', 'prune'].includes(op)) {
+        throw new OpenSpecCliError(
+          'invalid_tool_input',
+          'Parameter "op" must be acquire, heartbeat, release, list, or prune.'
+        );
+      }
+      const args = ['worktree', 'lease', op];
+      const sessionId = optionalString(params, 'sessionId');
+      const agent = optionalString(params, 'agent');
+      const host = optionalString(params, 'host');
+      const mode = optionalString(params, 'mode');
+      const change = optionalString(params, 'change');
+      const worktree = optionalString(params, 'worktree');
+      if (sessionId !== undefined) args.push('--session-id', sessionId);
+      if (agent !== undefined) args.push('--agent', agent);
+      if (host !== undefined) args.push('--host', host);
+      const pid = params.pid;
+      if (pid !== undefined) {
+        if (typeof pid !== 'number' || !Number.isSafeInteger(pid) || pid <= 0) {
+          throw new OpenSpecCliError('invalid_tool_input', 'Parameter "pid" must be a positive integer.');
+        }
+        args.push('--pid', String(pid));
+      } else if (op === 'acquire') {
+        args.push('--pid', String(process.pid));
+      }
+      if (mode !== undefined) args.push('--mode', mode);
+      if (change !== undefined) args.push('--change', change);
+      if (worktree !== undefined) args.push('--worktree', worktree);
+      const ttlMs = params.ttlMs;
+      if (ttlMs !== undefined) {
+        if (typeof ttlMs !== 'number' || !Number.isSafeInteger(ttlMs) || ttlMs <= 0) {
+          throw new OpenSpecCliError('invalid_tool_input', 'Parameter "ttlMs" must be a positive integer.');
+        }
+        args.push('--ttl-ms', String(ttlMs));
+      }
+      if (params.singleWriter === false) args.push('--no-single-writer');
+      args.push('--json');
+      const payload = await runOpenSpecJson(args, {
+        cwd: resolveWorkingDir(params, ctx),
+        signal,
+        allowNonZeroJsonReport: true,
+      });
+      return formatToolResult(payload);
+    },
+  });
+
+  pi.registerTool({
     name: 'worktree_runtime',
     label: 'Worktree Runtime',
     description: 'Execute worktree runtime lifecycle actions (inspect, agents, remote-*, closeout, remove) via CLI.',
@@ -1564,7 +1641,12 @@ export default function openspecExtension(pi: PiExtensionAPI): void {
         action: { type: 'string', description: 'Runtime lifecycle action name.' },
         target: { type: 'string', description: 'Optional branch or worktree path.' },
         params: { type: 'object', description: 'Action-specific parameters object.' },
-        agentDir: { type: 'string', description: 'Optional directory holding enrolled server state.' },
+        root: { type: 'string', description: 'Optional action root parameter.' },
+        change: { type: 'string', description: 'Optional bound change parameter.' },
+        preset: { type: 'string', description: 'Optional remote preset parameter.' },
+        format: { type: 'string', enum: ['bundle', 'orca'], description: 'Optional handoff format parameter.' },
+        remote: { type: 'string', description: 'Select one named remote.' },
+        all: { type: 'boolean', description: 'Run the action for every configured remote.' },
         preview: { type: 'boolean', description: 'Preview without mutating state.' },
         confirm: { type: 'boolean', description: 'Explicit confirmation for mutating runtime actions.' },
         cwd: { type: 'string', description: 'Optional working directory override.' },
@@ -1573,11 +1655,22 @@ export default function openspecExtension(pi: PiExtensionAPI): void {
     async execute(_toolCallId, params, signal, _onUpdate, ctx) {
       const args = ['worktree', 'runtime', requireNonEmptyString(params, 'action')];
       const target = optionalString(params, 'target');
-      const extra = optionalRecord(params, 'params');
-      const agentDir = optionalString(params, 'agentDir');
+      const root = optionalString(params, 'root');
+      const change = optionalString(params, 'change');
+      const preset = optionalString(params, 'preset');
+      const format = optionalString(params, 'format');
+      const remote = optionalString(params, 'remote');
+      const extra = {
+        ...(optionalRecord(params, 'params') ?? {}),
+        ...(root !== undefined ? { root } : {}),
+        ...(change !== undefined ? { change } : {}),
+        ...(preset !== undefined ? { preset } : {}),
+        ...(format !== undefined ? { format } : {}),
+      };
       if (target !== undefined) args.push('--target', target);
-      if (extra !== undefined) args.push('--params', JSON.stringify(extra));
-      if (agentDir !== undefined) args.push('--agent-dir', agentDir);
+      if (Object.keys(extra).length > 0) args.push('--params', JSON.stringify(extra));
+      if (remote !== undefined) args.push('--remote', remote);
+      if (params.all === true) args.push('--all');
       if (params.preview === true) args.push('--preview');
       if (params.confirm === true) args.push('--yes');
       args.push('--json');
@@ -1645,7 +1738,8 @@ export default function openspecExtension(pi: PiExtensionAPI): void {
     });
 
     pi.registerCommand('worktree', {
-      description: 'Run OpenSpec Git worktree subcommands; "switch" replaces this Pi session after confirmation.',
+      description:
+        'Run OpenSpec Git worktree subcommands; "switch" replaces this Pi session after confirmation (list, add, remove, pairing-check, lease, runtime, workspace).',
       async handler(rawArgs, ctx) {
         const subArgs = splitCommandArgs(rawArgs);
         if (subArgs[0] === 'switch') {

@@ -4,7 +4,12 @@ import {
   registerPairedRemovalConsumer,
   type PairedRemovalAuthorization,
 } from "../local/remove.js";
-import { assertSavedCloseout, type SavedCloseout } from "./evidence.js";
+import {
+  appendRemoteDisposition,
+  assertRemoteDispositionsComplete,
+  assertSavedCloseout,
+  type SavedCloseout,
+} from "./evidence.js";
 import { consumeVerifiedRemoteRemoval, type RemoteCleanupPreview, type RemoteCleanupResult } from "./remote-cleanup.js";
 
 export type { PairedRemovalAuthorization };
@@ -12,9 +17,9 @@ export type { PairedRemovalAuthorization };
 const authorizations = new WeakMap<PairedRemovalAuthorization, SavedCloseout>();
 
 /**
- * Authorize one local removal of a paired worktree. The remote is retained by
- * default: the caller must confirm that decision, and the verified evidence must
- * still match the current configuration and local Git target.
+ * Authorize one local removal of a paired worktree after every remote has a final
+ * disposition. A single-remote caller may retain it with the compatibility
+ * confirmation; multiple remotes require explicit names in `retainedRemotes`.
  */
 export function authorizePairedRemoval(
   run: RunLocalCommand,
@@ -22,13 +27,25 @@ export function authorizePairedRemoval(
   value: WorktreeConfig,
   retainRemote: boolean,
   confirmation: Confirmation,
+  retainedRemotes?: Readonly<Record<string, Confirmation>>,
 ): PairedRemovalAuthorization {
-  if (confirmation !== "approved" || retainRemote !== true) {
+  const config = validateConfig(value);
+  if (!config.remotes) throw new Error("paired removal requires a paired configuration");
+  assertSavedCloseout(run, saved, config);
+  if (retainRemote === true && confirmation !== "approved") {
     throw new Error("explicit remote retention confirmation required");
   }
-  const config = validateConfig(value);
-  if (!config.remote) throw new Error("paired removal requires a paired configuration");
-  assertSavedCloseout(run, saved, config);
+  const names = Object.keys(config.remotes).sort();
+  if (retainedRemotes !== undefined) {
+    const unknown = Object.keys(retainedRemotes).filter(name => !names.includes(name));
+    if (unknown.length > 0) throw new Error(`unknown paired remotes: ${unknown.sort().join(", ")}`);
+    for (const [name, decision] of Object.entries(retainedRemotes)) {
+      if (decision === "approved") appendRemoteDisposition(saved, name, "retained", "remote-first");
+    }
+  } else if (names.length === 1 && retainRemote === true && confirmation === "approved") {
+    appendRemoteDisposition(saved, names[0], "retained", "remote-first");
+  }
+  assertRemoteDispositionsComplete(saved, config);
   const authorization = {} as PairedRemovalAuthorization;
   authorizations.set(authorization, saved);
   return authorization;
@@ -45,7 +62,9 @@ export function authorizeAfterRemoteRemoval(
 ): PairedRemovalAuthorization {
   if (confirmation !== "approved") throw new Error("local removal not confirmed");
   assertSavedCloseout(run, saved, config);
-  consumeVerifiedRemoteRemoval(preview, result, config);
+  consumeVerifiedRemoteRemoval(preview, result, config, preview.remoteName);
+  appendRemoteDisposition(saved, preview.remoteName, "removed", "remote-first");
+  assertRemoteDispositionsComplete(saved, config);
   const authorization = {} as PairedRemovalAuthorization;
   authorizations.set(authorization, saved);
   return authorization;
@@ -65,7 +84,9 @@ export function consumePairedRemoval(
     throw new Error("paired removal requires a verified closeout record and local removal authorization");
   }
   authorizations.delete(authorization);
-  assertSavedCloseout(run, saved, validateConfig(value));
+  const config = validateConfig(value);
+  assertSavedCloseout(run, saved, config);
+  assertRemoteDispositionsComplete(saved, config);
 }
 
 registerPairedRemovalConsumer(consumePairedRemoval);

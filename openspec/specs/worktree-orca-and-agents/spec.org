@@ -5,16 +5,17 @@
 
 * Requirements
 ** Requirement: Orca worktree 发现与交接
-系统 SHALL 在 =src/core/worktree/orca/= 中实现与 Orca CLI 的集成（=orca-worktree.ts=、=orca-worktree-handoff.ts=），识别仓库关联的 Orca worktree 状态并生成标准化的 handoff 上下文。Orca 交接是可选后端之一：默认交接走宿主内可见启动，只有调用方显式选择 Orca 或当前会话本身就是 Orca 结构化聊天时才使用该后端。
+系统 SHALL 在 ~src/core/worktree/orca/~ 中保留 Orca worktree 状态发现与启动适配，并将交接拆分为宿主无关上下文包（~--format bundle~）、显式 Orca 启动器（~--format orca~）与默认的宿主内可见交接；输出附带环境感知的 ~dispatchHint~ 与 ~recommendedDispatcher~。Orca 交接是可选后端之一，只有调用方显式选择 Orca 或当前会话本身就是 Orca 结构化聊天时才使用该后端。
 
 *** Scenario: 发现 Orca 托管的 worktree 状态
-- *WHEN* 当前环境可用 =orca= CLI 且系统检查 worktree 列表或运行时动作（=inspect=）
+- *WHEN* 当前环境可用 ~orca~ CLI 且系统检查 worktree 列表或运行时动作（~inspect~）
 - *THEN* 系统查询 Orca 托管的 worktree 与上下文状态并合并展示给调用方
-- *AND* 在 =orca= 不可用的平台或环境中明确标明 Orca 观测不可用而不崩溃
+- *AND* 在 ~orca~ 不可用的平台或环境中明确标明 Orca 观测不可用而不崩溃
 
 *** Scenario: 为指定 worktree 生成交接摘要
-- *WHEN* 调用方触发 Orca worktree handoff 流程
-- *THEN* 系统采集目标 worktree 的仓库路径、分支、变更摘要与配对上下文并传递给交接入口
+- *WHEN* 调用方触发 worktree handoff 流程（通过 ~--format bundle~ 或 ~--format orca~）
+- *THEN* 系统采集目标 worktree 的仓库路径、分支、HEAD、关联 ~change~、待办任务概要、多远端配对上下文以及当前环境的 ~recommendedDispatcher~ / ~dispatchHint~ 生成标准化交接包（且不继承原审批授权）
+- *AND* 当选择 ~--format orca~ 时通过 Orca 适配器传递摘要启动目标会话，在非 Orca 环境下明确报错
 
 *** Scenario: 未显式请求时不探测也不启动 Orca
 - *WHEN* 调用方执行 =openspec worktree switch= 或 Pi 的 =worktree_switch= 且未指定 =--handoff-host orca=
@@ -32,29 +33,69 @@
 - *AND* 系统不回退到其他后端，也不假装交接已排队
 
 ** Requirement: Herdr 与 Orca 联合 Agent 观测计数
-系统 SHALL 实现联合 Agent 观测器（=orca-agent-observer.ts=、=agents.ts=），分别统计当前仓库下 Herdr 与 Orca 两类运行中的 Agent 数量及分布，供 =worktree agents= 动作和状态展示使用。
+系统 SHALL 实现包含 ~Herdr~、~Orca~ 与 ~Leases~ 三路独立来源的联合 Agent 观测器（~orca-agent-observer.ts~、~agents.ts~、~lease-store.ts~），分别统计三类来源的运行计数并在 ~worktree agents~ 的文本与 ~reminders~ 中附带环境感知 ~dispatchHint~。
 
 *** Scenario: 汇总 Herdr 与 Orca 的独立运行计数
 - *WHEN* 调用方请求查看当前 worktree 关联的运行中 Agent 状态
-- *THEN* 系统分别读取 Herdr 与 Orca 侧的活动会话信息并输出各自独立的计数与状态摘要
-- *AND* 当某一侧 CLI 缺失或无活动会话时保留另一侧真实计数并在缺失侧标明原因
+- *THEN* 系统分别读取 ~Herdr~、~Orca~ 与 ~Leases~ 侧的活动会话信息并输出各自独立的计数与状态摘要（含 ~read~ / ~write~ 模式），同时在 ~reminders~ 与 JSON 输出中附带适配当前环境的 subagent 分配提示
+- *AND* 当某一侧 CLI 缺失或无活动会话时保留其余来源的真实计数并在缺失侧标明原因
 
 ** Requirement: 提案前工作区门禁（openspec_workspace）
-系统 SHALL 在 =src/core/worktree/workspace/= 中提供 =ProposalController= 与 =openspec_workspace= 门禁检查，核验当前分支、工作树隔离状态以及目标变更目录中的提案文件是否存在。
+系统 SHALL 在 ~src/core/worktree/workspace/~ 中提供 ~ProposalController~ 与 ~openspec_workspace~ 门禁，核验可配置的 ~worktree.protectedBranches~、工作树隔离状态、~Leases~ 活跃 ~write~ 租约冲突与提案文件，并在独立任务或并发冲突时返回环境感知 ~dispatchHint~。
 
 *** Scenario: 同时识别 proposal.org 与 proposal.md 提案文件
-- *WHEN* =ProposalController= 检查某项 OpenSpec 变更是否已有提案文件
-- *THEN* 系统使用 =path.join()= 探测变更目录下的 =proposal.org= 与 =proposal.md=，任一存在即视为已有提案
-- *AND* 在 =spec-driven-org= 项目下优先遵循 =proposal.org= 路径规则而不要求必须存在 =proposal.md=
+- *WHEN* ~ProposalController~ 检查某项 OpenSpec 变更是否已有提案文件
+- *THEN* 系统使用 ~path.join()~ 探测变更目录下的 ~proposal.org~ 与 ~proposal.md~，任一存在即视为已有提案
+- *AND* 在 ~spec-driven-org~ 项目下优先遵循 ~proposal.org~ 路径规则而不要求必须存在 ~proposal.md~
 
 *** Scenario: 处于主分支且未启用隔离 worktree 时阻断直接提案
-- *WHEN* 调用方在受保护主分支（如 =main= / =master=）上调用 =openspec_workspace= 准备新建变更
-- *THEN* 门禁返回明确的工作区隔离检查结果，提示先创建或切换到独立 worktree，或按既定策略显式放行
+- *WHEN* 调用方在 ~worktree.protectedBranches~ 包含的受保护分支（非 linked worktree）上调用 ~openspec_workspace~ 准备新建变更，或目标 worktree 存在其他活跃 ~write~ 租约（或 ~intent=independent~）
+- *THEN* 门禁返回明确的工作区隔离或写租约冲突检查结果，并附带当前调用环境对应的 ~dispatchHint~（如 Herdr、Orca、Antigravity 或通用指引）提示创建隔离 worktree 并分配 subagent
 
 ** Requirement: 归档后的 worktree 收尾提醒
-系统 SHALL 在 OpenSpec 变更归档（=openspec archive=）完成后检测当前仓库是否关联活跃的本地或远端 worktree，并向宿主提供收尾验证提醒信息。
+系统 SHALL 在 OpenSpec 变更归档（~openspec archive~）完成后检测当前仓库是否关联活跃的本地或（单个或多个）远端 worktree 以及 ~change~ 绑定，并向宿主提供收尾验证提醒信息。
 
 *** Scenario: 归档在独立 worktree 中完成时提醒执行 closeout 检查
-- *WHEN* 用户或 Agent 完成 =openspec archive= 操作且当前处于非主工作树的特性 worktree 中
-- *THEN* 系统生成包含工作区收尾建议（如执行 =pairing-check= / =closeout= / worktree 清理）的验证提醒文本
+- *WHEN* 用户或 Agent 完成 ~openspec archive~ 操作且当前处于非主工作树的特性 worktree 中
+- *THEN* 系统生成包含工作区收尾建议（如多远端下执行 ~openspec worktree pairing-check --all~ / ~closeout~ 或本地清理）的验证提醒文本，并结合绑定 ~change~ 给出准确上下文
 - *AND* 在主分支普通工作目录中不产生多余的错误提示
+
+** Requirement: 宿主无关的 Subagent Worktree 租约与单 Writer 保护
+系统 SHALL 在仓库共享目录下（~<git-common-dir>/openspec/leases/<session-id>.json~）维护宿主无关的 per-session 租约（~acquire~ / ~heartbeat~ / ~release~ / ~list~ / ~prune~），记录会话、模式（~read~ | ~write~）、~pid~ 与过期时间；启用 ~singleWriter~ 时阻止同 worktree 存在第二个活跃 ~write~ 租约并附带环境感知 ~dispatchHint~，同时放行并发 ~read~ 且不让超期或已退出进程租约阻塞。
+
+*** Scenario: 同 worktree 单 writer 冲突拦截与并发 read 放行
+- *WHEN* 某个活跃会话（~pid~ 存活且未过期）已持有目标 worktree 的 ~write~ 租约，另一会话尝试申请同一 worktree 的 ~write~ 或 ~read~ 租约
+- *THEN* 当 ~singleWriter~ 启用时系统拒绝第二个 ~write~ 租约并返回当前持有者信息（~sessionId~、~host~、~agent~、~pid~、~change~）及环境感知的隔离与分配提示（~dispatchHint~），同时正常放行 ~read~ 租约
+- *AND* 若持有者处于另一独立 worktree，则两个 ~write~ 租约互不阻断
+
+*** Scenario: 已过期或 PID 退出租约自动识别与清理
+- *WHEN* 目标 worktree 上存在已超出 ~expiresAt~ 或其本地 ~pid~ 已不在运行的旧租约，另一会话执行 ~acquire~、~list~ 或 ~prune~
+- *THEN* 系统将无效租约标记为 ~stale~ 且不将其视为活跃写阻塞，并允许 ~prune~ 清理过期租约文件
+
+*** Scenario: Windows 与 POSIX 下的租约目录与路径匹配
+- *WHEN* 系统在 Windows 或 POSIX 平台上基于 ~<git-common-dir>~ 读写 ~openspec/leases/<session-id>.json~ 并比对租约绑定的 ~worktree~ 路径
+- *THEN* 系统使用 ~path.join()~ 与 ~path.resolve()~ 拼接租约文件路径，并对 ~worktree~ 路径执行跨平台规范化比对
+- *AND* 不会将租约文件写入工作树目录内，也不会因路径分隔符或 Windows 盘符大小写差异导致同一 worktree 的写冲突漏检
+
+** Requirement: 按调用环境提供 Subagent 分配提示
+系统 SHALL 仅依据当前调用会话的环境变量执行双层环境识别（终端编排层：Herdr Desktop ~HC_TERMINAL_ID~、Legacy Herdr TUI ~HERDR_ENV=1~、Orca ~ORCA_*~；Agent 宿主层：Antigravity ~ANTIGRAVITY_AGENT~），并在 ~workspace~、~runtime agents~、~add~、~switch --handoff~ 与 ~lease acquire~ 写冲突中同时以文本与结构化 ~dispatchHint~ 给出对应环境下的 subagent 分配提示，不靠扫描已安装二进制猜测宿主。
+
+*** Scenario: Herdr 环境提示使用 Herdr 分配 subagent
+- *WHEN* 会话环境变量存在 ~HC_TERMINAL_ID~（Herdr Desktop）或 ~HERDR_ENV=1~（Legacy Herdr TUI）且触发工作区门禁、~runtime agents~、~worktree add~、~handoff~ 或写租约冲突
+- *THEN* 系统在 Herdr Desktop 下提示使用 ~hc~ / ~herdr-app~（如 ~hc run --bg --cwd <worktree>~ 与 ~hc get~ / ~hc read~ / ~hc wait~），在 Legacy Herdr TUI 下提示使用 ~herdr~ CLI（如 ~herdr agent~ / ~herdr pane~）分配并协调 subagent
+- *AND* 在 ~--json~ 输出中附带对应的 ~dispatchHint.orchestrator~（~herdr-desktop~ 或 ~herdr-tui~）与具体操作建议
+
+*** Scenario: Orca 环境提示使用 Orca 分配与交接 subagent
+- *WHEN* 会话环境变量存在 ~ORCA_CLI_COMMAND~、~ORCA_STRUCTURED_SESSION~、~ORCA_TERMINAL_HANDLE~ 或 ~ORCA_AGENT_SESSION_ID~ 时触发上述入口
+- *THEN* 系统提示通过 Orca 分配或交接 subagent（如 ~openspec worktree switch <target> --handoff --format orca~ 或使用 ~orca~ 启动/编排目标 worktree 会话）
+- *AND* 在 ~--json~ 输出中附带 ~dispatchHint.orchestrator: "orca"~
+
+*** Scenario: Antigravity 环境与嵌套环境提供分层 subagent 提示
+- *WHEN* 会话环境变量存在 ~ANTIGRAVITY_AGENT~（单独运行或同时嵌套在 Herdr / Orca 中）
+- *THEN* ~dispatchHint.agentHost~ 为 ~antigravity~，提示常规子代理委派优先使用 ~invoke_subagent~（写任务采用 ~workspace: "share"~ 或 ~"branch"~ 隔离）；仅当面临多角色长期并行与共享消息板分片协同任务时建议向用户推荐使用 ~/swarm~，并明确提示未获用户触发不得擅自调用 ~swarm~
+- *AND* 若同时命中 ~HC_TERMINAL_ID~ / ~HERDR_ENV=1~ 或 ~ORCA_*~，系统同时保留终端编排层与 Agent 宿主层两层提示，分别说明跨终端/跨 worktree 与同宿主原生子代理的适用分工
+
+*** Scenario: 普通终端或其他宿主回退到宿主无关提示
+- *WHEN* 上述终端编排层与 Agent 宿主层环境变量均未设置，且调用发生在 POSIX 或 Windows 环境下
+- *THEN* 系统输出宿主无关的通用提示，建议使用当前宿主原生 subagent 机制配合 ~openspec worktree switch <target> --handoff --format bundle~ 与 ~openspec worktree lease acquire~ 完成隔离分配
+- *AND* 提示中的 worktree 目标路径通过 ~path.resolve()~ 按当前运行平台规范格式化

@@ -1,6 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
 import {
-  appendFileSync,
   closeSync,
   lstatSync,
   mkdirSync,
@@ -13,11 +12,12 @@ import {
 } from 'node:fs';
 import * as nodePath from 'node:path';
 import type { Confirmation, RunLocalCommand, WorktreeIdentity } from '../platform/contracts.js';
-import { gitText, runGit } from '../repository/git.js';
 import { readWorktreeIdentity } from '../repository/identity.js';
 
-/** Only this name is read from or written to a worktree; every other name is ignored. */
+/** Legacy per-worktree filename; its presence is an error, never a fallback source. */
 export const CONFIG_FILENAME = '.worktree.json';
+/** Shared per-repository store directory below the Git common dir. */
+export const CONFIG_STORE_DIR = nodePath.join('openspec', 'worktrees');
 /** How long a writer waits for the per-worktree configuration lock before refusing. */
 const LOCK_TIMEOUT_MS = 2_000;
 
@@ -42,7 +42,10 @@ export interface PathRule {
   readonly path: string;
   readonly mode: PathMode;
   readonly local?: PathBinding;
+  /** Binding applied to every configured remote unless overridden by `remotes`. */
   readonly remote?: PathBinding;
+  /** Per-named-remote binding overrides. */
+  readonly remotes?: Record<string, PathBinding>;
 }
 
 /** Checks that the remote helper checkout still matches the recorded repository. */
@@ -71,6 +74,15 @@ export interface LocalMachine {
   readonly python: string | null;
 }
 
+export const PAIRING_CHECK_STATES = ['consistent', 'local-pending-sync', 'remote-drift', 'unknown'] as const;
+export interface LastPairingCheck {
+  readonly checkedAt: string;
+  readonly state: (typeof PAIRING_CHECK_STATES)[number];
+  readonly reason: string;
+  readonly localHead: string;
+  readonly configDigest: string;
+}
+
 export interface RemoteMachine {
   readonly host: string;
   readonly worktree: string;
@@ -81,6 +93,8 @@ export interface RemoteMachine {
   readonly syncedCommit: string | null;
   readonly syncedConfigDigest?: string | null;
   readonly helper?: HelperConfig;
+  /** Display-only latest pairing result for this named remote. */
+  readonly lastPairingCheck?: LastPairingCheck;
 }
 
 export interface WorktreeChecks {
@@ -97,27 +111,22 @@ export interface WorktreeStatus {
 }
 
 export interface WorktreeConfig {
-  readonly version: 1;
+  readonly version: 2;
   readonly revision: number;
   readonly repository: string;
   readonly task: string;
   readonly branch: string;
+  /** OpenSpec change this worktree is bound to, when created with `--change`. */
+  readonly change?: string;
   /** Paths on the machine running this code; validated with that platform's syntax. */
   readonly local: LocalMachine;
-  /** Paired machine paths; always POSIX because remote worktrees run on POSIX hosts. */
-  readonly remote?: RemoteMachine;
+  /** Paired machines by caller-chosen name; always POSIX because remotes run on POSIX hosts. */
+  readonly remotes?: Record<string, RemoteMachine>;
+  /** Remote used when the caller does not name one. */
+  readonly defaultRemote?: string;
   readonly paths: readonly PathRule[];
   readonly checks: WorktreeChecks;
   readonly status: WorktreeStatus;
-}
-
-export const PAIRING_CHECK_STATES = ['consistent', 'local-pending-sync', 'remote-drift', 'unknown'] as const;
-export interface LastPairingCheck {
-  readonly checkedAt: string;
-  readonly state: (typeof PAIRING_CHECK_STATES)[number];
-  readonly reason: string;
-  readonly localHead: string;
-  readonly configDigest: string;
 }
 
 export interface ConfigState {
@@ -232,20 +241,95 @@ function relative(value: unknown, label: string): string {
   return valuePath;
 }
 
+/** Remote machine name: non-empty, no control characters, not a path fragment. */
+function remoteName(value: unknown, label: string): string {
+  const name = text(value, label);
+  if (name === '.' || name === '..' || name.includes('/') || name.includes('\\')) throw new Error(`invalid ${label}`);
+  return name;
+}
+
+function validatePairingCheck(value: unknown): LastPairingCheck {
+  const check = object(value, 'lastPairingCheck');
+  keys(check, ['checkedAt', 'state', 'reason', 'localHead', 'configDigest'], 'lastPairingCheck');
+  const date = text(check.checkedAt, 'lastPairingCheck.checkedAt');
+  const epoch = Date.parse(date);
+  if (!Number.isFinite(epoch) || new Date(epoch).toISOString() !== date) throw new Error('invalid lastPairingCheck.checkedAt');
+  if (!PAIRING_CHECK_STATES.includes(check.state as LastPairingCheck['state'])) throw new Error('invalid lastPairingCheck.state');
+  if (text(check.reason, 'lastPairingCheck.reason').length > 180) throw new Error('lastPairingCheck.reason is too long');
+  commit(check.localHead, 'lastPairingCheck.localHead');
+  if (typeof check.configDigest !== 'string' || !/^[a-f0-9]{64}$/u.test(check.configDigest)) throw new Error('invalid lastPairingCheck.configDigest');
+  return check as unknown as LastPairingCheck;
+}
+
+function validateHelper(value: unknown, label: string): HelperConfig {
+  const helper = object(value, label);
+  keys(helper, ['installDir', 'gitUrl', 'commit', 'ownership'], label);
+  remotePath(helper.installDir, `${label}.installDir`);
+  gitUrl(helper.gitUrl, `${label}.gitUrl`);
+  commit(helper.commit, `${label}.commit`);
+  if (helper.ownership !== undefined) {
+    const ownership = object(helper.ownership, `${label}.ownership`);
+    keys(ownership, ['realDir', 'commonDir', 'gitUrl', 'head'], `${label}.ownership`);
+    remotePath(ownership.realDir, `${label}.ownership.realDir`);
+    remotePath(ownership.commonDir, `${label}.ownership.commonDir`);
+    gitUrl(ownership.gitUrl, `${label}.ownership.gitUrl`);
+    commit(ownership.head, `${label}.ownership.head`);
+  }
+  return helper as unknown as HelperConfig;
+}
+
+function validateRemoteMachine(value: unknown, label: string): RemoteMachine {
+  const remote = object(value, label);
+  keys(
+    remote,
+    ['host', 'worktree', 'mainCheckout', 'mainPython', 'python', 'gitRemote', 'syncedCommit', 'syncedConfigDigest', 'helper', 'lastPairingCheck'],
+    label
+  );
+  text(remote.host, `${label}.host`);
+  text(remote.gitRemote, `${label}.gitRemote`);
+  remotePath(remote.worktree, `${label}.worktree`);
+  remotePath(remote.mainCheckout, `${label}.mainCheckout`);
+  nullableRemotePath(remote.mainPython, `${label}.mainPython`);
+  nullableRemotePath(remote.python, `${label}.python`);
+  if (remote.syncedCommit !== null) commit(remote.syncedCommit, `${label}.syncedCommit`);
+  if (
+    remote.syncedConfigDigest !== undefined &&
+    remote.syncedConfigDigest !== null &&
+    (typeof remote.syncedConfigDigest !== 'string' ||
+      !/^[0-9a-f]{64}$/u.test(remote.syncedConfigDigest) ||
+      remote.syncedCommit === null)
+  ) {
+    throw new Error(`invalid ${label}.syncedConfigDigest`);
+  }
+  if (remote.helper !== undefined) validateHelper(remote.helper, `${label}.helper`);
+  if (remote.lastPairingCheck !== undefined) validatePairingCheck(remote.lastPairingCheck);
+  return remote as unknown as RemoteMachine;
+}
+
+/** Effective binding for one remote: the named override, else the shared remote binding. */
+function effectiveRemoteBinding(rule: { remote?: PathBinding; remotes?: Record<string, PathBinding> }, name: string): PathBinding | undefined {
+  return rule.remotes?.[name] ?? rule.remote;
+}
+
 /**
- * Validate one version-1 configuration. `localPlatform` selects the local path
+ * Validate one version-2 configuration. `localPlatform` selects the local path
  * syntax (Windows drive/UNC versus POSIX); paired remote paths are always POSIX.
+ * Version-1 documents are refused with reconfiguration guidance, never migrated.
  */
 export function validateConfig(value: unknown, localPlatform: NodeJS.Platform = process.platform): WorktreeConfig {
   const config = object(value, 'config');
-  keys(config, ['version', 'revision', 'repository', 'task', 'branch', 'local', 'remote', 'paths', 'checks', 'status'], 'config');
-  if (config.version !== 1) throw new Error('unsupported config version');
+  keys(config, ['version', 'revision', 'repository', 'task', 'branch', 'change', 'local', 'remotes', 'defaultRemote', 'paths', 'checks', 'status'], 'config');
+  if (config.version === 1) {
+    throw new Error('WorktreeConfig version 1 is no longer supported; run `openspec worktree runtime configure` to recreate the configuration under <git-common-dir>/openspec/worktrees/');
+  }
+  if (config.version !== 2) throw new Error('unsupported config version');
   if (!Number.isSafeInteger(config.revision) || (config.revision as number) < 1) throw new Error('invalid revision');
   for (const name of ['repository', 'task']) {
     const id = text(config[name], name);
     if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/u.test(id) || id === '.' || id === '..') throw new Error(`invalid ${name}`);
   }
   text(config.branch, 'branch');
+  if (config.change !== undefined) text(config.change, 'change');
 
   const local = object(config.local, 'local');
   keys(local, ['worktree', 'mainCheckout', 'mainPython', 'python'], 'local');
@@ -254,51 +338,26 @@ export function validateConfig(value: unknown, localPlatform: NodeJS.Platform = 
   nullableLocalPath(local.mainPython, 'local.mainPython', localPlatform);
   nullableLocalPath(local.python, 'local.python', localPlatform);
 
-  if (config.remote !== undefined) {
-    const remote = object(config.remote, 'remote');
-    keys(
-      remote,
-      ['host', 'worktree', 'mainCheckout', 'mainPython', 'python', 'gitRemote', 'syncedCommit', 'syncedConfigDigest', 'helper'],
-      'remote'
-    );
-    text(remote.host, 'remote.host');
-    text(remote.gitRemote, 'remote.gitRemote');
-    remotePath(remote.worktree, 'remote.worktree');
-    remotePath(remote.mainCheckout, 'remote.mainCheckout');
-    nullableRemotePath(remote.mainPython, 'remote.mainPython');
-    nullableRemotePath(remote.python, 'remote.python');
-    if (remote.syncedCommit !== null) commit(remote.syncedCommit, 'remote.syncedCommit');
-    if (
-      remote.syncedConfigDigest !== undefined &&
-      remote.syncedConfigDigest !== null &&
-      (typeof remote.syncedConfigDigest !== 'string' ||
-        !/^[0-9a-f]{64}$/u.test(remote.syncedConfigDigest) ||
-        remote.syncedCommit === null)
-    ) {
-      throw new Error('invalid remote.syncedConfigDigest');
+  let remotes: Record<string, RemoteMachine> | undefined;
+  if (config.remotes !== undefined) {
+    const raw = object(config.remotes, 'remotes');
+    remotes = {};
+    for (const [name, machine] of Object.entries(raw)) {
+      remoteName(name, 'remotes key');
+      remotes[name] = validateRemoteMachine(machine, `remotes.${name}`);
     }
-    if (remote.helper !== undefined) {
-      const helper = object(remote.helper, 'remote.helper');
-      keys(helper, ['installDir', 'gitUrl', 'commit', 'ownership'], 'remote.helper');
-      remotePath(helper.installDir, 'remote.helper.installDir');
-      gitUrl(helper.gitUrl, 'remote.helper.gitUrl');
-      commit(helper.commit, 'remote.helper.commit');
-      if (helper.ownership !== undefined) {
-        const ownership = object(helper.ownership, 'remote.helper.ownership');
-        keys(ownership, ['realDir', 'commonDir', 'gitUrl', 'head'], 'remote.helper.ownership');
-        remotePath(ownership.realDir, 'remote.helper.ownership.realDir');
-        remotePath(ownership.commonDir, 'remote.helper.ownership.commonDir');
-        gitUrl(ownership.gitUrl, 'remote.helper.ownership.gitUrl');
-        commit(ownership.head, 'remote.helper.ownership.head');
-      }
-    }
+    if (Object.keys(remotes).length === 0) throw new Error('remotes must not be empty');
+  }
+  if (config.defaultRemote !== undefined) {
+    const name = remoteName(config.defaultRemote, 'defaultRemote');
+    if (!remotes || !remotes[name]) throw new Error('defaultRemote does not name a configured remote');
   }
 
   if (!Array.isArray(config.paths)) throw new Error('paths must be an array');
   const seen: string[] = [];
   for (const valueItem of config.paths) {
     const rule = object(valueItem, 'path');
-    keys(rule, ['path', 'mode', 'local', 'remote'], 'path');
+    keys(rule, ['path', 'mode', 'local', 'remote', 'remotes'], 'path');
     const rulePath = relative(rule.path, 'path');
     if (seen.some((entry) => entry === rulePath || entry.startsWith(`${rulePath}/`) || rulePath.startsWith(`${entry}/`))) {
       throw new Error(`overlapping path: ${rulePath}`);
@@ -308,24 +367,35 @@ export function validateConfig(value: unknown, localPlatform: NodeJS.Platform = 
       throw new Error('invalid path mode');
     }
     const mode = rule.mode as PathMode;
-    for (const machine of ['local', 'remote'] as const) {
-      const binding = rule[machine];
-      if (binding === undefined) {
-        if (mode === 'shared-environment' || mode === 'local' || mode === 'forbidden') continue;
-        if (machine === 'local') throw new Error('missing local binding');
-        if (config.remote !== undefined) throw new Error('missing remote binding');
-        continue;
-      }
-      const fields = object(binding, `${machine} binding`);
-      keys(fields, ['source', 'base'], `${machine} binding`);
+
+    const validateBinding = (binding: unknown, machineLabel: string, posixOnly: boolean): PathBinding => {
+      const fields = object(binding, `${machineLabel} binding`);
+      keys(fields, ['source', 'base'], `${machineLabel} binding`);
       const required = mode === 'per-task' ? 'base' : mode === 'shared' || mode === 'deps' || mode === 'config' ? 'source' : undefined;
       if (!required || Object.keys(fields).length !== 1 || fields[required] === undefined) {
-        throw new Error(`invalid ${machine} binding`);
+        throw new Error(`invalid ${machineLabel} binding`);
       }
-      if (machine === 'local') localPath(fields[required], `local.${required}`, localPlatform);
-      else remotePath(fields[required], `remote.${required}`);
+      if (posixOnly) remotePath(fields[required], `${machineLabel}.${required}`);
+      else localPath(fields[required], `${machineLabel}.${required}`, localPlatform);
+      return fields as unknown as PathBinding;
+    };
+
+    if (rule.local !== undefined) validateBinding(rule.local, 'local', false);
+    if (rule.remote !== undefined) validateBinding(rule.remote, 'remote', true);
+    if (rule.remotes !== undefined) {
+      const overrides = object(rule.remotes, 'path remotes');
+      for (const [name, binding] of Object.entries(overrides)) {
+        remoteName(name, 'path remotes key');
+        validateBinding(binding, `path remotes.${name}`, true);
+      }
     }
-    if (config.remote === undefined && rule.remote !== undefined) throw new Error('remote binding without remote');
+    for (const name of Object.keys(remotes ?? {})) {
+      if (mode === 'shared-environment' || mode === 'local' || mode === 'forbidden') continue;
+      if (!effectiveRemoteBinding(rule, name)) throw new Error(`missing remote binding for ${name}`);
+    }
+    if (!remotes && (rule.remote !== undefined || rule.remotes !== undefined)) {
+      throw new Error('remote binding without remote');
+    }
   }
 
   const checks = object(config.checks, 'checks');
@@ -347,6 +417,47 @@ export function validateConfig(value: unknown, localPlatform: NodeJS.Platform = 
   return config as unknown as WorktreeConfig;
 }
 
+/**
+ * Resolve an explicit or implicit remote name. An explicit name must exist;
+ * otherwise a configured default is used, or the only configured remote. A
+ * multi-remote configuration without a default refuses instead of guessing.
+ */
+export function resolveRemoteName(config: WorktreeConfig, requested?: string): string | undefined {
+  const remotes = config.remotes;
+  if (!remotes) {
+    if (requested !== undefined) {
+      throw new Error(`remote ${JSON.stringify(requested)} is not configured`);
+    }
+    return undefined;
+  }
+  const names = Object.keys(remotes);
+  if (requested !== undefined) {
+    const name = remoteName(requested, 'requested remote');
+    if (!Object.hasOwn(remotes, name)) {
+      throw new Error(
+        `remote ${JSON.stringify(name)} is not configured; available remotes: ${names.join(', ')}`,
+      );
+    }
+    return name;
+  }
+  const name = config.defaultRemote ?? (names.length === 1 ? names[0] : undefined);
+  if (!name) {
+    throw new Error(`multiple remotes configured (${names.join(', ')}); select one explicitly`);
+  }
+  return name;
+}
+
+/** Backwards-compatible name for callers that only need the previously implicit remote. */
+export function primaryRemoteName(config: WorktreeConfig): string | undefined {
+  return resolveRemoteName(config);
+}
+
+/** Backwards-compatible machine lookup for callers that only need the implicit remote. */
+export function primaryRemote(config: WorktreeConfig): RemoteMachine | undefined {
+  const name = resolveRemoteName(config);
+  return name === undefined ? undefined : config.remotes![name];
+}
+
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
   if (value && typeof value === 'object') {
@@ -358,16 +469,31 @@ function canonical(value: unknown): string {
   return result;
 }
 
-/** Canonical, key-sorted UTF-8 bytes for the configuration; the digest is taken over these bytes. */
-export function serializeConfig(config: WorktreeConfig): string {
-  return canonical(validateConfig(config));
+/** Strip the volatile per-remote pairing display state for digest-stable bytes. */
+function stripVolatile(config: WorktreeConfig): WorktreeConfig {
+  if (!config.remotes) return config;
+  const remotes = Object.fromEntries(
+    Object.entries(config.remotes).map(([name, machine]) => {
+      const { lastPairingCheck, ...rest } = machine;
+      return [name, rest];
+    })
+  );
+  return { ...config, remotes };
 }
 
-/** Baseline digest for remote sync: the same configuration with the synced digest cleared. */
+/** Canonical, key-sorted UTF-8 bytes for the configuration; the digest is taken over these bytes. */
+export function serializeConfig(config: WorktreeConfig): string {
+  return canonical(stripVolatile(validateConfig(config)));
+}
+
+/** Baseline digest for remote sync: the same configuration with every synced digest cleared. */
 export function syncedConfigDigest(config: WorktreeConfig): string {
-  validateConfig(config);
-  if (!config.remote) throw new Error('remote is unconfigured');
-  return digest(serializeConfig({ ...config, remote: { ...config.remote, syncedConfigDigest: null } }));
+  const clean = validateConfig(config);
+  if (!clean.remotes) throw new Error('remote is unconfigured');
+  const remotes = Object.fromEntries(
+    Object.entries(clean.remotes).map(([name, machine]) => [name, { ...machine, syncedConfigDigest: null }])
+  );
+  return digest(serializeConfig({ ...clean, remotes }));
 }
 
 function digest(value: string): string {
@@ -378,54 +504,94 @@ export function pairingConfigDigest(config: WorktreeConfig): string {
   return digest(serializeConfig(config));
 }
 
+/**
+ * Normalize a worktree root the same way on every platform (real path, win32 drive
+ * letter case, forward slashes) so the stored filename is stable across spellings.
+ */
+export function canonicalWorktreePath(worktreeRoot: string): string {
+  let resolved = worktreeRoot;
+  try {
+    resolved = realpathSync(worktreeRoot);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
+  if (process.platform === 'win32') {
+    resolved = resolved.replace(/^([A-Za-z]):/u, (_match, drive: string) => `${drive.toUpperCase()}:`);
+  }
+  return resolved.split(nodePath.sep).join('/');
+}
+
+export function worktreeConfigHash(worktreeRoot: string): string {
+  return digest(canonicalWorktreePath(worktreeRoot));
+}
+
+/** Shared store filename for one worktree inside the repository common dir. */
+export function configStorePath(commonDir: string, worktreeRoot: string): string {
+  return nodePath.join(commonDir, CONFIG_STORE_DIR, `${worktreeConfigHash(worktreeRoot)}.json`);
+}
+
+/** Resolve the Git common directory for a worktree root without spawning Git. */
+export function commonDirFor(worktreeRoot: string): string {
+  const dotGit = nodePath.join(worktreeRoot, '.git');
+  const stat = lstatSync(dotGit);
+  if (stat.isDirectory()) return realpathSync(dotGit);
+  if (!stat.isFile()) throw new Error('worktree .git must be a file or directory');
+  const pointer = readFileSync(dotGit, 'utf8').trim();
+  const match = /^gitdir:\s*(.+)$/u.exec(pointer);
+  if (!match) throw new Error('worktree .git pointer is invalid');
+  const gitDir = nodePath.resolve(worktreeRoot, match[1].trim());
+  // A linked worktree gitdir lives at <common>/worktrees/<name>; the main checkout
+  // already returned above, so this parent structure is the only remaining shape.
+  const parent = nodePath.dirname(gitDir);
+  if (nodePath.basename(parent) !== 'worktrees') throw new Error('worktree gitdir does not follow the Git layout');
+  return realpathSync(nodePath.dirname(parent));
+}
+
 export interface ConfigSnapshot {
   readonly config: WorktreeConfig | null;
   readonly text: string | null;
-  readonly lastPairingCheck?: LastPairingCheck;
 }
 
-function validatePairingCheck(value: unknown): LastPairingCheck {
-  const check = object(value, 'lastPairingCheck');
-  keys(check, ['checkedAt', 'state', 'reason', 'localHead', 'configDigest'], 'lastPairingCheck');
-  const date = text(check.checkedAt, 'lastPairingCheck.checkedAt');
-  const epoch = Date.parse(date);
-  if (!Number.isFinite(epoch) || new Date(epoch).toISOString() !== date) throw new Error('invalid lastPairingCheck.checkedAt');
-  if (!PAIRING_CHECK_STATES.includes(check.state as LastPairingCheck['state'])) throw new Error('invalid lastPairingCheck.state');
-  if (text(check.reason, 'lastPairingCheck.reason').length > 180) throw new Error('lastPairingCheck.reason is too long');
-  commit(check.localHead, 'lastPairingCheck.localHead');
-  if (typeof check.configDigest !== 'string' || !/^[a-f0-9]{64}$/u.test(check.configDigest)) throw new Error('invalid lastPairingCheck.configDigest');
-  return check as unknown as LastPairingCheck;
+function lstatSyncExists(targetPath: string): boolean {
+  try {
+    lstatSync(targetPath);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    throw error;
+  }
 }
 
-function localConfigText(config: WorktreeConfig, check?: LastPairingCheck): string {
-  return check ? canonical({ ...validateConfig(config), lastPairingCheck: validatePairingCheck(check) }) : serializeConfig(config);
-}
-
-/** Read the one configuration file. A symlink or invalid content is an error, never an empty config. */
+/** Read the one configuration file for a worktree. A symlink or invalid content is an error. */
 export function readConfigSnapshot(root: string): ConfigSnapshot {
-  const filename = nodePath.join(root, CONFIG_FILENAME);
+  const legacy = nodePath.join(root, CONFIG_FILENAME);
+  if (lstatSyncExists(legacy)) {
+    throw new Error(
+      `legacy configuration ${CONFIG_FILENAME} is no longer supported; run \`openspec worktree runtime configure\` to recreate the configuration under <git-common-dir>/${CONFIG_STORE_DIR}/`
+    );
+  }
+  const filename = configStorePath(commonDirFor(root), root);
+  let text: string;
   try {
     const stat = lstatSync(filename);
     if (stat.isSymbolicLink()) throw new Error('configuration is a symbolic link');
     if (!stat.isFile()) throw new Error('configuration must be a regular file');
+    text = readFileSync(filename, 'utf8');
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { config: null, text: null };
     throw error;
   }
-  return parseLocalConfig(readFileSync(filename, 'utf8'));
+  return { config: parseLocalConfig(text), text };
 }
 
-function parseLocalConfig(rawText: string): ConfigSnapshot {
+function parseLocalConfig(rawText: string): WorktreeConfig {
   let value: unknown;
   try {
     value = JSON.parse(rawText);
   } catch {
     throw new Error('configuration contains invalid JSON');
   }
-  const { lastPairingCheck, ...candidate } = object(value, 'config');
-  const config = validateConfig(candidate);
-  if (lastPairingCheck !== undefined && !config.remote) throw new Error('lastPairingCheck without remote pairing');
-  return { config, text: rawText, ...(lastPairingCheck === undefined ? {} : { lastPairingCheck: validatePairingCheck(lastPairingCheck) }) };
+  return validateConfig(value);
 }
 
 export function readConfig(root: string): WorktreeConfig | null {
@@ -472,7 +638,7 @@ export function previewConfig(run: RunLocalCommand, cwd: string, input: Worktree
   const disk = readConfigSnapshot(identity.worktree);
   const base = { revision: disk.config?.revision ?? null, digest: disk.text === null ? null : digest(disk.text) };
   assertNextRevision(config, base);
-  return { config, text: localConfigText(config, config.remote ? disk.lastPairingCheck : undefined), base, identity };
+  return { config, text: serializeConfig(config), base, identity };
 }
 
 function acquireLock(lockPath: string): number {
@@ -488,36 +654,9 @@ function acquireLock(lockPath: string): number {
 }
 
 /**
- * Keep the shared configuration name out of Git for every checkout. The exclude file
- * is per-repository, so linked worktrees never report their configuration as untracked.
- */
-function ensureSharedExclude(run: RunLocalCommand, commonDir: string, worktree: string): void {
-  const exclude = nodePath.join(commonDir, 'info', 'exclude');
-  const info = nodePath.dirname(exclude);
-  mkdirSync(info, { recursive: true });
-  if (!lstatSync(info).isDirectory() || realpathSync.native(info) !== info) {
-    throw new Error('Git info directory must not redirect');
-  }
-  let existing: string;
-  try {
-    if (!lstatSync(exclude).isFile()) throw new Error('Git exclude must be a regular file');
-    existing = readFileSync(exclude, 'utf8');
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    existing = '';
-  }
-  if (!existing.split(/\r?\n/u).includes(`/${CONFIG_FILENAME}`)) {
-    appendFileSync(exclude, `${existing && !existing.endsWith('\n') ? '\n' : ''}/${CONFIG_FILENAME}\n`);
-  }
-  if (runGit(run, worktree, ['check-ignore', '-q', '--', CONFIG_FILENAME]).code !== 0) {
-    throw new Error('configuration is not ignored');
-  }
-}
-
-/**
- * Write the confirmed configuration. A per-repository lock, a tracked-file check, the
- * shared exclude entry and a re-read of the previewed bytes all have to pass before the
- * rename; any refusal leaves the existing configuration untouched.
+ * Write the confirmed configuration into the shared store. A per-worktree lock, a
+ * store-directory redirect check and a re-read of the previewed bytes all have to
+ * pass before the rename; any refusal leaves the existing configuration untouched.
  */
 export function saveConfig(
   run: RunLocalCommand,
@@ -528,28 +667,35 @@ export function saveConfig(
   if (confirmation !== 'approved') throw new Error(`Confirmation ${confirmation}; configuration not written`);
   const config = validateConfig(preview.config);
   const disk = readConfigSnapshot(preview.identity.worktree);
-  const contentText = localConfigText(config, config.remote ? disk.lastPairingCheck : undefined);
+  const contentText = serializeConfig(config);
   assertUnchanged(preview.identity.worktree, preview.base);
   if (contentText !== preview.text) throw new Error('configuration preview changed before saving');
   assertNextRevision(config, preview.base);
   const identity = readWorktreeIdentity(run, cwd, config.repository, config.task);
   assertConfigIdentity(config, identity);
-  writeLocalConfig(run, cwd, identity, preview.identity, preview.base, contentText, true);
+  writeLocalConfig(run, cwd, identity, preview.identity, preview.base, contentText);
 }
 
-/** Persist a display-only result on the exact configuration and Git identity observed. */
+/**
+ * Persist the latest pairing result for one named remote on the exact configuration
+ * and Git identity observed. This is display-only state and never grants execution.
+ */
 export function savePairingCheck(
   run: RunLocalCommand,
   cwd: string,
   expected: ConfigSnapshot,
   expectedIdentity: WorktreeIdentity,
+  remote: string,
   value: LastPairingCheck,
   confirmation: Confirmation
 ): void {
   if (confirmation !== 'approved') throw new Error(`Confirmation ${confirmation}; pairing check not written`);
   if (expected.text === null) throw new Error('pairing check requires existing remote configuration');
-  const config = parseLocalConfig(expected.text).config;
-  if (!config?.remote || !expected.config || serializeConfig(config) !== serializeConfig(expected.config)) {
+  const config = parseLocalConfig(expected.text);
+  if (!config.remotes || !config.remotes[remote]) {
+    throw new Error(`pairing check requires configured remote ${remote}`);
+  }
+  if (!expected.config || serializeConfig(config) !== serializeConfig(expected.config)) {
     throw new Error('pairing check requires matching remote configuration bytes');
   }
   const check = validatePairingCheck(value);
@@ -558,14 +704,20 @@ export function savePairingCheck(
   }
   const identity = readWorktreeIdentity(run, cwd, config.repository, config.task);
   assertConfigIdentity(config, identity);
+  const updated: WorktreeConfig = {
+    ...config,
+    remotes: {
+      ...config.remotes,
+      [remote]: { ...config.remotes[remote], lastPairingCheck: check },
+    },
+  };
   writeLocalConfig(
     run,
     cwd,
     identity,
     expectedIdentity,
     { revision: config.revision, digest: digest(expected.text) },
-    localConfigText(config, check),
-    false
+    canonical(updated)
   );
 }
 
@@ -575,29 +727,26 @@ function writeLocalConfig(
   identity: WorktreeIdentity,
   expected: WorktreeIdentity,
   base: ConfigState,
-  contentText: string,
-  ensureIgnore: boolean
+  contentText: string
 ): void {
   const assertCurrentIdentity = () => {
     if (JSON.stringify(readWorktreeIdentity(run, cwd, identity.repository, identity.task)) !== JSON.stringify(expected)) {
       throw new Error('configuration Git identity changed since preview');
     }
   };
-  const filename = nodePath.join(identity.worktree, CONFIG_FILENAME);
-  const lockPath = nodePath.join(identity.commonDir, `worktree-config-${digest(identity.worktree)}.lock`);
+  const storeDir = nodePath.join(identity.commonDir, CONFIG_STORE_DIR);
+  const filename = configStorePath(identity.commonDir, identity.worktree);
+  const lockPath = `${filename}.lock`;
+  mkdirSync(storeDir, { recursive: true });
+  if (!lstatSync(storeDir).isDirectory() || realpathSync(storeDir) !== storeDir) {
+    throw new Error('configuration store directory must not redirect');
+  }
   const lock = acquireLock(lockPath);
   let temporary: string | undefined;
   try {
     assertCurrentIdentity();
     assertUnchanged(identity.worktree, base);
-    if (gitText(run, identity.worktree, ['ls-files', '--', CONFIG_FILENAME])) {
-      throw new Error('configuration path is tracked');
-    }
-    if (ensureIgnore) ensureSharedExclude(run, identity.commonDir, identity.worktree);
-    else if (runGit(run, identity.worktree, ['check-ignore', '-q', '--', CONFIG_FILENAME]).code !== 0) {
-      throw new Error('configuration is not ignored');
-    }
-    temporary = nodePath.join(identity.worktree, `${CONFIG_FILENAME}.${randomUUID()}.tmp`);
+    temporary = `${filename}.${randomUUID()}.tmp`;
     writeFileSync(temporary, contentText, { flag: 'wx', mode: 0o600 });
     // Recheck the approved Git identity and file bytes immediately before replacement.
     assertCurrentIdentity();
@@ -615,4 +764,19 @@ function writeLocalConfig(
       }
     }
   }
+}
+
+/** Remove the stored configuration of a removed worktree; the store directory is kept. */
+export function removeStoredConfigAt(commonDir: string, worktree: string): void {
+  const filename = configStorePath(commonDir, worktree);
+  try {
+    unlinkSync(filename);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
+}
+
+export function removeStoredConfig(run: RunLocalCommand, cwd: string, config: WorktreeConfig): void {
+  const identity = readWorktreeIdentity(run, cwd, config.repository, config.task);
+  removeStoredConfigAt(identity.commonDir, identity.worktree);
 }

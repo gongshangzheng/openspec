@@ -1,4 +1,5 @@
 """Fixed, read-only paired worktree observation. Never imports project code."""
+import copy
 import hashlib
 import json
 import os
@@ -27,7 +28,7 @@ def canonical(value):
         cursor = parent
 
 
-def status(cwd, ignored=False, exclude_config=False):
+def status(cwd, ignored=False):
     args = ['status', '--porcelain=v1', '-z', '--untracked-files=all']
     if ignored:
         args.append('--ignored=matching')
@@ -40,8 +41,7 @@ def status(cwd, ignored=False, exclude_config=False):
         if not item:
             continue
         code, name = item[:2], item[3:]
-        if not (exclude_config and code == '!!' and name == '.worktree.json'):
-            entries.append({'code': code, 'path': name})
+        entries.append({'code': code, 'path': name})
         if 'R' in code or 'C' in code:
             if i >= len(raw) or not raw[i]:
                 raise ValueError('invalid rename/copy status')
@@ -74,19 +74,38 @@ def main():
     if os.path.lexists(target):
         if not record or 'detached' not in record.split('\0') or git(target, 'rev-parse', '--show-toplevel')[1] != target or os.path.realpath(os.path.join(target, git(target, 'rev-parse', '--git-common-dir')[1])) != common:
             raise ValueError('remote task ownership mismatch')
-        filename = os.path.join(target, '.worktree.json')
-        if os.path.islink(filename) or not os.path.isfile(filename) or git(target, 'ls-files', '--', '.worktree.json')[1]:
+        filename = os.path.join(common, 'openspec', 'worktrees', hashlib.sha256(target.encode('utf-8')).hexdigest() + '.json')
+        if os.path.islink(filename) or not os.path.isfile(filename):
             raise ValueError('remote task configuration unavailable or tracked')
-        with open(filename, encoding='utf-8') as handle:
+        with open(filename, 'rb') as handle:
             config = json.load(handle)
-        remote = config.get('remote', {})
-        stored = remote.get('syncedConfigDigest')
-        remote['syncedConfigDigest'] = None
-        digest = hashlib.sha256(json.dumps(config, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode('utf-8')).hexdigest()
-        task_head = git(target, 'rev-parse', 'HEAD')[1]
-        if not request.get('expectedDigest') or stored != request['expectedDigest'] or digest != stored or config.get('version') != 1 or config.get('repository') != request['repository'] or config.get('task') != request['task'] or remote.get('host') != request['host'] or remote.get('mainCheckout') != main_dir or remote.get('worktree') != target or remote.get('syncedCommit') != request['expectedHead'] or task_head != request['expectedHead']:
+        if not isinstance(config, dict) or config.get('version') != 2 or not isinstance(config.get('remotes'), dict):
             raise ValueError('remote task configuration baseline mismatch')
-        task = {'state': 'observed', 'head': task_head, 'status': status(target, ignored=True, exclude_config=True)}
+        for machine in config['remotes'].values():
+            if isinstance(machine, dict):
+                machine.pop('lastPairingCheck', None)
+        requested = request.get('remote')
+        if requested is not None:
+            if not isinstance(requested, str) or requested not in config['remotes']:
+                raise ValueError('remote task configuration baseline mismatch')
+            remote = config['remotes'][requested]
+        else:
+            matches = [(name, machine) for name, machine in config['remotes'].items()
+                       if isinstance(machine, dict) and machine.get('worktree') == target
+                       and machine.get('mainCheckout') == main_dir and machine.get('host') == request['host']]
+            if len(matches) != 1:
+                raise ValueError('remote task configuration baseline mismatch')
+            remote = matches[0][1]
+        stored = remote.get('syncedConfigDigest')
+        unsigned = copy.deepcopy(config)
+        for machine in unsigned['remotes'].values():
+            if isinstance(machine, dict):
+                machine['syncedConfigDigest'] = None
+        digest = hashlib.sha256(json.dumps(unsigned, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode('utf-8')).hexdigest()
+        task_head = git(target, 'rev-parse', 'HEAD')[1]
+        if not request.get('expectedDigest') or stored != request['expectedDigest'] or digest != stored or config.get('repository') != request['repository'] or config.get('task') != request['task'] or remote.get('host') != request['host'] or remote.get('mainCheckout') != main_dir or remote.get('worktree') != target or remote.get('syncedCommit') != request['expectedHead'] or task_head != request['expectedHead']:
+            raise ValueError('remote task configuration baseline mismatch')
+        task = {'state': 'observed', 'head': task_head, 'status': status(target, ignored=True)}
     elif record:
         raise ValueError('registered remote task path is missing')
     print(json.dumps({'version': 1, 'main': main_dir, 'target': target, 'targetSha': target_sha,

@@ -15,6 +15,7 @@ import type { Confirmation } from "../platform/contracts.js";
 import type { CommandResult } from "../platform/contracts.js";
 import { assertPrivateDirectory } from "../platform/paths.js";
 import { assertWorktreePlatformCapability } from "../platform-capability.js";
+import { getGlobalDataDir } from "../../global-config.js";
 import { createSshHostPin, readEnrolledHostKey } from "./ssh-pin.js";
 import {
   adapterIdentity,
@@ -36,10 +37,15 @@ export interface ServerObservation {
   readonly availableBytes: number;
 }
 
-export type ServerIdentity = Omit<ServerObservation, "availableBytes">;
+export type ServerEndpoint = Omit<ServerObservation, "root" | "availableBytes">;
+
+export type ServerIdentity = ServerEndpoint & {
+  /** Deduplicated, sorted canonical absolute POSIX roots authorized for this alias. */
+  readonly roots: readonly string[];
+};
 
 export interface ServerBaseline {
-  readonly version: 1;
+  readonly version: 2;
   readonly server: ServerIdentity;
   readonly adapter: AdapterIdentity;
   readonly protocol: 1;
@@ -66,7 +72,7 @@ const SSH_TIMEOUT_MS = 10_000;
 const SSH_MAX_BUFFER = 65_536;
 const ADAPTER_TIMEOUT_MS = 10_000;
 const ADAPTER_MAX_BUFFER = 65_536;
-const STATE_DIRECTORY = "openspec-worktree";
+const WORKTREE_DIRECTORY = "worktree";
 const SERVERS_DIRECTORY = "servers";
 const SSH_ALIAS = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
 const HOST_KEY = /^debug1: Server host key: \S+ (SHA256:[A-Za-z0-9+/=]+)\r?$/gmu;
@@ -101,10 +107,31 @@ function assertAlias(alias: string): void {
   if (!SSH_ALIAS.test(alias)) throw new Error("invalid SSH alias");
 }
 
-function assertRemoteRoot(root: string): void {
-  if (!nodePath.posix.isAbsolute(root) || /[\x00-\x1f\x7f]/u.test(root)) {
+function isCanonicalRoot(root: unknown): root is string {
+  return typeof root === "string" &&
+    nodePath.posix.isAbsolute(root) &&
+    nodePath.posix.normalize(root) === root &&
+    !/[\x00-\x1f\x7f]/u.test(root);
+}
+
+function canonicalRoot(root: string): string {
+  if (!isCanonicalRoot(root)) {
     throw new Error("absolute remote root required");
   }
+  return root;
+}
+
+function assertRemoteRoot(root: string): void {
+  canonicalRoot(root);
+}
+
+function endpointOf(server: ServerObservation | ServerIdentity): ServerEndpoint {
+  const { alias, hostname, port, user, hostKey } = server;
+  return { alias, hostname, port, user, hostKey };
+}
+
+function sameEndpoint(left: ServerObservation | ServerIdentity, right: ServerObservation | ServerIdentity): boolean {
+  return JSON.stringify(endpointOf(left)) === JSON.stringify(endpointOf(right));
 }
 
 function boundedSshFailure(stderr: string): string {
@@ -168,7 +195,7 @@ function runAdapter(executable: string, argv: readonly string[], input: string):
 export function observeServer(
   alias: string,
   root: string,
-  options: { readonly run?: RunSsh; readonly pinned?: ServerIdentity } = {},
+  options: { readonly run?: RunSsh; readonly pinned?: ServerEndpoint } = {},
 ): ServerObservation {
   assertWorktreePlatformCapability("remote-enrollment");
   assertAlias(alias);
@@ -183,7 +210,7 @@ export function observeServer(
   };
 
   const script = ROOT_BOOTSTRAP.replace(/'/gu, "'\\''");
-  if (options.pinned && (options.pinned.alias !== alias || options.pinned.root !== root)) {
+  if (options.pinned && options.pinned.alias !== alias) {
     throw new Error("SSH observation target does not match enrollment");
   }
   const pin = options.pinned && !options.run ? createSshHostPin(options.pinned) : undefined;
@@ -259,11 +286,6 @@ export function observeServer(
   };
 }
 
-function stable(server: ServerObservation): ServerIdentity {
-  const { availableBytes: _availableBytes, ...identity } = server;
-  return identity;
-}
-
 function capability(name: unknown): name is string {
   return typeof name === "string" && /^[a-z0-9-]+$/u.test(name);
 }
@@ -334,19 +356,16 @@ function existingPrivateDirectory(directory: string): void {
   assertPrivateDirectory(directory);
 }
 
-function stateDirectory(agentDir: string, create: boolean): string {
-  if (!nodePath.isAbsolute(agentDir) || /[\x00-\x1f\x7f]/u.test(agentDir)) {
-    throw new Error("absolute agent directory required");
-  }
-  const stateRoot = nodePath.join(agentDir, STATE_DIRECTORY);
-  const servers = nodePath.join(stateRoot, SERVERS_DIRECTORY);
+function stateDirectory(create: boolean): string {
+  const worktree = nodePath.join(getGlobalDataDir(), WORKTREE_DIRECTORY);
+  const servers = nodePath.join(worktree, SERVERS_DIRECTORY);
   if (!create) {
-    existingPrivateDirectory(stateRoot);
+    existingPrivateDirectory(worktree);
     existingPrivateDirectory(servers);
     return servers;
   }
-  mkdirSync(stateRoot, { recursive: true, mode: 0o700 });
-  assertPrivateDirectory(stateRoot);
+  mkdirSync(worktree, { recursive: true, mode: 0o700 });
+  assertPrivateDirectory(worktree);
   try {
     mkdirSync(servers, { mode: 0o700 });
   } catch (error) {
@@ -363,28 +382,76 @@ function baselineFilename(directory: string, alias: string): string {
 function validBaseline(value: unknown, alias: string): value is ServerBaseline {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const baseline = value as Partial<ServerBaseline>;
-  if (baseline.version !== 1 || baseline.protocol !== 1) return false;
+  if (baseline.version !== 2 || baseline.protocol !== 1) return false;
   if (!baseline.server || typeof baseline.server !== "object" || !baseline.adapter || typeof baseline.adapter !== "object") {
     return false;
   }
   if (!Array.isArray(baseline.capabilities) || baseline.capabilities.length === 0) return false;
   if (!baseline.capabilities.every(item => typeof item === "string")) return false;
-  const server = baseline.server as ServerIdentity;
+  const server = baseline.server as Partial<ServerIdentity>;
   if (server.alias !== alias) return false;
-  for (const key of ["hostname", "user", "hostKey", "root"] as const) {
+  for (const key of ["hostname", "user", "hostKey"] as const) {
     const field = server[key];
     if (typeof field !== "string" || !field || /[\x00-\x1f\x7f]/u.test(field)) return false;
   }
-  if (!Number.isInteger(server.port) || server.port < 1 || server.port > 65_535) return false;
-  if (!nodePath.posix.isAbsolute(server.root)) return false;
+  if (typeof server.port !== "number" || !Number.isInteger(server.port) || server.port < 1 || server.port > 65_535) return false;
+  if (!Array.isArray(server.roots) || server.roots.length === 0 || !server.roots.every(isCanonicalRoot)) return false;
+  if (new Set(server.roots).size !== server.roots.length) return false;
+  if (JSON.stringify(server.roots) !== JSON.stringify([...server.roots].sort())) return false;
   if (typeof baseline.adapter.path !== "string" || !nodePath.isAbsolute(baseline.adapter.path)) return false;
   if (typeof baseline.adapter.digest !== "string" || !/^[a-f0-9]{64}$/u.test(baseline.adapter.digest)) return false;
   return true;
 }
 
+function mergeRoots(roots: readonly string[], addition: string): readonly string[] {
+  return [...new Set([...roots, canonicalRoot(addition)])].sort();
+}
+
+function assertBaselineRoot(baseline: ServerBaseline, root: string): string {
+  const target = canonicalRoot(root);
+  if (!baseline.server.roots.includes(target)) {
+    throw new Error("remote root is not enrolled for this server");
+  }
+  return target;
+}
+
+function assertCompatibleEnrollment(previous: ServerBaseline, candidate: EnrollmentCandidate): void {
+  if (!sameEndpoint(previous.server, candidate.server)) {
+    throw new Error("server identity changed during enrollment");
+  }
+  if (JSON.stringify(previous.adapter) !== JSON.stringify(candidate.adapter)) {
+    throw new Error("adapter identity changed during enrollment");
+  }
+  if (previous.protocol !== candidate.protocol) {
+    throw new Error("server protocol changed during enrollment");
+  }
+  if (JSON.stringify(previous.capabilities) !== JSON.stringify(candidate.capabilities)) {
+    throw new Error("adapter capabilities changed during enrollment");
+  }
+}
+
+function enrollmentBaseline(previous: ServerBaseline | undefined, candidate: EnrollmentCandidate): ServerBaseline {
+  const root = canonicalRoot(candidate.server.root);
+  if (previous) {
+    return {
+      version: 2,
+      server: { ...endpointOf(previous.server), roots: mergeRoots(previous.server.roots, root) },
+      adapter: previous.adapter,
+      protocol: previous.protocol,
+      capabilities: previous.capabilities,
+    };
+  }
+  return {
+    version: 2,
+    server: { ...endpointOf(candidate.server), roots: [root] },
+    adapter: candidate.adapter,
+    protocol: candidate.protocol,
+    capabilities: [...candidate.capabilities],
+  };
+}
+
 /** Persist one confirmed enrollment. A changed baseline requires its explicit old snapshot. */
 export function saveEnrollment(
-  agentDir: string,
   candidate: EnrollmentCandidate,
   confirmation: Confirmation,
   expectedSnapshot?: string,
@@ -397,12 +464,15 @@ export function saveEnrollment(
   if (JSON.stringify(adapterIdentity(candidate.adapter.path)) !== JSON.stringify(candidate.adapter)) {
     throw new Error("adapter identity changed");
   }
-  const server = observeServer(candidate.server.alias, candidate.server.root, { ...options, pinned: stable(candidate.server) });
-  if (JSON.stringify(stable(server)) !== JSON.stringify(stable(candidate.server))) {
+  const server = observeServer(candidate.server.alias, candidate.server.root, {
+    ...options,
+    pinned: endpointOf(candidate.server),
+  });
+  if (!sameEndpoint(server, candidate.server)) {
     throw new Error("server identity changed");
   }
 
-  const directory = stateDirectory(agentDir, true);
+  const directory = stateDirectory(true);
   const file = baselineFilename(directory, server.alias);
   const lock = `${file}.lock`;
   let lockFd: number;
@@ -413,37 +483,36 @@ export function saveEnrollment(
   }
   let temporary: string | undefined;
   const assertPreviousBaseline = () => {
+    let current: { readonly baseline: ServerBaseline; readonly snapshot: string } | undefined;
+    try {
+      current = readEnrollment(server.alias);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
     if (expectedSnapshot !== undefined) {
-      if (readEnrollment(agentDir, server.alias).snapshot !== expectedSnapshot) {
+      if (current?.snapshot !== expectedSnapshot) {
         throw new Error("server baseline changed since preview");
       }
-    } else {
-      try {
-        lstatSync(file);
-        throw new Error("server baseline already exists");
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-      }
+    } else if (current) {
+      throw new Error("server baseline already exists");
     }
+    return current;
   };
   try {
-    assertPreviousBaseline();
-    const current = observeServer(server.alias, server.root, { ...options, pinned: stable(candidate.server) });
+    const previous = assertPreviousBaseline();
+    if (previous) assertCompatibleEnrollment(previous.baseline, candidate);
+    const current = observeServer(server.alias, server.root, { ...options, pinned: endpointOf(candidate.server) });
     if (
-      JSON.stringify(stable(current)) !== JSON.stringify(stable(candidate.server)) ||
+      !sameEndpoint(current, candidate.server) ||
       JSON.stringify(adapterIdentity(candidate.adapter.path)) !== JSON.stringify(candidate.adapter)
     ) {
       throw new Error("server or adapter changed before save");
     }
 
-    const baseline: ServerBaseline = {
-      version: 1,
-      server: stable(server),
-      adapter: candidate.adapter,
-      protocol: 1,
-      capabilities: [...candidate.capabilities],
-    };
-    assertPreviousBaseline();
+    const latest = assertPreviousBaseline();
+    if (latest?.snapshot !== previous?.snapshot) throw new Error("server baseline changed before save");
+    if (latest) assertCompatibleEnrollment(latest.baseline, candidate);
+    const baseline = enrollmentBaseline(latest?.baseline, candidate);
     const tempPath = nodePath.join(directory, `.${randomUUID()}.tmp`);
     writeFileSync(tempPath, JSON.stringify(baseline), { flag: "wx", mode: 0o600 });
     temporary = tempPath;
@@ -457,9 +526,9 @@ export function saveEnrollment(
   }
 }
 
-export function hasEnrollment(agentDir: string, alias: string): boolean {
+export function hasEnrollment(alias: string): boolean {
   try {
-    const directory = stateDirectory(agentDir, false);
+    const directory = stateDirectory(false);
     lstatSync(baselineFilename(directory, alias));
     return true;
   } catch (error) {
@@ -469,10 +538,9 @@ export function hasEnrollment(agentDir: string, alias: string): boolean {
 }
 
 export function readEnrollment(
-  agentDir: string,
   alias: string,
 ): { readonly baseline: ServerBaseline; readonly snapshot: string } {
-  const file = baselineFilename(stateDirectory(agentDir, false), alias);
+  const file = baselineFilename(stateDirectory(false), alias);
   assertPrivateFile(file);
   const text = readFileSync(file, "utf8");
   let baseline: unknown;
@@ -487,17 +555,17 @@ export function readEnrollment(
 
 /** Re-observe the host and adapter before any remote use; a mismatch requires re-enrollment. */
 export function verifyEnrollment(
-  agentDir: string,
   alias: string,
   root: string,
   adapterPath: string,
   options: { readonly run?: RunSsh } = {},
 ): ServerBaseline {
   assertWorktreePlatformCapability("remote-enrollment");
-  const { baseline } = readEnrollment(agentDir, alias);
-  const now = observeServer(alias, root, { ...options, pinned: baseline.server });
+  const { baseline } = readEnrollment(alias);
+  const target = assertBaselineRoot(baseline, root);
+  const now = observeServer(alias, target, { ...options, pinned: endpointOf(baseline.server) });
   if (
-    JSON.stringify(stable(now)) !== JSON.stringify(baseline.server) ||
+    !sameEndpoint(now, baseline.server) ||
     JSON.stringify(adapterIdentity(adapterPath)) !== JSON.stringify(baseline.adapter)
   ) {
     throw new Error("server or adapter identity changed; reenrollment required");
@@ -506,29 +574,35 @@ export function verifyEnrollment(
 }
 
 const enrolledAdapters = new WeakMap<AdapterIdentity, {
-  agentDir: string; alias: string; snapshot: string; baseline: ServerBaseline; key: string;
+  alias: string; root: string; snapshot: string; baseline: ServerBaseline; key: string;
 }>();
 
 /** Bind this operation to a previously approved, private enrollment record. */
 export function enrolledAdapter(
-  agentDir: string,
   alias: string,
   root: string,
   path: string,
-  readKey: (server: ServerIdentity) => string = readEnrolledHostKey,
+  readKey: (server: ServerEndpoint) => string = readEnrolledHostKey,
 ): AdapterIdentity {
   assertWorktreePlatformCapability("remote-enrollment");
-  const { baseline, snapshot } = readEnrollment(agentDir, alias);
+  const { baseline, snapshot } = readEnrollment(alias);
+  const target = assertBaselineRoot(baseline, root);
   const adapter = Object.freeze(adapterIdentity(path));
   // A custom executable can ignore the pin. Only the packaged transport is supported
   // in production; local fixture code may inject a key reader and trusted stand-in.
   if (readKey === readEnrolledHostKey && adapter.path !== adapterIdentity(PACKAGED_ADAPTER).path) {
     throw new Error("This adapter has no verified pinned SSH transport");
   }
-  if (baseline.server.root !== root || adapter.path !== baseline.adapter.path || adapter.digest !== baseline.adapter.digest) {
+  if (adapter.path !== baseline.adapter.path || adapter.digest !== baseline.adapter.digest) {
     throw new Error("The paired target or adapter does not match the approved enrollment");
   }
-  enrolledAdapters.set(adapter, { agentDir, alias, baseline, snapshot, key: readKey(baseline.server) });
+  enrolledAdapters.set(adapter, {
+    alias,
+    root: target,
+    baseline,
+    snapshot,
+    key: readKey(endpointOf(baseline.server)),
+  });
   return adapter;
 }
 
@@ -540,14 +614,15 @@ export function assertEnrolledAdapter(adapter: AdapterIdentity, target?: { alias
 function resolveEnrollment(adapter: AdapterIdentity, target?: { alias: string; root: string }) {
   const record = enrolledAdapters.get(adapter);
   if (!record) throw new Error("Remote operation requires an enrolled adapter");
-  const { baseline, snapshot } = readEnrollment(record.agentDir, record.alias);
+  const { baseline, snapshot } = readEnrollment(record.alias);
   if (snapshot !== record.snapshot) throw new Error("SSH enrollment changed before operation");
-  if (target && (target.alias !== baseline.server.alias || target.root !== baseline.server.root)) {
+  if (target && target.alias !== baseline.server.alias) {
     throw new Error("Remote operation target does not match the approved enrollment");
   }
+  assertBaselineRoot(baseline, target?.root ?? record.root);
   const now = adapterIdentity(adapter.path);
   if (now.path !== baseline.adapter.path || now.digest !== baseline.adapter.digest) throw new Error("adapter identity changed");
-  return { server: baseline.server, key: record.key };
+  return { server: endpointOf(baseline.server), key: record.key };
 }
 
 export function enrolledSshPin(adapter: AdapterIdentity, target?: { alias: string; root: string }) {

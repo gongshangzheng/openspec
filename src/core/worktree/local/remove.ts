@@ -3,12 +3,19 @@ import { lstatSync, realpathSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { assertWorktreePlatformCapability } from '../platform-capability.js';
 import type { Confirmation, RunLocalCommand, WorktreeIdentity } from '../platform/contracts.js';
-import { runBoundedProcess } from '../platform/launch.js';
 import { listCheckouts } from '../repository/checkouts.js';
 import { runGit, stripTrailingNewline } from '../repository/git.js';
 import { readWorktreeIdentity } from '../repository/identity.js';
-import { CONFIG_FILENAME, readConfigSnapshot, serializeConfig, validateConfig, type WorktreeConfig } from './config.js';
+import {
+  primaryRemote,
+  readConfigSnapshot,
+  removeStoredConfigAt,
+  serializeConfig,
+  validateConfig,
+  type WorktreeConfig,
+} from './config.js';
 import { assertTasksStopped, observeTasksStopped, withWorktreeLock } from './process-registry.js';
+import { assertNoExternalProcesses } from './process-scan.js';
 
 declare const pairedRemovalBrand: unique symbol;
 
@@ -59,41 +66,6 @@ function gitLine(run: RunLocalCommand, cwd: string, argv: readonly string[]): st
     throw new Error(`git ${argv.join(' ')} exited with code ${result.code}`);
   }
   return stripTrailingNewline(result.stdout);
-}
-
-/**
- * The external process check is implemented with `lsof` on macOS only. The capability
- * decision refuses other hosts before any check, lock or Git call is attempted.
- */
-function externalProcesses(root: string): void {
-  let scan;
-  try {
-    scan = runBoundedProcess('/usr/sbin/lsof', ['-n', '-P', '-F', 'pcn', '+D', root], {
-      cwd: '/',
-      timeoutMs: 15_000,
-      maxBuffer: 1024 * 1024,
-    });
-  } catch (error) {
-    throw new Error(
-      `external process check unknown: ${error instanceof Error ? error.message : String(error)}`,
-      { cause: error }
-    );
-  }
-  if ((scan.code !== 0 && scan.code !== 1) || scan.stderr.trim()) {
-    throw new Error(`external process check unknown: ${scan.stderr.trim() || `exit code ${scan.code}`}`);
-  }
-  let pid = 0;
-  let command = '';
-  for (const line of scan.stdout.split('\n')) {
-    if (line.startsWith('p')) {
-      pid = Number(line.slice(1));
-      command = '';
-    } else if (line.startsWith('c')) {
-      command = line.slice(1);
-    } else if (line.startsWith('n') && pid !== process.pid) {
-      throw new Error(`worktree has an external process: ${pid}${command ? ` (${command})` : ''}`);
-    }
-  }
 }
 
 /**
@@ -148,7 +120,6 @@ function removalPlan(run: RunLocalCommand, config: WorktreeConfig, checkTasks: (
   for (const name of ignored) {
     const full = join(id.worktree, name);
     const stat = lstatSync(full);
-    if (name === CONFIG_FILENAME && stat.isFile() && !stat.isSymbolicLink()) continue;
     if (stat.isSymbolicLink() && config.paths.some((item) => item.path === name)) {
       const target = realpathSync.native(full);
       if (target === id.worktree || target.startsWith(id.worktree + sep)) {
@@ -159,14 +130,14 @@ function removalPlan(run: RunLocalCommand, config: WorktreeConfig, checkTasks: (
     }
     throw new Error(`ignored artifact prevents removal: ${name}`);
   }
-  externalProcesses(id.worktree);
+  assertNoExternalProcesses(id.worktree);
   return {
     identity: id,
     configDigest: sha256(disk.text),
     status,
     ignored,
     preserved,
-    remote: config.remote
+    remote: primaryRemote(config)
       ? { state: 'configured', retention: 'required' }
       : { state: 'not-configured' },
   };
@@ -202,7 +173,7 @@ export function applyLocalRemoval(
   assertWorktreePlatformCapability('local-removal');
   if (confirmation !== 'approved') throw new Error(`Confirmation ${confirmation}; removal not confirmed`);
   const config = validateConfig(value);
-  if (config.remote === undefined) {
+  if (!config.remotes) {
     if (authorization !== undefined) throw new Error('unpaired removal does not accept paired closeout authorization');
   } else if (authorization === undefined) {
     throw new Error('paired removal requires closeout authorization; local removal stopped');
@@ -210,7 +181,7 @@ export function applyLocalRemoval(
   withWorktreeLock(run, config, (dir) => {
     const current = removalPlan(run, config, (worktree) => assertTasksStopped(dir, worktree));
     if (JSON.stringify(current) !== JSON.stringify(preview)) throw new Error('removal preview changed');
-    if (config.remote !== undefined) {
+    if (config.remotes) {
       if (!pairedRemovalConsumer) {
         throw new Error('paired removal requires closeout authorization consumer; closeout module is not initialized');
       }
@@ -229,5 +200,6 @@ export function applyLocalRemoval(
     if (listCheckouts(run, current.identity.mainCheckout).some((entry) => entry.path === current.identity.worktree)) {
       throw new Error('Git still registers the target; inspect before retrying');
     }
+    removeStoredConfigAt(current.identity.commonDir, current.identity.worktree);
   });
 }

@@ -4,6 +4,7 @@ import type {
   WorktreeAddOptions,
   WorktreeAgentsOptions,
   WorktreeCliOptions,
+  WorktreeLeaseOptions,
   WorktreeListOptions,
   WorktreePairingCheckOptions,
   WorktreeRemoveBatchOptions,
@@ -57,9 +58,11 @@ export function registerWorktreeCommand(
 
   const addCmd = worktree
     .command('add <name>')
-    .description('Plan or create a feat/<name> worktree checkout')
+    .description('Plan or create a project-prefixed worktree checkout')
+    .option('--root <dir>', 'Explicit worktree root (highest priority)')
+    .option('--change <id>', 'Bind the worktree to an OpenSpec change')
+    .option('--preset <name>', 'Initialize remotes and paths from a project preset')
     .option('--start-point <ref>', 'Starting Git ref or commit (default HEAD)')
-    .option('--agent-dir <dir>', 'Directory holding pi-worktree.json')
     .option('--preview', 'Preview creation plan without writing')
     .option('--yes', 'Confirm worktree creation')
     .option('--confirm', 'Alias for --yes')
@@ -109,8 +112,8 @@ export function registerWorktreeCommand(
     .command('pairing-check [target]')
     .description('Inspect local remote-pairing declarations or probe remote drift')
     .option('--all', 'Inspect or probe all registered checkouts')
+    .option('--remote <name>', 'Restrict checks to one named remote')
     .option('--probe', 'Actively probe enrolled remote servers over SSH (requires --yes)')
-    .option('--agent-dir <dir>', 'Directory holding enrolled server state')
     .option('--yes', 'Confirm SSH probe execution')
     .option('--confirm', 'Alias for --yes')
     .option('--json', 'Output as JSON');
@@ -137,8 +140,9 @@ export function registerWorktreeCommand(
   const switchCmd = worktree
     .command('switch <target>')
     .description('Resolve target worktree location or hand the task to a visible agent there')
-    .option('--handoff', 'Start a visible agent in the target worktree instead of printing a path')
-    .option('--summary <text>', 'Brief delivered as the new agent first message')
+    .option('--handoff', 'Start a visible agent or Orca handoff in the target worktree')
+    .option('--summary <text>', 'Task summary or brief for the handoff')
+    .option('--format <format>', 'Handoff output format: bundle or orca')
     .option(
       '--handoff-host <host>',
       'Handoff backend: herdr-desktop, herdr-tui, or orca (default: detected from this session)'
@@ -158,12 +162,43 @@ export function registerWorktreeCommand(
     });
   });
 
+  const leaseCmd = worktree
+    .command('lease <op>')
+    .description('Acquire, heartbeat, release, list, or prune subagent worktree leases')
+    .option('--session-id <id>', 'Caller session identifier')
+    .option('--agent <name>', 'Agent name recorded on the lease')
+    .option('--host <name>', 'Host name recorded on the lease')
+    .option('--pid <pid>', 'Long-lived caller process id recorded on the lease')
+    .option('--mode <mode>', 'Lease mode: read or write (default write)')
+    .option('--change <id>', 'Bound OpenSpec change (defaults to the worktree configuration)')
+    .option('--worktree <dir>', 'Worktree path to lease (defaults to the current checkout)')
+    .option('--ttl-ms <ms>', 'Lease lifetime in milliseconds')
+    .option('--no-single-writer', 'Allow a second active write lease on the same worktree')
+    .option('--json', 'Output as JSON');
+  leaseCmd.action(async (op: string) => {
+    await runAction<WorktreeLeaseOptions>(leaseCmd, 'worktree_lease_error', async (options) => {
+      const { worktreeLeaseCommand } = await import('../../commands/worktree.js');
+      await worktreeLeaseCommand(op, options);
+    });
+  });
+
+  const guardHookCmd = worktree
+    .command('guard-hook')
+    .description('Antigravity PreToolUse guard for bare git worktree add commands');
+  guardHookCmd.action(async () => {
+    await runAction<WorktreeCliOptions>(guardHookCmd, 'worktree_guard_hook_error', async () => {
+      const { worktreeGuardHookCommand } = await import('../../commands/worktree.js');
+      await worktreeGuardHookCommand();
+    });
+  });
+
   const runtimeCmd = worktree
     .command('runtime <action>')
     .description(`Run worktree runtime lifecycle action (${runtimeActions.join(', ')})`)
     .option('--target <target>', 'Optional registered branch or worktree path')
     .option('--params <json>', 'JSON object with action-specific parameters')
-    .option('--agent-dir <dir>', 'Directory holding enrolled server state')
+    .option('--remote <name>', 'Select one named remote')
+    .option('--all', 'Run the action for every configured remote')
     .option('--preview', 'Preview action without mutating state')
     .option('--yes', 'Confirm mutating runtime action')
     .option('--confirm', 'Alias for --yes')

@@ -1,6 +1,6 @@
 import type { Confirmation } from "../platform/contracts.js";
 import type { RunLocalCommand } from "../platform/contracts.js";
-import { validateConfig, type WorktreeConfig } from "../local/config.js";
+import { resolveRemoteName, validateConfig, type WorktreeConfig } from "../local/config.js";
 import { assertOperation, operationSnapshot, type OperationSnapshot } from "../local/snapshot.js";
 import { assertWorktreePlatformCapability } from "../platform-capability.js";
 import type { AdapterIdentity } from "./adapter.js";
@@ -52,6 +52,7 @@ export interface PreservedReport {
 
 export interface PreservationPlan {
   readonly config: WorktreeConfig;
+  readonly remoteName: string;
   readonly mode: PreservationMode;
   readonly snapshot: OperationSnapshot;
   readonly preview: PreservationPreview;
@@ -69,6 +70,7 @@ interface PreservationOptions {
   readonly signal?: AbortSignal;
   readonly assertServer?: () => void;
   readonly commonCommit?: string;
+  readonly remote?: string;
 }
 
 function planSignature(plan: PreservationPlan): string {
@@ -78,6 +80,7 @@ function planSignature(plan: PreservationPlan): string {
     destination: plan.preview.destination,
     files: plan.preview.files,
     config: plan.config,
+    remoteName: plan.remoteName,
   });
 }
 
@@ -180,12 +183,14 @@ async function preservationExchange(
   }
 }
 
-function request(config: WorktreeConfig, mode: PreservationMode): Record<string, unknown> {
-  const remote = config.remote;
-  if (!remote) throw new Error("remote unconfigured");
+function request(config: WorktreeConfig, mode: PreservationMode, remoteName: string): Record<string, unknown> {
+  const name = resolveRemoteName(config, remoteName);
+  if (name !== remoteName) throw new Error("remote preservation target changed");
+  const remote = config.remotes![name];
   return {
     version: 1,
     mode,
+    remote: name,
     main: remote.mainCheckout,
     target: remote.worktree,
     task: config.task,
@@ -210,8 +215,10 @@ export async function previewPreservation(
   if (!["files", "relocate"].includes(mode)) throw new Error("invalid preservation mode");
   const before = operationSnapshot(run, cwd);
   const config = validateConfig(before.config);
-  const remote = config.remote;
-  if (!remote?.syncedCommit) return { state: "blocked", diagnostic: "remote is not synchronized" };
+  const name = resolveRemoteName(config, options.remote);
+  if (name === undefined) return { state: "blocked", diagnostic: "remote is unconfigured" };
+  const remote = config.remotes![name];
+  if (!remote.syncedCommit) return { state: "blocked", diagnostic: "remote is not synchronized" };
   const assertCurrent = () => assertOperation(run, cwd, before.snapshot);
   let drift;
   try {
@@ -227,6 +234,7 @@ export async function previewPreservation(
         ...(options.signal ? { signal: options.signal } : {}),
         assertCurrent,
         ...(options.assertServer ? { assertServer: options.assertServer } : {}),
+        remote: name,
       },
     );
     drift = reading.assessment;
@@ -241,13 +249,14 @@ export async function previewPreservation(
     cwd,
     ...(options.signal ? { signal: options.signal } : {}),
     assertCurrent,
+    remote: name,
   });
   if (capacity.state !== "ready") {
     return { state: capacity.state === "blocked" ? "blocked" : "unknown", diagnostic: capacity.diagnostic };
   }
   let reply: unknown;
   try {
-    reply = await preservationExchange(adapter, { ...request(config, mode), action: "preview" }, {
+    reply = await preservationExchange(adapter, { ...request(config, mode, name), action: "preview" }, {
       cwd,
       timeoutMs: budget.timeoutMs,
       ...(options.signal ? { signal: options.signal } : {}),
@@ -264,7 +273,7 @@ export async function previewPreservation(
   }
   if (preview.state === "blocked") return { state: "blocked", diagnostic: preview.diagnostic };
   assertCurrent();
-  const plan: PreservationPlan = { config, mode, snapshot: before.snapshot, preview };
+  const plan: PreservationPlan = { config, remoteName: name, mode, snapshot: before.snapshot, preview };
   plans.set(plan, planSignature(plan));
   return { state: "preview", plan };
 }
@@ -299,13 +308,21 @@ export async function applyPreservation(
   if (JSON.stringify(config) !== JSON.stringify(plan.config)) {
     return { state: "blocked", diagnostic: "preservation configuration changed" };
   }
-  const remote = config.remote;
-  if (!remote?.syncedCommit) return { state: "blocked", diagnostic: "verified remote pairing required" };
+  const name = resolveRemoteName(config, plan.remoteName);
+  if (name !== plan.remoteName) return { state: "blocked", diagnostic: "preservation remote changed" };
+  const remote = config.remotes![name];
+  if (!remote.syncedCommit) return { state: "blocked", diagnostic: "verified remote pairing required" };
   const assertCurrent = () => assertOperation(run, cwd, plan.snapshot);
   try {
     const reading = await readRemoteDrift(run, cwd, config, {
       sha: remote.syncedCommit, commonCommit: options.commonCommit ?? rootCommit(run, cwd),
-    }, adapter, { cwd, timeoutMs: budget.timeoutMs, ...(options.signal ? { signal: options.signal } : {}), assertCurrent });
+    }, adapter, {
+      cwd,
+      timeoutMs: budget.timeoutMs,
+      ...(options.signal ? { signal: options.signal } : {}),
+      assertCurrent,
+      remote: name,
+    });
     const gate = gateAssessment(reading.assessment);
     if (gate.state !== "ready") return { state: gate.state, diagnostic: describeDrift(gate.assessment) };
   } catch (error) {
@@ -313,7 +330,7 @@ export async function applyPreservation(
   }
   const capacity = await checkRemoteResources(adapter, config, budget, {
     cwd,
-    ...(options.signal ? { signal: options.signal } : {}), assertCurrent,
+    ...(options.signal ? { signal: options.signal } : {}), assertCurrent, remote: name,
   });
   if (capacity.state !== "ready") {
     return { state: capacity.state === "blocked" ? "blocked" : "unknown", diagnostic: capacity.diagnostic };
@@ -322,7 +339,7 @@ export async function applyPreservation(
   try {
     reply = await preservationExchange(
       adapter,
-      { ...request(config, plan.mode), action: "apply", snapshot: plan.preview.snapshot },
+      { ...request(config, plan.mode, name), action: "apply", snapshot: plan.preview.snapshot },
       {
         cwd,
         timeoutMs: budget.timeoutMs,

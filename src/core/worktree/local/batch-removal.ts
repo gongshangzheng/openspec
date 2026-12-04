@@ -67,7 +67,7 @@ function planEntry(run: RunLocalCommand, cwd: string, target: WorktreeTarget): E
   assertNoNestedCheckouts(run, cwd, target);
   const disk = readConfigSnapshot(target.path);
   if (disk.text !== checkout.config) throw new Error('Local configuration changed during preview');
-  if (disk.config?.remote) throw new Error('Paired worktree requires the separate closeout flow');
+  if (disk.config?.remotes) throw new Error('Paired worktree requires the separate closeout flow');
   return disk.config
     ? { checkout, managed: { config: disk.config, preview: observeLocalRemoval(run, disk.config) } }
     : { checkout };
