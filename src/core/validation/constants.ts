@@ -20,6 +20,20 @@ export const MAX_DELTAS_PER_CHANGE = 10;
 export const PURPOSE_PLACEHOLDER_PREFIX = 'TBD - created by archiving change ';
 export const PURPOSE_PLACEHOLDER_SUFFIX = '. Update Purpose after archive.';
 
+/**
+ * Driver names used only to decide whether `validate` shows a hint.
+ *
+ * Driver names are defined by the orchestrator, not OpenSpec. This set must
+ * never make validation fail or become a registration requirement; extend it
+ * here when an additional name is useful for the warning, not when a driver
+ * must be accepted.
+ */
+export const KNOWN_ORG_TASK_DRIVERS: ReadonlySet<string> = new Set([
+  'orca',
+  'herdr',
+  'plain',
+]);
+
 // Validation messages
 export const VALIDATION_MESSAGES = {
   // Required content

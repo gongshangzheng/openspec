@@ -10,6 +10,7 @@ import { findSpecUpdates, buildUpdatedSpec } from '../specs-apply.js';
 import {
   MIN_PURPOSE_LENGTH,
   MAX_REQUIREMENT_TEXT_LENGTH,
+  KNOWN_ORG_TASK_DRIVERS,
   VALIDATION_MESSAGES
 } from './constants.js';
 import {
@@ -49,6 +50,7 @@ import { findTaskNumberingIssues } from './task-numbering.js';
 import { findMissingTaskCheckboxIssues } from './task-checkboxes.js';
 import { findPurposePlaceholderIssue } from './purpose-placeholder.js';
 import { getPackageSchemasDir, getSchemaDir } from '../artifact-graph/index.js';
+import { readOrgTasks } from '../parsers/org-tasks.js';
 
 export class Validator {
   private strictMode: boolean;
@@ -178,8 +180,9 @@ export class Validator {
    * against the current main specs for scenario loss (#1477), and merge
    * conflicts are reported as INFO without changing the verdict (#1112).
    * When `options.projectRoot` is given, the schema's tracked task files are
-   * checked for ambiguous numbering (#1520). Omitting either
-   * option keeps existing library and archive callers behaving as before.
+   * checked for ambiguous numbering (#1520), and native Org tasks get a warning
+   * for a driver name OpenSpec does not recognise. Omitting either option keeps
+   * existing library and archive callers behaving as before.
    */
   async validateChangeDeltaSpecs(
     changeDir: string,
@@ -596,8 +599,10 @@ export class Validator {
       }
     }
 
-    if (options.projectRoot && !org) {
-      issues.push(...await this.collectTaskFileIssues(changeDir, options.projectRoot));
+    if (options.projectRoot) {
+      issues.push(...(org
+        ? await this.collectOrgTaskDriverIssues(changeDir, options.projectRoot)
+        : await this.collectTaskFileIssues(changeDir, options.projectRoot)));
     }
 
     return this.createReport(issues);
@@ -647,6 +652,49 @@ export class Validator {
     }
     if (this.usesBuiltInSpecDrivenSchema(changeDir, projectRoot)) {
       issues.push(...findTaskNumberingIssues(documents).map(toWarning));
+    }
+    return issues;
+  }
+
+  /**
+   * Warns about native Org drivers outside the small hint list.
+   *
+   * The list is intentionally not an enum: driver names belong to the
+   * orchestrator, and OpenSpec must not reject a change just because it does
+   * not know that driver. The warning keeps an obvious typo from staying
+   * silent until dispatch fails.
+   */
+  private async collectOrgTaskDriverIssues(
+    changeDir: string,
+    projectRoot: string
+  ): Promise<ValidationIssue[]> {
+    let trackedFiles: string[];
+    try {
+      trackedFiles = resolveTaskFilesForChange(changeDir, projectRoot);
+    } catch {
+      return [];
+    }
+
+    const files = trackedFiles.filter((file) => path.extname(file).toLowerCase() === '.org');
+    if (files.length === 0) return [];
+
+    const { documents } = await this.readTaskDocuments(changeDir, files);
+    const issues: ValidationIssue[] = [];
+    for (const document of documents) {
+      for (const task of readOrgTasks(document.content, document.path)) {
+        const driver = task.driver;
+        if (!driver || KNOWN_ORG_TASK_DRIVERS.has(driver)) continue;
+        const position = task.position ? ` at '${task.position}'` : '';
+        issues.push({
+          level: 'WARNING',
+          path: document.path,
+          line: task.line,
+          message:
+            `Unknown :DRIVER: value '${driver}' on task ${task.id}${position} ` +
+            `(${document.path}:${task.line}). Driver names are defined by the orchestrator; ` +
+            'OpenSpec does not maintain a driver registry.',
+        });
+      }
     }
     return issues;
   }
