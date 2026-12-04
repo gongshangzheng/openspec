@@ -106,16 +106,12 @@ type OrgTaskDispatchPropertyKey = (typeof ORG_TASK_DISPATCH_KEYS)[number];
 
 type OrgTaskDispatchDeclaration = Partial<Pick<OrgTask, 'files' | 'resources' | 'driver'>>;
 
-function lastOrgTaskProperty(
+function orgTaskProperties(
   drawer: OrgTaskStructure['propertyDrawer'],
   key: OrgTaskDispatchPropertyKey
-): OrgPropertyEntry | undefined {
-  if (!drawer) return undefined;
-  for (let index = drawer.properties.length - 1; index >= 0; index--) {
-    const property = drawer.properties[index];
-    if (property.key === key) return property;
-  }
-  return undefined;
+): OrgPropertyEntry[] {
+  if (!drawer) return [];
+  return drawer.properties.filter((property) => property.key === key);
 }
 
 function splitOrgTaskFilesProperty(value: string): string[] {
@@ -144,8 +140,16 @@ function parseOrgTaskDispatchDeclaration(
   hasChildTasks: boolean
 ): OrgTaskDispatchDeclaration {
   const declarations = ORG_TASK_DISPATCH_KEYS.flatMap((key) => {
-    const property = lastOrgTaskProperty(drawer, key);
-    return property ? [{ key, property }] : [];
+    const properties = orgTaskProperties(drawer, key);
+    if (properties.length > 1) {
+      const [first, duplicate] = properties;
+      throw new OrgTaskParseError(
+        sourcePath,
+        duplicate.line + 1,
+        `duplicate :${key}: declaration in task ${taskId} (first defined at line ${first.line + 1})`
+      );
+    }
+    return properties.length === 1 ? [{ key, property: properties[0] }] : [];
   }).sort((left, right) => left.property.line - right.property.line);
 
   if (hasChildTasks && declarations.length > 0) {
@@ -182,6 +186,18 @@ function parseOrgTaskDispatchDeclaration(
         `invalid :${key}: value in task ${taskId}: entry ${emptyIndex + 1} is empty; comma-separated entries must not be empty`
       );
     }
+    if (key === 'FILES') {
+      for (const item of items) {
+        const pathValue = item.startsWith('!') ? item.slice(1) : item;
+        if (pathValue.startsWith('/') || pathValue.startsWith('~')) {
+          throw new OrgTaskParseError(
+            sourcePath,
+            property.line + 1,
+            `invalid :FILES: value in task ${taskId}: entry '${item}' must be relative to the change's OpenSpec root; absolute paths and paths starting with ~ are not allowed`
+          );
+        }
+      }
+    }
     if (key === 'FILES' && !items.some((item) => !item.startsWith('!'))) {
       throw new OrgTaskParseError(
         sourcePath,
@@ -190,7 +206,10 @@ function parseOrgTaskDispatchDeclaration(
       );
     }
     if (key === 'FILES') declaration.files = items;
-    else declaration.resources = items;
+    else {
+      // Resources are identifiers, not paths: a leading ! is part of the name and is not a picomatch exclusion.
+      declaration.resources = items;
+    }
   }
   return declaration;
 }
