@@ -3,6 +3,8 @@ import type { Command } from 'commander';
 
 import { COMMAND_REGISTRY } from '../../../src/core/completions/command-registry.js';
 import { COMMON_FLAGS } from '../../../src/core/completions/shared-flags.js';
+import { ZshGenerator } from '../../../src/core/completions/generators/zsh-generator.js';
+import { WORKFLOW_ROLES } from '../../../src/commands/workflow/role-contract.js';
 import { STORE_SELECTION_GUIDANCE } from '../../../src/core/templates/workflows/store-selection.js';
 import { getCommandPath, program } from '../../../src/cli/index.js';
 import type {
@@ -206,14 +208,65 @@ describe('command completion registry', () => {
     );
     expect(taskSub('move')?.flags.map((flag) => flag.name)).not.toContain('group');
 
-    // The store-selection guidance interpolated into every generated skill
-    // enumerates exactly these commands; drift here means agents are taught
-    // a stale flag surface.
-    for (const commandPath of seen) {
-      expect(STORE_SELECTION_GUIDANCE, `guidance names ${commandPath}`).toContain(
-        `\`${commandPath}\``
+    // The store-selection guidance is one slim contract now, not a per-command
+    // enumeration. What must stay in sync is the flag it tells agents to
+    // append: the `--store <id>` every command above accepts, reached through
+    // the `openspec store list --json` probe.
+    expect(STORE_SELECTION_GUIDANCE).toContain('`--store <id>`');
+    expect(STORE_SELECTION_GUIDANCE).toContain('openspec store list --json');
+  });
+
+  it('registers --role with the workflow role enum on exactly instructions and task next', () => {
+    const registryPaths = (commands: CommandDefinition[] | undefined, parentPath = ''): string[] =>
+      (commands ?? []).flatMap((entry) => {
+        const commandPath = parentPath ? `${parentPath} ${entry.name}` : entry.name;
+        return [
+          ...(entry.flags.some((flag) => flag.name === 'role') ? [commandPath] : []),
+          ...registryPaths(entry.subcommands, commandPath),
+        ];
+      });
+    // Both surfaces render a role contract card; no other command may grow
+    // the flag without the command implementation honouring it.
+    expect(registryPaths(COMMAND_REGISTRY)).toEqual(['instructions', 'task next']);
+
+    const registryRole = (commandPath: string) => {
+      const [name, subcommand] = commandPath.split(' ');
+      const entry = subcommand
+        ? command(name)?.subcommands?.find((child) => child.name === subcommand)
+        : command(name);
+      return entry?.flags.find((flag) => flag.name === 'role');
+    };
+    const commanderRole = (commandPath: string) => {
+      const [name, subcommand] = commandPath.split(' ');
+      const cmd = program.commands.find((child) => child.name() === name);
+      return (subcommand ? cmd?.commands.find((child) => child.name() === subcommand) : cmd)?.options.find(
+        (option) => option.long === '--role'
       );
+    };
+
+    for (const commandPath of ['instructions', 'task next']) {
+      const flag = registryRole(commandPath);
+      expect(flag, `${commandPath} --role registry flag`).toBeDefined();
+      expect(flag?.takesValue, `${commandPath} --role takes a value`).toBe(true);
+      // Pinned to the CLI's own enum: a value missing here is a role the CLI
+      // accepts but the shell never offers.
+      expect(flag?.values, `${commandPath} --role values`).toEqual([...WORKFLOW_ROLES]);
+
+      const option = commanderRole(commandPath);
+      expect(option, `${commandPath} --role Commander option`).toBeDefined();
+      expect(option?.flags, `${commandPath} --role takes a value`).toBe('--role <role>');
+      for (const role of WORKFLOW_ROLES) {
+        expect(option?.description, `${commandPath} --role help names ${role}`).toContain(role);
+      }
+      // Validated inside the action (structured error, also under --json), not
+      // as a Commander choice, which would exit before the action with plain
+      // stderr text only.
+      expect(option?.argChoices, `${commandPath} --role is not a Commander choice`).toBeUndefined();
     }
+
+    // The generated completion offers the enum as --role values.
+    const zsh = new ZshGenerator().generate(COMMAND_REGISTRY);
+    expect(zsh).toContain(':value:(solo planner executor verifier)');
   });
 
   it('tracks store subcommands under the store: telemetry path', () => {
