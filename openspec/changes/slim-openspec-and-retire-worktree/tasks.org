@@ -1,0 +1,198 @@
+#+TITLE: Tasks
+#+STARTUP: num
+#+OPENSPEC_TASK_MODEL: leaf-v1
+#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED
+
+* TODO CLI 遥测默认禁用与零阻塞退出
+:PROPERTIES:
+:ID: 7ed645de-bac1-48be-abe7-b028ea669c86
+:END:
+将遥测切换为默认关闭（opt-in），并消除 CLI postAction 对远端网络超时的阻塞等待。
+** TODO 将遥测开关设为默认关闭并迁移遥测单元测试
+:PROPERTIES:
+:ID: c524efd1-4515-47fe-a2bc-7e72de41c511
+:FILES: src/telemetry/index.ts,src/telemetry/opt-out.ts,test/telemetry/index.test.ts,test/telemetry/config.test.ts
+:END:
+修改 ~src/telemetry/index.ts~ 与 ~src/telemetry/opt-out.ts~ ，将 ~isTelemetryEnabled()~ 改为 opt-in 模型（未显式配置 ~OPENSPEC_TELEMETRY~ 开启值或 ~telemetry.enabled: true~ 时返回 ~false~ ，且 ~DO_NOT_TRACK~ / ~CI~ / 显式关闭值始终优先禁用），同时同步更新 ~test/telemetry/index.test.ts~ 与 ~test/telemetry/config.test.ts~ 。
+*** Acceptance Criteria
+1. 默认未配置环境变量与全局配置时，~isTelemetryEnabled()~ 返回 ~false~ ，不创建全局配置、不生成 ~anonymousId~ 、不打印首次提示、不触发 ~fetch~ 。
+2. 显式设置 ~OPENSPEC_TELEMETRY=1~ 或 ~telemetry.enabled: true~ 时按规范发送事件，且 ~DO_NOT_TRACK=1~ / ~CI=true~ / ~OPENSPEC_TELEMETRY=0~ 仍覆盖禁用。
+3. 运行 ~pnpm exec vitest run test/telemetry/index.test.ts test/telemetry/config.test.ts~ 全部通过。
+** TODO 解除 postAction 同步遥测等待并验证 CLI 退出时延
+:PROPERTIES:
+:ID: 5b8e3f28-46f9-40ba-8dbd-a4cfbab15e06
+:DEPENDS_ON: c524efd1-4515-47fe-a2bc-7e72de41c511
+:FILES: src/cli/index.ts,test/cli-e2e/startup-modules.test.ts
+:RESOURCES: cli-entry
+:END:
+修改 ~src/cli/index.ts~ 的 ~postAction~ 钩子，取消对 ~shutdown()~ 网络请求的同步阻塞等待；在 ~test/cli-e2e/startup-modules.test.ts~ 补充断言确保未显式开启遥测时不加载网络请求且 ~openspec list --json~ / ~task next --runnable --json~ 保持百毫秒级退出。
+*** Acceptance Criteria
+1. ~src/cli/index.ts~ 的 ~postAction~ 不再同步等待远端遥测请求超时。
+2. 实测未配置 ~OPENSPEC_TELEMETRY~ 时， ~openspec task next --runnable --json~ 与 ~openspec list --json~ 无网络等待、耗时接近 ~OPENSPEC_TELEMETRY=0~ 基线。
+3. ~pnpm exec vitest run test/cli-e2e/startup-modules.test.ts~ 通过。
+* TODO 显式 --role 契约卡与按需 Org 语法卡注入
+:PROPERTIES:
+:ID: 5fb621ad-c517-496c-985f-27ec60869809
+:END:
+实现 ~openspec instructions apply --role <role>~ 与 ~openspec task next --start --role <role>~ 角色契约卡，以及面向 Org schema 工件阶段的按需 Org-mode 语法卡注入。
+** TODO 在 instruction-loader 中按 schema 与工件格式条件注入精简 Org 语法卡
+:PROPERTIES:
+:ID: 070b1ab4-ede8-4f9b-8c0d-df284fbb88c6
+:FILES: src/core/artifact-graph/instruction-loader.ts,test/core/artifact-graph/instruction-loader.test.ts,test/core/org-schema-resolution.test.ts
+:END:
+修改 ~src/core/artifact-graph/instruction-loader.ts~ ，依据 ~resolveSchemaArtifactFormat(...)~ 与 ~artifact.generates~ 判定：仅当激活 schema 为 ~org~ 且目标工件为 ~.org~ 时生成精简 ~syntaxHint~ ；Markdown schema 与 ~apply~ / 编码阶段绝不注入。
+*** Acceptance Criteria
+1. ~spec-driven-org~ 及派生 Org schema 的 ~proposal~ / ~specs~ / ~design~ / ~tasks~ 指令返回 ~syntaxHint~ （10 行以内，含星号标题、 ~...~ / 等号强调规范、 ~#+BEGIN_SRC~ 、 ~$HOME/...~ 路径提示）。
+2. ~spec-driven~ （Markdown schema）返回的指令不含 ~syntaxHint~ 。
+3. ~pnpm exec vitest run test/core/artifact-graph/instruction-loader.test.ts test/core/org-schema-resolution.test.ts~ 通过。
+** TODO 实现角色契约卡并更新 instructions 与 task next --start 逻辑
+:PROPERTIES:
+:ID: b051d2bf-474f-4642-ac60-e48385c66e01
+:DEPENDS_ON: 070b1ab4-ede8-4f9b-8c0d-df284fbb88c6
+:FILES: src/commands/workflow/role-contract.ts,src/commands/workflow/instructions.ts,src/commands/workflow/shared.ts,src/commands/task.ts,test/commands/artifact-workflow.test.ts,test/commands/apply-instructions-tasks.test.ts,test/commands/org-task-editing.test.ts
+:END:
+新增 ~src/commands/workflow/role-contract.ts~ 定义 ~solo~ / ~planner~ / ~executor~ / ~verifier~ 四种角色契约卡（5 至 10 行）及显式枚举校验；更新 ~src/commands/workflow/instructions.ts~ 、 ~src/commands/workflow/shared.ts~ 与 ~src/commands/task.ts~ ，使 ~generateApplyInstructions~ 、 ~printInstructionsText~ （渲染 ~<syntax_hint>~ ）、 ~printApplyInstructionsText~ 与 ~task next --start~ 输出对应角色契约卡（默认 ~solo~ ）且不向 ~apply~ / ~task next~ 注入 Org 语法卡。
+*** Acceptance Criteria
+1. 四种合法角色均输出对应 5 至 10 行契约卡（ ~executor~ 禁止改 ~tasks.org~ 与执行 ~task done~ / ~abort~ / ~reopen~ / ~evidence~ ； ~verifier~ 仅只读核验），非法角色值报错并列出合法枚举。
+2. ~instructions apply~ 与 ~task next --start~ 输出末尾均包含角色契约卡，且不含 Org 语法撰写卡； ~instructions <artifact>~ 文本输出在 Org schema 下包含 ~<syntax_hint>~ 。
+3. ~pnpm exec vitest run test/commands/artifact-workflow.test.ts test/commands/apply-instructions-tasks.test.ts test/commands/org-task-editing.test.ts~ 通过。
+** TODO 在 CLI 入口与补全注册表接入 --role 选项
+:PROPERTIES:
+:ID: 3c813b20-92e0-4baf-9ccc-20ece3840b4d
+:DEPENDS_ON: 5b8e3f28-46f9-40ba-8dbd-a4cfbab15e06, b051d2bf-474f-4642-ac60-e48385c66e01
+:FILES: src/cli/index.ts,src/cli/commands/task.ts,src/core/completions/command-registry.ts,test/core/completions/command-registry.test.ts
+:RESOURCES: cli-entry,command-registry
+:END:
+修改 ~src/cli/index.ts~ 的 ~instructions [artifact]~ 、 ~src/cli/commands/task.ts~ 的 ~task next~ 与 ~src/core/completions/command-registry.ts~ ，注册并校验 ~--role <solo|planner|executor|verifier>~ 选项及自动补全项。
+*** Acceptance Criteria
+1. ~openspec instructions apply --change <id> --role <role>~ 与 ~openspec task next --change <id> --start --role <role>~ 在文本与 ~--json~ 模式下均可解析并透传角色。
+2. ~pnpm exec vitest run test/core/completions/command-registry.test.ts~ 通过。
+* TODO Skill 模板瘦身与生成产物去重刷新
+:PROPERTIES:
+:ID: d9e43abd-ac55-4dc2-a5d5-e4cf0242193b
+:END:
+把 Harness 确定性保证的不变量移出静态 prompt，精简工作流模板与重复守卫块并刷新生成技能。
+** TODO 精简 store-selection、project-root 及常规工作流模板
+:PROPERTIES:
+:ID: 772f8c20-9cdf-4369-b75e-eff7f99fec89
+:FILES: src/core/templates/workflows/store-selection.ts,src/core/templates/workflows/project-root.ts,src/core/templates/workflows/archive-change.ts,src/core/templates/workflows/bulk-archive-change.ts,src/core/templates/workflows/continue-change.ts,src/core/templates/workflows/explore.ts,src/core/templates/workflows/ff-change.ts,src/core/templates/workflows/new-change.ts,src/core/templates/workflows/onboard.ts,src/core/templates/workflows/propose.ts,src/core/templates/workflows/sync-specs.ts,src/core/templates/workflows/update-change.ts,src/core/templates/workflows/verify-change.ts,test/core/templates/project-root-guard.test.ts,test/core/templates/verify-change.test.ts,test/core/templates/update-change.test.ts
+:END:
+压缩 ~src/core/templates/workflows/store-selection.ts~ 与 ~project-root.ts~ 重复守卫块（保留极简探根与 ~--store~ 指针提示），同步精简 ~archive-change.ts~ 、 ~bulk-archive-change.ts~ 、 ~continue-change.ts~ 、 ~explore.ts~ 、 ~ff-change.ts~ 、 ~new-change.ts~ 、 ~onboard.ts~ 、 ~propose.ts~ 、 ~sync-specs.ts~ 、 ~update-change.ts~ 、 ~verify-change.ts~ （移除过时 worktree 提示并与 ~verifier~ 只读语义对齐），更新对应模板测试。
+*** Acceptance Criteria
+1. 静态模板不再在每份技能重复内嵌约 4.9KB 的冗长守卫全文，且无 ~openspec worktree~ 过时引导。
+2. ~verify-change.ts~ 明确只读核验语义（不改业务源码与任务状态）。
+3. ~pnpm exec vitest run test/core/templates/project-root-guard.test.ts test/core/templates/verify-change.test.ts test/core/templates/update-change.test.ts~ 通过。
+** TODO 精简 apply-change.ts：移除 runPiOrgTaskDispatchFlow 并接入 --role 契约引导
+:PROPERTIES:
+:ID: f3ab9f4b-026e-4ce0-8e33-110b17923190
+:DEPENDS_ON: b051d2bf-474f-4642-ac60-e48385c66e01
+:FILES: src/core/templates/workflows/apply-change.ts,test/core/templates/apply-defer-guardrail.test.ts,test/core/templates/skill-templates-parity.test.ts
+:END:
+修改 ~src/core/templates/workflows/apply-change.ts~ ，删除 Pi 专属 ~runPiOrgTaskDispatchFlow~ 内部函数名与冗余守卫文本，改为引导通过 ~openspec instructions apply --role <role>~ 与 ~openspec task next --start --role <role>~ 获取角色契约卡，同步更新测试。
+*** Acceptance Criteria
+1. ~apply-change.ts~ 与其生成的技能/命令中不再出现 ~runPiOrgTaskDispatchFlow~ 或 ~openspec worktree~ ，且不再强制向编排 ~executor~ 输出自行执行 ~task done~ 的指示。
+2. ~pnpm exec vitest run test/core/templates/apply-defer-guardrail.test.ts test/core/templates/skill-templates-parity.test.ts~ 通过。
+** TODO 构建并运行 openspec update 刷新项目内 Skill 生成产物
+:PROPERTIES:
+:ID: 96325993-df17-4565-9b78-2719985b8104
+:DEPENDS_ON: 772f8c20-9cdf-4369-b75e-eff7f99fec89, f3ab9f4b-026e-4ce0-8e33-110b17923190
+:FILES: .agents/skills/**,.pi/skills/**
+:RESOURCES: skill-gen,build-dist
+:END:
+执行 ~node build.js~ 并运行 ~node ./bin/openspec.js update~ ，将瘦身后的静态模板同步刷新到 ~.agents/skills/~ 与 ~.pi/skills/~ ，验证生成产物无冗余守卫且与模板一致。
+*** Acceptance Criteria
+1. ~.agents/skills/~ 与 ~.pi/skills/~ 总体积显著下降，所有文件与最新 ~src/core/templates/workflows/*.ts~ 保持一致。
+2. 生成的技能中不再包含 ~runPiOrgTaskDispatchFlow~ 或 ~openspec worktree~ 。
+* TODO Pi 与 MCP 宿主适配器精简
+:PROPERTIES:
+:ID: 1c32b6df-229c-4fea-8564-ca3a4bbf8dbc
+:END:
+从 Pi 与 MCP 适配器移出全部 worktree、workspace、Pi 专属 dispatch 与 guard-hook 耦合，保持单一精简扩展。
+** TODO 精简 Pi 适配器并重新生成单一 .pi/extensions/openspec.ts
+:PROPERTIES:
+:ID: bd1eeda8-9255-47ea-abb7-f8ea1ff3cb4a
+:DEPENDS_ON: 3c813b20-92e0-4baf-9ccc-20ece3840b4d
+:FILES: src/integrations/pi/adapter.ts,src/integrations/pi/index.ts,.pi/extensions/openspec.ts,test/integrations/pi/pi-adapter.test.ts
+:RESOURCES: skill-gen
+:END:
+修改 ~src/integrations/pi/adapter.ts~ 与 ~src/integrations/pi/index.ts~ ，移除 ~runPiOrgTaskDispatchFlow~ 家族导出、9 个 ~worktree_*~ / ~openspec_workspace~ 工具、 ~/worktree~ 命令、 ~@earendil-works/pi-coding-agent~ 导入以及工作树切换/共享目录/归档提醒 hooks；仅保留 6 个纯任务与校验工具（为 ~openspec_task_next~ 增加可选 ~role~ 参数）并重新同步 ~.pi/extensions/openspec.ts~ 与更新 ~test/integrations/pi/pi-adapter.test.ts~ 。
+*** Acceptance Criteria
+1. 生成的 ~.pi/extensions/openspec.ts~ 零外部包依赖，仅注册 ~openspec_task_list~ 、 ~openspec_task_show~ 、 ~openspec_task_next~ 、 ~openspec_task_ready~ 、 ~openspec_task_mutate~ 、 ~openspec_validate~ 六个工具。
+2. 不按 role 拆分扩展文件，全仓保持单一 ~.pi/extensions/openspec.ts~ 。
+3. ~pnpm exec vitest run test/integrations/pi/pi-adapter.test.ts~ 通过。
+** TODO 精简 MCP 适配器、Codex/Antigravity 同步与握手指令
+:PROPERTIES:
+:ID: 957fc54b-afd9-49da-a40f-c8a271cbf541
+:FILES: src/integrations/mcp/tools.ts,src/integrations/mcp/host-adapter.ts,src/integrations/mcp/protocol.ts,test/integrations/mcp/mcp-server.test.ts,test/integrations/mcp/mcp-host-sync.test.ts
+:END:
+修改 ~src/integrations/mcp/tools.ts~ 、 ~src/integrations/mcp/host-adapter.ts~ 与 ~src/integrations/mcp/protocol.ts~ ：移除 9 个 ~openspec_worktree_*~ 与 ~openspec_workspace~ 工具、 ~runtimeActions~ 导入、Antigravity ~hooks.json~ （ ~openspec worktree guard-hook~ ）与 ~rules/AGENTS.md~ worktree 策略，以及 MCP ~initialize~ 中的工作区占用提示；同步更新 ~test/integrations/mcp/mcp-server.test.ts~ 与 ~test/integrations/mcp/mcp-host-sync.test.ts~ 。
+*** Acceptance Criteria
+1. ~openspec mcp~ ~tools/list~ 仅暴露任务与校验工具，不包含任何 worktree 或 workspace 工具。
+2. Antigravity 同步仅管理纯 MCP 配置（ ~plugin.json~ 、 ~mcp_config.json~ 、 ~.openspec-managed~ ），支持 macOS/Linux/Windows ~path.join()~ 路径解析。
+3. ~pnpm exec vitest run test/integrations/mcp/mcp-server.test.ts test/integrations/mcp/mcp-host-sync.test.ts~ 通过。
+* TODO openspec worktree 退场与旧提案清理
+:PROPERTIES:
+:ID: d69cc004-054a-45ee-9383-ee3a571ed8bf
+:END:
+在外部编排器就绪门禁通过后，直接移除 openspec worktree 命令面、核心实现、测试与主规格，并清理原 retire-worktree-command 提案。
+** TODO 外部门禁核验：确认 tangwen-orchestration 已上线 orch workspace 与 orch init --tools pi
+:PROPERTIES:
+:ID: 78ce1750-abfd-406a-9e53-880f227c94e7
+:DEPENDS_ON: bd1eeda8-9255-47ea-abb7-f8ea1ff3cb4a, 957fc54b-afd9-49da-a40f-c8a271cbf541
+:FILES: openspec/changes/retire-worktree-command/proposal.org
+:RESOURCES: external-orch-gate
+:END:
+在实施物理删除前核验配套编排仓库 ~tangwen-orchestration~ 已合并并可用 ~orch workspace~ 与 ~orch init --tools pi~ ，记录对应发布版本或提交哈希与实测回执。
+*** Acceptance Criteria
+1. 目标环境可运行 ~orch workspace --help~ 与 ~orch init --tools pi~ 相关能力，具备对 ~openspec worktree~ 的替代。
+2. 在 ~openspec task evidence~ 记录核验时间、编排器提交哈希或版本号。
+** TODO 移除 openspec worktree CLI 命令、补全注册、配置模式与构建辅助脚本
+:PROPERTIES:
+:ID: f0e44397-b104-4282-858e-7a8fee61e224
+:DEPENDS_ON: 78ce1750-abfd-406a-9e53-880f227c94e7, 3c813b20-92e0-4baf-9ccc-20ece3840b4d
+:FILES: src/cli/index.ts,src/cli/commands/worktree.ts,src/commands/worktree.ts,src/core/completions/command-registry.ts,src/core/global-config.ts,src/core/project-config.ts,build.js,test/core/completions/command-registry.test.ts,test/core/config-schema.test.ts
+:RESOURCES: cli-entry,command-registry,build-dist
+:END:
+删除 ~src/cli/commands/worktree.ts~ 与 ~src/commands/worktree.ts~ ；从 ~src/cli/index.ts~ 移除 ~registerWorktreeCommand~ ；从 ~src/core/completions/command-registry.ts~ 移除 ~worktree~ 补全条目；从 ~src/core/global-config.ts~ 与 ~src/core/project-config.ts~ 移除 ~worktree~ 配置模式（保留未知字段兼容）；从 ~build.js~ 移除 ~src/core/worktree/remote/helpers~ 复制逻辑；同步更新 ~test/core/completions/command-registry.test.ts~ 与 ~test/core/config-schema.test.ts~ 。
+*** Acceptance Criteria
+1. ~openspec --help~ 与补全数据中不再出现 ~worktree~ 命令组，调用 ~openspec worktree~ 直接返回 Commander 未知命令错误。
+2. ~node build.js~ 构建成功且不再依赖 ~src/core/worktree/remote/helpers~ 。
+3. ~pnpm exec vitest run test/core/completions/command-registry.test.ts test/core/config-schema.test.ts~ 通过。
+** TODO 删除 src/core/worktree/** 与 13 个 worktree 测试文件
+:PROPERTIES:
+:ID: b391dfac-06eb-43b6-a584-2fba584716ac
+:DEPENDS_ON: f0e44397-b104-4282-858e-7a8fee61e224
+:FILES: src/core/worktree/**,test/cli/worktree-command.test.ts,test/core/worktree/**
+:RESOURCES: build-dist
+:END:
+删除 ~src/core/worktree/**~ （62 个 ~.ts~ 实现文件与 ~remote/helpers/~ 辅助脚本）以及 ~test/cli/worktree-command.test.ts~ 和 12 个 ~test/core/worktree/*.test.ts~ ，并确认全仓 ~src/~ 与 ~test/~ 无残留 ~core/worktree~ 引用。
+*** Acceptance Criteria
+1. ~src/core/worktree/~ 、 ~test/cli/worktree-command.test.ts~ 与 ~test/core/worktree/~ 目录均已彻底移除。
+2. ~rg 'core/worktree|commands/worktree' src/ test/~ 返回零命中。
+** TODO 清理原搁置提案 openspec/changes/retire-worktree-command/ 并同步主规格
+:PROPERTIES:
+:ID: eee6899f-0fe7-45ac-b2ac-5eae5b88bea7
+:DEPENDS_ON: b391dfac-06eb-43b6-a584-2fba584716ac
+:FILES: openspec/changes/retire-worktree-command/**,openspec/specs/**
+:END:
+移除已由本变更收容的 ~openspec/changes/retire-worktree-command/~ 目录，运行 ~openspec sync slim-openspec-and-retire-worktree~ （或按归档前同步核对）确认四个 ~worktree-*~ 主规格退场及其余主规格增量无误。
+*** Acceptance Criteria
+1. ~openspec/changes/retire-worktree-command/~ 不再残留于活跃变更目录。
+2. ~openspec/specs/~ 下的 ~worktree-*~ 主规格完成退场且 ~openspec validate --specs --strict~ 通过。
+* TODO 全量构建、跨平台回归与严格校验收尾
+:PROPERTIES:
+:ID: b5955de4-1040-4d45-a460-18df04fe702d
+:END:
+在所有代码、模板与退场任务完成后，执行全量构建、测试与跨平台路径核验。
+** TODO 运行全量构建、跨平台（POSIX/Windows）路径回归、Org 语法检查与严格校验
+:PROPERTIES:
+:ID: 0e4174e9-f67c-4ac9-b82c-fa539d99fae0
+:DEPENDS_ON: 96325993-df17-4565-9b78-2719985b8104, eee6899f-0fe7-45ac-b2ac-5eae5b88bea7
+:FILES: package.json
+:RESOURCES: build-dist
+:END:
+依次执行 ~node build.js~ 、 ~pnpm test~ （含 Windows/POSIX 路径拼接与大小写规则测试）、 ~pnpm exec vitest run test/specs/org-emphasis.test.ts~ 以及 ~openspec validate slim-openspec-and-retire-worktree --strict --json~ ，确保所有变更均通过验证。
+*** Acceptance Criteria
+1. ~node build.js~ 编译无错误。
+2. ~pnpm test~ 全部测试通过（无遗留 worktree 或 telemetry 失败用例），跨平台路径断言使用 ~path.join()~ / ~path.resolve()~ 并在 Windows CI 检查通过。
+3. ~test/specs/org-emphasis.test.ts~ 与 ~openspec validate slim-openspec-and-retire-worktree --strict --json~ 返回 ~valid: true~ 。

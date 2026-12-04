@@ -1,0 +1,34 @@
+#+TITLE: worktree-cli-and-host-integration Specification Delta
+
+* REMOVED Requirements
+** Requirement: 统一 openspec worktree CLI 命令树
+- *Reason*: worktree 命令面整体移出 OpenSpec，由 ~tangwen-orchestration~（ ~orch workspace~ 与 ~orch init --tools pi~ ）承接。
+- *Migration*: 待 ~tangwen-orchestration~ 上线后直接使用 ~orch workspace~ 等对应命令，OpenSpec 不再提供 ~openspec worktree~ 。
+
+** Requirement: 统一 MCP 工具暴露（openspec mcp）
+- *Reason*: worktree、lease 与 workspace MCP 工具职责已迁出 OpenSpec。
+- *Migration*: ~openspec mcp~ 仅保留任务与校验类工具；worktree 能力由编排器侧提供。
+
+** Requirement: Pi 宿主扩展自动同步（.pi/extensions/openspec.ts）
+- *Reason*: Pi 扩展中的 ~/worktree~ 命令与 worktree 工具已迁出 OpenSpec。
+- *Migration*: 由 ~orch init --tools pi~ 提供 worktree 插件，OpenSpec 的 ~.pi/extensions/openspec.ts~ 仅保留纯任务与校验工具。
+
+** Requirement: 构建阶段远端辅助脚本打包与跨平台路径安全
+- *Reason*: ~src/core/worktree/remote/helpers/~ 已随 ~src/core/worktree/**~ 一并删除。
+- *Migration*: 远端辅助脚本与构建打包由编排器侧按其自身发布流程维护。
+
+** Requirement: worktree switch 按宿主能力分层
+- *Reason*: ~openspec worktree switch~ 已随 ~openspec worktree~ 退场而移除。
+- *Migration*: 改用 ~orch workspace~ 与外部编排器会话切换能力。
+
+** Requirement: worktree switch 的宿主交接
+- *Reason*: Herdr / Orca 交接已迁出 OpenSpec 核心包。
+- *Migration*: 交由 ~tangwen-orchestration~ 与 Orca / Herdr 原生能力处理。
+
+** Requirement: 交接前的同目录占用检查
+- *Reason*: 同目录占用检查属于编排器 workspace 调度层职责，不再放在 OpenSpec CLI。
+- *Migration*: 由外部编排器在派发或切换前执行占用检查。
+
+** Requirement: worktree agents 提供统一的同伴观测入口
+- *Reason*: ~openspec worktree agents~ 已随 worktree 命令树删除。
+- *Migration*: 直接使用编排器或 ~hc~ / ~orca~ 原生同伴观测命令。
