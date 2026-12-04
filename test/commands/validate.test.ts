@@ -185,6 +185,14 @@ describe('top-level validate command', () => {
     '- **WHEN** openspec validate runs',
     '- **THEN** the change resolves and its deltas are validated',
   ].join('\n');
+  const validDeltaOrg = [
+    '* ADDED Requirements',
+    '** Requirement: Org change SHALL validate with tasks',
+    'The change SHALL validate its Org delta and task declarations.',
+    '*** Scenario: Validate the Org change',
+    '- *WHEN* validate runs',
+    '- *THEN* the change remains valid',
+  ].join('\n');
 
   it('resolves and validates a scaffolded change without proposal.md (#1182)', async () => {
     const changeDir = path.join(changesDir, 'scaffolded');
@@ -238,5 +246,77 @@ describe('top-level validate command', () => {
     expect(result.exitCode).toBe(0);
     // Should complete without hanging and without prompts
     expect(result.stderr).not.toContain('What would you like to validate?');
+  });
+
+  it('warns about an unknown Org driver without failing the change', async () => {
+    const changeId = 'unknown-driver';
+    const changeDir = path.join(changesDir, changeId);
+    const deltaDir = path.join(changeDir, 'specs', 'alpha');
+    await fs.mkdir(deltaDir, { recursive: true });
+    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n', 'utf-8');
+    await fs.writeFile(path.join(deltaDir, 'spec.org'), validDeltaOrg, 'utf-8');
+    await fs.writeFile(
+      path.join(changeDir, 'tasks.org'),
+      [
+        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
+        '* TODO Ship the change',
+        ':PROPERTIES:',
+        ':ID: ship-change',
+        ':DRIVER: ocra',
+        ':END:',
+        'Implement the change.',
+        '*** Acceptance Criteria',
+        'The change is validated.',
+      ].join('\n'),
+      'utf-8'
+    );
+
+    const result = await runCLI(['validate', changeId, '--type', 'change', '--json'], { cwd: testDir });
+    expect(result.exitCode).toBe(0);
+    const json = JSON.parse(result.stdout);
+    const item = json.items[0];
+    expect(item.valid).toBe(true);
+    expect(item.issues).toEqual([
+      expect.objectContaining({
+        level: 'WARNING',
+        path: 'tasks.org',
+        line: 3,
+        message: expect.stringContaining("Unknown :DRIVER: value 'ocra' on task ship-change at '1' (tasks.org:3)"),
+      }),
+    ]);
+    expect(item.issues[0].message).toContain('defined by the orchestrator');
+    expect(item.issues[0].message).toContain('does not maintain a driver registry');
+  });
+
+  it.each(['orca', 'herdr', 'plain'])('does not warn about the known Org driver %s', async (driver) => {
+    const changeId = `known-driver-${driver}`;
+    const changeDir = path.join(changesDir, changeId);
+    const deltaDir = path.join(changeDir, 'specs', 'alpha');
+    await fs.mkdir(deltaDir, { recursive: true });
+    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n', 'utf-8');
+    await fs.writeFile(path.join(deltaDir, 'spec.org'), validDeltaOrg, 'utf-8');
+    await fs.writeFile(
+      path.join(changeDir, 'tasks.org'),
+      [
+        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
+        '* TODO Ship the change',
+        ':PROPERTIES:',
+        ':ID: ship-change',
+        `:DRIVER: ${driver}`,
+        ':END:',
+        'Implement the change.',
+        '*** Acceptance Criteria',
+        'The change is validated.',
+      ].join('\n'),
+      'utf-8'
+    );
+
+    const result = await runCLI(['validate', changeId, '--type', 'change', '--json'], { cwd: testDir });
+    expect(result.exitCode).toBe(0);
+    const json = JSON.parse(result.stdout);
+    expect(json.items[0].valid).toBe(true);
+    expect(json.items[0].issues).toEqual([]);
   });
 });
