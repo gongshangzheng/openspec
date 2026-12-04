@@ -254,7 +254,7 @@ Verified at 2026-12-04: tangwen-orchestration master HEAD 3ef4e42 runs node dist
 :RECORDED_AT: 2026-12-04T14:09:12.856Z
 :END:
 Planner merged feat/opsx-p5-cli and ran ./node_modules/.bin/tsc --noEmit && node build.js && ./node_modules/.bin/vitest run test/core/completions/command-registry.test.ts test/core/config-schema.test.ts (105 passed).
-** DOING 删除 src/core/worktree/** 与 13 个 worktree 测试文件
+** DONE 删除 src/core/worktree/** 与 13 个 worktree 测试文件
 :PROPERTIES:
 :ID: b391dfac-06eb-43b6-a584-2fba584716ac
 :DEPENDS_ON: f0e44397-b104-4282-858e-7a8fee61e224
@@ -265,6 +265,14 @@ Planner merged feat/opsx-p5-cli and ran ./node_modules/.bin/tsc --noEmit && node
 *** Acceptance Criteria
 1. ~src/core/worktree/~ 、 ~test/cli/worktree-command.test.ts~ 与 ~test/core/worktree/~ 目录均已彻底移除。
 2. ~rg 'core/worktree|commands/worktree' src/ test/~ 返回零命中。
+*** Evidence
+**** [PASS] 2026-12-04T14:12:15.966Z Planner verified deletion of 83 worktree src/test files: tsc --noEmit + node build.js passed
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 06abcb7c8a7f0b84ea8bb4a2946cd61ab65974c0b5044f996bfddc9c6f2e753d
+:RECORDED_AT: 2026-12-04T14:12:15.966Z
+:END:
+Planner merged feat/opsx-p5-core (deleted 70 src/core/worktree + 13 test files) and ran ./node_modules/.bin/tsc --noEmit && node build.js (exit 0).
 ** TODO 清理原搁置提案 openspec/changes/retire-worktree-command/ 并同步主规格
 :PROPERTIES:
 :ID: eee6899f-0fe7-45ac-b2ac-5eae5b88bea7
