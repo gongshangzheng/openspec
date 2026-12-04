@@ -1,3 +1,12 @@
+* Superseded
+
+本提案已被拆开归档，不再实施：
+
+- 声明式字段部分（任务声明写入范围、独占共享资源、偏好驱动）迁到 ~openspec/changes/expose-dispatch-contract/~，只留"任务携带执行侧所需的声明"这一个职责。
+- 其余全部内容——Org 编排属性继承、装备档案与编译器、跨 Harness 共享消息板、编排规划内核、Antigravity / Pi / Herdr / Orca 驱动、~openspec orchestrate~ 命令树、MCP 与 Pi 宿主的编排工具——迁到独立仓库 ~tangwen-orchestration~ 实施。原因见该仓库的 ~docs/prior-art-and-requirements.org~ 与 ~openspec/changes/drive-tasks-through-orca/~：执行侧机制不该由规格仓库提供，且本机 Orca 已覆盖 workspace 生命周期与 worker 监督。
+
+因此本提案的 19 条任务一条都不实施，也不把 delta 规格合并进主规格。
+
 #+TITLE: Proposal: 升级多 Harness 任务编排与 Agent 装备体系
 
 * Why

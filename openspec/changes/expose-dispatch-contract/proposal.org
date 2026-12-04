@@ -1,0 +1,47 @@
+#+TITLE: Expose the dispatch contract on tasks
+#+STATUS: draft
+#+CREATED: 2026-12-05
+
+* Why
+
+执行侧编排器（~tangwen-orchestration~）派发任务前必须知道三件事：这个任务会改哪些文件、会独占哪些共享资源、偏好哪个驱动或模型。这三件事目前只能写在编排器自己的 ~orch.config.json~ 里，打上 ~"source": "config"~ 的临时标记。
+
+那份配置与任务是两份数据，任务增删后必然腐坏；而且只有我们这一个编排器看得见，人和其它工具都不知道。OpenSpec 是任务的唯一真相，这三项也应当随任务走。
+
+~add-multi-harness-orchestration~ 里原本把这些混在整个"在 OpenSpec 内部做编排"的方案里；现在编排搬走了，只剩声明式字段这一小块该留在 OpenSpec。
+
+* What Changes
+
+- Org 任务节点支持四个可选属性：写入范围、独占共享资源、偏好驱动、偏好模型与推理强度。写在任务节点上（属性抽屉或直接位于标题下方），与描述、验收判据一样属于任务本身。
+- ~openspec task next --runnable --json~ 与 ~task show --json~ 输出这三类字段；未声明时字段缺省，不编造空数组。
+- 结构校验：路径必须是相对仓库根的 glob；资源名非空；驱动名必须属于已知集合；非法值在 ~validate~ 时报错并给出行号。
+- 父任务不声明这些字段；只有叶子可声明，父节点继承由编排器决定，不由 OpenSpec 推断。
+
+* Non-Goals
+
+- 不在 OpenSpec 里做派发、租约、占用判定、并发控制——那些属于编排器。
+- 不解析或执行模型名，只透传字符串。
+- 不引入新的配置层级；字段只在任务节点上。
+
+* Capabilities
+
+- *org-task-reading*（Modify）：~task next --runnable --json~ 与 ~task show --json~ 暴露声明字段。
+- *org-task-editing*（Modify）：创建与编辑任务时可设置这四个字段，预览与校验一并覆盖。
+- *openspec-conventions*（Modify）：把字段的写法与位置写进约定，并说明它们只用于执行侧。
+
+* Impact
+
+- ~org-structure.ts~ 的解析与 ~org-task-graph.ts~ 的节点模型各加四个可选字段。
+- 若沿用属性抽屉形式，需要确认抽屉里已有键不受影响；若写在标题下方，需要与描述、验收判据的分节解析共存。
+- 编排器可以删掉 ~orch.config.json~ 的 ~ownership~ 与 ~exclusiveResources~ 两节，改为读任务字段。
+
+* Open Questions
+
+- 写在属性抽屉（~:FILES: src/a.ts src/b.ts~）还是标题下方的独立小节？抽屉更结构化、便于机器读；小节更易读、与现有"描述在标题下方"的约定一致。
+- 多值分隔用空格还是逗号？路径可能含空格，倾向逗号或 JSON 数组。
+- 模型与推理强度是否也放进任务，还是留在派发的命令行参数？任务级声明更适合"这个任务必须用强模型"，但与"同一任务多次尝试可换模型"冲突。
+- 字段缺失时编排器是否应拒绝派发（严格），还是按"未声明即独占"处理（保守）？当前编排器采取保守策略。
+
+* Approval Gate
+
+本提案只做规划。上面四个问题定下来之后，才写 design、spec 增量与 tasks。
