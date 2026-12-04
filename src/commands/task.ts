@@ -67,6 +67,9 @@ export interface TaskCreateOptions extends TaskMutationBaseOptions {
   description?: string;
   criteria?: string;
   dependsOn?: string;
+  files?: string;
+  resources?: string;
+  driver?: string;
 }
 
 export interface TaskEditOptions extends TaskMutationBaseOptions {
@@ -75,6 +78,9 @@ export interface TaskEditOptions extends TaskMutationBaseOptions {
   criteria?: string;
   dependsOn?: string;
   custom?: string[];
+  files?: string;
+  resources?: string;
+  driver?: string;
 }
 
 export type TaskRemoveOptions = TaskMutationBaseOptions;
@@ -436,6 +442,8 @@ export async function taskMutateCommand(
       return;
     }
     console.log(plan.summary);
+    const previewGuidance = plan.details.guidance as { message?: string } | undefined;
+    if (previewGuidance?.message) console.log(previewGuidance.message);
     console.log(`Preview hash: ${plan.previewHash}`);
     console.log('');
     console.log(plan.preview);
@@ -537,6 +545,9 @@ export async function taskCreateCommand(options: TaskCreateOptions): Promise<voi
       ...(options.description !== undefined ? { description: options.description } : {}),
       ...(options.criteria !== undefined ? { criteria: options.criteria } : {}),
       ...(options.dependsOn !== undefined ? { dependsOn: parseDependsOnFlag(options.dependsOn) } : {}),
+      ...(options.files !== undefined ? { files: options.files } : {}),
+      ...(options.resources !== undefined ? { resources: options.resources } : {}),
+      ...(options.driver !== undefined ? { driver: options.driver } : {}),
     },
     options
   );
@@ -554,6 +565,9 @@ export async function taskEditCommand(taskId: string, options: TaskEditOptions):
       ...(options.custom && options.custom.length > 0
         ? { custom: parseCustomSectionFlag(options.custom) }
         : {}),
+      ...(options.files !== undefined ? { files: options.files } : {}),
+      ...(options.resources !== undefined ? { resources: options.resources } : {}),
+      ...(options.driver !== undefined ? { driver: options.driver } : {}),
     },
     options
   );

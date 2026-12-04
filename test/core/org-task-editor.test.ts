@@ -139,6 +139,222 @@ describe('org-task-editor', () => {
     ).toThrow(/already occupied/);
   });
 
+  it('writes dispatch declarations on create and rejects invalid declarations without touching disk', async () => {
+    const source = [
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '* TODO Build',
+      ':PROPERTIES:',
+      ':ID: build',
+      ':END:',
+      '** TODO Existing',
+      ':PROPERTIES:',
+      ':ID: existing',
+      ':END:',
+      '',
+    ].join('\n');
+    const sourcePath = path.join(tempDir, 'dispatch-create.org');
+    await nodeFs.writeFile(sourcePath, source, 'utf-8');
+
+    const created = planOrgTaskMutation(source, sourcePath, {
+      type: 'create',
+      id: '1.2',
+      title: 'Declared',
+      criteria: 'Declaration is written',
+      files: 'src/a.ts,src/{b,c}.ts',
+      resources: 'test-db,port:3000',
+      driver: 'orca',
+    });
+    const declared = readOrgTasks(created.nextContent, sourcePath).find(
+      (task) => task.title === 'Declared'
+    );
+    expect(declared).toMatchObject({
+      files: ['src/a.ts', 'src/{b,c}.ts'],
+      resources: ['test-db', 'port:3000'],
+      driver: 'orca',
+    });
+    expect(created.nextContent).toContain(':FILES: src/a.ts,src/{b,c}.ts');
+    expect(created.nextContent).toContain(':RESOURCES: test-db,port:3000');
+    expect(created.nextContent).toContain(':DRIVER: orca');
+
+    const invalidDeclarations: Array<{ files?: string; resources?: string; driver?: string }> = [
+      { files: '/absolute/src/a.ts' },
+      { files: '~/.config/tool' },
+      { files: '!src/generated/**' },
+      { files: 'src/a.ts,,src/b.ts' },
+      { files: '' },
+      { resources: 'test-db,' },
+      { resources: '' },
+      { driver: '' },
+    ];
+    for (const declaration of invalidDeclarations) {
+      await expect(
+        applyOrgTaskMutation(sourcePath, {
+          type: 'create',
+          id: '1.2',
+          title: 'Invalid declaration',
+          ...declaration,
+        })
+      ).rejects.toThrow();
+      expect(await nodeFs.readFile(sourcePath, 'utf-8')).toBe(source);
+    }
+  });
+
+  it('preserves dispatch declarations on edit, updates only named keys, and clears with an empty string', () => {
+    const source = [
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '* TODO Declared',
+      ':PROPERTIES:',
+      ':ID: declared',
+      ':FILES: src/a.ts',
+      ':RESOURCES: test-db',
+      ':DRIVER: orca',
+      ':END:',
+      '* TODO Plain',
+      ':PROPERTIES:',
+      ':ID: plain',
+      ':END:',
+      '',
+    ].join('\n');
+
+    const titleEdit = planOrgTaskMutation(source, 'tasks.org', {
+      type: 'edit',
+      taskId: 'id:declared',
+      title: 'Renamed',
+    });
+    expect(readOrgTasks(titleEdit.nextContent, 'tasks.org')[0]).toMatchObject({
+      title: 'Renamed',
+      files: ['src/a.ts'],
+      resources: ['test-db'],
+      driver: 'orca',
+    });
+
+    const declaredEdit = planOrgTaskMutation(source, 'tasks.org', {
+      type: 'edit',
+      taskId: 'id:declared',
+      files: 'src/b.ts',
+      resources: '',
+      driver: 'codex',
+    });
+    const [declared] = readOrgTasks(declaredEdit.nextContent, 'tasks.org');
+    expect(declared).toMatchObject({ files: ['src/b.ts'], driver: 'codex' });
+    expect(declared.resources).toBeUndefined();
+    expect(declaredEdit.nextContent).not.toContain(':RESOURCES:');
+
+    const plainEdit = planOrgTaskMutation(source, 'tasks.org', {
+      type: 'edit',
+      taskId: 'id:plain',
+      title: 'Still plain',
+    });
+    const plain = readOrgTasks(plainEdit.nextContent, 'tasks.org')[1];
+    expect(plain.files).toBeUndefined();
+    expect(plain.resources).toBeUndefined();
+    expect(plain.driver).toBeUndefined();
+
+    const filesA = planOrgTaskMutation(source, 'tasks.org', {
+      type: 'edit',
+      taskId: 'id:declared',
+      files: 'src/a.ts',
+    });
+    const filesB = planOrgTaskMutation(source, 'tasks.org', {
+      type: 'edit',
+      taskId: 'id:declared',
+      files: 'src/b.ts',
+    });
+    const driverA = planOrgTaskMutation(source, 'tasks.org', {
+      type: 'edit',
+      taskId: 'id:declared',
+      driver: 'orca',
+    });
+    const driverB = planOrgTaskMutation(source, 'tasks.org', {
+      type: 'edit',
+      taskId: 'id:declared',
+      driver: 'codex',
+    });
+    const resourcesA = planOrgTaskMutation(source, 'tasks.org', {
+      type: 'edit',
+      taskId: 'id:declared',
+      resources: 'test-db',
+    });
+    const resourcesB = planOrgTaskMutation(source, 'tasks.org', {
+      type: 'edit',
+      taskId: 'id:declared',
+      resources: 'migration',
+    });
+    expect(filesA.previewHash).not.toBe(filesB.previewHash);
+    expect(driverA.previewHash).not.toBe(driverB.previewHash);
+    expect(resourcesA.previewHash).not.toBe(resourcesB.previewHash);
+  });
+
+  it('does not copy dispatch declarations to split children and reports the original declaration as stale', () => {
+    const source = [
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '* TODO Declared leaf',
+      ':PROPERTIES:',
+      ':ID: declared-leaf',
+      ':FILES: src/a.ts',
+      ':RESOURCES: test-db',
+      ':DRIVER: orca',
+      ':END:',
+      '',
+    ].join('\n');
+    const parts = [
+      { id: 'one', title: 'Part one', criteria: 'One passes' },
+      { id: 'two', title: 'Part two', criteria: 'Two passes' },
+    ];
+
+    const children = planOrgTaskMutation(source, 'tasks.org', {
+      type: 'split',
+      taskId: 'id:declared-leaf',
+      mode: 'children',
+      parts,
+    });
+    expect(children.nextContent).not.toMatch(/:(?:FILES|RESOURCES|DRIVER):/);
+    expect(children.details.guidance).toEqual({
+      message: '原声明不再生效，请给子任务重新声明（--files/--resources/--driver）。',
+    });
+    expect(readOrgTasks(children.nextContent, 'tasks.org')).toHaveLength(3);
+
+    const siblings = planOrgTaskMutation(source, 'tasks.org', {
+      type: 'split',
+      taskId: 'id:declared-leaf',
+      mode: 'siblings',
+      parts,
+    });
+    expect(siblings.nextContent).not.toMatch(/:(?:FILES|RESOURCES|DRIVER):/);
+    expect(siblings.details.guidance).toEqual({
+      message: '原声明不再生效，请给子任务重新声明（--files/--resources/--driver）。',
+    });
+    expect(readOrgTasks(siblings.nextContent, 'tasks.org')).toHaveLength(2);
+
+    const declaredWithAcceptance = [
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '* TODO Declared leaf',
+      ':PROPERTIES:',
+      ':ID: declared-leaf',
+      ':FILES: src/a.ts',
+      ':RESOURCES: test-db',
+      ':DRIVER: orca',
+      ':END:',
+      'Direct body',
+      '** Acceptance Criteria',
+      'Overall passes',
+      '',
+    ].join('\n');
+    const acceptanceSplit = planOrgTaskMutation(declaredWithAcceptance, 'tasks.org', {
+      type: 'split',
+      taskId: 'id:declared-leaf',
+      mode: 'children',
+      parts,
+    });
+    expect(acceptanceSplit.details.acceptanceTaskId).toBe('declared-leaf');
+    expect(acceptanceSplit.nextContent).not.toMatch(/:(?:FILES|RESOURCES|DRIVER):/);
+    expect(readOrgTasks(acceptanceSplit.nextContent, 'tasks.org')).toHaveLength(4);
+  });
+
   it('edits title, description, criteria, dependencies, and custom sections while preserving DONE state and raw evidence', () => {
     const evidence = [
       '** Evidence',

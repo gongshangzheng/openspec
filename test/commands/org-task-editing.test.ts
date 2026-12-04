@@ -148,6 +148,103 @@ describe('openspec task editing CLI commands', () => {
     ]);
   });
 
+  it('writes, preserves, and clears dispatch declarations through create and edit', async () => {
+    const createArgs = [
+      'task',
+      'create',
+      '--change',
+      'demo',
+      '--id',
+      '1.4',
+      '--title',
+      'Declared CLI',
+      '--criteria',
+      'Declaration passes',
+      '--files',
+      'src/a.ts,src/b.ts',
+      '--resources',
+      'test-db',
+      '--driver',
+      'orca',
+      '--json',
+    ];
+    const preview = await runCLI([...createArgs, '--preview'], { cwd });
+    expect(preview.exitCode, preview.stderr + preview.stdout).toBe(0);
+    const previewJson = JSON.parse(preview.stdout);
+    expect(previewJson.diff).toContain('+ :FILES: src/a.ts,src/b.ts');
+    expect(previewJson.diff).toContain('+ :RESOURCES: test-db');
+    expect(previewJson.diff).toContain('+ :DRIVER: orca');
+    expect(await fs.readFile(sourcePath, 'utf-8')).toBe(initialSource);
+
+    const applied = await runCLI(
+      [...createArgs, '--preview-hash', previewJson.previewHash],
+      { cwd }
+    );
+    expect(applied.exitCode, applied.stderr + applied.stdout).toBe(0);
+    const appliedJson = JSON.parse(applied.stdout);
+    const editId = `id:${appliedJson.details.orgId as string}`;
+    const declared = await fs.readFile(sourcePath, 'utf-8');
+    expect(declared).toContain(':FILES: src/a.ts,src/b.ts');
+    expect(declared).toContain(':RESOURCES: test-db');
+    expect(declared).toContain(':DRIVER: orca');
+
+    const titleEdit = await runCLI(
+      ['task', 'edit', editId, '--change', 'demo', '--title', 'Declared CLI renamed', '--json'],
+      { cwd }
+    );
+    expect(titleEdit.exitCode, titleEdit.stderr + titleEdit.stdout).toBe(0);
+    const renamed = await fs.readFile(sourcePath, 'utf-8');
+    expect(renamed).toContain('* TODO Declared CLI renamed');
+    expect(renamed).toContain(':FILES: src/a.ts,src/b.ts');
+    expect(renamed).toContain(':RESOURCES: test-db');
+    expect(renamed).toContain(':DRIVER: orca');
+
+    const clear = await runCLI(
+      ['task', 'edit', editId, '--change', 'demo', '--resources', '', '--json'],
+      { cwd }
+    );
+    expect(clear.exitCode, clear.stderr + clear.stdout).toBe(0);
+    const cleared = await fs.readFile(sourcePath, 'utf-8');
+    expect(cleared).not.toContain(':RESOURCES:');
+    expect(cleared).toContain(':FILES: src/a.ts,src/b.ts');
+    expect(cleared).toContain(':DRIVER: orca');
+
+    const invalid = await runCLI(
+      ['task', 'edit', editId, '--change', 'demo', '--files', '/tmp/out.ts', '--json'],
+      { cwd }
+    );
+    expect(invalid.exitCode).toBe(1);
+    expect(await fs.readFile(sourcePath, 'utf-8')).toBe(cleared);
+  });
+
+  it('includes dispatch declarations in the preview hash', async () => {
+    const baseArgs = [
+      'task',
+      'create',
+      '--change',
+      'demo',
+      '--id',
+      '1.4',
+      '--title',
+      'Hash check',
+      '--criteria',
+      'Hash passes',
+      '--json',
+    ];
+    const previewA = await runCLI([...baseArgs, '--files', 'src/a.ts', '--preview'], { cwd });
+    const previewB = await runCLI([...baseArgs, '--files', 'src/b.ts', '--preview'], { cwd });
+    expect(previewA.exitCode, previewA.stderr + previewA.stdout).toBe(0);
+    expect(previewB.exitCode, previewB.stderr + previewB.stdout).toBe(0);
+    const hashA = JSON.parse(previewA.stdout).previewHash as string;
+    const hashB = JSON.parse(previewB.stdout).previewHash as string;
+    expect(hashA).not.toBe(hashB);
+
+    const mismatch = await runCLI([...baseArgs, '--files', 'src/b.ts', '--preview-hash', hashA], { cwd });
+    expect(mismatch.exitCode).toBe(1);
+    expect(JSON.parse(mismatch.stdout).status[0].code).toBe('preview_hash_mismatch');
+    expect(await fs.readFile(sourcePath, 'utf-8')).toBe(initialSource);
+  });
+
   it('protects existing task positions in targets, dependencies, anchors, and evidence writes', async () => {
     const header = '#+OPENSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n';
     const first = '* TODO First\n:PROPERTIES:\n:ID: first\n:END:\n** Acceptance Criteria\nFirst passes\n';
