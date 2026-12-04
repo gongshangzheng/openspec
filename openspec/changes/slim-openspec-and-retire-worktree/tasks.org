@@ -291,12 +291,12 @@ Planner merged feat/opsx-p5-core (deleted 70 src/core/worktree + 13 test files) 
 :RECORDED_AT: 2026-12-04T14:14:33.280Z
 :END:
 Planner merged feat/opsx-p5-specs (deleted 4 worktree-* specs and openspec/changes/retire-worktree-command, synced 15 specs) and verified strict validation + org-emphasis.
-* DOING 全量构建、跨平台回归与严格校验收尾
+* DONE 全量构建、跨平台回归与严格校验收尾
 :PROPERTIES:
 :ID: b5955de4-1040-4d45-a460-18df04fe702d
 :END:
 在所有代码、模板与退场任务完成后，执行全量构建、测试与跨平台路径核验。
-** DOING 运行全量构建、跨平台（POSIX/Windows）路径回归、Org 语法检查与严格校验
+** DONE 运行全量构建、跨平台（POSIX/Windows）路径回归、Org 语法检查与严格校验
 :PROPERTIES:
 :ID: 0e4174e9-f67c-4ac9-b82c-fa539d99fae0
 :DEPENDS_ON: 96325993-df17-4565-9b78-2719985b8104, eee6899f-0fe7-45ac-b2ac-5eae5b88bea7
@@ -308,3 +308,11 @@ Planner merged feat/opsx-p5-specs (deleted 4 worktree-* specs and openspec/chang
 1. ~node build.js~ 编译无错误。
 2. ~pnpm test~ 全部测试通过（无遗留 worktree 或 telemetry 失败用例），跨平台路径断言使用 ~path.join()~ / ~path.resolve()~ 并在 Windows CI 检查通过。
 3. ~test/specs/org-emphasis.test.ts~ 与 ~openspec validate slim-openspec-and-retire-worktree --strict --json~ 返回 ~valid: true~ 。
+*** Evidence
+**** [PASS] 2026-12-04T14:34:04.103Z Planner verified full build & regression: tsc + node build.js + 289 files / 6956 passed (0 failed)
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 593cbb4b57dd6b5100c5d72c3ee1432bd5a72e2ef2f56977c361f1115797dd01
+:RECORDED_AT: 2026-12-04T14:34:04.103Z
+:END:
+Merged feat/opsx-p6-verify (executor ran full suite: 289 passed / 1 skipped, 6956 passed / 23 skipped, 0 failed); planner verified tsc --noEmit, node build.js, global-skills (33), init (167), org-emphasis (3), and strict change validation.
