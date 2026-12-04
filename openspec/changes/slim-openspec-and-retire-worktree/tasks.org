@@ -46,7 +46,7 @@ Planner merged feat/opsx-w1-telemetry and ran ./node_modules/.bin/tsc --noEmit &
 :RECORDED_AT: 2026-12-04T11:13:24.033Z
 :END:
 Planner merged feat/opsx-w2-postaction and ran ./node_modules/.bin/tsc --noEmit && node build.js && ./node_modules/.bin/vitest run test/cli-e2e/startup-modules.test.ts (22 passed). Follow-up: add AbortController in telemetry shutdown for explicit opt-in + fix global-config.unparseable.test.ts.
-* DOING 显式 --role 契约卡与按需 Org 语法卡注入
+* DONE 显式 --role 契约卡与按需 Org 语法卡注入
 :PROPERTIES:
 :ID: 5fb621ad-c517-496c-985f-27ec60869809
 :END:
@@ -88,7 +88,7 @@ Planner merged feat/opsx-w1-syntax and ran ./node_modules/.bin/tsc --noEmit && n
 :RECORDED_AT: 2026-12-04T11:19:20.272Z
 :END:
 Planner merged feat/opsx-w2-role-instr and ran ./node_modules/.bin/tsc --noEmit && node build.js && ./node_modules/.bin/vitest run test/commands/artifact-workflow.test.ts test/commands/apply-instructions-tasks.test.ts test/commands/org-task-editing.test.ts (149 passed).
-** DOING 在 CLI 入口与补全注册表接入 --role 选项
+** DONE 在 CLI 入口与补全注册表接入 --role 选项
 :PROPERTIES:
 :ID: 3c813b20-92e0-4baf-9ccc-20ece3840b4d
 :DEPENDS_ON: 5b8e3f28-46f9-40ba-8dbd-a4cfbab15e06, b051d2bf-474f-4642-ac60-e48385c66e01
@@ -99,6 +99,14 @@ Planner merged feat/opsx-w2-role-instr and ran ./node_modules/.bin/tsc --noEmit 
 *** Acceptance Criteria
 1. ~openspec instructions apply --change <id> --role <role>~ 与 ~openspec task next --change <id> --start --role <role>~ 在文本与 ~--json~ 模式下均可解析并透传角色。
 2. ~pnpm exec vitest run test/core/completions/command-registry.test.ts~ 通过。
+*** Evidence
+**** [PASS] 2026-12-04T11:39:51.126Z Planner verified --role CLI & completions: tsc + build + 1 file / 7 passed
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 3f0948b098df220c3f8ca9e078ba634ebd7fd720de6abd61c3dc14fc1f853b14
+:RECORDED_AT: 2026-12-04T11:39:51.126Z
+:END:
+Planner merged feat/opsx-w4-cli-role and ran ./node_modules/.bin/tsc --noEmit && node build.js && ./node_modules/.bin/vitest run test/core/completions/command-registry.test.ts (7 passed).
 * DOING Skill 模板瘦身与生成产物去重刷新
 :PROPERTIES:
 :ID: d9e43abd-ac55-4dc2-a5d5-e4cf0242193b
@@ -148,7 +156,7 @@ Planner merged feat/opsx-w1-templates and ran ./node_modules/.bin/tsc --noEmit &
 :ID: 1c32b6df-229c-4fea-8564-ca3a4bbf8dbc
 :END:
 从 Pi 与 MCP 适配器移出全部 worktree、workspace、Pi 专属 dispatch 与 guard-hook 耦合，保持单一精简扩展。
-** TODO 精简 Pi 适配器并重新生成单一 .pi/extensions/openspec.ts
+** DOING 精简 Pi 适配器并重新生成单一 .pi/extensions/openspec.ts
 :PROPERTIES:
 :ID: bd1eeda8-9255-47ea-abb7-f8ea1ff3cb4a
 :DEPENDS_ON: 3c813b20-92e0-4baf-9ccc-20ece3840b4d
