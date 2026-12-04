@@ -95,6 +95,9 @@ setup/register: `{ "store": {id, root, metadata_path?}, "registry": {path, regis
 ### 4.13 `schemas --json` / `templates --json`
 `schemas`: success remains a bare array `[ {name, description, artifacts, source} ]`; it resolves the canonical root-selection precedence and accepts `--store <id>`. Root-selection failure: `{ "schemas": [], "root": null, "status": [d] }`, exit 1. `templates`: keyed object `{ "<artifactId>": {path, source} }`, still cwd-based with no root/status keys.
 
+### 4.14 `task list|show|next|graph --json`
+When a leaf task declares `:FILES:`, `:RESOURCES:`, or `:DRIVER:`, the JSON output of `task list`, `task show`, `task next --runnable`, and `task graph` includes the declaration as `files`, `resources`, and `driver`; undeclared fields are omitted.
+
 ## 5. Exit-code contract
 
 | Situation | Exit | Stdout |
