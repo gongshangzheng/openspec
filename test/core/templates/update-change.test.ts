@@ -366,4 +366,12 @@ describe('update-change templates', () => {
       expect(body, label).not.toContain('openspec new change "<name>"');
     }
   });
+
+  it('honors syntaxHint when revising .org artifacts and avoids obsolete worktree references', () => {
+    for (const [label, body] of bodies) {
+      expect(body, label).toContain('honor any `syntaxHint` returned by `openspec instructions <artifact-id>`');
+      expect(body, label).toContain(PROJECT_ROOT_GUARD);
+      expect(body, label).not.toContain('openspec worktree');
+    }
+  });
 });
