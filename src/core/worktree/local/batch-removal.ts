@@ -23,6 +23,7 @@ export interface BatchRemovalRow extends BatchRemovalRequest {
   readonly branch?: string | null;
   readonly head?: string | null;
   readonly preserved?: readonly string[];
+  readonly warnings?: readonly string[];
   readonly blocker?: string;
 }
 
@@ -99,7 +100,12 @@ export function previewBatchRemoval(
       seen.add(selected.directory);
       const entry = planEntry(run, cwd, selected);
       entries.push(entry);
-      return { ...row, preserved: Object.freeze(entry.managed?.preview.preserved.map((item) => item.path) ?? []) };
+      const warnings = entry.managed?.preview.warnings ?? [];
+      return {
+        ...row,
+        preserved: Object.freeze(entry.managed?.preview.preserved.map((item) => item.path) ?? []),
+        ...(warnings.length > 0 ? { warnings } : {}),
+      };
     } catch (error) {
       return { ...row, blocker: message(error) };
     }

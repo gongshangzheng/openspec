@@ -260,7 +260,7 @@ export async function worktreeRemoveCommand(target: string, options: WorktreeRem
     emitOutput(
       options.json,
       { preview: true, managed: true, paired: false, localPreview, checkout },
-      `Preview: remove managed checkout ${selected.path}; preserved links: ${localPreview.preserved.length}.${originNote}`
+      `Preview: remove managed checkout ${selected.path}; preserved links: ${localPreview.preserved.length}; warnings: ${localPreview.warnings.length}.${originNote}`
     );
     return;
   }

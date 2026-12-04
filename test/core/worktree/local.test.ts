@@ -278,7 +278,7 @@ describe('worktree local lifecycle', () => {
     });
   });
 
-  it('blocks Linux process occupancy and skips unreadable processes', () => {
+  it('blocks Linux process occupancy and reports uninspected processes', () => {
     const missing = Object.assign(new Error('missing'), { code: 'ENOENT' });
     expect(() =>
       assertNoExternalProcesses('/repo/worktree', {
@@ -294,18 +294,51 @@ describe('worktree local lifecycle', () => {
     ).toThrow(/external process: 101/);
 
     const denied = Object.assign(new Error('denied'), { code: 'EACCES' });
-    // Root, init and non-dumpable processes cannot be attributed to the
-    // checkout; they must not block every removal on a shared Linux host.
+    const warnings = assertNoExternalProcesses('/repo/worktree', {
+      platform: 'linux',
+      procRoot: '/proc',
+      readdir: (target) => {
+        if (target === '/proc') return ['1', '202', '303'];
+        if (target === '/proc/202/fd' || target === '/proc/303/fd') return [];
+        return [];
+      },
+      readlink: (target) => {
+        if (target === '/proc/202/cwd' || target === '/proc/303/cwd') throw denied;
+        throw missing;
+      },
+    });
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain('2 process(es) could not be fully inspected');
+
     expect(() =>
       assertNoExternalProcesses('/repo/worktree', {
         platform: 'linux',
         procRoot: '/proc',
-        readdir: (target) => (target === '/proc' ? ['1', '202', '303'] : []),
-        readlink: () => {
-          throw denied;
+        readdir: (target) => {
+          if (target === '/proc') return ['404'];
+          if (target === '/proc/404/fd') return ['7'];
+          return [];
+        },
+        readlink: (target) => {
+          if (target === '/proc/404/cwd') throw denied;
+          if (target === '/proc/404/fd/7') return '/repo/worktree/cache.bin';
+          throw missing;
         },
       })
-    ).not.toThrow();
+    ).toThrow(/external process: 404/);
+
+    const fdDenied = assertNoExternalProcesses('/repo/worktree', {
+      platform: 'linux',
+      procRoot: '/proc',
+      readdir: (target) => {
+        if (target === '/proc') return ['505'];
+        throw denied;
+      },
+      readlink: () => {
+        throw denied;
+      },
+    });
+    expect(fdDenied[0]).toContain('1 process(es) could not be fully inspected');
   });
 
   it('supports current-worktree removal and batch removal while refusing unconfirmed execution', async () => {

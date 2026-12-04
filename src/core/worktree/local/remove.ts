@@ -49,6 +49,8 @@ export interface LocalRemovalPreview {
   readonly status: string;
   readonly ignored: readonly string[];
   readonly preserved: readonly PreservedResource[];
+  /** Processes whose cwd or file descriptors could not be inspected. */
+  readonly warnings: readonly string[];
   /** A paired worktree keeps its remote unless a separate closeout flow authorizes it. */
   readonly remote:
     | { readonly state: 'not-configured' }
@@ -130,13 +132,14 @@ function removalPlan(run: RunLocalCommand, config: WorktreeConfig, checkTasks: (
     }
     throw new Error(`ignored artifact prevents removal: ${name}`);
   }
-  assertNoExternalProcesses(id.worktree);
+  const warnings = assertNoExternalProcesses(id.worktree);
   return {
     identity: id,
     configDigest: sha256(disk.text),
     status,
     ignored,
     preserved,
+    warnings,
     remote: primaryRemote(config)
       ? { state: 'configured', retention: 'required' }
       : { state: 'not-configured' },
