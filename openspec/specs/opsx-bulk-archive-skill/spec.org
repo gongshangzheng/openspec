@@ -5,11 +5,11 @@ Defines how the bulk-archive skill loads current archive inputs for each change 
 
 * Requirements
 ** Requirement: Load current archive inputs for a batch
-The =/opsx:bulk-archive= skill SHALL request current archive operation inputs once for the selected planning root without changing its existing batch orchestration.
+The ~/opsx:bulk-archive~ skill SHALL keep concise root/store preconditions without duplicating multi-kilobyte guard boilerplate, and SHALL request current archive operation inputs once for the selected planning root without changing its existing batch orchestration.
 
 *** Scenario: Batch context and guidance are configured
 - *WHEN* the skill has selected one or more changes from one planning root
-- *THEN* it calls =openspec instructions archive --change "<selected-change>" --json= once for that root
+- *THEN* it calls ~openspec instructions archive --change "<selected-change>" --json~ once for that root
 - *AND* treats context as a required prompt-level instruction input and applies relevant project facts, conventions, and constraints across the batch
 - *AND* treats operation guidance as optional additive advice, considers every entry, and follows entries that are applicable and compatible with the built-in batch workflow
 
@@ -18,7 +18,7 @@ The =/opsx:bulk-archive= skill SHALL request current archive operation inputs on
 - *THEN* the skill continues with its existing bulk archive behavior
 
 *** Scenario: Batch archive instruction lookup fails
-- *WHEN* =openspec instructions archive --change "<selected-change>" --json= exits non-zero or does not return valid archive-instruction JSON
+- *WHEN* ~openspec instructions archive --change "<selected-change>" --json~ exits non-zero or does not return valid archive-instruction JSON
 - *THEN* the skill treats the lookup as optional and continues the batch with no context and no operation guidance
 - *AND* does not report an error or stop the batch, so an older CLI that lacks the command still archives normally
 
