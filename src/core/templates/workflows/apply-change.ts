@@ -56,14 +56,19 @@ ${PROJECT_ROOT_GUARD}
 3. **Get apply instructions**
 
    \`\`\`bash
-   openspec instructions apply --change "<name>" --json
+   openspec instructions apply --change "<name>" --json --role <role>
    \`\`\`
+
+   Pass the role this session actually runs as: \`solo\` (default), \`planner\`,
+   \`executor\`, or \`verifier\`. The CLI rejects an unknown value, so never
+   substitute a role you were not given.
 
    This returns:
    - \`contextFiles\`: artifact ID -> array of concrete file paths (varies by schema - could be proposal/specs/design/tasks or spec/tests/implementation/docs)
    - Progress (total, complete, remaining)
    - Task list with status, source path, and source line
    - Dynamic instruction based on current state
+   - \`role\` and \`roleContract\`: the execution contract for the role you passed. Act inside it; never re-derive one from another role's wording.
    - Optional \`context\`: current required project instruction input from the selected root
    - Optional \`operationGuidance\`: current advisory guidance for apply
    - \`missingArtifacts\` (when present): required artifact ids with no output
@@ -113,9 +118,9 @@ ${PROJECT_ROOT_GUARD}
 
 - Read one graph snapshot with \`openspec task graph --change "<name>" --json\` (or \`openspec task next --runnable --change "<name>" --json\`) and show the ready leaf tasks. Candidates come from that snapshot alone — a task needs no parallel marker — and listing them starts no writer.
 - Dispatch writers only when this round already carries explicit user authorization for parallel execution. Without it, stop at the candidate list and ask once; never infer authorization from titles, readiness or dependencies.
-- Pass each candidate's confirmed repository-relative files, isolated workspace availability, independent verification and that same snapshot to the Pi dispatch flow (\`runPiOrgTaskDispatchFlow\`). It preflights, claims only the accepted stable IDs through the task editor, and calls the host's own subagent dispatcher once per accepted task in its own workspace. Never spawn writers as CLI subprocesses.
+- Pass each candidate's confirmed repository-relative files, its isolated workspace, its independent verification and that same snapshot to your host's own subagent dispatcher: one worker per accepted task, in its own workspace, started with \`--role executor\` so it receives the executor contract card. Never spawn writers as CLI subprocesses.
 - An authorized round does not re-ask for each batch. Report started and not-started tasks together with their reasons, and do not retry a failed dispatch.
-- The parent agent keeps \`tasks.org\`, the verification evidence and the merges; a dispatched writer must never edit \`tasks.org\`.
+- The parent agent keeps \`tasks.org\`, the verification evidence and the merges. A dispatched \`executor\` implements and self-checks only: it must not run \`openspec task done\`, \`abort\`, \`reopen\`, or \`evidence\`, and must never edit \`tasks.org\`.
 
 6. **Implement tasks (loop until done or blocked)**
 
@@ -128,8 +133,9 @@ ${PROJECT_ROOT_GUARD}
      - Mark the task complete at its returned \`sourcePath\` and \`line\`: \`- [ ]\` → \`- [x]\`
    - **Org tracked tasks (\`.org\`, e.g., \`tasks.org\` from \`spec-driven-org\` or custom \`.org\` forks)**:
      - Inspect and navigate tasks with \`openspec task list --change "<name>"\`, \`openspec task show <id> --change "<name>"\`, and \`openspec task next --change "<name>"\`
-     - Call \`openspec task next --start --change "<name>" --json\` before implementation. Read and follow any returned guidance, and use the stable \`id:<org-id>\` selector for writes.
-     - Record verification evidence first via \`openspec task evidence <id> --change "<name>" --result pass --body "..."\`, then mark complete via \`openspec task done <id> --change "<name>"\` (or \`openspec task reopen <id> --change "<name>"\` if follow-up work is needed)
+     - Call \`openspec task next --start --change "<name>" --json --role <role>\` before implementation. Read and follow any returned guidance and \`roleContract\`, and use the stable \`id:<org-id>\` selector for writes.
+     - As \`solo\` or \`planner\` you own task state: record verification evidence first via \`openspec task evidence <id> --change "<name>" --result pass --body "..."\`, then mark complete via \`openspec task done <id> --change "<name>"\` (or \`openspec task reopen <id> --change "<name>"\` if follow-up work is needed)
+     - As \`executor\` or \`verifier\` you do not own task state: implement and report, and leave \`openspec task evidence\` / \`done\` / \`abort\` / \`reopen\` to the parent
      - Verify archive readiness with \`openspec task ready --change "<name>"\` and never create a \`tasks.md\` projection
    - Rerun the apply instructions and confirm that task is now done and progress changed
    - Continue to next task
@@ -210,9 +216,10 @@ What would you like to do?
 - Update task checkbox immediately after completing each task
 - Pause on errors, blockers, or unclear requirements - don't guess
 - When a task needs work beyond what the spec describes, surface the added scope and pause - never silently narrow, defer, or simplify away specified behavior
-- Only mark a task \`- [x]\` (or \`openspec task done\` for \`.org\` tasks) when its specified behavior is fully implemented and verified, not when it is partially done or deferred
+- Only mark a task \`- [x]\` (or \`openspec task done\` for \`.org\` tasks, when your role owns task state) when its specified behavior is fully implemented and verified, not when it is partially done or deferred
+- Stay inside the returned \`roleContract\`: \`executor\` and \`verifier\` never run \`openspec task evidence\`, \`done\`, \`abort\`, or \`reopen\`, and never edit \`tasks.org\`
 - Use contextFiles from CLI output, don't assume specific file names
-- Use each Markdown task's sourcePath and line to update its exact checkbox; for Org schemas (\`spec-driven-org\` or custom \`.org\` forks), update \`tasks.org\` through \`openspec task\` (\`list\`/\`show\`/\`next\`/\`evidence\`/\`done\`/\`reopen\`/\`ready\`) rather than Markdown checkboxes or generating \`tasks.md\`
+- Use each Markdown task's sourcePath and line to update its exact checkbox; if your role owns task state, update \`tasks.org\` through \`openspec task\` (\`list\`/\`show\`/\`next\`/\`evidence\`/\`done\`/\`reopen\`/\`ready\`) rather than Markdown checkboxes or generating \`tasks.md\`
 - Do not use context or operation guidance as proof that a task is complete
 - Apply relevant project context; report conflicts with controlling workflow inputs
 - Consider every guidance entry; explain any inapplicable or conflicting advice
