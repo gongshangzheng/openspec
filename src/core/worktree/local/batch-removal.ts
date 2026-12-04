@@ -42,6 +42,8 @@ export interface BatchRemovalResult extends BatchRemovalRow {
 
 const pending = new WeakMap<BatchRemovalPlan, { cwd: string; entries: readonly Entry[] }>();
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
+const comparableEntry = (value: Entry): string =>
+  JSON.stringify(value, (key, item) => (key === 'warnings' ? [] : item));
 
 function assertNoNestedCheckouts(run: RunLocalCommand, cwd: string, target: WorktreeTarget): void {
   for (const record of listCheckouts(run, cwd)) {
@@ -130,7 +132,7 @@ export function applyBatchRemoval(
   const check = (entry: Entry) => {
     assertCurrent();
     const latest = planEntry(run, cwd, selectWorktreeTarget(run, cwd, entry.checkout.target.record.path));
-    if (JSON.stringify(entry) !== JSON.stringify(latest)) {
+    if (comparableEntry(entry) !== comparableEntry(latest)) {
       throw new Error('Worktree removal plan changed; preview again');
     }
   };

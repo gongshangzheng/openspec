@@ -61,6 +61,11 @@ function sha256(value: string | Uint8Array): string {
   return createHash('sha256').update(value).digest('hex');
 }
 
+/** Warnings describe transient process visibility, not removal inputs. */
+function comparablePreview(value: LocalRemovalPreview): string {
+  return JSON.stringify({ ...value, warnings: [] });
+}
+
 /** Run one Git query that must succeed and return its stdout without one trailing newline. */
 function gitLine(run: RunLocalCommand, cwd: string, argv: readonly string[]): string {
   const result = runGit(run, cwd, argv);
@@ -183,7 +188,7 @@ export function applyLocalRemoval(
   }
   withWorktreeLock(run, config, (dir) => {
     const current = removalPlan(run, config, (worktree) => assertTasksStopped(dir, worktree));
-    if (JSON.stringify(current) !== JSON.stringify(preview)) throw new Error('removal preview changed');
+    if (comparablePreview(current) !== comparablePreview(preview)) throw new Error('removal preview changed');
     if (config.remotes) {
       if (!pairedRemovalConsumer) {
         throw new Error('paired removal requires closeout authorization consumer; closeout module is not initialized');
