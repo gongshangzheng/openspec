@@ -17,6 +17,8 @@ export interface OrgTask {
   files?: string[];
   resources?: string[];
   driver?: string;
+  role?: string;
+  effort?: string;
   line: number;
   description: string;
   criteria: string;
@@ -101,10 +103,20 @@ export class OrgTaskParseError extends Error {
 
 const NATIVE_TASK_HEADING_PATTERN = /^(TODO|DOING|WAITING|DONE|CANCELLED|ABORTED)(?:[ \t]+(.+))?$/;
 
-const ORG_TASK_DISPATCH_KEYS = ['FILES', 'RESOURCES', 'DRIVER'] as const;
+const ORG_TASK_DISPATCH_KEYS = ['FILES', 'RESOURCES', 'DRIVER', 'ROLE', 'EFFORT'] as const;
 type OrgTaskDispatchPropertyKey = (typeof ORG_TASK_DISPATCH_KEYS)[number];
 
-type OrgTaskDispatchDeclaration = Partial<Pick<OrgTask, 'files' | 'resources' | 'driver'>>;
+// ROLE and EFFORT are single-value hints; they must never reach the RESOURCES branch that yields arrays.
+const ORG_TASK_HINT_KEYS: ReadonlySet<string> = new Set(['ROLE', 'EFFORT']);
+
+type OrgTaskDispatchDeclaration = Partial<
+  Pick<OrgTask, 'files' | 'resources' | 'driver' | 'role' | 'effort'>
+>;
+
+interface OrgTaskDrawerContinuation {
+  key: string;
+  propertyLine: number;
+}
 
 function orgTaskProperties(
   drawer: OrgTaskStructure['propertyDrawer'],
@@ -132,13 +144,54 @@ function splitOrgTaskFilesProperty(value: string): string[] {
   return items;
 }
 
+function parseOrgTaskHintValue(
+  key: OrgTaskDispatchPropertyKey,
+  property: OrgPropertyEntry,
+  sourcePath: string,
+  taskId: string
+): string {
+  const value = property.value;
+  if (value === '') {
+    throw new OrgTaskParseError(
+      sourcePath,
+      property.line + 1,
+      `invalid :${key}: value in task ${taskId}: must not be empty`
+    );
+  }
+  if (/[\r\n]/.test(value)) {
+    throw new OrgTaskParseError(
+      sourcePath,
+      property.line + 1,
+      `invalid :${key}: value in task ${taskId}: must be a single-line value; line breaks are not allowed`
+    );
+  }
+  if (value.includes(',')) {
+    throw new OrgTaskParseError(
+      sourcePath,
+      property.line + 1,
+      `invalid :${key}: value in task ${taskId}: must be a single value; commas are not allowed`
+    );
+  }
+  return value;
+}
+
 function parseOrgTaskDispatchDeclaration(
   drawer: OrgTaskStructure['propertyDrawer'],
   sourcePath: string,
   taskId: string,
   position: string | undefined,
-  hasChildTasks: boolean
+  hasChildTasks: boolean,
+  continuations: readonly OrgTaskDrawerContinuation[] = []
 ): OrgTaskDispatchDeclaration {
+  const continued = continuations.find((entry) => ORG_TASK_HINT_KEYS.has(entry.key));
+  if (continued) {
+    throw new OrgTaskParseError(
+      sourcePath,
+      continued.propertyLine + 1,
+      `invalid :${continued.key}: value in task ${taskId}: must be a single-line value; line breaks are not allowed`
+    );
+  }
+
   const declarations = ORG_TASK_DISPATCH_KEYS.flatMap((key) => {
     const properties = orgTaskProperties(drawer, key);
     if (properties.length > 1) {
@@ -172,6 +225,14 @@ function parseOrgTaskDispatchDeclaration(
         );
       }
       declaration.driver = property.value;
+      continue;
+    }
+
+    // Independent scalar branch: ROLE and EFFORT never enter the array-producing RESOURCES path.
+    if (key === 'ROLE' || key === 'EFFORT') {
+      const value = parseOrgTaskHintValue(key, property, sourcePath, taskId);
+      if (key === 'ROLE') declaration.role = value;
+      else declaration.effort = value;
       continue;
     }
 
@@ -374,10 +435,12 @@ export function parseOrgTasksDocument(content: string, sourcePath: string): OrgT
     }
     const planningEndLine = start;
     const properties = new Map<string, string>();
+    const continuations: OrgTaskDrawerContinuation[] = [];
     let propertyDrawer: OrgTaskStructure['propertyDrawer'];
     if (start < directEnd && /^\s*:PROPERTIES:\s*$/i.test(doc.visible[start])) {
       const drawerStart = start;
       const propEntries: OrgPropertyEntry[] = [];
+      let lastProperty: { key: string; line: number } | undefined;
       start++;
       while (start < directEnd && !/^\s*:END:\s*$/i.test(doc.visible[start])) {
         const property = /^\s*:([\w_-]+):[ \t]*(.*)$/.exec(doc.visible[start]);
@@ -389,6 +452,11 @@ export function parseOrgTasksDocument(content: string, sourcePath: string): OrgT
           }
           properties.set(key, value);
           propEntries.push({ key, value, line: start });
+          lastProperty = { key, line: start };
+        } else if (lastProperty && doc.visible[start].trim() !== '') {
+          // A non-property drawer line following a property is read as a continuation of its value.
+          continuations.push({ key: lastProperty.key, propertyLine: lastProperty.line });
+          lastProperty = undefined;
         }
         start++;
       }
@@ -399,7 +467,7 @@ export function parseOrgTasksDocument(content: string, sourcePath: string): OrgT
       start++;
     }
 
-    return { start, directEnd, planningEndLine, properties, propertyDrawer };
+    return { start, directEnd, planningEndLine, properties, propertyDrawer, continuations };
   }
 
   const firstHeadingLine = doc.roots[0]?.index ?? logicalLineCount;
@@ -424,7 +492,7 @@ export function parseOrgTasksDocument(content: string, sourcePath: string): OrgT
       }
 
       const taskEnd = clampEnd(heading.end);
-      const { start, directEnd, planningEndLine, properties, propertyDrawer } = readTaskBody(heading);
+      const { start, directEnd, planningEndLine, properties, propertyDrawer, continuations } = readTaskBody(heading);
       const line = heading.index + 1;
       if (properties.has('TASK_ID')) {
         throw new OrgTaskParseError(sourcePath, line, `legacy TASK_ID property is not supported in ${taskModel}; use :ID:`);
@@ -523,7 +591,14 @@ export function parseOrgTasksDocument(content: string, sourcePath: string): OrgT
 
       Object.assign(
         task,
-        parseOrgTaskDispatchDeclaration(propertyDrawer, sourcePath, id, position, childTasks.length > 0)
+        parseOrgTaskDispatchDeclaration(
+          propertyDrawer,
+          sourcePath,
+          id,
+          position,
+          childTasks.length > 0,
+          continuations
+        )
       );
 
       const subheadings: Array<{ line: number; level: number; title: string }> = [];
