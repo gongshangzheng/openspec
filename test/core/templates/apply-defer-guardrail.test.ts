@@ -34,3 +34,45 @@ describe('apply instructions surface deferred scope (#1529)', () => {
     expect(getOpsxApplyCommandTemplate().content).toContain(needle);
   });
 });
+
+// 3.2: the apply template is one static set for every role. Role-scoped
+// execution contracts come from the CLI (`--role`), not from Pi-only dispatch
+// internals or from hard-coded task-state instructions aimed at workers.
+describe('apply instructions defer to the CLI role contract (3.2)', () => {
+  const surfaces: Array<[string, string]> = [
+    ['skill', getApplyChangeSkillTemplate().instructions],
+    ['command', getOpsxApplyCommandTemplate().content],
+  ];
+
+  it('routes both role lookups through --role on the CLI', () => {
+    for (const [label, content] of surfaces) {
+      expect(content, label).toContain(
+        'openspec instructions apply --change "<name>" --json --role <role>'
+      );
+      expect(content, label).toContain(
+        'openspec task next --start --change "<name>" --json --role <role>'
+      );
+      expect(content, label).toContain('roleContract');
+    }
+  });
+
+  it('drops the Pi-only dispatch flow and obsolete worktree guidance', () => {
+    for (const [label, content] of surfaces) {
+      expect(content, label).not.toContain('runPiOrgTaskDispatchFlow');
+      expect(content, label).not.toContain('openspec worktree');
+      expect(content, label).not.toContain('Pi dispatch flow');
+    }
+  });
+
+  it('scopes task-state commands to the roles that own them', () => {
+    for (const [label, content] of surfaces) {
+      // A dispatched worker must not be told to close its own task.
+      expect(content, label).toContain('do not own task state');
+      expect(content, label).toContain(
+        'never run `openspec task evidence`, `done`, `abort`, or `reopen`'
+      );
+      // The solo/planner path still records evidence before completion.
+      expect(content, label).toMatch(/As `solo` or `planner` you own task state/);
+    }
+  });
+});
