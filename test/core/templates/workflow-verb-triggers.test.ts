@@ -70,8 +70,8 @@ const DELIBERATE_PHRASE_SHADOWING: Record<string, string> = {
 
 /**
  * Every command name the CLI registers, at any depth, including aliases.
- * Walks the real commander tree rather than scanning a source file: seven
- * command groups (spec, config, schema, store, doctor, context, workset) are
+ * Walks the real commander tree rather than scanning a source file: six
+ * command groups (spec, config, schema, store, doctor, context) are
  * registered from their own modules and a text scan of the entrypoint misses
  * them. Importing `program` does not parse argv (see runCli).
  */
@@ -144,12 +144,12 @@ describe('workflow verb triggers', () => {
   it('sees the CLI commands registered outside the entrypoint', () => {
     // Without this the collision test would pass vacuously, and it pins the
     // blind spot that scanning src/cli/index.ts for `.command('…')` had: these
-    // seven groups are registered from their own modules.
+    // six groups are registered from their own modules.
     const names = collectCommandNames(program);
     for (const known of ['init', 'update', 'archive', 'new', 'validate', 'list']) {
       expect(names, `CLI command "${known}" is missing`).toContain(known);
     }
-    for (const delegated of ['spec', 'config', 'schema', 'store', 'doctor', 'context', 'workset']) {
+    for (const delegated of ['spec', 'config', 'schema', 'store', 'doctor', 'context']) {
       expect(names, `delegated CLI command "${delegated}" is missing`).toContain(delegated);
     }
   });

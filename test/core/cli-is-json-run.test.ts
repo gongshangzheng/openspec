@@ -9,9 +9,9 @@ import {
 } from '../../src/cli/index.js';
 
 /**
- * Reproduce the three ways `--json` reaches a command in the real CLI, so a
- * future refactor of the telemetry-notice guard can't silently reintroduce
- * first-run stdout pollution for `store --json` / `workset --json <sub>`.
+ * Reproduce the ways `--json` reaches a command in the real CLI, so a future
+ * refactor of the telemetry-notice guard can't silently reintroduce first-run
+ * stdout pollution for `store --json` / a leaf that declares the option.
  */
 function buildProgram(capture: (command: Command) => void): Command {
   const program = new Command();
@@ -35,11 +35,12 @@ function buildProgram(capture: (command: Command) => void): Command {
   store.allowUnknownOption(true);
   store.action(() => {});
 
-  // 3. Parent group declares --json (read via optsWithGlobals) with its own
-  //    subcommands (e.g. `openspec workset --json list`).
-  const workset = program.command('workset');
-  workset.addOption(new Option('--json', 'Output as JSON').hideHelp());
-  workset
+  // 3. Parent group declares the option for its own subcommand, so the leaf
+  //    reads it through optsWithGlobals. No registered group does this today
+  //    (the workset group that did is retired), but the branch stays pinned.
+  const group = program.command('group');
+  group.addOption(new Option('--json', 'Output as JSON').hideHelp());
+  group
     .command('list')
     .option('--json', 'Output as JSON')
     .action(() => {});
@@ -70,11 +71,11 @@ describe('isJsonRun', () => {
   });
 
   it('detects --json on a parent group placed before the subcommand', async () => {
-    expect(isJsonRun(await actionCommandFor(['workset', '--json', 'list']))).toBe(true);
+    expect(isJsonRun(await actionCommandFor(['group', '--json', 'list']))).toBe(true);
   });
 
   it('detects --json declared on the subcommand leaf', async () => {
-    expect(isJsonRun(await actionCommandFor(['workset', 'list', '--json']))).toBe(true);
+    expect(isJsonRun(await actionCommandFor(['group', 'list', '--json']))).toBe(true);
   });
 
   it('is false when no --json is present', async () => {
