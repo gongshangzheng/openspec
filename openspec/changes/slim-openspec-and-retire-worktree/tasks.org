@@ -69,7 +69,7 @@ Planner merged feat/opsx-w2-postaction and ran ./node_modules/.bin/tsc --noEmit 
 :RECORDED_AT: 2026-12-04T11:08:16.791Z
 :END:
 Planner merged feat/opsx-w1-syntax and ran ./node_modules/.bin/tsc --noEmit && node build.js && ./node_modules/.bin/vitest run test/core/artifact-graph/instruction-loader.test.ts test/core/org-schema-resolution.test.ts (2 files, 70 passed).
-** DOING 实现角色契约卡并更新 instructions 与 task next --start 逻辑
+** DONE 实现角色契约卡并更新 instructions 与 task next --start 逻辑
 :PROPERTIES:
 :ID: b051d2bf-474f-4642-ac60-e48385c66e01
 :DEPENDS_ON: 070b1ab4-ede8-4f9b-8c0d-df284fbb88c6
@@ -80,7 +80,15 @@ Planner merged feat/opsx-w1-syntax and ran ./node_modules/.bin/tsc --noEmit && n
 1. 四种合法角色均输出对应 5 至 10 行契约卡（ ~executor~ 禁止改 ~tasks.org~ 与执行 ~task done~ / ~abort~ / ~reopen~ / ~evidence~ ； ~verifier~ 仅只读核验），非法角色值报错并列出合法枚举。
 2. ~instructions apply~ 与 ~task next --start~ 输出末尾均包含角色契约卡，且不含 Org 语法撰写卡； ~instructions <artifact>~ 文本输出在 Org schema 下包含 ~<syntax_hint>~ 。
 3. ~pnpm exec vitest run test/commands/artifact-workflow.test.ts test/commands/apply-instructions-tasks.test.ts test/commands/org-task-editing.test.ts~ 通过。
-** TODO 在 CLI 入口与补全注册表接入 --role 选项
+*** Evidence
+**** [PASS] 2026-12-04T11:19:20.272Z Planner verified role-contract + instructions/task next: tsc + build + 3 files / 149 passed
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 29e37e679936562b7f4d9cff178d45db916b6bd77a83696abef9aedc7b0c0f9b
+:RECORDED_AT: 2026-12-04T11:19:20.272Z
+:END:
+Planner merged feat/opsx-w2-role-instr and ran ./node_modules/.bin/tsc --noEmit && node build.js && ./node_modules/.bin/vitest run test/commands/artifact-workflow.test.ts test/commands/apply-instructions-tasks.test.ts test/commands/org-task-editing.test.ts (149 passed).
+** DOING 在 CLI 入口与补全注册表接入 --role 选项
 :PROPERTIES:
 :ID: 3c813b20-92e0-4baf-9ccc-20ece3840b4d
 :DEPENDS_ON: 5b8e3f28-46f9-40ba-8dbd-a4cfbab15e06, b051d2bf-474f-4642-ac60-e48385c66e01
@@ -114,7 +122,7 @@ Planner merged feat/opsx-w1-syntax and ran ./node_modules/.bin/tsc --noEmit && n
 :RECORDED_AT: 2026-12-04T11:13:55.328Z
 :END:
 Planner merged feat/opsx-w1-templates and ran ./node_modules/.bin/tsc --noEmit && ./node_modules/.bin/vitest run test/core/templates/project-root-guard.test.ts test/core/templates/verify-change.test.ts test/core/templates/update-change.test.ts (53 passed).
-** TODO 精简 apply-change.ts：移除 runPiOrgTaskDispatchFlow 并接入 --role 契约引导
+** DOING 精简 apply-change.ts：移除 runPiOrgTaskDispatchFlow 并接入 --role 契约引导
 :PROPERTIES:
 :ID: f3ab9f4b-026e-4ce0-8e33-110b17923190
 :DEPENDS_ON: b051d2bf-474f-4642-ac60-e48385c66e01
