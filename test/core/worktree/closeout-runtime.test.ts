@@ -250,6 +250,17 @@ describe('worktree closeout and runtime engine', () => {
     expect(path.basename(cleanupDirectory)).toMatch(/^openspec-paired-cleanup-/u);
 
     const adapter = { path: path.join(wtDir, 'adapter'), digest: '0'.repeat(64) };
+    if (!decideWorktreePlatformCapability('remote-guarded-execution').supported) {
+      await expect(
+        previewRemoteCleanup(runLocalCommand, wtDir, adapter, { timeoutMs: 1_000 }),
+      ).rejects.toThrow(/remote execution is unsupported/u);
+      await expect(runRuntimeAction(
+        { run: runLocalCommand, confirm: async () => 'approved', assertCurrent: () => {} },
+        wtDir,
+        { action: 'remote-remove', budget: { cpu: 1, rssBytes: 1 << 20, diskBytes: 1 << 20, timeoutMs: 1_000 } },
+      )).rejects.toThrow(/remote-remove requires an explicit --remote/u);
+      return;
+    }
     await expect(
       previewRemoteCleanup(runLocalCommand, wtDir, adapter, { timeoutMs: 1_000 }),
     ).rejects.toThrow(/explicit remoteName required for remote cleanup/u);

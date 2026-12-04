@@ -203,14 +203,15 @@ describe('worktree remote pairing, drift, budget, and packaged adapter', () => {
     const base = realpathSync(mkdtempSync(path.join(tmpdir(), 'openspec-wt-multi-')));
     tempDirs.push(base);
     const mainDir = path.join(base, 'main');
-    const wtDir = path.join(base, 'wt-feat');
+    const wtPath = path.join(base, 'wt-feat');
     execFileSync('git', ['init', '-b', 'main', mainDir]);
     git(mainDir, 'config', 'user.name', 'Test User');
     git(mainDir, 'config', 'user.email', 'test@example.com');
     writeFileSync(path.join(mainDir, 'README.md'), '# Repo\n');
     git(mainDir, 'add', 'README.md');
     git(mainDir, 'commit', '-m', 'init');
-    git(mainDir, 'worktree', 'add', '-b', 'feat/multi', wtDir);
+    git(mainDir, 'worktree', 'add', '-b', 'feat/multi', wtPath);
+    const wtDir = realpathSync.native(wtPath);
     const head = git(wtDir, 'rev-parse', 'HEAD');
     const remote = (host: string, worktree: string, mainCheckout: string, gitRemote: string) => ({
       host,
