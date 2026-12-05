@@ -1,0 +1,97 @@
+* Purpose
+
+让每个根作用域命令都能从调用方指定的目录发现 OpenSpec 根，而不必依赖进程工作目录。编排代理因此可以用一条原生命令指向同级 worktree 或共享规划仓库，不必再包一层 shell。
+
+* ADDED Requirements
+
+** Requirement: 逐命令声明目标目录选项
+
+解析 OpenSpec 根的命令 SHALL 各自提供 ~-C <dir>~ 选项，并提供长别名 ~--cwd <dir>~。选项只作用于声明它的命令；不解析根的命令（~completion~、~version~、~feedback~、~init~）不提供它。
+
+省略该选项时，起点 SHALL 是进程工作目录，命令行为与此前完全一致。
+
+*** Scenario: 在同级 worktree 上执行任务命令
+- *GIVEN* 当前工作目录是 worktree A，目标 change 位于 worktree B
+- *WHEN* 用户运行 ~openspec task list --change <id> -C <worktree-b>~
+- *THEN* CLI 使用 worktree B 的 OpenSpec 根读取任务
+- *AND* 不读取、也不写入 worktree A 的任何 OpenSpec 文件
+
+*** Scenario: 同时接受长别名
+- *WHEN* 用户运行 ~openspec list --changes --cwd <dir>~
+- *THEN* CLI 与使用 ~-C <dir>~ 时解析出同一个根
+
+*** Scenario: 省略选项时保持当前目录语义
+- *GIVEN* 用户在某个 OpenSpec 根的子目录中
+- *WHEN* 用户运行 ~openspec status --change <id>~ 而不传起点选项
+- *THEN* CLI 仍从进程工作目录向上解析根，行为与此前一致
+
+*** Scenario: 不解析根的命令不暴露该选项
+- *WHEN* 用户查看 ~openspec completion --help~ 或 ~openspec version --help~
+- *THEN* 帮助文本不列出 ~-C~ 或 ~--cwd~
+
+** Requirement: 起点目录在解析前校验
+
+CLI SHALL 在根发现之前把 ~-C~ 的值解析为绝对路径并确认它是已存在的目录。值不存在或不是目录时，命令 MUST 以非零状态失败，并在消息中给出可粘贴的修复提示，而不是把它当作无根目录继续解析。
+
+*** Scenario: 起点目录不存在
+- *WHEN* 用户运行 ~openspec list -C <不存在的路径>~
+- *THEN* CLI 报错说明该路径不是可用目录
+- *AND* 错误信息给出一个可粘贴的修复命令
+- *AND* 不读取任何 OpenSpec 文件
+
+*** Scenario: 起点是文件而非目录
+- *GIVEN* 用户传入的路径指向一个普通文件
+- *WHEN* 用户运行 ~openspec status --change <id> -C <文件路径>~
+- *THEN* CLI 以非零状态失败并说明期望目录，stdout 不含半成品输出
+
+*** Scenario: Windows 与 POSIX 路径都按平台规则解析
+- *GIVEN* 调用发生在 Windows、macOS 或 Linux
+- *WHEN* 用户以该平台的路径写法传入 ~-C~（含盘符、反斜杠或正斜杠形式）
+- *THEN* CLI 用 Node 的 ~path~ 模块解析出绝对路径并据此发现根
+- *AND* 不因分隔符或大小写差异误判目录是否存在于规划根
+
+** Requirement: 从起点向上查找最近的合格根，找不到时明确失败
+
+给出 ~-C~ 时，CLI SHALL 从该目录开始按最近祖先规则查找合格 OpenSpec 根，与省略选项时的查找规则相同。若直到文件系统根都没有合格根，命令 MUST 以无根错误失败，消息点名起点目录，并给出 ~openspec init~ 或 ~--store <id>~ 的修复方向。
+
+给出 ~-C~ 时，CLI MUST NOT 把起点目录当作隐式根。隐式根回退只在省略选项时保留。
+
+*** Scenario: 从子目录找到上级根
+- *GIVEN* 指定目录是某个 OpenSpec 根的子目录
+- *WHEN* 用户运行 ~openspec task next --change <id> -C <子目录>~
+- *THEN* CLI 使用该上级根，等价于在该子目录中直接运行同一命令
+
+*** Scenario: 找不到根时报错而非落到隐式根
+- *GIVEN* 指定目录及其所有祖先都不含 OpenSpec 根
+- *WHEN* 用户运行 ~openspec list -C <该目录>~
+- *THEN* CLI 以无根错误失败，消息点名该目录
+- *AND* 消息给出 ~openspec init~ 或 ~--store <id>~ 的修复方向
+- *AND* 不把该目录当作隐式根，也不报告 change 不存在之类的次要错误
+
+*** Scenario: JSON 失败仍是单份可解析文档
+- *GIVEN* ~-C~ 指向无根目录
+- *WHEN* 用户运行 ~openspec list --json -C <该目录>~
+- *THEN* stdout 只输出一份 JSON 文档，包含该命令的空形态与指向无根问题的 ~status~ 诊断
+- *AND* 退出码非零
+
+** Requirement: store 解析在已发现的根上原样运行
+
+~-C~ SHALL 只改变根发现的起点目录，不改变根被发现之后的 store 解析。~--store <id>~ 显式选择、根内声明的 ~store:~ 指针、全局 ~defaultStore~ 与待选注册 store 的诊断，继续按既有优先级在已发现的根上执行。
+
+*** Scenario: 组件仓库中用 store 指向共享规划根
+- *GIVEN* 指定目录是一个没有 OpenSpec 根的组件仓库，且用户显式传入 ~--store <id>~
+- *WHEN* 用户运行 ~openspec task list --change <id> -C <组件目录> --store <id>~
+- *THEN* CLI 读取该 store 的根，读写只发生在 store 内
+- *AND* 组件仓库目录保持未修改
+
+*** Scenario: 最近根优先于全局默认
+- *GIVEN* 指定目录位于一个本地 OpenSpec 根内，且全局配置声明了不同的 ~defaultStore~
+- *WHEN* 用户运行 ~openspec list --json -C <该目录>~ 且不传 ~--store~
+- *THEN* 结果来自该最近根，而不是全局默认 store
+- *AND* ~root~ 输出中的 ~source~ 标明来源为最近根
+
+*** Scenario: 起点目录之外的声明式指针不被读取
+- *GIVEN* 某个与起点目录无关的仓库在 ~openspec/config.yaml~ 中声明了 ~store: <id>~
+- *WHEN* 用户运行 ~openspec list -C <起点目录>~ 且不传 ~--store~
+- *THEN* CLI 不从该无关仓库取用指针
+- *AND* 需要该 store 时提示显式传入 ~--store <id>~

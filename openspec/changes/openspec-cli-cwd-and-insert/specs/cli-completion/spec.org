@@ -1,0 +1,22 @@
+* ADDED Requirements
+
+** Requirement: 根作用域命令的目标目录选项进入补全
+
+补全注册表 SHALL 为每个声明 ~-C~/~--cwd~ 的命令登记该标志，并 SHALL 为 ~task create~ 登记 ~--after~ 与 ~--before~。补全数据 MUST 来自注册表本身，不在生成器中另写命令或标志清单。
+
+*** Scenario: 补全列出任务命令的起点目录选项
+- *WHEN* 用户对 ~openspec task list --~ 触发补全
+- *THEN* 候选标志包含 ~-C~ 与 ~--cwd~
+
+*** Scenario: 补全列出创建锚点标志
+- *WHEN* 用户对 ~openspec task create --~ 触发补全
+- *THEN* 候选标志包含 ~--after~ 与 ~--before~
+
+*** Scenario: 不解析根的命令不出现该标志
+- *WHEN* 用户对 ~openspec completion --~ 触发补全
+- *THEN* 候选标志不包含 ~-C~ 或 ~--cwd~
+
+*** Scenario: 生成脚本与注册表一致
+- *WHEN* 用户运行 ~openspec completion generate zsh~
+- *THEN* 生成的脚本包含注册表登记的起点目录与锚点标志
+- *AND* 四个受支持 shell 生成器给出同一组命令与标志

@@ -1,0 +1,22 @@
+* ADDED Requirements
+
+** Requirement: Schemas command SHALL honor the target directory option
+
+=openspec schemas= SHALL accept ~-C <dir>~ (long alias ~--cwd~) and resolve its authoritative OpenSpec root from that directory using the same precedence and diagnostics as other root-scoped commands. The option SHALL affect only the start directory of root discovery; store resolution SHALL run unchanged on the discovered root.
+
+*** Scenario: Target directory supplies project-local schemas
+- *GIVEN* the given directory is inside an OpenSpec root containing a project-local schema
+- *WHEN* the user runs ~openspec schemas --json -C <dir>~
+- *THEN* the result SHALL include that root's project-local schema
+- *AND* the ~root~ output SHALL name that root
+
+*** Scenario: Target directory without a root fails instead of listing implicitly
+- *GIVEN* neither the given directory nor its ancestors contain an OpenSpec root
+- *WHEN* the user runs ~openspec schemas --json -C <dir>~
+- *THEN* the command SHALL fail with the standard no-root diagnostic naming the start directory
+- *AND* it SHALL NOT list user or package schemas from that directory as an implicit root
+
+*** Scenario: Explicit store still wins
+- *GIVEN* the given directory is inside a project root and a registered store is selected explicitly
+- *WHEN* the user runs ~openspec schemas --json -C <dir> --store <id>~
+- *THEN* the explicitly selected store SHALL supply the project-local schemas

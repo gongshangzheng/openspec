@@ -1,0 +1,73 @@
+#+TITLE: Tasks
+#+STARTUP: num
+#+OPENSPEC_TASK_MODEL: leaf-v1
+#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED
+
+* TODO -C 贯通根解析与 task 命令
+:PROPERTIES:
+:ID: b8784d62-a2d9-48bc-ad7e-8184fbf812e8
+:FILES: src/core/root-selection.ts,src/cli/commands/root-option.ts,src/cli/index.ts,src/cli/commands/task.ts,src/commands/task.ts,test/core/root-selection.test.ts,test/cli-e2e/**
+:END:
+为 ~-C <dir>~（长别名 ~--cwd~）建立共享注册 helper，并把起点目录从 CLI 选项透传到 ~resolveRootForCommand~ 与 ~resolveOpenSpecRoot~。给出该选项时禁用隐式根回退，从起点目录向上找不到合格根时以点名起点目录的无根诊断失败。完成后 ~openspec task list/next/create~ 等任务命令可以直接指向另一个 worktree 的根。
+** Acceptance Criteria
+先写失败测试：在临时目录建两个 OpenSpec 根 A 与 B，从 A 用 ~-C B~ 运行真实 CLI 进程，断言读取的是 B 的变更且 A 字节不变；当前实现下测试必须失败。
+~openspec task list --change <id> -C <worktree-b>~ 读取 B 的 ~tasks.org~，A 保持未修改。
+~-C~ 与 ~--cwd~ 解析出同一根；不传选项时行为与改动前一致。
+~-C~ 指向不存在路径或普通文件时以非零状态失败并给出可粘贴的修复提示，stdout 不出现半成品。
+~openspec task list --change <id> -C <dir> --json~ 的 ~root.path~ 指向 B 的根，~source~ 标明最近根。
+期望路径全部用 ~path.join~ 构造，Windows、macOS、Linux 下测试通过。
+* TODO -C 覆盖其余根作用域命令与补全注册表
+:PROPERTIES:
+:ID: 12513eca-d439-4ae1-a7e4-b4b731d673ca
+:DEPENDS_ON: b8784d62-a2d9-48bc-ad7e-8184fbf812e8
+:FILES: src/cli/index.ts,src/cli/commands/root-option.ts,src/core/completions/shared-flags.ts,src/core/completions/command-registry.ts,test/core/completions/command-registry.test.ts,test/cli-e2e/**
+:END:
+把 ~-C~ 逐个挂到 ~list~、~show~、~status~、~instructions~、~validate~、~sync~、~archive~、~schemas~、~new change~、~view~、~context~、~doctor~，并在 ~src/core/completions/shared-flags.ts~ 与 ~src/core/completions/command-registry.ts~ 登记，使帮助文本、补全脚本与实现三处一致。不解析根的命令（~completion~、~version~、~feedback~、~init~）不登记该选项。
+** Acceptance Criteria
+先写失败测试：对 ~openspec completion generate zsh~ 的产物断言每个根作用域命令都带 ~-C~/~--cwd~，且 ~completion~ 与 ~version~ 不带；当前实现下测试必须失败。
+逐命令用真实 CLI 进程运行，~-C~ 指向另一个根时解析结果与在该目录直接运行一致。
+~openspec list --changes --cwd <dir>~ 与 ~-C <dir>~ 结果一致。
+注册表测试枚举全部根作用域命令，新增命令漏登记时测试失败。
+生成脚本在 zsh、bash、fish、powershell 四个 shell 下一致。
+* TODO task create 支持 --after/--before 锚点插入
+:PROPERTIES:
+:ID: 00d45792-0b74-4661-bf87-eae7545b5f69
+:DEPENDS_ON: 12513eca-d439-4ae1-a7e4-b4b731d673ca
+:FILES: src/cli/commands/task.ts,src/commands/task.ts,src/core/org-task-editor.ts,src/core/org-task-identity.ts,test/commands/org-task-editing.test.ts
+:END:
+为 ~openspec task create~ 增加 ~--after <selector>~ 与 ~--before <selector>~，只接受任务选择器（位置或 ~id:<org-id>~），与 ~--id~ 互斥，并复用 ~resolveMovePlacement~ 决定父任务、层级与插入行。插入后同层位置按文档顺序顺延，~:ID:~ 与 ~DEPENDS_ON~ 不变；位置锚点仍要求预览与匹配哈希。
+** Acceptance Criteria
+先写失败测试：临时 Org change 里建 1、2、3，用 ~--after id:<org-id>~ 插入新任务，断言文件顺序为 1、2、新、3 且既有任务 :ID: 不变；当前实现下测试必须失败。
+用 ~--before 2~ 先预览再按哈希写入，断言新任务成为新的 2，原 2、3 顺延。
+同时给 ~--id~ 与 ~--after~，或同时给 ~--after~ 与 ~--before~ 时，以 ~conflicting_position~ 拒绝且文件字节不变。
+位置锚点缺少预览哈希时拒绝写入，错误提示指向 ~id:<org-id>~。
+插入导致 ~DEPENDS_ON~ 顺序冲突时拒绝并点名两条任务。
+子任务锚点：~--before 2.2~ 写入为任务 2 的直属子任务，位于 2.1 与 2.2 之间。
+全部断言走真实 CLI 进程与临时目录，不使用 ~vi.mock~。
+* TODO DONE 父任务下创建自动重开并强制告知
+:PROPERTIES:
+:ID: ba9fdf6d-bec5-480b-9dc9-ec124e540cec
+:DEPENDS_ON: 00d45792-0b74-4661-bf87-eae7545b5f69
+:FILES: src/core/org-task-identity.ts,src/core/org-task-editor.ts,src/commands/task.ts,src/cli/commands/task.ts,test/commands/org-task-editing.test.ts
+:END:
+让 ~task create~ 允许在 DONE 父任务下创建，在同一事务内把父任务标题行改回 DOING，并在预览摘要、文本结果与 ~--json~ 载荷中说明重开了哪个父任务。父任务验收标准与历史证据逐字保留，不追加 reopen 证据条目。CANCELLED 父任务仍拒绝并给出先重开父任务或改挂下一个未关闭父任务两条出路。
+** Acceptance Criteria
+先写失败测试：DONE 父任务下的子任务全部完成时创建新任务，断言原实现以 ~parent_closed~ 拒绝；实现后断言父任务标题为 DOING、新任务写入其下。当前实现下测试必须失败。
+文本输出包含被重开父任务的位置与 ~:ID:~ 说明；JSON 载荷包含其 ~orgId~、位置与 DONE 到 DOING 的变化。
+预览摘要列出同一信息，用预览哈希写入后的结果与预览一致。
+父任务既有 ~Acceptance Criteria~ 与 ~Evidence~ 逐字不变，且未新增 reopen 证据条目。
+CANCELLED 父任务仍以非零状态拒绝，消息给出 ~openspec task reopen~ 或改挂下一个未关闭父任务两条出路。
+~task move~ 移入已关闭父任务仍被拒绝，行为不变。
+* TODO 文档与整体验证
+:PROPERTIES:
+:ID: 78b9a0f0-b041-43c1-8ffd-a5b00e86103b
+:DEPENDS_ON: ba9fdf6d-bec5-480b-9dc9-ec124e540cec
+:FILES: docs/cli.md,docs-lab/reference/cli.md
+:END:
+在 ~docs-lab/reference/cli.md~ 增加 ~## 选择 OpenSpec 根目录~ 与 ~## openspec task create~ 两节，在 ~docs/cli.md~ 补 ~-C~ 说明与一条锚点插入示例。随后运行全量测试与严格校验，确认三处行为与规格一致。
+** Acceptance Criteria
+文档说明 ~-C~/~--cwd~ 的默认值、最近祖先查找、无根错误、store 解析不变，以及不传选项时行为不变。
+文档说明 ~--after~/~--before~ 只接受任务选择器、位置与 ~id:<org-id>~ 的区别、位置锚点需要预览与哈希，以及 DONE 父任务的自动重开告知。
+~npx vitest run~ 全量通过。
+~openspec validate openspec-cli-cwd-and-insert --strict~ 通过。
+在 Windows 路径语义下复跑根解析与锚点插入相关测试，或记录 CI 上的对应验证结果。

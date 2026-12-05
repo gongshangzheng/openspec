@@ -1,0 +1,79 @@
+* ADDED Requirements
+
+** Requirement: 按锚点插入叶任务
+
+~openspec task create~ SHALL 接受 ~--after <selector>~ 与 ~--before <selector>~，把新叶任务插入锚点的紧邻位置。锚点只接受任务选择器：位置形式（如 ~7.3~）或 ~id:<org-id>~ 形式。命令不提供单独的原始插入位置参数。
+
+~--after~ 与 ~--before~ 互斥，二者也都与 ~--id <position>~ 互斥。给定锚点时，新任务成为锚点的同级邻居，父任务与层级由锚点决定；同层后续任务的位置编号按文档顺序顺延，任务身份 ~:ID:~ 与 ~DEPENDS_ON~ 保持不变。插入仍走一次写入，~--preview~ 返回拟更改内容、摘要与 ~previewHash~，~--preview-hash~ 在写入前复核快照。
+
+位置形式的锚点与按位置写入遵循同一规则：没有匹配的预览哈希时拒绝写入。依赖顺序校验不变，插入导致依赖出现于文档靠后位置时拒绝并点名冲突任务。
+
+*** Scenario: 用稳定 ID 锚点插到已有任务之后
+- *GIVEN* 同层已有任务 =1=、=2=、=3=，用户持有任务 =2= 的 ~:ID:~
+- *WHEN* 用户运行 ~openspec task create --after id:<org-id> --title "..." --criteria "..." --change <id>~
+- *THEN* 新任务写入在任务 =2= 的子树之后、任务 =3= 之前
+- *AND* 任务 =3= 的显示位置变为 =4=，其 ~:ID:~ 与依赖关系不变
+
+*** Scenario: 用位置锚点插到已有任务之前
+- *GIVEN* 同层已有任务 =1= 与 =2=
+- *WHEN* 用户先运行 ~openspec task create --before 2 --title "..." --criteria "..." --preview~ 取得预览哈希，再用同一哈希写入
+- *THEN* 新任务成为新的 =2=，原任务 =2= 顺延为 =3=
+
+*** Scenario: 位置锚点在缺少预览哈希时拒绝写入
+- *GIVEN* 用户只给出位置形式的锚点
+- *WHEN* 用户不带 ~--preview~ 且不带 ~--preview-hash~ 直接运行创建
+- *THEN* CLI 以非零状态拒绝写入并说明按位置写入需要预览与匹配的哈希
+- *AND* 提示改用 ~id:<org-id>~ 作为稳定选择器
+
+*** Scenario: 拒绝冲突的定位参数
+- *WHEN* 用户同时给出 ~--id~ 与 ~--after~，或同时给出 ~--after~ 与 ~--before~
+- *THEN* CLI 以 ~conflicting_position~ 拒绝，且不修改 ~tasks.org~
+
+*** Scenario: 插入破坏依赖顺序时拒绝
+- *GIVEN* 任务 =3= 通过 ~DEPENDS_ON~ 指向任务 =2=
+- *WHEN* 用户把新任务插到任务 =3= 之后
+- *THEN* CLI 拒绝写入并点名任务 =3= 与新任务之间的顺序冲突
+- *AND* 原文件保持不变
+
+*** Scenario: 子任务锚点决定父任务
+- *GIVEN* 任务 =2= 下已有子任务 =2.1= 与 =2.2=
+- *WHEN* 用户运行 ~openspec task create --before 2.2 --title "..." --criteria "..." --change <id>~
+- *THEN* 新任务写入为任务 =2= 的直属子任务，位于 =2.1= 与 =2.2= 之间
+
+** Requirement: DONE 父任务下创建并自动重开父任务
+
+~openspec task create~ SHALL 允许在 DONE 父任务下创建子任务，并在同一事务中把该父任务改回 DOING。命令 MUST 在预览摘要、文本结果与 ~--json~ 载荷中明确说明重开了哪个父任务（位置与 ~:ID:~）。
+
+重开只改写父任务标题行的状态。父任务既有的验收标准、历史证据与其它内容 MUST 原样保留，命令不得追加 ~reopen~ 证据条目，也不得改写其它任务的状态。
+
+CANCELLED 父任务 MUST 仍然拒绝创建，并在消息中给出两条受支持的出路：先 ~openspec task reopen~ 该父任务，或把新任务挂到下一个未关闭的父任务下。
+
+*** Scenario: 在 DONE 父任务下创建并被告知重开
+- *GIVEN* 位置 =2= 的父任务为 DONE，其子任务全部 DONE
+- *WHEN* 用户运行 ~openspec task create --before id:<org-id> --title "..." --criteria "..." --change <id>~
+- *THEN* 新任务写入为该父任务的子任务
+- *AND* 父任务标题行从 DONE 改为 DOING
+- *AND* 文本输出说明已把父任务 ~2~（~:ID:~）从 DONE 改回 DOING
+
+*** Scenario: JSON 与预览都暴露重开的父任务
+- *GIVEN* 同一 DONE 父任务
+- *WHEN* 用户先运行 ~--preview~，再以返回的哈希运行 ~--json~
+- *THEN* 预览摘要列出被重开的父任务及其位置
+- *AND* JSON 载荷包含重开父任务的 ~orgId~、位置与从 DONE 到 DOING 的状态变化
+
+*** Scenario: 父任务证据与验收标准保持原样
+- *GIVEN* DONE 父任务带有验收标准与历史证据
+- *WHEN* 用户在其下创建子任务
+- *THEN* 父任务的验收标准与证据内容逐字不变
+- *AND* 只新增子任务，且只改父任务标题行状态
+
+*** Scenario: CANCELLED 父任务仍被拒绝
+- *GIVEN* 父任务为 CANCELLED
+- *WHEN* 用户尝试在其下创建任务
+- *THEN* CLI 以非零状态拒绝，不修改 ~tasks.org~
+- *AND* 消息列出先重开父任务或改挂到下一个未关闭父任务这两条出路
+
+*** Scenario: 代码目录外的命令行调用同样生效
+- *GIVEN* 调用发生在 Windows、macOS 或 Linux 的任意子目录，并用 ~-C~ 指定 Org 规划根
+- *WHEN* 用户在该根下对 DONE 父任务创建子任务
+- *THEN* 重开与插入只写入该根的 ~tasks.org~，路径按平台规则拼接
