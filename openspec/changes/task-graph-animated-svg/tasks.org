@@ -3,7 +3,7 @@
 #+OPENSPEC_TASK_MODEL: leaf-v1
 #+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED
 
-* DOING Wave 1：渲染底座
+* DONE Wave 1：渲染底座
 :PROPERTIES:
 :ID: 587bbf81-b3d1-4d69-92e8-97b4a6a3c8c7
 :END:
@@ -63,7 +63,7 @@ Planner independently built with node build.js and ran ./node_modules/.bin/vites
 :RECORDED_AT: 2026-12-05T10:02:07.748Z
 :END:
 Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and ./node_modules/.bin/vitest run test/core/templates/task-graph-html-template.test.ts --maxWorkers=2 --reporter=dot: all exit 0, 10 tests passed; staged diff check passed. Integrated only owned source/test files; worker-local planning status excluded.
-** DOING 服务端 Org 子集结构化渲染器
+** DONE 服务端 Org 子集结构化渲染器
 :PROPERTIES:
 :ID: e2b9c893-a6ba-4dcc-a386-a5b5a4593dc1
 :FILES: src/core/org-task-text-render.ts,test/core/org-task-text-render.test.ts
@@ -75,6 +75,14 @@ Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and .
 - 输出是结构化块与行内节点，断言结果里不出现 HTML 字符串、不出现未转义标签。
 - 同一输入两次调用得到相同结构；不含时钟、随机数与绝对路径。
 - ~pnpm exec tsc --noEmit~ 通过，且 ~src/core/index.ts~ 不导出该模块。
+*** Evidence
+**** [PASS] 2026-12-05T10:02:08.960Z Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, an...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: c18ffb7011d74ab426fefb66625a69fc3c4a2614b555172bb64468415efc890f
+:RECORDED_AT: 2026-12-05T10:02:08.960Z
+:END:
+Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and ./node_modules/.bin/vitest run test/core/org-task-text-render.test.ts --maxWorkers=2 --reporter=dot: all exit 0, 7 tests passed; staged diff check passed. Integrated only owned source/test files; worker-local planning status excluded.
 * TODO Wave 2：两个渲染器
 :PROPERTIES:
 :ID: 8cd5dbaf-b907-41a1-90d4-a06cd48e1cc7
