@@ -3,6 +3,7 @@ import { COMMON_FLAGS } from '../../core/completions/shared-flags.js';
 import type {
   TaskAction,
   TaskAbortOptions,
+  TaskBatchOptions,
   TaskCancelOptions,
   TaskCreateOptions,
   TaskDoneOptions,
@@ -42,6 +43,14 @@ function addMutationPreviewFlags(command: Command): Command {
   return command
     .option('--preview', 'Preview changes and previewHash without writing')
     .option('--preview-hash <hash>', 'Expected previewHash from --preview');
+}
+
+// Weak, optional leaf hints. They are named --task-role/--effort so they never
+// collide with the `next --role` execution-contract flag.
+function addTaskHintFlags(command: Command): Command {
+  return command
+    .option('--task-role <hint>', 'Optional leaf :ROLE: hint (single line, no commas; empty clears)')
+    .option('--effort <hint>', 'Optional leaf :EFFORT: hint (single line, no commas; empty clears)');
 }
 
 export function registerTaskCommand(
@@ -87,6 +96,7 @@ export function registerTaskCommand(
       command
         .option('--start', 'Select and start the next leaf task atomically')
         .option('--runnable', 'List all startable, resumable, and blocked leaf tasks without writing')
+        .option('--waves', 'Group the --runnable snapshot into mutex waves (requires --runnable)')
         .option(
           '--role <role>',
           'Execution role for the --start contract card: solo, planner, executor, or verifier (default: solo)'
@@ -142,6 +152,7 @@ export function registerTaskCommand(
       hiddenStorePathOption
     )
   );
+  addTaskHintFlags(createCmd);
   createCmd.action(async () => {
     await runTaskAction<TaskCreateOptions>(createCmd, async (options) => {
       const { taskCreateCommand } = await import('../../commands/task.js');
@@ -165,6 +176,7 @@ export function registerTaskCommand(
       hiddenStorePathOption
     )
   );
+  addTaskHintFlags(editCmd);
   editCmd.action(async (taskId: string) => {
     await runTaskAction<TaskEditOptions>(editCmd, async (options) => {
       const { taskEditCommand } = await import('../../commands/task.js');
@@ -281,7 +293,8 @@ export function registerTaskCommand(
       .command('evidence <task-id>')
       .description('Append verification evidence to a native Org task without changing its state')
       .requiredOption('--result <result>', 'Evidence result: pass, fail, partial, or blocked')
-      .requiredOption('--body <text>', 'Verification evidence body')
+      .option('--body <text>', 'Inline verification evidence body (exactly one of --body and --report-file)')
+      .option('--report-file <path>', 'Path to a report whose composed body becomes the evidence body (exactly one of --body and --report-file)')
       .option('--summary <text>', 'Optional single-line evidence summary')
       .option('--recorded-at <iso>', 'Optional ISO-8601 timestamp'),
     hiddenStorePathOption
@@ -290,6 +303,28 @@ export function registerTaskCommand(
     await runTaskAction<TaskEvidenceOptions>(evidenceCmd, async (options) => {
       const { taskEvidenceCommand } = await import('../../commands/task.js');
       await taskEvidenceCommand(taskId, options);
+    });
+  });
+
+  const batchCmd = addMutationPreviewFlags(
+    addSharedOrgTaskFlags(
+      task
+        .command('batch')
+        .description('Apply one action to several leaf tasks as a single atomic, locked write')
+        .requiredOption('--action <action>', 'Batch gate to apply: start or done')
+        .option(
+          '--task <selector>',
+          'Stable leaf task selector id:<org-id> (repeatable)',
+          collectOption,
+          [] as string[]
+        ),
+      hiddenStorePathOption
+    )
+  );
+  batchCmd.action(async () => {
+    await runTaskAction<TaskBatchOptions>(batchCmd, async (options) => {
+      const { taskBatchCommand } = await import('../../commands/task.js');
+      await taskBatchCommand(options);
     });
   });
 
