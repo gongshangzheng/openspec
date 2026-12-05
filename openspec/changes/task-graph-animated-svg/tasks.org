@@ -127,12 +127,12 @@ Planner independently built with node build.js before the fixture-only revision;
 :RECORDED_AT: 2026-12-05T10:11:20.751Z
 :END:
 Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and ./node_modules/.bin/vitest run test/core/org-task-graph-html.test.ts test/core/templates/task-graph-html-template.test.ts --maxWorkers=2 --reporter=dot: all passed, 13/13 tests. Checked deterministic serialization, structured results, placeholders, safe literal rendering and evidence omitted unless explicitly requested. Staged diff check passed; only owned code and tests integrated.
-* TODO Wave 3：命令接线
+* DOING Wave 3：命令接线
 :PROPERTIES:
 :ID: c41dde6b-a550-4939-b47d-6a44b9023437
 :END:
 把两个渲染器接到 task graph 上，并对 src/commands/task.ts 做增量编辑。该文件同时被 adapt-orch-waves-and-prune-workset 修改，必须在它合并后 rebase 再做。
-** TODO 命令接线：svg 与 html 格式、--output、上限与摘要
+** DOING 命令接线：svg 与 html 格式、--output、上限与摘要
 :PROPERTIES:
 :ID: d04013a3-b68e-4cbc-af5c-b500e7d5df4c
 :DEPENDS_ON: 663cd716-7dfe-4c8e-a2bf-875d84051ad7, a1474af0-382b-4b4f-b90c-0f49c6a479f1
@@ -214,12 +214,12 @@ README 引用示例图，依赖示例资产先落地。
 :RECORDED_AT: 2026-12-05T10:02:10.144Z
 :END:
 Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and ./node_modules/.bin/vitest run test/core/org-task-graph-changes.test.ts test/core/org-task-graph.test.ts --maxWorkers=2 --reporter=dot: all exit 0, 29 tests passed; staged diff check passed. Integrated only owned source/test files; worker-local planning status excluded.
-* DOING 服务与增量：只读服务
+* DONE 服务与增量：只读服务
 :PROPERTIES:
 :ID: 27e88e79-f341-49b3-b4b7-29cc917315a9
 :END:
 在变更注册表之上落地只读 HTTP 服务：身份端点、页面与快照路由、Host 校验、目录监听与写入合并、每变更图状态与有界事件历史。服务只绑回环、只读、不写 task-graph.json。
-** DOING 只读服务、路由与身份端点
+** DONE 只读服务、路由与身份端点
 :PROPERTIES:
 :ID: 9d1e36c1-b6e7-4912-9a2b-9ff6b07fef33
 :DEPENDS_ON: c296fa4e-ffe0-42e1-bc15-fbfd7556583a, 2e403177-52ee-497a-8815-79edf17acf1d, a1474af0-382b-4b4f-b90c-0f49c6a479f1
@@ -233,6 +233,14 @@ Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and .
 - 断言：关闭服务后端口可立即再次绑定，watcher 与定时器不残留。
 - ~pnpm exec tsc --noEmit~ 通过。
 - 先写能复现问题的失败测试，再实现；测试使用真实规划根、真实 HTTP 回环或真实 CLI 子进程，不使用 ~vi.mock~。
+*** Evidence
+**** [PASS] 2026-12-05T10:23:18.437Z Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, an...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: c1a84b4d748d2352b4986199611bd60668e4146a01f61dc50d6c32b25950c946
+:RECORDED_AT: 2026-12-05T10:23:18.437Z
+:END:
+Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and ./node_modules/.bin/vitest run test/core/org-task-graph-serve.test.ts test/core/org-task-graph-changes.test.ts --maxWorkers=2 --reporter=dot: all exit 0, 7/7 tests. Verified actual loopback requests, identity privacy, method/Host validation, read-only temporary roots, and closing/rebinding port. Executor documented fail-first missing service module. No CLI registration or SSE delta claims.
 * TODO 服务与增量：入口与协议
 :PROPERTIES:
 :ID: f0219735-093b-4df3-aa85-b7205e211458
