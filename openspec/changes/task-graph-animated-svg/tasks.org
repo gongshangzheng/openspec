@@ -172,12 +172,12 @@ README 引用示例图，依赖示例资产先落地。
 - 图片路径相对仓库根可解析，且该文件已存在于 ~docs/assets/task-graph-demo/~ 。
 - 说明文字不承诺 GIF 或 MP4，也不引用任何外部资源。
 - 生成命令与 ~docs/cli.md~ 中的写法一致。
-* DOING 服务与增量：底座
+* DONE 服务与增量：底座
 :PROPERTIES:
 :ID: 64daabae-727d-4059-a675-0cb0a60969e6
 :END:
 先落地变更注册表：根下可读 change、进度计数、确定性排序与初始选中规则。只读服务壳在下一波落地；服务读取图数据一律走只读模式，不写 task-graph.json。
-** DOING 变更注册表与进度计数
+** DONE 变更注册表与进度计数
 :PROPERTIES:
 :ID: c296fa4e-ffe0-42e1-bc15-fbfd7556583a
 :FILES: src/core/org-task-graph-changes.ts,test/core/org-task-graph-changes.test.ts
@@ -190,6 +190,14 @@ README 引用示例图，依赖示例资产先落地。
 - 计数来自图数据已有的叶任务统计，不重新实现统计；同一输入两次调用顺序与计数相同。
 - ~pnpm exec tsc --noEmit~ 通过。
 - 先写能复现问题的失败测试，再实现；测试使用真实规划根、真实 HTTP 回环或真实 CLI 子进程，不使用 ~vi.mock~。
+*** Evidence
+**** [PASS] 2026-12-05T10:02:10.144Z Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, an...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 494c858d63a0c3e863bb3345ef3e6496b2c07a572e70d87013d9e88b4c207ec5
+:RECORDED_AT: 2026-12-05T10:02:10.144Z
+:END:
+Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and ./node_modules/.bin/vitest run test/core/org-task-graph-changes.test.ts test/core/org-task-graph.test.ts --maxWorkers=2 --reporter=dot: all exit 0, 29 tests passed; staged diff check passed. Integrated only owned source/test files; worker-local planning status excluded.
 * TODO 服务与增量：只读服务
 :PROPERTIES:
 :ID: 27e88e79-f341-49b3-b4b7-29cc917315a9
