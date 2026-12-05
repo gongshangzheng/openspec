@@ -3,6 +3,9 @@ import type { Command } from 'commander';
 
 import { COMMAND_REGISTRY } from '../../../src/core/completions/command-registry.js';
 import { COMMON_FLAGS } from '../../../src/core/completions/shared-flags.js';
+import { BashGenerator } from '../../../src/core/completions/generators/bash-generator.js';
+import { FishGenerator } from '../../../src/core/completions/generators/fish-generator.js';
+import { PowerShellGenerator } from '../../../src/core/completions/generators/powershell-generator.js';
 import { ZshGenerator } from '../../../src/core/completions/generators/zsh-generator.js';
 import { WORKFLOW_ROLES } from '../../../src/commands/workflow/role-contract.js';
 import { STORE_SELECTION_GUIDANCE } from '../../../src/core/templates/workflows/store-selection.js';
@@ -178,6 +181,7 @@ describe('command completion registry', () => {
       'status',
       'sync',
       'task abort',
+      'task batch',
       'task cancel',
       'task check-id',
       'task create',
@@ -347,6 +351,115 @@ describe('command completion registry', () => {
       'yes',
       'json',
     ]);
+  });
+
+  it('enumerates task batch and the new task options by name', () => {
+    const taskSubcommands = command('task')?.subcommands ?? [];
+    const flagNames = (subcommand: string): string[] =>
+      (taskSubcommands.find((entry) => entry.name === subcommand)?.flags ?? [])
+        .map((flag) => flag.name)
+        .sort();
+
+    expect(taskSubcommands.map((entry) => entry.name)).toContain('batch');
+    // A batch is one atomic, locked write over named leaf IDs.
+    expect(flagNames('batch')).toEqual([
+      'action',
+      'change',
+      'json',
+      'preview',
+      'preview-hash',
+      'store',
+      'task',
+    ]);
+    // `--waves` groups the `--runnable` snapshot; `next` keeps `--role`.
+    expect(flagNames('next')).toEqual([
+      'change',
+      'json',
+      'role',
+      'runnable',
+      'start',
+      'store',
+      'waves',
+    ]);
+    // Evidence bodies come from either inline text or a report on disk.
+    expect(flagNames('evidence')).toEqual([
+      'body',
+      'change',
+      'json',
+      'preview',
+      'preview-hash',
+      'recorded-at',
+      'report-file',
+      'result',
+      'store',
+      'summary',
+    ]);
+    // Leaf hints are named `--task-role`/`--effort` so they never collide with
+    // the `next --role` execution contract.
+    expect(flagNames('create')).toEqual([
+      'change',
+      'criteria',
+      'depends-on',
+      'description',
+      'driver',
+      'effort',
+      'files',
+      'id',
+      'json',
+      'preview',
+      'preview-hash',
+      'resources',
+      'store',
+      'task-role',
+      'title',
+    ]);
+    expect(flagNames('edit')).toEqual([
+      'change',
+      'criteria',
+      'custom',
+      'depends-on',
+      'description',
+      'driver',
+      'effort',
+      'files',
+      'json',
+      'preview',
+      'preview-hash',
+      'resources',
+      'store',
+      'task-role',
+      'title',
+    ]);
+  });
+
+  it('no longer offers the retired workset and feedback commands', () => {
+    for (const retired of ['workset', 'feedback']) {
+      expect(command(retired), `${retired} completion entry`).toBeUndefined();
+      expect(
+        COMMAND_REGISTRY.map((entry) => entry.name),
+        `${retired} in registry`
+      ).not.toContain(retired);
+      expect(
+        program.commands.some((child) => child.name() === retired),
+        `${retired} Commander command`
+      ).toBe(false);
+    }
+  });
+
+  it('derives every shell script from the registry without the retired commands', () => {
+    const scripts: Array<[string, string]> = [
+      ['bash', new BashGenerator().generate(COMMAND_REGISTRY)],
+      ['fish', new FishGenerator().generate(COMMAND_REGISTRY)],
+      ['powershell', new PowerShellGenerator().generate(COMMAND_REGISTRY)],
+      ['zsh', new ZshGenerator().generate(COMMAND_REGISTRY)],
+    ];
+
+    for (const [shell, script] of scripts) {
+      expect(script, `${shell} script lists batch`).toContain('batch');
+      expect(script, `${shell} script lists waves`).toContain('waves');
+      expect(script, `${shell} script mentions workset`).not.toContain('workset');
+      expect(script, `${shell} script mentions feedback`).not.toContain('feedback');
+    }
   });
 
   it('no longer offers the retired worktree command', () => {

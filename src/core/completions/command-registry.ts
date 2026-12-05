@@ -355,6 +355,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
           ...ORG_TASK_SCOPE_FLAGS,
           { name: 'start', description: 'Select and start the next leaf task atomically' },
           { name: 'runnable', description: 'List all startable, resumable, and blocked leaf tasks without writing' },
+          { name: 'waves', description: 'Group the --runnable snapshot into mutex waves (requires --runnable)' },
           WORKFLOW_ROLE_FLAG,
         ],
       },
@@ -453,6 +454,18 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
             description: 'Preferred dispatch driver',
             takesValue: true,
           },
+          // Weak, optional leaf hints. Named --task-role/--effort so they never
+          // collide with the `next --role` execution-contract flag.
+          {
+            name: 'task-role',
+            description: 'Optional leaf :ROLE: hint (single line, no commas; empty clears)',
+            takesValue: true,
+          },
+          {
+            name: 'effort',
+            description: 'Optional leaf :EFFORT: hint (single line, no commas; empty clears)',
+            takesValue: true,
+          },
           {
             name: 'preview',
             description: 'Preview changes and previewHash without writing',
@@ -510,6 +523,16 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
           {
             name: 'driver',
             description: 'Updated dispatch driver (empty clears)',
+            takesValue: true,
+          },
+          {
+            name: 'task-role',
+            description: 'Optional leaf :ROLE: hint (single line, no commas; empty clears)',
+            takesValue: true,
+          },
+          {
+            name: 'effort',
+            description: 'Optional leaf :EFFORT: hint (single line, no commas; empty clears)',
             takesValue: true,
           },
           {
@@ -677,8 +700,15 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
           },
           {
             name: 'body',
-            description: 'Verification evidence body',
+            description: 'Inline verification evidence body (exactly one of --body and --report-file)',
             takesValue: true,
+          },
+          {
+            name: 'report-file',
+            description:
+              'Path to a report whose composed body becomes the evidence body (exactly one of --body and --report-file)',
+            takesValue: true,
+            completionType: 'path',
           },
           {
             name: 'summary',
@@ -688,6 +718,30 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
           {
             name: 'recorded-at',
             description: 'Optional ISO-8601 timestamp',
+            takesValue: true,
+          },
+          ...ORG_TASK_PREVIEW_FLAGS,
+          COMMON_FLAGS.json,
+          COMMON_FLAGS.store,
+        ],
+      },
+      {
+        name: 'batch',
+        description: 'Apply one action to several leaf tasks as a single atomic, locked write',
+        flags: [
+          {
+            name: 'change',
+            description: 'Change name',
+            takesValue: true,
+          },
+          {
+            name: 'action',
+            description: 'Batch gate to apply: start or done',
+            takesValue: true,
+          },
+          {
+            name: 'task',
+            description: 'Stable leaf task selector id:<org-id> (repeatable)',
             takesValue: true,
           },
           ...ORG_TASK_PREVIEW_FLAGS,
@@ -936,84 +990,6 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
     flags: [
       COMMON_FLAGS.json,
       COMMON_FLAGS.store,
-    ],
-  },
-  {
-    name: 'workset',
-    description: 'Compose, keep, and open personal working views (purely local)',
-    flags: [],
-    subcommands: [
-      {
-        name: 'create',
-        description: 'Compose and save a named working view of folders you choose',
-        acceptsPositional: true,
-        positionals: [{ name: 'name', optional: true }],
-        flags: [
-          {
-            name: 'member',
-            description:
-              'Member folder as <path> or <name>=<path>; repeatable, first is the primary',
-            takesValue: true,
-            completionType: 'path',
-          },
-          {
-            name: 'tool',
-            description: 'Preferred tool to open this workset with',
-            takesValue: true,
-          },
-          COMMON_FLAGS.json,
-        ],
-      },
-      {
-        name: 'list',
-        description: 'Show saved worksets with their members',
-        flags: [COMMON_FLAGS.json],
-      },
-      {
-        name: 'ls',
-        description: 'Show saved worksets with their members',
-        flags: [COMMON_FLAGS.json],
-      },
-      {
-        name: 'open',
-        description:
-          'Open a saved workset in your tool (editor window or agent session)',
-        acceptsPositional: true,
-        positionals: [{ name: 'name' }],
-        flags: [
-          {
-            name: 'tool',
-            description: 'Open with this tool just this once',
-            takesValue: true,
-          },
-        ],
-      },
-      {
-        name: 'remove',
-        description: 'Delete a saved workset (member folders are never touched)',
-        acceptsPositional: true,
-        positionals: [{ name: 'name' }],
-        flags: [
-          {
-            name: 'yes',
-            description: 'Confirm removal non-interactively',
-          },
-          COMMON_FLAGS.json,
-        ],
-      },
-    ],
-  },
-  {
-    name: 'feedback',
-    description: 'Submit feedback about OpenSpec',
-    acceptsPositional: true,
-    positionals: [{ name: 'message' }],
-    flags: [
-      {
-        name: 'body',
-        description: 'Detailed description for the feedback',
-        takesValue: true,
-      },
     ],
   },
   {
