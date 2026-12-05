@@ -3,12 +3,12 @@
 #+OPENSPEC_TASK_MODEL: leaf-v1
 #+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED
 
-* TODO Wave 1：渲染底座
+* DOING Wave 1：渲染底座
 :PROPERTIES:
 :ID: 587bbf81-b3d1-4d69-92e8-97b4a6a3c8c7
 :END:
 先落地四个互不依赖的共享件：布局语义层、回放时间轴、HTML 固定模板、Org 子集结构化渲染器。前提：本变更排在 adapt-orch-waves-and-prune-workset 合并之后落地；那个分支改的是 src/commands/task.ts 的 next/batch/validate 分支，本变更只在同一文件的 graph 分支上做增量编辑。
-** TODO 抽出共享布局层并保持 Mermaid 输出不变
+** DOING 抽出共享布局层并保持 Mermaid 输出不变
 :PROPERTIES:
 :ID: 80b0efb4-0109-47ec-9153-d214ae6e1cc6
 :FILES: src/core/org-task-graph-layout.ts,src/core/org-task-graph-mermaid.ts,test/core/org-task-graph-layout.test.ts
@@ -19,7 +19,7 @@
 - 新增 ~test/core/org-task-graph-layout.test.ts~ 覆盖：全展开与 ~--depth~ 收起、深度边界的隐藏计数、指向隐藏后代的边被省略并计数、父任务依赖连到父框、同层按文档顺序。
 - 布局模块是纯函数加纯数据：不拼字符串、不读文件、不读时钟、不含坐标。
 - ~pnpm exec tsc --noEmit~ 通过，且 ~git diff --stat~ 不包含 ~test/core/org-task-graph.test.ts~ 。
-** TODO 回放与波次演示的共享时间轴
+** DONE 回放与波次演示的共享时间轴
 :PROPERTIES:
 :ID: a2e7f80c-8986-48a7-9c80-f52003a0707b
 :FILES: src/core/org-task-graph-svg-timeline.ts,test/core/org-task-graph-svg-timeline.test.ts
@@ -29,7 +29,15 @@
 - ~pnpm exec vitest run test/core/org-task-graph-svg-timeline.test.ts~ 通过。
 - 覆盖：部分时间戳时为 replay 且后继不早于前驱；全部无时间戳时为 wave-demo 且每波等长；自由文本时间戳计入不可解析且不参与排序；同一输入两次调用得到相同步骤。
 - 输出不含时钟、随机数与绝对路径；~pnpm exec tsc --noEmit~ 通过。
-** TODO 固定 HTML 模板模块
+*** Evidence
+**** [PASS] 2026-12-05T09:58:12.671Z Planner independently built with node build.js and ran ./node_modules/.bin/vi...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 4d82a4012248977cf546b073f5a27ffdf47980441d09ca373e164a96d9259a06
+:RECORDED_AT: 2026-12-05T09:58:12.671Z
+:END:
+Planner independently built with node build.js and ran ./node_modules/.bin/vitest run test/core/org-task-graph-svg-timeline.test.ts --maxWorkers=2 --reporter=dot (14/14 passed), then ./node_modules/.bin/tsc --noEmit and git diff --cached --check (pass). Cases exercise replay/predecessors, no-timestamp waves, invalid timestamp count and deterministic output. Only scoped implementation and tests included.
+** DOING 固定 HTML 模板模块
 :PROPERTIES:
 :ID: 2e403177-52ee-497a-8815-79edf17acf1d
 :FILES: src/core/templates/task-graph-html.ts,test/core/templates/task-graph-html-template.test.ts
@@ -39,7 +47,7 @@
 - ~pnpm exec vitest run test/core/templates/task-graph-html-template.test.ts~ 通过，含模板文本快照。
 - 断言：两个占位符各恰好出现一次；模板里不出现模板字符串插值标记；含 default-src 为 none 的 CSP meta；不含外部 URL、外部字体与第三方库引用。
 - 模板是纯常量，导入时不读文件、不读时钟；~pnpm exec tsc --noEmit~ 通过。
-** TODO 服务端 Org 子集结构化渲染器
+** DOING 服务端 Org 子集结构化渲染器
 :PROPERTIES:
 :ID: e2b9c893-a6ba-4dcc-a386-a5b5a4593dc1
 :FILES: src/core/org-task-text-render.ts,test/core/org-task-text-render.test.ts
@@ -140,12 +148,12 @@ README 引用示例图，依赖示例资产先落地。
 - 图片路径相对仓库根可解析，且该文件已存在于 ~docs/assets/task-graph-demo/~ 。
 - 说明文字不承诺 GIF 或 MP4，也不引用任何外部资源。
 - 生成命令与 ~docs/cli.md~ 中的写法一致。
-* TODO 服务与增量：底座
+* DOING 服务与增量：底座
 :PROPERTIES:
 :ID: 64daabae-727d-4059-a675-0cb0a60969e6
 :END:
 先落地变更注册表：根下可读 change、进度计数、确定性排序与初始选中规则。只读服务壳在下一波落地；服务读取图数据一律走只读模式，不写 task-graph.json。
-** TODO 变更注册表与进度计数
+** DOING 变更注册表与进度计数
 :PROPERTIES:
 :ID: c296fa4e-ffe0-42e1-bc15-fbfd7556583a
 :FILES: src/core/org-task-graph-changes.ts,test/core/org-task-graph-changes.test.ts
