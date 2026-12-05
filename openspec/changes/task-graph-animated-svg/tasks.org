@@ -83,12 +83,12 @@ Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and .
 :RECORDED_AT: 2026-12-05T10:02:08.960Z
 :END:
 Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and ./node_modules/.bin/vitest run test/core/org-task-text-render.test.ts --maxWorkers=2 --reporter=dot: all exit 0, 7 tests passed; staged diff check passed. Integrated only owned source/test files; worker-local planning status excluded.
-* TODO Wave 2：两个渲染器
+* DOING Wave 2：两个渲染器
 :PROPERTIES:
 :ID: 8cd5dbaf-b907-41a1-90d4-a06cd48e1cc7
 :END:
 在共享布局与时间轴之上并行落地 SVG 与 HTML 两个渲染器，文件互不重叠。
-** TODO 动画 SVG 渲染
+** DOING 动画 SVG 渲染
 :PROPERTIES:
 :ID: 663cd716-7dfe-4c8e-a2bf-875d84051ad7
 :DEPENDS_ON: 80b0efb4-0109-47ec-9153-d214ae6e1cc6, a2e7f80c-8986-48a7-9c80-f52003a0707b
@@ -99,7 +99,7 @@ Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and .
 - ~pnpm exec vitest run test/core/org-task-graph-svg.test.ts~ 通过，含动画与减少动态效果两段快照。
 - 断言：节点文字只有位置编号，不出现标题与正文；图例只含状态色与编号含义；同一输入两次渲染逐字节相同；输出含减少动态效果的媒体查询段，且不出现 SMIL 动画标签与滤镜标签。
 - 超过默认上限 400 个可见节点时抛出的错误同时含实际数量与上限；指定 ~--depth~ 后摘要框显示隐藏数量。
-** TODO HTML 填充、转义与隐私裁剪
+** DONE HTML 填充、转义与隐私裁剪
 :PROPERTIES:
 :ID: a1474af0-382b-4b4f-b90c-0f49c6a479f1
 :DEPENDS_ON: 80b0efb4-0109-47ec-9153-d214ae6e1cc6, a2e7f80c-8986-48a7-9c80-f52003a0707b, 2e403177-52ee-497a-8815-79edf17acf1d, e2b9c893-a6ba-4dcc-a386-a5b5a4593dc1
@@ -111,6 +111,14 @@ Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and .
 - 断言：嵌入数据可被 JSON 解析；标题里含脚本结束标签时输出中不出现可闭合脚本块的原文；默认输出不含证据正文，显式请求后才含；占位符全部消失；节点与边数量与图数据一致。
 - 断言：节点含标题与描述、验收标准的结构化块；顶层 ~changes~ 为空数组、~serve~ 为 null，文件模式不连服务。
 - 同一输入两次渲染逐字节相同；不含时钟、随机数与绝对路径。
+*** Evidence
+**** [PASS] 2026-12-05T10:11:20.751Z Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, an...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: af79365aa3fc1db9b76b8c15b2b4a973abb0ff76b307fdc03df1a5e4aed63542
+:RECORDED_AT: 2026-12-05T10:11:20.751Z
+:END:
+Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and ./node_modules/.bin/vitest run test/core/org-task-graph-html.test.ts test/core/templates/task-graph-html-template.test.ts --maxWorkers=2 --reporter=dot: all passed, 13/13 tests. Checked deterministic serialization, structured results, placeholders, safe literal rendering and evidence omitted unless explicitly requested. Staged diff check passed; only owned code and tests integrated.
 * TODO Wave 3：命令接线
 :PROPERTIES:
 :ID: c41dde6b-a550-4939-b47d-6a44b9023437
