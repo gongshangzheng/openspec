@@ -83,12 +83,12 @@ Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and .
 :RECORDED_AT: 2026-12-05T10:02:08.960Z
 :END:
 Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and ./node_modules/.bin/vitest run test/core/org-task-text-render.test.ts --maxWorkers=2 --reporter=dot: all exit 0, 7 tests passed; staged diff check passed. Integrated only owned source/test files; worker-local planning status excluded.
-* DOING Wave 2：两个渲染器
+* DONE Wave 2：两个渲染器
 :PROPERTIES:
 :ID: 8cd5dbaf-b907-41a1-90d4-a06cd48e1cc7
 :END:
 在共享布局与时间轴之上并行落地 SVG 与 HTML 两个渲染器，文件互不重叠。
-** DOING 动画 SVG 渲染
+** DONE 动画 SVG 渲染
 :PROPERTIES:
 :ID: 663cd716-7dfe-4c8e-a2bf-875d84051ad7
 :DEPENDS_ON: 80b0efb4-0109-47ec-9153-d214ae6e1cc6, a2e7f80c-8986-48a7-9c80-f52003a0707b
@@ -99,6 +99,14 @@ Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and .
 - ~pnpm exec vitest run test/core/org-task-graph-svg.test.ts~ 通过，含动画与减少动态效果两段快照。
 - 断言：节点文字只有位置编号，不出现标题与正文；图例只含状态色与编号含义；同一输入两次渲染逐字节相同；输出含减少动态效果的媒体查询段，且不出现 SMIL 动画标签与滤镜标签。
 - 超过默认上限 400 个可见节点时抛出的错误同时含实际数量与上限；指定 ~--depth~ 后摘要框显示隐藏数量。
+*** Evidence
+**** [PASS] 2026-12-05T10:17:43.726Z Planner independently built with node build.js before the fixture-only revisi...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 54bd250e49028f9cb3052cc89d2de6230a99671c32c1def1bebc0adb6aad3b2a
+:RECORDED_AT: 2026-12-05T10:17:43.726Z
+:END:
+Planner independently built with node build.js before the fixture-only revision; re-ran ./node_modules/.bin/tsc --noEmit and ./node_modules/.bin/vitest run test/core/org-task-graph-svg.test.ts test/core/org-task-graph-layout.test.ts test/core/org-task-graph-svg-timeline.test.ts --maxWorkers=2 --reporter=dot after inline snapshot conversion: 22/22 passed, exit 0. Verified two owned files only and no external snapshot; covers deterministic and reduced motion, position-only labels, node limits, summaries, no SMIL/filter.
 ** DONE HTML 填充、转义与隐私裁剪
 :PROPERTIES:
 :ID: a1474af0-382b-4b4f-b90c-0f49c6a479f1
@@ -206,12 +214,12 @@ README 引用示例图，依赖示例资产先落地。
 :RECORDED_AT: 2026-12-05T10:02:10.144Z
 :END:
 Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and ./node_modules/.bin/vitest run test/core/org-task-graph-changes.test.ts test/core/org-task-graph.test.ts --maxWorkers=2 --reporter=dot: all exit 0, 29 tests passed; staged diff check passed. Integrated only owned source/test files; worker-local planning status excluded.
-* TODO 服务与增量：只读服务
+* DOING 服务与增量：只读服务
 :PROPERTIES:
 :ID: 27e88e79-f341-49b3-b4b7-29cc917315a9
 :END:
 在变更注册表之上落地只读 HTTP 服务：身份端点、页面与快照路由、Host 校验、目录监听与写入合并、每变更图状态与有界事件历史。服务只绑回环、只读、不写 task-graph.json。
-** TODO 只读服务、路由与身份端点
+** DOING 只读服务、路由与身份端点
 :PROPERTIES:
 :ID: 9d1e36c1-b6e7-4912-9a2b-9ff6b07fef33
 :DEPENDS_ON: c296fa4e-ffe0-42e1-bc15-fbfd7556583a, 2e403177-52ee-497a-8815-79edf17acf1d, a1474af0-382b-4b4f-b90c-0f49c6a479f1
