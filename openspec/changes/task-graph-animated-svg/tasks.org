@@ -374,6 +374,14 @@ Planner 独立运行 node build.js、./node_modules/.bin/tsc --noEmit、证据�
 - 文档写清任意端口占用都报错并提示 ~--port~，不探测或复用；并说明只读、回环、Ctrl+C、~--no-open~ 与非桌面环境只打印 URL。
 - 文档写清变更列表、增量刷新与证据按需展开，并说明文件模式仍用 ~--include-evidence-body~。
 - ~pnpm exec vitest run test/vocabulary-sweep.test.ts~ 通过。
+*** Evidence
+**** [PARTIAL] 2026-12-05T11:10:12.136Z 补全与术语检查通过；待 8.1 完整验收
+:PROPERTIES:
+:RESULT: partial
+:CRITERIA_SHA256: 47f5a180f7bb9d1013a896589e65e89b1715fd6fa196d12f24e133247d403ccf
+:RECORDED_AT: 2026-12-05T11:10:12.136Z
+:END:
+Planner joined corrected CLI baseline 21bdb3f1 and independently ran ./node_modules/.bin/vitest run test/core/completions/command-registry.test.ts test/vocabulary-sweep.test.ts --maxWorkers=2 --reporter=dot: 15/15 passed. Docs and registry match current surfaces. Must recheck before DONE after prerequisite 8.1 and its final live option surface; may need updates to options/docs.
 * TODO 最终全量验收
 :PROPERTIES:
 :ID: 40b53b73-9204-48a1-b388-23abfb77317f
