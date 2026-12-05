@@ -104,9 +104,12 @@ export function registerTaskCommand(
     } else if (action === 'graph') {
       command
         .addOption(
-          new Option('--format <format>', 'Output format: text or mermaid').choices(['text', 'mermaid'])
+          new Option('--format <format>', 'Output format: text, mermaid, svg, or html').choices(['text', 'mermaid', 'svg', 'html'])
         )
-        .option('--depth <n>', 'Mermaid expansion depth, counting the top level as 1');
+        .option('--depth <n>', 'Expansion depth, counting the top level as 1')
+        .option('--output <file>', 'Write SVG or HTML to a file')
+        .option('--max-nodes <n>', 'Maximum visible nodes (1-5000; default 400)')
+        .option('--include-evidence-body', 'Embed full evidence bodies in HTML output');
     }
     command.action(async (...args) => {
       await runTaskAction<TaskOptions>(command, async (options) => {

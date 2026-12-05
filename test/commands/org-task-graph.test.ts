@@ -1205,7 +1205,7 @@ describe('openspec task graph --format mermaid', () => {
 
     const noMermaid = await runCLI(['task', 'graph', ...changeFlags, '--depth', '2'], { cwd });
     expect(noMermaid.exitCode, noMermaid.stderr + noMermaid.stdout).not.toBe(0);
-    expect(noMermaid.stderr).toContain('--depth is only supported with --format mermaid');
+    expect(noMermaid.stderr).toContain('--depth is only supported with --format mermaid, svg, or html');
 
     const bothFormats = await runCLI(
       ['task', 'graph', ...changeFlags, '--format', 'mermaid', '--json'],
