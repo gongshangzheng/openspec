@@ -11,7 +11,7 @@ The OpenSpec CLI (`openspec`) provides terminal commands for project setup, vali
 | **Health** | `doctor` | Report relationship health for the resolved root |
 | **Working context** | `context` | Assemble the working set (root + referenced stores) |
 | **Org tasks** | `task list`, `task next`, `task start`, `task create`, `task edit`, `task evidence`, `task batch`, `task done` | Read and advance the leaf tasks of an Org change |
-| **Browsing** | `list`, `view`, `show` | Explore changes and specs |
+| **Browsing** | `list`, `view`, `graph`, `show` | Explore changes and specs |
 | **Validation** | `validate` | Check changes and specs for issues |
 | **Lifecycle** | `archive` | Finalize completed changes |
 | **Workflow** | `new change`, `status`, `instructions`, `templates`, `schemas` | Artifact-driven workflow support |
@@ -486,6 +486,48 @@ openspec view
 ```
 
 Opens a terminal-based interface for navigating your project's specifications and changes.
+
+---
+
+### `openspec graph`
+
+Open a read-only live task graph page in the browser.
+
+```
+openspec graph [change] [options]
+```
+
+`openspec graph add-auth` is the short form of `openspec task graph --change add-auth --serve`: both entries run the same service, and `--change`, `--port`, `--no-open`, and `--store` mean the same thing on both. A positional `change` and `--change <id>` mean the same thing, and naming two different changes in one call is an error.
+
+**Options:**
+
+| Option | Description |
+|--------|-------------|
+| `--change <id>` | Change to select (same as the positional argument) |
+| `--port <n>` | Port to listen on: an integer from `1` to `65535` (default: `4317`) |
+| `--no-open` | Print the URL without opening a browser |
+| `--store <id>` | Select a registered OpenSpec store |
+
+**Fixed port.** The page starts on port `4317` unless `--port` names another one. When that port is taken — by any process at all, including another OpenSpec graph page — the command exits non-zero with `Port 4317 is already in use. Choose another port with --port <n>.` It does not ask the occupant who it is, does not reuse a page that is already running, and does not fall back to a free port. Two pages at once therefore means giving the second one an explicit `--port`.
+
+**Read-only and loopback.** The server binds `127.0.0.1` only, never a wildcard address, and answers GET requests for the page, the graph, the change list, the event stream, and evidence. Any other method returns `405` with a read-only explanation, and a request addressed to a host other than `127.0.0.1` or `localhost` on that port is rejected. No route writes a file or changes a task.
+
+**Startup output.** Two lines go to standard error and standard output stays empty: the URL with its port and selected change, then the same summary line the file formats print. `--no-open` keeps the browser closed even on a desktop. With no desktop session — an SSH connection, a CI environment, or no TTY — the command prints the URL instead and never calls an open command.
+
+**Change list and live refresh.** The sidebar lists every readable change in the planning root, sorted by name, with its delivered and total leaf counts, and marks a change it cannot draw with the reason. Selecting a change reopens the page's single event stream for it. After a write to `tasks.org` the page updates in place: changed nodes and edges arrive as a revisioned delta, the sidebar refreshes from a lighter event, and nothing reloads. A dropped connection reconnects and replays the revisions it missed, or replaces the page with a full snapshot when the gap is too wide. A manifest that fails to parse raises an error bar and leaves the last good graph on screen.
+
+**Evidence on demand.** The page holds evidence summaries only. Expanding a record asks the read-only server for that task's rendered evidence body, so a shared page or a screenshot carries no more than the reader opened. A one-off HTML file keeps the separate `--include-evidence-body` switch described under [Task Commands](#task-commands).
+
+**Stopping.** The page runs in the foreground. `Ctrl+C` closes the listeners and the file watchers, releases the port, and exits; there is no pid file and no process left behind.
+
+**File output is refused.** `--format`, `--output`, and `--json` belong to `task graph`. Pairing any of them with the live page fails with `--serve cannot be combined with --format, --output, or --json.` instead of picking one behaviour.
+
+```bash
+openspec graph add-auth
+openspec graph --change add-auth --port 4318
+openspec graph add-auth --no-open
+openspec task graph --change add-auth --serve
+```
 
 ---
 
@@ -1019,6 +1061,7 @@ openspec task list [--change <id>]
 openspec task next [--change <id>] [--runnable] [--waves]
 openspec task next --start [--role <role>]
 openspec task graph [--change <id>] [--format <text|mermaid|svg|html>] [--depth <n>] [--output <file>] [--max-nodes <n>] [--include-evidence-body]
+openspec task graph --change <id> --serve [--port <n>] [--no-open]
 openspec task start <selector>
 openspec task create --id <position> --title <text> [--task-role <hint>] [--effort <hint>]
 openspec task edit <task-id> [--task-role <hint>] [--effort <hint>]
@@ -1051,6 +1094,8 @@ openspec task graph --change add-auth --format html --output task-graph.html
 openspec task graph --change add-auth --format svg --depth 2 --max-nodes 800
 openspec task graph --change add-auth --format html --include-evidence-body
 ```
+
+**`task graph --serve`.** `openspec task graph --change add-auth --serve` is the long form of `openspec graph add-auth` and runs the same service, so the fixed default port `4317`, the `--port` override, the read-only loopback binding, the no-probing port rule, `--no-open`, and `Ctrl+C` all behave as described under [`openspec graph`](#openspec-graph). The live page and the file formats are mutually exclusive: `--serve` together with `--format`, `--output`, or `--json` fails instead of picking one, and `--port` or `--no-open` without `--serve` is an error too. The page lists the root's changes with their progress, refreshes a changed `tasks.org` in place instead of reloading, and shows evidence summaries until a reader expands one record. `--include-evidence-body` keeps its meaning for `--format html` only.
 
 **Execution role contract.** `task next --start` prints a role contract card that frames the work for whoever executes it, and `--role` picks the card: `solo` (the default), `planner`, `executor`, or `verifier`. An unknown value is an error rather than a silent fallback, and the card changes no task state.
 
