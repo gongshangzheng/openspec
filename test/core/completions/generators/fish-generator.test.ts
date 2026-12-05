@@ -220,7 +220,27 @@ describe('FishGenerator', () => {
     it('should force path completion for every registry-backed path flag', () => {
       const script = generator.generate(COMMAND_REGISTRY);
 
-      for (const flag of ['path', 'code-workspace', 'member']) {
+      const pathFlags = new Set<string>();
+      const collectPathFlags = (commands: CommandDefinition[]): void => {
+        for (const command of commands) {
+          for (const flag of command.flags) {
+            if (flag.completionType === 'path') {
+              pathFlags.add(flag.name);
+            }
+          }
+          if (command.subcommands) {
+            collectPathFlags(command.subcommands);
+          }
+        }
+      };
+      collectPathFlags(COMMAND_REGISTRY);
+
+      // Guard against a vacuous pass if the registry loses its path flags.
+      expect(pathFlags.size).toBeGreaterThan(0);
+      // The retired workset flag must not come back through the registry.
+      expect([...pathFlags]).not.toContain('member');
+
+      for (const flag of pathFlags) {
         const lines = completionLines(script, `-l ${flag}`);
         const optionLine = lines.find((line) => !line.includes('__fish_openspec_completing_option_value'));
         const valueLine = lines.find((line) => line.includes('__fish_openspec_completing_option_value'));
