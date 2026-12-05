@@ -2,7 +2,7 @@ import * as path from 'node:path';
 import { spawn } from 'node:child_process';
 import { resolveRootForCommand, type ResolvedOpenSpecRoot } from '../core/root-selection.js';
 import { getAvailableChanges } from './workflow/shared.js';
-import { selectInitialOrgTaskGraphChange } from '../core/org-task-graph-changes.js';
+import { getOrgTaskGraphChanges, selectInitialOrgTaskGraphChange } from '../core/org-task-graph-changes.js';
 import { startOrgTaskGraphServer } from '../core/org-task-graph-serve.js';
 import { loadProjectedOrgTaskGraph } from '../core/org-task-graph.js';
 import { computeOrgTaskGraphLayout } from '../core/org-task-graph-layout.js';
@@ -59,10 +59,12 @@ export async function graphCommand(options: GraphCommandOptions = {}): Promise<v
   if (!root) return;
   const changeNames = await getAvailableChanges(root.path, root.changesDir);
   const changes = changeNames.filter((name) => name !== 'archive');
-  const initialChange = selectInitialOrgTaskGraphChange(root.path, [], {
-    requestedChange: options.change,
-    cwd: process.cwd(),
-  });
+  const registry = await getOrgTaskGraphChanges(root.path, changes);
+  const initialChange = selectInitialOrgTaskGraphChange(
+    root.path,
+    registry.filter((entry) => entry.status === 'ready'),
+    { requestedChange: options.change, cwd: process.cwd() }
+  );
   if (initialChange && !changes.includes(initialChange)) {
     throw new Error(`Change '${initialChange}' not found in ${root.changesDir}.`);
   }

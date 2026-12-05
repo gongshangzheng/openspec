@@ -125,10 +125,48 @@ describe('graph serve CLI', () => {
     }
   });
 
-  it('exposes the live command through both entry points with a shared port option', async () => {
+  it('preselects only the unique registered change containing cwd', async () => {
+    const anotherChange = path.join(cwd, 'openspec', 'changes', 'another-change');
+    await fs.mkdir(anotherChange, { recursive: true });
+    await fs.writeFile(path.join(anotherChange, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    await fs.writeFile(path.join(anotherChange, 'tasks.org'), [
+      '#+OPENSPEC_TASK_MODEL: leaf-v1', '#+TODO: TODO DOING | DONE CANCELLED',
+      '* TODO Another', ':PROPERTIES:', ':ID: another', ':END:', '',
+    ].join('\n'));
+
+    const nestedCwd = path.join(cwd, 'openspec', 'changes', 'graph-demo', 'notes');
+    await fs.mkdir(nestedCwd);
+    const uniquePort = await freePort();
+    const selected = spawn(process.execPath, [path.join(cliProjectRoot, 'dist', 'cli', 'index.js'), 'graph', '--port', String(uniquePort), '--no-open'], {
+      cwd: nestedCwd,
+      env: { ...process.env, OPENSPEC_TELEMETRY: '0', OPEN_SPEC_INTERACTIVE: '0' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    const selectedOutput = collect(selected);
+    await waitFor(selected, () => selectedOutput.stderr.includes('mode: wave-demo'));
+    expect(selectedOutput.stderr).toContain(`http://127.0.0.1:${uniquePort}/?change=graph-demo`);
+    selected.kill('SIGINT');
+    await new Promise<void>((resolve) => selected.once('exit', () => resolve()));
+
+    const rootPort = await freePort();
+    const unselected = startGraph(['graph', '--port', String(rootPort), '--no-open']);
+    const unselectedOutput = collect(unselected);
+    await waitFor(unselected, () => unselectedOutput.stderr.includes('mode: wave-demo'));
+    expect(unselectedOutput.stderr).toContain(`http://127.0.0.1:${rootPort}/ · change selector`);
+    expect(unselectedOutput.stderr).not.toContain('?change=');
+    const response = await fetch(`http://127.0.0.1:${rootPort}/`);
+    const page = await response.text();
+    expect(page).toContain('"active":false');
+    unselected.kill('SIGINT');
+    await new Promise<void>((resolve) => unselected.once('exit', () => resolve()));
+  }, 30_000);
+
+  it('exposes the live command through both entry points with shared options and store wording', async () => {
     const help = await runCLI(['graph', '--help'], { cwd });
     expect(help.stdout).toContain('--port <n>');
     expect(help.stdout).toContain('--no-open');
+    const storeHelp = await runCLI(['graph', '--help'], { cwd });
+    expect(storeHelp.stdout).toContain('Store id to use as the OpenSpec root');
     const taskHelp = await runCLI(['task', 'graph', '--help'], { cwd });
     expect(taskHelp.stdout).toContain('--serve');
     expect(taskHelp.stdout).toContain('--port <n>');

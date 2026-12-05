@@ -1,4 +1,5 @@
 import { Command, Option } from 'commander';
+import { COMMON_FLAGS } from '../../core/completions/shared-flags.js';
 
 export interface RegisterGraphCommandHelpers {
   hiddenStorePathOption: () => Option;
@@ -14,7 +15,7 @@ export function registerGraphCommand(program: Command, helpers: RegisterGraphCom
     .option('--format <format>', 'File output format (not available with --serve)')
     .option('--output <file>', 'Output file (not available with --serve)')
     .option('--json', 'JSON output (not available with --serve)')
-    .option('--store <id>', 'Select a registered OpenSpec store')
+    .option('--store <id>', COMMON_FLAGS.store.description)
     .addOption(helpers.hiddenStorePathOption());
   graph.action(async (change: string | undefined, options: { change?: string; format?: string; output?: string; json?: boolean }) => {
     try {
