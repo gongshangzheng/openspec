@@ -10,14 +10,14 @@ The OpenSpec CLI (`openspec`) provides terminal commands for project setup, vali
 | **Stores (standalone OpenSpec repos)** | `store setup`, `store register`, `store unregister`, `store remove`, `store list`, `store doctor` | Manage stores — standalone OpenSpec repos you've registered |
 | **Health** | `doctor` | Report relationship health for the resolved root |
 | **Working context** | `context` | Assemble the working set (root + referenced stores) |
-| **Personal worksets** | `workset create`, `workset list`, `workset open`, `workset remove` | Keep and open personal, local working views in your tool |
+| **Org tasks** | `task list`, `task next`, `task start`, `task create`, `task edit`, `task evidence`, `task batch`, `task done` | Read and advance the leaf tasks of an Org change |
 | **Browsing** | `list`, `view`, `show` | Explore changes and specs |
 | **Validation** | `validate` | Check changes and specs for issues |
 | **Lifecycle** | `archive` | Finalize completed changes |
 | **Workflow** | `new change`, `status`, `instructions`, `templates`, `schemas` | Artifact-driven workflow support |
 | **Schemas** | `schema init`, `schema fork`, `schema validate`, `schema which` | Create and manage custom workflows |
 | **Config** | `config` | View and modify settings |
-| **Utility** | `feedback`, `completion` | Feedback and shell integration |
+| **Utility** | `completion` | Shell integration |
 
 ---
 
@@ -33,9 +33,7 @@ These commands are interactive and designed for terminal use:
 |---------|---------|
 | `openspec init` | Initialize project (interactive prompts) |
 | `openspec view` | Interactive dashboard |
-| `openspec workset open <name>` | Open a saved workset (editor window or terminal agent session) |
 | `openspec config edit` | Open config in editor |
-| `openspec feedback` | Submit feedback via GitHub |
 | `openspec completion install` | Install shell completions |
 
 ### Agent-Compatible Commands
@@ -58,9 +56,9 @@ These commands support `--json` output for programmatic use by AI agents and scr
 | `openspec store list` | Browse registered stores | `--json` for structured registrations |
 | `openspec store doctor` | Check local store setup | `--json` for structured diagnostics |
 | `openspec new change <id>` | Create repo-local change scaffolding | `--json`, plus `--store <id>` to use a registered store as the OpenSpec root |
-| `openspec workset create [name]` | Compose a personal working view | `--member <path> --json` for non-interactive composition |
-| `openspec workset list` | Browse saved worksets | `--json` for structured views |
-| `openspec workset remove <name>` | Delete a saved view | `--yes --json` for non-interactive removal |
+| `openspec task list` | Read the leaf tasks of an Org change | `--json` for structured tasks, including `taskRole` and `effort` hints |
+| `openspec task next --runnable --waves` | Plan parallel work | `--json` for the same snapshot plus the waves |
+| `openspec task batch` | Apply one gate to several leaf tasks at once | `--task id:<org-id> --preview --json` for a dry run |
 
 ---
 
@@ -268,7 +266,7 @@ elsewhere.
 
 ## Stores (standalone OpenSpec repos)
 
-> **Beta.** Stores and the features built on them (references, working context, worksets) are new; command names, flags, file formats, and JSON output may change shape between releases. For the problem-first walkthrough, see the [stores guide](stores-beta/user-guide.md).
+> **Beta.** Stores and the features built on them (references, working context) are new; command names, flags, file formats, and JSON output may change shape between releases. For the problem-first walkthrough, see the [stores guide](stores-beta/user-guide.md).
 
 A store is a standalone OpenSpec repo you've registered on this machine — for example a planning repo or a contracts repo. Registering a store lets normal commands (`list`, `show`, `status`, `validate`, `new change`, `archive`, ...) act in it from anywhere by passing `--store <id>`.
 
@@ -436,34 +434,6 @@ The JSON brief is agent-consumable (each available referenced store carries its 
 
 "Working context" is the assembled set; the `context:` field in `openspec/config.yaml` is project background injected into instructions — two different things. `openspec doctor` answers whether the set is healthy; `openspec context` answers what the set is.
 
-## Personal worksets
-
-> **Beta.** Worksets are part of the new beta surface; commands, flags, and file formats may change shape between releases. For the walkthrough, see the [stores guide](stores-beta/user-guide.md#worksets-reopen-the-folders-you-work-on-together).
-
-A workset is a personal, named view of the folders you work on together — a planning root plus whatever else you choose — kept on your machine and reopened by name in your tool. It is purely local: never committed, never shared, never derived from declarations, and removing one never touches a member folder.
-
-```bash
-openspec workset create [name] [--member <path> | --member <name>=<path>]... [--tool <id>] [--json]
-openspec workset list [--json]
-openspec workset open <name> [--tool <id>]
-openspec workset remove <name> [--yes] [--json]
-```
-
-`create` runs a short guided flow (or takes `--member` flags non-interactively; the first member is the primary — sessions start there). `open` launches the chosen tool: editors (VS Code, Cursor) open a window with every member and return; CLI agents (Claude Code, codex) take over this terminal as a session with every member attached and no prompt pre-filled, ending when you exit. A member folder missing at open time is skipped with a note; the rest opens. The saved tool preference is overridable per open with `--tool`.
-
-Supporting a new tool is configuration, not code. Every tool is one of two launch styles — `workspace-file` (launched with the generated `.code-workspace`) or `attach-dirs` (one attach flag per member) — and the `openers` key in the global `config.json` (open it with `openspec config edit`) adds tools or adjusts built-ins per field:
-
-```json
-{
-  "openers": {
-    "zed": { "style": "workspace-file" },
-    "claude": { "attach_flag": "--dir" }
-  }
-}
-```
-
-All workset state lives under the global data dir's `worksets/` folder (the saved views plus the generated `<name>.code-workspace` files, regenerated on every open); deleting that folder removes every trace.
-
 ---
 
 ## Browsing Commands
@@ -607,6 +577,13 @@ A change with zero spec deltas fails validation unless its `.openspec.yaml` decl
 
 `--archived` is its own scope: it does not validate spec deltas (already applied at archive time), it verifies that every change under `changes/archive/` has all of its `tasks.md` checkboxes ticked, exiting non-zero if any are unchecked. This catches changes that were archived with unfinished work — handy in a pre-commit hook.
 
+**Baseline warnings and changed issues.** JSON reports carry two additive triage fields next to the unchanged `items` and `summary`:
+
+- `changedIssues`: everything the current work owns — every `ERROR`, plus every `WARNING` outside the main specs directory.
+- `baselineWarnings`: `WARNING`s located in the main specs directory, the standing state of the committed specs.
+
+Each entry is `{ itemType, itemId, issue }`, where `issue` is the same object that appears in that item's `issues` array. The split is informational only: `--strict` still fails on any warning and the exit code is unchanged, so CI fails on the sum unless it reads `changedIssues` itself. Validating one item by name counts all of its issues as the increment.
+
 **Examples:**
 
 ```bash
@@ -644,21 +621,39 @@ Validating add-dark-mode...
 
 ```json
 {
-  "version": "1.0.0",
-  "results": {
-    "changes": [
-      {
-        "name": "add-dark-mode",
-        "valid": true,
-        "warnings": ["design.md: missing 'Technical Approach' section"]
-      }
-    ]
-  },
+  "items": [
+    {
+      "id": "add-dark-mode",
+      "type": "change",
+      "valid": true,
+      "issues": [
+        {
+          "level": "WARNING",
+          "path": "/Users/you/projects/my-app/openspec/changes/add-dark-mode/design.md",
+          "message": "design.md: missing 'Technical Approach' section"
+        }
+      ],
+      "durationMs": 3
+    }
+  ],
   "summary": {
-    "total": 1,
-    "valid": 1,
-    "invalid": 0
-  }
+    "totals": { "items": 1, "passed": 1, "failed": 0 },
+    "byType": { "change": { "items": 1, "passed": 1, "failed": 0 } }
+  },
+  "version": "1.0",
+  "root": { "path": "/Users/you/projects/my-app", "source": "nearest" },
+  "changedIssues": [
+    {
+      "itemType": "change",
+      "itemId": "add-dark-mode",
+      "issue": {
+        "level": "WARNING",
+        "path": "/Users/you/projects/my-app/openspec/changes/add-dark-mode/design.md",
+        "message": "design.md: missing 'Technical Approach' section"
+      }
+    }
+  ],
+  "baselineWarnings": []
 }
 ```
 
@@ -1015,6 +1010,34 @@ Available schemas:
 
 ---
 
+## Task Commands
+
+An Org change keeps its work in a native Org tree (`tasks.org`), and `openspec task` reads and advances it. Every subcommand takes `--change <id>` (or prompts for the change), `--store <id>`, and `--json`.
+
+```bash
+openspec task list [--change <id>]
+openspec task next [--change <id>] [--runnable] [--waves]
+openspec task next --start [--role <role>]
+openspec task start <selector>
+openspec task create --id <position> --title <text> [--task-role <hint>] [--effort <hint>]
+openspec task edit <task-id> [--task-role <hint>] [--effort <hint>]
+openspec task evidence <task-id> (--body <text> | --report-file <path>)
+openspec task batch --action <start|done> --task id:<org-id> [--task id:<org-id>]... [--preview]
+openspec task done <task-id>
+```
+
+**`task next --runnable --waves`.** `--runnable` prints the startable, resumable, and blocked leaves without writing. `--waves` groups that same snapshot into execution waves: candidates pack in document order, and two of them share a wave only when their `:FILES:` write scopes are provably disjoint and no `:RESOURCES:` name is declared by both. A scope that cannot be proven disjoint (a glob, an absolute path, or no declaration at all) counts as a conflict and lands in a later wave. Each task carries `orgId`, its stable identity, alongside `position`, `state`, and `files`, plus `taskRole` and `effort` when the leaf declares them. `--waves` without `--runnable` is an error.
+
+**Execution role contract.** `task next --start` prints a role contract card that frames the work for whoever executes it, and `--role` picks the card: `solo` (the default), `planner`, `executor`, or `verifier`. An unknown value is an error rather than a silent fallback, and the card changes no task state.
+
+**`task evidence`.** Exactly one of `--body` and `--report-file` is required. `--report-file` reads a UTF-8 report and composes the evidence body from it: a report of at most 2048 characters is used whole, a longer one is cut at the 2048-character boundary and followed by a `Report: <absolute path> (N bytes, M lines)` line. A missing, unreadable, or empty file fails without writing anything.
+
+**`task batch`.** Applies one gate (`--action start` or `--action done`) to several leaves in a single locked write. Members are named by stable identity only, `--task id:<org-id>` repeated; a position selector is rejected. All members succeed or none does: a rejected member leaves the file byte-identical and reports `applied: false` with a per-item reason and fix. `--preview` prints the diff and a `previewHash`, and `--preview-hash` refuses to write when the source has changed since that preview.
+
+**Hints.** `--task-role` and `--effort` on `task create` and `task edit` write the optional `:ROLE:` and `:EFFORT:` properties: free-form, single-line values without commas, kept verbatim and never validated against a fixed set. They are weak hints for whoever dispatches the leaf task — never a role contract, never a reason to pick a driver, and never a reason to block or unlock delivery. An empty value clears the property.
+
+---
+
 ## Schema Commands
 
 Commands for creating and managing custom workflow schemas.
@@ -1272,37 +1295,6 @@ openspec config profile
 ---
 
 ## Utility Commands
-
-### `openspec feedback`
-
-Submit feedback about OpenSpec. Creates a GitHub issue.
-
-```
-openspec feedback <message> [options]
-```
-
-**Arguments:**
-
-| Argument | Required | Description |
-|----------|----------|-------------|
-| `message` | Yes | Feedback summary; long text is shortened in the issue title and preserved in the body |
-
-**Options:**
-
-| Option | Description |
-|--------|-------------|
-| `--body <text>` | Additional details included after the summary |
-
-**Requirements:** GitHub CLI (`gh`) must be installed and authenticated.
-
-**Example:**
-
-```bash
-openspec feedback "Add support for custom artifact types" \
-  --body "I'd like to define my own artifact types beyond the built-in ones."
-```
-
----
 
 ### `openspec completion`
 

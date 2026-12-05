@@ -124,7 +124,6 @@ the page or rewriting the goal in both places, never letting them drift.
 | Page | Goal |
 |---|---|
 | [Stores (beta)](multi-repo/stores.md) | Plan changes that span repositories: one store, many repos. |
-| [Worksets (beta)](multi-repo/worksets.md) | Open the store and the repos that use it in one editor window, so your agent sees both. |
 
 ### Reference: look it up, exact and complete
 

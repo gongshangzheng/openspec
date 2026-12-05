@@ -148,7 +148,6 @@ There's no uninstall command, because it's just a global package plus files in y
 
 - **Discord:** [discord.gg/YctCnvvshC](https://discord.gg/YctCnvvshC)
 - **GitHub Issues:** [github.com/Fission-AI/OpenSpec/issues](https://github.com/Fission-AI/OpenSpec/issues)
-- **From your terminal:** `openspec feedback "your message"` opens a GitHub issue for you.
 
 ### These docs are wrong or confusing. What do I do?
 
