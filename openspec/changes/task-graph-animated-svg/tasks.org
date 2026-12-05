@@ -265,7 +265,7 @@ Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and .
 :RECORDED_AT: 2026-12-05T10:23:18.437Z
 :END:
 Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and ./node_modules/.bin/vitest run test/core/org-task-graph-serve.test.ts test/core/org-task-graph-changes.test.ts --maxWorkers=2 --reporter=dot: all exit 0, 7/7 tests. Verified actual loopback requests, identity privacy, method/Host validation, read-only temporary roots, and closing/rebinding port. Executor documented fail-first missing service module. No CLI registration or SSE delta claims.
-* DOING 服务与增量：入口与协议
+* DONE 服务与增量：入口与协议
 :PROPERTIES:
 :ID: f0219735-093b-4df3-aa85-b7205e211458
 :END:
@@ -294,7 +294,7 @@ Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and .
 :RECORDED_AT: 2026-12-05T10:43:00.878Z
 :END:
 Planner ran node build.js, ./node_modules/.bin/tsc --noEmit, pnpm lint, and ./node_modules/.bin/vitest run test/commands/graph.test.ts test/commands/task-graph-svg.test.ts test/commands/task-graph-html.test.ts --maxWorkers=2 --reporter=dot: all pass; 9/9. Tests cover both real entry points, occupied graph and ordinary listeners, no probe, stderr-only startup, signals/rebind, and separate opener suppression decisions. Positive desktop opener not invoked.
-** DOING 增量 SSE 协议、重连与侧栏
+** DONE 增量 SSE 协议、重连与侧栏
 :PROPERTIES:
 :ID: 37cc6ed9-dbbe-42a6-af9d-38d3e920c102
 :DEPENDS_ON: 9d1e36c1-b6e7-4912-9a2b-9ff6b07fef33, c296fa4e-ffe0-42e1-bc15-fbfd7556583a, 2e403177-52ee-497a-8815-79edf17acf1d
@@ -310,7 +310,15 @@ Planner ran node build.js, ./node_modules/.bin/tsc --noEmit, pnpm lint, and ./no
 - 断言：模板只创建一条 ~EventSource~，切换变更时关闭旧连接；页面不使用 ~innerHTML~。
 - ~pnpm exec tsc --noEmit~ 通过。
 - 先写能复现问题的失败测试，再实现；测试使用真实规划根、真实 HTTP 回环或真实 CLI 子进程，不使用 ~vi.mock~。
-* TODO 服务与增量：证据与文档
+*** Evidence
+**** [PASS] 2026-12-05T10:44:14.914Z Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, an...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: aca13ec485883b4537c4216d0e5c7eb134db929296a69cca648b5cd0747dce5d
+:RECORDED_AT: 2026-12-05T10:44:14.914Z
+:END:
+Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and ./node_modules/.bin/vitest run test/core/org-task-graph-serve-protocol.test.ts test/core/org-task-graph-serve.test.ts test/core/templates/task-graph-html-template.test.ts --maxWorkers=2 --reporter=dot: all pass; 20/20, repeated after whitespace correction. Real loopback covers affected edge, ordered replay and 200-event eviction fallback. Executor documented local browser selector and error bar recovery; pure tests cover gap/out-of-order/stale. No claim of exhaustive browser reconnect races.
+* DOING 服务与增量：证据与文档
 :PROPERTIES:
 :ID: 6d138a6b-aec0-4695-8a17-efb50f41470c
 :END:
@@ -331,7 +339,7 @@ Planner ran node build.js, ./node_modules/.bin/tsc --noEmit, pnpm lint, and ./no
 - 断言：文件模式不带 ~--include-evidence-body~ 时仍只嵌摘要，带开关后才嵌正文。
 - ~pnpm exec tsc --noEmit~ 通过。
 - 先写能复现问题的失败测试，再实现；测试使用真实规划根、真实 HTTP 回环或真实 CLI 子进程，不使用 ~vi.mock~。
-** TODO 补全与命令文档
+** DOING 补全与命令文档
 :PROPERTIES:
 :ID: 2128186c-92fe-404e-8608-b4066b377354
 :DEPENDS_ON: ffc0898f-2995-4ab1-8164-dac2c2c74e53
