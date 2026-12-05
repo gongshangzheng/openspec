@@ -7,7 +7,7 @@
 :PROPERTIES:
 :ID: 587bbf81-b3d1-4d69-92e8-97b4a6a3c8c7
 :END:
-先落地三个互不依赖的共享件：布局语义层、回放时间轴、HTML 固定模板。前提：本变更排在 adapt-orch-waves-and-prune-workset 合并之后落地；那个分支改的是 src/commands/task.ts 的 next/batch/validate 分支，本变更只在同一文件的 graph 分支上做增量编辑。
+先落地四个互不依赖的共享件：布局语义层、回放时间轴、HTML 固定模板、Org 子集结构化渲染器。前提：本变更排在 adapt-orch-waves-and-prune-workset 合并之后落地；那个分支改的是 src/commands/task.ts 的 next/batch/validate 分支，本变更只在同一文件的 graph 分支上做增量编辑。
 ** TODO 抽出共享布局层并保持 Mermaid 输出不变
 :PROPERTIES:
 :ID: 80b0efb4-0109-47ec-9153-d214ae6e1cc6
@@ -39,6 +39,18 @@
 - ~pnpm exec vitest run test/core/templates/task-graph-html-template.test.ts~ 通过，含模板文本快照。
 - 断言：两个占位符各恰好出现一次；模板里不出现模板字符串插值标记；含 default-src 为 none 的 CSP meta；不含外部 URL、外部字体与第三方库引用。
 - 模板是纯常量，导入时不读文件、不读时钟；~pnpm exec tsc --noEmit~ 通过。
+** TODO 服务端 Org 子集结构化渲染器
+:PROPERTIES:
+:ID: e2b9c893-a6ba-4dcc-a386-a5b5a4593dc1
+:FILES: src/core/org-task-text-render.ts,test/core/org-task-text-render.test.ts
+:END:
+新增 ~src/core/org-task-text-render.ts~：把任务描述、验收标准与证据文本渲染成结构化的块与行内节点，而不是 HTML 字符串。覆盖清单里真实用到的子集：标题与嵌套子标题、有序与无序列表及其缩进嵌套、行内代码与等宽标记、粗体与斜体、源码块、链接与属性抽屉；表格、脚注、宏与其它块整体作为纯文本段落保留。链接只保留显示文字与通过白名单的地址，未放行协议退化为纯文本。模块只给图页面与证据端点使用，不从 ~src/core/index.ts~ 导出。
+*** Acceptance Criteria
+- ~pnpm exec vitest run test/core/org-task-text-render.test.ts~ 通过。
+- 覆盖：标题与嵌套、列表嵌套、行内代码与强调、源码块、~http~ 与 ~https~ 与相对路径链接、脚本协议退化为文字、属性抽屉、表格与脚注原样保留。
+- 输出是结构化块与行内节点，断言结果里不出现 HTML 字符串、不出现未转义标签。
+- 同一输入两次调用得到相同结构；不含时钟、随机数与绝对路径。
+- ~pnpm exec tsc --noEmit~ 通过，且 ~src/core/index.ts~ 不导出该模块。
 * TODO Wave 2：两个渲染器
 :PROPERTIES:
 :ID: 8cd5dbaf-b907-41a1-90d4-a06cd48e1cc7
@@ -58,13 +70,14 @@
 ** TODO HTML 填充、转义与隐私裁剪
 :PROPERTIES:
 :ID: a1474af0-382b-4b4f-b90c-0f49c6a479f1
-:DEPENDS_ON: 80b0efb4-0109-47ec-9153-d214ae6e1cc6, a2e7f80c-8986-48a7-9c80-f52003a0707b, 2e403177-52ee-497a-8815-79edf17acf1d
+:DEPENDS_ON: 80b0efb4-0109-47ec-9153-d214ae6e1cc6, a2e7f80c-8986-48a7-9c80-f52003a0707b, 2e403177-52ee-497a-8815-79edf17acf1d, e2b9c893-a6ba-4dcc-a386-a5b5a4593dc1
 :FILES: src/core/org-task-graph-html.ts,test/core/org-task-graph-html.test.ts
 :END:
-新增 ~src/core/org-task-graph-html.ts~ ：把布局、时间轴与图数据序列化成数据契约（变更名、模式、波次、循环周期、统计、节点、边、步骤；节点含位置、状态、深度、父子、依赖与被依赖、写入范围、独占资源与证据摘要），先校验模板里两个占位符各恰好出现一次，再做字面替换；JSON 在 ~JSON.stringify~ 之后转义尖括号、与号以及 U+2028 与 U+2029，标题与进入属性或文本节点的值走 HTML 实体转义；默认不含证据正文，只有显式请求才追加正文；替换后自检结果里不再含占位符。
+新增 ~src/core/org-task-graph-html.ts~：把布局、时间轴与图数据序列化成数据契约（变更名、模式、波次、循环周期、统计、节点、边、步骤；节点含标题、描述块、验收标准块、位置、状态、深度、父子、依赖与被依赖、写入范围、独占资源与证据摘要；顶层含空的变更列表与 ~serve~ 为 null）。先校验模板里两个占位符各恰好出现一次，再做字面替换；JSON 在 ~JSON.stringify~ 之后转义尖括号、与号以及 U+2028 与 U+2029，标题占位符走 HTML 实体转义；默认不含证据正文，只有显式请求才追加结构化证据块；替换后自检结果里不再含占位符。
 *** Acceptance Criteria
 - ~pnpm exec vitest run test/core/org-task-graph-html.test.ts~ 通过。
 - 断言：嵌入数据可被 JSON 解析；标题里含脚本结束标签时输出中不出现可闭合脚本块的原文；默认输出不含证据正文，显式请求后才含；占位符全部消失；节点与边数量与图数据一致。
+- 断言：节点含标题与描述、验收标准的结构化块；顶层 ~changes~ 为空数组、~serve~ 为 null，文件模式不连服务。
 - 同一输入两次渲染逐字节相同；不含时钟、随机数与绝对路径。
 * TODO Wave 3：命令接线
 :PROPERTIES:
@@ -127,21 +140,131 @@ README 引用示例图，依赖示例资产先落地。
 - 图片路径相对仓库根可解析，且该文件已存在于 ~docs/assets/task-graph-demo/~ 。
 - 说明文字不承诺 GIF 或 MP4，也不引用任何外部资源。
 - 生成命令与 ~docs/cli.md~ 中的写法一致。
-* TODO Wave 6：全量验收
+* TODO 服务与增量：底座
+:PROPERTIES:
+:ID: 64daabae-727d-4059-a675-0cb0a60969e6
+:END:
+先落地变更注册表：根下可读 change、进度计数、确定性排序与初始选中规则。只读服务壳在下一波落地；服务读取图数据一律走只读模式，不写 task-graph.json。
+** TODO 变更注册表与进度计数
+:PROPERTIES:
+:ID: c296fa4e-ffe0-42e1-bc15-fbfd7556583a
+:FILES: src/core/org-task-graph-changes.ts,test/core/org-task-graph-changes.test.ts
+:END:
+新增 ~src/core/org-task-graph-changes.ts~：输入规划根、可读 change 名与只读图加载器，输出按变更名升序的记录。每条记录带可用状态与叶任务进度计数；非 Org change 标为 unsupported，缺失清单或解析失败标为 invalid，仍保留在列表里并给出原因。读取单个变更失败不影响其它条目。另提供初始选中规则：命令行指定优先，否则只在当前目录位于唯一一个变更目录之内时预选。
+*** Acceptance Criteria
+- ~pnpm exec vitest run test/core/org-task-graph-changes.test.ts~ 通过。
+- 用临时规划根与真实 tasks.org 覆盖：排序、进度计数、非 Org、缺失清单、单个变更解析失败不影响其它条目。
+- 初始选中：指定变更优先；当前目录在唯一变更目录内时预选；在规划根或跨多个变更时不预选。
+- 计数来自图数据已有的叶任务统计，不重新实现统计；同一输入两次调用顺序与计数相同。
+- ~pnpm exec tsc --noEmit~ 通过。
+- 先写能复现问题的失败测试，再实现；测试使用真实规划根、真实 HTTP 回环或真实 CLI 子进程，不使用 ~vi.mock~。
+* TODO 服务与增量：只读服务
+:PROPERTIES:
+:ID: 27e88e79-f341-49b3-b4b7-29cc917315a9
+:END:
+在变更注册表之上落地只读 HTTP 服务：身份端点、页面与快照路由、Host 校验、目录监听与写入合并、每变更图状态与有界事件历史。服务只绑回环、只读、不写 task-graph.json。
+** TODO 只读服务、路由与身份端点
+:PROPERTIES:
+:ID: 9d1e36c1-b6e7-4912-9a2b-9ff6b07fef33
+:DEPENDS_ON: c296fa4e-ffe0-42e1-bc15-fbfd7556583a, 2e403177-52ee-497a-8815-79edf17acf1d, a1474af0-382b-4b4f-b90c-0f49c6a479f1
+:FILES: src/core/org-task-graph-serve.ts,test/core/org-task-graph-serve.test.ts
+:END:
+新增 ~src/core/org-task-graph-serve.ts~：用 Node 内置 ~http~ 建一个只绑回环的只读服务。路由包括页面、身份端点、变更列表、单变更快照、事件流占位与证据端点占位；非 GET 返回 405，Host 不是本机地址或本次端口时拒绝。服务用只读模式加载图数据，不写 ~task-graph.json~；监听根下 changes 目录与被订阅变更目录，合并短时间内的多次写入，关闭时清理 watcher、定时器与响应。身份端点只返回产品名、服务名、协议版本与规划根。
+*** Acceptance Criteria
+- ~pnpm exec vitest run test/core/org-task-graph-serve.test.ts~ 通过，使用真实回环 HTTP 服务与临时规划根，不使用 ~vi.mock~。
+- 断言：身份端点字段完整且不含任务正文；页面与快照返回 200；非 GET 返回 405 且带 Allow；非本机 Host 被拒；未知变更返回 404。
+- 断言：打开页面与读取快照后临时变更目录没有新增 ~task-graph.json~ 或其它文件。
+- 断言：关闭服务后端口可立即再次绑定，watcher 与定时器不残留。
+- ~pnpm exec tsc --noEmit~ 通过。
+- 先写能复现问题的失败测试，再实现；测试使用真实规划根、真实 HTTP 回环或真实 CLI 子进程，不使用 ~vi.mock~。
+* TODO 服务与增量：入口与协议
+:PROPERTIES:
+:ID: f0219735-093b-4df3-aa85-b7205e211458
+:END:
+并行落地顶层命令入口与增量协议：两者都依赖只读服务，写入范围不重叠。命令负责端口占用报错、启动输出、浏览器打开与中断退出；协议负责修订号、快照与增量事件、重连补发与全量重同步，以及模板里的侧栏与连接生命周期。
+** TODO 顶层 graph 命令与端口占用处理
+:PROPERTIES:
+:ID: ffc0898f-2995-4ab1-8164-dac2c2c74e53
+:DEPENDS_ON: 9d1e36c1-b6e7-4912-9a2b-9ff6b07fef33, d04013a3-b68e-4cbc-af5c-b500e7d5df4c
+:FILES: src/commands/graph.ts,src/cli/commands/graph.ts,src/cli/index.ts,src/commands/task.ts,src/cli/commands/task.ts,test/commands/graph.test.ts
+:END:
+新增 ~src/commands/graph.ts~ 与 ~src/cli/commands/graph.ts~，并在 ~src/cli/index.ts~ 注册顶层 ~graph~。位置参数与 ~--change~ 等价；~--serve~ 与 ~--format~、~--output~、~--json~ 互斥。默认端口固定为 ~4317~，~--port~ 覆盖；任何端口占用都立即报错并同时给出端口与 ~--port~ 提示，不探测占用者身份、不复用已有服务，也不静默换端口。启动摘要写标准错误、标准输出为空；默认只在桌面环境打开浏览器，~--no-open~ 关闭；中断信号关闭监听并释放端口。~src/commands/task.ts~ 与 ~src/cli/commands/task.ts~ 补 ~--serve~、~--port~ 与 ~--no-open~。
+*** Acceptance Criteria
+- ~pnpm exec vitest run test/commands/graph.test.ts~ 通过，使用真实 CLI 子进程与临时规划根，不使用 ~vi.mock~。
+- 断言：~graph <change>~ 与 ~task graph --change <change> --serve~ 使用同一服务实现与同一组选项语义。
+- 断言：~--serve~ 与 ~--format~、~--output~、~--json~ 同用时非零退出且不启动服务。
+- 断言：默认端口常量为 ~4317~；实际绑定用临时空闲端口，启动后标准输出为空、标准错误含 URL 与摘要两行。
+- 断言：同根第二个进程与一个非 OpenSpec 的真实 HTTP 服务分别占用端口时，CLI 都非零退出且错误含端口与 ~--port~；不发起身份探测、不复用服务、不改用其它端口。
+- 断言：非桌面环境或传 ~--no-open~ 时不调用打开命令；发送中断后端口可再次绑定。
+- ~pnpm exec tsc --noEmit~ 与 ~pnpm lint~ 通过。
+- 先写能复现问题的失败测试，再实现；测试使用真实规划根、真实 HTTP 回环或真实 CLI 子进程，不使用 ~vi.mock~。
+** TODO 增量 SSE 协议、重连与侧栏
+:PROPERTIES:
+:ID: 37cc6ed9-dbbe-42a6-af9d-38d3e920c102
+:DEPENDS_ON: 9d1e36c1-b6e7-4912-9a2b-9ff6b07fef33, c296fa4e-ffe0-42e1-bc15-fbfd7556583a, 2e403177-52ee-497a-8815-79edf17acf1d
+:FILES: src/core/org-task-graph-serve-protocol.ts,src/core/org-task-graph-serve.ts,src/core/templates/task-graph-html.ts,test/core/org-task-graph-serve-protocol.test.ts,test/core/templates/task-graph-html-template.test.ts
+:END:
+新增 ~src/core/org-task-graph-serve-protocol.ts~，并在 ~src/core/org-task-graph-serve.ts~ 与 ~src/core/templates/task-graph-html.ts~ 落地增量协议：每个变更独立修订号、变更列表独立列表修订号；连接先发变更列表与完整快照，之后发只含变化节点与边的增量事件与轻量变更列表事件；图事件带 SSE id，变更列表事件不带 id。重连按最后图修订号补发缺失事件，过期或未知则发完整快照；客户端按修订号严格应用，重复或过期丢弃，空洞时请求全量重同步。模板显示变更侧栏、连接状态与错误条，只持有一条 ~EventSource~，切换变更时关闭旧连接并用新变更重开；解析失败只显示错误并保留上一份数据。
+*** Acceptance Criteria
+- ~pnpm exec vitest run test/core/org-task-graph-serve-protocol.test.ts test/core/templates/task-graph-html-template.test.ts~ 通过，使用真实回环 SSE 与临时清单，不使用 ~vi.mock~。
+- 断言：首次连接先收到变更列表再收到完整快照；真实写入一个叶任务后只收到包含该任务与受影响边的增量事件，未变化节点不重复传输。
+- 断言：修订号单调；用 ~Last-Event-ID~ 重连时按顺序补发缺失事件；过期或未知修订号返回完整快照。
+- 断言：乱序事件放入待处理表，重复或过期修订号被丢弃，空洞持续时返回 resync；纯函数覆盖这些分支。
+- 断言：重复 ~:ID:~ 导致解析失败时只收到错误事件，上一份数据保留，修复后错误条消失。
+- 断言：模板只创建一条 ~EventSource~，切换变更时关闭旧连接；页面不使用 ~innerHTML~。
+- ~pnpm exec tsc --noEmit~ 通过。
+- 先写能复现问题的失败测试，再实现；测试使用真实规划根、真实 HTTP 回环或真实 CLI 子进程，不使用 ~vi.mock~。
+* TODO 服务与增量：证据与文档
+:PROPERTIES:
+:ID: 6d138a6b-aec0-4695-8a17-efb50f41470c
+:END:
+并行落地证据按需端点与补全、文档：证据端点把证据正文渲染成结构化块并按需返回，文档与补全表补上顶层 ~graph~、固定端口、占用报错与只读边界。
+** TODO 证据全文按需端点
+:PROPERTIES:
+:ID: 9c08de25-d40e-49ae-9af7-5bbaf70fe7b1
+:DEPENDS_ON: 37cc6ed9-dbbe-42a6-af9d-38d3e920c102, e2b9c893-a6ba-4dcc-a386-a5b5a4593dc1, a1474af0-382b-4b4f-b90c-0f49c6a479f1
+:FILES: src/core/org-task-graph-evidence.ts,src/core/org-task-graph-serve.ts,src/core/templates/task-graph-html.ts,test/core/org-task-graph-evidence.test.ts,test/core/templates/task-graph-html-template.test.ts
+:END:
+新增 ~src/core/org-task-graph-evidence.ts~，并在 ~src/core/org-task-graph-serve.ts~ 与 ~src/core/templates/task-graph-html.ts~ 接入证据按需读取：首屏数据只带证据摘要，不嵌全文；读者展开某条证据时，页面向 ~GET /api/evidence?change=<id>&task=<org-id>~ 请求，端点从只读图里取该任务的证据文本，用 Org 渲染器产出结构化块返回。未知变更或任务返回 404，缺参数返回 400，端点只接受 GET，且不写任何文件。文件模式的 ~--include-evidence-body~ 语义保持不变。
+*** Acceptance Criteria
+- ~pnpm exec vitest run test/core/org-task-graph-evidence.test.ts~ 通过，使用真实回环 HTTP 服务与临时规划根，不使用 ~vi.mock~。
+- 断言：服务快照只含证据摘要，不含完整正文；展开前不请求证据端点。
+- 断言：证据端点返回结构化块而不是 HTML 字符串；块内容与清单里的证据文本一致；未知任务与变更返回 404，缺参数返回 400。
+- 断言：端点只接受 GET，非 GET 返回 405；请求前后临时目录没有新增文件。
+- 断言：模板在展开时请求端点并用 DOM 构造渲染，请求失败显示错误；页面不使用 ~innerHTML~。
+- 断言：文件模式不带 ~--include-evidence-body~ 时仍只嵌摘要，带开关后才嵌正文。
+- ~pnpm exec tsc --noEmit~ 通过。
+- 先写能复现问题的失败测试，再实现；测试使用真实规划根、真实 HTTP 回环或真实 CLI 子进程，不使用 ~vi.mock~。
+** TODO 补全与命令文档
+:PROPERTIES:
+:ID: 2128186c-92fe-404e-8608-b4066b377354
+:DEPENDS_ON: ffc0898f-2995-4ab1-8164-dac2c2c74e53
+:FILES: src/core/completions/command-registry.ts,docs/cli.md,docs/commands.md,test/core/completions/command-registry.test.ts
+:END:
+在 ~src/core/completions/command-registry.ts~ 注册顶层 ~graph~，给 ~task graph~ 补 ~--serve~、~--port~ 与 ~--no-open~。在 ~docs/cli.md~ 与 ~docs/commands.md~ 补 ~openspec graph~ 与 ~task graph --serve~ 段落：固定默认端口 ~4317~、任意端口占用都报错并提示 ~--port~（不探测或复用）、只读与回环、变更列表与增量刷新、证据按需展开、Ctrl+C 释放端口、~--no-open~、非桌面环境只打印 URL。
+*** Acceptance Criteria
+- ~pnpm exec vitest run test/core/completions/command-registry.test.ts~ 通过，断言顶层 ~graph~ 与 ~task graph~ 新选项存在且描述一致。
+- 两个文档都出现 ~openspec graph~ 与 ~task graph --serve~ 的用法示例，并写明默认端口 ~4317~ 与 ~--port~ 的作用。
+- 文档写清任意端口占用都报错并提示 ~--port~，不探测或复用；并说明只读、回环、Ctrl+C、~--no-open~ 与非桌面环境只打印 URL。
+- 文档写清变更列表、增量刷新与证据按需展开，并说明文件模式仍用 ~--include-evidence-body~。
+- ~pnpm exec vitest run test/vocabulary-sweep.test.ts~ 通过。
+* TODO 最终全量验收
 :PROPERTIES:
 :ID: 40b53b73-9204-48a1-b388-23abfb77317f
 :END:
-全部叶子完成后统一验收，不写源码。
-** TODO 全量验收
+全部叶子完成后统一验收，不写源码。除原有的构建、全量测试、规格校验与任务图诊断外，还覆盖服务路由、端口占用处理、增量协议、证据端点与文档补全。
+** TODO 最终全量验收
 :PROPERTIES:
 :ID: 4ba855ba-0a19-457f-bd1f-07c9bb09ec31
-:DEPENDS_ON: 80b0efb4-0109-47ec-9153-d214ae6e1cc6, a2e7f80c-8986-48a7-9c80-f52003a0707b, 2e403177-52ee-497a-8815-79edf17acf1d, 663cd716-7dfe-4c8e-a2bf-875d84051ad7, a1474af0-382b-4b4f-b90c-0f49c6a479f1, d04013a3-b68e-4cbc-af5c-b500e7d5df4c, 7f5aee9a-c79e-43b0-9d40-4d0924181517, 18a1e1f4-eabd-496d-af9b-ab1cf3f320a1, febc0691-6543-4151-a17c-030852060968
+:DEPENDS_ON: 80b0efb4-0109-47ec-9153-d214ae6e1cc6, a2e7f80c-8986-48a7-9c80-f52003a0707b, 2e403177-52ee-497a-8815-79edf17acf1d, e2b9c893-a6ba-4dcc-a386-a5b5a4593dc1, 663cd716-7dfe-4c8e-a2bf-875d84051ad7, a1474af0-382b-4b4f-b90c-0f49c6a479f1, d04013a3-b68e-4cbc-af5c-b500e7d5df4c, 7f5aee9a-c79e-43b0-9d40-4d0924181517, 18a1e1f4-eabd-496d-af9b-ab1cf3f320a1, febc0691-6543-4151-a17c-030852060968, c296fa4e-ffe0-42e1-bc15-fbfd7556583a, 9d1e36c1-b6e7-4912-9a2b-9ff6b07fef33, ffc0898f-2995-4ab1-8164-dac2c2c74e53, 37cc6ed9-dbbe-42a6-af9d-38d3e920c102, 9c08de25-d40e-49ae-9af7-5bbaf70fe7b1, 2128186c-92fe-404e-8608-b4066b377354
 :RESOURCES: full-verify
 :END:
 全部叶子完成后跑一次全量验证，确认类型、测试、规格与任务图都干净；发现回归时回到对应波次的叶子修复，不在本叶子内改正序。
 *** Acceptance Criteria
 - ~pnpm build~ 通过。
-- ~pnpm test~ 全量通过，没有失败或被跳过的用例。
+- ~pnpm test~ 全量通过，没有失败或被跳过的用例；服务、协议、证据端点与命令的用例都包含在内。
 - ~openspec validate task-graph-animated-svg --strict --json~ 返回 valid 为真且 issues 为空。
 - ~openspec task graph --change task-graph-animated-svg --json~ 诊断为空，且同波次叶子的 ~:FILES:~ 两两不重叠。
+- 服务路由、身份端点、端口占用处理、增量重连与证据端点的真实回环测试通过；文件模式与 SVG 输出不受影响。
+- ~docs/cli.md~ 与 ~docs/commands.md~ 的端口占用、只读与证据说明与实现一致；补全表包含顶层 ~graph~ 与 ~task graph~ 新选项。
 - 本变更新增与修改的 Org 工件不出现绝对主目录路径。
