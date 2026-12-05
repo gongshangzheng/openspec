@@ -152,12 +152,12 @@ Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and .
 :RECORDED_AT: 2026-12-05T10:25:15.984Z
 :END:
 Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and ./node_modules/.bin/vitest run test/commands/task-graph-svg.test.ts test/commands/task-graph-html.test.ts test/commands/org-task-graph.test.ts --maxWorkers=2 --reporter=dot, all exit 0, 19/19. Temporary roots and built CLI cover format, file output, summaries, limits, depth, JSON option conflicts and evidence privacy. Staged diff check passed. No service registration or browser QA in this leaf.
-* TODO Wave 4：示例与文档
+* DOING Wave 4：示例与文档
 :PROPERTIES:
 :ID: 38d77561-aaf6-43a1-8c3a-bcab4e964b38
 :END:
 并行补示例资产与命令文档，文件互不重叠。
-** TODO 示例清单、示例 SVG 与一致性守卫
+** DOING 示例清单、示例 SVG 与一致性守卫
 :PROPERTIES:
 :ID: 7f5aee9a-c79e-43b0-9d40-4d0924181517
 :DEPENDS_ON: d04013a3-b68e-4cbc-af5c-b500e7d5df4c
@@ -169,7 +169,7 @@ Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and .
 - 带更新开关重跑后文件内容不变，即重生成是幂等的。
 - 示例 SVG 小于 64 KB，含模式元数据、图例与位置编号。
 - 期望路径用 ~path.join~ 构造，Windows 与 macOS 下用例通过。
-** TODO 命令文档
+** DONE 命令文档
 :PROPERTIES:
 :ID: 18a1e1f4-eabd-496d-af9b-ab1cf3f320a1
 :DEPENDS_ON: d04013a3-b68e-4cbc-af5c-b500e7d5df4c
@@ -180,6 +180,14 @@ Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and .
 - 两个文档都出现 svg 与 html 的用法示例，且明确写出 ~--output~ 只对两者有效。
 - 文档与实现一致：默认上限 400、摘要字段名、两条既有错误文案的新口径。
 - ~pnpm exec vitest run test/vocabulary-sweep.test.ts~ 通过。
+*** Evidence
+**** [PASS] 2026-12-05T10:34:12.192Z Planner reviewed both docs against accepted task graph CLI, including SVG/HTM...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 351704972ed3691a8b2cac527806ad479c84a4936ab45cc0556217c90f4b7a59
+:RECORDED_AT: 2026-12-05T10:34:12.192Z
+:END:
+Planner reviewed both docs against accepted task graph CLI, including SVG/HTML examples, --output scope, node limit 400, summary fields, privacy, reduced motion and no mode flag. Independently ran ./node_modules/.bin/vitest run test/vocabulary-sweep.test.ts --maxWorkers=2 --reporter=dot: 2/2 passed, exit 0; staged diff check passed.
 * TODO Wave 5：README
 :PROPERTIES:
 :ID: 9b5dd2f5-3bc4-4d33-aaf6-6e748ea5db27
@@ -254,7 +262,7 @@ Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and .
 :ID: f0219735-093b-4df3-aa85-b7205e211458
 :END:
 并行落地顶层命令入口与增量协议：两者都依赖只读服务，写入范围不重叠。命令负责端口占用报错、启动输出、浏览器打开与中断退出；协议负责修订号、快照与增量事件、重连补发与全量重同步，以及模板里的侧栏与连接生命周期。
-** TODO 顶层 graph 命令与端口占用处理
+** DOING 顶层 graph 命令与端口占用处理
 :PROPERTIES:
 :ID: ffc0898f-2995-4ab1-8164-dac2c2c74e53
 :DEPENDS_ON: 9d1e36c1-b6e7-4912-9a2b-9ff6b07fef33, d04013a3-b68e-4cbc-af5c-b500e7d5df4c
