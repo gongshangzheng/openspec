@@ -1,0 +1,194 @@
+#+TITLE: Design
+
+* Context
+
+本设计对应 ~openspec/changes/task-graph-animated-svg/proposal.org~ 。提案的 D1–D12 全部已确认，本文只解释怎么实现，以及为什么这么选。
+
+现状（都已核对源码）：
+
+- ~src/core/org-task-graph-mermaid.ts~ （235 行）用固定模板输出 Mermaid，布局交给 GitHub；它自己只决定可见节点、父子嵌套、深度收起的摘要框，以及边的省略与未解析计数。
+- ~src/commands/task.ts~ 的 graph 分支做格式校验：~--format~ 只接受 ~text~ 与 ~mermaid~ ，~--depth~ 仅允许 mermaid，~--json~ 与 mermaid 互斥，随后按分支打印；两条错误文案写在 ~task.ts~ 第 754 与 757 行附近，已被 ~test/commands/org-task-graph.test.ts~ 断言。
+- ~src/cli/commands/task.ts~ 用 Commander 的 ~.choices(['text', 'mermaid'])~ 声明 ~--format~ ，并单独声明 ~--depth~ 。
+- 图数据已够用：~OrgTaskGraphNode~ 带 ~position~ 、 ~state~ 、 ~depth~ 、 ~role~ 、 ~dependencies~ 、 ~summary~ ，叶任务节点带原始 ~evidence~ 文本；~src/core/org-task-evidence.ts~ 已导出 ~parseOrgTaskEvidenceRecords~ 。因此回放不需要改图投影层，也不新增 ~--json~ 字段。
+- 分发约束：~build.js~ 只跑 tsc，不拷贝任何非 TS 文件；~package.json~ 的 ~files~ 只有 ~dist~ 、 ~bin~ 与 ~schemas~ ；standalone 二进制只内嵌 tsc 产物；~src/core/artifact-graph/resolver.ts~ 展示了“随包资源按 ~import.meta.url~ 相对定位 + 二进制内嵌兜底”的既有做法。
+- 工程约束：Node ≥ 22.20、ESM、pnpm、无新增运行时依赖、跨 Windows 与 macOS 与 Linux。
+
+* Goals / Non-Goals
+
+实现边界：
+
+- 目标：默认带动画的 SVG（~--format svg~），自包含 HTML 交互视图（~--format html~）；两者共用同一份布局与时间轴；确定性输出；节点上限与显式报错；文档与示例有自动守卫。
+- 目标：HTML 的实现是一个固定模板 + 数据填充，交互逻辑全在模板里，渲染层只做转义与替换。
+- 不做：任何 ~--dynamic~ 之类的模式开关，也不区分静态版与动态版 SVG（D7）。
+- 不做：HTML 内导出图片（D8）、默认嵌入证据正文（D9）、引入 jsdom 或前端框架（D10）、两个渲染器共享坐标（D11）。
+- 不做：改 ~--format text~ 与 ~--format mermaid~ 的输出字节，改 ~task-graph.json~ 结构，或新增 ~--json~ 字段。
+
+* Decisions
+
+** 1. 文件布局与职责
+
+| 路径 | 状态 | 职责 |
+|------|------|------|
+| ~src/core/org-task-graph-layout.ts~ | 新增 | 共享语义层：可见性、层级、父框范围、同层文档顺序、边整理与省略计数 |
+| ~src/core/org-task-graph-svg-timeline.ts~ | 新增 | 共享时间轴：replay 与 wave-demo 的步骤、模式、计数、循环周期 |
+| ~src/core/org-task-graph-svg.ts~ | 新增 | 动画 SVG：坐标、主题常量、编号节点、图例、变更名与计数、元数据、节点上限 |
+| ~src/core/templates/task-graph-html.ts~ | 新增 | 固定 HTML 模板：内联 CSS 与内联 JS、两个占位符、无任何任务文本 |
+| ~src/core/org-task-graph-html.ts~ | 新增 | HTML 渲染层：构造数据 JSON、转义、占位符替换与自检 |
+| ~src/core/org-task-graph-mermaid.ts~ | 修改 | 改为消费 layout 的可见性与边整理，输出逐字节不变 |
+| ~src/commands/task.ts~ | 修改 | graph 分支：格式协商、~--output~ 落盘、上限与隐私开关、模式摘要 |
+| ~src/cli/commands/task.ts~ | 修改 | 声明 ~svg~ 与 ~html~ 选项、~--output~ 、~--max-nodes~ 、~--include-evidence-body~ |
+
+依赖方向单向：layout 不依赖任何新文件；timeline 只依赖 layout；svg 与 html 渲染层依赖 layout 与 timeline；模板模块零依赖；命令层依赖渲染层。模板与渲染层分成两个文件，是为了让“模板不变”与“数据填充”能被分别测试（D10）。
+
+** 2. 共享层边界（D11 落地）
+
+~org-task-graph-layout.ts~ 只产出纯数据，不产出字符串：
+
+- ~nodes~ ：~{ id, position, role, depth, state, level, orderInLevel, parentId, childIds, hiddenDescendantCount, frameBounds }~
+- ~edges~ ：~{ fromTaskId, toTaskId, resolved }~ ，外加 ~hiddenTaskIds~ 、 ~omittedDependencyCount~ 、 ~unresolvedDependencyCount~
+- 分层：叶任务按显式依赖做最长路径分层，无依赖为第 0 层；同层按文档顺序；父任务不参与分层，按子节点层区间形成 ~frameBounds~ ；~--depth~ 边界处父任务变成摘要框并记下隐藏数量。
+
+~org-task-graph-svg-timeline.ts~ 只产出纯数据：
+
+- ~mode~ （~replay~ 或 ~wave-demo~）、 ~steps~ （~{ atMs, nodeIds }~）、 ~waves~ 、 ~timestampedLeafCount~ 、 ~unparsedTimestampCount~ 、 ~durationMs~ 、 ~loopPeriodMs~ 。
+
+明确不共享的部分：坐标与几何常量（SVG 画布与浏览器视口尺寸不同）、颜色 token（SVG 只有深色，HTML 有深浅两套）、节点 DOM 结构（一个是 SVG 元素树，一个是 HTML 面板 + 内联 SVG）。
+
+** 3. 布局与坐标
+
+- 节点 84×32、圆角 6，列距 40，层距 72，父框内边距 12，画布外边距 24，头部 56，图例 96；字号固定 11。
+- 所有坐标取整，避免浮点误差进入快照；编号在节点内居中，父框只画边框与摘要计数。
+- 边走直角折线（出线 → 垂直 → 水平 → 入线），转折半径 6；连到父任务的边接到框边。
+- ~--depth~ 收起后的摘要框占其子树层区间，指向隐藏后代的边与 Mermaid 一样被省略并计数，不改接摘要框。
+- 坐标代码在 ~org-task-graph-svg.ts~ 内，因为浏览器侧用缩放与平移处理视口，不需要与 SVG 画布一致（D11）。
+
+** 4. 动画 SVG
+
+- 只用 CSS 动画：节点点亮用 ~opacity~ 与描边亮度，DOING 叠加呼吸关键帧，依赖边用 ~stroke-dasharray~ 与 ~stroke-dashoffset~ 模拟光点流动，波次扫光用 ~translateX~ ，整体 ~infinite~ 循环并在结尾停留。
+- 不用 SMIL：~prefers-reduced-motion~ 只能通过媒体查询关掉 CSS 动画，SMIL 关不掉，静止帧就交不出来。
+- 光晕用 ~<radialGradient>~ 低透明度外扩 + 描边增亮，不用 ~<filter>~ 与 ~feGaussianBlur~ ，避免大图渲染代价与渲染器差异。
+- 类名按布局序号生成（~n0~ 、 ~e1~ 之类），不出现任务 ID 或随机串；~animation-delay~ 由时间轴步骤换算，周期与 ~loopPeriodMs~ 一致。
+- ~@media (prefers-reduced-motion: reduce)~ 内把动画全部置 ~none~ ，节点停在最终状态，内容与动画终帧一致。
+- 元数据：~<title>~ 、 ~<desc>~ 、 ~<metadata>~ 写 ~ORG_TASK_GRAPH_SVG_TEMPLATE~ （版本常量）、变更名、模式、深度、可见节点数、隐藏任务数、时间戳计数；根元素带 ~role="img"~ 与 ~aria-label~ 。
+
+** 5. HTML 模板模块与占位符
+
+模板位置与分发（已核对 ~build.js~ 、 ~package.json~ 与二进制构建方式）：~src/core/templates/task-graph-html.ts~ 导出 ~TASK_GRAPH_HTML_TEMPLATE~ 常量。放 TS 模块而不是独立 ~.html~ 资源，是因为独立资源需要同时改三处（~build.js~ 增拷贝步骤、~package.json~ 的 ~files~ 增条目、standalone 二进制增嵌入），而 TS 模块随 tsc 产物直接分发。代价是模板写在模板字符串里，HTML 高亮与格式化受限，由模板快照兜底。
+
+模板内容：
+
+- 内联 CSS：CSS 变量定义深浅两套主题，工具栏、画布、详情面板、时间轴四个区块的样式，全部本地。
+- 内联 JS：读取 ~<script type="application/json" id="task-graph-data">~ 里的数据，建 SVG 元素树（~createElementNS~），事件委托处理点击与键盘，时间轴用 ~requestAnimationFrame~ 驱动 CSS 属性，筛选、搜索、折叠、依赖链高亮、缩放平移、波次视图、主题切换都在这里。
+- ~<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">~ ：显式禁止任何外部加载，既守住“零外部请求”，也让漏写的外部引用在浏览器里直接失败。
+- 两个占位符常量：~TASK_GRAPH_HTML_TITLE_PLACEHOLDER~ （~__TASK_GRAPH_TITLE__~）与 ~TASK_GRAPH_HTML_DATA_PLACEHOLDER~ （~__TASK_GRAPH_DATA__~）。模板里不出现 ~${~ ，避免被 TypeScript 模板字符串插值。
+
+渲染层规则：
+
+- 先 ~assertPlaceholders(template)~ ：断言两个占位符各恰好出现一次，缺一个、多一个或写错名字都抛错，避免漏填与双重注入。
+- 替换是字面替换（不用正则），数据只走一次替换，不在结果上做二次替换。
+- 数据 JSON：~JSON.stringify~ 后把 ~<~ 换作 ~\u003c~ 、 ~>~ 换作 ~\u003e~ 、 ~&~ 换作 ~\u0026~ 、U+2028 与 U+2029 换成转义序列，于是 ~</script>~ 无法闭合脚本块，HTML 注释与标签也无法被构造。
+- 标题走 HTML 实体转义（~&~ 、 ~<~ 、 ~>~ 、 ~"~ 、 ~'~）。进入属性或文本节点的值同样走实体转义；页面内渲染一律 ~textContent~ 与 DOM 构造，不使用 ~innerHTML~ 。
+- 替换完成后再断言结果里不再包含两个占位符文本，作为最后一道自检。
+
+数据契约（HTML 与 SVG 共用 layout/timeline，各自序列化所需字段）：
+
+- 顶层：~{ template, change, mode, waves, loopPeriodMs, durationMs, stats: { leaves, doneLeaves, timestampedLeaves, unparsedTimestamps, nodes }, nodes, edges, steps }~
+- 节点：~{ id, position, state, depth, parentId, role, dependencies, dependents, files, resources, evidenceSummaries }~ ；默认不含证据正文，只有 ~--include-evidence-body~ 时追加 ~evidenceBody~ 。
+- ~evidenceSummaries~ 只保留每条记录的结果、时间与摘要行，正文一律不进来（D9）。
+
+** 6. 时间轴（共享）
+
+- 时间戳来源：叶任务节点的 ~evidence~ 文本交给 ~parseOrgTaskEvidenceRecords~ ，优先取最后一条 ~pass~ 记录的 ~RECORDED_AT~ ，否则取最后一条带 ~RECORDED_AT~ 的记录。
+- 解析：正则匹配 ISO-8601 形状后用 ~Date.parse~ 校验，得到 ~NaN~ 即视为不可解析，只计数不参与排序。
+- replay：有时间戳的事件按升序（同值按文档顺序）；无时间戳的可见叶任务取“其前驱事件的最晚时间”与“上一事件时间”的较大者就位，保证不早于依赖。
+- wave-demo：至少一个可用时间戳都没有时启用，按 ~level~ 逐波点亮，每波 600 ms。
+- 归一化：首个事件归零；总时长压到不超过 9 秒（相邻事件最小 350 ms）；末尾停 1.6 秒后循环，周期写入 ~loopPeriodMs~ 。
+
+** 7. CLI 协商矩阵与文案
+
+~--format~ 的 choices 扩为 ~text~ 、 ~mermaid~ 、 ~svg~ 、 ~html~ ；~--depth~ 、 ~--output~ 、 ~--max-nodes~ 与 ~--include-evidence-body~ 只在 graph 子命令上声明。
+
+- ~--format svg~ ：默认输出带动画的 SVG。
+- ~--format html~ ：默认就是完整的交互视图，不需要任何额外开关。
+- ~--output <file>~ ：只与 ~svg~ 或 ~html~ 组合有效；与 ~text~ 或 ~mermaid~ 组合报错退出，不写文件。路径用 ~path.resolve~ 相对当前工作目录解析，写入走 ~src/core/file-state.ts~ 的 ~writeFileAtomically~ 。
+- ~--depth <n>~ ：允许 ~mermaid~ 、 ~svg~ 与 ~html~ ；与 ~text~ 组合仍报错，文案改为同时提到三个格式。
+- ~--json~ ：与 ~svg~ 和 ~html~ 互斥，文案沿用 mermaid 的句式并覆盖两个新格式。
+- ~--max-nodes <n>~ ：默认 400，接受 1 到 5000 的整数；可见节点数超过上限时抛错，消息同时给出实际数量、上限与两条出路（提高上限或加大收起深度），不截断、不静默丢弃。
+- ~--include-evidence-body~ ：只对 ~html~ 有效，与其它格式组合时报错。
+- 摘要一律写标准错误（模式、叶任务数、时间戳计数、波次、节点数、循环周期；带 ~--output~ 时再补路径与字节数），标准输出只承载 SVG 或 HTML 本体。
+
+** 8. 确定性
+
+- 不读时钟、不取随机数、不写绝对路径、不做与 locale 相关的格式化。
+- 坐标与尺寸取整；秒数固定一位小数；行尾固定 ~\n~ ；文件 UTF-8 无 BOM。
+- 遍历顺序完全由 ~graph.nodes~ 顺序、layout 顺序与时间轴步骤决定；JSON 键顺序由构造顺序固定。
+- 版本常量 ~ORG_TASK_GRAPH_SVG_TEMPLATE~ 与 ~ORG_TASK_GRAPH_HTML_TEMPLATE~ 分别写进 SVG 元数据与 HTML 的 ~<meta name="openspec-template">~ ，快照需要整体更新时有据可依。
+
+** 9. 测试计划与边界
+
+| 测试文件 | 覆盖 |
+|----------|------|
+| ~test/core/org-task-graph-layout.test.ts~ | 全展开与 ~--depth~ 收起、层级与同层顺序、父框范围、隐藏计数、边省略与未解析计数 |
+| ~test/core/org-task-graph-svg-timeline.test.ts~ | replay 排序与依赖不早于前驱、wave-demo 等长、不可解析计数、同输入同步骤 |
+| ~test/core/org-task-graph-svg.test.ts~ | 动画 SVG 快照、编号唯一文字、图例内容、元数据、reduced motion 段、上限报错 |
+| ~test/core/templates/task-graph-html-template.test.ts~ | 模板快照、两个占位符各出现一次、无 ~${~ 、CSP meta 存在、无外部 URL |
+| ~test/core/org-task-graph-html.test.ts~ | 填充结果断言：JSON 可解析、转义生效、占位符消失、节点与边数量一致、默认无证据正文、开关打开后有正文 |
+| ~test/commands/task-graph-svg.test.ts~ | ~--format svg~ 与 ~--output~ 、~--depth~ 、~--max-nodes~ 、摘要写 stderr |
+| ~test/commands/task-graph-html.test.ts~ | ~--format html~ 、~--include-evidence-body~ 的格式限制、~--json~ 互斥 |
+| ~test/commands/org-task-graph.test.ts~ | 既有断言随两条错误文案口径更新 |
+| ~test/core/org-task-graph-svg-sample.test.ts~ | 示例图一致性（见第 10 条） |
+
+边界约定：模板不变时只测填充（D10）；交互行为不写自动测试，改模板时更新模板快照并人工过一遍；不引入 jsdom。既有 ~test/core/org-task-graph.test.ts~ 的 Mermaid 断言一字不改，作为“抽取 layout 没改语义”的证据。
+
+** 10. 示例图与一致性守卫
+
+- 固定资产：~docs/assets/task-graph-demo/tasks.org~ （小型 leaf-v1 演示清单，含父子层级、四条显式依赖、TODO/DOING/DONE/CANCELLED 混合状态、三条带 ~RECORDED_AT~ 的 DONE 叶）与 ~docs/assets/task-graph-demo/task-graph-demo.svg~ 。
+- 路径以常量记在 ~test/core/org-task-graph-svg-sample.test.ts~ 顶部（~SAMPLE_DIR~ 、 ~SAMPLE_TASKS~ 、 ~SAMPLE_SVG~ ），符合仓库“生成物按名字跟踪”的约定。
+- 守卫：测试读 fixture，用 ~buildOrgTaskGraphFromContent~ 建图，用与命令相同的参数渲染，与提交的 SVG 逐字节比较；不一致即失败并给出重生成命令。
+- 重生成：~UPDATE_TASK_GRAPH_SAMPLE=1 pnpm exec vitest run test/core/org-task-graph-svg-sample.test.ts~ 。CI 由既有 ~pnpm test~ 覆盖，不新增 workflow。
+- 为什么不用真实 change：~--change~ 只解析 ~openspec/changes/~ 下非 ~archive~ 目录（~getAvailableChanges~ 明确排除 ~archive~），归档清单无法作为目标；伪造 change 目录会污染 ~openspec list~ 。因此演示清单作为文档资产固定提交，提案 D4 中“手工 ~--output~ 覆盖”落实为上面的重生成开关，结论（人工重生成 + 自动一致性校验）不变。
+
+** 11. 与 adapt-orch 变更的排序
+
+~feat/adapt-orch-waves-and-prune-workset~ 修改 ~src/commands/task.ts~ 的 next/batch/validate 分支（约 +300 行）并新增 ~specs/org-task-graph/spec.org~ delta，~src/cli/commands/task.ts~ 未改动。本变更对 ~src/commands/task.ts~ 就是增量编辑：在既有 ~--format~ 校验处扩两个格式、改两条错误文案、在 graph 分支加 ~svg~ 与 ~html~ 两个输出分支。顺序固定为：那个变更先合并，本分支 rebase 到它之上再实现与验收。
+
+** 12. 波次与文件所有权
+
+| 波次 | 叶子 | ~:FILES:~ | 依赖 |
+|------|------|-----------|------|
+| 1 | 抽出共享布局层 | ~src/core/org-task-graph-layout.ts~, ~src/core/org-task-graph-mermaid.ts~, ~test/core/org-task-graph-layout.test.ts~ | 无 |
+| 1 | 回放与波次演示时间轴 | ~src/core/org-task-graph-svg-timeline.ts~, ~test/core/org-task-graph-svg-timeline.test.ts~ | 无 |
+| 1 | 固定 HTML 模板模块 | ~src/core/templates/task-graph-html.ts~, ~test/core/templates/task-graph-html-template.test.ts~ | 无 |
+| 2 | 动画 SVG 渲染 | ~src/core/org-task-graph-svg.ts~, ~test/core/org-task-graph-svg.test.ts~ | 布局、时间轴 |
+| 2 | HTML 填充与转义 | ~src/core/org-task-graph-html.ts~, ~test/core/org-task-graph-html.test.ts~ | 布局、时间轴、模板 |
+| 3 | 命令接线 | ~src/commands/task.ts~, ~src/cli/commands/task.ts~, ~test/commands/task-graph-svg.test.ts~, ~test/commands/task-graph-html.test.ts~, ~test/commands/org-task-graph.test.ts~ | 两个渲染器 |
+| 4 | 示例清单与示例图 | ~docs/assets/task-graph-demo/~, ~test/core/org-task-graph-svg-sample.test.ts~ | 命令接线 |
+| 4 | 命令文档 | ~docs/cli.md~, ~docs/commands.md~ | 命令接线 |
+| 5 | README 引用示例图 | ~README.md~ | 示例图 |
+| 6 | 全量验收 | 无（~:RESOURCES: full-verify~） | 以上全部 |
+
+同一波次内的叶子写入范围两两互斥、互不依赖，可以并行；跨波次由依赖强制顺序。最后一个叶子只做全量验证，不写源码。
+
+* Risks / Trade-offs
+
+- *Mermaid 重构回归*：抽出 layout 会动既有渲染器。缓解：先跑既有 Mermaid 断言确认字节不变，layout 只搬代码不改语义。
+- *模板写在 TS 字符串里*：HTML 高亮、格式化与 lint 体验都变差。缓解：模板快照 + 占位符自检 + CSP meta；真需要独立资源时再按第 1 条的代价评估（已记入 Open Questions）。
+- *大图体积*：400 节点上限把最坏体积压到百 KB 量级；HTML 另需注意首屏渲染开销，节点与边的 DOM 数按此上限封顶。
+- *GitHub 渲染差异*：SVG 只用 ~<rect>/<path>/<text>/<circle>/<linearGradient>/<radialGradient>/<style>~ 与内联属性，不用 ~<foreignObject>~ 、外部字体与脚本。
+- *快照漂移*：图例、计数、编号与模板都随数据变化；用模板版本常量、模板快照与示例守卫把漂移变成显式的一次重生成。
+- *时间戳质量*：~RECORDED_AT~ 是自由文本，可能稀疏；无时间戳的节点按依赖就位，画面顺序仍正确，计数让读者看出推导占比。
+- *Windows 与大小写*：示例与输出路径一律 ~path.join~ 与 ~path.resolve~ 构造；写入统一 UTF-8 与 ~\n~ ，避免 CRLF 进入快照。
+- *隐私*：默认不嵌证据正文；即使显式开启也只作只读展示，模板不把它放进属性或 ~innerHTML~ 。
+
+* Migration Plan
+
+- 纯新增能力面：不迁移数据，不改既有输出。回滚 = 删四个新文件与模板模块、还原 graph 分支与选项声明、撤掉示例资产与文档段落。
+- 发布顺序：实现与验收在分支完成；示例图与 README 同批提交，避免 README 引用不存在的图片；~docs/cli.md~ 与 ~docs/commands.md~ 与代码同批。
+- 用户可见变化：~--format~ 多了 ~svg~ 与 ~html~，~--output~ 与 ~--depth~ 的作用域扩大，新增 ~--max-nodes~ 与 ~--include-evidence-body~；既有脚本不受影响。
+
+* Open Questions
+
+- ~--max-nodes~ 默认 400 是否误伤真实大清单：实现后用仓库里最大的清单实测一次再决定是否调整。
+- 是否把 HTML 模板从 TS 字符串拆成独立 ~.html~ 资源：若 JSON 与 DOM 数量持续变大、模板难以维护，可改走 ~build.js~ 拷贝 + ~package.json~ 的 ~files~ + 二进制嵌入三处；当前不值得。
+- 是否把“编号即节点”的口径也应用到 Mermaid 输出：当前保持现状，改动需单独变更。
+- 是否让 ~--change~ 也能解析归档清单，从而让示例图直接由真实历史生成：属于读路径语义扩展，超出本变更。

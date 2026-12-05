@@ -1,0 +1,147 @@
+#+TITLE: Tasks
+#+STARTUP: num
+#+OPENSPEC_TASK_MODEL: leaf-v1
+#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED
+
+* TODO Wave 1：渲染底座
+:PROPERTIES:
+:ID: 587bbf81-b3d1-4d69-92e8-97b4a6a3c8c7
+:END:
+先落地三个互不依赖的共享件：布局语义层、回放时间轴、HTML 固定模板。前提：本变更排在 adapt-orch-waves-and-prune-workset 合并之后落地；那个分支改的是 src/commands/task.ts 的 next/batch/validate 分支，本变更只在同一文件的 graph 分支上做增量编辑。
+** TODO 抽出共享布局层并保持 Mermaid 输出不变
+:PROPERTIES:
+:ID: 80b0efb4-0109-47ec-9153-d214ae6e1cc6
+:FILES: src/core/org-task-graph-layout.ts,src/core/org-task-graph-mermaid.ts,test/core/org-task-graph-layout.test.ts
+:END:
+把 ~src/core/org-task-graph-mermaid.ts~ 中决定可见性、父子嵌套、同层文档顺序、深度收起摘要与边省略计数的逻辑抽到新文件 ~src/core/org-task-graph-layout.ts~ ，只导出纯数据：可见节点、层级与同层序号、父框范围、隐藏数量、边与省略和未解析计数。Mermaid 渲染器改为消费它，输出字节保持不变；后续 SVG 与 HTML 两个渲染器复用同一份结果，不再各写一套可见性规则。
+*** Acceptance Criteria
+- ~pnpm exec vitest run test/core/org-task-graph.test.ts~ 不改一行断言即通过，证明 Mermaid 输出逐字节不变。
+- 新增 ~test/core/org-task-graph-layout.test.ts~ 覆盖：全展开与 ~--depth~ 收起、深度边界的隐藏计数、指向隐藏后代的边被省略并计数、父任务依赖连到父框、同层按文档顺序。
+- 布局模块是纯函数加纯数据：不拼字符串、不读文件、不读时钟、不含坐标。
+- ~pnpm exec tsc --noEmit~ 通过，且 ~git diff --stat~ 不包含 ~test/core/org-task-graph.test.ts~ 。
+** TODO 回放与波次演示的共享时间轴
+:PROPERTIES:
+:ID: a2e7f80c-8986-48a7-9c80-f52003a0707b
+:FILES: src/core/org-task-graph-svg-timeline.ts,test/core/org-task-graph-svg-timeline.test.ts
+:END:
+新增 ~src/core/org-task-graph-svg-timeline.ts~ ：对每个可见叶任务取节点上的证据文本，用已导出的 ~parseOrgTaskEvidenceRecords~ 解析 ~RECORDED_AT~ ，只有能按 ISO-8601 解析的值参与排序，其余计入不可解析条数。至少一个可用时间戳时输出 replay 步骤（同值按文档顺序，缺时间戳的叶任务取其前驱事件的最晚时间就位），否则按布局层级输出 wave-demo 步骤，每波 600 毫秒。总时长压到不超过 9 秒（相邻事件最小间隔 350 毫秒），末尾停 1.6 秒，输出纯数据：步骤、模式、波次数、时间戳计数、总时长与循环周期。
+*** Acceptance Criteria
+- ~pnpm exec vitest run test/core/org-task-graph-svg-timeline.test.ts~ 通过。
+- 覆盖：部分时间戳时为 replay 且后继不早于前驱；全部无时间戳时为 wave-demo 且每波等长；自由文本时间戳计入不可解析且不参与排序；同一输入两次调用得到相同步骤。
+- 输出不含时钟、随机数与绝对路径；~pnpm exec tsc --noEmit~ 通过。
+** TODO 固定 HTML 模板模块
+:PROPERTIES:
+:ID: 2e403177-52ee-497a-8815-79edf17acf1d
+:FILES: src/core/templates/task-graph-html.ts,test/core/templates/task-graph-html-template.test.ts
+:END:
+新增 ~src/core/templates/task-graph-html.ts~ ，导出 ~TASK_GRAPH_HTML_TEMPLATE~ 常量与两个占位符常量（标题与数据）。模板里放全部内联 CSS 与内联 JavaScript：深浅主题变量、工具栏、画布、详情面板、时间轴四个区块；交互（点击与键盘详情、父任务折叠、播放暂停拖动倍速、状态筛选、编号与标题搜索、上下游依赖链高亮、缩放平移、波次视图、主题切换）全部在模板里实现。模板不含任何任务文本，不出现模板字符串插值标记，并带 ~Content-Security-Policy~ meta 禁止一切外部加载。
+*** Acceptance Criteria
+- ~pnpm exec vitest run test/core/templates/task-graph-html-template.test.ts~ 通过，含模板文本快照。
+- 断言：两个占位符各恰好出现一次；模板里不出现模板字符串插值标记；含 default-src 为 none 的 CSP meta；不含外部 URL、外部字体与第三方库引用。
+- 模板是纯常量，导入时不读文件、不读时钟；~pnpm exec tsc --noEmit~ 通过。
+* TODO Wave 2：两个渲染器
+:PROPERTIES:
+:ID: 8cd5dbaf-b907-41a1-90d4-a06cd48e1cc7
+:END:
+在共享布局与时间轴之上并行落地 SVG 与 HTML 两个渲染器，文件互不重叠。
+** TODO 动画 SVG 渲染
+:PROPERTIES:
+:ID: 663cd716-7dfe-4c8e-a2bf-875d84051ad7
+:DEPENDS_ON: 80b0efb4-0109-47ec-9153-d214ae6e1cc6, a2e7f80c-8986-48a7-9c80-f52003a0707b
+:FILES: src/core/org-task-graph-svg.ts,test/core/org-task-graph-svg.test.ts
+:END:
+新增 ~src/core/org-task-graph-svg.ts~ ：消费布局与时间轴，算整数坐标，每个任务画成圆角矩形，节点内只写位置编号，父任务画成覆盖子节点的边框，显式依赖画成直角折线箭头；图内嵌状态图例（仅状态色与编号含义）、变更名与已交付叶任务计数；动画全部用 CSS（点亮、DOING 呼吸、边上光点流动、波次扫光、循环与末尾停留），查看环境声明减少动态效果时输出终帧静止画面；光晕用径向渐变不用滤镜；元数据写模板版本常量、模式、深度与计数；可见节点数超过上限时抛错。
+*** Acceptance Criteria
+- ~pnpm exec vitest run test/core/org-task-graph-svg.test.ts~ 通过，含动画与减少动态效果两段快照。
+- 断言：节点文字只有位置编号，不出现标题与正文；图例只含状态色与编号含义；同一输入两次渲染逐字节相同；输出含减少动态效果的媒体查询段，且不出现 SMIL 动画标签与滤镜标签。
+- 超过默认上限 400 个可见节点时抛出的错误同时含实际数量与上限；指定 ~--depth~ 后摘要框显示隐藏数量。
+** TODO HTML 填充、转义与隐私裁剪
+:PROPERTIES:
+:ID: a1474af0-382b-4b4f-b90c-0f49c6a479f1
+:DEPENDS_ON: 80b0efb4-0109-47ec-9153-d214ae6e1cc6, a2e7f80c-8986-48a7-9c80-f52003a0707b, 2e403177-52ee-497a-8815-79edf17acf1d
+:FILES: src/core/org-task-graph-html.ts,test/core/org-task-graph-html.test.ts
+:END:
+新增 ~src/core/org-task-graph-html.ts~ ：把布局、时间轴与图数据序列化成数据契约（变更名、模式、波次、循环周期、统计、节点、边、步骤；节点含位置、状态、深度、父子、依赖与被依赖、写入范围、独占资源与证据摘要），先校验模板里两个占位符各恰好出现一次，再做字面替换；JSON 在 ~JSON.stringify~ 之后转义尖括号、与号以及 U+2028 与 U+2029，标题与进入属性或文本节点的值走 HTML 实体转义；默认不含证据正文，只有显式请求才追加正文；替换后自检结果里不再含占位符。
+*** Acceptance Criteria
+- ~pnpm exec vitest run test/core/org-task-graph-html.test.ts~ 通过。
+- 断言：嵌入数据可被 JSON 解析；标题里含脚本结束标签时输出中不出现可闭合脚本块的原文；默认输出不含证据正文，显式请求后才含；占位符全部消失；节点与边数量与图数据一致。
+- 同一输入两次渲染逐字节相同；不含时钟、随机数与绝对路径。
+* TODO Wave 3：命令接线
+:PROPERTIES:
+:ID: c41dde6b-a550-4939-b47d-6a44b9023437
+:END:
+把两个渲染器接到 task graph 上，并对 src/commands/task.ts 做增量编辑。该文件同时被 adapt-orch-waves-and-prune-workset 修改，必须在它合并后 rebase 再做。
+** TODO 命令接线：svg 与 html 格式、--output、上限与摘要
+:PROPERTIES:
+:ID: d04013a3-b68e-4cbc-af5c-b500e7d5df4c
+:DEPENDS_ON: 663cd716-7dfe-4c8e-a2bf-875d84051ad7, a1474af0-382b-4b4f-b90c-0f49c6a479f1
+:FILES: src/commands/task.ts,src/cli/commands/task.ts,test/commands/task-graph-svg.test.ts,test/commands/task-graph-html.test.ts,test/commands/org-task-graph.test.ts
+:END:
+在 ~src/commands/task.ts~ 的 graph 分支做增量编辑：格式 choices 增 ~svg~ 与 ~html~ ；~--output~ 只与两者组合有效并用 ~writeFileAtomically~ 写入、相对路径按 ~path.resolve~ 解析；~--depth~ 允许 mermaid、svg 与 html；~--json~ 与 svg 和 html 互斥；新增 ~--max-nodes~ （默认 400，允许 1 到 5000）与 ~--include-evidence-body~ （仅 html）；模式与计数摘要写标准错误，标准输出只承载本体。~src/cli/commands/task.ts~ 增补对应选项声明，不新增任何模式开关。
+*** Acceptance Criteria
+- ~pnpm exec vitest run test/commands/task-graph-svg.test.ts test/commands/task-graph-html.test.ts test/commands/org-task-graph.test.ts~ 通过。
+- 覆盖：~--output~ 配 text 或 mermaid 报错且不写文件；~--json~ 配 svg 或 html 报错；~--depth~ 配 text 仍报错、配 svg 与 html 可用；~--max-nodes~ 越界与超限报错；~--include-evidence-body~ 配非 html 格式报错；标准输出不含摘要。
+- 标准错误摘要含模式、叶数、时间戳计数、波次、节点数与循环周期；带 ~--output~ 时补路径与字节数。
+- ~pnpm exec tsc --noEmit~ 与 ~pnpm lint~ 通过。
+* TODO Wave 4：示例与文档
+:PROPERTIES:
+:ID: 38d77561-aaf6-43a1-8c3a-bcab4e964b38
+:END:
+并行补示例资产与命令文档，文件互不重叠。
+** TODO 示例清单、示例 SVG 与一致性守卫
+:PROPERTIES:
+:ID: 7f5aee9a-c79e-43b0-9d40-4d0924181517
+:DEPENDS_ON: d04013a3-b68e-4cbc-af5c-b500e7d5df4c
+:FILES: docs/assets/task-graph-demo/tasks.org,docs/assets/task-graph-demo/task-graph-demo.svg,test/core/org-task-graph-svg-sample.test.ts
+:END:
+新增 ~docs/assets/task-graph-demo/tasks.org~ （含父子层级、四条显式依赖、TODO 与 DOING 与 DONE 与 CANCELLED 混合状态，以及三条带 ~RECORDED_AT~ 的 DONE 叶）与由它渲染出的 ~docs/assets/task-graph-demo/task-graph-demo.svg~ ；新增 ~test/core/org-task-graph-svg-sample.test.ts~ ，用 ~buildOrgTaskGraphFromContent~ 重新渲染并与提交文件逐字节比较，失败消息给出重生成命令，环境变量打开更新开关时改写文件。三个路径以常量记在测试文件顶部。
+*** Acceptance Criteria
+- ~pnpm exec vitest run test/core/org-task-graph-svg-sample.test.ts~ 通过。
+- 带更新开关重跑后文件内容不变，即重生成是幂等的。
+- 示例 SVG 小于 64 KB，含模式元数据、图例与位置编号。
+- 期望路径用 ~path.join~ 构造，Windows 与 macOS 下用例通过。
+** TODO 命令文档
+:PROPERTIES:
+:ID: 18a1e1f4-eabd-496d-af9b-ab1cf3f320a1
+:DEPENDS_ON: d04013a3-b68e-4cbc-af5c-b500e7d5df4c
+:FILES: docs/cli.md,docs/commands.md
+:END:
+在 ~docs/cli.md~ 与 ~docs/commands.md~ 的 task graph 段落补 ~--format svg~ 与 ~--format html~ 的行为：默认带动画、减少动态效果时的静止帧、HTML 的交互能力、~--output~ 的作用域、~--max-nodes~ 默认 400 与超限报错、~--include-evidence-body~ 默认关闭与隐私提示、模式摘要字段；并写明不提供模式开关。
+*** Acceptance Criteria
+- 两个文档都出现 svg 与 html 的用法示例，且明确写出 ~--output~ 只对两者有效。
+- 文档与实现一致：默认上限 400、摘要字段名、两条既有错误文案的新口径。
+- ~pnpm exec vitest run test/vocabulary-sweep.test.ts~ 通过。
+* TODO Wave 5：README
+:PROPERTIES:
+:ID: 9b5dd2f5-3bc4-4d33-aaf6-6e748ea5db27
+:END:
+README 引用示例图，依赖示例资产先落地。
+** TODO README 引用示例图
+:PROPERTIES:
+:ID: febc0691-6543-4151-a17c-030852060968
+:DEPENDS_ON: 7f5aee9a-c79e-43b0-9d40-4d0924181517
+:FILES: README.md
+:END:
+在 ~README.md~ 的合适位置以图片方式引用 ~docs/assets/task-graph-demo/task-graph-demo.svg~ ，配一句说明这是按真实执行历史回放的演示，并给出一条生成命令。
+*** Acceptance Criteria
+- 图片路径相对仓库根可解析，且该文件已存在于 ~docs/assets/task-graph-demo/~ 。
+- 说明文字不承诺 GIF 或 MP4，也不引用任何外部资源。
+- 生成命令与 ~docs/cli.md~ 中的写法一致。
+* TODO Wave 6：全量验收
+:PROPERTIES:
+:ID: 40b53b73-9204-48a1-b388-23abfb77317f
+:END:
+全部叶子完成后统一验收，不写源码。
+** TODO 全量验收
+:PROPERTIES:
+:ID: 4ba855ba-0a19-457f-bd1f-07c9bb09ec31
+:DEPENDS_ON: 80b0efb4-0109-47ec-9153-d214ae6e1cc6, a2e7f80c-8986-48a7-9c80-f52003a0707b, 2e403177-52ee-497a-8815-79edf17acf1d, 663cd716-7dfe-4c8e-a2bf-875d84051ad7, a1474af0-382b-4b4f-b90c-0f49c6a479f1, d04013a3-b68e-4cbc-af5c-b500e7d5df4c, 7f5aee9a-c79e-43b0-9d40-4d0924181517, 18a1e1f4-eabd-496d-af9b-ab1cf3f320a1, febc0691-6543-4151-a17c-030852060968
+:RESOURCES: full-verify
+:END:
+全部叶子完成后跑一次全量验证，确认类型、测试、规格与任务图都干净；发现回归时回到对应波次的叶子修复，不在本叶子内改正序。
+*** Acceptance Criteria
+- ~pnpm build~ 通过。
+- ~pnpm test~ 全量通过，没有失败或被跳过的用例。
+- ~openspec validate task-graph-animated-svg --strict --json~ 返回 valid 为真且 issues 为空。
+- ~openspec task graph --change task-graph-animated-svg --json~ 诊断为空，且同波次叶子的 ~:FILES:~ 两两不重叠。
+- 本变更新增与修改的 Org 工件不出现绝对主目录路径。
