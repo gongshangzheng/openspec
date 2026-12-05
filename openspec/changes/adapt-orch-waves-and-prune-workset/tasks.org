@@ -401,7 +401,7 @@ Merged 7d5e2eef. Independent tester: leftover greps for workset and openspec fee
 :END:
 在全部前序叶子完成后跑一次全量验证，确认类型、测试、规格与任务图都干净。
 
-** DOING 收口 Wave 4 遗留红灯与 Wave 1 遗留项
+** DONE 收口 Wave 4 遗留红灯与 Wave 1 遗留项
 :PROPERTIES:
 :ID: b0417cb7-0953-4df4-adc6-d61fda7dfb1e
 :DEPENDS_ON: 1dfed203-b022-4b40-8ec5-f14648de0049, bae5da2c-0c09-4f3a-b981-e352095add7e
@@ -413,7 +413,15 @@ Merged 7d5e2eef. Independent tester: leftover greps for workset and openspec fee
 - ~node scripts/generate-skillssh.mjs~ 后 ~git diff~ 为空，且 skillssh-parity、router-skill 与 global-skills 三套用例通过。
 - ~src/core/id.ts~ 中不再出现 workset 字符串。
 - 全量 ~vitest~ 运行 0 失败。
-** TODO 全量类型检查与测试
+*** Evidence
+**** [PASS] 2026-12-05T04:39:12.389Z 5.1 closure, tester PASS
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: b4c43aa1c0eed994f09786cf5bc316d3e424aee4a5d20ef6de0c229b7ffb1931
+:RECORDED_AT: 2026-12-05T04:39:12.389Z
+:END:
+Merge 3db49fbf (leaf eea42a52). fish test registry-driven, skills hash 1638dcf26ba9 idempotent, id.ts workset-free; tsc 0 and full vitest 0 failures. Independent tester report openspec/.orch/reports/2026-12-05-adapt-closure-tester.md.
+** DOING 全量类型检查与测试
 :PROPERTIES:
 :ID: a1fa3d48-f514-4f07-9cf3-3985b03faa8f
 :DEPENDS_ON: 956a72ca-6ecb-49f2-a318-61b94482f2b0, c3a76c91-e9ad-4d04-a103-4ee4ccb69229, 262fce75-4d6f-440b-826b-169d4976a3ad, cbd8393a-d486-41d4-81ab-649d9d591215, 29599ac2-0819-4afe-bdfb-143aeac7cf48, d2a152fc-f082-4a2d-b005-add955cf6ab5, 17924918-013a-40a2-9c65-363281f39357, 731fcfd1-1bdd-4ae4-abdd-496df70bdb30, 0522092e-7f8c-4fa0-a553-f258a0d34b91, 09deb339-2434-4b50-8feb-8e5f1fbe0737, 16100f0a-363b-43ed-92c5-1684851855d1, 4dd5cd93-ad65-41ef-98cb-c93e66d030e3, 237f5eb5-64ae-4b1f-8a93-1ad6d9af0b46, 24a1f863-3836-44a0-8827-4f78852cd566, 4dbd3810-eeb2-4665-8247-2b657bd3cd06, 1dfed203-b022-4b40-8ec5-f14648de0049, bae5da2c-0c09-4f3a-b981-e352095add7e, b0417cb7-0953-4df4-adc6-d61fda7dfb1e
