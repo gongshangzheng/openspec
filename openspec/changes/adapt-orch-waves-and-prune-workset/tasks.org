@@ -395,16 +395,28 @@ Merged 1eff5823. Independent tester at 7d5e2eef: AC 32/32 green (completion regi
 :END:
 Merged 7d5e2eef. Independent tester: leftover greps for workset and openspec feedback = 0, docs/CLI consistent, vocabulary sweep 2/2. One low-severity doc inaccuracy noted in the report (Finding 2). Report: openspec/.orch/reports/2026-12-05-adapt-wave4-tester.md
 
-* TODO Wave 5：全量验证
+* DOING Wave 5：全量验证
 :PROPERTIES:
 :ID: 4c0adb55-033f-4c83-85e6-c5ac4e3b861a
 :END:
 在全部前序叶子完成后跑一次全量验证，确认类型、测试、规格与任务图都干净。
 
+** DOING 收口 Wave 4 遗留红灯与 Wave 1 遗留项
+:PROPERTIES:
+:ID: b0417cb7-0953-4df4-adc6-d61fda7dfb1e
+:DEPENDS_ON: 1dfed203-b022-4b40-8ec5-f14648de0049, bae5da2c-0c09-4f3a-b981-e352095add7e
+:FILES: test/core/completions/generators/fish-generator.test.ts,skills/openspec/SKILL.md,src/core/id.ts
+:END:
+收口 Wave 4 测试报告中的三处未归属问题：(1) ~test/core/completions/generators/fish-generator.test.ts~ 仍硬编码路径旗标 [path, code-workspace, member]，而 4.1 已移除 workset create --member 并新增 task evidence --report-file，导致该用例红灯，按注册表路径旗标同步一行即可；(2) ~skills/openspec/SKILL.md~ 第 10 行的 references 摘要仍为 ~4dc55c469b49~，而生成结果为 ~1638dcf26ba9~，这是 skillssh-parity、router-skill 与 global-skills 共 10 个基线失败的唯一原因，用 ~node scripts/generate-skillssh.mjs~ 重新生成；(3) ~src/core/id.ts~ 第 36-38 行注释仍提到 workset member labels，仅删除该分句，不改行为。
+*** Acceptance Criteria
+- ~pnpm exec vitest run test/core/completions/generators/fish-generator.test.ts~ 通过，且用例按注册表枚举路径旗标，不含已移除的 member 旗标。
+- ~node scripts/generate-skillssh.mjs~ 后 ~git diff~ 为空，且 skillssh-parity、router-skill 与 global-skills 三套用例通过。
+- ~src/core/id.ts~ 中不再出现 workset 字符串。
+- 全量 ~vitest~ 运行 0 失败。
 ** TODO 全量类型检查与测试
 :PROPERTIES:
 :ID: a1fa3d48-f514-4f07-9cf3-3985b03faa8f
-:DEPENDS_ON: 956a72ca-6ecb-49f2-a318-61b94482f2b0,c3a76c91-e9ad-4d04-a103-4ee4ccb69229,262fce75-4d6f-440b-826b-169d4976a3ad,cbd8393a-d486-41d4-81ab-649d9d591215,29599ac2-0819-4afe-bdfb-143aeac7cf48,d2a152fc-f082-4a2d-b005-add955cf6ab5,17924918-013a-40a2-9c65-363281f39357,731fcfd1-1bdd-4ae4-abdd-496df70bdb30,0522092e-7f8c-4fa0-a553-f258a0d34b91,09deb339-2434-4b50-8feb-8e5f1fbe0737,16100f0a-363b-43ed-92c5-1684851855d1,4dd5cd93-ad65-41ef-98cb-c93e66d030e3,237f5eb5-64ae-4b1f-8a93-1ad6d9af0b46,24a1f863-3836-44a0-8827-4f78852cd566,4dbd3810-eeb2-4665-8247-2b657bd3cd06,1dfed203-b022-4b40-8ec5-f14648de0049,bae5da2c-0c09-4f3a-b981-e352095add7e
+:DEPENDS_ON: 956a72ca-6ecb-49f2-a318-61b94482f2b0, c3a76c91-e9ad-4d04-a103-4ee4ccb69229, 262fce75-4d6f-440b-826b-169d4976a3ad, cbd8393a-d486-41d4-81ab-649d9d591215, 29599ac2-0819-4afe-bdfb-143aeac7cf48, d2a152fc-f082-4a2d-b005-add955cf6ab5, 17924918-013a-40a2-9c65-363281f39357, 731fcfd1-1bdd-4ae4-abdd-496df70bdb30, 0522092e-7f8c-4fa0-a553-f258a0d34b91, 09deb339-2434-4b50-8feb-8e5f1fbe0737, 16100f0a-363b-43ed-92c5-1684851855d1, 4dd5cd93-ad65-41ef-98cb-c93e66d030e3, 237f5eb5-64ae-4b1f-8a93-1ad6d9af0b46, 24a1f863-3836-44a0-8827-4f78852cd566, 4dbd3810-eeb2-4665-8247-2b657bd3cd06, 1dfed203-b022-4b40-8ec5-f14648de0049, bae5da2c-0c09-4f3a-b981-e352095add7e, b0417cb7-0953-4df4-adc6-d61fda7dfb1e
 :END:
 跑全量类型检查与测试，并复核规格、任务图与 Org 规范；发现回归时回到对应波次的叶子修复，不在本叶子内直接改正序。
 
