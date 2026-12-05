@@ -1,6 +1,7 @@
 import * as fs from 'node:fs';
 import * as http from 'node:http';
 import * as path from 'node:path';
+import { createGraphDelta, replayGraphEvents, type GraphDelta } from './org-task-graph-serve-protocol.js';
 import { getOrgTaskGraphChanges, type OrgTaskGraphChangeRecord } from './org-task-graph-changes.js';
 import { renderOrgTaskGraphHtml } from './org-task-graph-html.js';
 import {
@@ -175,10 +176,14 @@ export async function startOrgTaskGraphServer(
   options: StartOrgTaskGraphServerOptions
 ): Promise<OrgTaskGraphServer> {
   const root = path.resolve(options.planningRoot);
-  const names = [...new Set(options.changeNames)].sort();
+  let names = [...new Set(options.changeNames)].sort();
   const changesDir = path.join(root, 'openspec', 'changes');
   const snapshots = new Map<string, LoadedSnapshot>();
-  const clients = new Set<http.ServerResponse>();
+  const clients = new Map<http.ServerResponse, string>();
+  const histories = new Map<string, GraphDelta[]>();
+  const errors = new Map<string, string>();
+  let listRevision = 1;
+  let refreshQueue = Promise.resolve();
   const watchers = new Map<string, fs.FSWatcher>();
   const timers = new Map<string, NodeJS.Timeout>();
   let changes = await getOrgTaskGraphChanges(root, names);
@@ -197,26 +202,56 @@ export async function startOrgTaskGraphServer(
     }
   };
 
+  const send = (client: http.ServerResponse, event: string, data: unknown, id?: number): void => {
+    client.write(`${id === undefined ? '' : `id: ${id}\n`}event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  };
   const refresh = (name?: string): void => {
     const key = name ?? '*';
     const previous = timers.get(key);
     if (previous) clearTimeout(previous);
     timers.set(key, setTimeout(() => {
       timers.delete(key);
-      void (async () => {
-        changes = await getOrgTaskGraphChanges(root, names);
+      refreshQueue = refreshQueue.then(async () => {
+        if (closed) return;
+        if (!name) {
+          const entries = await fs.promises.readdir(changesDir, { withFileTypes: true });
+          names = entries.filter((entry) => entry.isDirectory() && entry.name !== 'archive').map((entry) => entry.name).sort();
+          for (const item of names) addWatcher(path.join(changesDir, item), item);
+        }
+        const nextChanges = (await getOrgTaskGraphChanges(root, names)).map((entry) => {
+          const previous = changes.find((item) => item.name === entry.name);
+          return entry.status === 'invalid' && snapshots.has(entry.name) && previous ? previous : entry;
+        });
+        if (JSON.stringify(changes) !== JSON.stringify(nextChanges)) {
+          changes = nextChanges;
+          listRevision++;
+          for (const client of clients.keys()) send(client, 'changes', { listRevision, changes });
+        }
         const targets = name ? [name] : [...snapshots.keys()];
         for (const target of targets) {
           const old = snapshots.get(target);
+          if (!old) continue;
           try {
-            const next = await loadSnapshot(root, target, names, changes, (old?.revision ?? 0) + 1);
+            const next = await loadSnapshot(root, target, names, changes, old.revision + 1);
+            const before = pagePayload(old.html);
+            const after = pagePayload(next.html);
+            const delta = createGraphDelta(target, next.revision, before, after);
+            const changed = delta.nodes.length || delta.edges.length || delta.removedNodeIds.length || delta.removedEdges.length || delta.timeline || JSON.stringify(before.stats) !== JSON.stringify(after.stats);
+            const recovered = errors.delete(target);
+            if (!changed && !recovered) continue;
             snapshots.set(target, next);
-          } catch {
-            // A transient partial write leaves the last successful snapshot intact.
+            const history = histories.get(target) ?? [];
+            history.push(delta);
+            if (history.length > 200) history.shift();
+            histories.set(target, history);
+            for (const [client, selected] of clients) if (selected === target) send(client, 'graph-delta', delta, delta.revision);
+          } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            errors.set(target, message);
+            for (const [client, selected] of clients) if (selected === target) send(client, 'error-event', { change: target, message });
           }
         }
-        for (const client of clients) client.write(': update available\n\n');
-      })();
+      }).catch(() => { /* A later filesystem event retries transient failures. */ });
     }, WATCH_DEBOUNCE_MS));
   };
 
@@ -272,12 +307,12 @@ export async function startOrgTaskGraphServer(
         return;
       }
       if (url.pathname === '/api/changes') {
-        json(response, 200, { listRevision: 1, changes });
+        json(response, 200, { listRevision, changes });
         return;
       }
       if (url.pathname === '/' || url.pathname === '/api/graph' || url.pathname === '/api/events' || url.pathname === '/api/evidence') {
         const change = url.searchParams.get('change');
-        if (url.pathname !== '/' && !change) {
+        if (url.pathname !== '/' && url.pathname !== '/api/events' && !change) {
           json(response, 400, { error: 'Missing change query parameter.' });
           return;
         }
@@ -304,9 +339,9 @@ export async function startOrgTaskGraphServer(
           response.end(page);
           return;
         }
-        const snapshot = await ensureSnapshot(selected!);
-        if (!snapshot) { notFound(response); return; }
-        if (url.pathname === '/api/graph') {
+        const snapshot = selected ? await ensureSnapshot(selected) : undefined;
+        if (!snapshot && !(url.pathname === '/api/events' && !selected)) { notFound(response); return; }
+        if (url.pathname === '/api/graph' && snapshot) {
           json(response, 200, {
             revision: snapshot.revision,
             change: selected,
@@ -322,12 +357,21 @@ export async function startOrgTaskGraphServer(
             connection: 'keep-alive',
             'x-accel-buffering': 'no',
           });
-          response.write(`event: changes\ndata: ${JSON.stringify({ listRevision: 1, changes })}\n\n`);
-          response.write(`id: ${snapshot.revision}\nevent: snapshot\ndata: ${JSON.stringify({ revision: snapshot.revision, change: selected, graph: pagePayload(snapshot.html) })}\n\n`);
-          clients.add(response);
+          send(response, 'changes', { listRevision, changes });
+          if (snapshot) {
+            const raw = request.headers['last-event-id'];
+            const last = typeof raw === 'string' && /^[1-9][0-9]*$/u.test(raw) ? Number(raw) : undefined;
+            const replay = replayGraphEvents(last, snapshot.revision, histories.get(selected!) ?? []);
+            if (replay === null) send(response, 'snapshot', { revision: snapshot.revision, change: selected, changes, graph: pagePayload(snapshot.html) }, snapshot.revision);
+            else for (const event of replay) send(response, 'graph-delta', event, event.revision);
+            const error = errors.get(selected!);
+            if (error) send(response, 'error-event', { change: selected, message: error });
+          }
+          clients.set(response, selected ?? '');
           response.on('close', () => clients.delete(response));
           return;
         }
+        if (!snapshot) { notFound(response); return; }
         const task = url.searchParams.get('task');
         if (!task) { json(response, 400, { error: 'Missing task query parameter.' }); return; }
         const loaded = await loadProjectedOrgTaskGraph({
@@ -370,7 +414,7 @@ export async function startOrgTaskGraphServer(
     timers.clear();
     for (const watcher of watchers.values()) watcher.close();
     watchers.clear();
-    for (const client of clients) client.end();
+    for (const client of clients.keys()) client.end();
     clients.clear();
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
     snapshots.clear();

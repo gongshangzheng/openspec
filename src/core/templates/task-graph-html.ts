@@ -376,9 +376,11 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
 @media (max-width: 860px) {
   .app {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "toolbar" "canvas" "timeline";
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-areas: "toolbar" "sidebar" "canvas" "timeline";
   }
-  .sidebar, .detail { display: none; }
+  .sidebar { width: auto; max-height: 120px; overflow: auto; }
+  .detail { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .node.is-doing .node__dot { animation: none; }
@@ -1514,13 +1516,15 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
       delete state.nodeById[id];
       if (state.selected === id) { state.selected = null; }
     });
+    toArray(event.removedEdges).filter(isObject).forEach(function (edge) {
+      var from = text(edge.fromTaskId || edge.from);
+      var to = text(edge.toTaskId || edge.to);
+      state.model.edges = state.model.edges.filter(function (current) { return current.from !== from || current.to !== to; });
+    });
     toArray(event.edges).filter(isObject).forEach(function (edge) {
       var next = { from: text(edge.fromTaskId || edge.from), to: text(edge.toTaskId || edge.to) };
-      var found = false;
-      state.model.edges.forEach(function (current) {
-        if (current.from === next.from && current.to === next.to) { found = true; }
-      });
-      if (!found) { state.model.edges.push(next); }
+      state.model.edges = state.model.edges.filter(function (current) { return current.from !== next.from || current.to !== next.to; });
+      state.model.edges.push(next);
     });
     if (isObject(event.stats)) { state.model.stats = event.stats; }
     if (isObject(event.timeline)) {
@@ -1539,15 +1543,18 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
       applyDelta(event);
       state.revision = revision;
       flushPending();
+      render();
+      showStatus('');
+      if (Object.keys(state.pending).length) { resync(); return 'resync'; }
       return 'applied';
     }
     state.pending[revision] = event;
     var applied = flushPending();
-    if (!applied) {
+    if (Object.keys(state.pending).length) {
       resync();
       return 'resync';
     }
-    return 'pending';
+    return applied ? 'applied' : 'pending';
   }
 
   function flushPending() {
@@ -1566,22 +1573,34 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
 
   function resync() {
     var serve = state.serve;
-    if (!serve || !serve.snapshotUrl) { return; }
-    var url = serve.snapshotUrl + '?change=' + encodeURIComponent(serve.change || state.model.change);
+    if (!serve || !serve.snapshotUrl || state.resyncing) { return; }
+    var change = serve.change || state.model.change;
+    state.resyncing = true;
+    var succeeded = false;
+    var url = serve.snapshotUrl + '?change=' + encodeURIComponent(change);
     fetch(url, { headers: { accept: 'application/json' } })
       .then(function (response) {
         if (!response.ok) { throw new Error('HTTP ' + response.status); }
         return response.json();
       })
       .then(function (payload) {
+        if (state.serve.change !== change) { return; }
+        var revision = num(payload && payload.revision, 0);
+        if (revision < state.revision) { return; }
+        succeeded = true;
         state.model = normalizePayload(payload);
-        state.revision = num(payload && payload.revision, state.revision);
-        state.pending = {};
+        state.revision = revision;
+        Object.keys(state.pending).forEach(function (key) { if (Number(key) <= revision) { delete state.pending[key]; } });
+        flushPending();
         render();
         showStatus('');
       })
       .catch(function (error) {
-        showStatus('同步失败：' + text(error && error.message), true);
+        if (state.serve.change === change) { showStatus('同步失败：' + text(error && error.message), true); }
+      })
+      .then(function () {
+        state.resyncing = false;
+        if (succeeded && state.serve.change === change && Object.keys(state.pending).length) { resync(); }
       });
   }
 
@@ -1597,13 +1616,12 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
     status.textContent = '正在连接…';
     state.pending = {};
     state.serve.change = changeName;
-    var url = state.serve.eventsUrl + '?change=' + encodeURIComponent(changeName);
+    var url = state.serve.eventsUrl + (changeName ? '?change=' + encodeURIComponent(changeName) : '');
     var source = new window.EventSource(url);
     state.source = source;
     source.addEventListener('open', function () {
       status.classList.remove('is-error');
       status.textContent = '已连接';
-      showStatus('');
     });
     source.addEventListener('error', function () {
       status.classList.add('is-error');
@@ -1626,6 +1644,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
         state.revision = num(payload && payload.revision, 0);
         state.pending = {};
         render();
+        showStatus('');
       } catch (err) {
         showStatus('快照解析失败', true);
       }
