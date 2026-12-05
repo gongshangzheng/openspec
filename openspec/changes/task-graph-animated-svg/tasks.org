@@ -169,6 +169,14 @@ Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and .
 - 带更新开关重跑后文件内容不变，即重生成是幂等的。
 - 示例 SVG 小于 64 KB，含模式元数据、图例与位置编号。
 - 期望路径用 ~path.join~ 构造，Windows 与 macOS 下用例通过。
+*** Evidence
+**** [PARTIAL] 2026-12-05T10:34:55.767Z macOS 示例通过；Windows 验收未完成
+:PROPERTIES:
+:RESULT: partial
+:CRITERIA_SHA256: 10744acfbe09aa4ce0f93a4561e85a5fecb1b7c762548461fe799d580f8729dd
+:RECORDED_AT: 2026-12-05T10:34:55.767Z
+:END:
+Planner independently ran ./node_modules/.bin/vitest run test/core/org-task-graph-svg-sample.test.ts --maxWorkers=2 --reporter=dot on macOS: 3/3 passed. wc -c reports 7702 bytes. Executor reported repeat regeneration unchanged and CLI reproduction. Windows runtime evidence remains missing; not accepted and not integrated.
 ** DONE 命令文档
 :PROPERTIES:
 :ID: 18a1e1f4-eabd-496d-af9b-ab1cf3f320a1
@@ -262,7 +270,7 @@ Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and .
 :ID: f0219735-093b-4df3-aa85-b7205e211458
 :END:
 并行落地顶层命令入口与增量协议：两者都依赖只读服务，写入范围不重叠。命令负责端口占用报错、启动输出、浏览器打开与中断退出；协议负责修订号、快照与增量事件、重连补发与全量重同步，以及模板里的侧栏与连接生命周期。
-** DOING 顶层 graph 命令与端口占用处理
+** DONE 顶层 graph 命令与端口占用处理
 :PROPERTIES:
 :ID: ffc0898f-2995-4ab1-8164-dac2c2c74e53
 :DEPENDS_ON: 9d1e36c1-b6e7-4912-9a2b-9ff6b07fef33, d04013a3-b68e-4cbc-af5c-b500e7d5df4c
@@ -278,6 +286,14 @@ Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and .
 - 断言：非桌面环境或传 ~--no-open~ 时不调用打开命令；发送中断后端口可再次绑定。
 - ~pnpm exec tsc --noEmit~ 与 ~pnpm lint~ 通过。
 - 先写能复现问题的失败测试，再实现；测试使用真实规划根、真实 HTTP 回环或真实 CLI 子进程，不使用 ~vi.mock~。
+*** Evidence
+**** [PASS] 2026-12-05T10:43:00.878Z Planner ran node build.js, ./node_modules/.bin/tsc --noEmit, pnpm lint, and ....
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: c0d1d2ada243323f80655f7a701ded277117cf232bbc86c74dc25550c6939ff6
+:RECORDED_AT: 2026-12-05T10:43:00.878Z
+:END:
+Planner ran node build.js, ./node_modules/.bin/tsc --noEmit, pnpm lint, and ./node_modules/.bin/vitest run test/commands/graph.test.ts test/commands/task-graph-svg.test.ts test/commands/task-graph-html.test.ts --maxWorkers=2 --reporter=dot: all pass; 9/9. Tests cover both real entry points, occupied graph and ordinary listeners, no probe, stderr-only startup, signals/rebind, and separate opener suppression decisions. Positive desktop opener not invoked.
 ** DOING 增量 SSE 协议、重连与侧栏
 :PROPERTIES:
 :ID: 37cc6ed9-dbbe-42a6-af9d-38d3e920c102
