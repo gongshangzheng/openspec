@@ -127,12 +127,12 @@ Planner independently built with node build.js before the fixture-only revision;
 :RECORDED_AT: 2026-12-05T10:11:20.751Z
 :END:
 Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and ./node_modules/.bin/vitest run test/core/org-task-graph-html.test.ts test/core/templates/task-graph-html-template.test.ts --maxWorkers=2 --reporter=dot: all passed, 13/13 tests. Checked deterministic serialization, structured results, placeholders, safe literal rendering and evidence omitted unless explicitly requested. Staged diff check passed; only owned code and tests integrated.
-* DOING Wave 3：命令接线
+* DONE Wave 3：命令接线
 :PROPERTIES:
 :ID: c41dde6b-a550-4939-b47d-6a44b9023437
 :END:
 把两个渲染器接到 task graph 上，并对 src/commands/task.ts 做增量编辑。该文件同时被 adapt-orch-waves-and-prune-workset 修改，必须在它合并后 rebase 再做。
-** DOING 命令接线：svg 与 html 格式、--output、上限与摘要
+** DONE 命令接线：svg 与 html 格式、--output、上限与摘要
 :PROPERTIES:
 :ID: d04013a3-b68e-4cbc-af5c-b500e7d5df4c
 :DEPENDS_ON: 663cd716-7dfe-4c8e-a2bf-875d84051ad7, a1474af0-382b-4b4f-b90c-0f49c6a479f1
@@ -144,6 +144,14 @@ Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and .
 - 覆盖：~--output~ 配 text 或 mermaid 报错且不写文件；~--json~ 配 svg 或 html 报错；~--depth~ 配 text 仍报错、配 svg 与 html 可用；~--max-nodes~ 越界与超限报错；~--include-evidence-body~ 配非 html 格式报错；标准输出不含摘要。
 - 标准错误摘要含模式、叶数、时间戳计数、波次、节点数与循环周期；带 ~--output~ 时补路径与字节数。
 - ~pnpm exec tsc --noEmit~ 与 ~pnpm lint~ 通过。
+*** Evidence
+**** [PASS] 2026-12-05T10:25:15.984Z Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, an...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 3929ddf5d9f600495d6583f5a71a54fb5fa542dc73fab3e5943331ed8c12a423
+:RECORDED_AT: 2026-12-05T10:25:15.984Z
+:END:
+Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and ./node_modules/.bin/vitest run test/commands/task-graph-svg.test.ts test/commands/task-graph-html.test.ts test/commands/org-task-graph.test.ts --maxWorkers=2 --reporter=dot, all exit 0, 19/19. Temporary roots and built CLI cover format, file output, summaries, limits, depth, JSON option conflicts and evidence privacy. Staged diff check passed. No service registration or browser QA in this leaf.
 * TODO Wave 4：示例与文档
 :PROPERTIES:
 :ID: 38d77561-aaf6-43a1-8c3a-bcab4e964b38
@@ -241,7 +249,7 @@ Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and .
 :RECORDED_AT: 2026-12-05T10:23:18.437Z
 :END:
 Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and ./node_modules/.bin/vitest run test/core/org-task-graph-serve.test.ts test/core/org-task-graph-changes.test.ts --maxWorkers=2 --reporter=dot: all exit 0, 7/7 tests. Verified actual loopback requests, identity privacy, method/Host validation, read-only temporary roots, and closing/rebinding port. Executor documented fail-first missing service module. No CLI registration or SSE delta claims.
-* TODO 服务与增量：入口与协议
+* DOING 服务与增量：入口与协议
 :PROPERTIES:
 :ID: f0219735-093b-4df3-aa85-b7205e211458
 :END:
@@ -262,7 +270,7 @@ Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and .
 - 断言：非桌面环境或传 ~--no-open~ 时不调用打开命令；发送中断后端口可再次绑定。
 - ~pnpm exec tsc --noEmit~ 与 ~pnpm lint~ 通过。
 - 先写能复现问题的失败测试，再实现；测试使用真实规划根、真实 HTTP 回环或真实 CLI 子进程，不使用 ~vi.mock~。
-** TODO 增量 SSE 协议、重连与侧栏
+** DOING 增量 SSE 协议、重连与侧栏
 :PROPERTIES:
 :ID: 37cc6ed9-dbbe-42a6-af9d-38d3e920c102
 :DEPENDS_ON: 9d1e36c1-b6e7-4912-9a2b-9ff6b07fef33, c296fa4e-ffe0-42e1-bc15-fbfd7556583a, 2e403177-52ee-497a-8815-79edf17acf1d
