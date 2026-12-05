@@ -346,13 +346,13 @@ Merged at 15f90275, independent tester PASS (build exit 0, help acceptance, targ
 :END:
 schemas/spec-driven-org/schema.yaml updated for :ROLE: (taskRole) and :EFFORT: hints; validate --strict green
 
-* TODO Wave 4：补全与文档
+* DOING Wave 4：补全与文档
 :PROPERTIES:
 :ID: 925d9e6e-2d6f-4380-9e13-58f69e173f78
 :END:
 把新命令面与退场结果同步到补全注册表和全部文档。
 
-** TODO 补全注册表
+** DOING 补全注册表
 :PROPERTIES:
 :ID: 1dfed203-b022-4b40-8ec5-f14648de0049
 :DEPENDS_ON: 16100f0a-363b-43ed-92c5-1684851855d1,09deb339-2434-4b50-8feb-8e5f1fbe0737
@@ -365,7 +365,7 @@ schemas/spec-driven-org/schema.yaml updated for :ROLE: (taskRole) and :EFFORT: h
 - ~node bin/openspec.js completion generate bash~ 的输出含 ~batch~ 与 ~waves~ ，且不含 workset 与 feedback 的命令名。
 - 注册表用例按名字枚举新增与删除项，不使用模式匹配。
 
-** TODO 文档与站点同步
+** DOING 文档与站点同步
 :PROPERTIES:
 :ID: bae5da2c-0c09-4f3a-b981-e352095add7e
 :DEPENDS_ON: 09deb339-2434-4b50-8feb-8e5f1fbe0737,16100f0a-363b-43ed-92c5-1684851855d1,4dd5cd93-ad65-41ef-98cb-c93e66d030e3,237f5eb5-64ae-4b1f-8a93-1ad6d9af0b46
