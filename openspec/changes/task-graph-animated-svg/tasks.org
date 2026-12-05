@@ -45,7 +45,7 @@ Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and .
 :RECORDED_AT: 2026-12-05T09:58:12.671Z
 :END:
 Planner independently built with node build.js and ran ./node_modules/.bin/vitest run test/core/org-task-graph-svg-timeline.test.ts --maxWorkers=2 --reporter=dot (14/14 passed), then ./node_modules/.bin/tsc --noEmit and git diff --cached --check (pass). Cases exercise replay/predecessors, no-timestamp waves, invalid timestamp count and deterministic output. Only scoped implementation and tests included.
-** DOING 固定 HTML 模板模块
+** DONE 固定 HTML 模板模块
 :PROPERTIES:
 :ID: 2e403177-52ee-497a-8815-79edf17acf1d
 :FILES: src/core/templates/task-graph-html.ts,test/core/templates/task-graph-html-template.test.ts
@@ -55,6 +55,14 @@ Planner independently built with node build.js and ran ./node_modules/.bin/vites
 - ~pnpm exec vitest run test/core/templates/task-graph-html-template.test.ts~ 通过，含模板文本快照。
 - 断言：两个占位符各恰好出现一次；模板里不出现模板字符串插值标记；含 default-src 为 none 的 CSP meta；不含外部 URL、外部字体与第三方库引用。
 - 模板是纯常量，导入时不读文件、不读时钟；~pnpm exec tsc --noEmit~ 通过。
+*** Evidence
+**** [PASS] 2026-12-05T10:02:07.748Z Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, an...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 542f96e7cd9bb0cd0d3bab50436e8beeeadfca563fcd4df9e26585af8a9d6336
+:RECORDED_AT: 2026-12-05T10:02:07.748Z
+:END:
+Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and ./node_modules/.bin/vitest run test/core/templates/task-graph-html-template.test.ts --maxWorkers=2 --reporter=dot: all exit 0, 10 tests passed; staged diff check passed. Integrated only owned source/test files; worker-local planning status excluded.
 ** DOING 服务端 Org 子集结构化渲染器
 :PROPERTIES:
 :ID: e2b9c893-a6ba-4dcc-a386-a5b5a4593dc1
