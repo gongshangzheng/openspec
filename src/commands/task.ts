@@ -22,6 +22,9 @@ import {
   parseOrgTaskGraphMermaidDepth,
   renderOrgTaskGraphMermaid,
 } from '../core/org-task-graph-mermaid.js';
+import { renderOrgTaskGraphSvg, ORG_TASK_GRAPH_SVG_DEFAULT_MAX_NODES } from '../core/org-task-graph-svg.js';
+import { renderOrgTaskGraphHtml } from '../core/org-task-graph-html.js';
+import { writeFileAtomically } from '../core/file-state.js';
 import { resolveArtifactOutputPath, resolveSchema } from '../core/artifact-graph/index.js';
 import {
   parseOrgTasksDocument,
@@ -69,6 +72,9 @@ export interface TaskOptions {
   role?: string;
   format?: string;
   depth?: string;
+  output?: string;
+  maxNodes?: string;
+  includeEvidenceBody?: boolean;
 }
 
 export interface TaskMutationBaseOptions {
@@ -996,17 +1002,30 @@ export async function taskCommand(
   }
   if (action === 'graph' || (action === 'next' && options.runnable)) {
     const format = options.format ?? 'text';
-    if (format !== 'text' && format !== 'mermaid') {
-      throw new Error(`Invalid --format '${options.format}': expected text or mermaid.`);
+    if (!['text', 'mermaid', 'svg', 'html'].includes(format)) {
+      throw new Error(`Invalid --format '${options.format}': expected text, mermaid, svg, or html.`);
     }
-    if (options.depth !== undefined && format !== 'mermaid') {
-      throw new Error('--depth is only supported with --format mermaid.');
+    if (options.output !== undefined && format !== 'svg' && format !== 'html') {
+      throw new Error('--output is only supported with --format svg or html.');
     }
-    if (format === 'mermaid' && options.json) {
-      throw new Error('Use either --json or --format mermaid, not both.');
+    if (options.depth !== undefined && !['mermaid', 'svg', 'html'].includes(format)) {
+      throw new Error('--depth is only supported with --format mermaid, svg, or html.');
+    }
+    if (options.json && ['mermaid', 'svg', 'html'].includes(format)) {
+      throw new Error(`Use either --json or --format ${format}, not both.`);
+    }
+    if (options.includeEvidenceBody && format !== 'html') {
+      throw new Error('--include-evidence-body is only supported with --format html.');
+    }
+    const maxNodes = options.maxNodes === undefined ? ORG_TASK_GRAPH_SVG_DEFAULT_MAX_NODES : Number(options.maxNodes);
+    if (!Number.isInteger(maxNodes) || maxNodes < 1 || maxNodes > 5000) {
+      throw new Error(`Invalid --max-nodes '${options.maxNodes}': expected an integer from 1 to 5000.`);
     }
     const mermaidDepth =
       options.depth !== undefined ? parseOrgTaskGraphMermaidDepth(options.depth) : undefined;
+    const renderDepth = options.depth !== undefined && format !== 'text'
+      ? parseOrgTaskGraphMermaidDepth(options.depth)
+      : undefined;
     const context = await resolveOrgTaskContext(options);
     if (!context) return;
     const loaded = await loadProjectedOrgTaskGraph({
@@ -1059,6 +1078,32 @@ export async function taskCommand(
         console.warn(
           `Warning: task-graph.json was not persisted (${loaded.persistenceWarning.code}): ${loaded.persistenceWarning.message}`
         );
+      }
+    } else if (format === 'svg' || format === 'html') {
+      const svg = renderOrgTaskGraphSvg(loaded.graph, {
+        ...(renderDepth !== undefined ? { depth: renderDepth } : {}),
+        maxNodes,
+        changeName: context.change,
+      });
+      const body = format === 'svg'
+        ? svg.source
+        : renderOrgTaskGraphHtml({
+            graph: loaded.graph,
+            layout: svg.layout,
+            timeline: svg.timeline,
+            document: loaded.doc,
+            changeName: context.change,
+            includeEvidenceBody: options.includeEvidenceBody,
+          });
+      const summary = `mode: ${svg.timeline.mode} · leaves: ${loaded.graph.summary.leafCount} · timestamps: ${svg.timeline.timestampedLeafCount} parsed, ${svg.timeline.unparsedTimestampCount} unparsed · waves: ${svg.timeline.waves} · nodes: ${svg.visibleNodeCount} · loop: ${(svg.timeline.loopPeriodMs / 1000).toFixed(1)}s`;
+      if (options.output !== undefined) {
+        const outputPath = path.resolve(options.output);
+        await writeFileAtomically(outputPath, body);
+        console.error(summary);
+        console.error(`wrote ${outputPath} (${Buffer.byteLength(body, 'utf8')} bytes)`);
+      } else {
+        process.stdout.write(body);
+        console.error(summary);
       }
     } else if (options.json) {
       const payload =
