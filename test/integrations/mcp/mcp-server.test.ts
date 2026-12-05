@@ -674,6 +674,164 @@ describe('openspec mcp spawned stdio JSON-RPC server', () => {
     }
   }, 45_000);
 
+  it('forwards runnable and waves to the CLI and returns the CLI wave structure unchanged', async () => {
+    fs.writeFileSync(
+      tasksPath,
+      [
+        '#+TITLE: Tasks',
+        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TODO: TODO DOING | DONE CANCELLED',
+        '',
+        '* TODO Overlap A',
+        ':PROPERTIES:',
+        ':ID: wave-a',
+        ':FILES: src/a.ts',
+        ':RESOURCES: test-db',
+        ':ROLE: verifier',
+        ':EFFORT: S',
+        ':END:',
+        '',
+        '* TODO Resource B',
+        ':PROPERTIES:',
+        ':ID: wave-b',
+        ':FILES: src/b.ts',
+        ':RESOURCES: test-db',
+        ':END:',
+        '',
+        '* TODO Independent C',
+        ':PROPERTIES:',
+        ':ID: wave-c',
+        ':FILES: src/c.ts',
+        ':END:',
+        '',
+        '* TODO Overlap D',
+        ':PROPERTIES:',
+        ':ID: wave-d',
+        ':FILES: src/a.ts',
+        ':END:',
+        '',
+      ].join('\n'),
+      'utf-8'
+    );
+    const change = 'mcp-demo';
+    const client = new StdioMcpClient(projectDir, env);
+    try {
+      await client.request('initialize', { protocolVersion: '2025-03-26' });
+      client.notify('notifications/initialized');
+
+      const listRes = await client.request('tools/list');
+      const tools = (
+        listRes.result as {
+          tools: Array<{
+            name: string;
+            inputSchema: { properties: Record<string, unknown>; required?: string[] };
+          }>;
+        }
+      ).tools;
+      const nextTool = tools.find((tool) => tool.name === 'openspec_task_next');
+      expect(nextTool).toBeDefined();
+      expect(nextTool!.inputSchema.properties).toMatchObject({
+        runnable: expect.objectContaining({ type: 'boolean' }),
+        waves: expect.objectContaining({ type: 'boolean' }),
+      });
+      expect(nextTool!.inputSchema.required ?? []).not.toContain('runnable');
+      expect(nextTool!.inputSchema.required ?? []).not.toContain('waves');
+
+      const toolRes = await client.callTool('openspec_task_next', {
+        change,
+        runnable: true,
+        waves: true,
+      });
+      expect(toolRes.isError).toBe(false);
+      const waves = toolRes.structuredContent.waves as Array<{
+        index: number;
+        tasks: Array<Record<string, unknown>>;
+      }>;
+      expect(waves.map((wave) => wave.tasks.map((task) => task.orgId))).toEqual([
+        ['wave-a'],
+        ['wave-b', 'wave-c', 'wave-d'],
+      ]);
+      const waveOf = (orgId: string) =>
+        waves.findIndex((wave) => wave.tasks.some((task) => task.orgId === orgId));
+      // Overlapping :FILES: and a shared :RESOURCES: name must land in separate waves.
+      expect(waveOf('wave-a')).not.toBe(waveOf('wave-b'));
+      expect(waveOf('wave-a')).not.toBe(waveOf('wave-d'));
+      expect(waveOf('wave-b')).toBe(waveOf('wave-d'));
+      expect(waves[0]!.tasks[0]).toMatchObject({
+        orgId: 'wave-a',
+        position: '1',
+        state: 'TODO',
+        files: ['src/a.ts'],
+        resources: ['test-db'],
+        taskRole: 'verifier',
+        effort: 'S',
+      });
+      expect(waves[0]!.tasks[0]).not.toHaveProperty('roleContract');
+
+      // Byte-for-byte identical to a direct CLI invocation: the server never
+      // re-derives, sorts, or filters the wave structure.
+      const direct = await runCLI(
+        ['task', 'next', '--change', change, '--runnable', '--waves', '--json'],
+        { cwd: projectDir, env }
+      );
+      expect(direct.exitCode).toBe(0);
+      expect(JSON.parse(direct.stdout)).toEqual(toolRes.structuredContent);
+
+      const listed = await client.callTool('openspec_task_list', { change });
+      expect(listed.isError).toBe(false);
+      const hintedTask = (listed.structuredContent.tasks as Array<Record<string, unknown>>).find(
+        (task) => task.orgId === 'wave-a'
+      );
+      expect(hintedTask).toMatchObject({ taskRole: 'verifier', effort: 'S' });
+      expect(listed.structuredContent).not.toHaveProperty('roleContract');
+    } finally {
+      expect(await client.close()).toBe(0);
+    }
+  }, 45_000);
+
+  it('returns the CLI rejection for waves without runnable as a structured tool error', async () => {
+    const before = fs.readFileSync(tasksPath, 'utf-8');
+    const change = 'mcp-demo';
+    const client = new StdioMcpClient(projectDir, env);
+    try {
+      await client.request('initialize', { protocolVersion: '2025-03-26' });
+      client.notify('notifications/initialized');
+
+      const toolRes = await client.callTool('openspec_task_next', { change, waves: true });
+      expect(toolRes.isError).toBe(true);
+
+      // The same arguments against the CLI directly must produce the same
+      // code and message: the host never retries with different arguments.
+      const direct = await runCLI(['task', 'next', '--change', change, '--waves', '--json'], {
+        cwd: projectDir,
+        env,
+      });
+      expect(direct.exitCode).not.toBe(0);
+      let directStatus: { code?: string; message?: string } | undefined;
+      try {
+        directStatus = (
+          JSON.parse(direct.stdout) as { status?: Array<{ code?: string; message?: string }> }
+        ).status?.[0];
+      } catch {
+        directStatus = undefined;
+      }
+      const error = toolRes.structuredContent.error as { code?: string; message?: string };
+      expect(typeof error.code).toBe('string');
+      expect(error.code!.length).toBeGreaterThan(0);
+      if (directStatus?.code !== undefined && directStatus.message !== undefined) {
+        expect(error).toMatchObject({ code: directStatus.code, message: directStatus.message });
+      } else {
+        expect(error).toMatchObject({
+          code: 'cli_execution_failed',
+          message: direct.stderr.trim(),
+        });
+      }
+      expect(fs.readFileSync(tasksPath, 'utf-8')).toBe(before);
+    } finally {
+      expect(await client.close()).toBe(0);
+    }
+  }, 30_000);
+
   it('supports explicit cwd and registered --store resolution from outside the store directory', async () => {
     const storeRoot = path.join(tempDir, 'registered-store');
     const outsideCwd = path.join(tempDir, 'outside-cwd');

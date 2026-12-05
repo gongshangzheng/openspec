@@ -261,29 +261,46 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
 
   defineTool({
     name: 'openspec_task_next',
-    description: 'Find the next Org task, or explicitly start it and return execution guidance.',
+    description:
+      'Find the next Org task, list every ready leaf candidate of the current graph snapshot, or group the candidates into mutex waves.',
     schema: z
       .object({
         change: z.string().min(1),
         start: z.boolean().optional(),
+        runnable: z.boolean().optional(),
+        waves: z.boolean().optional(),
         ...BaseFieldsSchema,
       })
       .strict(),
     properties: {
       change: { type: 'string', description: 'OpenSpec change ID.' },
       start: { type: 'boolean', description: 'Start the next task; omit for a read-only query.' },
+      runnable: {
+        type: 'boolean',
+        description:
+          'List every startable, resumable and blocked leaf task from the current graph snapshot without writing.',
+      },
+      waves: {
+        type: 'boolean',
+        description:
+          'Group the --runnable snapshot into mutex waves; requires runnable. The CLI rejects waves on its own.',
+      },
       ...BASE_JSON_PROPERTIES,
     },
     required: ['change'],
-    execute: async (args, context) =>
-      executeCliJsonCommand<Record<string, unknown>>(
-        buildJsonToolArgs(['task', 'next', '--change', args.change, ...(args.start ? ['--start'] : [])], args.store),
-        {
-          cwd: resolveToolCwd(context.defaultCwd, args.cwd),
-          env: context.env,
-          executor: context.executor,
-        }
-      ),
+    execute: async (args, context) => {
+      // Pass both flags through verbatim: the server must not pre-validate the
+      // combination or retry, so the CLI rejection surfaces unchanged.
+      const cliArgs = ['task', 'next', '--change', args.change];
+      if (args.start) cliArgs.push('--start');
+      if (args.runnable) cliArgs.push('--runnable');
+      if (args.waves) cliArgs.push('--waves');
+      return executeCliJsonCommand<Record<string, unknown>>(buildJsonToolArgs(cliArgs, args.store), {
+        cwd: resolveToolCwd(context.defaultCwd, args.cwd),
+        env: context.env,
+        executor: context.executor,
+      });
+    },
   }),
 
   defineTool({
