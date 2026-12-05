@@ -82,8 +82,6 @@ These terms apply only if your planning spans more than one repo. They're in bet
 
 **Working context.** What `openspec context` assembles for the current repo: its OpenSpec root plus every store it references, each with how to fetch it. The answer to "what am I working with?"
 
-**Workset.** A personal, machine-local set of folders you open together (a store alongside the code repos you work on). Created explicitly with `openspec workset create`; nothing about those local paths is committed to the shared planning repo.
-
 ## See also
 
 - [Core Concepts at a Glance](overview.md): the five ideas, on one page

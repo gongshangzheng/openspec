@@ -588,6 +588,55 @@ describe('openspec task next --runnable CLI', () => {
     expect(allBadTextRes.stdout).toContain('invalid_cancellation');
     expect(Buffer.compare(await fs.readFile(sourcePath), beforeAllBad)).toBe(0);
   });
+
+  it('leaves task next --runnable JSON without a waves field so the existing output contract is unchanged', async () => {
+    const content = [
+      '#+TITLE: Runnable Contract Demo',
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '* TODO Alpha',
+      ':PROPERTIES:',
+      ':ID: l-alpha',
+      ':FILES: src/alpha.ts',
+      ':END:',
+      '* DOING Beta',
+      ':PROPERTIES:',
+      ':ID: l-beta',
+      ':FILES: src/beta.ts',
+      ':END:',
+      '* TODO Gamma',
+      ':PROPERTIES:',
+      ':ID: l-gamma',
+      ':FILES: src/alpha.ts',
+      ':END:',
+      '',
+    ].join('\n');
+    await fs.writeFile(sourcePath, content, 'utf8');
+
+    const res = await runCLI(['task', 'next', '--runnable', ...changeFlags, '--json'], { cwd });
+    expect(res.exitCode, res.stderr + res.stdout).toBe(0);
+    const parsed = JSON.parse(res.stdout);
+
+    expect(Object.keys(parsed).sort()).toEqual(['change', 'root', 'runnable']);
+    expect(parsed).not.toHaveProperty('waves');
+    expect(parsed.runnable).not.toHaveProperty('waves');
+    expect(parsed.runnable.state).toBe('runnable');
+    expect(parsed.runnable.startable.map((item: { orgId: string }) => item.orgId)).toEqual([
+      'l-alpha',
+      'l-gamma',
+    ]);
+    expect(parsed.runnable.resumable.map((item: { orgId: string }) => item.orgId)).toEqual(['l-beta']);
+    expect(parsed.runnable.blocked).toEqual([]);
+    expect(parsed.runnable.startable[0]).toEqual({
+      id: '1',
+      taskId: '1',
+      position: '1',
+      orgId: 'l-alpha',
+      title: 'Alpha',
+      state: 'TODO',
+      files: ['src/alpha.ts'],
+    });
+  });
 });
 
 describe('openspec task graph CLI', () => {

@@ -1,8 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import {
+  ORG_TASK_EVIDENCE_REPORT_MAX_CHARS,
+  OrgTaskEvidenceReportError,
+  composeOrgTaskEvidenceReportBody,
   computeCriteriaSha256,
+  countOrgTaskEvidenceReportLines,
   evaluateOrgTaskEvidence,
   evaluateOrgTasksReadiness,
+  isOrgTaskEvidenceReportError,
   normalizeOrgTaskCriteria,
   parseOrgTaskEvidenceRecords,
 } from '../../src/core/org-task-evidence.js';
@@ -510,5 +518,123 @@ describe('org-task-evidence (leaf-v1 execution readiness)', () => {
     expect(cleanCancelled.cancelledCount).toBe(1);
     expect(cleanCancelled.closedCount).toBe(1);
     expect(cleanCancelled.issues).toEqual([]);
+  });
+});
+
+describe('org-task-evidence report files', () => {
+  let tempDir: string;
+
+  beforeEach(() => {
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-org-evidence-report-'));
+  });
+
+  afterEach(() => {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  });
+
+  function writeReport(name: string, content: string | Buffer): string {
+    const reportPath = path.join(tempDir, name);
+    fs.writeFileSync(reportPath, content);
+    return reportPath;
+  }
+
+  it('uses a short report verbatim without a Report reference line', () => {
+    const content = 'npm test passed\nall suites green\n';
+    const reportPath = writeReport('short.txt', content);
+
+    const result = composeOrgTaskEvidenceReportBody(reportPath);
+
+    expect(result.body).toBe(content);
+    expect(result.body).not.toContain('Report:');
+    expect(result.absolutePath).toBe(path.join(tempDir, 'short.txt'));
+    expect(result.byteLength).toBe(Buffer.byteLength(content, 'utf8'));
+    expect(result.lineCount).toBe(2);
+    expect(result.truncated).toBe(false);
+  });
+
+  it('truncates a long report to the character budget and appends the reference line', () => {
+    const content = 'a'.repeat(3000);
+    const reportPath = writeReport('long.txt', content);
+
+    const result = composeOrgTaskEvidenceReportBody(reportPath);
+
+    expect(result.truncated).toBe(true);
+    expect(result.absolutePath).toBe(path.join(tempDir, 'long.txt'));
+    expect(result.body).toBe(
+      `${'a'.repeat(ORG_TASK_EVIDENCE_REPORT_MAX_CHARS)}\nReport: ${path.join(tempDir, 'long.txt')} (3000 bytes, 1 lines)`
+    );
+    expect(result.body.slice(0, ORG_TASK_EVIDENCE_REPORT_MAX_CHARS)).toHaveLength(
+      ORG_TASK_EVIDENCE_REPORT_MAX_CHARS
+    );
+  });
+
+  it('never splits a surrogate pair when truncating multi-byte characters', () => {
+    const content = `${'a'.repeat(ORG_TASK_EVIDENCE_REPORT_MAX_CHARS - 1)}😀${'b'.repeat(50)}`;
+    const reportPath = writeReport('unicode.txt', content);
+
+    const result = composeOrgTaskEvidenceReportBody(reportPath);
+    const summary = result.body.split('\nReport: ')[0];
+
+    expect(result.truncated).toBe(true);
+    expect(summary).toBe(`${'a'.repeat(ORG_TASK_EVIDENCE_REPORT_MAX_CHARS - 1)}😀`);
+    expect(Array.from(summary)).toHaveLength(ORG_TASK_EVIDENCE_REPORT_MAX_CHARS);
+    expect(summary.isWellFormed()).toBe(true);
+  });
+
+  it('counts the same lines for LF and CRLF renderings while reporting their byte difference', () => {
+    const lines = ['alpha', 'beta', 'gamma'];
+    const lfPath = writeReport('lf.txt', `${lines.join('\n')}\n`);
+    const crlfPath = writeReport('crlf.txt', `${lines.join('\r\n')}\r\n`);
+
+    const lf = composeOrgTaskEvidenceReportBody(lfPath);
+    const crlf = composeOrgTaskEvidenceReportBody(crlfPath);
+
+    expect(lf.lineCount).toBe(3);
+    expect(crlf.lineCount).toBe(3);
+    expect(lf.lineCount).toBe(crlf.lineCount);
+    expect(crlf.byteLength - lf.byteLength).toBe(3);
+    expect(countOrgTaskEvidenceReportLines('alpha\nbeta\ngamma\n')).toBe(3);
+    expect(countOrgTaskEvidenceReportLines('alpha\r\nbeta\r\ngamma\r\n')).toBe(3);
+  });
+
+  it('rejects missing, unreadable, and empty report files with diagnosable errors', () => {
+    const missingPath = path.join(tempDir, 'missing.txt');
+    expect(() => composeOrgTaskEvidenceReportBody(missingPath)).toThrowError(
+      OrgTaskEvidenceReportError
+    );
+    try {
+      composeOrgTaskEvidenceReportBody(missingPath);
+      expect.unreachable('missing report must throw');
+    } catch (error) {
+      expect(isOrgTaskEvidenceReportError(error)).toBe(true);
+      const reportError = error as OrgTaskEvidenceReportError;
+      expect(reportError.diagnostic.code).toBe('report_file_missing');
+      expect(reportError.diagnostic.target).toBe(path.join(tempDir, 'missing.txt'));
+      expect(reportError.message).toContain(path.join(tempDir, 'missing.txt'));
+    }
+
+    const directoryPath = path.join(tempDir, 'directory');
+    fs.mkdirSync(directoryPath);
+    try {
+      composeOrgTaskEvidenceReportBody(directoryPath);
+      expect.unreachable('directory report must throw');
+    } catch (error) {
+      expect(isOrgTaskEvidenceReportError(error)).toBe(true);
+      expect((error as OrgTaskEvidenceReportError).diagnostic.code).toBe(
+        'report_file_unreadable'
+      );
+    }
+
+    const emptyPath = writeReport('empty.txt', '');
+    try {
+      composeOrgTaskEvidenceReportBody(emptyPath);
+      expect.unreachable('empty report must throw');
+    } catch (error) {
+      expect(isOrgTaskEvidenceReportError(error)).toBe(true);
+      const reportError = error as OrgTaskEvidenceReportError;
+      expect(reportError.diagnostic.code).toBe('report_file_empty');
+      expect(reportError.diagnostic.target).toBe(path.join(tempDir, 'empty.txt'));
+      expect(reportError.message).toContain(path.join(tempDir, 'empty.txt'));
+    }
   });
 });

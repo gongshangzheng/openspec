@@ -7,9 +7,11 @@ import { computeCriteriaSha256 } from '../../src/core/org-task-evidence.js';
 import { evaluateOrgTaskExecution } from '../../src/core/org-task-execution.js';
 import {
   buildOrgTaskGraphFromContent,
+  groupOrgTaskWaves,
   loadProjectedOrgTaskGraph,
   projectOrgTaskGraph,
   selectRunnableOrgTasks,
+  type GroupOrgTaskWavesOptions,
 } from '../../src/core/org-task-graph.js';
 import { ORG_TASK_GRAPH_FILENAME, computeOrgTaskSourceSha256 } from '../../src/core/org-task-graph-store.js';
 import {
@@ -1120,6 +1122,253 @@ describe('selectRunnableOrgTasks', () => {
     expect(doneBoth?.deliveryReason).toBe('entry_blocked');
     expect(doneBoth?.incomplete).toEqual(['3 (id:l-startable)']);
     expect(doneBoth?.reason).toContain('missing_evidence');
+  });
+});
+
+describe('groupOrgTaskWaves', () => {
+  const header = ['#+OPENSPEC_TASK_MODEL: leaf-v1', '#+TODO: TODO DOING | DONE CANCELLED'];
+
+  function groupFor(content: string, options?: GroupOrgTaskWavesOptions) {
+    const runnable = selectRunnableOrgTasks(buildOrgTaskGraphFromContent(content, 'tasks.org'));
+    return { runnable, waves: groupOrgTaskWaves(runnable, options) };
+  }
+
+  function waveIds(waves: ReturnType<typeof groupOrgTaskWaves>): string[][] {
+    return waves.map((wave) => wave.tasks.map((task) => task.orgId));
+  }
+
+  it('packs provably disjoint write scopes into one wave and pushes an overlapping or multi-file scope to the next', () => {
+    const { waves } = groupFor(
+      [
+        ...header,
+        '* TODO Alpha',
+        ':PROPERTIES:',
+        ':ID: l-alpha',
+        ':FILES: src/alpha.ts',
+        ':END:',
+        '* TODO Beta',
+        ':PROPERTIES:',
+        ':ID: l-beta',
+        ':FILES: src/beta.ts',
+        ':END:',
+        '* TODO Gamma Overlaps Alpha',
+        ':PROPERTIES:',
+        ':ID: l-gamma',
+        ':FILES: src/alpha.ts, src/gamma.ts',
+        ':END:',
+        '',
+      ].join('\n')
+    );
+
+    expect(waveIds(waves)).toEqual([['l-alpha', 'l-beta'], ['l-gamma']]);
+    expect(waves.map((wave) => wave.index)).toEqual([1, 2]);
+    expect(waves[0].tasks[0]).toMatchObject({
+      orgId: 'l-alpha',
+      id: '1',
+      position: '1',
+      title: 'Alpha',
+      state: 'TODO',
+      files: ['src/alpha.ts'],
+    });
+    expect(waves[0].tasks[1]).toMatchObject({ orgId: 'l-beta', position: '2', files: ['src/beta.ts'] });
+    expect(waves[1].tasks[0].files).toEqual(['src/alpha.ts', 'src/gamma.ts']);
+  });
+
+  it('keeps tasks that name the same exclusive resource in separate waves and ignores a side that declares none', () => {
+    const { waves } = groupFor(
+      [
+        ...header,
+        '* TODO Database Alpha',
+        ':PROPERTIES:',
+        ':ID: l-db-a',
+        ':FILES: src/db-a.ts',
+        ':RESOURCES: test-db',
+        ':END:',
+        '* TODO Database Beta',
+        ':PROPERTIES:',
+        ':ID: l-db-b',
+        ':FILES: src/db-b.ts',
+        ':RESOURCES: test-db, shared-lock',
+        ':END:',
+        '* TODO Plain Gamma',
+        ':PROPERTIES:',
+        ':ID: l-plain',
+        ':FILES: src/plain.ts',
+        ':END:',
+        '',
+      ].join('\n')
+    );
+
+    expect(waveIds(waves)).toEqual([['l-db-a'], ['l-db-b', 'l-plain']]);
+    expect(waves[1].tasks[0].resources).toEqual(['test-db', 'shared-lock']);
+    expect(waves[1].tasks[1].resources).toBeUndefined();
+  });
+
+  it('gives every candidate without a provable write scope its own wave', () => {
+    const { waves } = groupFor(
+      [
+        ...header,
+        '* TODO Bare One',
+        ':PROPERTIES:',
+        ':ID: l-bare-one',
+        ':END:',
+        '* TODO Scoped',
+        ':PROPERTIES:',
+        ':ID: l-scoped',
+        ':FILES: src/scoped.ts',
+        ':END:',
+        '* TODO Bare Two',
+        ':PROPERTIES:',
+        ':ID: l-bare-two',
+        ':END:',
+        '* TODO Resource Only',
+        ':PROPERTIES:',
+        ':ID: l-resource-only',
+        ':RESOURCES: test-db',
+        ':END:',
+        '',
+      ].join('\n')
+    );
+
+    expect(waveIds(waves)).toEqual([['l-bare-one'], ['l-scoped'], ['l-bare-two'], ['l-resource-only']]);
+  });
+
+  it('ignores picomatch exclusions when they do not claim the other task file', () => {
+    const { waves } = groupFor(
+      [
+        ...header,
+        '* TODO Primary',
+        ':PROPERTIES:',
+        ':ID: l-primary',
+        ':FILES: src/a.ts, !src/b.ts',
+        ':END:',
+        '* TODO Secondary',
+        ':PROPERTIES:',
+        ':ID: l-secondary',
+        ':FILES: src/b.ts',
+        ':END:',
+        '',
+      ].join('\n')
+    );
+
+    expect(waveIds(waves)).toEqual([['l-primary', 'l-secondary']]);
+  });
+
+  it('folds case per platform and treats an unusable pattern as unprovable instead of repairing it', () => {
+    const content = [
+      ...header,
+      '* TODO Upper',
+      ':PROPERTIES:',
+      ':ID: l-upper',
+      ':FILES: src/Alpha.ts',
+      ':END:',
+      '* TODO Lower',
+      ':PROPERTIES:',
+      ':ID: l-lower',
+      ':FILES: src/alpha.ts',
+      ':END:',
+      '* TODO Globbed',
+      ':PROPERTIES:',
+      ':ID: l-glob',
+      ':FILES: src/*.ts',
+      ':END:',
+      '',
+    ].join('\n');
+
+    expect(waveIds(groupFor(content, { platform: 'darwin' }).waves)).toEqual([
+      ['l-upper'],
+      ['l-lower'],
+      ['l-glob'],
+    ]);
+    expect(waveIds(groupFor(content, { platform: 'linux' }).waves)).toEqual([
+      ['l-upper', 'l-lower'],
+      ['l-glob'],
+    ]);
+  });
+
+  it('orders startable and resumable candidates by document position and repeats the same grouping for the same snapshot', () => {
+    const content = [
+      ...header,
+      '* DOING Earlier Resume',
+      ':PROPERTIES:',
+      ':ID: l-resume',
+      ':FILES: src/resume.ts',
+      ':END:',
+      '* TODO Later Start',
+      ':PROPERTIES:',
+      ':ID: l-start',
+      ':FILES: src/start.ts',
+      ':END:',
+      '',
+    ].join('\n');
+
+    const first = groupFor(content);
+    const second = groupFor(content);
+    expect(first.runnable.startable.map((item) => item.orgId)).toEqual(['l-start']);
+    expect(first.runnable.resumable.map((item) => item.orgId)).toEqual(['l-resume']);
+    expect(waveIds(first.waves)).toEqual([['l-resume', 'l-start']]);
+    expect(first.waves[0].tasks[0]).toMatchObject({ orgId: 'l-resume', position: '1', state: 'DOING' });
+    expect(second.waves).toEqual(first.waves);
+    expect(JSON.stringify(second.waves)).toBe(JSON.stringify(first.waves));
+  });
+
+  it('returns no waves when the snapshot has no startable or resumable candidates', () => {
+    const { runnable, waves } = groupFor(
+      [
+        ...header,
+        '* DONE Complete Without Evidence',
+        ':PROPERTIES:',
+        ':ID: l-complete',
+        ':END:',
+        '',
+      ].join('\n')
+    );
+
+    expect(runnable.startable).toEqual([]);
+    expect(runnable.resumable).toEqual([]);
+    expect(runnable.state).toBe('blocked');
+    expect(waves).toEqual([]);
+  });
+
+  it('reads no task-graph.json and changes no task state while grouping', async () => {
+    const changeDir = realpathSync.native(await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-task-waves-')));
+    try {
+      const sourcePath = path.join(changeDir, 'tasks.org');
+      await fs.writeFile(
+        sourcePath,
+        [
+          ...header,
+          '* TODO Alpha',
+          ':PROPERTIES:',
+          ':ID: l-alpha',
+          ':FILES: src/alpha.ts',
+          ':END:',
+          '* TODO Beta',
+          ':PROPERTIES:',
+          ':ID: l-beta',
+          ':FILES: src/alpha.ts',
+          ':END:',
+          '',
+        ].join('\n'),
+        'utf-8'
+      );
+
+      const loaded = await loadProjectedOrgTaskGraph({ changeDir, sourcePath, mode: 'refresh' });
+      if (loaded.missing) throw new Error('expected a loaded graph');
+      const graphPath = path.join(changeDir, ORG_TASK_GRAPH_FILENAME);
+      const tasksBefore = await fs.readFile(sourcePath);
+      const graphBefore = await fs.readFile(graphPath);
+
+      const runnable = selectRunnableOrgTasks(loaded.graph);
+      const waves = groupOrgTaskWaves(runnable);
+
+      expect(waveIds(waves)).toEqual([['l-alpha'], ['l-beta']]);
+      expect(Buffer.compare(await fs.readFile(sourcePath), tasksBefore)).toBe(0);
+      expect(Buffer.compare(await fs.readFile(graphPath), graphBefore)).toBe(0);
+      expect(selectRunnableOrgTasks(loaded.graph)).toEqual(runnable);
+    } finally {
+      await fs.rm(changeDir, { recursive: true, force: true });
+    }
   });
 });
 

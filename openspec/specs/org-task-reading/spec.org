@@ -128,49 +128,74 @@ CLI SHALL 按变更 schema 定位原生任务清单，支持使用位置或稳�
 
 ** Requirement: 读取面暴露任务的派发声明
 
-当任务在属性抽屉里声明了 ~:FILES:~、~:RESOURCES:~ 或 ~:DRIVER:~，~task list --json~、~task show --json~、~task next --runnable --json~ 与 ~task graph --json~ SHALL 在对应任务节点上返回 ~files~、~resources~、~driver~ 字段。未声明的字段 MUST 不出现，不得以空数组或空字符串占位。
+当任务在属性抽屉里声明了 =:FILES:= 、 =:RESOURCES:= 、 =:DRIVER:= 、 =:ROLE:= 或 =:EFFORT:= ， =task list --json= 、 =task show --json= 、 =task next --runnable --json= （含 =--waves= ）与 =task graph --json= SHALL 在对应任务节点上返回 =files= 、 =resources= 、 =driver= 、 =taskRole= 、 =effort= 字段。未声明的字段 MUST 不出现，不得以空数组或空字符串占位。=taskRole= 与 =effort= 按原样透传，读取面不解释取值含义。
 
 *** Scenario: 声明齐全的叶子任务
-- *GIVEN* 一个叶子任务的抽屉里有 ~:FILES: src/a.ts,src/{b,c}.ts~、~:RESOURCES: test-db~、~:DRIVER: orca~
-- *WHEN* 用户运行 ~task next --runnable --json~
-- *THEN* 该节点的 ~files~ 是三个原始条目、~resources~ 是 ~["test-db"]~、~driver~ 是 ~"orca"~
+- *GIVEN* 一个叶子任务的抽屉里有 =:FILES: src/a.ts,src/{b,c}.ts= 、 =:RESOURCES: test-db= 、 =:DRIVER: orca=
+- *WHEN* 用户运行 =task next --runnable --json=
+- *THEN* 该节点的 =files= 是三个原始条目、 =resources= 是 =["test-db"]= 、 =driver= 是 ="orca"=
 - *AND* 返回值保留原始书写顺序与条目文本，不做 glob 展开
 
 *** Scenario: 未声明的任务
 - *WHEN* 一个任务没有这些键
-- *THEN* 输出里既没有 ~files~ 也没有 ~resources~、~driver~
+- *THEN* 输出里既没有 =files= 也没有 =resources= 、 =driver= 、 =taskRole= 、 =effort=
 - *AND* 不因为缺少它们而报错或被跳过
 
 *** Scenario: 排除表达式原样返回
-- *GIVEN* ~:FILES: src/**/*.ts,!src/generated/**~
+- *GIVEN* =:FILES: src/**/*.ts,!src/generated/**=
 - *WHEN* 读取任务
-- *THEN* ~files~ 返回两个条目，包含 ~!~ 开头的排除项
+- *THEN* =files= 返回两个条目，包含 =!= 开头的排除项
 - *AND* 是否展开由调用方决定
+
+*** Scenario: 角色与估工提示原样透传
+- *GIVEN* 一个叶子任务的抽屉里有 =:ROLE: executor= 与 =:EFFORT: M=
+- *WHEN* 用户运行 =task show --json= 或 =task next --runnable --waves --json=
+- *THEN* 该节点的 =taskRole= 是 ="executor"= 、 =effort= 是 ="M"=
+- *AND* 读取面不改写、不规范化、也不校验这两个取值是否属于任何已知集合
+- *AND* 顶层不因节点提示生成 =roleContract= ，节点提示与执行角色合同互不影响
+
+*** Scenario: 波次视图沿用同一透传规则
+- *GIVEN* 波次中的任务声明了 =:ROLE:= 与 =:EFFORT:=
+- *WHEN* 用户查询波次
+- *THEN* =waves= 中对应任务项带相同字段与取值
+- *AND* 未声明时这两个字段在波次项里也不出现
 
 ** Requirement: 非法的派发声明在读取时报错
 
-声明违反语法时，读取命令 MUST 报错并给出来源文件与行号，不得静默丢弃该字段：~:FILES:~ 只有排除项、任一项为空、~:RESOURCES:~ 为空值，以及在父任务上声明这三个键。
+声明违反语法时，读取命令 MUST 报错并给出来源文件与行号，不得静默丢弃该字段：=:FILES:= 只有排除项、任一项为空、 =:RESOURCES:= 为空值、 =:ROLE:= 或 =:EFFORT:= 为空值或包含逗号与换行，以及在父任务上声明这些键。
 
 *** Scenario: 父任务声明写入范围
-- *GIVEN* 一个带子任务的父节点声明了 ~:FILES:~
+- *GIVEN* 一个带子任务的父节点声明了 =:FILES:=
 - *WHEN* 用户列出或查看任务
 - *THEN* CLI 报错，指出该行与"只有叶子任务可声明"
 - *AND* 不返回部分结果
 
 *** Scenario: 绝对路径被拒绝
-- *GIVEN* ~:FILES: /Users/someone/repo/src/a.ts~ 或 ~:FILES: ~/src/a.ts~
+- *GIVEN* =:FILES: /srv/repo/src/a.ts= 或 =:FILES: $HOME/src/a.ts=
 - *WHEN* 用户读取任务
 - *THEN* CLI 报错说明写入范围必须相对 change 的 OpenSpec 根
 - *AND* 错误包含行号
 
 *** Scenario: 同一键重复声明
-- *GIVEN* 抽屉里出现两个 ~:FILES:~
+- *GIVEN* 抽屉里出现两个 =:FILES:=
 - *WHEN* 用户读取任务
 - *THEN* CLI 报错并同时指出两处行号
 - *AND* 不静默采用最后一个
 
 *** Scenario: 只有排除项
-- *GIVEN* ~:FILES: !src/generated/**~
+- *GIVEN* =:FILES: !src/generated/**=
 - *WHEN* 用户读取任务
 - *THEN* CLI 报错说明缺少被排除的主体
 - *AND* 错误包含行号
+
+*** Scenario: 角色提示为空或不是单值
+- *GIVEN* 抽屉里出现 =:ROLE:= 空值，或 =:ROLE: planner,executor=
+- *WHEN* 用户读取任务
+- *THEN* CLI 报错说明该键要求非空单值，并给出行号
+- *AND* 不返回部分结果
+
+*** Scenario: 估工提示包含换行
+- *GIVEN* =:EFFORT:= 的值被写成跨行内容
+- *WHEN* 用户读取任务
+- *THEN* CLI 报错说明该键只接受单行值，并给出行号
+- *AND* 不静默截断取值

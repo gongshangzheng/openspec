@@ -10,7 +10,6 @@ import { registerSchemaCommand } from './commands/schema.js';
 import { registerStoreCommand } from './commands/store.js';
 import { registerDoctorCommand } from './commands/doctor.js';
 import { registerContextCommand } from './commands/context.js';
-import { registerWorksetCommand } from './commands/workset.js';
 import { registerTaskCommand } from './commands/task.js';
 import { registerMcpCommand } from './commands/mcp.js';
 import { DEFAULT_SCHEMA } from '../commands/workflow/default-schema.js';
@@ -97,10 +96,9 @@ export function getCommandPath(command: Command): string {
  * True when the executing command asked for JSON output — used to suppress the
  * first-run telemetry notice so stdout stays a single valid JSON document.
  *
- * `--json` reaches commands three ways, so a single parsed option is not enough:
- * - declared on the leaf (`openspec status --json`) → `opts().json`
- * - declared on a parent group and read via globals (`openspec workset --json list`)
- *   → `optsWithGlobals().json`
+ * `--json` reaches commands two ways, so a single parsed option is not enough:
+ * - declared on the command (or an ancestor group), so globals see it
+ *   (`openspec status --json`) → `optsWithGlobals().json`
  * - a residual arg on a permissive group that never declares the option
  *   (`openspec store --json`, which detects it from `command.args`) → `args`
  *
@@ -667,7 +665,6 @@ registerSchemaCommand(program);
 registerStoreCommand(program);
 registerDoctorCommand(program);
 registerContextCommand(program);
-registerWorksetCommand(program);
 
 // Top-level validate command
 program
@@ -724,22 +721,6 @@ program
       await showCommand.execute(itemName, options ?? {});
     } catch (error) {
       await failWithError(error, { enabled: options?.json, fallbackCode: 'show_error' });
-      process.exit(1);
-    }
-  });
-
-// Feedback command
-program
-  .command('feedback <message>')
-  .description('Submit feedback about OpenSpec')
-  .option('--body <text>', 'Detailed description for the feedback')
-  .action(async (message: string, options?: { body?: string }) => {
-    try {
-      const { FeedbackCommand } = await import('../commands/feedback.js');
-      const feedbackCommand = new FeedbackCommand();
-      await feedbackCommand.execute(message, options);
-    } catch (error) {
-      await failWithError(error);
       process.exit(1);
     }
   });

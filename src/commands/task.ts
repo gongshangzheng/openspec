@@ -10,11 +10,13 @@ import { resolveSchemaForChange } from '../utils/change-metadata.js';
 import { resolveSchemaArtifactFormat } from '../utils/change-utils.js';
 import { readOrgTaskProgress, readOrgTasksReadiness } from '../utils/task-progress.js';
 import {
+  groupOrgTaskWaves,
   loadProjectedOrgTaskGraph,
   selectRunnableOrgTasks,
   type OrgTaskGraph,
   type OrgTaskGraphNode,
   type OrgTaskRunnableResult,
+  type OrgTaskWave,
 } from '../core/org-task-graph.js';
 import {
   parseOrgTaskGraphMermaidDepth,
@@ -27,13 +29,21 @@ import {
   type OrgTask,
   type OrgTaskNext,
 } from '../core/parsers/org-tasks.js';
-import type { OrgTaskWritableEvidenceResult } from '../core/org-task-evidence.js';
+import {
+  composeOrgTaskEvidenceReportBody,
+  type OrgTaskWritableEvidenceResult,
+} from '../core/org-task-evidence.js';
 import { checkOrgTaskPosition, indexOrgTasks } from '../core/org-task-identity.js';
 import {
   OrgTaskEditError,
+  applyOrgTaskBatch,
   applyOrgTaskMutation,
+  planOrgTaskBatch,
   planOrgTaskMutation,
   type EditOrgTaskCustomSection,
+  type OrgTaskBatchAction,
+  type OrgTaskBatchPlan,
+  type OrgTaskBatchRequest,
   type OrgTaskMutation,
   type SplitOrgTaskPart,
 } from '../core/org-task-editor.js';
@@ -53,6 +63,8 @@ export interface TaskOptions {
   sections?: string;
   start?: boolean;
   runnable?: boolean;
+  /** Group the `--runnable` snapshot into mutex waves; requires `--runnable`. */
+  waves?: boolean;
   /** Explicit execution role for `--start`; defaults to `solo`. */
   role?: string;
   format?: string;
@@ -111,9 +123,19 @@ export type TaskDirectMutationOptions = TaskMutationBaseOptions;
 
 export interface TaskEvidenceOptions extends TaskDirectMutationOptions {
   result: string;
-  body: string;
+  /** Inline evidence body; exactly one of `body` and `reportFile` is required. */
+  body?: string;
+  /** Path to a report file whose composed body becomes the evidence body. */
+  reportFile?: string;
   summary?: string;
   recordedAt?: string;
+}
+
+export interface TaskBatchOptions extends TaskMutationBaseOptions {
+  /** Batch gate to apply: `start` or `done`, matching the single-task commands. */
+  action: OrgTaskBatchAction | string;
+  /** Repeatable stable-identity selectors; positions are rejected before any read. */
+  task?: string[];
 }
 
 export type TaskDoneOptions = TaskDirectMutationOptions;
@@ -155,12 +177,55 @@ function taskSummary({ id, title, state, position }: OrgTask) {
   return { id: position ?? id, title, state, position, orgId: id };
 }
 
-function taskDispatchDeclaration({ files, resources, driver }: OrgTask) {
+function taskDispatchDeclaration({ files, resources, driver, role, effort }: OrgTask) {
   return {
     ...(files !== undefined ? { files: [...files] } : {}),
     ...(resources !== undefined ? { resources: [...resources] } : {}),
     ...(driver !== undefined ? { driver } : {}),
+    // `:ROLE:`/`:EFFORT:` are weak hints: passed through verbatim, never interpreted.
+    ...(role !== undefined ? { taskRole: role } : {}),
+    ...(effort !== undefined ? { effort } : {}),
   };
+}
+
+interface OrgTaskPromptHints {
+  taskRole?: string;
+  effort?: string;
+}
+
+function orgTaskPromptHints(task: OrgTask): OrgTaskPromptHints {
+  return {
+    ...(task.role !== undefined ? { taskRole: task.role } : {}),
+    ...(task.effort !== undefined ? { effort: task.effort } : {}),
+  };
+}
+
+/** Node-level hints for the derived views (`--runnable`, `--waves`, `graph`). */
+function orgTaskPromptHintsByOrgId(
+  tasks: readonly OrgTask[]
+): Map<string, OrgTaskPromptHints> {
+  const hints = new Map<string, OrgTaskPromptHints>();
+  for (const task of tasks) {
+    const entry = orgTaskPromptHints(task);
+    if (Object.keys(entry).length > 0) hints.set(task.id, entry);
+  }
+  return hints;
+}
+
+function withOrgTaskPromptHints<T extends { orgId: string }>(
+  candidate: T,
+  hints: ReadonlyMap<string, OrgTaskPromptHints>
+): T {
+  const hint = hints.get(candidate.orgId);
+  return hint ? { ...candidate, ...hint } : candidate;
+}
+
+function withOrgTaskNodePromptHints(
+  node: OrgTaskGraphNode,
+  hints: ReadonlyMap<string, OrgTaskPromptHints>
+): OrgTaskGraphNode {
+  const hint = hints.get(node.id);
+  return hint ? { ...node, ...hint } : node;
 }
 
 export function describeOrgTaskNext(next: OrgTaskNext): string {
@@ -180,6 +245,17 @@ export function describeOrgTaskNext(next: OrgTaskNext): string {
       return `Task ${next.taskId} is blocked (${details.join('; ')}).`;
     }
   }
+}
+
+export function describeOrgTaskWaves(waves: readonly OrgTaskWave[]): string {
+  return waves
+    .map((wave) =>
+      [
+        `Wave ${wave.index}:`,
+        ...wave.tasks.map((task) => `- ${task.id} ${task.state} ${task.title} (id:${task.orgId})`),
+      ].join('\n')
+    )
+    .join('\n');
 }
 
 export function describeOrgTaskRunnable(runnable: OrgTaskRunnableResult): string {
@@ -651,17 +727,185 @@ export async function taskEvidenceCommand(
   taskId: string,
   options: TaskEvidenceOptions
 ): Promise<void> {
+  const hasBody = options.body !== undefined;
+  const hasReportFile = options.reportFile !== undefined;
+  // Exactly one body source, validated before the context read and the write lock:
+  // an ambiguous or missing source must never touch the task file.
+  if (hasBody === hasReportFile) {
+    throw new OrgTaskEditError(
+      hasBody
+        ? 'task evidence accepts exactly one body source: --body and --report-file cannot be combined.'
+        : 'task evidence requires a body source: pass either --body <text> or --report-file <path>.',
+      hasBody ? 'evidence_body_source_conflict' : 'evidence_body_source_missing',
+      {
+        fix: hasBody
+          ? 'Pass --body for inline evidence or --report-file for a report on disk, not both.'
+          : 'Pass --body for inline evidence or --report-file for a report on disk.',
+      }
+    );
+  }
+  // An unreadable, missing or empty report throws before any mutation is planned.
+  const body = hasReportFile
+    ? composeOrgTaskEvidenceReportBody(options.reportFile as string).body
+    : (options.body as string);
   await taskMutateCommand(
     {
       type: 'evidence',
       taskId,
       result: options.result as OrgTaskWritableEvidenceResult,
-      body: options.body,
+      body,
       ...(options.summary !== undefined ? { summary: options.summary } : {}),
       ...(options.recordedAt !== undefined ? { recordedAt: options.recordedAt } : {}),
     },
     options
   );
+}
+
+/**
+ * Reject anything a batch could never resolve, before any store or task file is
+ * read: only `id:<org-id>` selectors are accepted, so positions can never be
+ * mistaken for stable identities.
+ */
+function assertStableOrgTaskBatchSelectors(
+  action: OrgTaskBatchAction | string,
+  selectors: readonly string[]
+): void {
+  if (action !== 'start' && action !== 'done') {
+    throw new OrgTaskEditError(
+      `Invalid batch action '${String(action)}': expected start or done.`,
+      'invalid_batch_request'
+    );
+  }
+  if (selectors.length === 0) {
+    throw new OrgTaskEditError(
+      'A task batch must name at least one stable task ID.',
+      'invalid_batch_request',
+      { fix: 'Pass --task id:<org-id> once per batch member.' }
+    );
+  }
+  const positional = selectors.filter((selector) => !selector.trim().startsWith('id:'));
+  if (positional.length > 0) {
+    throw new OrgTaskEditError(
+      `A task batch only accepts stable identity selectors (id:<org-id>); got position selector${positional.length === 1 ? '' : 's'}: ${positional.join(', ')}.`,
+      'batch_position_selector_rejected',
+      { fix: 'Read the stable IDs from `openspec task list --json` and re-run with --task id:<org-id>.' }
+    );
+  }
+}
+
+export async function taskBatchCommand(options: TaskBatchOptions): Promise<void> {
+  const request: OrgTaskBatchRequest = {
+    action: options.action as OrgTaskBatchAction,
+    taskIds: options.task ?? [],
+  };
+  assertStableOrgTaskBatchSelectors(request.action, request.taskIds);
+
+  const context = await resolveOrgTaskContext(options);
+  if (!context) return;
+  const { root, change, changeDir, sourcePath } = context;
+  const rootOutput = options.json ? { root: toRootOutput(root) } : {};
+  const readBatchSource = async (): Promise<string> => {
+    try {
+      return await fs.readFile(sourcePath, 'utf-8');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        throw new Error(`Missing Org tasks file: ${sourcePath}`, { cause: error });
+      }
+      throw error;
+    }
+  };
+  const reportItems = (plan: OrgTaskBatchPlan) => {
+    for (const item of plan.items) {
+      const label = [item.position ?? item.orgId, item.title ?? ''].join(' ').trim();
+      console.log(`- ${item.status} ${label} (id:${item.orgId})${item.reason ? `: ${item.reason}` : ''}`);
+      if (item.fix) console.log(`  Fix: ${item.fix}`);
+    }
+  };
+
+  if (options.preview) {
+    const plan = planOrgTaskBatch(await readBatchSource(), sourcePath, request);
+    if (options.json) {
+      console.log(
+        JSON.stringify(
+          {
+            change,
+            operation: plan.operation,
+            action: plan.action,
+            preview: true,
+            applied: false,
+            snapshotHash: plan.snapshotHash,
+            previewHash: plan.previewHash,
+            summary: plan.summary,
+            diff: plan.preview,
+            items: plan.items,
+            details: plan.details,
+            ...(plan.error ? { error: plan.error } : {}),
+            sourcePath,
+            ...rootOutput,
+          },
+          null,
+          2
+        )
+      );
+      return;
+    }
+    console.log(plan.summary);
+    reportItems(plan);
+    if (plan.error) {
+      console.error(`Error: ${plan.error.message}`);
+      if (plan.error.fix) console.error(`Fix: ${plan.error.fix}`);
+      process.exitCode = 1;
+      return;
+    }
+    console.log(`Preview hash: ${plan.previewHash}`);
+    console.log('');
+    console.log(plan.preview);
+    return;
+  }
+
+  // One lock, one atomic source write, one graph refresh; a rejected item leaves
+  // the source bytes untouched and surfaces `applied: false`.
+  const result = await applyOrgTaskBatch(sourcePath, request, {
+    previewHash: options.previewHash,
+    changeDir,
+  });
+  if (options.json) {
+    console.log(
+      JSON.stringify(
+        {
+          change,
+          operation: result.operation,
+          action: result.action,
+          preview: false,
+          applied: result.applied,
+          changed: result.changed,
+          snapshotHash: result.snapshotHash,
+          previewHash: result.previewHash,
+          summary: result.summary,
+          diff: result.preview,
+          items: result.items,
+          details: result.details,
+          ...(result.error ? { error: result.error } : {}),
+          ...(result.graph ? { graph: result.graph } : {}),
+          sourcePath,
+          ...rootOutput,
+        },
+        null,
+        2
+      )
+    );
+    if (result.error) process.exitCode = 1;
+    return;
+  }
+  console.log(result.summary);
+  reportItems(result);
+  if (result.error) {
+    console.error(`Error: ${result.error.message}`);
+    if (result.error.fix) console.error(`Fix: ${result.error.fix}`);
+    process.exitCode = 1;
+    return;
+  }
+  if (result.graph?.warning) console.warn(`Warning: ${result.graph.warning.message}`);
 }
 
 export async function taskDoneCommand(taskId: string, options: TaskDoneOptions): Promise<void> {
@@ -737,6 +981,11 @@ export async function taskCommand(
   options: TaskOptions,
   taskId?: string
 ): Promise<void> {
+  // A wave view without candidates is meaningless, and the error must land before
+  // any context resolution, file read or state change.
+  if (action === 'next' && options.waves && !options.runnable) {
+    throw new Error('--waves requires --runnable: pass both flags to inspect execution waves.');
+  }
   if (action === 'next' && options.start && options.runnable) {
     await taskMutateCommand({ type: 'start-runnable' }, options);
     return;
@@ -770,6 +1019,36 @@ export async function taskCommand(
     const graphWarnings = loaded.persistenceWarning
       ? { warnings: [loaded.persistenceWarning] }
       : {};
+    // `:ROLE:`/`:EFFORT:` live in the document, not the persisted graph, so the
+    // derived views join them back onto their nodes by stable ID.
+    const promptHints = orgTaskPromptHintsByOrgId(
+      loaded.doc.tasks.map(({ task }) => task)
+    );
+    const rawRunnable =
+      action === 'next' && options.runnable ? selectRunnableOrgTasks(loaded.graph) : undefined;
+    const runnable = rawRunnable
+      ? {
+          ...rawRunnable,
+          startable: rawRunnable.startable.map((candidate) =>
+            withOrgTaskPromptHints(candidate, promptHints)
+          ),
+          resumable: rawRunnable.resumable.map((candidate) =>
+            withOrgTaskPromptHints(candidate, promptHints)
+          ),
+          blocked: rawRunnable.blocked.map((candidate) =>
+            withOrgTaskPromptHints(candidate, promptHints)
+          ),
+        }
+      : undefined;
+    const waves =
+      rawRunnable && options.waves
+        ? groupOrgTaskWaves(rawRunnable).map((wave) => ({
+            index: wave.index,
+            tasks: wave.tasks.map((candidate) =>
+              withOrgTaskPromptHints(candidate, promptHints)
+            ),
+          }))
+        : undefined;
     if (format === 'mermaid') {
       const rendered = renderOrgTaskGraphMermaid(
         loaded.graph,
@@ -784,8 +1063,15 @@ export async function taskCommand(
     } else if (options.json) {
       const payload =
         action === 'graph'
-          ? { graph: loaded.graph }
-          : { runnable: selectRunnableOrgTasks(loaded.graph) };
+          ? {
+              graph: {
+                ...loaded.graph,
+                nodes: loaded.graph.nodes.map((node) =>
+                  withOrgTaskNodePromptHints(node, promptHints)
+                ),
+              },
+            }
+          : { runnable, ...(waves ? { waves } : {}) };
       console.log(
         JSON.stringify(
           {
@@ -802,8 +1088,9 @@ export async function taskCommand(
       console.log(
         action === 'graph'
           ? describeOrgTaskGraph(loaded.graph)
-          : describeOrgTaskRunnable(selectRunnableOrgTasks(loaded.graph))
+          : describeOrgTaskRunnable(runnable as OrgTaskRunnableResult)
       );
+      if (waves) console.log(describeOrgTaskWaves(waves));
       if (loaded.persistenceWarning) {
         console.warn(
           `Warning: task-graph.json was not persisted (${loaded.persistenceWarning.code}): ${loaded.persistenceWarning.message}`

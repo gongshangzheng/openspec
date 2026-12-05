@@ -7,6 +7,7 @@ import {
 } from '../utils/nested-change.js';
 import { Validator } from '../core/validation/validator.js';
 import type { ValidationIssue } from '../core/validation/types.js';
+import { groupValidationIssues } from '../core/validation/report-scope.js';
 import { VALIDATION_MESSAGES } from '../core/validation/constants.js';
 import {
   resolveRootForCommand,
@@ -398,9 +399,25 @@ export class ValidateCommand {
     return validator.validateSpec(file, format);
   }
 
+  /**
+   * Advisory triage buckets printed alongside `items`: warnings located in the
+   * main specification directory are the standing baseline, everything else
+   * (every ERROR, plus warnings outside the main specs) is the increment. The
+   * split only reads the report - the exit code and `--strict` semantics stay
+   * with the caller and the unchanged `summary` field.
+   */
+  private issueScope(items: readonly BulkItemResult[], root: ResolvedOpenSpecRoot, directItem = false) {
+    return groupValidationIssues({
+      items,
+      specsDir: root.specsDir,
+      ...(directItem ? { directItem: true } : {}),
+    });
+  }
+
   private printReport(type: ItemType, id: string, report: { valid: boolean; issues: any[] }, durationMs: number, json: boolean, root: ResolvedOpenSpecRoot): void {
     if (json) {
-      const out = { items: [{ id, type, valid: report.valid, issues: report.issues, durationMs }], summary: { totals: { items: 1, passed: report.valid ? 1 : 0, failed: report.valid ? 0 : 1 }, byType: { [type]: { items: 1, passed: report.valid ? 1 : 0, failed: report.valid ? 0 : 1 } } }, version: '1.0', root: toRootOutput(root) };
+      const items = [{ id, type, valid: report.valid, issues: report.issues, durationMs }];
+      const out = { items, summary: { totals: { items: 1, passed: report.valid ? 1 : 0, failed: report.valid ? 0 : 1 }, byType: { [type]: { items: 1, passed: report.valid ? 1 : 0, failed: report.valid ? 0 : 1 } } }, version: '1.0', root: toRootOutput(root), ...this.issueScope(items, root, true) };
       console.log(JSON.stringify(out, null, 2));
       return;
     }
@@ -546,7 +563,8 @@ export class ValidateCommand {
       if (opts.findingsScope) {
         this.printFindingsReport({ items: [], summary, root: toRootOutput(root) }, opts.findingsScope, opts.json, root);
       } else if (opts.json) {
-        const out = { items: [] as BulkItemResult[], summary, version: '1.0', root: toRootOutput(root) };
+        const items: BulkItemResult[] = [];
+        const out = { items, summary, version: '1.0', root: toRootOutput(root), ...this.issueScope(items, root) };
         console.log(JSON.stringify(out, null, 2));
       } else {
         console.log('No items found to validate.');
@@ -604,7 +622,7 @@ export class ValidateCommand {
     if (opts.findingsScope) {
       this.printFindingsReport({ items: results, summary, root: toRootOutput(root) }, opts.findingsScope, opts.json, root);
     } else if (opts.json) {
-      const out = { items: results, summary, version: '1.0', root: toRootOutput(root) };
+      const out = { items: results, summary, version: '1.0', root: toRootOutput(root), ...this.issueScope(results, root) };
       console.log(JSON.stringify(out, null, 2));
     } else {
       for (const res of results) {
@@ -727,7 +745,7 @@ export class ValidateCommand {
     }
 
     if (opts.json) {
-      const out = { items: results, summary, version: '1.0', root: toRootOutput(root) };
+      const out = { items: results, summary, version: '1.0', root: toRootOutput(root), ...this.issueScope(results, root) };
       console.log(JSON.stringify(out, null, 2));
       process.exitCode = failed > 0 ? 1 : 0;
       return;

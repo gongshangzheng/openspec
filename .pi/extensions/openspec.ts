@@ -539,6 +539,11 @@ export default function openspecExtension(pi: PiExtensionAPI): void {
           description:
             'List every ready, resumable and blocked leaf task from the current graph snapshot without starting a writer.',
         },
+        waves: {
+          type: 'boolean',
+          description:
+            'Group the --runnable snapshot into mutex waves; requires runnable: true.',
+        },
         role: {
           type: 'string',
           enum: ['solo', 'planner', 'executor', 'verifier'],
@@ -554,6 +559,9 @@ export default function openspecExtension(pi: PiExtensionAPI): void {
       const args = ['task', 'next', '--change', change, '--json'];
       if (params.start === true) args.push('--start');
       if (params.runnable === true) args.push('--runnable');
+      // waves is forwarded as given: pairing it with --runnable stays the
+      // CLI rule, so a lone waves value reaches the CLI and surfaces its error.
+      if (params.waves === true) args.push('--waves');
       const role = optionalString(params, 'role');
       if (role !== undefined) args.push('--role', role);
       appendStoreArg(args, params);

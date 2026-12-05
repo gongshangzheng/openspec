@@ -320,3 +320,203 @@ describe('top-level validate command', () => {
     expect(json.items[0].issues).toEqual([]);
   });
 });
+
+/**
+ * `changedIssues` / `baselineWarnings` are advisory triage fields appended to
+ * the unchanged `items`/`summary`/`version`/`root` report: main-spec warnings
+ * are the standing baseline, everything else (every ERROR, plus warnings
+ * located outside the main specs) is what this work introduced. Grouping never
+ * decides the exit code.
+ */
+describe('validate --json issue scope', () => {
+  const projectRoot = process.cwd();
+  const scopeRoot = path.join(projectRoot, 'test-validate-scope-tmp');
+  const scopeSpecsDir = path.join(scopeRoot, 'openspec', 'specs');
+  const scopeChangesDir = path.join(scopeRoot, 'openspec', 'changes');
+
+  // A main specification whose single requirement omits SHALL/MUST: exactly one
+  // WARNING, so the item stays valid in non-strict mode.
+  const warnedSpec = [
+    '## Purpose',
+    'The beta module exists to keep the validation fixtures deterministic and short.',
+    '',
+    '## Requirements',
+    '',
+    '### Requirement: Beta module emits deterministic output',
+    'The beta module emits deterministic output.',
+    '',
+    '#### Scenario: Beta run',
+    '- **GIVEN** a configured beta module',
+    '- **WHEN** it runs once',
+    '- **THEN** the output is stable',
+  ].join('\n');
+
+  const warnedChangeDelta = [
+    '* ADDED Requirements',
+    '** Requirement: Beta delta SHALL validate',
+    'The delta SHALL validate as part of the scope fixture.',
+    '*** Scenario: Validate the delta',
+    '- *WHEN* validate runs',
+    '- *THEN* the delta stays valid',
+  ].join('\n');
+
+  const tasksWithDriver = (driver: string) =>
+    [
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
+      '* TODO Ship the scope fixture',
+      ':PROPERTIES:',
+      ':ID: ship-scope-fixture',
+      `:DRIVER: ${driver}`,
+      ':END:',
+      'Implement the scope fixture.',
+      '*** Acceptance Criteria',
+      'The fixture is validated.',
+    ].join('\n');
+
+  const writeFileIn = async (file: string, content: string) => {
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, content, 'utf-8');
+  };
+
+  beforeEach(async () => {
+    await writeFileIn(path.join(scopeSpecsDir, 'beta', 'spec.md'), warnedSpec);
+    // A valid Org change carrying a WARNING (unknown :DRIVER:, relative path).
+    await writeFileIn(path.join(scopeChangesDir, 'warned', '.openspec.yaml'), 'schema: spec-driven-org\n');
+    await writeFileIn(path.join(scopeChangesDir, 'warned', 'specs', 'beta', 'spec.org'), warnedChangeDelta);
+    await writeFileIn(path.join(scopeChangesDir, 'warned', 'tasks.org'), tasksWithDriver('ocra'));
+    // A change with no deltas: an ERROR owned by the change itself.
+    await writeFileIn(path.join(scopeChangesDir, 'broken', '.openspec.yaml'), 'schema: spec-driven\n');
+  });
+
+  afterEach(async () => {
+    await fs.rm(scopeRoot, { recursive: true, force: true });
+  });
+
+  it('reports the repository main-spec warnings as baselineWarnings with changedIssues empty', async () => {
+    const result = await runCLI(['validate', '--specs', '--strict', '--json'], { cwd: projectRoot });
+    // Strict still fails on the baseline warnings; grouping did not touch that.
+    expect(result.exitCode).toBe(1);
+
+    const json = JSON.parse(result.stdout);
+    expect(Object.keys(json)).toEqual([
+      'items',
+      'summary',
+      'version',
+      'root',
+      'changedIssues',
+      'baselineWarnings',
+    ]);
+    expect(json.changedIssues).toEqual([]);
+    expect(json.baselineWarnings.length).toBeGreaterThan(0);
+
+    const itemsById = new Map<string, any>(json.items.map((item: any) => [item.id, item]));
+    for (const entry of json.baselineWarnings) {
+      expect(entry.itemType).toBe('spec');
+      expect(entry.issue.level).toBe('WARNING');
+      // The bucket entry is the very issue the item still reports.
+      expect(itemsById.get(entry.itemId).issues).toContainEqual(entry.issue);
+    }
+    const specWarnings = json.items
+      .filter((item: any) => item.type === 'spec')
+      .flatMap((item: any) => item.issues.filter((issue: any) => issue.level === 'WARNING'));
+    expect(json.baselineWarnings).toHaveLength(specWarnings.length);
+  });
+
+  it('keeps the same baselineWarnings and exits 0 without --strict', async () => {
+    const strict = await runCLI(['validate', '--specs', '--strict', '--json'], { cwd: projectRoot });
+    const lax = await runCLI(['validate', '--specs', '--json'], { cwd: projectRoot });
+
+    expect(strict.exitCode).toBe(1);
+    expect(lax.exitCode).toBe(0);
+
+    const strictJson = JSON.parse(strict.stdout);
+    const laxJson = JSON.parse(lax.stdout);
+    expect(laxJson.baselineWarnings).toEqual(strictJson.baselineWarnings);
+    expect(laxJson.changedIssues).toEqual([]);
+    expect(laxJson.summary.totals.failed).toBe(0);
+    expect(strictJson.summary.totals.failed).toBeGreaterThan(0);
+  });
+
+  it('puts change-owned issues in changedIssues for --changes and keeps each issues array', async () => {
+    const result = await runCLI(['validate', '--changes', '--json'], { cwd: scopeRoot });
+    // The ERROR-bearing change still fails the run exactly as before.
+    expect(result.exitCode).toBe(1);
+
+    const json = JSON.parse(result.stdout);
+    expect(json.baselineWarnings).toEqual([]);
+    expect(json.changedIssues.map((entry: any) => `${entry.itemType}/${entry.itemId}/${entry.issue.level}`)).toEqual([
+      'change/broken/ERROR',
+      'change/warned/WARNING',
+    ]);
+
+    const itemsById = new Map<string, any>(json.items.map((item: any) => [item.id, item]));
+    for (const entry of json.changedIssues) {
+      expect(itemsById.get(entry.itemId).issues).toContainEqual(entry.issue);
+    }
+    expect(itemsById.get('broken').issues).toHaveLength(1);
+    expect(itemsById.get('warned').issues).toHaveLength(1);
+  });
+
+  it('fills both buckets for --all while every item keeps its full issues array', async () => {
+    const result = await runCLI(['validate', '--all', '--json'], { cwd: scopeRoot });
+    expect(result.exitCode).toBe(1);
+
+    const json = JSON.parse(result.stdout);
+    expect(json.baselineWarnings).toHaveLength(1);
+    expect(json.baselineWarnings[0]).toMatchObject({
+      itemType: 'spec',
+      itemId: 'beta',
+      issue: { level: 'WARNING' },
+    });
+    expect(json.changedIssues.map((entry: any) => `${entry.itemId}/${entry.issue.level}`)).toEqual([
+      'broken/ERROR',
+      'warned/WARNING',
+    ]);
+
+    // The buckets are a view of `items`, never a replacement for them.
+    const totalIssues = json.items.reduce((count: number, item: any) => count + item.issues.length, 0);
+    expect(json.changedIssues.length + json.baselineWarnings.length).toBe(totalIssues);
+    expect(json.summary.totals.items).toBe(3);
+  });
+
+  it('keeps the strict warnings-as-errors rule for change-owned warnings', async () => {
+    await fs.rm(path.join(scopeChangesDir, 'broken'), { recursive: true, force: true });
+
+    const lax = await runCLI(['validate', '--changes', '--json'], { cwd: scopeRoot });
+    const strict = await runCLI(['validate', '--changes', '--strict', '--json'], { cwd: scopeRoot });
+
+    expect(lax.exitCode).toBe(0);
+    expect(strict.exitCode).toBe(1);
+    expect(JSON.parse(strict.stdout).changedIssues).toHaveLength(1);
+    expect(JSON.parse(lax.stdout).changedIssues).toHaveLength(1);
+  });
+
+  it('treats a directly validated change as the increment', async () => {
+    const result = await runCLI(['validate', 'warned', '--type', 'change', '--json'], { cwd: scopeRoot });
+    expect(result.exitCode).toBe(0);
+
+    const json = JSON.parse(result.stdout);
+    expect(json.baselineWarnings).toEqual([]);
+    expect(json.changedIssues).toHaveLength(1);
+    expect(json.changedIssues[0]).toMatchObject({
+      itemType: 'change',
+      itemId: 'warned',
+      issue: { level: 'WARNING', path: 'tasks.org' },
+    });
+  });
+
+  it('treats a directly validated spec as the increment, not as the baseline', async () => {
+    const result = await runCLI(['validate', 'beta', '--type', 'spec', '--json'], { cwd: scopeRoot });
+    expect(result.exitCode).toBe(0);
+
+    const json = JSON.parse(result.stdout);
+    expect(json.baselineWarnings).toEqual([]);
+    expect(json.changedIssues).toHaveLength(1);
+    expect(json.changedIssues[0]).toMatchObject({
+      itemType: 'spec',
+      itemId: 'beta',
+      issue: { level: 'WARNING' },
+    });
+  });
+});

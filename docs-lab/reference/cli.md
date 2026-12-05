@@ -37,6 +37,12 @@ Your agent runs most of these during the workflow.
 | [`openspec schemas`](#openspec-schemas) | List available workflow schemas. |
 | [`openspec schema`](#openspec-schema) | Inspect, fork, or create a schema (experimental). |
 
+**Org tasks**
+
+| Command | What it does |
+|---|---|
+| [`openspec task`](#openspec-task) | Read, start, edit, evidence, and batch-close the leaf tasks of an Org change. |
+
 **Multi-repo (beta)**
 
 | Command | What it does |
@@ -44,7 +50,6 @@ Your agent runs most of these during the workflow.
 | [`openspec store`](#openspec-store) | Create and manage stores: standalone OpenSpec repos registered on your machine. |
 | [`openspec doctor`](#openspec-doctor) | Report relationship health for the resolved OpenSpec root. |
 | [`openspec context`](#openspec-context) | Print the working context for the resolved OpenSpec root. |
-| [`openspec workset`](#openspec-workset) | Compose, keep, and open personal working views. |
 
 **Utilities**
 
@@ -52,7 +57,6 @@ Your agent runs most of these during the workflow.
 |---|---|
 | [`openspec version`](#openspec-version) | Report the installed version and optionally check for an update. |
 | [`openspec install`](#openspec-install) | Install the standalone `openspec`, which runs without Node.js. |
-| [`openspec feedback`](#openspec-feedback) | Submit feedback about OpenSpec. |
 | [`openspec completion`](#openspec-completion) | Install or generate shell completions. |
 
 **Deprecated**
@@ -873,6 +877,37 @@ Next steps:
 ```
 
 `issues` entries carry a `level` of `ERROR`, `WARNING`, or `INFO`.
+
+**Triage buckets**
+
+A full JSON report carries two additive fields beside `items` and `summary`:
+
+| Field | Contents |
+|---|---|
+| `changedIssues` | Everything the current work owns: every `ERROR`, plus every `WARNING` outside the main specs directory. |
+| `baselineWarnings` | `WARNING`s located in the main specs directory — the standing state of the committed specs. |
+
+Each entry is `{ itemType, itemId, issue }`, and `issue` is the same object that appears in that item's `issues` array, so the two views never disagree:
+
+```json
+{
+  "changedIssues": [],
+  "baselineWarnings": [
+    {
+      "itemType": "spec",
+      "itemId": "api",
+      "issue": {
+        "level": "WARNING",
+        "path": "/Users/you/projects/my-app/openspec/specs/api/spec.md",
+        "line": 42,
+        "message": "Requirement \"Rate limiting\": Requirement text is very long (>500 characters)."
+      }
+    }
+  ]
+}
+```
+
+The split is advisory and decides nothing: `--strict` still fails on any warning, the exit code is unchanged, and a directly named item counts all of its issues as the increment. A caller that wants to fail only on new problems filters `changedIssues` itself.
 
 **Exit codes**
 
@@ -2092,6 +2127,117 @@ No references declared; the working set is this root alone.
 - `0`: the report printed.
 - `1`: no root resolved (no `openspec/` above your cwd and no `--store`), or the `--code-workspace` write was refused.
 
+## openspec task
+
+Reads and advances the work inside an Org change. Org-format changes keep the task tree in `tasks.org`; every task has a stable org id that selectors accept as `id:<org-id>`, and a document position such as `4.2` works wherever it is unambiguous.
+
+```bash
+openspec task list --change add-rate-limit
+openspec task next --change add-rate-limit --runnable --waves
+openspec task next --change add-rate-limit --start --role executor
+openspec task evidence 4.1 --result pass --report-file /tmp/report.md
+openspec task batch --action done --task id:0d1f… --task id:5c2a…
+```
+
+**Subcommands**
+
+| Subcommand | What it does |
+|---|---|
+| `list` | List tasks in document order, with state, position, and stable id. |
+| `current` | List the leaves that are `DOING`. |
+| `show <task-id>` | Show one task by position or `id:<org-id>`. |
+| `next` | Find the next leaf task, or list every candidate with `--runnable`. |
+| `graph` | Print the dependency graph as text or Mermaid. |
+| `check-id <position>` | Check whether a position is free without writing. |
+| `create`, `edit` | Change titles, bodies, criteria, dependencies, write scope, resources, driver, and the `:ROLE:` / `:EFFORT:` hints. |
+| `remove`, `reorder`, `move`, `split` | Restructure the tree. |
+| `start <selector>` | Start a task and print its scope before implementation. |
+| `evidence <task-id>` | Append verification evidence without changing state. |
+| `batch` | Apply one gate to several leaves in one atomic write. |
+| `done <task-id>` | Close a task after checking its evidence and dependencies. |
+| `reopen`, `cancel`, `abort` | Undo delivery, cancel unfinished work, or record a failed attempt. |
+| `ready` | Check that every task is DONE with passing evidence. |
+
+Every subcommand takes `--change <id>`, `--store <id>`, and `--json`. Subcommands that write also take `--preview` and `--preview-hash <hash>`. `list`, `current`, `show`, `next`, `graph`, `check-id`, and `ready` never write.
+
+### openspec task next
+
+Prints the next leaf task to work on; `--start` also starts it and prints its scope.
+
+| Flag | Effect |
+|---|---|
+| `--runnable` | List every startable, resumable, and blocked leaf task without writing. |
+| `--waves` | Group the `--runnable` snapshot into execution waves. Requires `--runnable`; passing it alone exits 1. |
+| `--start` | Start the next task atomically. |
+| `--role <role>` | Execution role for the `--start` contract card: `solo` (default), `planner`, `executor`, or `verifier`. An unknown value is an error, not a fallback to `solo`. |
+
+**`--waves`** packs the same snapshot in document order into 1-based waves. Two candidates share a wave only when their `:FILES:` write scopes are provably disjoint and they declare no common `:RESOURCES:` name. A scope that cannot be proven disjoint — a glob, an absolute path, or no `:FILES:` declaration at all — counts as a conflict and falls into a later wave. Each task carries `orgId`, its stable identity, next to `position`, `state`, and `files`, plus `taskRole` and `effort` when the leaf declares them. The same input always produces the same grouping, and the grouping neither reads nor writes `task-graph.json`.
+
+```json
+{
+  "change": "add-rate-limit",
+  "runnable": { "state": "runnable", "startable": [], "resumable": [], "blocked": [] },
+  "waves": [
+    { "index": 1, "tasks": [
+      { "id": "1.1", "position": "1.1", "orgId": "0d1f…", "title": "…", "state": "TODO", "files": ["src/a.ts"], "taskRole": "executor", "effort": "small" }
+    ] }
+  ]
+}
+```
+
+The text form prints `Runnable` sections followed by one `Wave <n>:` block per wave.
+
+### openspec task evidence
+
+Appends one evidence entry without changing the task's state.
+
+| Flag | Effect |
+|---|---|
+| `--result <pass\|fail\|partial\|blocked>` | Evidence result. |
+| `--body <text>` | Inline evidence body. Exactly one of `--body` and `--report-file` is required. |
+| `--report-file <path>` | Compose the body from a UTF-8 report file. Exactly one of `--body` and `--report-file` is required. |
+| `--summary <text>` | Optional single-line summary. |
+| `--recorded-at <iso>` | Optional ISO-8601 timestamp. |
+
+A report of at most 2048 characters becomes the body whole. A longer one is cut at the 2048-character boundary and followed by one line:
+
+```text
+Report: /Users/you/reports/verify-4-2.md (7132 bytes, 148 lines)
+```
+
+The path is absolute. A missing, unreadable, or empty report fails and writes nothing, so evidence is never half-recorded.
+
+### openspec task batch
+
+Applies one gate to two or more leaves as a single locked write.
+
+| Flag | Effect |
+|---|---|
+| `--action <start\|done>` | Gate to apply. Required. |
+| `--task <selector>` | Stable leaf selector `id:<org-id>`. Repeat once per member; at least one is required. |
+
+Positions are rejected: a batch must name identities it can re-resolve after the file changes, and `--task 4.1` fails with `batch_position_selector_rejected`. Members all succeed or none does. A rejected member returns `applied: false`, the per-item reason and fix, and leaves the file byte-identical. Success serializes once and writes once.
+
+```bash
+openspec task batch --change add-rate-limit --action done \
+  --task id:0d1f… --task id:5c2a… --preview
+```
+
+**Output**
+
+`--json` prints one document with `operation`, `action`, `preview`, `applied`, `changed`, `snapshotHash`, `previewHash`, `summary`, `diff`, `items`, and `details`, plus `error` when the batch was rejected and `sourcePath` and `root` for the resolved tree. `--preview` returns `applied: false` with the diff; pass its `previewHash` to `--preview-hash` to write only if the source still matches.
+
+### openspec task create and openspec task edit
+
+Besides the structural fields, both accept the two optional hints:
+
+| Flag | Effect |
+|---|---|
+| `--task-role <hint>` | Writes the leaf's `:ROLE:` property. |
+| `--effort <hint>` | Writes the leaf's `:EFFORT:` property. |
+
+Both take a free-form single-line value without commas; it is kept verbatim, with no case folding or alias mapping, and is never checked against a known role or effort list. Only leaf tasks may declare them. They describe execution constraints only: they never create or override a role contract, never select a driver, and never block or unlock delivery. `--task-role ""` or `--effort ""` clears the property.
+
 ## openspec worktree
 
 Manages Git worktrees for parallel tasks, the remote servers they pair with, and the handoff of work from one checkout to another.
@@ -2165,166 +2311,6 @@ Without `--handoff` the command is read-only: it prints the path, branch, and `c
 | `--yes` | Confirm the handoff. |
 
 A handoff fails closed: `shared_directory_busy` when peers are visible in the target, and `agent_observation_unavailable` when the target cannot be observed at all. Both are refusals, not warnings; `--allow-busy` is the explicit override, and the receipt then records how many peers were there.
-
-## openspec workset
-
-Composes, keeps, and opens personal working views. A workset is a saved, named list of folders you work across together.
-
-```bash
-openspec workset create checkout --member ~/projects/checkout-api --member web=~/projects/checkout-web
-openspec workset list
-openspec workset remove checkout --yes
-```
-
-| Subcommand | What it does |
-|---|---|
-| `create [name]` | Compose and save a named working view of folders you choose. |
-| `list`, `ls` | Show saved worksets with their members. |
-| `open <name>` | Open a saved workset in your tool (editor window or agent session). |
-| `remove <name>` | Delete a saved workset (member folders are never touched). |
-
-A workset is purely local:
-
-- Its state lives in one folder: `~/.local/share/openspec/worksets/` (`$XDG_DATA_HOME/openspec/worksets/` when set; `%LOCALAPPDATA%\openspec\worksets\` on Windows).
-- Nothing is written into the member folders, and nothing is committed or shared.
-- Deleting that one folder removes every trace.
-
-### openspec workset create
-
-Saves a named working view of folders.
-
-```bash
-openspec workset create checkout \
-  --member ~/projects/checkout-api \
-  --member web=~/projects/checkout-web
-```
-
-In an interactive terminal, create prompts for whatever the flags didn't provide: the name, folders one at a time, a tool, then an offer to open the workset now. Outside one, a missing name or member is an error. A name that's already saved is always an error. Remove it first.
-
-**Arguments**
-
-| Argument | What it is |
-|---|---|
-| `name` | The workset name. Kebab-case: lowercase letters, numbers, single hyphens. Required outside an interactive terminal. |
-
-**Options**
-
-| Flag | Effect |
-|---|---|
-| `--member <member>` | Member folder as `<path>` or `<name>=<path>`, repeatable. The first is the primary. The path must be an existing folder, and the label defaults to the folder's own name. |
-| `--tool <id>` | Preferred tool to open this workset with. Built-in ids: `code` (VS Code), `cursor` (Cursor). `claude` and `codex` are temporarily disabled. |
-| `--json` | Print the saved workset as JSON. |
-
-**Output**
-
-```
-Saved workset 'checkout' (2 members) to your machine.
-Open it any time with: openspec workset open checkout
-```
-
-### openspec workset list
-
-Shows saved worksets with their members, sorted by name.
-
-```bash
-openspec workset list   # alias: ls
-```
-
-**Options**
-
-| Flag | Effect |
-|---|---|
-| `--json` | Print the worksets as JSON. |
-
-**Output**
-
-One block per workset: the name, its tool when it has one, then one `name  path` row per member. With nothing saved, list prints `No worksets saved. Create one with: openspec workset create`.
-
-```
-checkout
-  checkout-api  /Users/you/projects/checkout-api
-  web           /Users/you/projects/checkout-web
-checkout-tool  (opens in VS Code)
-  checkout-api  /Users/you/projects/checkout-api
-```
-
-With `--json`:
-
-```json
-{
-  "worksets": [
-    {
-      "name": "checkout",
-      "members": [
-        {
-          "name": "checkout-api",
-          "path": "/Users/you/projects/checkout-api"
-        },
-        {
-          "name": "web",
-          "path": "/Users/you/projects/checkout-web"
-        }
-      ]
-    }
-  ],
-  "status": []
-}
-```
-
-### openspec workset open
-
-Opens a saved workset in your tool. Editor tools (`code`, `cursor`) get a generated `.code-workspace` file. A window opens and the command returns. CLI agent tools (`claude`, `codex`) would take over this terminal with every member attached. They are temporarily disabled while that flow is reworked, so worksets open in an IDE for now.
-
-```bash
-openspec workset open checkout                # saved tool, or a prompt
-openspec workset open checkout --tool cursor  # this tool just this once
-```
-
-**Arguments**
-
-| Argument | What it is |
-|---|---|
-| `name` | The workset to open. |
-
-**Options**
-
-| Flag | Effect |
-|---|---|
-| `--tool <id>` | Open with this tool just this once. |
-
-With no `--tool` and no saved tool, open prompts you to pick an installed tool. Outside an interactive terminal it exits 1 instead.
-
-- A member folder that no longer exists is skipped with a warning. When the primary is missing, the next surviving member becomes the primary for this open. When no member folder exists, the open fails.
-- `--json` is rejected: open hands the terminal to the tool and has no JSON mode.
-- When the launch fails, the error ends with the manual route: the workspace file's path and the member list.
-
-**Exit codes**
-
-- Mirrors the tool: the command exits with the tool's own exit code, and a signal becomes `128+n` (`130` after Ctrl-C).
-- `1`: unknown workset, no member folder available, or no usable tool.
-
-### openspec workset remove
-
-Deletes a saved workset and its generated `.code-workspace` file. Member folders are never touched.
-
-```bash
-openspec workset remove checkout --yes
-```
-
-In an interactive terminal, remove shows the workset and asks you to confirm. With `--json`, or outside a terminal, it requires `--yes` and exits 1 without it.
-
-**Options**
-
-| Flag | Effect |
-|---|---|
-| `--yes` | Confirm removal non-interactively. |
-| `--json` | Print the removal as JSON. |
-
-**Output**
-
-```
-Removed workset 'checkout'. Member folders were not touched.
-```
 
 ## openspec version
 
@@ -2442,46 +2428,6 @@ Afterwards it says which copy `openspec` now runs, since a package-manager copy 
 
 - `0`: installed.
 - `1`: the version isn't a release version, or the download or install failed. Your current copy is left as it was.
-
-## openspec feedback
-
-Submits feedback about OpenSpec.
-
-```bash
-openspec feedback "Validate output is hard to scan"
-openspec feedback "Archive fails on Windows" --body "Steps: init, propose, archive. Error: EPERM."
-```
-
-The CLI files your message as a GitHub issue on the `Fission-AI/OpenSpec` repo through your `gh` CLI. The title becomes `Feedback: <message>`. The body uses the bug form's headings: your message under `What happened`, your `--body` text under `Details`, and a `Minimal steps to reproduce` section asking you to add the steps, since the CLI can't fill those in. A footer adds CLI version, platform, and timestamp. The issue gets the `feedback` label. If the repo doesn't define that label, the CLI retries without it and says so.
-
-**Arguments**
-
-| Argument | What it is |
-|---|---|
-| `message` | One-line summary. Becomes the issue title. Required. |
-
-**Options**
-
-| Flag | Effect |
-|---|---|
-| `--body <text>` | Longer description added to the issue body. |
-
-**Output**
-
-On success:
-
-```
-✓ Feedback submitted successfully!
-Issue URL: https://github.com/Fission-AI/OpenSpec/issues/1234
-```
-
-Without `gh` installed, or with `gh` not logged in, nothing is submitted. The CLI prints your formatted feedback between `--- FORMATTED FEEDBACK ---` markers, then a link that opens the bug report form with the title, what happened (your message and `--body` text), CLI version, and environment (platform and Node version) filled in. You complete the rest of the form in the browser. The not-logged-in path adds `To auto-submit in the future: gh auth login`.
-
-**Exit codes**
-
-- `0`: issue created, or the manual-submission fallback ran (no `gh`, or `gh` not logged in).
-- `1`: no message given.
-- `gh`'s own code: `gh` failed after authentication (network, rate limit, issues disabled). The CLI reprints your feedback and the manual-submission URL first.
 
 ## openspec completion
 

@@ -1,0 +1,109 @@
+* Why
+
+外部编排器（ ~orch~ 、 ~orca~ 、 ~hc~ ）已经接管并行波次调度、写者派发与工作区管理，而 OpenSpec 只负责规范、任务图、证据与校验。当前双方的接口仍然偏薄，编排器不得不重复实现 OpenSpec 已有的图计算，并把长报告与历史校验噪音挤进 OpenSpec 的自由文本入口。
+
+1. *波次需要调用方自己算*： ~openspec task next --runnable --json~ 只把未关闭叶任务分成 ~startable~ 、 ~resumable~ 与 ~blocked~ 三档，每个节点虽然已经带出 ~files~ 与 ~resources~ ，但“哪些任务可以同时跑”仍需调用方逐对比较写入范围与独占资源。于是 ~orch~ 侧维护了一份与 OpenSpec 图形同构的互斥判断，两边规则一旦漂移，任务图就失去了唯一真相。
+2. *同一波次被逐条触发*：一次波次通常包含三到八个就绪叶任务，目前每个任务各走一次 ~openspec task start~ 与一次 ~openspec task done~ 。每次调用都是一次进程启动、一次写锁与一次图刷新，且中途任一失败会留下只推进了一半的波次状态，调用方还要自己回滚语义。
+3. *角色与估工没有声明位*：任务抽屉已有 ~:FILES:~ 、 ~:RESOURCES:~ 与 ~:DRIVER:~ ，但“这个叶子适合谁执行”与“它大概有多重”无处书写。编排器只能从标题猜测，或把私有角色名硬塞进自由格式的 ~:DRIVER:~ ，与“驱动偏好”语义冲突。
+4. *证据落盘与校验噪音*： ~openspec task evidence~ 只接受内联 ~--body~ ，长报告要么被截断写进 ~tasks.org~ ，要么与可追溯文件脱节。同时 ~openspec validate --strict --json~ 把主规格的历史基线告警与当前变更引入的增量问题混在同一个 ~issues~ 数组里，调用方无法区分“本次改动引入的缺陷”与“仓库本来就有的历史噪音”，只能整批失败或整批放行。
+5. *待拍板的瘦身面从未盘点*： ~workset~ 命令族、 ~feedback~ 、 ~shared-gather~ 与 ~shared-output~ 的退场边界一直没有结论式盘点；历史草稿 ~simplify-skill-installation~ 的 90 个叶子全部停留在无证据的原始 DONE（0/90 已验证），其对应实现（profile 与 propose 工作流，上游合并请求 726、736 与 741）早已落地，草稿目录成为与代码脱节的历史残留。
+
+本变更只做“轻量契约增强 + 瘦身面盘点”，不把 OpenSpec 变成编排器。
+
+* What Changes
+
+** 1. 波次视图： ~openspec task next --runnable --waves --json~
+
+在既有 ~--runnable~ 结果之上增加波次计算：CLI 在同一份执行图快照上，按 ~:FILES:~ 写入范围与 ~:RESOURCES:~ 独占资源的互斥关系，把可并发执行的未关闭叶任务分组为有序波次 ~waves~ ，每个条目携带稳定的 ~orgId~ 与文档位置。调用方拿到即用，不再自己比较写入范围。
+
+- 仅在显式传入 ~--waves~ 时输出；不传时输出与现在完全一致。
+- 波次是派生视图，不写入 ~task-graph.json~ ，也不改变任务状态、依赖与就绪判定。
+- 每个波次只包含同一轮次内互不冲突的候选；某任务一旦与上一波次任一条目冲突，就顺延到后续波次。
+- 未声明 ~:FILES:~ 与 ~:RESOURCES:~ 的叶任务按“无法证明互不冲突”处理，不与其他条目并置在同一波次。
+
+** 2. 批量原子推进： ~openspec task batch~
+
+新增批量入口，一次调用推进同一波次的多个稳定身份任务，取代“逐条 ~task start~ / ~task done~ ”的循环。
+
+- 接受多个 ~id:<org-id>~ 选择器与一个阶段参数（开始或完成），在一次写锁内完成全部变更，只刷新一次任务图。
+- 仍复用既有的稳定身份写入路径： ~id:<org-id>~ 不需 ~--preview-hash~ ；位置选择器继续要求预览哈希，批量入口不接受位置选择器混用。
+- 每项仍遵守既有门禁：未就绪、缺证据、依赖未交付的条目按当前规则拒绝，并给出来源与原因。
+- 返回逐项结果，便于调用方定位具体失败项；写入事务语义见 Open Questions 的 Q4。
+
+** 3. 可选任务属性： ~:ROLE:~ 与 ~:EFFORT:~ Hint
+
+在叶子任务抽屉新增两个可选属性，语义上就是给编排器的提示，OpenSpec 只解析并原样透传。
+
+- ~:ROLE:~ 是自由字符串，例如 ~planner~ 、 ~executor~ 、 ~verifier~ 或项目私有角色名；它在 JSON 中映射为 ~taskRole~ ，与 ~task next --role~ 的执行角色合同参数是两个不同的东西。
+- ~:EFFORT:~ 是自由字符串，例如 ~S~ 、 ~M~ 、 ~L~ 或项目自定义档位。
+- ~task show --json~ 、 ~task list --json~ 、 ~task next --json~ （含 ~--runnable~ 与 ~--waves~ ）与 ~task graph --json~ 在对应节点上增加 ~role~ 与 ~effort~ 字段；未声明时字段不出现，不用空字符串占位。
+- ~task create~ 与 ~task edit~ 增加对应参数，预览与写入路径与 ~:FILES:~ 等属性一致。
+- 与 ~:FILES:~ 、 ~:RESOURCES:~ 、 ~:DRIVER:~ 一样，二者只描述执行提示，不影响任务状态、依赖、就绪判定与验收结论；只有叶子任务可声明。
+
+** 4. 证据报告文件与基线、增量校验分离
+
+- ~openspec task evidence <selector> --report-file <path>~ ：从文件读取报告正文写入证据，正文超过 2k 时写入截断摘要并附一行 ~Report: <绝对路径> (N bytes, M lines)~ 的可追溯引用；文件不存在、为空或不可读时整条证据拒绝写入，不改任务文件。与 ~--body~ 互斥，二者必须恰好给一个。
+- ~openspec validate --strict --json~ 的返回按来源分组： ~baselineWarnings~ 收纳定位在主规格目录 ~openspec/specs/**~ 的既有告警， ~changedIssues~ 收纳其余全部问题（含当前变更自身的问题）；二者都保留完整定位信息，既有 ~items~ 与退出码规则不变，分组只用于分诊展示。
+
+** 5. 瘦身面盘点（待拍板，见 Open Questions）
+
+在确认 Q1 与 Q2 后，按结论处理下列面：
+
+- ~workset~ 命令族： ~src/cli/commands/workset.ts~ 、 ~src/commands/workset.ts~ 、 ~workset-input.ts~ 、 ~workset-prompts.ts~ 与 ~src/core/worksets.ts~ 、 ~src/core/openers.ts~ 及其测试与文档；该面当前没有对应主规格，且未出现在 MCP 与 Pi 的暴露面中。
+- ~feedback~ ： ~src/commands/feedback.ts~ 与 ~src/core/templates/workflows/feedback.ts~ ，对应主规格 ~cli-feedback~ 。
+- ~shared-gather~ 与 ~shared-output~ 的现状既有事实： ~shared-gather~ 目前只服务 ~doctor~ 与 ~context~ 的关系数据聚合， ~shared-output~ 是几乎所有命令共用的输出与失败出口。二者无法独立于所属命令退场。
+
+* Non-Goals
+
+- 不把 ~orch~ 、 ~orca~ 或 ~hc~ 变成 OpenSpec 的依赖，也不在代码里探测、导入或调用它们；双方只通过 CLI 与 ~--json~ 契约对接。
+- 不在 OpenSpec 内实现调度器、写者进程派发、工作区创建、租约与合并；这些仍属于外部编排器。
+- 不让 ~:ROLE:~ 与 ~:EFFORT:~ 参与门禁、状态流转或验收判定，也不校验项目私有角色名。
+- 不把波次结果持久化进 ~task-graph.json~ ，不让它成为第二份真相来源。
+- 不改写既有证据记录格式、 ~CRITERIA_SHA256~ 语义与证据失效规则。
+- 不在本变更中改动 ~doctor~ 、 ~context~ 的功能行为； ~shared-gather~ 与 ~shared-output~ 的处置取决于 Q1 的结论。
+- 不为 Markdown schema 提供等价能力；以上全部属于 Org 工作流。
+
+* Capabilities
+
+** Modified Capabilities
+
+- ~specs/org-task-graph/spec.org~ ： ~task next --runnable --waves~ 在同一快照上返回基于写入范围与独占资源互斥的波次视图，波次为派生结果且不改状态。
+- ~specs/org-task-editing/spec.org~ ：新增 ~task batch~ 批量稳定身份入口，一次写锁内推进同一波次的多个 ~id:<org-id>~ 任务； ~task create~ 与 ~task edit~ 接受 ~role~ 与 ~effort~ 更新。
+- ~specs/org-task-reading/spec.org~ ：节点属性 ~:ROLE:~ 与 ~:EFFORT:~ 在 ~list~ 、 ~show~ 、 ~next~ 、 ~graph~ 的 JSON 中映射为 ~taskRole~ 与 ~effort~ 并原样透传，未声明时不出现；非法声明按既有诊断规则带行号报错； ~task next --role~ 的执行角色合同保持独立。
+- ~specs/org-task-evidence/spec.org~ ： ~task evidence~ 支持 ~--report-file~ ，超长正文写入截断摘要与 ~Report: <绝对路径> (N bytes, M lines)~ 引用，读取失败时不写入。
+- ~specs/cli-validate/spec.org~ ：严格模式的 JSON 返回把主规格历史基线告警与当前变更增量问题分列为 ~baselineWarnings~ 与 ~changedIssues~ 。
+- ~specs/cli-completion/spec.org~ ：补全注册新子命令 ~task batch~ 与新选项 ~--waves~ 、 ~--report-file~ 、 ~--task-role~ 、 ~--effort~ 与 ~--role~ 。
+- ~specs/shared-org-store-workflow/spec.org~ ：共享 Org store 读写边界的要求去掉过时的 ~workset~ 叙述，改为只约束 Org CLI 与宿主适配器。
+- ~specs/pi-host-adapter/spec.org~ ：Pi 侧 ~openspec_task_next~ 增加 ~waves~ 参数，任务读取类工具保留 ~role~ 与 ~effort~ 字段透传。
+- ~specs/mcp-host-adapter/spec.org~ ：MCP 侧 ~openspec_task_next~ 增加 ~runnable~ 与 ~waves~ 参数，与 Pi 能力对齐；任务工具返回包含 ~role~ 与 ~effort~ 。
+
+** Removed Capabilities
+
+- ~specs/cli-feedback/spec.org~ ： ~openspec feedback~ 命令与其 agent skill 一并退场，反馈改由编排器或宿主自身的反馈渠道承担。
+
+~workset~ 命令族在 ~openspec/specs/~ 中没有对应主规格，退场不产生规格删除，只需要从 CLI、补全、配置与文档中移除。
+
+* Impact
+
+- *任务图与波次*：修改 ~src/core/org-task-graph.ts~ （新增波次分组，复用现有 ~files~ 与 ~resources~ 字段），必要时复用 ~src/core/org-task-dispatch.ts~ 的路径归一与归属比较辅助； ~src/commands/task.ts~ 的 ~next --runnable~ 输出与 ~src/cli/commands/task.ts~ 的选项注册同步扩展。
+- *批量入口*：修改 ~src/core/org-task-editor.ts~ 的变更规划与 ~src/commands/task.ts~ 的写入路径，使多个稳定身份变更在一次锁内合成一次写入与一次图刷新；新增 CLI 子命令注册与补全条目。
+- *属性解析*：修改 ~src/core/parsers/org-tasks.ts~ 的键集合（当前为 ~FILES~ 、 ~RESOURCES~ 、 ~DRIVER~ ）与校验分支，并同步 ~schemas/spec-driven-org/schema.yaml~ 中关于叶子任务可声明约束的说明文字。
+- *证据与校验*：修改 ~src/commands/task.ts~ 与 ~src/core/org-task-evidence.ts~ 的正文来源与摘要生成；修改 ~src/commands/validate.ts~ 与 ~src/core/validation/~ 的报告组装，仅调整 JSON 分组，不改变缺陷判定与退出码语义。
+- *宿主适配器*：修改 ~src/integrations/pi/adapter.ts~ 与 ~src/integrations/mcp/tools.ts~ 的工具参数与返回透传，保持两边能力对齐。
+- *文档与规格*：更新 ~docs/cli.md~ 的任务与校验章节、Org 任务属性说明，以及受影响的 ~openspec/specs/~ 主规格；生成产物需要按 ~openspec update~ 刷新。
+- *测试*：新增波次分组、批量事务、属性透传、报告文件与校验分组用例；路径相关用例必须覆盖 Windows 路径分隔符与大小写差异，报告文件路径使用 ~path.resolve~ 生成期望值。
+- *兼容性*：所有新增 CLI 面都是增量，默认输出与现有调用方行为不变； ~:ROLE:~ 与 ~:EFFORT:~ 缺失时返回结构与现在一致。
+- *删除面（Q1、Q2 已确认）*： ~src/cli/commands/workset.ts~ 、 ~src/commands/workset.ts~ 、 ~workset-input.ts~ 、 ~workset-prompts.ts~ 、 ~src/core/worksets.ts~ 、 ~src/core/openers.ts~ 与 ~test/commands/workset.test.ts~ 、 ~test/core/worksets.test.ts~ 、 ~test/cli-e2e/workset-journey.test.ts~ ； ~src/commands/feedback.ts~ 、 ~src/core/templates/workflows/feedback.ts~ 与 ~specs/cli-feedback~ ；以及 ~docs/cli.md~ 、 ~docs/glossary.md~ 、 ~docs/stores-beta/user-guide.md~ 、 ~website/docs.sync.config.mjs~ 与 ~docs-lab/~ 中的相关引用。 ~openspec/changes/simplify-skill-installation~ 目录按 Q2 结论移除或归档。
+
+* Decisions
+
+Q1 至 Q4 已由用户拍板，作为 ~design.org~ 、 ~specs/~ 增量与 ~tasks.org~ 的约束基线。
+
+- *Q1 取 A（全量退场）*：移除 ~workset~ 命令族与 ~feedback~ 命令，包括命令实现、补全、模板、配置键 ~openers~ 、文档与测试； ~shared-gather~ 与 ~shared-output~ 保留，继续作为 ~doctor~ 、 ~context~ 与全部命令的内部聚合与输出支撑。
+- *Q2 取 A（直接移除草稿）*：删除 ~openspec/changes/simplify-skill-installation~ 目录；其实现已在上游落地， ~profiles~ 与 ~propose-workflow~ 两个能力的规格缺口不在本变更范围内。
+- *Q3 取 A（弱校验透传）*： ~:ROLE:~ 与 ~:EFFORT:~ 都是纯字符串，只校验非空与单值（不允许逗号与换行），不校验角色名集合，缺失时输出不出现对应字段。
+- *Q4 取 A（全有或全无）*： ~task batch~ 是原子事务，任一条目校验失败则整批不写盘，并返回失败项与原因；只接受稳定 ~id:<org-id>~ 选择器。
+
+* Open Questions
+
+已全部确认，无待决问题。

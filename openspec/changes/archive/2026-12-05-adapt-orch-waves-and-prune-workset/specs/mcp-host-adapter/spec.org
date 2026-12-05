@@ -1,0 +1,27 @@
+* ADDED Requirements
+
+** Requirement: Task tools expose ready candidates, waves, and hint pass-through
+
+The shared stdio MCP server SHALL expose =openspec_task_next= with optional =runnable= and =waves= arguments that forward to =openspec task next --runnable --waves --json=, and SHALL return the CLI payload unchanged, including the =waves= array with each task's stable =orgId=, document =position=, =state=, and any declared =files=, =resources=, =taskRole= and =effort= fields. Undeclared fields MUST NOT appear, and the server MUST NOT re-derive, sort or filter the waves.
+
+*** Scenario: Waves request forwards to the CLI
+- *WHEN* a client calls =openspec_task_next= with =runnable: true= and =waves: true=
+- *THEN* the server executes =openspec task next --change <id> --runnable --waves --json=
+- *AND* returns the parsed payload with the same =waves= entries and stable =orgId= values as the CLI
+
+*** Scenario: Role and effort hints pass through
+- *GIVEN* a task declares =:ROLE:= and =:EFFORT:=
+- *WHEN* a client invokes any task read tool
+- *THEN* the returned task object carries the same =taskRole= and =effort= strings as the CLI
+- *AND* the server does not validate them against any role or effort list, and never turns them into a =roleContract=
+
+*** Scenario: Invalid wave combinations surface as structured CLI errors
+- *WHEN* a client requests =waves: true= without =runnable: true=
+- *THEN* the CLI rejection is returned as a structured tool error with its original code and message
+- *AND* the server does not silently retry with different arguments
+
+*** Scenario: Working directory resolution stays cross-platform
+- *GIVEN* a client passes a Windows or POSIX =cwd=
+- *WHEN* the task tools call the CLI
+- *THEN* the path is resolved with =path.resolve= and the CLI runs in that directory
+- *AND* reported wave and hint values are identical to a direct CLI invocation in the same directory

@@ -1,0 +1,145 @@
+* Context
+
+本设计承接 ~openspec/changes/adapt-orch-waves-and-prune-workset/proposal.org~ ，并已按 Q1 至 Q4 的拍板结论收口：
+
+- Q1 取 A： ~workset~ 命令族与 ~feedback~ 全量退场， ~shared-gather~ 与 ~shared-output~ 保留为 ~doctor~ 、 ~context~ 与全部命令的内部聚合与输出支撑。
+- Q2 取 A：直接删除 ~openspec/changes/simplify-skill-installation~ 目录。
+- Q3 取 A： ~:ROLE:~ 与 ~:EFFORT:~ 只做非空单值弱校验并原样透传。
+- Q4 取 A： ~task batch~ 是全有或全无的原子事务。
+
+约束：OpenSpec 不导入、不调用 ~orch~ 、 ~hc~ 或 ~orca~ ，双方只通过 CLI 与 ~--json~ 契约对接；本设计不实现调度器、写者派发、工作区创建与租约。
+
+仓库现状（已核对）：
+
+- ~src/core/org-task-graph.ts~ 已有 ~selectRunnableOrgTasks~ ，返回 ~startable~ 、 ~resumable~ 、 ~blocked~ ，节点已带 ~files~ 、 ~resources~ 、 ~driver~ 。
+- ~src/core/org-task-dispatch.ts~ 已有路径归一（ ~normalizeOrgTaskDispatchPath~ ）与文件归属比较（ ~ownershipKey~ ），可作为波次冲突判定的复用点。
+- ~src/core/parsers/org-tasks.ts~ 的派发键集合当前是 ~FILES~ 、 ~RESOURCES~ 、 ~DRIVER~ ，并且已实现“仅叶子声明、重复键报错、绝对路径拒绝”。
+- ~src/core/org-task-editor.ts~ 的稳定身份写入路径不需要 ~--preview-hash~ ；位置选择器写入需要预览哈希（ ~position_preview_required~ ）。
+- ~src/commands/validate.ts~ 的 JSON 返回把每个条目的全部 ~issues~ 放在同一数组里，退出码在严格模式下由任意 WARNING 触发失败。
+- ~.pi/extensions/openspec.ts~ 是受管生成物，与 ~src/integrations/pi/adapter.ts~ 同步；删除命令面会影响它和 ~src/core/completions/command-registry.ts~ 。
+
+* Goals / Non-Goals
+
+** Goals
+
+- 让编排器用一次 CLI 调用取到可并发波次，无需自己重复算图。
+- 让同一波次的多次状态推进合并为一次加锁写入，且失败不留半推进状态。
+- 让角色与估工成为可选的弱提示，原样透传给编排器，OpenSpec 不做解释。
+- 让长证据可追溯落盘，并让严格校验区分历史基线与本次增量。
+- 把 ~workset~ 命令族、 ~feedback~ 与历史草稿 ~simplify-skill-installation~ 干净退场，保留 ~doctor~ 、 ~context~ 与公共输出层。
+
+** Non-Goals
+
+- 不新增调度器、写者进程、工作区或租约实现，也不在 OpenSpec 中探测编排器。
+- 不让 ~:ROLE:~ 与 ~:EFFORT:~ 影响就绪判定、状态流转或验收。
+- 不改变证据记录格式、 ~CRITERIA_SHA256~ 语义与证据失效规则。
+- 不移除 ~shared-gather~ 与 ~shared-output~ ，也不改 ~doctor~ 、 ~context~ 的行为。
+- 不为 Markdown schema 提供等价能力。
+- 不在本变更中补写 ~profiles~ 与 ~propose-workflow~ 的主规格。
+
+* Decisions
+
+** 决策 1：波次是对同一快照的派生视图
+
+- 计算入口： ~openspec task next --runnable --waves --json~ 。数据来源与现有 ~--runnable~ 完全一致（同一份执行图快照，同一批 ~startable~ 与 ~resumable~ 候选），只追加分组。
+- 冲突判定只有两条依据，且都来自任务抽屉： ~:FILES:~ 的写入范围可能重叠，或 ~:RESOURCES:~ 出现同名独占资源。
+- 写入范围判定采取保守规则：不能证明互不冲突即视为冲突。两个候选只有在双方都声明了至少一个非排除 ~:FILES:~ 模式，且逐对比较后没有任何一对模式可能命中同一路径时，才允许同波。
+- 路径比较不新增依赖文件： ~src/core/org-task-graph.ts~ 直接复用从 ~src/core/org-task-dispatch.ts~ 导出的 ~normalizeOrgTaskDispatchPath~ 完成所有权归一，并在同文件内实现比较器与波次装填，不改 ~org-task-dispatch.ts~ 的现有判定。Windows 与 macOS 视为大小写不敏感，模式比较用 picomatch 语义。
+- 资源比较是精确字符串比较：两侧都声明且存在同名条目即冲突；未声明任一侧视为无该资源需求。
+- 装填顺序按文档位置升序贪心：候选依次尝试放入当前波次，冲突则新开波次；同一清单与同一平台必须得到确定结果。
+- 输出形状： ~waves~ 是数组，每项含 ~index~ 与 ~tasks~ ；每个任务项复用现有候选字段并带稳定 ~orgId~ 、文档位置 ~position~ 、 ~title~ 、 ~state~ ，以及与读取面一致的 ~files~ 、 ~resources~ 、 ~taskRole~ 、 ~effort~ 。
+- 不传 ~--waves~ 时输出与现在逐字节一致；波次结果不写入 ~task-graph.json~ ，也不改变任何任务状态。
+
+** 决策 2： ~task batch~ 一次加锁、一次写入、一次图刷新
+
+- 命令形状： ~openspec task batch --change <id> --action start|done --task <selector>~ ，其中 ~--task~ 可重复；只接受 ~id:<org-id>~ 选择器，位置选择器在参数校验阶段即被拒绝。
+- 实现方式：在 ~src/core/org-task-editor.ts~ 新增批量变更规划，按调用方给出的顺序把每项变更链式应用到同一份文档副本上，链上任何一项失败就整体放弃，不调用写入。
+- 事务语义（Q4 取 A）：任一条目失败则整批不写盘。返回体包含 ~applied: false~ 与逐项结果，每项带 ~taskId~ 、 ~orgId~ 、 ~status~ 与 ~reason~ ；失败项给出与单项命令一致的错误码与可执行修复提示。
+- 成功时返回 ~applied: true~ 、逐项结果与一次图刷新后的图；批量调用只取一次写锁、只做一次原子写入。
+- ~--preview~ 与 ~--preview-hash~ 继续可用：预览返回整批 diff 与哈希，应用时校验同一哈希。
+- 门禁不变：就绪性、依赖交付、证据有效性仍由既有执行图与证据评估决定，批量入口只是复用它们，不新增放行条件。
+
+** 决策 3： ~:ROLE:~ 与 ~:EFFORT:~ 是弱提示
+
+- 二者加入解析键集合，和 ~FILES~ 、 ~RESOURCES~ 、 ~DRIVER~ 同级：只允许叶子任务声明，父任务声明报错，重复键报错，空值报错。
+- 解析走独立分支： ~ROLE~ 与 ~EFFORT~ 各自只产出一个单值，绝不进入会产出数组的 ~:RESOURCES:~ 分支，避免提示值被当成资源名写入。
+- 弱校验（Q3 取 A）：值必须是非空单行字符串，不含逗号；不校验角色名或档位集合，项目私有角色名照原样接受。
+- 读取面： ~task list --json~ 、 ~task show --json~ 、 ~task next --json~ （含 ~--runnable~ 与 ~--waves~ ）、 ~task graph --json~ 在对应节点上增加 ~taskRole~ 与 ~effort~ ；未声明时不出现字段，不用空字符串占位。
+- 与执行角色合同分开： ~task next --start --role <solo|planner|executor|verifier>~ 是命令参数，返回顶层 ~role~ 与 ~roleContract~ ；节点属性 ~:ROLE:~ 映射为 ~taskRole~ ，二者不共享字段名也不互相校验。
+- 写入面： ~task create~ 与 ~task edit~ 接受 ~--task-role~ 与 ~--effort~ ，空串表示清除，未传表示保持不变，语义与既有 ~--resources~ 一致；它们参与预览哈希。
+- 与既有约束键一样，二者不参与状态、依赖、就绪与验收判断。
+
+** 决策 4：证据报告文件与严格校验分组
+
+- ~task evidence~ 的正文来源改为二选一： ~--body~ 或 ~--report-file <path>~ ，二者同时给出或都缺失都报错，且不写入。
+- 报告文件按 UTF-8 读取；文件不存在、不可读或为空时整条证据拒绝写入。
+- 正文字符数不超过 2048 时整段写入；超过时写入前 2048 个字符的摘要，再追加一行 ~Report: <绝对路径> (N bytes, M lines)~ ，其中字节数取文件字节长度，行数在 CRLF 与 LF 上结果一致。截断按字符边界进行，避免撕裂多字节字符。
+- 绝对路径通过 ~path.resolve~ 生成；测试的期望值用 ~path.join~ 构造，不在断言里硬编码分隔符。
+- ~openspec validate --strict --json~ 增加两个分组字段： ~baselineWarnings~ 收纳定位在主规格目录 ~openspec/specs/**~ 下的 WARNING， ~changedIssues~ 收纳其余全部问题（所有 ERROR，以及主规格目录以外定位的 WARNING）。
+- 分类只看条目类型与解析后的绝对路径：主规格条目自身的问题与主规格目录内的 WARNING 进基线；change 目录、根级文件与其它路径的问题进增量。当前仓库的 ~validate --specs --strict --json~ 已有 12 条真实基线 WARNING，可直接作为验收场景。
+- 退出码与兼容字段都不变：严格模式仍然对 WARNING 失败， ~items~ 、 ~summary~ 、 ~version~ 与 ~root~ 保持原样；两个新字段只用于分诊展示，不参与判定。
+
+** 决策 5：退场清单按名字枚举，不做模式匹配
+
+- 删除 ~workset~ 命令族： ~src/cli/commands/workset.ts~ 、 ~src/commands/workset.ts~ 、 ~src/commands/workset-input.ts~ 、 ~src/commands/workset-prompts.ts~ 、 ~src/core/worksets.ts~ 、 ~src/core/openers.ts~ 、 ~test/commands/workset.test.ts~ 、 ~test/core/worksets.test.ts~ 、 ~test/core/openers.test.ts~ 与 ~test/cli-e2e/workset-journey.test.ts~ 。
+- 保留并只做定向清理： ~src/core/global-config.ts~ 保留文件、只移除 ~openers~ 键； ~test/helpers/fake-tool.ts~ 保留文件、只删除专属于 workset 的 ~readLaunchLog~ 导出， ~createFakeTool~ 与 ~envWithFakeTools~ 继续服务 ~test/core/root-selection.test.ts~ 与 ~test/package-install-scripts.test.ts~ 。
+- 删除 ~feedback~ ： ~src/commands/feedback.ts~ 、 ~src/core/templates/workflows/feedback.ts~ ，以及 ~src/core/templates/skill-templates.ts~ 中对应的导出。
+- 同步清理引用点： ~src/cli/index.ts~ 的注册、 ~src/core/completions/command-registry.ts~ 的条目、 ~src/core/templates/workflows/router.ts~ 的反馈引导、 ~skills/openspec/references/answers.md~ 的命令说明、 ~test/core/templates/workflow-verb-triggers.test.ts~ 、 ~test/core/templates/project-root-guard.test.ts~ 、 ~test/core/templates/skill-templates-parity.test.ts~ 、 ~test/cli-e2e/startup-modules.test.ts~ 、 ~test/cli-e2e/shared-org-store-cross-project.test.ts~ 与 ~test/core/cli-is-json-run.test.ts~ 。
+- 文档： ~docs/cli.md~ 的个人 workset 章节与反馈命令段、 ~docs/README.md~ 、 ~docs/faq.md~ 、 ~docs/troubleshooting.md~ 、 ~docs/installation.md~ 、 ~CONTRIBUTING.md~ 、 ~docs/glossary.md~ 、 ~docs/stores-beta/user-guide.md~ 的 workset 小节、 ~website/docs.sync.config.mjs~ 的 worksets 源映射、 ~docs-lab/~ 中指向 workset 的条目、 ~.agents/skills/openspec/references/answers.md~ 的反馈行，以及 ~SECURITY.md~ 里把 workset 当输入示例的句子。
+- 主规格同步： ~openspec/specs/shared-org-store-workflow/spec.org~ 里把 ~workset~ 当读写边界主体的叙述改为只约束 Org CLI 与宿主适配器。
+- 保留： ~src/commands/shared-gather.ts~ 、 ~src/commands/shared-output.ts~ 与其使用方 ~src/commands/doctor.ts~ 、 ~src/commands/context.ts~ 。
+- 删除历史草稿： ~openspec/changes/simplify-skill-installation/proposal.org~ 、 ~design.org~ 、 ~tasks.org~ 与 ~specs/~ 子目录整体移除，主规格缺口另行处理。
+
+** 决策 6：生成物与提交物保持一致
+
+- ~src/integrations/pi/adapter.ts~ 改动后，受管的 ~.pi/extensions/openspec.ts~ 必须一起更新，二者内容一致。
+- 删除命令面后， ~.agents/skills/~ 与 ~skills/~ 的生成与静态内容都要按清单核对，避免留下指向已删除命令的引导。
+- 补全注册表是显式列表：新增的 ~task batch~ 与选项、删除的 ~workset~ 与 ~feedback~ 都按名字增删，不依赖任何探测。
+
+* Task Ownership and Waves
+
+波次划分以文件所有权为准：同一波次内任意两个叶子的写入范围两两互斥；跨波次的共享文件由单一所有者按依赖顺序改写。
+
+| Wave | 叶子 | 独占写入面 | 依赖 |
+|------|------|------------|------|
+| 1 | 波次分组 | ~src/core/org-task-graph.ts~ 与其单测 | 无 |
+| 1 | 提示解析 | ~src/core/parsers/org-tasks.ts~ 与其单测 | 无 |
+| 1 | 证据报告 | ~src/core/org-task-evidence.ts~ 与其单测 | 无 |
+| 1 | 批量事务 | ~src/core/org-task-editor.ts~ 与其单测 | 无 |
+| 1 | 校验分组 | ~src/core/validation/report-scope.ts~ 与其单测 | 无 |
+| 1 | workset 退场 | 决策 5 的 workset 删除面与两个定向清理文件 | 无 |
+| 1 | feedback 退场 | 决策 5 的 feedback 文件与其测试 | 无 |
+| 1 | 草稿删除 | ~openspec/changes/simplify-skill-installation/~ | 无 |
+| 2 | task 命令处理器 | ~src/commands/task.ts~ 与其单测 | Wave 1 的四个契约叶子 |
+| 2 | 校验接线 | ~src/commands/validate.ts~ 与其单测 | Wave 1 的校验分组 |
+| 2 | CLI 注册清理 | ~src/cli/index.ts~ 、 ~src/cli/commands/workset.ts~ 与其 e2e 测试 | Wave 1 的退场叶子 |
+| 3 | task 子命令注册 | ~src/cli/commands/task.ts~ | Wave 2 的 task 处理器 |
+| 3 | Pi 适配器 | ~src/integrations/pi/adapter.ts~ 、 ~.pi/extensions/openspec.ts~ 与其测试 | Wave 2 的 task 处理器 |
+| 3 | MCP 适配器 | ~src/integrations/mcp/tools.ts~ 与其测试 | Wave 2 的 task 处理器 |
+| 3 | schema 说明 | ~schemas/spec-driven-org/schema.yaml~ | Wave 1 的提示解析 |
+| 4 | 补全注册表 | ~src/core/completions/command-registry.ts~ 与其测试 | Wave 3 的 task 注册与 Wave 2 的注册清理 |
+| 4 | 文档退场 | 决策 5 的文档清单 | Wave 2 的注册清理与 Wave 3 的注册与适配器 |
+| 5 | 全量验证 | 无（只读验证） | 全部前序叶子 |
+
+独立验证证据：每个叶子在 ~acceptance criteria~ 里给出可直接执行的命令（单测文件、 ~openspec task show --json~ 断言、 ~rg~ 计数为 0 等），最后一片跑 ~pnpm build~ 与 ~pnpm test~ 全量。
+
+* Risks / Trade-offs
+
+- *波次判定偏保守*：未声明 ~:FILES:~ 的任务只能单独成波，可能低估并发度。取舍是可证明性优于吞吐；编排器仍可按自己的策略合并，OpenSpec 只保证不给出错误的安全断言。
+- *模式重叠判定无法完全判定*：picomatch 模式的语言交集不可精确判定，实现只能给出“确定不重叠”或“可能重叠”。所有不确定情况都落入冲突分支。
+- *校验分组只是分诊*： ~baselineWarnings~ 不改变退出码，依赖“严格模式拦截历史基线告警”的 CI 行为完全不变；想把本次增量单独拦下来，需要调用方按 ~changedIssues~ 自行过滤。
+- *批量事务需要串行应用变更*：多项变更耗费的 CPU 高于单项，但只有一次写锁与一次落盘；任务规模在个位数时不是瓶颈。
+- *证据截断丢信息*：只保留前 2048 字符并指向报告文件，读者必须能访问该路径；跨机器上下文（例如编排器容器）里路径可能失效，因此同时写入字节数与行数便于核对。
+- *退场影响面广*：删除 ~workset~ 与 ~feedback~ 会触及配置、补全、生成物、文档与 e2e 测试，任一遗漏都会让 CI 失败；用清单化任务与最后一片全量验证兜底。
+
+* Migration Plan
+
+1. 新 CLI 面全部是增量，旧调用方不需要修改：不带新选项时输出与现在一致。
+2. ~workset~ 与 ~feedback~ 是一次性删除，不保留占位命令与兼容桥接。 ~$HOME/.local/state/openspec/worksets/~ 下的本地数据不再被读取，也不会被自动删除，随用户自行处置。
+3. ~openers~ 键从全局配置 schema 移除后，旧配置里残留的键按未知键处理，不报错、不生效。
+4. 严格校验的新分组是附加字段，退出码与严格模式语义不变，因此不需要迁移；发布说明只描述新字段与新增 CLI 面。
+5. 回滚方式：各叶子都是独立提交，按波次逆序回退；退场叶子可整批回退而不影响新 CLI 契约。
+
+* Open Questions
+
+无待决问题。已确认的遗留事项不属于本变更范围： ~profiles~ 与 ~propose-workflow~ 的主规格缺口另行处理； ~docs-lab/~ 的长期归档策略由文档维护者决定。

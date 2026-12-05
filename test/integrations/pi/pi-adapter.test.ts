@@ -684,6 +684,174 @@ describe('pi host adapter lifecycle and extension tools', () => {
     expect(fs.readFileSync(tasksPath, 'utf8')).toBe(before);
   });
 
+  it('returns declared :ROLE: and :EFFORT: hints from task reads and runnable candidates unchanged', async () => {
+    const projectDir = path.join(tempDir, 'prompt-hints-pi');
+    const changeDir = path.join(projectDir, 'openspec', 'changes', 'hints');
+    fs.mkdirSync(changeDir, { recursive: true });
+    fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    fs.writeFileSync(
+      path.join(changeDir, 'tasks.org'),
+      [
+        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TODO: TODO DOING | DONE CANCELLED',
+        '',
+        '* TODO Verifier leaf',
+        ':PROPERTIES:',
+        ':ID: a',
+        ':ROLE: verifier',
+        ':EFFORT: S',
+        ':END:',
+        '',
+        '* TODO Plain leaf',
+        ':PROPERTIES:',
+        ':ID: b',
+        ':END:',
+        '',
+      ].join('\n'),
+      'utf-8'
+    );
+    const extension = path.join(projectDir, 'openspec.ts');
+    fs.writeFileSync(extension, renderPiExtensionSource());
+    const tools = await loadGeneratedPiTools(extension);
+    const ctx = { cwd: projectDir };
+    const invoke = (name: string, params = {}) =>
+      tools.get(name)!.execute('hints', { change: 'hints', ...params }, undefined, undefined, ctx);
+
+    // `:ROLE:`/`:EFFORT:` are weak hints: read back verbatim, never interpreted by the host.
+    const listRes = await invoke('openspec_task_list');
+    expect(listRes.details).toMatchObject({
+      tasks: [
+        { orgId: 'a', taskRole: 'verifier', effort: 'S' },
+        { orgId: 'b' },
+      ],
+    });
+    const plainListed = (listRes.details as { tasks: Array<Record<string, unknown>> }).tasks[1];
+    expect(plainListed).not.toHaveProperty('taskRole');
+    expect(plainListed).not.toHaveProperty('effort');
+
+    const showRes = await invoke('openspec_task_show', { taskId: 'id:a', sections: 'all' });
+    expect(showRes.details).toMatchObject({
+      task: { orgId: 'a', taskRole: 'verifier', effort: 'S' },
+    });
+
+    const runnableRes = await invoke('openspec_task_next', { runnable: true });
+    expect(runnableRes.details).toMatchObject({
+      runnable: {
+        startable: [
+          expect.objectContaining({ orgId: 'a', taskRole: 'verifier', effort: 'S' }),
+          expect.objectContaining({ orgId: 'b' }),
+        ],
+      },
+    });
+    const startable = (
+      runnableRes.details as { runnable: { startable: Array<Record<string, unknown>> } }
+    ).runnable.startable;
+    const plainRunnable = startable.find((candidate) => candidate.orgId === 'b')!;
+    expect(plainRunnable).not.toHaveProperty('taskRole');
+    expect(plainRunnable).not.toHaveProperty('effort');
+  });
+
+  it('forwards --waves verbatim and surfaces the CLI structured error without retrying', async () => {
+    const projectDir = path.join(tempDir, 'waves-pi');
+    fs.mkdirSync(projectDir, { recursive: true });
+    const extension = path.join(projectDir, 'openspec.ts');
+    fs.writeFileSync(extension, renderPiExtensionSource());
+    const tools = await loadGeneratedPiTools(extension);
+
+    const nextParameters = tools.get('openspec_task_next')!.parameters.properties as Record<
+      string,
+      { type?: string }
+    >;
+    expect(nextParameters.waves).toMatchObject({ type: 'boolean' });
+
+    // The host owns argv construction only: a scripted CLI process records the
+    // exact arguments, so the forwarding and the no-retry contract stay
+    // observable without the CLI's own flag implementation.
+    const callsPath = path.join(projectDir, 'calls.jsonl');
+    const stubPath = path.join(projectDir, 'stub-cli.mjs');
+    const stubPayload = {
+      change: 'hints',
+      runnable: {
+        startable: [
+          { orgId: 'a', position: '1', title: 'Verifier leaf', state: 'TODO', taskRole: 'verifier', effort: 'S' },
+        ],
+        resumable: [],
+        blocked: [],
+      },
+      waves: [
+        {
+          index: 1,
+          tasks: [
+            { orgId: 'a', position: '1', title: 'Verifier leaf', state: 'TODO', taskRole: 'verifier', effort: 'S' },
+          ],
+        },
+      ],
+    };
+    const stubError = {
+      status: [
+        {
+          severity: 'error',
+          code: 'task_error',
+          message: '--waves requires --runnable: pass both flags to inspect execution waves.',
+        },
+      ],
+    };
+    fs.writeFileSync(
+      stubPath,
+      [
+        "import * as fs from 'node:fs';",
+        'const args = process.argv.slice(2);',
+        `fs.appendFileSync(${JSON.stringify(callsPath)}, \`\${JSON.stringify(args)}\\n\`);`,
+        "if (args.includes('--waves') && !args.includes('--runnable')) {",
+        `  process.stdout.write(${JSON.stringify(JSON.stringify(stubError, null, 2))});`,
+        '  process.exitCode = 1;',
+        '} else {',
+        `  process.stdout.write(${JSON.stringify(JSON.stringify(stubPayload, null, 2))});`,
+        '}',
+        '',
+      ].join('\n'),
+      'utf-8'
+    );
+
+    const savedBin = process.env.OPENSPEC_BIN;
+    const savedArgs = process.env.OPENSPEC_CLI_ARGS;
+    process.env.OPENSPEC_BIN = process.execPath;
+    process.env.OPENSPEC_CLI_ARGS = JSON.stringify([stubPath]);
+    const readCalls = () =>
+      fs.readFileSync(callsPath, 'utf-8').trim().split('\n').map((line) => JSON.parse(line) as string[]);
+    try {
+      const ctx = { cwd: projectDir };
+      const invoke = (id: string, params: Record<string, unknown>) =>
+        tools.get('openspec_task_next')!.execute(id, { change: 'hints', ...params }, undefined, undefined, ctx);
+
+      const wavesRes = await invoke('waves-forward', { runnable: true, waves: true });
+      // Wave payloads pass through untouched, hints included.
+      expect(wavesRes.details).toEqual(stubPayload);
+      expect(readCalls()).toEqual([
+        ['task', 'next', '--change', 'hints', '--json', '--runnable', '--waves'],
+      ]);
+
+      // `waves` without `runnable` is the CLI's rejection to make: the host neither
+      // injects --runnable nor drops --waves nor retries with another shape.
+      await expect(invoke('waves-error', { waves: true })).rejects.toMatchObject({
+        name: 'OpenSpecCliError',
+        code: 'task_error',
+        message: expect.stringContaining(
+          '--waves requires --runnable: pass both flags to inspect execution waves.'
+        ),
+        exitCode: 1,
+      });
+      const calls = readCalls();
+      expect(calls).toHaveLength(2);
+      expect(calls[1]).toEqual(['task', 'next', '--change', 'hints', '--json', '--waves']);
+    } finally {
+      if (savedBin === undefined) delete process.env.OPENSPEC_BIN;
+      else process.env.OPENSPEC_BIN = savedBin;
+      if (savedArgs === undefined) delete process.env.OPENSPEC_CLI_ARGS;
+      else process.env.OPENSPEC_CLI_ARGS = savedArgs;
+    }
+  });
+
   it('runs openspec_validate and propagates structured CLI and environment errors without fallback', async () => {
     const projectDir = path.join(tempDir, 'pi-validate-project');
     fs.mkdirSync(projectDir, { recursive: true });

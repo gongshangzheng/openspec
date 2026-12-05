@@ -826,6 +826,111 @@ it('parses optional dispatch declarations on leaf tasks and omits them when unde
   expect(plain).not.toHaveProperty('driver');
 });
 
+it('parses ROLE and EFFORT as scalar hints that never leak into resources', () => {
+  const source = [
+    MODEL_HEADER,
+    '* TODO Hinted leaf',
+    ':PROPERTIES:',
+    ':ID: hinted',
+    ':FILES: src/a.ts',
+    ':RESOURCES: test-db, port:3000',
+    ':DRIVER: orca',
+    ':ROLE: Platform Reviewer',
+    ':EFFORT: XL',
+    ':END:',
+    '* TODO Hinted only',
+    ':PROPERTIES:',
+    ':ID: hinted-only',
+    ':ROLE: verifier',
+    ':EFFORT: S',
+    ':END:',
+    '* TODO Plain leaf',
+    ':PROPERTIES:',
+    ':ID: plain',
+    ':END:',
+  ].join('\n');
+
+  const [hinted, hintedOnly, plain] = readOrgTasks(source, 'tasks.org');
+  expect(typeof hinted.role).toBe('string');
+  expect(typeof hinted.effort).toBe('string');
+  expect(hinted.role).toBe('Platform Reviewer');
+  expect(hinted.effort).toBe('XL');
+  expect(hinted.resources).toEqual(['test-db', 'port:3000']);
+  expect(hinted.resources).not.toContain(hinted.role);
+  expect(hinted.resources).not.toContain(hinted.effort);
+  expect(hinted.files).toEqual(['src/a.ts']);
+  expect(hinted.driver).toBe('orca');
+  expect(hintedOnly).not.toHaveProperty('resources');
+  expect(hintedOnly.role).toBe('verifier');
+  expect(hintedOnly.effort).toBe('S');
+  expect(plain).not.toHaveProperty('role');
+  expect(plain).not.toHaveProperty('effort');
+});
+
+it('returns ROLE and EFFORT hints verbatim without normalising case or aliases', () => {
+  const source = [
+    MODEL_HEADER,
+    '* TODO Hinted leaf',
+    ':PROPERTIES:',
+    ':ID: leaf',
+    ':ROLE: Executor',
+    ':EFFORT: xl',
+    ':END:',
+  ].join('\n');
+
+  const first = readOrgTasks(source, 'tasks.org');
+  const second = readOrgTasks(source, 'tasks.org');
+  expect(first[0].role).toBe('Executor');
+  expect(first[0].effort).toBe('xl');
+  expect(second).toEqual(first);
+});
+
+it('rejects empty or comma-separated ROLE and EFFORT hints with source lines', () => {
+  const invalidValues = [
+    { key: 'ROLE', value: '   ', message: 'invalid :ROLE: value in task leaf: must not be empty' },
+    { key: 'EFFORT', value: '', message: 'invalid :EFFORT: value in task leaf: must not be empty' },
+    {
+      key: 'ROLE',
+      value: 'planner,executor',
+      message: 'invalid :ROLE: value in task leaf: must be a single value; commas are not allowed',
+    },
+    {
+      key: 'EFFORT',
+      value: 'M,',
+      message: 'invalid :EFFORT: value in task leaf: must be a single value; commas are not allowed',
+    },
+  ];
+
+  for (const { key, value, message } of invalidValues) {
+    const source = [
+      MODEL_HEADER,
+      '* TODO Hinted leaf',
+      ':PROPERTIES:',
+      ':ID: leaf',
+      `:${key}: ${value}`,
+      ':END:',
+    ].join('\n');
+    expect(() => readOrgTasks(source, 'tasks.org')).toThrow(`tasks.org:5: ${message}`);
+  }
+});
+
+it('rejects multi-line ROLE and EFFORT values instead of truncating them', () => {
+  for (const key of ['ROLE', 'EFFORT'] as const) {
+    const source = [
+      MODEL_HEADER,
+      '* TODO Hinted leaf',
+      ':PROPERTIES:',
+      ':ID: leaf',
+      `:${key}: M`,
+      '  continued on the next line',
+      ':END:',
+    ].join('\n');
+    expect(() => readOrgTasks(source, 'tasks.org')).toThrow(
+      `tasks.org:5: invalid :${key}: value in task leaf: must be a single-line value; line breaks are not allowed`
+    );
+  }
+});
+
 it('rejects empty dispatch entries, exclusion-only FILES, empty DRIVER, and parent declarations', () => {
   const invalidValues = [
     {
@@ -876,6 +981,8 @@ it('rejects empty dispatch entries, exclusion-only FILES, empty DRIVER, and pare
     ['FILES', 'src/a.ts'],
     ['RESOURCES', 'test-db'],
     ['DRIVER', 'orca'],
+    ['ROLE', 'planner'],
+    ['EFFORT', 'M'],
   ] as const) {
     const source = [
       MODEL_HEADER,
@@ -913,6 +1020,8 @@ it('rejects duplicate dispatch declarations and reports both source lines', () =
     ['FILES', 'src/a.ts'],
     ['RESOURCES', 'test-db'],
     ['DRIVER', 'orca'],
+    ['ROLE', 'planner'],
+    ['EFFORT', 'M'],
   ] as const) {
     const source = [
       MODEL_HEADER,

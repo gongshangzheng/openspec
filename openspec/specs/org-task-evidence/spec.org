@@ -6,14 +6,16 @@
 * Requirements
 ** Requirement: 追加式原生 Org 验收证据
 
-CLI SHALL 通过 =openspec task evidence <selector>= 将结构化记录追加到目标任务的直属 =Evidence= ，保留全部历史。支持 =--change=、=--result=、=--body=、=--summary=、=--recorded-at=、=--json= 与 =--store=。原生模式按当前位置写入时遵守预览哈希保护；用稳定身份可直接写入。
+CLI SHALL 通过 =openspec task evidence <selector>= 将结构化记录追加到目标任务的直属 =Evidence= ，保留全部历史。支持 =--change= 、 =--result= 、 =--body= 、 =--report-file= 、 =--summary= 、 =--recorded-at= 、 =--json= 与 =--store= 。证据正文 MUST 恰好来自 =--body= 或 =--report-file= 之一。原生模式按当前位置写入时遵守预览哈希保护；用稳定身份可直接写入。
 
 叶执行模式下只为叶任务追加验收证据，父任务不接受独立验收证据。
 
+=--report-file= 读取失败、文件为空或不可读时整条证据拒绝写入。报告正文字符数不超过 2048 时整段写入；超过时写入前 2048 个字符的摘要，再追加一行 =Report: <绝对路径> (N bytes, M lines)= ，其中字节数取文件字节长度，行数在 CRLF 与 LF 上结果一致。绝对路径通过 =path.resolve= 生成。
+
 *** Scenario: 向待办任务追加结构化验收证据
 - *GIVEN* 目标任务有非空直属验收标准，且以合法选择器选定
-- *WHEN* 用户通过 =task evidence= 提交 =pass=、=fail=、=partial= 或 =blocked= 及证据正文
-- *THEN* CLI 持锁复核并原子追加一条含 =RESULT=、当前 =CRITERIA_SHA256= 和 =RECORDED_AT= 的记录；不存在证据小节时创建直属 =Evidence= 小节
+- *WHEN* 用户通过 =task evidence= 提交 =pass= 、 =fail= 、 =partial= 或 =blocked= 及证据正文
+- *THEN* CLI 持锁复核并原子追加一条含 =RESULT= 、当前 =CRITERIA_SHA256= 和 =RECORDED_AT= 的记录；不存在证据小节时创建直属 =Evidence= 小节
 - *AND* 只写入目标任务的证据，不写到父任务或子任务，不改变任务状态
 
 *** Scenario: 空验收标准或非法结果值拒绝写入
@@ -25,6 +27,37 @@ CLI SHALL 通过 =openspec task evidence <selector>= 将结构化记录追加到
 - *GIVEN* 文件有自定义小节、已有验收记录，并使用 LF 或含 BOM 的 CRLF
 - *WHEN* CLI 追加证据
 - *THEN* 原 BOM、主导换行、文件头、其他任务和全部历史记录原文保持不变
+
+*** Scenario: 短报告文件整段写入
+- *GIVEN* 用户传入 =--report-file= 指向一个不超过 2048 字符的报告
+- *WHEN* CLI 追加证据
+- *THEN* 记录正文就是该报告的完整内容
+- *AND* 记录里不出现 =Report:= 引用行
+
+*** Scenario: 长报告文件写入摘要与可追溯引用
+- *GIVEN* 报告文件超过 2048 字符
+- *WHEN* CLI 追加证据
+- *THEN* 记录正文是被截断到 2048 字符的摘要，随后一行是 =Report: <绝对路径> (N bytes, M lines)=
+- *AND* 截断按字符边界进行，不产生半个多字节字符
+- *AND* 同一份 LF 与 CRLF 报告得到相同的行数与字节数差异说明
+
+*** Scenario: 正文来源缺失或重复时拒绝写入
+- *GIVEN* 用户同时传入 =--body= 与 =--report-file= ，或两者都不传
+- *WHEN* 调用 =task evidence=
+- *THEN* CLI 报错说明二者必须恰好给一个
+- *AND* 任务文件保持原样
+
+*** Scenario: 报告文件不可读时拒绝写入
+- *GIVEN* =--report-file= 指向不存在的文件、目录或空文件
+- *WHEN* 调用 =task evidence=
+- *THEN* CLI 报错并指出路径与原因
+- *AND* 不追加任何证据，也不改动任务状态
+
+*** Scenario: 跨平台报告路径
+- *GIVEN* 报告文件路径在 Windows 与 POSIX 上分别用原生分隔符给出
+- *WHEN* CLI 生成 =Report:= 引用行
+- *THEN* 引用行中的路径是 =path.resolve= 得到的绝对路径，分隔符符合当前平台
+- *AND* 测试期望值通过 =path.join= 构造，不硬编码分隔符
 
 ** Requirement: 验收标准规范化与证据失效判定
 

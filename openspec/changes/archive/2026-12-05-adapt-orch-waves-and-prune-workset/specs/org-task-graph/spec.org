@@ -1,0 +1,59 @@
+* MODIFIED Requirements
+
+** Requirement: 一次查询全部可推进任务
+
+=openspec task next --runnable --change <id>= SHALL 检查完整执行图，返回所有可开始、可续做和受阻的叶任务。判断同时考虑各层父任务的前置门槛、被依赖父任务的整棵子树交付以及叶任务自身的依赖。不带 =--runnable= 时仍按文档顺序返回单项叶任务。
+
+传入 =--waves= 时，CLI SHALL 在同一快照上按互斥关系把可开始与可续做的叶任务分组为有序 =waves= 数组，任务项带稳定 =orgId= 与已声明的 =taskRole= 、 =effort= 等字段。波次是派生视图，不改变任务状态。
+
+互斥只由抽屉声明决定：写入范围 =:FILES:= 可能重叠或独占资源 =:RESOURCES:= 同名即冲突；不能证明互不冲突时按冲突处理。
+
+*** Scenario: 两个独立任务同时可推进
+- *GIVEN* A、B 均未开始且所有前置均已验收，C 依赖 A 和 B
+- *WHEN* 用户查询 =task next --runnable=
+- *THEN* A、B 同时为可开始候选，C 报告未满足的两条依赖；查询不抢占或启动任何任务
+
+*** Scenario: 按父任务依赖解锁不等深的子树
+- *GIVEN* 父任务 B 依赖父任务 A，B 同时包含直属叶任务和更深的叶任务；后面的子树 C 不依赖 A
+- *WHEN* 用户查询候选
+- *THEN* C 中就绪的叶任务不因文档位置靠后而被遗漏；A 的全部后代交付前，B 各层叶任务都报告受阻，A 交付后重新检查每项自身的依赖
+
+*** Scenario: 阻塞子树与失效前置
+- *GIVEN* 叶任务等待被取消、缺失、证据失效或被环阻塞的前置，或反过来依赖自己的祖先交付
+- *WHEN* 用户查询候选
+- *THEN* 报告相应原因；仅结束但未交付的前置不放行，归属与依赖合成的循环不会产生假就绪任务
+
+*** Scenario: 用同一格式诊断拒绝旧清单
+- *GIVEN* 清单使用旧编号或旧分组模型
+- *WHEN* 用户查看任务图和候选，或请求批量开始
+- *THEN* CLI 使用统一诊断拒绝，不生成兼容视图、不更改任务或保存旧格式图
+
+*** Scenario: 按写入范围与独占资源分组波次
+- *GIVEN* A、B、C 都是就绪叶任务，A 声明 =:FILES: src/a.ts= ，B 声明 =:FILES: src/b.ts= ，C 声明 =:FILES: src/a.ts=
+- *WHEN* 用户运行 =task next --runnable --waves --json=
+- *THEN* A 与 B 出现在同一波次，C 顺延到下一个波次
+- *AND* 返回的 =waves= 每项含 =index= 与 =tasks= ，每个任务项带稳定 =orgId= 与文档位置 =position= ，调用方不需要重新比较写入范围
+
+*** Scenario: 独占资源冲突顺延波次
+- *GIVEN* A 与 B 都已就绪，且都声明 =:RESOURCES: test-db=
+- *WHEN* 用户查询波次
+- *THEN* 二者不在同一波次，后出现的一项顺延
+- *AND* 未声明该资源的一方不被资源冲突影响
+
+*** Scenario: 未声明写入范围的任务单独成波
+- *GIVEN* 一个就绪叶任务既未声明 =:FILES:= 也未声明 =:RESOURCES:=
+- *WHEN* 用户查询波次
+- *THEN* 它不与任何其他任务同波，因为它无法被证明互不冲突
+
+*** Scenario: 不传 --waves 时输出不变
+- *WHEN* 用户运行 =task next --runnable --json= 而不传 =--waves=
+- *THEN* 返回中不出现 =waves= 字段，其余字段与顺序与今天一致
+
+*** Scenario: --waves 必须与 --runnable 搭配
+- *WHEN* 用户运行 =task next --waves= 而没有 =--runnable=
+- *THEN* CLI 报错说明二者必须一起使用，且不读取或改写任何任务状态
+
+*** Scenario: 波次查询不写盘
+- *GIVEN* 任务清单与派生任务图缓存都已存在
+- *WHEN* 用户查询波次
+- *THEN* 任务文件、任务状态与任务图缓存都不因这次查询改变

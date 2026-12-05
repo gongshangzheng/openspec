@@ -95,6 +95,18 @@ describe('CompletionCommand', () => {
       const output = consoleLogSpy.mock.calls[0][0];
       expect(output).toContain('#compdef openspec');
     });
+
+    it('should advertise the task batch subcommand and --waves without the retired workset and feedback commands', async () => {
+      await command.generate({ shell: 'bash' });
+
+      expect(consoleLogSpy).toHaveBeenCalled();
+      const output = consoleLogSpy.mock.calls[0][0];
+      // The task group lists every subcommand and flag the CLI accepts.
+      expect(output).toContain('batch');
+      expect(output).toContain('--waves');
+      expect(output).not.toContain('workset');
+      expect(output).not.toContain('feedback');
+    });
   });
 
   describe('install subcommand', () => {

@@ -304,7 +304,7 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
   });
 
   it(
-    'completes shared Org store CLI lifecycle from pointer & no-openspec repos with read-only references, workset zero-footprint, and Markdown regression',
+    'completes shared Org store CLI lifecycle from pointer & no-openspec repos with read-only references and Markdown regression',
     async () => {
       const snapServiceA = snapshotDirectory(serviceA);
       const snapServiceB = snapshotDirectory(serviceB);
@@ -312,46 +312,16 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
       const snapMdRefs = snapshotDirectory(mdStandards);
       const snapLegacyWeb = snapshotDirectory(legacyWeb);
 
-      // 1. Workset composition leaves member folders untouched and preserves context/doctor.
+      // 1. Read-only inspection from a pointer repo leaves every sibling and
+      //    reference store untouched, and its output stays stable.
       const contextBefore = await runCLI(['context', '--json'], { cwd: serviceA, env });
       const doctorBefore = await runCLI(['doctor', '--json'], { cwd: serviceA, env });
       expect(contextBefore.exitCode).toBe(0);
       expect(doctorBefore.exitCode).toBe(0);
-
-      const wsCreate = await runCLI(
-        [
-          'workset',
-          'create',
-          'platform-org',
-          '--member',
-          orgPlanning,
-          '--member',
-          serviceA,
-          '--member',
-          serviceB,
-          '--member',
-          orgStandards,
-          '--json',
-        ],
-        { cwd: tempRoot, env }
-      );
-      expect(wsCreate.exitCode, wsCreate.stderr).toBe(0);
-      expect((await runCLI(['workset', 'list', '--json'], { cwd: tempRoot, env })).stdout).toContain(
-        'platform-org'
-      );
       expect(snapshotDirectory(serviceA)).toEqual(snapServiceA);
       expect(snapshotDirectory(serviceB)).toEqual(snapServiceB);
       expect(snapshotDirectory(orgStandards)).toEqual(snapOrgRefs);
-      expect((await runCLI(['context', '--json'], { cwd: serviceA, env })).stdout).toBe(
-        contextBefore.stdout
-      );
-      expect((await runCLI(['doctor', '--json'], { cwd: serviceA, env })).stdout).toBe(
-        doctorBefore.stdout
-      );
-      expect(
-        (await runCLI(['workset', 'remove', 'platform-org', '--yes', '--json'], { cwd: tempRoot, env }))
-          .exitCode
-      ).toBe(0);
+      expect(snapshotDirectory(mdStandards)).toEqual(snapMdRefs);
 
       // 2. From service-b (no openspec/ dir) with --store org-planning: scaffold change & inspect live references.
       const scaffoldRes = await runCLI(
