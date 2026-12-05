@@ -8,7 +8,7 @@
 :ID: 587bbf81-b3d1-4d69-92e8-97b4a6a3c8c7
 :END:
 先落地四个互不依赖的共享件：布局语义层、回放时间轴、HTML 固定模板、Org 子集结构化渲染器。前提：本变更排在 adapt-orch-waves-and-prune-workset 合并之后落地；那个分支改的是 src/commands/task.ts 的 next/batch/validate 分支，本变更只在同一文件的 graph 分支上做增量编辑。
-** DOING 抽出共享布局层并保持 Mermaid 输出不变
+** DONE 抽出共享布局层并保持 Mermaid 输出不变
 :PROPERTIES:
 :ID: 80b0efb4-0109-47ec-9153-d214ae6e1cc6
 :FILES: src/core/org-task-graph-layout.ts,src/core/org-task-graph-mermaid.ts,test/core/org-task-graph-layout.test.ts
@@ -19,6 +19,14 @@
 - 新增 ~test/core/org-task-graph-layout.test.ts~ 覆盖：全展开与 ~--depth~ 收起、深度边界的隐藏计数、指向隐藏后代的边被省略并计数、父任务依赖连到父框、同层按文档顺序。
 - 布局模块是纯函数加纯数据：不拼字符串、不读文件、不读时钟、不含坐标。
 - ~pnpm exec tsc --noEmit~ 通过，且 ~git diff --stat~ 不包含 ~test/core/org-task-graph.test.ts~ 。
+*** Evidence
+**** [PASS] 2026-12-05T10:02:06.266Z Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, an...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 0ea902bc5c772d95ab731e4538b3c9e3b830ad860c320dcb9f01dced9c2bab3b
+:RECORDED_AT: 2026-12-05T10:02:06.266Z
+:END:
+Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and ./node_modules/.bin/vitest run test/core/org-task-graph-layout.test.ts test/core/org-task-graph.test.ts --maxWorkers=2 --reporter=dot: all exit 0, 30 tests passed; staged diff check passed. Integrated only owned source/test files; worker-local planning status excluded.
 ** DONE 回放与波次演示的共享时间轴
 :PROPERTIES:
 :ID: a2e7f80c-8986-48a7-9c80-f52003a0707b
