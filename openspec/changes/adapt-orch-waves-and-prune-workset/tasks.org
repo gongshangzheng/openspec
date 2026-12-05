@@ -256,13 +256,13 @@ Verified in /Volumes/LEGION_PSSD/code/.worktrees/opsx-m-w2-3:
 - OPENSPEC_TELEMETRY=0 ./node_modules/.bin/vitest run test/cli-e2e/startup-modules.test.ts test/cli-e2e/shared-org-store-cross-project.test.ts test/core/cli-is-json-run.test.ts test/core/templates/workflow-verb-triggers.test.ts -> 4 files, 82 passed.
 - node bin/openspec.js workset list & feedback "x" -> exit 1 unknown command, zero files written.
 
-* DOING Wave 3：宿主、注册与 schema
+* DONE Wave 3：宿主、注册与 schema
 :PROPERTIES:
 :ID: 7c3a4b22-ed6e-4b34-9106-fb8061dc2afe
 :END:
 补齐 CLI 子命令注册、两个宿主适配器与 schema 说明。本波次四个叶子文件互斥。
 
-** DOING task 子命令注册
+** DONE task 子命令注册
 :PROPERTIES:
 :ID: 16100f0a-363b-43ed-92c5-1684851855d1
 :DEPENDS_ON: 731fcfd1-1bdd-4ae4-abdd-496df70bdb30
@@ -274,8 +274,16 @@ Verified in /Volumes/LEGION_PSSD/code/.worktrees/opsx-m-w2-3:
 - ~node bin/openspec.js task batch --help~ 列出上述选项；~node bin/openspec.js task next --help~ 含 ~--waves~ ，~task evidence --help~ 含 ~--report-file~。
 - ~node bin/openspec.js task create --help~ 与 ~task edit --help~ 都含 ~--task-role~ 与 ~--effort~ ，而 ~task next --help~ 的 ~--role~ 语义保持不变。
 - ~pnpm build~ 通过。
+*** Evidence
+**** [PASS] 2026-12-05T03:11:44.467Z 3.1 task CLI registration
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 9f098f1d943bcd2a37ef506eeb19ae1932ddd224936310a7071551510abbdb20
+:RECORDED_AT: 2026-12-05T03:11:44.467Z
+:END:
+Merged at 15f90275, independent tester PASS (build exit 0, help acceptance, targeted tests; 10 failures are pre-existing at baseline 9b92df86, 2 completion-registry failures belong to Wave 4 leaf 4.1). Report: openspec/.orch/reports/2026-12-05-adapt-wave3-tester.md
 
-** DOING Pi 适配器与受管扩展
+** DONE Pi 适配器与受管扩展
 :PROPERTIES:
 :ID: 4dd5cd93-ad65-41ef-98cb-c93e66d030e3
 :DEPENDS_ON: 731fcfd1-1bdd-4ae4-abdd-496df70bdb30
@@ -287,8 +295,16 @@ Verified in /Volumes/LEGION_PSSD/code/.worktrees/opsx-m-w2-3:
 - ~pnpm exec vitest run test/integrations/pi/pi-adapter.test.ts test/core/host-adapters/init-update-sync.test.ts~ 通过。
 - ~rg -n "waves:" .pi/extensions/openspec.ts~ 命中（匹配对象属性而不是带双引号的键），且扩展仍只注册六个工具。
 - 传入 ~waves~ 而不传 ~runnable~ 时，宿主把 CLI 的结构化错误原样抛出，不静默重试。
+*** Evidence
+**** [PASS] 2026-12-05T03:11:44.844Z 3.2 pi adapter
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: be6a10af028e9789f304365ac6c416aa2f033a0fec192e84277472365c8f27d9
+:RECORDED_AT: 2026-12-05T03:11:44.844Z
+:END:
+Merged at 15f90275, independent tester PASS (build exit 0, help acceptance, targeted tests; 10 failures are pre-existing at baseline 9b92df86, 2 completion-registry failures belong to Wave 4 leaf 4.1). Report: openspec/.orch/reports/2026-12-05-adapt-wave3-tester.md
 
-** DOING MCP 适配器
+** DONE MCP 适配器
 :PROPERTIES:
 :ID: 237f5eb5-64ae-4b1f-8a93-1ad6d9af0b46
 :DEPENDS_ON: 731fcfd1-1bdd-4ae4-abdd-496df70bdb30
@@ -300,6 +316,14 @@ Verified in /Volumes/LEGION_PSSD/code/.worktrees/opsx-m-w2-3:
 - ~pnpm exec vitest run test/integrations/mcp/mcp-server.test.ts~ 通过。
 - 新增用例断言 ~tools/list~ 中 ~openspec_task_next~ 的参数含 ~runnable~ 与 ~waves~ ，且工具返回的波次结构与直接 CLI 调用一致。
 - 传入非法组合时返回结构化工具错误，携带原始 ~code~ 与 ~message~ 。
+*** Evidence
+**** [PASS] 2026-12-05T03:11:45.196Z 3.3 MCP adapter
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 0743c6a71f2d59a9b0619a099c1fa5c01b787f38b67e394d31b503d324349189
+:RECORDED_AT: 2026-12-05T03:11:45.196Z
+:END:
+Merged at 15f90275, independent tester PASS (build exit 0, help acceptance, targeted tests; 10 failures are pre-existing at baseline 9b92df86, 2 completion-registry failures belong to Wave 4 leaf 4.1). Report: openspec/.orch/reports/2026-12-05-adapt-wave3-tester.md
 
 ** DONE schema 说明文字
 :PROPERTIES:
