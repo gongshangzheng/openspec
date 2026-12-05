@@ -270,7 +270,7 @@ Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and .
 :ID: f0219735-093b-4df3-aa85-b7205e211458
 :END:
 并行落地顶层命令入口与增量协议：两者都依赖只读服务，写入范围不重叠。命令负责端口占用报错、启动输出、浏览器打开与中断退出；协议负责修订号、快照与增量事件、重连补发与全量重同步，以及模板里的侧栏与连接生命周期。
-** TODO 顶层 graph 命令与端口占用处理
+** DOING 顶层 graph 命令与端口占用处理
 :PROPERTIES:
 :ID: ffc0898f-2995-4ab1-8164-dac2c2c74e53
 :DEPENDS_ON: 9d1e36c1-b6e7-4912-9a2b-9ff6b07fef33, d04013a3-b68e-4cbc-af5c-b500e7d5df4c
@@ -301,6 +301,13 @@ Planner ran node build.js, ./node_modules/.bin/tsc --noEmit, pnpm lint, and ./no
 :RECORDED_AT: 2026-12-05T10:58:13.102Z
 :END:
 9.2 独立复核发现顶层 graph 的 --store 文案不一致；已批准规格中的实时 --depth/--max-nodes 对等语义与唯一 change 目录预选未兑现。保留原 PASS 记录；按现有规格修复并重验，不改任务结构。
+**** [PARTIAL] 2026-12-05T11:09:28.792Z 公共帮助文案与当前目录预选已通过；实时选项待补
+:PROPERTIES:
+:RESULT: partial
+:CRITERIA_SHA256: c0d1d2ada243323f80655f7a701ded277117cf232bbc86c74dc25550c6939ff6
+:RECORDED_AT: 2026-12-05T11:09:28.792Z
+:END:
+Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit and ./node_modules/.bin/vitest run test/commands/graph.test.ts --maxWorkers=2 --reporter=dot: all passed, 6/6. Only approved CLI code and process tests are integrated. Shared --depth/--max-nodes in live mode remain blocked by service scope; not DONE.
 ** DONE 增量 SSE 协议、重连与侧栏
 :PROPERTIES:
 :ID: 37cc6ed9-dbbe-42a6-af9d-38d3e920c102
@@ -346,6 +353,14 @@ Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and .
 - 断言：文件模式不带 ~--include-evidence-body~ 时仍只嵌摘要，带开关后才嵌正文。
 - ~pnpm exec tsc --noEmit~ 通过。
 - 先写能复现问题的失败测试，再实现；测试使用真实规划根、真实 HTTP 回环或真实 CLI 子进程，不使用 ~vi.mock~。
+*** Evidence
+**** [PARTIAL] 2026-12-05T11:00:55.065Z 功能验证通过；原始有效红灯证据缺失
+:PROPERTIES:
+:RESULT: partial
+:CRITERIA_SHA256: 5710498a1864f7c728a74aeae160446564fa7f2f254f1623d746d79c17508f53
+:RECORDED_AT: 2026-12-05T11:00:55.065Z
+:END:
+Planner 独立运行 node build.js、./node_modules/.bin/tsc --noEmit、证据端点/服务/SSE/模板定向测试（22/22），以及文件模式 HTML 测试（5/5），均通过。Executor 明确说明原先红灯由无效 criteria digest fixture 造成，而不是目标行为缺失；未取得有效的实现前红灯证据，尚不验收、不合入。
 ** DOING 补全与命令文档
 :PROPERTIES:
 :ID: 2128186c-92fe-404e-8608-b4066b377354
