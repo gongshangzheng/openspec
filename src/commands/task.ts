@@ -75,6 +75,9 @@ export interface TaskOptions {
   output?: string;
   maxNodes?: string;
   includeEvidenceBody?: boolean;
+  serve?: boolean;
+  port?: string;
+  noOpen?: boolean;
 }
 
 export interface TaskMutationBaseOptions {
@@ -1000,7 +1003,24 @@ export async function taskCommand(
     await taskMutateCommand({ type: 'start-next' }, options);
     return;
   }
+  if (action === 'graph' && options.serve) {
+    if (options.format !== undefined || options.output !== undefined || options.json) {
+      throw new Error('--serve cannot be combined with --format, --output, or --json.');
+    }
+    const { graphCommand } = await import('./graph.js');
+    await graphCommand({
+      change: options.change,
+      port: options.port,
+      noOpen: options.noOpen,
+      store: options.store,
+      storePath: options.storePath,
+    });
+    return;
+  }
   if (action === 'graph' || (action === 'next' && options.runnable)) {
+    if (options.serve || options.port !== undefined || options.noOpen) {
+      throw new Error('--serve, --port, and --no-open are only supported with task graph --serve.');
+    }
     const format = options.format ?? 'text';
     if (!['text', 'mermaid', 'svg', 'html'].includes(format)) {
       throw new Error(`Invalid --format '${options.format}': expected text, mermaid, svg, or html.`);

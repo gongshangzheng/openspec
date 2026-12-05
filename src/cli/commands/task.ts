@@ -109,7 +109,10 @@ export function registerTaskCommand(
         .option('--depth <n>', 'Expansion depth, counting the top level as 1')
         .option('--output <file>', 'Write SVG or HTML to a file')
         .option('--max-nodes <n>', 'Maximum visible nodes (1-5000; default 400)')
-        .option('--include-evidence-body', 'Embed full evidence bodies in HTML output');
+        .option('--include-evidence-body', 'Embed full evidence bodies in HTML output')
+        .option('--serve', 'Serve a read-only live task graph')
+        .option('--port <n>', 'HTTP port (default: 4317)')
+        .option('--no-open', 'Do not open the browser');
     }
     command.action(async (...args) => {
       await runTaskAction<TaskOptions>(command, async (options) => {
