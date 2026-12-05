@@ -323,6 +323,17 @@ AI:  Implementing add-dark-mode...
      ...
 ```
 
+**Progress view.** `/opsx:apply` reports progress through the task list, and the CLI can render the same task tree as a graph for a visual check. Both file formats are self-contained: each is one document with inline styles, and the HTML page also inlines its scripts.
+
+```bash
+openspec task graph --change add-dark-mode --format svg --output task-graph.svg
+openspec task graph --change add-dark-mode --format html --output task-graph.html
+```
+
+Both animate by default. With a parseable completion timestamp on a leaf the graph replays the recorded order; without one it lights one dependency level at a time as a wave demo. `--output` works only with these two formats, and pairing it with `text` or `mermaid` is an error. Without `--output` the document goes to standard output and the summary to standard error. The summary reports the mode (`replay` or `wave-demo`), leaves, parsed and unparsed timestamps, waves, nodes, and the loop period.
+
+The HTML view opens task details on click or Enter, collapses parent subtrees, filters by state, searches by position or title, controls the timeline, and highlights dependency chains, all without network requests. A viewer that declares reduced motion gets the final frame held still; no flag forces it or picks the mode. Evidence bodies stay out of the page unless `--include-evidence-body` is passed, and that flag is valid only for HTML. Visible nodes are capped at `400` by default (`--max-nodes` accepts `1` to `5000`); exceeding the cap is an error with the actual count and the limit, not a truncated graph. See [CLI](cli.md#task-commands) for the full option list.
+
 **Tips:**
 - Can resume where you left off if interrupted
 - Use for parallel changes by specifying the change name
