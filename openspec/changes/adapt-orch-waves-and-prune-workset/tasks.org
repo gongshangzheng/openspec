@@ -262,7 +262,7 @@ Verified in /Volumes/LEGION_PSSD/code/.worktrees/opsx-m-w2-3:
 :END:
 补齐 CLI 子命令注册、两个宿主适配器与 schema 说明。本波次四个叶子文件互斥。
 
-** TODO task 子命令注册
+** DOING task 子命令注册
 :PROPERTIES:
 :ID: 16100f0a-363b-43ed-92c5-1684851855d1
 :DEPENDS_ON: 731fcfd1-1bdd-4ae4-abdd-496df70bdb30
@@ -275,7 +275,7 @@ Verified in /Volumes/LEGION_PSSD/code/.worktrees/opsx-m-w2-3:
 - ~node bin/openspec.js task create --help~ 与 ~task edit --help~ 都含 ~--task-role~ 与 ~--effort~ ，而 ~task next --help~ 的 ~--role~ 语义保持不变。
 - ~pnpm build~ 通过。
 
-** TODO Pi 适配器与受管扩展
+** DOING Pi 适配器与受管扩展
 :PROPERTIES:
 :ID: 4dd5cd93-ad65-41ef-98cb-c93e66d030e3
 :DEPENDS_ON: 731fcfd1-1bdd-4ae4-abdd-496df70bdb30
@@ -288,7 +288,7 @@ Verified in /Volumes/LEGION_PSSD/code/.worktrees/opsx-m-w2-3:
 - ~rg -n "waves:" .pi/extensions/openspec.ts~ 命中（匹配对象属性而不是带双引号的键），且扩展仍只注册六个工具。
 - 传入 ~waves~ 而不传 ~runnable~ 时，宿主把 CLI 的结构化错误原样抛出，不静默重试。
 
-** TODO MCP 适配器
+** DOING MCP 适配器
 :PROPERTIES:
 :ID: 237f5eb5-64ae-4b1f-8a93-1ad6d9af0b46
 :DEPENDS_ON: 731fcfd1-1bdd-4ae4-abdd-496df70bdb30
