@@ -265,12 +265,12 @@ Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and .
 :RECORDED_AT: 2026-12-05T10:23:18.437Z
 :END:
 Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and ./node_modules/.bin/vitest run test/core/org-task-graph-serve.test.ts test/core/org-task-graph-changes.test.ts --maxWorkers=2 --reporter=dot: all exit 0, 7/7 tests. Verified actual loopback requests, identity privacy, method/Host validation, read-only temporary roots, and closing/rebinding port. Executor documented fail-first missing service module. No CLI registration or SSE delta claims.
-* DONE 服务与增量：入口与协议
+* DOING 服务与增量：入口与协议
 :PROPERTIES:
 :ID: f0219735-093b-4df3-aa85-b7205e211458
 :END:
 并行落地顶层命令入口与增量协议：两者都依赖只读服务，写入范围不重叠。命令负责端口占用报错、启动输出、浏览器打开与中断退出；协议负责修订号、快照与增量事件、重连补发与全量重同步，以及模板里的侧栏与连接生命周期。
-** DONE 顶层 graph 命令与端口占用处理
+** TODO 顶层 graph 命令与端口占用处理
 :PROPERTIES:
 :ID: ffc0898f-2995-4ab1-8164-dac2c2c74e53
 :DEPENDS_ON: 9d1e36c1-b6e7-4912-9a2b-9ff6b07fef33, d04013a3-b68e-4cbc-af5c-b500e7d5df4c
@@ -294,6 +294,13 @@ Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and .
 :RECORDED_AT: 2026-12-05T10:43:00.878Z
 :END:
 Planner ran node build.js, ./node_modules/.bin/tsc --noEmit, pnpm lint, and ./node_modules/.bin/vitest run test/commands/graph.test.ts test/commands/task-graph-svg.test.ts test/commands/task-graph-html.test.ts --maxWorkers=2 --reporter=dot: all pass; 9/9. Tests cover both real entry points, occupied graph and ordinary listeners, no probe, stderr-only startup, signals/rebind, and separate opener suppression decisions. Positive desktop opener not invoked.
+**** [REOPENED] 2026-12-05T10:58:13.102Z 9.2 独立复核发现顶层 graph 的 --store 文案不一致；已批准规格中的实时 --depth/--max-nodes 对等语义与唯一 chan...
+:PROPERTIES:
+:RESULT: reopened
+:CRITERIA_SHA256: c0d1d2ada243323f80655f7a701ded277117cf232bbc86c74dc25550c6939ff6
+:RECORDED_AT: 2026-12-05T10:58:13.102Z
+:END:
+9.2 独立复核发现顶层 graph 的 --store 文案不一致；已批准规格中的实时 --depth/--max-nodes 对等语义与唯一 change 目录预选未兑现。保留原 PASS 记录；按现有规格修复并重验，不改任务结构。
 ** DONE 增量 SSE 协议、重连与侧栏
 :PROPERTIES:
 :ID: 37cc6ed9-dbbe-42a6-af9d-38d3e920c102
@@ -323,7 +330,7 @@ Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and .
 :ID: 6d138a6b-aec0-4695-8a17-efb50f41470c
 :END:
 并行落地证据按需端点与补全、文档：证据端点把证据正文渲染成结构化块并按需返回，文档与补全表补上顶层 ~graph~、固定端口、占用报错与只读边界。
-** TODO 证据全文按需端点
+** DOING 证据全文按需端点
 :PROPERTIES:
 :ID: 9c08de25-d40e-49ae-9af7-5bbaf70fe7b1
 :DEPENDS_ON: 37cc6ed9-dbbe-42a6-af9d-38d3e920c102, e2b9c893-a6ba-4dcc-a386-a5b5a4593dc1, a1474af0-382b-4b4f-b90c-0f49c6a479f1
