@@ -346,13 +346,13 @@ Merged at 15f90275, independent tester PASS (build exit 0, help acceptance, targ
 :END:
 schemas/spec-driven-org/schema.yaml updated for :ROLE: (taskRole) and :EFFORT: hints; validate --strict green
 
-* DOING Wave 4：补全与文档
+* DONE Wave 4：补全与文档
 :PROPERTIES:
 :ID: 925d9e6e-2d6f-4380-9e13-58f69e173f78
 :END:
 把新命令面与退场结果同步到补全注册表和全部文档。
 
-** DOING 补全注册表
+** DONE 补全注册表
 :PROPERTIES:
 :ID: 1dfed203-b022-4b40-8ec5-f14648de0049
 :DEPENDS_ON: 16100f0a-363b-43ed-92c5-1684851855d1,09deb339-2434-4b50-8feb-8e5f1fbe0737
@@ -364,8 +364,16 @@ schemas/spec-driven-org/schema.yaml updated for :ROLE: (taskRole) and :EFFORT: h
 - ~pnpm exec vitest run test/core/completions/command-registry.test.ts test/commands/completion.test.ts~ 通过。
 - ~node bin/openspec.js completion generate bash~ 的输出含 ~batch~ 与 ~waves~ ，且不含 workset 与 feedback 的命令名。
 - 注册表用例按名字枚举新增与删除项，不使用模式匹配。
+*** Evidence
+**** [PASS] 2026-12-05T03:41:11.037Z 4.1 registry completed; independent tester PASS on its AC
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: c5980b7f914af4866b45d226f7f036c28aa8fe53748f40fd754d20a6f966f4d6
+:RECORDED_AT: 2026-12-05T03:41:11.037Z
+:END:
+Merged 1eff5823. Independent tester at 7d5e2eef: AC 32/32 green (completion registry and CLI completion). The leaf also left one red test, fish-generator (hardcoded path flags [path,code-workspace,member]), tracked by the Wave 4 closure leaf. Report: openspec/.orch/reports/2026-12-05-adapt-wave4-tester.md
 
-** DOING 文档与站点同步
+** DONE 文档与站点同步
 :PROPERTIES:
 :ID: bae5da2c-0c09-4f3a-b981-e352095add7e
 :DEPENDS_ON: 09deb339-2434-4b50-8feb-8e5f1fbe0737,16100f0a-363b-43ed-92c5-1684851855d1,4dd5cd93-ad65-41ef-98cb-c93e66d030e3,237f5eb5-64ae-4b1f-8a93-1ad6d9af0b46
@@ -378,6 +386,14 @@ schemas/spec-driven-org/schema.yaml updated for :ROLE: (taskRole) and :EFFORT: h
 - ~docs/installation.md~ 的 --allow-run 示例行不再把 feedback 列为子命令；~docs/opsx.md~ 面向 Discord 的反馈指引保留。
 - ~docs/cli.md~ 的任务章节列出 ~task batch~ 、 ~--waves~ 、 ~--report-file~ 、 ~--role~ 与 ~--effort~ ，校验章节说明 ~baselineWarnings~ 与 ~changedIssues~ 。
 - ~pnpm exec vitest run test/vocabulary-sweep.test.ts~ 通过（文档词汇与命令名一致）。
+*** Evidence
+**** [PASS] 2026-12-05T03:41:11.396Z 4.2 docs and site sync; independent tester PASS
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 51cda39c8067de9a0da56252145a40b2e927debc9149afa89a0312eee02abfec
+:RECORDED_AT: 2026-12-05T03:41:11.396Z
+:END:
+Merged 7d5e2eef. Independent tester: leftover greps for workset and openspec feedback = 0, docs/CLI consistent, vocabulary sweep 2/2. One low-severity doc inaccuracy noted in the report (Finding 2). Report: openspec/.orch/reports/2026-12-05-adapt-wave4-tester.md
 
 * TODO Wave 5：全量验证
 :PROPERTIES:
