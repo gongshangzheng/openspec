@@ -697,3 +697,40 @@ Validation SHALL read Org proposals, main specs, and deltas as Org when selected
 - *WHEN* the user validates the spec
 - *THEN* the existing Markdown diagnostics and source path are returned
 - *AND* the CLI does not substitute an Org spec at the same capability path
+
+** Requirement: Validation JSON groups baseline warnings separately from changed issues
+
+When the validate command emits JSON, it SHALL additionally group the reported issues into =baselineWarnings= and =changedIssues=. Existing =items=, =summary=, =version=, =root=, the exit code and the strict warnings-as-errors rule stay unchanged; the two fields are advisory and never replace =items=.
+
+*** Scenario: Main specification warnings land in the baseline bucket
+- *GIVEN* the repository's main specifications currently raise =WARNING= issues, as =openspec validate --specs --strict --json= reports today
+- *WHEN* the user runs that command
+- *THEN* every issue raised against =openspec/specs/<capability>/spec.org= appears under =baselineWarnings=
+- *AND* =changedIssues= is empty, =items= still lists each spec with its own =issues=, and the exit code is unchanged
+
+*** Scenario: Non-strict validation still exits zero with baseline warnings
+- *WHEN* the user runs =openspec validate --specs --json= without =--strict=
+- *THEN* =baselineWarnings= lists the same warnings and =changedIssues= is empty
+- *AND* the command exits 0 exactly as it does today
+
+*** Scenario: Change-owned issues land in the changed bucket
+- *WHEN* the user runs =openspec validate <change> --strict --json=
+- *THEN* that change's =ERROR= and =WARNING= issues appear under =changedIssues=
+- *AND* the exit code follows the existing strict rule for those issues
+
+*** Scenario: Bulk run over changes and specs fills both buckets
+- *WHEN* the user runs =openspec validate --all --json=
+- *THEN* warnings raised by main specification items appear under =baselineWarnings= and issues raised by change items appear under =changedIssues=
+- *AND* every item keeps its full =issues= array, so existing consumers keep working
+
+*** Scenario: Item type decides the bucket for relative paths
+- *GIVEN* a reported issue whose =path= is relative rather than absolute
+- *WHEN* validation groups it
+- *THEN* a relative path on a spec item joins =baselineWarnings=, and a relative path on a change item joins =changedIssues=
+- *AND* an absolute path is resolved and matched against the main specification directory instead
+
+*** Scenario: Windows and POSIX paths classify identically
+- *GIVEN* the same layout on Windows and on POSIX, including a main specification path that differs only by separator
+- *WHEN* validation groups the reported issues
+- *THEN* both platforms resolve each absolute issue path with =path.resolve= before comparing it to the main specification directory
+- *AND* the same issue lands in the same bucket on both platforms

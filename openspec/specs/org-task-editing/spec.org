@@ -199,33 +199,89 @@ CLI SHALL 提供 =task abort <selector> --reason <text>=，将 =TODO= 或 =DOING
 
 ** Requirement: 新建与编辑保留派发声明
 
-创建或编辑原生 Org 任务时，若调用方未指定 ~:FILES:~、~:RESOURCES:~、~:DRIVER:~，现有的这三个键 MUST 原样保留；若指定了，MUST 连同属性抽屉一起写入并参与预览哈希。
+创建或编辑原生 Org 任务时，若调用方未指定 =:FILES:= 、 =:RESOURCES:= 、 =:DRIVER:= 、 =:ROLE:= 或 =:EFFORT:= ，现有的这些键 MUST 原样保留；若指定了，MUST 连同属性抽屉一起写入并参与预览哈希。=:ROLE:= 与 =:EFFORT:= 是非空单行字符串提示，取值不做枚举校验。
 
 *** Scenario: 编辑标题不影响声明
-- *GIVEN* 一个任务声明了 ~:FILES: src/a.ts~
+- *GIVEN* 一个任务声明了 =:FILES: src/a.ts=
 - *WHEN* 用户只修改标题
 - *THEN* 修改后的任务仍保留该键与取值
 - *AND* 预览输出包含未变化的声明
 
 *** Scenario: 新建任务时写入声明
-- *GIVEN* 调用方给出 ~--files src/a.ts,src/b.ts~ 与 ~--resources test-db~
+- *GIVEN* 调用方给出 =--files src/a.ts,src/b.ts= 与 =--resources test-db=
 - *WHEN* 创建任务
 - *THEN* 新任务的抽屉里出现这两个键
 - *AND* 语法非法时创建失败且不落盘
 
 *** Scenario: 用空串清除声明
-- *GIVEN* 一个任务声明了 ~:RESOURCES: test-db~
-- *WHEN* 用户运行编辑并传 ~--resources ""~
+- *GIVEN* 一个任务声明了 =:RESOURCES: test-db=
+- *WHEN* 用户运行编辑并传 =--resources ""=
 - *THEN* 该键被移除
 - *AND* 未传的其它键保持不变
 
 *** Scenario: 拆分不继承声明
-- *GIVEN* 一个声明了 ~:FILES:~ 的叶子被拆成两个子任务
-- *WHEN* 执行 ~task split~
+- *GIVEN* 一个声明了 =:FILES:= 的叶子被拆成两个子任务
+- *WHEN* 执行 =task split=
 - *THEN* 两个子任务都没有继承这些键
 - *AND* 输出提示原声明不再生效、请重新声明
 
 *** Scenario: 模板不预置声明
 - *WHEN* 新建一个 change 的任务清单
-- *THEN* 模板中不出现这三个键
+- *THEN* 模板中不出现这些键
 - *AND* 文档说明它们按需添加
+
+*** Scenario: 新建任务时写入角色与估工提示
+- *GIVEN* 调用方给出 =--task-role planner= 与 =--effort M=
+- *WHEN* 创建叶子任务
+- *THEN* 新任务的抽屉里出现 =:ROLE: planner= 与 =:EFFORT: M=
+- *AND* 取值按原样写入，不做角色名或档位名映射
+
+*** Scenario: 空串清除角色或估工提示
+- *GIVEN* 一个任务声明了 =:ROLE: verifier=
+- *WHEN* 用户运行编辑并传 =--task-role ""=
+- *THEN* 该键被移除，未传的其它键保持不变
+
+*** Scenario: 非法提示取值被拒绝且不落盘
+- *GIVEN* 调用方给出的角色或估工值是空值、包含逗号或包含换行
+- *WHEN* 用户预览或执行创建与编辑
+- *THEN* CLI 报错说明该键要求非空单值，并指向具体行
+- *AND* 任务文件保持原样
+
+*** Scenario: 编辑标题保留角色与估工提示
+- *GIVEN* 一个任务声明了 =:ROLE: executor= 与 =:EFFORT: S=
+- *WHEN* 用户只修改标题或描述
+- *THEN* 两个键与取值都保留，预览中体现为未变化
+
+** Requirement: 批量稳定身份推进
+
+CLI SHALL 提供 =openspec task batch --change <id> --action start|done --task <selector>= ，在一次调用中推进同一波次的多个任务。=--task= 可重复，且只接受稳定身份选择器 =id:<org-id>= 。批量入口取一次写锁、做一次原子写入、只刷新一次任务图，是原子事务：任一条目未通过门禁，整批都不写盘。
+
+门禁与单项命令一致：就不绪性、依赖交付与证据有效性而言，批量入口不新增任何放行条件。成功时返回 =applied: true= 与逐项结果；失败时返回 =applied: false= 、逐项状态与失败原因，任务文件保持原样。
+
+*** Scenario: 一次调用推进同一波次的多个任务
+- *GIVEN* 三个就绪叶任务同属一个波次，且都已声明稳定身份
+- *WHEN* 用户运行 =task batch --change <id> --action start --task id:<a> --task id:<b> --task id:<c>=
+- *THEN* CLI 一次写入把三项都改为 =DOING= ，返回 =applied: true= 与逐项结果
+- *AND* 只取一次写锁、只刷新一次任务图，返回体包含刷新后的图
+
+*** Scenario: 任一条目失败则整批不写盘
+- *GIVEN* 批量中有一项未就绪，或缺少匹配当前验收标准的通过证据
+- *WHEN* 用户执行该批次
+- *THEN* CLI 返回 =applied: false= ，逐项标出成功规划项与被拒项的原因，任务文件一个字节都不改变
+- *AND* 错误码与单项命令一致，并给出可执行的修复提示
+
+*** Scenario: 拒绝位置选择器
+- *GIVEN* 用户用位置号而不是 =id:<org-id>= 指定批量目标
+- *WHEN* 执行 =task batch=
+- *THEN* CLI 在参数校验阶段拒绝，说明批量入口只接受稳定身份，且不读取或改写任务文件
+
+*** Scenario: 批量预览与应用共用同一哈希
+- *GIVEN* 用户先以 =--preview= 查看整批 diff
+- *WHEN* 随后带同一 =--preview-hash= 应用该批次
+- *THEN* 应用成功；若期间文件或参数变化导致哈希不匹配，CLI 以 =preview_hash_mismatch= 拒绝并保持文件原样
+
+*** Scenario: 完成阶段仍遵守依赖与证据门禁
+- *GIVEN* 批量目标是同波次的叶任务，其中一项的验收标准已变化或前置未交付
+- *WHEN* 用户执行 =task batch --action done=
+- *THEN* 整批被拒绝，返回该任务的证据失效或依赖未交付原因
+- *AND* 不因为批量而放宽任何完成条件
