@@ -307,9 +307,7 @@ References
   (none declared)
 ```
 
-`openspec context` lists the root and stores your current directory works with, when you want the same picture without the checks.
-
-To open the store and a repo in one editor window, so your agent can read both, see [Worksets (beta)](worksets.md).
+`openspec context` lists the root and stores your current directory works with, when you want the same picture without the checks. Add `--code-workspace <path>` to also write a VS Code workspace file with those folders.
 
 ## Read specs from another store
 

@@ -1,6 +1,6 @@
 # Stores: Plan in Its Own Repo
 
-> **Beta.** Stores, references, working context, and worksets are
+> **Beta.** Stores, references, and working context are
 > new. Command names, flags, file formats, and JSON output may still change
 > shape between releases. Every walkthrough below was run against the
 > current build, but re-read this guide after upgrading.
@@ -196,19 +196,15 @@ every code repo that uses that store. Store instructions see the artifacts
 and configured context in the store. They see component code only when those
 folders are also available to the agent or editor and the agent reads them.
 
-A workset is a convenient way to open the planning store and both code repos
-together:
+To see the planning store and both code repos together, let
+`openspec context` write a workspace file:
 
 ```bash
-openspec workset create checkout-promo \
-  --member ~/openspec/team-plans \
-  --member ~/src/checkout-api \
-  --member ~/src/checkout-web \
-  --tool code
-openspec workset open checkout-promo
+openspec context --code-workspace ~/src/checkout.code-workspace
 ```
 
-This makes the folders visible in one IDE workspace. It does not copy source
+Open that file in your editor and the store plus every folder it needs are
+visible in one window. It does not copy source
 context into the store, select affected repos, or grant an agent permission
 to edit them. Put durable cross-component facts in the shared specs; do not
 rely on a planner remembering source it happened to inspect.
@@ -302,16 +298,13 @@ references:
   - { id: platform-reqs, remote: "git@github.com:acme/platform-reqs.git" }
 ```
 
-**When you want the plan and code open together, make a workset.** This is
-personal and explicit: each person chooses the folders they actually work
+**When you want the plan and code open together, write a workspace file.**
+This is personal and explicit: each person chooses the folders they actually work
 with on their machine. Nothing about those local checkout paths is
 committed to the shared planning repo.
 
 ```bash
-openspec workset create platform \
-  --member ~/openspec/platform-reqs \
-  --member ~/src/api-server \
-  --member ~/src/web-app
+openspec context --code-workspace ~/src/platform.code-workspace
 ```
 
 ## Two questions you can always ask
@@ -350,44 +343,6 @@ Referenced stores
 Both support `--json` for agents. `openspec context --code-workspace
 <path>` additionally writes a VS Code workspace file containing the whole
 set — the only write this command performs.
-
-## Worksets: reopen the folders you work on together
-
-Separate from all of the above: most people open the same few folders
-together every session — the planning repo plus two or three code repos.
-A **workset** is a personal, named view of exactly that, reopened with one
-command in your tool of choice.
-
-```
-  workset "platform"                 openspec workset open platform
-  ├── team-plans   ~/openspec/team-plans         │
-  ├── api-server   ~/src/api-server              ▼
-  └── web-app      ~/src/web-app       all three open in your tool
-```
-
-```bash
-openspec workset create platform \
-  --member ~/openspec/team-plans --member ~/src/api-server \
-  --tool code
-openspec workset list
-```
-
-```
-platform  (opens in VS Code)
-  team-plans  /Users/you/openspec/team-plans
-  api-server  /Users/you/src/api-server
-```
-
-`openspec workset open platform` then launches the saved tool: editors
-(VS Code, Cursor) open one window with every member and return. The first
-member is the primary. Override the tool any time with `--tool <id>`.
-
-Worksets are deliberately *not* shared state. They live on your machine,
-are never committed, and make no claims about the work — they only record
-what you like open together. Removing one never touches the member
-folders. New tools are configuration, not code: anything launched via a
-workspace file or per-folder attach flags can be added under the `openers`
-key in the global config (`openspec config edit`).
 
 ## How commands decide where to act
 
@@ -432,11 +387,9 @@ tells you which case you're in.
   directory only — no `--store`. `schemas` follows the canonical root-selection
   precedence and accepts `--store <id>` while keeping its successful JSON array
   shape unchanged.
-- **Per-machine state is per-machine.** The store registry and worksets
-  are local settings. Nothing about your machine's layout is
+- **Per-machine state is per-machine.** The store registry
+  is local settings. Nothing about your machine's layout is
   ever committed to shared planning.
-- **Two launch styles for worksets.** A tool that can't be launched with a
-  workspace file or per-folder attach flags can't be added as an opener.
 - **Agent JSON has a known casing split** (store-family keys are
   snake_case, workflow-family camelCase). Documented in the
   [agent contract](../agent-contract.md); unifying it is deferred to a
@@ -449,7 +402,6 @@ tells you which case you're in.
 | A store's planning | `<store>/openspec/` (specs, changes) | Yes — commit and push it |
 | A store's identity | `<store>/.openspec-store/store.yaml` | Yes — committed with the store |
 | The store registry | `<data dir>/openspec/stores/registry.yaml` | No — this machine only |
-| Worksets | `<data dir>/openspec/worksets/` | No — this machine only |
 
 `<data dir>` is `~/.local/share/openspec` on macOS and Linux (or
 `$XDG_DATA_HOME/openspec` when set), and `%LOCALAPPDATA%\openspec` on
@@ -458,5 +410,5 @@ Windows.
 ## Reference
 
 Exact flags and JSON shapes for every command on this page:
-[CLI reference](../cli.md) (Stores, Doctor, Working context, Personal
-worksets) and the [agent contract](../agent-contract.md).
+[CLI reference](../cli.md) (Stores, Doctor, Working context) and the
+[agent contract](../agent-contract.md).
