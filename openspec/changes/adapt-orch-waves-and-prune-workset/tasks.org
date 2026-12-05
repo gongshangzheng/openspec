@@ -395,7 +395,7 @@ Merged 1eff5823. Independent tester at 7d5e2eef: AC 32/32 green (completion regi
 :END:
 Merged 7d5e2eef. Independent tester: leftover greps for workset and openspec feedback = 0, docs/CLI consistent, vocabulary sweep 2/2. One low-severity doc inaccuracy noted in the report (Finding 2). Report: openspec/.orch/reports/2026-12-05-adapt-wave4-tester.md
 
-* DOING Wave 5：全量验证
+* DONE Wave 5：全量验证
 :PROPERTIES:
 :ID: 4c0adb55-033f-4c83-85e6-c5ac4e3b861a
 :END:
@@ -421,7 +421,7 @@ Merged 7d5e2eef. Independent tester: leftover greps for workset and openspec fee
 :RECORDED_AT: 2026-12-05T04:39:12.389Z
 :END:
 Merge 3db49fbf (leaf eea42a52). fish test registry-driven, skills hash 1638dcf26ba9 idempotent, id.ts workset-free; tsc 0 and full vitest 0 failures. Independent tester report openspec/.orch/reports/2026-12-05-adapt-closure-tester.md.
-** DOING 全量类型检查与测试
+** DONE 全量类型检查与测试
 :PROPERTIES:
 :ID: a1fa3d48-f514-4f07-9cf3-3985b03faa8f
 :DEPENDS_ON: 956a72ca-6ecb-49f2-a318-61b94482f2b0, c3a76c91-e9ad-4d04-a103-4ee4ccb69229, 262fce75-4d6f-440b-826b-169d4976a3ad, cbd8393a-d486-41d4-81ab-649d9d591215, 29599ac2-0819-4afe-bdfb-143aeac7cf48, d2a152fc-f082-4a2d-b005-add955cf6ab5, 17924918-013a-40a2-9c65-363281f39357, 731fcfd1-1bdd-4ae4-abdd-496df70bdb30, 0522092e-7f8c-4fa0-a553-f258a0d34b91, 09deb339-2434-4b50-8feb-8e5f1fbe0737, 16100f0a-363b-43ed-92c5-1684851855d1, 4dd5cd93-ad65-41ef-98cb-c93e66d030e3, 237f5eb5-64ae-4b1f-8a93-1ad6d9af0b46, 24a1f863-3836-44a0-8827-4f78852cd566, 4dbd3810-eeb2-4665-8247-2b657bd3cd06, 1dfed203-b022-4b40-8ec5-f14648de0049, bae5da2c-0c09-4f3a-b981-e352095add7e, b0417cb7-0953-4df4-adc6-d61fda7dfb1e
@@ -430,7 +430,15 @@ Merge 3db49fbf (leaf eea42a52). fish test registry-driven, skills hash 1638dcf26
 
 *** Acceptance Criteria
 - ~pnpm build~ 通过（tsc 类型检查与打包均无错误）。
-- ~pnpm test~ 全量通过，没有失败或被跳过的用例。
+- ~pnpm test~ 全量通过，没有失败；不允许出现本变更新增的跳过，仅允许既有的环境性跳过（~OPENSPEC_RELEASE_UPGRADES~ 未设置时跳过的 release 升级用例，以及 fork 版本号下跳过的 ~version-check~ 用例）。
 - ~node bin/openspec.js validate adapt-orch-waves-and-prune-workset --strict --json~ 返回 ~valid: true~ 与空的 ~issues~ 。
 - ~node bin/openspec.js task graph --change adapt-orch-waves-and-prune-workset --json~ 的诊断数组为空，且没有任何两个同波次叶子的 ~:FILES:~ 重叠。
 - 三份 Org 工件中不出现绝对主目录路径，家目录统一写作 ~$HOME/...~ 形式。
+*** Evidence
+**** [PASS] 2026-12-05T05:16:51.903Z 5.2 full verify, tester PASS
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: fd14a00d03f2ea9d62d5f0b0434050036690e150d020f0b4f5c4e692be8d6d67
+:RECORDED_AT: 2026-12-05T05:16:51.903Z
+:END:
+Independent tester report openspec/.orch/reports/2026-12-05-adapt-5-2-tester.md: node build.js ok, tsc 0, vitest 3 runs 0 failures (287 files, 6921 passed, 23 skipped; serial run identical), validate --strict valid, task graph diagnostics empty, no same-wave FILES overlap, no absolute home paths. The 23 skips are pre-existing environment gates (19 OPENSPEC_RELEASE_UPGRADES upgrade tests, 4 fork-version version-check tests); criterion aligned by the user to allow only these.
