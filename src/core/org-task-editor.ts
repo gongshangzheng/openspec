@@ -45,7 +45,7 @@ import {
   type OrgTaskExecutionNode,
 } from './org-task-execution.js';
 import { projectOrgTaskGraph, selectRunnableOrgTasks } from './org-task-graph.js';
-import { checkOrgTaskPosition, indexOrgTasks } from './org-task-identity.js';
+import { checkOrgTaskPosition, checkOpenOrgTaskParent, indexOrgTasks, orgTaskPosition } from './org-task-identity.js';
 import type { StoreDiagnostic } from './store/errors.js';
 
 export class OrgTaskEditError extends Error {
@@ -69,7 +69,16 @@ export class OrgTaskEditError extends Error {
 
 export interface CreateOrgTaskMutation {
   type: 'create';
+  /**
+   * Explicit next position. Anchor placements (`before`/`after`) are not
+   * positional at all and carry an empty string here, so host adapters and
+   * MCP tools that always pass a real position keep their contract.
+   */
   id: string;
+  /** Insert as the next sibling after this task selector. */
+  after?: string;
+  /** Insert as the previous sibling before this task selector. */
+  before?: string;
   title: string;
   description?: string;
   criteria?: string;
@@ -276,15 +285,55 @@ function normalizeIds(ids: string[] | undefined): string[] | undefined {
   return [...new Set(ids.map((id) => id.trim()).filter(Boolean))];
 }
 
+/**
+ * `task create` takes either an explicit position or exactly one anchor task,
+ * never both. Rejecting here (not only in the CLI) keeps the same code and
+ * message for every entry point, including the previewHash computation.
+ */
+function normalizeCreatePlacement(
+  mutation: CreateOrgTaskMutation
+): { id: string; before?: string; after?: string } {
+  const id = mutation.id.trim();
+  const before = mutation.before?.trim();
+  const after = mutation.after?.trim();
+  if (before !== undefined && after !== undefined) {
+    throw new OrgTaskEditError(
+      'Cannot combine --before and --after.',
+      'conflicting_position',
+      { fix: 'Pass exactly one of --before or --after.' }
+    );
+  }
+  if (id !== '' && (before !== undefined || after !== undefined)) {
+    throw new OrgTaskEditError(
+      'Cannot combine --id with --before or --after.',
+      'conflicting_position',
+      { fix: 'Pass either --id <position> or one anchor (--before/--after <selector>).' }
+    );
+  }
+  if (id === '' && before === undefined && after === undefined) {
+    throw new OrgTaskEditError(
+      'task create requires --id, --before, or --after.',
+      'missing_position',
+      { fix: 'Pass --id <position>, or anchor the new task with --before/--after <selector>.' }
+    );
+  }
+  return {
+    id,
+    ...(before !== undefined ? { before } : {}),
+    ...(after !== undefined ? { after } : {}),
+  };
+}
+
 function normalizeMutation(mutation: OrgTaskMutation): OrgTaskMutation {
   switch (mutation.type) {
     case 'start-next':
     case 'start-runnable':
       return mutation;
-    case 'create':
+    case 'create': {
+      const placement = normalizeCreatePlacement(mutation);
       return {
         type: 'create',
-        id: mutation.id.trim(),
+        ...placement,
         title: mutation.title.trim(),
         ...(mutation.description !== undefined ? { description: mutation.description } : {}),
         ...(mutation.criteria !== undefined ? { criteria: mutation.criteria } : {}),
@@ -293,6 +342,7 @@ function normalizeMutation(mutation: OrgTaskMutation): OrgTaskMutation {
         ...(mutation.resources !== undefined ? { resources: mutation.resources } : {}),
         ...(mutation.driver !== undefined ? { driver: mutation.driver } : {}),
       };
+    }
     case 'edit':
       return {
         type: 'edit',
@@ -2440,10 +2490,51 @@ const NATIVE_STATE_DIRECTIVE = '#+TODO: TODO DOING WAITING | DONE CANCELLED ABOR
 
 function applyCreate(doc: OrgTasksDocument, mutation: CreateOrgTaskMutation, seed: string) {
   validateSingleLineTitle(mutation.title);
-  const placement = checkOrgTaskPosition(doc, mutation.id);
-  if (!placement.valid) throw new OrgTaskEditError(placement.message, placement.code);
+  const anchorSide: 'before' | 'after' | undefined =
+    mutation.before !== undefined ? 'before' : mutation.after !== undefined ? 'after' : undefined;
+  const anchorSelector = anchorSide === 'before' ? mutation.before : mutation.after;
+  const anchorTask =
+    anchorSelector === undefined ? undefined : findTask(doc, anchorSelector);
+  let level: number;
+  let insertAt: number;
+  let position: string;
+  let parentPosition: string | undefined;
+  if (anchorTask) {
+    // The anchor decides parent, level, and insertion line, exactly as it does
+    // for `task move`; the new task therefore becomes the anchor's sibling.
+    const placement = resolveMovePlacement(doc, {
+      ...(mutation.before !== undefined ? { before: mutation.before } : {}),
+      ...(mutation.after !== undefined ? { after: mutation.after } : {}),
+    });
+    parentPosition =
+      anchorTask.task.parentId === undefined
+        ? undefined
+        : doc.tasks.find(({ task }) => task.id === anchorTask.task.parentId)?.task.position;
+    const parentCheck = checkOpenOrgTaskParent(parentPosition, doc);
+    if (!parentCheck.valid) throw new OrgTaskEditError(parentCheck.message, parentCheck.code);
+    const anchorSlot = Number(anchorTask.task.position?.split('.').at(-1));
+    if (!Number.isInteger(anchorSlot)) {
+      throw new OrgTaskEditError(
+        `Cannot anchor a new task on '${anchorTask.task.id}': it has no document position.`,
+        'invalid_position'
+      );
+    }
+    level = placement.targetLevel;
+    insertAt = placement.insertAt;
+    position = orgTaskPosition(
+      parentPosition,
+      anchorSide === 'before' ? anchorSlot - 1 : anchorSlot
+    );
+  } else {
+    const placement = checkOrgTaskPosition(doc, mutation.id);
+    if (!placement.valid) throw new OrgTaskEditError(placement.message, placement.code);
+    level = placement.level;
+    insertAt = placement.insertAt;
+    position = placement.position;
+    parentPosition = placement.parentPosition;
+  }
   const id = previewOrgId(seed, 0);
-  const task = buildTaskLines(placement.level, doc.eol, {
+  const task = buildTaskLines(level, doc.eol, {
     id,
     title: mutation.title,
     description: mutation.description,
@@ -2453,7 +2544,7 @@ function applyCreate(doc: OrgTasksDocument, mutation: CreateOrgTaskMutation, see
     resources: mutation.resources,
     driver: mutation.driver,
   });
-  let nextLines = replaceLineSpan(doc.lines, placement.insertAt, placement.insertAt, task);
+  let nextLines = replaceLineSpan(doc.lines, insertAt, insertAt, task);
   if (doc.lines.every(({ text }) => !text.trim())) {
     nextLines = [
       makeLine('#+TITLE: Tasks', doc.eol),
@@ -2466,7 +2557,18 @@ function applyCreate(doc: OrgTasksDocument, mutation: CreateOrgTaskMutation, see
   } else if (!doc.lines.slice(0, doc.firstHeadingLine).some(({ text }) => /^#\+TODO:/i.test(text.trim()))) {
     nextLines.splice(doc.firstHeadingLine, 0, makeLine(NATIVE_STATE_DIRECTIVE, doc.eol));
   }
-  return { nextLines, summary: `Created task at '${placement.position}'`, details: { position: placement.position, orgId: id } };
+  return {
+    nextLines,
+    summary: `Created task at '${position}'`,
+    details: {
+      position,
+      orgId: id,
+      ...(parentPosition !== undefined ? { parentPosition } : {}),
+      ...(mutation.before !== undefined ? { before: mutation.before } : {}),
+      ...(mutation.after !== undefined ? { after: mutation.after } : {}),
+      ...(anchorTask ? { anchorPosition: anchorTask.task.position } : {}),
+    },
+  };
 }
 
 function resolveMutationSelectors(doc: OrgTasksDocument, mutation: OrgTaskMutation) {
@@ -2487,7 +2589,12 @@ function resolveMutationSelectors(doc: OrgTasksDocument, mutation: OrgTaskMutati
       resolved = mutation;
       break;
     case 'create':
-      resolved = { ...mutation, dependsOn: list(mutation.dependsOn) };
+      resolved = {
+        ...mutation,
+        dependsOn: list(mutation.dependsOn),
+        ...(mutation.before !== undefined ? { before: resolve(mutation.before) } : {}),
+        ...(mutation.after !== undefined ? { after: resolve(mutation.after) } : {}),
+      };
       break;
     case 'reorder':
       resolved = { ...mutation, taskIds: mutation.taskIds.map(resolve) };
@@ -2737,7 +2844,9 @@ function planOrgTaskMutationInternal(
     normalized.type === 'move' ||
     normalized.type === 'reorder' ||
     normalized.type === 'remove' ||
-    normalized.type === 'split'
+    normalized.type === 'split' ||
+    (normalized.type === 'create' &&
+      (normalized.before !== undefined || normalized.after !== undefined))
       ? nextDoc.tasks.flatMap(({ task }) => {
           const from = previousPositions.get(task.id);
           return from === task.position ? [] : [{ orgId: task.id, from: from ?? null, to: task.position }];
