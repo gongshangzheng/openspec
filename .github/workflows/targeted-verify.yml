@@ -1,0 +1,115 @@
+name: Targeted Verify
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Fixed verification target
+        required: true
+        type: choice
+        default: windows-graph
+        options:
+          - windows-graph
+      cache_mode:
+        description: Dependency cache mode for benchmark comparability
+        required: true
+        type: choice
+        default: warm
+        options:
+          - warm
+          - cold
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: targeted-verify-${{ inputs.target }}-${{ inputs.cache_mode }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  targeted_verify:
+    name: Targeted Verify (${{ inputs.target }}, ${{ inputs.cache_mode }})
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      VITEST_MAX_WORKERS: '2'
+      TARGETED_VERIFY_STATE: ${{ runner.temp }}/targeted-verify-${{ inputs.target }}-${{ inputs.cache_mode }}-${{ github.run_id }}-${{ github.run_attempt }}.json
+
+    steps:
+      - name: Record job start timestamp
+        run: '"JOB_STARTED_MS=$([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append'
+
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node.js (warm cache)
+        id: setup_node_warm
+        if: inputs.cache_mode == 'warm'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22.20.0'
+          cache: 'pnpm'
+
+      - name: Setup Node.js (cold cache)
+        id: setup_node_cold
+        if: inputs.cache_mode == 'cold'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22.20.0'
+          package-manager-cache: false
+
+      - name: Preflight target and record setup timing
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          $cacheHit = if ('${{ inputs.cache_mode }}' -eq 'cold') {
+            'disabled'
+          } elseif ('${{ steps.setup_node_warm.outputs.cache-hit }}' -eq 'true') {
+            'true'
+          } else {
+            'false'
+          }
+          $preflightArgs = @(
+            'scripts/targeted-verify.mjs', 'preflight',
+            '--target', '${{ inputs.target }}',
+            '--cache-mode', '${{ inputs.cache_mode }}',
+            '--cache-hit', $cacheHit,
+            '--state', $env:TARGETED_VERIFY_STATE,
+            '--job-name', 'Targeted Verify (${{ inputs.target }}, ${{ inputs.cache_mode }})',
+            '--github-api'
+          )
+          node @preflightArgs
+
+      - name: Install dependencies
+        run: node scripts/targeted-verify.mjs run-phase --phase install --state "$env:TARGETED_VERIFY_STATE"
+
+      - name: Build project
+        run: node scripts/targeted-verify.mjs run-phase --phase build --state "$env:TARGETED_VERIFY_STATE"
+
+      - name: Run targeted tests
+        run: node scripts/targeted-verify.mjs run-phase --phase test --state "$env:TARGETED_VERIFY_STATE"
+
+      - name: Finalize evidence and Step Summary
+        if: always()
+        run: |
+          if (Test-Path $env:TARGETED_VERIFY_STATE) {
+            node scripts/targeted-verify.mjs finalize --state "$env:TARGETED_VERIFY_STATE"
+          }
+
+      - name: Upload evidence artifact
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: targeted-verify-${{ inputs.target }}-${{ inputs.cache_mode }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.TARGETED_VERIFY_STATE }}
+          if-no-files-found: warn
+          retention-days: 14
