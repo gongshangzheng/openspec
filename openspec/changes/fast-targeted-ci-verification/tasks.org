@@ -36,7 +36,7 @@ Integrated commit 4bfb2be6a7f073f9e6ee799944d4e11458a1431d independently verifie
 :RECORDED_AT: 2026-12-06T05:20:26.726Z
 :END:
 Integrated commit 5fc4d91ccc669b2bdfa201c8b4321679503d6784 independently verified PASS by verifier-code (Swarm #43). Only .github/workflows/targeted-verify.yml added (.github/workflows/ci.yml untouched); git diff --check exit 0; yaml parse & contract check passed (11 steps, workflow_dispatch-only, contents:read + actions:read, choice inputs windows-graph & warm/cold, pinned Action SHAs matching ci.yml, mutually exclusive warm/cold setup-node, always() finalize + 14-day artifact upload).
-* TODO 新增定向验证工作流契约与跨平台真实进程测试
+* DOING 新增定向验证工作流契约与跨平台真实进程测试
 :PROPERTIES:
 :ID: 38216fb9-c3b5-4f76-884c-cebae0137ad9
 :DEPENDS_ON: 2363b00d-0d9b-493f-a68f-2cdc5483db0d
@@ -45,7 +45,7 @@ Integrated commit 5fc4d91ccc669b2bdfa201c8b4321679503d6784 independently verifie
 新增 ~test/ci-targeted-verify.test.ts~，使用 ~yaml~ 解析 ~.github/workflows/targeted-verify.yml~ 校验触发器、只读权限、受限枚举输入、Action SHA、Node 版本、冷/热缓存分支与 ~always()~ 证据上传契约，同时核验 ~.github/workflows/ci.yml~ 门禁保持完整；在临时目录中以真实 ~node scripts/targeted-verify.mjs~ 子进程测试未知目标拒绝、Windows 与 POSIX 路径缺失文件快速失败、失败阶段证据保留与 ~not_run~ 标记，以及 ~compare~ 实测加速比计算（不使用 ~vi.mock~，且不引入会误触发文档测试检查的 ~docs-lab~ / ~website/~ 字面量）。
 ** Acceptance Criteria
 执行 ~pnpm exec vitest run test/ci-targeted-verify.test.ts test/ci-docs-only.test.ts test/specs/org-emphasis.test.ts~ 与 ~pnpm lint~ 全部通过，真实进程测试覆盖未知目标、缺失文件、失败阶段保留证据及冷/热对比计算。
-* TODO 更新工作流使用文档与冷热缓存基准说明
+* DOING 更新工作流使用文档与冷热缓存基准说明
 :PROPERTIES:
 :ID: 17ba67fc-1bc9-4460-a394-d7f166bbd578
 :DEPENDS_ON: 2363b00d-0d9b-493f-a68f-2cdc5483db0d
