@@ -19,7 +19,7 @@
 :RECORDED_AT: 2026-12-06T05:16:24.720Z
 :END:
 Integrated commit 4bfb2be6a7f073f9e6ee799944d4e11458a1431d independently verified PASS by verifier-code (Swarm #36). node --check scripts/targeted-verify.mjs exit 0; git diff --check exit 0; 5-part real-process CLI smoke suite passed (unknown target rejection, missing-file preflight fast-fail + not_run preservation, cold/warm runs with 5 phase timings, build failure keeping test not_run, and compare --baseline-ms 850000 with 10-20x measurement_target).
-* DONE 新增独立手动定向验证工作流
+* TODO 新增独立手动定向验证工作流
 :PROPERTIES:
 :ID: 2363b00d-0d9b-493f-a68f-2cdc5483db0d
 :DEPENDS_ON: f38bf57b-6b12-4e47-9884-5c905f89bcbd
@@ -36,6 +36,13 @@ Integrated commit 4bfb2be6a7f073f9e6ee799944d4e11458a1431d independently verifie
 :RECORDED_AT: 2026-12-06T05:20:26.726Z
 :END:
 Integrated commit 5fc4d91ccc669b2bdfa201c8b4321679503d6784 independently verified PASS by verifier-code (Swarm #43). Only .github/workflows/targeted-verify.yml added (.github/workflows/ci.yml untouched); git diff --check exit 0; yaml parse & contract check passed (11 steps, workflow_dispatch-only, contents:read + actions:read, choice inputs windows-graph & warm/cold, pinned Action SHAs matching ci.yml, mutually exclusive warm/cold setup-node, always() finalize + 14-day artifact upload).
+*** [REOPENED] 2026-12-06T07:37:05.159Z GitHub Actions HTTP 422 rejected job-level env using runner.temp at line 40; ...
+:PROPERTIES:
+:RESULT: reopened
+:CRITERIA_SHA256: 307af11af396bb9f73b9a23102143276c2803c9cba6fd395354743f152189712
+:RECORDED_AT: 2026-12-06T07:37:05.159Z
+:END:
+GitHub Actions HTTP 422 rejected job-level env using runner.temp at line 40; move TARGETED_VERIFY_STATE to step GITHUB_ENV
 * DONE 新增定向验证工作流契约与跨平台真实进程测试
 :PROPERTIES:
 :ID: 38216fb9-c3b5-4f76-884c-cebae0137ad9
