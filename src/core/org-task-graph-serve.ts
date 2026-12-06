@@ -18,11 +18,19 @@ import { resolveSchemaForChange } from '../utils/change-metadata.js';
 const IDENTITY = { product: 'OpenSpec', service: 'task-graph', protocol: 1 } as const;
 const WATCH_DEBOUNCE_MS = 75;
 
+function assertNodeLimit(actual: number, maximum?: number): void {
+  if (maximum !== undefined && actual > maximum) {
+    throw new Error(`Cannot serve ${actual} visible nodes; the limit is ${maximum}. Use --depth to collapse descendants or raise --max-nodes.`);
+  }
+}
+
 export interface StartOrgTaskGraphServerOptions {
   planningRoot: string;
   changeNames: readonly string[];
   port?: number;
   initialChange?: string;
+  depth?: number;
+  maxNodes?: number;
 }
 
 export interface OrgTaskGraphServer {
@@ -95,9 +103,11 @@ function pageHtml(
   change: string,
   names: readonly string[],
   changes: OrgTaskGraphChangeRecord[],
-  snapshot: Exclude<Awaited<ReturnType<typeof loadProjectedOrgTaskGraph>>, { missing: true }>
+  snapshot: Exclude<Awaited<ReturnType<typeof loadProjectedOrgTaskGraph>>, { missing: true }>,
+  limits: { depth?: number; maxNodes?: number }
 ): string {
-  const layout = computeOrgTaskGraphLayout(snapshot.graph);
+  const layout = computeOrgTaskGraphLayout(snapshot.graph, limits);
+  assertNodeLimit(layout.nodes.length, limits.maxNodes);
   const timeline = buildOrgTaskGraphTimeline({
     nodes: layout.nodes.map((item) => {
       const node = snapshot.graph.nodes.find((candidate) => candidate.id === item.id)!;
@@ -149,7 +159,8 @@ async function loadSnapshot(
   change: string,
   names: readonly string[],
   changes: OrgTaskGraphChangeRecord[],
-  revision: number
+  revision: number,
+  limits: { depth?: number; maxNodes?: number }
 ): Promise<LoadedSnapshot> {
   const changeDir = path.join(planningRoot, 'openspec', 'changes', change);
   const schemaName = resolveSchemaForChange(changeDir, undefined, planningRoot);
@@ -166,7 +177,7 @@ async function loadSnapshot(
     change,
     revision,
     graph: loaded.graph,
-    html: pageHtml(planningRoot, change, names, changes, loaded),
+    html: pageHtml(planningRoot, change, names, changes, loaded, limits),
     changes,
   };
 }
@@ -187,19 +198,17 @@ export async function startOrgTaskGraphServer(
   const watchers = new Map<string, fs.FSWatcher>();
   const timers = new Map<string, NodeJS.Timeout>();
   let changes = await getOrgTaskGraphChanges(root, names);
+  const limits = { ...(options.depth !== undefined ? { depth: options.depth } : {}), ...(options.maxNodes !== undefined ? { maxNodes: options.maxNodes } : {}) };
   let closed = false;
 
   const ensureSnapshot = async (name: string): Promise<LoadedSnapshot | undefined> => {
     if (!names.includes(name)) return undefined;
     const existing = snapshots.get(name);
     if (existing) return existing;
-    try {
-      const snapshot = await loadSnapshot(root, name, names, changes, 1);
-      snapshots.set(name, snapshot);
-      return snapshot;
-    } catch {
-      return undefined;
-    }
+    const snapshot = await loadSnapshot(root, name, names, changes, 1, limits);
+    snapshots.set(name, snapshot);
+    addWatcher(path.join(changesDir, name), name);
+    return snapshot;
   };
 
   const send = (client: http.ServerResponse, event: string, data: unknown, id?: number): void => {
@@ -232,7 +241,7 @@ export async function startOrgTaskGraphServer(
           const old = snapshots.get(target);
           if (!old) continue;
           try {
-            const next = await loadSnapshot(root, target, names, changes, old.revision + 1);
+            const next = await loadSnapshot(root, target, names, changes, old.revision + 1, limits);
             const before = pagePayload(old.html);
             const after = pagePayload(next.html);
             const delta = createGraphDelta(target, next.revision, before, after);
@@ -328,7 +337,7 @@ export async function startOrgTaskGraphServer(
               changeDir: path.join(changesDir, selected),
               sourcePath: snapshot.graph.sourcePath,
               mode: 'readonly',
-            }) as Exclude<Awaited<ReturnType<typeof loadProjectedOrgTaskGraph>>, { missing: true }>);
+            }) as Exclude<Awaited<ReturnType<typeof loadProjectedOrgTaskGraph>>, { missing: true }>, limits);
           }
           response.writeHead(200, {
             'content-type': 'text/html; charset=utf-8',
@@ -388,7 +397,7 @@ export async function startOrgTaskGraphServer(
       }
       notFound(response);
     })().catch((error: unknown) => {
-      if (!response.headersSent) json(response, 500, { error: error instanceof Error ? error.message : String(error) });
+      if (!response.headersSent) json(response, error instanceof Error && error.message.startsWith('Cannot serve ') ? 413 : 500, { error: error instanceof Error ? error.message : String(error) });
       else response.destroy(error instanceof Error ? error : undefined);
     });
   });

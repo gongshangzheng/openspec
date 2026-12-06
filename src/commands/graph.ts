@@ -15,9 +15,23 @@ export const DEFAULT_GRAPH_PORT = 4317;
 export interface GraphCommandOptions {
   change?: string;
   port?: string;
+  depth?: string;
+  maxNodes?: string;
   noOpen?: boolean;
   store?: string;
   storePath?: string;
+}
+
+export function parseGraphDepth(value: string): number {
+  const depth = Number(value);
+  if (!Number.isInteger(depth) || depth < 1) throw new Error(`Invalid --depth '${value}': expected a positive integer.`);
+  return depth;
+}
+
+export function parseGraphMaxNodes(value?: string): number {
+  const maximum = value === undefined ? 400 : Number(value);
+  if (!Number.isInteger(maximum) || maximum < 1 || maximum > 5000) throw new Error(`Invalid --max-nodes '${value}': expected an integer from 1 to 5000.`);
+  return maximum;
 }
 
 export function parseGraphPort(value?: string): number {
@@ -68,12 +82,32 @@ export async function graphCommand(options: GraphCommandOptions = {}): Promise<v
   if (initialChange && !changes.includes(initialChange)) {
     throw new Error(`Change '${initialChange}' not found in ${root.changesDir}.`);
   }
+  const selectedName = initialChange;
+  if (selectedName) {
+    const changeDir = path.join(root.changesDir, selectedName);
+    const schemaName = resolveSchemaForChange(changeDir, undefined, root.path);
+    const schema = resolveSchema(schemaName, root.path);
+    const taskArtifact = schema.artifacts.find((artifact) => artifact.id === 'tasks');
+    if (!taskArtifact) throw new Error(`Change '${selectedName}' has no task manifest artifact.`);
+    const sourcePath = resolveArtifactOutputPath(changeDir, taskArtifact.generates);
+    const loaded = await loadProjectedOrgTaskGraph({ changeDir, sourcePath, mode: 'readonly' });
+    if (loaded.missing) throw new Error(`Missing Org tasks file: ${sourcePath}`);
+    const layout = computeOrgTaskGraphLayout(loaded.graph, {
+      ...(options.depth !== undefined ? { depth: parseGraphDepth(options.depth) } : {}),
+    });
+    const maxNodes = parseGraphMaxNodes(options.maxNodes);
+    if (layout.nodes.length > maxNodes) {
+      throw new Error(`Cannot serve ${layout.nodes.length} visible nodes; the limit is ${maxNodes}. Use --depth to collapse descendants or raise --max-nodes.`);
+    }
+  }
   let server;
   try {
     server = await startOrgTaskGraphServer({
       planningRoot: root.path,
       changeNames: changes,
       port,
+      ...(options.depth !== undefined ? { depth: parseGraphDepth(options.depth) } : {}),
+      maxNodes: parseGraphMaxNodes(options.maxNodes),
       ...(initialChange !== undefined ? { initialChange } : {}),
     });
   } catch (error) {
@@ -87,7 +121,6 @@ export async function graphCommand(options: GraphCommandOptions = {}): Promise<v
   const url = initialChange ? `${baseUrl}?change=${encodeURIComponent(initialChange)}` : baseUrl;
   const changeLabel = initialChange ?? 'change selector';
   console.error(`serving ${url} · ${changeLabel} · read-only · Ctrl+C to stop`);
-  const selectedName = initialChange ?? changes[0];
   let summary: string;
   if (selectedName) {
     const changeDir = path.join(root.changesDir, selectedName);
@@ -98,7 +131,13 @@ export async function graphCommand(options: GraphCommandOptions = {}): Promise<v
     const sourcePath = resolveArtifactOutputPath(changeDir, taskArtifact.generates);
     const loaded = await loadProjectedOrgTaskGraph({ changeDir, sourcePath, mode: 'readonly' });
     if (loaded.missing) throw new Error(`Missing Org tasks file: ${sourcePath}`);
-    const layout = computeOrgTaskGraphLayout(loaded.graph);
+    const layout = computeOrgTaskGraphLayout(loaded.graph, {
+      ...(options.depth !== undefined ? { depth: parseGraphDepth(options.depth) } : {}),
+    });
+    const maxNodes = parseGraphMaxNodes(options.maxNodes);
+    if (layout.nodes.length > maxNodes) {
+      throw new Error(`Cannot serve ${layout.nodes.length} visible nodes; the limit is ${maxNodes}. Use --depth to collapse descendants or raise --max-nodes.`);
+    }
     const timeline = buildOrgTaskGraphTimeline({
       nodes: layout.nodes.map((item) => {
         const node = loaded.graph.nodes.find((candidate) => candidate.id === item.id)!;

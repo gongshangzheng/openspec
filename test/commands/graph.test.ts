@@ -17,6 +17,8 @@ describe('graph serve CLI', () => {
     await fs.writeFile(path.join(changeDir, 'tasks.org'), [
       '#+OPENSPEC_TASK_MODEL: leaf-v1', '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Example', ':PROPERTIES:', ':ID: example', ':END:', '',
+      '** TODO Child', ':PROPERTIES:', ':ID: child', ':END:', '',
+      '*** TODO Grandchild', ':PROPERTIES:', ':ID: grandchild', ':END:', '',
     ].join('\n'));
   });
   afterEach(async () => fs.rm(cwd, { recursive: true, force: true }));
@@ -51,8 +53,19 @@ describe('graph serve CLI', () => {
     while (!predicate()) {
       if (Date.now() > deadline) throw new Error('Timed out waiting for graph CLI output.');
       await new Promise<void>((resolve, reject) => {
-        const timeout = setTimeout(resolve, 20);
-        child.once('exit', () => { clearTimeout(timeout); reject(new Error('graph CLI exited before startup')); });
+        const cleanup = (): void => {
+          clearTimeout(timeout);
+          child.off('exit', onExit);
+        };
+        const onExit = (): void => {
+          cleanup();
+          reject(new Error('graph CLI exited before startup'));
+        };
+        const timeout = setTimeout(() => {
+          cleanup();
+          resolve();
+        }, 20);
+        child.once('exit', onExit);
       });
     }
   }
@@ -115,7 +128,7 @@ describe('graph serve CLI', () => {
       await waitFor(child, () => output.stderr.includes('mode: wave-demo'));
       expect(output.stdout).toBe('');
       expect(output.stderr).toContain(`http://127.0.0.1:${port}/?change=graph-demo`);
-      expect(output.stderr).toMatch(/mode: wave-demo · leaves: 1 · timestamps: 0 parsed, 0 unparsed · waves: \d+ · nodes: 1 · watching/u);
+      expect(output.stderr).toMatch(/mode: wave-demo · leaves: 1 · timestamps: 0 parsed, 0 unparsed · waves: \d+ · nodes: 3 · watching/u);
       child.kill('SIGINT');
       await new Promise<void>((resolve, reject) => {
         const timeout = setTimeout(() => reject(new Error('graph CLI did not stop after SIGINT')), 10_000);
@@ -159,6 +172,67 @@ describe('graph serve CLI', () => {
     expect(page).toContain('"active":false');
     unselected.kill('SIGINT');
     await new Promise<void>((resolve) => unselected.once('exit', () => resolve()));
+  }, 30_000);
+
+  it('applies depth and node limits to initial, switched, and refreshed live snapshots through both entry points', async () => {
+    const second = path.join(cwd, 'openspec', 'changes', 'other');
+    await fs.mkdir(second, { recursive: true });
+    await fs.writeFile(path.join(second, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    await fs.writeFile(path.join(second, 'tasks.org'), [
+      '#+OPENSPEC_TASK_MODEL: leaf-v1', '#+TODO: TODO DOING | DONE CANCELLED',
+      '* TODO Other', ':PROPERTIES:', ':ID: other', ':END:', '',
+      '** TODO Child', ':PROPERTIES:', ':ID: other-child', ':END:', '',
+    ].join('\n'));
+
+    for (const args of [
+      ['graph', 'graph-demo'],
+      ['task', 'graph', '--change', 'graph-demo', '--serve'],
+    ]) {
+      const port = await freePort();
+      const child = startGraph([...args, '--port', String(port), '--no-open', '--depth', '1', '--max-nodes', '1']);
+      const output = collect(child);
+      try {
+        await waitFor(child, () => output.stderr.includes('mode: wave-demo'));
+        const page = await (await fetch(`http://127.0.0.1:${port}/?change=graph-demo`)).text();
+        const embedded = JSON.parse(page.split('id="task-graph-data">')[1].split('</script>')[0]);
+        expect(embedded.nodes).toHaveLength(1);
+        const first = await (await fetch(`http://127.0.0.1:${port}/api/graph?change=graph-demo`)).json() as { graph: { nodes: unknown[] } };
+        expect(first.graph.nodes).toHaveLength(1);
+
+        await (await fetch(`http://127.0.0.1:${port}/api/graph?change=other`)).json();
+        const selectedBefore = await (await fetch(`http://127.0.0.1:${port}/api/graph?change=graph-demo`)).json() as { revision: number; graph: { nodes: Array<{ title: string }> } };
+        await fs.writeFile(path.join(cwd, 'openspec', 'changes', 'graph-demo', 'tasks.org'), [
+          '#+OPENSPEC_TASK_MODEL: leaf-v1', '#+TODO: TODO DOING | DONE CANCELLED',
+          '* TODO Updated Example', ':PROPERTIES:', ':ID: example', ':END:', '',
+          '** TODO Child', ':PROPERTIES:', ':ID: child', ':END:', '',
+          '*** TODO Grandchild', ':PROPERTIES:', ':ID: grandchild', ':END:', '',
+        ].join('\n'));
+        const deadline = Date.now() + 5_000;
+        let refreshed = selectedBefore;
+        while (refreshed.graph.nodes[0]?.title !== 'Updated Example' && Date.now() < deadline) {
+          await new Promise<void>((resolve) => setTimeout(resolve, 25));
+          refreshed = await (await fetch(`http://127.0.0.1:${port}/api/graph?change=graph-demo`)).json() as typeof refreshed;
+        }
+        expect(refreshed.graph.nodes).toHaveLength(1);
+        expect(refreshed.graph.nodes[0].title).toBe('Updated Example');
+        expect(output.stderr).not.toContain('exceeds');
+      } finally {
+        child.kill('SIGINT');
+        await new Promise<void>((resolve) => child.once('exit', () => resolve()));
+      }
+    }
+  }, 30_000);
+
+  it('reports live node limit overflow rather than starting with a truncated graph', async () => {
+    const port = await freePort();
+    const result = await runCLI(['graph', 'graph-demo', '--port', String(port), '--no-open', '--max-nodes', '2'], { cwd });
+    expect(result.exitCode).not.toBe(0);
+    expect(result.stderr).toContain('3 visible nodes');
+    expect(result.stderr).toContain('limit is 2');
+    expect(result.stderr).toContain('--depth');
+    expect(result.stderr).toContain('--max-nodes');
+    expect(result.stdout).toBe('');
+    await bindAgain(port);
   }, 30_000);
 
   it('exposes the live command through both entry points with shared options and store wording', async () => {

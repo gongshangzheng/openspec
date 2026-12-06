@@ -1011,6 +1011,8 @@ export async function taskCommand(
     await graphCommand({
       change: options.change,
       port: options.port,
+      depth: options.depth,
+      maxNodes: options.maxNodes,
       noOpen: options.noOpen,
       store: options.store,
       storePath: options.storePath,
