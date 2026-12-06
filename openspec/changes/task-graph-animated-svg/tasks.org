@@ -1,0 +1,455 @@
+#+TITLE: Tasks
+#+STARTUP: num
+#+OPENSPEC_TASK_MODEL: leaf-v1
+#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED
+
+* DONE Wave 1：渲染底座
+:PROPERTIES:
+:ID: 587bbf81-b3d1-4d69-92e8-97b4a6a3c8c7
+:END:
+先落地四个互不依赖的共享件：布局语义层、回放时间轴、HTML 固定模板、Org 子集结构化渲染器。前提：本变更排在 adapt-orch-waves-and-prune-workset 合并之后落地；那个分支改的是 src/commands/task.ts 的 next/batch/validate 分支，本变更只在同一文件的 graph 分支上做增量编辑。
+** DONE 抽出共享布局层并保持 Mermaid 输出不变
+:PROPERTIES:
+:ID: 80b0efb4-0109-47ec-9153-d214ae6e1cc6
+:FILES: src/core/org-task-graph-layout.ts,src/core/org-task-graph-mermaid.ts,test/core/org-task-graph-layout.test.ts
+:END:
+把 ~src/core/org-task-graph-mermaid.ts~ 中决定可见性、父子嵌套、同层文档顺序、深度收起摘要与边省略计数的逻辑抽到新文件 ~src/core/org-task-graph-layout.ts~ ，只导出纯数据：可见节点、层级与同层序号、父框范围、隐藏数量、边与省略和未解析计数。Mermaid 渲染器改为消费它，输出字节保持不变；后续 SVG 与 HTML 两个渲染器复用同一份结果，不再各写一套可见性规则。
+*** Acceptance Criteria
+- ~pnpm exec vitest run test/core/org-task-graph.test.ts~ 不改一行断言即通过，证明 Mermaid 输出逐字节不变。
+- 新增 ~test/core/org-task-graph-layout.test.ts~ 覆盖：全展开与 ~--depth~ 收起、深度边界的隐藏计数、指向隐藏后代的边被省略并计数、父任务依赖连到父框、同层按文档顺序。
+- 布局模块是纯函数加纯数据：不拼字符串、不读文件、不读时钟、不含坐标。
+- ~pnpm exec tsc --noEmit~ 通过，且 ~git diff --stat~ 不包含 ~test/core/org-task-graph.test.ts~ 。
+*** Evidence
+**** [PASS] 2026-12-05T10:02:06.266Z Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, an...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 0ea902bc5c772d95ab731e4538b3c9e3b830ad860c320dcb9f01dced9c2bab3b
+:RECORDED_AT: 2026-12-05T10:02:06.266Z
+:END:
+Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and ./node_modules/.bin/vitest run test/core/org-task-graph-layout.test.ts test/core/org-task-graph.test.ts --maxWorkers=2 --reporter=dot: all exit 0, 30 tests passed; staged diff check passed. Integrated only owned source/test files; worker-local planning status excluded.
+** DONE 回放与波次演示的共享时间轴
+:PROPERTIES:
+:ID: a2e7f80c-8986-48a7-9c80-f52003a0707b
+:FILES: src/core/org-task-graph-svg-timeline.ts,test/core/org-task-graph-svg-timeline.test.ts
+:END:
+新增 ~src/core/org-task-graph-svg-timeline.ts~ ：对每个可见叶任务取节点上的证据文本，用已导出的 ~parseOrgTaskEvidenceRecords~ 解析 ~RECORDED_AT~ ，只有能按 ISO-8601 解析的值参与排序，其余计入不可解析条数。至少一个可用时间戳时输出 replay 步骤（同值按文档顺序，缺时间戳的叶任务取其前驱事件的最晚时间就位），否则按布局层级输出 wave-demo 步骤，每波 600 毫秒。总时长压到不超过 9 秒（相邻事件最小间隔 350 毫秒），末尾停 1.6 秒，输出纯数据：步骤、模式、波次数、时间戳计数、总时长与循环周期。
+*** Acceptance Criteria
+- ~pnpm exec vitest run test/core/org-task-graph-svg-timeline.test.ts~ 通过。
+- 覆盖：部分时间戳时为 replay 且后继不早于前驱；全部无时间戳时为 wave-demo 且每波等长；自由文本时间戳计入不可解析且不参与排序；同一输入两次调用得到相同步骤。
+- 输出不含时钟、随机数与绝对路径；~pnpm exec tsc --noEmit~ 通过。
+*** Evidence
+**** [PASS] 2026-12-05T09:58:12.671Z Planner independently built with node build.js and ran ./node_modules/.bin/vi...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 4d82a4012248977cf546b073f5a27ffdf47980441d09ca373e164a96d9259a06
+:RECORDED_AT: 2026-12-05T09:58:12.671Z
+:END:
+Planner independently built with node build.js and ran ./node_modules/.bin/vitest run test/core/org-task-graph-svg-timeline.test.ts --maxWorkers=2 --reporter=dot (14/14 passed), then ./node_modules/.bin/tsc --noEmit and git diff --cached --check (pass). Cases exercise replay/predecessors, no-timestamp waves, invalid timestamp count and deterministic output. Only scoped implementation and tests included.
+** DONE 固定 HTML 模板模块
+:PROPERTIES:
+:ID: 2e403177-52ee-497a-8815-79edf17acf1d
+:FILES: src/core/templates/task-graph-html.ts,test/core/templates/task-graph-html-template.test.ts
+:END:
+新增 ~src/core/templates/task-graph-html.ts~ ，导出 ~TASK_GRAPH_HTML_TEMPLATE~ 常量与两个占位符常量（标题与数据）。模板里放全部内联 CSS 与内联 JavaScript：深浅主题变量、工具栏、画布、详情面板、时间轴四个区块；交互（点击与键盘详情、父任务折叠、播放暂停拖动倍速、状态筛选、编号与标题搜索、上下游依赖链高亮、缩放平移、波次视图、主题切换）全部在模板里实现。模板不含任何任务文本，不出现模板字符串插值标记，并带 ~Content-Security-Policy~ meta 禁止一切外部加载。
+*** Acceptance Criteria
+- ~pnpm exec vitest run test/core/templates/task-graph-html-template.test.ts~ 通过，含模板文本快照。
+- 断言：两个占位符各恰好出现一次；模板里不出现模板字符串插值标记；含 default-src 为 none 的 CSP meta；不含外部 URL、外部字体与第三方库引用。
+- 模板是纯常量，导入时不读文件、不读时钟；~pnpm exec tsc --noEmit~ 通过。
+*** Evidence
+**** [PASS] 2026-12-05T10:02:07.748Z Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, an...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 542f96e7cd9bb0cd0d3bab50436e8beeeadfca563fcd4df9e26585af8a9d6336
+:RECORDED_AT: 2026-12-05T10:02:07.748Z
+:END:
+Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and ./node_modules/.bin/vitest run test/core/templates/task-graph-html-template.test.ts --maxWorkers=2 --reporter=dot: all exit 0, 10 tests passed; staged diff check passed. Integrated only owned source/test files; worker-local planning status excluded.
+** DONE 服务端 Org 子集结构化渲染器
+:PROPERTIES:
+:ID: e2b9c893-a6ba-4dcc-a386-a5b5a4593dc1
+:FILES: src/core/org-task-text-render.ts,test/core/org-task-text-render.test.ts
+:END:
+新增 ~src/core/org-task-text-render.ts~：把任务描述、验收标准与证据文本渲染成结构化的块与行内节点，而不是 HTML 字符串。覆盖清单里真实用到的子集：标题与嵌套子标题、有序与无序列表及其缩进嵌套、行内代码与等宽标记、粗体与斜体、源码块、链接与属性抽屉；表格、脚注、宏与其它块整体作为纯文本段落保留。链接只保留显示文字与通过白名单的地址，未放行协议退化为纯文本。模块只给图页面与证据端点使用，不从 ~src/core/index.ts~ 导出。
+*** Acceptance Criteria
+- ~pnpm exec vitest run test/core/org-task-text-render.test.ts~ 通过。
+- 覆盖：标题与嵌套、列表嵌套、行内代码与强调、源码块、~http~ 与 ~https~ 与相对路径链接、脚本协议退化为文字、属性抽屉、表格与脚注原样保留。
+- 输出是结构化块与行内节点，断言结果里不出现 HTML 字符串、不出现未转义标签。
+- 同一输入两次调用得到相同结构；不含时钟、随机数与绝对路径。
+- ~pnpm exec tsc --noEmit~ 通过，且 ~src/core/index.ts~ 不导出该模块。
+*** Evidence
+**** [PASS] 2026-12-05T10:02:08.960Z Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, an...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: c18ffb7011d74ab426fefb66625a69fc3c4a2614b555172bb64468415efc890f
+:RECORDED_AT: 2026-12-05T10:02:08.960Z
+:END:
+Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and ./node_modules/.bin/vitest run test/core/org-task-text-render.test.ts --maxWorkers=2 --reporter=dot: all exit 0, 7 tests passed; staged diff check passed. Integrated only owned source/test files; worker-local planning status excluded.
+* DONE Wave 2：两个渲染器
+:PROPERTIES:
+:ID: 8cd5dbaf-b907-41a1-90d4-a06cd48e1cc7
+:END:
+在共享布局与时间轴之上并行落地 SVG 与 HTML 两个渲染器，文件互不重叠。
+** DONE 动画 SVG 渲染
+:PROPERTIES:
+:ID: 663cd716-7dfe-4c8e-a2bf-875d84051ad7
+:DEPENDS_ON: 80b0efb4-0109-47ec-9153-d214ae6e1cc6, a2e7f80c-8986-48a7-9c80-f52003a0707b
+:FILES: src/core/org-task-graph-svg.ts,test/core/org-task-graph-svg.test.ts
+:END:
+新增 ~src/core/org-task-graph-svg.ts~ ：消费布局与时间轴，算整数坐标，每个任务画成圆角矩形，节点内只写位置编号，父任务画成覆盖子节点的边框，显式依赖画成直角折线箭头；图内嵌状态图例（仅状态色与编号含义）、变更名与已交付叶任务计数；动画全部用 CSS（点亮、DOING 呼吸、边上光点流动、波次扫光、循环与末尾停留），查看环境声明减少动态效果时输出终帧静止画面；光晕用径向渐变不用滤镜；元数据写模板版本常量、模式、深度与计数；可见节点数超过上限时抛错。
+*** Acceptance Criteria
+- ~pnpm exec vitest run test/core/org-task-graph-svg.test.ts~ 通过，含动画与减少动态效果两段快照。
+- 断言：节点文字只有位置编号，不出现标题与正文；图例只含状态色与编号含义；同一输入两次渲染逐字节相同；输出含减少动态效果的媒体查询段，且不出现 SMIL 动画标签与滤镜标签。
+- 超过默认上限 400 个可见节点时抛出的错误同时含实际数量与上限；指定 ~--depth~ 后摘要框显示隐藏数量。
+*** Evidence
+**** [PASS] 2026-12-05T10:17:43.726Z Planner independently built with node build.js before the fixture-only revisi...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 54bd250e49028f9cb3052cc89d2de6230a99671c32c1def1bebc0adb6aad3b2a
+:RECORDED_AT: 2026-12-05T10:17:43.726Z
+:END:
+Planner independently built with node build.js before the fixture-only revision; re-ran ./node_modules/.bin/tsc --noEmit and ./node_modules/.bin/vitest run test/core/org-task-graph-svg.test.ts test/core/org-task-graph-layout.test.ts test/core/org-task-graph-svg-timeline.test.ts --maxWorkers=2 --reporter=dot after inline snapshot conversion: 22/22 passed, exit 0. Verified two owned files only and no external snapshot; covers deterministic and reduced motion, position-only labels, node limits, summaries, no SMIL/filter.
+** DONE HTML 填充、转义与隐私裁剪
+:PROPERTIES:
+:ID: a1474af0-382b-4b4f-b90c-0f49c6a479f1
+:DEPENDS_ON: 80b0efb4-0109-47ec-9153-d214ae6e1cc6, a2e7f80c-8986-48a7-9c80-f52003a0707b, 2e403177-52ee-497a-8815-79edf17acf1d, e2b9c893-a6ba-4dcc-a386-a5b5a4593dc1
+:FILES: src/core/org-task-graph-html.ts,test/core/org-task-graph-html.test.ts
+:END:
+新增 ~src/core/org-task-graph-html.ts~：把布局、时间轴与图数据序列化成数据契约（变更名、模式、波次、循环周期、统计、节点、边、步骤；节点含标题、描述块、验收标准块、位置、状态、深度、父子、依赖与被依赖、写入范围、独占资源与证据摘要；顶层含空的变更列表与 ~serve~ 为 null）。先校验模板里两个占位符各恰好出现一次，再做字面替换；JSON 在 ~JSON.stringify~ 之后转义尖括号、与号以及 U+2028 与 U+2029，标题占位符走 HTML 实体转义；默认不含证据正文，只有显式请求才追加结构化证据块；替换后自检结果里不再含占位符。
+*** Acceptance Criteria
+- ~pnpm exec vitest run test/core/org-task-graph-html.test.ts~ 通过。
+- 断言：嵌入数据可被 JSON 解析；标题里含脚本结束标签时输出中不出现可闭合脚本块的原文；默认输出不含证据正文，显式请求后才含；占位符全部消失；节点与边数量与图数据一致。
+- 断言：节点含标题与描述、验收标准的结构化块；顶层 ~changes~ 为空数组、~serve~ 为 null，文件模式不连服务。
+- 同一输入两次渲染逐字节相同；不含时钟、随机数与绝对路径。
+*** Evidence
+**** [PASS] 2026-12-05T10:11:20.751Z Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, an...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: af79365aa3fc1db9b76b8c15b2b4a973abb0ff76b307fdc03df1a5e4aed63542
+:RECORDED_AT: 2026-12-05T10:11:20.751Z
+:END:
+Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and ./node_modules/.bin/vitest run test/core/org-task-graph-html.test.ts test/core/templates/task-graph-html-template.test.ts --maxWorkers=2 --reporter=dot: all passed, 13/13 tests. Checked deterministic serialization, structured results, placeholders, safe literal rendering and evidence omitted unless explicitly requested. Staged diff check passed; only owned code and tests integrated.
+* DONE Wave 3：命令接线
+:PROPERTIES:
+:ID: c41dde6b-a550-4939-b47d-6a44b9023437
+:END:
+把两个渲染器接到 task graph 上，并对 src/commands/task.ts 做增量编辑。该文件同时被 adapt-orch-waves-and-prune-workset 修改，必须在它合并后 rebase 再做。
+** DONE 命令接线：svg 与 html 格式、--output、上限与摘要
+:PROPERTIES:
+:ID: d04013a3-b68e-4cbc-af5c-b500e7d5df4c
+:DEPENDS_ON: 663cd716-7dfe-4c8e-a2bf-875d84051ad7, a1474af0-382b-4b4f-b90c-0f49c6a479f1
+:FILES: src/commands/task.ts,src/cli/commands/task.ts,test/commands/task-graph-svg.test.ts,test/commands/task-graph-html.test.ts,test/commands/org-task-graph.test.ts
+:END:
+在 ~src/commands/task.ts~ 的 graph 分支做增量编辑：格式 choices 增 ~svg~ 与 ~html~ ；~--output~ 只与两者组合有效并用 ~writeFileAtomically~ 写入、相对路径按 ~path.resolve~ 解析；~--depth~ 允许 mermaid、svg 与 html；~--json~ 与 svg 和 html 互斥；新增 ~--max-nodes~ （默认 400，允许 1 到 5000）与 ~--include-evidence-body~ （仅 html）；模式与计数摘要写标准错误，标准输出只承载本体。~src/cli/commands/task.ts~ 增补对应选项声明，不新增任何模式开关。
+*** Acceptance Criteria
+- ~pnpm exec vitest run test/commands/task-graph-svg.test.ts test/commands/task-graph-html.test.ts test/commands/org-task-graph.test.ts~ 通过。
+- 覆盖：~--output~ 配 text 或 mermaid 报错且不写文件；~--json~ 配 svg 或 html 报错；~--depth~ 配 text 仍报错、配 svg 与 html 可用；~--max-nodes~ 越界与超限报错；~--include-evidence-body~ 配非 html 格式报错；标准输出不含摘要。
+- 标准错误摘要含模式、叶数、时间戳计数、波次、节点数与循环周期；带 ~--output~ 时补路径与字节数。
+- ~pnpm exec tsc --noEmit~ 与 ~pnpm lint~ 通过。
+*** Evidence
+**** [PASS] 2026-12-05T10:25:15.984Z Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, an...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 3929ddf5d9f600495d6583f5a71a54fb5fa542dc73fab3e5943331ed8c12a423
+:RECORDED_AT: 2026-12-05T10:25:15.984Z
+:END:
+Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and ./node_modules/.bin/vitest run test/commands/task-graph-svg.test.ts test/commands/task-graph-html.test.ts test/commands/org-task-graph.test.ts --maxWorkers=2 --reporter=dot, all exit 0, 19/19. Temporary roots and built CLI cover format, file output, summaries, limits, depth, JSON option conflicts and evidence privacy. Staged diff check passed. No service registration or browser QA in this leaf.
+* DONE Wave 4：示例与文档
+:PROPERTIES:
+:ID: 38d77561-aaf6-43a1-8c3a-bcab4e964b38
+:END:
+并行补示例资产与命令文档，文件互不重叠。
+** DONE 示例清单、示例 SVG 与一致性守卫
+:PROPERTIES:
+:ID: 7f5aee9a-c79e-43b0-9d40-4d0924181517
+:DEPENDS_ON: d04013a3-b68e-4cbc-af5c-b500e7d5df4c
+:FILES: docs/assets/task-graph-demo/tasks.org,docs/assets/task-graph-demo/task-graph-demo.svg,test/core/org-task-graph-svg-sample.test.ts
+:END:
+新增 ~docs/assets/task-graph-demo/tasks.org~ （含父子层级、四条显式依赖、TODO 与 DOING 与 DONE 与 CANCELLED 混合状态，以及三条带 ~RECORDED_AT~ 的 DONE 叶）与由它渲染出的 ~docs/assets/task-graph-demo/task-graph-demo.svg~ ；新增 ~test/core/org-task-graph-svg-sample.test.ts~ ，用 ~buildOrgTaskGraphFromContent~ 重新渲染并与提交文件逐字节比较，失败消息给出重生成命令，环境变量打开更新开关时改写文件。三个路径以常量记在测试文件顶部。
+*** Acceptance Criteria
+- ~pnpm exec vitest run test/core/org-task-graph-svg-sample.test.ts~ 通过。
+- 带更新开关重跑后文件内容不变，即重生成是幂等的。
+- 示例 SVG 小于 64 KB，含模式元数据、图例与位置编号。
+- 期望路径用 ~path.join~ 构造，Windows 与 macOS 下用例通过。
+*** Evidence
+**** [PARTIAL] 2026-12-05T10:34:55.767Z macOS 示例通过；Windows 验收未完成
+:PROPERTIES:
+:RESULT: partial
+:CRITERIA_SHA256: 10744acfbe09aa4ce0f93a4561e85a5fecb1b7c762548461fe799d580f8729dd
+:RECORDED_AT: 2026-12-05T10:34:55.767Z
+:END:
+Planner independently ran ./node_modules/.bin/vitest run test/core/org-task-graph-svg-sample.test.ts --maxWorkers=2 --reporter=dot on macOS: 3/3 passed. wc -c reports 7702 bytes. Executor reported repeat regeneration unchanged and CLI reproduction. Windows runtime evidence remains missing; not accepted and not integrated.
+**** [PASS] 2026-12-06T02:09:03.474Z Windows: GitHub Actions run 47595368858, job 145911020120, exact commit 28a1c...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 10744acfbe09aa4ce0f93a4561e85a5fecb1b7c762548461fe799d580f8729dd
+:RECORDED_AT: 2026-12-06T02:09:03.474Z
+:END:
+Windows: GitHub Actions run 47595368858, job 145911020120, exact commit 28a1ce86, logs report test/core/org-task-graph-svg-sample.test.ts 3/3 passed. Full Windows job failed separately in graph CLI cwd-preselection; not a full-suite pass. macOS: Planner ran node build.js and Vitest sample test normal and UPDATE_TASK_GRAPH_SAMPLE=1, 3/3 both; git diff --exit-code on generated SVG passed; 7702 bytes. The sample fixture CLI test does not cover preselection.
+** DONE 命令文档
+:PROPERTIES:
+:ID: 18a1e1f4-eabd-496d-af9b-ab1cf3f320a1
+:DEPENDS_ON: d04013a3-b68e-4cbc-af5c-b500e7d5df4c
+:FILES: docs/cli.md,docs/commands.md
+:END:
+在 ~docs/cli.md~ 与 ~docs/commands.md~ 的 task graph 段落补 ~--format svg~ 与 ~--format html~ 的行为：默认带动画、减少动态效果时的静止帧、HTML 的交互能力、~--output~ 的作用域、~--max-nodes~ 默认 400 与超限报错、~--include-evidence-body~ 默认关闭与隐私提示、模式摘要字段；并写明不提供模式开关。
+*** Acceptance Criteria
+- 两个文档都出现 svg 与 html 的用法示例，且明确写出 ~--output~ 只对两者有效。
+- 文档与实现一致：默认上限 400、摘要字段名、两条既有错误文案的新口径。
+- ~pnpm exec vitest run test/vocabulary-sweep.test.ts~ 通过。
+*** Evidence
+**** [PASS] 2026-12-05T10:34:12.192Z Planner reviewed both docs against accepted task graph CLI, including SVG/HTM...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 351704972ed3691a8b2cac527806ad479c84a4936ab45cc0556217c90f4b7a59
+:RECORDED_AT: 2026-12-05T10:34:12.192Z
+:END:
+Planner reviewed both docs against accepted task graph CLI, including SVG/HTML examples, --output scope, node limit 400, summary fields, privacy, reduced motion and no mode flag. Independently ran ./node_modules/.bin/vitest run test/vocabulary-sweep.test.ts --maxWorkers=2 --reporter=dot: 2/2 passed, exit 0; staged diff check passed.
+* DONE Wave 5：README
+:PROPERTIES:
+:ID: 9b5dd2f5-3bc4-4d33-aaf6-6e748ea5db27
+:END:
+README 引用示例图，依赖示例资产先落地。
+** DONE README 引用示例图
+:PROPERTIES:
+:ID: febc0691-6543-4151-a17c-030852060968
+:DEPENDS_ON: 7f5aee9a-c79e-43b0-9d40-4d0924181517
+:FILES: README.md
+:END:
+在 ~README.md~ 的合适位置以图片方式引用 ~docs/assets/task-graph-demo/task-graph-demo.svg~ ，配一句说明这是按真实执行历史回放的演示，并给出一条生成命令。
+*** Acceptance Criteria
+- 图片路径相对仓库根可解析，且该文件已存在于 ~docs/assets/task-graph-demo/~ 。
+- 说明文字不承诺 GIF 或 MP4，也不引用任何外部资源。
+- 生成命令与 ~docs/cli.md~ 中的写法一致。
+*** Evidence
+**** [PASS] 2026-12-06T02:16:11.934Z Planner independently verified the README links to an existing nonempty repo-...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: f24bc51b1992352a61ae27e76d3c7b1043c8251e0965489ef62f739b7a019f05
+:RECORDED_AT: 2026-12-06T02:16:11.934Z
+:END:
+Planner independently verified the README links to an existing nonempty repo-relative SVG, explains replay mode without external assets, and uses the same --format svg --output CLI syntax as docs/cli.md. Vocabulary sweep 2/2 and diff check pass.
+* DONE 服务与增量：底座
+:PROPERTIES:
+:ID: 64daabae-727d-4059-a675-0cb0a60969e6
+:END:
+先落地变更注册表：根下可读 change、进度计数、确定性排序与初始选中规则。只读服务壳在下一波落地；服务读取图数据一律走只读模式，不写 task-graph.json。
+** DONE 变更注册表与进度计数
+:PROPERTIES:
+:ID: c296fa4e-ffe0-42e1-bc15-fbfd7556583a
+:FILES: src/core/org-task-graph-changes.ts,test/core/org-task-graph-changes.test.ts
+:END:
+新增 ~src/core/org-task-graph-changes.ts~：输入规划根、可读 change 名与只读图加载器，输出按变更名升序的记录。每条记录带可用状态与叶任务进度计数；非 Org change 标为 unsupported，缺失清单或解析失败标为 invalid，仍保留在列表里并给出原因。读取单个变更失败不影响其它条目。另提供初始选中规则：命令行指定优先，否则只在当前目录位于唯一一个变更目录之内时预选。
+*** Acceptance Criteria
+- ~pnpm exec vitest run test/core/org-task-graph-changes.test.ts~ 通过。
+- 用临时规划根与真实 tasks.org 覆盖：排序、进度计数、非 Org、缺失清单、单个变更解析失败不影响其它条目。
+- 初始选中：指定变更优先；当前目录在唯一变更目录内时预选；在规划根或跨多个变更时不预选。
+- 计数来自图数据已有的叶任务统计，不重新实现统计；同一输入两次调用顺序与计数相同。
+- ~pnpm exec tsc --noEmit~ 通过。
+- 先写能复现问题的失败测试，再实现；测试使用真实规划根、真实 HTTP 回环或真实 CLI 子进程，不使用 ~vi.mock~。
+*** Evidence
+**** [PASS] 2026-12-05T10:02:10.144Z Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, an...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 494c858d63a0c3e863bb3345ef3e6496b2c07a572e70d87013d9e88b4c207ec5
+:RECORDED_AT: 2026-12-05T10:02:10.144Z
+:END:
+Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and ./node_modules/.bin/vitest run test/core/org-task-graph-changes.test.ts test/core/org-task-graph.test.ts --maxWorkers=2 --reporter=dot: all exit 0, 29 tests passed; staged diff check passed. Integrated only owned source/test files; worker-local planning status excluded.
+* DONE 服务与增量：只读服务
+:PROPERTIES:
+:ID: 27e88e79-f341-49b3-b4b7-29cc917315a9
+:END:
+在变更注册表之上落地只读 HTTP 服务：身份端点、页面与快照路由、Host 校验、目录监听与写入合并、每变更图状态与有界事件历史。服务只绑回环、只读、不写 task-graph.json。
+** DONE 只读服务、路由与身份端点
+:PROPERTIES:
+:ID: 9d1e36c1-b6e7-4912-9a2b-9ff6b07fef33
+:DEPENDS_ON: c296fa4e-ffe0-42e1-bc15-fbfd7556583a, 2e403177-52ee-497a-8815-79edf17acf1d, a1474af0-382b-4b4f-b90c-0f49c6a479f1
+:FILES: src/core/org-task-graph-serve.ts,test/core/org-task-graph-serve.test.ts
+:END:
+新增 ~src/core/org-task-graph-serve.ts~：用 Node 内置 ~http~ 建一个只绑回环的只读服务。路由包括页面、身份端点、变更列表、单变更快照、事件流占位与证据端点占位；非 GET 返回 405，Host 不是本机地址或本次端口时拒绝。服务用只读模式加载图数据，不写 ~task-graph.json~；监听根下 changes 目录与被订阅变更目录，合并短时间内的多次写入，关闭时清理 watcher、定时器与响应。身份端点只返回产品名、服务名、协议版本与规划根。
+*** Acceptance Criteria
+- ~pnpm exec vitest run test/core/org-task-graph-serve.test.ts~ 通过，使用真实回环 HTTP 服务与临时规划根，不使用 ~vi.mock~。
+- 断言：身份端点字段完整且不含任务正文；页面与快照返回 200；非 GET 返回 405 且带 Allow；非本机 Host 被拒；未知变更返回 404。
+- 断言：打开页面与读取快照后临时变更目录没有新增 ~task-graph.json~ 或其它文件。
+- 断言：关闭服务后端口可立即再次绑定，watcher 与定时器不残留。
+- ~pnpm exec tsc --noEmit~ 通过。
+- 先写能复现问题的失败测试，再实现；测试使用真实规划根、真实 HTTP 回环或真实 CLI 子进程，不使用 ~vi.mock~。
+*** Evidence
+**** [PASS] 2026-12-05T10:23:18.437Z Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, an...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: c1a84b4d748d2352b4986199611bd60668e4146a01f61dc50d6c32b25950c946
+:RECORDED_AT: 2026-12-05T10:23:18.437Z
+:END:
+Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and ./node_modules/.bin/vitest run test/core/org-task-graph-serve.test.ts test/core/org-task-graph-changes.test.ts --maxWorkers=2 --reporter=dot: all exit 0, 7/7 tests. Verified actual loopback requests, identity privacy, method/Host validation, read-only temporary roots, and closing/rebinding port. Executor documented fail-first missing service module. No CLI registration or SSE delta claims.
+* DONE 服务与增量：入口与协议
+:PROPERTIES:
+:ID: f0219735-093b-4df3-aa85-b7205e211458
+:END:
+并行落地顶层命令入口与增量协议：两者都依赖只读服务，写入范围不重叠。命令负责端口占用报错、启动输出、浏览器打开与中断退出；协议负责修订号、快照与增量事件、重连补发与全量重同步，以及模板里的侧栏与连接生命周期。
+** DONE 顶层 graph 命令与端口占用处理
+:PROPERTIES:
+:ID: ffc0898f-2995-4ab1-8164-dac2c2c74e53
+:DEPENDS_ON: 9d1e36c1-b6e7-4912-9a2b-9ff6b07fef33, d04013a3-b68e-4cbc-af5c-b500e7d5df4c
+:FILES: src/commands/graph.ts,src/cli/commands/graph.ts,src/cli/index.ts,src/commands/task.ts,src/cli/commands/task.ts,src/core/org-task-graph-serve.ts,test/commands/graph.test.ts
+:END:
+新增 ~src/commands/graph.ts~ 与 ~src/cli/commands/graph.ts~，并在 ~src/cli/index.ts~ 注册顶层 ~graph~。位置参数与 ~--change~ 等价；~--serve~ 与 ~--format~、~--output~、~--json~ 互斥。默认端口固定为 ~4317~，~--port~ 覆盖；任何端口占用都立即报错并同时给出端口与 ~--port~ 提示，不探测占用者身份、不复用已有服务，也不静默换端口。启动摘要写标准错误、标准输出为空；默认只在桌面环境打开浏览器，~--no-open~ 关闭；中断信号关闭监听并释放端口。~src/commands/task.ts~ 与 ~src/cli/commands/task.ts~ 补 ~--serve~、~--port~ 与 ~--no-open~。
+*** Acceptance Criteria
+- ~pnpm exec vitest run test/commands/graph.test.ts~ 通过，使用真实 CLI 子进程与临时规划根，不使用 ~vi.mock~。
+- 断言：~graph <change>~ 与 ~task graph --change <change> --serve~ 使用同一服务实现与同一组选项语义。
+- 断言：~--serve~ 与 ~--format~、~--output~、~--json~ 同用时非零退出且不启动服务。
+- 断言：默认端口常量为 ~4317~；实际绑定用临时空闲端口，启动后标准输出为空、标准错误含 URL 与摘要两行。
+- 断言：同根第二个进程与一个非 OpenSpec 的真实 HTTP 服务分别占用端口时，CLI 都非零退出且错误含端口与 ~--port~；不发起身份探测、不复用服务、不改用其它端口。
+- 断言：非桌面环境或传 ~--no-open~ 时不调用打开命令；发送中断后端口可再次绑定。
+- ~pnpm exec tsc --noEmit~ 与 ~pnpm lint~ 通过。
+- 先写能复现问题的失败测试，再实现；测试使用真实规划根、真实 HTTP 回环或真实 CLI 子进程，不使用 ~vi.mock~。
+- 通过两个真实实时入口验证 ~--depth~ 与 ~--max-nodes~ 语义相同；首次快照、切换变更和刷新均应用同一限制。超限明确报告实际可见数与上限，不返回截断图。
+*** Evidence
+**** [PASS] 2026-12-05T10:43:00.878Z Planner ran node build.js, ./node_modules/.bin/tsc --noEmit, pnpm lint, and ....
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: c0d1d2ada243323f80655f7a701ded277117cf232bbc86c74dc25550c6939ff6
+:RECORDED_AT: 2026-12-05T10:43:00.878Z
+:END:
+Planner ran node build.js, ./node_modules/.bin/tsc --noEmit, pnpm lint, and ./node_modules/.bin/vitest run test/commands/graph.test.ts test/commands/task-graph-svg.test.ts test/commands/task-graph-html.test.ts --maxWorkers=2 --reporter=dot: all pass; 9/9. Tests cover both real entry points, occupied graph and ordinary listeners, no probe, stderr-only startup, signals/rebind, and separate opener suppression decisions. Positive desktop opener not invoked.
+**** [REOPENED] 2026-12-05T10:58:13.102Z 9.2 独立复核发现顶层 graph 的 --store 文案不一致；已批准规格中的实时 --depth/--max-nodes 对等语义与唯一 chan...
+:PROPERTIES:
+:RESULT: reopened
+:CRITERIA_SHA256: c0d1d2ada243323f80655f7a701ded277117cf232bbc86c74dc25550c6939ff6
+:RECORDED_AT: 2026-12-05T10:58:13.102Z
+:END:
+9.2 独立复核发现顶层 graph 的 --store 文案不一致；已批准规格中的实时 --depth/--max-nodes 对等语义与唯一 change 目录预选未兑现。保留原 PASS 记录；按现有规格修复并重验，不改任务结构。
+**** [PARTIAL] 2026-12-05T11:09:28.792Z 公共帮助文案与当前目录预选已通过；实时选项待补
+:PROPERTIES:
+:RESULT: partial
+:CRITERIA_SHA256: c0d1d2ada243323f80655f7a701ded277117cf232bbc86c74dc25550c6939ff6
+:RECORDED_AT: 2026-12-05T11:09:28.792Z
+:END:
+Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit and ./node_modules/.bin/vitest run test/commands/graph.test.ts --maxWorkers=2 --reporter=dot: all passed, 6/6. Only approved CLI code and process tests are integrated. Shared --depth/--max-nodes in live mode remain blocked by service scope; not DONE.
+**** [PASS] 2026-12-06T01:42:59.124Z Planner independently verified build, tsc, lint, and 18/18 CLI, graph server,...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 0fe01a09fa81caaa1b8ea09409db866fd5911bd550129202446f3747bf06be9f
+:RECORDED_AT: 2026-12-06T01:42:59.124Z
+:END:
+Planner independently verified build, tsc, lint, and 18/18 CLI, graph server, SSE and evidence tests. Traced CLI rerun after test-only listener cleanup: 8/8, no listener warning. Real loopback verifies shared depth/node limits, selection, live refresh and recover-to-identical SSE behavior; old protocol assertions unchanged.
+**** [REOPENED] 2026-12-06T02:09:26.055Z Windows CI 47595368858 在唯一 cwd change 预选失败；失败后测试夹具清理报 EBUSY。保留既有证据和规格，修复并在 Wi...
+:PROPERTIES:
+:RESULT: reopened
+:CRITERIA_SHA256: 0fe01a09fa81caaa1b8ea09409db866fd5911bd550129202446f3747bf06be9f
+:RECORDED_AT: 2026-12-06T02:09:26.055Z
+:END:
+Windows CI 47595368858 在唯一 cwd change 预选失败；失败后测试夹具清理报 EBUSY。保留既有证据和规格，修复并在 Windows 回归。
+**** [PASS] 2026-12-06T02:55:57.897Z Windows cwd preselection and graph CLI verified
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 0fe01a09fa81caaa1b8ea09409db866fd5911bd550129202446f3747bf06be9f
+:RECORDED_AT: 2026-12-06T02:55:57.897Z
+:END:
+Reviewed candidate 30c47b04608cbb5681ffc4756f1e67e39ca74232. Independent macOS command: node build.js && ./node_modules/.bin/tsc --noEmit && ./node_modules/.bin/vitest run test/commands/graph.test.ts test/core/org-task-graph-changes.test.ts --maxWorkers=1 --reporter=dot; 11/11 pass and git diff --check clean. GitHub CI https://github.com/gongshangzheng/openspec/actions/runs/47599147803 matches the candidate SHA and succeeded. Windows job https://github.com/gongshangzheng/openspec/actions/runs/47599147803/job/145923143811 ran graph CLI 8/8 (including unique registered cwd preselection), change registry 3/3, SVG sample 3/3 via pnpm test. Lint and Type Check job 145923143808 succeeded. Unix shutdown test verifies clean SIGINT exit and port rebind; Windows verifies process termination and rebind, not a JavaScript SIGINT handler. The previously failing Windows test now passes; prior evidence is retained.
+** DONE 增量 SSE 协议、重连与侧栏
+:PROPERTIES:
+:ID: 37cc6ed9-dbbe-42a6-af9d-38d3e920c102
+:DEPENDS_ON: 9d1e36c1-b6e7-4912-9a2b-9ff6b07fef33, c296fa4e-ffe0-42e1-bc15-fbfd7556583a, 2e403177-52ee-497a-8815-79edf17acf1d
+:FILES: src/core/org-task-graph-serve-protocol.ts,src/core/org-task-graph-serve.ts,src/core/templates/task-graph-html.ts,test/core/org-task-graph-serve-protocol.test.ts,test/core/templates/task-graph-html-template.test.ts
+:END:
+新增 ~src/core/org-task-graph-serve-protocol.ts~，并在 ~src/core/org-task-graph-serve.ts~ 与 ~src/core/templates/task-graph-html.ts~ 落地增量协议：每个变更独立修订号、变更列表独立列表修订号；连接先发变更列表与完整快照，之后发只含变化节点与边的增量事件与轻量变更列表事件；图事件带 SSE id，变更列表事件不带 id。重连按最后图修订号补发缺失事件，过期或未知则发完整快照；客户端按修订号严格应用，重复或过期丢弃，空洞时请求全量重同步。模板显示变更侧栏、连接状态与错误条，只持有一条 ~EventSource~，切换变更时关闭旧连接并用新变更重开；解析失败只显示错误并保留上一份数据。
+*** Acceptance Criteria
+- ~pnpm exec vitest run test/core/org-task-graph-serve-protocol.test.ts test/core/templates/task-graph-html-template.test.ts~ 通过，使用真实回环 SSE 与临时清单，不使用 ~vi.mock~。
+- 断言：首次连接先收到变更列表再收到完整快照；真实写入一个叶任务后只收到包含该任务与受影响边的增量事件，未变化节点不重复传输。
+- 断言：修订号单调；用 ~Last-Event-ID~ 重连时按顺序补发缺失事件；过期或未知修订号返回完整快照。
+- 断言：乱序事件放入待处理表，重复或过期修订号被丢弃，空洞持续时返回 resync；纯函数覆盖这些分支。
+- 断言：重复 ~:ID:~ 导致解析失败时只收到错误事件，上一份数据保留，修复后错误条消失。
+- 断言：模板只创建一条 ~EventSource~，切换变更时关闭旧连接；页面不使用 ~innerHTML~。
+- ~pnpm exec tsc --noEmit~ 通过。
+- 先写能复现问题的失败测试，再实现；测试使用真实规划根、真实 HTTP 回环或真实 CLI 子进程，不使用 ~vi.mock~。
+*** Evidence
+**** [PASS] 2026-12-05T10:44:14.914Z Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, an...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: aca13ec485883b4537c4216d0e5c7eb134db929296a69cca648b5cd0747dce5d
+:RECORDED_AT: 2026-12-05T10:44:14.914Z
+:END:
+Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and ./node_modules/.bin/vitest run test/core/org-task-graph-serve-protocol.test.ts test/core/org-task-graph-serve.test.ts test/core/templates/task-graph-html-template.test.ts --maxWorkers=2 --reporter=dot: all pass; 20/20, repeated after whitespace correction. Real loopback covers affected edge, ordered replay and 200-event eviction fallback. Executor documented local browser selector and error bar recovery; pure tests cover gap/out-of-order/stale. No claim of exhaustive browser reconnect races.
+* DONE 服务与增量：证据与文档
+:PROPERTIES:
+:ID: 6d138a6b-aec0-4695-8a17-efb50f41470c
+:END:
+并行落地证据按需端点与补全、文档：证据端点把证据正文渲染成结构化块并按需返回，文档与补全表补上顶层 ~graph~、固定端口、占用报错与只读边界。
+** DONE 证据全文按需端点
+:PROPERTIES:
+:ID: 9c08de25-d40e-49ae-9af7-5bbaf70fe7b1
+:DEPENDS_ON: 37cc6ed9-dbbe-42a6-af9d-38d3e920c102, e2b9c893-a6ba-4dcc-a386-a5b5a4593dc1, a1474af0-382b-4b4f-b90c-0f49c6a479f1
+:FILES: src/core/org-task-graph-evidence.ts,src/core/org-task-graph-serve.ts,src/core/templates/task-graph-html.ts,test/core/org-task-graph-evidence.test.ts,test/core/templates/task-graph-html-template.test.ts
+:END:
+证据按需端点已由前序任务交付。本任务在现有实现上补真实回环 HTTP 回归测试，并复验页面按需读取、错误反馈与文件模式的隐私行为；不重构已有端点。
+*** Acceptance Criteria
+- ~pnpm exec vitest run test/core/org-task-graph-evidence.test.ts~ 通过，使用真实回环 HTTP 服务与临时规划根，不使用 ~vi.mock~。
+- 断言：服务快照只含证据摘要，不含完整正文；展开前不请求证据端点。
+- 断言：证据端点返回结构化块而不是 HTML 字符串；块内容与清单里的证据文本一致；未知任务与变更返回 404，缺参数返回 400。
+- 断言：端点只接受 GET，非 GET 返回 405；请求前后临时目录没有新增文件。
+- 断言：模板在展开时请求端点并用 DOM 构造渲染，请求失败显示错误；页面不使用 ~innerHTML~。
+- 断言：文件模式不带 ~--include-evidence-body~ 时仍只嵌摘要，带开关后才嵌正文。
+- ~pnpm exec tsc --noEmit~ 通过。
+- 在未合入本任务实现改动的基线上运行真实 HTTP 回归测试并记录结果；已存在的行为不要求实现前红灯。
+*** Evidence
+**** [PARTIAL] 2026-12-05T11:00:55.065Z 功能验证通过；原始有效红灯证据缺失
+:PROPERTIES:
+:RESULT: partial
+:CRITERIA_SHA256: 5710498a1864f7c728a74aeae160446564fa7f2f254f1623d746d79c17508f53
+:RECORDED_AT: 2026-12-05T11:00:55.065Z
+:END:
+Planner 独立运行 node build.js、./node_modules/.bin/tsc --noEmit、证据端点/服务/SSE/模板定向测试（22/22），以及文件模式 HTML 测试（5/5），均通过。Executor 明确说明原先红灯由无效 criteria digest fixture 造成，而不是目标行为缺失；未取得有效的实现前红灯证据，尚不验收、不合入。
+**** [PASS] 2026-12-06T01:14:19.024Z 按用户确认使用现有基线行为验证。修正后的真实 HTTP 用例在未实施 9.1 的 c6000cf0 独立运行 1/1 通过。当前分支仅保留测试，不合入端点...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 6d9c118016730e572a39501e116d5ab56b974b0934e6a33863466fa7c56cd4cf
+:RECORDED_AT: 2026-12-06T01:14:19.024Z
+:END:
+按用户确认使用现有基线行为验证。修正后的真实 HTTP 用例在未实施 9.1 的 c6000cf0 独立运行 1/1 通过。当前分支仅保留测试，不合入端点重构。复跑 node build.js、./node_modules/.bin/tsc --noEmit，以及 Vitest 证据/HTML 序列化/CLI/模板四个测试文件，17/17 通过；不声称有红灯。
+** DONE 补全与命令文档
+:PROPERTIES:
+:ID: 2128186c-92fe-404e-8608-b4066b377354
+:DEPENDS_ON: ffc0898f-2995-4ab1-8164-dac2c2c74e53
+:FILES: src/core/completions/command-registry.ts,docs/cli.md,docs/commands.md,test/core/completions/command-registry.test.ts
+:END:
+在 ~src/core/completions/command-registry.ts~ 注册顶层 ~graph~，给 ~task graph~ 补 ~--serve~、~--port~ 与 ~--no-open~。在 ~docs/cli.md~ 与 ~docs/commands.md~ 补 ~openspec graph~ 与 ~task graph --serve~ 段落：固定默认端口 ~4317~、任意端口占用都报错并提示 ~--port~（不探测或复用）、只读与回环、变更列表与增量刷新、证据按需展开、Ctrl+C 释放端口、~--no-open~、非桌面环境只打印 URL。
+*** Acceptance Criteria
+- ~pnpm exec vitest run test/core/completions/command-registry.test.ts~ 通过，断言顶层 ~graph~ 与 ~task graph~ 新选项存在且描述一致。
+- 两个文档都出现 ~openspec graph~ 与 ~task graph --serve~ 的用法示例，并写明默认端口 ~4317~ 与 ~--port~ 的作用。
+- 文档写清任意端口占用都报错并提示 ~--port~，不探测或复用；并说明只读、回环、Ctrl+C、~--no-open~ 与非桌面环境只打印 URL。
+- 文档写清变更列表、增量刷新与证据按需展开，并说明文件模式仍用 ~--include-evidence-body~。
+- ~pnpm exec vitest run test/vocabulary-sweep.test.ts~ 通过。
+*** Evidence
+**** [PARTIAL] 2026-12-05T11:10:12.136Z 补全与术语检查通过；待 8.1 完整验收
+:PROPERTIES:
+:RESULT: partial
+:CRITERIA_SHA256: 47f5a180f7bb9d1013a896589e65e89b1715fd6fa196d12f24e133247d403ccf
+:RECORDED_AT: 2026-12-05T11:10:12.136Z
+:END:
+Planner joined corrected CLI baseline 21bdb3f1 and independently ran ./node_modules/.bin/vitest run test/core/completions/command-registry.test.ts test/vocabulary-sweep.test.ts --maxWorkers=2 --reporter=dot: 15/15 passed. Docs and registry match current surfaces. Must recheck before DONE after prerequisite 8.1 and its final live option surface; may need updates to options/docs.
+**** [PASS] 2026-12-06T01:46:53.701Z Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit and...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 47f5a180f7bb9d1013a896589e65e89b1715fd6fa196d12f24e133247d403ccf
+:RECORDED_AT: 2026-12-06T01:46:53.701Z
+:END:
+Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit and ./node_modules/.bin/vitest run test/core/completions test/vocabulary-sweep.test.ts --maxWorkers=2 --reporter=dot on final 8.1 baseline d26da0ac plus 9.2 patch: all exit 0, 370/370 tests across 14 files. Registry and CLI help match final live limits; docs cover both entries and cwd preselection. Staged diff check passed.
+* TODO 最终全量验收
+:PROPERTIES:
+:ID: 40b53b73-9204-48a1-b388-23abfb77317f
+:END:
+全部叶子完成后统一验收，不写源码。除原有的构建、全量测试、规格校验与任务图诊断外，还覆盖服务路由、端口占用处理、增量协议、证据端点与文档补全。
+** TODO 最终全量验收
+:PROPERTIES:
+:ID: 4ba855ba-0a19-457f-bd1f-07c9bb09ec31
+:DEPENDS_ON: 80b0efb4-0109-47ec-9153-d214ae6e1cc6, a2e7f80c-8986-48a7-9c80-f52003a0707b, 2e403177-52ee-497a-8815-79edf17acf1d, e2b9c893-a6ba-4dcc-a386-a5b5a4593dc1, 663cd716-7dfe-4c8e-a2bf-875d84051ad7, a1474af0-382b-4b4f-b90c-0f49c6a479f1, d04013a3-b68e-4cbc-af5c-b500e7d5df4c, 7f5aee9a-c79e-43b0-9d40-4d0924181517, 18a1e1f4-eabd-496d-af9b-ab1cf3f320a1, febc0691-6543-4151-a17c-030852060968, c296fa4e-ffe0-42e1-bc15-fbfd7556583a, 9d1e36c1-b6e7-4912-9a2b-9ff6b07fef33, ffc0898f-2995-4ab1-8164-dac2c2c74e53, 37cc6ed9-dbbe-42a6-af9d-38d3e920c102, 9c08de25-d40e-49ae-9af7-5bbaf70fe7b1, 2128186c-92fe-404e-8608-b4066b377354
+:RESOURCES: full-verify
+:END:
+全部叶子完成后跑一次全量验证，确认类型、测试、规格与任务图都干净；发现回归时回到对应波次的叶子修复，不在本叶子内改正序。
+*** Acceptance Criteria
+- ~pnpm build~ 通过。
+- ~pnpm test~ 全量通过，没有失败或被跳过的用例；服务、协议、证据端点与命令的用例都包含在内。
+- ~openspec validate task-graph-animated-svg --strict --json~ 返回 valid 为真且 issues 为空。
+- ~openspec task graph --change task-graph-animated-svg --json~ 诊断为空，且同波次叶子的 ~:FILES:~ 两两不重叠。
+- 服务路由、身份端点、端口占用处理、增量重连与证据端点的真实回环测试通过；文件模式与 SVG 输出不受影响。
+- ~docs/cli.md~ 与 ~docs/commands.md~ 的端口占用、只读与证据说明与实现一致；补全表包含顶层 ~graph~ 与 ~task graph~ 新选项。
+- 本变更新增与修改的 Org 工件不出现绝对主目录路径。

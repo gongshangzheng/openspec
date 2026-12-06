@@ -1,4 +1,5 @@
 import type { OrgTaskGraph, OrgTaskGraphNode } from './org-task-graph.js';
+import { computeOrgTaskGraphLayout } from './org-task-graph-layout.js';
 
 /**
  * Fixed Mermaid template. Only the node, subgraph, and edge lines vary; the header,
@@ -86,24 +87,6 @@ function escapeMermaidLabel(value: string): string {
     .replace(/>/gu, '&gt;');
 }
 
-function childNodes(graph: OrgTaskGraph): Map<string, OrgTaskGraphNode[]> {
-  const children = new Map<string, OrgTaskGraphNode[]>();
-  for (const node of graph.nodes) {
-    if (node.parentId === undefined) continue;
-    const siblings = children.get(node.parentId);
-    if (siblings) {
-      siblings.push(node);
-    } else {
-      children.set(node.parentId, [node]);
-    }
-  }
-  return children;
-}
-
-function descendantCount(graph: OrgTaskGraph, node: OrgTaskGraphNode): number {
-  return graph.nodes.filter((candidate) => candidate.ancestorIds.includes(node.id)).length;
-}
-
 function summaryProgress(node: OrgTaskGraphNode): string {
   return `${node.summary.closedLeafCount}/${node.summary.leafCount} leaves closed`;
 }
@@ -118,8 +101,7 @@ function parentLabel(node: OrgTaskGraphNode): string {
   return `${node.position} · ${stateLabel(node)} · ${escapeMermaidLabel(node.title)} · id:${escapeMermaidLabel(node.id)} · ${summaryProgress(node)}`;
 }
 
-function summaryLabel(graph: OrgTaskGraph, node: OrgTaskGraphNode): string {
-  const hidden = descendantCount(graph, node);
+function summaryLabel(node: OrgTaskGraphNode, hidden: number): string {
   const hiddenSuffix = hidden === 1 ? '1 hidden task' : `${hidden} hidden tasks`;
   return `${parentLabel(node)} · ${hiddenSuffix}`;
 }
@@ -149,18 +131,13 @@ export function renderOrgTaskGraphMermaid(
     );
   }
 
+  const layout = computeOrgTaskGraphLayout(graph, options);
   const visibleDepth = options.depth ?? Number.POSITIVE_INFINITY;
-  const children = childNodes(graph);
+  const layoutNodes = new Map(layout.nodes.map((node) => [node.id, node]));
   const identifiers = new Map<string, string>();
-  const hiddenTaskIds = new Set<string>();
 
-  for (const node of graph.nodes) {
-    if (node.depth > visibleDepth) {
-      hiddenTaskIds.add(node.id);
-      continue;
-    }
-    const prefix =
-      node.role === 'leaf' ? 'node' : node.depth < visibleDepth ? 'frame' : 'summary';
+  for (const node of layout.nodes) {
+    const prefix = node.role === 'leaf' ? 'node' : node.collapsed ? 'summary' : 'frame';
     identifiers.set(node.id, `${prefix}_${identifiers.size}`);
   }
 
@@ -172,14 +149,15 @@ export function renderOrgTaskGraphMermaid(
       lines.push(`${indent}${id}["${leafLabel(node)}"]:::${STATE_CLASS[node.materializedState]}`);
       return;
     }
-    if (node.depth === visibleDepth) {
-      lines.push(`${indent}${id}["${summaryLabel(graph, node)}"]:::summaryBox`);
+    if (layoutNodes.get(node.id)?.collapsed) {
+      lines.push(`${indent}${id}["${summaryLabel(node, layoutNodes.get(node.id)!.hiddenDescendantCount)}"]:::summaryBox`);
       return;
     }
     lines.push(`${indent}subgraph ${id}["${parentLabel(node)}"]`);
     lines.push(`${indent}  direction TB`);
-    for (const child of children.get(node.id) ?? []) {
-      renderNode(child, `${indent}  `);
+    for (const childId of layoutNodes.get(node.id)?.childIds ?? []) {
+      const child = graph.nodes.find((candidate) => candidate.id === childId);
+      if (child) renderNode(child, `${indent}  `);
     }
     lines.push(`${indent}end`);
   };
@@ -189,19 +167,11 @@ export function renderOrgTaskGraphMermaid(
   }
 
   const edgeLines: string[] = [];
-  let omittedDependencyCount = 0;
-  let unresolvedDependencyCount = 0;
-  for (const edge of graph.edges) {
+  for (const edge of layout.edges) {
+    if (!edge.resolved) continue;
     const from = identifiers.get(edge.fromTaskId);
-    if (!edge.resolved) {
-      unresolvedDependencyCount += 1;
-      continue;
-    }
     const to = identifiers.get(edge.toTaskId);
-    if (from === undefined || to === undefined) {
-      omittedDependencyCount += 1;
-      continue;
-    }
+    if (!edge.visible || from === undefined || to === undefined) continue;
     edgeLines.push(`  ${from} --> ${to}`);
   }
   if (edgeLines.length > 0) {
@@ -211,9 +181,9 @@ export function renderOrgTaskGraphMermaid(
 
   const depthLabel = options.depth === undefined ? 'all' : String(options.depth);
   const details =
-    `Depth: ${depthLabel} · hidden tasks: ${hiddenTaskIds.size}` +
-    ` · omitted dependencies: ${omittedDependencyCount}` +
-    ` · unresolved dependencies: ${unresolvedDependencyCount}`;
+    `Depth: ${depthLabel} · hidden tasks: ${layout.hiddenTaskIds.length}` +
+    ` · omitted dependencies: ${layout.omittedDependencyCount}` +
+    ` · unresolved dependencies: ${layout.unresolvedDependencyCount}`;
 
   lines.push('');
   lines.push(...LEGEND_HEADER);
@@ -224,12 +194,10 @@ export function renderOrgTaskGraphMermaid(
 
   return {
     source: lines.join('\n'),
-    depth: options.depth ?? null,
-    visibleTaskIds: graph.nodes
-      .filter((node) => identifiers.has(node.id))
-      .map((node) => node.id),
-    hiddenTaskCount: hiddenTaskIds.size,
-    omittedDependencyCount,
-    unresolvedDependencyCount,
+    depth: layout.depth,
+    visibleTaskIds: layout.nodes.map((node) => node.id),
+    hiddenTaskCount: layout.hiddenTaskIds.length,
+    omittedDependencyCount: layout.omittedDependencyCount,
+    unresolvedDependencyCount: layout.unresolvedDependencyCount,
   };
 }
