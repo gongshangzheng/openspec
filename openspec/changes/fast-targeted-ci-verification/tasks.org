@@ -3,7 +3,7 @@
 #+OPENSPEC_TASK_MODEL: leaf-v1
 #+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED
 
-* DOING 实现定向验证执行与证据脚本
+* DONE 实现定向验证执行与证据脚本
 :PROPERTIES:
 :ID: f38bf57b-6b12-4e47-9884-5c905f89bcbd
 :FILES: scripts/targeted-verify.mjs
@@ -11,6 +11,14 @@
 新增零外部依赖脚本 ~scripts/targeted-verify.mjs~，以显式 ~TARGETS~ 常量声明固定目标 ~windows-graph~（~pnpm install --frozen-lockfile~、~pnpm run build~ 与 3 个固定测试文件 ~test/commands/graph.test.ts~、~test/core/org-task-graph-changes.test.ts~、~test/core/org-task-graph-svg-sample.test.ts~），实现 ~preflight~（含跨平台路径存在性校验与可选 GitHub API 只读队列时间读取）、~run-phase~（分阶段执行与单调计时）、~finalize~（生成 JSON 证据与 Markdown 摘要并将未执行阶段记为 ~not_run~）及 ~compare~（基于实测耗时计算冷/热加速比并将 10 至 20 倍标注为待测目标）。
 ** Acceptance Criteria
 存在 ~scripts/targeted-verify.mjs~ 且仅使用 Node.js 内置模块；在真实 Node 子进程中验证：未知目标返回非零退出码；缺失目标测试文件在调用测试前快速失败并列出缺失路径；完整运行与失败阶段均生成包含提交 SHA、run/job 标识、OS、目标名、命令与测试清单、结果、缓存模式/命中状态及五段耗时的 JSON 证据与 Markdown 摘要，未执行阶段标记为 ~not_run~；~compare~ 基于实测 JSON 与基线毫秒值正确输出加速比。
+** Evidence
+*** [PASS] 2026-12-06T05:16:24.720Z Zero-dep targeted-verify.mjs verified (5/5 smoke checks)
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 056d2531d341af771438c6e5e0964ad2adab003227a815b30b4be2f0462e2a34
+:RECORDED_AT: 2026-12-06T05:16:24.720Z
+:END:
+Integrated commit 4bfb2be6a7f073f9e6ee799944d4e11458a1431d independently verified PASS by verifier-code (Swarm #36). node --check scripts/targeted-verify.mjs exit 0; git diff --check exit 0; 5-part real-process CLI smoke suite passed (unknown target rejection, missing-file preflight fast-fail + not_run preservation, cold/warm runs with 5 phase timings, build failure keeping test not_run, and compare --baseline-ms 850000 with 10-20x measurement_target).
 * TODO 新增独立手动定向验证工作流
 :PROPERTIES:
 :ID: 2363b00d-0d9b-493f-a68f-2cdc5483db0d
