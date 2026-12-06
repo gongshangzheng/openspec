@@ -32,4 +32,13 @@ export const COMMON_FLAGS = {
       "Store id to use as the OpenSpec root (a store is a standalone OpenSpec repo you've registered)",
     takesValue: true,
   } as FlagDefinition,
+  // Root-scoped commands declare this through addCwdOption; the registry reads
+  // the same definition, so help text and completion suggestions cannot drift.
+  cwd: {
+    name: 'cwd',
+    short: 'C',
+    description:
+      'Resolve the OpenSpec root from this directory instead of the process working directory',
+    takesValue: true,
+  } as FlagDefinition,
 } as const;

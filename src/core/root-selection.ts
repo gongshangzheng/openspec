@@ -52,6 +52,7 @@ export type OpenSpecRootSource =
 export interface StoreSelectorOptions {
   store?: string;
   storePath?: string;
+  cwd?: string;
 }
 
 export interface ResolveOpenSpecRootOptions extends StoreSelectorOptions {
@@ -471,7 +472,7 @@ export async function resolveOpenSpecRoot(
     const suggested = await suggestStoreFromGitRemote(startPath, registeredIds);
     if (suggested) {
       throw new RootSelectionError(
-        `No OpenSpec root found in the current directory or its ancestors. This repo's origin name matches the registered store "${suggested}". To use it, rerun with --store ${suggested}, or add "store: ${suggested}" to openspec/config.yaml so every command here uses it.`,
+        `No OpenSpec root found ${options.startPath ? `from ${path.resolve(startPath)}` : 'in the current directory'} or its ancestors. This repo's origin name matches the registered store "${suggested}". To use it, rerun with --store ${suggested}, or add "store: ${suggested}" to openspec/config.yaml so every command here uses it.`,
         'no_root_with_registered_stores',
         {
           target: 'openspec.root',
@@ -480,7 +481,7 @@ export async function resolveOpenSpecRoot(
       );
     }
     throw new RootSelectionError(
-      `No OpenSpec root found in the current directory or its ancestors. Registered stores: ${registeredIds.join(', ')}. Pass --store <id> to use one, or run openspec init to create a local root.`,
+      `No OpenSpec root found ${options.startPath ? `from ${path.resolve(startPath)}` : 'in the current directory'} or its ancestors. Registered stores: ${registeredIds.join(', ')}. Pass --store <id> to use one, or run openspec init to create a local root.`,
       'no_root_with_registered_stores',
       {
         target: 'openspec.root',
@@ -491,7 +492,7 @@ export async function resolveOpenSpecRoot(
 
   if (options.allowImplicitRoot === false) {
     throw new RootSelectionError(
-      'No OpenSpec root found from the current directory.',
+      `No OpenSpec root found from ${options.startPath ? path.resolve(startPath) : 'the current directory'}.`,
       'no_openspec_root',
       { target: 'openspec.root', fix: 'Run openspec init to create a root here.' }
     );
@@ -599,12 +600,32 @@ export async function resolveRootForCommand(
   } = {}
 ): Promise<ResolvedOpenSpecRoot | null> {
   try {
+    let startPath: string | undefined;
+    if (selector.cwd !== undefined) {
+      startPath = path.resolve(selector.cwd);
+      let isDirectory = false;
+      try {
+        isDirectory = fs.statSync(startPath).isDirectory();
+      } catch (error) {
+        if (!['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error;
+      }
+      if (!isDirectory) {
+        throw new RootSelectionError(
+          `The --cwd path is not an existing directory: ${startPath}`,
+          'invalid_cwd',
+          { target: 'openspec.root', fix: 'Rerun with -C <existing-directory>.' }
+        );
+      }
+    }
     const root = await resolveOpenSpecRoot({
+      ...(startPath !== undefined ? { startPath } : {}),
       ...(selector.store !== undefined ? { store: selector.store } : {}),
       ...(selector.storePath !== undefined ? { storePath: selector.storePath } : {}),
-      ...(output.allowImplicitRoot !== undefined
-        ? { allowImplicitRoot: output.allowImplicitRoot }
-        : {}),
+      ...(startPath !== undefined
+        ? { allowImplicitRoot: false }
+        : output.allowImplicitRoot !== undefined
+          ? { allowImplicitRoot: output.allowImplicitRoot }
+          : {}),
     });
 
     // Emitted at resolution time so the banner survives command failures

@@ -1,0 +1,111 @@
+#+TITLE: 目标根目录选项与任务定点插入的实现设计
+#+STATUS: draft
+#+CREATED: 2026-12-05
+
+* Context
+
+本设计实现 ~openspec/changes/openspec-cli-cwd-and-insert/proposal.org~ 已确认的三项行为：逐命令的 ~-C <dir>~ 起点目录、~task create~ 的 ~--after~/~--before~ 锚点插入、以及 DONE 父任务下创建时的自动重开。用户已确认：~-C~ 只改变根发现的起点目录，store 解析在已发现的根上原样运行；找不到根时显式报错；锚点只接受任务选择器；DONE 父任务自动重开并强制告知；CANCELLED 父任务仍然拒绝。
+
+代码库已经具备三个可直接复用的接缝，设计围绕它们展开，而不是新建解析器：
+
+- ~src/core/root-selection.ts:442~ 的 ~resolveOpenSpecRoot~ 接受 ~startPath~，缺省取进程工作目录；命令统一入口 ~src/core/root-selection.ts:592~ 的 ~resolveRootForCommand~ 从不传入它。
+- ~src/core/org-task-editor.ts:476~ 的 ~resolveMovePlacement~ 已把 ~before~/~after~ 解析为父任务、层级与插入行号，并在同时给出两者或与 ~--position~ 混用时抛 ~conflicting_position~。
+- ~src/core/org-task-editor.ts:2575~ 的 ~repairMaterializedAncestors~ 已经在变更提交后按推导状态改写祖先标题行，父任务状态由后代叶任务推导（~src/core/org-task-execution.ts:176~）。
+
+约束：Commander 14；跨平台路径只走 Node 的 ~path~ 模块；Org 任务写入必须保持预览、~previewHash~ 与原子落盘契约；不引入 ~orch~、~orca~、~hc~ 依赖。
+
+* Goals / Non-Goals
+
+目标是让编排代理用一条原生命令完成“对指定目录执行操作”和“在指定位置插入叶任务”，并且让 DONE 父任务下的创建不再是一条断头路。
+
+实现边界：
+
+- 只改 CLI 参数、根解析入参、Org 任务创建的锚点与重开路径，以及它们的测试与文档。
+- 不改 Org 文件格式、依赖规则、证据结构，不改 ~task move~、~task reorder~、~task split~ 的参数与语义。
+- 不为 Pi、MCP、Emacs 适配器新增参数。
+- 不把 ~-C~ 做成 program 级全局选项。
+
+* Decisions
+
+** D1：~-C~ 逐命令注册，别名 ~--cwd~
+
+新增一个小模块 ~src/cli/commands/root-option.ts~，导出 ~addCwdOption(command)~，内部用 ~new Option('-C, --cwd <dir>', 'Resolve the OpenSpec root from this directory instead of the process working directory')~ 统一声明。短选项 ~-C~ 与现有短选项不冲突：仓库内已用短选项只有 ~archive~ 的 ~-y~、~show~ 的 ~-r~ 与各命令的 ~-h~。
+
+逐命令挂载的清单：~list~、~show~、~status~、~instructions~、~validate~、~sync~、~archive~、~schemas~、~new change~、~view~、~context~、~doctor~ 与 ~task~ 的共享参数组（~src/cli/commands/task.ts~ 的 ~addSharedOrgTaskFlags~）。~task~ 通过共享参数组一次覆盖全部子命令，因此不会漏掉某一个子命令。
+
+选择逐命令而不是 program 级全局的三条理由：帮助文本按命令呈现，用户只在支持的命令上看到它；~completion~ 与 ~__complete~ 这类不解析根的命令不必带上无关选项；短选项冲突可以在单个命令内发现。代价是新增根作用域命令时必须显式登记，这条写进 ~cli-root-selection~ 的验收标准，并由补全注册表测试兜底。
+
+不传该选项时行为完全不变：起点是进程工作目录，连隐式根回退也照旧。
+
+** D2：起点目录的解析与验证
+
+值先经 ~path.resolve()~ 转成绝对路径，再用 ~stat~ 确认是目录；不是目录或不存在时立即报错，修复提示给出一个可粘贴的 ~openspec -C <上级目录> ...~ 或 ~openspec init <dir>~ 。目录判定放在解析之前，避免把“路径写错”误报成“没有 OpenSpec 根”。
+
+把 ~cwd~ 字段加入 ~StoreSelectorOptions~（~src/core/root-selection.ts~ 的 ~store?~/~storePath?~ 同级），~resolveRootForCommand~ 在调用 ~resolveOpenSpecRoot~ 时传 ~startPath: selector.cwd~。~resolveOpenSpecRoot~ 内部继续用最近祖先查找，因此语义是“从该目录向上找最近的合格根”，不是“该目录必须是根”。
+
+给出 ~-C~ 时同时把 ~allowImplicitRoot~ 置为 ~false~。理由是隐式根回退会把“目录里没有 OpenSpec”变成“以该目录为根”，随后命令才以 ~change not found~ 之类的次要错误失败；显式给起点时，调用方期待的正是目录错误。~list~ 在 ~src/cli/index.ts:505~ 自行计算隐式根许可，也要改成基于同一个起点目录判断 ~openspec/project.md~ 是否存在；否则 ~list~ 与其它命令会在同一目录上给出不同结论。
+
+~root~ 输出形态不变：~path~、~source~、可选 ~store_id~ 保持原字段与原取值集合，调用方可以用它核验解析结果。
+
+** D3：~task create~ 的锚点插入复用移动的定位器
+
+在创建变更上增加可选的 ~before?~ 与 ~after?~ 两个选择器字段。三个入口的校验顺序一致：
+
+1. ~--id~ 与 ~--after~/~--before~ 互斥，~--after~ 与 ~--before~ 互斥；冲突在 CLI 层与变更归一化层都检查，错误码沿用 ~conflicting_position~，保证 ~--json~ 下也能得到结构化失败。
+2. 锚点经 ~resolveMutationSelectors~ 的同一个 ~resolve~ 解析。这样位置形式的锚点会像 ~task move~ 一样把 ~usesPosition~ 置位，从而继续要求“按位置写入必须提供 ~--preview~ 与匹配的 ~--preview-hash~”；~id:<org-id>~ 锚点则可以直接写入。
+3. 解析后的锚点交给 ~resolveMovePlacement~，得到 ~targetParentId~、~targetLevel~ 与 ~insertAt~；~--after~ 取锚点子树的结束行，~--before~ 取锚点起始行。新任务因此成为锚点的同级邻居，父任务与层级由锚点决定，不需要额外声明。
+
+位置编号不写入文件：~#+STARTUP: num~ 让显示编号来自文档顺序，插入后同层后续任务的编号自然顺延，而 ~:ID:~ 与 ~DEPENDS_ON~ 完全不动。插入仍是一次写入，预览、哈希复核、文件锁与原子替换全部沿用既有管线。
+
+依赖顺序校验保持原样：创建后若出现“依赖出现在文档靠后位置”，仍由 ~src/core/org-task-editor.ts:848~ 拒绝并点名两条任务。
+
+** D4：DONE 父任务的重开复用祖先状态修复
+
+父任务状态是由后代叶任务推导的物化值（~src/core/org-task-execution.ts:176~）。在一个后代全为 DONE 或 CANCELLED 的父任务下插入一条 TODO 叶任务后，推导结果变成 DOING，而 ~repairMaterializedAncestors~ 本来就会把与推导值不符的祖先标题行改写。也就是说重开不需要新增状态机分支，需要的是三件事：
+
+1. ~checkOrgTaskPosition~（~src/core/org-task-identity.ts:33~）对 ~create~ 不再把 DONE 父任务判为 ~parent_closed~；CANCELLED 仍然拒绝，并给出两条出路的修复提示。
+2. 把这次修复结果暴露出去：创建的计划详情增加 ~reopenedParents~ 数组，元素包含父任务的 ~orgId~、位置与 ~from~/~to~ 状态。数组只包含本次创建祖先链上的父任务，避免把无关修复算进来。
+3. 渲染层把它同时写进预览摘要、文本结果与 ~--json~ 载荷，措辞明确到“已把父任务 <position>（~:ID:~）从 DONE 改回 DOING”。预览内容包含这次标题行改动，~previewHash~ 锁定的是快照与请求参数，两者一起保证确认过的预览不会漂移。
+
+父任务的证据、验收标准与其它内容不动：修复只改标题行状态，不写 ~reopen~ 证据条目。DONE 叶任务（没有子任务）不在此路径上：把已有独立证据的叶任务变成父任务仍会被既有规则拒绝，调用方应使用 ~task split~。
+
+** D5：补全注册表与帮助文本同步
+
+在 ~src/core/completions/shared-flags.ts~ 增加 ~COMMON_FLAGS.cwd~，并在 ~src/core/completions/command-registry.ts~ 的每个根作用域命令条目上引用它；~task~ 的共享条目与每个子命令条目都要带上，~task create~ 另加 ~after~、~before~ 两个取值型标志。补全提供方不需要新逻辑：命令与标志都来自注册表。
+
+** D6：文档
+
+两份文档目前都没有 ~openspec task~ 的成节说明，因此不做全书补齐，只补被改动的参数：
+
+- ~docs-lab/reference/cli.md~ 增加 ~## 选择 OpenSpec 根目录~ 一节，说明 ~-C~/~--cwd~ 的默认值、最近祖先查找、无根时的错误与修复提示、不传时行为不变，并给出在多个 worktree 间切换的示例。
+- 同一文件增加 ~## openspec task create~ 小节，列出既有创建参数、新增的 ~--after~/~--before~、选择器两种形式的区别（位置会变、~id:<org-id>~ 稳定）、~--preview~ 与 ~--preview-hash~ 的组合要求，以及 DONE 父任务的自动重开提示。
+- ~docs/cli.md~ 在根解析相关段落补一小节说明 ~-C~，并附一条 ~task create --after id:<org-id>~ 的示例，指向参考文档。
+
+** D7：任务切分与串行执行
+
+任务拆成五个叶子，每个叶子是一个可独立验收的结果：
+
+1. ~-C~ 贯通根解析与 ~task~ 命令（解析层与任务命令先行，后续叶子才有可用起点）。
+2. ~-C~ 覆盖其余根作用域命令与补全注册表（在共享 helper 稳定后批量登记）。
+3. ~task create --after~/~--before~ 锚点插入（复用定位器，含位置锚点的预览要求）。
+4. DONE 父任务下创建时自动重开，并在文本、JSON 与预览中告知。
+5. 文档与整体验证（两份文档的成节说明、全量验证与 Windows 相关测试归入此处与各自前序叶子的测试）。
+
+这些叶子串行执行，不做并行分组：叶子 1、3、4 都要改 ~src/cli/index.ts~、~src/cli/commands/task.ts~ 与 ~src/commands/task.ts~，叶子 2 还要改 ~src/core/completions/command-registry.ts~，写作用域重叠，无法同时持有一份可独立验证的工作副本；叶子 5 依赖前四个的最终参数形态。每个叶子的验证都是独立的：失败优先的测试先红后绿，用临时目录与真实 CLI 进程，不引入 ~vi.mock~。
+
+* Risks / Trade-offs
+
+- *父任务静默失去 DONE*：忽略输出的调用方会让一个已交付父任务回到 DOING。缓解是预览、文本与 JSON 三处强制告知；若仍不足，后续变更可加显式确认参数，而不是现在把告知做成可选项。
+- *忘记传 ~-C~ 时静默使用当前目录*：逐命令的可选参数无法强制。缓解是帮助文本、文档示例与 JSON 的 ~root~ 回执；代理可把 ~root.path~ 与预期目录比对后再继续。
+- *逐命令登记与新增命令漂移*：新命令若忘记登记 ~-C~，用户会在该命令上看不到选项。缓解是共享 helper、补全注册表测试与 ~cli-root-selection~ 的验收标准；不做运行时反射自动注入，以免帮助文本与声明脱节。
+- *位置锚点仍需预览加哈希*：按位置创建不能直接落盘，这是既有防漂移规则，不是本次新增限制。缓解是错误信息继续提示 ~id:<org-id>~ 这条稳定路径。
+- *隐式根行为不对称*：带 ~-C~ 时禁用隐式回退，不带时保留。差异必须在规格与文档中写明，否则会被读成同一命令的两种脾气。
+- *Windows 路径*：~-C~ 可能收到盘符相对路径或反斜杠路径。解析只用 ~path.resolve~ 与 ~path.isAbsolute~，测试用 ~path.join~ 构造期望值。
+
+* Migration Plan
+
+纯增量，无持久化数据迁移：不传新参数时行为与今天逐字一致，Org 文件格式不变，证据与依赖数据不变。发布顺序是代码、补全、文档同一次落地；回滚只需移除选项与其文档段落，已产生的 ~reopenedParents~ 输出属于新增字段，删除后不影响既有消费者。~openspec update~ 重建的 skill 文本无需改动，因为它们不引用这三个新参数。
+
+* Open Questions
+
+无需延后的实现决策。剩余的平台验证项（Windows CI 上的 ~-C~ 与锚点插入）作为验收任务的一部分，而不是未决设计：任何平台相关失败都应在对应任务内修复并留下证据。

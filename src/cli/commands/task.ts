@@ -1,5 +1,6 @@
 import { Command, Option } from 'commander';
 import { COMMON_FLAGS } from '../../core/completions/shared-flags.js';
+import { addCwdOption } from './root-option.js';
 import type {
   TaskAction,
   TaskAbortOptions,
@@ -32,7 +33,7 @@ function collectOption(value: string, previous: string[]): string[] {
 }
 
 function addSharedOrgTaskFlags(command: Command, hiddenStorePathOption: () => Option): Command {
-  return command
+  return addCwdOption(command)
     .requiredOption('--change <id>', 'Change name')
     .option('--json', 'Output as JSON')
     .option('--store <id>', COMMON_FLAGS.store.description)
@@ -147,7 +148,15 @@ export function registerTaskCommand(
       task
         .command('create')
         .description('Create a new Org task')
-        .requiredOption('--id <position>', 'Next task position (e.g., 1 or 1.2)')
+        .option('--id <position>', 'Next task position (e.g., 1 or 1.2)')
+        .option(
+          '--after <selector>',
+          'Insert as the next sibling after a task selector (position or id:<org-id>)'
+        )
+        .option(
+          '--before <selector>',
+          'Insert as the previous sibling before a task selector (position or id:<org-id>)'
+        )
         .requiredOption('--title <text>', 'Task title')
         .option('--description <text>', 'Task description body')
         .option('--criteria <text>', 'Acceptance criteria body')

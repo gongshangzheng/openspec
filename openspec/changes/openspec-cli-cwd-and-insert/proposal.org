@@ -1,0 +1,73 @@
+#+TITLE: 让 CLI 显式选择目标根目录，并把子树插入收敛为一步
+#+STATUS: draft
+#+CREATED: 2026-12-05
+
+* Why
+
+编排代理（Planner 与 Writer）需要在同一台机器上对多个同级 worktree 执行 ~openspec task~ 命令，但 CLI 没有任何入口点名目标根目录。当前唯一可行的做法是把每条命令包进 shell，例如 ~sh -c 'cd <dir> && openspec task create ...'~ 。这个包装带来两个可观察的后果：前缀式命令审批无法命中真正的 ~openspec~ 前缀，每次调用都要人工确认；包装里的路径一旦写错，命令就会安静地落到错误的 worktree 上。这个风险已经在实际派发中兑现为真实事故，而不是理论隐患。
+
+根因在代码里是一个明确的分界：~src/core/root-selection.ts:442~ 已经接受 ~startPath~ 参数（缺省取进程工作目录），但命令统一走的入口 ~src/core/root-selection.ts:592~ 从不传入它，~src/commands/task.ts:305~ 与 ~src/commands/task.ts:816~ 也就只能依赖进程工作目录。也就是说“从哪个目录开始向上找 ~openspec/~”这个决策点已经存在，只差一个可达的 CLI 参数。
+
+第二个问题出在插入位置。~openspec task create~ 只接受 ~--id <position>~，且该位置必须恰好是同级的下一个空位（~src/core/org-task-identity.ts:40~）。想在两个既有任务之间插入一条叶任务，调用方只能先追加到末尾，再用 ~openspec task move --after~ 挪过去（~src/cli/commands/task.ts:206~）。两步操作之间文件已经变了，第二次调用必须重新计算位置，于是出现了两个真实错误：调用方编造了一个不存在的位置标签；以及挪动后的文档顺序与 ~DEPENDS_ON~ 的先后约束冲突（~src/core/org-task-editor.ts:848~ 会拒绝依赖出现在文档靠后的任务）。
+
+第三个问题是父任务已关闭时的断头路。父任务为 DONE 或 CANCELLED 时，创建子任务只得到 ~Parent task '<position>' is DONE.~（~src/core/org-task-identity.ts:33~），没有任何后续指引。调用方只能猜测：先 ~openspec task reopen~ 父任务再创建，还是把新任务挂到下一个未关闭的父任务下。真实派发中，这条断头路被猜成了一次多余的变更。
+
+* What Changes
+
+1. *任意根作用域命令可以用 ~-C <dir>~ 点名目标目录*
+   - 新增 ~-C <dir>~ 选项，语义对齐 ~git -C~：命令从该目录开始解析 OpenSpec 根，而不是从进程工作目录开始。省略时取当前目录，因此既有调用与脚本完全不变。实现成本低时一并提供长别名 ~--cwd~ 。
+   - 选项按命令挂载，而不是做成 program 级全局选项。每个需要解析根的命令（~list~、~show~、~status~、~instructions~、~validate~、~sync~、~archive~、~schemas~、~new change~、~context~、~doctor~、~view~ 以及 ~task~ 各子命令）分别声明它，帮助文本与补全因此天然按命令呈现。代价是新增根作用域命令时必须同步登记，这一条写进新能力的验收标准。
+   - 起点目录沿用现有的最近祖先查找，不引入“目录本身必须是根”的严格模式。只有当从该目录一路向上都找不到合格根时才报错，消息里写明“从 <dir> 向上未找到 OpenSpec 根”，并给出 ~openspec init~ 或 ~--store <id>~ 的修复提示。
+   - ~-C~ 只改变根发现的起点目录。根被确定之后的 store 解析在已发现的根上原样运行：~--store <id>~ 显式选择、最近祖先、根内声明的 ~store:~ 指针、全局 defaultStore 与隐式根的次序都不因 ~-C~ 改变。起点目录位于组件仓库、而声明式指针写在另一个目录时，调用方仍需显式传 ~--store <id>~，这是该方案接受的局部性代价。
+
+2. *~task create~ 支持按锚点插入*
+   - 新增 ~--after <selector>~ 与 ~--before <selector>~，与现有 ~--id <position>~ 互斥。给定锚点时，新任务落在锚点的紧邻位置，同层后续任务的位置编号按文档顺序自动顺延。
+   - 锚点只接受任务选择器，与 ~task move~ 完全一致：可以是位置形式（如 ~7.3~），也可以是 ~id:<org-id>~ 形式；不新增“原始插入位置”参数，且 ~--after~ 与 ~--before~ 只能二选一。两种形式的区别值得在帮助文本里写明：位置是插入后会变化的点分编号，~id:<org-id>~ 是稳定身份。需要稳定寻址时用后者，需要表达“放在这里”时用前者。锚点决定新任务的父任务与层级：新任务成为锚点的同级邻居。
+   - 位置编号继续由文档树按文档顺序计算、不写入文件；插入不影响任何任务的 ~:ID:~，因此 ~DEPENDS_ON~ 与链接仍指向同一任务。
+   - 插入仍然走一次写入：~--preview~ 返回拟更改内容、摘要与 ~previewHash~，~--preview-hash~ 在写入前复核快照，语义与其它变更命令一致。依赖顺序校验不变，出现顺序冲突时仍拒绝并在报错中点名冲突的两条任务。
+
+3. *在 DONE 父任务下创建会自动重开父任务*
+   - ~task create~ 的父任务为 DONE 时，命令在同一事务内把父任务改回 DOING 并插入新任务，不再报错退出。输出必须明确指出重开了哪个父任务（位置与 ~:ID:~），文本模式与 ~--json~ 载荷都要带上这条信息。预览内容同样包含这次状态变更，~previewHash~ 则锁定快照与请求参数，两者一起保证确认过的预览不会漂移。
+   - 父任务上既有的历史证据、验收标准与其它内容原样保留，不追加伪造的 ~reopen~ 证据条目，也不改写已完成的子任务状态。
+   - 已知风险：调用方忽略输出时，一个原本 DONE 的父任务会安静地失去已交付状态。缓解措施是上面那条强制告知，加上预览阶段即可见的状态变化，使人或代理在写入前就能看到。若评审认为告知不足，可在后续变更中收紧为显式确认参数。
+   - CANCELLED 父任务不自动重开：取消是一次有意的放弃，自动复原会抹掉这个意图。该情形继续拒绝，并在消息里列出两条出路（先 ~openspec task reopen~ 父任务，或改挂到下一个未关闭的父任务下）。
+   - ~task move~ 移入已关闭父任务的行为不变，仍被拒绝，修复提示指向 ~task reopen~ 。
+
+* Non-Goals
+
+- 不改 Org 文件格式、指令行（~#+TODO:~、~#+STARTUP: num~、~#+OPENSPEC_TASK_MODEL:~）、属性抽屉或证据结构。
+- 不改依赖规则本身：不放松“依赖必须出现在文档靠前位置”的约束，也不新增隐式依赖。
+- 不与外部编排器耦合：OpenSpec 不导入、不调用 ~orch~、~orca~ 或 ~hc~，三个新增能力都由 CLI 自身完成。
+- 不新增 shell 集成层，不修改命令审批机制；本变更只让 ~openspec ...~ 命令自身可以点名目录。
+- 不提供 ~--parent <selector>~ 或其它“一次调用改挂父任务”的参数；跨父任务插入仍需 ~openspec task move~，本次未被请求。
+- 不改变 ~task move~、~task reorder~、~task split~ 的既有语义与参数。
+- 不把 ~-C~ 做成 program 级全局选项，也不为宿主适配器（Pi、MCP、Emacs）新增同名参数；它们继续按自身 cwd 调用 CLI。
+- 不为 Markdown schema 增加对应能力。
+
+* Capabilities
+
+** New Capabilities
+
+- ~cli-root-selection~ ：根作用域命令共用的“目标根目录”输入契约。定义 ~-C <dir>~ 的逐命令声明方式、省略时的当前目录默认值、从该目录开始的最短祖先查找、找不到根时的诊断与修复提示，以及 ~--json~ 输出中 ~root~ 字段保持既有形态、作为调用方核验解析结果的回执。也规定新增根作用域命令必须登记该选项。
+
+** Modified Capabilities
+
+- ~org-task-editing~ ：~task create~ 增加 ~--after~ 与 ~--before~ 锚点插入，与 ~--id~ 互斥，保留预览、~previewHash~ 与原子写入契约；在 DONE 父任务下创建时于同一事务内把父任务改回 DOING 并在文本与 JSON 输出中告知，CANCELLED 父任务仍拒绝并给出出路。
+- ~org-task-identity~ ：在同层中间插入时，新任务占据插入点位置，后续同层任务的位置编号随之顺延；位置仍是按文档顺序计算的值，~:ID:~ 与 ~DEPENDS_ON~ 不受编号变化影响。
+- ~cli-completion~ ：补全注册表为每个根作用域命令登记 ~-C~（含长别名时一并登记），并为 ~task create~ 登记 ~--after~ 与 ~--before~，使补全、帮助文本与实际可用参数保持一致。
+- ~schema-resolution~ ：该规格声明“与其它根作用域命令相同的优先级与诊断”，起点目录可变后需在 delta 中把这一条与 ~cli-root-selection~ 对齐。
+
+* Impact
+
+- *根解析*：修改 ~src/core/root-selection.ts~（~startPath~ 已在 ~:442~ 存在，需从 ~resolveRootForCommand~ 的 ~:592~ 一路透传到各调用点）、~src/cli/index.ts~（逐命令注册 ~-C~；~:505~ 的隐式根判断同样依赖 ~process.cwd()~）、~src/commands/task.ts~（~resolveOrgTaskContext~ 在 ~:299~ 组装解析选项）。
+- *短选项冲突*：~-C~ 需要与 Commander 现有短选项（如 ~archive~ 的 ~-y~、~show~ 的 ~-r~、各命令的 ~-h~）逐一核对；逐命令挂载让冲突可以在单个命令内发现，而不是全局不可用。
+- *任务创建*：修改 ~src/cli/commands/task.ts~（~create~ 的参数声明在 ~:132~ 起）与 ~src/commands/task.ts~（~TaskCreateOptions~ 在 ~:73~、~taskCreateCommand~ 在 ~:567~）；位置与锚点判定落在 ~src/core/org-task-identity.ts:22~ 与 ~src/core/org-task-editor.ts:2441~。
+- *自动重开*：~src/core/org-task-identity.ts:33~ 的 ~parent_closed~ 分支对 ~create~ 改为可重开路径，对其它变更命令保持拒绝；事务与输出落在 ~src/core/org-task-editor.ts~ 的创建流程与 ~src/commands/task.ts~ 的预览/结果渲染处，重开的父任务必须同时出现在文本摘要与 JSON 载荷中。
+- *补全与文档*：~src/core/completions/command-registry.ts~ 的多个条目（~task create~ 在 ~:408~ 起，其余根作用域命令各自的条目）、~docs/cli.md~ 与 ~docs-lab/reference/cli.md~。两份文档目前都没有 ~openspec task~ 命令的成节说明，因此需要在其中补上被改动的参数说明，而不是只改一行表格。
+- *宿主适配器*：~-C~ 仅存在于 CLI；Pi、MCP、Emacs 适配器继续按自身 cwd 调用，不新增工具参数，因此适配器契约文本无需改动。
+- *测试*：~test/commands/org-task-editing.test.ts~（锚点插入、DONE 父任务自动重开与证据保留、CANCELLED 仍拒绝）、~test/core/root-selection.test.ts~、~test/core/completions/command-registry.test.ts~，以及需要覆盖跨目录调用的 ~test/cli-e2e/~ 用例。
+- *兼容性*：新增参数均为可选，现有脚本与适配器调用保持有效；新约束只有两条：~--id~ 与 ~--after~/~--before~ 互斥，以及 DONE 父任务下创建不再失败而是重开父任务。
+
+* Open Questions
+
+无待决问题。store 解析的范围已按推荐方案确定：~-C~ 仅改变根发现的起点目录，store 解析在已发现的根上原样运行。

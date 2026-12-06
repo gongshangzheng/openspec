@@ -9,6 +9,7 @@ import { PowerShellGenerator } from '../../../src/core/completions/generators/po
 import { ZshGenerator } from '../../../src/core/completions/generators/zsh-generator.js';
 import { WORKFLOW_ROLES } from '../../../src/commands/workflow/role-contract.js';
 import { STORE_SELECTION_GUIDANCE } from '../../../src/core/templates/workflows/store-selection.js';
+import { ROOT_SCOPED_COMMAND_PATHS } from '../../../src/cli/commands/root-option.js';
 import { getCommandPath, program } from '../../../src/cli/index.js';
 import type {
   CommandDefinition,
@@ -274,6 +275,152 @@ describe('command completion registry', () => {
     expect(zsh).toContain(':value:(solo planner executor verifier)');
   });
 
+  function commanderPaths(command: Command, parentPath = ''): Array<{ path: string; command: Command }> {
+    return visibleChildCommands(command).flatMap((child) => {
+      const commandPath = parentPath ? `${parentPath} ${child.name()}` : child.name();
+      return [{ path: commandPath, command: child }, ...commanderPaths(child, commandPath)];
+    });
+  }
+
+  function commanderAt(commandPath: string): Command | undefined {
+    return commanderPaths(program).find((entry) => entry.path === commandPath)?.command;
+  }
+
+  function registryAt(commandPath: string): CommandDefinition | undefined {
+    let entries: CommandDefinition[] | undefined = COMMAND_REGISTRY;
+    let entry: CommandDefinition | undefined;
+    for (const segment of commandPath.split(' ')) {
+      entry = (entries ?? []).find((candidate) => candidate.name === segment);
+      if (!entry) {
+        return undefined;
+      }
+      entries = entry.subcommands;
+    }
+    return entry;
+  }
+
+  function registryCwdPaths(): string[] {
+    const walk = (entries: CommandDefinition[] | undefined, parentPath = ''): string[] =>
+      (entries ?? []).flatMap((entry) => {
+        const entryPath = parentPath ? `${parentPath} ${entry.name}` : entry.name;
+        return [
+          ...(entry.flags.some((flag) => flag.name === 'cwd') ? [entryPath] : []),
+          ...walk(entry.subcommands, entryPath),
+        ];
+      });
+    return walk(COMMAND_REGISTRY);
+  }
+
+  /** The zsh function body that renders one command's flags and positionals. */
+  function zshCommandFunction(script: string, commandPath: string): string {
+    const name = `_openspec_${commandPath.replace(/ /gu, '_')}`;
+    const start = script.indexOf(`\n${name}() {`);
+    expect(start, `${commandPath} zsh completion function`).toBeGreaterThanOrEqual(0);
+    return script.slice(start, script.indexOf('\n}\n', start));
+  }
+
+  it('declares -C/--cwd on every root-scoped command with one shared definition', () => {
+    for (const commandPath of ROOT_SCOPED_COMMAND_PATHS) {
+      const command = commanderAt(commandPath);
+      expect(command, `${commandPath} command`).toBeDefined();
+      const option = command?.options.find((candidate) => candidate.long === '--cwd');
+      expect(option, `${commandPath} --cwd Commander option`).toBeDefined();
+      expect(option?.short, `${commandPath} -C short option`).toBe('-C');
+      expect(option?.required, `${commandPath} --cwd takes a directory`).toBe(true);
+      // One definition drives help text and completions alike.
+      expect(option?.description, `${commandPath} --cwd help`).toBe(COMMON_FLAGS.cwd.description);
+
+      const flag = registryAt(commandPath)?.flags.find((candidate) => candidate.name === 'cwd');
+      expect(flag, `${commandPath} --cwd registry flag`).toBeDefined();
+      expect(flag?.short, `${commandPath} -C registry short`).toBe('C');
+      expect(flag?.takesValue, `${commandPath} --cwd registry value`).toBe(true);
+      expect(flag?.description, `${commandPath} --cwd registry description`).toBe(
+        COMMON_FLAGS.cwd.description
+      );
+    }
+  });
+
+  it('keeps the root-scoped list and the declarations in step', () => {
+    // One list feeds the CLI declaration and the registry; a root-scoped
+    // command missing from it fails here instead of shipping without the flag.
+    const declared = commanderPaths(program)
+      .filter(({ command }) => command.options.some((option) => option.long === '--cwd'))
+      .map(({ path: commandPath }) => commandPath);
+    expect(declared.filter((commandPath) => !commandPath.startsWith('task ')).sort()).toEqual(
+      [...ROOT_SCOPED_COMMAND_PATHS].sort()
+    );
+
+    // Every `openspec task` subcommand carries it through the shared flag group.
+    const taskGroup = commanderAt('task');
+    expect(taskGroup, 'task command').toBeDefined();
+    expect(declared.filter((commandPath) => commandPath.startsWith('task '))).toEqual(
+      visibleChildCommands(taskGroup as Command).map((child) => `task ${child.name()}`)
+    );
+
+    // Selecting a root through --store and declaring a start directory are the
+    // same property; a command that grows one without the other is drift.
+    for (const { path: commandPath, command } of commanderPaths(program)) {
+      const hasStore = command.options.some((option) => option.long === '--store');
+      const hasCwd = command.options.some((option) => option.long === '--cwd');
+      expect(hasCwd, `${commandPath} -C and --store travel together`).toBe(hasStore);
+    }
+
+    expect(registryCwdPaths().sort(), 'registry agrees with Commander').toEqual(declared.sort());
+  });
+
+  it('does not offer -C on commands that do not resolve a root', () => {
+    for (const commandPath of [
+      'completion',
+      'completion generate',
+      'version',
+      'feedback',
+      'init',
+      'update',
+      'store list',
+      'config list',
+    ]) {
+      const command = commanderAt(commandPath);
+      expect(command, `${commandPath} command`).toBeDefined();
+      expect(
+        command?.options.some((option) => option.long === '--cwd'),
+        `${commandPath} --cwd option`
+      ).toBe(false);
+      expect(command?.helpInformation(), `${commandPath} help text`).not.toContain('--cwd');
+      expect(
+        registryAt(commandPath)?.flags.some((flag) => flag.name === 'cwd'),
+        `${commandPath} registry flag`
+      ).toBe(false);
+    }
+  });
+
+  it('generates the same -C/--cwd coverage for zsh, bash, fish, and powershell', () => {
+    const expected = registryCwdPaths().length;
+    expect(expected).toBeGreaterThan(ROOT_SCOPED_COMMAND_PATHS.length);
+
+    const zsh = new ZshGenerator().generate(COMMAND_REGISTRY);
+    const bash = new BashGenerator().generate(COMMAND_REGISTRY);
+    const fish = new FishGenerator().generate(COMMAND_REGISTRY);
+    const powershell = new PowerShellGenerator().generate(COMMAND_REGISTRY);
+
+    // One flag entry per declaring command, in every shell: the generators add
+    // no commands or flags of their own.
+    expect(zsh.match(/\(-C --cwd\)/gu)?.length, 'zsh').toBe(expected);
+    expect(bash.match(/local flags="[^"]*-C --cwd/gu)?.length, 'bash').toBe(expected);
+    expect(fish.match(/-l cwd/gu)?.length, 'fish').toBe(expected);
+    expect(powershell.match(/@\{Name="--cwd"/gu)?.length, 'powershell').toBe(expected);
+
+    // Every root-scoped command advertises it; commands that never resolve a
+    // root never do.
+    for (const commandPath of ROOT_SCOPED_COMMAND_PATHS) {
+      expect(zshCommandFunction(zsh, commandPath), `${commandPath} zsh completion`).toContain(
+        "'(-C --cwd)'{-C,--cwd}"
+      );
+    }
+    for (const commandPath of ['completion', 'completion generate', 'version', 'feedback', 'init']) {
+      expect(zshCommandFunction(zsh, commandPath), `${commandPath} zsh completion`).not.toContain('cwd');
+    }
+  });
+
   it('tracks store subcommands under the store: telemetry path', () => {
     const storeGroup = program.commands.find((child) => child.name() === 'store');
     expect(storeGroup).toBeDefined();
@@ -295,6 +442,7 @@ describe('command completion registry', () => {
       'goal',
       'schema',
       'json',
+      'cwd',
       'store',
     ]);
 

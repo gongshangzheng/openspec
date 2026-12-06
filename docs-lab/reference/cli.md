@@ -71,6 +71,33 @@ Every command takes `-h, --help`. The bare `openspec` command also takes:
 - `-V, --version`: print the CLI version.
 - `--no-color`: disable colored output.
 
+## Choosing the OpenSpec root
+
+A command that reads or writes OpenSpec files resolves a root first. `-C <dir>`, long form `--cwd <dir>`, picks the directory that search starts from.
+
+```bash
+openspec list -C ../checkout-api                              # another checkout's changes
+openspec task next --change add-rate-limit -C ../checkout-api  # work in that change
+```
+
+| Fact | Contract |
+|---|---|
+| Option | `-C <dir>` and `--cwd <dir>` are one option; both resolve the same root. |
+| Default start directory | The process working directory. |
+| Search | The nearest ancestor of the start directory that holds a qualifying `openspec/` root. The start directory can be a subdirectory deep inside that root. |
+| Missing value or not a directory | Exits 1 with `The --cwd path is not an existing directory: <dir>` and `Fix: Rerun with -C <existing-directory>.` No OpenSpec file is read. |
+| No root above the start directory | With no `--store`, no `store:` pointer, and no global default store to fall back on, exits 1 with `No OpenSpec root found from <dir>.` and `Fix: Run openspec init to create a root here.` When registered stores exist, the message lists them and the fix is `--store <id>` instead. With `-C`, the start directory is never accepted as an implicit root. |
+| Store resolution | Unchanged. `--store <id>`, a project `store:` pointer, and the global default store keep their precedence, evaluated against the root the search finds. |
+| Without the option | Behavior is unchanged: the search starts at the working directory, and the commands that accept an implicit root still do. |
+| Reported root | `--json` puts the resolved root in `root`: `path` is that root's directory and `source` is `nearest`, `declared`, `store`, `global_default`, or `implicit`. |
+
+`-C` is declared per command, not as a global option. It is offered on `list`, `show`, `view`, `validate`, `sync`, `archive`, `status`, `instructions`, `schemas`, `new change`, `context`, `doctor`, and every `openspec task` subcommand. Commands that resolve no root, such as `init`, `update`, `completion`, `version`, `feedback`, `store`, `config`, `schema`, and `workset`, do not accept it.
+
+**Exit codes**
+
+- `0`: the command ran against the root it resolved.
+- `1`: the start directory is missing, is not a directory, or has no OpenSpec root above it.
+
 ## openspec init
 
 Initializes OpenSpec in a project.
@@ -1222,6 +1249,142 @@ When no `openspec/` directory was found and `new change` created one, the JSON h
 
 - `0`: change created.
 - `1`: the change already exists, or the schema is unknown.
+
+## openspec task create
+
+Creates one Org task in a change's `tasks.org`, either at the next free position or next to an existing task.
+
+The change must use the Org workflow (`spec-driven-org`), where tasks live in `tasks.org`. A change on a markdown schema exits 1 with `Change '<id>' uses schema '<schema>' and does not use the Org workflow.`
+
+```bash
+openspec task create --change add-rate-limit --id 2.3 \
+  --title "Return 429" --criteria "Burst traffic is rejected with Retry-After."
+openspec task create --change add-rate-limit \
+  --after id:5f1c9d2e-7a4b-4c1d-8e2f-3a4b5c6d7e8f \
+  --title "Log rejected bursts" --criteria "Each rejected burst is logged with its client id."
+```
+
+**Options**
+
+| Flag | Effect |
+|---|---|
+| `--change <id>` | Change that owns `tasks.org`. Required. |
+| `--id <position>` | Next free position (`1`, `2.3`). Refused when occupied, when the parent is missing, and when it skips a sibling. Mutually exclusive with `--after` and `--before`. |
+| `--after <selector>` | Insert as the next sibling after the selector, past the end of its subtree. |
+| `--before <selector>` | Insert as the previous sibling before the selector. |
+| `--title <text>` | Task title. Required. |
+| `--description <text>` | Description body. |
+| `--criteria <text>` | Acceptance criteria body. |
+| `--depends-on <ids>` | Comma-separated dependency task selectors. |
+| `--files <patterns>` | Comma-separated repository-relative file patterns. |
+| `--resources <names>` | Comma-separated exclusive resource names. |
+| `--driver <name>` | Preferred dispatch driver. |
+| `--preview` | Print the summary, `previewHash`, and diff without writing. |
+| `--preview-hash <hash>` | Write only when the hash still matches the current file and parameters. |
+| `-C, --cwd <dir>` | Start [root discovery](#choosing-the-openspec-root) from this directory. |
+| `--store <id>` | Use a registered store as the OpenSpec root. |
+| `--json` | Print the result as JSON. |
+
+Pass exactly one of `--id`, `--after`, or `--before`.
+
+**Anchor selectors**
+
+An anchor accepts a task selector in one of two forms:
+
+| Form | Example | Stable |
+|---|---|---|
+| Position | `7.3` | No. Positions are recomputed from document order, so every later sibling shifts on insert. |
+| Native id | `id:5f1c9d2e-7a4b-4c1d-8e2f-3a4b5c6d7e8f` | Yes. The id lives in the task's `:ID:` property and does not change. |
+
+`--after` inserts past the anchor's whole subtree, `--before` inserts ahead of the anchor's first line. The new task becomes the anchor's sibling, so the anchor decides the parent and the level. Later same-level tasks take the next number; their `:ID:` and `DEPENDS_ON` values stay as they were.
+
+A position anchor follows the same rule as every write by position: preview, then write with the returned hash. Without that pair, create exits 1 and writes nothing:
+
+```text
+✖ Error: Writing by task position requires --preview and a matching --preview-hash. Use id:<org-id> for a stable selector.
+```
+
+```bash
+openspec task create --change add-rate-limit --before 2 \
+  --title "Log rejected bursts" --criteria "Each rejected burst is logged with its client id." --preview
+openspec task create --change add-rate-limit --before 2 \
+  --title "Log rejected bursts" --criteria "Each rejected burst is logged with its client id." \
+  --preview-hash c803f93dd382924128457708d8a4d2e9f54d17cf4b26f2e2a5a65e63931dfc73@77ebb224db5f5cea37f59d29b9ff31ee
+```
+
+An `id:<org-id>` anchor needs neither flag, because it names the task rather than its current number.
+
+**Output**
+
+```text
+Created task at '3'
+```
+
+With `--preview`, the same summary prints first, then the hash and the diff:
+
+```text
+Created task at '2'
+Preview hash: c803f93dd382924128457708d8a4d2e9f54d17cf4b26f2e2a5a65e63931dfc73@77ebb224db5f5cea37f59d29b9ff31ee
+
+--- a/tasks.org
++++ b/tasks.org
+@@ line 19 @@
+  :ID: 33333333-3333-4333-8333-333333333333
+  :END:
++ * TODO Log rejected bursts
++ :PROPERTIES:
++ :ID: fdfd0935-09a5-42c3-9b7c-99b6de202ddd
++ :END:
++ ** Acceptance Criteria
++ Each rejected burst is logged with its client id.
+  * TODO Ship search
+  :PROPERTIES:
+```
+
+With `--json`, the payload carries `previewHash`, `snapshotHash`, `applied`, `summary`, `details`, and `root`. `details` holds the new task's `position` and `orgId`, the anchor it was placed against, and `positionChanges` listing every task whose number moved.
+
+**DONE parents**
+
+Create writes the child and changes a DONE parent's title line back to DOING in the same write. The summary names the parent, its position, and its id:
+
+```text
+Created task at '1.3'. Reopened parent task '1' (:ID: 11111111-1111-4111-8111-111111111111) from DONE to DOING.
+```
+
+`--preview` prints that sentence in its summary and shows the `DONE` to `DOING` title change in the diff. `--json` adds `details.reopenedParents`:
+
+```json
+"details": {
+  "position": "1.3",
+  "parentPosition": "1",
+  "reopenedParents": [
+    {
+      "orgId": "11111111-1111-4111-8111-111111111111",
+      "position": "1",
+      "from": "DONE",
+      "to": "DOING"
+    }
+  ]
+}
+```
+
+Only the parent's title line changes. Its acceptance criteria, evidence, and other content stay byte for byte, and no reopen evidence entry is added. A CANCELLED parent still refuses the create with `parent_closed`, and the message gives both ways out: reopen the parent, or attach the new task under the next open parent.
+
+**Failures**
+
+| Situation | Result |
+|---|---|
+| `--id` together with `--after` or `--before`, or `--after` together with `--before` | Exits 1 with `conflicting_position`; `tasks.org` is untouched. |
+| None of `--id`, `--after`, `--before` | Exits 1 with `missing_position`. |
+| Position anchor without `--preview` and a matching `--preview-hash` | Exits 1 with `position_preview_required`. |
+| A `--preview-hash` from an older preview | Exits 1 with `preview_hash_mismatch`; re-run `--preview` for a fresh hash. |
+| The insert leaves a task depending on one that now appears later in the document | Exits 1 with `dependency_conflict`, naming both tasks. |
+| The anchor sits under a CANCELLED parent | Exits 1 with `parent_closed` and the two fixes above. |
+
+**Exit codes**
+
+- `0`: the task was created, or a preview printed.
+- `1`: a placement, anchor, hash, or dependency rule refused the write.
 
 ## openspec status
 

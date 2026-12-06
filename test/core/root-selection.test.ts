@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   resolveOpenSpecRoot,
+  resolveRootForCommand,
   RootSelectionError,
 } from '../../src/core/root-selection.js';
 import {
@@ -562,6 +563,32 @@ describe('resolveOpenSpecRoot', () => {
       resolveOpenSpecRoot({ startPath: scratch, globalDataDir })
     ).rejects.toMatchObject({
       diagnostic: expect.objectContaining({ code: 'no_root_with_registered_stores' }),
+    });
+  });
+
+  describe('explicit command cwd', () => {
+    it('validates the directory before resolving even an explicit store', async () => {
+      const file = path.join(tempDir, 'file');
+      fs.writeFileSync(file, 'file');
+      for (const cwd of [file, path.join(tempDir, 'missing')]) {
+        const error = await expectRootSelectionError(
+          resolveRootForCommand({ cwd, store: 'missing-store' }), 'invalid_cwd'
+        );
+        expect(error.message).toContain(cwd);
+        expect(error.diagnostic.fix).toContain('-C <existing-directory>');
+      }
+    });
+
+    it('retains global default selection when an explicit start has no local root', async () => {
+      const storeRoot = await registerStore('team-plans');
+      // resolveRootForCommand uses the XDG data directory, unlike registerStore's override.
+      const registryPath = path.join(globalDataDir, 'stores', 'registry.yaml');
+      const target = path.join(process.env.XDG_DATA_HOME!, 'openspec', 'stores', 'registry.yaml');
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.copyFileSync(registryPath, target);
+      setDefaultStore('team-plans');
+      const root = await resolveRootForCommand({ cwd: mkdir('scratch') }, { json: true });
+      expect(root).toMatchObject({ path: storeRoot, source: 'global_default' });
     });
   });
 
