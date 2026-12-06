@@ -85,7 +85,7 @@ Integrated commit 8566e72f63b6638b510d8ae046eca36fbf5d567d independently verifie
 :RECORDED_AT: 2026-12-06T05:31:29.556Z
 :END:
 Integrated commit 8bbb04f3b1538a06d3c82308b0a53041fe873214 independently verified PASS by verifier-code (Swarm #56). Only .github/workflows/README.md modified; git diff --check exit 0; DeepSeek executor ran 27 workflow-vs-README fact assertions + test/ci-docs-only.test.ts 2/2 passed; verifier confirmed README matches targeted-verify.yml and scripts/targeted-verify.mjs (workflow_dispatch inputs, fixed windows-graph target, cold/warm benchmark, 5 phase timings, 10-20x as measurement target, full CI gates unchanged).
-* DOING 在 Windows CI 上执行冷热缓存定向验证并记录实测加速对比
+* DONE 在 Windows CI 上执行冷热缓存定向验证并记录实测加速对比
 :PROPERTIES:
 :ID: 583d32f2-2f25-4a4c-8b64-09ce3ddc8d53
 :DEPENDS_ON: 38216fb9-c3b5-4f76-884c-cebae0137ad9, 17ba67fc-1bc9-4460-a394-d7f166bbd578
@@ -93,3 +93,14 @@ Integrated commit 8bbb04f3b1538a06d3c82308b0a53041fe873214 independently verifie
 在包含 3 个目标测试文件（~test/commands/graph.test.ts~、~test/core/org-task-graph-changes.test.ts~、~test/core/org-task-graph-svg-sample.test.ts~）的分支或合并后提交上，通过 ~workflow_dispatch~ 分别触发 ~windows-graph~ 的冷缓存（~cold~）与热缓存（~warm~，包含命中缓存的第二次运行）定向验证，下载对应 JSON 证据产物并运行 ~node scripts/targeted-verify.mjs compare~ 与已核实的 14 分 10 秒基线（850000 ms）对比。
 ** Acceptance Criteria
 取得冷缓存与热缓存（~cacheHit~ 为 ~true~）两次 Windows GitHub Actions 真实运行的 workflow run 链接、job 标识、提交 SHA、五段实测耗时与 JSON 证据产物，并用 ~node scripts/targeted-verify.mjs compare~ 输出实测加速比（将 10 至 20 倍作为待测目标对比记录，而非硬性前提），全部证据记入本任务 ~Evidence~。
+** Evidence
+*** [PASS] 2026-12-06T07:51:45.229Z Real Windows CI benchmark complete (5/5): cold 71.38s (11.91x), warm 66.72s (12.74x, cacheHit:true) vs 850s baseline
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: ce6e41893e30cfec035c0dee6a2f55b4bdbf78ac0d69957e35ec45653a791398
+:RECORDED_AT: 2026-12-06T07:51:45.229Z
+:END:
+Runs on verify/targeted-windows-ci (870b6071):
+- Cold (47624231957, cacheHit:disabled): executionMs 71376.68ms (setup 40614ms, install 13040.57ms, build 9048.93ms, test 8673.18ms), totalWithQueueMs 77396.68ms, speedupVsBaseline 11.91x.
+- Warm #1 (47624594549, cacheHit:true) & Warm #2 (47624687028, cacheHit:true): median/warm executionMs 66716.89ms (setup 40256ms, install 10281.69ms, build 8289.31ms, test 7889.89ms), speedupVsBaseline 12.74x, speedupVsCold 1.07x (savedMsVsCold 4659.79ms), withinTargetRange:true (10-20x).
+Command: node scripts/targeted-verify.mjs compare --baseline-ms 850000 --cold ... --warm ... --warm ...
