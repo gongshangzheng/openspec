@@ -76,6 +76,37 @@ These options work with all commands:
 
 ---
 
+## Root Selection
+
+Commands that read or write OpenSpec files resolve a root before doing any work: `--store <id>` when you name a store, otherwise the nearest `openspec/` directory above the start directory.
+
+`-C <dir>`, long form `--cwd <dir>`, sets that start directory:
+
+| Option | Description |
+|--------|-------------|
+| `-C, --cwd <dir>` | Resolve the OpenSpec root from `<dir>` instead of the process working directory |
+
+The value must be an existing directory. A missing path or a file exits 1 with `The --cwd path is not an existing directory: <dir>` and a pasteable fix. The search walks up from `<dir>` to the nearest qualifying root, so a subdirectory works. With `-C`, a directory that holds no root is an error (`No OpenSpec root found from <dir>.`) instead of an implicit root. Store resolution is untouched: `--store <id>`, a project `store:` pointer, and the global default store keep their precedence on the root that was found.
+
+Omit `-C` and behavior is unchanged: the search starts at the working directory, and implicit roots stay available.
+
+`-C` is per command, not global. It is accepted by `list`, `show`, `view`, `validate`, `sync`, `archive`, `status`, `instructions`, `schemas`, `new change`, `context`, `doctor`, and every `openspec task` subcommand.
+
+```bash
+# Read another checkout's change without leaving this one
+openspec task list --change add-rate-limit -C ../checkout-api
+
+# Insert into that change; only that root's tasks.org changes
+openspec task create --change add-rate-limit -C ../checkout-api \
+  --after id:5f1c9d2e-7a4b-4c1d-8e2f-3a4b5c6d7e8f \
+  --title "Log rejected bursts" \
+  --criteria "Each rejected burst is logged with its client id."
+```
+
+An `id:<org-id>` anchor resolves to that task wherever it currently sits, so the insert needs no preview hash. Position anchors and the DONE-parent reopen are documented in the [CLI reference](../docs-lab/reference/cli.md#openspec-task-create).
+
+---
+
 ## Setup Commands
 
 ### `openspec init`
