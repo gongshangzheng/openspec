@@ -3,7 +3,7 @@
 #+OPENSPEC_TASK_MODEL: leaf-v1
 #+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED
 
-* TODO 实现定向验证执行与证据脚本
+* DOING 实现定向验证执行与证据脚本
 :PROPERTIES:
 :ID: f38bf57b-6b12-4e47-9884-5c905f89bcbd
 :FILES: scripts/targeted-verify.mjs
