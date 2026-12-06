@@ -1,19 +1,13 @@
 import { COMMON_FLAGS } from './shared-flags.js';
 import type { CommandDefinition, FlagDefinition } from './types.js';
 
-// Every `openspec task` subcommand registers the explicit root-discovery
-// starting directory through addCwdOption, so every registry entry carries it.
-const ORG_TASK_CWD_FLAG: FlagDefinition = {
-  name: 'cwd',
-  short: 'C',
-  description:
-    'Resolve the OpenSpec root from this directory instead of the process working directory',
-  takesValue: true,
-};
-
+// Every root-scoped command registers the explicit root-discovery starting
+// directory through addCwdOption, and every registry entry carries the same
+// definition, so help text and completion suggestions cannot drift. `openspec
+// task` covers all of its subcommands through this shared flag group.
 const ORG_TASK_SCOPE_FLAGS = [
   { name: 'change', description: 'Change name', takesValue: true },
-  ORG_TASK_CWD_FLAG,
+  COMMON_FLAGS.cwd,
   COMMON_FLAGS.json,
   COMMON_FLAGS.store,
 ];
@@ -145,6 +139,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
         values: ['recent', 'name'],
       },
       COMMON_FLAGS.json,
+      COMMON_FLAGS.cwd,
       COMMON_FLAGS.store,
     ],
   },
@@ -152,6 +147,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
     name: 'view',
     description: 'Display an interactive dashboard of specs and changes',
     flags: [
+      COMMON_FLAGS.cwd,
       COMMON_FLAGS.store,
     ],
   },
@@ -193,6 +189,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
         takesValue: true,
       },
       COMMON_FLAGS.noInteractive,
+      COMMON_FLAGS.cwd,
       COMMON_FLAGS.store,
     ],
   },
@@ -232,6 +229,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
         description: 'Show specific requirement by ID (JSON only, spec-specific)',
         takesValue: true,
       },
+      COMMON_FLAGS.cwd,
       COMMON_FLAGS.store,
     ],
   },
@@ -243,6 +241,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
     positionals: [{ name: 'change-name', type: 'change-id', optional: true }],
     flags: [
       COMMON_FLAGS.json,
+      COMMON_FLAGS.cwd,
       COMMON_FLAGS.store,
     ],
   },
@@ -270,6 +269,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
         name: 'json',
         description: 'Output as JSON (non-interactive)',
       },
+      COMMON_FLAGS.cwd,
       COMMON_FLAGS.store,
     ],
   },
@@ -292,6 +292,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
         takesValue: true,
       },
       COMMON_FLAGS.json,
+      COMMON_FLAGS.cwd,
       COMMON_FLAGS.store,
     ],
   },
@@ -313,6 +314,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
       },
       WORKFLOW_ROLE_FLAG,
       COMMON_FLAGS.json,
+      COMMON_FLAGS.cwd,
       COMMON_FLAGS.store,
     ],
   },
@@ -330,7 +332,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
             description: 'Change name',
             takesValue: true,
           },
-          ORG_TASK_CWD_FLAG,
+          COMMON_FLAGS.cwd,
           COMMON_FLAGS.json,
           COMMON_FLAGS.store,
         ],
@@ -353,7 +355,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
           },
           COMMON_FLAGS.json,
           COMMON_FLAGS.store,
-          ORG_TASK_CWD_FLAG,
+          COMMON_FLAGS.cwd,
           {
             name: 'sections',
             description: 'Select description, criteria, evidence, custom, or all',
@@ -475,7 +477,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
             description: 'Expected previewHash from --preview',
             takesValue: true,
           },
-          ORG_TASK_CWD_FLAG,
+          COMMON_FLAGS.cwd,
           COMMON_FLAGS.json,
           COMMON_FLAGS.store,
         ],
@@ -540,7 +542,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
             description: 'Expected previewHash from --preview',
             takesValue: true,
           },
-          ORG_TASK_CWD_FLAG,
+          COMMON_FLAGS.cwd,
           COMMON_FLAGS.json,
           COMMON_FLAGS.store,
         ],
@@ -565,7 +567,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
             description: 'Expected previewHash from --preview',
             takesValue: true,
           },
-          ORG_TASK_CWD_FLAG,
+          COMMON_FLAGS.cwd,
           COMMON_FLAGS.json,
           COMMON_FLAGS.store,
         ],
@@ -590,7 +592,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
             description: 'Expected previewHash from --preview',
             takesValue: true,
           },
-          ORG_TASK_CWD_FLAG,
+          COMMON_FLAGS.cwd,
           COMMON_FLAGS.json,
           COMMON_FLAGS.store,
         ],
@@ -631,7 +633,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
             description: 'Expected previewHash from --preview',
             takesValue: true,
           },
-          ORG_TASK_CWD_FLAG,
+          COMMON_FLAGS.cwd,
           COMMON_FLAGS.json,
           COMMON_FLAGS.store,
         ],
@@ -672,7 +674,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
             description: 'Expected previewHash from --preview',
             takesValue: true,
           },
-          ORG_TASK_CWD_FLAG,
+          COMMON_FLAGS.cwd,
           COMMON_FLAGS.json,
           COMMON_FLAGS.store,
         ],
@@ -710,7 +712,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
             takesValue: true,
           },
           ...ORG_TASK_PREVIEW_FLAGS,
-          ORG_TASK_CWD_FLAG,
+          COMMON_FLAGS.cwd,
           COMMON_FLAGS.json,
           COMMON_FLAGS.store,
         ],
@@ -727,7 +729,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
             takesValue: true,
           },
           ...ORG_TASK_PREVIEW_FLAGS,
-          ORG_TASK_CWD_FLAG,
+          COMMON_FLAGS.cwd,
           COMMON_FLAGS.json,
           COMMON_FLAGS.store,
         ],
@@ -758,7 +760,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
             description: 'Atomically transition the reopened leaf directly to DOING when entry prerequisites are satisfied',
           },
           ...ORG_TASK_PREVIEW_FLAGS,
-          ORG_TASK_CWD_FLAG,
+          COMMON_FLAGS.cwd,
           COMMON_FLAGS.json,
           COMMON_FLAGS.store,
         ],
@@ -772,7 +774,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
             description: 'Change name',
             takesValue: true,
           },
-          ORG_TASK_CWD_FLAG,
+          COMMON_FLAGS.cwd,
           COMMON_FLAGS.json,
           COMMON_FLAGS.store,
         ],
@@ -801,6 +803,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
     description: 'List available workflow schemas with descriptions',
     flags: [
       COMMON_FLAGS.json,
+      COMMON_FLAGS.cwd,
       COMMON_FLAGS.store,
     ],
   },
@@ -831,6 +834,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
             takesValue: true,
           },
           COMMON_FLAGS.json,
+          COMMON_FLAGS.cwd,
           COMMON_FLAGS.store,
         ],
       },
@@ -951,6 +955,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
         name: 'force',
         description: 'Overwrite an existing --code-workspace file',
       },
+      COMMON_FLAGS.cwd,
     ],
   },
   {
@@ -958,6 +963,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
     description: 'Report relationship health for the resolved OpenSpec root',
     flags: [
       COMMON_FLAGS.json,
+      COMMON_FLAGS.cwd,
       COMMON_FLAGS.store,
     ],
   },

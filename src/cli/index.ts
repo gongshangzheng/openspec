@@ -13,6 +13,7 @@ import { registerContextCommand } from './commands/context.js';
 import { registerWorksetCommand } from './commands/workset.js';
 import { registerTaskCommand } from './commands/task.js';
 import { registerMcpCommand } from './commands/mcp.js';
+import { registerRootScopedCwdOptions } from './commands/root-option.js';
 import { DEFAULT_SCHEMA } from '../commands/workflow/default-schema.js';
 import type {
   StatusOptions,
@@ -22,6 +23,7 @@ import type {
   NewChangeOptions,
 } from '../commands/workflow/index.js';
 import { COMMON_FLAGS } from '../core/completions/shared-flags.js';
+import type { RootSelectionDiagnostic } from '../core/root-selection.js';
 
 // Startup cost: every command's implementation, and the packages it uses,
 // loads with `await import()` inside its action. This module and
@@ -488,7 +490,7 @@ program
   .option('--json', 'Output as JSON (for programmatic use)')
   .option('--store <id>', STORE_OPTION_DESCRIPTION)
   .addOption(hiddenStorePathOption())
-  .action(async (options?: { specs?: boolean; changes?: boolean; archived?: boolean; all?: boolean; sort?: string; json?: boolean; store?: string; storePath?: string }) => {
+  .action(async (options?: { specs?: boolean; changes?: boolean; archived?: boolean; all?: boolean; sort?: string; json?: boolean; store?: string; storePath?: string; cwd?: string }) => {
     try {
       if (options?.specs && (options.archived || options.all)) {
         throw new Error('--archived and --all can only be used when listing changes.');
@@ -501,7 +503,9 @@ program
         json: options?.json,
         failurePayload: options?.specs ? { specs: [], root: null } : { changes: [], root: null },
         // Preserve the cwd fallback for pre-config.yaml projects. The resolver
-        // still lets a registered/default store take precedence over it.
+        // still lets a registered/default store take precedence over it, and
+        // `-C` disables the fallback: an explicit start directory that holds
+        // no root is an error, not an implicit root.
         allowImplicitRoot: existsSync(path.join(process.cwd(), 'openspec', 'project.md')),
       });
       if (!root) {
@@ -532,11 +536,12 @@ program
   .description('Display an interactive dashboard of specs and changes')
   .option('--store <id>', STORE_OPTION_DESCRIPTION)
   .addOption(hiddenStorePathOption())
-  .action(async (options?: { store?: string; storePath?: string }) => {
+  .action(async (options?: { store?: string; storePath?: string; cwd?: string }) => {
     try {
       // Implicit cwd fallback stays enabled so `view` keeps accepting the same
       // directories as `list`/`status` — notably pre-config.yaml `openspec/`
       // dirs. ViewCommand still reports a missing openspec/ directory itself.
+      // `-C` opts out of that fallback, like every other root-scoped command.
       const [{ resolveRootForCommand }, { ViewCommand }] = await Promise.all([
         import('../core/root-selection.js'),
         import('../core/view.js'),
@@ -650,8 +655,33 @@ program
   .option('--json', 'Output as JSON (non-interactive)')
   .option('--store <id>', STORE_OPTION_DESCRIPTION)
   .addOption(hiddenStorePathOption())
-  .action(async (changeName?: string, options?: ArchiveOptions) => {
+  .action(async (changeName?: string, options?: ArchiveOptions & { cwd?: string }) => {
     try {
+      // ArchiveCommand resolves the root itself and never sees the selector, so
+      // `-C` cannot suppress its implicit-root fallback from inside it. Check
+      // the same contract here first: with `-C`, a start directory that holds
+      // no root fails by name instead of becoming an implicit root. The
+      // command then resolves that same root again from the working directory
+      // the `-C` option handler already entered.
+      if (options?.cwd !== undefined) {
+        const { resolveOpenSpecRoot } = await import('../core/root-selection.js');
+        try {
+          await resolveOpenSpecRoot({
+            startPath: options.cwd,
+            allowImplicitRoot: false,
+            ...(options.store !== undefined ? { store: options.store } : {}),
+            ...(options.storePath !== undefined ? { storePath: options.storePath } : {}),
+          });
+        } catch (error) {
+          await failWithError(error, {
+            enabled: options.json,
+            payload: { archive: null },
+            fallbackCode: 'archive_error',
+          });
+          process.exitCode = 1;
+          return;
+        }
+      }
       const { ArchiveCommand } = await import('../core/archive.js');
       const archiveCommand = new ArchiveCommand();
       await archiveCommand.execute(changeName, options);
@@ -945,10 +975,34 @@ newCmd
     }
   });
 
+// Declared once, for every command that resolves an OpenSpec root. Commands
+// that do not resolve a root (completion, version, feedback, init, update,
+// store, config, schema, workset) deliberately do not receive it.
+registerRootScopedCwdOptions(program);
+
 export { program };
 
 export function runCli(argv = process.argv): void {
-  program.parse(argv);
+  try {
+    program.parse(argv);
+  } catch (error) {
+    // `-C` is validated while Commander parses it, before any command runs and
+    // before any partial output exists. Report it with the envelope every root
+    // failure uses instead of letting the thrown error escape as a stack trace.
+    const diagnostic = (error as { diagnostic?: RootSelectionDiagnostic } | null)?.diagnostic;
+    if (!diagnostic || typeof diagnostic.code !== 'string') {
+      throw error;
+    }
+    if (argv.includes('--json')) {
+      console.log(JSON.stringify({ status: [diagnostic] }, null, 2));
+    } else {
+      console.error(`Error: ${diagnostic.message}`);
+      if (diagnostic.fix) {
+        console.error(`Fix: ${diagnostic.fix}`);
+      }
+    }
+    process.exitCode = 1;
+  }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
