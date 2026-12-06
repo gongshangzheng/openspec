@@ -19,7 +19,7 @@
 :RECORDED_AT: 2026-12-06T05:16:24.720Z
 :END:
 Integrated commit 4bfb2be6a7f073f9e6ee799944d4e11458a1431d independently verified PASS by verifier-code (Swarm #36). node --check scripts/targeted-verify.mjs exit 0; git diff --check exit 0; 5-part real-process CLI smoke suite passed (unknown target rejection, missing-file preflight fast-fail + not_run preservation, cold/warm runs with 5 phase timings, build failure keeping test not_run, and compare --baseline-ms 850000 with 10-20x measurement_target).
-* DOING 新增独立手动定向验证工作流
+* DONE 新增独立手动定向验证工作流
 :PROPERTIES:
 :ID: 2363b00d-0d9b-493f-a68f-2cdc5483db0d
 :DEPENDS_ON: f38bf57b-6b12-4e47-9884-5c905f89bcbd
@@ -28,6 +28,14 @@ Integrated commit 4bfb2be6a7f073f9e6ee799944d4e11458a1431d independently verifie
 新增 ~.github/workflows/targeted-verify.yml~，仅由 ~workflow_dispatch~ 触发，提供受限枚举输入 ~target~（默认且当前仅含 ~windows-graph~）与 ~cache_mode~（~warm~ / ~cold~，默认 ~warm~）。配置只读权限（~contents: read~、~actions: read~）、独立并发组（~cancel-in-progress: false~）、~windows-latest~、~pwsh~、Node ~22.20.0~、~VITEST_MAX_WORKERS~ 为 ~2~ 与仓库固定的 Action commit SHA；使用互斥的冷/热 ~actions/setup-node~ 步骤，通过 ~scripts/targeted-verify.mjs~ 执行 ~preflight~、~install~、~build~、~test~，并在 ~if: always()~ 中生成运行摘要并上传保留 14 天的 JSON 证据产物。严禁修改 ~.github/workflows/ci.yml~。
 ** Acceptance Criteria
 存在 ~.github/workflows/targeted-verify.yml~ 且可被仓库 ~yaml~ 包正常解析；工作流仅包含 ~workflow_dispatch~ 触发器、只读权限及受限枚举输入，无自由文本 shell 命令或任意路径参数；Action SHA、Node ~22.20.0~ 与 ~pnpm@10.34.5~ 配置与 ~.github/workflows/ci.yml~ 对齐；~.github/workflows/ci.yml~ 与其他既有工作流无任何改动。
+** Evidence
+*** [PASS] 2026-12-06T05:20:26.726Z Independent targeted-verify.yml workflow verified
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 307af11af396bb9f73b9a23102143276c2803c9cba6fd395354743f152189712
+:RECORDED_AT: 2026-12-06T05:20:26.726Z
+:END:
+Integrated commit 5fc4d91ccc669b2bdfa201c8b4321679503d6784 independently verified PASS by verifier-code (Swarm #43). Only .github/workflows/targeted-verify.yml added (.github/workflows/ci.yml untouched); git diff --check exit 0; yaml parse & contract check passed (11 steps, workflow_dispatch-only, contents:read + actions:read, choice inputs windows-graph & warm/cold, pinned Action SHAs matching ci.yml, mutually exclusive warm/cold setup-node, always() finalize + 14-day artifact upload).
 * TODO 新增定向验证工作流契约与跨平台真实进程测试
 :PROPERTIES:
 :ID: 38216fb9-c3b5-4f76-884c-cebae0137ad9
