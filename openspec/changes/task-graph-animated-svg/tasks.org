@@ -152,12 +152,12 @@ Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and .
 :RECORDED_AT: 2026-12-05T10:25:15.984Z
 :END:
 Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and ./node_modules/.bin/vitest run test/commands/task-graph-svg.test.ts test/commands/task-graph-html.test.ts test/commands/org-task-graph.test.ts --maxWorkers=2 --reporter=dot, all exit 0, 19/19. Temporary roots and built CLI cover format, file output, summaries, limits, depth, JSON option conflicts and evidence privacy. Staged diff check passed. No service registration or browser QA in this leaf.
-* DOING Wave 4：示例与文档
+* DONE Wave 4：示例与文档
 :PROPERTIES:
 :ID: 38d77561-aaf6-43a1-8c3a-bcab4e964b38
 :END:
 并行补示例资产与命令文档，文件互不重叠。
-** DOING 示例清单、示例 SVG 与一致性守卫
+** DONE 示例清单、示例 SVG 与一致性守卫
 :PROPERTIES:
 :ID: 7f5aee9a-c79e-43b0-9d40-4d0924181517
 :DEPENDS_ON: d04013a3-b68e-4cbc-af5c-b500e7d5df4c
@@ -177,6 +177,13 @@ Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and .
 :RECORDED_AT: 2026-12-05T10:34:55.767Z
 :END:
 Planner independently ran ./node_modules/.bin/vitest run test/core/org-task-graph-svg-sample.test.ts --maxWorkers=2 --reporter=dot on macOS: 3/3 passed. wc -c reports 7702 bytes. Executor reported repeat regeneration unchanged and CLI reproduction. Windows runtime evidence remains missing; not accepted and not integrated.
+**** [PASS] 2026-12-06T02:09:03.474Z Windows: GitHub Actions run 47595368858, job 145911020120, exact commit 28a1c...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 10744acfbe09aa4ce0f93a4561e85a5fecb1b7c762548461fe799d580f8729dd
+:RECORDED_AT: 2026-12-06T02:09:03.474Z
+:END:
+Windows: GitHub Actions run 47595368858, job 145911020120, exact commit 28a1ce86, logs report test/core/org-task-graph-svg-sample.test.ts 3/3 passed. Full Windows job failed separately in graph CLI cwd-preselection; not a full-suite pass. macOS: Planner ran node build.js and Vitest sample test normal and UPDATE_TASK_GRAPH_SAMPLE=1, 3/3 both; git diff --exit-code on generated SVG passed; 7702 bytes. The sample fixture CLI test does not cover preselection.
 ** DONE 命令文档
 :PROPERTIES:
 :ID: 18a1e1f4-eabd-496d-af9b-ab1cf3f320a1
