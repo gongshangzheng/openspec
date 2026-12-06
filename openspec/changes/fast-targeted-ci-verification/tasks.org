@@ -45,7 +45,7 @@ Integrated commit 5fc4d91ccc669b2bdfa201c8b4321679503d6784 independently verifie
 新增 ~test/ci-targeted-verify.test.ts~，使用 ~yaml~ 解析 ~.github/workflows/targeted-verify.yml~ 校验触发器、只读权限、受限枚举输入、Action SHA、Node 版本、冷/热缓存分支与 ~always()~ 证据上传契约，同时核验 ~.github/workflows/ci.yml~ 门禁保持完整；在临时目录中以真实 ~node scripts/targeted-verify.mjs~ 子进程测试未知目标拒绝、Windows 与 POSIX 路径缺失文件快速失败、失败阶段证据保留与 ~not_run~ 标记，以及 ~compare~ 实测加速比计算（不使用 ~vi.mock~，且不引入会误触发文档测试检查的 ~docs-lab~ / ~website/~ 字面量）。
 ** Acceptance Criteria
 执行 ~pnpm exec vitest run test/ci-targeted-verify.test.ts test/ci-docs-only.test.ts test/specs/org-emphasis.test.ts~ 与 ~pnpm lint~ 全部通过，真实进程测试覆盖未知目标、缺失文件、失败阶段保留证据及冷/热对比计算。
-* DOING 更新工作流使用文档与冷热缓存基准说明
+* DONE 更新工作流使用文档与冷热缓存基准说明
 :PROPERTIES:
 :ID: 17ba67fc-1bc9-4460-a394-d7f166bbd578
 :DEPENDS_ON: 2363b00d-0d9b-493f-a68f-2cdc5483db0d
@@ -54,6 +54,14 @@ Integrated commit 5fc4d91ccc669b2bdfa201c8b4321679503d6784 independently verifie
 更新 ~.github/workflows/README.md~，补充 ~.github/workflows/targeted-verify.yml~ 的手动触发命令、固定目标 ~windows-graph~ 覆盖的测试文件清单、冷缓存与热缓存基准采集步骤（冷运行 1 次、热缓存预热 1 次、热缓存命中 1 次）、JSON 证据产物字段说明与 ~compare~ 命令示例，并明确说明定向验证不取代 PR、合并或发布的完整 CI 门禁。
 ** Acceptance Criteria
 ~.github/workflows/README.md~ 准确记录手动触发方式、~windows-graph~ 范围、冷/热缓存基准对比步骤、证据字段以及不替代完整 CI 的边界；~pnpm exec vitest run test/ci-docs-only.test.ts~ 通过。
+** Evidence
+*** [PASS] 2026-12-06T05:31:29.556Z Targeted CI workflow README verified
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: c935cbcde21f9fc55e8d4198e313a068a58c13fb912743259ca6a15b0f24ed78
+:RECORDED_AT: 2026-12-06T05:31:29.556Z
+:END:
+Integrated commit 8bbb04f3b1538a06d3c82308b0a53041fe873214 independently verified PASS by verifier-code (Swarm #56). Only .github/workflows/README.md modified; git diff --check exit 0; DeepSeek executor ran 27 workflow-vs-README fact assertions + test/ci-docs-only.test.ts 2/2 passed; verifier confirmed README matches targeted-verify.yml and scripts/targeted-verify.mjs (workflow_dispatch inputs, fixed windows-graph target, cold/warm benchmark, 5 phase timings, 10-20x as measurement target, full CI gates unchanged).
 * TODO 在 Windows CI 上执行冷热缓存定向验证并记录实测加速对比
 :PROPERTIES:
 :ID: 583d32f2-2f25-4a4c-8b64-09ce3ddc8d53
