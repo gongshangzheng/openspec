@@ -19,7 +19,7 @@
 :RECORDED_AT: 2026-12-06T05:16:24.720Z
 :END:
 Integrated commit 4bfb2be6a7f073f9e6ee799944d4e11458a1431d independently verified PASS by verifier-code (Swarm #36). node --check scripts/targeted-verify.mjs exit 0; git diff --check exit 0; 5-part real-process CLI smoke suite passed (unknown target rejection, missing-file preflight fast-fail + not_run preservation, cold/warm runs with 5 phase timings, build failure keeping test not_run, and compare --baseline-ms 850000 with 10-20x measurement_target).
-* TODO 新增独立手动定向验证工作流
+* DOING 新增独立手动定向验证工作流
 :PROPERTIES:
 :ID: 2363b00d-0d9b-493f-a68f-2cdc5483db0d
 :DEPENDS_ON: f38bf57b-6b12-4e47-9884-5c905f89bcbd
