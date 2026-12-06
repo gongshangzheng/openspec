@@ -272,12 +272,12 @@ Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and .
 :RECORDED_AT: 2026-12-05T10:23:18.437Z
 :END:
 Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and ./node_modules/.bin/vitest run test/core/org-task-graph-serve.test.ts test/core/org-task-graph-changes.test.ts --maxWorkers=2 --reporter=dot: all exit 0, 7/7 tests. Verified actual loopback requests, identity privacy, method/Host validation, read-only temporary roots, and closing/rebinding port. Executor documented fail-first missing service module. No CLI registration or SSE delta claims.
-* DONE 服务与增量：入口与协议
+* DOING 服务与增量：入口与协议
 :PROPERTIES:
 :ID: f0219735-093b-4df3-aa85-b7205e211458
 :END:
 并行落地顶层命令入口与增量协议：两者都依赖只读服务，写入范围不重叠。命令负责端口占用报错、启动输出、浏览器打开与中断退出；协议负责修订号、快照与增量事件、重连补发与全量重同步，以及模板里的侧栏与连接生命周期。
-** DONE 顶层 graph 命令与端口占用处理
+** TODO 顶层 graph 命令与端口占用处理
 :PROPERTIES:
 :ID: ffc0898f-2995-4ab1-8164-dac2c2c74e53
 :DEPENDS_ON: 9d1e36c1-b6e7-4912-9a2b-9ff6b07fef33, d04013a3-b68e-4cbc-af5c-b500e7d5df4c
@@ -323,6 +323,13 @@ Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit and ./
 :RECORDED_AT: 2026-12-06T01:42:59.124Z
 :END:
 Planner independently verified build, tsc, lint, and 18/18 CLI, graph server, SSE and evidence tests. Traced CLI rerun after test-only listener cleanup: 8/8, no listener warning. Real loopback verifies shared depth/node limits, selection, live refresh and recover-to-identical SSE behavior; old protocol assertions unchanged.
+**** [REOPENED] 2026-12-06T02:09:26.055Z Windows CI 47595368858 在唯一 cwd change 预选失败；失败后测试夹具清理报 EBUSY。保留既有证据和规格，修复并在 Wi...
+:PROPERTIES:
+:RESULT: reopened
+:CRITERIA_SHA256: 0fe01a09fa81caaa1b8ea09409db866fd5911bd550129202446f3747bf06be9f
+:RECORDED_AT: 2026-12-06T02:09:26.055Z
+:END:
+Windows CI 47595368858 在唯一 cwd change 预选失败；失败后测试夹具清理报 EBUSY。保留既有证据和规格，修复并在 Windows 回归。
 ** DONE 增量 SSE 协议、重连与侧栏
 :PROPERTIES:
 :ID: 37cc6ed9-dbbe-42a6-af9d-38d3e920c102
