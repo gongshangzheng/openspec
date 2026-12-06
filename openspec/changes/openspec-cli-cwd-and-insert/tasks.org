@@ -31,7 +31,7 @@ Planner 在隔离执行 worktree 基线 afa8ea87 上独立运行 node build.js �
 :RECORDED_AT: 2026-12-06T09:58:30.575Z
 :END:
 tsc --noEmit exit 0; pnpm lint exit 0; command-registry (8) + root-selection (44) + task-cwd (1) = 53/53 passed; GitHub Actions ci.yml Run 47634732799 on verify/opsx-cwd-1 (abe34360) passed all jobs (linux-bash, linux-bash-node22, linux-bash-node24, windows-pwsh, macos-bash, Upgrade from releases ubuntu/windows, Emacs ERT, Nix Flake Validation).
-* TODO -C 覆盖其余根作用域命令与补全注册表
+* DONE -C 覆盖其余根作用域命令与补全注册表
 :PROPERTIES:
 :ID: 12513eca-d439-4ae1-a7e4-b4b731d673ca
 :DEPENDS_ON: b8784d62-a2d9-48bc-ad7e-8184fbf812e8
@@ -44,6 +44,14 @@ tsc --noEmit exit 0; pnpm lint exit 0; command-registry (8) + root-selection (44
 ~openspec list --changes --cwd <dir>~ 与 ~-C <dir>~ 结果一致。
 注册表测试枚举全部根作用域命令，新增命令漏登记时测试失败。
 生成脚本在 zsh、bash、fish、powershell 四个 shell 下一致。
+** Evidence
+*** [PASS] 2026-12-06T10:21:08.610Z Task 2 root-scoped -C/--cwd and 4-shell completions verified
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: ca7f320419964884878a3f7e514234eb21fe887f9bd47fe7361524efa4bd3118
+:RECORDED_AT: 2026-12-06T10:21:08.610Z
+:END:
+tsc --noEmit exit 0; pnpm lint exit 0; command-registry (12) + task-cwd (1) + cwd-commands (5) = 18/18 passed; git diff --check exit 0; zero vi.mock.
 * TODO task create 支持 --after/--before 锚点插入
 :PROPERTIES:
 :ID: 00d45792-0b74-4661-bf87-eae7545b5f69
