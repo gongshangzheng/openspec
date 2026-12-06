@@ -274,7 +274,7 @@ Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and .
 :PROPERTIES:
 :ID: ffc0898f-2995-4ab1-8164-dac2c2c74e53
 :DEPENDS_ON: 9d1e36c1-b6e7-4912-9a2b-9ff6b07fef33, d04013a3-b68e-4cbc-af5c-b500e7d5df4c
-:FILES: src/commands/graph.ts,src/cli/commands/graph.ts,src/cli/index.ts,src/commands/task.ts,src/cli/commands/task.ts,test/commands/graph.test.ts
+:FILES: src/commands/graph.ts,src/cli/commands/graph.ts,src/cli/index.ts,src/commands/task.ts,src/cli/commands/task.ts,src/core/org-task-graph-serve.ts,test/commands/graph.test.ts
 :END:
 新增 ~src/commands/graph.ts~ 与 ~src/cli/commands/graph.ts~，并在 ~src/cli/index.ts~ 注册顶层 ~graph~。位置参数与 ~--change~ 等价；~--serve~ 与 ~--format~、~--output~、~--json~ 互斥。默认端口固定为 ~4317~，~--port~ 覆盖；任何端口占用都立即报错并同时给出端口与 ~--port~ 提示，不探测占用者身份、不复用已有服务，也不静默换端口。启动摘要写标准错误、标准输出为空；默认只在桌面环境打开浏览器，~--no-open~ 关闭；中断信号关闭监听并释放端口。~src/commands/task.ts~ 与 ~src/cli/commands/task.ts~ 补 ~--serve~、~--port~ 与 ~--no-open~。
 *** Acceptance Criteria
@@ -286,6 +286,7 @@ Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and .
 - 断言：非桌面环境或传 ~--no-open~ 时不调用打开命令；发送中断后端口可再次绑定。
 - ~pnpm exec tsc --noEmit~ 与 ~pnpm lint~ 通过。
 - 先写能复现问题的失败测试，再实现；测试使用真实规划根、真实 HTTP 回环或真实 CLI 子进程，不使用 ~vi.mock~。
+- 通过两个真实实时入口验证 ~--depth~ 与 ~--max-nodes~ 语义相同；首次快照、切换变更和刷新均应用同一限制。超限明确报告实际可见数与上限，不返回截断图。
 *** Evidence
 **** [PASS] 2026-12-05T10:43:00.878Z Planner ran node build.js, ./node_modules/.bin/tsc --noEmit, pnpm lint, and ....
 :PROPERTIES:
@@ -337,13 +338,13 @@ Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and .
 :ID: 6d138a6b-aec0-4695-8a17-efb50f41470c
 :END:
 并行落地证据按需端点与补全、文档：证据端点把证据正文渲染成结构化块并按需返回，文档与补全表补上顶层 ~graph~、固定端口、占用报错与只读边界。
-** DOING 证据全文按需端点
+** DONE 证据全文按需端点
 :PROPERTIES:
 :ID: 9c08de25-d40e-49ae-9af7-5bbaf70fe7b1
 :DEPENDS_ON: 37cc6ed9-dbbe-42a6-af9d-38d3e920c102, e2b9c893-a6ba-4dcc-a386-a5b5a4593dc1, a1474af0-382b-4b4f-b90c-0f49c6a479f1
 :FILES: src/core/org-task-graph-evidence.ts,src/core/org-task-graph-serve.ts,src/core/templates/task-graph-html.ts,test/core/org-task-graph-evidence.test.ts,test/core/templates/task-graph-html-template.test.ts
 :END:
-新增 ~src/core/org-task-graph-evidence.ts~，并在 ~src/core/org-task-graph-serve.ts~ 与 ~src/core/templates/task-graph-html.ts~ 接入证据按需读取：首屏数据只带证据摘要，不嵌全文；读者展开某条证据时，页面向 ~GET /api/evidence?change=<id>&task=<org-id>~ 请求，端点从只读图里取该任务的证据文本，用 Org 渲染器产出结构化块返回。未知变更或任务返回 404，缺参数返回 400，端点只接受 GET，且不写任何文件。文件模式的 ~--include-evidence-body~ 语义保持不变。
+证据按需端点已由前序任务交付。本任务在现有实现上补真实回环 HTTP 回归测试，并复验页面按需读取、错误反馈与文件模式的隐私行为；不重构已有端点。
 *** Acceptance Criteria
 - ~pnpm exec vitest run test/core/org-task-graph-evidence.test.ts~ 通过，使用真实回环 HTTP 服务与临时规划根，不使用 ~vi.mock~。
 - 断言：服务快照只含证据摘要，不含完整正文；展开前不请求证据端点。
@@ -352,7 +353,7 @@ Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and .
 - 断言：模板在展开时请求端点并用 DOM 构造渲染，请求失败显示错误；页面不使用 ~innerHTML~。
 - 断言：文件模式不带 ~--include-evidence-body~ 时仍只嵌摘要，带开关后才嵌正文。
 - ~pnpm exec tsc --noEmit~ 通过。
-- 先写能复现问题的失败测试，再实现；测试使用真实规划根、真实 HTTP 回环或真实 CLI 子进程，不使用 ~vi.mock~。
+- 在未合入本任务实现改动的基线上运行真实 HTTP 回归测试并记录结果；已存在的行为不要求实现前红灯。
 *** Evidence
 **** [PARTIAL] 2026-12-05T11:00:55.065Z 功能验证通过；原始有效红灯证据缺失
 :PROPERTIES:
@@ -361,6 +362,13 @@ Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and .
 :RECORDED_AT: 2026-12-05T11:00:55.065Z
 :END:
 Planner 独立运行 node build.js、./node_modules/.bin/tsc --noEmit、证据端点/服务/SSE/模板定向测试（22/22），以及文件模式 HTML 测试（5/5），均通过。Executor 明确说明原先红灯由无效 criteria digest fixture 造成，而不是目标行为缺失；未取得有效的实现前红灯证据，尚不验收、不合入。
+**** [PASS] 2026-12-06T01:14:19.024Z 按用户确认使用现有基线行为验证。修正后的真实 HTTP 用例在未实施 9.1 的 c6000cf0 独立运行 1/1 通过。当前分支仅保留测试，不合入端点...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 6d9c118016730e572a39501e116d5ab56b974b0934e6a33863466fa7c56cd4cf
+:RECORDED_AT: 2026-12-06T01:14:19.024Z
+:END:
+按用户确认使用现有基线行为验证。修正后的真实 HTTP 用例在未实施 9.1 的 c6000cf0 独立运行 1/1 通过。当前分支仅保留测试，不合入端点重构。复跑 node build.js、./node_modules/.bin/tsc --noEmit，以及 Vitest 证据/HTML 序列化/CLI/模板四个测试文件，17/17 通过；不声称有红灯。
 ** DOING 补全与命令文档
 :PROPERTIES:
 :ID: 2128186c-92fe-404e-8608-b4066b377354
