@@ -71,6 +71,16 @@ AI:  Archived to openspec/changes/archive/2025-01-23-add-dark-mode/
      Specs updated. Ready for the next feature.
 ```
 
+<p align="center">
+  <img src="docs/assets/task-graph-demo/task-graph-demo.svg" alt="An OpenSpec task graph replaying a demo change's tasks to completion" width="100%">
+</p>
+
+`openspec task graph` draws a change's `tasks.org` as a graph and replays its execution history: each task lights up in the order its recorded `RECORDED_AT` timestamp puts it, and a dependency edge pulses only after the task behind it has lit up. The picture above is a self-contained animated SVG rendered from a demo task list in replay mode, so what it shows is recorded completion order, not a hand-drawn mock.
+
+```bash
+openspec task graph --change <id> --format svg --output task-graph.svg
+```
+
 <details>
 <summary><strong>What do the specs actually look like?</strong></summary>
 
