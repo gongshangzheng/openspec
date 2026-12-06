@@ -340,7 +340,7 @@ Planner independently verified build, tsc, lint, and 18/18 CLI, graph server, SS
 :RECORDED_AT: 2026-12-05T10:44:14.914Z
 :END:
 Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and ./node_modules/.bin/vitest run test/core/org-task-graph-serve-protocol.test.ts test/core/org-task-graph-serve.test.ts test/core/templates/task-graph-html-template.test.ts --maxWorkers=2 --reporter=dot: all pass; 20/20, repeated after whitespace correction. Real loopback covers affected edge, ordered replay and 200-event eviction fallback. Executor documented local browser selector and error bar recovery; pure tests cover gap/out-of-order/stale. No claim of exhaustive browser reconnect races.
-* DOING 服务与增量：证据与文档
+* DONE 服务与增量：证据与文档
 :PROPERTIES:
 :ID: 6d138a6b-aec0-4695-8a17-efb50f41470c
 :END:
@@ -376,7 +376,7 @@ Planner 独立运行 node build.js、./node_modules/.bin/tsc --noEmit、证据�
 :RECORDED_AT: 2026-12-06T01:14:19.024Z
 :END:
 按用户确认使用现有基线行为验证。修正后的真实 HTTP 用例在未实施 9.1 的 c6000cf0 独立运行 1/1 通过。当前分支仅保留测试，不合入端点重构。复跑 node build.js、./node_modules/.bin/tsc --noEmit，以及 Vitest 证据/HTML 序列化/CLI/模板四个测试文件，17/17 通过；不声称有红灯。
-** DOING 补全与命令文档
+** DONE 补全与命令文档
 :PROPERTIES:
 :ID: 2128186c-92fe-404e-8608-b4066b377354
 :DEPENDS_ON: ffc0898f-2995-4ab1-8164-dac2c2c74e53
@@ -397,6 +397,13 @@ Planner 独立运行 node build.js、./node_modules/.bin/tsc --noEmit、证据�
 :RECORDED_AT: 2026-12-05T11:10:12.136Z
 :END:
 Planner joined corrected CLI baseline 21bdb3f1 and independently ran ./node_modules/.bin/vitest run test/core/completions/command-registry.test.ts test/vocabulary-sweep.test.ts --maxWorkers=2 --reporter=dot: 15/15 passed. Docs and registry match current surfaces. Must recheck before DONE after prerequisite 8.1 and its final live option surface; may need updates to options/docs.
+**** [PASS] 2026-12-06T01:46:53.701Z Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit and...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 47f5a180f7bb9d1013a896589e65e89b1715fd6fa196d12f24e133247d403ccf
+:RECORDED_AT: 2026-12-06T01:46:53.701Z
+:END:
+Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit and ./node_modules/.bin/vitest run test/core/completions test/vocabulary-sweep.test.ts --maxWorkers=2 --reporter=dot on final 8.1 baseline d26da0ac plus 9.2 patch: all exit 0, 370/370 tests across 14 files. Registry and CLI help match final live limits; docs cover both entries and cwd preselection. Staged diff check passed.
 * TODO 最终全量验收
 :PROPERTIES:
 :ID: 40b53b73-9204-48a1-b388-23abfb77317f
