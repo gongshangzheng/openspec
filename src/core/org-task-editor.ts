@@ -2510,8 +2510,12 @@ function applyCreate(doc: OrgTasksDocument, mutation: CreateOrgTaskMutation, see
       anchorTask.task.parentId === undefined
         ? undefined
         : doc.tasks.find(({ task }) => task.id === anchorTask.task.parentId)?.task.position;
-    const parentCheck = checkOpenOrgTaskParent(parentPosition, doc);
-    if (!parentCheck.valid) throw new OrgTaskEditError(parentCheck.message, parentCheck.code);
+    const parentCheck = checkOpenOrgTaskParent(parentPosition, doc, { reopenDoneParent: true });
+    if (!parentCheck.valid) {
+      throw new OrgTaskEditError(parentCheck.message, parentCheck.code, {
+        ...(parentCheck.fix !== undefined ? { fix: parentCheck.fix } : {}),
+      });
+    }
     const anchorSlot = Number(anchorTask.task.position?.split('.').at(-1));
     if (!Number.isInteger(anchorSlot)) {
       throw new OrgTaskEditError(
@@ -2526,8 +2530,12 @@ function applyCreate(doc: OrgTasksDocument, mutation: CreateOrgTaskMutation, see
       anchorSide === 'before' ? anchorSlot - 1 : anchorSlot
     );
   } else {
-    const placement = checkOrgTaskPosition(doc, mutation.id);
-    if (!placement.valid) throw new OrgTaskEditError(placement.message, placement.code);
+    const placement = checkOrgTaskPosition(doc, mutation.id, { reopenDoneParent: true });
+    if (!placement.valid) {
+      throw new OrgTaskEditError(placement.message, placement.code, {
+        ...(placement.fix !== undefined ? { fix: placement.fix } : {}),
+      });
+    }
     level = placement.level;
     insertAt = placement.insertAt;
     position = placement.position;
@@ -2839,6 +2847,24 @@ function planOrgTaskMutationInternal(
   const nextContent = repaired.content;
   const changed = nextContent !== content;
   const { nextDoc, nextGraph } = validateCandidateSnapshot(doc, nextContent, sourcePath, normalized.type);
+  // Creating under a finished parent reopens exactly that parent; report it
+  // with its position so the caller cannot miss the DONE -> DOING change.
+  const reopenedParents =
+    normalized.type === 'create'
+      ? repaired.repairs
+          .filter((repair) => repair.from === 'DONE' && repair.to === 'DOING')
+          .flatMap((repair) => {
+            const position = nextDoc.tasks.find(({ task }) => task.id === repair.orgId)?.task.position;
+            return position === undefined
+              ? []
+              : [{ orgId: repair.orgId, position, from: repair.from, to: repair.to }];
+          })
+      : [];
+  const summary = reopenedParents.length
+    ? `${applied.summary}. Reopened parent task ${reopenedParents
+        .map((parent) => `'${parent.position}' (:ID: ${parent.orgId}) from ${parent.from} to ${parent.to}`)
+        .join(', ')}.`
+    : applied.summary;
   const previousPositions = new Map(doc.tasks.map(({ task }) => [task.id, task.position]));
   const positionChanges =
     normalized.type === 'move' ||
@@ -2859,11 +2885,12 @@ function planOrgTaskMutationInternal(
       snapshotHash,
       previewHash,
       nextContent,
-      summary: applied.summary,
+      summary,
       preview: changed ? buildDiffPreview(content, nextContent) : '',
       changed,
       details: {
         ...applied.details,
+        ...(reopenedParents.length ? { reopenedParents } : {}),
         ...(repaired.repairs.length ? { materializedAncestors: repaired.repairs } : {}),
         ...(positionChanges === undefined ? {} : { positionChanges }),
       },
