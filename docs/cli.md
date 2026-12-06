@@ -497,7 +497,7 @@ Open a read-only live task graph page in the browser.
 openspec graph [change] [options]
 ```
 
-`openspec graph add-auth` is the short form of `openspec task graph --change add-auth --serve`: both entries run the same service, and `--change`, `--port`, `--no-open`, and `--store` mean the same thing on both. A positional `change` and `--change <id>` mean the same thing, and naming two different changes in one call is an error.
+`openspec graph add-auth` is the short form of `openspec task graph --change add-auth --serve`: both entries run the same service, and `--change`, `--depth`, `--max-nodes`, `--port`, `--no-open`, and `--store` mean the same thing on both. A positional `change` and `--change <id>` mean the same thing, and naming two different changes in one call is an error.
 
 **Options:**
 
@@ -505,8 +505,12 @@ openspec graph [change] [options]
 |--------|-------------|
 | `--change <id>` | Change to select (same as the positional argument) |
 | `--port <n>` | Port to listen on: an integer from `1` to `65535` (default: `4317`) |
+| `--depth <n>` | Expansion depth, counting the top level as `1` |
+| `--max-nodes <n>` | Maximum visible nodes: an integer from `1` to `5000` (default: `400`) |
 | `--no-open` | Print the URL without opening a browser |
 | `--store <id>` | Select a registered OpenSpec store |
+
+**Selection and view limits.** With no positional change and no `--change`, the page opens on the change selector. The current directory only picks a change when it sits inside exactly one readable change directory; the planning root itself and the `openspec/changes` directory select nothing, because neither names a change. `--depth` and `--max-nodes` are the same limits the file formats use, and the live page applies them to the first snapshot, to every change selected from the sidebar, and to every refresh after a write to `tasks.org`. A graph over the node cap is an error naming the actual visible count and the cap, never a silently truncated picture.
 
 **Fixed port.** The page starts on port `4317` unless `--port` names another one. When that port is taken — by any process at all, including another OpenSpec graph page — the command exits non-zero with `Port 4317 is already in use. Choose another port with --port <n>.` It does not ask the occupant who it is, does not reuse a page that is already running, and does not fall back to a free port. Two pages at once therefore means giving the second one an explicit `--port`.
 
@@ -525,8 +529,10 @@ openspec graph [change] [options]
 ```bash
 openspec graph add-auth
 openspec graph --change add-auth --port 4318
+openspec graph add-auth --depth 2 --max-nodes 800
 openspec graph add-auth --no-open
 openspec task graph --change add-auth --serve
+openspec task graph --change add-auth --serve --depth 2 --max-nodes 800
 ```
 
 ---
@@ -1061,7 +1067,7 @@ openspec task list [--change <id>]
 openspec task next [--change <id>] [--runnable] [--waves]
 openspec task next --start [--role <role>]
 openspec task graph [--change <id>] [--format <text|mermaid|svg|html>] [--depth <n>] [--output <file>] [--max-nodes <n>] [--include-evidence-body]
-openspec task graph --change <id> --serve [--port <n>] [--no-open]
+openspec task graph --change <id> --serve [--depth <n>] [--max-nodes <n>] [--port <n>] [--no-open]
 openspec task start <selector>
 openspec task create --id <position> --title <text> [--task-role <hint>] [--effort <hint>]
 openspec task edit <task-id> [--task-role <hint>] [--effort <hint>]
@@ -1095,7 +1101,7 @@ openspec task graph --change add-auth --format svg --depth 2 --max-nodes 800
 openspec task graph --change add-auth --format html --include-evidence-body
 ```
 
-**`task graph --serve`.** `openspec task graph --change add-auth --serve` is the long form of `openspec graph add-auth` and runs the same service, so the fixed default port `4317`, the `--port` override, the read-only loopback binding, the no-probing port rule, `--no-open`, and `Ctrl+C` all behave as described under [`openspec graph`](#openspec-graph). The live page and the file formats are mutually exclusive: `--serve` together with `--format`, `--output`, or `--json` fails instead of picking one, and `--port` or `--no-open` without `--serve` is an error too. The page lists the root's changes with their progress, refreshes a changed `tasks.org` in place instead of reloading, and shows evidence summaries until a reader expands one record. `--include-evidence-body` keeps its meaning for `--format html` only.
+**`task graph --serve`.** `openspec task graph --change add-auth --serve` is the long form of `openspec graph add-auth` and runs the same service, so the fixed default port `4317`, the `--port` override, `--depth`, `--max-nodes`, the read-only loopback binding, the no-probing port rule, `--no-open`, and `Ctrl+C` all behave as described under [`openspec graph`](#openspec-graph). The live page and the file formats are mutually exclusive: `--serve` together with `--format`, `--output`, or `--json` fails instead of picking one, and `--port` or `--no-open` without `--serve` is an error too. The page lists the root's changes with their progress, refreshes a changed `tasks.org` in place instead of reloading, and shows evidence summaries until a reader expands one record. `--include-evidence-body` keeps its meaning for `--format html` only.
 
 **Execution role contract.** `task next --start` prints a role contract card that frames the work for whoever executes it, and `--role` picks the card: `solo` (the default), `planner`, `executor`, or `verifier`. An unknown value is an error rather than a silent fallback, and the card changes no task state.
 

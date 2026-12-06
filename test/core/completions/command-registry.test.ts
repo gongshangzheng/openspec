@@ -363,6 +363,8 @@ describe('command completion registry', () => {
     expect(graph?.flags.map((flag) => flag.name)).toEqual([
       'change',
       'port',
+      'depth',
+      'max-nodes',
       'no-open',
       'format',
       'output',
@@ -383,6 +385,21 @@ describe('command completion registry', () => {
 
     // The live page runs on one fixed port, so the suggestion spells it out.
     expect(graph?.flags.find((flag) => flag.name === 'port')?.description).toContain('4317');
+
+    // Both live entry points accept the same view limits, so the flags the
+    // shell suggests and the help text prints must be worded once.
+    const taskGraph = command('task')?.subcommands?.find((entry) => entry.name === 'graph');
+    for (const name of ['depth', 'max-nodes']) {
+      const short = graph?.flags.find((flag) => flag.name === name);
+      const live = taskGraph?.flags.find((flag) => flag.name === name);
+      expect(short, `graph --${name} registry flag`).toBeDefined();
+      expect(live, `task graph --${name} registry flag`).toBeDefined();
+      expect(short?.takesValue, `graph --${name} takes a value`).toBe(true);
+      expect(short?.description, `graph --${name} matches task graph`).toBe(live?.description);
+      expect(short?.description, `graph --${name} names its bounds`).toBeTruthy();
+    }
+    expect(graph?.flags.find((flag) => flag.name === 'max-nodes')?.description).toContain('1-5000');
+    expect(graph?.flags.find((flag) => flag.name === 'max-nodes')?.description).toContain('400');
   });
 
   it('registers the live task graph options on task graph', () => {

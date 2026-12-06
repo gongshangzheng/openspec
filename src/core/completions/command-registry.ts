@@ -854,6 +854,16 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
         takesValue: true,
       },
       {
+        name: 'depth',
+        description: 'Expansion depth, counting the top level as 1',
+        takesValue: true,
+      },
+      {
+        name: 'max-nodes',
+        description: 'Maximum visible nodes (1-5000; default 400)',
+        takesValue: true,
+      },
+      {
         name: 'no-open',
         description: 'Do not open the browser',
       },
