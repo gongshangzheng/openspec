@@ -3,10 +3,10 @@
 #+OPENSPEC_TASK_MODEL: leaf-v1
 #+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED
 
-* TODO -C 贯通根解析与 task 命令
+* DOING -C 贯通根解析与 task 命令
 :PROPERTIES:
 :ID: b8784d62-a2d9-48bc-ad7e-8184fbf812e8
-:FILES: src/core/root-selection.ts,src/cli/commands/root-option.ts,src/cli/index.ts,src/cli/commands/task.ts,src/commands/task.ts,test/core/root-selection.test.ts,test/cli-e2e/**
+:FILES: src/core/root-selection.ts,src/cli/commands/root-option.ts,src/cli/index.ts,src/cli/commands/task.ts,src/commands/task.ts,src/core/completions/command-registry.ts,test/core/root-selection.test.ts,test/cli-e2e/**
 :END:
 为 ~-C <dir>~（长别名 ~--cwd~）建立共享注册 helper，并把起点目录从 CLI 选项透传到 ~resolveRootForCommand~ 与 ~resolveOpenSpecRoot~。给出该选项时禁用隐式根回退，从起点目录向上找不到合格根时以点名起点目录的无根诊断失败。完成后 ~openspec task list/next/create~ 等任务命令可以直接指向另一个 worktree 的根。
 ** Acceptance Criteria
@@ -16,6 +16,14 @@
 ~-C~ 指向不存在路径或普通文件时以非零状态失败并给出可粘贴的修复提示，stdout 不出现半成品。
 ~openspec task list --change <id> -C <dir> --json~ 的 ~root.path~ 指向 B 的根，~source~ 标明最近根。
 期望路径全部用 ~path.join~ 构造，Windows、macOS、Linux 下测试通过。
+** Evidence
+*** [PARTIAL] 2026-12-05T09:09:20.001Z macOS 独立复核通过；Linux/Windows 待验证
+:PROPERTIES:
+:RESULT: partial
+:CRITERIA_SHA256: 5f6bc8f938a787d11f2540f5e3541815f6b27b2e02981a12426d1770b99218c9
+:RECORDED_AT: 2026-12-05T09:09:20.001Z
+:END:
+Planner 在隔离执行 worktree 基线 afa8ea87 上独立运行 node build.js 与 ./node_modules/.bin/vitest run test/cli-e2e/task-cwd.test.ts test/core/root-selection.test.ts test/cli-e2e/org-task-reading.test.ts test/cli-e2e/org-task-editing.test.ts --maxWorkers=2：构建通过、4 文件 48 测试通过，git diff --check 通过。真实 CLI fixture 在两个临时根中验证 -C/--cwd、JSON 根、无根/无效路径及仅在目标根创建任务。未运行 Linux 或 Windows，验收条款尚未全部满足；未合入。
 * TODO -C 覆盖其余根作用域命令与补全注册表
 :PROPERTIES:
 :ID: 12513eca-d439-4ae1-a7e4-b4b731d673ca
