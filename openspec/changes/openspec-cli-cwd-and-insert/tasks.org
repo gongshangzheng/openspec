@@ -97,7 +97,7 @@ CANCELLED 父任务仍以非零状态拒绝，消息给出 ~openspec task reopen
 :RECORDED_AT: 2026-12-06T10:43:48.521Z
 :END:
 tsc --noEmit exit 0; pnpm lint exit 0; test/commands/org-task-editing.test.ts 43/43 passed (5 new real-CLI tests); git diff --check exit 0; zero vi.mock.
-* TODO 文档与整体验证
+* DONE 文档与整体验证
 :PROPERTIES:
 :ID: 78b9a0f0-b041-43c1-8ffd-a5b00e86103b
 :DEPENDS_ON: ba9fdf6d-bec5-480b-9dc9-ec124e540cec
@@ -110,3 +110,11 @@ tsc --noEmit exit 0; pnpm lint exit 0; test/commands/org-task-editing.test.ts 43
 ~npx vitest run~ 全量通过。
 ~openspec validate openspec-cli-cwd-and-insert --strict~ 通过。
 在 Windows 路径语义下复跑根解析与锚点插入相关测试，或记录 CI 上的对应验证结果。
+** Evidence
+*** [PASS] 2026-12-06T10:59:37.539Z Task 5 docs, completion parity, and full verification passed
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: afa5b6f69d9195e826fa1c910ba3fe5831004f16a1a3fb37e0363a5f9cb45da2
+:RECORDED_AT: 2026-12-06T10:59:37.539Z
+:END:
+tsc --noEmit exit 0; pnpm lint exit 0; openspec validate --strict valid; 5/5 targeted suites (105/105 tests) passed; git diff --check exit 0; zero vi.mock.
