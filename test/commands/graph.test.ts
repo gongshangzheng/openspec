@@ -9,6 +9,9 @@ import { DEFAULT_GRAPH_PORT, isDesktopEnvironment, shouldOpenGraphBrowser } from
 
 describe('graph serve CLI', () => {
   let cwd: string;
+  const children = new Set<ChildProcess>();
+  const childClosed = new WeakMap<ChildProcess, Promise<void>>();
+  const childExited = new WeakMap<ChildProcess, Promise<void>>();
   beforeEach(async () => {
     cwd = realpathSync(await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-graph-cli-')));
     const changeDir = path.join(cwd, 'openspec', 'changes', 'graph-demo');
@@ -21,7 +24,56 @@ describe('graph serve CLI', () => {
       '*** TODO Grandchild', ':PROPERTIES:', ':ID: grandchild', ':END:', '',
     ].join('\n'));
   });
-  afterEach(async () => fs.rm(cwd, { recursive: true, force: true }));
+  async function stopChildForTest(child: ChildProcess): Promise<void> {
+    const exited = childExited.get(child);
+    if (!exited) return;
+    if (child.exitCode === null && child.signalCode === null) child.kill('SIGINT');
+    let timeout: NodeJS.Timeout | undefined;
+    try {
+      await Promise.race([
+        exited,
+        new Promise<never>((_resolve, reject) => {
+          timeout = setTimeout(() => reject(new Error('graph CLI did not exit after SIGINT')), 5_000);
+        }),
+      ]);
+    } finally {
+      if (timeout) clearTimeout(timeout);
+    }
+  }
+
+  async function stopChildForCleanup(child: ChildProcess): Promise<void> {
+    const closed = childClosed.get(child);
+    if (!closed) return;
+    if (child.exitCode === null && child.signalCode === null) child.kill('SIGINT');
+    let timeout: NodeJS.Timeout | undefined;
+    const stopped = await Promise.race([
+      closed.then(() => true),
+      new Promise<false>((resolve) => {
+        timeout = setTimeout(() => resolve(false), 5_000);
+      }),
+    ]);
+    if (timeout) clearTimeout(timeout);
+    if (!stopped) {
+      child.kill('SIGKILL');
+      let killTimeout: NodeJS.Timeout | undefined;
+      try {
+        await Promise.race([
+          closed,
+          new Promise<never>((_resolve, reject) => {
+            killTimeout = setTimeout(() => reject(new Error('graph CLI did not close after forced cleanup')), 5_000);
+          }),
+        ]);
+      } finally {
+        if (killTimeout) clearTimeout(killTimeout);
+      }
+    }
+  }
+
+  afterEach(async () => {
+    await Promise.all([...children].map(stopChildForCleanup));
+    children.clear();
+    await fs.rm(cwd, { recursive: true, force: true });
+  });
 
   async function freePort(): Promise<number> {
     const server = http.createServer();
@@ -31,12 +83,23 @@ describe('graph serve CLI', () => {
     return port;
   }
 
+  function trackChild(child: ChildProcess): ChildProcess {
+    children.add(child);
+    childClosed.set(child, new Promise<void>((resolve) => {
+      child.once('close', () => resolve());
+    }));
+    childExited.set(child, new Promise<void>((resolve) => {
+      child.once('exit', () => resolve());
+    }));
+    return child;
+  }
+
   function startGraph(args: string[], env: NodeJS.ProcessEnv = {}): ChildProcess {
-    return spawn(process.execPath, [path.join(cliProjectRoot, 'dist', 'cli', 'index.js'), ...args], {
+    return trackChild(spawn(process.execPath, [path.join(cliProjectRoot, 'dist', 'cli', 'index.js'), ...args], {
       cwd,
       env: { ...process.env, OPENSPEC_TELEMETRY: '0', OPEN_SPEC_INTERACTIVE: '0', ...env },
       stdio: ['ignore', 'pipe', 'pipe'],
-    });
+    }));
   }
 
   function collect(child: ChildProcess): { stdout: string; stderr: string } {
@@ -100,8 +163,11 @@ describe('graph serve CLI', () => {
     expect(second.exitCode).not.toBe(0);
     expect(second.stderr).toContain(`Port ${occupied}`);
     expect(second.stderr).toContain('--port');
-    first.kill('SIGINT');
-    await new Promise<void>((resolve) => first.once('exit', () => resolve()));
+    if (process.platform === 'win32') await stopChildForCleanup(first);
+    else {
+      await stopChildForTest(first);
+      expect(first.exitCode).toBe(0);
+    }
     await bindAgain(occupied);
 
     const otherPort = await freePort();
@@ -129,11 +195,11 @@ describe('graph serve CLI', () => {
       expect(output.stdout).toBe('');
       expect(output.stderr).toContain(`http://127.0.0.1:${port}/?change=graph-demo`);
       expect(output.stderr).toMatch(/mode: wave-demo · leaves: 1 · timestamps: 0 parsed, 0 unparsed · waves: \d+ · nodes: 3 · watching/u);
-      child.kill('SIGINT');
-      await new Promise<void>((resolve, reject) => {
-        const timeout = setTimeout(() => reject(new Error('graph CLI did not stop after SIGINT')), 10_000);
-        child.once('exit', () => { clearTimeout(timeout); resolve(); });
-      });
+      if (process.platform === 'win32') await stopChildForCleanup(child);
+      else {
+        await stopChildForTest(child);
+        expect(child.exitCode).toBe(0);
+      }
       await bindAgain(port);
     }
   });
@@ -150,16 +216,15 @@ describe('graph serve CLI', () => {
     const nestedCwd = path.join(cwd, 'openspec', 'changes', 'graph-demo', 'notes');
     await fs.mkdir(nestedCwd);
     const uniquePort = await freePort();
-    const selected = spawn(process.execPath, [path.join(cliProjectRoot, 'dist', 'cli', 'index.js'), 'graph', '--port', String(uniquePort), '--no-open'], {
+    const selected = trackChild(spawn(process.execPath, [path.join(cliProjectRoot, 'dist', 'cli', 'index.js'), 'graph', '--port', String(uniquePort), '--no-open'], {
       cwd: nestedCwd,
       env: { ...process.env, OPENSPEC_TELEMETRY: '0', OPEN_SPEC_INTERACTIVE: '0' },
       stdio: ['ignore', 'pipe', 'pipe'],
-    });
+    }));
     const selectedOutput = collect(selected);
     await waitFor(selected, () => selectedOutput.stderr.includes('mode: wave-demo'));
     expect(selectedOutput.stderr).toContain(`http://127.0.0.1:${uniquePort}/?change=graph-demo`);
-    selected.kill('SIGINT');
-    await new Promise<void>((resolve) => selected.once('exit', () => resolve()));
+    await stopChildForCleanup(selected);
 
     const rootPort = await freePort();
     const unselected = startGraph(['graph', '--port', String(rootPort), '--no-open']);
@@ -170,8 +235,7 @@ describe('graph serve CLI', () => {
     const response = await fetch(`http://127.0.0.1:${rootPort}/`);
     const page = await response.text();
     expect(page).toContain('"active":false');
-    unselected.kill('SIGINT');
-    await new Promise<void>((resolve) => unselected.once('exit', () => resolve()));
+    await stopChildForCleanup(unselected);
   }, 30_000);
 
   it('applies depth and node limits to initial, switched, and refreshed live snapshots through both entry points', async () => {
@@ -217,8 +281,7 @@ describe('graph serve CLI', () => {
         expect(refreshed.graph.nodes[0].title).toBe('Updated Example');
         expect(output.stderr).not.toContain('exceeds');
       } finally {
-        child.kill('SIGINT');
-        await new Promise<void>((resolve) => child.once('exit', () => resolve()));
+        await stopChildForCleanup(child);
       }
     }
   }, 30_000);

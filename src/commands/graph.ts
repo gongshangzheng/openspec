@@ -1,4 +1,5 @@
 import * as path from 'node:path';
+import { realpathSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { resolveRootForCommand, type ResolvedOpenSpecRoot } from '../core/root-selection.js';
 import { getAvailableChanges } from './workflow/shared.js';
@@ -74,10 +75,14 @@ export async function graphCommand(options: GraphCommandOptions = {}): Promise<v
   const changeNames = await getAvailableChanges(root.path, root.changesDir);
   const changes = changeNames.filter((name) => name !== 'archive');
   const registry = await getOrgTaskGraphChanges(root.path, changes);
+  // Resolve both paths through the filesystem before comparing containment.
+  // Windows may spell the same directory through different temp-path aliases.
+  const planningRoot = realpathSync.native(root.path);
+  const cwd = realpathSync.native(process.cwd());
   const initialChange = selectInitialOrgTaskGraphChange(
-    root.path,
+    planningRoot,
     registry.filter((entry) => entry.status === 'ready'),
-    { requestedChange: options.change, cwd: process.cwd() }
+    { requestedChange: options.change, cwd }
   );
   if (initialChange && !changes.includes(initialChange)) {
     throw new Error(`Change '${initialChange}' not found in ${root.changesDir}.`);
