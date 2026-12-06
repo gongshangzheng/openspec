@@ -3,7 +3,7 @@
 #+OPENSPEC_TASK_MODEL: leaf-v1
 #+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED
 
-* DOING -C 贯通根解析与 task 命令
+* DONE -C 贯通根解析与 task 命令
 :PROPERTIES:
 :ID: b8784d62-a2d9-48bc-ad7e-8184fbf812e8
 :FILES: src/core/root-selection.ts,src/cli/commands/root-option.ts,src/cli/index.ts,src/cli/commands/task.ts,src/commands/task.ts,src/core/completions/command-registry.ts,test/core/root-selection.test.ts,test/cli-e2e/**
@@ -24,6 +24,13 @@
 :RECORDED_AT: 2026-12-05T09:09:20.001Z
 :END:
 Planner 在隔离执行 worktree 基线 afa8ea87 上独立运行 node build.js 与 ./node_modules/.bin/vitest run test/cli-e2e/task-cwd.test.ts test/core/root-selection.test.ts test/cli-e2e/org-task-reading.test.ts test/cli-e2e/org-task-editing.test.ts --maxWorkers=2：构建通过、4 文件 48 测试通过，git diff --check 通过。真实 CLI fixture 在两个临时根中验证 -C/--cwd、JSON 根、无根/无效路径及仅在目标根创建任务。未运行 Linux 或 Windows，验收条款尚未全部满足；未合入。
+*** [PASS] 2026-12-06T09:58:30.575Z Task 1 -C/--cwd verified locally and on full GitHub Actions CI
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 5f6bc8f938a787d11f2540f5e3541815f6b27b2e02981a12426d1770b99218c9
+:RECORDED_AT: 2026-12-06T09:58:30.575Z
+:END:
+tsc --noEmit exit 0; pnpm lint exit 0; command-registry (8) + root-selection (44) + task-cwd (1) = 53/53 passed; GitHub Actions ci.yml Run 47634732799 on verify/opsx-cwd-1 (abe34360) passed all jobs (linux-bash, linux-bash-node22, linux-bash-node24, windows-pwsh, macos-bash, Upgrade from releases ubuntu/windows, Emacs ERT, Nix Flake Validation).
 * TODO -C 覆盖其余根作用域命令与补全注册表
 :PROPERTIES:
 :ID: 12513eca-d439-4ae1-a7e4-b4b731d673ca
