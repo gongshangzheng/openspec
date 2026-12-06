@@ -433,12 +433,12 @@ Planner joined corrected CLI baseline 21bdb3f1 and independently ran ./node_modu
 :RECORDED_AT: 2026-12-06T01:46:53.701Z
 :END:
 Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit and ./node_modules/.bin/vitest run test/core/completions test/vocabulary-sweep.test.ts --maxWorkers=2 --reporter=dot on final 8.1 baseline d26da0ac plus 9.2 patch: all exit 0, 370/370 tests across 14 files. Registry and CLI help match final live limits; docs cover both entries and cwd preselection. Staged diff check passed.
-* TODO 最终全量验收
+* DONE 最终全量验收
 :PROPERTIES:
 :ID: 40b53b73-9204-48a1-b388-23abfb77317f
 :END:
 全部叶子完成后统一验收，不写源码。除原有的构建、全量测试、规格校验与任务图诊断外，还覆盖服务路由、端口占用处理、增量协议、证据端点与文档补全。
-** TODO 最终全量验收
+** DONE 最终全量验收
 :PROPERTIES:
 :ID: 4ba855ba-0a19-457f-bd1f-07c9bb09ec31
 :DEPENDS_ON: 80b0efb4-0109-47ec-9153-d214ae6e1cc6, a2e7f80c-8986-48a7-9c80-f52003a0707b, 2e403177-52ee-497a-8815-79edf17acf1d, e2b9c893-a6ba-4dcc-a386-a5b5a4593dc1, 663cd716-7dfe-4c8e-a2bf-875d84051ad7, a1474af0-382b-4b4f-b90c-0f49c6a479f1, d04013a3-b68e-4cbc-af5c-b500e7d5df4c, 7f5aee9a-c79e-43b0-9d40-4d0924181517, 18a1e1f4-eabd-496d-af9b-ab1cf3f320a1, febc0691-6543-4151-a17c-030852060968, c296fa4e-ffe0-42e1-bc15-fbfd7556583a, 9d1e36c1-b6e7-4912-9a2b-9ff6b07fef33, ffc0898f-2995-4ab1-8164-dac2c2c74e53, 37cc6ed9-dbbe-42a6-af9d-38d3e920c102, 9c08de25-d40e-49ae-9af7-5bbaf70fe7b1, 2128186c-92fe-404e-8608-b4066b377354
@@ -453,3 +453,11 @@ Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit and ./
 - 服务路由、身份端点、端口占用处理、增量重连与证据端点的真实回环测试通过；文件模式与 SVG 输出不受影响。
 - ~docs/cli.md~ 与 ~docs/commands.md~ 的端口占用、只读与证据说明与实现一致；补全表包含顶层 ~graph~ 与 ~task graph~ 新选项。
 - 本变更新增与修改的 Org 工件不出现绝对主目录路径。
+*** Evidence
+**** [PASS] 2026-12-06T06:34:56.862Z Accepted via full-matrix CI run 47599147803 (macOS/Linux/Windows all green) + diagnostic audit d6023224
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: ad0b0ada03a1cf7b16bd3f8d4ff13e4740b20522829f9ec841cf23a77c3dace4
+:RECORDED_AT: 2026-12-06T06:34:56.862Z
+:END:
+Evidence: GitHub Actions run 47599147803 on commit 30c47b04 (all jobs green across macOS, Linux Node 22/24, Windows job 145923143811: graph.test.ts 8/8, org-task-graph-changes.test.ts 3/3, org-task-graph-svg-sample.test.ts 3/3, Upgrade, Nix, Emacs, Lint). Independent diagnostic audit (d6023224) confirmed local timeouts were caused by 10-core host load ~200, all 23 skips are pre-existing main baseline skips (19 upgrade-from-releases + 4 version-check), only 1 same-wave file overlap (8.1/8.2, both DONE), and zero /Users/ paths in change Org artifacts. Accepted per user decision A2.
