@@ -1,5 +1,6 @@
 import { Command, Option } from 'commander';
 import { COMMON_FLAGS } from '../../core/completions/shared-flags.js';
+import { addCwdOption } from './root-option.js';
 import type {
   TaskAction,
   TaskAbortOptions,
@@ -31,7 +32,7 @@ function collectOption(value: string, previous: string[]): string[] {
 }
 
 function addSharedOrgTaskFlags(command: Command, hiddenStorePathOption: () => Option): Command {
-  return command
+  return addCwdOption(command)
     .requiredOption('--change <id>', 'Change name')
     .option('--json', 'Output as JSON')
     .option('--store <id>', COMMON_FLAGS.store.description)

@@ -1,8 +1,19 @@
 import { COMMON_FLAGS } from './shared-flags.js';
 import type { CommandDefinition, FlagDefinition } from './types.js';
 
+// Every `openspec task` subcommand registers the explicit root-discovery
+// starting directory through addCwdOption, so every registry entry carries it.
+const ORG_TASK_CWD_FLAG: FlagDefinition = {
+  name: 'cwd',
+  short: 'C',
+  description:
+    'Resolve the OpenSpec root from this directory instead of the process working directory',
+  takesValue: true,
+};
+
 const ORG_TASK_SCOPE_FLAGS = [
   { name: 'change', description: 'Change name', takesValue: true },
+  ORG_TASK_CWD_FLAG,
   COMMON_FLAGS.json,
   COMMON_FLAGS.store,
 ];
@@ -319,6 +330,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
             description: 'Change name',
             takesValue: true,
           },
+          ORG_TASK_CWD_FLAG,
           COMMON_FLAGS.json,
           COMMON_FLAGS.store,
         ],
@@ -341,6 +353,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
           },
           COMMON_FLAGS.json,
           COMMON_FLAGS.store,
+          ORG_TASK_CWD_FLAG,
           {
             name: 'sections',
             description: 'Select description, criteria, evidence, custom, or all',
@@ -462,6 +475,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
             description: 'Expected previewHash from --preview',
             takesValue: true,
           },
+          ORG_TASK_CWD_FLAG,
           COMMON_FLAGS.json,
           COMMON_FLAGS.store,
         ],
@@ -526,6 +540,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
             description: 'Expected previewHash from --preview',
             takesValue: true,
           },
+          ORG_TASK_CWD_FLAG,
           COMMON_FLAGS.json,
           COMMON_FLAGS.store,
         ],
@@ -550,6 +565,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
             description: 'Expected previewHash from --preview',
             takesValue: true,
           },
+          ORG_TASK_CWD_FLAG,
           COMMON_FLAGS.json,
           COMMON_FLAGS.store,
         ],
@@ -574,6 +590,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
             description: 'Expected previewHash from --preview',
             takesValue: true,
           },
+          ORG_TASK_CWD_FLAG,
           COMMON_FLAGS.json,
           COMMON_FLAGS.store,
         ],
@@ -614,6 +631,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
             description: 'Expected previewHash from --preview',
             takesValue: true,
           },
+          ORG_TASK_CWD_FLAG,
           COMMON_FLAGS.json,
           COMMON_FLAGS.store,
         ],
@@ -654,6 +672,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
             description: 'Expected previewHash from --preview',
             takesValue: true,
           },
+          ORG_TASK_CWD_FLAG,
           COMMON_FLAGS.json,
           COMMON_FLAGS.store,
         ],
@@ -691,6 +710,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
             takesValue: true,
           },
           ...ORG_TASK_PREVIEW_FLAGS,
+          ORG_TASK_CWD_FLAG,
           COMMON_FLAGS.json,
           COMMON_FLAGS.store,
         ],
@@ -707,6 +727,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
             takesValue: true,
           },
           ...ORG_TASK_PREVIEW_FLAGS,
+          ORG_TASK_CWD_FLAG,
           COMMON_FLAGS.json,
           COMMON_FLAGS.store,
         ],
@@ -737,6 +758,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
             description: 'Atomically transition the reopened leaf directly to DOING when entry prerequisites are satisfied',
           },
           ...ORG_TASK_PREVIEW_FLAGS,
+          ORG_TASK_CWD_FLAG,
           COMMON_FLAGS.json,
           COMMON_FLAGS.store,
         ],
@@ -750,6 +772,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
             description: 'Change name',
             takesValue: true,
           },
+          ORG_TASK_CWD_FLAG,
           COMMON_FLAGS.json,
           COMMON_FLAGS.store,
         ],

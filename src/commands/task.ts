@@ -50,6 +50,7 @@ export interface TaskOptions {
   json?: boolean;
   store?: string;
   storePath?: string;
+  cwd?: string;
   sections?: string;
   start?: boolean;
   runnable?: boolean;
@@ -64,6 +65,7 @@ export interface TaskMutationBaseOptions {
   json?: boolean;
   store?: string;
   storePath?: string;
+  cwd?: string;
   preview?: boolean;
   previewHash?: string;
   /** Execution role for `start-next` / `start-runnable`; ignored by other mutations. */
