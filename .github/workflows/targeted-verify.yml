@@ -37,11 +37,14 @@ jobs:
         shell: pwsh
     env:
       VITEST_MAX_WORKERS: '2'
-      TARGETED_VERIFY_STATE: ${{ runner.temp }}/targeted-verify-${{ inputs.target }}-${{ inputs.cache_mode }}-${{ github.run_id }}-${{ github.run_attempt }}.json
 
     steps:
+      # The runner context is only available inside steps, so the evidence path is
+      # computed here and exported through GITHUB_ENV instead of at job level.
       - name: Record job start timestamp
-        run: '"JOB_STARTED_MS=$([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append'
+        run: |
+          "JOB_STARTED_MS=$([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "TARGETED_VERIFY_STATE=${{ runner.temp }}/targeted-verify-${{ inputs.target }}-${{ inputs.cache_mode }}-${{ github.run_id }}-${{ github.run_attempt }}.json" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
