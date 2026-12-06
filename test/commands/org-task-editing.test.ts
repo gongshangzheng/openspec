@@ -2148,3 +2148,235 @@ describe('org-task-editing (leaf-v1 create anchors)', () => {
     ]);
   });
 });
+
+describe('org-task-editing (leaf-v1 create under a DONE parent)', () => {
+  let rootDir: string;
+  let tasksFile: string;
+  const reopenSource = [
+    '#+TITLE: Reopen Tasks',
+    '#+STARTUP: num',
+    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TODO: TODO DOING | DONE CANCELLED',
+    '',
+    '* DONE Finished phase',
+    ':PROPERTIES:',
+    ':ID: phase',
+    ':END:',
+    'Phase summary stays verbatim.',
+    '** Acceptance Criteria',
+    'Phase acceptance stays verbatim.',
+    '** Evidence',
+    '*** [PASS] 2026-01-02T03:04:05.000Z Phase verified',
+    ':PROPERTIES:',
+    ':RESULT: pass',
+    ':END:',
+    'Phase proof stays verbatim.',
+    '** DONE Phase child one',
+    ':PROPERTIES:',
+    ':ID: phase-one',
+    ':END:',
+    '*** Acceptance Criteria',
+    'Child one passes.',
+    '*** Evidence',
+    '**** [PASS] 2026-01-02T03:04:06.000Z Child one verified',
+    ':PROPERTIES:',
+    ':RESULT: pass',
+    ':END:',
+    'Child one proof.',
+    '',
+    '* CANCELLED Halted phase',
+    ':PROPERTIES:',
+    ':ID: halted',
+    ':END:',
+    '** CANCELLED Halted child',
+    ':PROPERTIES:',
+    ':ID: halted-child',
+    ':END:',
+    '',
+    '* TODO Later work',
+    ':PROPERTIES:',
+    ':ID: later',
+    ':END:',
+    '** Acceptance Criteria',
+    'Later passes.',
+    '',
+  ].join('\n');
+
+  beforeEach(async () => {
+    rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-create-reopen-'));
+    const dir = path.join(rootDir, 'openspec', 'changes', 'reopen-demo');
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(path.join(dir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    tasksFile = path.join(dir, 'tasks.org');
+    await fs.writeFile(tasksFile, reopenSource, 'utf-8');
+  });
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await fs.rm(rootDir, { recursive: true, force: true });
+  });
+
+  const run = (args: string[]) =>
+    runCLI(['task', ...args, '--change', 'reopen-demo', '--json'], { cwd: rootDir });
+
+  it('creates under a DONE parent, reopens it in one write, and reports it in JSON and text', async () => {
+    const created = await run([
+      'create',
+      '--id',
+      '1.2',
+      '--title',
+      'Reopened child',
+      '--criteria',
+      'Reopened child passes.',
+    ]);
+    expect(created.exitCode, created.stderr + created.stdout).toBe(0);
+    const payload = JSON.parse(created.stdout);
+    expect(payload.applied).toBe(true);
+    expect(payload.details.position).toBe('1.2');
+    expect(payload.details.parentPosition).toBe('1');
+    expect(payload.details.reopenedParents).toEqual([
+      { orgId: 'phase', position: '1', from: 'DONE', to: 'DOING' },
+    ]);
+    expect(payload.summary).toMatch(/Reopened parent task '1'/);
+    expect(payload.summary).toContain(':ID: phase');
+    expect(payload.summary).toContain('from DONE to DOING');
+
+    const content = await fs.readFile(tasksFile, 'utf-8');
+    expect(content).toContain('* DOING Finished phase\n');
+    expect(content).not.toContain('* DONE Finished phase');
+    expect(content).toContain('* CANCELLED Halted phase\n');
+
+    const beforeSegment = reopenSource.slice(
+      reopenSource.indexOf('* DONE Finished phase'),
+      reopenSource.indexOf('** DONE Phase child one')
+    );
+    const afterSegment = content.slice(
+      content.indexOf('* DOING Finished phase'),
+      content.indexOf('** DONE Phase child one')
+    );
+    expect(afterSegment).toBe(
+      beforeSegment.replace('* DONE Finished phase', '* DOING Finished phase')
+    );
+    expect(content).not.toContain(':RESULT: reopened');
+
+    const listed = await run(['list']);
+    expect(listed.exitCode, listed.stderr + listed.stdout).toBe(0);
+    expect(JSON.parse(listed.stdout).tasks).toMatchObject([
+      { id: '1', orgId: 'phase', state: 'DOING' },
+      { id: '1.1', orgId: 'phase-one', state: 'DONE' },
+      { id: '1.2', orgId: payload.details.orgId, state: 'TODO' },
+      { id: '2', orgId: 'halted', state: 'CANCELLED' },
+      { id: '2.1', orgId: 'halted-child', state: 'CANCELLED' },
+      { id: '3', orgId: 'later', state: 'TODO' },
+    ]);
+
+    // Plain text output must carry the forced notice too.
+  });
+
+  it('reports the reopened parent in plain text output', async () => {
+    const text = await runCLI(
+      [
+        'task',
+        'create',
+        '--change',
+        'reopen-demo',
+        '--before',
+        'id:phase-one',
+        '--title',
+        'Second reopened child',
+        '--criteria',
+        'Second child passes.',
+      ],
+      { cwd: rootDir }
+    );
+    expect(text.exitCode, text.stderr + text.stdout).toBe(0);
+    expect(text.stdout).toMatch(/Reopened parent task '1'/);
+    expect(text.stdout).toContain(':ID: phase');
+    expect(text.stdout).toContain('from DONE to DOING');
+
+    const content = await fs.readFile(tasksFile, 'utf-8');
+    expect(content).toContain('* DOING Finished phase\n');
+    expect(content.indexOf('** TODO Second reopened child')).toBeLessThan(
+      content.indexOf('** DONE Phase child one')
+    );
+  });
+
+  it('lists the reopened parent in the preview and applies exactly the previewed change', async () => {
+    const args = [
+      'create',
+      '--before',
+      'id:phase-one',
+      '--title',
+      'Previewed child',
+      '--criteria',
+      'Previewed child passes.',
+    ];
+    const preview = await run([...args, '--preview']);
+    expect(preview.exitCode, preview.stderr + preview.stdout).toBe(0);
+    const previewJson = JSON.parse(preview.stdout);
+    expect(previewJson.preview).toBe(true);
+    expect(previewJson.applied).toBe(false);
+    expect(previewJson.details.reopenedParents).toEqual([
+      { orgId: 'phase', position: '1', from: 'DONE', to: 'DOING' },
+    ]);
+    expect(previewJson.summary).toMatch(/Reopened parent task '1'/);
+    expect(previewJson.summary).toContain(':ID: phase');
+    expect(previewJson.diff).toContain('- * DONE Finished phase');
+    expect(previewJson.diff).toContain('+ * DOING Finished phase');
+    expect(await fs.readFile(tasksFile, 'utf-8')).toBe(reopenSource);
+
+    const applied = await run([...args, '--preview-hash', previewJson.previewHash]);
+    expect(applied.exitCode, applied.stderr + applied.stdout).toBe(0);
+    const appliedJson = JSON.parse(applied.stdout);
+    expect(appliedJson.applied).toBe(true);
+    expect(appliedJson.summary).toBe(previewJson.summary);
+    expect(appliedJson.details).toEqual(previewJson.details);
+
+    const content = await fs.readFile(tasksFile, 'utf-8');
+    expect(content).toContain('* DOING Finished phase\n');
+    const inserted = content.indexOf('** TODO Previewed child');
+    expect(inserted).toBeGreaterThan(content.indexOf('** Evidence'));
+    expect(inserted).toBeLessThan(content.indexOf('** DONE Phase child one'));
+  });
+
+  it('still refuses a CANCELLED parent with both supported exits', async () => {
+    for (const args of [
+      ['create', '--id', '2.2', '--title', 'Nope'],
+      ['create', '--before', 'id:halted-child', '--title', 'Nope'],
+    ]) {
+      const res = await run(args);
+      expect(res.exitCode, res.stderr + res.stdout).toBe(1);
+      const status = JSON.parse(res.stdout).status[0];
+      expect(status.code).toBe('parent_closed');
+      expect(status.message).toContain('CANCELLED');
+      expect(status.message).toContain('openspec task reopen');
+      expect(status.message).toMatch(/next open parent/);
+      expect(status.fix).toContain('openspec task reopen');
+      expect(status.fix).toMatch(/next open parent/);
+      expect(await fs.readFile(tasksFile, 'utf-8')).toBe(reopenSource);
+    }
+
+    const textFailure = await runCLI(
+      ['task', 'create', '--change', 'reopen-demo', '--id', '2.2', '--title', 'Nope'],
+      { cwd: rootDir }
+    );
+    expect(textFailure.exitCode).toBe(1);
+    expect(textFailure.stderr).toContain('openspec task reopen');
+    expect(textFailure.stderr).toMatch(/next open parent/);
+    expect(await fs.readFile(tasksFile, 'utf-8')).toBe(reopenSource);
+  });
+
+  it('still refuses moving a task into a closed parent', async () => {
+    for (const args of [
+      ['move', 'id:later', '--before', 'id:phase-one'],
+      ['move', 'id:later', '--before', 'id:halted-child'],
+    ]) {
+      const res = await run(args);
+      expect(res.exitCode, res.stderr + res.stdout).toBe(1);
+      const status = JSON.parse(res.stdout).status[0];
+      expect(status.code).toBe('parent_closed');
+      expect(status.message).toContain('closed parent');
+      expect(await fs.readFile(tasksFile, 'utf-8')).toBe(reopenSource);
+    }
+  });
+});
