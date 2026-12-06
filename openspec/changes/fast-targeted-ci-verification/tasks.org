@@ -1,0 +1,48 @@
+#+TITLE: Tasks
+#+STARTUP: num
+#+OPENSPEC_TASK_MODEL: leaf-v1
+#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED
+
+* TODO 实现定向验证执行与证据脚本
+:PROPERTIES:
+:ID: f38bf57b-6b12-4e47-9884-5c905f89bcbd
+:FILES: scripts/targeted-verify.mjs
+:END:
+新增零外部依赖脚本 ~scripts/targeted-verify.mjs~，以显式 ~TARGETS~ 常量声明固定目标 ~windows-graph~（~pnpm install --frozen-lockfile~、~pnpm run build~ 与 3 个固定测试文件 ~test/commands/graph.test.ts~、~test/core/org-task-graph-changes.test.ts~、~test/core/org-task-graph-svg-sample.test.ts~），实现 ~preflight~（含跨平台路径存在性校验与可选 GitHub API 只读队列时间读取）、~run-phase~（分阶段执行与单调计时）、~finalize~（生成 JSON 证据与 Markdown 摘要并将未执行阶段记为 ~not_run~）及 ~compare~（基于实测耗时计算冷/热加速比并将 10 至 20 倍标注为待测目标）。
+** Acceptance Criteria
+存在 ~scripts/targeted-verify.mjs~ 且仅使用 Node.js 内置模块；在真实 Node 子进程中验证：未知目标返回非零退出码；缺失目标测试文件在调用测试前快速失败并列出缺失路径；完整运行与失败阶段均生成包含提交 SHA、run/job 标识、OS、目标名、命令与测试清单、结果、缓存模式/命中状态及五段耗时的 JSON 证据与 Markdown 摘要，未执行阶段标记为 ~not_run~；~compare~ 基于实测 JSON 与基线毫秒值正确输出加速比。
+* TODO 新增独立手动定向验证工作流
+:PROPERTIES:
+:ID: 2363b00d-0d9b-493f-a68f-2cdc5483db0d
+:DEPENDS_ON: f38bf57b-6b12-4e47-9884-5c905f89bcbd
+:FILES: .github/workflows/targeted-verify.yml
+:END:
+新增 ~.github/workflows/targeted-verify.yml~，仅由 ~workflow_dispatch~ 触发，提供受限枚举输入 ~target~（默认且当前仅含 ~windows-graph~）与 ~cache_mode~（~warm~ / ~cold~，默认 ~warm~）。配置只读权限（~contents: read~、~actions: read~）、独立并发组（~cancel-in-progress: false~）、~windows-latest~、~pwsh~、Node ~22.20.0~、~VITEST_MAX_WORKERS~ 为 ~2~ 与仓库固定的 Action commit SHA；使用互斥的冷/热 ~actions/setup-node~ 步骤，通过 ~scripts/targeted-verify.mjs~ 执行 ~preflight~、~install~、~build~、~test~，并在 ~if: always()~ 中生成运行摘要并上传保留 14 天的 JSON 证据产物。严禁修改 ~.github/workflows/ci.yml~。
+** Acceptance Criteria
+存在 ~.github/workflows/targeted-verify.yml~ 且可被仓库 ~yaml~ 包正常解析；工作流仅包含 ~workflow_dispatch~ 触发器、只读权限及受限枚举输入，无自由文本 shell 命令或任意路径参数；Action SHA、Node ~22.20.0~ 与 ~pnpm@10.34.5~ 配置与 ~.github/workflows/ci.yml~ 对齐；~.github/workflows/ci.yml~ 与其他既有工作流无任何改动。
+* TODO 新增定向验证工作流契约与跨平台真实进程测试
+:PROPERTIES:
+:ID: 38216fb9-c3b5-4f76-884c-cebae0137ad9
+:DEPENDS_ON: 2363b00d-0d9b-493f-a68f-2cdc5483db0d
+:FILES: test/ci-targeted-verify.test.ts
+:END:
+新增 ~test/ci-targeted-verify.test.ts~，使用 ~yaml~ 解析 ~.github/workflows/targeted-verify.yml~ 校验触发器、只读权限、受限枚举输入、Action SHA、Node 版本、冷/热缓存分支与 ~always()~ 证据上传契约，同时核验 ~.github/workflows/ci.yml~ 门禁保持完整；在临时目录中以真实 ~node scripts/targeted-verify.mjs~ 子进程测试未知目标拒绝、Windows 与 POSIX 路径缺失文件快速失败、失败阶段证据保留与 ~not_run~ 标记，以及 ~compare~ 实测加速比计算（不使用 ~vi.mock~，且不引入会误触发文档测试检查的 ~docs-lab~ / ~website/~ 字面量）。
+** Acceptance Criteria
+执行 ~pnpm exec vitest run test/ci-targeted-verify.test.ts test/ci-docs-only.test.ts test/specs/org-emphasis.test.ts~ 与 ~pnpm lint~ 全部通过，真实进程测试覆盖未知目标、缺失文件、失败阶段保留证据及冷/热对比计算。
+* TODO 更新工作流使用文档与冷热缓存基准说明
+:PROPERTIES:
+:ID: 17ba67fc-1bc9-4460-a394-d7f166bbd578
+:DEPENDS_ON: 2363b00d-0d9b-493f-a68f-2cdc5483db0d
+:FILES: .github/workflows/README.md
+:END:
+更新 ~.github/workflows/README.md~，补充 ~.github/workflows/targeted-verify.yml~ 的手动触发命令、固定目标 ~windows-graph~ 覆盖的测试文件清单、冷缓存与热缓存基准采集步骤（冷运行 1 次、热缓存预热 1 次、热缓存命中 1 次）、JSON 证据产物字段说明与 ~compare~ 命令示例，并明确说明定向验证不取代 PR、合并或发布的完整 CI 门禁。
+** Acceptance Criteria
+~.github/workflows/README.md~ 准确记录手动触发方式、~windows-graph~ 范围、冷/热缓存基准对比步骤、证据字段以及不替代完整 CI 的边界；~pnpm exec vitest run test/ci-docs-only.test.ts~ 通过。
+* TODO 在 Windows CI 上执行冷热缓存定向验证并记录实测加速对比
+:PROPERTIES:
+:ID: 583d32f2-2f25-4a4c-8b64-09ce3ddc8d53
+:DEPENDS_ON: 38216fb9-c3b5-4f76-884c-cebae0137ad9, 17ba67fc-1bc9-4460-a394-d7f166bbd578
+:END:
+在包含 3 个目标测试文件（~test/commands/graph.test.ts~、~test/core/org-task-graph-changes.test.ts~、~test/core/org-task-graph-svg-sample.test.ts~）的分支或合并后提交上，通过 ~workflow_dispatch~ 分别触发 ~windows-graph~ 的冷缓存（~cold~）与热缓存（~warm~，包含命中缓存的第二次运行）定向验证，下载对应 JSON 证据产物并运行 ~node scripts/targeted-verify.mjs compare~ 与已核实的 14 分 10 秒基线（850000 ms）对比。
+** Acceptance Criteria
+取得冷缓存与热缓存（~cacheHit~ 为 ~true~）两次 Windows GitHub Actions 真实运行的 workflow run 链接、job 标识、提交 SHA、五段实测耗时与 JSON 证据产物，并用 ~node scripts/targeted-verify.mjs compare~ 输出实测加速比（将 10 至 20 倍作为待测目标对比记录，而非硬性前提），全部证据记入本任务 ~Evidence~。

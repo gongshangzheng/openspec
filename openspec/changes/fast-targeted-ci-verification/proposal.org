@@ -1,0 +1,32 @@
+#+TITLE: 缩短指定任务的跨平台 CI 验证
+
+* Why
+现有手动 CI 仍会启动完整平台矩阵及其他验证任务。已核实的运行 ~47595368858~ 对应提交 ~28a1ce86~：Windows 主 job 持续 14 分 10 秒，并在 cwd 预选步骤失败；这是 job 持续时间，不是测试执行时间。同一运行中的独立 graph sample 测试为 3/3 通过。运行 ~47599147803~ 对应提交 ~30c47b04~，核实时仍在进行中。开发者需要一种更快取得指定 Windows 验证证据的方式，同时不削弱常规 CI 的保障。
+
+* What Changes
+- 新增独立手动触发工作流 ~.github/workflows/targeted-verify.yml~（仅 ~workflow_dispatch~ 触发），不修改 ~.github/workflows/ci.yml~ 中的常规门禁。
+- 首个固定目标确定为单个组合 Windows 目标 ~windows-graph~：在锁文件依赖安装（~pnpm install --frozen-lockfile~）和项目构建（~pnpm run build~）之后，运行 ~test/commands/graph.test.ts~、~test/core/org-task-graph-changes.test.ts~ 和 ~test/core/org-task-graph-svg-sample.test.ts~。前两项覆盖实际 CLI 与变更选择，第三项覆盖 graph sample。
+- 通过 ~scripts/targeted-verify.mjs~ 统一维护显式固定目标表、执行前置检查并生成可追溯证据（GitHub Actions 运行摘要与 JSON artifact），记录被测提交 SHA、workflow 与 job 标识、操作系统、目标名称、实际命令与测试清单、通过/失败结果，以及队列/初始化、依赖安装、构建和测试各阶段的独立耗时，并支持冷缓存（~cold~）与热缓存（~warm~）模式对照。十至二十倍提速明确作为待测目标，不是承诺或验收保证。
+- 定向结果仅用于快速反馈，不取代 PR、合并、发布所要求的完整 CI 验收。
+
+* Non-Goals
+- 不移除或弱化现有平台矩阵、完整测试、lint、升级、Emacs、Nix 或其他现有门禁。
+- 不让用户提供任意 shell 命令或未受约束的测试路径，不自动发布产物。
+- 不在本变更中调整仓库写权限或引入旧版工作流适配。
+
+* Capabilities
+** New Capabilities
+- ~specs/ci-targeted-verification/spec.org~：在指定平台为明确的固定测试目标产出可追溯、分阶段计时的验证结果。
+
+** Modified Capabilities
+
+* Impact
+新增独立工作流 ~.github/workflows/targeted-verify.yml~、跨平台执行与证据脚本 ~scripts/targeted-verify.mjs~、自动化测试 ~test/ci-targeted-verify.test.ts~，并更新 ~.github/workflows/README.md~ 补充手动触发与冷/热缓存基准使用说明。常规 PR、合并和发布门禁（~.github/workflows/ci.yml~、~.github/workflows/binaries.yml~ 等）保持原样，不改变 OpenSpec CLI 行为、依赖、工作区数据或发布流程。
+
+* Open Questions
+原提案中的全部关键决策已由用户确认并落入 ~design.org~ 与 ~specs/ci-targeted-verification/spec.org~，当前无阻塞实现的未决问题：
+- 目标形态：采用单个组合固定目标 ~windows-graph~（包含上述 3 个测试文件）。
+- 阶段范围：保留锁文件依赖安装与项目构建，仅缩小测试集合，未执行阶段不得记为通过。
+- 耗时与缓存：分阶段记录队列/初始化、依赖安装、构建与测试耗时，显式区分冷/热缓存运行，十至二十倍提速仅作待测目标。
+- 证据载体：同时输出 GitHub Actions 运行摘要与保留 14 天的 JSON 证据 artifact。
+- 入口形态：采用独立手动工作流，不改动现有完整 CI 门禁。

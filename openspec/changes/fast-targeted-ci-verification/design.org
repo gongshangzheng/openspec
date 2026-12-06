@@ -1,0 +1,104 @@
+#+TITLE: Design
+
+* Context
+本设计对应 ~proposal.org~ 与 ~specs/ci-targeted-verification/spec.org~。现有完整 CI 工作流（~.github/workflows/ci.yml~）在手动触发或 PR 场景下会启动完整平台矩阵及附属检查；在已核实的运行 ~47595368858~（提交 ~28a1ce86~）中，Windows 主 job 耗时 14 分 10 秒。为了缩短 Windows 定向调试的反馈周期，同时保持常规 PR、合并与发布门禁完整不变，本变更引入一条独立的手动定向验证通道。
+
+经对本仓库 ~.github/workflows/ci.yml~、~.github/workflows/binaries.yml~ 与 ~package.json~ 的实际核查，设计对齐以下既有约束与基线：
+- 包管理器与运行版本：~package.json~ 声明 ~packageManager~ 为 ~pnpm@10.34.5~、~engines.node~ 要求至少 22.20.0。~.github/workflows/ci.yml~ 的 Windows 矩阵作业 ~windows-pwsh~ 使用 ~runs-on: windows-latest~、~shell: pwsh~、~node: '22.20.0'~ 与 ~VITEST_MAX_WORKERS: 2~。
+- 构建与测试命令：锁文件安装使用 ~pnpm install --frozen-lockfile~，构建使用 ~pnpm run build~（对应 ~node build.js~），定向测试使用 ~pnpm exec vitest run <files...>~。
+- GitHub Actions 固定提交 SHA 约束：本仓库所有工作流均按完整 commit SHA 固定第三方 Action 版本：
+  - ~actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1~（v7.0.1，配置 ~persist-credentials: false~）
+  - ~pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115~（v6.1.1）
+  - ~actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1~（v7.1.0）
+  - ~actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9~（v7.0.2）
+- 仓库分支基线说明：目标测试文件 ~test/commands/graph.test.ts~、~test/core/org-task-graph-changes.test.ts~ 与 ~test/core/org-task-graph-svg-sample.test.ts~ 当前位于分支 ~feat/task-graph-animated-svg~，尚未合入当前 ~main~。因此脚本必须在前置校验阶段显式检查这三个文件是否存在，避免在缺失文件的分支上静默跳过或误报通过。
+
+* Goals / Non-Goals
+** Goals
+- 提供独立手动工作流 ~.github/workflows/targeted-verify.yml~，仅由 ~workflow_dispatch~ 触发，完全隔离常规 CI 门禁。
+- 通过显式常量表定义首个组合固定目标 ~windows-graph~，依次运行锁文件安装、项目构建与指定的 3 个 graph 测试文件。
+- 通过 ~scripts/targeted-verify.mjs~ 在每个定向运行（含失败运行）产出结构化 JSON 证据产物与 GitHub Actions 运行摘要，分阶段记录队列、初始化、依赖安装、构建与测试耗时。
+- 显式支持 ~cold~ 与 ~warm~ 两种缓存模式，并提供基于实测证据计算冷/热加速比的对比命令，将十至二十倍提速明确定位为待测目标区间。
+
+** Non-Goals
+- 不修改 ~.github/workflows/ci.yml~、~.github/workflows/binaries.yml~、~.github/workflows/release-prepare.yml~ 或 ~.github/workflows/security.yml~。
+- 不允许工作流输入任意 shell 命令、任意 Vitest 参数或未受约束的测试路径。
+- 不支持跳过依赖安装或跳过项目构建的捷径模式，以免过期 ~dist/~ 产生假阳性。
+- 不修改 OpenSpec CLI 业务逻辑、不新增外部 npm 依赖、不执行任何自动发布动作。
+
+* Decisions
+** 1. 独立工作流与最小权限边界（~.github/workflows/targeted-verify.yml~）
+选择新增独立工作流文件，而非在 ~.github/workflows/ci.yml~ 上增加条件分支。这一选择彻底消除了修改常规 PR、merge group 或主分支门禁的回归风险，也让触发界面保持单一、清晰。
+
+工作流关键配置如下：
+- 触发器：仅声明 ~on.workflow_dispatch~，仅暴露两个 ~type: choice~ 输入：
+  - ~target~：必填，默认 ~windows-graph~，选项列表当前仅包含 ~windows-graph~。
+  - ~cache_mode~：必填，默认 ~warm~，选项列表为 ~warm~ 与 ~cold~。
+- 权限：仅声明只读权限 ~contents: read~ 与 ~actions: read~。其中 ~actions: read~ 仅用于只读查询当前 ~workflow_run~ 的 ~created_at~ 与数字 ~job_id~，便于计算真实队列等待时间并输出精确 job 链接；工作流不持有任何写权限。
+- 并发隔离：~concurrency.group~ 使用 ~targeted-verify-${{ inputs.target }}-${{ inputs.cache_mode }}-${{ github.ref }}~，且 ~cancel-in-progress: false~。这样既不会取消常规 ~ci-${{ github.ref }}~，也不会让同时触发的冷缓存与热缓存基准运行互相打断。
+- Windows 运行环境：与 ~ci.yml~ 的 ~windows-pwsh~ 对齐，使用 ~runs-on: windows-latest~、~defaults.run.shell: pwsh~、~node-version: '22.20.0'~、~VITEST_MAX_WORKERS: '2'~、~timeout-minutes: 15~。
+
+** 2. 显式固定目标常量与零外部依赖脚本（~scripts/targeted-verify.mjs~）
+把目标定义、路径校验、分阶段计时、证据落盘和基准对比集中到一个仅依赖 Node.js 内置模块（~node:fs~、~node:path~、~node:child_process~、~node:perf_hooks~）的 ESM 脚本 ~scripts/targeted-verify.mjs~ 中。相比在 YAML 中堆砌多段 PowerShell 计时代码，Node.js 脚本具有跨平台一致、可直接用真实进程单元测试覆盖、且在 ~pnpm install~ 之前即可运行的优势。
+
+脚本采用显式常量查找（不使用正则或目录扫描来发现测试文件）：
+#+BEGIN_SRC js
+export const TARGETS = Object.freeze({
+  'windows-graph': Object.freeze({
+    name: 'windows-graph',
+    os: 'windows-latest',
+    shell: 'pwsh',
+    nodeVersion: '22.20.0',
+    vitestWorkers: 2,
+    installCommand: Object.freeze(['pnpm', 'install', '--frozen-lockfile']),
+    buildCommand: Object.freeze(['pnpm', 'run', 'build']),
+    testFiles: Object.freeze([
+      'test/commands/graph.test.ts',
+      'test/core/org-task-graph-changes.test.ts',
+      'test/core/org-task-graph-svg-sample.test.ts',
+    ]),
+  }),
+});
+#+END_SRC
+
+跨平台与安全规则如下：
+- 目标查询严格使用 ~Object.hasOwn(TARGETS, targetName)~；任何未知目标名均立即退出并返回非零退出码。
+- 所有测试文件存在性校验均通过 ~path.resolve(rootDir, ...relativeSegments)~ 完成，不硬编码分隔符；缺失任一文件时在调用 Vitest 之前快速失败，并将缺失列表写入错误输出与证据状态文件。
+- 子进程执行只接受固定常量表中的命令与参数数组，绝不拼接用户输入到 shell 命令字符串。在 Windows 平台执行 ~pnpm~ 时，使用 ~pnpm.cmd~ 或显式受控参数启动（类似 ~scripts/pack-version-check.mjs~ 的跨平台注意事项），同时保持 ~stdio: 'inherit'~ 让完整构建与测试日志保留在 GitHub Actions 控制台。
+
+** 3. 冷/热缓存隔离与五段式耗时采集
+为确保冷缓存与热缓存运行具备清晰、可核查的对比条件，工作流使用两个互斥的 ~actions/setup-node~ 步骤：
+- 当 ~inputs.cache_mode~ 为 ~warm~ 时，执行 ~setup_node_warm~，传入 ~cache: 'pnpm'~，由该步骤输出实际 ~cache-hit~（~true~ 或 ~false~）。
+- 当 ~inputs.cache_mode~ 为 ~cold~ 时，执行 ~setup_node_cold~，传入 ~package-manager-cache: false~（与 ~.github/workflows/binaries.yml~ 保持一致），既不恢复旧缓存也不写入新缓存，证据中记录 ~cacheHit~ 为 ~disabled~。
+
+阶段耗时采集流程如下：
+1. 作业首步（检出代码之前）通过单行 ~pwsh~ 记录 ~JOB_STARTED_MS~（UTC 毫秒时间戳）写入 ~GITHUB_ENV~，确保 ~setup~ 耗时完整覆盖检出代码、安装 pnpm 与配置 Node/缓存。
+2. 环境就绪后执行 ~node scripts/targeted-verify.mjs preflight~：初始化状态 JSON 文件，校验目标与 3 个测试文件存在，记录 ~setup~ 阶段耗时；当在 GitHub Actions 中显式传入 ~--github-api~ 时，使用 ~GITHUB_TOKEN~ 只读请求当前 run 与 jobs 接口获取 ~run.created_at~ 及数字 ~job.id~ / ~job.html_url~，据此计算 ~queue~ 阶段耗时（~jobStartedMs~ 与 ~runCreatedMs~ 之差）。本地运行未传 ~--github-api~ 时，~queue~ 耗时明确记为 ~null~，不伪造为 0。
+3. 依次以 ~node scripts/targeted-verify.mjs run-phase --phase install~、~--phase build~、~--phase test~ 执行三个阶段，每阶段用单调时钟（~performance.now()~）记录 ~durationMs~、UTC 起止时间、退出码与状态（~passed~ / ~failed~），并将固定测试命令与文件列表写入状态文件。
+4. 即使前面任一阶段失败，~if: always()~ 步骤仍执行 ~node scripts/targeted-verify.mjs finalize~ 与 ~actions/upload-artifact~（保留 14 天，产物名包含 ~target~、~cache_mode~、~run_id~ 与 ~run_attempt~）。~finalize~ 将完整 JSON 写入产物路径，并向 ~GITHUB_STEP_SUMMARY~ 追加人类可读 Markdown 摘要表，同时保留未执行阶段的 ~not_run~ 状态并声明“不替代完整 CI 门禁”。
+5. ~node scripts/targeted-verify.mjs compare --baseline-ms <ms> --cold <cold.json> --warm <warm.json>~ 根据两份实测 JSON 产物与完整 CI 基线时长（例如已核实运行 ~47595368858~ 的 850000 ms）计算冷/热实测加速比与各阶段节省耗时，并将 ~targetSpeedupRange~（10 至 20 倍）作为参考目标输出而非硬性断言。
+
+** 4. 文件落点、测试策略与执行顺序
+本变更涉及的仓库文件路径均已对照当前目录布局核实，无路径冲突，也不新增顶层目录：
+- ~scripts/targeted-verify.mjs~（新增）：固定目标常量、preflight、分阶段运行与计时、证据与摘要生成、基准对比子命令。
+- ~.github/workflows/targeted-verify.yml~（新增）：独立手动工作流，遵循仓库 Action SHA 固定与只读权限规范。
+- ~test/ci-targeted-verify.test.ts~（新增）：自动化验收测试，分为两部分：
+  1. 工作流静态契约校验：使用仓库已安装的 ~yaml~ 包解析 ~.github/workflows/targeted-verify.yml~，断言仅 ~workflow_dispatch~ 触发、仅声明只读权限、无自由文本命令/路径输入、固定枚举含 ~windows-graph~ 与 ~warm~/~cold~、Action SHA 与 ~.github/workflows/ci.yml~ 对齐、使用 Node ~22.20.0~、保留 ~always()~ 证据汇总与产物上传，且 ~.github/workflows/ci.yml~ 既有门禁结构不受影响。
+  2. 脚本真实进程测试：在临时目录中以真实 ~node scripts/targeted-verify.mjs~ 子进程验证未知目标拒绝、缺失文件快速失败（含 Windows 风格路径规范化检查）、模拟失败阶段时保留部分证据且后续阶段为 ~not_run~、完整通过时生成合法 JSON 与 Markdown 摘要，以及 ~compare~ 子命令的实测加速比计算（不使用 ~vi.mock~）。注意该测试文件不引用 ~docs-lab~ 或 ~website/~ 字符串，避免误触发 ~test/ci-docs-only.test.ts~ 对文档测试列表的检查。
+- ~.github/workflows/README.md~（修改）：补充定向验证工作流的触发方式、冷/热缓存基准采集步骤（冷运行 1 次 + 热缓存预热 1 次 + 热缓存命中 1 次）、产物字段说明与不替代完整 CI 的边界声明。
+
+任务 1（~scripts/targeted-verify.mjs~）与任务 2（~.github/workflows/targeted-verify.yml~）存在直接接口依赖，须串行完成。任务 2 完成后，任务 3（~test/ci-targeted-verify.test.ts~）与任务 4（~.github/workflows/README.md~）文件完全不重叠且可独立验证，支持并行或按序执行；最终由任务 5 在真实 Windows GitHub Actions 环境完成冷/热缓存实测与基准对比验收。
+
+* Risks / Trade-offs
+- 目标测试文件尚未合入 ~main~：在 ~feat/task-graph-animated-svg~ 合入 ~main~ 之前，若直接针对 ~main~ 触发 ~windows-graph~，preflight 会以缺失测试文件快速失败。这是预期的防静默跳过行为；首次真实 Windows 基准测量须在包含这三个测试文件的分支或合入后执行。
+- 托管 runner 排队时间存在外部抖动：将 ~queue~ 与 ~setup~、~install~、~build~、~test~ 分离记录，避免把 GitHub Actions 调度排队时间误算为依赖安装或测试耗时。
+- 保留完整锁文件安装与项目构建限制了理论提速上限：为了保证 Windows 证据基于真实依赖图与最新 ~dist/~ 产物，本变更不提供跳过构建的选项。若实测热缓存加速比未达十至二十倍目标区间，可依据分阶段实测数据决定是否开启下一阶段优化，而不提前牺牲验证可靠性。
+- GitHub API 读取 run/job 元数据的可用性：工作流声明 ~actions: read~ 后可读取同仓库只读 run 与 job 信息；若接口返回非 2xx 错误，脚本将明确记录错误信息而非静默伪造 ~queue~ 为 0。
+
+* Migration Plan
+1. 实现脚本、独立工作流、自动化测试与工作流 README，并在本地通过 ~pnpm exec vitest run test/ci-targeted-verify.test.ts test/ci-docs-only.test.ts test/specs/org-emphasis.test.ts~ 与 ~pnpm lint~。
+2. 合入或推送至包含 3 个目标测试文件的分支后，手动触发三次 ~Targeted Verify~（~windows-graph~）：一次将 ~cache_mode~ 设为 ~cold~（记录冷缓存基线）、一次将 ~cache_mode~ 设为 ~warm~（若首次未命中则预热缓存），再触发一次 ~warm~（验证 ~cacheHit~ 为 ~true~），下载 JSON 产物并运行 ~node scripts/targeted-verify.mjs compare~ 记录实测加速比。
+3. 回滚方案：删除 ~.github/workflows/targeted-verify.yml~、~scripts/targeted-verify.mjs~、~test/ci-targeted-verify.test.ts~ 并还原 ~.github/workflows/README.md~，不影响任何既有 CI 工作流或 CLI 行为。
+
+* Open Questions
+当前无阻塞实现的未决问题。后续如需扩展更多固定目标（例如 macOS 或其他 Linux 定向测试集），将在独立变更中向 ~TARGETS~ 常量与工作流枚举新增条目。
