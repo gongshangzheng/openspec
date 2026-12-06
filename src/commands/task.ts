@@ -73,7 +73,12 @@ export interface TaskMutationBaseOptions {
 }
 
 export interface TaskCreateOptions extends TaskMutationBaseOptions {
-  id: string;
+  /** Explicit position; mutually exclusive with --before/--after. */
+  id?: string;
+  /** Insert as the next sibling after this task selector. */
+  after?: string;
+  /** Insert as the previous sibling before this task selector. */
+  before?: string;
   title: string;
   description?: string;
   criteria?: string;
@@ -567,10 +572,31 @@ export async function taskCheckIdCommand(position: string, options: TaskOptions)
 }
 
 export async function taskCreateCommand(options: TaskCreateOptions): Promise<void> {
+  // Placement conflicts are refused before the context read and the write
+  // lock, so a bad flag combination never touches the file.
+  if (options.before !== undefined && options.after !== undefined) {
+    throw new OrgTaskEditError('Cannot combine --before and --after.', 'conflicting_position', {
+      fix: 'Pass exactly one of --before or --after.',
+    });
+  }
+  if (options.id !== undefined && (options.before !== undefined || options.after !== undefined)) {
+    throw new OrgTaskEditError(
+      'Cannot combine --id with --before or --after.',
+      'conflicting_position',
+      { fix: 'Pass either --id <position> or one anchor (--before/--after <selector>).' }
+    );
+  }
+  if (options.id === undefined && options.before === undefined && options.after === undefined) {
+    throw new OrgTaskEditError('task create requires --id, --before, or --after.', 'missing_position', {
+      fix: 'Pass --id <position>, or anchor the new task with --before/--after <selector>.',
+    });
+  }
   await taskMutateCommand(
     {
       type: 'create',
-      id: options.id,
+      id: options.id ?? '',
+      ...(options.after !== undefined ? { after: options.after } : {}),
+      ...(options.before !== undefined ? { before: options.before } : {}),
       title: options.title,
       ...(options.description !== undefined ? { description: options.description } : {}),
       ...(options.criteria !== undefined ? { criteria: options.criteria } : {}),

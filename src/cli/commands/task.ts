@@ -132,7 +132,15 @@ export function registerTaskCommand(
       task
         .command('create')
         .description('Create a new Org task')
-        .requiredOption('--id <position>', 'Next task position (e.g., 1 or 1.2)')
+        .option('--id <position>', 'Next task position (e.g., 1 or 1.2)')
+        .option(
+          '--after <selector>',
+          'Insert as the next sibling after a task selector (position or id:<org-id>)'
+        )
+        .option(
+          '--before <selector>',
+          'Insert as the previous sibling before a task selector (position or id:<org-id>)'
+        )
         .requiredOption('--title <text>', 'Task title')
         .option('--description <text>', 'Task description body')
         .option('--criteria <text>', 'Acceptance criteria body')

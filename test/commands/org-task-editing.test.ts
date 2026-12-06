@@ -286,8 +286,6 @@ describe('openspec task editing CLI commands', () => {
     for (const removedArgs of [
       ['task', 'create', '--change', 'demo', '--id', '1.4', '--title', 'Legacy', '--group', 'Build'],
       ['task', 'create', '--change', 'demo', '--id', '1.4', '--title', 'Legacy', '--position', 'start'],
-      ['task', 'create', '--change', 'demo', '--id', '1.4', '--title', 'Legacy', '--before', '1.1'],
-      ['task', 'create', '--change', 'demo', '--id', '1.4', '--title', 'Legacy', '--after', '1.1'],
       ['task', 'move', 'id:core', '--change', 'demo', '--group', 'Build'],
     ]) {
       const res = await runCLI(removedArgs, { cwd });
@@ -1934,5 +1932,219 @@ describe('task next --start role contracts', () => {
     ).rejects.toThrow(/solo, planner, executor, verifier/);
     // Rejected before the write lock, so the file keeps its state.
     expect(await fs.readFile(tasksFile, 'utf-8')).toBe(before);
+  });
+});
+
+describe('org-task-editing (leaf-v1 create anchors)', () => {
+  let rootDir: string;
+  let tasksFile: string;
+  const anchorSource = [
+    '#+TITLE: Anchor Tasks',
+    '#+STARTUP: num',
+    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TODO: TODO DOING | DONE CANCELLED',
+    '',
+    '* TODO First',
+    ':PROPERTIES:',
+    ':ID: first',
+    ':END:',
+    '** Acceptance Criteria',
+    'First passes',
+    '',
+    '* TODO Second',
+    ':PROPERTIES:',
+    ':ID: second',
+    ':END:',
+    '** TODO Second A',
+    ':PROPERTIES:',
+    ':ID: second-a',
+    ':END:',
+    '** TODO Second B',
+    ':PROPERTIES:',
+    ':ID: second-b',
+    ':END:',
+    '',
+    '* TODO Third',
+    ':PROPERTIES:',
+    ':ID: third',
+    ':DEPENDS_ON: second',
+    ':END:',
+    '** Acceptance Criteria',
+    'Third passes',
+    '',
+  ].join('\n');
+
+  beforeEach(async () => {
+    rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-create-anchor-'));
+    const dir = path.join(rootDir, 'openspec', 'changes', 'anchor-demo');
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(path.join(dir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    tasksFile = path.join(dir, 'tasks.org');
+    await fs.writeFile(tasksFile, anchorSource, 'utf-8');
+  });
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await fs.rm(rootDir, { recursive: true, force: true });
+  });
+
+  const run = (args: string[]) =>
+    runCLI(['task', ...args, '--change', 'anchor-demo', '--json'], { cwd: rootDir });
+
+  async function previewAndApply(args: string[]) {
+    const preview = await run([...args, '--preview']);
+    expect(preview.exitCode, preview.stderr + preview.stdout).toBe(0);
+    const previewJson = JSON.parse(preview.stdout);
+    expect(previewJson.preview).toBe(true);
+    expect(previewJson.applied).toBe(false);
+    const applied = await run([...args, '--preview-hash', previewJson.previewHash]);
+    expect(applied.exitCode, applied.stderr + applied.stdout).toBe(0);
+    const appliedJson = JSON.parse(applied.stdout);
+    expect(appliedJson.applied).toBe(true);
+    return { previewJson, appliedJson };
+  }
+
+  it('inserts a new task after a stable id anchor without touching existing identities', async () => {
+    const applied = await run([
+      'create',
+      '--after',
+      'id:second',
+      '--title',
+      'Inserted after second',
+      '--criteria',
+      'Inserted passes',
+    ]);
+    expect(applied.exitCode, applied.stderr + applied.stdout).toBe(0);
+    const payload = JSON.parse(applied.stdout);
+    expect(payload.applied).toBe(true);
+    expect(payload.details.after).toBe('second');
+    expect(payload.details.position).toBe('3');
+
+    const content = await fs.readFile(tasksFile, 'utf-8');
+    const insertedAt = content.indexOf('* TODO Inserted after second');
+    expect(insertedAt).toBeGreaterThan(content.indexOf('** TODO Second B'));
+    expect(insertedAt).toBeLessThan(content.indexOf('* TODO Third'));
+    expect(content).toContain(':ID: second\n');
+    expect(content).toContain(':ID: third\n');
+    expect(content).toContain(':DEPENDS_ON: second\n');
+
+    const listed = await run(['list']);
+    expect(listed.exitCode, listed.stderr + listed.stdout).toBe(0);
+    expect(JSON.parse(listed.stdout).tasks).toMatchObject([
+      { id: '1', orgId: 'first' },
+      { id: '2', orgId: 'second' },
+      { id: '2.1', orgId: 'second-a' },
+      { id: '2.2', orgId: 'second-b' },
+      { id: '3', orgId: payload.details.orgId },
+      { id: '4', orgId: 'third' },
+    ]);
+  });
+
+  it('inserts a new task before a positional anchor only after a matching preview hash', async () => {
+    const refused = await run(['create', '--before', '2', '--title', 'Anchor at two']);
+    expect(refused.exitCode).toBe(1);
+    const refusedStatus = JSON.parse(refused.stdout).status[0];
+    expect(refusedStatus.code).toBe('position_preview_required');
+    expect(refusedStatus.message).toContain('id:<org-id>');
+    expect(await fs.readFile(tasksFile, 'utf-8')).toBe(anchorSource);
+
+    // Plain text failure keeps the pasteable hint on stderr.
+    const textFailure = await runCLI(
+      ['task', 'create', '--change', 'anchor-demo', '--before', '2', '--title', 'Anchor at two'],
+      { cwd: rootDir }
+    );
+    expect(textFailure.exitCode).toBe(1);
+    expect(textFailure.stderr + textFailure.stdout).toContain('id:<org-id>');
+    expect(await fs.readFile(tasksFile, 'utf-8')).toBe(anchorSource);
+
+    const { appliedJson } = await previewAndApply([
+      'create',
+      '--before',
+      '2',
+      '--title',
+      'Becomes two',
+      '--criteria',
+      'Becomes two passes',
+    ]);
+    expect(appliedJson.details.position).toBe('2');
+
+    const content = await fs.readFile(tasksFile, 'utf-8');
+    expect(content.indexOf('* TODO Becomes two')).toBeLessThan(
+      content.indexOf('* TODO Second')
+    );
+    expect(content).toContain(':ID: second\n');
+    const listed = await run(['list']);
+    expect(JSON.parse(listed.stdout).tasks).toMatchObject([
+      { id: '1', orgId: 'first' },
+      { id: '2', orgId: appliedJson.details.orgId },
+      { id: '3', orgId: 'second' },
+      { id: '3.1', orgId: 'second-a' },
+      { id: '3.2', orgId: 'second-b' },
+      { id: '4', orgId: 'third' },
+    ]);
+  });
+
+  it('rejects conflicting placement flags without touching the file', async () => {
+    for (const args of [
+      ['create', '--id', '4', '--after', 'id:second', '--title', 'Both'],
+      ['create', '--id', '4', '--before', 'id:second', '--title', 'Both'],
+      ['create', '--before', 'id:first', '--after', 'id:second', '--title', 'Both'],
+    ]) {
+      const res = await run(args);
+      expect(res.exitCode, res.stderr + res.stdout).toBe(1);
+      expect(JSON.parse(res.stdout).status[0].code).toBe('conflicting_position');
+      expect(await fs.readFile(tasksFile, 'utf-8')).toBe(anchorSource);
+    }
+
+    const missing = await run(['create', '--title', 'Nowhere']);
+    expect(missing.exitCode).toBe(1);
+    expect(JSON.parse(missing.stdout).status[0].code).toBe('missing_position');
+    expect(await fs.readFile(tasksFile, 'utf-8')).toBe(anchorSource);
+  });
+
+  it('rejects an anchored insert that would invert DEPENDS_ON order and names both tasks', async () => {
+    const res = await run([
+      'create',
+      '--before',
+      'id:third',
+      '--title',
+      'Depends on the task after it',
+      '--depends-on',
+      'id:third',
+    ]);
+    expect(res.exitCode, res.stderr + res.stdout).toBe(1);
+    const status = JSON.parse(res.stdout).status[0];
+    expect(status.code).toBe('dependency_conflict');
+    expect(status.message).toMatch(/Dependency conflict: task '[0-9a-f-]{36}'/);
+    expect(status.message).toContain("'third'");
+    expect(await fs.readFile(tasksFile, 'utf-8')).toBe(anchorSource);
+  });
+
+  it('treats a subtask anchor as the parent for the inserted task', async () => {
+    const { appliedJson } = await previewAndApply([
+      'create',
+      '--before',
+      '2.2',
+      '--title',
+      'Inserted between children',
+      '--criteria',
+      'Between passes',
+    ]);
+    expect(appliedJson.details.position).toBe('2.2');
+    expect(appliedJson.details.parentPosition).toBe('2');
+
+    const content = await fs.readFile(tasksFile, 'utf-8');
+    const inserted = content.indexOf('** TODO Inserted between children');
+    expect(inserted).toBeGreaterThan(content.indexOf('** TODO Second A'));
+    expect(inserted).toBeLessThan(content.indexOf('** TODO Second B'));
+    const listed = await run(['list']);
+    expect(JSON.parse(listed.stdout).tasks).toMatchObject([
+      { id: '1', orgId: 'first' },
+      { id: '2', orgId: 'second' },
+      { id: '2.1', orgId: 'second-a' },
+      { id: '2.2', orgId: appliedJson.details.orgId },
+      { id: '2.3', orgId: 'second-b' },
+      { id: '3', orgId: 'third' },
+    ]);
   });
 });
