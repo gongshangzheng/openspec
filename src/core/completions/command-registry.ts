@@ -434,6 +434,16 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
             takesValue: true,
           },
           {
+            name: 'after',
+            description: 'Insert as the next sibling after a task selector (position or id:<org-id>)',
+            takesValue: true,
+          },
+          {
+            name: 'before',
+            description: 'Insert as the previous sibling before a task selector (position or id:<org-id>)',
+            takesValue: true,
+          },
+          {
             name: 'title',
             description: 'Task title',
             takesValue: true,
