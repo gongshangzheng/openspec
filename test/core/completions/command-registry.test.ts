@@ -173,6 +173,7 @@ describe('command completion registry', () => {
       'archive',
       'context',
       'doctor',
+      'graph',
       'instructions',
       'list',
       'new change',
@@ -351,6 +352,101 @@ describe('command completion registry', () => {
       'yes',
       'json',
     ]);
+  });
+
+  it('registers the top-level graph command with the same words as the CLI', () => {
+    const graph = command('graph');
+    expect(graph, 'graph command').toBeDefined();
+    expect(graph?.description).toBe('Open a read-only live task graph');
+    expect(graph?.acceptsPositional, 'graph accepts positional').toBe(true);
+    expect(graph?.positionals).toEqual([{ name: 'change', optional: true }]);
+    expect(graph?.flags.map((flag) => flag.name)).toEqual([
+      'change',
+      'port',
+      'depth',
+      'max-nodes',
+      'no-open',
+      'format',
+      'output',
+      'json',
+      'store',
+    ]);
+
+    const graphCommander = program.commands.find((child) => child.name() === 'graph');
+    expect(graphCommander, 'graph Commander command').toBeDefined();
+
+    // Help text and shell suggestions share one wording: rewording a flag on
+    // one surface only, or adding it to one and not the other, fails here.
+    for (const flag of graph?.flags ?? []) {
+      const option = graphCommander?.options.find((candidate) => candidate.long === `--${flag.name}`);
+      expect(option, `graph --${flag.name} Commander option`).toBeDefined();
+      expect(option?.description, `graph --${flag.name} description`).toBe(flag.description);
+    }
+
+    // The live page runs on one fixed port, so the suggestion spells it out.
+    expect(graph?.flags.find((flag) => flag.name === 'port')?.description).toContain('4317');
+
+    // Both live entry points accept the same view limits, so the flags the
+    // shell suggests and the help text prints must be worded once.
+    const taskGraph = command('task')?.subcommands?.find((entry) => entry.name === 'graph');
+    for (const name of ['depth', 'max-nodes']) {
+      const short = graph?.flags.find((flag) => flag.name === name);
+      const live = taskGraph?.flags.find((flag) => flag.name === name);
+      expect(short, `graph --${name} registry flag`).toBeDefined();
+      expect(live, `task graph --${name} registry flag`).toBeDefined();
+      expect(short?.takesValue, `graph --${name} takes a value`).toBe(true);
+      expect(short?.description, `graph --${name} matches task graph`).toBe(live?.description);
+      expect(short?.description, `graph --${name} names its bounds`).toBeTruthy();
+    }
+    expect(graph?.flags.find((flag) => flag.name === 'max-nodes')?.description).toContain('1-5000');
+    expect(graph?.flags.find((flag) => flag.name === 'max-nodes')?.description).toContain('400');
+  });
+
+  it('registers the live task graph options on task graph', () => {
+    const taskGraph = command('task')?.subcommands?.find((entry) => entry.name === 'graph');
+    expect(taskGraph, 'task graph command').toBeDefined();
+    expect(taskGraph?.flags.map((flag) => flag.name)).toEqual([
+      'change',
+      'json',
+      'store',
+      'format',
+      'depth',
+      'output',
+      'max-nodes',
+      'include-evidence-body',
+      'serve',
+      'port',
+      'no-open',
+    ]);
+    // The same command renders two file formats and serves the live page, so
+    // the format union and the live-page flags live together here.
+    expect(taskGraph?.flags.find((flag) => flag.name === 'format')?.values).toEqual([
+      'text',
+      'mermaid',
+      'svg',
+      'html',
+    ]);
+    expect(taskGraph?.flags.find((flag) => flag.name === 'port')?.description).toContain('4317');
+    expect(taskGraph?.flags.find((flag) => flag.name === 'serve')?.description).toBe(
+      'Serve a read-only live task graph'
+    );
+
+    const taskGraphCommander = program.commands
+      .find((child) => child.name() === 'task')
+      ?.commands.find((child) => child.name() === 'graph');
+    expect(taskGraphCommander, 'task graph Commander command').toBeDefined();
+    for (const flag of taskGraph?.flags ?? []) {
+      const option = taskGraphCommander?.options.find(
+        (candidate) => candidate.long === `--${flag.name}`
+      );
+      expect(option, `task graph --${flag.name} Commander option`).toBeDefined();
+      expect(option?.description, `task graph --${flag.name} description`).toBe(flag.description);
+    }
+
+    const zsh = new ZshGenerator().generate(COMMAND_REGISTRY);
+    expect(zsh).toContain('graph:Open a read-only live task graph');
+    expect(zsh).toContain('--serve');
+    expect(zsh).toContain('--no-open');
   });
 
   it('enumerates task batch and the new task options by name', () => {

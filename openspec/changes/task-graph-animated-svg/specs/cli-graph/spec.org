@@ -1,0 +1,67 @@
+#+TITLE: cli-graph Spec Delta
+
+* Purpose
+
+Define the top-level =openspec graph [change]= entry that opens the read-only live task-graph page, including its relationship to =task graph --serve=, its fixed default port, and its port-reuse and exit behavior.
+
+* ADDED Requirements
+
+** Requirement: 顶层 graph 命令打开实时页面
+
+=openspec graph [change]= SHALL 打开一个只读的实时任务图页面。位置参数与 =--change= 等价；两者都省略时，页面列出当前规划根下全部可读 change，不擅自选中其中一个。=openspec task graph --change <id> --serve= SHALL 走同一实现，两个入口共用 =--change=、=--depth=、=--max-nodes=、=--port= 与 =--no-open= 的语义。
+
+命令 MUST 把启动摘要写标准错误，标准输出保持为空。首次启动打印两行：一行是带端口与变更名的 URL，另一行是与文件模式同口径的摘要（模式、叶数、可用时间戳数、波次与节点数）。服务在前台运行，收到中断信号后 MUST 关闭监听、释放端口并退出，不写 pid 文件，也不留下后台进程。
+
+*** Scenario: 用短命令打开指定变更
+- *GIVEN* 当前规划根下有一个可读的 Org change
+- *WHEN* 用户执行 =openspec graph add-auth=
+- *THEN* 命令打印该页面的本机 URL 与摘要两行，标准输出为空
+- *AND* 页面打开时选中 add-auth，画布来自该变更的只读图数据
+
+*** Scenario: 长写法与短命令等价
+- *GIVEN* 同一个变更与同一组选项
+- *WHEN* 用户分别执行 =openspec graph add-auth= 与 =openspec task graph --change add-auth --serve=
+- *THEN* 两个入口使用同一个服务实现与同一组选项语义，页面数据与启动摘要字段一致
+
+*** Scenario: 省略变更时不猜选择
+- *GIVEN* 当前目录是规划根，根下有两个可读 change
+- *WHEN* 用户执行 =openspec graph=
+- *THEN* 页面列出两个 change 及其进度计数，不预先选中任何一个
+- *AND* 只有当当前目录位于唯一一个 change 目录之内时才预选那个 change
+
+*** Scenario: 服务模式与文件模式互斥
+- *GIVEN* 用户同时传入 =--serve= 与 =--format=、=--output= 或 =--json=
+- *WHEN* 用户执行命令
+- *THEN* 命令报错退出，不启动服务，也不写文件
+
+*** Scenario: 非桌面环境只打印 URL
+- *GIVEN* 没有桌面会话，或处于 SSH、CI 环境，或没有 TTY
+- *WHEN* 用户执行 =openspec graph add-auth=
+- *THEN* 命令只打印 URL 与摘要，不调用系统打开命令
+- *AND* 显式传 =--no-open= 时即使有桌面会话也不打开
+
+*** Scenario: 中断后端口释放
+- *GIVEN* 服务正在前台运行
+- *WHEN* 用户发送中断信号
+- *THEN* 命令关闭服务、清除监听与定时器，并释放端口
+- *AND* 退出后再次启动同一端口不会被自己的旧进程占用
+
+** Requirement: 固定默认端口与端口占用处理
+
+命令 MUST 默认使用固定端口 =4317=，=--port <n>= 覆盖它并接受 1 到 65535 的整数。同一端口 MUST 只运行一个前台服务；每个服务实例的变更选择器覆盖该根下全部变更。
+
+端口已被占用时，命令 MUST 立即报错，错误里包含被占用的端口号并提示使用 =--port= 指定其它端口。命令不得探测占用者身份、复用已有服务或静默改用其它端口。
+
+*** Scenario: 默认端口
+- *GIVEN* 默认端口空闲
+- *WHEN* 用户执行 =openspec graph add-auth=
+- *THEN* 打印的 URL 使用端口 =4317=
+- *AND* =--port 4318= 时 URL 使用 4318
+
+*** Scenario: 任意端口占用都报错
+- *GIVEN* 指定端口已被任意进程占用，包括同根或其它规划根的 OpenSpec 图服务
+- *WHEN* 用户执行 =openspec graph add-auth= 并使用该端口
+- *THEN* 命令以非零码退出，错误消息包含端口号并提示使用 =--port=
+- *AND* 命令不探测占用者身份、不复用已有服务，也不改用其它端口
+
+启动

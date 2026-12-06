@@ -366,14 +366,41 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
           ...ORG_TASK_SCOPE_FLAGS,
           {
             name: 'format',
-            description: 'Output format: text or mermaid',
+            description: 'Output format: text, mermaid, svg, or html',
             takesValue: true,
-            values: ['text', 'mermaid'],
+            values: ['text', 'mermaid', 'svg', 'html'],
           },
           {
             name: 'depth',
-            description: 'Mermaid expansion depth, counting the top level as 1',
+            description: 'Expansion depth, counting the top level as 1',
             takesValue: true,
+          },
+          {
+            name: 'output',
+            description: 'Write SVG or HTML to a file',
+            takesValue: true,
+          },
+          {
+            name: 'max-nodes',
+            description: 'Maximum visible nodes (1-5000; default 400)',
+            takesValue: true,
+          },
+          {
+            name: 'include-evidence-body',
+            description: 'Embed full evidence bodies in HTML output',
+          },
+          {
+            name: 'serve',
+            description: 'Serve a read-only live task graph',
+          },
+          {
+            name: 'port',
+            description: 'HTTP port (default: 4317)',
+            takesValue: true,
+          },
+          {
+            name: 'no-open',
+            description: 'Do not open the browser',
           },
         ],
       },
@@ -808,6 +835,53 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
           COMMON_FLAGS.store,
         ],
       },
+    ],
+  },
+  {
+    name: 'graph',
+    description: 'Open a read-only live task graph',
+    acceptsPositional: true,
+    positionals: [{ name: 'change', optional: true }],
+    flags: [
+      {
+        name: 'change',
+        description: 'Change name (same as the positional argument)',
+        takesValue: true,
+      },
+      {
+        name: 'port',
+        description: 'HTTP port (default: 4317)',
+        takesValue: true,
+      },
+      {
+        name: 'depth',
+        description: 'Expansion depth, counting the top level as 1',
+        takesValue: true,
+      },
+      {
+        name: 'max-nodes',
+        description: 'Maximum visible nodes (1-5000; default 400)',
+        takesValue: true,
+      },
+      {
+        name: 'no-open',
+        description: 'Do not open the browser',
+      },
+      {
+        name: 'format',
+        description: 'File output format (not available with --serve)',
+        takesValue: true,
+      },
+      {
+        name: 'output',
+        description: 'Output file (not available with --serve)',
+        takesValue: true,
+      },
+      {
+        name: 'json',
+        description: 'JSON output (not available with --serve)',
+      },
+      COMMON_FLAGS.store,
     ],
   },
   {

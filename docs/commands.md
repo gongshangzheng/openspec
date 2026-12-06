@@ -323,6 +323,25 @@ AI:  Implementing add-dark-mode...
      ...
 ```
 
+**Progress view.** `/opsx:apply` reports progress through the task list, and the CLI can render the same task tree as a graph for a visual check. Both file formats are self-contained: each is one document with inline styles, and the HTML page also inlines its scripts.
+
+```bash
+openspec task graph --change add-dark-mode --format svg --output task-graph.svg
+openspec task graph --change add-dark-mode --format html --output task-graph.html
+```
+
+Both animate by default. With a parseable completion timestamp on a leaf the graph replays the recorded order; without one it lights one dependency level at a time as a wave demo. `--output` works only with these two formats, and pairing it with `text` or `mermaid` is an error. Without `--output` the document goes to standard output and the summary to standard error. The summary reports the mode (`replay` or `wave-demo`), leaves, parsed and unparsed timestamps, waves, nodes, and the loop period.
+
+The HTML view opens task details on click or Enter, collapses parent subtrees, filters by state, searches by position or title, controls the timeline, and highlights dependency chains, all without network requests. A viewer that declares reduced motion gets the final frame held still; no flag forces it or picks the mode. Evidence bodies stay out of the page unless `--include-evidence-body` is passed, and that flag is valid only for HTML. Visible nodes are capped at `400` by default (`--max-nodes` accepts `1` to `5000`); exceeding the cap is an error with the actual count and the limit, not a truncated graph. See [CLI](cli.md#task-commands) for the full option list.
+
+**Live progress.** `openspec graph [change]` opens the same graph as a read-only page, and `openspec task graph --change <id> --serve` is its long form. Both start on the fixed port `4317`, and `--port <n>` picks another one. When the port is already taken — by any process, including another graph page — the command fails with the port number and points at `--port`; it never probes the occupant, reuses a running page, or moves to a free port on its own. `--depth` and `--max-nodes` mean the same thing on both entries and on the file formats: they bound the first snapshot, every change picked in the sidebar, and every refresh, and an over-cap graph fails with the visible count and the cap instead of truncating. With no change named, the page opens on the change list; the current directory preselects one only when it sits inside exactly one readable change directory, so the planning root and `openspec/changes` select nothing. The page binds `127.0.0.1` only and writes nothing: it draws the current tasks, lists the root's changes with their progress, updates in place as `tasks.org` changes, and asks the server for an evidence body only when the reader expands that record. A one-off HTML file is unchanged and still needs `--include-evidence-body` to embed evidence bodies up front. `Ctrl+C` releases the port, and there is no process left behind. `--no-open` keeps the browser closed; with no desktop session the command only prints the URL.
+
+```bash
+openspec graph add-dark-mode
+openspec graph add-dark-mode --depth 2 --max-nodes 800
+openspec task graph --change add-dark-mode --serve --port 4318
+```
+
 **Tips:**
 - Can resume where you left off if interrupted
 - Use for parallel changes by specifying the change name

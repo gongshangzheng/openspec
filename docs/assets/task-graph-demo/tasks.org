@@ -1,0 +1,84 @@
+#+OPENSPEC_TASK_MODEL: leaf-v1
+#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED
+
+* DONE Spike: graph layout
+:PROPERTIES:
+:ID: demo-spike
+:END:
+Compare a few real task lists before committing to a layout.
+** DONE Collect reference graphs
+:PROPERTIES:
+:ID: demo-collect
+:END:
+Gather a handful of small task lists to compare layouts.
+*** Acceptance Criteria
+- Record at least three reference graphs.
+*** Evidence
+**** [PASS] 2026-01-08T09:00:00.000Z Collected reference graphs
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 6910cedb2b1d3bc716d3a5581d16909403eb8ac148e7845e275106bb91d033fb
+:RECORDED_AT: 2026-01-08T09:00:00.000Z
+:END:
+Three reference graphs stored in a scratch directory for comparison.
+** DONE Measure layout spacing
+:PROPERTIES:
+:ID: demo-measure
+:DEPENDS_ON: demo-collect
+:END:
+Turn the comparison into the column and row spacing the renderer uses.
+*** Acceptance Criteria
+- Measure column and row spacing in pixels.
+*** Evidence
+**** [PASS] 2026-01-08T10:30:00.000Z Measured layout spacing
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 00edb0b9794011a78f314fe02f85f4be60edf278e2b95b21ab6d7ccad460847a
+:RECORDED_AT: 2026-01-08T10:30:00.000Z
+:END:
+Spacing values recorded for the demo renderer.
+* DOING Build the renderer
+:PROPERTIES:
+:ID: demo-renderer
+:END:
+Draw the graph, expose it on the command line, and drop what the release does not need.
+** DONE Animate the SVG assembler
+:PROPERTIES:
+:ID: demo-render
+:DEPENDS_ON: demo-measure
+:END:
+Play the recorded completion order back over the finished layout.
+*** Acceptance Criteria
+- Render one animated frame per leaf.
+*** Evidence
+**** [PASS] 2026-01-08T14:00:00.000Z Animated the SVG assembler
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 740433c9e33776df386f159b35c8ae6f95ae7c15869bbe69fa88ee38701aea88
+:RECORDED_AT: 2026-01-08T14:00:00.000Z
+:END:
+Replay walks the leaves in timestamp order and holds the final frame.
+** DOING Wire the CLI flag
+:PROPERTIES:
+:ID: demo-command
+:DEPENDS_ON: demo-render
+:END:
+Expose the renderer through the graph command while keeping text output unchanged.
+** CANCELLED Prototype a GIF export
+:PROPERTIES:
+:ID: demo-gif
+:DEPENDS_ON: demo-render
+:END:
+Rasterise the replay into an animated GIF for README embeds.
+*** Cancellation
+The animated SVG already plays in place and keeps a static final frame, so a GIF would be a second artifact to regenerate and ship.
+* TODO Ship the release
+:PROPERTIES:
+:ID: demo-release
+:END:
+Document the new formats alongside the existing ones.
+** TODO Document the formats
+:PROPERTIES:
+:ID: demo-docs
+:END:
+Describe the animated SVG, the interactive view and the file output rules.

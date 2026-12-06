@@ -11,6 +11,7 @@ import { registerStoreCommand } from './commands/store.js';
 import { registerDoctorCommand } from './commands/doctor.js';
 import { registerContextCommand } from './commands/context.js';
 import { registerTaskCommand } from './commands/task.js';
+import { registerGraphCommand } from './commands/graph.js';
 import { registerMcpCommand } from './commands/mcp.js';
 import { DEFAULT_SCHEMA } from '../commands/workflow/default-schema.js';
 import type {
@@ -861,6 +862,7 @@ program
   });
 
 registerTaskCommand(program, { hiddenStorePathOption, failWithError });
+registerGraphCommand(program, { hiddenStorePathOption, failWithError });
 registerMcpCommand(program, { failWithError });
 
 // Templates command
