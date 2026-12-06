@@ -7,6 +7,10 @@ Large work — a new or removed command, changed behavior or compatibility, work
 - Preserve schema-required headings and parser keywords, and keep existing requirement and scenario names verbatim when a delta must match them. Keep code, paths, commands, and identifiers unchanged.
 - Before drafting an artifact, read and apply the `context` and `rules` from `openspec instructions <artifact-id> --change <id> --json` for the change's planning home. Use the template for structure, not as a language preference.
 
+## Compatibility during active development
+
+Treat changes as breaking by default during active development. Target the current supported contract; do not add legacy query fallbacks, dual-format readers, or compatibility shims unless the user explicitly approves a concrete need. Check the supported interface directly and report mismatches clearly instead of silently trying an older path. Record deliberate breaking changes in the change artifacts. This default does not authorize deleting user data or weakening validation or permissions.
+
 ## Org markup
 
 These rules cover every `.org` file under `openspec/` and are enforced by `test/specs/org-emphasis.test.ts`.
