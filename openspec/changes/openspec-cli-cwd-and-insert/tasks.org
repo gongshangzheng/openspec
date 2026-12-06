@@ -75,7 +75,7 @@ tsc --noEmit exit 0; pnpm lint exit 0; command-registry (12) + task-cwd (1) + cw
 :RECORDED_AT: 2026-12-06T10:34:07.057Z
 :END:
 tsc --noEmit exit 0; pnpm lint exit 0; test/commands/org-task-editing.test.ts 38/38 passed (5 new real-CLI anchor tests); git diff --check exit 0; zero vi.mock; command-registry.ts 2-flag parity gap logged for pre-Task-5 parity.
-* TODO DONE 父任务下创建自动重开并强制告知
+* DONE DONE 父任务下创建自动重开并强制告知
 :PROPERTIES:
 :ID: ba9fdf6d-bec5-480b-9dc9-ec124e540cec
 :DEPENDS_ON: 00d45792-0b74-4661-bf87-eae7545b5f69
@@ -89,6 +89,14 @@ tsc --noEmit exit 0; pnpm lint exit 0; test/commands/org-task-editing.test.ts 38
 父任务既有 ~Acceptance Criteria~ 与 ~Evidence~ 逐字不变，且未新增 reopen 证据条目。
 CANCELLED 父任务仍以非零状态拒绝，消息给出 ~openspec task reopen~ 或改挂下一个未关闭父任务两条出路。
 ~task move~ 移入已关闭父任务仍被拒绝，行为不变。
+** Evidence
+*** [PASS] 2026-12-06T10:43:48.521Z Task 4 DONE parent auto-reopen verified
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 5cab248b1c4139c400907d8cd6cf080bb9065a104958cf3584786e7807f354ce
+:RECORDED_AT: 2026-12-06T10:43:48.521Z
+:END:
+tsc --noEmit exit 0; pnpm lint exit 0; test/commands/org-task-editing.test.ts 43/43 passed (5 new real-CLI tests); git diff --check exit 0; zero vi.mock.
 * TODO 文档与整体验证
 :PROPERTIES:
 :ID: 78b9a0f0-b041-43c1-8ffd-a5b00e86103b
