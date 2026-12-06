@@ -52,7 +52,7 @@ tsc --noEmit exit 0; pnpm lint exit 0; command-registry (8) + root-selection (44
 :RECORDED_AT: 2026-12-06T10:21:08.610Z
 :END:
 tsc --noEmit exit 0; pnpm lint exit 0; command-registry (12) + task-cwd (1) + cwd-commands (5) = 18/18 passed; git diff --check exit 0; zero vi.mock.
-* TODO task create 支持 --after/--before 锚点插入
+* DONE task create 支持 --after/--before 锚点插入
 :PROPERTIES:
 :ID: 00d45792-0b74-4661-bf87-eae7545b5f69
 :DEPENDS_ON: 12513eca-d439-4ae1-a7e4-b4b731d673ca
@@ -67,6 +67,14 @@ tsc --noEmit exit 0; pnpm lint exit 0; command-registry (12) + task-cwd (1) + cw
 插入导致 ~DEPENDS_ON~ 顺序冲突时拒绝并点名两条任务。
 子任务锚点：~--before 2.2~ 写入为任务 2 的直属子任务，位于 2.1 与 2.2 之间。
 全部断言走真实 CLI 进程与临时目录，不使用 ~vi.mock~。
+** Evidence
+*** [PASS] 2026-12-06T10:34:07.057Z Task 3 task create --after/--before anchors verified
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: a0940f7da494148a3a7d21edcf36dd4485fa30acdc68ab1e754ed1e9f4c8e214
+:RECORDED_AT: 2026-12-06T10:34:07.057Z
+:END:
+tsc --noEmit exit 0; pnpm lint exit 0; test/commands/org-task-editing.test.ts 38/38 passed (5 new real-CLI anchor tests); git diff --check exit 0; zero vi.mock; command-registry.ts 2-flag parity gap logged for pre-Task-5 parity.
 * TODO DONE 父任务下创建自动重开并强制告知
 :PROPERTIES:
 :ID: ba9fdf6d-bec5-480b-9dc9-ec124e540cec
