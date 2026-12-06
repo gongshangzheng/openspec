@@ -203,12 +203,12 @@ Windows: GitHub Actions run 47595368858, job 145911020120, exact commit 28a1ce86
 :RECORDED_AT: 2026-12-05T10:34:12.192Z
 :END:
 Planner reviewed both docs against accepted task graph CLI, including SVG/HTML examples, --output scope, node limit 400, summary fields, privacy, reduced motion and no mode flag. Independently ran ./node_modules/.bin/vitest run test/vocabulary-sweep.test.ts --maxWorkers=2 --reporter=dot: 2/2 passed, exit 0; staged diff check passed.
-* TODO Wave 5：README
+* DONE Wave 5：README
 :PROPERTIES:
 :ID: 9b5dd2f5-3bc4-4d33-aaf6-6e748ea5db27
 :END:
 README 引用示例图，依赖示例资产先落地。
-** TODO README 引用示例图
+** DONE README 引用示例图
 :PROPERTIES:
 :ID: febc0691-6543-4151-a17c-030852060968
 :DEPENDS_ON: 7f5aee9a-c79e-43b0-9d40-4d0924181517
@@ -219,6 +219,14 @@ README 引用示例图，依赖示例资产先落地。
 - 图片路径相对仓库根可解析，且该文件已存在于 ~docs/assets/task-graph-demo/~ 。
 - 说明文字不承诺 GIF 或 MP4，也不引用任何外部资源。
 - 生成命令与 ~docs/cli.md~ 中的写法一致。
+*** Evidence
+**** [PASS] 2026-12-06T02:16:11.934Z Planner independently verified the README links to an existing nonempty repo-...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: f24bc51b1992352a61ae27e76d3c7b1043c8251e0965489ef62f739b7a019f05
+:RECORDED_AT: 2026-12-06T02:16:11.934Z
+:END:
+Planner independently verified the README links to an existing nonempty repo-relative SVG, explains replay mode without external assets, and uses the same --format svg --output CLI syntax as docs/cli.md. Vocabulary sweep 2/2 and diff check pass.
 * DONE 服务与增量：底座
 :PROPERTIES:
 :ID: 64daabae-727d-4059-a675-0cb0a60969e6
@@ -277,7 +285,7 @@ Planner independently ran node build.js, ./node_modules/.bin/tsc --noEmit, and .
 :ID: f0219735-093b-4df3-aa85-b7205e211458
 :END:
 并行落地顶层命令入口与增量协议：两者都依赖只读服务，写入范围不重叠。命令负责端口占用报错、启动输出、浏览器打开与中断退出；协议负责修订号、快照与增量事件、重连补发与全量重同步，以及模板里的侧栏与连接生命周期。
-** TODO 顶层 graph 命令与端口占用处理
+** DOING 顶层 graph 命令与端口占用处理
 :PROPERTIES:
 :ID: ffc0898f-2995-4ab1-8164-dac2c2c74e53
 :DEPENDS_ON: 9d1e36c1-b6e7-4912-9a2b-9ff6b07fef33, d04013a3-b68e-4cbc-af5c-b500e7d5df4c
