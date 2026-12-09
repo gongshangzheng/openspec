@@ -1,0 +1,25 @@
+#+TITLE: org-task-evidence Spec Delta
+
+* ADDED Requirements
+
+** Requirement: 退回队列的审计记录
+
+=task unstart= SHALL 在目标叶任务下追加一条 =[REOPENED]= 证据记录，=RESULT: reopened=，=RECORDED_AT= 使用请求时间或当前时间，正文为 =--reason=。任务有验收标准时记录 MUST 绑定当前 =CRITERIA_SHA256=；没有时记录 MUST 不带该哈希。该记录 MUST 使同一标准的旧 =PASS= 不再放行，直到出现新的 =PASS=。退回后的 =TODO= 任务 MUST 拒绝 =task done=。
+
+*** Scenario: 退回记录绑定当前标准
+- *GIVEN* 一个 =DOING= 叶任务，带验收标准与旧 =PASS= 记录
+- *WHEN* 用户执行 =task unstart --force=
+- *THEN* 新记录为 =[REOPENED]=，与当前标准哈希相同
+- *AND* 旧 =PASS= 不再被视为有效通过，重新完成需要新的 =PASS=
+
+*** Scenario: 退回后拒绝迟到完成
+- *GIVEN* 一个刚被退回 =TODO= 的叶任务
+- *WHEN* 迟到的 worker 执行 =task done=
+- *THEN* CLI 报 =task_not_doing=，不改写状态
+- *AND* 已追加的退回记录与原因保持可见
+
+*** Scenario: 无验收标准的任务
+- *GIVEN* 目标叶任务没有验收标准
+- *WHEN* 用户执行 =task unstart=
+- *THEN* CLI 按现有规则拒绝或追加不带 =CRITERIA_SHA256= 的记录，二者与 =reopen= 的行为一致
+- *AND* 不伪造标准哈希

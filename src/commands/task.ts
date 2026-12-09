@@ -169,6 +169,12 @@ export interface TaskReopenOptions extends TaskDirectMutationOptions {
   continue?: boolean;
 }
 
+export interface TaskUnstartOptions extends TaskDirectMutationOptions {
+  reason: string;
+  recordedAt?: string;
+  force?: boolean;
+}
+
 export type TaskReadyOptions = TaskDirectMutationOptions;
 
 const sections = ['description', 'criteria', 'evidence', 'custom'] as const;
@@ -632,6 +638,22 @@ export async function taskCancelCommand(taskId: string, options: TaskCancelOptio
 
 export async function taskAbortCommand(taskId: string, options: TaskAbortOptions): Promise<void> {
   await taskMutateCommand({ type: 'abort', taskId, reason: options.reason }, options);
+}
+
+export async function taskUnstartCommand(
+  taskId: string,
+  options: TaskUnstartOptions
+): Promise<void> {
+  await taskMutateCommand(
+    {
+      type: 'unstart',
+      taskId,
+      reason: options.reason,
+      ...(options.recordedAt !== undefined ? { recordedAt: options.recordedAt } : {}),
+      ...(options.force ? { force: true } : {}),
+    },
+    options
+  );
 }
 
 export async function taskStartCommand(taskId: string, options: TaskMutationBaseOptions): Promise<void> {

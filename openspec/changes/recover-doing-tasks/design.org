@@ -1,0 +1,72 @@
+#+TITLE: DOING 叶任务退回 TODO 设计
+
+* Context
+本设计实现 ~openspec/changes/recover-doing-tasks/proposal.org~。约束来自已核实的现状：~task reopen~ 只接受 ~DONE~ 或 ~ABORTED~（~src/core/org-task-editor.ts:2446-2454~），~ABORTED~ 无条件去 ~DOING~（~:2465~），~task start~ 对 ~DOING~ 是幂等空操作（~:1852~），~task done~ 要求 ~DOING~/~/DONE~（~:2089~），~task evidence~ 没有状态门槛（~:1712~）。orch 只派发 ~startable~（~$HOME/.local/share/orch/current/dist/openspec-cli.js:282~）。
+
+* Goals / Non-Goals
+
+Goals：给 ~DOING~（以及 ~ABORTED~）叶任务一条受支持的退回 ~TODO~ 路径；默认拒绝可能在跑的 ~DOING~，要求显式确认；追加审计记录；复用锁、快照与预览；不改变 ~reopen~ 的现有语义；不要求 orch 改动。
+
+Non-Goals：不做 worker 注册/租约/心跳；不自动派发 ~DOING~；不改父任务物化规则；不改 ~done~/~evidence~ 的既有门禁；不批量改写历史。
+
+* Decisions
+
+** D1. 新命令 ~openspec task unstart <selector> --reason <text> [--force] [--recorded-at <iso>]~
+
+- ~unstart~ 表示“撤下认领、放回队列”，与 ~reopen~ 的“已完成后返工”区分；不扩展 ~reopen~，避免同一命令在不同起始状态下语义分叉。
+- 只接受叶任务；父任务报 ~parent_task_not_unstartable~。
+- 接受 ~DOING~ 与 ~ABORTED~；其他状态（~TODO~、~DONE~、~CANCELLED~、~WAITING~）报 ~task_not_doing~。
+- ~reason~ 必填且非空，否则 ~empty_unstart_reason~。
+- ~DOING~ 必须带 ~--force~，否则 ~task_in_progress~；~ABORTED~ 不需要。~--force~ 是调用方声明“worker 与租约已停止”，OpenSpec 不读取 orch 进程或租约。
+
+** D2. 状态与审计记录
+
+- 标题改为 ~TODO~；在目标下追加 ~[REOPENED]~ 证据记录，~RESULT: reopened~，绑定当前 ~CRITERIA_SHA256~（无标准时为 null），正文写 ~reason~。
+- 复用现有 ~reopened~ 结果值，避免新增证据结果集合；代价是记录无法区分“退回队列”和“完成后返工”，但详情里的 ~fromState~ 与 ~--reason~ 足以审计。
+- 旧 ~PASS~ 因最新记录不是 ~pass~ 而不再放行；再次完成需要新的 ~PASS~。
+
+** D3. 父任务与下游
+
+- 重新求值执行图并按现有物化规则修复祖先标题：没有 ~DOING~ 或已交付叶时父任务回到 ~TODO~。
+- 下游与祖先按 ~reopen~ 相同的方式报告：~dependentTaskIds~、~affectedDownstream~、~ancestors~、~invalidatedAncestors~；不改写非祖先任务的状态或依赖。
+
+** D4. 并发与写入边界
+
+- 沿用 ~applyOrgTaskMutation~ 的锁、源字节哈希、~previewHash~ 与原子替换；在锁内重新读取并复核目标仍为 ~DOING~ 或 ~ABORTED~，否则拒绝。
+- ~--preview~ 与 ~--preview-hash~ 必填于位置选择器；稳定 ~id:~ 选择器不强制预览，与现有写命令一致。
+- 预览与正式写入共享同一规范化请求；时间戳通过现有 `previewHash@timestamp` 机制复用，保证不传 ~--recorded-at~ 时预览哈希仍匹配。
+
+** D5. CLI 与补全
+
+- 在 ~src/cli/commands/task.ts~ 注册命令与三个选项；~src/commands/task.ts~ 增加 ~TaskUnstartOptions~ 与 ~taskUnstartCommand~。
+- ~src/core/completions/command-registry.ts~ 与注册表测试按名称登记 ~task unstart~、~--reason~、~--force~、~--recorded-at~。
+- JSON 输出沿用 ~taskMutateCommand~ 的 envelope，~details~ 包含 ~state~、~fromState~、~force~、~criteriaSha256~、~recordedAt~、~reason~、~dependentTaskIds~、~ancestors~ 与 ~materializedAncestors~。
+
+** D6. orch 边界
+
+- OpenSpec 只把任务放回 ~TODO~；orch 继续只派发 ~startable~，无需代码或配置改动。
+- 不读取 orch 租约；调用方必须先停止 run。迟到 ~task done~ 因状态门槛失败；~task evidence~ 是否收紧不在本变更内（见提案 Open Questions）。
+
+** 并行边界与文件归属
+
+- 实现集中在 ~src/core/org-task-editor.ts~、~src/commands/task.ts~、~src/cli/commands/task.ts~，必须串行。
+- 注册表与测试可在实现后写，文档最后写；三者按依赖串行执行。
+
+* Risks / Trade-offs
+
+- ~--force~ 只是声明，不是硬保护；调用方若在 worker 仍活着时退回，worker 可能继续写证据，但 ~task done~ 会因 ~TODO~ 失败。
+- 复用 ~reopened~ 记录导致语义不够细；详情字段与原因文本弥补审计。
+- ~ABORTED~ 退回后保留 ~Cancellation~ 历史；再次完成需要新的 ~PASS~，旧证据不放行。
+- 新命令增加命令面；与 ~reopen~ 的边界必须在文档中写清。
+
+* Migration Plan
+
+1. 合入后无需迁移；现有 ~DOING~ 任务可用 ~task unstart --force~ 回到 ~TODO~。
+2. 旧 CLI 不认识该命令，按未知命令失败；需要升级到包含本变更的版本。
+3. 回滚只需回退代码；已退回的任务状态与审计记录保留，可用现有命令继续。
+
+* Open Questions
+
+- 是否在后续把 ~ABORTED~ 的默认 ~reopen~ 改为 ~TODO~（本设计不改，避免破坏既有 spec）。
+- 是否收紧 ~task evidence~ 只允许 ~DOING~ 目标（本设计不改）。
+- 是否提供只读诊断列出“~DOING~ 但无活跃 run”的任务（本设计不做）。

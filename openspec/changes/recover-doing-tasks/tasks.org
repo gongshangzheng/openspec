@@ -1,0 +1,55 @@
+#+TITLE: Tasks
+#+STARTUP: num
+#+OPENSPEC_TASK_MODEL: leaf-v1
+#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED
+
+* DONE 实现 task unstart 状态转换
+:PROPERTIES:
+:ID: b2f0f5ef-6ad1-4185-af40-678c5c434ed5
+:FILES: src/core/org-task-editor.ts,src/commands/task.ts,src/cli/commands/task.ts
+:END:
+在 ~org-task-editor.ts~ 增加 ~unstart~ 变更，在 ~src/commands/task.ts~ 与 ~src/cli/commands/task.ts~ 暴露命令；DOING 必须带 ~--force~，ABORTED 不需要；追加 ~[REOPENED]~ 记录并修复父任务。
+** Acceptance Criteria
+在临时 change 上，~openspec task unstart~ 对 DOING 叶任务在缺少 ~--force~ 时以 ~task_in_progress~ 拒绝且文件字节不变，带 ~--force~ 时改为 ~TODO~ 并追加绑定当前标准的 ~[REOPENED]~ 记录、把父任务改回 ~TODO~；ABORTED 叶任务无需 ~--force~ 即可退回；父任务与 DONE/CANCELLED 目标被拒绝；~pnpm exec vitest run test/core/org-task-unstart.test.ts~ 与 ~pnpm exec tsc --noEmit~ 通过。
+** Evidence
+*** [PASS] 2026-12-09T04:40:42.112Z Implemented task unstart in org-task-editor, commands/task.ts, and cli/comman...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 2d60d17abfd565e377239e572fa3d9378241d2c9c33340ae395b1cd1540c465d
+:RECORDED_AT: 2026-12-09T04:40:42.112Z
+:END:
+Implemented task unstart in org-task-editor, commands/task.ts, and cli/commands/task.ts. `pnpm exec tsc --noEmit` passed; `pnpm exec vitest run test/core/org-task-unstart.test.ts` passed 6/6. The CLI preview/apply on /tmp/unstart-demo moved the DOING leaf and its parent to TODO and appended the [REOPENED] record.
+* DONE 补全注册表与 CLI 测试
+:PROPERTIES:
+:ID: 4d61a275-d458-4672-9fba-d113a59becf2
+:DEPENDS_ON: b2f0f5ef-6ad1-4185-af40-678c5c434ed5
+:FILES: src/core/completions/command-registry.ts,test/core/completions/command-registry.test.ts,test/cli-e2e/org-task-editing.test.ts
+:END:
+在补全注册表登记 ~task unstart~、~--reason~、~--force~、~--recorded-at~，并补 CLI 端到端测试，覆盖 preview/apply 与 JSON 输出。
+** Acceptance Criteria
+补全注册表包含 ~task unstart~ 及三个选项，注册表测试的该条目与命令树一致；CLI e2e 在临时 change 上执行 ~--preview~ 后带 ~--preview-hash~ 应用成功，JSON 的 ~details.state~ 为 ~TODO~、~details.fromState~ 为 ~DOING~；~pnpm exec vitest run test/core/completions/command-registry.test.ts~ 的相关条目通过，既有无关失败在报告中单独标注。
+** Evidence
+*** [PASS] 2026-12-09T04:40:42.493Z Registered task unstart and its --reason/--force/--recorded-at flags in the c...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 633883bd8509c29e862cde481b6f14ad5cbe3ed2fcd73b7c9507285362143616
+:RECORDED_AT: 2026-12-09T04:40:42.493Z
+:END:
+Registered task unstart and its --reason/--force/--recorded-at flags in the completion registry and added the CLI e2e case in test/cli-e2e/org-task-editing.test.ts. `pnpm exec vitest run test/cli-e2e/org-task-editing.test.ts` passed 3/3. The completion suite still has 6 pre-existing failures on HEAD (feedback/workset drift and task batch cwd) unrelated to this change.
+* DONE 同步文档并独立复跑
+:PROPERTIES:
+:ID: eecaa11f-0c40-4b65-87f2-90b33e313257
+:DEPENDS_ON: b2f0f5ef-6ad1-4185-af40-678c5c434ed5, 4d61a275-d458-4672-9fba-d113a59becf2
+:FILES: docs/cli.md,docs-lab/reference/cli.md
+:END:
+在 ~docs/cli.md~ 与 ~docs-lab/reference/cli.md~ 记录命令、~--force~ 的 worker 停止前提与审计记录语义，并复跑关键测试与构建。
+** Acceptance Criteria
+两处文档都列出 ~task unstart~、~--reason~、~--force~ 与 ~--recorded-at~，并说明 OpenSpec 不判断 orch 租约；~pnpm exec tsc --noEmit~、~pnpm build~、~pnpm exec vitest run test/core/org-task-unstart.test.ts~ 与既有 Org 任务测试通过；~openspec validate recover-doing-tasks~ 通过。
+** Evidence
+*** [PASS] 2026-12-09T04:40:42.856Z Documented task unstart in docs/cli.md and docs-lab/reference/cli.md, includi...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 3a96fee2ccbe314f1187057db2acc8e77ea91f8f814f2bde9ab5b6fc9d993c06
+:RECORDED_AT: 2026-12-09T04:40:42.856Z
+:END:
+Documented task unstart in docs/cli.md and docs-lab/reference/cli.md, including the --force worker-stop precondition and the [REOPENED] audit record. `pnpm exec tsc --noEmit`, `pnpm build`, `pnpm exec vitest run test/core/org-task-editor.test.ts test/core/org-task-unstart.test.ts test/cli-e2e/org-task-editing.test.ts` (80/80), and `openspec validate recover-doing-tasks` all passed.

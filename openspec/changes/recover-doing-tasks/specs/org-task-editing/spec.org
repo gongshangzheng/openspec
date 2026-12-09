@@ -1,0 +1,38 @@
+#+TITLE: org-task-editing Spec Delta
+
+* ADDED Requirements
+
+** Requirement: 退回队列的叶任务
+
+CLI SHALL 提供 =openspec task unstart <selector> --reason <text> [--force]=，把 =DOING= 或 =ABORTED= 的叶任务改回 =TODO=。=DOING= 目标 MUST 带 =--force=，用于声明其 orch run 与租约已停止；缺少时 MUST 报 =task_in_progress= 且不写文件。=ABORTED= 目标不要求 =--force=。=--reason= 必填且非空。父任务、=TODO=、=DONE=、=CANCELLED= 与 =WAITING= 目标 MUST 被拒绝，且报告当前状态。该命令 MUST 沿用现有写锁、源字节哈希、=--preview=、=--preview-hash= 与原子替换，并在锁内复核目标状态。
+
+*** Scenario: 缺少 force 时拒绝可能在跑的 DOING 任务
+- *GIVEN* 一个 =DOING= 叶任务，调用方未传 =--force=
+- *WHEN* 用户执行 =task unstart=，无论是否先 =--preview=
+- *THEN* CLI 报 =task_in_progress=，说明必须先停止 orch run 与租约，再带 =--force= 重试
+- *AND* 任务文件保持原字节
+
+*** Scenario: DOING 任务带 force 退回 TODO
+- *GIVEN* 一个 =DOING= 叶任务，其 worker 与租约已停止
+- *WHEN* 用户执行 =task unstart id:<org-id> --reason "..." --force=
+- *THEN* 目标标题改为 =TODO=，并追加重开记录
+- *AND* 没有其他 =DOING= 或已交付叶的父任务在同一写入中回到 =TODO=
+- *AND* 输出报告 =fromState=、=state=、=reason=、受影响祖先与下游
+
+*** Scenario: ABORTED 任务退回 TODO
+- *GIVEN* 一个 =ABORTED= 叶任务，带有 Cancellation 历史
+- *WHEN* 用户执行 =task unstart id:<org-id> --reason "..."=
+- *THEN* 目标标题改为 =TODO=，不需要 =--force=
+- *AND* Cancellation 历史原样保留，重开记录追加在其后
+
+*** Scenario: 拒绝不可退回的目标
+- *GIVEN* 目标为父任务、=TODO=、=DONE=、=CANCELLED= 或 =WAITING=
+- *WHEN* 用户执行 =task unstart=
+- *THEN* CLI 报错并指明当前状态或“只有叶任务可退回”
+- *AND* 任务文件保持原字节，不返回部分结果
+
+*** Scenario: 预览与并发写入保护
+- *GIVEN* 用户先 =--preview= 获得 =previewHash=
+- *WHEN* 文件在预览后变化，或目标已不再是为 =DOING= 或 =ABORTED=
+- *THEN* CLI 以 =preview_hash_mismatch= 或状态错误拒绝写入
+- *AND* 不产生部分标题修改或半条证据记录

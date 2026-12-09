@@ -1,0 +1,17 @@
+#+TITLE: cli-completion Spec Delta
+
+* ADDED Requirements
+
+** Requirement: 登记 task unstart 的补全
+
+补全注册表 SHALL 列出 =task unstart=，以及 =--reason=、=--force= 与 =--recorded-at= 选项。任何已生成或提交的 shell 补全 MUST 从同一注册表派生该条目，不得手写第二份。
+
+*** Scenario: 补全包含新命令
+- *WHEN* 用户输入 =openspec task uns<TAB>=
+- *THEN* 补全建议 =openspec task unstart=
+- *AND* 随后提供 =--reason=、=--force=、=--recorded-at= 与现有的 =--preview=、=--preview-hash=、=--change=、=--store= 选项
+
+*** Scenario: 注册表与 CLI 保持一致
+- *WHEN* 补全注册表测试比较命令树与注册表
+- *THEN* =task unstart= 的位置参数、选项与描述一致
+- *AND* 不出现未登记的隐藏别名

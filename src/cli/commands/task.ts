@@ -18,6 +18,7 @@ import type {
   TaskReopenOptions,
   TaskReorderOptions,
   TaskSplitOptions,
+  TaskUnstartOptions,
 } from '../../commands/task.js';
 
 export interface RegisterTaskCommandHelpers {
@@ -289,6 +290,26 @@ export function registerTaskCommand(
     await runTaskAction<TaskAbortOptions>(abortCmd, async (options) => {
       const { taskAbortCommand } = await import('../../commands/task.js');
       await taskAbortCommand(selector, options);
+    });
+  });
+
+  const unstartCmd = addMutationPreviewFlags(
+    addSharedOrgTaskFlags(
+      task
+        .command('unstart <selector>')
+        .description(
+          'Return a DOING or ABORTED leaf task to TODO; DOING requires --force after its worker stops'
+        )
+        .requiredOption('--reason <text>', 'Reason for returning the task to TODO')
+        .option('--force', 'Confirm the DOING task has no active worker or lease')
+        .option('--recorded-at <iso>', 'Optional ISO-8601 timestamp'),
+      hiddenStorePathOption
+    )
+  );
+  unstartCmd.action(async (selector: string) => {
+    await runTaskAction<TaskUnstartOptions>(unstartCmd, async (options) => {
+      const { taskUnstartCommand } = await import('../../commands/task.js');
+      await taskUnstartCommand(selector, options);
     });
   });
 

@@ -2318,10 +2318,12 @@ openspec task batch --action done --task id:0d1f… --task id:5c2a…
 | `evidence <task-id>` | Append verification evidence without changing state. |
 | `batch` | Apply one gate to several leaves in one atomic write. |
 | `done <task-id>` | Close a task after checking its evidence and dependencies. |
-| `reopen`, `cancel`, `abort` | Undo delivery, cancel unfinished work, or record a failed attempt. |
+| `reopen`, `cancel`, `abort`, `unstart` | Undo delivery, cancel unfinished work, record a failed attempt, or return a `DOING`/`ABORTED` leaf to `TODO`. |
 | `ready` | Check that every task is DONE with passing evidence. |
 
 Every subcommand takes `--change <id>`, `--store <id>`, and `--json`. Subcommands that write also take `--preview` and `--preview-hash <hash>`. `list`, `current`, `show`, `next`, `graph`, `check-id`, and `ready` never write.
+
+`task unstart <selector> --reason <text> [--force]` returns a `DOING` or `ABORTED` leaf to `TODO`. A `DOING` target requires `--force`, which the caller passes only after stopping the task's orch run and lease; without it the command fails with `task_in_progress` and writes nothing. The write appends a `[REOPENED]` record bound to the current criteria hash, so an older `PASS` no longer counts, and re-materializes the parent to `TODO` when no other `DOING` or delivered leaf remains.
 
 ### openspec task next
 

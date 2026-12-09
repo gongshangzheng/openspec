@@ -202,6 +202,7 @@ describe('command completion registry', () => {
       'task show',
       'task split',
       'task start',
+      'task unstart',
       'validate',
       'view',
     ]);

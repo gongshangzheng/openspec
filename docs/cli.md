@@ -1105,6 +1105,7 @@ openspec task edit <task-id> [--task-role <hint>] [--effort <hint>]
 openspec task evidence <task-id> (--body <text> | --report-file <path>)
 openspec task batch --action <start|done> --task id:<org-id> [--task id:<org-id>]... [--preview]
 openspec task done <task-id>
+openspec task unstart <selector> --reason <text> [--force]
 ```
 
 **`task next --runnable --waves`.** `--runnable` prints the startable, resumable, and blocked leaves without writing. `--waves` groups that same snapshot into execution waves: candidates pack in document order, and two of them share a wave only when their `:FILES:` write scopes are provably disjoint and no `:RESOURCES:` name is declared by both. A scope that cannot be proven disjoint (a glob, an absolute path, or no declaration at all) counts as a conflict and lands in a later wave. Each task carries `orgId`, its stable identity, alongside `position`, `state`, and `files`, plus `taskRole` and `effort` when the leaf declares them. `--waves` without `--runnable` is an error.

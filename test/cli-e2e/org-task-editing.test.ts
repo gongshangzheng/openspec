@@ -462,3 +462,99 @@ it('creates a brand-new spec-driven-org change with Day-0 check-id/create using 
     await fs.rm(xdgData, { recursive: true, force: true });
   }
 }, 90_000);
+
+it('returns a DOING leaf to TODO through task unstart with preview, force, and JSON auditing', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-task-unstart-e2e-'));
+  const changeDir = path.join(root, 'openspec', 'changes', 'demo');
+  await fs.mkdir(changeDir, { recursive: true });
+  await fs.writeFile(path.join(root, 'openspec', 'config.yaml'), 'schema: spec-driven-org\n', 'utf-8');
+  await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n', 'utf-8');
+  await fs.writeFile(
+    path.join(changeDir, 'tasks.org'),
+    [
+      '#+TITLE: Tasks',
+      '#+STARTUP: num',
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
+      '',
+      '* DOING Parent',
+      ':PROPERTIES:',
+      ':ID: parent-1',
+      ':END:',
+      '** DOING Leaf',
+      ':PROPERTIES:',
+      ':ID: leaf-1',
+      ':END:',
+      '*** Acceptance Criteria',
+      '- Leaf OK',
+      '** TODO Downstream',
+      ':PROPERTIES:',
+      ':ID: down-1',
+      ':DEPENDS_ON: parent-1',
+      ':END:',
+      '',
+    ].join('\n'),
+    'utf-8'
+  );
+
+  try {
+    const refused = await runCLI(
+      ['task', 'unstart', 'id:leaf-1', '--change', 'demo', '--reason', 'orch run ended', '--json'],
+      { cwd: root }
+    );
+    expect(refused.exitCode).toBe(1);
+    expect(refused.stdout).toContain('task_in_progress');
+
+    const preview = await runCLI(
+      [
+        'task',
+        'unstart',
+        'id:leaf-1',
+        '--change',
+        'demo',
+        '--reason',
+        'orch run ended',
+        '--force',
+        '--preview',
+        '--json',
+      ],
+      { cwd: root }
+    );
+    expect(preview.exitCode, preview.stdout + preview.stderr).toBe(0);
+    const previewJson = JSON.parse(preview.stdout);
+    expect(previewJson.preview).toBe(true);
+    expect(previewJson.details).toMatchObject({ state: 'TODO', fromState: 'DOING', force: true });
+
+    const applied = await runCLI(
+      [
+        'task',
+        'unstart',
+        'id:leaf-1',
+        '--change',
+        'demo',
+        '--reason',
+        'orch run ended',
+        '--force',
+        '--preview-hash',
+        previewJson.previewHash,
+        '--json',
+      ],
+      { cwd: root }
+    );
+    expect(applied.exitCode, applied.stdout + applied.stderr).toBe(0);
+    expect(JSON.parse(applied.stdout).applied).toBe(true);
+
+    const runnable = await runCLI(['task', 'next', '--runnable', '--change', 'demo', '--json'], {
+      cwd: root,
+    });
+    expect(runnable.exitCode).toBe(0);
+    expect(JSON.parse(runnable.stdout).runnable.startable.map((task: { position: string }) => task.position)).toEqual(['1.1']);
+
+    const raw = await fs.readFile(path.join(changeDir, 'tasks.org'), 'utf-8');
+    expect(raw).toContain('** TODO Leaf');
+    expect(raw).toContain('* TODO Parent');
+    expect(raw).toContain('[REOPENED]');
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+}, 60_000);
