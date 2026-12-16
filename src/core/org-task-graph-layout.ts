@@ -67,8 +67,9 @@ export function computeOrgTaskGraphLayout(
   const visibleNodes = graph.nodes.filter((node) => !hiddenIds.has(node.id));
   const visibleIds = new Set(visibleNodes.map((node) => node.id));
 
-  // Leaf levels follow dependency depth. A cycle edge is ignored for level calculation so
-  // malformed/cyclic task input remains renderable and deterministic.
+  // Leaf levels follow dependency depth through a memoized DFS. A back edge to
+  // a node already being visited contributes 0, so cyclic input stays
+  // renderable and deterministic for a given graph order.
   const resolvedEdgesBySource = new Map<string, string[]>();
   for (const edge of graph.edges) {
     if (!edge.resolved) continue;
