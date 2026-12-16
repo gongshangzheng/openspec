@@ -314,7 +314,11 @@ export function registerTaskCommand(
   });
 
   const startCmd = addMutationPreviewFlags(addSharedOrgTaskFlags(
-    task.command('start <selector>').description('Start an Org task and review its scope before implementation'),
+    task
+      .command('start <selector>')
+      .description(
+        'Start an Org task manually; prefer "openspec task next --start" for the role contract and start guidance'
+      ),
     hiddenStorePathOption
   ));
   startCmd.action(async (selector: string) => {

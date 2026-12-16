@@ -34,6 +34,12 @@ The =/opsx:apply= skill SHALL consume current project context and apply operatio
 ** Requirement: Preserve apply workflow behavior
 The ~/opsx:apply~ skill template and CLI contract SHALL keep a single static template set across all roles, SHALL rely on ~openspec instructions apply --role <role>~ and ~openspec task next --start --role <role>~ for role-scoped execution contracts (~solo~, ~planner~, ~executor~, ~verifier~), SHALL remove ~runPiOrgTaskDispatchFlow~ and duplicate multi-kilobyte root/store boilerplate, and SHALL preserve change selection, context loading, pause-on-blocker behavior, and completion reporting.
 
+*** Scenario: Skill recommends runnable waves and task next --start
+- *WHEN* the apply skill guides Org task execution
+- *THEN* it tells the model to inspect runnable candidates, blockers, and mutex waves with ~openspec task next --runnable --waves --change "<name>" --json~ and the full graph with ~openspec task graph --change "<name>" --json~, keeping ~openspec task list~ for document-order listing only
+- *AND* it recommends ~openspec task next --start --change "<name>" --json --role <role>~ as the start path that returns the role contract and start guidance
+- *AND* it notes manual ~openspec task start~ returns the same start guidance and requires following the same role contract and scope review
+
 *** Scenario: Runtime inputs are consumed
 - *WHEN* apply instructions return configured operation inputs
 - *THEN* no CLI-controlled apply state transition, required implementation task, or completion criterion is added, removed, or replaced solely by this change

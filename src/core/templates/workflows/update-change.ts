@@ -7,7 +7,7 @@
 import type { SkillTemplate, CommandTemplate } from '../types.js';
 import { STORE_SELECTION_GUIDANCE } from './store-selection.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
-import { ORG_SKILL_GUIDANCE } from '../../org-authoring-guidance.js';
+import { LIVING_CHANGE_GUIDANCE, ORG_SKILL_GUIDANCE } from '../../org-authoring-guidance.js';
 
 const CONTINUE_SCOPE_NOTE =
   'Revise existing artifacts. If an artifact is missing, identify it and show the next ready artifact from `openspec status --change "<name>" --json`.';
@@ -46,6 +46,8 @@ export function getUpdateChangeSkillTemplate(): SkillTemplate {
     instructions: `Revise a change's existing planning artifacts and keep them coherent. Never edit code.
 
 ${ORG_SKILL_GUIDANCE}
+
+${LIVING_CHANGE_GUIDANCE}
 
 ${STORE_SELECTION_GUIDANCE}
 
@@ -149,6 +151,8 @@ export function getOpsxUpdateCommandTemplate(): CommandTemplate {
     content: `Revise a change's existing planning artifacts and keep them coherent. Never edit code.
 
 ${ORG_SKILL_GUIDANCE}
+
+${LIVING_CHANGE_GUIDANCE}
 
 ${STORE_SELECTION_GUIDANCE}
 

@@ -7,7 +7,7 @@
 import type { SkillTemplate, CommandTemplate } from '../types.js';
 import { STORE_SELECTION_GUIDANCE } from './store-selection.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
-import { ORG_SKILL_GUIDANCE } from '../../org-authoring-guidance.js';
+import { LIVING_CHANGE_GUIDANCE, ORG_SKILL_GUIDANCE } from '../../org-authoring-guidance.js';
 
 const PLANNING_COMPLETE_HANDOFF =
   'The plan is ready for review. When you’re ready, ask me to apply it.';
@@ -29,6 +29,8 @@ export function getContinueChangeSkillTemplate(): SkillTemplate {
     instructions: `Continue working on a change by creating the next artifact.
 
 ${ORG_SKILL_GUIDANCE}
+
+${LIVING_CHANGE_GUIDANCE}
 
 ${STORE_SELECTION_GUIDANCE}
 
@@ -160,6 +162,8 @@ export function getOpsxContinueCommandTemplate(): CommandTemplate {
     content: `Continue working on a change by creating the next artifact.
 
 ${ORG_SKILL_GUIDANCE}
+
+${LIVING_CHANGE_GUIDANCE}
 
 ${STORE_SELECTION_GUIDANCE}
 

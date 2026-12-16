@@ -7,7 +7,7 @@
 import type { SkillTemplate, CommandTemplate } from '../types.js';
 import { STORE_SELECTION_GUIDANCE } from './store-selection.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
-import { ORG_SKILL_GUIDANCE } from '../../org-authoring-guidance.js';
+import { LIVING_CHANGE_GUIDANCE, ORG_SKILL_GUIDANCE } from '../../org-authoring-guidance.js';
 
 const SKILL_APPLY_HANDOFF =
   'The plan is ready for review. When you’re ready, ask me to apply it.';
@@ -22,6 +22,8 @@ export function getFfChangeSkillTemplate(): SkillTemplate {
     instructions: `Fast-forward through artifact creation - generate everything needed to start implementation in one go.
 
 ${ORG_SKILL_GUIDANCE}
+
+${LIVING_CHANGE_GUIDANCE}
 
 ${STORE_SELECTION_GUIDANCE}
 
@@ -147,6 +149,8 @@ export function getOpsxFfCommandTemplate(): CommandTemplate {
     content: `Fast-forward through artifact creation - generate everything needed to start implementation.
 
 ${ORG_SKILL_GUIDANCE}
+
+${LIVING_CHANGE_GUIDANCE}
 
 ${STORE_SELECTION_GUIDANCE}
 

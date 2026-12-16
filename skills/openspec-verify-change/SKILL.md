@@ -19,6 +19,10 @@ Verify that an implementation matches the change artifacts (specs, tasks, design
 - **Explicit OpenSpec request** (user named or invoked OpenSpec/this skill) with `"root": null`: stop before writing and ask whether to run `openspec init`, pass `--store <id>`, or continue without OpenSpec.
 - Never run `openspec init` or create `openspec/` files as a side effect.
 
+**Living change:** Change documents and tasks are living: when new facts, constraints, errors, or missed tasks appear, check and update proposal, design, specs, and tasks as needed (including inserting or splitting tasks), following Org syntax and existing CLI steps.
+
+If verification finds the change documents need revision, report the needed updates to proposal, design, specs, or tasks and recommend updating the change and re-verifying before archiving.
+
 **Input**: Optionally specify a change name. If omitted, check if it can be inferred from conversation context. If vague or ambiguous you MUST prompt for available changes.
 
 **Steps**

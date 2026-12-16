@@ -1,5 +1,7 @@
 # Doing a step without its skill
 
+**Living change:** Change documents and tasks are living: when new facts, constraints, errors, or missed tasks appear, check and update proposal, design, specs, and tasks as needed (including inserting or splitting tasks), following Org syntax and existing CLI steps.
+
 Use this when the skill for a step is not installed. Each section is the CLI path for one skill. Run the commands from the project root and read their `--json` output. The user can install the skill instead with `openspec config profile`, then `openspec update`.
 
 ## openspec-explore
@@ -16,15 +18,15 @@ Exploring is a conversation, not a command. Read `openspec list --json`, the spe
 
 ## openspec-update-change
 
-Read the change's files, revise the ones the user asked about, then run `openspec validate "<name>"` and fix what it reports. Change planning files only, never code. For `.org` artifacts, follow the returned `syntaxHint` and keep the files in Org syntax, never Markdown syntax.
+Read the change's files, revise the ones the user asked about or that new facts require, then run `openspec validate "<name>"` and fix what it reports. Change planning files only, never code. For `.org` artifacts, follow the returned `syntaxHint` and keep the files in Org syntax, never Markdown syntax.
 
 ## openspec-apply-change
 
-Run `openspec instructions apply --change "<name>" --json`, read the files it lists under `contextFiles`, then do the pending tasks in order. Markdown changes tick each task in `tasks.md` (`- [ ]` to `- [x]`); Org changes use the `openspec task` commands on `tasks.org` and never use Markdown checkboxes.
+Run `openspec instructions apply --change "<name>" --json`, read the files it lists under `contextFiles`, then do the pending tasks. Markdown changes tick each task in `tasks.md` (`- [ ]` to `- [x]`); Org changes use `openspec task` commands on `tasks.org` and never use Markdown checkboxes. For Org tasks, use `openspec task list --change "<name>"` to view tasks in document order, `openspec task next --runnable --waves --change "<name>" --json` (or `openspec task graph --change "<name>" --json` for the full graph) to see runnable candidates and parallel waves, and start with `openspec task next --start --change "<name>" --json`, which returns the role contract and start guidance; advance the non-conflicting leaves of a wave in parallel. Manual `openspec task start` follows the same role contract and scope review.
 
 ## openspec-verify-change
 
-Read the change's tasks and specs, then check the code against each: every task done, every requirement and scenario implemented. Report what is missing. Change no files.
+Read the change's tasks and specs, then check the code against each: every task done, every requirement and scenario implemented. Report what is missing and, when the change documents themselves need revision, recommend updating them and re-verifying before archiving. Change no files.
 
 ## openspec-sync-specs
 

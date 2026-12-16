@@ -7,12 +7,15 @@
 import type { SkillTemplate, CommandTemplate } from '../types.js';
 import { STORE_SELECTION_GUIDANCE } from './store-selection.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
+import { LIVING_CHANGE_GUIDANCE } from '../../org-authoring-guidance.js';
 
 export function getSyncSpecsSkillTemplate(): SkillTemplate {
   return {
     name: 'openspec-sync-specs',
     description: 'Sync delta specs from an OpenSpec change to main specs. Use when the user wants to update main specs with changes from a delta spec, without archiving the change. Also use when the user says "openspec sync" or "opsx sync".',
     instructions: `Sync delta specs from a change to main specs.
+
+${LIVING_CHANGE_GUIDANCE}
 
 This is an **agent-driven** operation - you will read delta specs and directly edit main specs to apply the changes. This allows intelligent merging (e.g., adding a scenario without copying the entire requirement).
 
@@ -266,7 +269,7 @@ Updated main specs:
 - Created new spec file
 - Added requirement: "Another Feature"
 
-Main specs are now updated. The change remains active - archive when implementation is complete.
+Main specs are now updated. The change remains active - keep its documents and tasks updated as facts change, and archive when implementation is complete.
 \`\`\`
 
 **Native Org Specs (\`spec.org\`)**
@@ -303,6 +306,8 @@ export function getOpsxSyncCommandTemplate(): CommandTemplate {
     category: 'Workflow',
     tags: ['workflow', 'specs', 'experimental'],
     content: `Sync delta specs from a change to main specs.
+
+${LIVING_CHANGE_GUIDANCE}
 
 This is an **agent-driven** operation - you will read delta specs and directly edit main specs to apply the changes. This allows intelligent merging (e.g., adding a scenario without copying the entire requirement).
 
@@ -556,7 +561,7 @@ Updated main specs:
 - Created new spec file
 - Added requirement: "Another Feature"
 
-Main specs are now updated. The change remains active - archive when implementation is complete.
+Main specs are now updated. The change remains active - keep its documents and tasks updated as facts change, and archive when implementation is complete.
 \`\`\`
 
 **Native Org Specs (\`spec.org\`)**

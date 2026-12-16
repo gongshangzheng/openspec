@@ -462,13 +462,18 @@ describe('openspec task editing CLI commands', () => {
     expect(await fs.readFile(sourcePath, 'utf8')).toBe(native);
     const started = await run(['start', '1', '--preview-hash', draft.previewHash]);
     expect(started.exitCode, started.stderr + started.stdout).toBe(0);
-    expect(JSON.parse(started.stdout)).toMatchObject({ applied: true, details: { state: 'DOING', guidance: { code: 'review_task_granularity' } } });
+    const startedJson = JSON.parse(started.stdout);
+    expect(startedJson).toMatchObject({ applied: true, details: { state: 'DOING', guidance: { code: 'review_task_granularity' } } });
+    expect(startedJson.hint).toContain('openspec task next --start --change demo --json');
+    expect(startedJson.details.guidance.message).toContain('Change documents and tasks are living');
+    expect(startedJson.details.guidance.message).toContain('one smallest coherent behavior');
     const current = await fs.readFile(sourcePath, 'utf8');
     expect(current).toBe(native.replace('* TODO First', '* DOING First'));
     const again = await run(['start', 'id:first']);
     expect(again.exitCode, again.stderr + again.stdout).toBe(0);
     expect(JSON.parse(again.stdout)).toMatchObject({ applied: false, details: { state: 'DOING' } });
     expect(JSON.parse(again.stdout).details.guidance).toBeUndefined();
+    expect(JSON.parse(again.stdout).hint).toBeUndefined();
     expect(await fs.readFile(sourcePath, 'utf8')).toBe(current);
   });
 
@@ -1888,6 +1893,19 @@ describe('task next --start role contracts', () => {
     expect(contractLines.length).toBeGreaterThanOrEqual(5);
     expect(contractLines.length).toBeLessThanOrEqual(10);
     expect(await fs.readFile(tasksFile, 'utf-8')).toContain('* DOING Role Leaf');
+  });
+
+  it('prints start guidance and a clear next --start hint for manual task start', async () => {
+    const result = await runCLI(
+      ['task', 'start', 'id:role-leaf', '--change', 'role-start'],
+      { cwd: rootDir }
+    );
+    expect(result.exitCode, result.stderr + result.stdout).toBe(0);
+    expect(result.stdout).toContain('Before implementation, check for independent outcomes');
+    expect(result.stdout).toContain('one smallest coherent behavior');
+    expect(result.stdout).toContain('Change documents and tasks are living');
+    expect(result.stdout).toContain('Use openspec task next --start --change role-start --json');
+    expect(result.stdout).not.toContain('### Role Contract');
   });
 
   it('renders the selected role card without an Org syntax card and rejects unknown roles', async () => {

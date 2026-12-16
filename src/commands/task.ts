@@ -610,6 +610,10 @@ export async function taskMutateCommand(
   });
 
   const graphWarnings = result.graph?.warning ? { warnings: [result.graph.warning] } : {};
+  const manualStartHint =
+    mutation.type === 'start' && result.applied
+      ? 'Use openspec task next --start --change ' + change + ' --json to start tasks and receive the role contract and start guidance.'
+      : undefined;
   if (options.json) {
     console.log(
       JSON.stringify(
@@ -626,6 +630,7 @@ export async function taskMutateCommand(
           ...(result.graph ? { graph: result.graph } : {}),
           ...graphWarnings,
           ...rolePayload,
+          ...(manualStartHint !== undefined ? { hint: manualStartHint } : {}),
           sourcePath,
           ...rootOutput,
         },
@@ -648,6 +653,7 @@ export async function taskMutateCommand(
   }
   const guidance = result.details.guidance as { message?: string } | undefined;
   if (guidance?.message) console.log(guidance.message);
+  if (manualStartHint !== undefined) console.log(manualStartHint);
   if (mutation.type === 'start-next' && result.details.next) {
     console.log(describeOrgTaskNext(result.details.next as OrgTaskNext));
   }

@@ -6,10 +6,13 @@
  * its `references/` files.
  */
 import type { SkillTemplate } from '../types.js';
+import { LIVING_CHANGE_GUIDANCE } from '../../org-authoring-guidance.js';
 
 export const ROUTER_SKILL_NAME = 'openspec';
 
 const WITHOUT_SKILLS = `# Doing a step without its skill
+
+${LIVING_CHANGE_GUIDANCE}
 
 Use this when the skill for a step is not installed. Each section is the CLI path for one skill. Run the commands from the project root and read their \`--json\` output. The user can install the skill instead with \`openspec config profile\`, then \`openspec update\`.
 
@@ -27,15 +30,15 @@ Exploring is a conversation, not a command. Read \`openspec list --json\`, the s
 
 ## /opsx:update
 
-Read the change's files, revise the ones the user asked about, then run \`openspec validate "<name>"\` and fix what it reports. Change planning files only, never code. For \`.org\` artifacts, follow the returned \`syntaxHint\` and keep the files in Org syntax, never Markdown syntax.
+Read the change's files, revise the ones the user asked about or that new facts require, then run \`openspec validate "<name>"\` and fix what it reports. Change planning files only, never code. For \`.org\` artifacts, follow the returned \`syntaxHint\` and keep the files in Org syntax, never Markdown syntax.
 
 ## /opsx:apply
 
-Run \`openspec instructions apply --change "<name>" --json\`, read the files it lists under \`contextFiles\`, then do the pending tasks in order. Markdown changes tick each task in \`tasks.md\` (\`- [ ]\` to \`- [x]\`); Org changes use the \`openspec task\` commands on \`tasks.org\` and never use Markdown checkboxes.
+Run \`openspec instructions apply --change "<name>" --json\`, read the files it lists under \`contextFiles\`, then do the pending tasks. Markdown changes tick each task in \`tasks.md\` (\`- [ ]\` to \`- [x]\`); Org changes use \`openspec task\` commands on \`tasks.org\` and never use Markdown checkboxes. For Org tasks, use \`openspec task list --change "<name>"\` to view tasks in document order, \`openspec task next --runnable --waves --change "<name>" --json\` (or \`openspec task graph --change "<name>" --json\` for the full graph) to see runnable candidates and parallel waves, and start with \`openspec task next --start --change "<name>" --json\`, which returns the role contract and start guidance; advance the non-conflicting leaves of a wave in parallel. Manual \`openspec task start\` follows the same role contract and scope review.
 
 ## /opsx:verify
 
-Read the change's tasks and specs, then check the code against each: every task done, every requirement and scenario implemented. Report what is missing. Change no files.
+Read the change's tasks and specs, then check the code against each: every task done, every requirement and scenario implemented. Report what is missing and, when the change documents themselves need revision, recommend updating them and re-verifying before archiving. Change no files.
 
 ## /opsx:sync
 
@@ -52,6 +55,8 @@ Walk the user through one small change in their own project: explore it, propose
 
 const WHERE_THINGS_STAND = `# Where things stand
 
+${LIVING_CHANGE_GUIDANCE}
+
 Use this when the user asks where things stand or what to do next. Look before you answer:
 
 - \`openspec list --json\` lists the changes in progress.
@@ -63,6 +68,8 @@ Say where things stand in a sentence or two, name the next step and the skill th
 `;
 
 const ANSWERS = `# Answers to common questions
+
+${LIVING_CHANGE_GUIDANCE}
 
 Use this when the user asks how OpenSpec works or how to set it up. Check an answer against the CLI's own help (\`openspec <command> --help\`) before you rely on a flag.
 
@@ -112,6 +119,8 @@ You are the starting point for anything OpenSpec in this project. Work out what 
 - \`openspec/specs/\` says how the system behaves today.
 - \`openspec/changes/<name>/\` holds one planned change: its proposal, spec updates, design and tasks.
 - A change usually goes: explore (optional), propose, apply, verify (optional), archive. Archiving updates the specs and moves the change to \`openspec/changes/archive/\`.
+- Change documents and tasks are living: update proposal, design, specs, and tasks whenever facts, constraints, errors, or missed tasks call for it, following Org syntax and existing CLI steps.
+- For Org tasks, use \`openspec task list --change <name>\` to view tasks in document order, \`openspec task next --runnable --waves --change <name> --json\` to see runnable candidates and parallel waves, and \`openspec task next --start --change <name> --json\` to receive the role contract and start guidance.
 
 **When the user is unsure**
 

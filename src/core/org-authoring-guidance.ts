@@ -19,5 +19,13 @@ export const ORG_SKILL_GUIDANCE = [
   '- Honor the `syntaxHint` returned by `openspec instructions <artifact-id> --change "<name>" --json`, follow its `template`, and keep `tasks.org` in the `leaf-v1` Org model.',
 ].join('\n');
 
+export const LIVING_CHANGE_HINT =
+  'Change documents and tasks are living: when new facts, constraints, errors, or missed tasks appear, check and update proposal, design, specs, and tasks as needed (including inserting or splitting tasks), following Org syntax and existing CLI steps.';
+
+export const LIVING_CHANGE_GUIDANCE = `**Living change:** ${LIVING_CHANGE_HINT}`;
+
+export const TASK_START_RECOMMENDATION =
+  'Use openspec task next --start --change "<name>" --json to start tasks and receive the role contract and start guidance.';
+
 export const ORG_TASK_EDIT_GUIDANCE =
   'When you edit tasks.org, use Org syntax only; never write Markdown syntax.';

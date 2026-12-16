@@ -2246,6 +2246,8 @@ describe('org-task-editor (leaf-v1 start and next --start gating)', () => {
     expect(guidanceMessage).toContain('insert new tasks as needed with clear acceptance criteria and dependencies');
     expect(guidanceMessage).toContain('solo or planner');
     expect(guidanceMessage).toContain('executor and verifier report them');
+    expect(guidanceMessage).toContain('one smallest coherent behavior');
+    expect(guidanceMessage).toContain('Change documents and tasks are living');
     expect(guidanceMessage).not.toMatch(/approval|approve/i);
 
     const afterStartBytes = await nodeFs.readFile(filePath);

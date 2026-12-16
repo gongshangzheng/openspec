@@ -69,6 +69,19 @@ Pi 扩展 SHALL 将会话绑定到当前规划根作用域内至多一个活跃 
 - *THEN* 提示包含缺失依赖的标识与查询相应 artifact 指令的命令
 - *AND* 不将受阻 artifact 报告为可以立即写入
 
+*** Scenario: 活跃阶段提示持续维护 change 文档与任务
+- *GIVEN* 会话已绑定一个活跃 change 且处于规划、任务执行、就绪验证或验证归档阶段
+- *WHEN* 扩展注入阶段提示
+- *THEN* 提示包含一句简短指引：change 文档与任务是活的，事实、约束、错误或遗漏任务出现时及时检查并更新 proposal、design、specs 或 tasks
+- *AND* 规划阶段提示已写 artifact 可继续修订；实现、受阻与就绪缺口阶段提示同步更新文档与任务；验证归档阶段提示发现不符时先更新并重新验证
+
+*** Scenario: 任务阶段展示推荐启动入口与并行波次
+- *GIVEN* 目标 change 处于规划 tasks、空任务、可开工、实现中或受阻阶段
+- *WHEN* 扩展注入阶段提示
+- *THEN* 提示展示 ~openspec task next --start --change <change> --json~ 作为推荐启动入口及其返回 roleContract 与启动指导的用途
+- *AND* 提示展示 ~openspec task next --runnable --waves --change <change> --json~ 的候选与互斥 waves，必要时给出 ~openspec task graph --change <change> --json~，并说明 ~openspec task list~ 仅用于按文档顺序查看
+- *AND* 手动启动任务后的实现阶段提示提醒其遵循同一角色契约、范围检查与再读取启动指导
+
 *** Scenario: 可开工叶任务提示与最小原子检查
 - *GIVEN* 规划已完成，~task next --runnable --change <id> --json~ 返回非空 ~startable~ 且没有可恢复任务
 - *WHEN* 扩展注入任务阶段
@@ -159,6 +172,12 @@ Pi 扩展 SHALL 将会话绑定到当前规划根作用域内至多一个活跃 
 - *WHEN* ~tool_call~ 与 ~tool_result~ 依次触发
 - *THEN* ~tool_call~ 不返回阻塞且不修改工具输入
 - *AND* ~tool_result~ 不修改工具结果内容，只刷新绑定快照并在阶段变化时记录待注入更新
+
+*** Scenario: 相关编辑或命令后指纹未变仍补一次简短维护提醒
+- *GIVEN* 已绑定 change 且当前阶段指纹已注入，本轮成功编辑 ~openspec/changes/~ 下文档或运行会修改 change 状态的 OpenSpec 命令
+- *WHEN* 刷新快照后阶段与关键事实指纹未变化且存在自然的下一工具回合
+- *THEN* ~turn_end~ 追加一条包含当前阶段维护提醒的 ~custom_message~
+- *AND* 同一轮同一指纹不再重复追加，~agent_before_settle~ 不再重复整条阶段消息；只读调用与无关会话不触发
 
 *** Scenario: turn_end 条件追加条目不强制续跑
 - *GIVEN* 工具结果已使阶段指纹变化，且本轮工具结果自然推动下一次模型请求

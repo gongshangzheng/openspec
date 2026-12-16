@@ -12,6 +12,13 @@ import { createOpenSpecRoot } from '../../helpers/openspec-fixtures.js';
 import { ensureCliBuilt, runCLI } from '../../helpers/run-cli.js';
 import { cleanupTempPath } from '../../helpers/temp-cleanup.js';
 
+const PLANNING_REMINDER =
+  'OpenSpec change documents are living: update proposal, design, specs, or tasks as facts change, then continue.';
+const EXECUTION_REMINDER =
+  'OpenSpec change documents and tasks are living: when new facts, constraints, errors, or missed tasks appear, check and update proposal, design, specs, or tasks to keep them aligned with the work.';
+const VERIFY_REMINDER =
+  'OpenSpec change documents and tasks are living: when verification finds a mismatch or new constraint, update the change and re-verify before archiving.';
+
 type HarnessHandler = (
   event: Record<string, unknown>,
   ctx?: Record<string, unknown>
@@ -227,6 +234,10 @@ describe('Pi extension lifecycle harness', () => {
     expect(first.message.display).toBe(false);
     expect(first.message.content).toContain('[planning: proposal]');
     expect(first.message.content).toContain('openspec instructions proposal --change add-auth --json');
+    expect(first.message.content).toContain(PLANNING_REMINDER);
+    expect(first.message.content).toContain('openspec task next --start --change add-auth --json');
+    expect(first.message.content).toContain('openspec task next --runnable --waves --change add-auth --json');
+    expect(first.message.content).toContain('roleContract');
     expect(first.message.content).toContain('MUST use Org syntax');
     expect(first.message.content).toContain('never use Markdown syntax');
     expect(first.message.content).toContain('syntaxHint');
@@ -248,6 +259,7 @@ describe('Pi extension lifecycle harness', () => {
       ctx
     )) as { message: { content: string } };
     expect(specsStage.message.content).toContain('[planning: specs]');
+    expect(specsStage.message.content).toContain(PLANNING_REMINDER);
     expect(specsStage.message.content).toContain('openspec instructions specs --change add-auth --json');
 
     writePlanningArtifacts(changeDir, { proposal: true, specs: true, design: true });
@@ -258,6 +270,7 @@ describe('Pi extension lifecycle harness', () => {
       ctx
     )) as { message: { content: string } };
     expect(tasksPlanStage.message.content).toContain('[planning: tasks]');
+    expect(tasksPlanStage.message.content).toContain(PLANNING_REMINDER);
     expect(tasksPlanStage.message.content).toContain('smallest coherent behavior');
     expect(tasksPlanStage.message.content).toContain('MUST use Org syntax');
     expect(tasksPlanStage.message.content).toContain('never use Markdown syntax');
@@ -270,9 +283,17 @@ describe('Pi extension lifecycle harness', () => {
       ctx
     )) as { message: { content: string } };
     expect(readyStage.message.content).toContain('[tasks: ready to start]');
+    expect(readyStage.message.content).toContain(EXECUTION_REMINDER);
     expect(readyStage.message.content).toContain('id:t1');
+    expect(readyStage.message.content).toContain('Parallel waves: Wave 1:');
     expect(readyStage.message.content).toContain('smallest coherent behavior');
-    expect(readyStage.message.content).toContain('openspec task next --start --change add-auth --json');
+    expect(readyStage.message.content).toContain('Recommended start: openspec task next --start --change add-auth --json');
+    expect(readyStage.message.content).toContain('roleContract');
+    expect(readyStage.message.content).toContain('openspec task next --runnable --waves --change add-auth --json');
+    expect(readyStage.message.content).toContain('openspec task graph --change add-auth --json');
+    expect(readyStage.message.content).toContain(
+      'Document order: openspec task list --change add-auth --json; advance the non-conflicting leaves of a wave in parallel.'
+    );
     expect(fs.readFileSync(path.join(changeDir, 'tasks.org'), 'utf-8')).toBe(tasksText);
 
     await cliJson(['task', 'next', '--start', '--change', 'add-auth', '--json'], projectDir);
@@ -283,7 +304,12 @@ describe('Pi extension lifecycle harness', () => {
       ctx
     )) as { message: { content: string } };
     expect(implementationStage.message.content).toContain('[tasks: in progress]');
+    expect(implementationStage.message.content).toContain(EXECUTION_REMINDER);
     expect(implementationStage.message.content).toContain('id:t1');
+    expect(implementationStage.message.content).toContain(
+      'a manual task start follows the same role contract and scope review'
+    );
+    expect(implementationStage.message.content).toContain('roleContract');
     expect(implementationStage.message.content).toContain('openspec task evidence id:t1 --change add-auth --result pass');
     expect(implementationStage.message.content).toContain('openspec task done id:t1 --change add-auth --json');
 
@@ -303,6 +329,7 @@ describe('Pi extension lifecycle harness', () => {
       ctx
     )) as { message: { content: string } };
     expect(verifyStage.message.content).toContain('[verify and archive]');
+    expect(verifyStage.message.content).toContain(VERIFY_REMINDER);
     expect(verifyStage.message.content).toContain('openspec validate add-auth --strict --json');
     expect(verifyStage.message.content).toContain('openspec archive add-auth');
     expect(
@@ -345,6 +372,10 @@ describe('Pi extension lifecycle harness', () => {
       ctx
     )) as { message: { content: string } };
     expect(stage.message.content).toContain('[tasks: empty]');
+    expect(stage.message.content).toContain(EXECUTION_REMINDER);
+    expect(stage.message.content).toContain('openspec task next --runnable --waves --change empty-tasks --json');
+    expect(stage.message.content).toContain('openspec task next --start --change empty-tasks --json');
+    expect(stage.message.content).toContain('roleContract');
     expect(stage.message.content).toContain('MUST use Org syntax');
     expect(stage.message.content).toContain('never use Markdown syntax');
     expect(stage.message.content).toContain('leaf-v1');
@@ -379,6 +410,7 @@ describe('Pi extension lifecycle harness', () => {
     )) as { message: { content: string } };
     expect(alphaStage.message.content).toContain('change alpha');
     expect(alphaStage.message.content).toContain('[planning: proposal]');
+    expect(alphaStage.message.content).toContain(PLANNING_REMINDER);
     expect(
       await emit(
         harness,
@@ -395,6 +427,7 @@ describe('Pi extension lifecycle harness', () => {
       ctx
     )) as { message: { content: string } };
     expect(betaStage.message.content).toContain('change beta');
+    expect(betaStage.message.content).toContain(PLANNING_REMINDER);
     expect(betaStage.message.content).not.toContain('change alpha [');
     expect(
       await emit(harness, 'before_agent_start', { messageType: 'user', prompt: 'beta' }, ctx)
@@ -439,6 +472,244 @@ describe('Pi extension lifecycle harness', () => {
     expect(
       await emit(noRootHarness, 'before_agent_start', { messageType: 'user', prompt: 'hello' }, noRootCtx)
     ).toBeUndefined();
+  });
+
+  it('shows parallel waves and the recommended start path before task execution', async () => {
+    const projectDir = createProject('waves-project');
+    const changeDir = createChange(projectDir, 'waves');
+    writePlanningArtifacts(changeDir);
+    fs.writeFileSync(
+      path.join(changeDir, 'tasks.org'),
+      [
+        '#+TITLE: Tasks',
+        '#+STARTUP: num',
+        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
+        '',
+        '* TODO Wave A',
+        ':PROPERTIES:',
+        ':ID: wa',
+        ':FILES: src/a.ts',
+        ':END:',
+        'Implement A.',
+        '** Acceptance Criteria',
+        'A passes.',
+        '',
+        '* TODO Wave B',
+        ':PROPERTIES:',
+        ':ID: wb',
+        ':FILES: src/b.ts',
+        ':END:',
+        'Implement B.',
+        '** Acceptance Criteria',
+        'B passes.',
+        '',
+        '* TODO Wave C',
+        ':PROPERTIES:',
+        ':ID: wc',
+        ':FILES: src/a.ts',
+        ':END:',
+        'Implement C.',
+        '** Acceptance Criteria',
+        'C passes.',
+        '',
+      ].join('\n'),
+      'utf-8'
+    );
+    const harness = await loadHarness(writeExtension(projectDir));
+    const ctx = makeCtx(projectDir);
+
+    const stage = (await emit(
+      harness,
+      'before_agent_start',
+      { messageType: 'user', prompt: 'prepare work' },
+      ctx
+    )) as { message: { content: string } };
+    expect(stage.message.content).toContain('Parallel waves: Wave 1:');
+    expect(stage.message.content).toContain('id:wa');
+    expect(stage.message.content).toContain('id:wb');
+    expect(stage.message.content).toContain('Wave 2:');
+    expect(stage.message.content).toContain('id:wc');
+    expect(stage.message.content).toContain('Recommended start: openspec task next --start --change waves --json');
+    expect(stage.message.content).toContain('openspec task next --runnable --waves --change waves --json');
+    expect(stage.message.content).toContain('openspec task graph --change waves --json');
+    expect(
+      await emit(harness, 'before_agent_start', { messageType: 'user', prompt: 'again' }, ctx)
+    ).toBeUndefined();
+
+    const started = await cliJson(['task', 'start', 'id:wa', '--change', 'waves', '--json'], projectDir);
+    expect(String((started as { hint?: string }).hint)).toContain('openspec task next --start');
+    const input = { command: 'openspec task start id:wa --change waves --json' };
+    await emit(harness, 'tool_call', { toolCallId: 'manual-start', toolName: 'bash', input }, ctx);
+    await emit(
+      harness,
+      'tool_result',
+      {
+        toolCallId: 'manual-start',
+        toolName: 'bash',
+        input,
+        isError: false,
+        content: [{ type: 'text', text: JSON.stringify(started) }],
+        details: started,
+      },
+      ctx
+    );
+    const turnEnd = (await emit(
+      harness,
+      'turn_end',
+      { toolResults: [{}], entries: [] },
+      ctx
+    )) as { entries: Array<Record<string, unknown>> };
+    const content = String(turnEnd.entries[0].content);
+    expect(content).toContain('[tasks: in progress]');
+    expect(content).toContain('CLI guidance: Before implementation, check for independent outcomes');
+    expect(content).toContain('a manual task start follows the same role contract and scope review');
+  });
+
+  it('reminds once after change edits with an unchanged fingerprint and ignores read-only calls', async () => {
+    const projectDir = createProject('living-edit-project');
+    const changeDir = createChange(projectDir, 'living');
+    writePlanningArtifacts(changeDir);
+    const harness = await loadHarness(writeExtension(projectDir));
+    const ctx = makeCtx(projectDir);
+
+    const initial = (await emit(
+      harness,
+      'before_agent_start',
+      { messageType: 'user', prompt: 'start' },
+      ctx
+    )) as { message: { content: string } };
+    expect(initial.message.content).toContain('[planning: tasks]');
+    expect(initial.message.content).toContain(PLANNING_REMINDER);
+
+    fs.writeFileSync(
+      path.join(changeDir, 'proposal.org'),
+      '* Why\nWikimedia facts updated.\n\n* What Changes\n- Revisited proposal.\n',
+      'utf-8'
+    );
+    expect(
+      await emit(harness, 'before_agent_start', { messageType: 'user', prompt: 'edit plan' }, ctx)
+    ).toBeUndefined();
+
+    const editInput = { path: path.join(changeDir, 'proposal.org') };
+    await emit(
+      harness,
+      'tool_call',
+      { toolCallId: 'doc-edit-1', toolName: 'edit', input: editInput },
+      ctx
+    );
+    await emit(
+      harness,
+      'tool_result',
+      {
+        toolCallId: 'doc-edit-1',
+        toolName: 'edit',
+        input: editInput,
+        isError: false,
+        content: [{ type: 'text', text: 'edited' }],
+      },
+      ctx
+    );
+    const turnEnd = (await emit(
+      harness,
+      'turn_end',
+      { toolResults: [{}], entries: [] },
+      ctx
+    )) as { entries: Array<Record<string, unknown>> };
+    expect(turnEnd.entries).toHaveLength(1);
+    expect(turnEnd.entries[0]).toMatchObject({
+      type: 'custom_message',
+      customType: 'openspec-harness',
+      display: false,
+    });
+    expect(String(turnEnd.entries[0].content)).toContain('[living change]');
+    expect(String(turnEnd.entries[0].content)).toContain(PLANNING_REMINDER);
+    expect(String(turnEnd.entries[0].content)).not.toContain('[planning: tasks]');
+    expect(
+      await emit(harness, 'turn_end', { toolResults: [{}], entries: [] }, ctx)
+    ).toBeUndefined();
+
+    await emit(
+      harness,
+      'tool_call',
+      { toolCallId: 'doc-edit-2', toolName: 'write', input: editInput },
+      ctx
+    );
+    await emit(
+      harness,
+      'tool_result',
+      {
+        toolCallId: 'doc-edit-2',
+        toolName: 'write',
+        input: editInput,
+        isError: false,
+        content: [{ type: 'text', text: 'written' }],
+      },
+      ctx
+    );
+    expect(
+      await emit(harness, 'turn_end', { toolResults: [{}], entries: [] }, ctx)
+    ).toBeUndefined();
+    expect(
+      await emit(harness, 'agent_before_settle', { aborted: false, entries: [] }, ctx)
+    ).toBeUndefined();
+
+    await emit(harness, 'agent_settled', {}, ctx);
+    await emit(harness, 'before_agent_start', { messageType: 'user', prompt: 'review' }, ctx);
+    const showInput = { change: 'living' };
+    await emit(
+      harness,
+      'tool_call',
+      { toolCallId: 'show-1', toolName: 'openspec_task_show', input: showInput },
+      ctx
+    );
+    await emit(
+      harness,
+      'tool_result',
+      {
+        toolCallId: 'show-1',
+        toolName: 'openspec_task_show',
+        input: showInput,
+        isError: false,
+        content: [{ type: 'text', text: '{"tasks":[]}' }],
+      },
+      ctx
+    );
+    expect(
+      await emit(harness, 'turn_end', { toolResults: [{}], entries: [] }, ctx)
+    ).toBeUndefined();
+  });
+
+  it('reminds the bound change to stay living while readiness gaps remain', async () => {
+    const projectDir = createProject('readiness-project');
+    const readinessCli = path.join(projectDir, 'readiness-cli.mjs');
+    fs.writeFileSync(
+      readinessCli,
+      [
+        "const args = process.argv.slice(2);",
+        "const out = (payload) => process.stdout.write(JSON.stringify(payload));",
+        "if (args.includes('list')) out({ changes: [{ name: 'ready-check' }], root: { path: process.cwd() } });",
+        "else if (args.includes('status')) out({ isPlanningComplete: true, artifacts: [] });",
+        "else if (args.includes('next')) out({ runnable: { state: 'all_done', startable: [], resumable: [], blocked: [] } });",
+        "else if (args.includes('ready')) out({ ready: false, verifiedDoneCount: 0, total: 1, issues: [{ code: 'missing_evidence', taskId: 't1', message: 'Missing pass evidence.' }] });",
+        '',
+      ].join('\n'),
+      'utf-8'
+    );
+    process.env.OPENSPEC_BIN = process.execPath;
+    process.env.OPENSPEC_CLI_ARGS = JSON.stringify([readinessCli]);
+    const harness = await loadHarness(writeExtension(projectDir));
+    const ctx = makeCtx(projectDir);
+
+    const stage = (await emit(
+      harness,
+      'before_agent_start',
+      { messageType: 'user', prompt: 'review readiness' },
+      ctx
+    )) as { message: { content: string } };
+    expect(stage.message.content).toContain('[verify: tasks not ready]');
+    expect(stage.message.content).toContain('Missing pass evidence.');
+    expect(stage.message.content).toContain(EXECUTION_REMINDER);
   });
 
   it('persists explicit multi-change binding and restores only compatible active targets', async () => {

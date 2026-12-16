@@ -7,7 +7,7 @@
 import type { SkillTemplate, CommandTemplate } from '../types.js';
 import { STORE_SELECTION_GUIDANCE } from './store-selection.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
-import { ORG_SKILL_GUIDANCE } from '../../org-authoring-guidance.js';
+import { LIVING_CHANGE_GUIDANCE, ORG_SKILL_GUIDANCE } from '../../org-authoring-guidance.js';
 
 const SKILL_APPLY_HANDOFF =
   'ask me to apply it';
@@ -32,6 +32,8 @@ I'll create a change with the artifacts your schema defines. With the default sp
 With a native Org schema (\`spec-driven-org\` or a custom \`.org\` fork), I create native \`.org\` artifacts (\`proposal.org\`, \`specs/<capability-path>/spec.org\`, \`design.org\`, \`tasks.org\`), seed tasks with \`openspec task create\`, and never generate a \`tasks.md\` projection.
 
 ${ORG_SKILL_GUIDANCE}
+
+${LIVING_CHANGE_GUIDANCE}
 
 \`<capability-path>\` is the spec directory relative to \`specs/\` (for example, \`user-auth\` or \`identity/user-auth\`). Preserve an existing capability's full path and follow the project's established organization for new capabilities.
 
@@ -207,6 +209,8 @@ I'll create a change with the artifacts your schema defines. With the default sp
 With a native Org schema (\`spec-driven-org\` or a custom \`.org\` fork), I create native \`.org\` artifacts (\`proposal.org\`, \`specs/<capability-path>/spec.org\`, \`design.org\`, \`tasks.org\`), seed tasks with \`openspec task create\`, and never generate a \`tasks.md\` projection.
 
 ${ORG_SKILL_GUIDANCE}
+
+${LIVING_CHANGE_GUIDANCE}
 
 \`<capability-path>\` is the spec directory relative to \`specs/\` (for example, \`user-auth\` or \`identity/user-auth\`). Preserve an existing capability's full path and follow the project's established organization for new capabilities.
 

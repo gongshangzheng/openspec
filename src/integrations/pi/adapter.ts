@@ -287,6 +287,12 @@ const HARNESS_BINDING_TYPE = 'openspec-harness-binding';
 const HARNESS_TIMEOUT_MS = 4000;
 const HARNESS_FAILURE_COOLDOWN_MS = 5000;
 const HARNESS_NEWLINE = String.fromCharCode(10);
+const HARNESS_LIVING_PLANNING =
+  'OpenSpec change documents are living: update proposal, design, specs, or tasks as facts change, then continue.';
+const HARNESS_LIVING_EXECUTION =
+  'OpenSpec change documents and tasks are living: when new facts, constraints, errors, or missed tasks appear, check and update proposal, design, specs, or tasks to keep them aligned with the work.';
+const HARNESS_LIVING_VERIFY =
+  'OpenSpec change documents and tasks are living: when verification finds a mismatch or new constraint, update the change and re-verify before archiving.';
 const HARNESS_MUTATING_TOKENS = [
   'new',
   'create',
@@ -337,6 +343,12 @@ interface PiHarnessPendingCall {
   change?: string;
 }
 
+interface PiHarnessPendingReminder {
+  change: string;
+  fingerprint: string;
+  content: string;
+}
+
 interface PiHarnessState {
   rootPath?: string;
   store?: string;
@@ -344,6 +356,7 @@ interface PiHarnessState {
   snapshot?: PiHarnessSnapshot;
   lastInjectedFingerprint?: string;
   pendingTurnUpdate?: PiHarnessSnapshot;
+  pendingLivingReminder?: PiHarnessPendingReminder;
   pendingCalls: Map<string, PiHarnessPendingCall>;
   runActivity: boolean;
   settleRemindedFingerprint?: string;
@@ -570,6 +583,40 @@ function harnessGuidanceFromEvent(event: Record<string, unknown>): PiHarnessGuid
   return undefined;
 }
 
+function harnessLivingReminder(stageKind: string): string {
+  if (stageKind === 'planning') return HARNESS_LIVING_PLANNING;
+  if (stageKind === 'verify-archive') return HARNESS_LIVING_VERIFY;
+  return HARNESS_LIVING_EXECUTION;
+}
+
+function harnessLivingReminderMessage(change: string, stageKind: string): string {
+  return (
+    'OpenSpec harness - change ' +
+    change +
+    ' [living change] ' +
+    harnessLivingReminder(stageKind)
+  );
+}
+
+function harnessIsLivingChangeActivity(
+  event: Record<string, unknown>,
+  rootPath: string | undefined,
+  isError: boolean
+): boolean {
+  if (isError) return false;
+  const toolName = asHarnessString(event.toolName) || '';
+  const input = asHarnessRecord(event.input);
+  if (toolName === 'edit' || toolName === 'write') {
+    return harnessIsRelevantToolCall(event, rootPath);
+  }
+  if (toolName === 'openspec_task_next') return input !== undefined && input.start === true;
+  if (toolName === 'bash') {
+    const command = input ? asHarnessString(input.command) : undefined;
+    return command !== undefined && harnessIsMutatingCommand(command);
+  }
+  return false;
+}
+
 function harnessDescribeCandidate(value: unknown): string {
   const record = asHarnessRecord(value);
   if (!record) return 'unknown task';
@@ -588,6 +635,23 @@ function harnessDescribeCandidateList(values: readonly unknown[], limit: number)
     parts.push(harnessDescribeCandidate(values[index]));
   }
   if (values.length > limit) parts.push('+' + String(values.length - limit) + ' more');
+  return parts.join('; ');
+}
+
+function harnessDescribeWaves(waves: readonly unknown[], limit: number, taskLimit: number): string {
+  const parts: string[] = [];
+  for (let index = 0; index < waves.length && index < limit; index += 1) {
+    const record = asHarnessRecord(waves[index]);
+    const waveIndex = record ? asHarnessNumber(record.index) : undefined;
+    const tasks = record ? asHarnessArray(record.tasks) : [];
+    parts.push(
+      'Wave ' +
+        String(waveIndex === undefined ? index + 1 : waveIndex) +
+        ': ' +
+        harnessDescribeCandidateList(tasks, taskLimit)
+    );
+  }
+  if (waves.length > limit) parts.push('+' + String(waves.length - limit) + ' more waves');
   return parts.join('; ');
 }
 
@@ -763,6 +827,19 @@ async function buildHarnessSnapshot(
         'Before creating tasks, confirm each leaf covers one smallest coherent behavior and preview structure changes as instructed.'
       );
     }
+    lines.push(HARNESS_LIVING_PLANNING);
+    lines.push(
+      'Start tasks with ' +
+        harnessCommand('openspec task next --start --change ' + change + ' --json', store) +
+        ' (returns roleContract and start guidance).'
+    );
+    lines.push(
+      'Inspect waves: ' +
+        harnessCommand(
+          'openspec task next --runnable --waves --change ' + change + ' --json',
+          store
+        )
+    );
     lines.push(
       'Run: ' +
         harnessCommand(
@@ -793,7 +870,7 @@ async function buildHarnessSnapshot(
   let readyPayload: Record<string, unknown>;
   try {
     runnablePayload = await runOpenSpecJson(
-      ['task', 'next', '--runnable', '--change', change, '--json', ...storeArgs],
+      ['task', 'next', '--runnable', '--waves', '--change', change, '--json', ...storeArgs],
       { cwd, signal, timeoutMs: HARNESS_TIMEOUT_MS }
     );
     readyPayload = await runOpenSpecJson(
@@ -817,6 +894,8 @@ async function buildHarnessSnapshot(
   const startable = asHarnessArray(runnable.startable);
   const resumable = asHarnessArray(runnable.resumable);
   const blocked = asHarnessArray(runnable.blocked);
+  const waves = asHarnessArray(runnablePayload.waves);
+  const wavePart = waves.length > 0 ? harnessDescribeWaves(waves, 5, 5) : '';
   const ready = readyPayload.ready;
   if (typeof ready !== 'boolean') return undefined;
   const verifiedDoneCount = asHarnessNumber(readyPayload.verifiedDoneCount) || 0;
@@ -844,6 +923,7 @@ async function buildHarnessSnapshot(
     const lines = [
       'OpenSpec harness - change ' + change + ' [verify and archive]',
       'All Org tasks are verified ready (' + String(verifiedDoneCount) + '/' + String(total) + ').',
+      HARNESS_LIVING_VERIFY,
       'Next: run ' + harnessCommand('openspec validate ' + change + ' --strict --json', store),
       'After validation passes and the user confirms: ' + harnessCommand('openspec archive ' + change, store),
     ];
@@ -858,7 +938,16 @@ async function buildHarnessSnapshot(
   if (resumable.length > 0) {
     const lines = ['OpenSpec harness - change ' + change + ' [tasks: in progress]'];
     lines.push('Doing: ' + harnessDescribeCandidateList(resumable, 3) + '.');
+    if (waves.length > 0) {
+      lines.push('Parallel waves: ' + harnessDescribeWaves(waves, 3, 3) + '.');
+    }
+    lines.push(
+      'Start tasks with ' +
+        harnessCommand('openspec task next --start --change ' + change + ' --json', store) +
+        ' to get the roleContract and start guidance; a manual task start follows the same role contract and scope review.'
+    );
     lines.push('Next: verify against acceptance criteria, record evidence, then mark the task done.');
+    lines.push(HARNESS_LIVING_EXECUTION);
     const firstCandidate = asHarnessRecord(resumable[0]);
     const firstOrgId = firstCandidate
       ? asHarnessString(firstCandidate.orgId) || asHarnessString(firstCandidate.id)
@@ -898,6 +987,7 @@ async function buildHarnessSnapshot(
       String(verifiedDoneCount),
       String(total),
       issueCodes.join(','),
+      wavePart,
       guidancePart,
     ].join('|');
     return {
@@ -909,13 +999,32 @@ async function buildHarnessSnapshot(
   }
   if (startable.length > 0) {
     const lines = ['OpenSpec harness - change ' + change + ' [tasks: ready to start]'];
-    lines.push('Ready leaf tasks: ' + harnessDescribeCandidateList(startable, 5) + '.');
+    if (waves.length > 0) {
+      lines.push('Parallel waves: ' + harnessDescribeWaves(waves, 3, 3) + '.');
+    } else {
+      lines.push('Ready leaf tasks: ' + harnessDescribeCandidateList(startable, 5) + '.');
+    }
     lines.push(
       'Before start, confirm the leaf covers one smallest coherent behavior and has clear acceptance criteria.'
     );
+    lines.push(HARNESS_LIVING_EXECUTION);
     lines.push(
-      'Run: ' +
-        harnessCommand('openspec task next --start --change ' + change + ' --json', store)
+      'Recommended start: ' +
+        harnessCommand('openspec task next --start --change ' + change + ' --json', store) +
+        ' (returns roleContract and start guidance).'
+    );
+    lines.push(
+      'Inspect waves: ' +
+        harnessCommand(
+          'openspec task next --runnable --waves --change ' + change + ' --json',
+          store
+        ) +
+        '; full graph: ' +
+        harnessCommand('openspec task graph --change ' + change + ' --json', store)
+    );
+    lines.push(
+      'Document order: ' + harnessCommand('openspec task list --change ' + change + ' --json', store) +
+        '; advance the non-conflicting leaves of a wave in parallel.'
     );
     if (guidance && guidance.message.length > 0) {
       lines.push('CLI guidance: ' + guidance.message);
@@ -931,6 +1040,7 @@ async function buildHarnessSnapshot(
       String(verifiedDoneCount),
       String(total),
       issueCodes.join(','),
+      wavePart,
       guidancePart,
     ].join('|');
     return {
@@ -945,8 +1055,15 @@ async function buildHarnessSnapshot(
       'OpenSpec harness - change ' + change + ' [tasks: empty]',
       'No Org tasks have been defined yet.',
       ORG_AUTHORING_GUIDANCE,
-      'Next: create leaf tasks for the change, then run ' +
-        harnessCommand('openspec task list --change ' + change + ' --json', store),
+      HARNESS_LIVING_EXECUTION,
+      'Next: create leaf tasks for the change, inspect waves with ' +
+        harnessCommand(
+          'openspec task next --runnable --waves --change ' + change + ' --json',
+          store
+        ) +
+        ', and start with ' +
+        harnessCommand('openspec task next --start --change ' + change + ' --json', store) +
+        ' to get the roleContract and start guidance.',
       'Instructions: ' +
         harnessCommand('openspec instructions tasks --change ' + change + ' --json', store),
     ];
@@ -963,8 +1080,13 @@ async function buildHarnessSnapshot(
     const lines = [
       'OpenSpec harness - change ' + change + ' [tasks: blocked]',
       'Blocked: ' + blockedText + '.',
+      HARNESS_LIVING_EXECUTION,
       'Run: ' +
-        harnessCommand('openspec task next --runnable --change ' + change + ' --json', store),
+        harnessCommand(
+          'openspec task next --runnable --waves --change ' + change + ' --json',
+          store
+        ),
+      'Full graph: ' + harnessCommand('openspec task graph --change ' + change + ' --json', store),
     ];
     const fingerprint = [
       'blocked',
@@ -974,6 +1096,7 @@ async function buildHarnessSnapshot(
       harnessDescribeBlockedList(blocked, 5),
       String(ready),
       issueCodes.join(','),
+      wavePart,
     ].join('|');
     return {
       change,
@@ -987,6 +1110,7 @@ async function buildHarnessSnapshot(
     'Progress: ' + String(verifiedDoneCount) + '/' + String(total) + ' verified DONE.',
   ];
   if (issueLines.length > 0) lines.push('Issues: ' + issueLines.join('; '));
+  lines.push(HARNESS_LIVING_EXECUTION);
   lines.push(
     'Run: ' + harnessCommand('openspec task ready --change ' + change + ' --json', store)
   );
@@ -1241,6 +1365,7 @@ export default function openspecExtension(pi: PiExtensionAPI): void {
     harnessState.snapshot = undefined;
     harnessState.lastInjectedFingerprint = undefined;
     harnessState.pendingTurnUpdate = undefined;
+    harnessState.pendingLivingReminder = undefined;
     harnessState.pendingCalls.clear();
     harnessState.lastGuidance = undefined;
     harnessState.settleRemindedFingerprint = undefined;
@@ -1253,6 +1378,7 @@ export default function openspecExtension(pi: PiExtensionAPI): void {
     harnessState.snapshot = undefined;
     harnessState.lastInjectedFingerprint = undefined;
     harnessState.pendingTurnUpdate = undefined;
+    harnessState.pendingLivingReminder = undefined;
     harnessState.lastGuidance = undefined;
     harnessState.settleRemindedFingerprint = undefined;
     persistHarnessBinding(binding, active);
@@ -1264,6 +1390,7 @@ export default function openspecExtension(pi: PiExtensionAPI): void {
     harnessState.snapshot = undefined;
     harnessState.lastInjectedFingerprint = undefined;
     harnessState.pendingTurnUpdate = undefined;
+    harnessState.pendingLivingReminder = undefined;
     harnessState.lastGuidance = undefined;
     harnessState.settleRemindedFingerprint = undefined;
     if (hadBinding) persistHarnessBinding(undefined, active);
@@ -1301,6 +1428,7 @@ export default function openspecExtension(pi: PiExtensionAPI): void {
   ): Promise<unknown> {
     harnessState.runActivity = false;
     harnessState.pendingTurnUpdate = undefined;
+    harnessState.pendingLivingReminder = undefined;
     harnessState.settleRemindedFingerprint = undefined;
     harnessState.pendingCalls.clear();
     if (event.messageType !== 'user') return undefined;
@@ -1495,22 +1623,47 @@ export default function openspecExtension(pi: PiExtensionAPI): void {
     }
     if (snapshot.fingerprint !== harnessState.lastInjectedFingerprint) {
       harnessState.pendingTurnUpdate = snapshot;
+      harnessState.pendingLivingReminder = undefined;
+    } else if (
+      harnessIsLivingChangeActivity(event, harnessState.rootPath, isError) &&
+      harnessState.settleRemindedFingerprint !== snapshot.fingerprint
+    ) {
+      harnessState.pendingLivingReminder = {
+        change: snapshot.change,
+        fingerprint: snapshot.fingerprint,
+        content: harnessLivingReminderMessage(snapshot.change, snapshot.stageKind),
+      };
     }
     return undefined;
   }
 
   async function handleTurnEnd(event: Record<string, unknown>): Promise<unknown> {
     const pending = harnessState.pendingTurnUpdate;
+    const living = harnessState.pendingLivingReminder;
     harnessState.pendingTurnUpdate = undefined;
-    if (!pending) return undefined;
-    if (pending.fingerprint === harnessState.lastInjectedFingerprint) return undefined;
+    harnessState.pendingLivingReminder = undefined;
     if (asHarnessArray(event.toolResults).length === 0) return undefined;
-    harnessState.lastInjectedFingerprint = pending.fingerprint;
+    if (pending && pending.fingerprint !== harnessState.lastInjectedFingerprint) {
+      harnessState.lastInjectedFingerprint = pending.fingerprint;
+      const entries = asHarnessArray(event.entries).slice();
+      entries.push({
+        type: 'custom_message',
+        customType: HARNESS_CUSTOM_TYPE,
+        content: pending.content,
+        display: false,
+      });
+      return { entries };
+    }
+    if (!living || living.fingerprint !== harnessState.lastInjectedFingerprint) {
+      return undefined;
+    }
+    if (harnessState.settleRemindedFingerprint === living.fingerprint) return undefined;
+    harnessState.settleRemindedFingerprint = living.fingerprint;
     const entries = asHarnessArray(event.entries).slice();
     entries.push({
       type: 'custom_message',
       customType: HARNESS_CUSTOM_TYPE,
-      content: pending.content,
+      content: living.content,
       display: false,
     });
     return { entries };
@@ -1521,6 +1674,7 @@ export default function openspecExtension(pi: PiExtensionAPI): void {
     ctx?: PiExtensionContext
   ): Promise<unknown> {
     if (event.aborted === true) return undefined;
+    harnessState.pendingLivingReminder = undefined;
     if (!harnessState.runActivity || !harnessState.binding) return undefined;
     if (Date.now() < harnessState.failureUntil) return undefined;
     const cwd = resolveHarnessCwd(ctx);
@@ -1572,6 +1726,7 @@ export default function openspecExtension(pi: PiExtensionAPI): void {
   async function handleAgentSettled(): Promise<undefined> {
     harnessState.runActivity = false;
     harnessState.pendingTurnUpdate = undefined;
+    harnessState.pendingLivingReminder = undefined;
     harnessState.pendingCalls.clear();
     harnessState.settleRemindedFingerprint = undefined;
     return undefined;
@@ -1580,6 +1735,7 @@ export default function openspecExtension(pi: PiExtensionAPI): void {
   async function handleSessionCompact(): Promise<undefined> {
     harnessState.lastInjectedFingerprint = undefined;
     harnessState.settleRemindedFingerprint = undefined;
+    harnessState.pendingLivingReminder = undefined;
     if (harnessState.snapshot) {
       harnessState.pendingTurnUpdate = harnessState.snapshot;
     }

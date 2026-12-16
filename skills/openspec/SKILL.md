@@ -7,7 +7,7 @@ compatibility: Requires openspec CLI.
 metadata:
   author: openspec
   version: "1.0"
-  references: "3033f45d0468"
+  references: "45f67fe78474"
 ---
 
 OpenSpec helps people and coding agents agree on what software should do, and keeps that agreement true as the code changes. Each change is planned as an update to the specs, reviewed before code is written, and merged into them once it is built.
@@ -19,6 +19,8 @@ You are the starting point for anything OpenSpec in this project. Work out what 
 - `openspec/specs/` says how the system behaves today.
 - `openspec/changes/<name>/` holds one planned change: its proposal, spec updates, design and tasks.
 - A change usually goes: explore (optional), propose, apply, verify (optional), archive. Archiving updates the specs and moves the change to `openspec/changes/archive/`.
+- Change documents and tasks are living: update proposal, design, specs, and tasks whenever facts, constraints, errors, or missed tasks call for it, following Org syntax and existing CLI steps.
+- For Org tasks, use `openspec task list --change <name>` to view tasks in document order, `openspec task next --runnable --waves --change <name> --json` to see runnable candidates and parallel waves, and `openspec task next --start --change <name> --json` to receive the role contract and start guidance.
 
 **When the user is unsure**
 
