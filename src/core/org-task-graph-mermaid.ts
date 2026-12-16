@@ -134,6 +134,7 @@ export function renderOrgTaskGraphMermaid(
   }
 
   const layout = computeOrgTaskGraphLayout(graph, options);
+  const graphById = new Map(graph.nodes.map((node) => [node.id, node]));
   if (options.maxNodes !== undefined) {
     if (!Number.isInteger(options.maxNodes) || options.maxNodes < 1) {
       throw new Error(`Invalid maxNodes ${String(options.maxNodes)}: expected a positive integer.`);
@@ -148,12 +149,17 @@ export function renderOrgTaskGraphMermaid(
   const layoutNodes = new Map(layout.nodes.map((node) => [node.id, node]));
   const identifiers = new Map<string, string>();
   const graphOrder = new Map(graph.nodes.map((node, index) => [node.id, index]));
+  const parentWaves = new Map<string, number>();
   const waveOf = (node: OrgTaskGraphNode): number => {
     if (node.role === 'leaf') return layout.waves.byTaskId.get(node.id)?.wave ?? 0;
+    const cached = parentWaves.get(node.id);
+    if (cached !== undefined) return cached;
     const waves = node.descendantLeafIds
       .map((leafId) => layout.waves.byTaskId.get(leafId)?.wave)
       .filter((wave): wave is number => wave !== undefined);
-    return waves.length > 0 ? Math.min(...waves) : 0;
+    const wave = waves.length > 0 ? Math.min(...waves) : 0;
+    parentWaves.set(node.id, wave);
+    return wave;
   };
 
   for (const node of layout.nodes) {
@@ -177,7 +183,7 @@ export function renderOrgTaskGraphMermaid(
     lines.push(`${indent}subgraph ${id}["${parentLabel(node, wave)}"]`);
     lines.push(`${indent}  direction TB`);
     const childNodes = (layoutNodes.get(node.id)?.childIds ?? [])
-      .map((childId) => graph.nodes.find((candidate) => candidate.id === childId))
+      .map((childId) => graphById.get(childId))
       .filter((child): child is OrgTaskGraphNode => child !== undefined)
       .sort((left, right) => waveOf(left) - waveOf(right) || (graphOrder.get(left.id) ?? 0) - (graphOrder.get(right.id) ?? 0));
     for (const child of childNodes) {
@@ -216,7 +222,7 @@ export function renderOrgTaskGraphMermaid(
   lines.push(...LEGEND_HEADER);
   lines.push(`    legend_details["${escapeMermaidLabel(details)}"]:::legendNode`);
   const waveSummary = layout.waves.groups
-    .map((group) => `${group.wave}: ${group.leafIds.map((id) => graph.nodes.find((node) => node.id === id)?.position ?? id).join(', ')}`)
+    .map((group) => `${group.wave}: ${group.leafIds.map((id) => graphById.get(id)?.position ?? id).join(', ')}`)
     .join('; ');
   lines.push(`    legend_waves["${escapeMermaidLabel(`Waves: ${waveSummary || 'none'}`)}"]:::legendNode`);
   lines.push(...LEGEND_TAIL);

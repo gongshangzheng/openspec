@@ -143,9 +143,10 @@ export async function graphCommand(options: GraphCommandOptions = {}): Promise<v
     if (layout.nodes.length > maxNodes) {
       throw new Error(`Cannot serve ${layout.nodes.length} visible nodes; the limit is ${maxNodes}. Refusing to truncate silently; use --depth to collapse descendants or raise --max-nodes.`);
     }
+    const graphById = new Map(loaded.graph.nodes.map((node) => [node.id, node]));
     const timeline = buildOrgTaskGraphTimeline({
       nodes: layout.nodes.map((item) => {
-        const node = loaded.graph.nodes.find((candidate) => candidate.id === item.id)!;
+        const node = graphById.get(item.id)!;
         return {
           id: node.id,
           role: node.role,

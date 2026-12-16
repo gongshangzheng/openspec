@@ -77,6 +77,13 @@ export function computeOrgTaskGraphLayout(
 
   // Leaf levels follow dependency depth. A cycle edge is ignored for level calculation so
   // malformed/cyclic task input remains renderable and deterministic.
+  const resolvedEdgesBySource = new Map<string, string[]>();
+  for (const edge of graph.edges) {
+    if (!edge.resolved) continue;
+    const targets = resolvedEdgesBySource.get(edge.fromTaskId);
+    if (targets) targets.push(edge.toTaskId);
+    else resolvedEdgesBySource.set(edge.fromTaskId, [edge.toTaskId]);
+  }
   const levelById = new Map<string, number>();
   const visiting = new Set<string>();
   const levelFor = (id: string): number => {
@@ -87,9 +94,8 @@ export function computeOrgTaskGraphLayout(
     if (!node || node.role !== 'leaf') return 0;
     visiting.add(id);
     let level = 0;
-    for (const edge of graph.edges) {
-      if (!edge.resolved || edge.fromTaskId !== id) continue;
-      const prerequisite = sourceNodes.get(edge.toTaskId);
+    for (const targetId of resolvedEdgesBySource.get(id) ?? []) {
+      const prerequisite = sourceNodes.get(targetId);
       if (prerequisite?.role === 'leaf') level = Math.max(level, levelFor(prerequisite.id) + 1);
     }
     visiting.delete(id);
@@ -106,8 +112,17 @@ export function computeOrgTaskGraphLayout(
     return descendantWaves.length > 0 ? Math.min(...descendantWaves) : 0;
   };
 
+  const hiddenDescendantCounts = new Map<string, number>();
+  for (const hiddenId of hiddenTaskIds) {
+    const hiddenNode = sourceNodes.get(hiddenId);
+    if (!hiddenNode) continue;
+    for (const ancestorId of new Set(hiddenNode.ancestorIds)) {
+      hiddenDescendantCounts.set(ancestorId, (hiddenDescendantCounts.get(ancestorId) ?? 0) + 1);
+    }
+  }
+
   const mutableNodes: OrgTaskGraphLayoutNode[] = visibleNodes.map((node) => {
-    const hiddenDescendantCount = graph.nodes.filter((candidate) => candidate.ancestorIds.includes(node.id) && hiddenIds.has(candidate.id)).length;
+    const hiddenDescendantCount = hiddenDescendantCounts.get(node.id) ?? 0;
     const layoutNode: OrgTaskGraphLayoutNode = {
       id: node.id,
       position: node.position,

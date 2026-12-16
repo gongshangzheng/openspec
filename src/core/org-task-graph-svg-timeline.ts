@@ -140,29 +140,101 @@ function compareTimestampedLeaves(
  * waits until its predecessors are placed and lands on the current event time,
  * so no successor ever starts before a predecessor.
  */
+function heapPush<T>(heap: T[], item: T, compare: (left: T, right: T) => number): void {
+  heap.push(item);
+  let index = heap.length - 1;
+  while (index > 0) {
+    const parent = (index - 1) >> 1;
+    if (compare(heap[index], heap[parent]) >= 0) break;
+    [heap[index], heap[parent]] = [heap[parent], heap[index]];
+    index = parent;
+  }
+}
+
+function heapPop<T>(heap: T[], compare: (left: T, right: T) => number): T | undefined {
+  if (heap.length === 0) return undefined;
+  const top = heap[0];
+  const last = heap.pop() as T;
+  if (heap.length === 0) return top;
+  heap[0] = last;
+  let index = 0;
+  for (;;) {
+    const left = index * 2 + 1;
+    const right = left + 1;
+    let smallest = index;
+    if (left < heap.length && compare(heap[left], heap[smallest]) < 0) smallest = left;
+    if (right < heap.length && compare(heap[right], heap[smallest]) < 0) smallest = right;
+    if (smallest === index) break;
+    [heap[index], heap[smallest]] = [heap[smallest], heap[index]];
+    index = smallest;
+  }
+  return top;
+}
+
 function orderReplayLeaves(
   leaves: readonly PreparedLeaf[],
   firstTimestampMs: number
 ): RawStep[] {
   const byId = new Map(leaves.map((leaf) => [leaf.id, leaf]));
-  const timestamped = leaves
-    .filter((leaf) => leaf.rawMs !== undefined)
-    .sort(compareTimestampedLeaves);
-  const pending = leaves.filter((leaf) => leaf.rawMs === undefined);
+  const byOrder = (left: PreparedLeaf, right: PreparedLeaf): number =>
+    left.order - right.order;
+  const byFallback = (left: PreparedLeaf, right: PreparedLeaf): number => {
+    const leftMs = left.rawMs ?? Number.POSITIVE_INFINITY;
+    const rightMs = right.rawMs ?? Number.POSITIVE_INFINITY;
+    if (leftMs !== rightMs) return leftMs < rightMs ? -1 : 1;
+    return left.order - right.order;
+  };
+  const waitingFor = new Map<string, number>();
+  const dependents = new Map<string, PreparedLeaf[]>();
+  for (const leaf of leaves) {
+    let count = 0;
+    for (const predecessorId of leaf.predecessors) {
+      if (!byId.has(predecessorId)) continue;
+      count += 1;
+      const bucket = dependents.get(predecessorId);
+      if (bucket) bucket.push(leaf);
+      else dependents.set(predecessorId, [leaf]);
+    }
+    waitingFor.set(leaf.id, count);
+  }
+
+  const timestampedHeap: PreparedLeaf[] = [];
+  const pendingHeap: PreparedLeaf[] = [];
+  const fallbackHeap: PreparedLeaf[] = [];
+  for (const leaf of leaves) {
+    heapPush(fallbackHeap, leaf, byFallback);
+    if (waitingFor.get(leaf.id) !== 0) continue;
+    if (leaf.rawMs !== undefined) heapPush(timestampedHeap, leaf, compareTimestampedLeaves);
+    else heapPush(pendingHeap, leaf, byOrder);
+  }
+
   const placedAt = new Map<string, number>();
   const remaining = new Set(leaves.map((leaf) => leaf.id));
   const events: RawStep[] = [];
   let frontier = firstTimestampMs;
 
-  const isReady = (leaf: PreparedLeaf): boolean =>
-    [...leaf.predecessors].every(
-      (predecessorId) => !byId.has(predecessorId) || placedAt.has(predecessorId)
-    );
+  const popRemaining = (
+    heap: PreparedLeaf[],
+    compare: (left: PreparedLeaf, right: PreparedLeaf) => number
+  ): PreparedLeaf | undefined => {
+    while (heap.length > 0 && !remaining.has(heap[0].id)) heapPop(heap, compare);
+    return heap[0];
+  };
 
   const place = (leaf: PreparedLeaf, rawMs: number): void => {
     placedAt.set(leaf.id, rawMs);
     remaining.delete(leaf.id);
     frontier = Math.max(frontier, rawMs);
+    for (const dependent of dependents.get(leaf.id) ?? []) {
+      const waiting = (waitingFor.get(dependent.id) ?? 0) - 1;
+      waitingFor.set(dependent.id, waiting);
+      if (waiting !== 0 || !remaining.has(dependent.id)) continue;
+      if (dependent.rawMs !== undefined) {
+        heapPush(timestampedHeap, dependent, compareTimestampedLeaves);
+      } else {
+        heapPush(pendingHeap, dependent, byOrder);
+      }
+    }
     const last = events[events.length - 1];
     if (last && last.rawMs === rawMs) {
       last.nodeIds.push(leaf.id);
@@ -172,17 +244,13 @@ function orderReplayLeaves(
   };
 
   while (remaining.size > 0) {
-    const readyTimestamped = timestamped.find(
-      (leaf) => remaining.has(leaf.id) && isReady(leaf)
-    );
+    const readyTimestamped = popRemaining(timestampedHeap, compareTimestampedLeaves);
     if (readyTimestamped) {
       place(readyTimestamped, Math.max(readyTimestamped.rawMs as number, frontier));
       continue;
     }
 
-    const readyPending = pending.find(
-      (leaf) => remaining.has(leaf.id) && isReady(leaf)
-    );
+    const readyPending = popRemaining(pendingHeap, byOrder);
     if (readyPending) {
       place(readyPending, frontier);
       continue;
@@ -190,14 +258,7 @@ function orderReplayLeaves(
 
     // A dependency cycle or an unresolved predecessor leaves nothing ready; the
     // earliest remaining leaf still gets a slot instead of stalling the animation.
-    const fallback = leaves
-      .filter((leaf) => remaining.has(leaf.id))
-      .sort((left, right) => {
-        const leftMs = left.rawMs ?? Number.POSITIVE_INFINITY;
-        const rightMs = right.rawMs ?? Number.POSITIVE_INFINITY;
-        if (leftMs !== rightMs) return leftMs - rightMs;
-        return left.order - right.order;
-      })[0];
+    const fallback = popRemaining(fallbackHeap, byFallback) as PreparedLeaf;
     place(
       fallback,
       fallback.rawMs !== undefined ? Math.max(fallback.rawMs, frontier) : frontier
@@ -246,14 +307,16 @@ function buildWaveDemoSteps(leaves: readonly PreparedLeaf[]): {
   waves: number;
   durationMs: number;
 } {
-  const waves = [...new Set(leaves.map((leaf) => leaf.wave))].sort(
-    (left, right) => left - right
-  );
+  const leavesByWave = new Map<number, string[]>();
+  for (const leaf of leaves) {
+    const bucket = leavesByWave.get(leaf.wave);
+    if (bucket) bucket.push(leaf.id);
+    else leavesByWave.set(leaf.wave, [leaf.id]);
+  }
+  const waves = [...leavesByWave.keys()].sort((left, right) => left - right);
   const steps = waves.map((wave, index) => ({
     atMs: index * ORG_TASK_GRAPH_TIMELINE_WAVE_MS,
-    nodeIds: leaves
-      .filter((leaf) => leaf.wave === wave)
-      .map((leaf) => leaf.id),
+    nodeIds: leavesByWave.get(wave) as string[],
   }));
   return {
     steps,

@@ -70,9 +70,10 @@ function renderChecked(graph: OrgTaskGraph, options: RenderOrgTaskGraphSvgOption
     throw new Error(`Cannot render ${layout.nodes.length} visible nodes; the limit is ${maxNodes}. Refusing to truncate silently; use --depth to collapse descendants or raise --max-nodes.`);
   }
 
+  const graphById = new Map(graph.nodes.map((node) => [node.id, node]));
   const timeline = buildOrgTaskGraphTimeline({
     nodes: layout.nodes.map((node) => {
-      const source = graph.nodes.find((candidate) => candidate.id === node.id)!;
+      const source = graphById.get(node.id)!;
       return {
         id: node.id,
         role: node.role,
@@ -86,7 +87,6 @@ function renderChecked(graph: OrgTaskGraph, options: RenderOrgTaskGraphSvgOption
     }),
     edges: layout.edges,
   });
-  const graphById = new Map(graph.nodes.map((node) => [node.id, node]));
   const layoutById = new Map(layout.nodes.map((node) => [node.id, node]));
   const graphOrder = new Map(graph.nodes.map((node, index) => [node.id, index]));
   const visibleLeafLayouts = layout.nodes.filter((node) => node.role === 'leaf');

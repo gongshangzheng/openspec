@@ -134,8 +134,14 @@ function buildLeafDependencies(graph: OrgTaskGraph): {
   const leaves = graph.nodes.filter((node) => node.role === 'leaf');
   const byId = new Map(graph.nodes.map((node) => [node.id, node]));
   const order = new Map(leaves.map((node, index) => [node.id, index]));
-  const leavesOf = (node: OrgTaskGraphNode): string[] =>
-    node.role === 'leaf' ? [node.id] : node.descendantLeafIds.filter((id) => order.has(id));
+  const leavesOfCache = new Map<string, string[]>();
+  const leavesOf = (node: OrgTaskGraphNode): string[] => {
+    const cached = leavesOfCache.get(node.id);
+    if (cached) return cached;
+    const result = node.role === 'leaf' ? [node.id] : node.descendantLeafIds.filter((id) => order.has(id));
+    leavesOfCache.set(node.id, result);
+    return result;
+  };
   const dependencies = new Map<string, Set<string>>(leaves.map((leaf) => [leaf.id, new Set<string>()]));
 
   for (const edge of graph.edges) {
@@ -294,9 +300,15 @@ export function computeOrgTaskGraphWaves(
   });
 
   const byTaskId = new Map(nodes.map((node) => [node.taskId, node]));
-  const groupWaves = [...new Set(nodes.map((node) => node.wave))].sort((left, right) => left - right);
+  const nodesByWave = new Map<number, OrgTaskGraphWaveNode[]>();
+  for (const node of nodes) {
+    const members = nodesByWave.get(node.wave);
+    if (members) members.push(node);
+    else nodesByWave.set(node.wave, [node]);
+  }
+  const groupWaves = [...nodesByWave.keys()].sort((left, right) => left - right);
   const groups: OrgTaskGraphWaveGroup[] = groupWaves.map((wave) => {
-    const members = nodes.filter((node) => node.wave === wave);
+    const members = nodesByWave.get(wave) ?? [];
     return {
       wave,
       leafIds: members.map((node) => node.taskId),
