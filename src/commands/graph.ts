@@ -102,7 +102,7 @@ export async function graphCommand(options: GraphCommandOptions = {}): Promise<v
     });
     const maxNodes = parseGraphMaxNodes(options.maxNodes);
     if (layout.nodes.length > maxNodes) {
-      throw new Error(`Cannot serve ${layout.nodes.length} visible nodes; the limit is ${maxNodes}. Use --depth to collapse descendants or raise --max-nodes.`);
+      throw new Error(`Cannot serve ${layout.nodes.length} visible nodes; the limit is ${maxNodes}. Refusing to truncate silently; use --depth to collapse descendants or raise --max-nodes.`);
     }
   }
   let server;
@@ -141,7 +141,7 @@ export async function graphCommand(options: GraphCommandOptions = {}): Promise<v
     });
     const maxNodes = parseGraphMaxNodes(options.maxNodes);
     if (layout.nodes.length > maxNodes) {
-      throw new Error(`Cannot serve ${layout.nodes.length} visible nodes; the limit is ${maxNodes}. Use --depth to collapse descendants or raise --max-nodes.`);
+      throw new Error(`Cannot serve ${layout.nodes.length} visible nodes; the limit is ${maxNodes}. Refusing to truncate silently; use --depth to collapse descendants or raise --max-nodes.`);
     }
     const timeline = buildOrgTaskGraphTimeline({
       nodes: layout.nodes.map((item) => {
@@ -150,6 +150,7 @@ export async function graphCommand(options: GraphCommandOptions = {}): Promise<v
           id: node.id,
           role: node.role,
           level: item.level,
+          wave: item.wave,
           parentId: node.parentId,
           childIds: node.childIds,
           dependencies: node.dependencies,

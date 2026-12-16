@@ -1,4 +1,5 @@
 import type { OrgTaskGraph, OrgTaskGraphNode } from './org-task-graph.js';
+import { computeOrgTaskGraphWaves, type OrgTaskGraphWaves } from './org-task-graph-waves.js';
 
 export interface OrgTaskGraphFrameBounds {
   minLevel: number;
@@ -19,6 +20,7 @@ export interface OrgTaskGraphLayoutNode {
   collapsed: boolean;
   hiddenDescendantCount: number;
   level: number;
+  wave: number;
   orderInLevel: number;
   frameBounds?: OrgTaskGraphFrameBounds;
 }
@@ -37,6 +39,7 @@ export interface OrgTaskGraphLayout {
   hiddenTaskIds: string[];
   omittedDependencyCount: number;
   unresolvedDependencyCount: number;
+  waves: OrgTaskGraphWaves;
 }
 
 export interface ComputeOrgTaskGraphLayoutOptions {
@@ -57,6 +60,7 @@ export function computeOrgTaskGraphLayout(
   }
 
   const visibleDepth = options.depth ?? Number.POSITIVE_INFINITY;
+  const waves = computeOrgTaskGraphWaves(graph);
   const sourceNodes = new Map(graph.nodes.map((node) => [node.id, node]));
   const children = new Map<string, OrgTaskGraphNode[]>();
   for (const node of graph.nodes) {
@@ -94,6 +98,14 @@ export function computeOrgTaskGraphLayout(
   };
   for (const node of graph.nodes) if (node.role === 'leaf') levelFor(node.id);
 
+  const parentWave = (node: OrgTaskGraphNode): number => {
+    if (node.role === 'leaf') return 0;
+    const descendantWaves = node.descendantLeafIds
+      .map((leafId) => waves.byTaskId.get(leafId)?.wave)
+      .filter((wave): wave is number => wave !== undefined);
+    return descendantWaves.length > 0 ? Math.min(...descendantWaves) : 0;
+  };
+
   const mutableNodes: OrgTaskGraphLayoutNode[] = visibleNodes.map((node) => {
     const hiddenDescendantCount = graph.nodes.filter((candidate) => candidate.ancestorIds.includes(node.id) && hiddenIds.has(candidate.id)).length;
     const layoutNode: OrgTaskGraphLayoutNode = {
@@ -108,6 +120,9 @@ export function computeOrgTaskGraphLayout(
       collapsed: node.role === 'parent' && node.depth === visibleDepth,
       hiddenDescendantCount,
       level: node.role === 'leaf' ? levelById.get(node.id) ?? 0 : 0,
+      wave: node.role === 'leaf'
+        ? waves.byTaskId.get(node.id)?.wave ?? 0
+        : parentWave(node),
       orderInLevel: 0,
     };
     return layoutNode;
@@ -160,5 +175,6 @@ export function computeOrgTaskGraphLayout(
     hiddenTaskIds,
     omittedDependencyCount: edges.filter((edge) => edge.resolved && !edge.visible).length,
     unresolvedDependencyCount: edges.filter((edge) => !edge.resolved).length,
+    waves,
   };
 }

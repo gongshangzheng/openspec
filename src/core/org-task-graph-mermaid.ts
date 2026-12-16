@@ -97,17 +97,17 @@ function stateLabel(node: OrgTaskGraphNode): string {
     : node.materializedState;
 }
 
-function parentLabel(node: OrgTaskGraphNode): string {
-  return `${node.position} · ${stateLabel(node)} · ${escapeMermaidLabel(node.title)} · id:${escapeMermaidLabel(node.id)} · ${summaryProgress(node)}`;
+function parentLabel(node: OrgTaskGraphNode, wave: number): string {
+  return `${node.position} · ${stateLabel(node)} · ${escapeMermaidLabel(node.title)} · W${wave} · id:${escapeMermaidLabel(node.id)} · ${summaryProgress(node)}`;
 }
 
-function summaryLabel(node: OrgTaskGraphNode, hidden: number): string {
+function summaryLabel(node: OrgTaskGraphNode, hidden: number, wave: number): string {
   const hiddenSuffix = hidden === 1 ? '1 hidden task' : `${hidden} hidden tasks`;
-  return `${parentLabel(node)} · ${hiddenSuffix}`;
+  return `${parentLabel(node, wave)} · ${hiddenSuffix}`;
 }
 
-function leafLabel(node: OrgTaskGraphNode): string {
-  return `${node.position} · ${stateLabel(node)} · ${escapeMermaidLabel(node.title)}`;
+function leafLabel(node: OrgTaskGraphNode, wave: number): string {
+  return `${node.position} · ${stateLabel(node)} · ${escapeMermaidLabel(node.title)} · W${wave}`;
 }
 
 /**
@@ -135,6 +135,14 @@ export function renderOrgTaskGraphMermaid(
   const visibleDepth = options.depth ?? Number.POSITIVE_INFINITY;
   const layoutNodes = new Map(layout.nodes.map((node) => [node.id, node]));
   const identifiers = new Map<string, string>();
+  const graphOrder = new Map(graph.nodes.map((node, index) => [node.id, index]));
+  const waveOf = (node: OrgTaskGraphNode): number => {
+    if (node.role === 'leaf') return layout.waves.byTaskId.get(node.id)?.wave ?? 0;
+    const waves = node.descendantLeafIds
+      .map((leafId) => layout.waves.byTaskId.get(leafId)?.wave)
+      .filter((wave): wave is number => wave !== undefined);
+    return waves.length > 0 ? Math.min(...waves) : 0;
+  };
 
   for (const node of layout.nodes) {
     const prefix = node.role === 'leaf' ? 'node' : node.collapsed ? 'summary' : 'frame';
@@ -145,25 +153,32 @@ export function renderOrgTaskGraphMermaid(
   const renderNode = (node: OrgTaskGraphNode, indent: string): void => {
     const id = identifiers.get(node.id);
     if (id === undefined) return;
+    const wave = waveOf(node);
     if (node.role === 'leaf') {
-      lines.push(`${indent}${id}["${leafLabel(node)}"]:::${STATE_CLASS[node.materializedState]}`);
+      lines.push(`${indent}${id}["${leafLabel(node, wave)}"]:::${STATE_CLASS[node.materializedState]}`);
       return;
     }
     if (layoutNodes.get(node.id)?.collapsed) {
-      lines.push(`${indent}${id}["${summaryLabel(node, layoutNodes.get(node.id)!.hiddenDescendantCount)}"]:::summaryBox`);
+      lines.push(`${indent}${id}["${summaryLabel(node, layoutNodes.get(node.id)!.hiddenDescendantCount, wave)}"]:::summaryBox`);
       return;
     }
-    lines.push(`${indent}subgraph ${id}["${parentLabel(node)}"]`);
+    lines.push(`${indent}subgraph ${id}["${parentLabel(node, wave)}"]`);
     lines.push(`${indent}  direction TB`);
-    for (const childId of layoutNodes.get(node.id)?.childIds ?? []) {
-      const child = graph.nodes.find((candidate) => candidate.id === childId);
-      if (child) renderNode(child, `${indent}  `);
+    const childNodes = (layoutNodes.get(node.id)?.childIds ?? [])
+      .map((childId) => graph.nodes.find((candidate) => candidate.id === childId))
+      .filter((child): child is OrgTaskGraphNode => child !== undefined)
+      .sort((left, right) => waveOf(left) - waveOf(right) || (graphOrder.get(left.id) ?? 0) - (graphOrder.get(right.id) ?? 0));
+    for (const child of childNodes) {
+      renderNode(child, `${indent}  `);
     }
     lines.push(`${indent}end`);
   };
 
-  for (const node of graph.nodes) {
-    if (node.parentId === undefined) renderNode(node, '  ');
+  const roots = graph.nodes
+    .filter((node) => node.parentId === undefined)
+    .sort((left, right) => waveOf(left) - waveOf(right) || (graphOrder.get(left.id) ?? 0) - (graphOrder.get(right.id) ?? 0));
+  for (const node of roots) {
+    renderNode(node, '  ');
   }
 
   const edgeLines: string[] = [];
@@ -188,6 +203,10 @@ export function renderOrgTaskGraphMermaid(
   lines.push('');
   lines.push(...LEGEND_HEADER);
   lines.push(`    legend_details["${escapeMermaidLabel(details)}"]:::legendNode`);
+  const waveSummary = layout.waves.groups
+    .map((group) => `${group.wave}: ${group.leafIds.map((id) => graph.nodes.find((node) => node.id === id)?.position ?? id).join(', ')}`)
+    .join('; ');
+  lines.push(`    legend_waves["${escapeMermaidLabel(`Waves: ${waveSummary || 'none'}`)}"]:::legendNode`);
   lines.push(...LEGEND_TAIL);
   lines.push('');
   lines.push(...CLASS_DEFS);

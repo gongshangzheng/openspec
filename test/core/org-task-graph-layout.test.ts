@@ -1,6 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { buildOrgTaskGraphFromContent } from '../../src/core/org-task-graph.js';
 import { computeOrgTaskGraphLayout } from '../../src/core/org-task-graph-layout.js';
+import { computeCriteriaSha256 } from '../../src/core/org-task-evidence.js';
+
+function makePassLines(headingPrefix: string, criteriaText: string): string[] {
+  const sha = computeCriteriaSha256(criteriaText);
+  const sub = '*'.repeat(headingPrefix.length + 1);
+  return [
+    `${headingPrefix} Evidence`,
+    `${sub} [PASS] 2026-12-03T00:00:00.000Z Verified`,
+    ':PROPERTIES:',
+    ':RESULT: pass',
+    `:CRITERIA_SHA256: ${sha}`,
+    ':RECORDED_AT: 2026-12-03T00:00:00.000Z',
+    ':END:',
+    'All checks passed',
+  ];
+}
 
 function fixture() {
   return buildOrgTaskGraphFromContent([
@@ -98,6 +114,50 @@ describe('org task graph shared layout', () => {
     ]);
     expect(layout.omittedDependencyCount).toBe(1);
     expect(layout.unresolvedDependencyCount).toBe(1);
+  });
+
+
+  it('adds dependency waves to layout nodes and keeps every blocking edge monotone', () => {
+    const layout = computeOrgTaskGraphLayout(fixture());
+    const byId = new Map(layout.nodes.map((node) => [node.id, node]));
+    expect(byId.get('l-first')?.wave).toBe(0);
+    expect(byId.get('l-nested')?.wave).toBe(0);
+    expect(byId.get('l-second')?.wave).toBe(1);
+    // l-consumer inherits p-consumer's dependencies on p-first (l-first, l-nested) and l-nested.
+    expect(byId.get('l-consumer')?.wave).toBe(1);
+    expect(byId.get('p-first')?.wave).toBe(0);
+    expect(byId.get('l-second')?.level).toBe(1);
+    for (const edge of layout.waves.leafEdges) {
+      const dependency = layout.waves.byTaskId.get(edge.toTaskId)!;
+      const dependent = layout.waves.byTaskId.get(edge.fromTaskId)!;
+      const dependencyNode = fixture().nodes.find((node) => node.id === edge.toTaskId)!;
+      if (dependencyNode.delivery.closed) continue;
+      expect(
+        dependent.wave,
+        `blocking edge ${edge.fromTaskId} -> ${edge.toTaskId} must cross waves`
+      ).toBeGreaterThan(dependency.wave);
+    }
+    // The wave monotonicity exception is a completed dependency excluded from wave counting;
+    // its edge may stay inside wave 0 and is drawn as a satisfied same-wave edge.
+  });
+
+  it('keeps a leaf that only depends on a delivered leaf in wave 0 regardless of tree depth', () => {
+    const graph = buildOrgTaskGraphFromContent([
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '* TODO Deep Parent', ':PROPERTIES:', ':ID: p-deep', ':END:',
+      '** TODO Deep Child', ':PROPERTIES:', ':ID: l-deep', ':END:',
+      '*** DONE Prerequisite', ':PROPERTIES:', ':ID: l-done', ':END:',
+      '**** Acceptance Criteria', '- done', ...makePassLines('****', '- done'),
+      '*** TODO Consumer', ':PROPERTIES:', ':ID: l-consumer', ':DEPENDS_ON: l-done', ':END:',
+      '',
+    ].join('\n'), 'tasks.org');
+    const layout = computeOrgTaskGraphLayout(graph);
+    const byId = new Map(layout.nodes.map((node) => [node.id, node]));
+    expect(byId.get('l-done')?.wave).toBe(0);
+    expect(byId.get('l-consumer')?.wave).toBe(0);
+    expect(byId.get('l-consumer')?.depth).toBe(3);
+    expect(byId.get('l-deep')?.wave).toBe(0);
   });
 
   it('rejects invalid depths', () => {

@@ -144,6 +144,44 @@ describe('graph revision protocol', () => {
     expect((await retained.next('graph-delta')).id).toBe('3');
   }, 40000);
 
+
+  it('carries waveMeta and warnings only when they change and keeps the timeline key set stable', () => {
+    const base = {
+      nodes: [{ id: 'a' }],
+      edges: [],
+      stats: { leaves: 1 },
+      mode: 'wave-demo',
+      waves: 1,
+      steps: [{ atMs: 0, nodeIds: ['a'] }],
+      durationMs: 0,
+      loopPeriodMs: 0,
+      waveMeta: [{ wave: 0, totalLeaves: 1, visibleLeaves: 1, hiddenLeaves: 0, startableLeaves: 1, visibleStartable: 1, visibleLeafIds: ['a'] }],
+      warnings: { unresolvedEdges: [], cycles: [], hiddenLeaves: 0, hiddenNodes: 0, omittedDependencies: 0, depth: null }
+    };
+    const unchanged = createGraphDelta('demo', 2, base, { ...base });
+    expect(unchanged.waveMeta).toBeUndefined();
+    expect(unchanged.warnings).toBeUndefined();
+    expect(unchanged.timeline).toBeUndefined();
+    const changed = createGraphDelta('demo', 2, base, {
+      ...base,
+      waveMeta: [{ wave: 0, totalLeaves: 1, visibleLeaves: 1, hiddenLeaves: 0, startableLeaves: 0, visibleStartable: 0, visibleLeafIds: ['a'] }],
+      warnings: { unresolvedEdges: [{ fromTaskId: 'a', toTaskId: 'missing', fromPosition: '1' }], cycles: [], hiddenLeaves: 0, hiddenNodes: 0, omittedDependencies: 0, depth: null },
+      waves: 2,
+      steps: [{ atMs: 0, nodeIds: ['a'] }, { atMs: 600, nodeIds: [] }],
+      durationMs: 600,
+      loopPeriodMs: 2200
+    });
+    expect(changed.waveMeta).toEqual([expect.objectContaining({ startableLeaves: 0 })]);
+    expect(changed.warnings).toEqual(expect.objectContaining({ unresolvedEdges: [expect.objectContaining({ toTaskId: 'missing' })] }));
+    expect(changed.timeline).toEqual({
+      mode: 'wave-demo',
+      waves: 2,
+      steps: [{ atMs: 0, nodeIds: ['a'] }, { atMs: 600, nodeIds: [] }],
+      durationMs: 600,
+      loopPeriodMs: 2200
+    });
+  });
+
   it('represents removed edges and does not repeat unchanged nodes', () => {
     const first = { nodes: [{ id: 'a' }, { id: 'b' }], edges: [{ fromTaskId: 'a', toTaskId: 'b' }], stats: {} };
     const second = { nodes: [{ id: 'a', state: 'DONE' }, { id: 'b' }], edges: [], stats: {} };

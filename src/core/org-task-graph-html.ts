@@ -3,9 +3,10 @@ import {
   TASK_GRAPH_HTML_TEMPLATE,
   TASK_GRAPH_HTML_TITLE_PLACEHOLDER,
 } from './templates/task-graph-html.js';
-import type { OrgTaskGraph } from './org-task-graph.js';
+import type { OrgTaskGraph, OrgTaskGraphNode } from './org-task-graph.js';
 import type { OrgTaskGraphLayout } from './org-task-graph-layout.js';
 import type { OrgTaskGraphTimeline } from './org-task-graph-svg-timeline.js';
+import type { OrgTaskGraphWaveConflict } from './org-task-graph-waves.js';
 import { parseOrgTaskEvidenceRecords } from './org-task-evidence.js';
 import { renderOrgTaskText } from './org-task-text-render.js';
 import type { OrgTasksDocument } from './parsers/org-tasks.js';
@@ -18,6 +19,45 @@ export interface RenderOrgTaskGraphHtmlOptions {
   changeName?: string;
   includeEvidenceBody?: boolean;
   template?: string;
+  maxNodes?: number;
+}
+
+export interface OrgTaskGraphHtmlWaveMeta {
+  wave: number;
+  totalLeaves: number;
+  visibleLeaves: number;
+  hiddenLeaves: number;
+  startableLeaves: number;
+  visibleStartable: number;
+  visibleLeafIds: string[];
+}
+
+export interface OrgTaskGraphHtmlBlockedBy {
+  dependencyId: string;
+  dependencyPosition?: string;
+  dependencyTitle?: string;
+  dependencyState?: string;
+  sourceTaskId: string;
+  sourcePosition?: string;
+  inherited: boolean;
+  reason: string;
+}
+
+export interface OrgTaskGraphHtmlWarnings {
+  unresolvedEdges: Array<{
+    fromTaskId: string;
+    toTaskId: string;
+    fromPosition: string;
+  }>;
+  cycles: Array<{
+    taskIds: string[];
+    positions: string[];
+  }>;
+  hiddenLeaves: number;
+  hiddenNodes: number;
+  omittedDependencies: number;
+  depth: number | null;
+  maxNodes?: number;
 }
 
 export interface OrgTaskGraphHtmlData {
@@ -33,10 +73,19 @@ export interface OrgTaskGraphHtmlData {
     timestampedLeaves: number;
     unparsedTimestamps: number;
     nodes: number;
+    startableLeaves: number;
+    hiddenNodes: number;
+    hiddenLeaves: number;
+    omittedDependencies: number;
+    unresolvedDependencies: number;
+    cycleLeaves: number;
+    conflictPairs: number;
   };
   changes: [];
   nodes: Array<Record<string, unknown>>;
   edges: Array<{ fromTaskId: string; toTaskId: string }>;
+  waveMeta: OrgTaskGraphHtmlWaveMeta[];
+  warnings: OrgTaskGraphHtmlWarnings;
   steps: OrgTaskGraphTimeline['steps'];
   serve: null;
 }
@@ -68,6 +117,30 @@ function assertPlaceholders(template: string): void {
   }
 }
 
+function buildBlockedBy(
+  node: OrgTaskGraphNode,
+  byId: ReadonlyMap<string, OrgTaskGraphNode>
+): OrgTaskGraphHtmlBlockedBy[] {
+  return node.entry.blockedBy.map((blocker) => {
+    const dependency = byId.get(blocker.dependencyId);
+    const source = byId.get(blocker.sourceTaskId);
+    return {
+      dependencyId: blocker.dependencyId,
+      ...(dependency
+        ? {
+            dependencyPosition: dependency.position,
+            dependencyTitle: dependency.title,
+            dependencyState: dependency.materializedState,
+          }
+        : {}),
+      sourceTaskId: blocker.sourceTaskId,
+      ...(source ? { sourcePosition: source.position } : {}),
+      inherited: blocker.inherited,
+      reason: blocker.reason,
+    };
+  });
+}
+
 function buildData(options: RenderOrgTaskGraphHtmlOptions): OrgTaskGraphHtmlData {
   const { graph, layout, timeline, document } = options;
   const sourceTasks = new Map(document.tasks.map(({ task }) => [task.id, task]));
@@ -80,6 +153,10 @@ function buildData(options: RenderOrgTaskGraphHtmlOptions): OrgTaskGraphHtmlData
     list.push(edge.fromTaskId);
     dependents.set(edge.toTaskId, list);
   }
+  const visibleLeafIds = new Set(
+    layoutNodes.filter((node) => node.role === 'leaf').map((node) => node.id)
+  );
+  const waveNodes = new Set(layout.waves.nodes.map((node) => node.taskId));
 
   const nodes = layoutNodes.map((positioned) => {
     const node = graphNodes.get(positioned.id);
@@ -88,6 +165,8 @@ function buildData(options: RenderOrgTaskGraphHtmlOptions): OrgTaskGraphHtmlData
       throw new Error(`HTML graph data is missing source details for task '${positioned.id}'.`);
     }
     const records = parseOrgTaskEvidenceRecords(task.evidence, null);
+    const waveNode = layout.waves.byTaskId.get(node.id);
+    const conflicts: OrgTaskGraphWaveConflict[] = [...(waveNode?.conflicts ?? [])];
     const serialized: Record<string, unknown> = {
       id: node.id,
       position: node.position,
@@ -96,6 +175,10 @@ function buildData(options: RenderOrgTaskGraphHtmlOptions): OrgTaskGraphHtmlData
       criteriaBlocks: renderOrgTaskText(task.criteria),
       state: node.materializedState,
       depth: node.depth,
+      level: positioned.level,
+      wave: positioned.wave,
+      collapsed: positioned.collapsed,
+      hiddenDescendantCount: positioned.hiddenDescendantCount,
       parentId: node.parentId ?? null,
       childIds: [...node.childIds],
       role: node.role,
@@ -103,6 +186,17 @@ function buildData(options: RenderOrgTaskGraphHtmlOptions): OrgTaskGraphHtmlData
       dependents: [...(dependents.get(node.id) ?? [])],
       files: [...(node.files ?? [])],
       resources: [...(node.resources ?? [])],
+      driver: node.driver ?? '',
+      roleHint: task.role ?? '',
+      effort: task.effort ?? '',
+      entryReady: node.entry.ready,
+      closed: node.delivery.closed,
+      startable: waveNode?.startable ?? false,
+      cycle: waveNode?.cycle ?? false,
+      conflicts,
+      blockedBy: buildBlockedBy(node, graphNodes),
+      waveDependencies: [...(waveNode?.dependencyIds ?? [])],
+      incompleteDependencies: [...(waveNode?.incompleteDependencyIds ?? [])],
       evidenceSummaries: records.map((record) => ({
         result: record.result,
         recordedAt: record.recordedAt ?? '',
@@ -114,6 +208,27 @@ function buildData(options: RenderOrgTaskGraphHtmlOptions): OrgTaskGraphHtmlData
     }
     return serialized;
   });
+
+  const waveMeta: OrgTaskGraphHtmlWaveMeta[] = layout.waves.groups.map((group) => {
+    const visibleLeafIdsInWave = group.leafIds.filter((id) => visibleLeafIds.has(id));
+    const visibleStartable = group.startableLeafIds.filter((id) => visibleLeafIds.has(id)).length;
+    return {
+      wave: group.wave,
+      totalLeaves: group.leafIds.length,
+      visibleLeaves: visibleLeafIdsInWave.length,
+      hiddenLeaves: group.leafIds.length - visibleLeafIdsInWave.length,
+      startableLeaves: group.startableLeafIds.length,
+      visibleStartable,
+      visibleLeafIds: visibleLeafIdsInWave,
+    };
+  });
+  const hiddenLeaves = waveMeta.reduce((total, item) => total + item.hiddenLeaves, 0);
+  const hiddenNodes = layout.hiddenTaskIds.length;
+  const cycleGroups = layout.waves.cycles.map((taskIds) => ({
+    taskIds,
+    positions: taskIds.map((taskId) => graphNodes.get(taskId)?.position ?? taskId),
+  }));
+  const conflictPairs = layout.waves.nodes.reduce((total, item) => total + item.conflicts.length, 0) / 2;
 
   return {
     template: 'task-graph-html-v1',
@@ -128,10 +243,31 @@ function buildData(options: RenderOrgTaskGraphHtmlOptions): OrgTaskGraphHtmlData
       timestampedLeaves: timeline.timestampedLeafCount,
       unparsedTimestamps: timeline.unparsedTimestampCount,
       nodes: nodes.length,
+      startableLeaves: layout.waves.nodes.filter((node) => node.startable && waveNodes.has(node.taskId)).length,
+      hiddenNodes,
+      hiddenLeaves,
+      omittedDependencies: layout.omittedDependencyCount,
+      unresolvedDependencies: layout.unresolvedDependencyCount,
+      cycleLeaves: layout.waves.cycleLeafIds.length,
+      conflictPairs,
     },
     changes: [],
     nodes,
-    edges: layout.edges.filter((edge) => edge.visible).map(({ fromTaskId, toTaskId }) => ({ fromTaskId, toTaskId })),
+    edges: layout.waves.leafEdges.map(({ fromTaskId, toTaskId }) => ({ fromTaskId, toTaskId })),
+    waveMeta,
+    warnings: {
+      unresolvedEdges: layout.waves.unresolvedEdges.map((edge) => ({
+        fromTaskId: edge.fromTaskId,
+        toTaskId: edge.toTaskId,
+        fromPosition: edge.fromPosition,
+      })),
+      cycles: cycleGroups,
+      hiddenLeaves,
+      hiddenNodes,
+      omittedDependencies: layout.omittedDependencyCount,
+      depth: layout.depth,
+      ...(options.maxNodes !== undefined ? { maxNodes: options.maxNodes } : {}),
+    },
     steps: timeline.steps.map((step) => ({ atMs: step.atMs, nodeIds: [...step.nodeIds] })),
     serve: null,
   };

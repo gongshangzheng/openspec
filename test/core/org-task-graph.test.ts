@@ -1485,6 +1485,10 @@ describe('org-task-graph Mermaid export', () => {
     const arrows = source.split('\n').filter((line) => /^\s+\w+ --> \w+$/u.test(line));
     expect(arrows).toHaveLength(3);
     expect(source).not.toContain('--> id:p-root');
+    // Nodes carry their dependency wave and the legend lists wave membership.
+    expect(source).toContain('· W0');
+    expect(source).toContain('· W1');
+    expect(source).toContain('legend_waves["Waves: 0: 1.1, 1.2.1; 1: 2.1"]');
   });
 
   it('collapses parents into summary boxes at --depth, counts omitted descendant edges, and restores the original edges when expanded', async () => {

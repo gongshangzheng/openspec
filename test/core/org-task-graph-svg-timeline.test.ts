@@ -191,6 +191,25 @@ describe('buildOrgTaskGraphTimeline', () => {
     expect(result.loopPeriodMs).toBe(result.durationMs + ORG_TASK_GRAPH_TIMELINE_HOLD_MS);
   });
 
+
+  it('groups wave-demo steps by dependency wave instead of layout level', () => {
+    const result = timeline({
+      nodes: [
+        leaf('wave-zero-a', 0, { wave: 0 }),
+        leaf('wave-zero-b', 2, { wave: 0 }),
+        leaf('wave-one', 1, { wave: 1 }),
+        leaf('wave-two', 0, { wave: 2 }),
+      ],
+    });
+    expect(result.mode).toBe('wave-demo');
+    expect(result.waves).toBe(3);
+    expect(result.steps).toEqual([
+      { atMs: 0, nodeIds: ['wave-zero-a', 'wave-zero-b'] },
+      { atMs: ORG_TASK_GRAPH_TIMELINE_WAVE_MS, nodeIds: ['wave-one'] },
+      { atMs: 2 * ORG_TASK_GRAPH_TIMELINE_WAVE_MS, nodeIds: ['wave-two'] },
+    ]);
+  });
+
   it('still demos waves when every recorded timestamp is unusable', () => {
     const result = timeline({
       nodes: [

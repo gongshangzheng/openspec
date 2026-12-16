@@ -5,18 +5,6 @@
  * clock, and no random source. It carries the complete inline stylesheet and
  * the complete inline client, so the rendered file is self-contained and makes
  * zero network requests.
- *
- * The rendering layer fills exactly two placeholders:
- * - `TASK_GRAPH_HTML_TITLE_PLACEHOLDER` in `<title>`, replaced with an
- *   HTML-entity-escaped title.
- * - `TASK_GRAPH_HTML_DATA_PLACEHOLDER` inside the `application/json` script
- *   block, replaced with a JSON payload whose `<`, `>`, `&` and the U+2028 /
- *   U+2029 separators are escaped, so task text can never close the script
- *   block or inject markup.
- *
- * The template contains no task text and no template-string interpolation
- * marker (`$` followed by `{`), which keeps the file cacheable, diffable as a
- * snapshot, and impossible to leak manifest content accidentally.
  */
 
 /** Placeholder for the HTML-escaped document title. */
@@ -60,12 +48,16 @@ export const TASK_GRAPH_HTML_TEMPLATE = `<!DOCTYPE html>
   --state-cancelled: #6e7681;
   --state-aborted: #f85149;
   --danger: #f85149;
+  --warn: #d29922;
   --shadow: 0 18px 48px #00000059;
   --node-bg: #1d2432;
   --node-line: #3a465e;
   --frame-line: #39465e;
-  --edge: #46536b;
-  --edge-flow: #7aa2ff;
+  --edge: #5b93ff;
+  --edge-done: #59677d;
+  --edge-cycle: #f85149;
+  --column-bg: #131b27;
+  --column-line: #263244;
   --glow: #5b8cff33;
   --grid: #ffffff08;
 }
@@ -88,12 +80,16 @@ export const TASK_GRAPH_HTML_TEMPLATE = `<!DOCTYPE html>
   --state-cancelled: #7d8595;
   --state-aborted: #cf222e;
   --danger: #cf222e;
+  --warn: #a86b00;
   --shadow: 0 18px 48px #14203a26;
   --node-bg: #ffffff;
   --node-line: #c3cbdd;
   --frame-line: #aab4ca;
-  --edge: #9aa5bb;
-  --edge-flow: #2f6bff;
+  --edge: #2f6bff;
+  --edge-done: #8a96ab;
+  --edge-cycle: #cf222e;
+  --column-bg: #eef2f9;
+  --column-line: #d8dfeb;
   --glow: #2f6bff22;
   --grid: #0b12200a;
 }
@@ -129,8 +125,8 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 18px;
-  padding: 12px 18px;
+  gap: 14px;
+  padding: 10px 16px;
   background: var(--panel);
   border-bottom: 1px solid var(--line);
   z-index: 4;
@@ -161,6 +157,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
 .chip__dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
 .chip--state { cursor: default; }
 .chip--code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 11px; }
+.chip--danger { border-color: var(--danger); color: var(--danger); }
 .state-TODO { color: var(--state-todo); }
 .state-DOING { color: var(--state-doing); }
 .state-WAITING { color: var(--state-waiting); }
@@ -174,7 +171,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
   padding: 4px 8px; border-radius: 6px;
   border: 1px solid var(--line-strong);
   background: var(--panel-2);
-  min-width: 150px;
+  min-width: 140px;
 }
 .field input[type="search"]:focus, .field select:focus, .button:focus-visible, .chip:focus-visible {
   outline: 2px solid var(--accent); outline-offset: 1px;
@@ -189,11 +186,12 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
 .button:disabled { opacity: 0.45; cursor: not-allowed; }
 .button--ghost { border-color: transparent; background: transparent; }
 .button--primary { border-color: var(--accent); background: var(--accent-soft); }
+.button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
 
 /* ---------- sidebar ---------- */
 .sidebar {
   grid-area: sidebar;
-  width: 240px;
+  width: 232px;
   padding: 14px;
   background: var(--panel);
   border-right: 1px solid var(--line);
@@ -230,52 +228,97 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
     var(--bg);
   overflow: hidden;
 }
-.canvas__viewport { flex: 1 1 auto; min-height: 0; cursor: grab; }
+.warnings {
+  display: flex; flex-direction: column; gap: 4px;
+  padding: 7px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--danger);
+  font-size: 12px;
+}
+.warnings[hidden] { display: none; }
+.warnings__item { display: flex; gap: 6px; align-items: baseline; }
+.warnings__tag { font-weight: 600; white-space: nowrap; }
+.warnings__note { color: var(--warn); }
+.legend {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: 11px;
+}
+.legend__item { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.legend__swatch { display: inline-block; width: 16px; height: 0; border-top: 2px solid var(--edge); }
+.legend__swatch--satisfied { border-top: 2px dashed var(--edge-done); }
+.legend__swatch--cycle { border-top: 2px dashed var(--edge-cycle); }
+.legend__frame { display: inline-block; width: 14px; height: 10px; border: 1px dashed var(--frame-line); border-radius: 3px; }
+.legend__dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
+.canvas__viewport {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  cursor: grab;
+}
 .canvas__viewport.is-panning { cursor: grabbing; }
 .canvas__empty { margin: 18px; color: var(--muted); }
 .canvas__empty[hidden] { display: none; }
-.canvas__hint { margin: 0; padding: 6px 18px 10px; color: var(--muted); font-size: 11px; }
-.graph { display: block; width: 100%; height: 100%; user-select: none; }
+.canvas__hint { margin: 0; padding: 6px 16px 9px; color: var(--muted); font-size: 11px; border-top: 1px solid var(--line); }
+.graph { display: block; user-select: none; }
 .graph:focus { outline: none; }
 
-.frame__box { fill: var(--panel-2); stroke: var(--frame-line); stroke-width: 1; stroke-dasharray: 5 4; }
-.frame__box.is-collapsed { fill: var(--panel-3); stroke-dasharray: none; }
-.frame__label { fill: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: 0.04em; }
+.column__box { fill: var(--column-bg); stroke: var(--column-line); stroke-width: 1; }
+.column__label { fill: var(--text); font-size: 13px; font-weight: 600; }
+.column__count { fill: var(--muted); font-size: 11px; }
+.column.is-focus .column__box { stroke: var(--accent); stroke-width: 1.8; }
+.frame__box { fill: var(--panel-2); stroke: var(--frame-line); stroke-width: 1; stroke-dasharray: 5 4; opacity: 0.5; }
+.frame__label { fill: var(--muted); font-size: 10px; font-weight: 600; }
 .frame__badge { cursor: pointer; }
 .frame__badge-box { fill: var(--panel-3); stroke: var(--line-strong); stroke-width: 1; }
 .frame__badge-text { fill: var(--text); font-size: 10px; text-anchor: middle; }
-.frame.is-hidden { display: none; }
-
+.frame.is-collapsed .frame__box { opacity: 0.9; fill: var(--panel-3); stroke-dasharray: none; }
 .node { cursor: pointer; outline: none; }
 .node__box { fill: var(--node-bg); stroke: var(--node-line); stroke-width: 1.5; }
+.node__rail { stroke: none; }
 .node__position { fill: var(--text); font-size: 13px; font-weight: 600; }
+.node__title { fill: var(--text); font-size: 11px; }
 .node__state { fill: var(--muted); font-size: 10px; }
+.node__block { fill: var(--danger); font-size: 10px; }
+.node__parent { fill: var(--muted); font-size: 10px; }
+.node__badge-text { fill: var(--text); font-size: 10px; font-weight: 600; }
 .node__dot { stroke: none; }
 .node[tabindex]:focus-visible .node__box { stroke: var(--accent); stroke-width: 2.5; }
 .node.is-selected .node__box { stroke: var(--accent); stroke-width: 2.5; fill: var(--accent-soft); }
 .node.is-chain .node__box { stroke: var(--accent); stroke-dasharray: 3 3; }
-.node.is-dim { opacity: 0.18; }
-.node.is-lit .node__box { fill: var(--accent-soft); stroke: var(--accent); }
-.node.is-lit .node__position { fill: var(--text); }
-.node.is-hidden { display: none; }
+.node.is-dim { opacity: 0.16; }
+.node.is-lit .node__box { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2; }
+.node.is-startable .node__box { stroke: var(--state-done); stroke-width: 2; }
+.node.is-blocked .node__box { stroke: var(--state-aborted); }
+.node.is-closed { opacity: 0.55; }
+.node.is-closed .node__position { fill: var(--muted); }
+.node.is-cycle .node__box { stroke: var(--edge-cycle); stroke-width: 2.4; stroke-dasharray: 5 3; }
+.node.is-conflict .node__box { stroke: var(--danger); stroke-width: 2.4; }
 .node.is-doing .node__dot { animation: breathe 2.4s ease-in-out infinite; }
 .node.is-match .node__box { stroke: var(--state-done); stroke-width: 2.5; }
+.node.is-filtered { display: none; }
 
-.edge path { fill: none; stroke: var(--edge); stroke-width: 1.4; }
-.edge.is-flow path { stroke: var(--edge-flow); stroke-width: 2; stroke-dasharray: 7 7; animation: flow 0.9s linear infinite; }
-.edge.is-done path { stroke: var(--edge-flow); stroke-width: 1.8; }
-.edge.is-chain path { stroke: var(--accent); stroke-width: 2; }
-.edge.is-dim { opacity: 0.12; }
+.edge path.edge__line { fill: none; stroke: var(--edge); stroke-width: 2; }
+.edge path.edge__line.satisfied { stroke: var(--edge-done); stroke-width: 1.4; stroke-dasharray: 5 4; }
+.edge path.edge__line.cycle { stroke: var(--edge-cycle); stroke-width: 2; stroke-dasharray: 6 3; }
+.edge polygon { stroke: none; fill: var(--edge); }
+.edge polygon.satisfied { fill: var(--edge-done); }
+.edge polygon.cycle { fill: var(--edge-cycle); }
+.edge.is-dim { opacity: 0.1; }
+.edge.is-lit path.edge__line { stroke-width: 2.8; }
 .edge.is-hidden { display: none; }
-.edge polygon { stroke: none; }
+.edge.is-filtered { display: none; }
 
 @keyframes breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
-@keyframes flow { to { stroke-dashoffset: -28; } }
 
 /* ---------- detail ---------- */
 .detail {
   grid-area: detail;
-  width: 380px;
+  width: 400px;
   background: var(--panel);
   border-left: 1px solid var(--line);
   box-shadow: var(--shadow);
@@ -308,12 +351,17 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
 .detail__link:hover { border-color: var(--line-strong); background: var(--panel-2); }
 .detail__link-position { font-weight: 600; font-variant-numeric: tabular-nums; }
 .detail__link-title { color: var(--muted); font-size: 12px; }
+.detail__row { display: flex; gap: 8px; align-items: baseline; padding: 3px 0; font-size: 12px; border-bottom: 1px dashed var(--line); }
+.detail__row:last-child { border-bottom: none; }
 .detail__chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .evidence { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--panel-2); }
 .evidence + .evidence { margin-top: 6px; }
 .evidence__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; font-size: 11px; color: var(--muted); }
 .evidence__result { font-weight: 600; }
 .evidence__line { margin: 4px 0 0; white-space: pre-wrap; word-break: break-word; }
+.conflict-item { color: var(--danger); font-size: 12px; padding: 3px 0; }
+.blocked-item { color: var(--danger); font-size: 12px; padding: 3px 0; }
+.blocked-item__meta { color: var(--muted); font-size: 11px; }
 
 .org-heading { font-size: 13px; margin: 10px 0 4px; }
 .org-heading[data-level="3"] { font-size: 12px; }
@@ -352,9 +400,9 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
   background: var(--panel);
   border-top: 1px solid var(--line);
 }
-.timeline__controls { grid-area: controls; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.timeline__controls { grid-area: controls; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .timeline__legend { grid-area: legend; margin: 0; color: var(--muted); font-size: 11px; text-align: right; align-self: center; }
-.timeline__clock { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; }
+.timeline__clock { color: var(--text); font-variant-numeric: tabular-nums; font-size: 12px; }
 .timeline__scrub { grid-area: scrub; width: 100%; accent-color: var(--accent); margin: 0; }
 .timeline__meter { grid-area: meter; height: 3px; border-radius: 999px; background: var(--panel-3); overflow: hidden; }
 .timeline__fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent), var(--state-done)); }
@@ -370,8 +418,8 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
 .statusbar.is-error { border-color: var(--danger); color: var(--danger); }
 
 @media (max-width: 1080px) {
-  .detail { width: 320px; }
-  .sidebar { width: 200px; }
+  .detail { width: 330px; }
+  .sidebar { width: 196px; }
 }
 @media (max-width: 860px) {
   .app {
@@ -384,7 +432,6 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
 }
 @media (prefers-reduced-motion: reduce) {
   .node.is-doing .node__dot { animation: none; }
-  .edge.is-flow path { animation: none; stroke-dasharray: none; }
   * { scroll-behavior: auto; }
 }
 </style>
@@ -407,10 +454,11 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
         <span class="field__label">搜索</span>
         <input id="search" type="search" autocomplete="off" spellcheck="false" placeholder="编号或标题" aria-label="按编号或标题搜索任务" />
       </label>
-      <div class="chips" id="wave-chips" role="group" aria-label="按波次查看" hidden></div>
+      <div class="chips" id="wave-chips" role="group" aria-label="按波次查看"></div>
+      <button class="button" id="startable-filter" type="button" aria-pressed="false">现在可开工</button>
     </div>
     <div class="toolbar__group toolbar__group--right">
-      <button class="button" id="wave-toggle" type="button" aria-pressed="false">波次视图</button>
+      <button class="button" id="wave-toggle" type="button" aria-pressed="false">只看当前波</button>
       <button class="button" id="zoom-out" type="button" aria-label="缩小">缩小</button>
       <button class="button" id="zoom-in" type="button" aria-label="放大">放大</button>
       <button class="button" id="zoom-fit" type="button">适应画布</button>
@@ -425,11 +473,23 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
   </aside>
 
   <main class="canvas" id="canvas">
-    <p class="canvas__empty" id="canvas-empty" hidden>没有可显示的节点。</p>
-    <div class="canvas__viewport" id="viewport">
-      <svg id="graph" class="graph" viewBox="0 0 1200 800" role="group" aria-label="任务依赖图"></svg>
+    <div class="warnings" id="warnings" role="alert" hidden></div>
+    <div class="legend" id="legend" role="note" aria-label="图例">
+      <span class="legend__item"><span class="legend__swatch"></span>依赖箭头：被依赖节点 → 依赖方（左到右，X = 波次）</span>
+      <span class="legend__item"><span class="legend__swatch legend__swatch--satisfied"></span>已完成依赖（不阻塞波次，虚线）</span>
+      <span class="legend__item"><span class="legend__swatch legend__swatch--cycle"></span>依赖环（红色虚线）</span>
+      <span class="legend__item"><span class="legend__frame"></span>父子包含：虚线分组框 / 卡片内缩进（不改变 X）</span>
+      <span class="legend__item"><span class="legend__dot" style="background:var(--state-done)"></span>▶ 可开工</span>
+      <span class="legend__item"><span class="legend__dot" style="background:var(--state-aborted)"></span>■ 阻塞（显示直接依赖数）</span>
+      <span class="legend__item"><span class="legend__dot" style="background:var(--state-doing)"></span>◐ 进行中</span>
+      <span class="legend__item"><span class="legend__dot" style="background:var(--muted)"></span>✓ 已完成/已关闭</span>
+      <span class="legend__item"><span class="legend__dot" style="background:var(--danger)"></span>! 同波冲突角标</span>
     </div>
-    <p class="canvas__hint">点击节点或用 Tab 聚焦后回车查看详情；拖动平移，滚轮缩放；父任务角标可收起或展开子树。</p>
+    <div class="canvas__viewport" id="viewport">
+      <svg id="graph" class="graph" viewBox="0 0 1200 800" role="group" aria-label="任务依赖波次图"></svg>
+    </div>
+    <p class="canvas__empty" id="canvas-empty" hidden>没有可显示的节点。</p>
+    <p class="canvas__hint">横向列 = 依赖波次（左侧更早可开工）；实线箭头从被依赖节点指向依赖方；虚线框/缩进 = 父子包含，不是横向偏移；点击节点或按 Tab 后回车查看详情；拖动平移或滚动浏览，Ctrl+滚轮缩放；父任务角标可收起或展开子树。</p>
   </main>
 
   <aside class="detail" id="detail" hidden aria-labelledby="detail-title">
@@ -442,7 +502,9 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
 
   <footer class="timeline">
     <div class="timeline__controls">
-      <button class="button button--primary" id="play" type="button">暂停</button>
+      <button class="button button--primary" id="play" type="button">播放</button>
+      <button class="button" id="wave-prev" type="button">上一波</button>
+      <button class="button" id="wave-next" type="button">下一波</button>
       <label class="field">
         <span class="field__label">倍速</span>
         <select id="speed" aria-label="播放倍速">
@@ -452,10 +514,10 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
           <option value="4">4×</option>
         </select>
       </label>
-      <span class="timeline__clock" id="clock">0.0s / 0.0s</span>
+      <span class="timeline__clock" id="clock">Wave 0 / 0 · 可开工 0</span>
     </div>
     <p class="timeline__legend" id="timeline-legend"></p>
-    <input class="timeline__scrub" id="scrub" type="range" min="0" max="1000" value="0" step="1" aria-label="时间轴进度" />
+    <input class="timeline__scrub" id="scrub" type="range" min="0" max="1000" value="0" step="1" aria-label="波次步进进度" />
     <div class="timeline__meter" aria-hidden="true"><div class="timeline__fill" id="fill"></div></div>
   </footer>
 
@@ -470,23 +532,32 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
   var graphEl = doc.getElementById('graph');
   if (!graphEl) { return; }
   var SVG_NS = graphEl.namespaceURI;
-  var NODE_W = 168;
-  var NODE_H = 52;
-  var GAP_X = 28;
-  var GAP_Y = 92;
-  var MARGIN = 40;
-  var FRAME_PAD = 14;
-  var FRAME_HEAD = 22;
-  var HOLD_MS = 1600;
   var STATE_ORDER = ['TODO', 'DOING', 'WAITING', 'DONE', 'CANCELLED', 'ABORTED'];
   var STATE_TEXT = {
     TODO: '待办', DOING: '进行中', WAITING: '等待',
     DONE: '完成', CANCELLED: '取消', ABORTED: '中止'
   };
+  var STATE_ICON = {
+    TODO: '○', DOING: '◐', WAITING: '⏸', DONE: '✓', CANCELLED: '✕', ABORTED: '!'
+  };
+  var NODE_W = 216;
+  var NODE_H = 84;
+  var COL_GAP = 82;
+  var ROW_GAP = 18;
+  var LEFT = 68;
+  var HEADER_TOP = 58;
+  var HEADER_H = 38;
+  var ROUTING_BASE = 104;
+  var LANE_GAP = 9;
+  var FRAME_PAD = 14;
+  var FRAME_HEAD = 20;
+  var STEP_MS = 700;
+  var HOLD_MS = 1400;
   var state = {
     payload: readPayload(),
     model: null,
     nodeById: {},
+    nodeList: [],
     edges: [],
     boxes: {},
     hidden: {},
@@ -495,20 +566,28 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
     filter: 'all',
     query: '',
     theme: 'dark',
-    waveView: 0,
+    focusWave: null,
+    stepIndex: 0,
+    startableOnly: false,
+    playing: false,
+    speed: 1,
+    lastTick: 0,
+    raf: 0,
     reduced: false,
-    view: { x: 0, y: 0, w: 1200, h: 800 },
-    clock: { t: 0, playing: false, speed: 1, last: 0, raf: 0 },
-    atByNode: {},
+    zoom: 1,
+    content: { w: 600, h: 400 },
+    children: {},
     nodeEls: {},
     edgeEls: [],
     frameEls: {},
-    lit: {},
+    columnEls: {},
+    waveCount: 1,
+    drag: null,
     revision: 0,
     pending: {},
     serve: null,
     source: null,
-    drag: null
+    resyncing: false
   };
 
   function readPayload() {
@@ -538,11 +617,47 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
   function clear(node) {
     while (node && node.firstChild) { node.removeChild(node.firstChild); }
   }
+  function svgTitle(parent, value) {
+    var title = doc.createElementNS(SVG_NS, 'title');
+    title.textContent = value;
+    parent.appendChild(title);
+  }
+  function truncate(value, max) {
+    var valueText = text(value);
+    return valueText.length > max ? valueText.slice(0, max - 1) + '…' : valueText;
+  }
+
+  function normalizeConflicts(value) {
+    return toArray(value).filter(isObject).map(function (item) {
+      return {
+        otherTaskId: text(item.otherTaskId),
+        kind: text(item.kind),
+        pattern: text(item.pattern),
+        detail: text(item.detail)
+      };
+    });
+  }
+
+  function normalizeBlockedBy(value) {
+    return toArray(value).filter(isObject).map(function (item) {
+      return {
+        dependencyId: text(item.dependencyId),
+        dependencyPosition: text(item.dependencyPosition),
+        dependencyTitle: text(item.dependencyTitle),
+        dependencyState: text(item.dependencyState),
+        sourceTaskId: text(item.sourceTaskId),
+        sourcePosition: text(item.sourcePosition),
+        inherited: !!item.inherited,
+        reason: text(item.reason)
+      };
+    });
+  }
 
   function normalizePayload(payload) {
     var model = {
       change: '', mode: 'wave-demo', waves: 0, loopPeriodMs: 0, durationMs: 0,
-      stats: {}, nodes: [], edges: [], steps: [], changes: [], serve: null, template: ''
+      stats: {}, nodes: [], edges: [], steps: [], changes: [], serve: null, template: '',
+      waveMeta: [], warnings: { unresolvedEdges: [], cycles: [], hiddenLeaves: 0, hiddenNodes: 0, omittedDependencies: 0, depth: null }
     };
     if (!isObject(payload)) { return model; }
     var graph = isObject(payload.graph) ? payload.graph : payload;
@@ -553,19 +668,36 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
     model.durationMs = num(graph.durationMs, 0);
     model.stats = isObject(graph.stats) ? graph.stats : {};
     model.template = text(graph.template);
-    model.nodes = toArray(graph.nodes).filter(isObject).map(function (node) {
+    model.nodes = toArray(graph.nodes).filter(isObject).map(function (node, index) {
       return {
         id: text(node.id),
         position: text(node.position),
         title: text(node.title),
         state: text(node.state || 'TODO'),
         depth: num(node.depth, 0),
+        level: num(node.level, 0),
+        wave: num(node.wave, 0),
+        order: index,
         parentId: node.parentId ? text(node.parentId) : '',
+        childIds: toArray(node.childIds).map(text),
         role: text(node.role),
         dependencies: toArray(node.dependencies).map(text),
         dependents: toArray(node.dependents).map(text),
+        waveDependencies: toArray(node.waveDependencies).map(text),
+        incompleteDependencies: toArray(node.incompleteDependencies).map(text),
         files: toArray(node.files).map(text),
         resources: toArray(node.resources).map(text),
+        driver: text(node.driver),
+        roleHint: text(node.roleHint),
+        effort: text(node.effort),
+        entryReady: !!node.entryReady,
+        closed: !!node.closed,
+        startable: !!node.startable,
+        cycle: !!node.cycle,
+        conflicts: normalizeConflicts(node.conflicts),
+        blockedBy: normalizeBlockedBy(node.blockedBy),
+        collapsed: !!node.collapsed,
+        hiddenDescendantCount: num(node.hiddenDescendantCount, 0),
         descriptionBlocks: toArray(node.descriptionBlocks),
         criteriaBlocks: toArray(node.criteriaBlocks),
         evidenceSummaries: toArray(node.evidenceSummaries).map(function (item) {
@@ -584,6 +716,39 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
     model.steps = toArray(graph.steps).filter(isObject).map(function (step) {
       return { atMs: num(step.atMs, 0), nodeIds: toArray(step.nodeIds).map(text) };
     });
+    model.waveMeta = toArray(graph.waveMeta).filter(isObject).map(function (item) {
+      return {
+        wave: num(item.wave, 0),
+        totalLeaves: num(item.totalLeaves, 0),
+        visibleLeaves: num(item.visibleLeaves, 0),
+        hiddenLeaves: num(item.hiddenLeaves, 0),
+        startableLeaves: num(item.startableLeaves, 0),
+        visibleStartable: num(item.visibleStartable, 0),
+        visibleLeafIds: toArray(item.visibleLeafIds).map(text)
+      };
+    });
+    if (isObject(graph.warnings)) {
+      model.warnings = {
+        unresolvedEdges: toArray(graph.warnings.unresolvedEdges).filter(isObject).map(function (item) {
+          return {
+            fromTaskId: text(item.fromTaskId),
+            toTaskId: text(item.toTaskId),
+            fromPosition: text(item.fromPosition)
+          };
+        }),
+        cycles: toArray(graph.warnings.cycles).filter(isObject).map(function (item) {
+          return {
+            taskIds: toArray(item.taskIds).map(text),
+            positions: toArray(item.positions).map(text)
+          };
+        }),
+        hiddenLeaves: num(graph.warnings.hiddenLeaves, 0),
+        hiddenNodes: num(graph.warnings.hiddenNodes, 0),
+        omittedDependencies: num(graph.warnings.omittedDependencies, 0),
+        depth: graph.warnings.depth === null || graph.warnings.depth === undefined ? null : num(graph.warnings.depth, null),
+        maxNodes: graph.warnings.maxNodes === undefined ? undefined : num(graph.warnings.maxNodes, 0)
+      };
+    }
     model.changes = toArray(payload.changes || graph.changes).filter(isObject).map(function (change) {
       return {
         name: text(change.name),
@@ -602,27 +767,39 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
 
   function reindex() {
     state.nodeById = {};
-    state.model.nodes.forEach(function (node, index) {
-      node.index = index;
+    state.nodeList = state.model.nodes;
+    state.nodeList.forEach(function (node, index) {
+      node.order = index;
       state.nodeById[node.id] = node;
     });
     state.edges = state.model.edges;
-  }
-
-  function childIdsOf(model) {
-    var children = {};
-    model.nodes.forEach(function (node) {
+    state.children = {};
+    state.nodeList.forEach(function (node) {
       if (node.parentId) {
-        if (!children[node.parentId]) { children[node.parentId] = []; }
-        children[node.parentId].push(node.id);
+        if (!state.children[node.parentId]) { state.children[node.parentId] = []; }
+        state.children[node.parentId].push(node.id);
       }
     });
-    return children;
+    var maxWave = 0;
+    state.model.waveMeta.forEach(function (meta) { maxWave = Math.max(maxWave, meta.wave); });
+    state.nodeList.forEach(function (node) { maxWave = Math.max(maxWave, node.wave); });
+    state.waveCount = maxWave + 1;
   }
 
-  function computeHidden(model, children) {
+  function descendantsOf(id) {
+    var out = [];
+    var stack = (state.children[id] || []).slice();
+    while (stack.length) {
+      var next = stack.pop();
+      out.push(next);
+      (state.children[next] || []).forEach(function (childId) { stack.push(childId); });
+    }
+    return out;
+  }
+
+  function computeHidden() {
     var hidden = {};
-    model.nodes.forEach(function (node) {
+    state.nodeList.forEach(function (node) {
       var parent = node.parentId;
       while (parent) {
         if (state.collapsed[parent]) { hidden[node.id] = true; break; }
@@ -633,68 +810,269 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
     return hidden;
   }
 
-  function descendantsOf(id, children) {
-    var out = [];
-    var stack = (children[id] || []).slice();
-    while (stack.length) {
-      var next = stack.pop();
-      out.push(next);
-      (children[next] || []).forEach(function (childId) { stack.push(childId); });
-    }
-    return out;
+  function startableContext() {
+    var keep = {};
+    var closure = function (startId) {
+      var stack = [startId];
+      while (stack.length) {
+        var id = stack.pop();
+        if (!id || keep[id] || !state.nodeById[id]) { continue; }
+        keep[id] = true;
+        var node = state.nodeById[id];
+        node.waveDependencies.concat(node.dependencies).forEach(function (depId) { stack.push(depId); });
+      }
+    };
+    state.nodeList.forEach(function (node) {
+      if (node.role === 'leaf' && node.startable && !state.hidden[node.id]) {
+        closure(node.id);
+      }
+    });
+    return keep;
+  }
+
+  function statePriority(node) {
+    if (node.role !== 'leaf') { return 9; }
+    if (node.startable) { return 0; }
+    if (node.state === 'DOING') { return 1; }
+    if (node.closed) { return 4; }
+    if (node.cycle) { return 2; }
+    return node.entryReady ? 2 : 3;
   }
 
   function computeLayout() {
-    var model = state.model;
-    var children = childIdsOf(model);
-    state.children = children;
-    state.hidden = computeHidden(model, children);
-    var leaves = model.nodes.filter(function (node) { return !children[node.id]; });
-    var depthKeys = {};
-    leaves.forEach(function (node) { depthKeys[String(node.depth)] = true; });
-    var depthRows = Object.keys(depthKeys).map(Number).sort(function (a, b) { return a - b; });
-    var rowOf = {};
-    depthRows.forEach(function (depth, index) { rowOf[String(depth)] = index; });
-    state.boxes = {};
-    leaves.forEach(function (node, column) {
-      state.boxes[node.id] = {
-        x: MARGIN + column * (NODE_W + GAP_X),
-        y: MARGIN + (rowOf[String(node.depth)] || 0) * (NODE_H + GAP_Y),
-        w: NODE_W,
-        h: NODE_H,
-        kind: 'leaf'
-      };
+    state.hidden = computeHidden();
+    var keep = state.startableOnly ? startableContext() : null;
+    state.keepContext = keep;
+    var leaves = state.nodeList.filter(function (node) {
+      return node.role === 'leaf' && !state.hidden[node.id] && (!keep || keep[node.id]);
     });
-    var parents = model.nodes.filter(function (node) { return !!children[node.id]; });
-    parents.sort(function (a, b) { return b.depth - a.depth; });
-    parents.forEach(function (node) {
-      if (state.hidden[node.id]) { return; }
-      if (state.collapsed[node.id]) {
-        var anchor = null;
-        var descendants = descendantsOf(node.id, children);
-        for (var i = 0; i < descendants.length && !anchor; i += 1) {
-          anchor = state.boxes[descendants[i]] || null;
-        }
-        var fallbackX = MARGIN;
-        var fallbackY = MARGIN + num(node.depth, 0) * (NODE_H + GAP_Y);
-        state.boxes[node.id] = {
-          x: anchor ? anchor.x : fallbackX,
-          y: anchor ? anchor.y : fallbackY,
-          w: anchor ? anchor.w : NODE_W,
-          h: FRAME_HEAD,
-          kind: 'frame',
-          collapsed: true
+    var byWave = {};
+    leaves.forEach(function (node) {
+      if (!byWave[node.wave]) { byWave[node.wave] = []; }
+      byWave[node.wave].push(node);
+    });
+    Object.keys(byWave).forEach(function (key) {
+      byWave[key].sort(function (a, b) {
+        return statePriority(a) - statePriority(b) || a.order - b.order;
+      });
+    });
+
+    var displayedEdges = [];
+    state.edges.forEach(function (edge) {
+      var dependency = state.nodeById[edge.to];
+      var dependent = state.nodeById[edge.from];
+      if (!dependency || !dependent) { return; }
+      if (state.hidden[edge.from] || state.hidden[edge.to]) { return; }
+      if (keep && (!keep[edge.from] || !keep[edge.to])) { return; }
+      displayedEdges.push(edge);
+    });
+    var skipEdges = displayedEdges.filter(function (edge) {
+      var depWave = state.nodeById[edge.to].wave;
+      var dependentWave = state.nodeById[edge.from].wave;
+      return dependentWave - depWave > 1;
+    });
+    var laneByEdge = {};
+    skipEdges.forEach(function (edge, index) {
+      laneByEdge[edge.from + '->' + edge.to] = index;
+    });
+    state.laneByEdge = laneByEdge;
+    var top = ROUTING_BASE + Math.max(1, skipEdges.length) * LANE_GAP + 14;
+    state.top = top;
+
+    var boxes = {};
+    var columnRows = {};
+    for (var wave = 0; wave < state.waveCount; wave += 1) {
+      var x = LEFT + wave * (NODE_W + COL_GAP);
+      var waveLeaves = byWave[wave] || [];
+      columnRows[wave] = waveLeaves.length;
+      waveLeaves.forEach(function (node, row) {
+        boxes[node.id] = {
+          x: x, y: top + row * (NODE_H + ROW_GAP),
+          w: NODE_W, h: NODE_H, kind: 'leaf', wave: wave
         };
-        return;
+      });
+    }
+    var collapsedParents = state.nodeList.filter(function (node) {
+      return node.role === 'parent' && !state.hidden[node.id] && (state.collapsed[node.id] || node.hiddenDescendantCount > 0 && node.collapsed);
+    });
+    var collapsedByWave = {};
+    collapsedParents.forEach(function (parent) {
+      var row = columnRows[parent.wave] || 0;
+      var x = LEFT + parent.wave * (NODE_W + COL_GAP);
+      boxes[parent.id] = {
+        x: x, y: top + row * (NODE_H + ROW_GAP),
+        w: NODE_W, h: NODE_H, kind: 'collapsed', wave: parent.wave
+      };
+      columnRows[parent.wave] = row + 1;
+    });
+    state.boxes = boxes;
+    state.columnRows = columnRows;
+    state.displayedLeaves = leaves;
+    state.displayedEdges = displayedEdges;
+    state.collapsedParents = collapsedParents;
+
+    var maxRow = 1;
+    Object.keys(columnRows).forEach(function (key) { maxRow = Math.max(maxRow, columnRows[key]); });
+    var bottom = top + maxRow * (NODE_H + ROW_GAP) + 26;
+    state.content = {
+      w: Math.max(620, LEFT * 2 + state.waveCount * NODE_W + (state.waveCount - 1) * COL_GAP),
+      h: Math.max(320, bottom)
+    };
+  }
+
+  function stateSlug(value) { return STATE_TEXT[value] ? value : 'TODO'; }
+  function stateText(value) { return STATE_TEXT[value] || text(value); }
+  function stateIcon(value) { return STATE_ICON[value] || '○'; }
+  function nodeStatus(node) {
+    if (node.role !== 'leaf') { return { cls: 'parent', label: '父任务', icon: '▣' }; }
+    if (node.closed) {
+      if (node.state === 'CANCELLED') { return { cls: 'closed', label: '已取消', icon: '✕' }; }
+      return { cls: 'closed', label: '已完成', icon: '✓' };
+    }
+    if (node.cycle) { return { cls: 'blocked', label: '依赖环', icon: '↻' }; }
+    if (node.startable) { return { cls: 'startable', label: '可开工', icon: '▶' }; }
+    if (node.state === 'DOING') { return { cls: 'doing', label: '进行中', icon: '◐' }; }
+    if (!node.entryReady) { return { cls: 'blocked', label: '被阻塞', icon: '■' }; }
+    return { cls: 'waiting', label: stateText(node.state), icon: stateIcon(node.state) };
+  }
+  function blockerLabel(item) {
+    var position = item.dependencyPosition || ('id:' + item.dependencyId);
+    return position + (item.inherited ? '（继承自 ' + (item.sourcePosition || '祖先') + '）' : '');
+  }
+  function blockerReason(reason) {
+    if (reason === 'not_delivered') { return '未交付'; }
+    if (reason === 'cycle') { return '依赖环'; }
+    if (reason === 'aborted') { return '已中止'; }
+    if (reason === 'cancelled') { return '已取消'; }
+    if (reason === 'unknown') { return '未解析'; }
+    return text(reason);
+  }
+  function conflictTooltip(node) {
+    if (!node.conflicts.length) { return ''; }
+    return node.conflicts.map(function (item) {
+      var other = state.nodeById[item.otherTaskId];
+      return '与 ' + (other ? other.position : item.otherTaskId) + ' 冲突：' + item.detail;
+    }).join('；');
+  }
+  function nodeTooltip(node) {
+    var lines = [];
+    var status = nodeStatus(node);
+    lines.push((node.position ? node.position + ' ' : '') + node.title);
+    lines.push('状态：' + status.label + ' · Wave ' + node.wave + (node.role === 'parent' ? ' · 父任务' : ''));
+    if (node.blockedBy.length) {
+      lines.push('阻塞 ' + node.blockedBy.length + ' 项：' + node.blockedBy.map(blockerLabel).join(', '));
+    }
+    if (node.conflicts.length) { lines.push(conflictTooltip(node)); }
+    return lines.join('\\n');
+  }
+
+  function edgePath(depBox, dependentBox, edgeKey) {
+    var startX = depBox.x + depBox.w;
+    var startY = depBox.y + depBox.h / 2;
+    var endX = dependentBox.x;
+    var endY = dependentBox.y + dependentBox.h / 2;
+    if (depBox.x === dependentBox.x) {
+      if (depBox.y === dependentBox.y) {
+        var loopX = depBox.x - 26;
+        return {
+          d: 'M ' + Math.round(depBox.x) + ' ' + Math.round(startY) + ' C ' + loopX + ' ' + Math.round(startY - 26) + ' ' + loopX + ' ' + Math.round(endY + 26) + ' ' + Math.round(endX) + ' ' + Math.round(endY + 8),
+          ex: Math.round(endX), ey: Math.round(endY + 8)
+        };
       }
+      var channel = depBox.x - COL_GAP / 2;
+      return {
+        d: 'M ' + Math.round(depBox.x) + ' ' + Math.round(startY) + ' H ' + Math.round(channel) + ' V ' + Math.round(endY) + ' H ' + Math.round(endX),
+        ex: Math.round(endX), ey: Math.round(endY)
+      };
+    }
+    var sourceChannel = depBox.x + depBox.w + COL_GAP / 2;
+    var targetChannel = dependentBox.x - COL_GAP / 2;
+    var waveDistance = Math.round((dependentBox.x - depBox.x) / (NODE_W + COL_GAP));
+    if (waveDistance <= 1) {
+      var midX = (startX + endX) / 2;
+      return {
+        d: 'M ' + Math.round(startX) + ' ' + Math.round(startY) + ' H ' + Math.round(midX) + ' V ' + Math.round(endY) + ' H ' + Math.round(endX),
+        ex: Math.round(endX), ey: Math.round(endY)
+      };
+    }
+    var lane = state.laneByEdge[edgeKey] || 0;
+    var laneY = ROUTING_BASE + lane * LANE_GAP;
+    return {
+      d: 'M ' + Math.round(startX) + ' ' + Math.round(startY) + ' H ' + Math.round(sourceChannel) + ' V ' + Math.round(laneY) + ' H ' + Math.round(targetChannel) + ' V ' + Math.round(endY) + ' H ' + Math.round(endX),
+      ex: Math.round(endX), ey: Math.round(endY)
+    };
+  }
+
+  function drawGraph() {
+    clear(graphEl);
+    var columnsLayer = el('g', 'columns');
+    var framesLayer = el('g', 'frames');
+    var edgesLayer = el('g', 'edges');
+    var nodesLayer = el('g', 'nodes');
+    graphEl.appendChild(columnsLayer);
+    graphEl.appendChild(framesLayer);
+    graphEl.appendChild(edgesLayer);
+    graphEl.appendChild(nodesLayer);
+    state.nodeEls = {};
+    state.edgeEls = [];
+    state.frameEls = {};
+    state.columnEls = {};
+    var content = state.content;
+    graphEl.setAttribute('viewBox', '0 0 ' + Math.round(content.w) + ' ' + Math.round(content.h));
+    graphEl.setAttribute('width', String(Math.round(content.w * state.zoom)));
+    graphEl.setAttribute('height', String(Math.round(content.h * state.zoom)));
+
+    var visibleCounts = {};
+    state.displayedLeaves.forEach(function (node) {
+      visibleCounts[node.wave] = (visibleCounts[node.wave] || 0) + 1;
+    });
+    var startableCounts = {};
+    state.displayedLeaves.forEach(function (node) {
+      if (node.startable) { startableCounts[node.wave] = (startableCounts[node.wave] || 0) + 1; }
+    });
+    for (var wave = 0; wave < state.waveCount; wave += 1) {
+      var x = LEFT + wave * (NODE_W + COL_GAP);
+      var rows = state.columnRows[wave] || 0;
+      var colBottom = Math.max(HEADER_TOP + HEADER_H + 18, state.top + Math.max(1, rows) * (NODE_H + ROW_GAP) + 18);
+      var colGroup = el('g', 'column');
+      colGroup.setAttribute('data-wave', String(wave));
+      var colBox = el('rect', 'column__box');
+      colBox.setAttribute('x', String(x - FRAME_PAD));
+      colBox.setAttribute('y', String(HEADER_TOP));
+      colBox.setAttribute('width', String(NODE_W + FRAME_PAD * 2));
+      colBox.setAttribute('height', String(colBottom - HEADER_TOP));
+      colBox.setAttribute('rx', '10');
+      colGroup.appendChild(colBox);
+      var label = el('text', 'column__label', 'Wave ' + wave);
+      label.setAttribute('x', String(x));
+      label.setAttribute('y', String(HEADER_TOP + 17));
+      colGroup.appendChild(label);
+      var meta = state.model.waveMeta.find(function (item) { return item.wave === wave; });
+      var totalLeaves = meta ? meta.totalLeaves : (visibleCounts[wave] || 0);
+      var hiddenHere = Math.max(0, totalLeaves - (visibleCounts[wave] || 0));
+      var countText = (visibleCounts[wave] || 0) + ' 节点 · ' + (startableCounts[wave] || 0) + ' 可开工';
+      if (hiddenHere > 0) { countText += (state.startableOnly ? ' · 过滤 ' : ' · 隐藏 ') + hiddenHere + ' 叶'; }
+      if (state.startableOnly) { countText += '（可开工上下文）'; }
+      var detail = el('text', 'column__count', countText);
+      detail.setAttribute('data-col-count', String(wave));
+      detail.setAttribute('x', String(x));
+      detail.setAttribute('y', String(HEADER_TOP + 32));
+      colGroup.appendChild(detail);
+      columnsLayer.appendChild(colGroup);
+      state.columnEls[wave] = { group: colGroup, count: detail };
+    }
+
+    var frameParents = state.nodeList.filter(function (node) {
+      return node.role === 'parent' && !state.hidden[node.id] && !state.collapsed[node.id];
+    });
+    frameParents.sort(function (a, b) { return b.depth - a.depth; });
+    frameParents.forEach(function (parent) {
+      var descendants = descendantsOf(parent.id);
       var bounds = null;
-      descendantsOf(node.id, children).forEach(function (childId) {
+      descendants.forEach(function (childId) {
         var box = state.boxes[childId];
-        if (!box) { return; }
-        if (!bounds) {
-          bounds = { x: box.x, y: box.y, w: box.w, h: box.h };
-          return;
-        }
+        if (!box || box.kind !== 'leaf') { return; }
+        if (!bounds) { bounds = { x: box.x, y: box.y, w: box.w, h: box.h }; return; }
         var right = Math.max(bounds.x + bounds.w, box.x + box.w);
         var bottom = Math.max(bounds.y + bounds.h, box.y + box.h);
         bounds.x = Math.min(bounds.x, box.x);
@@ -703,190 +1081,229 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
         bounds.h = bottom - bounds.y;
       });
       if (!bounds) { return; }
-      state.boxes[node.id] = {
-        x: bounds.x - FRAME_PAD,
-        y: bounds.y - FRAME_PAD - FRAME_HEAD,
-        w: bounds.w + FRAME_PAD * 2,
-        h: bounds.h + FRAME_PAD * 2 + FRAME_HEAD,
-        kind: 'frame',
-        collapsed: false
-      };
-    });
-  }
-
-  function anchorOf(box, side) {
-    if (side === 'bottom') { return { x: Math.round(box.x + box.w / 2), y: Math.round(box.y + box.h) }; }
-    if (side === 'top') { return { x: Math.round(box.x + box.w / 2), y: Math.round(box.y) }; }
-    if (side === 'right') { return { x: Math.round(box.x + box.w), y: Math.round(box.y + box.h / 2) }; }
-    return { x: Math.round(box.x), y: Math.round(box.y + box.h / 2) };
-  }
-
-  function edgePath(from, to) {
-    var start = anchorOf(from, 'bottom');
-    var end = anchorOf(to, 'top');
-    if (end.y <= start.y) {
-      start = anchorOf(from, 'right');
-      end = anchorOf(to, 'left');
-      var midX = Math.round((start.x + end.x) / 2);
-      return 'M ' + start.x + ' ' + start.y + ' H ' + midX + ' V ' + end.y + ' H ' + end.x;
-    }
-    var midY = Math.round(start.y + Math.max(18, (end.y - start.y) / 2));
-    return 'M ' + start.x + ' ' + start.y + ' V ' + midY + ' H ' + end.x + ' V ' + end.y;
-  }
-
-  function drawGraph() {
-    clear(graphEl);
-    var edgesLayer = el('g', 'edges');
-    var framesLayer = el('g', 'frames');
-    var nodesLayer = el('g', 'nodes');
-    graphEl.appendChild(edgesLayer);
-    graphEl.appendChild(framesLayer);
-    graphEl.appendChild(nodesLayer);
-    state.nodeEls = {};
-    state.frameEls = {};
-    state.edgeEls = [];
-
-    state.model.nodes.forEach(function (node) {
-      var box = state.boxes[node.id];
-      if (!box || box.kind !== 'frame' || state.hidden[node.id]) { return; }
       var group = el('g', 'frame');
-      group.setAttribute('data-id', node.id);
-      group.setAttribute('tabindex', '0');
-      group.setAttribute('role', 'button');
-      group.setAttribute('aria-label', '父任务 ' + node.position + '，点击收起或展开子树');
-      var rect = el('rect', box.collapsed ? 'frame__box is-collapsed' : 'frame__box');
-      rect.setAttribute('x', box.x);
-      rect.setAttribute('y', box.y);
-      rect.setAttribute('width', box.w);
-      rect.setAttribute('height', box.h);
-      rect.setAttribute('rx', 8);
+      group.setAttribute('data-parent-id', parent.id);
+      var rect = el('rect', 'frame__box');
+      rect.setAttribute('x', String(bounds.x - FRAME_PAD));
+      rect.setAttribute('y', String(bounds.y - FRAME_PAD - FRAME_HEAD));
+      rect.setAttribute('width', String(bounds.w + FRAME_PAD * 2));
+      rect.setAttribute('height', String(bounds.h + FRAME_PAD * 2 + FRAME_HEAD));
+      rect.setAttribute('rx', '9');
       group.appendChild(rect);
-      var label = el('text', 'frame__label', node.position);
-      label.setAttribute('x', box.x + 10);
-      label.setAttribute('y', box.y + 15);
-      group.appendChild(label);
-      var hiddenCount = 0;
-      var descendants = descendantsOf(node.id, state.children);
-      descendants.forEach(function (childId) {
-        if (state.hidden[childId]) { hiddenCount += 1; }
-      });
-      var badgeText = box.collapsed ? '展开 ' + descendants.length : '收起';
-      var badgeWidth = box.collapsed ? 52 : 34;
+      var frameLabel = el('text', 'frame__label', parent.position + ' 父任务组');
+      frameLabel.setAttribute('x', String(bounds.x - FRAME_PAD + 8));
+      frameLabel.setAttribute('y', String(bounds.y - FRAME_PAD - 6));
+      group.appendChild(frameLabel);
+      var hiddenCount = descendants.filter(function (id) { return state.hidden[id]; }).length;
+      var badgeText = hiddenCount > 0 ? '展开 ' + hiddenCount : '收起';
+      var badgeWidth = hiddenCount > 0 ? 58 : 34;
       var badge = el('g', 'frame__badge');
       badge.setAttribute('data-action', 'toggle-collapse');
-      badge.setAttribute('data-id', node.id);
+      badge.setAttribute('data-id', parent.id);
       badge.setAttribute('role', 'button');
-      badge.setAttribute('aria-label', (box.collapsed ? '展开' : '收起') + '父任务 ' + node.position + ' 的子树');
+      badge.setAttribute('aria-label', (hiddenCount > 0 ? '展开' : '收起') + '父任务 ' + parent.position + ' 的子树');
       var badgeRect = el('rect', 'frame__badge-box');
-      badgeRect.setAttribute('x', box.x + box.w - badgeWidth - 8);
-      badgeRect.setAttribute('y', box.y + 4);
-      badgeRect.setAttribute('width', badgeWidth);
-      badgeRect.setAttribute('height', 15);
-      badgeRect.setAttribute('rx', 7);
+      badgeRect.setAttribute('x', String(bounds.x + bounds.w + FRAME_PAD - badgeWidth - 6));
+      badgeRect.setAttribute('y', String(bounds.y - FRAME_PAD - FRAME_HEAD + 3));
+      badgeRect.setAttribute('width', String(badgeWidth));
+      badgeRect.setAttribute('height', '15');
+      badgeRect.setAttribute('rx', '7');
       badge.appendChild(badgeRect);
       var badgeLabel = el('text', 'frame__badge-text', badgeText);
-      badgeLabel.setAttribute('x', box.x + box.w - badgeWidth / 2 - 8);
-      badgeLabel.setAttribute('y', box.y + 15);
+      badgeLabel.setAttribute('x', String(bounds.x + bounds.w + FRAME_PAD - badgeWidth / 2 - 6));
+      badgeLabel.setAttribute('y', String(bounds.y - FRAME_PAD - FRAME_HEAD + 14));
       badge.appendChild(badgeLabel);
       group.appendChild(badge);
-      if (hiddenCount > 0 && !box.collapsed) {
-        var countLabel = el('text', 'frame__label', '隐藏 ' + hiddenCount);
-        countLabel.setAttribute('x', box.x + box.w - badgeWidth - 58);
-        countLabel.setAttribute('y', box.y + 15);
-        group.appendChild(countLabel);
-      }
       framesLayer.appendChild(group);
-      state.frameEls[node.id] = group;
+      state.frameEls[parent.id] = group;
     });
 
-    state.edges.forEach(function (edge) {
-      var from = state.boxes[edge.from];
-      var to = state.boxes[edge.to];
-      if (!from || !to || state.hidden[edge.from] || state.hidden[edge.to]) { return; }
-      var group = el('g', 'edge');
-      var path = el('path');
-      path.setAttribute('d', edgePath(from, to));
-      group.appendChild(path);
-      var start = anchorOf(from, 'bottom');
-      var end = anchorOf(to, 'top');
-      var head = el('polygon');
-      head.setAttribute('points',
-        (end.x - 4) + ',' + (end.y - 7) + ' ' + (end.x + 4) + ',' + (end.y - 7) + ' ' + end.x + ',' + end.y);
-      if (end.y <= start.y) {
-        start = anchorOf(from, 'right');
-        end = anchorOf(to, 'left');
-        head.setAttribute('points',
-          (end.x - 7) + ',' + (end.y - 4) + ' ' + (end.x - 7) + ',' + (end.y + 4) + ' ' + end.x + ',' + end.y);
-      }
-      head.setAttribute('fill', 'currentColor');
-      group.appendChild(head);
-      edgesLayer.appendChild(group);
-      state.edgeEls.push({ from: edge.from, to: edge.to, group: group });
-    });
-
-    state.model.nodes.forEach(function (node) {
-      var box = state.boxes[node.id];
-      if (!box || box.kind !== 'leaf' || state.hidden[node.id]) { return; }
-      var group = el('g', 'node');
-      group.setAttribute('data-id', node.id);
+    state.collapsedParents.forEach(function (parent) {
+      var box = state.boxes[parent.id];
+      if (!box) { return; }
+      var hiddenCount = descendantsOf(parent.id).filter(function (id) { return state.hidden[id]; }).length;
+      if (hiddenCount === 0) { hiddenCount = parent.hiddenDescendantCount; }
+      var group = el('g', 'frame is-collapsed');
+      group.setAttribute('data-id', parent.id);
       group.setAttribute('tabindex', '0');
       group.setAttribute('role', 'button');
-      group.setAttribute('aria-label', node.position + ' ' + node.title + '，' + stateText(node.state));
-      var rect = el('rect', 'node__box');
-      rect.setAttribute('x', box.x);
-      rect.setAttribute('y', box.y);
-      rect.setAttribute('width', box.w);
-      rect.setAttribute('height', box.h);
-      rect.setAttribute('rx', 8);
+      group.setAttribute('aria-label', '父任务 ' + parent.position + '，已折叠并隐藏 ' + hiddenCount + ' 个叶任务，点击展开');
+      var rect = el('rect', 'frame__box');
+      rect.setAttribute('x', String(box.x));
+      rect.setAttribute('y', String(box.y));
+      rect.setAttribute('width', String(box.w));
+      rect.setAttribute('height', String(box.h));
+      rect.setAttribute('rx', '8');
       group.appendChild(rect);
-      var dot = el('circle', 'node__dot');
-      dot.setAttribute('cx', box.x + 16);
-      dot.setAttribute('cy', box.y + box.h / 2);
-      dot.setAttribute('r', 4);
-      dot.setAttribute('fill', 'var(--state-' + stateSlug(node.state) + ')');
-      group.appendChild(dot);
-      var position = el('text', 'node__position', node.position);
-      position.setAttribute('x', box.x + 30);
-      position.setAttribute('y', box.y + 22);
-      group.appendChild(position);
-      var stateLabel = el('text', 'node__state', stateText(node.state));
-      stateLabel.setAttribute('x', box.x + 30);
-      stateLabel.setAttribute('y', box.y + 38);
-      group.appendChild(stateLabel);
+      var label = el('text', 'node__position', parent.position + ' · 已折叠');
+      label.setAttribute('x', String(box.x + 12));
+      label.setAttribute('y', String(box.y + 26));
+      group.appendChild(label);
+      var sub = el('text', 'node__state', '隐藏 ' + hiddenCount + ' 个叶任务 · 点击展开');
+      sub.setAttribute('x', String(box.x + 12));
+      sub.setAttribute('y', String(box.y + 44));
+      group.appendChild(sub);
+      var badge = el('g', 'frame__badge');
+      badge.setAttribute('data-action', 'toggle-collapse');
+      badge.setAttribute('data-id', parent.id);
+      badge.setAttribute('role', 'button');
+      badge.setAttribute('aria-label', '展开父任务 ' + parent.position);
+      var badgeRect = el('rect', 'frame__badge-box');
+      badgeRect.setAttribute('x', String(box.x + box.w - 54));
+      badgeRect.setAttribute('y', String(box.y + box.h - 22));
+      badgeRect.setAttribute('width', '44');
+      badgeRect.setAttribute('height', '15');
+      badgeRect.setAttribute('rx', '7');
+      badge.appendChild(badgeRect);
+      var badgeText = el('text', 'frame__badge-text', '展开');
+      badgeText.setAttribute('x', String(box.x + box.w - 32));
+      badgeText.setAttribute('y', String(box.y + box.h - 11));
+      badge.appendChild(badgeText);
+      group.appendChild(badge);
+      svgTitle(group, '父任务 ' + parent.position + ' · 隐藏 ' + hiddenCount + ' 叶');
+      framesLayer.appendChild(group);
+      state.nodeEls[parent.id] = group;
+    });
+
+    state.displayedEdges.forEach(function (edge) {
+      var depBox = state.boxes[edge.to];
+      var dependentBox = state.boxes[edge.from];
+      if (!depBox || !dependentBox || depBox.kind !== 'leaf' || dependentBox.kind !== 'leaf') { return; }
+      var dependency = state.nodeById[edge.to];
+      var dependent = state.nodeById[edge.from];
+      var edgeKey = edge.from + '->' + edge.to;
+      var geometry = edgePath(depBox, dependentBox, edgeKey);
+      var satisfied = dependency.closed;
+      var cyclic = dependent.cycle && dependency.wave === dependent.wave;
+      var kindClass = cyclic ? ' cycle' : (satisfied ? ' satisfied' : '');
+      var group = el('g', 'edge');
+      group.setAttribute('data-from', edge.from);
+      group.setAttribute('data-to', edge.to);
+      group.setAttribute('data-dependent-wave', String(dependent.wave));
+      group.setAttribute('data-dependency-wave', String(dependency.wave));
+      var line = el('path', 'edge__line' + kindClass);
+      line.setAttribute('d', geometry.d);
+      group.appendChild(line);
+      var arrow = el('polygon', 'arrow' + kindClass);
+      arrow.setAttribute('points', (geometry.ex - 8) + ',' + (geometry.ey - 4) + ' ' + (geometry.ex - 8) + ',' + (geometry.ey + 4) + ' ' + geometry.ex + ',' + geometry.ey);
+      group.appendChild(arrow);
+      svgTitle(group, '依赖：' + dependency.position + ' → ' + dependent.position + (satisfied ? '（已完成依赖）' : ''));
+      edgesLayer.appendChild(group);
+      state.edgeEls.push({ from: edge.from, to: edge.to, group: group, dependentWave: dependent.wave, dependencyWave: dependency.wave });
+    });
+
+    state.displayedLeaves.forEach(function (node) {
+      var box = state.boxes[node.id];
+      if (!box) { return; }
+      var status = nodeStatus(node);
+      var group = el('g', 'node');
+      group.setAttribute('data-id', node.id);
+      group.setAttribute('data-wave', String(node.wave));
+      group.setAttribute('tabindex', '0');
+      group.setAttribute('role', 'button');
+      group.setAttribute('aria-label', node.position + ' ' + node.title + '，' + status.label + '，Wave ' + node.wave);
+      svgTitle(group, nodeTooltip(node));
+      var rect = el('rect', 'node__box');
+      rect.setAttribute('x', String(box.x));
+      rect.setAttribute('y', String(box.y));
+      rect.setAttribute('width', String(box.w));
+      rect.setAttribute('height', String(box.h));
+      rect.setAttribute('rx', '9');
+      group.appendChild(rect);
+      var rail = el('rect', 'node__rail');
+      rail.setAttribute('x', String(box.x + 1));
+      rail.setAttribute('y', String(box.y + 1));
+      rail.setAttribute('width', '5');
+      rail.setAttribute('height', String(box.h - 2));
+      rail.setAttribute('fill', 'var(--state-' + stateSlug(node.state) + ')');
+      group.appendChild(rail);
+      var indent = Math.min(2, Math.max(0, node.depth - 1)) * 8;
+      var textX = box.x + 14 + indent;
+      var positionText = el('text', 'node__position', node.position);
+      positionText.setAttribute('x', String(textX));
+      positionText.setAttribute('y', String(box.y + 20));
+      group.appendChild(positionText);
+      var titleText = el('text', 'node__title', truncate(node.title, 20));
+      titleText.setAttribute('x', String(textX + 56));
+      titleText.setAttribute('y', String(box.y + 20));
+      group.appendChild(titleText);
+      var stateLine = el('text', 'node__state', status.icon + ' ' + status.label + ' · ' + stateText(node.state));
+      stateLine.setAttribute('x', String(textX));
+      stateLine.setAttribute('y', String(box.y + 38));
+      group.appendChild(stateLine);
+      var parentNode = node.parentId ? state.nodeById[node.parentId] : null;
+      if (parentNode) {
+        var parentLine = el('text', 'node__parent', '↳ 父任务组 ' + parentNode.position);
+        parentLine.setAttribute('x', String(textX));
+        parentLine.setAttribute('y', String(box.y + 74));
+        group.appendChild(parentLine);
+      }
+      if (node.role === 'leaf' && node.blockedBy.length > 0) {
+        var names = node.blockedBy.slice(0, 2).map(function (item) { return item.dependencyPosition || ('id:' + item.dependencyId); }).join(', ');
+        var more = node.blockedBy.length > 2 ? ' +' + (node.blockedBy.length - 2) : '';
+        var blockText = '■ 阻塞 ' + node.blockedBy.length + '：' + names + more;
+        var blockLine = el('text', 'node__block', truncate(blockText, 30));
+        blockLine.setAttribute('x', String(textX));
+        blockLine.setAttribute('y', String(box.y + 56));
+        group.appendChild(blockLine);
+      } else if (node.role === 'leaf' && node.cycle) {
+        var cycleLine = el('text', 'node__block', '↻ 在依赖环上');
+        cycleLine.setAttribute('x', String(textX));
+        cycleLine.setAttribute('y', String(box.y + 56));
+        group.appendChild(cycleLine);
+      } else if (node.role === 'leaf' && node.startable) {
+        var readyLine = el('text', 'node__state', '▶ 立即可开工 · 未完成依赖 0');
+        readyLine.setAttribute('x', String(textX));
+        readyLine.setAttribute('y', String(box.y + 56));
+        group.appendChild(readyLine);
+      } else if (node.role === 'leaf' && node.closed) {
+        var closedLine = el('text', 'node__state', '✓ 已完成/已关闭（不计入波次阻塞）');
+        closedLine.setAttribute('x', String(textX));
+        closedLine.setAttribute('y', String(box.y + 56));
+        group.appendChild(closedLine);
+      }
+      if (node.conflicts.length > 0) {
+        var badge = el('g', 'node__conflict');
+        var badgeRect = el('rect');
+        badgeRect.setAttribute('x', String(box.x + box.w - 28));
+        badgeRect.setAttribute('y', String(box.y + 5));
+        badgeRect.setAttribute('width', '22');
+        badgeRect.setAttribute('height', '16');
+        badgeRect.setAttribute('rx', '8');
+        badgeRect.setAttribute('fill', 'var(--danger)');
+        badge.appendChild(badgeRect);
+        var badgeText = el('text', 'node__badge-text', '!');
+        badgeText.setAttribute('x', String(box.x + box.w - 17));
+        badgeText.setAttribute('y', String(box.y + 17));
+        badgeText.setAttribute('text-anchor', 'middle');
+        badge.appendChild(badgeText);
+        group.appendChild(badge);
+      }
+      if (node.role === 'leaf' && node.depth > 1) {
+        group.appendChild(el('rect', 'node__rail'));
+      }
       nodesLayer.appendChild(group);
       state.nodeEls[node.id] = group;
     });
 
-    if (!state.model.nodes.length) {
+    if (!state.displayedLeaves.length && !state.collapsedParents.length) {
       doc.getElementById('canvas-empty').hidden = false;
     } else {
       doc.getElementById('canvas-empty').hidden = true;
     }
-    applyView();
+    applyZoom();
   }
 
-  function stateSlug(value) { return STATE_TEXT[value] ? value : 'TODO'; }
-  function stateText(value) { return STATE_TEXT[value] || text(value); }
-
-  function computeTimeline() {
-    var model = state.model;
-    state.atByNode = {};
-    model.steps.forEach(function (step) {
-      step.nodeIds.forEach(function (id) {
-        if (state.atByNode[id] === undefined) { state.atByNode[id] = step.atMs; }
-      });
-    });
-    var last = 0;
-    model.steps.forEach(function (step) { last = Math.max(last, step.atMs); });
-    state.totalMs = Math.max(1, model.durationMs || last || 1);
-    state.loopMs = Math.max(state.totalMs, model.loopPeriodMs || (state.totalMs + HOLD_MS));
+  function applyZoom() {
+    graphEl.setAttribute('width', String(Math.round(state.content.w * state.zoom)));
+    graphEl.setAttribute('height', String(Math.round(state.content.h * state.zoom)));
   }
 
   function searchMatches() {
     var query = state.query.trim().toLowerCase();
     if (!query) { return null; }
     var matches = {};
-    state.model.nodes.forEach(function (node) {
+    state.nodeList.forEach(function (node) {
       var haystack = (node.position + ' ' + node.title).toLowerCase();
       if (haystack.indexOf(query) !== -1) { matches[node.id] = true; }
     });
@@ -897,170 +1314,371 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
     var chain = {};
     if (!id) { return chain; }
     chain[id] = true;
-    var walk = function (startId, key) {
+    var byDependent = {};
+    var byDependency = {};
+    state.edges.forEach(function (edge) {
+      if (!byDependent[edge.from]) { byDependent[edge.from] = []; }
+      if (!byDependency[edge.to]) { byDependency[edge.to] = []; }
+      byDependent[edge.from].push(edge.to);
+      byDependency[edge.to].push(edge.from);
+    });
+    var walk = function (startId, map) {
       var stack = [startId];
       while (stack.length) {
-        var current = state.nodeById[stack.pop()];
-        if (!current) { continue; }
-        toArray(current[key]).forEach(function (nextId) {
+        var current = stack.pop();
+        toArray(map[current]).forEach(function (nextId) {
           if (!state.nodeById[nextId] || chain[nextId]) { return; }
           chain[nextId] = true;
           stack.push(nextId);
         });
       }
     };
-    walk(id, 'dependencies');
-    walk(id, 'dependents');
+    walk(id, byDependent);
+    walk(id, byDependency);
     return chain;
-  }
-
-  function waveNodes() {
-    if (!state.waveView) { return null; }
-    var step = state.model.steps[state.waveView - 1];
-    if (!step) { return null; }
-    var set = {};
-    step.nodeIds.forEach(function (id) { set[id] = true; });
-    return set;
   }
 
   function applyVisual() {
     var matches = searchMatches();
     var chain = dependencyChain(state.selected);
-    var wave = waveNodes();
+    var focus = state.focusWave;
     var selected = state.selected;
-    var time = state.clock.t;
     Object.keys(state.nodeEls).forEach(function (id) {
       var node = state.nodeById[id];
       var group = state.nodeEls[id];
-      if (!node) { return; }
+      if (!node) {
+        if (focus !== null && id) {
+          var colParentWave = null;
+          state.collapsedParents.forEach(function (parent) {
+            if (parent.id === id) { colParentWave = parent.wave; }
+          });
+          if (colParentWave !== null) {
+            if (focus !== null && colParentWave !== focus) { group.setAttribute('class', group.getAttribute('class') + ' is-dim'); }
+          }
+        }
+        return;
+      }
+      var status = nodeStatus(node);
       var dim = false;
       if (state.filter !== 'all' && node.state !== state.filter) { dim = true; }
       if (matches && !matches[id]) { dim = true; }
       if (selected && !chain[id]) { dim = true; }
-      if (wave && !wave[id]) { dim = true; }
-      var at = state.atByNode[id];
-      var lit = at !== undefined && time >= at;
-      group.setAttribute('class', 'node'
-        + (selected === id ? ' is-selected' : '')
-        + (chain[id] && selected !== id ? ' is-chain' : '')
-        + (lit ? ' is-lit' : '')
-        + (matches && matches[id] ? ' is-match' : '')
-        + (dim ? ' is-dim' : '')
-        + (node.state === 'DOING' ? ' is-doing' : ''));
+      if (focus !== null && node.wave !== focus) { dim = true; }
+      var classes = ['node'];
+      if (node.role === 'parent') { classes = ['frame', 'is-collapsed']; }
+      if (selected === id) { classes.push('is-selected'); }
+      if (chain[id] && selected !== id) { classes.push('is-chain'); }
+      if (matches && matches[id]) { classes.push('is-match'); }
+      if (dim) { classes.push('is-dim'); }
+      if (focus !== null && node.wave === focus) { classes.push('is-lit'); }
+      if (status.cls === 'closed') { classes.push('is-closed'); }
+      if (status.cls === 'startable') { classes.push('is-startable'); }
+      if (status.cls === 'blocked') { classes.push('is-blocked'); }
+      if (status.cls === 'doing') { classes.push('is-doing'); }
+      if (node.cycle) { classes.push('is-cycle'); }
+      if (node.conflicts.length) { classes.push('is-conflict'); }
+      group.setAttribute('class', classes.join(' '));
       group.setAttribute('aria-pressed', selected === id ? 'true' : 'false');
     });
     state.edgeEls.forEach(function (entry) {
-      var fromAt = state.atByNode[entry.from];
-      var toAt = state.atByNode[entry.to];
-      var flowing = fromAt !== undefined && time >= fromAt && (toAt === undefined || time < toAt);
-      var done = fromAt !== undefined && toAt !== undefined && time >= toAt;
-      var inChain = !state.selected || (chain[entry.from] && chain[entry.to]);
-      entry.group.setAttribute('class', 'edge'
-        + (flowing ? ' is-flow' : '')
-        + (done && !flowing ? ' is-done' : '')
-        + (state.selected && inChain ? ' is-chain' : '')
-        + (state.selected && !inChain ? ' is-dim' : ''));
+      var dim = false;
+      if (state.filter !== 'all') {
+        var depNode = state.nodeById[entry.to];
+        var dependentNode = state.nodeById[entry.from];
+        if ((depNode && depNode.state !== state.filter) || (dependentNode && dependentNode.state !== state.filter)) { dim = true; }
+      }
+      if (matches && !matches[entry.from] && !matches[entry.to]) { dim = true; }
+      if (selected && !(chain[entry.from] && chain[entry.to])) { dim = true; }
+      var lit = focus !== null && entry.dependentWave === focus;
+      if (focus !== null && !lit) { dim = true; }
+      entry.group.setAttribute('class', 'edge' + (lit ? ' is-lit' : '') + (dim ? ' is-dim' : ''));
+    });
+    for (var wave = 0; wave < state.waveCount; wave += 1) {
+      var column = state.columnEls[wave];
+      if (column) {
+        column.group.setAttribute('class', 'column' + (focus === wave ? ' is-focus' : ''));
+      }
+    }
+  }
+
+  function renderWarnings() {
+    var host = doc.getElementById('warnings');
+    clear(host);
+    var hasWarning = false;
+    var warnings = state.model.warnings || {};
+    var unresolved = toArray(warnings.unresolvedEdges);
+    if (unresolved.length) {
+      hasWarning = true;
+      var item = html('div', 'warnings__item');
+      item.appendChild(html('span', 'warnings__tag', '未解析依赖 ' + unresolved.length + ' 条'));
+      item.appendChild(html('span', null, unresolved.map(function (edge) {
+        return (edge.fromPosition || edge.fromTaskId) + ' (id:' + edge.fromTaskId + ') → id:' + edge.toTaskId;
+      }).join('；')));
+      host.appendChild(item);
+    }
+    var cycles = toArray(warnings.cycles);
+    if (cycles.length) {
+      hasWarning = true;
+      cycles.forEach(function (cycle) {
+        var item = html('div', 'warnings__item');
+        item.appendChild(html('span', 'warnings__tag', '依赖环'));
+        var ids = toArray(cycle.taskIds);
+        var positions = toArray(cycle.positions);
+        var parts = ids.map(function (id, index) { return (positions[index] || id) + ' (id:' + id + ')'; });
+        item.appendChild(html('span', null, parts.join(' → ') + (parts.length ? ' → ' + parts[0] : '')));
+        host.appendChild(item);
+      });
+    }
+    var hiddenLeavesNow = 0;
+    var hiddenEdgesNow = 0;
+    state.model.edges.forEach(function (edge) {
+      if (state.hidden[edge.from] || state.hidden[edge.to]) { hiddenEdgesNow += 1; }
+    });
+    state.model.nodes.forEach(function (node) {
+      if (node.role === 'leaf' && state.hidden[node.id]) { hiddenLeavesNow += 1; }
+    });
+    var initialHidden = num(warnings.hiddenLeaves, 0);
+    var omittedInitial = num(warnings.omittedDependencies, 0);
+    if (hiddenLeavesNow > 0 || omittedInitial > 0 || initialHidden > 0) {
+      hasWarning = true;
+      var collapseItem = html('div', 'warnings__item warnings__note');
+      var parts = [];
+      if (hiddenLeavesNow > 0) { parts.push('当前折叠隐藏 ' + hiddenLeavesNow + ' 个叶任务'); }
+      if (initialHidden > 0) { parts.push('初始深度折叠已隐藏 ' + initialHidden + ' 个叶任务'); }
+      if (omittedInitial > 0 || hiddenEdgesNow > 0) {
+        parts.push('省略 ' + (omittedInitial + hiddenEdgesNow) + ' 条指向隐藏节点的依赖边（不重连到父节点）');
+      }
+      parts.push('列标题节点数仅按可见叶计算');
+      collapseItem.appendChild(html('span', 'warnings__tag', '省略说明'));
+      collapseItem.appendChild(html('span', null, parts.join('；')));
+      host.appendChild(collapseItem);
+    }
+    host.hidden = !hasWarning;
+  }
+
+  function renderHeader() {
+    var model = state.model;
+    doc.getElementById('change-name').textContent = model.change || '任务图';
+    var stats = model.stats || {};
+    var parts = [];
+    parts.push('波次列视图');
+    parts.push(state.waveCount + ' 波');
+    if (model.mode === 'replay') {
+      parts.push('时间戳回放可用（' + num(stats.timestampedLeaves, 0) + ' 条）');
+    }
+    var unparsed = num(stats.unparsedTimestamps, 0);
+    if (unparsed) { parts.push(unparsed + ' 条不可解析时间戳'); }
+    parts.push(num(stats.leaves, 0) + ' 个叶任务，已完成 ' + num(stats.doneLeaves, 0));
+    parts.push(num(stats.nodes, model.nodes.length) + ' 个可见节点');
+    if (num(stats.hiddenLeaves, 0) > 0) { parts.push('隐藏 ' + num(stats.hiddenLeaves, 0) + ' 叶'); }
+    if (num(stats.unresolvedDependencies, 0) > 0) { parts.push('未解析依赖 ' + num(stats.unresolvedDependencies, 0)); }
+    if (num(stats.conflictPairs, 0) > 0) { parts.push('同波冲突 ' + num(stats.conflictPairs, 0)); }
+    parts.push('模板 ' + (model.template || 'task-graph-html-v1'));
+    doc.getElementById('mode-line').textContent = parts.join(' · ');
+    doc.getElementById('timeline-legend').textContent = '波次步进：每一步只高亮当前波次节点及其入边（左侧被依赖节点 → 右侧依赖方），并显示该波次可开工数量';
+    doc.title = (model.change ? model.change + ' · ' : '') + '任务图';
+  }
+
+  function renderFilters() {
+    var host = doc.getElementById('state-filters');
+    clear(host);
+    var counts = {};
+    state.model.nodes.forEach(function (node) {
+      if (node.role !== 'leaf') { return; }
+      counts[node.state] = (counts[node.state] || 0) + 1;
+    });
+    var all = html('button', 'chip', '全部');
+    all.type = 'button';
+    all.setAttribute('aria-pressed', state.filter === 'all' ? 'true' : 'false');
+    all.appendChild(html('span', 'chip__count', String(state.displayedLeaves ? state.displayedLeaves.length : 0)));
+    all.setAttribute('data-filter', 'all');
+    host.appendChild(all);
+    STATE_ORDER.forEach(function (name) {
+      if (!counts[name]) { return; }
+      var chip = html('button', 'chip');
+      chip.type = 'button';
+      var dot = html('span', 'chip__dot state-' + name);
+      chip.appendChild(dot);
+      chip.appendChild(html('span', null, stateText(name)));
+      chip.appendChild(html('span', 'chip__count', String(counts[name])));
+      chip.setAttribute('aria-pressed', state.filter === name ? 'true' : 'false');
+      chip.setAttribute('data-filter', name);
+      host.appendChild(chip);
     });
   }
 
-  function applyTimeline(time) {
-    var total = state.totalMs;
-    var t = clamp(time, 0, Math.max(total, state.loopMs));
-    state.clock.t = t;
-    var percent = clamp(t / Math.max(1, total), 0, 1);
-    doc.getElementById('fill').style.width = (percent * 100).toFixed(2) + '%';
-    doc.getElementById('scrub').value = String(Math.round(percent * 1000));
-    doc.getElementById('clock').textContent = (t / 1000).toFixed(1) + 's / ' + (total / 1000).toFixed(1) + 's';
+  function renderWaves() {
+    var host = doc.getElementById('wave-chips');
+    clear(host);
+    for (var wave = 0; wave < state.waveCount; wave += 1) {
+      var chip = html('button', 'chip', 'Wave ' + wave);
+      chip.type = 'button';
+      chip.setAttribute('aria-pressed', state.focusWave === wave ? 'true' : 'false');
+      chip.setAttribute('data-wave', String(wave));
+      host.appendChild(chip);
+    }
+    var toggle = doc.getElementById('wave-toggle');
+    toggle.setAttribute('aria-pressed', state.focusWave !== null ? 'true' : 'false');
+    var startable = doc.getElementById('startable-filter');
+    startable.setAttribute('aria-pressed', state.startableOnly ? 'true' : 'false');
+  }
+
+  function waveStartableCount(index) {
+    var count = 0;
+    state.displayedLeaves.forEach(function (node) {
+      if (node.wave === index && node.startable) { count += 1; }
+    });
+    return count;
+  }
+  function waveVisibleCount(index) {
+    var count = 0;
+    state.displayedLeaves.forEach(function (node) {
+      if (node.wave === index) { count += 1; }
+    });
+    return count;
+  }
+
+  function updateClock() {
+    var total = Math.max(0, state.waveCount - 1);
+    var index = clamp(state.stepIndex, 0, total);
+    var summary = 'Wave ' + index + ' / ' + total + ' · 可开工 ' + waveStartableCount(index) + ' / ' + waveVisibleCount(index) + ' 节点';
+    if (state.startableOnly) { summary += ' · 可开工过滤开启'; }
+    doc.getElementById('clock').textContent = summary;
+    var ratio = total === 0 ? 1 : index / total;
+    doc.getElementById('scrub').value = String(Math.round(ratio * 1000));
+    doc.getElementById('fill').style.width = (ratio * 100).toFixed(1) + '%';
+    var play = doc.getElementById('play');
+    play.textContent = state.playing ? '暂停' : '播放';
+    play.setAttribute('aria-pressed', state.playing ? 'true' : 'false');
+    doc.getElementById('wave-prev').disabled = index <= 0;
+    doc.getElementById('wave-next').disabled = index >= total;
+  }
+
+  function applyWave(index) {
+    var total = Math.max(0, state.waveCount - 1);
+    state.stepIndex = clamp(index, 0, total);
+    state.focusWave = state.stepIndex;
+    updateClock();
     applyVisual();
   }
 
   function setPlaying(playing) {
-    state.clock.playing = playing && !state.reduced;
-    var button = doc.getElementById('play');
-    button.textContent = state.clock.playing ? '暂停' : '播放';
-    button.setAttribute('aria-pressed', state.clock.playing ? 'true' : 'false');
-    if (state.clock.playing) {
-      if (!state.clock.raf) {
-        state.clock.last = 0;
-        state.clock.raf = window.requestAnimationFrame(tick);
+    state.playing = playing && !state.reduced;
+    if (state.playing && state.focusWave === null) {
+      state.focusWave = state.stepIndex;
+      applyVisual();
+    }
+    updateClock();
+    if (state.playing) {
+      if (!state.raf) {
+        state.lastTick = 0;
+        state.raf = window.requestAnimationFrame(tick);
       }
-    } else if (state.clock.raf) {
-      window.cancelAnimationFrame(state.clock.raf);
-      state.clock.raf = 0;
+    } else if (state.raf) {
+      window.cancelAnimationFrame(state.raf);
+      state.raf = 0;
     }
   }
 
   function tick(stamp) {
-    if (!state.clock.playing) { state.clock.raf = 0; return; }
-    if (!state.clock.last) { state.clock.last = stamp; }
-    var delta = Math.min(120, stamp - state.clock.last);
-    state.clock.last = stamp;
-    var next = state.clock.t + delta * state.clock.speed;
-    if (next > state.loopMs) { next = 0; }
-    applyTimeline(next);
-    state.clock.raf = window.requestAnimationFrame(tick);
+    if (!state.playing) { state.raf = 0; return; }
+    if (!state.lastTick) { state.lastTick = stamp; }
+    var elapsed = stamp - state.lastTick;
+    var interval = STEP_MS / Math.max(0.25, state.speed);
+    if (elapsed >= interval) {
+      state.lastTick = stamp;
+      var total = Math.max(0, state.waveCount - 1);
+      if (state.stepIndex >= total) {
+        state.stepIndex = 0;
+      } else {
+        state.stepIndex += 1;
+      }
+      state.focusWave = state.stepIndex;
+      updateClock();
+      applyVisual();
+    }
+    state.raf = window.requestAnimationFrame(tick);
   }
 
-  function setView(view) { state.view = view; applyView(); }
-  function applyView() {
-    graphEl.setAttribute('viewBox',
-      Math.round(state.view.x) + ' ' + Math.round(state.view.y) + ' '
-      + Math.round(state.view.w) + ' ' + Math.round(state.view.h));
-  }
-  function contentBounds() {
-    var bounds = null;
-    Object.keys(state.boxes).forEach(function (id) {
-      var box = state.boxes[id];
-      if (!bounds) { bounds = { x: box.x, y: box.y, w: box.w, h: box.h }; return; }
-      var right = Math.max(bounds.x + bounds.w, box.x + box.w);
-      var bottom = Math.max(bounds.y + bounds.h, box.y + box.h);
-      bounds.x = Math.min(bounds.x, box.x);
-      bounds.y = Math.min(bounds.y, box.y);
-      bounds.w = right - bounds.x;
-      bounds.h = bottom - bounds.y;
+  function renderChanges() {
+    var sidebar = doc.getElementById('sidebar');
+    var list = doc.getElementById('change-list');
+    var serve = state.serve;
+    clear(list);
+    if (!serve) {
+      sidebar.hidden = true;
+      return;
+    }
+    sidebar.hidden = false;
+    var changes = state.model.changes;
+    if (!changes.length) {
+      list.appendChild(html('p', 'sidebar__status', '没有可读的变更'));
+      return;
+    }
+    changes.forEach(function (change) {
+      var button = html('button', 'change');
+      button.type = 'button';
+      button.setAttribute('role', 'option');
+      button.setAttribute('aria-selected', change.name === (serve.change || state.model.change) ? 'true' : 'false');
+      if (change.status !== 'ready') { button.disabled = true; }
+      button.appendChild(html('span', 'change__name', change.name));
+      var metaText = change.status === 'ready'
+        ? change.deliveredLeafCount + '/' + change.leafCount + ' 已交付'
+        : (change.status === 'invalid' ? '清单无法解析' : '仅支持 Org 清单');
+      if (change.reason) { metaText = metaText + ' · ' + change.reason; }
+      button.appendChild(html('span', 'change__meta', metaText));
+      button.setAttribute('data-change', change.name);
+      list.appendChild(button);
     });
-    return bounds;
   }
+
+  function render() {
+    reindex();
+    computeLayout();
+    drawGraph();
+    renderHeader();
+    renderFilters();
+    renderWaves();
+    renderChanges();
+    renderWarnings();
+    renderDetail();
+    setTheme(state.theme);
+    updateClock();
+    applyVisual();
+  }
+
+  function setTheme(theme) {
+    state.theme = theme === 'light' ? 'light' : 'dark';
+    doc.documentElement.setAttribute('data-theme', state.theme);
+    var button = doc.getElementById('theme-toggle');
+    button.textContent = state.theme === 'light' ? '深色主题' : '浅色主题';
+    button.setAttribute('aria-pressed', state.theme === 'light' ? 'true' : 'false');
+  }
+
+  function setFilter(name) {
+    state.filter = name;
+    renderFilters();
+    applyVisual();
+  }
+
+  function showStatus(message, isError) {
+    var bar = doc.getElementById('status-bar');
+    if (!message) { bar.hidden = true; bar.textContent = ''; return; }
+    bar.hidden = false;
+    bar.textContent = message;
+    if (isError) { bar.classList.add('is-error'); } else { bar.classList.remove('is-error'); }
+  }
+
   function fitView() {
-    var bounds = contentBounds();
-    if (!bounds) { return; }
-    var pad = 48;
-    setView({ x: bounds.x - pad, y: bounds.y - pad, w: bounds.w + pad * 2, h: bounds.h + pad * 2 });
-  }
-  function zoomAt(factor, origin) {
-    var view = state.view;
-    var w = clamp(view.w / factor, 120, 60000);
-    var h = clamp(view.h / factor, 80, 40000);
-    var sx = origin ? origin.x : view.x + view.w / 2;
-    var sy = origin ? origin.y : view.y + view.h / 2;
-    setView({
-      x: sx - (sx - view.x) * (w / view.w),
-      y: sy - (sy - view.y) * (h / view.h),
-      w: w,
-      h: h
-    });
-  }
-  function pointerToSvg(event) {
-    var point = graphEl.createSVGPoint ? graphEl.createSVGPoint() : null;
-    var matrix = graphEl.getScreenCTM ? graphEl.getScreenCTM() : null;
-    if (!point || !matrix) { return null; }
-    point.x = event.clientX;
-    point.y = event.clientY;
-    var mapped = point.matrixTransform(matrix.inverse());
-    return { x: mapped.x, y: mapped.y };
+    var viewport = doc.getElementById('viewport');
+    var available = Math.max(200, viewport.clientWidth - 24);
+    state.zoom = clamp(available / state.content.w, 0.25, 1.2);
+    applyZoom();
   }
 
-  function selectNode(id) {
-    var node = state.nodeById[id];
-    if (!node) { state.selected = null; renderDetail(); applyVisual(); return; }
-    state.selected = id;
-    renderDetail();
-    applyVisual();
-  }
-  function clearSelection() {
-    state.selected = null;
-    renderDetail();
-    applyVisual();
+  function zoomAt(factor) {
+    state.zoom = clamp(state.zoom * factor, 0.2, 4);
+    applyZoom();
   }
 
   function section(title, fill) {
@@ -1090,9 +1708,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
     if (!isObject(node)) { return String(node); }
     if (node.text !== undefined) { return text(node.text); }
     if (node.value !== undefined) { return text(node.value); }
-    if (Array.isArray(node.children)) {
-      return node.children.map(inlineText).join('');
-    }
+    if (Array.isArray(node.children)) { return node.children.map(inlineText).join(''); }
     if (Array.isArray(node.inlines)) { return node.inlines.map(inlineText).join(''); }
     return '';
   }
@@ -1207,12 +1823,12 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
     blocks.forEach(function (block) { host.appendChild(renderBlock(block)); });
   }
 
-  function relatedButton(id) {
+  function relatedButton(id, suffix) {
     var node = state.nodeById[id];
     var button = html('button', 'detail__link');
     button.type = 'button';
-    button.appendChild(html('span', 'detail__link-position', node ? node.position : id));
-    button.appendChild(html('span', 'detail__link-title', node ? node.title : '未解析'));
+    button.appendChild(html('span', 'detail__link-position', node ? node.position : 'id:' + id));
+    button.appendChild(html('span', 'detail__link-title', (node ? node.title : '未解析') + (suffix ? ' · ' + suffix : '')));
     button.setAttribute('data-select', id);
     return button;
   }
@@ -1231,38 +1847,80 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
     detail.hidden = false;
     title.textContent = (node.position ? node.position + ' ' : '') + node.title;
     var meta = html('div', 'detail__meta');
-    var chip = html('span', 'chip chip--state state-' + stateSlug(node.state), stateText(node.state));
-    meta.appendChild(chip);
-    if (node.role) { meta.appendChild(html('span', 'detail__hint', '角色 ' + node.role)); }
-    if (node.depth !== 0) { meta.appendChild(html('span', 'detail__hint', '层级 ' + node.depth)); }
+    var status = nodeStatus(node);
+    meta.appendChild(html('span', 'chip chip--state state-' + stateSlug(node.state), status.icon + ' ' + status.label + ' · ' + stateText(node.state)));
+    meta.appendChild(html('span', 'detail__hint', 'Wave ' + node.wave));
+    if (node.role) { meta.appendChild(html('span', 'detail__hint', '角色 ' + node.role + (node.roleHint ? ' · hint ' + node.roleHint : ''))); }
+    if (node.depth !== 0) { meta.appendChild(html('span', 'detail__hint', '层级 ' + node.depth + '（树深度，仅用于包含缩进）')); }
+    if (node.startable) { meta.appendChild(html('span', 'chip chip--state state-DONE', '▶ 立即可开工')); }
+    if (!node.entryReady && node.role === 'leaf' && !node.closed) { meta.appendChild(html('span', 'chip chip--state state-ABORTED', '■ 被未完成依赖阻塞')); }
+    if (node.cycle) { meta.appendChild(html('span', 'chip chip--danger', '↻ 依赖环')); }
+    if (node.conflicts.length) { meta.appendChild(html('span', 'chip chip--danger', '! 同波冲突 ' + node.conflicts.length)); }
     body.appendChild(meta);
 
-    body.appendChild(section('描述', function (host) { renderBlocks(host, node.descriptionBlocks); }));
-    body.appendChild(section('验收标准', function (host) { renderBlocks(host, node.criteriaBlocks); }));
-    body.appendChild(section('依赖', function (host) {
-      if (!node.dependencies.length) { host.appendChild(html('p', 'detail__empty', '无')); return; }
+    body.appendChild(section('阻塞它的直接依赖（blocked-by）', function (host) {
+      if (!node.blockedBy.length) { host.appendChild(html('p', 'detail__empty', '无（entry ready）')); return; }
+      node.blockedBy.forEach(function (item) {
+        var row = html('div', 'blocked-item');
+        var button = relatedButton(item.dependencyId, blockerReason(item.reason) + (item.inherited ? ' · 继承自 ' + (item.sourcePosition || '祖先') : ''));
+        row.appendChild(button);
+        host.appendChild(row);
+      });
+    }));
+    body.appendChild(section('同波冲突', function (host) {
+      if (!node.conflicts.length) { host.appendChild(html('p', 'detail__empty', '无')); return; }
+      node.conflicts.forEach(function (item) {
+        var other = state.nodeById[item.otherTaskId];
+        var row = html('div', 'conflict-item');
+        row.appendChild(html('span', null, '与 ' + (other ? other.position : item.otherTaskId) + '：' + item.detail));
+        host.appendChild(row);
+      });
+    }));
+    body.appendChild(section('depends-on（直接与继承依赖）', function (host) {
+      var ids = [];
+      node.waveDependencies.concat(node.dependencies).forEach(function (id) { if (ids.indexOf(id) === -1) { ids.push(id); } });
+      if (!ids.length) { host.appendChild(html('p', 'detail__empty', '无')); return; }
       var list = html('div', 'detail__list');
-      node.dependencies.forEach(function (id) { list.appendChild(relatedButton(id)); });
+      ids.forEach(function (id) {
+        var suffix = node.incompleteDependencies.indexOf(id) === -1 ? '已完成' : '未完成';
+        list.appendChild(relatedButton(id, suffix));
+      });
       host.appendChild(list);
     }));
-    body.appendChild(section('被依赖', function (host) {
+    body.appendChild(section('被依赖（dependents）', function (host) {
       if (!node.dependents.length) { host.appendChild(html('p', 'detail__empty', '无')); return; }
       var list = html('div', 'detail__list');
-      node.dependents.forEach(function (id) { list.appendChild(relatedButton(id)); });
+      node.dependents.forEach(function (id) { list.appendChild(relatedButton(id, '')); });
       host.appendChild(list);
     }));
-    body.appendChild(section('写入范围', function (host) {
+    body.appendChild(section('写入范围（:FILES:）', function (host) {
       if (!node.files.length) { host.appendChild(html('p', 'detail__empty', '无')); return; }
       var wrap = html('div', 'detail__chips');
       node.files.forEach(function (file) { wrap.appendChild(html('span', 'chip chip--code', file)); });
       host.appendChild(wrap);
     }));
-    body.appendChild(section('独占资源', function (host) {
+    body.appendChild(section('独占资源（:RESOURCES:）', function (host) {
       if (!node.resources.length) { host.appendChild(html('p', 'detail__empty', '无')); return; }
       var wrap = html('div', 'detail__chips');
       node.resources.forEach(function (resource) { wrap.appendChild(html('span', 'chip chip--code', resource)); });
       host.appendChild(wrap);
     }));
+    body.appendChild(section('角色提示（role hint / driver）', function (host) {
+      var rows = [];
+      if (node.role) { rows.push(['结构角色', node.role]); }
+      if (node.roleHint) { rows.push([':ROLE: hint', node.roleHint]); }
+      if (node.effort) { rows.push([':EFFORT:', node.effort]); }
+      if (node.driver) { rows.push([':DRIVER:', node.driver]); }
+      if (!rows.length) { host.appendChild(html('p', 'detail__empty', '无')); return; }
+      rows.forEach(function (row) {
+        var line = html('div', 'detail__row');
+        line.appendChild(html('span', 'detail__hint', row[0]));
+        line.appendChild(html('span', null, row[1]));
+        host.appendChild(line);
+      });
+    }));
+    body.appendChild(section('描述', function (host) { renderBlocks(host, node.descriptionBlocks); }));
+    body.appendChild(section('验收标准', function (host) { renderBlocks(host, node.criteriaBlocks); }));
     body.appendChild(section('证据摘要', function (host) {
       if (!node.evidenceSummaries.length) { host.appendChild(html('p', 'detail__empty', '无')); return; }
       node.evidenceSummaries.forEach(function (item) {
@@ -1285,9 +1943,8 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
         button.setAttribute('data-id', node.id);
         host.appendChild(button);
       }));
-      body.appendChild(document.createTextNode(''));
     }
-    if (state.children[node.id] && state.children[node.id].length) {
+    if (node.role === 'parent' && state.children[node.id] && state.children[node.id].length) {
       body.appendChild(section('子树', function (host) {
         var button = html('button', 'button', state.collapsed[node.id] ? '展开子树' : '收起子树');
         button.type = 'button';
@@ -1309,9 +1966,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
     if (!host) { return; }
     clear(host);
     host.appendChild(html('p', 'detail__hint', '正在加载…'));
-    var url = serve.evidenceUrl
-      + '?change=' + encodeURIComponent(serve.change || state.model.change)
-      + '&task=' + encodeURIComponent(id);
+    var url = serve.evidenceUrl + '?change=' + encodeURIComponent(serve.change || state.model.change) + '&task=' + encodeURIComponent(id);
     fetch(url, { headers: { accept: 'application/json' } })
       .then(function (response) {
         if (!response.ok) { throw new Error('HTTP ' + response.status); }
@@ -1330,166 +1985,32 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
   }
 
   function toggleCollapse(id) {
-    if (!state.children[id] || !state.children[id].length) { return; }
+    var node = state.nodeById[id];
+    if (!node) { return; }
+    var childIds = state.children[id] || [];
+    if (node.role !== 'parent' && !childIds.length) { return; }
+    if (state.collapsed[id] && childIds.length === 0) {
+      showStatus('该父任务的后代已被 --depth 折叠且不在当前页面数据中；请提高 --depth 重新生成。', false);
+      return;
+    }
     if (state.collapsed[id]) { delete state.collapsed[id]; } else { state.collapsed[id] = true; }
     render();
+  }
+
+  function selectNode(id) {
+    var node = state.nodeById[id];
+    if (!node) { state.selected = null; renderDetail(); applyVisual(); return; }
+    state.selected = id;
     renderDetail();
-  }
-
-  function renderHeader() {
-    var model = state.model;
-    doc.getElementById('change-name').textContent = model.change || '任务图';
-    var stats = model.stats || {};
-    var parts = [];
-    parts.push(model.mode === 'replay' ? '真实时间戳回放' : '波次演示');
-    if (model.mode === 'replay') {
-      parts.push(num(stats.timestampedLeaves, 0) + ' 条可用时间戳');
-    } else {
-      parts.push(model.waves + ' 波');
-    }
-    var unparsed = num(stats.unparsedTimestamps, 0);
-    if (unparsed) { parts.push(unparsed + ' 条不可解析时间戳'); }
-    parts.push(num(stats.leaves, 0) + ' 个叶任务，已完成 ' + num(stats.doneLeaves, 0));
-    parts.push(num(stats.nodes, model.nodes.length) + ' 个节点');
-    parts.push('模板 ' + (model.template || 'task-graph-html-v1'));
-    doc.getElementById('mode-line').textContent = parts.join(' · ');
-    doc.getElementById('timeline-legend').textContent = model.mode === 'replay'
-      ? '模式：真实时间戳回放，按完成时间点亮，末尾停留后循环'
-      : '模式：波次演示，按依赖分层逐波点亮，末尾停留后循环';
-    doc.title = (model.change ? model.change + ' · ' : '') + '任务图';
-  }
-
-  function renderFilters() {
-    var host = doc.getElementById('state-filters');
-    clear(host);
-    var counts = {};
-    state.model.nodes.forEach(function (node) {
-      counts[node.state] = (counts[node.state] || 0) + 1;
-    });
-    var all = html('button', 'chip', '全部');
-    all.type = 'button';
-    all.setAttribute('aria-pressed', state.filter === 'all' ? 'true' : 'false');
-    all.appendChild(html('span', 'chip__count', String(state.model.nodes.length)));
-    all.setAttribute('data-filter', 'all');
-    host.appendChild(all);
-    STATE_ORDER.forEach(function (name) {
-      if (!counts[name]) { return; }
-      var chip = html('button', 'chip');
-      chip.type = 'button';
-      var dot = html('span', 'chip__dot state-' + name);
-      chip.appendChild(dot);
-      chip.appendChild(html('span', null, stateText(name)));
-      chip.appendChild(html('span', 'chip__count', String(counts[name])));
-      chip.setAttribute('aria-pressed', state.filter === name ? 'true' : 'false');
-      chip.setAttribute('data-filter', name);
-      host.appendChild(chip);
-    });
-  }
-
-  function waveStart(waveIndex) {
-    var steps = state.model.steps;
-    if (!steps.length) { return 0; }
-    var step = steps[Math.min(waveIndex, steps.length - 1)];
-    return step ? step.atMs : 0;
-  }
-
-  function renderWaves() {
-    var host = doc.getElementById('wave-chips');
-    clear(host);
-    var waves = state.model.waves;
-    var toggle = doc.getElementById('wave-toggle');
-    if (!waves) {
-      host.hidden = true;
-      toggle.disabled = true;
-      toggle.setAttribute('aria-pressed', 'false');
-      return;
-    }
-    toggle.disabled = false;
-    host.hidden = state.waveView === 0;
-    if (!state.waveView) { return; }
-    for (var i = 1; i <= waves; i += 1) {
-      var chip = html('button', 'chip', '第 ' + i + ' 波');
-      chip.type = 'button';
-      chip.setAttribute('aria-pressed', i === state.waveView ? 'true' : 'false');
-      chip.setAttribute('data-wave', String(i));
-      host.appendChild(chip);
-    }
-  }
-
-  function renderChanges() {
-    var sidebar = doc.getElementById('sidebar');
-    var list = doc.getElementById('change-list');
-    var serve = state.serve;
-    clear(list);
-    if (!serve) {
-      sidebar.hidden = true;
-      return;
-    }
-    sidebar.hidden = false;
-    var changes = state.model.changes;
-    if (!changes.length) {
-      list.appendChild(html('p', 'sidebar__status', '没有可读的变更'));
-      return;
-    }
-    changes.forEach(function (change) {
-      var button = html('button', 'change');
-      button.type = 'button';
-      button.setAttribute('role', 'option');
-      button.setAttribute('aria-selected', change.name === (serve.change || state.model.change) ? 'true' : 'false');
-      if (change.status !== 'ready') { button.disabled = true; }
-      button.appendChild(html('span', 'change__name', change.name));
-      var metaText = change.status === 'ready'
-        ? change.deliveredLeafCount + '/' + change.leafCount + ' 已交付'
-        : (change.status === 'invalid' ? '清单无法解析' : '仅支持 Org 清单');
-      if (change.reason) { metaText = metaText + ' · ' + change.reason; }
-      button.appendChild(html('span', 'change__meta', metaText));
-      button.setAttribute('data-change', change.name);
-      list.appendChild(button);
-    });
-  }
-
-  function render() {
-    reindex();
-    computeLayout();
-    computeTimeline();
-    drawGraph();
-    renderHeader();
-    renderFilters();
-    renderWaves();
-    renderChanges();
-    renderDetail();
-    setTheme(state.theme);
-    if (state.waveView) { applyWave(state.waveView); }
-    applyTimeline(state.clock.t);
-  }
-
-  function applyWave(waveIndex) {
-    var step = state.model.steps[waveIndex - 1];
-    if (!step) { return; }
-    state.clock.t = step.atMs;
-    applyTimeline(step.atMs);
-  }
-
-  function setTheme(theme) {
-    state.theme = theme === 'light' ? 'light' : 'dark';
-    doc.documentElement.setAttribute('data-theme', state.theme);
-    var button = doc.getElementById('theme-toggle');
-    button.textContent = state.theme === 'light' ? '深色主题' : '浅色主题';
-    button.setAttribute('aria-pressed', state.theme === 'light' ? 'true' : 'false');
-  }
-
-  function setFilter(name) {
-    state.filter = name;
-    renderFilters();
+    fitView();
     applyVisual();
   }
 
-  function showStatus(message, isError) {
-    var bar = doc.getElementById('status-bar');
-    if (!message) { bar.hidden = true; bar.textContent = ''; return; }
-    bar.hidden = false;
-    bar.textContent = message;
-    if (isError) { bar.classList.add('is-error'); } else { bar.classList.remove('is-error'); }
+  function clearSelection() {
+    state.selected = null;
+    renderDetail();
+    fitView();
+    applyVisual();
   }
 
   function applyDelta(event) {
@@ -1498,11 +2019,14 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
       var existing = state.nodeById[patch.id];
       if (existing) {
         Object.keys(patch).forEach(function (key) { existing[key] = patch[key]; });
-        if (patch.descriptionBlocks) { existing.descriptionBlocks = toArray(patch.descriptionBlocks); }
-        if (patch.criteriaBlocks) { existing.criteriaBlocks = toArray(patch.criteriaBlocks); }
-        if (patch.evidenceSummaries) { existing.evidenceSummaries = toArray(patch.evidenceSummaries); }
-        if (patch.dependencies) { existing.dependencies = toArray(patch.dependencies); }
-        if (patch.dependents) { existing.dependents = toArray(patch.dependents); }
+        existing.conflicts = normalizeConflicts(patch.conflicts);
+        existing.blockedBy = normalizeBlockedBy(patch.blockedBy);
+        existing.dependencies = toArray(patch.dependencies).map(text);
+        existing.dependents = toArray(patch.dependents).map(text);
+        existing.waveDependencies = toArray(patch.waveDependencies).map(text);
+        existing.incompleteDependencies = toArray(patch.incompleteDependencies).map(text);
+        existing.files = toArray(patch.files).map(text);
+        existing.resources = toArray(patch.resources).map(text);
         return;
       }
       var model = normalizePayload({ nodes: [patch], edges: [] });
@@ -1510,9 +2034,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
     });
     toArray(event.removedNodeIds).forEach(function (id) {
       state.model.nodes = state.model.nodes.filter(function (node) { return node.id !== id; });
-      state.model.edges = state.model.edges.filter(function (edge) {
-        return edge.from !== id && edge.to !== id;
-      });
+      state.model.edges = state.model.edges.filter(function (edge) { return edge.from !== id && edge.to !== id; });
       delete state.nodeById[id];
       if (state.selected === id) { state.selected = null; }
     });
@@ -1527,6 +2049,12 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
       state.model.edges.push(next);
     });
     if (isObject(event.stats)) { state.model.stats = event.stats; }
+    if (Array.isArray(event.waveMeta)) {
+      state.model.waveMeta = normalizePayload({ waveMeta: event.waveMeta }).waveMeta;
+    }
+    if (isObject(event.warnings)) {
+      state.model.warnings = normalizePayload({ warnings: event.warnings }).warnings;
+    }
     if (isObject(event.timeline)) {
       if (event.timeline.mode) { state.model.mode = event.timeline.mode; }
       if (event.timeline.steps) { state.model.steps = toArray(event.timeline.steps); }
@@ -1550,10 +2078,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
     }
     state.pending[revision] = event;
     var applied = flushPending();
-    if (Object.keys(state.pending).length) {
-      resync();
-      return 'resync';
-    }
+    if (Object.keys(state.pending).length) { resync(); return 'resync'; }
     return applied ? 'applied' : 'pending';
   }
 
@@ -1589,6 +2114,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
         if (revision < state.revision) { return; }
         succeeded = true;
         state.model = normalizePayload(payload);
+        state.serve = state.model.serve || state.serve;
         state.revision = revision;
         Object.keys(state.pending).forEach(function (key) { if (Number(key) <= revision) { delete state.pending[key]; } });
         flushPending();
@@ -1619,14 +2145,8 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
     var url = state.serve.eventsUrl + (changeName ? '?change=' + encodeURIComponent(changeName) : '');
     var source = new window.EventSource(url);
     state.source = source;
-    source.addEventListener('open', function () {
-      status.classList.remove('is-error');
-      status.textContent = '已连接';
-    });
-    source.addEventListener('error', function () {
-      status.classList.add('is-error');
-      status.textContent = '已断开，正在重连';
-    });
+    source.addEventListener('open', function () { status.classList.remove('is-error'); status.textContent = '已连接'; });
+    source.addEventListener('error', function () { status.classList.add('is-error'); status.textContent = '已断开，正在重连'; });
     source.addEventListener('changes', function (message) {
       try {
         var payload = JSON.parse(message.data);
@@ -1641,6 +2161,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
       try {
         var payload = JSON.parse(message.data);
         state.model = normalizePayload(payload);
+        state.serve = state.model.serve || state.serve;
         state.revision = num(payload && payload.revision, 0);
         state.pending = {};
         render();
@@ -1718,22 +2239,16 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
         pointerId: event.pointerId,
         startX: event.clientX,
         startY: event.clientY,
-        origin: { x: state.view.x, y: state.view.y },
-        scale: state.view.w / Math.max(1, viewport.clientWidth)
+        scrollLeft: viewport.scrollLeft,
+        scrollTop: viewport.scrollTop
       };
       viewport.classList.add('is-panning');
       if (viewport.setPointerCapture) { viewport.setPointerCapture(event.pointerId); }
     });
     viewport.addEventListener('pointermove', function (event) {
       if (!state.drag || event.pointerId !== state.drag.pointerId) { return; }
-      var dx = (event.clientX - state.drag.startX) * state.drag.scale;
-      var dy = (event.clientY - state.drag.startY) * state.drag.scale;
-      setView({
-        x: state.drag.origin.x - dx,
-        y: state.drag.origin.y - dy,
-        w: state.view.w,
-        h: state.view.h
-      });
+      viewport.scrollLeft = state.drag.scrollLeft - (event.clientX - state.drag.startX);
+      viewport.scrollTop = state.drag.scrollTop - (event.clientY - state.drag.startY);
     });
     var endDrag = function (event) {
       if (!state.drag) { return; }
@@ -1746,26 +2261,34 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
     viewport.addEventListener('pointerup', endDrag);
     viewport.addEventListener('pointercancel', endDrag);
     viewport.addEventListener('wheel', function (event) {
+      if (!event.ctrlKey && !event.metaKey) { return; }
       event.preventDefault();
-      var origin = pointerToSvg(event);
-      zoomAt(event.deltaY < 0 ? 1.12 : 0.89, origin);
+      zoomAt(event.deltaY < 0 ? 1.1 : 0.9);
     }, { passive: false });
 
-    doc.getElementById('zoom-in').addEventListener('click', function () { zoomAt(1.2, null); });
-    doc.getElementById('zoom-out').addEventListener('click', function () { zoomAt(0.83, null); });
+    doc.getElementById('zoom-in').addEventListener('click', function () { zoomAt(1.2); });
+    doc.getElementById('zoom-out').addEventListener('click', function () { zoomAt(0.83); });
     doc.getElementById('zoom-fit').addEventListener('click', function () { fitView(); });
     doc.getElementById('theme-toggle').addEventListener('click', function () {
       setTheme(state.theme === 'light' ? 'dark' : 'light');
     });
-    doc.getElementById('play').addEventListener('click', function () { setPlaying(!state.clock.playing); });
+    doc.getElementById('play').addEventListener('click', function () { setPlaying(!state.playing); });
+    doc.getElementById('wave-prev').addEventListener('click', function () {
+      setPlaying(false);
+      applyWave(state.stepIndex - 1);
+    });
+    doc.getElementById('wave-next').addEventListener('click', function () {
+      setPlaying(false);
+      applyWave(state.stepIndex + 1);
+    });
     doc.getElementById('speed').addEventListener('change', function (event) {
-      state.clock.speed = clamp(Number(event.target.value) || 1, 0.25, 8);
+      state.speed = clamp(Number(event.target.value) || 1, 0.25, 8);
     });
     doc.getElementById('scrub').addEventListener('input', function (event) {
       setPlaying(false);
+      var total = Math.max(0, state.waveCount - 1);
       var ratio = clamp(Number(event.target.value) / 1000, 0, 1);
-      state.clock.t = ratio * state.totalMs;
-      applyTimeline(state.clock.t);
+      applyWave(Math.round(ratio * total));
     });
     doc.getElementById('search').addEventListener('input', function (event) {
       state.query = text(event.target.value);
@@ -1784,19 +2307,30 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
     });
     doc.getElementById('wave-chips').addEventListener('click', function (event) {
       var chip = event.target.closest ? event.target.closest('[data-wave]') : null;
-      if (chip) { applyWave(Number(chip.getAttribute('data-wave'))); renderWaves(); }
+      if (chip) {
+        setPlaying(false);
+        applyWave(Number(chip.getAttribute('data-wave')));
+        renderWaves();
+      }
     });
     doc.getElementById('wave-toggle').addEventListener('click', function () {
-      state.waveView = state.waveView ? 0 : 1;
-      var toggle = doc.getElementById('wave-toggle');
-      toggle.setAttribute('aria-pressed', state.waveView ? 'true' : 'false');
-      renderWaves();
-      if (state.waveView) {
+      if (state.focusWave === null) {
         setPlaying(false);
-        applyWave(1);
+        applyWave(state.stepIndex);
       } else {
-        applyTimeline(0);
+        state.focusWave = null;
+        updateClock();
+        applyVisual();
       }
+      renderWaves();
+    });
+    doc.getElementById('startable-filter').addEventListener('click', function () {
+      state.startableOnly = !state.startableOnly;
+      setPlaying(false);
+      state.focusWave = null;
+      state.stepIndex = 0;
+      render();
+      fitView();
     });
     doc.getElementById('detail-close').addEventListener('click', function () { clearSelection(); });
     doc.getElementById('detail').addEventListener('click', function (event) {
@@ -1822,18 +2356,18 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
     state.serve = state.model.serve;
     var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     state.reduced = !!reduced;
-    state.clock.t = 0;
+    state.model.nodes.forEach(function (node) {
+      if (node.role === 'parent' && node.collapsed) { state.collapsed[node.id] = true; }
+    });
+    state.stepIndex = 0;
+    state.focusWave = null;
     render();
     bindEvents();
+    fitView();
     if (state.reduced) {
       setPlaying(false);
-      state.clock.t = state.totalMs;
-      applyTimeline(state.totalMs);
       doc.getElementById('play').disabled = true;
       doc.getElementById('scrub').disabled = true;
-    } else {
-      applyTimeline(0);
-      setPlaying(true);
     }
     if (state.serve) {
       renderChanges();
@@ -1841,7 +2375,6 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
     } else {
       doc.getElementById('sidebar').hidden = true;
     }
-    fitView();
   }
 
   start();

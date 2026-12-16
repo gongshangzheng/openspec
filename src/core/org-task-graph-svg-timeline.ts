@@ -28,6 +28,8 @@ export interface OrgTaskGraphTimelineNode {
    * path over explicit dependencies, so parents do not carry a level.
    */
   level: number;
+  /** Dependency wave from the shared wave layer; falls back to `level` for callers without waves. */
+  wave?: number;
   parentId?: string;
   childIds?: readonly string[];
   /** Task IDs this node itself depends on (own dependencies, not inherited ones). */
@@ -57,7 +59,7 @@ export interface OrgTaskGraphTimeline {
   mode: OrgTaskGraphTimelineMode;
   /** Steps in animation order; nodes sharing one `atMs` share one step. */
   steps: OrgTaskGraphTimelineStep[];
-  /** Number of layout-level waves among visible leaves; in `wave-demo` it equals the step count. */
+  /** Number of dependency waves among visible leaves; in `wave-demo` it equals the step count. */
   waves: number;
   /** Visible leaves whose selected `RECORDED_AT` parsed as ISO-8601. */
   timestampedLeafCount: number;
@@ -112,6 +114,7 @@ interface PreparedLeaf {
   id: string;
   order: number;
   level: number;
+  wave: number;
   rawMs?: number;
   predecessors: Set<string>;
 }
@@ -237,19 +240,19 @@ function normalizeReplaySteps(rawSteps: readonly RawStep[]): {
   return { steps, durationMs: atMs };
 }
 
-/** Groups visible leaves by layout level; each level is one equally long wave. */
+/** Groups visible leaves by dependency wave; each wave is one equally long step. */
 function buildWaveDemoSteps(leaves: readonly PreparedLeaf[]): {
   steps: OrgTaskGraphTimelineStep[];
   waves: number;
   durationMs: number;
 } {
-  const levels = [...new Set(leaves.map((leaf) => leaf.level))].sort(
+  const waves = [...new Set(leaves.map((leaf) => leaf.wave))].sort(
     (left, right) => left - right
   );
-  const steps = levels.map((level, index) => ({
+  const steps = waves.map((wave, index) => ({
     atMs: index * ORG_TASK_GRAPH_TIMELINE_WAVE_MS,
     nodeIds: leaves
-      .filter((leaf) => leaf.level === level)
+      .filter((leaf) => leaf.wave === wave)
       .map((leaf) => leaf.id),
   }));
   return {
@@ -350,12 +353,13 @@ export function buildOrgTaskGraphTimeline(
       id: node.id,
       order,
       level: node.level,
+      wave: node.wave ?? node.level,
       ...(rawMs !== undefined ? { rawMs } : {}),
       predecessors,
     };
   });
 
-  const levelWaves = new Set(leaves.map((leaf) => leaf.level)).size;
+  const dependencyWaves = new Set(leaves.map((leaf) => leaf.wave)).size;
   if (timestampedLeafCount > 0) {
     const firstTimestampMs = Math.min(
       ...leaves
@@ -368,7 +372,7 @@ export function buildOrgTaskGraphTimeline(
     return {
       mode: 'replay',
       steps,
-      waves: levelWaves,
+      waves: dependencyWaves,
       timestampedLeafCount,
       unparsedTimestampCount,
       durationMs,
