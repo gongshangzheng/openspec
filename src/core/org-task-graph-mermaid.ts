@@ -49,6 +49,8 @@ const STATE_CLASS: Record<OrgTaskGraphNode['state'], string> = {
 export interface RenderOrgTaskGraphMermaidOptions {
   /** Number of task levels to expand, counting the top level as 1. Omit for full expansion. */
   depth?: number;
+  /** Maximum visible nodes; exceeding it throws instead of truncating. */
+  maxNodes?: number;
 }
 
 export interface OrgTaskGraphMermaidResult {
@@ -132,6 +134,16 @@ export function renderOrgTaskGraphMermaid(
   }
 
   const layout = computeOrgTaskGraphLayout(graph, options);
+  if (options.maxNodes !== undefined) {
+    if (!Number.isInteger(options.maxNodes) || options.maxNodes < 1) {
+      throw new Error(`Invalid maxNodes ${String(options.maxNodes)}: expected a positive integer.`);
+    }
+    if (layout.nodes.length > options.maxNodes) {
+      throw new Error(
+        `Cannot render ${layout.nodes.length} visible nodes; the limit is ${options.maxNodes}. Refusing to truncate silently; use --depth to collapse descendants or raise --max-nodes.`
+      );
+    }
+  }
   const visibleDepth = options.depth ?? Number.POSITIVE_INFINITY;
   const layoutNodes = new Map(layout.nodes.map((node) => [node.id, node]));
   const identifiers = new Map<string, string>();

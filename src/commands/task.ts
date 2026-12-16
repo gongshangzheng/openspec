@@ -1169,10 +1169,18 @@ export async function taskCommand(
             ),
           }))
         : undefined;
+    if (action === 'graph' && (format === 'text' || options.json) && loaded.graph.nodes.length > maxNodes) {
+      throw new Error(
+        `Cannot render ${loaded.graph.nodes.length} visible nodes; the limit is ${maxNodes}. Refusing to truncate silently; use --depth to collapse descendants or raise --max-nodes.`
+      );
+    }
     if (format === 'mermaid') {
       const rendered = renderOrgTaskGraphMermaid(
         loaded.graph,
-        mermaidDepth !== undefined ? { depth: mermaidDepth } : {}
+        {
+          ...(mermaidDepth !== undefined ? { depth: mermaidDepth } : {}),
+          maxNodes,
+        }
       );
       console.log(rendered.source);
       if (loaded.persistenceWarning) {
