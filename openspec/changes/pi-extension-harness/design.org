@@ -1,0 +1,127 @@
+#+TITLE: Design
+
+* Context
+
+本设计对应 ~openspec/changes/pi-extension-harness/proposal.org~ 。提案已由用户确认，批准按推荐项实现：一个会话绑定一个目标 change 并持续跟随其生命周期，多活跃场景按完整活跃 change 名称显式选择，不自动续跑，保留五个只读工具且不恢复 ~openspec_task_mutate~，不增加外部依赖或配置项。
+
+当前实现位于单一生成器 ~src/integrations/pi/adapter.ts~ ：~renderPiExtensionSource~ 返回自包含的 ~.pi/extensions/openspec.ts~ 源码，~piHostAdapter~ 只负责受管文件的同步与删除（~src/integrations/pi/adapter.ts:467~ 到 ~:499~）。生成源码当前只注册五个只读工具（~:272~ 到 ~:463~），只导入 Node.js 内置的 ~node:child_process~、~node:path~ 与 ~node:util~，不导入 Pi 运行期包。工作项 100 已在 ~ecde66f1~ 移除 ~openspec_task_mutate~ 及其测试，本设计以该基线为准。
+
+事实来源全部由 OpenSpec CLI 的只读 JSON 接口提供：~openspec list --json~ 提供根、store 作用域与活跃 change 集合；~openspec status --change <id> --json~ 提供规划 artifact 状态、缺失依赖与首个就绪 artifact；~openspec task next --runnable --change <id> --json~ 提供可开工、可恢复与受阻叶任务；~openspec task ready --change <id> --json~ 提供交付与证据确认结果。~src/core/org-task-graph.ts:634~ 决定叶任务分类，~src/core/org-task-evidence.ts:241~ 定义就绪问题清单，~src/commands/task.ts:968~ 在未就绪时以非零状态返回完整 JSON 报告。
+
+* Goals / Non-Goals
+
+目标：
+
+- 在生成扩展内实现绑定、阶段判定、去重注入、压缩后重注入与结束前提醒，不拆分生成文件，不增加运行时依赖。
+- 实现任务共享 ~src/integrations/pi/adapter.ts~ 与测试文件，按 ~tasks.org~ 的依赖链串行执行，不安排并行写入组。
+- 保持五个只读工具的参数、描述与执行结果不变；不恢复变更类工具，不新增命令或工具。
+- 不自动写任何项目文件、不执行任何 OpenSpec 写命令、不弹交互确认、不改写系统提示词和工具输入输出。
+- 所有读取与注入失败静默跳过，事件处理器不向 Pi 抛出异常。
+- 生成源码与测试在 macOS、Linux 与 Windows 路径规则下一致，测试使用 ~path.join~ 与原生路径解析。
+
+非目标：
+
+- 不读取或解析 ~openspec/changes/~ 下的 Org 文件、~task-graph.json~ 或 ~openspec/config.yaml~；项目上下文与操作指导继续由技能和 CLI ~instructions~ 面提供。
+- 不实现 worktree、workspace、目录占用感知、会话切换或后台任务；这些不属于 OpenSpec 规划职责。
+- 不把 harness 逻辑复制到 MCP 或其他宿主；本变更只接入 Pi 生命周期的项目扩展。
+- 不修改主规格与技能模板；规格变化只写入本变更的增量文件。
+
+* Decisions
+
+** 1. 代码落点与职责
+
+只修改生成器 ~src/integrations/pi/adapter.ts~ 与其生成源，不新增运行时模块：
+
+- ~src/integrations/pi/adapter.ts~ ：保留现有工具注册与错误类型；在生成源码中新增 harness 常量、事件类型、绑定与快照状态、CLI 快照读取函数、阶段格式化函数与九个事件处理器；在默认导出函数末尾仅在 ~pi.on~ 可用时注册事件。
+- ~test/integrations/pi/pi-adapter.test.ts~ ：更新加载器以保存事件处理器与追加会话条目，更新“注册事件为空”的断言为精确的九个事件集合，保留生成源码无外部依赖、无本地路径、无禁用宿主调用的断言。
+- ~test/integrations/pi/pi-harness.test.ts~ ：新增基于真实构建 CLI 与假 Pi API 的事件级夹具测试，覆盖生命周期各阶段、绑定规则、压缩重注入、结束前提醒与失败静默；使用隔离临时目录与 ~OPENSPEC_BIN~、~OPENSPEC_CLI_ARGS~ 注入脚本化 CLI。
+- ~test/cli-e2e/shared-org-store-cross-project.test.ts~ ：保持加载生成扩展时只提供 ~registerTool~ 的兼容路径；补充 store 作用域的 harness 提示验证可在该文件或新事件夹具中完成，避免破坏现有跨项目调用断言。
+- 规格增量写入 ~openspec/changes/pi-extension-harness/specs/pi-extension-harness/spec.org~ 与 ~openspec/changes/pi-extension-harness/specs/pi-host-adapter/spec.org~ 。
+
+生成源码不新增文件，不读写文件系统；唯一会话写入是经 ~pi.appendEntry~ 记录的绑定条目，且只在方法可用时调用。受管文件路径继续由已有常量 ~PI_EXTENSION_PATH_SEGMENTS~ 与 ~resolvePiExtensionPath~ 决定，受管头继续使用 ~PI_MANAGED_EXTENSION_HEADER~ 与 ~isManagedPiExtension~。
+
+** 2. 事件注册集合
+
+生成扩展注册且只注册以下九个事件处理器：
+
+~session_start~、~before_agent_start~、~tool_call~、~tool_result~、~turn_end~、~agent_before_settle~、~agent_settled~、~session_compact~、~session_shutdown~。
+
+不注册 ~session_before_compact~、~input~、~context~、~context_with_system~、~message_start~、~message_update~、~message_end~、~turn_start~、~user_bash~，不声明 ~registerCommand~。事件回调只通过闭包状态协作，不保存宿主上下文对象跨事件复用，除当前调用需要外不缓存 ~ctx~ 引用。
+
+** 3. 绑定与作用域
+
+会话状态包含当前作用域的根路径、可选 store 标识、绑定 change 名称、最近快照、注入指纹、待注入更新、工具调用临时表、本轮活动标记与最近验证指导。作用域以 ~openspec list --json~ 返回的 ~root.path~ 与可选 ~root.store_id~ 为准；作用域变化时清空本地绑定与快照，不向其他根或 store 延续绑定。
+
+绑定判定在每次 ~before_agent_start~ 的用户回合与 ~session_start~ 恢复阶段执行：
+
+- 读取活跃 change 名称列表；列表读取失败时保持原状态且不注入。
+- 当前绑定不在活跃列表时解除绑定，写入一条清空绑定元数据，并按未绑定规则处理剩余活跃集合。
+- 未绑定时，单个活跃 change 自动绑定；多个活跃 change 不选择目标，只在活跃集合首次出现或变化时注入一次名称清单与选择说明。用户输入中完整匹配到唯一一个活跃 change 名称时绑定该 change；完整匹配通过扫描名称前后字符实现，前后均为名称字符时不视为完整匹配，避免把更长标识符中的片段当作目标名称。匹配不到或匹配多个不同名称时保持未绑定。
+- 已绑定时保持绑定；用户输入完整匹配到唯一一个其他活跃 change 名称时切换并记录新绑定；匹配多个或未匹配时保持原绑定。
+- 全部活跃 change 消失时解除绑定并写入清空元数据，不注入任何消息。
+
+绑定持久化使用 ~pi.appendEntry~ 与固定自定义类型 ~openspec-harness-binding~，数据仅含 ~change~（切换或清空时为字符串或空值）、~rootPath~ 与可选 ~store~。~session_start~ 的 ~reason~ 为 ~new~ 时不恢复；其他原因读取 ~ctx.sessionManager.getEntries()~ 中最后一条该类型条目，仅当根路径、store 标识与当前作用域一致且 change 仍在活跃列表时恢复。任何读取或方法缺失都按未绑定处理。
+
+** 4. 快照与阶段判定
+
+快照读取顺序固定，每轮可行动边界最多执行一次，每个 CLI 调用带四秒超时与当前事件上下文取消信号；任何命令启动失败、超时、非 JSON 输出、非零退出或结构缺失都返回失败，调用方静默跳过本轮注入并短暂记录失败冷却（五秒），避免连续往返重复拉起进程。
+
+- 先读 ~openspec list --json~，得到根路径、可选 ~store_id~ 与活跃名称；根或 ~changes~ 缺失视为失败。后续目标 change 的读取命令都附带 ~--store <store_id>~（存在时），建议命令文本也附带同一作用域参数。
+- 对绑定 change 读取 ~openspec status --change <id> --json~。~isPlanningComplete~ 为假时进入规划阶段，按 ~artifacts~ 数组的声明顺序取第一个状态为 ~ready~ 的 artifact；没有就绪项时取第一个 ~blocked~ 项并读取 ~missingDeps~，不自行假定 ~specs~、~design~ 的固定顺序。
+- 规划完成时读取 ~openspec task next --runnable --change <id> --json~ 与 ~openspec task ready --change <id> --json~（后者允许非零退出并读取含 ~ready~ 布尔值的 JSON 报告）。阶段判定顺序为：~task ready~ 的 ~ready~ 为真时进入验证与归档；存在 ~resumable~ 叶任务时进入实现中；存在 ~startable~ 叶任务时进入可开工；~runnable~ 的 ~state~ 为 ~empty~ 时进入任务为空；仅有受阻候选时进入受阻；其余 ~state~ 为 ~all_done~ 且 ~ready~ 为假时进入待验证或证据缺口。快照保留可开工、可恢复、受阻候选列表、~ready~ 计数与问题代码，用于指纹与提示。
+- 指纹由绑定 change、作用域、阶段种类、规划 artifact 标识与状态与缺失依赖、可开工与可恢复与受阻任务身份集合、就绪布尔值与问题代码集合以及最近指导代码组成。指纹相同则不重复注入；仅阶段或关键事实变化时产生新内容。
+
+生成消息按阶段填入简短事实与下一步命令，单条提示限制为少量行，候选列表最多展示前五项并附总数，问题消息单条截断到 180 字符以内。命令文本由固定模板拼接实际 change 名称、任务选择器与可选 ~--store~ 参数，不执行任何命令。
+
+- 规划阶段：给出目标 change、下一 artifact 标识与输出路径、缺失依赖（若有）和 ~openspec instructions <artifact> --change <id> --json~；下一 artifact 为 ~tasks~ 时附任务创建前检查与预览提示。
+- 可开工任务阶段：列出就绪叶任务的位置、~id:<orgId>~ 与标题，提示确认最小原子任务与验收标准，给出 ~openspec task next --start --change <id> --json~；若最近从工具结果捕获到结构化 ~guidance~，原样附上其 ~message~。
+- 实现中阶段：列出当前 ~DOING~ 叶任务，提示核对验收标准并记录证据与完成，给出 ~openspec task show~、~openspec task evidence~、~openspec task done~ 命令；若捕获到匹配当前 change 的结构化 ~guidance~，原样附上其 ~message~。
+- 受阻阶段：列出前几个受阻任务及其依赖阻塞原因，给出只读重查命令，不建议绕过入口检查。
+- 待验证阶段：给出已验证 ~DONE~ 数量与总数、首先出现的问题代码与消息摘要，给出 ~openspec task ready~ 重查命令与使用 ~openspec task show~ 查看单条任务的命令。
+- 验证与归档阶段：宣布所有叶任务已确认就绪，给出 ~openspec validate <change> --strict --json~ 与经用户确认后的 ~openspec archive <change>~；不执行归档。
+- 多活跃未绑定阶段：列出活跃 change 名称与一次选择说明，给出 ~openspec list --json~。
+- 解除绑定、已归档或无活跃 change：不生成任何消息。
+
+** 5. 事件协作
+
+- ~session_start~：重置内存快照与临时标记，读取列表并恢复兼容的会话条目绑定，不返回消息。
+- ~before_agent_start~：仅处理 ~messageType~ 为 ~user~ 的回合，其余类型只重置本轮标记并返回空。刷新列表并应用绑定规则；若绑定有效则读取快照，在指纹不同于上次注入或没有上次注入记录时返回 ~message~ 对象（~customType~ 为 ~openspec-harness~，~display~ 为假），不返回或修改 ~systemPrompt~ 与 ~systemPromptOptions~。多活跃未绑定消息也以独立指纹去重。
+- ~tool_call~：只观察并把工具调用标识记入临时表，不返回阻塞、不修改输入。OpenSpec 工具名、命令文本含 ~openspec~ 的 shell 调用以及写入路径位于当前根 ~openspec/changes/~ 下的编辑或写入视为相关调用；成功完成这些调用中的写入型操作或工作区编辑会标记本轮存在活动，供结束前提醒使用。
+- ~tool_result~：读取临时表并删除记录；不修改返回内容。相关调用若未标记错误，捕获可能的 ~guidance~，刷新列表与当前绑定快照，并在指纹不同时记录待注入更新；目标 change 不在活跃列表时解除绑定并记录清空元数据。正常实现文件编辑只标记本轮活动，不触发快照读取。失败结果不抛出异常。
+- ~turn_end~：只在有待注入更新、本轮工具结果自然推动下一次模型请求（~event.toolResults~ 非空）且指纹仍不同于上次注入时，把一条 ~custom_message~ 条目追加到返回的 ~entries~；不设置 ~continue~。没有自然下一请求或指纹未变时清除待注入标记，不返回消息。
+- ~agent_before_settle~：被中止的回合不处理。本轮有活动且绑定有效时，读取最新列表与快照；阶段仍需下一步且本轮尚未针对该指纹提醒过时，向 ~event.entries~ 追加一条与当前阶段内容相同的 ~custom_message~，把该指纹记为已提醒并更新上次注入指纹；不返回 ~continue~，由下一次用户输入自然看到提醒。最新读取失败时静默返回，不使用过期快照注入。
+- ~agent_settled~：只清理本轮活动、待注入、临时工具表与结束前提醒标记，不修改绑定、快照或上次注入指纹。
+- ~session_compact~：不生成或替换摘要；把上次注入指纹清空，并把已有快照标为待重新注入，使同一回合后续 ~turn_end~ 或 ~agent_before_settle~、或下一次 ~before_agent_start~ 重新注入当前阶段。
+- ~session_shutdown~：只清空内存状态，不写会话条目、不注入。
+
+** 6. 指导捕获与自定义消息
+
+~tool_result~ 捕获的 ~guidance~ 只接受含字符串 ~message~ 的对象，来源依次为结构化工具结果的 ~details.details.guidance~、~details.guidance~、~details.started[].guidance~，以及可解析为 JSON 的文本内容中的同位置字段。只有调用目标 change 为空或与当前绑定一致时保留，并保存在当前绑定状态；阶段离开实现中时清除。捕获值只作为原样文本追加到实现中提示，不解释、不生成角色合同，也不用于门禁。
+
+所有注入都使用固定自定义类型 ~openspec-harness~，返回给 ~before_agent_start~ 的 ~message~ 与加入 ~entries~ 的条目都使用该类型与 ~display: false~，避免改变系统提示词或 TUI 布局。文本统一使用简短英文模板与真实 CLI 字段值，避免本地化词与 Markdown 失效。
+
+** 7. 失败与兼容
+
+所有事件处理器包裹内部错误捕获，任何 CLI、会话条目或上下文读取异常都只返回空或未修改的原事件值，不调用 ~ctx.ui.confirm~ 或通知 UI。CLI 失败后记录五秒冷却时间戳，冷却期间跳过新的 harness 读取，避免每个回合重复启动失败进程；会话关闭或新会话启动时清空冷却。工具自身既有错误语义不变，~runOpenSpecJson~ 仅新增可选超时参数供 harness 调用使用，工具调用不传超时参数。
+
+所有路径使用 ~node:path~ 的 ~resolve~、~join~、~relative~ 与 ~sep~，不拼接斜杠字符串；调用使用 ~execFile~ 参数数组且不经过 shell。生成源码只导入 Node.js 内置模块，测试断言不含 Pi 运行期包、外部依赖、本地检出路径与禁用的宿主调用字符串。
+
+* Risks / Trade-offs
+
+- *每轮提示延迟*：用户回合前最多四次 CLI 调用（活跃列表、目标状态、可开工与可恢复任务、就绪报告），约增加数百毫秒；通过四秒超时、失败冷却、单边界一次刷新与保留既有遥测关闭环境控制。工具调用后的刷新只对相关调用与 ~openspec/changes/~ 写入触发。
+- *绑定误判*：自然语言完整名称匹配在多个活跃名称同时出现时保持原绑定，不自动切换；未绑定时也不猜测。提示中明确要求用户指定唯一名称。
+- *上下文噪声*：提示只包含阶段、少量事实与命令，指纹去重避免同状态重复；压缩后强制重注入可能重复一次当前阶段，这是保持长会话状态可见性的有意代价。
+- *结束前提醒不续跑*：按批准默认不加 ~continue~，提醒在代理结束后写入会话，用户下一次输入时才被模型再次看到；不产生额外模型调用与成本。
+- *会话条目写入*：~pi.appendEntry~ 会向 Pi 会话文件追加小型元数据条目，不进入模型上下文也不写项目文件；宿主缺少该方法时自动跳过，绑定仍在本会话内存内有效。
+- *事件宿主差异*：不同 Pi 版本事件字段可能缺省；处理器全部按可选字段读取，缺失时保持静默，不抛出。
+
+* Migration Plan
+
+- 实现后先运行构建与 lint，再运行 Pi 适配器测试、跨项目 store e2e 与新增事件级测试，最后运行完整测试与 ~openspec validate pi-extension-harness --strict --json~。
+- 生成文件契约未变，已有受管扩展通过 ~openspec update~ 刷新；不需要数据迁移或全局配置变更。
+- 分支完成后合入本地 ~main~；主检出 ~/Volumes/LEGION_PSSD/code/openspec~ 存在未提交 WIP，刷新其 ~.pi/extensions/openspec.ts~ 时只替换受管扩展文件，不运行会覆盖 WIP 的批量技能更新。其他受管项目若需刷新只报告，不跨项目写入。
+- 回退方式为恢复生成器与测试改动并再次运行 ~openspec update~ 重新生成旧的受管扩展。
+
+* Open Questions
+
+无。提案中的五个待确认项均按用户批准推荐项落定：完整名称显式选择与切换、第二阶段会话条目持久化、结束前不自动续跑、第一阶段保留五个只读工具、不新增项目配置且不做真实模型试跑。

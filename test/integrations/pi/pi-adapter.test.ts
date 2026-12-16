@@ -313,9 +313,19 @@ describe('pi host adapter lifecycle and extension tools', () => {
       'openspec_task_show',
       'openspec_validate',
     ]);
-    // Single pure extension: no slash commands and no lifecycle hooks.
+    // The extension registers harness lifecycle handlers and no slash commands.
     expect(commands).toEqual([]);
-    expect(events).toEqual([]);
+    expect([...events].sort()).toEqual([
+      'agent_before_settle',
+      'agent_settled',
+      'before_agent_start',
+      'session_compact',
+      'session_shutdown',
+      'session_start',
+      'tool_call',
+      'tool_result',
+      'turn_end',
+    ]);
     for (const tool of tools.values()) {
       expect(tool.parameters.type).toBe('object');
       expect(typeof tool.execute).toBe('function');

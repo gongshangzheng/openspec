@@ -605,13 +605,30 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
       fs.mkdirSync(piScratch, { recursive: true });
       const piExtPath = path.join(piScratch, 'openspec.ts');
       fs.writeFileSync(piExtPath, renderPiExtensionSource(), 'utf-8');
+      const piHandlers = new Map<
+        string,
+        Array<(event: Record<string, unknown>, ctx?: Record<string, unknown>) => unknown>
+      >();
+      const appendedEntries: Array<{ customType: string; data: unknown }> = [];
       const mod = (await import(pathToFileURL(piExtPath).href)) as {
-        default: (pi: { registerTool: (tool: RegisteredPiTool) => void }) => void;
+        default: (pi: {
+          registerTool: (tool: RegisteredPiTool) => void;
+          on?: (event: string, handler: (event: Record<string, unknown>, ctx?: Record<string, unknown>) => unknown) => void;
+          appendEntry?: (customType: string, data?: unknown) => void;
+        }) => void;
       };
       const piTools = new Map<string, RegisteredPiTool>();
       mod.default({
         registerTool(tool) {
           piTools.set(tool.name, tool);
+        },
+        on(event, handler) {
+          const list = piHandlers.get(event) ?? [];
+          list.push(handler);
+          piHandlers.set(event, list);
+        },
+        appendEntry(customType, data) {
+          appendedEntries.push({ customType, data });
         },
       });
 
@@ -621,6 +638,36 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
           OPENSPEC_BIN: process.execPath,
           OPENSPEC_CLI_ARGS: JSON.stringify([cliBin]),
         });
+
+        const harnessCtx = {
+          cwd: serviceA,
+          sessionManager: {
+            getEntries: () => [
+              {
+                type: 'custom',
+                customType: 'openspec-harness-binding',
+                data: { change: 'adapter-smoke', rootPath: orgPlanning, store: 'org-planning' },
+              },
+            ],
+          },
+        };
+        for (const handler of piHandlers.get('session_start') ?? []) {
+          await handler({ reason: 'resume' }, harnessCtx);
+        }
+        let harnessStage: unknown;
+        for (const handler of piHandlers.get('before_agent_start') ?? []) {
+          harnessStage = await handler({ messageType: 'user', prompt: 'continue' }, harnessCtx);
+        }
+        expect(harnessStage).toMatchObject({
+          message: {
+            customType: 'openspec-harness',
+            content: expect.stringContaining('change adapter-smoke'),
+          },
+        });
+        expect((harnessStage as { message: { content: string } }).message.content).toContain(
+          '--store org-planning'
+        );
+        expect(appendedEntries).toEqual([]);
         const createPiTask = await runCLI(
           [
             'task',
