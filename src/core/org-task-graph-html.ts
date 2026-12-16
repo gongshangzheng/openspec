@@ -280,11 +280,14 @@ export function renderOrgTaskGraphHtml(options: RenderOrgTaskGraphHtmlOptions): 
   const data = buildData(options);
   const title = escapeHtml(options.changeName ?? 'OpenSpec task graph');
   const json = escapeJsonForHtml(JSON.stringify(data));
-  const output = template
-    .replace(TASK_GRAPH_HTML_TITLE_PLACEHOLDER, title)
-    .replace(TASK_GRAPH_HTML_DATA_PLACEHOLDER, json);
-  if (output.includes(TASK_GRAPH_HTML_TITLE_PLACEHOLDER) || output.includes(TASK_GRAPH_HTML_DATA_PLACEHOLDER)) {
-    throw new Error('HTML template placeholders remain after rendering.');
-  }
-  return output;
+  // One pass over the original template: replacing in sequence would match a
+  // placeholder embedded in the title, and function replacers keep `$&`/`$'`
+  // in user text literal.
+  const placeholderPattern = new RegExp(
+    `${TASK_GRAPH_HTML_TITLE_PLACEHOLDER}|${TASK_GRAPH_HTML_DATA_PLACEHOLDER}`,
+    'gu'
+  );
+  return template.replace(placeholderPattern, (placeholder) =>
+    placeholder === TASK_GRAPH_HTML_TITLE_PLACEHOLDER ? title : json
+  );
 }

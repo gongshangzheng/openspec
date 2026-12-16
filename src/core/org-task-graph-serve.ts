@@ -90,8 +90,8 @@ function renderUnselectedPage(changes: OrgTaskGraphChangeRecord[]): string {
     .replaceAll('\\u2028', '\\\\u2028')
     .replaceAll('\\u2029', '\\\\u2029');
   return TASK_GRAPH_HTML_TEMPLATE
-    .replace(TASK_GRAPH_HTML_TITLE_PLACEHOLDER, 'OpenSpec task graph')
-    .replace(TASK_GRAPH_HTML_DATA_PLACEHOLDER, escaped);
+    .replace(TASK_GRAPH_HTML_TITLE_PLACEHOLDER, () => 'OpenSpec task graph')
+    .replace(TASK_GRAPH_HTML_DATA_PLACEHOLDER, () => escaped);
 }
 
 function pagePayload(html: string): Record<string, unknown> {

@@ -235,6 +235,50 @@ describe('renderOrgTaskGraphHtml', () => {
     expect((data.stats as Record<string, number>).unresolvedDependencies).toBe(1);
   });
 
+  it('renders task text and change names with placeholders and replacement patterns literally', () => {
+    const hostile = '__TASK_GRAPH_DATA__ __TASK_GRAPH_TITLE__ $& $` $\' $$ $1';
+    const hostileSource = [
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      `* TODO ${hostile}`,
+      ':PROPERTIES:',
+      ':ID: hostile-id',
+      ':END:',
+      hostile,
+    ].join('\n');
+    const document = parseOrgTasksDocument(hostileSource, 'tasks.org');
+    const graph = buildOrgTaskGraphFromContent(hostileSource);
+    const layout = computeOrgTaskGraphLayout(graph);
+    const timeline = buildOrgTaskGraphTimeline({
+      nodes: layout.nodes.map((layoutNode) => {
+        const node = graph.nodes.find((candidate) => candidate.id === layoutNode.id)!;
+        return {
+          id: node.id,
+          role: node.role,
+          level: layoutNode.level,
+          wave: layoutNode.wave,
+          parentId: node.parentId,
+          childIds: node.childIds,
+          dependencies: node.dependencies,
+          evidence: node.evidence,
+        };
+      }),
+      edges: graph.edges,
+    });
+
+    const html = renderOrgTaskGraphHtml({ graph, layout, timeline, document, changeName: hostile });
+    const data = embeddedData(html);
+    expect(data.change).toBe(hostile);
+    const nodes = data.nodes as Array<Record<string, unknown>>;
+    expect(nodes.find((node) => node.id === 'hostile-id')?.title).toBe(hostile);
+    const escapedTitle = hostile
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&#39;');
+    expect(html).toContain(`<title>${escapedTitle}</title>`);
+  });
+
   it('rejects templates with missing or duplicated placeholders', () => {
     const options = fixture();
     expect(() => renderOrgTaskGraphHtml({ ...options, template: 'missing placeholders' })).toThrow(/exactly once/u);
