@@ -68,6 +68,24 @@ describe('spec-driven-org markup instructions', () => {
     }
   });
 
+  it('documents inserting unforeseen tasks with role boundaries', () => {
+    const instructions = [
+      schema.artifacts.find(candidate => candidate.id === 'tasks')?.instruction ?? '',
+      schema.apply?.instruction ?? '',
+    ];
+    const insertLines = instructions.flatMap(instruction =>
+      instruction.split('\n').filter(line => /unforeseen work/i.test(line))
+    );
+
+    expect(insertLines).toHaveLength(2);
+    for (const line of insertLines) {
+      expect(line).toContain('insert new tasks as needed');
+      expect(line).toContain('clear acceptance criteria and dependencies');
+      expect(line).toContain('solo or planner');
+      expect(line).toContain('executor and verifier report them');
+    }
+  });
+
   it('gives each template an Org span example without ASCII backticks', () => {
     for (const file of TEMPLATE_FILES) {
       const content = fs.readFileSync(path.join(SCHEMA_DIR, 'templates', file), 'utf-8');

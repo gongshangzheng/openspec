@@ -1793,7 +1793,7 @@ function applyEvidence(
 
 const TASK_START_GUIDANCE = {
   code: 'review_task_granularity',
-  message: 'Before implementation, check for independent outcomes, unclear acceptance criteria, or missing inputs. If splitting is needed, split directly, explaining criteria and dependencies: split into children when the parent remains one deliverable, or sibling replacements otherwise. For an existing parent, work through its children before overall acceptance.',
+  message: 'Before implementation, check for independent outcomes, unclear acceptance criteria, or missing inputs. If splitting is needed, split directly, explaining criteria and dependencies: split into children when the parent remains one deliverable, or sibling replacements otherwise. When you discover unforeseen work, insert new tasks as needed with clear acceptance criteria and dependencies, using child or sibling splits when needed, rather than ignoring it or forcing it into the current task; only roles with task-graph write access (solo or planner) insert tasks, while executor and verifier report them. For an existing parent, work through its children before overall acceptance.',
 };
 
 function formatEntryBlockers(node: OrgTaskExecutionNode): string {
