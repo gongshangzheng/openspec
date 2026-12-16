@@ -8,16 +8,16 @@ const REPO_ROOT = path.join(__dirname, '..', '..', '..');
 const SCHEMA_DIR = path.join(REPO_ROOT, 'schemas', 'spec-driven-org');
 const SCHEMA_PATH = path.join(SCHEMA_DIR, 'schema.yaml');
 
-const MARKUP_CLAUSE =
-  'Markup convention: wrap inline code, paths, commands, options, and identifiers in ~...~; write source blocks as ~#+BEGIN_SRC <lang>~ and ~#+END_SRC~; use Org asterisks for headings; backticks and Markdown fences are plain characters in Org artifacts.';
+const ORG_SYNTAX_CLAUSE =
+  'Org syntax only: this change .org document MUST use Org syntax (Org headings, :PROPERTIES: drawers, - lists, ~code~, #+BEGIN_SRC blocks, | tables); never use Markdown syntax (# headings, backtick fences, or Markdown checkboxes).';
 
 const ARTIFACT_IDS = ['proposal', 'specs', 'design', 'tasks'] as const;
-const TEMPLATE_FILES = ['proposal.org', 'design.org', 'tasks.org'] as const;
+const TEMPLATE_FILES = ['proposal.org', 'design.org', 'spec.org', 'tasks.org'] as const;
 
 describe('spec-driven-org markup instructions', () => {
   const schema = parseSchema(fs.readFileSync(SCHEMA_PATH, 'utf-8'));
 
-  it('puts the same Org markup clause in all four artifact instructions and apply', () => {
+  it('puts the same Org syntax clause at the start of all four artifact instructions and apply', () => {
     const instructions = new Map<string, string>();
 
     for (const id of ARTIFACT_IDS) {
@@ -30,8 +30,8 @@ describe('spec-driven-org markup instructions', () => {
 
     for (const [id, instruction] of instructions) {
       expect(instruction, `${id} instruction is empty`).not.toBe('');
-      expect(instruction, `${id} instruction is missing the markup clause`).toContain(
-        MARKUP_CLAUSE
+      expect(instruction.trimStart(), `${id} instruction is missing the Org syntax clause`).toMatch(
+        new RegExp(`^${ORG_SYNTAX_CLAUSE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`)
       );
     }
   });
@@ -86,11 +86,15 @@ describe('spec-driven-org markup instructions', () => {
     }
   });
 
-  it('gives each template an Org span example without ASCII backticks', () => {
+  it('gives each template an Org syntax requirement and span example without ASCII backticks', () => {
     for (const file of TEMPLATE_FILES) {
       const content = fs.readFileSync(path.join(SCHEMA_DIR, 'templates', file), 'utf-8');
       expect(content, `${file} has no ~...~ example`).toMatch(/~[^~\n]+~/);
       expect(content, `${file} contains an ASCII backtick`).not.toContain('`');
+      expect(content, `${file} does not require Org syntax`).toContain('Org syntax only');
+      expect(content, `${file} does not prohibit Markdown syntax`).toContain(
+        'never Markdown syntax'
+      );
     }
   });
 });

@@ -7,6 +7,7 @@
 import type { SkillTemplate, CommandTemplate } from '../types.js';
 import { STORE_SELECTION_GUIDANCE } from './store-selection.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
+import { ORG_SKILL_GUIDANCE } from '../../org-authoring-guidance.js';
 
 const BLOCKED_STATE_HANDOFF =
   'show the missing artifacts and the recovery step from the CLI’s `instruction` field. Keep the selected store on any follow-up command.';
@@ -26,6 +27,8 @@ const ARCHIVE_HANDOFF =
  */
 export function getApplyInstructions(): string {
   return `Implement tasks from an OpenSpec change.
+
+${ORG_SKILL_GUIDANCE}
 
 ${STORE_SELECTION_GUIDANCE}
 
@@ -137,6 +140,7 @@ ${PROJECT_ROOT_GUARD}
      - As \`solo\` or \`planner\` you own task state: record verification evidence first via \`openspec task evidence <id> --change "<name>" --result pass --body "..."\`, then mark complete via \`openspec task done <id> --change "<name>"\` (or \`openspec task reopen <id> --change "<name>"\` if follow-up work is needed)
      - As \`executor\` or \`verifier\` you do not own task state: implement and report, and leave \`openspec task evidence\` / \`done\` / \`abort\` / \`reopen\` to the parent
      - Verify archive readiness with \`openspec task ready --change "<name>"\` and never create a \`tasks.md\` projection
+     - If your role owns task edits, keep \`tasks.org\` in Org syntax (star headings, \`:PROPERTIES:\` drawers, \`~code~\`); never write Markdown syntax or \`- [ ]\` checkboxes
    - Rerun the apply instructions and confirm that task is now done and progress changed
    - Continue to next task
 

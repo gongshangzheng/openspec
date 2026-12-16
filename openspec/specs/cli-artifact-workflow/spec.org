@@ -110,7 +110,8 @@ The system SHALL output enriched instructions for creating an artifact, includin
 
 *** Scenario: Org schema artifact instructions include concise Org syntax card
 - *WHEN* user runs ~openspec instructions <artifact> --change <id>~ (text or ~--json~) for an Org schema (such as ~spec-driven-org~ or a derived ~.org~ fork) and an ~.org~ artifact (~proposal~, ~specs~, ~design~, or ~tasks~)
-- *THEN* the output includes a concise Org-mode syntax card (~syntaxHint~ in JSON and a ~<syntax_hint>~ section in text) covering headings, inline code delimiters, source blocks, and cross-platform path rules
+- *THEN* the output includes a concise Org-mode syntax card (~syntaxHint~ in JSON and a ~<syntax_hint>~ section in text) stating that all change ~.org~ documents MUST use Org syntax and never Markdown syntax, and covering headings, property drawers, lists, inline code delimiters, source blocks, tables, and cross-platform path rules
+- *AND* in text output the ~<syntax_hint>~ section appears before the template and instruction guidance
 
 *** Scenario: Markdown schema instructions omit Org syntax card
 - *WHEN* user runs ~openspec instructions <artifact> --change <id>~ for a Markdown schema (such as ~spec-driven~)
@@ -351,7 +352,7 @@ OpenSpec SHALL offer a built-in ~spec-driven-org~ workflow selectable by existin
 - *GIVEN* the planning home selects ~spec-driven-org~
 - *WHEN* a user creates a change and requests artifact instructions or template paths
 - *THEN* the CLI identifies the Org templates and destinations
-- *AND* examples and the conditional syntax card in artifact instructions use native Org markup for that artifact
+- *AND* every artifact and apply instruction and every change template requires Org syntax for change ~.org~ documents and prohibits Markdown syntax
 
 *** Scenario: Status detects only selected artifacts
 - *GIVEN* a ~spec-driven-org~ change contains ~proposal.org~ and only a Markdown design file

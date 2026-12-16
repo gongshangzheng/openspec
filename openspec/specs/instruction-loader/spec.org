@@ -52,7 +52,8 @@ The system SHALL enrich templates with change-specific context, and SHALL includ
 
 *** Scenario: Include Org-mode syntax card for Org schema artifacts
 - *WHEN* ~generateInstructions~ runs for an Org schema (such as ~spec-driven-org~ or a derived ~.org~ fork) and an ~.org~ artifact
-- *THEN* the returned instructions include ~syntaxHint~ containing concise Org-mode rules (star headings, matched inline emphasis, ~#+BEGIN_SRC~ blocks, ~$HOME/...~ paths, no Markdown headings or backticks)
+- *THEN* the returned instructions include ~syntaxHint~ stating that all change ~.org~ documents MUST use Org syntax (Org headings, property drawers, lists, inline code, source blocks, tables) and never Markdown syntax
+- *AND* the card keeps the concise rules for star headings, matched inline emphasis, ~#+BEGIN_SRC~ blocks, ~$HOME/...~ paths, and no Markdown headings or backticks
 
 *** Scenario: Omit Org-mode syntax card for Markdown schemas
 - *WHEN* ~generateInstructions~ runs for a Markdown schema (such as ~spec-driven~)

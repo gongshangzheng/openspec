@@ -7,6 +7,7 @@
 import type { SkillTemplate, CommandTemplate } from '../types.js';
 import { STORE_SELECTION_GUIDANCE } from './store-selection.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
+import { ORG_SKILL_GUIDANCE } from '../../org-authoring-guidance.js';
 
 const SKILL_APPLY_HANDOFF =
   'ask me to apply it';
@@ -29,6 +30,8 @@ I'll create a change with the artifacts your schema defines. With the default sp
 - tasks.md (implementation steps)
 
 With a native Org schema (\`spec-driven-org\` or a custom \`.org\` fork), I create native \`.org\` artifacts (\`proposal.org\`, \`specs/<capability-path>/spec.org\`, \`design.org\`, \`tasks.org\`), seed tasks with \`openspec task create\`, and never generate a \`tasks.md\` projection.
+
+${ORG_SKILL_GUIDANCE}
 
 \`<capability-path>\` is the spec directory relative to \`specs/\` (for example, \`user-auth\` or \`identity/user-auth\`). Preserve an existing capability's full path and follow the project's established organization for new capabilities.
 
@@ -117,6 +120,7 @@ ${PROJECT_ROOT_GUARD}
         - \`rules\`: Artifact-specific rules (constraints for you - do NOT include in output)
         - \`template\`: The structure to use for your output file
         - \`instruction\`: Schema-specific guidance for this artifact type
+        - \`syntaxHint\`: mandatory Org syntax rules for \`.org\` artifacts; follow them exactly
         - \`skipped\`/\`warning\`: present when the change declares skip_specs and this artifact must NOT be created - stop and pick another artifact
         - \`resolvedOutputPath\`: Resolved path or pattern to write the artifact
         - \`dependencies\`: Completed artifacts to read for context
@@ -161,6 +165,7 @@ After completing all artifacts, summarize:
 **Artifact Creation Guidelines**
 
 - Follow the \`instruction\` field from \`openspec instructions\` for each artifact type - it is the authoritative guidance, even for familiar artifact names
+- For \`.org\` artifacts, apply the Org syntax guidance above and the returned \`syntaxHint\`; write each file in Org syntax
 - When the active schema tracks \`.org\` tasks (\`spec-driven-org\` or a custom \`.org\` fork), seed or refine \`tasks.org\` using \`openspec task check-id <position>\` and \`openspec task create\` with concrete acceptance criteria on leaf tasks. New lists use \`#+OPENSPEC_TASK_MODEL: leaf-v1\` with real task headings (\`:ID:\` assigned by CLI at every level) and direct body prose — never plain group headings or \`Description\` subsections; Day-0 \`create\` initializes missing/blank \`tasks.org\` automatically. Never generate a \`tasks.md\` projection
 - If the \`instruction\` field directs you to use a specific skill or command to create the artifact, invoke it instead of writing the artifact directly - but only once you have chosen and checked the output path, and only if it can write there
 - The schema defines what each artifact should contain - follow it
@@ -200,6 +205,8 @@ I'll create a change with the artifacts your schema defines. With the default sp
 - tasks.md (implementation steps)
 
 With a native Org schema (\`spec-driven-org\` or a custom \`.org\` fork), I create native \`.org\` artifacts (\`proposal.org\`, \`specs/<capability-path>/spec.org\`, \`design.org\`, \`tasks.org\`), seed tasks with \`openspec task create\`, and never generate a \`tasks.md\` projection.
+
+${ORG_SKILL_GUIDANCE}
 
 \`<capability-path>\` is the spec directory relative to \`specs/\` (for example, \`user-auth\` or \`identity/user-auth\`). Preserve an existing capability's full path and follow the project's established organization for new capabilities.
 
@@ -288,6 +295,7 @@ ${PROJECT_ROOT_GUARD}
         - \`rules\`: Artifact-specific rules (constraints for you - do NOT include in output)
         - \`template\`: The structure to use for your output file
         - \`instruction\`: Schema-specific guidance for this artifact type
+        - \`syntaxHint\`: mandatory Org syntax rules for \`.org\` artifacts; follow them exactly
         - \`skipped\`/\`warning\`: present when the change declares skip_specs and this artifact must NOT be created - stop and pick another artifact
         - \`resolvedOutputPath\`: Resolved path or pattern to write the artifact
         - \`dependencies\`: Completed artifacts to read for context
@@ -332,6 +340,7 @@ After completing all artifacts, summarize:
 **Artifact Creation Guidelines**
 
 - Follow the \`instruction\` field from \`openspec instructions\` for each artifact type - it is the authoritative guidance, even for familiar artifact names
+- For \`.org\` artifacts, apply the Org syntax guidance above and the returned \`syntaxHint\`; write each file in Org syntax
 - When the active schema tracks \`.org\` tasks (\`spec-driven-org\` or a custom \`.org\` fork), seed or refine \`tasks.org\` using \`openspec task check-id <position>\` and \`openspec task create\` with concrete acceptance criteria on leaf tasks. New lists use \`#+OPENSPEC_TASK_MODEL: leaf-v1\` with real task headings (\`:ID:\` assigned by CLI at every level) and direct body prose — never plain group headings or \`Description\` subsections; Day-0 \`create\` initializes missing/blank \`tasks.org\` automatically. Never generate a \`tasks.md\` projection
 - If the \`instruction\` field directs you to use a specific skill or command to create the artifact, invoke it instead of writing the artifact directly - but only once you have chosen and checked the output path, and only if it can write there
 - The schema defines what each artifact should contain - follow it

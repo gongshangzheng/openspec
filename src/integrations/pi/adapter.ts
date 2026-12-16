@@ -3,6 +3,7 @@ import type {
   HostAdapterDefinition,
   HostAdapterSyncContext,
 } from '../../core/host-adapters/registry.js';
+import { ORG_SKILL_GUIDANCE } from '../../core/org-authoring-guidance.js';
 
 export const PI_EXTENSION_PATH_SEGMENTS = ['.pi', 'extensions', 'openspec.ts'] as const;
 export const PI_MANAGED_EXTENSION_HEADER = '// Managed by OpenSpec — do not edit manually';
@@ -32,6 +33,7 @@ import * as path from 'node:path';
 import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
+const ORG_AUTHORING_GUIDANCE = ${JSON.stringify(ORG_SKILL_GUIDANCE)};
 
 export interface PiToolContent {
   type: 'text';
@@ -753,6 +755,9 @@ async function buildHarnessSnapshot(
     if (outputPath.length > 0) {
       lines.push('Next artifact: ' + artifactId + ' -> ' + outputPath);
     }
+    if (outputPath.toLowerCase().endsWith('.org')) {
+      lines.push(ORG_AUTHORING_GUIDANCE);
+    }
     if (artifactId === 'tasks') {
       lines.push(
         'Before creating tasks, confirm each leaf covers one smallest coherent behavior and preview structure changes as instructed.'
@@ -939,6 +944,7 @@ async function buildHarnessSnapshot(
     const lines = [
       'OpenSpec harness - change ' + change + ' [tasks: empty]',
       'No Org tasks have been defined yet.',
+      ORG_AUTHORING_GUIDANCE,
       'Next: create leaf tasks for the change, then run ' +
         harnessCommand('openspec task list --change ' + change + ' --json', store),
       'Instructions: ' +

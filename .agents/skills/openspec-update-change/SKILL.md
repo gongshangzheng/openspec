@@ -12,6 +12,10 @@ metadata:
 
 Revise a change's existing planning artifacts and keep them coherent. Never edit code.
 
+**Org syntax for `.org` change documents (mandatory)**
+- All `.org` change documents (`proposal.org`, `design.org`, `tasks.org`, `specs/**/*.org`) MUST use Org syntax (Org headings, property drawers, lists, inline code, source blocks, tables); never use Markdown syntax.
+- Honor the `syntaxHint` returned by `openspec instructions <artifact-id> --change "<name>" --json`, follow its `template`, and keep `tasks.org` in the `leaf-v1` Org model.
+
 **Store selection:** If targeting a registered store, run `openspec store list --json`, then pass `--store <id>` on all store-scoped CLI commands (treat `--store <id>` as sticky for the rest of the workflow). Every unscoped example of those commands below is shorthand: before running it, append the flag. Without a store, commands act on the nearest `openspec/` root.
 
 **Project check:** Before any write (`new change`, `archive`, `sync`, or artifact edits), run `openspec list --json` (with `--store <id>` if a store is selected) and check `root` (a non-zero exit with `"root": null` is normal).
@@ -101,5 +105,5 @@ After each invocation, show:
 - Edit only the concrete files in `existingOutputPaths`, plus any confirmed concrete path allowed under a partly populated glob artifact (step 4); never write to a glob `resolvedOutputPath`.
 - Do not advance the build frontier: if an artifact has empty `existingOutputPaths` and status `ready` or `blocked`, create missing artifacts in a separate step. Leave `skipped` artifacts untouched. The only new-file scope is a confirmed concrete path under a glob artifact whose `existingOutputPaths` is non-empty.
 - Confirm every edit with the user before writing.
-- When revising a change whose schema uses `.org` artifacts (such as `spec-driven-org` or custom `.org` forks), edit `.org` artifacts natively, honor any `syntaxHint` returned by `openspec instructions <artifact-id>`, and manage tracked `.org` tasks via `openspec task edit` / `create` / `remove` / `reorder` / `move` / `split` / `reopen` rather than creating Markdown task projections.
+- When revising a change whose schema uses `.org` artifacts (such as `spec-driven-org` or custom `.org` forks), edit `.org` artifacts natively in Org syntax (never Markdown or plain text), honor any `syntaxHint` returned by `openspec instructions <artifact-id>`, and manage tracked `.org` tasks via `openspec task edit` / `create` / `remove` / `reorder` / `move` / `split` / `reopen` rather than creating Markdown task projections.
 - If the request changes the change's *intent* rather than refining it, ask for a distinct unused name and recommend `openspec new change "<new-change-name>"`.

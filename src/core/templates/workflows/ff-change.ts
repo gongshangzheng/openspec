@@ -7,6 +7,7 @@
 import type { SkillTemplate, CommandTemplate } from '../types.js';
 import { STORE_SELECTION_GUIDANCE } from './store-selection.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
+import { ORG_SKILL_GUIDANCE } from '../../org-authoring-guidance.js';
 
 const SKILL_APPLY_HANDOFF =
   'The plan is ready for review. When you’re ready, ask me to apply it.';
@@ -19,6 +20,8 @@ export function getFfChangeSkillTemplate(): SkillTemplate {
     name: 'openspec-ff-change',
     description: 'Fast-forward through OpenSpec artifact creation. Use when the user wants to quickly create all artifacts needed for implementation without stepping through each one individually. Also use when the user says "openspec ff" or "opsx ff".',
     instructions: `Fast-forward through artifact creation - generate everything needed to start implementation in one go.
+
+${ORG_SKILL_GUIDANCE}
 
 ${STORE_SELECTION_GUIDANCE}
 
@@ -68,6 +71,7 @@ ${PROJECT_ROOT_GUARD}
         - \`rules\`: Artifact-specific rules (constraints for you - do NOT include in output)
         - \`template\`: The structure to use for your output file
         - \`instruction\`: Schema-specific guidance for this artifact type
+        - \`syntaxHint\`: mandatory Org syntax rules for \`.org\` artifacts; follow them exactly
         - \`skipped\`/\`warning\`: present when the change declares skip_specs and this artifact must NOT be created - stop and pick another artifact
         - \`resolvedOutputPath\`: Resolved path or pattern to write the artifact
         - \`dependencies\`: Completed artifacts to read for context
@@ -112,6 +116,7 @@ After completing all artifacts, summarize:
 **Artifact Creation Guidelines**
 
 - Follow the \`instruction\` field from \`openspec instructions\` for each artifact type - it is the authoritative guidance, even for familiar artifact names
+- For \`.org\` artifacts, apply the Org syntax guidance above and the returned \`syntaxHint\`; write each file in Org syntax
 - If the \`instruction\` field directs you to use a specific skill or command to create the artifact, invoke it instead of writing the artifact directly - but only once you have chosen and checked the output path, and only if it can write there
 - The schema defines what each artifact should contain - follow it
 - Read dependency artifacts for context before creating new ones
@@ -126,7 +131,7 @@ After completing all artifacts, summarize:
 - If context is critically unclear, ask the user - but prefer making reasonable decisions to keep momentum
 - If a change with that name already exists, suggest continuing that change instead
 - Verify each artifact file exists after writing before proceeding to next
-- For native Org schemas (\`spec-driven-org\` or custom \`.org\` forks), create native \`.org\` artifacts (\`proposal.org\`, \`specs/<capability-path>/spec.org\`, \`design.org\`, \`tasks.org\`), seed tasks via \`openspec task create\`, and never generate a \`tasks.md\` projection`,
+- For native Org schemas (\`spec-driven-org\` or custom \`.org\` forks), create native \`.org\` artifacts (\`proposal.org\`, \`specs/<capability-path>/spec.org\`, \`design.org\`, \`tasks.org\`), seed tasks via \`openspec task create\`, and never generate a \`tasks.md\` projection; every \`.org\` artifact must use Org syntax, never Markdown syntax`,
     license: 'MIT',
     compatibility: 'Requires openspec CLI.',
     metadata: { author: 'openspec', version: '1.0' },
@@ -140,6 +145,8 @@ export function getOpsxFfCommandTemplate(): CommandTemplate {
     category: 'Workflow',
     tags: ['workflow', 'artifacts', 'experimental'],
     content: `Fast-forward through artifact creation - generate everything needed to start implementation.
+
+${ORG_SKILL_GUIDANCE}
 
 ${STORE_SELECTION_GUIDANCE}
 
@@ -189,6 +196,7 @@ ${PROJECT_ROOT_GUARD}
         - \`rules\`: Artifact-specific rules (constraints for you - do NOT include in output)
         - \`template\`: The structure to use for your output file
         - \`instruction\`: Schema-specific guidance for this artifact type
+        - \`syntaxHint\`: mandatory Org syntax rules for \`.org\` artifacts; follow them exactly
         - \`skipped\`/\`warning\`: present when the change declares skip_specs and this artifact must NOT be created - stop and pick another artifact
         - \`resolvedOutputPath\`: Resolved path or pattern to write the artifact
         - \`dependencies\`: Completed artifacts to read for context
@@ -233,6 +241,7 @@ After completing all artifacts, summarize:
 **Artifact Creation Guidelines**
 
 - Follow the \`instruction\` field from \`openspec instructions\` for each artifact type - it is the authoritative guidance, even for familiar artifact names
+- For \`.org\` artifacts, apply the Org syntax guidance above and the returned \`syntaxHint\`; write each file in Org syntax
 - If the \`instruction\` field directs you to use a specific skill or command to create the artifact, invoke it instead of writing the artifact directly - but only once you have chosen and checked the output path, and only if it can write there
 - The schema defines what each artifact should contain - follow it
 - Read dependency artifacts for context before creating new ones
@@ -247,6 +256,6 @@ After completing all artifacts, summarize:
 - If context is critically unclear, ask the user - but prefer making reasonable decisions to keep momentum
 - If a change with that name already exists, ask if user wants to continue it or create a new one
 - Verify each artifact file exists after writing before proceeding to next
-- For native Org schemas (\`spec-driven-org\` or custom \`.org\` forks), create native \`.org\` artifacts (\`proposal.org\`, \`specs/<capability-path>/spec.org\`, \`design.org\`, \`tasks.org\`), seed tasks via \`openspec task create\`, and never generate a \`tasks.md\` projection`
+- For native Org schemas (\`spec-driven-org\` or custom \`.org\` forks), create native \`.org\` artifacts (\`proposal.org\`, \`specs/<capability-path>/spec.org\`, \`design.org\`, \`tasks.org\`), seed tasks via \`openspec task create\`, and never generate a \`tasks.md\` projection; every \`.org\` artifact must use Org syntax, never Markdown syntax`
   };
 }

@@ -1,5 +1,7 @@
 #+TITLE: Proposal
 
+# Org syntax only: write this entire .org file in Org syntax, never Markdown syntax.
+
 * Why
 # Explain why this change is needed.
 

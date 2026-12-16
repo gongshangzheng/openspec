@@ -8,7 +8,7 @@ metadata:
   internal: true
   author: openspec
   version: "1.0"
-  references: "4dc55c469b49"
+  references: "3033f45d0468"
 ---
 
 OpenSpec helps people and coding agents agree on what software should do, and keeps that agreement true as the code changes. Each change is planned as an update to the specs, reviewed before code is written, and merged into them once it is built.

@@ -1,5 +1,7 @@
 #+TITLE: Design
 
+# Org syntax only: write this entire .org file in Org syntax, never Markdown syntax.
+
 * Context
 # Link to the proposal and summarize the constraints for this design.
 

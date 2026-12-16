@@ -11,6 +11,10 @@ metadata:
 
 Fast-forward through artifact creation - generate everything needed to start implementation in one go.
 
+**Org syntax for `.org` change documents (mandatory)**
+- All `.org` change documents (`proposal.org`, `design.org`, `tasks.org`, `specs/**/*.org`) MUST use Org syntax (Org headings, property drawers, lists, inline code, source blocks, tables); never use Markdown syntax.
+- Honor the `syntaxHint` returned by `openspec instructions <artifact-id> --change "<name>" --json`, follow its `template`, and keep `tasks.org` in the `leaf-v1` Org model.
+
 **Store selection:** If targeting a registered store, run `openspec store list --json`, then pass `--store <id>` on all store-scoped CLI commands (treat `--store <id>` as sticky for the rest of the workflow). Every unscoped example of those commands below is shorthand: before running it, append the flag. Without a store, commands act on the nearest `openspec/` root.
 
 **Project check:** Before any write (`new change`, `archive`, `sync`, or artifact edits), run `openspec list --json` (with `--store <id>` if a store is selected) and check `root` (a non-zero exit with `"root": null` is normal).
@@ -63,6 +67,7 @@ Fast-forward through artifact creation - generate everything needed to start imp
         - `rules`: Artifact-specific rules (constraints for you - do NOT include in output)
         - `template`: The structure to use for your output file
         - `instruction`: Schema-specific guidance for this artifact type
+        - `syntaxHint`: mandatory Org syntax rules for `.org` artifacts; follow them exactly
         - `skipped`/`warning`: present when the change declares skip_specs and this artifact must NOT be created - stop and pick another artifact
         - `resolvedOutputPath`: Resolved path or pattern to write the artifact
         - `dependencies`: Completed artifacts to read for context
@@ -107,6 +112,7 @@ After completing all artifacts, summarize:
 **Artifact Creation Guidelines**
 
 - Follow the `instruction` field from `openspec instructions` for each artifact type - it is the authoritative guidance, even for familiar artifact names
+- For `.org` artifacts, apply the Org syntax guidance above and the returned `syntaxHint`; write each file in Org syntax
 - If the `instruction` field directs you to use a specific skill or command to create the artifact, invoke it instead of writing the artifact directly - but only once you have chosen and checked the output path, and only if it can write there
 - The schema defines what each artifact should contain - follow it
 - Read dependency artifacts for context before creating new ones
@@ -121,4 +127,4 @@ After completing all artifacts, summarize:
 - If context is critically unclear, ask the user - but prefer making reasonable decisions to keep momentum
 - If a change with that name already exists, suggest continuing that change instead
 - Verify each artifact file exists after writing before proceeding to next
-- For native Org schemas (`spec-driven-org` or custom `.org` forks), create native `.org` artifacts (`proposal.org`, `specs/<capability-path>/spec.org`, `design.org`, `tasks.org`), seed tasks via `openspec task create`, and never generate a `tasks.md` projection
+- For native Org schemas (`spec-driven-org` or custom `.org` forks), create native `.org` artifacts (`proposal.org`, `specs/<capability-path>/spec.org`, `design.org`, `tasks.org`), seed tasks via `openspec task create`, and never generate a `tasks.md` projection; every `.org` artifact must use Org syntax, never Markdown syntax

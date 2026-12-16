@@ -1167,6 +1167,8 @@ describe('org-task-editing (leaf-v1 start and next --start gating)', () => {
     const firstNextJson = JSON.parse(firstNextStart.stdout);
     expect(firstNextJson.applied).toBe(true);
     expect(firstNextJson.details.guidance).toMatchObject({ code: 'review_task_granularity' });
+    expect(firstNextJson.details.guidance.message).toContain('use Org syntax only');
+    expect(firstNextJson.details.guidance.message).toContain('never write Markdown syntax');
     const expectedGuidance = firstNextJson.details.guidance;
 
     const afterFirstBytes = await fs.readFile(tasksFile, 'utf-8');

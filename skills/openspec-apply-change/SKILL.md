@@ -11,6 +11,10 @@ metadata:
 
 Implement tasks from an OpenSpec change.
 
+**Org syntax for `.org` change documents (mandatory)**
+- All `.org` change documents (`proposal.org`, `design.org`, `tasks.org`, `specs/**/*.org`) MUST use Org syntax (Org headings, property drawers, lists, inline code, source blocks, tables); never use Markdown syntax.
+- Honor the `syntaxHint` returned by `openspec instructions <artifact-id> --change "<name>" --json`, follow its `template`, and keep `tasks.org` in the `leaf-v1` Org model.
+
 **Store selection:** If targeting a registered store, run `openspec store list --json`, then pass `--store <id>` on all store-scoped CLI commands (treat `--store <id>` as sticky for the rest of the workflow). Every unscoped example of those commands below is shorthand: before running it, append the flag. Without a store, commands act on the nearest `openspec/` root.
 
 **Project check:** Before any write (`new change`, `archive`, `sync`, or artifact edits), run `openspec list --json` (with `--store <id>` if a store is selected) and check `root` (a non-zero exit with `"root": null` is normal).
@@ -125,6 +129,7 @@ Implement tasks from an OpenSpec change.
      - As `solo` or `planner` you own task state: record verification evidence first via `openspec task evidence <id> --change "<name>" --result pass --body "..."`, then mark complete via `openspec task done <id> --change "<name>"` (or `openspec task reopen <id> --change "<name>"` if follow-up work is needed)
      - As `executor` or `verifier` you do not own task state: implement and report, and leave `openspec task evidence` / `done` / `abort` / `reopen` to the parent
      - Verify archive readiness with `openspec task ready --change "<name>"` and never create a `tasks.md` projection
+     - If your role owns task edits, keep `tasks.org` in Org syntax (star headings, `:PROPERTIES:` drawers, `~code~`); never write Markdown syntax or `- [ ]` checkboxes
    - Rerun the apply instructions and confirm that task is now done and progress changed
    - Continue to next task
 

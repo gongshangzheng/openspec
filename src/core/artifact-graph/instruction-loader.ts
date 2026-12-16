@@ -28,6 +28,9 @@ import type { ReferenceIndexEntry } from '../references.js';
 import type { PlanningHome } from '../planning-home.js';
 import type { ChangeMetadata } from '../change-metadata/index.js';
 import type { Artifact, CompletedSet } from './types.js';
+import { ORG_SYNTAX_HINT } from '../org-authoring-guidance.js';
+
+export { ORG_SYNTAX_HINT } from '../org-authoring-guidance.js';
 
 // Session-level cache for validation warnings (avoid repeating same warnings)
 const shownWarnings = new Set<string>();
@@ -332,25 +335,6 @@ export function loadChangeContext(
     ...(skippedArtifacts.size > 0 ? { skippedArtifacts } : {}),
   };
 }
-
-/**
- * Concise Org-mode syntax card injected while drafting Org artifacts.
- *
- * Kept short on purpose: the deterministic parts of Org authoring are enforced
- * by `openspec validate` and the Org task model, so the card only states the
- * rules a model must know up front to produce a valid first draft. Every
- * inline span is closed with the marker that opened it, and no comparison
- * expression sits inside a span (Org would close it at the first match).
- */
-export const ORG_SYNTAX_HINT = [
-  'Org syntax card (this artifact is an .org file):',
-  '- Headings use asterisks: * Section, ** Subsection - never Markdown # headings.',
-  '- Inline code in proposal.org / design.org / tasks.org uses ~code~; main specs use =code=.',
-  '- Close each inline span with the same marker that opened it; backticks render literally.',
-  '- Source blocks: #+BEGIN_SRC <lang> ... #+END_SRC.',
-  '- No comparison expressions inside an inline span - write that as prose.',
-  '- Write home directories as $HOME/... .',
-].join('\n');
 
 /**
  * Generates enriched instructions for creating an artifact.

@@ -6,6 +6,7 @@ Use this when the user asks how OpenSpec works or how to set it up. Check an ans
 
 - `openspec/specs/<capability>/spec.md`: how the system behaves today, as requirements with scenarios.
 - `openspec/changes/<name>/`: one planned change. Usually `proposal.md`, `specs/` (the spec updates), `design.md` (optional), and `tasks.md`.
+- Org-schema changes (`spec-driven-org`) keep `proposal.org`, `specs/**/*.org`, `design.org`, and `tasks.org`; every `.org` change document uses Org syntax, never Markdown syntax.
 - `openspec/changes/archive/`: finished changes.
 - `openspec/config.yaml`: the project's schema, `context` lines every agent reads, and per-artifact `rules`.
 

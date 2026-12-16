@@ -684,10 +684,23 @@ rules:
       expect(result.stdout).toContain('<syntax_hint>');
       expect(result.stdout).toContain('#+BEGIN_SRC');
       expect(result.stdout).toContain('$HOME/...');
+      expect(result.stdout).toContain('MUST use Org syntax');
+      expect(result.stdout).toContain('never write Markdown syntax');
+      expect(result.stdout).toContain('Org syntax only: this change .org document MUST use Org syntax');
       // The card is an authoring constraint, so it sits before the template.
       expect(result.stdout.indexOf('<syntax_hint>')).toBeLessThan(
         result.stdout.indexOf('<template>')
       );
+
+      const json = await runCLI(
+        ['instructions', 'design', '--change', 'org-card-change', '--json'],
+        { cwd: tempDir }
+      );
+      expect(json.exitCode, getOutput(json)).toBe(0);
+      const payload = JSON.parse(json.stdout);
+      expect(payload.syntaxHint).toContain('MUST use Org syntax');
+      expect(payload.syntaxHint).toContain('never write Markdown syntax');
+      expect(payload.template).toContain('Org syntax only');
 
       await createTestChange('md-card-change', ['proposal']);
       const markdown = await runCLI(['instructions', 'design', '--change', 'md-card-change'], {

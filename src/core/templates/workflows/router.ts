@@ -22,15 +22,16 @@ Exploring is a conversation, not a command. Read \`openspec list --json\`, the s
 1. Start the change: \`openspec new change "<name>"\`, using a short kebab-case name.
 2. Run \`openspec status --change "<name>" --json\` to see which artifacts are ready.
 3. For each artifact you write, run \`openspec instructions <artifact-id> --change "<name>" --json\` and follow its \`instruction\` and \`template\`. Write the file at its \`outputPath\`.
+   For \`.org\` artifacts, follow the returned \`syntaxHint\` and write Org syntax only (never Markdown syntax).
 4. Repeat steps 2 and 3. Stop after one artifact for a step-by-step change; keep going until planning is complete when the user wants the whole plan.
 
 ## /opsx:update
 
-Read the change's files, revise the ones the user asked about, then run \`openspec validate "<name>"\` and fix what it reports. Change planning files only, never code.
+Read the change's files, revise the ones the user asked about, then run \`openspec validate "<name>"\` and fix what it reports. Change planning files only, never code. For \`.org\` artifacts, follow the returned \`syntaxHint\` and keep the files in Org syntax, never Markdown syntax.
 
 ## /opsx:apply
 
-Run \`openspec instructions apply --change "<name>" --json\`, read the files it lists under \`contextFiles\`, then do the unchecked tasks in order. Tick each task in \`tasks.md\` (\`- [ ]\` to \`- [x]\`) as soon as it is done.
+Run \`openspec instructions apply --change "<name>" --json\`, read the files it lists under \`contextFiles\`, then do the pending tasks in order. Markdown changes tick each task in \`tasks.md\` (\`- [ ]\` to \`- [x]\`); Org changes use the \`openspec task\` commands on \`tasks.org\` and never use Markdown checkboxes.
 
 ## /opsx:verify
 
@@ -69,6 +70,7 @@ Use this when the user asks how OpenSpec works or how to set it up. Check an ans
 
 - \`openspec/specs/<capability>/spec.md\`: how the system behaves today, as requirements with scenarios.
 - \`openspec/changes/<name>/\`: one planned change. Usually \`proposal.md\`, \`specs/\` (the spec updates), \`design.md\` (optional), and \`tasks.md\`.
+- Org-schema changes (\`spec-driven-org\`) keep \`proposal.org\`, \`specs/**/*.org\`, \`design.org\`, and \`tasks.org\`; every \`.org\` change document uses Org syntax, never Markdown syntax.
 - \`openspec/changes/archive/\`: finished changes.
 - \`openspec/config.yaml\`: the project's schema, \`context\` lines every agent reads, and per-artifact \`rules\`.
 

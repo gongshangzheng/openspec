@@ -227,6 +227,9 @@ describe('Pi extension lifecycle harness', () => {
     expect(first.message.display).toBe(false);
     expect(first.message.content).toContain('[planning: proposal]');
     expect(first.message.content).toContain('openspec instructions proposal --change add-auth --json');
+    expect(first.message.content).toContain('MUST use Org syntax');
+    expect(first.message.content).toContain('never use Markdown syntax');
+    expect(first.message.content).toContain('syntaxHint');
     expect(first).not.toHaveProperty('systemPrompt');
     expect(first).not.toHaveProperty('systemPromptOptions');
 
@@ -256,6 +259,8 @@ describe('Pi extension lifecycle harness', () => {
     )) as { message: { content: string } };
     expect(tasksPlanStage.message.content).toContain('[planning: tasks]');
     expect(tasksPlanStage.message.content).toContain('smallest coherent behavior');
+    expect(tasksPlanStage.message.content).toContain('MUST use Org syntax');
+    expect(tasksPlanStage.message.content).toContain('never use Markdown syntax');
 
     const tasksText = writeLeafTasks(changeDir);
     const readyStage = (await emit(
@@ -313,6 +318,36 @@ describe('Pi extension lifecycle harness', () => {
       customType: 'openspec-harness-binding',
       data: { change: null },
     });
+  });
+
+  it('injects Org syntax guidance when an Org change has no tasks yet', async () => {
+    const projectDir = createProject('empty-tasks-project');
+    const changeDir = createChange(projectDir, 'empty-tasks');
+    writePlanningArtifacts(changeDir);
+    fs.writeFileSync(
+      path.join(changeDir, 'tasks.org'),
+      [
+        '#+TITLE: Tasks',
+        '#+STARTUP: num',
+        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
+        '',
+      ].join('\n'),
+      'utf-8'
+    );
+    const harness = await loadHarness(writeExtension(projectDir));
+    const ctx = makeCtx(projectDir);
+
+    const stage = (await emit(
+      harness,
+      'before_agent_start',
+      { messageType: 'user', prompt: 'start' },
+      ctx
+    )) as { message: { content: string } };
+    expect(stage.message.content).toContain('[tasks: empty]');
+    expect(stage.message.content).toContain('MUST use Org syntax');
+    expect(stage.message.content).toContain('never use Markdown syntax');
+    expect(stage.message.content).toContain('leaf-v1');
   });
 
   it('requires exact unique active change names and never guesses across multiple changes', async () => {
