@@ -1219,3 +1219,45 @@ describe('openspec task graph --format mermaid', () => {
     expect(Buffer.compare(await fs.readFile(sourcePath), before)).toBe(0);
   });
 });
+
+describe('openspec task graph text wave summary and warnings', () => {
+  let cwd: string;
+  let changeDir: string;
+
+  beforeEach(async () => {
+    cwd = realpathSync(await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-task-graph-waves-')));
+    changeDir = path.join(cwd, 'openspec', 'changes', 'waves-text');
+    await fs.mkdir(changeDir, { recursive: true });
+    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n', 'utf8');
+    await fs.writeFile(path.join(changeDir, 'tasks.org'), [
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '* TODO Upstream', ':PROPERTIES:', ':ID: l-up', ':END:',
+      '* TODO Downstream', ':PROPERTIES:', ':ID: l-down', ':DEPENDS_ON: l-up', ':END:',
+      '* DONE Delivered', ':PROPERTIES:', ':ID: l-done', ':END:',
+      '** Acceptance Criteria', '- done',
+      ...makePassBlock('**', '- done'),
+      '* TODO After done', ':PROPERTIES:', ':ID: l-after', ':DEPENDS_ON: l-done', ':END:',
+      '* TODO Dangling', ':PROPERTIES:', ':ID: l-dangle', ':DEPENDS_ON: missing-id', ':END:',
+      '',
+    ].join('\n'), 'utf8');
+  });
+
+  afterEach(async () => fs.rm(cwd, { recursive: true, force: true }));
+
+  it('appends wave groups with startable counts and unresolved warning endpoints after the legacy summary', async () => {
+    const res = await runCLI(['task', 'graph', '--change', 'waves-text'], { cwd });
+    expect(res.exitCode, res.stderr + res.stdout).toBe(0);
+    expect(res.stdout).toContain('Nodes:');
+    expect(res.stdout).toContain('Diagnostics:');
+    expect(res.stdout).toContain('Summary: 1 delivered, 0 cancelled, 1/5 closed, 4 incomplete');
+    const summaryIndex = res.stdout.indexOf('Summary:');
+    const wavesIndex = res.stdout.indexOf('Waves:');
+    const warningsIndex = res.stdout.indexOf('Warnings:');
+    expect(wavesIndex).toBeGreaterThan(summaryIndex);
+    expect(warningsIndex).toBeGreaterThan(wavesIndex);
+    expect(res.stdout).toContain('- Wave 0 (startable 2/4): l-up, l-done, l-after, l-dangle');
+    expect(res.stdout).toContain('- Wave 1 (startable 0/1): l-down');
+    expect(res.stdout).toContain('- unresolved dependency: 5 (id:l-dangle) -> id:missing-id');
+  });
+});

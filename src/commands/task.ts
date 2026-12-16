@@ -24,6 +24,7 @@ import {
 } from '../core/org-task-graph-mermaid.js';
 import { renderOrgTaskGraphSvg, ORG_TASK_GRAPH_SVG_DEFAULT_MAX_NODES } from '../core/org-task-graph-svg.js';
 import { renderOrgTaskGraphHtml } from '../core/org-task-graph-html.js';
+import { computeOrgTaskGraphWaves } from '../core/org-task-graph-waves.js';
 import { writeFileAtomically } from '../core/file-state.js';
 import { resolveArtifactOutputPath, resolveSchema } from '../core/artifact-graph/index.js';
 import {
@@ -385,6 +386,34 @@ export function describeOrgTaskGraph(graph: OrgTaskGraph): string {
   lines.push(
     `Summary: ${graph.summary.deliveredLeafCount} delivered, ${graph.summary.cancelledLeafCount} cancelled, ${graph.summary.closedLeafCount}/${graph.summary.leafCount} closed, ${graph.summary.incompleteLeafCount} incomplete (${graph.parentIds.length} parents, ${graph.leafIds.length} leaves, ${graph.edges.length} dependencies, ${graph.diagnostics.length} diagnostics).`
   );
+
+  const waves = computeOrgTaskGraphWaves(graph);
+  if (waves.groups.length === 0) {
+    lines.push('Waves: none');
+  } else {
+    lines.push('Waves:');
+    for (const group of waves.groups) {
+      lines.push(
+        `- Wave ${group.wave} (startable ${group.startableLeafIds.length}/${group.leafIds.length}): ${group.leafIds.join(', ')}`
+      );
+    }
+  }
+
+  const warningLines: string[] = [];
+  for (const edge of waves.unresolvedEdges) {
+    warningLines.push(
+      `- unresolved dependency: ${edge.fromPosition || edge.fromTaskId} (id:${edge.fromTaskId}) -> id:${edge.toTaskId}`
+    );
+  }
+  for (const cycle of waves.cycles) {
+    warningLines.push(
+      `- dependency cycle: ${cycle.map((id) => `${byId.get(id)?.position ?? id} (id:${id})`).join(' -> ')} -> ${byId.get(cycle[0])?.position ?? cycle[0]} (id:${cycle[0]})`
+    );
+  }
+  if (warningLines.length > 0) {
+    lines.push('Warnings:');
+    lines.push(...warningLines);
+  }
   return lines.join('\n');
 }
 

@@ -20,7 +20,7 @@ const WATCH_DEBOUNCE_MS = 75;
 
 function assertNodeLimit(actual: number, maximum?: number): void {
   if (maximum !== undefined && actual > maximum) {
-    throw new Error(`Cannot serve ${actual} visible nodes; the limit is ${maximum}. Use --depth to collapse descendants or raise --max-nodes.`);
+    throw new Error(`Cannot serve ${actual} visible nodes; the limit is ${maximum}. Refusing to truncate silently; use --depth to collapse descendants or raise --max-nodes.`);
   }
 }
 
@@ -68,7 +68,9 @@ function renderUnselectedPage(changes: OrgTaskGraphChangeRecord[]): string {
     waves: 0,
     loopPeriodMs: 0,
     durationMs: 0,
-    stats: { leaves: 0, doneLeaves: 0, timestampedLeaves: 0, unparsedTimestamps: 0, nodes: 0 },
+    stats: { leaves: 0, doneLeaves: 0, timestampedLeaves: 0, unparsedTimestamps: 0, nodes: 0, startableLeaves: 0, hiddenNodes: 0, hiddenLeaves: 0, omittedDependencies: 0, unresolvedDependencies: 0, cycleLeaves: 0, conflictPairs: 0 },
+    waveMeta: [],
+    warnings: { unresolvedEdges: [], cycles: [], hiddenLeaves: 0, hiddenNodes: 0, omittedDependencies: 0, depth: null },
     changes: changes.map((entry) => ({ ...entry, active: false })),
     nodes: [],
     edges: [],
@@ -115,6 +117,7 @@ function pageHtml(
         id: node.id,
         role: node.role,
         level: item.level,
+        wave: item.wave,
         parentId: node.parentId,
         childIds: node.childIds,
         dependencies: node.dependencies,
@@ -129,6 +132,7 @@ function pageHtml(
     timeline,
     document: snapshot.doc,
     changeName: change,
+    ...(limits.maxNodes !== undefined ? { maxNodes: limits.maxNodes } : {}),
   });
   const match = html.match(/(<script type="application\/json" id="task-graph-data">)([\s\S]*?)(<\/script>)/u);
   if (!match) throw new Error('HTML template is missing its graph data script element.');
@@ -245,7 +249,7 @@ export async function startOrgTaskGraphServer(
             const before = pagePayload(old.html);
             const after = pagePayload(next.html);
             const delta = createGraphDelta(target, next.revision, before, after);
-            const changed = delta.nodes.length || delta.edges.length || delta.removedNodeIds.length || delta.removedEdges.length || delta.timeline || JSON.stringify(before.stats) !== JSON.stringify(after.stats);
+            const changed = delta.nodes.length || delta.edges.length || delta.removedNodeIds.length || delta.removedEdges.length || delta.timeline || delta.waveMeta !== undefined || delta.warnings !== undefined || JSON.stringify(before.stats) !== JSON.stringify(after.stats);
             const recovered = errors.delete(target);
             if (!changed && !recovered) continue;
             snapshots.set(target, next);
