@@ -2241,6 +2241,9 @@ describe('org-task-editor (leaf-v1 start and next --start gating)', () => {
     expect(started.applied).toBe(true);
     expect(started.changed).toBe(true);
     expect(started.details.guidance).toMatchObject({ code: 'review_task_granularity' });
+    const guidanceMessage = (started.details.guidance as { message: string }).message;
+    expect(guidanceMessage).toContain('split directly, explaining criteria and dependencies');
+    expect(guidanceMessage).not.toMatch(/approval|approve/i);
 
     const afterStartBytes = await nodeFs.readFile(filePath);
     // Repeated start on already-DOING leaf omits guidance and leaves file untouched.

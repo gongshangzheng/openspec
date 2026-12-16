@@ -1793,7 +1793,7 @@ function applyEvidence(
 
 const TASK_START_GUIDANCE = {
   code: 'review_task_granularity',
-  message: 'Before implementation, check for independent outcomes, unclear acceptance criteria, or missing inputs. If splitting is needed, propose children when the parent remains one deliverable, or sibling replacements otherwise. Explain criteria and dependencies and obtain approval before splitting. For an existing parent, work through its children before overall acceptance.',
+  message: 'Before implementation, check for independent outcomes, unclear acceptance criteria, or missing inputs. If splitting is needed, split directly, explaining criteria and dependencies: split into children when the parent remains one deliverable, or sibling replacements otherwise. For an existing parent, work through its children before overall acceptance.',
 };
 
 function formatEntryBlockers(node: OrgTaskExecutionNode): string {

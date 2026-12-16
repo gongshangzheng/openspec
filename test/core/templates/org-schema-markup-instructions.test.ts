@@ -49,6 +49,25 @@ describe('spec-driven-org markup instructions', () => {
     }
   });
 
+  it('keeps structural preview safety without requiring approval before splits', () => {
+    const instructions = [
+      schema.artifacts.find(candidate => candidate.id === 'tasks')?.instruction ?? '',
+      schema.apply?.instruction ?? '',
+    ];
+    const splitLines = instructions.flatMap(instruction =>
+      instruction
+        .split('\n')
+        .filter(line => /splits|splitting|~split~/.test(line) && /--preview|previewing/i.test(line))
+    );
+
+    expect(splitLines).toHaveLength(2);
+    for (const line of splitLines) {
+      expect(line).toContain('--preview');
+      expect(line).toContain('--preview-hash');
+      expect(line).not.toMatch(/approv|confirm/i);
+    }
+  });
+
   it('gives each template an Org span example without ASCII backticks', () => {
     for (const file of TEMPLATE_FILES) {
       const content = fs.readFileSync(path.join(SCHEMA_DIR, 'templates', file), 'utf-8');
