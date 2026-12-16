@@ -53,3 +53,20 @@ vitest run test/integrations/pi/pi-harness.test.ts --maxWorkers=1 passed 7 tests
 :RECORDED_AT: 2026-12-16T12:58:33.786Z
 :END:
 node build.js and pnpm lint (eslint src/) exit 0. Complete vitest run --maxWorkers=4 --testTimeout=30000 passed: 308 test files, 6664 tests passed, 4 skipped. Updated stale test/cli-e2e/validate-findings.test.ts parser-error expectation to match existing main commit bdd81d8c JSON contract (10/10 isolated tests pass); init.test.ts --tools all timeout seen under load passes isolated (1/1). Cross-project store e2e passes with restored store-scoped binding and --store injection without creating component openspec directory. openspec validate pi-extension-harness --strict --json passed 1/1. Generated Pi extension keeps the five read-only openspec tools, has zero external imports/local paths and none of openspec_workspace, worktree, ctx.ui.confirm, registerCommand, or openspec_task_mutate.
+* DONE 验证真实 Pi 运行期 harness 注入
+:PROPERTIES:
+:ID: 176a4eed-0e5d-4f85-9ff2-031dd60b3ccb
+:DEPENDS_ON: 18e2fc51-99d2-4f26-880a-0be023833c5d
+:FILES: test/integrations/pi/pi-runtime.test.ts
+:END:
+使用已安装 Pi CLI --mode rpc、临时 HOME/XDG/agent/project 和本地 127.0.0.1 OpenAI-compatible 模型 stub，加载生成的 .pi/extensions/openspec.ts。真实会话中确认扩展工具注册、无 change 静默、单 change 绑定后注入一次 openspec-harness、systemPrompt 与无扩展对照一致，并确认子进程正常退出。
+** Acceptance Criteria
+test/integrations/pi/pi-runtime.test.ts 通过真实 Pi RPC 会话验证上述边界，不调用真实模型、外部网络或现有凭据，并清理所有子进程。
+** Evidence
+*** [PASS] 2026-12-16T13:09:38.682Z Real Pi RPC runtime verification passed
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: cb61a080ec9ba1aba084fdc4b9e4b9a661e799217c2932de8d653f5c48a100f6
+:RECORDED_AT: 2026-12-16T13:09:38.682Z
+:END:
+Real Pi CLI runtime test added and passed: vitest run test/integrations/pi/pi-runtime.test.ts --maxWorkers=1 passed 1/1; related vitest run test/integrations/pi test/cli-e2e/shared-org-store-cross-project.test.ts --maxWorkers=1 passed 4 files / 19 tests. The test starts real pi --mode rpc against temp HOME/XDG/agent/project with generated .pi/extensions/openspec.ts and a local 127.0.0.1 OpenAI-compatible HTTP stub with a dummy key, --offline and minimal env (no real model, external network or existing credentials). Observed all five read-only openspec_* tools loaded in no-change and active runs; no-change emitted no openspec-harness event and no harness content in model request; active change add-runtime bound and injected exactly one openspec-harness custom message across two prompts; extension-removed control had no openspec tools or harness message; provider request system prompts were identical across no-change, active and control runs; Pi child exited cleanly and no test child processes remained. Evidence log path: /tmp/pi-runtime-related-tests.log
