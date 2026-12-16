@@ -78,8 +78,9 @@ Pi 扩展 SHALL 将会话绑定到当前规划根作用域内至多一个活跃 
 *** Scenario: 任务阶段展示推荐启动入口与并行波次
 - *GIVEN* 目标 change 处于规划 tasks、空任务、可开工、实现中或受阻阶段
 - *WHEN* 扩展注入阶段提示
-- *THEN* 提示展示 ~openspec task next --start --change <change> --json~ 作为推荐启动入口及其返回 roleContract 与启动指导的用途
-- *AND* 提示展示 ~openspec task next --runnable --waves --change <change> --json~ 的候选与互斥 waves，必要时给出 ~openspec task graph --change <change> --json~，并说明 ~openspec task list~ 仅用于按文档顺序查看
+- *THEN* 提示展示 ~openspec task next --start --change <change> --json~ 作为开始或推进当前任务的入口及其返回 roleContract 与启动指导的用途
+- *AND* 提示展示 ~openspec task next --runnable --waves --change <change> --json~ 的候选与互斥 waves，并说明 ~openspec task list~ 仅用于按文档顺序查看
+- *AND* 图命令（~openspec graph~ 或 ~openspec task graph --change <change> --json~）仅作为可选查看与诊断入口，用于查看或解释整体依赖图、向用户展示关系，或诊断依赖关系、循环与孤立，并说明它不是启动前步骤
 - *AND* 手动启动任务后的实现阶段提示提醒其遵循同一角色契约、范围检查与再读取启动指导
 
 *** Scenario: 可开工叶任务提示与最小原子检查

@@ -36,8 +36,9 @@ The ~/opsx:apply~ skill template and CLI contract SHALL keep a single static tem
 
 *** Scenario: Skill recommends runnable waves and task next --start
 - *WHEN* the apply skill guides Org task execution
-- *THEN* it tells the model to inspect runnable candidates, blockers, and mutex waves with ~openspec task next --runnable --waves --change "<name>" --json~ and the full graph with ~openspec task graph --change "<name>" --json~, keeping ~openspec task list~ for document-order listing only
-- *AND* it recommends ~openspec task next --start --change "<name>" --json --role <role>~ as the start path that returns the role contract and start guidance
+- *THEN* it tells the model to start or advance the current task with ~openspec task next --start --change "<name>" --json --role <role>~ and to view runnable candidates, blockers, and mutex waves with ~openspec task next --runnable --waves --change "<name>" --json~, keeping ~openspec task list~ for document-order listing only
+- *AND* it recommends ~openspec task next --start --change "<name>" --json --role <role>~ as the start or advance path that returns the role contract and start guidance
+- *AND* it names ~openspec graph~ only as an optional overall dependency view or diagnostic for dependencies, cycles, or orphans, not as a pre-start step
 - *AND* it notes manual ~openspec task start~ returns the same start guidance and requires following the same role contract and scope review
 
 *** Scenario: Runtime inputs are consumed

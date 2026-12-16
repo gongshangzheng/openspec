@@ -81,6 +81,8 @@ AI:  Archived to openspec/changes/archive/2025-01-23-add-dark-mode/
 openspec task graph --change <id> --format svg --output task-graph.svg
 ```
 
+Start or advance the current task with `openspec task next --start`, and view runnable tasks and parallel waves with `openspec task next --runnable --waves`. Use `openspec graph` only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans; it is not a pre-start step.
+
 <details>
 <summary><strong>What do the specs actually look like?</strong></summary>
 

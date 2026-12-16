@@ -430,6 +430,14 @@ function harnessCommand(command: string, store?: string): string {
   return store !== undefined ? command + ' --store ' + store : command;
 }
 
+function harnessOptionalGraphView(change: string, store?: string): string {
+  return (
+    'Optional graph view (not a pre-start step): ' +
+    harnessCommand('openspec task graph --change ' + change + ' --json', store) +
+    ' (or openspec graph) only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans.'
+  );
+}
+
 function resolveHarnessCwd(ctx?: PiExtensionContext): string {
   const cwd = ctx && typeof ctx.cwd === 'string' ? ctx.cwd.trim() : '';
   return path.resolve(cwd.length > 0 ? cwd : process.cwd());
@@ -829,7 +837,7 @@ async function buildHarnessSnapshot(
     }
     lines.push(HARNESS_LIVING_PLANNING);
     lines.push(
-      'Start tasks with ' +
+      'Start or advance the current task with ' +
         harnessCommand('openspec task next --start --change ' + change + ' --json', store) +
         ' (returns roleContract and start guidance).'
     );
@@ -942,7 +950,7 @@ async function buildHarnessSnapshot(
       lines.push('Parallel waves: ' + harnessDescribeWaves(waves, 3, 3) + '.');
     }
     lines.push(
-      'Start tasks with ' +
+      'Start or advance the current task with ' +
         harnessCommand('openspec task next --start --change ' + change + ' --json', store) +
         ' to get the roleContract and start guidance; a manual task start follows the same role contract and scope review.'
     );
@@ -1009,7 +1017,7 @@ async function buildHarnessSnapshot(
     );
     lines.push(HARNESS_LIVING_EXECUTION);
     lines.push(
-      'Recommended start: ' +
+      'Recommended start or advance: ' +
         harnessCommand('openspec task next --start --change ' + change + ' --json', store) +
         ' (returns roleContract and start guidance).'
     );
@@ -1018,10 +1026,9 @@ async function buildHarnessSnapshot(
         harnessCommand(
           'openspec task next --runnable --waves --change ' + change + ' --json',
           store
-        ) +
-        '; full graph: ' +
-        harnessCommand('openspec task graph --change ' + change + ' --json', store)
+        )
     );
+    lines.push(harnessOptionalGraphView(change, store));
     lines.push(
       'Document order: ' + harnessCommand('openspec task list --change ' + change + ' --json', store) +
         '; advance the non-conflicting leaves of a wave in parallel.'
@@ -1061,7 +1068,7 @@ async function buildHarnessSnapshot(
           'openspec task next --runnable --waves --change ' + change + ' --json',
           store
         ) +
-        ', and start with ' +
+        ', and start or advance the current task with ' +
         harnessCommand('openspec task next --start --change ' + change + ' --json', store) +
         ' to get the roleContract and start guidance.',
       'Instructions: ' +
@@ -1081,12 +1088,12 @@ async function buildHarnessSnapshot(
       'OpenSpec harness - change ' + change + ' [tasks: blocked]',
       'Blocked: ' + blockedText + '.',
       HARNESS_LIVING_EXECUTION,
-      'Run: ' +
+      'Inspect waves: ' +
         harnessCommand(
           'openspec task next --runnable --waves --change ' + change + ' --json',
           store
         ),
-      'Full graph: ' + harnessCommand('openspec task graph --change ' + change + ' --json', store),
+      harnessOptionalGraphView(change, store),
     ];
     const fingerprint = [
       'blocked',
@@ -1211,7 +1218,7 @@ export default function openspecExtension(pi: PiExtensionAPI): void {
     name: 'openspec_task_next',
     label: 'OpenSpec Task Next',
     description:
-      'Find the next Org task, list every ready leaf candidate of the current graph snapshot, or explicitly start the next task and return the role contract guidance.',
+      'Start or advance the next Org task, list every ready leaf candidate, or explicitly start the next task and return the role contract guidance.',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -1221,7 +1228,7 @@ export default function openspecExtension(pi: PiExtensionAPI): void {
         runnable: {
           type: 'boolean',
           description:
-            'List every ready, resumable and blocked leaf task from the current graph snapshot without starting a writer.',
+            'List every ready, resumable and blocked leaf task without starting a writer.',
         },
         waves: {
           type: 'boolean',

@@ -68,6 +68,14 @@ describe('spec-driven-org markup instructions', () => {
     }
   });
 
+  it('routes task start through next --start and keeps graph optional in apply instructions', () => {
+    const apply = schema.apply?.instruction ?? '';
+    expect(apply).toContain('Start or advance the current task with ~openspec task next --start --change <name> --json --role <role>~');
+    expect(apply).toContain('View runnable tasks and parallel waves with ~openspec task next --runnable --waves --change <name> --json~');
+    expect(apply).toContain('Use ~openspec graph~ only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans; it is not a pre-start step.');
+    expect(apply).not.toContain('full graph');
+  });
+
   it('documents inserting unforeseen tasks with role boundaries', () => {
     const instructions = [
       schema.artifacts.find(candidate => candidate.id === 'tasks')?.instruction ?? '',

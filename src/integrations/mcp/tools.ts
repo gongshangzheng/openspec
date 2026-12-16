@@ -262,7 +262,7 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
   defineTool({
     name: 'openspec_task_next',
     description:
-      'Find the next Org task, list every ready leaf candidate of the current graph snapshot, or group the candidates into mutex waves.',
+      'Start or advance the next Org task, list every ready leaf candidate, or group the candidates into mutex waves.',
     schema: z
       .object({
         change: z.string().min(1),
@@ -278,7 +278,7 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
       runnable: {
         type: 'boolean',
         description:
-          'List every startable, resumable and blocked leaf task from the current graph snapshot without writing.',
+          'List every startable, resumable and blocked leaf task without writing.',
       },
       waves: {
         type: 'boolean',

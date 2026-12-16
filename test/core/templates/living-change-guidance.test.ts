@@ -36,12 +36,15 @@ describe('living change guidance across workflow templates', () => {
     ];
     for (const [label, content] of surfaces) {
       expect(content, label).toContain(
+        'Start or advance the current task with `openspec task next --start --change "<name>" --json --role <role>`'
+      );
+      expect(content, label).toContain(
         'openspec task next --runnable --waves --change "<name>" --json'
       );
-      expect(content, label).toContain('openspec task graph --change "<name>" --json');
       expect(content, label).toContain(
-        'openspec task next --start --change "<name>" --json --role <role>'
+        'Use `openspec graph` only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans; it is not a pre-start step.'
       );
+      expect(content, label).not.toContain('full graph:');
       expect(content, label).toContain('roleContract');
       expect(content, label).toContain('Manual `openspec task start <id> --change "<name>" --json`');
       expect(content, label).toContain(
@@ -58,8 +61,14 @@ describe('living change guidance across workflow templates', () => {
       'openspec task next --runnable --waves --change <name> --json'
     );
     expect(router.instructions).toContain('openspec task next --start --change <name> --json');
+    expect(router.instructions).toContain(
+      'Use `openspec graph` only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans; it is not a pre-start step.'
+    );
     expect(router.references?.['without-skills.md']).toContain(
       'openspec task next --start --change "<name>" --json'
+    );
+    expect(router.references?.['without-skills.md']).toContain(
+      'Use `openspec graph` only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans; it is not a pre-start step.'
     );
   });
 });

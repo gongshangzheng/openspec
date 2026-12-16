@@ -34,7 +34,7 @@ Read the change's files, revise the ones the user asked about or that new facts 
 
 ## /opsx:apply
 
-Run \`openspec instructions apply --change "<name>" --json\`, read the files it lists under \`contextFiles\`, then do the pending tasks. Markdown changes tick each task in \`tasks.md\` (\`- [ ]\` to \`- [x]\`); Org changes use \`openspec task\` commands on \`tasks.org\` and never use Markdown checkboxes. For Org tasks, use \`openspec task list --change "<name>"\` to view tasks in document order, \`openspec task next --runnable --waves --change "<name>" --json\` (or \`openspec task graph --change "<name>" --json\` for the full graph) to see runnable candidates and parallel waves, and start with \`openspec task next --start --change "<name>" --json\`, which returns the role contract and start guidance; advance the non-conflicting leaves of a wave in parallel. Manual \`openspec task start\` follows the same role contract and scope review.
+Run \`openspec instructions apply --change "<name>" --json\`, read the files it lists under \`contextFiles\`, then do the pending tasks. Markdown changes tick each task in \`tasks.md\` (\`- [ ]\` to \`- [x]\`); Org changes use \`openspec task\` commands on \`tasks.org\` and never use Markdown checkboxes. For Org tasks, start or advance the current task with \`openspec task next --start --change "<name>" --json\`, which returns the role contract and start guidance. View runnable tasks and parallel waves with \`openspec task next --runnable --waves --change "<name>" --json\`, advance the non-conflicting leaves of a wave in parallel, and use \`openspec task list --change "<name>"\` to view tasks in document order. Use \`openspec graph\` only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans; it is not a pre-start step. Manual \`openspec task start\` follows the same role contract and scope review.
 
 ## /opsx:verify
 
@@ -120,7 +120,7 @@ You are the starting point for anything OpenSpec in this project. Work out what 
 - \`openspec/changes/<name>/\` holds one planned change: its proposal, spec updates, design and tasks.
 - A change usually goes: explore (optional), propose, apply, verify (optional), archive. Archiving updates the specs and moves the change to \`openspec/changes/archive/\`.
 - Change documents and tasks are living: update proposal, design, specs, and tasks whenever facts, constraints, errors, or missed tasks call for it, following Org syntax and existing CLI steps.
-- For Org tasks, use \`openspec task list --change <name>\` to view tasks in document order, \`openspec task next --runnable --waves --change <name> --json\` to see runnable candidates and parallel waves, and \`openspec task next --start --change <name> --json\` to receive the role contract and start guidance.
+- For Org tasks, start or advance the current task with \`openspec task next --start --change <name> --json\` to receive the role contract and start guidance. View runnable tasks and parallel waves with \`openspec task next --runnable --waves --change <name> --json\`, and use \`openspec task list --change <name>\` to view tasks in document order. Use \`openspec graph\` only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans; it is not a pre-start step.
 
 **When the user is unsure**
 

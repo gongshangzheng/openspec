@@ -2323,7 +2323,7 @@ Every subcommand takes `--change <id>`, `--store <id>`, and `--json`. Subcommand
 
 ### openspec task next
 
-Prints the next leaf task to work on; `--start` also starts it and prints its scope.
+Prints the next leaf task to work on; `--start` also starts it and prints its scope. Start or advance the current task with `openspec task next --start`; view runnable tasks and parallel waves with `openspec task next --runnable --waves`. Use `openspec graph` only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans; it is not a pre-start step.
 
 | Flag | Effect |
 |---|---|

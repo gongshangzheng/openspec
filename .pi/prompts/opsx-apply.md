@@ -85,7 +85,7 @@ Implement tasks from an OpenSpec change.
 
    For each pending task:
    - Show which task is being worked on
-   - For native Org IDs, explicitly start the next task with `openspec task next --start --change "<name>" --json` and follow its returned guidance before editing code. Use `id:<org-id>` for subsequent writes; legacy Org lists do not require a start transition.
+   - For native Org IDs, start or advance the current task with `openspec task next --start --change "<name>" --json` and follow its returned guidance before editing code. To see runnable tasks and parallel waves, run `openspec task next --runnable --waves --change "<name>" --json`; use `openspec graph` only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans; it is not a pre-start step. Use `id:<org-id>` for subsequent writes; legacy Org lists do not require a start transition.
    - Make the code changes required
    - Keep changes minimal and focused
    - For Org tasks, record verification evidence with `openspec task evidence`, then run `openspec task done`. For Markdown tasks, update the exact checklist item.

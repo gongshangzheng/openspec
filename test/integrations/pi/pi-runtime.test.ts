@@ -442,7 +442,8 @@ describe.skipIf(!HAS_PI)('Pi CLI runtime harness integration', () => {
     expect(injectedText).toContain('OpenSpec harness - change add-runtime');
     expect(injectedText).toContain('openspec instructions tasks --change add-runtime --json');
     expect(injectedText).toContain('change documents are living');
-    expect(injectedText).toContain('openspec task next --start --change add-runtime --json');
+    expect(injectedText).not.toContain('openspec task graph');
+    expect(injectedText).toContain('Start or advance the current task with openspec task next --start --change add-runtime --json');
     expect(injectedText).toContain('openspec task next --runnable --waves --change add-runtime --json');
     expect(harnessMessages(requestMessages(active.requests[0].body))).toHaveLength(1);
     expect(harnessMessages(requestMessages(active.requests[1].body))).toHaveLength(1);

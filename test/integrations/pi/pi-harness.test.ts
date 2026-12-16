@@ -287,10 +287,13 @@ describe('Pi extension lifecycle harness', () => {
     expect(readyStage.message.content).toContain('id:t1');
     expect(readyStage.message.content).toContain('Parallel waves: Wave 1:');
     expect(readyStage.message.content).toContain('smallest coherent behavior');
-    expect(readyStage.message.content).toContain('Recommended start: openspec task next --start --change add-auth --json');
+    expect(readyStage.message.content).toContain('Recommended start or advance: openspec task next --start --change add-auth --json');
     expect(readyStage.message.content).toContain('roleContract');
     expect(readyStage.message.content).toContain('openspec task next --runnable --waves --change add-auth --json');
-    expect(readyStage.message.content).toContain('openspec task graph --change add-auth --json');
+    expect(readyStage.message.content).toContain(
+      'Optional graph view (not a pre-start step): openspec task graph --change add-auth --json (or openspec graph) only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans.'
+    );
+    expect(readyStage.message.content).not.toContain('; full graph:');
     expect(readyStage.message.content).toContain(
       'Document order: openspec task list --change add-auth --json; advance the non-conflicting leaves of a wave in parallel.'
     );
@@ -530,9 +533,12 @@ describe('Pi extension lifecycle harness', () => {
     expect(stage.message.content).toContain('id:wb');
     expect(stage.message.content).toContain('Wave 2:');
     expect(stage.message.content).toContain('id:wc');
-    expect(stage.message.content).toContain('Recommended start: openspec task next --start --change waves --json');
+    expect(stage.message.content).toContain('Recommended start or advance: openspec task next --start --change waves --json');
     expect(stage.message.content).toContain('openspec task next --runnable --waves --change waves --json');
-    expect(stage.message.content).toContain('openspec task graph --change waves --json');
+    expect(stage.message.content).toContain(
+      'Optional graph view (not a pre-start step): openspec task graph --change waves --json (or openspec graph) only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans.'
+    );
+    expect(stage.message.content).not.toContain('; full graph:');
     expect(
       await emit(harness, 'before_agent_start', { messageType: 'user', prompt: 'again' }, ctx)
     ).toBeUndefined();
