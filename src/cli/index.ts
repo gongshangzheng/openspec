@@ -1,4 +1,4 @@
-import { Command, Option } from 'commander';
+import { Command, CommanderError, Option } from 'commander';
 import { createRequire } from 'module';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -72,6 +72,17 @@ async function failWithError(
 }
 
 const program = new Command();
+// Set before any subcommand is created: Commander copies these settings to
+// children at creation time, so parse errors in subcommands reach runCli too.
+let suppressCommanderStderr = false;
+program.configureOutput({
+  writeErr: (text) => {
+    if (!suppressCommanderStderr) {
+      process.stderr.write(text);
+    }
+  },
+});
+program.exitOverride();
 const require = createRequire(import.meta.url);
 const { version } = require('../../package.json');
 
@@ -965,10 +976,61 @@ registerRootScopedCwdOptions(program);
 
 export { program };
 
+function parseErrorCode(error: CommanderError): string {
+  switch (error.code) {
+    case 'commander.unknownOption':
+      return 'unknown_option';
+    case 'commander.unknownCommand':
+      return 'unknown_command';
+    case 'commander.missingArgument':
+    case 'commander.optionMissingArgument':
+    case 'commander.missingMandatoryOptionValue':
+      return 'missing_argument';
+    case 'commander.invalidArgument':
+      return 'invalid_argument';
+    case 'commander.excessArguments':
+      return 'unexpected_argument';
+    default:
+      return 'parse_error';
+  }
+}
+
 export function runCli(argv = process.argv): void {
+  // Parse-time failures (unknown options/commands, missing or invalid option
+  // values) never reach a command action, so they need the same --json
+  // single-document contract here as failWithError gives action failures.
+  const jsonRequested = argv.includes('--json');
+  suppressCommanderStderr = jsonRequested;
   try {
     program.parse(argv);
   } catch (error) {
+    if (error instanceof CommanderError) {
+      if (error.exitCode === 0) {
+        return;
+      }
+      // Commander already wrote the human message unless --json suppressed it.
+      if (!jsonRequested) {
+        process.exitCode = error.exitCode || 1;
+        return;
+      }
+      console.log(
+        JSON.stringify(
+          {
+            status: [
+              {
+                severity: 'error',
+                code: parseErrorCode(error),
+                message: error.message.replace(/^error:\s*/u, ''),
+              },
+            ],
+          },
+          null,
+          2
+        )
+      );
+      process.exitCode = 1;
+      return;
+    }
     // `-C` is validated while Commander parses it, before any command runs and
     // before any partial output exists. Report it with the envelope every root
     // failure uses instead of letting the thrown error escape as a stack trace.
@@ -976,7 +1038,7 @@ export function runCli(argv = process.argv): void {
     if (!diagnostic || typeof diagnostic.code !== 'string') {
       throw error;
     }
-    if (argv.includes('--json')) {
+    if (jsonRequested) {
       console.log(JSON.stringify({ status: [diagnostic] }, null, 2));
     } else {
       console.error(`Error: ${diagnostic.message}`);
