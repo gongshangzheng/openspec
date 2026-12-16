@@ -42,15 +42,25 @@ export function classifySchemaArtifactFormat(schema: SchemaYaml): 'markdown' | '
 
 export function resolveSchemaArtifactFormat(
   schemaName: string | undefined,
-  projectRoot: string
+  projectRoot: string,
+  schemaCache?: Map<string, SchemaYaml | null>
 ): 'markdown' | 'org' {
   if (!schemaName) {
     return 'markdown';
   }
-  let schema: SchemaYaml;
-  try {
-    schema = resolveSchema(schemaName, projectRoot);
-  } catch {
+  let schema: SchemaYaml | null;
+  if (schemaCache?.has(schemaName)) {
+    schema = schemaCache.get(schemaName) ?? null;
+  } else {
+    try {
+      schema = resolveSchema(schemaName, projectRoot);
+      schemaCache?.set(schemaName, schema);
+    } catch {
+      schemaCache?.set(schemaName, null);
+      return 'markdown';
+    }
+  }
+  if (!schema) {
     return 'markdown';
   }
   return classifySchemaArtifactFormat(schema);

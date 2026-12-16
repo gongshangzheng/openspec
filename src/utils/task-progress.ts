@@ -3,6 +3,7 @@ import path from 'path';
 import type { Artifact, SchemaYaml } from '../core/artifact-graph/index.js';
 import { resolveArtifactOutputPath, resolveArtifactOutputs, resolveSchema } from '../core/artifact-graph/index.js';
 import { resolveSchemaForChange } from './change-metadata.js';
+import type { ProjectConfig } from '../core/project-config.js';
 import { resolveSchemaArtifactFormat } from './change-utils.js';
 import {
   OrgTaskParseError,
@@ -204,6 +205,18 @@ function findTrackedTasksArtifact(schema: SchemaYaml): Artifact | undefined {
  */
 export type SchemaGlobCache = Map<string, string | undefined>;
 
+/** Run-scoped schema object cache keyed by schema name; null records a failed resolve. */
+export type SchemaObjectCache = Map<string, SchemaYaml | null>;
+
+/** Optional caches one list run shares across every change. */
+export interface TaskProgressRunCaches {
+  schemaGlob?: SchemaGlobCache;
+  schemaObjects?: SchemaObjectCache;
+  changeSchemas?: Map<string, string>;
+  /** Pre-read project config; the property's presence suppresses per-change reads. */
+  projectConfig?: ProjectConfig | null;
+}
+
 /**
  * Resolves the tracked-tasks artifact's output glob for a change, or undefined
  * when the schema cannot be resolved or no tracked-tasks artifact exists.
@@ -215,13 +228,30 @@ export type SchemaGlobCache = Map<string, string | undefined>;
 function resolveTrackedTasksGlob(
   changeDir: string,
   projectRoot: string,
-  schemaGlobCache?: SchemaGlobCache
+  schemaGlobCache?: SchemaGlobCache,
+  schemaObjects?: SchemaObjectCache,
+  changeSchemas?: Map<string, string>
 ): string | undefined {
   try {
-    const schemaName = resolveSchemaForChange(changeDir, undefined, projectRoot);
+    let schemaName = changeSchemas?.get(changeDir);
+    if (schemaName === undefined) {
+      schemaName = resolveSchemaForChange(changeDir, undefined, projectRoot);
+      changeSchemas?.set(changeDir, schemaName);
+    }
     if (schemaGlobCache?.has(schemaName)) return schemaGlobCache.get(schemaName);
-    const schema = resolveSchema(schemaName, projectRoot);
-    const generates = findTrackedTasksArtifact(schema)?.generates;
+    let schema: SchemaYaml | null;
+    if (schemaObjects?.has(schemaName)) {
+      schema = schemaObjects.get(schemaName) ?? null;
+    } else {
+      try {
+        schema = resolveSchema(schemaName, projectRoot);
+        schemaObjects?.set(schemaName, schema);
+      } catch {
+        schemaObjects?.set(schemaName, null);
+        schema = null;
+      }
+    }
+    const generates = schema ? findTrackedTasksArtifact(schema)?.generates : undefined;
     schemaGlobCache?.set(schemaName, generates);
     return generates;
   } catch {
@@ -233,9 +263,17 @@ function resolveTrackedTasksGlob(
 export function resolveTaskFilesForChange(
   changeDir: string,
   projectRoot: string,
-  schemaGlobCache?: SchemaGlobCache
+  schemaGlobCache?: SchemaGlobCache,
+  schemaObjects?: SchemaObjectCache,
+  changeSchemas?: Map<string, string>
 ): string[] {
-  const generates = resolveTrackedTasksGlob(changeDir, projectRoot, schemaGlobCache);
+  const generates = resolveTrackedTasksGlob(
+    changeDir,
+    projectRoot,
+    schemaGlobCache,
+    schemaObjects,
+    changeSchemas
+  );
   return generates ? resolveArtifactOutputs(changeDir, generates) : [];
 }
 
@@ -284,10 +322,18 @@ export async function getTaskProgressDetailForChange(
   changesDir: string,
   changeName: string,
   projectRoot: string,
-  schemaGlobCache?: SchemaGlobCache
+  schemaGlobCache?: SchemaGlobCache,
+  schemaObjects?: SchemaObjectCache,
+  changeSchemas?: Map<string, string>
 ): Promise<TaskProgressDetail> {
   const changeDir = path.join(changesDir, changeName);
-  const files = resolveTaskFilesForChange(changeDir, projectRoot, schemaGlobCache);
+  const files = resolveTaskFilesForChange(
+    changeDir,
+    projectRoot,
+    schemaGlobCache,
+    schemaObjects,
+    changeSchemas
+  );
   const targets = files.length > 0 ? files : [path.join(changeDir, 'tasks.md')];
   const unreadable: string[] = [];
   let total = 0;
@@ -310,12 +356,18 @@ export async function getTaskProgressDetailForChange(
 export async function getTaskProgressForChange(
   changesDir: string,
   changeName: string,
-  projectRoot: string
+  projectRoot: string,
+  schemaGlobCache?: SchemaGlobCache,
+  schemaObjects?: SchemaObjectCache,
+  changeSchemas?: Map<string, string>
 ): Promise<TaskProgress> {
   const { total, completed } = await getTaskProgressDetailForChange(
     changesDir,
     changeName,
-    projectRoot
+    projectRoot,
+    schemaGlobCache,
+    schemaObjects,
+    changeSchemas
   );
   return { total, completed };
 }
@@ -331,10 +383,21 @@ export interface OrgTaskGraphLoadSummary {
 export interface ReadOrgTaskOptions {
   graphMode?: 'readonly' | 'refresh';
   includeTasks?: boolean;
+  schemaObjects?: SchemaObjectCache;
 }
 
-function resolveOrgTasksSourcePath(changeDir: string, projectRoot: string, schemaName: string): string {
-  const artifact = findTrackedTasksArtifact(resolveSchema(schemaName, projectRoot));
+function resolveOrgTasksSourcePath(
+  changeDir: string,
+  projectRoot: string,
+  schemaName: string,
+  schemaObjects?: SchemaObjectCache
+): string {
+  let schema = schemaObjects?.get(schemaName) ?? null;
+  if (!schema) {
+    schema = resolveSchema(schemaName, projectRoot);
+    schemaObjects?.set(schemaName, schema);
+  }
+  const artifact = findTrackedTasksArtifact(schema);
   if (!artifact || !artifact.generates.toLowerCase().endsWith('.org')) {
     throw new Error('The Org workflow must track an .org tasks file');
   }
@@ -359,7 +422,12 @@ export async function readOrgTaskProgress(
   schemaName: string,
   options?: ReadOrgTaskOptions
 ) {
-  const sourcePath = resolveOrgTasksSourcePath(changeDir, projectRoot, schemaName);
+  const sourcePath = resolveOrgTasksSourcePath(
+    changeDir,
+    projectRoot,
+    schemaName,
+    options?.schemaObjects
+  );
   const loaded = await loadOrgTaskGraph({
     changeDir,
     sourcePath,
@@ -445,23 +513,50 @@ export interface ListedTaskProgress extends TaskProgress {
 export async function getListedTaskProgress(
   changesDir: string,
   changeName: string,
-  projectRoot: string
+  projectRoot: string,
+  caches?: TaskProgressRunCaches
 ): Promise<ListedTaskProgress> {
   const changeDir = path.join(changesDir, changeName);
   let schemaName: string;
   try {
-    schemaName = resolveSchemaForChange(changeDir, undefined, projectRoot);
+    const cached = caches?.changeSchemas?.get(changeDir);
+    if (cached !== undefined) {
+      schemaName = cached;
+    } else {
+      schemaName = resolveSchemaForChange(
+        changeDir,
+        undefined,
+        projectRoot,
+        caches && 'projectConfig' in caches ? { projectConfig: caches.projectConfig } : {}
+      );
+      caches?.changeSchemas?.set(changeDir, schemaName);
+    }
   } catch {
     // Preserve the existing list behavior for unreadable Markdown metadata.
-    return getTaskProgressForChange(changesDir, changeName, projectRoot);
+    return getTaskProgressForChange(
+      changesDir,
+      changeName,
+      projectRoot,
+      caches?.schemaGlob,
+      caches?.schemaObjects,
+      caches?.changeSchemas
+    );
   }
-  if (resolveSchemaArtifactFormat(schemaName, projectRoot) !== 'org') {
-    return getTaskProgressForChange(changesDir, changeName, projectRoot);
+  if (resolveSchemaArtifactFormat(schemaName, projectRoot, caches?.schemaObjects) !== 'org') {
+    return getTaskProgressForChange(
+      changesDir,
+      changeName,
+      projectRoot,
+      caches?.schemaGlob,
+      caches?.schemaObjects,
+      caches?.changeSchemas
+    );
   }
   try {
     const result = await readOrgTaskProgress(changeDir, projectRoot, schemaName, {
       graphMode: 'readonly',
       includeTasks: false,
+      ...(caches?.schemaObjects ? { schemaObjects: caches.schemaObjects } : {}),
     });
     return result.missing
       ? { total: 0, completed: 0 }
