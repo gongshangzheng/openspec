@@ -28,7 +28,6 @@ import { computeOrgTaskGraphWaves } from '../core/org-task-graph-waves.js';
 import { writeFileAtomically } from '../core/file-state.js';
 import { resolveArtifactOutputPath, resolveSchema } from '../core/artifact-graph/index.js';
 import {
-  parseOrgTasksDocument,
   parseOrgTasksDocumentOrEmpty,
   type OrgTask,
   type OrgTaskNext,

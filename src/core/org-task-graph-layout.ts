@@ -1,13 +1,6 @@
 import type { OrgTaskGraph, OrgTaskGraphNode } from './org-task-graph.js';
 import { computeOrgTaskGraphWaves, type OrgTaskGraphWaves } from './org-task-graph-waves.js';
 
-export interface OrgTaskGraphFrameBounds {
-  minLevel: number;
-  maxLevel: number;
-  firstOrder: number;
-  lastOrder: number;
-}
-
 export interface OrgTaskGraphLayoutNode {
   id: string;
   position: string;
@@ -22,7 +15,6 @@ export interface OrgTaskGraphLayoutNode {
   level: number;
   wave: number;
   orderInLevel: number;
-  frameBounds?: OrgTaskGraphFrameBounds;
 }
 
 export interface OrgTaskGraphLayoutEdge {
@@ -152,28 +144,6 @@ export function computeOrgTaskGraphLayout(
   }
   for (const nodesAtLevel of leavesByLevel.values()) {
     nodesAtLevel.forEach((node, index) => { node.orderInLevel = index; });
-  }
-
-  const layoutById = new Map(mutableNodes.map((node) => [node.id, node]));
-  const frameBoundsFor = (id: string): OrgTaskGraphFrameBounds | undefined => {
-    const node = layoutById.get(id);
-    if (!node || node.role !== 'parent') return undefined;
-    const descendants = graph.nodes.filter((candidate) => candidate.ancestorIds.includes(id) && visibleIds.has(candidate.id));
-    const leaves = descendants.filter((candidate) => candidate.role === 'leaf');
-    if (leaves.length === 0) {
-      const order = mutableNodes.findIndex((candidate) => candidate.id === id);
-      return { minLevel: 0, maxLevel: 0, firstOrder: order, lastOrder: order };
-    }
-    const descendantLayouts = leaves.map((leaf) => layoutById.get(leaf.id)!);
-    return {
-      minLevel: Math.min(...descendantLayouts.map((leaf) => leaf.level)),
-      maxLevel: Math.max(...descendantLayouts.map((leaf) => leaf.level)),
-      firstOrder: Math.min(...descendantLayouts.map((leaf) => leaf.orderInLevel)),
-      lastOrder: Math.max(...descendantLayouts.map((leaf) => leaf.orderInLevel)),
-    };
-  };
-  for (const node of mutableNodes) {
-    if (node.role === 'parent') node.frameBounds = frameBoundsFor(node.id);
   }
 
   const edges: OrgTaskGraphLayoutEdge[] = graph.edges.map((edge) => ({

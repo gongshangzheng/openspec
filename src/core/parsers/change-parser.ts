@@ -7,12 +7,6 @@ import path from 'path';
 import { promises as fs } from 'fs';
 import { discoverSpecFiles, type DiscoveredSpec } from '../../utils/spec-discovery.js';
 
-interface DeltaSection {
-  operation: DeltaOperation;
-  requirements: Requirement[];
-  renames?: Array<{ from: string; to: string }>;
-}
-
 /** A header-only block for a REMOVED entry written in the bullet form. */
 function removedNameBlock(name: string): RequirementBlock {
   const headerLine = `### Requirement: ${name}`;

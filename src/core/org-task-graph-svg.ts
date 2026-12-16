@@ -87,7 +87,6 @@ function renderChecked(graph: OrgTaskGraph, options: RenderOrgTaskGraphSvgOption
     }),
     edges: layout.edges,
   });
-  const layoutById = new Map(layout.nodes.map((node) => [node.id, node]));
   const graphOrder = new Map(graph.nodes.map((node, index) => [node.id, index]));
   const visibleLeafLayouts = layout.nodes.filter((node) => node.role === 'leaf');
   const visibleLeafIds = new Set(visibleLeafLayouts.map((node) => node.id));

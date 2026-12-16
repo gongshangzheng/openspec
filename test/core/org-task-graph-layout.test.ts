@@ -74,8 +74,6 @@ describe('org task graph shared layout', () => {
     expect(nodes.get('l-nested')).toMatchObject({ level: 0, orderInLevel: 1, parentId: 'p-nested' });
     expect(nodes.get('l-second')).toMatchObject({ level: 1, orderInLevel: 0 });
     expect(nodes.get('l-consumer')).toMatchObject({ level: 0, orderInLevel: 2 });
-    expect(nodes.get('p-first')?.frameBounds).toEqual({ minLevel: 0, maxLevel: 0, firstOrder: 0, lastOrder: 1 });
-    expect(nodes.get('p-nested')?.frameBounds).toEqual({ minLevel: 0, maxLevel: 0, firstOrder: 1, lastOrder: 1 });
     expect(layout.omittedDependencyCount).toBe(0);
     expect(layout.unresolvedDependencyCount).toBe(1);
     expect(layout.edges.find((edge) => edge.fromTaskId === 'p-consumer' && edge.toTaskId === 'p-first')).toMatchObject({

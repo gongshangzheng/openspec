@@ -145,7 +145,6 @@ export function renderOrgTaskGraphMermaid(
       );
     }
   }
-  const visibleDepth = options.depth ?? Number.POSITIVE_INFINITY;
   const layoutNodes = new Map(layout.nodes.map((node) => [node.id, node]));
   const identifiers = new Map<string, string>();
   const graphOrder = new Map(graph.nodes.map((node, index) => [node.id, index]));
