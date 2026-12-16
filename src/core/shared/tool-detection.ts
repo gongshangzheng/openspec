@@ -7,13 +7,11 @@
 import path from 'path';
 import { AI_TOOLS, agentsByProjectFolder, installerAgent, OPENSPEC_SKILL_NAMES, type AIToolOption } from '../config.js';
 import { CommandAdapterRegistry } from '../command-generation/index.js';
-import { hasLegacySkills, readSkillToolList, isToolListed, readListedToolsWithOwnFiles } from '../shared-skill-target.js';
+import { readSkillToolList, isToolListed, readListedToolsWithOwnFiles } from '../shared-skill-target.js';
 import {
-  resolveCommandSurfaceCapability,
 } from '../command-surface.js';
 import {
   getSkillCapableTools,
-  resolveFormerOwnSkillsDir,
   resolveSharedSkillsDir,
   resolveSkillLinkDir,
   resolveToolSkillsDir,
@@ -25,7 +23,6 @@ import { DISK_VIEW, type FileView } from '../file-view.js';
 import { classifySkillLinkSpot, isCheckedOutLink } from './skill-links.js';
 import { normalizeGeneratedContent } from './generated-fingerprint.js';
 import { expectedSkillContents, projectSkillText } from '../skill-installer.js';
-import { FileSystemUtils } from '../../utils/file-system.js';
 
 /**
  * Names of skill directories created by openspec init.
@@ -106,7 +103,7 @@ export function isListedToolPresent(projectRoot: string, toolId: string, view: F
   if (!tool || !usesSharedSkills(tool) || !isToolListed(projectRoot, toolId, view)) return false;
   if (!readListedToolsWithOwnFiles(projectRoot, view).has(toolId)) return true;
   if (toolHasAnyConfiguredCommand(projectRoot, toolId, view)) return true;
-  const linkDir = resolveSkillLinkDir(projectRoot, tool) ?? resolveFormerOwnSkillsDir(projectRoot, tool);
+  const linkDir = resolveSkillLinkDir(projectRoot, tool);
   return (
     (linkDir !== undefined && OPENSPEC_SKILL_NAMES.some((name) => view.exists(path.join(linkDir, name, 'SKILL.md')))) ||
     hasSkillLinks(projectRoot, tool, view)
@@ -140,15 +137,11 @@ export function hasSkillLinks(projectRoot: string, tool: AIToolOption, view: Fil
  * any former root.
  */
 function skillDirsForTool(projectRoot: string, tool: SkillCapableTool, view: FileView): string[] {
-  const legacy = (tool.legacySkillsDirs ?? []).map((root) => path.join(projectRoot, root, 'skills'));
-  if (!usesSharedSkills(tool)) return [resolveToolSkillsDir(projectRoot, tool), ...legacy];
-  const own = resolveFormerOwnSkillsDir(projectRoot, tool);
+  if (!usesSharedSkills(tool)) return [resolveToolSkillsDir(projectRoot, tool)];
   const target = resolveSkillLinkDir(projectRoot, tool);
   return [
     ...(target ? [target] : []),
     ...(isListedToolPresent(projectRoot, tool.value, view) ? [resolveSharedSkillsDir(projectRoot)] : []),
-    ...(own && own !== target ? [own] : []),
-    ...legacy,
   ];
 }
 
@@ -362,33 +355,6 @@ export function getToolVersionStatus(
 }
 
 /**
- * Whether a tool still has OpenSpec commands under a former root, such as a
- * commands-only Antigravity install in `.agent/workflows`. Like legacy skills,
- * they mark the tool as configured, so update can generate the current files
- * and retire the old ones instead of reporting no tools at all.
- */
-function hasLegacyCommands(projectRoot: string, toolId: string, view: FileView): boolean {
-  const tool = AI_TOOLS.find((t) => t.value === toolId);
-  const adapter = CommandAdapterRegistry.get(toolId);
-  if (!tool?.skillsDir || !adapter) return false;
-  return (tool.legacySkillsDirs ?? []).some((legacyRoot) =>
-    COMMAND_IDS.some((commandId) => {
-      const commandPath = adapter.getFilePath(commandId);
-      const segments = commandPath.split(/[\\/]/);
-      if (path.isAbsolute(commandPath) || segments[0] !== tool.skillsDir) return false;
-      segments[0] = legacyRoot;
-      const file = path.join(projectRoot, ...segments);
-      try {
-        FileSystemUtils.assertProjectArtifactPath(projectRoot, file);
-        return view.exists(file);
-      } catch {
-        return false;
-      }
-    })
-  );
-}
-
-/**
  * Gets all configured tools in the project (configured via skills or commands).
  */
 export function getConfiguredTools(projectRoot: string, view: FileView = DISK_VIEW): string[] {
@@ -403,10 +369,6 @@ export function getConfiguredTools(projectRoot: string, view: FileView = DISK_VI
       return (
         getToolSkillStatus(projectRoot, t.value, view).configured ||
         toolHasAnyConfiguredCommand(projectRoot, t.value, view) ||
-        (
-          resolveCommandSurfaceCapability(t.value) === 'adapter-backed' &&
-          (hasLegacySkills(projectRoot, t, view) || hasLegacyCommands(projectRoot, t.value, view))
-        ) ||
         isListedToolPresent(projectRoot, t.value, view) ||
         hasSkillLinks(projectRoot, t, view)
       );

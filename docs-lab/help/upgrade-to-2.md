@@ -4,7 +4,7 @@
 
 Already on 2.0? [Upgrade to 2.1](upgrade-to-2-1.md) is the short page you need.
 
-To upgrade from 1.x, update the CLI, then run `openspec update` in each project. OpenSpec refreshes its built-in skills and removes old generated commands. It keeps command files you edited.
+To upgrade from 1.x, update the CLI, then run `openspec update` in each project. OpenSpec refreshes its built-in skills. Files from earlier versions, including generated commands and old skill copies, are no longer migrated or removed automatically; delete them by hand once the skills work.
 
 > [!WARNING]
 > `update` replaces each built-in skill folder in `.agents/skills/` whole and keeps no copy. An edit you made inside one, and any file you added to it, is removed without a message. Save them first: [Skills you customized](#skills-you-customized). `openspec update --dry-run` shows what will change.
@@ -16,7 +16,7 @@ To upgrade from 1.x, update the CLI, then run `openspec update` in each project.
 | Where skills live | A copy in each tool's own folder | One copy in `.agents/skills/`, with links for tools that need them |
 | Command files (`/opsx:propose`) | Installed beside the skills | Gone. Use the skills, which do the same work |
 | The `delivery` setting | Skills, commands, or both | Retired: everything is skills |
-| Amazon Q Developer | Prompt files and skills | Retired: it can't load skills. `update` removes its OpenSpec files; use Kiro |
+| Amazon Q Developer | Prompt files and skills | Retired: it can't load skills. Use Kiro |
 
 [Supported tools](../reference/supported-tools.md#where-skills-go) shows the new layout and which tools get links.
 
@@ -41,12 +41,11 @@ Running `update` again changes nothing.
 ## What update does
 
 - **Project skills**: the installer writes to `.agents/skills/` and places each skill where the chosen tools can read it. On Windows it uses copies.
-- **Old skill copies**: the copies earlier versions wrote into each tool's folder are removed.
-- **Command files**: the command files earlier versions generated are removed.
-- **Old commands you edited**: update keeps them and lists them for review.
-- **Skills OpenSpec installs**: refreshed in place, as every 1.x update did. An edit inside one is replaced.
+- **Old skill copies**: copies earlier versions wrote into each tool's folder are left untouched; remove them by hand after switching to the shared copy.
+- **Command files**: command files earlier versions generated are left untouched; remove them by hand.
+- **Skills OpenSpec installs**: refreshed in place. An edit inside one is replaced.
 - **Links**: never followed out of the project.
-- **Outside the project**: `update` changes only your global config, the list of projects OpenSpec keeps on your machine, and old OpenSpec prompts in `~/.codex/prompts/`. From 2.1 it also refreshes the global skills, if you installed them. It removes those prompts only with `--force` or after you confirm.
+- **Outside the project**: `update` changes only your global config, the list of projects OpenSpec keeps on your machine, and the global skills, if you installed them.
 
 ## Old commands and their skills
 
@@ -69,19 +68,9 @@ Each 1.x command has a skill with the same instructions:
 
 You can also ask for the work ("propose a change to add dark mode"). To invoke a skill by name, type `/openspec-propose` in Claude Code and most other tools, or `$openspec-propose` in Codex. [Supported tools](../reference/supported-tools.md#support-matrix) lists the spelling for each tool.
 
-## Command files you edited
+## Command files from earlier versions
 
-`update` removes only command files that match what OpenSpec generated. It keeps one you changed and lists it:
-
-```
-Kept 1 command file that does not match what OpenSpec generated (likely edited):
-  .claude/commands/opsx/apply.md
-Move anything worth keeping into the skill, then delete by hand.
-```
-
-Your tool may still show a kept file as a command. Delete it once you've moved what you need.
-
-A project set up before 1.0 has older files, such as `.claude/commands/openspec/`. When they're unchanged from an earlier release, `update` removes them without asking. Otherwise it asks first, and a non-interactive run leaves them alone. With `--force` it removes them without asking, edited or not, so back them up first.
+OpenSpec no longer removes or migrates command files from earlier versions. Delete the old command directories by hand once you use the skills, for example `.claude/commands/opsx/` or `.claude/commands/openspec/`.
 
 ## Skills you customized
 

@@ -50,7 +50,7 @@ Re-running init is safe:
 
 ### Migrate an existing `project.md`
 
-Init does not copy legacy `openspec/project.md` into `config.yaml`. It keeps the file and prints an AI-assisted migration request.
+Init does not copy an existing `openspec/project.md` into `config.yaml`; it leaves `project.md` untouched.
 
 In your AI chat:
 
@@ -76,7 +76,7 @@ Every project gets an `openspec/` folder at the repo root. Where the skills go d
 
 The rest of this section describes a project install. [Install the skills once for every project](#install-the-skills-once-for-every-project) covers the machine-wide one.
 
-Init also removes the command files earlier versions generated, and keeps any you edited. A project set up before 1.0 also has older leftovers: folders like `.claude/commands/openspec/`, and OpenSpec marker blocks in files like `CLAUDE.md` and `AGENTS.md`. An interactive init asks before removing them. With `--force`, with `--tools`, or in a non-interactive run, init removes them without asking, including any edits inside those blocks, so back them up first.
+Init writes skills and leaves files from earlier versions untouched. Remove command files or older leftovers by hand if you no longer need them.
 
 ### The `openspec/` folder
 

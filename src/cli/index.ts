@@ -274,10 +274,9 @@ program.hook('postAction', async (_thisCommand, actionCommand) => {
 
 function initToolsHelp(): string {
   const require = createRequire(import.meta.url);
-  const { AI_TOOLS, TOOL_ID_ALIASES } = require('../core/config.js') as typeof import('../core/config.js');
+  const { AI_TOOLS } = require('../core/config.js') as typeof import('../core/config.js');
   const ids = AI_TOOLS.map(tool => tool.value).join(', ');
-  const aliases = Object.entries(TOOL_ID_ALIASES).map(([old, id]) => `${old} (now ${id})`);
-  return `\nUse "all", "none", or a comma-separated list of: ${ids}. Also accepted: ${aliases.join(', ')}.`;
+  return `\nUse "all", "none", or a comma-separated list of: ${ids}.`;
 }
 
 program
@@ -286,13 +285,12 @@ program
   .option('--tools <tools>', 'Configure all, none, or a comma-separated list of tool IDs')
   .addHelpText('after', initToolsHelp)
   .option('--language <language>', 'Write new OpenSpec artifacts in this language')
-  .option('--force', 'Auto-cleanup legacy files without prompting')
   .option('--profile <profile>', 'Override global config profile (core or custom)')
   .option('--no-animation', 'Show a static welcome screen instead of the animated one')
   .option('--copilot-cloud', 'Set up GitHub Copilot cloud coding-agent files without prompting')
   .option('--no-copilot-cloud', 'Skip GitHub Copilot cloud coding-agent files without prompting')
   .option('--scope <scope>', 'Where the skills go: global (this machine, for every project) or project')
-  .action(async (targetPath = '.', options?: { tools?: string; language?: string; force?: boolean; profile?: string; animation?: boolean; copilotCloud?: boolean; scope?: string }) => {
+  .action(async (targetPath = '.', options?: { tools?: string; language?: string; profile?: string; animation?: boolean; copilotCloud?: boolean; scope?: string }) => {
     try {
       // Validate that the path is a valid directory
       const resolvedPath = path.resolve(targetPath);
@@ -317,7 +315,6 @@ program
       const initCommand = new InitCommand({
         tools: options?.tools,
         language: options?.language,
-        force: options?.force,
         profile: options?.profile,
         animation: options?.animation,
         copilotCloud: options?.copilotCloud,

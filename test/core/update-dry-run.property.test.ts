@@ -144,7 +144,7 @@ describe('update --dry-run plans exactly what a real update changes', () => {
     try {
       await new InitCommand({
         tools: tools.join(','),
-        force: true,
+
         interactive: false,
         copilotCloud,
       }).execute(root);

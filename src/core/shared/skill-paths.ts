@@ -64,12 +64,3 @@ export function resolveSkillLinkDir(projectRoot: string, tool: AIToolOption): st
   if (!usesSharedSkills(tool) || !SKILL_LINKED_TOOL_IDS.has(tool.value)) return undefined;
   return path.join(projectRoot, installerAgent(tool.value).projectSkillsDir);
 }
-
-/**
- * Where earlier releases wrote this tool's skills when that was not the shared
- * folder: its own `<skillsDir>/skills/`. Undefined for tools already there.
- */
-export function resolveFormerOwnSkillsDir(projectRoot: string, tool: AIToolOption): string | undefined {
-  if (!usesSharedSkills(tool) || tool.skillsDir === SHARED_SKILLS_ROOT) return undefined;
-  return path.join(projectRoot, tool.skillsDir!, 'skills');
-}

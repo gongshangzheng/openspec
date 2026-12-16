@@ -302,42 +302,7 @@ describe('GitHub Copilot Cloud Agent', () => {
       expect((await fs.stat(agentPath)).isDirectory()).toBe(true);
     });
 
-    it('refreshes exact legacy generated files', async () => {
-      const setupStepsPath = path.join(tempDir, COPILOT_CLOUD_FILES.setupSteps);
-      const agentPath = path.join(tempDir, COPILOT_CLOUD_FILES.agent);
-      await fs.mkdir(path.dirname(setupStepsPath), { recursive: true });
-      await fs.mkdir(path.dirname(agentPath), { recursive: true });
-      await fs.writeFile(setupStepsPath, removeManagedMarker(generateCopilotSetupSteps()));
-      await fs.writeFile(agentPath, MARKERLESS_LEGACY_COPILOT_AGENT_FILE);
 
-      const result = await writeCopilotCloudFiles(tempDir);
-
-      expect(result).toEqual({ setupStepsWritten: true, agentWritten: true });
-      await expect(fs.readFile(setupStepsPath, 'utf8')).resolves.toBe(
-        generateCopilotSetupSteps()
-      );
-      await expect(fs.readFile(agentPath, 'utf8')).resolves.toBe(generateCopilotAgentFile());
-    });
-
-    it('refreshes the previous marker-bearing generated agent', async () => {
-      const agentPath = path.join(tempDir, COPILOT_CLOUD_FILES.agent);
-      const previousAgent = generateCopilotAgentFile()
-        .replace(
-          'You are a specialized agent for managing OpenSpec workflows. Before using the `openspec` CLI, run `openspec --version`. If it is unavailable, install it with `npm install -g @fission-ai/openspec`.',
-          'You are a specialized agent for managing OpenSpec workflows. You have access to the `openspec` CLI through shell commands, pre-installed in the development environment via `copilot-setup-steps.yml`.'
-        )
-        .replace(
-          '| `openspec archive <change> --json [--yes]` | Archive a completed change; use `--yes` only after confirming all tasks are complete |',
-          '| `openspec archive <change>` | Archive a completed change |'
-        );
-      await fs.mkdir(path.dirname(agentPath), { recursive: true });
-      await fs.writeFile(agentPath, previousAgent);
-
-      const result = await writeCopilotCloudFiles(tempDir);
-
-      expect(result.agentWritten).toBe(true);
-      await expect(fs.readFile(agentPath, 'utf8')).resolves.toBe(generateCopilotAgentFile());
-    });
 
     it('leaves current generated files unchanged, including CRLF content', async () => {
       const setupStepsPath = path.join(tempDir, COPILOT_CLOUD_FILES.setupSteps);
@@ -423,53 +388,8 @@ describe('GitHub Copilot Cloud Agent', () => {
       await expect(fs.readFile(agentPath, 'utf8')).resolves.toContain('custom change');
     });
 
-    it('removes markerless current generated cloud files', async () => {
-      const setupStepsPath = path.join(tempDir, COPILOT_CLOUD_FILES.setupSteps);
-      const agentPath = path.join(tempDir, COPILOT_CLOUD_FILES.agent);
-      await fs.mkdir(path.dirname(setupStepsPath), { recursive: true });
-      await fs.mkdir(path.dirname(agentPath), { recursive: true });
-      await fs.writeFile(setupStepsPath, removeManagedMarker(generateCopilotSetupSteps()));
-      await fs.writeFile(agentPath, removeManagedMarker(generateCopilotAgentFile()));
 
-      const removed = await removeCopilotCloudFiles(tempDir);
 
-      expect(removed).toBe(2);
-      await expect(fs.stat(setupStepsPath)).rejects.toMatchObject({ code: 'ENOENT' });
-      await expect(fs.stat(agentPath)).rejects.toMatchObject({ code: 'ENOENT' });
-    });
-
-    it('removes markerless legacy generated cloud files', async () => {
-      const setupStepsPath = path.join(tempDir, COPILOT_CLOUD_FILES.setupSteps);
-      const agentPath = path.join(tempDir, COPILOT_CLOUD_FILES.agent);
-      const currentAgentContent = removeManagedMarker(generateCopilotAgentFile());
-      await fs.mkdir(path.dirname(setupStepsPath), { recursive: true });
-      await fs.mkdir(path.dirname(agentPath), { recursive: true });
-      await fs.writeFile(setupStepsPath, removeManagedMarker(generateCopilotSetupSteps()));
-      await fs.writeFile(agentPath, MARKERLESS_LEGACY_COPILOT_AGENT_FILE);
-
-      const removed = await removeCopilotCloudFiles(tempDir);
-
-      expect(MARKERLESS_LEGACY_COPILOT_AGENT_FILE).not.toBe(currentAgentContent);
-      expect(MARKERLESS_LEGACY_COPILOT_AGENT_FILE).toContain('  - "terminal"');
-      expect(removed).toBe(2);
-      await expect(fs.stat(setupStepsPath)).rejects.toMatchObject({ code: 'ENOENT' });
-      await expect(fs.stat(agentPath)).rejects.toMatchObject({ code: 'ENOENT' });
-    });
-
-    it('removes current and legacy generated cloud files with CRLF line endings', async () => {
-      const setupStepsPath = path.join(tempDir, COPILOT_CLOUD_FILES.setupSteps);
-      const agentPath = path.join(tempDir, COPILOT_CLOUD_FILES.agent);
-      await fs.mkdir(path.dirname(setupStepsPath), { recursive: true });
-      await fs.mkdir(path.dirname(agentPath), { recursive: true });
-      await fs.writeFile(setupStepsPath, withCrLf(generateCopilotSetupSteps()));
-      await fs.writeFile(agentPath, withCrLf(MARKERLESS_LEGACY_COPILOT_AGENT_FILE));
-
-      const removed = await removeCopilotCloudFiles(tempDir);
-
-      expect(removed).toBe(2);
-      await expect(fs.stat(setupStepsPath)).rejects.toMatchObject({ code: 'ENOENT' });
-      await expect(fs.stat(agentPath)).rejects.toMatchObject({ code: 'ENOENT' });
-    });
 
     it('keeps customized cloud files with CRLF line endings', async () => {
       const agentPath = path.join(tempDir, COPILOT_CLOUD_FILES.agent);

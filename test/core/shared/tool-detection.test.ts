@@ -90,15 +90,6 @@ describe('tool-detection', () => {
       expect(status.skillCount).toBe(1);
     });
 
-    it('should detect legacy Codex skills before they are migrated', async () => {
-      const skillDir = path.join(testDir, '.codex', 'skills', 'openspec-explore');
-      await fs.mkdir(skillDir, { recursive: true });
-      await fs.writeFile(path.join(skillDir, 'SKILL.md'), 'legacy content');
-
-      expect(getToolSkillStatus(testDir, 'codex').configured).toBe(true);
-      expect(getConfiguredTools(testDir)).toContain('codex');
-    });
-
     it('should detect when all skills exist', async () => {
       for (const skillName of SKILL_NAMES) {
         const skillDir = path.join(testDir, '.claude', 'skills', skillName);
@@ -140,10 +131,11 @@ describe('tool-detection', () => {
       expect(getToolSkillStatus(testDir, 'minimax-code').configured).toBe(true);
     });
 
-    it('should detect DeepSeek Harness skills under project .dsh/skills', async () => {
-      const skillDir = path.join(testDir, '.dsh', 'skills', 'openspec-explore');
+    it('should detect DeepSeek Harness skills in the shared folder when listed', async () => {
+      const skillDir = path.join(testDir, '.agents', 'skills', 'openspec-explore');
       await fs.mkdir(skillDir, { recursive: true });
       await fs.writeFile(path.join(skillDir, 'SKILL.md'), 'test content');
+      await fs.writeFile(path.join(testDir, '.agents', 'skills', '.openspec-target'), 'dsh\n');
 
       expect(getToolSkillStatus(testDir, 'dsh')).toMatchObject({
         configured: true,
@@ -376,7 +368,7 @@ Content here
       const { saveGlobalConfig } = await import('../../../src/core/global-config.js');
       saveGlobalConfig({ featureFlags: {}, profile: 'core', delivery: 'commands' });
 
-      const initCommand = new InitCommand({ tools: 'claude', force: true });
+      const initCommand = new InitCommand({ tools: 'claude' });
       await initCommand.execute(testDir);
 
       const { version } = await import('../../../package.json');
@@ -423,7 +415,7 @@ Content here
       // Leftover command files are removal work, found by the profile-drift
       // check; they never make the skills look out of date.
       const { InitCommand } = await import('../../../src/core/init.js');
-      await new InitCommand({ tools: 'claude', force: true }).execute(testDir);
+      await new InitCommand({ tools: 'claude' }).execute(testDir);
       const strayFile = path.join(testDir, '.claude', 'commands', 'opsx', 'explore.md');
       await fs.mkdir(path.dirname(strayFile), { recursive: true });
       await fs.writeFile(strayFile, 'a command file from 1.x');
@@ -441,7 +433,7 @@ Content here
       const { saveGlobalConfig } = await import('../../../src/core/global-config.js');
       saveGlobalConfig({ featureFlags: {}, profile: 'core', delivery: 'both' });
 
-      const initCommand = new InitCommand({ tools: 'claude', force: true });
+      const initCommand = new InitCommand({ tools: 'claude' });
       await initCommand.execute(testDir);
 
       // Corrupt a skill file so its generatedBy version can no longer be read,
@@ -494,14 +486,14 @@ Content here
       await fs.mkdir(claudeSkillDir, { recursive: true });
       await fs.writeFile(path.join(claudeSkillDir, 'SKILL.md'), 'content');
 
-      // Setup Cursor
-      const cursorSkillDir = path.join(testDir, '.cursor', 'skills', 'openspec-explore');
-      await fs.mkdir(cursorSkillDir, { recursive: true });
-      await fs.writeFile(path.join(cursorSkillDir, 'SKILL.md'), 'content');
+      // Setup Qwen Code
+      const qwenSkillDir = path.join(testDir, '.qwen', 'skills', 'openspec-explore');
+      await fs.mkdir(qwenSkillDir, { recursive: true });
+      await fs.writeFile(path.join(qwenSkillDir, 'SKILL.md'), 'content');
 
       const tools = getConfiguredTools(testDir);
       expect(tools).toContain('claude');
-      expect(tools).toContain('cursor');
+      expect(tools).toContain('qwen');
       expect(tools).toHaveLength(2);
     });
   });
@@ -522,10 +514,10 @@ metadata:
 ---
 `);
 
-      // Setup Cursor with current version
-      const cursorSkillDir = path.join(testDir, '.cursor', 'skills', 'openspec-explore');
-      await fs.mkdir(cursorSkillDir, { recursive: true });
-      await fs.writeFile(path.join(cursorSkillDir, 'SKILL.md'), `---
+      // Setup Qwen with current version
+      const qwenSkillDir = path.join(testDir, '.qwen', 'skills', 'openspec-explore');
+      await fs.mkdir(qwenSkillDir, { recursive: true });
+      await fs.writeFile(path.join(qwenSkillDir, 'SKILL.md'), `---
 metadata:
   generatedBy: "0.23.0"
 ---
@@ -538,9 +530,9 @@ metadata:
       expect(claudeStatus?.generatedByVersion).toBe('0.22.0');
       expect(claudeStatus?.needsUpdate).toBe(true);
 
-      const cursorStatus = statuses.find(s => s.toolId === 'cursor');
-      expect(cursorStatus?.generatedByVersion).toBe('0.23.0');
-      expect(cursorStatus?.needsUpdate).toBe(false);
+      const qwenStatus = statuses.find(s => s.toolId === 'qwen');
+      expect(qwenStatus?.generatedByVersion).toBe('0.23.0');
+      expect(qwenStatus?.needsUpdate).toBe(false);
     });
 
     it('should treat a marker-only target as configured', async () => {

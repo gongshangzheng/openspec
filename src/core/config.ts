@@ -34,7 +34,6 @@ export interface AIToolOption {
   available: boolean;
   successLabel?: string;
   skillsDir?: string; // e.g., '.claude' - /skills suffix per Agent Skills spec
-  legacySkillsDirs?: string[]; // Former roots read for detection and migrated after replacement
   globalSkillsDir?: string; // e.g., '.minimax' - /skills suffix, resolved from the user's home directory
   detectionPaths?: string[]; // Override skillsDir for auto-detection; any path existing triggers detection
   searchAliases?: string[]; // Extra single-word terms the init tool picker matches; never displayed
@@ -42,49 +41,12 @@ export interface AIToolOption {
   requiresIdeRestart?: boolean; // True when slash commands are loaded by an IDE/editor process (a CLI picks them up immediately, so no restart hint — see #1067)
 }
 
-/** A tool OpenSpec no longer supports (src/core/retired-tools.ts cleans up after it). */
-export interface RetiredTool {
-  /** The id earlier releases accepted in `--tools`. */
-  id: string;
-  name: string;
-  /** The project folder earlier releases wrote into. */
-  folder: string;
-  /** Why it is retired, completing "… is no longer supported: <reason>". */
-  reason: string;
-  /** The `--tools` id to use instead. */
-  successor: string;
-  /** That tool's name. */
-  successorName: string;
-}
-
-export const RETIRED_TOOLS: readonly RetiredTool[] = [
-  {
-    id: 'amazon-q',
-    name: 'Amazon Q Developer',
-    folder: '.amazonq',
-    reason: "it can't load skills, and AWS is retiring it in favor of Kiro",
-    successor: 'kiro',
-    successorName: 'Kiro',
-  },
-];
-
-export function findRetiredTool(toolId: string): RetiredTool | undefined {
-  return RETIRED_TOOLS.find((tool) => tool.id === toolId);
-}
-
-/** The line `init --tools <retired id>` fails with. */
-export function formatRetiredToolError(tool: RetiredTool): string {
-  return `${tool.name} is no longer supported: ${tool.reason}. Set up ${tool.successorName} instead: openspec init --tools ${tool.successor}`;
-}
-
 const existingTools: AIToolOption[] = [
   { name: 'Amp', value: 'amp', available: true, successLabel: 'Amp', skillsDir: '.agents', detectionPaths: ['.amp', '.agents/skills'] },
-  // Antigravity moved workspace skills and workflows from `.agent` to the
-  // shared `.agents` root in v1.20.5. Detection keys off `.agent` and
-  // `.agents/workflows` rather than the bare `.agents` root: that root is
-  // shared with Codex, Zed, and the vendor-neutral target, so its presence
-  // alone says nothing about Antigravity.
-  { name: 'Antigravity', value: 'antigravity', available: true, successLabel: 'Antigravity', skillsDir: '.agents', legacySkillsDirs: ['.agent'], detectionPaths: ['.agent', '.agents/workflows'], requiresIdeRestart: true },
+  // Detection keys off `.agent` and `.agents/workflows` rather than the bare
+  // `.agents` root: that root is shared with Codex, Zed, and the vendor-neutral
+  // target, so its presence alone says nothing about Antigravity.
+  { name: 'Antigravity', value: 'antigravity', available: true, successLabel: 'Antigravity', skillsDir: '.agents', detectionPaths: ['.agents/workflows'], requiresIdeRestart: true },
   { name: 'AtomCode', value: 'atomcode', available: true, successLabel: 'AtomCode', skillsDir: '.atomcode' },
   { name: 'Auggie (Augment CLI)', value: 'auggie', available: true, successLabel: 'Auggie', skillsDir: '.augment' },
   { name: 'IBM Bob', value: 'bob', available: true, successLabel: 'IBM Bob', skillsDir: '.bob' },
@@ -92,9 +54,9 @@ const existingTools: AIToolOption[] = [
   { name: 'Cline', value: 'cline', available: true, successLabel: 'Cline', skillsDir: '.cline', requiresIdeRestart: true },
   { name: 'Command Code', value: 'command-code', available: true, successLabel: 'Command Code', skillsDir: '.commandcode' },
   { name: 'CodeArts', value: 'codeartsagent', available: true, successLabel: 'CodeArts', skillsDir: '.codeartsdoer' },
-  { name: 'Codex', value: 'codex', available: true, successLabel: 'Codex', skillsDir: '.agents', legacySkillsDirs: ['.codex'], detectionPaths: ['.agents/skills', '.codex/skills'] },
+  { name: 'Codex', value: 'codex', available: true, successLabel: 'Codex', skillsDir: '.agents' },
   { name: 'DeepSeek Harness', value: 'dsh', available: true, successLabel: 'DeepSeek Harness', skillsDir: '.dsh' },
-  { name: 'Devin Desktop (formerly Windsurf)', value: 'devin', available: true, successLabel: 'Devin Desktop', skillsDir: '.devin', detectionPaths: ['.devin', '.windsurf'], requiresIdeRestart: true },
+  { name: 'Devin Desktop (formerly Windsurf)', value: 'devin', available: true, successLabel: 'Devin Desktop', skillsDir: '.devin', detectionPaths: ['.devin'], requiresIdeRestart: true },
   { name: 'ForgeCode', value: 'forgecode', available: true, successLabel: 'ForgeCode', skillsDir: '.forge' },
   { name: 'CodeBuddy Code (CLI)', value: 'codebuddy', available: true, successLabel: 'CodeBuddy Code', skillsDir: '.codebuddy' },
   { name: 'Code Studio', value: 'codestudio', available: true, successLabel: 'Code Studio', skillsDir: '.codestudio', requiresIdeRestart: true },
@@ -144,7 +106,6 @@ const existingTools: AIToolOption[] = [
   { name: 'Other / Universal (shared .agents skills)', value: 'agents', available: true, successLabel: 'shared .agents skills', skillsDir: '.agents', detectionPaths: ['.agents/skills'], searchAliases: ['universal', 'other', 'generic', 'custom', 'proprietary', 'unlisted', 'unsupported', 'vendor-neutral', 'agents.md'] }
 ];
 
-// Keep public OpenSpec IDs at the CLI boundary, including the retired windsurf alias.
 const installerAliases: Record<string, string> = {
   agents: 'universal', auggie: 'augment', claude: 'claude-code', codeartsagent: 'codearts-agent',
   factory: 'droid', gemini: 'gemini-cli', hermes: 'hermes-agent', iflow: 'iflow-cli',
@@ -204,21 +165,4 @@ export function universalToolFallbackHint(offeredToolIds: string[]): string | un
   const universal = getUniversalTool();
   if (!universal || !offeredToolIds.includes(universal.value)) return undefined;
   return `Tool not listed? Use --tools ${universal.value}: the vendor-neutral target that writes ${universal.skillsDir}/skills/ for any assistant.`;
-}
-
-/**
- * Retired tool ids that still resolve, so a rebrand does not break scripted
- * `--tools` invocations. Windsurf was rebranded to Devin Desktop on
- * 2026-06-02 and its config directory moved from `.windsurf/` to `.devin/`;
- * `--tools windsurf` therefore configures `devin`.
- */
-export const TOOL_ID_ALIASES: Record<string, string> = {
-  windsurf: 'devin',
-};
-
-/**
- * Resolves a tool id through TOOL_ID_ALIASES, leaving current ids untouched.
- */
-export function resolveToolIdAlias(toolId: string): string {
-  return TOOL_ID_ALIASES[toolId] ?? toolId;
 }

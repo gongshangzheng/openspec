@@ -4,7 +4,6 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 
 import { extractGeneratedByVersion } from '../../../src/core/shared/tool-detection.js';
-import { isLegacyCodexSkillEquivalentToCurrent } from '../../../src/core/shared/skill-content-equivalence.js';
 
 /**
  * Both scans used an `m`-anchored `^\s*`, where `\s` crosses newlines, so the
@@ -40,19 +39,6 @@ describe('generatedBy scanning is not super-linear', () => {
     const elapsed = Date.now() - start;
 
     expect(version).toBeNull();
-    expect(elapsed).toBeLessThan(500);
-  });
-
-  it('compares a whitespace-heavy legacy frontmatter quickly', () => {
-    // 250 KB of whitespace frontmatter, quadratic on the old regex for the
-    // same reason as above.
-    const content = `---\n${' \n'.repeat(128_000)}---\nbody\n`;
-
-    const start = Date.now();
-    const equivalent = isLegacyCodexSkillEquivalentToCurrent(content, content);
-    const elapsed = Date.now() - start;
-
-    expect(equivalent).toBe(true);
     expect(elapsed).toBeLessThan(500);
   });
 

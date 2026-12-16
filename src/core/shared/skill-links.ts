@@ -6,7 +6,7 @@
  */
 import path from 'path';
 import * as fs from 'fs';
-import { isReleasedGeneratedContent, normalizeGeneratedContent } from './generated-fingerprint.js';
+import { normalizeGeneratedContent } from './generated-fingerprint.js';
 import { DISK_VIEW, type FileView } from '../file-view.js';
 
 /**
@@ -100,7 +100,7 @@ export function classifySkillLinkSpot(
     return 'user';
   }
   if (matchesAny(content, sharedContent)) return 'copy';
-  return isReleasedGeneratedContent(content) ? 'released' : 'user';
+  return 'user';
 }
 
 /**
@@ -148,7 +148,7 @@ export function classifySkillFile(
     return 'user';
   }
   if (matchesAny(content, sharedContent)) return 'copy';
-  return isReleasedGeneratedContent(content) ? 'released' : 'user';
+  return 'user';
 }
 
 /**

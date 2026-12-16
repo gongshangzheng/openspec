@@ -6,8 +6,6 @@ import { execFileSync } from 'child_process';
 import os from 'os';
 import path from 'path';
 import { cliProjectRoot, runCLI } from '../helpers/run-cli.js';
-import { CommandAdapterRegistry, generateCommands } from '../../src/core/command-generation/index.js';
-import { getCommandContents } from '../../src/core/shared/skill-generation.js';
 import { stripVolatileFrontmatter } from '../../scripts/skillssh-shared.mjs';
 
 // Every case runs the real CLI in a fresh process with its own throwaway home:
@@ -199,8 +197,6 @@ describe('skills installed for this machine', { timeout: 60_000 }, () => {
     const toolDir = path.join(home, '.claude/skills');
     const read = () => [canonical, toolDir].map(folder => CORE_SKILLS.map(name => readFileSync(path.join(folder, name, 'SKILL.md'), 'utf8')));
     const fresh = read();
-    const old = path.join(cliProjectRoot, 'test/fixtures/released-output/published-skills/v2.0.0-openspec-explore.md');
-    await fs.copyFile(old, globalSkill('openspec-explore'));
     await fs.appendFile(globalSkill('openspec-apply-change'), '\nEdited');
     const custom = path.join(canonical, 'team-workflow/SKILL.md');
     await fs.mkdir(path.dirname(custom));
@@ -527,34 +523,5 @@ describe('skills installed for this machine', { timeout: 60_000 }, () => {
       expect(readFileSync(path.join(dir, 'openspec/config.yaml'), 'utf8')).toContain('cloudAgent: false');
     });
 
-    it('removes the command files 1.x wrote as well', async () => {
-      const dir = await project('app');
-      await cli(dir, 'init', '--scope', 'project', '--tools', 'claude');
-      const commands = generateCommands(getCommandContents(['propose', 'apply']), CommandAdapterRegistry.get('claude')!);
-      for (const command of commands) {
-        await fs.mkdir(path.dirname(path.join(dir, command.path)), { recursive: true });
-        await fs.writeFile(path.join(dir, command.path), command.fileContent);
-      }
-
-      const result = await cli(dir, 'init', '--scope', 'global');
-
-      expect(result.exitCode).toBe(0);
-      expect(await entries(dir)).toEqual(['openspec']);
-    });
-
-    it('stops before removing anything when a command file was edited', async () => {
-      const dir = await project('app');
-      await cli(dir, 'init', '--scope', 'project', '--tools', 'claude');
-      const [command] = generateCommands(getCommandContents(['propose']), CommandAdapterRegistry.get('claude')!);
-      await fs.mkdir(path.dirname(path.join(dir, command.path)), { recursive: true });
-      await fs.writeFile(path.join(dir, command.path), `${command.fileContent}\nmy own step\n`);
-
-      const result = await cli(dir, 'init', '--scope', 'global');
-
-      expect(result.exitCode).toBe(1);
-      expect(result.stderr).toContain(command.path.split(path.sep).join('/'));
-      expect(existsSync(path.join(dir, '.agents', 'skills', 'openspec-propose', 'SKILL.md'))).toBe(true);
-      expect(await globalSkills()).toEqual([]);
-    });
   });
 });

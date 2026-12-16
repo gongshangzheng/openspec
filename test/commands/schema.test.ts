@@ -1145,16 +1145,14 @@ describe('schema command shell completion registry', () => {
     expect(flagNames).toContain('verbose');
   });
 
-  it('should have --force flag on fork and init subcommands', async () => {
+  it('should have --force flag on fork subcommand', async () => {
     const { COMMAND_REGISTRY } = await import(
       '../../src/core/completions/command-registry.js'
     );
 
     const schemaCmd = COMMAND_REGISTRY.find((cmd) => cmd.name === 'schema');
     const forkCmd = schemaCmd?.subcommands?.find((s) => s.name === 'fork');
-    const initCmd = schemaCmd?.subcommands?.find((s) => s.name === 'init');
 
     expect(forkCmd?.flags?.map((f) => f.name)).toContain('force');
-    expect(initCmd?.flags?.map((f) => f.name)).toContain('force');
   });
 });
