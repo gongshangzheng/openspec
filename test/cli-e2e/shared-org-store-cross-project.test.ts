@@ -600,7 +600,7 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
       const snapOrgRefs = snapshotDirectory(orgStandards);
       const snapMdRefs = snapshotDirectory(mdStandards);
 
-      // 1. Pi extension smoke: write extension outside repos, execute directly from service-b & service-a.
+      // 1. Pi extension smoke: write extension outside repos, create a task from service-b, and list it from service-a.
       const piScratch = path.join(tempRoot, 'pi-runner');
       fs.mkdirSync(piScratch, { recursive: true });
       const piExtPath = path.join(piScratch, 'openspec.ts');
@@ -621,17 +621,27 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
           OPENSPEC_BIN: process.execPath,
           OPENSPEC_CLI_ARGS: JSON.stringify([cliBin]),
         });
-        const piMutate = await piTools.get('openspec_task_mutate')!.execute('call-pi-1', {
-          change: 'adapter-smoke',
-          operation: 'create',
-          id: '1.2',
-          title: 'Pi smoke task',
-          description: 'Created from service-b without confirmation.',
-          criteria: 'Persisted in org-planning.',
-          cwd: serviceB,
-          store: 'org-planning',
-        });
-        expect(piMutate.details?.applied).toBe(true);
+        const createPiTask = await runCLI(
+          [
+            'task',
+            'create',
+            '--change',
+            'adapter-smoke',
+            '--id',
+            '1.2',
+            '--title',
+            'Pi smoke task',
+            '--description',
+            'Created from service-b without confirmation.',
+            '--criteria',
+            'Persisted in org-planning.',
+            '--store',
+            'org-planning',
+            '--json',
+          ],
+          { cwd: serviceB, env }
+        );
+        expect(createPiTask.exitCode, createPiTask.stderr).toBe(0);
 
         const piList = await piTools.get('openspec_task_list')!.execute('call-pi-2', {
           change: 'adapter-smoke',
