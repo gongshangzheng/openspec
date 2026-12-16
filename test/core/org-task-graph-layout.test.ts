@@ -162,4 +162,92 @@ describe('org task graph shared layout', () => {
     expect(() => computeOrgTaskGraphLayout(fixture(), { depth: 0 })).toThrow(/positive integer/u);
     expect(() => computeOrgTaskGraphLayout(fixture(), { depth: 1.5 })).toThrow(/positive integer/u);
   });
+
+  it('projects every task and subtask as a parent-first tree node with parent-child tree edges and preserved metadata', () => {
+    const layout = computeOrgTaskGraphLayout(fixture());
+    const byId = new Map(layout.nodes.map((node) => [node.id, node]));
+
+    expect(byId.get('p-first')).toMatchObject({ role: 'parent', treeDepth: 1, treeOrder: 0 });
+    expect(byId.get('l-first')).toMatchObject({ parentId: 'p-first', treeDepth: 2, treeOrder: 1 });
+    expect(byId.get('p-nested')).toMatchObject({ parentId: 'p-first', treeDepth: 2, treeOrder: 2 });
+    expect(byId.get('l-nested')).toMatchObject({ parentId: 'p-nested', treeDepth: 3, treeOrder: 3 });
+    expect(byId.get('p-second')).toMatchObject({ role: 'parent', treeDepth: 1, treeOrder: 4 });
+    expect(byId.get('l-second')).toMatchObject({ parentId: 'p-second', treeDepth: 2, treeOrder: 5 });
+    expect(byId.get('p-consumer')).toMatchObject({ role: 'parent', treeDepth: 1, treeOrder: 6 });
+    expect(byId.get('l-consumer')).toMatchObject({ parentId: 'p-consumer', treeDepth: 2, treeOrder: 7 });
+    expect(layout.treeEdges).toEqual([
+      { parentId: 'p-first', childId: 'l-first', kind: 'parent_child', visible: true },
+      { parentId: 'p-first', childId: 'p-nested', kind: 'parent_child', visible: true },
+      { parentId: 'p-nested', childId: 'l-nested', kind: 'parent_child', visible: true },
+      { parentId: 'p-second', childId: 'l-second', kind: 'parent_child', visible: true },
+      { parentId: 'p-consumer', childId: 'l-consumer', kind: 'parent_child', visible: true },
+    ]);
+    expect(layout.diagnostics).toEqual([]);
+    expect(layout.edges.find((edge) => edge.fromTaskId === 'p-consumer' && edge.toTaskId === 'p-first')).toMatchObject({
+      visible: true,
+      resolved: true,
+    });
+
+    const collapsed = computeOrgTaskGraphLayout(fixture(), { depth: 1 });
+    expect(collapsed.treeEdges.every((edge) => !edge.visible)).toBe(true);
+
+    const withMetadata = buildOrgTaskGraphFromContent([
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO | DONE',
+      '* TODO Parent', ':PROPERTIES:', ':ID: p-meta', ':END:',
+      '** TODO Leaf', ':PROPERTIES:', ':ID: l-meta', ':FILES: src/a.ts, src/b.ts', ':RESOURCES: gpu', ':END:',
+      '',
+    ].join('\n'), 'tasks.org');
+    const metadataNodes = new Map(computeOrgTaskGraphLayout(withMetadata).nodes.map((node) => [node.id, node]));
+    expect(metadataNodes.get('l-meta')).toMatchObject({
+      state: 'TODO',
+      files: ['src/a.ts', 'src/b.ts'],
+      resources: ['gpu'],
+    });
+  });
+
+  it('reports multiple parents, orphan nodes and dependency cycles without dropping the affected tasks', () => {
+    const base = fixture();
+    const multiple = computeOrgTaskGraphLayout({
+      ...base,
+      ownership: [...base.ownership, { parentId: 'p-nested', childId: 'l-second', kind: 'owns' }],
+    });
+    expect(multiple.diagnostics.filter((item) => item.code === 'multiple_parents')).toEqual([
+      {
+        code: 'multiple_parents',
+        taskId: 'l-second',
+        parentIds: ['p-nested', 'p-second'],
+        message: "Node 'l-second' has multiple parents: p-nested, p-second. The tree keeps one parent and reports the rest.",
+      },
+    ]);
+    expect(multiple.nodes.find((node) => node.id === 'l-second')).toMatchObject({ parentId: 'p-second', treeDepth: 2 });
+
+    const orphan = computeOrgTaskGraphLayout({
+      ...base,
+      ownership: [
+        ...base.ownership,
+        { parentId: 'missing-parent', childId: 'l-second', kind: 'owns' },
+        { parentId: 'p-first', childId: 'ghost-child', kind: 'owns' },
+      ],
+    });
+    const orphanDiagnostics = orphan.diagnostics.filter((item) => item.code === 'orphan_node');
+    expect(orphanDiagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({ taskId: 'l-second', parentId: 'missing-parent' }),
+      expect.objectContaining({ taskId: 'ghost-child', parentId: 'p-first' }),
+    ]));
+    expect(orphan.nodes.map((node) => node.id)).toEqual(base.nodes.map((node) => node.id));
+
+    const cyclic = buildOrgTaskGraphFromContent([
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO | DONE',
+      '* TODO Cycle A', ':PROPERTIES:', ':ID: cyc-a', ':DEPENDS_ON: cyc-b', ':END:',
+      '* TODO Cycle B', ':PROPERTIES:', ':ID: cyc-b', ':DEPENDS_ON: cyc-a', ':END:',
+      '',
+    ].join('\n'), 'tasks.org');
+    const cyclicLayout = computeOrgTaskGraphLayout(cyclic);
+    const cycleDiagnostics = cyclicLayout.diagnostics.filter((item) => item.code === 'dependency_cycle');
+    expect(cycleDiagnostics).toHaveLength(1);
+    expect([...cycleDiagnostics[0].taskIds].sort()).toEqual(['cyc-a', 'cyc-b']);
+    expect(cycleDiagnostics[0].message).toContain('Dependency cycle');
+  });
 });

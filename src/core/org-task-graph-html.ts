@@ -53,6 +53,18 @@ export interface OrgTaskGraphHtmlWarnings {
     taskIds: string[];
     positions: string[];
   }>;
+  multipleParents: Array<{
+    taskId: string;
+    positions: string[];
+    parentIds: string[];
+    message: string;
+  }>;
+  orphans: Array<{
+    taskId: string;
+    position?: string;
+    parentId?: string;
+    message: string;
+  }>;
   hiddenLeaves: number;
   hiddenNodes: number;
   omittedDependencies: number;
@@ -80,10 +92,13 @@ export interface OrgTaskGraphHtmlData {
     unresolvedDependencies: number;
     cycleLeaves: number;
     conflictPairs: number;
+    treeEdges: number;
+    diagnostics: number;
   };
   changes: [];
   nodes: Array<Record<string, unknown>>;
-  edges: Array<{ fromTaskId: string; toTaskId: string }>;
+  edges: Array<{ fromTaskId: string; toTaskId: string; kind: 'depends_on' }>;
+  treeEdges: Array<{ parentId: string; childId: string; kind: 'parent_child' }>;
   waveMeta: OrgTaskGraphHtmlWaveMeta[];
   warnings: OrgTaskGraphHtmlWarnings;
   steps: OrgTaskGraphTimeline['steps'];
@@ -177,10 +192,12 @@ function buildData(options: RenderOrgTaskGraphHtmlOptions): OrgTaskGraphHtmlData
       depth: node.depth,
       level: positioned.level,
       wave: positioned.wave,
+      treeDepth: positioned.treeDepth,
+      treeOrder: positioned.treeOrder,
       collapsed: positioned.collapsed,
       hiddenDescendantCount: positioned.hiddenDescendantCount,
-      parentId: node.parentId ?? null,
-      childIds: [...node.childIds],
+      parentId: positioned.parentId ?? node.parentId ?? null,
+      childIds: [...positioned.childIds],
       role: node.role,
       dependencies: [...node.dependencies],
       dependents: [...(dependents.get(node.id) ?? [])],
@@ -228,10 +245,29 @@ function buildData(options: RenderOrgTaskGraphHtmlOptions): OrgTaskGraphHtmlData
     taskIds,
     positions: taskIds.map((taskId) => graphNodes.get(taskId)?.position ?? taskId),
   }));
+  const multipleParents = layout.diagnostics
+    .filter((item): item is Extract<typeof item, { code: 'multiple_parents' }> => item.code === 'multiple_parents')
+    .map((item) => ({
+      taskId: item.taskId,
+      positions: item.parentIds.map((parentId) => graphNodes.get(parentId)?.position ?? parentId),
+      parentIds: [...item.parentIds],
+      message: item.message,
+    }));
+  const orphans = layout.diagnostics
+    .filter((item): item is Extract<typeof item, { code: 'orphan_node' }> => item.code === 'orphan_node')
+    .map((item) => ({
+      taskId: item.taskId,
+      ...(graphNodes.get(item.taskId)?.position !== undefined
+        ? { position: graphNodes.get(item.taskId)!.position }
+        : {}),
+      ...(item.parentId !== undefined ? { parentId: item.parentId } : {}),
+      message: item.message,
+    }));
   const conflictPairs = layout.waves.nodes.reduce((total, item) => total + item.conflicts.length, 0) / 2;
+  const visibleTreeEdges = layout.treeEdges.filter((edge) => edge.visible);
 
   return {
-    template: 'task-graph-html-v1',
+    template: 'task-graph-html-v2',
     change: options.changeName ?? '',
     mode: timeline.mode,
     waves: timeline.waves,
@@ -250,10 +286,19 @@ function buildData(options: RenderOrgTaskGraphHtmlOptions): OrgTaskGraphHtmlData
       unresolvedDependencies: layout.unresolvedDependencyCount,
       cycleLeaves: layout.waves.cycleLeafIds.length,
       conflictPairs,
+      treeEdges: visibleTreeEdges.length,
+      diagnostics: layout.diagnostics.length,
     },
     changes: [],
     nodes,
-    edges: layout.waves.leafEdges.map(({ fromTaskId, toTaskId }) => ({ fromTaskId, toTaskId })),
+    edges: layout.edges
+      .filter((edge) => edge.visible)
+      .map(({ fromTaskId, toTaskId }) => ({ fromTaskId, toTaskId, kind: 'depends_on' as const })),
+    treeEdges: visibleTreeEdges.map(({ parentId, childId }) => ({
+      parentId,
+      childId,
+      kind: 'parent_child' as const,
+    })),
     waveMeta,
     warnings: {
       unresolvedEdges: layout.waves.unresolvedEdges.map((edge) => ({
@@ -262,6 +307,8 @@ function buildData(options: RenderOrgTaskGraphHtmlOptions): OrgTaskGraphHtmlData
         fromPosition: edge.fromPosition,
       })),
       cycles: cycleGroups,
+      multipleParents,
+      orphans,
       hiddenLeaves,
       hiddenNodes,
       omittedDependencies: layout.omittedDependencyCount,

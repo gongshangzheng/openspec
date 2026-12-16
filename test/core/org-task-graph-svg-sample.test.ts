@@ -81,7 +81,9 @@ describe('task graph SVG sample asset', () => {
   it('draws positions, mode metadata and the state legend without leaking titles', async () => {
     const { source, graph } = await renderSample();
 
-    expect(source).toContain('template=org-task-graph-svg-v1');
+    expect(source).toContain('template=org-task-graph-svg-v2');
+    expect(source).toContain('treeEdges=');
+    expect(source).toContain('diagnostics=0');
     expect(source).toContain(`change=${SAMPLE_CHANGE_NAME}`);
     expect(source).toContain('mode=replay');
     expect(source).toContain('timestamped=3');

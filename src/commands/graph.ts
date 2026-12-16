@@ -152,8 +152,8 @@ export async function graphCommand(options: GraphCommandOptions = {}): Promise<v
           role: node.role,
           level: item.level,
           wave: item.wave,
-          parentId: node.parentId,
-          childIds: node.childIds,
+          parentId: item.parentId,
+          childIds: item.childIds,
           dependencies: node.dependencies,
           evidence: node.evidence,
         };

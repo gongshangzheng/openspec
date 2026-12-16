@@ -92,6 +92,18 @@ describe('task graph layout and timeline invariants', () => {
       }
       expect(layout.omittedDependencyCount).toBe(layout.edges.filter((edge) => edge.resolved && !edge.visible).length);
       expect(layout.unresolvedDependencyCount).toBe(layout.edges.filter((edge) => !edge.resolved).length);
+      const treeOrders = layout.nodes.map((node) => node.treeOrder);
+      expect(new Set(treeOrders).size, `example ${example} tree order unique`).toBe(treeOrders.length);
+      expect(layout.nodes.every((node) => node.treeDepth >= 1 && node.treeOrder >= 0)).toBe(true);
+      expect(layout.treeEdges.every((edge) => edge.kind === 'parent_child')).toBe(true);
+      for (const edge of layout.treeEdges) {
+        expect(edge.visible).toBe(visibleIds.has(edge.parentId) && visibleIds.has(edge.childId));
+      }
+      for (const node of layout.nodes) {
+        if (node.parentId === undefined) continue;
+        const parent = layout.nodes.find((candidate) => candidate.id === node.parentId);
+        if (parent) expect(node.treeDepth, `example ${example} ${node.id} depth`).toBe(parent.treeDepth + 1);
+      }
       for (const node of layout.nodes) {
         expect('frameBounds' in node, `example ${example} node ${node.id}`).toBe(false);
         expect(node.childIds.every((childId) => visibleIds.has(childId))).toBe(true);

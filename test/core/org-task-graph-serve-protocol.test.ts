@@ -82,7 +82,7 @@ describe('graph revision protocol', () => {
     expect(delta.id).toBe('2');
     expect(delta.data.nodes.map((node: { id: string }) => node.id)).toContain('first');
     expect(delta.data.nodes.map((node: { id: string }) => node.id)).not.toContain('third');
-    expect(delta.data.edges).toEqual([{ fromTaskId: 'first', toTaskId: 'second' }]);
+    expect(delta.data.edges).toEqual([{ fromTaskId: 'first', toTaskId: 'second', kind: 'depends_on' }]);
     first.close();
     await fs.writeFile(file, manifest('DONE'));
     const observing = await stream(server.port, '1');

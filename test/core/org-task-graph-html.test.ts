@@ -96,6 +96,7 @@ describe('renderOrgTaskGraphHtml', () => {
     const data = embeddedData(html);
     const nodes = data.nodes as Array<Record<string, unknown>>;
     const edges = data.edges as unknown[];
+    const treeEdges = data.treeEdges as unknown[];
 
     expect(renderOrgTaskGraphHtml(options)).toBe(html);
     expect(html).not.toContain('</script><script>closed');
@@ -108,6 +109,19 @@ describe('renderOrgTaskGraphHtml', () => {
     expect(data.change).toBe('<tag> & "quote"');
     expect(nodes).toHaveLength(options.layout.nodes.length);
     expect(edges).toHaveLength(options.layout.edges.filter((edge) => edge.visible).length);
+    expect(treeEdges).toEqual([
+      { parentId: 'root-id', childId: 'leaf-a', kind: 'parent_child' },
+      { parentId: 'root-id', childId: 'leaf-b', kind: 'parent_child' },
+    ]);
+    expect(nodes.find((node) => node.id === 'root-id')).toMatchObject({ treeDepth: 1, treeOrder: 0, role: 'parent' });
+    expect(nodes.find((node) => node.id === 'leaf-b')).toMatchObject({
+      treeDepth: 2,
+      treeOrder: 2,
+      parentId: 'root-id',
+      files: ['src/example.ts'],
+      resources: ['lock'],
+    });
+    expect(data.stats).toMatchObject({ treeEdges: 2, diagnostics: 0 });
     expect(nodes.find((node) => node.id === 'leaf-a')).toMatchObject({
       title: '</script><script>closed',
       descriptionBlocks: expect.any(Array),
@@ -129,7 +143,7 @@ describe('renderOrgTaskGraphHtml', () => {
   });
 
 
-  it('serializes wave columns, blocked-by, conflicts and data-quality warnings', () => {
+  it('serializes tree nodes, tree edges, blocked-by, conflicts and data-quality warnings', () => {
     const content = [
       '#+OPENSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
@@ -191,7 +205,7 @@ describe('renderOrgTaskGraphHtml', () => {
     const data = embeddedData(html);
     const nodes = data.nodes as Array<Record<string, any>>;
     const byId = new Map(nodes.map((node) => [node.id, node]));
-    const edges = data.edges as Array<{ fromTaskId: string; toTaskId: string }>;
+    const edges = data.edges as Array<{ fromTaskId: string; toTaskId: string; kind: string }>;
 
     expect(byId.get('up')?.wave).toBe(0);
     expect(byId.get('writer')?.wave).toBe(1);
@@ -215,10 +229,11 @@ describe('renderOrgTaskGraphHtml', () => {
     ]);
     expect(byId.get('writer')?.conflicts).toEqual([]);
     expect(edges).toEqual(expect.arrayContaining([
-      { fromTaskId: 'writer', toTaskId: 'up' },
-      { fromTaskId: 'cyc-a', toTaskId: 'cyc-b' },
-      { fromTaskId: 'cyc-b', toTaskId: 'cyc-a' },
+      { fromTaskId: 'writer', toTaskId: 'up', kind: 'depends_on' },
+      { fromTaskId: 'cyc-a', toTaskId: 'cyc-b', kind: 'depends_on' },
+      { fromTaskId: 'cyc-b', toTaskId: 'cyc-a', kind: 'depends_on' },
     ]));
+    expect(data.treeEdges).toEqual([]);
     expect(data.waveMeta).toEqual([
       expect.objectContaining({ wave: 0, totalLeaves: 5, visibleLeaves: 5, hiddenLeaves: 0 }),
       expect.objectContaining({ wave: 1, totalLeaves: 1, visibleLeaves: 1, hiddenLeaves: 0 }),
@@ -226,6 +241,8 @@ describe('renderOrgTaskGraphHtml', () => {
     expect(data.warnings).toMatchObject({
       unresolvedEdges: [{ fromTaskId: 'dangling', toTaskId: 'missing-id', fromPosition: '4' }],
       cycles: [{ taskIds: ['cyc-a', 'cyc-b'], positions: ['5', '6'] }],
+      multipleParents: [],
+      orphans: [],
       hiddenLeaves: 0,
       omittedDependencies: 0,
       depth: null,
@@ -233,6 +250,59 @@ describe('renderOrgTaskGraphHtml', () => {
     expect((data.stats as Record<string, number>).conflictPairs).toBe(2);
     expect((data.stats as Record<string, number>).cycleLeaves).toBe(2);
     expect((data.stats as Record<string, number>).unresolvedDependencies).toBe(1);
+    expect((data.stats as Record<string, number>).diagnostics).toBe(1);
+  });
+
+  it('reports multiple parents and orphan nodes in the page warnings while keeping the tree shape', () => {
+    const document = parseOrgTasksDocument(source, 'tasks.org');
+    const graph = buildOrgTaskGraphFromContent(source);
+    const mutated = {
+      ...graph,
+      ownership: [
+        ...graph.ownership,
+        { parentId: 'leaf-a', childId: 'leaf-b', kind: 'owns' as const },
+        { parentId: 'missing-parent', childId: 'leaf-b', kind: 'owns' as const },
+        { parentId: 'missing-child-parent', childId: 'ghost-child', kind: 'owns' as const },
+      ],
+    };
+    const layout = computeOrgTaskGraphLayout(mutated);
+    const html = renderOrgTaskGraphHtml({
+      graph: mutated,
+      layout,
+      timeline: buildOrgTaskGraphTimeline({ nodes: layout.nodes.map((layoutNode) => {
+        const node = mutated.nodes.find((candidate) => candidate.id === layoutNode.id)!;
+        return {
+          id: node.id,
+          role: node.role,
+          level: layoutNode.level,
+          wave: layoutNode.wave,
+          parentId: layoutNode.parentId,
+          childIds: layoutNode.childIds,
+          dependencies: node.dependencies,
+          evidence: node.evidence,
+        };
+      }), edges: layout.edges }),
+      document,
+      changeName: 'diagnostics',
+    });
+    const data = embeddedData(html);
+    expect(data.warnings).toMatchObject({
+      multipleParents: [
+        expect.objectContaining({
+          taskId: 'leaf-b',
+          parentIds: ['root-id', 'leaf-a'],
+          positions: ['1', '1.1'],
+        }),
+      ],
+      orphans: expect.arrayContaining([
+        expect.objectContaining({ taskId: 'leaf-b', parentId: 'missing-parent' }),
+        expect.objectContaining({ taskId: 'ghost-child', parentId: 'missing-child-parent' }),
+      ]),
+    });
+    expect(data.treeEdges).toEqual([
+      { parentId: 'root-id', childId: 'leaf-a', kind: 'parent_child' },
+      { parentId: 'root-id', childId: 'leaf-b', kind: 'parent_child' },
+    ]);
   });
 
   it('renders task text and change names with placeholders and replacement patterns literally', () => {

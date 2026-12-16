@@ -62,18 +62,19 @@ function notFound(response: http.ServerResponse): void {
 
 function renderUnselectedPage(changes: OrgTaskGraphChangeRecord[]): string {
   const payload = {
-    template: 'task-graph-html-v1',
+    template: 'task-graph-html-v2',
     change: '',
     mode: 'wave-demo',
     waves: 0,
     loopPeriodMs: 0,
     durationMs: 0,
-    stats: { leaves: 0, doneLeaves: 0, timestampedLeaves: 0, unparsedTimestamps: 0, nodes: 0, startableLeaves: 0, hiddenNodes: 0, hiddenLeaves: 0, omittedDependencies: 0, unresolvedDependencies: 0, cycleLeaves: 0, conflictPairs: 0 },
+    stats: { leaves: 0, doneLeaves: 0, timestampedLeaves: 0, unparsedTimestamps: 0, nodes: 0, startableLeaves: 0, hiddenNodes: 0, hiddenLeaves: 0, omittedDependencies: 0, unresolvedDependencies: 0, cycleLeaves: 0, conflictPairs: 0, treeEdges: 0, diagnostics: 0 },
     waveMeta: [],
-    warnings: { unresolvedEdges: [], cycles: [], hiddenLeaves: 0, hiddenNodes: 0, omittedDependencies: 0, depth: null },
+    warnings: { unresolvedEdges: [], cycles: [], multipleParents: [], orphans: [], hiddenLeaves: 0, hiddenNodes: 0, omittedDependencies: 0, depth: null },
     changes: changes.map((entry) => ({ ...entry, active: false })),
     nodes: [],
     edges: [],
+    treeEdges: [],
     steps: [],
     serve: {
       change: '',
@@ -118,8 +119,8 @@ function pageHtml(
         role: node.role,
         level: item.level,
         wave: item.wave,
-        parentId: node.parentId,
-        childIds: node.childIds,
+        parentId: item.parentId,
+        childIds: item.childIds,
         dependencies: node.dependencies,
         evidence: node.evidence,
       };

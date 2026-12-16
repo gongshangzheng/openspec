@@ -17,14 +17,14 @@ export const TASK_GRAPH_HTML_DATA_PLACEHOLDER = '__TASK_GRAPH_DATA__';
  * Template version, also written into `<meta name="openspec-template">`.
  * Snapshots that need a wholesale refresh can be traced back to this value.
  */
-export const TASK_GRAPH_HTML_TEMPLATE_VERSION = 'task-graph-html-v1';
+export const TASK_GRAPH_HTML_TEMPLATE_VERSION = 'task-graph-html-v2';
 
 export const TASK_GRAPH_HTML_TEMPLATE = `<!DOCTYPE html>
 <html lang="zh-CN" data-theme="dark">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<meta name="openspec-template" content="task-graph-html-v1" />
+<meta name="openspec-template" content="task-graph-html-v2" />
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'" />
 <title>__TASK_GRAPH_TITLE__</title>
 <style>
@@ -252,7 +252,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
 .legend__swatch { display: inline-block; width: 16px; height: 0; border-top: 2px solid var(--edge); }
 .legend__swatch--satisfied { border-top: 2px dashed var(--edge-done); }
 .legend__swatch--cycle { border-top: 2px dashed var(--edge-cycle); }
-.legend__frame { display: inline-block; width: 14px; height: 10px; border: 1px dashed var(--frame-line); border-radius: 3px; }
+.legend__tree { display: inline-block; width: 16px; height: 0; border-top: 2px solid var(--muted); }
 .legend__dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
 .canvas__viewport {
   flex: 1 1 auto;
@@ -267,17 +267,14 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
 .graph { display: block; user-select: none; }
 .graph:focus { outline: none; }
 
-.column__box { fill: var(--column-bg); stroke: var(--column-line); stroke-width: 1; }
-.column__label { fill: var(--text); font-size: 13px; font-weight: 600; }
-.column__count { fill: var(--muted); font-size: 11px; }
-.column.is-focus .column__box { stroke: var(--accent); stroke-width: 1.8; }
-.frame__box { fill: var(--panel-2); stroke: var(--frame-line); stroke-width: 1; stroke-dasharray: 5 4; opacity: 0.5; }
-.frame__label { fill: var(--muted); font-size: 10px; font-weight: 600; }
-.frame__badge { cursor: pointer; }
-.frame__badge-box { fill: var(--panel-3); stroke: var(--line-strong); stroke-width: 1; }
-.frame__badge-text { fill: var(--text); font-size: 10px; text-anchor: middle; }
-.frame.is-collapsed .frame__box { opacity: 0.9; fill: var(--panel-3); stroke-dasharray: none; }
+.tree-edge path { fill: none; stroke: var(--muted); stroke-width: 1.6; }
+.tree-edge.is-dim { opacity: 0.12; }
+.tree-edge.is-lit path { stroke: var(--accent); stroke-width: 2.2; }
+.tree-edge polygon { fill: var(--muted); stroke: none; }
+.tree-edge.is-lit polygon { fill: var(--accent); }
+.node[data-role="parent"] .node__box { stroke-width: 2.4; }
 .node { cursor: pointer; outline: none; }
+.node__collapse { cursor: pointer; }
 .node__box { fill: var(--node-bg); stroke: var(--node-line); stroke-width: 1.5; }
 .node__rail { stroke: none; }
 .node__position { fill: var(--text); font-size: 13px; font-weight: 600; }
@@ -475,10 +472,10 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
   <main class="canvas" id="canvas">
     <div class="warnings" id="warnings" role="alert" hidden></div>
     <div class="legend" id="legend" role="note" aria-label="图例">
-      <span class="legend__item"><span class="legend__swatch"></span>依赖箭头：被依赖节点 → 依赖方（左到右，X = 波次）</span>
+      <span class="legend__item"><span class="legend__tree"></span>任务树：父任务 → 子任务（实线箭头，X = 树深度）</span>
+      <span class="legend__item"><span class="legend__swatch"></span>依赖：前置任务 → 依赖方（蓝色箭头）</span>
       <span class="legend__item"><span class="legend__swatch legend__swatch--satisfied"></span>已完成依赖（不阻塞波次，虚线）</span>
       <span class="legend__item"><span class="legend__swatch legend__swatch--cycle"></span>依赖环（红色虚线）</span>
-      <span class="legend__item"><span class="legend__frame"></span>父子包含：虚线分组框 / 卡片内缩进（不改变 X）</span>
       <span class="legend__item"><span class="legend__dot" style="background:var(--state-done)"></span>▶ 可开工</span>
       <span class="legend__item"><span class="legend__dot" style="background:var(--state-aborted)"></span>■ 阻塞（显示直接依赖数）</span>
       <span class="legend__item"><span class="legend__dot" style="background:var(--state-doing)"></span>◐ 进行中</span>
@@ -486,10 +483,10 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
       <span class="legend__item"><span class="legend__dot" style="background:var(--danger)"></span>! 同波冲突角标</span>
     </div>
     <div class="canvas__viewport" id="viewport">
-      <svg id="graph" class="graph" viewBox="0 0 1200 800" role="group" aria-label="任务依赖波次图"></svg>
+      <svg id="graph" class="graph" viewBox="0 0 1200 800" role="group" aria-label="任务树与依赖图"></svg>
     </div>
     <p class="canvas__empty" id="canvas-empty" hidden>没有可显示的节点。</p>
-    <p class="canvas__hint">横向列 = 依赖波次（左侧更早可开工）；实线箭头从被依赖节点指向依赖方；虚线框/缩进 = 父子包含，不是横向偏移；点击节点或按 Tab 后回车查看详情；拖动平移或滚动浏览，Ctrl+滚轮缩放；父任务角标可收起或展开子树。</p>
+    <p class="canvas__hint">每个任务和子任务都是一个节点：横向列 = 父子层级（左侧为父），行 = 前序顺序；灰色箭头父任务 → 子任务，蓝色箭头前置任务 → 依赖方；点击节点或按 Tab 后回车查看详情；拖动平移或滚动浏览，Ctrl+滚轮缩放；父任务角标或双击可收起或展开子树。</p>
   </main>
 
   <aside class="detail" id="detail" hidden aria-labelledby="detail-title">
@@ -547,10 +544,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
   var LEFT = 68;
   var HEADER_TOP = 58;
   var HEADER_H = 38;
-  var ROUTING_BASE = 104;
-  var LANE_GAP = 9;
-  var FRAME_PAD = 14;
-  var FRAME_HEAD = 20;
+  var TREE_TOP = HEADER_TOP + HEADER_H + 14;
   var STEP_MS = 700;
   var HOLD_MS = 1400;
   var state = {
@@ -577,10 +571,12 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
     zoom: 1,
     content: { w: 600, h: 400 },
     children: {},
+    treeEdges: [],
+    displayedNodes: [],
+    displayedTreeEdges: [],
     nodeEls: {},
     edgeEls: [],
-    frameEls: {},
-    columnEls: {},
+    treeEdgeEls: [],
     waveCount: 1,
     drag: null,
     revision: 0,
@@ -656,8 +652,8 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
   function normalizePayload(payload) {
     var model = {
       change: '', mode: 'wave-demo', waves: 0, loopPeriodMs: 0, durationMs: 0,
-      stats: {}, nodes: [], edges: [], steps: [], changes: [], serve: null, template: '',
-      waveMeta: [], warnings: { unresolvedEdges: [], cycles: [], hiddenLeaves: 0, hiddenNodes: 0, omittedDependencies: 0, depth: null }
+      stats: {}, nodes: [], edges: [], treeEdges: [], steps: [], changes: [], serve: null, template: '',
+      waveMeta: [], warnings: { unresolvedEdges: [], cycles: [], multipleParents: [], orphans: [], hiddenLeaves: 0, hiddenNodes: 0, omittedDependencies: 0, depth: null }
     };
     if (!isObject(payload)) { return model; }
     var graph = isObject(payload.graph) ? payload.graph : payload;
@@ -677,6 +673,8 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
         depth: num(node.depth, 0),
         level: num(node.level, 0),
         wave: num(node.wave, 0),
+        treeDepth: num(node.treeDepth, num(node.depth, 1)),
+        treeOrder: num(node.treeOrder, index),
         order: index,
         parentId: node.parentId ? text(node.parentId) : '',
         childIds: toArray(node.childIds).map(text),
@@ -713,6 +711,9 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
     model.edges = toArray(graph.edges).filter(isObject).map(function (edge) {
       return { from: text(edge.fromTaskId || edge.from), to: text(edge.toTaskId || edge.to) };
     });
+    model.treeEdges = toArray(graph.treeEdges).filter(isObject).map(function (edge) {
+      return { parentId: text(edge.parentId), childId: text(edge.childId) };
+    });
     model.steps = toArray(graph.steps).filter(isObject).map(function (step) {
       return { atMs: num(step.atMs, 0), nodeIds: toArray(step.nodeIds).map(text) };
     });
@@ -740,6 +741,22 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
           return {
             taskIds: toArray(item.taskIds).map(text),
             positions: toArray(item.positions).map(text)
+          };
+        }),
+        multipleParents: toArray(graph.warnings.multipleParents).filter(isObject).map(function (item) {
+          return {
+            taskId: text(item.taskId),
+            positions: toArray(item.positions).map(text),
+            parentIds: toArray(item.parentIds).map(text),
+            message: text(item.message)
+          };
+        }),
+        orphans: toArray(graph.warnings.orphans).filter(isObject).map(function (item) {
+          return {
+            taskId: text(item.taskId),
+            position: text(item.position),
+            parentId: text(item.parentId),
+            message: text(item.message)
           };
         }),
         hiddenLeaves: num(graph.warnings.hiddenLeaves, 0),
@@ -774,27 +791,18 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
     });
     state.edges = state.model.edges;
     state.children = {};
+    state.treeEdges = [];
     state.nodeList.forEach(function (node) {
-      if (node.parentId) {
+      if (node.parentId && state.nodeById[node.parentId]) {
         if (!state.children[node.parentId]) { state.children[node.parentId] = []; }
         state.children[node.parentId].push(node.id);
+        state.treeEdges.push({ parentId: node.parentId, childId: node.id });
       }
     });
     var maxWave = 0;
     state.model.waveMeta.forEach(function (meta) { maxWave = Math.max(maxWave, meta.wave); });
     state.nodeList.forEach(function (node) { maxWave = Math.max(maxWave, node.wave); });
     state.waveCount = maxWave + 1;
-  }
-
-  function descendantsOf(id) {
-    var out = [];
-    var stack = (state.children[id] || []).slice();
-    while (stack.length) {
-      var next = stack.pop();
-      out.push(next);
-      (state.children[next] || []).forEach(function (childId) { stack.push(childId); });
-    }
-    return out;
   }
 
   function computeHidden() {
@@ -827,96 +835,53 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
         closure(node.id);
       }
     });
+    Object.keys(keep).forEach(function (id) {
+      var cursor = state.nodeById[id] ? state.nodeById[id].parentId : '';
+      while (cursor && state.nodeById[cursor] && !keep[cursor]) {
+        keep[cursor] = true;
+        cursor = state.nodeById[cursor].parentId;
+      }
+    });
     return keep;
-  }
-
-  function statePriority(node) {
-    if (node.role !== 'leaf') { return 9; }
-    if (node.startable) { return 0; }
-    if (node.state === 'DOING') { return 1; }
-    if (node.closed) { return 4; }
-    if (node.cycle) { return 2; }
-    return node.entryReady ? 2 : 3;
   }
 
   function computeLayout() {
     state.hidden = computeHidden();
     var keep = state.startableOnly ? startableContext() : null;
     state.keepContext = keep;
-    var leaves = state.nodeList.filter(function (node) {
-      return node.role === 'leaf' && !state.hidden[node.id] && (!keep || keep[node.id]);
+    var displayed = state.nodeList.filter(function (node) {
+      return !state.hidden[node.id] && (!keep || keep[node.id]);
+    }).sort(function (a, b) {
+      return a.treeOrder - b.treeOrder || a.order - b.order;
     });
-    var byWave = {};
-    leaves.forEach(function (node) {
-      if (!byWave[node.wave]) { byWave[node.wave] = []; }
-      byWave[node.wave].push(node);
+    var displayedById = {};
+    displayed.forEach(function (node) { displayedById[node.id] = node; });
+    var displayedEdges = state.edges.filter(function (edge) {
+      return !!displayedById[edge.from] && !!displayedById[edge.to];
     });
-    Object.keys(byWave).forEach(function (key) {
-      byWave[key].sort(function (a, b) {
-        return statePriority(a) - statePriority(b) || a.order - b.order;
-      });
+    var displayedTreeEdges = state.treeEdges.filter(function (edge) {
+      return !!displayedById[edge.parentId] && !!displayedById[edge.childId];
     });
-
-    var displayedEdges = [];
-    state.edges.forEach(function (edge) {
-      var dependency = state.nodeById[edge.to];
-      var dependent = state.nodeById[edge.from];
-      if (!dependency || !dependent) { return; }
-      if (state.hidden[edge.from] || state.hidden[edge.to]) { return; }
-      if (keep && (!keep[edge.from] || !keep[edge.to])) { return; }
-      displayedEdges.push(edge);
-    });
-    var skipEdges = displayedEdges.filter(function (edge) {
-      var depWave = state.nodeById[edge.to].wave;
-      var dependentWave = state.nodeById[edge.from].wave;
-      return dependentWave - depWave > 1;
-    });
-    var laneByEdge = {};
-    skipEdges.forEach(function (edge, index) {
-      laneByEdge[edge.from + '->' + edge.to] = index;
-    });
-    state.laneByEdge = laneByEdge;
-    var top = ROUTING_BASE + Math.max(1, skipEdges.length) * LANE_GAP + 14;
-    state.top = top;
-
     var boxes = {};
-    var columnRows = {};
-    for (var wave = 0; wave < state.waveCount; wave += 1) {
-      var x = LEFT + wave * (NODE_W + COL_GAP);
-      var waveLeaves = byWave[wave] || [];
-      columnRows[wave] = waveLeaves.length;
-      waveLeaves.forEach(function (node, row) {
-        boxes[node.id] = {
-          x: x, y: top + row * (NODE_H + ROW_GAP),
-          w: NODE_W, h: NODE_H, kind: 'leaf', wave: wave
-        };
-      });
-    }
-    var collapsedParents = state.nodeList.filter(function (node) {
-      return node.role === 'parent' && !state.hidden[node.id] && (state.collapsed[node.id] || node.hiddenDescendantCount > 0 && node.collapsed);
-    });
-    var collapsedByWave = {};
-    collapsedParents.forEach(function (parent) {
-      var row = columnRows[parent.wave] || 0;
-      var x = LEFT + parent.wave * (NODE_W + COL_GAP);
-      boxes[parent.id] = {
-        x: x, y: top + row * (NODE_H + ROW_GAP),
-        w: NODE_W, h: NODE_H, kind: 'collapsed', wave: parent.wave
+    var maxDepth = 1;
+    displayed.forEach(function (node, row) {
+      var depth = Math.max(1, node.treeDepth || 1);
+      maxDepth = Math.max(maxDepth, depth);
+      boxes[node.id] = {
+        x: LEFT + (depth - 1) * (NODE_W + COL_GAP),
+        y: TREE_TOP + row * (NODE_H + ROW_GAP),
+        w: NODE_W, h: NODE_H, kind: node.role, depth: depth
       };
-      columnRows[parent.wave] = row + 1;
     });
     state.boxes = boxes;
-    state.columnRows = columnRows;
-    state.displayedLeaves = leaves;
+    state.displayedNodes = displayed;
+    state.displayedLeaves = displayed.filter(function (node) { return node.role === 'leaf'; });
     state.displayedEdges = displayedEdges;
-    state.collapsedParents = collapsedParents;
-
-    var maxRow = 1;
-    Object.keys(columnRows).forEach(function (key) { maxRow = Math.max(maxRow, columnRows[key]); });
-    var bottom = top + maxRow * (NODE_H + ROW_GAP) + 26;
+    state.displayedTreeEdges = displayedTreeEdges;
+    var rows = Math.max(1, displayed.length);
     state.content = {
-      w: Math.max(620, LEFT * 2 + state.waveCount * NODE_W + (state.waveCount - 1) * COL_GAP),
-      h: Math.max(320, bottom)
+      w: Math.max(620, LEFT * 2 + maxDepth * NODE_W + (maxDepth - 1) * COL_GAP),
+      h: Math.max(320, TREE_TOP + rows * (NODE_H + ROW_GAP) + 26)
     };
   }
 
@@ -966,213 +931,128 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
     return lines.join('\\n');
   }
 
-  function edgePath(depBox, dependentBox, edgeKey) {
-    var startX = depBox.x + depBox.w;
-    var startY = depBox.y + depBox.h / 2;
-    var endX = dependentBox.x;
-    var endY = dependentBox.y + dependentBox.h / 2;
-    if (depBox.x === dependentBox.x) {
-      if (depBox.y === dependentBox.y) {
-        var loopX = depBox.x - 26;
-        return {
-          d: 'M ' + Math.round(depBox.x) + ' ' + Math.round(startY) + ' C ' + loopX + ' ' + Math.round(startY - 26) + ' ' + loopX + ' ' + Math.round(endY + 26) + ' ' + Math.round(endX) + ' ' + Math.round(endY + 8),
-          ex: Math.round(endX), ey: Math.round(endY + 8)
-        };
-      }
-      var channel = depBox.x - COL_GAP / 2;
+  function arrowPoints(end, direction) {
+    if (direction === 'right') { return (end.ex - 8) + ',' + (end.ey - 4) + ' ' + (end.ex - 8) + ',' + (end.ey + 4) + ' ' + end.ex + ',' + end.ey; }
+    if (direction === 'left') { return (end.ex + 8) + ',' + (end.ey - 4) + ' ' + (end.ex + 8) + ',' + (end.ey + 4) + ' ' + end.ex + ',' + end.ey; }
+    if (direction === 'down') { return (end.ex - 4) + ',' + (end.ey - 8) + ' ' + (end.ex + 4) + ',' + (end.ey - 8) + ' ' + end.ex + ',' + end.ey; }
+    return (end.ex - 4) + ',' + (end.ey + 8) + ' ' + (end.ex + 4) + ',' + (end.ey + 8) + ' ' + end.ex + ',' + end.ey;
+  }
+
+  function edgePath(fromBox, toBox, sameNode) {
+    if (sameNode) {
+      var loopX = Math.round(fromBox.x - 28);
+      var selfY = Math.round(fromBox.y + fromBox.h / 2);
+      var selfEnd = { ex: Math.round(fromBox.x), ey: Math.round(fromBox.y + 8) };
       return {
-        d: 'M ' + Math.round(depBox.x) + ' ' + Math.round(startY) + ' H ' + Math.round(channel) + ' V ' + Math.round(endY) + ' H ' + Math.round(endX),
-        ex: Math.round(endX), ey: Math.round(endY)
+        d: 'M ' + Math.round(fromBox.x) + ' ' + selfY + ' C ' + loopX + ' ' + Math.round(selfY - 26) + ' ' + loopX + ' ' + Math.round(selfEnd.ey - 26) + ' ' + selfEnd.ex + ' ' + selfEnd.ey,
+        end: selfEnd,
+        direction: 'down'
       };
     }
-    var sourceChannel = depBox.x + depBox.w + COL_GAP / 2;
-    var targetChannel = dependentBox.x - COL_GAP / 2;
-    var waveDistance = Math.round((dependentBox.x - depBox.x) / (NODE_W + COL_GAP));
-    if (waveDistance <= 1) {
-      var midX = (startX + endX) / 2;
+    if (fromBox.x + fromBox.w <= toBox.x) {
+      var rightStartX = fromBox.x + fromBox.w;
+      var rightStartY = fromBox.y + fromBox.h / 2;
+      var rightEndX = toBox.x;
+      var rightEndY = toBox.y + toBox.h / 2;
+      var rightMidX = Math.round((rightStartX + rightEndX) / 2);
       return {
-        d: 'M ' + Math.round(startX) + ' ' + Math.round(startY) + ' H ' + Math.round(midX) + ' V ' + Math.round(endY) + ' H ' + Math.round(endX),
-        ex: Math.round(endX), ey: Math.round(endY)
+        d: 'M ' + Math.round(rightStartX) + ' ' + Math.round(rightStartY) + ' H ' + rightMidX + ' V ' + Math.round(rightEndY) + ' H ' + Math.round(rightEndX),
+        end: { ex: Math.round(rightEndX), ey: Math.round(rightEndY) },
+        direction: 'right'
       };
     }
-    var lane = state.laneByEdge[edgeKey] || 0;
-    var laneY = ROUTING_BASE + lane * LANE_GAP;
+    if (toBox.x + toBox.w <= fromBox.x) {
+      var leftStartX = fromBox.x;
+      var leftStartY = fromBox.y + fromBox.h / 2;
+      var leftEndX = toBox.x + toBox.w;
+      var leftEndY = toBox.y + toBox.h / 2;
+      var leftMidX = Math.round((leftStartX + leftEndX) / 2);
+      return {
+        d: 'M ' + Math.round(leftStartX) + ' ' + Math.round(leftStartY) + ' H ' + leftMidX + ' V ' + Math.round(leftEndY) + ' H ' + Math.round(leftEndX),
+        end: { ex: Math.round(leftEndX), ey: Math.round(leftEndY) },
+        direction: 'left'
+      };
+    }
+    if (fromBox.y < toBox.y) {
+      var downStartX = fromBox.x + fromBox.w / 2;
+      var downStartY = fromBox.y + fromBox.h;
+      var downEndX = toBox.x + toBox.w / 2;
+      var downEndY = toBox.y;
+      var downMidY = Math.round((downStartY + downEndY) / 2);
+      return {
+        d: 'M ' + Math.round(downStartX) + ' ' + Math.round(downStartY) + ' V ' + downMidY + ' H ' + Math.round(downEndX) + ' V ' + Math.round(downEndY),
+        end: { ex: Math.round(downEndX), ey: Math.round(downEndY) },
+        direction: 'down'
+      };
+    }
+    if (fromBox.y > toBox.y) {
+      var upStartX = fromBox.x + fromBox.w / 2;
+      var upStartY = fromBox.y;
+      var upEndX = toBox.x + toBox.w / 2;
+      var upEndY = toBox.y + toBox.h;
+      var upMidY = Math.round((upStartY + upEndY) / 2);
+      return {
+        d: 'M ' + Math.round(upStartX) + ' ' + Math.round(upStartY) + ' V ' + upMidY + ' H ' + Math.round(upEndX) + ' V ' + Math.round(upEndY),
+        end: { ex: Math.round(upEndX), ey: Math.round(upEndY) },
+        direction: 'up'
+      };
+    }
+    var channelStartX = fromBox.x + fromBox.w;
+    var channelStartY = fromBox.y + fromBox.h / 2;
+    var channelEndX = toBox.x + toBox.w;
+    var channelEndY = toBox.y + toBox.h / 2;
+    var channelX = Math.round(channelStartX + COL_GAP / 2);
     return {
-      d: 'M ' + Math.round(startX) + ' ' + Math.round(startY) + ' H ' + Math.round(sourceChannel) + ' V ' + Math.round(laneY) + ' H ' + Math.round(targetChannel) + ' V ' + Math.round(endY) + ' H ' + Math.round(endX),
-      ex: Math.round(endX), ey: Math.round(endY)
+      d: 'M ' + Math.round(channelStartX) + ' ' + Math.round(channelStartY) + ' H ' + channelX + ' V ' + Math.round(channelEndY) + ' H ' + Math.round(channelEndX),
+      end: { ex: Math.round(channelEndX), ey: Math.round(channelEndY) },
+      direction: 'left'
     };
   }
 
   function drawGraph() {
     clear(graphEl);
-    var columnsLayer = el('g', 'columns');
-    var framesLayer = el('g', 'frames');
+    var treeEdgesLayer = el('g', 'tree-edges');
     var edgesLayer = el('g', 'edges');
     var nodesLayer = el('g', 'nodes');
-    graphEl.appendChild(columnsLayer);
-    graphEl.appendChild(framesLayer);
+    graphEl.appendChild(treeEdgesLayer);
     graphEl.appendChild(edgesLayer);
     graphEl.appendChild(nodesLayer);
     state.nodeEls = {};
     state.edgeEls = [];
-    state.frameEls = {};
-    state.columnEls = {};
+    state.treeEdgeEls = [];
     var content = state.content;
     graphEl.setAttribute('viewBox', '0 0 ' + Math.round(content.w) + ' ' + Math.round(content.h));
     graphEl.setAttribute('width', String(Math.round(content.w * state.zoom)));
     graphEl.setAttribute('height', String(Math.round(content.h * state.zoom)));
 
-    var visibleCounts = {};
-    state.displayedLeaves.forEach(function (node) {
-      visibleCounts[node.wave] = (visibleCounts[node.wave] || 0) + 1;
-    });
-    var startableCounts = {};
-    state.displayedLeaves.forEach(function (node) {
-      if (node.startable) { startableCounts[node.wave] = (startableCounts[node.wave] || 0) + 1; }
-    });
-    for (var wave = 0; wave < state.waveCount; wave += 1) {
-      var x = LEFT + wave * (NODE_W + COL_GAP);
-      var rows = state.columnRows[wave] || 0;
-      var colBottom = Math.max(HEADER_TOP + HEADER_H + 18, state.top + Math.max(1, rows) * (NODE_H + ROW_GAP) + 18);
-      var colGroup = el('g', 'column');
-      colGroup.setAttribute('data-wave', String(wave));
-      var colBox = el('rect', 'column__box');
-      colBox.setAttribute('x', String(x - FRAME_PAD));
-      colBox.setAttribute('y', String(HEADER_TOP));
-      colBox.setAttribute('width', String(NODE_W + FRAME_PAD * 2));
-      colBox.setAttribute('height', String(colBottom - HEADER_TOP));
-      colBox.setAttribute('rx', '10');
-      colGroup.appendChild(colBox);
-      var label = el('text', 'column__label', 'Wave ' + wave);
-      label.setAttribute('x', String(x));
-      label.setAttribute('y', String(HEADER_TOP + 17));
-      colGroup.appendChild(label);
-      var meta = state.model.waveMeta.find(function (item) { return item.wave === wave; });
-      var totalLeaves = meta ? meta.totalLeaves : (visibleCounts[wave] || 0);
-      var hiddenHere = Math.max(0, totalLeaves - (visibleCounts[wave] || 0));
-      var countText = (visibleCounts[wave] || 0) + ' 节点 · ' + (startableCounts[wave] || 0) + ' 可开工';
-      if (hiddenHere > 0) { countText += (state.startableOnly ? ' · 过滤 ' : ' · 隐藏 ') + hiddenHere + ' 叶'; }
-      if (state.startableOnly) { countText += '（可开工上下文）'; }
-      var detail = el('text', 'column__count', countText);
-      detail.setAttribute('data-col-count', String(wave));
-      detail.setAttribute('x', String(x));
-      detail.setAttribute('y', String(HEADER_TOP + 32));
-      colGroup.appendChild(detail);
-      columnsLayer.appendChild(colGroup);
-      state.columnEls[wave] = { group: colGroup, count: detail };
-    }
-
-    var frameParents = state.nodeList.filter(function (node) {
-      return node.role === 'parent' && !state.hidden[node.id] && !state.collapsed[node.id];
-    });
-    frameParents.sort(function (a, b) { return b.depth - a.depth; });
-    frameParents.forEach(function (parent) {
-      var descendants = descendantsOf(parent.id);
-      var bounds = null;
-      descendants.forEach(function (childId) {
-        var box = state.boxes[childId];
-        if (!box || box.kind !== 'leaf') { return; }
-        if (!bounds) { bounds = { x: box.x, y: box.y, w: box.w, h: box.h }; return; }
-        var right = Math.max(bounds.x + bounds.w, box.x + box.w);
-        var bottom = Math.max(bounds.y + bounds.h, box.y + box.h);
-        bounds.x = Math.min(bounds.x, box.x);
-        bounds.y = Math.min(bounds.y, box.y);
-        bounds.w = right - bounds.x;
-        bounds.h = bottom - bounds.y;
-      });
-      if (!bounds) { return; }
-      var group = el('g', 'frame');
-      group.setAttribute('data-parent-id', parent.id);
-      var rect = el('rect', 'frame__box');
-      rect.setAttribute('x', String(bounds.x - FRAME_PAD));
-      rect.setAttribute('y', String(bounds.y - FRAME_PAD - FRAME_HEAD));
-      rect.setAttribute('width', String(bounds.w + FRAME_PAD * 2));
-      rect.setAttribute('height', String(bounds.h + FRAME_PAD * 2 + FRAME_HEAD));
-      rect.setAttribute('rx', '9');
-      group.appendChild(rect);
-      var frameLabel = el('text', 'frame__label', parent.position + ' 父任务组');
-      frameLabel.setAttribute('x', String(bounds.x - FRAME_PAD + 8));
-      frameLabel.setAttribute('y', String(bounds.y - FRAME_PAD - 6));
-      group.appendChild(frameLabel);
-      var hiddenCount = descendants.filter(function (id) { return state.hidden[id]; }).length;
-      var badgeText = hiddenCount > 0 ? '展开 ' + hiddenCount : '收起';
-      var badgeWidth = hiddenCount > 0 ? 58 : 34;
-      var badge = el('g', 'frame__badge');
-      badge.setAttribute('data-action', 'toggle-collapse');
-      badge.setAttribute('data-id', parent.id);
-      badge.setAttribute('role', 'button');
-      badge.setAttribute('aria-label', (hiddenCount > 0 ? '展开' : '收起') + '父任务 ' + parent.position + ' 的子树');
-      var badgeRect = el('rect', 'frame__badge-box');
-      badgeRect.setAttribute('x', String(bounds.x + bounds.w + FRAME_PAD - badgeWidth - 6));
-      badgeRect.setAttribute('y', String(bounds.y - FRAME_PAD - FRAME_HEAD + 3));
-      badgeRect.setAttribute('width', String(badgeWidth));
-      badgeRect.setAttribute('height', '15');
-      badgeRect.setAttribute('rx', '7');
-      badge.appendChild(badgeRect);
-      var badgeLabel = el('text', 'frame__badge-text', badgeText);
-      badgeLabel.setAttribute('x', String(bounds.x + bounds.w + FRAME_PAD - badgeWidth / 2 - 6));
-      badgeLabel.setAttribute('y', String(bounds.y - FRAME_PAD - FRAME_HEAD + 14));
-      badge.appendChild(badgeLabel);
-      group.appendChild(badge);
-      framesLayer.appendChild(group);
-      state.frameEls[parent.id] = group;
-    });
-
-    state.collapsedParents.forEach(function (parent) {
-      var box = state.boxes[parent.id];
-      if (!box) { return; }
-      var hiddenCount = descendantsOf(parent.id).filter(function (id) { return state.hidden[id]; }).length;
-      if (hiddenCount === 0) { hiddenCount = parent.hiddenDescendantCount; }
-      var group = el('g', 'frame is-collapsed');
-      group.setAttribute('data-id', parent.id);
-      group.setAttribute('tabindex', '0');
-      group.setAttribute('role', 'button');
-      group.setAttribute('aria-label', '父任务 ' + parent.position + '，已折叠并隐藏 ' + hiddenCount + ' 个叶任务，点击展开');
-      var rect = el('rect', 'frame__box');
-      rect.setAttribute('x', String(box.x));
-      rect.setAttribute('y', String(box.y));
-      rect.setAttribute('width', String(box.w));
-      rect.setAttribute('height', String(box.h));
-      rect.setAttribute('rx', '8');
-      group.appendChild(rect);
-      var label = el('text', 'node__position', parent.position + ' · 已折叠');
-      label.setAttribute('x', String(box.x + 12));
-      label.setAttribute('y', String(box.y + 26));
-      group.appendChild(label);
-      var sub = el('text', 'node__state', '隐藏 ' + hiddenCount + ' 个叶任务 · 点击展开');
-      sub.setAttribute('x', String(box.x + 12));
-      sub.setAttribute('y', String(box.y + 44));
-      group.appendChild(sub);
-      var badge = el('g', 'frame__badge');
-      badge.setAttribute('data-action', 'toggle-collapse');
-      badge.setAttribute('data-id', parent.id);
-      badge.setAttribute('role', 'button');
-      badge.setAttribute('aria-label', '展开父任务 ' + parent.position);
-      var badgeRect = el('rect', 'frame__badge-box');
-      badgeRect.setAttribute('x', String(box.x + box.w - 54));
-      badgeRect.setAttribute('y', String(box.y + box.h - 22));
-      badgeRect.setAttribute('width', '44');
-      badgeRect.setAttribute('height', '15');
-      badgeRect.setAttribute('rx', '7');
-      badge.appendChild(badgeRect);
-      var badgeText = el('text', 'frame__badge-text', '展开');
-      badgeText.setAttribute('x', String(box.x + box.w - 32));
-      badgeText.setAttribute('y', String(box.y + box.h - 11));
-      badge.appendChild(badgeText);
-      group.appendChild(badge);
-      svgTitle(group, '父任务 ' + parent.position + ' · 隐藏 ' + hiddenCount + ' 叶');
-      framesLayer.appendChild(group);
-      state.nodeEls[parent.id] = group;
+    state.displayedTreeEdges.forEach(function (edge) {
+      var parentBox = state.boxes[edge.parentId];
+      var childBox = state.boxes[edge.childId];
+      if (!parentBox || !childBox) { return; }
+      var parent = state.nodeById[edge.parentId];
+      var child = state.nodeById[edge.childId];
+      var geometry = edgePath(parentBox, childBox, false);
+      var group = el('g', 'tree-edge');
+      group.setAttribute('data-parent-id', edge.parentId);
+      group.setAttribute('data-child-id', edge.childId);
+      var line = el('path', 'tree-edge__line');
+      line.setAttribute('d', geometry.d);
+      group.appendChild(line);
+      var arrow = el('polygon', null);
+      arrow.setAttribute('points', arrowPoints(geometry.end, geometry.direction));
+      group.appendChild(arrow);
+      svgTitle(group, '父子：' + (parent ? parent.position : edge.parentId) + ' → ' + (child ? child.position : edge.childId));
+      treeEdgesLayer.appendChild(group);
+      state.treeEdgeEls.push({ parentId: edge.parentId, childId: edge.childId, group: group });
     });
 
     state.displayedEdges.forEach(function (edge) {
-      var depBox = state.boxes[edge.to];
+      var prerequisiteBox = state.boxes[edge.to];
       var dependentBox = state.boxes[edge.from];
-      if (!depBox || !dependentBox || depBox.kind !== 'leaf' || dependentBox.kind !== 'leaf') { return; }
+      if (!prerequisiteBox || !dependentBox) { return; }
       var dependency = state.nodeById[edge.to];
       var dependent = state.nodeById[edge.from];
-      var edgeKey = edge.from + '->' + edge.to;
-      var geometry = edgePath(depBox, dependentBox, edgeKey);
+      var geometry = edgePath(prerequisiteBox, dependentBox, edge.from === edge.to);
       var satisfied = dependency.closed;
       var cyclic = dependent.cycle && dependency.wave === dependent.wave;
       var kindClass = cyclic ? ' cycle' : (satisfied ? ' satisfied' : '');
@@ -1185,23 +1065,25 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
       line.setAttribute('d', geometry.d);
       group.appendChild(line);
       var arrow = el('polygon', 'arrow' + kindClass);
-      arrow.setAttribute('points', (geometry.ex - 8) + ',' + (geometry.ey - 4) + ' ' + (geometry.ex - 8) + ',' + (geometry.ey + 4) + ' ' + geometry.ex + ',' + geometry.ey);
+      arrow.setAttribute('points', arrowPoints(geometry.end, geometry.direction));
       group.appendChild(arrow);
       svgTitle(group, '依赖：' + dependency.position + ' → ' + dependent.position + (satisfied ? '（已完成依赖）' : ''));
       edgesLayer.appendChild(group);
       state.edgeEls.push({ from: edge.from, to: edge.to, group: group, dependentWave: dependent.wave, dependencyWave: dependency.wave });
     });
 
-    state.displayedLeaves.forEach(function (node) {
+    state.displayedNodes.forEach(function (node) {
       var box = state.boxes[node.id];
       if (!box) { return; }
       var status = nodeStatus(node);
       var group = el('g', 'node');
       group.setAttribute('data-id', node.id);
+      group.setAttribute('data-role', node.role);
       group.setAttribute('data-wave', String(node.wave));
+      group.setAttribute('data-depth', String(node.treeDepth || 1));
       group.setAttribute('tabindex', '0');
       group.setAttribute('role', 'button');
-      group.setAttribute('aria-label', node.position + ' ' + node.title + '，' + status.label + '，Wave ' + node.wave);
+      group.setAttribute('aria-label', node.position + ' ' + node.title + '，' + status.label + '，树深度 ' + (node.treeDepth || 1));
       svgTitle(group, nodeTooltip(node));
       var rect = el('rect', 'node__box');
       rect.setAttribute('x', String(box.x));
@@ -1217,8 +1099,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
       rail.setAttribute('height', String(box.h - 2));
       rail.setAttribute('fill', 'var(--state-' + stateSlug(node.state) + ')');
       group.appendChild(rail);
-      var indent = Math.min(2, Math.max(0, node.depth - 1)) * 8;
-      var textX = box.x + 14 + indent;
+      var textX = box.x + 14;
       var positionText = el('text', 'node__position', node.position);
       positionText.setAttribute('x', String(textX));
       positionText.setAttribute('y', String(box.y + 20));
@@ -1233,10 +1114,45 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
       group.appendChild(stateLine);
       var parentNode = node.parentId ? state.nodeById[node.parentId] : null;
       if (parentNode) {
-        var parentLine = el('text', 'node__parent', '↳ 父任务组 ' + parentNode.position);
+        var parentLine = el('text', 'node__parent', '↳ 父任务 ' + parentNode.position);
         parentLine.setAttribute('x', String(textX));
         parentLine.setAttribute('y', String(box.y + 74));
         group.appendChild(parentLine);
+      }
+      var childIds = state.children[node.id] || [];
+      if (node.role === 'parent') {
+        var subtreeText = node.hiddenDescendantCount > 0
+          ? '隐藏 ' + node.hiddenDescendantCount + ' 个后代'
+          : (childIds.length > 0 ? '子任务 ' + childIds.length : '');
+        if (subtreeText) {
+          var subtreeLine = el('text', 'node__parent', subtreeText);
+          subtreeLine.setAttribute('x', String(textX));
+          subtreeLine.setAttribute('y', String(box.y + 56));
+          group.appendChild(subtreeLine);
+        }
+        if (childIds.length > 0 || node.hiddenDescendantCount > 0) {
+          var collapsedBadge = el('g', 'node__collapse');
+          collapsedBadge.setAttribute('data-action', 'toggle-collapse');
+          collapsedBadge.setAttribute('data-id', node.id);
+          collapsedBadge.setAttribute('role', 'button');
+          collapsedBadge.setAttribute('aria-label', (state.collapsed[node.id] ? '展开' : '收起') + '父任务 ' + node.position + ' 的子树');
+          var badgeWidth = 58;
+          var collapseRect = el('rect');
+          collapseRect.setAttribute('x', String(box.x + box.w - badgeWidth - 8));
+          collapseRect.setAttribute('y', String(box.y + 6));
+          collapseRect.setAttribute('width', String(badgeWidth));
+          collapseRect.setAttribute('height', '16');
+          collapseRect.setAttribute('rx', '8');
+          collapseRect.setAttribute('fill', 'var(--panel-3)');
+          collapseRect.setAttribute('stroke', 'var(--line-strong)');
+          collapsedBadge.appendChild(collapseRect);
+          var collapseText = el('text', 'node__badge-text', state.collapsed[node.id] ? '展开 ' + node.hiddenDescendantCount : '收起');
+          collapseText.setAttribute('x', String(box.x + box.w - badgeWidth / 2 - 8));
+          collapseText.setAttribute('y', String(box.y + 18));
+          collapseText.setAttribute('text-anchor', 'middle');
+          collapsedBadge.appendChild(collapseText);
+          group.appendChild(collapsedBadge);
+        }
       }
       if (node.role === 'leaf' && node.blockedBy.length > 0) {
         var names = node.blockedBy.slice(0, 2).map(function (item) { return item.dependencyPosition || ('id:' + item.dependencyId); }).join(', ');
@@ -1263,30 +1179,27 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
         group.appendChild(closedLine);
       }
       if (node.conflicts.length > 0) {
-        var badge = el('g', 'node__conflict');
-        var badgeRect = el('rect');
-        badgeRect.setAttribute('x', String(box.x + box.w - 28));
-        badgeRect.setAttribute('y', String(box.y + 5));
-        badgeRect.setAttribute('width', '22');
-        badgeRect.setAttribute('height', '16');
-        badgeRect.setAttribute('rx', '8');
-        badgeRect.setAttribute('fill', 'var(--danger)');
-        badge.appendChild(badgeRect);
+        var conflictBadge = el('g', 'node__conflict');
+        var conflictRect = el('rect');
+        conflictRect.setAttribute('x', String(box.x + box.w - 28));
+        conflictRect.setAttribute('y', String(box.y + 5));
+        conflictRect.setAttribute('width', '22');
+        conflictRect.setAttribute('height', '16');
+        conflictRect.setAttribute('rx', '8');
+        conflictRect.setAttribute('fill', 'var(--danger)');
+        conflictBadge.appendChild(conflictRect);
         var badgeText = el('text', 'node__badge-text', '!');
         badgeText.setAttribute('x', String(box.x + box.w - 17));
         badgeText.setAttribute('y', String(box.y + 17));
         badgeText.setAttribute('text-anchor', 'middle');
-        badge.appendChild(badgeText);
-        group.appendChild(badge);
-      }
-      if (node.role === 'leaf' && node.depth > 1) {
-        group.appendChild(el('rect', 'node__rail'));
+        conflictBadge.appendChild(badgeText);
+        group.appendChild(conflictBadge);
       }
       nodesLayer.appendChild(group);
       state.nodeEls[node.id] = group;
     });
 
-    if (!state.displayedLeaves.length && !state.collapsedParents.length) {
+    if (!state.displayedNodes.length) {
       doc.getElementById('canvas-empty').hidden = false;
     } else {
       doc.getElementById('canvas-empty').hidden = true;
@@ -1346,26 +1259,14 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
     Object.keys(state.nodeEls).forEach(function (id) {
       var node = state.nodeById[id];
       var group = state.nodeEls[id];
-      if (!node) {
-        if (focus !== null && id) {
-          var colParentWave = null;
-          state.collapsedParents.forEach(function (parent) {
-            if (parent.id === id) { colParentWave = parent.wave; }
-          });
-          if (colParentWave !== null) {
-            if (focus !== null && colParentWave !== focus) { group.setAttribute('class', group.getAttribute('class') + ' is-dim'); }
-          }
-        }
-        return;
-      }
+      if (!node) { return; }
       var status = nodeStatus(node);
       var dim = false;
-      if (state.filter !== 'all' && node.state !== state.filter) { dim = true; }
+      if (state.filter !== 'all' && node.state !== state.filter && node.role === 'leaf') { dim = true; }
       if (matches && !matches[id]) { dim = true; }
       if (selected && !chain[id]) { dim = true; }
       if (focus !== null && node.wave !== focus) { dim = true; }
       var classes = ['node'];
-      if (node.role === 'parent') { classes = ['frame', 'is-collapsed']; }
       if (selected === id) { classes.push('is-selected'); }
       if (chain[id] && selected !== id) { classes.push('is-chain'); }
       if (matches && matches[id]) { classes.push('is-match'); }
@@ -1380,12 +1281,23 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
       group.setAttribute('class', classes.join(' '));
       group.setAttribute('aria-pressed', selected === id ? 'true' : 'false');
     });
+    state.treeEdgeEls.forEach(function (entry) {
+      var parent = state.nodeById[entry.parentId];
+      var child = state.nodeById[entry.childId];
+      var dim = false;
+      if (state.filter !== 'all' && child && child.role === 'leaf' && child.state !== state.filter) { dim = true; }
+      if (matches && !matches[entry.parentId] && !matches[entry.childId]) { dim = true; }
+      if (selected && !(chain[entry.parentId] && chain[entry.childId])) { dim = true; }
+      var lit = focus !== null && !!child && child.wave === focus;
+      if (focus !== null && !lit) { dim = true; }
+      entry.group.setAttribute('class', 'tree-edge' + (lit ? ' is-lit' : '') + (dim ? ' is-dim' : ''));
+    });
     state.edgeEls.forEach(function (entry) {
       var dim = false;
       if (state.filter !== 'all') {
         var depNode = state.nodeById[entry.to];
         var dependentNode = state.nodeById[entry.from];
-        if ((depNode && depNode.state !== state.filter) || (dependentNode && dependentNode.state !== state.filter)) { dim = true; }
+        if ((depNode && depNode.role === 'leaf' && depNode.state !== state.filter) || (dependentNode && dependentNode.role === 'leaf' && dependentNode.state !== state.filter)) { dim = true; }
       }
       if (matches && !matches[entry.from] && !matches[entry.to]) { dim = true; }
       if (selected && !(chain[entry.from] && chain[entry.to])) { dim = true; }
@@ -1393,12 +1305,6 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
       if (focus !== null && !lit) { dim = true; }
       entry.group.setAttribute('class', 'edge' + (lit ? ' is-lit' : '') + (dim ? ' is-dim' : ''));
     });
-    for (var wave = 0; wave < state.waveCount; wave += 1) {
-      var column = state.columnEls[wave];
-      if (column) {
-        column.group.setAttribute('class', 'column' + (focus === wave ? ' is-focus' : ''));
-      }
-    }
   }
 
   function renderWarnings() {
@@ -1429,6 +1335,29 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
         host.appendChild(item);
       });
     }
+    var multipleParents = toArray(warnings.multipleParents);
+    if (multipleParents.length) {
+      hasWarning = true;
+      multipleParents.forEach(function (entry) {
+        var item = html('div', 'warnings__item');
+        item.appendChild(html('span', 'warnings__tag', '多父节点'));
+        var parents = toArray(entry.positions).join('、') || toArray(entry.parentIds).join('、');
+        var taskLabel = entry.position ? entry.position + ' (id:' + entry.taskId + ')' : 'id:' + entry.taskId;
+        item.appendChild(html('span', null, taskLabel + ' → ' + parents + '；' + text(entry.message)));
+        host.appendChild(item);
+      });
+    }
+    var orphans = toArray(warnings.orphans);
+    if (orphans.length) {
+      hasWarning = true;
+      orphans.forEach(function (entry) {
+        var item = html('div', 'warnings__item');
+        item.appendChild(html('span', 'warnings__tag', '孤儿节点'));
+        var label = entry.position ? entry.position + ' (id:' + entry.taskId + ')' : 'id:' + entry.taskId;
+        item.appendChild(html('span', null, label + (entry.parentId ? ' · 父任务 id:' + entry.parentId : '') + '；' + text(entry.message)));
+        host.appendChild(item);
+      });
+    }
     var hiddenLeavesNow = 0;
     var hiddenEdgesNow = 0;
     state.model.edges.forEach(function (edge) {
@@ -1446,9 +1375,8 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
       if (hiddenLeavesNow > 0) { parts.push('当前折叠隐藏 ' + hiddenLeavesNow + ' 个叶任务'); }
       if (initialHidden > 0) { parts.push('初始深度折叠已隐藏 ' + initialHidden + ' 个叶任务'); }
       if (omittedInitial > 0 || hiddenEdgesNow > 0) {
-        parts.push('省略 ' + (omittedInitial + hiddenEdgesNow) + ' 条指向隐藏节点的依赖边（不重连到父节点）');
+        parts.push('省略 ' + (omittedInitial + hiddenEdgesNow) + ' 条指向隐藏节点的依赖边（不重连到父任务）');
       }
-      parts.push('列标题节点数仅按可见叶计算');
       collapseItem.appendChild(html('span', 'warnings__tag', '省略说明'));
       collapseItem.appendChild(html('span', null, parts.join('；')));
       host.appendChild(collapseItem);
@@ -1461,7 +1389,9 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
     doc.getElementById('change-name').textContent = model.change || '任务图';
     var stats = model.stats || {};
     var parts = [];
-    parts.push('波次列视图');
+    parts.push('任务树与依赖视图');
+    parts.push(num(stats.nodes, model.nodes.length) + ' 节点');
+    parts.push(num(stats.treeEdges, 0) + ' 父子边');
     parts.push(state.waveCount + ' 波');
     if (model.mode === 'replay') {
       parts.push('时间戳回放可用（' + num(stats.timestampedLeaves, 0) + ' 条）');
@@ -1473,9 +1403,10 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
     if (num(stats.hiddenLeaves, 0) > 0) { parts.push('隐藏 ' + num(stats.hiddenLeaves, 0) + ' 叶'); }
     if (num(stats.unresolvedDependencies, 0) > 0) { parts.push('未解析依赖 ' + num(stats.unresolvedDependencies, 0)); }
     if (num(stats.conflictPairs, 0) > 0) { parts.push('同波冲突 ' + num(stats.conflictPairs, 0)); }
-    parts.push('模板 ' + (model.template || 'task-graph-html-v1'));
+    if (num(stats.diagnostics, 0) > 0) { parts.push('诊断 ' + num(stats.diagnostics, 0)); }
+    parts.push('模板 ' + (model.template || 'task-graph-html-v2'));
     doc.getElementById('mode-line').textContent = parts.join(' · ');
-    doc.getElementById('timeline-legend').textContent = '波次步进：每一步只高亮当前波次节点及其入边（左侧被依赖节点 → 右侧依赖方），并显示该波次可开工数量';
+    doc.getElementById('timeline-legend').textContent = '波次步进：每一步只高亮当前波次的节点与依赖边（前置任务 → 依赖方），并显示该波次可开工数量';
     doc.title = (model.change ? model.change + ' · ' : '') + '任务图';
   }
 
@@ -1851,13 +1782,23 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
     meta.appendChild(html('span', 'chip chip--state state-' + stateSlug(node.state), status.icon + ' ' + status.label + ' · ' + stateText(node.state)));
     meta.appendChild(html('span', 'detail__hint', 'Wave ' + node.wave));
     if (node.role) { meta.appendChild(html('span', 'detail__hint', '角色 ' + node.role + (node.roleHint ? ' · hint ' + node.roleHint : ''))); }
-    if (node.depth !== 0) { meta.appendChild(html('span', 'detail__hint', '层级 ' + node.depth + '（树深度，仅用于包含缩进）')); }
+    if (node.treeDepth) { meta.appendChild(html('span', 'detail__hint', '树深度 ' + node.treeDepth)); }
+    if (node.depth !== 0) { meta.appendChild(html('span', 'detail__hint', '任务层级 ' + node.depth)); }
     if (node.startable) { meta.appendChild(html('span', 'chip chip--state state-DONE', '▶ 立即可开工')); }
     if (!node.entryReady && node.role === 'leaf' && !node.closed) { meta.appendChild(html('span', 'chip chip--state state-ABORTED', '■ 被未完成依赖阻塞')); }
     if (node.cycle) { meta.appendChild(html('span', 'chip chip--danger', '↻ 依赖环')); }
     if (node.conflicts.length) { meta.appendChild(html('span', 'chip chip--danger', '! 同波冲突 ' + node.conflicts.length)); }
     body.appendChild(meta);
 
+    body.appendChild(section('父子关系（parent / children）', function (host) {
+      var parent = node.parentId ? state.nodeById[node.parentId] : null;
+      var childIds = state.children[node.id] || [];
+      if (!parent && !childIds.length) { host.appendChild(html('p', 'detail__empty', '无')); return; }
+      var list = html('div', 'detail__list');
+      if (parent) { list.appendChild(relatedButton(parent.id, '父任务')); }
+      childIds.forEach(function (childId) { list.appendChild(relatedButton(childId, '子任务')); });
+      host.appendChild(list);
+    }));
     body.appendChild(section('阻塞它的直接依赖（blocked-by）', function (host) {
       if (!node.blockedBy.length) { host.appendChild(html('p', 'detail__empty', '无（entry ready）')); return; }
       node.blockedBy.forEach(function (item) {
