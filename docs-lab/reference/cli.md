@@ -91,7 +91,7 @@ openspec task next --change add-rate-limit -C ../checkout-api  # work in that ch
 | Without the option | Behavior is unchanged: the search starts at the working directory, and the commands that accept an implicit root still do. |
 | Reported root | `--json` puts the resolved root in `root`: `path` is that root's directory and `source` is `nearest`, `declared`, `store`, `global_default`, or `implicit`. |
 
-`-C` is declared per command, not as a global option. It is offered on `list`, `show`, `view`, `validate`, `sync`, `archive`, `status`, `instructions`, `schemas`, `new change`, `context`, `doctor`, and every `openspec task` subcommand. Commands that resolve no root, such as `init`, `update`, `completion`, `version`, `feedback`, `store`, `config`, `schema`, and `workset`, do not accept it.
+`-C` is declared per command, not as a global option. It is offered on `list`, `show`, `view`, `validate`, `sync`, `archive`, `status`, `instructions`, `schemas`, `new change`, `context`, `doctor`, `graph`, and every `openspec task` subcommand. Commands that resolve no root, such as `init`, `update`, `completion`, `version`, `store`, `config`, and `schema`, do not accept it.
 
 **Exit codes**
 

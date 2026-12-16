@@ -374,7 +374,6 @@ describe('command completion registry', () => {
       'completion',
       'completion generate',
       'version',
-      'feedback',
       'init',
       'update',
       'store list',
@@ -417,7 +416,7 @@ describe('command completion registry', () => {
         "'(-C --cwd)'{-C,--cwd}"
       );
     }
-    for (const commandPath of ['completion', 'completion generate', 'version', 'feedback', 'init']) {
+    for (const commandPath of ['completion', 'completion generate', 'version', 'init']) {
       expect(zshCommandFunction(zsh, commandPath), `${commandPath} zsh completion`).not.toContain('cwd');
     }
   });
@@ -518,6 +517,7 @@ describe('command completion registry', () => {
       'format',
       'output',
       'json',
+      'cwd',
       'store',
     ]);
 
@@ -556,6 +556,7 @@ describe('command completion registry', () => {
     expect(taskGraph, 'task graph command').toBeDefined();
     expect(taskGraph?.flags.map((flag) => flag.name)).toEqual([
       'change',
+      'cwd',
       'json',
       'store',
       'format',
@@ -610,6 +611,7 @@ describe('command completion registry', () => {
     expect(flagNames('batch')).toEqual([
       'action',
       'change',
+      'cwd',
       'json',
       'preview',
       'preview-hash',
@@ -619,6 +621,7 @@ describe('command completion registry', () => {
     // `--waves` groups the `--runnable` snapshot; `next` keeps `--role`.
     expect(flagNames('next')).toEqual([
       'change',
+      'cwd',
       'json',
       'role',
       'runnable',
@@ -630,6 +633,7 @@ describe('command completion registry', () => {
     expect(flagNames('evidence')).toEqual([
       'body',
       'change',
+      'cwd',
       'json',
       'preview',
       'preview-hash',
@@ -642,8 +646,11 @@ describe('command completion registry', () => {
     // Leaf hints are named `--task-role`/`--effort` so they never collide with
     // the `next --role` execution contract.
     expect(flagNames('create')).toEqual([
+      'after',
+      'before',
       'change',
       'criteria',
+      'cwd',
       'depends-on',
       'description',
       'driver',
@@ -662,6 +669,7 @@ describe('command completion registry', () => {
       'change',
       'criteria',
       'custom',
+      'cwd',
       'depends-on',
       'description',
       'driver',
