@@ -1,0 +1,139 @@
+#+TITLE: Pi 扩展作为 OpenSpec Harness 持续跟随一个 change 的生命周期
+#+STATUS: draft
+#+CREATED: 2026-12-16
+
+* Why
+
+用户把 ~openspec.ts~ 的主职责定义为 harness，并且目标不是泛化的会话状态提示，而是让一个会话跟着一个 OpenSpec change 走完整个生命周期：从 ~proposal~、~specs~ 与 ~design~、~tasks~，到开始叶任务、实现、记录证据、完成、确认 ~ready~，再到验证与归档。当前生成的 ~.pi/extensions/openspec.ts~ 只承担 CLI 工具包装：~src/integrations/pi/adapter.ts:28~ 渲染单文件扩展源码，~:491~ 起只调用 ~pi.registerTool~ 注册任务与校验工具，~:783~ 的适配器只负责同步与删除该文件；扩展源码没有任何 ~pi.on~ 生命周期订阅。会话不会知道自己正在跟随哪个 change，也不知道当前处在哪个阶段。
+
+OpenSpec 的事实与阶段判定已经由 CLI 给出，不需要扩展自行推导：
+
+- 活跃 change 集合与根/store 来自 ~openspec list --json~（~docs/agent-contract.md~ 第 4.1 节）。
+- 规划阶段各 artifact 的状态、下一个可写 artifact、缺失依赖与 schema 信息来自 ~openspec status --change <id> --json~（第 4.4 节）；~schemas/spec-driven-org/schema.yaml:43~ 与 ~:59~ 规定任务的创建、启动、证据、完成、交接前 ~ready~ 检查。
+- 任务执行阶段的可开工、可恢复与受阻叶任务来自 ~openspec task next --runnable --change <id> --json~，分类规则在 ~src/core/org-task-graph.ts:634~（~TODO~ 且通过入口的任务为 ~startable~，~DOING~ 且通过入口的任务为 ~resumable~，其余为 ~blocked~）。
+- 交付完整性与问题清单来自 ~openspec task ready --change <id> --json~（~src/commands/task.ts:968~）；其中非就绪报告以非零退出返回完整 JSON，扩展需要按现有非零报告语义读取而不是当作调用失败。
+- 工作项 90 关注的“开工前最小原子任务检查”已经以结构化指导进入 CLI：启动任务时返回 ~guidance.code~ 为 ~review_task_granularity~ 的提醒（~src/core/org-task-editor.ts:1772~），但只有调用方主动执行启动命令或读取该字段时才会看见。
+
+Pi 扩展具备在关键边界注入简短提示的能力，文档 ~$HOME/.local/lib/pi-runtime/lib/node_modules/@earendil-works/pi-coding-agent/docs/extensions.md~ 的 Events 章节定义了 ~session_start~、~before_agent_start~、~tool_call~、~tool_result~、~turn_end~、~agent_before_settle~、~agent_settled~ 与压缩相关事件。仓库历史也验证过这条路径：提交 ~b37facf2~ 曾在 ~session_start~ 观测并在首次 ~before_agent_start~ 注入提示，随后提交 ~25b335ce~ 随 worktree 职责一起精简掉；旧实现依赖 Pi 运行期包并触发会话切换确认，这两点不属于本轮范围。可复用的是生命周期接入方式、受管生成文件与事件级测试方法。
+
+如果 harness 只做通用状态提示，代理仍需反复自行判断“现在该写哪个 artifact、该启动哪条叶任务、哪条任务缺少证据、是否可以归档”。本提案把“一个会话绑定一个目标 change，并依据 CLI 事实持续跟随其生命周期”作为核心契约，让阶段变化和关键边界自动带来当前阶段、下一步与对应命令；代理负责执行，扩展不写任何项目文件。
+
+* What Changes
+
+** 1. 核心契约：绑定一个目标 change 并持续跟随
+
+会话的 harness 状态包含一个可选的目标 change 绑定。绑定以“会话 + 解析出的规划根与 store 作用域”为键；同一会话切换到另一个规划根时视为未绑定，不在不同仓库或 store 之间串用目标。
+
+绑定规则全部依据 ~openspec list --json~ 返回的活跃 change 集合，不按标题、最近修改时间、会话名称或模型语义猜测：
+
+1. 没有活跃 change 时保持未绑定，不注入任何生命周期内容；此前绑定的 change 已不在活跃集合（已归档或已删除）时解除绑定并结束跟进，再按未绑定规则重新判断。
+2. 只有一个活跃 change 且尚未绑定时自动绑定该 change。
+3. 存在多个活跃 change 且尚未绑定时保持未绑定，注入一次活跃 change 名称清单和选择说明，不擅自挑选目标。用户输入中完整匹配到唯一一个活跃 change 名称时，将该 change 绑定为当前目标；匹配不到或同时匹配多个活跃名称时保持未绑定，不切换也不猜测。
+4. 已绑定且目标仍在活跃集合时保持绑定，其他 change 新建或存在不影响当前目标。用户输入完整匹配到唯一一个其他活跃 change 名称时切换到该 change；同时匹配多个名称或未匹配任何活跃名称时维持原绑定。
+5. 绑定只保存 change 名称与规划根作用域，不保存阶段判定；阶段每次从 CLI 快照重新计算。为在恢复会话、重载扩展或分叉后保留多活跃场景下的明确选择，可将这份绑定元数据通过 ~pi.appendEntry~ 写入 Pi 会话条目，并在 ~session_start~ 且 change 仍活跃时恢复。该条目只进会话存储、不进入模型上下文，也不修改任何项目文件；新会话不继承旧绑定。是否需要在第一阶段就持久化该条目列入 Open Questions，默认方案是第一阶段的会话内绑定在 ~/reload~ 与恢复时重新按规则推导，第二阶段再加入会话条目持久化。
+
+生命周期结束时同样遵守显式规则：绑定 change 的所有任务经 ~task ready~ 确认为就绪后进入验证与归档阶段，仍保持绑定与提示；归档后该 change 不再出现在 ~list --json~ 的活跃列表中，扩展解除绑定并停止跟进，不追加归档完成后的提示。如果解除后恰好只剩另一个活跃 change，则按单活跃规则自动绑定；否则保持未绑定。目标 change 在会话中途被外部归档或删除时同样清除绑定，并在下一次用户边界按上述规则重新判断。
+
+** 2. 生命周期阶段、事实判定与注入内容
+
+阶段只由当前绑定 change 的 CLI 快照推导，不读取或解析 Org 文件。每个阶段只注入简短状态、下一步和可执行命令，由代理决定是否执行；不注入完整 artifact、验收标准正文或技能文本。
+
+| 阶段 | CLI 事实与判定 | 注入内容与下一步 | 触发条件 |
+|---|---|---|---|
+| 无绑定或无活跃 change | ~openspec list --json~ 的活跃集合为空；或规划根解析失败 | 不注入 | 静默 |
+| 多活跃且未绑定 | 活跃集合有多个名称，尚无绑定 | 只注入一次名称清单与“在输入中写明目标 change 名称”的说明 | 活跃集合变化或尚未提示 |
+| 规划阶段（proposal、specs、design、tasks） | ~openspec status --change <id> --json~ 的 ~isPlanningComplete~ 为假；按 CLI 返回的 ~artifacts~ 顺序取第一个 ~ready~ 的 artifact；有缺失依赖时取阻塞项 | 当前目标 change、下一 artifact 标识与输出路径、缺失依赖；下一步运行 ~openspec instructions <artifact> --change <id> --json~；若下一 artifact 是 ~tasks~，附 CLI 规定的任务创建与预览命令提示 | 下一 artifact 或阻塞状态变化 |
+| 规划完成但任务为空 | ~status~ 规划完成，且 ~task next --runnable --change <id> --json~ 的 ~state~ 为 ~empty~ | 目标 change、任务清单为空；下一步检查 ~tasks~ artifact 或按 schema 创建叶任务 | 任务清单状态变化 |
+| 可开工叶任务 | ~task next --runnable~ 的 ~state~ 为 ~runnable~，~startable~ 非空且 ~resumable~ 为空 | 目标 change、少量就绪叶任务的位置、~id:<orgId>~ 与标题；下一步运行 ~openspec task next --start --change <id> --json~；CLI 返回的结构化 ~guidance~（含工作项 90 的 ~review_task_granularity~）原样转述，并提醒开工前确认最小原子任务与验收标准 | 可开工候选集合变化或刚完成规划 |
+| 实现中 | ~task next --runnable~ 的 ~resumable~ 非空（存在通过入口的 ~DOING~ 叶任务） | 当前 ~DOING~ 叶任务的位置、~id:<orgId>~ 与标题；下一步核对验收标准，记录证据并完成该任务，给出 ~openspec task show~、~openspec task evidence~ 与 ~openspec task done~ 命令形态；不替任务决定是否通过 | 启动、恢复或任务状态变化 |
+| 受阻 | ~task next --runnable~ 的 ~state~ 为 ~blocked~，没有可开工或可恢复叶任务 | 受阻数量与主要阻塞依赖的原因；下一步检查 ~openspec task next --runnable --change <id> --json~ 或依赖任务，不提示绕过入口检查 | 阻塞集合或原因变化 |
+| 待验证或证据缺口 | 绑定 change 已进入执行或所有叶任务已关闭，但 ~openspec task ready --change <id> --json~ 的 ~ready~ 为假 | 已验证 ~DONE~ 数量与总数、首先出现的 ~issues~ 代码与消息摘要；下一步按问题修复并重新运行 ~openspec task ready --change <id> --json~，必要时用 ~openspec task show~ 查看单条任务 | 就绪状态或问题集合变化；结束前提醒见事件协作 |
+| 验证与归档 | ~openspec task ready --change <id> --json~ 的 ~ready~ 为真 | 所有叶任务已通过确认；下一步运行 ~openspec validate <change> --strict --json~，验证通过并得到用户确认后再运行 ~openspec archive <change>~；不自动归档 | ~ready~ 变为真或进入该阶段 |
+| 已归档或不再活跃 | ~openspec list --json~ 的活跃集合不再包含当前绑定 change | 解除绑定并结束跟进，不注入归档后的结语 | 活跃集合变化 |
+
+规划阶段的 ~specs~ 与 ~design~ 可能同时可写，顺序完全采用 CLI ~artifacts~ 返回的第一个 ~ready~ 项，不在扩展内硬编码阶段顺序。规划阶段只注入下一步 artifact 与命令，不注入项目 ~context~、~rules~ 或 ~operationGuidance~；这些仍由对应技能与 ~openspec instructions~ 输出负责，避免与现有技能重复。
+
+每个注入消息限制为几行：目标 change 名称、当前阶段、最关键的一项事实、下一步命令。候选叶任务超过少量时只列前几条与总数；验收标准位置用可读取的命令指出，不在提示中复制全文。所有建议命令在规划根来自 store 或全局默认存储时附带 ~--store <id>~，并沿用现有工具的工作目录解析规则。
+
+** 3. 各 Pi 生命周期事件的协作边界
+
+- *~session_start~*：不注入消息。解析当前规划根与 ~openspec list --json~ 活跃集合，恢复会话条目中的绑定（若启用持久化且目标仍活跃），初始化缓存与阶段指纹并清空上一会话临时标记。事件本身不对应模型请求，在此发送消息可能触发不必要的回合。
+- *~before_agent_start~*：主要的生命周期注入点，只在 ~event.messageType~ 为 ~user~ 时工作，跳过扩展自定义消息启动的回合。先用当前用户输入与活跃集合应用绑定规则，再在需要时刷新目标 change 快照；当首次绑定、阶段或事实指纹变化、活跃集合变化、压缩后或快照被标记过期时，返回一条持久自定义消息（~customType~ 为 ~openspec-harness~，~display~ 为假）。相同状态重复出现时不返回消息。返回消息时不修改 ~systemPrompt~ 或 ~systemPromptOptions~，避免改变系统前缀或触发额外的提示词缓存失效。
+- *~tool_call~*：只观察，不注入、不阻塞、不修改 ~event.input~。当工具名是 OpenSpec 工具、命令文本包含 ~openspec~ 相关操作，或写入路径位于当前规划根的 ~openspec/changes/~ 下时，把该调用标记为可能改变 OpenSpec 状态，供后续刷新阶段使用。该判断只影响刷新时机，不影响工具执行，判断失误最多让刷新提前或推迟。
+- *~tool_result~*：只用于刷新，不追加或改写工具结果文本。对已标记的 OpenSpec 相关调用完成后，在超时边界内重新读取绑定 change 的状态并计算指纹；若阶段或关键事实变化，记录待注入更新，交由下一个自然边界发送。CLI 的 JSON 结果本身已携带指导错误，追加文本会重复内容并掩盖原始结果。
+- *~turn_end~*：默认不注入；只有 ~tool_result~ 已发现阶段变化，且本轮工具结果自然推动下一次模型请求时，才把一条阶段更新加入返回的 ~entries~。不通过 ~continue: true~ 把 ~turn_end~ 变成每轮注入或续跑机制；没有自然下一次请求时，把更新留给 ~agent_before_settle~ 或下一次 ~before_agent_start~。
+- *~agent_before_settle~*：结束前的最后一个可干预边界，在重试与压缩修复完成后使用最新快照。只在本轮确实发生了实现修改、启动或完成过任务等 OpenSpec 相关活动，且当时阶段仍需下一步行动（证据或完成缺口、验证与归档提示）时，注入一次与该阶段一致的自定义消息；同一状态在同一轮不重复。该事件可以请求一次续跑，但续跑会产生额外模型回合与成本，是否允许默认请求续跑列入 Open Questions；被中止的回合、纯问答回合、未绑定与无关项目不触发。
+- *~agent_settled~*：只清理本轮待注入标记与提醒去重状态，不注入，不发起后续工作。
+- *~session_before_compact~ 与 ~session_compact~*：不接管压缩摘要生成，不在 ~session_before_compact~ 返回自定义摘要。~session_compact~ 触发后把快照标记为过期并清除上次注入指纹，使下一个可行动边界（同一回合后续的 ~turn_end~、~agent_before_settle~，或下一次用户输入的 ~before_agent_start~）重新注入当前阶段与下一步，避免压缩摘要把已跟随的 change 与阶段丢掉。压缩发生在长回合中时，当前回合继续依赖 CLI 输出与技能，不打断流式过程。
+- *~session_shutdown~*：只清空内存缓存与临时标记；绑定元数据如已写入 Pi 会话条目则随会话保留，供恢复时校验后使用。
+- *不订阅或只做静默观察的节点*：不订阅 ~input~ 改写用户输入；不使用 ~context~、~context_with_system~、~message_start~、~message_update~、~message_end~、~turn_start~ 或 ~user_bash~ 注入、改写消息或工具参数；不调用 ~ctx.ui.confirm~，不添加斜杠命令与工具变更。阶段与绑定的唯一事实来源是 CLI 输出，模型文本不被解析为状态。
+
+** 4. 事实源、缓存、失败策略与依赖约束
+
+- *事实源*：全部来自 OpenSpec CLI 的只读 JSON 输出。使用 ~openspec list --json~ 获取根/store 信息与活跃 change 集合；对已绑定 change 使用 ~openspec status --change <id> --json~ 获取规划 artifact 进度与缺失依赖；使用 ~openspec task next --runnable --change <id> --json~ 获取就绪、可恢复与受阻叶任务；使用 ~openspec task ready --change <id> --json~ 获取交付与证据确认结果。扩展不直接读取 ~openspec/changes/~ 下的 Org 文件、不读取图缓存、不解析 ~openspec/config.yaml~，也不自行判断验收标准或证据哈希。指令与技能中的项目上下文继续由 CLI ~instructions~ 输出或技能读取。
+- *缓存与指纹*：每个会话在内存中缓存绑定、规划根、最近快照及注入指纹。指纹至少包含绑定 change 名称、当前阶段、下一个 ready artifact 标识与缺失依赖、可开工与可恢复与受阻任务的身份集合、~ready~ 状态与问题代码集合，以及 CLI 返回的结构化指导代码。每个可行动边界最多刷新一次；~tool_call~ 相关调用完成后在 ~tool_result~ 刷新一次，其他回合不重复调用 CLI。快照的时间上限与去重细节留给设计文档确定。
+- *失败策略*：读取、绑定、刷新与注入全部 fail-open。CLI 不存在、启动失败、超时、输出非 JSON、非零退出（包括没有 OpenSpec 根、没有注册 store 的正常拒绝）都视为本轮不注入，不抛出到 Pi 事件循环，不弹通知，不改变工具执行；~task ready~ 的未就绪 JSON 报告属于有效状态，不按失败处理。失败结果短暂缓存，避免每回合重复拉起进程。只有未来若引入阻塞或写入型门禁才需要 fail-closed，本提案没有任何阻塞或写入型门禁。
+- *兼容与依赖*：继续复用生成源码的命令解析与 JSON 调用约定（~src/integrations/pi/adapter.ts:163~ 与 ~:243~），保持 ~OPENSPEC_BIN~ 与可选 ~OPENSPEC_CLI_ARGS~ 行为，不新增全局配置、项目配置键或 Pi 设置。调用使用 ~execFile~ 参数数组且不经过 shell，路径使用 Node.js ~path~ 模块解析与拼接，带超时与上下文取消信号；扩展保持零外部依赖、无网络访问，支持 macOS、Linux 与 Windows。绑定元数据若写入 Pi 会话条目，只经 ~pi.appendEntry~ 记录 change 名称与根作用域，不触碰项目文件、不进入模型上下文。
+
+** 5. 工具面处置与分阶段最小交付
+
+- 工具面保持已批准边界：~openspec_task_mutate~ 仍由工作项 100 独立移除，本提案不依赖也不恢复它；其余只读工具（~openspec_task_list~、~openspec_task_show~、~openspec_task_next~、~openspec_task_ready~、~openspec_validate~）在第一阶段保持不变，不把工具重写与生命周期跟随合并到同一次变更。
+- 推荐在 harness 落地后另开变更评估淘汰剩余只读 CLI 包装工具。理由与之前相同：Pi 代理可以通过 shell 调用同一组 CLI，技能也按 CLI 命令书写；每个包装工具都复制一份参数 schema 与描述（~src/integrations/pi/adapter.ts:491~ 到 ~:780~），CLI 新增参数时容易漂移；harness 内部状态读取复用同一 CLI 调用逻辑，不依赖工具存在。最终保留或淘汰哪些包装工具列入 Open Questions。
+- *第一阶段（最小闭环）*：实现绑定规则、CLI 快照与阶段判定、~session_start~ 与 ~before_agent_start~ 注入、多活跃清单与选择规则、失败静默以及阶段变化去重。覆盖从规划到验证归档提示的全部阶段，不修改系统提示词、不请求续跑、不改工具面。完成后，会话在用户每次输入前都能知道当前跟随的 change、所处阶段与下一步命令。
+- *第二阶段（长会话与边界补全）*：加入 ~tool_call~/~tool_result~ 刷新、~turn_end~ 条件注入、~agent_before_settle~ 一次性验收与证据提醒、~session_compact~ 后重新注入，以及会话条目绑定恢复；接入工作项 90 的结构化开工指导转述。是否允许结束前续跑先经用户确认。
+- *第三阶段（工具面与配置取舍）*：依据前两阶段的噪声与收益决定只读包装工具的去留；如有真实需求再讨论项目级关闭或频率配置，不预先增加配置项。
+
+** 6. 测试与验证
+
+现有测试矩阵与需要更新的断言：
+
+- ~test/integrations/pi/pi-adapter.test.ts~ 用隔离的 HOME 与 XDG 目录、真实 CLI 与 ~OPENSPEC_BIN~/~OPENSPEC_CLI_ARGS~ 脚本化 CLI 验证生成扩展；~:48~ 附近的加载器已能记录工具、命令与事件，需扩展为记录事件处理器并用假 Pi API 驱动生命周期事件。当前测试断言注册事件为空（~:308~ 附近），实现 harness 后应改为断言注册了所需处理器且不注册禁用节点。
+- ~test/cli-e2e/shared-org-store-cross-project.test.ts:607~ 加载生成扩展验证 store 作用域调用，应保持兼容并补充 store 作用域绑定与注入断言。
+- ~openspec/specs/pi-host-adapter/spec.org:30~ 与 ~:35~ 目前明确规定不注册任何钩子，实现阶段需要在新规格增量中改写为“工具与 harness 钩子并存”的契约；~test/specs/org-emphasis.test.ts~ 继续校验所有提案与规格的 Org 标记配对。
+
+生命周期阶段测试矩阵（全部不依赖真实模型；用假 Pi API 事件探针驱动，并用真实构建 CLI 或脚本化 CLI 提供状态）：
+
+- *静默门控*：没有 OpenSpec 根；有根但没有活跃 change；已绑定的 change 归档后从活跃列表消失；无关项目；这些场景不产生阶段注入，归档后不追加结语。多个活跃 change 未绑定时只提示一次名称清单，重复输入不重复提示；输入同时提到两个活跃名称或未提到名称时不绑定、不切换。
+- *绑定规则*：单活跃自动绑定；多活跃时完整匹配唯一名称后绑定；已绑定时不受其他 change 出现影响；完整匹配另一个唯一活跃名称时切换；重载、恢复或分叉会话时验证会话条目恢复规则；新会话不继承；切换规划根或 store 不串用绑定。
+- *规划阶段*：~proposal~ 缺失时提示 proposal 及 ~instructions~ 命令；proposal 完成后按 CLI ~artifacts~ 顺序分别覆盖 ~specs~ 与 ~design~ 的 ~ready~ 与阻塞情形；两者完成后提示 ~tasks~；缺失依赖时提示缺失 artifact 而不显示伪造的下一阶段；相同 artifact 状态重复出现不重复注入。
+- *任务执行阶段*：任务为空；仅 ~startable~ 时提示 ~task next --start~ 与最小原子任务提醒；仅 ~resumable~ 时提示当前 ~DOING~ 任务及 ~task show~/~task evidence~/~task done~ 命令；~blocked~ 时提示阻塞原因；~guidance~ 中的 ~review_task_granularity~ 被原样转述而不被扩展解释或改写；相同候选集合不重复注入。
+- *证据、就绪与验证归档*：~task ready~ 为假时注入问题摘要与下一步命令；~ready~ 变为真时注入 ~openspec validate~ 与经用户确认后的 ~openspec archive~ 命令；归档后绑定清除并停止跟进；另一唯一活跃 change 存在时按单活跃规则自动绑定。
+- *事件与压缩*：~tool_call~ 不阻塞也不改输入；~tool_result~ 不修改内容但刷新阶段；~turn_end~ 仅在阶段变化且有自然下一次请求时注入一次；~agent_before_settle~ 在实现活动后缺证据或待归档时只提醒一次，被中止、纯问答与无关项目不提醒；~session_compact~ 后下一次边界重新注入当前阶段；~session_start~ 不发送消息；所有事件均不调用 ~ctx.ui.confirm~。
+- *失败与兼容*：CLI 缺失、超时、输出非 JSON、非零报告与 ~OPENSPEC_CLI_ARGS~ 非法时均静默跳过且不中断事件；生成源码不导入 Pi 运行期包或任何外部依赖、不出现本地检出路径；建议命令在 store 作用域带 ~--store <id>~，路径期望用 ~path.join~ 构造。
+- *受控宿主验证*：事件探针覆盖内容、频率、绑定与门控；若需验证 Pi 真实调度顺序，可用 Pi SDK 在临时 HOME 与会话目录加载生成的扩展并配合脚本化本地模型提供方，不依赖真实模型与网络。真实模型试跑需要额度与隔离会话，启动前单独征求授权，不作为常规测试依赖。实现任务清单覆盖 Windows CI 验证。
+
+* Non-Goals
+
+- 不自动执行任何 OpenSpec 写操作：不创建或更新产物、不修改任务、不启动或完成任务、不记录证据、不归档、不切分支或 worktree。
+- 不发散为新的任务调度器或编排器；不接管 skills 的完整流程文本，不替代 CLI 校验与图计算。
+- 不重新引入 worktree、workspace、共享目录检测或会话切换能力，也不恢复工作项 100 移除的 ~openspec_task_mutate~。
+- 不改变 OpenSpec CLI 的命令、参数、JSON 结构、schema、任务模型或技能文本。
+- 不改变当前 Pi 工具的参数语义，不增加斜杠命令，不弹出交互确认，不修改工具输入输出或系统提示词。
+- 不新增全局配置或项目配置键、外部依赖、后台服务或网络请求；不在本提案阶段写设计文档、规格增量、任务清单或实现代码。
+
+* Capabilities
+
+** New Capabilities
+
+- ~pi-extension-harness~ ：定义 Pi 扩展作为 OpenSpec harness 的完整契约：每个会话对单个目标 change 的绑定与解除、单一与多活跃选择规则、按 CLI 事实判定 proposal 到归档的生命周期阶段、各阶段简短注入内容与推荐命令、跨轮与压缩保持、归档后停止跟进，以及 fail-open 失败策略。
+
+** Modified Capabilities
+
+- ~pi-host-adapter~ ：扩展注册内容从“仅工具包装、不注册生命周期钩子”改为“只读工具集与 harness 生命周期钩子并存”，并保留受管文件同步与删除、零外部依赖、不修改全局配置与用户自管文件的既有约束。
+
+* Impact
+
+- *扩展生成源码*：修改 ~src/integrations/pi/adapter.ts~ 中 ~renderPiExtensionSource~ 生成的源码，新增事件注册、绑定与生命周期状态机、CLI 快照缓存、阶段格式化与会话条目恢复；继续通过 ~PI_EXTENSION_PATH_SEGMENTS~ 与受管头同步，不直接修改用户项目中的生成文件或本机已安装扩展。
+- *Pi 宿主行为*：启用 Pi 适配器的项目在存在活跃 change 时会接收按阶段注入的自定义消息，并在阶段变化或关键边界更新；无根、无活跃 change、已归档结束跟进的会话保持静默。既有工具行为不变，规格与测试要更新“不注册钩子”的断言，这是有意的行为变更。
+- *与工作项 100 的协调*：本提案与工作项 100 都会修改 ~openspec/specs/pi-host-adapter/spec.org~ 且都涉及生成扩展；实现时先合并其中一项再更新规格增量，避免并列改名同一 requirement。本提案不恢复 ~openspec_task_mutate~。
+- *测试与验证*：修改 ~test/integrations/pi/pi-adapter.test.ts~，补充事件探针、绑定与阶段矩阵、压缩与结束边界、失败静默用例；如沿用跨项目 store 场景，保持 ~test/cli-e2e/shared-org-store-cross-project.test.ts~ 的加载路径兼容并增加 store 作用域提示验证。
+- *性能与上下文体积*：~list~ 与目标 change 的 ~status~、~task next --runnable~、~task ready~ 每个可行动边界最多一次刷新，相关工具调用后由 ~tool_result~ 刷新；不每回合调用 CLI，不每回合追加消息。提示只含阶段、少量事实与命令，减少上下文占用与提示词缓存扰动。
+- *风险*：注入频率或内容失当会污染上下文，状态过期会给出过时下一步，绑定错误会跟随错误 change。通过仅使用 CLI 事实、阶段指纹去重、多活跃不猜测、压缩后刷新与失败静默降低影响；结束前续跑涉及额外模型回合成本，保留为待确认项。
+
+* Open Questions
+
+1. 多活跃 change 的选择与切换规则是否确认采用“用户输入完整匹配唯一活跃 change 名称”，且已绑定后允许用唯一名称显式切换？另一个方案是不提供自然语言切换，仅允许在目标归档后重新绑定；推荐上一节的显式完整匹配规则。
+2. 绑定元数据是否需要通过 ~pi.appendEntry~ 持久化到 Pi 会话条目，以便多活跃选择在重载与恢复后保留？推荐第二阶段加入，第一阶段仅在会话内按规则推导。
+3. ~agent_before_settle~ 的验收与归档提醒是否允许返回一次 ~continue: true~ 触发额外模型回合？备选是只追加提醒消息供下一次用户输入看到；推荐默认不自动续跑，等待确认。
+4. 剩余只读 CLI 包装工具的最终处置：推荐第一阶段保持不动、后续单独变更淘汰全部只读工具；若希望立即淘汰或长期保留其中某几个，请确认。
+5. 是否需要项目级关闭或注入频率配置，还是保持“启用 Pi 适配器即按需注入、不新增配置”？另外是否需要安排一次真实模型与真实 Pi 会话的试跑验证（需要单独授权与隔离环境）？
