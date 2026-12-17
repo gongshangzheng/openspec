@@ -11,11 +11,10 @@ Large work — a new or removed command, changed behavior or compatibility, work
 
 Treat changes as breaking by default during active development. Target the current supported contract; do not add legacy query fallbacks, dual-format readers, or compatibility shims unless the user explicitly approves a concrete need. Check the supported interface directly and report mismatches clearly instead of silently trying an older path. Record deliberate breaking changes in the change artifacts. This default does not authorize deleting user data or weakening validation or permissions.
 
-## Org markup
+## Org artifacts
 
-These rules cover every `.org` file under `openspec/` and are enforced by `test/specs/org-emphasis.test.ts`.
-
-- Wrap inline code in one marker per span and close it with the same character: `~...~` or `=...=`. Never open with `~` and close with `=`, or the reverse; the mismatch renders as literal text and is invisible in review.
-- Use `=` in `openspec/specs/`, where main specs are written that way, and `~` in `proposal.org`, `design.org`, and `tasks.org`. Mixing the two kinds of span in one paragraph is allowed only when each span is internally matched.
-- Do not put comparison expressions inside an inline-code span. Org closes `=...=` at the first `=`, so write the comparison as prose (`~target.path~ 与 ~ctx.cwd~ 相同`) instead of `=target.path === ctx.cwd=`.
-- Write home directories as `~$HOME/.pi/agent~`, never as an absolute `/Users/<name>/...` path or a bare `~/...` inside a span.
+Org markup and the built-in schema/template contract are enforced by
+`test/specs/org-emphasis.test.ts` and
+`test/core/templates/schema-template-contract.test.ts`. When drafting `.org`
+artifacts, follow the `syntaxHint` returned by `openspec instructions`; run
+`openspec validate --strict` before finishing.

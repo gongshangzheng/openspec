@@ -6,6 +6,9 @@
 * What Changes
 # Describe the user-visible changes and call out breaking changes.
 
+* Non-Goals
+# State what this change deliberately leaves out of scope.
+
 * Capabilities
 ** New Capabilities
 # List new capabilities by their full path.
@@ -15,4 +18,7 @@
 
 * Impact
 # Identify affected code, systems, or interfaces.
+
+* Open Questions
+# List only decisions that can safely be deferred.
 # Reference paths like ~openspec/changes/<change>/proposal.org~, commands like ~openspec validate <change>~, and source blocks with ~#+BEGIN_SRC org~ and ~#+END_SRC~.

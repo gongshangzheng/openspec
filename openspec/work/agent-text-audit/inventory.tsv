@@ -1,0 +1,308 @@
+path	bytes	group	authority	classification
+.agents/skills/.openspec-target	3	repo-local installed skills	live (duplicate copy)	duplicate installed copy; drift observed; workflow prose
+.agents/skills/draft-openspec-docs/SKILL.md	3284	repo maintainer skills	live	irreducible judgment (docs/release process)
+.agents/skills/openspec-apply-change/SKILL.md	12989	repo-local installed skills	live (duplicate copy)	duplicate installed copy; drift observed; workflow prose
+.agents/skills/openspec-archive-change/SKILL.md	17560	repo-local installed skills	live (duplicate copy)	duplicate installed copy; drift observed; workflow prose
+.agents/skills/openspec-explore/SKILL.md	21657	repo-local installed skills	live (duplicate copy)	duplicate installed copy; drift observed; workflow prose
+.agents/skills/openspec-propose/SKILL.md	16120	repo-local installed skills	live (duplicate copy)	duplicate installed copy; drift observed; workflow prose
+.agents/skills/openspec-sync-specs/SKILL.md	15019	repo-local installed skills	live (duplicate copy)	duplicate installed copy; drift observed; workflow prose
+.agents/skills/openspec-update-change/SKILL.md	9885	repo-local installed skills	live (duplicate copy)	duplicate installed copy; drift observed; workflow prose
+.agents/skills/openspec/SKILL.md	3575	repo-local installed skills	live (duplicate copy)	duplicate installed copy; drift observed; workflow prose
+.agents/skills/openspec/references/answers.md	1859	repo-local installed skills	live (duplicate copy)	duplicate installed copy; drift observed; workflow prose
+.agents/skills/openspec/references/where-things-stand.md	653	repo-local installed skills	live (duplicate copy)	duplicate installed copy; drift observed; workflow prose
+.agents/skills/openspec/references/without-skills.md	2692	repo-local installed skills	live (duplicate copy)	duplicate installed copy; drift observed; workflow prose
+.agents/skills/release-openspec/SKILL.md	13125	repo maintainer skills	live	irreducible judgment (docs/release process)
+.agents/skills/release-openspec/agents/openai.yaml	230	repo maintainer skills	live	irreducible judgment (docs/release process)
+.agents/skills/release-openspec/references/release-notes.md	3222	repo maintainer skills	live	irreducible judgment (docs/release process)
+.agents/skills/verify-openspec-docs/SKILL.md	4246	repo maintainer skills	live	irreducible judgment (docs/release process)
+.agents/skills/write-openspec-docs/SKILL.md	3843	repo maintainer skills	live	irreducible judgment (docs/release process)
+.agents/skills/write-openspec-docs/full-process.md	3196	repo maintainer skills	live	irreducible judgment (docs/release process)
+.agents/skills/write-openspec-docs/writing.md	17618	repo maintainer skills	live	irreducible judgment (docs/release process)
+.changeset/README.md	2774	changeset docs	live	release-process prose
+.devcontainer/README.md	2569	component READMEs	live	contributor/component prose
+.github/PULL_REQUEST_TEMPLATE.md	615	github contributor docs	live	contributor prose
+.github/workflows/README.md	365	github contributor docs	live	contributor prose
+.pi/prompts/opsx-apply.md	7824	repo Pi command prompts	live (generated surface)	generated command prompt; workflow prose
+.pi/prompts/opsx-propose.md	11567	repo Pi command prompts	live (generated surface)	generated command prompt; workflow prose
+AGENTS.md	1891	root/contributor instruction	live	mixed: irreducible judgment; Org markup rules mechanized in tests
+CHANGELOG.md	233408	changelog	historical record	historical release record; retain
+CONTRIBUTING.md	4101	root docs	live	mixed: product/contributor prose; some CLI facts restated
+MAINTAINERS.md	687	root docs	live	mixed: product/contributor prose; some CLI facts restated
+README.md	11771	root docs	live	mixed: product/contributor prose; some CLI facts restated
+SECURITY.md	5841	root docs	live	mixed: product/contributor prose; some CLI facts restated
+docs-lab/Notes.md	4160	active product docs	live	mixed: human explanation + code-restating references (partly docs-claims tested)
+docs-lab/README.md	20803	active product docs	live	mixed: human explanation + code-restating references (partly docs-claims tested)
+docs-lab/customize/overview.md	1962	active product docs	live	mixed: human explanation + code-restating references (partly docs-claims tested)
+docs-lab/customize/profiles.md	3732	active product docs	live	mixed: human explanation + code-restating references (partly docs-claims tested)
+docs-lab/customize/project-config.md	4612	active product docs	live	mixed: human explanation + code-restating references (partly docs-claims tested)
+docs-lab/customize/schemas.md	11174	active product docs	live	mixed: human explanation + code-restating references (partly docs-claims tested)
+docs-lab/customize/skills.md	525	active product docs	live	mixed: human explanation + code-restating references (partly docs-claims tested)
+docs-lab/guides/apply.md	270	active product docs	live	mixed: human explanation + code-restating references (partly docs-claims tested)
+docs-lab/guides/change-course.md	240	active product docs	live	mixed: human explanation + code-restating references (partly docs-claims tested)
+docs-lab/guides/concepts.md	1293	active product docs	live	mixed: human explanation + code-restating references (partly docs-claims tested)
+docs-lab/guides/examples.md	708	active product docs	live	mixed: human explanation + code-restating references (partly docs-claims tested)
+docs-lab/guides/existing-codebases.md	747	active product docs	live	mixed: human explanation + code-restating references (partly docs-claims tested)
+docs-lab/guides/explore.md	276	active product docs	live	mixed: human explanation + code-restating references (partly docs-claims tested)
+docs-lab/guides/review-the-plan.md	1573	active product docs	live	mixed: human explanation + code-restating references (partly docs-claims tested)
+docs-lab/guides/teams.md	1305	active product docs	live	mixed: human explanation + code-restating references (partly docs-claims tested)
+docs-lab/help/faq.md	1364	active product docs	live	mixed: human explanation + code-restating references (partly docs-claims tested)
+docs-lab/help/legacy/migration.md	1012	active product docs	live	mixed: human explanation + code-restating references (partly docs-claims tested)
+docs-lab/help/troubleshooting.md	617	active product docs	live	mixed: human explanation + code-restating references (partly docs-claims tested)
+docs-lab/help/upgrade-to-2-1.md	2651	active product docs	live	mixed: human explanation + code-restating references (partly docs-claims tested)
+docs-lab/help/upgrade-to-2.md	7245	active product docs	live	mixed: human explanation + code-restating references (partly docs-claims tested)
+docs-lab/message-map.md	10241	active product docs	live	mixed: human explanation + code-restating references (partly docs-claims tested)
+docs-lab/multi-repo/stores.md	14815	active product docs	live	mixed: human explanation + code-restating references (partly docs-claims tested)
+docs-lab/reference/architecture/design-decisions.md	490	active product docs	live	mixed: human explanation + code-restating references (partly docs-claims tested)
+docs-lab/reference/architecture/index.md	750	active product docs	live	mixed: human explanation + code-restating references (partly docs-claims tested)
+docs-lab/reference/architecture/workflow-runs.md	450	active product docs	live	mixed: human explanation + code-restating references (partly docs-claims tested)
+docs-lab/reference/cli.md	102506	active product docs	live	mixed: human explanation + code-restating references (partly docs-claims tested)
+docs-lab/reference/configuration/change-metadata.md	4172	active product docs	live	mixed: human explanation + code-restating references (partly docs-claims tested)
+docs-lab/reference/configuration/config-json.md	2991	active product docs	live	mixed: human explanation + code-restating references (partly docs-claims tested)
+docs-lab/reference/configuration/config-yaml.md	4068	active product docs	live	mixed: human explanation + code-restating references (partly docs-claims tested)
+docs-lab/reference/configuration/environment-variables.md	843	active product docs	live	mixed: human explanation + code-restating references (partly docs-claims tested)
+docs-lab/reference/configuration/index.md	849	active product docs	live	mixed: human explanation + code-restating references (partly docs-claims tested)
+docs-lab/reference/configuration/stores.md	934	active product docs	live	mixed: human explanation + code-restating references (partly docs-claims tested)
+docs-lab/reference/glossary.md	5198	active product docs	live	mixed: human explanation + code-restating references (partly docs-claims tested)
+docs-lab/reference/schemas/index.md	879	active product docs	live	mixed: human explanation + code-restating references (partly docs-claims tested)
+docs-lab/reference/schemas/schema-yaml.md	9732	active product docs	live	mixed: human explanation + code-restating references (partly docs-claims tested)
+docs-lab/reference/schemas/spec-driven/index.md	22964	active product docs	live	mixed: human explanation + code-restating references (partly docs-claims tested)
+docs-lab/reference/skills.md	15665	active product docs	live	mixed: human explanation + code-restating references (partly docs-claims tested)
+docs-lab/reference/supported-tools.md	13583	active product docs	live	mixed: human explanation + code-restating references (partly docs-claims tested)
+docs-lab/sources.md	3086	docs migration record	historical mapping	retained historical old-to-new mapping
+docs-lab/start/installation.md	11341	active product docs	live	mixed: human explanation + code-restating references (partly docs-claims tested)
+docs-lab/start/overview.md	883	active product docs	live	mixed: human explanation + code-restating references (partly docs-claims tested)
+docs-lab/start/quickstart.md	9819	active product docs	live	mixed: human explanation + code-restating references (partly docs-claims tested)
+docs-lab/start/setup.md	8616	active product docs	live	mixed: human explanation + code-restating references (partly docs-claims tested)
+docs/community.md	3606	retained legacy docs	live	unique retained content (community showcase / fork release)
+docs/fork-release.md	2828	retained legacy docs	live	unique retained content (community showcase / fork release)
+editors/emacs/README.md	3442	component READMEs	live	contributor/component prose
+install.md	7342	root docs	live	mixed: product/contributor prose; some CLI facts restated
+openspec/changes/openspec-cli-cwd-and-insert/.openspec.yaml	44	active changes	live	planning/task model; org parser/validator enforced; judgment content
+openspec/changes/openspec-cli-cwd-and-insert/design.org	12110	active changes	live	planning/task model; org parser/validator enforced; judgment content
+openspec/changes/openspec-cli-cwd-and-insert/proposal.org	11234	active changes	live	planning/task model; org parser/validator enforced; judgment content
+openspec/changes/openspec-cli-cwd-and-insert/specs/cli-completion/spec.org	1050	active changes	live	planning/task model; org parser/validator enforced; judgment content
+openspec/changes/openspec-cli-cwd-and-insert/specs/cli-root-selection/spec.org	5631	active changes	live	planning/task model; org parser/validator enforced; judgment content
+openspec/changes/openspec-cli-cwd-and-insert/specs/org-task-editing/spec.org	5116	active changes	live	planning/task model; org parser/validator enforced; judgment content
+openspec/changes/openspec-cli-cwd-and-insert/specs/org-task-identity/spec.org	4418	active changes	live	planning/task model; org parser/validator enforced; judgment content
+openspec/changes/openspec-cli-cwd-and-insert/specs/schema-resolution/spec.org	1450	active changes	live	planning/task model; org parser/validator enforced; judgment content
+openspec/changes/openspec-cli-cwd-and-insert/tasks.org	9955	active changes	live	planning/task model; org parser/validator enforced; judgment content
+openspec/changes/task-graph-animated-svg/.openspec.yaml	44	active changes	live	planning/task model; org parser/validator enforced; judgment content
+openspec/changes/task-graph-animated-svg/design.org	37123	active changes	live	planning/task model; org parser/validator enforced; judgment content
+openspec/changes/task-graph-animated-svg/proposal.org	43935	active changes	live	planning/task model; org parser/validator enforced; judgment content
+openspec/changes/task-graph-animated-svg/specs/cli-graph/spec.org	3910	active changes	live	planning/task model; org parser/validator enforced; judgment content
+openspec/changes/task-graph-animated-svg/specs/graph-serve/spec.org	10310	active changes	live	planning/task model; org parser/validator enforced; judgment content
+openspec/changes/task-graph-animated-svg/specs/org-task-graph/spec.org	11646	active changes	live	planning/task model; org parser/validator enforced; judgment content
+openspec/changes/task-graph-animated-svg/tasks.org	45028	active changes	live	planning/task model; org parser/validator enforced; judgment content
+openspec/config.yaml	2503	project config (agent context/rules)	live	project-level prompt context/rules; injected as CLI output
+openspec/explorations/explore-workflow-ux.md	5055	exploration docs	live (exploration history)	judgment; retained
+openspec/explorations/workspace-architecture.md	33095	exploration docs	live (exploration history)	judgment; retained
+openspec/explorations/workspace-roadmap.md	10016	exploration docs	live (exploration history)	judgment; retained
+openspec/explorations/workspace-user-journeys.md	52854	exploration docs	live (exploration history)	judgment; retained
+openspec/explorations/workspace-ux-simplification.md	11893	exploration docs	live (exploration history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/.initiative.yaml	746	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/README.md	1878	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/decisions.md	10698	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/direction-git-native-work.md	11595	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/direction.md	13109	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/questions.md	1033	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/roadmap.md	29434	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/tasks.md	14439	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/01-lock-the-direction/evidence.md	6355	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/01-lock-the-direction/plan.md	3077	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/01-lock-the-direction/tasks.md	1933	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/02-stabilize-workspace-as-local-view/evidence.md	3080	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/02-stabilize-workspace-as-local-view/plan.md	2723	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/02-stabilize-workspace-as-local-view/tasks.md	1229	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/03-add-context-store-foundation/evidence.md	1819	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/03-add-context-store-foundation/plan.md	2575	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/03-add-context-store-foundation/tasks.md	827	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/04-add-collection-foundation/evidence.md	2884	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/04-add-collection-foundation/plan.md	5775	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/04-add-collection-foundation/tasks.md	666	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/05-ship-initiative-mvp/evidence.md	5221	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/05-ship-initiative-mvp/plan.md	8304	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/05-ship-initiative-mvp/tasks.md	1120	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/06-add-minimal-context-store-ux/evidence.md	5370	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/06-add-minimal-context-store-ux/plan.md	11222	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/06-add-minimal-context-store-ux/tasks.md	1649	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/07-add-agent-first-initiative-discovery/evidence.md	5235	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/07-add-agent-first-initiative-discovery/plan.md	6310	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/07-add-agent-first-initiative-discovery/tasks.md	1528	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/08-connect-repo-local-changes-to-initiatives/evidence.md	8592	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/08-connect-repo-local-changes-to-initiatives/plan.md	9697	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/08-connect-repo-local-changes-to-initiatives/tasks.md	1033	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/09-add-initiative-resolve/decision-review.md	1890	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/09-add-initiative-resolve/evidence.md	2973	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/09-add-initiative-resolve/plan.md	4236	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/09-add-initiative-resolve/tasks.md	878	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/10-let-workspaces-open-initiatives/plan.md	14456	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/10-let-workspaces-open-initiatives/tasks.md	1905	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/11-manual-beta-reality-pass/notes.md	17952	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/11-manual-beta-reality-pass/plan.md	906	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/11-manual-beta-reality-pass/tasks.md	423	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/12-context-store-first-run-and-cleanup-ux/evidence.md	1807	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/12-context-store-first-run-and-cleanup-ux/plan.md	6151	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/12-context-store-first-run-and-cleanup-ux/tasks.md	1268	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/13-agent-handoff-output-and-delivery-polish/evidence.md	1679	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/13-agent-handoff-output-and-delivery-polish/plan.md	3416	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/13-agent-handoff-output-and-delivery-polish/tasks.md	2057	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/14-workspaces-beta-guide-split/plan.md	1208	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/14-workspaces-beta-guide-split/tasks.md	463	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/15-context-store-project-roots-and-schema-led-initiatives/evidence.md	5019	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/15-context-store-project-roots-and-schema-led-initiatives/plan.md	11594	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/15-context-store-project-roots-and-schema-led-initiatives/tasks.md	2372	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/16-add-escalation-ux/plan.md	772	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/16-add-escalation-ux/tasks.md	308	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/17-harden-team-shared-coordination/plan.md	670	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/17-harden-team-shared-coordination/tasks.md	324	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/18-explore-initiative-hosted-target-bound-change-artifacts/evidence.md	13107	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/18-explore-initiative-hosted-target-bound-change-artifacts/plan.md	6844	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/18-explore-initiative-hosted-target-bound-change-artifacts/tasks.md	1607	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/19-review-workspace-beta-compatibility-before-public-release/plan.md	2429	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/19-review-workspace-beta-compatibility-before-public-release/tasks.md	718	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/proposed-initiative-next-agent-handoff-ux/evidence.md	1775	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/proposed-initiative-next-agent-handoff-ux/plan.md	3185	initiative planning docs	live (planning history)	judgment; retained
+openspec/initiatives/context-store-and-initiatives/work-items/proposed-initiative-next-agent-handoff-ux/tasks.md	998	initiative planning docs	live (planning history)	judgment; retained
+openspec/specs/ai-tool-paths/spec.org	15457	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/artifact-graph/spec.org	9358	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/change-creation/spec.org	3184	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/ci-nix-validation/spec.org	4074	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/cli-archive-instructions/spec.org	2609	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/cli-archive/spec.org	23029	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/cli-artifact-workflow/spec.org	24810	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/cli-change/spec.org	3785	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/cli-completion/spec.org	21838	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/cli-config/spec.org	9651	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/cli-init/spec.org	23436	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/cli-list/spec.org	4111	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/cli-show/spec.org	9123	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/cli-spec/spec.org	3147	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/cli-sync/spec.org	4162	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/cli-update/spec.org	17560	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/cli-validate/spec.org	48778	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/cli-version/spec.org	5953	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/cli-view/spec.org	10324	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/command-generation/spec.org	8741	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/config-loading/spec.org	9293	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/context-injection/spec.org	4658	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/docs-agent-instructions/spec.org	3941	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/emacs-host-adapter/spec.org	4420	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/global-config/spec.org	4753	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/graceful-status-empty/spec.org	2229	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/host-adapter-contract/spec.org	4900	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/instruction-loader/spec.org	3828	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/legacy-cleanup/spec.org	6216	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/mcp-host-adapter/spec.org	7021	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/oh-my-pi-tool/spec.org	3244	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/openspec-conventions/spec.org	17271	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/operation-guidance/spec.org	3377	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/opsx-apply-skill/spec.org	3899	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/opsx-archive-skill/spec.org	15125	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/opsx-bulk-archive-skill/spec.org	5090	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/opsx-onboard-skill/spec.org	6313	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/opsx-update-skill/spec.org	9102	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/opsx-verify-skill/spec.org	13519	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/org-leaf-execution/spec.org	8611	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/org-task-editing/spec.org	17530	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/org-task-evidence/spec.org	10077	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/org-task-graph/spec.org	10528	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/org-task-identity/spec.org	4368	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/org-task-reading/spec.org	10666	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/pi-host-adapter/spec.org	5253	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/rules-injection/spec.org	4618	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/schema-fork-command/spec.org	3376	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/schema-init-command/spec.org	6293	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/schema-resolution/spec.org	13018	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/schema-validate-command/spec.org	4103	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/schema-which-command/spec.org	2969	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/shared-org-store-workflow/spec.org	3468	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/specs-sync-skill/spec.org	8177	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/specs/telemetry/spec.org	8413	main specs (native Org)	live (authoritative behavior contract)	normative behavior; parser/validator enforced
+openspec/work/AGENTS.md	1343	root/contributor instruction	live	mixed: irreducible judgment; Org markup rules mechanized in tests
+openspec/work/README.md	2679	planning/work docs	live (planning)	irreducible judgment / roadmap notes
+openspec/work/openspec-org/goal.md	2316	planning/work docs	live (planning)	irreducible judgment / roadmap notes
+openspec/work/openspec-org/roadmap.md	14227	planning/work docs	live (planning)	irreducible judgment / roadmap notes
+openspec/work/simplify-context-and-workspace-model/capstone/gauntlet.md	6803	planning/work docs	live (planning)	irreducible judgment / roadmap notes
+openspec/work/simplify-context-and-workspace-model/capstone/journeys.md	2587	planning/work docs	live (planning)	irreducible judgment / roadmap notes
+openspec/work/simplify-context-and-workspace-model/capstone/release-readiness.md	7066	planning/work docs	live (planning)	irreducible judgment / roadmap notes
+openspec/work/simplify-context-and-workspace-model/capstone/technical-audits.md	3888	planning/work docs	live (planning)	irreducible judgment / roadmap notes
+openspec/work/simplify-context-and-workspace-model/capstone/usability-audits.md	3802	planning/work docs	live (planning)	irreducible judgment / roadmap notes
+openspec/work/simplify-context-and-workspace-model/goal.md	3096	planning/work docs	live (planning)	irreducible judgment / roadmap notes
+openspec/work/simplify-context-and-workspace-model/roadmap.md	111229	planning/work docs	live (planning)	irreducible judgment / roadmap notes
+openspec/work/simplify-context-and-workspace-model/runbook.md	13983	planning/work docs	live (planning)	irreducible judgment / roadmap notes
+openspec/work/simplify-context-and-workspace-model/slices/assemble-working-context/plan.md	970	planning/work docs	live (planning)	irreducible judgment / roadmap notes
+openspec/work/simplify-context-and-workspace-model/slices/assemble-working-context/spec.md	4295	planning/work docs	live (planning)	irreducible judgment / roadmap notes
+openspec/work/simplify-context-and-workspace-model/slices/declared-store-fallback/plan.md	9596	planning/work docs	live (planning)	irreducible judgment / roadmap notes
+openspec/work/simplify-context-and-workspace-model/slices/declared-store-fallback/spec.md	12980	planning/work docs	live (planning)	irreducible judgment / roadmap notes
+openspec/work/simplify-context-and-workspace-model/slices/delete-legacy-command-groups/deletion-ledger.md	4412	planning/work docs	live (planning)	irreducible judgment / roadmap notes
+openspec/work/simplify-context-and-workspace-model/slices/delete-legacy-command-groups/plan.md	10160	planning/work docs	live (planning)	irreducible judgment / roadmap notes
+openspec/work/simplify-context-and-workspace-model/slices/delete-legacy-command-groups/remainder.md	2654	planning/work docs	live (planning)	irreducible judgment / roadmap notes
+openspec/work/simplify-context-and-workspace-model/slices/delete-legacy-command-groups/spec.md	16768	planning/work docs	live (planning)	irreducible judgment / roadmap notes
+openspec/work/simplify-context-and-workspace-model/slices/personal-worksets/capstone-dogfood.md	6605	planning/work docs	live (planning)	irreducible judgment / roadmap notes
+openspec/work/simplify-context-and-workspace-model/slices/personal-worksets/plan.md	18808	planning/work docs	live (planning)	irreducible judgment / roadmap notes
+openspec/work/simplify-context-and-workspace-model/slices/personal-worksets/research.md	20488	planning/work docs	live (planning)	irreducible judgment / roadmap notes
+openspec/work/simplify-context-and-workspace-model/slices/personal-worksets/spec.md	34146	planning/work docs	live (planning)	irreducible judgment / roadmap notes
+openspec/work/simplify-context-and-workspace-model/slices/relationship-health/plan.md	1086	planning/work docs	live (planning)	irreducible judgment / roadmap notes
+openspec/work/simplify-context-and-workspace-model/slices/relationship-health/spec.md	4452	planning/work docs	live (planning)	irreducible judgment / roadmap notes
+openspec/work/simplify-context-and-workspace-model/slices/store-canonical-remote/plan.md	10696	planning/work docs	live (planning)	irreducible judgment / roadmap notes
+openspec/work/simplify-context-and-workspace-model/slices/store-canonical-remote/spec.md	15663	planning/work docs	live (planning)	irreducible judgment / roadmap notes
+openspec/work/simplify-context-and-workspace-model/slices/store-lifecycle-proof/plan.md	22382	planning/work docs	live (planning)	irreducible judgment / roadmap notes
+openspec/work/simplify-context-and-workspace-model/slices/store-lifecycle-proof/spec.md	17164	planning/work docs	live (planning)	irreducible judgment / roadmap notes
+openspec/work/simplify-context-and-workspace-model/slices/store-references/plan.md	11035	planning/work docs	live (planning)	irreducible judgment / roadmap notes
+openspec/work/simplify-context-and-workspace-model/slices/store-references/spec.md	15444	planning/work docs	live (planning)	irreducible judgment / roadmap notes
+openspec/work/simplify-context-and-workspace-model/slices/store-rename-and-guidance/dogfood-transcript.md	3338	planning/work docs	live (planning)	irreducible judgment / roadmap notes
+openspec/work/simplify-context-and-workspace-model/slices/store-rename-and-guidance/plan.md	22345	planning/work docs	live (planning)	irreducible judgment / roadmap notes
+openspec/work/simplify-context-and-workspace-model/slices/store-rename-and-guidance/spec.md	24747	planning/work docs	live (planning)	irreducible judgment / roadmap notes
+openspec/work/simplify-context-and-workspace-model/slices/store-root-parity/plan.md	20976	planning/work docs	live (planning)	irreducible judgment / roadmap notes
+openspec/work/simplify-context-and-workspace-model/slices/store-root-parity/spec.md	10865	planning/work docs	live (planning)	irreducible judgment / roadmap notes
+openspec/work/simplify-context-and-workspace-model/slices/store-root-selection/plan.md	24943	planning/work docs	live (planning)	irreducible judgment / roadmap notes
+openspec/work/simplify-context-and-workspace-model/slices/store-root-selection/spec.md	17092	planning/work docs	live (planning)	irreducible judgment / roadmap notes
+openspec/work/simplify-context-and-workspace-model/workset-direction.md	4614	planning/work docs	live (planning)	irreducible judgment / roadmap notes
+schemas/spec-driven-org/schema.yaml	9346	schema instructions and templates	live (authoritative)	schema/template contract mechanized by schema validate + template tests; prompt guidance judgment
+schemas/spec-driven-org/templates/design.org	609	schema instructions and templates	live (authoritative)	schema/template contract mechanized by schema validate + template tests; prompt guidance judgment
+schemas/spec-driven-org/templates/proposal.org	668	schema instructions and templates	live (authoritative)	schema/template contract mechanized by schema validate + template tests; prompt guidance judgment
+schemas/spec-driven-org/templates/spec.org	353	schema instructions and templates	live (authoritative)	schema/template contract mechanized by schema validate + template tests; prompt guidance judgment
+schemas/spec-driven-org/templates/tasks.org	1073	schema instructions and templates	live (authoritative)	schema/template contract mechanized by schema validate + template tests; prompt guidance judgment
+schemas/spec-driven/schema.yaml	16462	schema instructions and templates	live (authoritative)	schema/template contract mechanized by schema validate + template tests; prompt guidance judgment
+schemas/spec-driven/templates/design.md	630	schema instructions and templates	live (authoritative)	schema/template contract mechanized by schema validate + template tests; prompt guidance judgment
+schemas/spec-driven/templates/proposal.md	1468	schema instructions and templates	live (authoritative)	schema/template contract mechanized by schema validate + template tests; prompt guidance judgment
+schemas/spec-driven/templates/spec.md	374	schema instructions and templates	live (authoritative)	schema/template contract mechanized by schema validate + template tests; prompt guidance judgment
+schemas/spec-driven/templates/tasks.md	218	schema instructions and templates	live (authoritative)	schema/template contract mechanized by schema validate + template tests; prompt guidance judgment
+scripts/README.md	4556	component READMEs	live	contributor/component prose
+skills/README.md	623	generated skills.sh distribution	live (generated)	generated from workflow templates; parity-tested; workflow judgment prose
+skills/openspec-apply-change/SKILL.md	12972	generated skills.sh distribution	live (generated)	generated from workflow templates; parity-tested; workflow judgment prose
+skills/openspec-archive-change/SKILL.md	17543	generated skills.sh distribution	live (generated)	generated from workflow templates; parity-tested; workflow judgment prose
+skills/openspec-bulk-archive-change/SKILL.md	21492	generated skills.sh distribution	live (generated)	generated from workflow templates; parity-tested; workflow judgment prose
+skills/openspec-continue-change/SKILL.md	9528	generated skills.sh distribution	live (generated)	generated from workflow templates; parity-tested; workflow judgment prose
+skills/openspec-explore/SKILL.md	21640	generated skills.sh distribution	live (generated)	generated from workflow templates; parity-tested; workflow judgment prose
+skills/openspec-ff-change/SKILL.md	10101	generated skills.sh distribution	live (generated)	generated from workflow templates; parity-tested; workflow judgment prose
+skills/openspec-new-change/SKILL.md	4109	generated skills.sh distribution	live (generated)	generated from workflow templates; parity-tested; workflow judgment prose
+skills/openspec-onboard/SKILL.md	15041	generated skills.sh distribution	live (generated)	generated from workflow templates; parity-tested; workflow judgment prose
+skills/openspec-propose/SKILL.md	16103	generated skills.sh distribution	live (generated)	generated from workflow templates; parity-tested; workflow judgment prose
+skills/openspec-sync-specs/SKILL.md	15002	generated skills.sh distribution	live (generated)	generated from workflow templates; parity-tested; workflow judgment prose
+skills/openspec-update-change/SKILL.md	9868	generated skills.sh distribution	live (generated)	generated from workflow templates; parity-tested; workflow judgment prose
+skills/openspec-verify-change/SKILL.md	20168	generated skills.sh distribution	live (generated)	generated from workflow templates; parity-tested; workflow judgment prose
+skills/openspec/SKILL.md	3558	generated skills.sh distribution	live (generated)	generated from workflow templates; parity-tested; workflow judgment prose
+skills/openspec/references/answers.md	1859	generated skills.sh distribution	live (generated)	generated from workflow templates; parity-tested; workflow judgment prose
+skills/openspec/references/where-things-stand.md	653	generated skills.sh distribution	live (generated)	generated from workflow templates; parity-tested; workflow judgment prose
+skills/openspec/references/without-skills.md	2692	generated skills.sh distribution	live (generated)	generated from workflow templates; parity-tested; workflow judgment prose
+test/AGENTS.md	1602	root/contributor instruction	live	mixed: irreducible judgment; Org markup rules mechanized in tests
+website/README.md	6213	component READMEs	live	contributor/component prose
+openspec/changes/archive/**	AGG	2613629 bytes across 630 .md/.org files	historical archive	historical; do not delete
+test/fixtures/released-output/**	AGG	383865 bytes across 37 files	historical fixtures	historical released snapshots; do not delete
+src/core/templates/workflows/apply-change.ts	13593	workflow template source	live (generation source)	emits generated skills/commands; parity/contract tested; prompt prose judgment
+src/core/templates/workflows/archive-change.ts	34963	workflow template source	live (generation source)	emits generated skills/commands; parity/contract tested; prompt prose judgment
+src/core/templates/workflows/bulk-archive-change.ts	41253	workflow template source	live (generation source)	emits generated skills/commands; parity/contract tested; prompt prose judgment
+src/core/templates/workflows/continue-change.ts	16527	workflow template source	live (generation source)	emits generated skills/commands; parity/contract tested; prompt prose judgment
+src/core/templates/workflows/explore.ts	36900	workflow template source	live (generation source)	emits generated skills/commands; parity/contract tested; prompt prose judgment
+src/core/templates/workflows/ff-change.ts	18830	workflow template source	live (generation source)	emits generated skills/commands; parity/contract tested; prompt prose judgment
+src/core/templates/workflows/new-change.ts	6484	workflow template source	live (generation source)	emits generated skills/commands; parity/contract tested; prompt prose judgment
+src/core/templates/workflows/onboard.ts	15485	workflow template source	live (generation source)	emits generated skills/commands; parity/contract tested; prompt prose judgment
+src/core/templates/workflows/project-root.ts	1227	workflow template source	live (generation source)	emits generated skills/commands; parity/contract tested; prompt prose judgment
+src/core/templates/workflows/propose.ts	30998	workflow template source	live (generation source)	emits generated skills/commands; parity/contract tested; prompt prose judgment
+src/core/templates/workflows/router.ts	9472	workflow template source	live (generation source)	emits generated skills/commands; parity/contract tested; prompt prose judgment
+src/core/templates/workflows/store-selection.ts	640	workflow template source	live (generation source)	emits generated skills/commands; parity/contract tested; prompt prose judgment
+src/core/templates/workflows/sync-specs.ts	28491	workflow template source	live (generation source)	emits generated skills/commands; parity/contract tested; prompt prose judgment
+src/core/templates/workflows/update-change.ts	17575	workflow template source	live (generation source)	emits generated skills/commands; parity/contract tested; prompt prose judgment
+src/core/templates/workflows/verify-change.ts	20383	workflow template source	live (generation source)	emits generated skills/commands; parity/contract tested; prompt prose judgment
+src/core/artifact-graph/instruction-loader.ts	SRC	21971 (ORG_SYNTAX_HINT)	generated runtime syntax hint	generated from code constant; tested
