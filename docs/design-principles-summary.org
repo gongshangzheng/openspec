@@ -1,0 +1,31 @@
+#+title: Torcho 状态机设计原则摘要
+
+权威副本位于 torcho-core docs/design-principles.org。
+
+* 模型边界
+
+- Entity 建模为 class；属性为字段，引用保存 UUID，方法为 transitions，guard 为方法前置条件，invariant 为 class invariant。跨实体转换是 cross-machine effect。
+- 每个 class 只含自身方法需要的信息。属性必须有具名 reader；guard/effect/invariant 中的名称只解析到本 class 属性、事件事实或最多两步引用路径。
+- 对象自身转换管理、同生命周期的一对一事实建模为属性；有独立生命周期、跨持有者寿命、外部观察/故障转换、多对多关系或会扩张他类状态空间时建模为 class。
+- Node、Agent、Group、Worktree 是 class；Assignment 是 Node.attempt 与 Agent queue slot；Lease 因 Worktree 唯属一个 Agent 而移除；wait 是 Node 属性，AgentQueue 属于 Agent；Message/evidence 是 append-only 记录。
+- 不复制其他对象状态，不留冗余引用或未来预留属性。固定对象绑定属于 backend；backend 顺序保证只在 backend 声明，不作为 machine guard。
+
+* 身份与输入
+
+- 每个实例及 machine definition 由 tooling 生成 UUID；name 仅供显示，可重复；输出解析 UUID 到 name。同 UUID 重复定义报错，不跨文档/Change 合并定义。
+- 只读取 Org 结构：headline TODO keyword、#+TODO:、tags、headline level、PROPERTIES drawer。headline text 和 body prose 不读；单选用 Property，多成员分组用 tag。
+- 缺失、无效或旧格式输入立即报错；不设填缺默认、不转换旧格式、不加 migration shim。
+
+* 状态机与变更
+
+- 每个 state × event 必须唯一 outcome 或明确 rejection；终态无普通出口，所有状态可达，无 deadlock。
+- Terminating machine 从每个可达状态可到 terminal；persistent machine 明确声明。循环用有限计数器界定；guard 用有限、互斥、穷尽的 switch/case。
+- 一个 root Change 只含核心状态机；扩展放入 child Change，并由 root 具名指向。旧 Change 内容不自动导入；丢弃材料记录理由。
+- Agent 只提交不透明文本与小型语义 report-kind allowlist；机器推导 identifiers、revisions、hashes、event identity。Agent 不直接改状态、不见内部 identifiers。
+- 示例在 Scenarios 或正文代码块，不设 example node type，checker 不读示例。
+
+* 流程
+
+- 大型变更先只写 proposal.org；owner 确认后再写 design、specs、tasks。
+- 每份 design 经独立只读审阅并附文件、行号证据；审阅通过前不得称 frozen。
+- 向 owner 解释时定义术语并给出具体例子。
