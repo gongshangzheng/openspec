@@ -143,7 +143,10 @@ describe('pi host adapter lifecycle and extension tools', () => {
     expect(generated).not.toContain('worktree');
     expect(generated).not.toContain('openspec_workspace');
     expect(generated).not.toContain('ctx.ui.confirm');
-    expect(generated).not.toContain('registerCommand');
+    // Plan mode and the session harness are additive: the extension registers the
+    // /plan command and lifecycle hooks while keeping every tool contract intact.
+    expect(generated).toContain("pi.registerCommand('plan'");
+    expect(generated).toContain('openspec-plan-mode');
     expect(generated).not.toContain('agentDir');
     expect(generated).not.toContain('SessionManager');
     expect(fs.existsSync(path.join(projectDir, '.agents', 'skills', 'openspec-apply-change', 'SKILL.md'))).toBe(true);
@@ -313,8 +316,9 @@ describe('pi host adapter lifecycle and extension tools', () => {
       'openspec_task_show',
       'openspec_validate',
     ]);
-    // The extension registers harness lifecycle handlers and no slash commands.
-    expect(commands).toEqual([]);
+    // The extension registers harness lifecycle handlers plus the /plan command
+    // and its plan-mode gates.
+    expect(commands).toEqual(['plan']);
     expect([...events].sort()).toEqual([
       'agent_before_settle',
       'agent_settled',
@@ -322,6 +326,8 @@ describe('pi host adapter lifecycle and extension tools', () => {
       'session_compact',
       'session_shutdown',
       'session_start',
+      'session_start',
+      'tool_call',
       'tool_call',
       'tool_result',
       'turn_end',

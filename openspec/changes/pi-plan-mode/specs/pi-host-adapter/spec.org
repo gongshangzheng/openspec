@@ -2,18 +2,13 @@
 
 ** Requirement: Register zero-dependency portable Pi tools with direct CLI execution
 
-生成的 =.pi/extensions/openspec.ts= SHALL 保持零外部包依赖且不硬编码本地检出路径，通过 =OPENSPEC_BIN= 与可选 =OPENSPEC_CLI_ARGS= 注册纯 OpenSpec 任务与校验工具（ =openspec_task_list= 、 =openspec_task_show= 、 =openspec_task_next= 含可选 =role= 、 =runnable= 与 =waves= 参数、 =openspec_task_ready= 、 =openspec_task_mutate= 、 =openspec_validate= ），并 SHALL 同时注册 =/plan= 命令与会话 harness 的生命周期钩子。扩展不注册任何 worktree 工具、 =openspec_workspace= 工具或 worktree 专用命令，也不触发 =ctx.ui.confirm= 。
+生成的 =.pi/extensions/openspec.ts= SHALL 保持零外部包依赖且不硬编码本地检出路径，通过 =OPENSPEC_BIN= 与可选 =OPENSPEC_CLI_ARGS= 注册纯 OpenSpec 任务与校验工具（ =openspec_task_list= 、 =openspec_task_show= 、 =openspec_task_next= 含可选 =role= 、 =runnable= 与 =waves= 参数、 =openspec_task_ready= 与 =openspec_validate= 五个工具），并 SHALL 同时注册 =/plan= 命令与会话 harness 的生命周期钩子。扩展不注册任何 worktree 工具、 =openspec_workspace= 工具或 worktree 专用命令，也不触发 =ctx.ui.confirm= 。
 
 *** Scenario: Portable tool, command, and archive-reminder hook registration without external imports
 - *WHEN* 在独立测试上下文或 Pi 宿主中加载生成的 =.pi/extensions/openspec.ts=
 - *THEN* 扩展使用纯 JSON Schema 参数对象仅注册 =openspec_task_list= 、 =openspec_task_show= 、 =openspec_task_next= 、 =openspec_task_ready= 、 =openspec_task_mutate= 与 =openspec_validate= 六个工具
 - *AND* 扩展仅使用 Node.js 内置模块与 OpenSpec CLI 工作，不导入 =@earendil-works/pi-coding-agent= 或任何外部 Pi 运行期包，不包含 =worktree_*= 工具、 =openspec_workspace= 或 =/worktree= 命令，也不调用 =ctx.ui.confirm=
 - *AND* 除六个工具之外，扩展只注册 =/plan= 一条命令与 =session_start= 、 =before_agent_start= 、 =tool_call= 、 =tool_result= 、 =turn_end= 、 =agent_before_settle= 、 =agent_settled= 、 =session_compact= 、 =session_shutdown= 这些钩子，不注册归档提醒或共享目录钩子
-
-*** Scenario: Direct task mutation execution supports optional preview and stale previewHash check
-- *WHEN* 调用 =openspec_task_next= （传入 =start: true= 与可选 =role= ）或 =openspec_task_mutate= 执行任务变更
-- *THEN* 工具直接调用 =openspec task ... --json= ，透传 =--role <role>= （如指定）且不触发 =ctx.ui.confirm=
-- *AND* 传入 =preview: true= 时透传 =--preview= 返回差异与哈希而不写入磁盘；传入过期的 =previewHash= 时由 CLI 拒绝并返回 =preview_hash_mismatch= 错误码
 
 *** Scenario: Direct task start execution supports optional role without confirmation
 - *WHEN* 调用 =openspec_task_next= 并传入 =start: true= 与可选 =role=

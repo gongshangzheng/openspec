@@ -1002,7 +1002,7 @@ describe('Pi extension lifecycle harness', () => {
       await emit(harness, 'before_agent_start', { messageType: 'user', prompt: 'hello' }, ctx)
     ).toBeUndefined();
     expect(fs.readFileSync(callsPath, 'utf-8').trim().split('\n')).toHaveLength(1);
-    expect(harness.commands).toEqual([]);
+    expect(harness.commands).toEqual(['plan']);
     expect(harness.sentMessages).toEqual([]);
     expect(harness.sentUserMessages).toEqual([]);
 
