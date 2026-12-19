@@ -310,6 +310,7 @@ describe('pi host adapter lifecycle and extension tools', () => {
 
     const { tools, commands, events } = await loadGeneratedPiExtension(resolvePiExtensionPath(projectDir));
     expect([...tools.keys()].sort()).toEqual([
+      'openspec_plan_ask',
       'openspec_task_list',
       'openspec_task_next',
       'openspec_task_ready',

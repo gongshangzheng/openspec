@@ -37,7 +37,11 @@ harness 已经注册了一个 ~tool_call~ 处理器（~handleToolCall~，负责 
 
 ** 讨论工具用活动集合的增删，不用工具过滤器
 
-~questionnaire~ 在 plan mode 打开时并进 ~pi.getActiveTools()~ 的返回值再写回 ~pi.setActiveTools()~，关闭时从集合里移除。这样做的原因是它必须在 plan mode 关闭后恢复可用集合，而 ~setActiveTools~ 对未注册名字是静默忽略，所以宿主没有安装 questionnaire 扩展时这一步骤不报错，也不需要探测扩展是否存在。
+~openspec_plan_ask~ 在 plan mode 打开时并进 ~pi.getActiveTools()~ 的返回值再写回 ~pi.setActiveTools()~，关闭时从集合里移除，并由 ~tool_call~ 钩子在关闭状态下返回 ~block~ 与英文 reason。这样做的原因是活动集合与钩子各管一面：活动集合决定模型看不看得到该工具，钩子兜住模型仍然直接点名调用的情况。~setActiveTools~ 对未注册名字是静默忽略，所以宿主版本较旧、没有登记该工具时这一步骤不报错。
+
+** 提问工具只用宿主内建对话框，保持生成插件零依赖
+
+~openspec_plan_ask~ 的执行路径按 ~multiple~ 分两支：单选走 ~ctx.ui.select~，~allowOther~ 为真时在选项末尾追加一个自写入口，用户选中它再走 ~ctx.ui.input~；多选把编号选项列表交给 ~ctx.ui.editor~，用户按行填编号或自由文本，解析时整行都是编号则映射为选项，否则按自由文本收下。三处对话框都允许返回 ~undefined~，此时工具结果为“已取消”而不是抛错，因为用户放弃回答不是工具输入错误。结果文本同时给出答案与“推荐项是否被采纳”的判定，未采纳时注明用户另选，满足模型的后续推理。
 
 ** harness 原文搬进模板，不做二次改写
 
@@ -64,5 +68,5 @@ harness 的常量、状态接口、快照构造与钩子连同 Org 语法指南�
 
 * Open Questions
 
-- 是否需要把 ~questionnaire~ 之外的讨论工具也纳入 plan mode 的活动集合？当前只按需求登记一个名字。
+- 是否需要在 plan mode 内纳入更多宿主侧的提问工具？当前活动集合只登记 ~openspec_plan_ask~ 一个名字。
 - plan mode 打开时是否应该同时拦截 ~openspec init~ 之外的脚手架命令（例如包管理器安装）？当前它们已经被“只读白名单”天然拦下，无需额外规则。
