@@ -54,6 +54,9 @@ export interface PiExtensionContext {
   ui?: {
     notify?: (message: string, level?: 'info' | 'warning' | 'error') => void;
     setStatus?: (key: string, text: string | undefined) => void;
+    select?: (title: string, options: string[]) => Promise<string | undefined>;
+    input?: (title: string, placeholder?: string) => Promise<string | undefined>;
+    editor?: (title: string, prefilled?: string) => Promise<string | undefined>;
   };
 }
 
@@ -1160,7 +1163,8 @@ async function buildHarnessSnapshot(
 
 const PLAN_ENTRY_TYPE = 'openspec-plan-mode';
 const PLAN_WRITABLE_DIR = 'openspec';
-const PLAN_DISCUSS_TOOLS = ['questionnaire'];
+const PLAN_DISCUSS_TOOLS = ['openspec_plan_ask'];
+const PLAN_ASK_OTHER_OPTION = 'Other (write your own answer)';
 const PLAN_SHELL_WRITES = [/(^|[^<])>(?!>)/, />>/, /\\btee\\b/, /\\bsed\\s+-i\\b/];
 const PLAN_READ_ONLY_SEGMENT =
   /^\\s*(rg|fd|ls|pwd|wc|nl|head|tail|sort|uniq|diff|jq|file|stat|tree)\\b/;
@@ -1170,6 +1174,8 @@ const PLAN_READ_ONLY_CLI =
   /^\\s*(myconf|openspec)\\s+(check-\\S+|drift-audit|help|version|check-all|list|show|validate|view|status|diff|task|change|spec|new|update|archive|sync)\\b/;
 const PLAN_WRITE_BLOCK_REASON =
   'Plan mode: only paths under openspec/ are writable. Discuss the OpenSpec change, then exit plan mode to touch code.';
+const PLAN_ASK_BLOCK_REASON =
+  'Plan mode is off: openspec_plan_ask is only available inside plan mode. Run /plan on to ask the user there.';
 const PLAN_SHELL_BLOCK_REASON =
   'Plan mode: this shell command may write files. Use read-only commands or the openspec CLI, or exit plan mode.';
 
@@ -1380,6 +1386,122 @@ export default function openspecExtension(pi: PiExtensionAPI): void {
         allowNonZeroJsonReport: true,
       });
       return formatToolResult(payload);
+    },
+  });
+
+  pi.registerTool({
+    name: 'openspec_plan_ask',
+    label: 'OpenSpec Plan Ask',
+    description:
+      'Ask the user one question with two or more options while plan mode is on; returns the answer and whether the recommended option was adopted.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        question: { type: 'string', description: 'Question shown to the user.' },
+        options: {
+          type: 'array',
+          minItems: 2,
+          items: { type: 'string' },
+          description: 'Candidate answers; at least two.',
+        },
+        recommended: { type: 'string', description: 'Option the model recommends, if any.' },
+        multiple: { type: 'boolean', description: 'Collect several answers through the editor.' },
+        allowOther: { type: 'boolean', description: 'Allow a self-written answer (default true).' },
+      },
+      required: ['question', 'options'],
+    },
+    async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+      const question = requireNonEmptyString(params, 'question');
+      const rawOptions = params.options;
+      if (
+        !Array.isArray(rawOptions) ||
+        rawOptions.length < 2 ||
+        !rawOptions.every((option) => typeof option === 'string' && option.trim().length > 0)
+      ) {
+        throw new OpenSpecCliError(
+          'invalid_tool_input',
+          'Parameter "options" must list at least two non-empty strings.'
+        );
+      }
+      const options = rawOptions.map((option) => option.trim());
+      const recommended = optionalString(params, 'recommended');
+      const multiple = params.multiple === true;
+      const allowOther = params.allowOther !== false;
+      const ui = ctx && ctx.ui;
+      if (!ui) {
+        throw new OpenSpecCliError(
+          'ui_unavailable',
+          'openspec_plan_ask requires an interactive Pi UI.'
+        );
+      }
+      const answers: string[] = [];
+      if (multiple) {
+        if (typeof ui.editor !== 'function') {
+          throw new OpenSpecCliError('ui_unavailable', 'Multiple answers require ctx.ui.editor.');
+        }
+        const listing = options
+          .map((option, index) => String(index + 1) + '. ' + option)
+          .join(HARNESS_NEWLINE);
+        const typed = await ui.editor(
+          question +
+            HARNESS_NEWLINE +
+            HARNESS_NEWLINE +
+            listing +
+            HARNESS_NEWLINE +
+            'Answer with option numbers, separated by commas' +
+            (allowOther ? ', and add any other answer on its own line' : '') +
+            '. Empty input cancels the question.'
+        );
+        if (typeof typed === 'string') {
+          for (const rawLine of typed.split(String.fromCharCode(10))) {
+            const line = rawLine.trim();
+            if (line.length === 0) continue;
+            const parts = line.split(',').map((part) => part.trim());
+            if (parts.every((part) => part.length > 0 && Number.isInteger(Number(part)))) {
+              for (const part of parts) {
+                const option = options[Number(part) - 1];
+                if (option !== undefined && answers.indexOf(option) === -1) answers.push(option);
+              }
+              continue;
+            }
+            if (allowOther && answers.indexOf(line) === -1) answers.push(line);
+          }
+        }
+      } else {
+        if (typeof ui.select !== 'function') {
+          throw new OpenSpecCliError('ui_unavailable', 'openspec_plan_ask requires ctx.ui.select.');
+        }
+        const choices = allowOther ? options.concat([PLAN_ASK_OTHER_OPTION]) : options;
+        let choice = await ui.select(question, choices);
+        if (choice === PLAN_ASK_OTHER_OPTION) {
+          if (typeof ui.input !== 'function') {
+            throw new OpenSpecCliError(
+              'ui_unavailable',
+              'A self-written answer requires ctx.ui.input.'
+            );
+          }
+          const typed = await ui.input(question, 'Type your own answer');
+          choice = typed === undefined ? undefined : typed.trim();
+        }
+        if (typeof choice === 'string' && choice.length > 0) answers.push(choice);
+      }
+      const adopted = recommended !== undefined && answers.indexOf(recommended) !== -1;
+      const lines = [
+        'Question: ' + question,
+        'Answer: ' + (answers.length > 0 ? answers.join('; ') : 'none (the user cancelled)'),
+      ];
+      if (recommended !== undefined) {
+        lines.push('Recommended: ' + recommended);
+        lines.push('Recommendation adopted: ' + (adopted ? 'yes' : 'no'));
+        if (!adopted && answers.length > 0) lines.push('The user chose another answer.');
+      } else {
+        lines.push('Recommendation adopted: n/a (no recommended option was given)');
+      }
+      return {
+        content: [{ type: 'text', text: lines.join(HARNESS_NEWLINE) }],
+        details: { question, answers, recommended, recommendationAdopted: adopted, multiple },
+      };
     },
   });
 
@@ -1890,8 +2012,12 @@ export default function openspecExtension(pi: PiExtensionAPI): void {
       return undefined;
     });
     planOn.call(pi, 'tool_call', (event: Record<string, unknown>, ctx?: PiExtensionContext) => {
-      if (!planModeEnabled) return undefined;
       const toolName = asHarnessString(event.toolName) || '';
+      if (!planModeEnabled) {
+        return PLAN_DISCUSS_TOOLS.indexOf(toolName) === -1
+          ? undefined
+          : { block: true, reason: PLAN_ASK_BLOCK_REASON };
+      }
       const input = asHarnessRecord(event.input) || {};
       if (toolName === 'edit' || toolName === 'write') {
         const target = asHarnessString(input.path) || '';
