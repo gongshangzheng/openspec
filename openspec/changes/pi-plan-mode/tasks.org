@@ -16,7 +16,6 @@
 * TODO 在 plan mode 内提供提问工具并封住 plan mode 外的提问入口
 :PROPERTIES:
 :ID: 9c4e2b18-7f5a-4d63-b1e0-5a7c8d2f4e91
-:DEPENDS_ON: c6940c4d-ea9c-46e6-96ba-72e1879c34a1
 :FILES: src/integrations/pi/adapter.ts,test/integrations/pi/pi-plan-mode.test.ts,test/integrations/pi/pi-adapter.test.ts,openspec/changes/pi-plan-mode/**
 :END:
 在生成的插件里注册提问工具 ~openspec_plan_ask~：单问题、选项加可选自写回答、可选 ~multiple~；用宿主内建 ~ctx.ui.select~ 与 ~ctx.ui.input~ 实现，保持生成插件零外部包依赖、不调用 ~ctx.ui.confirm~。plan mode 打开时把该工具并入活动工具集合，关闭时移出并由 ~tool_call~ 钩子拦截为不可调用。补 ~pi-plan-mode.test.ts~ 与 ~pi-adapter.test.ts~ 的断言。
