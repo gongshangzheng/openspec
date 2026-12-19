@@ -6,7 +6,7 @@
 
 Pi 项目里的 OpenSpec 扩展目前只有任务与校验工具，没有任何写入约束。代理在讨论阶段可以直接改源码、跑安装命令，而 OpenSpec 的规划产物（~openspec/changes~ 与 ~openspec/specs~）与代码改动混在同一条时间线上，评审时无法区分“还在讨论”与“已经在改”。本机已有原型 ~$HOME/MyConf/agents/pi/agent/extensions/plan.ts~ 验证了用 Pi 的 ~tool_call~ 钩子做写入与 shell 门禁可行，但它是用户本地扩展，不在上游模板里，任何重新 ~openspec init~ 或 ~openspec update~ 都会把它丢掉。
 
-同一问题的第二个来源是模板与使用者副本的漂移。~$HOME/MyConf/.pi/extensions/openspec.ts~ 由本仓库旧版本生成后在本机继续演进，已经长出上游模板没有的行为：会话启动时绑定 active change 的 harness、随阶段注入的 living-change 提醒与 Org 语法指南、对外部 CLI 调用的 4 秒超时，以及工具描述措辞调整。这些行为只在那一份生成文件里存在，上游模板一旦重新同步就会静默回退。因此本变更同时做两件事：把 plan mode 写进模板，并按逐段比对结果把副本里的行为差异收敛回模板。
+同一问题的第二个来源是模板与使用者副本的漂移。~$HOME/MyConf/.pi/extensions/openspec.ts~ 由本仓库旧版本生成后在本机继续演进，长出过上游模板没有的行为：会话启动时绑定 active change 的 harness、随阶段注入的 living-change 提醒与 Org 语法指南、对外部 CLI 调用的 4 秒超时，以及工具描述措辞调整。这些差异此前已由 harness 变更逐段收敛进模板。本次重新生成扩展后与副本逐段比对，除 plan mode 本身与三个宿主接口字段之外没有其它差异，因此本变更的实际工作是：把 plan mode 写进模板，并确认副本与模板不再漂移。
 
 * What Changes
 
@@ -32,16 +32,16 @@ Pi 项目里的 OpenSpec 扩展目前只有任务与校验工具，没有任何�
 5. *现有工具与提示不变*
    - 本变更不改任务与校验工具的名称、参数、执行路径与错误传播，也不删除任何已注册工具；plan mode 与 harness 都是叠加在既有工具之上的状态与钩子。
 
-6. *把使用者副本的行为差异收敛回模板*
-   - 用本仓库构建出的 CLI 在干净项目里重新生成 ~.pi/extensions/openspec.ts~，与使用者副本逐段比对，把属于行为的差异（会话绑定与阶段提醒、living-change 文案、Org 语法指南常量、CLI 调用超时、工具描述措辞）落回 ~src/integrations/pi/adapter.ts~ 模板；纯格式与空白差异跳过。
-   - 比对清单作为交付物写进报告，每条注明落在模板的哪个函数或注册块。
+6. *复核使用者副本的行为差异*
+   - 用本仓库构建出的 CLI 在干净项目里重新生成 ~.pi/extensions/openspec.ts~，与使用者副本逐段比对。比对结论是会话绑定与阶段提醒、living-change 文案、Org 语法指南常量、CLI 调用超时、工具描述措辞都已在模板里存在，副本删掉的 ~openspec_task_mutate~ 工具也在上游的 ~ecde66f1~ 提交里删除。
+   - 剩余差异只有 plan mode 本身与三个宿主接口字段（~ui.setStatus~、~registerCommand~、~getActiveTools~ 与 ~setActiveTools~）。比对清单作为交付物写进报告，不新增收敛改动。
 
 * Non-Goals
 
 - 不改 OpenSpec CLI 的任何命令、参数、输出与退出码；plan mode 只存在于 Pi 扩展内部。
 - 不修改 ~$HOME/MyConf~ 的任何文件，也不运行其 ~install.sh~ 与 ~install.ps1~。
 - 不为其它宿主（MCP、Emacs）实现同名的 plan mode 门禁。
-- 不改变 harness 的判定规则与消息文案，只把它们搬进模板。
+- 不改变 harness 的判定规则、消息文案与钩子注册。
 - 不新增配置文件或环境变量开关；plan mode 的状态只存在于 Pi 会话条目。
 - 不做“plan mode 下禁止提交”或“禁止网络访问”等更宽的沙箱约束，门禁范围就是写入路径与 shell 命令两项。
 
@@ -53,15 +53,15 @@ Pi 项目里的 OpenSpec 扩展目前只有任务与校验工具，没有任何�
 
 ** Modified Capabilities
 
-- ~pi-host-adapter~ ：生成的扩展不再只是“六个纯工具、无命令与钩子”，它同时注册 ~/plan~ 命令和 harness 的生命周期钩子；该规格里“不注册任何钩子与命令”的表述需要按新事实改写，同时保留零外部依赖、纯 JSON Schema 参数、不调用 ~ctx.ui.confirm~ 的既有约束。
+- ~pi-host-adapter~ ：生成的扩展不再只是“五个纯工具、无命令与钩子”，它同时注册 ~/plan~ 命令和 harness 的生命周期钩子；该规格里“不注册任何钩子与命令”的表述需要按新事实改写，同时保留零外部依赖、纯 JSON Schema 参数、不调用 ~ctx.ui.confirm~ 的既有约束。
 
 * Impact
 
-- ~src/integrations/pi/adapter.ts~ ：模板内容整体扩充，新增 plan mode 常量、纯函数与钩子注册，并在 ~renderPiExtensionSource~ 的模板字符串里收敛 harness 行为。
+- ~src/integrations/pi/adapter.ts~ ：模板新增 plan mode 常量、两个纯函数、~/plan~ 命令与两个钩子处理器，并在宿主接口类型上补出 ~ui.setStatus~、~registerCommand~、~getActiveTools~ 与 ~setActiveTools~；harness 部分不动。
 - ~test/integrations/pi/pi-adapter.test.ts~ ：现有断言“扩展不注册命令、不注册钩子”与事实冲突，需要改为断言 ~/plan~ 命令与 harness 钩子存在，同时保留零外部依赖、工具集合与执行路径的断言。
 - 新增 plan mode 单元测试，覆盖路径判定、命令判定、开关切换与会话恢复、questionnaire 增删。
 - 用户项目里的 ~.pi/extensions/openspec.ts~ 会在下次 ~openspec update~ 时被整体替换为包含 plan mode 与 harness 的新版本；因为文件带受管头，这是既有约定的行为，不是新的破坏面。
 
 * Open Questions
 
-- harness 的钩子名（~before_agent_start~、~tool_result~、~turn_end~、~agent_before_settle~、~agent_settled~、~session_compact~、~session_shutdown~）取自使用者副本，本仓库没有 Pi 宿主运行时可供对照；如果上游 Pi 版本已更名，钩子会静默失配。当前按副本原文保留，待真实宿主验证后再纠正。
+- harness 的钩子名取自使用者副本，本仓库没有 Pi 宿主运行时可供对照；如果上游 Pi 版本已更名，钩子会静默失配。这是 harness 变更遗留的待验证项，本次不改动。plan mode 只注册 ~session_start~ 与 ~tool_call~，两者都是 harness 已在用的同名事件，不引入新的钩子名。

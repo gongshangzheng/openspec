@@ -53,6 +53,7 @@ export interface PiExtensionContext {
   };
   ui?: {
     notify?: (message: string, level?: 'info' | 'warning' | 'error') => void;
+    setStatus?: (key: string, text: string | undefined) => void;
   };
 }
 
@@ -72,6 +73,12 @@ export interface PiToolDefinition {
 
 export interface PiExtensionAPI {
   registerTool(tool: PiToolDefinition): void;
+  registerCommand?: (
+    name: string,
+    definition: { description?: string; handler: (args?: unknown, ctx?: PiExtensionContext) => unknown }
+  ) => void;
+  getActiveTools?: () => string[];
+  setActiveTools?: (tools: string[]) => void;
   on?: (
     event: string,
     handler: (event: Record<string, unknown>, ctx: PiExtensionContext) => unknown
@@ -1151,6 +1158,39 @@ async function buildHarnessSnapshot(
   };
 }
 
+const PLAN_ENTRY_TYPE = 'openspec-plan-mode';
+const PLAN_WRITABLE_DIR = 'openspec';
+const PLAN_DISCUSS_TOOLS = ['questionnaire'];
+const PLAN_SHELL_WRITES = [/(^|[^<])>(?!>)/, />>/, /\\btee\\b/, /\\bsed\\s+-i\\b/];
+const PLAN_READ_ONLY_SEGMENT =
+  /^\\s*(rg|fd|ls|pwd|wc|nl|head|tail|sort|uniq|diff|jq|file|stat|tree)\\b/;
+const PLAN_READ_ONLY_GIT =
+  /^\\s*git\\s+(status|log|diff|show|branch|ls-files|rev-parse|grep|blame|cat-file|show-ref)\\b/;
+const PLAN_READ_ONLY_CLI =
+  /^\\s*(myconf|openspec)\\s+(check-\\S+|drift-audit|help|version|check-all|list|show|validate|view|status|diff|task|change|spec|new|update|archive|sync)\\b/;
+const PLAN_WRITE_BLOCK_REASON =
+  'Plan mode: only paths under openspec/ are writable. Discuss the OpenSpec change, then exit plan mode to touch code.';
+const PLAN_SHELL_BLOCK_REASON =
+  'Plan mode: this shell command may write files. Use read-only commands or the openspec CLI, or exit plan mode.';
+
+export function isWritablePlanPath(target: string, cwd: string): boolean {
+  const relativePath = path.relative(path.join(cwd, PLAN_WRITABLE_DIR), path.resolve(cwd, target));
+  return relativePath.length > 0 && !relativePath.startsWith('..') && !path.isAbsolute(relativePath);
+}
+
+export function isAllowedPlanCommand(command: string): boolean {
+  if (PLAN_SHELL_WRITES.some((pattern) => pattern.test(command))) return false;
+  if (/\\bopenspec\\s+init\\b/.test(command)) return false;
+  return command
+    .split(/&&|\\|\\||;|\\|/)
+    .every(
+      (segment) =>
+        PLAN_READ_ONLY_SEGMENT.test(segment) ||
+        PLAN_READ_ONLY_GIT.test(segment) ||
+        PLAN_READ_ONLY_CLI.test(segment)
+    );
+}
+
 export default function openspecExtension(pi: PiExtensionAPI): void {
   pi.registerTool({
     name: 'openspec_task_list',
@@ -1781,6 +1821,90 @@ export default function openspecExtension(pi: PiExtensionAPI): void {
     on.call(pi, 'agent_settled', guardHarnessHandler(handleAgentSettled));
     on.call(pi, 'session_compact', guardHarnessHandler(handleSessionCompact));
     on.call(pi, 'session_shutdown', guardHarnessHandler(handleSessionShutdown));
+  }
+  let planModeEnabled = false;
+
+  function applyPlanModeStatus(ctx?: PiExtensionContext): void {
+    if (typeof pi.getActiveTools === 'function' && typeof pi.setActiveTools === 'function') {
+      const active = pi.getActiveTools();
+      const missing = PLAN_DISCUSS_TOOLS.filter((name) => active.indexOf(name) === -1);
+      const next = planModeEnabled
+        ? active.concat(missing)
+        : active.filter((name) => PLAN_DISCUSS_TOOLS.indexOf(name) === -1);
+      if (next.join() !== active.join()) pi.setActiveTools(next);
+    }
+    if (ctx && ctx.ui && typeof ctx.ui.setStatus === 'function') {
+      ctx.ui.setStatus('plan-mode', planModeEnabled ? '📋 plan' : undefined);
+    }
+  }
+
+  function setPlanMode(enabled: boolean, ctx?: PiExtensionContext): void {
+    planModeEnabled = enabled;
+    if (typeof pi.appendEntry === 'function') {
+      try {
+        pi.appendEntry(PLAN_ENTRY_TYPE, { enabled });
+      } catch {
+        return;
+      }
+    }
+    applyPlanModeStatus(ctx);
+  }
+
+  function restorePlanMode(ctx?: PiExtensionContext): void {
+    planModeEnabled = false;
+    if (ctx && ctx.sessionManager && typeof ctx.sessionManager.getEntries === 'function') {
+      const entries = ctx.sessionManager.getEntries();
+      if (Array.isArray(entries)) {
+        for (const entry of entries) {
+          const record = asHarnessRecord(entry);
+          if (!record || record.customType !== PLAN_ENTRY_TYPE) continue;
+          const data = asHarnessRecord(record.data);
+          planModeEnabled = data !== undefined && data.enabled === true;
+        }
+      }
+    }
+    applyPlanModeStatus(ctx);
+  }
+
+  if (typeof pi.registerCommand === 'function') {
+    pi.registerCommand('plan', {
+      description: 'Toggle plan mode: only openspec/ stays writable while planning.',
+      handler: async (args, ctx) => {
+        const trimmed = typeof args === 'string' ? args.trim() : '';
+        const next = trimmed === 'on' ? true : trimmed === 'off' ? false : !planModeEnabled;
+        setPlanMode(next, ctx);
+        if (ctx && ctx.ui && typeof ctx.ui.notify === 'function') {
+          ctx.ui.notify(
+            planModeEnabled ? 'Plan mode on: only openspec/ is writable.' : 'Plan mode off: all tools are available.',
+            'info'
+          );
+        }
+      },
+    });
+  }
+
+  const planOn = pi.on;
+  if (typeof planOn === 'function') {
+    planOn.call(pi, 'session_start', (_event: Record<string, unknown>, ctx?: PiExtensionContext) => {
+      restorePlanMode(ctx);
+      return undefined;
+    });
+    planOn.call(pi, 'tool_call', (event: Record<string, unknown>, ctx?: PiExtensionContext) => {
+      if (!planModeEnabled) return undefined;
+      const toolName = asHarnessString(event.toolName) || '';
+      const input = asHarnessRecord(event.input) || {};
+      if (toolName === 'edit' || toolName === 'write') {
+        const target = asHarnessString(input.path) || '';
+        if (isWritablePlanPath(target, resolveHarnessCwd(ctx))) return undefined;
+        return { block: true, reason: PLAN_WRITE_BLOCK_REASON };
+      }
+      if (toolName === 'bash' || toolName === 'job_start') {
+        const command = asHarnessString(input.command) || '';
+        if (isAllowedPlanCommand(command)) return undefined;
+        return { block: true, reason: PLAN_SHELL_BLOCK_REASON };
+      }
+      return undefined;
+    });
   }
 }
 `;

@@ -6,9 +6,9 @@
 
 本变更只改一个源文件 ~src/integrations/pi/adapter.ts~ 与它的测试，因为 Pi 扩展不是运行时读取的模块，而是由 ~renderPiExtensionSource()~ 以模板字符串整体产出的单个 ~.pi/extensions/openspec.ts~。模板里已有的内容就是生成文件的内容，所以“把 plan mode 写进插件”等于“把 plan mode 写进这个模板字符串”，生成文件的任何行为都必须能在模板里读到原文。
 
-模板当前的组织是一条顺序流：导入与类型、~OpenSpecCliError~ 与 CLI 调用辅助函数（~runOpenSpecJson~、~parseCliError~、~formatToolResult~）、任务变更参数拼装（~buildTaskMutationArgs~）、默认导出函数里逐个 ~pi.registerTool~ 注册六个工具，最后是 ~piHostAdapter~ 的 ~sync~ 与 ~remove~。plan mode 与 harness 都放在默认导出函数内部，因为它们需要 ~pi.registerCommand~、~pi.on~、~pi.appendEntry~ 这些实例级能力。
+模板当前的组织是一条顺序流：导入与类型、~OpenSpecCliError~ 与 CLI 调用辅助函数（~runOpenSpecJson~、~parseCliError~、~formatToolResult~）、harness 的常量、状态、快照构造与钩子处理器、默认导出函数里逐个 ~pi.registerTool~ 注册五个工具，最后是 ~piHostAdapter~ 的 ~sync~ 与 ~remove~。plan mode 与 harness 都放在默认导出函数内部，因为它们需要 ~pi.registerCommand~、~pi.on~、~pi.appendEntry~ 这些实例级能力。
 
-使用者副本 ~$HOME/MyConf/.pi/extensions/openspec.ts~ 与本仓库旧版模板生成的 ~$HOME/MyConf/agents/pi/.pi/extensions/openspec.ts~ 的比对结论是：后者与当前模板逐字节相同，前者多出会话 harness、Org 语法指南、CLI 超时与两处工具描述措辞，并删除了 ~openspec_task_mutate~ 工具。删除该工具属于另一个分支正在做的 CLI 收缩，在本次工作区的 CLI 契约里 ~task~ 变更子命令仍然存在，因此按“现有工具不变”的要求保留该工具。
+使用者副本 ~$HOME/MyConf/.pi/extensions/openspec.ts~ 与模板的比对结论是：该副本多出会话 harness、Org 语法指南、CLI 超时与两处工具描述措辞，并删除了 ~openspec_task_mutate~ 工具。该工具的删除在上游已经落地：本工作区基线的 ~ecde66f1~ 提交删除了该工具，主规格 ~pi-host-adapter~ 的当前文本也已经是五个工具。因此本次不重建该工具，按“现有工具集合不变”的要求保持五个工具的注册面，并把变更内仍写着六个工具的规格增量与提案同步改为五个。
 
 * Goals / Non-Goals
 
@@ -41,20 +41,24 @@ harness 已经注册了一个 ~tool_call~ 处理器（~handleToolCall~，负责 
 
 ** harness 原文搬进模板，不做二次改写
 
-harness 的约一千五百行（常量、状态接口、快照构造与钩子）在本机副本里不含反引号、反斜杠与模板插值，因此可以直接嵌入模板字符串而不需要转义，也不需要改写逻辑。这样模板内容与使用者副本逐行对应，报告里的差异清单才能指向具体函数，而不是指向“重写过的等价实现”。
+harness 的常量、状态接口、快照构造与钩子连同 Org 语法指南、~signal~ 与 ~sessionManager~ 字段、~runOpenSpecJson~ 的 ~timeoutMs~ 与 ~openspec_task_next~ 的措辞，都已在上游的 harness 变更里落进模板，因此本次不再搬运，只在同一条模板里叠加 plan mode。
+
+** plan mode 的纯函数放在模板顶层，状态与钩子放在默认导出函数内
+
+~isWritablePlanPath~ 与 ~isAllowedPlanCommand~ 不读取任何宿主状态，因此放在模板顶层并导出，测试可以直接导入调用；plan 状态、命令与两个钩子依赖 ~pi~ 实例，放在默认导出函数内，与 harness 的注册块并列。
 
 * Risks / Trade-offs
 
-- 模板字符串体积扩大约一千五百行，单文件阅读成本上升。缓解：[~adapter.ts~] 里的分段顺序与副本一致，函数名保持原样。
+- 模板字符串新增约八十行 plan mode 常量、纯函数与钩子，单文件阅读成本小幅上升。缓解：常量与函数按用途集中放置，命名与使用者副本一致。
 - 钩子名依赖使用者副本对 Pi 运行时的事件命名。若上游 Pi 更名，钩子静默失配而不报错，因为 harness 的每个处理器都包了 ~guardHarnessHandler~ 吞掉异常。这是既有行为，本次不改变。
 - plan mode 的 shell 白名单是显式枚举，新的只读工具需要人工登记才能使用；白名单外一律拦截，这是有意选择的保守方向。
 - 路径判定只覆盖 ~edit~ 与 ~write~ 两个工具。其它写入型工具（例如未来的补丁类工具）不在本次门禁范围内，属于已知缺口，不在本变更里扩展。
 
 * Migration Plan
 
-1. 先改 ~src/integrations/pi/adapter.ts~ 模板，加入 plan mode 常量、纯函数与钩子，并把 harness 行文按比对结果嵌入。
+1. 先改 ~src/integrations/pi/adapter.ts~ 模板，加入 plan mode 常量、纯函数与钩子；harness 已在上游存在，不做改动。
 2. 更新 ~test/integrations/pi/pi-adapter.test.ts~ 里“无命令、无钩子”的断言，使其反映新的注册面。
-3. 新增 plan mode 测试文件，用 ~renderPiExtensionSource()~ 产出的临时文件被 ~import~ 后直接调用两个纯函数与命令、钩子。
+3. 新增 plan mode 测试文件，把 ~renderPiExtensionSource()~ 的产物写到临时文件并 ~import~，直接调用两个纯函数、~/plan~ 命令与钩子。
 4. 跑 ~pnpm build~ 与 ~pnpm test~，确认既有适配器测试仍绿。
 5. 回滚方式是把本次提交整体还原；用户项目里的生成文件会在下次 ~openspec update~ 时被模板内容整体覆盖，无需单独回滚脚本。
 
