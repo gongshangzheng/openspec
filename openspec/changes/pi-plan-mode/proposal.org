@@ -25,9 +25,9 @@ Pi 项目里的 OpenSpec 扩展目前只有任务与校验工具，没有任何�
    - ~openspec init~ 单独拦截，因为它会改写 ~.pi/extensions~ 与技能目录。
    - 其余命令返回英文 reason。
 
-4. *讨论工具跟随 plan mode*
-   - plan mode 打开时把 ~questionnaire~ 并入 ~pi.getActiveTools~ 返回的活动工具集合并写回 ~pi.setActiveTools~，关闭时移除。
-   - ~setActiveTools~ 忽略未注册的名字，因此在没有安装 questionnaire 扩展的宿主上该步骤不报错。
+4. *提问工具跟随 plan mode*
+   - 插件注册 ~openspec_plan_ask~：单问题、两个以上选项、可选推荐答案与可选 ~multiple~，自写回答由 ~allowOther~ 控制。实现只用宿主内建的 ~ctx.ui.select~ 与 ~ctx.ui.input~/~ctx.ui.editor~，保持生成插件零外部包依赖。
+   - plan mode 打开时把该工具并入 ~pi.getActiveTools~ 返回的活动工具集合并写回 ~pi.setActiveTools~，关闭时移除，并由 ~tool_call~ 钩子拦截关闭状态下的调用，模型在 plan mode 外无法提问。
 
 5. *现有工具与提示不变*
    - 本变更不改任务与校验工具的名称、参数、执行路径与错误传播，也不删除任何已注册工具；plan mode 与 harness 都是叠加在既有工具之上的状态与钩子。
@@ -49,7 +49,7 @@ Pi 项目里的 OpenSpec 扩展目前只有任务与校验工具，没有任何�
 
 ** New Capabilities
 
-- ~pi-plan-mode~ ：Pi 扩展内的 plan mode 契约。定义 ~/plan~ 命令的三种调用形式、状态在会话条目中的持久化与恢复、footer 状态项、写入门禁的路径基准与放行范围、shell 门禁的分段与只读白名单、重定向与 ~openspec init~ 的拦截，以及讨论工具的联动增删。
+- ~pi-plan-mode~ ：Pi 扩展内的 plan mode 契约。定义 ~/plan~ 命令的三种调用形式、状态在会话条目中的持久化与恢复、footer 状态项、写入门禁的路径基准与放行范围、shell 门禁的分段与只读白名单、重定向与 ~openspec init~ 的拦截，以及 ~openspec_plan_ask~ 提问工具在 plan mode 内的可用与关闭后的禁入口。
 
 ** Modified Capabilities
 
@@ -59,7 +59,7 @@ Pi 项目里的 OpenSpec 扩展目前只有任务与校验工具，没有任何�
 
 - ~src/integrations/pi/adapter.ts~ ：模板新增 plan mode 常量、两个纯函数、~/plan~ 命令与两个钩子处理器，并在宿主接口类型上补出 ~ui.setStatus~、~registerCommand~、~getActiveTools~ 与 ~setActiveTools~；harness 部分不动。
 - ~test/integrations/pi/pi-adapter.test.ts~ ：现有断言“扩展不注册命令、不注册钩子”与事实冲突，需要改为断言 ~/plan~ 命令与 harness 钩子存在，同时保留零外部依赖、工具集合与执行路径的断言。
-- 新增 plan mode 单元测试，覆盖路径判定、命令判定、开关切换与会话恢复、questionnaire 增删。
+- 新增 plan mode 单元测试，覆盖路径判定、命令判定、开关切换与会话恢复，以及 ~openspec_plan_ask~ 在 plan mode 内外的可用性。
 - 用户项目里的 ~.pi/extensions/openspec.ts~ 会在下次 ~openspec update~ 时被整体替换为包含 plan mode 与 harness 的新版本；因为文件带受管头，这是既有约定的行为，不是新的破坏面。
 
 * Open Questions

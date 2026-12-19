@@ -61,21 +61,23 @@ plan mode 开启时，扩展 MUST 对 ~bash~ 与 ~job_start~ 的 ~command~ 做�
 - *WHEN* 代理在 plan mode 下执行 ~openspec init --tools pi~
 - *THEN* 调用返回阻断结果，因为该命令会改写 ~.pi/extensions~ 与技能目录
 
-** Requirement: plan mode 打开时启用讨论工具
+** Requirement: plan mode 内的提问工具与 plan mode 外的禁入口
 
-plan mode 开启时，扩展 MUST 把 ~questionnaire~ 并入 ~pi.getActiveTools~ 返回的活动工具集合合并写回 ~pi.setActiveTools~；关闭时 MUST 从活动集合移除。合并过程 MUST NOT 依赖该工具是否已注册，宿主忽略未注册名字时不报错。
+生成的 Pi 扩展 SHALL 注册提问工具 ~openspec_plan_ask~，参数至少包含问题文本 ~question~、两个以上 ~options~、可选 ~recommended~、可选 ~multiple~ 与可选 ~allowOther~（默认允许自写回答）。实现 MUST 只使用宿主内建的 ~ctx.ui.select~ 与 ~ctx.ui.input~，多选与自写用 ~ctx.ui.editor~；MUST NOT 导入外部 Pi 包，MUST NOT 调用 ~ctx.ui.confirm~。plan mode 开启时该工具 MUST 位于活动工具集合；关闭时 MUST 从活动集合移除，且 ~tool_call~ 钩子 MUST 拦截其调用并返回英文原因。
 
-*** Scenario: 开启时加入 questionnaire 工具
-- *GIVEN* 活动工具集合为 ~bash~、~read~、~edit~、~write~
-- *WHEN* 用户开启 plan mode
-- *THEN* 活动工具集合变为四项加上 ~questionnaire~
+*** Scenario: plan mode 内提问并回填答案
+- *GIVEN* plan mode 开启
+- *WHEN* 模型调用 ~openspec_plan_ask~ 提出一个问题与三个选项，其中一个标为推荐
+- *THEN* 宿主弹出选择对话框，用户的选择或自写文本作为工具结果返回
+- *AND* 结果标明推荐答案是否被采纳，未选推荐时注明用户另选
 
-*** Scenario: 关闭时移除讨论工具
-- *GIVEN* plan mode 开启且活动工具集合含 ~questionnaire~
-- *WHEN* 用户关闭 plan mode
-- *THEN* 活动工具集合不再含 ~questionnaire~，其余工具保持不变
+*** Scenario: plan mode 外的调用被拦截
+- *GIVEN* plan mode 关闭
+- *WHEN* 模型调用 ~openspec_plan_ask~
+- *THEN* 调用被拦截并返回英文原因，说明该工具只在 plan mode 内可用
+- *AND* 活动工具集合不含该工具
 
-*** Scenario: 未注册讨论工具时不报错
-- *GIVEN* 宿主没有注册 ~questionnaire~
-- *WHEN* 用户开启或关闭 plan mode
-- *THEN* 状态切换正常完成，扩展不抛出错误
+*** Scenario: 关闭 plan mode 时移除提问工具
+- *GIVEN* plan mode 开启且活动工具集合含 ~openspec_plan_ask~
+- *WHEN* 用户执行 ~/plan off~
+- *THEN* 活动工具集合不再含该工具，其余工具保持不变
