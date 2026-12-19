@@ -1,0 +1,13 @@
+#+TITLE: Tasks
+#+STARTUP: num
+#+OPENSPEC_TASK_MODEL: leaf-v1
+#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED
+
+* TODO 在 Pi 适配器模板实现 plan mode 并收敛本地副本差异
+:PROPERTIES:
+:ID: c6940c4d-ea9c-46e6-96ba-72e1879c34a1
+:FILES: src/integrations/pi/adapter.ts,test/integrations/pi/pi-adapter.test.ts,test/integrations/pi/pi-plan-mode.test.ts,openspec/changes/pi-plan-mode/**
+:END:
+把本机副本里的 harness 行为差异与 plan mode 一并写进 ~src/integrations/pi/adapter.ts~ 的 ~renderPiExtensionSource~ 模板：收敛 Org 语法指南常量、~PiExtensionContext~ 的 ~signal~ 与 ~sessionManager~、~on~ 与 ~appendEntry~、~runOpenSpecJson~ 的 ~timeoutMs~、九个 harness 钩子与 ~openspec_task_next~ 措辞；新增 ~/plan [on|off]~ 命令、会话条目恢复、footer 状态、~openspec/~ 写入路径判定、shell 命令分段白名单与 ~questionnaire~ 活动工具联动。同步更新 ~pi-adapter.test.ts~ 里「不注册命令与钩子」的旧断言，新增 ~pi-plan-mode.test.ts~ 覆盖路径判定、命令判定、开关切换与会话恢复。在本工作区完成提交，不推送。
+** Acceptance Criteria
+渲染出的扩展含 ~/plan~ 三种调用形式、状态恢复、footer 状态、~openspec/~ 内写入放行与越界阻断、只读命令白名单、重定向与 ~openspec init~ 拦截、~questionnaire~ 增删；~pnpm build~ 与 ~pnpm test~ 全通过；改动提交在本工作区分支，未修改 ~$HOME/MyConf~ 与远端。
