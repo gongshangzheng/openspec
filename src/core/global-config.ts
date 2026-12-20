@@ -3,9 +3,9 @@ import * as path from 'node:path';
 import * as os from 'node:os';
 
 // Constants
-export const GLOBAL_CONFIG_DIR_NAME = 'openspec';
+export const GLOBAL_CONFIG_DIR_NAME = 'tspec';
 export const GLOBAL_CONFIG_FILE_NAME = 'config.json';
-export const GLOBAL_DATA_DIR_NAME = 'openspec';
+export const GLOBAL_DATA_DIR_NAME = 'tspec';
 
 // TypeScript types
 export type Profile = 'core' | 'custom';
@@ -34,7 +34,7 @@ export interface GlobalConfig {
   defaultStore?: string;
   /** Machine-level default workflow schema (e.g., "spec-driven-org"), consulted
    * when initializing a project/store config or resolving a change without an
-   * explicit --schema, change metadata, or project openspec/config.yaml schema.
+   * explicit --schema, change metadata, or project tspec/config.yaml schema.
    */
   defaultSchema?: string;
   /** Anonymous usage analytics settings and identity. */
@@ -44,7 +44,7 @@ export interface GlobalConfig {
   /** Whether the one-time note about the standalone install has been shown. */
   standaloneTipSeen?: boolean;
   /**
-   * Where `openspec init` puts skills in a project that has none of its own:
+   * Where `tspec init` puts skills in a project that has none of its own:
    * once for this machine (`global`) or in the project (`project`).
    */
   skillsScope?: 'global' | 'project';
@@ -59,9 +59,9 @@ const DEFAULT_CONFIG: GlobalConfig = {
 /**
  * Gets the global configuration directory path following XDG Base Directory Specification.
  *
- * - All platforms: $XDG_CONFIG_HOME/openspec/ if XDG_CONFIG_HOME is set
- * - Unix/macOS fallback: ~/.config/openspec/
- * - Windows fallback: %APPDATA%/openspec/
+ * - All platforms: $XDG_CONFIG_HOME/tspec/ if XDG_CONFIG_HOME is set
+ * - Unix/macOS fallback: ~/.config/tspec/
+ * - Windows fallback: %APPDATA%/tspec/
  */
 export function getGlobalConfigDir(): string {
   // XDG_CONFIG_HOME takes precedence on all platforms when explicitly set
@@ -90,9 +90,9 @@ export function getGlobalConfigDir(): string {
  * Gets the global data directory path following XDG Base Directory Specification.
  * Used for user data like schema overrides.
  *
- * - All platforms: $XDG_DATA_HOME/openspec/ if XDG_DATA_HOME is set
- * - Unix/macOS fallback: ~/.local/share/openspec/
- * - Windows fallback: %LOCALAPPDATA%/openspec/
+ * - All platforms: $XDG_DATA_HOME/tspec/ if XDG_DATA_HOME is set
+ * - Unix/macOS fallback: ~/.local/share/tspec/
+ * - Windows fallback: %LOCALAPPDATA%/tspec/
  */
 export interface GlobalDataDirOptions {
   env?: NodeJS.ProcessEnv;
@@ -216,7 +216,7 @@ export function isConfigRootObject(parsed: unknown): boolean {
 export function unreadableGlobalConfigMessage(configPath: string): string {
   return (
     `Refusing to overwrite ${configPath}: it could not be parsed, so saving would replace every setting in it. ` +
-    'Fix it with "openspec config edit", or reset it with "openspec config reset --all".'
+    'Fix it with "tspec config edit", or reset it with "tspec config reset --all".'
   );
 }
 

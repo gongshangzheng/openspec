@@ -1,7 +1,7 @@
 import { orgTaskPosition } from '../org-task-identity.js';
 import { OrgDocument, type Heading } from './org-structure.js';
 
-export const ORG_TASK_MODEL_DIRECTIVE = 'OPENSPEC_TASK_MODEL';
+export const ORG_TASK_MODEL_DIRECTIVE = 'TSPEC_TASK_MODEL';
 export const ORG_TASK_MODEL_LEAF_V1 = 'leaf-v1' as const;
 export type OrgTaskModel = typeof ORG_TASK_MODEL_LEAF_V1;
 
@@ -254,7 +254,7 @@ function parseOrgTaskDispatchDeclaration(
           throw new OrgTaskParseError(
             sourcePath,
             property.line + 1,
-            `invalid :FILES: value in task ${taskId}: entry '${item}' must be relative to the change's OpenSpec root; absolute paths and paths starting with ~ are not allowed`
+            `invalid :FILES: value in task ${taskId}: entry '${item}' must be relative to the change's tspec root; absolute paths and paths starting with ~ are not allowed`
           );
         }
       }
@@ -276,16 +276,29 @@ function parseOrgTaskDispatchDeclaration(
 }
 
 function parseOrgTaskModel(doc: OrgDocument, firstHeadingLine: number, sourcePath: string): OrgTaskModel {
+  const legacy = doc.keywords.find((entry) => entry.key === 'OPENSPEC_TASK_MODEL');
+  if (legacy) {
+    throw new OrgTaskParseError(
+      sourcePath,
+      legacy.line,
+      `legacy #+OPENSPEC_TASK_MODEL directive is not supported; use #+${ORG_TASK_MODEL_DIRECTIVE}: ${ORG_TASK_MODEL_LEAF_V1}`
+    );
+  }
+
   const declarations = doc.keywords.filter((entry) => entry.key === ORG_TASK_MODEL_DIRECTIVE);
 
   if (declarations.length === 0) {
-    throw new OrgTaskParseError(sourcePath, 1, `missing #+OPENSPEC_TASK_MODEL: ${ORG_TASK_MODEL_LEAF_V1} declaration`);
+    throw new OrgTaskParseError(
+      sourcePath,
+      1,
+      `missing #+${ORG_TASK_MODEL_DIRECTIVE}: ${ORG_TASK_MODEL_LEAF_V1} declaration`
+    );
   }
   if (declarations.length > 1) {
     throw new OrgTaskParseError(
       sourcePath,
       declarations[1].line,
-      `duplicate #+OPENSPEC_TASK_MODEL declaration (first defined at line ${declarations[0].line})`
+      `duplicate #+${ORG_TASK_MODEL_DIRECTIVE} declaration (first defined at line ${declarations[0].line})`
     );
   }
   const [declaration] = declarations;
@@ -293,7 +306,7 @@ function parseOrgTaskModel(doc: OrgDocument, firstHeadingLine: number, sourcePat
     throw new OrgTaskParseError(
       sourcePath,
       declaration.line,
-      '#+OPENSPEC_TASK_MODEL declaration must appear before the first heading'
+      `#+${ORG_TASK_MODEL_DIRECTIVE} declaration must appear before the first heading`
     );
   }
   if (declaration.value !== ORG_TASK_MODEL_LEAF_V1) {
@@ -301,7 +314,7 @@ function parseOrgTaskModel(doc: OrgDocument, firstHeadingLine: number, sourcePat
     throw new OrgTaskParseError(
       sourcePath,
       declaration.line,
-      `unsupported #+OPENSPEC_TASK_MODEL value ${shown} (expected '${ORG_TASK_MODEL_LEAF_V1}')`
+      `unsupported #+${ORG_TASK_MODEL_DIRECTIVE} value ${shown} (expected '${ORG_TASK_MODEL_LEAF_V1}')`
     );
   }
   return ORG_TASK_MODEL_LEAF_V1;

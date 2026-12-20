@@ -34,7 +34,7 @@ function getWelcomeText(workflows: readonly string[]): string[] {
       quickStart.push(`    ${chalk.dim(description)}`);
     }
     // These are the skill names. How each tool invokes a skill differs
-    // (/openspec-propose, $openspec-propose ...) and cannot be known
+    // (/tspec-propose, $tspec-propose ...) and cannot be known
     // until tools are picked, one prompt later — so flag it rather than let the
     // canonical form read as the literal thing to type. "Getting started"
     // prints the real spelling once the selection is known.
@@ -43,11 +43,11 @@ function getWelcomeText(workflows: readonly string[]): string[] {
   }
 
   return [
-    chalk.white.bold('Welcome to OpenSpec'),
+    chalk.white.bold('Welcome to torcho-spec'),
     chalk.dim('A lightweight spec-driven framework'),
     '',
     chalk.white('This setup will configure:'),
-    // OpenSpec 2.0 installs skills only. The exact spelling per tool is
+    // torcho-spec installs skills only. The exact spelling per tool is
     // printed in "Getting started".
     chalk.dim('  • Agent Skills for AI tools'),
     '',
@@ -133,7 +133,7 @@ function canAnimate(): boolean {
 
   // Manual override for users who need reduced motion (#722). Presence is
   // what counts: even an empty value disables the animation.
-  if (process.env.OPENSPEC_NO_ANIMATION !== undefined) return false;
+  if (process.env.TSPEC_NO_ANIMATION !== undefined) return false;
 
   // Check terminal width
   const columns = process.stdout.columns || 80;

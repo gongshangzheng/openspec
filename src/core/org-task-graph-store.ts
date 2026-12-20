@@ -582,22 +582,22 @@ export function resolveOpenSpecCacheRoot(
   const tmpdir = options.tmpdir ?? os.tmpdir();
   const pathApi = selectPathModule(platform);
 
-  const explicit = env.OPENSPEC_CACHE_DIR?.trim();
+  const explicit = env.TSPEC_CACHE_DIR?.trim();
   if (explicit) {
     return pathApi.resolve(explicit);
   }
   if (platform === 'win32') {
     const localAppData = env.LOCALAPPDATA?.trim();
     if (localAppData) {
-      return pathApi.join(pathApi.resolve(localAppData), 'openspec', 'cache');
+      return pathApi.join(pathApi.resolve(localAppData), 'tspec', 'cache');
     }
-    return pathApi.join(pathApi.resolve(tmpdir), 'openspec-cache');
+    return pathApi.join(pathApi.resolve(tmpdir), 'tspec-cache');
   }
   const xdgCacheHome = env.XDG_CACHE_HOME?.trim();
   if (xdgCacheHome) {
-    return pathApi.join(pathApi.resolve(xdgCacheHome), 'openspec');
+    return pathApi.join(pathApi.resolve(xdgCacheHome), 'tspec');
   }
-  return pathApi.join(pathApi.resolve(tmpdir), 'openspec-cache');
+  return pathApi.join(pathApi.resolve(tmpdir), 'tspec-cache');
 }
 
 export function resolveOrgTaskGraphCacheRoot(
