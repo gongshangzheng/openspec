@@ -1,0 +1,75 @@
+#+TITLE: OpenSpec 主改进计划
+
+* Why
+
+当前 ~openspec~ 仓库的多项已合入能力、待合入分支、未排期改进与未跟踪规划草稿分散在不同分支、子 Change 和本地目录中，缺乏单一主索引说明各子项的当前状态、依赖顺序与跨仓边界。用户与协作者因此无法在一个入口内判断哪些能力已经落地、哪些变更仍等待收口或修订，也无法确认哪些改进属于本仓库职责。
+
+本 Change 作为 ~openspec~ 仓库的主 Change，用于集中登记与治理所有相关的架构精简、校验强制化、文档清理与工作流对齐工作，并逐一指向对应的子 Change、分支与草稿。按照规划门要求，当前阶段仅编写 ~proposal.org~ 明确范围与边界；待用户确认后，再按实际排期推进各子 Change 的 ~design.org~、~specs/~ 与 ~tasks.org~ 或对应实现。
+
+* What Changes
+
+以下分四组收敛本仓库当前相关的全部改进项，并标注各自的状态与指向关系。
+
+** 已合入 main（36fc73be 与 c30199c1）的能力与收尾
+
+第一组涵盖已经进入本地 ~main~ 分支但仍需完成收尾或归档核对的子 Change。
+
+- ~openspec-model-and-cli-streamline~ 已随多波次提交合入 ~36fc73be~，并在 ~c30199c1~ 补齐了 ~tasks[].id~ 指引与部分技能同步。已合入内容包括：~model.mmd~（Mermaid ~stateDiagram-v2~）可选模型文件、Model 与 Graph 双检查器、系统缓存目录存放任务图缓存、外部任务 CLI 单一稳定 ~id~、~done~ / ~cancel~ / ~abort~ 与批量操作返回的 ~newlyReady~ / ~blockedDownstream~ 提示、~Revising~ 状态与颗粒度提示、~tasks[].orgId~ 向 ~tasks[].id~ 的对齐，以及 ~.orch/~ 目录移除。该 Change 内的任务树状态仍需与合入结果核对并收口。
+- ~pi-plan-directory~、~pi-extension-directory~ 与 ~pi-plan-mode~ 三个 Pi 集成子 Change 的主任务均已标记 ~DONE~，当前仍待补充正式验收证据并按 ~openspec archive~ 流程归档。
+
+** 已在分支完成待合入 main 的子项
+
+第二组对应已完成开发与清理、但尚未合入 ~main~ 的独立分支。
+
+- 分支 ~gongshangzheng/item-139-agent-text~（提交 ~34684f26~）已完成 OpenSpec agent 文本审计、强制化改造与三类受众分层规则落地。三类受众规则为：给机器看的内容（格式、标记、模板结构、必需章节、frontmatter 与 parity）下沉到类型、schema、校验器、测试与 CI；给模型看的内容（~AGENTS.md~、~test/AGENTS.md~、~openspec/work/AGENTS.md~、~schemas/*/schema.yaml~、~src/core/templates/workflows/~、~skills/**~ 与 CLI 帮助）只保留机器无法自动判定的决策准则与精简契约；只给人看的内容（~docs-lab/**~、根说明文档、~docs/assets/**~ 与历史规划目录）与模型默认注入上下文隔离，过时文档直接删除。
+- 该分支具体包含共享 Org 校验器 ~src/core/validation/org-markup.ts~、~src/commands/schema.ts~ 的模板校验扩展、内置 schema 模板契约与 ~docs-lab~ 模板逐字 parity 测试、skill 与 command 契约测试、根 ~AGENTS.md~ 去重精简（2,644 字节降至 2,053 字节），以及 ~README_OLD.md~、~openspec-parallel-merge-plan.md~、已取消盲测的 ~preregistration.md~ 与 ~.sha256~ 的删除。该分支的整合基线为 ~36fc73be~；后续合入 ~main~ 前需先对齐 ~c30199c1~ 对 ~schema.yaml~、~skills/~ 与 ~.agents/skills/~ 的更新。
+
+** 尚未完成或待排期的改进项
+
+第三组列出尚未进入 ~main~ 或尚未完成最终决策的五个改进方向。
+
+- 全量测试漂移清理与技能重新生成：在基线 ~36fc73be~ 上以单 worker 串行运行全量 ~vitest~（日志 ~/Volumes/LEGION_PSSD/tmp/item139-vitest.log~，共 321 个测试文件）出现 51 个失败文件（485 个失败用例），原因集中于默认 schema 切换为 ~spec-driven-org~（~fac47499~）、~task-graph.json~ 迁至系统缓存目录（~a3052412~）、外部任务 CLI ID 统一（~a20a3284~），以及 Wave 3.1 更新工作流模板后 ~skills/~ 未同步重新生成。尽管 ~c30199c1~ 已更新部分 ~.agents/skills/~ 与 ~skills/~，本仓库仍需完整重新生成 ~skills/~、补齐剩余漂移测试适配，并复跑全量 ~vitest~ 确认归零。
+- OpenSpec 任务类型设计（~openspec-task-kinds~）：对应分支 ~gongshangzheng/openspec-task-kinds~（最新提交 ~e3814287~），当前已完成提案、设计与状态机样例对齐草稿，但需等待前置设计修订完成后再进入实施排期。
+- 最小原子任务原则落地：拟在 ~openspec task start~ 与 Pi 扩展工具入口强制触发可审计的任务粒度检查，确保叶任务在开工前只覆盖单一可独立验收的行为。该规则涉及工具入口诊断与派工协议约束，需要与 ~torcho-core~ 仓联动定义一致口径。
+- 三个未跟踪规划草稿的去留评估：主检出 ~openspec/changes/~ 下存在未纳入 Git 追踪的 ~fast-targeted-ci-verification~（定向跨平台 CI 验证）、~org-markup-lint~（Org 工件 Markdown 语法检查，部分目标与 ~src/core/validation/org-markup.ts~ 及现有模板检查重合）与 ~task-priority~（任务与变更优先级）。三者需分别判定是升级为正式子 Change、合并入既有能力，还是归档丢弃。此外，主检出同目录下还存在未追踪的 ~simplify-skill-installation~，仅记录现状，不自动纳入本轮排期。
+- 文档引用与脚手架默认 schema 遗留对齐：~docs/customization.md~ 本身已在 ~36fc73be~ 中删除，但 ~c30199c1~ 的 ~README.md~、~docs-lab/Notes.md~、~docs-lab/customize/schemas.md~ 与 ~docs-lab/sources.md~ 中仍存在指向 ~docs/customization.md~ 的散文或链接引用（其中 ~README.md~ 指向已删 ~docs/community.md~ 的断链已在 ~34684f26~ 分支清理）。同时需逐项核对 ~openspec init~ 脚手架与生成模板是否已完全对齐当前默认 schema（~spec-driven-org~），清理残留的旧默认假设。
+
+** 跨仓协作边界
+
+第四组界定本仓库与 ~torcho-core~ 仓库的分工。~openspec-master-plan~ 只管辖 OpenSpec CLI、schema、模板、检验器、文档与 Pi 扩展适配器侧的契约与改动；任务调度、运行态状态机、多代理监督、写租约及 graph 前端迁移均归属于 ~torcho-core~ 仓库的 ~torcho-master-plan~。涉及最小原子任务入口检查与统一任务 ID 的改动，双方通过稳定的 CLI JSON 契约与明确版本号衔接，不在本仓库复制 ~torcho-core~ 的内部状态定义或调度逻辑。
+
+* Non-Goals
+
+- 本主 Change 不在当前提案阶段修改任何源代码、测试、schema、技能生成物或 ~main~ 分支。
+- 本主 Change 不替代各子 Change 的独立 ~design.org~、~specs/~ 与 ~tasks.org~，也不把旧草稿内容自动导入主变更正文。
+- 本主 Change 不重新设计任务图前端或迁入 ~torcho-core~ 的多代理调度与运行态状态机实现。
+- 本主 Change 不在未完成评估前直接删除或提交主检出中的未跟踪规划草稿。
+
+* Capabilities
+
+本 Change 当前处于主计划汇总与规划门阶段，仅建立 ~.openspec.yaml~（设置 ~skip_specs: true~，因具体规格变更由各子 Change 承接）与 ~proposal.org~，暂不新增或修改主规格目录；各子项涉及的能力路径如下，具体 delta 将在对应子 Change 中维护或经用户确认后再展开。
+
+** New Capabilities
+
+- 无新增独立主规格能力；~openspec-task-kinds~ 与最小原子任务粒度检查如获确认，将在各自子 Change 中按完整能力路径新增 spec delta。
+
+** Modified Capabilities
+
+- ~cli-init~ 与 ~docs-agent-instructions~：用于跟踪 ~init~ 脚手架模板的 ~spec-driven-org~ 默认对齐，以及 ~docs-lab~ 残留引用清理。
+- ~cli-validate~ 与 ~cli-artifact-workflow~：用于跟踪 ~org-markup-lint~ 评估合并、~openspec task start~ 最小原子任务检查及 ~openspec-model-and-cli-streamline~ 收口对齐。
+- ~command-generation~ 与 ~skill~ 生成相关能力：用于跟踪 ~skills/~ 重新生成与 ~c30199c1~ / ~34684f26~ 对齐。
+
+* Impact
+
+- *治理入口*：新增 ~openspec/changes/openspec-master-plan/.openspec.yaml~ 与 ~proposal.org~，作为 ~openspec~ 仓库全部待办改进的统一索引。
+- *分支与工作树*：后续合入顺序需明确协调 ~gongshangzheng/item-139-agent-text~（~34684f26~）、~gongshangzheng/openspec-task-kinds~（~e3814287~）与本地 ~main~（~c30199c1~）；本提案阶段不修改上述分支与 ~main~。
+- *验证基线*：全量串行 ~vitest~ 中既有 51 个失败文件的清理是后续合入与发布的重要前提，日志路径为 ~/Volumes/LEGION_PSSD/tmp/item139-vitest.log~。
+- *跨仓联动*：与 ~torcho-core~ 的 ~torcho-master-plan~ 通过最小原子任务检查口径、单一稳定任务 ID 与任务状态语义保持协同。
+
+* Open Questions
+
+- 三份未跟踪草稿（~fast-targeted-ci-verification~、~org-markup-lint~、~task-priority~）各自的处置决定（升级为正式子 Change、并入现有校验/工作流能力，或丢弃并记录理由）。
+- ~gongshangzheng/item-139-agent-text~（~34684f26~）对齐 ~c30199c1~ 后是先合入 ~main~ 再清理 51 个既有测试失败，还是与 ~skills/~ 重新生成在同一批次内收口。
+- ~openspec-task-kinds~（~e3814287~）的前置修订范围与排期优先级。
+- 最小原子任务粒度检查在 ~openspec task start~ 与 Pi 扩展工具入口中采用阻断错误还是结构化警告，以及与 ~torcho-core~ 共享哪些可审计输出字段。
+- 主检出中另行存在的未跟踪目录 ~simplify-skill-installation~ 是否一并纳入清理或评估范围。
