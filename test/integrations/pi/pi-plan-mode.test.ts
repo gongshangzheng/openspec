@@ -252,7 +252,7 @@ describe('pi plan mode', () => {
       await callToolCallHooks(state, ctx, 'job_start', { command: 'openspec init --tools pi' })
     ).toMatchObject({ block: true });
 
-    await planCommand!.handler('off', ctx);
+    await planCommand!.handler(undefined, ctx);
     expect(state.activeTools).toEqual(['bash', 'read', 'edit', 'write']);
     expect(state.statuses.at(-1)).toBeUndefined();
     expect(
@@ -264,6 +264,26 @@ describe('pi plan mode', () => {
     expect(
       await callToolCallHooks(state, ctx, 'bash', { command: 'rm -rf openspec' })
     ).toBeUndefined();
+  });
+
+  it('treats /plan with arguments as a toggle notification without changing state', async () => {
+    const state = createPlanHost(['bash', 'read', 'edit', 'write']);
+    installPlanHost(module, state);
+    const ctx = createPlanContext(state, projectRoot);
+    const planCommand = state.commands.get('plan')!;
+
+    await planCommand.handler('on', ctx);
+    expect(state.activeTools).toEqual(['bash', 'read', 'edit', 'write']);
+    expect(state.statuses).toEqual([]);
+    expect(state.entries).toEqual([]);
+    expect(state.notifications.at(-1)).toMatch(/toggle/i);
+
+    await planCommand.handler(undefined, ctx);
+    await planCommand.handler('off', ctx);
+    expect(state.activeTools).toEqual(['bash', 'read', 'edit', 'write', 'openspec_plan_ask']);
+    expect(state.statuses.at(-1)).toBe('📋 plan');
+    expect(state.entries).toHaveLength(1);
+    expect(state.notifications.at(-1)).toMatch(/toggle/i);
   });
 
   it('restores plan mode from the latest session entry', async () => {
@@ -305,12 +325,12 @@ describe('pi plan mode', () => {
     const ctx = createPlanContext(state, projectRoot);
     const planCommand = state.commands.get('plan')!;
 
-    await planCommand.handler('on', ctx);
+    await planCommand.handler(undefined, ctx);
     expect(state.activeTools).toEqual(['bash', 'read', 'edit', 'write']);
     expect(state.statuses.at(-1)).toBe('📋 plan');
     expect(state.entries.at(-1)).toMatchObject({ data: { enabled: true } });
 
-    await planCommand.handler('off', ctx);
+    await planCommand.handler(undefined, ctx);
     expect(state.activeTools).toEqual(['bash', 'read', 'edit', 'write']);
     expect(state.statuses.at(-1)).toBeUndefined();
     expect(state.entries.at(-1)).toMatchObject({ data: { enabled: false } });
@@ -349,13 +369,13 @@ describe('pi plan mode', () => {
     expect(blockedOutside).toMatchObject({ block: true });
     expect(blockedOutside!.reason).toMatch(/only available inside plan mode/);
 
-    await planCommand.handler('on', ctx);
+    await planCommand.handler(undefined, ctx);
     expect(state.activeTools).toEqual(['bash', 'read', 'edit', 'write', 'openspec_plan_ask']);
     expect(
       await callToolCallHooks(state, ctx, 'openspec_plan_ask', ask)
     ).toBeUndefined();
 
-    await planCommand.handler('off', ctx);
+    await planCommand.handler(undefined, ctx);
     expect(state.activeTools).toEqual(['bash', 'read', 'edit', 'write']);
     const blockedAfterExit = await callToolCallHooks(state, ctx, 'openspec_plan_ask', ask);
     expect(blockedAfterExit).toMatchObject({ block: true });
@@ -365,7 +385,7 @@ describe('pi plan mode', () => {
   it('returns the user answer and the recommendation verdict from the host dialogs', async () => {
     const state = createPlanHost(['bash', 'openspec_plan_ask']);
     installPlanHost(module, state, ['bash', 'openspec_plan_ask']);
-    await state.commands.get('plan')!.handler('on', createPlanContext(state, projectRoot));
+    await state.commands.get('plan')!.handler(undefined, createPlanContext(state, projectRoot));
     const tool = state.tools.get('openspec_plan_ask')!;
     const ask = { question: 'Ship it?', options: ['ship', 'hold'], recommended: 'ship' };
 
