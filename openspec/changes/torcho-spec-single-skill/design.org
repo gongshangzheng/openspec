@@ -1,0 +1,66 @@
+#+TITLE: torcho-spec-single-skill 设计（单技能、CLI next 提示与独立选择节点）
+
+* Context
+
+本设计依据 ~proposal.org~（~item 178~）与 ~docs/design-principles-summary.org~ 编写，在前置变更 ~torcho-spec-rebrand~（~eec6f955~）已合入 ~main~ 的基线上给出完整架构与波次拆分。经核查仓库既有状态定义：
+
+- 概念级 Change 生命周期（~openspec/changes/openspec-model-and-cli-streamline/model.mmd~）已定义 ~Proposed~、~Specified~、~Modeled~、~Planned~、~Validating~、~Executing~、~Revising~、~PreArchiveCheck~ 与 ~Archived~，尚无选择节点与挂起态。
+- 运行侧状态计算（~src/core/change-status-policy.ts~、~src/core/artifact-graph/instruction-loader.ts~、~src/commands/workflow/instructions.ts~）与元数据（~src/core/change-metadata/schema.ts~）完全独立，无任何对 ~torcho~ 的反向依赖。
+- 任务级 ~WAITING~（~src/core/parsers/org-tasks.ts~）仅允许出现在包含子任务的父任务上，因此 Change 级选择节点挂起态必须独立建模。
+
+核心约束：~tspec~ 必须单独发布并在无 ~torcho~ 环境下完整运行状态机与裁决恢复；禁止反向依赖 ~torcho~ 守护进程、RPC 或 ~core-state.json~。
+
+* Architecture & Module Breakdown
+
+** 单个极简 ~tspec~ skill（~src/core/config.ts~、~src/core/shared/skill-generation.ts~、~src/core/templates/skill-templates.ts~）
+
+- 将 ~OPENSPEC_SKILL_NAMES~ 中的 13 个分散技能一次性收敛为单个极简 ~tspec~ skill（目录名 ~tspec~，入口 ~SKILL.md~）。
+- 单技能正文只包含触发条件、CLI 入口命令以及“执行每一步后读取并遵守 CLI 输出的 ~next~ 行，挂起时暂停向用户提问并等待 ~tspec decide~ 裁决”的最小纪律，不再内联各阶段长文手册。
+- ~src/core/init.ts~ 与 ~src/core/update.ts~ 更新为只安装 ~tspec~ skill，并按显式旧名单移除遗留的 12 个分散技能目录，同步重新生成 ~skills/~ 与 ~.agents/skills/~。
+
+** Change 级选择节点与挂起态存储（~src/core/change-decisions.ts~）
+
+在 Change 目录内新增独立决策记录文件 ~decisions.yaml~（通过 ~path.join(changeDir, 'decisions.yaml')~ 跨平台定位并经边界 containment 检查），保存：
+
+- ~pending~：可选的当前唯一待决选择节点对象，含 ~id~（tooling 生成 UUID，仅作内部记录标识）、~question~、~reason~、~resume_state~（如 ~Revising~、~Proposed~、~Planned~、~Executing~）、~options~（有限语义 slug 数组，含 ~slug~ 与一句话 ~summary~）及 ~created_at~。
+- ~history~：追加式已裁决记录数组，每条含 ~question~、~reason~、~resume_state~、~selected_slug~、~decision_reason~ 与 ~decided_at~。
+
+语义 slug 校验规则：
+
+- 仅允许 lowercase kebab-case 或 snake_case 语义短名（至少 3 字符且包含语义词）。
+- 拒绝裸字母/单字符标签（如 ~a~、~b~、~c~、~A~、~B~、~C~）以及 UUID 字符串。
+- 执行裁决时强制要求非空 ~--reason~（trim 后长度必须大于零），否则立即报错并退出非零。
+- 挂起态期间若无新裁决，重复挂起直接报错，禁止覆盖当前待决问题。
+
+** 统一 1 行 ~next~ 提示策略（~src/core/change-status-policy.ts~、~src/core/artifact-graph/instruction-loader.ts~）
+
+扩展 ~resolveNextStep~ 与 ~formatChangeStatus~：
+
+- 最高优先级：若 ~decisions.yaml~ 存在 ~pending~ 选择节点，无条件返回指向“回答当前待决问题”的单行 ~next~ 提示（列明问题摘要与 ~tspec decide <slug> --change "<name>" --reason "<why>"~），禁止提示继续拆分或推进任务。
+- 正常流程：按当前 Change 的首个 ~ready~ 制品、~allArtifactsComplete~、执行态或归档就绪态返回唯一的确定性单行 ~next~ 提示。
+- 输出一致：人类模式在末尾打印 ~Next: <sentence>~，JSON 模式在顶层输出 ~next~ 字段（单行字符串），两者共用同一 ~resolveNextStep~ 返回值。
+
+** CLI 命令面（~src/commands/decide.ts~、~src/cli/index.ts~）
+
+- ~tspec decide --change <name> --pending --question "<q>" --reason "<why>" --resume-state <state> --option <slug>:<summary>...~：从任意阶段进入选择节点挂起态，写入 ~decisions.yaml~。
+- ~tspec decide <slug> --change <name> --reason "<why>"~：校验 ~slug~ 属于当前 ~pending.options~ 且 ~--reason~ 非空，将记录追加到 ~history~、清除 ~pending~，并返回原位恢复的 ~resume_state~ 与对应 ~next~ 提示。
+- ~src/commands/workflow/instructions.ts~、~src/commands/show.ts~、~src/commands/list.ts~：接入统一 1 行 ~next~ 提示；处于挂起态时 ~instructions apply~ 与任务推进命令直接提示先完成待决裁决。
+
+** ~torcho~ 单向映射边界（~torcho-core/crates/herdr-core/src/orchestration/~）
+
+- ~torcho~ 通过调用 ~tspec~ JSON 输出读取 ~pending~ 选择节点状态，在运行侧单向映射为 ~NodeState::Waiting~（~waitReason = needs_authority~，~waitOwner = Principal~）。
+- 当用户在 ~torcho~ 侧完成裁决后，~torcho~ 仅调用 ~tspec decide <slug> --change <name> --reason "<why>"~ 写回结果，~tspec~ 自身不感知或依赖任何 ~torcho~ 进程与文件。
+
+* Technical Trade-offs
+
+- *独立 ~decisions.yaml~ 而非扩展 ~.openspec.yaml~*：~.openspec.yaml~ 是 Change 创建时写入的静态声明元数据（~schema~、~skip_specs~ 等）；将可追加的挂起与裁决历史独立落盘在 ~decisions.yaml~，避免高频裁决污染静态元数据并保持职责清晰。
+- *独立 Change 级选择节点而非复用任务级 ~WAITING~*：任务级 ~WAITING~ 在 ~org-tasks.ts~ 中有明确的父子任务语义约束，Change 级挂起发生在任意阶段（如 ~Revising~、~Proposed~），两者生命周期与恢复语义正交。
+- *单技能一次性收敛而非保留 13 技能兼容开关*：保留双轨会导致模板维护与触发歧义问题持续存在，违背 ~torcho-spec~ 精简原则。
+
+* Risks & Boundaries
+
+- *跨平台路径风险*：~decisions.yaml~ 与单技能安装目录 ~.agents/skills/tspec/~ 均经 ~path.join()~ / ~path.resolve()~ 构造与边界校验，覆盖 macOS、Linux 与 Windows。
+- *并行实施边界*：本变更按独占文件域拆分为 3 个互斥波次（见 ~tasks.org~），确保同波次内零文件冲突：
+  - Wave 0：~change-decisions.ts~ / ~change-metadata/schema.ts~、~change-status-policy.ts~ / ~instruction-loader.ts~、~config.ts~ / ~skill-generation.ts~ / ~skill-templates.ts~ 三个互斥叶子并行。
+  - Wave 1：CLI ~decide~ 与 ~next~ 接线、~init~/~update~ 单技能清理与生成、~torcho-core~ 单向映射三个互斥叶子并行。
+  - Wave 2：全量测试与文档收口。

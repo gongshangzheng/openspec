@@ -1,0 +1,19 @@
+#+TITLE: Spec Delta: single-tspec-skill
+
+* Purpose
+
+将既有的 13 个分散工作流与路由技能一次性收敛为单个极简 ~tspec~ skill，使流程导航收口至 CLI 状态机。
+
+* ADDED Requirements
+
+** Requirement: Consolidate 13 scattered skills into one minimal tspec skill
+The system SHALL generate and install exactly one minimal workflow skill named ~tspec~ replacing the 13 legacy skills, using native cross-platform path joining for ~skills/~ and ~.agents/skills/tspec/~.
+
+*** Scenario: Init installs only the single tspec skill
+- *WHEN* a user runs ~tspec init~ in a repository on macOS, Linux, or Windows
+- *THEN* only the ~tspec~ skill folder is installed under the shared skills directory
+- *AND* none of the 12 removed scattered workflow skill folders are created
+
+*** Scenario: Update removes legacy scattered skill folders by explicit list
+- *WHEN* a user runs ~tspec update~ in a repository containing legacy scattered OpenSpec skill folders
+- *THEN* the CLI replaces them with the single ~tspec~ skill and removes the explicitly listed legacy folders without retaining aliases

@@ -6,7 +6,7 @@
 
 除命名冲突外，现有 ~model.mmd~ 只支持整份状态机文件的持久化晋升（~scope=persistent target=<kebab-id>~ 写入 ~openspec/models/<target>.mmd~），缺少面向单个子 Change 的局部增量修订语法，也尚未明确状态机文件与 ~spec.org~ 的内容边界。因此，开发者在撰写规格时容易在 ~spec.org~ 中重复抄写状态转移表，导致两处描述逐渐漂移。
 
-本提案对应 ~item 177~ 已确认的设计方向，在 ~torcho-spec-rebrand~（~item 176~）完成收口合入之后实施。本阶段遵循规划门约束，仅提交 ~.openspec.yaml~（声明 ~skip_specs: true~）与本 ~proposal.org~，不修改生产代码，也不提前编写 ~design.org~、~specs/~ 或 ~tasks.org~。
+本提案对应 ~item 177~ 已确认的设计方向。前置变更 ~torcho-spec-rebrand~（~item 176~，commit ~eec6f955~）已合入 ~main~，本变更的完整规划包（~design.org~、~specs/~ 与 ~tasks.org~）现已补齐，仍待实施。
 
 * What Changes
 
@@ -101,11 +101,13 @@ stateDiagram-v2
 
 ** New Capabilities
 
-本提案阶段声明 ~skip_specs: true~，暂不创建 ~specs/~ 增量文件。待 ~proposal.org~ 获得确认且前置变更 ~torcho-spec-rebrand~ 合入后，后续设计阶段将围绕 FSM 命名与局部修订增量语法、整图校验与归档合并，以及前端符号关联展示定义对应能力规格。
+- ~fsm-delta-merge~：定义 ~fsms/<name>.mmd~ 命名切换、新建全量文件与 ~%% ADDED~ / ~%% MODIFIED~ / ~%% REMOVED~ 声明式增量语义、集合严格校验、整图结构检查、同 ~(源状态, 目标状态)~ 平行边防重告警以及归档剥离 delta 注释头后的原子合并。
+- ~fsm-spec-query-cli~：定义轻量只读检索 CLI（~tspec fsm list~、~tspec fsm show <name> [--state/--event]~、~tspec spec list~ 与 ~tspec spec search <query>~）及跨平台路径输出契约。
+- ~fsm-graph-symbol-join~：定义 ~torcho-core~ 的 ~web/live-task-graph/~ 按符号名自动 JOIN ~spec.org~、默认紧凑隐藏长定义以及悬浮或点击迁移边弹出定义、错误码与关联场景的展示协议。
 
 ** Modified Capabilities
 
-本提案阶段不修改既有能力规格文件。后续进入设计阶段时，预计涉及校验流程、归档晋升流程、工作流模板以及 ~torcho-core~ 的 ~web/live-task-graph/~ 展示能力，届时再按实际受影响范围补充对应规格增量。
+本变更不修改既有 ~spec.org~ 文件；三项能力均为独立新增规格增量。
 
 * Impact
 
@@ -117,5 +119,4 @@ stateDiagram-v2
 
 * Open Questions
 
-- 子 Change 中区分整份替换与 ~%% ADDED~ / ~%% MODIFIED~ / ~%% REMOVED~ delta 模式的显式文件头声明格式，以及前端符号 JOIN 未命中时的告警或报错策略，待本提案确认并在 ~item 176~ 合入后于 ~design.org~ 中定稿。
-- 历史遗留 ~models/~ 与 ~model.mmd~ 文件遇到新校验器时的报错文本与手动迁移指引措辞，待 ~design.org~ 阶段统一收敛。
+- 当前规划包已收敛全部核心协议与实施波次；若实施期发现历史 ~models/~ 文件需额外批注信息，再以修订提案记录。

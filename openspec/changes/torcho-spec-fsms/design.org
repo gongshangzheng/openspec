@@ -1,0 +1,78 @@
+#+TITLE: torcho-spec-fsms 设计（fsms/<name>.mmd 与增量合并、查询 CLI 及前端 JOIN）
+
+* Context
+
+本设计依据 ~proposal.org~（~item 177~）与 ~docs/design-principles-summary.org~ 编写，在前置变更 ~torcho-spec-rebrand~（~eec6f955~）已合入 ~main~ 的基线上给出完整架构与波次拆分。本仓库当前检出规划目录仍位于 ~openspec/~；实施与运行时一律经由规划根目录解析（默认 ~tspec/fsms/<name>.mmd~，或覆写目录如 ~.torcho/tspec/fsms/<name>.mmd~）。
+
+设计约束如下：
+
+- 一次性切换：不保留 ~models/~ 与 ~fsms/~ 的双读或静默回退；遇到遗留 ~models/~ 或 ~model.mmd~ 立即返回可执行的手动迁移错误。
+- 跨平台一致：所有路径拼接、归档目标解析与边界校验使用 ~path.join()~ 与 ~path.resolve()~，兼容 macOS、Linux 与 Windows（含大小写不敏感文件系统与反斜杠分隔符）。
+- 零重叠单一真源：状态与边拓扑独占于 ~fsms/<name>.mmd~，guard/effect 语义、错误码、非状态机规则与验收场景独占于 ~specs/<capability-path>/spec.org~。
+
+* Architecture & Module Breakdown
+
+** FSM 解析与 delta 段头（~src/core/model/state-machine-parser.ts~）
+
+模块负责解析两类输入：
+
+- 全量 ~stateDiagram-v2~ 文件：用于新建 FSM 或整份替换既有 FSM，文件内不得出现 ~%% ADDED~、~%% MODIFIED~、~%% REMOVED~ 段头。
+- 增量 delta 文件：用于修改全局真源 ~tspec/fsms/<name>.mmd~，文件头声明 ~%% tspec-fsm: mode=delta target=<kebab-id>~（全量持久文件声明 ~%% tspec-fsm: mode=full target=<kebab-id>~），正文按 Mermaid 原生注释段头 ~%% ADDED~、~%% MODIFIED~、~%% REMOVED~ 划分集合。因为三类段头是合法 Mermaid 注释，普通渲染器可直接预览。
+
+匹配键规则如下：
+
+- 状态条目按状态 ID 匹配。
+- 迁移边按三元组 ~(source, event, guard ?? '')~ 匹配，即 ~(源状态, 事件名[, 守卫])~。
+
+文件目标名 ~<name>~ 通过既有 kebab-case 正则校验，并经 ~path.join()~ 与 ~path.resolve()~ 验证落在规划根 ~fsms/~ 边界内，拒绝路径分隔符、盘符前缀、~..~ 与符号链接逃逸。
+
+** 集合语义校验与整图检查（~src/core/model/state-machine-checker.ts~）
+
+增量应用前执行声明式集合校验，任一违规均返回阻断性 ~ERROR~：
+
+- 同一目标（同一状态 ID 或同一边键）在单个 delta 文件内最多出现一次；禁止先 ~ADDED~ 再 ~REMOVED~ 相互抵消，也禁止同时出现在两个段头下。
+- ~%% ADDED~ 目标若已在全局副本中存在，直接报错。
+- ~%% MODIFIED~ 或 ~%% REMOVED~ 目标若在全局副本中不存在，直接报错。
+
+在内存副本上完成合并后，整图检查器运行四项规则：
+
+- 阻断性 ~ERROR~：存在从初态 ~[*]~ 不可达的状态。
+- 阻断性 ~ERROR~：存在没有出边的非终态（死锁风险）。
+- 阻断性 ~ERROR~：存在同一 ~(源状态, 事件名, guard)~ 下的多条竞争出边（非确定性转移）。
+- 非阻断性 ~WARNING~：存在共享同一 ~(源状态, 目标状态)~ 的多条平行边，提示核查是否存在冗余事件或重复建模，但不阻止合法多事件转移通过校验。
+
+** 校验与归档合并（~src/core/models-apply.ts~、~src/core/validation/validator.ts~、~src/core/archive.ts~）
+
+- ~tspec validate~：发现 Change 内的 ~fsms/<name>.mmd~ 时，读取对应全局 ~tspec/fsms/<name>.mmd~（若为新建则基线为空），在内存中应用整份替换或 delta 修订并运行集合校验与整图检查，不修改磁盘上的全局文件。遇到遗留 ~models/~ 或 ~model.mmd~ 时立即报错并给出手动移动到 ~fsms/<name>.mmd~ 的指引。
+- ~tspec archive~：在全量校验通过后原子合并回全局 ~tspec/fsms/<name>.mmd~；合并输出统一剥离 ~%% ADDED~、~%% MODIFIED~、~%% REMOVED~ 注释段头，并写入纯净最终 ~stateDiagram-v2~。
+
+** 轻量检索 CLI（~src/core/spec-query.ts~、~src/commands/fsm.ts~、~src/commands/spec.ts~）
+
+- ~tspec fsm list~：枚举全局规划根 ~fsms/~ 下的所有 ~.mmd~ 状态机，输出名称与基于规划根的规范化相对路径（支持 ~--json~）。
+- ~tspec fsm show <name> [--state <id>] [--event <name>]~：读取单个状态机并按状态 ID 或事件名过滤节点与迁移边（支持 ~--json~）。
+- ~tspec spec list~：枚举主规格目录下的全部能力路径与标题（支持 ~--json~）。
+- ~tspec spec search <query>~：按符号名、错误码或关键字检索 ~spec.org~ 中的 guard/effect 定义、非状态机规则与验收场景，返回命中文件路径、行号与摘要（支持 ~--json~）。
+
+** 前端符号关联展示（~torcho-core/web/live-task-graph/~）
+
+前端加载 ~fsms/<name>.mmd~ 的短符号拓扑，并按 guard、effect、状态与事件符号名自动 JOIN 对应 ~spec.org~ 索引：
+
+- 默认态只渲染节点、事件与短符号名，隐藏长篇文字定义。
+- 用户悬浮或点击迁移边时，弹出对应 guard/effect 的完整定义、失败错误码与关联 ~WHEN~/~THEN~ 验收场景。
+- 当某个符号名在 ~spec.org~ 中未命中时，界面显式标注未解析符号告警，不静默隐藏或伪造说明。
+
+* Technical Trade-offs
+
+- *选用 Mermaid 原生注释段头而非 ~+/-~ 前缀 diff*：~%% ADDED~ / ~%% MODIFIED~ / ~%% REMOVED~ 可被普通 Mermaid 预览器直接解析，无需专用渲染插件；同时在归档合并后剥离段头，避免全局真源积累历史补丁噪声。
+- *选用声明式集合语义而非按顺序应用的操作日志*：禁止同一目标在单个 delta 内重复出现或相互抵消，让审查者无需模拟执行顺序即可看清变更意图，并避免无意义的死改动混入归档。
+- *平行边作为 ~WARNING~ 而非 ~ERROR~*：同一 ~(源状态, 目标状态)~ 上有时确实存在两个语义不同的合法事件（例如手动取消与超时取消都进入取消态），告警既能提醒作者防重，又不误杀合法建模。
+
+* Risks & Boundaries
+
+- *跨平台路径与大小写风险*：Windows 上 ~Node.mmd~ 与 ~node.mmd~ 可能指向同一文件。所有目标 ID 强制 kebab-case 小写校验，并使用 ~path.join()~ / ~path.resolve()~ 做边界 containment 检查。
+- *历史遗留 ~models/~ 文件风险*：一次性切换不提供自动迁移或双读；校验器对遗留路径返回明确错误与单行手动移动命令。
+- *并行实施边界*：本变更按文件独占域拆分为 4 个互斥波次（见 ~tasks.org~），确保同波次内零文件冲突。
+  - Wave 0：~state-machine-parser.ts~ / ~index.ts~、~state-machine-checker.ts~、~spec-query.ts~ 三个互斥叶子并行。
+  - Wave 1：~models-apply.ts~ / ~validator.ts~ / ~archive.ts~ 与 CLI 命令注册（~fsm.ts~ / ~spec.ts~ / ~cli/index.ts~ / ~command-registry.ts~）并行。
+  - Wave 2：模板技能更新与 ~torcho-core/web/live-task-graph/~ 展示层并行。
+  - Wave 3：全量测试与文档收口。

@@ -1,0 +1,80 @@
+#+TITLE: Tasks
+#+STARTUP: num
+#+TSPEC_TASK_MODEL: leaf-v1
+#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED
+
+* TODO Wave 0: 独立选择节点、next 策略与单技能核心（并行互斥叶子）
+:PROPERTIES:
+:ID: 72159245-4820-41ea-ab14-4d1ba717d6cc
+:END:
+并行实现零 torcho 反向依赖的决策记录存储、统一 1 行 next 提示策略与单技能模板收敛。
+** TODO 实现独立 Change 级选择节点与 decisions.yaml 存储
+:PROPERTIES:
+:ID: 0ba72c2f-b54e-4b66-b8e5-38f19edd425d
+:FILES: src/core/change-decisions.ts,src/core/change-metadata/schema.ts
+:END:
+新增 src/core/change-decisions.ts 并核对 src/core/change-metadata/schema.ts 边界：支持任意阶段（如 Revising）挂起记录 reason、resume_state、有限语义 slug（拒绝裸 A/B/C 与 UUID）与必填 --reason，落盘在 Change 目录内且零 torcho 依赖。
+*** Acceptance Criteria
+在无 torcho 进程与 core-state.json 时完成挂起/读取/裁决/原位恢复；不复用任务级 WAITING；裸字母、UUID、未知 slug、空 --reason 与重复挂起均直接报错。
+** TODO 扩展 resolveNextStep 输出唯一 1 行 next 与挂起强提示
+:PROPERTIES:
+:ID: b65a2d65-85ed-41c1-9013-d55d4a8de59d
+:FILES: src/core/change-status-policy.ts,src/core/artifact-graph/instruction-loader.ts
+:END:
+更新 change-status-policy.ts 与 instruction-loader.ts：所有 Change 命令共用单行 next 推导逻辑；decisions.yaml 存在 pending 时强制指向“回答当前待决问题”，禁止提示拆分或推进任务。
+*** Acceptance Criteria
+人类与 JSON 模式复用同一 next 结果；挂起态下 next 明确列出待决问题与可用 slug 裁决命令，不出现继续拆分或推进任务文案。
+** TODO 将 13 个分散技能配置与模板收敛为单个极简 tspec skill
+:PROPERTIES:
+:ID: b3c0d296-4b0f-4aa1-85c1-83e9ef6c68dd
+:FILES: src/core/config.ts,src/core/shared/skill-generation.ts,src/core/templates/skill-templates.ts
+:END:
+更新 config.ts、skill-generation.ts 与 skill-templates.ts，移除 12 个分散技能定义，仅保留单个极简 tspec skill 模板并保留显式旧技能清理名单。
+*** Acceptance Criteria
+getSkillTemplates() 仅返回单个 tspec skill，正文仅包含最小触发说明、CLI 入口与遵守 next/decide 纪律。
+* TODO Wave 1: CLI decide/next 接线、单技能安装与 torcho 单向映射（并行互斥叶子）
+:PROPERTIES:
+:ID: d423b02f-f055-4701-bffc-660ed42f98a3
+:END:
+并行完成 CLI 接线、init/update 单技能清理生成以及 torcho 单向状态映射。
+** TODO 实现 tspec decide 命令并全量接入 1 行 next 提示
+:PROPERTIES:
+:ID: bd7d7e02-f8bb-4b75-ab10-cfad351ceb5a
+:DEPENDS_ON: 0ba72c2f-b54e-4b66-b8e5-38f19edd425d, b65a2d65-85ed-41c1-9013-d55d4a8de59d
+:FILES: src/cli/index.ts,src/commands/decide.ts,src/commands/workflow/instructions.ts,src/commands/show.ts,src/commands/list.ts
+:END:
+新增 src/commands/decide.ts 并在 cli/index.ts、workflow/instructions.ts、show.ts、list.ts 接入挂起/裁决/原位恢复与统一 1 行 next 输出。
+*** Acceptance Criteria
+tspec decide --pending 与 tspec decide <slug> --reason 正常挂起并恢复至 resume_state；挂起态下各 Change 命令均输出回答待决问题的 1 行 next 提示。
+** TODO 更新 init/update 为单技能安装并重生成 skills/ 与 .agents/skills/
+:PROPERTIES:
+:ID: e1d89cea-1ae7-4dd9-9ddc-eef5c1d82a1a
+:DEPENDS_ON: b3c0d296-4b0f-4aa1-85c1-83e9ef6c68dd
+:FILES: src/core/init.ts,src/core/update.ts,skills/**,.agents/skills/**
+:END:
+更新 src/core/init.ts 与 src/core/update.ts：仅安装单个 tspec skill，按显式列表移除遗留 12 个分散技能目录，重新生成 skills/ 与 .agents/skills/。
+*** Acceptance Criteria
+init 在 macOS/Linux/Windows 仅创建 tspec skill 目录；update 清理 12 个旧分散技能目录且 skills/ 与 .agents/skills/ 仅保留单技能。
+** TODO 实现 torcho 侧到 Waiting/needs_authority 的单向映射
+:PROPERTIES:
+:ID: 6b70e9f0-ce81-4529-b897-6595e91f5a4d
+:DEPENDS_ON: 0ba72c2f-b54e-4b66-b8e5-38f19edd425d, b65a2d65-85ed-41c1-9013-d55d4a8de59d
+:FILES: torcho-core/crates/herdr-core/src/orchestration/**
+:END:
+在 torcho-core/crates/herdr-core/src/orchestration/ 中读取 tspec pending 决策并单向映射为 NodeState::Waiting（waitReason = needs_authority, waitOwner = Principal），裁决后通过 tspec decide 写回。
+*** Acceptance Criteria
+torcho 能识别挂起态并展示 needs_authority/Principal，裁决后写回 tspec 解除挂起；tspec 侧零新增对 torcho 的引用。
+* TODO Wave 2: 跨平台测试与文档收口
+:PROPERTIES:
+:ID: ba4706ff-7b14-4eff-9f12-9bfb88706307
+:END:
+补齐独立状态机、挂起恢复、单技能与跨平台路径测试及文档。
+** TODO 补充测试与 docs-lab 文档
+:PROPERTIES:
+:ID: a630cab8-464b-4fc2-9a24-fef67c5bf7b0
+:DEPENDS_ON: bd7d7e02-f8bb-4b75-ab10-cfad351ceb5a, e1d89cea-1ae7-4dd9-9ddc-eef5c1d82a1a, 6b70e9f0-ce81-4529-b897-6595e91f5a4d
+:FILES: test/**,docs-lab/**
+:END:
+在 test/** 覆盖无 torcho 独立挂起/恢复（含 Revising 原位恢复）、slug 与 --reason 校验、挂起态 next 强提示、单技能安装清理与 Windows 路径处理，并更新 docs-lab/**。
+*** Acceptance Criteria
+pnpm build、pnpm lint 与全量相关 vitest 用例通过，文档准确反映单技能与决策恢复契约。

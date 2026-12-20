@@ -1,0 +1,52 @@
+#+TITLE: Spec Delta: fsm-delta-merge
+
+* Purpose
+
+将持久化状态机布局从 ~models/~ 与 ~model.mmd~ 升级为 ~fsms/<name>.mmd~，提供 Mermaid 原生注释段头增量语法、严格集合语义校验、整图结构检查、平行边防重告警以及归档剥离合并契约。
+
+* ADDED Requirements
+
+** Requirement: FSM directory and filename cutover without legacy fallback
+The system SHALL store persistent state machines under ~fsms/<name>.mmd~ inside the resolved planning root (default ~tspec/fsms/<name>.mmd~, or configured override such as ~.torcho/tspec/fsms/<name>.mmd~) using ~path.join()~ and ~path.resolve()~ across macOS, Linux, and Windows, and SHALL reject legacy ~models/~ or ~model.mmd~ inputs without silent fallback.
+
+*** Scenario: Reject legacy models directory or model.mmd
+- *WHEN* ~tspec validate~ runs on a repository or change containing ~models/~ or ~model.mmd~
+- *THEN* validation exits non-zero with an error instructing the author to move the file to ~fsms/<name>.mmd~
+- *AND* legacy files are not read as active FSM definitions
+
+*** Scenario: Reject escaping or non-kebab FSM target names on Windows and POSIX
+- *WHEN* a change declares an FSM target containing path separators, drive prefixes, traversal segments, or uppercase characters
+- *THEN* the parser rejects the target before accessing the filesystem outside ~fsms/~
+
+** Requirement: Native Mermaid delta headers and declarative set validation
+The system SHALL accept full ~stateDiagram-v2~ files without delta headers for new FSMs or wholesale replacement, and SHALL accept ~%% ADDED~, ~%% MODIFIED~, and ~%% REMOVED~ comment section headers for incremental updates matched by state ID or edge key ~(source, event[, guard])~.
+
+*** Scenario: Apply valid delta headers in memory during validate
+- *WHEN* a change contains ~fsms/node.mmd~ with valid ~%% ADDED~, ~%% MODIFIED~, and ~%% REMOVED~ entries targeting an existing global ~fsms/node.mmd~
+- *THEN* ~tspec validate~ merges the delta onto an in-memory copy of the global file and runs full-graph checks without mutating the global file on disk
+
+*** Scenario: Reject duplicate or cancelling targets within one delta file
+- *WHEN* a single delta file mentions the same state ID or edge key more than once, including ~%% ADDED~ followed by ~%% REMOVED~
+- *THEN* ~tspec validate~ fails with an error identifying the conflicting target
+
+*** Scenario: Reject existing ADDED target and missing MODIFIED or REMOVED target
+- *WHEN* a delta file places an existing target under ~%% ADDED~ or a missing target under ~%% MODIFIED~ or ~%% REMOVED~
+- *THEN* ~tspec validate~ fails with an error naming the target and section
+
+** Requirement: Full-graph structural checks and parallel-edge warning
+The system SHALL check the merged FSM graph for unreachable states, deadlock non-terminal states without outgoing transitions, and non-deterministic transitions sharing ~(source, event, guard)~ as errors, and SHALL emit a warning when multiple edges share the same ~(source, target)~ pair.
+
+*** Scenario: Fail on unreachable, deadlock, or non-deterministic transitions
+- *WHEN* the merged FSM graph contains an unreachable state, a non-terminal sink state, or competing outgoing edges for the same ~(source, event, guard)~
+- *THEN* ~tspec validate~ reports an error and blocks archiving
+
+*** Scenario: Warn on parallel edges sharing the same source and target
+- *WHEN* the merged FSM graph contains two valid distinct-event transitions between the same ~(source, target)~ pair
+- *THEN* ~tspec validate~ emits a parallel-edge warning without blocking validation
+
+** Requirement: Clean archive merge stripping delta headers
+The system SHALL atomically merge validated FSM changes into the global ~fsms/<name>.mmd~ on ~tspec archive~, stripping all ~%% ADDED~, ~%% MODIFIED~, and ~%% REMOVED~ comment headers so the persisted global file remains pure ~stateDiagram-v2~.
+
+*** Scenario: Archive produces pure stateDiagram-v2 without delta headers
+- *WHEN* ~tspec archive~ completes for a change that modified ~fsms/node.mmd~ via delta headers
+- *THEN* the global ~fsms/node.mmd~ contains the merged final states and transitions with no ~%% ADDED~, ~%% MODIFIED~, or ~%% REMOVED~ section headers remaining
