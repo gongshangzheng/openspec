@@ -1,12 +1,11 @@
 ---
 name: openspec-sync-specs
-description: Sync delta specs from an OpenSpec change to main specs. Use when the user wants to update main specs with changes from a delta spec, without archiving the change. Also use when the user says "openspec sync" or "opsx sync".
-allowed-tools: Bash(openspec:*)
+description: Sync delta specs from an OpenSpec change to main specs. Use when the user wants to update main specs with changes from a delta spec, without archiving the change. Also use when the user says "tspec sync" or "opsx sync".
+allowed-tools: Bash(tspec:*)
 license: MIT
-compatibility: Requires openspec CLI.
+compatibility: Requires tspec CLI.
 metadata:
-  internal: true
-  author: openspec
+  author: tspec
   version: "1.0"
 ---
 
@@ -16,13 +15,13 @@ Sync delta specs from a change to main specs.
 
 This is an **agent-driven** operation - you will read delta specs and directly edit main specs to apply the changes. This allows intelligent merging (e.g., adding a scenario without copying the entire requirement).
 
-**Store selection:** If targeting a registered store, run `openspec store list --json`, then pass `--store <id>` on all store-scoped CLI commands (treat `--store <id>` as sticky for the rest of the workflow). Every unscoped example of those commands below is shorthand: before running it, append the flag. Without a store, commands act on the nearest `openspec/` root.
+**Store selection:** If targeting a registered store, run `tspec store list --json`, then pass `--store <id>` on all store-scoped CLI commands (treat `--store <id>` as sticky for the rest of the workflow). Every unscoped example of those commands below is shorthand: before running it, append the flag. Without a store, commands act on the nearest `tspec/` root.
 
-**Project check:** Before any write (`new change`, `archive`, `sync`, or artifact edits), run `openspec list --json` (with `--store <id>` if a store is selected) and check `root` (a non-zero exit with `"root": null` is normal).
+**Project check:** Before any write (`new change`, `archive`, `sync`, or artifact edits), run `tspec list --json` (with `--store <id>` if a store is selected) and check `root` (a non-zero exit with `"root": null` is normal).
 - If an error starts with `Declared in` or `Invalid store declaration in`, stop before writing and show its `message` and `fix`.
 - **Auto-selected** (user did not name OpenSpec or this skill) with `"root": null`: drop OpenSpec and answer normally without mentioning OpenSpec setup.
-- **Explicit OpenSpec request** (user named or invoked OpenSpec/this skill) with `"root": null`: stop before writing and ask whether to run `openspec init`, pass `--store <id>`, or continue without OpenSpec.
-- Never run `openspec init` or create `openspec/` files as a side effect.
+- **Explicit OpenSpec request** (user named or invoked OpenSpec/this skill) with `"root": null`: stop before writing and ask whether to run `tspec init`, pass `--store <id>`, or continue without OpenSpec.
+- Never run `tspec init` or create `tspec/` files as a side effect. When a repository overrides the planning root (for example `.torcho/tspec/` via `TSPEC_DIR`), `tspec` does not modify `.gitignore` automatically; if `.torcho/` is ignored and you want to track planning docs, add `!.torcho/tspec/` manually.
 
 `<capability-path>` is the spec directory relative to `specs/` (for example, `user-auth` or `identity/user-auth`). Preserve the full path from each delta spec when resolving its main spec.
 
@@ -35,7 +34,7 @@ This is an **agent-driven** operation - you will read delta specs and directly e
    If a name is provided, use it. Otherwise:
    - Infer from conversation context if the user mentioned a change
    - Auto-select if only one active change exists
-   - If ambiguous, run `openspec list --json` to get available changes and ask the user to select one
+   - If ambiguous, run `tspec list --json` to get available changes and ask the user to select one
 
    When prompting, show changes that have delta specs (under `specs/` directory).
 
@@ -45,10 +44,10 @@ This is an **agent-driven** operation - you will read delta specs and directly e
 
    Run:
    ```bash
-   openspec status --change "<name>" --json
+   tspec status --change "<name>" --json
    ```
 
-   The JSON includes `planningHome.root`. Main specs live under `<planningHome.root>/openspec/specs/` — use that (store-aware) root for every main-spec path below, not a hardcoded repo path. When a store is selected it points at the store, not the current repository.
+   The JSON includes `planningHome.root`. Main specs live under `<planningHome.root>/tspec/specs/` — use that (store-aware) root for every main-spec path below, not a hardcoded repo path. When a store is selected it points at the store, not the current repository.
 
 3. **Find delta specs**
 
@@ -84,7 +83,7 @@ This is an **agent-driven** operation - you will read delta specs and directly e
 
    Before the first main-spec write, obtain one current specs-rule snapshot:
    - If archive invoked this workflow inline and supplied a valid snapshot from
-     `openspec instructions specs --change "<name>" --json`, reuse it and do not
+     `tspec instructions specs --change "<name>" --json`, reuse it and do not
      fetch the same instructions again.
    - Otherwise run that command once now with the same selected-root flags.
    - If the direct lookup exits non-zero or returns invalid artifact-instruction
@@ -102,9 +101,9 @@ This is an **agent-driven** operation - you will read delta specs and directly e
 
    a. **Read the delta spec** to understand the intended changes
 
-   b. **Read the main spec** at `<planningHome.root>/openspec/specs/<capability-path>/spec.md` (may not exist yet)
+   b. **Read the main spec** at `<planningHome.root>/tspec/specs/<capability-path>/spec.md` (may not exist yet)
 
-      **If it does not exist yet** (a new capability), match what `openspec archive` does:
+      **If it does not exist yet** (a new capability), match what `tspec archive` does:
       only ADDED requirements may be applied - step d creates the spec from them.
       MODIFIED and RENAMED have no requirement to act on, so stop the sync for that
       capability and report that its main spec does not exist and only ADDED is allowed
@@ -155,7 +154,7 @@ This is an **agent-driven** operation - you will read delta specs and directly e
 
       **`## Purpose` in the delta:**
       - The main spec already has one and it is authoritative - leave it alone
-        (this is what `openspec archive` does; it warns and moves on)
+        (this is what `tspec archive` does; it warns and moves on)
 
    d. **Create new main spec** if capability doesn't exist yet:
       - Only when the delta has ADDED requirements to put in it and no MODIFIED or
@@ -163,18 +162,18 @@ This is an **agent-driven** operation - you will read delta specs and directly e
         and leave the specs directory untouched. For a REMOVED-only delta, if the change's
         `.openspec.yaml` declares `retire_capabilities: true`, report it as already retired
         and continue without recreating the spec. Without that marker, report the sync as blocked:
-        `openspec archive` rejects it with `Spec must have at least one requirement`.
+        `tspec archive` rejects it with `Spec must have at least one requirement`.
         An empty delta has no operations to sync; report it as blocked too.
         Never write an empty `## Requirements` section.
-      - Create `<planningHome.root>/openspec/specs/<capability-path>/spec.md`
+      - Create `<planningHome.root>/tspec/specs/<capability-path>/spec.md`
       - Add Purpose section: copy the delta's `## Purpose` body verbatim when it has one
-        (this is what `openspec archive` does); only write a brief TBD placeholder when it does not
+        (this is what `tspec archive` does); only write a brief TBD placeholder when it does not
       - Add Requirements section with the ADDED requirements
       - Follow the **Main Spec Format Reference** below
 
 5. **Validate updated main specs**
 
-   Run `openspec validate --specs` with the same selected-root flags used earlier.
+   Run `tspec validate --specs` with the same selected-root flags used earlier.
    If validation fails, report the problems and do not claim the sync succeeded.
 
 6. **Show summary**
@@ -251,7 +250,7 @@ The system SHALL do something new.
 **Key Principle: Intelligent Merging**
 
 Unlike programmatic merging, you merge rather than overwrite:
-- A MODIFIED block carries the whole requirement - body plus every scenario that survives the change. `openspec validate` and `openspec archive` both reject one that drops a scenario the main spec still has.
+- A MODIFIED block carries the whole requirement - body plus every scenario that survives the change. `tspec validate` and `tspec archive` both reject one that drops a scenario the main spec still has.
 - Keep anything the delta does not mention, in the main spec's existing order
 - Use your judgment to merge changes sensibly
 
@@ -275,10 +274,10 @@ Main specs are now updated. The change remains active - keep its documents and t
 
 **Native Org Specs (`spec.org`)**
 
-- When the change schema uses `.org` artifacts (`spec-driven-org` or a custom `.org` fork), delta specs live at `<changeRoot>/specs/<capability-path>/spec.org` and main specs live at `<planningHome.root>/openspec/specs/<capability-path>/spec.org`
+- When the change schema uses `.org` artifacts (`spec-driven-org` or a custom `.org` fork), delta specs live at `<changeRoot>/specs/<capability-path>/spec.org` and main specs live at `<planningHome.root>/tspec/specs/<capability-path>/spec.org`
 - Write every merged main spec in Org syntax (Org headings, property drawers, lists, `=code=` inline spans, source blocks, tables); never use Markdown syntax
-- Run `openspec sync "<name>"` (with the same selected-root flags) to merge native `spec.org` deltas into main `spec.org` files while preserving existing Org headers/headings (`#+TITLE:`, `* Purpose`, `* Requirements`, `** Requirement:`, `*** Scenario:`) and line endings
-- `openspec sync` keeps the change active after updating main `spec.org`, so `openspec archive "<name>"` can run idempotently once Org tasks pass evidence verification
+- Run `tspec sync "<name>"` (with the same selected-root flags) to merge native `spec.org` deltas into main `spec.org` files while preserving existing Org headers/headings (`#+TITLE:`, `* Purpose`, `* Requirements`, `** Requirement:`, `*** Scenario:`) and line endings
+- `tspec sync` keeps the change active after updating main `spec.org`, so `tspec archive "<name>"` can run idempotently once Org tasks pass evidence verification
 - Never convert `.org` specs into `.md` or create a `tasks.md` projection
 
 **Guardrails**
@@ -293,4 +292,4 @@ Main specs are now updated. The change remains active - keep its documents and t
 - Fetch specs instructions once for direct sync, or reuse the archive-supplied snapshot inline
 - Stop before every main-spec write on a non-zero or invalid JSON specs-instruction response
 - Artifact rules constrain only the specs being written and are never copied into output files
-- For native Org schemas (`spec-driven-org` or custom `.org` forks), merge `spec.org` in Org syntax into `<planningHome.root>/openspec/specs/<capability-path>/spec.org` via `openspec sync "<name>"` and never create `tasks.md`
+- For native Org schemas (`spec-driven-org` or custom `.org` forks), merge `spec.org` in Org syntax into `<planningHome.root>/tspec/specs/<capability-path>/spec.org` via `tspec sync "<name>"` and never create `tasks.md`

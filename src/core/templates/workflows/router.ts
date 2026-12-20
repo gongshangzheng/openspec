@@ -14,27 +14,27 @@ const WITHOUT_SKILLS = `# Doing a step without its skill
 
 ${LIVING_CHANGE_GUIDANCE}
 
-Use this when the skill for a step is not installed. Each section is the CLI path for one skill. Run the commands from the project root and read their \`--json\` output. The user can install the skill instead with \`openspec config profile\`, then \`openspec update\`.
+Use this when the skill for a step is not installed. Each section is the CLI path for one skill. Run the commands from the project root and read their \`--json\` output. The user can install the skill instead with \`tspec config profile\`, then \`tspec update\`.
 
 ## /opsx:explore
 
-Exploring is a conversation, not a command. Read \`openspec list --json\`, the specs that matter, and the code, then think the problem through with the user. Write no code and no change files until they decide what to build.
+Exploring is a conversation, not a command. Read \`tspec list --json\`, the specs that matter, and the code, then think the problem through with the user. Write no code and no change files until they decide what to build.
 
 ## /opsx:propose, /opsx:new, /opsx:continue, /opsx:ff
 
-1. Start the change: \`openspec new change "<name>"\`, using a short kebab-case name.
-2. Run \`openspec status --change "<name>" --json\` to see which artifacts are ready.
-3. For each artifact you write, run \`openspec instructions <artifact-id> --change "<name>" --json\` and follow its \`instruction\` and \`template\`. Write the file at its \`outputPath\`.
+1. Start the change: \`tspec new change "<name>"\`, using a short kebab-case name.
+2. Run \`tspec status --change "<name>" --json\` to see which artifacts are ready.
+3. For each artifact you write, run \`tspec instructions <artifact-id> --change "<name>" --json\` and follow its \`instruction\` and \`template\`. Write the file at its \`outputPath\`.
    For \`.org\` artifacts, follow the returned \`syntaxHint\` and write Org syntax only (never Markdown syntax).
 4. Repeat steps 2 and 3. Stop after one artifact for a step-by-step change; keep going until planning is complete when the user wants the whole plan.
 
 ## /opsx:update
 
-Read the change's files, revise the ones the user asked about or that new facts require, then run \`openspec validate "<name>"\` and fix what it reports. Change planning files only, never code. For \`.org\` artifacts, follow the returned \`syntaxHint\` and keep the files in Org syntax, never Markdown syntax.
+Read the change's files, revise the ones the user asked about or that new facts require, then run \`tspec validate "<name>"\` and fix what it reports. Change planning files only, never code. For \`.org\` artifacts, follow the returned \`syntaxHint\` and keep the files in Org syntax, never Markdown syntax.
 
 ## /opsx:apply
 
-Run \`openspec instructions apply --change "<name>" --json\`, read the files it lists under \`contextFiles\`, then do the pending tasks. Markdown changes tick each task in \`tasks.md\` (\`- [ ]\` to \`- [x]\`); Org changes use \`openspec task\` commands on \`tasks.org\` and never use Markdown checkboxes. For Org tasks, start or advance the current task with \`openspec task next --start --change "<name>" --json\`, which returns the role contract and start guidance. View runnable tasks and parallel waves with \`openspec task next --runnable --waves --change "<name>" --json\`, advance the non-conflicting leaves of a wave in parallel, and use \`openspec task list --change "<name>"\` to view tasks in document order. Use \`openspec graph\` only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans; it is not a pre-start step. Manual \`openspec task start\` follows the same role contract and scope review.
+Run \`tspec instructions apply --change "<name>" --json\`, read the files it lists under \`contextFiles\`, then do the pending tasks. Markdown changes tick each task in \`tasks.md\` (\`- [ ]\` to \`- [x]\`); Org changes use \`tspec task\` commands on \`tasks.org\` and never use Markdown checkboxes. For Org tasks, start or advance the current task with \`tspec task next --start --change "<name>" --json\`, which returns the role contract and start guidance. View runnable tasks and parallel waves with \`tspec task next --runnable --waves --change "<name>" --json\`, advance the non-conflicting leaves of a wave in parallel, and use \`tspec task list --change "<name>"\` to view tasks in document order. Use \`tspec graph\` only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans; it is not a pre-start step. Manual \`tspec task start\` follows the same role contract and scope review.
 
 ## /opsx:verify
 
@@ -42,11 +42,11 @@ Read the change's tasks and specs, then check the code against each: every task 
 
 ## /opsx:sync
 
-No command updates the main specs and keeps the change open. Either merge each file under \`openspec/changes/<name>/specs/\` into the matching \`openspec/specs/<capability>/spec.md\` by hand and run \`openspec validate --specs\`, or archive the change, which merges them for you.
+No command updates the main specs and keeps the change open. Either merge each file under \`tspec/changes/<name>/specs/\` into the matching \`tspec/specs/<capability>/spec.md\` by hand and run \`tspec validate --specs\`, or archive the change, which merges them for you.
 
 ## /opsx:archive, /opsx:bulk-archive
 
-First check the change is finished: \`openspec status --change "<name>" --json\` shows its artifacts, and \`openspec list --json\` shows \`completedTasks\` of \`totalTasks\`. If anything is unfinished, tell the user and ask before you go on. Then run \`openspec archive "<name>" --yes\`, which merges the change's spec updates into the main specs and moves the change to the archive. For several changes, do one at a time.
+First check the change is finished: \`tspec status --change "<name>" --json\` shows its artifacts, and \`tspec list --json\` shows \`completedTasks\` of \`totalTasks\`. If anything is unfinished, tell the user and ask before you go on. Then run \`tspec archive "<name>" --yes\`, which merges the change's spec updates into the main specs and moves the change to the archive. For several changes, do one at a time.
 
 ## /opsx:onboard
 
@@ -59,11 +59,11 @@ ${LIVING_CHANGE_GUIDANCE}
 
 Use this when the user asks where things stand or what to do next. Look before you answer:
 
-- \`openspec list --json\` lists the changes in progress.
-- \`openspec status --change "<name>" --json\` shows which parts of a change's plan exist and what comes next. \`openspec status --all --json\` does this for every change.
-- \`openspec show "<name>"\` prints a change or a spec.
-- Dependencies and waves (波次) for one change: \`openspec task graph --change "<name>"\` prints the text summary (nodes, dependency edges, ready/blocked state, diagnostics). Add \`--format html\` for a single-file wave view, or \`--serve\` for the live read-only wave page. Use it when the user asks which task blocks which, what can start now, or how the work groups into waves.
-- If the user names a store, add \`--store <id>\` to each of these. \`openspec store list --json\` lists the stores.
+- \`tspec list --json\` lists the changes in progress.
+- \`tspec status --change "<name>" --json\` shows which parts of a change's plan exist and what comes next. \`tspec status --all --json\` does this for every change.
+- \`tspec show "<name>"\` prints a change or a spec.
+- Dependencies and waves (波次) for one change: \`tspec task graph --change "<name>"\` prints the text summary (nodes, dependency edges, ready/blocked state, diagnostics). Add \`--format html\` for a single-file wave view, or \`--serve\` for the live read-only wave page. Use it when the user asks which task blocks which, what can start now, or how the work groups into waves.
+- If the user names a store, add \`--store <id>\` to each of these. \`tspec store list --json\` lists the stores.
 
 Say where things stand in a sentence or two, name the next step and the skill that does it, and offer to do it. Do not start it until they say so.
 `;
@@ -72,39 +72,40 @@ const ANSWERS = `# Answers to common questions
 
 ${LIVING_CHANGE_GUIDANCE}
 
-Use this when the user asks how OpenSpec works or how to set it up. Check an answer against the CLI's own help (\`openspec <command> --help\`) before you rely on a flag.
+Use this when the user asks how OpenSpec works or how to set it up. Check an answer against the CLI's own help (\`tspec <command> --help\`) before you rely on a flag.
 
 ## Where things live
 
-- \`openspec/specs/<capability>/spec.md\`: how the system behaves today, as requirements with scenarios.
-- \`openspec/changes/<name>/\`: one planned change. Usually \`proposal.md\`, \`specs/\` (the spec updates), \`design.md\` (optional), and \`tasks.md\`.
+- \`tspec/specs/<capability>/spec.md\`: how the system behaves today, as requirements with scenarios.
+- \`tspec/changes/<name>/\`: one planned change. Usually \`proposal.md\`, \`specs/\` (the spec updates), \`design.md\` (optional), and \`tasks.md\`.
 - Org-schema changes (\`spec-driven-org\`) keep \`proposal.org\`, \`specs/**/*.org\`, \`design.org\`, and \`tasks.org\`; every \`.org\` change document uses Org syntax, never Markdown syntax.
-- \`openspec/changes/archive/\`: finished changes.
-- \`openspec/config.yaml\`: the project's schema, \`context\` lines every agent reads, and per-artifact \`rules\`.
+- \`tspec/changes/archive/\`: finished changes.
+- \`tspec/config.yaml\`: the project's schema, \`context\` lines every agent reads, and per-artifact \`rules\`.
+- Override the planning root with a repository-relative path (for example \`.torcho/tspec/\` via \`TSPEC_DIR\`). \`tspec\` does not modify \`.gitignore\` automatically; if \`.torcho/\` is ignored and you want to track planning docs, add \`!.torcho/tspec/\` manually.
 
 ## Checking things
 
-- What is in progress: \`openspec list\`. The specs: \`openspec list --specs\`.
-- Where one change stands: \`openspec status --change "<name>"\`.
-- Read a change or a spec: \`openspec show "<name>"\`.
-- Check the files are well formed: \`openspec validate "<name>"\`, or \`openspec validate --all\`.
-- A dashboard of everything: \`openspec view\`.
+- What is in progress: \`tspec list\`. The specs: \`tspec list --specs\`.
+- Where one change stands: \`tspec status --change "<name>"\`.
+- Read a change or a spec: \`tspec show "<name>"\`.
+- Check the files are well formed: \`tspec validate "<name>"\`, or \`tspec validate --all\`.
+- A dashboard of everything: \`tspec view\`.
 
 ## Setting things up
 
-- Set up a project, or add an agent to it: \`openspec init\`.
-- Choose which skills are installed: \`openspec config profile\`, then \`openspec update\` in each project.
-- Refresh the skills after upgrading OpenSpec: \`openspec update\`.
-- Teach agents something about this project: add a short line under \`context\` in \`openspec/config.yaml\`. Edit the file only after the user approves the wording.
-- See or change the artifact workflow: \`openspec schemas\` lists the schemas, \`openspec templates\` shows where each artifact's template comes from.
+- Set up a project, or add an agent to it: \`tspec init\`.
+- Choose which skills are installed: \`tspec config profile\`, then \`tspec update\` in each project.
+- Refresh the skills after upgrading OpenSpec: \`tspec update\`.
+- Teach agents something about this project: add a short line under \`context\` in \`tspec/config.yaml\`. Edit the file only after the user approves the wording.
+- See or change the artifact workflow: \`tspec schemas\` lists the schemas, \`tspec templates\` shows where each artifact's template comes from.
 
 ## Stores
 
-A store is a separate OpenSpec repository registered on this machine, for specs that live outside the code. \`openspec store --help\` lists its commands. Most commands accept \`--store <id>\` to work in a store instead of this project.
+A store is a separate OpenSpec repository registered on this machine, for specs that live outside the code. \`tspec store --help\` lists its commands. Most commands accept \`--store <id>\` to work in a store instead of this project.
 
 ## Something is wrong
 
-- Run \`openspec doctor\` and read what it reports.
+- Run \`tspec doctor\` and read what it reports.
 `;
 
 export function getRouterSkillTemplate(): SkillTemplate {
@@ -117,11 +118,11 @@ You are the starting point for anything OpenSpec in this project. Work out what 
 
 **How OpenSpec fits together**
 
-- \`openspec/specs/\` says how the system behaves today.
-- \`openspec/changes/<name>/\` holds one planned change: its proposal, spec updates, design and tasks.
-- A change usually goes: explore (optional), propose, apply, verify (optional), archive. Archiving updates the specs and moves the change to \`openspec/changes/archive/\`.
+- \`tspec/specs/\` says how the system behaves today.
+- \`tspec/changes/<name>/\` holds one planned change: its proposal, spec updates, design and tasks.
+- A change usually goes: explore (optional), propose, apply, verify (optional), archive. Archiving updates the specs and moves the change to \`tspec/changes/archive/\`.
 - Change documents and tasks are living: update proposal, design, specs, and tasks whenever facts, constraints, errors, or missed tasks call for it, following Org syntax and existing CLI steps.
-- For Org tasks, start or advance the current task with \`openspec task next --start --change <name> --json\` to receive the role contract and start guidance. View runnable tasks and parallel waves with \`openspec task next --runnable --waves --change <name> --json\`, and use \`openspec task list --change <name>\` to view tasks in document order. Use \`openspec graph\` only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans; it is not a pre-start step.
+- For Org tasks, start or advance the current task with \`tspec task next --start --change <name> --json\` to receive the role contract and start guidance. View runnable tasks and parallel waves with \`tspec task next --runnable --waves --change <name> --json\`, and use \`tspec task list --change <name>\` to view tasks in document order. Use \`tspec graph\` only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans; it is not a pre-start step.
 
 **When the user is unsure**
 
@@ -131,7 +132,7 @@ If they ask how OpenSpec works or how to set something up, read \`references/ans
 
 **Dependency and wave questions**
 
-If the user asks about task dependencies, waves (波次), who blocks whom, or what can start now, answer from the task graph, not from the task list layout: run \`openspec task graph --change "<name>"\` for the text summary, and \`--format html\` or \`--serve\` when they want to see the wave view. Waves follow the dependency topology: a task with no unfinished dependency is in wave 0 (leftmost, can run first); otherwise its wave is 1 + the highest wave of its unfinished dependencies. Tasks in the same wave share a column, dependency edges run left to right, and finished dependencies do not block. Division of labor with torcho: the OpenSpec graph only presents dependencies and waves — the fact source stays the \`openspec_entry\` \`ready\`/\`blockedBy\` snapshot (\`openspec task graph --json\`). Whether a writer may actually be dispatched, and whether two tasks' write scopes conflict, is decided finally by \`torcho graph\`/\`torcho delegate\`; a graph page never substitutes for that admission check.
+If the user asks about task dependencies, waves (波次), who blocks whom, or what can start now, answer from the task graph, not from the task list layout: run \`tspec task graph --change "<name>"\` for the text summary, and \`--format html\` or \`--serve\` when they want to see the wave view. Waves follow the dependency topology: a task with no unfinished dependency is in wave 0 (leftmost, can run first); otherwise its wave is 1 + the highest wave of its unfinished dependencies. Tasks in the same wave share a column, dependency edges run left to right, and finished dependencies do not block. Division of labor with torcho: the OpenSpec graph only presents dependencies and waves — the fact source stays the \`openspec_entry\` \`ready\`/\`blockedBy\` snapshot (\`tspec task graph --json\`). Whether a writer may actually be dispatched, and whether two tasks' write scopes conflict, is decided finally by \`torcho graph\`/\`torcho delegate\`; a graph page never substitutes for that admission check.
 
 **Pick the skill**
 
@@ -153,7 +154,7 @@ When the user asks for work, find the row that matches, then use that skill and 
 | take a guided first run through OpenSpec | \`/opsx:onboard\` |
 
 - If the request could mean more than one row, ask which, naming the choices.
-- If the skill for the row is not installed, say so, then read \`references/without-skills.md\` and follow the section for that skill. Tell the user they can install it with \`openspec config profile\`, then \`openspec update\`.
+- If the skill for the row is not installed, say so, then read \`references/without-skills.md\` and follow the section for that skill. Tell the user they can install it with \`tspec config profile\`, then \`tspec update\`.
 
 **Several steps at once**
 
@@ -161,14 +162,14 @@ If the request asks for more than one row, such as "verify this change, then arc
 
 **If this project does not use OpenSpec**
 
-If you picked this skill yourself and \`openspec list --json\` reports \`"root": null\`, set OpenSpec aside and answer the request normally. If the user asked for OpenSpec, offer to set it up with \`openspec init\`.`,
+If you picked this skill yourself and \`tspec list --json\` reports \`"root": null\`, set OpenSpec aside and answer the request normally. If the user asked for OpenSpec, offer to set it up with \`tspec init\`.`,
     references: {
       'without-skills.md': WITHOUT_SKILLS,
       'answers.md': ANSWERS,
       'where-things-stand.md': WHERE_THINGS_STAND,
     },
     license: 'MIT',
-    compatibility: 'Requires openspec CLI.',
-    metadata: { author: 'openspec', version: '1.0' },
+    compatibility: 'Requires tspec CLI.',
+    metadata: { author: 'tspec', version: '1.0' },
   };
 }

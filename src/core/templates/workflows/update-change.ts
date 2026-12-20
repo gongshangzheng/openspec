@@ -11,10 +11,10 @@ import { LIVING_CHANGE_GUIDANCE, ORG_SKILL_GUIDANCE } from '../../org-authoring-
 import { ORG_TASK_CREATE_GUIDANCE } from './org-task.js';
 
 const CONTINUE_SCOPE_NOTE =
-  'Revise existing artifacts. If an artifact is missing, identify it and show the next ready artifact from `openspec status --change "<name>" --json`.';
+  'Revise existing artifacts. If an artifact is missing, identify it and show the next ready artifact from `tspec status --change "<name>" --json`.';
 
 const CONTINUE_CREATE_THEM =
-  'show how to create the next ready artifact with `openspec instructions "<artifact-id>" --change "<name>" --json`';
+  'show how to create the next ready artifact with `tspec instructions "<artifact-id>" --change "<name>" --json`';
 
 const CONTINUE_NEXT_STEP =
   'give the CLI command for the next ready artifact';
@@ -32,19 +32,19 @@ const APPLY_GUARDRAIL =
   'stop after revising the plan and identify any code changes it calls for';
 
 const ARCHIVE_HANDOFF =
-  'suggest archiving with `openspec archive "<name>"`';
+  'suggest archiving with `tspec archive "<name>"`';
 
 const INTENT_CHANGE_GUARDRAIL =
-  'ask for a distinct unused name and recommend `openspec new change "<new-change-name>"`';
+  'ask for a distinct unused name and recommend `tspec new change "<new-change-name>"`';
 
 const ORG_UPDATE_GUIDANCE =
-  '- When revising a change whose schema uses `.org` artifacts (such as `spec-driven-org` or custom `.org` forks), follow the 5-file layout (required `proposal.org`, `specs/<capability-path>/spec.org`, `tasks.org`; optional `design.org` for architecture, module breakdown, technical trade-offs, risks, and boundaries; optional `model.mmd` for core state-machine and execution-flow abstractions in Mermaid `stateDiagram-v2` with `state "Title" as ID`, `event [guard] / effect # note`, and `note right of ID ... end note`; `scope=persistent target=<kebab-id>` promotes to `openspec/models/<target>.mmd` on archive while ephemeral models archive only with the change; never create `model.view.json`). Edit `.org` artifacts natively in Org syntax (never Markdown or plain text), honor any `syntaxHint` returned by `openspec instructions <artifact-id>`, and manage tracked `.org` tasks via `openspec task edit` / `create` / `remove` / `reorder` / `move` / `split` / `reopen` rather than creating Markdown task projections. ' +
+  '- When revising a change whose schema uses `.org` artifacts (such as `spec-driven-org` or custom `.org` forks), follow the 5-file layout (required `proposal.org`, `specs/<capability-path>/spec.org`, `tasks.org`; optional `design.org` for architecture, module breakdown, technical trade-offs, risks, and boundaries; optional `model.mmd` for core state-machine and execution-flow abstractions in Mermaid `stateDiagram-v2` with `state "Title" as ID`, `event [guard] / effect # note`, and `note right of ID ... end note`; `scope=persistent target=<kebab-id>` promotes to `tspec/models/<target>.mmd` on archive while ephemeral models archive only with the change; never create `model.view.json`). Edit `.org` artifacts natively in Org syntax (never Markdown or plain text), honor any `syntaxHint` returned by `tspec instructions <artifact-id>`, and manage tracked `.org` tasks via `tspec task edit` / `create` / `remove` / `reorder` / `move` / `split` / `reopen` rather than creating Markdown task projections. ' +
   ORG_TASK_CREATE_GUIDANCE;
 
 export function getUpdateChangeSkillTemplate(): SkillTemplate {
   return {
     name: 'openspec-update-change',
-    description: "Update an OpenSpec change by revising its existing planning artifacts and keeping them coherent with one another. Use when the user wants to revise a change's plan, fold new decisions into it, or reconcile its artifacts after an edit. Also use when the user says \"openspec update change\" or \"opsx update\". If the user means the openspec update CLI command, which refreshes generated files, run that command instead. Never edits code.",
+    description: "Update an OpenSpec change by revising its existing planning artifacts and keeping them coherent with one another. Use when the user wants to revise a change's plan, fold new decisions into it, or reconcile its artifacts after an edit. Also use when the user says \"tspec update change\" or \"opsx update\". If the user means the tspec update CLI command, which refreshes generated files, run that command instead. Never edits code.",
     instructions: `Revise a change's existing planning artifacts and keep them coherent. Never edit code.
 
 ${ORG_SKILL_GUIDANCE}
@@ -66,7 +66,7 @@ ${CONTINUE_SCOPE_NOTE}
    If a name is provided, use it. Otherwise:
    - Infer from conversation context if the user mentioned a change
    - Auto-select if only one active change exists
-   - If ambiguous, run \`openspec list --json\` to get available changes sorted by most recently modified, and ask the user to select one
+   - If ambiguous, run \`tspec list --json\` to get available changes sorted by most recently modified, and ask the user to select one
 
    When prompting, present the top 3-4 most recently modified changes as options, showing:
    - Change name
@@ -79,7 +79,7 @@ ${CONTINUE_SCOPE_NOTE}
 
 2. **Get the change's artifacts**
    \`\`\`bash
-   openspec status --change "<name>" --json
+   tspec status --change "<name>" --json
    \`\`\`
    Parse the JSON to understand current state. The response includes:
    - \`schemaName\`: The workflow schema being used (e.g., "spec-driven-org", "spec-driven")
@@ -101,7 +101,7 @@ ${CONTINUE_SCOPE_NOTE}
    - Note everything that is now inconsistent, missing, or contradictory.
    - Propose revisions to files that already exist (\`existingOutputPaths\`). If an artifact has no existing output files and status \`ready\` or \`blocked\`, note it and ${CONTINUE_CREATE_THEM}. Leave \`skipped\` artifacts untouched; do not treat them as missing or defer them to the continue workflow.
    - A glob artifact (e.g. \`specs/**/*.md\`) is marked \`done\` after at least one file matches, and the continue workflow only handles \`ready\` artifacts. When reconciliation identifies a missing file for a glob artifact whose \`existingOutputPaths\` is non-empty:
-     1. Run \`openspec instructions "<artifact-id>" --change "<name>" --json\` and use its \`instruction\` and \`template\`. Treat \`context\` and \`rules\` as constraints; do not copy them into the file. If instructions report \`skipped: true\`, do not create the file. Read current dependency files from disk; if a required non-skipped dependency is missing, stop and ask the user to restore it first.
+     1. Run \`tspec instructions "<artifact-id>" --change "<name>" --json\` and use its \`instruction\` and \`template\`. Treat \`context\` and \`rules\` as constraints; do not copy them into the file. If instructions report \`skipped: true\`, do not create the file. Read current dependency files from disk; if a required non-skipped dependency is missing, stop and ask the user to restore it first.
      2. Choose a concrete path inside \`changeRoot\` that matches \`artifactPaths.<id>.outputPath\` and does not already exist. Verify it remains inside \`changeRoot\` after resolving any symlinked parent directories. The glob \`resolvedOutputPath\` is not a valid target.
      3. Include the new file in step 5's proposed revisions and create it only after the user confirms.
      4. After confirmation, immediately before creation, refresh status and instructions. Verify the artifact is still in scope, not skipped, and partially populated; repeat the concrete-path checks above.
@@ -114,7 +114,7 @@ ${CONTINUE_SCOPE_NOTE}
    - If the user rejects a revision, do not write it - leave that artifact unchanged.
    - When a substantial rewrite is needed, get that artifact's rules and template first:
      \`\`\`bash
-     openspec instructions "<artifact-id>" --change "<name>" --json
+     tspec instructions "<artifact-id>" --change "<name>" --json
      \`\`\`
 
 6. **Point to the next step (guidance only - NEVER act on it)**
@@ -132,15 +132,15 @@ After each invocation, show:
 
 **Guardrails**
 - Planning artifacts only - NEVER edit implementation code. If the revised plan implies code changes, ${APPLY_GUARDRAIL}.
-- Use the artifact ids and paths reported by \`openspec status\`; never branch on hardcoded artifact names.
+- Use the artifact ids and paths reported by \`tspec status\`; never branch on hardcoded artifact names.
 - Edit only the concrete files in \`existingOutputPaths\`, plus any confirmed concrete path allowed under a partly populated glob artifact (step 4); never write to a glob \`resolvedOutputPath\`.
 - Do not advance the build frontier: if an artifact has empty \`existingOutputPaths\` and status \`ready\` or \`blocked\`, ${CONTINUE_FRONTIER}. Leave \`skipped\` artifacts untouched. The only new-file scope is a confirmed concrete path under a glob artifact whose \`existingOutputPaths\` is non-empty.
 - Confirm every edit with the user before writing.
 ${ORG_UPDATE_GUIDANCE}
 - If the request changes the change's *intent* rather than refining it, ${INTENT_CHANGE_GUARDRAIL}.`,
     license: 'MIT',
-    compatibility: 'Requires openspec CLI.',
-    metadata: { author: 'openspec', version: '1.0' },
+    compatibility: 'Requires tspec CLI.',
+    metadata: { author: 'tspec', version: '1.0' },
   };
 }
 
@@ -171,7 +171,7 @@ ${CONTINUE_SCOPE_NOTE}
    If a name is provided, use it. Otherwise:
    - Infer from conversation context if the user mentioned a change
    - Auto-select if only one active change exists
-   - If ambiguous, run \`openspec list --json\` to get available changes sorted by most recently modified, and ask the user to select one
+   - If ambiguous, run \`tspec list --json\` to get available changes sorted by most recently modified, and ask the user to select one
 
    When prompting, present the top 3-4 most recently modified changes as options, showing:
    - Change name
@@ -184,7 +184,7 @@ ${CONTINUE_SCOPE_NOTE}
 
 2. **Get the change's artifacts**
    \`\`\`bash
-   openspec status --change "<name>" --json
+   tspec status --change "<name>" --json
    \`\`\`
    Parse the JSON to understand current state. The response includes:
    - \`schemaName\`: The workflow schema being used (e.g., "spec-driven-org", "spec-driven")
@@ -206,7 +206,7 @@ ${CONTINUE_SCOPE_NOTE}
    - Note everything that is now inconsistent, missing, or contradictory.
    - Propose revisions to files that already exist (\`existingOutputPaths\`). If an artifact has no existing output files and status \`ready\` or \`blocked\`, note it and ${CONTINUE_CREATE_THEM}. Leave \`skipped\` artifacts untouched; do not treat them as missing or defer them to the continue workflow.
    - A glob artifact (e.g. \`specs/**/*.md\`) is marked \`done\` after at least one file matches, and the continue workflow only handles \`ready\` artifacts. When reconciliation identifies a missing file for a glob artifact whose \`existingOutputPaths\` is non-empty:
-     1. Run \`openspec instructions "<artifact-id>" --change "<name>" --json\` and use its \`instruction\` and \`template\`. Treat \`context\` and \`rules\` as constraints; do not copy them into the file. If instructions report \`skipped: true\`, do not create the file. Read current dependency files from disk; if a required non-skipped dependency is missing, stop and ask the user to restore it first.
+     1. Run \`tspec instructions "<artifact-id>" --change "<name>" --json\` and use its \`instruction\` and \`template\`. Treat \`context\` and \`rules\` as constraints; do not copy them into the file. If instructions report \`skipped: true\`, do not create the file. Read current dependency files from disk; if a required non-skipped dependency is missing, stop and ask the user to restore it first.
      2. Choose a concrete path inside \`changeRoot\` that matches \`artifactPaths.<id>.outputPath\` and does not already exist. Verify it remains inside \`changeRoot\` after resolving any symlinked parent directories. The glob \`resolvedOutputPath\` is not a valid target.
      3. Include the new file in step 5's proposed revisions and create it only after the user confirms.
      4. After confirmation, immediately before creation, refresh status and instructions. Verify the artifact is still in scope, not skipped, and partially populated; repeat the concrete-path checks above.
@@ -219,7 +219,7 @@ ${CONTINUE_SCOPE_NOTE}
    - If the user rejects a revision, do not write it - leave that artifact unchanged.
    - When a substantial rewrite is needed, get that artifact's rules and template first:
      \`\`\`bash
-     openspec instructions "<artifact-id>" --change "<name>" --json
+     tspec instructions "<artifact-id>" --change "<name>" --json
      \`\`\`
 
 6. **Point to the next step (guidance only - NEVER act on it)**
@@ -237,7 +237,7 @@ After each invocation, show:
 
 **Guardrails**
 - Planning artifacts only - NEVER edit implementation code. If the revised plan implies code changes, ${APPLY_GUARDRAIL}.
-- Use the artifact ids and paths reported by \`openspec status\`; never branch on hardcoded artifact names.
+- Use the artifact ids and paths reported by \`tspec status\`; never branch on hardcoded artifact names.
 - Edit only the concrete files in \`existingOutputPaths\`, plus any confirmed concrete path allowed under a partly populated glob artifact (step 4); never write to a glob \`resolvedOutputPath\`.
 - Do not advance the build frontier: if an artifact has empty \`existingOutputPaths\` and status \`ready\` or \`blocked\`, ${CONTINUE_FRONTIER}. Leave \`skipped\` artifacts untouched. The only new-file scope is a confirmed concrete path under a glob artifact whose \`existingOutputPaths\` is non-empty.
 - Confirm every edit with the user before writing.

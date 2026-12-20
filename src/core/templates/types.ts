@@ -15,7 +15,7 @@ export interface SkillTemplate {
    *
    * The generated SKILL.md gets `metadata.references`, a short hash of these
    * files. Editing a reference changes that hash, so SKILL.md changes too and
-   * `openspec update` reinstalls the whole skill.
+   * `tspec update` reinstalls the whole skill.
    */
   references?: Record<string, string>;
 }

@@ -26,7 +26,7 @@ const PARTIAL_ARTIFACT_CHECK = `**Before anything else, finish a partly written 
 export function getContinueChangeSkillTemplate(): SkillTemplate {
   return {
     name: 'openspec-continue-change',
-    description: 'Continue working on an OpenSpec change by creating the next artifact. Use when the user wants to progress their change, create the next artifact, or continue their workflow. Also use when the user says "openspec continue" or "opsx continue".',
+    description: 'Continue working on an OpenSpec change by creating the next artifact. Use when the user wants to progress their change, create the next artifact, or continue their workflow. Also use when the user says "tspec continue" or "opsx continue".',
     instructions: `Continue working on a change by creating the next artifact.
 
 ${ORG_SKILL_GUIDANCE}
@@ -46,7 +46,7 @@ ${PROJECT_ROOT_GUARD}
    If a name is provided, use it. Otherwise:
    - Infer from conversation context if the user mentioned a change
    - Auto-select if only one active change exists
-   - If ambiguous, run \`openspec list --json\` to get available changes sorted by most recently modified, and ask the user to select one
+   - If ambiguous, run \`tspec list --json\` to get available changes sorted by most recently modified, and ask the user to select one
 
    When prompting, present the top 3-4 most recently modified changes as options, showing:
    - Change name
@@ -59,7 +59,7 @@ ${PROJECT_ROOT_GUARD}
 
 2. **Check current status**
    \`\`\`bash
-   openspec status --change "<name>" --json
+   tspec status --change "<name>" --json
    \`\`\`
    Parse the JSON to understand current state. The response includes:
    - \`schemaName\`: The workflow schema being used (e.g., "spec-driven-org", "spec-driven")
@@ -87,7 +87,7 @@ ${PROJECT_ROOT_GUARD}
    - Pick the FIRST artifact with \`status: "ready"\` from the status output
    - Get its instructions:
      \`\`\`bash
-     openspec instructions <artifact-id> --change "<name>" --json
+     tspec instructions <artifact-id> --change "<name>" --json
      \`\`\`
    - Parse the JSON. The key fields are:
      - \`context\`: Project background (constraints for you - do NOT include in output)
@@ -118,7 +118,7 @@ ${PROJECT_ROOT_GUARD}
 
 4. **After creating an artifact, show progress**
    \`\`\`bash
-   openspec status --change "<name>"
+   tspec status --change "<name>"
    \`\`\`
 
 **Output**
@@ -143,14 +143,14 @@ If the \`instruction\` field directs you to use a specific skill or command to c
 - If context is unclear, ask the user before creating
 - Verify the artifact file exists after writing before marking progress
 - Use the schema's artifact sequence, don't assume specific artifact names
-- For native Org schemas (\`spec-driven-org\` or custom \`.org\` forks), follow the schema-resolved 5-file layout: required \`proposal.org\`, \`specs/<capability-path>/spec.org\`, and \`tasks.org\`; optional \`design.org\` (architecture, module breakdown, technical trade-offs, risks, and boundaries); and optional \`model.mmd\` (core state-machine and execution-flow abstractions in Mermaid \`stateDiagram-v2\`, supporting \`state "Title" as ID\`, \`event [guard] / effect # note\`, and \`note right of ID ... end note\`; \`scope=persistent target=<kebab-id>\` promotes to \`openspec/models/<target>.mmd\` on archive, while ephemeral models archive only with the change; never create \`model.view.json\`). Manage tracked tasks via \`openspec task\` (such as \`openspec task check-id <position>\` and \`openspec task create\`). New task lists use the \`leaf-v1\` model (\`#+OPENSPEC_TASK_MODEL: leaf-v1\`, real task headings with CLI-assigned \`:ID:\` properties at every tree level — never hand-write UUIDs — and direct body prose — never plain group headings or \`Description\` subsections); starting on a missing or blank \`tasks.org\` initializes \`leaf-v1\` automatically. Never create \`tasks.md\`. ${ORG_TASK_CREATE_GUIDANCE}
+- For native Org schemas (\`spec-driven-org\` or custom \`.org\` forks), follow the schema-resolved 5-file layout: required \`proposal.org\`, \`specs/<capability-path>/spec.org\`, and \`tasks.org\`; optional \`design.org\` (architecture, module breakdown, technical trade-offs, risks, and boundaries); and optional \`model.mmd\` (core state-machine and execution-flow abstractions in Mermaid \`stateDiagram-v2\`, supporting \`state "Title" as ID\`, \`event [guard] / effect # note\`, and \`note right of ID ... end note\`; \`scope=persistent target=<kebab-id>\` promotes to \`tspec/models/<target>.mmd\` on archive, while ephemeral models archive only with the change; never create \`model.view.json\`). Manage tracked tasks via \`tspec task\` (such as \`tspec task check-id <position>\` and \`tspec task create\`). New task lists use the \`leaf-v1\` model (\`#+TSPEC_TASK_MODEL: leaf-v1\`, real task headings with CLI-assigned \`:ID:\` properties at every tree level — never hand-write UUIDs — and direct body prose — never plain group headings or \`Description\` subsections); starting on a missing or blank \`tasks.org\` initializes \`leaf-v1\` automatically. Never create \`tasks.md\`. ${ORG_TASK_CREATE_GUIDANCE}
 - Every \`.org\` change artifact must use Org syntax (Org headings, property drawers, lists, inline code, source blocks, tables); never write Markdown syntax
 - **IMPORTANT**: \`context\` and \`rules\` are constraints for YOU, not content for the file
   - Do NOT copy \`<context>\`, \`<rules>\`, \`<project_context>\` blocks into the artifact
   - These guide what you write, but should never appear in the output`,
     license: 'MIT',
-    compatibility: 'Requires openspec CLI.',
-    metadata: { author: 'openspec', version: '1.0' },
+    compatibility: 'Requires tspec CLI.',
+    metadata: { author: 'tspec', version: '1.0' },
   };
 }
 
@@ -179,7 +179,7 @@ ${PROJECT_ROOT_GUARD}
    If a name is provided, use it. Otherwise:
    - Infer from conversation context if the user mentioned a change
    - Auto-select if only one active change exists
-   - If ambiguous, run \`openspec list --json\` to get available changes sorted by most recently modified, and ask the user to select one
+   - If ambiguous, run \`tspec list --json\` to get available changes sorted by most recently modified, and ask the user to select one
 
    When prompting, present the top 3-4 most recently modified changes as options, showing:
    - Change name
@@ -192,7 +192,7 @@ ${PROJECT_ROOT_GUARD}
 
 2. **Check current status**
    \`\`\`bash
-   openspec status --change "<name>" --json
+   tspec status --change "<name>" --json
    \`\`\`
    Parse the JSON to understand current state. The response includes:
    - \`schemaName\`: The workflow schema being used (e.g., "spec-driven-org", "spec-driven")
@@ -220,7 +220,7 @@ ${PROJECT_ROOT_GUARD}
    - Pick the FIRST artifact with \`status: "ready"\` from the status output
    - Get its instructions:
      \`\`\`bash
-     openspec instructions <artifact-id> --change "<name>" --json
+     tspec instructions <artifact-id> --change "<name>" --json
      \`\`\`
    - Parse the JSON. The key fields are:
      - \`context\`: Project background (constraints for you - do NOT include in output)
@@ -251,7 +251,7 @@ ${PROJECT_ROOT_GUARD}
 
 4. **After creating an artifact, show progress**
    \`\`\`bash
-   openspec status --change "<name>"
+   tspec status --change "<name>"
    \`\`\`
 
 **Output**
@@ -276,7 +276,7 @@ If the \`instruction\` field directs you to use a specific skill or command to c
 - If context is unclear, ask the user before creating
 - Verify the artifact file exists after writing before marking progress
 - Use the schema's artifact sequence, don't assume specific artifact names
-- For native Org schemas (\`spec-driven-org\` or custom \`.org\` forks), follow the schema-resolved 5-file layout: required \`proposal.org\`, \`specs/<capability-path>/spec.org\`, and \`tasks.org\`; optional \`design.org\` (architecture, module breakdown, technical trade-offs, risks, and boundaries); and optional \`model.mmd\` (core state-machine and execution-flow abstractions in Mermaid \`stateDiagram-v2\`, supporting \`state "Title" as ID\`, \`event [guard] / effect # note\`, and \`note right of ID ... end note\`; \`scope=persistent target=<kebab-id>\` promotes to \`openspec/models/<target>.mmd\` on archive, while ephemeral models archive only with the change; never create \`model.view.json\`). Manage tracked tasks via \`openspec task\` (such as \`openspec task check-id <position>\` and \`openspec task create\`). New task lists use the \`leaf-v1\` model (\`#+OPENSPEC_TASK_MODEL: leaf-v1\`, real task headings with CLI-assigned \`:ID:\` properties at every tree level — never hand-write UUIDs — and direct body prose — never plain group headings or \`Description\` subsections); starting on a missing or blank \`tasks.org\` initializes \`leaf-v1\` automatically. Never create \`tasks.md\`. ${ORG_TASK_CREATE_GUIDANCE}
+- For native Org schemas (\`spec-driven-org\` or custom \`.org\` forks), follow the schema-resolved 5-file layout: required \`proposal.org\`, \`specs/<capability-path>/spec.org\`, and \`tasks.org\`; optional \`design.org\` (architecture, module breakdown, technical trade-offs, risks, and boundaries); and optional \`model.mmd\` (core state-machine and execution-flow abstractions in Mermaid \`stateDiagram-v2\`, supporting \`state "Title" as ID\`, \`event [guard] / effect # note\`, and \`note right of ID ... end note\`; \`scope=persistent target=<kebab-id>\` promotes to \`tspec/models/<target>.mmd\` on archive, while ephemeral models archive only with the change; never create \`model.view.json\`). Manage tracked tasks via \`tspec task\` (such as \`tspec task check-id <position>\` and \`tspec task create\`). New task lists use the \`leaf-v1\` model (\`#+TSPEC_TASK_MODEL: leaf-v1\`, real task headings with CLI-assigned \`:ID:\` properties at every tree level — never hand-write UUIDs — and direct body prose — never plain group headings or \`Description\` subsections); starting on a missing or blank \`tasks.org\` initializes \`leaf-v1\` automatically. Never create \`tasks.md\`. ${ORG_TASK_CREATE_GUIDANCE}
 - Every \`.org\` change artifact must use Org syntax (Org headings, property drawers, lists, inline code, source blocks, tables); never write Markdown syntax
 - **IMPORTANT**: \`context\` and \`rules\` are constraints for YOU, not content for the file
   - Do NOT copy \`<context>\`, \`<rules>\`, \`<project_context>\` blocks into the artifact

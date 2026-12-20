@@ -25,14 +25,14 @@ import { normalizeGeneratedContent } from './generated-fingerprint.js';
 import { expectedSkillContents, projectSkillText } from '../skill-installer.js';
 
 /**
- * Names of skill directories created by openspec init.
+ * Names of skill directories created by tspec init.
  */
 export const SKILL_NAMES = OPENSPEC_SKILL_NAMES;
 
 export type SkillName = (typeof SKILL_NAMES)[number];
 
 /**
- * IDs of command templates created by openspec init.
+ * IDs of command templates created by tspec init.
  */
 export const COMMAND_IDS = [
   'explore',
@@ -245,7 +245,7 @@ export function extractGeneratedByVersion(
     // ---
     // ...
     // metadata:
-    //   author: openspec
+    //   author: tspec
     //   version: "1.0"
     //   generatedBy: "0.23.0"
     // ---
