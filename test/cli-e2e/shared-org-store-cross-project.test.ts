@@ -16,7 +16,7 @@ import {
 } from '../../src/core/host-adapters/index.js';
 import { renderPiExtensionFiles } from '../../src/integrations/pi/index.js';
 import { snapshotDirectory } from '../helpers/fs-snapshot.js';
-import { createOpenSpecRoot, writeSpec } from '../helpers/openspec-fixtures.js';
+
 import { cliProjectRoot, ensureCliBuilt, runCLI } from '../helpers/run-cli.js';
 import { cleanupTempPath } from '../helpers/temp-cleanup.js';
 
@@ -51,7 +51,7 @@ class StdioMcpSmokeClient {
   readonly stderrChunks: string[] = [];
 
   constructor(cwd: string, env: NodeJS.ProcessEnv) {
-    const cliBin = path.join(cliProjectRoot, 'bin', 'openspec.js');
+    const cliBin = path.join(cliProjectRoot, 'bin', 'tspec.js');
     this.child = spawn(process.execPath, [cliBin, 'mcp'], {
       cwd,
       env: { ...process.env, ...env },
@@ -146,6 +146,12 @@ function writeOrgSpec(rootDir: string, specId: string, body: string): void {
   fs.writeFileSync(path.join(specDir, 'spec.org'), body);
 }
 
+function writeMarkdownSpec(rootDir: string, specId: string, body: string): void {
+  const specDir = path.join(rootDir, 'openspec', 'specs', specId);
+  fs.mkdirSync(specDir, { recursive: true });
+  fs.writeFileSync(path.join(specDir, 'spec.md'), body);
+}
+
 function hasEmacsBinary(): boolean {
   const probe = spawnSync('emacs', ['--version'], {
     encoding: 'utf-8',
@@ -164,7 +170,7 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
   let serviceA: string;
   let serviceB: string;
   let legacyWeb: string;
-  const cliBin = path.join(cliProjectRoot, 'bin', 'openspec.js');
+  const cliBin = path.join(cliProjectRoot, 'bin', 'tspec.js');
 
   beforeEach(async () => {
     await ensureCliBuilt();
@@ -178,8 +184,9 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
       USERPROFILE: homeDir,
       XDG_DATA_HOME: path.join(tempRoot, 'xdg-data'),
       XDG_CONFIG_HOME: path.join(tempRoot, 'xdg-config'),
+      TSPEC_DIR: 'openspec',
       OPEN_SPEC_INTERACTIVE: '0',
-      OPENSPEC_TELEMETRY: '0',
+      TSPEC_TELEMETRY: '0',
     };
     globalDataDir = getGlobalDataDir({ env });
 
@@ -206,8 +213,9 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
     await registerStore({ id: 'org-standards', localPath: orgStandards, globalDataDir });
 
     mdStandards = path.join(tempRoot, 'md-standards');
-    createOpenSpecRoot(mdStandards);
-    writeSpec(
+    createOrgRoot(mdStandards);
+    fs.writeFileSync(path.join(mdStandards, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
+    writeMarkdownSpec(
       mdStandards,
       'api-style',
       [
@@ -275,8 +283,9 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
 
     // Independent Markdown project to verify regression isolation.
     legacyWeb = path.join(tempRoot, 'legacy-web');
-    createOpenSpecRoot(legacyWeb);
-    writeSpec(
+    createOrgRoot(legacyWeb);
+    fs.writeFileSync(path.join(legacyWeb, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
+    writeMarkdownSpec(
       legacyWeb,
       'web-ui',
       [
@@ -405,7 +414,7 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
         path.join(changeDir, 'tasks.org'),
         [
           '#+TITLE: Tasks',
-          '#+OPENSPEC_TASK_MODEL: leaf-v1',
+          '#+TSPEC_TASK_MODEL: leaf-v1',
           '#+TODO: TODO DOING | DONE CANCELLED',
           '',
           '* TODO Implementation',
@@ -577,7 +586,7 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
         tasksPath,
         [
           '#+TITLE: Adapter Smoke',
-          '#+OPENSPEC_TASK_MODEL: leaf-v1',
+          '#+TSPEC_TASK_MODEL: leaf-v1',
           '#+TODO: TODO DOING | DONE CANCELLED',
           '',
           '* TODO Verification',
@@ -639,8 +648,8 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
       const savedEnv = { ...process.env };
       try {
         Object.assign(process.env, env, {
-          OPENSPEC_BIN: process.execPath,
-          OPENSPEC_CLI_ARGS: JSON.stringify([cliBin]),
+          TSPEC_BIN: process.execPath,
+          TSPEC_CLI_ARGS: JSON.stringify([cliBin]),
         });
 
         const harnessCtx = {
@@ -649,7 +658,7 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
             getEntries: () => [
               {
                 type: 'custom',
-                customType: 'openspec-harness-binding',
+                customType: 'tspec-harness-binding',
                 data: { change: 'adapter-smoke', rootPath: fs.realpathSync.native(orgPlanning), store: 'org-planning' },
               },
             ],
@@ -665,7 +674,7 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
         }
         expect(harnessStage).toMatchObject({
           message: {
-            customType: 'openspec-harness',
+            customType: 'tspec-harness',
             content: expect.stringContaining('change adapter-smoke'),
           },
         });
@@ -694,13 +703,34 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
           { cwd: serviceB, env }
         );
         expect(createPiTask.exitCode, createPiTask.stderr).toBe(0);
+        const piOrgId = (JSON.parse(createPiTask.stdout) as { details: { orgId: string } }).details.orgId;
+        expect(piOrgId).toBeTruthy();
 
-        const piList = await piTools.get('openspec_task_list')!.execute('call-pi-2', {
+        const piList = await piTools.get('tspec_task_list')!.execute('call-pi-2', {
           change: 'adapter-smoke',
           cwd: serviceA,
         });
         const piTasks = piList.details?.tasks as Array<{ id: string }>;
         expect(piTasks.length).toBeGreaterThanOrEqual(2);
+        expect(piTasks).toEqual(expect.arrayContaining([
+          expect.objectContaining({ id: 't0' }),
+          expect.objectContaining({ id: piOrgId }),
+        ]));
+        const piNext = await piTools.get('tspec_task_next')!.execute('call-pi-next', {
+          change: 'adapter-smoke',
+          cwd: serviceB,
+          store: 'org-planning',
+          runnable: true,
+          waves: true,
+        });
+        expect(piNext.details?.runnable).toMatchObject({
+          startable: expect.arrayContaining([expect.objectContaining({ id: 't0' })]),
+        });
+        await expect(piTools.get('tspec_task_list')!.execute('call-pi-error', {
+          change: 'adapter-smoke',
+          cwd: serviceB,
+          store: 'missing-store',
+        })).rejects.toMatchObject({ name: 'TspecCliError', code: 'unknown_store' });
       } finally {
         for (const key of Object.keys(process.env)) {
           if (!(key in savedEnv)) delete process.env[key];
@@ -720,7 +750,7 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
         mcpClient.notify('notifications/initialized');
 
         const mcpCreate = await mcpClient.request('tools/call', {
-          name: 'openspec_task_create',
+          name: 'tspec_task_create',
           arguments: {
             cwd: serviceB,
             store: 'org-planning',
@@ -740,7 +770,7 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
         expect(
           (
             await mcpClient.request('tools/call', {
-              name: 'openspec_task_start',
+              name: 'tspec_task_start',
               arguments: {
                 cwd: serviceB,
                 store: 'org-planning',
@@ -754,7 +784,7 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
         expect(
           (
             await mcpClient.request('tools/call', {
-              name: 'openspec_task_evidence',
+              name: 'tspec_task_evidence',
               arguments: {
                 cwd: serviceB,
                 store: 'org-planning',
@@ -770,7 +800,7 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
         expect(
           (
             await mcpClient.request('tools/call', {
-              name: 'openspec_task_done',
+              name: 'tspec_task_done',
               arguments: {
                 cwd: serviceB,
                 store: 'org-planning',
@@ -782,7 +812,7 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
         ).not.toBe(true);
 
         const mcpListFromA = await mcpClient.request('tools/call', {
-          name: 'openspec_task_list',
+          name: 'tspec_task_list',
           arguments: {
             cwd: serviceA,
             change: 'adapter-smoke',

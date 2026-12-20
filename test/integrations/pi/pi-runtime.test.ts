@@ -13,12 +13,12 @@ import { cleanupTempPath } from '../../helpers/temp-cleanup.js';
 
 const PI_BIN = process.env.PI_BIN || 'pi';
 const HAS_PI = spawnSync(PI_BIN, ['--version'], { encoding: 'utf8' }).status === 0;
-const EXPECTED_OPENSPEC_TOOLS = [
-  'openspec_task_list',
-  'openspec_task_show',
-  'openspec_task_next',
-  'openspec_task_ready',
-  'openspec_validate',
+const EXPECTED_TSPEC_TOOLS = [
+  'tspec_task_list',
+  'tspec_task_show',
+  'tspec_task_next',
+  'tspec_task_ready',
+  'tspec_validate',
 ];
 
 interface StubRequest {
@@ -93,8 +93,8 @@ function harnessMessages(messages: readonly Record<string, unknown>[]): Array<Re
   return messages.filter(
     (message) =>
       message.role === 'custom' ||
-      message.customType === 'openspec-harness' ||
-      messageText(message).includes('OpenSpec harness - change ')
+      message.customType === 'tspec-harness' ||
+      messageText(message).includes('tspec harness - change ')
   );
 }
 
@@ -380,11 +380,12 @@ beforeEach(async () => {
     PI_CODING_AGENT_DIR: agentDir,
     PI_OFFLINE: '1',
     NO_COLOR: '1',
-    OPENSPEC_TELEMETRY: '0',
+    TSPEC_DIR: 'openspec',
+    TSPEC_TELEMETRY: '0',
     OPEN_SPEC_INTERACTIVE: '0',
-    OPENSPEC_BIN: process.execPath,
-    OPENSPEC_CLI_ARGS: JSON.stringify([
-      path.resolve(import.meta.dirname, '..', '..', '..', 'bin', 'openspec.js'),
+    TSPEC_BIN: process.execPath,
+    TSPEC_CLI_ARGS: JSON.stringify([
+      path.resolve(import.meta.dirname, '..', '..', '..', 'bin', 'tspec.js'),
     ]),
   };
 });
@@ -410,7 +411,7 @@ describe.skipIf(!HAS_PI)('Pi CLI runtime harness integration', () => {
     expect(noChange.requests).toHaveLength(1);
     expect(noChange.requests[0].url).toBe('/v1/chat/completions');
     expect(requestToolNames(noChange.requests[0].body)).toEqual(
-      expect.arrayContaining(EXPECTED_OPENSPEC_TOOLS)
+      expect.arrayContaining(EXPECTED_TSPEC_TOOLS)
     );
     const noChangeSystem = systemPromptOf(noChange.requests);
     expect(noChangeSystem[0].length).toBeGreaterThan(0);
@@ -432,21 +433,21 @@ describe.skipIf(!HAS_PI)('Pi CLI runtime harness integration', () => {
     expect(active.stderr).toBe('');
     expect(active.requests).toHaveLength(2);
     expect(requestToolNames(active.requests[0].body)).toEqual(
-      expect.arrayContaining(EXPECTED_OPENSPEC_TOOLS)
+      expect.arrayContaining(EXPECTED_TSPEC_TOOLS)
     );
     const activeMessages = active.events
       .filter((event) => event.type === 'message_end')
       .map((event) => recordObject(event.message) || {});
     const injected = harnessMessages(activeMessages);
     expect(injected).toHaveLength(1);
-    expect(injected[0].customType).toBe('openspec-harness');
+    expect(injected[0].customType).toBe('tspec-harness');
     const injectedText = messageText(injected[0]);
-    expect(injectedText).toContain('OpenSpec harness - change add-runtime');
-    expect(injectedText).toContain('openspec instructions tasks --change add-runtime --json');
+    expect(injectedText).toContain('tspec harness - change add-runtime');
+    expect(injectedText).toContain('tspec instructions tasks --change add-runtime --json');
     expect(injectedText).toContain('change documents are living');
-    expect(injectedText).not.toContain('openspec task graph');
-    expect(injectedText).toContain('Start or advance the current task with openspec task next --start --change add-runtime --json');
-    expect(injectedText).toContain('openspec task next --runnable --waves --change add-runtime --json');
+    expect(injectedText).not.toContain('tspec task graph');
+    expect(injectedText).toContain('Start or advance the current task with tspec task next --start --change add-runtime --json');
+    expect(injectedText).toContain('tspec task next --runnable --waves --change add-runtime --json');
     expect(harnessMessages(requestMessages(active.requests[0].body))).toHaveLength(1);
     expect(harnessMessages(requestMessages(active.requests[1].body))).toHaveLength(1);
     expect(harnessMessages(activeMessages.filter(
@@ -454,7 +455,7 @@ describe.skipIf(!HAS_PI)('Pi CLI runtime harness integration', () => {
     ))).toHaveLength(1);
     expect(systemPromptOf(active.requests)).toEqual(active.requests.map(() => noChangeSystem[0]));
 
-    fs.rmSync(path.join(projectDir, '.pi', 'extensions', 'openspec'), { recursive: true });
+    fs.rmSync(path.join(projectDir, '.pi', 'extensions', 'tspec'), { recursive: true });
     const control = await runPiSession({
       cwd: projectDir,
       env: baseEnv,
@@ -465,7 +466,7 @@ describe.skipIf(!HAS_PI)('Pi CLI runtime harness integration', () => {
     expect(control.stderr).toBe('');
     expect(control.requests).toHaveLength(1);
     const controlTools = requestToolNames(control.requests[0].body);
-    expect(controlTools.filter((name) => EXPECTED_OPENSPEC_TOOLS.includes(name))).toEqual([]);
+    expect(controlTools.filter((name) => EXPECTED_TSPEC_TOOLS.includes(name))).toEqual([]);
     expect(harnessMessages(
       control.events
         .filter((event) => event.type === 'message_end')
