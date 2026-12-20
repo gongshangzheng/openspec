@@ -555,8 +555,10 @@ describe('command completion registry', () => {
     expect(taskGraph, 'task graph command').toBeDefined();
     expect(taskGraph?.flags.map((flag) => flag.name)).toEqual([
       'change',
+      'cwd',
       'json',
       'store',
+      'full',
       'format',
       'depth',
       'output',
@@ -618,6 +620,8 @@ describe('command completion registry', () => {
     // `--waves` groups the `--runnable` snapshot; `next` keeps `--role`.
     expect(flagNames('next')).toEqual([
       'change',
+      'cwd',
+      'full',
       'json',
       'role',
       'runnable',
@@ -674,6 +678,56 @@ describe('command completion registry', () => {
       'task-role',
       'title',
     ]);
+  });
+
+  it('registers --full and task show batch positionals across all four shells', () => {
+    const fullCommandPaths = [
+      'validate',
+      'task list',
+      'task current',
+      'task show',
+      'task next',
+      'task graph',
+    ];
+
+    for (const commandPath of fullCommandPaths) {
+      const cliCommand = commanderAt(commandPath);
+      const cliFull = cliCommand?.options.find((option) => option.long === '--full');
+      const regFull = registryAt(commandPath)?.flags.find((flag) => flag.name === 'full');
+      expect(cliFull, `${commandPath} --full Commander option`).toBeDefined();
+      expect(regFull, `${commandPath} --full registry flag`).toBeDefined();
+      expect(regFull?.takesValue).toBeUndefined();
+      expect(regFull?.description, `${commandPath} --full description`).toBe(cliFull?.description);
+    }
+
+    const taskShowCli = commanderAt('task show');
+    const taskShowReg = registryAt('task show');
+    expect(taskShowReg?.description).toBe(taskShowCli?.description());
+    expect(taskShowReg?.acceptsPositional).toBe(true);
+    expect(taskShowReg?.positionals).toEqual([{ name: 'task-id' }]);
+    expect(taskShowCli?.registeredArguments.map((arg) => [arg.name(), arg.variadic])).toEqual([
+      ['task-id', true],
+    ]);
+
+    const zsh = new ZshGenerator().generate(COMMAND_REGISTRY);
+    const bash = new BashGenerator().generate(COMMAND_REGISTRY);
+    const fish = new FishGenerator().generate(COMMAND_REGISTRY);
+    const powershell = new PowerShellGenerator().generate(COMMAND_REGISTRY);
+
+    expect(zsh.match(/'--full\[/gu)?.length, 'zsh --full count').toBe(fullCommandPaths.length);
+    expect(bash.match(/local flags="[^"]*--full(?:\s|")/gu)?.length, 'bash --full count').toBe(
+      fullCommandPaths.length
+    );
+    expect(fish.match(/-l full\b/gu)?.length, 'fish --full count').toBe(fullCommandPaths.length);
+    expect(powershell.match(/@\{Name="--full"/gu)?.length, 'powershell --full count').toBe(
+      fullCommandPaths.length
+    );
+
+    for (const commandPath of fullCommandPaths) {
+      expect(zshCommandFunction(zsh, commandPath), `${commandPath} zsh --full`).toContain(
+        "'--full["
+      );
+    }
   });
 
   it('no longer offers the retired workset and feedback commands', () => {
