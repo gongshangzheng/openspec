@@ -75,7 +75,7 @@ jobs:
   # unaffected. This job lives in this file because npm trusted publishing
   # authorizes a single workflow file per package.
   #
-  # Users opt in with: npm install -g @fission-ai/openspec@beta
+  # Users opt in with: npm install -g torcho-spec@beta
   beta:
     if: github.repository == 'Fission-AI/OpenSpec' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -120,7 +120,7 @@ jobs:
             if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
               TAG_EXISTS=true
             fi
-            if npm view "@fission-ai/openspec@${VERSION}" version >/dev/null 2>&1; then
+            if npm view "torcho-spec@${VERSION}" version >/dev/null 2>&1; then
               NPM_EXISTS=true
             fi
             if gh release view "${TAG}" >/dev/null 2>&1; then
@@ -151,8 +151,8 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          if npm view "@fission-ai/openspec@${VERSION}" version >/dev/null 2>&1; then
-            echo "@fission-ai/openspec@${VERSION} is already on npm; skipping publish."
+          if npm view "torcho-spec@${VERSION}" version >/dev/null 2>&1; then
+            echo "torcho-spec@${VERSION} is already on npm; skipping publish."
             exit 0
           fi
           npm publish --tag beta
@@ -188,5 +188,5 @@ jobs:
               --prerelease \
               --generate-notes \
               --title "${TAG}" \
-              --notes "Beta prerelease. Install with \`npm install -g @fission-ai/openspec@beta\`."
+              --notes "Beta prerelease. Install with \`npm install -g torcho-spec@beta\`."
           fi

@@ -91,7 +91,7 @@ jobs:
         if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
         run: |
           version=$(node -p "require('./package.json').version")
-          # Tags are v1.2.3, or @fission-ai/openspec@1.2.3 as changesets first
+          # Tags are v1.2.3, or torcho-spec@1.2.3 as changesets first
           # creates them. Exact match: a suffix match would let v11.0.0 pass for 1.0.0.
           tag_version=${REF##*@}
           tag_version=${tag_version#v}
@@ -384,8 +384,8 @@ jobs:
         run: |
           cd dist-bin
           sha256sum --check SHA256SUMS
-          # A release can be retagged while this runs (the scoped
-          # @fission-ai/openspec@x.y.z tag corrected to vx.y.z), so find it by
+          # A release can be retagged while this runs (the
+          # torcho-spec@x.y.z tag corrected to vx.y.z), so find it by
           # id, which never changes, and upload to whatever tag it has now.
           tag="$REF"
           if [ -n "$RELEASE_ID" ]; then

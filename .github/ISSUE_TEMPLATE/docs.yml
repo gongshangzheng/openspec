@@ -7,7 +7,7 @@ body:
     attributes:
       label: Where
       description: A link to the page on openspec.dev, or its file under docs-lab/.
-      placeholder: https://openspec.dev/docs/cli, "openspec archive" section
+      placeholder: https://openspec.dev/docs/cli, "tspec archive" section
     validations:
       required: true
 
