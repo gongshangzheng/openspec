@@ -2788,13 +2788,18 @@ function applyCreate(doc: OrgTasksDocument, mutation: CreateOrgTaskMutation, see
 function resolveMutationSelectors(doc: OrgTasksDocument, mutation: OrgTaskMutation) {
   const index = indexOrgTasks(doc.tasks.map(({ task }) => task));
   let usesPosition = false;
-  const resolve = (selector: string) => {
-    usesPosition ||= !selector.startsWith('id:');
+  let positionalField: string | undefined;
+  const resolve = (selector: string, field: string) => {
+    if (!selector.startsWith('id:')) {
+      usesPosition = true;
+      positionalField ??= field;
+    }
     const task = index.resolve(selector);
     if (!task) throw new OrgTaskEditError(`Task '${selector}' not found in ${doc.sourcePath}.`, 'task_not_found');
     return task.id;
   };
-  const list = (selectors: string[] | undefined) => selectors?.map(resolve);
+  const list = (selectors: string[] | undefined, field: string) =>
+    selectors?.map((selector) => resolve(selector, field));
   let resolved: OrgTaskMutation;
   switch (mutation.type) {
     case 'start-next':
@@ -2805,37 +2810,46 @@ function resolveMutationSelectors(doc: OrgTasksDocument, mutation: OrgTaskMutati
     case 'create':
       resolved = {
         ...mutation,
-        dependsOn: list(mutation.dependsOn),
-        ...(mutation.before !== undefined ? { before: resolve(mutation.before) } : {}),
-        ...(mutation.after !== undefined ? { after: resolve(mutation.after) } : {}),
+        dependsOn: list(mutation.dependsOn, '--depends-on'),
+        ...(mutation.before !== undefined ? { before: resolve(mutation.before, '--before') } : {}),
+        ...(mutation.after !== undefined ? { after: resolve(mutation.after, '--after') } : {}),
       };
       break;
     case 'reorder':
-      resolved = { ...mutation, taskIds: mutation.taskIds.map(resolve) };
+      resolved = { ...mutation, taskIds: mutation.taskIds.map((selector) => resolve(selector, 'taskIds')) };
       break;
     case 'move':
-      resolved = { ...mutation, taskId: resolve(mutation.taskId), before: mutation.before && resolve(mutation.before), after: mutation.after && resolve(mutation.after) };
+      resolved = {
+        ...mutation,
+        taskId: resolve(mutation.taskId, 'task selector'),
+        before: mutation.before && resolve(mutation.before, '--before'),
+        after: mutation.after && resolve(mutation.after, '--after'),
+      };
       break;
     case 'edit':
-      resolved = { ...mutation, taskId: resolve(mutation.taskId), dependsOn: list(mutation.dependsOn) };
+      resolved = {
+        ...mutation,
+        taskId: resolve(mutation.taskId, 'task selector'),
+        dependsOn: list(mutation.dependsOn, '--depends-on'),
+      };
       break;
     case 'split': {
       const partLabels = new Set(mutation.parts.map((part) => part.id));
       resolved = {
         ...mutation,
-        taskId: resolve(mutation.taskId),
+        taskId: resolve(mutation.taskId, 'task selector'),
         parts: mutation.parts.map((part) => ({
           ...part,
-          dependsOn: part.dependsOn?.map((dep) => (partLabels.has(dep) ? dep : resolve(dep))),
+          dependsOn: part.dependsOn?.map((dep) => (partLabels.has(dep) ? dep : resolve(dep, '--depends-on'))),
         })),
-        redirects: mutation.redirects?.map((entry) => ({ ...entry, taskId: resolve(entry.taskId) })),
+        redirects: mutation.redirects?.map((entry) => ({ ...entry, taskId: resolve(entry.taskId, '--redirect') })),
       };
       break;
     }
     default:
-      resolved = { ...mutation, taskId: resolve(mutation.taskId) };
+      resolved = { ...mutation, taskId: resolve(mutation.taskId, 'task selector') };
   }
-  return { resolved, usesPosition };
+  return { resolved, usesPosition, positionalField };
 }
 
 function collectMutatedTaskIds(
@@ -2965,10 +2979,11 @@ function planOrgTaskMutationInternal(
       { fix: 'Re-run with --preview to inspect the current diff and obtain a fresh previewHash.' }
     );
   }
-  const { resolved: normalized, usesPosition } = resolveMutationSelectors(doc, request);
+  const { resolved: normalized, usesPosition, positionalField } = resolveMutationSelectors(doc, request);
   if (usesPosition && commit && commit.previewHash === undefined) {
+    const field = positionalField ?? 'task selector';
     throw new OrgTaskEditError(
-      'Writing by task position requires --preview and a matching --preview-hash. Use id:<org-id> for a stable selector.',
+      `Writing with the positional ${field} '${field === '--depends-on' ? 'value' : 'selector'}' requires --preview and a matching --preview-hash. Re-run with --preview to obtain a previewHash, or switch to the stable id:<org-id> form of ${field}.`,
       'position_preview_required'
     );
   }

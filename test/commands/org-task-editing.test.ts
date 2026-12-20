@@ -260,11 +260,21 @@ describe('openspec task editing CLI commands', () => {
     const stale = await run([...edit, '--preview-hash', JSON.parse(preview.stdout).previewHash]);
     expect(stale.exitCode).toBe(1);
     expect(JSON.parse(stale.stdout).status[0].code).toBe('preview_hash_mismatch');
-    for (const args of [edit, ['edit', 'id:first', '--depends-on', '1'], ['move', 'id:first', '--after', '1']]) {
-      const result = await run(args);
-      expect(result.exitCode).toBe(1);
-      expect(JSON.parse(result.stdout).status[0].code).toBe('position_preview_required');
-    }
+    const dependsOnError = await run(['edit', 'id:first', '--depends-on', '1']);
+    expect(dependsOnError.exitCode).toBe(1);
+    const dependsStatus = JSON.parse(dependsOnError.stdout).status[0];
+    expect(dependsStatus.code).toBe('position_preview_required');
+    expect(dependsStatus.message).toContain('--depends-on');
+    const moveError = await run(['move', 'id:first', '--after', '1']);
+    expect(moveError.exitCode).toBe(1);
+    const moveStatus = JSON.parse(moveError.stdout).status[0];
+    expect(moveStatus.code).toBe('position_preview_required');
+    expect(moveStatus.message).toContain('--after');
+    const editError = await run(edit);
+    expect(editError.exitCode).toBe(1);
+    const editStatus = JSON.parse(editError.stdout).status[0];
+    expect(editStatus.code).toBe('position_preview_required');
+    expect(editStatus.message).toContain('task selector');
     expect(await fs.readFile(sourcePath, 'utf8')).toBe(header + second + first);
     expect((await run(['edit', 'id:first', '--title', 'Renamed'])).exitCode).toBe(0);
     const evidenceArgs = ['evidence', '2', '--result', 'pass', '--body', 'Actual check'];
@@ -2066,6 +2076,7 @@ describe('org-task-editing (leaf-v1 create anchors)', () => {
     const refusedStatus = JSON.parse(refused.stdout).status[0];
     expect(refusedStatus.code).toBe('position_preview_required');
     expect(refusedStatus.message).toContain('id:<org-id>');
+    expect(refusedStatus.message).toContain('--before');
     expect(await fs.readFile(tasksFile, 'utf-8')).toBe(anchorSource);
 
     // Plain text failure keeps the pasteable hint on stderr.
