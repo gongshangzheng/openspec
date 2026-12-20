@@ -1223,6 +1223,13 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
         ],
       },
       {
+        name: 'search',
+        description: 'Search specifications for a symbol, error code, or keyword',
+        acceptsPositional: true,
+        positionals: [{ name: 'query' }],
+        flags: [COMMON_FLAGS.json],
+      },
+      {
         name: 'validate',
         description: 'Validate a specification',
         acceptsPositional: true,
@@ -1232,6 +1239,37 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
           COMMON_FLAGS.strict,
           COMMON_FLAGS.jsonValidation,
           COMMON_FLAGS.noInteractive,
+        ],
+      },
+    ],
+  },
+  {
+    name: 'fsm',
+    description: 'List and inspect torcho-spec state machines',
+    flags: [],
+    subcommands: [
+      {
+        name: 'list',
+        description: 'List all state machines under fsms/',
+        flags: [COMMON_FLAGS.json],
+      },
+      {
+        name: 'show',
+        description: 'Display a state machine and optionally filter by state or event',
+        acceptsPositional: true,
+        positionals: [{ name: 'name' }],
+        flags: [
+          {
+            name: 'state',
+            description: 'Filter transitions and state info by state ID',
+            takesValue: true,
+          },
+          {
+            name: 'event',
+            description: 'Filter transitions and referenced states by event name',
+            takesValue: true,
+          },
+          COMMON_FLAGS.json,
         ],
       },
     ],

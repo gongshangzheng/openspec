@@ -700,6 +700,55 @@ program
   });
 
 registerSpecCommand(program);
+const specCmd = program.commands.find((child) => child.name() === 'spec');
+specCmd
+  ?.command('search <query>')
+  .description('Search specifications for a symbol, error code, or keyword')
+  .option('--json', 'Output as JSON')
+  .action(async (query: string, options: { json?: boolean }) => {
+    try {
+      const { specSearchCommand } = await import('../commands/spec.js');
+      await specSearchCommand(query, options);
+    } catch (error) {
+      await failWithError(error, { enabled: options.json, fallbackCode: 'spec_error' });
+      process.exitCode = 1;
+    }
+  });
+
+const fsmCmd = program
+  .command('fsm')
+  .description('List and inspect torcho-spec state machines');
+
+fsmCmd
+  .command('list')
+  .description('List all state machines under fsms/')
+  .option('--json', 'Output as JSON')
+  .action(async (options: { json?: boolean }) => {
+    try {
+      const { fsmListCommand } = await import('../commands/fsm.js');
+      await fsmListCommand(options);
+    } catch (error) {
+      await failWithError(error, { enabled: options.json, fallbackCode: 'fsm_error' });
+      process.exitCode = 1;
+    }
+  });
+
+fsmCmd
+  .command('show <name>')
+  .description('Display a state machine and optionally filter by state or event')
+  .option('--state <id>', 'Filter transitions and state info by state ID')
+  .option('--event <name>', 'Filter transitions and referenced states by event name')
+  .option('--json', 'Output as JSON')
+  .action(async (name: string, options: { state?: string; event?: string; json?: boolean }) => {
+    try {
+      const { fsmShowCommand } = await import('../commands/fsm.js');
+      await fsmShowCommand(name, options);
+    } catch (error) {
+      await failWithError(error, { enabled: options.json, fallbackCode: 'fsm_error' });
+      process.exitCode = 1;
+    }
+  });
+
 registerConfigCommand(program);
 registerSchemaCommand(program);
 registerStoreCommand(program);
