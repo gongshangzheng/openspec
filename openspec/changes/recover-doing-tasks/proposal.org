@@ -1,0 +1,73 @@
+#+TITLE: DOING 叶任务退回 TODO
+
+* Why
+已启动但没有活着的编排进程的叶任务会永久停在 ~DOING~：OpenSpec 把它列为可续做，orch 只派发 ~TODO~，而 CLI 没有受支持的退回命令。以下为只读核实结果（2026-12-08，CLI 2.4.0-fork）。
+
+OpenSpec 侧现状：
+
+- ~task reopen~ 只接受 ~DONE~ 或 ~ABORTED~（~src/core/org-task-editor.ts:2446~、~:2451~），其他状态报 ~task_not_done~（~:2454~）。~DOING~ 因此没有合法写入路径。
+- ~ABORTED~ 的 reopen 无条件落到 ~DOING~：~nextState~ 由 ~mutation.continue || wasAborted ? 'DOING' : 'TODO'~ 决定（~:2465~），所以即使不传 ~--continue~ 也回到 ~DOING~，再回到原问题。
+- ~task start~ 对 ~DOING~ 是幂等空操作，只返回 ~Continue task~（~:1852~），不能把状态改回 ~TODO~。
+- ~task abort~ 可以把 ~DOING~ 改成 ~ABORTED~，但 reopen 又回 ~DOING~；~task cancel~ 可以结束未完成叶，但 ~CANCELLED~ 不能 reopen（~:2451~ 只认 ~DONE~ 与 ~ABORTED~）。因此不存在任何“回到队列”的受支持路径。
+- 写入路径已具备锁、快照哈希、预览哈希与原子替换；~reopen~ 在锁内复核状态（测试 ~test/core/org-task-editor.test.ts:2559~、~:2735~），新能力应复用这些边界。
+- ~task done~ 要求 ~DOING~ 或 ~DONE~（~:2089~），所以退回 ~TODO~ 后，迟到 worker 的 ~task done~ 会被拒绝；但 ~task evidence~ 没有状态门槛（~:1712~），迟到 worker 仍可追加证据，这是必须明确的保护边界。
+
+orch 侧现状：
+
+- ~getRunnableTasks~ 只调用 ~task next --runnable --json~ 并只读取 ~runnable.startable~（~$HOME/.local/share/orch/current/dist/openspec-cli.js:282~）；~DOING~ 在 OpenSpec 的 ~resumable~ 中，不会被 orch 取到。
+- ~selectTask~ 在没有 ~--task~ 时取 ~runnable[0]~，显式 ~--task~ 也必须在 ~startable~ 里（~dist/dispatch.js:3837~）。因此 ~orch run~ 无法启动 ~DOING~，~orch wave~ 同理。
+- 实际症状：MyConf 集成任务 ~id:1e92c4e0-a13d-493a-adc5-f9a25fdf2ad1~ 已置为 ~DOING~ 但没有 orch run；~orch~ 只看 ~TODO~，~reopen~ 报 ~task_not_done~，~ABORTED~ 路线又回 ~DOING~。
+
+因此需要一条受支持的 ~DOING→TODO~ 恢复能力，并明确它与活跃 worker、证据和并发写入的边界；本次不触碰 MyConf 仓库或该任务的状态。
+
+* What Changes
+- 新增显式的“退回队列”状态转换：~DOING~ 叶任务可以回到 ~TODO~，只接受叶任务，父任务仍通过子树派生，不提供父级手工状态。
+- 推荐形态是新的 ~openspec task unstart <selector> --reason <text>~（名称见 Open Questions）：~unstart~ 表示“撤下在跑的认领、放回队列”，与 ~reopen~ 的“已完成后返工”区分；也可以扩展 ~task reopen --to todo~，但两种形态同一语义，只能选一种。
+- 状态矩阵在同一变更内确定：~DOING→TODO~ 为新增；~ABORTED~ 的默认 reopen 是否仍去 ~DOING~，还是改为 ~TODO~ 并由 ~--continue~ 去 ~DOING~，见 Open Questions。推荐把“回到队列”统一为默认，把“立即继续”统一为 ~--continue~，避免同一个命令在不同起始状态下语义分叉。
+- 每次退回都追加快照绑定的审计记录：复用现有 ~reopened~ 证据结果并绑定当前 ~CRITERIA_SHA256~，使此前的 ~PASS~ 不再放行；若需要区分“退回队列”和“完成后返工”，可新增独立结果值，见 Open Questions。没有验收标准的任务按现有规则拒绝或记录空哈希，需与 ~reopen~ 保持一致。
+- 活跃 worker 保护：~DOING~ 是唯一可能仍有写者的状态。默认要求显式 ~--force~（或等价的确认参数）并强制 ~--reason~，错误信息说明调用方必须先停止 orch run/worker 与租约；不带确认时以 ~task_in_progress~ 拒绝，不写文件。OpenSpec 不读取 orch 租约或进程表，不能假装能判断“worker 是否还活着”。
+- 迟到写入保护：退回 ~TODO~ 后，~task done~ 因状态门槛失败；若同时收紧 ~task evidence~ 只允许 ~DOING~（或明确允许但标记为无效），需在 Open Questions 决定，避免迟到 worker 把证据写到已排队任务上。
+- 并发与写入边界：沿用现有写锁、源字节哈希、~previewHash~ 与原子替换；在锁内重新读取并确认目标仍为 ~DOING~，若已变成 ~DONE~、~CANCELLED~ 或再次被启动则拒绝；一次写入完成标题、审计记录、受影响祖先修复与 ~task-graph.json~ 刷新，失败不落盘。
+- 祖先与下游：退回后按现有物化规则重算祖先；没有其他 ~DOING~ 或已交付叶时父任务回到 ~TODO~。下游依赖只报告影响，不改写非祖先任务的状态或依赖，与 ~reopen~ 的现有行为一致。
+- 命令面：注册 ~task unstart~ 或扩展 ~task reopen~ 的新参数，补全 shell completion、`--json` 输出（包含 from/to 状态、审计记录、受影响祖先与下游）以及文本提示；~--preview~ 与 ~--preview-hash~ 同步支持。
+- orch 边界：OpenSpec 只负责把状态放回 ~TODO~；orch 继续只派发 ~TODO~，不需要改 orch 代码。是否让 orch 直接消费 ~resumable~ 或在检测到死 run 时自动调用新命令，属于 orch 侧后续决定，不在本变更内。
+- 测试：单测覆盖 ~DOING→TODO~、父任务回到 ~TODO~、审计记录使旧 ~PASS~ 失效、迟到 ~task done~ 被拒、锁内状态变化与预览哈希失配、~--force~ 缺失时拒绝、~ABORTED~ 的选定语义、~--json~ 字段；跨平台覆盖 CRLF/BOM 与 Windows 路径读取；用真实 CLI 在临时 change 上跑端到端。
+- 文档：~docs/cli.md~、~docs/commands.md~ 与任务命令说明补新命令/参数、状态矩阵、worker 停止前提与“OpenSpec 不判断租约”的限制；~org-task-editing~ 与 ~org-task-evidence~ 的 spec 增量同步。
+
+* Non-Goals
+- 不实现 worker 注册、租约、心跳或自动判定活跃进程；OpenSpec 不成为调度器。
+- 不自动把 ~DOING~ 派发给 orch，也不改变 orch 的并发、资源守卫或运行账本。
+- 不新增父任务手工状态，不改变父状态由子树物化的规则。
+- 不改变 ~task done~ 的证据与依赖门禁，不改变验收标准哈希算法；审计记录复用现有证据结构或经确认新增结果值。
+- 不批量修复历史 ~tasks.org~，不触碰 MyConf 或其他仓库的任务状态。
+- 不在本提案写 design、spec 增量或 tasks，不实施代码。
+
+* Capabilities
+** New Capabilities
+- 无独立新能力；恢复能力属于既有 Org 任务编辑与证据契约。
+
+** Modified Capabilities
+- ~specs/org-task-editing/spec.org~：状态流转增加受控的 ~DOING→TODO~，定义 ~--force~、原因、锁内复核与父任务重算。
+- ~specs/org-task-evidence/spec.org~：定义退回队列的审计记录、旧 ~PASS~ 失效与迟到证据的处理。
+- ~specs/org-leaf-execution/spec.org~：父状态在退回队列后的物化结果。
+- ~specs/cli-completion/spec.org~：新命令或新参数进入补全注册表。
+
+* Impact
+- CLI：新增一条写命令或一个 ~reopen~ 参数；~--json~、~--preview~、退出码与错误码需要与现有任务写入一致。
+- 任务状态：~DOING~ 不再是只能前进或中止的状态；退回后父任务可能从 ~DOING~ 回到 ~TODO~，下游保持原状态。
+- 证据：退回会追加记录并改变最新证据判定；若目标有旧 ~PASS~，再次完成需要新的 ~PASS~。没有证据的历史任务不受影响。
+- 并发：活跃 worker 的判定仍由调用方负责；OpenSpec 通过锁内状态复核与 ~--force~ 明确责任边界，不能防止所有竞态。迟到 ~task done~ 会被状态门槛拒绝，迟到 ~task evidence~ 的行为取决于 Open Questions 的决定。
+- orch：默认派发只读 ~TODO~，恢复后无需改 orch；不改 ~orch wave~、~integrate~ 或运行账本。
+- 兼容性：不改变 ~DONE~、~CANCELLED~、~ABORTED~ 的既有命令；若把 ~ABORTED~ 默认 reopen 改为 ~TODO~，属于明确的破坏性语义变更，需要迁移说明。旧 CLI 不认识新命令/参数，按现有未知命令行为失败。
+- 测试与文档：新增单测、CLI e2e、completion 与文档更新；不涉及配置格式或迁移脚本。
+
+* Open Questions
+- 命令形态：新增 ~task unstart~（推荐，语义最清楚）还是扩展 ~task reopen --to todo~（命令面更小，但 reopen 同时表达返工与退回）？两者都要求叶任务与显式原因。
+- ~ABORTED~ 的默认目标：保持现状 ~reopen→DOING~（兼容，但与 DOING 退回语义分叉），还是改为默认 ~TODO~、~--continue~ 才去 ~DOING~（统一“回队列/立即继续”，但破坏现有 spec 与测试）？推荐后者，并在变更中标注 BREAKING。
+- 活跃 worker 的确认方式：~--force~ 是唯一门槛，还是再加一个必填的 ~--reason~ 与调用方声明（例如“已停止 run”）？是否需要在输出中要求调用方提供 orch run id 作为审计字段？
+- 是否允许 OpenSpec 读取 orch 租约/进程来做硬保护？推荐不读取，保持仓库边界；跨仓依赖会把 OpenSpec 绑定到某个编排器。
+- 审计记录使用哪个结果值：复用 ~reopened~（无需改证据格式，但无法区分返工与退回），还是新增 ~unstarted~（语义清楚，但改变证据结果集合与解析测试）？
+- 是否收紧 ~task evidence~ 只允许 ~DOING~ 目标，以阻止退回后的迟到证据？这会改变现有证据写入语义，需要确认。
+- 退回是否允许在存在未结束依赖或阻塞时执行？推荐允许，因为退回只影响该叶自身状态，依赖与下游按执行图重新报告；但需要确认是否要额外警告。
+- ~--preview~ 期间 worker 写入了证据或改回 ~DOING~ 时如何报告？推荐按锁内状态失配拒绝，并提示重新预览；是否需要把并发证据变化也纳入快照哈希？
+- 是否需要一次性迁移/诊断命令列出所有“~DOING~ 但无活跃 run”的任务？推荐只读诊断作为后续，不在本变更强制实现。

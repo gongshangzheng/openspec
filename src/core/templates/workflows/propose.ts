@@ -7,6 +7,7 @@
 import type { SkillTemplate, CommandTemplate } from '../types.js';
 import { STORE_SELECTION_GUIDANCE } from './store-selection.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
+import { LIVING_CHANGE_GUIDANCE, ORG_SKILL_GUIDANCE } from '../../org-authoring-guidance.js';
 
 const SKILL_APPLY_HANDOFF =
   'ask me to apply it';
@@ -29,6 +30,10 @@ I'll create a change with the artifacts your schema defines. With the default sp
 - tasks.md (implementation steps)
 
 With a native Org schema (\`spec-driven-org\` or a custom \`.org\` fork), I use the 5-file layout: required \`proposal.org\`, \`specs/<capability-path>/spec.org\`, and \`tasks.org\`; optional \`design.org\` (architecture, module breakdown, technical trade-offs, risks, and boundaries); and optional \`model.mmd\` (core state-machine and execution-flow abstractions in Mermaid \`stateDiagram-v2\`, supporting \`state "Title" as ID\` title/ID separation, \`event [guard] / effect # note\` transition labels, and \`note right of ID ... end note\` node descriptions). Persistent models (\`%% openspec-model: scope=persistent target=<kebab-id>\`) promote to \`openspec/models/<target>.mmd\` on archive while ephemeral models archive only with the change; never create \`model.view.json\`. I seed tasks with \`openspec task create\` (which generates stable \`:ID:\` values automatically — never hand-write UUIDs) and never generate a \`tasks.md\` projection.
+
+${ORG_SKILL_GUIDANCE}
+
+${LIVING_CHANGE_GUIDANCE}
 
 \`<capability-path>\` is the spec directory relative to \`specs/\` (for example, \`user-auth\` or \`identity/user-auth\`). Preserve an existing capability's full path and follow the project's established organization for new capabilities.
 
@@ -117,6 +122,7 @@ ${PROJECT_ROOT_GUARD}
         - \`rules\`: Artifact-specific rules (constraints for you - do NOT include in output)
         - \`template\`: The structure to use for your output file
         - \`instruction\`: Schema-specific guidance for this artifact type
+        - \`syntaxHint\`: mandatory Org syntax rules for \`.org\` artifacts; follow them exactly
         - \`skipped\`/\`warning\`: present when the change declares skip_specs and this artifact must NOT be created - stop and pick another artifact
         - \`resolvedOutputPath\`: Resolved path or pattern to write the artifact
         - \`dependencies\`: Completed artifacts to read for context
@@ -161,6 +167,7 @@ After completing all artifacts, summarize:
 **Artifact Creation Guidelines**
 
 - Follow the \`instruction\` field from \`openspec instructions\` for each artifact type - it is the authoritative guidance, even for familiar artifact names
+- For \`.org\` artifacts, apply the Org syntax guidance above and the returned \`syntaxHint\`; write each file in Org syntax
 - When the active schema tracks \`.org\` tasks (\`spec-driven-org\` or a custom \`.org\` fork), follow the 5-file layout: keep \`design.org\` focused on architecture, module breakdown, technical trade-offs, risks, and boundaries, and place core state-machine or execution-flow abstractions in optional \`model.mmd\` (\`stateDiagram-v2\` with \`state "Title" as ID\`, \`event [guard] / effect # note\`, and \`note right of ID ... end note\`; \`scope=persistent target=<kebab-id>\` promotes to \`openspec/models/<target>.mmd\` on archive, while ephemeral models archive only with the change; never create \`model.view.json\`). Seed or refine \`tasks.org\` using \`openspec task check-id <position>\` and \`openspec task create\` with concrete acceptance criteria on leaf tasks. New lists use \`#+OPENSPEC_TASK_MODEL: leaf-v1\` with real task headings (\`:ID:\` assigned automatically by CLI at every level — do not hand-write UUIDs) and direct body prose — never plain group headings or \`Description\` subsections; Day-0 \`create\` initializes missing/blank \`tasks.org\` automatically. Never generate a \`tasks.md\` projection
 - If the \`instruction\` field directs you to use a specific skill or command to create the artifact, invoke it instead of writing the artifact directly - but only once you have chosen and checked the output path, and only if it can write there
 - The schema defines what each artifact should contain - follow it
@@ -200,6 +207,10 @@ I'll create a change with the artifacts your schema defines. With the default sp
 - tasks.md (implementation steps)
 
 With a native Org schema (\`spec-driven-org\` or a custom \`.org\` fork), I use the 5-file layout: required \`proposal.org\`, \`specs/<capability-path>/spec.org\`, and \`tasks.org\`; optional \`design.org\` (architecture, module breakdown, technical trade-offs, risks, and boundaries); and optional \`model.mmd\` (core state-machine and execution-flow abstractions in Mermaid \`stateDiagram-v2\`, supporting \`state "Title" as ID\` title/ID separation, \`event [guard] / effect # note\` transition labels, and \`note right of ID ... end note\` node descriptions). Persistent models (\`%% openspec-model: scope=persistent target=<kebab-id>\`) promote to \`openspec/models/<target>.mmd\` on archive while ephemeral models archive only with the change; never create \`model.view.json\`. I seed tasks with \`openspec task create\` (which generates stable \`:ID:\` values automatically — never hand-write UUIDs) and never generate a \`tasks.md\` projection.
+
+${ORG_SKILL_GUIDANCE}
+
+${LIVING_CHANGE_GUIDANCE}
 
 \`<capability-path>\` is the spec directory relative to \`specs/\` (for example, \`user-auth\` or \`identity/user-auth\`). Preserve an existing capability's full path and follow the project's established organization for new capabilities.
 
@@ -288,6 +299,7 @@ ${PROJECT_ROOT_GUARD}
         - \`rules\`: Artifact-specific rules (constraints for you - do NOT include in output)
         - \`template\`: The structure to use for your output file
         - \`instruction\`: Schema-specific guidance for this artifact type
+        - \`syntaxHint\`: mandatory Org syntax rules for \`.org\` artifacts; follow them exactly
         - \`skipped\`/\`warning\`: present when the change declares skip_specs and this artifact must NOT be created - stop and pick another artifact
         - \`resolvedOutputPath\`: Resolved path or pattern to write the artifact
         - \`dependencies\`: Completed artifacts to read for context
@@ -332,6 +344,7 @@ After completing all artifacts, summarize:
 **Artifact Creation Guidelines**
 
 - Follow the \`instruction\` field from \`openspec instructions\` for each artifact type - it is the authoritative guidance, even for familiar artifact names
+- For \`.org\` artifacts, apply the Org syntax guidance above and the returned \`syntaxHint\`; write each file in Org syntax
 - When the active schema tracks \`.org\` tasks (\`spec-driven-org\` or a custom \`.org\` fork), follow the 5-file layout: keep \`design.org\` focused on architecture, module breakdown, technical trade-offs, risks, and boundaries, and place core state-machine or execution-flow abstractions in optional \`model.mmd\` (\`stateDiagram-v2\` with \`state "Title" as ID\`, \`event [guard] / effect # note\`, and \`note right of ID ... end note\`; \`scope=persistent target=<kebab-id>\` promotes to \`openspec/models/<target>.mmd\` on archive, while ephemeral models archive only with the change; never create \`model.view.json\`). Seed or refine \`tasks.org\` using \`openspec task check-id <position>\` and \`openspec task create\` with concrete acceptance criteria on leaf tasks. New lists use \`#+OPENSPEC_TASK_MODEL: leaf-v1\` with real task headings (\`:ID:\` assigned automatically by CLI at every level — do not hand-write UUIDs) and direct body prose — never plain group headings or \`Description\` subsections; Day-0 \`create\` initializes missing/blank \`tasks.org\` automatically. Never generate a \`tasks.md\` projection
 - If the \`instruction\` field directs you to use a specific skill or command to create the artifact, invoke it instead of writing the artifact directly - but only once you have chosen and checked the output path, and only if it can write there
 - The schema defines what each artifact should contain - follow it

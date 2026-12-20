@@ -18,6 +18,7 @@ import type {
   TaskReopenOptions,
   TaskReorderOptions,
   TaskSplitOptions,
+  TaskUnstartOptions,
 } from '../../commands/task.js';
 
 export interface RegisterTaskCommandHelpers {
@@ -292,8 +293,32 @@ export function registerTaskCommand(
     });
   });
 
+  const unstartCmd = addMutationPreviewFlags(
+    addSharedOrgTaskFlags(
+      task
+        .command('unstart <selector>')
+        .description(
+          'Return a DOING or ABORTED leaf task to TODO; DOING requires --force after its worker stops'
+        )
+        .requiredOption('--reason <text>', 'Reason for returning the task to TODO')
+        .option('--force', 'Confirm the DOING task has no active worker or lease')
+        .option('--recorded-at <iso>', 'Optional ISO-8601 timestamp'),
+      hiddenStorePathOption
+    )
+  );
+  unstartCmd.action(async (selector: string) => {
+    await runTaskAction<TaskUnstartOptions>(unstartCmd, async (options) => {
+      const { taskUnstartCommand } = await import('../../commands/task.js');
+      await taskUnstartCommand(selector, options);
+    });
+  });
+
   const startCmd = addMutationPreviewFlags(addSharedOrgTaskFlags(
-    task.command('start <selector>').description('Start an Org task and review its scope before implementation'),
+    task
+      .command('start <selector>')
+      .description(
+        'Start an Org task manually; prefer "openspec task next --start" for the role contract and start guidance'
+      ),
     hiddenStorePathOption
   ));
   startCmd.action(async (selector: string) => {

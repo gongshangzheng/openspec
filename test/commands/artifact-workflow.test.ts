@@ -684,10 +684,23 @@ rules:
       expect(result.stdout).toContain('<syntax_hint>');
       expect(result.stdout).toContain('#+BEGIN_SRC');
       expect(result.stdout).toContain('$HOME/...');
+      expect(result.stdout).toContain('MUST use Org syntax');
+      expect(result.stdout).toContain('never write Markdown syntax');
+      expect(result.stdout).toContain('Org syntax only: this change .org document MUST use Org syntax');
       // The card is an authoring constraint, so it sits before the template.
       expect(result.stdout.indexOf('<syntax_hint>')).toBeLessThan(
         result.stdout.indexOf('<template>')
       );
+
+      const json = await runCLI(
+        ['instructions', 'design', '--change', 'org-card-change', '--json'],
+        { cwd: tempDir }
+      );
+      expect(json.exitCode, getOutput(json)).toBe(0);
+      const payload = JSON.parse(json.stdout);
+      expect(payload.syntaxHint).toContain('MUST use Org syntax');
+      expect(payload.syntaxHint).toContain('never write Markdown syntax');
+      expect(payload.template).toContain('Org syntax only');
 
       await createTestChange('md-card-change', ['proposal']);
       const markdown = await runCLI(['instructions', 'design', '--change', 'md-card-change'], {
@@ -1808,23 +1821,6 @@ operations:
       await expect(fs.access(path.join(tempDir, '.cursor', 'commands'))).rejects.toThrow();
     });
 
-    it('creates skills for the retired windsurf id, under Devin Desktop', async () => {
-      const result = await runCLI(['experimental', '--tool', 'windsurf'], {
-        cwd: tempDir,
-      });
-      expect(result.exitCode).toBe(0);
-      const output = normalizePaths(getOutput(result));
-      expect(output).toContain('Devin Desktop');
-      expect(output).toContain('.agents/skills/');
-      // 2.0 installs skills only: no workflow files.
-      await expect(fs.access(path.join(tempDir, '.devin', 'workflows'))).rejects.toThrow();
-
-      // Verify skill files were created
-      // Devin Desktop reads the one shared copy of the skills.
-      const skillFile = path.join(tempDir, '.agents', 'skills', 'openspec-explore', 'SKILL.md');
-      const stat = await fs.stat(skillFile);
-      expect(stat.isFile()).toBe(true);
-    });
   });
 
   describe('project config integration', () => {

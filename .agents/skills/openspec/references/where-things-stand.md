@@ -1,5 +1,7 @@
 # Where things stand
 
+**Living change:** Change documents and tasks are living: when new facts, constraints, errors, or missed tasks appear, check and update proposal, design, specs, and tasks as needed (including inserting or splitting tasks), following Org syntax and existing CLI steps.
+
 Use this when the user asks where things stand or what to do next. Look before you answer:
 
 - `openspec list --json` lists the changes in progress.

@@ -24,6 +24,7 @@ import {
 } from '../core/org-task-graph-mermaid.js';
 import { renderOrgTaskGraphSvg, ORG_TASK_GRAPH_SVG_DEFAULT_MAX_NODES } from '../core/org-task-graph-svg.js';
 import { renderOrgTaskGraphHtml } from '../core/org-task-graph-html.js';
+import { computeOrgTaskGraphWaves } from '../core/org-task-graph-waves.js';
 import { writeFileAtomically } from '../core/file-state.js';
 import { resolveArtifactOutputPath, resolveSchema } from '../core/artifact-graph/index.js';
 import {
@@ -169,6 +170,12 @@ export interface TaskReopenOptions extends TaskDirectMutationOptions {
   reason?: string;
   recordedAt?: string;
   continue?: boolean;
+}
+
+export interface TaskUnstartOptions extends TaskDirectMutationOptions {
+  reason: string;
+  recordedAt?: string;
+  force?: boolean;
 }
 
 export type TaskReadyOptions = TaskDirectMutationOptions;
@@ -440,6 +447,34 @@ export function describeOrgTaskGraph(graph: OrgTaskGraph): string {
   lines.push(
     `Summary: ${graph.summary.deliveredLeafCount} delivered, ${graph.summary.cancelledLeafCount} cancelled, ${graph.summary.closedLeafCount}/${graph.summary.leafCount} closed, ${graph.summary.incompleteLeafCount} incomplete (${graph.parentIds.length} parents, ${graph.leafIds.length} leaves, ${graph.edges.length} dependencies, ${graph.diagnostics.length} diagnostics).`
   );
+
+  const waves = computeOrgTaskGraphWaves(graph);
+  if (waves.groups.length === 0) {
+    lines.push('Waves: none');
+  } else {
+    lines.push('Waves:');
+    for (const group of waves.groups) {
+      lines.push(
+        `- Wave ${group.wave} (startable ${group.startableLeafIds.length}/${group.leafIds.length}): ${group.leafIds.join(', ')}`
+      );
+    }
+  }
+
+  const warningLines: string[] = [];
+  for (const edge of waves.unresolvedEdges) {
+    warningLines.push(
+      `- unresolved dependency: ${edge.fromPosition || edge.fromTaskId} (id:${edge.fromTaskId}) -> id:${edge.toTaskId}`
+    );
+  }
+  for (const cycle of waves.cycles) {
+    warningLines.push(
+      `- dependency cycle: ${cycle.map((id) => `${byId.get(id)?.position ?? id} (id:${id})`).join(' -> ')} -> ${byId.get(cycle[0])?.position ?? cycle[0]} (id:${cycle[0]})`
+    );
+  }
+  if (warningLines.length > 0) {
+    lines.push('Warnings:');
+    lines.push(...warningLines);
+  }
   return lines.join('\n');
 }
 
@@ -631,6 +666,10 @@ export async function taskMutateCommand(
   });
 
   const graphWarnings = result.graph?.warning ? { warnings: [result.graph.warning] } : {};
+  const manualStartHint =
+    mutation.type === 'start' && result.applied
+      ? 'Use openspec task next --start --change ' + change + ' --json to start tasks and receive the role contract and start guidance.'
+      : undefined;
   if (options.json) {
     console.log(
       JSON.stringify(
@@ -647,6 +686,7 @@ export async function taskMutateCommand(
           ...(result.graph ? { graph: result.graph } : {}),
           ...graphWarnings,
           ...rolePayload,
+          ...(manualStartHint !== undefined ? { hint: manualStartHint } : {}),
           sourcePath,
           ...rootOutput,
         },
@@ -669,6 +709,7 @@ export async function taskMutateCommand(
   }
   const guidance = result.details.guidance as { message?: string } | undefined;
   if (guidance?.message) console.log(guidance.message);
+  if (manualStartHint !== undefined) console.log(manualStartHint);
   if (mutation.type === 'start-next' && result.details.next) {
     console.log(describeOrgTaskNext(result.details.next as OrgTaskNext));
   }
@@ -687,6 +728,22 @@ export async function taskCancelCommand(taskId: string, options: TaskCancelOptio
 
 export async function taskAbortCommand(taskId: string, options: TaskAbortOptions): Promise<void> {
   await taskMutateCommand({ type: 'abort', taskId, reason: options.reason }, options);
+}
+
+export async function taskUnstartCommand(
+  taskId: string,
+  options: TaskUnstartOptions
+): Promise<void> {
+  await taskMutateCommand(
+    {
+      type: 'unstart',
+      taskId,
+      reason: options.reason,
+      ...(options.recordedAt !== undefined ? { recordedAt: options.recordedAt } : {}),
+      ...(options.force ? { force: true } : {}),
+    },
+    options
+  );
 }
 
 export async function taskStartCommand(taskId: string, options: TaskMutationBaseOptions): Promise<void> {
@@ -1181,10 +1238,18 @@ export async function taskCommand(
             tasks: wave.tasks.map(decorateCandidate),
           }))
         : undefined;
+    if (action === 'graph' && (format === 'text' || options.json) && loaded.graph.nodes.length > maxNodes) {
+      throw new Error(
+        `Cannot render ${loaded.graph.nodes.length} visible nodes; the limit is ${maxNodes}. Refusing to truncate silently; use --depth to collapse descendants or raise --max-nodes.`
+      );
+    }
     if (format === 'mermaid') {
       const rendered = renderOrgTaskGraphMermaid(
         loaded.graph,
-        mermaidDepth !== undefined ? { depth: mermaidDepth } : {}
+        {
+          ...(mermaidDepth !== undefined ? { depth: mermaidDepth } : {}),
+          maxNodes,
+        }
       );
       console.log(rendered.source);
     } else if (format === 'svg' || format === 'html') {

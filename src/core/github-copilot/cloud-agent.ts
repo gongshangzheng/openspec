@@ -157,121 +157,6 @@ When the user wants to propose a new change:
 `;
 }
 
-function generatePreviousCopilotAgentFileBody(includeManagedMarker = false): string {
-  let content = generateCopilotAgentFileBody();
-  content = replaceRequired(
-    content,
-    'You are a specialized agent for managing OpenSpec workflows. Before using the `openspec` CLI, run `openspec --version`. If it is unavailable, install it with `npm install -g @fission-ai/openspec`.',
-    'You are a specialized agent for managing OpenSpec workflows. You have access to the `openspec` CLI through shell commands, pre-installed in the development environment via `copilot-setup-steps.yml`.',
-    'previous CLI access sentence'
-  );
-  content = replaceRequired(
-    content,
-    '| `openspec archive <change> --json [--yes]` | Archive a completed change; use `--yes` only after confirming all tasks are complete |',
-    '| `openspec archive <change>` | Archive a completed change |',
-    'previous archive command row'
-  );
-
-  if (!includeManagedMarker) {
-    return content;
-  }
-
-  return replaceRequired(
-    content,
-    '\n# OpenSpec Agent',
-    `\n<!-- ${OPENSPEC_MANAGED_MARKER} -->\n\n# OpenSpec Agent`,
-    'previous agent heading'
-  );
-}
-
-function generateLegacyCopilotAgentFileBody(): string {
-  let content = generatePreviousCopilotAgentFileBody();
-  content = replaceRequired(
-    content,
-    `## Workflow
-
-When asked to work with OpenSpec, follow this pattern:
-
-1. **Find the change**: Run \`openspec list --json\` to see active changes.
-2. **Check progress**: Run \`openspec status --change <name> --json\` for the selected change.
-3. **Follow instructions**: Run \`openspec instructions [artifact] --change <name> --json\` for the next artifact.
-4. **Validate before completing**: Run \`openspec validate <name> --json\`.
-
-## Creating New Changes
-
-When the user wants to propose a new change:
-
-1. Run \`openspec new change <name>\`.
-2. Run \`openspec status --change <name> --json\` to see the artifact sequence.
-3. Use \`openspec instructions [artifact] --change <name> --json\` before creating each artifact.
-4. Run \`openspec validate <name> --json\` when the artifacts are complete.`,
-    `## Workflow
-
-When asked to work with OpenSpec, follow this pattern:
-
-1. **Check current state**: Run \`openspec status --json\` to understand what changes exist and their progress.
-2. **Follow instructions**: Run \`openspec instructions --json\` to get context-aware next steps.
-3. **Validate before completing**: Run \`openspec validate --all --json\` to ensure artifacts are correct.
-
-## Creating New Changes
-
-When the user wants to propose a new change:
-
-1. Create the change directory under \`openspec/changes/<change-name>/\`
-2. Generate the required planning artifacts based on the project's configured workflow schema
-3. Run \`openspec validate --json\` to verify the artifacts are well-formed`,
-    'legacy workflow guidance'
-  );
-  content = replaceRequired(
-    content,
-    `tools:
-  - "execute"
-  - "read"
-  - "search"
-  - "edit"`,
-    `tools:
-  - "terminal"`,
-    'legacy tool alias'
-  );
-  content = replaceRequired(
-    content,
-    'You are a specialized agent for managing OpenSpec workflows. You have access to the `openspec` CLI through shell commands, pre-installed in the development environment via `copilot-setup-steps.yml`.',
-    'You are a specialized agent for managing OpenSpec workflows. You have access to the `openspec` CLI which is pre-installed in the development environment via `copilot-setup-steps.yml`.',
-    'legacy CLI access sentence'
-  );
-  content = replaceRequired(
-    content,
-    '| `openspec status [--change <name>] [--json]` | Show artifact progress for a change |',
-    '| `openspec status [--json]` | Show artifact progress for active changes |',
-    'legacy status command row'
-  );
-  content = replaceRequired(
-    content,
-    '| `openspec instructions [artifact] [--change <name>] [--json]` | Get next-step instructions for a change |',
-    '| `openspec instructions [--json]` | Get next-step instructions for a change |',
-    'legacy instructions command row'
-  );
-  return replaceRequired(
-    content,
-    '- `openspec/config.yaml` — Project configuration',
-    `- \`openspec/config.yaml\` — Project configuration
-- \`openspec/explorations/\` — Exploration documents`,
-    'legacy exploration directory'
-  );
-}
-
-function replaceRequired(
-  content: string,
-  searchValue: string,
-  replaceValue: string,
-  label: string
-): string {
-  if (!content.includes(searchValue)) {
-    throw new Error(`Cannot build Copilot cloud file content: missing ${label}`);
-  }
-  return content.replace(searchValue, replaceValue);
-}
-
 /**
  * File paths (relative to project root) for the generated files.
  */
@@ -289,19 +174,6 @@ const COPILOT_CLOUD_FILE_CONTENTS: Record<CopilotCloudFile, string> = {
   [COPILOT_CLOUD_FILES.agent]: generateCopilotAgentFile(),
 };
 
-function getLegacyCopilotCloudFileContents(relPath: CopilotCloudFile): string[] {
-  if (relPath === COPILOT_CLOUD_FILES.setupSteps) {
-    return [generateCopilotSetupStepsBody()];
-  }
-
-  return [
-    generateCopilotAgentFileBody(),
-    generatePreviousCopilotAgentFileBody(),
-    generatePreviousCopilotAgentFileBody(true),
-    generateLegacyCopilotAgentFileBody(),
-  ];
-}
-
 function normalizeLineEndings(content: string): string {
   return content.replace(/\r\n/g, '\n');
 }
@@ -313,18 +185,11 @@ function isCurrentCopilotCloudFile(
   return normalizeLineEndings(content) === COPILOT_CLOUD_FILE_CONTENTS[relPath];
 }
 
-function isLegacyCopilotCloudFile(
-  relPath: CopilotCloudFile,
-  content: string
-): boolean {
-  return getLegacyCopilotCloudFileContents(relPath).includes(normalizeLineEndings(content));
-}
-
 function isManagedCopilotCloudFile(
   relPath: CopilotCloudFile,
   content: string
 ): boolean {
-  return isCurrentCopilotCloudFile(relPath, content) || isLegacyCopilotCloudFile(relPath, content);
+  return isCurrentCopilotCloudFile(relPath, content);
 }
 
 /**
@@ -353,16 +218,7 @@ async function reconcileCopilotCloudFile(
     return true;
   }
 
-  const existingContent = await FileSystemUtils.readFile(fullPath);
-  if (isCurrentCopilotCloudFile(relPath, existingContent)) {
-    return false;
-  }
-  if (!isLegacyCopilotCloudFile(relPath, existingContent)) {
-    return false;
-  }
-
-  await ops.writeFile(fullPath, currentContent);
-  return true;
+  return false;
 }
 
 async function assertCreatableFilePath(filePath: string): Promise<void> {
@@ -425,8 +281,7 @@ async function classifyCopilotAgentReconciliation(
 
 /**
  * Reconcile Copilot cloud agent files in the project directory.
- * Creates missing files and refreshes recognized legacy generated files while
- * preserving current generated content and user customizations.
+ * Creates missing files while preserving current generated content and user customizations.
  *
  * @returns Object indicating which files were written.
  */
@@ -531,10 +386,9 @@ export function readCopilotCloudOptIn(projectPath: string): boolean | undefined 
 }
 
 /**
- * True when a managed Copilot cloud file (the current generation or a
- * recognized legacy one) already exists. Projects created before the opt-in
- * prompt existed are treated as implicitly opted in, so `openspec update`
- * keeps their files current instead of silently abandoning them.
+ * True when a managed Copilot cloud file already exists. Projects created
+ * before the opt-in prompt existed are treated as implicitly opted in, so
+ * `openspec update` keeps their files current instead of abandoning them.
  */
 export async function hasExistingManagedCloudFiles(projectPath: string): Promise<boolean> {
   for (const relPath of Object.values(COPILOT_CLOUD_FILES)) {
@@ -553,7 +407,7 @@ export async function hasExistingManagedCloudFiles(projectPath: string): Promise
 /**
  * Effective decision on whether to generate/refresh Copilot cloud files.
  * An explicit opt-in or opt-out always wins; when undecided, fall back to
- * whether managed files already exist (the migration path above).
+ * whether managed files already exist.
  */
 export async function isCopilotCloudEnabled(projectPath: string): Promise<boolean> {
   const optIn = readCopilotCloudOptIn(projectPath);

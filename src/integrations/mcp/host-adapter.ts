@@ -322,34 +322,7 @@ function getAntigravityPluginPaths(projectPath: string) {
     pluginJsonPath: path.join(pluginDir, 'plugin.json'),
     mcpConfigPath: path.join(pluginDir, 'mcp_config.json'),
     markerPath: path.join(pluginDir, ANTIGRAVITY_MANAGED_MARKER),
-    // Legacy worktree guard files retired from the managed plugin surface.
-    legacyHooksPath: path.join(pluginDir, 'hooks.json'),
-    legacyRulesDir: path.join(pluginDir, 'rules'),
-    legacyRulesPath: path.join(pluginDir, 'rules', 'AGENTS.md'),
   };
-}
-
-type AntigravityPluginPaths = ReturnType<typeof getAntigravityPluginPaths>;
-
-async function removeLegacyAntigravityWorktreeFiles(
-  context: HostAdapterSyncContext,
-  paths: AntigravityPluginPaths
-): Promise<string[]> {
-  const touched: string[] = [];
-  for (const filePath of [paths.legacyHooksPath, paths.legacyRulesPath]) {
-    if (context.view.exists(filePath) && !context.view.isDirectory(filePath)) {
-      await context.ops.removeFile(filePath, 'antigravity');
-      touched.push(filePath);
-    }
-  }
-
-  if (
-    context.view.isDirectory(paths.legacyRulesDir) &&
-    (context.view.listDirectory?.(paths.legacyRulesDir) ?? []).length === 0
-  ) {
-    await context.ops.removeEmptyDirectory(paths.legacyRulesDir);
-  }
-  return touched;
 }
 
 async function syncAntigravityMcp(context: HostAdapterSyncContext): Promise<string[]> {
@@ -381,7 +354,6 @@ async function syncAntigravityMcp(context: HostAdapterSyncContext): Promise<stri
     touched.push(filePath);
   }
 
-  touched.push(...(await removeLegacyAntigravityWorktreeFiles(context, paths)));
   return touched;
 }
 
@@ -399,7 +371,6 @@ async function removeAntigravityMcp(context: HostAdapterSyncContext): Promise<st
     }
   }
 
-  touched.push(...(await removeLegacyAntigravityWorktreeFiles(context, paths)));
 
   if (
     context.view.isDirectory(paths.pluginDir) &&

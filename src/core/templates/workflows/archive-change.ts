@@ -7,6 +7,7 @@
 import type { SkillTemplate, CommandTemplate } from '../types.js';
 import { STORE_SELECTION_GUIDANCE } from './store-selection.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
+import { LIVING_CHANGE_GUIDANCE } from '../../org-authoring-guidance.js';
 
 /**
  * Archiving must merge delta specs into the main specs; the `sync` workflow is
@@ -34,6 +35,10 @@ export function getArchiveChangeSkillTemplate(): SkillTemplate {
     name: 'openspec-archive-change',
     description: 'Archive a completed OpenSpec change in the experimental workflow. Use when the user wants to finalize and archive a change after implementation is complete. Also use when the user says "openspec archive" or "opsx archive".',
     instructions: `Archive a completed change in the experimental workflow.
+
+${LIVING_CHANGE_GUIDANCE}
+
+If the change documents no longer match the implemented requirements, update proposal, design, specs, or tasks and re-verify before archiving.
 
 ${STORE_SELECTION_GUIDANCE}
 
@@ -260,6 +265,10 @@ export function getOpsxArchiveCommandTemplate(): CommandTemplate {
     category: 'Workflow',
     tags: ['workflow', 'archive', 'experimental'],
     content: `Archive a completed change in the experimental workflow.
+
+${LIVING_CHANGE_GUIDANCE}
+
+If the change documents no longer match the implemented requirements, update proposal, design, specs, or tasks and re-verify before archiving.
 
 ${STORE_SELECTION_GUIDANCE}
 

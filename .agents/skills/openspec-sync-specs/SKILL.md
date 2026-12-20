@@ -12,6 +12,8 @@ metadata:
 
 Sync delta specs from a change to main specs.
 
+**Living change:** Change documents and tasks are living: when new facts, constraints, errors, or missed tasks appear, check and update proposal, design, specs, and tasks as needed (including inserting or splitting tasks), following Org syntax and existing CLI steps.
+
 This is an **agent-driven** operation - you will read delta specs and directly edit main specs to apply the changes. This allows intelligent merging (e.g., adding a scenario without copying the entire requirement).
 
 **Store selection:** If targeting a registered store, run `openspec store list --json`, then pass `--store <id>` on all store-scoped CLI commands (treat `--store <id>` as sticky for the rest of the workflow). Every unscoped example of those commands below is shorthand: before running it, append the flag. Without a store, commands act on the nearest `openspec/` root.
@@ -268,12 +270,13 @@ Updated main specs:
 - Created new spec file
 - Added requirement: "Another Feature"
 
-Main specs are now updated. The change remains active - archive when implementation is complete.
+Main specs are now updated. The change remains active - keep its documents and tasks updated as facts change, and archive when implementation is complete.
 ```
 
 **Native Org Specs (`spec.org`)**
 
 - When the change schema uses `.org` artifacts (`spec-driven-org` or a custom `.org` fork), delta specs live at `<changeRoot>/specs/<capability-path>/spec.org` and main specs live at `<planningHome.root>/openspec/specs/<capability-path>/spec.org`
+- Write every merged main spec in Org syntax (Org headings, property drawers, lists, `=code=` inline spans, source blocks, tables); never use Markdown syntax
 - Run `openspec sync "<name>"` (with the same selected-root flags) to merge native `spec.org` deltas into main `spec.org` files while preserving existing Org headers/headings (`#+TITLE:`, `* Purpose`, `* Requirements`, `** Requirement:`, `*** Scenario:`) and line endings
 - `openspec sync` keeps the change active after updating main `spec.org`, so `openspec archive "<name>"` can run idempotently once Org tasks pass evidence verification
 - Never convert `.org` specs into `.md` or create a `tasks.md` projection
@@ -290,4 +293,4 @@ Main specs are now updated. The change remains active - archive when implementat
 - Fetch specs instructions once for direct sync, or reuse the archive-supplied snapshot inline
 - Stop before every main-spec write on a non-zero or invalid JSON specs-instruction response
 - Artifact rules constrain only the specs being written and are never copied into output files
-- For native Org schemas (`spec-driven-org` or custom `.org` forks), merge `spec.org` into `<planningHome.root>/openspec/specs/<capability-path>/spec.org` via `openspec sync "<name>"` and never create `tasks.md`
+- For native Org schemas (`spec-driven-org` or custom `.org` forks), merge `spec.org` in Org syntax into `<planningHome.root>/openspec/specs/<capability-path>/spec.org` via `openspec sync "<name>"` and never create `tasks.md`

@@ -82,9 +82,7 @@ async function decideTip(): Promise<'show' | 'retire'> {
  *
  * Deliberately NOT `getGlobalConfig()`: that merges in defaults, and writing the
  * merged result back would stamp `profile`/`delivery` into a file the user never
- * set them in. `migrateIfNeeded` treats a raw `profile` as "already migrated",
- * so that stamp would permanently suppress the one-time profile migration and
- * cost users their installed workflow skills.
+ * set them in.
  *
  * Returns null when the file exists but cannot be read or parsed — a config we
  * cannot understand is left strictly alone rather than overwritten.

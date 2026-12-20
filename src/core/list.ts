@@ -11,6 +11,7 @@ import { readOrgMainSpec } from './parsers/org-structure.js';
 import { mainSpecFormat, specFilenameFor } from '../utils/change-utils.js';
 import type { RootOutput } from './root-selection.js';
 import { discoverSpecFiles } from '../utils/spec-discovery.js';
+import { readProjectConfig } from './project-config.js';
 import {
   describeNestedChange,
   findNestedChanges,
@@ -73,31 +74,32 @@ async function readChangeDirectoryEntries(changesDir: string): Promise<Dirent[]>
  * Archived links use their own mtime: moving a change can break relative targets.
  */
 async function getLastModified(dirPath: string, archived: boolean = false): Promise<Date> {
-  let latest: Date | null = null;
-
-  async function walk(dir: string): Promise<void> {
+  async function walk(dir: string): Promise<Date | null> {
     const entries = await fs.readdir(dir, { withFileTypes: true });
-    for (const entry of entries) {
+    const times = await Promise.all(entries.map(async (entry): Promise<Date | null> => {
       const fullPath = path.join(dir, entry.name);
       try {
         if (entry.isDirectory()) {
-          await walk(fullPath);
-        } else {
-          const stat = archived && entry.isSymbolicLink()
-            ? await fs.lstat(fullPath)
-            : await fs.stat(fullPath);
-          if (latest === null || stat.mtime > latest) {
-            latest = stat.mtime;
-          }
+          return await walk(fullPath);
         }
+        const stat = archived && entry.isSymbolicLink()
+          ? await fs.lstat(fullPath)
+          : await fs.stat(fullPath);
+        return stat.mtime;
       } catch (error) {
         // Skip the one entry rather than fail the listing of every change.
         if (!isUnresolvableEntryError(error)) throw error;
+        return null;
       }
+    }));
+    let latest: Date | null = null;
+    for (const time of times) {
+      if (time !== null && (latest === null || time > latest)) latest = time;
     }
+    return latest;
   }
 
-  await walk(dirPath);
+  const latest = await walk(dirPath);
 
   // If no files found, use the directory's own modification time
   if (latest === null) {
@@ -166,9 +168,6 @@ export class ListCommand {
         return;
       }
 
-      // Collect information about each change
-      const changes: ChangeInfo[] = [];
-
       // A directory that only wraps nested change directories is still listed -
       // hiding it would hide a real change whenever the probe is wrong - but it
       // is listed as what it is, so the nesting stops failing silently (#1846).
@@ -180,22 +179,48 @@ export class ListCommand {
         nestedFindings.map((finding) => [finding.name, finding])
       );
 
-      for (const changeDir of changeDirs) {
-        const progress = await getListedTaskProgress(changeDir.parent, changeDir.name, targetPath);
-        const changePath = path.join(changeDir.parent, changeDir.name);
-        const lastModified = await getLastModified(changePath, changeDir.archived);
-        const nested = !changeDir.archived ? nestedByName.get(changeDir.name)?.nested : undefined;
-        changes.push({
-          name: changeDir.name,
-          completedTasks: progress.completed,
-          parentCount: progress.parentCount,
-          totalTasks: progress.total,
-          lastModified,
-          archived: changeDir.archived,
-          ...(nested ? { nested } : {}),
-          ...(!nested && progress.invalid ? { invalidTasks: progress.invalid } : {})
-        });
+      // One run resolves many changes under a constant root: share schema
+      // resolution caches and overlap per-change file I/O with a bounded pool.
+      let projectConfig = null;
+      try {
+        projectConfig = readProjectConfig(targetPath);
+      } catch {
+        projectConfig = null;
       }
+      const caches = {
+        schemaGlob: new Map<string, string | undefined>(),
+        schemaObjects: new Map(),
+        changeSchemas: new Map<string, string>(),
+        projectConfig,
+      };
+      const results: Array<ChangeInfo | undefined> = new Array(changeDirs.length);
+      let nextChangeIndex = 0;
+      const worker = async (): Promise<void> => {
+        while (nextChangeIndex < changeDirs.length) {
+          const index = nextChangeIndex;
+          nextChangeIndex += 1;
+          const changeDir = changeDirs[index];
+          const changePath = path.join(changeDir.parent, changeDir.name);
+          const [progress, lastModified] = await Promise.all([
+            getListedTaskProgress(changeDir.parent, changeDir.name, targetPath, caches),
+            getLastModified(changePath, changeDir.archived),
+          ]);
+          const nested = !changeDir.archived ? nestedByName.get(changeDir.name)?.nested : undefined;
+          results[index] = {
+            name: changeDir.name,
+            completedTasks: progress.completed,
+            parentCount: progress.parentCount,
+            totalTasks: progress.total,
+            lastModified,
+            archived: changeDir.archived,
+            ...(nested ? { nested } : {}),
+            ...(!nested && progress.invalid ? { invalidTasks: progress.invalid } : {})
+          };
+        }
+      };
+      const workerCount = Math.min(8, changeDirs.length);
+      await Promise.all(Array.from({ length: workerCount }, () => worker()));
+      const changes: ChangeInfo[] = results.filter((entry): entry is ChangeInfo => entry !== undefined);
 
       // Sort by preference (default: recent first)
       if (sort === 'recent') {

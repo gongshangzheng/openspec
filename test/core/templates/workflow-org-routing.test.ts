@@ -209,3 +209,62 @@ describe('workflow skill and command templates preserve Markdown and route Org s
     }
   });
 });
+
+describe('workflow templates require Org syntax for .org change documents', () => {
+  const ORG_GUIDANCE_WORKFLOWS = [
+    'apply',
+    'propose',
+    'update',
+    'continue',
+    'ff',
+    'new',
+    'onboard',
+  ] as const;
+
+  const skillByWorkflow = new Map(
+    getSkillTemplates().map((entry) => [
+      entry.workflowId,
+      generateSkillContent(entry.template, 'Test Target'),
+    ])
+  );
+  const commandByWorkflow = new Map(
+    getCommandTemplates().map((entry) => [entry.id, entry.template.content])
+  );
+
+  for (const workflowId of ORG_GUIDANCE_WORKFLOWS) {
+    it(`${workflowId}: skill and command require Org syntax and prohibit Markdown`, () => {
+      for (const [surfaceName, body] of [
+        ['skill', skillByWorkflow.get(workflowId)],
+        ['command', commandByWorkflow.get(workflowId)],
+      ] as const) {
+        expect(body, `${workflowId} ${surfaceName} should exist`).toBeDefined();
+        expect(body, `${workflowId} ${surfaceName}`).toContain('MUST use Org syntax');
+        expect(body, `${workflowId} ${surfaceName}`).toContain('never use Markdown syntax');
+        expect(body, `${workflowId} ${surfaceName}`).toContain('syntaxHint');
+      }
+    });
+  }
+
+  it('sync and router references carry the same Org syntax requirement', () => {
+    const syncSkill = skillByWorkflow.get('sync') ?? '';
+    const syncCommand = commandByWorkflow.get('sync') ?? '';
+    for (const [surfaceName, body] of [
+      ['sync skill', syncSkill],
+      ['sync command', syncCommand],
+    ] as const) {
+      expect(body, surfaceName).toContain('Write every merged main spec in Org syntax');
+      expect(body, surfaceName).toContain('never use Markdown syntax');
+    }
+
+    const refs = getSkillTemplates().find(
+      ({ dirName }) => dirName === 'openspec'
+    )?.template.references;
+    expect(refs).toBeDefined();
+    const withoutSkills = refs?.['without-skills.md'] ?? '';
+    expect(withoutSkills).toContain('follow the returned `syntaxHint`');
+    expect(withoutSkills).toContain('never Markdown syntax');
+    const answers = refs?.['answers.md'] ?? '';
+    expect(answers).toContain('every `.org` change document uses Org syntax');
+    expect(answers).toContain('never Markdown syntax');
+  });
+});

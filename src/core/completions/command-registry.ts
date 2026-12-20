@@ -48,10 +48,6 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
         takesValue: true,
       },
       {
-        name: 'force',
-        description: 'Auto-cleanup legacy files without prompting',
-      },
-      {
         name: 'profile',
         description: 'Override global config profile (core or custom)',
         takesValue: true,
@@ -458,6 +454,19 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
         acceptsPositional: true,
         positionals: [{ name: 'selector' }],
         flags: [...ORG_TASK_SCOPE_FLAGS, ...ORG_TASK_PREVIEW_FLAGS, { name: 'reason', description: 'Failure reason', takesValue: true }],
+      },
+      {
+        name: 'unstart',
+        description: 'Return a DOING or ABORTED leaf task to TODO; DOING requires --force after its worker stops',
+        acceptsPositional: true,
+        positionals: [{ name: 'selector' }],
+        flags: [
+          ...ORG_TASK_SCOPE_FLAGS,
+          ...ORG_TASK_PREVIEW_FLAGS,
+          { name: 'reason', description: 'Reason for returning the task to TODO', takesValue: true },
+          { name: 'force', description: 'Confirm the DOING task has no active worker or lease' },
+          { name: 'recorded-at', description: 'Optional ISO-8601 timestamp', takesValue: true },
+        ],
       },
       {
         name: 'create',
@@ -929,6 +938,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
         name: 'json',
         description: 'JSON output (not available with --serve)',
       },
+      COMMON_FLAGS.cwd,
       COMMON_FLAGS.store,
     ],
   },

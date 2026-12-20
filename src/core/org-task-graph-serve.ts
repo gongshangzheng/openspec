@@ -20,7 +20,7 @@ const WATCH_DEBOUNCE_MS = 75;
 
 function assertNodeLimit(actual: number, maximum?: number): void {
   if (maximum !== undefined && actual > maximum) {
-    throw new Error(`Cannot serve ${actual} visible nodes; the limit is ${maximum}. Use --depth to collapse descendants or raise --max-nodes.`);
+    throw new Error(`Cannot serve ${actual} visible nodes; the limit is ${maximum}. Refusing to truncate silently; use --depth to collapse descendants or raise --max-nodes.`);
   }
 }
 
@@ -62,16 +62,19 @@ function notFound(response: http.ServerResponse): void {
 
 function renderUnselectedPage(changes: OrgTaskGraphChangeRecord[]): string {
   const payload = {
-    template: 'task-graph-html-v1',
+    template: 'task-graph-html-v2',
     change: '',
     mode: 'wave-demo',
     waves: 0,
     loopPeriodMs: 0,
     durationMs: 0,
-    stats: { leaves: 0, doneLeaves: 0, timestampedLeaves: 0, unparsedTimestamps: 0, nodes: 0 },
+    stats: { leaves: 0, doneLeaves: 0, timestampedLeaves: 0, unparsedTimestamps: 0, nodes: 0, startableLeaves: 0, hiddenNodes: 0, hiddenLeaves: 0, omittedDependencies: 0, unresolvedDependencies: 0, cycleLeaves: 0, conflictPairs: 0, treeEdges: 0, diagnostics: 0 },
+    waveMeta: [],
+    warnings: { unresolvedEdges: [], cycles: [], multipleParents: [], orphans: [], hiddenLeaves: 0, hiddenNodes: 0, omittedDependencies: 0, depth: null },
     changes: changes.map((entry) => ({ ...entry, active: false })),
     nodes: [],
     edges: [],
+    treeEdges: [],
     steps: [],
     serve: {
       change: '',
@@ -88,8 +91,8 @@ function renderUnselectedPage(changes: OrgTaskGraphChangeRecord[]): string {
     .replaceAll('\\u2028', '\\\\u2028')
     .replaceAll('\\u2029', '\\\\u2029');
   return TASK_GRAPH_HTML_TEMPLATE
-    .replace(TASK_GRAPH_HTML_TITLE_PLACEHOLDER, 'OpenSpec task graph')
-    .replace(TASK_GRAPH_HTML_DATA_PLACEHOLDER, escaped);
+    .replace(TASK_GRAPH_HTML_TITLE_PLACEHOLDER, () => 'OpenSpec task graph')
+    .replace(TASK_GRAPH_HTML_DATA_PLACEHOLDER, () => escaped);
 }
 
 function pagePayload(html: string): Record<string, unknown> {
@@ -115,8 +118,9 @@ function pageHtml(
         id: node.id,
         role: node.role,
         level: item.level,
-        parentId: node.parentId,
-        childIds: node.childIds,
+        wave: item.wave,
+        parentId: item.parentId,
+        childIds: item.childIds,
         dependencies: node.dependencies,
         evidence: node.evidence,
       };
@@ -129,6 +133,7 @@ function pageHtml(
     timeline,
     document: snapshot.doc,
     changeName: change,
+    ...(limits.maxNodes !== undefined ? { maxNodes: limits.maxNodes } : {}),
   });
   const match = html.match(/(<script type="application\/json" id="task-graph-data">)([\s\S]*?)(<\/script>)/u);
   if (!match) throw new Error('HTML template is missing its graph data script element.');
@@ -245,7 +250,7 @@ export async function startOrgTaskGraphServer(
             const before = pagePayload(old.html);
             const after = pagePayload(next.html);
             const delta = createGraphDelta(target, next.revision, before, after);
-            const changed = delta.nodes.length || delta.edges.length || delta.removedNodeIds.length || delta.removedEdges.length || delta.timeline || JSON.stringify(before.stats) !== JSON.stringify(after.stats);
+            const changed = delta.nodes.length || delta.edges.length || delta.removedNodeIds.length || delta.removedEdges.length || delta.timeline || delta.waveMeta !== undefined || delta.warnings !== undefined || JSON.stringify(before.stats) !== JSON.stringify(after.stats);
             const recovered = errors.delete(target);
             if (!changed && !recovered) continue;
             snapshots.set(target, next);

@@ -26,6 +26,7 @@ export const ROOT_SCOPED_COMMAND_PATHS = [
   'view',
   'context',
   'doctor',
+  'graph',
 ] as const;
 
 /**

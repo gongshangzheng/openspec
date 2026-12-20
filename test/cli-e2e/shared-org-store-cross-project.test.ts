@@ -14,7 +14,7 @@ import {
   executeOrgTaskMutationInteractive,
   type HostAdapterApplyResult,
 } from '../../src/core/host-adapters/index.js';
-import { renderPiExtensionSource } from '../../src/integrations/pi/index.js';
+import { renderPiExtensionFiles } from '../../src/integrations/pi/index.js';
 import { snapshotDirectory } from '../helpers/fs-snapshot.js';
 import { createOpenSpecRoot, writeSpec } from '../helpers/openspec-fixtures.js';
 import { cliProjectRoot, ensureCliBuilt, runCLI } from '../helpers/run-cli.js';
@@ -600,18 +600,39 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
       const snapOrgRefs = snapshotDirectory(orgStandards);
       const snapMdRefs = snapshotDirectory(mdStandards);
 
-      // 1. Pi extension smoke: write extension outside repos, execute directly from service-b & service-a.
+      // 1. Pi extension smoke: write extension outside repos, create a task from service-b, and list it from service-a.
       const piScratch = path.join(tempRoot, 'pi-runner');
-      fs.mkdirSync(piScratch, { recursive: true });
-      const piExtPath = path.join(piScratch, 'openspec.ts');
-      fs.writeFileSync(piExtPath, renderPiExtensionSource(), 'utf-8');
+      const piFiles = renderPiExtensionFiles();
+      for (const file of piFiles) {
+        const target = path.join(piScratch, file.path);
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.writeFileSync(target, file.content, 'utf-8');
+      }
+      const piExtPath = path.join(piScratch, piFiles[0].path);
+      const piHandlers = new Map<
+        string,
+        Array<(event: Record<string, unknown>, ctx?: Record<string, unknown>) => unknown>
+      >();
+      const appendedEntries: Array<{ customType: string; data: unknown }> = [];
       const mod = (await import(pathToFileURL(piExtPath).href)) as {
-        default: (pi: { registerTool: (tool: RegisteredPiTool) => void }) => void;
+        default: (pi: {
+          registerTool: (tool: RegisteredPiTool) => void;
+          on?: (event: string, handler: (event: Record<string, unknown>, ctx?: Record<string, unknown>) => unknown) => void;
+          appendEntry?: (customType: string, data?: unknown) => void;
+        }) => void;
       };
       const piTools = new Map<string, RegisteredPiTool>();
       mod.default({
         registerTool(tool) {
           piTools.set(tool.name, tool);
+        },
+        on(event, handler) {
+          const list = piHandlers.get(event) ?? [];
+          list.push(handler);
+          piHandlers.set(event, list);
+        },
+        appendEntry(customType, data) {
+          appendedEntries.push({ customType, data });
         },
       });
 
@@ -621,17 +642,57 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
           OPENSPEC_BIN: process.execPath,
           OPENSPEC_CLI_ARGS: JSON.stringify([cliBin]),
         });
-        const piMutate = await piTools.get('openspec_task_mutate')!.execute('call-pi-1', {
-          change: 'adapter-smoke',
-          operation: 'create',
-          id: '1.2',
-          title: 'Pi smoke task',
-          description: 'Created from service-b without confirmation.',
-          criteria: 'Persisted in org-planning.',
-          cwd: serviceB,
-          store: 'org-planning',
+
+        const harnessCtx = {
+          cwd: serviceA,
+          sessionManager: {
+            getEntries: () => [
+              {
+                type: 'custom',
+                customType: 'openspec-harness-binding',
+                data: { change: 'adapter-smoke', rootPath: orgPlanning, store: 'org-planning' },
+              },
+            ],
+          },
+        };
+        for (const handler of piHandlers.get('session_start') ?? []) {
+          await handler({ reason: 'resume' }, harnessCtx);
+        }
+        let harnessStage: unknown;
+        for (const handler of piHandlers.get('before_agent_start') ?? []) {
+          harnessStage = await handler({ messageType: 'user', prompt: 'continue' }, harnessCtx);
+        }
+        expect(harnessStage).toMatchObject({
+          message: {
+            customType: 'openspec-harness',
+            content: expect.stringContaining('change adapter-smoke'),
+          },
         });
-        expect(piMutate.details?.applied).toBe(true);
+        expect((harnessStage as { message: { content: string } }).message.content).toContain(
+          '--store org-planning'
+        );
+        expect(appendedEntries).toEqual([]);
+        const createPiTask = await runCLI(
+          [
+            'task',
+            'create',
+            '--change',
+            'adapter-smoke',
+            '--id',
+            '1.2',
+            '--title',
+            'Pi smoke task',
+            '--description',
+            'Created from service-b without confirmation.',
+            '--criteria',
+            'Persisted in org-planning.',
+            '--store',
+            'org-planning',
+            '--json',
+          ],
+          { cwd: serviceB, env }
+        );
+        expect(createPiTask.exitCode, createPiTask.stderr).toBe(0);
 
         const piList = await piTools.get('openspec_task_list')!.execute('call-pi-2', {
           change: 'adapter-smoke',

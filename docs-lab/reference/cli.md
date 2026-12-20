@@ -91,7 +91,7 @@ openspec task next --change add-rate-limit -C ../checkout-api  # work in that ch
 | Without the option | Behavior is unchanged: the search starts at the working directory, and the commands that accept an implicit root still do. |
 | Reported root | `--json` puts the resolved root in `root`: `path` is that root's directory and `source` is `nearest`, `declared`, `store`, `global_default`, or `implicit`. |
 
-`-C` is declared per command, not as a global option. It is offered on `list`, `show`, `view`, `validate`, `sync`, `archive`, `status`, `instructions`, `schemas`, `new change`, `context`, `doctor`, and every `openspec task` subcommand. Commands that resolve no root, such as `init`, `update`, `completion`, `version`, `feedback`, `store`, `config`, `schema`, and `workset`, do not accept it.
+`-C` is declared per command, not as a global option. It is offered on `list`, `show`, `view`, `validate`, `sync`, `archive`, `status`, `instructions`, `schemas`, `new change`, `context`, `doctor`, `graph`, and every `openspec task` subcommand. Commands that resolve no root, such as `init`, `update`, `completion`, `version`, `store`, `config`, and `schema`, do not accept it.
 
 **Exit codes**
 
@@ -137,7 +137,6 @@ Running init from a subdirectory exits 1 and tells you to run it from the reposi
 |---|---|
 | `--tools <tools>` | Comma-separated tool ids, `all`, or `none`. Skips the picker. Ids are listed in [Supported tools](supported-tools.md). |
 | `--language <language>` | Add a language instruction to a new project config. Rejected when the repo's `store:` line points to an external store. |
-| `--force` | Remove files from older OpenSpec layouts without asking. Interactive runs otherwise confirm the cleanup first. |
 | `--profile <profile>` | Override the global config profile for this run: `core` (the standard workflow set) or `custom` (the workflows saved in global config). |
 | `--no-animation` | Show a static welcome screen instead of the animated one. |
 | `--copilot-cloud`, `--no-copilot-cloud` | Write, or don't write, the files GitHub's hosted Copilot agent needs. They need the skills in the project. See [GitHub Copilot](supported-tools.md#github-copilot). |
@@ -204,10 +203,7 @@ Update refreshes the installed instructions from the running CLI, including afte
 
 `--dry-run` plans the update a non-interactive run would make: the same code path, with every write and delete recorded instead of performed. Every file the real update would touch is listed, including:
 
-- moving OpenSpec files out of a tool's former directory (`.kimi/` to `.kimi-code/`, `.windsurf/` to `.devin/`, `.codex/` and `.agent/` to `.agents/`);
-- saving the global config when an install from before profiles gets one;
-- syncing the GitHub Copilot cloud agent files;
-- with `--force`, setting up tools found only in legacy artifacts and cleaning those artifacts up, including retired global Codex prompts.
+- syncing the GitHub Copilot cloud agent files.
 
 ```bash
 openspec update --dry-run
@@ -236,8 +232,8 @@ openspec update --dry-run
 |---|---|
 | `changes[].path` | Project-relative path. A file outside the project, such as a global skill or the global config, is shown from your home directory as `~/...`, or as an absolute path when it is outside home too. |
 | `changes[].action` | `add`, `update`, or `delete`. A file whose new bytes match the old ones is not listed. |
-| `changes[].tool` | The configured tool the file belongs to, such as `claude`. Files that belong to no one tool are `openspec`: the shared skills in `.agents/skills/`, the global config, and legacy-artifact cleanup. |
-| `notes[]` | `{ code, message }` for a step a terminal user would be asked about or warned of. `legacy-tool-directories`: a move that an interactive run asks about first; `changes` lists it as made. `legacy-artifacts`: files from OpenSpec's older layout were found, such as `openspec-proposal.md` slash commands or OpenSpec marker blocks in `AGENTS.md`. Without `--force` a non-interactive update leaves them alone, so `changes` does too; `--dry-run --force` lists their cleanup. Empty for an ordinary refresh. |
+| `changes[].tool` | The configured tool the file belongs to, such as `claude`. Files that belong to no one tool are `openspec`: the shared skills in `.agents/skills/` and the global config. |
+| `notes[]` | `{ code, message }` for a step a terminal user would be asked about or warned of. Empty for an ordinary refresh. |
 | `failures[]` | `{ tool, error }` for each tool the real update would fail on, including a write it cannot make: a directory where a file belongs, a file where a directory belongs, or a file or folder without write permission. For that tool, `changes` stops where the real update stops; the other tools are still planned. Failures the disk only reports while writing, such as running out of space, cannot be foreseen. |
 
 A failure before planning, such as no OpenSpec directory, still prints exactly one JSON document: the empty plan plus a `status` array with `severity`, `code` (`update_error`), and `message`. The exit code is 1.
@@ -2327,14 +2323,16 @@ openspec task batch --action done --task id:0d1f… --task id:5c2a…
 | `evidence <task-id>` | Append verification evidence without changing state. |
 | `batch` | Apply one gate to several leaves in one atomic write. |
 | `done <task-id>` | Close a task after checking its evidence and dependencies. |
-| `reopen`, `cancel`, `abort` | Undo delivery, cancel unfinished work, or record a failed attempt. |
+| `reopen`, `cancel`, `abort`, `unstart` | Undo delivery, cancel unfinished work, record a failed attempt, or return a `DOING`/`ABORTED` leaf to `TODO`. |
 | `ready` | Check that every task is DONE with passing evidence. |
 
 Every subcommand takes `--change <id>`, `--store <id>`, and `--json`. Read subcommands (`list`, `current`, `show`, `next`, and `graph`) also accept `--full`: by default they omit raw property drawers, dispatch declarations (`files`, `driver`, `taskRole`, `effort`), and hierarchy references (`parent`, `children`, `dependencyTasks`), and `--full` expands them. Subcommands that write also take `--preview` and `--preview-hash <hash>`. `list`, `current`, `show`, `next`, `graph`, `check-id`, and `ready` never write into the repository; derived task-graph cache entries live exclusively in the OS cache directory (`<cacheRoot>/task-graph`), never as `task-graph.json` or `graph.json` in the change folder.
 
+`task unstart <selector> --reason <text> [--force]` returns a `DOING` or `ABORTED` leaf to `TODO`. A `DOING` target requires `--force`, which the caller passes only after stopping the task's orch run and lease; without it the command fails with `task_in_progress` and writes nothing. The write appends a `[REOPENED]` record bound to the current criteria hash, so an older `PASS` no longer counts, and re-materializes the parent to `TODO` when no other `DOING` or delivered leaf remains.
+
 ### openspec task next
 
-Prints the next leaf task to work on; `--start` also starts it and prints its scope.
+Prints the next leaf task to work on; `--start` also starts it and prints its scope. Start or advance the current task with `openspec task next --start`; view runnable tasks and parallel waves with `openspec task next --runnable --waves`. Use `openspec graph` only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans; it is not a pre-start step.
 
 | Flag | Effect |
 |---|---|

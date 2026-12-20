@@ -7,6 +7,7 @@
 import type { SkillTemplate, CommandTemplate } from '../types.js';
 import { STORE_SELECTION_GUIDANCE } from './store-selection.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
+import { LIVING_CHANGE_GUIDANCE, ORG_SKILL_GUIDANCE } from '../../org-authoring-guidance.js';
 
 const FIRST_ARTIFACT_PROMPT =
   'Describe what this change should do and I’ll draft the first artifact.';
@@ -19,6 +20,10 @@ export function getNewChangeSkillTemplate(): SkillTemplate {
     name: 'openspec-new-change',
     description: 'Start a new OpenSpec change using the experimental artifact workflow. Use when the user wants to create a new feature, fix, or modification with a structured step-by-step approach. Also use when the user says "openspec new change" or "opsx new".',
     instructions: `Start a new change using the experimental artifact-driven approach.
+
+${ORG_SKILL_GUIDANCE}
+
+${LIVING_CHANGE_GUIDANCE}
 
 ${STORE_SELECTION_GUIDANCE}
 
@@ -67,6 +72,7 @@ ${PROJECT_ROOT_GUARD}
    openspec instructions <first-artifact-id> --change "<name>"
    \`\`\`
    This outputs the template and context for creating the first artifact.
+   For \`.org\` artifacts, treat the returned \`syntaxHint\` and Org syntax rules as mandatory.
 
 6. **STOP and wait for user direction**
 
@@ -98,6 +104,10 @@ export function getOpsxNewCommandTemplate(): CommandTemplate {
     category: 'Workflow',
     tags: ['workflow', 'artifacts', 'experimental'],
     content: `Start a new change using the experimental artifact-driven approach.
+
+${ORG_SKILL_GUIDANCE}
+
+${LIVING_CHANGE_GUIDANCE}
 
 ${STORE_SELECTION_GUIDANCE}
 
@@ -145,6 +155,7 @@ ${PROJECT_ROOT_GUARD}
    openspec instructions <first-artifact-id> --change "<name>"
    \`\`\`
    This outputs the template and context for creating the first artifact.
+   For \`.org\` artifacts, treat the returned \`syntaxHint\` and Org syntax rules as mandatory.
 
 6. **STOP and wait for user direction**
 

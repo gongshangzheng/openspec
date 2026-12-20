@@ -1,0 +1,59 @@
+#+TITLE: Spec Delta — pi-host-adapter
+
+* MODIFIED Requirements
+
+** Requirement: Synchronize and clean up project-local Pi extension safely
+
+当项目选择 =pi= 工具且未在生效的 =openspec/config.yaml= 中关闭 =adapters.pi.enabled= 时，=piHostAdapter= SHALL 在项目根目录下同步受管目录 =.pi/extensions/openspec/=，其中按功能拆分为 =index.ts=、=tools.ts=、=harness.ts=、=plan.ts=、=question.ts= 与 =shared.ts= 六个文件（不按角色拆分多份扩展），支持 =--dry-run= 规划；当适配器被禁用或不再选中时仅删除受管目录，保留用户自管文件、技能、CLI 与全局配置。同步时若发现带受管头的旧 =.pi/extensions/openspec.ts= 单文件，MUST 在写入目录后删除该旧文件。
+
+*** Scenario: Init and update write managed Pi extension using resolved planning root
+- *WHEN* 用户在本地仓库或 =store:= 指针仓库执行 =openspec init --tools pi= 或 =openspec update= ，且规划归属配置中的 =adapters.pi.enabled= 未设为 =false=
+- *THEN* 适配器使用 =path.join()= 在项目根下写入 =六= 个带受管头注释的文件
+- *AND* 不修改 =store:= 指针仓库自身的 =openspec/config.yaml= ，也不创建或修改任何用户级全局配置文件
+
+*** Scenario: Disable or deselect removes only OpenSpec-managed extension and supports dry-run
+- *WHEN* =adapters.pi.enabled= 设为 =false= 并执行 =openspec update --dry-run= 及真实 =openspec update=
+- *THEN* =--dry-run= 计划记录删除 =.pi/extensions/openspec/= 目录而不修改磁盘
+- *AND* 真实更新仅删除受管目录，同时完整保留无关用户文件、 =.agents/skills/= 技能与 CLI 命令
+
+*** Scenario: User-owned extension without managed header is preserved
+- *WHEN* 项目中的 =.pi/extensions/openspec.ts= 或目录内文件不包含 OpenSpec 受管头注释
+- *THEN* 无论 =adapters.pi.enabled= 为启用还是禁用， =sync= 与 =remove= 均不得覆盖或删除该用户文件
+
+*** Scenario: Cross-platform extension path resolution on Windows and POSIX
+- *WHEN* 适配器在不同操作系统上构建或规划 =.pi/extensions/openspec/= 目录与其中文件的路径
+- *THEN* 路径始终通过原生路径拼接 API 解析自项目根目录，并按所运行平台的路径分隔符与大小写规则正确读写文件
+
+*** Scenario: Legacy single-file extension is removed after the directory is written
+- *GIVEN* 项目里存在带受管头的旧 =.pi/extensions/openspec.ts= 单文件
+- *WHEN* 执行 =openspec update=
+- *THEN* 目录内六个文件写入成功
+- *AND* 旧单文件被删除，不出现两套扩展同时加载
+
+** Requirement: Register zero-dependency portable Pi tools with direct CLI execution
+
+生成的 Pi 扩展目录 SHALL 保持零外部包依赖且不硬编码本地检出路径，通过 =OPENSPEC_BIN= 与可选 =OPENSPEC_CLI_ARGS= 注册纯 OpenSpec 任务与校验工具（ =openspec_task_list= 、 =openspec_task_show= 、 =openspec_task_next= 含可选 =role= 、 =runnable= 与 =waves= 参数、 =openspec_task_ready= 、 =openspec_task_mutate= 、 =openspec_validate= ），并 SHALL 同时注册 =/plan= 命令与会话 harness 的生命周期钩子。扩展不注册任何 worktree 工具、 =openspec_workspace= 工具或 worktree 专用命令，也不触发 =ctx.ui.confirm= 。模块之间 MUST 用带 =.ts= 扩展名的相对导入，MUST NOT 导入 =@earendil-works/pi-coding-agent= 或任何外部 Pi 运行期包。
+
+*** Scenario: Portable tool, command, and archive-reminder hook registration without external imports
+- *WHEN* 在独立测试上下文或 Pi 宿主中加载生成的扩展入口 =.pi/extensions/openspec/index.ts=
+- *THEN* 扩展使用纯 JSON Schema 参数对象仅注册 =openspec_task_list= 、 =openspec_task_show= 、 =openspec_task_next= 、 =openspec_task_ready= 、 =openspec_task_mutate= 与 =openspec_validate= 六个工具
+- *AND* 扩展仅使用 Node.js 内置模块、模块间的相对导入与 OpenSpec CLI 工作，不导入 =@earendil-works/pi-coding-agent= 或任何外部 Pi 运行期包，不包含 =worktree_*= 工具、 =openspec_workspace= 或 =/worktree= 命令，也不调用 =ctx.ui.confirm=
+
+*** Scenario: Direct task start execution supports optional role without confirmation
+- *WHEN* 调用 =openspec_task_next= 并传入 =start: true= 与可选 =role=
+- *THEN* 工具直接调用 =openspec task next --start --json= ，透传 =--role <role>= （如指定）且不触发 =ctx.ui.confirm=
+
+*** Scenario: Structured CLI errors and store scoping propagate without fallback
+- *WHEN* 调用任务工具或 =openspec_validate= 时指定了 =--store= 、无效任务参数或发生 CLI 锁定/校验失败
+- *THEN* 扩展将参数与目标工作目录（通过 =path.resolve()= 跨平台解析）精确透传至 CLI，并将 CLI 返回的原始 =code= 、 =message= 与 =fix= 诊断信息作为异常抛出，不做静默吞错或默认回退
+
+*** Scenario: Ready candidates and waves are reachable from Pi
+- *WHEN* 调用 =openspec_task_next= 并传入 =runnable: true= 与 =waves: true=
+- *THEN* 工具透传 =--runnable --waves --json= ，返回与 CLI 相同的 =waves= 结构
+- *AND* 每个波次任务项都带稳定 =orgId= ，未声明约束的字段不出现
+
+*** Scenario: Role and effort hints pass through unchanged
+- *GIVEN* 任务声明了 =:ROLE: verifier= 与 =:EFFORT: S=
+- *WHEN* Pi 侧读取任务或波次
+- *THEN* 返回体中的 =taskRole= 与 =effort= 与清单原文一致
+- *AND* 扩展不解释、不映射、也不校验这两个取值，也不因此生成角色合同卡

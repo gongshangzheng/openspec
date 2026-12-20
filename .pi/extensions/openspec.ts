@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
+const ORG_AUTHORING_GUIDANCE = "**Org syntax for `.org` change documents (mandatory)**\n- All `.org` change documents (`proposal.org`, `design.org`, `tasks.org`, `specs/**/*.org`) MUST use Org syntax (Org headings, property drawers, lists, inline code, source blocks, tables); never use Markdown syntax.\n- Honor the `syntaxHint` returned by `openspec instructions <artifact-id> --change \"<name>\" --json`, follow its `template`, and keep `tasks.org` in the `leaf-v1` Org model.";
 
 export interface PiToolContent {
   type: 'text';
@@ -17,6 +18,10 @@ export interface PiToolResult {
 
 export interface PiExtensionContext {
   cwd?: string;
+  signal?: AbortSignal;
+  sessionManager?: {
+    getEntries?: () => unknown;
+  };
   ui?: {
     notify?: (message: string, level?: 'info' | 'warning' | 'error') => void;
   };
@@ -38,6 +43,11 @@ export interface PiToolDefinition {
 
 export interface PiExtensionAPI {
   registerTool(tool: PiToolDefinition): void;
+  on?: (
+    event: string,
+    handler: (event: Record<string, unknown>, ctx: PiExtensionContext) => unknown
+  ) => unknown;
+  appendEntry?: (customType: string, data?: unknown) => void;
 }
 
 export class OpenSpecCliError extends Error {
@@ -65,21 +75,6 @@ export class OpenSpecCliError extends Error {
   }
 }
 
-const PREVIEW_OPERATIONS = new Set([
-  'create',
-  'edit',
-  'remove',
-  'reorder',
-  'move',
-  'split',
-  'start',
-  'cancel',
-  'abort',
-  'evidence',
-  'done',
-  'reopen',
-]);
-
 function requireNonEmptyString(params: Record<string, unknown>, field: string): string {
   const value = params[field];
   if (typeof value !== 'string' || value.trim().length === 0) {
@@ -99,30 +94,6 @@ function optionalString(params: Record<string, unknown>, field: string): string 
   }
   const trimmed = value.trim();
   return trimmed.length > 0 ? trimmed : undefined;
-}
-
-function optionalRawString(params: Record<string, unknown>, field: string): string | undefined {
-  const value = params[field];
-  if (value === undefined || value === null) return undefined;
-  if (typeof value !== 'string') {
-    throw new OpenSpecCliError('invalid_tool_input', `Parameter "${field}" must be a string.`);
-  }
-  return value;
-}
-
-function optionalStringArray(
-  params: Record<string, unknown>,
-  field: string
-): string[] | undefined {
-  const value = params[field];
-  if (value === undefined || value === null) return undefined;
-  if (!Array.isArray(value) || value.some((entry) => typeof entry !== 'string')) {
-    throw new OpenSpecCliError(
-      'invalid_tool_input',
-      `Parameter "${field}" must be an array of strings.`
-    );
-  }
-  return value.map((entry) => entry.trim()).filter((entry) => entry.length > 0);
 }
 
 function resolveWorkingDir(params: Record<string, unknown>, ctx?: PiExtensionContext): string {
@@ -218,6 +189,7 @@ async function runOpenSpecJson(
     cwd: string;
     signal?: AbortSignal;
     allowNonZeroJsonReport?: boolean;
+    timeoutMs?: number;
   }
 ): Promise<Record<string, unknown>> {
   const { bin, prefixArgs } = resolveOpenSpecCommand();
@@ -227,6 +199,7 @@ async function runOpenSpecJson(
       env: process.env,
       signal: options.signal,
       windowsHide: true,
+      ...(options.timeoutMs !== undefined ? { timeout: options.timeoutMs } : {}),
     });
     const parsed = tryParseJson(stdout);
     if (!parsed) {
@@ -280,184 +253,873 @@ function appendStoreArg(args: string[], params: Record<string, unknown>): void {
   }
 }
 
-function buildTaskMutationArgs(params: Record<string, unknown>): string[] {
-  const change = requireNonEmptyString(params, 'change');
-  const operation = requireNonEmptyString(params, 'operation');
-  const args = ['task'];
+const HARNESS_CUSTOM_TYPE = 'openspec-harness';
+const HARNESS_BINDING_TYPE = 'openspec-harness-binding';
+const HARNESS_TIMEOUT_MS = 4000;
+const HARNESS_FAILURE_COOLDOWN_MS = 5000;
+const HARNESS_NEWLINE = String.fromCharCode(10);
+const HARNESS_LIVING_PLANNING =
+  'OpenSpec change documents are living: update proposal, design, specs, or tasks as facts change, then continue.';
+const HARNESS_LIVING_EXECUTION =
+  'OpenSpec change documents and tasks are living: when new facts, constraints, errors, or missed tasks appear, check and update proposal, design, specs, or tasks to keep them aligned with the work.';
+const HARNESS_LIVING_VERIFY =
+  'OpenSpec change documents and tasks are living: when verification finds a mismatch or new constraint, update the change and re-verify before archiving.';
+const HARNESS_MUTATING_TOKENS = [
+  'new',
+  'create',
+  'edit',
+  'remove',
+  'reorder',
+  'move',
+  'split',
+  'start',
+  '--start',
+  'cancel',
+  'abort',
+  'evidence',
+  'done',
+  'reopen',
+  'archive',
+  'update',
+  'sync',
+  'init',
+];
 
-  switch (operation) {
-    case 'create': {
-      const id = requireNonEmptyString(params, 'id');
-      const title = requireNonEmptyString(params, 'title');
-      args.push('create', '--id', id, '--title', title);
-      const description = optionalRawString(params, 'description');
-      const criteria = optionalRawString(params, 'criteria');
-      const dependsOn = optionalStringArray(params, 'dependsOn');
-      if (description !== undefined) args.push('--description', description);
-      if (criteria !== undefined) args.push('--criteria', criteria);
-      if (dependsOn !== undefined) args.push('--depends-on', dependsOn.join(','));
-      break;
-    }
-    case 'edit': {
-      const taskId = requireNonEmptyString(params, 'taskId');
-      args.push('edit', taskId);
-      const title = optionalString(params, 'title');
-      const description = optionalRawString(params, 'description');
-      const criteria = optionalRawString(params, 'criteria');
-      const dependsOn = optionalStringArray(params, 'dependsOn');
-      if (title !== undefined) args.push('--title', title);
-      if (description !== undefined) args.push('--description', description);
-      if (criteria !== undefined) args.push('--criteria', criteria);
-      if (dependsOn !== undefined) args.push('--depends-on', dependsOn.join(','));
-      if (params.custom !== undefined) {
-        if (!Array.isArray(params.custom)) {
-          throw new OpenSpecCliError(
-            'invalid_mutation_input',
-            'Parameter "custom" must be an array of { title, content } objects.'
-          );
-        }
-        for (const section of params.custom) {
-          if (
-            !section ||
-            typeof section !== 'object' ||
-            typeof (section as Record<string, unknown>).title !== 'string' ||
-            typeof (section as Record<string, unknown>).content !== 'string'
-          ) {
-            throw new OpenSpecCliError(
-              'invalid_mutation_input',
-              'Each "custom" section must contain string "title" and "content" fields.'
-            );
-          }
-          const typed = section as { title: string; content: string };
-          args.push('--custom', `${typed.title}=${typed.content}`);
-        }
+interface PiHarnessActive {
+  rootPath: string;
+  store?: string;
+  changes: string[];
+}
+
+interface PiHarnessGuidance {
+  code?: string;
+  message: string;
+}
+
+interface PiHarnessBinding {
+  change: string;
+  rootPath: string;
+  store?: string;
+}
+
+interface PiHarnessSnapshot {
+  change: string;
+  stageKind: string;
+  fingerprint: string;
+  content: string;
+}
+
+interface PiHarnessPendingCall {
+  relevant: boolean;
+  change?: string;
+}
+
+interface PiHarnessPendingReminder {
+  change: string;
+  fingerprint: string;
+  content: string;
+}
+
+interface PiHarnessState {
+  rootPath?: string;
+  store?: string;
+  binding?: PiHarnessBinding;
+  snapshot?: PiHarnessSnapshot;
+  lastInjectedFingerprint?: string;
+  pendingTurnUpdate?: PiHarnessSnapshot;
+  pendingLivingReminder?: PiHarnessPendingReminder;
+  pendingCalls: Map<string, PiHarnessPendingCall>;
+  runActivity: boolean;
+  settleRemindedFingerprint?: string;
+  lastGuidance?: PiHarnessGuidance;
+  failureUntil: number;
+}
+
+function createHarnessState(): PiHarnessState {
+  return {
+    pendingCalls: new Map<string, PiHarnessPendingCall>(),
+    runActivity: false,
+    failureUntil: 0,
+  };
+}
+
+function asHarnessRecord(value: unknown): Record<string, unknown> | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
+  return value as Record<string, unknown>;
+}
+
+function asHarnessString(value: unknown): string | undefined {
+  return typeof value === 'string' ? value : undefined;
+}
+
+function asHarnessNumber(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+function asHarnessArray(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [];
+}
+
+function harnessClip(text: string, maxLength: number): string {
+  if (text.length <= maxLength) return text;
+  return text.slice(0, Math.max(0, maxLength - 3)) + '...';
+}
+
+function harnessSplitWhitespace(text: string): string[] {
+  const tokens: string[] = [];
+  let current = '';
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
+    if (code === 32 || code === 9 || code === 10 || code === 13) {
+      if (current.length > 0) {
+        tokens.push(current);
+        current = '';
       }
-      break;
+    } else {
+      current += text[index];
     }
-    case 'remove': {
-      const taskId = requireNonEmptyString(params, 'taskId');
-      args.push('remove', taskId);
-      break;
-    }
-    case 'reorder': {
-      const taskIds = optionalStringArray(params, 'taskIds');
-      if (!taskIds || taskIds.length === 0) {
-        throw new OpenSpecCliError(
-          'invalid_mutation_input',
-          'Operation "reorder" requires a non-empty "taskIds" array.'
-        );
-      }
-      args.push('reorder', ...taskIds);
-      break;
-    }
-    case 'move': {
-      const taskId = requireNonEmptyString(params, 'taskId');
-      args.push('move', taskId);
-      const position = optionalString(params, 'position');
-      const before = optionalString(params, 'before');
-      const after = optionalString(params, 'after');
-      if (position !== undefined) args.push('--position', position);
-      if (before !== undefined) args.push('--before', before);
-      if (after !== undefined) args.push('--after', after);
-      break;
-    }
-    case 'split': {
-      const taskId = requireNonEmptyString(params, 'taskId');
-      if (!Array.isArray(params.parts) || params.parts.length < 2) {
-        throw new OpenSpecCliError(
-          'insufficient_split_parts',
-          'Operation "split" requires at least two replacement objects in "parts".'
-        );
-      }
-      args.push('split', taskId);
-      const mode = optionalString(params, 'mode');
-      if (mode !== undefined) args.push('--mode', mode);
-      for (const redirect of optionalStringArray(params, 'redirects') ?? []) args.push('--redirect', redirect);
-      for (const part of params.parts) {
-        if (
-          !part ||
-          typeof part !== 'object' ||
-          typeof (part as Record<string, unknown>).id !== 'string' ||
-          typeof (part as Record<string, unknown>).title !== 'string'
-        ) {
-          throw new OpenSpecCliError(
-            'invalid_split_spec',
-            'Each split part must be an object with string "id" and "title" fields.'
-          );
-        }
-        args.push('--into', JSON.stringify(part));
-      }
-      break;
-    }
-    case 'evidence': {
-      const taskId = requireNonEmptyString(params, 'taskId');
-      const result = requireNonEmptyString(params, 'result');
-      const body = optionalRawString(params, 'body');
-      if (body === undefined || body.trim().length === 0) {
-        throw new OpenSpecCliError(
-          'invalid_mutation_input',
-          'Operation "evidence" requires a non-empty "body" string.'
-        );
-      }
-      args.push('evidence', taskId, '--result', result, '--body', body);
-      const summary = optionalString(params, 'summary');
-      const recordedAt = optionalString(params, 'recordedAt');
-      if (summary !== undefined) args.push('--summary', summary);
-      if (recordedAt !== undefined) args.push('--recorded-at', recordedAt);
-      break;
-    }
-    case 'start':
-      args.push('start', requireNonEmptyString(params, 'taskId'));
-      break;
-    case 'cancel':
-      args.push('cancel', requireNonEmptyString(params, 'taskId'), '--reason', requireNonEmptyString(params, 'reason'));
-      break;
-    case 'abort':
-      args.push('abort', requireNonEmptyString(params, 'taskId'), '--reason', requireNonEmptyString(params, 'reason'));
-      break;
-    case 'done': {
-      const taskId = requireNonEmptyString(params, 'taskId');
-      args.push('done', taskId);
-      break;
-    }
-    case 'reopen': {
-      const taskId = requireNonEmptyString(params, 'taskId');
-      args.push('reopen', taskId);
-      const reason = optionalRawString(params, 'reason');
-      const recordedAt = optionalString(params, 'recordedAt');
-      if (reason !== undefined) args.push('--reason', reason);
-      if (recordedAt !== undefined) args.push('--recorded-at', recordedAt);
-      break;
-    }
-    default:
-      throw new OpenSpecCliError(
-        'invalid_mutation_operation',
-        `Unsupported task mutation operation "${operation}".`
-      );
   }
+  if (current.length > 0) tokens.push(current);
+  return tokens;
+}
 
-  args.push('--change', change, '--json');
-  appendStoreArg(args, params);
-
-  const preview = params.preview === true;
-  const previewHash = optionalString(params, 'previewHash');
-  if (params.preview !== undefined && typeof params.preview !== 'boolean') {
-    throw new OpenSpecCliError('invalid_tool_input', 'Parameter "preview" must be a boolean.');
+function harnessStripQuotes(token: string): string {
+  if (token.length < 2) return token;
+  const first = token[0];
+  const last = token[token.length - 1];
+  if ((first === '"' && last === '"') || (first === "'" && last === "'")) {
+    return token.slice(1, -1);
   }
-  if ((preview || previewHash !== undefined) && !PREVIEW_OPERATIONS.has(operation)) {
-    throw new OpenSpecCliError(
-      'unsupported_preview_operation',
-      `Operation "${operation}" does not support preview or previewHash flags.`
+  return token;
+}
+
+function harnessStoreArgs(store?: string): string[] {
+  return store !== undefined ? ['--store', store] : [];
+}
+
+function harnessCommand(command: string, store?: string): string {
+  return store !== undefined ? command + ' --store ' + store : command;
+}
+
+function harnessOptionalGraphView(change: string, store?: string): string {
+  return (
+    'Optional graph view (not a pre-start step): ' +
+    harnessCommand('openspec task graph --change ' + change + ' --json', store) +
+    ' (or openspec graph) only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans.'
+  );
+}
+
+function resolveHarnessCwd(ctx?: PiExtensionContext): string {
+  const cwd = ctx && typeof ctx.cwd === 'string' ? ctx.cwd.trim() : '';
+  return path.resolve(cwd.length > 0 ? cwd : process.cwd());
+}
+
+function harnessIsNameChar(code: number): boolean {
+  return (
+    (code >= 48 && code <= 57) ||
+    (code >= 65 && code <= 90) ||
+    (code >= 97 && code <= 122) ||
+    code === 95 ||
+    code === 45 ||
+    code === 46
+  );
+}
+
+function harnessContainsChangeName(text: string, name: string): boolean {
+  if (name.length === 0) return false;
+  let start = 0;
+  while (start <= text.length - name.length) {
+    const index = text.indexOf(name, start);
+    if (index === -1) return false;
+    const before = index > 0 ? text.charCodeAt(index - 1) : 0;
+    const after = index + name.length < text.length ? text.charCodeAt(index + name.length) : 0;
+    if (!harnessIsNameChar(before) && !harnessIsNameChar(after)) return true;
+    start = index + 1;
+  }
+  return false;
+}
+
+function harnessMatchActiveChanges(prompt: string | undefined, names: readonly string[]): string[] {
+  if (!prompt || prompt.length === 0) return [];
+  const matched: string[] = [];
+  for (const name of names) {
+    if (harnessContainsChangeName(prompt, name)) matched.push(name);
+  }
+  return matched;
+}
+
+function harnessToolCallId(event: Record<string, unknown>): string | undefined {
+  const value = event.toolCallId;
+  if (typeof value === 'string' && value.length > 0) return value;
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return undefined;
+}
+
+function harnessExtractChangeArg(event: Record<string, unknown>): string | undefined {
+  const input = asHarnessRecord(event.input);
+  if (!input) return undefined;
+  const direct = asHarnessString(input.change);
+  if (direct && direct.trim().length > 0) return direct.trim();
+  const command = asHarnessString(input.command);
+  if (!command) return undefined;
+  const tokens = harnessSplitWhitespace(command);
+  for (let index = 0; index < tokens.length - 1; index += 1) {
+    if (tokens[index] === '--change') return harnessStripQuotes(tokens[index + 1]);
+  }
+  return undefined;
+}
+
+function harnessIsChangePath(target: string, rootPath: string): boolean {
+  const resolvedTarget = path.resolve(rootPath, target);
+  const relative = path.relative(rootPath, resolvedTarget);
+  if (relative.length === 0 || relative.startsWith('..') || path.isAbsolute(relative)) {
+    return false;
+  }
+  const segments = relative.split(path.sep);
+  return segments.length >= 3 && segments[0] === 'openspec' && segments[1] === 'changes';
+}
+
+function harnessIsRelevantToolCall(
+  event: Record<string, unknown>,
+  rootPath?: string
+): boolean {
+  const toolName = asHarnessString(event.toolName) || '';
+  if (toolName.indexOf('openspec_') === 0) return true;
+  const input = asHarnessRecord(event.input);
+  if (!input) return false;
+  const command = asHarnessString(input.command);
+  if (command && command.indexOf('openspec') !== -1) return true;
+  if (toolName === 'edit' || toolName === 'write') {
+    const target = asHarnessString(input.path) || asHarnessString(input.file_path);
+    if (target && rootPath && harnessIsChangePath(target, rootPath)) return true;
+  }
+  return false;
+}
+
+function harnessIsMutatingCommand(command: string): boolean {
+  if (command.indexOf('openspec') === -1) return false;
+  const tokens = harnessSplitWhitespace(command);
+  for (const token of tokens) {
+    if (HARNESS_MUTATING_TOKENS.indexOf(harnessStripQuotes(token)) !== -1) return true;
+  }
+  return false;
+}
+
+function harnessFindGuidance(value: unknown): PiHarnessGuidance | undefined {
+  const record = asHarnessRecord(value);
+  if (!record) return undefined;
+  const candidates: unknown[] = [record.guidance];
+  const details = asHarnessRecord(record.details);
+  if (details) {
+    candidates.push(details.guidance);
+    for (const item of asHarnessArray(details.started)) {
+      const started = asHarnessRecord(item);
+      if (started) candidates.push(started.guidance);
+    }
+  }
+  for (const candidate of candidates) {
+    const guidanceRecord = asHarnessRecord(candidate);
+    if (!guidanceRecord) continue;
+    const message = asHarnessString(guidanceRecord.message);
+    if (!message || message.trim().length === 0) continue;
+    const code = asHarnessString(guidanceRecord.code);
+    return code !== undefined ? { code, message } : { message };
+  }
+  return undefined;
+}
+
+function harnessGuidanceFromText(text: string): PiHarnessGuidance | undefined {
+  const trimmed = text.trim();
+  if (trimmed.length === 0) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    return harnessFindGuidance(parsed);
+  } catch {
+    return undefined;
+  }
+}
+
+function harnessGuidanceFromEvent(event: Record<string, unknown>): PiHarnessGuidance | undefined {
+  for (const source of [event.details, event.structuredContent]) {
+    const found = harnessFindGuidance(source);
+    if (found) return found;
+  }
+  const detailsRecord = asHarnessRecord(event.details);
+  if (detailsRecord) {
+    const output = asHarnessString(detailsRecord.output);
+    if (output) {
+      const found = harnessGuidanceFromText(output);
+      if (found) return found;
+    }
+  }
+  for (const block of asHarnessArray(event.content)) {
+    const blockRecord = asHarnessRecord(block);
+    const text = blockRecord ? asHarnessString(blockRecord.text) : undefined;
+    if (!text) continue;
+    const found = harnessGuidanceFromText(text);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+function harnessLivingReminder(stageKind: string): string {
+  if (stageKind === 'planning') return HARNESS_LIVING_PLANNING;
+  if (stageKind === 'verify-archive') return HARNESS_LIVING_VERIFY;
+  return HARNESS_LIVING_EXECUTION;
+}
+
+function harnessLivingReminderMessage(change: string, stageKind: string): string {
+  return (
+    'OpenSpec harness - change ' +
+    change +
+    ' [living change] ' +
+    harnessLivingReminder(stageKind)
+  );
+}
+
+function harnessIsLivingChangeActivity(
+  event: Record<string, unknown>,
+  rootPath: string | undefined,
+  isError: boolean
+): boolean {
+  if (isError) return false;
+  const toolName = asHarnessString(event.toolName) || '';
+  const input = asHarnessRecord(event.input);
+  if (toolName === 'edit' || toolName === 'write') {
+    return harnessIsRelevantToolCall(event, rootPath);
+  }
+  if (toolName === 'openspec_task_next') return input !== undefined && input.start === true;
+  if (toolName === 'bash') {
+    const command = input ? asHarnessString(input.command) : undefined;
+    return command !== undefined && harnessIsMutatingCommand(command);
+  }
+  return false;
+}
+
+function harnessDescribeCandidate(value: unknown): string {
+  const record = asHarnessRecord(value);
+  if (!record) return 'unknown task';
+  const position = asHarnessString(record.position);
+  const orgId = asHarnessString(record.orgId) || asHarnessString(record.id);
+  const title = asHarnessString(record.title);
+  let label = position || (orgId ? 'id:' + orgId : 'unknown task');
+  if (position && orgId) label += ' id:' + orgId;
+  if (title && title.trim().length > 0) label += ' "' + title + '"';
+  return label;
+}
+
+function harnessDescribeCandidateList(values: readonly unknown[], limit: number): string {
+  const parts: string[] = [];
+  for (let index = 0; index < values.length && index < limit; index += 1) {
+    parts.push(harnessDescribeCandidate(values[index]));
+  }
+  if (values.length > limit) parts.push('+' + String(values.length - limit) + ' more');
+  return parts.join('; ');
+}
+
+function harnessDescribeWaves(waves: readonly unknown[], limit: number, taskLimit: number): string {
+  const parts: string[] = [];
+  for (let index = 0; index < waves.length && index < limit; index += 1) {
+    const record = asHarnessRecord(waves[index]);
+    const waveIndex = record ? asHarnessNumber(record.index) : undefined;
+    const tasks = record ? asHarnessArray(record.tasks) : [];
+    parts.push(
+      'Wave ' +
+        String(waveIndex === undefined ? index + 1 : waveIndex) +
+        ': ' +
+        harnessDescribeCandidateList(tasks, taskLimit)
     );
   }
-  if (preview) {
-    args.push('--preview');
-  }
-  if (previewHash !== undefined) {
-    args.push('--preview-hash', previewHash);
-  }
+  if (waves.length > limit) parts.push('+' + String(waves.length - limit) + ' more waves');
+  return parts.join('; ');
+}
 
-  return args;
+function harnessDescribeBlockedList(values: readonly unknown[], limit: number): string {
+  const parts: string[] = [];
+  for (let index = 0; index < values.length && index < limit; index += 1) {
+    const record = asHarnessRecord(values[index]);
+    let text = harnessDescribeCandidate(values[index]);
+    if (record) {
+      const blockers = asHarnessArray(record.blockedBy);
+      if (blockers.length > 0) {
+        const blocker = asHarnessRecord(blockers[0]);
+        if (blocker) {
+          const dependencyPosition = asHarnessString(blocker.dependencyPosition);
+          const dependencyId = asHarnessString(blocker.dependencyId);
+          const reason = asHarnessString(blocker.reason);
+          const target = dependencyPosition || dependencyId || 'unknown dependency';
+          text += ' waits on ' + target + (reason ? ' (' + reason + ')' : '');
+        }
+      } else {
+        const reason = asHarnessString(record.reason);
+        if (reason) text += ' waits on ' + reason;
+        else text += ' is blocked';
+      }
+    }
+    parts.push(text);
+  }
+  if (values.length > limit) parts.push('+' + String(values.length - limit) + ' more');
+  return parts.join('; ');
+}
+
+function harnessCandidateIds(values: readonly unknown[]): string {
+  const ids: string[] = [];
+  for (const value of values) {
+    const record = asHarnessRecord(value);
+    const orgId = record ? asHarnessString(record.orgId) || asHarnessString(record.id) : undefined;
+    if (orgId) ids.push(orgId);
+  }
+  return ids.join(',');
+}
+
+async function loadHarnessActive(
+  cwd: string,
+  signal?: AbortSignal
+): Promise<PiHarnessActive | undefined> {
+  let payload: Record<string, unknown>;
+  try {
+    payload = await runOpenSpecJson(['list', '--json'], {
+      cwd,
+      signal,
+      timeoutMs: HARNESS_TIMEOUT_MS,
+    });
+  } catch {
+    return undefined;
+  }
+  const changesRaw = payload.changes;
+  if (!Array.isArray(changesRaw)) return undefined;
+  const root = asHarnessRecord(payload.root);
+  const rootPath = root ? asHarnessString(root.path) : undefined;
+  if (!root || !rootPath || rootPath.trim().length === 0) return undefined;
+  const changes: string[] = [];
+  for (const item of changesRaw) {
+    const record = asHarnessRecord(item);
+    const name = record ? asHarnessString(record.name) : undefined;
+    if (name && name.length > 0 && changes.indexOf(name) === -1) changes.push(name);
+  }
+  changes.sort();
+  const store = asHarnessString(root.store_id);
+  const active: PiHarnessActive = { rootPath: path.resolve(rootPath), changes };
+  if (store && store.length > 0) active.store = store;
+  return active;
+}
+
+function readHarnessBinding(
+  ctx: PiExtensionContext | undefined,
+  active: PiHarnessActive
+): string | undefined {
+  try {
+    const manager = ctx && ctx.sessionManager ? ctx.sessionManager : undefined;
+    if (!manager || typeof manager.getEntries !== 'function') return undefined;
+    const entries = manager.getEntries();
+    if (!Array.isArray(entries)) return undefined;
+    for (let index = entries.length - 1; index >= 0; index -= 1) {
+      const entry = asHarnessRecord(entries[index]);
+      if (!entry || entry.type !== 'custom' || entry.customType !== HARNESS_BINDING_TYPE) {
+        continue;
+      }
+      const data = asHarnessRecord(entry.data);
+      if (!data) return undefined;
+      const change = data.change;
+      if (typeof change !== 'string' || change.length === 0) return undefined;
+      const rootPath = asHarnessString(data.rootPath);
+      if (!rootPath || path.resolve(rootPath) !== path.resolve(active.rootPath)) return undefined;
+      const store = asHarnessString(data.store);
+      if ((store || undefined) !== (active.store || undefined)) return undefined;
+      return active.changes.indexOf(change) !== -1 ? change : undefined;
+    }
+    return undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function buildHarnessSnapshot(
+  cwd: string,
+  active: PiHarnessActive,
+  change: string,
+  guidance: PiHarnessGuidance | undefined,
+  signal?: AbortSignal
+): Promise<PiHarnessSnapshot | undefined> {
+  const store = active.store;
+  const storeArgs = harnessStoreArgs(store);
+  let status: Record<string, unknown>;
+  try {
+    status = await runOpenSpecJson(['status', '--change', change, '--json', ...storeArgs], {
+      cwd,
+      signal,
+      timeoutMs: HARNESS_TIMEOUT_MS,
+    });
+  } catch {
+    return undefined;
+  }
+  const isPlanningComplete = status.isPlanningComplete;
+  if (typeof isPlanningComplete !== 'boolean') return undefined;
+  if (!isPlanningComplete) {
+    const artifacts = asHarnessArray(status.artifacts);
+    let target: Record<string, unknown> | undefined;
+    for (const item of artifacts) {
+      const record = asHarnessRecord(item);
+      if (record && record.status === 'ready') {
+        target = record;
+        break;
+      }
+    }
+    if (!target) {
+      for (const item of artifacts) {
+        const record = asHarnessRecord(item);
+        if (record && record.status === 'blocked') {
+          target = record;
+          break;
+        }
+      }
+    }
+    if (!target) {
+      for (const item of artifacts) {
+        const record = asHarnessRecord(item);
+        if (record && record.status !== 'done' && record.status !== 'skipped') {
+          target = record;
+          break;
+        }
+      }
+    }
+    if (!target) return undefined;
+    const artifactId = asHarnessString(target.id);
+    if (!artifactId) return undefined;
+    const artifactStatus = asHarnessString(target.status) || 'unknown';
+    const outputPath = asHarnessString(target.outputPath) || '';
+    const missingDeps = asHarnessArray(target.missingDeps).filter(
+      (value): value is string => typeof value === 'string'
+    );
+    const lines = ['OpenSpec harness - change ' + change + ' [planning: ' + artifactId + ']'];
+    if (missingDeps.length > 0) {
+      lines.push('Missing dependencies: ' + missingDeps.join(', ') + '.');
+    }
+    if (outputPath.length > 0) {
+      lines.push('Next artifact: ' + artifactId + ' -> ' + outputPath);
+    }
+    if (outputPath.toLowerCase().endsWith('.org')) {
+      lines.push(ORG_AUTHORING_GUIDANCE);
+    }
+    if (artifactId === 'tasks') {
+      lines.push(
+        'Before creating tasks, confirm each leaf covers one smallest coherent behavior and preview structure changes as instructed.'
+      );
+    }
+    lines.push(HARNESS_LIVING_PLANNING);
+    lines.push(
+      'Start or advance the current task with ' +
+        harnessCommand('openspec task next --start --change ' + change + ' --json', store) +
+        ' (returns roleContract and start guidance).'
+    );
+    lines.push(
+      'Inspect waves: ' +
+        harnessCommand(
+          'openspec task next --runnable --waves --change ' + change + ' --json',
+          store
+        )
+    );
+    lines.push(
+      'Run: ' +
+        harnessCommand(
+          'openspec instructions ' + artifactId + ' --change ' + change + ' --json',
+          store
+        )
+    );
+    if (guidance && guidance.message.length > 0) {
+      lines.push('CLI guidance: ' + guidance.message);
+    }
+    const fingerprint = [
+      'planning',
+      change,
+      artifactId,
+      artifactStatus,
+      outputPath,
+      missingDeps.join(','),
+      guidance ? (guidance.code || '') + ':' + guidance.message : '',
+    ].join('|');
+    return {
+      change,
+      stageKind: 'planning',
+      fingerprint,
+      content: lines.join(HARNESS_NEWLINE),
+    };
+  }
+  let runnablePayload: Record<string, unknown>;
+  let readyPayload: Record<string, unknown>;
+  try {
+    runnablePayload = await runOpenSpecJson(
+      ['task', 'next', '--runnable', '--waves', '--change', change, '--json', ...storeArgs],
+      { cwd, signal, timeoutMs: HARNESS_TIMEOUT_MS }
+    );
+    readyPayload = await runOpenSpecJson(
+      ['task', 'ready', '--change', change, '--json', ...storeArgs],
+      { cwd, signal, timeoutMs: HARNESS_TIMEOUT_MS, allowNonZeroJsonReport: true }
+    );
+  } catch {
+    return undefined;
+  }
+  const runnable = asHarnessRecord(runnablePayload.runnable);
+  if (!runnable) return undefined;
+  const runnableState = asHarnessString(runnable.state);
+  if (
+    runnableState !== 'empty' &&
+    runnableState !== 'all_done' &&
+    runnableState !== 'runnable' &&
+    runnableState !== 'blocked'
+  ) {
+    return undefined;
+  }
+  const startable = asHarnessArray(runnable.startable);
+  const resumable = asHarnessArray(runnable.resumable);
+  const blocked = asHarnessArray(runnable.blocked);
+  const waves = asHarnessArray(runnablePayload.waves);
+  const wavePart = waves.length > 0 ? harnessDescribeWaves(waves, 5, 5) : '';
+  const ready = readyPayload.ready;
+  if (typeof ready !== 'boolean') return undefined;
+  const verifiedDoneCount = asHarnessNumber(readyPayload.verifiedDoneCount) || 0;
+  const total = asHarnessNumber(readyPayload.total) || 0;
+  const issueCodes: string[] = [];
+  const issueLines: string[] = [];
+  let firstIssueTaskId: string | undefined;
+  for (const item of asHarnessArray(readyPayload.issues)) {
+    const record = asHarnessRecord(item);
+    if (!record) continue;
+    const code = asHarnessString(record.code) || 'issue';
+    const message = asHarnessString(record.message) || '';
+    issueCodes.push(code);
+    if (issueLines.length < 2) {
+      issueLines.push('[' + code + '] ' + harnessClip(message, 180));
+    }
+    if (!firstIssueTaskId) {
+      firstIssueTaskId = asHarnessString(record.taskId);
+    }
+  }
+  const guidancePart = guidance
+    ? (guidance.code || '') + ':' + guidance.message
+    : '';
+  if (ready) {
+    const lines = [
+      'OpenSpec harness - change ' + change + ' [verify and archive]',
+      'All Org tasks are verified ready (' + String(verifiedDoneCount) + '/' + String(total) + ').',
+      HARNESS_LIVING_VERIFY,
+      'Next: run ' + harnessCommand('openspec validate ' + change + ' --strict --json', store),
+      'After validation passes and the user confirms: ' + harnessCommand('openspec archive ' + change, store),
+    ];
+    const fingerprint = ['verify-archive', change, String(verifiedDoneCount), String(total)].join('|');
+    return {
+      change,
+      stageKind: 'verify-archive',
+      fingerprint,
+      content: lines.join(HARNESS_NEWLINE),
+    };
+  }
+  if (resumable.length > 0) {
+    const lines = ['OpenSpec harness - change ' + change + ' [tasks: in progress]'];
+    lines.push('Doing: ' + harnessDescribeCandidateList(resumable, 3) + '.');
+    if (waves.length > 0) {
+      lines.push('Parallel waves: ' + harnessDescribeWaves(waves, 3, 3) + '.');
+    }
+    lines.push(
+      'Start or advance the current task with ' +
+        harnessCommand('openspec task next --start --change ' + change + ' --json', store) +
+        ' to get the roleContract and start guidance; a manual task start follows the same role contract and scope review.'
+    );
+    lines.push('Next: verify against acceptance criteria, record evidence, then mark the task done.');
+    lines.push(HARNESS_LIVING_EXECUTION);
+    const firstCandidate = asHarnessRecord(resumable[0]);
+    const firstOrgId = firstCandidate
+      ? asHarnessString(firstCandidate.orgId) || asHarnessString(firstCandidate.id)
+      : undefined;
+    if (firstOrgId) {
+      const selector = 'id:' + firstOrgId;
+      lines.push(
+        'Inspect: ' +
+          harnessCommand(
+            'openspec task show ' + selector + ' --change ' + change + ' --sections criteria,evidence --json',
+            store
+          )
+      );
+      lines.push(
+        'Evidence: ' +
+          harnessCommand(
+            'openspec task evidence ' + selector + ' --change ' + change + ' --result pass --body "<evidence>"',
+            store
+          )
+      );
+      lines.push(
+        'Complete: ' +
+          harnessCommand('openspec task done ' + selector + ' --change ' + change + ' --json', store)
+      );
+    }
+    if (guidance && guidance.message.length > 0) {
+      lines.push('CLI guidance: ' + guidance.message);
+    }
+    const fingerprint = [
+      'implementation',
+      change,
+      runnableState,
+      harnessCandidateIds(startable),
+      harnessCandidateIds(resumable),
+      harnessCandidateIds(blocked),
+      String(ready),
+      String(verifiedDoneCount),
+      String(total),
+      issueCodes.join(','),
+      wavePart,
+      guidancePart,
+    ].join('|');
+    return {
+      change,
+      stageKind: 'implementation',
+      fingerprint,
+      content: lines.join(HARNESS_NEWLINE),
+    };
+  }
+  if (startable.length > 0) {
+    const lines = ['OpenSpec harness - change ' + change + ' [tasks: ready to start]'];
+    if (waves.length > 0) {
+      lines.push('Parallel waves: ' + harnessDescribeWaves(waves, 3, 3) + '.');
+    } else {
+      lines.push('Ready leaf tasks: ' + harnessDescribeCandidateList(startable, 5) + '.');
+    }
+    lines.push(
+      'Before start, confirm the leaf covers one smallest coherent behavior and has clear acceptance criteria.'
+    );
+    lines.push(HARNESS_LIVING_EXECUTION);
+    lines.push(
+      'Recommended start or advance: ' +
+        harnessCommand('openspec task next --start --change ' + change + ' --json', store) +
+        ' (returns roleContract and start guidance).'
+    );
+    lines.push(
+      'Inspect waves: ' +
+        harnessCommand(
+          'openspec task next --runnable --waves --change ' + change + ' --json',
+          store
+        )
+    );
+    lines.push(harnessOptionalGraphView(change, store));
+    lines.push(
+      'Document order: ' + harnessCommand('openspec task list --change ' + change + ' --json', store) +
+        '; advance the non-conflicting leaves of a wave in parallel.'
+    );
+    if (guidance && guidance.message.length > 0) {
+      lines.push('CLI guidance: ' + guidance.message);
+    }
+    const fingerprint = [
+      'ready-tasks',
+      change,
+      runnableState,
+      harnessCandidateIds(startable),
+      harnessCandidateIds(resumable),
+      harnessCandidateIds(blocked),
+      String(ready),
+      String(verifiedDoneCount),
+      String(total),
+      issueCodes.join(','),
+      wavePart,
+      guidancePart,
+    ].join('|');
+    return {
+      change,
+      stageKind: 'ready-tasks',
+      fingerprint,
+      content: lines.join(HARNESS_NEWLINE),
+    };
+  }
+  if (runnableState === 'empty') {
+    const lines = [
+      'OpenSpec harness - change ' + change + ' [tasks: empty]',
+      'No Org tasks have been defined yet.',
+      ORG_AUTHORING_GUIDANCE,
+      HARNESS_LIVING_EXECUTION,
+      'Next: create leaf tasks for the change, inspect waves with ' +
+        harnessCommand(
+          'openspec task next --runnable --waves --change ' + change + ' --json',
+          store
+        ) +
+        ', and start or advance the current task with ' +
+        harnessCommand('openspec task next --start --change ' + change + ' --json', store) +
+        ' to get the roleContract and start guidance.',
+      'Instructions: ' +
+        harnessCommand('openspec instructions tasks --change ' + change + ' --json', store),
+    ];
+    const fingerprint = ['empty-tasks', change, runnableState, String(ready), issueCodes.join(',')].join('|');
+    return {
+      change,
+      stageKind: 'empty-tasks',
+      fingerprint,
+      content: lines.join(HARNESS_NEWLINE),
+    };
+  }
+  if (runnableState === 'blocked' || blocked.length > 0) {
+    const blockedText = harnessDescribeBlockedList(blocked, 3);
+    const lines = [
+      'OpenSpec harness - change ' + change + ' [tasks: blocked]',
+      'Blocked: ' + blockedText + '.',
+      HARNESS_LIVING_EXECUTION,
+      'Inspect waves: ' +
+        harnessCommand(
+          'openspec task next --runnable --waves --change ' + change + ' --json',
+          store
+        ),
+      harnessOptionalGraphView(change, store),
+    ];
+    const fingerprint = [
+      'blocked',
+      change,
+      runnableState,
+      harnessCandidateIds(blocked),
+      harnessDescribeBlockedList(blocked, 5),
+      String(ready),
+      issueCodes.join(','),
+      wavePart,
+    ].join('|');
+    return {
+      change,
+      stageKind: 'blocked',
+      fingerprint,
+      content: lines.join(HARNESS_NEWLINE),
+    };
+  }
+  const lines = [
+    'OpenSpec harness - change ' + change + ' [verify: tasks not ready]',
+    'Progress: ' + String(verifiedDoneCount) + '/' + String(total) + ' verified DONE.',
+  ];
+  if (issueLines.length > 0) lines.push('Issues: ' + issueLines.join('; '));
+  lines.push(HARNESS_LIVING_EXECUTION);
+  lines.push(
+    'Run: ' + harnessCommand('openspec task ready --change ' + change + ' --json', store)
+  );
+  if (firstIssueTaskId) {
+    lines.push(
+      'Inspect: ' +
+        harnessCommand(
+          'openspec task show id:' +
+            firstIssueTaskId +
+            ' --change ' +
+            change +
+            ' --sections criteria,evidence --json',
+          store
+        )
+    );
+  }
+  const fingerprint = [
+    'readiness',
+    change,
+    runnableState,
+    String(ready),
+    String(verifiedDoneCount),
+    String(total),
+    issueCodes.join(','),
+  ].join('|');
+  return {
+    change,
+    stageKind: 'readiness',
+    fingerprint,
+    content: lines.join(HARNESS_NEWLINE),
+  };
 }
 
 export default function openspecExtension(pi: PiExtensionAPI): void {
@@ -527,7 +1189,7 @@ export default function openspecExtension(pi: PiExtensionAPI): void {
     name: 'openspec_task_next',
     label: 'OpenSpec Task Next',
     description:
-      'Find the next Org task, list every ready leaf candidate of the current graph snapshot, or explicitly start the next task and return the role contract guidance.',
+      'Start or advance the next Org task, list every ready leaf candidate, or explicitly start the next task and return the role contract guidance.',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -537,7 +1199,7 @@ export default function openspecExtension(pi: PiExtensionAPI): void {
         runnable: {
           type: 'boolean',
           description:
-            'List every ready, resumable and blocked leaf task from the current graph snapshot without starting a writer.',
+            'List every ready, resumable and blocked leaf task without starting a writer.',
         },
         waves: {
           type: 'boolean',
@@ -601,102 +1263,6 @@ export default function openspecExtension(pi: PiExtensionAPI): void {
   });
 
   pi.registerTool({
-    name: 'openspec_task_mutate',
-    label: 'OpenSpec Task Mutate',
-    description:
-      'Execute an OpenSpec Org task mutation directly via CLI (supports optional preview and previewHash concurrency checks).',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        change: { type: 'string', description: 'OpenSpec change ID.' },
-        operation: {
-          type: 'string',
-          enum: ['create', 'edit', 'remove', 'reorder', 'move', 'split', 'start', 'cancel', 'abort', 'evidence', 'done', 'reopen'],
-          description: 'Task mutation operation.',
-        },
-        taskId: { type: 'string', description: 'Target selector. Prefer id:<org-id> for mutations; positions require a current preview hash.' },
-        id: { type: 'string', description: 'Next task position for creation (e.g., 1 or 1.2).' },
-        title: { type: 'string', description: 'Task title (create, edit).' },
-        description: { type: 'string', description: 'Task description body (create, edit).' },
-        criteria: { type: 'string', description: 'Acceptance criteria body (create, edit).' },
-        dependsOn: {
-          type: 'array',
-          items: { type: 'string' },
-          description: 'Dependency selector list (create, edit).',
-        },
-        position: { type: 'string', enum: ['start', 'end'], description: 'Top-level insertion position (move).' },
-        before: { type: 'string', description: 'Move before existing task selector (move).' },
-        after: { type: 'string', description: 'Move after existing task selector (move).' },
-        custom: {
-          type: 'array',
-          items: {
-            type: 'object',
-            additionalProperties: false,
-            properties: {
-              title: { type: 'string' },
-              content: { type: 'string' },
-            },
-            required: ['title', 'content'],
-          },
-          description: 'Custom task subsections to create or update (edit).',
-        },
-        taskIds: {
-          type: 'array',
-          items: { type: 'string' },
-          description: 'Ordered sibling task selectors under the same parent (reorder).',
-        },
-        mode: { type: 'string', enum: ['children', 'siblings'], description: 'Split strategy: children or siblings.' },
-        redirects: { type: 'array', items: { type: 'string' }, description: 'Sibling split redirects in selector=part-labels form.' },
-        parts: {
-          type: 'array',
-          items: {
-            type: 'object',
-            additionalProperties: false,
-            properties: {
-              id: { type: 'string' },
-              title: { type: 'string' },
-              description: { type: 'string' },
-              criteria: { type: 'string' },
-              dependsOn: { type: 'array', items: { type: 'string' } },
-            },
-            required: ['id', 'title'],
-          },
-          description: 'Replacement tasks (split, at least 2).',
-        },
-        result: {
-          type: 'string',
-          enum: ['pass', 'fail', 'partial', 'blocked'],
-          description: 'Verification evidence result (evidence).',
-        },
-        body: { type: 'string', description: 'Verification evidence body (evidence).' },
-        summary: { type: 'string', description: 'Optional single-line evidence summary (evidence).' },
-        reason: { type: 'string', description: 'Required cancellation reason (cancel), abort reason (abort), or optional reopen reason (reopen).' },
-        recordedAt: { type: 'string', description: 'Optional ISO-8601 timestamp (evidence, reopen).' },
-        preview: {
-          type: 'boolean',
-          description: 'Preview structural mutation diff and previewHash without writing to disk.',
-        },
-        previewHash: {
-          type: 'string',
-          description: 'Expected previewHash from a prior preview for optimistic concurrency control.',
-        },
-        store: { type: 'string', description: 'Optional shared store ID.' },
-        cwd: { type: 'string', description: 'Optional working directory override.' },
-      },
-      required: ['change', 'operation'],
-    },
-    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
-      const args = buildTaskMutationArgs(params);
-      const payload = await runOpenSpecJson(args, {
-        cwd: resolveWorkingDir(params, ctx),
-        signal,
-      });
-      return formatToolResult(payload);
-    },
-  });
-
-  pi.registerTool({
     name: 'openspec_validate',
     label: 'OpenSpec Validate',
     description: 'Validate OpenSpec changes and specifications via CLI.',
@@ -747,4 +1313,444 @@ export default function openspecExtension(pi: PiExtensionAPI): void {
       return formatToolResult(payload);
     },
   });
+
+  let harnessState = createHarnessState();
+
+  function persistHarnessBinding(
+    binding: PiHarnessBinding | undefined,
+    scope: { rootPath: string; store?: string }
+  ): void {
+    if (typeof pi.appendEntry !== 'function') return;
+    try {
+      const data: Record<string, unknown> = binding
+        ? { change: binding.change, rootPath: binding.rootPath }
+        : { change: null, rootPath: scope.rootPath };
+      const store = binding ? binding.store : scope.store;
+      if (store !== undefined) data.store = store;
+      pi.appendEntry(HARNESS_BINDING_TYPE, data);
+    } catch {
+      return;
+    }
+  }
+
+  function applyHarnessScope(active: PiHarnessActive): void {
+    if (harnessState.rootPath === active.rootPath && harnessState.store === active.store) {
+      return;
+    }
+    harnessState.rootPath = active.rootPath;
+    harnessState.store = active.store;
+    harnessState.binding = undefined;
+    harnessState.snapshot = undefined;
+    harnessState.lastInjectedFingerprint = undefined;
+    harnessState.pendingTurnUpdate = undefined;
+    harnessState.pendingLivingReminder = undefined;
+    harnessState.pendingCalls.clear();
+    harnessState.lastGuidance = undefined;
+    harnessState.settleRemindedFingerprint = undefined;
+  }
+
+  function setHarnessBinding(change: string, active: PiHarnessActive): void {
+    const binding: PiHarnessBinding = { change, rootPath: active.rootPath };
+    if (active.store !== undefined) binding.store = active.store;
+    harnessState.binding = binding;
+    harnessState.snapshot = undefined;
+    harnessState.lastInjectedFingerprint = undefined;
+    harnessState.pendingTurnUpdate = undefined;
+    harnessState.pendingLivingReminder = undefined;
+    harnessState.lastGuidance = undefined;
+    harnessState.settleRemindedFingerprint = undefined;
+    persistHarnessBinding(binding, active);
+  }
+
+  function clearHarnessBinding(active: PiHarnessActive): void {
+    const hadBinding = harnessState.binding !== undefined;
+    harnessState.binding = undefined;
+    harnessState.snapshot = undefined;
+    harnessState.lastInjectedFingerprint = undefined;
+    harnessState.pendingTurnUpdate = undefined;
+    harnessState.pendingLivingReminder = undefined;
+    harnessState.lastGuidance = undefined;
+    harnessState.settleRemindedFingerprint = undefined;
+    if (hadBinding) persistHarnessBinding(undefined, active);
+  }
+
+  async function handleSessionStart(
+    event: Record<string, unknown>,
+    ctx?: PiExtensionContext
+  ): Promise<unknown> {
+    harnessState = createHarnessState();
+    const cwd = resolveHarnessCwd(ctx);
+    const active = await loadHarnessActive(cwd, ctx && ctx.signal ? ctx.signal : undefined);
+    if (!active) {
+      harnessState.failureUntil = Date.now() + HARNESS_FAILURE_COOLDOWN_MS;
+      return undefined;
+    }
+    harnessState.rootPath = active.rootPath;
+    harnessState.store = active.store;
+    harnessState.failureUntil = 0;
+    const reason = asHarnessString(event.reason);
+    if (reason !== 'new') {
+      const restored = readHarnessBinding(ctx, active);
+      if (restored) {
+        const binding: PiHarnessBinding = { change: restored, rootPath: active.rootPath };
+        if (active.store !== undefined) binding.store = active.store;
+        harnessState.binding = binding;
+      }
+    }
+    return undefined;
+  }
+
+  async function handleBeforeAgentStart(
+    event: Record<string, unknown>,
+    ctx?: PiExtensionContext
+  ): Promise<unknown> {
+    harnessState.runActivity = false;
+    harnessState.pendingTurnUpdate = undefined;
+    harnessState.pendingLivingReminder = undefined;
+    harnessState.settleRemindedFingerprint = undefined;
+    harnessState.pendingCalls.clear();
+    if (event.messageType !== 'user') return undefined;
+    if (Date.now() < harnessState.failureUntil) return undefined;
+    const cwd = resolveHarnessCwd(ctx);
+    const signal = ctx && ctx.signal ? ctx.signal : undefined;
+    const active = await loadHarnessActive(cwd, signal);
+    if (!active) {
+      harnessState.failureUntil = Date.now() + HARNESS_FAILURE_COOLDOWN_MS;
+      return undefined;
+    }
+    harnessState.failureUntil = 0;
+    applyHarnessScope(active);
+    if (
+      harnessState.binding &&
+      active.changes.indexOf(harnessState.binding.change) === -1
+    ) {
+      clearHarnessBinding(active);
+    }
+    const prompt = asHarnessString(event.prompt);
+    if (!harnessState.binding) {
+      if (active.changes.length === 0) {
+        harnessState.snapshot = undefined;
+        harnessState.lastInjectedFingerprint = undefined;
+        harnessState.lastGuidance = undefined;
+        return undefined;
+      }
+      if (active.changes.length === 1) {
+        setHarnessBinding(active.changes[0], active);
+      } else {
+        const matched = harnessMatchActiveChanges(prompt, active.changes);
+        if (matched.length === 1) {
+          setHarnessBinding(matched[0], active);
+        } else {
+          const lines = [
+            'OpenSpec harness - no target change bound.',
+            'Active changes: ' + active.changes.join(', '),
+            'Name exactly one active change in your next message to follow it.',
+            'Run: ' + harnessCommand('openspec list --json', active.store),
+          ];
+          const fingerprint = [
+            'unbound',
+            active.rootPath,
+            active.store || '',
+            active.changes.join(','),
+          ].join('|');
+          if (harnessState.lastInjectedFingerprint === fingerprint) return undefined;
+          harnessState.lastInjectedFingerprint = fingerprint;
+          return {
+            message: {
+              customType: HARNESS_CUSTOM_TYPE,
+              content: lines.join(HARNESS_NEWLINE),
+              display: false,
+            },
+          };
+        }
+      }
+    } else {
+      const matchedOnBound = harnessMatchActiveChanges(prompt, active.changes);
+      if (
+        matchedOnBound.length === 1 &&
+        matchedOnBound[0] !== harnessState.binding.change
+      ) {
+        setHarnessBinding(matchedOnBound[0], active);
+      }
+    }
+    if (!harnessState.binding) return undefined;
+    const snapshot = await buildHarnessSnapshot(
+      cwd,
+      active,
+      harnessState.binding.change,
+      harnessState.lastGuidance,
+      signal
+    );
+    if (!snapshot) {
+      harnessState.failureUntil = Date.now() + HARNESS_FAILURE_COOLDOWN_MS;
+      return undefined;
+    }
+    harnessState.snapshot = snapshot;
+    if (
+      snapshot.stageKind !== 'implementation' &&
+      snapshot.stageKind !== 'ready-tasks' &&
+      snapshot.stageKind !== 'planning'
+    ) {
+      harnessState.lastGuidance = undefined;
+    }
+    if (harnessState.lastInjectedFingerprint === snapshot.fingerprint) return undefined;
+    harnessState.lastInjectedFingerprint = snapshot.fingerprint;
+    return {
+      message: {
+        customType: HARNESS_CUSTOM_TYPE,
+        content: snapshot.content,
+        display: false,
+      },
+    };
+  }
+
+  async function handleToolCall(
+    event: Record<string, unknown>,
+    _ctx?: PiExtensionContext
+  ): Promise<undefined> {
+    const id = harnessToolCallId(event);
+    if (!id) return undefined;
+    const relevant = harnessIsRelevantToolCall(event, harnessState.rootPath);
+    const toolName = asHarnessString(event.toolName) || '';
+    if (
+      !relevant &&
+      toolName !== 'edit' &&
+      toolName !== 'write' &&
+      toolName !== 'bash' &&
+      toolName !== 'openspec_task_next'
+    ) {
+      return undefined;
+    }
+    const pending: PiHarnessPendingCall = { relevant };
+    const change = harnessExtractChangeArg(event);
+    if (change !== undefined) pending.change = change;
+    harnessState.pendingCalls.set(id, pending);
+    return undefined;
+  }
+
+  async function handleToolResult(
+    event: Record<string, unknown>,
+    ctx?: PiExtensionContext
+  ): Promise<undefined> {
+    const id = harnessToolCallId(event);
+    const pending = id ? harnessState.pendingCalls.get(id) : undefined;
+    if (id) harnessState.pendingCalls.delete(id);
+    const toolName = asHarnessString(event.toolName) || '';
+    const input = asHarnessRecord(event.input) || {};
+    const isError = event.isError === true;
+    if (!isError) {
+      if (toolName === 'edit' || toolName === 'write') harnessState.runActivity = true;
+      if (toolName === 'openspec_task_next' && input.start === true) {
+        harnessState.runActivity = true;
+      }
+      if (toolName === 'bash') {
+        const command = asHarnessString(input.command);
+        if (command && harnessIsMutatingCommand(command)) harnessState.runActivity = true;
+      }
+    }
+    const relevant = pending
+      ? pending.relevant
+      : harnessIsRelevantToolCall(event, harnessState.rootPath);
+    if (!relevant) return undefined;
+    const callChange =
+      pending && pending.change !== undefined ? pending.change : harnessExtractChangeArg(event);
+    if (!isError && harnessState.binding) {
+      const guidance = harnessGuidanceFromEvent(event);
+      if (
+        guidance &&
+        (callChange === undefined || callChange === harnessState.binding.change)
+      ) {
+        harnessState.lastGuidance = guidance;
+      }
+    }
+    if (!harnessState.binding) return undefined;
+    if (callChange !== undefined && callChange !== harnessState.binding.change) {
+      return undefined;
+    }
+    if (Date.now() < harnessState.failureUntil) return undefined;
+    const cwd = resolveHarnessCwd(ctx);
+    const signal = ctx && ctx.signal ? ctx.signal : undefined;
+    const active = await loadHarnessActive(cwd, signal);
+    if (!active) {
+      harnessState.failureUntil = Date.now() + HARNESS_FAILURE_COOLDOWN_MS;
+      return undefined;
+    }
+    harnessState.failureUntil = 0;
+    if (active.changes.indexOf(harnessState.binding.change) === -1) {
+      clearHarnessBinding(active);
+      return undefined;
+    }
+    const snapshot = await buildHarnessSnapshot(
+      cwd,
+      active,
+      harnessState.binding.change,
+      harnessState.lastGuidance,
+      signal
+    );
+    if (!snapshot) {
+      harnessState.failureUntil = Date.now() + HARNESS_FAILURE_COOLDOWN_MS;
+      return undefined;
+    }
+    harnessState.snapshot = snapshot;
+    if (
+      snapshot.stageKind !== 'implementation' &&
+      snapshot.stageKind !== 'ready-tasks' &&
+      snapshot.stageKind !== 'planning'
+    ) {
+      harnessState.lastGuidance = undefined;
+    }
+    if (snapshot.fingerprint !== harnessState.lastInjectedFingerprint) {
+      harnessState.pendingTurnUpdate = snapshot;
+      harnessState.pendingLivingReminder = undefined;
+    } else if (
+      harnessIsLivingChangeActivity(event, harnessState.rootPath, isError) &&
+      harnessState.settleRemindedFingerprint !== snapshot.fingerprint
+    ) {
+      harnessState.pendingLivingReminder = {
+        change: snapshot.change,
+        fingerprint: snapshot.fingerprint,
+        content: harnessLivingReminderMessage(snapshot.change, snapshot.stageKind),
+      };
+    }
+    return undefined;
+  }
+
+  async function handleTurnEnd(event: Record<string, unknown>): Promise<unknown> {
+    const pending = harnessState.pendingTurnUpdate;
+    const living = harnessState.pendingLivingReminder;
+    harnessState.pendingTurnUpdate = undefined;
+    harnessState.pendingLivingReminder = undefined;
+    if (asHarnessArray(event.toolResults).length === 0) return undefined;
+    if (pending && pending.fingerprint !== harnessState.lastInjectedFingerprint) {
+      harnessState.lastInjectedFingerprint = pending.fingerprint;
+      const entries = asHarnessArray(event.entries).slice();
+      entries.push({
+        type: 'custom_message',
+        customType: HARNESS_CUSTOM_TYPE,
+        content: pending.content,
+        display: false,
+      });
+      return { entries };
+    }
+    if (!living || living.fingerprint !== harnessState.lastInjectedFingerprint) {
+      return undefined;
+    }
+    if (harnessState.settleRemindedFingerprint === living.fingerprint) return undefined;
+    harnessState.settleRemindedFingerprint = living.fingerprint;
+    const entries = asHarnessArray(event.entries).slice();
+    entries.push({
+      type: 'custom_message',
+      customType: HARNESS_CUSTOM_TYPE,
+      content: living.content,
+      display: false,
+    });
+    return { entries };
+  }
+
+  async function handleBeforeSettle(
+    event: Record<string, unknown>,
+    ctx?: PiExtensionContext
+  ): Promise<unknown> {
+    if (event.aborted === true) return undefined;
+    harnessState.pendingLivingReminder = undefined;
+    if (!harnessState.runActivity || !harnessState.binding) return undefined;
+    if (Date.now() < harnessState.failureUntil) return undefined;
+    const cwd = resolveHarnessCwd(ctx);
+    const signal = ctx && ctx.signal ? ctx.signal : undefined;
+    const active = await loadHarnessActive(cwd, signal);
+    if (!active) {
+      harnessState.failureUntil = Date.now() + HARNESS_FAILURE_COOLDOWN_MS;
+      return undefined;
+    }
+    harnessState.failureUntil = 0;
+    if (active.changes.indexOf(harnessState.binding.change) === -1) {
+      clearHarnessBinding(active);
+      return undefined;
+    }
+    const snapshot = await buildHarnessSnapshot(
+      cwd,
+      active,
+      harnessState.binding.change,
+      harnessState.lastGuidance,
+      signal
+    );
+    if (!snapshot) {
+      harnessState.failureUntil = Date.now() + HARNESS_FAILURE_COOLDOWN_MS;
+      return undefined;
+    }
+    harnessState.snapshot = snapshot;
+    if (
+      snapshot.stageKind !== 'implementation' &&
+      snapshot.stageKind !== 'ready-tasks' &&
+      snapshot.stageKind !== 'planning'
+    ) {
+      harnessState.lastGuidance = undefined;
+    }
+    if (harnessState.settleRemindedFingerprint === snapshot.fingerprint) {
+      return undefined;
+    }
+    harnessState.settleRemindedFingerprint = snapshot.fingerprint;
+    harnessState.lastInjectedFingerprint = snapshot.fingerprint;
+    const entries = asHarnessArray(event.entries).slice();
+    entries.push({
+      type: 'custom_message',
+      customType: HARNESS_CUSTOM_TYPE,
+      content: snapshot.content,
+      display: false,
+    });
+    return { entries };
+  }
+
+  async function handleAgentSettled(): Promise<undefined> {
+    harnessState.runActivity = false;
+    harnessState.pendingTurnUpdate = undefined;
+    harnessState.pendingLivingReminder = undefined;
+    harnessState.pendingCalls.clear();
+    harnessState.settleRemindedFingerprint = undefined;
+    return undefined;
+  }
+
+  async function handleSessionCompact(): Promise<undefined> {
+    harnessState.lastInjectedFingerprint = undefined;
+    harnessState.settleRemindedFingerprint = undefined;
+    harnessState.pendingLivingReminder = undefined;
+    if (harnessState.snapshot) {
+      harnessState.pendingTurnUpdate = harnessState.snapshot;
+    }
+    return undefined;
+  }
+
+  async function handleSessionShutdown(): Promise<undefined> {
+    harnessState = createHarnessState();
+    return undefined;
+  }
+
+  function guardHarnessHandler(
+    handler: (event: Record<string, unknown>, ctx?: PiExtensionContext) => Promise<unknown>
+  ): (event: Record<string, unknown>, ctx?: PiExtensionContext) => Promise<unknown> {
+    return async (event, ctx) => {
+      try {
+        const safeEvent =
+          event && typeof event === 'object' && !Array.isArray(event)
+            ? event
+            : ({} as Record<string, unknown>);
+        return await handler(safeEvent, ctx);
+      } catch {
+        return undefined;
+      }
+    };
+  }
+
+  const on = pi.on;
+  if (typeof on === 'function') {
+    on.call(pi, 'session_start', guardHarnessHandler(handleSessionStart));
+    on.call(pi, 'before_agent_start', guardHarnessHandler(handleBeforeAgentStart));
+    on.call(pi, 'tool_call', guardHarnessHandler(handleToolCall));
+    on.call(pi, 'tool_result', guardHarnessHandler(handleToolResult));
+    on.call(pi, 'turn_end', guardHarnessHandler(handleTurnEnd));
+    on.call(pi, 'agent_before_settle', guardHarnessHandler(handleBeforeSettle));
+    on.call(pi, 'agent_settled', guardHarnessHandler(handleAgentSettled));
+    on.call(pi, 'session_compact', guardHarnessHandler(handleSessionCompact));
+    on.call(pi, 'session_shutdown', guardHarnessHandler(handleSessionShutdown));
+  }
 }

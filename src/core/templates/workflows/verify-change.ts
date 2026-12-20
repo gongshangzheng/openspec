@@ -7,6 +7,7 @@
 import type { SkillTemplate, CommandTemplate } from '../types.js';
 import { STORE_SELECTION_GUIDANCE } from './store-selection.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
+import { LIVING_CHANGE_GUIDANCE } from '../../org-authoring-guidance.js';
 
 function getVerifyInstructions(inputLine: string): string {
   return `Verify that an implementation matches the change artifacts (specs, tasks, design) under the read-only \`verifier\` contract: inspect artifacts, search code, and run verification checks or tests, but NEVER edit business source code, modify planning artifacts, or mutate task states.
@@ -14,6 +15,10 @@ function getVerifyInstructions(inputLine: string): string {
 ${STORE_SELECTION_GUIDANCE}
 
 ${PROJECT_ROOT_GUARD}
+
+${LIVING_CHANGE_GUIDANCE}
+
+If verification finds the change documents need revision, report the needed updates to proposal, design, specs, or tasks and recommend updating the change and re-verifying before archiving.
 
 ${inputLine}
 

@@ -23,7 +23,7 @@ export interface UpdatePlanChange {
   action: UpdatePlanAction;
   /**
    * Tool the file belongs to, as configured (e.g. `claude`), or `openspec`
-   * for OpenSpec's own files: the global config and legacy-artifact cleanup.
+   * for OpenSpec's own files: the global config.
    */
   tool: string;
 }
@@ -34,8 +34,6 @@ export interface UpdatePlanChange {
  * identifiers, for a caller that branches on them.
  */
 export type UpdatePlanNoteCode =
-  | 'legacy-tool-directories'
-  | 'legacy-artifacts'
   | 'edited-skills'
   | 'global-skills'
   | 'removed-skills'
@@ -201,35 +199,6 @@ export class UpdatePlanRecorder implements UpdateFileOps {
       if (entry === STAGED_DIRECTORY && file.startsWith(target + path.sep)) this.staged.set(file, null);
     }
     this.staged.set(target, null);
-  }
-
-  /**
-   * A rename, as the legacy-root migration makes it: whatever the entry is
-   * moves, a directory with everything in it.
-   */
-  async moveFile(source: string, destination: string, tool: string): Promise<void> {
-    const from = path.resolve(source);
-    const to = path.resolve(destination);
-    this.probeCreatableIn(path.dirname(to));
-    if (this.entryKind(from).kind === 'directory') {
-      if (this.entryKind(to).kind !== 'missing') {
-        throw errnoError('ENOTEMPTY', 'directory not empty', 'rename', to);
-      }
-      const files = this.filesUnder(from);
-      const contents = files.map((filePath) => [filePath, this.view.read(filePath)] as const);
-      for (const filePath of files) this.stage(filePath, null, tool);
-      this.staged.set(from, null);
-      this.staged.set(to, STAGED_DIRECTORY);
-      for (const [filePath, content] of contents) {
-        this.stage(path.join(to, path.relative(from, filePath)), content, tool);
-      }
-      return;
-    }
-    const content = this.view.read(from);
-    this.probeWrite(to);
-    this.probeRemove(from);
-    this.stage(from, null, tool);
-    this.stage(to, content, tool);
   }
 
   /**

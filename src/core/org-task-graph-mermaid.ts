@@ -2,12 +2,12 @@ import type { OrgTaskGraph, OrgTaskGraphNode } from './org-task-graph.js';
 import { computeOrgTaskGraphLayout } from './org-task-graph-layout.js';
 
 /**
- * Fixed Mermaid template. Only the node, subgraph, and edge lines vary; the header,
- * legend, and state styles are constants so output diffs stay reviewable.
+ * Fixed Mermaid template. Trees are plain parent -> child edges between task nodes;
+ * dependency edges are a separate thick arrow from prerequisite to dependent.
  */
 const TEMPLATE_HEADER = [
-  '%% OpenSpec Org task graph. Read-only projection of tasks.org.',
-  '%% Ownership is containment (nested subgraphs); arrows are explicit DEPENDS_ON edges only.',
+  '%% OpenSpec Org task tree and dependency graph. Read-only projection of tasks.org.',
+  '%% Every task and subtask is a node; --> is parent to child, ==> is prerequisite to dependent (DEPENDS_ON).',
   'flowchart TD',
 ];
 
@@ -20,8 +20,11 @@ const LEGEND_HEADER = [
   '    legend_done["DONE · delivered"]:::stateDone',
   '    legend_cancelled["CANCELLED"]:::stateCancelled',
   '    legend_aborted["ABORTED · failed leaf"]:::stateAborted',
-  '    legend_summary["Summary box · collapsed descendants"]:::summaryBox',
-  '    legend_edge["--> explicit DEPENDS_ON"]:::legendNode',
+  '    legend_tree["--> parent → child"]:::legendNode',
+  '    legend_dependency["==> prerequisite → dependent (DEPENDS_ON)"]:::legendNode',
+  '    legend_hidden["collapsed parent node · hidden descendants"]:::legendNode',
+  '    legend_diagnostics["Diagnostics"]:::legendNode',
+  '    legend_edge["explicit dependency"]:::legendNode',
 ];
 
 const LEGEND_TAIL = ['  end'];
@@ -33,7 +36,6 @@ const CLASS_DEFS = [
   '  classDef stateDone fill:#d8f5d0,stroke:#2e7d32,color:#10320f;',
   '  classDef stateCancelled fill:#ececec,stroke:#7a7a7a,color:#3d3d3d,stroke-dasharray: 4 2;',
   '  classDef stateAborted fill:#ffd6d6,stroke:#b00020,color:#3d0008;',
-  '  classDef summaryBox fill:#ede7ff,stroke:#4a3f8f,color:#221d47,stroke-dasharray: 4 2;',
   '  classDef legendNode fill:#ffffff,stroke:#9e9e9e,color:#424242;',
 ];
 
@@ -49,6 +51,8 @@ const STATE_CLASS: Record<OrgTaskGraphNode['state'], string> = {
 export interface RenderOrgTaskGraphMermaidOptions {
   /** Number of task levels to expand, counting the top level as 1. Omit for full expansion. */
   depth?: number;
+  /** Maximum visible nodes; exceeding it throws instead of truncating. */
+  maxNodes?: number;
 }
 
 export interface OrgTaskGraphMermaidResult {
@@ -97,26 +101,30 @@ function stateLabel(node: OrgTaskGraphNode): string {
     : node.materializedState;
 }
 
-function parentLabel(node: OrgTaskGraphNode): string {
-  return `${node.position} · ${stateLabel(node)} · ${escapeMermaidLabel(node.title)} · id:${escapeMermaidLabel(node.id)} · ${summaryProgress(node)}`;
-}
-
-function summaryLabel(node: OrgTaskGraphNode, hidden: number): string {
-  const hiddenSuffix = hidden === 1 ? '1 hidden task' : `${hidden} hidden tasks`;
-  return `${parentLabel(node)} · ${hiddenSuffix}`;
-}
-
-function leafLabel(node: OrgTaskGraphNode): string {
-  return `${node.position} · ${stateLabel(node)} · ${escapeMermaidLabel(node.title)}`;
+function taskLabel(node: OrgTaskGraphNode, wave: number, hidden = 0): string {
+  const parts = [
+    node.position,
+    stateLabel(node),
+    escapeMermaidLabel(node.title),
+    `W${wave}`,
+  ];
+  if (node.role === 'parent') {
+    parts.push(`id:${escapeMermaidLabel(node.id)}`);
+    parts.push(summaryProgress(node));
+  }
+  if (hidden > 0) {
+    parts.push(hidden === 1 ? '1 hidden task' : `${hidden} hidden tasks`);
+  }
+  return parts.join(' · ');
 }
 
 /**
  * Renders an `OrgTaskGraph` as Mermaid flowchart source using the fixed template.
  *
- * Parents become nested subgraphs whose titles carry the stable ID and subtree progress;
- * leaves become restyleable nodes. At the `depth` boundary a parent collapses into a
- * summary box, and dependency edges touching hidden descendants are dropped (and counted)
- * instead of being reattached to that summary box.
+ * Every visible task or subtask is one node. Parent to child ownership is drawn as
+ * `-->` edges, and explicit dependency edges are drawn from prerequisite to dependent
+ * as `==>` arrows. At the `depth` boundary a parent stays a node and labels how many
+ * descendants are hidden; edges touching hidden descendants are dropped and counted.
  */
 export function renderOrgTaskGraphMermaid(
   graph: OrgTaskGraph,
@@ -127,67 +135,80 @@ export function renderOrgTaskGraphMermaid(
     (!Number.isInteger(options.depth) || options.depth < 1)
   ) {
     throw new Error(
-      `Invalid depth ${String(options.depth)}: expected a positive integer.`
+      `Invalid depth '${String(options.depth)}': expected a positive integer.`
     );
   }
 
   const layout = computeOrgTaskGraphLayout(graph, options);
-  const visibleDepth = options.depth ?? Number.POSITIVE_INFINITY;
-  const layoutNodes = new Map(layout.nodes.map((node) => [node.id, node]));
+  const graphById = new Map(graph.nodes.map((node) => [node.id, node]));
+  if (options.maxNodes !== undefined) {
+    if (!Number.isInteger(options.maxNodes) || options.maxNodes < 1) {
+      throw new Error(`Invalid maxNodes ${String(options.maxNodes)}: expected a positive integer.`);
+    }
+    if (layout.nodes.length > options.maxNodes) {
+      throw new Error(
+        `Cannot render ${layout.nodes.length} visible nodes; the limit is ${options.maxNodes}. Refusing to truncate silently; use --depth to collapse descendants or raise --max-nodes.`
+      );
+    }
+  }
   const identifiers = new Map<string, string>();
-
   for (const node of layout.nodes) {
-    const prefix = node.role === 'leaf' ? 'node' : node.collapsed ? 'summary' : 'frame';
-    identifiers.set(node.id, `${prefix}_${identifiers.size}`);
+    identifiers.set(node.id, `node_${identifiers.size}`);
   }
 
   const lines: string[] = [...TEMPLATE_HEADER];
-  const renderNode = (node: OrgTaskGraphNode, indent: string): void => {
+  for (const node of layout.nodes) {
+    const source = graphById.get(node.id);
     const id = identifiers.get(node.id);
-    if (id === undefined) return;
-    if (node.role === 'leaf') {
-      lines.push(`${indent}${id}["${leafLabel(node)}"]:::${STATE_CLASS[node.materializedState]}`);
-      return;
-    }
-    if (layoutNodes.get(node.id)?.collapsed) {
-      lines.push(`${indent}${id}["${summaryLabel(node, layoutNodes.get(node.id)!.hiddenDescendantCount)}"]:::summaryBox`);
-      return;
-    }
-    lines.push(`${indent}subgraph ${id}["${parentLabel(node)}"]`);
-    lines.push(`${indent}  direction TB`);
-    for (const childId of layoutNodes.get(node.id)?.childIds ?? []) {
-      const child = graph.nodes.find((candidate) => candidate.id === childId);
-      if (child) renderNode(child, `${indent}  `);
-    }
-    lines.push(`${indent}end`);
-  };
-
-  for (const node of graph.nodes) {
-    if (node.parentId === undefined) renderNode(node, '  ');
+    if (!source || id === undefined) continue;
+    const hidden = node.collapsed ? node.hiddenDescendantCount : 0;
+    lines.push(`  ${id}["${taskLabel(source, node.wave, hidden)}"]:::${STATE_CLASS[source.materializedState]}`);
   }
 
-  const edgeLines: string[] = [];
+  const treeLines: string[] = [];
+  for (const edge of layout.treeEdges) {
+    if (!edge.visible) continue;
+    const parent = identifiers.get(edge.parentId);
+    const child = identifiers.get(edge.childId);
+    if (parent === undefined || child === undefined) continue;
+    treeLines.push(`  ${parent} --> ${child}`);
+  }
+
+  const dependencyLines: string[] = [];
   for (const edge of layout.edges) {
-    if (!edge.resolved) continue;
-    const from = identifiers.get(edge.fromTaskId);
-    const to = identifiers.get(edge.toTaskId);
-    if (!edge.visible || from === undefined || to === undefined) continue;
-    edgeLines.push(`  ${from} --> ${to}`);
+    if (!edge.resolved || !edge.visible) continue;
+    const prerequisite = identifiers.get(edge.toTaskId);
+    const dependent = identifiers.get(edge.fromTaskId);
+    if (prerequisite === undefined || dependent === undefined) continue;
+    dependencyLines.push(`  ${prerequisite} ==> ${dependent}`);
   }
-  if (edgeLines.length > 0) {
+
+  if (treeLines.length > 0 || dependencyLines.length > 0) {
     lines.push('');
-    lines.push(...edgeLines);
+    lines.push(...treeLines);
+    if (treeLines.length > 0 && dependencyLines.length > 0) lines.push('  %% dependency edges');
+    lines.push(...dependencyLines);
   }
 
   const depthLabel = options.depth === undefined ? 'all' : String(options.depth);
   const details =
     `Depth: ${depthLabel} · hidden tasks: ${layout.hiddenTaskIds.length}` +
     ` · omitted dependencies: ${layout.omittedDependencyCount}` +
-    ` · unresolved dependencies: ${layout.unresolvedDependencyCount}`;
+    ` · unresolved dependencies: ${layout.unresolvedDependencyCount}` +
+    ` · tree edges: ${layout.treeEdges.filter((edge) => edge.visible).length}` +
+    ` · diagnostics: ${layout.diagnostics.length}`;
 
   lines.push('');
   lines.push(...LEGEND_HEADER);
   lines.push(`    legend_details["${escapeMermaidLabel(details)}"]:::legendNode`);
+  const waveSummary = layout.waves.groups
+    .map((group) => `${group.wave}: ${group.leafIds.map((id) => graphById.get(id)?.position ?? id).join(', ')}`)
+    .join('; ');
+  lines.push(`    legend_waves["${escapeMermaidLabel(`Waves: ${waveSummary || 'none'}`)}"]:::legendNode`);
+  const diagnosticsText = layout.diagnostics.length === 0
+    ? 'Diagnostics: none'
+    : `Diagnostics: ${layout.diagnostics.map((item) => `[${item.code}] ${item.message}`).join(' ; ')}`;
+  lines.push(`    legend_diagnostics["${escapeMermaidLabel(diagnosticsText)}"]:::legendNode`);
   lines.push(...LEGEND_TAIL);
   lines.push('');
   lines.push(...CLASS_DEFS);

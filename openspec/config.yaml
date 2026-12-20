@@ -4,6 +4,11 @@ context: |
   Tech stack: TypeScript, Node.js (≥22.20.0), ESM modules
   Package manager: pnpm
   CLI framework: Commander.js
+  Design principles: Read docs/design-principles-summary.org for state-machine and entity work.
+  - Tooling-generated UUIDs define identity; names are display-only.
+  - Read structured Org fields only; ignore headline text and body prose.
+  - Reject missing, invalid, or legacy input; add no compatibility or fallback behavior.
+  - Accept structured Org input only.
 
   Artifact language:
   - Write new OpenSpec proposals, designs, specifications, and task titles, descriptions, and acceptance criteria in Simplified Chinese (zh-CN) by default, unless the user requests another language.

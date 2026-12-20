@@ -6,10 +6,9 @@ import { FileSystemUtils } from '../../utils/file-system.js';
 import { normalizeGeneratedFile } from './generated-fingerprint.js';
 import type { FileView } from '../file-view.js';
 import type { UpdateFileOps } from '../update-plan.js';
-import { pruneEmptyParents } from '../released-output-sweep.js';
-import { formatSkillToolList, readListedToolsWithOwnFiles, skillToolListPath } from '../shared-skill-target.js';
+import { formatSkillToolList, skillToolListPath } from '../shared-skill-target.js';
 import { expectedSkillFiles, installReleaseSkills, projectSkillText, removeManagedSkills } from '../skill-installer.js';
-import { resolveFormerOwnSkillsDir, resolveSharedSkillsDir, resolveSkillLinkDir, usesSharedSkills } from './skill-paths.js';
+import { resolveSharedSkillsDir, resolveSkillLinkDir, usesSharedSkills } from './skill-paths.js';
 
 interface SharedSkillInstallInput {
   projectPath: string;
@@ -55,14 +54,10 @@ function present(dir: string, view: FileView) {
 export function ownSkillFolderNeedsWork(project: string, tool: AIToolOption, wanted: ReadonlySet<string>, view: FileView) {
   const shared = resolveSharedSkillsDir(project);
   const target = resolveSkillLinkDir(project, tool);
-  const former = resolveFormerOwnSkillsDir(project, tool);
   return OPENSPEC_SKILL_NAMES.some(name => {
-    if (target && wanted.has(name)) {
-      const content = readSkill(target, name, view);
-      return content === undefined || content !== readSkill(shared, name, view, tool.value);
-    }
-    return Boolean(former && present(path.join(former, name), view) &&
-      !(view.linkTarget?.(path.join(former, name)) && !target && wanted.has(name)));
+    if (!target || !wanted.has(name)) return false;
+    const content = readSkill(target, name, view);
+    return content === undefined || content !== readSkill(shared, name, view, tool.value);
   });
 }
 
@@ -78,30 +73,15 @@ export async function installSharedSkills(input: SharedSkillInstallInput): Promi
   const contents = new Map([...files].map(([name, skill]) => [name, skill.get('SKILL.md')!]));
   const agents = new Set(['universal']);
   const targets = new Map<string, string>([[shared, 'openspec']]);
-  const legacy = new Set<string>();
   const sharedPath = FileSystemUtils.canonicalizeExistingPath(shared);
   const sharesFolder = (dir: string) => path.relative(sharedPath, FileSystemUtils.canonicalizeExistingPath(dir)) === '';
   for (const tool of tools) {
     const target = resolveSkillLinkDir(projectPath, tool);
-    const former = resolveFormerOwnSkillsDir(projectPath, tool);
     try {
       if (target) FileSystemUtils.assertPathWithin(projectPath, target);
       if (!target || !sharesFolder(target)) {
         if (target) targets.set(target, tool.value);
         agents.add(installerAgent(tool.value).id);
-      }
-      const oldFolders = [former];
-      if (!contents.size) oldFolders.push(...(tool.legacySkillsDirs ?? []).map(root => path.join(projectPath, root, 'skills')));
-      for (const old of oldFolders) {
-        if (!old || old === target || old === shared) continue;
-        try {
-          FileSystemUtils.assertPathWithin(projectPath, old);
-          if (view.linkTarget?.(old)) continue;
-          if (sharesFolder(old)) continue;
-          legacy.add(old);
-        } catch {
-          // Earlier tools sometimes linked their entire skills folder to a shared home.
-        }
       }
     } catch (error) {
       result.toolFailures.set(tool.value, error as Error);
@@ -161,32 +141,27 @@ export async function installSharedSkills(input: SharedSkillInstallInput): Promi
       }
     }
   }
-  // Only old OpenSpec layouts live outside the package's target directories.
-  for (const dir of legacy) {
-    for (const name of OPENSPEC_SKILL_NAMES) {
-      const spot = path.join(dir, name);
-      if (!present(spot, view)) continue;
-      if (contents.has(name) && view.linkTarget?.(spot)) continue;
-      await ops.removeDirectory(spot, 'openspec');
-    }
-  }
   const marker = skillToolListPath(projectPath);
   if (contents.size) {
     const own = new Set(tools.filter(tool => resolveSkillLinkDir(projectPath, tool)).map(tool => tool.value));
-    const previousOwn = readListedToolsWithOwnFiles(projectPath, view);
-    for (const tool of tools) {
-      if (own.has(tool.value) || !previousOwn.has(tool.value)) continue;
-      const former = resolveFormerOwnSkillsDir(projectPath, tool);
-      if (former && [...contents.keys()].some(name => view.linkTarget?.(path.join(former, name)))) own.add(tool.value);
-    }
     const list = formatSkillToolList(tools.map(tool => tool.value), own);
     if (!view.exists(marker) || view.read(marker) !== list) await ops.writeFile(marker, list, 'openspec');
   } else if (view.exists(marker)) {
     await ops.removeFile(marker, 'openspec');
   }
   if (input.writesToDisk) {
-    const dirs = [...new Set([...targets.keys(), ...legacy])];
-    await pruneEmptyParents(projectPath, dirs.map(dir => path.relative(projectPath, path.join(dir, '.removed'))));
+    const roots = new Set(targets.keys());
+    for (const root of roots) {
+      let current = path.resolve(root);
+      while (current !== path.resolve(projectPath) && current.startsWith(path.resolve(projectPath) + path.sep)) {
+        try {
+          await ops.removeEmptyDirectory(current);
+        } catch {
+          break;
+        }
+        current = path.dirname(current);
+      }
+    }
   }
   result.writtenSkillCount = contents.size;
   result.removedSkillCount = remove.size;

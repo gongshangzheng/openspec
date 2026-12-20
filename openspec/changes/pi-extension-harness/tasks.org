@@ -1,0 +1,72 @@
+#+TITLE: Tasks
+#+STARTUP: num
+#+OPENSPEC_TASK_MODEL: leaf-v1
+#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED
+
+* DONE 实现目标 change 绑定与全生命周期阶段注入
+:PROPERTIES:
+:ID: ec20f63e-5a6b-43ad-8fcd-e992849e4a41
+:FILES: src/integrations/pi/adapter.ts,test/integrations/pi/pi-adapter.test.ts,test/integrations/pi/pi-harness.test.ts
+:END:
+在生成的 Pi 扩展中建立会话作用域绑定、CLI 快照读取与阶段判定，接入 session_start 与 before_agent_start 注入，覆盖规划、可开工、实现中、受阻、就绪缺口、验证归档与多活跃未绑定。保持五个只读工具不变，不写项目文件、不增加依赖。
+** Acceptance Criteria
+事件级测试使用真实 CLI 夹具覆盖单活跃绑定、多活跃完整名称选择与切换、根/store 作用域隔离、各阶段提示内容与建议命令、同状态去重、无活跃或无根静默、归档后解除跟进；生成源码保持零外部依赖且不修改 systemPrompt；失败路径保持 fail-open。
+** Evidence
+*** [PASS] 2026-12-16T12:37:04.159Z node build.js exit 0; vitest run test/integrations/pi/pi-adapter.test.ts test...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 402f24cb25d14d4f8d275548b6f3ab1085c0fc2be1596679f9c38a55fabc1c64
+:RECORDED_AT: 2026-12-16T12:37:04.159Z
+:END:
+node build.js exit 0; vitest run test/integrations/pi/pi-adapter.test.ts test/integrations/pi/pi-harness.test.ts test/cli-e2e/shared-org-store-cross-project.test.ts --maxWorkers=1 passed 3 files / 18 tests. Event-probe tests cover single-active binding, multi-active exact-name selection and switch, root and store scope isolation, planning/tasks/implementation/verify-archive/archived stages, dedupe, no-active and no-root silence; generated extension keeps five tools, zero external imports, no systemPrompt changes, and fail-open.
+* DONE 接入事件协作、压缩重注入与结束前提醒
+:PROPERTIES:
+:ID: d7b5b470-1687-403c-b9fc-2c2642009e31
+:DEPENDS_ON: ec20f63e-5a6b-43ad-8fcd-e992849e4a41
+:FILES: src/integrations/pi/adapter.ts,test/integrations/pi/pi-harness.test.ts
+:END:
+接入 tool_call/tool_result 观察与刷新、结构化 guidance 捕获、turn_end 条件追加、agent_before_settle 一次性提醒、agent_settled 清理、session_compact 重注入与 session_shutdown 清理；保持不阻塞、不改写工具结果、不修改 systemPrompt、不设置 continue。
+** Acceptance Criteria
+事件级测试覆盖相关工具调用后的阶段刷新与 turn_end 条件注入、不改写结果与输入、guidance 原样转述、session_compact 后下一可行动边界重注入、agent_before_settle 仅在活动后提醒一次且不返回 continue、中止回合不提醒、失败与超时保持 fail-open 且不重复拉起。
+** Evidence
+*** [PASS] 2026-12-16T12:37:20.811Z vitest run test/integrations/pi/pi-harness.test.ts --maxWorkers=1 passed 7 te...
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 5b978619f5af3d7780d43fc21ee7b987763754d066c1107b3dea9878e967cd89
+:RECORDED_AT: 2026-12-16T12:37:20.811Z
+:END:
+vitest run test/integrations/pi/pi-harness.test.ts --maxWorkers=1 passed 7 tests in 18.85s (and combined Pi suite run passed 3 files / 18 tests). Tests cover tool_call observation without input mutation, tool_result snapshot refresh and untouched content, original CLI guidance relay, turn_end injection only with natural tool-continuation results and no continue field, agent_before_settle one-shot reminder only after activity and suppressing aborted runs, agent_settled cleanup, session_compact re-injection, edit-activity settle reminder, and fail-open with 5s cooldown for failing, malformed, missing, and timeout CLI (4s timeout, single spawn).
+* DONE 补齐 store 作用域 e2e 与全量验证
+:PROPERTIES:
+:ID: 18e2fc51-99d2-4f26-880a-0be023833c5d
+:DEPENDS_ON: d7b5b470-1687-403c-b9fc-2c2642009e31
+:FILES: test/cli-e2e/shared-org-store-cross-project.test.ts,test/integrations/pi/pi-harness.test.ts
+:END:
+在跨项目 store 场景中验证生成扩展的 harness 注入附带 --store 且不创建组件仓库内 openspec 目录，保持五个只读工具兼容；运行 TypeScript 构建、lint、相关与全量测试以及严格 OpenSpec 校验。
+** Acceptance Criteria
+跨项目 store 测试通过并断言 store 作用域注入命令；node build.js、pnpm lint、完整 vitest run、openspec validate pi-extension-harness --strict --json 全部通过；生成源码不包含外部依赖、本地路径、受限工具或 UI 确认调用。
+** Evidence
+*** [PASS] 2026-12-16T12:58:33.786Z Full validation and store e2e pass
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: f37289beb776a88e5c5197b39c8d81e8d1d659e38560e1aef3f836f94a5eafc7
+:RECORDED_AT: 2026-12-16T12:58:33.786Z
+:END:
+node build.js and pnpm lint (eslint src/) exit 0. Complete vitest run --maxWorkers=4 --testTimeout=30000 passed: 308 test files, 6664 tests passed, 4 skipped. Updated stale test/cli-e2e/validate-findings.test.ts parser-error expectation to match existing main commit bdd81d8c JSON contract (10/10 isolated tests pass); init.test.ts --tools all timeout seen under load passes isolated (1/1). Cross-project store e2e passes with restored store-scoped binding and --store injection without creating component openspec directory. openspec validate pi-extension-harness --strict --json passed 1/1. Generated Pi extension keeps the five read-only openspec tools, has zero external imports/local paths and none of openspec_workspace, worktree, ctx.ui.confirm, registerCommand, or openspec_task_mutate.
+* DONE 验证真实 Pi 运行期 harness 注入
+:PROPERTIES:
+:ID: 176a4eed-0e5d-4f85-9ff2-031dd60b3ccb
+:DEPENDS_ON: 18e2fc51-99d2-4f26-880a-0be023833c5d
+:FILES: test/integrations/pi/pi-runtime.test.ts
+:END:
+使用已安装 Pi CLI --mode rpc、临时 HOME/XDG/agent/project 和本地 127.0.0.1 OpenAI-compatible 模型 stub，加载生成的 .pi/extensions/openspec.ts。真实会话中确认扩展工具注册、无 change 静默、单 change 绑定后注入一次 openspec-harness、systemPrompt 与无扩展对照一致，并确认子进程正常退出。
+** Acceptance Criteria
+test/integrations/pi/pi-runtime.test.ts 通过真实 Pi RPC 会话验证上述边界，不调用真实模型、外部网络或现有凭据，并清理所有子进程。
+** Evidence
+*** [PASS] 2026-12-16T13:09:38.682Z Real Pi RPC runtime verification passed
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: cb61a080ec9ba1aba084fdc4b9e4b9a661e799217c2932de8d653f5c48a100f6
+:RECORDED_AT: 2026-12-16T13:09:38.682Z
+:END:
+Real Pi CLI runtime test added and passed: vitest run test/integrations/pi/pi-runtime.test.ts --maxWorkers=1 passed 1/1; related vitest run test/integrations/pi test/cli-e2e/shared-org-store-cross-project.test.ts --maxWorkers=1 passed 4 files / 19 tests. The test starts real pi --mode rpc against temp HOME/XDG/agent/project with generated .pi/extensions/openspec.ts and a local 127.0.0.1 OpenAI-compatible HTTP stub with a dummy key, --offline and minimal env (no real model, external network or existing credentials). Observed all five read-only openspec_* tools loaded in no-change and active runs; no-change emitted no openspec-harness event and no harness content in model request; active change add-runtime bound and injected exactly one openspec-harness custom message across two prompts; extension-removed control had no openspec tools or harness message; provider request system prompts were identical across no-change, active and control runs; Pi child exited cleanly and no test child processes remained. Evidence log path: /tmp/pi-runtime-related-tests.log

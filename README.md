@@ -75,11 +75,13 @@ AI:  Archived to openspec/changes/archive/2025-01-23-add-dark-mode/
   <img src="docs/assets/task-graph-demo/task-graph-demo.svg" alt="An OpenSpec task graph replaying a demo change's tasks to completion" width="100%">
 </p>
 
-`openspec task graph` draws a change's `tasks.org` as a graph and replays its execution history: each task lights up in the order its recorded `RECORDED_AT` timestamp puts it, and a dependency edge pulses only after the task behind it has lit up. The picture above is a self-contained animated SVG rendered from a demo task list in replay mode, so what it shows is recorded completion order, not a hand-drawn mock.
+`openspec task graph` draws a change's `tasks.org` as a task tree with dependency edges and replays its execution history: every task and subtask is one node placed by parent-child depth and preorder, grey arrows run from parent to child, blue arrows run from a prerequisite to its dependent, each task lights up in the order its recorded `RECORDED_AT` timestamp puts it, and a dependency edge pulses only after the task behind it has lit up. The picture above is a self-contained animated SVG rendered from a demo task list in replay mode, so what it shows is recorded completion order, not a hand-drawn mock.
 
 ```bash
 openspec task graph --change <id> --format svg --output task-graph.svg
 ```
+
+Start or advance the current task with `openspec task next --start`, and view runnable tasks and parallel waves with `openspec task next --runnable --waves`. Use `openspec graph` only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans; it is not a pre-start step.
 
 <details>
 <summary><strong>What do the specs actually look like?</strong></summary>

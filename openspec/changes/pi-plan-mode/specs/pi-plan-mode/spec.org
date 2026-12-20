@@ -1,0 +1,88 @@
+* ADDED Requirements
+
+** Requirement: plan mode 可切换、持久化并在会话启动时恢复
+
+生成的 Pi 扩展 SHALL 注册 ~/plan~ 命令，命令本身是开关：每次执行翻转当前 plan mode 状态，不接受 ~on~、~off~ 或其它参数；带参数时 MUST 只提示该命令是开关，不改状态。每次状态变化 MUST 写入一条会话 custom entry，并在 ~session_start~ 时从最近一条同类型条目恢复，缺省为关闭。扩展 MUST 通过 footer 状态项显示当前是否处于 plan mode，关闭时清除该状态项。
+
+*** Scenario: 无参数切换 plan mode
+- *GIVEN* 当前不在 plan mode
+- *WHEN* 用户执行 ~/plan~
+- *THEN* plan mode 变为开启，footer 状态项显示 ~📋 plan~
+- *AND* 会话日志新增一条 plan mode custom entry，内容为开启
+
+*** Scenario: 再次执行即关闭并清理状态项
+- *GIVEN* 当前处于 plan mode
+- *WHEN* 用户再次执行 ~/plan~
+- *THEN* plan mode 变为关闭，footer 状态项被清除
+- *AND* 会话日志新增一条内容为关闭的 custom entry
+
+*** Scenario: 带参数不改状态
+- *GIVEN* 当前不在 plan mode
+- *WHEN* 用户执行 ~/plan on~
+- *THEN* plan mode 保持关闭，命令只提示 ~/plan~ 是开关
+
+*** Scenario: 会话启动时从最近条目恢复
+- *GIVEN* 同一会话日志里先后存在开启与关闭两条 plan mode 条目
+- *WHEN* 会话启动并触发 ~session_start~
+- *THEN* plan mode 状态取自最近一条，即关闭
+- *AND* 该会话没有任何 plan mode 条目时恢复为关闭
+
+** Requirement: plan mode 只允许写入 openspec/ 内的路径
+
+plan mode 开启时，扩展 MUST 在 ~tool_call~ 阶段拦截 ~edit~ 与 ~write~，把目标路径与 ~ctx.cwd~ 解析到同一绝对基准后取相对路径判定；只有相对结果非空、不以父级跳转开头且不是绝对路径时才放行，也就是目标必须落在 ~<cwd>/openspec/~ 之内。被拦截的调用 MUST 返回阻断结果与英文原因，原因指出 plan mode 下只有 ~openspec/~ 可写。plan mode 关闭时 MUST NOT 拦截任何写入。
+
+*** Scenario: openspec/ 内的相对与绝对路径均放行
+- *GIVEN* ~ctx.cwd~ 为项目根目录且 plan mode 开启
+- *WHEN* 代理写入 ~openspec/changes/add-x/proposal.org~
+- *THEN* 调用放行，不返回阻断结果
+- *AND* 写入同根下的绝对路径 ~<cwd>/openspec/specs/pi-host-adapter/spec.org~ 同样放行
+
+*** Scenario: openspec/ 外的路径被阻断
+- *WHEN* 代理在 plan mode 下写入源码文件、临时目录文件或用父级跳转指向 ~openspec~ 之外
+- *THEN* 调用返回阻断结果，原因为英文并指出只有 ~openspec/~ 可写
+
+*** Scenario: 关闭 plan mode 后不再拦截
+- *GIVEN* plan mode 已关闭
+- *WHEN* 代理写入任意源码文件
+- *THEN* 调用放行，扩展不返回阻断结果
+
+** Requirement: plan mode 只允许只读 shell 命令
+
+plan mode 开启时，扩展 MUST 对 ~bash~ 与 ~job_start~ 的 ~command~ 做判定：按 ~&&~、~||~、~;~、~|~ 拆分为若干段，每段必须是只读工具、只读 git 子命令、~myconf~ 查询子命令或 ~openspec~ 子命令白名单之一。命令任意位置出现重定向 ~>~、~>>~、~tee~、~sed -i~ 时 MUST 拦截，~openspec init~ MUST 单独拦截。被拦截的命令 MUST 返回英文原因。
+
+*** Scenario: 只读命令与只读 git 子命令放行
+- *WHEN* 代理在 plan mode 下执行 ~rg -n foo src~、~rg foo | head -5~ 或 ~git status && git diff~
+- *THEN* 调用放行，不返回阻断结果
+
+*** Scenario: openspec 与 myconf 查询命令放行
+- *WHEN* 代理在 plan mode 下执行 ~openspec list --json~ 或 ~myconf check-all~
+- *THEN* 调用放行，不返回阻断结果
+
+*** Scenario: 写入型命令被拦截
+- *WHEN* 代理在 plan mode 下执行 ~echo x > file.txt~、~sed -i 's/a/b/' file.ts~、~git commit -m x~、~npm install~ 或 ~rg foo && rm -rf openspec~
+- *THEN* 调用返回阻断结果，原因为英文并说明该命令可能写入文件
+
+*** Scenario: openspec init 被单独拦截
+- *WHEN* 代理在 plan mode 下执行 ~openspec init --tools pi~
+- *THEN* 调用返回阻断结果，因为该命令会改写 ~.pi/extensions~ 与技能目录
+
+** Requirement: plan mode 内的提问工具与 plan mode 外的禁入口
+
+生成的 Pi 扩展 SHALL 注册提问工具 ~openspec_plan_ask~，参数至少包含问题文本 ~question~、两个以上 ~options~、可选 ~recommended~、可选 ~multiple~ 与可选 ~allowOther~（默认允许自写回答）。实现 MUST 只使用宿主内建的 ~ctx.ui.select~ 与 ~ctx.ui.input~，多选与自写用 ~ctx.ui.editor~；MUST NOT 导入外部 Pi 包，MUST NOT 调用 ~ctx.ui.confirm~。plan mode 开启时该工具 MUST 位于活动工具集合；关闭时 MUST 从活动集合移除，且 ~tool_call~ 钩子 MUST 拦截其调用并返回英文原因。
+
+*** Scenario: plan mode 内提问并回填答案
+- *GIVEN* plan mode 开启
+- *WHEN* 模型调用 ~openspec_plan_ask~ 提出一个问题与三个选项，其中一个标为推荐
+- *THEN* 宿主弹出选择对话框，用户的选择或自写文本作为工具结果返回
+- *AND* 结果标明推荐答案是否被采纳，未选推荐时注明用户另选
+
+*** Scenario: plan mode 外的调用被拦截
+- *GIVEN* plan mode 关闭
+- *WHEN* 模型调用 ~openspec_plan_ask~
+- *THEN* 调用被拦截并返回英文原因，说明该工具只在 plan mode 内可用
+- *AND* 活动工具集合不含该工具
+
+*** Scenario: 关闭 plan mode 时移除提问工具
+- *GIVEN* plan mode 开启且活动工具集合含 ~openspec_plan_ask~
+- *WHEN* 用户执行 ~/plan off~
+- *THEN* 活动工具集合不再含该工具，其余工具保持不变

@@ -34,6 +34,7 @@ import {
   type OrgTasksDocument,
 } from './parsers/org-tasks.js';
 import { OrgDocument } from './parsers/org-structure.js';
+import { LIVING_CHANGE_HINT, ORG_TASK_EDIT_GUIDANCE } from './org-authoring-guidance.js';
 import {
   isOrgTaskWritableEvidenceResult,
   type OrgTaskEvidenceResult,
@@ -170,6 +171,15 @@ export interface ReopenOrgTaskMutation {
   continue?: boolean;
 }
 
+export interface UnstartOrgTaskMutation {
+  type: 'unstart';
+  taskId: string;
+  reason: string;
+  recordedAt?: string;
+  /** Required for a DOING leaf: the caller confirms its worker and lease are stopped. */
+  force?: boolean;
+}
+
 export interface ClaimOrgTaskDispatchMutation {
   type: 'claim';
   /** Stable task IDs the host selected out of the dispatch preflight's accepted set. */
@@ -194,6 +204,7 @@ export type OrgTaskMutation =
   | MarkOrgTaskDoneMutation
   | AbortOrgTaskMutation
   | ReopenOrgTaskMutation
+  | UnstartOrgTaskMutation
   | ClaimOrgTaskDispatchMutation
   | { type: 'start'; taskId: string }
   | { type: 'start-next' }
@@ -318,6 +329,7 @@ export function isStructuralOrgMutation(operation: OrgTaskMutation['type']): boo
     operation !== 'evidence' &&
     operation !== 'done' &&
     operation !== 'reopen' &&
+    operation !== 'unstart' &&
     operation !== 'start' &&
     operation !== 'start-next' &&
     operation !== 'start-runnable' &&
@@ -503,6 +515,17 @@ function normalizeMutation(mutation: OrgTaskMutation): OrgTaskMutation {
         taskId: mutation.taskId.trim(),
         ...(mutation.reason !== undefined ? { reason: mutation.reason } : {}),
         ...(mutation.continue ? { continue: true } : {}),
+        recordedAt:
+          mutation.recordedAt !== undefined
+            ? mutation.recordedAt.trim()
+            : new Date().toISOString(),
+      };
+    case 'unstart':
+      return {
+        type: 'unstart',
+        taskId: mutation.taskId.trim(),
+        reason: mutation.reason.trim(),
+        ...(mutation.force ? { force: true } : {}),
         recordedAt:
           mutation.recordedAt !== undefined
             ? mutation.recordedAt.trim()
@@ -1772,7 +1795,7 @@ function applyEvidence(
 
 const TASK_START_GUIDANCE = {
   code: 'review_task_granularity',
-  message: 'Before implementation, check for independent outcomes, unclear acceptance criteria, or missing inputs. If splitting is needed, propose children when the parent remains one deliverable, or sibling replacements otherwise. Explain criteria and dependencies and obtain approval before splitting. For an existing parent, work through its children before overall acceptance.',
+  message: `Before implementation, check for independent outcomes, unclear acceptance criteria, or missing inputs, and confirm this leaf is one smallest coherent behavior with clear acceptance criteria. If splitting is needed, split directly, explaining criteria and dependencies: split into children when the parent remains one deliverable, or sibling replacements otherwise. When you discover unforeseen work, insert new tasks as needed with clear acceptance criteria and dependencies, using child or sibling splits when needed, rather than ignoring it or forcing it into the current task; only roles with task-graph write access (solo or planner) insert tasks, while executor and verifier report them. For an existing parent, work through its children before overall acceptance. ${LIVING_CHANGE_HINT} ${ORG_TASK_EDIT_GUIDANCE}`,
 };
 
 function formatEntryBlockers(node: OrgTaskExecutionNode): string {
@@ -2171,10 +2194,11 @@ function applyDone(
   };
 }
 
-function isDatedMutation(mutation: OrgTaskMutation): mutation is Extract<OrgTaskMutation, { type: 'evidence' | 'reopen' | 'cancel' | 'abort' }> {
+function isDatedMutation(mutation: OrgTaskMutation): mutation is Extract<OrgTaskMutation, { type: 'evidence' | 'reopen' | 'unstart' | 'cancel' | 'abort' }> {
   return (
     mutation.type === 'evidence' ||
     mutation.type === 'reopen' ||
+    mutation.type === 'unstart' ||
     mutation.type === 'cancel' ||
     mutation.type === 'abort'
   );
@@ -2527,6 +2551,126 @@ function applyReopen(
       state: nextState,
       ...(mutation.continue ? { continue: true } : {}),
       ...(mutation.continue || wasAborted ? { guidance: TASK_START_GUIDANCE } : {}),
+      criteriaSha256,
+      recordedAt,
+      reason: reasonBody,
+      dependentTaskIds,
+      ...(affectedDownstream.length ? { affectedDownstream } : {}),
+      ...(ancestorProgress.ancestors.length
+        ? {
+            ancestors: ancestorProgress.ancestors,
+            deliveredAncestors: ancestorProgress.deliveredAncestors,
+            invalidatedAncestors,
+          }
+        : {}),
+    },
+  };
+}
+
+function applyUnstart(
+  doc: OrgTasksDocument,
+  mutation: UnstartOrgTaskMutation
+): { nextLines: OrgLine[]; summary: string; changed: boolean; details: Record<string, unknown> } {
+  const target = findTask(doc, mutation.taskId);
+  const beforeExecution = evaluateOrgTaskExecution(doc);
+  const node = beforeExecution.byId.get(target.task.id);
+  if (!node || node.role !== 'leaf') {
+    throw new OrgTaskEditError(
+      `Task '${target.task.id}' is a parent task and cannot be returned to TODO directly; return one of its leaf tasks instead.`,
+      'parent_task_not_unstartable'
+    );
+  }
+
+  const fromState = target.task.state;
+  if (fromState !== 'DOING' && fromState !== 'ABORTED') {
+    throw new OrgTaskEditError(
+      `Task '${target.task.id}' is currently ${fromState}; only DOING or ABORTED leaf tasks can return to TODO.`,
+      'task_not_doing'
+    );
+  }
+  if (fromState === 'DOING' && mutation.force !== true) {
+    throw new OrgTaskEditError(
+      `Task '${target.task.id}' is DOING and may still have an active worker. Stop its orch run and lease, then pass --force to return it to TODO.`,
+      'task_in_progress',
+      { fix: `Run 'openspec task unstart ${target.task.id} --reason "..." --force' after the worker stops.` }
+    );
+  }
+
+  const reasonBody = mutation.reason.trim();
+  if (!reasonBody) {
+    throw new OrgTaskEditError(
+      `Task '${target.task.id}' needs a non-empty --reason explaining why it returns to TODO.`,
+      'empty_unstart_reason'
+    );
+  }
+
+  const recordedAt = validateIsoTimestamp(mutation.recordedAt ?? new Date().toISOString());
+  const summary = deriveEvidenceSummary(reasonBody);
+  const criteriaSha256 = node.delivery.evidence?.criteriaSha256 ?? null;
+  const nextState: OrgTaskState = 'TODO';
+
+  const linesWithNextState = [...doc.lines];
+  linesWithNextState[target.headingLine] = setTaskHeadingState(
+    linesWithNextState[target.headingLine],
+    nextState,
+    doc.eol
+  );
+
+  const nextLines = appendEvidenceLinesToTask(linesWithNextState, target, {
+    result: 'reopened',
+    recordedAt,
+    summary,
+    criteriaSha256,
+    body: reasonBody,
+    eol: doc.eol,
+  });
+
+  const afterExecution = evaluateOrgTaskExecution(
+    parseOrgTasksDocument(serializeDocument(nextLines, { ...doc, wasEmpty: false }), doc.sourcePath)
+  );
+  const ancestorProgress = deriveAncestorProgress(afterExecution, node.ancestorIds);
+  const invalidatedAncestors = ancestorProgress.ancestors
+    .filter(
+      (entry) =>
+        beforeExecution.byId.get(entry.orgId)?.delivery.delivered === true && !entry.delivered
+    )
+    .map((entry) => entry.orgId);
+
+  const ancestorSet = new Set(node.ancestorIds);
+  const affectedDownstream = afterExecution.nodes.flatMap((afterNode) => {
+    if (afterNode.taskId === target.task.id || ancestorSet.has(afterNode.taskId)) return [];
+    const beforeNode = beforeExecution.byId.get(afterNode.taskId);
+    if (!beforeNode) return [];
+    const beforeBlockerKeys = new Set(
+      beforeNode.entry.blockedBy.map((b) => JSON.stringify([b.sourceTaskId, b.dependencyId, b.reason]))
+    );
+    const newlyBlocked = beforeNode.entry.ready && !afterNode.entry.ready;
+    const lostDelivery = beforeNode.delivery.delivered && !afterNode.delivery.delivered;
+    const gainedBlocker = afterNode.entry.blockedBy.some(
+      (b) => !beforeBlockerKeys.has(JSON.stringify([b.sourceTaskId, b.dependencyId, b.reason]))
+    );
+    if (!newlyBlocked && !lostDelivery && !gainedBlocker) return [];
+    return [
+      {
+        orgId: afterNode.taskId,
+        position: afterNode.position,
+        role: afterNode.role,
+        entryReady: afterNode.entry.ready,
+        delivered: afterNode.delivery.delivered,
+      },
+    ];
+  });
+  const dependentTaskIds = affectedDownstream.map((entry) => entry.orgId);
+
+  return {
+    nextLines,
+    changed: true,
+    summary: `Returned task '${target.task.id}' from ${fromState} to TODO${dependentTaskIds.length ? ` (downstream dependents: ${dependentTaskIds.join(', ')})` : ''}`,
+    details: {
+      taskId: target.task.id,
+      state: nextState,
+      fromState,
+      ...(mutation.force ? { force: true } : {}),
       criteriaSha256,
       recordedAt,
       reason: reasonBody,
@@ -2902,6 +3046,9 @@ function planOrgTaskMutationInternal(
         const { guidance: _guidance, ...details } = applied.details;
         applied = { ...applied, details };
       }
+      break;
+    case 'unstart':
+      applied = applyUnstart(doc, normalized);
       break;
   }
 

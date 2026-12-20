@@ -1,4 +1,4 @@
-import { Command, Option } from 'commander';
+import { Command, CommanderError, Option } from 'commander';
 import { createRequire } from 'module';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -72,6 +72,17 @@ async function failWithError(
 }
 
 const program = new Command();
+// Set before any subcommand is created: Commander copies these settings to
+// children at creation time, so parse errors in subcommands reach runCli too.
+let suppressCommanderStderr = false;
+program.configureOutput({
+  writeErr: (text) => {
+    if (!suppressCommanderStderr) {
+      process.stderr.write(text);
+    }
+  },
+});
+program.exitOverride();
 const require = createRequire(import.meta.url);
 const { version } = require('../../package.json');
 
@@ -263,10 +274,9 @@ program.hook('postAction', async (_thisCommand, actionCommand) => {
 
 function initToolsHelp(): string {
   const require = createRequire(import.meta.url);
-  const { AI_TOOLS, TOOL_ID_ALIASES } = require('../core/config.js') as typeof import('../core/config.js');
+  const { AI_TOOLS } = require('../core/config.js') as typeof import('../core/config.js');
   const ids = AI_TOOLS.map(tool => tool.value).join(', ');
-  const aliases = Object.entries(TOOL_ID_ALIASES).map(([old, id]) => `${old} (now ${id})`);
-  return `\nUse "all", "none", or a comma-separated list of: ${ids}. Also accepted: ${aliases.join(', ')}.`;
+  return `\nUse "all", "none", or a comma-separated list of: ${ids}.`;
 }
 
 program
@@ -275,13 +285,12 @@ program
   .option('--tools <tools>', 'Configure all, none, or a comma-separated list of tool IDs')
   .addHelpText('after', initToolsHelp)
   .option('--language <language>', 'Write new OpenSpec artifacts in this language')
-  .option('--force', 'Auto-cleanup legacy files without prompting')
   .option('--profile <profile>', 'Override global config profile (core or custom)')
   .option('--no-animation', 'Show a static welcome screen instead of the animated one')
   .option('--copilot-cloud', 'Set up GitHub Copilot cloud coding-agent files without prompting')
   .option('--no-copilot-cloud', 'Skip GitHub Copilot cloud coding-agent files without prompting')
   .option('--scope <scope>', 'Where the skills go: global (this machine, for every project) or project')
-  .action(async (targetPath = '.', options?: { tools?: string; language?: string; force?: boolean; profile?: string; animation?: boolean; copilotCloud?: boolean; scope?: string }) => {
+  .action(async (targetPath = '.', options?: { tools?: string; language?: string; profile?: string; animation?: boolean; copilotCloud?: boolean; scope?: string }) => {
     try {
       // Validate that the path is a valid directory
       const resolvedPath = path.resolve(targetPath);
@@ -306,7 +315,6 @@ program
       const initCommand = new InitCommand({
         tools: options?.tools,
         language: options?.language,
-        force: options?.force,
         profile: options?.profile,
         animation: options?.animation,
         copilotCloud: options?.copilotCloud,
@@ -966,10 +974,61 @@ registerRootScopedCwdOptions(program);
 
 export { program };
 
+function parseErrorCode(error: CommanderError): string {
+  switch (error.code) {
+    case 'commander.unknownOption':
+      return 'unknown_option';
+    case 'commander.unknownCommand':
+      return 'unknown_command';
+    case 'commander.missingArgument':
+    case 'commander.optionMissingArgument':
+    case 'commander.missingMandatoryOptionValue':
+      return 'missing_argument';
+    case 'commander.invalidArgument':
+      return 'invalid_argument';
+    case 'commander.excessArguments':
+      return 'unexpected_argument';
+    default:
+      return 'parse_error';
+  }
+}
+
 export function runCli(argv = process.argv): void {
+  // Parse-time failures (unknown options/commands, missing or invalid option
+  // values) never reach a command action, so they need the same --json
+  // single-document contract here as failWithError gives action failures.
+  const jsonRequested = argv.includes('--json');
+  suppressCommanderStderr = jsonRequested;
   try {
     program.parse(argv);
   } catch (error) {
+    if (error instanceof CommanderError) {
+      if (error.exitCode === 0) {
+        return;
+      }
+      // Commander already wrote the human message unless --json suppressed it.
+      if (!jsonRequested) {
+        process.exitCode = error.exitCode || 1;
+        return;
+      }
+      console.log(
+        JSON.stringify(
+          {
+            status: [
+              {
+                severity: 'error',
+                code: parseErrorCode(error),
+                message: error.message.replace(/^error:\s*/u, ''),
+              },
+            ],
+          },
+          null,
+          2
+        )
+      );
+      process.exitCode = 1;
+      return;
+    }
     // `-C` is validated while Commander parses it, before any command runs and
     // before any partial output exists. Report it with the envelope every root
     // failure uses instead of letting the thrown error escape as a stack trace.
@@ -977,7 +1036,7 @@ export function runCli(argv = process.argv): void {
     if (!diagnostic || typeof diagnostic.code !== 'string') {
       throw error;
     }
-    if (argv.includes('--json')) {
+    if (jsonRequested) {
       console.log(JSON.stringify({ status: [diagnostic] }, null, 2));
     } else {
       console.error(`Error: ${diagnostic.message}`);

@@ -1,0 +1,33 @@
+#+TITLE: Design — Pi 扩展目录化
+
+* 目录与模块边界
+
+生成结果固定为六个文件，路径相对项目根：
+
+- ~.pi/extensions/openspec/index.ts~：入口。含受管头，唯一注册 ~registerCommand~ 与 ~on~ 的地方，从其余模块导入注册函数。
+- ~.pi/extensions/openspec/tools.ts~：抗依赖的纯工具定义，返回工具数组，由入口注册。
+- ~.pi/extensions/openspec/harness.ts~：会话绑定与提醒。
+- ~.pi/extensions/openspec/plan.ts~：plan mode 常量、~isWritablePlanPath~、~isAllowedPlanCommand~、~/plan~ 命令与状态读写。
+- ~.pi/extensions/openspec/question.ts~：~openspec_plan_ask~ 工具定义与对话框调用。
+- ~.pi/extensions/openspec/shared.ts~：~PiExtensionAPI~ 与 ~PiExtensionContext~ 的类型声明、~asHarnessString~ 一类取值辅助。
+
+拆分依据是「谁注册、谁只是被注册」：入口只做串联，模块本身不注册，因此模块可以单独被测；这也是 pi 文档给出的多文件扩展形态（~extensions/<name>/index.ts~ 加同级辅助模块）。
+
+* 模块间导入
+
+模块之间用相对路径且显式带 ~.ts~ 扩展名（~import { registerPlan } from './plan.ts'~），与 pi 自带示例（~examples/extensions/plan-mode/index.ts~ 导入 ~./utils.ts~）一致。禁止导入 ~@earendil-works/pi-coding-agent~ 等外部包，模块间导入不受此限。
+
+* 生成器接口
+
+~renderPiExtensionSource~ 改为 ~renderPiExtensionFiles(): { path: string; content: string }[]~，返回六个文件的相对路径与内容，供 ~sync~ 逐个写入；每个文件的内容由内部单文件渲染函数生成，旧的单文件渲染函数与对应导出已删除。宿主侧辅助函数改为 ~resolvePiExtensionDir~、~resolvePiExtensionFilePath~ 与 ~resolveLegacyPiExtensionPath~。
+
+~piHostAdapter~ 的 ~managedPaths~ 改为 ~.pi/extensions/openspec~ 目录；~sync~ 顺序为「先写目录内文件，后删除旧单文件」，避免中途失败留下两套扩展。~sync~ 预检六个目标路径，任一已存在且不带受管头（或为目录）时整体不写入，也不删除旧单文件。~remove~ 只在目录非空且目录内所有条目都是带受管头的文件时删除目录，额外用户文件或子目录会让整个目录保留；它同时删除带受管头的旧单文件。
+
+* 迁移
+
+迁移条件：旧 ~.pi/extensions/openspec.ts~ 存在、是文件、带受管头。满足即删除；不满足则保留（用户文件），并在 ~sync~ 结果里只报告写入的目录文件。
+
+* 测试
+
+- ~pi-adapter.test.ts~：断言生成六个文件、旧单文件被删除、用户文件与目录不被覆盖、~remove~ 只删受管目录、跨平台路径。
+- ~pi-plan-mode.test.ts~ 与 ~pi-harness.test.ts~：改为把生成的文件写入临时目录，加载入口模块再断言行为，覆盖与单文件时相同的场景。

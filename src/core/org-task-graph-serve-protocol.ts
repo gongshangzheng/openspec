@@ -32,6 +32,7 @@ export type GraphPayload = Record<string, unknown>;
 export interface GraphDelta extends Revisioned {
   type: 'graph-delta'; change: string; nodes: unknown[]; edges: unknown[];
   removedNodeIds: string[]; removedEdges: unknown[]; stats: unknown; timeline?: GraphPayload;
+  waveMeta?: unknown; warnings?: unknown;
 }
 const equal = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 const entries = (value: unknown): GraphPayload[] => Array.isArray(value) ? value as GraphPayload[] : [];
@@ -52,5 +53,7 @@ export function createGraphDelta(change: string, revision: number, before: Graph
     removedEdges: [...previousEdges].filter(([key]) => !nextEdges.has(key)).map(([, edge]) => edge),
     stats: after.stats,
     ...(timelineKeys.some((key) => !equal(before[key], after[key])) ? { timeline } : {}),
+    ...('waveMeta' in after && !equal(before.waveMeta, after.waveMeta) ? { waveMeta: after.waveMeta } : {}),
+    ...('warnings' in after && !equal(before.warnings, after.warnings) ? { warnings: after.warnings } : {}),
   };
 }

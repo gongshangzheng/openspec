@@ -1,9 +1,8 @@
 import path from 'path';
-import { AI_TOOLS, resolveToolIdAlias, OPENSPEC_SKILL_NAMES, type AIToolOption } from './config.js';
+import { AI_TOOLS, OPENSPEC_SKILL_NAMES } from './config.js';
 import { FileSystemUtils } from '../utils/file-system.js';
 import { DISK_VIEW, type FileView } from './file-view.js';
-import { isReleasedGeneratedContent } from './shared/generated-fingerprint.js';
-import { SHARED_SKILLS_ROOT, resolveFormerOwnSkillsDir } from './shared/skill-paths.js';
+import { SHARED_SKILLS_ROOT } from './shared/skill-paths.js';
 
 /**
  * `.agents/skills/.openspec-target` lists every tool set up in the project,
@@ -45,39 +44,11 @@ export function readListedToolsWithOwnFiles(projectPath: string, view: FileView 
         .split(/\r?\n/)
         .map((line) => line.trim().split(/\s+/))
         .filter((tokens) => tokens[1] === 'own-files')
-        .map((tokens) => resolveToolIdAlias(tokens[0]))
+        .map((tokens) => tokens[0])
     );
   } catch {
     return new Set();
   }
-}
-
-/**
- * Infers the tool that rendered a shared folder written before any list file
- * existed, from its invocation syntax. Preserves generic `.agents` trees and
- * Codex trees users moved there by hand.
- */
-function inferPreListTool(projectPath: string, view: FileView): string | undefined {
-  // Asked for every tool on every check: leave early, before any path
-  // check, when there is nothing to read.
-  if (!view.exists(path.join(projectPath, SHARED_SKILLS_ROOT, 'skills'))) return undefined;
-  let foundGenericReference = false;
-  for (const skillName of OPENSPEC_SKILL_NAMES) {
-    const skillFile = path.join(projectPath, SHARED_SKILLS_ROOT, 'skills', skillName, 'SKILL.md');
-    if (!view.exists(skillFile)) continue;
-    try {
-      FileSystemUtils.assertProjectArtifactPath(projectPath, skillFile);
-      const content = view.read(skillFile);
-      // Only a release's own output says which tool wrote the folder; a skill
-      // the user wrote (or `npx skills` installed) says nothing.
-      if (!isReleasedGeneratedContent(content)) continue;
-      if (content.includes('$openspec-')) return 'codex';
-      if (content.includes('/openspec-')) foundGenericReference = true;
-    } catch {
-      // Missing, unreadable, or out-of-project files give no signal.
-    }
-  }
-  return foundGenericReference ? 'agents' : undefined;
 }
 
 /** The known tools the list file names, or none when there is no such file. */
@@ -86,7 +57,7 @@ function readListFileTools(projectPath: string, view: FileView): string[] {
     const known = new Set(AI_TOOLS.map((tool) => tool.value));
     return readMarker(projectPath, view)
       .split(/\r?\n/)
-      .map((line) => resolveToolIdAlias(line.trim().split(/\s+/)[0]))
+      .map((line) => line.trim().split(/\s+/)[0])
       .filter((id) => known.has(id));
   } catch {
     return [];
@@ -110,7 +81,7 @@ export function readSkillToolList(projectPath: string, view: FileView = DISK_VIE
   // An empty or unrecognized file (an older release's, or hand-edited) says
   // nothing: fall back to the folder's wording, as before.
   if (listed.length > 0) return listed;
-  const inferred = inferPreListTool(projectPath, view) ?? inferSkillsLockTool(projectPath, view);
+  const inferred = inferSkillsLockTool(projectPath, view);
   return inferred ? [inferred] : [];
 }
 
@@ -167,28 +138,4 @@ function hasOpenSpecSkillIn(
       return false;
     }
   });
-}
-
-/** Whether a tool still has an allowlisted managed skill under an old root. */
-export function hasLegacySkills(
-  projectPath: string,
-  tool: AIToolOption,
-  view: FileView = DISK_VIEW
-): boolean {
-  return (tool.legacySkillsDirs ?? []).some((root) =>
-    hasOpenSpecSkillIn(projectPath, path.join(projectPath, root, 'skills'), view)
-  );
-}
-
-/**
- * Whether a tool has OpenSpec skills in its own `skills/` folder: copies an
- * earlier release wrote there, or, for a tool that gets links, its links.
- */
-export function hasOwnFolderSkills(
-  projectPath: string,
-  tool: AIToolOption,
-  view: FileView = DISK_VIEW
-): boolean {
-  const ownDir = resolveFormerOwnSkillsDir(projectPath, tool);
-  return ownDir !== undefined && hasOpenSpecSkillIn(projectPath, ownDir, view);
 }

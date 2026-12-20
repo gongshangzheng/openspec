@@ -18,7 +18,6 @@ import {
 import {
   describeScenarioBalance,
   isUnrecognizedDeltaSection,
-  type RequirementBlock,
   type ScenarioNameDiff,
 } from './parsers/requirement-blocks.js';
 import {
@@ -267,7 +266,6 @@ function auditOrgRequirementBlock(
   }
 
   for (const child of reqHeading.children) {
-    const childHeader = doc.lines[child.index].trim();
     const isScenario = child.level === 3 && ORG_SCENARIO_TITLE_RE.test(child.title);
     if (!isScenario || child.children.length > 0) {
       // Non-Scenario level-3 heading or nested subheadings inside a requirement

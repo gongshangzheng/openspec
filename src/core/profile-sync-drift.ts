@@ -3,15 +3,10 @@ import * as fs from 'fs';
 import { AI_TOOLS } from './config.js';
 import type { Delivery } from './global-config.js';
 import { SKILL_WORKFLOWS, withRouter } from './profiles.js';
-import { CommandAdapterRegistry } from './command-generation/index.js';
 import { getConfiguredTools } from './shared/index.js';
-import { classifyCommandFiles } from './shared/command-reconcile.js';
-import { shouldReconcileCommandFilesForTool } from './command-surface.js';
 import { isToolListed } from './shared-skill-target.js';
 import { ownSkillFolderNeedsWork } from './shared/shared-skill-install.js';
-import { FileSystemUtils } from '../utils/file-system.js';
 import { DISK_VIEW, type FileView } from './file-view.js';
-import { isRedundantLegacyCopy } from './shared/skill-content-equivalence.js';
 import {
   resolveToolSkillsDir,
   toolSupportsSkills,
@@ -78,40 +73,9 @@ export function hasToolProfileOrDeliveryDrift(
   const knownDesiredWorkflows = toKnownWorkflows(desiredWorkflows);
   const desiredWorkflowSet = new Set<WorkflowId>(knownDesiredWorkflows);
   const skillsDir = resolveToolSkillsDir(projectPath, tool);
-  const adapter = CommandAdapterRegistry.get(toolId);
 
   const shared = usesSharedSkills(tool);
   const listed = shared && isToolListed(projectPath, toolId, view);
-  for (const root of tool.legacySkillsDirs ?? []) {
-    for (const workflow of knownDesiredWorkflows) {
-      const dirName = WORKFLOW_TO_SKILL_DIR[workflow];
-      const legacySkill = path.join(projectPath, root, 'skills', dirName, 'SKILL.md');
-      if (!view.exists(legacySkill)) continue;
-
-      const currentSkill = path.join(skillsDir, dirName, 'SKILL.md');
-      if (!view.exists(currentSkill) || (shared && !listed)) {
-        return true;
-      }
-      try {
-        if (
-          FileSystemUtils.canonicalizeExistingPath(legacySkill) ===
-          FileSystemUtils.canonicalizeExistingPath(currentSkill)
-        ) {
-          continue;
-        }
-        // Redundant copies are actionable: migration can safely remove a
-        // legacy file that matches the current one, or that is untouched
-        // output of an older release. Copies holding user edits stay in place
-        // without forcing an update on every run.
-        if (isRedundantLegacyCopy(view.read(legacySkill), view.read(currentSkill), true)) {
-          return true;
-        }
-      } catch {
-        return true;
-      }
-    }
-  }
-
   if (shared) {
     // The shared copy is common to every set-up tool, so only this tool's own
     // part is checked here: being listed, and its own skills folder.
@@ -137,15 +101,6 @@ export function hasToolProfileOrDeliveryDrift(
     const skillDir = path.join(skillsDir, dirName);
     if (!view.exists(path.join(skillDir, 'SKILL.md'))) continue;
     return true;
-  }
-
-  if (shouldReconcileCommandFilesForTool(toolId) && adapter) {
-    // Only generated output is drift. Files cleanup keeps (edits, older
-    // versions, unreadable entries) stay on disk by design; counting them would
-    // re-sync on every update.
-    if (classifyCommandFiles(projectPath, toolId, knownDesiredWorkflows, view).generated.length > 0) {
-      return true;
-    }
   }
 
   return false;

@@ -194,6 +194,8 @@ describe('org schema resolution and forked schema generalization', () => {
     expect(typeof orgInstructions.syntaxHint).toBe('string');
     expect(orgInstructions.syntaxHint).toContain('#+BEGIN_SRC');
     expect(orgInstructions.syntaxHint).toContain('$HOME/...');
+    expect(orgInstructions.syntaxHint).toContain('MUST use Org syntax');
+    expect(orgInstructions.syntaxHint).toContain('never write Markdown syntax');
     expect((orgInstructions.syntaxHint as string).trimEnd().split('\n').length).toBeLessThanOrEqual(10);
 
     // Same repo, Markdown schema: no Org card on the drafting surface.

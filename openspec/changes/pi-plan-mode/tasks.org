@@ -1,0 +1,36 @@
+#+TITLE: Tasks
+#+STARTUP: num
+#+OPENSPEC_TASK_MODEL: leaf-v1
+#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED
+
+* DONE 在 Pi 适配器模板实现 plan mode 并收敛本地副本差异
+:PROPERTIES:
+:ID: c6940c4d-ea9c-46e6-96ba-72e1879c34a1
+:FILES: src/integrations/pi/adapter.ts,test/integrations/pi/pi-adapter.test.ts,test/integrations/pi/pi-plan-mode.test.ts,openspec/changes/pi-plan-mode/**
+:END:
+把本机副本里的 harness 行为差异与 plan mode 一并写进 ~src/integrations/pi/adapter.ts~ 的 ~renderPiExtensionSource~ 模板；新增 ~/plan [on|off]~ 命令、会话条目恢复、footer 状态、~openspec/~ 写入路径判定、shell 命令分段白名单与讨论工具联动；更新 ~pi-adapter.test.ts~ 旧断言并新增 ~pi-plan-mode.test.ts~。
+** Acceptance Criteria
+渲染出的扩展含 ~/plan~ 三种调用形式、状态恢复、footer 状态、~openspec/~ 内写入放行与越界阻断、只读命令白名单、重定向与 ~openspec init~ 拦截；~pnpm build~ 与 ~pnpm test~ 全通过；改动提交在本工作区分支，未修改 ~$HOME/MyConf~ 与远端。
+** Evidence
+*** torcho run 690f5394cbca5b011172a479a30793ea：验收 CI=true pnpm install --frozen-lockfile && pnpm build && pnpm lint 通过，状态 verified → reaped → closed；分支 torcho/3e48c70d33b8 提交 9debfc57，合并为 b9b143ac。定向测试 pnpm vitest run test/integrations/pi 由协调者实测 25 项通过（73 秒，超过 torcho 验收子进程约 60 秒上限，故未纳入验收命令）。
+* DONE 在 plan mode 内提供提问工具并封住 plan mode 外的提问入口
+:PROPERTIES:
+:ID: 9c4e2b18-7f5a-4d63-b1e0-5a7c8d2f4e91
+:FILES: src/integrations/pi/adapter.ts,test/integrations/pi/pi-plan-mode.test.ts,test/integrations/pi/pi-adapter.test.ts,openspec/changes/pi-plan-mode/**
+:END:
+在生成的插件里注册提问工具 ~openspec_plan_ask~：单问题、选项加可选自写回答、可选 ~multiple~；用宿主内建 ~ctx.ui.select~ 与 ~ctx.ui.input~ 实现，保持生成插件零外部包依赖、不调用 ~ctx.ui.confirm~。plan mode 打开时把该工具并入活动工具集合，关闭时移出并由 ~tool_call~ 钩子拦截为不可调用。补 ~pi-plan-mode.test.ts~ 与 ~pi-adapter.test.ts~ 的断言。
+** Acceptance Criteria
+plan mode 打开时模型可调用 ~openspec_plan_ask~ 并取得用户答案；plan mode 关闭时活动工具集合不含该工具且调用被拦截并返回英文 reason；生成插件仍无外部包导入；~pnpm build~、~pnpm lint~ 与 ~pnpm vitest run test/integrations/pi/pi-plan-mode.test.ts~ 通过。
+** Evidence
+*** torcho run 9bbca01e99526c72d1e23c1c174e113e：验收 CI=true pnpm install --frozen-lockfile && pnpm build && pnpm lint && pnpm vitest run test/integrations/pi/pi-plan-mode.test.ts 通过，状态 verified → reaped → closed；分支 torcho/9bbca01e9952 提交 ae03a1f3，合并为 2e3754bb；该测试文件 8 项通过，pi-adapter.test.ts 9 项通过。
+
+* DONE 把 /plan 改成纯开关并去掉 on/off 参数
+:PROPERTIES:
+:ID: 4d8f2a70-c196-4b35-9e28-b7c40d1a5f63
+:FILES: src/integrations/pi/adapter.ts,test/integrations/pi/pi-plan-mode.test.ts,openspec/changes/pi-plan-mode/**
+:END:
+~/plan~ 只做开与关的翻转：去掉 ~on~ 与 ~off~ 分支，忽略任何参数；带参数时只提示该命令是开关，不改状态。同步改写 ~pi-plan-mode.test.ts~ 里三种调用形式的用例为两次翻转与带参数不改状态。
+** Acceptance Criteria
+~/plan~ 连续执行两次分别开启与关闭 plan mode，footer 状态同步增减；~/plan on~ 与 ~/plan off~ 不改变状态，只给出提示；~pnpm build~、~pnpm lint~ 与 ~pnpm vitest run test/integrations/pi/pi-plan-mode.test.ts~ 通过。
+** Evidence
+*** torcho run 1de142d1da5f1addd5b4922838294de2：验收 CI=true pnpm install --frozen-lockfile && pnpm build && pnpm lint && pnpm vitest run test/integrations/pi/pi-plan-mode.test.ts 通过，状态 verified → reaped → closed；分支 torcho/1de142d1da5f 提交 bfee2aa8，合并为 4ce2686e；该测试文件 9 项通过，test/integrations/pi 共 4 文件 30 项通过。

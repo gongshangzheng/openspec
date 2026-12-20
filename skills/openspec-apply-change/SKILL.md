@@ -11,6 +11,12 @@ metadata:
 
 Implement tasks from an OpenSpec change.
 
+**Org syntax for `.org` change documents (mandatory)**
+- All `.org` change documents (`proposal.org`, `design.org`, `tasks.org`, `specs/**/*.org`) MUST use Org syntax (Org headings, property drawers, lists, inline code, source blocks, tables); never use Markdown syntax.
+- Honor the `syntaxHint` returned by `openspec instructions <artifact-id> --change "<name>" --json`, follow its `template`, and keep `tasks.org` in the `leaf-v1` Org model.
+
+**Living change:** Change documents and tasks are living: when new facts, constraints, errors, or missed tasks appear, check and update proposal, design, specs, and tasks as needed (including inserting or splitting tasks), following Org syntax and existing CLI steps.
+
 **Store selection:** If targeting a registered store, run `openspec store list --json`, then pass `--store <id>` on all store-scoped CLI commands (treat `--store <id>` as sticky for the rest of the workflow). Every unscoped example of those commands below is shorthand: before running it, append the flag. Without a store, commands act on the nearest `openspec/` root.
 
 **Project check:** Before any write (`new change`, `archive`, `sync`, or artifact edits), run `openspec list --json` (with `--store <id>` if a store is selected) and check `root` (a non-zero exit with `"root": null` is normal).
@@ -104,7 +110,7 @@ Implement tasks from an OpenSpec change.
 
 **Parallel writers (Org schemas)**
 
-- Read ready leaf tasks and mutex waves with `openspec task next --runnable --waves --change "<name>" --json`, and batch-read minimal task details as needed with `openspec task show <id...> --change "<name>" --json` (add `--full` only when you need the full property drawer, dispatch declarations, and hierarchy metadata). Candidates come from that snapshot alone — a task needs no parallel marker — and listing them starts no writer. Combine these reading and state-machine commands flexibly as needed; no rigid invocation sequence is required.
+- Read ready leaf tasks and mutex waves with `openspec task next --runnable --waves --change "<name>" --json`, and batch-read minimal task details as needed with `openspec task show <id...> --change "<name>" --json` (add `--full` only when you need the full property drawer, dispatch declarations, and hierarchy metadata). Candidates come from that snapshot alone — a task needs no parallel marker — and listing them starts no writer. Combine these reading and state-machine commands flexibly as needed; no rigid invocation sequence is required. Use `openspec graph` only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans; it is not a pre-start step.
 - Dispatch writers only when this round already carries explicit user authorization for parallel execution. Without it, stop at the candidate list and ask once; never infer authorization from titles, readiness or dependencies.
 - Pass each candidate's confirmed repository-relative files, its isolated workspace, its independent verification and that same snapshot to your host's own subagent dispatcher: one worker per accepted task, in its own workspace, started with `--role executor` so it receives the executor contract card. Never spawn writers as CLI subprocesses.
 - An authorized round does not re-ask for each batch. Report started and not-started tasks together with their reasons, and do not retry a failed dispatch.
@@ -120,18 +126,19 @@ Implement tasks from an OpenSpec change.
      - Before editing, confirm the checkbox at the returned `sourcePath` and `line` still matches the task description; if it does not, rerun the apply instructions and use the refreshed location
      - Mark the task complete at its returned `sourcePath` and `line`: `- [ ]` → `- [x]`
    - **Org tracked tasks (`.org`, e.g., `tasks.org` from `spec-driven-org` or custom `.org` forks)**:
-     - Inspect and navigate tasks flexibly (no fixed command order is required) using minimal-payload defaults: `openspec task list --change "<name>"`, batch `openspec task show <id...> --change "<name>"`, `openspec task current --change "<name>"`, and `openspec task next --runnable --waves --change "<name>" --json` (add `--full` only when you need the full property drawer and hierarchy metadata)
-     - Call `openspec task next --start --change "<name>" --json --role <role>` before implementation (or `openspec task batch --action start|done --task id:<org-id> --change "<name>"` for atomic multi-leaf transitions when your role owns task state). Read and follow any returned guidance and `roleContract`, and use the stable `id:<org-id>` selector for writes.
+     - Inspect and navigate tasks flexibly (no fixed command order is required) using minimal-payload defaults: `openspec task list --change "<name>"`, batch `openspec task show <id...> --change "<name>"`, `openspec task current --change "<name>"`, and `openspec task next --runnable --waves --change "<name>" --json` (add `--full` only when you need the full property drawer and hierarchy metadata); advance the non-conflicting leaves of a wave in parallel.
+     - Call `openspec task next --start --change "<name>" --json --role <role>` before implementation (or `openspec task batch --action start|done --task id:<org-id> --change "<name>"` for atomic multi-leaf transitions when your role owns task state). Read and follow any returned guidance and `roleContract`, and use the stable `id:<org-id>` selector for writes. Manual `openspec task start <id> --change "<name>" --json` returns the same start guidance and a hint to read the role contract; follow the same role contract and scope review before implementing.
      - As `solo` or `planner` you own task state: record verification evidence first via `openspec task evidence <id> --change "<name>" --result pass --body "..."`, then mark complete via `openspec task done <id> --change "<name>"` (or `openspec task reopen <id> --change "<name>"` if follow-up work is needed)
      - As `executor` or `verifier` you do not own task state: implement and report, and leave `openspec task evidence` / `done` / `abort` / `reopen` to the parent
      - Verify archive readiness with `openspec task ready --change "<name>"` and never create a `tasks.md` projection
+     - If your role owns task edits, keep `tasks.org` in Org syntax (star headings, `:PROPERTIES:` drawers, `~code~`); never write Markdown syntax or `- [ ]` checkboxes
    - Rerun the apply instructions and confirm that task is now done and progress changed
    - Continue to next task
 
    **Pause if:**
    - Task is unclear → ask for clarification
-   - Implementation reveals a design issue → suggest updating artifacts
-   - A task needs work beyond what the spec and tasks describe, or you are tempted to drop, narrow, defer, or accept exceptions to specified behavior to make it fit → surface the added scope and ask; do not absorb it silently
+   - Implementation reveals changed facts or a design issue → check and update proposal, design, specs, or tasks to match, then continue
+   - A task needs work beyond what the spec and tasks describe, or you are tempted to drop, narrow, defer, or accept exceptions to specified behavior to make it fit → check and update proposal, design, specs, and tasks to cover the added scope, surface the added scope and pause only if it needs user agreement, and do not absorb it silently
    - Error or blocker encountered → report and wait for guidance
    - User interrupts
 
@@ -199,11 +206,11 @@ What would you like to do?
 - Keep going through tasks until done or blocked
 - Always read context files before starting (from the apply instructions output)
 - If task is ambiguous, pause and ask before implementing
-- If implementation reveals issues, pause and suggest artifact updates
+- If implementation reveals changed facts or issues, check and update proposal, design, specs, or tasks as needed
 - Keep code changes minimal and scoped to each task
 - Update task checkbox immediately after completing each task
 - Pause on errors, blockers, or unclear requirements - don't guess
-- When a task needs work beyond what the spec describes, surface the added scope and pause - never silently narrow, defer, or simplify away specified behavior
+- When a task needs work beyond what the spec describes, update proposal, design, specs, and tasks to cover the added scope, surface the added scope and pause only if it needs user agreement - never silently narrow, defer, or simplify away specified behavior
 - Only mark a task `- [x]` (or `openspec task done` for `.org` tasks, when your role owns task state) when its specified behavior is fully implemented and verified, not when it is partially done or deferred
 - Stay inside the returned `roleContract`: `executor` and `verifier` never run `openspec task evidence`, `done`, `abort`, or `reopen`, and never edit `tasks.org`
 - Use contextFiles from CLI output, don't assume specific file names
@@ -219,4 +226,4 @@ What would you like to do?
 This skill supports the "actions on a change" model:
 
 - **Can be invoked anytime**: Before all artifacts are done (if tasks exist), after partial implementation, interleaved with other actions
-- **Allows artifact updates**: If implementation reveals design issues, suggest updating artifacts - not phase-locked, work fluidly
+- **Living change documents**: If implementation reveals changed facts, constraints, or design issues, check and update proposal, design, specs, and tasks as needed, then continue - not phase-locked, work fluidly

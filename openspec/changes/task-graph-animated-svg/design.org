@@ -57,9 +57,10 @@
 
 ~org-task-graph-layout.ts~ 只产出纯数据，不产出字符串：
 
-- ~nodes~ ：~{ id, position, role, depth, state, level, orderInLevel, parentId, childIds, hiddenDescendantCount, frameBounds }~
-- ~edges~ ：~{ fromTaskId, toTaskId, resolved }~ ，外加 ~hiddenTaskIds~ 、 ~omittedDependencyCount~ 、 ~unresolvedDependencyCount~
-- 分层：叶任务按显式依赖做最长路径分层，无依赖为第 0 层；同层按文档顺序；父任务不参与分层，按子节点层区间形成 ~frameBounds~ ；~--depth~ 边界处父任务变成摘要框并记下隐藏数量。
+- ~nodes~ ：~{ id, position, role, depth, state, level, orderInLevel, parentId, childIds, hiddenDescendantCount, treeDepth, treeOrder, files, resources }~
+- ~treeEdges~ ：~{ parentId, childId, kind: 'parent_child', visible }~ ； ~edges~ ：~{ fromTaskId, toTaskId, resolved, visible }~ ，外加 ~hiddenTaskIds~ 、 ~omittedDependencyCount~ 、 ~unresolvedDependencyCount~
+- ~diagnostics~ ：多父（~multiple_parents~）、孤儿（~orphan_node~）与依赖环（~dependency_cycle~）诊断。
+- 树形布局：每个任务与子任务都是一个树节点，按父子层级得到唯一 ~treeDepth~ 与父任务在前的前序 ~treeOrder~ ；显式依赖仍按先决 → 依赖方叠加为有向边，不替代父子层级；~--depth~ 边界处父任务保留为节点并记下隐藏后代数量。
 
 ~org-task-graph-svg-timeline.ts~ 只产出纯数据：
 
@@ -69,10 +70,10 @@
 
 ** 3. 布局与坐标
 
-- 节点 84×32、圆角 6，列距 40，层距 72，父框内边距 12，画布外边距 24，头部 56，图例 96；字号固定 11。
-- 所有坐标取整，避免浮点误差进入快照；编号在节点内居中，父框只画边框与摘要计数。
-- 边走直角折线（出线 → 垂直 → 水平 → 入线），转折半径 6；连到父任务的边接到框边。
-- ~--depth~ 收起后的摘要框占其子树层区间，指向隐藏后代的边与 Mermaid 一样被省略并计数，不改接摘要框。
+- 节点 196×40、圆角 6，列距 72，行距 18，画布外边距 72，头部 104，图例 168；字号固定 11。
+- 所有坐标取整，避免浮点误差进入快照；横向列 = 树深度，行 = 父任务在前的前序；编号在节点内居中。
+- 父子树边用灰色直角折线从父节点指向子节点；显式依赖用蓝色直角折线从先决任务指向依赖方，同列节点上下走线，同节点自环走左侧回环。
+- ~--depth~ 收起后的父任务仍是节点并标注隐藏数量，指向隐藏后代的边与 Mermaid 一样被省略并计数，不改接父节点。
 - 坐标代码在 ~org-task-graph-svg.ts~ 内，因为浏览器侧用缩放与平移处理视口，不需要与 SVG 画布一致（D11）。
 
 ** 4. 动画 SVG

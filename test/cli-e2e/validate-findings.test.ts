@@ -62,8 +62,11 @@ describe('validation report CLI contract', () => {
   it('keeps a missing report argument as a parser syntax error', async () => {
     const result = await runCLI(['validate', '--all', '--json', '--report'], { cwd: projectDir });
     expect(result.exitCode).toBe(1);
-    expect(result.stdout).toBe('');
-    expect(result.stderr).toContain("option '--report <full|findings>' argument missing");
+    expect(result.stderr).toBe('');
+    expect(JSON.parse(result.stdout)).toEqual({ status: [{
+      severity: 'error', code: 'missing_argument',
+      message: "option '--report <full|findings>' argument missing",
+    }] });
   });
 
   it('uses a real registered store and preserves its report root', async () => {

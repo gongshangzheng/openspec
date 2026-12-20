@@ -7,6 +7,7 @@
 import type { SkillTemplate, CommandTemplate } from '../types.js';
 import { STORE_SELECTION_GUIDANCE } from './store-selection.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
+import { LIVING_CHANGE_GUIDANCE, ORG_SKILL_GUIDANCE } from '../../org-authoring-guidance.js';
 
 const PLANNING_COMPLETE_HANDOFF =
   'The plan is ready for review. When you’re ready, ask me to apply it.';
@@ -26,6 +27,10 @@ export function getContinueChangeSkillTemplate(): SkillTemplate {
     name: 'openspec-continue-change',
     description: 'Continue working on an OpenSpec change by creating the next artifact. Use when the user wants to progress their change, create the next artifact, or continue their workflow. Also use when the user says "openspec continue" or "opsx continue".',
     instructions: `Continue working on a change by creating the next artifact.
+
+${ORG_SKILL_GUIDANCE}
+
+${LIVING_CHANGE_GUIDANCE}
 
 ${STORE_SELECTION_GUIDANCE}
 
@@ -88,6 +93,7 @@ ${PROJECT_ROOT_GUARD}
      - \`rules\`: Artifact-specific rules (constraints for you - do NOT include in output)
      - \`template\`: The structure to use for your output file
      - \`instruction\`: Schema-specific guidance
+     - \`syntaxHint\`: mandatory Org syntax rules for \`.org\` artifacts; follow them exactly
      - \`resolvedOutputPath\`: Resolved path or pattern to write the artifact
      - \`dependencies\`: Completed artifacts to read for context (entries with \`skipped: true\` have no files - do not look for them)
      - \`skipped\`/\`warning\`: present when the change declares skip_specs and this artifact must NOT be created - pick another artifact
@@ -137,6 +143,7 @@ If the \`instruction\` field directs you to use a specific skill or command to c
 - Verify the artifact file exists after writing before marking progress
 - Use the schema's artifact sequence, don't assume specific artifact names
 - For native Org schemas (\`spec-driven-org\` or custom \`.org\` forks), follow the schema-resolved 5-file layout: required \`proposal.org\`, \`specs/<capability-path>/spec.org\`, and \`tasks.org\`; optional \`design.org\` (architecture, module breakdown, technical trade-offs, risks, and boundaries); and optional \`model.mmd\` (core state-machine and execution-flow abstractions in Mermaid \`stateDiagram-v2\`, supporting \`state "Title" as ID\`, \`event [guard] / effect # note\`, and \`note right of ID ... end note\`; \`scope=persistent target=<kebab-id>\` promotes to \`openspec/models/<target>.mmd\` on archive, while ephemeral models archive only with the change; never create \`model.view.json\`). Manage tracked tasks via \`openspec task\` (such as \`openspec task check-id <position>\` and \`openspec task create\`). New task lists use the \`leaf-v1\` model (\`#+OPENSPEC_TASK_MODEL: leaf-v1\`, real task headings with CLI-assigned \`:ID:\` properties at every tree level — never hand-write UUIDs — and direct body prose — never plain group headings or \`Description\` subsections); starting on a missing or blank \`tasks.org\` initializes \`leaf-v1\` automatically. Never create \`tasks.md\`
+- Every \`.org\` change artifact must use Org syntax (Org headings, property drawers, lists, inline code, source blocks, tables); never write Markdown syntax
 - **IMPORTANT**: \`context\` and \`rules\` are constraints for YOU, not content for the file
   - Do NOT copy \`<context>\`, \`<rules>\`, \`<project_context>\` blocks into the artifact
   - These guide what you write, but should never appear in the output`,
@@ -153,6 +160,10 @@ export function getOpsxContinueCommandTemplate(): CommandTemplate {
     category: 'Workflow',
     tags: ['workflow', 'artifacts', 'experimental'],
     content: `Continue working on a change by creating the next artifact.
+
+${ORG_SKILL_GUIDANCE}
+
+${LIVING_CHANGE_GUIDANCE}
 
 ${STORE_SELECTION_GUIDANCE}
 
@@ -215,6 +226,7 @@ ${PROJECT_ROOT_GUARD}
      - \`rules\`: Artifact-specific rules (constraints for you - do NOT include in output)
      - \`template\`: The structure to use for your output file
      - \`instruction\`: Schema-specific guidance
+     - \`syntaxHint\`: mandatory Org syntax rules for \`.org\` artifacts; follow them exactly
      - \`resolvedOutputPath\`: Resolved path or pattern to write the artifact
      - \`dependencies\`: Completed artifacts to read for context (entries with \`skipped: true\` have no files - do not look for them)
      - \`skipped\`/\`warning\`: present when the change declares skip_specs and this artifact must NOT be created - pick another artifact
@@ -264,6 +276,7 @@ If the \`instruction\` field directs you to use a specific skill or command to c
 - Verify the artifact file exists after writing before marking progress
 - Use the schema's artifact sequence, don't assume specific artifact names
 - For native Org schemas (\`spec-driven-org\` or custom \`.org\` forks), follow the schema-resolved 5-file layout: required \`proposal.org\`, \`specs/<capability-path>/spec.org\`, and \`tasks.org\`; optional \`design.org\` (architecture, module breakdown, technical trade-offs, risks, and boundaries); and optional \`model.mmd\` (core state-machine and execution-flow abstractions in Mermaid \`stateDiagram-v2\`, supporting \`state "Title" as ID\`, \`event [guard] / effect # note\`, and \`note right of ID ... end note\`; \`scope=persistent target=<kebab-id>\` promotes to \`openspec/models/<target>.mmd\` on archive, while ephemeral models archive only with the change; never create \`model.view.json\`). Manage tracked tasks via \`openspec task\` (such as \`openspec task check-id <position>\` and \`openspec task create\`). New task lists use the \`leaf-v1\` model (\`#+OPENSPEC_TASK_MODEL: leaf-v1\`, real task headings with CLI-assigned \`:ID:\` properties at every tree level — never hand-write UUIDs — and direct body prose — never plain group headings or \`Description\` subsections); starting on a missing or blank \`tasks.org\` initializes \`leaf-v1\` automatically. Never create \`tasks.md\`
+- Every \`.org\` change artifact must use Org syntax (Org headings, property drawers, lists, inline code, source blocks, tables); never write Markdown syntax
 - **IMPORTANT**: \`context\` and \`rules\` are constraints for YOU, not content for the file
   - Do NOT copy \`<context>\`, \`<rules>\`, \`<project_context>\` blocks into the artifact
   - These guide what you write, but should never appear in the output`

@@ -2,17 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { fileURLToPath } from 'url';
 import { classifySkillLinkSpot, createSkillLink } from '../../../src/core/shared/skill-links.js';
 import { AI_TOOLS, installerAgent } from '../../../src/core/config.js';
 import {
-  resolveFormerOwnSkillsDir,
   resolveSharedSkillsDir,
   resolveSkillLinkDir,
   usesSharedSkills,
 } from '../../../src/core/shared/skill-paths.js';
-
-const fixtures = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../fixtures/released-output');
 const tool = (id: string) => AI_TOOLS.find((t) => t.value === id)!;
 
 describe('shared skill paths', () => {
@@ -32,10 +28,6 @@ describe('shared skill paths', () => {
     expect(resolveSkillLinkDir('/p', tool('claude'))).toBe(path.join('/p', '.claude', 'skills'));
   });
 
-  it('treats each tool own skills folder as a former location, except .agents itself', () => {
-    expect(resolveFormerOwnSkillsDir('/p', tool('cursor'))).toBe(path.join('/p', '.cursor', 'skills'));
-    expect(resolveFormerOwnSkillsDir('/p', tool('codex'))).toBeUndefined();
-  });
 });
 
 describe('skill links', () => {
@@ -72,12 +64,6 @@ describe('skill links', () => {
     expect(createSkillLink(link, shared, refuse)).toBe('copy');
     expect(fs.lstatSync(link).isSymbolicLink()).toBe(false);
     expect(classifySkillLinkSpot(link, shared, content)).toBe('copy');
-  });
-
-  it('recognizes an untouched copy from an earlier release', () => {
-    fs.mkdirSync(link, { recursive: true });
-    fs.copyFileSync(path.join(fixtures, 'v1.0.0-codex-prompt-opsx-new.md'), path.join(link, 'SKILL.md'));
-    expect(classifySkillLinkSpot(link, shared, content)).toBe('released');
   });
 
   it('keeps anything the user owns', () => {

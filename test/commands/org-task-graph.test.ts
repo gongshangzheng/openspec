@@ -1225,10 +1225,6 @@ describe('openspec task graph --format mermaid', () => {
     ].join('\n');
   }
 
-  function subgraphIdFor(source: string, stableId: string): string | undefined {
-    return new RegExp(`^\\s*subgraph (\\w+)\\["[^"]*id:${stableId}`, 'mu').exec(source)?.[1];
-  }
-
   function nodeIdFor(source: string, position: string): string | undefined {
     return new RegExp(
       `^\\s*(\\w+)\\["${position.replace(/\./gu, '\\.')} · `,
@@ -1249,24 +1245,39 @@ describe('openspec task graph --format mermaid', () => {
     await fs.rm(cwd, { recursive: true, force: true });
   });
 
-  it('prints nested parent subgraphs, leaf nodes, and parent dependency endpoints while JSON stays complete', async () => {
+  it('prints every task as a node with parent-child tree edges and dependency arrows while JSON stays complete', async () => {
     const before = await fs.readFile(sourcePath);
     const res = await runCLI(['task', 'graph', ...changeFlags, '--format', 'mermaid'], { cwd });
     expect(res.exitCode, res.stderr + res.stdout).toBe(0);
 
-    const rootFrame = subgraphIdFor(res.stdout, 'p-root');
-    const consumerFrame = subgraphIdFor(res.stdout, 'p-consumer');
-    const midFrame = subgraphIdFor(res.stdout, 'p-mid');
+    const rootNode = nodeIdFor(res.stdout, '1');
+    const directNode = nodeIdFor(res.stdout, '1.1');
+    const midNode = nodeIdFor(res.stdout, '1.2');
     const deepNode = nodeIdFor(res.stdout, '1.2.1');
-    expect(rootFrame).toBeDefined();
-    expect(midFrame).toBeDefined();
-    expect(consumerFrame).toBeDefined();
+    const consumerNode = nodeIdFor(res.stdout, '2');
+    const consumerLeafNode = nodeIdFor(res.stdout, '2.1');
+    expect(rootNode).toBeDefined();
+    expect(directNode).toBeDefined();
+    expect(midNode).toBeDefined();
     expect(deepNode).toBeDefined();
+    expect(consumerNode).toBeDefined();
+    expect(consumerLeafNode).toBeDefined();
     expect(res.stdout).toContain('flowchart TD');
     expect(res.stdout).toContain('id:p-root · 1/2 leaves closed');
-    expect(res.stdout).toContain(`subgraph ${midFrame}`);
-    expect(res.stdout).toContain(`  ${consumerFrame} --> ${rootFrame}`);
-    expect(res.stdout).toContain(`  ${consumerFrame} --> ${deepNode}`);
+    expect(res.stdout).not.toMatch(/^  subgraph (?!legend\[)/mu);
+    const treeArrows = res.stdout.split('\n').filter((line) => /^\s+\w+ --> \w+$/u.test(line));
+    expect(treeArrows).toEqual(expect.arrayContaining([
+      `  ${rootNode} --> ${directNode}`,
+      `  ${rootNode} --> ${midNode}`,
+      `  ${midNode} --> ${deepNode}`,
+      `  ${consumerNode} --> ${consumerLeafNode}`,
+    ]));
+    const dependencyArrows = res.stdout.split('\n').filter((line) => /^\s+\w+ ==> \w+$/u.test(line));
+    expect(dependencyArrows).toEqual(expect.arrayContaining([
+      `  ${rootNode} ==> ${consumerNode}`,
+      `  ${deepNode} ==> ${consumerNode}`,
+      `  ${deepNode} ==> ${consumerLeafNode}`,
+    ]));
     expect(res.stdout).toContain('legend_details["Depth: all');
     expect(res.stdout).not.toContain('leaked evidence arrow');
     expect(res.stdout).not.toContain('init:');
@@ -1291,7 +1302,7 @@ describe('openspec task graph --format mermaid', () => {
     expect(Buffer.compare(await fs.readFile(sourcePath), before)).toBe(0);
   });
 
-  it('collapses at --depth with summary boxes and omitted counts, then restores the original edges when expanded', async () => {
+  it('keeps collapsed parent nodes at --depth with omitted counts, then restores the original edges when expanded', async () => {
     const before = await fs.readFile(sourcePath);
     const collapsed = await runCLI(
       ['task', 'graph', ...changeFlags, '--format', 'mermaid', '--depth', '1'],
@@ -1302,13 +1313,17 @@ describe('openspec task graph --format mermaid', () => {
     expect(collapsed.stdout).toContain('id:p-root · 1/2 leaves closed · 3 hidden tasks');
     expect(collapsed.stdout).not.toContain('subgraph frame_');
     expect(collapsed.stdout).not.toContain('--> node_');
+    expect(collapsed.stdout).toContain(
+      `  ${nodeIdFor(collapsed.stdout, '1')} ==> ${nodeIdFor(collapsed.stdout, '2')}`
+    );
 
     const midDepth = await runCLI(
       ['task', 'graph', ...changeFlags, '--format', 'mermaid', '--depth', '2'],
       { cwd }
     );
     expect(midDepth.exitCode, midDepth.stderr + midDepth.stdout).toBe(0);
-    expect(subgraphIdFor(midDepth.stdout, 'p-root')).toBeDefined();
+    expect(nodeIdFor(midDepth.stdout, '1')).toBeDefined();
+    expect(nodeIdFor(midDepth.stdout, '1.2.1')).toBeUndefined();
     expect(midDepth.stdout).toContain('id:p-mid · 0/1 leaves closed · 1 hidden task');
     expect(midDepth.stdout).toContain('hidden tasks: 1 · omitted dependencies: 2');
 
@@ -1317,9 +1332,11 @@ describe('openspec task graph --format mermaid', () => {
       { cwd }
     );
     expect(expanded.exitCode, expanded.stderr + expanded.stdout).toBe(0);
-    expect(subgraphIdFor(expanded.stdout, 'p-mid')).toBeDefined();
+    expect(nodeIdFor(expanded.stdout, '1.2')).toBeDefined();
     expect(expanded.stdout).toContain('hidden tasks: 0 · omitted dependencies: 0');
-    expect(expanded.stdout).toContain(`--> ${nodeIdFor(expanded.stdout, '1.2.1')}`);
+    const expandedDeep = nodeIdFor(expanded.stdout, '1.2.1');
+    expect(expandedDeep).toBeDefined();
+    expect(expanded.stdout).toContain(`  ${expandedDeep} ==> `);
 
     expect(Buffer.compare(await fs.readFile(sourcePath), before)).toBe(0);
   });
@@ -1349,5 +1366,47 @@ describe('openspec task graph --format mermaid', () => {
     );
 
     expect(Buffer.compare(await fs.readFile(sourcePath), before)).toBe(0);
+  });
+});
+
+describe('openspec task graph text wave summary and warnings', () => {
+  let cwd: string;
+  let changeDir: string;
+
+  beforeEach(async () => {
+    cwd = realpathSync(await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-task-graph-waves-')));
+    changeDir = path.join(cwd, 'openspec', 'changes', 'waves-text');
+    await fs.mkdir(changeDir, { recursive: true });
+    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n', 'utf8');
+    await fs.writeFile(path.join(changeDir, 'tasks.org'), [
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '* TODO Upstream', ':PROPERTIES:', ':ID: l-up', ':END:',
+      '* TODO Downstream', ':PROPERTIES:', ':ID: l-down', ':DEPENDS_ON: l-up', ':END:',
+      '* DONE Delivered', ':PROPERTIES:', ':ID: l-done', ':END:',
+      '** Acceptance Criteria', '- done',
+      ...makePassBlock('**', '- done'),
+      '* TODO After done', ':PROPERTIES:', ':ID: l-after', ':DEPENDS_ON: l-done', ':END:',
+      '* TODO Dangling', ':PROPERTIES:', ':ID: l-dangle', ':DEPENDS_ON: missing-id', ':END:',
+      '',
+    ].join('\n'), 'utf8');
+  });
+
+  afterEach(async () => fs.rm(cwd, { recursive: true, force: true }));
+
+  it('appends wave groups with startable counts and unresolved warning endpoints after the legacy summary', async () => {
+    const res = await runCLI(['task', 'graph', '--change', 'waves-text'], { cwd });
+    expect(res.exitCode, res.stderr + res.stdout).toBe(0);
+    expect(res.stdout).toContain('Nodes:');
+    expect(res.stdout).toContain('Diagnostics:');
+    expect(res.stdout).toContain('Summary: 1 delivered, 0 cancelled, 1/5 closed, 4 incomplete');
+    const summaryIndex = res.stdout.indexOf('Summary:');
+    const wavesIndex = res.stdout.indexOf('Waves:');
+    const warningsIndex = res.stdout.indexOf('Warnings:');
+    expect(wavesIndex).toBeGreaterThan(summaryIndex);
+    expect(warningsIndex).toBeGreaterThan(wavesIndex);
+    expect(res.stdout).toContain('- Wave 0 (startable 2/4): l-up, l-done, l-after, l-dangle');
+    expect(res.stdout).toContain('- Wave 1 (startable 0/1): l-down');
+    expect(res.stdout).toContain('- unresolved dependency: 5 (id:l-dangle) -> id:missing-id');
   });
 });

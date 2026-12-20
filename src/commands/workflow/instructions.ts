@@ -272,6 +272,15 @@ export function printInstructionsText(instructions: ArtifactInstructions, isBloc
   console.log('</task>');
   console.log();
 
+  // Org syntax card (AI constraint - only Org schema .org artifacts carry one)
+  if (instructions.syntaxHint) {
+    console.log('<syntax_hint>');
+    console.log('<!-- Authoring rules for this .org artifact. Do NOT include this in your output. -->');
+    console.log(escapeEnvelopeTags(instructions.syntaxHint));
+    console.log('</syntax_hint>');
+    console.log();
+  }
+
   // Project context (AI constraint - do not include in output)
   if (context) {
     console.log('<project_context>');
@@ -297,15 +306,6 @@ export function printInstructionsText(instructions: ArtifactInstructions, isBloc
       console.log(`- ${escapeEnvelopeTags(sanitizeInline(rule, Infinity))}`);
     }
     console.log('</rules>');
-    console.log();
-  }
-
-  // Org syntax card (AI constraint - only Org schema .org artifacts carry one)
-  if (instructions.syntaxHint) {
-    console.log('<syntax_hint>');
-    console.log('<!-- Authoring rules for this .org artifact. Do NOT include this in your output. -->');
-    console.log(escapeEnvelopeTags(instructions.syntaxHint));
-    console.log('</syntax_hint>');
     console.log();
   }
 

@@ -1482,12 +1482,12 @@ describe('org-task-graph Mermaid export', () => {
     return new RegExp(`^\\s*(\\w+)\\["${position.replace(/\./gu, '\\.')} · `, 'mu').exec(source)?.[1];
   }
 
-  it('renders only parents as nested subgraphs, only leaves as nodes, and binds parent dependencies to subgraph ids', async () => {
+  it('renders every task and subtask as a node with parent-child edges and separate dependency arrows', async () => {
     const graph = buildOrgTaskGraphFromContent(mermaidFixture(), 'tasks.org');
     const rendered = renderOrgTaskGraphMermaid(graph);
     const source = rendered.source;
 
-    expect(source.startsWith('%% OpenSpec Org task graph.')).toBe(true);
+    expect(source.startsWith('%% OpenSpec Org task tree and dependency graph.')).toBe(true);
     expect(source).toContain('\nflowchart TD\n');
     expect(rendered.depth).toBeNull();
     expect(rendered.visibleTaskIds).toEqual([
@@ -1501,45 +1501,54 @@ describe('org-task-graph Mermaid export', () => {
     expect(rendered.hiddenTaskCount).toBe(0);
     expect(rendered.omittedDependencyCount).toBe(0);
 
-    const rootFrame = subgraphIdFor(source, 'p-root');
-    const midFrame = subgraphIdFor(source, 'p-mid');
-    const consumerFrame = subgraphIdFor(source, 'p-consumer');
-    expect(rootFrame).toBeDefined();
-    expect(midFrame).toBeDefined();
-    expect(consumerFrame).toBeDefined();
-    expect(rootFrame).not.toBe(midFrame);
-    expect(rootFrame).not.toBe(consumerFrame);
+    const rootNode = nodeIdFor(source, '1');
+    const directNode = nodeIdFor(source, '1.1');
+    const midNode = nodeIdFor(source, '1.2');
+    const deepNode = nodeIdFor(source, '1.2.1');
+    const consumerNode = nodeIdFor(source, '2');
+    const consumerLeafNode = nodeIdFor(source, '2.1');
+    expect(rootNode).toBeDefined();
+    expect(directNode).toBeDefined();
+    expect(midNode).toBeDefined();
+    expect(deepNode).toBeDefined();
+    expect(consumerNode).toBeDefined();
+    expect(consumerLeafNode).toBeDefined();
+    expect(new Set([rootNode, directNode, midNode, deepNode, consumerNode, consumerLeafNode]).size).toBe(6);
 
-    // Parent titles carry the stable ID and derived subtree progress.
+    // Parent tasks are nodes too and carry the stable ID and derived subtree progress.
     expect(source).toContain('id:p-root · 1/2 leaves closed');
     expect(source).toContain('id:p-mid · 0/1 leaves closed');
-    expect(summaryIdFor(source, 'p-root')).toBeUndefined();
+    expect(source).not.toContain('subgraph frame_');
+    expect(source).not.toMatch(/^  subgraph (?!legend\[)/mu);
 
-    // Leaves are nodes, never subgraphs; parent tasks never get a task node of their own.
-    expect(nodeIdFor(source, '1.1')).toBeDefined();
-    expect(nodeIdFor(source, '1.2.1')).toBeDefined();
-    expect(nodeIdFor(source, '2.1')).toBeDefined();
-    expect(new RegExp(`^\\s*node_\\w+\\["[^"]*id:p-root`, 'mu').test(source)).toBe(false);
-    expect(new RegExp(`^\\s*node_\\w+\\["[^"]*id:p-consumer`, 'mu').test(source)).toBe(false);
+    // Parent-child ownership is drawn as --> edges between task nodes.
+    const treeArrows = source.split('\n').filter((line) => /^\s+\w+ --> \w+$/u.test(line));
+    expect(treeArrows).toHaveLength(4);
+    expect(treeArrows).toEqual(expect.arrayContaining([
+      `  ${rootNode} --> ${directNode}`,
+      `  ${rootNode} --> ${midNode}`,
+      `  ${midNode} --> ${deepNode}`,
+      `  ${consumerNode} --> ${consumerLeafNode}`,
+    ]));
 
-    // Nested containment reflects ownership; no ownership arrows exist.
-    const rootBlock = source.slice(source.indexOf(`subgraph ${rootFrame}`), source.indexOf('subgraph ' + consumerFrame!));
-    expect(rootBlock).toContain(`subgraph ${midFrame}`);
-    expect(source).not.toContain(`--> ${midFrame}`);
-
-    const deepNode = nodeIdFor(source, '1.2.1');
-    expect(deepNode).toBeDefined();
-    expect(source).toContain(`  ${consumerFrame} --> ${rootFrame}`);
-    expect(source).toContain(`  ${consumerFrame} --> ${deepNode}`);
-    expect(source).toContain(`  ${nodeIdFor(source, '2.1')} --> ${deepNode}`);
-
-    // Only the three explicit DEPENDS_ON edges are drawn.
-    const arrows = source.split('\n').filter((line) => /^\s+\w+ --> \w+$/u.test(line));
-    expect(arrows).toHaveLength(3);
+    // Only the explicit DEPENDS_ON edges become ==> arrows from prerequisite to dependent.
+    const dependencyArrows = source.split('\n').filter((line) => /^\s+\w+ ==> \w+$/u.test(line));
+    expect(dependencyArrows).toHaveLength(3);
+    expect(dependencyArrows).toEqual(expect.arrayContaining([
+      `  ${rootNode} ==> ${consumerNode}`,
+      `  ${deepNode} ==> ${consumerNode}`,
+      `  ${deepNode} ==> ${consumerLeafNode}`,
+    ]));
     expect(source).not.toContain('--> id:p-root');
+    expect(source).not.toContain('==> id:p-root');
+    // Nodes carry their dependency wave and the legend lists wave membership.
+    expect(source).toContain('· W0');
+    expect(source).toContain('· W1');
+    expect(source).toContain('legend_waves["Waves: 0: 1.1, 1.2.1; 1: 2.1"]');
+    expect(source).toContain('legend_diagnostics["Diagnostics: none"]');
   });
 
-  it('collapses parents into summary boxes at --depth, counts omitted descendant edges, and restores the original edges when expanded', async () => {
+  it('keeps collapsed parent nodes at --depth, counts hidden tasks and omitted edges, and restores the original edges when expanded', async () => {
     const graph = buildOrgTaskGraphFromContent(mermaidFixture(), 'tasks.org');
 
     const collapsed = renderOrgTaskGraphMermaid(graph, { depth: 1 });
@@ -1552,27 +1561,30 @@ describe('org-task-graph Mermaid export', () => {
     expect(collapsed.source).toContain('3 hidden tasks');
     expect(collapsed.source).toContain('1 hidden task');
     expect(collapsed.source).not.toContain('subgraph frame_');
+    expect(collapsed.source.split('\n').filter((line) => /^\s+\w+ --> \w+$/u.test(line))).toEqual([]);
     // The direct parent-to-parent dependency keeps its boundary endpoints.
-    expect(collapsed.source).toContain(`  ${consumerSummary} --> ${rootSummary}`);
-    // Arrows to hidden descendants are dropped, not reattached to the summaries.
+    expect(collapsed.source).toContain(`  ${rootSummary} ==> ${consumerSummary}`);
+    // Arrows to hidden descendants are dropped, not reattached to the parent nodes.
     expect(collapsed.source).not.toContain('--> node_');
-    expect(collapsed.source).not.toContain('hidden tasks: 4 · omitted dependencies: 0');
     expect(collapsed.source).toContain(
-      'hidden tasks: 4 · omitted dependencies: 2 · unresolved dependencies: 0'
+      'hidden tasks: 4 · omitted dependencies: 2 · unresolved dependencies: 0 · tree edges: 0 · diagnostics: 0'
     );
 
     const midDepth = renderOrgTaskGraphMermaid(graph, { depth: 2 });
     expect(midDepth.hiddenTaskCount).toBe(1);
     expect(midDepth.omittedDependencyCount).toBe(2);
     expect(summaryIdFor(midDepth.source, 'p-mid')).toBeDefined();
-    expect(subgraphIdFor(midDepth.source, 'p-root')).toBeDefined();
+    expect(nodeIdFor(midDepth.source, '1')).toBeDefined();
+    expect(midDepth.source).toContain('hidden tasks: 1 · omitted dependencies: 2');
 
     const expanded = renderOrgTaskGraphMermaid(graph, { depth: 3 });
     expect(expanded.hiddenTaskCount).toBe(0);
     expect(expanded.omittedDependencyCount).toBe(0);
     expect(expanded.visibleTaskIds).toHaveLength(graph.nodes.length);
-    expect(subgraphIdFor(expanded.source, 'p-mid')).toBeDefined();
-    expect(expanded.source).toContain(`--> ${nodeIdFor(expanded.source, '1.2.1')}`);
+    expect(nodeIdFor(expanded.source, '1.2')).toBeDefined();
+    const expandedDeep = nodeIdFor(expanded.source, '1.2.1');
+    expect(expandedDeep).toBeDefined();
+    expect(expanded.source).toContain(`  ${expandedDeep} ==> `);
   });
 
   it('escapes titles and never inserts evidence bodies into the diagram', async () => {

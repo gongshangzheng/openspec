@@ -30,22 +30,10 @@ import {
   universalToolFallbackHint,
   OPENSPEC_DIR_NAME,
   AIToolOption,
-  resolveToolIdAlias,
 } from './config.js';
 import { PALETTE } from './styles/palette.js';
 import { isInteractive } from '../utils/interactive.js';
 import { serializeConfig } from './config-prompts.js';
-import {
-  detectLegacyArtifacts,
-  cleanupLegacyArtifacts,
-  formatCleanupSummary,
-  formatDeferredGlobalPromptSummary,
-  formatDetectionSummary,
-  getLegacyGlobalPromptMatches,
-  omitGlobalLegacyPromptFiles,
-  pickGlobalLegacyPromptFiles,
-  type LegacyDetectionResult,
-} from './legacy-cleanup.js';
 import {
   getToolsWithSkillsDir,
   getConfiguredTools,
@@ -55,14 +43,6 @@ import {
   type ToolSkillStatus,
   formatIdeRestart,
 } from './shared/index.js';
-import { classifyCommandFiles, reconcileCommandFiles, formatKeptCommandFiles } from './shared/command-reconcile.js';
-import {
-  cleanUpRetiredTools,
-  findRetiredTool,
-  formatRetiredToolCleanup,
-  formatRetiredToolError,
-} from './retired-tools.js';
-import { pruneEmptyParents } from './released-output-sweep.js';
 import { getDefaultSchema, getGlobalConfig, type Delivery, type Profile } from './global-config.js';
 import {
   SKILL_SCOPES,
@@ -87,10 +67,6 @@ import {
 } from './host-adapters/index.js';
 import { DISK_VIEW } from './file-view.js';
 import { rememberProject } from './known-projects.js';
-import { computeProfileMigration, migrateIfNeeded, migrateLegacyToolDirs, describeLegacyMigration, keptInPlaceNotice, hasMovableContent, scanInstalledWorkflows as scanInstalledWorkflowsShared } from './migration.js';
-import {
-  shouldReconcileCommandFilesForTool,
-} from './command-surface.js';
 import {
   writeCopilotCloudFiles,
   readCopilotCloudOptIn,
@@ -128,7 +104,6 @@ const PROGRESS_SPINNER = {
 type InitCommandOptions = {
   tools?: string;
   language?: string;
-  force?: boolean;
   interactive?: boolean;
   profile?: string;
   /** Commander's --no-animation flag: false disables the welcome animation. */
@@ -136,7 +111,7 @@ type InitCommandOptions = {
   /**
    * Explicit opt-in/out for GitHub Copilot cloud coding-agent files.
    * `--copilot-cloud` sets true, `--no-copilot-cloud` sets false; undefined
-   * leaves the decision to config, migration, or an interactive prompt.
+   * leaves the decision to config or an interactive prompt.
    */
   copilotCloud?: boolean;
   /** `--scope`: keep the skills for this machine (`global`) or in the project (`project`). */
@@ -151,14 +126,6 @@ type ValidatedInitTool = {
   wasConfigured: boolean;
 };
 
-/**
- * Holds the global Codex prompt matches that must wait until replacement skills
- * are generated before cleanup can continue.
- */
-type DeferredLegacyCleanup = {
-  detection: LegacyDetectionResult;
-};
-
 // -----------------------------------------------------------------------------
 // Init Command Class
 // -----------------------------------------------------------------------------
@@ -166,7 +133,6 @@ type DeferredLegacyCleanup = {
 export class InitCommand {
   private readonly toolsArg?: string;
   private readonly language?: string;
-  private readonly force: boolean;
   private readonly interactiveOption?: boolean;
   private readonly profileOverride?: string;
   private readonly animation: boolean;
@@ -181,7 +147,6 @@ export class InitCommand {
   constructor(options: InitCommandOptions = {}) {
     this.toolsArg = options.tools;
     this.language = this.normalizeLanguage(options.language);
-    this.force = options.force ?? false;
     this.interactiveOption = options.interactive;
     this.profileOverride = options.profile;
     this.animation = options.animation ?? true;
@@ -261,9 +226,6 @@ export class InitCommand {
       }
       // The tools picked need project scope, and nobody asked for global: set up the project.
     }
-    const deferredLegacyCleanup = integrationsOnly ? null : await this.handleLegacyCleanup(projectPath, extendMode);
-    migrateLegacyToolDirs(projectPath);
-    if (extendMode) migrateIfNeeded(projectPath, getAvailableTools(projectPath));
     if (canPrompt) {
       const { showWelcomeScreen } = await import('../ui/welcome-screen.js');
       await showWelcomeScreen(this.getActiveWorkflows(), { animate: this.animation });
@@ -275,20 +237,6 @@ export class InitCommand {
 
     // Validate selected tools
     const validatedTools = this.validateTools(selectedToolIds, toolStates);
-
-    // Selecting a renamed tool is consent to leave its former directory:
-    // init is about to write the current one, and leaving OpenSpec content
-    // behind would give the user two installs of the same tool.
-    for (const migration of migrateLegacyToolDirs(
-      projectPath,
-      validatedTools.map((tool) => tool.value)
-    )) {
-      if (hasMovableContent(migration)) {
-        console.log(chalk.dim(`Migrated ${describeLegacyMigration(migration)}: ${migration.from} → ${migration.to}`));
-      }
-      const kept = keptInPlaceNotice(migration);
-      if (kept) console.log(chalk.dim(kept));
-    }
 
     // Decide whether to generate GitHub Copilot cloud files. This is opt-in
     // (see cloud-agent.ts): selecting the Copilot tool no longer silently
@@ -310,17 +258,11 @@ export class InitCommand {
       copilotDecision.write
     );
 
-    // Legacy cleanup was deferred to avoid interfering with skill/command generation;
-    // now that outputs are written, finalize the cleanup (e.g. remove stale files).
-    if (deferredLegacyCleanup) {
-      await this.finalizeDeferredLegacyCleanup(projectPath, deferredLegacyCleanup);
-    }
-
     // Create config.yaml if needed. A pointer repo already has the config that
     // declares its store, so preserve it byte-for-byte.
     const configStatus = integrationsOnly
       ? 'exists' as const
-      : await this.createConfig(openspecPath, extendMode);
+      : await this.createConfig(openspecPath);
 
     // Persist an explicit Copilot cloud decision so `openspec update` (which
     // never prompts) honors it. Best-effort: a config-write failure must not
@@ -500,12 +442,11 @@ export class InitCommand {
     const movedTools = movesProject
       ? getConfiguredTools(projectPath).filter((id) => supportsGlobalSkills(id))
       : [];
-    const migration = movesProject && !this.resolveProfileOverride() ? computeProfileMigration(projectPath, context.detectedTools) : null;
     let globalSkills: { count: number } | undefined;
     if (installed.skills.length || supported.length || movedTools.length) {
       const result = await installGlobalSkills({
         toolIds: [...new Set([...supported.map(tool => tool.value), ...movedTools])],
-        workflows: migration?.workflows ?? this.getActiveWorkflows(),
+        workflows: this.getActiveWorkflows(),
         version: OPENSPEC_VERSION,
       });
       globalSkills = { count: result.skills.length };
@@ -514,7 +455,6 @@ export class InitCommand {
     }
     if (movesProject) {
       if (!globalSkills?.count) throw new Error('No global skills were installed. This project keeps its skills.');
-      if (migration) migrateIfNeeded(projectPath, context.detectedTools);
       if (this.copilotCloudOption === false) {
         await removeCopilotCloudFiles(projectPath, undefined, () => persistCopilotCloudOptIn(projectPath, false, true));
       }
@@ -525,7 +465,7 @@ export class InitCommand {
       );
     }
     if (!context.integrationsOnly) await this.createDirectoryStructure(openspecPath, context.extendMode);
-    const configStatus = context.integrationsOnly ? 'exists' : await this.createConfig(openspecPath, context.extendMode);
+    const configStatus = context.integrationsOnly ? 'exists' : await this.createConfig(openspecPath);
     if (movesProject) {
       await syncHostAdapters({
         projectPath,
@@ -543,8 +483,6 @@ export class InitCommand {
         createdTools: supported,
         refreshedTools: [],
         failedTools: [],
-        removedCommandCount: 0,
-        leftCommandFiles: { kept: [], unchecked: [] },
         removedSkillCount: 0,
       },
       configStatus,
@@ -561,7 +499,6 @@ export class InitCommand {
    */
   private async removeProjectSkills(projectPath: string, options: { checkOnly?: boolean } = {}): Promise<void> {
     const configured = getConfiguredTools(projectPath);
-    const commandTools = configured.filter((id) => shouldReconcileCommandFilesForTool(id));
     const input = {
       projectPath,
       tools: AI_TOOLS.filter((tool) => configured.includes(tool.value)),
@@ -572,20 +509,7 @@ export class InitCommand {
     // A dry pass first: what would stay behind because the user changed it.
     const plan = await installSharedSkills({ ...input, ops: new UpdatePlanRecorder(projectPath), writesToDisk: false });
     for (const error of plan.toolFailures.values()) throw error;
-    const commands = commandTools.map(id => classifyCommandFiles(projectPath, id, [], DISK_VIEW, true));
-    const kept = commands.flatMap(files => [...files.kept, ...files.unchecked]).map(FileSystemUtils.toPosixPath);
-    if (kept.length) {
-      throw new Error(
-        `These files have your own changes, so the project keeps its copy: ${kept.join(', ')}. ` +
-          'Nothing was removed. Delete them, or move your changes to a skill under another name, then run this again.'
-      );
-    }
     if (options.checkOnly) return;
-    const paths = new Set(commands.flatMap(files => files.generated.map(file => file.cmdPath)));
-    for (const file of paths) {
-      await realFileOps.removeFile(FileSystemUtils.resolveProjectArtifactPath(projectPath, file), 'openspec');
-    }
-    await pruneEmptyParents(projectPath, [...paths].map(FileSystemUtils.toPosixPath));
     const cleanup = await installSharedSkills({ ...input, ops: realFileOps, writesToDisk: true });
     for (const error of cleanup.toolFailures.values()) throw error;
     // The skills are gone from the repo, so a saved "keep them here" no longer holds.
@@ -699,146 +623,6 @@ export class InitCommand {
     const globalCfg = getGlobalConfig();
     const activeProfile: Profile = this.resolveProfileOverride() ?? globalCfg.profile ?? 'core';
     return [...getProfileWorkflows(activeProfile, globalCfg.workflows)];
-  }
-
-  // ═══════════════════════════════════════════════════════════
-  // LEGACY CLEANUP
-  // ═══════════════════════════════════════════════════════════
-
-  /**
-   * Cleans repo-local legacy artifacts immediately and defers global Codex prompt
-   * cleanup until replacement skills have been installed.
-   */
-  private async handleLegacyCleanup(projectPath: string, extendMode: boolean): Promise<DeferredLegacyCleanup | null> {
-    // Detect legacy artifacts
-    const detection = await detectLegacyArtifacts(projectPath);
-
-    if (!detection.hasLegacyArtifacts) {
-      return null; // No legacy artifacts found
-    }
-
-    const immediateDetection = omitGlobalLegacyPromptFiles(detection);
-
-    // Show what was detected
-    const immediateSummary = formatDetectionSummary(immediateDetection);
-    if (immediateSummary) {
-      console.log();
-      console.log(immediateSummary);
-      console.log();
-    }
-
-    // Show which global prompts are deferred — they'll only be removed once
-    // the corresponding replacement skills are installed during generation.
-    const deferredSummary = formatDeferredGlobalPromptSummary(detection);
-    if (deferredSummary) {
-      console.log(deferredSummary);
-      console.log();
-    }
-
-    const canPrompt = this.canPromptInteractively();
-
-    if (this.force || !canPrompt) {
-      // --force flag or non-interactive mode: proceed with cleanup automatically.
-      // Legacy slash commands are 100% OpenSpec-managed, and config file cleanup
-      // only removes markers (never deletes files), so auto-cleanup is safe.
-      await this.performImmediateLegacyCleanup(projectPath, detection);
-      return detection.globalSlashCommandFiles.length > 0 ? { detection } : null;
-    }
-
-    // Interactive mode: prompt for confirmation
-    const { confirm } = await import('@inquirer/prompts');
-    const shouldCleanup = await confirm({
-      message: 'Upgrade and clean up legacy files?',
-      default: true,
-    });
-
-    if (!shouldCleanup) {
-      console.log(chalk.dim('Initialization cancelled.'));
-      console.log(chalk.dim('Run with --force to skip this prompt, or manually remove legacy files.'));
-      process.exit(0);
-    }
-
-    await this.performImmediateLegacyCleanup(projectPath, detection);
-    return detection.globalSlashCommandFiles.length > 0 ? { detection } : null;
-  }
-
-  /**
-   * Applies the safe subset of legacy cleanup that does not depend on newly
-   * generated Codex skills.
-   */
-  private async performImmediateLegacyCleanup(
-    projectPath: string,
-    detection: LegacyDetectionResult
-  ): Promise<void> {
-    const immediateDetection = omitGlobalLegacyPromptFiles(detection);
-    if (!immediateDetection.hasLegacyArtifacts) {
-      return;
-    }
-
-    await this.performLegacyCleanup(projectPath, immediateDetection);
-  }
-
-  /**
-   * Removes only the legacy global Codex prompts whose workflows now have
-   * replacement skills in the project.
-   */
-  private async finalizeDeferredLegacyCleanup(
-    projectPath: string,
-    deferredCleanup: DeferredLegacyCleanup
-  ): Promise<void> {
-    const availableCodexWorkflows = await this.getInstalledWorkflowsForTool(projectPath, 'codex');
-    const removableMatches = getLegacyGlobalPromptMatches(deferredCleanup.detection)
-      .filter((prompt) => prompt.workflowIds.every((workflowId) => availableCodexWorkflows.has(workflowId)));
-
-    if (removableMatches.length > 0) {
-      await this.performLegacyCleanup(
-        projectPath,
-        pickGlobalLegacyPromptFiles(
-          deferredCleanup.detection,
-          removableMatches.map((prompt) => prompt.path)
-        )
-      );
-    }
-
-    const blockedMatches = getLegacyGlobalPromptMatches(deferredCleanup.detection)
-      .filter((prompt) => !removableMatches.some((match) => match.path === prompt.path));
-
-    if (blockedMatches.length > 0) {
-      console.log(chalk.yellow('Preserved deferred global prompts without replacement skills:'));
-      for (const prompt of blockedMatches) {
-        console.log(chalk.dim(`  - ${prompt.toolId}: ${prompt.path}`));
-      }
-      console.log();
-    }
-  }
-
-  /**
-   * Reads the currently installed workflow IDs for a single tool from the
-   * generated skill layout on disk.
-   */
-  private async getInstalledWorkflowsForTool(projectPath: string, toolId: string): Promise<Set<string>> {
-    const tool = AI_TOOLS.find((candidate) => candidate.value === toolId);
-    if (!tool) {
-      return new Set<string>();
-    }
-
-    return new Set(scanInstalledWorkflowsShared(projectPath, [tool]));
-  }
-
-  private async performLegacyCleanup(projectPath: string, detection: LegacyDetectionResult): Promise<void> {
-    const spinner = ora('Cleaning up legacy files...').start();
-
-    const result = await cleanupLegacyArtifacts(projectPath, detection);
-
-    spinner.succeed('Legacy files cleaned up');
-
-    const summary = formatCleanupSummary(result);
-    if (summary) {
-      console.log();
-      console.log(summary);
-    }
-
-    console.log();
   }
 
   // ═══════════════════════════════════════════════════════════
@@ -999,19 +783,10 @@ export class InitCommand {
       );
     }
 
-    // Retired ids resolve to their current tool, so a rebrand does not break
-    // an existing `--tools windsurf` in someone's setup script.
-    const normalizedTokens = tokens.map((token) => resolveToolIdAlias(token.toLowerCase()));
+    const normalizedTokens = tokens.map((token) => token.toLowerCase());
 
     if (normalizedTokens.some((token) => token === 'all' || token === 'none')) {
       throw new Error('Cannot combine reserved values "all" or "none" with specific tool IDs.');
-    }
-
-    // A tool OpenSpec no longer supports gets its own reason and successor,
-    // not the generic list.
-    const retired = normalizedTokens.map(findRetiredTool).find((tool) => tool !== undefined);
-    if (retired) {
-      throw new Error(formatRetiredToolError(retired));
     }
 
     const invalidTokens = tokens.filter(
@@ -1130,15 +905,11 @@ export class InitCommand {
     createdTools: typeof tools;
     refreshedTools: typeof tools;
     failedTools: Array<{ name: string; error: Error }>;
-    removedCommandCount: number;
-    leftCommandFiles: { kept: string[]; unchecked: string[] };
     removedSkillCount: number;
   }> {
     const createdTools: typeof tools = [];
     const refreshedTools: typeof tools = [];
     const failedTools: Array<{ name: string; error: Error }> = [];
-    let removedCommandCount = 0;
-    const leftCommandFiles = { kept: [] as string[], unchecked: [] as string[] };
     let removedSkillCount = 0;
 
     // Read global config for profile and delivery settings (use --profile override if set)
@@ -1178,18 +949,6 @@ export class InitCommand {
       );
     }
 
-    // Tools OpenSpec no longer supports: remove what earlier releases
-    // generated for them, keep what the user edited, and say so.
-    for (const retired of await cleanUpRetiredTools(projectPath, {
-      view: DISK_VIEW,
-      remove: (fullPath) => fs.promises.unlink(fullPath),
-      prune: true,
-    })) {
-      const [headline, ...detail] = formatRetiredToolCleanup(retired, sharedToolIds.includes(retired.tool.successor));
-      console.log(chalk.yellow(headline));
-      for (const line of detail) console.log(chalk.dim(line));
-    }
-
     // Process each tool
     for (const tool of tools) {
       const spinner = ora(`Setting up ${tool.name}...`).start();
@@ -1197,14 +956,6 @@ export class InitCommand {
       try {
         const ownFolderError = ownFolderErrors.get(tool.value);
         if (ownFolderError) throw ownFolderError;
-        if (shouldReconcileCommandFilesForTool(tool.value)) {
-          const reconciled = await reconcileCommandFiles(projectPath, tool.value, workflows);
-          removedCommandCount += reconciled.removed.length;
-          leftCommandFiles.kept.push(...reconciled.kept);
-          leftCommandFiles.unchecked.push(...reconciled.unchecked);
-          // The folders those files sat in, once nothing else is left in them.
-          await pruneEmptyParents(projectPath, reconciled.removed.map((rel) => FileSystemUtils.toPosixPath(rel)));
-        }
         if (tool.value === 'github-copilot' && writeCopilotCloud) {
           await writeCopilotCloudFiles(projectPath);
         }
@@ -1222,38 +973,12 @@ export class InitCommand {
       }
     }
     // Tools already set up here, though not selected now, shared the install
-    // above: report their folder failures and remove their generated command
-    // files too (edited ones kept), as update would.
+    // above: report their folder failures.
     const selectedIds = new Set(tools.map((tool) => tool.value));
     for (const other of AI_TOOLS.filter((tool) => sharedToolIds.includes(tool.value) && !selectedIds.has(tool.value))) {
       const failure = ownFolderErrors.get(other.value);
       if (failure) {
-        // As update does: a tool whose folder failed keeps its commands.
         failedTools.push({ name: `${other.name} (already set up here)`, error: failure });
-        continue;
-      }
-      if (!shouldReconcileCommandFilesForTool(other.value)) continue;
-      try {
-        const reconciled = await reconcileCommandFiles(projectPath, other.value, workflows);
-        removedCommandCount += reconciled.removed.length;
-        leftCommandFiles.kept.push(...reconciled.kept);
-        leftCommandFiles.unchecked.push(...reconciled.unchecked);
-        await pruneEmptyParents(projectPath, reconciled.removed.map((rel) => FileSystemUtils.toPosixPath(rel)));
-      } catch (error) {
-        failedTools.push({ name: other.name, error: error as Error });
-      }
-    }
-    for (const tool of [...createdTools, ...refreshedTools]) {
-      for (const migration of migrateLegacyToolDirs(
-        projectPath,
-        [tool.value],
-        'after-generation'
-      )) {
-        if (hasMovableContent(migration)) {
-          console.log(chalk.dim(`Migrated ${describeLegacyMigration(migration)}: ${migration.from} → ${migration.to}`));
-        }
-        const kept = keptInPlaceNotice(migration);
-        if (kept) console.log(chalk.dim(kept));
       }
     }
 
@@ -1261,8 +986,6 @@ export class InitCommand {
       createdTools,
       refreshedTools,
       failedTools,
-      removedCommandCount,
-      leftCommandFiles,
       removedSkillCount,
     };
   }
@@ -1331,7 +1054,7 @@ export class InitCommand {
     );
   }
 
-  private async createConfig(openspecPath: string, extendMode: boolean): Promise<'created' | 'exists' | 'skipped'> {
+  private async createConfig(openspecPath: string): Promise<'created' | 'exists' | 'skipped'> {
     const configPath = path.join(openspecPath, 'config.yaml');
     const configYmlPath = path.join(openspecPath, 'config.yml');
     const configYamlExists = fs.existsSync(configPath);
@@ -1370,8 +1093,6 @@ export class InitCommand {
       createdTools: typeof tools;
       refreshedTools: typeof tools;
       failedTools: Array<{ name: string; error: Error }>;
-      removedCommandCount: number;
-      leftCommandFiles: { kept: string[]; unchecked: string[] };
       removedSkillCount: number;
     },
     configStatus: 'created' | 'exists' | 'skipped',
@@ -1421,16 +1142,6 @@ export class InitCommand {
       console.log(chalk.red(`Failed: ${results.failedTools.map((f) => `${f.name} (${f.error.message})`).join(', ')}`));
     }
 
-    // Command files earlier versions generated, now removed
-    if (results.removedCommandCount > 0) {
-      console.log(chalk.dim(`Removed: ${results.removedCommandCount} command ${results.removedCommandCount === 1 ? 'file' : 'files'} (OpenSpec 2.0 installs skills only)`));
-    }
-    for (const [headline, ...detail] of formatKeptCommandFiles(results.leftCommandFiles)) {
-      console.log(chalk.yellow(headline));
-      for (const line of detail) {
-        console.log(chalk.dim(line));
-      }
-    }
     if (results.removedSkillCount > 0) {
       console.log(chalk.dim(`Removed: ${results.removedSkillCount} skill directories`));
     }

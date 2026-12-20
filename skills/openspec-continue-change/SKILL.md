@@ -11,6 +11,12 @@ metadata:
 
 Continue working on a change by creating the next artifact.
 
+**Org syntax for `.org` change documents (mandatory)**
+- All `.org` change documents (`proposal.org`, `design.org`, `tasks.org`, `specs/**/*.org`) MUST use Org syntax (Org headings, property drawers, lists, inline code, source blocks, tables); never use Markdown syntax.
+- Honor the `syntaxHint` returned by `openspec instructions <artifact-id> --change "<name>" --json`, follow its `template`, and keep `tasks.org` in the `leaf-v1` Org model.
+
+**Living change:** Change documents and tasks are living: when new facts, constraints, errors, or missed tasks appear, check and update proposal, design, specs, and tasks as needed (including inserting or splitting tasks), following Org syntax and existing CLI steps.
+
 **Store selection:** If targeting a registered store, run `openspec store list --json`, then pass `--store <id>` on all store-scoped CLI commands (treat `--store <id>` as sticky for the rest of the workflow). Every unscoped example of those commands below is shorthand: before running it, append the flag. Without a store, commands act on the nearest `openspec/` root.
 
 **Project check:** Before any write (`new change`, `archive`, `sync`, or artifact edits), run `openspec list --json` (with `--store <id>` if a store is selected) and check `root` (a non-zero exit with `"root": null` is normal).
@@ -79,6 +85,7 @@ Continue working on a change by creating the next artifact.
      - `rules`: Artifact-specific rules (constraints for you - do NOT include in output)
      - `template`: The structure to use for your output file
      - `instruction`: Schema-specific guidance
+     - `syntaxHint`: mandatory Org syntax rules for `.org` artifacts; follow them exactly
      - `resolvedOutputPath`: Resolved path or pattern to write the artifact
      - `dependencies`: Completed artifacts to read for context (entries with `skipped: true` have no files - do not look for them)
      - `skipped`/`warning`: present when the change declares skip_specs and this artifact must NOT be created - pick another artifact
@@ -128,6 +135,7 @@ If the `instruction` field directs you to use a specific skill or command to cre
 - Verify the artifact file exists after writing before marking progress
 - Use the schema's artifact sequence, don't assume specific artifact names
 - For native Org schemas (`spec-driven-org` or custom `.org` forks), follow the schema-resolved 5-file layout: required `proposal.org`, `specs/<capability-path>/spec.org`, and `tasks.org`; optional `design.org` (architecture, module breakdown, technical trade-offs, risks, and boundaries); and optional `model.mmd` (core state-machine and execution-flow abstractions in Mermaid `stateDiagram-v2`, supporting `state "Title" as ID`, `event [guard] / effect # note`, and `note right of ID ... end note`; `scope=persistent target=<kebab-id>` promotes to `openspec/models/<target>.mmd` on archive, while ephemeral models archive only with the change; never create `model.view.json`). Manage tracked tasks via `openspec task` (such as `openspec task check-id <position>` and `openspec task create`). New task lists use the `leaf-v1` model (`#+OPENSPEC_TASK_MODEL: leaf-v1`, real task headings with CLI-assigned `:ID:` properties at every tree level — never hand-write UUIDs — and direct body prose — never plain group headings or `Description` subsections); starting on a missing or blank `tasks.org` initializes `leaf-v1` automatically. Never create `tasks.md`
+- Every `.org` change artifact must use Org syntax (Org headings, property drawers, lists, inline code, source blocks, tables); never write Markdown syntax
 - **IMPORTANT**: `context` and `rules` are constraints for YOU, not content for the file
   - Do NOT copy `<context>`, `<rules>`, `<project_context>` blocks into the artifact
   - These guide what you write, but should never appear in the output

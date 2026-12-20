@@ -2,22 +2,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { promises as fs } from 'fs';
 import os from 'os';
 import path from 'path';
-import { AI_TOOLS } from '../../src/core/config.js';
 import {
   formatSkillToolList,
-  hasOwnFolderSkills,
   isToolListed,
   readSkillToolList,
   skillToolListPath,
 } from '../../src/core/shared-skill-target.js';
 import type { FileView } from '../../src/core/file-view.js';
-import { readFileSync } from 'fs';
-import { fileURLToPath } from 'url';
-
-const RELEASED = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../fixtures/released-output');
-const released = (dir: string) => readFileSync(path.join(RELEASED, dir, 'openspec-propose/SKILL.md'), 'utf8');
-
-const tool = (id: string) => AI_TOOLS.find((t) => t.value === id)!;
 
 describe('the list of tools set up in a project', () => {
   let project: string;
@@ -51,13 +42,6 @@ describe('the list of tools set up in a project', () => {
   it('reads the single id a release before 2.0 wrote', async () => {
     await write('.agents/skills/.openspec-target', 'codex\n');
     expect(readSkillToolList(project)).toEqual(['codex']);
-  });
-
-  it('infers the tool an unlisted folder from before the list was written for', async () => {
-    await write('.agents/skills/openspec-propose/SKILL.md', released('v1.9.0-codex-agents-skills'));
-    expect(readSkillToolList(project)).toEqual(['codex']);
-    await write('.agents/skills/openspec-propose/SKILL.md', released('v1.9.0-agents-skills'));
-    expect(readSkillToolList(project)).toEqual(['agents']);
   });
 
   it('never infers a tool from a skill OpenSpec did not write', async () => {
@@ -129,20 +113,4 @@ describe('the list of tools set up in a project', () => {
     expect(readSkillToolList(project)).toEqual([]);
   });
 
-  it('sees skills in a tool own folder: a pre-2.0 copy or its links', async () => {
-    expect(hasOwnFolderSkills(project, tool('cursor'))).toBe(false);
-    await write('.cursor/skills/openspec-explore/SKILL.md', 'old copy');
-    expect(hasOwnFolderSkills(project, tool('cursor'))).toBe(true);
-
-    await write('.agents/skills/openspec-explore/SKILL.md', 'shared');
-    await fs.mkdir(path.join(project, '.claude', 'skills'), { recursive: true });
-    await fs.symlink(
-      path.join('..', '..', '.agents', 'skills', 'openspec-explore'),
-      path.join(project, '.claude', 'skills', 'openspec-explore'),
-      'dir'
-    );
-    expect(hasOwnFolderSkills(project, tool('claude'))).toBe(true);
-    // Codex's own folder is the shared one: it has no separate former copy.
-    expect(hasOwnFolderSkills(project, tool('codex'))).toBe(false);
-  });
 });

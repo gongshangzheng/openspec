@@ -664,7 +664,8 @@ rules:
           expect(hint).toContain('#+BEGIN_SRC <lang>');
           expect(hint).toContain('$HOME/...');
           expect(hint).not.toContain('`');
-          expect(hint).toContain('Markdown');
+          expect(hint).toContain('MUST use Org syntax');
+          expect(hint).toContain('never write Markdown syntax');
         }
       );
 

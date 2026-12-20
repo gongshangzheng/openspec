@@ -7,6 +7,7 @@
 import type { SkillTemplate, CommandTemplate } from '../types.js';
 import { STORE_SELECTION_GUIDANCE } from './store-selection.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
+import { LIVING_CHANGE_GUIDANCE, ORG_SKILL_GUIDANCE } from '../../org-authoring-guidance.js';
 
 const CONTINUE_SCOPE_NOTE =
   'Revise existing artifacts. If an artifact is missing, identify it and show the next ready artifact from `openspec status --change "<name>" --json`.';
@@ -36,13 +37,17 @@ const INTENT_CHANGE_GUARDRAIL =
   'ask for a distinct unused name and recommend `openspec new change "<new-change-name>"`';
 
 const ORG_UPDATE_GUIDANCE =
-  '- When revising a change whose schema uses `.org` artifacts (such as `spec-driven-org` or custom `.org` forks), follow the 5-file layout (required `proposal.org`, `specs/<capability-path>/spec.org`, `tasks.org`; optional `design.org` for architecture, module breakdown, technical trade-offs, risks, and boundaries; optional `model.mmd` for core state-machine and execution-flow abstractions in Mermaid `stateDiagram-v2` with `state "Title" as ID`, `event [guard] / effect # note`, and `note right of ID ... end note`; `scope=persistent target=<kebab-id>` promotes to `openspec/models/<target>.mmd` on archive while ephemeral models archive only with the change; never create `model.view.json`). Edit `.org` artifacts natively, honor any `syntaxHint` returned by `openspec instructions <artifact-id>`, and manage tracked `.org` tasks via `openspec task edit` / `create` / `remove` / `reorder` / `move` / `split` / `reopen` rather than creating Markdown task projections';
+  '- When revising a change whose schema uses `.org` artifacts (such as `spec-driven-org` or custom `.org` forks), follow the 5-file layout (required `proposal.org`, `specs/<capability-path>/spec.org`, `tasks.org`; optional `design.org` for architecture, module breakdown, technical trade-offs, risks, and boundaries; optional `model.mmd` for core state-machine and execution-flow abstractions in Mermaid `stateDiagram-v2` with `state "Title" as ID`, `event [guard] / effect # note`, and `note right of ID ... end note`; `scope=persistent target=<kebab-id>` promotes to `openspec/models/<target>.mmd` on archive while ephemeral models archive only with the change; never create `model.view.json`). Edit `.org` artifacts natively in Org syntax (never Markdown or plain text), honor any `syntaxHint` returned by `openspec instructions <artifact-id>`, and manage tracked `.org` tasks via `openspec task edit` / `create` / `remove` / `reorder` / `move` / `split` / `reopen` rather than creating Markdown task projections';
 
 export function getUpdateChangeSkillTemplate(): SkillTemplate {
   return {
     name: 'openspec-update-change',
     description: "Update an OpenSpec change by revising its existing planning artifacts and keeping them coherent with one another. Use when the user wants to revise a change's plan, fold new decisions into it, or reconcile its artifacts after an edit. Also use when the user says \"openspec update change\" or \"opsx update\". If the user means the openspec update CLI command, which refreshes generated files, run that command instead. Never edits code.",
     instructions: `Revise a change's existing planning artifacts and keep them coherent. Never edit code.
+
+${ORG_SKILL_GUIDANCE}
+
+${LIVING_CHANGE_GUIDANCE}
 
 ${STORE_SELECTION_GUIDANCE}
 
@@ -144,6 +149,10 @@ export function getOpsxUpdateCommandTemplate(): CommandTemplate {
     category: 'Workflow',
     tags: ['workflow', 'artifacts', 'experimental'],
     content: `Revise a change's existing planning artifacts and keep them coherent. Never edit code.
+
+${ORG_SKILL_GUIDANCE}
+
+${LIVING_CHANGE_GUIDANCE}
 
 ${STORE_SELECTION_GUIDANCE}
 
