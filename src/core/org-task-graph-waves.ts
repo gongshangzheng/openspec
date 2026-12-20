@@ -145,7 +145,7 @@ function buildLeafDependencies(graph: OrgTaskGraph): {
   const dependencies = new Map<string, Set<string>>(leaves.map((leaf) => [leaf.id, new Set<string>()]));
 
   for (const edge of graph.edges) {
-    if (!edge.resolved) continue;
+    if (!edge.resolved || edge.kind !== 'depends_on') continue;
     const source = byId.get(edge.fromTaskId);
     const target = byId.get(edge.toTaskId);
     if (!source || !target) continue;
@@ -269,7 +269,7 @@ export function computeOrgTaskGraphWaves(
       for (const dependencyId of dependencies.get(taskId) ?? []) {
         if (internal.has(dependencyId)) continue;
         const dependency = byId.get(dependencyId);
-        if (!dependency || dependency.delivery.closed) continue;
+        if (!dependency || (dependency.delivery.closed && byId.get(taskId)?.kind !== 'join')) continue;
         const dependencyWave = waveById.get(dependencyId);
         if (dependencyWave === undefined) continue;
         wave = Math.max(wave, dependencyWave + 1);
@@ -324,7 +324,7 @@ export function computeOrgTaskGraphWaves(
   }
 
   const unresolvedEdges: OrgTaskGraphWaveUnresolvedEdge[] = graph.edges
-    .filter((edge) => !edge.resolved)
+    .filter((edge) => edge.kind === 'depends_on' && !edge.resolved)
     .map((edge) => {
       const source = byId.get(edge.fromTaskId);
       return {
