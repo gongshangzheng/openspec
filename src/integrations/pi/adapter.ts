@@ -10,10 +10,9 @@ export const PI_EXTENSION_FILE_NAMES = [
   'index.ts',
   'tools.ts',
   'harness.ts',
-  'plan.ts',
-  'question.ts',
   'shared.ts',
 ] as const;
+export const LEGACY_PI_EXTENSION_FILE_NAMES = ['plan.ts', 'question.ts'] as const;
 export const PI_MANAGED_EXTENSION_HEADER = '// Managed by torcho-spec — do not edit manually';
 
 /** Resolve the project-local managed `.pi/extensions/tspec` directory. */
@@ -42,7 +41,7 @@ export interface PiExtensionFile {
 }
 
 /**
- * Render the zero-dependency Pi extension as the managed directory's six files.
+ * Render the zero-dependency Pi extension as the managed directory's four files.
  *
  * The entry only wires commands and hooks together; each module owns one
  * concern. Generated modules import each other with explicit `.ts` specifiers
@@ -63,14 +62,6 @@ export function renderPiExtensionFiles(): PiExtensionFile[] {
       content: renderPiExtensionHarnessSource(),
     },
     {
-      path: path.join(...PI_EXTENSION_DIR_SEGMENTS, 'plan.ts'),
-      content: renderPiExtensionPlanSource(),
-    },
-    {
-      path: path.join(...PI_EXTENSION_DIR_SEGMENTS, 'question.ts'),
-      content: renderPiExtensionQuestionSource(),
-    },
-    {
       path: path.join(...PI_EXTENSION_DIR_SEGMENTS, 'shared.ts'),
       content: renderPiExtensionSharedSource(),
     },
@@ -80,18 +71,12 @@ export function renderPiExtensionFiles(): PiExtensionFile[] {
 function renderPiExtensionIndexSource(): string {
   return `// Managed by torcho-spec — do not edit manually
 import { registerHarness } from './harness.ts';
-import { registerPlan } from './plan.ts';
-import { registerQuestionTool } from './question.ts';
 import { registerTools } from './tools.ts';
 import type { PiExtensionAPI } from './shared.ts';
 
-export { isAllowedPlanCommand, isWritablePlanPath, renderPlanWidgetLines, resolveCurrentPlanDir } from './plan.ts';
-
 export default function tspecExtension(pi: PiExtensionAPI): void {
   registerTools(pi);
-  registerQuestionTool(pi);
   registerHarness(pi);
-  registerPlan(pi);
 }
 `;
 }
@@ -1601,608 +1586,6 @@ export function registerHarness(pi: PiExtensionAPI): void {
 `;
 }
 
-function renderPiExtensionPlanSource(): string {
-  return `// Managed by torcho-spec — do not edit manually
-import * as fs from 'node:fs';
-import * as path from 'node:path';
-import { asHarnessRecord, asHarnessString, resolveHarnessCwd, type PiExtensionAPI, type PiExtensionContext } from './shared.ts';
-
-const PLAN_ENTRY_TYPE = 'tspec-plan-mode';
-const PLAN_WRITABLE_DIR = 'tspec';
-const PLAN_DIRS_ROOT = path.join('tspec', 'plans');
-const PLAN_CURRENT_FILE = 'current.md';
-const PLAN_WIDGET_KEY = 'tspec-plan';
-const PLAN_DISCUSS_TOOLS = ['tspec_plan_ask'];
-export const PLAN_ASK_OTHER_OPTION = 'Other (write your own answer)';
-const PLAN_SHELL_WRITES = [/(^|[^<])>(?!>)/, />>/, /\\btee\\b/, /\\bsed\\s+-i\\b/];
-const PLAN_READ_ONLY_SEGMENT =
-  /^\\s*(cat|rg|fd|ls|pwd|wc|nl|head|tail|sort|uniq|diff|jq|file|stat|tree)\\b/;
-const PLAN_READ_ONLY_GIT =
-  /^\\s*git\\s+(status|log|diff|show|branch|ls-files|rev-parse|grep|blame|cat-file|show-ref)\\b/;
-const PLAN_READ_ONLY_MYCONF =
-  /^\\s*myconf\\s+(check-\\S+|drift-audit|help|version|check-all)\\b/;
-const PLAN_READ_ONLY_TSPEC =
-  /^\\s*tspec\\s+(?!init\\b)\\S+/;
-const PLAN_READ_ONLY_TORCHO =
-  /^\\s*torcho\\s+(get|ls|graph|wait|show|delegate|decide|report|reap|close|send|workspace|lease|doctor)\\b/;
-const PLAN_WRITE_BLOCK_REASON =
-  'Plan mode: only paths under tspec/ are writable. Discuss the torcho-spec change, then exit plan mode to touch code.';
-const PLAN_ASK_BLOCK_REASON =
-  'Plan mode is off: tspec_plan_ask is only available inside plan mode. Run /plan to ask the user there.';
-const PLAN_SHELL_BLOCK_REASON =
-  'Plan mode: this shell command may write files. Use read-only commands, tspec/torcho CLI, or exit plan mode.';
-
-export function isWritablePlanPath(target: string, cwd: string): boolean {
-  const relativePath = path.relative(path.join(cwd, PLAN_WRITABLE_DIR), path.resolve(cwd, target));
-  return relativePath.length > 0 && !relativePath.startsWith('..') && !path.isAbsolute(relativePath);
-}
-
-function isHardBlockedPlanCommand(command: string): boolean {
-  if (PLAN_SHELL_WRITES.some((pattern) => pattern.test(command))) return true;
-  if (/\\btspec\\s+init\\b/.test(command)) return true;
-  return false;
-}
-
-export function isAllowedPlanCommand(command: string): boolean {
-  if (isHardBlockedPlanCommand(command)) return false;
-  return command
-    .split(/&&|\\|\\||;|\\|/)
-    .every(
-      (segment) =>
-        PLAN_READ_ONLY_SEGMENT.test(segment) ||
-        PLAN_READ_ONLY_GIT.test(segment) ||
-        PLAN_READ_ONLY_MYCONF.test(segment) ||
-        PLAN_READ_ONLY_TSPEC.test(segment) ||
-        PLAN_READ_ONLY_TORCHO.test(segment)
-    );
-}
-
-function todayStamp(): string {
-  const now = new Date();
-  const year = String(now.getFullYear());
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  return \`\${year}-\${month}-\${day}\`;
-}
-
-function sanitizePlanSlug(raw: string): string {
-  const cleaned = raw
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9._-]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-  return cleaned.length > 0 ? cleaned : 'plan';
-}
-
-function planPlansRoot(cwd: string): string {
-  return path.join(cwd, PLAN_DIRS_ROOT);
-}
-
-function currentPointerPath(cwd: string): string {
-  return path.join(planPlansRoot(cwd), PLAN_CURRENT_FILE);
-}
-
-export function resolveCurrentPlanDir(cwd: string): string | undefined {
-  const pointer = currentPointerPath(cwd);
-  if (!fs.existsSync(pointer)) return undefined;
-  const rel = fs.readFileSync(pointer, 'utf-8').trim();
-  if (!rel) return undefined;
-  const target = path.resolve(planPlansRoot(cwd), rel);
-  const check = path.relative(planPlansRoot(cwd), target);
-  if (check.length === 0 || check.startsWith('..') || path.isAbsolute(check)) return undefined;
-  return fs.existsSync(target) ? target : undefined;
-}
-
-function ensurePlanFiles(dir: string, slug: string): void {
-  fs.mkdirSync(dir, { recursive: true });
-  const planFile = path.join(dir, 'plan.md');
-  if (!fs.existsSync(planFile)) {
-    fs.writeFileSync(
-      planFile,
-      [
-        \`#+TITLE: \${slug}\`,
-        '',
-        '## 目标',
-        '',
-        '',
-        '## 背景',
-        '',
-        '',
-        '## 讨论记录',
-        '',
-        '',
-        '## 开放问题',
-        '',
-      ].join('\\n'),
-      'utf-8'
-    );
-  }
-  const todoFile = path.join(dir, 'todo.md');
-  if (!fs.existsSync(todoFile)) {
-    fs.writeFileSync(todoFile, ['# Todo', ''].join('\\n'), 'utf-8');
-  }
-}
-
-export function createPlanDirectory(cwd: string, rawSlug: string): string {
-  const slug = sanitizePlanSlug(rawSlug);
-  const dirName = \`\${todayStamp()}-\${slug}\`;
-  const targetDir = path.join(planPlansRoot(cwd), dirName);
-  ensurePlanFiles(targetDir, slug);
-  fs.writeFileSync(currentPointerPath(cwd), \`\${dirName}\\n\`, 'utf-8');
-  return targetDir;
-}
-
-function ensureCurrentPlanDirectory(cwd: string): string {
-  const existing = resolveCurrentPlanDir(cwd);
-  if (existing) {
-    ensurePlanFiles(existing, path.basename(existing));
-    return existing;
-  }
-  return createPlanDirectory(cwd, 'plan');
-}
-
-function extractTodoItemsFromFile(filePath: string): Array<{ id: number; done: boolean; text: string }> {
-  if (!fs.existsSync(filePath)) return [];
-  const items: Array<{ id: number; done: boolean; text: string }> = [];
-  for (const line of fs.readFileSync(filePath, 'utf-8').split(/\\r?\\n/)) {
-    const match = line.match(/^\\s*-\\s+\\[([ xX])\\]\\s+(.*)$/);
-    if (!match) continue;
-    items.push({ id: items.length + 1, done: match[1].toLowerCase() === 'x', text: match[2].trim() });
-  }
-  return items;
-}
-
-function readTodoLines(todoFile: string): Array<{ id: number; done: boolean; text: string }> {
-  return extractTodoItemsFromFile(todoFile);
-}
-
-function syncTodosFromPlan(planFile: string, todoFile: string): boolean {
-  const fromPlan = extractTodoItemsFromFile(planFile);
-  if (fromPlan.length === 0) return false;
-  writeTodoLines(todoFile, fromPlan);
-  return true;
-}
-
-function writeTodoLines(todoFile: string, items: Array<{ done: boolean; text: string }>): void {
-  const lines = ['# Todo', ''];
-  for (const item of items) {
-    lines.push(\`- [\${item.done ? 'x' : ' '}] \${item.text}\`);
-  }
-  fs.writeFileSync(todoFile, \`\${lines.join('\\n')}\\n\`, 'utf-8');
-}
-
-function extractPlanSummary(planFile: string): string {
-  if (!fs.existsSync(planFile)) return 'Plan';
-  const lines = fs.readFileSync(planFile, 'utf-8').split(/\\r?\\n/);
-  for (let i = 0; i < lines.length; i += 1) {
-    const trimmed = lines[i].trim();
-    if (/^#\\+TITLE:\\s*/i.test(trimmed)) {
-      const value = trimmed.replace(/^#\\+TITLE:\\s*/i, '').trim();
-      if (value) return value;
-    }
-    if (/^##\\s*(目标|Goal)/i.test(trimmed)) {
-      for (let j = i + 1; j < lines.length; j += 1) {
-        const next = lines[j].trim();
-        if (!next) continue;
-        if (next.startsWith('#')) break;
-        return next;
-      }
-    }
-  }
-  return path.basename(path.dirname(planFile));
-}
-
-function extractOpenQuestions(planFile: string): string[] {
-  if (!fs.existsSync(planFile)) return [];
-  const lines = fs.readFileSync(planFile, 'utf-8').split(/\\r?\\n/);
-  const result: string[] = [];
-  let inSection = false;
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (/^##\\s*(开放问题|Open Questions)/i.test(trimmed)) {
-      inSection = true;
-      continue;
-    }
-    if (inSection && trimmed.startsWith('##')) break;
-    if (inSection && trimmed.length > 0) {
-      result.push(trimmed);
-      if (result.length >= 3) break;
-    }
-  }
-  return result;
-}
-
-export function renderPlanWidgetLines(cwd: string): string[] {
-  const dir = resolveCurrentPlanDir(cwd);
-  if (!dir) return [];
-  const planFile = path.join(dir, 'plan.md');
-  const todoFile = path.join(dir, 'todo.md');
-  const lines: string[] = [\`📋 \${extractPlanSummary(planFile)} (\${path.basename(dir)})\`];
-  const todos = readTodoLines(todoFile);
-  for (const item of todos) {
-    lines.push(\`\${item.done ? '☑' : '☐'} \${item.id}. \${item.text}\`);
-  }
-  const questions = extractOpenQuestions(planFile);
-  if (questions.length > 0) {
-    lines.push('Open:');
-    for (const q of questions) lines.push(\`  \${q}\`);
-  }
-  return lines;
-}
-
-function isInsideCurrentPlanDir(target: string, cwd: string): boolean {
-  const dir = resolveCurrentPlanDir(cwd);
-  if (!dir) return false;
-  const rel = path.relative(dir, path.resolve(cwd, target));
-  return rel.length > 0 && !rel.startsWith('..') && !path.isAbsolute(rel);
-}
-
-export function registerPlan(pi: PiExtensionAPI): void {
-  let planModeEnabled = false;
-  let todosVisible = false;
-
-  function refreshPlanWidget(ctx?: PiExtensionContext): void {
-    if (!ctx || !ctx.ui || typeof ctx.ui.setWidget !== 'function') return;
-    if (!todosVisible) {
-      ctx.ui.setWidget(PLAN_WIDGET_KEY, undefined);
-      return;
-    }
-    const cwd = resolveHarnessCwd(ctx);
-    const lines = renderPlanWidgetLines(cwd);
-    ctx.ui.setWidget(PLAN_WIDGET_KEY, lines.length > 0 ? lines : undefined);
-  }
-
-  function applyPlanModeStatus(ctx?: PiExtensionContext): void {
-    if (typeof pi.getActiveTools === 'function' && typeof pi.setActiveTools === 'function') {
-      const active = pi.getActiveTools();
-      const missing = PLAN_DISCUSS_TOOLS.filter((name) => active.indexOf(name) === -1);
-      const next = planModeEnabled
-        ? active.concat(missing)
-        : active.filter((name) => PLAN_DISCUSS_TOOLS.indexOf(name) === -1);
-      if (next.join() !== active.join()) pi.setActiveTools(next);
-    }
-    if (ctx && ctx.ui && typeof ctx.ui.setStatus === 'function') {
-      ctx.ui.setStatus('plan-mode', planModeEnabled ? '📋 plan' : undefined);
-    }
-    refreshPlanWidget(ctx);
-  }
-
-  function setPlanMode(enabled: boolean, ctx?: PiExtensionContext): void {
-    planModeEnabled = enabled;
-    todosVisible = enabled;
-    if (enabled) ensureCurrentPlanDirectory(resolveHarnessCwd(ctx));
-    if (typeof pi.appendEntry === 'function') {
-      try {
-        pi.appendEntry(PLAN_ENTRY_TYPE, { enabled });
-      } catch {
-        return;
-      }
-    }
-    applyPlanModeStatus(ctx);
-  }
-
-  function restorePlanMode(ctx?: PiExtensionContext): void {
-    planModeEnabled = false;
-    if (ctx && ctx.sessionManager && typeof ctx.sessionManager.getEntries === 'function') {
-      const entries = ctx.sessionManager.getEntries();
-      if (Array.isArray(entries)) {
-        for (const entry of entries) {
-          const record = asHarnessRecord(entry);
-          if (!record || record.customType !== PLAN_ENTRY_TYPE) continue;
-          const data = asHarnessRecord(record.data);
-          planModeEnabled = data !== undefined && data.enabled === true;
-        }
-      }
-    }
-    todosVisible = planModeEnabled;
-    applyPlanModeStatus(ctx);
-  }
-
-  pi.registerTool({
-    name: 'todo',
-    label: 'Todo',
-    description: 'Manage the todo.md checklist in the current plan directory.',
-    parameters: {
-      type: 'object',
-      required: ['action'],
-      properties: {
-        action: { type: 'string', enum: ['list', 'add', 'toggle', 'clear'] },
-        text: { type: 'string' },
-        id: { type: 'number' },
-      },
-    },
-    execute: async (_toolCallId, params, _signal, _onUpdate, ctx) => {
-      const cwd = resolveHarnessCwd(ctx);
-      const dir = ensureCurrentPlanDirectory(cwd);
-      const todoFile = path.join(dir, 'todo.md');
-      const action = asHarnessString(params.action) || 'list';
-      const items = readTodoLines(todoFile);
-      if (action === 'add') {
-        const text = (asHarnessString(params.text) || '').trim();
-        if (!text) return { content: [{ type: 'text', text: 'Missing todo text.' }] };
-        items.push({ id: items.length + 1, done: false, text });
-        writeTodoLines(todoFile, items);
-      } else if (action === 'toggle') {
-        const id = typeof params.id === 'number' ? params.id : Number(params.id);
-        const found = items.find((item) => item.id === id);
-        if (!found) return { content: [{ type: 'text', text: \`Todo \${id} not found.\` }] };
-        found.done = !found.done;
-        writeTodoLines(todoFile, items);
-      } else if (action === 'clear') {
-        writeTodoLines(todoFile, []);
-      }
-      refreshPlanWidget(ctx);
-      const current = readTodoLines(todoFile);
-      const body =
-        current.length === 0
-          ? '(empty)'
-          : current.map((item) => \`\${item.id}. [\${item.done ? 'x' : ' '}] \${item.text}\`).join('\\n');
-      return { content: [{ type: 'text', text: body }] };
-    },
-  });
-
-  async function handlePlanExit(ctx?: PiExtensionContext): Promise<void> {
-    const cwd = resolveHarnessCwd(ctx);
-    const dir = resolveCurrentPlanDir(cwd);
-    const pending = dir ? readTodoLines(path.join(dir, 'todo.md')).filter((item) => !item.done) : [];
-    if (pending.length === 0) {
-      if (ctx && ctx.ui && typeof ctx.ui.notify === 'function') {
-        ctx.ui.notify('清单为空，未执行任何事项。', 'info');
-      }
-      return;
-    }
-    const confirmed =
-      ctx && ctx.ui && typeof ctx.ui.confirm === 'function'
-        ? await ctx.ui.confirm(
-            \`按清单执行 \${pending.length} 项？\`,
-            pending.map((item) => \`\${item.id}. \${item.text}\`).join('\\n')
-          )
-        : false;
-    if (!confirmed) {
-      if (ctx && ctx.ui && typeof ctx.ui.notify === 'function') {
-        ctx.ui.notify('Plan mode off: skipped todo execution.', 'info');
-      }
-      return;
-    }
-    if (typeof pi.sendUserMessage === 'function') {
-      const relDir = dir ? path.relative(cwd, dir) : PLAN_DIRS_ROOT;
-      pi.sendUserMessage(
-        \`按 \${relDir}/todo.md 顺序逐项执行，每完成一项调用 todo toggle 勾选。\`,
-        { deliverAs: 'followUp' }
-      );
-    }
-  }
-
-  if (typeof pi.registerCommand === 'function') {
-    pi.registerCommand('todos', {
-      description: 'Toggle the current plan todo list widget.',
-      handler: async (_args, ctx) => {
-        todosVisible = !todosVisible;
-        refreshPlanWidget(ctx);
-        if (ctx && ctx.ui && typeof ctx.ui.notify === 'function') {
-          const dir = resolveCurrentPlanDir(resolveHarnessCwd(ctx));
-          const count = dir ? readTodoLines(path.join(dir, 'todo.md')).length : 0;
-          ctx.ui.notify(
-            todosVisible
-              ? count > 0
-                ? \`已显示 todo 列表（\${count} 项）。\`
-                : '当前 todo 列表为空。'
-              : '已隐藏 todo 列表。',
-            'info'
-          );
-        }
-      },
-    });
-    pi.registerCommand('plan', {
-      description: 'Toggle plan mode or create/switch to a named plan directory under tspec/plans/.',
-      handler: async (args, ctx) => {
-        const raw = typeof args === 'string' ? args.trim() : '';
-        if (raw.length > 0) {
-          const dir = createPlanDirectory(resolveHarnessCwd(ctx), raw);
-          setPlanMode(true, ctx);
-          if (ctx && ctx.ui && typeof ctx.ui.notify === 'function') {
-            ctx.ui.notify(\`Plan mode on: switched to \${path.basename(dir)}.\`, 'info');
-          }
-          return;
-        }
-        const nextEnabled = !planModeEnabled;
-        setPlanMode(nextEnabled, ctx);
-        if (nextEnabled) {
-          if (ctx && ctx.ui && typeof ctx.ui.notify === 'function') {
-            ctx.ui.notify('Plan mode on: only tspec/ is writable.', 'info');
-          }
-          return;
-        }
-        await handlePlanExit(ctx);
-      },
-    });
-  }
-
-  const planOn = pi.on;
-  if (typeof planOn === 'function') {
-    planOn.call(pi, 'session_start', (_event: Record<string, unknown>, ctx?: PiExtensionContext) => {
-      restorePlanMode(ctx);
-      return undefined;
-    });
-    planOn.call(pi, 'before_agent_start', (_event: Record<string, unknown>, ctx?: PiExtensionContext) => {
-      if (planModeEnabled) refreshPlanWidget(ctx);
-      return undefined;
-    });
-    planOn.call(pi, 'tool_result', (event: Record<string, unknown>, ctx?: PiExtensionContext) => {
-      const toolName = asHarnessString(event.toolName) || '';
-      if (toolName !== 'edit' && toolName !== 'write') return undefined;
-      const input = asHarnessRecord(event.input) || {};
-      const target = asHarnessString(input.path) || '';
-      const cwd = resolveHarnessCwd(ctx);
-      if (target && isInsideCurrentPlanDir(target, cwd)) {
-        const resolved = path.resolve(cwd, target);
-        if (path.basename(resolved) === 'plan.md') {
-          syncTodosFromPlan(resolved, path.join(path.dirname(resolved), 'todo.md'));
-        }
-        refreshPlanWidget(ctx);
-      }
-      return undefined;
-    });
-    planOn.call(pi, 'tool_call', async (event: Record<string, unknown>, ctx?: PiExtensionContext) => {
-      const toolName = asHarnessString(event.toolName) || '';
-      if (!planModeEnabled) {
-        return toolName !== 'tspec_plan_ask'
-          ? undefined
-          : { block: true, reason: PLAN_ASK_BLOCK_REASON };
-      }
-      const input = asHarnessRecord(event.input) || {};
-      if (toolName === 'edit' || toolName === 'write') {
-        const target = asHarnessString(input.path) || '';
-        if (isWritablePlanPath(target, resolveHarnessCwd(ctx))) return undefined;
-        return { block: true, reason: PLAN_WRITE_BLOCK_REASON };
-      }
-      if (toolName === 'bash' || toolName === 'job_start') {
-        const command = asHarnessString(input.command) || '';
-        if (isHardBlockedPlanCommand(command)) {
-          return { block: true, reason: PLAN_SHELL_BLOCK_REASON };
-        }
-        if (isAllowedPlanCommand(command)) return undefined;
-        if (ctx && ctx.ui && typeof ctx.ui.confirm === 'function') {
-          const allowed = await ctx.ui.confirm(
-            'Allow non-allowlisted command in plan mode?',
-            command
-          );
-          if (allowed) return undefined;
-        }
-        return { block: true, reason: PLAN_SHELL_BLOCK_REASON };
-      }
-      return undefined;
-    });
-  }
-}
-`;
-}
-
-function renderPiExtensionQuestionSource(): string {
-  return `// Managed by torcho-spec — do not edit manually
-import { HARNESS_NEWLINE, TspecCliError, optionalString, requireNonEmptyString, type PiExtensionAPI } from './shared.ts';
-import { PLAN_ASK_OTHER_OPTION } from './plan.ts';
-
-export function registerQuestionTool(pi: PiExtensionAPI): void {
-  pi.registerTool({
-    name: 'tspec_plan_ask',
-    label: 'tspec Plan Ask',
-    description:
-      'Ask the user one question with two or more options while plan mode is on; returns the answer and whether the recommended option was adopted.',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        question: { type: 'string', description: 'Question shown to the user.' },
-        options: {
-          type: 'array',
-          minItems: 2,
-          items: { type: 'string' },
-          description: 'Candidate answers; at least two.',
-        },
-        recommended: { type: 'string', description: 'Option the model recommends, if any.' },
-        multiple: { type: 'boolean', description: 'Collect several answers through the editor.' },
-        allowOther: { type: 'boolean', description: 'Allow a self-written answer (default true).' },
-      },
-      required: ['question', 'options'],
-    },
-    async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
-      const question = requireNonEmptyString(params, 'question');
-      const rawOptions = params.options;
-      if (
-        !Array.isArray(rawOptions) ||
-        rawOptions.length < 2 ||
-        !rawOptions.every((option) => typeof option === 'string' && option.trim().length > 0)
-      ) {
-        throw new TspecCliError(
-          'invalid_tool_input',
-          'Parameter "options" must list at least two non-empty strings.'
-        );
-      }
-      const options = rawOptions.map((option) => option.trim());
-      const recommended = optionalString(params, 'recommended');
-      const multiple = params.multiple === true;
-      const allowOther = params.allowOther !== false;
-      const ui = ctx && ctx.ui;
-      if (!ui) {
-        throw new TspecCliError(
-          'ui_unavailable',
-          'tspec_plan_ask requires an interactive Pi UI.'
-        );
-      }
-      const answers: string[] = [];
-      if (multiple) {
-        if (typeof ui.editor !== 'function') {
-          throw new TspecCliError('ui_unavailable', 'Multiple answers require ctx.ui.editor.');
-        }
-        const listing = options
-          .map((option, index) => String(index + 1) + '. ' + option)
-          .join(HARNESS_NEWLINE);
-        const typed = await ui.editor(
-          question +
-            HARNESS_NEWLINE +
-            HARNESS_NEWLINE +
-            listing +
-            HARNESS_NEWLINE +
-            'Answer with option numbers, separated by commas' +
-            (allowOther ? ', and add any other answer on its own line' : '') +
-            '. Empty input cancels the question.'
-        );
-        if (typeof typed === 'string') {
-          for (const rawLine of typed.split(String.fromCharCode(10))) {
-            const line = rawLine.trim();
-            if (line.length === 0) continue;
-            const parts = line.split(',').map((part) => part.trim());
-            if (parts.every((part) => part.length > 0 && Number.isInteger(Number(part)))) {
-              for (const part of parts) {
-                const option = options[Number(part) - 1];
-                if (option !== undefined && answers.indexOf(option) === -1) answers.push(option);
-              }
-              continue;
-            }
-            if (allowOther && answers.indexOf(line) === -1) answers.push(line);
-          }
-        }
-      } else {
-        if (typeof ui.select !== 'function') {
-          throw new TspecCliError('ui_unavailable', 'tspec_plan_ask requires ctx.ui.select.');
-        }
-        const choices = allowOther ? options.concat([PLAN_ASK_OTHER_OPTION]) : options;
-        let choice = await ui.select(question, choices);
-        if (choice === PLAN_ASK_OTHER_OPTION) {
-          if (typeof ui.input !== 'function') {
-            throw new TspecCliError(
-              'ui_unavailable',
-              'A self-written answer requires ctx.ui.input.'
-            );
-          }
-          const typed = await ui.input(question, 'Type your own answer');
-          choice = typed === undefined ? undefined : typed.trim();
-        }
-        if (typeof choice === 'string' && choice.length > 0) answers.push(choice);
-      }
-      const adopted = recommended !== undefined && answers.indexOf(recommended) !== -1;
-      const lines = [
-        'Question: ' + question,
-        'Answer: ' + (answers.length > 0 ? answers.join('; ') : 'none (the user cancelled)'),
-      ];
-      if (recommended !== undefined) {
-        lines.push('Recommended: ' + recommended);
-        lines.push('Recommendation adopted: ' + (adopted ? 'yes' : 'no'));
-        if (!adopted && answers.length > 0) lines.push('The user chose another answer.');
-      } else {
-        lines.push('Recommendation adopted: n/a (no recommended option was given)');
-      }
-      return {
-        content: [{ type: 'text', text: lines.join(HARNESS_NEWLINE) }],
-        details: { question, answers, recommended, recommendationAdopted: adopted, multiple },
-      };
-    },
-  });
-}
-`;
-}
-
 function renderPiExtensionSharedSource(): string {
   return `// Managed by torcho-spec — do not edit manually
 import { execFile } from 'node:child_process';
@@ -2228,15 +1611,6 @@ export interface PiExtensionContext {
   sessionManager?: {
     getEntries?: () => unknown;
   };
-  ui?: {
-    notify?: (message: string, level?: 'info' | 'warning' | 'error') => void;
-    setStatus?: (key: string, text: string | undefined) => void;
-    setWidget?: (key: string, lines: string[] | undefined) => void;
-    confirm?: (title: string, message: string) => Promise<boolean>;
-    select?: (title: string, options: string[]) => Promise<string | undefined>;
-    input?: (title: string, placeholder?: string) => Promise<string | undefined>;
-    editor?: (title: string, prefilled?: string) => Promise<string | undefined>;
-  };
 }
 
 export interface PiToolDefinition {
@@ -2255,18 +1629,11 @@ export interface PiToolDefinition {
 
 export interface PiExtensionAPI {
   registerTool(tool: PiToolDefinition): void;
-  registerCommand?: (
-    name: string,
-    definition: { description?: string; handler: (args?: unknown, ctx?: PiExtensionContext) => unknown }
-  ) => void;
-  getActiveTools?: () => string[];
-  setActiveTools?: (tools: string[]) => void;
   on?: (
     event: string,
     handler: (event: Record<string, unknown>, ctx: PiExtensionContext) => unknown
   ) => unknown;
   appendEntry?: (customType: string, data?: unknown) => void;
-  sendUserMessage?: (content: string, options?: { deliverAs?: 'steer' | 'followUp' }) => void;
 }
 
 export class TspecCliError extends Error {
@@ -2523,14 +1890,18 @@ export const piHostAdapter: HostAdapterDefinition = {
       await context.ops.writeFile(file.path, file.content, 'pi');
     }
     const touched = pending.map((file) => file.path);
-    const legacy = resolveLegacyPiExtensionPath(context.projectPath);
-    if (
-      context.view.exists(legacy) &&
-      !context.view.isDirectory(legacy) &&
-      isManagedPiExtension(context.view.read(legacy))
-    ) {
-      await context.ops.removeFile(legacy, 'pi');
-      touched.push(legacy);
+    for (const legacy of [
+      ...LEGACY_PI_EXTENSION_FILE_NAMES.map((name) => path.join(dir, name)),
+      resolveLegacyPiExtensionPath(context.projectPath),
+    ]) {
+      if (
+        context.view.exists(legacy) &&
+        !context.view.isDirectory(legacy) &&
+        isManagedPiExtension(context.view.read(legacy))
+      ) {
+        await context.ops.removeFile(legacy, 'pi');
+        touched.push(legacy);
+      }
     }
     return touched;
   },
