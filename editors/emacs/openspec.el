@@ -7,10 +7,10 @@
 
 ;;; Commentary:
 
-;; Native Emacs integration for OpenSpec Org task workflows (`openspec task`).
+;; Native Emacs integration for torcho-spec Org task workflows (`tspec task`).
 ;;
 ;; Read-only queries and non-structural task mutations invoke
-;; `openspec task ... --json` directly.  Structural task mutations
+;; `tspec task ... --json' directly.  Structural task mutations
 ;; (`create', `remove', `reorder', `move', `split') always run
 ;; `--preview --json' first without modifying disk, render the summary, diff,
 ;; and `previewHash' in `*OpenSpec Preview*', request confirmation via
@@ -19,7 +19,7 @@
 ;; `preview_hash_mismatch'.
 ;;
 ;; Project enablement respects `adapters.emacs.enabled' from the resolved
-;; planning home's `openspec/config.yaml' (including `store:' pointer
+;; planning home's `tspec/config.yaml' (including `store:' pointer
 ;; repositories and `openspec-store').
 ;;
 ;; Leaf-v1 task lists use TODO, DOING, and WAITING as active states and
@@ -38,15 +38,15 @@
   :group 'tools
   :prefix "openspec-")
 
-(defcustom openspec-cli-program "openspec"
-  "Executable name or path used to invoke the OpenSpec CLI."
+(defcustom openspec-cli-program "tspec"
+  "Executable name or path used to invoke the torcho-spec CLI."
   :type 'string
   :group 'openspec)
 
 (defcustom openspec-cli-extra-args nil
-  "Extra arguments prepended before OpenSpec CLI subcommands.
+  "Extra arguments prepended before torcho-spec CLI subcommands.
 For example, set `openspec-cli-program' to \"node\" and this variable
-to `(\"/path/to/bin/openspec.js\")' when running from a source checkout."
+to `(\"/path/to/bin/tspec.js\")' when running from a source checkout."
   :type '(repeat string)
   :group 'openspec)
 
@@ -89,7 +89,7 @@ It receives a single prompt string and must return non-nil to proceed."
   "Return non-nil when the current buffer declares the leaf-v1 task model."
   (save-excursion
     (goto-char (point-min))
-    (re-search-forward "^#\\+OPENSPEC_TASK_MODEL: leaf-v1\\s-*$" nil t)))
+    (re-search-forward "^#\\+TSPEC_TASK_MODEL: leaf-v1\\s-*$" nil t)))
 
 (defun openspec-configure-org-task-states ()
   "Configure the current Org buffer for OpenSpec leaf-v1 task states.
@@ -372,21 +372,21 @@ returned instead of signaling an error."
        (not (file-exists-p (expand-file-name ".openspec-store.yaml" dir)))))
 
 (defun openspec--has-planning-shape-p (root-dir)
-  "Return non-nil if ROOT-DIR/openspec contains `specs' or `changes' dirs."
-  (let ((openspec-dir (expand-file-name "openspec" root-dir)))
-    (or (openspec--planning-dir-p (expand-file-name "specs" openspec-dir))
-        (openspec--planning-dir-p (expand-file-name "changes" openspec-dir)))))
+  "Return non-nil if ROOT-DIR/tspec contains `specs' or `changes' dirs."
+  (let ((tspec-dir (expand-file-name "tspec" root-dir)))
+    (or (openspec--planning-dir-p (expand-file-name "specs" tspec-dir))
+        (openspec--planning-dir-p (expand-file-name "changes" tspec-dir)))))
 
 (defun openspec--qualifying-openspec-root-p (dir)
-  "Return non-nil if DIR contains a qualifying `openspec/' directory."
-  (let ((openspec-dir (expand-file-name "openspec" dir)))
-    (and (file-directory-p openspec-dir)
+  "Return non-nil if DIR contains a qualifying `tspec/' directory."
+  (let ((tspec-dir (expand-file-name "tspec" dir)))
+    (and (file-directory-p tspec-dir)
          (or (openspec--has-planning-shape-p dir)
-             (file-regular-p (expand-file-name "config.yaml" openspec-dir))
-             (file-regular-p (expand-file-name "project.md" openspec-dir))))))
+             (file-regular-p (expand-file-name "config.yaml" tspec-dir))
+             (file-regular-p (expand-file-name "project.md" tspec-dir))))))
 
 (defun openspec--find-nearest-openspec-root (start-dir)
-  "Locate the nearest ancestor of START-DIR containing a qualifying `openspec/'."
+  "Locate the nearest ancestor of START-DIR containing a qualifying `tspec/'."
   (let ((found (locate-dominating-file
                 (expand-file-name (or start-dir default-directory))
                 #'openspec--qualifying-openspec-root-p)))
@@ -394,34 +394,34 @@ returned instead of signaling an error."
       (directory-file-name (expand-file-name found)))))
 
 (defun openspec--resolve-root-path-via-cli ()
-  "Resolve the authoritative planning root path using `openspec list --json'."
+  "Resolve the authoritative planning root path using `tspec list --json'."
   (let* ((res (openspec--run-cli (openspec--append-store-arg '("list" "--json"))))
          (root (plist-get res :root)))
     (plist-get root :path)))
 
 (defun openspec--resolve-authoritative-config-path ()
-  "Resolve the `openspec/config.yaml' path governing `adapters.emacs.enabled'."
+  "Resolve the `tspec/config.yaml' path governing `adapters.emacs.enabled'."
   (let ((explicit-store (openspec--nonempty-string-p openspec-store)))
     (if explicit-store
         (let ((root-path (openspec--resolve-root-path-via-cli)))
           (when root-path
-            (expand-file-name "openspec/config.yaml" root-path)))
+            (expand-file-name "tspec/config.yaml" root-path)))
       (let ((nearest (openspec--find-nearest-openspec-root default-directory)))
         (cond
          ((null nearest)
           (let ((root-path (openspec--resolve-root-path-via-cli)))
             (when root-path
-              (expand-file-name "openspec/config.yaml" root-path))))
+              (expand-file-name "tspec/config.yaml" root-path))))
          ((openspec--has-planning-shape-p nearest)
-          (expand-file-name "openspec/config.yaml" nearest))
+          (expand-file-name "tspec/config.yaml" nearest))
          (t
-          (let* ((local-config (expand-file-name "openspec/config.yaml" nearest))
+          (let* ((local-config (expand-file-name "tspec/config.yaml" nearest))
                  (parsed (and (file-regular-p local-config)
                               (openspec--parse-yaml-config-file local-config))))
             (if (plist-get parsed :store)
                 (let ((root-path (openspec--resolve-root-path-via-cli)))
                   (when root-path
-                    (expand-file-name "openspec/config.yaml" root-path)))
+                    (expand-file-name "tspec/config.yaml" root-path)))
               local-config))))))))
 
 (defun openspec--ensure-adapter-enabled ()
@@ -502,7 +502,7 @@ returned instead of signaling an error."
    (t (format "%s" value))))
 
 (defun openspec--build-task-command-args (subcommand change extra-args)
-  "Construct CLI arguments for `openspec task SUBCOMMAND --change CHANGE --json'."
+  "Construct CLI arguments for `tspec task SUBCOMMAND --change CHANGE --json'."
   (openspec--append-store-arg
    (append (list "task" subcommand)
            extra-args

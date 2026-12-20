@@ -17,7 +17,7 @@ export interface McpJsonSchema {
   additionalProperties?: boolean;
 }
 
-/** Public descriptor for an MCP tool exposed by `openspec mcp`. */
+/** Public descriptor for an MCP tool exposed by `tspec mcp`. */
 export interface McpToolDefinition {
   name: string;
   description: string;
@@ -51,11 +51,11 @@ const MutationPreviewFieldsSchema = {
 const BASE_JSON_PROPERTIES: Record<string, unknown> = {
   cwd: {
     type: 'string',
-    description: 'Working directory used to resolve the OpenSpec root (defaults to server cwd).',
+    description: 'Working directory used to resolve the tspec root (defaults to server cwd).',
   },
   store: {
     type: 'string',
-    description: 'Optional registered OpenSpec store ID (--store <id>).',
+    description: 'Optional registered tspec store ID (--store <id>).',
   },
 };
 
@@ -160,7 +160,7 @@ function defineOrgMutationTool<
     description: definition.description,
     schema: definition.schema,
     properties: {
-      change: { type: 'string', description: 'OpenSpec change ID.' },
+      change: { type: 'string', description: 'tspec change ID.' },
       ...definition.properties,
       ...PREVIEW_JSON_PROPERTIES,
     },
@@ -197,8 +197,8 @@ const SHOW_SECTIONS = ['description', 'criteria', 'evidence', 'custom', 'all'] a
 
 export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
   defineTool({
-    name: 'openspec_task_list',
-    description: 'List native Org tasks for an OpenSpec change in document order.',
+    name: 'tspec_task_list',
+    description: 'List native Org tasks for an tspec change in document order.',
     schema: z
       .object({
         change: z.string().min(1),
@@ -206,7 +206,7 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
       })
       .strict(),
     properties: {
-      change: { type: 'string', description: 'OpenSpec change ID.' },
+      change: { type: 'string', description: 'tspec change ID.' },
       ...BASE_JSON_PROPERTIES,
     },
     required: ['change'],
@@ -222,7 +222,7 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
   }),
 
   defineTool({
-    name: 'openspec_task_show',
+    name: 'tspec_task_show',
     description: 'Show details and requested sections for one native Org task.',
     schema: z
       .object({
@@ -233,7 +233,7 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
       })
       .strict(),
     properties: {
-      change: { type: 'string', description: 'OpenSpec change ID.' },
+      change: { type: 'string', description: 'tspec change ID.' },
       taskId: { type: 'string', description: 'Target task selector (prefer stable id:<id>; also accepts position).' },
       sections: {
         type: 'array',
@@ -260,7 +260,7 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
   }),
 
   defineTool({
-    name: 'openspec_task_next',
+    name: 'tspec_task_next',
     description:
       'Start or advance the next Org task, list every ready leaf candidate, or group the candidates into mutex waves.',
     schema: z
@@ -273,7 +273,7 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
       })
       .strict(),
     properties: {
-      change: { type: 'string', description: 'OpenSpec change ID.' },
+      change: { type: 'string', description: 'tspec change ID.' },
       start: { type: 'boolean', description: 'Start the next task; omit for a read-only query.' },
       runnable: {
         type: 'boolean',
@@ -304,7 +304,7 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
   }),
 
   defineTool({
-    name: 'openspec_task_ready',
+    name: 'tspec_task_ready',
     description: 'Check whether all native Org tasks in a change are DONE with valid passing evidence.',
     schema: z
       .object({
@@ -313,7 +313,7 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
       })
       .strict(),
     properties: {
-      change: { type: 'string', description: 'OpenSpec change ID.' },
+      change: { type: 'string', description: 'tspec change ID.' },
       ...BASE_JSON_PROPERTIES,
     },
     required: ['change'],
@@ -332,8 +332,8 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
   }),
 
   defineOrgMutationTool({
-    name: 'openspec_task_create',
-    description: 'Create a new Org task in an OpenSpec change.',
+    name: 'tspec_task_create',
+    description: 'Create a new Org task in an tspec change.',
     schema: z
       .object({
         change: z.string().min(1),
@@ -368,7 +368,7 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
   }),
 
   defineOrgMutationTool({
-    name: 'openspec_task_edit',
+    name: 'tspec_task_edit',
     description: 'Edit an existing Org task without overwriting recorded verification evidence.',
     schema: z
       .object({
@@ -428,7 +428,7 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
   }),
 
   defineOrgMutationTool({
-    name: 'openspec_task_remove',
+    name: 'tspec_task_remove',
     description: 'Remove an eligible TODO Org task.',
     schema: z
       .object({
@@ -448,7 +448,7 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
   }),
 
   defineOrgMutationTool({
-    name: 'openspec_task_reorder',
+    name: 'tspec_task_reorder',
     description: 'Reorder selected sibling Org tasks under the same parent.',
     schema: z
       .object({
@@ -473,7 +473,7 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
   }),
 
   defineOrgMutationTool({
-    name: 'openspec_task_move',
+    name: 'tspec_task_move',
     description: 'Move an Org task subtree to another position or anchor task.',
     schema: z
       .object({
@@ -502,7 +502,7 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
   }),
 
   defineOrgMutationTool({
-    name: 'openspec_task_split',
+    name: 'tspec_task_split',
     description: 'Split a task into children or sibling replacements.',
     schema: z
       .object({
@@ -559,7 +559,7 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
   }),
 
   defineOrgMutationTool({
-    name: 'openspec_task_start',
+    name: 'tspec_task_start',
     description: 'Start an Org task and return its implementation guidance.',
     schema: z.object({ change: z.string().min(1), taskId: z.string().min(1), ...MutationPreviewFieldsSchema }).strict(),
     properties: { taskId: { type: 'string', description: 'Task selector; prefer stable id:<org-id>.' } },
@@ -568,7 +568,7 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
   }),
 
   defineOrgMutationTool({
-    name: 'openspec_task_cancel',
+    name: 'tspec_task_cancel',
     description: 'Cancel unfinished Org work without recording it as delivered.',
     schema: z.object({ change: z.string().min(1), taskId: z.string().min(1), reason: z.string().min(1), ...MutationPreviewFieldsSchema }).strict(),
     properties: {
@@ -580,7 +580,7 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
   }),
 
   defineOrgMutationTool({
-    name: 'openspec_task_abort',
+    name: 'tspec_task_abort',
     description: 'Abort unfinished Org work and record the failure reason.',
     schema: z.object({ change: z.string().min(1), taskId: z.string().min(1), reason: z.string().min(1), ...MutationPreviewFieldsSchema }).strict(),
     properties: {
@@ -592,7 +592,7 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
   }),
 
   defineOrgMutationTool({
-    name: 'openspec_task_evidence',
+    name: 'tspec_task_evidence',
     description: 'Append verification evidence to a native Org task without changing its state.',
     schema: z
       .object({
@@ -628,7 +628,7 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
   }),
 
   defineOrgMutationTool({
-    name: 'openspec_task_done',
+    name: 'tspec_task_done',
     description: 'Mark a native Org task DONE after verifying current passing evidence and dependencies.',
     schema: z
       .object({
@@ -648,7 +648,7 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
   }),
 
   defineOrgMutationTool({
-    name: 'openspec_task_reopen',
+    name: 'tspec_task_reopen',
     description: 'Reopen a DONE native Org task to TODO and record a reopened evidence entry.',
     schema: z
       .object({
@@ -674,8 +674,8 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
   }),
 
   defineTool({
-    name: 'openspec_validate',
-    description: 'Validate OpenSpec changes and specs and return structured validation results.',
+    name: 'tspec_validate',
+    description: 'Validate tspec changes and specs and return structured validation results.',
     schema: z
       .object({
         item: z.string().min(1).optional(),

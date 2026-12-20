@@ -4,16 +4,16 @@ import type {
   HostAdapterSyncContext,
 } from '../../core/host-adapters/registry.js';
 
-export const CODEX_MCP_BEGIN_MARKER = '# BEGIN OPENSPEC MANAGED MCP';
-export const CODEX_MCP_END_MARKER = '# END OPENSPEC MANAGED MCP';
-export const ANTIGRAVITY_PLUGIN_NAME = 'openspec';
-export const ANTIGRAVITY_MANAGED_MARKER = '.openspec-managed';
-export const ANTIGRAVITY_MANAGED_MARKER_CONTENT = 'openspec-managed-mcp-plugin:v1\n';
+export const CODEX_MCP_BEGIN_MARKER = '# BEGIN TSPEC MANAGED MCP';
+export const CODEX_MCP_END_MARKER = '# END TSPEC MANAGED MCP';
+export const ANTIGRAVITY_PLUGIN_NAME = 'tspec';
+export const ANTIGRAVITY_MANAGED_MARKER = '.tspec-managed';
+export const ANTIGRAVITY_MANAGED_MARKER_CONTENT = 'tspec-managed-mcp-plugin:v1\n';
 
 const CODEX_MANAGED_LINES = [
   CODEX_MCP_BEGIN_MARKER,
-  '[mcp_servers.openspec]',
-  'command = "openspec"',
+  '[mcp_servers.tspec]',
+  'command = "tspec"',
   'args = ["mcp"]',
   CODEX_MCP_END_MARKER,
 ] as const;
@@ -142,7 +142,7 @@ function findTopLevelEquals(line: string): number {
   return -1;
 }
 
-function hasUserDefinedCodexOpenSpecMcp(contentOutsideManagedBlock: string): boolean {
+function hasUserDefinedCodexTspecMcp(contentOutsideManagedBlock: string): boolean {
   let currentTable: string[] = [];
   let multilineQuote: '"""' | "'''" | null = null;
 
@@ -180,7 +180,7 @@ function hasUserDefinedCodexOpenSpecMcp(contentOutsideManagedBlock: string): boo
       const segments = header ? parseTomlKeySegments(header) : null;
       if (segments) {
         currentTable = segments;
-        if (segments[0] === 'mcp_servers' && segments[1] === 'openspec') {
+        if (segments[0] === 'mcp_servers' && segments[1] === 'tspec') {
           return true;
         }
       }
@@ -192,13 +192,13 @@ function hasUserDefinedCodexOpenSpecMcp(contentOutsideManagedBlock: string): boo
       const keySegments = parseTomlKeySegments(stripped.slice(0, eqIdx));
       if (!keySegments) continue;
       const fullPath = [...currentTable, ...keySegments];
-      if (fullPath[0] === 'mcp_servers' && fullPath[1] === 'openspec') {
+      if (fullPath[0] === 'mcp_servers' && fullPath[1] === 'tspec') {
         return true;
       }
       if (
         fullPath.length === 1 &&
         fullPath[0] === 'mcp_servers' &&
-        /\{\s*(?:"openspec"|'openspec'|openspec)\s*=/.test(stripped.slice(eqIdx + 1))
+        /\{\s*(?:"tspec"|'tspec'|tspec)\s*=/.test(stripped.slice(eqIdx + 1))
       ) {
         return true;
       }
@@ -249,7 +249,7 @@ function renderCodexConfigWithManagedBlock(existing: string | null): {
   const range = findManagedBlockRange(lines);
   const outside = range ? stripManagedCodexBlock(existing).stripped : existing;
 
-  if (hasUserDefinedCodexOpenSpecMcp(outside)) {
+  if (hasUserDefinedCodexTspecMcp(outside)) {
     if (range) {
       return { changed: true, nextContent: outside.length > 0 ? outside : null };
     }
@@ -328,7 +328,7 @@ function getAntigravityPluginPaths(projectPath: string) {
 async function syncAntigravityMcp(context: HostAdapterSyncContext): Promise<string[]> {
   const paths = getAntigravityPluginPaths(context.projectPath);
   if (context.view.exists(paths.pluginDir) && !context.view.exists(paths.markerPath)) {
-    // Preserve user-owned .agents/plugins/openspec/ lacking OpenSpec's marker.
+    // Preserve user-owned .agents/plugins/tspec/ lacking torcho-spec's marker.
     return [];
   }
 
@@ -337,7 +337,7 @@ async function syncAntigravityMcp(context: HostAdapterSyncContext): Promise<stri
     [
       paths.mcpConfigPath,
       `${JSON.stringify(
-        { mcpServers: { openspec: { command: 'openspec', args: ['mcp'] } } },
+        { mcpServers: { tspec: { command: 'tspec', args: ['mcp'] } } },
         null,
         2
       )}\n`,
@@ -398,9 +398,9 @@ export const mcpHostAdapter: HostAdapterDefinition = {
   },
   managedPaths: [
     '.codex/config.toml',
-    '.agents/plugins/openspec/plugin.json',
-    '.agents/plugins/openspec/mcp_config.json',
-    '.agents/plugins/openspec/.openspec-managed',
+    '.agents/plugins/tspec/plugin.json',
+    '.agents/plugins/tspec/mcp_config.json',
+    '.agents/plugins/tspec/.tspec-managed',
   ],
   async sync(context) {
     const touched: string[] = [];
