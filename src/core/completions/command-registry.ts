@@ -24,6 +24,10 @@ const WORKFLOW_ROLE_FLAG: FlagDefinition = {
   takesValue: true,
   values: ['solo', 'planner', 'executor', 'verifier'],
 };
+const ORG_TASK_FULL_FLAG: FlagDefinition = {
+  name: 'full',
+  description: 'Expand full property drawer, dispatch declarations, and hierarchy metadata',
+};
 
 export const COMMAND_REGISTRY: CommandDefinition[] = [
   {
@@ -182,6 +186,10 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
       },
       COMMON_FLAGS.type,
       COMMON_FLAGS.strict,
+      {
+        name: 'full',
+        description: 'Bypass incremental validation cache and run all applicable checkers',
+      },
       COMMON_FLAGS.jsonValidation,
       {
         name: 'concurrency',
@@ -335,16 +343,17 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
           COMMON_FLAGS.cwd,
           COMMON_FLAGS.json,
           COMMON_FLAGS.store,
+          ORG_TASK_FULL_FLAG,
         ],
       },
       {
         name: 'current',
         description: 'List currently DOING leaf tasks in document order',
-        flags: [...ORG_TASK_SCOPE_FLAGS],
+        flags: [...ORG_TASK_SCOPE_FLAGS, ORG_TASK_FULL_FLAG],
       },
       {
         name: 'show',
-        description: 'Show one task',
+        description: 'Show one or more tasks by position or id:<org-id>',
         acceptsPositional: true,
         positionals: [{ name: 'task-id' }],
         flags: [
@@ -356,6 +365,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
           COMMON_FLAGS.json,
           COMMON_FLAGS.store,
           COMMON_FLAGS.cwd,
+          ORG_TASK_FULL_FLAG,
           {
             name: 'sections',
             description: 'Select description, criteria, evidence, custom, or all',
@@ -368,6 +378,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
         description: 'Find the next leaf task',
         flags: [
           ...ORG_TASK_SCOPE_FLAGS,
+          ORG_TASK_FULL_FLAG,
           { name: 'start', description: 'Select and start the next leaf task atomically' },
           { name: 'runnable', description: 'List all startable, resumable, and blocked leaf tasks without writing' },
           { name: 'waves', description: 'Group the --runnable snapshot into mutex waves (requires --runnable)' },
@@ -379,6 +390,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
         description: 'Inspect the Org task dependency graph',
         flags: [
           ...ORG_TASK_SCOPE_FLAGS,
+          ORG_TASK_FULL_FLAG,
           {
             name: 'format',
             description: 'Output format: text, mermaid, svg, or html',
@@ -804,6 +816,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
             takesValue: true,
           },
           ...ORG_TASK_PREVIEW_FLAGS,
+          COMMON_FLAGS.cwd,
           COMMON_FLAGS.json,
           COMMON_FLAGS.store,
         ],
