@@ -1,0 +1,82 @@
+#+TITLE: 将自有 OpenSpec fork 正式更名为 torcho-spec（CLI：tspec）
+
+* Why
+
+当前自有 fork 仍沿用上游包名 ~@fission-ai/openspec~、CLI 名 ~openspec~ 与默认规划目录 ~openspec/~，与上游 OpenSpec 工具在命令入口、配置目录、技能名称和跨仓边界上容易混淆。当开发者在同一台机器或同一个仓库中同时维护上游 OpenSpec 兼容性与 ~torcho~ 体系的自研工作流时，命令与目录名冲突会增加识别与治理成本。
+
+本提案将自有 fork 正式命名为 ~torcho-spec~，CLI 简写为 ~tspec~，并确立独立的默认目录与 ~torcho~ 项目目录覆盖规则，为后续规划门确认后的 ~design.org~、规格增量与跨仓切替任务提供统一入口。当前阶段遵守规划门约束，仅提交 ~.openspec.yaml~ 与 ~proposal.org~，不修改任何源代码、配置、技能生成物或现有仓库目录。
+
+* What Changes
+
+以下概述更名与目录规则带来的用户可见变更及破坏性影响。
+
+** 品牌与 CLI 入口更名
+
+- 正式项目名称定为 ~torcho-spec~，对外 CLI 命令简写定为 ~tspec~。
+- 涉及破坏性变更：软件包名称（当前为 ~@fission-ai/openspec~，版本 ~2.4.0-fork.2~）、可执行入口（当前为 ~bin/openspec.js~，映射命令 ~openspec~）、工作流技能名与命令提示词、以及宿主集成（MCP 与 Pi 扩展）中的命名空间均需规划切替方案。具体包名作用域与切换窗口列于 Open Questions。
+
+** 已拍板的规划目录规则
+
+- *独立使用默认目录*：~tspec~ 在普通仓库中独立使用时，规划文档默认保存在仓库根目录 ~tspec/~（包含 ~changes/~、~specs/~ 与配置文件），该目录默认纳入 Git 跟踪。
+- *根目录路径覆盖配置*：~tspec~ 支持通过显式配置覆盖规划根目录路径，用于满足特定宿主项目的目录布局要求。跨平台实现使用 Node.js 的 ~path.join()~ 与 ~path.resolve()~ 拼接与解析路径，不在代码中硬编码路径分隔符。
+- *torcho 项目目录覆盖*：~torcho~ 相关项目将该根目录配置覆盖为 ~.torcho/tspec/~。由于 ~.torcho/~ 通常含有本地运行态忽略规则，必须在仓库 ~.gitignore~ 中显式加入 ~!.torcho/tspec/~（并按需放行其子路径），防止规划文档被默认忽略规则过滤，同时继续忽略 ~reports/~ 等生成物。
+
+** 跨仓切替与兼容退出原则
+
+- 遵循 ~docs/design-principles-summary.org~ 的输入与兼容原则：长期运行态不保留双轨静默读取或隐式格式转换，缺失、无效或旧格式配置与目录输入应给出明确错误与可执行修复提示。
+- 从旧 ~openspec/~ 目录向 ~tspec/~ 或 ~.torcho/tspec/~ 的迁移采取显式一次性迁移与分阶段退场策略，而非在日常命令路径中长期静默回退读取 ~openspec/~。
+
+* Non-Goals
+
+- 本提案阶段不编写 ~design.org~、~specs/~、~model.mmd~ 或 ~tasks.org~，不修改任何仓库源代码、测试、技能生成物或 ~.gitignore~。
+- 本提案不改变 ~spec-driven-org~ 的原生 Org 任务模型、状态机语义、证据校验门禁或无头 JSON 接口契约（与 ~torcho web/live-task-graph~ 的前端收口边界保持独立）。
+- 本提案不批量迁移现有业务仓库中的 ~openspec/~ 目录，也不在本阶段移除或重命名 ~main~ 检出中的未跟踪规划草稿。
+- 本提案不改动上游 OpenSpec 仓库或为其维护向后兼容适配器。
+
+* Capabilities
+
+本 Change 当前处于规划门提案阶段，仅在 ~.openspec.yaml~ 临时声明 ~skip_specs: true~ 以通过纯提案校验；待用户确认后移除 ~skip_specs~ 并补写下列能力的 ~specs/<capability-path>/spec.org~ 增量。
+
+** New Capabilities
+
+- 无新增独立能力；根目录路径覆盖配置与显式迁移指引将并入下方既有配置与初始化能力演进（待 ~proposal.org~ 确认后在 ~specs/~ 中细化）。
+
+** Modified Capabilities
+
+- ~cli-init~ 与 ~cli-update~：默认脚手架目录由 ~openspec/~ 切换为 ~tspec/~（或在覆写配置下写入 ~.torcho/tspec/~），并同步生成新命名的技能与宿主集成文件。
+- ~config-loading~ 与 ~global-config~：新增规划根目录路径覆盖配置契约，并将默认全局配置目录与缓存路径规划纳入更名范围。
+- ~cli-version~ 与 ~cli-completion~：更新 CLI 名称、版本输出与各 Shell 补全脚本中的命令名 ~tspec~。
+- ~command-generation~ 与 ~docs-agent-instructions~：更新工作流模板、~skills/~、~.agents/skills/~ 与指令文档中的项目名与命令引用。
+- ~mcp-host-adapter~、~pi-host-adapter~ 与 ~emacs-host-adapter~：同步受管集成、扩展入口与调用命令名。
+- ~shared-org-store-workflow~ 与 ~openspec-conventions~：对齐多仓 ~store:~ 指针、根目录解析与默认约定中的目录及命名表述。
+- ~legacy-cleanup~：承载旧 ~openspec/~ 目录与旧 ~openspec~ 别名/技能的显式退出与诊断策略。
+
+* Impact
+
+** torcho-spec（当前 openspec 仓库）
+
+- *包与可执行入口*：~package.json~（当前 ~name~ 为 ~@fission-ai/openspec~，~bin.openspec~ 指向 ~./bin/openspec.js~）以及打包/发布脚本（~scripts/~）。
+- *规划目录常量与配置*：~src/core/project-dir.ts~（定义 ~OPENSPEC_DIR_NAME = 'openspec'~，当前被 ~src/~ 下 7 个文件引用）、~config.yaml~ 读取与校验逻辑（当前被 ~src/~ 下 23 个文件引用）。
+- *全局配置与系统缓存*：~src/core/global-config.ts~（定义 ~GLOBAL_CONFIG_DIR_NAME = 'openspec'~）与 ~src/core/org-task-graph-store.ts~（使用 ~openspec~ / ~openspec-cache~ 系统缓存子目录）。
+- *技能与命令模板*：~src/core/templates/workflows/~、~skills/~、~.agents/skills/~ 与 ~src/core/completions/~（补全注册表与生成脚本）。
+- *宿主适配器与文档*：~src/integrations/mcp/~（~host-adapter.ts~、~protocol.ts~、~tools.ts~）、~src/integrations/pi/adapter.ts~、~editors/emacs/openspec.el~、~docs-lab/~ 及对应测试与 parity 哈希。
+
+** torcho-core 仓库
+
+- *任务图与校验调用层*：~crates/herdr-core/src/orchestration/graph.rs~ 当前直接拉起 ~openspec~ 可执行文件、拼接 ~checkout.join("openspec")~ 与 ~config.yaml~，并定义错误码 ~openspec_unavailable~ / ~openspec_unreadable~。
+- *其他 Rust 源码与集成测试*：~crates/herdr-core/src/~（含 ~cli/config.rs~、~orchestration/run.rs~、~orchestration/mod.rs~、~orchestration/role_defaults.rs~、~orchestration/dispatch_scope.rs~、~orchestration/role_config/templates.rs~ 与 ~api/orchestration/delegate.rs~ 等）及 ~crates/herdr-core/tests/~ 中共 30 余处文件引用 ~openspec~。
+- *技能与规范文档*：~crates/herdr-core/src/skill/~（~supervision.md~、~boundaries.org~、~roles-and-profiles.md~）及 ~skills/herdr-core/SKILL.md~、~skills/torcho/SKILL.md~。
+- *Web 端与仓库布局*：~web/live-task-graph/packages/adapter-openspec~ 适配器包；仓库根目录现有 ~openspec/~（含 ~changes/~、~specs/~ 与 ~config.yaml~）及 ~.gitignore~（当前仅忽略 ~openspec/reports/~）。迁入 ~.torcho/tspec/~ 时，需在 ~.gitignore~ 显式放行 ~!.torcho/tspec/~ 并对应更新 ~reports/~ 忽略规则。
+
+** 现有仓库迁移与兼容退出
+
+- *迁移范围*：除本仓与 ~torcho-core~ 外，所有使用本 fork 的仓库均需将原 ~openspec/~ 规划目录迁至 ~tspec/~（独立模式）或 ~.torcho/tspec/~（~torcho~ 模式并配置 ~.gitignore~ 放行规则），并重新执行初始化/更新以刷新本地技能与宿主集成。
+- *退出步骤*：先落地可运行的 ~tspec~ 与目录覆盖配置，完成本仓与 ~torcho-core~ 的契约切换及验证；随后在迁移指引中提供显式一次性搬迁路径与校验命令，并在既定退出窗口结束后彻底移除过渡期的旧 ~openspec~ 命令别名与旧技能入口。
+
+* Open Questions
+
+- *包名作用域与版本线*：~torcho-spec~ 的 npm 包名采用无作用域 ~torcho-spec~ 还是带作用域名称（例如 ~@torcho/spec~），以及版本号起点是否延续 ~2.4.0-fork.2~ 还是独立起版（如 ~0.x~ / ~1.x~）。
+- *根目录覆盖配置的声明位置与优先级*：覆盖默认 ~tspec/~（例如设为 ~.torcho/tspec/~）的配置项应落在哪个入口（仓库根配置文件、全局 ~config.json~、环境变量如 ~TSPEC_DIR~，还是 ~.torcho/~ 侧配置），以及在 ~store:~ 指针仓模式下的解析顺序。
+- *旧 ~openspec~ CLI 别名与一次性迁移工具策略*：切替期是否提供一次性显式 ~tspec migrate~ 子命令辅助将 ~openspec/~ 迁至 ~tspec/~ 或 ~.torcho/tspec/~，以及本机 ~openspec~ 别名和旧技能名保留多长退场窗口。
+- *内部标识与持久化键的重命名边界*：~GLOBAL_CONFIG_DIR_NAME~、系统缓存目录名（~openspec-cache~）、Org 文件头 ~#+OPENSPEC_TASK_MODEL:~、环境变量 ~OPENSPEC_BIN~ / ~OPENSPEC_CLI_ARGS~、以及 MCP/Pi 工具名前缀 ~openspec_*~ 是否随品牌一并更名，还是分批切替。
+- *跨仓协议与错误码同步范围*：~torcho-core~ 的 ~graph.rs~ 错误码（~openspec_unavailable~ / ~openspec_unreadable~）、~web/live-task-graph/packages/adapter-openspec~ 包名以及默认 schema 名 ~spec-driven-org~ 是否纳入首轮更名，还是在首轮仅切换 CLI 与规划目录以控制跨仓变更半径。
