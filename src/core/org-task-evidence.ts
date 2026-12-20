@@ -147,6 +147,9 @@ export interface OrgTaskEvidenceRecord {
   body: string;
   line: number;
   matchesCurrentCriteria: boolean;
+  stage?: OrgTaskGateStage;
+  recorder?: string;
+  verificationMode?: 'manual';
 }
 
 export type OrgTaskEvidenceStatus =
@@ -332,12 +335,18 @@ export function parseOrgTaskEvidenceRecords(
 
     const result = rawResult as OrgTaskEvidenceResult;
     const recordedAt = properties.get('RECORDED_AT') || undefined;
+    const stage = properties.get('STAGE');
+    const recorder = properties.get('RECORDER');
+    const verificationMode = properties.get('VERIFICATION_MODE');
     const body = doc.lines.slice(cursor, heading.end).join('\n').trim();
 
     records.push({
       result,
       criteriaSha256: rawSha,
       ...(recordedAt !== undefined ? { recordedAt } : {}),
+      ...(isOrgTaskGateStage(stage) ? { stage } : {}),
+      ...(recorder ? { recorder } : {}),
+      ...(verificationMode === 'manual' ? { verificationMode } : {}),
       heading: heading.title,
       summary: extractEvidenceSummary(heading.title),
       body,
@@ -388,6 +397,109 @@ export function evaluateOrgTaskEvidence(
     ...(latestPassRecord ? { latestPassRecord } : {}),
     validPass: status === 'verified_pass',
   };
+}
+
+export const ORG_TASK_GATE_STAGES = ['auto', 'independent', 'manual'] as const;
+export type OrgTaskGateStage = (typeof ORG_TASK_GATE_STAGES)[number];
+
+function isOrgTaskGateStage(value: string | undefined): value is OrgTaskGateStage {
+  return ORG_TASK_GATE_STAGES.some((stage) => stage === value);
+}
+
+export class OrgTaskGateEvidenceError extends Error {}
+
+export function validateOrgTaskGateEvidence(input: {
+  stage: OrgTaskGateStage;
+  recorder?: string;
+  verificationMode?: 'manual';
+  body: string;
+  guardedTasks: readonly OrgTask[];
+}): void {
+  if (input.stage === 'manual' && !input.body.trim()) {
+    throw new OrgTaskGateEvidenceError('Manual gate evidence requires a nonblank reason.');
+  }
+  if (input.stage !== 'independent') return;
+  const recorder = input.recorder?.trim();
+  if (!recorder) throw new OrgTaskGateEvidenceError('Independent gate evidence requires a recorder.');
+  if (input.verificationMode === 'manual' && !input.body.trim()) {
+    throw new OrgTaskGateEvidenceError('Manual independent gate evidence requires a nonblank reason.');
+  }
+  for (const task of input.guardedTasks) {
+    const driver = task.driver?.trim();
+    if (!driver && input.verificationMode !== 'manual') {
+      throw new OrgTaskGateEvidenceError(
+        `Task '${task.id}' has no DRIVER; independent verification requires explicitly manual evidence.`
+      );
+    }
+    if (driver && driver === recorder) {
+      throw new OrgTaskGateEvidenceError(`Recorder '${recorder}' must differ from the DRIVER of task '${task.id}'.`);
+    }
+  }
+}
+
+export function evaluateOrgTaskGateEvidence(task: OrgTask, guardedTasks: readonly OrgTask[]): {
+  passed: OrgTaskGateStage[];
+  missing: OrgTaskGateStage[];
+  validPass: boolean;
+} {
+  const criteriaSha256 = computeCriteriaSha256(task.criteria);
+  const latest = new Map<OrgTaskGateStage, OrgTaskEvidenceRecord>();
+  for (const record of parseOrgTaskEvidenceRecords(task.evidence, criteriaSha256)) {
+    if (record.stage) latest.set(record.stage, record);
+  }
+  const passed = ORG_TASK_GATE_STAGES.filter((stage) => {
+    const record = latest.get(stage);
+    if (!record || record.result !== 'pass' || !record.matchesCurrentCriteria) return false;
+    try {
+      validateOrgTaskGateEvidence({
+        stage, recorder: record.recorder, verificationMode: record.verificationMode,
+        body: record.body, guardedTasks,
+      });
+      return true;
+    } catch (error) {
+      if (error instanceof OrgTaskGateEvidenceError) return false;
+      throw error;
+    }
+  });
+  const missing = ORG_TASK_GATE_STAGES.filter((stage) => !passed.includes(stage));
+  return { passed, missing, validPass: missing.length === 0 };
+}
+
+export function assertOrgTaskWorkflowDone(task: OrgTask, guardedTasks: readonly OrgTask[]): void {
+  if (task.kind === 'gate') {
+    const gate = evaluateOrgTaskGateEvidence(task, guardedTasks);
+    if (!gate.validPass) {
+      throw new Error(`Gate evidence passed: ${gate.passed.join(', ') || 'none'}; missing or not passed: ${gate.missing.join(', ')}.`);
+    }
+  }
+  const evidence = evaluateOrgTaskEvidence(task);
+  if (task.revisits && evidence.records.at(-1)?.result === 'fail') {
+    throw new Error('Latest evidence failed; run task revise before completing this task.');
+  }
+}
+
+export function planOrgTaskRevision(input: {
+  review: OrgTask;
+  target: OrgTask;
+  untilSatisfied: boolean;
+}):
+  | { action: 'complete' }
+  | { action: 'revise'; round: number; state: 'TODO' }
+  | { action: 'abort'; round: number; state: 'ABORTED'; record: 'revision_exhausted' } {
+  if (input.review.revisits !== input.target.id) {
+    throw new Error('Revision target does not match REVISITS.');
+  }
+  const evidence = evaluateOrgTaskEvidence(input.review);
+  if (evidence.records.at(-1)?.result !== 'fail' || !evidence.records.at(-1)?.matchesCurrentCriteria) {
+    throw new Error('Revision requires latest current evidence to be fail.');
+  }
+  if (input.untilSatisfied) return { action: 'complete' };
+  const round = (input.target.round ?? 0) + 1;
+  if (input.review.maxRounds !== undefined && round > input.review.maxRounds &&
+      !evaluateOrgTaskEvidence(input.target).validPass) {
+    return { action: 'abort', round, state: 'ABORTED', record: 'revision_exhausted' };
+  }
+  return { action: 'revise', round, state: 'TODO' };
 }
 
 export function hasValidOrgTaskCancellation(task: OrgTask): boolean {
