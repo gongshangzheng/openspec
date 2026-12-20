@@ -500,6 +500,14 @@ export interface OrgTaskWave {
   tasks: OrgTaskRunnableCandidate[];
 }
 
+export interface OrgTaskNewlyReadyEntry {
+  id: string;
+  orgId: string;
+  position: string;
+  title: string;
+  wave?: number;
+}
+
 export interface GroupOrgTaskWavesOptions {
   /** Path semantics for ownership folding; defaults to the running platform. */
   platform?: NodeJS.Platform;
@@ -678,4 +686,37 @@ export function selectRunnableOrgTasks(graph: OrgTaskGraph): OrgTaskRunnableResu
     summary,
     diagnostics,
   };
+}
+
+/**
+ * Returns leaf tasks that newly entered the startable set between two graph
+ * snapshots (keyed by stable orgId, preserving document order) with optional
+ * post-transition wave index.
+ */
+export function computeNewlyReadyOrgTasks(
+  beforeGraph: OrgTaskGraph,
+  afterGraph: OrgTaskGraph
+): OrgTaskNewlyReadyEntry[] {
+  const beforeStartableIds = new Set(
+    selectRunnableOrgTasks(beforeGraph).startable.map((task) => task.orgId)
+  );
+  const afterRunnable = selectRunnableOrgTasks(afterGraph);
+  const waveByOrgId = new Map<string, number>();
+  for (const wave of groupOrgTaskWaves(afterRunnable)) {
+    for (const task of wave.tasks) {
+      waveByOrgId.set(task.orgId, wave.index);
+    }
+  }
+  return afterRunnable.startable
+    .filter((task) => !beforeStartableIds.has(task.orgId))
+    .map((task) => {
+      const wave = waveByOrgId.get(task.orgId);
+      return {
+        id: task.id,
+        orgId: task.orgId,
+        position: task.position,
+        title: task.title,
+        ...(wave !== undefined ? { wave } : {}),
+      };
+    });
 }

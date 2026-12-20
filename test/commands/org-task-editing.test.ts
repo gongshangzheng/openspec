@@ -2400,3 +2400,187 @@ describe('org-task-editing (leaf-v1 create under a DONE parent)', () => {
     }
   });
 });
+
+describe('openspec task done/cancel/abort newlyReady hints', () => {
+  let rootDir: string;
+  let tasksFile: string;
+
+  beforeEach(async () => {
+    rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-task-newly-ready-'));
+    const dir = path.join(rootDir, 'openspec', 'changes', 'ready-demo');
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(path.join(dir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    tasksFile = path.join(dir, 'tasks.org');
+  });
+
+  afterEach(async () => {
+    await fs.rm(rootDir, { recursive: true, force: true });
+  });
+
+  function buildVerifiedLeaf(
+    id: string,
+    title: string,
+    criteria: string,
+    opts?: { dependsOn?: string; files?: string; state?: string }
+  ): string[] {
+    const sha = computeCriteriaSha256(criteria);
+    return [
+      `* ${opts?.state ?? 'TODO'} ${title}`,
+      ':PROPERTIES:',
+      `:ID: ${id}`,
+      ...(opts?.dependsOn ? [`:DEPENDS_ON: ${opts.dependsOn}`] : []),
+      ...(opts?.files ? [`:FILES: ${opts.files}`] : []),
+      ':END:',
+      '** Acceptance Criteria',
+      criteria,
+      '** Evidence',
+      '*** [PASS] 2026-12-20T00:00:00.000Z Verified',
+      ':PROPERTIES:',
+      ':RESULT: pass',
+      `:CRITERIA_SHA256: ${sha}`,
+      ':RECORDED_AT: 2026-12-20T00:00:00.000Z',
+      ':END:',
+    ];
+  }
+
+  it('lists newlyReady leaf with wave in JSON and text on task done, and omits it on preview or rejection', async () => {
+    await fs.writeFile(
+      tasksFile,
+      [
+        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
+        ...buildVerifiedLeaf('task-a', 'Leaf A', 'A passes', { files: 'src/a.ts', state: 'DOING' }),
+        '* TODO Leaf B',
+        ':PROPERTIES:',
+        ':ID: task-b',
+        ':DEPENDS_ON: task-a',
+        ':FILES: src/b.ts',
+        ':END:',
+        '** Acceptance Criteria',
+        'B passes',
+        '* TODO Leaf C',
+        ':PROPERTIES:',
+        ':ID: task-c',
+        ':FILES: src/c.ts',
+        ':END:',
+        '** Acceptance Criteria',
+        'C passes',
+        '',
+      ].join('\n'),
+      'utf-8'
+    );
+
+    const preview = await runCLI(
+      ['task', 'done', 'id:task-a', '--change', 'ready-demo', '--preview', '--json'],
+      { cwd: rootDir }
+    );
+    expect(preview.exitCode, preview.stderr + preview.stdout).toBe(0);
+    expect(JSON.parse(preview.stdout)).not.toHaveProperty('newlyReady');
+
+    const previewText = await runCLI(
+      ['task', 'done', 'id:task-a', '--change', 'ready-demo', '--preview'],
+      { cwd: rootDir }
+    );
+    expect(previewText.exitCode, previewText.stderr + previewText.stdout).toBe(0);
+    expect(previewText.stdout).not.toContain('Newly unblocked tasks');
+    expect(previewText.stdout).not.toContain('No newly unblocked tasks');
+
+    const rejected = await runCLI(
+      ['task', 'done', 'id:task-c', '--change', 'ready-demo', '--json'],
+      { cwd: rootDir }
+    );
+    expect(rejected.exitCode).toBe(1);
+    expect(rejected.stdout).not.toContain('newlyReady');
+
+    const doneJsonRes = await runCLI(
+      ['task', 'done', 'id:task-a', '--change', 'ready-demo', '--json'],
+      { cwd: rootDir }
+    );
+    expect(doneJsonRes.exitCode, doneJsonRes.stderr + doneJsonRes.stdout).toBe(0);
+    const doneJson = JSON.parse(doneJsonRes.stdout);
+    expect(doneJson.newlyReady).toEqual([
+      { id: '2', orgId: 'task-b', position: '2', title: 'Leaf B', wave: 1 },
+    ]);
+
+    // Text output when finishing task-a on a fresh copy reports the newly unblocked leaf and wave.
+    await fs.writeFile(
+      tasksFile,
+      [
+        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
+        ...buildVerifiedLeaf('task-a', 'Leaf A', 'A passes', { files: 'src/a.ts', state: 'DOING' }),
+        '* TODO Leaf B',
+        ':PROPERTIES:',
+        ':ID: task-b',
+        ':DEPENDS_ON: task-a',
+        ':FILES: src/b.ts',
+        ':END:',
+        '** Acceptance Criteria',
+        'B passes',
+        '',
+      ].join('\n'),
+      'utf-8'
+    );
+    const doneTextRes = await runCLI(
+      ['task', 'done', 'id:task-a', '--change', 'ready-demo'],
+      { cwd: rootDir }
+    );
+    expect(doneTextRes.exitCode, doneTextRes.stderr + doneTextRes.stdout).toBe(0);
+    expect(doneTextRes.stdout).toContain('Newly unblocked tasks:');
+    expect(doneTextRes.stdout).toContain('2 Leaf B (id:task-b) [wave 1]');
+  });
+
+  it('reports newlyReady accurately for done, cancel, and abort under existing dependency semantics', async () => {
+    await fs.writeFile(
+      tasksFile,
+      [
+        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
+        ...buildVerifiedLeaf('leaf-done', 'Finish Me', 'Done passes', { state: 'DOING' }),
+        '* TODO Cancel Target',
+        ':PROPERTIES:',
+        ':ID: leaf-cancel',
+        ':END:',
+        '* TODO Dependent On Cancel',
+        ':PROPERTIES:',
+        ':ID: dep-cancel',
+        ':DEPENDS_ON: leaf-cancel',
+        ':END:',
+        '* TODO Abort Target',
+        ':PROPERTIES:',
+        ':ID: leaf-abort',
+        ':END:',
+        '* TODO Dependent On Abort',
+        ':PROPERTIES:',
+        ':ID: dep-abort',
+        ':DEPENDS_ON: leaf-abort',
+        ':END:',
+        '',
+      ].join('\n'),
+      'utf-8'
+    );
+
+    const doneRes = await runCLI(
+      ['task', 'done', 'id:leaf-done', '--change', 'ready-demo', '--json'],
+      { cwd: rootDir }
+    );
+    expect(doneRes.exitCode, doneRes.stderr + doneRes.stdout).toBe(0);
+    expect(JSON.parse(doneRes.stdout).newlyReady).toEqual([]);
+
+    const cancelRes = await runCLI(
+      ['task', 'cancel', 'id:leaf-cancel', '--reason', 'Out of scope', '--change', 'ready-demo', '--json'],
+      { cwd: rootDir }
+    );
+    expect(cancelRes.exitCode, cancelRes.stderr + cancelRes.stdout).toBe(0);
+    expect(JSON.parse(cancelRes.stdout).newlyReady).toEqual([
+      { id: '3', orgId: 'dep-cancel', position: '3', title: 'Dependent On Cancel', wave: 1 },
+    ]);
+
+    const abortTextRes = await runCLI(
+      ['task', 'abort', 'id:leaf-abort', '--reason', 'Upstream failure', '--change', 'ready-demo'],
+      { cwd: rootDir }
+    );
+    expect(abortTextRes.exitCode, abortTextRes.stderr + abortTextRes.stdout).toBe(0);
+    expect(abortTextRes.stdout).toContain('No newly unblocked tasks.');
+  });
+});

@@ -46,7 +46,12 @@ import {
   type OrgTaskExecutionGraph,
   type OrgTaskExecutionNode,
 } from './org-task-execution.js';
-import { projectOrgTaskGraph, selectRunnableOrgTasks } from './org-task-graph.js';
+import {
+  computeNewlyReadyOrgTasks,
+  projectOrgTaskGraph,
+  selectRunnableOrgTasks,
+  type OrgTaskNewlyReadyEntry,
+} from './org-task-graph.js';
 import { checkOrgTaskPosition, checkOpenOrgTaskParent, indexOrgTasks, orgTaskPosition } from './org-task-identity.js';
 import type { StoreDiagnostic } from './store/errors.js';
 
@@ -259,9 +264,10 @@ export interface ApplyOrgTaskMutationOptions {
 export interface OrgTaskMutationResult extends OrgTaskMutationPlan {
   applied: boolean;
   graph?: OrgTaskGraphCommitStatus;
+  newlyReady?: OrgTaskNewlyReadyEntry[];
 }
 
-export type OrgTaskBatchAction = 'start' | 'done';
+export type OrgTaskBatchAction = 'start' | 'done' | 'cancel' | 'abort';
 
 /**
  * A batch of stable-identity changes applied to one document copy.
@@ -271,6 +277,7 @@ export type OrgTaskBatchAction = 'start' | 'done';
 export interface OrgTaskBatchRequest {
   action: OrgTaskBatchAction;
   taskIds: string[];
+  reason?: string;
 }
 
 export type OrgTaskBatchItemStatus = 'applied' | 'skipped' | 'rejected';
@@ -321,6 +328,7 @@ export interface OrgTaskBatchPlan {
 
 export interface OrgTaskBatchResult extends OrgTaskBatchPlan {
   graph?: OrgTaskGraphCommitStatus;
+  newlyReady?: OrgTaskNewlyReadyEntry[];
 }
 
 export function isStructuralOrgMutation(operation: OrgTaskMutation['type']): boolean {
@@ -2938,7 +2946,7 @@ function planOrgTaskMutationInternal(
   sourcePath: string,
   mutation: OrgTaskMutation,
   commit?: { previewHash?: string }
-): { plan: OrgTaskMutationPlan; nextDoc: OrgTasksDocument; nextGraph?: OrgTaskExecutionGraph } {
+): { plan: OrgTaskMutationPlan; beforeDoc?: OrgTasksDocument; nextDoc: OrgTasksDocument; nextGraph?: OrgTaskExecutionGraph } {
   const generatedTimestamp = isDatedMutation(mutation) && mutation.recordedAt === undefined;
   const previewTimestamp = generatedTimestamp ? commit?.previewHash?.split('@')[1] : undefined;
   const input = previewTimestamp !== undefined && isDatedMutation(mutation)
@@ -3119,6 +3127,7 @@ function planOrgTaskMutationInternal(
         ...(positionChanges === undefined ? {} : { positionChanges }),
       },
     },
+    beforeDoc: doc,
     nextDoc,
     ...(nextGraph ? { nextGraph } : {}),
   };
@@ -3139,6 +3148,7 @@ function normalizeOrgTaskBatchRequest(request: OrgTaskBatchRequest): OrgTaskBatc
   return {
     action: request.action,
     taskIds: request.taskIds.map((selector) => selector.trim()),
+    ...(request.reason !== undefined ? { reason: request.reason } : {}),
   };
 }
 
@@ -3147,9 +3157,14 @@ function normalizeOrgTaskBatchRequest(request: OrgTaskBatchRequest): OrgTaskBatc
  * selectors, blank selectors, empty stable IDs and repeated members.
  */
 function assertValidOrgTaskBatchRequest(request: OrgTaskBatchRequest): void {
-  if (request.action !== 'start' && request.action !== 'done') {
+  if (
+    request.action !== 'start' &&
+    request.action !== 'done' &&
+    request.action !== 'cancel' &&
+    request.action !== 'abort'
+  ) {
     throw new OrgTaskEditError(
-      `Invalid batch action '${String(request.action)}': expected start or done.`,
+      `Invalid batch action '${String(request.action)}': expected start, done, cancel, or abort.`,
       'invalid_batch_request'
     );
   }
@@ -3209,6 +3224,7 @@ export function computeOrgTaskBatchPreviewHash(
         snapshotHash,
         action: normalized.action,
         taskIds: normalized.taskIds,
+        ...(normalized.reason !== undefined ? { reason: normalized.reason } : {}),
       }),
       'utf8'
     )
@@ -3301,7 +3317,19 @@ function planOrgTaskBatchInternal(
       const applied =
         normalized.action === 'start'
           ? applyStart(currentDoc, taskId)
-          : applyDone(currentDoc, { type: 'done', taskId });
+          : normalized.action === 'done'
+            ? applyDone(currentDoc, { type: 'done', taskId })
+            : normalized.action === 'cancel'
+              ? applyCancel(currentDoc, {
+                  type: 'cancel',
+                  taskId,
+                  reason: normalized.reason ?? '',
+                })
+              : applyAbort(currentDoc, {
+                  type: 'abort',
+                  taskId,
+                  reason: normalized.reason ?? '',
+                });
       items.push({
         selector,
         taskId: target.task.id,
@@ -3314,12 +3342,23 @@ function planOrgTaskBatchInternal(
       });
       if (applied.changed) {
         currentLines = applied.nextLines;
-        currentDoc = withBatchTaskState(
-          currentDoc,
-          currentLines,
-          target.task.id,
-          normalized.action === 'start' ? 'DOING' : 'DONE'
-        );
+        currentDoc =
+          normalized.action === 'start' || normalized.action === 'done'
+            ? withBatchTaskState(
+                currentDoc,
+                currentLines,
+                target.task.id,
+                normalized.action === 'start' ? 'DOING' : 'DONE'
+              )
+            : parseOrgTasksDocument(
+                serializeDocument(currentLines, {
+                  hasBom: doc.hasBom,
+                  eol: doc.eol,
+                  trailingNewline: doc.trailingNewline,
+                  wasEmpty: content.replace(/^\uFEFF/, '') === '',
+                }),
+                sourcePath
+              );
         changedTaskIds.push(target.task.id);
       }
     } catch (error) {
@@ -3383,11 +3422,23 @@ function planOrgTaskBatchInternal(
   );
 
   const taskNoun = `Org task${appliedCount === 1 ? '' : 's'}`;
+  const actionPastLabel =
+    normalized.action === 'start'
+      ? 'started'
+      : normalized.action === 'done'
+        ? 'marked DONE'
+        : normalized.action === 'cancel'
+          ? 'cancelled'
+          : 'aborted';
   const summary = appliesNothing
-    ? `No Org task ${normalized.action === 'start' ? 'started' : 'marked DONE'} (no changes)`
+    ? `No Org task ${actionPastLabel} (no changes)`
     : normalized.action === 'start'
       ? `Started ${appliedCount} ${taskNoun}`
-      : `Marked ${appliedCount} ${taskNoun} DONE`;
+      : normalized.action === 'done'
+        ? `Marked ${appliedCount} ${taskNoun} DONE`
+        : normalized.action === 'cancel'
+          ? `Cancelled ${appliedCount} ${taskNoun}`
+          : `Aborted ${appliedCount} ${taskNoun}`;
 
   return {
     plan: {
@@ -3409,6 +3460,7 @@ function planOrgTaskBatchInternal(
         ...(repaired.repairs.length ? { materializedAncestors: repaired.repairs } : {}),
       },
     },
+    beforeDoc: doc,
     nextDoc,
     ...(nextGraph ? { nextGraph } : {}),
   };
@@ -3553,6 +3605,7 @@ interface OrgTaskEditPlanLike {
 
 interface PlannedOrgTaskEdit<Plan extends OrgTaskEditPlanLike> {
   plan: Plan;
+  beforeDoc?: OrgTasksDocument;
   nextDoc: OrgTasksDocument;
   nextGraph?: OrgTaskExecutionGraph;
 }
@@ -3570,8 +3623,15 @@ async function commitOrgTaskEdit<Plan extends OrgTaskEditPlanLike>(
     commit: ApplyOrgTaskMutationOptions
   ) => PlannedOrgTaskEdit<Plan>,
   options: ApplyOrgTaskMutationOptions,
-  allowMissingSource: boolean
-): Promise<Plan & { applied: boolean; graph?: OrgTaskGraphCommitStatus }> {
+  allowMissingSource: boolean,
+  reportNewlyReady = false
+): Promise<
+  Plan & {
+    applied: boolean;
+    graph?: OrgTaskGraphCommitStatus;
+    newlyReady?: OrgTaskNewlyReadyEntry[];
+  }
+> {
   const graphPaths = resolveOrgTaskGraphPaths(
     options.changeDir ?? path.dirname(sourcePath),
     sourcePath
@@ -3595,7 +3655,7 @@ async function commitOrgTaskEdit<Plan extends OrgTaskEditPlanLike>(
       }
     }
 
-    const { plan, nextDoc, nextGraph } = planFor(
+    const { plan, beforeDoc, nextDoc, nextGraph } = planFor(
       currentContent,
       graphPaths.sourcePath,
       options
@@ -3604,6 +3664,7 @@ async function commitOrgTaskEdit<Plan extends OrgTaskEditPlanLike>(
       return { ...plan, applied: false };
     }
 
+    const beforeSourceSha256 = computeOrgTaskSourceSha256(Buffer.from(currentContent, 'utf-8'));
     const nextSourceSha256 = computeOrgTaskSourceSha256(Buffer.from(plan.nextContent, 'utf-8'));
     const graphPath = resolveOrgTaskGraphCachePath(graphPaths.cacheDir, nextSourceSha256);
 
@@ -3614,6 +3675,22 @@ async function commitOrgTaskEdit<Plan extends OrgTaskEditPlanLike>(
       sourceSha256: nextSourceSha256,
       execution: nextGraph,
     });
+    const newlyReadyPayload =
+      reportNewlyReady && beforeDoc
+        ? {
+            newlyReady: computeNewlyReadyOrgTasks(
+              projectOrgTaskGraph(beforeDoc, {
+                sourcePath: graphPaths.sourceRelativePath,
+                sourceSha256: beforeSourceSha256,
+              }),
+              projectOrgTaskGraph(nextDoc, {
+                persistedGraph,
+                sourcePath: graphPaths.sourceRelativePath,
+                sourceSha256: nextSourceSha256,
+              })
+            ),
+          }
+        : {};
     const hooks = options.commitHooks;
 
     const stagedSource = await (hooks?.stageSource ?? stageOrgTaskSourceFile)(
@@ -3651,6 +3728,7 @@ async function commitOrgTaskEdit<Plan extends OrgTaskEditPlanLike>(
       return {
         ...plan,
         applied: true,
+        ...newlyReadyPayload,
         graph: {
           path: graphPath,
           sourcePath: graphPaths.sourceRelativePath,
@@ -3664,6 +3742,7 @@ async function commitOrgTaskEdit<Plan extends OrgTaskEditPlanLike>(
     return {
       ...plan,
       applied: true,
+      ...newlyReadyPayload,
       graph: {
         path: graphPath,
         sourcePath: graphPaths.sourceRelativePath,
@@ -3687,7 +3766,8 @@ export async function applyOrgTaskMutation(
     (content, resolvedSourcePath, commit) =>
       planOrgTaskMutationInternal(content, resolvedSourcePath, mutation, commit),
     options,
-    mutation.type === 'create'
+    mutation.type === 'create',
+    mutation.type === 'done' || mutation.type === 'cancel' || mutation.type === 'abort'
   );
 }
 
@@ -3701,6 +3781,7 @@ export async function applyOrgTaskBatch(
     (content, resolvedSourcePath, commit) =>
       planOrgTaskBatchInternal(content, resolvedSourcePath, request, commit),
     options,
-    false
+    false,
+    request.action === 'done' || request.action === 'cancel' || request.action === 'abort'
   );
 }

@@ -15,6 +15,7 @@ import {
   selectRunnableOrgTasks,
   type OrgTaskGraph,
   type OrgTaskGraphNode,
+  type OrgTaskNewlyReadyEntry,
   type OrgTaskRunnableResult,
   type OrgTaskWave,
 } from '../core/org-task-graph.js';
@@ -151,10 +152,12 @@ export interface TaskEvidenceOptions extends TaskDirectMutationOptions {
 }
 
 export interface TaskBatchOptions extends TaskMutationBaseOptions {
-  /** Batch gate to apply: `start` or `done`, matching the single-task commands. */
+  /** Batch gate to apply: `start`, `done`, `cancel`, or `abort`, matching the single-task commands. */
   action: OrgTaskBatchAction | string;
   /** Repeatable stable-identity selectors; positions are rejected before any read. */
   task?: string[];
+  /** Reason required for batch `cancel` or `abort`. */
+  reason?: string;
 }
 
 export type TaskDoneOptions = TaskDirectMutationOptions;
@@ -684,6 +687,7 @@ export async function taskMutateCommand(
           summary: result.summary,
           details: result.details,
           ...(result.graph ? { graph: result.graph } : {}),
+          ...(result.newlyReady !== undefined ? { newlyReady: result.newlyReady } : {}),
           ...graphWarnings,
           ...rolePayload,
           ...(manualStartHint !== undefined ? { hint: manualStartHint } : {}),
@@ -717,8 +721,22 @@ export async function taskMutateCommand(
     console.log();
     console.log(renderRoleContractText(role));
   }
+  printNewlyReadyTasks(result.newlyReady);
   if (result.graph?.warning) {
     console.warn(`Warning: ${result.graph.warning.message}`);
+  }
+}
+
+function printNewlyReadyTasks(newlyReady: readonly OrgTaskNewlyReadyEntry[] | undefined): void {
+  if (newlyReady === undefined) return;
+  if (newlyReady.length === 0) {
+    console.log('No newly unblocked tasks.');
+    return;
+  }
+  console.log('Newly unblocked tasks:');
+  for (const item of newlyReady) {
+    const waveSuffix = item.wave !== undefined ? ` [wave ${item.wave}]` : '';
+    console.log(`- ${item.position} ${item.title} (id:${item.orgId})${waveSuffix}`);
   }
 }
 
@@ -919,9 +937,14 @@ function assertStableOrgTaskBatchSelectors(
   action: OrgTaskBatchAction | string,
   selectors: readonly string[]
 ): void {
-  if (action !== 'start' && action !== 'done') {
+  if (
+    action !== 'start' &&
+    action !== 'done' &&
+    action !== 'cancel' &&
+    action !== 'abort'
+  ) {
     throw new OrgTaskEditError(
-      `Invalid batch action '${String(action)}': expected start or done.`,
+      `Invalid batch action '${String(action)}': expected start, done, cancel, or abort.`,
       'invalid_batch_request'
     );
   }
@@ -946,6 +969,7 @@ export async function taskBatchCommand(options: TaskBatchOptions): Promise<void>
   const request: OrgTaskBatchRequest = {
     action: options.action as OrgTaskBatchAction,
     taskIds: options.task ?? [],
+    ...(options.reason !== undefined ? { reason: options.reason } : {}),
   };
   assertStableOrgTaskBatchSelectors(request.action, request.taskIds);
 
@@ -1036,6 +1060,7 @@ export async function taskBatchCommand(options: TaskBatchOptions): Promise<void>
           details: result.details,
           ...(result.error ? { error: result.error } : {}),
           ...(result.graph ? { graph: result.graph } : {}),
+          ...(result.newlyReady !== undefined ? { newlyReady: result.newlyReady } : {}),
           sourcePath,
           ...rootOutput,
         },
@@ -1054,6 +1079,7 @@ export async function taskBatchCommand(options: TaskBatchOptions): Promise<void>
     process.exitCode = 1;
     return;
   }
+  printNewlyReadyTasks(result.newlyReady);
   if (result.graph?.warning) console.warn(`Warning: ${result.graph.warning.message}`);
 }
 
