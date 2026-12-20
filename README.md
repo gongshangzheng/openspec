@@ -182,7 +182,7 @@ Full documentation lives at **[openspec.dev/docs](https://openspec.dev/docs)**.
 
 Third-party schema bundles distributed via standalone repositories — these provide opinionated workflows that integrate OpenSpec with other tools, similar to how [github/spec-kit's community extension catalog](https://github.com/github/spec-kit/tree/main/extensions) handles tool integrations.
 
-→ **[Browse the catalog](docs/customization.md#community-schemas)** in the customization docs.
+→ **[Browse the catalog](docs-lab/customize/schemas.md#community-schemas)** in the customization docs.
 
 
 ## Why OpenSpec?

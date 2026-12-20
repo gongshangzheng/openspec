@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Sixteen lines across both documentation trees used to state that `explore`
+// Sixteen lines across the documentation trees used to state that `explore`
 // creates no artifacts and writes no files, full stop (#1833). That has been
 // false since explore shipped (#467): the capture branch of
 // `src/core/templates/workflows/explore.ts` writes the planning artifacts the
@@ -22,12 +22,12 @@ import { fileURLToPath } from 'node:url';
 // unless you ask" is the wording this very test recommends.
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-// The pages that pitch explore to a user; `docs-lab/` is what the
-// documentation site publishes (`website/content/docs` is generated from it
-// and is not committed).
+// The pages that pitch explore to a user. `docs-lab/` is the documentation
+// source the site publishes; the legacy `docs/` tree was removed.
 const PAGES = [
   'README.md',
   'docs-lab/start/quickstart.md',
+  'docs-lab/guides/explore.md',
 ];
 
 /**
@@ -56,13 +56,7 @@ const FORBIDDEN: readonly RegExp[] = [
 ];
 
 /** Lines that contain a forbidden phrase without making the claim. */
-const ALLOW = [
-  // docs/commands.md and docs/troubleshooting.md quote this CLI message.
-  /"No artifacts ready"/,
-  // docs/commands.md describes which artifacts `/opsx:update` leaves to
-  // `/opsx:continue`. "no files yet" is about an update target, not explore.
-  /Artifacts with no files yet remain with/,
-];
+const ALLOW: readonly RegExp[] = [];
 
 const TEST_FILE = 'test/explore-docs-claims.test.ts';
 
@@ -96,5 +90,4 @@ describe('explore documentation', () => {
         `\n\n${offenders.join('\n')}`
     ).toEqual([]);
   });
-
 });

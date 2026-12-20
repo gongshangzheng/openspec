@@ -29,6 +29,9 @@ const normalize = (value: string): string => value.replace(/\r\n?/g, '\n').trim(
 const QUOTED_INSTRUCTION =
   /### Instructions\n\n[^\n]*\n\n(`{3,})md\n([\s\S]*?)\n\1\n/g;
 
+const QUOTED_TEMPLATE =
+  /### Structure\n\n[^\n]*\n\n(`{3,})md\n([\s\S]*?)\n\1\n/g;
+
 describe('published schema reference', () => {
   it('quotes every spec-driven instruction verbatim (#1952)', () => {
     const schema = parseSchema(
@@ -49,6 +52,28 @@ describe('published schema reference', () => {
       expect(instruction, `${id} has no instruction to quote`).not.toBe('');
       expect(normalize(quoted[index]), `${id} instruction is stale in ${path.basename(DOC_PATH)}`).toBe(
         normalize(instruction)
+      );
+    });
+  });
+
+  it('quotes every spec-driven template verbatim', () => {
+    const schema = parseSchema(
+      fs.readFileSync(path.join(SCHEMA_DIR, 'schema.yaml'), 'utf-8')
+    );
+    const doc = fs.readFileSync(DOC_PATH, 'utf-8').replace(/\r\n?/g, '\n');
+
+    const quoted = [...doc.matchAll(QUOTED_TEMPLATE)].map(match => match[2]);
+    const expected = schema.artifacts.map((artifact): [string, string] => [
+      artifact.template,
+      normalize(
+        fs.readFileSync(path.join(SCHEMA_DIR, 'templates', artifact.template), 'utf-8')
+      ),
+    ]);
+
+    expect(quoted).toHaveLength(expected.length);
+    expected.forEach(([template, content], index) => {
+      expect(normalize(quoted[index]), `${template} is stale in ${path.basename(DOC_PATH)}`).toBe(
+        content
       );
     });
   });

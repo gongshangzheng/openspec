@@ -3,7 +3,7 @@
 **Status: prose is landing page by page; the rest are skeletons** (real headings plus a
 one-line `>` job statement the site lifts into the page description). The live site
 builds from this tree: `website/docs.sync.config.mjs` maps these files to published
-pages, and the old `docs/` tree is no longer used by the site.
+pages; the legacy `docs/` tree was removed, leaving only fork release notes, community showcase, and task-graph demo assets.
 
 This README owns the structure: which pages exist and which page teaches what. The
 reverse view, from a job or message to the page that owns it, is
@@ -13,8 +13,8 @@ write them (style, voice, formatting) is the `write-openspec-docs` skill's
 
 ## The bar for every page
 
-Every page in docs-lab is written by hand, from scratch. The old `docs/` tree is source
-material for facts, never text to carry over.
+Every page in docs-lab is written by hand, from scratch. The removed legacy `docs/` tree is
+historical source material for facts, never text to carry over.
 
 What we're after is that the reader gets the idea: every page reads well and makes sense
 to anyone, whatever their level of skill, and above all it is simple. The worst thing we
@@ -163,14 +163,10 @@ the page or rewriting the goal in both places, never letting them drift.
 
 ## Old docs
 
-The `docs/` tree is legacy, and the plan is to remove it once docs-lab covers what it
-owns. It has become a bit of an AI slop mess, so nothing from it is carried over as text
-(see The bar for every page). Until it's removed it stays untouched: fixes land in
-docs-lab, never in `docs/`.
-
-[`sources.md`](sources.md) maps every current `docs/` page to its destination here: the
-source material while drafting, the redirect list at cutover. Cutover steps are in that
-file's [Cutover](sources.md#cutover) section.
+The legacy `docs/` tree was removed on 2026-12-17 after the docs-lab cutover. Only
+`docs/fork-release.md`, `docs/community.md`, and `docs/assets/` (demo media referenced by
+the root README and tests) remain. [`sources.md`](sources.md) keeps the historical
+old-to-new page mapping as a record of the cutover.
 
 ## Open TODOs
 

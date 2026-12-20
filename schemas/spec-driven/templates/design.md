@@ -19,3 +19,11 @@
 ## Risks / Trade-offs
 
 <!-- Known risks and trade-offs -->
+
+## Migration Plan
+
+<!-- Deployment, rollout, and rollback steps when applicable -->
+
+## Open Questions
+
+<!-- Unknowns that can safely be answered later without changing the specs, approach, or task breakdown -->
