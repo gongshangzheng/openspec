@@ -1,0 +1,63 @@
+* ADDED Requirements
+
+** Requirement: 读取接口默认返回最小决策字段并支持 --full 展开
+
+Org 任务读取命令（=task list=、=task current=、=task show=、=task next= 与 =task graph=）SHALL 默认仅返回执行决策所需的最小字段集合，MUST 不在默认响应中平铺全部 =:PROPERTIES:= 或冗长内部属性；当调用方显式传入 =--full= 时，读取接口 SHALL 展开完整的属性抽屉与扩展元数据。=task show= SHALL 支持一次传入多个任务选择器以批量读取任务详情。
+
+*** Scenario: task list 默认返回最小决策字段
+- *GIVEN* 任务抽屉包含 =:ID:=、=:FILES:=、=:ACCEPTANCE:= 及自定义属性 =:OWNER:=
+- *WHEN* 用户运行 =openspec task list --change <id> --json= 且未传入 =--full=
+- *THEN* 每个任务项仅返回决策最小字段（=id=、=orgId=、=position=、=state=、=title=）与整体进度摘要
+- *AND* 不返回原始 =:PROPERTIES:= 抽屉以及 =:ACCEPTANCE:=、=:OWNER:= 等冗长或内部属性
+
+*** Scenario: 传入 --full 按需展开完整属性
+- *GIVEN* 任务抽屉包含 =:FILES:=、=:RESOURCES:=、=:DRIVER:=、=:ROLE:=、=:EFFORT:= 与自定义属性 =:ACCEPTANCE:=
+- *WHEN* 用户运行 =openspec task show <selector> --change <id> --full --json= 或 =openspec task list --change <id> --full --json=
+- *THEN* 返回结果展开完整的派发声明、属性抽屉键值与层级结构引用（如 =parent=、=children=、=dependencyTasks=）
+
+*** Scenario: task show 支持批量读取多个任务
+- *GIVEN* 清单中存在多个叶任务
+- *WHEN* 用户运行 =openspec task show id:<org-id-1> id:<org-id-2> --change <id> --json=
+- *THEN* CLI 在单次调用中按传入顺序返回多条任务的最小决策详情
+- *AND* 若其中任一选择器无效，CLI 报错并指出无效选择器而不返回半成品
+
+*** Scenario: Windows 路径下读取最小载荷与展开载荷一致
+- *GIVEN* Windows 环境下存在含 CRLF 的 =tasks.org=
+- *WHEN* 用户分别以默认模式和 =--full= 模式读取任务
+- *THEN* 默认模式与 =--full= 模式的字段裁剪规则与 macOS、Linux 完全一致，源路径使用平台路径 API 规范化
+
+* MODIFIED Requirements
+
+** Requirement: 读取面暴露任务的派发声明
+
+当任务在属性抽屉里声明了 =:FILES:= 、 =:RESOURCES:= 、 =:DRIVER:= 、 =:ROLE:= 或 =:EFFORT:= ，波次与可推进派发查询（=task next --runnable --json= 含 =--waves=）以及显式传入 =--full= 的读取命令（=task list --full --json=、=task show --full --json=、=task graph --full --json=）SHALL 在对应任务节点上返回 =files= 、 =resources= 、 =driver= 、 =taskRole= 、 =effort= 字段。未声明的字段 MUST 不出现，不得以空数组或空字符串占位。=taskRole= 与 =effort= 按原样透传，读取面不解释取值含义。默认未传 =--full= 的 =task list=、=task show= 与 =task graph= 保持最小决策字段集合，不平铺全部属性抽屉。
+
+*** Scenario: 声明齐全的叶子任务
+- *GIVEN* 一个叶子任务的抽屉里有 =:FILES: src/a.ts,src/{b,c}.ts= 、 =:RESOURCES: test-db= 、 =:DRIVER: orca=
+- *WHEN* 用户运行 =task next --runnable --json=
+- *THEN* 该节点的 =files= 是三个原始条目、 =resources= 是 =["test-db"]= 、 =driver= 是 ="orca"=
+- *AND* 返回值保留原始书写顺序与条目文本，不做 glob 展开
+
+*** Scenario: 未声明的任务
+- *WHEN* 一个任务没有这些键
+- *THEN* 输出里既没有 =files= 也没有 =resources= 、 =driver= 、 =taskRole= 、 =effort=
+- *AND* 不因为缺少它们而报错或被跳过
+
+*** Scenario: 排除表达式原样返回
+- *GIVEN* =:FILES: src/**/*.ts,!src/generated/**=
+- *WHEN* 读取任务（在派发查询或 =--full= 模式下）
+- *THEN* =files= 返回两个条目，包含 =!= 开头的排除项
+- *AND* 是否展开由调用方决定
+
+*** Scenario: 角色与估工提示原样透传
+- *GIVEN* 一个叶子任务的抽屉里有 =:ROLE: executor= 与 =:EFFORT: M=
+- *WHEN* 用户运行 =task show --full --json= 或 =task next --runnable --waves --json=
+- *THEN* 该节点的 =taskRole= 是 ="executor"= 、 =effort= 是 ="M"=
+- *AND* 读取面不改写、不规范化、也不校验这两个取值是否属于任何已知集合
+- *AND* 顶层不因节点提示生成 =roleContract= ，节点提示与执行角色合同互不影响
+
+*** Scenario: 波次视图沿用同一透传规则
+- *GIVEN* 波次中的任务声明了 =:ROLE:= 与 =:EFFORT:=
+- *WHEN* 用户查询波次
+- *THEN* =waves= 中对应任务项带相同字段与取值
+- *AND* 未声明时这两个字段在波次项里也不出现

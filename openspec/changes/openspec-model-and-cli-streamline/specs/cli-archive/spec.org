@@ -1,0 +1,41 @@
+* ADDED Requirements
+
+** Requirement: 归档前全量兜底校验
+
+=openspec archive= 在未传入 =--no-validate= 时 SHALL 强制绕过增量校验缓存，对目标变更执行 Spec、Model 与 Graph 全量兜底校验；任一检查器报告 =ERROR= 时 MUST 阻断归档并保持活跃变更目录与主规格、主模型目录均未修改。
+
+*** Scenario: 归档前忽略增量缓存执行全量检查
+- *GIVEN* 变更的增量校验缓存中已记录上次通过状态
+- *WHEN* 用户执行 =openspec archive <change-id> --yes=
+- *THEN* 归档流程仍完整运行 Spec、Model 与 Graph 全部检查器后再继续归档
+
+*** Scenario: 模型或任务图存在错误时阻断归档
+- *GIVEN* 变更包含非法的 =model.mmd= 或含依赖回环的 =tasks.org=
+- *WHEN* 用户执行 =openspec archive <change-id> --yes= 且未传 =--no-validate=
+- *THEN* 命令以非零状态失败并报告具体错误，活跃变更目录与 =openspec/models/= 保持不变
+
+** Requirement: 长期模型提升合并与一次性模型归档
+
+当归档的变更包含 =model.mmd= 时，=openspec archive= SHALL 根据模型声明的生命周期决定去向：声明为长期有效（带合法目标文件名）的模型 MUST 在事务中提升并合并至 =openspec/models/<target>.mmd=，按文件隔离命名空间且不写入全局实体注册表；一次性模型（默认或显式声明一次性）MUST 仅随变更目录归档至 =openspec/changes/archive/YYYY-MM-DD-<change-id>/model.mmd=，不得写入 =openspec/models/=。若归档过程中途失败，已写入的 =openspec/models/= 变更 MUST 随事务回滚。
+
+*** Scenario: 长期有效模型在归档时提升至 openspec/models/
+- *GIVEN* 活跃变更中的 =model.mmd= 顶部声明长期作用域与合法目标名 =change-lifecycle=，且所有检查通过
+- *WHEN* 用户执行 =openspec archive <change-id> --yes=
+- *THEN* 归档流程将该模型写入 =openspec/models/change-lifecycle.mmd=，同时把变更目录移入归档目录
+- *AND* 仓内不生成全局实体注册表文件，也不生成 =model.view.json=
+
+*** Scenario: 一次性模型仅随 change 归档
+- *GIVEN* 活跃变更中的 =model.mmd= 未声明长期作用域或显式声明一次性作用域
+- *WHEN* 用户执行 =openspec archive <change-id> --yes=
+- *THEN* =model.mmd= 仅随变更目录移动到 =openspec/changes/archive/YYYY-MM-DD-<change-id>/model.mmd=
+- *AND* =openspec/models/= 目录不被创建或修改
+
+*** Scenario: 归档失败时回滚模型提升事务
+- *GIVEN* 活跃变更包含长期有效模型，但在最终移动归档目录前发生失败
+- *WHEN* =openspec archive= 中止并执行恢复
+- *THEN* =openspec/models/<target>.mmd= 恢复至归档前的原内容或被撤销新增，活跃变更保留在原路径
+
+*** Scenario: Windows 路径下校验模型目标 Containment
+- *GIVEN* Windows 环境下执行归档，且模型目标名包含非法路径穿越或反斜杠
+- *WHEN* =openspec archive= 准备提升模型
+- *THEN* 归档拒绝越界目标路径并中止，不向 =openspec/models/= 之外写入任何文件

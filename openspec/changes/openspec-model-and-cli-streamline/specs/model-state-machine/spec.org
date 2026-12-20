@@ -1,0 +1,63 @@
+* Purpose
+
+定义 OpenSpec 顶层逻辑抽象文件 =model.mmd= 的 Mermaid 状态机语法子集、轻量迁移标签规范、机器校验规则、仓内 =openspec/models/= 文件隔离命名空间，以及禁用 =model.view.json= 视图副文件的边界。
+
+* ADDED Requirements
+
+** Requirement: model.mmd 状态机语法与轻量迁移标签
+
+=model.mmd= SHALL 使用 Mermaid =stateDiagram-v2= 声明顶层状态机，并支持轻量迁移标签语法 =event [guard] / effect # note=。机器解析与校验 SHALL 检查状态机结构与 =[guard]= 合法性，并完全忽略 =#= 及其后的行尾备注。
+
+*** Scenario: 合法的状态机与完整轻量标签通过校验
+- *GIVEN* =model.mmd= 以 =stateDiagram-v2= 开头，包含从 =[*]= 出发的完整状态迁移，且迁移标签采用 =event [guard] / effect # 中文备注=
+- *WHEN* 状态机检查器校验该文件
+- *THEN* 检查器忽略 =#= 后的备注文本，验证迁移结构与 =[guard]= 语法有效，并报告校验通过
+
+*** Scenario: 非法的 guard 语法被拒绝并报告行号
+- *GIVEN* =model.mmd= 中某条迁移包含空方括号 =[]=、未闭合的 =[guard= 或同一迁移上出现多个不合法 guard 块
+- *WHEN* 状态机检查器校验该文件
+- *THEN* 检查器返回 =ERROR= 诊断，明确指出来源文件路径、出错行号与修复建议
+
+*** Scenario: 不可达状态或缺少初始迁移被诊断
+- *GIVEN* =model.mmd= 缺少从 =[*]= 出发的初始迁移，或存在无法从 =[*]= 到达的孤立状态
+- *WHEN* 状态机检查器校验该文件
+- *THEN* 检查器返回结构 =ERROR=，点名孤立状态或缺失的初始迁移位置
+
+*** Scenario: 仅修改注释或备注不影响机器校验结论
+- *GIVEN* 一份已通过校验的 =model.mmd=
+- *WHEN* 作者仅修改某条迁移标签中 =#= 后的备注文字或新增 =%%= 注释行
+- *THEN* 状态机检查器仍然通过，不因备注文字变化产生告警或错误
+
+** Requirement: 长期模型按文件隔离命名空间
+
+仓内持久模型目录 =openspec/models/= SHALL 以单个 =.mmd= 文件作为独立命名空间隔离状态与事件名称；OpenSpec MUST 不引入也不维护跨文件的全仓全局实体注册表。
+
+*** Scenario: 不同模型文件可独立复用同名状态
+- *GIVEN* =openspec/models/auth-flow.mmd= 与 =openspec/models/sync-flow.mmd= 均定义了名为 =Idle= 与 =Failed= 的状态
+- *WHEN* 状态机检查器分别校验两份模型文件
+- *THEN* 两份文件各自在其文件命名空间内独立通过校验，不触发跨文件命名冲突，也不要求在全局注册表登记实体
+
+*** Scenario: 持久化元数据声明目标文件名
+- *GIVEN* 变更目录中的 =model.mmd= 顶部声明了 ~%% openspec-model: scope=persistent target=change-lifecycle~
+- *WHEN* 解析模型元数据
+- *THEN* 解析器识别其为长期有效模型并将目标文件限定在 =openspec/models/change-lifecycle.mmd=
+- *AND* 若 =target= 包含路径分隔符、相对跳出段或非法字符，校验器直接报 =ERROR= 拒绝
+
+*** Scenario: Windows 路径下校验模型与目标 containment
+- *GIVEN* 运行环境为 Windows 且路径含反斜杠或盘符前缀
+- *WHEN* 检查器校验 =model.mmd= 并解析 =openspec/models/= 目标路径
+- *THEN* 路径使用平台路径 API 拼接，拒绝越出 =openspec/models/= 的任何目标路径
+
+** Requirement: 禁用 model.view.json 视图副文件
+
+OpenSpec SHALL 将排版、缩放、线宽等画布参数视为前端本地偏好，MUST 不在变更目录或模型目录创建、更新或读取 =model.view.json=。
+
+*** Scenario: 工作流执行期间不生成 model.view.json
+- *GIVEN* 一个包含 =model.mmd= 的活跃 Org 变更
+- *WHEN* 用户执行状态查询、校验、任务读取或归档命令
+- *THEN* 变更目录与 =openspec/models/= 下均不会生成 =model.view.json=
+
+*** Scenario: 变更目录出现手工放置的 model.view.json 时发出警告
+- *GIVEN* 作者在 =openspec/changes/<id>/= 下手工放入了 =model.view.json=
+- *WHEN* 用户执行 =openspec validate <id>=
+- *THEN* 校验报告发出 =WARNING= 说明视图偏好不属于变更制品、不应随 change 存盘，并在 =--strict= 模式下视为失败

@@ -1,0 +1,165 @@
+#+TITLE: Tasks
+#+STARTUP: num
+#+OPENSPEC_TASK_MODEL: leaf-v1
+#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED
+
+* TODO Wave 1：核心底座并行实施（模型检查器、系统缓存任务图、五文件可选 Schema）
+:PROPERTIES:
+:ID: 45318b22-4bbf-4bf4-a879-3b72f25e99ab
+:END:
+并行建设三个互不重叠的核心基础模块：~model.mmd~ 状态机解析与校验器、迁移至操作系统缓存目录的按需任务图存储，以及支持 ~optional: true~ 的五文件布局 schema 与模板。
+
+** TODO 实现 model.mmd 状态机解析与内置校验器
+:PROPERTIES:
+:ID: bda19992-e08f-4ca2-8cc7-e991f05a871c
+:FILES: src/core/model/state-machine-parser.ts,src/core/model/state-machine-checker.ts,src/core/model/index.ts,test/core/model-state-machine-checker.test.ts
+:ACCEPTANCE: npx vitest run test/core/model-state-machine-checker.test.ts
+:END:
+在 ~src/core/model/~ 下新增 Mermaid ~stateDiagram-v2~ 解析器与状态机检查器（对齐 ~built-in-state-machine-check~），支持 ~event [guard] / effect # note~ 轻量迁移标签与 ~%% openspec-model:~ 头部作用域元数据，校验结构可达性、初始迁移、死锁警告与 ~[guard]~ 合法性，并忽略 ~#~ 行尾备注。
+
+*** Acceptance Criteria
+先写失败测试，覆盖合法 ~stateDiagram-v2~ 与 ~event [guard] / effect # note~ 通过校验、忽略 ~#~ 备注与 ~%%~ 注释、检测缺失 ~[*]~ 初始迁移与不可达孤立状态、拒绝空 ~[]~ 或未闭合 ~[guard~ 并给出文件路径与行号。
+解析 ~%% openspec-model:~ 元数据时区分 ~scope=persistent~（校验合法 kebab-case ~target~ 且拒绝路径穿越）与默认 ~scope=ephemeral~。
+两个独立 ~.mmd~ 文件复用同名状态时各自通过校验，不建立全仓全局实体注册表。
+所有路径构造使用 ~path.join~ / ~path.resolve~，集成测试在真实临时目录运行且不使用 ~vi.mock~。
+执行 ~npx vitest run test/core/model-state-machine-checker.test.ts~ 全部通过。
+
+** TODO 将任务图缓存迁移至系统缓存目录并移除仓内图文件写入
+:PROPERTIES:
+:ID: 6e6fbefd-5fe3-4793-8b7e-d53f8861a43e
+:FILES: src/core/org-task-graph-store.ts,src/core/org-task-graph.ts,src/core/org-task-editor.ts,src/core/org-task-graph-serve.ts,src/utils/task-progress.ts,test/core/org-task-graph-store.test.ts,test/core/org-task-graph.test.ts,test/core/org-task-commit-recovery.test.ts,test/core/org-task-editor.test.ts,test/core/org-task-graph-serve.test.ts
+:ACCEPTANCE: npx vitest run test/core/org-task-graph-store.test.ts test/core/org-task-graph.test.ts test/core/org-task-commit-recovery.test.ts test/core/org-task-editor.test.ts test/core/org-task-graph-serve.test.ts
+:END:
+改造 ~src/core/org-task-graph-store.ts~ 及全部调用方，取消在 ~openspec/changes/<id>/~ 内持久化 ~task-graph.json~ / ~graph.json~，改为由消费方按需从 ~tasks.org~ 实时生成，仅在系统临时/缓存目录（优先 ~OPENSPEC_CACHE_DIR~，其次平台缓存或 ~os.tmpdir()~）按规范化路径作用域与 ~sourceSha256~ 复用；缓存缺失、损坏或不可写时自动实时重算，不产生仓内残留文件与持久化警告噪音。
+
+*** Acceptance Criteria
+先写失败测试：对包含 ~tasks.org~ 的临时变更执行图读取与任务写入，断言变更目录下既不生成 ~task-graph.json~ 也不生成 ~graph.json~ 或 ~model.view.json~，缓存落点位于系统临时/缓存目录。
+命中相同 ~sourceSha256~ 时复用系统缓存；修改 ~tasks.org~、删除或损坏缓存文件后即时重算并返回最新图。
+系统缓存目录不可写时任务读取与写入仍正常完成，不阻断主流程。
+Windows、macOS、Linux 路径均通过 ~path.join~ / ~path.resolve~ 拼接，CRLF 与 BOM 保留不变，所有测试不使用 ~vi.mock~。
+执行 ~npx vitest run test/core/org-task-graph-store.test.ts test/core/org-task-graph.test.ts test/core/org-task-commit-recovery.test.ts test/core/org-task-editor.test.ts test/core/org-task-graph-serve.test.ts~ 全部通过。
+
+** TODO 扩展 Schema 可选制品机制并更新五文件布局与模板
+:PROPERTIES:
+:ID: 76b82ae6-d177-487a-933d-a0db6dc918d0
+:FILES: src/core/artifact-graph/types.ts,src/core/artifact-graph/graph.ts,src/core/artifact-graph/instruction-loader.ts,src/commands/workflow/status.ts,schemas/spec-driven-org/schema.yaml,schemas/spec-driven-org/templates/design.org,schemas/spec-driven-org/templates/model.mmd,test/core/artifact-graph/graph.test.ts,test/core/artifact-graph/instruction-loader.test.ts
+:ACCEPTANCE: npx vitest run test/core/artifact-graph/graph.test.ts test/core/artifact-graph/instruction-loader.test.ts
+:END:
+为 ~ArtifactSchema~ 增加 ~optional?: boolean~ 并在 ~ArtifactGraph~、~instruction-loader~ 与 ~status~ 中实现可选制品不阻塞规划完成与下游必选制品；更新 ~schemas/spec-driven-org/schema.yaml~ 为五文件精简布局（必需 ~proposal.org~、~specs/**/spec.org~、~tasks.org~；可选 ~design.org~ 与 ~model.mmd~），更新 ~design.org~ 模板剥离核心状态机抽象，并新增 ~schemas/spec-driven-org/templates/model.mmd~。
+
+*** Acceptance Criteria
+先写失败测试：在标记 ~design~ 与 ~model~ 为 ~optional: true~ 的 schema 中，仅创建 ~proposal.org~、~specs/<cap>/spec.org~ 与 ~tasks.org~ 时，~isComplete()~ 返回 true 且 ~tasks~ 不被缺失的可选制品阻塞。
+~openspec status --json~ 对可选制品标明 ~optional: true~；可选文件实际存在时进入 ~contextFiles~，缺失时不进入 ~missingArtifacts~。
+~schemas/spec-driven-org/schema.yaml~ 声明五层制品并明确 ~design.org~ 仅承接架构方案、模块划分、技术取舍、风险与边界说明，状态机与执行流程抽象归属 ~model.mmd~；~tasks~ 指令明确由 CLI 自动生成稳定 ~:ID:~，不要求手写 UUID。
+新增 ~schemas/spec-driven-org/templates/model.mmd~ 示范合法 ~stateDiagram-v2~ 与 ~event [guard] / effect # note~ 语法。
+执行 ~npx vitest run test/core/artifact-graph/graph.test.ts test/core/artifact-graph/instruction-loader.test.ts~ 全部通过。
+
+* TODO Wave 2：校验、归档与读取面并行实施
+:PROPERTIES:
+:ID: 54aa8b4e-410c-4fdf-ad46-9c28aac31f84
+:END:
+在 Wave 1 三个基础模块完成后，并行推进双检查器与增量 ~validate~、~archive~ 全量兜底与长期模型提升、以及任务读取接口最小载荷与 ~--full~ / 批量读取改造。
+
+** TODO 接入 Model/Graph 双检查器与增量 openspec validate
+:PROPERTIES:
+:ID: a2c68e37-2605-4c07-9c9c-20a372733922
+:DEPENDS_ON: bda19992-e08f-4ca2-8cc7-e991f05a871c, 6e6fbefd-5fe3-4793-8b7e-d53f8861a43e
+:FILES: src/core/validation/graph-checker.ts,src/core/validation/incremental-cache.ts,src/core/validation/validator.ts,src/commands/validate.ts,src/cli/index.ts,test/core/validation/graph-checker.test.ts,test/commands/validate-incremental.test.ts
+:ACCEPTANCE: npx vitest run test/core/validation/graph-checker.test.ts test/commands/validate-incremental.test.ts
+:END:
+新增 Graph 检查器（校验 ~tasks.org~ 依赖回环、悬空依赖与波次合法性）与基于操作系统缓存目录的增量校验指纹（按文件内容 SHA-256 记录已通过的 Model 与 Graph 快照）；在 ~Validator~、~ValidateCommand~ 与 ~src/cli/index.ts~ 中接入双检查器、增量跳过机制、~model.view.json~ 残留警告以及 ~--full~ 强制全量复核选项。
+
+*** Acceptance Criteria
+先写失败测试：存在依赖回环或悬空依赖的 ~tasks.org~ 与非法 ~model.mmd~ 在 ~openspec validate <id>~ 下报 ~ERROR~ 并返回非零退出码；变更目录存在手工放入的 ~model.view.json~ 时报 ~WARNING~（~--strict~ 失败）。
+连续两次 ~openspec validate <id> --json~ 时，仅修改 ~tasks.org~ 会运行 Graph 检查器并跳过未变的 Model 检查器；仅修改 ~model.mmd~ 会运行 Model 检查器并跳过未变的 Graph 检查器。
+传入 ~--full~ 时强制同时运行 Model 与 Graph 检查器；上一次失败的域不写入通过快照，下一次必须重跑。
+增量缓存落盘在操作系统缓存目录，不在仓库或变更目录创建任何缓存文件，路径使用 ~path.join~ 构造且不使用 ~vi.mock~。
+执行 ~npx vitest run test/core/validation/graph-checker.test.ts test/commands/validate-incremental.test.ts~ 全部通过。
+
+** TODO 实现 archive 全量兜底校验与长期模型提升至 openspec/models/
+:PROPERTIES:
+:ID: d30996a1-a639-430f-b05b-8cb6ec6c3096
+:DEPENDS_ON: bda19992-e08f-4ca2-8cc7-e991f05a871c, 6e6fbefd-5fe3-4793-8b7e-d53f8861a43e
+:FILES: src/core/models-apply.ts,src/core/archive.ts,test/core/models-apply.test.ts,test/commands/archive-org.test.ts
+:ACCEPTANCE: npx vitest run test/core/models-apply.test.ts test/commands/archive-org.test.ts
+:END:
+新增 ~src/core/models-apply.ts~ 处理长期 ~model.mmd~ 到 ~openspec/models/<target>.mmd~ 的事务性提升与回滚（按文件隔离命名空间、不建全仓全局实体注册表），并在 ~src/core/archive.ts~ 中确保未传 ~--no-validate~ 时忽略增量缓存强制执行 Spec/Model/Graph 全量兜底校验，一次性模型仅随 change 归档。
+
+*** Acceptance Criteria
+先写失败测试：归档前即使存在增量通过缓存，~openspec archive~ 仍强制执行 Spec、Model 与 Graph 全量检查，非法 ~model.mmd~ 或含环 ~tasks.org~ 阻断归档且不改动磁盘文件。
+声明 ~scope=persistent~ 与合法 ~target~ 的 ~model.mmd~ 在归档时写入 ~openspec/models/<target>.mmd~；未声明或声明 ~scope=ephemeral~ 的 ~model.mmd~ 仅随变更移入 ~openspec/changes/archive/YYYY-MM-DD-<id>/model.mmd~，不触碰 ~openspec/models/~。
+归档在最终移动阶段失败时，~openspec/models/~ 的写入随事务完整回滚，活跃变更保留原位。
+拒绝任何指向 ~openspec/models/~ 之外的目标路径（含 Windows 反斜杠与 ~..~ 穿越），测试使用 ~path.join~ 且不使用 ~vi.mock~。
+执行 ~npx vitest run test/core/models-apply.test.ts test/commands/archive-org.test.ts~ 全部通过。
+
+** TODO 精简任务读取默认载荷并新增 --full 展开与批量读取
+:PROPERTIES:
+:ID: 3f1c7ab1-40bf-40ac-890c-2b7916ab6e7e
+:DEPENDS_ON: 6e6fbefd-5fe3-4793-8b7e-d53f8861a43e
+:FILES: src/cli/commands/task.ts,src/commands/task.ts,test/commands/org-task-reading.test.ts,test/commands/org-task-graph.test.ts
+:ACCEPTANCE: npx vitest run test/commands/org-task-reading.test.ts test/commands/org-task-graph.test.ts
+:END:
+更新 ~src/cli/commands/task.ts~ 与 ~src/commands/task.ts~，使 ~task list~、~task current~、~task show~、~task next~ 与 ~task graph~ 默认仅返回决策所需最小字段，不平铺全部 ~:PROPERTIES:~ 与冗长内部属性；新增 ~--full~ 按需展开完整属性与层级引用，并让 ~task show <task-id...>~ 支持单次批量读取多个任务。
+
+*** Acceptance Criteria
+先写失败测试：~task list --json~ 与 ~task show <id> --json~ 默认返回最小决策字段，不包含自定义抽屉属性（如 ~:ACCEPTANCE:~、~:OWNER:~）及完整属性抽屉转储。
+传入 ~--full~ 时 ~task list~、~task show~ 与 ~task graph~ 展开完整属性抽屉、派发声明与层级引用（~parent~、~children~、~dependencyTasks~）。
+~task next --runnable --waves --json~ 保持波次派发必需字段（~files~、~resources~、~driver~、~taskRole~、~effort~）原样透传，同时不平铺无关内部属性。
+~task show id:<a-id> id:<b-id> --change <id> --json~ 单次返回多条任务；任一选择器不存在时整体报错且不输出半成品。
+执行 ~npx vitest run test/commands/org-task-reading.test.ts test/commands/org-task-graph.test.ts~ 全部通过。
+
+* TODO Wave 3：技能模板精简与补全注册表同步并行实施
+:PROPERTIES:
+:ID: b4659caa-29e4-499b-b2b4-0e133061f7cb
+:END:
+在 Schema、~validate~ 与 ~task~ CLI 接口稳定后，并行更新执行与规划技能模板（同步生成仓内 ~skills/~）以及补全注册表。
+
+** TODO 精简 openspec-apply-change 与规划技能模板并重生成 skills/
+:PROPERTIES:
+:ID: e7787062-8a79-448c-9b01-86fd67cdefb5
+:DEPENDS_ON: 76b82ae6-d177-487a-933d-a0db6dc918d0, 3f1c7ab1-40bf-40ac-890c-2b7916ab6e7e
+:FILES: src/core/templates/workflows/apply-change.ts,src/core/templates/workflows/propose.ts,src/core/templates/workflows/continue-change.ts,src/core/templates/workflows/ff-change.ts,src/core/templates/workflows/update-change.ts,src/core/templates/workflows/archive-change.ts,src/core/templates/workflows/verify-change.ts,skills/openspec-apply-change/SKILL.md,skills/openspec-propose/SKILL.md,skills/openspec-continue-change/SKILL.md,skills/openspec-ff-change/SKILL.md,skills/openspec-update-change/SKILL.md,skills/openspec-archive-change/SKILL.md,skills/openspec-verify-change/SKILL.md,test/core/templates/skillssh-parity.test.ts
+:ACCEPTANCE: pnpm build && pnpm generate:skills && npx vitest run test/core/templates/skillssh-parity.test.ts test/core/templates/org-schema-markup-instructions.test.ts test/core/templates/workflow-org-routing.test.ts
+:END:
+精简 ~src/core/templates/workflows/apply-change.ts~，移除与执行无关的 ~task graph~ 渲染参数说明（~--format~、~--serve~、~--depth~、~--max-nodes~、~--output~、~--include-evidence-body~），仅保留核心状态机执行命令提醒、批量读取与灵活派发提示（不限定死顺序）；同步更新规划/归档/校验模板中的五文件布局与 ~design.org~ / ~model.mmd~ 职责分工，运行 ~pnpm build && pnpm generate:skills~ 同步仓内 ~skills/*/SKILL.md~。
+
+*** Acceptance Criteria
+~skills/openspec-apply-change/SKILL.md~ 不包含 ~--format~、~--serve~、~--depth~、~--max-nodes~、~--output~、~--include-evidence-body~ 等非执行渲染参数说明，保留核心状态机执行命令、~--full~ / 批量读取与灵活并行波次派发提醒。
+规划类技能模板明确五文件布局，并说明 ~design.org~ 专注架构与权衡、核心状态机与执行流归属 ~model.mmd~、长期模型在 ~archive~ 时提升至 ~openspec/models/~。
+执行 ~pnpm build && pnpm generate:skills~ 后仓内 ~skills/~ 与模板源码完全一致。
+执行 ~npx vitest run test/core/templates/skillssh-parity.test.ts test/core/templates/org-schema-markup-instructions.test.ts test/core/templates/workflow-org-routing.test.ts~ 全部通过。
+
+** TODO 同步补全注册表并验证四类 Shell 补全一致性
+:PROPERTIES:
+:ID: 0a67f1bc-59d3-4b11-83ac-2a47dfff00e6
+:DEPENDS_ON: a2c68e37-2605-4c07-9c9c-20a372733922, 3f1c7ab1-40bf-40ac-890c-2b7916ab6e7e
+:FILES: src/core/completions/command-registry.ts,test/core/completions/command-registry.test.ts
+:ACCEPTANCE: npx vitest run test/core/completions/command-registry.test.ts
+:END:
+在 ~src/core/completions/command-registry.ts~ 中为 ~validate~ 与 ~task list/current/show/next/graph~ 同步登记 ~--full~ 标志，并同步 ~task show~ 批量位置参数定义，确保与 Commander 命令树及 zsh、bash、fish、powershell 四类补全生成器完全一致。
+
+*** Acceptance Criteria
+~COMMAND_REGISTRY~ 中的 ~validate~ 与全部相关 ~task~ 读取子命令标志及位置参数与 Commander 实际注册完全一致。
+zsh、bash、fish、powershell 四个补全生成器均正确输出新增的 ~--full~ 选项。
+执行 ~npx vitest run test/core/completions/command-registry.test.ts~ 全部通过。
+
+* TODO Wave 4：文档更新与跨平台端到端验收
+:PROPERTIES:
+:ID: 0e6d0975-1654-4ed0-84a6-096d1abe2c71
+:END:
+待前三个波次全部合入后，更新 CLI 参考文档并运行覆盖完整五层模型、缓存隔离、增量校验与归档模型提升的端到端测试及跨平台验证。
+
+** TODO 更新用户文档并完成跨平台 E2E 验收与全量检查
+:PROPERTIES:
+:ID: 4177ce99-19b2-49c4-b68a-4b15ffab85da
+:DEPENDS_ON: a2c68e37-2605-4c07-9c9c-20a372733922, d30996a1-a639-430f-b05b-8cb6ec6c3096, e7787062-8a79-448c-9b01-86fd67cdefb5, 0a67f1bc-59d3-4b11-83ac-2a47dfff00e6
+:FILES: docs/cli.md,docs-lab/reference/cli.md,test/cli-e2e/model-and-cli-streamline.test.ts
+:ACCEPTANCE: npx vitest run test/cli-e2e/model-and-cli-streamline.test.ts test/specs/org-emphasis.test.ts && pnpm lint
+:END:
+在 ~docs/cli.md~ 与 ~docs-lab/reference/cli.md~ 中补充五文件精简布局、~model.mmd~ 与 ~openspec/models/~ 规则、系统缓存目录任务图、增量 ~validate~ / ~--full~ 以及最小载荷与批量任务读取说明；新增 ~test/cli-e2e/model-and-cli-streamline.test.ts~ 通过真实 CLI 子进程验证端到端闭环与跨平台路径处理，并完成 Windows CI 路径验证。
+
+*** Acceptance Criteria
+~docs/cli.md~ 与 ~docs-lab/reference/cli.md~ 清晰说明五层模型布局、取消 ~model.view.json~ 与仓内 ~task-graph.json~、双检查器增量触发与 ~archive~ 全量兜底、以及任务读取 ~--full~ 与批量 ~task show~ 用法。
+~test/cli-e2e/model-and-cli-streamline.test.ts~ 启动真实 CLI 进程跑通：创建五文件变更 -> 校验 ~model.mmd~ 与 ~tasks.org~ 并验证增量跳过 -> 确认仓内无 ~task-graph.json~ / ~model.view.json~ -> 验证默认最小读取与 ~--full~ / 批量读取 -> 验证长期模型归档提升至 ~openspec/models/~ 及一次性模型仅归档，全部路径以 ~path.join~ 构造并含 CRLF 用例。
+执行 ~npx vitest run test/cli-e2e/model-and-cli-streamline.test.ts test/specs/org-emphasis.test.ts~ 与 ~pnpm lint~ 全部通过，且 ~openspec validate openspec-model-and-cli-streamline --strict~ 退出码为 0。
+在 Windows CI 环境下通过本变更全部路径与缓存相关测试并记录 CI 验证结果。

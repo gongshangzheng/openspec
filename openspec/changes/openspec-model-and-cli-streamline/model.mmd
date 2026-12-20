@@ -1,0 +1,16 @@
+%% openspec-model: scope=persistent target=change-lifecycle
+stateDiagram-v2
+    [*] --> Proposed : new_change [valid_kebab_id] / create_change_dir # 仅写入基础目录与元数据
+    Proposed --> Specified : author_specs [has_delta_or_skip_specs] / write_spec_deltas # 必需层：外部契约
+    Specified --> Modeled : author_model [state_machine_needed] / write_model_mmd # 可选层：顶层状态机抽象
+    Specified --> Planned : author_tasks [specs_ready] / generate_tasks_with_auto_ids # 跳过可选 model 与 design 时直接进入任务派生
+    Modeled --> Planned : author_tasks [model_valid] / derive_leaf_tasks # 从模型派生原子叶子任务
+    Planned --> Validating : run_validate [incremental_enabled] / compute_content_hashes # 按内容哈希增量触发双检查器
+    Validating --> Planned : validation_failed [model_or_graph_error] / emit_diagnostics # 阻断并指出具体路径与行号
+    Validating --> Executing : validation_passed [changed_checkers_clean] / unlock_wave_dispatch # 仅复核变更项，未改动项跳过
+    Executing --> Executing : run_wave [disjoint_files_and_resources] / execute_leaves_and_record_evidence # 缓存任务图存于系统临时目录，不进 Git
+    Executing --> PreArchiveCheck : request_archive [all_leaves_closed] / force_full_validation # 归档前全量兜底，忽略增量跳过
+    PreArchiveCheck --> Executing : full_check_failed [any_spec_model_or_graph_error] / block_archive # 全量检查失败时保持活跃目录不变
+    PreArchiveCheck --> Archived : full_check_passed [model_persistent] / promote_model_and_merge_specs # 长期模型提升合并至 openspec/models/
+    PreArchiveCheck --> Archived : full_check_passed [model_ephemeral_or_absent] / merge_specs_and_archive_change # 一次性模型仅随 change 归档
+    Archived --> [*] : move_completed [archive_verified] / release_claim # 释放归档声明并完成收尾

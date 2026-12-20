@@ -1,0 +1,80 @@
+#+TITLE: 精简 OpenSpec 五层模型布局、去仓内图持久化与 CLI 校验读取面
+#+STATUS: draft
+#+CREATED: 2026-12-20
+
+* Why
+
+当前 OpenSpec 的 Org 工作流在规划制品分层、派生文件落盘、校验触发粒度以及任务读取载荷四个方面存在明显冗余与噪音，直接拖累了人机协作与多代理并行执行的效率。
+
+第一，规划制品的职责边界不清。现有 ~spec-driven-org~ schema 将 ~proposal.org~、~specs/~、~design.org~ 与 ~tasks.org~ 全部列为串联产物，缺少独立的状态机/执行流抽象层，导致核心状态迁移与不变量被迫混写在面向人的 ~design.org~ 散文中，既难以被机器校验，又增加了 ~design.org~ 的维护成本；同时部分轻量变更并不需要冗长的架构设计文档，却仍被流程要求补齐 ~design.org~。
+
+第二，派生缓存文件污染变更目录与版本库。现行实现会在每个活跃 change 目录下持久化 ~task-graph.json~（历史上亦称 ~graph.json~），并且社区中存在把前端视图偏好（如排版、缩放、线宽）存为 ~model.view.json~ 的倾向。派生图本可由 ~tasks.org~ 按内容哈希即时重建，写入仓内既容易引发合并冲突与脏工作区，又混淆了“声明式源文件”与“派生运行缓存”的边界；视图偏好更属于前端本地状态，不应随 change 存盘。
+
+第三，校验缺少面向模型与任务图的双检查器，且每次 ~openspec validate~ 均做全量检查。随着变更引入 ~model.mmd~ 状态机模型与复杂的 ~tasks.org~ 依赖波次，全量重复校验会带来不必要的开销，而归档前又必须有一次不可跳过的全量兜底检查以防错漏。
+
+第四，读取面与执行技能提示存在明显上下文膨胀。~openspec task~ 系列读取接口暴露了过多内部或冗余属性，且 ~openspec-apply-change/SKILL.md~ 混入了与执行无关的 ~task graph~ 渲染参数说明（如 ~--format~、~--serve~、~--depth~、~--max-nodes~ 等），挤占了执行代理的上下文窗口；同时写作 ~design.org~ 的提示词与模板也未将状态机抽象清晰剥离至 ~model.mmd~。
+
+* What Changes
+
+1. *确立五层推演模型与 5 文件精简布局*（~openspec/changes/<id>/~）
+   - ~proposal.org~（必需，面向人）：记录变更动机、目标、范围边界与影响面。
+   - ~specs/<capability-path>/spec.org~（必需，面向机器；仅在声明 ~skip_specs: true~ 时跳过）：以 ~Requirement~ / ~Scenario~ 描述外部可观测契约。
+   - ~design.org~（按需，面向人）：记录架构方案、模块划分、技术取舍、风险与边界说明；不再混入核心状态机或执行流程抽象。
+   - ~model.mmd~（可选，顶层逻辑抽象）：采用 Mermaid ~stateDiagram-v2~ 与轻量迁移标签 ~event [guard] / effect # note~。机器校验状态机结构与 ~[guard]~，忽略 ~#~ 备注。长期有效模型在 ~openspec archive~ 时提升并合并至 ~openspec/models/~，按文件隔离命名空间、不建立全仓全局实体注册表；一次性模型仅随 change 归档，不写入 ~openspec/models/~。
+   - ~tasks.org~（必需，面向执行）：从模型与规格派生的 ~leaf-v1~ 可执行任务清单与验收标准，不要求作者或模型手写 UUID，统一由底层 CLI 自动生成稳定 ~:ID:~。
+   - ~schema.yaml~ 支持为制品声明可选标记（~optional: true~），使 ~design.org~ 与 ~model.mmd~ 成为一等可选制品：缺失时不阻塞 ~tasks.org~ 与规划完成态，存在时自动进入 ~contextFiles~。
+
+2. *取消 ~model.view.json~ 与仓内持久化 ~graph.json~ / ~task-graph.json~*
+   - 明确不引入、不读写 ~model.view.json~：排版、缩放、线宽等视图参数属于前端本地偏好，不按 change 落盘。
+   - 取消仓内持久化 ~task-graph.json~（及 ~graph.json~）：改为由消费方按需从 ~tasks.org~ 实时生成，仅在操作系统临时/缓存目录下按规范化路径与文件内容哈希（~sourceSha256~）复用缓存。缓存缺失、损坏或哈希不匹配时即时重算，缓存文件不进入 Git，也不污染 ~openspec/changes/<id>/~。
+
+3. *引入 Model/Graph 双检查器与增量 ~openspec validate~*
+   - Model 检查器（对齐内置状态机检查规则 ~built-in-state-machine-check~）校验 ~model.mmd~ 的 ~stateDiagram-v2~ 语法、迁移结构、状态可达性、死锁风险与 ~[guard]~ 合法性，并忽略 ~#~ 备注。
+   - Graph 检查器校验 ~tasks.org~ 的任务依赖图，覆盖依赖回环、悬空依赖以及并行波次互斥合法性。
+   - ~openspec validate~ 按内容哈希增量触发：~model.mmd~ 未变更时不重复运行 Model 检查器，~tasks.org~ 未变更时不重复运行 Graph 检查器（同时提供 ~--full~ 强制全量复核）。
+   - ~openspec archive~ 在归档前始终执行全量兜底校验（规格、模型、任务图全部复核，不依赖增量跳过，除非显式传入 ~--no-validate~）。
+
+4. *精简任务读取接口、支持批量精简并同步更新技能与模板提示*
+   - ~openspec task~ 读取接口（~list~、~show~、~current~、~next~、~graph~）默认仅返回决策所需的最小字段，隐藏冗长或内部 ~:PROPERTIES:~ 及内部元数据；调用方可通过显式参数 ~--full~ 按需展开完整属性，并支持批量读取以减少往返次数。
+   - 精简 ~openspec-apply-change/SKILL.md~（及其源码模板 ~src/core/templates/workflows/apply-change.ts~）：移除与执行无关的 ~task graph~ 渲染参数说明（~--format~、~--serve~、~--depth~、~--max-nodes~、~--output~、~--include-evidence-body~），仅保留核心状态机执行命令提醒、批量读取与并行波次派发提示，不限定死读取与派发顺序。
+   - 同步调整编写 ~design.org~ 的提示词与模板（~schemas/spec-driven-org/schema.yaml~、~schemas/spec-driven-org/templates/design.org~ 及规划类技能模板），将状态机与执行流程抽象明确划归 ~model.mmd~。
+
+* Non-Goals
+
+- 不改变独立 Markdown 工作流（~spec-driven~）的文件布局与既有规格兼容行为。
+- 不建立跨文件的全仓全局实体注册表；~openspec/models/~ 严格按单个 ~.mmd~ 文件隔离命名空间。
+- 不删除 ~openspec task graph~ 命令本身面向人类查看的渲染参数（~--format~、~--serve~、~--depth~、~--max-nodes~ 等在 CLI 侧继续可用），本次仅从 ~openspec-apply-change~ 执行技能提示中移除这些非执行参数说明。
+- 不为旧仓内 ~task-graph.json~ 提供双写或向后兼容落盘模式；如工作树中残留历史文件，新代码不再读写它。
+- 不引入外部图形引擎或远程服务依赖；Model 检查器与 Graph 检查器均在本地进程内纯 TypeScript 实现。
+- 不修改宿主全局技能目录，仅维护仓库内模板源码与 ~pnpm generate:skills~ 生成的仓内 ~skills/~。
+
+* Capabilities
+
+** New Capabilities
+
+- ~openspec-five-layer-layout~ ：定义 ~proposal.org~、~specs/<capability>/spec.org~、按需 ~design.org~、可选 ~model.mmd~ 与 ~tasks.org~ 五层推演模型及 5 文件精简布局、分工边界与自动生成稳定 ID 约定。
+- ~model-state-machine~ ：定义 ~model.mmd~ 的 Mermaid ~stateDiagram-v2~ 子集、~event [guard] / effect # note~ 轻量标签语法、内置状态机结构与 ~[guard]~ 校验规则、~openspec/models/~ 按文件隔离的命名空间约定，以及禁用 ~model.view.json~ 的边界。
+
+** Modified Capabilities
+
+- ~artifact-graph~ ：扩展 schema 制品定义以支持 ~optional: true~，使可选制品缺失时不阻塞下游必选制品与规划完成态。
+- ~org-leaf-execution~ ：将任务执行图缓存从仓内 ~openspec/changes/<id>/task-graph.json~ 迁移至系统临时/缓存目录按 ~sourceSha256~ 复用，移除仓内图文件写入契约。
+- ~org-task-reading~ ：任务读取接口默认返回最小决策字段、隐藏冗长与内部 ~:PROPERTIES:~，新增 ~--full~ 按需展开并支持批量读取。
+- ~cli-validate~ ：集成 Model 检查器与 Graph 检查器，实现按文件内容哈希增量触发校验并提供 ~--full~ 强制全量复核。
+- ~cli-archive~ ：归档前强制执行全量兜底校验，并将声明为长期有效的 ~model.mmd~ 事务性地提升/合并至 ~openspec/models/~，一次性模型仅随 change 归档。
+- ~opsx-apply-skill~ ：精简执行技能中的任务图渲染参数噪音，保留状态机核心执行、批量读取与灵活派发提示，并同步更新 ~design.org~ 与 ~model.mmd~ 职责分工提示。
+
+* Impact
+
+- *模型解析与校验*：新增 ~src/core/model/state-machine-parser.ts~、~src/core/model/state-machine-checker.ts~ 与 ~src/core/model/index.ts~，提供独立的 ~model.mmd~ 语法、结构与 ~[guard]~ 检查能力。
+- *任务图缓存迁移*：改造 ~src/core/org-task-graph-store.ts~、~src/core/org-task-graph.ts~、~src/core/org-task-editor.ts~、~src/core/org-task-graph-serve.ts~ 与 ~src/utils/task-progress.ts~，将缓存路径从 change 目录迁移至操作系统缓存/临时目录并按 ~sourceSha256~ 校验复用。
+- *Schema 与五文件布局*：扩展 ~src/core/artifact-graph/types.ts~、~src/core/artifact-graph/graph.ts~、~src/core/artifact-graph/instruction-loader.ts~ 与 ~src/commands/workflow/status.ts~ 支持可选制品；更新 ~schemas/spec-driven-org/schema.yaml~、~schemas/spec-driven-org/templates/design.org~，新增 ~schemas/spec-driven-org/templates/model.mmd~。
+- *双检查器与增量校验*：新增 ~src/core/validation/graph-checker.ts~ 与 ~src/core/validation/incremental-cache.ts~，更新 ~src/core/validation/validator.ts~、~src/commands/validate.ts~ 与 ~src/cli/index.ts~。
+- *归档与模型提升*：新增 ~src/core/models-apply.ts~ 并更新 ~src/core/archive.ts~，实现归档前全量校验与长期模型事务性提升合并。
+- *任务读取与补全*：更新 ~src/cli/commands/task.ts~、~src/commands/task.ts~ 与 ~src/core/completions/command-registry.ts~，默认返回最小决策载荷并支持 ~--full~ 及批量读取。
+- *技能与文档*：更新 ~src/core/templates/workflows/*.ts~ 并通过 ~pnpm generate:skills~ 重新生成仓内 ~skills/*/SKILL.md~，同步更新 ~docs/cli.md~ 与 ~docs-lab/reference/cli.md~。
+- *破坏性变更*：属于开发期有意收口——仓内不再生成或读取 ~task-graph.json~ / ~graph.json~；任务读取默认 JSON/文本不再平铺全部 ~:PROPERTIES:~（需 ~--full~ 显式展开）；既有依赖仓内 ~task-graph.json~ 的测试需同步更新。
+
+* Open Questions
+
+无待决问题。五层布局、缓存落点、双检查器增量与归档兜底策略、长期与一次性模型分流规则以及读取面最小载荷与技能精简范围均已确认定稿。

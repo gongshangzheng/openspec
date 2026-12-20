@@ -1,0 +1,136 @@
+#+TITLE: 五层模型布局、去仓内图缓存与 CLI 校验读取精简的技术设计
+#+STATUS: draft
+#+CREATED: 2026-12-20
+
+* Context
+
+本设计落实 ~openspec/changes/openspec-model-and-cli-streamline/proposal.org~ 已定稿的四项核心决策：五层推演模型与 5 文件精简布局、移除 ~model.view.json~ 与仓内持久化 ~task-graph.json~ / ~graph.json~、引入 Model/Graph 双检查器与增量 ~validate~ 配合 ~archive~ 全量兜底、以及精简任务读取载荷与执行技能提示。本变更的核心生命周期状态机见同目录示范模型 ~openspec/changes/openspec-model-and-cli-streamline/model.mmd~，本设计文档仅聚焦架构方案、模块边界、技术取舍、风险与并行波次划分，不重复描述状态迁移细节。
+
+现有代码库提供了以下可直接演进的模块边界：
+
+- ~src/core/artifact-graph/~（~types.ts~、~graph.ts~、~instruction-loader.ts~）与 ~src/commands/workflow/status.ts~ 负责 schema 解析、依赖图排序与规划完成态计算；~src/commands/workflow/instructions.ts~ 已动态遍历 ~schema.artifacts~ 组装 ~contextFiles~。
+- ~src/core/org-task-graph-store.ts~ 集中管理 ~resolveOrgTaskGraphPaths~、~loadOrgTaskGraph~ 与 ~sourceSha256~ 校验逻辑，~src/core/org-task-editor.ts~、~src/core/org-task-graph.ts~、~src/core/org-task-graph-serve.ts~ 与 ~src/utils/task-progress.ts~ 均通过该模块读写派生图。
+- ~src/core/validation/validator.ts~ 与 ~src/commands/validate.ts~ 统一承担 change 与 spec 的结构检查；~src/core/archive.ts~ 在归档前统一执行校验与事务性规格合并。
+- ~src/cli/commands/task.ts~ 与 ~src/commands/task.ts~ 承担任务读取（~list~、~show~、~current~、~next~、~graph~）输出整形；~src/core/completions/command-registry.ts~ 由 ~test/core/completions/command-registry.test.ts~ 强制校验与 Commander 选项的一一对应。
+- ~src/core/templates/workflows/*.ts~ 是 ~skills/*/SKILL.md~ 的唯一源码来源，通过 ~pnpm build && pnpm generate:skills~ 同步输出并由 ~test/core/templates/skillssh-parity.test.ts~ 校验一致性。
+
+约束：TypeScript + Node.js >=22.20.0 ESM；跨平台支持 macOS、Linux、Windows，路径拼接统一使用 ~path.join~ / ~path.resolve~；测试全部使用真实临时目录与真实 CLI/模块集成测试，禁止使用 ~vi.mock~ 或全局 monkeypatch；开发期按破坏性变更直接对齐目标契约，不保留仓内双写或遗留兼容层。
+
+* Goals / Non-Goals
+
+目标是将 OpenSpec Org 工作流收敛为“5 文件清晰分层、仓内零派生图污染、双检查器增量校验加归档全量兜底、读取载荷与执行技能去噪”的精简架构，并把后续实施拆分为完全互斥文件集合的可并行原子叶子任务。
+
+非目标：不修改 Markdown ~spec-driven~ schema 布局；不建立跨文件全局实体注册表；不删除 ~openspec task graph~ 面向人类使用的渲染 CLI 参数；不引入外部状态机校验二进制依赖；不改动宿主全局技能目录。
+
+* Decisions
+
+** D1：五层布局与 Schema 可选制品机制
+
+在 ~src/core/artifact-graph/types.ts~ 的 ~ArtifactSchema~ 中新增可选布尔字段 ~optional?: boolean~（默认 ~false~）。~ArtifactGraph~（~src/core/artifact-graph/graph.ts~）与 ~status~（~src/commands/workflow/status.ts~、~src/core/artifact-graph/instruction-loader.ts~）按以下规则处理可选制品：
+
+- ~isComplete(completed)~ 与 ~isPlanningComplete~ 仅要求全部非可选（且未 ~skipped~）制品完成；可选制品缺失不阻止规划完成，也不阻塞 ~tasks~ 等将其列为参考上游的必选制品进入 ~ready~。
+- ~getNextArtifacts~ 仍将就绪的可选制品列出，并在 ~status --json~ 中显式标记 ~optional: true~，让作者与代理能够按需创建或跳过。
+- 当可选制品文件实际存在时，~instructions apply~ 的 ~contextFiles~ 照常返回该文件，确保执行阶段能读取到已编写的 ~design.org~ 与 ~model.mmd~。
+
+~schemas/spec-driven-org/schema.yaml~ 按五层模型声明五个制品，顺序为：
+
+1. ~proposal~（~proposal.org~，必需，~requires: []~）
+2. ~specs~（~specs/**/spec.org~，必需，~requires: [proposal]~）
+3. ~design~（~design.org~，~optional: true~，~requires: [proposal]~）：模板 ~schemas/spec-driven-org/templates/design.org~ 与 ~instruction~ 明确限定内容为架构方案、模块划分、技术取舍、风险与边界说明，并要求核心状态机与执行流程抽象写入 ~model.mmd~。
+4. ~model~（~model.mmd~，~optional: true~，~requires: [proposal, specs]~）：新增模板 ~schemas/spec-driven-org/templates/model.mmd~，示范 ~stateDiagram-v2~、~%% openspec-model:~ 头部声明与 ~event [guard] / effect # note~ 语法。
+5. ~tasks~（~tasks.org~，必需，~requires: [specs]~）：从规格与可选模型派生 ~leaf-v1~ 任务，由 ~openspec task create~ 自动生成稳定 UUID ~:ID:~，明确禁止要求模型手写 UUID。
+
+** D2：~model.mmd~ 语法子集与内置状态机检查器
+
+新增独立模块 ~src/core/model/~，包含 ~state-machine-parser.ts~、~state-machine-checker.ts~ 与 ~index.ts~，对齐 ~built-in-state-machine-check~ 规则集：
+
+- *头部元数据注释*：支持首部可选 Mermaid 注释行 ~%% openspec-model: scope=<persistent|ephemeral> [target=<kebab-id>]~。省略时默认为 ~scope=ephemeral~（一次性模型）。若声明 ~scope=persistent~，必须同时提供合法 kebab-case ~target~（不含路径分隔符或 ~..~），用于归档时映射到 ~openspec/models/<target>.mmd~。
+- *状态机结构解析*：要求首条有效指令为 ~stateDiagram-v2~；支持 ~[*]~ 起止伪状态、~A --> B : label~ 迁移、状态别名与简单嵌套块；忽略空行与 ~%%~ 注释。
+- *轻量标签解析与 ~#~ 备注剥离*：对迁移冒号后的标签，首先截断首个 ~#~ 及其后的备注文本（机器校验完全忽略 ~#~ 备注，但保留原始行号用于诊断）。剩余主体按 ~event [guard] / effect~ 解析：校验方括号配对、禁止空 ~[]~、校验 ~[guard]~ 内表达式非空且不含非法未闭合括号或非法空白控制字符、同一行最多一个 ~[guard]~ 块。
+- *图结构检查*（对齐 ~built-in-state-machine-check~）：
+  1. 必须存在至少一条从 ~[*]~ 出发的初始迁移。
+  2. 孤立/不可达状态检查：从 ~[*]~ 沿有向边遍历，任何不可达状态报 ~ERROR~。
+  3. 死锁/悬空终态检查：除显式声明指向 ~[*]~ 的状态外，没有任何出边的非终态报 ~WARNING~（~--strict~ 下视为失败）。
+  4. 重复无区分迁移检查：同一 ~(from, to, event, guard)~ 完全重复时报 ~WARNING~。
+  5. 命名空间隔离：单文件独立解析与检查，不查询也不维护跨文件的全局实体注册表。
+- *明确拒绝视图副文件*：若 change 目录内存在 ~model.view.json~，校验器报明确 ~WARNING~（~--strict~ 报错）指出视图偏好不应随 change 存盘，且 OpenSpec 自身绝不生成或读取 ~model.view.json~。
+
+** D3：取消仓内 ~task-graph.json~ / ~graph.json~，迁移至系统缓存目录
+
+改造 ~src/core/org-task-graph-store.ts~ 及全部调用方：
+
+- *缓存根目录选择*（跨平台显式逻辑，统一用 ~path.join~）：优先读取环境变量 ~OPENSPEC_CACHE_DIR~（便于测试与隔离运行）；未设置时 Linux/macOS 依次回退 ~XDG_CACHE_HOME/openspec/task-graph~ 与 ~os.tmpdir()/openspec-cache/task-graph~，Windows 依次回退 ~LOCALAPPDATA/openspec/cache/task-graph~ 与 ~os.tmpdir()/openspec-cache/task-graph~。
+- *缓存键与内容寻址*：针对规范化后的 ~changeDir~ 与 ~sourceRelativePath~ 计算目录作用域哈希 ~scopeHash = sha256(canonicalChangeDir + '\0' + sourceRelativePath).slice(0, 16)~，并结合任务文件当前字节哈希 ~sourceSha256~ 定位缓存文件 ~<cacheRoot>/<scopeHash>/<sourceSha256>.json~。
+- *按需实时计算与零仓内写入*：~resolveOrgTaskGraphPaths~ 的 ~graphPath~ 指向上述系统缓存路径，~lockPath~ 仍保留或迁至系统缓存同目录（写锁保护 ~tasks.org~ 的并发写仍需对 ~tasks.org~ 有效，因此源写锁留在 ~os.tmpdir()/openspec-locks/<scopeHash>.lock~ 或仅在写期间创建并释放，不留存持久化图文件）。读取或写入 ~tasks.org~ 后均不在 ~openspec/changes/<id>/~ 下创建 ~task-graph.json~ 或 ~graph.json~。缓存缺失、损坏或不可写时直接由 ~tasks.org~ 实时重建返回，不阻断主流程，也不再向用户输出仓内 ~task-graph.json was not persisted~ 噪音警告。
+
+** D4：Graph 检查器、增量 ~validate~ 与 ~archive~ 全量兜底
+
+- *Graph 检查器*（~src/core/validation/graph-checker.ts~）：复用 ~evaluateOrgTaskExecution~ 与 ~groupOrgTaskWaves~ 对 ~tasks.org~ 进行三项校验：
+  1. 依赖回环（包括父子归属与 ~:DEPENDS_ON:~ 合成环），输出 ~ERROR~ 及环路径与行号。
+  2. 悬空依赖（~:DEPENDS_ON:~ 指向不存在的 ~:ID:~），输出 ~ERROR~ 及任务位置与行号。
+  3. 波次合法性（校验 ~:FILES:~ 语法、不可证明互斥声明提示与跨波次依赖顺序冲突），语法/顺序冲突报 ~ERROR~，未声明具体路径导致无法并行的退化波次按配置给出可读提示或 ~INFO~（不阻塞正常串行任务，确保合法串行清单仍通过 ~--strict~）。
+- *增量校验缓存*（~src/core/validation/incremental-cache.ts~）：在系统缓存目录 ~<cacheRoot>/validate/<scopeHash>.json~ 记录上次通过时的分域内容哈希：~specsSha256~、~modelSha256~、~graphSha256~ 以及对应的校验模式（~strict~）与结果摘要。
+  - ~openspec validate <change>~ 执行时，分别计算当前 ~model.mmd~ 与 ~tasks.org~ 的内容哈希：若 ~model.mmd~ 存在且哈希与上次已通过快照一致，跳过 Model 检查器；若 ~tasks.org~ 存在且哈希与上次已通过快照一致，跳过 Graph 检查器。未改动项在 ~--json~ 报告中以轻量元数据字段 ~incremental: { model: 'skipped'|'checked'|'absent', graph: 'skipped'|'checked'|'absent' }~ 体现（不影响既有 ~items~ / ~summary~ 契约）。
+  - 传入 ~--full~ 时强制忽略增量缓存，对全部适用检查器执行完整校验。
+  - 若上次校验失败，不写入通过快照，确保下次复核必跑对应检查器。
+- *~archive~ 全量兜底与模型提升*（~src/core/archive.ts~ + ~src/core/models-apply.ts~）：
+  - ~openspec archive~（未传 ~--no-validate~ 时）强制以 ~full: true~ 调用校验器，完整运行 Spec + Model + Graph 全部检查，不采用任何增量跳过结果；任一项有 ~ERROR~（含 Model 结构错误或 Graph 环/悬空依赖）即阻断归档并保持活跃目录不动。
+  - 若活跃 change 存在 ~model.mmd~，通过 ~src/core/models-apply.ts~ 读取其头部元数据：
+    - ~scope=persistent~ 且声明 ~target=<name>~：校验目标路径严格位于 ~<root>/openspec/models/<name>.mmd~（防路径穿越与符号链接越界），在事务中将模型提升/更新至 ~openspec/models/<name>.mmd~；若归档后续步骤失败则回滚 ~openspec/models/~ 改动。多个文件在 ~openspec/models/~ 中按文件名自然隔离命名空间，不维护全局实体表。
+    - ~scope=ephemeral~（或未声明持久化元数据）：不触碰 ~openspec/models/~，仅随 change 目录整体移入 ~openspec/changes/archive/YYYY-MM-DD-<id>/model.mmd~。
+
+** D5：任务读取接口最小化、~--full~ 展开与批量读取
+
+改造 ~src/cli/commands/task.ts~ 与 ~src/commands/task.ts~：
+
+- *默认最小决策载荷*：
+  - ~task list~（文本与 ~--json~）：默认仅返回每个任务的决策核心字段 ~{ id, orgId, position, state, title }~ 以及进度汇总；省略 ~files~、~resources~、~driver~、~taskRole~、~effort~ 及其他自定义抽屉属性，除非传入 ~--full~（注：~task next --runnable --waves~ 仍保留波次派发必需的 ~files~ / ~resources~ / ~driver~ / ~taskRole~ / ~effort~，同时省略其他冗长或内部 ~:PROPERTIES:~）。
+  - ~task show <task-id...>~：支持传入一个或多个任务选择器以一次批量读取多个任务；默认返回最小决策字段（~id~、~orgId~、~position~、~state~、~title~、~dependencies~、~sourcePath~、~line~，以及默认选中的 ~description~ 与 ~criteria~），不倾倒原始 ~:PROPERTIES:~ 抽屉及内部元数据（如 ~parent~、~children~、~dependencyTasks~ 完整对象、未声明属性、自定义抽屉键值等）。传入 ~--full~ 时展开完整属性抽屉（~properties~）、层级引用（~parent~、~children~、~dependencyTasks~）及全部派发声明。
+  - ~task graph --json~：默认省略冗余展示辅助字段与全量属性抽屉，保留节点身份、状态、依赖边与诊断；传入 ~--full~ 返回完整节点元数据。
+- *CLI 选项与补全一致*：在 ~task list~、~task current~、~task show~、~task next~、~task graph~ 与 ~validate~ 统一声明 ~--full~ 选项，并由独立任务同步登记到 ~src/core/completions/command-registry.ts~ 以满足四类 shell 补全与 ~command-registry.test.ts~ 严格一致检查。
+
+** D6：技能提示精简与 ~design.org~ / ~model.mmd~ 职责拆分
+
+- *~src/core/templates/workflows/apply-change.ts~*：
+  - 彻底移除与执行无关的 ~task graph~ 渲染参数说明（不提及 ~--format~、~--serve~、~--depth~、~--max-nodes~、~--output~、~--include-evidence-body~）。
+  - 精简为面向状态机执行的核心命令提醒：状态查询与波次读取（~openspec task next --runnable --waves --json~）、批量读取（~openspec task show <id...>~ / ~openspec task list --json~，按需加 ~--full~）、状态推进（~openspec task next --start~、~openspec task batch~、~openspec task evidence~、~openspec task done~、~openspec task ready~）。明确提示这些工具可按实际需要灵活组合，不限定死调用顺序。
+- *规划与归档技能模板*（~propose.ts~、~continue-change.ts~、~ff-change.ts~、~update-change.ts~、~archive-change.ts~、~verify-change.ts~）：
+  - 将 Org 布局说明统一更新为 5 文件模型（必需 ~proposal.org~、~specs/~、~tasks.org~；按需 ~design.org~；可选 ~model.mmd~）。
+  - 明确写作分工：~design.org~ 专注架构方案、模块划分、技术取舍、风险与边界说明；状态机与核心执行流程抽象写入 ~model.mmd~。
+  - 说明长期 ~model.mmd~ 在 ~archive~ 时提升合并至 ~openspec/models/~，一次性模型仅随 change 归档。
+  - 完成后运行 ~pnpm build && pnpm generate:skills~ 重新生成仓内 ~skills/*/SKILL.md~ 并确保 ~skillssh-parity.test.ts~ 通过。
+
+** D7：任务切分、互斥文件归属与并行波次规划
+
+后续实施拆分为 9 个原子叶子任务，组织为 4 个并行波次。所有 9 个叶子任务的 ~:FILES:~ 均为精确的仓库相对路径（不使用 glob 通配符），且任意两个叶子之间不存在任何文件重叠，可直接通过 ~openspec task next --runnable --waves --json~ 生成无冲突并行波次并派发多 worker 同步执行：
+
+| 波次 | 叶子编号 | 职责概述 | 前置依赖 | 独占文件范围 |
+| :--- | :--- | :--- | :--- | :--- |
+| Wave 1 | 1.1 | ~model.mmd~ 状态机解析与校验器 | 无 | ~src/core/model/state-machine-parser.ts~, ~src/core/model/state-machine-checker.ts~, ~src/core/model/index.ts~, ~test/core/model-state-machine-checker.test.ts~ |
+| Wave 1 | 1.2 | 任务图缓存迁至系统缓存目录、去仓内落盘 | 无 | ~src/core/org-task-graph-store.ts~, ~src/core/org-task-graph.ts~, ~src/core/org-task-editor.ts~, ~src/core/org-task-graph-serve.ts~, ~src/utils/task-progress.ts~, ~test/core/org-task-graph-store.test.ts~, ~test/core/org-task-graph.test.ts~, ~test/core/org-task-commit-recovery.test.ts~, ~test/core/org-task-editor.test.ts~, ~test/core/org-task-graph-serve.test.ts~ |
+| Wave 1 | 1.3 | Schema 可选制品机制与五文件模板更新 | 无 | ~src/core/artifact-graph/types.ts~, ~src/core/artifact-graph/graph.ts~, ~src/core/artifact-graph/instruction-loader.ts~, ~src/commands/workflow/status.ts~, ~schemas/spec-driven-org/schema.yaml~, ~schemas/spec-driven-org/templates/design.org~, ~schemas/spec-driven-org/templates/model.mmd~, ~test/core/artifact-graph/graph.test.ts~, ~test/core/artifact-graph/instruction-loader.test.ts~ |
+| Wave 2 | 2.1 | Graph 检查器、双检查器集成与增量 ~validate~ | 1.1, 1.2 | ~src/core/validation/graph-checker.ts~, ~src/core/validation/incremental-cache.ts~, ~src/core/validation/validator.ts~, ~src/commands/validate.ts~, ~src/cli/index.ts~, ~test/core/validation/graph-checker.test.ts~, ~test/commands/validate-incremental.test.ts~ |
+| Wave 2 | 2.2 | ~archive~ 全量兜底校验与长期模型提升 | 1.1, 1.2 | ~src/core/models-apply.ts~, ~src/core/archive.ts~, ~test/core/models-apply.test.ts~, ~test/commands/archive-org.test.ts~ |
+| Wave 2 | 2.3 | 任务读取最小载荷、~--full~ 与批量读取 | 1.2 | ~src/cli/commands/task.ts~, ~src/commands/task.ts~, ~test/commands/org-task-reading.test.ts~, ~test/commands/org-task-graph.test.ts~ |
+| Wave 3 | 3.1 | 精简执行与规划技能模板并重生成 ~skills/~ | 1.3, 2.3 | ~src/core/templates/workflows/apply-change.ts~, ~src/core/templates/workflows/propose.ts~, ~src/core/templates/workflows/continue-change.ts~, ~src/core/templates/workflows/ff-change.ts~, ~src/core/templates/workflows/update-change.ts~, ~src/core/templates/workflows/archive-change.ts~, ~src/core/templates/workflows/verify-change.ts~, ~skills/openspec-apply-change/SKILL.md~, ~skills/openspec-propose/SKILL.md~, ~skills/openspec-continue-change/SKILL.md~, ~skills/openspec-ff-change/SKILL.md~, ~skills/openspec-update-change/SKILL.md~, ~skills/openspec-archive-change/SKILL.md~, ~skills/openspec-verify-change/SKILL.md~, ~test/core/templates/skillssh-parity.test.ts~ |
+| Wave 3 | 3.2 | 补全注册表同步与四 shell 一致性测试 | 2.1, 2.3 | ~src/core/completions/command-registry.ts~, ~test/core/completions/command-registry.test.ts~ |
+| Wave 4 | 4.1 | 文档更新与全流程跨平台 E2E 验收 | 2.1, 2.2, 3.1, 3.2 | ~docs/cli.md~, ~docs-lab/reference/cli.md~, ~test/cli-e2e/model-and-cli-streamline.test.ts~ |
+
+* Risks / Trade-offs
+
+- *既有调用方依赖读取接口完整字段*：精简 ~task list~ / ~task show~ 默认输出后，读取额外抽屉属性或层级详情的调用方需显式传入 ~--full~。缓解措施：~task next --runnable --waves~ 继续保留波次派发核心字段（~files~、~resources~、~driver~、~taskRole~、~effort~），并在规格、帮助文本与文档中明确列出默认字段与 ~--full~ 差异。
+- *增量校验缓存陈旧或跨分支切换误跳过*：若缓存仅依赖文件 mtime，切换 Git 分支可能出现误跳过。缓解措施：增量缓存只认内容 SHA-256（~modelSha256~ / ~graphSha256~）与 ~strict~ 标志，不依赖时间戳；失败结果不入缓存；~archive~ 与 ~validate --full~ 强制绕过缓存执行全量校验。
+- *Windows 路径与缓存目录权限差异*：Windows 下 ~LOCALAPPDATA~、~os.tmpdir()~ 与大小写不敏感文件系统可能导致缓存键碰撞或路径拼接出错。缓解措施：全部路径使用 ~path.join~ / ~path.resolve~，缓存作用域键对规范化绝对路径取 SHA-256，缓存目录不可写时静默退化为内存即时重算而不失败；在 Wave 4 端到端测试中显式覆盖 Windows 路径与 CRLF 场景，并要求 Windows CI 验证通过。
+- *~openspec/models/~ 并发归档与合并冲突*：多个 change 若同时提升同名 ~target~ 模型，可能产生覆盖。缓解措施：沿用 ~archive.ts~ 的事务备份与回滚机制，合并写入前检查路径位于真实 ~openspec/models/~ 内，避免目录逃逸；按文件隔离命名空间，不引入复杂跨文件合并器。
+- *补全注册表与技能模板漂移*：~src/cli/index.ts~ 与 ~src/cli/commands/task.ts~ 分别在 Wave 2 的不同叶子修改，若在 Wave 2 各自改 ~command-registry.ts~ 会产生文件冲突。缓解措施：将 ~command-registry.ts~ 独立归属 Wave 3 叶子 3.2，待 2.1 与 2.3 合入后一次性同步并跑完四 shell 补全测试。
+
+* Migration Plan
+
+1. 按 Wave 1 -> Wave 2 -> Wave 3 -> Wave 4 顺序执行并验收各叶子任务；每个波次内叶子并行实施、独立测试后合入。
+2. 对既有活跃 change 中可能残留的仓内 ~task-graph.json~，新代码不再读写；用户可按需直接删除历史残留文件，不影响任何命令执行。
+3. 新建 change 自动获得 5 文件精简布局；历史未包含 ~model.mmd~ 或省略 ~design.org~ 的 change 在新 schema 下完全兼容且校验正常。
+4. 回滚策略：缓存与增量记录均存于系统临时/缓存目录，不改动既有 ~proposal.org~、~specs/~ 与 ~tasks.org~ 文件格式；若需回退，只需回退代码提交并重新生成 ~skills/~，不会损坏任何已有规划文档。
+
+* Open Questions
+
+无待决设计问题。Windows CI 跨平台路径与缓存回退行为已纳入 Wave 4 验收条款，将在执行阶段通过真实平台测试与 CI 确认。
