@@ -45,7 +45,7 @@ jobs:
               - 'pnpm-workspace.yaml'
               - 'scripts/update-flake.sh'
               - '.github/workflows/ci.yml'
-              # The Nix build runs `openspec completion generate`, so a change to
+              # The Nix build runs `tspec completion generate`, so a change to
               # the generator can break packaging without touching flake.nix.
               - 'src/commands/completion.ts'
               - 'src/core/completions/**'
@@ -137,6 +137,10 @@ jobs:
 
       - name: Build project
         run: pnpm run build
+
+      - name: Validate planning root paths (default tspec/ and override .torcho/tspec/)
+        run: |
+          node --input-type=module -e 'import assert from "node:assert/strict"; import { execFileSync } from "node:child_process"; import fs from "node:fs"; import os from "node:os"; import path from "node:path"; import { TSPEC_DIR_NAME, resolvePlanningDir, resolvePlanningRootPath } from "./dist/core/project-dir.js"; const pkg = JSON.parse(fs.readFileSync(path.join(process.cwd(), "package.json"), "utf8")); const cli = path.join(process.cwd(), "bin", "tspec.js"); assert.equal(execFileSync(process.execPath, [cli, "--version"], { encoding: "utf8" }).trim(), pkg.version); assert.equal(TSPEC_DIR_NAME, "tspec"); const repo = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "tspec-ci-paths-"))); try { delete process.env.TSPEC_DIR; assert.equal(resolvePlanningDir(), "tspec"); assert.equal(resolvePlanningRootPath(repo), path.join(repo, "tspec")); const overrideRel = path.join(".torcho", "tspec"); process.env.TSPEC_DIR = overrideRel; assert.equal(resolvePlanningDir(), overrideRel); const resolvedOverride = resolvePlanningRootPath(repo); assert.equal(resolvedOverride, path.join(repo, ".torcho", "tspec")); const rel = path.relative(repo, resolvedOverride); assert.equal(rel === "" || rel === ".." || rel.startsWith(".." + path.sep) || path.isAbsolute(rel), false); assert.throws(() => resolvePlanningDir({ overrideDir: "" })); assert.throws(() => resolvePlanningDir({ overrideDir: path.join("..", "escape") })); assert.throws(() => resolvePlanningDir({ overrideDir: path.resolve(repo, "..", "abs") })); delete process.env.TSPEC_DIR; } finally { fs.rmSync(repo, { recursive: true, force: true }); }'
 
       - name: Run tests
         env:
@@ -410,19 +414,19 @@ jobs:
                   flake.overlays.default
                   (_final: prev: {
                     nodejs_22 = prev.nodejs_22.overrideAttrs (_: {
-                      pname = "openspec-test-nodejs";
+                      pname = "tspec-test-nodejs";
                     });
                   })
                 ];
               };
-              overridden = pkgs.openspec.overrideAttrs (_: { version = "0.0.0-test"; });
+              overridden = pkgs.tspec.overrideAttrs (_: { version = "0.0.0-test"; });
             in
-            assert pkgs.openspec.drvPath == flake.packages.${system}.default.drvPath;
-            assert pkgs.openspec.drvPath == flake.packages.${system}.openspec.drvPath;
+            assert pkgs.tspec.drvPath == flake.packages.${system}.default.drvPath;
+            assert pkgs.tspec.drvPath == flake.packages.${system}.tspec.drvPath;
             # stdenv selects the dev output of multi-output native build inputs.
             assert builtins.any (input: input.drvPath == composed.nodejs_22.drvPath)
-              composed.openspec.nativeBuildInputs;
-            assert composed.openspec.drvPath != pkgs.openspec.drvPath;
+              composed.tspec.nativeBuildInputs;
+            assert composed.tspec.drvPath != pkgs.tspec.drvPath;
             assert overridden.version == "0.0.0-test";
             assert overridden.pnpmDeps.version == "0.0.0-test";
             true
@@ -437,20 +441,20 @@ jobs:
             echo "Error: Nix build output 'result' symlink not found"
             exit 1
           fi
-          if [ ! -f "result/bin/openspec" ]; then
-            echo "Error: openspec binary not found in build output"
+          if [ ! -f "result/bin/tspec" ]; then
+            echo "Error: tspec binary not found in build output"
             exit 1
           fi
           for completion in \
-            "share/bash-completion/completions/openspec.bash" \
-            "share/fish/vendor_completions.d/openspec.fish" \
-            "share/zsh/site-functions/_openspec"; do
+            "share/bash-completion/completions/tspec.bash" \
+            "share/fish/vendor_completions.d/tspec.fish" \
+            "share/zsh/site-functions/_tspec"; do
             if [ ! -s "result/$completion" ]; then
               echo "Error: completion script missing or empty: $completion"
               exit 1
             fi
           done
-          if [ "$(head -1 result/share/zsh/site-functions/_openspec)" != "#compdef openspec" ]; then
+          if [ "$(head -1 result/share/zsh/site-functions/_tspec)" != "#compdef tspec" ]; then
             echo "Error: zsh completion is not autoloadable (missing #compdef header)"
             exit 1
           fi
@@ -459,7 +463,7 @@ jobs:
       - name: Test binary execution
         run: |
           VERSION=$(nix run . -- --version)
-          echo "OpenSpec version: $VERSION"
+          echo "torcho-spec version: $VERSION"
           if [ -z "$VERSION" ]; then
             echo "Error: Version command returned empty output"
             exit 1

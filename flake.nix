@@ -1,5 +1,5 @@
 {
-  description = "OpenSpec - AI-native system for spec-driven development";
+  description = "torcho-spec (tspec) - AI-native system for spec-driven development";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -26,8 +26,8 @@
     in
     {
       overlays.default = final: _prev: {
-        openspec = final.stdenv.mkDerivation (finalAttrs: {
-          pname = "openspec";
+        tspec = final.stdenv.mkDerivation (finalAttrs: {
+          pname = "torcho-spec";
           version = (builtins.fromJSON (builtins.readFile ./package.json)).version;
 
           src = final.lib.fileset.toSource {
@@ -74,27 +74,27 @@
 
           dontNpmPrune = true;
 
-          # `openspec completion generate` renders a static command registry, so it
+          # `tspec completion generate` renders a static command registry, so it
           # needs no project and no network. Opting out of telemetry also disables
           # the update check, keeping the build offline.
           postInstall = final.lib.optionalString (final.stdenv.buildPlatform.canExecute final.stdenv.hostPlatform) ''
-            export OPENSPEC_TELEMETRY=0
+            export TSPEC_TELEMETRY=0
             completions=$(mktemp -d)
             for shell in bash fish zsh; do
-              $out/bin/openspec completion generate "$shell" > "$completions/openspec.$shell"
+              $out/bin/tspec completion generate "$shell" > "$completions/tspec.$shell"
             done
-            installShellCompletion --cmd openspec \
-              --bash "$completions/openspec.bash" \
-              --fish "$completions/openspec.fish" \
-              --zsh "$completions/openspec.zsh"
+            installShellCompletion --cmd tspec \
+              --bash "$completions/tspec.bash" \
+              --fish "$completions/tspec.fish" \
+              --zsh "$completions/tspec.zsh"
           '';
 
           meta = with final.lib; {
-            description = "AI-native system for spec-driven development";
+            description = "torcho-spec (tspec) - AI-native system for spec-driven development";
             homepage = "https://github.com/Fission-AI/OpenSpec";
             license = licenses.mit;
             maintainers = [ ];
-            mainProgram = "openspec";
+            mainProgram = "tspec";
           };
         });
       };
@@ -105,15 +105,15 @@
           pkgs = pkgsFor system;
         in
         {
-          default = pkgs.openspec;
-          inherit (pkgs) openspec;
+          default = pkgs.tspec;
+          inherit (pkgs) tspec;
         }
       );
 
       apps = forAllSystems (system: {
         default = {
           type = "app";
-          program = "${self.packages.${system}.default}/bin/openspec";
+          program = "${self.packages.${system}.default}/bin/tspec";
         };
       });
 
@@ -130,7 +130,7 @@
             ];
 
             shellHook = ''
-              echo "OpenSpec development environment"
+              echo "torcho-spec (tspec) development environment"
               echo "Node version: $(node --version)"
               echo "pnpm version: $(pnpm --version)"
               echo "Run 'pnpm install' to install dependencies"
