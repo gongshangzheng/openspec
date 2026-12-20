@@ -1,9 +1,10 @@
 {
-  "name": "@fission-ai/openspec",
-  "version": "2.4.0-fork.2",
-  "description": "AI-native system for spec-driven development",
+  "name": "torcho-spec",
+  "version": "0.1.0",
+  "description": "AI-native spec-driven workflow CLI (torcho-spec)",
   "keywords": [
-    "openspec",
+    "torcho-spec",
+    "tspec",
     "specs",
     "cli",
     "ai",
@@ -28,7 +29,7 @@
     }
   },
   "bin": {
-    "openspec": "./bin/openspec.js"
+    "tspec": "./bin/tspec.js"
   },
   "files": [
     "dist",
@@ -44,7 +45,7 @@
     "generate:skills": "node scripts/generate-skillssh.mjs",
     "regen:parity-hashes": "node scripts/regen-parity-hashes.mjs",
     "dev": "tsc --watch",
-    "dev:cli": "pnpm build && node bin/openspec.js",
+    "dev:cli": "pnpm build && node bin/tspec.js",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:ui": "vitest --ui",

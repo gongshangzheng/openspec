@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 
 /**
- * Generate the static skills.sh distribution of the OpenSpec workflow skills.
+ * Generate the static skills.sh distribution of the torcho-spec workflow skills.
  *
  * skills.sh installs skills by reading committed `SKILL.md` files straight from
  * a GitHub repo. This script builds the committed `skills/<name>/SKILL.md`
- * files used by both `openspec init` and `npx skills add Fission-AI/OpenSpec`.
+ * files used by `tspec init`.
  *
  * The committed copies are kept honest by `test/core/templates/skillssh-parity.test.ts`,
  * which regenerates and diffs against disk. Run this after any skill-template

@@ -9,7 +9,7 @@ import { join } from 'node:path';
 export const SKILLS_DIR = 'skills';
 
 // Drops the per-release `generatedBy` frontmatter line, so the committed
-// skills.sh copies stay byte-stable across OpenSpec version bumps.
+// skills.sh copies stay byte-stable across torcho-spec version bumps.
 export { stripVolatileFrontmatter } from '../dist/core/shared/skill-generation.js';
 
 /**
