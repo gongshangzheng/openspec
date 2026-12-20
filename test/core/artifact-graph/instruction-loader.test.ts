@@ -822,6 +822,102 @@ rules:
       fs.rmSync(tempDir, { recursive: true, force: true });
     });
 
+    it('should suspend every next step behind a pending decisions.yaml entry', () => {
+      // The change dir is passed explicitly: the default planning-dir name is
+      // mid-rename (openspec/ -> tspec/) and is not what this test is about.
+      const changeDir = path.join(tempDir, 'tspec', 'changes', 'my-change');
+      fs.mkdirSync(changeDir, { recursive: true });
+      // A ready proposal AND a pending decision: the decision must win.
+      fs.writeFileSync(
+        path.join(changeDir, 'decisions.yaml'),
+        [
+          'pending:',
+          '  id: 7a1c4d2e-1111-4222-8333-944455566677',
+          // Quoted: a bare trailing "?" would start a YAML explicit key.
+          '  question: "Which schema family should the redesign target?"',
+          '  reason: The proposal leaves the schema choice open',
+          '  resume_state: Proposed',
+          '  options:',
+          '    - slug: spec-driven-org',
+          '      summary: Stay on the Org schema',
+          '    - slug: spec-driven',
+          '      summary: Return to the Markdown schema',
+          '  created_at: 2026-01-01T00:00:00Z',
+          'history: []',
+          '',
+        ].join('\n')
+      );
+
+      const context = loadChangeContext(tempDir, 'my-change', undefined, { changeDir });
+      const status = formatChangeStatus(context);
+
+      expect(status.pendingDecision?.question).toBe(
+        'Which schema family should the redesign target?'
+      );
+      expect(status.pendingDecision?.options.map((o) => o.slug)).toEqual(['spec-driven-org', 'spec-driven']);
+      expect(status.artifacts.find((a) => a.id === 'proposal')?.status).toBe('ready');
+
+      // JSON next and nextSteps both carry the same single-line sentence.
+      expect(status.nextSteps).toHaveLength(1);
+      expect(status.next).toBe(status.nextSteps[0]);
+      expect(status.next).toContain('Which schema family should the redesign target?');
+      expect(status.next).toContain(
+        'tspec decide spec-driven-org --change "my-change" --reason "<why>"'
+      );
+      expect(status.next).toContain(
+        'tspec decide spec-driven --change "my-change" --reason "<why>"'
+      );
+      expect(status.next).not.toContain('instructions');
+      expect(status.next).not.toContain('apply');
+      expect(status.next).not.toContain('\n');
+
+      // Exposed on the status object so the text surface can forward it to
+      // resolveNextStep without re-reading the file.
+      expect(status.pendingDecision).toEqual({
+        question: 'Which schema family should the redesign target?',
+        options: [
+          { slug: 'spec-driven-org', summary: 'Stay on the Org schema' },
+          { slug: 'spec-driven', summary: 'Return to the Markdown schema' },
+        ],
+      });
+    });
+
+    it('should ignore a missing, empty, or decided decisions.yaml', () => {
+      const changeDir = path.join(tempDir, 'tspec', 'changes', 'my-change');
+      fs.mkdirSync(changeDir, { recursive: true });
+      const load = () => loadChangeContext(tempDir, 'my-change', undefined, { changeDir });
+
+      // No file at all.
+      expect(load().pendingDecision).toBeUndefined();
+
+      // File present but no pending entry (only history).
+      fs.writeFileSync(
+        path.join(changeDir, 'decisions.yaml'),
+        'pending: null\nhistory:\n  - question: Old question\n    selected_slug: old-choice\n'
+      );
+      expect(load().pendingDecision).toBeUndefined();
+      const status = formatChangeStatus(load());
+      expect(status.next).toBe(
+        'Run openspec instructions proposal --change "my-change" --json before writing that artifact.'
+      );
+      expect(status.nextSteps).toEqual([status.next]);
+
+      // Corrupt or malformed YAML must fail loudly instead of silently dropping a pending decision.
+      fs.writeFileSync(path.join(changeDir, 'decisions.yaml'), 'pending: [unclosed');
+      expect(() => load()).toThrow();
+
+      // Malformed pending entry without a question must fail loudly.
+      fs.writeFileSync(path.join(changeDir, 'decisions.yaml'), 'pending:\n  reason: missing question\n');
+      expect(() => load()).toThrow(/pending must be a mapping with a non-empty question string/);
+
+      // A symlink escaping the change directory must be rejected.
+      const outsideFile = path.join(tempDir, 'outside-decisions.yaml');
+      fs.writeFileSync(outsideFile, 'pending: null\n');
+      fs.unlinkSync(path.join(changeDir, 'decisions.yaml'));
+      fs.symlinkSync(outsideFile, path.join(changeDir, 'decisions.yaml'));
+      expect(() => load()).toThrow(/outside the allowed directory/);
+    });
+
     it('should show all artifacts as ready/blocked when nothing completed', () => {
       const context = loadChangeContext(tempDir, 'my-change');
       const status = formatChangeStatus(context);

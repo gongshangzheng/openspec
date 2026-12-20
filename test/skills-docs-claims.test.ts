@@ -8,15 +8,12 @@ const SKILLS = fs.readFileSync(
   path.join(REPO_ROOT, 'docs-lab', 'reference', 'skills.md'),
   'utf-8'
 );
-const ARCHIVE_SECTION = SKILLS.split('## openspec-archive-change')[1].split(
-  '## openspec-new-change'
-)[0];
 
 describe('skills documentation', () => {
-  it('documents archive sync with and without the sync workflow (#1975)', () => {
-    expect(ARCHIVE_SECTION).toContain('When `openspec-sync-specs` is installed');
-    expect(ARCHIVE_SECTION).toContain(
-      'Otherwise, it merges the delta specs into the main specs itself.'
-    );
+  it('documents the single tspec skill, next step, and pending decision flow', () => {
+    expect(SKILLS).toContain('## tspec');
+    expect(SKILLS).toContain('.agents/skills/tspec/SKILL.md');
+    expect(SKILLS).toContain('single-line `next`');
+    expect(SKILLS).toContain('tspec decide <slug> --change "<name>" --reason "<why>"');
   });
 });

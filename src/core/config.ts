@@ -8,7 +8,9 @@ export {
   type PlanningDirOverrideOptions,
 } from './project-dir.js';
 
-export const OPENSPEC_SKILL_NAMES = [
+export const TSPEC_SKILL_NAME = 'tspec';
+
+export const LEGACY_OPENSPEC_SKILL_NAMES = [
   'openspec-explore',
   'openspec-new-change',
   'openspec-continue-change',
@@ -23,6 +25,8 @@ export const OPENSPEC_SKILL_NAMES = [
   'openspec-propose',
   'openspec',
 ] as const;
+
+export const OPENSPEC_SKILL_NAMES = [TSPEC_SKILL_NAME] as const;
 
 export const OPENSPEC_MARKERS = {
   start: '<!-- OPENSPEC:START -->',

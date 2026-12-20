@@ -21,11 +21,12 @@ import {
 import { findRepoPlanningRootSync } from './planning-home.js';
 import { resolveOpenSpecRoot } from './root-selection.js';
 import { ANCHORED_OPENSPEC_DIRS, ensureDirectoryAnchor } from './openspec-root.js';
-import { getSkillReferenceTransformer, transformToSkillReferences, usesNaturalLanguageSkillReferences } from '../utils/command-references.js';
 import {
   installerAgent,
   AI_TOOLS,
+  LEGACY_OPENSPEC_SKILL_NAMES,
   SKILL_LINKED_TOOL_IDS,
+  TSPEC_SKILL_NAME,
   getUniversalTool,
   universalToolFallbackHint,
   resolvePlanningDir,
@@ -55,10 +56,9 @@ import {
   supportsGlobalSkills,
   type SkillScope,
 } from './global-skills.js';
-import { getProfileWorkflows, withRouter } from './profiles.js';
+import { getProfileWorkflows, ROUTER_WORKFLOW } from './profiles.js';
 import { getAvailableTools } from './available-tools.js';
-import { formatOptionalWorkflowsNote } from './onboarding-commands.js';
-import { usesSharedSkills } from './shared/skill-paths.js';
+import { resolveSharedSkillsDir, resolveSkillLinkDir, usesSharedSkills } from './shared/skill-paths.js';
 import { installSharedSkills } from './shared/shared-skill-install.js';
 import { realFileOps, UpdatePlanRecorder } from './update-plan.js';
 import {
@@ -912,11 +912,6 @@ export class InitCommand {
     const failedTools: Array<{ name: string; error: Error }> = [];
     let removedSkillCount = 0;
 
-    // Read global config for profile and delivery settings (use --profile override if set)
-    const globalConfig = getGlobalConfig();
-    const profile: Profile = this.resolveProfileOverride() ?? globalConfig.profile ?? 'core';
-    const workflows = withRouter(getProfileWorkflows(profile, globalConfig.workflows));
-
     // Every tool's project skills are one shared copy in `.agents/skills/`,
     // written once for the selected tools and every tool already set up here
     // (so re-running init for one tool keeps the others listed).
@@ -925,28 +920,65 @@ export class InitCommand {
       tools.length === 0
         ? []
         : [...new Set([...tools.map((tool) => tool.value), ...getConfiguredTools(projectPath)])];
+    const sharedTools = AI_TOOLS.filter((tool) => sharedToolIds.includes(tool.value));
     let ownFolderErrors = new Map<string, Error>();
+    let sharedInstallSucceeded = false;
     try {
       const shared = await installSharedSkills({
         projectPath,
-        tools: AI_TOOLS.filter((tool) => sharedToolIds.includes(tool.value)),
+        tools: sharedTools,
         version: OPENSPEC_VERSION,
-        workflowsFor: () => workflows,
+        workflowsFor: () => [ROUTER_WORKFLOW],
         ops: realFileOps,
         view: DISK_VIEW,
         writesToDisk: true,
       });
       if (shared.writtenSkillCount === 0) removedSkillCount += shared.removedSkillCount;
       ownFolderErrors = shared.toolFailures;
-
+      sharedInstallSucceeded = true;
     } catch (error) {
       // Every tool sharing the folder fails with this.
       const message = error instanceof Error ? error.message : String(error);
       const failure = new Error(`the shared skills in .agents/skills could not be written: ${message}`);
       ownFolderErrors = new Map(
-        AI_TOOLS.filter((tool) => sharedToolIds.includes(tool.value) && usesSharedSkills(tool))
+        sharedTools.filter(usesSharedSkills)
           .map((tool) => [tool.value, failure])
       );
+    }
+
+    if (sharedInstallSucceeded && sharedTools.length > 0) {
+      const sharedDir = resolveSharedSkillsDir(projectPath);
+      const legacyTargetDirs = new Set<string>();
+      if (
+        sharedTools.some(usesSharedSkills) &&
+        DISK_VIEW.exists(path.join(sharedDir, TSPEC_SKILL_NAME, 'SKILL.md'))
+      ) {
+        legacyTargetDirs.add(sharedDir);
+      }
+      for (const tool of sharedTools) {
+        if (ownFolderErrors.has(tool.value)) continue;
+        const ownDir = resolveSkillLinkDir(projectPath, tool);
+        if (ownDir) legacyTargetDirs.add(ownDir);
+      }
+      for (const dir of legacyTargetDirs) {
+        try {
+          FileSystemUtils.assertPathWithin(projectPath, dir);
+        } catch {
+          continue;
+        }
+        for (const legacyName of LEGACY_OPENSPEC_SKILL_NAMES) {
+          const spot = path.join(dir, legacyName);
+          try {
+            FileSystemUtils.assertPathWithin(projectPath, spot);
+          } catch {
+            continue;
+          }
+          if (DISK_VIEW.exists(spot) || DISK_VIEW.linkTarget?.(spot) !== undefined) {
+            await realFileOps.removeDirectory(spot, 'openspec');
+            removedSkillCount++;
+          }
+        }
+      }
     }
 
     // Process each tool
@@ -1126,15 +1158,12 @@ export class InitCommand {
     if (globalSkills) {
       console.log(`${globalSkills.count} skills in ~/.agents/skills/ for every project on this machine`);
     } else if (successfulTools.length > 0) {
-      const globalConfig = getGlobalConfig();
-      const profile: Profile = (this.profileOverride as Profile) ?? globalConfig.profile ?? 'core';
-      const workflows = withRouter(getProfileWorkflows(profile, globalConfig.workflows));
-
       const toolFolders = new Set(successfulTools
         .filter(tool => SKILL_LINKED_TOOL_IDS.has(tool.value))
         .map(tool => `${installerAgent(tool.value).projectSkillsDir}/`));
       const locations = toolFolders.size ? ` (also in ${[...toolFolders].join(', ')})` : '';
-      console.log(`${getSkillTemplates(workflows).length} skills in .agents/skills/${locations}`);
+      const skillCount = getSkillTemplates().length;
+      console.log(`${skillCount} ${skillCount === 1 ? 'skill' : 'skills'} in .agents/skills/${locations}`);
     }
 
     // Show failures
@@ -1195,75 +1224,13 @@ export class InitCommand {
       console.log(chalk.dim(`Config: skipped (non-interactive mode)`));
     }
 
-    // Getting started (task 7.6: show propose if in profile)
-    const activeWorkflows = this.getActiveWorkflows();
-    // When no tool got /opsx:* commands, point at the skill instead of a
-    // command that does not exist.
+    // Getting started: point directly at the tspec CLI entry points.
     const activeDelivery: Delivery = getGlobalConfig().delivery ?? 'both';
-    // Each hint line must be a usable instruction for the tool it serves:
-    // its documented skill invocation (Kimi Code: /skill:openspec-*; Codex
-    // CLI: $openspec-*; others: /openspec-*). When the selection disagrees,
-    // print one line per distinct instruction, labeled with the tools it
-    // applies to.
-    const startHintLines = (command: string): string[] => {
-      const hintToTools = new Map<string, string[]>();
-      for (const tool of successfulTools) {
-        let hint: string;
-        const skillReference = getSkillReferenceTransformer(tool.value)(command);
-        // Tools with no slash surface (e.g. Rovo Dev) reference skills as
-        // prose ("the openspec-propose skill"); phrase the hint so it reads
-        // as an instruction rather than a dead command with an argument.
-        if (usesNaturalLanguageSkillReferences(tool.value)) {
-          hint = `Start your first change: ask ${tool.name} to use ${skillReference} with "your idea"`;
-        } else if (tool.value === 'codex') {
-          hint = `Start your first change: ${skillReference} "your idea" (Codex CLI or IDE); in the Codex desktop app, select ${skillReference.slice(1)} from Skills in the sidebar`;
-        } else {
-          hint = `Start your first change: ${skillReference} "your idea"`;
-        }
-        hintToTools.set(hint, [...(hintToTools.get(hint) ?? []), tool.name]);
-      }
-      if (hintToTools.size === 0) {
-        // No successful tools: name the skill in its default spelling.
-        return [`Start your first change: ${transformToSkillReferences(command)} "your idea"`];
-      }
-      if (hintToTools.size === 1) {
-        return [[...hintToTools.keys()][0]];
-      }
-      return [...hintToTools.entries()].map(([hint, toolNames]) => `${hint} (${toolNames.join(', ')})`);
-    };
-    const printStartHints = (command: string): void => {
-      console.log(chalk.bold('Getting started:'));
-      for (const line of startHintLines(command)) {
-        console.log(`  ${line}`);
-      }
-    };
     console.log();
-    let advertisedAnInvocation = true;
-    if (activeWorkflows.includes('propose')) {
-      printStartHints('/opsx:propose');
-    } else if (activeWorkflows.includes('new')) {
-      printStartHints('/opsx:new');
-    } else {
-      console.log("Done. Run 'openspec config profile' to configure your workflows.");
-      advertisedAnInvocation = false;
-    }
-
-    // Workflows the active profile left out. Setup is the only moment a user
-    // is told what exists, so name them here rather than let a missing
-    // command read as a broken install (#1076). Skipped when the branch above
-    // already pointed at `openspec config profile`, and when no tool received
-    // a workflow surface at all (no tools selected, or none that could take
-    // one) — there, adding workflows writes nothing, so naming them would
-    // point at the wrong problem.
-    if (advertisedAnInvocation && successfulTools.length > 0) {
-      const optionalWorkflowsNote = formatOptionalWorkflowsNote(activeWorkflows);
-      if (optionalWorkflowsNote) {
-        console.log();
-        for (const line of optionalWorkflowsNote) {
-          console.log(chalk.dim(line));
-        }
-      }
-    }
+    console.log(chalk.bold('Getting started:'));
+    console.log('  List changes and specs: tspec list --json');
+    console.log('  Start your first change: tspec new change "<name>"');
+    console.log('  Check next step:         tspec status --change "<name>" --json');
 
     // Links
     console.log();

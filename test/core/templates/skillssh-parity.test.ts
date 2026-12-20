@@ -70,39 +70,14 @@ describe('skills.sh distribution parity', () => {
     }
   });
 
-  it('keeps apply skill free of non-execution task graph flags and documents streamlined execution', () => {
-    const applySkill = readFileSync(join(repoRoot, SKILLS_DIR, 'openspec-apply-change', 'SKILL.md'), 'utf8');
-    for (const flag of ['--format', '--serve', '--depth', '--max-nodes', '--output', '--include-evidence-body']) {
-      expect(applySkill, `openspec-apply-change must not mention ${flag}`).not.toContain(flag);
-    }
-    expect(applySkill).toContain('tspec task next --runnable --waves');
-    expect(applySkill).toContain('tspec task show <id...>');
-    expect(applySkill).toContain('--full');
-    expect(applySkill).toContain('tspec task batch');
-    expect(applySkill).toContain('no rigid invocation sequence is required');
-  });
-
-  it('keeps planning, verify, and archive skills aligned on fsms/<name>.mmd layout and separation', () => {
-    for (const dirName of [
-      'openspec-propose',
-      'openspec-continue-change',
-      'openspec-ff-change',
-      'openspec-update-change',
-      'openspec-verify-change',
-    ]) {
-      const content = readFileSync(join(repoRoot, SKILLS_DIR, dirName, 'SKILL.md'), 'utf8');
-      expect(content, `${dirName} missing design.org`).toContain('design.org');
-      expect(content, `${dirName} missing fsms/<name>.mmd`).toContain('fsms/<name>.mmd');
-      expect(content, `${dirName} must not reference legacy model.mmd`).not.toContain('model.mmd');
-      expect(content, `${dirName} must not reference legacy models/`).not.toContain('models/');
-      expect(content, `${dirName} missing model.view.json prohibition`).toContain('model.view.json');
-    }
-
-    const archiveSkill = readFileSync(join(repoRoot, SKILLS_DIR, 'openspec-archive-change', 'SKILL.md'), 'utf8');
-    expect(archiveSkill).toContain('full fallback validation');
-    expect(archiveSkill).toContain('fsms/<name>.mmd');
-    expect(archiveSkill).not.toContain('model.mmd');
-    expect(archiveSkill).not.toContain('models/');
-    expect(archiveSkill).toContain('model.view.json');
+  it('publishes one minimal skill that follows next, decision, and fsms/spec query instructions', () => {
+    expect(getSkillTemplates().map(({ dirName }) => dirName)).toEqual(['tspec']);
+    const content = readFileSync(join(repoRoot, SKILLS_DIR, 'tspec', 'SKILL.md'), 'utf8');
+    expect(content).toContain('single-line `next`');
+    expect(content).toContain('tspec decide <slug> --change "<name>" --reason "<why>"');
+    expect(content).toContain('pause immediately');
+    expect(content).toContain('fsms/<name>.mmd');
+    expect(content).toContain('tspec fsm list --json');
+    expect(content).toContain('tspec spec search <query> --json');
   });
 });

@@ -106,12 +106,12 @@ describe('host-adapters init/update lifecycle and dry-run sync', () => {
     const mcpEntry = path.join(projectDir, '.codex', 'openspec-mcp.json');
     expect(fs.existsSync(piEntry)).toBe(true);
     expect(fs.existsSync(mcpEntry)).toBe(true);
-    expect(fs.existsSync(path.join(projectDir, '.agents', 'skills', 'openspec-apply-change', 'SKILL.md'))).toBe(true);
+    expect(fs.existsSync(path.join(projectDir, '.agents', 'skills', 'tspec', 'SKILL.md'))).toBe(true);
     expect(fs.readFileSync(unrelatedFile, 'utf-8')).toBe('// user-owned extension\n');
     expect(fs.existsSync(path.join(tempDir, 'xdg-config', 'openspec'))).toBe(false);
 
     // Disable Pi via config.yaml and opt out Codex MCP host via hosts.codex: false
-    const configPath = path.join(projectDir, 'openspec', 'config.yaml');
+    const configPath = path.join(projectDir, 'tspec', 'config.yaml');
     const originalConfig = fs.readFileSync(configPath, 'utf-8');
     const updatedConfig =
       originalConfig +
@@ -137,7 +137,7 @@ describe('host-adapters init/update lifecycle and dry-run sync', () => {
     expect(fs.existsSync(piEntry)).toBe(false);
     expect(fs.existsSync(mcpEntry)).toBe(false);
     expect(fs.readFileSync(unrelatedFile, 'utf-8')).toBe('// user-owned extension\n');
-    expect(fs.existsSync(path.join(projectDir, '.agents', 'skills', 'openspec-apply-change', 'SKILL.md'))).toBe(true);
+    expect(fs.existsSync(path.join(projectDir, '.agents', 'skills', 'tspec', 'SKILL.md'))).toBe(true);
     expect(fs.readFileSync(configPath, 'utf-8')).toBe(updatedConfig);
 
     // User-owned file occupying managed path without header is preserved when disabled
@@ -155,7 +155,7 @@ describe('host-adapters init/update lifecycle and dry-run sync', () => {
     const storeRoot = path.join(tempDir, 'shared-store');
     createOpenSpecRoot(storeRoot);
     fs.writeFileSync(
-      path.join(storeRoot, 'openspec', 'config.yaml'),
+      path.join(storeRoot, 'tspec', 'config.yaml'),
       [
         'schema: spec-driven-org',
         'adapters:',
@@ -175,7 +175,7 @@ describe('host-adapters init/update lifecycle and dry-run sync', () => {
     });
 
     const pointerRepo = path.join(tempDir, 'pointer-repo');
-    const pointerConfigPath = path.join(pointerRepo, 'openspec', 'config.yaml');
+    const pointerConfigPath = path.join(pointerRepo, 'tspec', 'config.yaml');
     fs.mkdirSync(path.dirname(pointerConfigPath), { recursive: true });
     const pointerYaml = 'store: shared-store\n';
     fs.writeFileSync(pointerConfigPath, pointerYaml, 'utf-8');
@@ -198,7 +198,7 @@ describe('host-adapters init/update lifecycle and dry-run sync', () => {
 
     // Flip switches in store config -> UpdateCommand in pointer repo follows store config cleanly
     fs.writeFileSync(
-      path.join(storeRoot, 'openspec', 'config.yaml'),
+      path.join(storeRoot, 'tspec', 'config.yaml'),
       [
         'schema: spec-driven-org',
         'adapters:',

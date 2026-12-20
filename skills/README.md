@@ -6,9 +6,9 @@ Install the OpenSpec workflow skills into any [skills.sh](https://skills.sh)-com
 npx skills add Fission-AI/OpenSpec
 ```
 
-Each `openspec-*/SKILL.md` here is the same skill `tspec init` writes into a
-project. The skills drive the `tspec` CLI, so for the full setup (CLI +
-`tspec/` project scaffolding + slash commands) run:
+Each `tspec/SKILL.md` here is the single minimal skill `tspec init` writes into a
+project. The skill drives the `tspec` CLI, so for the full setup (CLI +
+`tspec/` project scaffolding) run:
 
 ```bash
 npx tspec@latest init

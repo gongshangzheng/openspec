@@ -317,6 +317,7 @@ export function formatStatusText(
     artifactStatuses: requiredArtifacts,
     allArtifactsComplete: status.isPlanningComplete,
     ...(options.storeId ? { storeId: options.storeId } : {}),
+    ...(status.pendingDecision ? { pendingDecision: status.pendingDecision } : {}),
   });
 
   if (status.isPlanningComplete || nextStep) {
@@ -328,7 +329,7 @@ export function formatStatusText(
   }
 
   if (nextStep) {
-    lines.push(`Next: ${nextStep.command}`);
+    lines.push(`Next: ${status.pendingDecision ? nextStep.sentence : nextStep.command}`);
   }
 
   return lines.join('\n');

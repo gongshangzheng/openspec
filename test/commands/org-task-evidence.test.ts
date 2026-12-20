@@ -811,7 +811,7 @@ describe('org-task-evidence (leaf-v1 reopen)', () => {
     await fs.writeFile(tasksFile, content, 'utf-8');
 
     const run = (args: string[]) => runCLI(['task', ...args, '--change', 'leaf-reopen', '--json'], { cwd });
-    const guidanceMessage = 'Before implementation, check for independent outcomes';
+    const guidanceMessage = 'Confirm leaf scope and criteria; split/insert tasks if needed';
 
     expect((await run(['abort', 'id:retry-1', '--reason', 'Upstream API removed'])).exitCode).toBe(0);
     expect((await run(['abort', 'id:giveup-1', '--reason', 'Upstream API removed'])).exitCode).toBe(0);

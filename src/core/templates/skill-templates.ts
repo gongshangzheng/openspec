@@ -1,21 +1,59 @@
 /**
  * Agent Skill Templates
  *
- * Compatibility facade that re-exports split workflow template modules.
+ * Exports the single minimal tspec skill template and command templates.
  */
 
-export type { SkillTemplate, CommandTemplate } from './types.js';
+import { TSPEC_SKILL_NAME } from '../config.js';
+import type { SkillTemplate } from './types.js';
 
-export { getExploreSkillTemplate, getOpsxExploreCommandTemplate } from './workflows/explore.js';
-export { getNewChangeSkillTemplate, getOpsxNewCommandTemplate } from './workflows/new-change.js';
-export { getContinueChangeSkillTemplate, getOpsxContinueCommandTemplate } from './workflows/continue-change.js';
-export { getApplyInstructions, getApplyChangeSkillTemplate, getOpsxApplyCommandTemplate } from './workflows/apply-change.js';
-export { getUpdateChangeSkillTemplate, getOpsxUpdateCommandTemplate } from './workflows/update-change.js';
-export { getFfChangeSkillTemplate, getOpsxFfCommandTemplate } from './workflows/ff-change.js';
-export { getSyncSpecsSkillTemplate, getOpsxSyncCommandTemplate } from './workflows/sync-specs.js';
-export { getArchiveChangeSkillTemplate, getOpsxArchiveCommandTemplate } from './workflows/archive-change.js';
-export { getBulkArchiveChangeSkillTemplate, getOpsxBulkArchiveCommandTemplate } from './workflows/bulk-archive-change.js';
-export { getVerifyChangeSkillTemplate, getOpsxVerifyCommandTemplate } from './workflows/verify-change.js';
-export { getOnboardSkillTemplate, getOpsxOnboardCommandTemplate } from './workflows/onboard.js';
-export { getOpsxProposeSkillTemplate, getOpsxProposeCommandTemplate } from './workflows/propose.js';
-export { getRouterSkillTemplate, ROUTER_SKILL_NAME } from './workflows/router.js';
+export type { SkillTemplate, CommandTemplate } from './types.js';
+export { TSPEC_SKILL_NAME };
+
+export function getTspecSkillTemplate(): SkillTemplate {
+  return {
+    name: TSPEC_SKILL_NAME,
+    description:
+      'Single workflow entry point for torcho-spec (tspec). Use when creating, checking, revising, implementing, validating, deciding, or archiving a tspec change or checking specs.',
+    instructions: `Use the \`tspec\` CLI as the single source of truth for change workflow state.
+
+## Triggers
+
+Use this skill whenever the user asks to start, inspect, revise, execute, validate, resolve a pending decision for, or archive a \`tspec\` change, or asks what to do next in a \`tspec\` project.
+
+## CLI Entry Points
+
+- \`tspec list --json\` — list active changes and specs
+- \`tspec new change "<name>"\` — create a new change
+- \`tspec status --change "<name>" --json\` — inspect artifact status and next step
+- \`tspec instructions <artifact-id|apply> --change "<name>" --json\` — get task or artifact instructions
+- \`tspec show "<name>" --json\` — inspect a change or spec
+- \`tspec fsm list --json\` / \`tspec fsm show <name> [--state <id>] [--event <name>] --json\` — inspect \`fsms/<name>.mmd\`
+- \`tspec spec list --json\` / \`tspec spec search <query> --json\` — list specs or search symbols and error codes
+- \`tspec decide <slug> --change "<name>" --reason "<why>"\` — resolve a pending decision node
+- \`tspec validate "<name>" --strict\` — validate a change
+
+## Next / Decide Discipline
+
+- After every CLI step, read the single-line \`next\` field (JSON) or \`Next:\` line (text) and follow it; do not guess or skip workflow steps from static manuals.
+- When the CLI reports a pending decision node, pause immediately, ask the user using the listed question and finite semantic slug options, and wait for an explicit choice.
+- Resolve a pending decision only by running \`tspec decide <slug> --change "<name>" --reason "<why>"\` with a non-empty \`--reason\`, then follow the resumed \`next\` line.
+- Never silently pick a slug, fabricate a reason, or advance tasks while a decision is pending.`,
+    license: 'MIT',
+    compatibility: 'Requires tspec CLI.',
+    metadata: { author: 'tspec', version: '1.0' },
+  };
+}
+
+export { getOpsxExploreCommandTemplate } from './workflows/explore.js';
+export { getOpsxNewCommandTemplate } from './workflows/new-change.js';
+export { getOpsxContinueCommandTemplate } from './workflows/continue-change.js';
+export { getOpsxApplyCommandTemplate } from './workflows/apply-change.js';
+export { getOpsxUpdateCommandTemplate } from './workflows/update-change.js';
+export { getOpsxFfCommandTemplate } from './workflows/ff-change.js';
+export { getOpsxSyncCommandTemplate } from './workflows/sync-specs.js';
+export { getOpsxArchiveCommandTemplate } from './workflows/archive-change.js';
+export { getOpsxBulkArchiveCommandTemplate } from './workflows/bulk-archive-change.js';
+export { getOpsxVerifyCommandTemplate } from './workflows/verify-change.js';
+export { getOpsxOnboardCommandTemplate } from './workflows/onboard.js';
+export { getOpsxProposeCommandTemplate } from './workflows/propose.js';

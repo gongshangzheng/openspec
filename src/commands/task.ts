@@ -667,7 +667,7 @@ export async function taskMutateCommand(
   const graphWarnings = result.graph?.warning ? { warnings: [result.graph.warning] } : {};
   const manualStartHint =
     mutation.type === 'start' && result.applied
-      ? 'Use tspec task next --start --change ' + change + ' --json to start tasks and receive the role contract and start guidance.'
+      ? 'Use tspec task next --start --change ' + change + ' --json.'
       : undefined;
   if (options.json) {
     console.log(

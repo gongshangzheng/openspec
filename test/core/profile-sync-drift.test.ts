@@ -66,6 +66,11 @@ describe('profile sync drift detection', () => {
     fs.rmSync(tempDir, { recursive: true, force: true });
   });
 
+  it('recognizes the single tspec skill without reporting drift', () => {
+    writeSkill(tempDir, 'router');
+    expect(hasToolProfileOrDeliveryDrift(tempDir, 'claude', ['router'], 'skills')).toBe(false);
+  });
+
   it('does not report drift for skills-only delivery when only kept command files remain', () => {
     // Cleanup leaves edited or older-version command files on disk. Counting
     // them as drift would re-sync on every update without ever clearing them.

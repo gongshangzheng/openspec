@@ -163,40 +163,34 @@ describe('openspec update --dry-run', () => {
   });
 
   it('plans an update for a skill file that drifted from the generated content', async () => {
-    const skillFile = path.join(testDir, '.claude', 'skills', 'openspec-propose', 'SKILL.md');
+    const skillFile = path.join(testDir, '.claude', 'skills', 'tspec', 'SKILL.md');
     await fs.writeFile(skillFile, 'hand-edited\n');
 
     const changes = await expectPlanMatchesRealUpdate();
 
     const copied = process.platform === 'win32';
     expect(changes).toContainEqual({
-      path: copied ? '.claude/skills/openspec-propose/SKILL.md' : '.agents/skills/openspec-propose/SKILL.md',
+      path: copied ? '.claude/skills/tspec/SKILL.md' : '.agents/skills/tspec/SKILL.md',
       action: 'update',
       tool: copied ? 'claude' : 'openspec',
     });
   });
 
-  it('plans additions for newly selected workflows', async () => {
+  it('keeps only the single tspec skill regardless of profile workflows', async () => {
     await writeGlobalConfig({ profile: 'custom', delivery: 'both', workflows: [...ALL_WORKFLOWS] });
 
     const changes = await expectPlanMatchesRealUpdate();
 
-    // The shared skill, and Claude's link to it.
-    expect(changes).toContainEqual({
-      path: '.agents/skills/openspec-verify-change/SKILL.md',
-      action: 'add',
-      tool: 'openspec',
-    });
-    expect(changes).toContainEqual({
-      path: process.platform === 'win32' ? '.claude/skills/openspec-verify-change/SKILL.md' : '.claude/skills/openspec-verify-change',
-      action: 'add',
-      tool: 'claude',
-    });
-    expect(changes.every((change) => ['claude', 'openspec'].includes(change.tool))).toBe(true);
+    expect(changes).toEqual([]);
   });
 
-  it('plans deletions for deselected workflows', async () => {
-    await writeGlobalConfig({ profile: 'custom', delivery: 'both', workflows: ['propose'] });
+  it('plans deletions for legacy scattered skill directories', async () => {
+    const legacyShared = path.join(testDir, '.agents', 'skills', 'openspec-archive-change');
+    await fs.mkdir(legacyShared, { recursive: true });
+    await fs.writeFile(path.join(legacyShared, 'SKILL.md'), 'legacy\n');
+    const legacyClaude = path.join(testDir, '.claude', 'skills', 'openspec-archive-change');
+    await fs.mkdir(legacyClaude, { recursive: true });
+    await fs.writeFile(path.join(legacyClaude, 'SKILL.md'), 'legacy\n');
 
     const changes = await expectPlanMatchesRealUpdate();
 
@@ -206,7 +200,7 @@ describe('openspec update --dry-run', () => {
       tool: 'openspec',
     });
     expect(changes).toContainEqual({
-      path: process.platform === 'win32' ? '.claude/skills/openspec-archive-change/SKILL.md' : '.claude/skills/openspec-archive-change',
+      path: '.claude/skills/openspec-archive-change/SKILL.md',
       action: 'delete',
       tool: 'claude',
     });
@@ -218,10 +212,10 @@ describe('openspec update --dry-run', () => {
 
   it('previews a project-scoped MiniMax refresh without changing the working copy', async () => {
     await new InitCommand({ tools: 'minimax-code' }).execute(testDir);
-    const skill = path.join(testDir, '.minimax/skills/openspec-propose/SKILL.md');
+    const skill = path.join(testDir, '.minimax/skills/tspec/SKILL.md');
     await fs.writeFile(skill, 'hand-edited');
     const plan = await new UpdateCommand({ dryRun: true }).plan(testDir);
-    expect(plan.changes.some(change => change.path.includes('openspec-propose'))).toBe(true);
+    expect(plan.changes.some(change => change.path.includes('tspec'))).toBe(true);
     expect(await fs.readFile(skill, 'utf8')).toBe('hand-edited');
   });
 
@@ -295,26 +289,17 @@ describe('openspec update --dry-run', () => {
     });
   });
 
-  it('keeps a skill link the user pointed elsewhere, and never touches what it points at', async () => {
-    // OpenSpec's links point at the shared copy. One pointing anywhere else is
-    // the user's: deselecting the skill removes the shared copy, not the link
-    // and never the files behind it.
-    await writeGlobalConfig({ profile: 'custom', delivery: 'both', workflows: ['propose'] });
+  it('keeps a legacy skill link target intact when removing the legacy link', async () => {
     const skills = path.join(testDir, '.claude', 'skills');
     const real = path.join(testDir, 'elsewhere', 'openspec-archive-change');
     await fs.mkdir(real, { recursive: true });
     await fs.writeFile(path.join(real, 'SKILL.md'), 'kept\n');
-    await fs.rm(path.join(skills, 'openspec-archive-change'), { recursive: true, force: true });
+    await fs.mkdir(skills, { recursive: true });
     // A junction needs no privilege on Windows, and Node reports it as a link.
     await fs.symlink(real, path.join(skills, 'openspec-archive-change'), 'junction');
 
     const changes = await expectPlanMatchesRealUpdate();
 
-    expect(changes).toContainEqual({
-      path: '.agents/skills/openspec-archive-change/SKILL.md',
-      action: 'delete',
-      tool: 'openspec',
-    });
     const paths = changes.map((change) => change.path);
     expect(paths).toContain('.claude/skills/openspec-archive-change');
     expect(paths).not.toContain('elsewhere/openspec-archive-change/SKILL.md');
@@ -336,7 +321,7 @@ describe('openspec update --dry-run', () => {
     // A directory where a SKILL.md belongs: the real write fails with EISDIR
     // and the tool's remaining files are never written. A plan that recorded
     // the write would list them.
-    const blocked = path.join(testDir, '.claude', 'skills', 'openspec-explore', 'SKILL.md');
+    const blocked = path.join(testDir, '.claude', 'skills', 'tspec', 'SKILL.md');
     await fs.rm(blocked);
     await fs.mkdir(blocked);
     await fs.writeFile(path.join(blocked, 'x'), 'x');
@@ -344,7 +329,7 @@ describe('openspec update --dry-run', () => {
     const plan = await expectFullPlanMatchesRealUpdate({ force: true });
 
     expect(plan.failures).toEqual([]);
-    expect(await fs.readFile(blocked, 'utf8')).toContain('name: openspec-explore');
+    expect(await fs.readFile(blocked, 'utf8')).toContain('name: tspec');
   });
 
 
