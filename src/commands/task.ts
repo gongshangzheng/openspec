@@ -31,6 +31,7 @@ import {
   parseOrgTasksDocumentOrEmpty,
   type OrgTask,
   type OrgTaskNext,
+  type OrgTaskStructure,
 } from '../core/parsers/org-tasks.js';
 import {
   composeOrgTaskEvidenceReportBody,
@@ -61,6 +62,7 @@ export type TaskAction = 'list' | 'current' | 'show' | 'next' | 'graph';
 export interface TaskOptions {
   change: string;
   json?: boolean;
+  full?: boolean;
   store?: string;
   storePath?: string;
   cwd?: string;
@@ -202,6 +204,59 @@ function taskDispatchDeclaration({ files, resources, driver, role, effort }: Org
     ...(role !== undefined ? { taskRole: role } : {}),
     ...(effort !== undefined ? { effort } : {}),
   };
+}
+
+interface OrgTaskFullLookup {
+  index: ReturnType<typeof indexOrgTasks>;
+  childrenByParentId: Map<string, Array<{ orgId: string; position?: string }>>;
+  structureById: Map<string, OrgTaskStructure>;
+}
+
+function buildOrgTaskFullLookup(
+  tasks: readonly OrgTask[],
+  structures: readonly OrgTaskStructure[]
+): OrgTaskFullLookup {
+  const childrenByParentId = new Map<string, Array<{ orgId: string; position?: string }>>();
+  for (const task of tasks) {
+    if (task.parentId === undefined) continue;
+    const ref = nativeTaskRef(task);
+    const existing = childrenByParentId.get(task.parentId);
+    if (existing) existing.push(ref);
+    else childrenByParentId.set(task.parentId, [ref]);
+  }
+  return {
+    index: indexOrgTasks(tasks),
+    childrenByParentId,
+    structureById: new Map(structures.map((entry) => [entry.task.id, entry])),
+  };
+}
+
+function taskPropertyDrawer(structure?: OrgTaskStructure): Record<string, string> {
+  const properties: Record<string, string> = {};
+  for (const entry of structure?.propertyDrawer?.properties ?? []) {
+    properties[entry.key] = entry.value;
+  }
+  return properties;
+}
+
+function taskHierarchyAndProperties(task: OrgTask, lookup: OrgTaskFullLookup) {
+  const parent = task.parentId === undefined ? undefined : lookup.index.byId.get(task.parentId);
+  const dependencyTasks = task.dependencies.map((orgId) => {
+    const dependency = lookup.index.byId.get(orgId);
+    return dependency ? nativeTaskRef(dependency) : { orgId };
+  });
+  return {
+    ...(parent ? { parent: nativeTaskRef(parent) } : {}),
+    children: lookup.childrenByParentId.get(task.id) ?? [],
+    dependencyTasks,
+    properties: taskPropertyDrawer(lookup.structureById.get(task.id)),
+  };
+}
+
+function formatPropertiesLine(properties: Record<string, string>): string {
+  return Object.entries(properties)
+    .map(([key, value]) => `${key}=${value}`)
+    .join(', ');
 }
 
 interface OrgTaskPromptHints {
@@ -1016,7 +1071,7 @@ export async function taskReadyCommand(options: TaskReadyOptions): Promise<void>
 export async function taskCommand(
   action: TaskAction,
   options: TaskOptions,
-  taskId?: string
+  taskId?: string | string[]
 ): Promise<void> {
   // A wave view without candidates is meaningless, and the error must land before
   // any context resolution, file read or state change.
@@ -1088,34 +1143,42 @@ export async function taskCommand(
     const graphWarnings = loaded.persistenceWarning
       ? { warnings: [loaded.persistenceWarning] }
       : {};
-    // `:ROLE:`/`:EFFORT:` live in the document, not the persisted graph, so the
+    const docTasks = loaded.doc.tasks.map(({ task }) => task);
+    const fullLookup = options.full
+      ? buildOrgTaskFullLookup(docTasks, loaded.doc.tasks)
+      : undefined;
+    // `:ROLE:`/`:EFFORT:` live in the document, not the cached graph, so the
     // derived views join them back onto their nodes by stable ID.
-    const promptHints = orgTaskPromptHintsByOrgId(
-      loaded.doc.tasks.map(({ task }) => task)
-    );
+    const promptHints = orgTaskPromptHintsByOrgId(docTasks);
+    const decorateCandidate = <T extends { orgId: string }>(candidate: T): T => {
+      const withHints = withOrgTaskPromptHints(candidate, promptHints);
+      if (!fullLookup) return withHints;
+      const task = fullLookup.index.byId.get(candidate.orgId);
+      if (!task) return withHints;
+      return {
+        ...withHints,
+        dependencies: task.dependencies.map(
+          (id) => fullLookup.index.byId.get(id)?.position ?? `id:${id}`
+        ),
+        line: task.line,
+        ...taskHierarchyAndProperties(task, fullLookup),
+      };
+    };
     const rawRunnable =
       action === 'next' && options.runnable ? selectRunnableOrgTasks(loaded.graph) : undefined;
     const runnable = rawRunnable
       ? {
           ...rawRunnable,
-          startable: rawRunnable.startable.map((candidate) =>
-            withOrgTaskPromptHints(candidate, promptHints)
-          ),
-          resumable: rawRunnable.resumable.map((candidate) =>
-            withOrgTaskPromptHints(candidate, promptHints)
-          ),
-          blocked: rawRunnable.blocked.map((candidate) =>
-            withOrgTaskPromptHints(candidate, promptHints)
-          ),
+          startable: rawRunnable.startable.map(decorateCandidate),
+          resumable: rawRunnable.resumable.map(decorateCandidate),
+          blocked: rawRunnable.blocked.map(decorateCandidate),
         }
       : undefined;
     const waves =
       rawRunnable && options.waves
         ? groupOrgTaskWaves(rawRunnable).map((wave) => ({
             index: wave.index,
-            tasks: wave.tasks.map((candidate) =>
-              withOrgTaskPromptHints(candidate, promptHints)
-            ),
+            tasks: wave.tasks.map(decorateCandidate),
           }))
         : undefined;
     if (format === 'mermaid') {
@@ -1124,11 +1187,6 @@ export async function taskCommand(
         mermaidDepth !== undefined ? { depth: mermaidDepth } : {}
       );
       console.log(rendered.source);
-      if (loaded.persistenceWarning) {
-        console.warn(
-          `Warning: task-graph.json was not persisted (${loaded.persistenceWarning.code}): ${loaded.persistenceWarning.message}`
-        );
-      }
     } else if (format === 'svg' || format === 'html') {
       const svg = renderOrgTaskGraphSvg(loaded.graph, {
         ...(renderDepth !== undefined ? { depth: renderDepth } : {}),
@@ -1156,16 +1214,44 @@ export async function taskCommand(
         console.error(summary);
       }
     } else if (options.json) {
+      const graphPayload = fullLookup
+        ? {
+            ...loaded.graph,
+            nodes: loaded.graph.nodes.map((node) => {
+              const withHints = withOrgTaskNodePromptHints(node, promptHints);
+              const task = fullLookup.index.byId.get(node.id);
+              return task
+                ? {
+                    ...withHints,
+                    ...taskHierarchyAndProperties(task, fullLookup),
+                  }
+                : withHints;
+            }),
+          }
+        : {
+            taskModel: loaded.graph.taskModel,
+            sourcePath: loaded.graph.sourcePath,
+            sourceSha256: loaded.graph.sourceSha256,
+            nodes: loaded.graph.nodes.map((node) => ({
+              id: node.id,
+              position: node.position,
+              title: node.title,
+              state: node.state,
+              materializedState: node.materializedState,
+              staleStates: node.staleStates,
+              role: node.role,
+              ...(node.parentId !== undefined ? { parentId: node.parentId } : {}),
+              dependencies: node.dependencies,
+              summary: node.summary,
+            })),
+            ownership: loaded.graph.ownership,
+            edges: loaded.graph.edges,
+            summary: loaded.graph.summary,
+            diagnostics: loaded.graph.diagnostics,
+          };
       const payload =
         action === 'graph'
-          ? {
-              graph: {
-                ...loaded.graph,
-                nodes: loaded.graph.nodes.map((node) =>
-                  withOrgTaskNodePromptHints(node, promptHints)
-                ),
-              },
-            }
+          ? { graph: graphPayload }
           : { runnable, ...(waves ? { waves } : {}) };
       console.log(
         JSON.stringify(
@@ -1186,11 +1272,6 @@ export async function taskCommand(
           : describeOrgTaskRunnable(runnable as OrgTaskRunnableResult)
       );
       if (waves) console.log(describeOrgTaskWaves(waves));
-      if (loaded.persistenceWarning) {
-        console.warn(
-          `Warning: task-graph.json was not persisted (${loaded.persistenceWarning.code}): ${loaded.persistenceWarning.message}`
-        );
-      }
     }
     return;
   }
@@ -1207,24 +1288,34 @@ export async function taskCommand(
   }
   const result = await readOrgTaskProgress(changeDir, root.path, schemaName, {
     graphMode: 'refresh',
-    includeTasks: action !== 'next',
+    includeTasks: action !== 'next' || Boolean(options.full),
   });
   if (result.missing) throw new Error(`Missing Org tasks file: ${result.sourcePath}`);
   const rootOutput = options.json ? { root: toRootOutput(root) } : {};
   const graphWarnings = result.graph.warning ? { warnings: [result.graph.warning] } : {};
-  const emitGraphWarning = () => {
-    if (result.graph.warning) {
-      console.warn(
-        `Warning: task-graph.json was not persisted (${result.graph.warning.code}): ${result.graph.warning.message}`
-      );
-    }
-  };
+  const fullLookup = options.full
+    ? buildOrgTaskFullLookup(
+        result.tasks,
+        parseOrgTasksDocument(await fs.readFile(result.sourcePath, 'utf-8'), result.sourcePath)
+          .tasks
+      )
+    : undefined;
+
+  const formatListOrCurrentTask = (task: OrgTask) =>
+    fullLookup
+      ? {
+          ...taskSummary(task),
+          ...taskDispatchDeclaration(task),
+          dependencies: task.dependencies.map(
+            (id) => fullLookup.index.byId.get(id)?.position ?? `id:${id}`
+          ),
+          line: task.line,
+          ...taskHierarchyAndProperties(task, fullLookup),
+        }
+      : taskSummary(task);
 
   if (action === 'list') {
-    const tasks = result.tasks.map((task) => ({
-      ...taskSummary(task),
-      ...taskDispatchDeclaration(task),
-    }));
+    const tasks = result.tasks.map(formatListOrCurrentTask);
     if (options.json) {
       console.log(
         JSON.stringify(
@@ -1241,14 +1332,19 @@ export async function taskCommand(
       );
     } else if (!tasks.length) {
       console.log('No Org tasks have been defined.');
-      emitGraphWarning();
     } else {
-      for (const task of tasks) console.log(`${task.id} ${task.state} ${task.title}`);
+      for (const task of tasks) {
+        if ('properties' in task) {
+          console.log(`${task.id} ${task.state} ${task.title} (id:${task.orgId})`);
+          console.log(`  Properties: ${formatPropertiesLine(task.properties)}`);
+        } else {
+          console.log(`${task.id} ${task.state} ${task.title}`);
+        }
+      }
       if ('progress' in result && result.progress) {
         const parentNote = result.parentCount ? ` (${result.parentCount} parents)` : '';
         console.log(`${result.progress.verifiedDoneCount} verified DONE; ${result.progress.cancelledCount} cancelled; ${result.progress.abortedCount ?? 0} aborted; ${result.progress.closedCount}/${result.total} leaves closed${parentNote}.`);
       }
-      emitGraphWarning();
     }
     return;
   }
@@ -1258,7 +1354,7 @@ export async function taskCommand(
     );
     const tasks = result.tasks
       .filter((task) => !parentIds.has(task.id) && task.state === 'DOING')
-      .map(taskSummary);
+      .map(formatListOrCurrentTask);
     if (options.json) {
       console.log(
         JSON.stringify(
@@ -1274,64 +1370,108 @@ export async function taskCommand(
       );
     } else if (!tasks.length) {
       console.log('No Org tasks are currently in progress.');
-      emitGraphWarning();
     } else {
       for (const task of tasks) {
         console.log(`${task.id} ${task.state} ${task.title} (id:${task.orgId})`);
+        if ('properties' in task) {
+          console.log(`  Properties: ${formatPropertiesLine(task.properties)}`);
+        }
       }
-      emitGraphWarning();
     }
     return;
   }
   if (action === 'next') {
+    const nextPayload = (() => {
+      if (!fullLookup || (result.next.state !== 'ready' && result.next.state !== 'blocked')) {
+        return result.next;
+      }
+      const found =
+        result.next.orgId === undefined ? undefined : fullLookup.index.byId.get(result.next.orgId);
+      if (!found) return result.next;
+      return {
+        ...result.next,
+        title: found.title,
+        ...taskDispatchDeclaration(found),
+        dependencies: found.dependencies.map(
+          (id) => fullLookup.index.byId.get(id)?.position ?? `id:${id}`
+        ),
+        line: found.line,
+        ...taskHierarchyAndProperties(found, fullLookup),
+      };
+    })();
     if (options.json) {
-      console.log(JSON.stringify({ change, next: result.next, ...graphWarnings, ...rootOutput }, null, 2));
+      console.log(JSON.stringify({ change, next: nextPayload, ...graphWarnings, ...rootOutput }, null, 2));
     } else {
       console.log(describeOrgTaskNext(result.next));
-      emitGraphWarning();
+      if ('properties' in nextPayload) {
+        console.log(`Properties: ${formatPropertiesLine(nextPayload.properties)}`);
+      }
     }
     return;
   }
 
-  const index = indexOrgTasks(result.tasks);
-  const found = taskId === undefined ? undefined : index.resolve(taskId);
-  if (!found) throw new Error(`Task '${taskId}' not found in ${result.sourcePath}`);
-  const parent = found.parentId === undefined ? undefined : index.byId.get(found.parentId);
-  const displayDependency = (orgId: string) => {
-    const dependency = index.byId.get(orgId);
-    return dependency ? nativeTaskRef(dependency) : { orgId };
-  };
-  const task = {
+  const index = fullLookup?.index ?? indexOrgTasks(result.tasks);
+  const selectors = Array.isArray(taskId)
+    ? taskId
+    : taskId !== undefined
+      ? [taskId]
+      : [];
+  if (selectors.length === 0) {
+    throw new Error(`Task selector is required in ${result.sourcePath}`);
+  }
+  const missingSelectors: string[] = [];
+  const foundTasks: OrgTask[] = [];
+  for (const selector of selectors) {
+    const match = index.resolve(selector);
+    if (!match) missingSelectors.push(selector);
+    else foundTasks.push(match);
+  }
+  if (missingSelectors.length === 1) {
+    throw new Error(`Task '${missingSelectors[0]}' not found in ${result.sourcePath}`);
+  }
+  if (missingSelectors.length > 1) {
+    throw new Error(
+      `Tasks ${missingSelectors.map((selector) => `'${selector}'`).join(', ')} not found in ${result.sourcePath}`
+    );
+  }
+
+  const shownTasks = foundTasks.map((found) => ({
     ...taskSummary(found),
-    ...taskDispatchDeclaration(found),
+    ...(fullLookup ? taskDispatchDeclaration(found) : {}),
     dependencies: found.dependencies.map((id) => index.byId.get(id)?.position ?? `id:${id}`),
-    ...(parent ? { parent: nativeTaskRef(parent) } : {}),
-    children: result.tasks.filter((candidate) => candidate.parentId === found.id).map(nativeTaskRef),
-    dependencyTasks: found.dependencies.map(displayDependency),
+    ...(fullLookup ? taskHierarchyAndProperties(found, fullLookup) : {}),
     sourcePath: result.sourcePath,
     line: found.line,
     ...(selected.has('description') ? { description: found.description } : {}),
     ...(selected.has('criteria') ? { criteria: found.criteria } : {}),
     ...(selected.has('evidence') && found.evidence !== undefined ? { evidence: found.evidence } : {}),
     ...(selected.has('custom') ? { custom: found.custom } : {}),
-  };
+  }));
   if (options.json) {
-    console.log(JSON.stringify({ change, task, ...graphWarnings, ...rootOutput }, null, 2));
+    const payload = shownTasks.length === 1 ? { task: shownTasks[0] } : { tasks: shownTasks };
+    console.log(JSON.stringify({ change, ...payload, ...graphWarnings, ...rootOutput }, null, 2));
     return;
   }
-  console.log(`${task.id} ${task.state} ${task.title}`);
-  console.log(`Source: ${task.sourcePath}:${task.line}`);
-  if (task.orgId !== undefined) console.log(`Org ID: ${task.orgId}`);
-  if (task.parent) console.log(`Parent: ${task.parent.position}`);
-  if (task.children?.length) console.log(`Children: ${task.children.map(({ position }) => position).join(', ')}`);
-  console.log(`Dependencies: ${task.dependencies.join(', ') || 'none'}`);
-  if (task.description !== undefined) console.log(`\nDescription\n${task.description}`);
-  if (task.criteria !== undefined) console.log(`\nAcceptance Criteria\n${task.criteria}`);
-  if (task.evidence !== undefined) {
-    console.log('\nEvidence');
-    process.stdout.write(task.evidence);
-    if (!/[\r\n]$/.test(task.evidence)) process.stdout.write('\n');
+  for (const [entryIndex, task] of shownTasks.entries()) {
+    if (entryIndex > 0) console.log('\n---');
+    console.log(`${task.id} ${task.state} ${task.title}`);
+    console.log(`Source: ${task.sourcePath}:${task.line}`);
+    if (task.orgId !== undefined) console.log(`Org ID: ${task.orgId}`);
+    if ('parent' in task && task.parent) console.log(`Parent: ${task.parent.position}`);
+    if ('children' in task && task.children?.length) {
+      console.log(`Children: ${task.children.map(({ position }) => position).join(', ')}`);
+    }
+    console.log(`Dependencies: ${task.dependencies.join(', ') || 'none'}`);
+    if ('properties' in task && task.properties) {
+      console.log(`Properties: ${formatPropertiesLine(task.properties)}`);
+    }
+    if (task.description !== undefined) console.log(`\nDescription\n${task.description}`);
+    if (task.criteria !== undefined) console.log(`\nAcceptance Criteria\n${task.criteria}`);
+    if (task.evidence !== undefined) {
+      console.log('\nEvidence');
+      process.stdout.write(task.evidence);
+      if (!/[\r\n]$/.test(task.evidence)) process.stdout.write('\n');
+    }
+    for (const section of task.custom ?? []) console.log(`\n${section.title}\n${section.content}`);
   }
-  for (const section of task.custom ?? []) console.log(`\n${section.title}\n${section.content}`);
-  emitGraphWarning();
 }
