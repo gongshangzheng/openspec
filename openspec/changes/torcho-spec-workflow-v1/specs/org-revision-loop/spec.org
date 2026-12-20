@@ -1,0 +1,51 @@
+#+TITLE: Spec Delta: org-revision-loop
+
+* Purpose
+
+允许验收侧以显式回边要求返工，并以有限轮次或显式终止条件界定循环，超限时中止并要求人工处理。
+
+* ADDED Requirements
+
+** Requirement: 回边由 REVISITS 声明且不视为环错误
+任务 SHALL 可通过 ~:REVISITS: <target-id>~ 声明一条回边，表示本任务验收不通过时回到 ~target-id~。回边 SHALL 不触发依赖环 ~ERROR~；但 ~target-id~ 不得是本任务的后代或本任务自身，否则为 ~ERROR~。
+
+*** Scenario: 合法回边通过校验
+- *GIVEN* 任务 V ~:REVISITS: impl~，~impl~ 是 V 的依赖且无祖先关系
+- *WHEN* 用户运行 ~tspec validate <change> --strict~
+- *THEN* 校验通过，~task graph --json~ 的 ~edges~ 含一条 ~kind: revisits~ 的边
+
+*** Scenario: 指向自身后代的回边被拒绝
+- *GIVEN* 父任务 P ~:REVISITS: <P 的某个子任务>~
+- *WHEN* 用户运行 ~tspec validate <change> --strict~
+- *THEN* CLI 报 ~ERROR~ 指出回边目标不能是自身后代
+
+** Requirement: 回边必须声明有限终止条件
+带 ~:REVISITS:~ 的任务 SHALL 同时声明 ~:MAX_ROUNDS: <n>~（正整数）或 ~:UNTIL: <expression>~ 之一，二者互斥；都没有或都有时为 ~ERROR~。
+
+*** Scenario: 缺少终止条件
+- *GIVEN* 任务 V ~:REVISITS: impl~ 且没有 ~:MAX_ROUNDS:~ 与 ~:UNTIL:~
+- *WHEN* 用户运行 ~tspec validate <change> --strict~
+- *THEN* CLI 报 ~ERROR~ 指出必须二选一
+
+*** Scenario: 同时声明两者
+- *GIVEN* 任务 V 同时写 ~:MAX_ROUNDS: 3~ 与 ~:UNTIL: tests.pass~
+- *WHEN* 用户运行 ~tspec validate <change> --strict~
+- *THEN* CLI 报 ~ERROR~ 指出二者互斥
+
+** Requirement: 轮次由写入侧维护并在超限时中止
+回边目标任务的 ~:ROUND:~ 属性 SHALL 由 CLI 维护，作者手改无效。每次回边走通时 ~:ROUND:~ 加一；当 ~:UNTIL:~ 求值为 ~true~ 时循环正常终止，不再回边；当超过 ~:MAX_ROUNDS:~ 而目标任务仍无有效 ~pass~ 时，CLI SHALL 把该任务改为 ~ABORTED~ 并追加 ~revision_exhausted~ 记录。
+
+*** Scenario: 未超限时回边并计数
+- *GIVEN* ~:MAX_ROUNDS: 3~，~impl~ 当前 ~:ROUND: 1~，V 记录 ~fail~
+- *WHEN* 用户运行 ~tspec task revise <V>~
+- *THEN* ~impl~ 改回 ~TODO~，~:ROUND:~ 变为 ~2~，V 保持 ~DOING~
+
+*** Scenario: 超限时中止
+- *GIVEN* ~:MAX_ROUNDS: 3~，~impl~ 当前 ~:ROUND: 3~，V 记录 ~fail~
+- *WHEN* 用户运行 ~tspec task revise <V>~
+- *THEN* ~impl~ 改为 ~ABORTED~ 并追加 ~revision_exhausted~ 记录，V 保持 ~DOING~；下游不因 ~ABORTED~ 放行
+
+*** Scenario: 满足 UNTIL 终止条件时正常结束
+- *GIVEN* 任务 V 声明 ~:REVISITS: impl~ 与 ~:UNTIL: tests.pass~
+- *WHEN* ~tests.pass~ 求值为 ~true~
+- *THEN* 循环正常结束，不再触发回边，~impl~ 不会被标为 ~ABORTED~

@@ -1,0 +1,54 @@
+#+TITLE: Spec Delta: org-task-evidence
+
+* MODIFIED Requirements
+
+** Requirement: 受控的 TODO 与 DONE 状态流转
+
+原生身份模式下，任务 SHALL 通过 =task start= 或 =task next --start= 开始，再由 =task done= 验证完成。完成与重开仍支持 =--change=、=--json=、=--store= 并遵守位置写入保护。
+
+叶执行模式中，完成、取消、中止与重开只针对叶任务；父任务状态由子树物化，并随同一次写入更新为 =TODO=、=DOING=、=WAITING= 或 =DONE=。
+
+在 =workflow-v1= Change 中，=:KIND: gate= 的任务除既有门禁外，还要求 =Evidence= 含 =auto=、=independent=、=manual= 三段 =pass=；带 =:REVISITS:= 的验收任务以 =fail= 记录触发回边时，=task done= SHALL 拒绝完成，直到回边目标重新交付。
+
+*** Scenario: 满足证据与依赖门禁时标记完成
+- *GIVEN* 原生模式的叶任务为 =DOING=，有当前有效的通过记录，适用的前置均已交付或取消
+- *WHEN* 用户执行 =task done=
+- *THEN* CLI 持锁原子标为 =DONE=，保留正文、验收标准与历史；同一写入把满足条件的祖先改为 =DONE=，不补造父级证据
+
+*** Scenario: 缺少有效通过证据或前置未就绪时拒绝标记完成
+- *GIVEN* 原生模式中需要独立验收的任务尚未开始、无标准或无有效通过记录，或者目标任务有未结束的前置，或目标不是叶任务
+- *WHEN* 用户执行 =task done=
+- *THEN* CLI 指明具体门禁并拒绝写入
+
+*** Scenario: 对已完成任务重复执行完成校验
+- *GIVEN* 目标任务已经标为 =DONE=
+- *WHEN* 用户再次调用 =task done=
+- *THEN* 仍有效完成时幂等成功，不改写文件；任一门禁失效时明确报错
+
+*** Scenario: 推翻已完成任务回退为待办
+- *GIVEN* 目标任务状态为 =DONE=
+- *WHEN* 用户调用 =task reopen=，可附带 =--reason=
+- *THEN* CLI 原子将目标改回 =TODO=，保留历史并追加重开记录；有独立标准时记录绑定其当前哈希
+- *AND* 同次写入把受影响祖先从 =DONE= 改回 =DOING=，并更新派生交付
+- *AND* 输出提示受影响的下游任务，但不改写非祖先下游的状态或依赖；目标若不是 =DONE= 则拒绝
+
+*** Scenario: 重开已完成叶任务并立即继续
+- *GIVEN* 叶执行清单里有一条 =DONE= 叶任务，自身及祖先的前置仍有效
+- *WHEN* 用户执行 =task reopen --continue= 并满足已有的选择器与快照保护
+- *THEN* CLI 在同一次原子写入中追加重开记录、使旧通过证据不再放行，并直接改为 =DOING=；受影响祖先回到 =DOING=，返回开始检查提示
+- *AND* 后继与父级交付按当前清单重新判断，不改写后继状态或历史；再次完成须提交新的有效证据
+
+*** Scenario: 无法立即继续时拒绝整个操作
+- *GIVEN* 目标不是已完成叶任务，或自身或祖先的前置未结束
+- *WHEN* 用户执行 =task reopen --continue=
+- *THEN* CLI 报告原因，既不切到 =TODO= 或 =DOING=，也不追加重开记录；需要排队返工时可使用适用的普通 =reopen=
+
+*** Scenario: Gate 缺段时拒绝完成
+- *GIVEN* =workflow-v1= Change 中 Gate 任务为 =DOING=，=Evidence= 只有 =auto= 与 =manual= 两段 =pass=
+- *WHEN* 用户执行 =task done=
+- *THEN* CLI 拒绝写入，错误信息列出已通过段与缺失段 =independent=
+
+*** Scenario: 验收失败触发回边时拒绝完成
+- *GIVEN* 验收任务 V 声明 =:REVISITS: impl=，其最新证据为 =fail=
+- *WHEN* 用户执行 =task done=
+- *THEN* CLI 拒绝并提示运行 =task revise=，V 保持 =DOING=
