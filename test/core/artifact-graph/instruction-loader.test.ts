@@ -10,6 +10,8 @@ import {
   formatChangeStatus,
   TemplateLoadError,
 } from '../../../src/core/artifact-graph/instruction-loader.js';
+import { generateApplyInstructions } from '../../../src/commands/workflow/instructions.js';
+import { formatStatusText } from '../../../src/commands/workflow/status.js';
 
 const PACKAGED_SCHEMAS_DIR = path.join(__dirname, '..', '..', '..', 'schemas');
 
@@ -56,6 +58,9 @@ describe('instruction-loader', () => {
         if (templateName.endsWith('.org')) {
           expect(firstLine).toMatch(/^#\+TITLE: \S/);
           expect(secondLine).toBe(artifactId === 'tasks' ? '#+STARTUP: num' : '');
+        } else if (templateName.endsWith('.mmd')) {
+          expect(firstLine).toMatch(/^%% openspec-model:/);
+          expect(loadTemplate(schemaName, templateName)).toContain('stateDiagram-v2');
         } else {
           expect(firstLine).toMatch(/^# \S/);
           expect(secondLine).toBe('');
@@ -695,6 +700,15 @@ rules:
         // Non-skipped Org artifacts still get it in the same change.
         expect(generateInstructions(context, 'proposal').syntaxHint).toBeDefined();
       });
+
+      it('should omit the Org card for the Mermaid model artifact in spec-driven-org', () => {
+        const context = loadChangeContext(tempDir, 'my-change', 'spec-driven-org');
+        const instructions = generateInstructions(context, 'model', tempDir);
+
+        expect(instructions.outputPath).toBe('model.mmd');
+        expect(instructions.optional).toBe(true);
+        expect(instructions.syntaxHint).toBeUndefined();
+      });
     });
 
     describe('validation and warnings', () => {
@@ -935,6 +949,142 @@ rules:
       // proposal must come before specs, specs before tasks
       expect(proposalIdx).toBeLessThan(specsIdx);
       expect(specsIdx).toBeLessThan(tasksIdx);
+    });
+
+    describe('spec-driven-org five-layer optional artifacts', () => {
+      const createOrgTasks = (changeDir: string): void => {
+        fs.writeFileSync(
+          path.join(changeDir, 'tasks.org'),
+          [
+            '#+TITLE: Tasks',
+            '#+STARTUP: num',
+            '#+OPENSPEC_TASK_MODEL: leaf-v1',
+            '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
+            '',
+            '* TODO Implement core behavior',
+            ':PROPERTIES:',
+            ':ID: 11111111-1111-4111-8111-111111111111',
+            ':END:',
+            'Implement the behavior described in specs.',
+            '',
+            '** Acceptance Criteria',
+            'Behavior passes verification.',
+            '',
+          ].join('\n')
+        );
+      };
+
+      it('declares five artifacts with design and model optional and aligned instructions/templates', () => {
+        const context = loadChangeContext(tempDir, 'five-layer-change', 'spec-driven-org');
+        expect(context.graph.getBuildOrder()).toEqual([
+          'proposal',
+          'specs',
+          'design',
+          'model',
+          'tasks',
+        ]);
+
+        expect(context.graph.getArtifact('proposal')?.optional).toBeFalsy();
+        expect(context.graph.getArtifact('specs')?.optional).toBeFalsy();
+        expect(context.graph.getArtifact('design')?.optional).toBe(true);
+        expect(context.graph.getArtifact('model')?.optional).toBe(true);
+        expect(context.graph.getArtifact('tasks')?.optional).toBeFalsy();
+        expect(context.graph.getArtifact('tasks')?.requires).toEqual(['specs']);
+
+        const designInstructions = generateInstructions(context, 'design', tempDir);
+        expect(designInstructions.instruction).toContain('model.mmd');
+        expect(designInstructions.template).toContain('model.mmd');
+        expect(designInstructions.template).not.toContain('`');
+
+        const modelInstructions = generateInstructions(context, 'model', tempDir);
+        expect(modelInstructions.outputPath).toBe('model.mmd');
+        expect(modelInstructions.template).toContain('%% openspec-model:');
+        expect(modelInstructions.template).toContain('stateDiagram-v2');
+        expect(modelInstructions.template).toMatch(/state\s+"[^"]+"\s+as\s+\w+/);
+        expect(modelInstructions.template).toMatch(/\S+\s+\[[^\]]+\]\s*\/\s*\S+\s*#\s*.+/);
+        expect(modelInstructions.template).toContain('note right of');
+        expect(modelInstructions.template).toContain('end note');
+
+        const tasksInstructions = generateInstructions(context, 'tasks', tempDir);
+        expect(tasksInstructions.instruction).toContain('openspec task create');
+        expect(tasksInstructions.instruction).toMatch(/UUID/i);
+      });
+
+      it('reports planning complete when only required artifacts exist and marks optional artifacts in status', async () => {
+        const changeDir = path.join(tempDir, 'openspec', 'changes', 'lean-org');
+        const specDir = path.join(changeDir, 'specs', 'core');
+        fs.mkdirSync(specDir, { recursive: true });
+        fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+        fs.writeFileSync(path.join(changeDir, 'proposal.org'), '#+TITLE: Proposal\n\n* Why\nLean change.\n');
+        fs.writeFileSync(
+          path.join(specDir, 'spec.org'),
+          '#+TITLE: Spec Delta\n\n* ADDED Requirements\n** Requirement: Demo\nShall work.\n'
+        );
+
+        // Before tasks.org exists: tasks is ready (not blocked by absent optional design/model)
+        const preTasksContext = loadChangeContext(tempDir, 'lean-org');
+        const preTasksStatus = formatChangeStatus(preTasksContext);
+        expect(preTasksStatus.isPlanningComplete).toBe(false);
+        expect(preTasksStatus.artifacts.find(a => a.id === 'tasks')?.status).toBe('ready');
+        expect(preTasksStatus.artifacts.find(a => a.id === 'design')).toMatchObject({
+          status: 'ready',
+          optional: true,
+        });
+        expect(preTasksStatus.artifacts.find(a => a.id === 'model')).toMatchObject({
+          status: 'ready',
+          optional: true,
+        });
+        expect(preTasksStatus.nextSteps[0]).toContain('openspec instructions tasks');
+
+        // After tasks.org exists: planning is complete without design.org or model.mmd
+        createOrgTasks(changeDir);
+        const context = loadChangeContext(tempDir, 'lean-org');
+        expect(context.graph.isComplete(context.completed)).toBe(true);
+
+        const status = formatChangeStatus(context);
+        expect(status.isPlanningComplete).toBe(true);
+        expect(status.isComplete).toBe(true);
+        expect(status.artifacts.find(a => a.id === 'design')).toMatchObject({
+          status: 'ready',
+          optional: true,
+        });
+        expect(status.artifacts.find(a => a.id === 'model')).toMatchObject({
+          status: 'ready',
+          optional: true,
+        });
+        expect(status.nextSteps[0]).toContain('openspec instructions apply');
+
+        const statusText = formatStatusText(status);
+        expect(statusText).toContain('3/3 required artifacts complete (0/2 optional)');
+        expect(statusText).toContain('design (optional)');
+        expect(statusText).toContain('model (optional)');
+        expect(statusText).toContain('All planning artifacts complete!');
+        expect(statusText).toContain('Next: openspec instructions apply --change "lean-org" --json');
+
+        // Apply instructions omit absent optional files from contextFiles and do not report them missing
+        const applyWithoutOptional = await generateApplyInstructions(tempDir, 'lean-org');
+        expect(applyWithoutOptional.missingArtifacts).toBeUndefined();
+        expect(applyWithoutOptional.contextFiles.model).toBeUndefined();
+        expect(applyWithoutOptional.contextFiles.design).toBeUndefined();
+        expect(applyWithoutOptional.contextFiles.proposal).toEqual([
+          path.join(context.changeDir, 'proposal.org'),
+        ]);
+
+        // Once optional files exist, apply instructions include them in contextFiles
+        fs.writeFileSync(path.join(changeDir, 'design.org'), '#+TITLE: Design\n\n* Context\nArch.\n');
+        fs.writeFileSync(
+          path.join(changeDir, 'model.mmd'),
+          'stateDiagram-v2\n    [*] --> Ready : start [ok] / init # note\n    Ready --> [*]\n'
+        );
+        const applyWithOptional = await generateApplyInstructions(tempDir, 'lean-org');
+        expect(applyWithOptional.missingArtifacts).toBeUndefined();
+        expect(applyWithOptional.contextFiles.design).toEqual([
+          path.join(context.changeDir, 'design.org'),
+        ]);
+        expect(applyWithOptional.contextFiles.model).toEqual([
+          path.join(context.changeDir, 'model.mmd'),
+        ]);
+      });
     });
   });
 });

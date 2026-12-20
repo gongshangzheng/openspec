@@ -1,0 +1,23 @@
+%% openspec-model: scope=ephemeral
+%% Set scope=persistent target=<kebab-id> to promote this model to openspec/models/<target>.mmd on archive.
+%% Separate internal state IDs from display titles with: state "Title" as ID (or ID : Title).
+%% Transition label format: event [guard] / effect # note (machine validation checks structure and [guard], ignores # notes).
+stateDiagram-v2
+    state "Drafting Change" as Draft
+    state "Validating Artifacts" as Validating
+    state "Ready for Execution" as Ready
+
+    note right of Draft
+        Author required proposal, specs, and tasks here.
+        Keep state-machine and execution-flow abstractions in model.mmd; keep architecture trade-offs in design.org.
+    end note
+
+    note right of Ready
+        All required checks passed; executable tasks can now be dispatched.
+    end note
+
+    [*] --> Draft : init_change [valid_kebab_id] / create_change_dir # Entry point from initial pseudostate
+    Draft --> Validating : submit_for_check [required_artifacts_exist] / run_checkers # Trigger model and graph validation
+    Validating --> Draft : validation_failed [has_errors] / emit_diagnostics # Fix reported errors and retry
+    Validating --> Ready : validation_passed [no_errors] / unlock_execution # Promote change to executable state
+    Ready --> [*] : complete_change [all_tasks_done] / archive_change # Terminal transition

@@ -138,8 +138,33 @@ export class ArtifactGraph {
     return result;
   }
 
+  private getUnmetBlockingDeps(artifact: Artifact, completed: CompletedSet): string[] {
+    const unmet = new Set<string>();
+    const visitedOptional = new Set<string>();
+
+    const visit = (deps: string[]): void => {
+      for (const req of deps) {
+        if (completed.has(req)) {
+          continue;
+        }
+        const depArtifact = this.artifacts.get(req);
+        if (depArtifact?.optional) {
+          if (!visitedOptional.has(req)) {
+            visitedOptional.add(req);
+            visit(depArtifact.requires);
+          }
+          continue;
+        }
+        unmet.add(req);
+      }
+    };
+
+    visit(artifact.requires);
+    return [...unmet].sort((a, b) => this.compareByDeclarationOrder(a, b));
+  }
+
   /**
-   * Gets artifacts that are ready to be created (all dependencies completed).
+   * Gets artifacts that are ready to be created (all blocking dependencies completed).
    */
   getNextArtifacts(completed: CompletedSet): string[] {
     const ready: string[] = [];
@@ -149,8 +174,7 @@ export class ArtifactGraph {
         continue; // Already completed
       }
 
-      const allDepsCompleted = artifact.requires.every(req => completed.has(req));
-      if (allDepsCompleted) {
+      if (this.getUnmetBlockingDeps(artifact, completed).length === 0) {
         ready.push(artifact.id);
       }
     }
@@ -161,10 +185,13 @@ export class ArtifactGraph {
   }
 
   /**
-   * Checks if all artifacts in the graph are completed.
+   * Checks if all required artifacts in the graph are completed.
    */
   isComplete(completed: CompletedSet): boolean {
     for (const artifact of this.artifacts.values()) {
+      if (artifact.optional) {
+        continue;
+      }
       if (!completed.has(artifact.id)) {
         return false;
       }
@@ -173,7 +200,7 @@ export class ArtifactGraph {
   }
 
   /**
-   * Gets blocked artifacts and their unmet dependencies.
+   * Gets blocked artifacts and their unmet blocking dependencies.
    */
   getBlocked(completed: CompletedSet): BlockedArtifacts {
     const blocked: BlockedArtifacts = {};
@@ -183,9 +210,9 @@ export class ArtifactGraph {
         continue; // Already completed
       }
 
-      const unmetDeps = artifact.requires.filter(req => !completed.has(req));
+      const unmetDeps = this.getUnmetBlockingDeps(artifact, completed);
       if (unmetDeps.length > 0) {
-        blocked[artifact.id] = unmetDeps.sort((a, b) => this.compareByDeclarationOrder(a, b));
+        blocked[artifact.id] = unmetDeps;
       }
     }
 
