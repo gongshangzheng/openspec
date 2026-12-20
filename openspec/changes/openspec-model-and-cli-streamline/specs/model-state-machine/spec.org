@@ -28,6 +28,20 @@
 - *WHEN* 作者仅修改某条迁移标签中 =#= 后的备注文字或新增 =%%= 注释行
 - *THEN* 状态机检查器仍然通过，不因备注文字变化产生告警或错误
 
+** Requirement: guard 三分法前缀与 Revising 短暂状态
+
+=model.mmd= 的 =[guard]= 条件规范 SHALL 支持三类语义前缀以区分判定责任方：=check:= 表示确定性机器检查，=agent:= 表示当前主 Agent 的判断（例如判定是否需要进入 =Revising= 或是否需要建模），=review:= 表示外部独立模型或 Reviewer 验收。变更生命周期模型 SHALL 包含短暂状态 =Revising=：当契约、目标或任务拆分变更需要暂停派发时，由 =agent:= 条件触发进入 =Revising=；完成修订并通过 =openspec validate --strict=（=check:= 条件）后，回到就绪或实施状态（=Ready= / =Implementing=，对应模型中的 =Planned= / =Executing=）。
+
+*** Scenario: 三类 guard 前缀均被状态机检查器合法解析
+- *GIVEN* =model.mmd= 中的迁移分别使用 =[check: validate_strict_passed]=、=[agent: contract_or_split_changed]= 与 =[review: independent_acceptance_passed]=
+- *WHEN* 状态机检查器校验该文件
+- *THEN* 三类带前缀的 =[guard]= 均通过语法与结构校验，不产生误报
+
+*** Scenario: 契约或任务拆分变更进入 Revising 并在严格校验通过后恢复
+- *GIVEN* 变更处于 =Planned= 或 =Executing= 状态，执行中发现契约、目标或任务颗粒度需要修订
+- *WHEN* 主 Agent 依据 =[agent: contract_or_split_changed]= 触发进入 =Revising= 暂停派发，并在修订后运行 =openspec validate --strict= 通过
+- *THEN* 状态机经 =[check: validate_strict_passed]= 从 =Revising= 回到 =Ready= / =Implementing=（=Planned= / =Executing=）继续执行
+
 ** Requirement: 长期模型按文件隔离命名空间
 
 仓内持久模型目录 =openspec/models/= SHALL 以单个 =.mmd= 文件作为独立命名空间隔离状态与事件名称；OpenSpec MUST 不引入也不维护跨文件的全仓全局实体注册表。

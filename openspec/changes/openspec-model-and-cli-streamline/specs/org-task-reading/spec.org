@@ -26,6 +26,20 @@ Org 任务读取命令（=task list=、=task current=、=task show=、=task next
 - *WHEN* 用户分别以默认模式和 =--full= 模式读取任务
 - *THEN* 默认模式与 =--full= 模式的字段裁剪规则与 macOS、Linux 完全一致，源路径使用平台路径 API 规范化
 
+** Requirement: 读取任务正文时附带简洁颗粒度提示
+
+当调用方通过 CLI 列出或查看任务正文描述（如 =openspec task show= 或 =openspec task next --start=）时，命令 SHALL 在文本输出与 =--json= 输出（例如 =granularityHint= 字段）中附带一条简洁的颗粒度检查提示：若当前任务存在颗粒度过大、包含多件独立工作、目标发生变更或应拆分为独立子 Change（含独立 Capability）等问题，应触发 =UpdateChange= 进入 =Revising= 状态修订并在通过 =openspec validate --strict= 后再执行。
+
+*** Scenario: task show 返回任务正文时附带颗粒度提示
+- *GIVEN* 清单中存在包含正文描述的叶任务
+- *WHEN* 用户或模型运行 =openspec task show <selector> --change <id>=（文本或 =--json=）
+- *THEN* 输出包含简洁的颗粒度检查提示，指出上述四类问题应触发 =UpdateChange= 进入 =Revising= 修订后再执行
+
+*** Scenario: task next --start 启动任务时附带颗粒度提示
+- *GIVEN* 存在可启动的叶任务
+- *WHEN* 用户或模型运行 =openspec task next --start --change <id>=（文本或 =--json=）
+- *THEN* 输出在展示任务正文与角色契约的同时附带相同的简洁颗粒度提示
+
 * MODIFIED Requirements
 
 ** Requirement: 读取面暴露任务的派发声明

@@ -20,7 +20,7 @@
    - ~proposal.org~（必需，面向人）：记录变更动机、目标、范围边界与影响面。
    - ~specs/<capability-path>/spec.org~（必需，面向机器；仅在声明 ~skip_specs: true~ 时跳过）：以 ~Requirement~ / ~Scenario~ 描述外部可观测契约。
    - ~design.org~（按需，面向人）：记录架构方案、模块划分、技术取舍、风险与边界说明；不再混入核心状态机或执行流程抽象。
-   - ~model.mmd~（可选，顶层逻辑抽象）：采用 Mermaid ~stateDiagram-v2~ 与轻量迁移标签 ~event [guard] / effect # note~。机器校验状态机结构与 ~[guard]~，忽略 ~#~ 备注。长期有效模型在 ~openspec archive~ 时提升并合并至 ~openspec/models/~，按文件隔离命名空间、不建立全仓全局实体注册表；一次性模型仅随 change 归档，不写入 ~openspec/models/~。
+   - ~model.mmd~（可选，顶层逻辑抽象）：采用 Mermaid ~stateDiagram-v2~ 与轻量迁移标签 ~event [guard] / effect # note~。~[guard]~ 支持 ~check:~（确定性机器检查）、~agent:~（主 Agent 判断，如进入短暂 ~Revising~ 状态）与 ~review:~（外部独立模型/Reviewer 验收）三类前缀；机器校验状态机结构与 ~[guard]~，忽略 ~#~ 备注。生命周期模型包含 ~Revising~ 短暂状态：契约、目标或任务拆分变更需暂停派发时进入，~validate --strict~ 通过后回到 ~Ready~ / ~Implementing~。长期有效模型在 ~openspec archive~ 时提升并合并至 ~openspec/models/~，按文件隔离命名空间、不建立全仓全局实体注册表；一次性模型仅随 change 归档，不写入 ~openspec/models/~。
    - ~tasks.org~（必需，面向执行）：从模型与规格派生的 ~leaf-v1~ 可执行任务清单与验收标准，不要求作者或模型手写 UUID，统一由底层 CLI 自动生成稳定 ~:ID:~。
    - ~schema.yaml~ 支持为制品声明可选标记（~optional: true~），使 ~design.org~ 与 ~model.mmd~ 成为一等可选制品：缺失时不阻塞 ~tasks.org~ 与规划完成态，存在时自动进入 ~contextFiles~。
 
@@ -36,7 +36,8 @@
 
 4. *精简任务读取接口、支持批量精简并同步更新技能与模板提示*
    - ~openspec task~ 读取接口（~list~、~show~、~current~、~next~、~graph~）默认仅返回决策所需的最小字段，隐藏冗长或内部 ~:PROPERTIES:~ 及内部元数据；调用方可通过显式参数 ~--full~ 按需展开完整属性，并支持批量读取以减少往返次数。
-   - ~openspec task done~（含 ~openspec task batch --action done~）在任务完成后对比完成前后的就绪集合，在文本与 ~--json~ 输出中自动列出新解禁的叶子任务（ID、标题与可选波次）；无新解禁任务时给出简明提示，不改变既有依赖判定语义。
+   - ~openspec task done~、~openspec task cancel~ 与 ~openspec task abort~（含批量 ~task batch --action done|cancel|abort~）在任务状态变更后对比变更前后的就绪集合，在文本与 ~--json~ 输出中自动列出新解禁的叶子任务（ID、标题与可选波次）；无新解禁任务时给出简明提示，不改变既有依赖判定语义。
+   - 在读取或展示任务正文描述时（如 ~task show~、~task next --start~），附带简洁颗粒度检查提示：若任务存在颗粒度过大、包含多件独立工作、目标变更或应拆为独立子 Change（含独立 Capability），触发 ~UpdateChange~ 进入 ~Revising~ 状态修订后再执行。
    - 精简 ~openspec-apply-change/SKILL.md~（及其源码模板 ~src/core/templates/workflows/apply-change.ts~）：移除与执行无关的 ~task graph~ 渲染参数说明（~--format~、~--serve~、~--depth~、~--max-nodes~、~--output~、~--include-evidence-body~），仅保留核心状态机执行命令提醒、批量读取与并行波次派发提示，不限定死读取与派发顺序。
    - 同步调整编写 ~design.org~ 的提示词与模板（~schemas/spec-driven-org/schema.yaml~、~schemas/spec-driven-org/templates/design.org~ 及规划类技能模板），将状态机与执行流程抽象明确划归 ~model.mmd~。
 
@@ -54,13 +55,13 @@
 ** New Capabilities
 
 - ~openspec-five-layer-layout~ ：定义 ~proposal.org~、~specs/<capability>/spec.org~、按需 ~design.org~、可选 ~model.mmd~ 与 ~tasks.org~ 五层推演模型及 5 文件精简布局、分工边界与自动生成稳定 ID 约定。
-- ~model-state-machine~ ：定义 ~model.mmd~ 的 Mermaid ~stateDiagram-v2~ 子集、~event [guard] / effect # note~ 轻量标签语法、内置状态机结构与 ~[guard]~ 校验规则、~openspec/models/~ 按文件隔离的命名空间约定，以及禁用 ~model.view.json~ 的边界。
+- ~model-state-machine~ ：定义 ~model.mmd~ 的 Mermaid ~stateDiagram-v2~ 子集、~event [guard] / effect # note~ 轻量标签语法、~[guard]~ 三分法前缀（~check:~ / ~agent:~ / ~review:~）与 ~Revising~ 短暂状态、内置状态机结构与 ~[guard]~ 校验规则、~openspec/models/~ 按文件隔离的命名空间约定，以及禁用 ~model.view.json~ 的边界。
 
 ** Modified Capabilities
 
 - ~artifact-graph~ ：扩展 schema 制品定义以支持 ~optional: true~，使可选制品缺失时不阻塞下游必选制品与规划完成态。
-- ~org-leaf-execution~ ：将任务执行图缓存从仓内 ~openspec/changes/<id>/task-graph.json~ 迁移至系统临时/缓存目录按 ~sourceSha256~ 复用，移除仓内图文件写入契约；并补充 ~task done~ 与批量 ~done~ 完成后自动提示新解禁叶子任务（~newlyReady~）的契约。
-- ~org-task-reading~ ：任务读取接口默认返回最小决策字段、隐藏冗长与内部 ~:PROPERTIES:~，新增 ~--full~ 按需展开并支持批量读取。
+- ~org-leaf-execution~ ：将任务执行图缓存从仓内 ~openspec/changes/<id>/task-graph.json~ 迁移至系统临时/缓存目录按 ~sourceSha256~ 复用，移除仓内图文件写入契约；并补充 ~task done/cancel/abort~ 与批量 ~done/cancel/abort~ 完成后自动提示新解禁叶子任务（~newlyReady~）的契约。
+- ~org-task-reading~ ：任务读取接口默认返回最小决策字段、隐藏冗长与内部 ~:PROPERTIES:~，新增 ~--full~ 按需展开并支持批量读取；在列出/查看任务正文时附带简洁颗粒度检查提示。
 - ~cli-validate~ ：集成 Model 检查器与 Graph 检查器，实现按文件内容哈希增量触发校验并提供 ~--full~ 强制全量复核。
 - ~cli-archive~ ：归档前强制执行全量兜底校验，并将声明为长期有效的 ~model.mmd~ 事务性地提升/合并至 ~openspec/models/~，一次性模型仅随 change 归档。
 - ~opsx-apply-skill~ ：精简执行技能中的任务图渲染参数噪音，保留状态机核心执行、批量读取与灵活派发提示，并同步更新 ~design.org~ 与 ~model.mmd~ 职责分工提示。

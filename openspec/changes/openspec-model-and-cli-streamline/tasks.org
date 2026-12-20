@@ -164,18 +164,18 @@ zsh、bash、fish、powershell 四个补全生成器均正确输出新增的 ~--
 执行 ~npx vitest run test/cli-e2e/model-and-cli-streamline.test.ts test/specs/org-emphasis.test.ts~ 与 ~pnpm lint~ 全部通过，且 ~openspec validate openspec-model-and-cli-streamline --strict~ 退出码为 0。
 在 Windows CI 环境下通过本变更全部路径与缓存相关测试并记录 CI 验证结果。
 
-** TODO 实现 task done 与批量 done 完成后自动提示新解禁任务
+** TODO 实现 task done/cancel/abort 与批量 done/cancel/abort 自动提示新解禁任务
 :PROPERTIES:
 :ID: f0b12355-0296-4593-ba73-e00aa940485b
 :DEPENDS_ON: 6e6fbefd-5fe3-4793-8b7e-d53f8861a43e, 3f1c7ab1-40bf-40ac-890c-2b7916ab6e7e
 :FILES: src/commands/task.ts,src/core/org-task-editor.ts,src/core/org-task-graph.ts,test/commands/org-task-editing.test.ts,test/commands/task-batch.test.ts
 :ACCEPTANCE: npx vitest run test/commands/org-task-editing.test.ts test/commands/task-batch.test.ts
 :END:
-在 ~openspec task done~ 与 ~openspec task batch --action done~ 成功提交后，复用 ~selectRunnableOrgTasks~ 与 ~groupOrgTaskWaves~ 对比完成前后的就绪叶子集合（按 ~orgId~ 取差集 ~after - before~），在文本与 ~--json~ 输出的 ~newlyReady~ 中列出新解禁的叶子任务（~id~、~orgId~、~position~、~title~ 与可选 ~wave~）；无新解禁时给出简明提示且不改变既有依赖判定语义。
+在 ~openspec task done~、~openspec task cancel~、~openspec task abort~ 及对应批量动作（~openspec task batch --action done|cancel|abort~）成功提交后，复用 ~selectRunnableOrgTasks~ 与 ~groupOrgTaskWaves~ 对比提交前后的就绪叶子集合（按 ~orgId~ 取差集 ~after - before~），在文本与 ~--json~ 输出的 ~newlyReady~ 中列出新解禁的叶子任务（~id~、~orgId~、~position~、~title~ 与可选 ~wave~）；无新解禁时给出简明提示且不改变既有依赖判定语义。
 
 *** Acceptance Criteria
-单个 ~openspec task done~ 解禁下游叶子时，文本与 ~--json~（~newlyReady~）均输出其 ID、标题与可选波次。
-批量 ~openspec task batch --action done~ 解禁汇聚叶子时，按提交前后就绪差集输出新解禁任务。
+单个 ~openspec task done~、~openspec task cancel~ 或 ~openspec task abort~ 解禁下游叶子时，文本与 ~--json~（~newlyReady~）均输出其 ID、标题与可选波次。
+批量 ~openspec task batch --action done|cancel|abort~ 解禁汇聚叶子时，按提交前后就绪差集输出新解禁任务。
 无新解禁任务时文本给出简明提示且 ~--json~ 返回 ~newlyReady: []~。
 ~--preview~、无变更或被拒绝的提交不输出新解禁任务，既有依赖与门控语义不变。
 执行 ~npx vitest run test/commands/org-task-editing.test.ts test/commands/task-batch.test.ts~ 全部通过。
