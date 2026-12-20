@@ -4,7 +4,7 @@
 
 当前仓库在 ~src/core/config.ts~ 的 ~OPENSPEC_SKILL_NAMES~ 与 ~skills/~ 中维护 13 个分散技能（~openspec-explore~、~openspec-new-change~、~openspec-continue-change~、~openspec-apply-change~、~openspec-update-change~、~openspec-ff-change~、~openspec-sync-specs~、~openspec-archive-change~、~openspec-bulk-archive-change~、~openspec-verify-change~、~openspec-onboard~、~openspec-propose~ 与 ~openspec~）。大量重复的工作流步骤、守护条款与命令示例散布在这 13 份静态 ~SKILL.md~ 文档中，带来了三项长期成本：宿主工具技能列表膨胀且触发歧义增多、CLI 行为调整后必须同步维护多套长文模板与 parity 哈希，以及 agent 需要消耗额外上下文阅读静态流程说明来推断下一步操作。
 
-本提案对应 ~item 178~ 的收敛方案，将流程导航的唯一真源收回 CLI 状态机。~tspec~ 需要单独发布，即使宿主环境没有 ~torcho~，也必须能够独立运行自身的完整状态机与裁决恢复流程。本阶段遵循规划门约束，仅提交 ~.openspec.yaml~（声明 ~skip_specs: true~）与本 ~proposal.org~，不修改生产代码，也不提前编写 ~design.org~、~specs/~ 或 ~tasks.org~。
+本提案对应 ~item 178~ 的收敛方案，将流程导航的唯一真源收回 CLI 状态机。~tspec~ 需要单独发布，即使宿主环境没有 ~torcho~，也必须能够独立运行自身的完整状态机与裁决恢复流程。前置变更 ~torcho-spec-rebrand~（~item 176~，commit ~eec6f955~）已合入 ~main~，本变更的完整规划包（~design.org~、~specs/~ 与 ~tasks.org~）现已补齐，仍待实施。
 
 * What Changes
 
@@ -50,11 +50,13 @@
 
 ** New Capabilities
 
-本提案阶段声明 ~skip_specs: true~，暂不创建 ~specs/~ 增量文件。待 ~proposal.org~ 获得确认且前置变更 ~torcho-spec-rebrand~ 合入后，后续设计阶段将针对单技能安装与契约、命令 ~next~ 提示输出、选择节点挂起态（含 ~reason~、~resume_state~、Change 目录内持久化记录与恢复）以及分支点有限语义 slug 与 ~--reason~ 校验定义相应能力规格。
+- ~single-tspec-skill~：定义将既有 13 个分散技能一次性收敛为单个极简 ~tspec~ skill 的安装、更新与清理契约。
+- ~cli-next-hint~：定义面向 Change 的全部 CLI 命令在人类模式与 JSON 模式下输出确定性 1 行 ~next~ 提示，并在选择节点挂起态下强指向“回答当前待决问题”。
+- ~change-decision-node~：定义独立运行于 ~tspec~ 内的 Change 级选择节点与挂起态（~reason~、~resume_state~、有限语义 slug、必填 ~--reason~、Change 目录内持久化记录与恢复）以及 ~torcho~ 单向映射边界。
 
 ** Modified Capabilities
 
-本提案阶段不修改既有能力规格文件。后续进入设计阶段时，预计涉及技能生成与安装、CLI 输出协议（人类模式与 JSON 模式）以及 Change 状态流转相关命令。
+本变更不修改既有 ~spec.org~ 文件；三项能力均为独立新增规格增量。
 
 * Impact
 
@@ -66,7 +68,4 @@
 
 * Open Questions
 
-- 单行 ~next~ 提示在人类模式与 JSON 模式下的确切字段名与排版格式，待 ~design.org~ 阶段统一确定。
-- 选择节点挂起态与决策记录在 Change 目录内的具体文件名、文件格式（例如独立 Org/YAML 文件或扩展 ~.openspec.yaml~ 元数据键）以及裁决恢复 CLI 子命令名，待 ~design.org~ 阶段统一确定。
-- 首批纳入分支点 slug 选项集合的具体决策点清单与各 slug 命名表，待 ~design.org~ 阶段与 ~torcho decide~ 既有约定逐项对齐。
-- 与 ~torcho-spec-fsms~（~item 177~）存在推荐编写顺序与 FSM 表达耦合时，在二者实施顺序上需在 ~design.org~ 中明确联动方式（确保单个 ~tspec~ skill、CLI ~next~ 提示及 Change 生命周期 FSM 一致引用 ~fsms/<name>.mmd~ 与选择节点挂起态）。
+- 当前规划包已收敛单技能结构、~next~ 提示字段、~decisions.yaml~ 落盘格式与 ~tspec decide~ 契约；实施时若需与 ~torcho-spec-fsms~（~item 177~）同步调整 ~fsms/<name>.mmd~ 阶段文案，在二者均落地后统一校验即可。

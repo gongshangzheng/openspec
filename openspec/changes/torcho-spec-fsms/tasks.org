@@ -1,0 +1,94 @@
+#+TITLE: Tasks
+#+STARTUP: num
+#+TSPEC_TASK_MODEL: leaf-v1
+#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED
+
+* TODO Wave 0: FSM 解析、校验与 Spec 检索核心（并行互斥叶子）
+:PROPERTIES:
+:ID: d2640517-fee2-4e89-9b61-9e2188b9f546
+:END:
+并行实现互不重叠的 FSM 解析器、整图检查器与 Spec 只读检索索引。
+** TODO 迁移 fsms/<name>.mmd 解析并支持 Mermaid delta 段头
+:PROPERTIES:
+:ID: 3c19c74e-d48a-4cfb-bf69-7614d0ff3130
+:FILES: src/core/model/state-machine-parser.ts,src/core/model/index.ts
+:END:
+在 state-machine-parser.ts 中将 models/ 与 model.mmd 切换为 fsms/<name>.mmd 与 %% tspec-fsm: 头，解析 %% ADDED/%% MODIFIED/%% REMOVED 段头并校验匹配键与跨平台路径边界，拒绝遗留 models/ 或 model.mmd。
+*** Acceptance Criteria
+全量新建文件无需 delta 段头；%% ADDED/%% MODIFIED/%% REMOVED 按状态 ID 与 (源状态, 事件名[, 守卫]) 匹配；遗留 models/ 与越界/非 kebab-case 目标名在 Windows 与 POSIX 上均直接报错。
+** TODO 补齐声明式集合校验、整图检查与平行边防重告警
+:PROPERTIES:
+:ID: fa1b71dd-a631-48e5-9316-f795c08b7b1e
+:FILES: src/core/model/state-machine-checker.ts
+:END:
+在 state-machine-checker.ts 中实现单文件目标唯一性与禁止 ADDED/REMOVED 抵消、ADDED 已存在与 MODIFIED/REMOVED 不存在报错，以及不可达/死锁/非确定性 ERROR 与同 (源状态, 目标状态) 平行边 WARNING。
+*** Acceptance Criteria
+重复目标或跨段抵消报错；ADDED 冲突与 MODIFIED/REMOVED 缺失报错；不可达/无出边非终态/同 (源, 事件, guard) 竞争边报 ERROR；同 (源, 目标) 多事件边仅报 WARNING 不阻断。
+** TODO 实现 Spec 列表与符号关键字检索核心模块
+:PROPERTIES:
+:ID: 6f5dafb0-a8ed-4020-8af9-18182a1b198b
+:FILES: src/core/spec-query.ts
+:END:
+新增 src/core/spec-query.ts，使用 path.join()/path.resolve() 提供只读 spec list 与 spec search <query> 核心索引能力。
+*** Acceptance Criteria
+list 返回各能力完整路径与标题；search 返回命中文件路径、行号与摘要，兼容 macOS、Linux 与 Windows 路径。
+* TODO Wave 1: 校验/归档合并与查询 CLI 接线（并行互斥叶子）
+:PROPERTIES:
+:ID: 3b1532bc-b5e2-4c79-83af-bfff214c02fc
+:END:
+在 Wave 0 完成后并行完成内存合并校验、归档剥离合并与 fsm/spec 查询 CLI。
+** TODO 实现内存 delta 应用、校验门禁与归档剥离合并
+:PROPERTIES:
+:ID: 4d20b7f0-6988-4640-a76b-c462ac8edc68
+:DEPENDS_ON: 3c19c74e-d48a-4cfb-bf69-7614d0ff3130, fa1b71dd-a631-48e5-9316-f795c08b7b1e
+:FILES: src/core/models-apply.ts,src/core/validation/validator.ts,src/core/archive.ts
+:END:
+更新 models-apply.ts、validator.ts 与 archive.ts：validate 时在内存副本上应用整份替换或 delta 并跑整图检查，archive 时原子合并回全局 fsms/<name>.mmd 并剥离所有 delta 注释段头。
+*** Acceptance Criteria
+validate 不修改磁盘上的全局 fsms/<name>.mmd 且阻断集合/结构错误；archive 输出纯净最终 stateDiagram-v2 且无 %% ADDED/%% MODIFIED/%% REMOVED 残留。
+** TODO 接入 tspec fsm list/show 与 tspec spec list/search 命令
+:PROPERTIES:
+:ID: a1c2b07c-b399-46b6-b434-6e52ac68bb68
+:DEPENDS_ON: 3c19c74e-d48a-4cfb-bf69-7614d0ff3130, 6f5dafb0-a8ed-4020-8af9-18182a1b198b
+:FILES: src/cli/index.ts,src/commands/fsm.ts,src/commands/spec.ts,src/core/completions/command-registry.ts
+:END:
+新增 src/commands/fsm.ts 与 src/commands/spec.ts 并在 cli/index.ts 与补全注册表中注册 list/show [--state/--event] 与 spec list/search 子命令。
+*** Acceptance Criteria
+tspec fsm list、tspec fsm show <name> [--state/--event]、tspec spec list、tspec spec search <query> 在人类与 --json 模式下输出一致且缺失目标退出非零。
+* TODO Wave 2: 模板技能与前端符号 JOIN 展示（并行互斥叶子）
+:PROPERTIES:
+:ID: bc185bb8-7420-4f55-835d-8a66e261daf5
+:END:
+并行同步工作流模板技能与 torcho-core web/live-task-graph/ 悬浮/点击 JOIN 展示。
+** TODO 更新模板、skills 与编写顺序指引为 fsms/<name>.mmd
+:PROPERTIES:
+:ID: 2fda8d38-98bb-4725-8532-4a456e8dbb35
+:DEPENDS_ON: 4d20b7f0-6988-4640-a76b-c462ac8edc68, a1c2b07c-b399-46b6-b434-6e52ac68bb68
+:FILES: src/core/templates/**,skills/**,.agents/skills/**
+:END:
+更新 src/core/templates/** 并重生成 skills/ 与 .agents/skills/，说明 fsms/<name>.mmd 命名、零重叠边界与推荐编写顺序（proposal -> fsms -> spec -> design -> tasks）。
+*** Acceptance Criteria
+模板与生成物不再引用 models/ 或 model.mmd，且 parity 校验通过。
+** TODO 实现 web/live-task-graph/ 对 fsms 与 spec.org 的自动 JOIN
+:PROPERTIES:
+:ID: eea65698-1b55-47a3-ae14-eeb431bc5244
+:DEPENDS_ON: 4d20b7f0-6988-4640-a76b-c462ac8edc68, a1c2b07c-b399-46b6-b434-6e52ac68bb68
+:FILES: torcho-core/web/live-task-graph/**
+:END:
+在 torcho-core/web/live-task-graph/ 中读取 fsms/<name>.mmd 短符号并按符号名自动 JOIN spec.org；默认隐藏长定义，悬浮或点击边弹出完整定义、错误码与关联场景。
+*** Acceptance Criteria
+默认视图保持短符号紧凑渲染；悬浮或点击边展示完整语义、错误码与场景；未命中符号显式告警不静默隐藏。
+* TODO Wave 3: 跨平台测试与文档收口
+:PROPERTIES:
+:ID: 38ac905a-8f09-469b-a6c4-93ffda941a28
+:END:
+补齐单元测试、跨平台路径用例与文档说明。
+** TODO 补充测试矩阵与用户文档
+:PROPERTIES:
+:ID: 72754a83-9fd1-42e6-ae7e-94f5f24cc4a5
+:DEPENDS_ON: 2fda8d38-98bb-4725-8532-4a456e8dbb35, eea65698-1b55-47a3-ae14-eeb431bc5244
+:FILES: test/**,docs-lab/**
+:END:
+在 test/** 补充增量集合冲突、平行边告警、归档剥离段头、查询 CLI、遗留 models/ 拒绝与 Windows 路径测试，并更新 docs-lab/** 说明。
+*** Acceptance Criteria
+pnpm build、pnpm lint 与全量相关 vitest 用例通过，文档与 CLI 行为一致。
