@@ -85,10 +85,7 @@ export interface PersistedOrgTaskEvidenceSummary {
   recordCount: number;
   latestResult?: OrgTaskEvidenceResult;
   latestMatchingResult?: OrgTaskEvidenceResult;
-  latestCriteriaSha256?: string;
-  latestRecordedAt?: string;
   latestPassCriteriaSha256?: string;
-  latestPassRecordedAt?: string;
 }
 
 export interface PersistedOrgTaskDeliveryState {
@@ -251,13 +248,8 @@ function summarizeEvidence(evidence: OrgTaskEvidenceEvaluation): PersistedOrgTas
     ...(evidence.latestMatchingRecord
       ? { latestMatchingResult: evidence.latestMatchingRecord.result }
       : {}),
-    ...(latestRecord ? { latestCriteriaSha256: latestRecord.criteriaSha256 } : {}),
-    ...(latestRecord?.recordedAt !== undefined ? { latestRecordedAt: latestRecord.recordedAt } : {}),
     ...(evidence.latestPassRecord
       ? { latestPassCriteriaSha256: evidence.latestPassRecord.criteriaSha256 }
-      : {}),
-    ...(evidence.latestPassRecord?.recordedAt !== undefined
-      ? { latestPassRecordedAt: evidence.latestPassRecord.recordedAt }
       : {}),
   };
 }
@@ -434,10 +426,7 @@ function validateEvidenceSummary(value: unknown): value is PersistedOrgTaskEvide
     recordCount,
     latestResult,
     latestMatchingResult,
-    latestCriteriaSha256,
-    latestRecordedAt,
     latestPassCriteriaSha256,
-    latestPassRecordedAt,
   } = value;
   if (criteriaSha256 !== null && !isNonEmptyString(criteriaSha256)) return false;
   if (typeof status !== 'string' || !VALID_EVIDENCE_STATUSES.has(status as OrgTaskEvidenceStatus)) {
@@ -457,12 +446,9 @@ function validateEvidenceSummary(value: unknown): value is PersistedOrgTaskEvide
   ) {
     return false;
   }
-  if (latestCriteriaSha256 !== undefined && typeof latestCriteriaSha256 !== 'string') return false;
-  if (latestRecordedAt !== undefined && typeof latestRecordedAt !== 'string') return false;
   if (latestPassCriteriaSha256 !== undefined && typeof latestPassCriteriaSha256 !== 'string') {
     return false;
   }
-  if (latestPassRecordedAt !== undefined && typeof latestPassRecordedAt !== 'string') return false;
   return true;
 }
 

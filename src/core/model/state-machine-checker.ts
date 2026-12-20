@@ -87,6 +87,7 @@ export function checkStateMachineModel(
   const compositeInitialByParent = new Map<string, string[]>();
   const hasAnyOutgoing = new Set<string>();
   const seenTransitionKeys = new Map<string, number>();
+  const seenDeterminismKeys = new Map<string, { to: string; line: number }>();
 
   const parentByState = new Map<string, string>();
   for (const state of model.states) {
@@ -114,6 +115,26 @@ export function checkStateMachineModel(
       });
     } else {
       seenTransitionKeys.set(dedupeKey, transition.line);
+
+      if (transition.event !== undefined || transition.guard !== undefined) {
+        const determinismKey = [
+          transition.scopeId ?? '',
+          transition.from,
+          transition.event ?? '',
+          transition.guard ?? '',
+        ].join('\0');
+        const previousTarget = seenDeterminismKeys.get(determinismKey);
+        if (previousTarget !== undefined && previousTarget.to !== transition.to) {
+          issues.push({
+            level: 'WARNING',
+            path: model.filePath,
+            line: transition.line,
+            message: `Non-deterministic transition "${transition.from} --> ${transition.to}" shares the same event and guard as "${transition.from} --> ${previousTarget.to}" on line ${previousTarget.line}. Distinguish transitions with a "[guard]".`,
+          });
+        } else if (previousTarget === undefined) {
+          seenDeterminismKeys.set(determinismKey, { to: transition.to, line: transition.line });
+        }
+      }
     }
 
     if (transition.from === PSEUDO_STATE) {

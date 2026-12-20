@@ -407,6 +407,52 @@ describe('model.mmd state machine parser and checker', () => {
       );
     });
 
+    it('reports WARNING for non-deterministic labeled transitions targeting different states', () => {
+      const modelPath = path.join(tempDir, 'nondeterministic.mmd');
+      const content = [
+        'stateDiagram-v2',
+        '    [*] --> Open : init',
+        '    Open --> Done : go [ready]',
+        '    Open --> Failed : go [ready]',
+        '    Done --> [*]',
+        '    Failed --> [*]',
+      ].join('\n');
+
+      const result = checkStateMachineModel(content, { filePath: modelPath, strict: true });
+
+      expect(result.valid).toBe(false);
+      expect(result.issues).toContainEqual(
+        expect.objectContaining({
+          level: 'WARNING',
+          path: modelPath,
+          line: 4,
+          message: expect.stringContaining('Non-deterministic transition'),
+        }),
+      );
+    });
+
+    it('allows same event with distinct guards and unlabeled fan-out transitions', () => {
+      const guarded = [
+        'stateDiagram-v2',
+        '    [*] --> Open',
+        '    Open --> Done : resolve [ok]',
+        '    Open --> Failed : resolve [err]',
+        '    Done --> [*]',
+        '    Failed --> [*]',
+      ].join('\n');
+      expect(checkStateMachineModel(guarded, { strict: true }).valid).toBe(true);
+
+      const unlabeled = [
+        'stateDiagram-v2',
+        '    [*] --> Open',
+        '    Open --> BranchA',
+        '    Open --> BranchB',
+        '    BranchA --> [*]',
+        '    BranchB --> [*]',
+      ].join('\n');
+      expect(checkStateMachineModel(unlabeled, { strict: true }).valid).toBe(true);
+    });
+
     it('supports simple composite state blocks and checks inner reachability', () => {
       const validComposite = [
         'stateDiagram-v2',

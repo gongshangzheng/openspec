@@ -211,11 +211,11 @@ describe('org-task-graph-store', () => {
       recordCount: 1,
       latestResult: 'pass',
       latestMatchingResult: 'pass',
-      latestCriteriaSha256: computeCriteriaSha256('Done criteria prose sentinel.'),
-      latestRecordedAt: '2026-12-03T00:00:00.000Z',
       latestPassCriteriaSha256: computeCriteriaSha256('Done criteria prose sentinel.'),
-      latestPassRecordedAt: '2026-12-03T00:00:00.000Z',
     });
+    expect(doneNode?.delivery.evidence).not.toHaveProperty('latestCriteriaSha256');
+    expect(doneNode?.delivery.evidence).not.toHaveProperty('latestRecordedAt');
+    expect(doneNode?.delivery.evidence).not.toHaveProperty('latestPassRecordedAt');
 
     for (const leakedProse of [
       'Secret parent description prose must never enter graph JSON.',
