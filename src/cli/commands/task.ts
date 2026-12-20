@@ -77,20 +77,20 @@ export function registerTaskCommand(
   for (const action of ['list', 'current', 'show', 'next', 'graph'] as const satisfies readonly TaskAction[]) {
     const command = addSharedOrgTaskFlags(
       task
-        .command(action === 'show' ? 'show <task-id>' : action)
+        .command(action === 'show' ? 'show <task-id...>' : action)
         .description(
           action === 'list'
             ? 'List tasks in document order'
             : action === 'current'
               ? 'List currently DOING leaf tasks in document order'
               : action === 'show'
-                ? 'Show one task by position or id:<org-id>'
+                ? 'Show one or more tasks by position or id:<org-id>'
                 : action === 'next'
                   ? 'Find the next leaf task'
                   : 'Inspect the Org task dependency graph'
         ),
       hiddenStorePathOption
-    );
+    ).option('--full', 'Expand full property drawer, dispatch declarations, and hierarchy metadata');
     if (action === 'show') {
       command.option('--sections <names>', 'Select description, criteria, evidence, custom, or all');
     } else if (action === 'next') {
@@ -127,7 +127,7 @@ export function registerTaskCommand(
           resolveWorkflowRole(options.role);
         }
         const { taskCommand } = await import('../../commands/task.js');
-        await taskCommand(action, options, action === 'show' ? (args[0] as string) : undefined);
+        await taskCommand(action, options, action === 'show' ? (args[0] as string[]) : undefined);
       });
     });
   }

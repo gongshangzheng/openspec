@@ -9,6 +9,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { runCLI } from '../helpers/run-cli.js';
 import { computeCriteriaSha256 } from '../../src/core/org-task-evidence.js';
+import {
+  ORG_TASK_GRAPH_FILENAME,
+  computeOrgTaskSourceSha256,
+  resolveOrgTaskGraphPaths,
+} from '../../src/core/org-task-graph-store.js';
 import { taskCommand } from '../../src/commands/task.js';
 
 let cwd: string;
@@ -46,40 +51,49 @@ async function run(args: string[]) {
 
 it('shares section selection between text and JSON without writing any task artifacts', async () => {
   const show = ['task', 'show', '1.1', ...options];
-  const metadata = {
+  const minimalMetadata = {
     id: '1.1',
     position: '1.1',
     orgId: 'pending',
     title: 'Pending title',
     state: 'TODO',
     dependencies: ['1.2', 'id:missing'],
-    dependencyTasks: [{ orgId: 'pre', position: '1.2' }, { orgId: 'missing' }],
-    parent: { orgId: 'grp', position: '1' },
-    children: [],
     sourcePath: await fs.realpath(sourcePath),
     line: 7,
   };
+  const fullMetadata = {
+    ...minimalMetadata,
+    dependencyTasks: [{ orgId: 'pre', position: '1.2' }, { orgId: 'missing' }],
+    parent: { orgId: 'grp', position: '1' },
+    children: [],
+    properties: { ID: 'pending', DEPENDS_ON: 'pre, missing' },
+  };
   expect(JSON.parse(await run([...show, '--json'])).task).toEqual({
-    ...metadata,
+    ...minimalMetadata,
+    description: 'Unselected description ~value~',
+    criteria: 'Selected criterion',
+  });
+  expect(JSON.parse(await run([...show, '--full', '--json'])).task).toEqual({
+    ...fullMetadata,
     description: 'Unselected description ~value~',
     criteria: 'Selected criterion',
   });
   const selected = ['--sections', 'criteria,evidence'];
   expect(JSON.parse(await run([...show, ...selected, '--json'])).task).toEqual({
-    ...metadata,
+    ...minimalMetadata,
     criteria: 'Selected criterion',
     evidence,
   });
   const rendered = await run([...show, ...selected]);
   expect(rendered).toContain('1.1 TODO Pending title');
-  expect(rendered).toContain(`${metadata.sourcePath}:7`);
+  expect(rendered).toContain(`${minimalMetadata.sourcePath}:7`);
   expect(rendered).toContain('Dependencies: 1.2, id:missing');
   expect(rendered).toContain('Selected criterion');
   expect(rendered).toContain(evidence);
   expect(rendered).not.toMatch(/Unselected/);
   expect(await run(show)).not.toContain('Archived review');
   expect(JSON.parse(await run([...show, '--sections', 'all', '--json'])).task).toEqual({
-    ...metadata,
+    ...minimalMetadata,
     description: 'Unselected description ~value~',
     criteria: 'Selected criterion',
     evidence,
@@ -94,14 +108,15 @@ it('shares section selection between text and JSON without writing any task arti
   await expect(fs.stat(path.join(changeDir, 'tasks.md'))).rejects.toMatchObject({ code: 'ENOENT' });
 });
 
-it('exposes dispatch declarations on task list, show, runnable, and graph JSON nodes', async () => {
+it('omits dispatch declarations by default on list/show/graph and exposes them on --full and runnable views', async () => {
   const dispatchSource = [
     '#+OPENSPEC_TASK_MODEL: leaf-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
     '* TODO Parent Group', ':PROPERTIES:', ':ID: group', ':END:',
     '** TODO Declared Leaf', ':PROPERTIES:', ':ID: declared',
     ':FILES: src/a.ts,src/{b,c}.ts,!src/generated/**',
-    ':RESOURCES: test-db,gpu', ':DRIVER: orca', ':ROLE: executor', ':EFFORT: M', ':END:',
+    ':RESOURCES: test-db,gpu', ':DRIVER: orca', ':ROLE: executor', ':EFFORT: M',
+    ':ACCEPTANCE: npx vitest run test/a.test.ts', ':OWNER: platform', ':END:',
     '*** Acceptance Criteria', 'Verify declared leaf',
     '** TODO Undeclared Leaf', ':PROPERTIES:', ':ID: plain', ':END:',
     '*** Acceptance Criteria', 'Verify plain leaf',
@@ -124,26 +139,93 @@ it('exposes dispatch declarations on task list, show, runnable, and graph JSON n
     expect(task).not.toHaveProperty('taskRole');
     expect(task).not.toHaveProperty('effort');
   };
+  const expectNoDrawerDump = (task: Record<string, unknown>) => {
+    expect(task).not.toHaveProperty('properties');
+    expect(task).not.toHaveProperty('ACCEPTANCE');
+    expect(task).not.toHaveProperty('OWNER');
+    expect(task).not.toHaveProperty('acceptance');
+    expect(task).not.toHaveProperty('owner');
+  };
   const expectNoFilesOrResources = (task: Record<string, unknown>) => {
     expect(task).not.toHaveProperty('files');
     expect(task).not.toHaveProperty('resources');
     expect(task).not.toHaveProperty('effort');
   };
 
-  const listed = JSON.parse(await run(['task', 'list', ...options, '--json'])).tasks;
-  expect(listed.find((task: { orgId: string }) => task.orgId === 'declared')).toMatchObject(declaration);
-  expectNoDeclaration(listed.find((task: { orgId: string }) => task.orgId === 'plain'));
-  expectNoDeclaration(listed.find((task: { orgId: string }) => task.orgId === 'group'));
-  expect(listed.find((task: { orgId: string }) => task.orgId === 'partial')).toMatchObject({
+  // Default task list returns minimal decision fields only.
+  const minimalListed = JSON.parse(await run(['task', 'list', ...options, '--json'])).tasks;
+  expect(minimalListed).toEqual([
+    { id: '1', position: '1', orgId: 'group', state: 'TODO', title: 'Parent Group' },
+    { id: '1.1', position: '1.1', orgId: 'declared', state: 'TODO', title: 'Declared Leaf' },
+    { id: '1.2', position: '1.2', orgId: 'plain', state: 'TODO', title: 'Undeclared Leaf' },
+    { id: '1.3', position: '1.3', orgId: 'partial', state: 'TODO', title: 'Partial Leaf' },
+  ]);
+  for (const item of minimalListed) {
+    expectNoDeclaration(item);
+    expectNoDrawerDump(item);
+  }
+
+  // `task list --full` expands dispatch declarations, hierarchy refs, and full property drawer.
+  const fullListed = JSON.parse(await run(['task', 'list', '--full', ...options, '--json'])).tasks;
+  const fullDeclaredList = fullListed.find((task: { orgId: string }) => task.orgId === 'declared');
+  expect(fullDeclaredList).toMatchObject({
+    ...declaration,
+    parent: { orgId: 'group', position: '1' },
+    children: [],
+    dependencyTasks: [],
+    properties: {
+      ID: 'declared',
+      FILES: 'src/a.ts,src/{b,c}.ts,!src/generated/**',
+      RESOURCES: 'test-db,gpu',
+      DRIVER: 'orca',
+      ROLE: 'executor',
+      EFFORT: 'M',
+      ACCEPTANCE: 'npx vitest run test/a.test.ts',
+      OWNER: 'platform',
+    },
+  });
+  expectNoDeclaration(fullListed.find((task: { orgId: string }) => task.orgId === 'plain'));
+  expectNoDeclaration(fullListed.find((task: { orgId: string }) => task.orgId === 'group'));
+  expect(fullListed.find((task: { orgId: string }) => task.orgId === 'group').children).toEqual([
+    { orgId: 'declared', position: '1.1' },
+    { orgId: 'plain', position: '1.2' },
+    { orgId: 'partial', position: '1.3' },
+  ]);
+  expect(fullListed.find((task: { orgId: string }) => task.orgId === 'partial')).toMatchObject({
     driver: 'local',
     taskRole: 'verifier',
   });
-  expectNoFilesOrResources(listed.find((task: { orgId: string }) => task.orgId === 'partial'));
+  expectNoFilesOrResources(fullListed.find((task: { orgId: string }) => task.orgId === 'partial'));
 
-  const shown = JSON.parse(await run(['task', 'show', '1.1', ...options, '--json'])).task;
-  expect(shown).toMatchObject(declaration);
-  expectNoDeclaration(JSON.parse(await run(['task', 'show', '1.2', ...options, '--json'])).task);
+  // Default task show omits dispatch declarations, hierarchy refs, and property drawer.
+  const minimalShown = JSON.parse(await run(['task', 'show', '1.1', ...options, '--json'])).task;
+  expectNoDeclaration(minimalShown);
+  expectNoDrawerDump(minimalShown);
+  expect(minimalShown).not.toHaveProperty('parent');
+  expect(minimalShown).not.toHaveProperty('children');
+  expect(minimalShown).not.toHaveProperty('dependencyTasks');
 
+  // `task show --full` expands dispatch declarations, hierarchy refs, and full property drawer.
+  const fullShown = JSON.parse(await run(['task', 'show', '1.1', '--full', ...options, '--json'])).task;
+  expect(fullShown).toMatchObject({
+    ...declaration,
+    parent: { orgId: 'group', position: '1' },
+    children: [],
+    dependencyTasks: [],
+    properties: {
+      ID: 'declared',
+      FILES: 'src/a.ts,src/{b,c}.ts,!src/generated/**',
+      RESOURCES: 'test-db,gpu',
+      DRIVER: 'orca',
+      ROLE: 'executor',
+      EFFORT: 'M',
+      ACCEPTANCE: 'npx vitest run test/a.test.ts',
+      OWNER: 'platform',
+    },
+  });
+  expectNoDeclaration(JSON.parse(await run(['task', 'show', '1.2', '--full', ...options, '--json'])).task);
+
+  // `task next --runnable` keeps dispatch declarations while omitting unrelated internal drawer keys.
   const runnablePayload = JSON.parse(
     await run(['task', 'next', '--runnable', ...options, '--json'])
   );
@@ -153,17 +235,36 @@ it('exposes dispatch declarations on task list, show, runnable, and graph JSON n
   expect(runnablePayload).not.toHaveProperty('waves');
   const runnable = runnablePayload.runnable;
   expect(runnable.state).toBe('runnable');
-  expect(runnable.startable.find((task: { orgId: string }) => task.orgId === 'declared')).toMatchObject(declaration);
+  const declaredRunnable = runnable.startable.find((task: { orgId: string }) => task.orgId === 'declared');
+  expect(declaredRunnable).toMatchObject(declaration);
+  expectNoDrawerDump(declaredRunnable);
   expectNoDeclaration(runnable.startable.find((task: { orgId: string }) => task.orgId === 'plain'));
   const partialRunnable = runnable.startable.find((task: { orgId: string }) => task.orgId === 'partial');
   expect(partialRunnable).toMatchObject({ driver: 'local', taskRole: 'verifier' });
   expectNoFilesOrResources(partialRunnable);
 
-  const graph = JSON.parse(await run(['task', 'graph', ...options, '--json'])).graph;
-  expect(graph.nodes.find((node: { id: string }) => node.id === 'declared')).toMatchObject(declaration);
-  expectNoDeclaration(graph.nodes.find((node: { id: string }) => node.id === 'plain'));
-  expectNoDeclaration(graph.nodes.find((node: { id: string }) => node.id === 'group'));
-  const partialNode = graph.nodes.find((node: { id: string }) => node.id === 'partial');
+  // Default `task graph` omits dispatch declarations and property drawer; `--full` expands them.
+  const minimalGraph = JSON.parse(await run(['task', 'graph', ...options, '--json'])).graph;
+  const minimalDeclaredNode = minimalGraph.nodes.find((node: { id: string }) => node.id === 'declared');
+  expectNoDeclaration(minimalDeclaredNode);
+  expectNoDrawerDump(minimalDeclaredNode);
+
+  const fullGraph = JSON.parse(await run(['task', 'graph', '--full', ...options, '--json'])).graph;
+  const fullDeclaredNode = fullGraph.nodes.find((node: { id: string }) => node.id === 'declared');
+  expect(fullDeclaredNode).toMatchObject({
+    ...declaration,
+    parent: { orgId: 'group', position: '1' },
+    children: [],
+    dependencyTasks: [],
+    properties: {
+      ID: 'declared',
+      ACCEPTANCE: 'npx vitest run test/a.test.ts',
+      OWNER: 'platform',
+    },
+  });
+  expectNoDeclaration(fullGraph.nodes.find((node: { id: string }) => node.id === 'plain'));
+  expectNoDeclaration(fullGraph.nodes.find((node: { id: string }) => node.id === 'group'));
+  const partialNode = fullGraph.nodes.find((node: { id: string }) => node.id === 'partial');
   expect(partialNode).toMatchObject({ driver: 'local', taskRole: 'verifier' });
   expectNoFilesOrResources(partialNode);
   expect(await fs.readFile(sourcePath, 'utf8')).toBe(dispatchSource);
@@ -248,7 +349,7 @@ it('groups runnable leaves into mutex waves and carries role/effort hints on wav
   expect(await fs.readFile(sourcePath, 'utf8')).toBe(waveSource);
 });
 
-it('shows the same native task by position and stable Org ID, including tree and dependency references', async () => {
+it('shows the same native task by position and stable Org ID, including full tree and dependency references', async () => {
   const native = [
     '#+OPENSPEC_TASK_MODEL: leaf-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
@@ -265,17 +366,194 @@ it('shows the same native task by position and stable Org ID, including tree and
     { id: '2', position: '2', orgId: 'parent', state: 'TODO', title: 'Parent' },
     { id: '2.1', position: '2.1', orgId: 'child', state: 'TODO', title: 'Child' },
   ]);
-  const show = async (selector: string) => JSON.parse(await run(['task', 'show', selector, ...options, '--json'])).task;
-  const child = await show('2.1');
-  expect(await show('id:child')).toEqual(child);
-  expect(child).toMatchObject({
-    orgId: 'child', position: '2.1', line: 12, sourcePath: await fs.realpath(sourcePath),
-    parent: { orgId: 'parent', position: '2' }, children: [],
-    dependencies: ['1', 'id:missing'], dependencyTasks: [{ orgId: 'prerequisite', position: '1' }, { orgId: 'missing' }],
+  const show = async (selector: string, extra: string[] = []) =>
+    JSON.parse(await run(['task', 'show', selector, ...extra, ...options, '--json'])).task;
+  const childMinimal = await show('2.1');
+  expect(await show('id:child')).toEqual(childMinimal);
+  expect(childMinimal).toMatchObject({
+    orgId: 'child',
+    position: '2.1',
+    line: 12,
+    sourcePath: await fs.realpath(sourcePath),
+    dependencies: ['1', 'id:missing'],
   });
-  expect((await show('2')).children).toEqual([{ orgId: 'child', position: '2.1' }]);
+  expect(childMinimal).not.toHaveProperty('parent');
+  expect(childMinimal).not.toHaveProperty('children');
+  expect(childMinimal).not.toHaveProperty('dependencyTasks');
+  expect(childMinimal).not.toHaveProperty('properties');
+
+  const childFull = await show('2.1', ['--full']);
+  expect(await show('id:child', ['--full'])).toEqual(childFull);
+  expect(childFull).toMatchObject({
+    orgId: 'child',
+    position: '2.1',
+    line: 12,
+    sourcePath: await fs.realpath(sourcePath),
+    parent: { orgId: 'parent', position: '2' },
+    children: [],
+    dependencies: ['1', 'id:missing'],
+    dependencyTasks: [{ orgId: 'prerequisite', position: '1' }, { orgId: 'missing' }],
+    properties: { ID: 'child', DEPENDS_ON: 'prerequisite, missing' },
+  });
+  expect((await show('2', ['--full'])).children).toEqual([{ orgId: 'child', position: '2.1' }]);
   expect(await run(['task', 'show', 'id:child', ...options])).toContain('Org ID: child');
   expect(await fs.readFile(sourcePath, 'utf8')).toBe(native);
+});
+
+it('supports batch reading via task show <id...> in input order and fails atomically when any selector is missing', async () => {
+  const batchSource = [
+    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TODO: TODO DOING | DONE CANCELLED',
+    '* TODO Parent', ':PROPERTIES:', ':ID: p-1', ':END:',
+    '** TODO Alpha', ':PROPERTIES:', ':ID: alpha', ':FILES: src/alpha.ts', ':ACCEPTANCE: vitest alpha', ':OWNER: team-a', ':END:',
+    'Alpha body',
+    '*** Acceptance Criteria', 'Alpha passes',
+    '** DOING Beta', ':PROPERTIES:', ':ID: beta', ':DEPENDS_ON: alpha', ':DRIVER: orca', ':ROLE: executor', ':EFFORT: S', ':OWNER: team-b', ':END:',
+    'Beta body',
+    '*** Acceptance Criteria', 'Beta passes',
+    '',
+  ].join('\r\n');
+  await fs.writeFile(sourcePath, batchSource);
+  const canonicalSourcePath = await fs.realpath(sourcePath);
+
+  // Batch show in reverse order (minimal default payload).
+  const batchDefault = JSON.parse(
+    await run(['task', 'show', 'id:beta', 'id:alpha', ...options, '--json'])
+  );
+  expect(batchDefault).not.toHaveProperty('task');
+  expect(batchDefault.tasks).toEqual([
+    {
+      id: '1.2',
+      position: '1.2',
+      orgId: 'beta',
+      state: 'DOING',
+      title: 'Beta',
+      dependencies: ['1.1'],
+      sourcePath: canonicalSourcePath,
+      line: 17,
+      description: 'Beta body',
+      criteria: 'Beta passes',
+    },
+    {
+      id: '1.1',
+      position: '1.1',
+      orgId: 'alpha',
+      state: 'TODO',
+      title: 'Alpha',
+      dependencies: [],
+      sourcePath: canonicalSourcePath,
+      line: 7,
+      description: 'Alpha body',
+      criteria: 'Alpha passes',
+    },
+  ]);
+  for (const item of batchDefault.tasks) {
+    expect(item).not.toHaveProperty('properties');
+    expect(item).not.toHaveProperty('files');
+    expect(item).not.toHaveProperty('driver');
+    expect(item).not.toHaveProperty('taskRole');
+    expect(item).not.toHaveProperty('effort');
+    expect(item).not.toHaveProperty('parent');
+    expect(item).not.toHaveProperty('children');
+    expect(item).not.toHaveProperty('dependencyTasks');
+  }
+
+  // Batch show with --full expands properties, dispatch declarations, and hierarchy refs.
+  const batchFull = JSON.parse(
+    await run(['task', 'show', 'id:beta', '1.1', '--full', ...options, '--json'])
+  );
+  expect(batchFull.tasks).toHaveLength(2);
+  expect(batchFull.tasks[0]).toMatchObject({
+    orgId: 'beta',
+    driver: 'orca',
+    taskRole: 'executor',
+    effort: 'S',
+    parent: { orgId: 'p-1', position: '1' },
+    children: [],
+    dependencyTasks: [{ orgId: 'alpha', position: '1.1' }],
+    properties: {
+      ID: 'beta',
+      DEPENDS_ON: 'alpha',
+      DRIVER: 'orca',
+      ROLE: 'executor',
+      EFFORT: 'S',
+      OWNER: 'team-b',
+    },
+  });
+  expect(batchFull.tasks[1]).toMatchObject({
+    orgId: 'alpha',
+    files: ['src/alpha.ts'],
+    parent: { orgId: 'p-1', position: '1' },
+    properties: {
+      ID: 'alpha',
+      FILES: 'src/alpha.ts',
+      ACCEPTANCE: 'vitest alpha',
+      OWNER: 'team-a',
+    },
+  });
+
+  // Text mode batch output includes both tasks in order.
+  const batchText = await run(['task', 'show', 'id:beta', 'id:alpha', ...options]);
+  expect(batchText.indexOf('1.2 DOING Beta')).toBeGreaterThanOrEqual(0);
+  expect(batchText.indexOf('1.1 TODO Alpha')).toBeGreaterThan(batchText.indexOf('1.2 DOING Beta'));
+
+  // Any invalid selector fails the entire batch without partial task output.
+  const invalidBatchJson = await runCLI(
+    ['task', 'show', 'id:alpha', 'id:does-not-exist', ...options, '--json'],
+    { cwd }
+  );
+  expect(invalidBatchJson.exitCode).toBe(1);
+  const parsedErr = JSON.parse(invalidBatchJson.stdout);
+  expect(parsedErr).not.toHaveProperty('tasks');
+  expect(parsedErr).not.toHaveProperty('task');
+  expect(parsedErr.status[0].message).toContain('id:does-not-exist');
+
+  const invalidBatchText = await runCLI(
+    ['task', 'show', 'id:alpha', 'id:does-not-exist', ...options],
+    { cwd }
+  );
+  expect(invalidBatchText.exitCode).toBe(1);
+  expect(invalidBatchText.stdout).toBe('');
+  expect(invalidBatchText.stderr).toContain('id:does-not-exist');
+
+  // Verify `task current --full` and `task next --full` expand properties and hierarchy refs too.
+  const currentDefault = JSON.parse(await run(['task', 'current', ...options, '--json']));
+  expect(currentDefault.tasks).toEqual([
+    { id: '1.2', position: '1.2', orgId: 'beta', state: 'DOING', title: 'Beta' },
+  ]);
+  const currentFull = JSON.parse(await run(['task', 'current', '--full', ...options, '--json']));
+  expect(currentFull.tasks[0]).toMatchObject({
+    orgId: 'beta',
+    driver: 'orca',
+    taskRole: 'executor',
+    effort: 'S',
+    parent: { orgId: 'p-1', position: '1' },
+    dependencyTasks: [{ orgId: 'alpha', position: '1.1' }],
+    properties: { ID: 'beta', OWNER: 'team-b' },
+  });
+
+  const nextDefault = JSON.parse(await run(['task', 'next', ...options, '--json']));
+  expect(nextDefault.next).toEqual({
+    state: 'ready',
+    taskId: '1.1',
+    position: '1.1',
+    orgId: 'alpha',
+    taskState: 'TODO',
+  });
+  const nextFull = JSON.parse(await run(['task', 'next', '--full', ...options, '--json']));
+  expect(nextFull.next).toMatchObject({
+    state: 'ready',
+    taskId: '1.1',
+    position: '1.1',
+    orgId: 'alpha',
+    taskState: 'TODO',
+    title: 'Alpha',
+    files: ['src/alpha.ts'],
+    parent: { orgId: 'p-1', position: '1' },
+    properties: { ID: 'alpha', ACCEPTANCE: 'vitest alpha', OWNER: 'team-a' },
+  });
+
+  expect(await fs.readFile(sourcePath, 'utf8')).toBe(batchSource);
 });
 
 it.each([
@@ -777,9 +1055,11 @@ describe('org-task-reading (leaf-v1 next selection)', () => {
   });
 });
 
-describe('org-task-reading (task-graph.json read recovery & non-writing)', () => {
-  it('rebuilds missing, corrupt, wrong-version, and mismatched-path task-graph.json across list/show/next/ready', async () => {
-    const graphPath = path.join(changeDir, 'task-graph.json');
+describe('org-task-reading (OS cache read recovery & zero in-repo graph files)', () => {
+  it('rebuilds missing, corrupt, wrong-version, and mismatched-path cache entries across list/show/next/ready without writing into changeDir', async () => {
+    const cacheRoot = path.join(cwd, 'cache-root');
+    const env = { OPENSPEC_CACHE_DIR: cacheRoot };
+    const inRepoGraphPath = path.join(changeDir, ORG_TASK_GRAPH_FILENAME);
     const passSha = computeCriteriaSha256('Pass check');
     const doc = [
       '#+OPENSPEC_TASK_MODEL: leaf-v1',
@@ -805,22 +1085,25 @@ describe('org-task-reading (task-graph.json read recovery & non-writing)', () =>
       '',
     ].join('\n');
     await fs.writeFile(sourcePath, doc, 'utf-8');
+    const sha = computeOrgTaskSourceSha256(Buffer.from(doc, 'utf-8'));
+    const graphPath = resolveOrgTaskGraphPaths(changeDir, sourcePath, { env, sourceSha256: sha }).graphPath;
 
-    // 1. Missing graph recovered by task list.
+    // 1. Missing cache recovered by task list.
     await fs.rm(graphPath, { force: true });
-    expect((await runCLI(['task', 'list', ...options, '--json'], { cwd })).exitCode).toBe(0);
+    expect((await runCLI(['task', 'list', ...options, '--json'], { cwd, env })).exitCode).toBe(0);
     const afterList = JSON.parse(await fs.readFile(graphPath, 'utf-8'));
     expect(afterList.sourcePath).toBe('tasks.org');
     expect(afterList.formatVersion).toBe(1);
+    await expect(fs.stat(inRepoGraphPath)).rejects.toMatchObject({ code: 'ENOENT' });
 
     // 2. Corrupt JSON recovered by task show.
     await fs.writeFile(graphPath, '{corrupt json', 'utf-8');
-    expect((await runCLI(['task', 'show', 'id:task-b', ...options, '--json'], { cwd })).exitCode).toBe(0);
+    expect((await runCLI(['task', 'show', 'id:task-b', ...options, '--json'], { cwd, env })).exitCode).toBe(0);
     expect(JSON.parse(await fs.readFile(graphPath, 'utf-8'))).toEqual(afterList);
 
     // 3. Unsupported formatVersion recovered by task next.
     await fs.writeFile(graphPath, JSON.stringify({ ...afterList, formatVersion: 99 }), 'utf-8');
-    const nextRes = await runCLI(['task', 'next', ...options, '--json'], { cwd });
+    const nextRes = await runCLI(['task', 'next', ...options, '--json'], { cwd, env });
     expect(nextRes.exitCode).toBe(0);
     expect(JSON.parse(nextRes.stdout).next).toMatchObject({ state: 'ready', orgId: 'task-b' });
     expect(JSON.parse(await fs.readFile(graphPath, 'utf-8'))).toEqual(afterList);
@@ -831,14 +1114,16 @@ describe('org-task-reading (task-graph.json read recovery & non-writing)', () =>
       JSON.stringify({ ...afterList, sourcePath: 'nested/other.org' }),
       'utf-8'
     );
-    const readyRes = await runCLI(['task', 'ready', ...options, '--json'], { cwd });
+    const readyRes = await runCLI(['task', 'ready', ...options, '--json'], { cwd, env });
     expect(readyRes.exitCode).toBe(1);
     expect(JSON.parse(readyRes.stdout).verifiedDoneCount).toBe(1);
     expect(JSON.parse(await fs.readFile(graphPath, 'utf-8'))).toEqual(afterList);
+    await expect(fs.stat(inRepoGraphPath)).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
   it('never hits cache after a same-position and same-byte-length hand edit in tasks.org', async () => {
-    const graphPath = path.join(changeDir, 'task-graph.json');
+    const cacheRoot = path.join(cwd, 'cache-root');
+    const env = { OPENSPEC_CACHE_DIR: cacheRoot };
     const doneSha = computeCriteriaSha256('Done');
     const makeDoc = (depId: 't-done' | 't-open') =>
       [
@@ -874,27 +1159,42 @@ describe('org-task-reading (task-graph.json read recovery & non-writing)', () =>
     expect(Buffer.byteLength(blockedDoc)).toBe(Buffer.byteLength(readyDoc));
 
     await fs.writeFile(sourcePath, readyDoc, 'utf-8');
-    const firstNext = await runCLI(['task', 'next', ...options, '--json'], { cwd });
+    const firstSha = computeOrgTaskSourceSha256(Buffer.from(readyDoc, 'utf-8'));
+    const firstGraphPath = resolveOrgTaskGraphPaths(changeDir, sourcePath, {
+      env,
+      sourceSha256: firstSha,
+    }).graphPath;
+    const firstNext = await runCLI(['task', 'next', ...options, '--json'], { cwd, env });
     expect(firstNext.exitCode).toBe(0);
     expect(JSON.parse(firstNext.stdout).next).toMatchObject({ state: 'ready', orgId: 't-open' });
-    const firstGraph = JSON.parse(await fs.readFile(graphPath, 'utf-8'));
+    const firstGraph = JSON.parse(await fs.readFile(firstGraphPath, 'utf-8'));
 
     // Hand-edit tasks.org keeping task count, positions, and exact byte size identical.
     await fs.writeFile(sourcePath, blockedDoc, 'utf-8');
-    const targetShow = await runCLI(['task', 'show', 'id:t-main', ...options, '--json'], { cwd });
+    const secondSha = computeOrgTaskSourceSha256(Buffer.from(blockedDoc, 'utf-8'));
+    const secondGraphPath = resolveOrgTaskGraphPaths(changeDir, sourcePath, {
+      env,
+      sourceSha256: secondSha,
+    }).graphPath;
+    const targetShow = await runCLI(['task', 'show', 'id:t-main', ...options, '--json'], { cwd, env });
     expect(targetShow.exitCode).toBe(0);
     expect(JSON.parse(targetShow.stdout).task.dependencies).toEqual(['2']);
-    const secondGraph = JSON.parse(await fs.readFile(graphPath, 'utf-8'));
+    const secondGraph = JSON.parse(await fs.readFile(secondGraphPath, 'utf-8'));
     expect(secondGraph.sourceSha256).not.toBe(firstGraph.sourceSha256);
     expect(
       secondGraph.nodes.find((node: { taskId: string }) => node.taskId === 't-main')?.entry.ready
     ).toBe(false);
+    await expect(fs.stat(path.join(changeDir, ORG_TASK_GRAPH_FILENAME))).rejects.toMatchObject({
+      code: 'ENOENT',
+    });
   });
 
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
-    'returns current snapshot results with non-persisted warnings in read-only directories and never uses stale cache',
+    'returns current snapshot results cleanly when changeDir and cacheDir are read-only without persistence warnings',
     async () => {
-      const graphPath = path.join(changeDir, 'task-graph.json');
+      const cacheRoot = path.join(cwd, 'ro-cache');
+      const env = { OPENSPEC_CACHE_DIR: cacheRoot };
+      await fs.mkdir(cacheRoot, { recursive: true });
       const v1 = [
         '#+OPENSPEC_TASK_MODEL: leaf-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
@@ -905,9 +1205,8 @@ describe('org-task-reading (task-graph.json read recovery & non-writing)', () =>
         '',
       ].join('\n');
       await fs.writeFile(sourcePath, v1, 'utf-8');
-      expect((await runCLI(['task', 'list', ...options, '--json'], { cwd })).exitCode).toBe(0);
+      expect((await runCLI(['task', 'list', ...options, '--json'], { cwd, env })).exitCode).toBe(0);
 
-      // Update tasks.org cleanly (so task-graph.json becomes stale), then chmod changeDir read-only.
       const v2 = [
         '#+OPENSPEC_TASK_MODEL: leaf-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
@@ -922,38 +1221,32 @@ describe('org-task-reading (task-graph.json read recovery & non-writing)', () =>
         '',
       ].join('\n');
       await fs.writeFile(sourcePath, v2, 'utf-8');
-      const staleGraphRaw = await fs.readFile(graphPath, 'utf-8');
 
       await fs.chmod(changeDir, 0o555);
+      await fs.chmod(cacheRoot, 0o555);
       try {
-        const listJson = await runCLI(['task', 'list', ...options, '--json'], { cwd });
+        const listJson = await runCLI(['task', 'list', ...options, '--json'], { cwd, env });
         expect(listJson.exitCode).toBe(0);
         const parsedList = JSON.parse(listJson.stdout);
         expect(parsedList.tasks).toHaveLength(2);
-        expect(parsedList.warnings).toEqual([
-          expect.objectContaining({ code: 'graph_not_persisted' }),
-        ]);
+        expect(parsedList.warnings).toBeUndefined();
 
-        const nextText = await runCLI(['task', 'next', ...options], { cwd });
+        const nextText = await runCLI(['task', 'next', ...options], { cwd, env });
         expect(nextText.exitCode).toBe(0);
         expect(nextText.stdout).toContain('Next task: 1.');
-        expect(nextText.stderr).toContain('task-graph.json was not persisted');
+        expect(nextText.stderr).not.toContain('task-graph.json was not persisted');
 
-        const showJson = await runCLI(['task', 'show', 'id:b1', ...options, '--json'], { cwd });
+        const showJson = await runCLI(['task', 'show', 'id:b1', ...options, '--json'], { cwd, env });
         expect(showJson.exitCode).toBe(0);
-        expect(JSON.parse(showJson.stdout).warnings).toEqual([
-          expect.objectContaining({ code: 'graph_not_persisted' }),
-        ]);
+        expect(JSON.parse(showJson.stdout).warnings).toBeUndefined();
 
-        const readyJson = await runCLI(['task', 'ready', ...options, '--json'], { cwd });
+        const readyJson = await runCLI(['task', 'ready', ...options, '--json'], { cwd, env });
         expect(readyJson.exitCode).toBe(1);
         const parsedReady = JSON.parse(readyJson.stdout);
         expect(parsedReady.total).toBe(2);
-        expect(parsedReady.warnings).toEqual([
-          expect.objectContaining({ code: 'graph_not_persisted' }),
-        ]);
-        expect(await fs.readFile(graphPath, 'utf-8')).toBe(staleGraphRaw);
+        expect(parsedReady.warnings).toBeUndefined();
       } finally {
+        await fs.chmod(cacheRoot, 0o755);
         await fs.chmod(changeDir, 0o755);
       }
     }
