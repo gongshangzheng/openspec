@@ -1,0 +1,77 @@
+#+TITLE: 评估并规划 workflow-v1 任务模型（与 leaf-v1 共存或替代的决策前置）
+
+* Why
+
+~tspec~ 当前只有一个 Org 任务模型。~src/core/parsers/org-tasks.ts~ 把 ~#+TSPEC_TASK_MODEL: leaf-v1~ 定义为唯一合法指令头（常量 ~ORG_TASK_MODEL_DIRECTIVE~ 与 ~ORG_TASK_MODEL_LEAF_V1~，类型 ~OrgTaskModel~ 是只有一个成员的字面量联合），其余取值一律以 ~unsupported #+TSPEC_TASK_MODEL value~ 报错。leaf-v1 的任务结构由四条规则共同界定：任务树每一级都是带 ~:ID:~ 的任务标题，不允许纯分组标题；调度属性只有 ~:FILES:~、~:RESOURCES:~、~:DRIVER:~、~:ROLE:~ 与 ~:EFFORT:~ 五个键；依赖只用 ~:DEPENDS_ON:~ 一条边；任务状态沿用 ~#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED~ 六个标题关键字，父任务状态由叶任务汇总推导（见 ~src/core/org-task-evidence.ts~ 中 ~summarizeLeaves~ 与 ~src/core/org-task-graph.ts~ 的投影逻辑）。
+
+这套模型服务的是「一次性 Change 的有限叶任务清单」：~src/core/org-task-graph.ts~ 把叶任务投影为 ~ready~ / ~blockedBy~ 快照与波次（wave），验收门禁只有叶任务级 ~Acceptance Criteria~ 与 ~Evidence~ 章节（~src/core/org-task-evidence.ts~ 校验 ~:RESULT:~、~:CRITERIA_SHA256:~ 与 ~:RECORDED_AT:~）。~schemas/spec-driven-org/schema.yaml~ 对 ~tasks.org~ 的指令文本也只描述 leaf-v1。
+
+master plan ~item 180~ 提出评估一个新的 ~workflow-v1~ 任务模型。本提案的目的是在写任何 design、specs 或 tasks 之前，先把三个问题摆清楚：leaf-v1 具体缺什么；workflow-v1 相对 leaf-v1 的增量到底是什么；以及两者应当共存、显式 opt-in，还是由 workflow-v1 替代 leaf-v1。本阶段只产出本 ~proposal.org~ 与临时 ~skip_specs: true~ 的 ~.openspec.yaml~，不修改 ~src/~ 业务代码。
+
+* What Changes
+
+本变更当前只新增规划文档。以下内容是 ~item 180~ 拍板后才会进入 design、specs 与 tasks 的候选范围，按主题分列。
+
+** leaf-v1 的现状边界（代码事实）
+
+- 模型选择：指令头只接受 ~leaf-v1~，解析器在 ~parseOrgTaskModel~ 中拒绝缺失、重复、位置晚于第一个标题、以及任何其他取值；旧指令头 ~#+OPENSPEC_TASK_MODEL~ 被明确拒绝并提示改用 ~#+TSPEC_TASK_MODEL: leaf-v1~。
+- 任务种类：只有一种节点。父任务只用于组织子树与定义入口门禁，只有叶任务可执行、可携带 ~Acceptance Criteria~ 与 ~Evidence~。
+- 状态：六个标题关键字，没有独立于标题的机器可读状态字段；~WAITING~ 由叶任务出现 ~ABORTED~ 推导，~DONE~ 要求全部叶任务为 ~DONE~ 或带有效 ~:CANCELLATION:~ 的 ~CANCELLED~。
+- 依赖：单一边类型 ~depends_on~，由 ~:DEPENDS_ON:~ 声明；环检测与 ~aborted~ / ~cancelled~ 阻塞原因在 ~src/core/org-task-graph.ts~ 中统一计算。
+- 验收门禁：叶任务级。证据条目要求 ~:RESULT:~、~:CRITERIA_SHA256~ 与 ~:RECORDED_AT:~；不存在跨任务、阶段级或人工审批类门禁。
+- 并发与写域：~:FILES:~ 支持 glob 与 ~!~ 排除，波次按写域互斥做贪心装箱（~src/core/org-task-graph.ts~ 的 ~groupOrgTaskWaves~）；是否真正可派发由 ~torcho graph~ / ~torcho delegate~ 决定，tspec 只呈现事实。
+
+** workflow-v1 相对 leaf-v1 的候选增量
+
+以下各项是从 ~item 180~ 的目标与旧实现分支中提炼的差异点，尚未拍板，列在此处供评估。
+
+- 任务种类与阶段：引入显式的节点种类（如有限交付节点、常驻服务、一次性监听、循环、模板、门禁），以及由种类决定的阶段语义；leaf-v1 的「只有叶任务可执行」规则需要改写为「按种类决定是否可执行」。
+- 状态与终止：保留六个文档状态关键字，但为常驻类节点补充显式终止模式（显式退役或按需），并要求退役前的人工确认；leaf-v1 没有常驻节点，也没有终止概念。
+- 依赖与聚合：在 ~:DEPENDS_ON:~ 之外增加门禁节点的聚合规则（全部必需实例完成、任一完成、显式子集），以及「无挂起实例」「无投影冲突」两类前置条件。
+- 验收门禁：在叶任务证据之上增加节点契约层面的门禁，包括输入输出 schema、读写字段、出口名、权限、效果种类、幂等模式、预算、重试与错误出口；证据仍以 ~Evidence~ 章节回写，但附带投影写入请求与回执。
+- 与 torcho 的分工：旧实现的节点契约字段刻意对齐 torcho 的 IR bundle schema，使 torcho 不需要重命名即可消费 ~TaskDefinitionSnapshot~；wave、可运行集合与布局仍归 torcho 计算。这一分工需要与 leaf-v1 现有的 ~ready~ / ~blockedBy~ 快照协议统一。
+
+** 共存、opt-in 与替代三种策略
+
+- 共存：两个指令头同时合法，解析器按指令头值分派到不同的解析与投影路径；现有 leaf-v1 Change 不受影响。代价是两套校验、两套 CLI 输出与两套测试面长期并存。
+- 显式 opt-in：默认仍为 leaf-v1，workflow-v1 只在规划根配置或 Change 元数据显式声明时启用；未声明的 Change 继续按 leaf-v1 处理。代价是需要一个新的配置入口与对应的拒绝规则。
+- 替代：解析器只接受 workflow-v1，并提供离线的 leaf-v1 迁移命令。旧实现分支 ~gongshangzheng/openspec-workflow-v1~（提交 ~11f5d2ad~ 至 ~547958b8~，2026-12-18，落后 main 80 个提交）采用的就是这一路线，并同时删除了 ~src/core/org-task-graph-*.ts~ 整套图模块（约 5752 行删除）；该分支未合入 main。
+
+本提案的建议是先评估共存或显式 opt-in，理由是 ~item 176~ 与 ~torcho-spec-rebrand~ 正在把指令头从 ~#+OPENSPEC_TASK_MODEL: leaf-v1~ 切换到 ~#+TSPEC_TASK_MODEL: leaf-v1~，仓内十个活动 Change 的 ~tasks.org~ 都依赖 leaf-v1；此时引入替代策略会让两个变更互相阻塞，并且旧实现分支删除图模块的做法与 ~task-graph-animated-svg~ 已交付的能力直接冲突。替代策略仅在 ~item 180~ 明确要求「leaf-v1 退场」时才进入设计。
+
+* Non-Goals
+
+- 本阶段不修改 ~src/、~schemas/、~bin/~、~skills/~ 与任何测试，也不删除或迁移任何现有 leaf-v1 Change。
+- 本阶段不复活、rebase 或 cherry-pick 旧实现分支 ~gongshangzheng/openspec-workflow-v1~ 的任何提交；该分支只作为设计参照。
+- 本提案不定义 workflow-v1 的具体属性键名、schema 文件与 CLI 子命令，这些属于 ~design.org~ 与 ~specs/~ 的内容。
+- 本提案不改变 ~torcho graph~ / ~torcho delegate~ 对派发准入的最终裁决权，也不改变 tspec 只呈现依赖与波次的分工。
+
+* Capabilities
+
+** New Capabilities
+
+- 待定。若 ~item 180~ 拍板采用独立 workflow-v1，预期新增一个任务模型能力（例如 ~org-task-workflow-model~）；若拍板在 leaf-v1 上增量演进，则不新增能力，改为修改下方既有能力。
+
+** Modified Capabilities
+
+- ~org-task-graph~：任何新增节点种类、依赖类型或聚合规则都会改变图投影的输入。
+- ~org-task-evidence~：新增门禁层级会影响证据校验与回写协议。
+- 以上两项仅在本提案的 Open Questions 全部收口后才进入 ~specs/~ 增量；当前通过 ~skip_specs: true~ 声明本阶段不影响可观察行为。
+
+* Impact
+
+- *解析与校验*：~src/core/parsers/org-tasks.ts~ 的 ~parseOrgTaskModel~ 与任务树结构规则；~schemas/spec-driven-org/schema.yaml~ 对 ~tasks.org~ 的指令文本；~schemas/spec-driven-org/templates/tasks.org~。
+- *图与证据*：~src/core/org-task-graph.ts~、~src/core/org-task-evidence.ts~、~src/core/org-task-execution.ts~、~src/core/org-task-editor.ts~；若采用替代策略，~src/core/org-task-graph-*.ts~ 十余个文件的去留需要单独决策。
+- *宿主与技能*：~src/integrations/pi/adapter.ts~、~src/integrations/mcp/tools.ts~、~.pi/extensions/~ 与 ~skills/~ 中引用任务模型的位置；旧实现分支在这些文件上各有改动。
+- *协同变更*：~torcho-spec-rebrand~ 正在切换指令头名称；~torcho-spec-fsms~ 与 ~torcho-spec-single-skill~ 分别定义状态机与单一技能的选择节点。workflow-v1 的阶段与门禁语义需要与 ~torcho-spec-fsms~ 的状态机定义对齐，而是否为 workflow-v1 生成独立技能文件需要在 ~torcho-spec-single-skill~ 的选择节点中登记；三者的边界在本提案的 Open Questions 中列出。
+- *历史参照*：旧实现分支的 ~src/core/workflow-v1-contract.ts~、~src/core/workflow-v1-snapshot.ts~、~src/core/org-task-migration.ts~、~schemas/workflow-v1/*.schema.json~ 与 ~test/fixtures/workflow-v1/~ 可作为设计输入，但其替代策略与删除图模块的决定不随代码一并继承。
+
+* Open Questions
+
+- 是否真的需要独立的 workflow-v1，还是直接在 leaf-v1 上增量演进？前者的理由是节点种类、终止模式与契约级门禁已经超出「叶任务清单」的表达范围；后者的理由是 leaf-v1 的五个调度属性、单一边类型与叶级证据已经覆盖当前全部活动 Change，增量演进不引入第二套解析路径。此项待主人拍板，是本提案其余问题的前提。
+- 若采用独立 workflow-v1，应选共存、显式 opt-in 还是替代？本提案建议先评估共存或显式 opt-in；替代策略仅在明确要求 leaf-v1 退场时采用，且需要单列图模块（~src/core/org-task-graph-*.ts~）的去留决策。
+- 若采用共存或 opt-in，opt-in 的声明位置放在规划根 ~config.yaml~、Change 级 ~.openspec.yaml~，还是仅靠 ~tasks.org~ 指令头？三者的校验时机与拒绝规则不同。
+- workflow-v1 的阶段与状态语义应直接复用 ~torcho-spec-fsms~ 定义的状态机，还是在 tspec 内独立定义后由 torcho 映射？旧实现分支选择对齐 torcho 的 IR bundle schema，该选择是否沿用待定。
+- 是否为 workflow-v1 生成独立的技能文件与工作流模板？这需要在 ~torcho-spec-single-skill~ 的选择节点中登记，还是并入现有 ~openspec-apply-change~ 等技能？
+- 常驻类节点（服务、监听）在一次性 Change 生命周期内如何退役，以及退役确认由谁给出？leaf-v1 没有对应概念，需要与 ~torcho-spec-fsms~ 的 terminal 状态规则一并决定。
+- 旧实现分支的离线迁移命令（~migrateLeafV1OrgTasks~）是否保留为设计输入，还是随替代策略一并搁置？
