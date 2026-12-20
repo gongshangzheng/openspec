@@ -650,11 +650,14 @@ A change with zero spec deltas fails validation unless its `.openspec.yaml` decl
 | `--archived` | Validate that archived changes have all tasks completed (for pre-commit linting) |
 | `--type <type>` | Specify type when name is ambiguous: `change` or `spec` |
 | `--strict` | Enable strict validation mode |
+| `--full` | Bypass the incremental validation cache and run all applicable checkers |
 | `--json` | Output as JSON |
 | `--concurrency <n>` | Max parallel validations (default: 6, or `OPENSPEC_CONCURRENCY` env) |
 | `--no-interactive` | Disable prompts |
 
 `--archived` is its own scope: it does not validate spec deltas (already applied at archive time), it verifies that every change under `changes/archive/` has all of its `tasks.md` checkboxes ticked, exiting non-zero if any are unchecked. This catches changes that were archived with unfinished work — handy in a pre-commit hook.
+
+**Org Model/Graph dual checkers and incremental cache.** For Org changes, `openspec validate` runs the built-in state-machine checker on `model.mmd` (when present) and the dependency-graph checker on `tasks.org` (when present). Passing domain fingerprints (SHA-256) are stored in the OS cache directory under `<cacheRoot>/validate` (`OPENSPEC_CACHE_DIR`, `XDG_CACHE_HOME`/`openspec`, `LOCALAPPDATA`/`openspec/cache` on Windows, or `<tmpdir>/openspec-cache`) — never inside the repository. Unchanged passing domains are skipped on subsequent runs; pass `--full` to bypass the cache and re-run all checkers. JSON output reports `{ model, graph }` statuses (`checked`, `skipped`, or `absent`) under `incremental`. A `model.view.json` sidecar inside a change directory is always reported as a `WARNING` (even when `model` and `graph` are cached) and fails under `--strict`.
 
 **Baseline warnings and changed issues.** JSON reports carry two additive triage fields next to the unchanged `items` and `summary`:
 
@@ -816,13 +819,14 @@ tells you to add it.
 
 **What it does:**
 
-1. Validates the change (unless `--no-validate`)
+1. Validates the change with full fallback checks (unless `--no-validate`) — for Org changes, specs, optional `model.mmd`, and the `tasks.org` graph are always read directly from disk, bypassing incremental validation caches
 2. Prompts for confirmation (unless `--yes`)
 3. Claims the archive destination before changing any main spec
 4. Validates and merges the active delta specs into `openspec/specs/` — a capability whose last requirement the change removes is retired, and its spec file deleted, but only when the change's `.openspec.yaml` declares `retire_capabilities: true` next to its `schema:`
-5. Moves the change folder to `openspec/changes/archive/YYYY-MM-DD-<name>/`
-6. If a spec mutation or final move fails before a complete archive is secured, restores the specs and leaves or returns the change at its active path
-7. If a verified fallback copy completes but staged-source cleanup fails, retains the complete archive and committed spec state for recovery
+5. Promotes `model.mmd` to `openspec/models/<target>.mmd` when its header declares `%% openspec-model: scope=persistent target=<kebab-name>` (leaving `ephemeral` models inside the archived change only; JSON reports `archive.modelPromoted` with `target`, `path`, and `updated`)
+6. Moves the change folder to `openspec/changes/archive/YYYY-MM-DD-<name>/`
+7. If a spec mutation, model promotion, or final move fails before a complete archive is secured, restores specs and `openspec/models/` and leaves or returns the change at its active path
+8. If a verified fallback copy completes but staged-source cleanup fails, retains the complete archive and committed spec state for recovery
 
 **Without a terminal:** an AI agent, a CI job, or any run with stdin closed cannot
 answer step 2, so archive stops before touching anything, exits 1, and names the
@@ -1094,10 +1098,12 @@ Available schemas:
 An Org change keeps its work in a native Org tree (`tasks.org`), and `openspec task` reads and advances it. Every subcommand takes `--change <id>` (or prompts for the change), `--store <id>`, and `--json`.
 
 ```bash
-openspec task list [--change <id>]
-openspec task next [--change <id>] [--runnable] [--waves]
+openspec task list [--change <id>] [--full]
+openspec task current [--change <id>] [--full]
+openspec task show <task-id...> [--change <id>] [--full]
+openspec task next [--change <id>] [--runnable] [--waves] [--full]
 openspec task next --start [--role <role>]
-openspec task graph [--change <id>] [--format <text|mermaid|svg|html>] [--depth <n>] [--output <file>] [--max-nodes <n>] [--include-evidence-body]
+openspec task graph [--change <id>] [--format <text|mermaid|svg|html>] [--depth <n>] [--output <file>] [--max-nodes <n>] [--include-evidence-body] [--full]
 openspec task graph --change <id> --serve [--depth <n>] [--max-nodes <n>] [--port <n>] [--no-open]
 openspec task start <selector>
 openspec task create --id <position> --title <text> [--task-role <hint>] [--effort <hint>]
@@ -1106,6 +1112,8 @@ openspec task evidence <task-id> (--body <text> | --report-file <path>)
 openspec task batch --action <start|done> --task id:<org-id> [--task id:<org-id>]... [--preview]
 openspec task done <task-id>
 ```
+
+**Streamlined read payloads, `--full`, and batch `task show`.** `task list`, `task current`, `task show`, `task next`, and `task graph` omit raw property drawers, dispatch declarations (`files`, `driver`, `taskRole`, `effort`), and hierarchy reference objects (`parent`, `children`, `dependencyTasks`) by default to keep payloads compact. Pass `--full` to expand those fields (runnable views on `task next --runnable` continue to include dispatch hints needed for scheduling). `task show <task-id...>` accepts one or more selectors (positions or `id:<org-id>`), returning `{ task }` for a single selector or `{ tasks }` in input order for multiple selectors; if any selector fails to resolve, the whole batch fails atomically with no partial task output. Task-graph snapshots are cached exclusively in the OS cache directory (`<cacheRoot>/task-graph`), never as `task-graph.json` or `graph.json` inside the repository.
 
 **`task next --runnable --waves`.** `--runnable` prints the startable, resumable, and blocked leaves without writing. `--waves` groups that same snapshot into execution waves: candidates pack in document order, and two of them share a wave only when their `:FILES:` write scopes are provably disjoint and no `:RESOURCES:` name is declared by both. A scope that cannot be proven disjoint (a glob, an absolute path, or no declaration at all) counts as a conflict and lands in a later wave. Each task carries `orgId`, its stable identity, alongside `position`, `state`, and `files`, plus `taskRole` and `effort` when the leaf declares them. `--waves` without `--runnable` is an error.
 

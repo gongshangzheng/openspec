@@ -814,6 +814,7 @@ With no name and no bulk flag, validate prompts you to pick items. Outside an in
 | `--specs` | Validate every spec. |
 | `--archived` | Check task completion in archived changes, without validating their applied spec deltas. |
 | `--strict` | Treat warnings as failures. |
+| `--full` | Bypass the incremental validation cache and run all applicable checkers. |
 | `--type <change\|spec>` | Pick the type when a change and a spec share a name. |
 | `--json` | Print a structured report instead of text. |
 | `--report <mode>` | Bulk output: `full` (default) or `findings`. Requires an explicit bulk scope. |
@@ -856,6 +857,10 @@ These findings appear even when validation passes, in both text and JSON output.
 This check does not run archive's later merged-spec validation or retirement checks. A clean report does not guarantee that archive will succeed.
 
 If the merge preflight cannot start, an `INFO` finding explains why. Existing validation findings and the exit code stay unchanged.
+
+**Org Model/Graph dual checkers and incremental cache**
+
+For Org changes (`spec-driven-org` and custom `.org` forks), `openspec validate` runs the built-in state-machine checker on `model.mmd` (when present) and the dependency-graph checker on `tasks.org` (when present). Passing domain SHA-256 fingerprints are cached in the OS cache directory under `<cacheRoot>/validate` (`OPENSPEC_CACHE_DIR`, `XDG_CACHE_HOME/openspec`, `LOCALAPPDATA/openspec/cache` on Windows, or `<tmpdir>/openspec-cache`) — never inside the repository. Failed domains are never cached. Unchanged passing domains report `skipped` under `incremental` in `--json` output (`{ model, graph }`, with values `checked`, `skipped`, or `absent`); pass `--full` to bypass the cache and force both checkers to run. A `model.view.json` sidecar inside a change directory is always reported as a `WARNING`, even when `model` and `graph` are cached, and fails under `--strict`.
 
 A failing item lists each issue and the fix:
 
@@ -1142,7 +1147,7 @@ With `--json --yes`:
 }
 ```
 
-Archive validates the change first and refuses one that fails:
+Archive runs full fallback validation first — for Org changes, specs, optional `model.mmd`, and the `tasks.org` graph are always read directly from disk, bypassing incremental validation caches — and refuses a change that fails:
 
 ```
 Validation errors in change delta specs:
@@ -1151,6 +1156,10 @@ Validation errors in change delta specs:
 Validation failed. Please fix the errors before archiving.
 To skip validation (not recommended), use --no-validate flag.
 ```
+
+**Persistent model promotion**
+
+When an archived change contains `model.mmd` with header `%% openspec-model: scope=persistent target=<kebab-name>`, archive writes it atomically to `openspec/models/<target>.mmd` and records `archive.modelPromoted` (`{ target, path, updated }`) in `--json` output. Models with `scope=ephemeral` (the default when omitted) stay inside the archived change folder without touching `openspec/models/`. If a spec mutation or final archive move fails, promoted files under `openspec/models/` are rolled back alongside the specs.
 
 Incomplete tasks warn but don't block. Interactively archive asks whether to continue, and `-y` continues on its own:
 
@@ -2308,7 +2317,7 @@ openspec task batch --action done --task id:0d1f… --task id:5c2a…
 |---|---|
 | `list` | List tasks in document order, with state, position, and stable id. |
 | `current` | List the leaves that are `DOING`. |
-| `show <task-id>` | Show one task by position or `id:<org-id>`. |
+| `show <task-id...>` | Show one or more tasks by position or `id:<org-id>` in input order (fails atomically if any selector is invalid). |
 | `next` | Find the next leaf task, or list every candidate with `--runnable`. |
 | `graph` | Print the dependency graph as text or Mermaid. |
 | `check-id <position>` | Check whether a position is free without writing. |
@@ -2321,7 +2330,7 @@ openspec task batch --action done --task id:0d1f… --task id:5c2a…
 | `reopen`, `cancel`, `abort` | Undo delivery, cancel unfinished work, or record a failed attempt. |
 | `ready` | Check that every task is DONE with passing evidence. |
 
-Every subcommand takes `--change <id>`, `--store <id>`, and `--json`. Subcommands that write also take `--preview` and `--preview-hash <hash>`. `list`, `current`, `show`, `next`, `graph`, `check-id`, and `ready` never write.
+Every subcommand takes `--change <id>`, `--store <id>`, and `--json`. Read subcommands (`list`, `current`, `show`, `next`, and `graph`) also accept `--full`: by default they omit raw property drawers, dispatch declarations (`files`, `driver`, `taskRole`, `effort`), and hierarchy references (`parent`, `children`, `dependencyTasks`), and `--full` expands them. Subcommands that write also take `--preview` and `--preview-hash <hash>`. `list`, `current`, `show`, `next`, `graph`, `check-id`, and `ready` never write into the repository; derived task-graph cache entries live exclusively in the OS cache directory (`<cacheRoot>/task-graph`), never as `task-graph.json` or `graph.json` in the change folder.
 
 ### openspec task next
 
