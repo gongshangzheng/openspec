@@ -107,6 +107,7 @@ interface PlanDialogAnswers {
   select?: string;
   input?: string;
   editor?: string;
+  confirm?: boolean;
 }
 
 function createPlanContext(
@@ -122,6 +123,7 @@ function createPlanContext(
       select: async () => answers.select,
       input: async () => answers.input,
       editor: async () => answers.editor,
+      confirm: async () => answers.confirm ?? false,
     },
     sessionManager: { getEntries: () => state.entries },
   };
@@ -193,12 +195,18 @@ describe('pi plan mode', () => {
 
   it('allows only read-only shell commands and blocks writes', () => {
     expect(module.isAllowedPlanCommand('rg -n foo src')).toBe(true);
+    expect(module.isAllowedPlanCommand('cat README.md | head -5')).toBe(true);
     expect(module.isAllowedPlanCommand('rg foo | head -5')).toBe(true);
     expect(module.isAllowedPlanCommand('git status && git diff')).toBe(true);
     expect(module.isAllowedPlanCommand('git log --oneline; wc -l')).toBe(true);
     expect(module.isAllowedPlanCommand('openspec list --json')).toBe(true);
+    expect(module.isAllowedPlanCommand('openspec new change x')).toBe(true);
     expect(module.isAllowedPlanCommand('openspec task next --change pi-plan-mode')).toBe(true);
+    expect(module.isAllowedPlanCommand('torcho get abc --json')).toBe(true);
+    expect(module.isAllowedPlanCommand('torcho delegate . change leaf --accept "true" -- sh')).toBe(true);
+    expect(module.isAllowedPlanCommand('torcho decide abc accept --reason ok')).toBe(true);
     expect(module.isAllowedPlanCommand('myconf check-all')).toBe(true);
+    expect(module.isAllowedPlanCommand('python3 -c "print(1)"')).toBe(false);
     expect(module.isAllowedPlanCommand('cat foo > file.txt')).toBe(false);
     expect(module.isAllowedPlanCommand('sed -i s/a/b/ file.ts')).toBe(false);
     expect(module.isAllowedPlanCommand('rg foo | tee out.txt')).toBe(false);
@@ -217,7 +225,7 @@ describe('pi plan mode', () => {
     expect(planCommand).toBeDefined();
 
     await planCommand!.handler(undefined, ctx);
-    expect(state.activeTools).toEqual(['bash', 'read', 'edit', 'write', 'openspec_plan_ask']);
+    expect(state.activeTools).toEqual(['bash', 'read', 'edit', 'write', 'openspec_plan_ask', 'todo']);
     expect(state.statuses.at(-1)).toBe('📋 plan');
     expect(state.notifications.at(-1)).toMatch(/openspec\/ is writable/);
     expect(state.entries.at(-1)).toMatchObject({
@@ -270,24 +278,20 @@ describe('pi plan mode', () => {
     ).toBeUndefined();
   });
 
-  it('treats /plan with arguments as a toggle notification without changing state', async () => {
+  it('creates and switches to a named plan directory when /plan receives a slug', async () => {
     const state = createPlanHost(['bash', 'read', 'edit', 'write']);
     installPlanHost(module, state);
     const ctx = createPlanContext(state, projectRoot);
     const planCommand = state.commands.get('plan')!;
 
-    await planCommand.handler('on', ctx);
-    expect(state.activeTools).toEqual(['bash', 'read', 'edit', 'write']);
-    expect(state.statuses).toEqual([]);
-    expect(state.entries).toEqual([]);
-    expect(state.notifications.at(-1)).toMatch(/toggle/i);
-
-    await planCommand.handler(undefined, ctx);
-    await planCommand.handler('off', ctx);
-    expect(state.activeTools).toEqual(['bash', 'read', 'edit', 'write', 'openspec_plan_ask']);
+    await planCommand.handler('pi-widget', ctx);
+    expect(state.activeTools).toEqual(['bash', 'read', 'edit', 'write', 'openspec_plan_ask', 'todo']);
     expect(state.statuses.at(-1)).toBe('📋 plan');
-    expect(state.entries).toHaveLength(1);
-    expect(state.notifications.at(-1)).toMatch(/toggle/i);
+    expect(state.entries.at(-1)).toMatchObject({ customType: 'openspec-plan-mode', data: { enabled: true } });
+    const current = fs.readFileSync(path.join(projectRoot, 'openspec', 'plans', 'current.md'), 'utf-8').trim();
+    expect(current).toMatch(/^\d{4}-\d{2}-\d{2}-pi-widget$/);
+    expect(fs.existsSync(path.join(projectRoot, 'openspec', 'plans', current, 'plan.md'))).toBe(true);
+    expect(fs.existsSync(path.join(projectRoot, 'openspec', 'plans', current, 'todo.md'))).toBe(true);
   });
 
   it('restores plan mode from the latest session entry', async () => {
@@ -317,7 +321,7 @@ describe('pi plan mode', () => {
       data: { enabled: true },
     });
     await callSessionStartHooks(state, ctx);
-    expect(state.activeTools).toEqual(['bash', 'read', 'edit', 'write', 'openspec_plan_ask']);
+    expect(state.activeTools).toEqual(['bash', 'read', 'edit', 'write', 'openspec_plan_ask', 'todo']);
     expect(
       await callToolCallHooks(state, ctx, 'write', { path: 'src/main.go', content: 'x' })
     ).toMatchObject({ block: true });
@@ -361,7 +365,6 @@ describe('pi plan mode', () => {
       .join('');
     expect(generated).not.toContain('@earendil-works/pi-coding-agent');
     expect(generated).not.toContain('pi-tui');
-    expect(generated).not.toContain('ctx.ui.confirm');
   });
 
   it('adds the question tool inside plan mode, removes it on exit, and blocks its calls outside', async () => {

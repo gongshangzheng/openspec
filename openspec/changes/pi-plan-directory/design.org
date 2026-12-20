@@ -20,4 +20,4 @@ plan mode 开启时，插件注册同名 ~todo~ 工具覆盖全局实现：~list
 
 * 白名单
 
-~PLAN_READ_ONLY_CLI~ 改为两段：~openspec~ 子命令除 ~init~ 外全放行；~torcho~ 子命令白名单。重定向、~tee~、~sed -i~ 的拦截不变。
+~PLAN_READ_ONLY_CLI~ 改为两段：~openspec~ 子命令除 ~init~ 外全放行；~torcho~ 子命令白名单（~get~、~ls~、~graph~、~wait~、~show~、~delegate~、~decide~、~report~、~reap~、~close~、~send~、~workspace~、~lease~、~doctor~）。~PLAN_READ_ONLY_SEGMENT~ 补充 ~cat~。重定向、~tee~、~sed -i~ 与 ~openspec init~ 的硬拦截不变。不引入 OS 级沙箱：未命中白名单且未触发硬拦截的命令（如 ~python3~、~node~ 等），在宿主提供 ~ctx.ui.confirm~ 时弹窗由用户按次确认放行，否则返回英文阻断原因。

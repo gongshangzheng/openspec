@@ -80,7 +80,8 @@ async function emit(
   const handlers = harness.handlers.get(eventName) ?? [];
   let result: unknown;
   for (const handler of handlers) {
-    result = await handler(payload, ctx);
+    const next = await handler(payload, ctx);
+    if (next !== undefined) result = next;
   }
   return result;
 }

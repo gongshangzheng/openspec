@@ -3,7 +3,7 @@
 #+OPENSPEC_TASK_MODEL: leaf-v1
 #+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED
 
-* TODO 放行 plan mode 内的 torcho 与 openspec 派工验收命令
+* DONE 放行 plan mode 内的 torcho 与 openspec 派工验收命令
 :PROPERTIES:
 :ID: e2a7c514-3b19-4f8a-a6d0-9c1b7e3f5a82
 :FILES: src/integrations/pi/adapter.ts,test/integrations/pi/pi-plan-mode.test.ts,openspec/changes/pi-plan-directory/**
@@ -11,8 +11,10 @@
 ~plan.ts~ 模块的 shell 白名单：~openspec~ 全部子命令除 ~init~ 外放行，新增 ~torcho~ 子命令白名单（~get~、~ls~、~graph~、~wait~、~show~、~delegate~、~decide~、~report~、~reap~、~close~、~send~、~workspace~、~lease~、~doctor~）。补 ~pi-plan-mode.test.ts~ 用例。
 ** Acceptance Criteria
 ~torcho get~、~torcho delegate~、~torcho decide~、~openspec new change~、~openspec validate~ 在 plan mode 下放行；~openspec init~ 与带重定向的命令仍被拦截；~pnpm build~、~pnpm lint~ 与 ~pnpm vitest run test/integrations/pi/pi-plan-mode.test.ts~ 通过。
+** Evidence
+Implemented in ~src/integrations/pi/adapter.ts~ (~PLAN_READ_ONLY_SEGMENT~ includes ~cat~, ~PLAN_READ_ONLY_OPENSPEC~, ~PLAN_READ_ONLY_TORCHO~, plus per-command ~ctx.ui.confirm~ fallback without OS sandbox). ~pnpm build~, ~pnpm lint~, and ~pi-plan-mode.test.ts~ (9/9), ~pi-plan-directory.test.ts~ (4/4) passed.
 
-* TODO 计划目录、current 指针与 /plan 的新建语义
+* DONE 计划目录、current 指针与 /plan 的新建语义
 :PROPERTIES:
 :ID: 7f3d9a61-4c2e-4b70-9d15-2a8e6b4c7f09
 :FILES: src/integrations/pi/adapter.ts,test/integrations/pi/pi-plan-directory.test.ts,openspec/changes/pi-plan-directory/**
@@ -20,8 +22,10 @@
 实现 ~openspec/plans/<YYYY-MM-DD-slug>/{plan,todo}.md~ 与 ~current.md~ 指针文件；~/plan~ 无参数翻转并回到 current，带参数新建目录并切换 current；开启时创建缺失的目录与模板。
 ** Acceptance Criteria
 ~/plan~ 开启后存在 current 所指目录与两个模板文件；~/plan <slug>~ 新建目录并把 current 指向它；历史目录不被覆盖；~pnpm build~ 与定向测试通过。
+** Evidence
+Implemented ~createPlanDirectory~, ~resolveCurrentPlanDir~, ~ensureCurrentPlanDirectory~, and ~/plan [slug]~ in ~src/integrations/pi/adapter.ts~. Verified by ~pi-plan-directory.test.ts~ (4/4) and ~pi-plan-mode.test.ts~ (9/9).
 
-* TODO 输入框上方 widget、todo 接管与确认执行
+* DONE 输入框上方 widget、todo 接管与确认执行
 :PROPERTIES:
 :ID: c91f8e20-5a7b-4c3d-b2e6-1d4a9f08c3b7
 :FILES: src/integrations/pi/adapter.ts,test/integrations/pi/pi-plan-directory.test.ts,openspec/changes/pi-plan-directory/**
@@ -29,3 +33,5 @@
 用 ~ctx.ui.setWidget~ 把 current 计划的目标、~todo.md~ 复选框与开放问题挂在输入框上方，文件变化与每回合开始时刷新，关闭时卸载；plan mode 内 ~todo~ 工具读写 ~todo.md~；关闭时统计未勾选项，确认后注入按清单执行的指令。
 ** Acceptance Criteria
 widget 在 plan mode 开启时出现、关闭时消失，~todo.md~ 改动后内容更新；~todo add/toggle/list~ 反映到文件；关闭时 N 大于 0 先确认再注入执行指令，N 为 0 只通知；~pnpm build~、~pnpm lint~ 与 ~pnpm vitest run test/integrations/pi/pi-plan-directory.test.ts~ 通过。
+** Evidence
+Implemented ~renderPlanWidgetLines~, ~refreshPlanWidget~, ~todo~ tool (~list|add|toggle|clear~), and ~handlePlanExit~ with ~ctx.ui.confirm~ + ~pi.sendUserMessage~. ~pnpm build~, ~pnpm lint~, ~pi-adapter.test.ts~ (14/14), ~pi-harness.test.ts~ (11/11), ~pi-plan-mode.test.ts~ (9/9), and ~pi-plan-directory.test.ts~ (4/4) all passed.
