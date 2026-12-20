@@ -1603,7 +1603,7 @@ const PLAN_WRITABLE_DIR = 'openspec';
 const PLAN_DIRS_ROOT = path.join('openspec', 'plans');
 const PLAN_CURRENT_FILE = 'current.md';
 const PLAN_WIDGET_KEY = 'openspec-plan';
-const PLAN_DISCUSS_TOOLS = ['openspec_plan_ask', 'openspec_plan_todo'];
+const PLAN_DISCUSS_TOOLS = ['openspec_plan_ask'];
 export const PLAN_ASK_OTHER_OPTION = 'Other (write your own answer)';
 const PLAN_SHELL_WRITES = [/(^|[^<])>(?!>)/, />>/, /\\btee\\b/, /\\bsed\\s+-i\\b/];
 const PLAN_READ_ONLY_SEGMENT =
@@ -1732,15 +1732,26 @@ function ensureCurrentPlanDirectory(cwd: string): string {
   return createPlanDirectory(cwd, 'plan');
 }
 
-function readTodoLines(todoFile: string): Array<{ id: number; done: boolean; text: string }> {
-  if (!fs.existsSync(todoFile)) return [];
+function extractTodoItemsFromFile(filePath: string): Array<{ id: number; done: boolean; text: string }> {
+  if (!fs.existsSync(filePath)) return [];
   const items: Array<{ id: number; done: boolean; text: string }> = [];
-  for (const line of fs.readFileSync(todoFile, 'utf-8').split(/\\r?\\n/)) {
+  for (const line of fs.readFileSync(filePath, 'utf-8').split(/\\r?\\n/)) {
     const match = line.match(/^\\s*-\\s+\\[([ xX])\\]\\s+(.*)$/);
     if (!match) continue;
     items.push({ id: items.length + 1, done: match[1].toLowerCase() === 'x', text: match[2].trim() });
   }
   return items;
+}
+
+function readTodoLines(todoFile: string): Array<{ id: number; done: boolean; text: string }> {
+  return extractTodoItemsFromFile(todoFile);
+}
+
+function syncTodosFromPlan(planFile: string, todoFile: string): boolean {
+  const fromPlan = extractTodoItemsFromFile(planFile);
+  if (fromPlan.length === 0) return false;
+  writeTodoLines(todoFile, fromPlan);
+  return true;
 }
 
 function writeTodoLines(todoFile: string, items: Array<{ done: boolean; text: string }>): void {
@@ -1819,10 +1830,11 @@ function isInsideCurrentPlanDir(target: string, cwd: string): boolean {
 
 export function registerPlan(pi: PiExtensionAPI): void {
   let planModeEnabled = false;
+  let todosVisible = false;
 
   function refreshPlanWidget(ctx?: PiExtensionContext): void {
     if (!ctx || !ctx.ui || typeof ctx.ui.setWidget !== 'function') return;
-    if (!planModeEnabled) {
+    if (!todosVisible) {
       ctx.ui.setWidget(PLAN_WIDGET_KEY, undefined);
       return;
     }
@@ -1848,6 +1860,7 @@ export function registerPlan(pi: PiExtensionAPI): void {
 
   function setPlanMode(enabled: boolean, ctx?: PiExtensionContext): void {
     planModeEnabled = enabled;
+    todosVisible = enabled;
     if (enabled) ensureCurrentPlanDirectory(resolveHarnessCwd(ctx));
     if (typeof pi.appendEntry === 'function') {
       try {
@@ -1872,13 +1885,14 @@ export function registerPlan(pi: PiExtensionAPI): void {
         }
       }
     }
+    todosVisible = planModeEnabled;
     applyPlanModeStatus(ctx);
   }
 
   pi.registerTool({
-    name: 'openspec_plan_todo',
-    label: 'Plan Todo',
-    description: 'Manage the todo.md checklist in the current plan directory while plan mode is enabled.',
+    name: 'todo',
+    label: 'Todo',
+    description: 'Manage the todo.md checklist in the current plan directory.',
     parameters: {
       type: 'object',
       required: ['action'],
@@ -1889,11 +1903,6 @@ export function registerPlan(pi: PiExtensionAPI): void {
       },
     },
     execute: async (_toolCallId, params, _signal, _onUpdate, ctx) => {
-      if (!planModeEnabled) {
-        return {
-          content: [{ type: 'text', text: 'Plan mode is off: openspec_plan_todo is bound to plan mode.' }],
-        };
-      }
       const cwd = resolveHarnessCwd(ctx);
       const dir = ensureCurrentPlanDirectory(cwd);
       const todoFile = path.join(dir, 'todo.md');
@@ -1949,13 +1958,32 @@ export function registerPlan(pi: PiExtensionAPI): void {
     if (typeof pi.sendUserMessage === 'function') {
       const relDir = dir ? path.relative(cwd, dir) : PLAN_DIRS_ROOT;
       pi.sendUserMessage(
-        \`按 \${relDir}/todo.md 顺序逐项执行，每完成一项调用 openspec_plan_todo toggle 勾选。\`,
+        \`按 \${relDir}/todo.md 顺序逐项执行，每完成一项调用 todo toggle 勾选。\`,
         { deliverAs: 'followUp' }
       );
     }
   }
 
   if (typeof pi.registerCommand === 'function') {
+    pi.registerCommand('todos', {
+      description: 'Toggle the current plan todo list widget.',
+      handler: async (_args, ctx) => {
+        todosVisible = !todosVisible;
+        refreshPlanWidget(ctx);
+        if (ctx && ctx.ui && typeof ctx.ui.notify === 'function') {
+          const dir = resolveCurrentPlanDir(resolveHarnessCwd(ctx));
+          const count = dir ? readTodoLines(path.join(dir, 'todo.md')).length : 0;
+          ctx.ui.notify(
+            todosVisible
+              ? count > 0
+                ? \`已显示 todo 列表（\${count} 项）。\`
+                : '当前 todo 列表为空。'
+              : '已隐藏 todo 列表。',
+            'info'
+          );
+        }
+      },
+    });
     pi.registerCommand('plan', {
       description: 'Toggle plan mode or create/switch to a named plan directory under openspec/plans/.',
       handler: async (args, ctx) => {
@@ -1992,12 +2020,16 @@ export function registerPlan(pi: PiExtensionAPI): void {
       return undefined;
     });
     planOn.call(pi, 'tool_result', (event: Record<string, unknown>, ctx?: PiExtensionContext) => {
-      if (!planModeEnabled) return undefined;
       const toolName = asHarnessString(event.toolName) || '';
       if (toolName !== 'edit' && toolName !== 'write') return undefined;
       const input = asHarnessRecord(event.input) || {};
       const target = asHarnessString(input.path) || '';
-      if (target && isInsideCurrentPlanDir(target, resolveHarnessCwd(ctx))) {
+      const cwd = resolveHarnessCwd(ctx);
+      if (target && isInsideCurrentPlanDir(target, cwd)) {
+        const resolved = path.resolve(cwd, target);
+        if (path.basename(resolved) === 'plan.md') {
+          syncTodosFromPlan(resolved, path.join(path.dirname(resolved), 'todo.md'));
+        }
         refreshPlanWidget(ctx);
       }
       return undefined;

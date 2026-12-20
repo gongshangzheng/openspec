@@ -162,7 +162,7 @@ describe('pi plan directory', () => {
     const ctx = makeCtx(state, projectRoot);
     await state.commands.get('plan')!.handler('ui-check', ctx);
 
-    const todo = state.tools.get('openspec_plan_todo')!;
+    const todo = state.tools.get('todo')!;
     await todo.execute('t1', { action: 'add', text: '实现 widget' }, undefined, undefined, ctx);
     await todo.execute('t2', { action: 'add', text: '补测试' }, undefined, undefined, ctx);
     await todo.execute('t3', { action: 'toggle', id: 1 }, undefined, undefined, ctx);
@@ -179,13 +179,37 @@ describe('pi plan directory', () => {
     const planFile = path.join(dir, 'plan.md');
     fs.writeFileSync(
       planFile,
-      ['#+TITLE: UI Check', '', '## 目标', '挂在输入框上方', '', '## 开放问题', 'q1', 'q2', 'q3', 'q4'].join('\n'),
+      [
+        '#+TITLE: UI Check',
+        '',
+        '## 目标',
+        '挂在输入框上方',
+        '',
+        '## 清单',
+        '- [ ] 自动同步 A',
+        '- [x] 自动同步 B',
+        '',
+        '## 开放问题',
+        'q1',
+        'q2',
+        'q3',
+        'q4',
+      ].join('\n'),
       'utf-8'
     );
     await emit(state, 'tool_result', { toolName: 'write', input: { path: planFile } }, ctx);
     const updated = state.widgets.get('openspec-plan')!;
     expect(updated[0]).toContain('UI Check');
+    expect(updated.some((line) => line.includes('☐ 1. 自动同步 A'))).toBe(true);
+    expect(updated.some((line) => line.includes('☑ 2. 自动同步 B'))).toBe(true);
     expect(updated.filter((line) => line.trim().startsWith('q'))).toHaveLength(3);
+    expect(fs.readFileSync(path.join(dir, 'todo.md'), 'utf-8')).toContain('- [ ] 自动同步 A');
+
+    const todosCmd = state.commands.get('todos')!;
+    await todosCmd.handler(undefined, ctx);
+    expect(state.widgets.get('openspec-plan')).toBeUndefined();
+    await todosCmd.handler(undefined, ctx);
+    expect(state.widgets.get('openspec-plan')).toBeDefined();
   });
 
   it('asks for confirmation before injecting follow-up execution on exit', async () => {
@@ -195,7 +219,7 @@ describe('pi plan directory', () => {
     const enterCtx = makeCtx(state, projectRoot, true);
     await plan.handler('exec-flow', enterCtx);
 
-    const todo = state.tools.get('openspec_plan_todo')!;
+    const todo = state.tools.get('todo')!;
     await todo.execute('t1', { action: 'add', text: 'step A' }, undefined, undefined, enterCtx);
     await todo.execute('t2', { action: 'add', text: 'step B' }, undefined, undefined, enterCtx);
 
