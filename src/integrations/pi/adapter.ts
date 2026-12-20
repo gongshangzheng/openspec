@@ -1603,7 +1603,7 @@ const PLAN_WRITABLE_DIR = 'openspec';
 const PLAN_DIRS_ROOT = path.join('openspec', 'plans');
 const PLAN_CURRENT_FILE = 'current.md';
 const PLAN_WIDGET_KEY = 'openspec-plan';
-const PLAN_DISCUSS_TOOLS = ['openspec_plan_ask', 'todo'];
+const PLAN_DISCUSS_TOOLS = ['openspec_plan_ask', 'openspec_plan_todo'];
 export const PLAN_ASK_OTHER_OPTION = 'Other (write your own answer)';
 const PLAN_SHELL_WRITES = [/(^|[^<])>(?!>)/, />>/, /\\btee\\b/, /\\bsed\\s+-i\\b/];
 const PLAN_READ_ONLY_SEGMENT =
@@ -1876,7 +1876,7 @@ export function registerPlan(pi: PiExtensionAPI): void {
   }
 
   pi.registerTool({
-    name: 'todo',
+    name: 'openspec_plan_todo',
     label: 'Plan Todo',
     description: 'Manage the todo.md checklist in the current plan directory while plan mode is enabled.',
     parameters: {
@@ -1891,7 +1891,7 @@ export function registerPlan(pi: PiExtensionAPI): void {
     execute: async (_toolCallId, params, _signal, _onUpdate, ctx) => {
       if (!planModeEnabled) {
         return {
-          content: [{ type: 'text', text: 'Plan mode is off: todo is bound to plan mode.' }],
+          content: [{ type: 'text', text: 'Plan mode is off: openspec_plan_todo is bound to plan mode.' }],
         };
       }
       const cwd = resolveHarnessCwd(ctx);
@@ -1949,7 +1949,7 @@ export function registerPlan(pi: PiExtensionAPI): void {
     if (typeof pi.sendUserMessage === 'function') {
       const relDir = dir ? path.relative(cwd, dir) : PLAN_DIRS_ROOT;
       pi.sendUserMessage(
-        \`按 \${relDir}/todo.md 顺序逐项执行，每完成一项调用 todo toggle 勾选。\`,
+        \`按 \${relDir}/todo.md 顺序逐项执行，每完成一项调用 openspec_plan_todo toggle 勾选。\`,
         { deliverAs: 'followUp' }
       );
     }

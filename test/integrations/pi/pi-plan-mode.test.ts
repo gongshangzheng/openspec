@@ -225,7 +225,7 @@ describe('pi plan mode', () => {
     expect(planCommand).toBeDefined();
 
     await planCommand!.handler(undefined, ctx);
-    expect(state.activeTools).toEqual(['bash', 'read', 'edit', 'write', 'openspec_plan_ask', 'todo']);
+    expect(state.activeTools).toEqual(['bash', 'read', 'edit', 'write', 'openspec_plan_ask', 'openspec_plan_todo']);
     expect(state.statuses.at(-1)).toBe('📋 plan');
     expect(state.notifications.at(-1)).toMatch(/openspec\/ is writable/);
     expect(state.entries.at(-1)).toMatchObject({
@@ -285,7 +285,7 @@ describe('pi plan mode', () => {
     const planCommand = state.commands.get('plan')!;
 
     await planCommand.handler('pi-widget', ctx);
-    expect(state.activeTools).toEqual(['bash', 'read', 'edit', 'write', 'openspec_plan_ask', 'todo']);
+    expect(state.activeTools).toEqual(['bash', 'read', 'edit', 'write', 'openspec_plan_ask', 'openspec_plan_todo']);
     expect(state.statuses.at(-1)).toBe('📋 plan');
     expect(state.entries.at(-1)).toMatchObject({ customType: 'openspec-plan-mode', data: { enabled: true } });
     const current = fs.readFileSync(path.join(projectRoot, 'openspec', 'plans', 'current.md'), 'utf-8').trim();
@@ -321,7 +321,7 @@ describe('pi plan mode', () => {
       data: { enabled: true },
     });
     await callSessionStartHooks(state, ctx);
-    expect(state.activeTools).toEqual(['bash', 'read', 'edit', 'write', 'openspec_plan_ask', 'todo']);
+    expect(state.activeTools).toEqual(['bash', 'read', 'edit', 'write', 'openspec_plan_ask', 'openspec_plan_todo']);
     expect(
       await callToolCallHooks(state, ctx, 'write', { path: 'src/main.go', content: 'x' })
     ).toMatchObject({ block: true });

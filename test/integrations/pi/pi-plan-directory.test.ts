@@ -162,7 +162,7 @@ describe('pi plan directory', () => {
     const ctx = makeCtx(state, projectRoot);
     await state.commands.get('plan')!.handler('ui-check', ctx);
 
-    const todo = state.tools.get('todo')!;
+    const todo = state.tools.get('openspec_plan_todo')!;
     await todo.execute('t1', { action: 'add', text: '实现 widget' }, undefined, undefined, ctx);
     await todo.execute('t2', { action: 'add', text: '补测试' }, undefined, undefined, ctx);
     await todo.execute('t3', { action: 'toggle', id: 1 }, undefined, undefined, ctx);
@@ -195,7 +195,7 @@ describe('pi plan directory', () => {
     const enterCtx = makeCtx(state, projectRoot, true);
     await plan.handler('exec-flow', enterCtx);
 
-    const todo = state.tools.get('todo')!;
+    const todo = state.tools.get('openspec_plan_todo')!;
     await todo.execute('t1', { action: 'add', text: 'step A' }, undefined, undefined, enterCtx);
     await todo.execute('t2', { action: 'add', text: 'step B' }, undefined, undefined, enterCtx);
 

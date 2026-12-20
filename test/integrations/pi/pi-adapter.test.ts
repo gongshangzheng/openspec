@@ -523,12 +523,12 @@ describe('pi host adapter lifecycle and extension tools', () => {
     );
     expect([...tools.keys()].sort()).toEqual([
       'openspec_plan_ask',
+      'openspec_plan_todo',
       'openspec_task_list',
       'openspec_task_next',
       'openspec_task_ready',
       'openspec_task_show',
       'openspec_validate',
-      'todo',
     ]);
     // The extension registers harness lifecycle handlers plus the /plan command
     // and its plan-mode gates.
