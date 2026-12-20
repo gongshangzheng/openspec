@@ -1,8 +1,7 @@
-# Where every current page goes
+# Where every legacy docs page went
 
-The old-to-new mapping: the source material for each `docs-lab/` page while drafting,
-and the redirect list at cutover. The target structure is the page index in
-[README.md](README.md).
+Historical old-to-new mapping kept after the legacy `docs/` tree was removed. The target
+structure is the page index in [README.md](README.md).
 
 | Current (`docs/`) | Destination |
 |---|---|

@@ -304,6 +304,14 @@ The template the agent receives as the output format ([templates/design.md](http
 ## Risks / Trade-offs
 
 <!-- Known risks and trade-offs -->
+
+## Migration Plan
+
+<!-- Deployment, rollout, and rollback steps when applicable -->
+
+## Open Questions
+
+<!-- Unknowns that can safely be answered later without changing the specs, approach, or task breakdown -->
 ```
 
 ### Instructions

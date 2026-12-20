@@ -18,6 +18,8 @@ import {
 } from '../core/artifact-graph/schema.js';
 import type { SchemaYaml, Artifact } from '../core/artifact-graph/types.js';
 import { resolveConfigFilePath } from '../core/project-config.js';
+import { parseOrgTasksDocument } from '../core/parsers/org-tasks.js';
+import { findOrgEmphasisViolations } from '../core/validation/org-markup.js';
 import { FileSystemUtils } from '../utils/file-system.js';
 
 /**
@@ -227,6 +229,39 @@ function validateSchema(
         path: `artifacts.${artifact.id}.template`,
         message: `Template file '${artifact.template}' points outside the schema templates directory`,
       });
+      continue;
+    }
+
+    const templateContent = fs.readFileSync(existingTemplatePath, 'utf-8');
+    if (templateContent.trim() === '') {
+      issues.push({
+        level: 'error',
+        path: `artifacts.${artifact.id}.template`,
+        message: `Template file '${artifact.template}' for artifact '${artifact.id}' is empty`,
+      });
+      continue;
+    }
+
+    if (!artifact.template.toLowerCase().endsWith('.org')) continue;
+
+    for (const violation of findOrgEmphasisViolations(templateContent)) {
+      issues.push({
+        level: 'error',
+        path: `artifacts.${artifact.id}.template`,
+        message: `Template file '${artifact.template}' line ${violation.line}: ${violation.detail}`,
+      });
+    }
+
+    if (/#\+OPENSPEC_TASK_MODEL:/m.test(templateContent)) {
+      try {
+        parseOrgTasksDocument(templateContent, artifact.template);
+      } catch (err) {
+        issues.push({
+          level: 'error',
+          path: `artifacts.${artifact.id}.template`,
+          message: `Template file '${artifact.template}' violates the Org task model: ${(err as Error).message}`,
+        });
+      }
     }
   }
 
