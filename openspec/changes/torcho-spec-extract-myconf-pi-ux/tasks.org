@@ -1,0 +1,79 @@
+#+TITLE: Tasks
+#+STARTUP: num
+#+TSPEC_TASK_MODEL: leaf-v1
+#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED
+* TODO Wave 0: 核心剥离、MyConf plan-mode 承接与历史标注（并行互斥叶子）
+:PROPERTIES:
+:ID: 440c727c-64a0-4cd7-8243-a7216d7e54e6
+:END:
+并行执行三个文件域完全互斥的叶子任务：收敛 torcho-spec 四文件核心 Pi 扩展、在 MyConf 仓承接顶层 plan-mode.ts、标注历史 pi-plan-* Change 迁出。
+** TODO 在 torcho-spec 剥离 plan.ts 与 question.ts 并收敛为四文件受管扩展
+:PROPERTIES:
+:ID: 1a5e2e81-ada2-4785-a2f1-6612f60e8bbd
+:FILES: src/integrations/pi/adapter.ts,src/integrations/pi/index.ts
+:END:
+更新 src/integrations/pi/adapter.ts 与 src/integrations/pi/index.ts：将 PI_EXTENSION_FILE_NAMES 收敛为 index.ts、tools.ts、harness.ts、shared.ts；新增显式常量 LEGACY_PI_EXTENSION_FILE_NAMES（plan.ts、question.ts）供 piHostAdapter.sync() 与 remove() 仅删除携带 PI_MANAGED_EXTENSION_HEADER 的旧受管文件（无受管头用户文件完整保留）；裁剪 index.ts 再导出与 shared.ts 中仅服务于 plan.ts/question.ts 的 UI/命令可选接口字段；移除 PLAN_READ_ONLY_MYCONF、PLAN_READ_ONLY_TORCHO 与 tspec/plans/；保留五个 tspec_* 工具与 harness.ts 独有钩子。
+*** Acceptance Criteria
+renderPiExtensionFiles() 仅产出 index.ts、tools.ts、harness.ts、shared.ts 四个文件且零外部依赖、零 ctx.ui/myconf/torcho 引用；sync() 按显式名单删除受管旧 plan.ts/question.ts 并保留用户同名文件；全部路径通过 path.join()/path.resolve() 解析。
+** TODO 在 MyConf 仓承接顶层 plan-mode.ts 与单向 CLI/JSON 调用封装
+:PROPERTIES:
+:ID: 54c1b37f-3862-4468-8b6b-4beb0a4b2805
+:FILES: MyConf/agents/pi/agent/extensions/plan-mode.ts,MyConf/agents/pi/agent/extensions/tests/plan-mode.test.ts
+:END:
+在外部仓 $HOME/MyConf 的独立分支新建顶层普通文件 agents/pi/agent/extensions/plan-mode.ts（匹配 install.sh stage_pi() 按顶层文件符号链接的约定）与 tests/plan-mode.test.ts，迁入原 adapter.ts 的 plan.ts（L1604-L2079）与 question.ts（L2081-L2204）逻辑并保留 grill me/questionnaire 演进入口；仅通过 TSPEC_BIN 与可选 TSPEC_CLI_ARGS 调用 tspec --json，todo 队列单向只读消费 tspec task next --change <name> --runnable [--waves] --json，不反向改写 tasks.org。
+*** Acceptance Criteria
+plan-mode.ts 经 stage_pi() 约定可作为顶层单文件链接；包含 /plan、/todos、todo、tspec_plan_ask 与门禁白名单；仅经标准 CLI/JSON 调用 tspec 且只读查询不改写 tasks.org；自有单测通过。
+** TODO 标注历史 pi-plan-mode 与 pi-plan-directory Change 已迁出
+:PROPERTIES:
+:ID: 9c28816c-7b4e-4547-aa1b-1ffafe8e9558
+:FILES: openspec/changes/pi-plan-mode/proposal.org,openspec/changes/pi-plan-directory/proposal.org
+:END:
+在 openspec/changes/pi-plan-mode/proposal.org 与 openspec/changes/pi-plan-directory/proposal.org 顶部标注对应能力已迁出至 MyConf plan-mode.ts（引用 item 181），明确不再合入 torcho-spec 的 openspec/specs/。
+*** Acceptance Criteria
+两份历史 proposal.org 清晰标注迁出目标与本变更标识，不改动任何业务源码或 main specs。
+* TODO Wave 1: 核心测试收敛与运行期核验（并行互斥叶子）
+:PROPERTIES:
+:ID: dee421a6-21e8-41d5-aca3-1aa3cf480e7c
+:END:
+在 torcho-spec 核心剥离完成后并行更新适配/harness 测试与核验 runtime/e2e 测试。
+** TODO 更新 pi-adapter 与 pi-harness 测试并移除已迁出的 plan 测试
+:PROPERTIES:
+:ID: c753b582-e462-49cb-b946-b85916e1c272
+:DEPENDS_ON: 1a5e2e81-ada2-4785-a2f1-6612f60e8bbd
+:FILES: test/integrations/pi/pi-adapter.test.ts,test/integrations/pi/pi-harness.test.ts,test/integrations/pi/pi-plan-mode.test.ts,test/integrations/pi/pi-plan-directory.test.ts
+:END:
+更新 test/integrations/pi/pi-adapter.test.ts 断言四文件受管目录、新增显式旧受管 plan.ts/question.ts 清理及用户同名文件保留用例（使用 path.join() 覆盖跨平台路径）；更新 test/integrations/pi/pi-harness.test.ts L1010 的 harness.commands 断言为空数组；删除已迁出的 test/integrations/pi/pi-plan-mode.test.ts 与 test/integrations/pi/pi-plan-directory.test.ts。
+*** Acceptance Criteria
+pi-adapter.test.ts 与 pi-harness.test.ts 通过，两个旧 plan 测试文件已删除，零断言依赖 plan.ts、question.ts 或 tspec_plan_ask。
+** TODO 核验 pi-runtime 与跨项目 store 端到端测试兼容四文件核心扩展
+:PROPERTIES:
+:ID: fb5235b7-deb0-4cfc-ab75-2b7a575f5b5f
+:DEPENDS_ON: 1a5e2e81-ada2-4785-a2f1-6612f60e8bbd
+:FILES: test/integrations/pi/pi-runtime.test.ts,test/cli-e2e/shared-org-store-cross-project.test.ts
+:END:
+运行并核验 test/integrations/pi/pi-runtime.test.ts 与 test/cli-e2e/shared-org-store-cross-project.test.ts 在四文件受管扩展下的行为（store: 作用域、错误码透传、runnable/waves 与稳定 orgId），必要时仅在测试侧去除无关假设。
+*** Acceptance Criteria
+pi-runtime.test.ts 与 shared-org-store-cross-project.test.ts 全部通过，且不引入任何个人交互工具或命令依赖。
+* TODO Wave 2: 跨仓单向合同验证、跨平台 CI 校验与主规范同步（并行互斥叶子）
+:PROPERTIES:
+:ID: 299072c5-ba94-447d-ad51-fa3d50d62579
+:END:
+并行完成 MyConf 侧单向合同联调与 torcho-spec 主规范同步及跨平台验收。
+** TODO 跨仓验证 plan-mode 单向 CLI/JSON 合同与 item 178 决策节点接口
+:PROPERTIES:
+:ID: 5b29ce1b-e853-4094-9c1a-1b92385bb114
+:DEPENDS_ON: 54c1b37f-3862-4468-8b6b-4beb0a4b2805, c753b582-e462-49cb-b946-b85916e1c272, fb5235b7-deb0-4cfc-ab75-2b7a575f5b5f
+:FILES: MyConf/agents/pi/agent/extensions/tests/plan-mode.test.ts
+:END:
+在 $HOME/MyConf/agents/pi/agent/extensions/tests/plan-mode.test.ts 中验证：plan-mode 调用 tspec task next --runnable --waves --json 前后 tasks.org 字节级不变；TSPEC_BIN 异常错误码原样透传；在 item 178 交付 tspec decide 后对接 decisions.yaml 待决节点渲染与写回（拒绝裸字母 slug 与空 --reason）。
+*** Acceptance Criteria
+单向只读消费与错误透传测试通过；decisions.yaml 对接仅通过 tspec decide CLI 写回，不直接改写文件。
+** TODO 执行跨平台校验并同步 pi-host-adapter 主规范
+:PROPERTIES:
+:ID: 4ed25a7d-a2c0-4771-b30e-fb29c66fd7f0
+:DEPENDS_ON: 1a5e2e81-ada2-4785-a2f1-6612f60e8bbd, 9c28816c-7b4e-4547-aa1b-1ffafe8e9558, c753b582-e462-49cb-b946-b85916e1c272, fb5235b7-deb0-4cfc-ab75-2b7a575f5b5f
+:FILES: openspec/specs/pi-host-adapter/spec.org
+:END:
+运行 pnpm build、pnpm lint、全量相关 vitest 与 Windows CI 路径验证（含分隔符与大小写行为），通过 TSPEC_DIR=openspec tspec validate torcho-spec-extract-myconf-pi-ux --strict 后将 specs/pi-host-adapter/spec.org 同步至 openspec/specs/pi-host-adapter/spec.org。
+*** Acceptance Criteria
+构建、lint、Windows/POSIX 路径验证与 strict 校验全部通过（0 errors 0 warnings），openspec/specs/pi-host-adapter/spec.org 与 delta 一致。

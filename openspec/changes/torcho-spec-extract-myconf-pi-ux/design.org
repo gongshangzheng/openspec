@@ -1,0 +1,86 @@
+#+TITLE: torcho-spec-extract-myconf-pi-ux 设计（剥离个人 Pi 交互流程至 MyConf plan-mode）
+
+* Context
+
+本设计依据 ~proposal.org~（~item 181~）、~docs/design-principles-summary.org~ 与基线提交 ~eec6f955~ 编写，落实 owner 已确认的架构决策：个人 Pi 交互流程统一迁至 ~$HOME/MyConf/agents/pi/agent/extensions/plan-mode.ts~，~torcho-spec~ 仓内的受管 Pi 扩展收敛为四文件核心包（~index.ts~、~tools.ts~、~harness.ts~、~shared.ts~）。
+
+基线事实核查（含文件与行号）：
+
+- ~src/integrations/pi/adapter.ts~ （2564 行）是六文件受管目录 ~.pi/extensions/tspec/~ 的唯一生成源；~src/integrations/pi/index.ts~ （11 行）为纯导出入口。
+- ~ctx.ui.*~、~registerCommand~、~getActiveTools~、~setActiveTools~ 与 ~sendUserMessage~ 仅出现在 ~plan.ts~ （L1845-L2066）、~question.ts~ （L2126-L2176）与 ~shared.ts~ 类型声明（L2258-L2269）；~tools.ts~ （L99-L296）与 ~harness.ts~ （L298-L1602）对 UI 与命令接口零依赖。
+- ~$HOME/MyConf/install.sh~ 的 ~stage_pi()~ （L255-L297）只对 ~$HOME/MyConf/agents/pi/agent/extensions/*~ 下的顶层普通文件创建符号链接至 ~$HOME/.pi/agent/extensions/~，不递归链接子目录。因此目标落点固定为顶层单文件 ~plan-mode.ts~，配套测试位于 ~agents/pi/agent/extensions/tests/plan-mode.test.ts~。
+- 仓内 ~src/~、~test/~、~.pi/~ 与 ~openspec/specs/~ 检索 ~grill~ 与 ~questionnaire~ 无任何既有实现；现有 ~.pi/extensions/openspec.ts~ （1757 行）为旧版单文件狗粮副本，仅含五个工具与 harness，不在本次剥离范围内混改。
+
+* Goals
+
+- 将 ~torcho-spec~ 生成的项目级受管扩展 ~.pi/extensions/tspec/~ 收敛为四个职责单一且零外部依赖的文件：~index.ts~、~tools.ts~、~harness.ts~、~shared.ts~。
+- 保留 ~tspec~ 独有的五个 CLI/JSON 工具与 ~harness.ts~ 生命周期钩子，彻底移除个人交互命令（~/plan~、~/todos~）、~todo~ 工具、~tspec_plan_ask~、~tspec/plans/~ 目录策略、~PLAN_READ_ONLY_MYCONF~ 与 ~PLAN_READ_ONLY_TORCHO~ 白名单。
+- 在 ~piHostAdapter~ 中通过显式常量名单跟踪受管生成文件与待清理旧文件（~plan.ts~、~question.ts~ 及单文件 ~tspec.ts~），不依赖通配符或正则猜测。
+- 固化 ~MyConf~ 的 ~plan-mode.ts~ 与 ~torcho-spec~ 之间的单向 CLI/JSON 合同，并确保与 ~item 178~（~torcho-spec-single-skill~）修改文件集零交集。
+
+* Design Decisions
+
+** torcho-spec 四文件核心结构（~src/integrations/pi/adapter.ts~）
+
+受管目录与文件名统一由显式常量声明：
+
+#+BEGIN_SRC ts
+export const PI_EXTENSION_DIR_SEGMENTS = ['.pi', 'extensions', 'tspec'] as const;
+export const PI_EXTENSION_FILE_NAMES = [
+  'index.ts',
+  'tools.ts',
+  'harness.ts',
+  'shared.ts',
+] as const;
+export const LEGACY_PI_EXTENSION_FILE_NAMES = ['plan.ts', 'question.ts'] as const;
+#+END_SRC
+
+各生成文件职责如下：
+
+- *index.ts*（源自 L80-L97）：仅导入并调用 ~registerTools(pi)~ 与 ~registerHarness(pi)~，移除 ~registerPlan~、~registerQuestionTool~ 以及 ~isAllowedPlanCommand~、~isWritablePlanPath~、~renderPlanWidgetLines~、~resolveCurrentPlanDir~ 再导出。
+- *tools.ts*（源自 L99-L296）：保持不变，注册 ~tspec_task_list~、~tspec_task_show~、~tspec_task_next~（含 ~start~、~runnable~、~waves~、~role~）、~tspec_task_ready~ 与 ~tspec_validate~ 五个工具，仅通过 ~runTspecJson~ 调用 CLI。
+- *harness.ts*（源自 L298-L1602）：保持不变，维护 ~tspec-harness-binding~ 会话绑定、active change 快照、living-change 提醒与五个 ~tspec~ 独有生命周期钩子（~session_start~、~before_agent_start~、~tool_call~、~tool_result~、~turn_end~）。
+- *shared.ts*（源自 L2206-L2499）：保留 ~TspecCliError~、~resolveTspecCommand~、~runTspecJson~、~parseCliError~、~isNonZeroReportPayload~、~formatToolResult~、~appendStoreArg~、参数校验函数与 harness 类型辅助函数；删除仅被 ~plan.ts~ / ~question.ts~ 引用的可选宿主字段（~PiExtensionContext.ui.{setStatus,setWidget,confirm,select,input,editor}~ 与 ~PiExtensionAPI.{registerCommand,getActiveTools,setActiveTools,sendUserMessage}~），避免对外承诺无调用者的 UI 表面。
+
+** 显式旧受管文件清理（~piHostAdapter.sync~ 与 ~remove~）
+
+升级清理严格采用显式常量列表查表，不使用正则或目录通配符：
+
+- *sync(context)*：按 ~PI_EXTENSION_FILE_NAMES~ 逐个写入或更新四个核心文件（遇到无 ~PI_MANAGED_EXTENSION_HEADER~ 的用户同名文件时按既有规则直接中止写入）。随后逐个检查 ~LEGACY_PI_EXTENSION_FILE_NAMES~（~plan.ts~、~question.ts~）与 ~resolveLegacyPiExtensionPath(context.projectPath)~（~.pi/extensions/tspec.ts~）：仅当目标存在、为普通文件且携带 ~PI_MANAGED_EXTENSION_HEADER~ 时调用 ~context.ops.removeFile~ 删除，否则原样保留。
+- *remove(context)*：当目录 ~.pi/extensions/tspec/~ 中所有条目均为携带受管头注释的普通文件（含升级前尚存的受管 ~plan.ts~ / ~question.ts~）时整体移除目录；若混入任何无受管头的用户文件则完整保留目录，同时单独检查并仅清理携带受管头的旧单文件 ~.pi/extensions/tspec.ts~。
+- *跨平台路径*：所有路径均通过 Node.js ~path.join()~ 与 ~path.resolve()~ 构造（例如 ~path.join(projectPath, ...PI_EXTENSION_DIR_SEGMENTS, fileName)~），不硬编码斜杠，覆盖 macOS、Linux 与 Windows 分隔符与大小写差异。
+
+** MyConf ~plan-mode.ts~ 架构与单向 CLI/JSON 合同
+
+迁入 ~$HOME/MyConf/agents/pi/agent/extensions/plan-mode.ts~ 的内容包括原 ~adapter.ts~ 中 ~renderPiExtensionPlanSource()~（L1604-L2079）与 ~renderPiExtensionQuestionSource()~（L2081-L2204）的全部个人交互能力，以及后续在 ~MyConf~ 内独立演进的 ~grill me~ 与通用 ~questionnaire~ 能力。
+
+单向接口边界固定如下：
+
+- *唯一进程入口*：~plan-mode.ts~ 通过 ~child_process.execFile~ 调用 ~TSPEC_BIN~（缺省 ~tspec~）与可选 JSON 字符串数组 ~TSPEC_CLI_ARGS~，经 ~path.resolve()~ 传递目标工作目录，携带 ~--json~ 解析 stdout，并将 CLI 返回的 ~code~、~message~、~fix~ 原样传播。~plan-mode.ts~ 不导入 ~torcho-spec~ 源码，不直接读写 ~torcho-spec~ 私有缓存或状态文件。
+- *todo 队列单向消费*：需要展示或排程项目任务时，~plan-mode.ts~ 仅调用 ~tspec task next --change <name> --runnable [--waves] --json~ 或 ~tspec task list --change <name> --json~ 读取含稳定 ~orgId~ 的只读快照。个人 ~todo.md~ 仅作为本地会话清单或只读投影缓存，严禁反向改写、同步或覆盖 ~tasks.org~。需要推进任务状态或写入证据时，必须显式调用 ~tspec~ 标准命令。
+- *questionnaire 与 decisions.yaml 对接*：在 ~item 178~ 交付 Change 级 ~decisions.yaml~ 与 ~tspec decide~ 后，~plan-mode.ts~ 的 ~questionnaire~ 入口通过 ~tspec~ 标准 CLI/JSON 读取当前 Change 的 ~pending~ 选择节点（问题、理由、~resume_state~、有限语义 slug ~options~），在 Pi UI 中渲染选项并收集用户理由；用户确认后仅调用 ~tspec decide <slug> --change <name> --reason "<why>"~ 写回，不得绕过 CLI 直接编辑 ~decisions.yaml~，也不得提交裸字母 slug 或空白 ~--reason~。不关联 Change 选择节点的自由讨论提问（原 ~tspec_plan_ask~）仅保留在会话内存与返回结果内，不落盘至 ~torcho-spec~ 制品。
+- *门禁与白名单归属*：~/plan [slug]~ 写入门禁与 shell 只读白名单（含 ~myconf~ 与 ~torcho~ 子命令）完全由 ~plan-mode.ts~ 维护；~torcho-spec~ 核心模板不再包含任何外部工具白名单。
+
+** 与 ~torcho-spec-single-skill~（~item 178~）的零冲突边界
+
+两个变更通过互斥文件域隔离，可并行开发与合入：
+
+| 变更 | 独占文件域 |
+|---+---+
+| ~item 178~（~torcho-spec-single-skill~） | ~src/core/config.ts~、~src/core/shared/skill-generation.ts~、~src/core/templates/skill-templates.ts~、~src/core/change-decisions.ts~、~src/core/change-status-policy.ts~、~src/core/artifact-graph/instruction-loader.ts~、~src/commands/decide.ts~、~src/cli/index.ts~ |
+| ~item 181~（~torcho-spec-extract-myconf-pi-ux~） | ~src/integrations/pi/adapter.ts~、~src/integrations/pi/index.ts~、~test/integrations/pi/**~、~openspec/specs/pi-host-adapter/spec.org~、~openspec/changes/pi-plan-mode/proposal.org~、~openspec/changes/pi-plan-directory/proposal.org~ 以及外部仓 ~MyConf/agents/pi/agent/extensions/plan-mode.ts~ 与 ~tests/plan-mode.test.ts~ |
+
+~torcho-spec~ 核心剥离不依赖 ~item 178~ 先行合入；~plan-mode.ts~ 中面向 ~decisions.yaml~ 的 ~questionnaire~ 适配层在 ~item 178~ 发布 ~tspec decide~ JSON 契约后联调。
+
+* Technical Trade-offs
+
+- *顶层单文件 plan-mode.ts 而非子目录包*：~MyConf/install.sh~ 的 ~stage_pi()~ 仅链接顶层普通文件；选择单文件可直接复用现有安装脚本且零额外配置，代价是 ~plan-mode.ts~ 内部需以分段函数保持模块内聚。
+- *显式 LEGACY_PI_EXTENSION_FILE_NAMES 而非重建整个目录*：仅删除受管头匹配且在显式名单内的旧文件，既防止升级残留双份扩展冲突，又保证用户在 ~.pi/extensions/tspec/~ 放置的自定义文件不被误删，符合 ~openspec/config.yaml~ “显式名单查表而非模式匹配”的规则。
+- *保留 harness.ts 而非同时剥离为纯 5 工具*：~harness.ts~ 承载 ~tspec~ 独有的 Change 绑定与 living-change 提醒，且零依赖 UI 与命令接口，保留它可避免破坏现有 ~pi-harness.test.ts~ 契约与跨项目 ~store:~ 工作流。
+
+* Platform Considerations & Risks
+
+- *跨平台路径与文件系统差异*：~resolvePiExtensionDir~、~resolvePiExtensionFilePath~、~resolveLegacyPiExtensionPath~ 与测试断言全部使用 ~path.join()~ / ~path.resolve()~；Windows 环境下路径分隔符为 ~\~ 且 ~execFile~ 需保持 ~windowsHide: true~，测试需在 CI 中覆盖 Windows 路径拼接与大小写规则。
+- *受管升级过渡期双份工具名冲突风险*：若用户在升级 ~torcho-spec~ 前已本地部署 ~MyConf/agents/pi/agent/extensions/plan-mode.ts~，且项目内仍存在旧版受管 ~.pi/extensions/tspec/plan.ts~，两者同时注册 ~/plan~、~/todos~、~todo~ 与 ~tspec_plan_ask~ 会产生冲突。缓解方式是在 Wave 1 先完成 ~torcho-spec~ 的 ~sync()~ 显式清理逻辑并提示用户执行 ~tspec update~，再在 ~MyConf~ 激活符号链接。
+- *MyConf 旧版狗粮目录滞后*：~$HOME/MyConf/.pi/extensions/openspec/~ 目前仍是旧版受管头副本，本次不直接改动 ~$HOME/MyConf~，留待后续在 ~MyConf~ 仓库按 ~tspec update~ 流程独立处理。
+- *test/integrations/pi/pi-harness.test.ts L1010*：该行当前断言 ~harness.commands~ 等于 ~['todos', 'plan']~，剥离后必须同步更新为 ~[]~。
