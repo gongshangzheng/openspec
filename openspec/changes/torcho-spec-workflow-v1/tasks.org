@@ -1,0 +1,147 @@
+#+TITLE: Tasks
+#+STARTUP: num
+#+TSPEC_TASK_MODEL: leaf-v1
+#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED
+
+* TODO Wave 0：解析、元数据、状态机骨架与模板（并行互斥叶子）
+:PROPERTIES:
+:ID: d9a91e75-08c0-45c8-990b-6671f36ef463
+:END:
+并行实现不依赖 ~item 177~ 与 ~item 178~ 的元数据键、Org 解析器、任务级状态机拓扑骨架与 schema 模板说明。
+** TODO 扩展 Change 元数据 task_model opt-in 键
+:PROPERTIES:
+:ID: 74965c94-e924-40cf-9037-0cc3c6a5bd80
+:FILES: src/core/change-metadata/schema.ts,src/core/change-metadata/index.ts
+:END:
+在 ~src/core/change-metadata/schema.ts~ 与 ~src/core/change-metadata/index.ts~ 中新增可选键 ~task_model~，合法值为 ~leaf-v1~ 与 ~workflow-v1~，缺省视为 ~leaf-v1~，非法值/空值/非字符串报 ~ERROR~。
+*** Acceptance Criteria
+未声明 ~task_model~ 时解析结果与变更前一致；声明 ~workflow-v1~ 成功返回；声明 ~workflow-v2~、空值或非字符串时校验拒绝并指明键名与位置。
+** TODO 扩展 Org 任务解析器支持 workflow-v1 与节点种类属性
+:PROPERTIES:
+:ID: fdeaab83-63c4-4967-a35e-2e23fa1a7a44
+:FILES: src/core/parsers/org-tasks.ts
+:END:
+在 ~src/core/parsers/org-tasks.ts~ 中将 ~OrgTaskModel~ 扩为 ~leaf-v1~ | ~workflow-v1~，新增 ~:KIND:~（~task~、~decision~、~gate~、~join~）与 ~ORG_WORKFLOW_NODE_KEYS~ 属性表，复用基础读取面并保留 ~#+OPENSPEC_TASK_MODEL:~ 拒绝逻辑。
+*** Acceptance Criteria
+无 ~:KIND:~ 的任务在 ~leaf-v1~ 与 ~workflow-v1~ 下除 ~taskModel~ 外输出逐字段一致；~:KIND: service~ 等非法值报源行号；~#+OPENSPEC_TASK_MODEL:~ 继续被拒绝并提示改用 ~#+TSPEC_TASK_MODEL:~。
+** TODO 新增任务级状态机拓扑文件 fsms/workflow-v1.mmd
+:PROPERTIES:
+:ID: 5ea7fa83-e30a-46dc-9d4f-8d74127abfe9
+:FILES: openspec/changes/torcho-spec-workflow-v1/fsms/workflow-v1.mmd
+:END:
+在 ~openspec/changes/torcho-spec-workflow-v1/fsms/workflow-v1.mmd~ 编写带 ~%% tspec-fsm: mode=full target=workflow-v1~ 文件头的 ~stateDiagram-v2~ 拓扑，覆盖 Decision 挂起/恢复、Gate 三段放行、回边计数超限 ~ABORTED~ 与 Join 放行；只含拓扑，不重复抄写 ~spec.org~ 语义。
+*** Acceptance Criteria
+文件首行含 ~%% tspec-fsm: mode=full target=workflow-v1~ 且语法为合法 Mermaid ~stateDiagram-v2~；覆盖 ~TODO~、~DOING~、~WAITING~、~DONE~、~CANCELLED~、~ABORTED~ 状态及四类节点转移边，且不重复抄写 guard/effect 正文。
+** TODO 更新 spec-driven-org schema 与模板指令说明
+:PROPERTIES:
+:ID: a875b069-80aa-46c8-84f9-4a3003679314
+:FILES: schemas/spec-driven-org/schema.yaml,schemas/spec-driven-org/templates/tasks.org
+:END:
+在 ~schemas/spec-driven-org/schema.yaml~ 与 ~schemas/spec-driven-org/templates/tasks.org~ 中补充 ~workflow-v1~ opt-in 说明及 ~:KIND:~ 四类节点属性提示，保持 ~leaf-v1~ 为默认模板且不修改既有模板契约测试。
+*** Acceptance Criteria
+默认新建 Change 仍生成 ~leaf-v1~ 模板；指令文本清楚说明 ~task_model: workflow-v1~ 与 ~#+TSPEC_TASK_MODEL: workflow-v1~ 配对要求；~test/core/templates/schema-template-contract.test.ts~ 通过。
+* TODO Wave 1：图、证据、执行、编辑与校验核心（并行互斥叶子）
+:PROPERTIES:
+:ID: 0fbc47dc-79cf-4f08-8b65-ea7df65a3534
+:END:
+在 Wave 0 的元数据与解析器基础上，并行实现四类一等节点的图投影、证据门禁、决策挂起恢复、属性编辑与校验逻辑；不删除任何既有 ~org-task-graph-*.ts~ 模块。
+** TODO 扩展任务图、波次与 Mermaid/SVG 支持回边、Gate 与 Join
+:PROPERTIES:
+:ID: fe9eeb05-a90b-4c20-b323-24d1e9f83246
+:DEPENDS_ON: 74965c94-e924-40cf-9037-0cc3c6a5bd80, fdeaab83-63c4-4967-a35e-2e23fa1a7a44
+:FILES: src/core/org-task-graph.ts,src/core/org-task-graph-waves.ts,src/core/org-task-graph-mermaid.ts,src/core/org-task-graph-svg.ts
+:END:
+在不删除或重写既有图模块的前提下，于 ~org-task-graph.ts~、~org-task-graph-waves.ts~、~org-task-graph-mermaid.ts~ 与 ~org-task-graph-svg.ts~ 中新增 ~edges[].kind~（~parent~、~depends_on~、~revisits~）、虚线回边渲染、~gate_pending~/~join_pending~/~join_aborted~/~decision_pending~ 阻塞原因及 Join 波次互斥点。
+*** Acceptance Criteria
+~revisits~ 边不触发环 ~ERROR~ 且在 Mermaid/SVG 以虚线渲染；~leaf-v1~ Change 输出不含 ~revisits~ 边且既有字段不变；Join 与其任一分支不同波。
+** TODO 扩展证据模块支持 Gate 三段放行与回边轮次记录
+:PROPERTIES:
+:ID: 1d9272b6-22a3-486f-9c69-55573260cc48
+:DEPENDS_ON: 74965c94-e924-40cf-9037-0cc3c6a5bd80, fdeaab83-63c4-4967-a35e-2e23fa1a7a44
+:FILES: src/core/org-task-evidence.ts
+:END:
+在 ~src/core/org-task-evidence.ts~ 中实现 Gate ~auto~/~independent~/~manual~ 三段证据校验（含 ~:RECORDER:~ 与被守护叶任务 ~:DRIVER:~ 不同校验，及缺 ~:DRIVER:~ 时退化提示），以及回边 ~:ROUND:~ 递进与超限 ~ABORTED~ / ~revision_exhausted~ 记录。
+*** Acceptance Criteria
+Gate 缺任一段或最新记录非 ~pass~ 时拒绝 ~task done~ 并列出已通过与缺失段名；~:RECORDER:~ 等于 ~:DRIVER:~ 时拒绝写入；验收任务最新证据为 ~fail~ 且带 ~:REVISITS:~ 时拒绝 ~task done~。
+** TODO 扩展执行模块复用 decisions.yaml 实现 Decision 与 best_of_n 取消
+:PROPERTIES:
+:ID: 4b8e101d-0fd8-4f70-aa2e-84656daa7ba3
+:DEPENDS_ON: 74965c94-e924-40cf-9037-0cc3c6a5bd80, fdeaab83-63c4-4967-a35e-2e23fa1a7a44
+:FILES: src/core/org-task-execution.ts
+:END:
+在 ~src/core/org-task-execution.ts~ 中实现 Decision 节点到达挂起（复用 ~item 178~ 的 ~decisions.yaml~ 写入与 slug 校验，~question~ 原样取直属正文，~reason~ 取 ~:REASON:~，~resume_state~ 缺省 ~Executing~，任务置 ~WAITING~）、裁决后恢复 ~DOING~ 与未选分支 ~:BRANCH_<slug>:~ 取消，以及 ~best_of_n~ Join 开始时取消其余分支；零 ~torcho~ 依赖。
+*** Acceptance Criteria
+无 ~torcho~ 环境下挂起/裁决恢复/分支取消全链路可用；缺失对应 ~:BRANCH_<slug>:~ 时保持 ~WAITING~ 并报错；~best_of_n~ 开始时其余 ~TODO~/~DOING~ 分支置 ~CANCELLED~ 并追加 ~join_best_of_n~ 记录。
+** TODO 扩展任务编辑器写入四类节点属性并保护 ROUND 计数器
+:PROPERTIES:
+:ID: dbbe6d1a-313a-41f1-8f91-aa734b932cec
+:DEPENDS_ON: 74965c94-e924-40cf-9037-0cc3c6a5bd80, fdeaab83-63c4-4967-a35e-2e23fa1a7a44
+:FILES: src/core/org-task-editor.ts
+:END:
+在 ~src/core/org-task-editor.ts~ 中支持 ~task create~ 与 ~task edit~ 读写 ~:KIND:~、~:OPTIONS:~、~:REASON:~、~:RESUME_STATE:~、~:BRANCH_<slug>:~、~:CHECK:~、~:REVISITS:~、~:MAX_ROUNDS:~、~:UNTIL:~ 与 ~:JOIN_MODE:~，并阻止作者手工覆写由 CLI 维护的 ~:ROUND:~。
+*** Acceptance Criteria
+可通过编辑接口创建并更新四类节点属性且保留 CRLF/BOM 原字节；作者手改 ~:ROUND:~ 被拒绝或覆盖保护生效；~leaf-v1~ 任务编辑行为不变。
+** TODO 扩展 Change 级校验器核对模型一致性与节点约束
+:PROPERTIES:
+:ID: 1781714d-1593-4ba3-8422-c4072fc9422d
+:DEPENDS_ON: 74965c94-e924-40cf-9037-0cc3c6a5bd80, fdeaab83-63c4-4967-a35e-2e23fa1a7a44, 5ea7fa83-e30a-46dc-9d4f-8d74127abfe9
+:FILES: src/core/validation/validator.ts
+:END:
+在 ~src/core/validation/validator.ts~ 中增加 ~.openspec.yaml~ ~task_model~ 与 ~tasks.org~ ~#+TSPEC_TASK_MODEL:~ 一致性校验、~:REVISITS:~ 自指/后代/终止条件互斥校验、~:KIND:~ 与 ~:JOIN_MODE:~ 枚举校验，并接入 ~item 177~ 的 ~fsms/workflow-v1.mmd~ 整图检查。
+*** Acceptance Criteria
+模型不一致、~task_model~ 缺失而指令头为 ~workflow-v1~、回边指向自身后代、~:MAX_ROUNDS:~ 与 ~:UNTIL:~ 同时存在或同时缺失时均报 ~ERROR~ 并给出源位置；合法 ~leaf-v1~ Change 零新增告警。
+* TODO Wave 2：CLI 子命令与校验输出接线（并行互斥叶子）
+:PROPERTIES:
+:ID: 81525702-3da8-49f6-99bd-f1449d80489e
+:END:
+在 Wave 1 核心模块完成后，并行接入 ~task~ 与 ~validate~ 命令面。
+** TODO 新增 task model/gate/revise 子命令与 evidence 阶段参数
+:PROPERTIES:
+:ID: 65fb302d-b8c4-48bf-b149-9913daa65b98
+:DEPENDS_ON: fe9eeb05-a90b-4c20-b323-24d1e9f83246, 1d9272b6-22a3-486f-9c69-55573260cc48, 4b8e101d-0fd8-4f70-aa2e-84656daa7ba3, dbbe6d1a-313a-41f1-8f91-aa734b932cec
+:FILES: src/commands/task.ts
+:END:
+在 ~src/commands/task.ts~ 中新增只读 ~task model --change <name> [--json]~、~task gate check <selector>~、~task gate release <selector> --reason <text>~、~task revise <selector>~，并为 ~task evidence~ 增加 ~--stage~ 与 ~--recorder~ 参数；不新增第二条裁决命令。
+*** Acceptance Criteria
+尚无 ~tasks.org~ 时 ~task model --json~ 返回 ~directive: null~、~consistent: true~ 且退出码为 0；~gate check~ 按退出码写入 ~auto~ 证据（失败截断前 2048 字符）；~gate release~ 拒绝空白 ~--reason~；~task revise~ 正确递增 ~:ROUND:~ 或超限中止。
+** TODO 接线 validate CLI 输出 task_model 与指令头诊断
+:PROPERTIES:
+:ID: 08a77d19-b1f5-4d92-92fc-30cf89bcbab7
+:DEPENDS_ON: 1781714d-1593-4ba3-8422-c4072fc9422d
+:FILES: src/commands/validate.ts
+:END:
+在 ~src/commands/validate.ts~ 中透出 ~task_model~ 与指令头不一致的 ~ERROR~（同时指明 ~.openspec.yaml~ 与 ~tasks.org~ 行号）及可执行修复提示，确保 ~--strict~ 下非零退出。
+*** Acceptance Criteria
+模型不一致时 ~tspec validate <change> --strict~ 非零退出并包含两处文件路径与行号；无不一致时正常通过。
+* TODO Wave 3：集成测试、跨平台检查与 Windows CI 验证（并行互斥叶子）
+:PROPERTIES:
+:ID: 6fadc16d-cd54-4750-918f-39c49b971016
+:END:
+使用无 mock 的真实集成与端到端测试验证 opt-in 共存、四类一等节点、跨平台路径与 CRLF/BOM 保留以及 Windows CI。
+** TODO 编写模型分派与 task model 集成测试
+:PROPERTIES:
+:ID: cd0b5351-a7a3-45a0-9bd5-707e1b3cbe1f
+:DEPENDS_ON: 65fb302d-b8c4-48bf-b149-9913daa65b98, 08a77d19-b1f5-4d92-92fc-30cf89bcbab7
+:FILES: test/core/parsers/org-workflow-model.test.ts,test/commands/task-model.test.ts
+:END:
+新增 ~test/core/parsers/org-workflow-model.test.ts~ 与 ~test/commands/task-model.test.ts~，覆盖 ~leaf-v1~ 默认不变、~workflow-v1~ opt-in 分派、两处位置不一致报错、旧 ~#+OPENSPEC_TASK_MODEL:~ 拒绝与缺失 ~tasks.org~ 查询。
+*** Acceptance Criteria
+全部测试真实运行通过且零 mock；~leaf-v1~ 与 ~workflow-v1~ 无 ~:KIND:~ 输出除 ~taskModel~ 外逐字段相同。
+** TODO 编写四类一等节点端到端集成测试
+:PROPERTIES:
+:ID: 7e1acf65-5513-42b1-8add-749c96d29ed1
+:DEPENDS_ON: 65fb302d-b8c4-48bf-b149-9913daa65b98, 08a77d19-b1f5-4d92-92fc-30cf89bcbab7
+:FILES: test/core/org-workflow-nodes.test.ts,test/cli-e2e/org-workflow-v1.test.ts
+:END:
+新增 ~test/core/org-workflow-nodes.test.ts~ 与 ~test/cli-e2e/org-workflow-v1.test.ts~，端到端覆盖 Decision 挂起/拒绝裸字母或 UUID/~tspec decide~ 恢复与分支取消（无 ~torcho~）、Gate 三段放行与独立记录者校验、Revision Loop ~:MAX_ROUNDS:~ 中止与 ~:UNTIL:~ 正常结束、Join ~all~/~best_of_n~ 及波次互斥。
+*** Acceptance Criteria
+全部端到端测试在无 ~torcho~ 进程环境下真实运行通过且零 mock；回边在 JSON 与 Mermaid 输出正确。
+** TODO 编写跨平台路径与 CRLF/BOM 测试并执行 Windows CI 验证
+:PROPERTIES:
+:ID: 0a3b1997-6a2a-42f4-b81f-23f687f26b0e
+:DEPENDS_ON: 65fb302d-b8c4-48bf-b149-9913daa65b98, 08a77d19-b1f5-4d92-92fc-30cf89bcbab7
+:FILES: test/specs/org-workflow-v1-cross-platform.test.ts
+:END:
+新增 ~test/specs/org-workflow-v1-cross-platform.test.ts~，验证 ~decisions.yaml~、~tasks.org~、~fsms/workflow-v1.mmd~ 与长报告路径在 ~path.join()~/~path.resolve()~ 下跨 POSIX 与 Windows 一致、保留 CRLF/BOM 原字节并处理大小写不敏感文件系统，并触发 Windows CI 验证。
+*** Acceptance Criteria
+本地跨平台断言全部通过（使用 ~path.join()~ 构造期望值，无硬编码分隔符）；Windows CI 检查绿色通过或记录真实 CI 结果。

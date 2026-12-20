@@ -1,0 +1,42 @@
+%% tspec-fsm: mode=full target=workflow-v1
+stateDiagram-v2
+    state "TODO" as TODO
+    state "DOING" as DOING
+    state "WAITING" as WAITING
+    state "DONE" as DONE
+    state "CANCELLED" as CANCELLED
+    state "ABORTED" as ABORTED
+
+    [*] --> TODO : init_task
+
+    TODO --> DOING : start_task
+    TODO --> DOING : join_all_ready
+    TODO --> DOING : join_best_of_n_ready
+    TODO --> CANCELLED : cancel_task
+    TODO --> CANCELLED : decision_cancel_branch
+    TODO --> CANCELLED : join_best_of_n_cancel
+
+    DOING --> WAITING : decision_suspend
+    WAITING --> DOING : decision_resume
+
+    DOING --> DOING : gate_record_auto
+    DOING --> DOING : gate_record_independent
+    DOING --> DOING : gate_record_manual
+    DOING --> DONE : gate_complete
+
+    DOING --> DONE : complete_task
+    DOING --> DONE : revision_until_satisfied
+    DOING --> TODO : revise_requeue
+    DOING --> CANCELLED : cancel_task
+    DOING --> CANCELLED : join_best_of_n_cancel
+    DOING --> ABORTED : abort_task
+    DOING --> ABORTED : revision_exhausted
+
+    DONE --> TODO : reopen_task
+    DONE --> DOING : reopen_continue
+    DONE --> TODO : revise_target_requeue
+    DONE --> ABORTED : revise_target_exhausted
+
+    DONE --> [*] : close_done
+    CANCELLED --> [*] : close_cancelled
+    ABORTED --> [*] : close_aborted
