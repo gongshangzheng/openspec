@@ -9,12 +9,15 @@ import type { Ora } from 'ora';
 import path from 'path';
 import * as fs from 'fs';
 import {
+  formatChangeStatus,
   loadChangeContext,
   generateInstructions,
   resolveSchema,
   resolveArtifactOutputs,
   type ArtifactInstructions,
 } from '../../core/artifact-graph/index.js';
+import { readChangeDecisions } from '../../core/change-decisions.js';
+import { resolveNextStep, type PendingDecision } from '../../core/change-status-policy.js';
 import { isSpecsArtifactPath } from '../../core/artifact-graph/outputs.js';
 import { findUnreadDeltaFiles } from '../../utils/spec-discovery.js';
 import { resolveSchemaArtifactFormat } from '../../utils/change-utils.js';
@@ -24,6 +27,7 @@ import {
   type PlanningHome,
 } from '../../core/planning-home.js';
 import {
+  isStoreSelectedRoot,
   resolveRootForCommand,
   withStoreFlag,
   toPlanningHome,
@@ -167,6 +171,38 @@ export async function instructionsCommand(
       planningHome,
       projectConfig,
     });
+    const storeId = isStoreSelectedRoot(root) ? root.storeId : undefined;
+    const status = formatChangeStatus(context, storeId ? { storeId } : {});
+
+    if (context.pendingDecision) {
+      spinner?.stop();
+      if (options.json) {
+        console.log(
+          JSON.stringify(
+            {
+              changeName,
+              ...(artifactId ? { artifactId } : {}),
+              schemaName: context.schemaName,
+              changeDir: context.changeDir,
+              suspended: true,
+              pendingDecision: context.pendingDecision,
+              ...(status.next ? { next: status.next, nextSteps: status.nextSteps } : {}),
+              root: toRootOutput(root),
+            },
+            null,
+            2
+          )
+        );
+        return;
+      }
+      console.log('<warning>');
+      console.log(`Change "${escapeEnvelopeTags(changeName)}" is suspended on a pending decision.`);
+      console.log('</warning>');
+      if (status.next) {
+        console.log(`Next: ${status.next}`);
+      }
+      return;
+    }
 
     if (!artifactId) {
       spinner?.stop();
@@ -195,11 +231,25 @@ export async function instructionsCommand(
     spinner?.stop();
 
     if (options.json) {
-      console.log(JSON.stringify({ ...instructions, root: toRootOutput(root) }, null, 2));
+      console.log(
+        JSON.stringify(
+          {
+            ...instructions,
+            ...(status.next ? { next: status.next } : {}),
+            root: toRootOutput(root),
+          },
+          null,
+          2
+        )
+      );
       return;
     }
 
     printInstructionsText(instructions, isBlocked);
+    if (status.next) {
+      console.log('');
+      console.log(`Next: ${status.next}`);
+    }
   } catch (error) {
     spinner?.stop();
     throw error;
@@ -556,6 +606,8 @@ export interface GenerateApplyInstructionsOptions {
   projectConfig?: ProjectConfig | null;
   /** Explicit execution role; `solo` when omitted. Validated against the enum. */
   role?: string;
+  /** Selected store id; forwarded into pending decision next-step commands. */
+  storeId?: string;
 }
 
 /**
@@ -593,6 +645,32 @@ export async function generateApplyInstructions(
   const tracksFile = applyConfig?.tracks ?? null;
   const schemaInstruction = applyConfig?.instruction ?? null;
   const operationInputs = loadOperationInputs(options.projectConfig ?? null, 'apply');
+
+  if (context.pendingDecision) {
+    const decisionStep = resolveNextStep({
+      changeName,
+      artifactStatuses: [],
+      allArtifactsComplete: false,
+      ...(options.storeId ? { storeId: options.storeId } : {}),
+      pendingDecision: context.pendingDecision,
+    });
+    return {
+      changeName,
+      changeDir,
+      schemaName: context.schemaName,
+      contextFiles: {},
+      progress: { total: 0, complete: 0, remaining: 0 },
+      tasks: [],
+      taskTrackingConfigured: tracksFile !== null,
+      state: 'blocked',
+      ...(context.warnings && context.warnings.length > 0 ? { warnings: context.warnings } : {}),
+      instruction: decisionStep?.sentence ?? 'A decision is pending. Resolve it before applying.',
+      ...(references !== undefined ? { references } : {}),
+      ...operationInputs,
+      role,
+      roleContract: getRoleContract(role),
+    };
+  }
 
   // Check which required artifacts are missing. Artifacts the change skips
   // via skip_specs count as present - their files must not exist, and
@@ -811,14 +889,60 @@ export async function applyInstructionsCommand(options: ApplyInstructionsOptions
     // One parsed config snapshot supplies schema fallback, references, context,
     // and operation guidance for this command.
     const { projectConfig, references } = await loadRootConfigContext(root);
+    const storeId = isStoreSelectedRoot(root) ? root.storeId : undefined;
+    const decisions = readChangeDecisions(getChangeDir(planningHome, changeName));
     const instructions = await generateApplyInstructions(projectRoot, changeName, options.schema, {
       planningHome,
       references,
       projectConfig,
       ...(options.role !== undefined ? { role: options.role } : {}),
+      ...(storeId ? { storeId } : {}),
     });
 
     spinner?.stop();
+
+    if (decisions?.pending) {
+      const pendingDecision: PendingDecision = {
+        question: decisions.pending.question,
+        options: decisions.pending.options,
+      };
+      const next = resolveNextStep({
+        changeName,
+        artifactStatuses: [],
+        allArtifactsComplete: false,
+        ...(storeId ? { storeId } : {}),
+        pendingDecision,
+      })?.sentence;
+
+      if (options.json) {
+        console.log(
+          JSON.stringify(
+            {
+              ...instructions,
+              suspended: true,
+              pendingDecision,
+              ...(next ? { next, nextSteps: [next] } : {}),
+              root: toRootOutput(root),
+            },
+            null,
+            2
+          )
+        );
+        return;
+      }
+
+      console.log(`## Apply: ${instructions.changeName}`);
+      console.log(`Schema: ${instructions.schemaName}`);
+      console.log('');
+      console.log('### ⚠️ Suspended (Pending Decision)');
+      console.log('');
+      console.log(instructions.instruction);
+      if (next) {
+        console.log('');
+        console.log(`Next: ${next}`);
+      }
+      return;
+    }
 
     if (options.json) {
       console.log(JSON.stringify({ ...instructions, root: toRootOutput(root) }, null, 2));
@@ -949,17 +1073,82 @@ export async function archiveInstructionsCommand(
       root.changesDir,
       { newChangeHint: withStoreFlag(root, 'tspec new change <name>') }
     );
+    const planningHome = toPlanningHome(root);
+    const storeId = isStoreSelectedRoot(root) ? root.storeId : undefined;
+    const changeDir = getChangeDir(planningHome, changeName);
+    const decisions = readChangeDecisions(changeDir);
+    if (decisions?.pending) {
+      const pendingDecision: PendingDecision = {
+        question: decisions.pending.question,
+        options: decisions.pending.options,
+      };
+      const next = resolveNextStep({
+        changeName,
+        artifactStatuses: [],
+        allArtifactsComplete: false,
+        ...(storeId ? { storeId } : {}),
+        pendingDecision,
+      })?.sentence;
+
+      spinner?.stop();
+      if (options.json) {
+        console.log(
+          JSON.stringify(
+            {
+              changeName,
+              suspended: true,
+              pendingDecision,
+              ...(next ? { next, nextSteps: [next] } : {}),
+              root: toRootOutput(root),
+            },
+            null,
+            2
+          )
+        );
+        return;
+      }
+
+      console.log(`## Archive Inputs: ${changeName}`);
+      console.log('');
+      console.log(`Change "${changeName}" is suspended on a pending decision.`);
+      if (next) {
+        console.log('');
+        console.log(`Next: ${next}`);
+      }
+      return;
+    }
+
     const projectConfig = readProjectConfig(root.path);
     const instructions = generateArchiveInstructions(changeName, projectConfig);
+    const context = loadChangeContext(root.path, changeName, options.schema, {
+      changeDir,
+      planningHome,
+      projectConfig,
+    });
+    const next = formatChangeStatus(context, storeId ? { storeId } : {}).next;
 
     spinner?.stop();
 
     if (options.json) {
-      console.log(JSON.stringify({ ...instructions, root: toRootOutput(root) }, null, 2));
+      console.log(
+        JSON.stringify(
+          {
+            ...instructions,
+            ...(next ? { next } : {}),
+            root: toRootOutput(root),
+          },
+          null,
+          2
+        )
+      );
       return;
     }
 
     printArchiveInstructionsText(instructions);
+    if (next) {
+      console.log('');
+      console.log(`Next: ${next}`);
+    }
   } catch (error) {
     spinner?.stop();
     throw error;

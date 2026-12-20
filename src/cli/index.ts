@@ -14,7 +14,7 @@ import { registerContextCommand } from './commands/context.js';
 import { registerTaskCommand } from './commands/task.js';
 import { registerGraphCommand } from './commands/graph.js';
 import { registerMcpCommand } from './commands/mcp.js';
-import { registerRootScopedCwdOptions } from './commands/root-option.js';
+import { addCwdOption, registerRootScopedCwdOptions } from './commands/root-option.js';
 import { DEFAULT_SCHEMA } from '../commands/workflow/default-schema.js';
 import type {
   StatusOptions,
@@ -500,35 +500,8 @@ program
   .addOption(hiddenStorePathOption())
   .action(async (options?: { specs?: boolean; changes?: boolean; archived?: boolean; all?: boolean; sort?: string; json?: boolean; store?: string; storePath?: string; cwd?: string }) => {
     try {
-      if (options?.specs && (options.archived || options.all)) {
-        throw new Error('--archived and --all can only be used when listing changes.');
-      }
-      const [{ resolveRootForCommand, toRootOutput }, { ListCommand }] = await Promise.all([
-        import('../core/root-selection.js'),
-        import('../core/list.js'),
-      ]);
-      const root = await resolveRootForCommand(options ?? {}, {
-        json: options?.json,
-        failurePayload: options?.specs ? { specs: [], root: null } : { changes: [], root: null },
-        // Preserve the cwd fallback for pre-config.yaml projects. The resolver
-        // still lets a registered/default store take precedence over it, and
-        // `-C` disables the fallback: an explicit start directory that holds
-        // no root is an error, not an implicit root.
-        allowImplicitRoot: existsSync(path.join(process.cwd(), resolvePlanningDir(), 'project.md')),
-      });
-      if (!root) {
-        return;
-      }
-      const listCommand = new ListCommand();
-      const mode: 'changes' | 'specs' = options?.specs ? 'specs' : 'changes';
-      const sort = options?.sort === 'name' ? 'name' : 'recent';
-      await listCommand.execute(root.path, mode, {
-        sort,
-        json: options?.json,
-        archived: options?.archived,
-        all: options?.all,
-        ...(options?.json ? { root: toRootOutput(root) } : {}),
-      });
+      const { listCommand } = await import('../commands/list.js');
+      await listCommand(options ?? {});
     } catch (error) {
       await failWithError(error, {
         enabled: options?.json,
@@ -904,6 +877,50 @@ program
 registerTaskCommand(program, { hiddenStorePathOption, failWithError });
 registerGraphCommand(program, { hiddenStorePathOption, failWithError });
 registerMcpCommand(program, { failWithError });
+
+// Decide command (standalone Change-level decision node)
+const decideCmd = program
+  .command('decide [slug]')
+  .description('Suspend a change on a decision node, inspect it, or resolve it with a semantic slug')
+  .option('--change <id>', 'Change name')
+  .option('--pending', 'Suspend the change on a new pending decision')
+  .option('--question <text>', 'Pending decision question (with --pending)')
+  .option('--reason <text>', 'Reason for suspension or resolution (required)')
+  .option('--resume-state <state>', 'Change phase to resume after resolution (with --pending)')
+  .option(
+    '--option <slug:summary>',
+    'Semantic option in <slug>:<summary> form (repeatable, with --pending)',
+    (value: string, previous: string[] = []) => [...previous, value]
+  )
+  .option('--json', 'Output as JSON')
+  .option('--store <id>', STORE_OPTION_DESCRIPTION)
+  .addOption(hiddenStorePathOption())
+  .action(
+    async (
+      slug: string | undefined,
+      options: {
+        change?: string;
+        pending?: boolean;
+        question?: string;
+        reason?: string;
+        resumeState?: string;
+        option?: string[];
+        json?: boolean;
+        store?: string;
+        storePath?: string;
+        cwd?: string;
+      }
+    ) => {
+      try {
+        const { decideCommand } = await import('../commands/decide.js');
+        await decideCommand(slug, options);
+      } catch (error) {
+        await failWithError(error, { enabled: options.json, fallbackCode: 'decide_error' });
+        process.exit(1);
+      }
+    }
+  );
+addCwdOption(decideCmd);
 
 // Templates command
 program
