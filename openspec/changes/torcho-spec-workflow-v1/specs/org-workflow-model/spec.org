@@ -1,0 +1,64 @@
+#+TITLE: Spec Delta: org-workflow-model
+
+* Purpose
+
+让同一仓库内的 leaf-v1 与 workflow-v1 Change 并存且互不影响：模型由 Change 级元数据显式声明，指令头必须与之一致，未声明的 Change 行为与今天完全相同。
+
+* ADDED Requirements
+
+** Requirement: 模型由 Change 级元数据显式声明
+~.openspec.yaml~ SHALL 接受可选键 ~task_model~，取值 ~leaf-v1~ 或 ~workflow-v1~；缺省为 ~leaf-v1~。其他取值、空值或非字符串值为 ~ERROR~。
+
+*** Scenario: 未声明时按 leaf-v1 处理
+- *GIVEN* Change 的 ~.openspec.yaml~ 没有 ~task_model~ 键
+- *WHEN* 用户对该 Change 运行任何任务命令或 ~tspec validate~
+- *THEN* 行为、输出与退出码与引入该键之前完全一致
+
+*** Scenario: 声明未知模型值被拒绝
+- *GIVEN* ~.openspec.yaml~ 写有 ~task_model: workflow-v2~
+- *WHEN* 用户运行 ~tspec validate <change>~
+- *THEN* CLI 报告 ~ERROR~，指出键名、非法值与所在行，不读取 ~tasks.org~
+
+** Requirement: 指令头必须与声明的模型一致
+~tasks.org~ 的 ~#+TSPEC_TASK_MODEL:~ 指令头取值 SHALL 与同 Change 的 ~task_model~ 一致。不一致、取值不在两个模型内、或指令头缺失而 ~task_model~ 为 ~workflow-v1~ 时，解析器 SHALL 报告两处位置并以非零退出。
+
+*** Scenario: 声明 workflow-v1 但指令头仍为 leaf-v1
+- *GIVEN* ~.openspec.yaml~ 声明 ~task_model: workflow-v1~，~tasks.org~ 第 3 行写 ~#+TSPEC_TASK_MODEL: leaf-v1~
+- *WHEN* 用户运行 ~tspec task list --change <name>~
+- *THEN* CLI 非零退出，错误信息同时给出 ~.openspec.yaml~ 中 ~task_model~ 的行号与 ~tasks.org:3~
+
+*** Scenario: 未声明但指令头为 workflow-v1
+- *GIVEN* ~.openspec.yaml~ 没有 ~task_model~，~tasks.org~ 写 ~#+TSPEC_TASK_MODEL: workflow-v1~
+- *WHEN* 用户运行任何读取 ~tasks.org~ 的命令
+- *THEN* CLI 非零退出，说明指令头声明了未在 ~.openspec.yaml~ 中启用的模型，并给出修复指引
+
+*** Scenario: 旧指令头前缀仍被拒绝
+- *GIVEN* ~tasks.org~ 写 ~#+OPENSPEC_TASK_MODEL: workflow-v1~
+- *WHEN* 用户运行任何读取 ~tasks.org~ 的命令
+- *THEN* CLI 以与 leaf-v1 相同的错误信息拒绝，提示改用 ~#+TSPEC_TASK_MODEL:~
+
+** Requirement: 两种模型共享同一套基础读取面
+解析器 SHALL 让 workflow-v1 复用 leaf-v1 的 ~:ID:~、父子归属、~:DEPENDS_ON:~、~:FILES:~、~:RESOURCES:~、~:DRIVER:~、~:ROLE:~、~:EFFORT:~ 读取，以及六个标题关键字、直属正文、~Acceptance Criteria~ 与 ~Evidence~ 章节的解析。差异只由 ~:KIND:~ 决定的附加属性引入。
+
+*** Scenario: 无 KIND 的任务在两个模型下读取一致
+- *GIVEN* 两个 Change 的 ~tasks.org~ 内容相同且没有任何 ~:KIND:~ 属性，一个声明 ~leaf-v1~，一个声明 ~workflow-v1~
+- *WHEN* 用户分别运行 ~tspec task list --json~
+- *THEN* 两份输出的 ~tasks~ 数组除 ~taskModel~ 字段外逐字段相同
+
+*** Scenario: KIND 取值受限于四种节点
+- *GIVEN* workflow-v1 Change 中某任务写 ~:KIND: service~
+- *WHEN* 用户运行任何读取 ~tasks.org~ 的命令
+- *THEN* CLI 报错指出 ~:KIND:~ 只接受 ~task~、~decision~、~gate~、~join~，并给出该行号
+
+** Requirement: 查询当前 Change 的任务模型
+~tspec task model --change <name>~ SHALL 返回 Change 的 ~task_model~、~tasks.org~ 指令头值（文件缺失时为 ~null~）与二者是否一致。支持 ~--json~，不写任何文件。
+
+*** Scenario: 一致时返回模型
+- *GIVEN* Change 声明 ~task_model: workflow-v1~ 且指令头一致
+- *WHEN* 用户运行 ~tspec task model --change <name> --json~
+- *THEN* 输出 ~taskModel~ 为 ~workflow-v1~、~directive~ 为 ~workflow-v1~、~consistent~ 为 ~true~
+
+*** Scenario: 尚无 tasks.org 时仍能报告模型
+- *GIVEN* Change 声明 ~task_model: workflow-v1~ 但 ~tasks.org~ 不存在
+- *WHEN* 用户运行 ~tspec task model --change <name> --json~
+- *THEN* 输出 ~taskModel~ 为 ~workflow-v1~、~directive~ 为 ~null~、~consistent~ 为 ~true~，退出码为 0

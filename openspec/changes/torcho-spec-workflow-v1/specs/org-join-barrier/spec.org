@@ -1,0 +1,49 @@
+#+TITLE: Spec Delta: org-join-barrier
+
+* Purpose
+
+为并行分支提供显式汇合语义：~all~ 把 leaf-v1 的隐式全量等待显式化，~best_of_n~ 新增任一成功即放行并取消其余分支。
+
+* ADDED Requirements
+
+** Requirement: Join 节点以入边为分支集合并声明 JOIN_MODE
+~:KIND: join~ 的任务 SHALL 以指向它的 ~:DEPENDS_ON:~ 反向边为分支集合，并声明 ~:JOIN_MODE: all~ 或 ~:JOIN_MODE: best_of_n~；缺省为 ~all~。其他取值为 ~ERROR~。
+
+*** Scenario: 缺省 all
+- *GIVEN* ~:KIND: join~ 任务没有 ~:JOIN_MODE:~
+- *WHEN* 用户运行 ~tspec task graph --json~
+- *THEN* 该节点 ~joinMode~ 为 ~all~
+
+** Requirement: all 模式等待全部分支结束
+~:JOIN_MODE: all~ 的 Join 任务 SHALL 在全部分支为 ~DONE~ 或 ~CANCELLED~ 后才进入候选；任一分支为 ~ABORTED~ 时报告 ~join_aborted~。
+
+*** Scenario: 全部分支结束后放行
+- *GIVEN* 分支 A、B 分别 ~DONE~ 与 ~CANCELLED~
+- *WHEN* 用户运行 ~tspec task next --runnable --json~
+- *THEN* Join 在 ~ready~ 中
+
+*** Scenario: 分支中止时阻塞
+- *GIVEN* 分支 A 为 ~ABORTED~
+- *WHEN* 用户运行 ~tspec task next --runnable --json~
+- *THEN* Join 在 ~blocked~ 中，原因为 ~join_aborted~ 并指向 A
+
+** Requirement: best_of_n 模式任一分支交付即放行并取消其余
+~:JOIN_MODE: best_of_n~ 的 Join 任务 SHALL 在任一分支有效 ~DONE~ 时进入候选；开始该 Join 时，同次写入 SHALL 把其余 ~TODO~ / ~DOING~ 分支改为 ~CANCELLED~ 并各追加一条 ~join_best_of_n~ 取消记录。
+
+*** Scenario: 一个分支先完成
+- *GIVEN* 分支 A、B、C，A 有效 ~DONE~，B 为 ~DOING~，C 为 ~TODO~
+- *WHEN* 用户运行 ~tspec task next --start~
+- *THEN* Join 变为 ~DOING~，B 与 C 变为 ~CANCELLED~ 并各追加 ~join_best_of_n~ 记录；A 不变
+
+*** Scenario: 无分支完成时不放行
+- *GIVEN* 全部分支为 ~TODO~ 或 ~CANCELLED~
+- *WHEN* 用户运行 ~tspec task next --runnable --json~
+- *THEN* Join 在 ~blocked~ 中，原因为 ~join_pending~
+
+** Requirement: Join 是波次互斥点
+波次计算 SHALL 把 Join 与其任一分支放入不同波次。
+
+*** Scenario: Join 不与分支同波
+- *GIVEN* 分支 A、B 就绪且声明互不冲突的 ~:FILES:~，Join 依赖二者且 ~:JOIN_MODE: all~
+- *WHEN* 用户运行 ~tspec task next --runnable --waves --json~
+- *THEN* A 与 B 在同一波，Join 不出现在该波；Join 的波次不低于 A 与 B 所在波次加一
