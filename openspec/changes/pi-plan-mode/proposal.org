@@ -2,6 +2,10 @@
 #+STATUS: draft
 #+CREATED: 2026-12-19
 
+* 迁出状态
+
+本提案的 plan mode 与提问交互能力由 ~item 181~（~torcho-spec-extract-myconf-pi-ux~）迁至 ~$HOME/MyConf/agents/pi/agent/extensions/plan-mode.ts~。本提案保留为历史记录，其能力不再合入 ~torcho-spec~ 的 ~openspec/specs/~；迁移实施进度以 ~item 181~ 的任务为准。
+
 * Why
 
 Pi 项目里的 OpenSpec 扩展目前只有任务与校验工具，没有任何写入约束。代理在讨论阶段可以直接改源码、跑安装命令，而 OpenSpec 的规划产物（~openspec/changes~ 与 ~openspec/specs~）与代码改动混在同一条时间线上，评审时无法区分“还在讨论”与“已经在改”。本机已有原型 ~$HOME/MyConf/agents/pi/agent/extensions/plan.ts~ 验证了用 Pi 的 ~tool_call~ 钩子做写入与 shell 门禁可行，但它是用户本地扩展，不在上游模板里，任何重新 ~openspec init~ 或 ~openspec update~ 都会把它丢掉。

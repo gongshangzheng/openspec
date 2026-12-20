@@ -1,5 +1,9 @@
 #+TITLE: plan mode 的计划目录、放行派工命令与 todo 接管
 
+* 迁出状态
+
+本提案的计划目录、命令白名单与 todo 交互能力由 ~item 181~（~torcho-spec-extract-myconf-pi-ux~）迁至 ~$HOME/MyConf/agents/pi/agent/extensions/plan-mode.ts~。本提案保留为历史记录，其能力不再合入 ~torcho-spec~ 的 ~openspec/specs/~；迁移实施进度以 ~item 181~ 的任务为准。
+
 * Why
 
 ~pi-plan-mode~ 交付的 plan mode 只有门禁，没有放置计划的位置：讨论结论散在对话里，历史计划无处沉淀，用户也无法在输入框上方审阅当前计划。plan mode 的 shell 白名单还把 ~torcho~ 与 ~openspec~ 的派工、验收子命令拦在外面，导致在 plan mode 内无法按 OpenSpec 流程派工与收口。
