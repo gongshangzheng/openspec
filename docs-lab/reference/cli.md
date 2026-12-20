@@ -23,6 +23,7 @@
 | [`tspec view`](#openspec-view) | One-screen dashboard of specs and changes. |
 | [`tspec validate`](#openspec-validate) | Check changes and specs for structural issues. |
 | [`tspec archive`](#openspec-archive) | Move a completed change to the archive and update the main specs. |
+| [`tspec fsm`](#tspec-fsm) | List and inspect state machines under `fsms/`. |
 
 **Workflows and schemas**
 
@@ -854,9 +855,9 @@ This check does not run archive's later merged-spec validation or retirement che
 
 If the merge preflight cannot start, an `INFO` finding explains why. Existing validation findings and the exit code stay unchanged.
 
-**Org Model/Graph dual checkers and incremental cache**
+**Org FSM/Graph dual checkers and incremental cache**
 
-For Org changes (`spec-driven-org` and custom `.org` forks), `tspec validate` runs the built-in state-machine checker on `model.mmd` (when present) and the dependency-graph checker on `tasks.org` (when present). Passing domain SHA-256 fingerprints are cached in the OS cache directory under `<cacheRoot>/validate` (`OPENSPEC_CACHE_DIR`, `XDG_CACHE_HOME/openspec`, `LOCALAPPDATA/openspec/cache` on Windows, or `<tmpdir>/openspec-cache`) — never inside the repository. Failed domains are never cached. Unchanged passing domains report `skipped` under `incremental` in `--json` output (`{ model, graph }`, with values `checked`, `skipped`, or `absent`); pass `--full` to bypass the cache and force both checkers to run. A `model.view.json` sidecar inside a change directory is always reported as a `WARNING`, even when `model` and `graph` are cached, and fails under `--strict`.
+For Org changes (`spec-driven-org` and custom `.org` forks), `tspec validate` runs the built-in state-machine checker on change-local `fsms/<name>.mmd` files (when present) and the dependency-graph checker on `tasks.org` (when present). Delta FSMs (`%% tspec-fsm: mode=delta target=<kebab-name>`) are merged in memory against the planning root `fsms/<target>.mmd` baseline without modifying disk; duplicate or cancelling delta entries, `ADDED` conflicts, missing `MODIFIED`/`REMOVED` targets, unreachable states, deadlocks, and competing/non-deterministic edges sharing `(source, event, guard)` report `ERROR`, while parallel edges sharing `(source, target)` with distinct events or guards report `WARNING`. Legacy `model.mmd` files and `models/` directories report `ERROR`. Passing domain SHA-256 fingerprints are cached in the OS cache directory under `<cacheRoot>/validate` (`OPENSPEC_CACHE_DIR`, `XDG_CACHE_HOME/openspec`, `LOCALAPPDATA/openspec/cache` on Windows, or `<tmpdir>/openspec-cache`) — never inside the repository. Failed domains are never cached. Unchanged passing domains report `skipped` under `incremental` in `--json` output (`{ model, graph }`, with values `checked`, `skipped`, or `absent`); pass `--full` to bypass the cache and force both checkers to run. A `model.view.json` sidecar inside a change directory is always reported as a `WARNING`, even when `model` and `graph` are cached, and fails under `--strict`.
 
 A failing item lists each issue and the fix:
 
@@ -1143,7 +1144,7 @@ With `--json --yes`:
 }
 ```
 
-Archive runs full fallback validation first — for Org changes, specs, optional `model.mmd`, and the `tasks.org` graph are always read directly from disk, bypassing incremental validation caches — and refuses a change that fails:
+Archive runs full fallback validation first — for Org changes, specs, optional `fsms/<name>.mmd`, and the `tasks.org` graph are always read directly from disk, bypassing incremental validation caches — and refuses a change that fails:
 
 ```
 Validation errors in change delta specs:
@@ -1153,9 +1154,9 @@ Validation failed. Please fix the errors before archiving.
 To skip validation (not recommended), use --no-validate flag.
 ```
 
-**Persistent model promotion**
+**FSM promotion and delta merge**
 
-When an archived change contains `model.mmd` with header `%% openspec-model: scope=persistent target=<kebab-name>`, archive writes it atomically to `tspec/models/<target>.mmd` and records `archive.modelPromoted` (`{ target, path, updated }`) in `--json` output. Models with `scope=ephemeral` (the default when omitted) stay inside the archived change folder without touching `tspec/models/`. If a spec mutation or final archive move fails, promoted files under `tspec/models/` are rolled back alongside the specs.
+When an archived change contains `fsms/<name>.mmd` files with header `%% tspec-fsm: mode=full target=<kebab-name>` or `%% tspec-fsm: mode=delta target=<kebab-name>`, archive merges each file into `tspec/fsms/<target>.mmd` atomically, strips all `%% ADDED`, `%% MODIFIED`, and `%% REMOVED` section headers from delta outputs so the global file stays a pure `stateDiagram-v2` graph, and records `archive.fsmsPromoted` (array of `{ target, path, updated }`) in `--json` output. If a spec mutation or final archive move fails, promoted files under `tspec/fsms/` are rolled back alongside the specs. Legacy `model.mmd` files and `models/` directories are rejected.
 
 Incomplete tasks warn but don't block. Interactively archive asks whether to continue, and `-y` continues on its own:
 
@@ -2704,6 +2705,21 @@ add-rate-limit
 
 The verb-first sections document the flags.
 
+## tspec fsm
+
+Lists and inspects state machines stored under `tspec/fsms/`.
+
+```bash
+tspec fsm list
+tspec fsm list --json
+tspec fsm show <name>
+tspec fsm show <name> --state <id>
+tspec fsm show <name> --event <name>
+tspec fsm show <name> --json
+```
+
+`fsm show <name>` exits non-zero when `<name>` does not exist, fails kebab-case target validation, or references legacy `model`.
+
 ## openspec spec
 
 Deprecated noun form of `show`, `list`, and `validate`. Every run warns and points to the verb-first commands, then runs anyway:
@@ -2720,3 +2736,5 @@ api
 | `openspec spec validate <id>` | `tspec validate <id>` (all specs: `tspec validate --specs`) |
 
 The verb-first sections document the flags.
+
+`tspec spec search <query> [--json]` is active and searches specification files for a symbol, error code, or keyword case-insensitively, returning capability ID, file path, line number, and excerpt.

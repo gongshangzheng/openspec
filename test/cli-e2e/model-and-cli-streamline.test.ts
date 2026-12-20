@@ -13,7 +13,7 @@ import { FileSystemUtils } from '../../src/utils/file-system.js';
 import { runCLI } from '../helpers/run-cli.js';
 
 const MODEL_PERSISTENT_V1 = [
-  '%% openspec-model: scope=persistent target=order-flow',
+  '%% tspec-fsm: mode=full target=order-flow',
   'stateDiagram-v2',
   '    state "草稿订单" as Draft',
   '    state "已提交" as Submitted',
@@ -27,7 +27,7 @@ const MODEL_PERSISTENT_V1 = [
 ].join('\n');
 
 const MODEL_PERSISTENT_V2 = [
-  '%% openspec-model: scope=persistent target=order-flow',
+  '%% tspec-fsm: mode=full target=order-flow',
   'stateDiagram-v2',
   '    state "草稿订单" as Draft',
   '    state "已提交" as Submitted',
@@ -42,14 +42,13 @@ const MODEL_PERSISTENT_V2 = [
   '',
 ].join('\n');
 
-const MODEL_EPHEMERAL = [
-  '%% openspec-model: scope=ephemeral',
+const MODEL_DELTA_V3 = [
+  '%% tspec-fsm: mode=delta target=order-flow',
   'stateDiagram-v2',
-  '    state "临时开始" as Start',
-  '    state "临时结束" as Finish',
-  '    [*] --> Start : begin',
-  '    Start --> Finish : complete [ok] # 仅本次变更使用',
-  '    Finish --> [*]',
+  '%% ADDED',
+  '    state "已取消" as Cancelled',
+  '    Draft --> Cancelled : cancel [notSubmitted] / release',
+  '    Cancelled --> [*]',
   '',
 ].join('\n');
 
@@ -83,7 +82,7 @@ function buildTasksOrg(opts?: { verified?: boolean; criteriaSuffix?: string }): 
 
   return [
     '#+TITLE: Order Flow Tasks',
-    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: leaf-v1',
     '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
     '#+STARTUP: num',
     '',
@@ -143,7 +142,7 @@ describe('E2E: five-file Org model workflow, OS cache, incremental validate, arc
   let workspaceDir: string;
   let cacheDir: string;
 
-  const cliEnv = () => ({ OPENSPEC_CACHE_DIR: cacheDir });
+  const cliEnv = () => ({ TSPEC_CACHE_DIR: cacheDir });
 
   beforeEach(async () => {
     workspaceDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-e2e-streamline-ws-'));
@@ -151,7 +150,7 @@ describe('E2E: five-file Org model workflow, OS cache, incremental validate, arc
     const init = await runCLI(['init', '--tools', 'none'], { cwd: workspaceDir, env: cliEnv() });
     expect(init.exitCode, init.stdout + init.stderr).toBe(0);
     await fs.writeFile(
-      path.join(workspaceDir, 'openspec', 'config.yaml'),
+      path.join(workspaceDir, 'tspec', 'config.yaml'),
       'schema: spec-driven-org\n',
       'utf-8'
     );
@@ -191,8 +190,9 @@ describe('E2E: five-file Org model workflow, OS cache, incremental validate, arc
         'utf-8'
       );
     }
+    await fs.mkdir(path.join(changeDir, 'fsms'), { recursive: true });
     await fs.writeFile(
-      path.join(changeDir, 'model.mmd'),
+      path.join(changeDir, 'fsms', 'order-flow.mmd'),
       opts?.model ?? MODEL_PERSISTENT_V1,
       'utf-8'
     );
@@ -358,7 +358,7 @@ describe('E2E: five-file Org model workflow, OS cache, incremental validate, arc
     const graphCacheFiles = await listRelativeFiles(graphCacheRoot);
     expect(graphCacheFiles.length).toBeGreaterThan(0);
 
-    // 7. Archive full fallback: even with a cached pass snapshot on disk, an invalid model.mmd blocks archive.
+    // 7. Archive full fallback: even with a cached pass snapshot on disk, an invalid fsms/order-flow.mmd blocks archive.
     await fs.writeFile(
       path.join(changeDir, 'tasks.org'),
       buildTasksOrg({ verified: true }),
@@ -370,11 +370,12 @@ describe('E2E: five-file Org model workflow, OS cache, incremental validate, arc
     });
     expect(passBeforeCorrupt.exitCode, passBeforeCorrupt.stdout + passBeforeCorrupt.stderr).toBe(0);
 
-    const savedValidModel = await fs.readFile(path.join(changeDir, 'model.mmd'), 'utf-8');
+    const changeFsmPath = path.join(changeDir, 'fsms', 'order-flow.mmd');
+    const savedValidModel = await fs.readFile(changeFsmPath, 'utf-8');
     await fs.writeFile(
-      path.join(changeDir, 'model.mmd'),
+      changeFsmPath,
       [
-        '%% openspec-model: scope=persistent target=order-flow',
+        '%% tspec-fsm: mode=full target=order-flow',
         'stateDiagram-v2',
         '    [*] --> Draft : start [unclosedGuard',
         '    Orphan --> [*] : orphan',
@@ -387,12 +388,12 @@ describe('E2E: five-file Org model workflow, OS cache, incremental validate, arc
       env: cliEnv(),
     });
     expect(blockedArchive.exitCode).toBe(1);
-    await expect(fs.stat(path.join(workspaceDir, 'openspec', 'models', 'order-flow.mmd'))).rejects.toMatchObject({
+    await expect(fs.stat(path.join(workspaceDir, 'tspec', 'fsms', 'order-flow.mmd'))).rejects.toMatchObject({
       code: 'ENOENT',
     });
 
-    // Restore valid model.mmd and archive: persistent model is promoted to openspec/models/order-flow.mmd.
-    await fs.writeFile(path.join(changeDir, 'model.mmd'), savedValidModel, 'utf-8');
+    // Restore valid fsms/order-flow.mmd and archive: FSM is promoted to tspec/fsms/order-flow.mmd.
+    await fs.writeFile(changeFsmPath, savedValidModel, 'utf-8');
     const archiveV1 = await runCLI(['archive', changeId, '-y', '--json'], {
       cwd: workspaceDir,
       env: cliEnv(),
@@ -401,18 +402,20 @@ describe('E2E: five-file Org model workflow, OS cache, incremental validate, arc
     const archiveV1Json = JSON.parse(archiveV1.stdout);
     const expectedModelPath = path.join(
       FileSystemUtils.canonicalizeExistingPath(workspaceDir),
-      'openspec',
-      'models',
+      'tspec',
+      'fsms',
       'order-flow.mmd'
     );
-    expect(archiveV1Json.archive.modelPromoted).toEqual({
-      target: 'order-flow',
-      path: expectedModelPath,
-      updated: false,
-    });
+    expect(archiveV1Json.archive.fsmsPromoted).toEqual([
+      {
+        target: 'order-flow',
+        path: expectedModelPath,
+        updated: false,
+      },
+    ]);
     expect(await fs.readFile(expectedModelPath, 'utf-8')).toBe(MODEL_PERSISTENT_V1);
 
-    // 8. Second persistent change updates the promoted model (updated: true); ephemeral model leaves it untouched.
+    // 8. Second full change updates the promoted FSM (updated: true); delta change merges and strips delta headers.
     const changeV2 = 'order-flow-v2';
     await createFiveFileChange(changeV2, { model: MODEL_PERSISTENT_V2, verified: true });
     const archiveV2 = await runCLI(['archive', changeV2, '-y', '--skip-specs', '--json'], {
@@ -420,21 +423,32 @@ describe('E2E: five-file Org model workflow, OS cache, incremental validate, arc
       env: cliEnv(),
     });
     expect(archiveV2.exitCode, archiveV2.stdout + archiveV2.stderr).toBe(0);
-    expect(JSON.parse(archiveV2.stdout).archive.modelPromoted).toEqual({
-      target: 'order-flow',
-      path: expectedModelPath,
-      updated: true,
-    });
+    expect(JSON.parse(archiveV2.stdout).archive.fsmsPromoted).toEqual([
+      {
+        target: 'order-flow',
+        path: expectedModelPath,
+        updated: true,
+      },
+    ]);
     expect(await fs.readFile(expectedModelPath, 'utf-8')).toBe(MODEL_PERSISTENT_V2);
 
-    const changeEph = 'order-flow-ephemeral';
-    await createFiveFileChange(changeEph, { model: MODEL_EPHEMERAL, verified: true, includeDesign: false });
-    const archiveEph = await runCLI(['archive', changeEph, '-y', '--skip-specs', '--json'], {
+    const changeDelta = 'order-flow-delta-v3';
+    await createFiveFileChange(changeDelta, { model: MODEL_DELTA_V3, verified: true, includeDesign: false });
+    const archiveDelta = await runCLI(['archive', changeDelta, '-y', '--skip-specs', '--json'], {
       cwd: workspaceDir,
       env: cliEnv(),
     });
-    expect(archiveEph.exitCode, archiveEph.stdout + archiveEph.stderr).toBe(0);
-    expect(JSON.parse(archiveEph.stdout).archive.modelPromoted).toBeUndefined();
-    expect(await fs.readFile(expectedModelPath, 'utf-8')).toBe(MODEL_PERSISTENT_V2);
+    expect(archiveDelta.exitCode, archiveDelta.stdout + archiveDelta.stderr).toBe(0);
+    expect(JSON.parse(archiveDelta.stdout).archive.fsmsPromoted).toEqual([
+      {
+        target: 'order-flow',
+        path: expectedModelPath,
+        updated: true,
+      },
+    ]);
+    const mergedGlobal = await fs.readFile(expectedModelPath, 'utf-8');
+    expect(mergedGlobal).toContain('%% tspec-fsm: mode=full target=order-flow');
+    expect(mergedGlobal).toContain('Draft --> Cancelled : cancel [notSubmitted] / release');
+    expect(mergedGlobal).not.toMatch(/^%%\s*(ADDED|MODIFIED|REMOVED)\s*$/m);
   }, 120_000);
 });

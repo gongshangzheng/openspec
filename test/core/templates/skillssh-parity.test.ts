@@ -82,7 +82,7 @@ describe('skills.sh distribution parity', () => {
     expect(applySkill).toContain('no rigid invocation sequence is required');
   });
 
-  it('keeps planning, verify, and archive skills aligned on five-file layout and model.mmd separation', () => {
+  it('keeps planning, verify, and archive skills aligned on fsms/<name>.mmd layout and separation', () => {
     for (const dirName of [
       'openspec-propose',
       'openspec-continue-change',
@@ -91,18 +91,18 @@ describe('skills.sh distribution parity', () => {
       'openspec-verify-change',
     ]) {
       const content = readFileSync(join(repoRoot, SKILLS_DIR, dirName, 'SKILL.md'), 'utf8');
-      expect(content, `${dirName} missing 5-file layout`).toContain('5-file layout');
       expect(content, `${dirName} missing design.org`).toContain('design.org');
-      expect(content, `${dirName} missing model.mmd`).toContain('model.mmd');
-      expect(content, `${dirName} missing state alias syntax`).toContain('state "Title" as ID');
-      expect(content, `${dirName} missing transition label syntax`).toContain('event [guard] / effect # note');
-      expect(content, `${dirName} missing node note syntax`).toContain('note right of ID ... end note');
-      expect(content, `${dirName} missing tspec/models/ promotion`).toContain('tspec/models/');
+      expect(content, `${dirName} missing fsms/<name>.mmd`).toContain('fsms/<name>.mmd');
+      expect(content, `${dirName} must not reference legacy model.mmd`).not.toContain('model.mmd');
+      expect(content, `${dirName} must not reference legacy models/`).not.toContain('models/');
+      expect(content, `${dirName} missing model.view.json prohibition`).toContain('model.view.json');
     }
 
     const archiveSkill = readFileSync(join(repoRoot, SKILLS_DIR, 'openspec-archive-change', 'SKILL.md'), 'utf8');
     expect(archiveSkill).toContain('full fallback validation');
-    expect(archiveSkill).toContain('tspec/models/<target>.mmd');
+    expect(archiveSkill).toContain('fsms/<name>.mmd');
+    expect(archiveSkill).not.toContain('model.mmd');
+    expect(archiveSkill).not.toContain('models/');
     expect(archiveSkill).toContain('model.view.json');
   });
 });

@@ -19,7 +19,7 @@ const VALID_SPEC_ORG = [
 ].join('\n');
 
 const VALID_MODEL_MMD = [
-  '%% openspec-model: scope=ephemeral',
+  '%% tspec-fsm: mode=full target=dual-flow',
   'stateDiagram-v2',
   '    [*] --> Draft : create [valid] / init # 初始状态',
   '    Draft --> Ready : verify [clean] / unlock # 校验通过',
@@ -27,9 +27,11 @@ const VALID_MODEL_MMD = [
   '',
 ].join('\n');
 
+const FSM_REL_PATH = path.join('fsms', 'dual-flow.mmd');
+
 const VALID_TASKS_ORG = [
   '#+TITLE: Tasks',
-  '#+OPENSPEC_TASK_MODEL: leaf-v1',
+  '#+TSPEC_TASK_MODEL: leaf-v1',
   '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
   '',
   '* TODO Leaf 1',
@@ -59,16 +61,16 @@ describe('openspec validate Model/Graph dual checkers and incremental cache', ()
   let changeDir: string;
   const changeId = 'dual-check-change';
 
-  const cliEnv = () => ({ OPENSPEC_CACHE_DIR: cacheDir });
+  const cliEnv = () => ({ TSPEC_CACHE_DIR: cacheDir });
 
   async function seedOrgChange(opts?: {
     model?: string | null;
     tasks?: string | null;
     spec?: string;
   }): Promise<void> {
-    await fs.mkdir(path.join(workspaceDir, 'openspec', 'specs'), { recursive: true });
+    await fs.mkdir(path.join(workspaceDir, 'tspec', 'specs'), { recursive: true });
     await fs.writeFile(
-      path.join(workspaceDir, 'openspec', 'config.yaml'),
+      path.join(workspaceDir, 'tspec', 'config.yaml'),
       'schema: spec-driven-org\n',
       'utf-8'
     );
@@ -89,8 +91,9 @@ describe('openspec validate Model/Graph dual checkers and incremental cache', ()
       'utf-8'
     );
     if (opts?.model !== null) {
+      await fs.mkdir(path.join(changeDir, 'fsms'), { recursive: true });
       await fs.writeFile(
-        path.join(changeDir, 'model.mmd'),
+        path.join(changeDir, FSM_REL_PATH),
         opts?.model ?? VALID_MODEL_MMD,
         'utf-8'
       );
@@ -107,7 +110,7 @@ describe('openspec validate Model/Graph dual checkers and incremental cache', ()
   beforeEach(async () => {
     workspaceDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-validate-inc-ws-'));
     cacheDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-validate-inc-cache-'));
-    changeDir = path.join(workspaceDir, 'openspec', 'changes', changeId);
+    changeDir = path.join(workspaceDir, 'tspec', 'changes', changeId);
   });
 
   afterEach(async () => {
@@ -156,9 +159,9 @@ describe('openspec validate Model/Graph dual checkers and incremental cache', ()
     expect(json2.incremental).toEqual({ model: 'skipped', graph: 'checked' });
     expect(json2.items[0].incremental).toEqual({ model: 'skipped', graph: 'checked' });
 
-    // Run 3: edit ONLY model.mmd -> Model checked, Graph skipped
+    // Run 3: edit ONLY fsms/dual-flow.mmd -> Model checked, Graph skipped
     await fs.writeFile(
-      path.join(changeDir, 'model.mmd'),
+      path.join(changeDir, FSM_REL_PATH),
       VALID_MODEL_MMD.replace('# 校验通过', '# 更新备注后仍通过'),
       'utf-8'
     );
@@ -193,7 +196,7 @@ describe('openspec validate Model/Graph dual checkers and incremental cache', ()
 
   it('reports ERROR for dependency cycles and dangling dependencies in tasks.org and never caches a failed Graph domain', async () => {
     const danglingTasks = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Broken task',
       ':PROPERTIES:',
@@ -243,7 +246,7 @@ describe('openspec validate Model/Graph dual checkers and incremental cache', ()
 
     // Replace with a cycle -> still fails with cycle ERROR and line number
     const cyclicTasks = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Cycle A',
       ':PROPERTIES:',
@@ -267,8 +270,9 @@ describe('openspec validate Model/Graph dual checkers and incremental cache', ()
     expect(cycleRes.stderr).toMatch(/dependency cycle/i);
   });
 
-  it('reports ERROR for invalid model.mmd guard or unreachable state and never caches a failed Model domain', async () => {
+  it('reports ERROR for invalid fsms/dual-flow.mmd guard or unreachable state and never caches a failed Model domain', async () => {
     const brokenModel = [
+      '%% tspec-fsm: mode=full target=dual-flow',
       'stateDiagram-v2',
       '    [*] --> Start : boot [unclosed_guard / init',
       '    Orphan --> Start : jump',
@@ -287,14 +291,14 @@ describe('openspec validate Model/Graph dual checkers and incremental cache', ()
       expect.arrayContaining([
         expect.objectContaining({
           level: 'ERROR',
-          path: 'model.mmd',
-          line: 2,
+          path: FSM_REL_PATH,
+          line: 3,
           message: expect.stringMatching(/unclosed guard/i),
         }),
         expect.objectContaining({
           level: 'ERROR',
-          path: 'model.mmd',
-          line: 3,
+          path: FSM_REL_PATH,
+          line: 4,
           message: expect.stringMatching(/unreachable isolated state.*Orphan/i),
         }),
       ])
@@ -358,11 +362,15 @@ describe('openspec validate Model/Graph dual checkers and incremental cache', ()
   });
 
   it('re-checks a domain when switching from non-strict pass with warnings to --strict', async () => {
-    const deadlockModel = [
+    const parallelWarningModel = [
+      '%% tspec-fsm: mode=full target=dual-flow',
       'stateDiagram-v2',
-      '    [*] --> Stuck : begin',
+      '    [*] --> Active : begin',
+      '    Active --> Done : finish [ok]',
+      '    Active --> Done : force_finish [admin]',
+      '    Done --> [*]',
     ].join('\n');
-    await seedOrgChange({ model: deadlockModel });
+    await seedOrgChange({ model: parallelWarningModel });
 
     const nonStrict = await runCLI(['validate', changeId, '--json'], {
       cwd: workspaceDir,
@@ -391,7 +399,7 @@ describe('openspec validate Model/Graph dual checkers and incremental cache', ()
 
     const res = await runCLI(['validate', changeId, '--strict', '--json'], {
       cwd: workspaceDir,
-      env: { OPENSPEC_CACHE_DIR: blockerFile },
+      env: { TSPEC_CACHE_DIR: blockerFile },
     });
     expect(res.exitCode, res.stderr).toBe(0);
     const json = JSON.parse(res.stdout);
@@ -444,13 +452,13 @@ describe('openspec validate Model/Graph dual checkers and incremental cache', ()
       env: { LOCALAPPDATA: 'C:\\Users\\dev\\AppData\\Local' },
       tmpdir: 'C:\\Temp',
     });
-    expect(winRoot).toBe(path.win32.join('C:\\Users\\dev\\AppData\\Local', 'openspec', 'cache', 'validate'));
+    expect(winRoot).toBe(path.win32.join('C:\\Users\\dev\\AppData\\Local', 'tspec', 'cache', 'validate'));
 
     const linuxRoot = resolveValidationCacheRoot({
       platform: 'linux',
       env: { XDG_CACHE_HOME: '/home/dev/.cache' },
       tmpdir: '/tmp',
     });
-    expect(linuxRoot).toBe(path.posix.join('/home/dev/.cache', 'openspec', 'validate'));
+    expect(linuxRoot).toBe(path.posix.join('/home/dev/.cache', 'tspec', 'validate'));
   });
 });
