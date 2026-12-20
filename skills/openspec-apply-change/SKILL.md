@@ -94,7 +94,7 @@ Implement tasks from an OpenSpec change.
    Read every file path listed under `contextFiles` from the apply instructions output.
    The files depend on the schema being used:
    - **spec-driven**: proposal, specs, design, tasks
-   - **Org schemas (`spec-driven-org` or custom `.org` forks)**: native `.org` 5-file layout (`proposal.org`, `specs/<capability-path>/spec.org`, optional `design.org`, optional `model.mmd`, `tasks.org`) returned in `contextFiles` — never create or maintain a `tasks.md` projection or `model.view.json`
+   - **Org schemas (`spec-driven-org` or custom `.org` forks)**: native `.org` artifact layout (`proposal.org`, `specs/<capability-path>/spec.org`, optional `design.org`, optional `fsms/<name>.mmd`, `tasks.org`) returned in `contextFiles` — never create or maintain a `tasks.md` projection or `model.view.json`
    - Other schemas: follow the contextFiles from CLI output
 
    Do not copy `context` or `operationGuidance` verbatim into implementation
