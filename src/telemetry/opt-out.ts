@@ -2,12 +2,12 @@
  * Telemetry opt-in / opt-out signals, shared by telemetry and the version check
  * so both outbound surfaces honor exactly the same values.
  *
- * Telemetry itself is opt-in: nothing is sent unless `OPENSPEC_TELEMETRY` or
+ * Telemetry itself is opt-in: nothing is sent unless `TSPEC_TELEMETRY` or
  * the global config explicitly says so. The signals below therefore answer two
  * different questions — `isTelemetryOptedInByEnv()` is the permission telemetry
  * needs, while `isTelemetryOptedOutByEnv()` is the suppression the still
  * opt-out version check honors (a user who said DO_NOT_TRACK, or who set
- * OPENSPEC_TELEMETRY to anything that is not an on-value, did not agree to a
+ * TSPEC_TELEMETRY to anything that is not an on-value, did not agree to a
  * different outbound request either).
  *
  * Parsing is tolerant in the style of isCiEnvironment(): a user who wrote
@@ -25,15 +25,15 @@ export function isDoNotTrackSet(env: NodeJS.ProcessEnv = process.env): boolean {
   return value !== undefined && !OFF_VALUES.has(value.trim().toLowerCase());
 }
 
-/** True when `OPENSPEC_TELEMETRY` is set to an explicit on-value (1/true/yes/on). */
+/** True when `TSPEC_TELEMETRY` is set to an explicit on-value (1/true/yes/on). */
 export function isTelemetryOptedInByEnv(env: NodeJS.ProcessEnv = process.env): boolean {
-  const value = env.OPENSPEC_TELEMETRY;
+  const value = env.TSPEC_TELEMETRY;
   return value !== undefined && ON_VALUES.has(value.trim().toLowerCase());
 }
 
-/** True when `OPENSPEC_TELEMETRY` is set to anything but an explicit on-value. */
+/** True when `TSPEC_TELEMETRY` is set to anything but an explicit on-value. */
 export function isTelemetryDisabledByEnv(env: NodeJS.ProcessEnv = process.env): boolean {
-  const value = env.OPENSPEC_TELEMETRY;
+  const value = env.TSPEC_TELEMETRY;
   return value !== undefined && !ON_VALUES.has(value.trim().toLowerCase());
 }
 

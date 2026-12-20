@@ -3,11 +3,11 @@
  *
  * Privacy-first design:
  * - Off by default: nothing is sent unless the user explicitly opts in with
- *   OPENSPEC_TELEMETRY=1 or `openspec config set telemetry.enabled true`
+ *   TSPEC_TELEMETRY=1 or `tspec config set telemetry.enabled true`
  * - Only tracks command name and version
  * - No arguments, file paths, or content
- * - Opt-out always wins: DO_NOT_TRACK=1, OPENSPEC_TELEMETRY=0, or
- *   `openspec config set telemetry.enabled false`
+ * - Opt-out always wins: DO_NOT_TRACK=1, TSPEC_TELEMETRY=0, or
+ *   `tspec config set telemetry.enabled false`
  * - Auto-disabled in CI environments
  * - Anonymous ID is a random UUID with no relation to the user
  *
@@ -97,7 +97,7 @@ async function safeTelemetryFetch(url: string, options: RequestInit): Promise<Re
  * Precedence (first match wins):
  * 1. DO_NOT_TRACK set to anything but an off-value (0/false/no/off) → disabled
  * 2. CI set to a truthy/on value → disabled (same rule as version-check)
- * 3. OPENSPEC_TELEMETRY set → enabled only for an on-value (1/true/yes/on),
+ * 3. TSPEC_TELEMETRY set → enabled only for an on-value (1/true/yes/on),
  *    any other value (0/false/no/off or garbage) is disabled; an explicit
  *    env opt-in outranks the global config
  * 4. global config file exists but cannot be parsed → disabled
@@ -108,7 +108,7 @@ async function safeTelemetryFetch(url: string, options: RequestInit): Promise<Re
  * sync getGlobalConfig() rather than async getTelemetryConfig().
  */
 export function isTelemetryEnabled(): boolean {
-  // The DO_NOT_TRACK standard and an explicit OPENSPEC_TELEMETRY off-value.
+  // The DO_NOT_TRACK standard and an explicit TSPEC_TELEMETRY off-value.
   // Both are read tolerantly (see opt-out.ts): an opt-out that only worked
   // for one exact spelling would leave users tracked who believe they are not.
   if (isTelemetryOptedOutByEnv()) {
@@ -276,7 +276,7 @@ export async function maybeShowTelemetryNotice(
     // Display notice on stderr, not stdout: stdout is reserved for command
     // output (raw passthrough text, JSON, etc.) and must stay parser/pipe-safe.
     console.error(
-      'Note: OpenSpec collects anonymous usage stats. Opt out: OPENSPEC_TELEMETRY=0 or openspec config set telemetry.enabled false'
+      'Note: torcho-spec collects anonymous usage stats. Opt out: TSPEC_TELEMETRY=0 or tspec config set telemetry.enabled false'
     );
 
     // Mark as seen
@@ -305,7 +305,7 @@ export function abortPendingEvents(): void {
  * un-awaited request whose socket is still open keeps the event loop — and so
  * the process — alive until that timeout fires. Aborting what is left after a
  * short grace closes those sockets in milliseconds, so even an explicit
- * OPENSPEC_TELEMETRY=1 with no reachable endpoint exits promptly.
+ * TSPEC_TELEMETRY=1 with no reachable endpoint exits promptly.
  */
 export async function shutdown(): Promise<void> {
   if (pendingEvents.size === 0) {

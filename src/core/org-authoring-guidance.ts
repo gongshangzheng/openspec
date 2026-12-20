@@ -16,7 +16,7 @@ export const ORG_SYNTAX_HINT = [
 export const ORG_SKILL_GUIDANCE = [
   '**Org syntax for `.org` change documents (mandatory)**',
   '- All `.org` change documents (`proposal.org`, `design.org`, `tasks.org`, `specs/**/*.org`) MUST use Org syntax (Org headings, property drawers, lists, inline code, source blocks, tables); never use Markdown syntax.',
-  '- Honor the `syntaxHint` returned by `openspec instructions <artifact-id> --change "<name>" --json`, follow its `template`, and keep `tasks.org` in the `leaf-v1` Org model.',
+  '- Honor the `syntaxHint` returned by `tspec instructions <artifact-id> --change "<name>" --json`, follow its `template`, and keep `tasks.org` in the `leaf-v1` Org model.',
 ].join('\n');
 
 export const LIVING_CHANGE_HINT =
@@ -25,7 +25,7 @@ export const LIVING_CHANGE_HINT =
 export const LIVING_CHANGE_GUIDANCE = `**Living change:** ${LIVING_CHANGE_HINT}`;
 
 export const TASK_START_RECOMMENDATION =
-  'Use openspec task next --start --change "<name>" --json to start tasks and receive the role contract and start guidance.';
+  'Use tspec task next --start --change "<name>" --json to start tasks and receive the role contract and start guidance.';
 
 export const ORG_TASK_EDIT_GUIDANCE =
   'When you edit tasks.org, use Org syntax only; never write Markdown syntax.';
