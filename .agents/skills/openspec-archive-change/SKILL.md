@@ -109,7 +109,7 @@ If the change documents no longer match the implemented requirements, update pro
 
    **Native Org task evidence gate (`spec-driven-org` or custom `.org` forks):**
    - If the active schema tracks `.org` tasks (`tasks.org`), also run `openspec task ready --change "<name>" --json` with the same selected-root flags to check that every leaf task is `DONE` with fresh, non-stale `PASS` evidence (or explicitly cancelled without breaking downstream delivery) — never create or update a `tasks.md` projection
-   - Unlike Markdown task warnings, `openspec archive` enforces a hard Org evidence gate: unverified or stale `tasks.org` entries block archiving even when `-y` / `--yes` is passed; only explicit `--no-validate` bypasses the gate with a warning
+   - Unlike Markdown task warnings, `openspec archive` runs full fallback validation (specs, optional `model.mmd`, and `tasks.org` graph, ignoring incremental validation cache) and enforces a hard Org evidence gate: unverified or stale `tasks.org` entries block archiving even when `-y` / `--yes` is passed; only explicit `--no-validate` bypasses the gate with a warning
 
 4. **Assess delta spec sync state**
 
@@ -177,7 +177,7 @@ If the change documents no longer match the implemented requirements, update pro
 
 5. **Perform the archive**
 
-   For native Org schemas (`spec-driven-org` or custom `.org` forks), running `openspec archive "<name>"` enforces the `tasks.org` evidence gate, merges or retires native `<planningHome.root>/openspec/specs/<capability-path>/spec.org` specs idempotently (respecting `retire_capabilities: true`), and archives `changeRoot` without creating `tasks.md`.
+   For native Org schemas (`spec-driven-org` or custom `.org` forks), running `openspec archive "<name>"` runs full fallback validation across specs, optional `model.mmd`, and `tasks.org` (unless `--no-validate` is passed), enforces the `tasks.org` evidence gate, merges or retires native `<planningHome.root>/openspec/specs/<capability-path>/spec.org` specs idempotently (respecting `retire_capabilities: true`), promotes persistent `model.mmd` (`scope=persistent target=<kebab-id>`) transactionally to `<planningHome.root>/openspec/models/<target>.mmd` (isolated per file with no global entity registry; ephemeral models archive only with the change), and archives `changeRoot` without creating `tasks.md` or `model.view.json`.
 
    Create an `archive` directory under `planningHome.changesDir` if it doesn't exist:
    ```bash
@@ -231,4 +231,4 @@ If the change documents no longer match the implemented requirements, update pro
 - Existing CLI checks, resolved paths, prompts, and command contracts are unchanged
 - Artifact rules constrain only the specs being written and are never operation guidance
 - Never copy runtime context, operation guidance, or artifact-rule text verbatim into output files
-- For native Org schemas (`spec-driven-org` or custom `.org` forks), check `openspec task ready --change "<name>" --json`, honor the hard Org evidence gate (`-y` does not bypass; only explicit `--no-validate` bypasses with a warning), sync/retire native `spec.org` specs, and never create `tasks.md`
+- For native Org schemas (`spec-driven-org` or custom `.org` forks), check `openspec task ready --change "<name>" --json`, honor full fallback validation and the hard Org evidence gate (`-y` does not bypass; only explicit `--no-validate` bypasses with a warning), sync/retire native `spec.org` specs, promote persistent `model.mmd` to `openspec/models/<target>.mmd` (leaving ephemeral models in the archive only), and never create `tasks.md` or `model.view.json`

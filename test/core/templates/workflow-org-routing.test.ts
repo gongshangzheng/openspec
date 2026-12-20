@@ -60,7 +60,7 @@ const EXPECTATIONS: Record<WorkflowId, WorkflowSurfaceExpectation> = {
       /--preview-hash <hash> --json/,
       /--body\` is only for \`openspec task evidence\`/,
       /details\.orgId/,
-      /tasks\[\]\.orgId/,
+      /tasks\[\]\.id/,
       /tasks\.md/,
     ],
     markdownPreservedPatterns: [
@@ -144,7 +144,7 @@ const EXPECTATIONS: Record<WorkflowId, WorkflowSurfaceExpectation> = {
       /--preview-hash <hash> --json/,
       /--body\` is only for \`openspec task evidence\`/,
       /details\.orgId/,
-      /tasks\[\]\.orgId/,
+      /tasks\[\]\.id/,
       /tasks\.md/,
     ],
     markdownPreservedPatterns: [
@@ -166,7 +166,7 @@ const EXPECTATIONS: Record<WorkflowId, WorkflowSurfaceExpectation> = {
       /--preview-hash <hash> --json/,
       /--body\` is only for \`openspec task evidence\`/,
       /details\.orgId/,
-      /tasks\[\]\.orgId/,
+      /tasks\[\]\.id/,
       /tasks\.md/,
     ],
     markdownPreservedPatterns: [

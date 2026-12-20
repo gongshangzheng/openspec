@@ -52,7 +52,7 @@ describe('spec-driven-org markup instructions', () => {
       '--preview-hash <hash> --json',
       '--body~ is only for ~task evidence~',
       '~details.orgId~',
-      '~tasks[].orgId~',
+      '~tasks[].id~',
       'openspec task list --json',
       '~openspec task evidence~ refuses a task without them',
     ]) {

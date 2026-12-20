@@ -127,28 +127,6 @@ ${PROJECT_ROOT_GUARD}
 - An authorized round does not re-ask for each batch. Report started and not-started tasks together with their reasons, and do not retry a failed dispatch.
 - The parent agent keeps \`tasks.org\`, the verification evidence and the merges. A dispatched \`executor\` implements and self-checks only: it must not run \`openspec task done\`, \`abort\`, \`reopen\`, or \`evidence\`, and must never edit \`tasks.org\`.
 
-**Task graph views**
-
-\`openspec task graph --change "<name>"\` renders the same snapshot in several formats; pick by audience, not by habit:
-
-- Default text format (and \`--json\` for the machine-readable snapshot): the terminal summary of nodes, dependency edges, ready/blocked state and diagnostics. This is the format to quote when reporting who blocks whom or what can start now. The fact source is the \`openspec_entry\` \`ready\`/\`blockedBy\` fields in the JSON snapshot, never the drawing.
-- \`--format mermaid\`: Mermaid flowchart source for embedding in docs or chat. Parents render as subgraphs carrying stable IDs and subtree progress; at a \`--depth\` boundary a parent collapses to a summary box.
-- \`--format svg\`: a static rendered image (with a replay / wave-demo timeline). It writes to stdout, or to \`--output <file>\`; the summary line (mode, leaves, timestamps, waves, nodes) goes to stderr.
-- \`--format html\`: a single-file interactive page with the wave view. It writes to stdout, or to \`--output <file>\` for sharing. Evidence bodies stay out of the page unless \`--include-evidence-body\` is passed.
-- \`--serve\`: the live page at \`http://127.0.0.1:4317/\` by default (\`--port <n>\` to change it, \`--no-open\` to skip opening a browser). The server watches the tasks file and pushes updates to open pages. The page is read-only: it never edits \`tasks.org\` or task state — change tasks through \`openspec task\` commands (or torcho dispatch), then let the page refresh. \`--serve\` cannot be combined with \`--format\`, \`--output\`, or \`--json\`. Seeing a task in an early wave is not dispatch admission: write-scope conflicts and workspace leases are still decided finally by \`torcho graph\`/\`torcho delegate\`.
-
-Two limits shape every rendered view:
-
-- \`--depth <n>\` (mermaid/svg/html only): a positive integer counting the top level as 1. Omit it to expand the whole tree. At the boundary, parents collapse into summary boxes with a hidden-task count, and dependency edges touching hidden tasks are dropped and counted rather than reattached to the summary box — a dropped edge at the boundary is an omission, not a missing dependency.
-- \`--max-nodes <n>\` (svg/html/\`--serve\`): an integer from 1 to 5000, default 400. Omitting it means the default 400, not unlimited. When the visible nodes exceed the limit the command fails and names the count; shrink the view with \`--depth\` or raise \`--max-nodes\`.
-
-Waves (波次) in these views follow the dependency topology, computed over unfinished dependencies only: a task with no unfinished dependency is in wave 0 (the leftmost column — it can run first); otherwise its wave is 1 + the highest wave of its unfinished dependencies. Tasks in the same wave share a column, dependency edges run left to right, and a finished dependency does not block or push a task right. (The mutex groups from \`openspec task next --runnable --waves\` are a different thing: a greedy packing of dispatch candidates by disjoint write claims, not dependency waves.)
-
-Diagnostics printed with the graph mean the plan itself needs repair before dispatch:
-
-- A dependency cycle (\`dependency_cycle\` diagnostic): the named tasks depend on each other in a loop. Every task in the cycle is blocked (\`blockedBy\` reason \`cycle\`); the layout ignores cycle edges so the page still renders deterministically, which hides the loop visually — trust the diagnostic, not the drawing. Break the cycle in \`tasks.org\`.
-- An unresolved / dangling dependency (\`dangling_dependency\` diagnostic, counted as unresolved dependencies): a task depends on an unknown task ID. That edge never resolves and the dependent task never becomes ready until the target ID exists or the dependency line is corrected in \`tasks.org\`.
-
 6. **Implement tasks (loop until done or blocked)**
 
    For each pending task:
