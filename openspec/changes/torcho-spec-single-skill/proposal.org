@@ -1,0 +1,59 @@
+#+TITLE: 将 13 个分散 skills 收敛为单个极简 tspec skill 并由 CLI 输出 next 与分支选项
+
+* Why
+
+当前仓库在 ~src/core/config.ts~ 的 ~OPENSPEC_SKILL_NAMES~ 与 ~skills/~ 中维护 13 个分散技能（~openspec-explore~、~openspec-new-change~、~openspec-continue-change~、~openspec-apply-change~、~openspec-update-change~、~openspec-ff-change~、~openspec-sync-specs~、~openspec-archive-change~、~openspec-bulk-archive-change~、~openspec-verify-change~、~openspec-onboard~、~openspec-propose~ 与 ~openspec~）。大量重复的工作流步骤、守护条款与命令示例散布在这 13 份静态 ~SKILL.md~ 文档中，带来了三项长期成本：宿主工具技能列表膨胀且触发歧义增多、CLI 行为调整后必须同步维护多套长文模板与 parity 哈希，以及 agent 需要消耗额外上下文阅读静态流程说明来推断下一步操作。
+
+本提案对应 ~item 178~ 的收敛方案，将流程导航的唯一真源收回 CLI 状态机。本阶段遵循规划门约束，仅提交 ~.openspec.yaml~（声明 ~skip_specs: true~）与本 ~proposal.org~，不修改生产代码，也不提前编写 ~design.org~、~specs/~ 或 ~tasks.org~。
+
+* What Changes
+
+** 13 个分散 skills 收敛为 1 个极简 tspec skill
+
+本变更将既有的 13 个工作流与路由技能一次性收敛为仓库中唯一的极简 ~tspec~ skill（安装目录与技能名统一为 ~tspec~）。该单技能只保留最小触发说明、CLI 调用入口与读取 ~next~ 提示的执行纪律，不再内联各阶段的长篇操作手册或重复的参数说明。
+
+按一次性切换原则，本变更移除其余 12 个分散技能目录与对应模板生成条目，不保留旧 13 技能的别名或并行安装开关。
+
+** CLI 按 Change 状态机位置输出 1 行 next 提示
+
+每个面向 Change 的 CLI 命令在执行结束后，根据该 Change 在工作流状态机中的当前位置，自动输出 1 行确定性的 ~next~ 提示，指向下一条可执行命令或需要等待的外部确认动作。人类可读输出与无头 JSON 输出共用同一状态机判定逻辑，避免展示文案与机器状态产生分歧。
+
+当某个状态只有唯一合法后继时，~next~ 提示直接给出对应的单行命令。所有跨平台路径参数在构造提示时继续使用 ~path.join()~ 与 ~path.resolve()~ 语义处理，确保在 macOS、Linux 与 Windows 下可直接执行。
+
+** 分支点提供有限语义 slug 选项与必填 --reason
+
+当 Change 处于存在多个合法后继的分支点时，CLI 返回类似 ~torcho decide~ 的有限语义 slug 选项集合，并要求调用方在执行选定分支时提供非空 ~--reason~ 参数以记录决策依据。例如，遇到规划门确认、跳过规格、并行派发授权或归档冲突等分叉时，CLI 只接受枚举列表内的语义 slug；传入未知 slug、缺失 ~--reason~ 或传入空 ~--reason~ 时立即报错并退出非零。
+
+** 前置依赖
+
+本变更排在 ~torcho-spec-rebrand~（~item 176~）完成收口与合入之后实施。在 ~item 176~ 完成 CLI 名称、目录常量与生成物切换前，本变更不先行改动 ~src/core/shared/~、~src/core/templates/~、~skills/~ 或 ~.agents/skills/~，以避免与全量更名波次冲突。
+
+* Non-Goals
+
+- 本阶段不修改任何生产代码、模板文件、生成技能或测试文件。
+- 本变更不改变 ~spec-driven-org~ 的 ~tasks.org~ 原生任务模型（~leaf-v1~）、证据门禁或归档安全校验语义。
+- 本变更不保留 13 个旧技能与单个 ~tspec~ skill 并存的兼容模式或自动迁移命令。
+- 本变更不在 ~item 176~ 合入之前启动实施。
+
+* Capabilities
+
+** New Capabilities
+
+本提案阶段声明 ~skip_specs: true~，暂不创建 ~specs/~ 增量文件。待 ~proposal.org~ 获得确认且前置变更 ~torcho-spec-rebrand~ 合入后，后续设计阶段将针对单技能安装与契约、命令 ~next~ 提示输出以及分支点 slug 选项与 ~--reason~ 校验定义相应能力规格。
+
+** Modified Capabilities
+
+本提案阶段不修改既有能力规格文件。后续进入设计阶段时，预计涉及技能生成与安装、CLI 输出协议（人类模式与 JSON 模式）以及 Change 状态流转相关命令。
+
+* Impact
+
+- *技能与模板系统*：~src/core/config.ts~、~src/core/shared/skill-generation.ts~、~src/core/templates/~、~skills/~ 与 ~.agents/skills/~ 将由 13 个技能条目收敛为单个极简 ~tspec~ skill，并同步更新技能安装、更新检测与 parity 测试。
+- *CLI 状态输出层*：各 Change 相关命令与共享状态推导模块需要接入统一的 1 行 ~next~ 提示生成逻辑。
+- *分支决策交互*：存在多后继分支点的命令需要返回有限语义 slug 选项集合，并强制校验非空 ~--reason~ 参数。
+- *规划门与依赖*：本变更在 ~torcho-spec-rebrand~（~item 176~）合入后进入设计冻结与实施波次。
+
+* Open Questions
+
+- 单行 ~next~ 提示在人类模式与 JSON 模式下的确切字段名与排版格式，待 ~design.org~ 阶段统一确定。
+- 首批纳入分支点 slug 选项集合的具体决策点清单与各 slug 命名表，待 ~design.org~ 阶段与 ~torcho decide~ 既有约定逐项对齐。
+- 与 ~torcho-spec-fsms~（~item 177~）存在推荐编写顺序文案耦合时，在二者实施顺序上需在 ~design.org~ 中明确联动方式（确保单个 ~tspec~ skill 与 CLI ~next~ 提示一致引用 ~fsms/<name>.mmd~ 阶段）。
