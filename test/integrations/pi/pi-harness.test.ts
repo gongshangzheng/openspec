@@ -573,7 +573,7 @@ describe('Pi extension lifecycle harness', () => {
     )) as { entries: Array<Record<string, unknown>> };
     const content = String(turnEnd.entries[0].content);
     expect(content).toContain('[tasks: in progress]');
-    expect(content).toContain('CLI guidance: Before implementation, check for independent outcomes');
+    expect(content).toContain('CLI guidance: Confirm leaf scope and criteria; split/insert tasks if needed');
     expect(content).toContain('a manual task start follows the same role contract and scope review');
   });
 
@@ -845,7 +845,7 @@ describe('Pi extension lifecycle harness', () => {
       display: false,
     });
     expect(String(turnEnd.entries[1].content)).toContain('[tasks: in progress]');
-    expect(String(turnEnd.entries[1].content)).toContain('CLI guidance: Before implementation, check for independent outcomes');
+    expect(String(turnEnd.entries[1].content)).toContain('CLI guidance: Confirm leaf scope and criteria; split/insert tasks if needed');
     expect(turnEnd).not.toHaveProperty('continue');
     expect(await emit(harness, 'turn_end', { toolResults: [{}], entries: [] }, ctx)).toBeUndefined();
 
@@ -857,7 +857,7 @@ describe('Pi extension lifecycle harness', () => {
     )) as { entries: Array<Record<string, unknown>>; continue?: unknown };
     expect(settle.entries).toHaveLength(1);
     expect(String(settle.entries[0].content)).toContain('[tasks: in progress]');
-    expect(String(settle.entries[0].content)).toContain('CLI guidance: Before implementation, check for independent outcomes');
+    expect(String(settle.entries[0].content)).toContain('CLI guidance: Confirm leaf scope and criteria; split/insert tasks if needed');
     expect(settle).not.toHaveProperty('continue');
     expect(
       await emit(harness, 'agent_before_settle', { aborted: false, entries: [] }, ctx)

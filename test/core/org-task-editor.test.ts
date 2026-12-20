@@ -317,7 +317,7 @@ describe('org-task-editor', () => {
     });
     expect(children.nextContent).not.toMatch(/:(?:FILES|RESOURCES|DRIVER):/);
     expect(children.details.guidance).toEqual({
-      message: '原声明不再生效，请给子任务重新声明（--files/--resources/--driver）。',
+      message: 'Dispatch props cleared; re-declare --files/--resources/--driver.',
     });
     expect(readOrgTasks(children.nextContent, 'tasks.org')).toHaveLength(3);
 
@@ -329,7 +329,7 @@ describe('org-task-editor', () => {
     });
     expect(siblings.nextContent).not.toMatch(/:(?:FILES|RESOURCES|DRIVER):/);
     expect(siblings.details.guidance).toEqual({
-      message: '原声明不再生效，请给子任务重新声明（--files/--resources/--driver）。',
+      message: 'Dispatch props cleared; re-declare --files/--resources/--driver.',
     });
     expect(readOrgTasks(siblings.nextContent, 'tasks.org')).toHaveLength(2);
 
@@ -2242,12 +2242,11 @@ describe('org-task-editor (leaf-v1 start and next --start gating)', () => {
     expect(started.changed).toBe(true);
     expect(started.details.guidance).toMatchObject({ code: 'review_task_granularity' });
     const guidanceMessage = (started.details.guidance as { message: string }).message;
-    expect(guidanceMessage).toContain('split directly, explaining criteria and dependencies');
-    expect(guidanceMessage).toContain('insert new tasks as needed with clear acceptance criteria and dependencies');
-    expect(guidanceMessage).toContain('solo or planner');
-    expect(guidanceMessage).toContain('executor and verifier report them');
-    expect(guidanceMessage).toContain('one smallest coherent behavior');
-    expect(guidanceMessage).toContain('Change documents and tasks are living');
+    expect(guidanceMessage).toContain('Confirm leaf scope and criteria');
+    expect(guidanceMessage).toContain('split/insert tasks if needed');
+    expect(guidanceMessage).toContain('executor/verifier report');
+    expect(guidanceMessage).toContain('keep docs living');
+    expect(guidanceMessage).toContain('use Org syntax.');
     expect(guidanceMessage).not.toMatch(/approval|approve/i);
 
     const afterStartBytes = await nodeFs.readFile(filePath);

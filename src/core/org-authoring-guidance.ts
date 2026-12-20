@@ -3,15 +3,8 @@
  * workflow skills, the Pi harness, and task-start reminders.
  */
 
-export const ORG_SYNTAX_HINT = [
-  'Org syntax card (this artifact is an .org file):',
-  'All change .org documents MUST use Org syntax (Org headings with asterisks, :PROPERTIES: drawers, - lists, ~code~ inline spans, #+BEGIN_SRC blocks, and | tables); never write Markdown syntax (# headings, backtick fences, or - [ ] checkboxes).',
-  '- Headings use asterisks: * Section, ** Subsection.',
-  '- Inline code in change documents uses ~code~; main specs use =code=. Close each span with the marker that opened it; backticks render literally.',
-  '- Source blocks: #+BEGIN_SRC <lang> ... #+END_SRC.',
-  '- No comparison expressions inside an inline span - write that as prose.',
-  '- Write home directories as $HOME/... .',
-].join('\n');
+export const ORG_SYNTAX_HINT =
+  'MUST use Org syntax (never write Markdown syntax): * Section, ~code~ (main specs =code=), #+BEGIN_SRC <lang> ... #+END_SRC, $HOME/... .';
 
 export const ORG_SKILL_GUIDANCE = [
   '**Org syntax for `.org` change documents (mandatory)**',
@@ -25,7 +18,7 @@ export const LIVING_CHANGE_HINT =
 export const LIVING_CHANGE_GUIDANCE = `**Living change:** ${LIVING_CHANGE_HINT}`;
 
 export const TASK_START_RECOMMENDATION =
-  'Use tspec task next --start --change "<name>" --json to start tasks and receive the role contract and start guidance.';
+  'Start tasks with tspec task next --start --change "<name>" --json.';
 
 export const ORG_TASK_EDIT_GUIDANCE =
-  'When you edit tasks.org, use Org syntax only; never write Markdown syntax.';
+  'Edit tasks.org in Org syntax only (no Markdown).';
