@@ -13,7 +13,10 @@ import {
   selectRunnableOrgTasks,
   type GroupOrgTaskWavesOptions,
 } from '../../src/core/org-task-graph.js';
-import { ORG_TASK_GRAPH_FILENAME, computeOrgTaskSourceSha256 } from '../../src/core/org-task-graph-store.js';
+import {
+  computeOrgTaskSourceSha256,
+  resolveOrgTaskGraphPaths,
+} from '../../src/core/org-task-graph-store.js';
 import {
   parseOrgTaskGraphMermaidDepth,
   renderOrgTaskGraphMermaid,
@@ -43,14 +46,27 @@ function makePassLines(headingPrefix: string, criteriaText: string, recordedAt =
 }
 
 describe('org-task-graph projection', () => {
+  let tempRoot: string;
   let tempDir: string;
+  let cacheDir: string;
+  let previousCacheDir: string | undefined;
 
   beforeEach(async () => {
-    tempDir = realpathSync.native(await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-task-graph-')));
+    tempRoot = realpathSync.native(await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-task-graph-')));
+    tempDir = path.join(tempRoot, 'change');
+    cacheDir = path.join(tempRoot, 'cache');
+    await fs.mkdir(tempDir, { recursive: true });
+    previousCacheDir = process.env.OPENSPEC_CACHE_DIR;
+    process.env.OPENSPEC_CACHE_DIR = cacheDir;
   });
 
   afterEach(async () => {
-    await fs.rm(tempDir, { recursive: true, force: true });
+    if (previousCacheDir === undefined) {
+      delete process.env.OPENSPEC_CACHE_DIR;
+    } else {
+      process.env.OPENSPEC_CACHE_DIR = previousCacheDir;
+    }
+    await fs.rm(tempRoot, { recursive: true, force: true });
   });
 
   it('projects uneven-depth trees with stable IDs at every layer, separates ownership from explicit edges, and keeps content sections out of the graph', () => {
@@ -508,9 +524,9 @@ describe('org-task-graph projection', () => {
     expect(beforeGraph.edges).toHaveLength(3);
   });
 
-  it('reuses validated persisted task-graph.json and rebuilds cleanly across CRLF+BOM and in-place edits', async () => {
+  it('reuses validated OS-cached task graph and rebuilds cleanly across CRLF+BOM, in-place edits, and unwritable cache dirs', async () => {
     const sourcePath = path.join(tempDir, 'tasks.org');
-    const graphPath = path.join(tempDir, ORG_TASK_GRAPH_FILENAME);
+    const missingPaths = resolveOrgTaskGraphPaths(tempDir, sourcePath);
 
     const missingRes = await loadProjectedOrgTaskGraph({
       changeDir: tempDir,
@@ -521,10 +537,12 @@ describe('org-task-graph projection', () => {
       missing: true,
       sourcePath,
       sourceRelativePath: 'tasks.org',
-      graphPath,
+      graphPath: missingPaths.graphPath,
       source: 'missing',
       persisted: false,
     });
+    expect(missingRes.graphPath.startsWith(path.join(cacheDir, 'task-graph'))).toBe(true);
+    expect(await fs.readdir(tempDir)).toEqual([]);
 
     const lfContent = [
       '#+TITLE: Cache Store Projection',
@@ -563,6 +581,10 @@ describe('org-task-graph projection', () => {
     expect(refreshed.source).toBe('rebuilt');
     expect(refreshed.persisted).toBe(true);
     expect(refreshed.sourceSha256).toBe(expectedSha);
+    expect(refreshed.graphPath).toBe(
+      resolveOrgTaskGraphPaths(tempDir, sourcePath, { sourceSha256: expectedSha }).graphPath
+    );
+    expect(await fs.readdir(tempDir)).toEqual(['tasks.org']);
 
     const cached = await loadProjectedOrgTaskGraph({
       changeDir: tempDir,
@@ -595,7 +617,7 @@ describe('org-task-graph projection', () => {
     );
     expect(cached.graph.edges).toEqual(fromLf.edges);
 
-    // Edit dependency in-place without changing positions -> must detect mismatch and rebuild.
+    // Edit dependency in-place without changing positions -> must detect new hash and rebuild cleanly.
     const editedContent = '\uFEFF' + lfContent.replace(':DEPENDS_ON: l-1', ':DEPENDS_ON: p-1').replace(/\n/g, '\r\n');
     await fs.writeFile(sourcePath, Buffer.from(editedContent, 'utf-8'));
 
@@ -607,8 +629,9 @@ describe('org-task-graph projection', () => {
     expect(rebuiltAfterEdit.missing).toBe(false);
     if (rebuiltAfterEdit.missing) throw new Error('expected rebuilt graph');
     expect(rebuiltAfterEdit.source).toBe('rebuilt');
-    expect(rebuiltAfterEdit.invalidationReason).toBe('source_hash_mismatch');
+    expect(rebuiltAfterEdit.invalidationReason).toBe('missing');
     expect(rebuiltAfterEdit.persisted).toBe(true);
+    expect(await fs.readdir(tempDir)).toEqual(['tasks.org']);
     expect(rebuiltAfterEdit.graph.edges).toEqual([
       {
         fromTaskId: 'l-2',
@@ -619,6 +642,23 @@ describe('org-task-graph projection', () => {
         toRole: 'parent',
       },
     ]);
+
+    // Unwritable OS cache still projects on demand without persistence warnings or repo writes.
+    const blockerFile = path.join(tempRoot, 'cache-blocker');
+    await fs.writeFile(blockerFile, 'not-a-dir', 'utf-8');
+    process.env.OPENSPEC_CACHE_DIR = blockerFile;
+    const fallbackRes = await loadProjectedOrgTaskGraph({
+      changeDir: tempDir,
+      sourcePath,
+      mode: 'refresh',
+    });
+    expect(fallbackRes.missing).toBe(false);
+    if (fallbackRes.missing) throw new Error('expected fallback graph');
+    expect(fallbackRes.source).toBe('rebuilt');
+    expect(fallbackRes.persisted).toBe(false);
+    expect(fallbackRes.persistenceWarning).toBeUndefined();
+    expect(fallbackRes.graph.edges).toEqual(rebuiltAfterEdit.graph.edges);
+    expect(await fs.readdir(tempDir)).toEqual(['tasks.org']);
   });
 });
 
@@ -1330,8 +1370,13 @@ describe('groupOrgTaskWaves', () => {
     expect(waves).toEqual([]);
   });
 
-  it('reads no task-graph.json and changes no task state while grouping', async () => {
-    const changeDir = realpathSync.native(await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-task-waves-')));
+  it('writes no repo graph files and changes neither cache nor task state while grouping', async () => {
+    const tempRoot = realpathSync.native(await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-task-waves-')));
+    const changeDir = path.join(tempRoot, 'change');
+    const cacheDir = path.join(tempRoot, 'cache');
+    await fs.mkdir(changeDir, { recursive: true });
+    const previousCacheDir = process.env.OPENSPEC_CACHE_DIR;
+    process.env.OPENSPEC_CACHE_DIR = cacheDir;
     try {
       const sourcePath = path.join(changeDir, 'tasks.org');
       await fs.writeFile(
@@ -1355,7 +1400,8 @@ describe('groupOrgTaskWaves', () => {
 
       const loaded = await loadProjectedOrgTaskGraph({ changeDir, sourcePath, mode: 'refresh' });
       if (loaded.missing) throw new Error('expected a loaded graph');
-      const graphPath = path.join(changeDir, ORG_TASK_GRAPH_FILENAME);
+      expect(await fs.readdir(changeDir)).toEqual(['tasks.org']);
+      const graphPath = loaded.graphPath;
       const tasksBefore = await fs.readFile(sourcePath);
       const graphBefore = await fs.readFile(graphPath);
 
@@ -1365,9 +1411,15 @@ describe('groupOrgTaskWaves', () => {
       expect(waveIds(waves)).toEqual([['l-alpha'], ['l-beta']]);
       expect(Buffer.compare(await fs.readFile(sourcePath), tasksBefore)).toBe(0);
       expect(Buffer.compare(await fs.readFile(graphPath), graphBefore)).toBe(0);
+      expect(await fs.readdir(changeDir)).toEqual(['tasks.org']);
       expect(selectRunnableOrgTasks(loaded.graph)).toEqual(runnable);
     } finally {
-      await fs.rm(changeDir, { recursive: true, force: true });
+      if (previousCacheDir === undefined) {
+        delete process.env.OPENSPEC_CACHE_DIR;
+      } else {
+        process.env.OPENSPEC_CACHE_DIR = previousCacheDir;
+      }
+      await fs.rm(tempRoot, { recursive: true, force: true });
     }
   });
 });

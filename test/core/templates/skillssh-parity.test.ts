@@ -69,4 +69,40 @@ describe('skills.sh distribution parity', () => {
       expect(committed, `skills/${dirName} must contain only the generated files`).toEqual(generated);
     }
   });
+
+  it('keeps apply skill free of non-execution task graph flags and documents streamlined execution', () => {
+    const applySkill = readFileSync(join(repoRoot, SKILLS_DIR, 'openspec-apply-change', 'SKILL.md'), 'utf8');
+    for (const flag of ['--format', '--serve', '--depth', '--max-nodes', '--output', '--include-evidence-body']) {
+      expect(applySkill, `openspec-apply-change must not mention ${flag}`).not.toContain(flag);
+    }
+    expect(applySkill).toContain('openspec task next --runnable --waves');
+    expect(applySkill).toContain('openspec task show <id...>');
+    expect(applySkill).toContain('--full');
+    expect(applySkill).toContain('openspec task batch');
+    expect(applySkill).toContain('no rigid invocation sequence is required');
+  });
+
+  it('keeps planning, verify, and archive skills aligned on five-file layout and model.mmd separation', () => {
+    for (const dirName of [
+      'openspec-propose',
+      'openspec-continue-change',
+      'openspec-ff-change',
+      'openspec-update-change',
+      'openspec-verify-change',
+    ]) {
+      const content = readFileSync(join(repoRoot, SKILLS_DIR, dirName, 'SKILL.md'), 'utf8');
+      expect(content, `${dirName} missing 5-file layout`).toContain('5-file layout');
+      expect(content, `${dirName} missing design.org`).toContain('design.org');
+      expect(content, `${dirName} missing model.mmd`).toContain('model.mmd');
+      expect(content, `${dirName} missing state alias syntax`).toContain('state "Title" as ID');
+      expect(content, `${dirName} missing transition label syntax`).toContain('event [guard] / effect # note');
+      expect(content, `${dirName} missing node note syntax`).toContain('note right of ID ... end note');
+      expect(content, `${dirName} missing openspec/models/ promotion`).toContain('openspec/models/');
+    }
+
+    const archiveSkill = readFileSync(join(repoRoot, SKILLS_DIR, 'openspec-archive-change', 'SKILL.md'), 'utf8');
+    expect(archiveSkill).toContain('full fallback validation');
+    expect(archiveSkill).toContain('openspec/models/<target>.mmd');
+    expect(archiveSkill).toContain('model.view.json');
+  });
 });

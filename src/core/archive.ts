@@ -7,6 +7,7 @@ import {
   getTaskProgressForChange,
   formatTaskStatus,
   readOrgTasksReadiness,
+  resolveTaskFilesForChange,
 } from '../utils/task-progress.js';
 import {
   MixedSchemaArtifactFormatError,
@@ -15,6 +16,21 @@ import {
 } from '../utils/change-utils.js';
 import { Validator } from './validation/validator.js';
 import { VALIDATION_MESSAGES } from './validation/constants.js';
+import type { ValidationIssue } from './validation/types.js';
+import {
+  checkForbiddenModelViewSidecar,
+  checkStateMachineModelFile,
+} from './model/index.js';
+import {
+  MODEL_FILENAME,
+  MODELS_DIR_NAME,
+  createModelPromotionTransaction,
+  planModelPromotion,
+  type ModelPromotionPlan,
+  type ModelPromotionTransaction,
+} from './models-apply.js';
+import { evaluateOrgTaskExecution } from './org-task-execution.js';
+import { OrgTaskParseError, parseOrgTasksDocument } from './parsers/org-tasks.js';
 import chalk from 'chalk';
 import {
   emitStoreRootBanner,
@@ -209,6 +225,7 @@ export interface ArchiveOptions {
   json?: boolean;
   store?: string;
   storePath?: string;
+  beforeArchiveMove?: () => Promise<void>;
 }
 
 interface ArchiveDiagnostic {
@@ -224,8 +241,141 @@ interface ArchiveResult {
   path: string;
   specsUpdated: boolean;
   totals?: { added: number; modified: number; removed: number; renamed: number };
+  modelPromoted?: {
+    target: string;
+    path: string;
+    updated: boolean;
+  };
   /** Non-blocking spec-merge warnings (e.g. a REMOVED requirement that was already gone). */
   warnings?: string[];
+}
+
+async function validateChangeModelForArchive(
+  changeDir: string,
+  modelsDir: string
+): Promise<ValidationIssue[]> {
+  const issues: ValidationIssue[] = [];
+  const sidecarIssue = checkForbiddenModelViewSidecar(changeDir);
+  if (sidecarIssue) {
+    issues.push(sidecarIssue);
+  }
+
+  const modelPath = path.join(changeDir, MODEL_FILENAME);
+  let stat;
+  try {
+    stat = await fs.lstat(modelPath);
+  } catch (error) {
+    if (isMissingPathError(error)) {
+      return issues;
+    }
+    throw error;
+  }
+
+  try {
+    FileSystemUtils.assertPathWithin(changeDir, modelPath);
+    const resolvedStat = stat.isSymbolicLink() ? await fs.stat(modelPath) : stat;
+    if (!resolvedStat.isFile()) {
+      issues.push({
+        level: 'ERROR',
+        path: modelPath,
+        message: `Expected "${MODEL_FILENAME}" to be a regular file.`,
+      });
+      return issues;
+    }
+  } catch (error) {
+    issues.push({
+      level: 'ERROR',
+      path: modelPath,
+      message: error instanceof Error ? error.message : String(error),
+    });
+    return issues;
+  }
+
+  const report = await checkStateMachineModelFile(modelPath, { strict: false, modelsDir });
+  issues.push(...report.issues);
+  return issues;
+}
+
+async function validateChangeOrgGraphForArchive(
+  changeDir: string,
+  projectRoot: string
+): Promise<ValidationIssue[]> {
+  let taskFiles: string[];
+  try {
+    taskFiles = resolveTaskFilesForChange(changeDir, projectRoot).filter(
+      (file) => path.extname(file).toLowerCase() === '.org'
+    );
+  } catch {
+    taskFiles = [];
+  }
+
+  if (taskFiles.length === 0) {
+    const defaultTasksPath = path.join(changeDir, 'tasks.org');
+    try {
+      const stat = await fs.stat(defaultTasksPath);
+      if (stat.isFile()) {
+        taskFiles = [defaultTasksPath];
+      }
+    } catch (error) {
+      if (!isMissingPathError(error)) {
+        throw error;
+      }
+    }
+  }
+
+  const issues: ValidationIssue[] = [];
+  for (const taskFile of taskFiles) {
+    let content: string;
+    try {
+      content = await fs.readFile(taskFile, 'utf-8');
+    } catch (error) {
+      if (isMissingPathError(error)) {
+        continue;
+      }
+      throw error;
+    }
+
+    let doc;
+    try {
+      doc = parseOrgTasksDocument(content, taskFile);
+    } catch (error) {
+      if (error instanceof OrgTaskParseError) {
+        issues.push({
+          level: 'ERROR',
+          path: taskFile,
+          message: error.message,
+        });
+        continue;
+      }
+      throw error;
+    }
+
+    const execution = evaluateOrgTaskExecution(doc);
+    for (const diagnostic of execution.diagnostics) {
+      if (diagnostic.code === 'dependency_cycle') {
+        issues.push({
+          level: 'ERROR',
+          path: taskFile,
+          ...(diagnostic.members[0]?.line !== undefined ? { line: diagnostic.members[0].line } : {}),
+          message: diagnostic.message,
+        });
+      } else {
+        issues.push({
+          level: 'ERROR',
+          path: taskFile,
+          line: diagnostic.line,
+          message: diagnostic.message,
+        });
+      }
+    }
+  }
+
+  return issues;
+}
+
+function formatArchiveValidationIssue(issue: ValidationIssue): string {
+  const location = issue.line !== undefined ? `${issue.path}:${issue.line}` : issue.path;
+  return location ? `${location}: ${issue.message}` : issue.message;
 }
 
 /**
@@ -1378,14 +1528,16 @@ export class ArchiveCommand {
     const mainSpecsDir = root.specsDir;
 
     const openspecDir = path.dirname(changesDir);
+    const modelsDir = path.join(openspecDir, MODELS_DIR_NAME);
 
-    // openspec/, changes/ and specs/ may be project-owned symlinks to another
+    // openspec/, changes/, specs/ and models/ may be project-owned symlinks to another
     // directory; archive/ may not leave the changes directory it lives in.
     for (const [allowedDirectory, managedDir, allowLinkedLeaf] of [
       [root.path, openspecDir, true],
       [openspecDir, changesDir, true],
       [changesDir, archiveDir, false],
       [openspecDir, mainSpecsDir, true],
+      [openspecDir, modelsDir, true],
     ] as const) {
       try {
         if (allowLinkedLeaf) {
@@ -1584,13 +1736,26 @@ export class ArchiveCommand {
           }
         } catch {}
       }
+      const reportedIssueKeys = new Set<string>();
+      const validationErrorSummaries: string[] = [];
+
       if (hasDeltaSpecs) {
         // No mainSpecsDir here on purpose: the scenario-loss check standalone
         // validate runs (#1477) is the same one buildUpdatedSpec enforces a few
         // steps later, and reporting it here would relabel that failure.
-        const deltaReport = await validator.validateChangeDeltaSpecs(changeDir, {
+        const deltaOptions: Parameters<Validator['validateChangeDeltaSpecs']>[1] & {
+          full?: boolean;
+        } = {
           format: changeFormat,
-        });
+          full: true,
+        };
+        const deltaReport = await validator.validateChangeDeltaSpecs(changeDir, deltaOptions);
+        for (const issue of deltaReport.issues) {
+          reportedIssueKeys.add(`${issue.level}:${issue.message}`);
+          if (issue.level === 'ERROR') {
+            validationErrorSummaries.push(issue.message);
+          }
+        }
         if (!deltaReport.valid) {
           hasValidationErrors = true;
           if (!json) {
@@ -1606,11 +1771,77 @@ export class ArchiveCommand {
         }
       }
 
+      // Full fallback Model and Graph checks always read directly from disk and bypass incremental caches.
+      const modelIssues = (await validateChangeModelForArchive(changeDir, modelsDir)).filter(
+        (issue) => !reportedIssueKeys.has(`${issue.level}:${issue.message}`)
+      );
+      if (modelIssues.length > 0) {
+        const hasModelErrors = modelIssues.some((issue) => issue.level === 'ERROR');
+        if (hasModelErrors) {
+          hasValidationErrors = true;
+          for (const issue of modelIssues) {
+            if (issue.level === 'ERROR') {
+              validationErrorSummaries.push(formatArchiveValidationIssue(issue));
+            }
+          }
+        }
+        if (!json) {
+          console.log(
+            hasModelErrors
+              ? chalk.red(`\nValidation errors in ${MODEL_FILENAME}:`)
+              : chalk.yellow(`\nValidation warnings in ${MODEL_FILENAME}:`)
+          );
+          for (const issue of modelIssues) {
+            if (issue.level === 'ERROR') {
+              console.log(chalk.red(`  ✗ ${formatArchiveValidationIssue(issue)}`));
+            } else if (issue.level === 'WARNING') {
+              console.log(chalk.yellow(`  ⚠ ${formatArchiveValidationIssue(issue)}`));
+            }
+          }
+        }
+      }
+
+      const graphIssues =
+        changeFormat === 'org'
+          ? (await validateChangeOrgGraphForArchive(changeDir, projectRoot)).filter(
+              (issue) => !reportedIssueKeys.has(`${issue.level}:${issue.message}`)
+            )
+          : [];
+      if (graphIssues.length > 0) {
+        const hasGraphErrors = graphIssues.some((issue) => issue.level === 'ERROR');
+        if (hasGraphErrors) {
+          hasValidationErrors = true;
+          for (const issue of graphIssues) {
+            if (issue.level === 'ERROR') {
+              validationErrorSummaries.push(formatArchiveValidationIssue(issue));
+            }
+          }
+        }
+        if (!json) {
+          console.log(
+            hasGraphErrors
+              ? chalk.red('\nValidation errors in Org task graph:')
+              : chalk.yellow('\nValidation warnings in Org task graph:')
+          );
+          for (const issue of graphIssues) {
+            if (issue.level === 'ERROR') {
+              console.log(chalk.red(`  ✗ ${formatArchiveValidationIssue(issue)}`));
+            } else if (issue.level === 'WARNING') {
+              console.log(chalk.yellow(`  ⚠ ${formatArchiveValidationIssue(issue)}`));
+            }
+          }
+        }
+      }
+
       if (hasValidationErrors) {
         if (json) {
+          const detailSuffix =
+            validationErrorSummaries.length > 0
+              ? ` ${validationErrorSummaries.slice(0, 3).join('; ')}`
+              : '';
           throw new ArchiveBlockedError(
             'archive_validation_failed',
-            `Validation failed for change '${changeName}'.`,
+            `Validation failed for change '${changeName}'.${detailSuffix}`,
             `Run ${withStoreFlag(root, `openspec validate ${changeName}`)} for details, fix the errors, or rerun with --no-validate.`
           );
         }
@@ -1792,6 +2023,24 @@ export class ArchiveCommand {
       ? await fingerprintPortableContent(path.join(changeDir, METADATA_FILENAME))
       : undefined;
 
+    let modelPlan: ModelPromotionPlan;
+    try {
+      modelPlan = await planModelPromotion(changeDir, modelsDir, { openspecDir });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      if (json) {
+        throw new ArchiveBlockedError(
+          'archive_model_promotion_failed',
+          message,
+          'Fix the model.mmd metadata target and rerun. No files were changed.'
+        );
+      }
+      console.log(chalk.red(message));
+      console.log('Aborted. No files were changed.');
+      process.exitCode = 1;
+      return null;
+    }
+
     await assertArchiveDestinationAvailable(archivePath, archiveName);
     await fs.mkdir(archiveDir, { recursive: true });
     const claimPath = archiveClaimPath(archivePath, archiveName);
@@ -1801,8 +2050,13 @@ export class ArchiveCommand {
       // Handle spec updates unless skipSpecs flag is set
       let specsUpdated = false;
       let totals: ArchiveResult['totals'];
+      let modelPromoted: ArchiveResult['modelPromoted'];
       const specWarnings: string[] = [];
       let changeArchived = false;
+      const createModelTx = (): ModelPromotionTransaction | undefined =>
+        modelPlan.kind === 'persistent'
+          ? createModelPromotionTransaction(modelPlan, { openspecDir })
+          : undefined;
       if (options.skipSpecs) {
       if (!json) {
         console.log('Skipping spec updates (--skip-specs flag provided).');
@@ -2154,6 +2408,7 @@ export class ArchiveCommand {
           );
 
           const mutationAttempts = new Set<string>();
+          const modelTx = createModelTx();
           try {
             // All validations passed; write files and display counts
             const writeTotals = { added: 0, modified: 0, removed: 0, renamed: 0 };
@@ -2400,13 +2655,35 @@ export class ArchiveCommand {
                   }
                 }
               }
+              if (modelTx) {
+                const archivedModel = path.join(archivePath, MODEL_FILENAME);
+                if (
+                  (await fingerprintPortableContent(archivedModel)) !==
+                  `file:${modelTx.plan.sourceSha256}`
+                ) {
+                  throw new Error(
+                    `The archived ${MODEL_FILENAME} changed during the final move.`
+                  );
+                }
+              }
             };
+            if (modelTx) {
+              await modelTx.apply();
+            }
+            await options.beforeArchiveMove?.();
             await moveDirectory(changeDir, archivePath, {
               verifyCopiedDestination: verifyArchivedDeltas,
             });
             changeArchived = true;
             await verifyArchivedDeltas();
             await finalizeRetirementBackups(specSnapshots, mainSpecsDir);
+            if (modelTx) {
+              modelPromoted = {
+                target: modelTx.plan.target,
+                path: modelTx.plan.targetPath,
+                updated: modelTx.plan.exists,
+              };
+            }
           } catch (error) {
             if (error instanceof MoveDestinationRetainedError) {
               changeArchived = true;
@@ -2434,6 +2711,17 @@ export class ArchiveCommand {
                   ? rollbackError
                   : new Error(String(rollbackError))
               );
+            }
+            if (modelTx?.applied) {
+              try {
+                await modelTx.rollback();
+              } catch (rollbackError) {
+                rollbackErrors.push(
+                  rollbackError instanceof Error
+                    ? rollbackError
+                    : new Error(String(rollbackError))
+                );
+              }
             }
             if (changeArchived) {
               try {
@@ -2467,15 +2755,52 @@ export class ArchiveCommand {
         archiveClaim = await claimArchiveDestination(archivePath, archiveName);
         await assertArchiveDestinationAvailable(archivePath, archiveName);
 
-        // Create archive directory if needed
-        await fs.mkdir(archiveDir, { recursive: true });
+        const modelTx = createModelTx();
+        try {
+          if (modelTx) {
+            await modelTx.apply();
+          }
+          // Create archive directory if needed
+          await fs.mkdir(archiveDir, { recursive: true });
+          await options.beforeArchiveMove?.();
 
-        // Move change to archive (uses copy+remove on EPERM/EXDEV, e.g. Windows)
-        await moveDirectory(changeDir, archivePath);
-        changeArchived = true;
+          // Move change to archive (uses copy+remove on EPERM/EXDEV, e.g. Windows)
+          await moveDirectory(changeDir, archivePath);
+          changeArchived = true;
+          if (modelTx) {
+            modelPromoted = {
+              target: modelTx.plan.target,
+              path: modelTx.plan.targetPath,
+              updated: modelTx.plan.exists,
+            };
+          }
+        } catch (error) {
+          if (error instanceof MoveDestinationRetainedError) {
+            changeArchived = true;
+            throw error;
+          }
+          if (modelTx?.applied) {
+            try {
+              await modelTx.rollback();
+            } catch (rollbackError) {
+              const original = error instanceof Error ? error.message : String(error);
+              const rb = rollbackError instanceof Error ? rollbackError.message : String(rollbackError);
+              throw new Error(`${original} Rollback also failed: ${rb}`);
+            }
+          }
+          throw error;
+        }
       }
 
       if (!json) {
+        if (modelPromoted) {
+          const displayModelPath = isStoreSelectedRoot(root)
+            ? modelPromoted.path
+            : path.join('openspec', MODELS_DIR_NAME, `${modelPromoted.target}.mmd`);
+          console.log(
+            `Model promoted to ${displayModelPath} (${modelPromoted.updated ? 'updated' : 'created'}).`
+          );
+        }
         console.log(`Change '${changeName}' archived as '${archiveName}'.`);
       }
 
@@ -2485,6 +2810,7 @@ export class ArchiveCommand {
         path: archivePath,
         specsUpdated,
         ...(totals ? { totals } : {}),
+        ...(modelPromoted ? { modelPromoted } : {}),
         ...(specWarnings.length > 0 || unknownMetadataWarning
           ? {
               warnings: unknownMetadataWarning

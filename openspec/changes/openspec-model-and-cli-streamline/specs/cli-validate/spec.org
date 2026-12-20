@@ -1,0 +1,50 @@
+* ADDED Requirements
+
+** Requirement: Model 与 Graph 双检查器校验
+
+=openspec validate= SHALL 对 Org 变更启用 Model 检查器与 Graph 检查器双检查能力：当变更包含 =model.mmd= 时，调用内置状态机检查器校验 Mermaid =stateDiagram-v2= 结构与 =[guard]= 并忽略 =#= 备注；当变更包含 =tasks.org= 时，调用 Graph 检查器校验任务依赖回环、悬空依赖以及并行波次互斥合法性。
+
+*** Scenario: 合法的模型与任务图共同通过校验
+- *GIVEN* 活跃 Org 变更同时包含合法的 =model.mmd= 与无环、无悬空依赖的 =tasks.org=
+- *WHEN* 用户执行 =openspec validate <change-id> --strict=
+- *THEN* Model 检查器与 Graph 检查器均报告通过，命令以退出码 0 结束
+
+*** Scenario: 任务图存在依赖回环或悬空依赖时报错
+- *GIVEN* =tasks.org= 中存在两个任务互相依赖的回环，或某任务的 =:DEPENDS_ON:= 指向不存在的 =:ID:=
+- *WHEN* 用户执行 =openspec validate <change-id>=
+- *THEN* Graph 检查器报告 =ERROR=，指出回环路径或悬空依赖的源文件路径与行号，命令以非零状态退出
+
+*** Scenario: 模型文件语法或结构非法时报错
+- *GIVEN* 变更目录中的 =model.mmd= 包含未闭合的 =[guard= 或无法从 =[*]= 到达的孤立状态
+- *WHEN* 用户执行 =openspec validate <change-id>=
+- *THEN* Model 检查器报告 =ERROR= 与出错行号，命令以非零状态退出
+
+*** Scenario: 跨平台路径诊断一致
+- *GIVEN* 校验运行在 Windows、macOS 或 Linux 上且变更路径包含平台分隔符
+- *WHEN* Model 检查器或 Graph 检查器产生诊断
+- *THEN* 诊断中的文件路径通过平台路径 API 解析并规范展示，不因路径分隔符差异漏报或崩溃
+
+** Requirement: 增量触发与归档前全量兜底
+
+=openspec validate= SHALL 按文件内容哈希在操作系统缓存目录维护最近一次通过的校验指纹，实现增量触发：=model.mmd= 未变更时不重复运行 Model 检查器，=tasks.org= 未变更时不重复运行 Graph 检查器。用户传入 =--full= 时 SHALL 忽略增量缓存执行全量校验；上次校验失败的域 MUST 不写入通过指纹，下一次校验必须重新检查。
+
+*** Scenario: 仅修改 tasks.org 时跳过未变的 Model 检查
+- *GIVEN* 变更刚刚完整通过 =openspec validate <change-id>=，随后作者只修改了 =tasks.org= 而未改动 =model.mmd=
+- *WHEN* 用户再次执行 =openspec validate <change-id> --json=
+- *THEN* Graph 检查器针对新的 =tasks.org= 执行校验
+- *AND* Model 检查器因 =model.mmd= 内容哈希未变而被跳过，增量状态在 JSON 中标记 Model 为跳过、Graph 为已检查
+
+*** Scenario: 仅修改 model.mmd 时跳过未变的 Graph 检查
+- *GIVEN* 变更刚刚完整通过 =openspec validate <change-id>=，随后作者只修改了 =model.mmd= 而未改动 =tasks.org=
+- *WHEN* 用户再次执行 =openspec validate <change-id> --json=
+- *THEN* Model 检查器针对新的 =model.mmd= 执行校验，Graph 检查器被跳过
+
+*** Scenario: 使用 --full 强制执行全量双检查
+- *GIVEN* =model.mmd= 与 =tasks.org= 的内容哈希均已命中增量缓存
+- *WHEN* 用户执行 =openspec validate <change-id> --full --json=
+- *THEN* Model 检查器与 Graph 检查器均绕过缓存完整执行
+
+*** Scenario: 上次校验失败时下次必须重新检查
+- *GIVEN* 变更在上一次 =openspec validate <change-id>= 中因 =tasks.org= 悬空依赖失败
+- *WHEN* 用户未修改文件直接再次执行 =openspec validate <change-id>=
+- *THEN* Graph 检查器仍完整运行并继续报告该错误，不会因缓存误跳过

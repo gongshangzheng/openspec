@@ -290,8 +290,9 @@ export function buildOrgTaskGraphFromContent(
 }
 
 /**
- * Loads an Org change's persisted task graph via the shared store (reusing valid cache
- * or rebuilding/refreshing on mismatch) and projects it into an `OrgTaskGraph`.
+ * Loads an Org change's task graph via the shared OS cache store (reusing a
+ * matching cached graph or recomputing from tasks.org on miss) and projects it
+ * into an `OrgTaskGraph`.
  */
 export async function loadProjectedOrgTaskGraph(
   options: LoadOrgTaskGraphOptions
@@ -499,6 +500,19 @@ export interface OrgTaskWave {
   tasks: OrgTaskRunnableCandidate[];
 }
 
+export interface OrgTaskNewlyReadyEntry {
+  id: string;
+  title: string;
+  wave?: number;
+}
+
+export interface OrgTaskBlockedDownstreamEntry {
+  id: string;
+  title: string;
+  wave?: number;
+  reason?: string;
+}
+
 export interface GroupOrgTaskWavesOptions {
   /** Path semantics for ownership folding; defaults to the running platform. */
   platform?: NodeJS.Platform;
@@ -605,7 +619,7 @@ function orgTaskWaveClaimsConflict(
  * ordered mutex waves by greedy first-fit on the current wave: candidates are visited
  * in document order, join the current wave only when every declared write scope and
  * exclusive resource proves disjoint, and otherwise open the next wave. Nothing is
- * read from or written to `task-graph.json`, and no task state changes.
+ * written to the change directory or task graph cache, and no task state changes.
  */
 export function groupOrgTaskWaves(
   runnable: OrgTaskRunnableResult,
@@ -677,4 +691,56 @@ export function selectRunnableOrgTasks(graph: OrgTaskGraph): OrgTaskRunnableResu
     summary,
     diagnostics,
   };
+}
+
+/**
+ * Returns leaf tasks that newly entered the startable set between two graph
+ * snapshots (keyed by stable orgId, preserving document order) with optional
+ * post-transition wave index.
+ */
+export function computeNewlyReadyOrgTasks(
+  beforeGraph: OrgTaskGraph,
+  afterGraph: OrgTaskGraph
+): OrgTaskNewlyReadyEntry[] {
+  const beforeStartableIds = new Set(
+    selectRunnableOrgTasks(beforeGraph).startable.map((task) => task.orgId)
+  );
+  const afterRunnable = selectRunnableOrgTasks(afterGraph);
+  const waveByOrgId = new Map<string, number>();
+  for (const wave of groupOrgTaskWaves(afterRunnable)) {
+    for (const task of wave.tasks) {
+      waveByOrgId.set(task.orgId, wave.index);
+    }
+  }
+  return afterRunnable.startable
+    .filter((task) => !beforeStartableIds.has(task.orgId))
+    .map((task) => {
+      const wave = waveByOrgId.get(task.orgId);
+      return {
+        id: task.orgId,
+        title: task.title,
+        ...(wave !== undefined ? { wave } : {}),
+      };
+    });
+}
+
+/**
+ * Returns unclosed downstream leaf tasks that remain blocked by any of the
+ * specified aborted task IDs (direct or inherited dependencies), preserving
+ * document order and attaching the derived blocking reason when present.
+ */
+export function computeBlockedDownstreamOrgTasks(
+  afterGraph: OrgTaskGraph,
+  abortedTaskIds: readonly string[]
+): OrgTaskBlockedDownstreamEntry[] {
+  const abortedSet = new Set(abortedTaskIds);
+  if (abortedSet.size === 0) return [];
+  const afterRunnable = selectRunnableOrgTasks(afterGraph);
+  return afterRunnable.blocked
+    .filter((task) => task.blockedBy.some((blocker) => abortedSet.has(blocker.dependencyId)))
+    .map((task) => ({
+      id: task.orgId,
+      title: task.title,
+      ...(task.reason !== undefined ? { reason: task.reason } : {}),
+    }));
 }

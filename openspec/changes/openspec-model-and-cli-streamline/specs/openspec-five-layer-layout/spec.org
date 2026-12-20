@@ -1,0 +1,38 @@
+* Purpose
+
+定义 OpenSpec Org 工作流的五层推演模型与 5 文件精简布局，明确需求、规格、设计、模型与执行任务各层的文件职责边界及稳定任务身份的自动生成约定。
+
+* ADDED Requirements
+
+** Requirement: 五层推演模型与五文件精简布局
+
+Org 工作流的活跃变更目录 =openspec/changes/<id>/= SHALL 采用五层推演模型对应的 5 文件精简布局：必需的 =proposal.org=（面向人，阐述需求、目标与范围边界）、必需的 =specs/<capability-path>/spec.org=（面向机器，以 =Requirement= 与 =Scenario= 描述外部契约，仅在声明 =skip_specs: true= 时跳过）、按需的 =design.org=（面向人，记录架构方案、模块划分、技术取舍、风险与边界说明）、可选的 =model.mmd=（顶层状态机逻辑抽象）以及必需的 =tasks.org=（面向执行的可验证任务清单）。
+
+*** Scenario: 创建仅含必选层的轻量变更
+- *GIVEN* 一个不涉及复杂架构演进或状态机迁移的 Org 变更
+- *WHEN* 作者仅编写 =proposal.org=、=specs/<capability-path>/spec.org= 与 =tasks.org=，省略 =design.org= 与 =model.mmd=
+- *THEN* =openspec status --change <id> --json= 判定规划已满足可执行前提，不因缺少 =design.org= 或 =model.mmd= 阻断 =tasks= 或 =apply=
+
+*** Scenario: 按需编写 design.org 与 model.mmd
+- *GIVEN* 一个包含多模块架构决策与状态迁移逻辑的 Org 变更
+- *WHEN* 作者同时编写 =design.org= 与 =model.mmd=
+- *THEN* =openspec instructions apply --change <id> --json= 的 =contextFiles= 同时返回五个层的实际文件路径
+- *AND* =design.org= 模板与写作指令明确要求将核心状态机与执行流程抽象写入 =model.mmd=，不与架构散文混写
+
+*** Scenario: 跨平台路径解析五层文件
+- *GIVEN* 变更位于 macOS、Linux 或 Windows 文件系统上，路径分隔符随操作系统变化
+- *WHEN* CLI 解析五层制品路径并生成 =contextFiles=
+- *THEN* 所有输出路径均由平台路径规则构造并严格位于该 change 目录内，不依赖硬编码正斜杠
+
+** Requirement: 任务身份由底层自动生成稳定 ID
+
+=tasks.org= SHALL 采用 =leaf-v1= 模型从规格与可选模型派生可执行任务与验收标准；工具链与写作指令 MUST 由 CLI 底层自动生成稳定 =:ID:=，不要求用户或语言模型手写 UUID。
+
+*** Scenario: 通过任务命令创建任务自动分配稳定 ID
+- *GIVEN* 一个活跃 Org 变更尚无 =tasks.org= 或已有部分任务
+- *WHEN* 作者或代理调用 =openspec task create= 新增任务且未手写 UUID
+- *THEN* CLI 自动写入 =#+OPENSPEC_TASK_MODEL: leaf-v1= 并为新任务分配全局唯一且稳定的 =:ID:= 属性
+
+*** Scenario: 规划指令不要求模型手写 UUID
+- *WHEN* 代理读取 =openspec instructions tasks --change <id> --json= 或相关规划技能指令
+- *THEN* 指令明确引导使用 =openspec task create= 生成稳定 =:ID:=，不要求在手写草稿中构造 UUID

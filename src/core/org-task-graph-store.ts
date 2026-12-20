@@ -1,13 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
 import * as nodeFs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import { FileSystemUtils } from '../utils/file-system.js';
-import {
-  acquireFileLock,
-  isNodeErrorCode,
-  makeLockErrorFactory,
-  releaseFileLock,
-} from './file-state.js';
+import { isNodeErrorCode } from './file-state.js';
 import {
   ORG_TASK_EVIDENCE_RESULTS,
   type OrgTaskEvidenceEvaluation,
@@ -152,10 +148,22 @@ export type PersistedOrgTaskGraphValidationResult =
   | { valid: true; graph: PersistedOrgTaskGraph }
   | { valid: false; reason: OrgTaskGraphInvalidReason; message: string };
 
+export interface ResolveOrgTaskGraphCacheRootOptions {
+  env?: NodeJS.ProcessEnv;
+  platform?: NodeJS.Platform;
+  tmpdir?: string;
+}
+
+export interface ResolveOrgTaskGraphPathsOptions extends ResolveOrgTaskGraphCacheRootOptions {
+  sourceSha256?: string;
+}
+
 export interface ResolvedOrgTaskGraphPaths {
   changeDir: string;
   sourcePath: string;
   sourceRelativePath: string;
+  scopeHash: string;
+  cacheDir: string;
   graphPath: string;
   lockPath: string;
 }
@@ -524,11 +532,18 @@ function validatePersistedNode(value: unknown): value is PersistedOrgTaskNode {
   return true;
 }
 
-function isReadOnlyFsError(error: unknown): boolean {
+function isCacheWriteFailure(error: unknown): boolean {
   return (
     isNodeErrorCode(error, 'EACCES') ||
     isNodeErrorCode(error, 'EPERM') ||
-    isNodeErrorCode(error, 'EROFS')
+    isNodeErrorCode(error, 'EROFS') ||
+    isNodeErrorCode(error, 'ENOTDIR') ||
+    isNodeErrorCode(error, 'EEXIST') ||
+    isNodeErrorCode(error, 'EISDIR') ||
+    isNodeErrorCode(error, 'ENOENT') ||
+    isNodeErrorCode(error, 'ENOSPC') ||
+    isNodeErrorCode(error, 'EBUSY') ||
+    isNodeErrorCode(error, 'EINVAL')
   );
 }
 
@@ -568,9 +583,66 @@ export function computeOrgTaskSourceSha256(sourceBytes: Buffer | Uint8Array | st
   return createHash('sha256').update(sourceBytes).digest('hex');
 }
 
+function selectPathModule(platform: NodeJS.Platform): typeof path {
+  if (platform === process.platform) return path;
+  return platform === 'win32' ? path.win32 : path.posix;
+}
+
+export function resolveOpenSpecCacheRoot(
+  options: ResolveOrgTaskGraphCacheRootOptions = {}
+): string {
+  const env = options.env ?? process.env;
+  const platform = options.platform ?? process.platform;
+  const tmpdir = options.tmpdir ?? os.tmpdir();
+  const pathApi = selectPathModule(platform);
+
+  const explicit = env.OPENSPEC_CACHE_DIR?.trim();
+  if (explicit) {
+    return pathApi.resolve(explicit);
+  }
+  if (platform === 'win32') {
+    const localAppData = env.LOCALAPPDATA?.trim();
+    if (localAppData) {
+      return pathApi.join(pathApi.resolve(localAppData), 'openspec', 'cache');
+    }
+    return pathApi.join(pathApi.resolve(tmpdir), 'openspec-cache');
+  }
+  const xdgCacheHome = env.XDG_CACHE_HOME?.trim();
+  if (xdgCacheHome) {
+    return pathApi.join(pathApi.resolve(xdgCacheHome), 'openspec');
+  }
+  return pathApi.join(pathApi.resolve(tmpdir), 'openspec-cache');
+}
+
+export function resolveOrgTaskGraphCacheRoot(
+  options: ResolveOrgTaskGraphCacheRootOptions = {}
+): string {
+  const platform = options.platform ?? process.platform;
+  const pathApi = selectPathModule(platform);
+  return pathApi.join(resolveOpenSpecCacheRoot(options), 'task-graph');
+}
+
+export function computeOrgTaskGraphScopeHash(
+  canonicalChangeDir: string,
+  sourceRelativePath: string
+): string {
+  return createHash('sha256')
+    .update(`${canonicalChangeDir}\0${sourceRelativePath}`, 'utf-8')
+    .digest('hex')
+    .slice(0, 16);
+}
+
+export function resolveOrgTaskGraphCachePath(cacheDir: string, sourceSha256: string): string {
+  if (!/^[a-f0-9]{64}$/.test(sourceSha256)) {
+    throw new Error(`Invalid Org task source SHA-256 for cache key: ${sourceSha256}`);
+  }
+  return path.join(cacheDir, `${sourceSha256}.json`);
+}
+
 export function resolveOrgTaskGraphPaths(
   changeDir: string,
-  sourcePath: string
+  sourcePath: string,
+  options: ResolveOrgTaskGraphPathsOptions = {}
 ): ResolvedOrgTaskGraphPaths {
   const resolvedChangeDir = path.resolve(changeDir);
   const canonicalChangeDir = FileSystemUtils.canonicalizeExistingPath(resolvedChangeDir);
@@ -586,7 +658,6 @@ export function resolveOrgTaskGraphPaths(
       : resolvedChangeDir;
 
   FileSystemUtils.assertPathWithin(sourceCheckRoot, candidateSource);
-  FileSystemUtils.assertPathWithin(canonicalChangeDir, path.join(canonicalChangeDir, ORG_TASK_GRAPH_FILENAME));
 
   const canonicalSourcePath = nodeFs.existsSync(candidateSource)
     ? FileSystemUtils.canonicalizeExistingPath(candidateSource)
@@ -609,11 +680,20 @@ export function resolveOrgTaskGraphPaths(
     throw new Error(`Resolved Org task source path is outside change directory: ${sourcePath}`);
   }
 
+  const scopeHash = computeOrgTaskGraphScopeHash(canonicalChangeDir, sourceRelativePath);
+  const cacheDir = path.join(resolveOrgTaskGraphCacheRoot(options), scopeHash);
+  const graphPath =
+    options.sourceSha256 !== undefined
+      ? resolveOrgTaskGraphCachePath(cacheDir, options.sourceSha256)
+      : path.join(cacheDir, ORG_TASK_GRAPH_FILENAME);
+
   return {
     changeDir: canonicalChangeDir,
     sourcePath: canonicalSourcePath,
     sourceRelativePath,
-    graphPath: path.join(canonicalChangeDir, ORG_TASK_GRAPH_FILENAME),
+    scopeHash,
+    cacheDir,
+    graphPath,
     lockPath: path.join(path.dirname(canonicalSourcePath), '.tasks.org.lock'),
   };
 }
@@ -670,18 +750,18 @@ export function validatePersistedOrgTaskGraph(
   } catch (error) {
     return invalid(
       'corrupt_json',
-      `Corrupt task-graph.json: ${error instanceof Error ? error.message : String(error)}`
+      `Corrupt task graph cache: ${error instanceof Error ? error.message : String(error)}`
     );
   }
 
   if (!isPlainRecord(parsed)) {
-    return invalid('invalid_structure', 'Invalid task-graph.json: expected a JSON object.');
+    return invalid('invalid_structure', 'Invalid task graph cache: expected a JSON object.');
   }
 
   if (parsed.formatVersion !== ORG_TASK_GRAPH_FORMAT_VERSION) {
     return invalid(
       'unsupported_format_version',
-      `Unsupported task-graph.json formatVersion ${String(parsed.formatVersion)} (expected ${ORG_TASK_GRAPH_FORMAT_VERSION}).`
+      `Unsupported task graph cache formatVersion ${String(parsed.formatVersion)} (expected ${ORG_TASK_GRAPH_FORMAT_VERSION}).`
     );
   }
 
@@ -719,17 +799,17 @@ export function validatePersistedOrgTaskGraph(
     !Array.isArray(parsed.cycleEdges) ||
     !Array.isArray(parsed.diagnostics)
   ) {
-    return invalid('invalid_structure', 'Invalid task-graph.json top-level fields.');
+    return invalid('invalid_structure', 'Invalid task graph cache top-level fields.');
   }
 
   const nodeById = new Map<string, PersistedOrgTaskNode>();
   let leafCount = 0;
   for (const rawNode of parsed.nodes) {
     if (!validatePersistedNode(rawNode)) {
-      return invalid('invalid_structure', 'Invalid task-graph.json node entry.');
+      return invalid('invalid_structure', 'Invalid task graph cache node entry.');
     }
     if (nodeById.has(rawNode.taskId)) {
-      return invalid('invalid_structure', `Duplicate taskId '${rawNode.taskId}' in task-graph.json.`);
+      return invalid('invalid_structure', `Duplicate taskId '${rawNode.taskId}' in task graph cache.`);
     }
     nodeById.set(rawNode.taskId, rawNode);
     if (rawNode.role === 'leaf') leafCount++;
@@ -786,19 +866,19 @@ export function validatePersistedOrgTaskGraph(
       typeof rawEdge.resolved !== 'boolean' ||
       rawEdge.resolved !== nodeById.has(rawEdge.toTaskId)
     ) {
-      return invalid('invalid_structure', 'Invalid task-graph.json edge entry.');
+      return invalid('invalid_structure', 'Invalid task graph cache edge entry.');
     }
   }
 
   for (const edge of parsed.cycleEdges) {
     if (!validateCycleEdge(edge)) {
-      return invalid('invalid_structure', 'Invalid task-graph.json cycleEdge entry.');
+      return invalid('invalid_structure', 'Invalid task graph cache cycleEdge entry.');
     }
   }
 
   for (const diag of parsed.diagnostics) {
     if (!isPlainRecord(diag) || typeof diag.code !== 'string') {
-      return invalid('invalid_structure', 'Invalid task-graph.json diagnostic entry.');
+      return invalid('invalid_structure', 'Invalid task graph cache diagnostic entry.');
     }
     if (diag.code === 'dangling_dependency') {
       if (
@@ -810,7 +890,7 @@ export function validatePersistedOrgTaskGraph(
         !isNonEmptyString(diag.dependencyId) ||
         !isNonEmptyString(diag.message)
       ) {
-        return invalid('invalid_structure', 'Invalid dangling_dependency diagnostic in task-graph.json.');
+        return invalid('invalid_structure', 'Invalid dangling_dependency diagnostic in task graph cache.');
       }
     } else if (diag.code === 'dependency_cycle') {
       if (
@@ -826,10 +906,10 @@ export function validatePersistedOrgTaskGraph(
         !diag.path.every(validateStep) ||
         !isNonEmptyString(diag.message)
       ) {
-        return invalid('invalid_structure', 'Invalid dependency_cycle diagnostic in task-graph.json.');
+        return invalid('invalid_structure', 'Invalid dependency_cycle diagnostic in task graph cache.');
       }
     } else {
-      return invalid('invalid_structure', `Unknown diagnostic code '${diag.code}' in task-graph.json.`);
+      return invalid('invalid_structure', `Unknown diagnostic code '${diag.code}' in task graph cache.`);
     }
   }
 
@@ -948,19 +1028,13 @@ export async function writeOrgTaskGraphAtomically(
   sourcePath: string,
   graph: PersistedOrgTaskGraph
 ): Promise<string> {
-  const paths = resolveOrgTaskGraphPaths(changeDir, sourcePath);
+  const paths = resolveOrgTaskGraphPaths(changeDir, sourcePath, {
+    sourceSha256: graph.sourceSha256,
+  });
   const staged = await stageOrgTaskGraph(paths.graphPath, graph);
   await staged.publish();
   return paths.graphPath;
 }
-
-const makeGraphLockError = (graphPath: string) =>
-  makeLockErrorFactory({
-    createSubject: 'the Org tasks lock file',
-    busyMessage: `Org tasks lock is busy while refreshing ${graphPath}.`,
-    code: 'graph_not_persisted',
-    target: graphPath,
-  });
 
 async function tryReadValidatedGraph(
   graphPath: string,
@@ -1007,7 +1081,8 @@ export async function loadOrgTaskGraph(
   }
 
   const sourceSha256 = computeOrgTaskSourceSha256(sourceBytes);
-  const cached = await tryReadValidatedGraph(paths.graphPath, {
+  const graphPath = resolveOrgTaskGraphCachePath(paths.cacheDir, sourceSha256);
+  const cached = await tryReadValidatedGraph(graphPath, {
     sourcePath: paths.sourceRelativePath,
     sourceSha256,
   });
@@ -1018,7 +1093,7 @@ export async function loadOrgTaskGraph(
       sourceRelativePath: paths.sourceRelativePath,
       sourceSha256,
       sourceBytes,
-      graphPath: paths.graphPath,
+      graphPath,
       graph: cached.graph,
       source: 'cache',
       persisted: true,
@@ -1040,7 +1115,7 @@ export async function loadOrgTaskGraph(
       sourceRelativePath: paths.sourceRelativePath,
       sourceSha256,
       sourceBytes,
-      graphPath: paths.graphPath,
+      graphPath,
       graph,
       source: 'rebuilt',
       invalidationReason: cached.reason,
@@ -1050,112 +1125,46 @@ export async function loadOrgTaskGraph(
     };
   }
 
-  const nonPersisted = (
-    code: OrgTaskGraphPersistenceWarning['code'],
-    message: string
-  ): LoadOrgTaskGraphResult => ({
-    missing: false,
-    sourcePath: paths.sourcePath,
-    sourceRelativePath: paths.sourceRelativePath,
-    sourceSha256,
-    sourceBytes,
-    graphPath: paths.graphPath,
-    graph,
-    source: 'rebuilt',
-    invalidationReason: cached.reason,
-    persisted: false,
-    persistenceWarning: { code, message },
-    doc,
-    execution,
-  });
-
-  let lock: nodeFs.promises.FileHandle;
+  let staged: StagedOrgTaskGraph | undefined;
   try {
-    lock = await acquireFileLock({
-      lockPath: paths.lockPath,
-      timeoutMs: options.lockTimeoutMs,
-      errorFor: makeGraphLockError(paths.graphPath),
-    });
-  } catch (error) {
-    return nonPersisted(
-      'graph_not_persisted',
-      error instanceof Error ? error.message : String(error)
-    );
-  }
-
-  try {
-    let lockedBytes: Buffer;
-    try {
-      lockedBytes = await fs.readFile(paths.sourcePath);
-    } catch (error) {
-      return nonPersisted(
-        'graph_refresh_skipped_concurrent_change',
-        `Skipped writing ${paths.graphPath}: source ${paths.sourcePath} changed concurrently (${error instanceof Error ? error.message : String(error)}).`
-      );
+    staged = await stageOrgTaskGraph(graphPath, graph);
+    if (options.publishGraph) {
+      await options.publishGraph(staged);
+    } else {
+      await staged.publish();
     }
-
-    if (computeOrgTaskSourceSha256(lockedBytes) !== sourceSha256) {
-      return nonPersisted(
-        'graph_refresh_skipped_concurrent_change',
-        `Skipped writing ${paths.graphPath}: ${paths.sourcePath} changed before lock acquisition.`
-      );
-    }
-
-    const lockedCache = await tryReadValidatedGraph(paths.graphPath, {
-      sourcePath: paths.sourceRelativePath,
+    return {
+      missing: false,
+      sourcePath: paths.sourcePath,
+      sourceRelativePath: paths.sourceRelativePath,
       sourceSha256,
-    });
-    if (lockedCache.hit) {
+      sourceBytes,
+      graphPath,
+      graph,
+      source: 'rebuilt',
+      invalidationReason: cached.reason,
+      persisted: true,
+      doc,
+      execution,
+    };
+  } catch (error) {
+    await staged?.cleanup();
+    if (isCacheWriteFailure(error) || options.publishGraph !== undefined) {
       return {
         missing: false,
         sourcePath: paths.sourcePath,
         sourceRelativePath: paths.sourceRelativePath,
         sourceSha256,
         sourceBytes,
-        graphPath: paths.graphPath,
-        graph: lockedCache.graph,
-        source: 'rebuilt',
-        invalidationReason: cached.reason,
-        persisted: true,
-        doc,
-        execution,
-      };
-    }
-
-    let staged: StagedOrgTaskGraph | undefined;
-    try {
-      await cleanupOrphanedOrgTaskTempFiles([paths.sourcePath, paths.graphPath]);
-      staged = await stageOrgTaskGraph(paths.graphPath, graph);
-      if (options.publishGraph) {
-        await options.publishGraph(staged);
-      } else {
-        await staged.publish();
-      }
-      return {
-        missing: false,
-        sourcePath: paths.sourcePath,
-        sourceRelativePath: paths.sourceRelativePath,
-        sourceSha256,
-        sourceBytes,
-        graphPath: paths.graphPath,
+        graphPath,
         graph,
         source: 'rebuilt',
         invalidationReason: cached.reason,
-        persisted: true,
+        persisted: false,
         doc,
         execution,
       };
-    } catch (error) {
-      await staged?.cleanup();
-      if (isReadOnlyFsError(error) || options.publishGraph !== undefined) {
-        return nonPersisted(
-          'graph_not_persisted',
-          error instanceof Error ? error.message : String(error)
-        );
-      }
-      throw error;
     }
-  } finally {
-    await releaseFileLock(lock, paths.lockPath);
+    throw error;
   }
 }

@@ -32,6 +32,7 @@ export const ArtifactSchema = z.object({
   description: z.string(),
   template: relativePathSchema('template field'),
   instruction: z.string().optional(),
+  optional: z.boolean().optional(),
   requires: z.array(z.string()).default([]),
 });
 

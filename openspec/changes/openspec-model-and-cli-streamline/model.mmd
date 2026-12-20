@@ -1,0 +1,21 @@
+%% openspec-model: scope=persistent target=change-lifecycle
+stateDiagram-v2
+    [*] --> Proposed : new_change [check: valid_kebab_id] / create_change_dir # 仅写入基础目录与元数据
+    Proposed --> Specified : author_specs [check: has_delta_or_skip_specs] / write_spec_deltas # 必需层：外部契约
+    Specified --> Modeled : author_model [agent: state_machine_needed] / write_model_mmd # 可选层：顶层状态机抽象
+    Specified --> Planned : author_tasks [check: specs_ready] / generate_tasks_with_auto_ids # 跳过可选 model 与 design 时直接进入任务派生
+    Modeled --> Planned : author_tasks [check: model_valid] / derive_leaf_tasks # 从模型派生原子叶子任务
+    Planned --> Validating : run_validate [check: incremental_enabled] / compute_content_hashes # 按内容哈希增量触发双检查器
+    Validating --> Planned : validation_failed [check: model_or_graph_error] / emit_diagnostics # 阻断并指出具体路径与行号
+    Validating --> Executing : validation_passed [check: changed_checkers_clean] / unlock_wave_dispatch # 仅复核变更项，未改动项跳过
+    Planned --> Revising : update_change [agent: contract_or_split_changed] / pause_dispatch # 契约、目标或任务拆分变更时暂停派发
+    Executing --> Revising : update_change [agent: contract_or_split_changed] / pause_dispatch # 执行中发现范围或颗粒度问题，触发 UpdateChange 修订
+    Revising --> Planned : finish_revision [check: validate_strict_passed] / resume_ready # validate --strict 通过后回到就绪态 Ready
+    Revising --> Executing : finish_revision [check: validate_strict_passed] / resume_implementing # validate --strict 通过后回到实施态 Implementing
+    Executing --> Executing : run_wave [check: disjoint_files_and_resources] / execute_leaves_and_record_evidence # 缓存任务图存于系统临时目录，不进 Git
+    Executing --> Executing : verify_leaf [review: independent_acceptance_passed] / record_pass_evidence # 外部独立模型/Reviewer 验收通过
+    Executing --> PreArchiveCheck : request_archive [check: all_leaves_closed] / force_full_validation # 归档前全量兜底，忽略增量跳过
+    PreArchiveCheck --> Executing : full_check_failed [check: any_spec_model_or_graph_error] / block_archive # 全量检查失败时保持活跃目录不变
+    PreArchiveCheck --> Archived : full_check_passed [check: model_persistent] / promote_model_and_merge_specs # 长期模型提升合并至 openspec/models/
+    PreArchiveCheck --> Archived : full_check_passed [check: model_ephemeral_or_absent] / merge_specs_and_archive_change # 一次性模型仅随 change 归档
+    Archived --> [*] : move_completed [check: archive_verified] / release_claim # 释放归档声明并完成收尾

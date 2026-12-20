@@ -1,0 +1,605 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { promises as fs } from 'fs';
+import os from 'os';
+import path from 'path';
+import {
+  MODEL_VIEW_SIDECAR_FILENAME,
+  checkForbiddenModelViewSidecar,
+  checkStateMachineModel,
+  checkStateMachineModelFile,
+  isValidModelTarget,
+  parseStateMachineModel,
+  resolvePersistentModelPath,
+} from '../../src/core/model/index.js';
+
+describe('model.mmd state machine parser and checker', () => {
+  let tempDir: string;
+
+  beforeEach(async () => {
+    tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-model-test-'));
+  });
+
+  afterEach(async () => {
+    await fs.rm(tempDir, { recursive: true, force: true });
+  });
+
+  describe('valid stateDiagram-v2 syntax and lightweight transition labels', () => {
+    it('passes strict validation for a complete lifecycle state machine with 4-part labels', async () => {
+      const modelPath = path.join(tempDir, 'model.mmd');
+      const content = [
+        '%% openspec-model: scope=persistent target=change-lifecycle',
+        'stateDiagram-v2',
+        '    [*] --> Proposed : new_change [valid_kebab_id] / create_change_dir # 仅写入基础目录与元数据',
+        '    Proposed --> Specified : author_specs [has_delta_or_skip_specs] / write_spec_deltas # 必需层：外部契约',
+        '    Specified --> Modeled : author_model [state_machine_needed] / write_model_mmd # 可选层',
+        '    Specified --> Planned : author_tasks [specs_ready] / generate_tasks # 跳过可选层',
+        '    Modeled --> Planned : author_tasks [model_valid] / derive_leaf_tasks # 从模型派生任务',
+        '    Planned --> Executing : run_validate [clean] / unlock_waves # 启动执行',
+        '    Executing --> Executing : run_wave [disjoint_files] / record_evidence # 循环波次',
+        '    Executing --> Archived : request_archive [model_persistent] / promote_model # 长期提升',
+        '    Executing --> Archived : request_archive [model_ephemeral] / archive_only # 一次性归档',
+        '    Archived --> [*] : move_completed [verified] / release_claim # 收尾',
+      ].join('\n');
+      await fs.writeFile(modelPath, content, 'utf-8');
+
+      const result = await checkStateMachineModelFile(modelPath, { strict: true });
+
+      expect(result.valid).toBe(true);
+      expect(result.summary).toEqual({ errors: 0, warnings: 0, info: 0 });
+      expect(result.model.metadata).toEqual({
+        scope: 'persistent',
+        target: 'change-lifecycle',
+        line: 1,
+        explicit: true,
+      });
+      expect(result.model.transitions).toHaveLength(10);
+      expect(result.model.transitions[0]).toMatchObject({
+        from: '[*]',
+        to: 'Proposed',
+        event: 'new_change',
+        guard: 'valid_kebab_id',
+        effect: 'create_change_dir',
+        note: '仅写入基础目录与元数据',
+        line: 3,
+      });
+    });
+
+    it('parses all optional combinations of event [guard] / effect # note and CRLF/BOM', () => {
+      const content =
+        '\uFEFFstateDiagram-v2\r\n' +
+        '    [*] --> A\r\n' +
+        '    A --> B : start\r\n' +
+        '    B --> C : check [ratio / base > 1 && (ok || force)]\r\n' +
+        '    C --> D : proceed / emit_log\r\n' +
+        '    D --> E : [auto_ready] / run_hook # 自动跳转\r\n' +
+        '    E --> F : / cleanup_only # 仅副作用\r\n' +
+        '    F --> [*] : finish # 仅事件与备注\r\n';
+
+      const result = checkStateMachineModel(content, {
+        filePath: path.join(tempDir, 'crlf.mmd'),
+        strict: true,
+      });
+
+      expect(result.valid).toBe(true);
+      expect(result.model.transitions[0]).toEqual({
+        from: '[*]',
+        to: 'A',
+        line: 2,
+      });
+      expect(result.model.transitions[1]).toEqual({
+        from: 'A',
+        to: 'B',
+        rawLabel: 'start',
+        event: 'start',
+        line: 3,
+      });
+      expect(result.model.transitions[2]).toMatchObject({
+        event: 'check',
+        guard: 'ratio / base > 1 && (ok || force)',
+        line: 4,
+      });
+      expect(result.model.transitions[2].effect).toBeUndefined();
+      expect(result.model.transitions[2].note).toBeUndefined();
+      expect(result.model.transitions[3]).toMatchObject({
+        event: 'proceed',
+        effect: 'emit_log',
+        line: 5,
+      });
+      expect(result.model.transitions[3].guard).toBeUndefined();
+      expect(result.model.transitions[4]).toMatchObject({
+        guard: 'auto_ready',
+        effect: 'run_hook',
+        note: '自动跳转',
+        line: 6,
+      });
+      expect(result.model.transitions[4].event).toBeUndefined();
+      expect(result.model.transitions[5]).toMatchObject({
+        effect: 'cleanup_only',
+        note: '仅副作用',
+        line: 7,
+      });
+      expect(result.model.transitions[5].event).toBeUndefined();
+      expect(result.model.transitions[5].guard).toBeUndefined();
+      expect(result.model.transitions[6]).toMatchObject({
+        event: 'finish',
+        note: '仅事件与备注',
+        line: 8,
+      });
+      expect(result.model.transitions[6].guard).toBeUndefined();
+      expect(result.model.transitions[6].effect).toBeUndefined();
+    });
+
+    it('keeps validation unchanged when only # notes, %% comments, or note descriptions change', () => {
+      const base = [
+        'stateDiagram-v2',
+        '    state "等待" as Idle',
+        '    state "完成" as Done',
+        '    [*] --> Idle : init [ready] / boot # 原始备注',
+        '    Idle --> Done : finish / seal # 原始结束',
+        '    Done --> [*]',
+      ].join('\n');
+
+      const edited = [
+        '%% 新增顶部注释',
+        'stateDiagram-v2',
+        '    %% 内部注释 [未闭合括号不会报错',
+        '    state "等待" as Idle',
+        '    note right of Idle',
+        '      节点描述包含 [未闭合 和 [] 与 Ghost --> Nowhere 以及 # 井号',
+        '    end note',
+        '    state "完成" as Done',
+        '    [*] --> Idle : init [ready] / boot # 修改后的备注 [未闭合也不影响]',
+        '    Idle --> Done : finish / seal # 另一段备注 []',
+        '    Done --> [*]',
+      ].join('\n');
+
+      const first = checkStateMachineModel(base, { strict: true });
+      const second = checkStateMachineModel(edited, { strict: true });
+
+      expect(first.valid).toBe(true);
+      expect(second.valid).toBe(true);
+      expect(second.issues).toEqual([]);
+    });
+  });
+
+  describe('node ID/label separation and native Mermaid notes', () => {
+    it('parses both `state "标题" as ID` and `ID : 标题` into { id, label } and extracts note descriptions', () => {
+      const content = [
+        'stateDiagram-v2',
+        '    state "待提案" as Proposed',
+        '    Specified : 规格已定',
+        '    [*] --> Proposed : create',
+        '    Proposed --> Specified : specify',
+        '    Specified --> Done : complete',
+        '    Done --> [*]',
+        '    note right of Proposed',
+        '      记录需求动机与边界。',
+        '        - 不包含实现细节',
+        '    end note',
+        '    note left of Specified : 外部可观测契约说明',
+      ].join('\n');
+
+      const result = checkStateMachineModel(content, { strict: true });
+
+      expect(result.valid).toBe(true);
+      const byId = new Map(result.model.states.map((state) => [state.id, state]));
+      expect(byId.get('Proposed')).toMatchObject({
+        id: 'Proposed',
+        label: '待提案',
+        description: '记录需求动机与边界。\n  - 不包含实现细节',
+      });
+      expect(byId.get('Specified')).toMatchObject({
+        id: 'Specified',
+        label: '规格已定',
+        description: '外部可观测契约说明',
+      });
+      expect(byId.get('Done')).toMatchObject({
+        id: 'Done',
+        label: 'Done',
+      });
+      expect(byId.get('Done')?.description).toBeUndefined();
+    });
+
+    it('updates implicit node label when label declaration appears after transitions', () => {
+      const content = [
+        'stateDiagram-v2',
+        '    [*] --> Review : submit',
+        '    Review --> [*] : approve',
+        '    Review : 人工复核',
+      ].join('\n');
+
+      const parsed = parseStateMachineModel(content);
+      expect(parsed.issues).toEqual([]);
+      expect(parsed.model.states).toEqual([
+        expect.objectContaining({
+          id: 'Review',
+          label: '人工复核',
+        }),
+      ]);
+    });
+
+    it('reports ERROR for unclosed note blocks or notes targeting unknown states', () => {
+      const unclosed = [
+        'stateDiagram-v2',
+        '    [*] --> Ready',
+        '    Ready --> [*]',
+        '    note right of Ready',
+        '      忘记写结束标记',
+      ].join('\n');
+
+      const unclosedResult = checkStateMachineModel(unclosed, {
+        filePath: path.join(tempDir, 'unclosed-note.mmd'),
+      });
+      expect(unclosedResult.valid).toBe(false);
+      expect(unclosedResult.issues).toContainEqual(
+        expect.objectContaining({
+          level: 'ERROR',
+          path: path.join(tempDir, 'unclosed-note.mmd'),
+          line: 4,
+        }),
+      );
+
+      const unknownTarget = [
+        'stateDiagram-v2',
+        '    [*] --> Ready',
+        '    Ready --> [*]',
+        '    note left of Ghost',
+        '      不存在的状态',
+        '    end note',
+      ].join('\n');
+
+      const unknownResult = checkStateMachineModel(unknownTarget, {
+        filePath: path.join(tempDir, 'unknown-note.mmd'),
+      });
+      expect(unknownResult.valid).toBe(false);
+      expect(unknownResult.issues).toContainEqual(
+        expect.objectContaining({
+          level: 'ERROR',
+          path: path.join(tempDir, 'unknown-note.mmd'),
+          line: 4,
+        }),
+      );
+    });
+  });
+
+  describe('guard syntax validation with file path and line number', () => {
+    it('rejects empty [], unclosed [guard, multiple guards, unbalanced parens, and control chars', () => {
+      const modelPath = path.join(tempDir, 'bad-guards.mmd');
+      const content = [
+        'stateDiagram-v2',
+        '    [*] --> A : start [] / init',
+        '    A --> B : step [unclosed / run',
+        '    B --> C : step [g1] [g2] / run',
+        '    C --> D : step [a && (b] / run',
+        '    D --> E : step [bad\tguard] / run',
+        '    E --> [*] : done / effect [misplaced]',
+      ].join('\n');
+
+      const result = checkStateMachineModel(content, { filePath: modelPath });
+
+      expect(result.valid).toBe(false);
+      const errorLines = result.issues
+        .filter((issue) => issue.level === 'ERROR')
+        .map((issue) => ({ path: issue.path, line: issue.line }));
+
+      expect(errorLines).toEqual([
+        { path: modelPath, line: 2 },
+        { path: modelPath, line: 3 },
+        { path: modelPath, line: 4 },
+        { path: modelPath, line: 5 },
+        { path: modelPath, line: 6 },
+        { path: modelPath, line: 7 },
+      ]);
+    });
+
+    it('rejects missing stateDiagram-v2 header', () => {
+      const modelPath = path.join(tempDir, 'no-header.mmd');
+      const result = checkStateMachineModel('flowchart TD\n    A --> B\n', {
+        filePath: modelPath,
+      });
+
+      expect(result.valid).toBe(false);
+      expect(result.issues[0]).toMatchObject({
+        level: 'ERROR',
+        path: modelPath,
+        line: 1,
+      });
+    });
+  });
+
+  describe('structural graph checks (reachability, initial transition, deadlock, duplicates, composites)', () => {
+    it('reports ERROR when initial [*] transition is missing', () => {
+      const modelPath = path.join(tempDir, 'no-initial.mmd');
+      const content = [
+        'stateDiagram-v2',
+        '    A --> B : move',
+        '    B --> [*]',
+      ].join('\n');
+
+      const result = checkStateMachineModel(content, { filePath: modelPath });
+
+      expect(result.valid).toBe(false);
+      expect(result.issues).toContainEqual(
+        expect.objectContaining({
+          level: 'ERROR',
+          path: modelPath,
+          message: expect.stringContaining('[*]'),
+        }),
+      );
+    });
+
+    it('reports ERROR naming unreachable isolated states with their declaration line', () => {
+      const modelPath = path.join(tempDir, 'unreachable.mmd');
+      const content = [
+        'stateDiagram-v2',
+        '    [*] --> Start : go',
+        '    Start --> [*] : stop',
+        '    state "孤立节点" as Orphan',
+        '    GhostA --> GhostB : jump',
+      ].join('\n');
+
+      const result = checkStateMachineModel(content, { filePath: modelPath });
+
+      expect(result.valid).toBe(false);
+      const errors = result.issues.filter((issue) => issue.level === 'ERROR');
+      expect(errors).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            path: modelPath,
+            line: 4,
+            message: expect.stringContaining('Orphan'),
+          }),
+          expect.objectContaining({
+            path: modelPath,
+            line: 5,
+            message: expect.stringContaining('GhostA'),
+          }),
+          expect.objectContaining({
+            path: modelPath,
+            line: 5,
+            message: expect.stringContaining('GhostB'),
+          }),
+        ]),
+      );
+    });
+
+    it('reports WARNING for deadlock non-terminal states without outgoing transitions and fails in strict mode', () => {
+      const modelPath = path.join(tempDir, 'deadlock.mmd');
+      const content = [
+        'stateDiagram-v2',
+        '    [*] --> Active : start',
+        '    Active --> Stuck : fail',
+      ].join('\n');
+
+      const relaxed = checkStateMachineModel(content, { filePath: modelPath, strict: false });
+      expect(relaxed.valid).toBe(true);
+      expect(relaxed.summary.warnings).toBe(1);
+      expect(relaxed.issues[0]).toMatchObject({
+        level: 'WARNING',
+        path: modelPath,
+        message: expect.stringContaining('Stuck'),
+      });
+
+      const strict = checkStateMachineModel(content, { filePath: modelPath, strict: true });
+      expect(strict.valid).toBe(false);
+      expect(strict.summary.warnings).toBe(1);
+    });
+
+    it('reports WARNING for duplicate indistinguishable transitions with identical (from, to, event, guard)', () => {
+      const modelPath = path.join(tempDir, 'duplicate.mmd');
+      const content = [
+        'stateDiagram-v2',
+        '    [*] --> A : init',
+        '    A --> B : retry [allowed] / first_effect # 备注1',
+        '    A --> B : retry [allowed] / second_effect # 备注2',
+        '    B --> [*]',
+      ].join('\n');
+
+      const result = checkStateMachineModel(content, { filePath: modelPath, strict: true });
+
+      expect(result.valid).toBe(false);
+      expect(result.issues).toContainEqual(
+        expect.objectContaining({
+          level: 'WARNING',
+          path: modelPath,
+          line: 4,
+        }),
+      );
+    });
+
+    it('supports simple composite state blocks and checks inner reachability', () => {
+      const validComposite = [
+        'stateDiagram-v2',
+        '    [*] --> Active : boot',
+        '    state "运行中" as Active {',
+        '        [*] --> Running : enter',
+        '        Running --> Paused : pause',
+        '        Paused --> Running : resume',
+        '        Running --> [*] : finish',
+        '    }',
+        '    Active --> [*] : shutdown',
+      ].join('\n');
+
+      const validResult = checkStateMachineModel(validComposite, { strict: true });
+      expect(validResult.valid).toBe(true);
+      expect(validResult.model.states).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: 'Active', label: '运行中', isComposite: true }),
+          expect.objectContaining({ id: 'Running', parentId: 'Active' }),
+          expect.objectContaining({ id: 'Paused', parentId: 'Active' }),
+        ]),
+      );
+
+      const unclosedComposite = [
+        'stateDiagram-v2',
+        '    [*] --> Active',
+        '    state Active {',
+        '        [*] --> Running',
+        '        Running --> [*]',
+      ].join('\n');
+
+      const unclosedResult = checkStateMachineModel(unclosedComposite);
+      expect(unclosedResult.valid).toBe(false);
+      expect(unclosedResult.issues).toContainEqual(
+        expect.objectContaining({ level: 'ERROR', line: 3 }),
+      );
+    });
+  });
+
+  describe('openspec-model header metadata and cross-platform path containment', () => {
+    it('defaults to ephemeral scope when metadata header is omitted', () => {
+      const content = [
+        'stateDiagram-v2',
+        '    [*] --> Ready : start',
+        '    Ready --> [*] : done',
+      ].join('\n');
+
+      const result = checkStateMachineModel(content, { strict: true });
+      expect(result.valid).toBe(true);
+      expect(result.model.metadata).toEqual({
+        scope: 'ephemeral',
+        explicit: false,
+      });
+    });
+
+    it('rejects persistent scope without target or with invalid/traversal targets', () => {
+      const missingTarget = [
+        '%% openspec-model: scope=persistent',
+        'stateDiagram-v2',
+        '    [*] --> Ready',
+        '    Ready --> [*]',
+      ].join('\n');
+      const missingRes = checkStateMachineModel(missingTarget);
+      expect(missingRes.valid).toBe(false);
+      expect(missingRes.issues[0]).toMatchObject({ level: 'ERROR', line: 1 });
+
+      for (const badTarget of [
+        '../escape',
+        '..\\escape',
+        'nested/model',
+        'nested\\model',
+        'C:\\evil',
+        'UpperCase',
+        'bad_underscore',
+        'model.mmd',
+      ]) {
+        expect(isValidModelTarget(badTarget)).toBe(false);
+        const content = [
+          `%% openspec-model: scope=persistent target=${badTarget}`,
+          'stateDiagram-v2',
+          '    [*] --> Ready',
+          '    Ready --> [*]',
+        ].join('\n');
+        const res = checkStateMachineModel(content);
+        expect(res.valid).toBe(false);
+        expect(res.issues[0]).toMatchObject({ level: 'ERROR', line: 1 });
+      }
+    });
+
+    it('enforces target containment on both native paths and Windows backslash/drive paths', async () => {
+      const modelsDir = path.join(tempDir, 'openspec', 'models');
+      await fs.mkdir(modelsDir, { recursive: true });
+
+      const resolvedNative = resolvePersistentModelPath(modelsDir, 'change-lifecycle');
+      expect(resolvedNative).toBe(path.join(modelsDir, 'change-lifecycle.mmd'));
+
+      const winModelsDir = 'C:\\workspace\\repo\\openspec\\models';
+      const resolvedWin = resolvePersistentModelPath(
+        winModelsDir,
+        'change-lifecycle',
+        path.win32,
+      );
+      expect(resolvedWin).toBe('C:\\workspace\\repo\\openspec\\models\\change-lifecycle.mmd');
+
+      expect(() =>
+        resolvePersistentModelPath(winModelsDir, '..\\outside', path.win32),
+      ).toThrow();
+      expect(() =>
+        resolvePersistentModelPath(winModelsDir, 'D:\\outside', path.win32),
+      ).toThrow();
+
+      // Verify symlink escape inside real modelsDir is rejected
+      const outsideFile = path.join(tempDir, 'outside.mmd');
+      await fs.writeFile(outsideFile, 'stateDiagram-v2\n', 'utf-8');
+      const linkPath = path.join(modelsDir, 'linked-escape.mmd');
+      await fs.symlink(outsideFile, linkPath);
+
+      expect(() => resolvePersistentModelPath(modelsDir, 'linked-escape')).toThrow();
+
+      const symlinkModel = [
+        '%% openspec-model: scope=persistent target=linked-escape',
+        'stateDiagram-v2',
+        '    [*] --> Ready',
+        '    Ready --> [*]',
+      ].join('\n');
+      const symlinkCheck = checkStateMachineModel(symlinkModel, {
+        filePath: path.join(tempDir, 'model.mmd'),
+        modelsDir,
+      });
+      expect(symlinkCheck.valid).toBe(false);
+      expect(symlinkCheck.issues[0]).toMatchObject({
+        level: 'ERROR',
+        path: path.join(tempDir, 'model.mmd'),
+        line: 1,
+      });
+    });
+  });
+
+  describe('file-isolated namespaces and forbidden model.view.json sidecar', () => {
+    it('validates two independent model files sharing identical state names without global registry', async () => {
+      const modelsDir = path.join(tempDir, 'openspec', 'models');
+      await fs.mkdir(modelsDir, { recursive: true });
+
+      const authPath = path.join(modelsDir, 'auth-flow.mmd');
+      const syncPath = path.join(modelsDir, 'sync-flow.mmd');
+
+      const sharedBody = [
+        'stateDiagram-v2',
+        '    state "空闲" as Idle',
+        '    state "失败" as Failed',
+        '    [*] --> Idle : boot',
+        '    Idle --> Failed : fail [retry_exhausted]',
+        '    Failed --> [*] : reset',
+        '    Idle --> [*] : shutdown',
+      ].join('\n');
+
+      await fs.writeFile(authPath, sharedBody, 'utf-8');
+      await fs.writeFile(syncPath, sharedBody, 'utf-8');
+
+      const authResult = await checkStateMachineModelFile(authPath, { strict: true });
+      const syncResult = await checkStateMachineModelFile(syncPath, { strict: true });
+
+      expect(authResult.valid).toBe(true);
+      expect(syncResult.valid).toBe(true);
+
+      const entries = await fs.readdir(modelsDir);
+      expect(entries.sort()).toEqual(['auth-flow.mmd', 'sync-flow.mmd']);
+    });
+
+    it('warns when model.view.json exists in a change directory and never creates one', async () => {
+      const changeDir = path.join(tempDir, 'openspec', 'changes', 'sample-change');
+      await fs.mkdir(changeDir, { recursive: true });
+      const modelPath = path.join(changeDir, 'model.mmd');
+      await fs.writeFile(
+        modelPath,
+        'stateDiagram-v2\n    [*] --> Ready\n    Ready --> [*]\n',
+        'utf-8',
+      );
+
+      expect(checkForbiddenModelViewSidecar(changeDir)).toBeNull();
+
+      await checkStateMachineModelFile(modelPath, { strict: true });
+      const entriesAfterCheck = await fs.readdir(changeDir);
+      expect(entriesAfterCheck).not.toContain(MODEL_VIEW_SIDECAR_FILENAME);
+
+      const sidecarPath = path.join(changeDir, MODEL_VIEW_SIDECAR_FILENAME);
+      await fs.writeFile(sidecarPath, '{"zoom": 1}\n', 'utf-8');
+
+      const issue = checkForbiddenModelViewSidecar(changeDir);
+      expect(issue).toMatchObject({
+        level: 'WARNING',
+        path: sidecarPath,
+      });
+    });
+  });
+});

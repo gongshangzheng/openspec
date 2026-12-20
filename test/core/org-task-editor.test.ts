@@ -11,10 +11,10 @@ import {
 import { parseOrgTasksDocument, readOrgTasks } from '../../src/core/parsers/org-tasks.js';
 import { evaluateOrgTaskExecution, selectNextOrgTask } from '../../src/core/org-task-execution.js';
 import {
-  ORG_TASK_GRAPH_FILENAME,
   buildPersistedOrgTaskGraph,
   computeOrgTaskSourceSha256,
   loadOrgTaskGraph,
+  resolveOrgTaskGraphPaths,
   validatePersistedOrgTaskGraph,
 } from '../../src/core/org-task-graph-store.js';
 import {
@@ -3653,18 +3653,32 @@ describe('org-task-editor (leaf-v1 split preserving acceptance identity)', () =>
 });
 
 describe('org-task-editor (unified commit graph refresh for structural writes)', () => {
+  let tempRoot: string;
   let tempDir: string;
+  let cacheDir: string;
   let sourcePath: string;
-  let graphPath: string;
+  let previousCacheDir: string | undefined;
+
+  const expectedGraphPath = (sha: string) =>
+    resolveOrgTaskGraphPaths(tempDir, sourcePath, { sourceSha256: sha }).graphPath;
 
   beforeEach(() => {
-    tempDir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-commit-graph-')));
+    tempRoot = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-commit-graph-')));
+    tempDir = path.join(tempRoot, 'change');
+    cacheDir = path.join(tempRoot, 'cache');
+    fs.mkdirSync(tempDir, { recursive: true });
+    previousCacheDir = process.env.OPENSPEC_CACHE_DIR;
+    process.env.OPENSPEC_CACHE_DIR = cacheDir;
     sourcePath = path.join(tempDir, 'tasks.org');
-    graphPath = path.join(tempDir, ORG_TASK_GRAPH_FILENAME);
   });
 
   afterEach(() => {
-    fs.rmSync(tempDir, { recursive: true, force: true });
+    if (previousCacheDir === undefined) {
+      delete process.env.OPENSPEC_CACHE_DIR;
+    } else {
+      process.env.OPENSPEC_CACHE_DIR = previousCacheDir;
+    }
+    fs.rmSync(tempRoot, { recursive: true, force: true });
   });
 
   const baseDoc = () => {
@@ -3776,14 +3790,15 @@ describe('org-task-editor (unified commit graph refresh for structural writes)',
         taskId: 'id:extra-1',
       },
     },
-  ])('$label refreshes task-graph.json matching committed tasks.org while leaving preview non-writing', async ({ mutation, needsPreviewHash }) => {
+  ])('$label refreshes OS-cached graph matching committed tasks.org without creating repo graph files', async ({ mutation, needsPreviewHash }) => {
     const initial = baseDoc();
     await nodeFs.writeFile(sourcePath, initial, 'utf-8');
+    const initialSha = computeOrgTaskSourceSha256(await nodeFs.readFile(sourcePath));
 
     const preview = planOrgTaskMutation(initial, sourcePath, mutation);
     expect(preview.changed).toBe(true);
     expect(await nodeFs.readFile(sourcePath, 'utf-8')).toBe(initial);
-    await expect(nodeFs.stat(graphPath)).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(nodeFs.stat(expectedGraphPath(initialSha))).rejects.toMatchObject({ code: 'ENOENT' });
 
     const commitRes = await applyOrgTaskMutation(sourcePath, mutation, {
       changeDir: tempDir,
@@ -3794,6 +3809,8 @@ describe('org-task-editor (unified commit graph refresh for structural writes)',
 
     const committedBytes = await nodeFs.readFile(sourcePath);
     const committedSha = computeOrgTaskSourceSha256(committedBytes);
+    const graphPath = expectedGraphPath(committedSha);
+    expect(graphPath.startsWith(path.join(cacheDir, 'task-graph'))).toBe(true);
     expect(commitRes.graph).toEqual({
       path: graphPath,
       sourcePath: 'tasks.org',
@@ -3818,21 +3835,22 @@ describe('org-task-editor (unified commit graph refresh for structural writes)',
 
     const cacheLoad = await loadOrgTaskGraph({ changeDir: tempDir, sourcePath, mode: 'readonly' });
     expect(cacheLoad).toMatchObject({ missing: false, source: 'cache', persisted: true });
-    expect(await nodeFs.readdir(tempDir)).toEqual([ORG_TASK_GRAPH_FILENAME, 'tasks.org']);
+    expect(await nodeFs.readdir(tempDir)).toEqual(['tasks.org']);
   });
 
-  it('keeps both files untouched on no-op or rejection, and isolates stage/publish failure recovery', async () => {
-    const initial = baseDoc();
+  it('keeps source untouched on no-op/rejection/publishSource failure, and completes writes even when OS cache fails or is unwritable', async () => {
+    const initial = '\uFEFF' + baseDoc().replace(/\n/g, '\r\n');
     await nodeFs.writeFile(sourcePath, initial, 'utf-8');
-    await applyOrgTaskMutation(sourcePath, {
+    const seeded = await applyOrgTaskMutation(sourcePath, {
       type: 'edit',
       taskId: 'id:leaf-1',
       title: 'Seed Graph',
     });
     const stableBytes = await nodeFs.readFile(sourcePath);
-    const stableGraph = await nodeFs.readFile(graphPath);
+    const stableGraphPath = seeded.graph!.path;
+    const stableGraph = await nodeFs.readFile(stableGraphPath);
 
-    // No-op does not rewrite source or graph.
+    // No-op does not rewrite source or cache.
     const noopRes = await applyOrgTaskMutation(sourcePath, {
       type: 'edit',
       taskId: 'id:leaf-1',
@@ -3841,9 +3859,9 @@ describe('org-task-editor (unified commit graph refresh for structural writes)',
     expect(noopRes.applied).toBe(false);
     expect(noopRes.changed).toBe(false);
     expect(Buffer.compare(await nodeFs.readFile(sourcePath), stableBytes)).toBe(0);
-    expect(Buffer.compare(await nodeFs.readFile(graphPath), stableGraph)).toBe(0);
+    expect(Buffer.compare(await nodeFs.readFile(stableGraphPath), stableGraph)).toBe(0);
 
-    // Rejected mutation (dependency conflict) leaves both files untouched.
+    // Rejected mutation (dependency conflict) leaves source and cache untouched.
     await expect(
       applyOrgTaskMutation(sourcePath, {
         type: 'edit',
@@ -3852,27 +3870,9 @@ describe('org-task-editor (unified commit graph refresh for structural writes)',
       })
     ).rejects.toMatchObject({ diagnostic: { code: 'dependency_cycle' } });
     expect(Buffer.compare(await nodeFs.readFile(sourcePath), stableBytes)).toBe(0);
-    expect(Buffer.compare(await nodeFs.readFile(graphPath), stableGraph)).toBe(0);
+    expect(Buffer.compare(await nodeFs.readFile(stableGraphPath), stableGraph)).toBe(0);
 
-    // Failure during stageGraph aborts commit cleanly without modifying source or leaving temp files.
-    await expect(
-      applyOrgTaskMutation(
-        sourcePath,
-        { type: 'edit', taskId: 'id:leaf-1', title: 'Should Not Land' },
-        {
-          commitHooks: {
-            stageGraph: async () => {
-              throw new Error('simulated stageGraph failure');
-            },
-          },
-        }
-      )
-    ).rejects.toThrow('simulated stageGraph failure');
-    expect(Buffer.compare(await nodeFs.readFile(sourcePath), stableBytes)).toBe(0);
-    expect(Buffer.compare(await nodeFs.readFile(graphPath), stableGraph)).toBe(0);
-    expect((await nodeFs.readdir(tempDir)).sort()).toEqual([ORG_TASK_GRAPH_FILENAME, 'tasks.org']);
-
-    // Failure during publishSource aborts commit cleanly without modifying either formal file or leaving .tmp files.
+    // Failure during publishSource aborts commit cleanly without modifying source or leaving .tmp files.
     await expect(
       applyOrgTaskMutation(
         sourcePath,
@@ -3887,10 +3887,10 @@ describe('org-task-editor (unified commit graph refresh for structural writes)',
       )
     ).rejects.toThrow('simulated publishSource failure');
     expect(Buffer.compare(await nodeFs.readFile(sourcePath), stableBytes)).toBe(0);
-    expect(Buffer.compare(await nodeFs.readFile(graphPath), stableGraph)).toBe(0);
-    expect((await nodeFs.readdir(tempDir)).sort()).toEqual([ORG_TASK_GRAPH_FILENAME, 'tasks.org']);
+    expect(Buffer.compare(await nodeFs.readFile(stableGraphPath), stableGraph)).toBe(0);
+    expect(await nodeFs.readdir(tempDir)).toEqual(['tasks.org']);
 
-    // Failure during publishGraph reports source committed + repair_needed, keeps committed source, and next read rebuilds cleanly.
+    // Failure during publishGraph still commits tasks.org without warning noise, and next read rebuilds cleanly.
     const committedWithRepair = await applyOrgTaskMutation(
       sourcePath,
       { type: 'edit', taskId: 'id:leaf-1', title: 'Committed Despite Graph Failure' },
@@ -3904,53 +3904,80 @@ describe('org-task-editor (unified commit graph refresh for structural writes)',
     );
     expect(committedWithRepair.applied).toBe(true);
     expect(committedWithRepair.changed).toBe(true);
+    const committedText = await nodeFs.readFile(sourcePath, 'utf-8');
+    expect(committedText.startsWith('\uFEFF')).toBe(true);
+    expect(committedText).toContain('\r\n');
+    expect(committedText).toContain('Committed Despite Graph Failure');
     const committedSha = computeOrgTaskSourceSha256(await nodeFs.readFile(sourcePath));
     expect(committedWithRepair.graph).toEqual({
-      path: graphPath,
+      path: expectedGraphPath(committedSha),
       sourcePath: 'tasks.org',
       sourceSha256: committedSha,
       status: 'repair_needed',
       persisted: false,
-      warning: {
-        code: 'graph_repair_needed',
-        message: expect.stringContaining('Do not replay this task mutation'),
-      },
     });
-    expect(await nodeFs.readFile(sourcePath, 'utf-8')).toContain('Committed Despite Graph Failure');
-    expect((await nodeFs.readdir(tempDir)).sort()).toEqual([ORG_TASK_GRAPH_FILENAME, 'tasks.org']);
+    expect(await nodeFs.readdir(tempDir)).toEqual(['tasks.org']);
 
-    // Old graph is rejected (never reused), and refresh rebuilds the matching graph from source without replaying mutation.
     const readonlyAfterCrash = await loadOrgTaskGraph({ changeDir: tempDir, sourcePath, mode: 'readonly' });
     expect(readonlyAfterCrash).toMatchObject({
       missing: false,
       source: 'rebuilt',
-      invalidationReason: 'source_hash_mismatch',
+      invalidationReason: 'missing',
       persisted: false,
     });
     const repaired = await loadOrgTaskGraph({ changeDir: tempDir, sourcePath, mode: 'refresh' });
     expect(repaired).toMatchObject({
       missing: false,
       source: 'rebuilt',
-      invalidationReason: 'source_hash_mismatch',
+      invalidationReason: 'missing',
       persisted: true,
       sourceSha256: committedSha,
     });
+
+    // Unwritable OS cache directory never blocks task writes or reads.
+    const blockerFile = path.join(tempRoot, 'cache-blocker');
+    await nodeFs.writeFile(blockerFile, 'not-a-dir', 'utf-8');
+    process.env.OPENSPEC_CACHE_DIR = blockerFile;
+    const unwritableCommit = await applyOrgTaskMutation(sourcePath, {
+      type: 'edit',
+      taskId: 'id:leaf-1',
+      title: 'Committed With Unwritable Cache',
+    });
+    expect(unwritableCommit.applied).toBe(true);
+    expect(unwritableCommit.graph?.persisted).toBe(false);
+    expect(unwritableCommit.graph?.warning).toBeUndefined();
+    expect(await nodeFs.readFile(sourcePath, 'utf-8')).toContain('Committed With Unwritable Cache');
+    expect(await nodeFs.readdir(tempDir)).toEqual(['tasks.org']);
   });
 });
 
-describe('persisted task-graph.json refresh for status and evidence mutations', () => {
+describe('OS-cached task graph refresh for status and evidence mutations', () => {
+  let tempRoot: string;
   let tempDir: string;
+  let cacheDir: string;
   let sourcePath: string;
-  let graphPath: string;
+  let previousCacheDir: string | undefined;
+
+  const expectedGraphPath = (sha: string) =>
+    resolveOrgTaskGraphPaths(tempDir, sourcePath, { sourceSha256: sha }).graphPath;
 
   beforeEach(() => {
-    tempDir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-org-status-graph-')));
+    tempRoot = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-org-status-graph-')));
+    tempDir = path.join(tempRoot, 'change');
+    cacheDir = path.join(tempRoot, 'cache');
+    fs.mkdirSync(tempDir, { recursive: true });
+    previousCacheDir = process.env.OPENSPEC_CACHE_DIR;
+    process.env.OPENSPEC_CACHE_DIR = cacheDir;
     sourcePath = path.join(tempDir, 'tasks.org');
-    graphPath = path.join(tempDir, ORG_TASK_GRAPH_FILENAME);
   });
 
   afterEach(() => {
-    fs.rmSync(tempDir, { recursive: true, force: true });
+    if (previousCacheDir === undefined) {
+      delete process.env.OPENSPEC_CACHE_DIR;
+    } else {
+      process.env.OPENSPEC_CACHE_DIR = previousCacheDir;
+    }
+    fs.rmSync(tempRoot, { recursive: true, force: true });
   });
 
   const makePassBlock = (headingPrefix: string, criteriaText: string, recordedAt = '2026-12-03T00:00:00.000Z') => {
@@ -4208,18 +4235,19 @@ describe('persisted task-graph.json refresh for status and evidence mutations', 
         expect(graphRaw).not.toContain('CANCEL_PROSE_SECRET_REASON');
       },
     },
-  ])('$label refreshes task-graph.json matching committed tasks.org while leaving preview non-writing', async ({
+  ])('$label refreshes OS-cached graph matching committed tasks.org while leaving preview non-writing', async ({
     includeActiveLeaf,
     mutation,
     assertGraph,
   }) => {
     const initial = buildStatusFixture({ includeActiveLeaf });
     await nodeFs.writeFile(sourcePath, initial, 'utf-8');
+    const initialSha = computeOrgTaskSourceSha256(await nodeFs.readFile(sourcePath));
 
     const preview = planOrgTaskMutation(initial, sourcePath, mutation);
     expect(preview.changed).toBe(true);
     expect(await nodeFs.readFile(sourcePath, 'utf-8')).toBe(initial);
-    await expect(nodeFs.stat(graphPath)).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(nodeFs.stat(expectedGraphPath(initialSha))).rejects.toMatchObject({ code: 'ENOENT' });
 
     let publishGraphCalls = 0;
     const commitRes = await applyOrgTaskMutation(sourcePath, mutation, {
@@ -4238,6 +4266,7 @@ describe('persisted task-graph.json refresh for status and evidence mutations', 
     const committedBytes = await nodeFs.readFile(sourcePath);
     const committedText = committedBytes.toString('utf-8');
     const committedSha = computeOrgTaskSourceSha256(committedBytes);
+    const graphPath = expectedGraphPath(committedSha);
     expect(commitRes.graph).toEqual({
       path: graphPath,
       sourcePath: 'tasks.org',
@@ -4263,10 +4292,10 @@ describe('persisted task-graph.json refresh for status and evidence mutations', 
 
     const cacheLoad = await loadOrgTaskGraph({ changeDir: tempDir, sourcePath, mode: 'readonly' });
     expect(cacheLoad).toMatchObject({ missing: false, source: 'cache', persisted: true });
-    expect((await nodeFs.readdir(tempDir)).sort()).toEqual([ORG_TASK_GRAPH_FILENAME, 'tasks.org']);
+    expect(await nodeFs.readdir(tempDir)).toEqual(['tasks.org']);
   });
 
-  it('tracks evidence append -> done -> reopen -> fresh pass recovery -> reopen --continue -> cancel in persisted graph', async () => {
+  it('tracks evidence append -> done -> reopen -> fresh pass recovery -> reopen --continue -> cancel in OS-cached graph', async () => {
     const initial = [
       '#+TITLE: Lifecycle Tasks',
       '#+STARTUP: num',
@@ -4297,10 +4326,13 @@ describe('persisted task-graph.json refresh for status and evidence mutations', 
     const readValidatedGraph = async () => {
       const bytes = await nodeFs.readFile(sourcePath);
       const sha = computeOrgTaskSourceSha256(bytes);
-      const validated = validatePersistedOrgTaskGraph(await nodeFs.readFile(graphPath, 'utf-8'), {
-        sourcePath: 'tasks.org',
-        sourceSha256: sha,
-      });
+      const validated = validatePersistedOrgTaskGraph(
+        await nodeFs.readFile(expectedGraphPath(sha), 'utf-8'),
+        {
+          sourcePath: 'tasks.org',
+          sourceSha256: sha,
+        }
+      );
       if (!validated.valid) throw new Error(`Invalid persisted graph: ${validated.message}`);
       return { sha, graph: validated.graph };
     };
@@ -4437,16 +4469,17 @@ describe('persisted task-graph.json refresh for status and evidence mutations', 
     expect(afterCancel.graph.nodes.find((n) => n.taskId === 'b1')?.entry.ready).toBe(true);
   });
 
-  it('keeps source and graph untouched on no-op/rejected status writes and handles two-file commit failure recovery without replay', async () => {
+  it('keeps source and cache untouched on no-op/rejected status writes and handles commit failure recovery without replay', async () => {
     await nodeFs.writeFile(
       sourcePath,
       buildStatusFixture({ includeActiveLeaf: true }).replace('* TODO Parent Gamma', '* DONE Parent Gamma'),
       'utf-8'
     );
-    await applyOrgTaskMutation(sourcePath, { type: 'start', taskId: 'id:leaf-a1' });
+    const seeded = await applyOrgTaskMutation(sourcePath, { type: 'start', taskId: 'id:leaf-a1' });
 
     const stableSource = await nodeFs.readFile(sourcePath);
-    const stableGraph = await nodeFs.readFile(graphPath);
+    const stableGraphPath = seeded.graph!.path;
+    const stableGraph = await nodeFs.readFile(stableGraphPath);
 
     // Idempotent no-ops: start on DOING, start-next when active, done on already-delivered DONE.
     for (const noopMutation of [
@@ -4458,7 +4491,7 @@ describe('persisted task-graph.json refresh for status and evidence mutations', 
       expect(res.applied).toBe(false);
       expect(res.changed).toBe(false);
       expect(Buffer.compare(await nodeFs.readFile(sourcePath), stableSource)).toBe(0);
-      expect(Buffer.compare(await nodeFs.readFile(graphPath), stableGraph)).toBe(0);
+      expect(Buffer.compare(await nodeFs.readFile(stableGraphPath), stableGraph)).toBe(0);
     }
 
     // Rejections leave both files unchanged.
@@ -4480,27 +4513,9 @@ describe('persisted task-graph.json refresh for status and evidence mutations', 
       })
     ).rejects.toMatchObject({ diagnostic: { code: 'parent_task_no_evidence' } });
     expect(Buffer.compare(await nodeFs.readFile(sourcePath), stableSource)).toBe(0);
-    expect(Buffer.compare(await nodeFs.readFile(graphPath), stableGraph)).toBe(0);
+    expect(Buffer.compare(await nodeFs.readFile(stableGraphPath), stableGraph)).toBe(0);
 
-    // stageGraph / publishSource failure leaves both files unchanged and cleans up temp files.
-    await expect(
-      applyOrgTaskMutation(
-        sourcePath,
-        {
-          type: 'evidence',
-          taskId: 'id:leaf-a2',
-          result: 'pass',
-          body: 'Aborted before source commit',
-        },
-        {
-          commitHooks: {
-            stageGraph: async () => {
-              throw new Error('injected stageGraph error');
-            },
-          },
-        }
-      )
-    ).rejects.toThrow('injected stageGraph error');
+    // publishSource failure leaves source unchanged and cleans up temp files.
     await expect(
       applyOrgTaskMutation(
         sourcePath,
@@ -4519,10 +4534,10 @@ describe('persisted task-graph.json refresh for status and evidence mutations', 
       )
     ).rejects.toThrow('injected publishSource error');
     expect(Buffer.compare(await nodeFs.readFile(sourcePath), stableSource)).toBe(0);
-    expect(Buffer.compare(await nodeFs.readFile(graphPath), stableGraph)).toBe(0);
-    expect((await nodeFs.readdir(tempDir)).sort()).toEqual([ORG_TASK_GRAPH_FILENAME, 'tasks.org']);
+    expect(Buffer.compare(await nodeFs.readFile(stableGraphPath), stableGraph)).toBe(0);
+    expect(await nodeFs.readdir(tempDir)).toEqual(['tasks.org']);
 
-    // publishGraph failure after committed reopen --continue returns applied:true + repair_needed without replaying.
+    // publishGraph failure after committed reopen --continue returns applied:true + repair_needed without replaying or warning noise.
     const repairNeeded = await applyOrgTaskMutation(
       sourcePath,
       {
@@ -4545,30 +4560,27 @@ describe('persisted task-graph.json refresh for status and evidence mutations', 
     const committedBytes = await nodeFs.readFile(sourcePath);
     const committedSha = computeOrgTaskSourceSha256(committedBytes);
     expect(repairNeeded.graph).toEqual({
-      path: graphPath,
+      path: expectedGraphPath(committedSha),
       sourcePath: 'tasks.org',
       sourceSha256: committedSha,
       status: 'repair_needed',
       persisted: false,
-      warning: {
-        code: 'graph_repair_needed',
-        message: expect.stringContaining('Do not replay this task mutation'),
-      },
     });
     const committedText = committedBytes.toString('utf-8');
     expect(committedText).toContain('** DOING Leaf C1\n');
     expect(committedText.match(/\*\*\*\* \[REOPENED\]/g)).toHaveLength(1);
-    expect((await nodeFs.readdir(tempDir)).sort()).toEqual([ORG_TASK_GRAPH_FILENAME, 'tasks.org']);
+    expect(await nodeFs.readdir(tempDir)).toEqual(['tasks.org']);
 
     // Next refresh rebuilds matching graph cleanly without duplicating the reopened record.
     const rebuilt = await loadOrgTaskGraph({ changeDir: tempDir, sourcePath, mode: 'refresh' });
     expect(rebuilt).toMatchObject({
       missing: false,
       source: 'rebuilt',
-      invalidationReason: 'source_hash_mismatch',
+      invalidationReason: 'missing',
       persisted: true,
       sourceSha256: committedSha,
     });
+    if (rebuilt.missing) throw new Error('expected non-missing');
     expect(rebuilt.graph.nodes.find((n) => n.taskId === 'leaf-c1')).toMatchObject({
       state: 'DOING',
       delivery: {
@@ -4583,18 +4595,32 @@ describe('persisted task-graph.json refresh for status and evidence mutations', 
 });
 
 describe('org-task-editor (leaf-v1 dispatch claim of preflight-approved subsets)', () => {
+  let tempRoot: string;
   let tempDir: string;
+  let cacheDir: string;
   let sourcePath: string;
-  let graphPath: string;
+  let previousCacheDir: string | undefined;
+
+  const expectedGraphPath = (sha: string) =>
+    resolveOrgTaskGraphPaths(tempDir, sourcePath, { sourceSha256: sha }).graphPath;
 
   beforeEach(() => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-claim-'));
+    tempRoot = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-claim-')));
+    tempDir = path.join(tempRoot, 'change');
+    cacheDir = path.join(tempRoot, 'cache');
+    fs.mkdirSync(tempDir, { recursive: true });
+    previousCacheDir = process.env.OPENSPEC_CACHE_DIR;
+    process.env.OPENSPEC_CACHE_DIR = cacheDir;
     sourcePath = path.join(tempDir, 'tasks.org');
-    graphPath = path.join(tempDir, ORG_TASK_GRAPH_FILENAME);
   });
 
   afterEach(() => {
-    fs.rmSync(tempDir, { recursive: true, force: true });
+    if (previousCacheDir === undefined) {
+      delete process.env.OPENSPEC_CACHE_DIR;
+    } else {
+      process.env.OPENSPEC_CACHE_DIR = previousCacheDir;
+    }
+    fs.rmSync(tempRoot, { recursive: true, force: true });
   });
 
   const CLAIM_FIXTURE = [
@@ -4659,7 +4685,8 @@ describe('org-task-editor (leaf-v1 dispatch claim of preflight-approved subsets)
     expectedCode: string
   ) => {
     const beforeSource = await nodeFs.readFile(sourcePath);
-    const beforeGraph = await nodeFs.readFile(graphPath);
+    const beforeGraphPath = expectedGraphPath(computeOrgTaskSourceSha256(beforeSource));
+    const beforeGraph = await nodeFs.readFile(beforeGraphPath);
     let previewError: unknown;
     try {
       planOrgTaskMutation(CLAIM_FIXTURE, sourcePath, mutation);
@@ -4672,7 +4699,7 @@ describe('org-task-editor (leaf-v1 dispatch claim of preflight-approved subsets)
       diagnostic: { code: expectedCode },
     });
     expect(Buffer.compare(await nodeFs.readFile(sourcePath), beforeSource)).toBe(0);
-    expect(Buffer.compare(await nodeFs.readFile(graphPath), beforeGraph)).toBe(0);
+    expect(Buffer.compare(await nodeFs.readFile(beforeGraphPath), beforeGraph)).toBe(0);
   };
 
   it('claims only the approved subset, leaves every other ready leaf TODO, and refreshes the matching graph', async () => {
@@ -4709,23 +4736,28 @@ describe('org-task-editor (leaf-v1 dispatch claim of preflight-approved subsets)
 
     const committedSha = computeOrgTaskSourceSha256(await nodeFs.readFile(sourcePath));
     expect(result.graph?.sourceSha256).toBe(committedSha);
-    const validated = validatePersistedOrgTaskGraph(await nodeFs.readFile(graphPath, 'utf-8'), {
-      sourcePath: 'tasks.org',
-      sourceSha256: committedSha,
-    });
+    const validated = validatePersistedOrgTaskGraph(
+      await nodeFs.readFile(expectedGraphPath(committedSha), 'utf-8'),
+      {
+        sourcePath: 'tasks.org',
+        sourceSha256: committedSha,
+      }
+    );
     expect(validated.valid).toBe(true);
     if (!validated.valid) throw new Error(validated.message);
     expect(
       validated.graph.nodes.filter((node) => node.state === 'DOING').map((node) => node.taskId)
     ).toEqual(['scope', 'leaf-a1']);
+    expect(await nodeFs.readdir(tempDir)).toEqual(['tasks.org']);
   });
 
-  it('reports a repeated claim as already claimed and never rewrites the source or graph', async () => {
+  it('reports a repeated claim as already claimed and never rewrites the source or cache', async () => {
     const preClaimHash = await seedFixture();
     const first = await applyOrgTaskMutation(sourcePath, claim(['leaf-a1'], preClaimHash));
     expect(first.applied).toBe(true);
     const claimedSource = await nodeFs.readFile(sourcePath);
-    const claimedGraph = await nodeFs.readFile(graphPath);
+    const claimedGraphPath = expectedGraphPath(computeOrgTaskSourceSha256(claimedSource));
+    const claimedGraph = await nodeFs.readFile(claimedGraphPath);
 
     // The literal repeat still carries the pre-claim snapshot; the candidate is already DOING.
     const repeated = await applyOrgTaskMutation(sourcePath, claim(['leaf-a1'], preClaimHash));
@@ -4737,7 +4769,7 @@ describe('org-task-editor (leaf-v1 dispatch claim of preflight-approved subsets)
       { taskId: 'leaf-a1', orgId: 'leaf-a1', position: '1.1', title: 'First leaf', state: 'DOING' },
     ]);
     expect(Buffer.compare(await nodeFs.readFile(sourcePath), claimedSource)).toBe(0);
-    expect(Buffer.compare(await nodeFs.readFile(graphPath), claimedGraph)).toBe(0);
+    expect(Buffer.compare(await nodeFs.readFile(claimedGraphPath), claimedGraph)).toBe(0);
 
     // A re-preflight of the committed source hashes the claim itself; it stays a no-op.
     const refreshed = await applyOrgTaskMutation(
@@ -4788,7 +4820,8 @@ describe('org-task-editor (leaf-v1 dispatch claim of preflight-approved subsets)
 
   it('rejects a batch whose candidates changed inside the write lock and leaves both files byte-identical', async () => {
     const preflightHash = await seedFixture();
-    const preClaimGraph = await nodeFs.readFile(graphPath);
+    const preClaimGraphPath = expectedGraphPath(preflightHash);
+    const preClaimGraph = await nodeFs.readFile(preClaimGraphPath);
     const lockPath = path.join(tempDir, '.tasks.org.lock');
 
     // A concurrent writer starts one candidate while this claim waits for the lock.
@@ -4808,7 +4841,7 @@ describe('org-task-editor (leaf-v1 dispatch claim of preflight-approved subsets)
       diagnostic: { code: 'claim_snapshot_mismatch' },
     });
     expect(await nodeFs.readFile(sourcePath, 'utf-8')).toBe(startedElsewhere);
-    expect(Buffer.compare(await nodeFs.readFile(graphPath), preClaimGraph)).toBe(0);
+    expect(Buffer.compare(await nodeFs.readFile(preClaimGraphPath), preClaimGraph)).toBe(0);
 
     // A candidate closed inside the lock is rejected as a state conflict, not replayed.
     const refreshedHash = computeSnapshotHash(startedElsewhere);
@@ -4828,10 +4861,10 @@ describe('org-task-editor (leaf-v1 dispatch claim of preflight-approved subsets)
       diagnostic: { code: 'claim_state_conflict' },
     });
     expect(await nodeFs.readFile(sourcePath, 'utf-8')).toBe(closedElsewhere);
-    expect(Buffer.compare(await nodeFs.readFile(graphPath), preClaimGraph)).toBe(0);
+    expect(Buffer.compare(await nodeFs.readFile(preClaimGraphPath), preClaimGraph)).toBe(0);
   });
 
-  it('commits source and graph together and reports repair_needed without replaying when the graph publish fails', async () => {
+  it('commits source and refreshes OS cache together and reports repair_needed without replaying when cache publish fails', async () => {
     const snapshotHash = await seedFixture();
 
     const failure = await applyOrgTaskMutation(sourcePath, claim(['leaf-a1', 'leaf-a2'], snapshotHash), {
@@ -4856,7 +4889,7 @@ describe('org-task-editor (leaf-v1 dispatch claim of preflight-approved subsets)
     expect(rebuilt).toMatchObject({
       missing: false,
       source: 'rebuilt',
-      invalidationReason: 'source_hash_mismatch',
+      invalidationReason: 'missing',
       sourceSha256: committedSha,
       persisted: false,
     });
@@ -4873,19 +4906,32 @@ describe('org-task-editor (leaf-v1 dispatch claim of preflight-approved subsets)
 
     const refreshed = await loadOrgTaskGraph({ changeDir: tempDir, sourcePath, mode: 'refresh' });
     expect(refreshed).toMatchObject({ missing: false, persisted: true, sourceSha256: committedSha });
-    expect((await nodeFs.readdir(tempDir)).sort()).toEqual([ORG_TASK_GRAPH_FILENAME, 'tasks.org']);
+    expect(await nodeFs.readdir(tempDir)).toEqual(['tasks.org']);
   });
 });
 
 describe('org-task-editor (batch transactions)', () => {
+  let tempRoot: string;
   let tempDir: string;
+  let cacheDir: string;
+  let previousCacheDir: string | undefined;
 
   beforeEach(() => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-org-batch-'));
+    tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-org-batch-'));
+    tempDir = path.join(tempRoot, 'change');
+    cacheDir = path.join(tempRoot, 'cache');
+    fs.mkdirSync(tempDir, { recursive: true });
+    previousCacheDir = process.env.OPENSPEC_CACHE_DIR;
+    process.env.OPENSPEC_CACHE_DIR = cacheDir;
   });
 
   afterEach(() => {
-    fs.rmSync(tempDir, { recursive: true, force: true });
+    if (previousCacheDir === undefined) {
+      delete process.env.OPENSPEC_CACHE_DIR;
+    } else {
+      process.env.OPENSPEC_CACHE_DIR = previousCacheDir;
+    }
+    fs.rmSync(tempRoot, { recursive: true, force: true });
   });
 
   const BATCH_HEADER = [

@@ -1,0 +1,14 @@
+* ADDED Requirements
+
+** Requirement: Streamline apply skill and separate design from model guidance
+The =/opsx:apply= skill template SHALL omit non-execution =task graph= rendering options and retain concise state-machine execution, minimal and batch reading, and flexible parallel dispatch reminders without mandating a fixed invocation order. Planning templates and schema instructions SHALL direct architecture, module boundaries, trade-offs, risks, and boundaries to =design.org= while directing core state-machine and execution-flow abstractions to optional =model.mmd=.
+
+*** Scenario: Non-execution task graph rendering flags are omitted from apply skill
+- *WHEN* =skills/openspec-apply-change/SKILL.md= is generated from its workflow template
+- *THEN* it does not document non-execution =task graph= rendering options (=--format=, =--serve=, =--depth=, =--max-nodes=, =--output=, =--include-evidence-body=)
+- *AND* it retains core state-machine execution command reminders, minimal and batch reading hints (including =--full= on demand), and parallel wave dispatch guidance without enforcing a rigid invocation sequence
+
+*** Scenario: Design and state-machine model responsibilities are separated in planning guidance
+- *WHEN* planning skill templates and =spec-driven-org= schema instructions are rendered
+- *THEN* =design.org= instructions scope content to architecture, module boundaries, technical trade-offs, risks, and boundaries
+- *AND* core state-machine and execution-flow abstractions are directed to optional =model.mmd= rather than mixed into =design.org=

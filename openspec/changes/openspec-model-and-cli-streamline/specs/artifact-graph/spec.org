@@ -1,0 +1,23 @@
+* ADDED Requirements
+
+** Requirement: Optional Artifact Support
+
+The artifact graph and schema loader SHALL support an optional boolean =optional= flag on artifact definitions (defaulting to false). An artifact marked =optional: true= SHALL NOT block downstream required artifacts or planning completion when its output file is absent, while still appearing in ready lists, status output, and =contextFiles= when present.
+
+*** Scenario: Optional artifact absent does not block planning completion
+- *GIVEN* a schema marks =design= and =model= with =optional: true=, while =proposal=, =specs=, and =tasks= are required
+- *WHEN* =proposal.org=, =specs/<capability>/spec.org=, and =tasks.org= exist, and neither =design.org= nor =model.mmd= exists
+- *THEN* =isComplete()= returns true and =openspec status --json= reports planning complete
+- *AND* the status output still identifies =design= and =model= with =optional: true=
+
+*** Scenario: Optional artifact present is included in apply context
+- *GIVEN* a schema marks =model= with =optional: true= and =generates: model.mmd=
+- *WHEN* the change directory contains =model.mmd= and the user runs =openspec instructions apply --change <id> --json=
+- *THEN* =contextFiles.model= includes the resolved path to =model.mmd=
+- *AND* when =model.mmd= is absent, =contextFiles= omits =model= without reporting it in =missingArtifacts=
+
+*** Scenario: Optional artifact does not block required dependents
+- *GIVEN* an optional artifact is listed in a schema alongside required artifacts
+- *WHEN* its upstream dependencies are complete and the optional artifact itself is omitted
+- *THEN* =getNextArtifacts()= still exposes the optional artifact as ready to author if desired
+- *AND* =getBlocked()= does not list the absent optional artifact as a blocking dependency for required artifacts

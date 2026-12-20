@@ -255,29 +255,47 @@ export interface PrintStatusTextOptions {
   storeId?: string;
 }
 
-export function printStatusText(status: ChangeStatus, options: PrintStatusTextOptions = {}): void {
-  const doneCount = status.artifacts.filter((a) => a.status === 'done').length;
+export function formatStatusText(
+  status: ChangeStatus,
+  options: PrintStatusTextOptions = {}
+): string {
+  const requiredArtifacts = status.artifacts.filter((a) => !a.optional);
+  const optionalArtifacts = status.artifacts.filter((a) => a.optional);
+  const requiredDoneCount = requiredArtifacts.filter((a) => a.status === 'done').length;
   const skippedCount = status.artifacts.filter((a) => a.status === 'skipped').length;
-  const total = status.artifacts.length - skippedCount;
+  const requiredSkippedCount = requiredArtifacts.filter((a) => a.status === 'skipped').length;
+  const requiredTotal = requiredArtifacts.length - requiredSkippedCount;
+  const optionalDoneCount = optionalArtifacts.filter((a) => a.status === 'done').length;
 
-  console.log(`Change: ${status.changeName}`);
-  console.log(`Schema: ${status.schemaName}`);
+  const lines: string[] = [];
+  lines.push(`Change: ${status.changeName}`);
+  lines.push(`Schema: ${status.schemaName}`);
   if (status.warnings) {
     for (const warning of status.warnings) {
-      console.log(chalk.yellow(`Warning: ${warning}`));
+      lines.push(chalk.yellow(`Warning: ${warning}`));
     }
   }
   if (status.changeRoot) {
-    console.log(`Change root: ${status.changeRoot}`);
+    lines.push(`Change root: ${status.changeRoot}`);
   }
   const skippedSuffix = skippedCount > 0 ? ` (${skippedCount} skipped)` : '';
-  console.log(`Progress: ${doneCount}/${total} artifacts complete${skippedSuffix}`);
-  console.log();
+  if (optionalArtifacts.length > 0) {
+    lines.push(
+      `Progress: ${requiredDoneCount}/${requiredTotal} required artifacts complete (${optionalDoneCount}/${optionalArtifacts.length} optional)${skippedSuffix}`
+    );
+  } else {
+    lines.push(`Progress: ${requiredDoneCount}/${requiredTotal} artifacts complete${skippedSuffix}`);
+  }
+  lines.push('');
 
   for (const artifact of status.artifacts) {
     const indicator = getStatusIndicator(artifact.status);
     const color = getStatusColor(artifact.status);
     let line = `${indicator} ${artifact.id}`;
+
+    if (artifact.optional) {
+      line += chalk.dim(' (optional)');
+    }
 
     if (artifact.status === 'skipped') {
       line += color(' (skipped: change declares skip_specs)');
@@ -287,7 +305,7 @@ export function printStatusText(status: ChangeStatus, options: PrintStatusTextOp
       line += color(` (blocked by: ${artifact.missingDeps.join(', ')})`);
     }
 
-    console.log(line);
+    lines.push(line);
   }
 
   // Derived from the same inputs as the JSON `nextSteps` sentence, so the two
@@ -296,20 +314,26 @@ export function printStatusText(status: ChangeStatus, options: PrintStatusTextOp
   // lost session, or on a change they did not start - with nowhere to go.
   const nextStep = resolveNextStep({
     changeName: status.changeName,
-    artifactStatuses: status.artifacts,
+    artifactStatuses: requiredArtifacts,
     allArtifactsComplete: status.isPlanningComplete,
     ...(options.storeId ? { storeId: options.storeId } : {}),
   });
 
   if (status.isPlanningComplete || nextStep) {
-    console.log();
+    lines.push('');
   }
 
   if (status.isPlanningComplete) {
-    console.log(chalk.green('All planning artifacts complete!'));
+    lines.push(chalk.green('All planning artifacts complete!'));
   }
 
   if (nextStep) {
-    console.log(`Next: ${nextStep.command}`);
+    lines.push(`Next: ${nextStep.command}`);
   }
+
+  return lines.join('\n');
+}
+
+export function printStatusText(status: ChangeStatus, options: PrintStatusTextOptions = {}): void {
+  console.log(formatStatusText(status, options));
 }

@@ -50,7 +50,30 @@ import { findTaskNumberingIssues } from './task-numbering.js';
 import { findMissingTaskCheckboxIssues } from './task-checkboxes.js';
 import { findPurposePlaceholderIssue } from './purpose-placeholder.js';
 import { getPackageSchemasDir, getSchemaDir } from '../artifact-graph/index.js';
-import { readOrgTasks } from '../parsers/org-tasks.js';
+import { OrgTaskParseError, readOrgTasks } from '../parsers/org-tasks.js';
+import {
+  MODEL_VIEW_SIDECAR_FILENAME,
+  checkForbiddenModelViewSidecar,
+  checkStateMachineModel,
+} from '../model/index.js';
+import { checkOrgTaskGraph } from './graph-checker.js';
+import {
+  VALIDATION_CACHE_FORMAT_VERSION,
+  canReuseValidationDomain,
+  computeContentSha256,
+  computeMultiFileSha256,
+  readValidationCacheSnapshot,
+  writeValidationCacheSnapshot,
+  type IncrementalDomainStatus,
+  type IncrementalValidationStatus,
+  type ValidationDomainSnapshot,
+} from './incremental-cache.js';
+
+export type { IncrementalDomainStatus, IncrementalValidationStatus };
+
+export interface ChangeValidationReport extends ValidationReport {
+  incremental?: IncrementalValidationStatus;
+}
 
 export class Validator {
   private strictMode: boolean;
@@ -186,8 +209,8 @@ export class Validator {
    */
   async validateChangeDeltaSpecs(
     changeDir: string,
-    options: { mainSpecsDir?: string; projectRoot?: string; format?: 'markdown' | 'org' } = {}
-  ): Promise<ValidationReport> {
+    options: { mainSpecsDir?: string; projectRoot?: string; format?: 'markdown' | 'org'; full?: boolean } = {}
+  ): Promise<ChangeValidationReport> {
     const issues: ValidationIssue[] = [];
     const org = options.format === 'org';
     const specFilename = org ? 'spec.org' : 'spec.md';
@@ -195,6 +218,7 @@ export class Validator {
     const requirementMarker = org ? '**' : '###';
     const normalizeName = org ? (name: string) => name.trim() : normalizeRequirementName;
     const specsDir = path.join(changeDir, 'specs');
+    const orgSpecHashEntries: Array<{ relativePath: string; bytes: Buffer }> = [];
     let totalDeltas = 0;
     let hasRootLevelSpec = false;
     const missingHeaderSpecs: string[] = [];
@@ -235,6 +259,12 @@ export class Validator {
 
         const plan = org ? readOrgDelta(content) : parseDeltaSpec(content);
         const entryPath = org ? path.relative(specsDir, specFile) : FileSystemUtils.toPosixPath(path.relative(specsDir, specFile));
+        if (org) {
+          orgSpecHashEntries.push({
+            relativePath: FileSystemUtils.toPosixPath(entryPath),
+            bytes: Buffer.from(content, 'utf-8'),
+          });
+        }
 
         // Surface (as INFO, never a failure) the non-canonical level-3 headers
         // the delta reader skipped while parsing ADDED/MODIFIED sections —
@@ -599,13 +629,235 @@ export class Validator {
       }
     }
 
+    if (org) {
+      const specsSha256 =
+        orgSpecHashEntries.length > 0 ? computeMultiFileSha256(orgSpecHashEntries) : undefined;
+      const { issues: dualIssues, incremental } = await this.validateOrgModelAndGraph(
+        changeDir,
+        options,
+        specsSha256
+      );
+      issues.push(...dualIssues);
+      return { ...this.createReport(issues), incremental };
+    }
+
     if (options.projectRoot) {
-      issues.push(...(org
-        ? await this.collectOrgTaskDriverIssues(changeDir, options.projectRoot)
-        : await this.collectTaskFileIssues(changeDir, options.projectRoot)));
+      issues.push(...(await this.collectTaskFileIssues(changeDir, options.projectRoot)));
     }
 
     return this.createReport(issues);
+  }
+
+  private async validateOrgModelAndGraph(
+    changeDir: string,
+    options: { mainSpecsDir?: string; projectRoot?: string; full?: boolean },
+    specsSha256?: string
+  ): Promise<{ issues: ValidationIssue[]; incremental: IncrementalValidationStatus }> {
+    const issues: ValidationIssue[] = [];
+    const full = options.full === true;
+
+    const sidecarIssue = checkForbiddenModelViewSidecar(changeDir);
+    if (sidecarIssue) {
+      issues.push({
+        ...sidecarIssue,
+        path: MODEL_VIEW_SIDECAR_FILENAME,
+      });
+    }
+
+    const previousSnapshot = full ? null : await readValidationCacheSnapshot(changeDir);
+    const modelsDir = options.mainSpecsDir
+      ? path.join(path.dirname(options.mainSpecsDir), 'models')
+      : options.projectRoot
+        ? path.join(options.projectRoot, 'openspec', 'models')
+        : undefined;
+
+    let modelStatus: IncrementalDomainStatus = 'absent';
+    let nextModelDomain: ValidationDomainSnapshot | undefined;
+
+    const modelPath = path.join(changeDir, 'model.mmd');
+    let modelBytes: Buffer | null = null;
+    let modelReadError: string | undefined;
+    try {
+      modelBytes = await fs.readFile(modelPath);
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException)?.code;
+      if (code !== 'ENOENT') {
+        modelReadError = error instanceof Error ? error.message : String(error);
+      }
+    }
+
+    if (modelReadError !== undefined) {
+      modelStatus = 'checked';
+      issues.push({
+        level: 'ERROR',
+        path: 'model.mmd',
+        line: 1,
+        message: `Could not read model.mmd: ${modelReadError}`,
+      });
+    } else if (modelBytes !== null) {
+      const modelSha256 = computeContentSha256(modelBytes);
+      if (!full && canReuseValidationDomain(previousSnapshot?.domains.model, modelSha256, this.strictMode)) {
+        modelStatus = 'skipped';
+        nextModelDomain = previousSnapshot!.domains.model;
+      } else {
+        modelStatus = 'checked';
+        const modelReport = checkStateMachineModel(modelBytes.toString('utf-8'), {
+          filePath: 'model.mmd',
+          strict: this.strictMode,
+          modelsDir,
+        });
+        issues.push(...modelReport.issues);
+        if (modelReport.summary.errors === 0 && modelReport.summary.warnings === 0) {
+          nextModelDomain = {
+            sha256: modelSha256,
+            strict: this.strictMode,
+            summary: modelReport.summary,
+          };
+        }
+      }
+    }
+
+    let graphStatus: IncrementalDomainStatus = 'absent';
+    let nextGraphDomain: ValidationDomainSnapshot | undefined;
+
+    let candidateTaskFiles: string[] = [];
+    if (options.projectRoot) {
+      try {
+        candidateTaskFiles = resolveTaskFilesForChange(changeDir, options.projectRoot).filter(
+          (file) => path.extname(file).toLowerCase() === '.org'
+        );
+      } catch {
+        candidateTaskFiles = [];
+      }
+    }
+    if (candidateTaskFiles.length === 0) {
+      candidateTaskFiles = [path.join(changeDir, 'tasks.org')];
+    }
+
+    const taskDocs: Array<{ relativePath: string; bytes: Buffer }> = [];
+    const taskReadErrors: Array<{ path: string; message: string }> = [];
+    for (const file of candidateTaskFiles) {
+      try {
+        const bytes = await fs.readFile(file);
+        taskDocs.push({
+          relativePath: this.taskDocumentPath(changeDir, file),
+          bytes,
+        });
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException)?.code;
+        if (code !== 'ENOENT') {
+          taskReadErrors.push({
+            path: this.taskDocumentPath(changeDir, file),
+            message: error instanceof Error ? error.message : String(error),
+          });
+        }
+      }
+    }
+    taskDocs.sort((left, right) => left.relativePath.localeCompare(right.relativePath));
+
+    if (taskReadErrors.length > 0) {
+      graphStatus = 'checked';
+      for (const readErr of taskReadErrors) {
+        issues.push({
+          level: 'ERROR',
+          path: readErr.path,
+          line: 1,
+          message: `Could not read ${readErr.path}: ${readErr.message}`,
+        });
+      }
+    } else if (taskDocs.length > 0) {
+      const graphSha256 =
+        taskDocs.length === 1
+          ? computeContentSha256(taskDocs[0].bytes)
+          : computeMultiFileSha256(taskDocs);
+      if (!full && canReuseValidationDomain(previousSnapshot?.domains.graph, graphSha256, this.strictMode)) {
+        graphStatus = 'skipped';
+        nextGraphDomain = previousSnapshot!.domains.graph;
+      } else {
+        graphStatus = 'checked';
+        const graphIssues: ValidationIssue[] = [];
+        for (const taskDoc of taskDocs) {
+          const content = taskDoc.bytes.toString('utf-8');
+          const graphReport = checkOrgTaskGraph(content, {
+            filePath: taskDoc.relativePath,
+            strict: this.strictMode,
+          });
+          graphIssues.push(...graphReport.issues);
+          if (options.projectRoot) {
+            graphIssues.push(...this.collectOrgTaskDriverIssuesForDocument(taskDoc.relativePath, content));
+          }
+        }
+        issues.push(...graphIssues);
+        const graphErrors = graphIssues.filter((issue) => issue.level === 'ERROR').length;
+        const graphWarnings = graphIssues.filter((issue) => issue.level === 'WARNING').length;
+        const graphInfo = graphIssues.filter((issue) => issue.level === 'INFO').length;
+        if (graphErrors === 0 && graphWarnings === 0) {
+          nextGraphDomain = {
+            sha256: graphSha256,
+            strict: this.strictMode,
+            summary: { errors: graphErrors, warnings: graphWarnings, info: graphInfo },
+          };
+        }
+      }
+    }
+
+    if (nextModelDomain !== undefined || nextGraphDomain !== undefined || previousSnapshot !== null) {
+      const canonicalChangeDir = FileSystemUtils.canonicalizeExistingPath(path.resolve(changeDir));
+      const reportSummary = this.createReport(issues).summary;
+      await writeValidationCacheSnapshot(changeDir, {
+        formatVersion: VALIDATION_CACHE_FORMAT_VERSION,
+        changeDir: canonicalChangeDir,
+        strict: this.strictMode,
+        ...(specsSha256 !== undefined ? { specsSha256 } : {}),
+        ...(nextModelDomain !== undefined ? { modelSha256: nextModelDomain.sha256 } : {}),
+        ...(nextGraphDomain !== undefined ? { graphSha256: nextGraphDomain.sha256 } : {}),
+        domains: {
+          ...(nextModelDomain !== undefined ? { model: nextModelDomain } : {}),
+          ...(nextGraphDomain !== undefined ? { graph: nextGraphDomain } : {}),
+        },
+        summary: reportSummary,
+        updatedAt: new Date().toISOString(),
+      });
+    }
+
+    return {
+      issues,
+      incremental: {
+        model: modelStatus,
+        graph: graphStatus,
+      },
+    };
+  }
+
+  private collectOrgTaskDriverIssuesForDocument(
+    docPath: string,
+    content: string
+  ): ValidationIssue[] {
+    let tasks;
+    try {
+      tasks = readOrgTasks(content, docPath);
+    } catch (error) {
+      if (error instanceof OrgTaskParseError) {
+        return [];
+      }
+      throw error;
+    }
+    const issues: ValidationIssue[] = [];
+    for (const task of tasks) {
+      const driver = task.driver;
+      if (!driver || KNOWN_ORG_TASK_DRIVERS.has(driver)) continue;
+      const position = task.position ? ` at '${task.position}'` : '';
+      issues.push({
+        level: 'WARNING',
+        path: docPath,
+        line: task.line,
+        message:
+          `Unknown :DRIVER: value '${driver}' on task ${task.id}${position} ` +
+          `(${docPath}:${task.line}). Driver names are defined by the orchestrator; ` +
+          'OpenSpec does not maintain a driver registry.',
+      });
+    }
+    return issues;
   }
 
   /**
@@ -681,20 +933,7 @@ export class Validator {
     const { documents } = await this.readTaskDocuments(changeDir, files);
     const issues: ValidationIssue[] = [];
     for (const document of documents) {
-      for (const task of readOrgTasks(document.content, document.path)) {
-        const driver = task.driver;
-        if (!driver || KNOWN_ORG_TASK_DRIVERS.has(driver)) continue;
-        const position = task.position ? ` at '${task.position}'` : '';
-        issues.push({
-          level: 'WARNING',
-          path: document.path,
-          line: task.line,
-          message:
-            `Unknown :DRIVER: value '${driver}' on task ${task.id}${position} ` +
-            `(${document.path}:${task.line}). Driver names are defined by the orchestrator; ` +
-            'OpenSpec does not maintain a driver registry.',
-        });
-      }
+      issues.push(...this.collectOrgTaskDriverIssuesForDocument(document.path, document.content));
     }
     return issues;
   }

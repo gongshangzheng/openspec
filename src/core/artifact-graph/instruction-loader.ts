@@ -107,6 +107,8 @@ export interface ArtifactInstructions {
   existingOutputPaths: string[];
   /** Artifact description */
   description: string;
+  /** True when the schema marks this artifact as optional */
+  optional?: boolean;
   /** Guidance on how to create this artifact (from schema instruction field) */
   instruction: string | undefined;
   /** Project context from config (constraints/background for AI, not to be included in output) */
@@ -158,6 +160,8 @@ export interface DependencyInfo {
   description: string;
   /** True when the dependency is satisfied via skip_specs - no files exist to read */
   skipped?: boolean;
+  /** True when the schema marks this dependency as optional */
+  optional?: boolean;
 }
 
 /**
@@ -177,6 +181,8 @@ export interface ArtifactStatus {
   requires: string[];
   /** Missing dependencies (only for blocked) */
   missingDeps?: string[];
+  /** True when the schema marks this artifact as optional */
+  optional?: boolean;
 }
 
 /**
@@ -423,6 +429,7 @@ export function generateInstructions(
     resolvedOutputPath: resolveArtifactOutputPath(context.changeDir, artifact.generates),
     existingOutputPaths: resolveArtifactOutputs(context.changeDir, artifact.generates),
     description: artifact.description,
+    ...(artifact.optional ? { optional: true } : {}),
     instruction: artifact.instruction,
     context: configContext,
     rules: configRules,
@@ -480,6 +487,7 @@ function getDependencyInfo(
       path: depArtifact?.generates ?? id,
       description: depArtifact?.description ?? '',
       ...(skippedArtifacts?.has(id) ? { skipped: true } : {}),
+      ...(depArtifact?.optional ? { optional: true } : {}),
     };
   });
 }
@@ -515,7 +523,8 @@ export function formatChangeStatus(
 ): ChangeStatus {
   // Load schema to get apply phase configuration
   const schema = resolveSchema(context.schemaName, context.projectRoot);
-  const applyRequires = schema.apply?.requires ?? schema.artifacts.map(a => a.id);
+  const applyRequires =
+    schema.apply?.requires ?? schema.artifacts.filter(a => !a.optional).map(a => a.id);
 
   const artifacts = context.graph.getAllArtifacts();
   const ready = new Set(context.graph.getNextArtifacts(context.completed));
@@ -528,6 +537,7 @@ export function formatChangeStatus(
       resolvedOutputPath: resolveArtifactOutputPath(context.changeDir, artifact.generates),
       existingOutputPaths: resolveArtifactOutputs(context.changeDir, artifact.generates),
     };
+    const optionalField = artifact.optional ? { optional: true as const } : {};
 
     if (context.skippedArtifacts?.has(artifact.id)) {
       return {
@@ -535,6 +545,7 @@ export function formatChangeStatus(
         outputPath: artifact.generates,
         status: 'skipped' as const,
         requires: artifact.requires,
+        ...optionalField,
       };
     }
 
@@ -544,6 +555,7 @@ export function formatChangeStatus(
         outputPath: artifact.generates,
         status: 'done' as const,
         requires: artifact.requires,
+        ...optionalField,
       };
     }
 
@@ -553,6 +565,7 @@ export function formatChangeStatus(
         outputPath: artifact.generates,
         status: 'ready' as const,
         requires: artifact.requires,
+        ...optionalField,
       };
     }
 
@@ -562,6 +575,7 @@ export function formatChangeStatus(
       status: 'blocked' as const,
       requires: artifact.requires,
       missingDeps: blocked[artifact.id] ?? [],
+      ...optionalField,
     };
   });
 
@@ -571,6 +585,7 @@ export function formatChangeStatus(
   artifactStatuses.sort((a, b) => (orderMap.get(a.id) ?? 0) - (orderMap.get(b.id) ?? 0));
   const isComplete = context.graph.isComplete(context.completed);
   const artifactIds = artifactStatuses.map((artifact) => artifact.id);
+  const requiredArtifactStatuses = artifactStatuses.filter((artifact) => !artifact.optional);
 
   return {
     changeName: context.changeName,
@@ -583,7 +598,7 @@ export function formatChangeStatus(
     applyRequires,
     nextSteps: buildNextSteps({
       changeName: context.changeName,
-      artifactStatuses,
+      artifactStatuses: requiredArtifactStatuses,
       allArtifactsComplete: isComplete,
       ...(options.storeId ? { storeId: options.storeId } : {}),
     }),

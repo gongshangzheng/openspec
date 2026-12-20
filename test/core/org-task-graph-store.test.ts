@@ -2,15 +2,21 @@ import * as fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { computeCriteriaSha256, evaluateOrgTasksReadiness, evaluateOrgTasksReadinessFromGraph } from '../../src/core/org-task-evidence.js';
+import {
+  computeCriteriaSha256,
+  evaluateOrgTasksReadiness,
+  evaluateOrgTasksReadinessFromGraph,
+} from '../../src/core/org-task-evidence.js';
 import { evaluateOrgTaskExecution } from '../../src/core/org-task-execution.js';
-import { acquireFileLock, releaseFileLock } from '../../src/core/file-state.js';
 import {
   ORG_TASK_GRAPH_FILENAME,
   ORG_TASK_GRAPH_FORMAT_VERSION,
   buildPersistedOrgTaskGraph,
   computeOrgTaskSourceSha256,
   loadOrgTaskGraph,
+  resolveOpenSpecCacheRoot,
+  resolveOrgTaskGraphCachePath,
+  resolveOrgTaskGraphCacheRoot,
   resolveOrgTaskGraphPaths,
   serializeOrgTaskGraph,
   stageOrgTaskGraph,
@@ -21,18 +27,29 @@ import { parseOrgTasksDocument } from '../../src/core/parsers/org-tasks.js';
 
 describe('org-task-graph-store', () => {
   let tempRoot: string;
+  let cacheRoot: string;
   let changeDir: string;
   let sourcePath: string;
+  let previousCacheDir: string | undefined;
 
   beforeEach(async () => {
     tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-graph-store-'));
+    cacheRoot = path.join(tempRoot, 'system-cache');
+    previousCacheDir = process.env.OPENSPEC_CACHE_DIR;
+    process.env.OPENSPEC_CACHE_DIR = cacheRoot;
     changeDir = path.join(tempRoot, 'openspec', 'changes', 'sample-change');
     await fs.mkdir(changeDir, { recursive: true });
     sourcePath = path.join(changeDir, 'tasks.org');
   });
 
   afterEach(async () => {
+    if (previousCacheDir === undefined) {
+      delete process.env.OPENSPEC_CACHE_DIR;
+    } else {
+      process.env.OPENSPEC_CACHE_DIR = previousCacheDir;
+    }
     await fs.chmod(changeDir, 0o755).catch(() => undefined);
+    await fs.chmod(cacheRoot, 0o755).catch(() => undefined);
     await fs.rm(tempRoot, { recursive: true, force: true });
   });
 
@@ -90,6 +107,55 @@ describe('org-task-graph-store', () => {
       '',
     ].join('\n');
   }
+
+  it('resolves OS cache roots across OPENSPEC_CACHE_DIR, Linux/macOS XDG, Windows LOCALAPPDATA, and tmpdir fallbacks', () => {
+    expect(
+      resolveOpenSpecCacheRoot({
+        env: { OPENSPEC_CACHE_DIR: '/custom/openspec-cache', XDG_CACHE_HOME: '/ignored' },
+        platform: 'linux',
+        tmpdir: '/tmp',
+      })
+    ).toBe('/custom/openspec-cache');
+    expect(
+      resolveOrgTaskGraphCacheRoot({
+        env: { OPENSPEC_CACHE_DIR: '/custom/openspec-cache' },
+        platform: 'darwin',
+        tmpdir: '/tmp',
+      })
+    ).toBe('/custom/openspec-cache/task-graph');
+
+    expect(
+      resolveOrgTaskGraphCacheRoot({
+        env: { XDG_CACHE_HOME: '/home/dev/.cache' },
+        platform: 'linux',
+        tmpdir: '/tmp',
+      })
+    ).toBe('/home/dev/.cache/openspec/task-graph');
+
+    expect(
+      resolveOrgTaskGraphCacheRoot({
+        env: {},
+        platform: 'darwin',
+        tmpdir: '/var/tmp',
+      })
+    ).toBe('/var/tmp/openspec-cache/task-graph');
+
+    expect(
+      resolveOrgTaskGraphCacheRoot({
+        env: { LOCALAPPDATA: 'C:\\Users\\dev\\AppData\\Local' },
+        platform: 'win32',
+        tmpdir: 'C:\\Temp',
+      })
+    ).toBe('C:\\Users\\dev\\AppData\\Local\\openspec\\cache\\task-graph');
+
+    expect(
+      resolveOrgTaskGraphCacheRoot({
+        env: {},
+        platform: 'win32',
+        tmpdir: 'C:\\Temp',
+      })
+    ).toBe('C:\\Temp\\openspec-cache\\task-graph');
+  });
 
   it('produces deterministic JSON with nodes, edges, summary, diagnostics, and zero prose leakage', async () => {
     const raw = buildRichOrgTasks();
@@ -151,7 +217,6 @@ describe('org-task-graph-store', () => {
       latestPassRecordedAt: '2026-12-03T00:00:00.000Z',
     });
 
-    // Evidence bodies, criteria prose, direct bodies, and cancellation reasons stay strictly in tasks.org.
     for (const leakedProse of [
       'Secret parent description prose must never enter graph JSON.',
       'Completed leaf direct body prose sentinel.',
@@ -167,7 +232,6 @@ describe('org-task-graph-store', () => {
       validatePersistedOrgTaskGraph(json1, { sourcePath: 'tasks.org', sourceSha256: sha })
     ).toEqual({ valid: true, graph: graph1 });
 
-    // Persisted graph readiness evaluation stays consistent with direct document readiness evaluation.
     const docReadiness = evaluateOrgTasksReadiness(doc, execution);
     const graphReadiness = evaluateOrgTasksReadinessFromGraph(graph1);
     expect(graphReadiness.ready).toBe(docReadiness.ready);
@@ -180,7 +244,7 @@ describe('org-task-graph-store', () => {
     expect(graphReadiness.parents).toEqual(docReadiness.parents);
   });
 
-  it('reuses only matching graphs and rejects corrupt, stale, wrong-version, wrong-path, or malformed structures', async () => {
+  it('caches only in the OS cache directory scoped by canonical path and sourceSha256, never writing repo graph or view files', async () => {
     const base = [
       '#+OPENSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
@@ -191,8 +255,9 @@ describe('org-task-graph-store', () => {
       '',
     ].join('\n');
     await fs.writeFile(sourcePath, base, 'utf-8');
+    const baseSha = computeOrgTaskSourceSha256(await fs.readFile(sourcePath));
 
-    // Default readonly rebuilds without writing task-graph.json or .tasks.org.lock.
+    // Default readonly rebuilds without writing to changeDir or system cache.
     const readonlyInitial = await loadOrgTaskGraph({ changeDir, sourcePath });
     expect(readonlyInitial).toMatchObject({
       missing: false,
@@ -200,9 +265,11 @@ describe('org-task-graph-store', () => {
       invalidationReason: 'missing',
       persisted: false,
     });
+    expect(readonlyInitial.graphPath.startsWith(path.join(cacheRoot, 'task-graph'))).toBe(true);
+    expect(path.basename(readonlyInitial.graphPath)).toBe(`${baseSha}.json`);
     expect(await fs.readdir(changeDir)).toEqual(['tasks.org']);
 
-    // Refresh writes task-graph.json cleanly and leaves no temp/lock files.
+    // Refresh writes ONLY to the OS cache directory, never task-graph.json, graph.json, or model.view.json in changeDir.
     const refreshWrite = await loadOrgTaskGraph({ changeDir, sourcePath, mode: 'refresh' });
     expect(refreshWrite).toMatchObject({
       missing: false,
@@ -210,55 +277,78 @@ describe('org-task-graph-store', () => {
       invalidationReason: 'missing',
       persisted: true,
     });
-    expect((await fs.readdir(changeDir)).sort()).toEqual([ORG_TASK_GRAPH_FILENAME, 'tasks.org']);
+    expect(refreshWrite.graphPath).toBe(readonlyInitial.graphPath);
+    expect(await fs.readdir(changeDir)).toEqual(['tasks.org']);
+    await expect(fs.stat(path.join(changeDir, ORG_TASK_GRAPH_FILENAME))).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(fs.stat(path.join(changeDir, 'graph.json'))).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(fs.stat(path.join(changeDir, 'model.view.json'))).rejects.toMatchObject({ code: 'ENOENT' });
 
-    // Subsequent readonly and refresh loads both hit cache.
-    const graphPath = path.join(changeDir, ORG_TASK_GRAPH_FILENAME);
-    const cachedText = await fs.readFile(graphPath, 'utf-8');
+    const cachedText = await fs.readFile(refreshWrite.graphPath, 'utf-8');
     const cachedGraph = JSON.parse(cachedText);
 
+    // Subsequent readonly and refresh loads hit the system cache.
     const readonlyHit = await loadOrgTaskGraph({ changeDir, sourcePath });
     expect(readonlyHit).toMatchObject({ missing: false, source: 'cache', persisted: true });
 
-    // Mutate tasks.org with identical length & position (AlphaTask -> BravoTask): hash must catch it.
+    // Mutate tasks.org with identical byte length (AlphaTask -> BravoTask): new sourceSha256 recomputes cleanly.
     const sameLengthEdit = base.replace('AlphaTask', 'BravoTask');
     expect(Buffer.byteLength(sameLengthEdit)).toBe(Buffer.byteLength(base));
     await fs.writeFile(sourcePath, sameLengthEdit, 'utf-8');
+    const editedSha = computeOrgTaskSourceSha256(await fs.readFile(sourcePath));
+    expect(editedSha).not.toBe(baseSha);
 
     const staleReadonly = await loadOrgTaskGraph({ changeDir, sourcePath });
     expect(staleReadonly).toMatchObject({
       missing: false,
       source: 'rebuilt',
-      invalidationReason: 'source_hash_mismatch',
+      invalidationReason: 'missing',
       persisted: false,
     });
-    expect(await fs.readFile(graphPath, 'utf-8')).toBe(cachedText);
+    expect(path.basename(staleReadonly.graphPath)).toBe(`${editedSha}.json`);
 
     const staleRefresh = await loadOrgTaskGraph({ changeDir, sourcePath, mode: 'refresh' });
     expect(staleRefresh).toMatchObject({
       missing: false,
       source: 'rebuilt',
-      invalidationReason: 'source_hash_mismatch',
+      invalidationReason: 'missing',
       persisted: true,
     });
-    const refreshedText = await fs.readFile(graphPath, 'utf-8');
-    expect(refreshedText).not.toBe(cachedText);
+    expect(await fs.readFile(staleRefresh.graphPath, 'utf-8')).not.toBe(cachedText);
+    expect(await fs.readdir(changeDir)).toEqual(['tasks.org']);
 
-    // Byte-sensitive invalidation: CRLF and UTF-8 BOM changes invalidate cache.
+    // Byte-sensitive invalidation: CRLF and UTF-8 BOM changes produce a distinct sourceSha256 and recompute.
     await fs.writeFile(sourcePath, '\uFEFF' + sameLengthEdit.replace(/\n/g, '\r\n'), 'utf-8');
     const crlfBomLoad = await loadOrgTaskGraph({ changeDir, sourcePath });
     expect(crlfBomLoad).toMatchObject({
       missing: false,
       source: 'rebuilt',
-      invalidationReason: 'source_hash_mismatch',
+      invalidationReason: 'missing',
       persisted: false,
     });
 
-    // Restore base for validation failure matrix.
+    // Deleting the cache entry recomputes immediately.
     await fs.writeFile(sourcePath, base, 'utf-8');
-    const baseSha = computeOrgTaskSourceSha256(await fs.readFile(sourcePath));
-    const expected = { sourcePath: 'tasks.org', sourceSha256: baseSha };
+    await fs.rm(refreshWrite.graphPath, { force: true });
+    const afterDelete = await loadOrgTaskGraph({ changeDir, sourcePath, mode: 'refresh' });
+    expect(afterDelete).toMatchObject({
+      missing: false,
+      source: 'rebuilt',
+      invalidationReason: 'missing',
+      persisted: true,
+    });
 
+    // Corrupt cache file triggers rebuild without reusing corrupt JSON.
+    await fs.writeFile(refreshWrite.graphPath, '{corrupt', 'utf-8');
+    const rebuiltFromCorrupt = await loadOrgTaskGraph({ changeDir, sourcePath, mode: 'refresh' });
+    expect(rebuiltFromCorrupt).toMatchObject({
+      missing: false,
+      source: 'rebuilt',
+      invalidationReason: 'corrupt_json',
+      persisted: true,
+    });
+
+    // Validation failure matrix for persisted payloads.
+    const expected = { sourcePath: 'tasks.org', sourceSha256: baseSha };
     expect(validatePersistedOrgTaskGraph('{not valid json', expected)).toMatchObject({
       valid: false,
       reason: 'corrupt_json',
@@ -284,8 +374,6 @@ describe('org-task-graph-store', () => {
         expected
       )
     ).toMatchObject({ valid: false, reason: 'source_hash_mismatch' });
-
-    // Structural corruption checks (same hash/version/path, broken graph payload).
     expect(
       validatePersistedOrgTaskGraph(
         JSON.stringify({
@@ -317,20 +405,9 @@ describe('org-task-graph-store', () => {
         expected
       )
     ).toMatchObject({ valid: false, reason: 'invalid_structure' });
-
-    // Corrupt file on disk triggers rebuild without reusing corrupt JSON.
-    await fs.writeFile(graphPath, '{corrupt', 'utf-8');
-    const rebuiltFromCorrupt = await loadOrgTaskGraph({ changeDir, sourcePath, mode: 'refresh' });
-    expect(rebuiltFromCorrupt).toMatchObject({
-      missing: false,
-      source: 'rebuilt',
-      invalidationReason: 'corrupt_json',
-      persisted: true,
-    });
   });
 
-  it('never writes when source is missing, during readonly reads, or on concurrent modification, and degrades safely on read-only dirs', async () => {
-    // Missing tasks.org leaves directory completely untouched even under refresh mode.
+  it('recomputes in memory without warnings when system cache is unwritable and never writes when source is missing', async () => {
     const missingRead = await loadOrgTaskGraph({ changeDir, sourcePath, mode: 'refresh' });
     expect(missingRead).toMatchObject({
       missing: true,
@@ -342,36 +419,7 @@ describe('org-task-graph-store', () => {
     const initial = '#+OPENSPEC_TASK_MODEL: leaf-v1\n* TODO First\n:PROPERTIES:\n:ID: t1\n:END:\n';
     await fs.writeFile(sourcePath, initial, 'utf-8');
 
-    // Hold .tasks.org.lock so a concurrent writer mutates tasks.org before refresh acquires the lock.
-    const paths = resolveOrgTaskGraphPaths(changeDir, sourcePath);
-    const heldLock = await acquireFileLock({
-      lockPath: paths.lockPath,
-      errorFor: () => new Error('test lock failure'),
-    });
-    const refreshPromise = loadOrgTaskGraph({ changeDir, sourcePath, mode: 'refresh' });
-    await new Promise((resolve) => setTimeout(resolve, 60));
-    await fs.writeFile(
-      sourcePath,
-      '#+OPENSPEC_TASK_MODEL: leaf-v1\n* DONE Updated concurrently\n:PROPERTIES:\n:ID: t1\n:END:\n',
-      'utf-8'
-    );
-    await releaseFileLock(heldLock, paths.lockPath);
-
-    const concurrentResult = await refreshPromise;
-    expect(concurrentResult).toMatchObject({
-      missing: false,
-      source: 'rebuilt',
-      persisted: false,
-      persistenceWarning: {
-        code: 'graph_refresh_skipped_concurrent_change',
-      },
-    });
-    await expect(fs.stat(paths.graphPath)).rejects.toMatchObject({ code: 'ENOENT' });
-
-    // Simulated publish failure during refresh returns rebuilt result cleanly without leftover temp files.
-    await fs.writeFile(sourcePath, initial, 'utf-8');
-    const graphPath = path.join(changeDir, ORG_TASK_GRAPH_FILENAME);
-    await fs.rm(graphPath, { force: true });
+    // Simulated publish failure during refresh returns rebuilt graph cleanly with no warning noise.
     const failingPublish = await loadOrgTaskGraph({
       changeDir,
       sourcePath,
@@ -384,73 +432,107 @@ describe('org-task-graph-store', () => {
       missing: false,
       source: 'rebuilt',
       persisted: false,
-      persistenceWarning: {
-        code: 'graph_not_persisted',
-        message: expect.stringContaining('EROFS'),
-      },
     });
-    await expect(fs.stat(graphPath)).rejects.toMatchObject({ code: 'ENOENT' });
+    if (failingPublish.missing) throw new Error('expected non-missing');
+    expect(failingPublish.persistenceWarning).toBeUndefined();
+    expect(failingPublish.graph.nodes).toHaveLength(1);
+    expect(await fs.readdir(changeDir)).toEqual(['tasks.org']);
+
+    // Unwritable cache root (regular file at OPENSPEC_CACHE_DIR — works cross-platform including Windows & root).
+    const fileAsCacheRoot = path.join(tempRoot, 'not-a-directory');
+    await fs.writeFile(fileAsCacheRoot, 'blocker', 'utf-8');
+    process.env.OPENSPEC_CACHE_DIR = fileAsCacheRoot;
+
+    const unwritableRes = await loadOrgTaskGraph({ changeDir, sourcePath, mode: 'refresh' });
+    expect(unwritableRes).toMatchObject({
+      missing: false,
+      source: 'rebuilt',
+      persisted: false,
+    });
+    if (unwritableRes.missing) throw new Error('expected non-missing');
+    expect(unwritableRes.persistenceWarning).toBeUndefined();
+    expect(unwritableRes.graph.nodes).toHaveLength(1);
     expect(await fs.readdir(changeDir)).toEqual(['tasks.org']);
   });
 
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
-    'returns freshly computed graph with warning when changeDir is read-only and never reuses stale cache',
+    'handles read-only changeDir by caching in the OS cache dir, and degrades cleanly when OS cache dir is chmod 0o555',
     async () => {
       await fs.writeFile(
         sourcePath,
-        '#+OPENSPEC_TASK_MODEL: leaf-v1\n* TODO One\n:PROPERTIES:\n:ID: t1\n:END:\n',
+        '#+OPENSPEC_TASK_MODEL: leaf-v1\n* TODO One\n:PROPERTIES:\n:ID: t1\n:END:\n* TODO Two\n:PROPERTIES:\n:ID: t2\n:END:\n',
         'utf-8'
       );
-      await loadOrgTaskGraph({ changeDir, sourcePath, mode: 'refresh' });
 
-      // Update tasks.org cleanly first, then make changeDir read-only so cache is stale & unwritable.
-      await fs.writeFile(
-        sourcePath,
-        '#+OPENSPEC_TASK_MODEL: leaf-v1\n* TODO One updated\n:PROPERTIES:\n:ID: t1\n:END:\n* TODO Two\n:PROPERTIES:\n:ID: t2\n:END:\n',
-        'utf-8'
-      );
+      // Read-only changeDir still succeeds and caches in the writable OS cache dir.
       await fs.chmod(changeDir, 0o555);
       try {
-        const result = await loadOrgTaskGraph({ changeDir, sourcePath, mode: 'refresh' });
-        expect(result.missing).toBe(false);
-        if (result.missing) throw new Error('expected non-missing result');
-        expect(result.source).toBe('rebuilt');
-        expect(result.invalidationReason).toBe('source_hash_mismatch');
-        expect(result.persisted).toBe(false);
-        expect(result.persistenceWarning?.code).toBe('graph_not_persisted');
-        expect(result.graph.nodes).toHaveLength(2);
+        const readOnlyChangeRes = await loadOrgTaskGraph({ changeDir, sourcePath, mode: 'refresh' });
+        expect(readOnlyChangeRes.missing).toBe(false);
+        if (readOnlyChangeRes.missing) throw new Error('expected non-missing');
+        expect(readOnlyChangeRes.persisted).toBe(true);
+        expect(readOnlyChangeRes.persistenceWarning).toBeUndefined();
+        expect(readOnlyChangeRes.graph.nodes).toHaveLength(2);
       } finally {
         await fs.chmod(changeDir, 0o755);
+      }
+
+      // Read-only OS cache dir falls back to in-memory recomputation with no warning noise.
+      const roCache = path.join(tempRoot, 'ro-cache');
+      await fs.mkdir(roCache, { recursive: true });
+      await fs.chmod(roCache, 0o555);
+      process.env.OPENSPEC_CACHE_DIR = roCache;
+      try {
+        const roCacheRes = await loadOrgTaskGraph({ changeDir, sourcePath, mode: 'refresh' });
+        expect(roCacheRes.missing).toBe(false);
+        if (roCacheRes.missing) throw new Error('expected non-missing');
+        expect(roCacheRes.source).toBe('rebuilt');
+        expect(roCacheRes.persisted).toBe(false);
+        expect(roCacheRes.persistenceWarning).toBeUndefined();
+        expect(roCacheRes.graph.nodes).toHaveLength(2);
+      } finally {
+        await fs.chmod(roCache, 0o755);
       }
     }
   );
 
-  it('enforces change-directory path confinement and supports two-phase stage/cleanup/publish', async () => {
+  it('enforces change-directory path confinement, ignores legacy in-repo task-graph.json, and supports two-phase stage/cleanup/publish in OS cache', async () => {
     const outsideSource = path.join(tempRoot, 'outside.org');
     await fs.writeFile(outsideSource, '#+OPENSPEC_TASK_MODEL: leaf-v1\n', 'utf-8');
     expect(() => resolveOrgTaskGraphPaths(changeDir, outsideSource)).toThrow(/outside/i);
     expect(() => resolveOrgTaskGraphPaths(changeDir, '../outside.org')).toThrow(/outside/i);
 
-    if (process.platform !== 'win32') {
-      const symlinkGraph = path.join(changeDir, ORG_TASK_GRAPH_FILENAME);
-      await fs.symlink(path.join(tempRoot, 'escaped-graph.json'), symlinkGraph);
-      expect(() => resolveOrgTaskGraphPaths(changeDir, sourcePath)).toThrow(/outside|dangling/i);
-      await fs.rm(symlinkGraph, { force: true });
-
-      await fs.symlink(outsideSource, sourcePath);
-      expect(() => resolveOrgTaskGraphPaths(changeDir, sourcePath)).toThrow(/outside/i);
-      await fs.rm(sourcePath, { force: true });
-    }
-
     const validRaw = '#+OPENSPEC_TASK_MODEL: leaf-v1\n* TODO Staged\n:PROPERTIES:\n:ID: s1\n:END:\n';
     await fs.writeFile(sourcePath, validRaw, 'utf-8');
     const sha = computeOrgTaskSourceSha256(await fs.readFile(sourcePath));
+
+    if (process.platform !== 'win32') {
+      // A leftover legacy task-graph.json (even a corrupt file or dangling symlink) is ignored completely.
+      const legacyGraph = path.join(changeDir, ORG_TASK_GRAPH_FILENAME);
+      await fs.symlink(path.join(tempRoot, 'escaped-graph.json'), legacyGraph);
+      const loadedWithLegacy = await loadOrgTaskGraph({ changeDir, sourcePath, mode: 'refresh' });
+      expect(loadedWithLegacy.missing).toBe(false);
+      expect(loadedWithLegacy.persisted).toBe(true);
+      await fs.rm(legacyGraph, { force: true });
+
+      await fs.rm(sourcePath, { force: true });
+      await fs.symlink(outsideSource, sourcePath);
+      expect(() => resolveOrgTaskGraphPaths(changeDir, sourcePath)).toThrow(/outside/i);
+      await fs.rm(sourcePath, { force: true });
+      await fs.writeFile(sourcePath, validRaw, 'utf-8');
+    }
+
     const graph = buildPersistedOrgTaskGraph(parseOrgTasksDocument(validRaw, sourcePath), {
       sourcePath: 'tasks.org',
       sourceSha256: sha,
     });
 
-    const paths = resolveOrgTaskGraphPaths(changeDir, sourcePath);
+    const paths = resolveOrgTaskGraphPaths(changeDir, sourcePath, { sourceSha256: sha });
+    expect(paths.graphPath).toBe(resolveOrgTaskGraphCachePath(paths.cacheDir, sha));
+    expect(paths.graphPath.startsWith(path.join(cacheRoot, 'task-graph'))).toBe(true);
+
+    // Clean any previously cached entry before staging test.
+    await fs.rm(paths.graphPath, { force: true });
     const stagedClean = await stageOrgTaskGraph(paths.graphPath, graph);
     await expect(fs.stat(stagedClean.tempPath)).resolves.toBeDefined();
     await expect(fs.stat(paths.graphPath)).rejects.toMatchObject({ code: 'ENOENT' });
@@ -460,5 +542,6 @@ describe('org-task-graph-store', () => {
     const writtenPath = await writeOrgTaskGraphAtomically(changeDir, sourcePath, graph);
     expect(writtenPath).toBe(paths.graphPath);
     expect(await fs.readFile(writtenPath, 'utf-8')).toBe(serializeOrgTaskGraph(graph));
+    expect(await fs.readdir(changeDir)).toEqual(['tasks.org']);
   });
 });

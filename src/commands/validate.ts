@@ -5,7 +5,7 @@ import {
   findNestedChangesIn,
   NESTED_CHANGE_ISSUE_MARKER,
 } from '../utils/nested-change.js';
-import { Validator } from '../core/validation/validator.js';
+import { Validator, type IncrementalValidationStatus } from '../core/validation/validator.js';
 import type { ValidationIssue } from '../core/validation/types.js';
 import { groupValidationIssues } from '../core/validation/report-scope.js';
 import { VALIDATION_MESSAGES } from '../core/validation/constants.js';
@@ -41,6 +41,7 @@ interface ExecuteOptions {
   report?: string;
   type?: string;
   strict?: boolean;
+  full?: boolean;
   json?: boolean;
   noInteractive?: boolean;
   interactive?: boolean; // Commander sets this to false when --no-interactive is used
@@ -53,8 +54,9 @@ interface BulkItemResult {
   id: string;
   type: ItemType;
   valid: boolean;
-  issues: { level: 'ERROR' | 'WARNING' | 'INFO'; path: string; message: string }[];
+  issues: ValidationIssue[];
   durationMs: number;
+  incremental?: IncrementalValidationStatus;
 }
 
 type BulkScope = 'all' | 'changes' | 'specs' | 'archived';
@@ -166,14 +168,14 @@ export class ValidateCommand {
       await this.runBulkValidation(root, {
         changes: !!options.all || !!options.changes,
         specs: !!options.all || !!options.specs,
-      }, { strict: !!options.strict, json: !!options.json, concurrency: options.concurrency, noInteractive: resolveNoInteractive(options), findingsScope });
+      }, { strict: !!options.strict, full: !!options.full, json: !!options.json, concurrency: options.concurrency, noInteractive: resolveNoInteractive(options), findingsScope });
       return;
     }
 
     // No item and no flags
     if (!itemName) {
       if (interactive) {
-        await this.runInteractiveSelector(root, { strict: !!options.strict, json: !!options.json, concurrency: options.concurrency });
+        await this.runInteractiveSelector(root, { strict: !!options.strict, full: !!options.full, json: !!options.json, concurrency: options.concurrency });
         return;
       }
       this.printNonInteractiveHint(root);
@@ -183,7 +185,7 @@ export class ValidateCommand {
 
     // Direct item validation with type detection or override
     const typeOverride = this.normalizeType(options.type);
-    await this.validateDirectItem(root, itemName, { typeOverride, strict: !!options.strict, json: !!options.json });
+    await this.validateDirectItem(root, itemName, { typeOverride, strict: !!options.strict, full: !!options.full, json: !!options.json });
   }
 
   private normalizeType(value?: string): ItemType | undefined {
@@ -205,7 +207,7 @@ export class ValidateCommand {
     return ids.sort();
   }
 
-  private async runInteractiveSelector(root: ResolvedOpenSpecRoot, opts: { strict: boolean; json: boolean; concurrency?: string }): Promise<void> {
+  private async runInteractiveSelector(root: ResolvedOpenSpecRoot, opts: { strict: boolean; full?: boolean; json: boolean; concurrency?: string }): Promise<void> {
     const { select } = await import('@inquirer/prompts');
     const choice = await select({
       message: 'What would you like to validate?',
@@ -244,7 +246,7 @@ export class ValidateCommand {
     console.error('Or run in an interactive terminal.');
   }
 
-  private async validateDirectItem(root: ResolvedOpenSpecRoot, itemName: string, opts: { typeOverride?: ItemType; strict: boolean; json: boolean }): Promise<void> {
+  private async validateDirectItem(root: ResolvedOpenSpecRoot, itemName: string, opts: { typeOverride?: ItemType; strict: boolean; full?: boolean; json: boolean }): Promise<void> {
     const [changes, specs] = await Promise.all([this.listChangeIds(root), getConfiguredSpecIds(root.path)]);
     const isChange = changes.includes(itemName);
     const isSpec = specs.includes(itemName);
@@ -324,7 +326,7 @@ export class ValidateCommand {
     };
   }
 
-  private async validateByType(root: ResolvedOpenSpecRoot, type: ItemType, id: string, opts: { strict: boolean; json: boolean }): Promise<void> {
+  private async validateByType(root: ResolvedOpenSpecRoot, type: ItemType, id: string, opts: { strict: boolean; full?: boolean; json: boolean }): Promise<void> {
     // `--type` skips the membership check above, so the name still has to be
     // guarded before it is joined onto a directory. `show` already rejects a
     // traversing id.
@@ -363,7 +365,7 @@ export class ValidateCommand {
         process.exitCode = 1;
         return;
       }
-      const report = await this.validateChangeDir(validator, root, changeDir);
+      const report = await this.validateChangeDir(validator, root, changeDir, !!opts.full);
       const durationMs = Date.now() - start;
       this.printReport('change', id, report, durationMs, opts.json, root);
       // Non-zero exit if invalid (keeps enriched output test semantics)
@@ -377,7 +379,7 @@ export class ValidateCommand {
     process.exitCode = report.valid ? 0 : 1;
   }
 
-  private validateChangeDir(validator: Validator, root: ResolvedOpenSpecRoot, changeDir: string) {
+  private validateChangeDir(validator: Validator, root: ResolvedOpenSpecRoot, changeDir: string, full = false) {
     let format: 'markdown' | 'org';
     try {
       format = changeArtifactFormat(root.path, changeDir);
@@ -390,6 +392,7 @@ export class ValidateCommand {
       mainSpecsDir: format === mainSpecFormat(root.path) ? root.specsDir : undefined,
       projectRoot: root.path,
       format,
+      full,
     });
   }
 
@@ -414,10 +417,25 @@ export class ValidateCommand {
     });
   }
 
-  private printReport(type: ItemType, id: string, report: { valid: boolean; issues: any[] }, durationMs: number, json: boolean, root: ResolvedOpenSpecRoot): void {
+  private printReport(type: ItemType, id: string, report: { valid: boolean; issues: ValidationIssue[]; incremental?: IncrementalValidationStatus }, durationMs: number, json: boolean, root: ResolvedOpenSpecRoot): void {
     if (json) {
-      const items = [{ id, type, valid: report.valid, issues: report.issues, durationMs }];
-      const out = { items, summary: { totals: { items: 1, passed: report.valid ? 1 : 0, failed: report.valid ? 0 : 1 }, byType: { [type]: { items: 1, passed: report.valid ? 1 : 0, failed: report.valid ? 0 : 1 } } }, version: '1.0', root: toRootOutput(root), ...this.issueScope(items, root, true) };
+      const item: BulkItemResult = {
+        id,
+        type,
+        valid: report.valid,
+        issues: report.issues,
+        durationMs,
+        ...(report.incremental ? { incremental: report.incremental } : {}),
+      };
+      const items = [item];
+      const out = {
+        items,
+        summary: { totals: { items: 1, passed: report.valid ? 1 : 0, failed: report.valid ? 0 : 1 }, byType: { [type]: { items: 1, passed: report.valid ? 1 : 0, failed: report.valid ? 0 : 1 } } },
+        version: '1.0',
+        root: toRootOutput(root),
+        ...(report.incremental ? { incremental: report.incremental } : {}),
+        ...this.issueScope(items, root, true),
+      };
       console.log(JSON.stringify(out, null, 2));
       return;
     }
@@ -428,7 +446,8 @@ export class ValidateCommand {
     }
     for (const issue of report.issues) {
       const prefix = issue.level === 'ERROR' ? '✗' : issue.level === 'WARNING' ? '⚠' : 'ℹ';
-      console.error(`${prefix} [${issue.level}] ${issue.path}: ${issue.message}`);
+      const location = issue.line !== undefined ? `${issue.path}:${issue.line}` : issue.path;
+      console.error(`${prefix} [${issue.level}] ${location}: ${issue.message}`);
     }
     if (!report.valid) {
       this.printNextSteps(type, id, root, report.issues);
@@ -503,7 +522,7 @@ export class ValidateCommand {
     }
   }
 
-  private async runBulkValidation(root: ResolvedOpenSpecRoot, scope: { changes: boolean; specs: boolean }, opts: { strict: boolean; json: boolean; concurrency?: string; noInteractive?: boolean; findingsScope?: BulkScope }): Promise<void> {
+  private async runBulkValidation(root: ResolvedOpenSpecRoot, scope: { changes: boolean; specs: boolean }, opts: { strict: boolean; full?: boolean; json: boolean; concurrency?: string; noInteractive?: boolean; findingsScope?: BulkScope }): Promise<void> {
     let spinner: Ora | undefined;
     if (!opts.json && isInteractive(opts) && canRenderSpinner()) {
       const { default: ora } = await import('ora');
@@ -533,9 +552,16 @@ export class ValidateCommand {
             durationMs: Date.now() - start,
           };
         }
-        const report = await this.validateChangeDir(validator, root, changeDir);
+        const report = await this.validateChangeDir(validator, root, changeDir, !!opts.full);
         const durationMs = Date.now() - start;
-        return { id, type: 'change' as const, valid: report.valid, issues: report.issues, durationMs };
+        return {
+          id,
+          type: 'change' as const,
+          valid: report.valid,
+          issues: report.issues,
+          durationMs,
+          ...(report.incremental ? { incremental: report.incremental } : {}),
+        };
       });
     }
     const specFormat = specIds.length ? mainSpecFormat(root.path) : 'markdown';
@@ -629,7 +655,8 @@ export class ValidateCommand {
         else console.error(`✗ ${res.type}/${res.id}`);
         for (const issue of res.issues) {
           const prefix = issue.level === 'ERROR' ? '✗' : issue.level === 'WARNING' ? '⚠' : 'ℹ';
-          console.error(`  ${prefix} [${issue.level}] ${issue.path}: ${issue.message}`);
+          const location = issue.line !== undefined ? `${issue.path}:${issue.line}` : issue.path;
+          console.error(`  ${prefix} [${issue.level}] ${location}: ${issue.message}`);
         }
       }
       console.log(`Totals: ${summary.totals.passed} passed, ${summary.totals.failed} failed (${summary.totals.items} items)`);
