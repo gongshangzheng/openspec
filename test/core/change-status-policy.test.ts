@@ -5,6 +5,7 @@ import {
   resolveNextStep,
   type ChangeNextStepsInput,
   type ChangeStatusPolicyArtifact,
+  type PendingDecision,
 } from '../../src/core/change-status-policy.js';
 
 /**
@@ -140,6 +141,77 @@ describe('change status policy - next step', () => {
           })
         )
       ).toEqual([]);
+    });
+  });
+
+  describe('a decision is pending', () => {
+    const pending: PendingDecision = {
+      question: 'Keep the dual-reader or break?',
+      options: [
+        { slug: 'keep-dual-reader', summary: 'Ship both formats this release' },
+        { slug: 'break-to-single-format', summary: 'Drop the legacy reader' },
+      ],
+    };
+
+    it('outranks a ready artifact and a complete plan alike', () => {
+      for (const candidate of [
+        input(),
+        input({ allArtifactsComplete: true }),
+        input({ artifactStatuses: artifacts(['proposal', 'ready']) }),
+      ]) {
+        const step = resolveNextStep({ ...candidate, pendingDecision: pending });
+
+        expect(step?.sentence).toContain('A decision is pending: Keep the dual-reader or break?');
+        expect(step?.sentence).not.toContain('instructions');
+        expect(step?.sentence).not.toContain('apply');
+      }
+    });
+
+    it('names every option as a tspec decide command with its summary', () => {
+      const step = resolveNextStep(input({ pendingDecision: pending }));
+
+      expect(step?.sentence).toContain(
+        'tspec decide keep-dual-reader --change "add-dark-mode" --reason "<why>" — Ship both formats this release'
+      );
+      expect(step?.sentence).toContain(
+        'tspec decide break-to-single-format --change "add-dark-mode" --reason "<why>" — Drop the legacy reader'
+      );
+      // The command field is the first option, so the text Next: line is runnable.
+      expect(step?.command).toBe('tspec decide keep-dual-reader --change "add-dark-mode" --reason "<why>"');
+    });
+
+    it('collapses newlines so JSON next and text Next: stay on one line', () => {
+      const multilinePending: PendingDecision = {
+        question: 'Keep the dual-reader\nor break?',
+        options: [{ slug: 'keep-dual-reader', summary: 'Ship both\nformats' }],
+      };
+      const step = resolveNextStep(input({ pendingDecision: multilinePending }));
+
+      expect(step?.sentence).not.toContain('\n');
+      expect(step?.sentence).toContain('Keep the dual-reader or break?');
+      expect(step?.sentence).toContain('Ship both formats');
+      expect(buildNextSteps(input({ pendingDecision: multilinePending }))).toEqual([step!.sentence]);
+    });
+
+    it('carries --store in pending decision commands when storeId is set', () => {
+      const step = resolveNextStep(input({ pendingDecision: pending, storeId: 'team-context' }));
+
+      expect(step?.command).toBe(
+        'tspec decide keep-dual-reader --change "add-dark-mode" --store team-context --reason "<why>"'
+      );
+      expect(step?.sentence).toContain('--store team-context --reason "<why>"');
+    });
+
+    it('falls back to the pending listing when no option carries a slug', () => {
+      const step = resolveNextStep({
+        ...input(),
+        pendingDecision: { question: 'Which schema?', options: [] },
+      });
+
+      expect(step?.command).toBe('tspec decide --change "add-dark-mode" --pending');
+      expect(step?.sentence).toBe(
+        'A decision is pending: Which schema? Run tspec decide --change "add-dark-mode" --pending to inspect it.'
+      );
     });
   });
 

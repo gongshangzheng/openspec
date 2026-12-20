@@ -22,12 +22,24 @@ export interface ChangeStatusPolicyArtifact {
   status: 'done' | 'skipped' | 'ready' | 'blocked';
 }
 
+/**
+ * A pending choice node read from a change's decisions.yaml. Only the fields
+ * the next-step sentence needs; parsing and validation live in the decisions
+ * store, so this stays a plain data contract.
+ */
+export interface PendingDecision {
+  question: string;
+  options: Array<{ slug: string; summary: string }>;
+}
+
 export interface ChangeNextStepsInput {
   changeName: string;
   artifactStatuses: ChangeStatusPolicyArtifact[];
   allArtifactsComplete: boolean;
   /** Selected store id; next-step commands must carry it. */
   storeId?: string;
+  /** When a decision is pending it outranks every artifact and completion state. */
+  pendingDecision?: PendingDecision;
 }
 
 export interface ActionContextInput {
@@ -116,8 +128,12 @@ export interface ChangeNextStep {
 }
 
 export function resolveNextStep(input: ChangeNextStepsInput): ChangeNextStep | undefined {
-  const readyArtifact = input.artifactStatuses.find((artifact) => artifact.status === 'ready');
   const storeFlag = input.storeId ? ` --store ${input.storeId}` : '';
+  if (input.pendingDecision) {
+    return pendingDecisionStep(input.changeName, input.pendingDecision, storeFlag);
+  }
+
+  const readyArtifact = input.artifactStatuses.find((artifact) => artifact.status === 'ready');
 
   if (readyArtifact) {
     const command = `openspec instructions ${readyArtifact.id} --change "${input.changeName}"${storeFlag} --json`;
@@ -133,6 +149,36 @@ export function resolveNextStep(input: ChangeNextStepsInput): ChangeNextStep | u
   }
 
   return undefined;
+}
+
+/**
+ * The one sentence a suspended change may print. A pending choice node blocks
+ * every other move, so the sentence names the question and the decision
+ * commands and nothing else: no artifact to write, no task to advance.
+ */
+function pendingDecisionStep(
+  changeName: string,
+  pending: PendingDecision,
+  storeFlag: string
+): ChangeNextStep {
+  const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim();
+  const question = oneLine(pending.question);
+  const decide = (slug: string) =>
+    `tspec decide ${slug} --change "${changeName}"${storeFlag} --reason "<why>"`;
+  if (pending.options.length === 0) {
+    const command = `tspec decide --change "${changeName}"${storeFlag} --pending`;
+    return {
+      command,
+      sentence: `A decision is pending: ${question} Run ${command} to inspect it.`,
+    };
+  }
+  const options = pending.options.map(
+    (option) => `${decide(option.slug)} — ${oneLine(option.summary)}`
+  );
+  return {
+    command: decide(pending.options[0].slug),
+    sentence: `A decision is pending: ${question} Answer it with one of: ${options.join('; ')}.`,
+  };
 }
 
 export function buildNextSteps(input: ChangeNextStepsInput): string[] {

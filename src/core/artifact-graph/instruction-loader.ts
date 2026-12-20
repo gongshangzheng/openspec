@@ -1,5 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { parse as parseYaml } from 'yaml';
 import { getSchemaDir, resolveSchema, listSchemasWithInfo } from './resolver.js';
 import { ArtifactGraph } from './graph.js';
 import { detectCompleted } from './state.js';
@@ -17,9 +18,10 @@ import {
 import { FileSystemUtils } from '../../utils/file-system.js';
 import {
   buildActionContext,
-  buildNextSteps,
+  resolveNextStep,
   summarizePlanningHome,
   type ActionContext,
+  type PendingDecision,
   type PlanningHomeSummary,
 } from '../change-status-policy.js';
 import { readProjectConfig, validateConfigRules, type ProjectConfig } from '../project-config.js';
@@ -76,6 +78,8 @@ export interface ChangeContext {
    * render them as skipped rather than done.
    */
   skippedArtifacts?: Set<string>;
+  /** Open choice node from decisions.yaml; its presence suspends every other next step. */
+  pendingDecision?: PendingDecision;
 }
 
 export interface LoadChangeContextOptions {
@@ -200,6 +204,8 @@ export interface ChangeStatus {
   changeRoot: string;
   /** Absolute artifact path details keyed by artifact ID */
   artifactPaths: Record<string, ArtifactPathSummary>;
+  /** Single-line next action derived from resolveNextStep (shared with human Next: output). */
+  next?: string;
   /** Plain-language next steps for users and agents */
   nextSteps: string[];
   /** Machine-readable action constraints for agents */
@@ -214,6 +220,8 @@ export interface ChangeStatus {
   artifacts: ArtifactStatus[];
   /** Non-fatal metadata diagnostics */
   warnings?: string[];
+  /** Open choice node that every next step must answer before anything else. */
+  pendingDecision?: PendingDecision;
 }
 
 export interface ArtifactPathSummary {
@@ -318,6 +326,7 @@ export function loadChangeContext(
   // artifacts generating into specs/ count as complete; otherwise the graph
   // would block their dependents (e.g. tasks) on files that must not exist.
   // Tracked separately so status renders them as skipped, not done.
+  const pendingDecision = readPendingDecision(changeDir);
   const skippedArtifacts = new Set<string>();
   if (metadata?.skip_specs) {
     for (const artifact of graph.getAllArtifacts()) {
@@ -339,7 +348,83 @@ export function loadChangeContext(
     ...(metadata ? { metadata } : {}),
     ...(warnings.length > 0 ? { warnings } : {}),
     ...(skippedArtifacts.size > 0 ? { skippedArtifacts } : {}),
+    ...(pendingDecision ? { pendingDecision } : {}),
   };
+}
+
+const DECISIONS_FILENAME = 'decisions.yaml';
+
+/**
+ * Reads the pending choice node of a change's decisions.yaml, or returns
+ * undefined when the file is absent or has no pending entry. Throws on path
+ * escape, non-ENOENT read errors, invalid YAML, or malformed pending shape so
+ * a broken suspension record cannot silently unblock task advancement.
+ */
+function readPendingDecision(changeDir: string): PendingDecision | undefined {
+  const decisionsPath = path.join(changeDir, DECISIONS_FILENAME);
+  FileSystemUtils.assertPathWithin(changeDir, decisionsPath);
+
+  let raw: string;
+  try {
+    raw = fs.readFileSync(decisionsPath, 'utf-8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return undefined;
+    }
+    throw error;
+  }
+
+  const parsed = parseYaml(raw);
+  if (parsed === null || parsed === undefined) {
+    return undefined;
+  }
+
+  const root = asRecord(parsed);
+  if (!root) {
+    throw new Error(`Invalid decisions file ${decisionsPath}: root value must be a YAML mapping.`);
+  }
+  if (root.pending === null || root.pending === undefined) {
+    return undefined;
+  }
+
+  const pending = asRecord(root.pending);
+  if (!pending || typeof pending.question !== 'string' || pending.question.trim().length === 0) {
+    throw new Error(
+      `Invalid decisions file ${decisionsPath}: pending must be a mapping with a non-empty question string.`
+    );
+  }
+
+  const options: PendingDecision['options'] = [];
+  if (pending.options !== undefined) {
+    if (!Array.isArray(pending.options)) {
+      throw new Error(
+        `Invalid decisions file ${decisionsPath}: pending.options must be an array.`
+      );
+    }
+    for (const entry of pending.options) {
+      const option = asRecord(entry);
+      if (
+        !option ||
+        typeof option.slug !== 'string' ||
+        option.slug.trim().length === 0 ||
+        typeof option.summary !== 'string' ||
+        option.summary.trim().length === 0
+      ) {
+        throw new Error(
+          `Invalid decisions file ${decisionsPath}: each pending option must include non-empty slug and summary strings.`
+        );
+      }
+      options.push({ slug: option.slug, summary: option.summary });
+    }
+  }
+
+  return { question: pending.question, options };
+}
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
 }
 
 /**
@@ -586,6 +671,13 @@ export function formatChangeStatus(
   const isComplete = context.graph.isComplete(context.completed);
   const artifactIds = artifactStatuses.map((artifact) => artifact.id);
   const requiredArtifactStatuses = artifactStatuses.filter((artifact) => !artifact.optional);
+  const nextStep = resolveNextStep({
+    changeName: context.changeName,
+    artifactStatuses: requiredArtifactStatuses,
+    allArtifactsComplete: isComplete,
+    ...(options.storeId ? { storeId: options.storeId } : {}),
+    ...(context.pendingDecision ? { pendingDecision: context.pendingDecision } : {}),
+  });
 
   return {
     changeName: context.changeName,
@@ -596,12 +688,9 @@ export function formatChangeStatus(
     isPlanningComplete: isComplete,
     isComplete,
     applyRequires,
-    nextSteps: buildNextSteps({
-      changeName: context.changeName,
-      artifactStatuses: requiredArtifactStatuses,
-      allArtifactsComplete: isComplete,
-      ...(options.storeId ? { storeId: options.storeId } : {}),
-    }),
+    ...(context.pendingDecision ? { pendingDecision: context.pendingDecision } : {}),
+    ...(nextStep ? { next: nextStep.sentence } : {}),
+    nextSteps: nextStep ? [nextStep.sentence] : [],
     actionContext: buildActionContext({
       projectRoot: context.projectRoot,
       artifactIds,
