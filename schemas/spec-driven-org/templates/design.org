@@ -1,20 +1,16 @@
 #+TITLE: Design
 
 * Context
-# Link to the proposal and summarize the constraints for this design.
+# Summarize architectural background, constraints, and scope boundaries from ~proposal.org~.
+# Author ~design.org~ only when human-facing architectural structure or trade-offs need explanation.
+# Keep core state machines and execution-flow abstractions in ~model.mmd~ instead of duplicating them in prose here.
 
-* Goals / Non-Goals
-# State the implementation boundaries.
+* Architecture & Module Breakdown
+# Describe the high-level architecture, module breakdown, concrete file responsibilities, and interfaces.
 
-* Decisions
-# Explain the key choices and why they were made.
+* Technical Trade-offs
+# Explain key technical decisions, rejected alternatives, and rationale.
 
-* Risks / Trade-offs
-# Describe known limitations and mitigations.
-
-* Migration Plan
-# Include rollout and rollback steps if applicable.
-
-* Open Questions
-# List only decisions that can safely be deferred.
-# Reference files like ~schemas/spec-driven-org/templates/design.org~, commands like ~openspec instructions design --json~, and source blocks with ~#+BEGIN_SRC org~ and ~#+END_SRC~.
+* Risks & Boundaries
+# Document known risks, non-goals, operational boundaries, and mitigations.
+# Reference files like ~schemas/spec-driven-org/templates/design.org~, sibling models like ~model.mmd~, commands like ~openspec instructions design --json~, and source blocks with ~#+BEGIN_SRC org~ and ~#+END_SRC~.

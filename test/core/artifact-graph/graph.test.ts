@@ -313,4 +313,148 @@ artifacts:
       expect(graph.getBlocked(new Set())).toEqual({ last: ['second', 'first'] });
     });
   });
+
+  describe('optional artifacts', () => {
+    const fiveLayerYaml = `
+name: five-layer
+version: 1
+artifacts:
+  - id: proposal
+    generates: proposal.org
+    description: Proposal
+    template: proposal.org
+    requires: []
+  - id: specs
+    generates: "specs/**/spec.org"
+    description: Specs
+    template: spec.org
+    requires: [proposal]
+  - id: design
+    generates: design.org
+    description: Design
+    template: design.org
+    optional: true
+    requires: [proposal]
+  - id: model
+    generates: model.mmd
+    description: Model
+    template: model.mmd
+    optional: true
+    requires: [proposal, specs]
+  - id: tasks
+    generates: tasks.org
+    description: Tasks
+    template: tasks.org
+    requires: [specs]
+`;
+
+    it('parses optional flag from YAML and defaults omitted optional to falsy', () => {
+      const graph = ArtifactGraph.fromYamlContent(fiveLayerYaml);
+
+      expect(graph.getArtifact('proposal')?.optional).toBeFalsy();
+      expect(graph.getArtifact('specs')?.optional).toBeFalsy();
+      expect(graph.getArtifact('design')?.optional).toBe(true);
+      expect(graph.getArtifact('model')?.optional).toBe(true);
+      expect(graph.getArtifact('tasks')?.optional).toBeFalsy();
+    });
+
+    it('treats planning as complete when all required artifacts exist and optional artifacts are absent', () => {
+      const graph = ArtifactGraph.fromYamlContent(fiveLayerYaml);
+
+      expect(graph.isComplete(new Set(['proposal', 'specs', 'tasks']))).toBe(true);
+      expect(graph.isComplete(new Set(['proposal', 'specs', 'design', 'model']))).toBe(false);
+      expect(graph.isComplete(new Set(['proposal', 'specs', 'design', 'model', 'tasks']))).toBe(true);
+    });
+
+    it('keeps absent optional artifacts ready once upstream dependencies are satisfied without blocking tasks', () => {
+      const graph = ArtifactGraph.fromYamlContent(fiveLayerYaml);
+
+      expect(graph.getNextArtifacts(new Set(['proposal', 'specs']))).toEqual([
+        'design',
+        'model',
+        'tasks',
+      ]);
+      expect(graph.getBlocked(new Set(['proposal', 'specs']))).toEqual({});
+
+      expect(graph.getNextArtifacts(new Set(['proposal', 'specs', 'tasks']))).toEqual([
+        'design',
+        'model',
+      ]);
+      expect(graph.getBlocked(new Set(['proposal', 'specs', 'tasks']))).toEqual({});
+    });
+
+    it('does not block required dependents that list an optional artifact in requires', () => {
+      const schemaWithOptionalUpstream = `
+name: optional-upstream
+version: 1
+artifacts:
+  - id: proposal
+    generates: proposal.org
+    description: Proposal
+    template: proposal.org
+    requires: []
+  - id: specs
+    generates: "specs/**/spec.org"
+    description: Specs
+    template: spec.org
+    requires: [proposal]
+  - id: design
+    generates: design.org
+    description: Design
+    template: design.org
+    optional: true
+    requires: [proposal]
+  - id: tasks
+    generates: tasks.org
+    description: Tasks
+    template: tasks.org
+    requires: [specs, design]
+`;
+      const graph = ArtifactGraph.fromYamlContent(schemaWithOptionalUpstream);
+
+      expect(graph.getBlocked(new Set(['proposal']))).toEqual({ tasks: ['specs'] });
+      expect(graph.getNextArtifacts(new Set(['proposal', 'specs']))).toEqual(['design', 'tasks']);
+      expect(graph.getBlocked(new Set(['proposal', 'specs']))).toEqual({});
+      expect(graph.isComplete(new Set(['proposal', 'specs', 'tasks']))).toBe(true);
+    });
+
+    it('keeps transitive required ancestors blocking when a required artifact only depends on an optional one', () => {
+      const chainYaml = `
+name: optional-middle
+version: 1
+artifacts:
+  - id: proposal
+    generates: proposal.org
+    description: Proposal
+    template: proposal.org
+    requires: []
+  - id: design
+    generates: design.org
+    description: Design
+    template: design.org
+    optional: true
+    requires: [proposal]
+  - id: tasks
+    generates: tasks.org
+    description: Tasks
+    template: tasks.org
+    requires: [design]
+`;
+      const graph = ArtifactGraph.fromYamlContent(chainYaml);
+
+      expect(graph.getNextArtifacts(new Set())).toEqual(['proposal']);
+      expect(graph.getBlocked(new Set())).toEqual({
+        design: ['proposal'],
+        tasks: ['proposal'],
+      });
+      expect(graph.getNextArtifacts(new Set(['proposal']))).toEqual(['design', 'tasks']);
+      expect(graph.getBlocked(new Set(['proposal']))).toEqual({});
+    });
+
+    it('preserves optional artifacts in build order', () => {
+      const graph = ArtifactGraph.fromYamlContent(fiveLayerYaml);
+
+      expect(graph.getBuildOrder()).toEqual(['proposal', 'specs', 'design', 'model', 'tasks']);
+    });
+  });
 });
