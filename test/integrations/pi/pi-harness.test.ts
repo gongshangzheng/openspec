@@ -8,16 +8,15 @@ import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { getGlobalDataDir, registerStore } from '../../../src/core/index.js';
 import { renderPiExtensionFiles } from '../../../src/integrations/pi/index.js';
-import { createOpenSpecRoot } from '../../helpers/openspec-fixtures.js';
 import { ensureCliBuilt, runCLI } from '../../helpers/run-cli.js';
 import { cleanupTempPath } from '../../helpers/temp-cleanup.js';
 
 const PLANNING_REMINDER =
-  'OpenSpec change documents are living: update proposal, design, specs, or tasks as facts change, then continue.';
+  'torcho-spec change documents are living: update proposal, design, specs, or tasks as facts change, then continue.';
 const EXECUTION_REMINDER =
-  'OpenSpec change documents and tasks are living: when new facts, constraints, errors, or missed tasks appear, check and update proposal, design, specs, or tasks to keep them aligned with the work.';
+  'torcho-spec change documents and tasks are living: when new facts, constraints, errors, or missed tasks appear, check and update proposal, design, specs, or tasks to keep them aligned with the work.';
 const VERIFY_REMINDER =
-  'OpenSpec change documents and tasks are living: when verification finds a mismatch or new constraint, update the change and re-verify before archiving.';
+  'torcho-spec change documents and tasks are living: when verification finds a mismatch or new constraint, update the change and re-verify before archiving.';
 
 type HarnessHandler = (
   event: Record<string, unknown>,
@@ -99,7 +98,9 @@ function writeExtension(projectDir: string): string {
 function createProject(name: string): string {
   const projectDir = path.join(tempDir, name);
   fs.mkdirSync(projectDir, { recursive: true });
-  createOpenSpecRoot(projectDir);
+  fs.mkdirSync(path.join(projectDir, 'openspec', 'specs'), { recursive: true });
+  fs.mkdirSync(path.join(projectDir, 'openspec', 'changes', 'archive'), { recursive: true });
+  fs.symlinkSync(path.join(projectDir, 'openspec'), path.join(projectDir, 'tspec'), 'junction');
   fs.writeFileSync(path.join(projectDir, 'openspec', 'config.yaml'), 'schema: spec-driven-org\n', 'utf-8');
   return projectDir;
 }
@@ -150,7 +151,7 @@ function writeLeafTasks(changeDir: string, state = 'TODO'): string {
   const tasks = [
     '#+TITLE: Tasks',
     '#+STARTUP: num',
-    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: leaf-v1',
     '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
     '',
     `* ${state} Leaf one`,
@@ -192,7 +193,7 @@ let tempDir: string;
 describe('Pi extension lifecycle harness', () => {
   let savedEnv: NodeJS.ProcessEnv;
   const repoRoot = path.resolve(import.meta.dirname, '..', '..', '..');
-  const cliBin = path.join(repoRoot, 'bin', 'openspec.js');
+  const cliBin = path.join(repoRoot, 'bin', 'tspec.js');
 
   beforeEach(async () => {
     await ensureCliBuilt();
@@ -209,10 +210,11 @@ describe('Pi extension lifecycle harness', () => {
       USERPROFILE: homeDir,
       XDG_CONFIG_HOME: xdgConfig,
       XDG_DATA_HOME: xdgData,
-      OPENSPEC_TELEMETRY: '0',
+      TSPEC_DIR: 'openspec',
+      TSPEC_TELEMETRY: '0',
       OPEN_SPEC_INTERACTIVE: '0',
-      OPENSPEC_BIN: process.execPath,
-      OPENSPEC_CLI_ARGS: JSON.stringify([cliBin]),
+      TSPEC_BIN: process.execPath,
+      TSPEC_CLI_ARGS: JSON.stringify([cliBin]),
     });
   });
 
@@ -226,6 +228,7 @@ describe('Pi extension lifecycle harness', () => {
     const changeDir = createChange(projectDir, 'add-auth');
     const harness = await loadHarness(writeExtension(projectDir));
     const ctx = makeCtx(projectDir);
+    expect(await cliJson(['list', '--json'], projectDir)).toMatchObject({ changes: [{ name: 'add-auth' }], root: { path: projectDir } });
 
     expect(await emit(harness, 'session_start', { reason: 'startup' }, ctx)).toBeUndefined();
 
@@ -235,13 +238,13 @@ describe('Pi extension lifecycle harness', () => {
       { messageType: 'user', prompt: 'continue' },
       ctx
     )) as { message: { customType: string; content: string; display: boolean } };
-    expect(first.message.customType).toBe('openspec-harness');
+    expect(first.message.customType).toBe('tspec-harness');
     expect(first.message.display).toBe(false);
     expect(first.message.content).toContain('[planning: proposal]');
-    expect(first.message.content).toContain('openspec instructions proposal --change add-auth --json');
+    expect(first.message.content).toContain('tspec instructions proposal --change add-auth --json');
     expect(first.message.content).toContain(PLANNING_REMINDER);
-    expect(first.message.content).toContain('openspec task next --start --change add-auth --json');
-    expect(first.message.content).toContain('openspec task next --runnable --waves --change add-auth --json');
+    expect(first.message.content).toContain('tspec task next --start --change add-auth --json');
+    expect(first.message.content).toContain('tspec task next --runnable --waves --change add-auth --json');
     expect(first.message.content).toContain('roleContract');
     expect(first.message.content).toContain('MUST use Org syntax');
     expect(first.message.content).toContain('never use Markdown syntax');
@@ -265,7 +268,7 @@ describe('Pi extension lifecycle harness', () => {
     )) as { message: { content: string } };
     expect(specsStage.message.content).toContain('[planning: specs]');
     expect(specsStage.message.content).toContain(PLANNING_REMINDER);
-    expect(specsStage.message.content).toContain('openspec instructions specs --change add-auth --json');
+    expect(specsStage.message.content).toContain('tspec instructions specs --change add-auth --json');
 
     writePlanningArtifacts(changeDir, { proposal: true, specs: true, design: true });
     const tasksPlanStage = (await emit(
@@ -292,15 +295,15 @@ describe('Pi extension lifecycle harness', () => {
     expect(readyStage.message.content).toContain('id:t1');
     expect(readyStage.message.content).toContain('Parallel waves: Wave 1:');
     expect(readyStage.message.content).toContain('smallest coherent behavior');
-    expect(readyStage.message.content).toContain('Recommended start or advance: openspec task next --start --change add-auth --json');
+    expect(readyStage.message.content).toContain('Recommended start or advance: tspec task next --start --change add-auth --json');
     expect(readyStage.message.content).toContain('roleContract');
-    expect(readyStage.message.content).toContain('openspec task next --runnable --waves --change add-auth --json');
+    expect(readyStage.message.content).toContain('tspec task next --runnable --waves --change add-auth --json');
     expect(readyStage.message.content).toContain(
-      'Optional graph view (not a pre-start step): openspec task graph --change add-auth --json (or openspec graph) only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans.'
+      'Optional graph view (not a pre-start step): tspec task graph --change add-auth --json (or tspec graph) only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans.'
     );
     expect(readyStage.message.content).not.toContain('; full graph:');
     expect(readyStage.message.content).toContain(
-      'Document order: openspec task list --change add-auth --json; advance the non-conflicting leaves of a wave in parallel.'
+      'Document order: tspec task list --change add-auth --json; advance the non-conflicting leaves of a wave in parallel.'
     );
     expect(fs.readFileSync(path.join(changeDir, 'tasks.org'), 'utf-8')).toBe(tasksText);
 
@@ -318,8 +321,8 @@ describe('Pi extension lifecycle harness', () => {
       'a manual task start follows the same role contract and scope review'
     );
     expect(implementationStage.message.content).toContain('roleContract');
-    expect(implementationStage.message.content).toContain('openspec task evidence id:t1 --change add-auth --result pass');
-    expect(implementationStage.message.content).toContain('openspec task done id:t1 --change add-auth --json');
+    expect(implementationStage.message.content).toContain('tspec task evidence id:t1 --change add-auth --result pass');
+    expect(implementationStage.message.content).toContain('tspec task done id:t1 --change add-auth --json');
 
     expect(
       await emit(harness, 'before_agent_start', { messageType: 'user', prompt: 'still implementing' }, ctx)
@@ -338,8 +341,8 @@ describe('Pi extension lifecycle harness', () => {
     )) as { message: { content: string } };
     expect(verifyStage.message.content).toContain('[verify and archive]');
     expect(verifyStage.message.content).toContain(VERIFY_REMINDER);
-    expect(verifyStage.message.content).toContain('openspec validate add-auth --strict --json');
-    expect(verifyStage.message.content).toContain('openspec archive add-auth');
+    expect(verifyStage.message.content).toContain('tspec validate add-auth --strict --json');
+    expect(verifyStage.message.content).toContain('tspec archive add-auth');
     expect(
       await emit(harness, 'before_agent_start', { messageType: 'user', prompt: 'finish' }, ctx)
     ).toBeUndefined();
@@ -350,7 +353,7 @@ describe('Pi extension lifecycle harness', () => {
     ).toBeUndefined();
     expect(harness.entries.at(-1)).toMatchObject({
       type: 'custom',
-      customType: 'openspec-harness-binding',
+      customType: 'tspec-harness-binding',
       data: { change: null },
     });
   });
@@ -364,7 +367,7 @@ describe('Pi extension lifecycle harness', () => {
       [
         '#+TITLE: Tasks',
         '#+STARTUP: num',
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
         '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
         '',
       ].join('\n'),
@@ -381,8 +384,8 @@ describe('Pi extension lifecycle harness', () => {
     )) as { message: { content: string } };
     expect(stage.message.content).toContain('[tasks: empty]');
     expect(stage.message.content).toContain(EXECUTION_REMINDER);
-    expect(stage.message.content).toContain('openspec task next --runnable --waves --change empty-tasks --json');
-    expect(stage.message.content).toContain('openspec task next --start --change empty-tasks --json');
+    expect(stage.message.content).toContain('tspec task next --runnable --waves --change empty-tasks --json');
+    expect(stage.message.content).toContain('tspec task next --start --change empty-tasks --json');
     expect(stage.message.content).toContain('roleContract');
     expect(stage.message.content).toContain('MUST use Org syntax');
     expect(stage.message.content).toContain('never use Markdown syntax');
@@ -491,7 +494,7 @@ describe('Pi extension lifecycle harness', () => {
       [
         '#+TITLE: Tasks',
         '#+STARTUP: num',
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
         '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
         '',
         '* TODO Wave A',
@@ -538,10 +541,10 @@ describe('Pi extension lifecycle harness', () => {
     expect(stage.message.content).toContain('id:wb');
     expect(stage.message.content).toContain('Wave 2:');
     expect(stage.message.content).toContain('id:wc');
-    expect(stage.message.content).toContain('Recommended start or advance: openspec task next --start --change waves --json');
-    expect(stage.message.content).toContain('openspec task next --runnable --waves --change waves --json');
+    expect(stage.message.content).toContain('Recommended start or advance: tspec task next --start --change waves --json');
+    expect(stage.message.content).toContain('tspec task next --runnable --waves --change waves --json');
     expect(stage.message.content).toContain(
-      'Optional graph view (not a pre-start step): openspec task graph --change waves --json (or openspec graph) only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans.'
+      'Optional graph view (not a pre-start step): tspec task graph --change waves --json (or tspec graph) only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans.'
     );
     expect(stage.message.content).not.toContain('; full graph:');
     expect(
@@ -549,8 +552,8 @@ describe('Pi extension lifecycle harness', () => {
     ).toBeUndefined();
 
     const started = await cliJson(['task', 'start', 'id:wa', '--change', 'waves', '--json'], projectDir);
-    expect(String((started as { hint?: string }).hint)).toContain('openspec task next --start');
-    const input = { command: 'openspec task start id:wa --change waves --json' };
+    expect(String((started as { hint?: string }).hint)).toContain('tspec task next --start');
+    const input = { command: 'tspec task start id:wa --change waves --json' };
     await emit(harness, 'tool_call', { toolCallId: 'manual-start', toolName: 'bash', input }, ctx);
     await emit(
       harness,
@@ -602,7 +605,7 @@ describe('Pi extension lifecycle harness', () => {
       await emit(harness, 'before_agent_start', { messageType: 'user', prompt: 'edit plan' }, ctx)
     ).toBeUndefined();
 
-    const editInput = { path: path.join(changeDir, 'proposal.org') };
+    const editInput = { path: path.join(projectDir, 'tspec', 'changes', 'living', 'proposal.org') };
     await emit(
       harness,
       'tool_call',
@@ -630,7 +633,7 @@ describe('Pi extension lifecycle harness', () => {
     expect(turnEnd.entries).toHaveLength(1);
     expect(turnEnd.entries[0]).toMatchObject({
       type: 'custom_message',
-      customType: 'openspec-harness',
+      customType: 'tspec-harness',
       display: false,
     });
     expect(String(turnEnd.entries[0].content)).toContain('[living change]');
@@ -671,7 +674,7 @@ describe('Pi extension lifecycle harness', () => {
     await emit(
       harness,
       'tool_call',
-      { toolCallId: 'show-1', toolName: 'openspec_task_show', input: showInput },
+      { toolCallId: 'show-1', toolName: 'tspec_task_show', input: showInput },
       ctx
     );
     await emit(
@@ -679,7 +682,7 @@ describe('Pi extension lifecycle harness', () => {
       'tool_result',
       {
         toolCallId: 'show-1',
-        toolName: 'openspec_task_show',
+        toolName: 'tspec_task_show',
         input: showInput,
         isError: false,
         content: [{ type: 'text', text: '{"tasks":[]}' }],
@@ -707,8 +710,8 @@ describe('Pi extension lifecycle harness', () => {
       ].join('\n'),
       'utf-8'
     );
-    process.env.OPENSPEC_BIN = process.execPath;
-    process.env.OPENSPEC_CLI_ARGS = JSON.stringify([readinessCli]);
+    process.env.TSPEC_BIN = process.execPath;
+    process.env.TSPEC_CLI_ARGS = JSON.stringify([readinessCli]);
     const harness = await loadHarness(writeExtension(projectDir));
     const ctx = makeCtx(projectDir);
 
@@ -739,7 +742,7 @@ describe('Pi extension lifecycle harness', () => {
     expect(first.message.content).toContain('change beta');
     expect(harness.entries.at(-1)).toEqual({
       type: 'custom',
-      customType: 'openspec-harness-binding',
+      customType: 'tspec-harness-binding',
       data: { change: 'beta', rootPath: projectDir },
     });
 
@@ -770,7 +773,7 @@ describe('Pi extension lifecycle harness', () => {
     const incompatibleCtx = makeCtx(projectDir, [
       {
         type: 'custom',
-        customType: 'openspec-harness-binding',
+        customType: 'tspec-harness-binding',
         data: { change: 'beta', rootPath: path.join(projectDir, 'elsewhere') },
       },
     ]);
@@ -805,7 +808,7 @@ describe('Pi extension lifecycle harness', () => {
     const toolCallResult = await emit(
       harness,
       'tool_call',
-      { toolCallId: 'call-1', toolName: 'openspec_task_next', input: toolInput },
+      { toolCallId: 'call-1', toolName: 'tspec_task_next', input: toolInput },
       ctx
     );
     expect(toolCallResult).toBeUndefined();
@@ -819,7 +822,7 @@ describe('Pi extension lifecycle harness', () => {
       'tool_result',
       {
         toolCallId: 'call-1',
-        toolName: 'openspec_task_next',
+        toolName: 'tspec_task_next',
         input: toolInput,
         isError: false,
         content: resultContent,
@@ -841,7 +844,7 @@ describe('Pi extension lifecycle harness', () => {
     expect(turnEnd.entries[0]).toEqual(existingEntry);
     expect(turnEnd.entries[1]).toMatchObject({
       type: 'custom_message',
-      customType: 'openspec-harness',
+      customType: 'tspec-harness',
       display: false,
     });
     expect(String(turnEnd.entries[1].content)).toContain('[tasks: in progress]');
@@ -959,7 +962,8 @@ describe('Pi extension lifecycle harness', () => {
 
   it('injects store-scoped commands when the root resolves to a store', async () => {
     const storeRoot = path.join(tempDir, 'harness-store');
-    createOpenSpecRoot(storeRoot);
+    fs.mkdirSync(path.join(storeRoot, 'openspec', 'specs'), { recursive: true });
+    fs.mkdirSync(path.join(storeRoot, 'openspec', 'changes', 'archive'), { recursive: true });
     fs.writeFileSync(path.join(storeRoot, 'openspec', 'config.yaml'), 'schema: spec-driven-org\n', 'utf-8');
     await registerStore({ id: 'harness-store', localPath: storeRoot, globalDataDir: getGlobalDataDir() });
     createChange(storeRoot, 'store-change');
@@ -968,7 +972,7 @@ describe('Pi extension lifecycle harness', () => {
     fs.writeFileSync(path.join(componentDir, 'openspec', 'config.yaml'), 'store: harness-store\n', 'utf-8');
     const harness = await loadHarness(writeExtension(componentDir));
     const ctx = makeCtx(componentDir, [
-      { type: 'custom', customType: 'openspec-harness-binding', data: { change: 'store-change', rootPath: storeRoot, store: 'harness-store' } },
+      { type: 'custom', customType: 'tspec-harness-binding', data: { change: 'store-change', rootPath: storeRoot, store: 'harness-store' } },
     ]);
 
     await emit(harness, 'session_start', { reason: 'resume' }, ctx);
@@ -998,8 +1002,8 @@ describe('Pi extension lifecycle harness', () => {
       ].join('\n'),
       'utf-8'
     );
-    process.env.OPENSPEC_BIN = process.execPath;
-    process.env.OPENSPEC_CLI_ARGS = JSON.stringify([failingStub]);
+    process.env.TSPEC_BIN = process.execPath;
+    process.env.TSPEC_CLI_ARGS = JSON.stringify([failingStub]);
     const harness = await loadHarness(writeExtension(projectDir));
     const ctx = makeCtx(projectDir);
     expect(await emit(harness, 'session_start', { reason: 'startup' }, ctx)).toBeUndefined();
@@ -1007,11 +1011,11 @@ describe('Pi extension lifecycle harness', () => {
       await emit(harness, 'before_agent_start', { messageType: 'user', prompt: 'hello' }, ctx)
     ).toBeUndefined();
     expect(fs.readFileSync(callsPath, 'utf-8').trim().split('\n')).toHaveLength(1);
-    expect(harness.commands).toEqual(['todos', 'plan']);
+    expect(harness.commands).toEqual([]);
     expect(harness.sentMessages).toEqual([]);
     expect(harness.sentUserMessages).toEqual([]);
 
-    process.env.OPENSPEC_CLI_ARGS = '{not-json';
+    process.env.TSPEC_CLI_ARGS = '{not-json';
     const malformedEnvHarness = await loadHarness(writeExtension(projectDir));
     expect(await emit(malformedEnvHarness, 'session_start', { reason: 'startup' }, ctx)).toBeUndefined();
     expect(
@@ -1023,8 +1027,8 @@ describe('Pi extension lifecycle harness', () => {
       )
     ).toBeUndefined();
 
-    process.env.OPENSPEC_BIN = path.join(projectDir, 'missing-openspec-binary');
-    delete process.env.OPENSPEC_CLI_ARGS;
+    process.env.TSPEC_BIN = path.join(projectDir, 'missing-openspec-binary');
+    delete process.env.TSPEC_CLI_ARGS;
     const missingHarness = await loadHarness(writeExtension(projectDir));
     expect(await emit(missingHarness, 'session_start', { reason: 'startup' }, ctx)).toBeUndefined();
     expect(
@@ -1043,8 +1047,8 @@ describe('Pi extension lifecycle harness', () => {
       ].join('\n'),
       'utf-8'
     );
-    process.env.OPENSPEC_BIN = process.execPath;
-    process.env.OPENSPEC_CLI_ARGS = JSON.stringify([timeoutStub]);
+    process.env.TSPEC_BIN = process.execPath;
+    process.env.TSPEC_CLI_ARGS = JSON.stringify([timeoutStub]);
     const timeoutHarness = await loadHarness(writeExtension(projectDir));
     const startedAt = Date.now();
     expect(await emit(timeoutHarness, 'session_start', { reason: 'startup' }, ctx)).toBeUndefined();

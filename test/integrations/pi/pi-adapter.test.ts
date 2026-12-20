@@ -13,6 +13,7 @@ import type { HostAdapterSyncContext } from '../../../src/core/host-adapters/reg
 import { InitCommand } from '../../../src/core/init.js';
 import { UpdateCommand } from '../../../src/core/update.js';
 import {
+  LEGACY_PI_EXTENSION_FILE_NAMES,
   PI_EXTENSION_FILE_NAMES,
   PI_MANAGED_EXTENSION_HEADER,
   isManagedPiExtension,
@@ -219,10 +220,7 @@ describe('pi host adapter lifecycle and extension tools', () => {
     expect(generated).not.toContain('@sinclair/typebox');
     expect(generated).not.toContain('worktree');
     expect(generated).not.toContain('tspec_workspace');
-    // Plan mode and the session harness are additive: the extension registers the
-    // /plan command and lifecycle hooks while keeping every tool contract intact.
-    expect(generated).toContain("pi.registerCommand('plan'");
-    expect(generated).toContain('tspec-plan-mode');
+    expect(generated).toContain('registerHarness(pi)');
     expect(generated).not.toContain('agentDir');
     expect(generated).not.toContain('SessionManager');
     expect(fs.existsSync(path.join(projectDir, '.agents', 'skills', 'openspec-apply-change', 'SKILL.md'))).toBe(true);
@@ -315,7 +313,7 @@ describe('pi host adapter lifecycle and extension tools', () => {
     }).execute(projectDir);
 
     const userPlan = '// user plan module\nexport const userPlan = true;\n';
-    const planPath = resolvePiExtensionFilePath(projectDir, 'plan.ts');
+    const planPath = resolvePiExtensionFilePath(projectDir, LEGACY_PI_EXTENSION_FILE_NAMES[0]);
     fs.writeFileSync(planPath, userPlan, 'utf-8');
     const notesPath = path.join(resolvePiExtensionDir(projectDir), 'notes.ts');
     fs.writeFileSync(notesPath, '// user notes\n', 'utf-8');
@@ -423,12 +421,31 @@ describe('pi host adapter lifecycle and extension tools', () => {
     expect(host.files.has(path.join(extensionDir, 'index.ts'))).toBe(true);
 
     const overridden = createMemoryHost(projectPath, {
-      '.pi/extensions/tspec/plan.ts': '// user plan\n',
+      [path.join('.pi', 'extensions', 'tspec', LEGACY_PI_EXTENSION_FILE_NAMES[0])]: '// user plan\n',
     });
-    expect(await piHostAdapter.sync(overridden.context)).toEqual([]);
-    expect(overridden.calls).toEqual([]);
-    expect(overridden.files.get(path.join(extensionDir, 'plan.ts'))).toBe('// user plan\n');
-    expect(overridden.files.has(path.join(extensionDir, 'index.ts'))).toBe(false);
+    expect(await piHostAdapter.sync(overridden.context)).toEqual(
+      PI_EXTENSION_FILE_NAMES.map((name) => path.join(extensionDir, name))
+    );
+    expect(overridden.files.get(path.join(extensionDir, LEGACY_PI_EXTENSION_FILE_NAMES[0]))).toBe('// user plan\n');
+    expect(overridden.files.has(path.join(extensionDir, 'index.ts'))).toBe(true);
+  });
+
+  it('removes only managed legacy modules while preserving user-owned legacy modules', async () => {
+    const projectPath = path.join(tempDir, 'legacy-native-paths');
+    const extensionDir = resolvePiExtensionDir(projectPath);
+    for (const managed of LEGACY_PI_EXTENSION_FILE_NAMES) {
+      const user = LEGACY_PI_EXTENSION_FILE_NAMES.find((name) => name !== managed)!;
+      const host = createMemoryHost(projectPath, {
+        [path.join('.pi', 'extensions', 'tspec', managed)]: `${PI_MANAGED_EXTENSION_HEADER}\n`,
+        [path.join('.pi', 'extensions', 'tspec', user)]: '// user-owned\n',
+      });
+
+      await piHostAdapter.sync(host.context);
+      expect(host.files.has(path.join(extensionDir, managed))).toBe(false);
+      expect(host.files.get(path.join(extensionDir, user))).toBe('// user-owned\n');
+      expect(host.calls).toContain(`remove:${path.join(extensionDir, managed)}`);
+      expect(host.calls).not.toContain(`remove:${path.join(extensionDir, user)}`);
+    }
   });
 
   it('resolves adapters.pi switch from declared store config in pointer repos without touching pointer config.yaml or store .pi', async () => {
@@ -522,29 +539,21 @@ describe('pi host adapter lifecycle and extension tools', () => {
       resolvePiExtensionFilePath(projectDir, 'index.ts')
     );
     expect([...tools.keys()].sort()).toEqual([
-      'todo',
-      'tspec_plan_ask',
       'tspec_task_list',
       'tspec_task_next',
       'tspec_task_ready',
       'tspec_task_show',
       'tspec_validate',
     ]);
-    // The extension registers harness lifecycle handlers plus /plan and /todos
-    // commands and plan-mode gates.
-    expect(commands.sort()).toEqual(['plan', 'todos']);
+    expect(commands).toEqual([]);
     expect([...events].sort()).toEqual([
       'agent_before_settle',
       'agent_settled',
       'before_agent_start',
-      'before_agent_start',
       'session_compact',
       'session_shutdown',
       'session_start',
-      'session_start',
       'tool_call',
-      'tool_call',
-      'tool_result',
       'tool_result',
       'turn_end',
     ]);
