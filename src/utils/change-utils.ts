@@ -45,18 +45,16 @@ export function resolveSchemaArtifactFormat(
   projectRoot: string,
   schemaCache?: Map<string, SchemaYaml | null>
 ): 'markdown' | 'org' {
-  if (!schemaName) {
-    return 'markdown';
-  }
+  const resolvedSchemaName = schemaName ?? getDefaultSchema();
   let schema: SchemaYaml | null;
-  if (schemaCache?.has(schemaName)) {
-    schema = schemaCache.get(schemaName) ?? null;
+  if (schemaCache?.has(resolvedSchemaName)) {
+    schema = schemaCache.get(resolvedSchemaName) ?? null;
   } else {
     try {
-      schema = resolveSchema(schemaName, projectRoot);
-      schemaCache?.set(schemaName, schema);
+      schema = resolveSchema(resolvedSchemaName, projectRoot);
+      schemaCache?.set(resolvedSchemaName, schema);
     } catch {
-      schemaCache?.set(schemaName, null);
+      schemaCache?.set(resolvedSchemaName, null);
       return 'markdown';
     }
   }

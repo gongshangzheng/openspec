@@ -288,11 +288,11 @@ export function serializeGlobalConfig(config: GlobalConfig): string {
   return JSON.stringify(config, null, 2) + '\n';
 }
 
-export const BUILTIN_DEFAULT_SCHEMA = 'spec-driven';
+export const BUILTIN_DEFAULT_SCHEMA = 'spec-driven-org';
 
 /**
  * Returns the effective machine-level default workflow schema: the trimmed
- * global `defaultSchema` when set to a non-empty string, otherwise `'spec-driven'`.
+ * global `defaultSchema` when set to a non-empty string, otherwise `'spec-driven-org'`.
  */
 export function getDefaultSchema(): string {
   const configured = getGlobalConfig().defaultSchema;

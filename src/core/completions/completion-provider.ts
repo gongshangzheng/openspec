@@ -1,24 +1,24 @@
 import * as fs from 'node:fs';
 import path from 'node:path';
 import { getActiveChangeIds, getSpecIds } from '../../utils/item-discovery.js';
+import { getDefaultSchema } from '../global-config.js';
 
 /**
  * Lightweight config/schema format check kept free of `yaml`/`zod` imports so
  * CLI `__complete` startup loads only `commander`.
  */
 function detectCompletionSpecFilename(projectRoot: string): 'spec.md' | 'spec.org' {
-  let configText: string;
-  try {
-    configText = fs.readFileSync(path.join(projectRoot, 'openspec', 'config.yaml'), 'utf-8');
-  } catch {
-    return 'spec.md';
+  let configText: string | undefined;
+  for (const name of ['config.yaml', 'config.yml']) {
+    try {
+      configText = fs.readFileSync(path.join(projectRoot, 'openspec', name), 'utf-8');
+      break;
+    } catch {
+      // Try the other config filename, then the machine default.
+    }
   }
-
-  const schemaMatch = configText.match(/^schema\s*:\s*["']?([^"'\s#]+)["']?/m);
-  const schemaName = schemaMatch?.[1]?.trim();
-  if (!schemaName) {
-    return 'spec.md';
-  }
+  const schemaName =
+    configText?.match(/^schema\s*:\s*["']?([^"'\s#]+)["']?/m)?.[1]?.trim() ?? getDefaultSchema();
   if (schemaName === 'spec-driven-org') {
     return 'spec.org';
   }
@@ -32,7 +32,7 @@ function detectCompletionSpecFilename(projectRoot: string): 'spec.md' | 'spec.or
       return 'spec.org';
     }
   } catch {
-    // Missing or unreadable project schema defaults to standard Markdown specs.
+    // Missing or unreadable project schema falls back to standard Markdown specs.
   }
   return 'spec.md';
 }

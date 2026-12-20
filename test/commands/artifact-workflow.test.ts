@@ -48,6 +48,7 @@ describe('artifact-workflow CLI commands', () => {
   ): Promise<string> {
     const changeDir = path.join(changesDir, changeName);
     await fs.mkdir(changeDir, { recursive: true });
+    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven\n');
 
     // Always create proposal.md for the change to be detected as active
     // Content varies based on whether 'proposal' is in artifacts list
@@ -640,6 +641,7 @@ rules:
       // Create empty change directory (no proposal.md)
       const changeDir = path.join(changesDir, 'scaffolded-change');
       await fs.mkdir(changeDir, { recursive: true });
+      await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven\n');
 
       const result = await runCLI(['instructions', 'proposal', '--change', 'scaffolded-change'], {
         cwd: tempDir,
@@ -786,7 +788,7 @@ rules:
 
       const json = JSON.parse(result.stdout);
       expect(json.proposal).toBeDefined();
-      expect(json.proposal.path).toContain('proposal.md');
+      expect(json.proposal.path).toContain('proposal.org');
       expect(json.proposal.source).toBe('package');
     });
 
@@ -798,7 +800,8 @@ rules:
     });
   });
 
-  it('keeps Markdown by default and resolves the opt-in Org workflow', async () => {
+  it('keeps Markdown when configured and resolves the opt-in Org workflow', async () => {
+    await fs.writeFile(path.join(tempDir, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
     const runJson = async (args: string[]) => {
       const result = await runCLI([...args, '--json'], { cwd: tempDir });
       expect(result.exitCode, getOutput(result)).toBe(0);

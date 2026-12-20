@@ -143,7 +143,7 @@ describe('config command integration', () => {
 
     await runConfigCommand(['unset', 'defaultSchema']);
     expect(getGlobalConfig().defaultSchema).toBeUndefined();
-    expect(getDefaultSchema()).toBe('spec-driven');
+    expect(getDefaultSchema()).toBe('spec-driven-org');
   });
 
   it('should reject empty or whitespace defaultSchema', async () => {
