@@ -12,7 +12,7 @@ import { getGlobalConfig, isGlobalConfigUnreadable } from './global-config.js';
 import { findCopiesOnPath, samePath } from '../utils/executable-path.js';
 
 const require = createRequire(import.meta.url);
-const { name: PACKAGE_NAME, version: OPENSPEC_VERSION } = require('../../package.json');
+const { name: PACKAGE_NAME, version: TSPEC_VERSION } = require('../../package.json');
 
 const DEFAULT_REGISTRY = 'https://registry.npmjs.org';
 const REQUEST_TIMEOUT_MS = 1500;
@@ -44,15 +44,15 @@ export function getStandaloneBinaryPath(): string | null {
 }
 
 /**
- * `openspec install` reinstalls the standalone binary where it already is,
+ * `tspec install` reinstalls the standalone binary where it already is,
  * under its own name, so the new copy cannot end up shadowed by the old one.
- * Spelled with the full path when `openspec` on PATH is some other copy.
+ * Spelled with the full path when `tspec` on PATH is some other copy.
  * Null when this is not the binary.
  */
 function standaloneUpgradeCommand(): string | null {
   if (!standaloneBinaryPath) return null;
   const first = findCopiesOnPath()[0];
-  if (first && samePath(first, standaloneBinaryPath)) return 'openspec install';
+  if (first && samePath(first, standaloneBinaryPath)) return 'tspec install';
   return process.platform === 'win32'
     ? `& '${standaloneBinaryPath.replace(/'/g, "''")}' install`
     : `'${standaloneBinaryPath.replace(/'/g, `'\\''`)}' install`;
@@ -64,12 +64,12 @@ function standaloneUpgradeCommand(): string | null {
  * same privacy signals telemetry already honors — a user who set DO_NOT_TRACK
  * or telemetry.enabled false did not agree to a different outbound request.
  *
- * `requested` is an explicit `openspec version --check`: the user asked for
+ * `requested` is an explicit `tspec version --check`: the user asked for
  * this one request, so neither the telemetry signals nor CI detection apply
  * to it. Only the update-check opt-out and the test guard still stop it.
  */
 function isCheckEnabled(requested: boolean): boolean {
-  if (process.env.OPENSPEC_NO_UPDATE_CHECK !== undefined) return false;
+  if (process.env.TSPEC_NO_UPDATE_CHECK !== undefined) return false;
   if (process.env.NODE_ENV === 'test') return false;
   if (requested) return true;
   if (isCiEnvironment()) return false;
@@ -336,18 +336,18 @@ async function fetchLatestVersion(): Promise<string | null> {
 }
 
 /**
- * Where `openspec install` gets the standalone binary: install.sh and
+ * Where `tspec install` gets the standalone binary: install.sh and
  * install.ps1 default to this releases page.
  */
 const RELEASES_URL = 'https://github.com/Fission-AI/OpenSpec/releases';
 
 /**
- * The release `openspec install` would install, found the way install.sh and
+ * The release `tspec install` would install, found the way install.sh and
  * install.ps1 find it: stable tags from the releases feed, newest first, and
  * the first one whose SHA256SUMS (uploaded last) exists. npm's `latest` is not
  * the answer here: it is published minutes before the standalone files are
  * attached to the GitHub release (and for good, if that job fails), and
- * offering a version the installer cannot get makes `openspec install`
+ * offering a version the installer cannot get makes `tspec install`
  * quietly reinstall the old one.
  *
  * Stops at the first tag that is not newer than this CLI, since nothing from
@@ -366,7 +366,7 @@ async function fetchLatestStandaloneRelease(): Promise<string | null> {
   ].filter((version) => SAFE_VERSION.test(version));
 
   for (const version of versions) {
-    if (compareVersions(version, OPENSPEC_VERSION) <= 0) return version;
+    if (compareVersions(version, TSPEC_VERSION) <= 0) return version;
     // GitHub answers for an attached file with a redirect to its storage, so
     // the file itself never needs downloading.
     const probe = await httpsGet(new URL(`${RELEASES_URL}/download/v${version}/SHA256SUMS`), {
@@ -409,7 +409,7 @@ export async function checkForCliUpdate(
     const latest = standalone ? await fetchLatestStandaloneRelease() : await fetchLatestVersion();
     if (!latest) return { status: 'offline', latest: null };
     return {
-      status: compareVersions(latest, OPENSPEC_VERSION) > 0 ? 'available' : 'current',
+      status: compareVersions(latest, TSPEC_VERSION) > 0 ? 'available' : 'current',
       latest,
     };
   } catch {
@@ -419,7 +419,7 @@ export async function checkForCliUpdate(
 
 /**
  * Returns the published version when the installed CLI is behind it, otherwise
- * null. Kept as the compatibility surface used by `openspec update`.
+ * null. Kept as the compatibility surface used by `tspec update`.
  */
 export async function getAvailableCliUpdate(): Promise<string | null> {
   const result = await checkForCliUpdate();
@@ -446,7 +446,7 @@ export function getInstallDir(): string | null {
  * True when the running CLI resolves from a `node_modules` belonging to the
  * project being updated or any ancestor of it — the hoisted-root layout npm and
  * pnpm workspaces produce. Anchored on the target path rather than the working
- * directory, since `openspec update <path>` and running from a sub-package are
+ * directory, since `tspec update <path>` and running from a sub-package are
  * both normal. Never throws: process.cwd() fails when the directory has been
  * deleted, and a wrong upgrade hint must not take down a successful update.
  */
@@ -582,7 +582,7 @@ export function isNpmGlobalInstall(
     // parent of the node_modules dir the CLI resolved from, so a hand-copied
     // portable tree would pass and be offered an npm upgrade it never had.
     return fs.existsSync(
-      process.platform === 'win32' ? path.join(prefix, 'openspec.cmd') : path.join(prefix, 'bin')
+      process.platform === 'win32' ? path.join(prefix, 'tspec.cmd') : path.join(prefix, 'bin')
     );
   } catch {
     return false;
@@ -618,7 +618,7 @@ function detectKnownPackageManager(installDir: string | null): PackageManager | 
   // Homebrew and Nix both build the package into npm's own layout
   // (`lib/node_modules/<pkg>` with `bin` beside it), so they are named before
   // anything reads that layout as an npm global (#2186).
-  if (segments.some((segment, index) => segment === 'cellar' && segments[index + 1] === 'openspec')) {
+  if (segments.some((segment, index) => segment === 'cellar' && segments[index + 1] === 'tspec')) {
     return 'homebrew';
   }
   if (segments[0] === '' && segments[1] === 'nix' && segments[2] === 'store') return 'nix';
@@ -647,7 +647,7 @@ const GLOBAL_UPGRADE_COMMANDS: Record<PackageManager, string | null> = {
   bun: `bun add -g ${PACKAGE_NAME}@latest`,
   yarn: `yarn global add ${PACKAGE_NAME}@latest`,
   volta: `volta install ${PACKAGE_NAME}@latest`,
-  homebrew: 'brew upgrade openspec',
+  homebrew: 'brew upgrade tspec',
   nix: null,
 };
 
@@ -723,14 +723,14 @@ export function buildVersionReportLines(
   command: string | null = null
 ): string[] {
   const details = [install.packageManager, install.scope].filter(Boolean).join(', ');
-  const lines = [`OpenSpec ${version}${details ? ` (${details})` : ''}`];
+  const lines = [`torcho-spec ${version}${details ? ` (${details})` : ''}`];
   if (!update) return lines;
 
   if (update.status === 'available') {
     lines.push(`Update available: ${update.latest}`);
     if (command) lines.push(`  ${command}`);
   } else if (update.status === 'current') {
-    lines.push('OpenSpec is up to date.');
+    lines.push('torcho-spec is up to date.');
   } else if (update.status === 'disabled') {
     lines.push('Update check disabled.');
   } else {
@@ -749,7 +749,7 @@ export function buildCliUpdateLines(
   projectPath: string,
   options: { withCommand?: boolean } = {}
 ): string[] {
-  const lines = [`A newer OpenSpec CLI is available (v${OPENSPEC_VERSION} → v${latestVersion}).`];
+  const lines = [`A newer torcho-spec CLI is available (v${TSPEC_VERSION} → v${latestVersion}).`];
 
   // Omitted when we are about to offer to run it — printing a command and then
   // asking to run that same command reads like the user has to do both.
@@ -776,7 +776,7 @@ export function buildUpgradeCommandLines(
   const standalone = standaloneUpgradeCommand();
   if (standalone) {
     lines.push(`  ${standalone}`);
-    lines.push('  Then run "openspec update" again to pick up new workflows.');
+    lines.push('  Then run "tspec update" again to pick up new workflows.');
     return lines;
   }
 
@@ -791,10 +791,10 @@ export function buildUpgradeCommandLines(
     lines.push(`  Update the ${PACKAGE_NAME} dependency in this project.`);
   } else {
     const command = GLOBAL_UPGRADE_COMMANDS[detectPackageManager(installDir)];
-    lines.push(command ? `  ${command}` : '  Update OpenSpec through Nix, the way you installed it.');
+    lines.push(command ? `  ${command}` : '  Update torcho-spec through Nix, the way you installed it.');
   }
 
-  lines.push('  Then run "openspec update" again to pick up new workflows.');
+  lines.push('  Then run "tspec update" again to pick up new workflows.');
   return lines;
 }
 
@@ -826,7 +826,7 @@ export function canSelfUpgrade(installDir: string | null, projectPath: string): 
   if (!installDir) return false;
   if (!isDefaultRegistry()) return false;
   if (isEphemeralRunnerInstall(installDir)) return false;
-  // Both anchors matter: `openspec update ../other` from a project that owns
+  // Both anchors matter: `tspec update ../other` from a project that owns
   // the CLI as a dependency is still a project-local install.
   if (isProjectLocalInstall(installDir, projectPath)) return false;
   if (isProjectLocalInstall(installDir)) return false;
@@ -870,7 +870,7 @@ async function runGlobalUpgrade(): Promise<boolean> {
 }
 
 /**
- * The `openspec` npm installs alongside its global package, so the upgrade can
+ * The `tspec` npm installs alongside its global package, so the upgrade can
  * be handed to the copy npm just wrote rather than to whatever PATH resolves.
  * Null when it cannot be found, in which case PATH is the only option left.
  */
@@ -892,11 +892,11 @@ export function upgradedBinPath(
 
   for (const root of ordered) {
     // npm writes the shim beside the global root on Windows
-    // (%APPDATA%\\npm\\openspec.cmd) and in <prefix>/bin on POSIX.
+    // (%APPDATA%\\npm\\tspec.cmd) and in <prefix>/bin on POSIX.
     const candidates =
       process.platform === 'win32'
-        ? [path.join(path.dirname(root), 'openspec.cmd')]
-        : [path.resolve(root, '..', '..', 'bin', 'openspec')];
+        ? [path.join(path.dirname(root), 'tspec.cmd')]
+        : [path.resolve(root, '..', '..', 'bin', 'tspec')];
 
     for (const candidate of candidates) {
       try {
@@ -945,7 +945,7 @@ export function readCliVersion(binPath: string): Promise<string | null> {
     child.on('close', () => {
       clearTimeout(timer);
       // A line that is only a version, not the first version-shaped token
-      // anywhere: a wrapper banner ("Node.js v25.8.1 | OpenSpec") would
+      // anywhere: a wrapper banner ("Node.js v25.8.1 | torcho-spec") would
       // otherwise be read as the answer.
       const version = output
         .split(/\r?\n/)
@@ -996,14 +996,14 @@ export async function offerCliUpgrade(latestVersion: string): Promise<UpgradeOut
   }
 
   const binPath = upgradedBinPath();
-  const version = await readCliVersion(binPath ?? 'openspec');
+  const version = await readCliVersion(binPath ?? 'tspec');
 
   if (!version) {
-    console.log(chalk.yellow('Upgrade finished, but no "openspec" could be run to confirm it.'));
+    console.log(chalk.yellow('Upgrade finished, but no "tspec" could be run to confirm it.'));
     return 'not-on-path';
   }
-  if (compareVersions(version, OPENSPEC_VERSION) <= 0) {
-    console.log(chalk.yellow(`Upgrade finished, but "openspec" still reports v${version}.`));
+  if (compareVersions(version, TSPEC_VERSION) <= 0) {
+    console.log(chalk.yellow(`Upgrade finished, but "tspec" still reports v${version}.`));
     console.log(
       chalk.dim(
         binPath
@@ -1020,9 +1020,9 @@ export async function offerCliUpgrade(latestVersion: string): Promise<UpgradeOut
 }
 
 /**
- * Runs `openspec update` again with the CLI that was just installed — this
+ * Runs `tspec update` again with the CLI that was just installed — this
  * process is still the old code, so it cannot write the new workflows itself.
- * Resolves the exit code to pass along; when no `openspec` is on PATH the
+ * Resolves the exit code to pass along; when no `tspec` is on PATH the
  * upgrade still landed but nothing was regenerated, so it says so and
  * resolves 0 rather than reporting a failure the upgrade did not have.
  */
@@ -1031,7 +1031,7 @@ export async function rerunUpdateWithUpgradedCli(
   options: { force?: boolean; binPath?: string } = {}
 ): Promise<number> {
   const spawn = loadSpawn();
-  const binPath = options.binPath ?? upgradedBinPath() ?? 'openspec';
+  const binPath = options.binPath ?? upgradedBinPath() ?? 'tspec';
   // The re-run stands in for the command the user typed, so it has to carry
   // the flags they typed with it.
   const args = ['update'];
@@ -1046,7 +1046,7 @@ export async function rerunUpdateWithUpgradedCli(
         ...process.env,
         // The child must not offer the upgrade again: if PATH still resolves
         // to the old binary, prompting would loop forever.
-        OPENSPEC_NO_UPDATE_CHECK: '1',
+        TSPEC_NO_UPDATE_CHECK: '1',
         // This is a continuation of the command the user already ran, and the
         // parent recorded it; counting it twice would overstate usage.
         OPENSPEC_TELEMETRY: '0',
@@ -1056,7 +1056,7 @@ export async function rerunUpdateWithUpgradedCli(
       // Nothing to hand off to: the upgrade landed but the instruction files
       // are still the old ones, so this run did not do what was asked.
       console.log(chalk.yellow('Instruction files were not regenerated.'));
-      console.log(chalk.dim('  Run "openspec update" to pick up the new workflows.'));
+      console.log(chalk.dim('  Run "tspec update" to pick up the new workflows.'));
       resolve(1);
     });
     // A child killed by a signal reports no code; that is not success.
