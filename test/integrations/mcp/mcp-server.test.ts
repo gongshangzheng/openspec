@@ -427,6 +427,8 @@ describe('openspec mcp spawned stdio JSON-RPC server', () => {
         title: 'Initial task',
         description: 'First task description.',
       });
+      expect(showRes.structuredContent.task).not.toHaveProperty('orgId');
+      expect(showRes.structuredContent.task).not.toHaveProperty('position');
 
       // Strict schema rejects removed legacy group field on create.
       const rejectedGroup = await client.request('tools/call', {

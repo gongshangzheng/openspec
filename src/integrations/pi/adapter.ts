@@ -130,13 +130,13 @@ export function registerTools(pi: PiExtensionAPI): void {
   pi.registerTool({
     name: 'openspec_task_show',
     label: 'OpenSpec Task Show',
-    description: 'Inspect one Org task by position or id:<org-id>.',
+    description: 'Inspect one Org task by stable id:<id> (or position).',
     parameters: {
       type: 'object',
       additionalProperties: false,
       properties: {
         change: { type: 'string', description: 'OpenSpec change ID.' },
-        taskId: { type: 'string', description: 'Display position or stable id:<org-id> returned by the CLI.' },
+        taskId: { type: 'string', description: 'Stable id:<id> returned by the CLI (or display position).' },
         sections: {
           type: 'string',
           description: 'Optional sections: comma-separated description,criteria,evidence,custom or "all".',

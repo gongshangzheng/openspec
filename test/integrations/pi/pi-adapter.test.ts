@@ -594,6 +594,8 @@ describe('pi host adapter lifecycle and extension tools', () => {
       change: 'pi-change',
       task: { id: 't1', criteria: 'Initial criteria passes.' },
     });
+    expect((showRes.details as { task: Record<string, unknown> }).task).not.toHaveProperty('orgId');
+    expect((showRes.details as { task: Record<string, unknown> }).task).not.toHaveProperty('position');
 
     const nextRes = await tools.get('openspec_task_next')!.execute(
       'call-next',
@@ -652,6 +654,8 @@ describe('pi host adapter lifecycle and extension tools', () => {
     fs.writeFileSync(tasksPath, header + task('b') + task('a').replace('TODO', 'DOING'));
     const shown = await invoke('openspec_task_show', { taskId: 'id:a' });
     expect(shown.details).toMatchObject({ task: { id: 'a' } });
+    expect((shown.details as { task: Record<string, unknown> }).task).not.toHaveProperty('orgId');
+    expect((shown.details as { task: Record<string, unknown> }).task).not.toHaveProperty('position');
   });
 
   it('returns declared :ROLE: and :EFFORT: hints from task reads and runnable candidates unchanged', async () => {

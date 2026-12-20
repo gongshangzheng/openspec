@@ -1199,7 +1199,7 @@ Artifacts (proposal, specs, design, tasks) aren't scaffolded here. You write the
 |---|---|
 | `--description <text>` | Also create a `README.md` in the change directory with this text. |
 | `--goal <text>` | Store a `goal:` line in `.openspec.yaml`. |
-| `--schema <name>` | Workflow schema for the change. Default: `spec-driven`, the only schema that ships. |
+| `--schema <name>` | Workflow schema for the change. Default: `spec-driven-org` (built-in default; `spec-driven` also ships for Markdown artifacts). |
 | `--json` | Print the created change as JSON instead of text. |
 | `--store <id>` | Use a registered store as the OpenSpec root instead of the current project. |
 
@@ -1620,7 +1620,7 @@ Each `tasks` entry carries `id`, `description`, `done`, `sourcePath`, and `line`
 Prints the resolved template paths for a schema's artifacts.
 
 ```bash
-openspec templates          # default schema: spec-driven
+openspec templates          # default schema: spec-driven-org
 openspec templates --json   # map of artifact ids to paths
 ```
 
@@ -1628,7 +1628,7 @@ openspec templates --json   # map of artifact ids to paths
 
 | Flag | Effect |
 |---|---|
-| `--schema <name>` | Schema to resolve. Default: `spec-driven`. |
+| `--schema <name>` | Schema to resolve. Default: `spec-driven-org`. |
 | `--json` | Print a JSON map of artifact ids to template paths. |
 
 **Output**

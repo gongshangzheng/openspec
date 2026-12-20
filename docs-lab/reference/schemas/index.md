@@ -9,11 +9,12 @@ A schema defines which artifacts a change proposal produces, and in what order. 
 
 ## Available schemas
 
-One schema ships with the CLI:
+Two schemas ship with the CLI:
 
 | Schema | Artifacts |
 |---|---|
-| [spec-driven](spec-driven/index.md) (default) | `proposal`, `specs`, `design`, `tasks` |
+| `spec-driven-org` (default) | `proposal`, `specs`, `design`, `model` (optional), `tasks` (native `.org` + `model.mmd`) |
+| [spec-driven](spec-driven/index.md) | `proposal`, `specs`, `design`, `tasks` (Markdown) |
 
 A project can add its own schemas, and a machine can override globally. Where those folders live and which copy wins is in schema.yaml's [Location](schema-yaml.md#location) section.
 

@@ -24,7 +24,7 @@ export function getOpsxProposeSkillTemplate(): SkillTemplate {
 
 **Planning boundary**: This workflow creates planning artifacts only. The user request that selected or triggered this workflow authorizes planning only, even if it asks to build or fix something. Do not edit project code. After the planning artifacts are complete, stop. Do not start implementation in the same response, even if the initial request asks for it. Wait for a new user request after the artifacts are presented; then start the apply workflow.
 
-I'll create a change with the artifacts your schema defines. With the default spec-driven schema that is:
+I'll create a change with the artifacts your schema defines. With the Markdown \`spec-driven\` schema that is (the built-in default schema is \`spec-driven-org\`, described below):
 - proposal.md (what & why)
 - \`specs/<capability-path>/spec.md\` (what the system must do - a delta, not the main spec)
 - design.md (how)
@@ -201,7 +201,7 @@ export function getOpsxProposeCommandTemplate(): CommandTemplate {
 
 **Planning boundary**: This workflow creates planning artifacts only. The user request that selected or triggered this workflow authorizes planning only, even if it asks to build or fix something. Do not edit project code. After the planning artifacts are complete, stop. Do not start implementation in the same response, even if the initial request asks for it. Wait for a new user request after the artifacts are presented; then start the apply workflow.
 
-I'll create a change with the artifacts your schema defines. With the default spec-driven schema that is:
+I'll create a change with the artifacts your schema defines. With the Markdown \`spec-driven\` schema that is (the built-in default schema is \`spec-driven-org\`, described below):
 - proposal.md (what & why)
 - \`specs/<capability-path>/spec.md\` (what the system must do - a delta, not the main spec)
 - design.md (how)

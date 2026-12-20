@@ -2,7 +2,7 @@
 
 > Change what OpenSpec produces: the artifacts, their order, and their templates.
 
-A schema defines what a change proposal produces: which artifacts, in what order, from which templates. For example, [spec-driven](../reference/schemas/spec-driven/index.md), the default bundled schema, produces these four in roughly this order, each building on what came before:
+A schema defines what a change proposal produces: which artifacts, in what order, from which templates. OpenSpec ships with `spec-driven-org` as the built-in default schema, and also bundles [spec-driven](../reference/schemas/spec-driven/index.md) for Markdown artifacts. Both produce these four in roughly this order, each building on what came before:
 
 ```
 proposal → specs → design → tasks

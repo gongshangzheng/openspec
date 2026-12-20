@@ -89,6 +89,6 @@ Product issues found while verifying the schema system (all file refs current as
 - `suggestSchemas` fuzzy "did you mean" helper exists but is wired to nothing
   (project-config.ts:420).
 
-Docs follow-up: the community schema catalog lives only in legacy docs/customization.md
-(#community-schemas); customize/schemas.md links to it on GitHub. When the old docs tree
-retires, the catalog needs a docs-lab home.
+Docs status: the legacy `docs/customization.md` page has been retired, and the
+community schema catalog now lives at
+`docs-lab/customize/schemas.md#community-schemas`.

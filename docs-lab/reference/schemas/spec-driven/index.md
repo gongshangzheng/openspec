@@ -1,8 +1,8 @@
 # spec-driven
 
-> The default workflow's artifacts: their order, their formats, and the change folder they produce.
+> The bundled Markdown workflow's artifacts: their order, their formats, and the change folder they produce.
 
-`spec-driven` is OpenSpec's built-in default schema. [schema.yaml](../schema-yaml.md) defines the fields it sets.
+`spec-driven` is OpenSpec's bundled Markdown schema (`spec-driven-org` is the built-in default schema). [schema.yaml](../schema-yaml.md) defines the fields it sets.
 
 ## Artifacts
 

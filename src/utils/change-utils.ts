@@ -82,7 +82,7 @@ export function specFilenameFor(format: 'markdown' | 'org'): 'spec.md' | 'spec.o
  * Options for creating a change.
  */
 export interface CreateChangeOptions {
-  /** The workflow schema to use (default: 'spec-driven') */
+  /** The workflow schema to use (default: `getDefaultSchema()`, i.e. `'spec-driven-org'`) */
   schema?: string;
   /** Default schema to use when no explicit schema or project config is present */
   defaultSchema?: string;
@@ -189,7 +189,7 @@ export function validateChangeName(name: string): ValidationResult {
  * @example
  * // Creates openspec/changes/add-auth/ with default schema
  * const result = await createChange('/path/to/project', 'add-auth')
- * console.log(result.schema) // 'spec-driven' or value from config
+ * console.log(result.schema) // 'spec-driven-org' or value from config
  *
  * @example
  * // Creates openspec/changes/add-auth/ with custom schema

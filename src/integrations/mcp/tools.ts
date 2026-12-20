@@ -234,7 +234,7 @@ export const MCP_TOOLS: readonly McpRegisteredTool<any>[] = [
       .strict(),
     properties: {
       change: { type: 'string', description: 'OpenSpec change ID.' },
-      taskId: { type: 'string', description: 'Target task selector (position or id:<org-id>).' },
+      taskId: { type: 'string', description: 'Target task selector (prefer stable id:<id>; also accepts position).' },
       sections: {
         type: 'array',
         items: { type: 'string', enum: [...SHOW_SECTIONS] },

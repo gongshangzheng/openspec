@@ -252,7 +252,7 @@ export interface ResolveSchemaForChangeOptions {
  * 1. Explicit schema (if provided)
  * 2. Schema from .openspec.yaml metadata (if exists)
  * 3. Schema from openspec/config.yaml (if exists)
- * 4. Global `defaultSchema` (if configured), or `'spec-driven'`
+ * 4. Global `defaultSchema` (if configured), or `BUILTIN_DEFAULT_SCHEMA` (`'spec-driven-org'`)
  *
  * @param changeDir - The path to the change directory
  * @param explicitSchema - Optional explicit schema override

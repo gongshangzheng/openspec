@@ -133,7 +133,7 @@ the page or rewriting the goal in both places, never letting them drift.
 | [CLI](reference/cli.md) | The `openspec` terminal commands. |
 | [Schemas](reference/schemas/index.md) | Every available workflow schema and the artifacts it defines. |
 | [Schemas › schema.yaml](reference/schemas/schema-yaml.md) | Every field of a schema definition, for reading or writing one. |
-| [Schemas › spec-driven](reference/schemas/spec-driven/index.md) | The default workflow's artifacts: their order, their formats, and the change folder they produce. |
+| [Schemas › spec-driven](reference/schemas/spec-driven/index.md) | The Markdown workflow's artifacts: their order, their formats, and the change folder they produce (`spec-driven-org` is the built-in default). |
 | [Configuration](reference/configuration/index.md) | Every file and setting that changes how OpenSpec behaves, and where each lives. |
 | [Configuration › Project configuration (config.yaml)](reference/configuration/config-yaml.md) | Every field of openspec/config.yaml: the schema, context, and rules this project plans with. |
 | [Configuration › Change metadata (.openspec.yaml)](reference/configuration/change-metadata.md) | The supported fields and validation rules for the metadata stored with each change. |
