@@ -6,8 +6,8 @@
 
 * ADDED Requirements
 
-** Requirement: Join 节点以入边为分支集合并声明 JOIN_MODE
-~:KIND: join~ 的任务 SHALL 以指向它的 ~:DEPENDS_ON:~ 反向边为分支集合，并声明 ~:JOIN_MODE: all~ 或 ~:JOIN_MODE: best_of_n~；缺省为 ~all~。其他取值为 ~ERROR~。
+** Requirement: Join 节点以 DEPENDS_ON 指向分支集合并声明 JOIN_MODE
+~:KIND: join~ 的任务 SHALL 使用 ~:DEPENDS_ON:~ 指向并行分支节点作为分支集合，并声明 ~:JOIN_MODE: all~ 或 ~:JOIN_MODE: best_of_n~；缺省为 ~all~。其他取值为 ~ERROR~。
 
 *** Scenario: 缺省 all
 - *GIVEN* ~:KIND: join~ 任务没有 ~:JOIN_MODE:~

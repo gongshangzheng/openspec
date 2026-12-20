@@ -41,7 +41,7 @@
 
 ** Join 汇合节点（~src/core/org-task-graph.ts~）
 
-- ~:KIND: join~ 的任务以入边（其他任务的 ~:DEPENDS_ON: <join-id>~ 反向即入边）为分支集合。~:JOIN_MODE: all~ 要求全部分支 ~DONE~ 或 ~CANCELLED~；~:JOIN_MODE: best_of_n~ 要求任一分支有效 ~DONE~，放行时同次写入把其余 ~DOING~ / ~TODO~ 分支改为 ~CANCELLED~ 并追加 ~join_best_of_n~ 取消记录。
+- ~:KIND: join~ 的任务使用 ~:DEPENDS_ON:~ 指向并行分支节点作为分支集合。~:JOIN_MODE: all~ 要求全部分支 ~DONE~ 或 ~CANCELLED~；~:JOIN_MODE: best_of_n~ 要求任一分支有效 ~DONE~，放行时同次写入把其余 ~DOING~ / ~TODO~ 分支改为 ~CANCELLED~ 并追加 ~join_best_of_n~ 取消记录。
 - 波次计算（~src/core/org-task-graph.ts~ 中的 ~groupOrgTaskWaves~ 与 ~src/core/org-task-graph-waves.ts~ 中的 ~computeOrgTaskGraphWaves~）把 Join 节点视为互斥点：Join 与其任一分支不同波。
 
 ** CLI 与校验（~src/commands/task.ts~、~src/commands/validate.ts~、~src/core/validation/validator.ts~）

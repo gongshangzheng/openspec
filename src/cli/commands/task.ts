@@ -10,6 +10,9 @@ import type {
   TaskDoneOptions,
   TaskEditOptions,
   TaskEvidenceOptions,
+  TaskGateCheckOptions,
+  TaskGateReleaseOptions,
+  TaskModelOptions,
   TaskMoveOptions,
   TaskMutationBaseOptions,
   TaskOptions,
@@ -17,6 +20,7 @@ import type {
   TaskRemoveOptions,
   TaskReopenOptions,
   TaskReorderOptions,
+  TaskReviseOptions,
   TaskSplitOptions,
   TaskUnstartOptions,
 } from '../../commands/task.js';
@@ -67,6 +71,26 @@ function addTaskHintFlags(command: Command): Command {
   return command
     .option('--task-role <hint>', 'Optional leaf :ROLE: hint (single line, no commas; empty clears)')
     .option('--effort <hint>', 'Optional leaf :EFFORT: hint (single line, no commas; empty clears)');
+}
+
+function addWorkflowTaskFlags(command: Command): Command {
+  return command
+    .option('--kind <kind>', 'workflow-v1 node kind: task, decision, gate, or join')
+    .option('--options <slugs>', 'Comma-separated semantic option slugs for decision nodes')
+    .option('--reason <text>', 'Suspension reason for decision nodes')
+    .option('--resume-state <state>', 'Resume state token for decision nodes')
+    .option(
+      '--branch <slug=ids>',
+      'Branch mapping <slug>=<id1,id2> for decision nodes (repeatable)',
+      collectOption,
+      [] as string[]
+    )
+    .option('--check <command>', 'Check command for gate nodes')
+    .option('--revisits <id>', 'Target task ID for revision loop edge')
+    .option('--max-rounds <n>', 'Maximum revision rounds (positive integer; empty clears on edit)')
+    .option('--until <expr>', 'Termination expression for revision loop')
+    .option('--join-mode <mode>', 'Join barrier mode: all or best_of_n')
+    .option('--round <n>', 'Protected CLI-maintained round counter (rejected on create/edit)');
 }
 
 export function registerTaskCommand(
@@ -183,6 +207,7 @@ export function registerTaskCommand(
     )
   );
   addTaskHintFlags(createCmd);
+  addWorkflowTaskFlags(createCmd);
   createCmd.action(async () => {
     await runTaskAction<TaskCreateOptions>(createCmd, async (options) => {
       const { taskCreateCommand } = await import('../../commands/task.js');
@@ -207,6 +232,7 @@ export function registerTaskCommand(
     )
   );
   addTaskHintFlags(editCmd);
+  addWorkflowTaskFlags(editCmd);
   editCmd.action(async (taskId: string) => {
     await runTaskAction<TaskEditOptions>(editCmd, async (options) => {
       const { taskEditCommand } = await import('../../commands/task.js');
@@ -351,7 +377,10 @@ export function registerTaskCommand(
       .option('--body <text>', 'Inline verification evidence body (exactly one of --body and --report-file)')
       .option('--report-file <path>', 'Path to a report whose composed body becomes the evidence body (exactly one of --body and --report-file)')
       .option('--summary <text>', 'Optional single-line evidence summary')
-      .option('--recorded-at <iso>', 'Optional ISO-8601 timestamp'),
+      .option('--recorded-at <iso>', 'Optional ISO-8601 timestamp')
+      .option('--stage <stage>', 'Gate evidence stage for workflow-v1: auto, independent, or manual')
+      .option('--recorder <id>', 'Independent gate evidence recorder identity')
+      .option('--verification-mode <mode>', 'Independent gate verification mode (manual)'),
     hiddenStorePathOption
   ));
   evidenceCmd.action(async (taskId: string) => {
@@ -422,6 +451,70 @@ export function registerTaskCommand(
     await runTaskAction<TaskReadyOptions>(readyCmd, async (options) => {
       const { taskReadyCommand } = await import('../../commands/task.js');
       await taskReadyCommand(options);
+    });
+  });
+
+  const modelCmd = addSharedOrgTaskFlags(
+    task
+      .command('model')
+      .description('Show change task_model metadata and tasks.org directive consistency without writing'),
+    hiddenStorePathOption
+  );
+  modelCmd.action(async () => {
+    await runTaskAction<TaskModelOptions>(modelCmd, async (options) => {
+      const { taskModelCommand } = await import('../../commands/task.js');
+      await taskModelCommand(options);
+    });
+  });
+
+  const gateCmd = task.command('gate').description('Run and release workflow-v1 gate checks');
+  const gateCheckCmd = addMutationPreviewFlags(
+    addSharedOrgTaskFlags(
+      gateCmd
+        .command('check <selector>')
+        .description('Run a gate task :CHECK: command and record auto stage evidence')
+        .option('--recorded-at <iso>', 'Optional ISO-8601 timestamp'),
+      hiddenStorePathOption
+    )
+  );
+  gateCheckCmd.action(async (selector: string) => {
+    await runTaskAction<TaskGateCheckOptions>(gateCheckCmd, async (options) => {
+      const { taskGateCheckCommand } = await import('../../commands/task.js');
+      await taskGateCheckCommand(selector, options);
+    });
+  });
+
+  const gateReleaseCmd = addMutationPreviewFlags(
+    addSharedOrgTaskFlags(
+      gateCmd
+        .command('release <selector>')
+        .description('Record manual pass stage evidence for a gate task')
+        .requiredOption('--reason <text>', 'Non-empty manual release reason')
+        .option('--recorded-at <iso>', 'Optional ISO-8601 timestamp'),
+      hiddenStorePathOption
+    )
+  );
+  gateReleaseCmd.action(async (selector: string) => {
+    await runTaskAction<TaskGateReleaseOptions>(gateReleaseCmd, async (options) => {
+      const { taskGateReleaseCommand } = await import('../../commands/task.js');
+      await taskGateReleaseCommand(selector, options);
+    });
+  });
+
+  const reviseCmd = addMutationPreviewFlags(
+    addSharedOrgTaskFlags(
+      task
+        .command('revise <selector>')
+        .description('Advance a workflow-v1 revision loop target or abort when max rounds are exceeded')
+        .option('--until-satisfied', 'Treat the :UNTIL: termination condition as satisfied')
+        .option('--recorded-at <iso>', 'Optional ISO-8601 timestamp'),
+      hiddenStorePathOption
+    )
+  );
+  reviseCmd.action(async (selector: string) => {
+    await runTaskAction<TaskReviseOptions>(reviseCmd, async (options) => {
+      const { taskReviseCommand } = await import('../../commands/task.js');
+      await taskReviseCommand(selector, options);
     });
   });
 }

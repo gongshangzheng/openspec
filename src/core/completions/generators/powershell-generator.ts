@@ -128,7 +128,30 @@ Register-ArgumentCompleter -CommandName tspec -ScriptBlock $tspecCompleter
 
       for (const subcmd of cmd.subcommands) {
         lines.push(`${indent}    "${subcmd.name}" {`);
-        lines.push(...this.generateArgumentCompletion(subcmd, indent + '        ', 3));
+        if (subcmd.subcommands && subcmd.subcommands.length > 0) {
+          lines.push(`${indent}        if ($commandCount -eq 3 -or ($commandCount -eq 4 -and $wordToComplete)) {`);
+          lines.push(`${indent}            $nested = @(`);
+          for (const nested of subcmd.subcommands) {
+            lines.push(`${indent}                @{Name="${nested.name}"; Description="${this.escapeDescription(nested.description)}"},`);
+          }
+          this.stripTrailingCommaFromLastLine(lines);
+          lines.push(`${indent}            )`);
+          lines.push(`${indent}            $nested | Where-Object { $_.Name -like "$wordToComplete*" } | ForEach-Object {`);
+          lines.push(`${indent}                [System.Management.Automation.CompletionResult]::new($_.Name, $_.Name, "ParameterValue", $_.Description)`);
+          lines.push(`${indent}            }`);
+          lines.push(`${indent}            return`);
+          lines.push(`${indent}        }`);
+          lines.push(`${indent}        $nestedCmd = if ($commandCount -gt 3) { $tokens[3] } else { "" }`);
+          lines.push(`${indent}        switch ($nestedCmd) {`);
+          for (const nested of subcmd.subcommands) {
+            lines.push(`${indent}            "${nested.name}" {`);
+            lines.push(...this.generateArgumentCompletion(nested, indent + '                ', 4));
+            lines.push(`${indent}            }`);
+          }
+          lines.push(`${indent}        }`);
+        } else {
+          lines.push(...this.generateArgumentCompletion(subcmd, indent + '        ', 3));
+        }
         lines.push(`${indent}    }`);
       }
 
