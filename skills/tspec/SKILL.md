@@ -1,0 +1,33 @@
+---
+name: tspec
+description: Single workflow entry point for torcho-spec (tspec). Use when creating, checking, revising, implementing, validating, deciding, or archiving a tspec change or checking specs.
+allowed-tools: Bash(tspec:*)
+license: MIT
+compatibility: Requires tspec CLI.
+metadata:
+  author: tspec
+  version: "1.0"
+---
+
+Use the `tspec` CLI as the single source of truth for change workflow state.
+
+## Triggers
+
+Use this skill whenever the user asks to start, inspect, revise, execute, validate, resolve a pending decision for, or archive a `tspec` change, or asks what to do next in a `tspec` project.
+
+## CLI Entry Points
+
+- `tspec list --json` — list active changes and specs
+- `tspec new change "<name>"` — create a new change
+- `tspec status --change "<name>" --json` — inspect artifact status and next step
+- `tspec instructions <artifact-id|apply> --change "<name>" --json` — get task or artifact instructions
+- `tspec show "<name>" --json` — inspect a change or spec
+- `tspec decide <slug> --change "<name>" --reason "<why>"` — resolve a pending decision node
+- `tspec validate "<name>" --strict` — validate a change
+
+## Next / Decide Discipline
+
+- After every CLI step, read the single-line `next` field (JSON) or `Next:` line (text) and follow it; do not guess or skip workflow steps from static manuals.
+- When the CLI reports a pending decision node, pause immediately, ask the user using the listed question and finite semantic slug options, and wait for an explicit choice.
+- Resolve a pending decision only by running `tspec decide <slug> --change "<name>" --reason "<why>"` with a non-empty `--reason`, then follow the resumed `next` line.
+- Never silently pick a slug, fabricate a reason, or advance tasks while a decision is pending.
