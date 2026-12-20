@@ -15,14 +15,7 @@ vi.mock('../../src/utils/interactive.js', async (importOriginal) => {
 });
 
 const linkType = process.platform === 'win32' ? 'junction' : 'dir';
-const SKILLS = [
-  'openspec-propose',
-  'openspec-explore',
-  'openspec-apply-change',
-  'openspec-update-change',
-  'openspec-sync-specs',
-  'openspec-archive-change',
-];
+const SKILLS = ['tspec'];
 
 /**
  * Regressions from the adversarial review of OpenSpec 2.0: each case is a
@@ -108,17 +101,17 @@ describe('OpenSpec 2.0 skills: hardening', () => {
     await settles();
   });
 
-  it("never writes through the user's link at .agents/skills/openspec-*", async () => {
+  it("never writes through the user's link at .agents/skills/tspec", async () => {
     await new InitCommand({ tools: 'claude' }).execute(project);
-    const team = path.join(root, 'team-skills', 'explore');
+    const team = path.join(root, 'team-skills', 'tspec');
     await fs.mkdir(team, { recursive: true });
-    await fs.writeFile(path.join(team, 'SKILL.md'), 'our team explore\n');
-    await fs.rm(p('.agents', 'skills', 'openspec-explore'), { recursive: true });
-    await fs.symlink(team, p('.agents', 'skills', 'openspec-explore'), linkType);
+    await fs.writeFile(path.join(team, 'SKILL.md'), 'our team tspec\n');
+    await fs.rm(p('.agents', 'skills', 'tspec'), { recursive: true });
+    await fs.symlink(team, p('.agents', 'skills', 'tspec'), linkType);
 
     await new UpdateCommand().execute(project);
 
-    expect(readFileSync(path.join(team, 'SKILL.md'), 'utf8')).toBe('our team explore\n');
+    expect(readFileSync(path.join(team, 'SKILL.md'), 'utf8')).toBe('our team tspec\n');
     await settles();
   });
 
@@ -145,10 +138,10 @@ describe('OpenSpec 2.0 skills: hardening', () => {
   });
 
   it('treats OS junk beside a plain copy as nothing of the user’s', async () => {
-    const shared = p('.agents', 'skills', 'openspec-explore');
+    const shared = p('.agents', 'skills', 'tspec');
     await fs.mkdir(shared, { recursive: true });
     await fs.writeFile(path.join(shared, 'SKILL.md'), 'skill text\n');
-    const copy = p('.claude', 'skills', 'openspec-explore');
+    const copy = p('.claude', 'skills', 'tspec');
     await fs.mkdir(copy, { recursive: true });
     await fs.writeFile(path.join(copy, 'SKILL.md'), 'skill text\n');
     for (const junk of ['.DS_Store', '._SKILL.md', 'Thumbs.db', 'desktop.ini']) await fs.writeFile(path.join(copy, junk), 'x');
@@ -157,28 +150,30 @@ describe('OpenSpec 2.0 skills: hardening', () => {
   });
 
   it('copies only SKILL.md where a link cannot be made', async () => {
-    const shared = p('.agents', 'skills', 'openspec-explore');
+    const shared = p('.agents', 'skills', 'tspec');
     await fs.mkdir(shared, { recursive: true });
     await fs.writeFile(path.join(shared, 'SKILL.md'), 'skill text\n');
     await fs.writeFile(path.join(shared, '.DS_Store'), 'x');
-    const spot = p('.claude', 'skills', 'openspec-explore');
+    const spot = p('.claude', 'skills', 'tspec');
 
     expect(createSkillLink(spot, shared, () => { throw new Error('no links here'); })).toBe('copy');
     expect((await fs.readdir(spot)).sort()).toEqual(['SKILL.md']);
   });
 
   it('writes links through .agents as named, so a linked .agents can move', async () => {
-    await fs.mkdir(p('shared-agents', 'skills', 'openspec-explore'), { recursive: true });
+    await fs.mkdir(p('shared-agents', 'skills', 'tspec'), { recursive: true });
     await fs.symlink(p('shared-agents'), p('.agents'), linkType);
     await fs.mkdir(p('.claude', 'skills'), { recursive: true });
 
-    expect(skillLinkText(p('.claude', 'skills', 'openspec-explore'), p('.agents', 'skills', 'openspec-explore'))).toBe(
-      path.join('..', '..', '.agents', 'skills', 'openspec-explore')
+    expect(skillLinkText(p('.claude', 'skills', 'tspec'), p('.agents', 'skills', 'tspec'))).toBe(
+      path.join('..', '..', '.agents', 'skills', 'tspec')
     );
   });
 
-  it('removes the untouched skills a profile change drops, and keeps none as the user’s', async () => {
+  it('keeps only the single tspec skill across profile changes and removes legacy skills', async () => {
     await new InitCommand({ tools: 'cursor' }).execute(project);
+    await fs.mkdir(p('.agents', 'skills', 'openspec-explore'), { recursive: true });
+    await fs.writeFile(p('.agents', 'skills', 'openspec-explore', 'SKILL.md'), 'legacy\n');
     await fs.writeFile(
       path.join(root, 'home', '.config', 'openspec', 'config.json'),
       JSON.stringify({ profile: 'custom', workflows: ['explore'] })
@@ -186,7 +181,7 @@ describe('OpenSpec 2.0 skills: hardening', () => {
 
     await new UpdateCommand().execute(project);
 
-    expect((await fs.readdir(p('.agents', 'skills'))).sort()).toEqual(['.openspec-target', 'openspec', 'openspec-explore']);
+    expect((await fs.readdir(p('.agents', 'skills'))).sort()).toEqual(['.openspec-target', 'tspec']);
     expect(await read('.agents/skills/.openspec-target')).not.toContain('keep');
     await settles();
   });
@@ -219,27 +214,24 @@ describe('OpenSpec 2.0 skills: hardening', () => {
     }
   );
 
-  it('stops reporting profile drift once a dropped, edited skill is kept', async () => {
-    await setProfile({ profile: 'custom', workflows: ['propose', 'explore', 'apply', 'archive', 'onboard'] });
+  it('removes legacy skill directories and reports no profile drift for the single tspec skill', async () => {
     await new InitCommand({ tools: 'cursor' }).execute(project);
-    await fs.appendFile(p('.agents', 'skills', 'openspec-onboard', 'SKILL.md'), '\nOur notes.\n');
-    await setProfile({ profile: 'core' });
+    await fs.mkdir(p('.agents', 'skills', 'openspec-onboard'), { recursive: true });
+    await fs.writeFile(p('.agents', 'skills', 'openspec-onboard', 'SKILL.md'), 'legacy onboard\n');
 
     await new UpdateCommand().execute(project);
 
-    expect(hasProjectConfigDrift(project, [...CORE_WORKFLOWS], 'skills')).toBe(false);
+    expect(await exists('.agents/skills/openspec-onboard')).toBe(false);
+    expect(hasProjectConfigDrift(project, ['router'], 'skills')).toBe(false);
     logs = [];
     await new UpdateCommand().execute(project);
     expect(logs.join('\n')).not.toContain('not in profile');
   });
 
-  it('recognizes its own skill whatever skills sat beside it', async () => {
-    await setProfile({ profile: 'custom', workflows: ['onboard', 'explore', 'apply', 'archive'] });
+  it('recognizes its own skill whatever legacy skills sat beside it', async () => {
     await new InitCommand({ tools: 'cursor' }).execute(project);
-    // The user removes a skill by hand, so onboard's text matches no set
-    // installed now.
-    await fs.rm(p('.agents', 'skills', 'openspec-explore'), { recursive: true });
-    await setProfile({ profile: 'custom', workflows: ['apply', 'archive'] });
+    await fs.mkdir(p('.agents', 'skills', 'openspec-onboard'), { recursive: true });
+    await fs.writeFile(p('.agents', 'skills', 'openspec-onboard', 'SKILL.md'), 'legacy\n');
 
     await new UpdateCommand().execute(project);
 
@@ -250,16 +242,16 @@ describe('OpenSpec 2.0 skills: hardening', () => {
 
   it('plans exactly what it does for a skill folder holding an empty subfolder', async () => {
     await new InitCommand({ tools: 'claude' }).execute(project);
-    const spot = p('.claude', 'skills', 'openspec-explore');
+    const spot = p('.claude', 'skills', 'tspec');
     await fs.rm(spot, { recursive: true });
     await fs.mkdir(path.join(spot, 'scripts'), { recursive: true });
-    await fs.copyFile(p('.agents', 'skills', 'openspec-explore', 'SKILL.md'), path.join(spot, 'SKILL.md'));
+    await fs.copyFile(p('.agents', 'skills', 'tspec', 'SKILL.md'), path.join(spot, 'SKILL.md'));
 
     const plan = await new UpdateCommand({ force: true, dryRun: true }).plan(project);
     await new UpdateCommand({ force: true }).execute(project);
 
     // The user's subfolder makes the folder theirs: kept, in the plan and on disk.
-    expect(plan.changes.filter((change) => change.path.includes('openspec-explore'))).toEqual([]);
+    expect(plan.changes.filter((change) => change.path.includes('tspec'))).toEqual([]);
     expect(lstatSync(spot).isDirectory()).toBe(true);
     expect(lstatSync(path.join(spot, 'scripts')).isDirectory()).toBe(true);
   });
@@ -273,7 +265,7 @@ describe('OpenSpec 2.0 skills: hardening', () => {
 
     await new InitCommand({ tools: 'cursor' }).execute(project);
 
-    expect(await exists('.agents/skills/openspec-propose/SKILL.md')).toBe(true);
+    expect(await exists('.agents/skills/tspec/SKILL.md')).toBe(true);
     expect(await fs.readdir(path.dirname(dotfiles))).toEqual(['my-skill']);
     await settles();
   });
@@ -291,69 +283,64 @@ describe('OpenSpec 2.0 skills: hardening', () => {
 
   it('keeps a fallback copy equal to the shared copy (where links can’t be made)', async () => {
     await new InitCommand({ tools: 'claude' }).execute(project);
-    const spot = p('.claude', 'skills', 'openspec-explore');
+    const spot = p('.claude', 'skills', 'tspec');
     await fs.rm(spot, { recursive: true });
     await fs.mkdir(spot);
-    await fs.copyFile(p('.agents', 'skills', 'openspec-explore', 'SKILL.md'), path.join(spot, 'SKILL.md'));
+    await fs.copyFile(p('.agents', 'skills', 'tspec', 'SKILL.md'), path.join(spot, 'SKILL.md'));
 
     const plan = await new UpdateCommand({ force: true, dryRun: true }).plan(project);
     await new UpdateCommand({ force: true }).execute(project);
 
-    expect(plan.changes.filter((change) => change.path.includes('openspec-explore'))).toEqual([]);
+    expect(plan.changes.filter((change) => change.path.includes('tspec'))).toEqual([]);
     expect(lstatSync(spot).isDirectory()).toBe(true);
     await settles();
   });
 
-  it('links a skill whose folder was left empty', async () => {
+  it('relinks a skill whose folder was left empty when init runs for the tool', async () => {
     await new InitCommand({ tools: 'claude' }).execute(project);
-    const spot = p('.claude', 'skills', 'openspec-explore');
+    const spot = p('.claude', 'skills', 'tspec');
     await fs.rm(spot, { recursive: true });
     await fs.mkdir(spot);
     await fs.writeFile(path.join(spot, '.DS_Store'), 'x');
 
-    await new UpdateCommand().execute(project);
+    await new InitCommand({ tools: 'claude' }).execute(project);
 
     expect(lstatSync(spot).isSymbolicLink()).toBe(process.platform !== 'win32');
     await settles();
   });
 
-  it.skipIf(process.platform === 'win32')('init for one tool reports a failure in another set-up tool’s skills folder', async () => {
+  it.skipIf(process.platform === 'win32')('does not relink a tool whose only tspec skill was deleted', async () => {
     await new InitCommand({ tools: 'claude' }).execute(project);
-    // Claude needs a link it can't write: its skills folder is read-only.
-    await fs.rm(p('.claude', 'skills', 'openspec-explore'));
-    await fs.chmod(p('.claude', 'skills'), 0o555);
-    try {
-      await expect(new InitCommand({ tools: 'cursor' }).execute(project)).rejects.toThrow(
-        'Claude Code (already set up here)'
-      );
-      expect(await exists('.agents/skills/openspec-propose/SKILL.md')).toBe(true);
-    } finally {
-      await fs.chmod(p('.claude', 'skills'), 0o755);
-    }
+    await fs.rm(p('.claude', 'skills', 'tspec'));
+
+    await new InitCommand({ tools: 'cursor' }).execute(project);
+
+    expect(await exists('.agents/skills/tspec/SKILL.md')).toBe(true);
+    expect(await exists('.claude/skills/tspec/SKILL.md')).toBe(false);
   });
 
   it('init --tools none touches no tool already set up', async () => {
     await new InitCommand({ tools: 'claude' }).execute(project);
     await fs.writeFile(p('.claude', 'settings.json'), '{"keep":true}\n');
-    const before = await read('.claude/skills/openspec-explore/SKILL.md');
+    const before = await read('.claude/skills/tspec/SKILL.md');
 
     await new InitCommand({ tools: 'none' }).execute(project);
 
     expect(await read('.claude/settings.json')).toBe('{"keep":true}\n');
-    expect(await read('.claude/skills/openspec-explore/SKILL.md')).toBe(before);
+    expect(await read('.claude/skills/tspec/SKILL.md')).toBe(before);
   });
 
   it('never adds the retired delivery key when saving the config', async () => {
     const { configSetCommand } = await import('../../src/commands/config.js');
     configSetCommand('profile', 'custom', {});
-    const saved = JSON.parse(readFileSync(path.join(root, 'home', '.config', 'openspec', 'config.json'), 'utf8'));
+    const saved = JSON.parse(readFileSync(path.join(root, 'home', '.config', 'tspec', 'config.json'), 'utf8'));
     expect(saved.profile).toBe('custom');
     expect('delivery' in saved).toBe(false);
   });
 
   it('keeps links relative', async () => {
     await new InitCommand({ tools: 'claude' }).execute(project);
-    const spot = p('.claude', 'skills', 'openspec-explore');
+    const spot = p('.claude', 'skills', 'tspec');
     expect(lstatSync(spot).isSymbolicLink()).toBe(process.platform !== 'win32');
     if (lstatSync(spot).isSymbolicLink()) expect(path.isAbsolute(readlinkSync(spot))).toBe(false);
   });

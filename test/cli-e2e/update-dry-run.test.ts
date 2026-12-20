@@ -23,8 +23,9 @@ describe('openspec update --dry-run --json over a pipe', () => {
   it('prints one parseable failure document and exits 1', async () => {
     const missing = path.join(tempRoot, 'not-a-project');
     await fs.mkdir(missing);
+    const env = { HOME: tempRoot, USERPROFILE: tempRoot, XDG_CONFIG_HOME: path.join(tempRoot, 'xdg') };
 
-    const result = await runCLI(['update', missing, '--dry-run', '--json'], { cwd: tempRoot });
+    const result = await runCLI(['update', missing, '--dry-run', '--json'], { cwd: tempRoot, env });
 
     expect(result.exitCode).toBe(1);
     const document = JSON.parse(result.stdout);
@@ -40,14 +41,14 @@ describe('openspec update --dry-run --json over a pipe', () => {
     const env = { HOME: tempRoot, USERPROFILE: tempRoot, XDG_CONFIG_HOME: path.join(tempRoot, 'xdg') };
     const init = await runCLI(['init', '--tools', 'claude'], { cwd: project, env });
     expect(init.exitCode).toBe(0);
-    const skill = path.join(project, '.agents', 'skills', 'openspec-propose', 'SKILL.md');
+    const skill = path.join(project, '.agents', 'skills', 'tspec', 'SKILL.md');
     await fs.writeFile(skill, 'hand-edited\n');
 
     const result = await runCLI(['update', '--dry-run', '--json'], { cwd: project, env });
 
     expect(result.exitCode).toBe(0);
     expect(JSON.parse(result.stdout).changes).toContainEqual({
-      path: '.agents/skills/openspec-propose/SKILL.md',
+      path: '.agents/skills/tspec/SKILL.md',
       action: 'update',
       tool: 'openspec',
     });

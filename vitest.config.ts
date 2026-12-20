@@ -65,7 +65,7 @@ export default defineConfig({
       // A scripted `openspec init` installs for the machine unless told
       // otherwise. The suite's project tests say so here, once; the tests of
       // that default clear it.
-      OPENSPEC_SKILLS_SCOPE: 'project',
+      TSPEC_SKILLS_SCOPE: 'project',
       GH_HOST: 'skills.example.invalid',
       GIT_CONFIG_GLOBAL: path.join(testHome, 'release', 'gitconfig'),
     },
