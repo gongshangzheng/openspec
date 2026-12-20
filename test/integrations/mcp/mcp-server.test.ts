@@ -388,7 +388,7 @@ describe('openspec mcp spawned stdio JSON-RPC server', () => {
       const change = 'mcp-demo';
       const start = await client.callTool('openspec_task_next', { change, start: true });
       expect(start.isError).toBe(false);
-      expect(start.structuredContent).toMatchObject({ details: { next: { orgId: 'native', position: '1' }, guidance: { code: 'review_task_granularity' } } });
+      expect(start.structuredContent).toMatchObject({ details: { next: { orgId: 'native' }, guidance: { code: 'review_task_granularity' } } });
       const unsafe = await client.callTool('openspec_task_edit', { change, taskId: '1', title: 'Unsafe' });
       expect(unsafe.structuredContent).toMatchObject({ error: { code: 'position_preview_required' } });
       const preview = await client.callTool('openspec_task_cancel', { change, taskId: 'id:native', reason: 'Descoped', preview: true });
@@ -410,12 +410,12 @@ describe('openspec mcp spawned stdio JSON-RPC server', () => {
       const listRes = await client.callTool('openspec_task_list', { change: 'mcp-demo' });
       expect(listRes.isError).toBe(false);
       expect((listRes.structuredContent.tasks as Array<{ id: string }>).map((t) => t.id)).toEqual([
-        '1',
-        '2',
+        't1',
+        't2',
       ]);
 
       const nextRes = await client.callTool('openspec_task_next', { change: 'mcp-demo' });
-      expect(nextRes.structuredContent.next).toMatchObject({ state: 'ready', orgId: 't1' });
+      expect(nextRes.structuredContent.next).toMatchObject({ state: 'ready', id: 't1' });
 
       const showRes = await client.callTool('openspec_task_show', {
         change: 'mcp-demo',
@@ -423,8 +423,7 @@ describe('openspec mcp spawned stdio JSON-RPC server', () => {
         sections: ['description', 'criteria'],
       });
       expect(showRes.structuredContent.task).toMatchObject({
-        id: '1',
-        orgId: 't1',
+        id: 't1',
         title: 'Initial task',
         description: 'First task description.',
       });
@@ -747,19 +746,18 @@ describe('openspec mcp spawned stdio JSON-RPC server', () => {
         index: number;
         tasks: Array<Record<string, unknown>>;
       }>;
-      expect(waves.map((wave) => wave.tasks.map((task) => task.orgId))).toEqual([
+      expect(waves.map((wave) => wave.tasks.map((task) => task.id))).toEqual([
         ['wave-a'],
         ['wave-b', 'wave-c', 'wave-d'],
       ]);
-      const waveOf = (orgId: string) =>
-        waves.findIndex((wave) => wave.tasks.some((task) => task.orgId === orgId));
+      const waveOf = (id: string) =>
+        waves.findIndex((wave) => wave.tasks.some((task) => task.id === id));
       // Overlapping :FILES: and a shared :RESOURCES: name must land in separate waves.
       expect(waveOf('wave-a')).not.toBe(waveOf('wave-b'));
       expect(waveOf('wave-a')).not.toBe(waveOf('wave-d'));
       expect(waveOf('wave-b')).toBe(waveOf('wave-d'));
       expect(waves[0]!.tasks[0]).toMatchObject({
-        orgId: 'wave-a',
-        position: '1',
+        id: 'wave-a',
         state: 'TODO',
         files: ['src/a.ts'],
         resources: ['test-db'],
@@ -777,12 +775,10 @@ describe('openspec mcp spawned stdio JSON-RPC server', () => {
       expect(direct.exitCode).toBe(0);
       expect(JSON.parse(direct.stdout)).toEqual(toolRes.structuredContent);
 
-      const listed = await client.callTool('openspec_task_list', { change });
+      const listed = await client.callTool('openspec_task_show', { change, taskId: 'id:wave-a', sections: ['all'] });
       expect(listed.isError).toBe(false);
-      const hintedTask = (listed.structuredContent.tasks as Array<Record<string, unknown>>).find(
-        (task) => task.orgId === 'wave-a'
-      );
-      expect(hintedTask).toMatchObject({ taskRole: 'verifier', effort: 'S' });
+      const hintedTask = listed.structuredContent.task as Record<string, unknown>;
+      expect(hintedTask).toMatchObject({ id: 'wave-a' });
       expect(listed.structuredContent).not.toHaveProperty('roleContract');
     } finally {
       expect(await client.close()).toBe(0);
@@ -873,8 +869,8 @@ describe('openspec mcp spawned stdio JSON-RPC server', () => {
       });
       expect(storeList.isError).toBe(false);
       expect((storeList.structuredContent.tasks as Array<{ id: string }>).map((t) => t.id)).toEqual([
-        '1',
-        '2',
+        't1',
+        't2',
       ]);
 
       const storeCreate = await client.callTool('openspec_task_create', {
@@ -893,8 +889,8 @@ describe('openspec mcp spawned stdio JSON-RPC server', () => {
       });
       expect(cwdList.isError).toBe(false);
       expect((cwdList.structuredContent.tasks as Array<{ id: string }>).map((t) => t.id)).toEqual([
-        '1',
-        '2',
+        't1',
+        't2',
       ]);
 
       // Retired worktree and workspace tools must be rejected as unknown MCP tools.

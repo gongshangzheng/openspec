@@ -48,6 +48,7 @@ describe('openspec validate checks task numbering (#1520)', () => {
 
   beforeAll(async () => {
     projectDir = await fs.mkdtemp(path.join(tmpdir(), 'openspec-task-numbering-e2e-'));
+    await write('openspec/config.yaml', 'schema: spec-driven\n');
 
     await write(
       'openspec/changes/bad-numbering/specs/tasks/spec.md',

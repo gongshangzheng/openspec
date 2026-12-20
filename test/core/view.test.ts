@@ -22,6 +22,8 @@ describe('ViewCommand', () => {
     };
 
     logOutput = [];
+    await fs.mkdir(path.join(tempDir, 'openspec'), { recursive: true });
+    await fs.writeFile(path.join(tempDir, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
   });
 
   afterEach(async () => {

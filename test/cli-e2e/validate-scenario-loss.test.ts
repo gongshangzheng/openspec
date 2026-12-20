@@ -24,6 +24,7 @@ describe('openspec validate reports scenarios a MODIFIED block would drop (#1477
     tempRoots.push(base);
     projectDir = path.join(base, 'project');
     await fs.mkdir(projectDir, { recursive: true });
+    await write('openspec/config.yaml', 'schema: spec-driven\n');
 
     await write(
       'openspec/specs/widgets/spec.md',

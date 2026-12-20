@@ -27,6 +27,13 @@ async function prepareFixture(fixtureName: string): Promise<string> {
   await fs.mkdir(projectDir, { recursive: true });
   const fixtureDir = path.join(cliProjectRoot, 'test', 'fixtures', fixtureName);
   await fs.cp(fixtureDir, projectDir, { recursive: true });
+  const cfgPath = path.join(projectDir, 'openspec', 'config.yaml');
+  try {
+    await fs.access(cfgPath);
+  } catch {
+    await fs.mkdir(path.dirname(cfgPath), { recursive: true });
+    await fs.writeFile(cfgPath, 'schema: spec-driven\n');
+  }
   return projectDir;
 }
 
@@ -569,6 +576,7 @@ describe('openspec CLI e2e basics', () => {
       const changeDir = path.join(base, 'openspec', 'changes', 'add-greeting');
       await fs.mkdir(path.join(changeDir, 'specs', 'greeting'), { recursive: true });
       await fs.mkdir(path.join(base, 'openspec', 'specs'), { recursive: true });
+      await fs.writeFile(path.join(base, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
       await fs.writeFile(
         path.join(changeDir, 'proposal.md'),
         '## Why\nThis change exists to document greeting behavior for the team, which is long enough.\n\n## What Changes\n- Add a greeting requirement.\n'

@@ -12,6 +12,7 @@ async function prepareNonEnglishSpec(): Promise<string> {
   tempRoots.push(projectDir);
   const specDir = path.join(projectDir, 'openspec', 'specs', '日志记录');
   await fs.mkdir(specDir, { recursive: true });
+  await fs.writeFile(path.join(projectDir, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
   await fs.writeFile(
     path.join(specDir, 'spec.md'),
     `# 日志记录
@@ -45,6 +46,7 @@ async function prepareNonEnglishChange(): Promise<string> {
     '日志记录'
   );
   await fs.mkdir(specDir, { recursive: true });
+  await fs.writeFile(path.join(projectDir, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
   await fs.writeFile(
     path.join(specDir, 'spec.md'),
     `# 日志记录变更

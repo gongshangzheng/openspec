@@ -32,6 +32,7 @@ beforeEach(async () => { root = await fs.mkdtemp(path.join(os.tmpdir(), 'openspe
 afterEach(async () => { await fs.rm(root, { recursive: true, force: true }); });
 
 it('lists, shows and validates only the configured main spec format', async () => {
+  await write(['config.yaml'], 'schema: spec-driven\n');
   const orgFile = await write(['specs', 'platform', 'session', 'spec.org'], `* Purpose\n${purpose}\n* Requirements\n${orgRequirement}`);
   await write(['specs', 'platform', 'session', 'spec.md'], `## Purpose\n${purpose}\n## Requirements\n${mdRequirement}`);
   await write(['specs', 'only-org', 'spec.org'], `* Purpose\n${purpose}\n* Requirements\n${orgRequirement}`);

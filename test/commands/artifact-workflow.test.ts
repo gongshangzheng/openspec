@@ -111,6 +111,7 @@ describe('artifact-workflow CLI commands', () => {
       // Create empty change directory (no proposal.md)
       const changeDir = path.join(changesDir, 'scaffolded-change');
       await fs.mkdir(changeDir, { recursive: true });
+      await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven\n');
 
       const result = await runCLI(['status', '--change', 'scaffolded-change'], { cwd: tempDir });
       expect(result.exitCode).toBe(0);
@@ -825,10 +826,16 @@ rules:
 
     const selected = await status('org-change');
     expect(selected.artifacts.map(({ id, requires }: { id: string; requires: string[] }) => ({ id, requires })))
-      .toEqual(before.artifacts.map(({ id, requires }: { id: string; requires: string[] }) => ({ id, requires })));
+      .toEqual([
+        { id: 'proposal', requires: [] },
+        { id: 'specs', requires: ['proposal'] },
+        { id: 'design', requires: ['proposal'] },
+        { id: 'model', requires: ['proposal', 'specs'] },
+        { id: 'tasks', requires: ['specs'] },
+      ]);
     expect(selected.applyRequires).toEqual(before.applyRequires);
     expect(Object.fromEntries(selected.artifacts.map(({ id, status }: { id: string; status: string }) => [id, status])))
-      .toEqual({ proposal: 'done', specs: 'done', design: 'ready', tasks: 'blocked' });
+      .toEqual({ proposal: 'done', specs: 'done', design: 'ready', model: 'ready', tasks: 'ready' });
     expect(selected.artifactPaths.specs.existingOutputPaths).toEqual([path.join(specDir, 'spec.org')]);
     const templates = await runJson(['templates', '--schema', 'spec-driven-org']);
     for (const [id, output, sample] of [

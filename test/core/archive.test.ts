@@ -61,6 +61,7 @@ describe('ArchiveCommand', () => {
     await fs.mkdir(path.join(openspecDir, 'changes'), { recursive: true });
     await fs.mkdir(path.join(openspecDir, 'specs'), { recursive: true });
     await fs.mkdir(path.join(openspecDir, 'changes', 'archive'), { recursive: true });
+    await fs.writeFile(path.join(openspecDir, 'config.yaml'), 'schema: spec-driven\n');
 
     // Suppress console.log during tests
     console.log = vi.fn();

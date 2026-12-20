@@ -81,6 +81,7 @@ async function seededProject() {
   const cli = (args: string[]) => runCLI(args, { cwd: project, env, timeoutMs: 60_000 });
 
   expect((await cli(['init', '--tools', 'claude'])).exitCode).toBe(0);
+  await fs.writeFile(path.join(project, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
   expect((await cli(['new', 'change', 'seed'])).exitCode).toBe(0);
   const seedDir = path.join(project, 'openspec', 'changes', 'seed');
   await fs.mkdir(path.join(seedDir, 'specs', 'billing'), { recursive: true });

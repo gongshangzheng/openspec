@@ -14,6 +14,8 @@ describe('ListCommand', () => {
   beforeEach(async () => {
     // Create temp directory
     tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-list-test-'));
+    await fs.mkdir(path.join(tempDir, 'openspec'), { recursive: true });
+    await fs.writeFile(path.join(tempDir, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
 
     // Mock console.log to capture output
     originalLog = console.log;

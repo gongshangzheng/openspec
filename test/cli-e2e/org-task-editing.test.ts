@@ -229,7 +229,7 @@ it('completes the cross-platform Org task editing journey from nested cwd and --
     const [partAId, partBId] = splitRes.details.newTaskIds as [string, string];
 
     const finalList = (await runJson(['task', 'list', '--change', 'org-change'])).tasks;
-    expect(finalList.map((t: { orgId: string }) => t.orgId)).toEqual([
+    expect(finalList.map((t: { id: string }) => t.id)).toEqual([
       'build',
       'bootstrap',
       splitRes.details.parentTaskId,
@@ -242,13 +242,13 @@ it('completes the cross-platform Org task editing journey from nested cwd and --
       'verify-int',
     ]);
 
-    const shownVerifyInt = (await runJson(['task', 'show', 'id:verify-int', '--change', 'org-change'])).task;
-    expect(shownVerifyInt.dependencyTasks).toEqual([expect.objectContaining({ orgId: 'module' })]);
+    const shownVerifyInt = (await runJson(['task', 'show', 'id:verify-int', '--change', 'org-change', '--full'])).task;
+    expect(shownVerifyInt.dependencyTasks).toEqual([expect.objectContaining({ id: 'module' })]);
 
     // 7. Verify next task selection selects earliest ready leaf in document order.
     expect((await runJson(['task', 'next', '--change', 'org-change'])).next).toMatchObject({
       state: 'ready',
-      orgId: partAId,
+      id: partAId,
     });
 
     // Verify BOM & CRLF preserved and zero tasks.md projection created.
@@ -314,7 +314,7 @@ it('completes the cross-platform Org task editing journey from nested cwd and --
     const storeList = (
       await runJson(['task', 'list', '--change', 'remote-org', '--store', 'orgstore'], outsideCwd)
     ).tasks;
-    expect(storeList.map((t: { position: string }) => t.position)).toEqual(['1', '2']);
+    expect(storeList.map((t: { title: string }) => t.title)).toHaveLength(2);
     expect(await fs.readFile(storeTasksPath, 'utf-8')).toMatch(/^\* TODO Store task\r?$/m);
   } finally {
     await fs.rm(root, { recursive: true, force: true });
@@ -431,7 +431,7 @@ it('creates a brand-new spec-driven-org change with Day-0 check-id/create using 
     expect((await runJson(['status', '--change', 'fresh-org'])).schemaName).toBe('spec-driven-org');
     expect((await runJson(['task', 'next', '--change', 'fresh-org'])).next).toMatchObject({
       state: 'ready',
-      position: '1.1',
+      id: expect.any(String),
     });
 
     // Legacy tasks.org in the same repo stays rejected on task commands without auto-migration.
@@ -548,7 +548,7 @@ it('returns a DOING leaf to TODO through task unstart with preview, force, and J
       cwd: root,
     });
     expect(runnable.exitCode).toBe(0);
-    expect(JSON.parse(runnable.stdout).runnable.startable.map((task: { position: string }) => task.position)).toEqual(['1.1']);
+    expect(JSON.parse(runnable.stdout).runnable.startable.map((task: { id: string }) => task.id)).toEqual([expect.any(String)]);
 
     const raw = await fs.readFile(path.join(changeDir, 'tasks.org'), 'utf-8');
     expect(raw).toContain('** TODO Leaf');

@@ -11,6 +11,7 @@ import * as path from 'node:path';
 import {
   ORG_TASK_GRAPH_FILENAME,
   computeOrgTaskSourceSha256,
+  resolveOrgTaskGraphPaths,
   validatePersistedOrgTaskGraph,
 } from '../../src/core/org-task-graph-store.js';
 import { runCLI } from '../helpers/run-cli.js';
@@ -121,14 +122,14 @@ describe('openspec task evidence, done, reopen, and ready CLI commands', () => {
     const revised = await fs.readFile(sourcePath, 'utf8');
     expect(revised).toMatch(/^\*\* TODO Child/m);
     expect(revised).toContain('* TODO Downstream\n:PROPERTIES:\n:ID: downstream\n:DEPENDS_ON: parent');
-    expect(JSON.parse((await run(['next'])).stdout).next).toMatchObject({ state: 'ready', orgId: 'child' });
+    expect(JSON.parse((await run(['next'])).stdout).next).toMatchObject({ state: 'ready', id: 'child' });
     const blockedDownstream = await run(['start', 'id:downstream']);
     expect(blockedDownstream.exitCode).toBe(1);
     expect(JSON.parse(blockedDownstream.stdout).status[0].code).toBe('unsatisfied_dependency');
     expect((await run(['start', 'id:child'])).exitCode).toBe(0);
     expect((await run(['evidence', 'id:child', '--result', 'pass', '--body', 'Revised child check'])).exitCode).toBe(0);
     expect((await run(['done', 'id:child'])).exitCode).toBe(0);
-    expect(JSON.parse((await run(['next'])).stdout).next).toMatchObject({ state: 'ready', orgId: 'downstream' });
+    expect(JSON.parse((await run(['next'])).stdout).next).toMatchObject({ state: 'ready', id: 'downstream' });
   }, 30_000);
 
   it('reports raw DONE, verified DONE, cancelled, and closed counts separately for native tasks', async () => {
@@ -558,7 +559,7 @@ describe('org-task-evidence (leaf-v1 leaf-only evidence and done)', () => {
     expect(nextAfter.exitCode).toBe(0);
     expect(JSON.parse(nextAfter.stdout).next).toMatchObject({
       state: 'ready',
-      orgId: 'down-1',
+      id: 'down-1',
       taskState: 'TODO',
     });
   }, 25_000);
@@ -962,7 +963,10 @@ describe('CLI status and evidence mutations refresh persisted task-graph.json', 
   const assertDiskGraphMatches = async () => {
     const rawSource = await fs.readFile(tasksFile);
     const sourceSha = computeOrgTaskSourceSha256(rawSource);
-    const rawGraph = await fs.readFile(graphFile, 'utf-8');
+    const cachedGraphFile = resolveOrgTaskGraphPaths(changeDir, 'tasks.org', {
+      sourceSha256: sourceSha,
+    }).graphPath;
+    const rawGraph = await fs.readFile(cachedGraphFile, 'utf-8');
     const validated = validatePersistedOrgTaskGraph(rawGraph, {
       sourcePath: 'tasks.org',
       sourceSha256: sourceSha,
@@ -971,10 +975,9 @@ describe('CLI status and evidence mutations refresh persisted task-graph.json', 
     if (!validated.valid) throw new Error(validated.message);
     expect((await fs.readdir(changeDir)).sort()).toEqual([
       '.openspec.yaml',
-      ORG_TASK_GRAPH_FILENAME,
       'tasks.org',
     ]);
-    return { sourceSha, rawGraph, graph: validated.graph };
+    return { sourceSha, rawGraph, graph: validated.graph, cachedGraphFile };
   };
 
   it('refreshes task-graph.json across next --start, start, evidence, done, reopen, reopen --continue, and cancel while leaving preview non-writing', async () => {
@@ -991,8 +994,7 @@ describe('CLI status and evidence mutations refresh persisted task-graph.json', 
     const nextStartJson = JSON.parse(nextStart.stdout);
     expect(nextStartJson.applied).toBe(true);
     const afterNextStart = await assertDiskGraphMatches();
-    expect(nextStartJson.graph).toEqual({
-      path: graphFile,
+    expect(nextStartJson.graph).toMatchObject({
       sourcePath: 'tasks.org',
       sourceSha256: afterNextStart.sourceSha,
       status: 'refreshed',
@@ -1069,7 +1071,7 @@ describe('CLI status and evidence mutations refresh persisted task-graph.json', 
     expect(afterDone.graph.nodes.find((n) => n.taskId === 'b1')?.entry.ready).toBe(true);
 
     const nextReadyB1 = JSON.parse((await run(['next'])).stdout);
-    expect(nextReadyB1.next).toMatchObject({ state: 'ready', orgId: 'b1' });
+    expect(nextReadyB1.next).toMatchObject({ state: 'ready', id: 'b1' });
 
     // 5. reopen resets a1 -> TODO, revokes p1 delivery, blocks b1, and updates task-graph.json.
     const reopenPreview = await run(['reopen', 'id:a1', '--reason', 'Regression', '--preview']);
@@ -1108,13 +1110,13 @@ describe('CLI status and evidence mutations refresh persisted task-graph.json', 
     expect(contRes.exitCode).toBe(0);
     const contJson = JSON.parse(contRes.stdout);
     const afterCont = await assertDiskGraphMatches();
-    expect(contJson.graph).toEqual({
-      path: graphFile,
+    expect(contJson.graph).toMatchObject({
       sourcePath: 'tasks.org',
       sourceSha256: afterCont.sourceSha,
       status: 'refreshed',
       persisted: true,
     });
+    expect(await fs.realpath(contJson.graph.path)).toBe(await fs.realpath(afterCont.cachedGraphFile));
     expect(afterCont.graph.nodes.find((n) => n.taskId === 'a1')).toMatchObject({
       state: 'DOING',
       delivery: {

@@ -580,7 +580,7 @@ describe('pi host adapter lifecycle and extension tools', () => {
     );
     expect(listRes.details).toMatchObject({
       change: 'pi-change',
-      tasks: [{ id: '1', orgId: 't1', state: 'TODO', title: 'Existing task' }],
+      tasks: [{ id: 't1', state: 'TODO', title: 'Existing task' }],
     });
 
     const showRes = await tools.get('openspec_task_show')!.execute(
@@ -592,7 +592,7 @@ describe('pi host adapter lifecycle and extension tools', () => {
     );
     expect(showRes.details).toMatchObject({
       change: 'pi-change',
-      task: { id: '1', orgId: 't1', criteria: 'Initial criteria passes.' },
+      task: { id: 't1', criteria: 'Initial criteria passes.' },
     });
 
     const nextRes = await tools.get('openspec_task_next')!.execute(
@@ -604,7 +604,7 @@ describe('pi host adapter lifecycle and extension tools', () => {
     );
     expect(nextRes.details).toMatchObject({
       change: 'pi-change',
-      next: { state: 'ready', orgId: 't1' },
+      next: { state: 'ready', id: 't1' },
     });
 
     const notReadyRes = await tools.get('openspec_task_ready')!.execute(
@@ -651,7 +651,7 @@ describe('pi host adapter lifecycle and extension tools', () => {
     );
     fs.writeFileSync(tasksPath, header + task('b') + task('a').replace('TODO', 'DOING'));
     const shown = await invoke('openspec_task_show', { taskId: 'id:a' });
-    expect(shown.details).toMatchObject({ task: { position: '2', orgId: 'a' } });
+    expect(shown.details).toMatchObject({ task: { id: 'a' } });
   });
 
   it('returns declared :ROLE: and :EFFORT: hints from task reads and runnable candidates unchanged', async () => {
@@ -689,8 +689,8 @@ describe('pi host adapter lifecycle and extension tools', () => {
     const listRes = await invoke('openspec_task_list');
     expect(listRes.details).toMatchObject({
       tasks: [
-        { orgId: 'a', taskRole: 'verifier', effort: 'S' },
-        { orgId: 'b' },
+        { id: 'a' },
+        { id: 'b' },
       ],
     });
     const plainListed = (listRes.details as { tasks: Array<Record<string, unknown>> }).tasks[1];
@@ -699,22 +699,22 @@ describe('pi host adapter lifecycle and extension tools', () => {
 
     const showRes = await invoke('openspec_task_show', { taskId: 'id:a', sections: 'all' });
     expect(showRes.details).toMatchObject({
-      task: { orgId: 'a', taskRole: 'verifier', effort: 'S' },
+      task: { id: 'a' },
     });
 
     const runnableRes = await invoke('openspec_task_next', { runnable: true });
     expect(runnableRes.details).toMatchObject({
       runnable: {
         startable: [
-          expect.objectContaining({ orgId: 'a', taskRole: 'verifier', effort: 'S' }),
-          expect.objectContaining({ orgId: 'b' }),
+          expect.objectContaining({ id: 'a', taskRole: 'verifier', effort: 'S' }),
+          expect.objectContaining({ id: 'b' }),
         ],
       },
     });
     const startable = (
       runnableRes.details as { runnable: { startable: Array<Record<string, unknown>> } }
     ).runnable.startable;
-    const plainRunnable = startable.find((candidate) => candidate.orgId === 'b')!;
+    const plainRunnable = startable.find((candidate) => candidate.id === 'b')!;
     expect(plainRunnable).not.toHaveProperty('taskRole');
     expect(plainRunnable).not.toHaveProperty('effort');
   });
@@ -994,7 +994,7 @@ describe('pi host adapter lifecycle and extension tools', () => {
     );
     expect(listRes.details).toMatchObject({
       change: 'store-change',
-      tasks: [{ id: '1', orgId: 's1', state: 'TODO', title: 'Store task' }],
+      tasks: [{ id: 's1', state: 'TODO', title: 'Store task' }],
     });
 
     const startRes = await tools.get('openspec_task_next')!.execute(

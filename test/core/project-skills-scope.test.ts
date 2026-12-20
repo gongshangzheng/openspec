@@ -47,7 +47,7 @@ describe("a project's choice to keep its skills in the repository", () => {
     const saved = await rememberProjectSkills(dir);
 
     expect(saved).toBe(config());
-    expect(await fs.readFile(config(), 'utf8')).toBe('schema: spec-driven\nskillsScope: project\n');
+    expect(await fs.readFile(config(), 'utf8')).toBe('schema: spec-driven-org\nskillsScope: project\n');
     expect(keepsProjectSkills(dir)).toBe(true);
   });
 

@@ -125,6 +125,7 @@ describe('ordered and plus tasks through the CLI', () => {
     const cli = (args: string[]) => runCLI(args, { cwd: project, env, timeoutMs: 60_000 });
 
     expect((await cli(['init', '--tools', 'claude'])).exitCode).toBe(0);
+    await fs.writeFile(path.join(project, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
     expect((await cli(['new', 'change', 'add-thing'])).exitCode).toBe(0);
     const changeDir = path.join(project, 'openspec', 'changes', 'add-thing');
     await fs.mkdir(path.join(changeDir, 'specs', 'billing'), { recursive: true });

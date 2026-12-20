@@ -16,6 +16,7 @@ describe('ChangeCommand.show/validate', () => {
     tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-change-command-'));
     const changesDir = path.join(tempRoot, 'openspec', 'changes', 'sample-change');
     await fs.mkdir(changesDir, { recursive: true });
+    await fs.writeFile(path.join(tempRoot, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
     const proposal = `# Change: Sample Change\n\n## Why\nConsistency in tests.\n\n## What Changes\n- **auth:** Add requirement`;
     await fs.writeFile(path.join(changesDir, 'proposal.md'), proposal, 'utf-8');
     process.chdir(tempRoot);
@@ -202,6 +203,8 @@ describe('ChangeCommand title from the packaged proposal template (#1138)', () =
     cmd = new ChangeCommand();
     originalCwd = process.cwd();
     tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-change-template-title-'));
+    await fs.mkdir(path.join(tempRoot, 'openspec'), { recursive: true });
+    await fs.writeFile(path.join(tempRoot, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
     const proposals: Record<string, string> = {
       'templated-change': '# Proposal\n\n## Why\nTemplate shape.\n\n## What Changes\n- **auth:** Add requirement\n',
       'named-change': '# Proposal: Named Change\n\n## Why\nNamed.\n\n## What Changes\n- **auth:** Add requirement\n',

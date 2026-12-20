@@ -161,9 +161,9 @@ describe('instruction-loader', () => {
     it('should load context with default schema', () => {
       const context = loadChangeContext(tempDir, 'my-change');
 
-      expect(context.schemaName).toBe('spec-driven');
+      expect(context.schemaName).toBe('spec-driven-org');
       expect(context.changeName).toBe('my-change');
-      expect(context.graph.getName()).toBe('spec-driven');
+      expect(context.graph.getName()).toBe('spec-driven-org');
       expect(context.completed.size).toBe(0);
     });
 
@@ -175,10 +175,10 @@ describe('instruction-loader', () => {
     });
 
     it('should detect completed artifacts', () => {
-      // Create change directory with proposal.md
+      // Create change directory with proposal.org
       const changeDir = path.join(tempDir, 'openspec', 'changes', 'my-change');
       fs.mkdirSync(changeDir, { recursive: true });
-      fs.writeFileSync(path.join(changeDir, 'proposal.md'), '# Proposal');
+      fs.writeFileSync(path.join(changeDir, 'proposal.org'), '* Why\nProposal');
 
       const context = loadChangeContext(tempDir, 'my-change');
 
@@ -224,7 +224,7 @@ describe('instruction-loader', () => {
 
       const context = loadChangeContext(tempDir, 'my-change');
 
-      expect(context.schemaName).toBe('spec-driven');
+      expect(context.schemaName).toBe('spec-driven-org');
     });
 
     it('should mark specs complete when metadata declares skip_specs', () => {
@@ -308,6 +308,8 @@ describe('instruction-loader', () => {
 
     beforeEach(() => {
       tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-test-'));
+      fs.mkdirSync(path.join(tempDir, 'openspec'), { recursive: true });
+      fs.writeFileSync(path.join(tempDir, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
     });
 
     afterEach(() => {
@@ -400,12 +402,13 @@ context: |
       });
 
       it('should return undefined context when config is absent', () => {
+        fs.rmSync(path.join(tempDir, 'openspec', 'config.yaml'), { force: true });
         const context = loadChangeContext(tempDir, 'my-change');
         const instructions = generateInstructions(context, 'proposal', tempDir);
 
         expect(instructions.context).toBeUndefined();
         expect(instructions.rules).toBeUndefined();
-        expect(instructions.template).toContain('## Why'); // Actual template content
+        expect(instructions.template).toContain('* Why'); // Actual template content
       });
 
       it('should preserve multi-line context', () => {
@@ -811,6 +814,8 @@ rules:
 
     beforeEach(() => {
       tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-test-'));
+      fs.mkdirSync(path.join(tempDir, 'openspec'), { recursive: true });
+      fs.writeFileSync(path.join(tempDir, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
     });
 
     afterEach(() => {

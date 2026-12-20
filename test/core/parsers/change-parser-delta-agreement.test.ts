@@ -278,6 +278,7 @@ async function projectWithDelta(delta: string) {
   };
 
   expect((await cli(['init', '--tools', 'claude'])).exitCode).toBe(0);
+  await fs.writeFile(path.join(project, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
   await writeChange('seed', SEED);
   expect((await cli(['archive', 'seed', '--yes'])).exitCode).toBe(0);
   await writeChange('edit', delta);

@@ -12,6 +12,7 @@ describe('spec command', () => {
   
   beforeEach(async () => {
     await fs.mkdir(specsDir, { recursive: true });
+    await fs.writeFile(path.join(testDir, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
     
     // Create test spec files
     const testSpec = `## Purpose

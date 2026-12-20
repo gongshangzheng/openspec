@@ -74,7 +74,7 @@ it('reads Org tasks from a nested working directory without changing the Markdow
     expect(next).toMatchObject({ state: 'ready', id: 'validate' });
     expect(await run(['instructions', 'apply', ...target])).toMatchObject({
       state: 'ready',
-      next: { state: 'ready', orgId: 'validate', taskState: 'TODO' },
+      next: { state: 'ready', id: 'validate', taskState: 'TODO' },
       orgTaskPath: sourcePath,
       progress: { total: 2, complete: 1, remaining: 1 },
     });

@@ -19,6 +19,7 @@ describe('validate --type name guard', () => {
     testDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-validate-name-guard-'));
     await fs.mkdir(path.join(testDir, 'openspec', 'changes'), { recursive: true });
     await fs.mkdir(path.join(testDir, 'openspec', 'specs'), { recursive: true });
+    await fs.writeFile(path.join(testDir, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
     await fs.mkdir(path.join(testDir, 'secret'), { recursive: true });
     await fs.writeFile(path.join(testDir, 'secret', 'spec.md'), '# secret\n', 'utf-8');
   });

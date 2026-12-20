@@ -16,6 +16,7 @@ describe('SpecCommand path boundaries', () => {
     // these cases guard against is one that leaves the project entirely.
     projectDir = path.join(tempDir, 'repo');
     await fs.mkdir(path.join(projectDir, 'openspec', 'specs'), { recursive: true });
+    await fs.writeFile(path.join(projectDir, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
     process.chdir(projectDir);
   });
 

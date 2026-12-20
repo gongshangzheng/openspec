@@ -750,7 +750,17 @@ export async function generateApplyInstructions(
     tasks,
     taskTrackingConfigured: tracksFile !== null,
     ...(orgProgress ? { orgTaskPath: orgProgress.sourcePath } : {}),
-    ...(orgRead && missingArtifacts.length === 0 ? { next: orgRead.next } : {}),
+    ...(orgRead && missingArtifacts.length === 0
+      ? {
+          next:
+            orgRead.next.state === 'ready' || orgRead.next.state === 'blocked'
+              ? (() => {
+                  const { taskId: _taskId, position: _position, orgId, ...rest } = orgRead.next;
+                  return { ...rest, id: orgId ?? orgRead.next.taskId };
+                })()
+              : orgRead.next,
+        }
+      : {}),
     ...(unavailableTrackingFiles.length > 0 ? { unavailableTrackingFiles } : {}),
     state,
     missingArtifacts: missingArtifacts.length > 0 ? missingArtifacts : undefined,

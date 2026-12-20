@@ -786,9 +786,18 @@ async function buildHarnessSnapshot(
     let target: Record<string, unknown> | undefined;
     for (const item of artifacts) {
       const record = asHarnessRecord(item);
-      if (record && record.status === 'ready') {
+      if (record && record.status === 'ready' && record.optional !== true) {
         target = record;
         break;
+      }
+    }
+    if (!target) {
+      for (const item of artifacts) {
+        const record = asHarnessRecord(item);
+        if (record && record.status === 'ready') {
+          target = record;
+          break;
+        }
       }
     }
     if (!target) {

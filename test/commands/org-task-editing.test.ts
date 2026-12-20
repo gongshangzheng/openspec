@@ -10,6 +10,7 @@ import * as path from 'node:path';
 import {
   ORG_TASK_GRAPH_FILENAME,
   computeOrgTaskSourceSha256,
+  resolveOrgTaskGraphPaths,
   validatePersistedOrgTaskGraph,
 } from '../../src/core/org-task-graph-store.js';
 import { computeCriteriaSha256 } from '../../src/core/org-task-evidence.js';
@@ -136,16 +137,17 @@ describe('openspec task editing CLI commands', () => {
       { cwd }
     );
     expect(directRes.exitCode, directRes.stderr + directRes.stdout).toBe(0);
-    expect(JSON.parse(directRes.stdout).applied).toBe(true);
+    const directJson = JSON.parse(directRes.stdout);
+    expect(directJson.applied).toBe(true);
 
-    const listRes = await runCLI(['task', 'list', '--change', 'demo', '--json'], { cwd });
-    expect(JSON.parse(listRes.stdout).tasks.map((t: { position: string }) => t.position)).toEqual([
-      '1',
-      '1.1',
-      '1.2',
-      '1.3',
-      '1.4',
-      '1.5',
+    const listRes = await runCLI(['task', 'list', '--change', 'demo', '--full', '--json'], { cwd });
+    expect(JSON.parse(listRes.stdout).tasks.map((t: { id: string }) => t.id)).toEqual([
+      'build',
+      'base',
+      'core',
+      'down',
+      matchedJson.details.orgId,
+      directJson.details.orgId,
     ]);
   });
 
@@ -348,7 +350,7 @@ describe('openspec task editing CLI commands', () => {
     expect(changed).toContain(':DEPENDS_ON: base');
     expect(changed).toContain('***** [PASS] Historical record\nPreserve the evidence body.');
     const shown = await run(['show', 'id:child']);
-    expect(JSON.parse(shown.stdout).task).toMatchObject({ orgId: 'child', position: '2.2.1' });
+    expect(JSON.parse(shown.stdout).task).toMatchObject({ id: 'child' });
   });
 
   it('protects an entire task subtree from unsafe removal', async () => {
@@ -408,12 +410,12 @@ describe('openspec task editing CLI commands', () => {
     expect(applied.exitCode, applied.stdout + applied.stderr).toBe(0);
     expect(JSON.parse(applied.stdout).details.newTaskIds).toEqual(preview.details.newTaskIds);
     const { tasks } = JSON.parse((await run(['list'])).stdout);
-    expect(tasks.map(({ position, orgId, state }: { position: string; orgId: string; state: string }) => [position, orgId, state])).toEqual([
-      ['1', preview.details.parentTaskId, 'TODO'],
-      ['1.1', preview.details.newTaskIds[0], 'TODO'],
-      ['1.2', preview.details.newTaskIds[1], 'TODO'],
-      ['1.3', 'parent', 'TODO'],
-      ['2', 'downstream', 'TODO'],
+    expect(tasks.map(({ id, state }: { id: string; state: string }) => [id, state])).toEqual([
+      [preview.details.parentTaskId, 'TODO'],
+      [preview.details.newTaskIds[0], 'TODO'],
+      [preview.details.newTaskIds[1], 'TODO'],
+      ['parent', 'TODO'],
+      ['downstream', 'TODO'],
     ]);
     const changed = await fs.readFile(sourcePath, 'utf8');
     expect(changed).toContain('Overall behavior works\n*** Evidence\n**** [FAIL] Original record');
@@ -444,9 +446,9 @@ describe('openspec task editing CLI commands', () => {
     expect(plan.details.redirects).toEqual([{ orgId: 'down-a', dependsOn: [a] }, { orgId: 'down-b', dependsOn: [b] }]);
     const saved = await run([...assigned, '--preview-hash', plan.previewHash]);
     expect(saved.exitCode, saved.stderr + saved.stdout).toBe(0);
-    const show = async (id: string) => JSON.parse((await run(['show', `id:${id}`, '--sections', 'all'])).stdout).task;
-    expect((await show('down-a')).dependencyTasks).toEqual([{ orgId: a, position: '1' }]);
-    expect((await show('down-b')).dependencyTasks).toEqual([{ orgId: b, position: '2' }]);
+    const show = async (id: string) => JSON.parse((await run(['show', `id:${id}`, '--sections', 'all', '--full'])).stdout).task;
+    expect((await show('down-a')).dependencyTasks).toEqual([{ id: a }]);
+    expect((await show('down-b')).dependencyTasks).toEqual([{ id: b }]);
     const result = await show(a);
     expect(result.state).toBe('TODO');
     expect(result.evidence).toBeUndefined();
@@ -618,8 +620,9 @@ describe('openspec task editing CLI commands', () => {
     expect(updated.match(/\[PASS\]/g)).toHaveLength(1);
 
     const sourceSha256 = computeOrgTaskSourceSha256(await fs.readFile(sourcePath));
+    const graphPath = resolveOrgTaskGraphPaths(changeDir, 'tasks.org', { sourceSha256 }).graphPath;
     const graph = validatePersistedOrgTaskGraph(
-      await fs.readFile(path.join(changeDir, ORG_TASK_GRAPH_FILENAME), 'utf-8'),
+      await fs.readFile(graphPath, 'utf-8'),
       { sourcePath: 'tasks.org', sourceSha256 }
     );
     expect(graph.valid).toBe(true);
@@ -887,7 +890,7 @@ describe('openspec task editing CLI commands', () => {
     expect(listRes.exitCode).toBe(0);
     const listJson = JSON.parse(listRes.stdout);
     expect(listJson.tasks).toHaveLength(1);
-    expect(listJson.tasks[0]).toMatchObject({ id: '1', position: '1', orgId: applyJson.details.orgId, title: 'Bootstrap', state: 'TODO' });
+    expect(listJson.tasks[0]).toMatchObject({ id: applyJson.details.orgId, title: 'Bootstrap', state: 'TODO' });
   }, 60_000);
 });
 
@@ -1168,7 +1171,7 @@ describe('org-task-editing (leaf-v1 start and next --start gating)', () => {
     expect(nextRead.exitCode, nextRead.stderr + nextRead.stdout).toBe(0);
     expect(JSON.parse(nextRead.stdout).next).toMatchObject({
       state: 'ready',
-      orgId: 'leaf-1',
+      id: 'leaf-1',
       taskState: 'TODO',
     });
     expect(JSON.parse(nextRead.stdout).guidance).toBeUndefined();
@@ -1412,7 +1415,7 @@ describe('org-task-editing (leaf-v1 leaf-only cancel)', () => {
     expect(nextRes.exitCode, nextRes.stderr + nextRes.stdout).toBe(0);
     expect(JSON.parse(nextRes.stdout).next).toMatchObject({
       state: 'ready',
-      orgId: 'down-parent',
+      id: 'down-parent',
       taskState: 'DOING',
     });
   }, 25_000);
@@ -1556,10 +1559,10 @@ describe('org-task-editing (leaf-v1 split with acceptance leaf)', () => {
     expect(updated).toContain('Old attempt before split');
 
     // Container parent holds entry prereq, never becomes next candidate, and carries no criteria.
-    const parentShow = JSON.parse((await run(['show', `id:${parentId}`])).stdout).task;
+    const parentShow = JSON.parse((await run(['show', `id:${parentId}`, '--full'])).stdout).task;
     expect(parentShow).toMatchObject({
       state: 'TODO',
-      dependencyTasks: [{ orgId: 'prereq-1', position: '1' }],
+      dependencyTasks: [{ id: 'prereq-1' }],
       description: '',
       criteria: '',
     });
@@ -1567,26 +1570,26 @@ describe('org-task-editing (leaf-v1 split with acceptance leaf)', () => {
     const child1Show = JSON.parse((await run(['show', `id:${child1Id}`])).stdout).task;
     expect(child1Show.description).toBe('Backend direct body');
 
-    const acceptShow = JSON.parse((await run(['show', 'id:feat-1'])).stdout).task;
+    const acceptShow = JSON.parse((await run(['show', 'id:feat-1', '--full'])).stdout).task;
     expect(acceptShow).toMatchObject({
       state: 'TODO',
       description: 'Overall feature acceptance prose',
       criteria: '- Overall feature acceptance passes',
       dependencyTasks: [
-        { orgId: child1Id, position: '2.1' },
-        { orgId: child2Id, position: '2.2' },
+        { id: child1Id },
+        { id: child2Id },
       ],
     });
 
     // Verify next selects Backend Slice -> Frontend Slice -> Feature To Split acceptance leaf -> Consumer.
     expect(JSON.parse((await run(['next'])).stdout).next).toMatchObject({
       state: 'ready',
-      orgId: child1Id,
+      id: child1Id,
     });
     for (const id of [child1Id, child2Id, 'feat-1', 'consumer-1']) {
       expect(JSON.parse((await run(['next'])).stdout).next).toMatchObject({
         state: 'ready',
-        orgId: id,
+        id,
       });
       expect((await run(['start', `id:${id}`])).exitCode).toBe(0);
       expect(
@@ -1720,9 +1723,9 @@ describe('org-task-editing (leaf-v1 split with acceptance leaf)', () => {
     const [s1Id, s2Id] = sibPreviewJson.details.newTaskIds as [string, string];
     expect(JSON.parse((await run(['show', `id:${s1Id}`])).stdout).task.evidence).toBeUndefined();
     expect(JSON.parse((await run(['show', `id:${s2Id}`])).stdout).task.evidence).toBeUndefined();
-    expect(JSON.parse((await run(['show', 'id:down-1'])).stdout).task.dependencyTasks).toEqual([
-      { orgId: s1Id, position: '2' },
-      { orgId: s2Id, position: '3' },
+    expect(JSON.parse((await run(['show', 'id:down-1', '--full'])).stdout).task.dependencyTasks).toEqual([
+      { id: s1Id },
+      { id: s2Id },
     ]);
   }, 25_000);
 });
@@ -1826,29 +1829,32 @@ describe('openspec task editing CLI commands (unified commit graph refresh)', ()
       args: ['remove', 'id:extra'],
     },
   ])('$label refreshes task-graph.json cleanly on commit and leaves preview non-writing via CLI', async ({ args }) => {
-    const graphPath = path.join(changeDir, 'task-graph.json');
-    await expect(fs.stat(graphPath)).rejects.toMatchObject({ code: 'ENOENT' });
+    const initialSha = computeOrgTaskSourceSha256(await fs.readFile(sourcePath));
+    const initialGraphPath = resolveOrgTaskGraphPaths(changeDir, 'tasks.org', { sourceSha256: initialSha }).graphPath;
+    await expect(fs.stat(path.join(changeDir, 'task-graph.json'))).rejects.toMatchObject({ code: 'ENOENT' });
 
     const run = (subArgs: string[]) => runCLI(['task', ...subArgs, '--change', 'demo', '--json'], { cwd });
 
     const preview = await run([...args, '--preview']);
     expect(preview.exitCode, preview.stderr + preview.stdout).toBe(0);
     const previewJson = JSON.parse(preview.stdout);
-    await expect(fs.stat(graphPath)).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(fs.stat(initialGraphPath)).rejects.toMatchObject({ code: 'ENOENT' });
 
     const commit = await run([...args, '--preview-hash', previewJson.previewHash]);
     expect(commit.exitCode, commit.stderr + commit.stdout).toBe(0);
     const commitJson = JSON.parse(commit.stdout);
     const committedSha = computeOrgTaskSourceSha256(await fs.readFile(sourcePath));
+    const committedGraphPath = resolveOrgTaskGraphPaths(changeDir, 'tasks.org', { sourceSha256: committedSha }).graphPath;
     expect(commitJson.graph).toEqual({
-      path: await fs.realpath(graphPath),
+      path: expect.any(String),
       sourcePath: 'tasks.org',
       sourceSha256: committedSha,
       status: 'refreshed',
       persisted: true,
     });
+    expect(await fs.realpath(commitJson.graph.path)).toBe(await fs.realpath(committedGraphPath));
     expect(
-      validatePersistedOrgTaskGraph(await fs.readFile(graphPath, 'utf-8'), {
+      validatePersistedOrgTaskGraph(await fs.readFile(committedGraphPath, 'utf-8'), {
         sourcePath: 'tasks.org',
         sourceSha256: committedSha,
       }).valid
@@ -2061,12 +2067,12 @@ describe('org-task-editing (leaf-v1 create anchors)', () => {
     const listed = await run(['list']);
     expect(listed.exitCode, listed.stderr + listed.stdout).toBe(0);
     expect(JSON.parse(listed.stdout).tasks).toMatchObject([
-      { id: '1', orgId: 'first' },
-      { id: '2', orgId: 'second' },
-      { id: '2.1', orgId: 'second-a' },
-      { id: '2.2', orgId: 'second-b' },
-      { id: '3', orgId: payload.details.orgId },
-      { id: '4', orgId: 'third' },
+      { id: 'first' },
+      { id: 'second' },
+      { id: 'second-a' },
+      { id: 'second-b' },
+      { id: payload.details.orgId },
+      { id: 'third' },
     ]);
   });
 
@@ -2106,12 +2112,12 @@ describe('org-task-editing (leaf-v1 create anchors)', () => {
     expect(content).toContain(':ID: second\n');
     const listed = await run(['list']);
     expect(JSON.parse(listed.stdout).tasks).toMatchObject([
-      { id: '1', orgId: 'first' },
-      { id: '2', orgId: appliedJson.details.orgId },
-      { id: '3', orgId: 'second' },
-      { id: '3.1', orgId: 'second-a' },
-      { id: '3.2', orgId: 'second-b' },
-      { id: '4', orgId: 'third' },
+      { id: 'first' },
+      { id: appliedJson.details.orgId },
+      { id: 'second' },
+      { id: 'second-a' },
+      { id: 'second-b' },
+      { id: 'third' },
     ]);
   });
 
@@ -2170,12 +2176,12 @@ describe('org-task-editing (leaf-v1 create anchors)', () => {
     expect(inserted).toBeLessThan(content.indexOf('** TODO Second B'));
     const listed = await run(['list']);
     expect(JSON.parse(listed.stdout).tasks).toMatchObject([
-      { id: '1', orgId: 'first' },
-      { id: '2', orgId: 'second' },
-      { id: '2.1', orgId: 'second-a' },
-      { id: '2.2', orgId: appliedJson.details.orgId },
-      { id: '2.3', orgId: 'second-b' },
-      { id: '3', orgId: 'third' },
+      { id: 'first' },
+      { id: 'second' },
+      { id: 'second-a' },
+      { id: appliedJson.details.orgId },
+      { id: 'second-b' },
+      { id: 'third' },
     ]);
   });
 });
@@ -2293,12 +2299,12 @@ describe('org-task-editing (leaf-v1 create under a DONE parent)', () => {
     const listed = await run(['list']);
     expect(listed.exitCode, listed.stderr + listed.stdout).toBe(0);
     expect(JSON.parse(listed.stdout).tasks).toMatchObject([
-      { id: '1', orgId: 'phase', state: 'DOING' },
-      { id: '1.1', orgId: 'phase-one', state: 'DONE' },
-      { id: '1.2', orgId: payload.details.orgId, state: 'TODO' },
-      { id: '2', orgId: 'halted', state: 'CANCELLED' },
-      { id: '2.1', orgId: 'halted-child', state: 'CANCELLED' },
-      { id: '3', orgId: 'later', state: 'TODO' },
+      { id: 'phase', state: 'DOING' },
+      { id: 'phase-one', state: 'DONE' },
+      { id: payload.details.orgId, state: 'TODO' },
+      { id: 'halted', state: 'CANCELLED' },
+      { id: 'halted-child', state: 'CANCELLED' },
+      { id: 'later', state: 'TODO' },
     ]);
 
     // Plain text output must carry the forced notice too.

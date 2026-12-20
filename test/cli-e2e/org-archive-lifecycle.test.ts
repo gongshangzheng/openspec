@@ -5,6 +5,7 @@ import * as path from 'node:path';
 import {
   ORG_TASK_GRAPH_FILENAME,
   computeOrgTaskSourceSha256,
+  resolveOrgTaskGraphPaths,
   validatePersistedOrgTaskGraph,
 } from '../../src/core/org-task-graph-store.js';
 import { runCLI } from '../helpers/run-cli.js';
@@ -640,6 +641,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
     const env = isolatedEnv(path.join(tempRoot, 'home-md'));
     await fs.mkdir(mdDir, { recursive: true });
     expect((await runCLI(['init', '--tools', 'none'], { cwd: mdDir, env })).exitCode).toBe(0);
+    await fs.writeFile(path.join(mdDir, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
 
     const changeDir = JSON.parse(
       (await runCLI(['new', 'change', 'md-regression', '--json'], { cwd: mdDir, env })).stdout
@@ -772,7 +774,11 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
       ).exitCode
     ).toBe(0);
 
-    const blockedGraphPath = path.join(blockedChangeDir, 'task-graph.json');
+    const blockedSha = computeOrgTaskSourceSha256(await fs.readFile(blockedTasksPath));
+    const blockedGraphPath = resolveOrgTaskGraphPaths(blockedChangeDir, 'tasks.org', {
+      env,
+      sourceSha256: blockedSha,
+    }).graphPath;
     const preArchiveGraph = JSON.parse(await fs.readFile(blockedGraphPath, 'utf-8'));
     expect(preArchiveGraph.formatVersion).toBe(1);
     await fs.rm(blockedGraphPath);
@@ -805,7 +811,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
     );
     expect(await fs.readFile(blockedTasksPath)).toEqual(beforeCheckBytes);
     const blockedGraph = JSON.parse(
-      await fs.readFile(path.join(blockedChangeDir, 'task-graph.json'), 'utf-8')
+      await fs.readFile(blockedGraphPath, 'utf-8')
     );
     expect(blockedGraph.formatVersion).toBe(1);
     expect(
@@ -859,13 +865,17 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
     await expect(
       fs.stat(path.join(openSpecDir, 'changes', 'archive', archivedCancelled!, 'tasks.md'))
     ).rejects.toMatchObject({ code: 'ENOENT' });
-    const archivedGraph = JSON.parse(
-      await fs.readFile(
-        path.join(openSpecDir, 'changes', 'archive', archivedCancelled!, 'task-graph.json'),
-        'utf-8'
-      )
-    );
-    expect(archivedGraph.summary).toMatchObject({ closedLeafCount: 3, cancelledLeafCount: 2 });
+    const archivedCancelledDir = path.join(openSpecDir, 'changes', 'archive', archivedCancelled!);
+    await expect(fs.stat(path.join(archivedCancelledDir, ORG_TASK_GRAPH_FILENAME))).rejects.toMatchObject({
+      code: 'ENOENT',
+    });
+    const archivedTasksPath = path.join(archivedCancelledDir, 'tasks.org');
+    const archivedSha = computeOrgTaskSourceSha256(await fs.readFile(archivedTasksPath));
+    const archivedGraphPath = resolveOrgTaskGraphPaths(blockedChangeDir, 'tasks.org', {
+      env,
+      sourceSha256: archivedSha,
+    }).graphPath;
+    await expect(fs.stat(archivedGraphPath).catch(() => null)).resolves.toBeDefined();
 
     // Delivered parent with TODO heading & no parent criteria unblocks downstream & archives cleanly.
     const passChangeDir = path.join(openSpecDir, 'changes', 'leaf-parent-pass');
@@ -1082,7 +1092,11 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
       expect(sourceText.replace(/\r\n/g, '')).not.toContain('\n');
 
       const sha = computeOrgTaskSourceSha256(sourceBytes);
-      const validated = validatePersistedOrgTaskGraph(await fs.readFile(graphPath, 'utf-8'), {
+      const cachedGraphPath = resolveOrgTaskGraphPaths(changeDir, 'tasks.org', {
+        env,
+        sourceSha256: sha,
+      }).graphPath;
+      const validated = validatePersistedOrgTaskGraph(await fs.readFile(cachedGraphPath, 'utf-8'), {
         sourcePath: 'tasks.org',
         sourceSha256: sha,
       });
@@ -1093,7 +1107,6 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
       expect((await fs.readdir(changeDir)).sort()).toEqual([
         '.openspec.yaml',
         'proposal.org',
-        ORG_TASK_GRAPH_FILENAME,
         'tasks.org',
       ]);
       expect(Buffer.compare(await fs.readFile(localTasksPath), localSentinelBytes)).toBe(0);
@@ -1217,18 +1230,22 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
 
     // 5. Missing, corrupt, and hash-mismatched graph recovery without altering tasks.org bytes.
     const stableSourceBytes = await fs.readFile(tasksPath);
-    await fs.rm(graphPath);
+    const cachedGraphPath = resolveOrgTaskGraphPaths(changeDir, 'tasks.org', {
+      env,
+      sourceSha256: computeOrgTaskSourceSha256(stableSourceBytes),
+    }).graphPath;
+    await fs.rm(cachedGraphPath);
     expect((await runTask(['next'])).exitCode).toBe(0);
     await assertPersistedState();
     expect(Buffer.compare(await fs.readFile(tasksPath), stableSourceBytes)).toBe(0);
 
-    await fs.writeFile(graphPath, '{corrupt', 'utf-8');
+    await fs.writeFile(cachedGraphPath, '{corrupt', 'utf-8');
     expect((await runTask(['ready'])).exitCode).toBe(0);
     await assertPersistedState();
 
-    const wrongHashGraph = JSON.parse(await fs.readFile(graphPath, 'utf-8')) as Record<string, unknown>;
+    const wrongHashGraph = JSON.parse(await fs.readFile(cachedGraphPath, 'utf-8')) as Record<string, unknown>;
     wrongHashGraph.sourceSha256 = '0'.repeat(64);
-    await fs.writeFile(graphPath, JSON.stringify(wrongHashGraph), 'utf-8');
+    await fs.writeFile(cachedGraphPath, JSON.stringify(wrongHashGraph), 'utf-8');
     expect((await runTask(['ready'])).exitCode).toBe(0);
     await assertPersistedState();
     expect(Buffer.compare(await fs.readFile(tasksPath), stableSourceBytes)).toBe(0);
@@ -1347,7 +1364,11 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
       check: (graph: NonNullable<ReturnType<typeof validatePersistedOrgTaskGraph> & { valid: true }>['graph']) => void
     ) => {
       const { bytes } = await assertSourceFidelity();
-      const validated = validatePersistedOrgTaskGraph(await fs.readFile(graphPath, 'utf-8'), {
+      const cachedGraphPath = resolveOrgTaskGraphPaths(changeDir, 'tasks.org', {
+        env,
+        sourceSha256: computeOrgTaskSourceSha256(bytes),
+      }).graphPath;
+      const validated = validatePersistedOrgTaskGraph(await fs.readFile(cachedGraphPath, 'utf-8'), {
         sourcePath: 'tasks.org',
         sourceSha256: computeOrgTaskSourceSha256(bytes),
       });

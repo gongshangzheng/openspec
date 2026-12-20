@@ -219,6 +219,7 @@ describe('archive with an unread delta file', () => {
     process.env.XDG_DATA_HOME = path.join(tempDir, 'xdg-data');
     await fs.mkdir(path.join(tempDir, 'openspec', 'specs'), { recursive: true });
     await fs.mkdir(path.join(tempDir, 'openspec', 'changes', 'archive'), { recursive: true });
+    await fs.writeFile(path.join(tempDir, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
     console.log = vi.fn();
     process.exitCode = undefined;
     archiveCommand = new ArchiveCommand();
@@ -381,6 +382,7 @@ describe('end to end: a delta written as specs/<capability>.md', () => {
     };
     const cli = (args: string[]) => runCLI(args, { cwd: project, env, timeoutMs: 60_000 });
     expect((await cli(['init', '--tools', 'claude'])).exitCode).toBe(0);
+    await write(project, ['openspec', 'config.yaml'], 'schema: spec-driven\n');
     expect((await cli(['new', 'change', 'add-login'])).exitCode).toBe(0);
     const dir = path.join(project, 'openspec', 'changes', 'add-login');
     await write(

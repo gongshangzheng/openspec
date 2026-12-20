@@ -13,6 +13,7 @@ describe('validate command enriched human output', () => {
 
   beforeEach(async () => {
     await fs.mkdir(changesDir, { recursive: true });
+    await fs.writeFile(path.join(testDir, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
   });
 
   afterEach(async () => {

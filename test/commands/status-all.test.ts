@@ -12,6 +12,7 @@ describe('status --all', () => {
     tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-status-all-'));
     changesDir = path.join(tempDir, 'openspec', 'changes');
     await fs.mkdir(changesDir, { recursive: true });
+    await fs.writeFile(path.join(tempDir, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
   });
 
   afterEach(async () => {

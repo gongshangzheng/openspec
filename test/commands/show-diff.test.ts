@@ -16,6 +16,8 @@ describe('openspec show --diff', () => {
     testDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-show-diff-'));
     changesDir = path.join(testDir, 'openspec', 'changes');
     specsDir = path.join(testDir, 'openspec', 'specs');
+    await fs.mkdir(path.join(testDir, 'openspec'), { recursive: true });
+    await fs.writeFile(path.join(testDir, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
     await fs.mkdir(changesDir, { recursive: true });
     await fs.mkdir(specsDir, { recursive: true });
     await fs.writeFile(

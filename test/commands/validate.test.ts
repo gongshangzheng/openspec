@@ -12,6 +12,7 @@ describe('top-level validate command', () => {
   beforeEach(async () => {
     await fs.mkdir(changesDir, { recursive: true });
     await fs.mkdir(specsDir, { recursive: true });
+    await fs.writeFile(path.join(testDir, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
 
     // Create a valid spec
     const specContent = [
@@ -380,6 +381,7 @@ describe('validate --json issue scope', () => {
   };
 
   beforeEach(async () => {
+    await writeFileIn(path.join(scopeRoot, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
     await writeFileIn(path.join(scopeSpecsDir, 'beta', 'spec.md'), warnedSpec);
     // A valid Org change carrying a WARNING (unknown :DRIVER:, relative path).
     await writeFileIn(path.join(scopeChangesDir, 'warned', '.openspec.yaml'), 'schema: spec-driven-org\n');

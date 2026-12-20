@@ -81,6 +81,7 @@ describe('openspec validate checks task checkbox formatting (#354)', () => {
 
   beforeAll(async () => {
     projectDir = await fs.mkdtemp(path.join(tmpdir(), 'openspec-task-checkboxes-e2e-'));
+    await write('openspec/config.yaml', 'schema: spec-driven\n');
 
     await write('openspec/changes/bullet-tasks/specs/tasks/spec.md', validDelta);
     await write(

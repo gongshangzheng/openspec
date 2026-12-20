@@ -637,7 +637,7 @@ describe('org-task two-file commit failure matrix and crash recovery', () => {
         expect(text.match(/Subprocess verified body/g)).toHaveLength(1);
       },
       assertCliReadyAndNext: (nextJson, readyJson, graph) => {
-        expect(nextJson.next).toMatchObject({ state: 'ready', orgId: 'a1', taskState: 'DOING' });
+        expect(nextJson.next).toMatchObject({ state: 'ready', id: 'a1', taskState: 'DOING' });
         expect(readyJson.ready).toBe(false);
         expect(graph.nodes.find((n) => n.taskId === 'a1')?.delivery.evidence).toMatchObject({
           status: 'verified_pass',
@@ -663,7 +663,7 @@ describe('org-task two-file commit failure matrix and crash recovery', () => {
         expect(text.match(/Subprocess atomic reopen reason/g)).toHaveLength(2);
       },
       assertCliReadyAndNext: (nextJson, readyJson, graph) => {
-        expect(nextJson.next).toMatchObject({ state: 'ready', orgId: 'a1', taskState: 'DOING' });
+        expect(nextJson.next).toMatchObject({ state: 'ready', id: 'a1', taskState: 'DOING' });
         expect(readyJson.ready).toBe(false);
         expect(graph.nodes.find((n) => n.taskId === 'a1')).toMatchObject({
           state: 'DOING',
@@ -691,7 +691,7 @@ describe('org-task two-file commit failure matrix and crash recovery', () => {
         expect(text).toContain('** DOING Primary Leaf\n');
       },
       assertCliReadyAndNext: (nextJson, readyJson, graph) => {
-        expect(nextJson.next).toMatchObject({ state: 'ready', orgId: 'a1', taskState: 'DOING' });
+        expect(nextJson.next).toMatchObject({ state: 'ready', id: 'a1', taskState: 'DOING' });
         expect(readyJson.ready).toBe(false);
         expect(graph.nodes.find((n) => n.taskId === 'a1')?.state).toBe('DOING');
       },

@@ -42,6 +42,7 @@ async function probeProject() {
   const project = path.join(base, 'project');
   await fs.mkdir(home, { recursive: true });
   await fs.mkdir(path.join(project, 'openspec', 'changes', 'probe', 'specs', 'probe'), { recursive: true });
+  await fs.writeFile(path.join(project, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
   await fs.writeFile(path.join(project, 'openspec', 'changes', 'probe', 'specs', 'probe', 'spec.md'), DELTA);
   const env = {
     HOME: home,

@@ -265,6 +265,7 @@ describe('standalone store lifecycle journey', () => {
 
   it('machine A: works a change through archive from the project repo', async () => {
     const changeId = 'add-billing';
+    await fs.writeFile(path.join(storeRoot, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
 
     const created = await runCLI(
       ['new', 'change', changeId, '--store', STORE_ID, '--json'],

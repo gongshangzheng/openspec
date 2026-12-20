@@ -38,6 +38,11 @@ export interface TaskItem {
   line: number;
 }
 
+export type PublicOrgTaskNext =
+  | { state: 'empty' | 'all_done' }
+  | { state: 'ready'; id: string; taskState?: Extract<OrgTaskNext, { state: 'ready' }>['taskState'] }
+  | { state: 'blocked'; id: string; incomplete: string[]; unknown: string[]; reason?: string };
+
 export interface ApplyInstructions {
   changeName: string;
   changeDir: string;
@@ -51,7 +56,7 @@ export interface ApplyInstructions {
   tasks: TaskItem[];
   taskTrackingConfigured: boolean;
   orgTaskPath?: string;
-  next?: OrgTaskNext;
+  next?: PublicOrgTaskNext;
   unavailableTrackingFiles?: Array<{
     path: string;
     reason: string;

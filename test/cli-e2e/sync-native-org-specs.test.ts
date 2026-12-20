@@ -179,8 +179,9 @@ describe('CLI E2E: sync-native-org-specs', () => {
 
     // Cross-format rejection in local Markdown repo with zero writes
     expect((await runCLI(['init', '--tools', 'none'], { cwd: localRepo, env })).exitCode).toBe(0);
+    await fs.writeFile(path.join(localRepo, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
     const mdChange = JSON.parse(
-      (await runCLI(['new', 'change', 'md-ok', '--json'], { cwd: localRepo, env })).stdout
+      (await runCLI(['new', 'change', 'md-ok', '--schema', 'spec-driven', '--json'], { cwd: localRepo, env })).stdout
     ).change;
     const mdDelta = path.join(mdChange.path, 'specs', 'core', 'spec.md');
     await fs.mkdir(path.dirname(mdDelta), { recursive: true });

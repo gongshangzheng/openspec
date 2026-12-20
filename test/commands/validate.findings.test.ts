@@ -71,6 +71,7 @@ describe('validate findings reports', () => {
     };
     await fs.mkdir(root.changesDir, { recursive: true });
     await fs.mkdir(root.specsDir, { recursive: true });
+    await fs.writeFile(path.join(directory, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
     vi.mocked(resolveRootForCommand).mockReset().mockResolvedValue(root);
     vi.mocked(ora).mockClear();
     vi.spyOn(console, 'log').mockImplementation((...args) => stdout.push(args.join(' ')));

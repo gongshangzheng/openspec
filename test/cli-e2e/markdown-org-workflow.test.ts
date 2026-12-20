@@ -20,12 +20,14 @@ it.each(['markdown', 'org'] as const)('plans and validates a nested capability u
   try {
     const init = await run(['init', '--tools', 'none']);
     expect(init.exitCode, init.stdout + init.stderr).toBe(0);
-    if (org) await fs.writeFile(path.join(cwd, 'openspec', 'config.yaml'), 'schema: spec-driven-org\n');
+    await fs.writeFile(path.join(cwd, 'openspec', 'config.yaml'), `schema: ${org ? 'spec-driven-org' : 'spec-driven'}\n`);
     const created = await json(['new', 'change', name]);
     expect(created.change.schema).toBe(org ? 'spec-driven-org' : 'spec-driven');
     const changeDir = created.change.path;
     const status = () => json(['status', '--change', name]);
-    expect((await status()).artifacts.map(({ status }: { status: string }) => status)).toEqual(['ready', 'blocked', 'blocked', 'blocked']);
+    expect((await status()).artifacts.map(({ status }: { status: string }) => status)).toEqual(
+      org ? ['ready', 'blocked', 'blocked', 'blocked', 'blocked'] : ['ready', 'blocked', 'blocked', 'blocked']
+    );
 
     const heading = (level: number) => org ? '*'.repeat(level) : '#'.repeat(level + 1);
     const bold = org ? '*' : '**';

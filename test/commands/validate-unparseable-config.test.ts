@@ -31,6 +31,22 @@ describe('validate with an unparseable config.yaml', () => {
         '- **THEN** alpha responds',
       ].join('\n')
     );
+    await fs.writeFile(
+      path.join(specDir, 'spec.org'),
+      [
+        '* Purpose',
+        'This spec gives the validator one well-formed capability to check in this test.',
+        '',
+        '* Requirements',
+        '',
+        '** Requirement: Alpha SHALL respond',
+        'The alpha module SHALL respond to every request.',
+        '',
+        '*** Scenario: Request handled',
+        '- *WHEN* a request arrives',
+        '- *THEN* alpha responds',
+      ].join('\n')
+    );
     configPath = path.join(testDir, 'openspec', 'config.yaml');
     // The reproduction from #1892: an unterminated quote in a rules item.
     await fs.writeFile(

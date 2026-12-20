@@ -11,6 +11,7 @@ describe('openspec sync command', () => {
     root = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-sync-cmd-'));
     const init = await runCLI(['init', '--tools', 'none'], { cwd: root });
     expect(init.exitCode, init.stdout + init.stderr).toBe(0);
+    await fs.writeFile(path.join(root, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
   });
 
   afterEach(async () => {
@@ -18,7 +19,7 @@ describe('openspec sync command', () => {
   });
 
   it('syncs a Markdown change in text and JSON modes while keeping the change active', async () => {
-    const created = await runCLI(['new', 'change', 'md-sync', '--json'], { cwd: root });
+    const created = await runCLI(['new', 'change', 'md-sync', '--schema', 'spec-driven', '--json'], { cwd: root });
     expect(created.exitCode).toBe(0);
     const changeDir = JSON.parse(created.stdout).change.path;
 

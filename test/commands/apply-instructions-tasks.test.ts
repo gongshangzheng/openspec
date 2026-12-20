@@ -81,7 +81,7 @@ describe('generateApplyInstructions task list', () => {
       progress: { total: 3, complete: 1, remaining: 2 },
       tasks: [{ id: 'completed', done: true }, { id: 'candidate', done: false }, { id: 'dep', done: false }] });
     const text = await cli(['instructions', 'apply', '--change', 'my-change']);
-    expect(text.stdout).toContain('Task 2 is blocked (incomplete dependencies: 3 (id:dep)).');
+    expect(text.stdout).toContain('Task candidate is blocked (incomplete dependencies: 3 (id:dep)).');
     expect(fs.readFileSync(sourcePath, 'utf8')).toBe(source);
     expect(fs.existsSync(path.join(changeDir, 'tasks.md'))).toBe(false);
     writeTasks('- [x] Decoy\n');
@@ -89,7 +89,7 @@ describe('generateApplyInstructions task list', () => {
     const ready = await instructions();
     expect(ready).toMatchObject({ state: 'ready', next: (await read(['task', 'next'])).next,
       progress: { total: 3, complete: 2, remaining: 1 } });
-    expect(ready.instruction).toContain('Next task: 2.');
+    expect(ready.instruction).toContain('Next task: candidate.');
     expect(fs.readFileSync(path.join(changeDir, 'tasks.md'), 'utf8')).toBe('- [x] Decoy\n');
   });
 

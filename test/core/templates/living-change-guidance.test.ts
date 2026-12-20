@@ -36,7 +36,7 @@ describe('living change guidance across workflow templates', () => {
     ];
     for (const [label, content] of surfaces) {
       expect(content, label).toContain(
-        'Start or advance the current task with `openspec task next --start --change "<name>" --json --role <role>`'
+        'Call `openspec task next --start --change "<name>" --json --role <role>` before implementation'
       );
       expect(content, label).toContain(
         'openspec task next --runnable --waves --change "<name>" --json'
@@ -47,11 +47,11 @@ describe('living change guidance across workflow templates', () => {
       expect(content, label).not.toContain('full graph:');
       expect(content, label).toContain('roleContract');
       expect(content, label).toContain('Manual `openspec task start <id> --change "<name>" --json`');
-      expect(content, label).toContain(
-        'Use `openspec task list --change "<name>"` to view the task list in document order'
-      );
+      expect(content, label).toContain('`openspec task list --change "<name>"`');
       expect(content, label).toContain('advance the non-conflicting leaves of a wave in parallel');
-      expect(content, label).not.toMatch(/task list[^\n]*(only|instead of|rather than)/);
+      expect(content.replace(/\(add `--full` only when [^)]+\)/g, ''), label).not.toMatch(
+        /task list[^\n]*(only|instead of|rather than)/
+      );
     }
   });
 

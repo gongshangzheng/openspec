@@ -69,6 +69,7 @@ describeWithSymlinks('a main spec that is a symlink into the project (#2100)', (
     docsSpec = path.join(projectDir, 'docs', 'auth', 'specs', 'login.md');
     linkedSpec = path.join(projectDir, 'openspec', 'specs', 'login', 'spec.md');
 
+    await write(path.join('openspec', 'config.yaml'), 'schema: spec-driven\n');
     await write(path.join('docs', 'auth', 'specs', 'login.md'), MAIN_SPEC);
     await write(path.join('openspec', 'changes', 'add-mfa', 'proposal.md'),
       '# Add MFA\n\n## Why\nAccounts need a second factor.\n\n## What Changes\n- Require a second factor\n');
