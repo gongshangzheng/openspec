@@ -1,9 +1,27 @@
 import {
+  readChangeDecisions,
+  suspendChangeDecision,
+  validateDecisionSlug,
+  type ChangeDecisions,
+  type DecisionHistoryEntry,
+  type PendingDecision,
+} from './change-decisions.js';
+import {
   evaluateOrgTaskEvidence,
   hasValidOrgTaskCancellation,
   type OrgTaskEvidenceEvaluation,
 } from './org-task-evidence.js';
-import type { OrgTaskNext, OrgTaskState, OrgTaskStructure, OrgTasksDocument } from './parsers/org-tasks.js';
+import {
+  ORG_TASK_CANCELLATION,
+  ORG_TASK_MODEL_WORKFLOW_V1,
+  type OrgJoinMode,
+  type OrgLine,
+  type OrgTaskNext,
+  type OrgTaskState,
+  type OrgTaskStructure,
+  type OrgTasksDocument,
+  type OrgWorkflowNodeKind,
+} from './parsers/org-tasks.js';
 
 export type OrgTaskExecutionRole = 'leaf' | 'parent';
 
@@ -122,6 +140,8 @@ export interface OrgTaskExecutionNode {
   state: OrgTaskState;
   materializedState: OrgTaskState;
   role: OrgTaskExecutionRole;
+  kind?: OrgWorkflowNodeKind;
+  joinMode?: OrgJoinMode;
   parentId?: string;
   ancestorIds: string[];
   childIds: string[];
@@ -335,9 +355,13 @@ export function evaluateOrgTaskExecution(doc: OrgTasksDocument): OrgTaskExecutio
 
   // Build ONE unified 2N-vertex composite graph (2*i = entry, 2*i + 1 = delivery)
   // shared by O(V + E) queue evaluation and iterative Tarjan SCC diagnostics.
+  const isWorkflowV1 = doc.taskModel === ORG_TASK_MODEL_WORKFLOW_V1;
   const vertexCount = 2 * taskCount;
   const prereqs: PrereqEdge[][] = Array.from({ length: vertexCount }, () => []);
   const dependents: number[][] = Array.from({ length: vertexCount }, () => []);
+  const bestOfNDependents: number[][] = Array.from({ length: vertexCount }, () => []);
+  const bestOfNJoinIdxSet = new Set<number>();
+  const hasDeliveredBranch = new Uint8Array(taskCount);
   const remaining = new Int32Array(vertexCount);
   const danglingDiagnostics: OrgTaskDanglingDependencyDiagnostic[] = [];
 
@@ -359,12 +383,32 @@ export function evaluateOrgTaskExecution(doc: OrgTasksDocument): OrgTaskExecutio
       }
     }
 
+    const isBestOfNJoin =
+      isWorkflowV1 && task.kind === 'join' && task.joinMode === 'best_of_n';
+    if (isBestOfNJoin) {
+      bestOfNJoinIdxSet.add(i);
+      remaining[entryV]++;
+    } else if (
+      isWorkflowV1 &&
+      task.kind === 'join' &&
+      task.dependencies.length === 0
+    ) {
+      remaining[entryV]++;
+    }
+
     for (const depId of task.dependencies) {
       const depIdx = indexById.get(depId);
       if (depIdx !== undefined) {
-        addPrereq(entryV, 2 * depIdx + 1, 'depends_on');
+        if (isBestOfNJoin) {
+          // Keep depends_on edge in prereqs for cycle diagnostics while gating
+          // entry satisfaction on any single delivered branch.
+          prereqs[entryV].push({ to: 2 * depIdx + 1, kind: 'depends_on' });
+          bestOfNDependents[2 * depIdx + 1].push(entryV);
+        } else {
+          addPrereq(entryV, 2 * depIdx + 1, 'depends_on');
+        }
       } else {
-        remaining[entryV]++;
+        if (!isBestOfNJoin) remaining[entryV]++;
         danglingDiagnostics.push({
           code: 'dangling_dependency',
           key: JSON.stringify(['dangling_dependency', task.id, depId]),
@@ -401,6 +445,13 @@ export function evaluateOrgTaskExecution(doc: OrgTasksDocument): OrgTaskExecutio
       queue.push(v);
     }
   }
+  const isVertexDeliveredDuringEval = (idx: number): boolean => {
+    if (satisfied[2 * idx + 1] !== 1) return false;
+    if (childIndices[idx].length === 0) return validlyCancelledLeaf[idx] !== 1;
+    return descendantLeafIndicesByIdx[idx].every(
+      (leafIdx) => satisfied[2 * leafIdx + 1] === 1 && validlyCancelledLeaf[leafIdx] !== 1
+    );
+  };
   for (let head = 0; head < queue.length; head++) {
     const w = queue[head];
     for (const v of dependents[w]) {
@@ -409,6 +460,22 @@ export function evaluateOrgTaskExecution(doc: OrgTasksDocument): OrgTaskExecutio
       if (remaining[v] === 0) {
         satisfied[v] = 1;
         queue.push(v);
+      }
+    }
+    if (
+      (w & 1) === 1 &&
+      bestOfNDependents[w].length > 0 &&
+      isVertexDeliveredDuringEval(w >> 1)
+    ) {
+      for (const joinEntryV of bestOfNDependents[w]) {
+        const joinIdx = joinEntryV >> 1;
+        if (satisfied[joinEntryV] || hasDeliveredBranch[joinIdx]) continue;
+        hasDeliveredBranch[joinIdx] = 1;
+        remaining[joinEntryV]--;
+        if (remaining[joinEntryV] === 0) {
+          satisfied[joinEntryV] = 1;
+          queue.push(joinEntryV);
+        }
       }
     }
   }
@@ -547,12 +614,14 @@ export function evaluateOrgTaskExecution(doc: OrgTasksDocument): OrgTaskExecutio
         ? task.state
         : materializeParentState(descendantLeafIndices.map((leafIdx) => structures[leafIdx].task.state));
 
+    const entryReady = satisfied[2 * i] === 1;
     const effectiveDepSet = new Set<string>();
     const blockedBy: OrgTaskEntryBlocker[] = [];
     for (const sourceIdx of [...ancestorIndicesByIdx[i], i]) {
       const sourceTask = structures[sourceIdx].task;
       for (const depId of sourceTask.dependencies) {
         effectiveDepSet.add(depId);
+        if (entryReady && sourceIdx === i && bestOfNJoinIdxSet.has(i)) continue;
         const depIdx = indexById.get(depId);
         if (depIdx !== undefined && satisfied[2 * depIdx + 1] === 1) continue;
         const reason: OrgTaskEntryBlockReason =
@@ -574,7 +643,6 @@ export function evaluateOrgTaskExecution(doc: OrgTasksDocument): OrgTaskExecutio
       }
     }
 
-    const entryReady = satisfied[2 * i] === 1;
     const entry: OrgTaskEntryState = {
       ready: entryReady,
       ownDependencies: [...task.dependencies],
@@ -646,6 +714,8 @@ export function evaluateOrgTaskExecution(doc: OrgTasksDocument): OrgTaskExecutio
       state: task.state,
       materializedState,
       role,
+      ...(isWorkflowV1 && task.kind !== undefined ? { kind: task.kind } : {}),
+      ...(isWorkflowV1 && task.joinMode !== undefined ? { joinMode: task.joinMode } : {}),
       ...(task.parentId !== undefined ? { parentId: task.parentId } : {}),
       ancestorIds,
       childIds,
@@ -670,11 +740,15 @@ export function evaluateOrgTaskExecution(doc: OrgTasksDocument): OrgTaskExecutio
 
 export interface OrgTaskExecutionNextInput {
   nodes: ReadonlyArray<
-    Pick<OrgTaskExecutionNode, 'taskId' | 'position' | 'state' | 'role' | 'entry'>
+    Pick<OrgTaskExecutionNode, 'taskId' | 'position' | 'state' | 'role' | 'entry'> & {
+      kind?: OrgWorkflowNodeKind;
+    }
   >;
   byId: ReadonlyMap<
     string,
-    Pick<OrgTaskExecutionNode, 'taskId' | 'position' | 'state' | 'role' | 'entry'>
+    Pick<OrgTaskExecutionNode, 'taskId' | 'position' | 'state' | 'role' | 'entry'> & {
+      kind?: OrgWorkflowNodeKind;
+    }
   >;
   diagnostics: readonly OrgTaskExecutionDiagnostic[];
 }
@@ -702,6 +776,16 @@ export function selectNextOrgTask(graph: OrgTaskExecutionNextInput): OrgTaskNext
       incomplete: [],
       unknown: [],
       reason: 'task is ABORTED; reopen, cancel, or adjust dependencies',
+    };
+  }
+
+  if (candidate.kind === 'decision' && candidate.state === 'WAITING') {
+    return {
+      state: 'blocked',
+      ...ref,
+      incomplete: [],
+      unknown: [],
+      reason: 'decision_pending',
     };
   }
 
@@ -774,5 +858,480 @@ export function selectNextOrgTask(graph: OrgTaskExecutionNextInput): OrgTaskNext
     incomplete: [...incomplete],
     unknown: [...unknown],
     ...(reason ? { reason } : {}),
+  };
+}
+
+export type OrgTaskWorkflowExecutionErrorCode =
+  | 'workflow_model_required'
+  | 'task_not_found'
+  | 'parent_task_unsupported'
+  | 'not_decision_task'
+  | 'decision_entry_blocked'
+  | 'invalid_decision_state'
+  | 'missing_decision_options'
+  | 'missing_branch_property'
+  | 'unknown_branch_target'
+  | 'not_join_task'
+  | 'not_best_of_n_join'
+  | 'join_not_startable'
+  | 'join_not_ready';
+
+export class OrgTaskWorkflowExecutionError extends Error {
+  constructor(
+    message: string,
+    public readonly code: OrgTaskWorkflowExecutionErrorCode,
+    public readonly taskId?: string,
+    public readonly cause?: Error
+  ) {
+    super(message);
+    this.name = 'OrgTaskWorkflowExecutionError';
+  }
+}
+
+export interface OrgTaskDecisionSuspendResult {
+  taskId: string;
+  previousState: OrgTaskState;
+  state: 'WAITING';
+  decisions: ChangeDecisions;
+  pending: PendingDecision;
+  nextLines: OrgLine[];
+  content: string;
+}
+
+export type OrgTaskDecisionResumeResult =
+  | {
+      status: 'pending';
+      taskId: string;
+      state: 'WAITING';
+      pending: PendingDecision;
+    }
+  | {
+      status: 'missing';
+      taskId: string;
+      state: 'WAITING';
+    }
+  | {
+      status: 'resumed';
+      taskId: string;
+      previousState: 'WAITING';
+      state: 'DOING';
+      selectedSlug: string;
+      decisionReason: string;
+      selectedBranchIds: string[];
+      cancelledTaskIds: string[];
+      cancellationReason: string;
+      entry: DecisionHistoryEntry;
+      nextLines: OrgLine[];
+      content: string;
+    };
+
+export interface OrgTaskBestOfNJoinStartResult {
+  taskId: string;
+  previousState: 'TODO';
+  state: 'DOING';
+  winnerBranchIds: string[];
+  cancelledTaskIds: string[];
+  cancellationReason: 'join_best_of_n';
+  nextLines: OrgLine[];
+  content: string;
+}
+
+function makeOrgLine(text: string, eol: string): OrgLine {
+  return { text, eol, raw: text + eol };
+}
+
+function setHeadingStateLine(line: OrgLine, nextState: OrgTaskState, eol: '\r\n' | '\n'): OrgLine {
+  const updated = line.text.replace(
+    /^(\*+[ \t]+)(?:TODO|DOING|WAITING|DONE|CANCELLED|ABORTED)(?=[ \t]|$)/,
+    `$1${nextState}`
+  );
+  return makeOrgLine(updated, line.eol || eol);
+}
+
+function trailingBlankCount(lines: readonly OrgLine[], start: number, end: number): number {
+  let count = 0;
+  for (let i = end - 1; i >= start; i--) {
+    if (lines[i].text.trim() !== '') break;
+    count++;
+  }
+  return count;
+}
+
+function serializeOrgLines(doc: OrgTasksDocument, lines: readonly OrgLine[]): string {
+  if (lines.length === 0) {
+    return doc.hasBom ? '\uFEFF' : '';
+  }
+  const out: string[] = [];
+  for (let i = 0; i < lines.length - 1; i++) {
+    out.push(lines[i].text + (lines[i].eol || doc.eol));
+  }
+  const last = lines[lines.length - 1];
+  out.push(doc.trailingNewline ? last.text + (last.eol || doc.eol) : last.text);
+  return (doc.hasBom ? '\uFEFF' : '') + out.join('');
+}
+
+function applyTaskStateAndCancellations(
+  doc: OrgTasksDocument,
+  headingUpdate: { structure: OrgTaskStructure; nextState: OrgTaskState },
+  cancellations: readonly OrgTaskStructure[],
+  reason: string,
+  recordedAt: string
+): { nextLines: OrgLine[]; content: string } {
+  const nextLines = doc.lines.map((line) => ({ ...line }));
+  nextLines[headingUpdate.structure.headingLine] = setHeadingStateLine(
+    nextLines[headingUpdate.structure.headingLine],
+    headingUpdate.nextState,
+    doc.eol
+  );
+
+  for (const target of cancellations) {
+    nextLines[target.headingLine] = setHeadingStateLine(
+      nextLines[target.headingLine],
+      'CANCELLED',
+      doc.eol
+    );
+  }
+
+  const splices = cancellations
+    .map((target) => {
+      const existing = target.sections.find((section) => section.kind === 'cancellation');
+      if (existing) {
+        const trailingBlank = trailingBlankCount(
+          nextLines,
+          existing.contentStartLine,
+          existing.endLine
+        );
+        return {
+          insertAt: existing.endLine - trailingBlank,
+          lines: [
+            makeOrgLine(`Recorded at: ${recordedAt}`, doc.eol),
+            makeOrgLine(reason, doc.eol),
+          ],
+        };
+      }
+      const trailingBlank = trailingBlankCount(nextLines, target.startLine, target.endLine);
+      return {
+        insertAt: target.endLine - trailingBlank,
+        lines: [
+          makeOrgLine(`${'*'.repeat(target.level + 1)} ${ORG_TASK_CANCELLATION}`, doc.eol),
+          makeOrgLine(`Recorded at: ${recordedAt}`, doc.eol),
+          makeOrgLine(reason, doc.eol),
+        ],
+      };
+    })
+    .sort((left, right) => right.insertAt - left.insertAt);
+
+  for (const splice of splices) {
+    nextLines.splice(splice.insertAt, 0, ...splice.lines);
+  }
+
+  return { nextLines, content: serializeOrgLines(doc, nextLines) };
+}
+
+function requireWorkflowLeaf(
+  doc: OrgTasksDocument,
+  taskId: string
+): { structure: OrgTaskStructure; execution: OrgTaskExecutionGraph; node: OrgTaskExecutionNode } {
+  if (doc.taskModel !== ORG_TASK_MODEL_WORKFLOW_V1) {
+    throw new OrgTaskWorkflowExecutionError(
+      `Workflow execution requires taskModel '${ORG_TASK_MODEL_WORKFLOW_V1}', got '${doc.taskModel}'.`,
+      'workflow_model_required',
+      taskId
+    );
+  }
+  const structure = doc.tasks.find((item) => item.task.id === taskId);
+  if (!structure) {
+    throw new OrgTaskWorkflowExecutionError(
+      `Task '${taskId}' not found in ${doc.sourcePath}.`,
+      'task_not_found',
+      taskId
+    );
+  }
+  const execution = evaluateOrgTaskExecution(doc);
+  const node = execution.byId.get(taskId)!;
+  if (node.role !== 'leaf') {
+    throw new OrgTaskWorkflowExecutionError(
+      `Task '${taskId}' is a parent task; workflow execution transitions apply only to leaf tasks.`,
+      'parent_task_unsupported',
+      taskId
+    );
+  }
+  return { structure, execution, node };
+}
+
+function collectSubtreeLeafIds(
+  execution: OrgTaskExecutionGraph,
+  rootIds: readonly string[]
+): Set<string> {
+  const leafIds = new Set<string>();
+  for (const rootId of rootIds) {
+    const node = execution.byId.get(rootId);
+    if (!node) continue;
+    if (node.role === 'leaf') {
+      leafIds.add(node.taskId);
+    } else {
+      for (const leafId of node.descendantLeafIds) {
+        leafIds.add(leafId);
+      }
+    }
+  }
+  return leafIds;
+}
+
+export function suspendOrgDecisionTask(
+  changeDir: string,
+  doc: OrgTasksDocument,
+  taskId: string,
+  options?: { now?: Date }
+): OrgTaskDecisionSuspendResult {
+  const { structure, node } = requireWorkflowLeaf(doc, taskId);
+  const { task } = structure;
+  if (task.kind !== 'decision') {
+    throw new OrgTaskWorkflowExecutionError(
+      `Task '${taskId}' is :KIND: ${task.kind ?? 'task'}, not 'decision'.`,
+      'not_decision_task',
+      taskId
+    );
+  }
+  if (task.state !== 'TODO' && task.state !== 'DOING') {
+    throw new OrgTaskWorkflowExecutionError(
+      `Decision task '${taskId}' cannot be suspended from state '${task.state}'.`,
+      'invalid_decision_state',
+      taskId
+    );
+  }
+  if (!node.entry.ready) {
+    const blockerIds = [...new Set(node.entry.blockedBy.map((b) => b.dependencyId))];
+    throw new OrgTaskWorkflowExecutionError(
+      `Decision task '${taskId}' is blocked by unsatisfied dependencies: ${blockerIds.join(', ')}.`,
+      'decision_entry_blocked',
+      taskId
+    );
+  }
+
+  const optionSlugs = task.options ?? [];
+  if (optionSlugs.length === 0) {
+    throw new OrgTaskWorkflowExecutionError(
+      `Decision task '${taskId}' must declare at least one option in :OPTIONS:.`,
+      'missing_decision_options',
+      taskId
+    );
+  }
+  const decisionOptions = optionSlugs.map((rawSlug) => {
+    const slug = validateDecisionSlug(rawSlug, doc.sourcePath);
+    return { slug, summary: slug };
+  });
+
+  const decisions = suspendChangeDecision(changeDir, {
+    question: task.description.trim(),
+    reason: task.reason?.trim() || task.title,
+    resumeState: task.resumeState?.trim() || 'Executing',
+    options: decisionOptions,
+    ...(options?.now !== undefined ? { now: options.now } : {}),
+  });
+
+  const { nextLines, content } = applyTaskStateAndCancellations(
+    doc,
+    { structure, nextState: 'WAITING' },
+    [],
+    '',
+    ''
+  );
+
+  return {
+    taskId,
+    previousState: task.state,
+    state: 'WAITING',
+    decisions,
+    pending: decisions.pending!,
+    nextLines,
+    content,
+  };
+}
+
+export function resumeOrgDecisionTask(
+  changeDir: string,
+  doc: OrgTasksDocument,
+  taskId: string,
+  options?: { recordedAt?: string }
+): OrgTaskDecisionResumeResult {
+  const { structure, execution } = requireWorkflowLeaf(doc, taskId);
+  const { task } = structure;
+  if (task.kind !== 'decision') {
+    throw new OrgTaskWorkflowExecutionError(
+      `Task '${taskId}' is :KIND: ${task.kind ?? 'task'}, not 'decision'.`,
+      'not_decision_task',
+      taskId
+    );
+  }
+  if (task.state !== 'WAITING') {
+    throw new OrgTaskWorkflowExecutionError(
+      `Decision task '${taskId}' must be WAITING to resume, got '${task.state}'.`,
+      'invalid_decision_state',
+      taskId
+    );
+  }
+
+  const question = task.description.trim();
+  const reason = task.reason?.trim() || task.title;
+  const decisions = readChangeDecisions(changeDir);
+  if (!decisions) {
+    return { status: 'missing', taskId, state: 'WAITING' };
+  }
+
+  if (
+    decisions.pending !== undefined &&
+    decisions.pending.question === question &&
+    decisions.pending.reason === reason
+  ) {
+    return { status: 'pending', taskId, state: 'WAITING', pending: decisions.pending };
+  }
+
+  let matchedEntry: DecisionHistoryEntry | undefined;
+  for (let i = decisions.history.length - 1; i >= 0; i--) {
+    const candidate = decisions.history[i];
+    if (candidate.question === question && candidate.reason === reason) {
+      matchedEntry = candidate;
+      break;
+    }
+  }
+  if (!matchedEntry) {
+    return { status: 'missing', taskId, state: 'WAITING' };
+  }
+
+  const selectedSlug = validateDecisionSlug(matchedEntry.selected_slug, doc.sourcePath);
+  const branches = task.branches ?? {};
+  const selectedBranchIds = branches[selectedSlug];
+  if (!selectedBranchIds || selectedBranchIds.length === 0) {
+    throw new OrgTaskWorkflowExecutionError(
+      `Decision task '${taskId}' is missing branch property ':BRANCH_${selectedSlug}:' for resolved decision '${selectedSlug}'.`,
+      'missing_branch_property',
+      taskId
+    );
+  }
+
+  for (const [slug, targetIds] of Object.entries(branches)) {
+    for (const targetId of targetIds) {
+      if (!execution.byId.has(targetId)) {
+        throw new OrgTaskWorkflowExecutionError(
+          `Decision task '${taskId}' branch ':BRANCH_${slug}:' references unknown task '${targetId}'.`,
+          'unknown_branch_target',
+          taskId
+        );
+      }
+    }
+  }
+
+  const selectedLeafIds = collectSubtreeLeafIds(execution, selectedBranchIds);
+  const unselectedRootIds: string[] = [];
+  for (const [slug, targetIds] of Object.entries(branches)) {
+    if (slug === selectedSlug) continue;
+    unselectedRootIds.push(...targetIds);
+  }
+  const unselectedLeafIds = collectSubtreeLeafIds(execution, unselectedRootIds);
+  const toCancel = doc.tasks.filter(
+    (item) =>
+      item.task.id !== taskId &&
+      unselectedLeafIds.has(item.task.id) &&
+      !selectedLeafIds.has(item.task.id) &&
+      item.task.state === 'TODO'
+  );
+
+  const cancellationReason = `decision: ${selectedSlug}`;
+  const recordedAt = options?.recordedAt ?? matchedEntry.decided_at;
+  const { nextLines, content } = applyTaskStateAndCancellations(
+    doc,
+    { structure, nextState: 'DOING' },
+    toCancel,
+    cancellationReason,
+    recordedAt
+  );
+
+  return {
+    status: 'resumed',
+    taskId,
+    previousState: 'WAITING',
+    state: 'DOING',
+    selectedSlug,
+    decisionReason: matchedEntry.decision_reason,
+    selectedBranchIds: [...selectedBranchIds],
+    cancelledTaskIds: toCancel.map((item) => item.task.id),
+    cancellationReason,
+    entry: matchedEntry,
+    nextLines,
+    content,
+  };
+}
+
+export function startBestOfNJoinOrgTask(
+  doc: OrgTasksDocument,
+  taskId: string,
+  options?: { recordedAt?: string }
+): OrgTaskBestOfNJoinStartResult {
+  const { structure, execution, node } = requireWorkflowLeaf(doc, taskId);
+  const { task } = structure;
+  if (task.kind !== 'join') {
+    throw new OrgTaskWorkflowExecutionError(
+      `Task '${taskId}' is :KIND: ${task.kind ?? 'task'}, not 'join'.`,
+      'not_join_task',
+      taskId
+    );
+  }
+  if (task.joinMode !== 'best_of_n') {
+    throw new OrgTaskWorkflowExecutionError(
+      `Join task '${taskId}' uses :JOIN_MODE: ${task.joinMode ?? 'all'}, not 'best_of_n'.`,
+      'not_best_of_n_join',
+      taskId
+    );
+  }
+  if (task.state !== 'TODO') {
+    throw new OrgTaskWorkflowExecutionError(
+      `Join task '${taskId}' must be TODO to start, got '${task.state}'.`,
+      'join_not_startable',
+      taskId
+    );
+  }
+
+  const winnerBranchIds = task.dependencies.filter(
+    (depId) => execution.byId.get(depId)?.delivery.delivered === true
+  );
+  if (!node.entry.ready || winnerBranchIds.length === 0) {
+    throw new OrgTaskWorkflowExecutionError(
+      `best_of_n join task '${taskId}' is not ready: no branch is validly delivered.`,
+      'join_not_ready',
+      taskId
+    );
+  }
+
+  const winnerLeafIds = collectSubtreeLeafIds(execution, winnerBranchIds);
+  const otherBranchIds = task.dependencies.filter((depId) => !winnerBranchIds.includes(depId));
+  const otherLeafIds = collectSubtreeLeafIds(execution, otherBranchIds);
+  const toCancel = doc.tasks.filter(
+    (item) =>
+      item.task.id !== taskId &&
+      otherLeafIds.has(item.task.id) &&
+      !winnerLeafIds.has(item.task.id) &&
+      (item.task.state === 'TODO' || item.task.state === 'DOING')
+  );
+
+  const cancellationReason = 'join_best_of_n';
+  const recordedAt = options?.recordedAt ?? new Date().toISOString();
+  const { nextLines, content } = applyTaskStateAndCancellations(
+    doc,
+    { structure, nextState: 'DOING' },
+    toCancel,
+    cancellationReason,
+    recordedAt
+  );
+
+  return {
+    taskId,
+    previousState: 'TODO',
+    state: 'DOING',
+    winnerBranchIds,
+    cancelledTaskIds: toCancel.map((item) => item.task.id),
+    cancellationReason,
+    nextLines,
+    content,
   };
 }
