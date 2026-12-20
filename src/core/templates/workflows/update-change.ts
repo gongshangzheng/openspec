@@ -8,6 +8,7 @@ import type { SkillTemplate, CommandTemplate } from '../types.js';
 import { STORE_SELECTION_GUIDANCE } from './store-selection.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
 import { LIVING_CHANGE_GUIDANCE, ORG_SKILL_GUIDANCE } from '../../org-authoring-guidance.js';
+import { ORG_TASK_CREATE_GUIDANCE } from './org-task.js';
 
 const CONTINUE_SCOPE_NOTE =
   'Revise existing artifacts. If an artifact is missing, identify it and show the next ready artifact from `openspec status --change "<name>" --json`.';
@@ -37,7 +38,8 @@ const INTENT_CHANGE_GUARDRAIL =
   'ask for a distinct unused name and recommend `openspec new change "<new-change-name>"`';
 
 const ORG_UPDATE_GUIDANCE =
-  '- When revising a change whose schema uses `.org` artifacts (such as `spec-driven-org` or custom `.org` forks), edit `.org` artifacts natively in Org syntax (never Markdown or plain text), honor any `syntaxHint` returned by `openspec instructions <artifact-id>`, and manage tracked `.org` tasks via `openspec task edit` / `create` / `remove` / `reorder` / `move` / `split` / `reopen` rather than creating Markdown task projections';
+  '- When revising a change whose schema uses `.org` artifacts (such as `spec-driven-org` or custom `.org` forks), edit `.org` artifacts natively in Org syntax (never Markdown or plain text), honor any `syntaxHint` returned by `openspec instructions <artifact-id>`, and manage tracked `.org` tasks via `openspec task edit` / `create` / `remove` / `reorder` / `move` / `split` / `reopen` rather than creating Markdown task projections. ' +
+  ORG_TASK_CREATE_GUIDANCE;
 
 export function getUpdateChangeSkillTemplate(): SkillTemplate {
   return {
@@ -134,7 +136,7 @@ After each invocation, show:
 - Edit only the concrete files in \`existingOutputPaths\`, plus any confirmed concrete path allowed under a partly populated glob artifact (step 4); never write to a glob \`resolvedOutputPath\`.
 - Do not advance the build frontier: if an artifact has empty \`existingOutputPaths\` and status \`ready\` or \`blocked\`, ${CONTINUE_FRONTIER}. Leave \`skipped\` artifacts untouched. The only new-file scope is a confirmed concrete path under a glob artifact whose \`existingOutputPaths\` is non-empty.
 - Confirm every edit with the user before writing.
-${ORG_UPDATE_GUIDANCE}.
+${ORG_UPDATE_GUIDANCE}
 - If the request changes the change's *intent* rather than refining it, ${INTENT_CHANGE_GUARDRAIL}.`,
     license: 'MIT',
     compatibility: 'Requires openspec CLI.',
@@ -239,7 +241,7 @@ After each invocation, show:
 - Edit only the concrete files in \`existingOutputPaths\`, plus any confirmed concrete path allowed under a partly populated glob artifact (step 4); never write to a glob \`resolvedOutputPath\`.
 - Do not advance the build frontier: if an artifact has empty \`existingOutputPaths\` and status \`ready\` or \`blocked\`, ${CONTINUE_FRONTIER}. Leave \`skipped\` artifacts untouched. The only new-file scope is a confirmed concrete path under a glob artifact whose \`existingOutputPaths\` is non-empty.
 - Confirm every edit with the user before writing.
-${ORG_UPDATE_GUIDANCE}.
+${ORG_UPDATE_GUIDANCE}
 - If the request changes the change's *intent* rather than refining it, ${INTENT_CHANGE_GUARDRAIL}.`
   };
 }

@@ -1,6 +1,6 @@
 ---
 name: openspec
-description: The starting point for anything OpenSpec. Use when the user asks for OpenSpec work without naming a skill, is unsure how to do something in OpenSpec, asks where a change stands or what to do next, or asks for several OpenSpec steps at once. Also use when the user says "openspec" and no more specific OpenSpec skill fits.
+description: The starting point for anything OpenSpec. Use when the user asks for OpenSpec work without naming a skill, is unsure how to do something in OpenSpec, asks where a change stands, what to do next, which tasks block which, or which tasks can start now (dependency or wave questions), or asks for several OpenSpec steps at once. Also use when the user says "openspec" and no more specific OpenSpec skill fits.
 allowed-tools: Bash(openspec:*)
 license: MIT
 compatibility: Requires openspec CLI.
@@ -8,7 +8,7 @@ metadata:
   internal: true
   author: openspec
   version: "1.0"
-  references: "e55dee380196"
+  references: "f91ea8b957ec"
 ---
 
 OpenSpec helps people and coding agents agree on what software should do, and keeps that agreement true as the code changes. Each change is planned as an update to the specs, reviewed before code is written, and merged into them once it is built.
@@ -28,6 +28,10 @@ You are the starting point for anything OpenSpec in this project. Work out what 
 If they ask where things stand or what to do next, read `references/where-things-stand.md` and follow it.
 
 If they ask how OpenSpec works or how to set something up, read `references/answers.md` and answer from it.
+
+**Dependency and wave questions**
+
+If the user asks about task dependencies, waves (波次), who blocks whom, or what can start now, answer from the task graph, not from the task list layout: run `openspec task graph --change "<name>"` for the text summary, and `--format html` or `--serve` when they want to see the wave view. Waves follow the dependency topology: a task with no unfinished dependency is in wave 0 (leftmost, can run first); otherwise its wave is 1 + the highest wave of its unfinished dependencies. Tasks in the same wave share a column, dependency edges run left to right, and finished dependencies do not block. Division of labor with torcho: the OpenSpec graph only presents dependencies and waves — the fact source stays the `openspec_entry` `ready`/`blockedBy` snapshot (`openspec task graph --json`). Whether a writer may actually be dispatched, and whether two tasks' write scopes conflict, is decided finally by `torcho graph`/`torcho delegate`; a graph page never substitutes for that admission check.
 
 **Pick the skill**
 

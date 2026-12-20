@@ -8,6 +8,7 @@ import type { SkillTemplate, CommandTemplate } from '../types.js';
 import { STORE_SELECTION_GUIDANCE } from './store-selection.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
 import { LIVING_CHANGE_GUIDANCE, ORG_SKILL_GUIDANCE } from '../../org-authoring-guidance.js';
+import { ORG_TASK_CREATE_GUIDANCE } from './org-task.js';
 
 const SKILL_APPLY_HANDOFF =
   'The plan is ready for review. When you’re ready, ask me to apply it.';
@@ -133,7 +134,7 @@ After completing all artifacts, summarize:
 - If context is critically unclear, ask the user - but prefer making reasonable decisions to keep momentum
 - If a change with that name already exists, suggest continuing that change instead
 - Verify each artifact file exists after writing before proceeding to next
-- For native Org schemas (\`spec-driven-org\` or custom \`.org\` forks), create native \`.org\` artifacts (\`proposal.org\`, \`specs/<capability-path>/spec.org\`, \`design.org\`, \`tasks.org\`), seed tasks via \`openspec task create\`, and never generate a \`tasks.md\` projection; every \`.org\` artifact must use Org syntax, never Markdown syntax`,
+- For native Org schemas (\`spec-driven-org\` or custom \`.org\` forks), create native \`.org\` artifacts (\`proposal.org\`, \`specs/<capability-path>/spec.org\`, \`design.org\`, \`tasks.org\`), seed tasks via \`openspec task create\`, and never generate a \`tasks.md\` projection; every \`.org\` artifact must use Org syntax, never Markdown syntax. ${ORG_TASK_CREATE_GUIDANCE}`,
     license: 'MIT',
     compatibility: 'Requires openspec CLI.',
     metadata: { author: 'openspec', version: '1.0' },
@@ -260,6 +261,6 @@ After completing all artifacts, summarize:
 - If context is critically unclear, ask the user - but prefer making reasonable decisions to keep momentum
 - If a change with that name already exists, ask if user wants to continue it or create a new one
 - Verify each artifact file exists after writing before proceeding to next
-- For native Org schemas (\`spec-driven-org\` or custom \`.org\` forks), create native \`.org\` artifacts (\`proposal.org\`, \`specs/<capability-path>/spec.org\`, \`design.org\`, \`tasks.org\`), seed tasks via \`openspec task create\`, and never generate a \`tasks.md\` projection; every \`.org\` artifact must use Org syntax, never Markdown syntax`
+- For native Org schemas (\`spec-driven-org\` or custom \`.org\` forks), create native \`.org\` artifacts (\`proposal.org\`, \`specs/<capability-path>/spec.org\`, \`design.org\`, \`tasks.org\`), seed tasks via \`openspec task create\`, and never generate a \`tasks.md\` projection; every \`.org\` artifact must use Org syntax, never Markdown syntax. ${ORG_TASK_CREATE_GUIDANCE}`
   };
 }

@@ -8,6 +8,7 @@ import type { SkillTemplate, CommandTemplate } from '../types.js';
 import { STORE_SELECTION_GUIDANCE } from './store-selection.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
 import { LIVING_CHANGE_GUIDANCE, ORG_SKILL_GUIDANCE } from '../../org-authoring-guidance.js';
+import { ORG_TASK_CREATE_GUIDANCE } from './org-task.js';
 
 const PLANNING_COMPLETE_HANDOFF =
   'The plan is ready for review. When you’re ready, ask me to apply it.';
@@ -142,7 +143,7 @@ If the \`instruction\` field directs you to use a specific skill or command to c
 - If context is unclear, ask the user before creating
 - Verify the artifact file exists after writing before marking progress
 - Use the schema's artifact sequence, don't assume specific artifact names
-- For native Org schemas (\`spec-driven-org\` or custom \`.org\` forks), follow schema-resolved \`.org\` artifact paths (\`proposal.org\`, \`spec.org\`, \`design.org\`, \`tasks.org\`) and manage tracked tasks via \`openspec task\` (such as \`openspec task check-id <position>\` and \`openspec task create\`). New task lists use the \`leaf-v1\` model (\`#+OPENSPEC_TASK_MODEL: leaf-v1\`, real task headings with CLI-assigned \`:ID:\` properties at every tree level, and direct body prose — never plain group headings or \`Description\` subsections); starting on a missing or blank \`tasks.org\` initializes \`leaf-v1\` automatically. Never create \`tasks.md\`
+- For native Org schemas (\`spec-driven-org\` or custom \`.org\` forks), follow schema-resolved \`.org\` artifact paths (\`proposal.org\`, \`spec.org\`, \`design.org\`, \`tasks.org\`) and manage tracked tasks via \`openspec task\` (such as \`openspec task check-id <position>\` and \`openspec task create\`). New task lists use the \`leaf-v1\` model (\`#+OPENSPEC_TASK_MODEL: leaf-v1\`, real task headings with CLI-assigned \`:ID:\` properties at every tree level, and direct body prose — never plain group headings or \`Description\` subsections); starting on a missing or blank \`tasks.org\` initializes \`leaf-v1\` automatically. Never create \`tasks.md\`. ${ORG_TASK_CREATE_GUIDANCE}
 - Every \`.org\` change artifact must use Org syntax (Org headings, property drawers, lists, inline code, source blocks, tables); never write Markdown syntax
 - **IMPORTANT**: \`context\` and \`rules\` are constraints for YOU, not content for the file
   - Do NOT copy \`<context>\`, \`<rules>\`, \`<project_context>\` blocks into the artifact
@@ -275,7 +276,7 @@ If the \`instruction\` field directs you to use a specific skill or command to c
 - If context is unclear, ask the user before creating
 - Verify the artifact file exists after writing before marking progress
 - Use the schema's artifact sequence, don't assume specific artifact names
-- For native Org schemas (\`spec-driven-org\` or custom \`.org\` forks), follow schema-resolved \`.org\` artifact paths (\`proposal.org\`, \`spec.org\`, \`design.org\`, \`tasks.org\`) and manage tracked tasks via \`openspec task\` (such as \`openspec task check-id <position>\` and \`openspec task create\`). New task lists use the \`leaf-v1\` model (\`#+OPENSPEC_TASK_MODEL: leaf-v1\`, real task headings with CLI-assigned \`:ID:\` properties at every tree level, and direct body prose — never plain group headings or \`Description\` subsections); starting on a missing or blank \`tasks.org\` initializes \`leaf-v1\` automatically. Never create \`tasks.md\`
+- For native Org schemas (\`spec-driven-org\` or custom \`.org\` forks), follow schema-resolved \`.org\` artifact paths (\`proposal.org\`, \`spec.org\`, \`design.org\`, \`tasks.org\`) and manage tracked tasks via \`openspec task\` (such as \`openspec task check-id <position>\` and \`openspec task create\`). New task lists use the \`leaf-v1\` model (\`#+OPENSPEC_TASK_MODEL: leaf-v1\`, real task headings with CLI-assigned \`:ID:\` properties at every tree level, and direct body prose — never plain group headings or \`Description\` subsections); starting on a missing or blank \`tasks.org\` initializes \`leaf-v1\` automatically. Never create \`tasks.md\`. ${ORG_TASK_CREATE_GUIDANCE}
 - Every \`.org\` change artifact must use Org syntax (Org headings, property drawers, lists, inline code, source blocks, tables); never write Markdown syntax
 - **IMPORTANT**: \`context\` and \`rules\` are constraints for YOU, not content for the file
   - Do NOT copy \`<context>\`, \`<rules>\`, \`<project_context>\` blocks into the artifact

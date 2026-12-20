@@ -8,6 +8,7 @@ import type { SkillTemplate, CommandTemplate } from '../types.js';
 import { STORE_SELECTION_GUIDANCE } from './store-selection.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
 import { LIVING_CHANGE_GUIDANCE, ORG_SKILL_GUIDANCE } from '../../org-authoring-guidance.js';
+import { ORG_TASK_CREATE_GUIDANCE } from './org-task.js';
 
 const SKILL_APPLY_HANDOFF =
   'ask me to apply it';
@@ -29,7 +30,7 @@ I'll create a change with the artifacts your schema defines. With the default sp
 - design.md (how)
 - tasks.md (implementation steps)
 
-With a native Org schema (\`spec-driven-org\` or a custom \`.org\` fork), I create native \`.org\` artifacts (\`proposal.org\`, \`specs/<capability-path>/spec.org\`, \`design.org\`, \`tasks.org\`), seed tasks with \`openspec task create\`, and never generate a \`tasks.md\` projection.
+With a native Org schema (\`spec-driven-org\` or a custom \`.org\` fork), I create native \`.org\` artifacts (\`proposal.org\`, \`specs/<capability-path>/spec.org\`, \`design.org\`, \`tasks.org\`), seed tasks with \`openspec task create\`, and never generate a \`tasks.md\` projection. ${ORG_TASK_CREATE_GUIDANCE}
 
 ${ORG_SKILL_GUIDANCE}
 
@@ -168,7 +169,7 @@ After completing all artifacts, summarize:
 
 - Follow the \`instruction\` field from \`openspec instructions\` for each artifact type - it is the authoritative guidance, even for familiar artifact names
 - For \`.org\` artifacts, apply the Org syntax guidance above and the returned \`syntaxHint\`; write each file in Org syntax
-- When the active schema tracks \`.org\` tasks (\`spec-driven-org\` or a custom \`.org\` fork), seed or refine \`tasks.org\` using \`openspec task check-id <position>\` and \`openspec task create\` with concrete acceptance criteria on leaf tasks. New lists use \`#+OPENSPEC_TASK_MODEL: leaf-v1\` with real task headings (\`:ID:\` assigned by CLI at every level) and direct body prose — never plain group headings or \`Description\` subsections; Day-0 \`create\` initializes missing/blank \`tasks.org\` automatically. Never generate a \`tasks.md\` projection
+- When the active schema tracks \`.org\` tasks (\`spec-driven-org\` or a custom \`.org\` fork), seed or refine \`tasks.org\` using \`openspec task check-id <position>\` and \`openspec task create\` with concrete acceptance criteria on leaf tasks. New lists use \`#+OPENSPEC_TASK_MODEL: leaf-v1\` with real task headings (\`:ID:\` assigned by CLI at every level) and direct body prose — never plain group headings or \`Description\` subsections; Day-0 \`create\` initializes missing/blank \`tasks.org\` automatically. Never generate a \`tasks.md\` projection. ${ORG_TASK_CREATE_GUIDANCE}
 - If the \`instruction\` field directs you to use a specific skill or command to create the artifact, invoke it instead of writing the artifact directly - but only once you have chosen and checked the output path, and only if it can write there
 - The schema defines what each artifact should contain - follow it
 - Read dependency artifacts for context before creating new ones
@@ -206,7 +207,7 @@ I'll create a change with the artifacts your schema defines. With the default sp
 - design.md (how)
 - tasks.md (implementation steps)
 
-With a native Org schema (\`spec-driven-org\` or a custom \`.org\` fork), I create native \`.org\` artifacts (\`proposal.org\`, \`specs/<capability-path>/spec.org\`, \`design.org\`, \`tasks.org\`), seed tasks with \`openspec task create\`, and never generate a \`tasks.md\` projection.
+With a native Org schema (\`spec-driven-org\` or a custom \`.org\` fork), I create native \`.org\` artifacts (\`proposal.org\`, \`specs/<capability-path>/spec.org\`, \`design.org\`, \`tasks.org\`), seed tasks with \`openspec task create\`, and never generate a \`tasks.md\` projection. ${ORG_TASK_CREATE_GUIDANCE}
 
 ${ORG_SKILL_GUIDANCE}
 
@@ -345,7 +346,7 @@ After completing all artifacts, summarize:
 
 - Follow the \`instruction\` field from \`openspec instructions\` for each artifact type - it is the authoritative guidance, even for familiar artifact names
 - For \`.org\` artifacts, apply the Org syntax guidance above and the returned \`syntaxHint\`; write each file in Org syntax
-- When the active schema tracks \`.org\` tasks (\`spec-driven-org\` or a custom \`.org\` fork), seed or refine \`tasks.org\` using \`openspec task check-id <position>\` and \`openspec task create\` with concrete acceptance criteria on leaf tasks. New lists use \`#+OPENSPEC_TASK_MODEL: leaf-v1\` with real task headings (\`:ID:\` assigned by CLI at every level) and direct body prose — never plain group headings or \`Description\` subsections; Day-0 \`create\` initializes missing/blank \`tasks.org\` automatically. Never generate a \`tasks.md\` projection
+- When the active schema tracks \`.org\` tasks (\`spec-driven-org\` or a custom \`.org\` fork), seed or refine \`tasks.org\` using \`openspec task check-id <position>\` and \`openspec task create\` with concrete acceptance criteria on leaf tasks. New lists use \`#+OPENSPEC_TASK_MODEL: leaf-v1\` with real task headings (\`:ID:\` assigned by CLI at every level) and direct body prose — never plain group headings or \`Description\` subsections; Day-0 \`create\` initializes missing/blank \`tasks.org\` automatically. Never generate a \`tasks.md\` projection. ${ORG_TASK_CREATE_GUIDANCE}
 - If the \`instruction\` field directs you to use a specific skill or command to create the artifact, invoke it instead of writing the artifact directly - but only once you have chosen and checked the output path, and only if it can write there
 - The schema defines what each artifact should contain - follow it
 - Read dependency artifacts for context before creating new ones

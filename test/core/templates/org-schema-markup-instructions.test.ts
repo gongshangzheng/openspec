@@ -36,6 +36,32 @@ describe('spec-driven-org markup instructions', () => {
     }
   });
 
+  it('documents the task create contract, its core flags, and details.orgId in the tasks instruction', () => {
+    const tasks = schema.artifacts.find(candidate => candidate.id === 'tasks');
+    const instruction = tasks?.instruction ?? '';
+    for (const fragment of [
+      '--title "<text>"',
+      '--description',
+      '--criteria',
+      '--id <position>',
+      '--before',
+      '--after',
+      'id:<orgId>',
+      '--preview --json',
+      'previewHash',
+      '--preview-hash <hash> --json',
+      '--body~ is only for ~task evidence~',
+      '~details.orgId~',
+      '~tasks[].orgId~',
+      'openspec task list --json',
+      '~openspec task evidence~ refuses a task without them',
+    ]) {
+      expect(instruction, `tasks instruction missing ${fragment}`).toContain(fragment);
+    }
+    // Positional writes need the preview flow; direct placement must not require it.
+    expect(instruction).toContain('no preview is needed');
+  });
+
   it('does not use ASCII backticks in any instruction', () => {
     const instructions: Array<[string, string]> = [
       ...schema.artifacts.map(
