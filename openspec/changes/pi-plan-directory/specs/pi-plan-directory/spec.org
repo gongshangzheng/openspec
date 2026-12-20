@@ -1,0 +1,58 @@
+#+TITLE: Spec Delta — pi-plan-directory
+
+* ADDED Requirements
+
+** Requirement: 计划按目录存放并由 current 指针定位
+
+生成的扩展 SHALL 把每个计划存为 ~openspec/plans/<YYYY-MM-DD>-<slug>/~ 目录，内含 ~plan.md~ 与 ~todo.md~；~openspec/plans/current.md~ MUST 是指针文件，内容为当前计划目录的相对路径。~/plan~ 无参数时 MUST 翻转 plan mode 并回到 current 所指计划，current 缺失时 MUST 新建名为 ~plan~ 的目录；~/plan <slug>~ MUST 新建对应目录并把 current 指向它。关闭 plan mode MUST NOT 删除任何计划文件。
+
+*** Scenario: 首次开启创建默认计划
+- *GIVEN* ~openspec/plans~ 不存在
+- *WHEN* 用户执行 ~/plan~
+- *THEN* 出现 ~openspec/plans/<日期>-plan/plan.md~ 与 ~todo.md~，~current.md~ 指向该目录
+
+*** Scenario: 带参数新建并切换
+- *GIVEN* current 指向 ~<日期>-plan~
+- *WHEN* 用户执行 ~/plan pi-widget~
+- *THEN* 新建 ~<日期>-pi-widget/~ 并把 current 指向它，旧目录保持不变
+
+*** Scenario: 无参数回到当前计划
+- *GIVEN* current 指向 ~<日期>-pi-widget~ 且 plan mode 已关闭
+- *WHEN* 用户执行 ~/plan~
+- *THEN* plan mode 开启，current 仍指向 ~<日期>-pi-widget~
+
+** Requirement: 输入框上方的计划 widget
+
+plan mode 开启时扩展 MUST 用 ~ctx.ui.setWidget~ 在输入框上方展示 current 计划：~plan.md~ 的目标一行、~todo.md~ 的复选框清单、开放问题最多三行。~todo.md~ 或 ~plan.md~ 被改写、每回合开始、plan mode 开启时 MUST 刷新；关闭 plan mode MUST 卸载该 widget。
+
+*** Scenario: 开启即显示，关闭即卸载
+- *WHEN* 用户执行 ~/plan~ 开启
+- *THEN* 输入框上方出现计划 widget
+- *AND* 再次执行 ~/plan~ 关闭后 widget 消失
+
+*** Scenario: 改动 todo 后 widget 刷新
+- *GIVEN* plan mode 开启且 widget 显示两份未勾选项
+- *WHEN* 模型把 ~todo.md~ 的第一项改为 ~[x]~
+- *THEN* widget 显示该项为已勾选
+
+** Requirement: plan mode 内的 todo 工具读写计划文件
+
+plan mode 开启时，扩展 MUST 让 ~todo~ 工具的 ~list~、~add~、~toggle~、~clear~ 作用于 current 计划的 ~todo.md~；关闭 plan mode 后 ~todo~ 工具 MUST 恢复原有行为。
+
+*** Scenario: 添加与勾选落到文件
+- *WHEN* 模型在 plan mode 内调用 ~todo add "实现 widget"~ 后再 ~todo toggle 1~
+- *THEN* ~todo.md~ 含该项且标记为已勾选
+
+** Requirement: 关闭 plan mode 时按清单确认执行
+
+关闭 plan mode 时扩展 MUST 统计 ~todo.md~ 的未勾选项数 N。N 为 0 时 MUST 只发通知；N 大于 0 时 MUST 先 ~ctx.ui.confirm~ 询问是否按清单执行，确认后 MUST 注入一条用户消息要求模型按 ~todo.md~ 顺序逐项执行并在每项完成后勾选。
+
+*** Scenario: 有未完成项时确认后执行
+- *GIVEN* ~todo.md~ 含两项未勾选
+- *WHEN* 用户关闭 plan mode 并确认
+- *THEN* 会话收到一条要求按清单逐项执行的用户消息并触发模型回合
+
+*** Scenario: 清单为空时只通知
+- *GIVEN* ~todo.md~ 没有未勾选项
+- *WHEN* 用户关闭 plan mode
+- *THEN* 只显示「清单为空，未执行任何事项」的通知，不触发模型回合

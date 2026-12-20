@@ -1,0 +1,23 @@
+#+TITLE: Design — 计划目录、放行与 todo 接管
+
+* 计划目录
+
+一个计划一个目录，命名为 ~openspec/plans/<YYYY-MM-DD>-<slug>/~，内含 ~plan.md~（目标、背景、讨论记录、开放问题）与 ~todo.md~（复选框清单）。~openspec/plans/current.md~ 是指针文件，内容是所指目录的相对路径；不用符号链接，避免 Windows 的权限要求。目录按日期自然排序，~ls openspec/plans~ 即历史清单。
+
+~/plan~ 的语义：无参数时翻转 plan mode，开启时读取 current（不存在则新建一个名为 ~plan~ 的目录并写入 current）；带参数时新建 ~<日期>-<slug>~ 目录、写入 current，再进入 plan mode。关闭 plan mode 不删除任何文件。
+
+* widget
+
+用 ~ctx.ui.setWidget('openspec-plan', lines)~ 挂在输入框上方。内容由当前计划目录的两个文件解析而来：~plan.md~ 的第一个 ~#+TITLE~ 或 ~目标~ 行作摘要；~todo.md~ 的 ~- [ ]~ 与 ~- [x]~ 行渲染为 ~☐~/~☑~；开放问题段最多三行。刷新时机：~tool_result~ 里 ~edit~/~write~ 的路径落在当前计划目录、~before_agent_start~、~/plan~ 开启。关闭时 ~setWidget(key, undefined)~。
+
+* todo 接管
+
+plan mode 开启时，插件注册同名 ~todo~ 工具覆盖全局实现：~list~ 读 ~todo.md~，~add~ 追加 ~- [ ]~ 行，~toggle~ 按 id 翻转，~clear~ 清空段；~todo~ 行以文件中的序号为 id。关闭时撤销覆盖，全局 ~todo~ 的行为恢复。
+
+* 确认执行
+
+关闭 plan mode 时统计 ~todo.md~ 未勾选项数 N：N 为 0 只发通知；N 大于 0 先 ~ctx.ui.confirm("按清单执行 N 项？")~，确认后 ~pi.sendUserMessage~ 注入「按 current 的 ~todo.md~ 顺序逐项执行，每完成一项 ~todo toggle~」，触发模型回合。
+
+* 白名单
+
+~PLAN_READ_ONLY_CLI~ 改为两段：~openspec~ 子命令除 ~init~ 外全放行；~torcho~ 子命令白名单。重定向、~tee~、~sed -i~ 的拦截不变。

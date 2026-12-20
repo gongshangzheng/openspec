@@ -1,0 +1,26 @@
+#+TITLE: plan mode 的计划目录、放行派工命令与 todo 接管
+
+* Why
+
+~pi-plan-mode~ 交付的 plan mode 只有门禁，没有放置计划的位置：讨论结论散在对话里，历史计划无处沉淀，用户也无法在输入框上方审阅当前计划。plan mode 的 shell 白名单还把 ~torcho~ 与 ~openspec~ 的派工、验收子命令拦在外面，导致在 plan mode 内无法按 OpenSpec 流程派工与收口。
+
+* What Changes
+
+- 放行 ~openspec~ 全部子命令（~init~ 仍单独拦截）与 ~torcho~ 的 ~get~、~ls~、~graph~、~wait~、~show~、~delegate~、~decide~、~report~、~reap~、~close~、~send~、~workspace~、~lease~、~doctor~ 子命令。
+- 计划按目录存放：~openspec/plans/<YYYY-MM-DD-slug>/plan.md~ 与 ~todo.md~，~openspec/plans/current.md~ 指向正在进行的那一个。~/plan~ 无参数时是开关并回到 current 所指计划；~/plan <slug>~ 新建计划目录并把 current 切到它。
+- 输入框上方的常驻 widget 展示 current 计划：目标一行、~todo.md~ 的复选框清单、开放问题；文件变化与每回合开始时刷新；~/plan~ 关闭时卸载。
+- plan mode 内 ~todo~ 工具接管为读写 current 的 ~todo.md~；关闭 plan mode 时若仍有未勾选项，先确认再注入按清单逐项执行的指令。
+
+* Capabilities
+
+** New Capabilities
+
+- ~pi-plan-directory~：计划目录结构、~current~ 指针、~/plan~ 的开关与新建语义、widget 内容与刷新时机、todo 接管与确认执行。
+
+** Modified Capabilities
+
+- ~pi-plan-mode~：shell 白名单放行 ~torcho~ 与 ~openspec~ 子命令。
+
+* Impact
+
+修改 ~src/integrations/pi/adapter.ts~ 的 ~plan.ts~ 模块与 shell 白名单、~shared.ts~ 的宿主接口类型；新增 ~test/integrations/pi/pi-plan-directory.test.ts~ 并扩展 ~pi-plan-mode.test.ts~。生成插件保持零外部包依赖。

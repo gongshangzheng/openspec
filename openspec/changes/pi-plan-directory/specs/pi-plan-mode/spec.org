@@ -1,0 +1,27 @@
+#+TITLE: Spec Delta — pi-plan-mode
+
+* MODIFIED Requirements
+
+** Requirement: plan mode 只允许只读 shell 命令
+
+plan mode 开启时，扩展 MUST 对 ~bash~ 与 ~job_start~ 的 ~command~ 做判定：按 ~&&~、~||~、~;~、~|~ 拆分为若干段，每段必须是只读工具、只读 git 子命令、~myconf~ 查询子命令、~openspec~ 子命令或 ~torcho~ 子命令之一。~openspec~ 除 ~init~ 外的子命令与 ~torcho~ 的 ~get~、~ls~、~graph~、~wait~、~show~、~delegate~、~decide~、~report~、~reap~、~close~、~send~、~workspace~、~lease~、~doctor~ MUST 放行。命令任意位置出现重定向 ~>~、~>>~、~tee~、~sed -i~ 时 MUST 拦截，~openspec init~ MUST 单独拦截。被拦截的命令 MUST 返回英文原因。
+
+*** Scenario: 只读命令与只读 git 子命令放行
+- *WHEN* 代理在 plan mode 下执行 ~rg -n foo src~、~rg foo | head -5~ 或 ~git status && git diff~
+- *THEN* 调用放行，不返回阻断结果
+
+*** Scenario: openspec 与 myconf 查询命令放行
+- *WHEN* 代理在 plan mode 下执行 ~openspec list --json~ 或 ~myconf check-all~
+- *THEN* 调用放行，不返回阻断结果
+
+*** Scenario: torcho 与 openspec 的派工验收命令放行
+- *WHEN* 代理在 plan mode 下执行 ~torcho get <run> --json~、~torcho delegate …~、~torcho decide <run> accept --reason …~、~openspec new change x~ 或 ~openspec validate x --strict~
+- *THEN* 调用放行，不返回阻断结果
+
+*** Scenario: 写入型命令被拦截
+- *WHEN* 代理在 plan mode 下执行 ~echo x > file.txt~、~sed -i 's/a/b/' file.ts~、~git commit -m x~、~npm install~ 或 ~rg foo && rm -rf openspec~
+- *THEN* 调用返回阻断结果，原因为英文并说明该命令可能写入文件
+
+*** Scenario: openspec init 被单独拦截
+- *WHEN* 代理在 plan mode 下执行 ~openspec init --tools pi~
+- *THEN* 调用返回阻断结果，因为该命令会改写 ~.pi/extensions~ 与技能目录
