@@ -36,6 +36,7 @@
 
 4. *精简任务读取接口、支持批量精简并同步更新技能与模板提示*
    - ~openspec task~ 读取接口（~list~、~show~、~current~、~next~、~graph~）默认仅返回决策所需的最小字段，隐藏冗长或内部 ~:PROPERTIES:~ 及内部元数据；调用方可通过显式参数 ~--full~ 按需展开完整属性，并支持批量读取以减少往返次数。
+   - ~openspec task done~（含 ~openspec task batch --action done~）在任务完成后对比完成前后的就绪集合，在文本与 ~--json~ 输出中自动列出新解禁的叶子任务（ID、标题与可选波次）；无新解禁任务时给出简明提示，不改变既有依赖判定语义。
    - 精简 ~openspec-apply-change/SKILL.md~（及其源码模板 ~src/core/templates/workflows/apply-change.ts~）：移除与执行无关的 ~task graph~ 渲染参数说明（~--format~、~--serve~、~--depth~、~--max-nodes~、~--output~、~--include-evidence-body~），仅保留核心状态机执行命令提醒、批量读取与并行波次派发提示，不限定死读取与派发顺序。
    - 同步调整编写 ~design.org~ 的提示词与模板（~schemas/spec-driven-org/schema.yaml~、~schemas/spec-driven-org/templates/design.org~ 及规划类技能模板），将状态机与执行流程抽象明确划归 ~model.mmd~。
 
@@ -58,7 +59,7 @@
 ** Modified Capabilities
 
 - ~artifact-graph~ ：扩展 schema 制品定义以支持 ~optional: true~，使可选制品缺失时不阻塞下游必选制品与规划完成态。
-- ~org-leaf-execution~ ：将任务执行图缓存从仓内 ~openspec/changes/<id>/task-graph.json~ 迁移至系统临时/缓存目录按 ~sourceSha256~ 复用，移除仓内图文件写入契约。
+- ~org-leaf-execution~ ：将任务执行图缓存从仓内 ~openspec/changes/<id>/task-graph.json~ 迁移至系统临时/缓存目录按 ~sourceSha256~ 复用，移除仓内图文件写入契约；并补充 ~task done~ 与批量 ~done~ 完成后自动提示新解禁叶子任务（~newlyReady~）的契约。
 - ~org-task-reading~ ：任务读取接口默认返回最小决策字段、隐藏冗长与内部 ~:PROPERTIES:~，新增 ~--full~ 按需展开并支持批量读取。
 - ~cli-validate~ ：集成 Model 检查器与 Graph 检查器，实现按文件内容哈希增量触发校验并提供 ~--full~ 强制全量复核。
 - ~cli-archive~ ：归档前强制执行全量兜底校验，并将声明为长期有效的 ~model.mmd~ 事务性地提升/合并至 ~openspec/models/~，一次性模型仅随 change 归档。
@@ -71,7 +72,7 @@
 - *Schema 与五文件布局*：扩展 ~src/core/artifact-graph/types.ts~、~src/core/artifact-graph/graph.ts~、~src/core/artifact-graph/instruction-loader.ts~ 与 ~src/commands/workflow/status.ts~ 支持可选制品；更新 ~schemas/spec-driven-org/schema.yaml~、~schemas/spec-driven-org/templates/design.org~，新增 ~schemas/spec-driven-org/templates/model.mmd~。
 - *双检查器与增量校验*：新增 ~src/core/validation/graph-checker.ts~ 与 ~src/core/validation/incremental-cache.ts~，更新 ~src/core/validation/validator.ts~、~src/commands/validate.ts~ 与 ~src/cli/index.ts~。
 - *归档与模型提升*：新增 ~src/core/models-apply.ts~ 并更新 ~src/core/archive.ts~，实现归档前全量校验与长期模型事务性提升合并。
-- *任务读取与补全*：更新 ~src/cli/commands/task.ts~、~src/commands/task.ts~ 与 ~src/core/completions/command-registry.ts~，默认返回最小决策载荷并支持 ~--full~ 及批量读取。
+- *任务读取与补全*：更新 ~src/cli/commands/task.ts~、~src/commands/task.ts~ 与 ~src/core/completions/command-registry.ts~，默认返回最小决策载荷并支持 ~--full~ 及批量读取；后续任务（~4.2~）在 ~src/commands/task.ts~、~src/core/org-task-editor.ts~ 与 ~src/core/org-task-graph.ts~ 补充完成态新解禁提示。
 - *技能与文档*：更新 ~src/core/templates/workflows/*.ts~ 并通过 ~pnpm generate:skills~ 重新生成仓内 ~skills/*/SKILL.md~，同步更新 ~docs/cli.md~ 与 ~docs-lab/reference/cli.md~。
 - *破坏性变更*：属于开发期有意收口——仓内不再生成或读取 ~task-graph.json~ / ~graph.json~；任务读取默认 JSON/文本不再平铺全部 ~:PROPERTIES:~（需 ~--full~ 显式展开）；既有依赖仓内 ~task-graph.json~ 的测试需同步更新。
 
