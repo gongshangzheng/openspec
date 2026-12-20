@@ -1474,7 +1474,13 @@ function applySplit(doc: OrgTasksDocument, mutation: SplitOrgTaskMutation, seed:
     validateTaskIdValue(part.id, 'split part label');
     validateSingleLineTitle(part.title);
     if (!part.criteria?.trim()) {
-      throw new OrgTaskEditError('Each new task requires acceptance criteria.', 'missing_criteria');
+      throw new OrgTaskEditError(
+        `Each new task requires acceptance criteria (missing on part '${part.id}'). Example: --into '{"id":"a","title":"Part A","criteria":"Tests pass"}'.`,
+        'missing_criteria',
+        {
+          fix: `Pass a non-empty "criteria" string in every --into JSON object, e.g. --into '{"id":"a","title":"Part A","criteria":"Tests pass"}'.`,
+        }
+      );
     }
     if (idByPart.has(part.id)) {
       throw new OrgTaskEditError(
@@ -1776,7 +1782,7 @@ function applyEvidence(
     throw new OrgTaskEditError(
       `Task '${target.task.id}' has no acceptance criteria; add acceptance criteria before recording evidence.`,
       'missing_criteria',
-      { fix: `Run 'openspec task edit ${target.task.id} --criteria "..."' first.` }
+      { fix: `Run 'openspec task edit id:${target.task.id} --criteria "..."' first.` }
     );
   }
 
@@ -2134,7 +2140,7 @@ function applyDone(
     throw new OrgTaskEditError(
       `Task '${target.task.id}' cannot be marked DONE without acceptance criteria.`,
       'missing_criteria',
-      { fix: `Add acceptance criteria with 'openspec task edit ${target.task.id} --criteria "..."'.` }
+      { fix: `Add acceptance criteria with 'openspec task edit id:${target.task.id} --criteria "..."'.` }
     );
   }
   if (!evidence.validPass) {
@@ -3002,8 +3008,11 @@ function planOrgTaskMutationInternal(
   if (usesPosition && commit && commit.previewHash === undefined) {
     const field = positionalField ?? 'task selector';
     throw new OrgTaskEditError(
-      `Writing with the positional ${field} '${field === '--depends-on' ? 'value' : 'selector'}' requires --preview and a matching --preview-hash. Re-run with --preview to obtain a previewHash, or switch to the stable id:<org-id> form of ${field}.`,
-      'position_preview_required'
+      `Writing with the positional ${field} '${field === '--depends-on' ? 'value' : 'selector'}' requires --preview and a matching --preview-hash. Step 1: re-run with --preview to get previewHash; step 2: re-run with --preview-hash <hash> (or pass id:<org-id> for ${field}).`,
+      'position_preview_required',
+      {
+        fix: `Step 1: re-run the same command with --preview; step 2: re-run with --preview-hash <hash> (or use id:<org-id> for ${field}).`,
+      }
     );
   }
 
@@ -3031,7 +3040,14 @@ function planOrgTaskMutationInternal(
       break;
     case 'split':
       if (commit && commit.previewHash === undefined) {
-        throw new OrgTaskEditError('Splitting a task requires --preview and a matching --preview-hash.', 'split_preview_required');
+        const example = `openspec task split ${mutation.taskId} --change <name> --mode ${mutation.mode ?? 'children'} --into '{"id":"a","title":"Part A","criteria":"Tests pass"}' --into '{"id":"b","title":"Part B","criteria":"Tests pass"}' --preview`;
+        throw new OrgTaskEditError(
+          `Splitting a task requires --preview and a matching --preview-hash. Step 1: run '${example}'; step 2: re-run with --preview-hash <hash>.`,
+          'split_preview_required',
+          {
+            fix: `Step 1: run '${example}'; step 2: re-run with --preview-hash <hash>.`,
+          }
+        );
       }
       applied = applySplit(doc, normalized, seed!);
       break;

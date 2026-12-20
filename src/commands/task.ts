@@ -534,7 +534,9 @@ function parseSplitIntoFlag(rawValues?: string[]): SplitOrgTaskPart[] {
     throw new OrgTaskEditError(
       'task split requires at least two --into specifications.',
       'insufficient_split_parts',
-      { fix: 'Pass --into "<id>=<title>" at least twice.' }
+      {
+        fix: 'Pass at least two JSON --into specs with "id", "title", and "criteria", e.g. --into \'{"id":"a","title":"Part A","criteria":"Tests pass"}\' --into \'{"id":"b","title":"Part B","criteria":"Tests pass"}\'.',
+      }
     );
   }
   return rawValues.map((raw) => {
@@ -555,7 +557,7 @@ function parseSplitIntoFlag(rawValues?: string[]): SplitOrgTaskPart[] {
       const record = parsed as Record<string, unknown>;
       if (typeof record.id !== 'string' || typeof record.title !== 'string') {
         throw new OrgTaskEditError(
-          'JSON --into specification must include string "id" and "title" fields.',
+          'JSON --into specification must include string "id", "title", and non-empty "criteria" fields. Example: --into \'{"id":"a","title":"Part A","criteria":"Tests pass"}\'.',
           'invalid_split_spec'
         );
       }
@@ -573,7 +575,7 @@ function parseSplitIntoFlag(rawValues?: string[]): SplitOrgTaskPart[] {
     const eqIndex = raw.indexOf('=');
     if (eqIndex <= 0) {
       throw new OrgTaskEditError(
-        `Invalid --into value ${JSON.stringify(raw)}: expected <id>=<title> or JSON object.`,
+        `Invalid --into value ${JSON.stringify(raw)}: expected JSON object with "id", "title", and "criteria". Example: --into '{"id":"a","title":"Part A","criteria":"Tests pass"}'.`,
         'invalid_split_spec'
       );
     }

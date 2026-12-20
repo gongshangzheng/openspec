@@ -470,7 +470,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
       },
       {
         name: 'create',
-        description: 'Create a new Org task',
+        description: 'Create a new Org task (positional --id/--after/--before writes require two-step --preview then --preview-hash <hash>)',
         flags: [
           {
             name: 'change',
@@ -504,7 +504,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
           },
           {
             name: 'criteria',
-            description: 'Acceptance criteria body',
+            description: 'Acceptance criteria body (required before recording evidence or marking DONE)',
             takesValue: true,
           },
           {
@@ -541,11 +541,11 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
           },
           {
             name: 'preview',
-            description: 'Preview changes and previewHash without writing',
+            description: 'Step 1: preview changes and print previewHash without writing (required before committing positional selectors)',
           },
           {
             name: 'preview-hash',
-            description: 'Expected previewHash from --preview',
+            description: 'Step 2: commit using the exact previewHash from --preview (required for positional selectors)',
             takesValue: true,
           },
           COMMON_FLAGS.cwd,
@@ -555,7 +555,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
       },
       {
         name: 'edit',
-        description: 'Edit an existing native Org task without overwriting evidence',
+        description: 'Edit an existing native Org task without overwriting evidence (positional selectors require two-step --preview then --preview-hash <hash>)',
         acceptsPositional: true,
         positionals: [{ name: 'task-id' }],
         flags: [
@@ -616,11 +616,11 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
           },
           {
             name: 'preview',
-            description: 'Preview changes and previewHash without writing',
+            description: 'Step 1: preview changes and print previewHash without writing (required before committing positional selectors)',
           },
           {
             name: 'preview-hash',
-            description: 'Expected previewHash from --preview',
+            description: 'Step 2: commit using the exact previewHash from --preview (required for positional selectors)',
             takesValue: true,
           },
           COMMON_FLAGS.cwd,
@@ -630,7 +630,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
       },
       {
         name: 'remove',
-        description: 'Remove an eligible TODO Org task',
+        description: 'Remove an eligible TODO Org task (positional selectors require two-step --preview then --preview-hash <hash>)',
         acceptsPositional: true,
         positionals: [{ name: 'task-id' }],
         flags: [
@@ -641,11 +641,11 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
           },
           {
             name: 'preview',
-            description: 'Preview changes and previewHash without writing',
+            description: 'Step 1: preview changes and print previewHash without writing (required before committing positional selectors)',
           },
           {
             name: 'preview-hash',
-            description: 'Expected previewHash from --preview',
+            description: 'Step 2: commit using the exact previewHash from --preview (required for positional selectors)',
             takesValue: true,
           },
           COMMON_FLAGS.cwd,
@@ -655,7 +655,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
       },
       {
         name: 'reorder',
-        description: 'Reorder selected sibling tasks under the same parent',
+        description: 'Reorder selected sibling tasks under the same parent (positional selectors require two-step --preview then --preview-hash <hash>)',
         acceptsPositional: true,
         positionals: [{ name: 'task-ids' }],
         flags: [
@@ -666,11 +666,11 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
           },
           {
             name: 'preview',
-            description: 'Preview changes and previewHash without writing',
+            description: 'Step 1: preview changes and print previewHash without writing (required before committing positional selectors)',
           },
           {
             name: 'preview-hash',
-            description: 'Expected previewHash from --preview',
+            description: 'Step 2: commit using the exact previewHash from --preview (required for positional selectors)',
             takesValue: true,
           },
           COMMON_FLAGS.cwd,
@@ -680,7 +680,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
       },
       {
         name: 'move',
-        description: 'Move a task subtree to another position or anchor task',
+        description: 'Move a task subtree to another position or anchor task (positional selectors require two-step --preview then --preview-hash <hash>)',
         acceptsPositional: true,
         positionals: [{ name: 'task-id' }],
         flags: [
@@ -707,11 +707,11 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
           },
           {
             name: 'preview',
-            description: 'Preview changes and previewHash without writing',
+            description: 'Step 1: preview changes and print previewHash without writing (required before committing positional selectors)',
           },
           {
             name: 'preview-hash',
-            description: 'Expected previewHash from --preview',
+            description: 'Step 2: commit using the exact previewHash from --preview (required for positional selectors)',
             takesValue: true,
           },
           COMMON_FLAGS.cwd,
@@ -721,7 +721,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
       },
       {
         name: 'split',
-        description: 'Split a task into children or sibling replacements',
+        description: 'Split a task into children or sibling replacements (requires two-step --preview then --preview-hash <hash>)',
         acceptsPositional: true,
         positionals: [{ name: 'task-id' }],
         flags: [
@@ -732,7 +732,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
           },
           {
             name: 'mode',
-            description: 'Split strategy: children or siblings',
+            description: 'Split strategy (required): children or siblings',
             takesValue: true,
             values: ['children', 'siblings'],
           },
@@ -743,16 +743,16 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
           },
           {
             name: 'into',
-            description: 'Replacement task as <id>=<title> or JSON object (repeatable, at least 2)',
+            description: 'Replacement task JSON object {"id":"<label>","title":"<title>","criteria":"<acceptance>","description?":"<text>","dependsOn?":["<label>"]} (repeatable, at least 2; "id", "title", and "criteria" required). Example: --into \'{"id":"a","title":"Part A","criteria":"Unit test passes"}\'',
             takesValue: true,
           },
           {
             name: 'preview',
-            description: 'Preview changes and previewHash without writing',
+            description: 'Step 1 (required): preview changes and print previewHash without writing',
           },
           {
             name: 'preview-hash',
-            description: 'Expected previewHash from --preview',
+            description: 'Step 2 (required): commit using the exact previewHash from --preview',
             takesValue: true,
           },
           COMMON_FLAGS.cwd,

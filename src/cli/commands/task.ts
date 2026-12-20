@@ -41,10 +41,24 @@ function addSharedOrgTaskFlags(command: Command, hiddenStorePathOption: () => Op
     .addOption(hiddenStorePathOption());
 }
 
-function addMutationPreviewFlags(command: Command): Command {
+function addMutationPreviewFlags(
+  command: Command,
+  options: { required?: boolean } = {}
+): Command {
+  if (options.required) {
+    return command
+      .option('--preview', 'Step 1 (required): preview changes and print previewHash without writing')
+      .option('--preview-hash <hash>', 'Step 2 (required): commit using the exact previewHash from --preview');
+  }
   return command
-    .option('--preview', 'Preview changes and previewHash without writing')
-    .option('--preview-hash <hash>', 'Expected previewHash from --preview');
+    .option(
+      '--preview',
+      'Step 1: preview changes and print previewHash without writing (required before committing positional selectors)'
+    )
+    .option(
+      '--preview-hash <hash>',
+      'Step 2: commit using the exact previewHash from --preview (required for positional selectors)'
+    );
 }
 
 // Weak, optional leaf hints. They are named --task-role/--effort so they never
@@ -148,7 +162,7 @@ export function registerTaskCommand(
     addSharedOrgTaskFlags(
       task
         .command('create')
-        .description('Create a new Org task')
+        .description('Create a new Org task (positional --id/--after/--before writes require two-step --preview then --preview-hash <hash>)')
         .option('--id <position>', 'Next task position (e.g., 1 or 1.2)')
         .option(
           '--after <selector>',
@@ -160,7 +174,7 @@ export function registerTaskCommand(
         )
         .requiredOption('--title <text>', 'Task title')
         .option('--description <text>', 'Task description body')
-        .option('--criteria <text>', 'Acceptance criteria body')
+        .option('--criteria <text>', 'Acceptance criteria body (required before recording evidence or marking DONE)')
         .option('--depends-on <ids>', 'Comma-separated dependency task selectors')
         .option('--files <patterns>', 'Comma-separated repository-relative file patterns')
         .option('--resources <names>', 'Comma-separated exclusive resource names')
@@ -180,7 +194,7 @@ export function registerTaskCommand(
     addSharedOrgTaskFlags(
       task
         .command('edit <task-id>')
-        .description('Edit an existing native Org task without overwriting evidence')
+        .description('Edit an existing native Org task without overwriting evidence (positional selectors require two-step --preview then --preview-hash <hash>)')
         .option('--title <text>', 'Updated task title')
         .option('--description <text>', 'Updated description body')
         .option('--criteria <text>', 'Updated acceptance criteria body')
@@ -202,7 +216,7 @@ export function registerTaskCommand(
 
   const removeCmd = addMutationPreviewFlags(
     addSharedOrgTaskFlags(
-      task.command('remove <task-id>').description('Remove an eligible TODO Org task'),
+      task.command('remove <task-id>').description('Remove an eligible TODO Org task (positional selectors require two-step --preview then --preview-hash <hash>)'),
       hiddenStorePathOption
     )
   );
@@ -217,7 +231,7 @@ export function registerTaskCommand(
     addSharedOrgTaskFlags(
       task
         .command('reorder <task-ids...>')
-        .description('Reorder selected sibling tasks under the same parent'),
+        .description('Reorder selected sibling tasks under the same parent (positional selectors require two-step --preview then --preview-hash <hash>)'),
       hiddenStorePathOption
     )
   );
@@ -232,7 +246,7 @@ export function registerTaskCommand(
     addSharedOrgTaskFlags(
       task
         .command('move <task-id>')
-        .description('Move a task subtree to another position or anchor task')
+        .description('Move a task subtree to another position or anchor task (positional selectors require two-step --preview then --preview-hash <hash>)')
         .option('--position <pos>', 'Top-level insertion position: start or end')
         .option('--before <task-id>', 'Move before an existing task selector')
         .option('--after <task-id>', 'Move after an existing task selector'),
@@ -250,17 +264,18 @@ export function registerTaskCommand(
     addSharedOrgTaskFlags(
       task
         .command('split <task-id>')
-        .description('Split a task into children or sibling replacements')
-        .addOption(new Option('--mode <mode>', 'Split strategy: children or siblings').choices(['children', 'siblings']))
+        .description('Split a task into children or sibling replacements (requires two-step --preview then --preview-hash <hash>)')
+        .addOption(new Option('--mode <mode>', 'Split strategy (required): children or siblings').choices(['children', 'siblings']))
         .option('--redirect <selector=labels>', 'Redirect one downstream reference to comma-separated split part labels (repeatable)', collectOption, [] as string[])
         .option(
           '--into <spec>',
-          'Replacement task as <id>=<title> or JSON object (repeatable, at least 2)',
+          'Replacement task JSON object {"id":"<label>","title":"<title>","criteria":"<acceptance>","description?":"<text>","dependsOn?":["<label>"]} (repeatable, at least 2; "id", "title", and "criteria" required). Example: --into \'{"id":"a","title":"Part A","criteria":"Unit test passes"}\'',
           collectOption,
           [] as string[]
         ),
       hiddenStorePathOption
-    )
+    ),
+    { required: true }
   );
   splitCmd.action(async (taskId: string) => {
     await runTaskAction<TaskSplitOptions>(splitCmd, async (options) => {

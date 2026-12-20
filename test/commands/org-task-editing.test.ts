@@ -2651,4 +2651,109 @@ describe('openspec task done/cancel/abort newlyReady hints', () => {
     expect(abortAloneJson).not.toHaveProperty('newlyReady');
     expect(abortAloneJson.blockedDownstream).toEqual([]);
   });
+
+  it('documents JSON --into schema, two-step preview flow, and actionable split/preview errors', async () => {
+    const splitHelp = await runCLI(['task', 'split', '--help'], { cwd: rootDir });
+    expect(splitHelp.exitCode, splitHelp.stderr).toBe(0);
+    expect(splitHelp.stdout).not.toContain('<id>=<title>');
+    expect(splitHelp.stdout).toContain('"criteria"');
+    expect(splitHelp.stdout).toContain('Example: --into');
+    expect(splitHelp.stdout).toContain('Step 1 (required):');
+    expect(splitHelp.stdout).toContain('Step 2 (required):');
+    expect(splitHelp.stdout).toContain('--preview-hash <hash>');
+
+    for (const subcommand of ['create', 'edit', 'move', 'remove', 'reorder']) {
+      const help = await runCLI(['task', subcommand, '--help'], { cwd: rootDir });
+      expect(help.exitCode, `${subcommand}: ${help.stderr}`).toBe(0);
+      const normalized = help.stdout.replace(/\s+/g, ' ');
+      expect(normalized, subcommand).toContain('--preview');
+      expect(normalized, subcommand).toContain('--preview-hash <hash>');
+      expect(normalized, subcommand).toContain('two-step --preview then --preview-hash <hash>');
+    }
+
+    await fs.writeFile(
+      tasksFile,
+      [
+        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
+        '* TODO Split Me',
+        ':PROPERTIES:',
+        ':ID: split-target',
+        ':END:',
+        '** Acceptance Criteria',
+        'Original passes.',
+        '',
+      ].join('\n'),
+      'utf-8'
+    );
+
+    const missingCriteriaRes = await runCLI(
+      [
+        'task',
+        'split',
+        'id:split-target',
+        '--change',
+        'ready-demo',
+        '--mode',
+        'children',
+        '--into',
+        'a=First part',
+        '--into',
+        'b=Second part',
+        '--preview',
+        '--json',
+      ],
+      { cwd: rootDir }
+    );
+    expect(missingCriteriaRes.exitCode).toBe(1);
+    const missingCriteriaStatus = JSON.parse(missingCriteriaRes.stdout).status[0];
+    expect(missingCriteriaStatus.code).toBe('missing_criteria');
+    expect(missingCriteriaStatus.message).toContain('--into \'{"id":"a","title":"Part A","criteria":"Tests pass"}\'');
+    expect(missingCriteriaStatus.fix).toContain('"criteria"');
+
+    const insufficientRes = await runCLI(
+      [
+        'task',
+        'split',
+        'id:split-target',
+        '--change',
+        'ready-demo',
+        '--mode',
+        'children',
+        '--into',
+        '{"id":"a","title":"First","criteria":"Pass"}',
+        '--json',
+      ],
+      { cwd: rootDir }
+    );
+    expect(insufficientRes.exitCode).toBe(1);
+    const insufficientStatus = JSON.parse(insufficientRes.stdout).status[0];
+    expect(insufficientStatus.code).toBe('insufficient_split_parts');
+    expect(insufficientStatus.fix).not.toContain('<id>=<title>');
+    expect(insufficientStatus.fix).toContain('"criteria"');
+
+    const previewRequiredRes = await runCLI(
+      [
+        'task',
+        'split',
+        'id:split-target',
+        '--change',
+        'ready-demo',
+        '--mode',
+        'children',
+        '--into',
+        '{"id":"a","title":"First","criteria":"Pass"}',
+        '--into',
+        '{"id":"b","title":"Second","criteria":"Pass"}',
+        '--json',
+      ],
+      { cwd: rootDir }
+    );
+    expect(previewRequiredRes.exitCode).toBe(1);
+    const previewRequiredStatus = JSON.parse(previewRequiredRes.stdout).status[0];
+    expect(previewRequiredStatus.code).toBe('split_preview_required');
+    expect(previewRequiredStatus.message).toContain('openspec task split id:split-target');
+    expect(previewRequiredStatus.message).toContain('--preview-hash <hash>');
+    expect(previewRequiredStatus.fix).toContain('--preview');
+  });
 });
