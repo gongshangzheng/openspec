@@ -349,7 +349,6 @@ function summarizeLoadedOrgGraph(
     source: loaded.source,
     persisted: loaded.persisted,
     ...(loaded.invalidationReason ? { invalidationReason: loaded.invalidationReason } : {}),
-    ...(loaded.persistenceWarning ? { warning: loaded.persistenceWarning } : {}),
   };
 }
 

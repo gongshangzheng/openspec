@@ -3,11 +3,19 @@ import * as http from 'node:http';
 import * as net from 'node:net';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { startOrgTaskGraphServer } from '../../src/core/org-task-graph-serve.js';
 
 const tempRoots: string[] = [];
 const runningServers: Array<{ close: () => Promise<void> }> = [];
+let previousCacheDir: string | undefined;
+
+beforeEach(async () => {
+  const cacheRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-graph-serve-cache-'));
+  tempRoots.push(cacheRoot);
+  previousCacheDir = process.env.OPENSPEC_CACHE_DIR;
+  process.env.OPENSPEC_CACHE_DIR = cacheRoot;
+});
 
 async function makeRoot(): Promise<string> {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-graph-serve-'));
@@ -77,6 +85,11 @@ async function canBind(port: number): Promise<boolean> {
 }
 
 afterEach(async () => {
+  if (previousCacheDir === undefined) {
+    delete process.env.OPENSPEC_CACHE_DIR;
+  } else {
+    process.env.OPENSPEC_CACHE_DIR = previousCacheDir;
+  }
   await Promise.all(runningServers.splice(0).map((server) => server.close()));
   await Promise.all(tempRoots.splice(0).map((root) => fs.rm(root, { recursive: true, force: true })));
 });
@@ -124,16 +137,22 @@ describe('read-only Org task graph HTTP service', () => {
     expect((await request(service.port, '/api/evidence?change=missing&task=id')).status).toBe(404);
   });
 
-  it('does not create graph files when rendering a page or snapshot', async () => {
+  it('does not create graph or view files in changeDir and serves on demand even if OS cache is unwritable', async () => {
     const root = await makeRoot();
     const changeDir = path.join(root, 'openspec', 'changes', 'sample-change');
+    const blockerFile = path.join(root, 'cache-blocker');
+    await fs.writeFile(blockerFile, 'not-a-dir', 'utf-8');
+    process.env.OPENSPEC_CACHE_DIR = blockerFile;
     const before = (await fs.readdir(changeDir)).sort();
     const service = await start(root);
 
     expect((await request(service.port, '/')).status).toBe(200);
     expect((await request(service.port, '/api/graph?change=sample-change')).status).toBe(200);
-    expect((await fs.readdir(changeDir)).sort()).toEqual(before);
-    expect(before).not.toContain('task-graph.json');
+    const after = (await fs.readdir(changeDir)).sort();
+    expect(after).toEqual(before);
+    expect(after).not.toContain('task-graph.json');
+    expect(after).not.toContain('graph.json');
+    expect(after).not.toContain('model.view.json');
   });
 
   it('closes watchers and releases its loopback port immediately', async () => {

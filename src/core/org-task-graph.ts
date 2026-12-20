@@ -290,8 +290,9 @@ export function buildOrgTaskGraphFromContent(
 }
 
 /**
- * Loads an Org change's persisted task graph via the shared store (reusing valid cache
- * or rebuilding/refreshing on mismatch) and projects it into an `OrgTaskGraph`.
+ * Loads an Org change's task graph via the shared OS cache store (reusing a
+ * matching cached graph or recomputing from tasks.org on miss) and projects it
+ * into an `OrgTaskGraph`.
  */
 export async function loadProjectedOrgTaskGraph(
   options: LoadOrgTaskGraphOptions
@@ -605,7 +606,7 @@ function orgTaskWaveClaimsConflict(
  * ordered mutex waves by greedy first-fit on the current wave: candidates are visited
  * in document order, join the current wave only when every declared write scope and
  * exclusive resource proves disjoint, and otherwise open the next wave. Nothing is
- * read from or written to `task-graph.json`, and no task state changes.
+ * written to the change directory or task graph cache, and no task state changes.
  */
 export function groupOrgTaskWaves(
   runnable: OrgTaskRunnableResult,

@@ -13,6 +13,7 @@ import {
   buildPersistedOrgTaskGraph,
   cleanupOrphanedOrgTaskTempFiles,
   computeOrgTaskSourceSha256,
+  resolveOrgTaskGraphCachePath,
   resolveOrgTaskGraphPaths,
   stageOrgTaskGraph,
   type PersistedOrgTaskGraph,
@@ -3456,9 +3457,11 @@ async function commitOrgTaskEdit<Plan extends OrgTaskEditPlanLike>(
       return { ...plan, applied: false };
     }
 
-    await cleanupOrphanedOrgTaskTempFiles([graphPaths.sourcePath, graphPaths.graphPath]);
-
     const nextSourceSha256 = computeOrgTaskSourceSha256(Buffer.from(plan.nextContent, 'utf-8'));
+    const graphPath = resolveOrgTaskGraphCachePath(graphPaths.cacheDir, nextSourceSha256);
+
+    await cleanupOrphanedOrgTaskTempFiles([graphPaths.sourcePath, graphPath]);
+
     const persistedGraph = buildPersistedOrgTaskGraph(nextDoc, {
       sourcePath: graphPaths.sourceRelativePath,
       sourceSha256: nextSourceSha256,
@@ -3470,16 +3473,6 @@ async function commitOrgTaskEdit<Plan extends OrgTaskEditPlanLike>(
       graphPaths.sourcePath,
       plan.nextContent
     );
-    let stagedGraph: StagedOrgTaskGraph;
-    try {
-      stagedGraph = await (hooks?.stageGraph ?? stageOrgTaskGraph)(
-        graphPaths.graphPath,
-        persistedGraph
-      );
-    } catch (error) {
-      await stagedSource.cleanup();
-      throw error;
-    }
 
     try {
       if (hooks?.publishSource) {
@@ -3488,34 +3481,35 @@ async function commitOrgTaskEdit<Plan extends OrgTaskEditPlanLike>(
         await stagedSource.publish();
       }
     } catch (error) {
-      await Promise.all([stagedSource.cleanup(), stagedGraph.cleanup()]);
+      await stagedSource.cleanup();
       throw error;
     }
 
-    // Source is now formally committed: any subsequent graph publish failure
-    // must report committed + repair_needed instead of rejecting as uncommitted.
+    // Source is now formally committed. Refreshing the OS cache is best-effort
+    // so unwritable cache directories or cache publish errors never fail a task
+    // write; subsequent reads recompute from tasks.org on demand.
+    let stagedGraph: StagedOrgTaskGraph | undefined;
     try {
+      stagedGraph = await (hooks?.stageGraph ?? stageOrgTaskGraph)(
+        graphPath,
+        persistedGraph
+      );
       if (hooks?.publishGraph) {
         await hooks.publishGraph(stagedGraph);
       } else {
         await stagedGraph.publish();
       }
-    } catch (error) {
-      await stagedGraph.cleanup();
-      const detail = error instanceof Error ? error.message : String(error);
+    } catch {
+      await stagedGraph?.cleanup();
       return {
         ...plan,
         applied: true,
         graph: {
-          path: graphPaths.graphPath,
+          path: graphPath,
           sourcePath: graphPaths.sourceRelativePath,
           sourceSha256: nextSourceSha256,
           status: 'repair_needed',
           persisted: false,
-          warning: {
-            code: 'graph_repair_needed',
-            message: `Committed ${graphPaths.sourcePath}, but failed to publish ${graphPaths.graphPath}: ${detail}. Do not replay this task mutation; the next read will rebuild the graph from source.`,
-          },
         },
       };
     }
@@ -3524,7 +3518,7 @@ async function commitOrgTaskEdit<Plan extends OrgTaskEditPlanLike>(
       ...plan,
       applied: true,
       graph: {
-        path: graphPaths.graphPath,
+        path: graphPath,
         sourcePath: graphPaths.sourceRelativePath,
         sourceSha256: nextSourceSha256,
         status: 'refreshed',
