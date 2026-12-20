@@ -1,11 +1,11 @@
 ---
 name: openspec-bulk-archive-change
-description: Archive multiple completed OpenSpec changes at once. Use when archiving several parallel changes. Also use for a plural archive request - "openspec bulk-archive", "opsx bulk-archive", "openspec archive all", or "openspec archive these changes".
-allowed-tools: Bash(openspec:*)
+description: Archive multiple completed OpenSpec changes at once. Use when archiving several parallel changes. Also use for a plural archive request - "tspec bulk-archive", "opsx bulk-archive", "tspec archive all", or "tspec archive these changes".
+allowed-tools: Bash(tspec:*)
 license: MIT
-compatibility: Requires openspec CLI.
+compatibility: Requires tspec CLI.
 metadata:
-  author: openspec
+  author: tspec
   version: "1.0"
 ---
 
@@ -17,13 +17,13 @@ If a change's documents no longer match the implemented requirements, update tha
 
 This skill allows you to batch-archive changes, handling spec conflicts intelligently by checking the codebase to determine what's actually implemented.
 
-**Store selection:** If targeting a registered store, run `openspec store list --json`, then pass `--store <id>` on all store-scoped CLI commands (treat `--store <id>` as sticky for the rest of the workflow). Every unscoped example of those commands below is shorthand: before running it, append the flag. Without a store, commands act on the nearest `openspec/` root.
+**Store selection:** If targeting a registered store, run `tspec store list --json`, then pass `--store <id>` on all store-scoped CLI commands (treat `--store <id>` as sticky for the rest of the workflow). Every unscoped example of those commands below is shorthand: before running it, append the flag. Without a store, commands act on the nearest `tspec/` root.
 
-**Project check:** Before any write (`new change`, `archive`, `sync`, or artifact edits), run `openspec list --json` (with `--store <id>` if a store is selected) and check `root` (a non-zero exit with `"root": null` is normal).
+**Project check:** Before any write (`new change`, `archive`, `sync`, or artifact edits), run `tspec list --json` (with `--store <id>` if a store is selected) and check `root` (a non-zero exit with `"root": null` is normal).
 - If an error starts with `Declared in` or `Invalid store declaration in`, stop before writing and show its `message` and `fix`.
 - **Auto-selected** (user did not name OpenSpec or this skill) with `"root": null`: drop OpenSpec and answer normally without mentioning OpenSpec setup.
-- **Explicit OpenSpec request** (user named or invoked OpenSpec/this skill) with `"root": null`: stop before writing and ask whether to run `openspec init`, pass `--store <id>`, or continue without OpenSpec.
-- Never run `openspec init` or create `openspec/` files as a side effect.
+- **Explicit OpenSpec request** (user named or invoked OpenSpec/this skill) with `"root": null`: stop before writing and ask whether to run `tspec init`, pass `--store <id>`, or continue without OpenSpec.
+- Never run `tspec init` or create `tspec/` files as a side effect. When a repository overrides the planning root (for example `.torcho/tspec/` via `TSPEC_DIR`), `tspec` does not modify `.gitignore` automatically; if `.torcho/` is ignored and you want to track planning docs, add `!.torcho/tspec/` manually.
 
 `<capability-path>` is the spec directory relative to `specs/` (for example, `user-auth` or `identity/user-auth`). Preserve the full path from each delta spec when resolving its main spec.
 
@@ -33,7 +33,7 @@ This skill allows you to batch-archive changes, handling spec conflicts intellig
 
 1. **Get active changes**
 
-   Run `openspec list --json` to get all active changes.
+   Run `tspec list --json` to get all active changes.
 
    If no active changes exist, inform user and stop.
 
@@ -49,7 +49,7 @@ This skill allows you to batch-archive changes, handling spec conflicts intellig
    **Load current archive inputs once for the selected root before batch validation:**
 
    Choose one selected change from this root and run
-   `openspec instructions archive --change "<selected-change>" --json` with the
+   `tspec instructions archive --change "<selected-change>" --json` with the
    same selected-root flags. This lookup is advisory and optional: it only supplies
    extra prompt inputs, so it must never block the batch. If it fails or returns
    invalid JSON — for example on an older CLI that does not support this command
@@ -73,14 +73,14 @@ This skill allows you to batch-archive changes, handling spec conflicts intellig
 
 3. **Batch validation - gather status for all selected changes**
 
-   Run `openspec list --json` once with the same selected-root flags for task
+   Run `tspec list --json` once with the same selected-root flags for task
    progress. If the lookup fails, returns invalid JSON, or omits any selected
    change, contains a duplicate selected change, or returns invalid counts,
    report the problem and stop before syncing or archiving the batch.
 
    For each selected change, collect:
 
-   a. **Artifact status** - Run `openspec status --change "<name>" --json`
+   a. **Artifact status** - Run `tspec status --change "<name>" --json`
       - Parse `schemaName`, `artifacts`, `planningHome`, `changeRoot`, `artifactPaths`, and `actionContext`
       - Note which artifacts are `done` vs other states
 
@@ -102,11 +102,11 @@ This skill allows you to batch-archive changes, handling spec conflicts intellig
         batches where some schemas have no `specs` artifact.
 
    d. **Archive target** - Compute each change's target name once and record it as that change's `<target-name>`
-      - Use the change name as-is when it already starts with a `YYYY-MM-DD-` prefix; otherwise prepend the current date as `YYYY-MM-DD-<name>` (same rule as `openspec archive`)
+      - Use the change name as-is when it already starts with a `YYYY-MM-DD-` prefix; otherwise prepend the current date as `YYYY-MM-DD-<name>` (same rule as `tspec archive`)
       - Check whether `<planningHome.changesDir>/archive/<target-name>` already exists
       - If it exists, or another selected change resolves to the same target name, mark every such change `Blocked` with `Archive directory already exists`
       - A blocked change is never synced or moved: show it as `Blocked` in the step 6 table, leave it out of conflict resolution (resolve its conflicts using only the other changes), and record it as Failed in step 8d
-      - Checking here, before any main spec is written, matches `openspec archive`: a collision found after sync would leave main specs rewritten for an archive that never happened
+      - Checking here, before any main spec is written, matches `tspec archive`: a collision found after sync would leave main specs rewritten for an archive that never happened
 
 4. **Detect spec conflicts**
 
@@ -187,7 +187,7 @@ This skill allows you to batch-archive changes, handling spec conflicts intellig
    Before step 8 writes the first main spec or moves any change, fetch every
    required specs-rule snapshot for the confirmed batch. For each change that will
    sync concrete `artifactPaths.specs.existingOutputPaths`, run
-   `openspec instructions specs --change "<name>" --json` exactly once with the
+   `tspec instructions specs --change "<name>" --json` exactly once with the
    same selected-root flags. Obtain all snapshots before the first write or move.
    If any lookup exits non-zero or returns invalid artifact-instruction JSON,
    identify the affected change, report the error, and stop the whole batch before
@@ -217,7 +217,7 @@ This skill allows you to batch-archive changes, handling spec conflicts intellig
       - If a change has no included delta specs, do not run the sync workflow for it.
 
    b. **Verify included delta specs before moving changeRoot**:
-      - Re-run the comparison only for delta specs in `includedDeltas` against main spec at `<planningHome.root>/openspec/specs/<capability-path>/spec.md` (use the store-aware `planningHome.root` from step 3 status JSON, not a hardcoded repo path).
+      - Re-run the comparison only for delta specs in `includedDeltas` against main spec at `<planningHome.root>/tspec/specs/<capability-path>/spec.md` (use the store-aware `planningHome.root` from step 3 status JSON, not a hardcoded repo path).
       - Verify that main specs are updated:
         - ADDED requirements present
         - MODIFIED requirements carrying scenario and description changes named in the delta, with their other scenarios intact
@@ -279,7 +279,7 @@ This skill allows you to batch-archive changes, handling spec conflicts intellig
 
 Example 1: Only one implemented
 ```text
-Conflict: <planningHome.root>/openspec/specs/auth/spec.md touched by [add-oauth, add-jwt]
+Conflict: <planningHome.root>/tspec/specs/auth/spec.md touched by [add-oauth, add-jwt]
 
 Checking add-oauth:
 - Delta adds "OAuth Provider Integration" requirement
@@ -294,7 +294,7 @@ Resolution: Only add-oauth is implemented. Will sync add-oauth specs only.
 
 Example 2: Both implemented
 ```text
-Conflict: <planningHome.root>/openspec/specs/api/spec.md touched by [add-rest-api, add-graphql]
+Conflict: <planningHome.root>/tspec/specs/api/spec.md touched by [add-rest-api, add-graphql]
 
 Checking add-rest-api (created 2026-01-10):
 - Delta adds "REST Endpoints" requirement
@@ -360,10 +360,10 @@ No active changes found. Create a new change to get started.
 - If archive target exists, fail that change but continue with others
 - Check every archive target in step 3, before the first main-spec write; a change whose target exists is never synced or moved
 - If sync is requested, run the `openspec-sync-specs` workflow inline if that skill is installed, or otherwise perform the delta-to-main-spec merge inline yourself (agent-driven either way) for each change with included delta specs
-- When you merge inline because the sync skill is not installed, keep its safeguards. Delete a spec whose last requirement the delta removes only if the change's `.openspec.yaml` declares `retire_capabilities: true`, the spec has no other authored sections, and its path resolves inside the real specs root; otherwise stop before writing. After the merge, run `openspec validate --specs` with the same selected-root flags, and treat a failure as a failed sync: stop and leave `changeRoot` where it is
+- When you merge inline because the sync skill is not installed, keep its safeguards. Delete a spec whose last requirement the delta removes only if the change's `.openspec.yaml` declares `retire_capabilities: true`, the spec has no other authored sections, and its path resolves inside the real specs root; otherwise stop before writing. After the merge, run `tspec validate --specs` with the same selected-root flags, and treat a failure as a failed sync: stop and leave `changeRoot` where it is
 - Carry the per-delta `includedDeltas` and `excludedDeltas` decisions into execution; sync and verify only included deltas
 - Report every excluded delta as `sync skipped` without treating the archive itself as skipped
-- Never archive a change while a spec sync is still in flight — run the sync inline and verify main specs at `<planningHome.root>/openspec/specs/<capability-path>/spec.md` before moving `changeRoot`
+- Never archive a change while a spec sync is still in flight — run the sync inline and verify main specs at `<planningHome.root>/tspec/specs/<capability-path>/spec.md` before moving `changeRoot`
 - Fetch archive inputs once per selected root before spec inspection or moves
 - Fetch all required specs-rule snapshots before the batch's first main-spec write or move
 - A failed archive-inputs lookup never blocks the batch; it proceeds with no context or guidance
@@ -374,4 +374,4 @@ No active changes found. Create a new change to get started.
 - Keep runtime inputs, conflict analysis, CLI-derived values, and artifact rules separate
 - Artifact rules constrain only written specs
 - Never copy runtime input or artifact-rule text verbatim into output files
-- For native Org changes (`spec-driven-org` or custom `.org` forks), check `openspec task ready --change "<name>" --json`, honor the hard `tasks.org` evidence gate and native `spec.org` merge/retirement on archive, and never create `tasks.md`
+- For native Org changes (`spec-driven-org` or custom `.org` forks), check `tspec task ready --change "<name>" --json`, honor the hard `tasks.org` evidence gate and native `spec.org` merge/retirement on archive, and never create `tasks.md`

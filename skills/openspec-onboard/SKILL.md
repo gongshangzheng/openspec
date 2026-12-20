@@ -1,11 +1,11 @@
 ---
 name: openspec-onboard
-description: Guided onboarding for OpenSpec - walk through a complete workflow cycle with narration and real codebase work. Also use when the user says "openspec onboard" or "opsx onboard".
-allowed-tools: Bash(openspec:*)
+description: Guided onboarding for OpenSpec - walk through a complete workflow cycle with narration and real codebase work. Also use when the user says "tspec onboard" or "opsx onboard".
+allowed-tools: Bash(tspec:*)
 license: MIT
-compatibility: Requires openspec CLI.
+compatibility: Requires tspec CLI.
 metadata:
-  author: openspec
+  author: tspec
   version: "1.0"
 ---
 
@@ -17,13 +17,13 @@ Guide the user through their first complete OpenSpec workflow cycle. This is a t
 
 **Living change:** Change documents and tasks are living: when new facts, constraints, errors, or missed tasks appear, check and update proposal, design, specs, and tasks as needed (including inserting or splitting tasks), following Org syntax and existing CLI steps.
 
-**Store selection:** If targeting a registered store, run `openspec store list --json`, then pass `--store <id>` on all store-scoped CLI commands (treat `--store <id>` as sticky for the rest of the workflow). Every unscoped example of those commands below is shorthand: before running it, append the flag. Without a store, commands act on the nearest `openspec/` root.
+**Store selection:** If targeting a registered store, run `tspec store list --json`, then pass `--store <id>` on all store-scoped CLI commands (treat `--store <id>` as sticky for the rest of the workflow). Every unscoped example of those commands below is shorthand: before running it, append the flag. Without a store, commands act on the nearest `tspec/` root.
 
-**Project check:** Before any write (`new change`, `archive`, `sync`, or artifact edits), run `openspec list --json` (with `--store <id>` if a store is selected) and check `root` (a non-zero exit with `"root": null` is normal).
+**Project check:** Before any write (`new change`, `archive`, `sync`, or artifact edits), run `tspec list --json` (with `--store <id>` if a store is selected) and check `root` (a non-zero exit with `"root": null` is normal).
 - If an error starts with `Declared in` or `Invalid store declaration in`, stop before writing and show its `message` and `fix`.
 - **Auto-selected** (user did not name OpenSpec or this skill) with `"root": null`: drop OpenSpec and answer normally without mentioning OpenSpec setup.
-- **Explicit OpenSpec request** (user named or invoked OpenSpec/this skill) with `"root": null`: stop before writing and ask whether to run `openspec init`, pass `--store <id>`, or continue without OpenSpec.
-- Never run `openspec init` or create `openspec/` files as a side effect.
+- **Explicit OpenSpec request** (user named or invoked OpenSpec/this skill) with `"root": null`: stop before writing and ask whether to run `tspec init`, pass `--store <id>`, or continue without OpenSpec.
+- Never run `tspec init` or create `tspec/` files as a side effect. When a repository overrides the planning root (for example `.torcho/tspec/` via `TSPEC_DIR`), `tspec` does not modify `.gitignore` automatically; if `.torcho/` is ignored and you want to track planning docs, add `!.torcho/tspec/` manually.
 
 ---
 
@@ -33,9 +33,9 @@ Before starting, check if the OpenSpec CLI is installed:
 
 ```bash
 # Unix/macOS
-openspec --version 2>&1 || echo "CLI_NOT_INSTALLED"
+tspec --version 2>&1 || echo "CLI_NOT_INSTALLED"
 # Windows (PowerShell)
-# if (Get-Command openspec -ErrorAction SilentlyContinue) { openspec --version } else { echo "CLI_NOT_INSTALLED" }
+# if (Get-Command tspec -ErrorAction SilentlyContinue) { tspec --version } else { echo "CLI_NOT_INSTALLED" }
 ```
 
 **If CLI not installed:**
@@ -181,14 +181,14 @@ Now let's create a change to hold our work.
 ```
 ## Creating a Change
 
-A "change" in OpenSpec is a container for all the thinking and planning around a piece of work. It lives at the `changeRoot` reported by `openspec status --change "<name>" --json` and holds your artifacts—proposal, specs, design, tasks.
+A "change" in OpenSpec is a container for all the thinking and planning around a piece of work. It lives at the `changeRoot` reported by `tspec status --change "<name>" --json` and holds your artifacts—proposal, specs, design, tasks.
 
 Let me create one for our task.
 ```
 
 **DO:** Create the change with a derived kebab-case name:
 ```bash
-openspec new change "<derived-name>"
+tspec new change "<derived-name>"
 ```
 
 **SHOW:**
@@ -265,9 +265,9 @@ Does this capture the intent? I can adjust before we save it.
 
 After approval, save the proposal:
 ```bash
-openspec instructions proposal --change "<name>" --json
+tspec instructions proposal --change "<name>" --json
 ```
-Then write the content to the `resolvedOutputPath` from `openspec instructions proposal --change "<name>" --json`.
+Then write the content to the `resolvedOutputPath` from `tspec instructions proposal --change "<name>" --json`.
 
 ```
 Proposal saved. This is your "why" document—you can always come back and refine it as understanding evolves.
@@ -290,7 +290,7 @@ For a small task like this, we might only need one spec file.
 
 **DO:** Resolve where the spec file should be created:
 ```bash
-openspec instructions specs --change "<name>" --json
+tspec instructions specs --change "<name>" --json
 # Use resolvedOutputPath from the JSON. If it is a glob, choose the concrete file path using the schema instruction and the change's context.
 ```
 
@@ -367,7 +367,7 @@ Here's the design:
 For a small task, this captures the key decisions without over-engineering.
 ```
 
-Save to the `resolvedOutputPath` from `openspec instructions design --change "<name>" --json`.
+Save to the `resolvedOutputPath` from `tspec instructions design --change "<name>" --json`.
 
 ---
 
@@ -407,7 +407,7 @@ Each checkbox becomes a unit of work in the apply phase. Does this task breakdow
 
 **PAUSE** - Wait for user approval/feedback.
 
-After approval, save to the `resolvedOutputPath` from `openspec instructions tasks --change "<name>" --json`.
+After approval, save to the `resolvedOutputPath` from `tspec instructions tasks --change "<name>" --json`.
 
 Then ask:
 > "Tasks are saved. Ready to implement?"
@@ -463,7 +463,7 @@ Archived changes become your project's decision history—you can always find th
 
 **DO:** Archive the change (`--yes` answers the confirmation prompts, which you cannot answer from a tool call):
 ```bash
-openspec archive "<name>" --yes
+tspec archive "<name>" --yes
 ```
 
 **SHOW:**
@@ -515,9 +515,9 @@ Ask me to start a change for something you want to build.
 If the user says they need to stop, want to pause, or seem disengaged:
 
 ```
-No problem! Your change is saved at the `changeRoot` reported by `openspec status --change "<name>" --json`.
+No problem! Your change is saved at the `changeRoot` reported by `tspec status --change "<name>" --json`.
 
-To pick up where we left off later, `openspec status --change "<name>" --json` shows exactly where the change stands.
+To pick up where we left off later, `tspec status --change "<name>" --json` shows exactly where the change stands.
 Offer one next step from the workflows available to you.
 
 The work won't be lost. Come back whenever you're ready.

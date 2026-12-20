@@ -29,7 +29,7 @@ ${inputLine}
    If a name is provided, use it. Otherwise:
    - Infer from conversation context if the user mentioned a change
    - Auto-select if only one active change exists
-   - If ambiguous, run \`openspec list --json\` to get available changes and ask the user to select one
+   - If ambiguous, run \`tspec list --json\` to get available changes and ask the user to select one
 
    When prompting, show all active changes returned by the list, including changes with \`status: "no-tasks"\`.
    Include the schema used for each change if available.
@@ -39,7 +39,7 @@ ${inputLine}
 
 2. **Check status to understand the schema**
    \`\`\`bash
-   openspec status --change "<name>" --json
+   tspec status --change "<name>" --json
    \`\`\`
    Parse the JSON to understand:
    - \`schemaName\`: The workflow being used (e.g., "spec-driven-org", "spec-driven")
@@ -49,12 +49,12 @@ ${inputLine}
 3. **Get planning context and load artifacts**
 
    \`\`\`bash
-   openspec instructions apply --change "<name>" --json
+   tspec instructions apply --change "<name>" --json
    \`\`\`
 
    This returns the change directory, \`contextFiles\` (artifact ID -> array of concrete file paths), \`taskTrackingConfigured\`, and top-level \`tasks\` and \`progress\` aggregated from every concrete file matched by the schema's \`apply.tracks\` configuration that could be read. Read all available artifacts from \`contextFiles\`.
 
-   Treat apply \`state\` and \`instruction\` as context, not a verification verdict. Do not implement tasks or archive the change during verification, and under read-only \`verifier\` semantics never edit business source files, modify planning artifacts, or mutate task states (\`tasks.md\` checkboxes or \`openspec task\` state commands).
+   Treat apply \`state\` and \`instruction\` as context, not a verification verdict. Do not implement tasks or archive the change during verification, and under read-only \`verifier\` semantics never edit business source files, modify planning artifacts, or mutate task states (\`tasks.md\` checkboxes or \`tspec task\` state commands).
 
 4. **Initialize verification report structure**
 
@@ -84,7 +84,7 @@ ${inputLine}
    - If \`progress.remaining\` is greater than 0:
      - Add CRITICAL issue for each listed incomplete task. If the remaining count exceeds the listed incomplete tasks, also report the incomplete checkboxes without descriptions and recommend adding descriptions and completing them. Do not infer completion from the listed tasks alone.
      - Recommendation: "Complete task: <description>" or "Mark as done if already implemented"
-   - **Org tracked tasks (\`.org\`)**: when the schema tracks \`.org\` tasks (\`spec-driven-org\` or custom \`.org\` forks), also run \`openspec task ready --change "<name>" --json\` to confirm every leaf task in \`tasks.org\` is \`DONE\` with fresh \`PASS\` evidence (or explicitly cancelled without breaking downstream delivery, and never create a \`tasks.md\` projection); treat incomplete tasks or missing/stale evidence as CRITICAL issues with \`openspec task evidence\` / \`openspec task done\` recommendations
+   - **Org tracked tasks (\`.org\`)**: when the schema tracks \`.org\` tasks (\`spec-driven-org\` or custom \`.org\` forks), also run \`tspec task ready --change "<name>" --json\` to confirm every leaf task in \`tasks.org\` is \`DONE\` with fresh \`PASS\` evidence (or explicitly cancelled without breaking downstream delivery, and never create a \`tasks.md\` projection); treat incomplete tasks or missing/stale evidence as CRITICAL issues with \`tspec task evidence\` / \`tspec task done\` recommendations
 
    **Spec Coverage**:
    - If status marks the spec artifact skipped by \`skip_specs: true\`, or the schema defines no spec artifact (no artifact whose \`artifactPaths.<id>.outputPath\` is under \`specs/\`), report the spec-dependent checks as not applicable.
@@ -98,10 +98,10 @@ ${inputLine}
        - Add CRITICAL issue: "Requirement not found: <requirement name>"
        - Recommendation: "Implement requirement X: <description>"
      - For each REMOVED requirement, the change asks for the behavior to be gone, so invert the check:
-       - A REMOVED block carries only the requirement name and any \`**Reason**\`/\`**Migration**\` notes, so the delta does not describe the behavior itself. Before searching, read the baseline requirement in the main spec at \`<planningHome.root>/openspec/specs/<capability-path>/spec.md\`, using the same capability path as the delta spec. Match it by exact normalized name, the rule OpenSpec uses when it applies REMOVED blocks: the heading text after \`Requirement:\`, trimmed, with a closing \`#\` run dropped only when a space or tab precedes it (so \`C#\` keeps its \`#\`), compared case-sensitively. A similarly worded heading is not a match; a rename belongs under RENAMED. Its body and scenarios are the evidence for the behavior that must be gone; never search from the requirement name alone.
-       - If that file holds no requirement with that exact normalized name - for example because an earlier sync already applied the removal, or a similarly named ADDED requirement replaced it - recover the baseline from the same file's history, in the planning repository rather than the current directory: \`git -C "<planningHome.root>" log -p -- openspec/specs/<capability-path>/spec.md\`, or \`git -C "<planningHome.root>" show <commit>^:./openspec/specs/<capability-path>/spec.md\` once you have identified the commit that applied the removal. Empty output means the pathspec matched nothing, not that there is no baseline: \`git log\` reports an unmatched path as success, so re-check the path before drawing any conclusion from silence.
+       - A REMOVED block carries only the requirement name and any \`**Reason**\`/\`**Migration**\` notes, so the delta does not describe the behavior itself. Before searching, read the baseline requirement in the main spec at \`<planningHome.root>/tspec/specs/<capability-path>/spec.md\`, using the same capability path as the delta spec. Match it by exact normalized name, the rule OpenSpec uses when it applies REMOVED blocks: the heading text after \`Requirement:\`, trimmed, with a closing \`#\` run dropped only when a space or tab precedes it (so \`C#\` keeps its \`#\`), compared case-sensitively. A similarly worded heading is not a match; a rename belongs under RENAMED. Its body and scenarios are the evidence for the behavior that must be gone; never search from the requirement name alone.
+       - If that file holds no requirement with that exact normalized name - for example because an earlier sync already applied the removal, or a similarly named ADDED requirement replaced it - recover the baseline from the same file's history, in the planning repository rather than the current directory: \`git -C "<planningHome.root>" log -p -- tspec/specs/<capability-path>/spec.md\`, or \`git -C "<planningHome.root>" show <commit>^:./tspec/specs/<capability-path>/spec.md\` once you have identified the commit that applied the removal. Empty output means the pathspec matched nothing, not that there is no baseline: \`git log\` reports an unmatched path as success, so re-check the path before drawing any conclusion from silence.
        - A baseline that adds nothing to its own title - no body beyond a restatement of the name, no scenarios - is unusable evidence, the same as a missing one. If no usable baseline is available in either place, mark **Spec Coverage** as not verified for that entry with the reason and stop there: do not search, and never count an unsearched removal as passing.
-       - Search codebase for that behavior. Matches in \`openspec/\` artifacts or docs, or in code that serves only the Migration note or an ADDED requirement, are not evidence by themselves. Report any code path that still delivers the removed behavior, including one shared with an ADDED requirement.
+       - Search codebase for that behavior. Matches in \`tspec/\` artifacts or docs, or in code that serves only the Migration note or an ADDED requirement, are not evidence by themselves. Report any code path that still delivers the removed behavior, including one shared with an ADDED requirement.
        - Finding no implementation is the expected result, but only once the baseline behavior was the thing you searched for. Never report a REMOVED requirement as "Requirement not found" or recommend implementing it.
        - If the behavior is still present:
          - Add CRITICAL issue: "Removed requirement still implemented: <requirement name>"
@@ -109,7 +109,7 @@ ${inputLine}
      - For each RENAMED entry (\`FROM:\`/\`TO:\`), the name changes but the behavior stays, so check the TO requirement for that unchanged behavior:
        - Do not report the FROM name as missing, and do not require code symbols, identifiers, or file names to be renamed.
        - If the TO name also appears under MODIFIED, its behavior is checked there against the MODIFIED text; skip it here.
-       - Otherwise, read the baseline requirement in the main spec at \`<planningHome.root>/openspec/specs/<capability-path>/spec.md\`, using the same capability path as the delta spec: the requirement under the FROM name, or under the TO name only when the FROM name is absent because the main spec is already synced. Its body and scenarios are the evidence for the behavior the TO requirement keeps.
+       - Otherwise, read the baseline requirement in the main spec at \`<planningHome.root>/tspec/specs/<capability-path>/spec.md\`, using the same capability path as the delta spec: the requirement under the FROM name, or under the TO name only when the FROM name is absent because the main spec is already synced. Its body and scenarios are the evidence for the behavior the TO requirement keeps.
        - Search codebase for that behavior and assess if it is still implemented.
        - If it appears unimplemented:
          - Add CRITICAL issue: "Renamed requirement not found: <TO name>"
@@ -203,13 +203,13 @@ ${inputLine}
 
 **Verification Heuristics**
 
-- **Read-only verifier**: Never edit business source files, modify planning artifacts, or mutate task states (\`tasks.md\` checkboxes or \`openspec task done\`/\`reopen\`/\`evidence\`); report findings and recommendations for the caller instead.
+- **Read-only verifier**: Never edit business source files, modify planning artifacts, or mutate task states (\`tasks.md\` checkboxes or \`tspec task done\`/\`reopen\`/\`evidence\`); report findings and recommendations for the caller instead.
 - **Completeness**: Focus on objective checklist items (checkboxes, requirements list)
 - **Correctness**: Use keyword search, file path analysis, reasonable inference - don't require perfect certainty
 - **Coherence**: Look for glaring inconsistencies, don't nitpick style
 - **False Positives**: When uncertain, prefer SUGGESTION over WARNING, WARNING over CRITICAL
 - **Actionability**: Every issue must have a specific recommendation with file/line references where applicable
-- **Native Org artifacts (\`.org\`)**: For \`spec-driven-org\` or custom \`.org\` forks, inspect the 5-file layout: \`specs/<capability-path>/spec.org\` (\`* ADDED/MODIFIED/REMOVED/RENAMED Requirements\`, \`** Requirement:\`, \`*** Scenario:\`), optional \`design.org\` (architecture, module breakdown, technical trade-offs, risks, and boundaries), optional \`model.mmd\` (core state-machine and execution-flow abstractions in Mermaid \`stateDiagram-v2\` with \`state "Title" as ID\`, \`event [guard] / effect # note\`, and \`note right of ID ... end note\`; \`scope=persistent target=<kebab-id>\` promotes to \`openspec/models/<target>.mmd\` on archive while ephemeral models archive only with the change), and \`tasks.org\` (via \`openspec task ready --change "<name>" --json\`). Never create or require \`tasks.md\`, \`spec.md\`, or \`model.view.json\` projections
+- **Native Org artifacts (\`.org\`)**: For \`spec-driven-org\` or custom \`.org\` forks, inspect the 5-file layout: \`specs/<capability-path>/spec.org\` (\`* ADDED/MODIFIED/REMOVED/RENAMED Requirements\`, \`** Requirement:\`, \`*** Scenario:\`), optional \`design.org\` (architecture, module breakdown, technical trade-offs, risks, and boundaries), optional \`model.mmd\` (core state-machine and execution-flow abstractions in Mermaid \`stateDiagram-v2\` with \`state "Title" as ID\`, \`event [guard] / effect # note\`, and \`note right of ID ... end note\`; \`scope=persistent target=<kebab-id>\` promotes to \`tspec/models/<target>.mmd\` on archive while ephemeral models archive only with the change), and \`tasks.org\` (via \`tspec task ready --change "<name>" --json\`). Never create or require \`tasks.md\`, \`spec.md\`, or \`model.view.json\` projections
 
 **Output Format**
 
@@ -224,13 +224,13 @@ Use clear markdown with:
 export function getVerifyChangeSkillTemplate(): SkillTemplate {
   return {
     name: 'openspec-verify-change',
-    description: 'Verify implementation matches OpenSpec change artifacts. Use when the user wants to validate that implementation is complete, correct, and coherent before archiving. Also use when the user says "openspec verify" or "opsx verify".',
+    description: 'Verify implementation matches OpenSpec change artifacts. Use when the user wants to validate that implementation is complete, correct, and coherent before archiving. Also use when the user says "tspec verify" or "opsx verify".',
     instructions: getVerifyInstructions(
       '**Input**: Optionally specify a change name. If omitted, check if it can be inferred from conversation context. If vague or ambiguous you MUST prompt for available changes.'
     ),
     license: 'MIT',
-    compatibility: 'Requires openspec CLI.',
-    metadata: { author: 'openspec', version: '1.0' },
+    compatibility: 'Requires tspec CLI.',
+    metadata: { author: 'tspec', version: '1.0' },
   };
 }
 

@@ -1,11 +1,11 @@
 ---
 name: openspec-archive-change
-description: Archive a completed OpenSpec change in the experimental workflow. Use when the user wants to finalize and archive a change after implementation is complete. Also use when the user says "openspec archive" or "opsx archive".
-allowed-tools: Bash(openspec:*)
+description: Archive a completed OpenSpec change in the experimental workflow. Use when the user wants to finalize and archive a change after implementation is complete. Also use when the user says "tspec archive" or "opsx archive".
+allowed-tools: Bash(tspec:*)
 license: MIT
-compatibility: Requires openspec CLI.
+compatibility: Requires tspec CLI.
 metadata:
-  author: openspec
+  author: tspec
   version: "1.0"
 ---
 
@@ -15,13 +15,13 @@ Archive a completed change in the experimental workflow.
 
 If the change documents no longer match the implemented requirements, update proposal, design, specs, or tasks and re-verify before archiving.
 
-**Store selection:** If targeting a registered store, run `openspec store list --json`, then pass `--store <id>` on all store-scoped CLI commands (treat `--store <id>` as sticky for the rest of the workflow). Every unscoped example of those commands below is shorthand: before running it, append the flag. Without a store, commands act on the nearest `openspec/` root.
+**Store selection:** If targeting a registered store, run `tspec store list --json`, then pass `--store <id>` on all store-scoped CLI commands (treat `--store <id>` as sticky for the rest of the workflow). Every unscoped example of those commands below is shorthand: before running it, append the flag. Without a store, commands act on the nearest `tspec/` root.
 
-**Project check:** Before any write (`new change`, `archive`, `sync`, or artifact edits), run `openspec list --json` (with `--store <id>` if a store is selected) and check `root` (a non-zero exit with `"root": null` is normal).
+**Project check:** Before any write (`new change`, `archive`, `sync`, or artifact edits), run `tspec list --json` (with `--store <id>` if a store is selected) and check `root` (a non-zero exit with `"root": null` is normal).
 - If an error starts with `Declared in` or `Invalid store declaration in`, stop before writing and show its `message` and `fix`.
 - **Auto-selected** (user did not name OpenSpec or this skill) with `"root": null`: drop OpenSpec and answer normally without mentioning OpenSpec setup.
-- **Explicit OpenSpec request** (user named or invoked OpenSpec/this skill) with `"root": null`: stop before writing and ask whether to run `openspec init`, pass `--store <id>`, or continue without OpenSpec.
-- Never run `openspec init` or create `openspec/` files as a side effect.
+- **Explicit OpenSpec request** (user named or invoked OpenSpec/this skill) with `"root": null`: stop before writing and ask whether to run `tspec init`, pass `--store <id>`, or continue without OpenSpec.
+- Never run `tspec init` or create `tspec/` files as a side effect. When a repository overrides the planning root (for example `.torcho/tspec/` via `TSPEC_DIR`), `tspec` does not modify `.gitignore` automatically; if `.torcho/` is ignored and you want to track planning docs, add `!.torcho/tspec/` manually.
 
 `<capability-path>` is the spec directory relative to `specs/` (for example, `user-auth` or `identity/user-auth`). Preserve the full path from each delta spec when resolving its main spec.
 
@@ -34,7 +34,7 @@ If the change documents no longer match the implemented requirements, update pro
    If a name is provided, use it. Otherwise:
    - Infer from conversation context if the user mentioned a change
    - Auto-select if only one active change exists
-   - If ambiguous, run `openspec list --json` to get available changes and ask the user to select one
+   - If ambiguous, run `tspec list --json` to get available changes and ask the user to select one
 
    When prompting, show only active changes (not already archived).
    Include the schema used for each change if available.
@@ -45,7 +45,7 @@ If the change documents no longer match the implemented requirements, update pro
 
    After resolving the selected change and planning root, run:
    ```bash
-   openspec instructions archive --change "<name>" --json
+   tspec instructions archive --change "<name>" --json
    ```
    Keep the same selected-root flags on this command. This lookup is advisory and
    optional: it only supplies extra prompt inputs, so it must never block archiving.
@@ -70,7 +70,7 @@ If the change documents no longer match the implemented requirements, update pro
 
 2. **Check artifact completion status**
 
-   Run `openspec status --change "<name>" --json` to check artifact completion.
+   Run `tspec status --change "<name>" --json` to check artifact completion.
 
    Parse the JSON to understand:
    - `schemaName`: The workflow being used
@@ -84,7 +84,7 @@ If the change documents no longer match the implemented requirements, update pro
 
 3. **Check task completion status**
 
-   Run `openspec list --json` with the same selected-root flags and find the
+   Run `tspec list --json` with the same selected-root flags and find the
    entry in `changes` whose `name` exactly matches the selected change.
    Require exactly one match and nonnegative integer `totalTasks` and
    `completedTasks`, with `completedTasks <= totalTasks`. The CLI resolves
@@ -107,12 +107,12 @@ If the change documents no longer match the implemented requirements, update pro
    **If `totalTasks` is zero:** Proceed without a task-related warning.
 
    **Native Org task evidence gate (`spec-driven-org` or custom `.org` forks):**
-   - If the active schema tracks `.org` tasks (`tasks.org`), also run `openspec task ready --change "<name>" --json` with the same selected-root flags to check that every leaf task is `DONE` with fresh, non-stale `PASS` evidence (or explicitly cancelled without breaking downstream delivery) — never create or update a `tasks.md` projection
-   - Unlike Markdown task warnings, `openspec archive` runs full fallback validation (specs, optional `model.mmd`, and `tasks.org` graph, ignoring incremental validation cache) and enforces a hard Org evidence gate: unverified or stale `tasks.org` entries block archiving even when `-y` / `--yes` is passed; only explicit `--no-validate` bypasses the gate with a warning
+   - If the active schema tracks `.org` tasks (`tasks.org`), also run `tspec task ready --change "<name>" --json` with the same selected-root flags to check that every leaf task is `DONE` with fresh, non-stale `PASS` evidence (or explicitly cancelled without breaking downstream delivery) — never create or update a `tasks.md` projection
+   - Unlike Markdown task warnings, `tspec archive` runs full fallback validation (specs, optional `model.mmd`, and `tasks.org` graph, ignoring incremental validation cache) and enforces a hard Org evidence gate: unverified or stale `tasks.org` entries block archiving even when `-y` / `--yes` is passed; only explicit `--no-validate` bypasses the gate with a warning
 
 4. **Assess delta spec sync state**
 
-   **Check the archive target first:** Record the target name as `<target-name>`: use the change name as-is when it already starts with a `YYYY-MM-DD-` prefix; otherwise prepend the current date as `YYYY-MM-DD-<change-name>`. Never stack a second date (same rule as `openspec archive`).
+   **Check the archive target first:** Record the target name as `<target-name>`: use the change name as-is when it already starts with a `YYYY-MM-DD-` prefix; otherwise prepend the current date as `YYYY-MM-DD-<change-name>`. Never stack a second date (same rule as `tspec archive`).
 
    If `<planningHome.changesDir>/archive/<target-name>` already exists, stop before writing any main spec. Report the collision, name any main specs this run already synced, leave `changeRoot` where it is, and suggest renaming the existing archive or this change.
 
@@ -122,12 +122,12 @@ If the change documents no longer match the implemented requirements, update pro
    delta specs from other artifacts.
 
    **If delta specs exist:**
-   - Compare each delta spec with its corresponding main spec at `<planningHome.root>/openspec/specs/<capability-path>/spec.md` (use the store-aware `planningHome.root` from step 2, not a hardcoded repo path)
+   - Compare each delta spec with its corresponding main spec at `<planningHome.root>/tspec/specs/<capability-path>/spec.md` (use the store-aware `planningHome.root` from step 2, not a hardcoded repo path)
    - A missing main spec is **not automatically** "already synced". For a new capability, the main spec is an *output* of the sync, not an input:
      - If the delta has MODIFIED or RENAMED requirements, report that only ADDED requirements can create a new main spec and mark that capability as sync-blocked. Never invent a requirement that has no current version.
      - Otherwise, if the delta has only REMOVED requirements and the change's `.openspec.yaml` declares `retire_capabilities: true`, the capability is already retired: count it as already synced, warn that there is nothing left to remove, and do not recreate the main spec. Apply this rule both now and when verifying a completed sync.
-     - Otherwise, if the delta has no ADDED requirements, report that no sync is possible and mark that capability as sync-blocked. For a REMOVED-only delta, warn that there is no main spec to remove from and leave the main-spec tree unchanged. `openspec archive` refuses the unmarked REMOVED-only case with `Spec must have at least one requirement`.
-     - Otherwise, count the capability as needing sync and name it in the summary (`<capability-path>: new main spec will be created`). If the delta also has REMOVED requirements, warn that they will be ignored because there is no main spec to remove from. The sync creates the main spec from only the delta's ADDED requirements, exactly as `openspec archive` does.
+     - Otherwise, if the delta has no ADDED requirements, report that no sync is possible and mark that capability as sync-blocked. For a REMOVED-only delta, warn that there is no main spec to remove from and leave the main-spec tree unchanged. `tspec archive` refuses the unmarked REMOVED-only case with `Spec must have at least one requirement`.
+     - Otherwise, count the capability as needing sync and name it in the summary (`<capability-path>: new main spec will be created`). If the delta also has REMOVED requirements, warn that they will be ignored because there is no main spec to remove from. The sync creates the main spec from only the delta's ADDED requirements, exactly as `tspec archive` does.
    - Determine what changes would be applied (adds, modifications, removals, renames)
    - Continue assessing the remaining capabilities even when one is sync-blocked. Show a combined summary before prompting.
 
@@ -145,7 +145,7 @@ If the change documents no longer match the implemented requirements, update pro
    Check the archive target again now. If `<planningHome.changesDir>/archive/<target-name>` exists, stop before writing any main spec, leave `changeRoot` where it is, and suggest renaming the existing archive or this change.
 
    Before a selected sync writes any main spec, run
-   `openspec instructions specs --change "<name>" --json` once with the same
+   `tspec instructions specs --change "<name>" --json` once with the same
    selected-root flags. Require a zero exit status and valid artifact-instruction
    JSON. If the lookup fails or returns invalid JSON, report the error and stop
    before writing any main spec or moving the change. A valid response with omitted
@@ -176,7 +176,7 @@ If the change documents no longer match the implemented requirements, update pro
 
 5. **Perform the archive**
 
-   For native Org schemas (`spec-driven-org` or custom `.org` forks), running `openspec archive "<name>"` runs full fallback validation across specs, optional `model.mmd`, and `tasks.org` (unless `--no-validate` is passed), enforces the `tasks.org` evidence gate, merges or retires native `<planningHome.root>/openspec/specs/<capability-path>/spec.org` specs idempotently (respecting `retire_capabilities: true`), promotes persistent `model.mmd` (`scope=persistent target=<kebab-id>`) transactionally to `<planningHome.root>/openspec/models/<target>.mmd` (isolated per file with no global entity registry; ephemeral models archive only with the change), and archives `changeRoot` without creating `tasks.md` or `model.view.json`.
+   For native Org schemas (`spec-driven-org` or custom `.org` forks), running `tspec archive "<name>"` runs full fallback validation across specs, optional `model.mmd`, and `tasks.org` (unless `--no-validate` is passed), enforces the `tasks.org` evidence gate, merges or retires native `<planningHome.root>/tspec/specs/<capability-path>/spec.org` specs idempotently (respecting `retire_capabilities: true`), promotes persistent `model.mmd` (`scope=persistent target=<kebab-id>`) transactionally to `<planningHome.root>/tspec/models/<target>.mmd` (isolated per file with no global entity registry; ephemeral models archive only with the change), and archives `changeRoot` without creating `tasks.md` or `model.view.json`.
 
    Create an `archive` directory under `planningHome.changesDir` if it doesn't exist:
    ```bash
@@ -217,12 +217,12 @@ If the change documents no longer match the implemented requirements, update pro
 
 **Guardrails**
 - Announce the selected change; prompt for selection when it is ambiguous
-- Use artifact graph (openspec status --json) for completion checking
+- Use artifact graph (tspec status --json) for completion checking
 - Don't block archive on warnings - just inform and confirm
 - Preserve .openspec.yaml when moving to archive (it moves with the directory)
 - Show clear summary of what happened
 - If sync is requested, run the `openspec-sync-specs` workflow inline if that skill is installed, or otherwise perform the delta-to-main-spec merge inline yourself (agent-driven either way)
-- When you merge inline because the sync skill is not installed, keep its safeguards. Delete a spec whose last requirement the delta removes only if the change's `.openspec.yaml` declares `retire_capabilities: true`, the spec has no other authored sections, and its path resolves inside the real specs root; otherwise stop before writing. After the merge, run `openspec validate --specs` with the same selected-root flags, and treat a failure as a failed sync: stop and leave `changeRoot` where it is
+- When you merge inline because the sync skill is not installed, keep its safeguards. Delete a spec whose last requirement the delta removes only if the change's `.openspec.yaml` declares `retire_capabilities: true`, the spec has no other authored sections, and its path resolves inside the real specs root; otherwise stop before writing. After the merge, run `tspec validate --specs` with the same selected-root flags, and treat a failure as a failed sync: stop and leave `changeRoot` where it is
 - Never archive while a spec sync is still in flight — run the sync inline and verify the main specs before moving `changeRoot`
 - If delta specs exist, always run the sync assessment and show the combined summary before prompting
 - Apply relevant runtime context and report conflicts; operation guidance remains advisory
@@ -230,4 +230,4 @@ If the change documents no longer match the implemented requirements, update pro
 - Existing CLI checks, resolved paths, prompts, and command contracts are unchanged
 - Artifact rules constrain only the specs being written and are never operation guidance
 - Never copy runtime context, operation guidance, or artifact-rule text verbatim into output files
-- For native Org schemas (`spec-driven-org` or custom `.org` forks), check `openspec task ready --change "<name>" --json`, honor full fallback validation and the hard Org evidence gate (`-y` does not bypass; only explicit `--no-validate` bypasses with a warning), sync/retire native `spec.org` specs, promote persistent `model.mmd` to `openspec/models/<target>.mmd` (leaving ephemeral models in the archive only), and never create `tasks.md` or `model.view.json`
+- For native Org schemas (`spec-driven-org` or custom `.org` forks), check `tspec task ready --change "<name>" --json`, honor full fallback validation and the hard Org evidence gate (`-y` does not bypass; only explicit `--no-validate` bypasses with a warning), sync/retire native `spec.org` specs, promote persistent `model.mmd` to `tspec/models/<target>.mmd` (leaving ephemeral models in the archive only), and never create `tasks.md` or `model.view.json`

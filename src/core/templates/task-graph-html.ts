@@ -1,5 +1,5 @@
 /**
- * Fixed HTML template for `openspec task graph --format html`.
+ * Fixed HTML template for `tspec task graph --format html`.
  *
  * The template is a pure constant: importing this module reads no file, no
  * clock, and no random source. It carries the complete inline stylesheet and

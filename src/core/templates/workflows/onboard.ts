@@ -27,11 +27,11 @@ const QUICK_REFERENCE_INVITE =
 export function getOnboardSkillTemplate(): SkillTemplate {
   return {
     name: 'openspec-onboard',
-    description: 'Guided onboarding for OpenSpec - walk through a complete workflow cycle with narration and real codebase work. Also use when the user says "openspec onboard" or "opsx onboard".',
+    description: 'Guided onboarding for OpenSpec - walk through a complete workflow cycle with narration and real codebase work. Also use when the user says "tspec onboard" or "opsx onboard".',
     instructions: getOnboardInstructions(),
     license: 'MIT',
-    compatibility: 'Requires openspec CLI.',
-    metadata: { author: 'openspec', version: '1.0' },
+    compatibility: 'Requires tspec CLI.',
+    metadata: { author: 'tspec', version: '1.0' },
   };
 }
 
@@ -54,9 +54,9 @@ Before starting, check if the OpenSpec CLI is installed:
 
 \`\`\`bash
 # Unix/macOS
-openspec --version 2>&1 || echo "CLI_NOT_INSTALLED"
+tspec --version 2>&1 || echo "CLI_NOT_INSTALLED"
 # Windows (PowerShell)
-# if (Get-Command openspec -ErrorAction SilentlyContinue) { openspec --version } else { echo "CLI_NOT_INSTALLED" }
+# if (Get-Command tspec -ErrorAction SilentlyContinue) { tspec --version } else { echo "CLI_NOT_INSTALLED" }
 \`\`\`
 
 **If CLI not installed:**
@@ -202,14 +202,14 @@ Now let's create a change to hold our work.
 \`\`\`
 ## Creating a Change
 
-A "change" in OpenSpec is a container for all the thinking and planning around a piece of work. It lives at the \`changeRoot\` reported by \`openspec status --change "<name>" --json\` and holds your artifacts—proposal, specs, design, tasks.
+A "change" in OpenSpec is a container for all the thinking and planning around a piece of work. It lives at the \`changeRoot\` reported by \`tspec status --change "<name>" --json\` and holds your artifacts—proposal, specs, design, tasks.
 
 Let me create one for our task.
 \`\`\`
 
 **DO:** Create the change with a derived kebab-case name:
 \`\`\`bash
-openspec new change "<derived-name>"
+tspec new change "<derived-name>"
 \`\`\`
 
 **SHOW:**
@@ -286,9 +286,9 @@ Does this capture the intent? I can adjust before we save it.
 
 After approval, save the proposal:
 \`\`\`bash
-openspec instructions proposal --change "<name>" --json
+tspec instructions proposal --change "<name>" --json
 \`\`\`
-Then write the content to the \`resolvedOutputPath\` from \`openspec instructions proposal --change "<name>" --json\`.
+Then write the content to the \`resolvedOutputPath\` from \`tspec instructions proposal --change "<name>" --json\`.
 
 \`\`\`
 Proposal saved. This is your "why" document—you can always come back and refine it as understanding evolves.
@@ -311,7 +311,7 @@ For a small task like this, we might only need one spec file.
 
 **DO:** Resolve where the spec file should be created:
 \`\`\`bash
-openspec instructions specs --change "<name>" --json
+tspec instructions specs --change "<name>" --json
 # Use resolvedOutputPath from the JSON. If it is a glob, choose the concrete file path using the schema instruction and the change's context.
 \`\`\`
 
@@ -388,7 +388,7 @@ Here's the design:
 For a small task, this captures the key decisions without over-engineering.
 \`\`\`
 
-Save to the \`resolvedOutputPath\` from \`openspec instructions design --change "<name>" --json\`.
+Save to the \`resolvedOutputPath\` from \`tspec instructions design --change "<name>" --json\`.
 
 ---
 
@@ -428,7 +428,7 @@ Each checkbox becomes a unit of work in the apply phase. Does this task breakdow
 
 **PAUSE** - Wait for user approval/feedback.
 
-After approval, save to the \`resolvedOutputPath\` from \`openspec instructions tasks --change "<name>" --json\`.
+After approval, save to the \`resolvedOutputPath\` from \`tspec instructions tasks --change "<name>" --json\`.
 
 Then ask:
 > "Tasks are saved. Ready to implement?"
@@ -484,7 +484,7 @@ Archived changes become your project's decision history—you can always find th
 
 **DO:** Archive the change (\`--yes\` answers the confirmation prompts, which you cannot answer from a tool call):
 \`\`\`bash
-openspec archive "<name>" --yes
+tspec archive "<name>" --yes
 \`\`\`
 
 **SHOW:**
@@ -536,9 +536,9 @@ ${NEXT_STEP_INVITE}
 If the user says they need to stop, want to pause, or seem disengaged:
 
 \`\`\`
-No problem! Your change is saved at the \`changeRoot\` reported by \`openspec status --change "<name>" --json\`.
+No problem! Your change is saved at the \`changeRoot\` reported by \`tspec status --change "<name>" --json\`.
 
-To pick up where we left off later, \`openspec status --change "<name>" --json\` shows exactly where the change stands.
+To pick up where we left off later, \`tspec status --change "<name>" --json\` shows exactly where the change stands.
 Offer one next step from the workflows available to you.
 
 The work won't be lost. Come back whenever you're ready.

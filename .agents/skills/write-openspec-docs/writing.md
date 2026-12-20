@@ -35,7 +35,7 @@ The glance test is the backstop, not the method. Scroll the rendered page and re
 - **Answer first**: open with the command, the inventory, or the fact in one line. Context and rationale come after, never first.
 - **Inventory, then expand**: when a section covers several things (what init installs, what an uninstall leaves behind), open with a list naming every item in one line each, then expand each in its own unit after the list (a subsection or bold lead-in).
 - **The overview only names**: a count ("two things:") is not an inventory, and expansion never happens inline in the list; the reader sees the whole footprint, then the detail.
-- **Place first, meaning second**: name each on-disk item by its path or folder ("an `openspec/` folder at the repo root"), never by concept alone ("the planning folder"). The concept gloss can wait for the item's expansion. When a location varies (per tool, per OS), anchor it with a real folder or two ("`.agents/`, `.claude/`") and link the full list.
+- **Place first, meaning second**: name each on-disk item by its path or folder ("an `tspec/` folder at the repo root"), never by concept alone ("the planning folder"). The concept gloss can wait for the item's expansion. When a location varies (per tool, per OS), anchor it with a real folder or two ("`.agents/`, `.claude/`") and link the full list.
 - **Core before nuance**: inside every unit, the answer, then what to expect, then edge cases last. A reader who stops early still leaves with the core.
 - **One unit per target**: task pages separate different reader questions. Reference pages separate different product elements when readers look them up independently. Two facts with different targets get separate units, even when one elegant sentence could join them.
 
@@ -91,7 +91,7 @@ The narrator is a colleague who has run every command on the page, hit the failu
 
 - Calm and specific. The reader wants the fact, the command, and the catch, in that order.
 - Confidence comes from precision, not emphasis. Never "very", "extremely", "critical", bold-for-importance, or exclamation marks.
-- Plain judgment is welcome. The docs may tell the reader what to do and what to skip: "The `openspec/` folder: pause first."
+- Plain judgment is welcome. The docs may tell the reader what to do and what to skip: "The `tspec/` folder: pause first."
 - Address the reader as "you". OpenSpec, the CLI, and init do things. "We" appears only for project decisions ("we say skills"), never as a tour guide.
 - Dry beats chirpy. No cheerleading, no apologizing, no drama around failures. A failure is a fact with a fix.
 
@@ -159,7 +159,7 @@ OpenSpec spans the terminal and the AI chat, and readers mix them up. Label ever
 
 ```
 In your terminal:
-  openspec init
+  tspec init
 
 In your AI chat:
   /opsx:propose add-rate-limit

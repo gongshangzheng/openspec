@@ -27,7 +27,7 @@ const SYNC_GUARDRAIL =
 export function getBulkArchiveChangeSkillTemplate(): SkillTemplate {
   return {
     name: 'openspec-bulk-archive-change',
-    description: 'Archive multiple completed OpenSpec changes at once. Use when archiving several parallel changes. Also use for a plural archive request - "openspec bulk-archive", "opsx bulk-archive", "openspec archive all", or "openspec archive these changes".',
+    description: 'Archive multiple completed OpenSpec changes at once. Use when archiving several parallel changes. Also use for a plural archive request - "tspec bulk-archive", "opsx bulk-archive", "tspec archive all", or "tspec archive these changes".',
     instructions: `Archive multiple completed changes in a single operation.
 
 ${LIVING_CHANGE_GUIDANCE}
@@ -48,7 +48,7 @@ ${PROJECT_ROOT_GUARD}
 
 1. **Get active changes**
 
-   Run \`openspec list --json\` to get all active changes.
+   Run \`tspec list --json\` to get all active changes.
 
    If no active changes exist, inform user and stop.
 
@@ -64,7 +64,7 @@ ${PROJECT_ROOT_GUARD}
    **Load current archive inputs once for the selected root before batch validation:**
 
    Choose one selected change from this root and run
-   \`openspec instructions archive --change "<selected-change>" --json\` with the
+   \`tspec instructions archive --change "<selected-change>" --json\` with the
    same selected-root flags. This lookup is advisory and optional: it only supplies
    extra prompt inputs, so it must never block the batch. If it fails or returns
    invalid JSON — for example on an older CLI that does not support this command
@@ -88,14 +88,14 @@ ${PROJECT_ROOT_GUARD}
 
 3. **Batch validation - gather status for all selected changes**
 
-   Run \`openspec list --json\` once with the same selected-root flags for task
+   Run \`tspec list --json\` once with the same selected-root flags for task
    progress. If the lookup fails, returns invalid JSON, or omits any selected
    change, contains a duplicate selected change, or returns invalid counts,
    report the problem and stop before syncing or archiving the batch.
 
    For each selected change, collect:
 
-   a. **Artifact status** - Run \`openspec status --change "<name>" --json\`
+   a. **Artifact status** - Run \`tspec status --change "<name>" --json\`
       - Parse \`schemaName\`, \`artifacts\`, \`planningHome\`, \`changeRoot\`, \`artifactPaths\`, and \`actionContext\`
       - Note which artifacts are \`done\` vs other states
 
@@ -117,11 +117,11 @@ ${PROJECT_ROOT_GUARD}
         batches where some schemas have no \`specs\` artifact.
 
    d. **Archive target** - Compute each change's target name once and record it as that change's \`<target-name>\`
-      - Use the change name as-is when it already starts with a \`YYYY-MM-DD-\` prefix; otherwise prepend the current date as \`YYYY-MM-DD-<name>\` (same rule as \`openspec archive\`)
+      - Use the change name as-is when it already starts with a \`YYYY-MM-DD-\` prefix; otherwise prepend the current date as \`YYYY-MM-DD-<name>\` (same rule as \`tspec archive\`)
       - Check whether \`<planningHome.changesDir>/archive/<target-name>\` already exists
       - If it exists, or another selected change resolves to the same target name, mark every such change \`Blocked\` with \`Archive directory already exists\`
       - A blocked change is never synced or moved: show it as \`Blocked\` in the step 6 table, leave it out of conflict resolution (resolve its conflicts using only the other changes), and record it as Failed in step 8d
-      - Checking here, before any main spec is written, matches \`openspec archive\`: a collision found after sync would leave main specs rewritten for an archive that never happened
+      - Checking here, before any main spec is written, matches \`tspec archive\`: a collision found after sync would leave main specs rewritten for an archive that never happened
 
 4. **Detect spec conflicts**
 
@@ -202,7 +202,7 @@ ${PROJECT_ROOT_GUARD}
    Before step 8 writes the first main spec or moves any change, fetch every
    required specs-rule snapshot for the confirmed batch. For each change that will
    sync concrete \`artifactPaths.specs.existingOutputPaths\`, run
-   \`openspec instructions specs --change "<name>" --json\` exactly once with the
+   \`tspec instructions specs --change "<name>" --json\` exactly once with the
    same selected-root flags. Obtain all snapshots before the first write or move.
    If any lookup exits non-zero or returns invalid artifact-instruction JSON,
    identify the affected change, report the error, and stop the whole batch before
@@ -232,7 +232,7 @@ ${PROJECT_ROOT_GUARD}
       - If a change has no included delta specs, do not run the sync workflow for it.
 
    b. **Verify included delta specs before moving changeRoot**:
-      - Re-run the comparison only for delta specs in \`includedDeltas\` against main spec at \`<planningHome.root>/openspec/specs/<capability-path>/spec.md\` (use the store-aware \`planningHome.root\` from step 3 status JSON, not a hardcoded repo path).
+      - Re-run the comparison only for delta specs in \`includedDeltas\` against main spec at \`<planningHome.root>/tspec/specs/<capability-path>/spec.md\` (use the store-aware \`planningHome.root\` from step 3 status JSON, not a hardcoded repo path).
       - Verify that main specs are updated:
         - ADDED requirements present
         - MODIFIED requirements carrying scenario and description changes named in the delta, with their other scenarios intact
@@ -294,7 +294,7 @@ ${PROJECT_ROOT_GUARD}
 
 Example 1: Only one implemented
 \`\`\`text
-Conflict: <planningHome.root>/openspec/specs/auth/spec.md touched by [add-oauth, add-jwt]
+Conflict: <planningHome.root>/tspec/specs/auth/spec.md touched by [add-oauth, add-jwt]
 
 Checking add-oauth:
 - Delta adds "OAuth Provider Integration" requirement
@@ -309,7 +309,7 @@ Resolution: Only add-oauth is implemented. Will sync add-oauth specs only.
 
 Example 2: Both implemented
 \`\`\`text
-Conflict: <planningHome.root>/openspec/specs/api/spec.md touched by [add-rest-api, add-graphql]
+Conflict: <planningHome.root>/tspec/specs/api/spec.md touched by [add-rest-api, add-graphql]
 
 Checking add-rest-api (created 2026-01-10):
 - Delta adds "REST Endpoints" requirement
@@ -378,7 +378,7 @@ No active changes found. Create a new change to get started.
 ${SYNC_FALLBACK_SAFEGUARDS}
 - Carry the per-delta \`includedDeltas\` and \`excludedDeltas\` decisions into execution; sync and verify only included deltas
 - Report every excluded delta as \`sync skipped\` without treating the archive itself as skipped
-- Never archive a change while a spec sync is still in flight — run the sync inline and verify main specs at \`<planningHome.root>/openspec/specs/<capability-path>/spec.md\` before moving \`changeRoot\`
+- Never archive a change while a spec sync is still in flight — run the sync inline and verify main specs at \`<planningHome.root>/tspec/specs/<capability-path>/spec.md\` before moving \`changeRoot\`
 - Fetch archive inputs once per selected root before spec inspection or moves
 - Fetch all required specs-rule snapshots before the batch's first main-spec write or move
 - A failed archive-inputs lookup never blocks the batch; it proceeds with no context or guidance
@@ -389,10 +389,10 @@ ${SYNC_FALLBACK_SAFEGUARDS}
 - Keep runtime inputs, conflict analysis, CLI-derived values, and artifact rules separate
 - Artifact rules constrain only written specs
 - Never copy runtime input or artifact-rule text verbatim into output files
-- For native Org changes (\`spec-driven-org\` or custom \`.org\` forks), check \`openspec task ready --change "<name>" --json\`, honor the hard \`tasks.org\` evidence gate and native \`spec.org\` merge/retirement on archive, and never create \`tasks.md\``,
+- For native Org changes (\`spec-driven-org\` or custom \`.org\` forks), check \`tspec task ready --change "<name>" --json\`, honor the hard \`tasks.org\` evidence gate and native \`spec.org\` merge/retirement on archive, and never create \`tasks.md\``,
     license: 'MIT',
-    compatibility: 'Requires openspec CLI.',
-    metadata: { author: 'openspec', version: '1.0' },
+    compatibility: 'Requires tspec CLI.',
+    metadata: { author: 'tspec', version: '1.0' },
   };
 }
 
@@ -422,7 +422,7 @@ ${PROJECT_ROOT_GUARD}
 
 1. **Get active changes**
 
-   Run \`openspec list --json\` to get all active changes.
+   Run \`tspec list --json\` to get all active changes.
 
    If no active changes exist, inform user and stop.
 
@@ -438,7 +438,7 @@ ${PROJECT_ROOT_GUARD}
    **Load current archive inputs once for the selected root before batch validation:**
 
    Choose one selected change from this root and run
-   \`openspec instructions archive --change "<selected-change>" --json\` with the
+   \`tspec instructions archive --change "<selected-change>" --json\` with the
    same selected-root flags. This lookup is advisory and optional: it only supplies
    extra prompt inputs, so it must never block the batch. If it fails or returns
    invalid JSON — for example on an older CLI that does not support this command
@@ -462,14 +462,14 @@ ${PROJECT_ROOT_GUARD}
 
 3. **Batch validation - gather status for all selected changes**
 
-   Run \`openspec list --json\` once with the same selected-root flags for task
+   Run \`tspec list --json\` once with the same selected-root flags for task
    progress. If the lookup fails, returns invalid JSON, or omits any selected
    change, contains a duplicate selected change, or returns invalid counts,
    report the problem and stop before syncing or archiving the batch.
 
    For each selected change, collect:
 
-   a. **Artifact status** - Run \`openspec status --change "<name>" --json\`
+   a. **Artifact status** - Run \`tspec status --change "<name>" --json\`
       - Parse \`schemaName\`, \`artifacts\`, \`planningHome\`, \`changeRoot\`, \`artifactPaths\`, and \`actionContext\`
       - Note which artifacts are \`done\` vs other states
 
@@ -491,11 +491,11 @@ ${PROJECT_ROOT_GUARD}
         batches where some schemas have no \`specs\` artifact.
 
    d. **Archive target** - Compute each change's target name once and record it as that change's \`<target-name>\`
-      - Use the change name as-is when it already starts with a \`YYYY-MM-DD-\` prefix; otherwise prepend the current date as \`YYYY-MM-DD-<name>\` (same rule as \`openspec archive\`)
+      - Use the change name as-is when it already starts with a \`YYYY-MM-DD-\` prefix; otherwise prepend the current date as \`YYYY-MM-DD-<name>\` (same rule as \`tspec archive\`)
       - Check whether \`<planningHome.changesDir>/archive/<target-name>\` already exists
       - If it exists, or another selected change resolves to the same target name, mark every such change \`Blocked\` with \`Archive directory already exists\`
       - A blocked change is never synced or moved: show it as \`Blocked\` in the step 6 table, leave it out of conflict resolution (resolve its conflicts using only the other changes), and record it as Failed in step 8d
-      - Checking here, before any main spec is written, matches \`openspec archive\`: a collision found after sync would leave main specs rewritten for an archive that never happened
+      - Checking here, before any main spec is written, matches \`tspec archive\`: a collision found after sync would leave main specs rewritten for an archive that never happened
 
 4. **Detect spec conflicts**
 
@@ -576,7 +576,7 @@ ${PROJECT_ROOT_GUARD}
    Before step 8 writes the first main spec or moves any change, fetch every
    required specs-rule snapshot for the confirmed batch. For each change that will
    sync concrete \`artifactPaths.specs.existingOutputPaths\`, run
-   \`openspec instructions specs --change "<name>" --json\` exactly once with the
+   \`tspec instructions specs --change "<name>" --json\` exactly once with the
    same selected-root flags. Obtain all snapshots before the first write or move.
    If any lookup exits non-zero or returns invalid artifact-instruction JSON,
    identify the affected change, report the error, and stop the whole batch before
@@ -606,7 +606,7 @@ ${PROJECT_ROOT_GUARD}
       - If a change has no included delta specs, do not run the sync workflow for it.
 
    b. **Verify included delta specs before moving changeRoot**:
-      - Re-run the comparison only for delta specs in \`includedDeltas\` against main spec at \`<planningHome.root>/openspec/specs/<capability-path>/spec.md\` (use the store-aware \`planningHome.root\` from step 3 status JSON, not a hardcoded repo path).
+      - Re-run the comparison only for delta specs in \`includedDeltas\` against main spec at \`<planningHome.root>/tspec/specs/<capability-path>/spec.md\` (use the store-aware \`planningHome.root\` from step 3 status JSON, not a hardcoded repo path).
       - Verify that main specs are updated:
         - ADDED requirements present
         - MODIFIED requirements carrying scenario and description changes named in the delta, with their other scenarios intact
@@ -668,7 +668,7 @@ ${PROJECT_ROOT_GUARD}
 
 Example 1: Only one implemented
 \`\`\`text
-Conflict: <planningHome.root>/openspec/specs/auth/spec.md touched by [add-oauth, add-jwt]
+Conflict: <planningHome.root>/tspec/specs/auth/spec.md touched by [add-oauth, add-jwt]
 
 Checking add-oauth:
 - Delta adds "OAuth Provider Integration" requirement
@@ -683,7 +683,7 @@ Resolution: Only add-oauth is implemented. Will sync add-oauth specs only.
 
 Example 2: Both implemented
 \`\`\`text
-Conflict: <planningHome.root>/openspec/specs/api/spec.md touched by [add-rest-api, add-graphql]
+Conflict: <planningHome.root>/tspec/specs/api/spec.md touched by [add-rest-api, add-graphql]
 
 Checking add-rest-api (created 2026-01-10):
 - Delta adds "REST Endpoints" requirement
@@ -752,7 +752,7 @@ No active changes found. Create a new change to get started.
 ${SYNC_FALLBACK_SAFEGUARDS}
 - Carry the per-delta \`includedDeltas\` and \`excludedDeltas\` decisions into execution; sync and verify only included deltas
 - Report every excluded delta as \`sync skipped\` without treating the archive itself as skipped
-- Never archive a change while a spec sync is still in flight — run the sync inline and verify main specs at \`<planningHome.root>/openspec/specs/<capability-path>/spec.md\` before moving \`changeRoot\`
+- Never archive a change while a spec sync is still in flight — run the sync inline and verify main specs at \`<planningHome.root>/tspec/specs/<capability-path>/spec.md\` before moving \`changeRoot\`
 - Fetch archive inputs once per selected root before spec inspection or moves
 - Fetch all required specs-rule snapshots before the batch's first main-spec write or move
 - A failed archive-inputs lookup never blocks the batch; it proceeds with no context or guidance
@@ -763,6 +763,6 @@ ${SYNC_FALLBACK_SAFEGUARDS}
 - Keep runtime inputs, conflict analysis, CLI-derived values, and artifact rules separate
 - Artifact rules constrain only written specs
 - Never copy runtime input or artifact-rule text verbatim into output files
-- For native Org changes (\`spec-driven-org\` or custom \`.org\` forks), check \`openspec task ready --change "<name>" --json\`, honor the hard \`tasks.org\` evidence gate and native \`spec.org\` merge/retirement on archive, and never create \`tasks.md\``
+- For native Org changes (\`spec-driven-org\` or custom \`.org\` forks), check \`tspec task ready --change "<name>" --json\`, honor the hard \`tasks.org\` evidence gate and native \`spec.org\` merge/retirement on archive, and never create \`tasks.md\``
   };
 }

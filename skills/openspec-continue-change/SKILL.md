@@ -1,11 +1,11 @@
 ---
 name: openspec-continue-change
-description: Continue working on an OpenSpec change by creating the next artifact. Use when the user wants to progress their change, create the next artifact, or continue their workflow. Also use when the user says "openspec continue" or "opsx continue".
-allowed-tools: Bash(openspec:*)
+description: Continue working on an OpenSpec change by creating the next artifact. Use when the user wants to progress their change, create the next artifact, or continue their workflow. Also use when the user says "tspec continue" or "opsx continue".
+allowed-tools: Bash(tspec:*)
 license: MIT
-compatibility: Requires openspec CLI.
+compatibility: Requires tspec CLI.
 metadata:
-  author: openspec
+  author: tspec
   version: "1.0"
 ---
 
@@ -17,13 +17,13 @@ Continue working on a change by creating the next artifact.
 
 **Living change:** Change documents and tasks are living: when new facts, constraints, errors, or missed tasks appear, check and update proposal, design, specs, and tasks as needed (including inserting or splitting tasks), following Org syntax and existing CLI steps.
 
-**Store selection:** If targeting a registered store, run `openspec store list --json`, then pass `--store <id>` on all store-scoped CLI commands (treat `--store <id>` as sticky for the rest of the workflow). Every unscoped example of those commands below is shorthand: before running it, append the flag. Without a store, commands act on the nearest `openspec/` root.
+**Store selection:** If targeting a registered store, run `tspec store list --json`, then pass `--store <id>` on all store-scoped CLI commands (treat `--store <id>` as sticky for the rest of the workflow). Every unscoped example of those commands below is shorthand: before running it, append the flag. Without a store, commands act on the nearest `tspec/` root.
 
-**Project check:** Before any write (`new change`, `archive`, `sync`, or artifact edits), run `openspec list --json` (with `--store <id>` if a store is selected) and check `root` (a non-zero exit with `"root": null` is normal).
+**Project check:** Before any write (`new change`, `archive`, `sync`, or artifact edits), run `tspec list --json` (with `--store <id>` if a store is selected) and check `root` (a non-zero exit with `"root": null` is normal).
 - If an error starts with `Declared in` or `Invalid store declaration in`, stop before writing and show its `message` and `fix`.
 - **Auto-selected** (user did not name OpenSpec or this skill) with `"root": null`: drop OpenSpec and answer normally without mentioning OpenSpec setup.
-- **Explicit OpenSpec request** (user named or invoked OpenSpec/this skill) with `"root": null`: stop before writing and ask whether to run `openspec init`, pass `--store <id>`, or continue without OpenSpec.
-- Never run `openspec init` or create `openspec/` files as a side effect.
+- **Explicit OpenSpec request** (user named or invoked OpenSpec/this skill) with `"root": null`: stop before writing and ask whether to run `tspec init`, pass `--store <id>`, or continue without OpenSpec.
+- Never run `tspec init` or create `tspec/` files as a side effect. When a repository overrides the planning root (for example `.torcho/tspec/` via `TSPEC_DIR`), `tspec` does not modify `.gitignore` automatically; if `.torcho/` is ignored and you want to track planning docs, add `!.torcho/tspec/` manually.
 
 **Input**: Optionally specify a change name. If omitted, check if it can be inferred from conversation context. If vague or ambiguous you MUST prompt for available changes.
 
@@ -34,7 +34,7 @@ Continue working on a change by creating the next artifact.
    If a name is provided, use it. Otherwise:
    - Infer from conversation context if the user mentioned a change
    - Auto-select if only one active change exists
-   - If ambiguous, run `openspec list --json` to get available changes sorted by most recently modified, and ask the user to select one
+   - If ambiguous, run `tspec list --json` to get available changes sorted by most recently modified, and ask the user to select one
 
    When prompting, present the top 3-4 most recently modified changes as options, showing:
    - Change name
@@ -47,7 +47,7 @@ Continue working on a change by creating the next artifact.
 
 2. **Check current status**
    ```bash
-   openspec status --change "<name>" --json
+   tspec status --change "<name>" --json
    ```
    Parse the JSON to understand current state. The response includes:
    - `schemaName`: The workflow schema being used (e.g., "spec-driven-org", "spec-driven")
@@ -78,7 +78,7 @@ Continue working on a change by creating the next artifact.
    - Pick the FIRST artifact with `status: "ready"` from the status output
    - Get its instructions:
      ```bash
-     openspec instructions <artifact-id> --change "<name>" --json
+     tspec instructions <artifact-id> --change "<name>" --json
      ```
    - Parse the JSON. The key fields are:
      - `context`: Project background (constraints for you - do NOT include in output)
@@ -109,7 +109,7 @@ Continue working on a change by creating the next artifact.
 
 4. **After creating an artifact, show progress**
    ```bash
-   openspec status --change "<name>"
+   tspec status --change "<name>"
    ```
 
 **Output**
@@ -134,7 +134,7 @@ If the `instruction` field directs you to use a specific skill or command to cre
 - If context is unclear, ask the user before creating
 - Verify the artifact file exists after writing before marking progress
 - Use the schema's artifact sequence, don't assume specific artifact names
-- For native Org schemas (`spec-driven-org` or custom `.org` forks), follow the schema-resolved 5-file layout: required `proposal.org`, `specs/<capability-path>/spec.org`, and `tasks.org`; optional `design.org` (architecture, module breakdown, technical trade-offs, risks, and boundaries); and optional `model.mmd` (core state-machine and execution-flow abstractions in Mermaid `stateDiagram-v2`, supporting `state "Title" as ID`, `event [guard] / effect # note`, and `note right of ID ... end note`; `scope=persistent target=<kebab-id>` promotes to `openspec/models/<target>.mmd` on archive, while ephemeral models archive only with the change; never create `model.view.json`). Manage tracked tasks via `openspec task` (such as `openspec task check-id <position>` and `openspec task create`). New task lists use the `leaf-v1` model (`#+OPENSPEC_TASK_MODEL: leaf-v1`, real task headings with CLI-assigned `:ID:` properties at every tree level — never hand-write UUIDs — and direct body prose — never plain group headings or `Description` subsections); starting on a missing or blank `tasks.org` initializes `leaf-v1` automatically. Never create `tasks.md`. Create Org tasks with `openspec task create --change "<name>" --title "<text>" --description "..." --criteria "..."` plus exactly one placement: `--id <position>` (a new position, e.g. 1 or 1.2) or `--before/--after id:<orgId>` (beside an existing task). A direct run with `--json` needs no preview. Only a reference to an existing task by position number (a positional `--depends-on`, `--before`, or `--after`) needs the two-step form: run with `--preview --json`, read the top-level `previewHash`, then re-run unchanged with `--preview-hash <hash> --json`; switching that reference to `id:<orgId>` skips the preview entirely. `--title` is required; `create`/`edit` take `--description`/`--criteria`, while `--body` is only for `openspec task evidence`. The resulting `--json` output has no top-level `id`: the new task Org ID is at `details.orgId`; use `id:<orgId>` for later selectors and dependencies, or read `tasks[].id` back from `openspec task list --json`. Give every leaf concrete acceptance criteria: `openspec task evidence` refuses a task without them.
+- For native Org schemas (`spec-driven-org` or custom `.org` forks), follow the schema-resolved 5-file layout: required `proposal.org`, `specs/<capability-path>/spec.org`, and `tasks.org`; optional `design.org` (architecture, module breakdown, technical trade-offs, risks, and boundaries); and optional `model.mmd` (core state-machine and execution-flow abstractions in Mermaid `stateDiagram-v2`, supporting `state "Title" as ID`, `event [guard] / effect # note`, and `note right of ID ... end note`; `scope=persistent target=<kebab-id>` promotes to `tspec/models/<target>.mmd` on archive, while ephemeral models archive only with the change; never create `model.view.json`). Manage tracked tasks via `tspec task` (such as `tspec task check-id <position>` and `tspec task create`). New task lists use the `leaf-v1` model (`#+TSPEC_TASK_MODEL: leaf-v1`, real task headings with CLI-assigned `:ID:` properties at every tree level — never hand-write UUIDs — and direct body prose — never plain group headings or `Description` subsections); starting on a missing or blank `tasks.org` initializes `leaf-v1` automatically. Never create `tasks.md`. Create Org tasks with `tspec task create --change "<name>" --title "<text>" --description "..." --criteria "..."` plus exactly one placement: `--id <position>` (a new position, e.g. 1 or 1.2) or `--before/--after id:<orgId>` (beside an existing task). A direct run with `--json` needs no preview. Only a reference to an existing task by position number (a positional `--depends-on`, `--before`, or `--after`) needs the two-step form: run with `--preview --json`, read the top-level `previewHash`, then re-run unchanged with `--preview-hash <hash> --json`; switching that reference to `id:<orgId>` skips the preview entirely. `--title` is required; `create`/`edit` take `--description`/`--criteria`, while `--body` is only for `tspec task evidence`. The resulting `--json` output has no top-level `id`: the new task Org ID is at `details.orgId`; use `id:<orgId>` for later selectors and dependencies, or read `tasks[].id` back from `tspec task list --json`. Give every leaf concrete acceptance criteria: `tspec task evidence` refuses a task without them.
 - Every `.org` change artifact must use Org syntax (Org headings, property drawers, lists, inline code, source blocks, tables); never write Markdown syntax
 - **IMPORTANT**: `context` and `rules` are constraints for YOU, not content for the file
   - Do NOT copy `<context>`, `<rules>`, `<project_context>` blocks into the artifact
