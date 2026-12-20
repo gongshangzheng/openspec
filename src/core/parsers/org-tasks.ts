@@ -3,7 +3,50 @@ import { OrgDocument, type Heading } from './org-structure.js';
 
 export const ORG_TASK_MODEL_DIRECTIVE = 'TSPEC_TASK_MODEL';
 export const ORG_TASK_MODEL_LEAF_V1 = 'leaf-v1' as const;
-export type OrgTaskModel = typeof ORG_TASK_MODEL_LEAF_V1;
+export const ORG_TASK_MODEL_WORKFLOW_V1 = 'workflow-v1' as const;
+export type OrgTaskModel =
+  | typeof ORG_TASK_MODEL_LEAF_V1
+  | typeof ORG_TASK_MODEL_WORKFLOW_V1;
+
+export const ORG_WORKFLOW_NODE_KINDS = ['task', 'decision', 'gate', 'join'] as const;
+export type OrgWorkflowNodeKind = (typeof ORG_WORKFLOW_NODE_KINDS)[number];
+
+export const ORG_JOIN_MODES = ['all', 'best_of_n'] as const;
+export type OrgJoinMode = (typeof ORG_JOIN_MODES)[number];
+
+export const ORG_WORKFLOW_BRANCH_PREFIX = 'BRANCH_';
+
+export const ORG_WORKFLOW_NODE_KEYS = {
+  task: {
+    required: [] as const,
+    optional: ['REVISITS', 'MAX_ROUNDS', 'UNTIL', 'ROUND'] as const,
+  },
+  decision: {
+    required: ['OPTIONS'] as const,
+    optional: ['REASON', 'RESUME_STATE'] as const,
+    dynamicPrefixes: [ORG_WORKFLOW_BRANCH_PREFIX] as const,
+  },
+  gate: {
+    required: ['CHECK'] as const,
+    optional: [] as const,
+  },
+  join: {
+    required: [] as const,
+    optional: ['JOIN_MODE'] as const,
+  },
+} as const satisfies Record<
+  OrgWorkflowNodeKind,
+  {
+    required: readonly string[];
+    optional: readonly string[];
+    dynamicPrefixes?: readonly string[];
+  }
+>;
+
+export interface ParseOrgTasksOptions {
+  expectedTaskModel?: OrgTaskModel;
+  expectedTaskModelSource?: { path: string; line?: number };
+}
 
 export type OrgTaskState = 'TODO' | 'DOING' | 'WAITING' | 'DONE' | 'CANCELLED' | 'ABORTED';
 
@@ -19,6 +62,17 @@ export interface OrgTask {
   driver?: string;
   role?: string;
   effort?: string;
+  kind?: OrgWorkflowNodeKind;
+  options?: string[];
+  reason?: string;
+  resumeState?: string;
+  branches?: Record<string, string[]>;
+  check?: string;
+  revisits?: string;
+  maxRounds?: number;
+  until?: string;
+  round?: number;
+  joinMode?: OrgJoinMode;
   line: number;
   description: string;
   criteria: string;
@@ -105,6 +159,264 @@ const NATIVE_TASK_HEADING_PATTERN = /^(TODO|DOING|WAITING|DONE|CANCELLED|ABORTED
 
 const ORG_TASK_DISPATCH_KEYS = ['FILES', 'RESOURCES', 'DRIVER', 'ROLE', 'EFFORT'] as const;
 type OrgTaskDispatchPropertyKey = (typeof ORG_TASK_DISPATCH_KEYS)[number];
+
+const ORG_WORKFLOW_NODE_KIND_SET: ReadonlySet<string> = new Set(ORG_WORKFLOW_NODE_KINDS);
+const ORG_JOIN_MODE_SET: ReadonlySet<string> = new Set(ORG_JOIN_MODES);
+const ORG_ALL_WORKFLOW_PROPERTY_KEYS: ReadonlySet<string> = new Set(
+  ORG_WORKFLOW_NODE_KINDS.flatMap((kind) => [
+    ...ORG_WORKFLOW_NODE_KEYS[kind].required,
+    ...ORG_WORKFLOW_NODE_KEYS[kind].optional,
+  ])
+);
+
+type OrgTaskWorkflowDeclaration = Partial<
+  Pick<
+    OrgTask,
+    | 'kind'
+    | 'options'
+    | 'reason'
+    | 'resumeState'
+    | 'branches'
+    | 'check'
+    | 'revisits'
+    | 'maxRounds'
+    | 'until'
+    | 'round'
+    | 'joinMode'
+  >
+>;
+
+function isOrgWorkflowPropertyKey(key: string): boolean {
+  return key === 'KIND' || ORG_ALL_WORKFLOW_PROPERTY_KEYS.has(key) || key.startsWith(ORG_WORKFLOW_BRANCH_PREFIX);
+}
+
+function isKeyAllowedForWorkflowKind(key: string, kind: OrgWorkflowNodeKind): boolean {
+  const spec = ORG_WORKFLOW_NODE_KEYS[kind];
+  if ((spec.required as readonly string[]).includes(key)) return true;
+  if ((spec.optional as readonly string[]).includes(key)) return true;
+  if ('dynamicPrefixes' in spec) {
+    return spec.dynamicPrefixes.some((prefix) => key.startsWith(prefix));
+  }
+  return false;
+}
+
+function parseRawPropertyKey(visibleLine: string | undefined, fallbackKey: string): string {
+  if (!visibleLine) return fallbackKey;
+  const match = /^\s*:([\w_-]+):/.exec(visibleLine);
+  return match ? match[1] : fallbackKey;
+}
+
+function parseCommaSeparatedEntries(
+  key: string,
+  property: OrgPropertyEntry,
+  sourcePath: string,
+  taskId: string
+): string[] {
+  const items = property.value.split(',').map((item) => item.trim());
+  const emptyIndex = items.findIndex((item) => item === '');
+  if (emptyIndex !== -1) {
+    throw new OrgTaskParseError(
+      sourcePath,
+      property.line + 1,
+      `invalid :${key}: value in task ${taskId}: entry ${emptyIndex + 1} is empty; comma-separated entries must not be empty`
+    );
+  }
+  return items;
+}
+
+function parseNonEmptyScalar(
+  key: string,
+  property: OrgPropertyEntry,
+  sourcePath: string,
+  taskId: string
+): string {
+  if (property.value === '') {
+    throw new OrgTaskParseError(
+      sourcePath,
+      property.line + 1,
+      `invalid :${key}: value in task ${taskId}: must not be empty`
+    );
+  }
+  if (/[\r\n]/.test(property.value)) {
+    throw new OrgTaskParseError(
+      sourcePath,
+      property.line + 1,
+      `invalid :${key}: value in task ${taskId}: must be a single-line value; line breaks are not allowed`
+    );
+  }
+  return property.value;
+}
+
+function parseOrgTaskWorkflowDeclaration(
+  drawer: OrgTaskStructure['propertyDrawer'],
+  visibleLines: readonly string[],
+  taskModel: OrgTaskModel,
+  sourcePath: string,
+  taskId: string,
+  taskLine: number,
+  continuations: readonly OrgTaskDrawerContinuation[]
+): OrgTaskWorkflowDeclaration {
+  const workflowEntries = (drawer?.properties ?? []).filter((entry) => isOrgWorkflowPropertyKey(entry.key));
+
+  if (taskModel === ORG_TASK_MODEL_LEAF_V1) {
+    if (workflowEntries.length > 0) {
+      const first = workflowEntries[0];
+      const rawKey = parseRawPropertyKey(visibleLines[first.line], first.key);
+      throw new OrgTaskParseError(
+        sourcePath,
+        first.line + 1,
+        `:${rawKey}: is only allowed in ${ORG_TASK_MODEL_WORKFLOW_V1}; task ${taskId} uses ${ORG_TASK_MODEL_LEAF_V1}`
+      );
+    }
+    return {};
+  }
+
+  const continued = continuations.find((entry) => isOrgWorkflowPropertyKey(entry.key));
+  if (continued) {
+    throw new OrgTaskParseError(
+      sourcePath,
+      continued.propertyLine + 1,
+      `invalid :${continued.key}: value in task ${taskId}: must be a single-line value; line breaks are not allowed`
+    );
+  }
+
+  const seenByKey = new Map<string, OrgPropertyEntry>();
+  for (const entry of workflowEntries) {
+    const previous = seenByKey.get(entry.key);
+    if (previous) {
+      const rawKey = parseRawPropertyKey(visibleLines[entry.line], entry.key);
+      throw new OrgTaskParseError(
+        sourcePath,
+        entry.line + 1,
+        `duplicate :${rawKey}: declaration in task ${taskId} (first defined at line ${previous.line + 1})`
+      );
+    }
+    seenByKey.set(entry.key, entry);
+  }
+
+  const declaration: OrgTaskWorkflowDeclaration = {};
+  const kindEntry = seenByKey.get('KIND');
+  let effectiveKind: OrgWorkflowNodeKind = 'task';
+  if (kindEntry) {
+    if (!ORG_WORKFLOW_NODE_KIND_SET.has(kindEntry.value)) {
+      const shown = kindEntry.value === '' ? '(empty)' : `'${kindEntry.value}'`;
+      throw new OrgTaskParseError(
+        sourcePath,
+        kindEntry.line + 1,
+        `invalid :KIND: value ${shown} in task ${taskId}: expected one of ${ORG_WORKFLOW_NODE_KINDS.join(', ')}`
+      );
+    }
+    effectiveKind = kindEntry.value as OrgWorkflowNodeKind;
+    declaration.kind = effectiveKind;
+  }
+
+  for (const entry of workflowEntries) {
+    if (entry.key === 'KIND') continue;
+    if (!isKeyAllowedForWorkflowKind(entry.key, effectiveKind)) {
+      const rawKey = parseRawPropertyKey(visibleLines[entry.line], entry.key);
+      throw new OrgTaskParseError(
+        sourcePath,
+        entry.line + 1,
+        `:${rawKey}: is not allowed on :KIND: ${effectiveKind} task ${taskId}`
+      );
+    }
+  }
+
+  for (const requiredKey of ORG_WORKFLOW_NODE_KEYS[effectiveKind].required) {
+    if (!seenByKey.has(requiredKey)) {
+      throw new OrgTaskParseError(
+        sourcePath,
+        taskLine,
+        `missing required :${requiredKey}: property for :KIND: ${effectiveKind} in task ${taskId}`
+      );
+    }
+  }
+
+  const branches: Record<string, string[]> = {};
+  let hasBranches = false;
+  for (const entry of workflowEntries) {
+    if (entry.key === 'KIND') continue;
+    if (entry.key.startsWith(ORG_WORKFLOW_BRANCH_PREFIX)) {
+      const rawKey = parseRawPropertyKey(visibleLines[entry.line], entry.key);
+      const slug = rawKey.slice(ORG_WORKFLOW_BRANCH_PREFIX.length);
+      if (slug === '') {
+        throw new OrgTaskParseError(
+          sourcePath,
+          entry.line + 1,
+          `invalid branch property ':${rawKey}:' in task ${taskId}: branch slug must not be empty`
+        );
+      }
+      branches[slug] = parseCommaSeparatedEntries(rawKey, entry, sourcePath, taskId);
+      hasBranches = true;
+      continue;
+    }
+
+    switch (entry.key) {
+      case 'OPTIONS':
+        declaration.options = parseCommaSeparatedEntries('OPTIONS', entry, sourcePath, taskId);
+        break;
+      case 'REASON':
+        declaration.reason = parseNonEmptyScalar('REASON', entry, sourcePath, taskId);
+        break;
+      case 'RESUME_STATE':
+        declaration.resumeState = parseNonEmptyScalar('RESUME_STATE', entry, sourcePath, taskId);
+        break;
+      case 'CHECK':
+        declaration.check = parseNonEmptyScalar('CHECK', entry, sourcePath, taskId);
+        break;
+      case 'REVISITS':
+        declaration.revisits = parseNonEmptyScalar('REVISITS', entry, sourcePath, taskId);
+        break;
+      case 'UNTIL':
+        declaration.until = parseNonEmptyScalar('UNTIL', entry, sourcePath, taskId);
+        break;
+      case 'MAX_ROUNDS': {
+        const value = parseNonEmptyScalar('MAX_ROUNDS', entry, sourcePath, taskId);
+        if (!/^[1-9]\d*$/.test(value)) {
+          throw new OrgTaskParseError(
+            sourcePath,
+            entry.line + 1,
+            `invalid :MAX_ROUNDS: value '${value}' in task ${taskId}: must be a positive integer`
+          );
+        }
+        declaration.maxRounds = Number.parseInt(value, 10);
+        break;
+      }
+      case 'ROUND': {
+        const value = parseNonEmptyScalar('ROUND', entry, sourcePath, taskId);
+        if (!/^\d+$/.test(value)) {
+          throw new OrgTaskParseError(
+            sourcePath,
+            entry.line + 1,
+            `invalid :ROUND: value '${value}' in task ${taskId}: must be a non-negative integer`
+          );
+        }
+        declaration.round = Number.parseInt(value, 10);
+        break;
+      }
+      case 'JOIN_MODE': {
+        const value = parseNonEmptyScalar('JOIN_MODE', entry, sourcePath, taskId);
+        if (!ORG_JOIN_MODE_SET.has(value)) {
+          throw new OrgTaskParseError(
+            sourcePath,
+            entry.line + 1,
+            `invalid :JOIN_MODE: value '${value}' in task ${taskId}: expected one of ${ORG_JOIN_MODES.join(', ')}`
+          );
+        }
+        declaration.joinMode = value as OrgJoinMode;
+        break;
+      }
+    }
+  }
+
+  if (hasBranches) {
+    declaration.branches = branches;
+  }
+  if (effectiveKind === 'join' && declaration.joinMode === undefined) {
+    declaration.joinMode = 'all';
+  }
+  return declaration;
+}
 
 // ROLE and EFFORT are single-value hints; they must never reach the RESOURCES branch that yields arrays.
 const ORG_TASK_HINT_KEYS: ReadonlySet<string> = new Set(['ROLE', 'EFFORT']);
@@ -275,7 +587,12 @@ function parseOrgTaskDispatchDeclaration(
   return declaration;
 }
 
-function parseOrgTaskModel(doc: OrgDocument, firstHeadingLine: number, sourcePath: string): OrgTaskModel {
+function parseOrgTaskModel(
+  doc: OrgDocument,
+  firstHeadingLine: number,
+  sourcePath: string,
+  options?: ParseOrgTasksOptions
+): OrgTaskModel {
   const legacy = doc.keywords.find((entry) => entry.key === 'OPENSPEC_TASK_MODEL');
   if (legacy) {
     throw new OrgTaskParseError(
@@ -286,12 +603,26 @@ function parseOrgTaskModel(doc: OrgDocument, firstHeadingLine: number, sourcePat
   }
 
   const declarations = doc.keywords.filter((entry) => entry.key === ORG_TASK_MODEL_DIRECTIVE);
+  const expected = options?.expectedTaskModel;
+  const expectedSource = options?.expectedTaskModelSource;
+  const expectedLocation = expectedSource
+    ? expectedSource.line !== undefined
+      ? `${expectedSource.path}:${expectedSource.line}`
+      : expectedSource.path
+    : undefined;
 
   if (declarations.length === 0) {
+    if (expected === ORG_TASK_MODEL_WORKFLOW_V1 && expectedLocation) {
+      throw new OrgTaskParseError(
+        sourcePath,
+        1,
+        `missing #+${ORG_TASK_MODEL_DIRECTIVE}: ${expected} declaration (metadata ${expectedLocation} declares task_model: ${expected})`
+      );
+    }
     throw new OrgTaskParseError(
       sourcePath,
       1,
-      `missing #+${ORG_TASK_MODEL_DIRECTIVE}: ${ORG_TASK_MODEL_LEAF_V1} declaration`
+      `missing #+${ORG_TASK_MODEL_DIRECTIVE}: ${expected ?? ORG_TASK_MODEL_LEAF_V1} declaration`
     );
   }
   if (declarations.length > 1) {
@@ -309,15 +640,34 @@ function parseOrgTaskModel(doc: OrgDocument, firstHeadingLine: number, sourcePat
       `#+${ORG_TASK_MODEL_DIRECTIVE} declaration must appear before the first heading`
     );
   }
-  if (declaration.value !== ORG_TASK_MODEL_LEAF_V1) {
+  if (
+    declaration.value !== ORG_TASK_MODEL_LEAF_V1 &&
+    declaration.value !== ORG_TASK_MODEL_WORKFLOW_V1
+  ) {
     const shown = declaration.value === '' ? '(empty)' : `'${declaration.value}'`;
     throw new OrgTaskParseError(
       sourcePath,
       declaration.line,
-      `unsupported #+${ORG_TASK_MODEL_DIRECTIVE} value ${shown} (expected '${ORG_TASK_MODEL_LEAF_V1}')`
+      `unsupported #+${ORG_TASK_MODEL_DIRECTIVE} value ${shown} (expected '${ORG_TASK_MODEL_LEAF_V1}' or '${ORG_TASK_MODEL_WORKFLOW_V1}')`
     );
   }
-  return ORG_TASK_MODEL_LEAF_V1;
+  if (expected !== undefined && declaration.value !== expected) {
+    const metadataPath = expectedSource?.path ?? '.openspec.yaml';
+    const locationSuffix = expectedLocation ? ` at ${expectedLocation}` : '';
+    if (declaration.value === ORG_TASK_MODEL_WORKFLOW_V1) {
+      throw new OrgTaskParseError(
+        sourcePath,
+        declaration.line,
+        `#+${ORG_TASK_MODEL_DIRECTIVE} declares '${declaration.value}', which is not enabled by task_model '${expected}'${locationSuffix}; set 'task_model: ${declaration.value}' in ${metadataPath} or change the directive to '${expected}'`
+      );
+    }
+    throw new OrgTaskParseError(
+      sourcePath,
+      declaration.line,
+      `#+${ORG_TASK_MODEL_DIRECTIVE} declares '${declaration.value}', which does not match task_model '${expected}'${locationSuffix}; update the directive to '${expected}' or change task_model in ${metadataPath}`
+    );
+  }
+  return declaration.value;
 }
 
 export function getOrgTaskDirectBodySpan(
@@ -402,7 +752,8 @@ function assertNoNestedTasks(
   ownerTaskId: string,
   ownerLine: number,
   enclosingSection: { title: string; line: number },
-  taskPattern: RegExp
+  taskPattern: RegExp,
+  taskModel: OrgTaskModel
 ): void {
   for (const child of headings) {
     const match = taskPattern.exec(child.title);
@@ -410,7 +761,7 @@ function assertNoNestedTasks(
       throw new OrgTaskParseError(
         sourcePath,
         child.index + 1,
-        `nested ${match[1]} heading inside non-task heading '${enclosingSection.title}' (line ${enclosingSection.line}) of task ${ownerTaskId} (line ${ownerLine}) is not allowed; pure grouping layers are not allowed in ${ORG_TASK_MODEL_LEAF_V1}`
+        `nested ${match[1]} heading inside non-task heading '${enclosingSection.title}' (line ${enclosingSection.line}) of task ${ownerTaskId} (line ${ownerLine}) is not allowed; pure grouping layers are not allowed in ${taskModel}`
       );
     }
     assertNoNestedTasks(
@@ -419,12 +770,17 @@ function assertNoNestedTasks(
       ownerTaskId,
       ownerLine,
       { title: child.title, line: child.index + 1 },
-      taskPattern
+      taskPattern,
+      taskModel
     );
   }
 }
 
-export function parseOrgTasksDocument(content: string, sourcePath: string): OrgTasksDocument {
+export function parseOrgTasksDocument(
+  content: string,
+  sourcePath: string,
+  options?: ParseOrgTasksOptions
+): OrgTasksDocument {
   const hasBom = content.startsWith('\uFEFF');
   const withoutBom = hasBom ? content.slice(1) : content;
   const doc = new OrgDocument(content);
@@ -484,7 +840,7 @@ export function parseOrgTasksDocument(content: string, sourcePath: string): OrgT
   }
 
   const firstHeadingLine = doc.roots[0]?.index ?? logicalLineCount;
-  const taskModel = parseOrgTaskModel(doc, firstHeadingLine, sourcePath);
+  const taskModel = parseOrgTaskModel(doc, firstHeadingLine, sourcePath, options);
   const taskPattern = NATIVE_TASK_HEADING_PATTERN;
   const identityKey = 'ID';
 
@@ -560,7 +916,7 @@ export function parseOrgTasksDocument(content: string, sourcePath: string): OrgT
           );
         }
         if (kind !== 'evidence' && child.title !== ORG_TASK_HISTORICAL_EVIDENCE) {
-          assertNoNestedTasks(child.children, sourcePath, id, line, { title: child.title, line: childLine }, taskPattern);
+          assertNoNestedTasks(child.children, sourcePath, id, line, { title: child.title, line: childLine }, taskPattern, taskModel);
         }
 
         if (kind === 'criteria') {
@@ -611,13 +967,24 @@ export function parseOrgTasksDocument(content: string, sourcePath: string): OrgT
           position,
           childTasks.length > 0,
           continuations
+        ),
+        parseOrgTaskWorkflowDeclaration(
+          propertyDrawer,
+          doc.visible,
+          taskModel,
+          sourcePath,
+          id,
+          line,
+          continuations
         )
       );
 
       const subheadings: Array<{ line: number; level: number; title: string }> = [];
       collectSubheadings(heading.children, subheadings);
 
-      if (task.state === 'WAITING' && childTasks.length === 0) {
+      const allowsLeafWaiting =
+        taskModel === ORG_TASK_MODEL_WORKFLOW_V1 && task.kind === 'decision';
+      if (task.state === 'WAITING' && childTasks.length === 0 && !allowsLeafWaiting) {
         throw new OrgTaskParseError(
           sourcePath,
           line,
@@ -664,13 +1031,17 @@ export function parseOrgTasksDocument(content: string, sourcePath: string): OrgT
   };
 }
 
-export function parseOrgTasksDocumentOrEmpty(content: string, sourcePath: string): OrgTasksDocument {
+export function parseOrgTasksDocumentOrEmpty(
+  content: string,
+  sourcePath: string,
+  options?: ParseOrgTasksOptions
+): OrgTasksDocument {
   const hasBom = content.startsWith('\uFEFF');
   const withoutBom = hasBom ? content.slice(1) : content;
   if (withoutBom.trim() === '') {
     return {
       sourcePath,
-      taskModel: ORG_TASK_MODEL_LEAF_V1,
+      taskModel: options?.expectedTaskModel ?? ORG_TASK_MODEL_LEAF_V1,
       hasBom,
       eol: withoutBom.includes('\r\n') ? '\r\n' : '\n',
       trailingNewline: true,
@@ -679,9 +1050,13 @@ export function parseOrgTasksDocumentOrEmpty(content: string, sourcePath: string
       tasks: [],
     };
   }
-  return parseOrgTasksDocument(content, sourcePath);
+  return parseOrgTasksDocument(content, sourcePath, options);
 }
 
-export function readOrgTasks(content: string, sourcePath: string): OrgTask[] {
-  return parseOrgTasksDocument(content, sourcePath).tasks.map((entry) => entry.task);
+export function readOrgTasks(
+  content: string,
+  sourcePath: string,
+  options?: ParseOrgTasksOptions
+): OrgTask[] {
+  return parseOrgTasksDocument(content, sourcePath, options).tasks.map((entry) => entry.task);
 }
