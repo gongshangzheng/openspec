@@ -2,7 +2,7 @@
 
 > OpenSpec 2.1 supports global skills for coding agents. What changes, and what to do about it.
 
-**In short:** OpenSpec can now install its skills globally, so every project on your machine uses the same ones. To upgrade, update the CLI and run `openspec update` in each repo. It asks one question, and nothing changes until you answer.
+**In short:** OpenSpec can now install its skills globally, so every project on your machine uses the same ones. To upgrade, update the CLI and run `tspec update` in each repo. It asks one question, and nothing changes until you answer.
 
 ## What’s changing
 
@@ -12,7 +12,7 @@ Moving to Vercel’s installer gives OpenSpec native support for **global skill 
 
 ## What you’ll see
 
-The next time you run `openspec update` in a repo that has its own OpenSpec skills, you’ll see this choice:
+The next time you run `tspec update` in a repo that has its own OpenSpec skills, you’ll see this choice:
 
 ```text
 Where should OpenSpec keep this project’s skills?
@@ -27,30 +27,30 @@ Nothing changes until you choose. In CI or from an agent there is no question: u
 
 Press Enter. The skills stay in your repo.
 
-1. Commit `openspec/config.yaml`. It records your choice, so your teammates aren’t asked.
+1. Commit `tspec/config.yaml`. It records your choice, so your teammates aren’t asked.
 
-Choose this if GitHub’s hosted Copilot agent reads the skills from the repo. You can switch later with `openspec init --scope global`.
+Choose this if GitHub’s hosted Copilot agent reads the skills from the repo. You can switch later with `tspec init --scope global`.
 
 ## Switch to global
 
 We recommend this for most teams. The skills are installed globally on your machine, and the copies in the repo are removed.
 
 1. Commit the removed files.
-2. Each teammate pulls, runs `openspec update`, and answers **Yes** when it offers to set up skills on their machine.
+2. Each teammate pulls, runs `tspec update`, and answers **Yes** when it offers to set up skills on their machine.
 
-In a script, run `openspec init --tools <ids>` in place of step 2. Upgrade everyone’s CLI before you switch a repo: earlier versions only know project skills.
+In a script, run `tspec init --tools <ids>` in place of step 2. Upgrade everyone’s CLI before you switch a repo: earlier versions only know project skills.
 
 ## If a script sets up your repos
 
-In 2.0, `openspec init --tools claude` in a new repo wrote the skills into that repo. It now installs them globally. To keep them in your project repo, add `--scope project`:
+In 2.0, `tspec init --tools claude` in a new repo wrote the skills into that repo. It now installs them globally. To keep them in your project repo, add `--scope project`:
 
 ```bash
-openspec init --scope project --tools claude
+tspec init --scope project --tools claude
 ```
 
 ## Before you update
 
-- **Edited a built-in skill?** Update replaces the built-in skill folders. Save your edits first, along with any file you added inside one. `openspec update --dry-run` shows what will change.
-- **Already ran `npx skills add`?** Keep that install and run `openspec update`.
+- **Edited a built-in skill?** Update replaces the built-in skill folders. Save your edits first, along with any file you added inside one. `tspec update --dry-run` shows what will change.
+- **Already ran `npx skills add`?** Keep that install and run `tspec update`.
 
 Coming from 1.x? [Upgrade to 2.0](upgrade-to-2.md) covers the rest.

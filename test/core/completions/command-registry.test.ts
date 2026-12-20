@@ -218,9 +218,9 @@ describe('command completion registry', () => {
     // The store-selection guidance is one slim contract now, not a per-command
     // enumeration. What must stay in sync is the flag it tells agents to
     // append: the `--store <id>` every command above accepts, reached through
-    // the `openspec store list --json` probe.
+    // the `tspec store list --json` probe.
     expect(STORE_SELECTION_GUIDANCE).toContain('`--store <id>`');
-    expect(STORE_SELECTION_GUIDANCE).toContain('openspec store list --json');
+    expect(STORE_SELECTION_GUIDANCE).toContain('tspec store list --json');
   });
 
   it('registers --role with the workflow role enum on exactly instructions and task next', () => {
@@ -314,7 +314,7 @@ describe('command completion registry', () => {
 
   /** The zsh function body that renders one command's flags and positionals. */
   function zshCommandFunction(script: string, commandPath: string): string {
-    const name = `_openspec_${commandPath.replace(/ /gu, '_')}`;
+    const name = `_tspec_${commandPath.replace(/ /gu, '_')}`;
     const start = script.indexOf(`\n${name}() {`);
     expect(start, `${commandPath} zsh completion function`).toBeGreaterThanOrEqual(0);
     return script.slice(start, script.indexOf('\n}\n', start));
@@ -447,7 +447,7 @@ describe('command completion registry', () => {
     ]);
 
     const storeFlag = newChange?.flags.find((flag) => flag.name === 'store');
-    expect(storeFlag?.description).toContain('OpenSpec root');
+    expect(storeFlag?.description).toContain('torcho-spec root');
     expect(newChange?.flags.map((flag) => flag.name)).not.toContain('initiative');
     expect(newChange?.flags.map((flag) => flag.name)).not.toContain('areas');
     expect(newChange?.flags.map((flag) => flag.name)).not.toContain('store-path');
@@ -468,7 +468,7 @@ describe('command completion registry', () => {
       const entry = command(name);
       const store = entry?.flags.find((flag) => flag.name === 'store');
       expect(store, `${name} --store flag`).toBeDefined();
-      expect(store?.description).toContain('OpenSpec root');
+      expect(store?.description).toContain('torcho-spec root');
       expect(entry?.flags.map((flag) => flag.name)).not.toContain('store-path');
     }
   });

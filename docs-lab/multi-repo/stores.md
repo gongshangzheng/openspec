@@ -2,7 +2,7 @@
 
 > Plan changes that span repositories: one store, many repos.
 
-OpenSpec normally lives inside one repo: an `openspec/` folder next to the code it plans. A store moves that folder into a repository of its own, and several code repos can share it.
+OpenSpec normally lives inside one repo: an `tspec/` folder next to the code it plans. A store moves that folder into a repository of its own, and several code repos can share it.
 
 After a one-time setup on each machine, commands like `status`, `new change`, and `archive` can work in the store from any directory.
 
@@ -31,7 +31,7 @@ Two common reasons to use a store:
 
   ```
         shop-plans  (store)
-        └── openspec/changes/add-discounts/    one plan for the feature
+        └── tspec/changes/add-discounts/    one plan for the feature
                   ▲
         ┌─────────┴─────────┐
         │                   │
@@ -43,7 +43,7 @@ Two common reasons to use a store:
 
   ```
           product-specs  (store)
-          └── openspec/specs/checkout/spec.md    the expected behavior
+          └── tspec/specs/checkout/spec.md    the expected behavior
                     ▲
       ┌─────────────┼─────────────┐
       │             │             │
@@ -57,11 +57,11 @@ You can have more than one store, though we recommend keeping the count low.
 
 One person creates the store, then everyone else joins it.
 
-1. **Create the store** (one person, once per team). Run `openspec store setup` and answer the prompts:
+1. **Create the store** (one person, once per team). Run `tspec store setup` and answer the prompts:
 
    ```bash
    # run from anywhere; it asks what to create and where
-   openspec store setup
+   tspec store setup
    ```
    
    It asks three questions:
@@ -79,7 +79,7 @@ One person creates the store, then everyone else joins it.
    Registry: registered
    
    Next: run normal OpenSpec commands against this store, for example:
-     openspec new change <change-id> --store team-plans
+     tspec new change <change-id> --store team-plans
    Share this store by committing and pushing it like any Git repo.
    ```
 
@@ -101,7 +101,7 @@ One person creates the store, then everyone else joins it.
    git clone git@github.com:acme/team-plans.git ~/openspec/team-plans
    
    # tell OpenSpec where it lives
-   openspec store register ~/openspec/team-plans
+   tspec store register ~/openspec/team-plans
    ```
 
    ```yaml
@@ -117,12 +117,12 @@ One person creates the store, then everyone else joins it.
    
    ```bash
    # any OpenSpec command reaches the store by name
-   openspec status --store team-plans
+   tspec status --store team-plans
    ```
 
    ```yaml
    Using OpenSpec root: team-plans (/Users/you/openspec/team-plans)
-   No active changes. Create one with: openspec new change <name> --store team-plans
+   No active changes. Create one with: tspec new change <name> --store team-plans
    ```
    
 ## Types of setups
@@ -131,11 +131,11 @@ OpenSpec has three setups. The rest of this page uses these names:
 
 - **repo-local**: OpenSpec inside your repo, no store. The default.
 - **store-only**: your repo keeps no specs or changes of its own. Everything lives in the store.
-- **store-optional**: your project has its own `openspec/` folder and also reaches a store when you ask.
+- **store-optional**: your project has its own `tspec/` folder and also reaches a store when you ask.
 
 ### The default: OpenSpec inside your repo (`repo-local`)
 
-`openspec init` puts an `openspec/` folder next to your code, and that repo's specs and changes live there. No store is involved. This is the setup [Set up your project](../start/setup.md) teaches, and most projects never need another.
+`tspec init` puts an `tspec/` folder next to your code, and that repo's specs and changes live there. No store is involved. This is the setup [Set up your project](../start/setup.md) teaches, and most projects never need another.
 
 ```
 web-app  (code repo)
@@ -164,7 +164,7 @@ web-app  (code repo)
 
 ### OpenSpec in your repo and in a store (`store-optional`)
 
-The repo stays repo-local for its own work, while the store holds the shared specs and changes. Inside the repo, OpenSpec uses your project's `openspec/` folder, and reaches the store only when you pass `--store`.
+The repo stays repo-local for its own work, while the store holds the shared specs and changes. Inside the repo, OpenSpec uses your project's `tspec/` folder, and reaches the store only when you pass `--store`.
 
 Common when a repo used OpenSpec before the store existed, or when a mostly independent repo only occasionally touches shared work.
 
@@ -187,12 +187,12 @@ A repo can start repo-local and move its specs and changes into the store later.
 When you use a store, OpenSpec also has to decide where the artifacts get created. It depends on your setup:
 
 - **store-only** (your project only writes to the store): every artifact is created in the store. The `store:` line below records that.
-- **store-optional** (your project has its own `openspec/` folder and also uses a store): artifacts are created in your project, unless you name the store in your request or pass `--store` for that change. Your agent then carries the flag through the rest of the workflow.
+- **store-optional** (your project has its own `tspec/` folder and also uses a store): artifacts are created in your project, unless you name the store in your request or pass `--store` for that change. Your agent then carries the flag through the rest of the workflow.
 
-OpenSpec writes artifacts to one of two places: your project's `openspec/` folder, or the store's. It picks in this order, and the first option that applies wins:
+OpenSpec writes artifacts to one of two places: your project's `tspec/` folder, or the store's. It picks in this order, and the first option that applies wins:
 
 1. **`--store <id>` on a command.** Always wins, from any directory.
-2. **Your project's `openspec/` folder.** If your project has its own `specs/` or `changes/` folders, OpenSpec uses them.
+2. **Your project's `tspec/` folder.** If your project has its own `specs/` or `changes/` folders, OpenSpec uses them.
 3. **The `store:` line in your project.** How a store-only project records its store.
 4. **`defaultStore` on your machine.** The fallback when none of the above applies.
 
@@ -202,10 +202,10 @@ When OpenSpec selects a store, it prints `Using OpenSpec root: ...` before the c
 
 ### The `store:` line (store-only projects)
 
-Add one line to your project's `openspec/config.yaml`:
+Add one line to your project's `tspec/config.yaml`:
 
 ```yaml
-# web-app/openspec/config.yaml
+# web-app/tspec/config.yaml
 store: team-plans
 ```
 
@@ -213,12 +213,12 @@ Everything you or your agent run inside your project now uses the store, with no
 
 ```bash
 # inside web-app, connected
-openspec status
+tspec status
 ```
 
 ```yaml
 Using OpenSpec root: team-plans (/Users/you/openspec/team-plans)
-No active changes. Create one with: openspec new change <name> --store team-plans
+No active changes. Create one with: tspec new change <name> --store team-plans
 ```
 
 - **Without the line**: run a plain command in a store-only project and OpenSpec stops with an error listing your registered stores.
@@ -231,12 +231,12 @@ Run init from the code repo's root to install AI tool integration files without 
 
 ```bash
 # inside web-app, at the repository root
-openspec init --scope project --tools claude
+tspec init --scope project --tools claude
 ```
 
 - **Integration files**: written in the code repo. Without `--scope project`, a new setup puts the skills on your machine instead and the repo gets none.
-- **`openspec/config.yaml`**: preserved byte-for-byte, including the `store:` line.
-- **`openspec/specs/` and `openspec/changes/`**: not created in the code repo.
+- **`tspec/config.yaml`**: preserved byte-for-byte, including the `store:` line.
+- **`tspec/specs/` and `tspec/changes/`**: not created in the code repo.
 
 OpenSpec refuses this command from a subdirectory of the code repo. Run it from the repository root.
 
@@ -244,14 +244,14 @@ OpenSpec also refuses `--language` here because the language belongs in the exte
 
 ### `defaultStore` on your machine
 
-Set it once if every project you work in uses the same store. OpenSpec falls back to it when it finds no flag, no local `openspec/` folder, and no `store:` line:
+Set it once if every project you work in uses the same store. OpenSpec falls back to it when it finds no flag, no local `tspec/` folder, and no `store:` line:
 
 ```bash
 # use team-plans whenever nothing else names a store
-openspec config set defaultStore team-plans
+tspec config set defaultStore team-plans
 
 # undo it
-openspec config unset defaultStore
+tspec config unset defaultStore
 ```
 
 **Commands that stay local.** `init`, `update`, `templates`, `schemas`, and the `openspec schema` subcommands act on the current directory only and take no `--store`.
@@ -260,11 +260,11 @@ openspec config unset defaultStore
 
 To take a repo from repo-local to store-only:
 
-1. Move everything in the repo's `openspec/specs/` and `openspec/changes/` into the same folders in the store.
-2. Delete the now-empty folders, so the repo's `openspec/` folder holds only `config.yaml`.
+1. Move everything in the repo's `tspec/specs/` and `tspec/changes/` into the same folders in the store.
+2. Delete the now-empty folders, so the repo's `tspec/` folder holds only `config.yaml`.
 3. Add the `store:` line to that `config.yaml`.
 
-`openspec status` inside the repo now starts with `Using OpenSpec root: team-plans`.
+`tspec status` inside the repo now starts with `Using OpenSpec root: team-plans`.
 
 ## Work in the store
 
@@ -274,25 +274,25 @@ Create a change from inside a store-only repo and it lands in the store:
 
 ```bash
 # inside web-app; the store: line routes this to team-plans
-openspec new change add-login
+tspec new change add-login
 ```
 
 ```yaml
 Using OpenSpec root: team-plans (/Users/you/openspec/team-plans)
-Created change 'add-login' at /Users/you/openspec/team-plans/openspec/changes/add-login/
+Created change 'add-login' at /Users/you/openspec/team-plans/tspec/changes/add-login/
 Schema: spec-driven
-Next: openspec status --change add-login --store team-plans
+Next: tspec status --change add-login --store team-plans
 ```
 
 - **Where it went**: into the store repo, not next to your code.
 - **Sharing it**: the change exists only in your checkout until you commit and push the store repo. Teammates see it when they pull. The same goes for every artifact the workflows write.
-- **Paths in the docs**: wherever the docs show an `openspec/` path, in a store setup that folder is the store's.
+- **Paths in the docs**: wherever the docs show an `tspec/` path, in a store setup that folder is the store's.
 
-When artifacts get created somewhere you didn't expect, `openspec doctor` checks your setup without changing anything and prints a fix for each finding:
+When artifacts get created somewhere you didn't expect, `tspec doctor` checks your setup without changing anything and prints a fix for each finding:
 
 ```bash
 # check the current root and its stores
-openspec doctor
+tspec doctor
 ```
 
 ```yaml
@@ -307,14 +307,14 @@ References
   (none declared)
 ```
 
-`openspec context` lists the root and stores your current directory works with, when you want the same picture without the checks. Add `--code-workspace <path>` to also write a VS Code workspace file with those folders.
+`tspec context` lists the root and stores your current directory works with, when you want the same picture without the checks. Add `--code-workspace <path>` to also write a VS Code workspace file with those folders.
 
 ## Read specs from another store
 
-Your repo can keep its own `openspec/` folder and still let your agent read another store's specs. Declare that store under `references:` in the repo's `openspec/config.yaml`:
+Your repo can keep its own `tspec/` folder and still let your agent read another store's specs. Declare that store under `references:` in the repo's `tspec/config.yaml`:
 
 ```yaml
-# api-server/openspec/config.yaml
+# api-server/tspec/config.yaml
 references:
   - team-plans
 ```
@@ -328,7 +328,7 @@ When a workflow creates an artifact, its instructions gain an index of the refer
 <!-- Read-only upstream context. Fetch what you need; cite what you use. -->
 Store team-plans (/Users/you/openspec/team-plans):
   - payments: Rules for charging and refunding customers.
-  Fetch: openspec show <spec-id> --type spec --store team-plans
+  Fetch: tspec show <spec-id> --type spec --store team-plans
 </referenced_stores>
 ```
 
@@ -340,7 +340,7 @@ references:
   - { id: design-system, remote: "git@github.com:acme/design-system.git" }
 ```
 
-With the URL declared, `openspec doctor` turns a missing store into a pasteable fix:
+With the URL declared, `tspec doctor` turns a missing store into a pasteable fix:
 
 ```yaml
 # output wrapped to fit
@@ -348,11 +348,11 @@ References
   - team-plans: ok (/Users/you/openspec/team-plans)
   - design-system: Referenced store 'design-system' is not registered on this machine.
     Fix: git clone -- git@github.com:acme/design-system.git '/Users/you/openspec/design-system' &&
-         openspec store register '/Users/you/openspec/design-system' --id design-system
+         tspec store register '/Users/you/openspec/design-system' --id design-system
 ```
 
 ## Beta limits
 
 - **The shape may change**: command names, flags, and file formats can change between releases. Re-read this page after upgrading.
 - **No sync, by design**: OpenSpec never clones, pulls, or pushes. A stale checkout shows stale specs until you pull, and references are read from whatever is on disk.
-- **One checkout per store name**: registering a second folder under a name that's already registered fails, with a hint to run `openspec store unregister` first.
+- **One checkout per store name**: registering a second folder under a name that's already registered fails, with a hint to run `tspec store unregister` first.

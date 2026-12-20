@@ -17,14 +17,14 @@ import { computeCriteriaSha256 } from '../../src/core/org-task-evidence.js';
 import { taskMutateCommand } from '../../src/commands/task.js';
 import { runCLI } from '../helpers/run-cli.js';
 
-describe('openspec task editing CLI commands', () => {
+describe('tspec task editing CLI commands', () => {
   let cwd: string;
   let changeDir: string;
   let sourcePath: string;
   const initialSource = [
     '#+TITLE: Tasks',
     '#+STARTUP: num',
-    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: leaf-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
     '',
     '* TODO Build',
@@ -64,7 +64,7 @@ describe('openspec task editing CLI commands', () => {
 
   beforeEach(async () => {
     cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-task-edit-cmd-'));
-    changeDir = path.join(cwd, 'openspec', 'changes', 'demo');
+    changeDir = path.join(cwd, 'tspec', 'changes', 'demo');
     await fs.mkdir(changeDir, { recursive: true });
     await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
     sourcePath = path.join(changeDir, 'tasks.org');
@@ -249,7 +249,7 @@ describe('openspec task editing CLI commands', () => {
   });
 
   it('protects existing task positions in targets, dependencies, anchors, and evidence writes', async () => {
-    const header = '#+OPENSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n';
+    const header = '#+TSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n';
     const first = '* TODO First\n:PROPERTIES:\n:ID: first\n:END:\n** Acceptance Criteria\nFirst passes\n';
     const second = '* TODO Second\n:PROPERTIES:\n:ID: second\n:END:\n** Acceptance Criteria\nSecond passes\n';
     const flags = ['--change', 'demo', '--json'];
@@ -310,13 +310,13 @@ describe('openspec task editing CLI commands', () => {
     await fs.writeFile(sourcePath, legacy, 'utf8');
     const legacyEdit = await runCLI(['task', 'edit', '1.1', '--change', 'demo', '--title', 'Nope', '--json'], { cwd });
     expect(legacyEdit.exitCode).toBe(1);
-    expect(legacyEdit.stderr + legacyEdit.stdout).toContain('missing #+OPENSPEC_TASK_MODEL: leaf-v1 declaration');
+    expect(legacyEdit.stderr + legacyEdit.stdout).toContain('missing #+TSPEC_TASK_MODEL: leaf-v1 declaration');
     expect(await fs.readFile(sourcePath, 'utf8')).toBe(legacy);
   });
 
   it('reports current positions after moving a subtree and reordering siblings without rewriting references', async () => {
     const native = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Phase', ':PROPERTIES:', ':ID: phase', ':END:',
       '** DONE Base', ':PROPERTIES:', ':ID: base', ':END:',
@@ -354,7 +354,7 @@ describe('openspec task editing CLI commands', () => {
   });
 
   it('protects an entire task subtree from unsafe removal', async () => {
-    const header = '#+OPENSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n';
+    const header = '#+TSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n';
     const parent = '* TODO Parent\n:PROPERTIES:\n:ID: parent\n:END:\n';
     const child = '** TODO Child\n:PROPERTIES:\n:ID: child\n:END:\n';
     const next = '* TODO Next\n:PROPERTIES:\n:ID: next\n:END:\n';
@@ -385,7 +385,7 @@ describe('openspec task editing CLI commands', () => {
 
   it('splits a native leaf into children while preserving its acceptance and downstream references', async () => {
     const native = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* DOING Parent', ':PROPERTIES:', ':ID: parent', ':END:',
       '** Acceptance Criteria', 'Overall behavior works', '** Evidence', '*** [FAIL] Original record',
@@ -425,7 +425,7 @@ describe('openspec task editing CLI commands', () => {
 
   it('requires an explicit redirect for every downstream reference when replacing a native task with siblings', async () => {
     const native = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Combined', ':PROPERTIES:', ':ID: combined', ':END:',
       '** Acceptance Criteria', 'Old criterion', '** Evidence', '*** DONE Historical heading', 'Original note',
@@ -457,7 +457,7 @@ describe('openspec task editing CLI commands', () => {
 
   it('emits a scope review only when starting actually changes a native task to DOING', async () => {
     const native = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO First', ':PROPERTIES:', ':ID: first', ':END:',
       '* TODO Blocked', ':PROPERTIES:', ':ID: blocked', ':DEPENDS_ON: first', ':END:', '',
@@ -476,7 +476,7 @@ describe('openspec task editing CLI commands', () => {
     expect(started.exitCode, started.stderr + started.stdout).toBe(0);
     const startedJson = JSON.parse(started.stdout);
     expect(startedJson).toMatchObject({ applied: true, details: { state: 'DOING', guidance: { code: 'review_task_granularity' } } });
-    expect(startedJson.hint).toContain('openspec task next --start --change demo --json');
+    expect(startedJson.hint).toContain('tspec task next --start --change demo --json');
     expect(startedJson.details.guidance.message).toContain('Change documents and tasks are living');
     expect(startedJson.details.guidance.message).toContain('one smallest coherent behavior');
     const current = await fs.readFile(sourcePath, 'utf8');
@@ -491,7 +491,7 @@ describe('openspec task editing CLI commands', () => {
 
   it('cancels a leaf with a reason without overwriting history or treating cancellation as delivery', async () => {
     const native = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* DONE Delivered', ':PROPERTIES:', ':ID: delivered', ':END:',
       '* DOING Optional', ':PROPERTIES:', ':ID: optional', ':END:', '** Evidence', '*** [FAIL] Historical check', 'Preserve history',
@@ -519,7 +519,7 @@ describe('openspec task editing CLI commands', () => {
 
   it('rejects cancelling a parent task and cancels only the remaining unfinished leaf cleanly', async () => {
     const source = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* DOING Parent', ':PROPERTIES:', ':ID: parent', ':END:',
       '** DONE Delivered', ':PROPERTIES:', ':ID: delivered', ':END:', '*** Evidence', '**** [PASS] Preserve delivered work',
@@ -547,7 +547,7 @@ describe('openspec task editing CLI commands', () => {
     const source = [
       '#+TITLE: Tasks',
       '#+STARTUP: num',
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
       '',
       '* TODO Parent',
@@ -646,7 +646,7 @@ describe('openspec task editing CLI commands', () => {
     );
 
     await fs.writeFile(
-      path.join(cwd, 'openspec', 'config.yaml'),
+      path.join(cwd, 'tspec', 'config.yaml'),
       'schema: spec-driven-org\n',
       'utf-8'
     );
@@ -705,7 +705,7 @@ describe('openspec task editing CLI commands', () => {
   });
 
   it('rejects non-spec-driven-org changes and failed mutations without mutating files', async () => {
-    const mdDir = path.join(cwd, 'openspec', 'changes', 'md-change');
+    const mdDir = path.join(cwd, 'tspec', 'changes', 'md-change');
     await fs.mkdir(mdDir, { recursive: true });
     await fs.writeFile(path.join(mdDir, '.openspec.yaml'), 'schema: spec-driven\n');
     await fs.writeFile(path.join(mdDir, 'tasks.md'), '- [ ] Markdown task\n');
@@ -800,12 +800,12 @@ describe('openspec task editing CLI commands', () => {
     const day0PreviewJson = JSON.parse(day0Preview.stdout);
     expect(day0PreviewJson.preview).toBe(true);
     expect(day0PreviewJson.applied).toBe(false);
-    expect(day0PreviewJson.diff).toContain('+ #+OPENSPEC_TASK_MODEL: leaf-v1');
+    expect(day0PreviewJson.diff).toContain('+ #+TSPEC_TASK_MODEL: leaf-v1');
     expect(day0PreviewJson.diff).toContain('+ * TODO Bootstrap');
     await expect(fs.stat(sourcePath)).rejects.toMatchObject({ code: 'ENOENT' });
 
     // Creating the file between preview and commit invalidates previewHash cleanly.
-    await fs.writeFile(sourcePath, '#+OPENSPEC_TASK_MODEL: leaf-v1\n', 'utf-8');
+    await fs.writeFile(sourcePath, '#+TSPEC_TASK_MODEL: leaf-v1\n', 'utf-8');
     const day0Drift = await runCLI([...day0Args, '--preview-hash', day0PreviewJson.previewHash], { cwd });
     expect(day0Drift.exitCode).toBe(1);
     expect(JSON.parse(day0Drift.stdout).status[0].code).toBe('preview_hash_mismatch');
@@ -814,7 +814,7 @@ describe('openspec task editing CLI commands', () => {
     const day0Apply = await runCLI([...day0Args, '--preview-hash', day0PreviewJson.previewHash], { cwd });
     expect(day0Apply.exitCode, day0Apply.stderr + day0Apply.stdout).toBe(0);
     const day0AppliedContent = await fs.readFile(sourcePath, 'utf-8');
-    expect(day0AppliedContent).toContain('#+OPENSPEC_TASK_MODEL: leaf-v1\n');
+    expect(day0AppliedContent).toContain('#+TSPEC_TASK_MODEL: leaf-v1\n');
     expect(day0AppliedContent).toContain('\nInit prose\n** Acceptance Criteria\nPasses');
     expect(day0AppliedContent).not.toContain('** Description');
 
@@ -824,21 +824,21 @@ describe('openspec task editing CLI commands', () => {
     const blankPreview = JSON.parse((await runCLI([...day0Args, '--preview'], { cwd })).stdout);
     const blankApply = await runCLI([...day0Args, '--preview-hash', blankPreview.previewHash], { cwd });
     expect(blankApply.exitCode, blankApply.stderr + blankApply.stdout).toBe(0);
-    expect(await fs.readFile(sourcePath, 'utf-8')).toContain('#+OPENSPEC_TASK_MODEL: leaf-v1\n');
+    expect(await fs.readFile(sourcePath, 'utf-8')).toContain('#+TSPEC_TASK_MODEL: leaf-v1\n');
 
-    // Non-blank legacy file without #+OPENSPEC_TASK_MODEL: leaf-v1 is strictly rejected on check-id and create.
+    // Non-blank legacy file without #+TSPEC_TASK_MODEL: leaf-v1 is strictly rejected on check-id and create.
     const legacyRaw = '* TODO Legacy without directive\n';
     await fs.writeFile(sourcePath, legacyRaw, 'utf-8');
     const legacyCheck = await check('1');
     expect(legacyCheck.exitCode).toBe(1);
-    expect(legacyCheck.stderr + legacyCheck.stdout).toContain('missing #+OPENSPEC_TASK_MODEL: leaf-v1 declaration');
+    expect(legacyCheck.stderr + legacyCheck.stdout).toContain('missing #+TSPEC_TASK_MODEL: leaf-v1 declaration');
     const legacyCreate = await runCLI(day0Args, { cwd });
     expect(legacyCreate.exitCode).toBe(1);
-    expect(legacyCreate.stderr + legacyCreate.stdout).toContain('missing #+OPENSPEC_TASK_MODEL: leaf-v1 declaration');
+    expect(legacyCreate.stderr + legacyCreate.stdout).toContain('missing #+TSPEC_TASK_MODEL: leaf-v1 declaration');
     expect(await fs.readFile(sourcePath, 'utf-8')).toBe(legacyRaw);
 
     // Header-only leaf-v1 file appends cleanly without duplicating header directives.
-    const emptyLeafHeader = '#+TITLE: Tasks\n#+STARTUP: num\n#+OPENSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n';
+    const emptyLeafHeader = '#+TITLE: Tasks\n#+STARTUP: num\n#+TSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n';
     await fs.writeFile(sourcePath, emptyLeafHeader, 'utf-8');
 
     expect(JSON.parse((await check('1')).stdout)).toMatchObject({ valid: true, position: '1' });
@@ -900,14 +900,14 @@ describe('org-task-editing (leaf-v1 direct body description)', () => {
   const leafModelHeader = [
     '#+TITLE: Leaf Tasks',
     '#+STARTUP: num',
-    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: leaf-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
     '',
   ].join('\n');
 
   beforeEach(async () => {
     rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-leaf-edit-'));
-    const dir = path.join(rootDir, 'openspec', 'changes', 'leaf-edit');
+    const dir = path.join(rootDir, 'tspec', 'changes', 'leaf-edit');
     await fs.mkdir(dir, { recursive: true });
     await fs.writeFile(path.join(dir, '.openspec.yaml'), 'schema: spec-driven-org\n');
     tasksFile = path.join(dir, 'tasks.org');
@@ -1068,14 +1068,14 @@ describe('org-task-editing (leaf-v1 start and next --start gating)', () => {
   const leafModelHeader = [
     '#+TITLE: Leaf Tasks',
     '#+STARTUP: num',
-    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: leaf-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
     '',
   ].join('\n');
 
   beforeEach(async () => {
     rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-leaf-start-'));
-    const dir = path.join(rootDir, 'openspec', 'changes', 'leaf-start');
+    const dir = path.join(rootDir, 'tspec', 'changes', 'leaf-start');
     await fs.mkdir(dir, { recursive: true });
     await fs.writeFile(path.join(dir, '.openspec.yaml'), 'schema: spec-driven-org\n');
     tasksFile = path.join(dir, 'tasks.org');
@@ -1237,14 +1237,14 @@ describe('org-task-editing (leaf-v1 leaf-only cancel)', () => {
   const leafModelHeader = [
     '#+TITLE: Leaf Tasks',
     '#+STARTUP: num',
-    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: leaf-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
     '',
   ].join('\r\n');
 
   beforeEach(async () => {
     rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-leaf-cancel-'));
-    const dir = path.join(rootDir, 'openspec', 'changes', 'leaf-cancel');
+    const dir = path.join(rootDir, 'tspec', 'changes', 'leaf-cancel');
     await fs.mkdir(dir, { recursive: true });
     await fs.writeFile(path.join(dir, '.openspec.yaml'), 'schema: spec-driven-org\n');
     tasksFile = path.join(dir, 'tasks.org');
@@ -1427,14 +1427,14 @@ describe('org-task-editing (leaf-v1 split with acceptance leaf)', () => {
   const leafModelHeader = [
     '#+TITLE: Leaf Tasks',
     '#+STARTUP: num',
-    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: leaf-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
     '',
   ].join('\r\n');
 
   beforeEach(async () => {
     rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-leaf-split-'));
-    const dir = path.join(rootDir, 'openspec', 'changes', 'leaf-split');
+    const dir = path.join(rootDir, 'tspec', 'changes', 'leaf-split');
     await fs.mkdir(dir, { recursive: true });
     await fs.writeFile(path.join(dir, '.openspec.yaml'), 'schema: spec-driven-org\n');
     tasksFile = path.join(dir, 'tasks.org');
@@ -1730,14 +1730,14 @@ describe('org-task-editing (leaf-v1 split with acceptance leaf)', () => {
   }, 25_000);
 });
 
-describe('openspec task editing CLI commands (unified commit graph refresh)', () => {
+describe('tspec task editing CLI commands (unified commit graph refresh)', () => {
   let cwd: string;
   let changeDir: string;
   let sourcePath: string;
 
   beforeEach(async () => {
     cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-cli-commit-graph-'));
-    changeDir = path.join(cwd, 'openspec', 'changes', 'demo');
+    changeDir = path.join(cwd, 'tspec', 'changes', 'demo');
     await fs.mkdir(changeDir, { recursive: true });
     await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
     sourcePath = path.join(changeDir, 'tasks.org');
@@ -1747,7 +1747,7 @@ describe('openspec task editing CLI commands (unified commit graph refresh)', ()
       [
         '#+TITLE: Tasks',
         '#+STARTUP: num',
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '',
         '* DONE Base',
@@ -1869,7 +1869,7 @@ describe('task next --start role contracts', () => {
   const tasksSource = [
     '#+TITLE: Role Tasks',
     '#+STARTUP: num',
-    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: leaf-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
     '',
     '* TODO Role Leaf',
@@ -1885,7 +1885,7 @@ describe('task next --start role contracts', () => {
 
   beforeEach(async () => {
     rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-role-start-'));
-    const dir = path.join(rootDir, 'openspec', 'changes', 'role-start');
+    const dir = path.join(rootDir, 'tspec', 'changes', 'role-start');
     await fs.mkdir(dir, { recursive: true });
     await fs.writeFile(path.join(dir, '.openspec.yaml'), 'schema: spec-driven-org\n');
     tasksFile = path.join(dir, 'tasks.org');
@@ -1920,7 +1920,7 @@ describe('task next --start role contracts', () => {
     expect(result.stdout).toContain('Before implementation, check for independent outcomes');
     expect(result.stdout).toContain('one smallest coherent behavior');
     expect(result.stdout).toContain('Change documents and tasks are living');
-    expect(result.stdout).toContain('Use openspec task next --start --change role-start --json');
+    expect(result.stdout).toContain('Use tspec task next --start --change role-start --json');
     expect(result.stdout).not.toContain('### Role Contract');
   });
 
@@ -1977,7 +1977,7 @@ describe('org-task-editing (leaf-v1 create anchors)', () => {
   const anchorSource = [
     '#+TITLE: Anchor Tasks',
     '#+STARTUP: num',
-    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: leaf-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
     '',
     '* TODO First',
@@ -2012,7 +2012,7 @@ describe('org-task-editing (leaf-v1 create anchors)', () => {
 
   beforeEach(async () => {
     rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-create-anchor-'));
-    const dir = path.join(rootDir, 'openspec', 'changes', 'anchor-demo');
+    const dir = path.join(rootDir, 'tspec', 'changes', 'anchor-demo');
     await fs.mkdir(dir, { recursive: true });
     await fs.writeFile(path.join(dir, '.openspec.yaml'), 'schema: spec-driven-org\n');
     tasksFile = path.join(dir, 'tasks.org');
@@ -2192,7 +2192,7 @@ describe('org-task-editing (leaf-v1 create under a DONE parent)', () => {
   const reopenSource = [
     '#+TITLE: Reopen Tasks',
     '#+STARTUP: num',
-    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: leaf-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
     '',
     '* DONE Finished phase',
@@ -2241,7 +2241,7 @@ describe('org-task-editing (leaf-v1 create under a DONE parent)', () => {
 
   beforeEach(async () => {
     rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-create-reopen-'));
-    const dir = path.join(rootDir, 'openspec', 'changes', 'reopen-demo');
+    const dir = path.join(rootDir, 'tspec', 'changes', 'reopen-demo');
     await fs.mkdir(dir, { recursive: true });
     await fs.writeFile(path.join(dir, '.openspec.yaml'), 'schema: spec-driven-org\n');
     tasksFile = path.join(dir, 'tasks.org');
@@ -2386,9 +2386,9 @@ describe('org-task-editing (leaf-v1 create under a DONE parent)', () => {
       const status = JSON.parse(res.stdout).status[0];
       expect(status.code).toBe('parent_closed');
       expect(status.message).toContain('CANCELLED');
-      expect(status.message).toContain('openspec task reopen');
+      expect(status.message).toContain('tspec task reopen');
       expect(status.message).toMatch(/next open parent/);
-      expect(status.fix).toContain('openspec task reopen');
+      expect(status.fix).toContain('tspec task reopen');
       expect(status.fix).toMatch(/next open parent/);
       expect(await fs.readFile(tasksFile, 'utf-8')).toBe(reopenSource);
     }
@@ -2398,7 +2398,7 @@ describe('org-task-editing (leaf-v1 create under a DONE parent)', () => {
       { cwd: rootDir }
     );
     expect(textFailure.exitCode).toBe(1);
-    expect(textFailure.stderr).toContain('openspec task reopen');
+    expect(textFailure.stderr).toContain('tspec task reopen');
     expect(textFailure.stderr).toMatch(/next open parent/);
     expect(await fs.readFile(tasksFile, 'utf-8')).toBe(reopenSource);
   });
@@ -2418,13 +2418,13 @@ describe('org-task-editing (leaf-v1 create under a DONE parent)', () => {
   });
 });
 
-describe('openspec task done/cancel/abort newlyReady hints', () => {
+describe('tspec task done/cancel/abort newlyReady hints', () => {
   let rootDir: string;
   let tasksFile: string;
 
   beforeEach(async () => {
     rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-task-newly-ready-'));
-    const dir = path.join(rootDir, 'openspec', 'changes', 'ready-demo');
+    const dir = path.join(rootDir, 'tspec', 'changes', 'ready-demo');
     await fs.mkdir(dir, { recursive: true });
     await fs.writeFile(path.join(dir, '.openspec.yaml'), 'schema: spec-driven-org\n');
     tasksFile = path.join(dir, 'tasks.org');
@@ -2464,7 +2464,7 @@ describe('openspec task done/cancel/abort newlyReady hints', () => {
     await fs.writeFile(
       tasksFile,
       [
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
         '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
         ...buildVerifiedLeaf('task-a', 'Leaf A', 'A passes', { files: 'src/a.ts', state: 'DOING' }),
         '* TODO Leaf B',
@@ -2523,7 +2523,7 @@ describe('openspec task done/cancel/abort newlyReady hints', () => {
     await fs.writeFile(
       tasksFile,
       [
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
         '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
         ...buildVerifiedLeaf('task-a', 'Leaf A', 'A passes', { files: 'src/a.ts', state: 'DOING' }),
         '* TODO Leaf B',
@@ -2551,7 +2551,7 @@ describe('openspec task done/cancel/abort newlyReady hints', () => {
     await fs.writeFile(
       tasksFile,
       [
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
         '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
         ...buildVerifiedLeaf('leaf-done', 'Finish Me', 'Done passes', { state: 'DOING' }),
         '* TODO Cancel Target',
@@ -2608,7 +2608,7 @@ describe('openspec task done/cancel/abort newlyReady hints', () => {
     await fs.writeFile(
       tasksFile,
       [
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
         '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
         '* TODO Abort Root',
         ':PROPERTIES:',
@@ -2674,7 +2674,7 @@ describe('openspec task done/cancel/abort newlyReady hints', () => {
     await fs.writeFile(
       tasksFile,
       [
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
         '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
         '* TODO Split Me',
         ':PROPERTIES:',
@@ -2752,7 +2752,7 @@ describe('openspec task done/cancel/abort newlyReady hints', () => {
     expect(previewRequiredRes.exitCode).toBe(1);
     const previewRequiredStatus = JSON.parse(previewRequiredRes.stdout).status[0];
     expect(previewRequiredStatus.code).toBe('split_preview_required');
-    expect(previewRequiredStatus.message).toContain('openspec task split id:split-target');
+    expect(previewRequiredStatus.message).toContain('tspec task split id:split-target');
     expect(previewRequiredStatus.message).toContain('--preview-hash <hash>');
     expect(previewRequiredStatus.fix).toContain('--preview');
   });

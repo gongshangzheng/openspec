@@ -169,7 +169,7 @@ describe('skill templates split parity', () => {
       );
       expect(content, variant).toContain(
         '**PAUSE** - Wait for user approval/feedback.\n\n' +
-        'After approval, save to the `resolvedOutputPath` from `openspec instructions tasks --change "<name>" --json`.'
+        'After approval, save to the `resolvedOutputPath` from `tspec instructions tasks --change "<name>" --json`.'
       );
       expect(content, variant).toContain('> "Tasks are saved. Ready to implement?"');
       expect(content, variant).toContain(
@@ -254,12 +254,12 @@ describe('skill templates split parity', () => {
   });
 
   // Auto-approve the OpenSpec CLI: every generated skill carries
-  // `allowed-tools: Bash(openspec:*)` so agents that honor it stop prompting
+  // `allowed-tools: Bash(tspec:*)` so agents that honor it stop prompting
   // on each `openspec` call. Iterating the registry covers new skills too.
   it('pre-approves the openspec CLI via allowed-tools in every deployed skill', () => {
     for (const { template, dirName } of getSkillTemplates()) {
       const content = generateSkillContent(template, 'PARITY-BASELINE');
-      expect(content, dirName).toContain('allowed-tools: Bash(openspec:*)');
+      expect(content, dirName).toContain('allowed-tools: Bash(tspec:*)');
     }
   });
 
@@ -278,9 +278,9 @@ describe('skill templates split parity', () => {
     expect(STORE_SELECTION_GUIDANCE).toContain(
       'Every unscoped example of those commands below is shorthand: before running it, append the flag'
     );
-    expect(STORE_SELECTION_GUIDANCE).toContain('openspec store list --json');
+    expect(STORE_SELECTION_GUIDANCE).toContain('tspec store list --json');
     expect(STORE_SELECTION_GUIDANCE).toContain(
-      'Without a store, commands act on the nearest `openspec/` root'
+      'Without a store, commands act on the nearest `tspec/` root'
     );
     // Guard the slim-down: the guidance is a one-paragraph contract, not the
     // 1.5KB per-command example list it replaced.
@@ -297,7 +297,7 @@ describe('skill templates split parity', () => {
       const mutationsComplete = content.indexOf(
         'Follow the **Main Spec Format Reference** below'
       );
-      const validation = content.indexOf('openspec validate --specs');
+      const validation = content.indexOf('tspec validate --specs');
       const summary = content.indexOf('**Show summary**');
 
       expect(mutationsComplete, variant).toBeGreaterThanOrEqual(0);
@@ -353,37 +353,37 @@ describe('skill templates split parity', () => {
       [
         'sync skill',
         generateSkillContent(getSyncSpecsSkillTemplate(), 'PARITY-BASELINE'),
-        '<planningHome.root>/openspec/specs/<capability-path>/spec.md',
+        '<planningHome.root>/tspec/specs/<capability-path>/spec.md',
         'Preserve the full path from each delta spec',
       ],
       [
         'sync command',
         getOpsxSyncCommandTemplate().content,
-        '<planningHome.root>/openspec/specs/<capability-path>/spec.md',
+        '<planningHome.root>/tspec/specs/<capability-path>/spec.md',
         'Preserve the full path from each delta spec',
       ],
       [
         'archive skill',
         generateSkillContent(getArchiveChangeSkillTemplate(), 'PARITY-BASELINE'),
-        '<planningHome.root>/openspec/specs/<capability-path>/spec.md',
+        '<planningHome.root>/tspec/specs/<capability-path>/spec.md',
         'Preserve the full path from each delta spec',
       ],
       [
         'archive command',
         getOpsxArchiveCommandTemplate().content,
-        '<planningHome.root>/openspec/specs/<capability-path>/spec.md',
+        '<planningHome.root>/tspec/specs/<capability-path>/spec.md',
         'Preserve the full path from each delta spec',
       ],
       [
         'bulk archive skill',
         generateSkillContent(getBulkArchiveChangeSkillTemplate(), 'PARITY-BASELINE'),
-        '<planningHome.root>/openspec/specs/<capability-path>/spec.md',
+        '<planningHome.root>/tspec/specs/<capability-path>/spec.md',
         'Preserve the full path from each delta spec',
       ],
       [
         'bulk archive command',
         getOpsxBulkArchiveCommandTemplate().content,
-        '<planningHome.root>/openspec/specs/<capability-path>/spec.md',
+        '<planningHome.root>/tspec/specs/<capability-path>/spec.md',
         'Preserve the full path from each delta spec',
       ],
     ];
@@ -567,7 +567,7 @@ describe('skill templates split parity', () => {
       expect(content, variant).toContain('not only the ones the sync reports it touched');
 
       // Main spec paths are store-root aware
-      expect(content, variant).toContain('<planningHome.root>/openspec/specs/<capability-path>/spec.md');
+      expect(content, variant).toContain('<planningHome.root>/tspec/specs/<capability-path>/spec.md');
 
       // Semantic main-spec structure contract.
       expect(content, variant).toContain('A new main spec starts with a `# <capability> Specification` title. An existing main spec keeps its title exactly as it is.');
@@ -595,7 +595,7 @@ describe('skill templates split parity', () => {
   });
 
   it('requires sync to create a missing main spec from ADDED requirements (#1222, #1264)', () => {
-    // `openspec archive` creates the main spec from the delta's ADDED requirements
+    // `tspec archive` creates the main spec from the delta's ADDED requirements
     // when it does not exist yet (`buildUpdatedSpec`, specs-apply.ts). The agent
     // workflow only told the agent to "compare each delta spec with its
     // corresponding main spec", so a capability with no main spec compared against
@@ -758,7 +758,7 @@ describe('skill templates split parity', () => {
       expect(content, variant).toContain('do not move its `changeRoot`');
 
       // Main spec paths are store-root aware
-      expect(content, variant).toContain('<planningHome.root>/openspec/specs/<capability-path>/spec.md');
+      expect(content, variant).toContain('<planningHome.root>/tspec/specs/<capability-path>/spec.md');
     }
   });
 
@@ -914,7 +914,7 @@ describe('skill templates split parity', () => {
 
     for (const [variant, content] of archiveVariants) {
       expect(content, variant).toContain(
-        'openspec instructions archive --change "<name>" --json'
+        'tspec instructions archive --change "<name>" --json'
       );
       expect(content, variant).toContain('same selected-root flags');
       // The archive-inputs lookup is a new CLI command, so a skill installed
@@ -945,7 +945,7 @@ describe('skill templates split parity', () => {
       expect(content, variant).toContain('`specs` entry is missing');
       expect(content, variant).toContain('do not infer\n   delta specs from other artifacts');
       expect(content, variant).toContain(
-        'openspec instructions specs --change "<name>" --json'
+        'tspec instructions specs --change "<name>" --json'
       );
       expect(content, variant).toContain('stop\n   before writing any main spec or moving the change');
       expect(content, variant).toContain('valid response with omitted\n   `rules`');
@@ -992,7 +992,7 @@ describe('skill templates split parity', () => {
     for (const [variant, content] of variants) {
       expect(content, variant).toContain('archive inputs once for the selected root');
       expect(content, variant).toContain(
-        'openspec instructions archive --change "<selected-change>" --json'
+        'tspec instructions archive --change "<selected-change>" --json'
       );
       // Same rule as the single-change skill: a missing archive-inputs command
       // must not take down a whole batch.
@@ -1040,7 +1040,7 @@ describe('skill templates split parity', () => {
     }
   });
 
-  // The archive instructions must mirror `openspec archive`'s date-prefix
+  // The archive instructions must mirror `tspec archive`'s date-prefix
   // rule (#1316): a change already named with a `YYYY-MM-DD-` prefix keeps
   // its name, so archived names never stack dates. Guard the caveat, the
   // literal `mv` target, and the success-summary examples an agent would
@@ -1069,12 +1069,12 @@ describe('skill templates split parity', () => {
     }
   });
 
-  // Guidance that tells an agent to run `openspec archive` has to pass
+  // Guidance that tells an agent to run `tspec archive` has to pass
   // --yes: the agent cannot answer the confirmation prompts from a tool
   // call, so the bare command aborts (#1479). A golden hash proves the
   // generated file matches its source, never that the source is right, so
   // pin the flag itself.
-  it('passes --yes wherever it tells an agent to run openspec archive (#1479)', () => {
+  it('passes --yes wherever it tells an agent to run tspec archive (#1479)', () => {
     // Sweep the whole corpus, not just the one template that has such an
     // invocation today: the point is to catch the next one.
     const corpus: Array<[string, string]> = [
@@ -1085,7 +1085,7 @@ describe('skill templates split parity', () => {
     ];
 
     // Only runnable invocations count: prose that merely names the command
-    // ("same rule as `openspec archive`") has nothing to confirm, and it is
+    // ("same rule as `tspec archive`") has nothing to confirm, and it is
     // always mid-sentence, so requiring the command to open the line
     // separates the two. Everything a runnable line may legitimately carry in
     // front of the command is allowed, because each of these hid an
@@ -1101,12 +1101,12 @@ describe('skill templates split parity', () => {
           .replace(/^(?:[-*+]|\d+\.)[ \t]+/, '')
           .replace(/^\$[ \t]+/, '');
         const tokens = bare.split(/\s+/).filter(Boolean);
-        if (tokens[0] !== 'openspec') return false;
+        if (tokens[0] !== 'tspec') return false;
         const archiveAt = tokens.indexOf('archive');
         if (archiveAt < 1) return false;
         // Anything between `openspec` and `archive` has to be a global flag or
         // one's value, or this is a different subcommand that merely mentions
-        // the word (`openspec list archive`).
+        // the word (`tspec list archive`).
         return tokens
           .slice(1, archiveAt)
           .every((token, i, before) => token.startsWith('-') || !!before[i - 1]?.startsWith('-'));

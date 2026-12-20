@@ -1,10 +1,10 @@
 # Project configuration (config.yaml)
 
-> Every field of openspec/config.yaml: the schema, context, and rules this project plans with.
+> Every field of tspec/config.yaml: the schema, context, and rules this project plans with.
 
 ## Location
 
-Each OpenSpec project keeps its config file at `openspec/config.yaml`, in the project root.
+Each OpenSpec project keeps its config file at `tspec/config.yaml`, in the project root.
 
 ## Fields
 
@@ -18,13 +18,13 @@ Each OpenSpec project keeps its config file at `openspec/config.yaml`, in the pr
 | `references` | list | No | Stores whose specs are indexed into instructions |
 | `skillsScope` | string: `project` | No | The team keeps OpenSpec's skills in this repo |
 
-Invalid fields never fail a command. Each field is validated on its own, and a bad value is dropped with a warning. A file that cannot be read or is not valid YAML is ignored with a warning, except by `openspec validate`, which exits 1 so CI catches it.
+Invalid fields never fail a command. Each field is validated on its own, and a bad value is dropped with a warning. A file that cannot be read or is not valid YAML is ignored with a warning, except by `tspec validate`, which exits 1 so CI catches it.
 
 What to write in these fields is covered in [Project configuration](../../customize/project-config.md).
 
 ### schema
 
-The workflow schema every change in this project follows. Valid values are `spec-driven` or a schema name the project defines. Run [`openspec schemas`](../cli.md#openspec-schemas) to list the available schema names.
+The workflow schema every change in this project follows. Valid values are `spec-driven` or a schema name the project defines. Run [`tspec schemas`](../cli.md#openspec-schemas) to list the available schema names.
 
 ### context
 
@@ -72,7 +72,7 @@ references:
 
 ### skillsScope
 
-`skillsScope: project` records that your team keeps OpenSpec's skills in this repo. `openspec update` writes it when you choose **Keep in this project**, and it stops asking once the file is committed and pulled. To move the repo to the [global skills](../../start/setup.md#move-an-existing-project-to-the-global-skills) later, run `openspec init --scope global`, which also removes this line. Removing the line by hand moves nothing: update asks the question again.
+`skillsScope: project` records that your team keeps OpenSpec's skills in this repo. `tspec update` writes it when you choose **Keep in this project**, and it stops asking once the file is committed and pulled. To move the repo to the [global skills](../../start/setup.md#move-an-existing-project-to-the-global-skills) later, run `tspec init --scope global`, which also removes this line. Removing the line by hand moves nothing: update asks the question again.
 
 ## Example
 
@@ -103,4 +103,4 @@ operations:
 
 ## Legacy names
 
-`openspec/config.yml` is read as an alias when `config.yaml` does not exist. When both files exist, `config.yaml` wins and `config.yml` is ignored. `openspec init` creates `config.yaml`.
+`tspec/config.yml` is read as an alias when `config.yaml` does not exist. When both files exist, `config.yaml` wins and `config.yml` is ignored. `tspec init` creates `config.yaml`.

@@ -25,14 +25,14 @@ Cursor and Codex read `.agents/skills/` themselves, so they need nothing else.
 
 Project installs leave `skills-lock.json` alone.
 
-`.openspec-target` is how `openspec update` knows which tools are set up and what is OpenSpec's. Each line is one of:
+`.openspec-target` is how `tspec update` knows which tools are set up and what is OpenSpec's. Each line is one of:
 
 | Line | Meaning |
 |---|---|
 | `<tool>` | A tool set up in this project, such as `cursor`. |
 | `<tool> own-files` | OpenSpec gave the tool links in its own folder, such as `claude own-files`. Delete that folder and `update` removes the tool. |
 
-Vercel’s `skills` package places the skills in the folders each agent reads. Windows project installs use copies. Run `openspec init --help` for the full list, including tools such as AiderDesk (`aider-desk`). Existing OpenSpec IDs still work: use `claude` for Claude Code and `windsurf` for Devin Desktop.
+Vercel’s `skills` package places the skills in the folders each agent reads. Windows project installs use copies. Run `tspec init --help` for the full list, including tools such as AiderDesk (`aider-desk`). Existing OpenSpec IDs still work: use `claude` for Claude Code and `windsurf` for Devin Desktop.
 
 With global scope, tools share `~/.agents/skills/` or read from their own global skills folder. Eve and PromptScript need project scope.
 
@@ -41,7 +41,7 @@ For a tool outside the installer’s list, use `--tools agents` or the tool’s 
 ## Support matrix
 
 Invocations are shown for the apply workflow. Every workflow follows the same shape.
-The id goes to `openspec init --tools <id>` to skip the picker ([CLI](cli.md)).
+The id goes to `tspec init --tools <id>` to skip the picker ([CLI](cli.md)).
 
 | Tool | `--tools` id | Skills | Skill invocation |
 |---|---|---|---|
@@ -116,7 +116,7 @@ With global skills, make the link in your home folder instead: `ln -s ~/.agents/
 
 Replace `.mytool` with your tool's folder. If the tool already has a `skills/` folder of its own, link each skill instead: `ln -s ../../.agents/skills/openspec-propose .mytool/skills/openspec-propose`.
 
-**Committing links**: Git stores links as links. A teammate on Windows should run `git config --global core.symlinks true` (or clone with `git clone -c core.symlinks=true <url>`) and enable Developer Mode so links can be created. Otherwise each link checks out as a small text file, which `openspec update` replaces with a plain copy of the skill. A junction made with `mklink /J` is not committed as a link; recreate it on each machine.
+**Committing links**: Git stores links as links. A teammate on Windows should run `git config --global core.symlinks true` (or clone with `git clone -c core.symlinks=true <url>`) and enable Developer Mode so links can be created. Otherwise each link checks out as a small text file, which `tspec update` replaces with a plain copy of the skill. A junction made with `mklink /J` is not committed as a link; recreate it on each machine.
 
 ## Per-tool notes
 
@@ -125,10 +125,10 @@ A tool not listed here behaves exactly as its row reads.
 ### Amazon Q Developer (retired)
 
 OpenSpec 2.0 no longer supports Amazon Q Developer: it can't load skills, and AWS is
-retiring it in favor of Kiro. `openspec init --tools amazon-q` stops with that
-message. In a project set up for it, `openspec update` removes the prompts and skills
+retiring it in favor of Kiro. `tspec init --tools amazon-q` stops with that
+message. In a project set up for it, `tspec update` removes the prompts and skills
 OpenSpec wrote in `.amazonq/`, and keeps and lists any you edited. Set up Kiro
-instead: `openspec init --tools kiro`.
+instead: `tspec init --tools kiro`.
 
 ### Antigravity
 
@@ -142,7 +142,7 @@ instead: `openspec init --tools kiro`.
   update.
 - **Global skills**: for a [machine-wide install](../start/setup.md#install-the-skills-once-for-every-project),
   the `skills` package keeps Antigravity's skills in `~/.gemini/config/skills/`,
-  as links to the shared copy or as copies. `openspec update` keeps them current.
+  as links to the shared copy or as copies. `tspec update` keeps them current.
 
 ### Cline
 
@@ -162,17 +162,17 @@ left alone.
   Skills name each other by skill name (`openspec-apply-change`), which Codex
   invokes as `$openspec-apply-change`.
 - **Legacy path**: skills installed under `.codex/skills/` by older versions are
-  migrated on the next `openspec update`.
+  migrated on the next `tspec update`.
 
 ### DeepSeek Harness
 
 - **Project root**: DSH uses the nearest `.git` ancestor, or the current directory
-  outside Git. Run `openspec init --tools dsh` there. For a nested OpenSpec project,
+  outside Git. Run `tspec init --tools dsh` there. For a nested OpenSpec project,
   add the absolute path to its `.agents/skills/` directory to DSH's `customSkillDirs`.
   Git-root skills still win if names overlap
   ([upstream discovery rules](https://github.com/deepseek-ai/deepseek-harness/tree/master/packages/skill/skill-filesystem)).
 - **Old copies**: a `.dsh/skills/` copy from before 2.0 would take precedence over
-  `.agents/skills/`. `openspec update` removes untouched ones and reports any you
+  `.agents/skills/`. `tspec update` removes untouched ones and reports any you
   changed.
 
 ### Devin Desktop (formerly Windsurf)
@@ -181,7 +181,7 @@ left alone.
   Workflows OpenSpec wrote to `.devin/workflows/` before 2.0 are removed on update.
 - **Rename**: `--tools windsurf` still resolves to `devin`. A project holding
   OpenSpec files in the legacy `.windsurf/` folder is offered the move on the next
-  `openspec update`.
+  `tspec update`.
 
 ### GitHub Copilot
 

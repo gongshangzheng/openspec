@@ -75,10 +75,10 @@ describe('skills.sh distribution parity', () => {
     for (const flag of ['--format', '--serve', '--depth', '--max-nodes', '--output', '--include-evidence-body']) {
       expect(applySkill, `openspec-apply-change must not mention ${flag}`).not.toContain(flag);
     }
-    expect(applySkill).toContain('openspec task next --runnable --waves');
-    expect(applySkill).toContain('openspec task show <id...>');
+    expect(applySkill).toContain('tspec task next --runnable --waves');
+    expect(applySkill).toContain('tspec task show <id...>');
     expect(applySkill).toContain('--full');
-    expect(applySkill).toContain('openspec task batch');
+    expect(applySkill).toContain('tspec task batch');
     expect(applySkill).toContain('no rigid invocation sequence is required');
   });
 
@@ -97,12 +97,12 @@ describe('skills.sh distribution parity', () => {
       expect(content, `${dirName} missing state alias syntax`).toContain('state "Title" as ID');
       expect(content, `${dirName} missing transition label syntax`).toContain('event [guard] / effect # note');
       expect(content, `${dirName} missing node note syntax`).toContain('note right of ID ... end note');
-      expect(content, `${dirName} missing openspec/models/ promotion`).toContain('openspec/models/');
+      expect(content, `${dirName} missing tspec/models/ promotion`).toContain('tspec/models/');
     }
 
     const archiveSkill = readFileSync(join(repoRoot, SKILLS_DIR, 'openspec-archive-change', 'SKILL.md'), 'utf8');
     expect(archiveSkill).toContain('full fallback validation');
-    expect(archiveSkill).toContain('openspec/models/<target>.mmd');
+    expect(archiveSkill).toContain('tspec/models/<target>.mmd');
     expect(archiveSkill).toContain('model.view.json');
   });
 });

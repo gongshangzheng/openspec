@@ -1,15 +1,15 @@
 <p align="center">
-  <a href="https://github.com/Fission-AI/OpenSpec">
+  <a href="https://github.com/Fission-AI/torcho-spec">
     <picture>
       <source srcset="assets/openspec_bg.png">
-      <img src="assets/openspec_bg.png" alt="OpenSpec logo">
+      <img src="assets/openspec_bg.png" alt="torcho-spec logo">
     </picture>
   </a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Fission-AI/OpenSpec/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Fission-AI/OpenSpec/actions/workflows/ci.yml/badge.svg" /></a>
-  <a href="https://www.npmjs.com/package/@fission-ai/openspec"><img alt="npm version" src="https://img.shields.io/npm/v/@fission-ai/openspec?style=flat-square" /></a>
+  <a href="https://github.com/Fission-AI/torcho-spec/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Fission-AI/torcho-spec/actions/workflows/ci.yml/badge.svg" /></a>
+  <a href="https://www.npmjs.com/package/torcho-spec"><img alt="npm version" src="https://img.shields.io/npm/v/torcho-spec?style=flat-square" /></a>
   <a href="./LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square" /></a>
   <a href="https://discord.gg/YctCnvvshC"><img alt="Discord" src="https://img.shields.io/discord/1411657095639601154?style=flat-square&logo=discord&logoColor=white&label=Discord&suffix=%20online" /></a>
 </p>
@@ -17,9 +17,9 @@
 <details>
 <summary><strong>The most loved spec framework.</strong></summary>
 
-[![Stars](https://img.shields.io/github/stars/Fission-AI/OpenSpec?style=flat-square&label=Stars)](https://github.com/Fission-AI/OpenSpec/stargazers)
-[![Downloads](https://img.shields.io/npm/dm/@fission-ai/openspec?style=flat-square&label=Downloads/mo)](https://www.npmjs.com/package/@fission-ai/openspec)
-[![Contributors](https://img.shields.io/github/contributors/Fission-AI/OpenSpec?style=flat-square&label=Contributors)](https://github.com/Fission-AI/OpenSpec/graphs/contributors)
+[![Stars](https://img.shields.io/github/stars/Fission-AI/torcho-spec?style=flat-square&label=Stars)](https://github.com/Fission-AI/torcho-spec/stargazers)
+[![Downloads](https://img.shields.io/npm/dm/torcho-spec?style=flat-square&label=Downloads/mo)](https://www.npmjs.com/package/torcho-spec)
+[![Contributors](https://img.shields.io/github/contributors/Fission-AI/torcho-spec?style=flat-square&label=Contributors)](https://github.com/Fission-AI/torcho-spec/graphs/contributors)
 
 </details>
 <p></p>
@@ -34,7 +34,7 @@ Our philosophy:
 ```
 
 <p align="center">
-  Follow <a href="https://x.com/0xTab">@0xTab on X</a> for updates · Join the <a href="https://discord.gg/YctCnvvshC">OpenSpec Discord</a> for help and questions.
+  Follow <a href="https://x.com/0xTab">@0xTab on X</a> for updates · Join the <a href="https://discord.gg/YctCnvvshC">torcho-spec Discord</a> for help and questions.
 </p>
 
 <!-- TODO: Add GIF demo of /openspec-propose → /openspec-archive-change workflow -->
@@ -51,7 +51,7 @@ AI:  Let me look at your styling setup...
 You: Yes, let's do it.
 
 You: /openspec-propose add-dark-mode
-AI:  Created openspec/changes/add-dark-mode/
+AI:  Created tspec/changes/add-dark-mode/
      ✓ proposal.md — why we're doing this, what's changing
      ✓ specs/       — requirements and scenarios
      ✓ design.md    — technical approach
@@ -67,21 +67,21 @@ AI:  Implementing tasks...
      All tasks complete!
 
 You: /openspec-archive-change
-AI:  Archived to openspec/changes/archive/2025-01-23-add-dark-mode/
+AI:  Archived to tspec/changes/archive/2025-01-23-add-dark-mode/
      Specs updated. Ready for the next feature.
 ```
 
 <p align="center">
-  <img src="docs/assets/task-graph-demo/task-graph-demo.svg" alt="An OpenSpec task graph replaying a demo change's tasks to completion" width="100%">
+  <img src="docs/assets/task-graph-demo/task-graph-demo.svg" alt="An torcho-spec task graph replaying a demo change's tasks to completion" width="100%">
 </p>
 
-`openspec task graph` draws a change's `tasks.org` as a task tree with dependency edges and replays its execution history: every task and subtask is one node placed by parent-child depth and preorder, grey arrows run from parent to child, blue arrows run from a prerequisite to its dependent, each task lights up in the order its recorded `RECORDED_AT` timestamp puts it, and a dependency edge pulses only after the task behind it has lit up. The picture above is a self-contained animated SVG rendered from a demo task list in replay mode, so what it shows is recorded completion order, not a hand-drawn mock.
+`tspec task graph` draws a change's `tasks.org` as a task tree with dependency edges and replays its execution history: every task and subtask is one node placed by parent-child depth and preorder, grey arrows run from parent to child, blue arrows run from a prerequisite to its dependent, each task lights up in the order its recorded `RECORDED_AT` timestamp puts it, and a dependency edge pulses only after the task behind it has lit up. The picture above is a self-contained animated SVG rendered from a demo task list in replay mode, so what it shows is recorded completion order, not a hand-drawn mock.
 
 ```bash
-openspec task graph --change <id> --format svg --output task-graph.svg
+tspec task graph --change <id> --format svg --output task-graph.svg
 ```
 
-Start or advance the current task with `openspec task next --start`, and view runnable tasks and parallel waves with `openspec task next --runnable --waves`. Use `openspec graph` only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans; it is not a pre-start step.
+Start or advance the current task with `tspec task next --start`, and view runnable tasks and parallel waves with `tspec task next --runnable --waves`. Use `tspec graph` only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans; it is not a pre-start step.
 
 <details>
 <summary><strong>What do the specs actually look like?</strong></summary>
@@ -102,24 +102,24 @@ defaulting to the system preference.
 
 Your AI writes these; you review the plan before any code is written.
 
-OpenSpec is built with OpenSpec — browse this repo's live [specs](openspec/specs) and in-flight [changes](openspec/changes) for real examples at scale.
+torcho-spec is built with torcho-spec — browse this repo's live [specs](tspec/specs) and in-flight [changes](openspec/changes) for real examples at scale.
 
 </details>
 
 <details>
-<summary><strong>OpenSpec Dashboard</strong></summary>
+<summary><strong>torcho-spec Dashboard</strong></summary>
 
 <p align="center">
-  <img src="assets/openspec_dashboard.png" alt="OpenSpec dashboard preview" width="90%">
+  <img src="assets/openspec_dashboard.png" alt="torcho-spec dashboard preview" width="90%">
 </p>
 
 </details>
 
-## Why teams adopt OpenSpec
+## Why teams adopt torcho-spec
 
-Solo, OpenSpec keeps you and your AI honest on a single repo. On a team, the hard part moves: a feature spans the API server, the web app, and a shared library; requirements are owned by one team and consumed by others; planning starts before any code exists.
+Solo, torcho-spec keeps you and your AI honest on a single repo. On a team, the hard part moves: a feature spans the API server, the web app, and a shared library; requirements are owned by one team and consumed by others; planning starts before any code exists.
 
-**[Stores](https://openspec.dev/docs/stores)** are the answer — planning in a repo of its own. The same `openspec/` shape you already know (specs and changes), shared by `git push` like anything else. One source of truth your whole team and every coding agent can read, across every repo.
+**[Stores](https://openspec.dev/docs/stores)** are the answer — planning in a repo of its own. The same `tspec/` shape you already know (specs and changes), shared by `git push` like anything else. One source of truth your whole team and every coding agent can read, across every repo.
 
 - **Cross-repo features** — one change, one plan, even when the code lands in three repos.
 - **Shared requirements** — a platform team owns the specs; product teams reference them read-only, right where their coding agent can read them. No drifting wiki.
@@ -129,7 +129,7 @@ Solo, OpenSpec keeps you and your AI honest on a single repo. On a team, the har
 
 ## Quick Start
 
-Install OpenSpec. On macOS or Linux, in your terminal:
+Install torcho-spec. On macOS or Linux, in your terminal:
 
 ```bash
 curl -fsSL https://openspec.dev/cli/install.sh | sh
@@ -141,25 +141,27 @@ On Windows, in PowerShell:
 irm https://openspec.dev/cli/install.ps1 | iex
 ```
 
-Prefer a package manager? `npm install -g @fission-ai/openspec@latest` (needs Node.js 22.20.0 or higher) or the official [Homebrew formula](https://formulae.brew.sh/formula/openspec), `brew install openspec`.
+Prefer a package manager? `npm install -g torcho-spec@0.1.0` (needs Node.js 22.20.0 or higher) or the official [Homebrew formula](https://formulae.brew.sh/formula/openspec), `brew install torcho-spec`.
+
+Standalone projects store planning artifacts under `tspec/` at the repository root (tracked by Git). Projects may override the planning root with a repository-relative path such as `.torcho/tspec/` (via `TSPEC_DIR` or project configuration); `tspec` does not modify `.gitignore` automatically — add `!.torcho/tspec/` manually if your repository ignores `.torcho/` and you want to track planning files. `tspec` provides no `migrate` command and does not fall back to legacy `openspec/`.
 
 Then navigate to your project directory and initialize:
 
 ```bash
 cd your-project
-openspec init
+tspec init
 ```
 
-> **Want your AI to do it?** Paste the [setup prompt](https://openspec.dev/docs/installation#install-with-your-ai-assistant) into your coding assistant — it installs the CLI, runs `openspec init`, and verifies the result.
+> **Want your AI to do it?** Paste the [setup prompt](https://openspec.dev/docs/installation#install-with-your-ai-assistant) into your coding assistant — it installs the CLI, runs `tspec init`, and verifies the result.
 
 Now talk to your AI:
 
 - **Not sure what to build yet?** Start with `/openspec-explore`, a no-stakes thinking partner that reads your code, weighs options, and shapes a plan before any code gets written. ([Quickstart](https://openspec.dev/docs/quickstart))
 - **Already know what you want?** Go straight to `/openspec-propose <what-you-want-to-build>`.
 
-Both are in the default profile. If you want the expanded workflow (`openspec-new-change`, `openspec-continue-change`, `openspec-ff-change`, `openspec-verify-change`, `openspec-bulk-archive-change`, `openspec-onboard`), select it with `openspec config profile` and apply with `openspec update`.
+Both are in the default profile. If you want the expanded workflow (`openspec-new-change`, `openspec-continue-change`, `openspec-ff-change`, `openspec-verify-change`, `openspec-bulk-archive-change`, `openspec-onboard`), select it with `tspec config profile` and apply with `tspec update`.
 
-These are skills. Most tools invoke them as `/openspec-propose` and Codex as `$openspec-propose`, or you can ask for the work in plain words. `openspec init` prints the right form for the tools you picked — see [Supported Tools](https://openspec.dev/docs/supported-tools). Coming from 1.x and its `/opsx:*` commands? See [Upgrade to 2.0](https://openspec.dev/docs/upgrade-to-2).
+These are skills. Most tools invoke them as `/openspec-propose` and Codex as `$openspec-propose`, or you can ask for the work in plain words. `tspec init` prints the right form for the tools you picked — see [Supported Tools](https://openspec.dev/docs/supported-tools). Coming from 1.x and its `/opsx:*` commands? See [Upgrade to 2.0](https://openspec.dev/docs/upgrade-to-2).
 
 > [!NOTE]
 > Not sure if your tool is supported? [View the full list](https://openspec.dev/docs/supported-tools) – we support 30+ tools and growing.
@@ -171,7 +173,7 @@ These are skills. Most tools invoke them as `/openspec-propose` and Codex as `$o
 Full documentation lives at **[openspec.dev/docs](https://openspec.dev/docs)**.
 
 → **[Quickstart](https://openspec.dev/docs/quickstart)**: your first change, start to finish<br>
-→ **[Set up your project](https://openspec.dev/docs/setup)**: what `openspec init` installs<br>
+→ **[Set up your project](https://openspec.dev/docs/setup)**: what `tspec init` installs<br>
 → **[CLI](https://openspec.dev/docs/cli)**: terminal reference<br>
 → **[Supported Tools](https://openspec.dev/docs/supported-tools)**: tool integrations & install paths<br>
 → **[Customize](https://openspec.dev/docs/customize)**: profiles, project config, and schemas<br>
@@ -179,14 +181,14 @@ Full documentation lives at **[openspec.dev/docs](https://openspec.dev/docs)**.
 
 ## Community schemas
 
-Third-party schema bundles distributed via standalone repositories — these provide opinionated workflows that integrate OpenSpec with other tools, similar to how [github/spec-kit's community extension catalog](https://github.com/github/spec-kit/tree/main/extensions) handles tool integrations.
+Third-party schema bundles distributed via standalone repositories — these provide opinionated workflows that integrate torcho-spec with other tools, similar to how [github/spec-kit's community extension catalog](https://github.com/github/spec-kit/tree/main/extensions) handles tool integrations.
 
 → **[Browse the catalog](docs-lab/customize/schemas.md#community-schemas)** in the customization docs.
 
 
-## Why OpenSpec?
+## Why torcho-spec?
 
-AI coding assistants are powerful but unpredictable when requirements live only in chat history. OpenSpec adds a lightweight spec layer so you agree on what to build before any code is written.
+AI coding assistants are powerful but unpredictable when requirements live only in chat history. torcho-spec adds a lightweight spec layer so you agree on what to build before any code is written.
 
 - **Agree before you build** — human and AI align on specs before code gets written
 - **Stay organized** — each change gets its own folder with proposal, specs, design, and tasks
@@ -195,26 +197,26 @@ AI coding assistants are powerful but unpredictable when requirements live only 
 
 ### How we compare
 
-**vs. [Spec Kit](https://github.com/github/spec-kit)** (GitHub) — Thorough but heavyweight. Rigid phase gates, lots of Markdown, Python setup. OpenSpec is lighter and lets you iterate freely.
+**vs. [Spec Kit](https://github.com/github/spec-kit)** (GitHub) — Thorough but heavyweight. Rigid phase gates, lots of Markdown, Python setup. torcho-spec is lighter and lets you iterate freely.
 
-**vs. [Kiro](https://kiro.dev)** (AWS) — Powerful but you're locked into their IDE and limited to Claude models. OpenSpec works with the tools you already use.
+**vs. [Kiro](https://kiro.dev)** (AWS) — Powerful but you're locked into their IDE and limited to Claude models. torcho-spec works with the tools you already use.
 
-**vs. nothing** — AI coding without specs means vague prompts and unpredictable results. OpenSpec brings predictability without the ceremony.
+**vs. nothing** — AI coding without specs means vague prompts and unpredictable results. torcho-spec brings predictability without the ceremony.
 
-## Updating OpenSpec
+## Updating torcho-spec
 
 **Upgrade the CLI**
 
-With the standalone install, run `openspec install`. If you installed with npm:
+With the standalone install, run `tspec install`. If you installed with npm:
 
 ```bash
-npm install -g @fission-ai/openspec@latest
+npm install -g torcho-spec@0.1.0
 ```
 
-If you installed OpenSpec with Homebrew:
+If you installed torcho-spec with Homebrew:
 
 ```bash
-brew upgrade openspec
+brew upgrade torcho-spec
 ```
 
 **Refresh agent instructions**
@@ -222,14 +224,14 @@ brew upgrade openspec
 Run this once to refresh the skills installed on your machine. If your team keeps skills in Git, run it in each project that commits them.
 
 ```bash
-openspec update
+tspec update
 ```
 
 ## Usage Notes
 
-**Model selection**: OpenSpec works best with high-reasoning models. We recommend Codex 5.5 and Opus 4.7 for both planning and implementation.
+**Model selection**: torcho-spec works best with high-reasoning models. We recommend Codex 5.5 and Opus 4.7 for both planning and implementation.
 
-**Context hygiene**: OpenSpec benefits from a clean context window. Clear your context before starting implementation and maintain good context hygiene throughout your session.
+**Context hygiene**: torcho-spec benefits from a clean context window. Clear your context before starting implementation and maintain good context hygiene throughout your session.
 
 ## Contributing
 
@@ -242,13 +244,13 @@ Every change starts as an issue. We discuss it there, and if we agree to pursue 
 <details>
 <summary><strong>Telemetry</strong></summary>
 
-OpenSpec collects anonymous usage stats.
+torcho-spec collects anonymous usage stats.
 
 We collect only command names and version to understand usage patterns. No arguments, paths, content, or PII. Automatically disabled in CI.
 
 **Opt-out (any one is enough):**
-- `openspec config set telemetry.enabled false` (global config; unset means on)
-- `export OPENSPEC_TELEMETRY=0` or `export DO_NOT_TRACK=1` (env overrides config)
+- `tspec config set telemetry.enabled false` (global config; unset means on)
+- `export TSPEC_TELEMETRY=0` or `export DO_NOT_TRACK=1` (env overrides config)
 
 </details>
 

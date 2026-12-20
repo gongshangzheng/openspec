@@ -35,10 +35,10 @@ curl -fsSL https://raw.githubusercontent.com/Fission-AI/OpenSpec/main/install.md
 
 That fetches [install.md at the repo root](https://github.com/Fission-AI/OpenSpec/blob/main/install.md), a prompt written for any agent that can run shell commands (a few IDE integrations can't). Expect your assistant to:
 
-1. Skip the install if the CLI is already on your machine, and offer to update it the way it was installed. If that was npm or Homebrew, mention once that `openspec install` switches to the standalone install, without pushing it. Otherwise, show you the install command above and wait for your confirmation before running it.
+1. Skip the install if the CLI is already on your machine, and offer to update it the way it was installed. If that was npm or Homebrew, mention once that `tspec install` switches to the standalone install, without pushing it. Otherwise, show you the install command above and wait for your confirmation before running it.
 2. Use npm instead only if you ask for it or the installer fails, and stop if your Node is older than 22.20.0.
 3. Verify `openspec` is on your PATH.
-4. Name the folder it thinks you mean, suggest the AI tool you're already talking to, and ask which others you use, then run `openspec init` there (the [project setup](setup.md) step).
+4. Name the folder it thinks you mean, suggest the AI tool you're already talking to, and ask which others you use, then run `tspec init` there (the [project setup](setup.md) step).
 5. Report what init created and the exact spelling to invoke OpenSpec in your tool.
 
 It stops before anything privileged and never edits your shell startup files. The [install command above](#install) and the [package managers below](#package-managers) are the source of truth, and the prompt runs them for you.
@@ -56,7 +56,7 @@ node --version
 If that prints `v22.20.0` or higher, install with npm:
 
 ```npm
-npm install -g @fission-ai/openspec@latest
+npm install -g torcho-spec@latest
 ```
 
 If not, install a newer Node from [nodejs.org](https://nodejs.org) or through your version manager (nvm, fnm, asdf, volta), or use the [standalone install](#install) instead.
@@ -86,13 +86,13 @@ Deno installs the CLI from npm and needs explicit permission flags. In your term
 ```bash
 deno install --global \
   --allow-read --allow-write --allow-env --allow-sys=cpus,homedir --allow-net=edge.openspec.dev \
-  npm:@fission-ai/openspec@latest
+  npm:torcho-spec@latest
 ```
 
-Some commands launch another program: [`openspec config edit`](../reference/cli.md) opens your editor. Deno interrupts those with a permission prompt on every run. To stop it asking, add a scoped `--allow-run=<program>` to the install command.
+Some commands launch another program: [`tspec config edit`](../reference/cli.md) opens your editor. Deno interrupts those with a permission prompt on every run. To stop it asking, add a scoped `--allow-run=<program>` to the install command.
 
 > [!NOTE]
-> If Deno can't resolve `@latest`, pin a version range instead: `npm:@fission-ai/openspec@^1.7.0`.
+> If Deno can't resolve `@latest`, pin a version range instead: `npm:torcho-spec@^1.7.0`.
 
 ### Nix
 
@@ -115,14 +115,14 @@ To put OpenSpec in a project dev shell instead, add the flake as an input and us
 The Nix package ships the Bash, Fish, and Zsh completion scripts at the standard
 locations (`share/bash-completion/completions`, `share/fish/vendor_completions.d`,
 `share/zsh/site-functions`), so they load with the package and there is no need to run
-`openspec completion install`.
+`tspec completion install`.
 
 ## Check it worked
 
 Whichever method you used, in your terminal:
 
 ```bash
-openspec --version
+tspec --version
 ```
 
 If that prints a version number, the CLI is on your PATH. It installs once per machine.
@@ -186,7 +186,7 @@ Switching is optional; npm keeps working. Your settings and your projects carry 
 **1. Install the standalone copy.** In your terminal:
 
 ```bash
-openspec install
+tspec install
 ```
 
 It installs the standalone `openspec` and prints the command that removes your npm or Homebrew copy.
@@ -194,13 +194,13 @@ It installs the standalone `openspec` and prints the command that removes your n
 **2. Remove the old copy.** It usually comes first on your PATH, so until it's gone it keeps running instead. Run the command step 1 printed, for example:
 
 ```npm
-npm uninstall -g @fission-ai/openspec
+npm uninstall -g torcho-spec
 ```
 
 **3. Check which copy runs.** Open a new terminal:
 
 ```bash
-openspec version
+tspec version
 ```
 
 It should print `OpenSpec <version> (standalone)`. If it names a package manager instead, another copy is still on your PATH: `which -a openspec` (Windows: `where.exe openspec`) lists every copy, so remove the others.
@@ -212,14 +212,14 @@ No project needs re-initializing. To switch back, delete the file and run the np
 In your terminal:
 
 ```bash
-openspec update
+tspec update
 ```
 
-When a newer CLI is out, [`openspec update`](../reference/cli.md#openspec-update) says so and can install it for you; that upgrade is once per machine. Every run refreshes your skills, which never update on their own. With global skills, running it once from any folder is enough, and it prints `✓ The 7 skills for this machine are up to date (v2.1.0)`. With skills kept in a project, run it in each project; a current one prints `✓ All 2 tool(s) up to date (v2.1.0)`.
+When a newer CLI is out, [`tspec update`](../reference/cli.md#openspec-update) says so and can install it for you; that upgrade is once per machine. Every run refreshes your skills, which never update on their own. With global skills, running it once from any folder is enough, and it prints `✓ The 7 skills for this machine are up to date (v2.1.0)`. With skills kept in a project, run it in each project; a current one prints `✓ All 2 tool(s) up to date (v2.1.0)`.
 
 
 > [!WARNING]
-> With the standalone install, run `openspec install` to replace your copy in place; `openspec update` tells you when a newer one is out. On Homebrew, run `brew upgrade openspec`. On Deno, re-run the [Deno install](#deno) with `-f`; it won't overwrite the installed command without it. On Nix, use `nix profile upgrade openspec`.
+> With the standalone install, run `tspec install` to replace your copy in place; `tspec update` tells you when a newer one is out. On Homebrew, run `brew upgrade openspec`. On Deno, re-run the [Deno install](#deno) with `-f`; it won't overwrite the installed command without it. On Nix, use `nix profile upgrade openspec`.
 
 > [!NOTE]
 > A global npm install belongs to one Node installation. Switch Node versions with nvm and the `openspec` command doesn't come along, so install it again under the new version.
@@ -231,13 +231,13 @@ To uninstall OpenSpec, run through the steps below; none of them touch your sour
 **1. Remove [shell completions](../reference/cli.md#openspec-completion)**, if you set them up, while the CLI can still do it. In your terminal:
 
 ```bash
-openspec completion uninstall
+tspec completion uninstall
 ```
 
 **2. Remove the CLI.** For the standalone install, delete `~/.local/bin/openspec` (Windows: `%LOCALAPPDATA%\Programs\openspec`, and that folder from your user PATH). For npm, in your terminal:
 
 ```npm
-npm uninstall -g @fission-ai/openspec
+npm uninstall -g torcho-spec
 ```
 
 On Homebrew: `brew uninstall openspec`. On Deno: `deno uninstall --global openspec`. On Nix: `nix profile remove openspec`. Your shell should no longer find `openspec`.
@@ -247,5 +247,5 @@ On Homebrew: `brew uninstall openspec`. On Deno: `deno uninstall --global opensp
 - Skills installed for this machine: remove them with `npx skills remove --global`, picking the `openspec-` ones, or delete the `openspec-*` folders in `~/.agents/skills/` and the `openspec-*` links in tool folders like `~/.claude/skills/`.
 - Generated agent files, per project: the `openspec-*` skills and `.openspec-target` in `.agents/skills/`, and the `openspec-*` links in tool folders like `.claude/skills/`. [Supported tools](../reference/supported-tools.md) lists which tools get links.
 - Leftovers from older versions: marker blocks in `CLAUDE.md` or `AGENTS.md` (delete the block, keep the file) and `opsx-*.md` prompts in `~/.codex/prompts`.
-- The `openspec/` folder: pause first. `specs/` and `changes/archive/` are your record of the system, plain Markdown that reads fine without OpenSpec.
-- Per-machine state: settings and the telemetry id in `~/.config/openspec/`; schema overrides, store registrations, and the standalone install's built-in schemas (`binary-schemas/`) in `~/.local/share/openspec/` (Windows: `%APPDATA%\openspec`, `%LOCALAPPDATA%\openspec`). Registrations are pointers; the store repos they point to are untouched.
+- The `tspec/` folder: pause first. `specs/` and `changes/archive/` are your record of the system, plain Markdown that reads fine without OpenSpec.
+- Per-machine state: settings and the telemetry id in `~/.config/tspec/`; schema overrides, store registrations, and the standalone install's built-in schemas (`binary-schemas/`) in `~/.local/share/openspec/` (Windows: `%APPDATA%\openspec`, `%LOCALAPPDATA%\openspec`). Registrations are pointers; the store repos they point to are untouched.

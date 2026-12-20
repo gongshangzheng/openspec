@@ -10,19 +10,19 @@
 
 | Command | What it does |
 |---|---|
-| [`openspec init`](#openspec-init) | Initialize OpenSpec in a project. |
-| [`openspec update`](#openspec-update) | Update OpenSpec's installed instruction files. |
+| [`tspec init`](#openspec-init) | Initialize OpenSpec in a project. |
+| [`tspec update`](#openspec-update) | Update OpenSpec's installed instruction files. |
 | [`openspec config`](#openspec-config) | View and change global configuration. |
 
 **Changes and specs**
 
 | Command | What it does |
 |---|---|
-| [`openspec list`](#openspec-list) | List changes, or specs with `--specs`. |
-| [`openspec show`](#openspec-show) | Print a change or spec, as markdown or JSON. |
-| [`openspec view`](#openspec-view) | One-screen dashboard of specs and changes. |
-| [`openspec validate`](#openspec-validate) | Check changes and specs for structural issues. |
-| [`openspec archive`](#openspec-archive) | Move a completed change to the archive and update the main specs. |
+| [`tspec list`](#openspec-list) | List changes, or specs with `--specs`. |
+| [`tspec show`](#openspec-show) | Print a change or spec, as markdown or JSON. |
+| [`tspec view`](#openspec-view) | One-screen dashboard of specs and changes. |
+| [`tspec validate`](#openspec-validate) | Check changes and specs for structural issues. |
+| [`tspec archive`](#openspec-archive) | Move a completed change to the archive and update the main specs. |
 
 **Workflows and schemas**
 
@@ -31,10 +31,10 @@ Your agent runs most of these during the workflow.
 | Command | What it does |
 |---|---|
 | [`openspec new`](#openspec-new) | Create a new change directory. |
-| [`openspec status`](#openspec-status) | Artifact completion status for one or every active change. |
-| [`openspec instructions`](#openspec-instructions) | Instructions for creating an artifact, applying, or archiving. |
-| [`openspec templates`](#openspec-templates) | Resolved template paths for a schema's artifacts. |
-| [`openspec schemas`](#openspec-schemas) | List available workflow schemas. |
+| [`tspec status`](#openspec-status) | Artifact completion status for one or every active change. |
+| [`tspec instructions`](#openspec-instructions) | Instructions for creating an artifact, applying, or archiving. |
+| [`tspec templates`](#openspec-templates) | Resolved template paths for a schema's artifacts. |
+| [`tspec schemas`](#openspec-schemas) | List available workflow schemas. |
 | [`openspec schema`](#openspec-schema) | Inspect, fork, or create a schema (experimental). |
 
 **Org tasks**
@@ -47,17 +47,17 @@ Your agent runs most of these during the workflow.
 
 | Command | What it does |
 |---|---|
-| [`openspec store`](#openspec-store) | Create and manage stores: standalone OpenSpec repos registered on your machine. |
-| [`openspec doctor`](#openspec-doctor) | Report relationship health for the resolved OpenSpec root. |
-| [`openspec context`](#openspec-context) | Print the working context for the resolved OpenSpec root. |
+| [`tspec store`](#openspec-store) | Create and manage stores: standalone OpenSpec repos registered on your machine. |
+| [`tspec doctor`](#openspec-doctor) | Report relationship health for the resolved OpenSpec root. |
+| [`tspec context`](#openspec-context) | Print the working context for the resolved OpenSpec root. |
 
 **Utilities**
 
 | Command | What it does |
 |---|---|
-| [`openspec version`](#openspec-version) | Report the installed version and optionally check for an update. |
-| [`openspec install`](#openspec-install) | Install the standalone `openspec`, which runs without Node.js. |
-| [`openspec completion`](#openspec-completion) | Install or generate shell completions. |
+| [`tspec version`](#openspec-version) | Report the installed version and optionally check for an update. |
+| [`tspec install`](#openspec-install) | Install the standalone `openspec`, which runs without Node.js. |
+| [`tspec completion`](#openspec-completion) | Install or generate shell completions. |
 
 **Deprecated**
 
@@ -76,17 +76,17 @@ Every command takes `-h, --help`. The bare `openspec` command also takes:
 A command that reads or writes OpenSpec files resolves a root first. `-C <dir>`, long form `--cwd <dir>`, picks the directory that search starts from.
 
 ```bash
-openspec list -C ../checkout-api                              # another checkout's changes
-openspec task next --change add-rate-limit -C ../checkout-api  # work in that change
+tspec list -C ../checkout-api                              # another checkout's changes
+tspec task next --change add-rate-limit -C ../checkout-api  # work in that change
 ```
 
 | Fact | Contract |
 |---|---|
 | Option | `-C <dir>` and `--cwd <dir>` are one option; both resolve the same root. |
 | Default start directory | The process working directory. |
-| Search | The nearest ancestor of the start directory that holds a qualifying `openspec/` root. The start directory can be a subdirectory deep inside that root. |
+| Search | The nearest ancestor of the start directory that holds a qualifying `tspec/` root. The start directory can be a subdirectory deep inside that root. |
 | Missing value or not a directory | Exits 1 with `The --cwd path is not an existing directory: <dir>` and `Fix: Rerun with -C <existing-directory>.` No OpenSpec file is read. |
-| No root above the start directory | With no `--store`, no `store:` pointer, and no global default store to fall back on, exits 1 with `No OpenSpec root found from <dir>.` and `Fix: Run openspec init to create a root here.` When registered stores exist, the message lists them and the fix is `--store <id>` instead. With `-C`, the start directory is never accepted as an implicit root. |
+| No root above the start directory | With no `--store`, no `store:` pointer, and no global default store to fall back on, exits 1 with `No OpenSpec root found from <dir>.` and `Fix: Run tspec init to create a root here.` When registered stores exist, the message lists them and the fix is `--store <id>` instead. With `-C`, the start directory is never accepted as an implicit root. |
 | Store resolution | Unchanged. `--store <id>`, a project `store:` pointer, and the global default store keep their precedence, evaluated against the root the search finds. |
 | Without the option | Behavior is unchanged: the search starts at the working directory, and the commands that accept an implicit root still do. |
 | Reported root | `--json` puts the resolved root in `root`: `path` is that root's directory and `source` is `nearest`, `declared`, `store`, `global_default`, or `implicit`. |
@@ -98,30 +98,30 @@ openspec task next --change add-rate-limit -C ../checkout-api  # work in that ch
 - `0`: the command ran against the root it resolved.
 - `1`: the start directory is missing, is not a directory, or has no OpenSpec root above it.
 
-## openspec init
+## tspec init
 
 Initializes OpenSpec in a project.
 
 ```bash
-openspec init                        # current directory, interactive tool picker
-openspec init --tools claude,cursor  # set up specific tools, no prompts
-openspec init --tools none           # openspec/ structure only, no tool files
+tspec init                        # current directory, interactive tool picker
+tspec init --tools claude,cursor  # set up specific tools, no prompts
+tspec init --tools none           # openspec/ structure only, no tool files
 ```
 
 With no `--tools`, init prompts you to pick tools in an interactive terminal. Outside one, it sets up the tools it detects in the project. With none detected it exits 1 and lists the valid ids, unless the [global skills](../start/setup.md#install-the-skills-once-for-every-project) are installed: then the project uses those.
 
 **Store-only repositories**
 
-When `openspec/config.yaml` contains a `store:` line and the repo has no local specs or changes, run init from the repository root:
+When `tspec/config.yaml` contains a `store:` line and the repo has no local specs or changes, run init from the repository root:
 
 ```bash
 # install Claude Code integration files in the code repo
-openspec init --scope project --tools claude
+tspec init --scope project --tools claude
 ```
 
 - **Integration files**: written in the code repo.
-- **`openspec/config.yaml`**: preserved byte-for-byte.
-- **`openspec/specs/` and `openspec/changes/`**: not created in the code repo.
+- **`tspec/config.yaml`**: preserved byte-for-byte.
+- **`tspec/specs/` and `tspec/changes/`**: not created in the code repo.
 
 Running init from a subdirectory exits 1 and tells you to run it from the repository root. `--language` also exits 1 because the language belongs in the external store's config. Run init in the store root or edit that config directly.
 
@@ -142,7 +142,7 @@ Running init from a subdirectory exits 1 and tells you to run it from the reposi
 | `--copilot-cloud`, `--no-copilot-cloud` | Write, or don't write, the files GitHub's hosted Copilot agent needs. They need the skills in the project. See [GitHub Copilot](supported-tools.md#github-copilot). |
 | `--scope <scope>` | Install skills for this machine (`global`) or commit them with the repo (`project`). |
 
-Without `--scope`, existing repo skills stay in the project. `--scope global` in such a repo installs the skills on your machine and removes the repo copies without asking. For new setups, `--scope` takes precedence over `OPENSPEC_SKILLS_SCOPE`, then the machine’s `skillsScope` setting. The default is global unless a requested tool needs project scope or you request hosted Copilot.
+Without `--scope`, existing repo skills stay in the project. `--scope global` in such a repo installs the skills on your machine and removes the repo copies without asking. For new setups, `--scope` takes precedence over `TSPEC_SKILLS_SCOPE`, then the machine’s `skillsScope` setting. The default is global unless a requested tool needs project scope or you request hosted Copilot.
 
 **Output**
 
@@ -156,34 +156,34 @@ OpenSpec Setup Complete
 
 Created: Claude Code
 7 skills in .agents/skills/ (also in .claude/skills/)
-Config: openspec/config.yaml (schema: spec-driven)
+Config: tspec/config.yaml (schema: spec-driven)
 
 Getting started:
   Start your first change: /openspec-propose "your idea"
 ```
 
-With the skills on this machine, the summary line reads `7 skills in ~/.agents/skills/ for every project on this machine` and the project holds only `openspec/`.
+With the skills on this machine, the summary line reads `7 skills in ~/.agents/skills/ for every project on this machine` and the project holds only `tspec/`.
 
-`--tools none` creates only the `openspec/` folder and sets up no tool. On an already-initialized project, init rewrites the installed files in place and the summary reads `Refreshed: Claude Code` with `Config: openspec/config.yaml (exists)`.
+`--tools none` creates only the `tspec/` folder and sets up no tool. On an already-initialized project, init rewrites the installed files in place and the summary reads `Refreshed: Claude Code` with `Config: tspec/config.yaml (exists)`.
 
 **Exit codes**
 
 - `0`: setup completed.
-- `1`: invalid `--tools`, `--profile` or `--scope` value (or `OPENSPEC_SKILLS_SCOPE`), a non-interactive run with no tools detected and no `--tools`, a global install that failed or that none of the selected tools can use, or an invalid store-only invocation.
+- `1`: invalid `--tools`, `--profile` or `--scope` value (or `TSPEC_SKILLS_SCOPE`), a non-interactive run with no tools detected and no `--tools`, a global install that failed or that none of the selected tools can use, or an invalid store-only invocation.
 
-## openspec update
+## tspec update
 
 Updates OpenSpec's installed instruction files.
 
 ```bash
-openspec update             # refresh tools whose files are older than the CLI
-openspec update --force     # rewrite files even when they're current
-openspec update --dry-run   # list what an update would change, and change nothing
+tspec update             # refresh tools whose files are older than the CLI
+tspec update --force     # rewrite files even when they're current
+tspec update --dry-run   # list what an update would change, and change nothing
 ```
 
 Run update in a terminal to switch an existing project to global skills. Enter keeps the project skills. After the maintainer commits the removals, teammates run update in their checkouts to set up their tools. Runs without a terminal keep the current scope.
 
-Update refreshes the installed instructions from the running CLI, including after a downgrade. A pending global refresh appears as a note in the dry-run plan. Set `OPENSPEC_NO_UPDATE_CHECK=1` to skip the CLI upgrade offer.
+Update refreshes the installed instructions from the running CLI, including after a downgrade. A pending global refresh appears as a note in the dry-run plan. Set `TSPEC_NO_UPDATE_CHECK=1` to skip the CLI upgrade offer.
 
 **Arguments**
 
@@ -206,13 +206,13 @@ Update refreshes the installed instructions from the running CLI, including afte
 - syncing the GitHub Copilot cloud agent files.
 
 ```bash
-openspec update --dry-run
+tspec update --dry-run
 ```
 
 ```
 2 file(s) would change:
   update  .agents/skills/openspec-propose/SKILL.md  (openspec)
-  add     ~/.config/openspec/config.json  (openspec)
+  add     ~/.config/tspec/config.json  (openspec)
 ```
 
 `--dry-run --json` prints the same plan as one JSON document:
@@ -221,7 +221,7 @@ openspec update --dry-run
 {
   "changes": [
     { "path": ".agents/skills/openspec-propose/SKILL.md", "action": "update", "tool": "openspec" },
-    { "path": "~/.config/openspec/config.json", "action": "add", "tool": "openspec" }
+    { "path": "~/.config/tspec/config.json", "action": "add", "tool": "openspec" }
   ],
   "notes": [],
   "failures": []
@@ -265,7 +265,7 @@ An update that touches an IDE-based tool, such as Cursor or Kiro, ends with `Res
 In a directory without OpenSpec, update refuses:
 
 ```
-✖ Error: No OpenSpec directory found. Run 'openspec init' first.
+✖ Error: No OpenSpec directory found. Run 'tspec init' first.
 ```
 
 **Exit codes**
@@ -278,9 +278,9 @@ In a directory without OpenSpec, update refuses:
 Views and changes global configuration.
 
 ```bash
-openspec config list                  # see current settings
-openspec config set profile core      # change one value
-openspec config profile               # interactive workflow picker
+tspec config list                  # see current settings
+tspec config set profile core      # change one value
+tspec config profile               # interactive workflow picker
 ```
 
 | Subcommand | What it does |
@@ -294,23 +294,23 @@ openspec config profile               # interactive workflow picker
 | `edit` | Open the config file in `$EDITOR`. |
 | `profile [preset]` | Configure which workflows are installed. |
 
-Config is global to your machine, stored as JSON where `config path` points: `$XDG_CONFIG_HOME/openspec/config.json` if set, else `~/.config/openspec/config.json` (macOS, Linux) or `%APPDATA%\openspec\config.json` (Windows). Every subcommand accepts `--scope <scope>`, but only `global` works today. Any other scope exits 1 with `Error: Project-local config is not yet implemented`.
+Config is global to your machine, stored as JSON where `config path` points: `$XDG_CONFIG_HOME/openspec/config.json` if set, else `~/.config/tspec/config.json` (macOS, Linux) or `%APPDATA%\openspec\config.json` (Windows). Every subcommand accepts `--scope <scope>`, but only `global` works today. Any other scope exits 1 with `Error: Project-local config is not yet implemented`.
 
-### openspec config path
+### tspec config path
 
 ```bash
-openspec config path
+tspec config path
 ```
 
 ```
 /Users/you/.config/openspec/config.json
 ```
 
-### openspec config list
+### tspec config list
 
 ```bash
-openspec config list          # readable settings plus profile summary
-openspec config list --json   # raw config as JSON
+tspec config list          # readable settings plus profile summary
+tspec config list --json   # raw config as JSON
 ```
 
 **Options**
@@ -334,10 +334,10 @@ Profile settings:
   workflows: propose, explore, apply, update, sync, archive (from core profile)
 ```
 
-### openspec config get
+### tspec config get
 
 ```bash
-openspec config get profile
+tspec config get profile
 ```
 
 **Arguments**
@@ -359,11 +359,11 @@ core
 - `0`: value printed.
 - `1`: key has no value, and nothing is printed.
 
-### openspec config set
+### tspec config set
 
 ```bash
-openspec config set profile core
-openspec config set featureFlags.workspaces true
+tspec config set profile core
+tspec config set featureFlags.workspaces true
 ```
 
 **Arguments**
@@ -397,7 +397,7 @@ Unknown keys and invalid values fail with exit 1 before anything is saved:
 
 ```
 Error: Invalid configuration key "bogus.key". Unknown top-level key "bogus".
-Use "openspec config list" to see available keys.
+Use "tspec config list" to see available keys.
 Pass --allow-unknown to bypass this check.
 ```
 
@@ -405,19 +405,19 @@ Pass --allow-unknown to bypass this check.
 Error: Invalid configuration - profile: Invalid option: expected one of "core"|"custom"
 ```
 
-If the config file exists but does not hold a JSON object, whether because it is not valid JSON at all or because its root is something else such as `null` or an array, `config set`, `config unset` and `config profile` exit 1 and leave the file unchanged. Fix it with `openspec config edit`, or replace it with `openspec config reset --all`:
+If the config file exists but does not hold a JSON object, whether because it is not valid JSON at all or because its root is something else such as `null` or an array, `config set`, `config unset` and `config profile` exit 1 and leave the file unchanged. Fix it with `tspec config edit`, or replace it with `tspec config reset --all`:
 
 ```
 Error: /home/you/.config/openspec/config.json could not be parsed, so it was left unchanged.
-Fix it with "openspec config edit", or reset it with "openspec config reset --all".
+Fix it with "tspec config edit", or reset it with "tspec config reset --all".
 ```
 
-Until it is fixed, telemetry and the background update check in `openspec update` stay off. An explicit `openspec version --check` still runs.
+Until it is fixed, telemetry and the background update check in `tspec update` stay off. An explicit `tspec version --check` still runs.
 
-### openspec config unset
+### tspec config unset
 
 ```bash
-openspec config unset profile
+tspec config unset profile
 ```
 
 Removes the key so the default applies again. Keys with built-in defaults always count as set, so this reports success even if you never set them:
@@ -428,11 +428,11 @@ Unset profile (reverted to default)
 
 A key with no value at all prints `Key "featureFlags.nothere" was not set`. Both cases exit 0. A config file that cannot be parsed exits 1 instead, as for `config set`.
 
-### openspec config reset
+### tspec config reset
 
 ```bash
-openspec config reset --all      # asks for confirmation
-openspec config reset --all -y   # no prompt
+tspec config reset --all      # asks for confirmation
+tspec config reset --all -y   # no prompt
 ```
 
 **Options**
@@ -456,10 +456,10 @@ Without `--all` it exits 1 and prints the usage line.
 - `1`: `--all` missing.
 - `130`: prompt cancelled with Ctrl-C.
 
-### openspec config edit
+### tspec config edit
 
 ```bash
-openspec config edit
+tspec config edit
 ```
 
 Opens the config file in `$EDITOR` (falling back to `$VISUAL`), creating it with defaults first if missing. When the editor closes, the file is validated. Invalid JSON or an invalid config exits 1.
@@ -474,11 +474,11 @@ Set the EDITOR or VISUAL environment variable to your preferred editor
 Example: export EDITOR=vim
 ```
 
-### openspec config profile
+### tspec config profile
 
 ```bash
-openspec config profile        # interactive picker (needs a terminal)
-openspec config profile core   # apply the core preset directly
+tspec config profile        # interactive picker (needs a terminal)
+tspec config profile core   # apply the core preset directly
 ```
 
 **Arguments**
@@ -487,10 +487,10 @@ openspec config profile core   # apply the core preset directly
 |---|---|
 | `preset` | Optional preset name. Only `core` exists. It selects the core workflows. |
 
-With no preset, an interactive picker shows your current workflows, lets you change them (a checkbox list), prints the diff, and inside an OpenSpec project offers to run `openspec update` for you. Outside a terminal it exits 1:
+With no preset, an interactive picker shows your current workflows, lets you change them (a checkbox list), prints the diff, and inside an OpenSpec project offers to run `tspec update` for you. Outside a terminal it exits 1:
 
 ```
-Interactive mode required. Use `openspec config profile core` or set config via environment/flags.
+Interactive mode required. Use `tspec config profile core` or set config via environment/flags.
 ```
 
 **Output**
@@ -498,28 +498,28 @@ Interactive mode required. Use `openspec config profile core` or set config via 
 Changed config doesn't reach projects until they update:
 
 ```
-Config updated. Run `openspec update` in your projects to apply.
+Config updated. Run `tspec update` in your projects to apply.
 ```
 
 **Exit codes**
 
 - `0`: profile saved, or you kept current settings.
-- `1`: unknown preset, no terminal, or the offered `openspec update` failed.
+- `1`: unknown preset, no terminal, or the offered `tspec update` failed.
 - `130`: picker cancelled with Ctrl-C.
 
-## openspec list
+## tspec list
 
 Lists changes, or specs with `--specs`.
 
 ```bash
-openspec list                    # active changes, most recently modified first
-openspec list --archived         # archived changes
-openspec list --all              # active and archived changes
-openspec list --specs            # specs with requirement counts
-openspec list --json             # machine-readable, includes the resolved root
+tspec list                    # active changes, most recently modified first
+tspec list --archived         # archived changes
+tspec list --all              # active and archived changes
+tspec list --specs            # specs with requirement counts
+tspec list --json             # machine-readable, includes the resolved root
 ```
 
-Rows come from `openspec/changes/` and `openspec/specs/` under the resolved root. The default change listing skips `openspec/changes/archive/`.
+Rows come from `tspec/changes/` and `tspec/specs/` under the resolved root. The default change listing skips `tspec/changes/archive/`.
 
 **Options**
 
@@ -581,11 +581,11 @@ With `--archived` or `--all`, every change object includes an `archived` boolean
 
 An empty listing prints `No active changes found.`, `No archived changes found.`, `No changes found.`, or `No specs found.` and still exits 0.
 
-A change is a directory directly under `openspec/changes/`. Unlike specs, changes cannot be nested in a namespace folder. A folder like `changes/mobile/` that only wraps a change (`changes/mobile/refresh-token/`) is listed with the status `not a change`, followed by a warning that names the nested directories. `--json` marks that entry with a `nested` array and adds a top-level `warnings` array. `show`, `status`, `validate` and `archive` refuse the folder with the same message. To fix it, move the change up and fold the namespace into its name:
+A change is a directory directly under `tspec/changes/`. Unlike specs, changes cannot be nested in a namespace folder. A folder like `changes/mobile/` that only wraps a change (`changes/mobile/refresh-token/`) is listed with the status `not a change`, followed by a warning that names the nested directories. `--json` marks that entry with a `nested` array and adds a top-level `warnings` array. `show`, `status`, `validate` and `archive` refuse the folder with the same message. To fix it, move the change up and fold the namespace into its name:
 
 ```bash
-mv openspec/changes/mobile/refresh-token openspec/changes/mobile-refresh-token
-rmdir openspec/changes/mobile
+mv tspec/changes/mobile/refresh-token tspec/changes/mobile-refresh-token
+rmdir tspec/changes/mobile
 ```
 
 **Exit codes**
@@ -593,15 +593,15 @@ rmdir openspec/changes/mobile
 - `0`: listing printed, even when empty.
 - `1`: no OpenSpec root found (outside a project, no `--store`).
 
-## openspec show
+## tspec show
 
 Prints a change or spec, as markdown or JSON.
 
 ```bash
-openspec show add-rate-limit              # change: prints proposal.md
-openspec show add-rate-limit --diff       # change: append requirement diffs
-openspec show api                         # spec: prints spec.md
-openspec show api --json --no-scenarios   # spec JSON without scenario text
+tspec show add-rate-limit              # change: prints proposal.md
+tspec show add-rate-limit --diff       # change: append requirement diffs
+tspec show api                         # spec: prints spec.md
+tspec show api --json --no-scenarios   # spec JSON without scenario text
 ```
 
 With no name, show asks change or spec, then lists items to pick from. Outside an interactive terminal it exits 1 and prints the direct forms instead.
@@ -721,12 +721,12 @@ An unknown name suggests near matches: `Unknown item 'does-not-exist'. Did you m
 - `0`: item printed.
 - `1`: unknown or ambiguous name, no name outside a terminal, an out-of-range `-r` index, `--requirements` combined with `-r`, or a delta or main spec cannot be read for `--diff`.
 
-## openspec view
+## tspec view
 
 Prints a one-screen dashboard of specs and changes.
 
 ```bash
-openspec view   # project summary in one screen
+tspec view   # project summary in one screen
 ```
 
 view prints the dashboard once and exits. It reads no keystrokes. Changes group by task progress: Draft (no tasks yet), Active (tasks underway, with a progress bar and percent), Completed (every task checked). Specs list with requirement counts, largest first.
@@ -759,7 +759,7 @@ Specifications
 
 ════════════════════════════════════════════════════════════
 
-Use openspec list --changes or openspec list --specs for detailed views
+Use tspec list --changes or tspec list --specs for detailed views
 ```
 
 A `Task Progress` summary line appears when any change has tasks underway.
@@ -777,20 +777,20 @@ Each active change also shows its schema and artifact states below its task prog
 | No marker | It is blocked by a missing dependency. |
 | `(skipped)` | The change skips it. |
 
-If a workflow cannot be loaded, view prints a warning and keeps that change's task progress visible. Run `openspec status --change <name>` to inspect the workflow separately. After `openspec view --store <id>`, pass the same `--store <id>` to status.
+If a workflow cannot be loaded, view prints a warning and keeps that change's task progress visible. Run `tspec status --change <name>` to inspect the workflow separately. After `tspec view --store <id>`, pass the same `--store <id>` to status.
 
 **Exit codes**
 
 - `0`: dashboard printed.
 - `1`: no OpenSpec root found (outside a project, no `--store`).
 
-## openspec validate
+## tspec validate
 
 Checks changes and specs for structural issues.
 
 ```bash
-openspec validate add-rate-limit   # one change or spec, by name
-openspec validate --all            # every change and spec
+tspec validate add-rate-limit   # one change or spec, by name
+tspec validate --all            # every change and spec
 ```
 
 With no name and no bulk flag, validate prompts you to pick items. Outside an interactive terminal it exits 1 and prints the bulk flags instead.
@@ -814,7 +814,7 @@ With no name and no bulk flag, validate prompts you to pick items. Outside an in
 | `--type <change\|spec>` | Pick the type when a change and a spec share a name. |
 | `--json` | Print a structured report instead of text. |
 | `--report <mode>` | Bulk output: `full` (default) or `findings`. Requires an explicit bulk scope. |
-| `--concurrency <n>` | Max parallel validations in bulk runs. Default: `OPENSPEC_CONCURRENCY`, else 6. |
+| `--concurrency <n>` | Max parallel validations in bulk runs. Default: `TSPEC_CONCURRENCY`, else 6. |
 | `--no-interactive` | Never prompt: a missing or ambiguous name becomes an error. |
 | `--store <id>` | Use a registered store as the OpenSpec root instead of the current project. |
 
@@ -830,10 +830,10 @@ Totals: 2 passed, 0 failed (2 items)
 
 **Task checkbox findings**
 
-Progress counts checkboxes and nothing else, so a task file written as plain bullets reads as zero tasks: `openspec list` and `openspec status` report no work, and `openspec archive` has nothing to flag as incomplete. Validate reports a `WARNING` on each tracked task file that lists work without a checkbox:
+Progress counts checkboxes and nothing else, so a task file written as plain bullets reads as zero tasks: `tspec list` and `tspec status` report no work, and `tspec archive` has nothing to flag as incomplete. Validate reports a `WARNING` on each tracked task file that lists work without a checkbox:
 
 ```text
-⚠ [WARNING] tasks.md: This change counts as 0 tasks: no line in its tracked task files is a checkbox, so "openspec list" and "openspec status" report no work and "openspec archive" has nothing to flag as incomplete. Write each task as "- [ ] 1.1 Description".
+⚠ [WARNING] tasks.md: This change counts as 0 tasks: no line in its tracked task files is a checkbox, so "tspec list" and "tspec status" report no work and "tspec archive" has nothing to flag as incomplete. Write each task as "- [ ] 1.1 Description".
 ```
 
 The warning fires only when the change's whole tracked set holds no checkbox at all. One file of prose beside a real checklist is not reported, and a change mid-authoring keeps its progress the moment a single checkbox exists. `--strict` turns the warning into a failure. The line number is in the `--json` report.
@@ -856,7 +856,7 @@ If the merge preflight cannot start, an `INFO` finding explains why. Existing va
 
 **Org Model/Graph dual checkers and incremental cache**
 
-For Org changes (`spec-driven-org` and custom `.org` forks), `openspec validate` runs the built-in state-machine checker on `model.mmd` (when present) and the dependency-graph checker on `tasks.org` (when present). Passing domain SHA-256 fingerprints are cached in the OS cache directory under `<cacheRoot>/validate` (`OPENSPEC_CACHE_DIR`, `XDG_CACHE_HOME/openspec`, `LOCALAPPDATA/openspec/cache` on Windows, or `<tmpdir>/openspec-cache`) — never inside the repository. Failed domains are never cached. Unchanged passing domains report `skipped` under `incremental` in `--json` output (`{ model, graph }`, with values `checked`, `skipped`, or `absent`); pass `--full` to bypass the cache and force both checkers to run. A `model.view.json` sidecar inside a change directory is always reported as a `WARNING`, even when `model` and `graph` are cached, and fails under `--strict`.
+For Org changes (`spec-driven-org` and custom `.org` forks), `tspec validate` runs the built-in state-machine checker on `model.mmd` (when present) and the dependency-graph checker on `tasks.org` (when present). Passing domain SHA-256 fingerprints are cached in the OS cache directory under `<cacheRoot>/validate` (`OPENSPEC_CACHE_DIR`, `XDG_CACHE_HOME/openspec`, `LOCALAPPDATA/openspec/cache` on Windows, or `<tmpdir>/openspec-cache`) — never inside the repository. Failed domains are never cached. Unchanged passing domains report `skipped` under `incremental` in `--json` output (`{ model, graph }`, with values `checked`, `skipped`, or `absent`); pass `--full` to bypass the cache and force both checkers to run. A `model.view.json` sidecar inside a change directory is always reported as a `WARNING`, even when `model` and `graph` are cached, and fails under `--strict`.
 
 A failing item lists each issue and the fix:
 
@@ -866,7 +866,7 @@ Change 'add-rate-limit' has issues
 Next steps:
   - Ensure change has deltas in specs/: use headers ## ADDED/MODIFIED/REMOVED/RENAMED Requirements
   - Each requirement MUST include at least one #### Scenario: block
-  - Debug parsed deltas: openspec show add-rate-limit --json --deltas-only
+  - Debug parsed deltas: tspec show add-rate-limit --json --deltas-only
 ```
 
 `--json` prints one report for the run:
@@ -926,7 +926,7 @@ Each entry is `{ itemType, itemId, issue }`, and `issue` is the same object that
       "itemId": "api",
       "issue": {
         "level": "WARNING",
-        "path": "/Users/you/projects/my-app/openspec/specs/api/spec.md",
+        "path": "/Users/you/projects/my-app/tspec/specs/api/spec.md",
         "line": 42,
         "message": "Requirement \"Rate limiting\": Requirement text is very long (>500 characters)."
       }
@@ -940,7 +940,7 @@ The split is advisory and decides nothing: `--strict` still fails on any warning
 **Exit codes**
 
 - `0`: every validated item passed, including an empty bulk scope.
-- `1`: an item failed, the report request is invalid, `openspec/config.yaml` cannot be read or is not valid YAML, or the run failed (for example an unknown name or no OpenSpec root). A config that cannot be read or parsed stops the run before any item is checked; with `--json` it is reported as a single `status` entry with the code `unreadable_config` or `unparseable_config`.
+- `1`: an item failed, the report request is invalid, `tspec/config.yaml` cannot be read or is not valid YAML, or the run failed (for example an unknown name or no OpenSpec root). A config that cannot be read or parsed stops the run before any item is checked; with `--json` it is reported as a single `status` entry with the code `unreadable_config` or `unparseable_config`.
 
 ### --report full|findings
 
@@ -950,8 +950,8 @@ Selects the output for an explicit bulk validation scope:
 - **`findings`**: only items with issues, including passing items with warnings or information. Every item is still validated. Totals, strict-mode behavior, and exit codes are unchanged.
 
 ```bash
-openspec validate --all --report findings
-openspec validate --archived --report findings --json
+tspec validate --all --report findings
+tspec validate --archived --report findings --json
 ```
 
 **Scopes**
@@ -1025,7 +1025,7 @@ Both explicit report modes reject these requests before root selection or item d
 In JSON mode, a rejected request exits 1 with only a single-element `status` array. It has no `root` or report payload:
 
 ```bash
-openspec validate --all --report bogus --json
+tspec validate --all --report bogus --json
 ```
 
 ```json
@@ -1050,7 +1050,7 @@ For a custom JSON view, filter the full report with `jq` or PowerShell. These sc
 In Bash with `jq`:
 
 ```bash
-if validation_json=$(openspec validate --all --json); then
+if validation_json=$(tspec validate --all --json); then
   validation_exit=0
 else
   validation_exit=$?
@@ -1063,7 +1063,7 @@ exit "$validation_exit"
 In PowerShell:
 
 ```powershell
-$validationJson = openspec validate --all --json
+$validationJson = tspec validate --all --json
 $validationExit = $LASTEXITCODE
 $validationReport = $validationJson | ConvertFrom-Json
 if ($validationReport.PSObject.Properties.Name -contains 'items') {
@@ -1075,13 +1075,13 @@ exit $validationExit
 
 These custom views keep the full report's keys but omit clean items. They are neither complete full-v1 reports nor the versioned `--report findings` shape.
 
-## openspec archive
+## tspec archive
 
 Moves a completed change to the archive and updates the main specs.
 
 ```bash
-openspec archive add-rate-limit -y                # archive one change, merge its deltas
-openspec archive add-rate-limit -y --skip-specs   # archive without touching the specs
+tspec archive add-rate-limit -y                # archive one change, merge its deltas
+tspec archive add-rate-limit -y --skip-specs   # archive without touching the specs
 ```
 
 With no name, archive prompts you to pick a change. Outside an interactive terminal it exits 1 and prints the rerun command instead.
@@ -1111,14 +1111,14 @@ Task status: ✓ Complete
 
 Specs to update:
   api: update
-Applying changes to openspec/specs/api/spec.md:
+Applying changes to tspec/specs/api/spec.md:
   + 1 added
 Totals: + 1, ~ 0, - 0, → 0
 Specs updated successfully.
 Change 'add-rate-limit' archived as '2026-08-11-add-rate-limit'.
 ```
 
-The change folder moves whole to `openspec/changes/archive/2026-08-11-add-rate-limit/`, today's date prefixed to its name. Each delta merges into its main spec: the ADDED requirement above was appended to `openspec/specs/api/spec.md`. Without `-y`, archive shows the preview and asks before updating. Declining still archives the change and leaves the specs alone.
+The change folder moves whole to `tspec/changes/archive/2026-08-11-add-rate-limit/`, today's date prefixed to its name. Each delta merges into its main spec: the ADDED requirement above was appended to `tspec/specs/api/spec.md`. Without `-y`, archive shows the preview and asks before updating. Declining still archives the change and leaves the specs alone.
 
 With `--json --yes`:
 
@@ -1127,7 +1127,7 @@ With `--json --yes`:
   "archive": {
     "change": "add-rate-limit",
     "archivedAs": "2026-08-11-add-rate-limit",
-    "path": "/Users/you/projects/my-app/openspec/changes/archive/2026-08-11-add-rate-limit",
+    "path": "/Users/you/projects/my-app/tspec/changes/archive/2026-08-11-add-rate-limit",
     "specsUpdated": true,
     "totals": {
       "added": 1,
@@ -1155,7 +1155,7 @@ To skip validation (not recommended), use --no-validate flag.
 
 **Persistent model promotion**
 
-When an archived change contains `model.mmd` with header `%% openspec-model: scope=persistent target=<kebab-name>`, archive writes it atomically to `openspec/models/<target>.mmd` and records `archive.modelPromoted` (`{ target, path, updated }`) in `--json` output. Models with `scope=ephemeral` (the default when omitted) stay inside the archived change folder without touching `openspec/models/`. If a spec mutation or final archive move fails, promoted files under `openspec/models/` are rolled back alongside the specs.
+When an archived change contains `model.mmd` with header `%% openspec-model: scope=persistent target=<kebab-name>`, archive writes it atomically to `tspec/models/<target>.mmd` and records `archive.modelPromoted` (`{ target, path, updated }`) in `--json` output. Models with `scope=ephemeral` (the default when omitted) stay inside the archived change folder without touching `tspec/models/`. If a spec mutation or final archive move fails, promoted files under `tspec/models/` are rolled back alongside the specs.
 
 Incomplete tasks warn but don't block. Interactively archive asks whether to continue, and `-y` continues on its own:
 
@@ -1174,18 +1174,18 @@ Warning: 1 incomplete task(s) found. Continuing due to --yes flag.
 Creates a new change directory.
 
 ```bash
-openspec new change add-caching                                # metadata only
-openspec new change add-search --goal "Users can search docs"  # record a goal
+tspec new change add-caching                                # metadata only
+tspec new change add-search --goal "Users can search docs"  # record a goal
 ```
 
-`new` has one subcommand, `new change <name>`. It creates `openspec/changes/<name>/` containing a single [`.openspec.yaml` metadata file](configuration/change-metadata.md):
+`new` has one subcommand, `new change <name>`. It creates `tspec/changes/<name>/` containing a single [`.openspec.yaml` metadata file](configuration/change-metadata.md):
 
 ```yaml
 schema: spec-driven
 created: 2026-08-11
 ```
 
-Artifacts (proposal, specs, design, tasks) aren't scaffolded here. You write them later, and `openspec status` tells you which one is next.
+Artifacts (proposal, specs, design, tasks) aren't scaffolded here. You write them later, and `tspec status` tells you which one is next.
 
 **Arguments**
 
@@ -1206,32 +1206,32 @@ Artifacts (proposal, specs, design, tasks) aren't scaffolded here. You write the
 **Output**
 
 ```
-Created change 'add-caching' at openspec/changes/add-caching/
+Created change 'add-caching' at tspec/changes/add-caching/
 Schema: spec-driven
-Next: openspec status --change add-caching
+Next: tspec status --change add-caching
 ```
 
-When no `openspec/` directory was found, `new change` creates one where you are and says so:
+When no `tspec/` directory was found, `new change` creates one where you are and says so:
 
 ```
-Created change 'add-caching' at openspec/changes/add-caching/
+Created change 'add-caching' at tspec/changes/add-caching/
 Schema: spec-driven
-Next: openspec status --change add-caching
+Next: tspec status --change add-caching
 
 Note: no OpenSpec root was found here, so one was created at openspec/.
-Run `openspec init` to finish setting this project up, or delete that directory if you meant a different project.
+Run `tspec init` to finish setting this project up, or delete that directory if you meant a different project.
 ```
 
 The notice goes to stdout with the rest of the human output, and never appears with `--json`.
 
-With `--json`, in a project that already has `openspec/`:
+With `--json`, in a project that already has `tspec/`:
 
 ```json
 {
   "change": {
     "id": "add-caching",
-    "path": "/Users/you/projects/my-app/openspec/changes/add-caching",
-    "metadataPath": "/Users/you/projects/my-app/openspec/changes/add-caching/.openspec.yaml",
+    "path": "/Users/you/projects/my-app/tspec/changes/add-caching",
+    "metadataPath": "/Users/you/projects/my-app/tspec/changes/add-caching/.openspec.yaml",
     "schema": "spec-driven"
   },
   "root": {
@@ -1241,7 +1241,7 @@ With `--json`, in a project that already has `openspec/`:
 }
 ```
 
-When no `openspec/` directory was found and `new change` created one, the JSON has the same shape. `root.path` is the directory you ran it from, and `root.source` reads `implicit`:
+When no `tspec/` directory was found and `new change` created one, the JSON has the same shape. `root.path` is the directory you ran it from, and `root.source` reads `implicit`:
 
 ```json
 "root": {
@@ -1255,16 +1255,16 @@ When no `openspec/` directory was found and `new change` created one, the JSON h
 - `0`: change created.
 - `1`: the change already exists, or the schema is unknown.
 
-## openspec task create
+## tspec task create
 
 Creates one Org task in a change's `tasks.org`, either at the next free position or next to an existing task.
 
 The change must use the Org workflow (`spec-driven-org`), where tasks live in `tasks.org`. A change on a markdown schema exits 1 with `Change '<id>' uses schema '<schema>' and does not use the Org workflow.`
 
 ```bash
-openspec task create --change add-rate-limit --id 2.3 \
+tspec task create --change add-rate-limit --id 2.3 \
   --title "Return 429" --criteria "Burst traffic is rejected with Retry-After."
-openspec task create --change add-rate-limit \
+tspec task create --change add-rate-limit \
   --after id:5f1c9d2e-7a4b-4c1d-8e2f-3a4b5c6d7e8f \
   --title "Log rejected bursts" --criteria "Each rejected burst is logged with its client id."
 ```
@@ -1310,9 +1310,9 @@ A position anchor follows the same rule as every write by position: preview, the
 ```
 
 ```bash
-openspec task create --change add-rate-limit --before 2 \
+tspec task create --change add-rate-limit --before 2 \
   --title "Log rejected bursts" --criteria "Each rejected burst is logged with its client id." --preview
-openspec task create --change add-rate-limit --before 2 \
+tspec task create --change add-rate-limit --before 2 \
   --title "Log rejected bursts" --criteria "Each rejected burst is logged with its client id." \
   --preview-hash c803f93dd382924128457708d8a4d2e9f54d17cf4b26f2e2a5a65e63931dfc73@77ebb224db5f5cea37f59d29b9ff31ee
 ```
@@ -1391,15 +1391,15 @@ Only the parent's title line changes. Its acceptance criteria, evidence, and oth
 - `0`: the task was created, or a preview printed.
 - `1`: a placement, anchor, hash, or dependency rule refused the write.
 
-## openspec status
+## tspec status
 
 Reports artifact completion status for one change or every active change.
 
 ```bash
-openspec status --change add-rate-limit          # checklist view
-openspec status --change add-rate-limit --json   # structured report
-openspec status --all                            # every active change
-openspec status --all --json                     # one batch report
+tspec status --change add-rate-limit          # checklist view
+tspec status --change add-rate-limit --json   # structured report
+tspec status --all                            # every active change
+tspec status --all --json                     # one batch report
 ```
 
 When active changes exist, use exactly one of `--change` or `--all`. Without either, status exits 1 and lists the available changes, even when only one exists:
@@ -1409,7 +1409,7 @@ When active changes exist, use exactly one of `--change` or `--all`. Without eit
   add-rate-limit
 ```
 
-When the project has no active changes, status prints `No active changes. Create one with: openspec new change <name>` and exits 0 even without either flag. With `--all --json`, the same empty state is `{ "changes": [], "message": "No active changes.", "root": ... }`.
+When the project has no active changes, status prints `No active changes. Create one with: tspec new change <name>` and exits 0 even without either flag. With `--all --json`, the same empty state is `{ "changes": [], "message": "No active changes.", "root": ... }`.
 
 **Options**
 
@@ -1417,7 +1417,7 @@ When the project has no active changes, status prints `No active changes. Create
 |---|---|
 | `--change <id>` | The change to report on, by folder name. |
 | `--all` | Report every active change, sorted by name. Can't be combined with `--change`. |
-| `--schema <name>` | Override the schema auto-detected from `openspec/config.yaml`. An unknown name is an error. |
+| `--schema <name>` | Override the schema auto-detected from `tspec/config.yaml`. An unknown name is an error. |
 | `--json` | Print a structured report instead of text. |
 | `--store <id>` | Use a registered store as the OpenSpec root instead of the current project. |
 
@@ -1428,7 +1428,7 @@ A checklist of the schema's artifacts: `[x]` done, `[ ]` ready to write, `[-]` b
 ```
 Change: add-rate-limit
 Schema: spec-driven
-Change root: /Users/you/projects/my-app/openspec/changes/add-rate-limit
+Change root: /Users/you/projects/my-app/tspec/changes/add-rate-limit
 Progress: 2/4 artifacts complete
 
 [x] proposal
@@ -1436,10 +1436,10 @@ Progress: 2/4 artifacts complete
 [ ] design
 [-] tasks (blocked by: design)
 
-Next: openspec instructions design --change "add-rate-limit" --json
+Next: tspec instructions design --change "add-rate-limit" --json
 ```
 
-The `Next:` line names the one command that moves the change forward, so `openspec status` is enough to pick a change back up in a fresh session. It names the next ready artifact while planning is unfinished, and `openspec instructions apply` once every planning artifact exists:
+The `Next:` line names the one command that moves the change forward, so `tspec status` is enough to pick a change back up in a fresh session. It names the next ready artifact while planning is unfinished, and `tspec instructions apply` once every planning artifact exists:
 
 ```
 [x] proposal
@@ -1448,7 +1448,7 @@ The `Next:` line names the one command that moves the change forward, so `opensp
 [x] tasks
 
 All planning artifacts complete!
-Next: openspec instructions apply --change "add-rate-limit" --json
+Next: tspec instructions apply --change "add-rate-limit" --json
 ```
 
 It carries `--store <id>` whenever the resolved root is a store, and names the same command as the JSON `nextSteps` sentence.
@@ -1461,7 +1461,7 @@ It carries `--store <id>` whenever the resolved root is a store, and names the s
   "schemaName": "spec-driven",
   "isComplete": false,
   "nextSteps": [
-    "Run openspec instructions design --change \"add-rate-limit\" --json before writing that artifact."
+    "Run tspec instructions design --change \"add-rate-limit\" --json before writing that artifact."
   ],
   "artifacts": [
     {
@@ -1519,14 +1519,14 @@ If one change can't load, the batch continues. Its entry contains `changeName` a
 - `0`: every requested status printed; an empty `--all` report also exits 0.
 - `1`: a requested change failed to load, `--change` or `--all` is missing, the two flags were combined, the change doesn't exist, or the schema override is unknown.
 
-## openspec instructions
+## tspec instructions
 
 Prints instructions for creating an artifact, applying, or archiving. Your agent runs this during the workflow to fetch the instruction text for its next step.
 
 ```bash
-openspec instructions proposal --change add-rate-limit   # how to write one artifact
-openspec instructions apply --change add-rate-limit      # how to implement the change
-openspec instructions archive --change add-rate-limit    # inputs for archiving
+tspec instructions proposal --change add-rate-limit   # how to write one artifact
+tspec instructions apply --change add-rate-limit      # how to implement the change
+tspec instructions archive --change add-rate-limit    # inputs for archiving
 ```
 
 **Arguments**
@@ -1557,7 +1557,7 @@ Initial proposal document outlining the change
 </task>
 
 <output>
-Write to: /Users/you/projects/my-app/openspec/changes/add-rate-limit/proposal.md
+Write to: /Users/you/projects/my-app/tspec/changes/add-rate-limit/proposal.md
 </output>
 
 <instruction>
@@ -1572,9 +1572,9 @@ Create the proposal document that establishes WHY this change is needed.
 Schema: spec-driven
 
 ### Context Files
-- proposal: /Users/you/projects/my-app/openspec/changes/add-rate-limit/proposal.md
-- specs: /Users/you/projects/my-app/openspec/changes/add-rate-limit/specs/api/spec.md
-- tasks: /Users/you/projects/my-app/openspec/changes/add-rate-limit/tasks.md
+- proposal: /Users/you/projects/my-app/tspec/changes/add-rate-limit/proposal.md
+- specs: /Users/you/projects/my-app/tspec/changes/add-rate-limit/specs/api/spec.md
+- tasks: /Users/you/projects/my-app/tspec/changes/add-rate-limit/tasks.md
 
 ### Progress
 1/3 complete
@@ -1600,7 +1600,7 @@ With `--json`, each form returns one object. The artifact form starts:
   "changeName": "add-rate-limit",
   "artifactId": "proposal",
   "schemaName": "spec-driven",
-  "changeDir": "/Users/you/projects/my-app/openspec/changes/add-rate-limit",
+  "changeDir": "/Users/you/projects/my-app/tspec/changes/add-rate-limit",
   ...
 ```
 
@@ -1615,13 +1615,13 @@ Each `tasks` entry carries `id`, `description`, `done`, `sourcePath`, and `line`
 - `0`: instructions printed.
 - `1`: unknown artifact, unknown change, unknown schema, or missing `--change`. Each error lists the valid values.
 
-## openspec templates
+## tspec templates
 
 Prints the resolved template paths for a schema's artifacts.
 
 ```bash
-openspec templates          # default schema: spec-driven-org
-openspec templates --json   # map of artifact ids to paths
+tspec templates          # default schema: spec-driven-org
+tspec templates --json   # map of artifact ids to paths
 ```
 
 **Options**
@@ -1638,33 +1638,33 @@ Schema: spec-driven
 Source: package
 
 proposal:
-  /usr/local/lib/node_modules/@fission-ai/openspec/schemas/spec-driven/templates/proposal.md
+  /usr/local/lib/node_modules/torcho-spec/schemas/spec-driven/templates/proposal.md
 specs:
-  /usr/local/lib/node_modules/@fission-ai/openspec/schemas/spec-driven/templates/spec.md
+  /usr/local/lib/node_modules/torcho-spec/schemas/spec-driven/templates/spec.md
 design:
-  /usr/local/lib/node_modules/@fission-ai/openspec/schemas/spec-driven/templates/design.md
+  /usr/local/lib/node_modules/torcho-spec/schemas/spec-driven/templates/design.md
 tasks:
-  /usr/local/lib/node_modules/@fission-ai/openspec/schemas/spec-driven/templates/tasks.md
+  /usr/local/lib/node_modules/torcho-spec/schemas/spec-driven/templates/tasks.md
 ```
 
-`Source` names where the schema resolved from: `project` (`openspec/schemas/` in your project), `user` (a global override), or `package` (built into the CLI). Project wins over user, user over package.
+`Source` names where the schema resolved from: `project` (`tspec/schemas/` in your project), `user` (a global override), or `package` (built into the CLI). Project wins over user, user over package.
 
 ```json
 {
   "proposal": {
-    "path": "/usr/local/lib/node_modules/@fission-ai/openspec/schemas/spec-driven/templates/proposal.md",
+    "path": "/usr/local/lib/node_modules/torcho-spec/schemas/spec-driven/templates/proposal.md",
     "source": "package"
   },
   "specs": {
-    "path": "/usr/local/lib/node_modules/@fission-ai/openspec/schemas/spec-driven/templates/spec.md",
+    "path": "/usr/local/lib/node_modules/torcho-spec/schemas/spec-driven/templates/spec.md",
     "source": "package"
   },
   "design": {
-    "path": "/usr/local/lib/node_modules/@fission-ai/openspec/schemas/spec-driven/templates/design.md",
+    "path": "/usr/local/lib/node_modules/torcho-spec/schemas/spec-driven/templates/design.md",
     "source": "package"
   },
   "tasks": {
-    "path": "/usr/local/lib/node_modules/@fission-ai/openspec/schemas/spec-driven/templates/tasks.md",
+    "path": "/usr/local/lib/node_modules/torcho-spec/schemas/spec-driven/templates/tasks.md",
     "source": "package"
   }
 }
@@ -1675,13 +1675,13 @@ tasks:
 - `0`: paths printed.
 - `1`: unknown schema. The error lists available schemas.
 
-## openspec schemas
+## tspec schemas
 
 Lists available workflow schemas.
 
 ```bash
-openspec schemas          # names, descriptions, artifact order
-openspec schemas --json   # machine-readable, for agent use
+tspec schemas          # names, descriptions, artifact order
+tspec schemas --json   # machine-readable, for agent use
 ```
 
 **Options**
@@ -1728,9 +1728,9 @@ Schemas from your project are labeled `(project)`, and global overrides are labe
 Inspects, forks, or creates a schema (experimental). Every subcommand first prints `Note: Schema commands are experimental and may change.` on stderr.
 
 ```bash
-openspec schema which spec-driven          # where a schema resolves from
-openspec schema fork spec-driven my-flow   # copy a schema into the project
-openspec schema init my-schema             # create a schema from scratch
+tspec schema which spec-driven          # where a schema resolves from
+tspec schema fork spec-driven my-flow   # copy a schema into the project
+tspec schema init my-schema             # create a schema from scratch
 ```
 
 | Subcommand | What it does |
@@ -1744,17 +1744,17 @@ Schemas resolve from three locations. The first match wins:
 
 | Source | Location |
 |---|---|
-| `project` | `openspec/schemas/` in the current project. |
-| `user` | `~/.local/share/openspec/schemas/` (`XDG_DATA_HOME` and Windows `%LOCALAPPDATA%` respected). |
+| `project` | `tspec/schemas/` in the current project. |
+| `user` | `~/.local/share/tspec/schemas/` (`XDG_DATA_HOME` and Windows `%LOCALAPPDATA%` respected). |
 | `package` | The schemas shipped with the CLI. `spec-driven` lives here. |
 
-### openspec schema which
+### tspec schema which
 
 Shows which copy of a schema the CLI will use.
 
 ```bash
-openspec schema which spec-driven
-openspec schema which --all        # every schema, grouped by source
+tspec schema which spec-driven
+tspec schema which --all        # every schema, grouped by source
 ```
 
 **Arguments**
@@ -1775,7 +1775,7 @@ openspec schema which --all        # every schema, grouped by source
 ```
 Schema: spec-driven
 Source: package
-Path: /usr/local/lib/node_modules/@fission-ai/openspec/schemas/spec-driven
+Path: /usr/local/lib/node_modules/torcho-spec/schemas/spec-driven
 ```
 
 When a higher-priority copy hides another, a `Shadows:` section lists the hidden copies. With `--json`:
@@ -1784,20 +1784,20 @@ When a higher-priority copy hides another, a `Shadows:` section lists the hidden
 {
   "name": "my-flow",
   "source": "project",
-  "path": "/Users/you/projects/my-app/openspec/schemas/my-flow",
+  "path": "/Users/you/projects/my-app/tspec/schemas/my-flow",
   "shadows": []
 }
 ```
 
 An unknown name exits 1 and lists the available schemas.
 
-### openspec schema validate
+### tspec schema validate
 
 Checks a schema's structure and templates.
 
 ```bash
-openspec schema validate spec-driven   # one schema, from any source
-openspec schema validate               # every project-local schema
+tspec schema validate spec-driven   # one schema, from any source
+tspec schema validate               # every project-local schema
 ```
 
 It verifies that `schema.yaml` exists and parses, that the structure matches the schema format, that every artifact's template file exists inside the schema's `templates/` directory, and that the dependency graph has no cycles or unknown references, including in `apply.requires`. An `apply.tracks` value that isn't exactly equal to some artifact's `generates` value prints a `warning:` line but does not fail validation, because OpenSpec then can't tell which artifact's progress that file belongs to.
@@ -1822,12 +1822,12 @@ With no name, each project schema gets one line under a `Validation Results:` he
   error: Template file 'tasks.md' not found for artifact 'tasks'
 ```
 
-### openspec schema fork
+### tspec schema fork
 
 Copies an existing schema into the project so you can customize it.
 
 ```bash
-openspec schema fork spec-driven my-flow
+tspec schema fork spec-driven my-flow
 ```
 
 **Arguments**
@@ -1849,14 +1849,14 @@ openspec schema fork spec-driven my-flow
 ```
 ✔ Forked 'spec-driven' to 'my-flow'
 
-Source: /usr/local/lib/node_modules/@fission-ai/openspec/schemas/spec-driven (package)
-Destination: /Users/you/projects/my-app/openspec/schemas/my-flow
+Source: /usr/local/lib/node_modules/torcho-spec/schemas/spec-driven (package)
+Destination: /Users/you/projects/my-app/tspec/schemas/my-flow
 ```
 
-The fork lands in `openspec/schemas/`, and the `name:` field in its `schema.yaml` is rewritten to the new name:
+The fork lands in `tspec/schemas/`, and the `name:` field in its `schema.yaml` is rewritten to the new name:
 
 ```
-openspec/schemas/my-flow/
+tspec/schemas/my-flow/
 ├── schema.yaml
 └── templates/
     ├── design.md
@@ -1867,12 +1867,12 @@ openspec/schemas/my-flow/
 
 An existing destination is an error unless you pass `--force`. A fork that keeps the source's name shadows the original.
 
-### openspec schema init
+### tspec schema init
 
 Creates a new project-local schema with starter templates.
 
 ```bash
-openspec schema init my-schema --description "Lightweight flow" --artifacts proposal,tasks
+tspec schema init my-schema --description "Lightweight flow" --artifacts proposal,tasks
 ```
 
 With no `--description` and no `--artifacts` in an interactive terminal, init prompts for a description, an artifact checklist, and whether to make the schema the project default. Outside a terminal it uses the defaults below.
@@ -1889,7 +1889,7 @@ With no `--description` and no `--artifacts` in an interactive terminal, init pr
 |---|---|
 | `--description <text>` | Schema description. Default: `Custom workflow schema for <name>`. |
 | `--artifacts <list>` | Comma-separated artifact IDs from `proposal`, `specs`, `design`, `tasks`. Default: all four. |
-| `--default` | Writes `schema: <name>` to the existing `openspec/config.yaml` or `openspec/config.yml`. Creates `openspec/config.yaml` if neither exists. New changes use this schema. |
+| `--default` | Writes `schema: <name>` to the existing `tspec/config.yaml` or `tspec/config.yml`. Creates `tspec/config.yaml` if neither exists. New changes use this schema. |
 | `--no-default` | Skip the prompt about the default. |
 | `--force` | Overwrite an existing schema with the same name. |
 | `--json` | Print the result as JSON. |
@@ -1901,7 +1901,7 @@ Schema creation and the `--default` config update are one operation. If OpenSpec
 ```
 ✔ Created schema 'my-schema'
 
-Schema created at: /Users/you/projects/my-app/openspec/schemas/my-schema
+Schema created at: /Users/you/projects/my-app/tspec/schemas/my-schema
 
 Artifacts: proposal, tasks
 ```
@@ -1909,26 +1909,26 @@ Artifacts: proposal, tasks
 The layout on disk:
 
 ```
-openspec/schemas/my-schema/
+tspec/schemas/my-schema/
 ├── schema.yaml
 └── templates/
     ├── proposal.md
     └── tasks.md
 ```
 
-`schema.yaml` wires the selected artifacts with their dependencies. When `tasks` is included it also gets an `apply` phase that tracks `tasks.md`. Use the schema with `openspec new --schema my-schema`.
+`schema.yaml` wires the selected artifacts with their dependencies. When `tasks` is included it also gets an `apply` phase that tracks `tasks.md`. Use the schema with `tspec new --schema my-schema`.
 
-## openspec store
+## tspec store
 
 Creates and manages stores: standalone OpenSpec repos registered on your machine.
 
 ```bash
-openspec store setup team-context --path ~/openspec/team-context   # create and register
-openspec store register ~/stores/design-system                     # register an existing checkout
-openspec store list                                                # see what's registered
+tspec store setup team-context --path ~/openspec/team-context   # create and register
+tspec store register ~/stores/design-system                     # register an existing checkout
+tspec store list                                                # see what's registered
 ```
 
-Registrations live in a per-machine registry: `~/.local/share/openspec/stores/registry.yaml`, or `$XDG_DATA_HOME/openspec/stores/registry.yaml` when `XDG_DATA_HOME` is set. Every subcommand takes `--json` to print a structured report instead of text. Running `openspec store` with a missing or unknown subcommand exits 1 and lists the subcommands.
+Registrations live in a per-machine registry: `~/.local/share/openspec/stores/registry.yaml`, or `$XDG_DATA_HOME/openspec/stores/registry.yaml` when `XDG_DATA_HOME` is set. Every subcommand takes `--json` to print a structured report instead of text. Running `tspec store` with a missing or unknown subcommand exits 1 and lists the subcommands.
 
 | Subcommand | What it does |
 |---|---|
@@ -1939,12 +1939,12 @@ Registrations live in a per-machine registry: `~/.local/share/openspec/stores/re
 | `list` (alias `ls`) | List registered stores. |
 | `doctor [id]` | Check registration, metadata, and Git state for registered stores. |
 
-### openspec store setup
+### tspec store setup
 
 Creates a store folder and registers it.
 
 ```bash
-openspec store setup team-context --path ~/openspec/team-context
+tspec store setup team-context --path ~/openspec/team-context
 ```
 
 In an interactive terminal, setup prompts for a missing name and location and confirms before creating anything. Outside one, a missing name or `--path` exits 1 with the flag to pass. Rerunning setup for a registered store reports `Registry: already registered`.
@@ -1975,7 +1975,7 @@ OpenSpec root: ready
 Registry: registered
 
 Next: run normal OpenSpec commands against this store, for example:
-  openspec new change <change-id> --store team-context
+  tspec new change <change-id> --store team-context
 Share this store by committing and pushing it like any Git repo.
 ```
 
@@ -2000,27 +2000,27 @@ Share this store by committing and pushing it like any Git repo.
   },
   "created_files": [
     "openspec/",
-    "openspec/specs/",
-    "openspec/changes/",
-    "openspec/changes/archive/",
-    "openspec/config.yaml",
-    "openspec/specs/.gitkeep",
-    "openspec/changes/archive/.gitkeep",
+    "tspec/specs/",
+    "tspec/changes/",
+    "tspec/changes/archive/",
+    "tspec/config.yaml",
+    "tspec/specs/.gitkeep",
+    "tspec/changes/archive/.gitkeep",
     ".openspec-store/store.yaml"
   ],
   "status": []
 }
 ```
 
-### openspec store register
+### tspec store register
 
 Registers an existing store folder, for example a teammate's store you cloned.
 
 ```bash
-openspec store register ~/stores/design-system
+tspec store register ~/stores/design-system
 ```
 
-The folder must contain a healthy `openspec/` root. With `.openspec-store/store.yaml` present, register reuses the recorded id. Without it, register asks before creating that metadata. Outside an interactive terminal, pass `--yes` instead. A machine can register one checkout per store id. A second path under the same id, or the same path under a second id, exits 1.
+The folder must contain a healthy `tspec/` root. With `.openspec-store/store.yaml` present, register reuses the recorded id. Without it, register asks before creating that metadata. Outside an interactive terminal, pass `--yes` instead. A machine can register one checkout per store id. A second path under the same id, or the same path under a second id, exits 1.
 
 **Arguments**
 
@@ -2046,12 +2046,12 @@ Registry: registered
 
 `--json` prints the same document shape as `store setup --json`.
 
-### openspec store unregister
+### tspec store unregister
 
 Forgets the registration. The folder stays on disk.
 
 ```bash
-openspec store unregister design-system
+tspec store unregister design-system
 ```
 
 ```
@@ -2059,22 +2059,22 @@ Unregistered store: design-system
 Files kept at: /Users/you/stores/design-system
 ```
 
-### openspec store remove
+### tspec store remove
 
 Forgets the registration and deletes the folder.
 
 ```bash
-openspec store remove design-system --yes
+tspec store remove design-system --yes
 ```
 
 Interactively, remove asks before deleting. With `--json` or outside an interactive terminal, deletion requires `--yes`:
 
 ```
 Error: Pass --yes to delete store files non-interactively.
-Fix: openspec store remove design-system --yes
+Fix: tspec store remove design-system --yes
 ```
 
-Remove exits 1 and deletes nothing when the folder lacks matching store metadata, or when it contains another registered store (for example a store vendored as a Git submodule). In that case the error is `store_remove_contains_registered_store`: run `openspec store unregister <nested-id>` first, or `openspec store unregister <id>` to forget the store without deleting files.
+Remove exits 1 and deletes nothing when the folder lacks matching store metadata, or when it contains another registered store (for example a store vendored as a Git submodule). In that case the error is `store_remove_contains_registered_store`: run `tspec store unregister <nested-id>` first, or `tspec store unregister <id>` to forget the store without deleting files.
 
 **Options**
 
@@ -2089,12 +2089,12 @@ Removed store: design-system
 Deleted: /Users/you/stores/design-system
 ```
 
-### openspec store list
+### tspec store list
 
 Lists registered stores. `ls` is an alias.
 
 ```bash
-openspec store list
+tspec store list
 ```
 
 ```
@@ -2107,13 +2107,13 @@ team-context    /Users/you/stores/team-context
 
 With nothing registered, list prints `No stores registered.` and the setup and register commands to run next.
 
-### openspec store doctor
+### tspec store doctor
 
 Checks registration, metadata, and Git state for registered stores.
 
 ```bash
-openspec store doctor                # every registered store
-openspec store doctor team-context  # one store
+tspec store doctor                # every registered store
+tspec store doctor team-context  # one store
 ```
 
 **Output**
@@ -2134,16 +2134,16 @@ team-context
 - `0`: the report printed, even when a store reports issues.
 - `1`: the report couldn't run (for example an unknown store id).
 
-## openspec doctor
+## tspec doctor
 
 Reports relationship health for the resolved OpenSpec root.
 
 ```bash
-openspec doctor                       # nearest openspec/ root above your cwd
-openspec doctor --store team-context  # a registered store as the root
+tspec doctor                       # nearest openspec/ root above your cwd
+tspec doctor --store team-context  # a registered store as the root
 ```
 
-Doctor is read-only: it never clones, syncs, or repairs. It reports whether the root is healthy and whether each reference declared in `openspec/config.yaml` resolves on this machine. With no root above your cwd and no `--store`, it exits 1 and names your registered stores.
+Doctor is read-only: it never clones, syncs, or repairs. It reports whether the root is healthy and whether each reference declared in `tspec/config.yaml` resolves on this machine. With no root above your cwd and no `--store`, it exits 1 and names your registered stores.
 
 **Options**
 
@@ -2203,16 +2203,16 @@ References
 **Exit codes**
 
 - `0`: the report printed, including when it lists issues.
-- `1`: no root resolved (no `openspec/` above your cwd and no `--store`), or an unknown `--store` id.
+- `1`: no root resolved (no `tspec/` above your cwd and no `--store`), or an unknown `--store` id.
 
-## openspec context
+## tspec context
 
-Prints the working context for the resolved OpenSpec root: the root plus every referenced store declared in `openspec/config.yaml`, each with a fetch command.
+Prints the working context for the resolved OpenSpec root: the root plus every referenced store declared in `tspec/config.yaml`, each with a fetch command.
 
 ```bash
-openspec context                       # nearest openspec/ root above your cwd
-openspec context --store team-context  # a registered store as the root
-openspec context --json                # agent brief
+tspec context                       # nearest openspec/ root above your cwd
+tspec context --store team-context  # a registered store as the root
+tspec context --json                # agent brief
 ```
 
 References that don't resolve on this machine land in a `Not available on this machine` section, each with a fix.
@@ -2236,7 +2236,7 @@ OpenSpec root
 
 Referenced stores
   team-context  /Users/you/stores/team-context
-    Fetch: openspec show <spec-id> --type spec --store team-context
+    Fetch: tspec show <spec-id> --type spec --store team-context
 ```
 
 With `--store`, the store is the whole set:
@@ -2263,7 +2263,7 @@ No references declared; the working set is this root alone.
       "role": "referenced_store",
       "id": "team-context",
       "path": "/Users/you/stores/team-context",
-      "fetch": "openspec show <spec-id> --type spec --store team-context",
+      "fetch": "tspec show <spec-id> --type spec --store team-context",
       "status": []
     }
   ],
@@ -2293,18 +2293,18 @@ No references declared; the working set is this root alone.
 **Exit codes**
 
 - `0`: the report printed.
-- `1`: no root resolved (no `openspec/` above your cwd and no `--store`), or the `--code-workspace` write was refused.
+- `1`: no root resolved (no `tspec/` above your cwd and no `--store`), or the `--code-workspace` write was refused.
 
 ## openspec task
 
 Reads and advances the work inside an Org change. Org-format changes keep the task tree in `tasks.org`; every task has a stable org id that selectors accept as `id:<org-id>`, and a document position such as `4.2` works wherever it is unambiguous.
 
 ```bash
-openspec task list --change add-rate-limit
-openspec task next --change add-rate-limit --runnable --waves
-openspec task next --change add-rate-limit --start --role executor
-openspec task evidence 4.1 --result pass --report-file /tmp/report.md
-openspec task batch --action done --task id:0d1f… --task id:5c2a…
+tspec task list --change add-rate-limit
+tspec task next --change add-rate-limit --runnable --waves
+tspec task next --change add-rate-limit --start --role executor
+tspec task evidence 4.1 --result pass --report-file /tmp/report.md
+tspec task batch --action done --task id:0d1f… --task id:5c2a…
 ```
 
 **Subcommands**
@@ -2330,9 +2330,9 @@ Every subcommand takes `--change <id>`, `--store <id>`, and `--json`. Read subco
 
 `task unstart <selector> --reason <text> [--force]` returns a `DOING` or `ABORTED` leaf to `TODO`. A `DOING` target requires `--force`, which the caller passes only after stopping the task's orch run and lease; without it the command fails with `task_in_progress` and writes nothing. The write appends a `[REOPENED]` record bound to the current criteria hash, so an older `PASS` no longer counts, and re-materializes the parent to `TODO` when no other `DOING` or delivered leaf remains.
 
-### openspec task next
+### tspec task next
 
-Prints the next leaf task to work on; `--start` also starts it and prints its scope. Start or advance the current task with `openspec task next --start`; view runnable tasks and parallel waves with `openspec task next --runnable --waves`. Use `openspec graph` only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans; it is not a pre-start step.
+Prints the next leaf task to work on; `--start` also starts it and prints its scope. Start or advance the current task with `tspec task next --start`; view runnable tasks and parallel waves with `tspec task next --runnable --waves`. Use `tspec graph` only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans; it is not a pre-start step.
 
 | Flag | Effect |
 |---|---|
@@ -2357,7 +2357,7 @@ Prints the next leaf task to work on; `--start` also starts it and prints its sc
 
 The text form prints `Runnable` sections followed by one `Wave <n>:` block per wave.
 
-### openspec task evidence
+### tspec task evidence
 
 Appends one evidence entry without changing the task's state.
 
@@ -2377,7 +2377,7 @@ Report: /Users/you/reports/verify-4-2.md (7132 bytes, 148 lines)
 
 The path is absolute. A missing, unreadable, or empty report fails and writes nothing, so evidence is never half-recorded.
 
-### openspec task batch
+### tspec task batch
 
 Applies one gate to two or more leaves as a single locked write.
 
@@ -2389,7 +2389,7 @@ Applies one gate to two or more leaves as a single locked write.
 Positions are rejected: a batch must name identities it can re-resolve after the file changes, and `--task 4.1` fails with `batch_position_selector_rejected`. Members all succeed or none does. A rejected member returns `applied: false`, the per-item reason and fix, and leaves the file byte-identical. Success serializes once and writes once.
 
 ```bash
-openspec task batch --change add-rate-limit --action done \
+tspec task batch --change add-rate-limit --action done \
   --task id:0d1f… --task id:5c2a… --preview
 ```
 
@@ -2397,7 +2397,7 @@ openspec task batch --change add-rate-limit --action done \
 
 `--json` prints one document with `operation`, `action`, `preview`, `applied`, `changed`, `snapshotHash`, `previewHash`, `summary`, `diff`, `items`, and `details`, plus `error` when the batch was rejected and `sourcePath` and `root` for the resolved tree. `--preview` returns `applied: false` with the diff; pass its `previewHash` to `--preview-hash` to write only if the source still matches.
 
-### openspec task create and openspec task edit
+### tspec task create and tspec task edit
 
 Besides the structural fields, both accept the two optional hints:
 
@@ -2431,7 +2431,7 @@ openspec worktree remove feat/checkout-fix --yes
 | `switch <target>` | Resolve the target path, or hand the task to a visible agent there. |
 | `runtime <action>` | Drive remote pairing, sync, execution, observation, and closeout. |
 | `workspace` | Read-only preflight before writing a proposal. |
-| `archive-reminder` | Report whether the current checkout still needs closeout work after `openspec archive`. |
+| `archive-reminder` | Report whether the current checkout still needs closeout work after `tspec archive`. |
 
 `switch` is the only subcommand that changes where you work, and it never moves anything by itself: without `--handoff` it prints the target path and the `cd` command, and the interactive Pi extension replaces the session instead.
 
@@ -2482,18 +2482,18 @@ Without `--handoff` the command is read-only: it prints the path, branch, and `c
 
 A handoff fails closed: `shared_directory_busy` when peers are visible in the target, and `agent_observation_unavailable` when the target cannot be observed at all. Both are refusals, not warnings; `--allow-busy` is the explicit override, and the receipt then records how many peers were there.
 
-## openspec version
+## tspec version
 
 Reports the running OpenSpec version and how this copy was installed.
 
 ```bash
-openspec version                 # local version and install details
-openspec version --json          # structured local report
-openspec version --check         # also check for an update
-openspec version --check --json  # structured local and update report
+tspec version                 # local version and install details
+tspec version --json          # structured local report
+tspec version --check         # also check for an update
+tspec version --check --json  # structured local and update report
 ```
 
-Without `--check`, this command is local and makes no network request. It works outside an OpenSpec project. The existing `openspec --version` flag remains the shortest form and prints only the bare version number.
+Without `--check`, this command is local and makes no network request. It works outside an OpenSpec project. The existing `tspec --version` flag remains the shortest form and prints only the bare version number.
 
 **Options**
 
@@ -2519,7 +2519,7 @@ The install scope is `global`, `project`, `temporary` for an ephemeral runner su
   "schemaVersion": 1,
   "version": "1.13.2",
   "install": {
-    "location": "/opt/homebrew/lib/node_modules/@fission-ai/openspec",
+    "location": "/opt/homebrew/lib/node_modules/torcho-spec",
     "packageManager": "npm",
     "scope": "global"
   }
@@ -2531,7 +2531,7 @@ With `--check`, an available update adds the latest version and a command when O
 ```text
 OpenSpec 1.13.2 (npm, global)
 Update available: 1.14.0
-  npm install -g @fission-ai/openspec@latest
+  npm install -g torcho-spec@latest
 ```
 
 ```json
@@ -2539,14 +2539,14 @@ Update available: 1.14.0
   "schemaVersion": 1,
   "version": "1.13.2",
   "install": {
-    "location": "/opt/homebrew/lib/node_modules/@fission-ai/openspec",
+    "location": "/opt/homebrew/lib/node_modules/torcho-spec",
     "packageManager": "npm",
     "scope": "global"
   },
   "update": {
     "status": "available",
     "latest": "1.14.0",
-    "command": "npm install -g @fission-ai/openspec@latest",
+    "command": "npm install -g torcho-spec@latest",
     "canSelfUpgrade": true
   }
 }
@@ -2558,30 +2558,30 @@ Update status values:
 |---|---|
 | `available` | A safe version newer than the running version can be installed. |
 | `current` | The check completed and found no newer version. |
-| `disabled` | `OPENSPEC_NO_UPDATE_CHECK` is set, or (npm installs only) a registry override was rejected. `latest` is `null`. |
+| `disabled` | `TSPEC_NO_UPDATE_CHECK` is set, or (npm installs only) a registry override was rejected. `latest` is `null`. |
 | `offline` | The registry or GitHub was unavailable, refused the request (for example a rate limit), or returned an unusable response. `latest` is `null`. |
 
-For the standalone install, the update command is `openspec install`, and the check matches what that command can get: the newest stable release on GitHub that has its `SHA256SUMS` attached. A release published minutes ago whose files are not attached yet is not offered. npm registry settings do not apply to this check.
+For the standalone install, the update command is `tspec install`, and the check matches what that command can get: the newest stable release on GitHub that has its `SHA256SUMS` attached. A release published minutes ago whose files are not attached yet is not offered. npm registry settings do not apply to this check.
 
-Because `--check` is an explicit request, it runs even when telemetry is off (`DO_NOT_TRACK`, `OPENSPEC_TELEMETRY=0`, `telemetry.enabled: false`) and in CI. It is turned off only by `OPENSPEC_NO_UPDATE_CHECK`, or, for npm installs, by a rejected non-HTTPS registry override. The background check in `openspec update` still stays off for all of these. Disabled and offline checks still exit 0 because update availability is advisory. This command never upgrades OpenSpec; `canSelfUpgrade` only reports whether the existing `openspec update` path could safely upgrade this copy.
+Because `--check` is an explicit request, it runs even when telemetry is off (`DO_NOT_TRACK`, `TSPEC_TELEMETRY=0`, `telemetry.enabled: false`) and in CI. It is turned off only by `TSPEC_NO_UPDATE_CHECK`, or, for npm installs, by a rejected non-HTTPS registry override. The background check in `tspec update` still stays off for all of these. Disabled and offline checks still exit 0 because update availability is advisory. This command never upgrades OpenSpec; `canSelfUpgrade` only reports whether the existing `tspec update` path could safely upgrade this copy.
 
 **Exit codes**
 
 - `0`: the local report printed, including disabled or offline update checks.
 - `1`: command syntax was invalid, such as the unsupported `--upgrade` option.
 
-## openspec install
+## tspec install
 
 Installs the standalone `openspec`. Run it from an npm or Homebrew install to switch, or from the standalone install to upgrade it in place.
 
 ```bash
-openspec install          # newest release
-openspec install 1.15.0   # a specific release
+tspec install          # newest release
+tspec install 1.15.0   # a specific release
 ```
 
 It runs the [install script](../start/installation.md#install), which picks the newest release whose files are all attached and the file for your machine, and checks it against that release's `SHA256SUMS`:
 
-- **From a package manager**: installs to `~/.local/bin` (Windows: `%LOCALAPPDATA%\Programs\openspec`) and prints the command that removes the old copy, such as `npm uninstall -g @fission-ai/openspec`. It never removes that copy itself.
+- **From a package manager**: installs to `~/.local/bin` (Windows: `%LOCALAPPDATA%\Programs\openspec`) and prints the command that removes the old copy, such as `npm uninstall -g torcho-spec`. It never removes that copy itself.
 - **From the standalone install**: replaces the running file where it is, under its own name.
 
 Afterwards it says which copy `openspec` now runs, since a package-manager copy earlier on your PATH keeps running until you remove it.
@@ -2599,13 +2599,13 @@ Afterwards it says which copy `openspec` now runs, since a package-manager copy 
 - `0`: installed.
 - `1`: the version isn't a release version, or the download or install failed. Your current copy is left as it was.
 
-## openspec completion
+## tspec completion
 
 Installs or generates shell completions.
 
 ```bash
-openspec completion install        # detect your shell, install, wire up config
-openspec completion generate zsh   # print the script to stdout
+tspec completion install        # detect your shell, install, wire up config
+tspec completion generate zsh   # print the script to stdout
 ```
 
 Supported shells: `zsh`, `bash`, `fish`, `powershell`. Every subcommand takes an optional shell argument. Omit it and the CLI detects your shell from the environment.
@@ -2618,7 +2618,7 @@ Supported shells: `zsh`, `bash`, `fish`, `powershell`. Every subcommand takes an
 
 Installed with Nix, completions are already in place: the flake package ships the Bash, Fish, and Zsh scripts at the standard locations, so `install` is not needed ([Installation](../start/installation.md#nix)).
 
-### openspec completion generate
+### tspec completion generate
 
 Prints the script and writes nothing.
 
@@ -2634,16 +2634,16 @@ _openspec() {
 ...
 ```
 
-### openspec completion install
+### tspec completion install
 
-Writes the script and edits your shell config. Config edits sit between `# OPENSPEC:START` and `# OPENSPEC:END` markers. An existing script is backed up first (`.backup-<timestamp>` copy).
+Writes the script and edits your shell config. Config edits sit between `# TSPEC:START` and `# TSPEC:END` markers. An existing script is backed up first (`.backup-<timestamp>` copy).
 
 | Shell | Script location | Config edited |
 |---|---|---|
 | zsh | `~/.zsh/completions/_openspec` | `$ZDOTDIR/.zshrc` when `ZDOTDIR` is an absolute path, otherwise `~/.zshrc` |
 | bash | `~/.local/share/bash-completion/completions/openspec` | `~/.bashrc` |
-| fish | `~/.config/fish/completions/openspec.fish` | None: fish auto-loads it. |
-| powershell | `OpenSpecCompletion.ps1` beside your profile | `$PROFILE` |
+| fish | `~/.config/fish/completions/tspec.fish` | None: fish auto-loads it. |
+| powershell | `TspecCompletion.ps1` beside your profile | `$PROFILE` |
 
 With Oh My Zsh installed, the script lands in `$ZSH_CUSTOM/completions/_openspec` instead (default `~/.oh-my-zsh/custom/completions/_openspec`).
 
@@ -2663,7 +2663,7 @@ A relative or `~`-prefixed `ZDOTDIR` is ignored, and `~/.zshrc` is edited instea
 Restart your shell or run: exec zsh
 ```
 
-### openspec completion uninstall
+### tspec completion uninstall
 
 Removes the script and the marked config block. It asks before touching your config (default: No).
 
@@ -2691,16 +2691,16 @@ For zsh, it cleans the `.zshrc` that install edits, and also `~/.zshrc` when an 
 Deprecated noun form of `show`, `list`, and `validate`. Every run warns and points to the verb-first commands, then runs anyway:
 
 ```
-Warning: The "openspec change ..." commands are deprecated. Prefer verb-first commands (e.g., "openspec list", "openspec validate --changes").
-Warning: "openspec change list" is deprecated. Use "openspec list".
+Warning: The "openspec change ..." commands are deprecated. Prefer verb-first commands (e.g., "tspec list", "tspec validate --changes").
+Warning: "openspec change list" is deprecated. Use "tspec list".
 add-rate-limit
 ```
 
 | Deprecated | Use instead |
 |---|---|
-| `openspec change show <name>` | `openspec show <name>` |
-| `openspec change list` | `openspec list` |
-| `openspec change validate <name>` | `openspec validate <name>` (all changes: `openspec validate --changes`) |
+| `openspec change show <name>` | `tspec show <name>` |
+| `openspec change list` | `tspec list` |
+| `openspec change validate <name>` | `tspec validate <name>` (all changes: `tspec validate --changes`) |
 
 The verb-first sections document the flags.
 
@@ -2709,14 +2709,14 @@ The verb-first sections document the flags.
 Deprecated noun form of `show`, `list`, and `validate`. Every run warns and points to the verb-first commands, then runs anyway:
 
 ```
-Warning: The "openspec spec ..." commands are deprecated. Prefer verb-first commands (e.g., "openspec show", "openspec validate --specs").
+Warning: The "openspec spec ..." commands are deprecated. Prefer verb-first commands (e.g., "tspec show", "tspec validate --specs").
 api
 ```
 
 | Deprecated | Use instead |
 |---|---|
-| `openspec spec show <id>` | `openspec show <id>` |
-| `openspec spec list` | `openspec list --specs` |
-| `openspec spec validate <id>` | `openspec validate <id>` (all specs: `openspec validate --specs`) |
+| `openspec spec show <id>` | `tspec show <id>` |
+| `openspec spec list` | `tspec list --specs` |
+| `openspec spec validate <id>` | `tspec validate <id>` (all specs: `tspec validate --specs`) |
 
 The verb-first sections document the flags.

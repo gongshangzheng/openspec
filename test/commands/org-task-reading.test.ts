@@ -21,7 +21,7 @@ let changeDir: string;
 let sourcePath: string;
 const options = ['--change', 'demo'];
 const evidence = '**** [PASS] Archived review\r\n  source =literal=\r\n';
-const header = '#+OPENSPEC_TASK_MODEL: leaf-v1\r\n#+TODO: TODO DOING | DONE CANCELLED\r\n';
+const header = '#+TSPEC_TASK_MODEL: leaf-v1\r\n#+TODO: TODO DOING | DONE CANCELLED\r\n';
 const source = header + [
   '* TODO Group', ':PROPERTIES:', ':ID: grp', ':END:',
   '** TODO Pending title', ':PROPERTIES:', ':ID: pending', ':DEPENDS_ON: pre, missing', ':END:',
@@ -32,7 +32,7 @@ const source = header + [
 
 beforeEach(async () => {
   cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-task-command-'));
-  changeDir = path.join(cwd, 'openspec', 'changes', 'demo');
+  changeDir = path.join(cwd, 'tspec', 'changes', 'demo');
   await fs.mkdir(changeDir, { recursive: true });
   await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
   sourcePath = path.join(changeDir, 'tasks.org');
@@ -108,7 +108,7 @@ it('shares section selection between text and JSON without writing any task arti
 
 it('omits dispatch declarations by default on list/show/graph and exposes them on --full and runnable views', async () => {
   const dispatchSource = [
-    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: leaf-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
     '* TODO Parent Group', ':PROPERTIES:', ':ID: group', ':END:',
     '** TODO Declared Leaf', ':PROPERTIES:', ':ID: declared',
@@ -270,7 +270,7 @@ it('omits dispatch declarations by default on list/show/graph and exposes them o
 
 it('groups runnable leaves into mutex waves and carries role/effort hints on wave items', async () => {
   const waveSource = [
-    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: leaf-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
     '* TODO Wave A', ':PROPERTIES:', ':ID: wave-a', ':FILES: src/a.ts', ':ROLE: executor', ':EFFORT: M', ':END:',
     '*** Acceptance Criteria', 'Wave A done',
@@ -348,7 +348,7 @@ it('groups runnable leaves into mutex waves and carries role/effort hints on wav
 
 it('shows the same native task by position and stable Org ID, including full tree and dependency references', async () => {
   const native = [
-    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: leaf-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
     '* DONE Prerequisite', ':PROPERTIES:', ':ID: prerequisite', ':END:',
     '* TODO Parent', ':PROPERTIES:', ':ID: parent', ':END:',
@@ -399,7 +399,7 @@ it('shows the same native task by position and stable Org ID, including full tre
 
 it('supports batch reading via task show <id...> in input order and fails atomically when any selector is missing', async () => {
   const batchSource = [
-    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: leaf-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
     '* TODO Parent', ':PROPERTIES:', ':ID: p-1', ':END:',
     '** TODO Alpha', ':PROPERTIES:', ':ID: alpha', ':FILES: src/alpha.ts', ':ACCEPTANCE: vitest alpha', ':OWNER: team-a', ':END:',
@@ -553,7 +553,7 @@ it.each([
   [':ID: first', ':DEPENDS_ON: first', 'heading is missing ID'],
 ])('reports native identity errors without rewriting tasks (%s, %s)', async (first, second, error) => {
   const native = [
-    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: leaf-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
     '* TODO First', ':PROPERTIES:', first, ':END:',
     '* TODO Second', ':PROPERTIES:', second, ':END:',
@@ -571,7 +571,7 @@ it('selects only the earliest executable leaf without changing the task file', a
     `${stars} ${state} ${id}`, ':PROPERTIES:', `:ID: ${id}`, ...(dependsOn ? [`:DEPENDS_ON: ${dependsOn}`] : []), ':END:',
   ];
   const next = async (lines: string[]) => {
-    const content = ['#+OPENSPEC_TASK_MODEL: leaf-v1', '#+TODO: TODO DOING | DONE CANCELLED', ...lines].join('\n');
+    const content = ['#+TSPEC_TASK_MODEL: leaf-v1', '#+TODO: TODO DOING | DONE CANCELLED', ...lines].join('\n');
     await fs.writeFile(sourcePath, content);
     const result = JSON.parse(await run(['task', 'next', ...options, '--json'])).next;
     expect(await fs.readFile(sourcePath, 'utf8')).toBe(content);
@@ -593,7 +593,7 @@ it('selects only the earliest executable leaf without changing the task file', a
 
 it('starts only the task selected by next and resumes it without repeating the start prompt', async () => {
   const native = [
-    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: leaf-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
     '* TODO Parent', ':PROPERTIES:', ':ID: parent', ':END:',
     '** TODO Child', ':PROPERTIES:', ':ID: child', ':END:',
@@ -631,7 +631,7 @@ it('reports a blocked first task and rejects unknown section names', async () =>
 it('rejects legacy pre-leaf-v1 tasks.org with a clear file:line diagnostic across read commands', async () => {
   const legacy = ['* Group', '** TODO Legacy task', ':PROPERTIES:', ':TASK_ID: 1.1', ':END:', ''].join('\n');
   await fs.writeFile(sourcePath, legacy);
-  const expectedPrefix = `${await fs.realpath(sourcePath)}:1: missing #+OPENSPEC_TASK_MODEL: leaf-v1 declaration`;
+  const expectedPrefix = `${await fs.realpath(sourcePath)}:1: missing #+TSPEC_TASK_MODEL: leaf-v1 declaration`;
   for (const subcommand of [['list'], ['show', '1'], ['next'], ['ready']]) {
     const res = await runCLI(['task', ...subcommand, ...options], { cwd });
     expect(res.exitCode).toBe(1);
@@ -662,14 +662,14 @@ describe('org-task-reading (leaf-v1 direct body description)', () => {
   const leafModelHeader = [
     '#+TITLE: Leaf Tasks',
     '#+STARTUP: num',
-    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: leaf-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
     '',
   ].join('\n');
 
   beforeEach(async () => {
     rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-leaf-read-'));
-    const dir = path.join(rootDir, 'openspec', 'changes', 'leaf-read');
+    const dir = path.join(rootDir, 'tspec', 'changes', 'leaf-read');
     await fs.mkdir(dir, { recursive: true });
     await fs.writeFile(path.join(dir, '.openspec.yaml'), 'schema: spec-driven-org\n');
     tasksFile = path.join(dir, 'tasks.org');
@@ -797,14 +797,14 @@ describe('org-task-reading (leaf-v1 next selection)', () => {
   const leafModelHeader = [
     '#+TITLE: Leaf Tasks',
     '#+STARTUP: num',
-    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: leaf-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
     '',
   ].join('\n');
 
   beforeEach(async () => {
     rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-leaf-next-'));
-    const dir = path.join(rootDir, 'openspec', 'changes', 'leaf-next');
+    const dir = path.join(rootDir, 'tspec', 'changes', 'leaf-next');
     await fs.mkdir(dir, { recursive: true });
     await fs.writeFile(path.join(dir, '.openspec.yaml'), 'schema: spec-driven-org\n');
     tasksFile = path.join(dir, 'tasks.org');
@@ -976,7 +976,7 @@ describe('org-task-reading (leaf-v1 next selection)', () => {
     const abortedFirst = [
       '#+TITLE: Leaf Tasks',
       '#+STARTUP: num',
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
       '',
       '* ABORTED Failed Leaf',
@@ -1007,7 +1007,7 @@ describe('org-task-reading (leaf-v1 next selection)', () => {
     const dependentAfterAborted = [
       '#+TITLE: Leaf Tasks',
       '#+STARTUP: num',
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
       '',
       '* TODO Downstream Dependent',
@@ -1041,7 +1041,7 @@ describe('org-task-reading (OS cache read recovery & zero in-repo graph files)',
     const inRepoGraphPath = path.join(changeDir, ORG_TASK_GRAPH_FILENAME);
     const passSha = computeCriteriaSha256('Pass check');
     const doc = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* DONE Completed Task',
       ':PROPERTIES:',
@@ -1106,7 +1106,7 @@ describe('org-task-reading (OS cache read recovery & zero in-repo graph files)',
     const doneSha = computeCriteriaSha256('Done');
     const makeDoc = (depId: 't-done' | 't-open') =>
       [
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '* DONE Pre Done',
         ':PROPERTIES:',
@@ -1175,7 +1175,7 @@ describe('org-task-reading (OS cache read recovery & zero in-repo graph files)',
       const env = { OPENSPEC_CACHE_DIR: cacheRoot };
       await fs.mkdir(cacheRoot, { recursive: true });
       const v1 = [
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '* TODO Step A',
         ':PROPERTIES:',
@@ -1187,7 +1187,7 @@ describe('org-task-reading (OS cache read recovery & zero in-repo graph files)',
       expect((await runCLI(['task', 'list', ...options, '--json'], { cwd, env })).exitCode).toBe(0);
 
       const v2 = [
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '* TODO Step A',
         ':PROPERTIES:',
@@ -1238,7 +1238,7 @@ describe('org-task-reading (OS cache read recovery & zero in-repo graph files)',
     await fs.writeFile(
       sourcePath,
       [
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '* TODO Initial Leaf',
         ':PROPERTIES:',
@@ -1277,13 +1277,13 @@ describe('org-task-reading (OS cache read recovery & zero in-repo graph files)',
   });
 });
 
-describe('openspec task current', () => {
+describe('tspec task current', () => {
   it('lists all DOING leaf tasks in document order across depths, excluding DOING parents and preserving raw bytes', async () => {
     const content =
       '\uFEFF' +
       [
         '#+TITLE: Current Tasks',
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '',
         '* DOING Parent Scope',
@@ -1361,7 +1361,7 @@ describe('openspec task current', () => {
   it('continues listing DOING leaves that later became blocked without re-evaluating resume conditions or mutating tasks.org', async () => {
     const passSha = computeCriteriaSha256('- Upstream pass');
     const content = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* DONE Unverified Upstream',
       ':PROPERTIES:',
@@ -1418,7 +1418,7 @@ describe('openspec task current', () => {
     await fs.writeFile(
       sourcePath,
       [
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '* DOING Parent Only',
         ':PROPERTIES:',
@@ -1452,7 +1452,7 @@ describe('openspec task current', () => {
     await fs.writeFile(
       sourcePath,
       [
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
         '* 1. Plain Group',
         '** DOING Child',
         ':PROPERTIES:',
@@ -1481,14 +1481,14 @@ describe('openspec task current', () => {
       (await runCLI(['store', 'setup', 'ext', '--path', storeRoot, '--no-init-git', '--json'], { cwd, env })).exitCode
     ).toBe(0);
 
-    const storeChange = path.join(storeRoot, 'openspec', 'changes', 'store-demo');
+    const storeChange = path.join(storeRoot, 'tspec', 'changes', 'store-demo');
     const storeTasks = path.join(storeChange, 'tasks.org');
     await fs.mkdir(storeChange, { recursive: true });
     await fs.writeFile(path.join(storeChange, '.openspec.yaml'), 'schema: spec-driven-org\n');
     await fs.writeFile(
       storeTasks,
       [
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '* DOING Store Active Leaf',
         ':PROPERTIES:',

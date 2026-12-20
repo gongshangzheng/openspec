@@ -37,14 +37,14 @@ Six more workflows are available beyond the core set. Three of them (`new`, `con
 To change the set, run the interactive picker:
 
 ```bash
-openspec config profile
+tspec config profile
 ```
 
 The picker lists all twelve workflows as checkboxes, with the installed ones checked. Any selection that isn't exactly the core six is saved as the `custom` profile, so you can also uncheck core workflows you don't use.
 
 ## Delivery (retired in 2.0)
 
-OpenSpec 2.0 installs skills only, so the `delivery` setting no longer changes anything. An existing value is kept. `openspec config set delivery <value>` still saves the value, and prints a note that it has no effect.
+OpenSpec 2.0 installs skills only, so the `delivery` setting no longer changes anything. An existing value is kept. `tspec config set delivery <value>` still saves the value, and prints a note that it has no effect.
 
 In 1.x, delivery chose between skills, commands, or both. [Upgrade to 2.0](../help/upgrade-to-2.md) covers what happens to command files.
 
@@ -55,14 +55,14 @@ Switching is two steps: change the profile on your machine, then update each pro
 1. Change the profile:
 
    ```bash
-   openspec config profile        # interactive
-   openspec config profile core   # reset to the core six
+   tspec config profile        # interactive
+   tspec config profile core   # reset to the core six
    ```
 
 2. Run the update in each project you work in:
 
    ```bash
-   openspec update
+   tspec update
    ```
 
 When your current directory is an existing OpenSpec project, the interactive flow offers to run step 2 there for you.

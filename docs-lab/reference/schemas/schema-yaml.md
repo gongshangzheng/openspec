@@ -6,10 +6,10 @@
 
 ## Location
 
-A project schema lives under `openspec/schemas/<name>/`:
+A project schema lives under `tspec/schemas/<name>/`:
 
 ```text
-openspec/schemas/review-first/
+tspec/schemas/review-first/
 ├── schema.yaml
 └── templates/
     ├── proposal.md
@@ -20,16 +20,16 @@ OpenSpec checks three places for that directory. The first match wins.
 
 | Copy | Directory |
 |---|---|
-| **1. Project** | `<project>/openspec/schemas/<name>/` |
-| **2. User, macOS and Linux** | `~/.local/share/openspec/schemas/<name>/` |
+| **1. Project** | `<project>/tspec/schemas/<name>/` |
+| **2. User, macOS and Linux** | `~/.local/share/tspec/schemas/<name>/` |
 | **2. User, Windows** | `%LOCALAPPDATA%\openspec\schemas\<name>\` |
 | **3. Package** | The schemas installed with the CLI |
 
-If `XDG_DATA_HOME` is set, the user directory moves to `$XDG_DATA_HOME/openspec/schemas/<name>/` on every platform.
+If `XDG_DATA_HOME` is set, the user directory moves to `$XDG_DATA_HOME/tspec/schemas/<name>/` on every platform.
 
 The directory name is the lookup key used by `--schema`, `config.yaml`, and [`.openspec.yaml`](../configuration/change-metadata.md#schema). If the `name` field differs from the directory name, OpenSpec still uses the directory name for lookup.
 
-[`openspec schema which <name>`](../cli.md#openspec-schema-which) prints the active directory and any lower-priority copies it hides.
+[`tspec schema which <name>`](../cli.md#openspec-schema-which) prints the active directory and any lower-priority copies it hides.
 
 ## Top-level fields
 
@@ -37,7 +37,7 @@ The directory name is the lookup key used by `--schema`, `config.yaml`, and [`.o
 |---|---|
 | `name` | **Required.** A non-empty string stored as the schema name. Lookup still uses the directory name. |
 | `version` | **Required.** A positive integer stored as the schema revision. The value doesn't change OpenSpec's behavior. |
-| `description` | An optional string printed by `openspec schemas`. With no value, the schema has no description. |
+| `description` | An optional string printed by `tspec schemas`. With no value, the schema has no description. |
 | `artifacts` | **Required.** A non-empty list of [artifact entries](#artifact-fields). |
 | `apply` | Optional [apply settings](#apply-fields). With no block, OpenSpec uses the [apply defaults](#apply-defaults). |
 
@@ -65,7 +65,7 @@ generates: proposal.md
 The artifact goes here:
 
 ```text
-openspec/changes/add-auth/proposal.md
+tspec/changes/add-auth/proposal.md
 ```
 
 A glob can match several files:
@@ -74,7 +74,7 @@ A glob can match several files:
 generates: specs/**/*.md
 ```
 
-This matches Markdown files below `openspec/changes/add-auth/specs/`.
+This matches Markdown files below `tspec/changes/add-auth/specs/`.
 
 OpenSpec recognizes these glob forms in `generates`:
 
@@ -106,7 +106,7 @@ template: proposal.md
 OpenSpec reads this file:
 
 ```text
-openspec/schemas/review-first/templates/proposal.md
+tspec/schemas/review-first/templates/proposal.md
 ```
 
 OpenSpec gives the template's contents to the agent as the output format. It doesn't copy the template into the change folder.
@@ -137,7 +137,7 @@ Artifact `requires` controls planning order. `apply.requires` controls when appl
 The path starts from the change folder. For a change named `add-auth`, `tracks: tasks.md` reads:
 
 ```text
-openspec/changes/add-auth/tasks.md
+tspec/changes/add-auth/tasks.md
 ```
 
 A glob such as `tracks: "**/tasks.md"` reads every matching file, such as `backend/tasks.md` and `frontend/tasks.md`. OpenSpec combines their tasks and progress. Use the same value for an artifact's `generates` field so status and list track the same files. The brace limits from `generates` (16 levels deep, 1,024 expanded patterns) apply here too.
@@ -208,7 +208,7 @@ apply:
 
 ## Validation
 
-[`openspec schema validate <name>`](../cli.md#openspec-schema-validate) checks:
+[`tspec schema validate <name>`](../cli.md#openspec-schema-validate) checks:
 
 - Field types and required fields
 - Relative paths
@@ -218,7 +218,7 @@ apply:
 
 A schema with an unknown `apply.requires` ID doesn't load, so every command that uses it reports the error.
 
-Validation warns, without failing, when `apply.tracks` isn't exactly equal to some artifact's `generates` value. OpenSpec finds the tracked artifact by comparing those two strings, so anything else leaves it unable to tell which artifact's progress the file belongs to. That includes a typo like `task.md`, and also `tracks: tasks/main.md` against `generates: tasks/*.md`, where the glob does produce the file but the strings still differ. Apply keeps reading the file either way, but `openspec list` and `openspec status` count `tasks.md` instead.
+Validation warns, without failing, when `apply.tracks` isn't exactly equal to some artifact's `generates` value. OpenSpec finds the tracked artifact by comparing those two strings, so anything else leaves it unable to tell which artifact's progress the file belongs to. That includes a typo like `task.md`, and also `tracks: tasks/main.md` against `generates: tasks/*.md`, where the glob does produce the file but the strings still differ. Apply keeps reading the file either way, but `tspec list` and `tspec status` count `tasks.md` instead.
 
 Validation doesn't catch these mistakes:
 

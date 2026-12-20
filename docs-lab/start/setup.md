@@ -13,12 +13,12 @@ With the CLI installed ([Installation](installation.md)), run init at the root o
 
 ```bash
 cd <your-project>
-openspec init
+tspec init
 ```
 
-Select the tools you use. In a new project the skills are installed globally. Run `openspec init --scope project` to keep them in your project repo instead.
+Select the tools you use. In a new project the skills are installed globally. Run `tspec init --scope project` to keep them in your project repo instead.
 
-**Breaking change for setup scripts.** In 2.0, `openspec init --tools claude` wrote skill files into a new repo. It now installs them on the machine by default. If your script commits skills for teammates or CI, use `openspec init --scope project --tools claude`.
+**Breaking change for setup scripts.** In 2.0, `tspec init --tools claude` wrote skill files into a new repo. It now installs them on the machine by default. If your script commits skills for teammates or CI, use `tspec init --scope project --tools claude`.
 
 With the skills on this machine, which is the default:
 
@@ -27,7 +27,7 @@ OpenSpec Setup Complete
 
 Created: Claude Code
 7 skills in ~/.agents/skills/ for every project on this machine
-Config: openspec/config.yaml (schema: spec-driven)
+Config: tspec/config.yaml (schema: spec-driven)
 ```
 
 With the skills in this project:
@@ -37,7 +37,7 @@ OpenSpec Setup Complete
 
 Created: Claude Code
 7 skills in .agents/skills/ (also in .claude/skills/)
-Config: openspec/config.yaml (schema: spec-driven)
+Config: tspec/config.yaml (schema: spec-driven)
 ```
 
 If your tool runs in an IDE, restart it so it picks up the new skills.
@@ -55,7 +55,7 @@ Init does not copy an existing `openspec/project.md` into `config.yaml`; it leav
 In your AI chat:
 
 ```
-Review openspec/project.md and migrate its useful content to openspec/config.yaml.
+Review openspec/project.md and migrate its useful content to tspec/config.yaml.
 Keep context concise: include only project-wide facts needed during artifact creation, apply, and archive.
 Move artifact-specific guidance into rules for the matching artifacts.
 Move guidance for apply or archive into the matching operations entry.
@@ -66,19 +66,19 @@ Review `config.yaml`, then delete `project.md` when ready.
 
 ## What init installs
 
-Every project gets an `openspec/` folder at the repo root. Where the skills go depends on the choice you made:
+Every project gets an `tspec/` folder at the repo root. Where the skills go depends on the choice you made:
 
 | | On this machine | In this project |
 |---|---|---|
 | Skills | `~/.agents/skills/` in your home folder | `.agents/skills/` in the project |
 | Links for tools that read their own folder | `~/.claude/skills/`, for example | `.claude/skills/`, for example |
-| What you commit | `openspec/` | `openspec/`, the skills and tool entries |
+| What you commit | `tspec/` | `tspec/`, the skills and tool entries |
 
 The rest of this section describes a project install. [Install the skills once for every project](#install-the-skills-once-for-every-project) covers the machine-wide one.
 
 Init writes skills and leaves files from earlier versions untouched. Remove command files or older leftovers by hand if you no longer need them.
 
-### The `openspec/` folder
+### The `tspec/` folder
 
 Every OpenSpec artifact lives here, at the root of your project. Here's what that looks like:
 
@@ -122,17 +122,17 @@ OpenSpec 1.x also wrote a command file per workflow (`/opsx:apply`). OpenSpec 2.
 The interactive picker changes the workflow set ([Profiles](../customize/profiles.md)). In your terminal:
 
 ```bash
-openspec config profile
+tspec config profile
 ```
 
-Answering yes to "Apply changes to this project now?" applies it on the spot. Other projects pick it up on their next `openspec update`. The setting is global, per machine.
+Answering yes to "Apply changes to this project now?" applies it on the spot. Other projects pick it up on their next `tspec update`. The setting is global, per machine.
 
 #### Claude Code doesn't show the workflows
 
 Claude Code loads OpenSpec skills from `.claude/skills/openspec-*`, which link to `.agents/skills/openspec-*`. If they are missing, refresh the project. In your terminal:
 
 ```bash
-openspec update
+tspec update
 ```
 
 Restart Claude Code, then run `/openspec-propose` in its chat. If only some workflows are missing, [change your profile](../customize/profiles.md#expanding-the-set-optional-workflows).
@@ -142,17 +142,17 @@ Restart Claude Code, then run `/openspec-propose` in its chat. If only some work
 New projects use the skills on your machine. To add a tool later, run:
 
 ```bash
-openspec init --scope global --tools claude
+tspec init --scope global --tools claude
 ```
 
-Run `openspec update` to refresh the skills for your [workflow profile](../customize/profiles.md). If you downgrade the CLI, update installs that version’s instructions.
+Run `tspec update` to refresh the skills for your [workflow profile](../customize/profiles.md). If you downgrade the CLI, update installs that version’s instructions.
 
 #### Move an existing project to the global skills
 
-1. Save any edits to built-in skills, and move out any file you added inside a built-in skill folder: update replaces those folders whole. Put team guidance under `rules` or `context` in `openspec/config.yaml`, or give a custom skill its own name.
-2. Run `openspec update` in a terminal. Choose **Switch to global** to install skills on your machine and remove the repo copies. To keep the skills in your project repo, press Enter on **Keep in this project** and commit the updated `openspec/config.yaml`, where OpenSpec saves the choice as `skillsScope: project`. Other checkouts then remember the choice. You can switch later with `openspec init --scope global`.
-3. If you switched to global, commit the removals. After pulling that commit, each teammate runs `openspec update` in a terminal, answers **Yes** to setting up skills on their machine, and selects their tools. In a script or from an agent, they run `openspec init --tools <ids>` instead.
+1. Save any edits to built-in skills, and move out any file you added inside a built-in skill folder: update replaces those folders whole. Put team guidance under `rules` or `context` in `tspec/config.yaml`, or give a custom skill its own name.
+2. Run `tspec update` in a terminal. Choose **Switch to global** to install skills on your machine and remove the repo copies. To keep the skills in your project repo, press Enter on **Keep in this project** and commit the updated `tspec/config.yaml`, where OpenSpec saves the choice as `skillsScope: project`. Other checkouts then remember the choice. You can switch later with `tspec init --scope global`.
+3. If you switched to global, commit the removals. After pulling that commit, each teammate runs `tspec update` in a terminal, answers **Yes** to setting up skills on their machine, and selects their tools. In a script or from an agent, they run `tspec init --tools <ids>` instead.
 
-Keep project skills for GitHub’s hosted Copilot agent. It can read committed files, but it can’t read your home folder. CI jobs that only run `openspec validate` don’t need skills. For jobs that install them, see [OPENSPEC_SKILLS_SCOPE](../reference/configuration/environment-variables.md#openspec_skills_scope).
+Keep project skills for GitHub’s hosted Copilot agent. It can read committed files, but it can’t read your home folder. CI jobs that only run `tspec validate` don’t need skills. For jobs that install them, see [TSPEC_SKILLS_SCOPE](../reference/configuration/environment-variables.md#openspec_skills_scope).
 
 Setup is done. The [Quickstart](quickstart.md) takes your first change from here.

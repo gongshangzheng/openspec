@@ -78,7 +78,7 @@ Propose a change to add rate limiting.
 The agent asks what it needs to, then writes a change folder:
 
 ```
-openspec/changes/add-rate-limiting/
+tspec/changes/add-rate-limiting/
 ├── proposal.md    why, and what changes
 ├── specs/         what "done" means, as testable requirements
 ├── design.md      technical decisions (only when the change needs one)
@@ -116,7 +116,7 @@ The agent reads the change folder, then works through `tasks.md`, checking off e
 
 ## Step 5: Archive
 
-Archiving does two things: it updates your main specs with the change's requirements, and it moves the change folder into the archive folder (in `/openspec/changes/archive/*`).
+Archiving does two things: it updates your main specs with the change's requirements, and it moves the change folder into the archive folder (in `/tspec/changes/archive/*`).
 
 When every box in `tasks.md` is checked, in your AI chat:
 
@@ -180,11 +180,11 @@ Git is a separate concern. Commit the change folder with the code, and nothing e
 
 ### Keep or prune archived changes
 
-`openspec/changes/archive/` keeps the proposal, design, tasks, and delta for each finished change. In the archive flow above, the delta has already updated `openspec/specs/`.
+`tspec/changes/archive/` keeps the proposal, design, tasks, and delta for each finished change. In the archive flow above, the delta has already updated `tspec/specs/`.
 
 - **Keep the whole change folder** when you want a self-contained record in the current checkout.
-- **Remove an archived change's `specs/` folder** when Git is your spec history. Commit the archive first, then delete `openspec/changes/archive/<change>/specs/`. The proposal, design, and tasks remain in the checkout. `openspec validate --archived` still works because it checks task completion, not applied deltas.
-- **Remove the whole change folder** only when you no longer need its proposal, design, or task history in the checkout. The current specs do not change, but `openspec validate --archived` and searches of the checkout no longer include that change.
+- **Remove an archived change's `specs/` folder** when Git is your spec history. Commit the archive first, then delete `tspec/changes/archive/<change>/specs/`. The proposal, design, and tasks remain in the checkout. `tspec validate --archived` still works because it checks task completion, not applied deltas.
+- **Remove the whole change folder** only when you no longer need its proposal, design, or task history in the checkout. The current specs do not change, but `tspec validate --archived` and searches of the checkout no longer include that change.
 
 > [!WARNING]
 > Keep the archive commit in your repository history if you want Git to retain the deleted files. Squashing the archive and cleanup commits together removes that intermediate snapshot.

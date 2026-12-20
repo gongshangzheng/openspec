@@ -4,10 +4,10 @@
 
 Already on 2.0? [Upgrade to 2.1](upgrade-to-2-1.md) is the short page you need.
 
-To upgrade from 1.x, update the CLI, then run `openspec update` in each project. OpenSpec refreshes its built-in skills. Files from earlier versions, including generated commands and old skill copies, are no longer migrated or removed automatically; delete them by hand once the skills work.
+To upgrade from 1.x, update the CLI, then run `tspec update` in each project. OpenSpec refreshes its built-in skills. Files from earlier versions, including generated commands and old skill copies, are no longer migrated or removed automatically; delete them by hand once the skills work.
 
 > [!WARNING]
-> `update` replaces each built-in skill folder in `.agents/skills/` whole and keeps no copy. An edit you made inside one, and any file you added to it, is removed without a message. Save them first: [Skills you customized](#skills-you-customized). `openspec update --dry-run` shows what will change.
+> `update` replaces each built-in skill folder in `.agents/skills/` whole and keeps no copy. An edit you made inside one, and any file you added to it, is removed without a message. Save them first: [Skills you customized](#skills-you-customized). `tspec update --dry-run` shows what will change.
 
 ## What changes
 
@@ -29,7 +29,7 @@ Commit your work first, so you can go back to it. That commit is also the only c
 **2. Run update in each project.** In your terminal:
 
 ```bash
-openspec update
+tspec update
 ```
 
 In a terminal it asks where to keep the skills. [Upgrade to 2.1](upgrade-to-2-1.md) covers both answers.
@@ -78,7 +78,7 @@ Save edits to built-in skills before updating, along with any file you added ins
 
 To keep a customization across updates, put it somewhere `update` doesn't write:
 
-- **Project instructions**: `context` and `rules` in `openspec/config.yaml` give the agent your instructions without editing a skill ([Project config](../customize/project-config.md)).
+- **Project instructions**: `context` and `rules` in `tspec/config.yaml` give the agent your instructions without editing a skill ([Project config](../customize/project-config.md)).
 - **A skill of your own**: a skill with a different name from any built-in, such as `.agents/skills/team-propose/`. `update` never touches it.
 
 ## Set up Windows for committed links
@@ -95,7 +95,7 @@ Or clone with `git clone -c core.symlinks=true <url>`.
 
 **2. Turn on Developer Mode** in Windows settings, so links can be created.
 
-Without these, each link checks out as a small text file. `openspec update` replaces it with a plain copy of the skill.
+Without these, each link checks out as a small text file. `tspec update` replaces it with a plain copy of the skill.
 
 ## Link a tool that OpenSpec doesn't
 
@@ -107,9 +107,9 @@ Upgrade the team’s CLIs before switching a repo to global skills. Earlier CLIs
 
 ## Skills you already installed globally
 
-**Installed the official skills with `npx skills add`?** Keep that install and run `openspec update`. It refreshes the built-in workflows for your profile.
+**Installed the official skills with `npx skills add`?** Keep that install and run `tspec update`. It refreshes the built-in workflows for your profile.
 
-**Set up global skills by hand?** Save any edits and move custom skills to their own names. Remove any links you made from the repo to your home folder before switching. Use `openspec init --scope global --tools <id>` to set up the tool’s supported paths.
+**Set up global skills by hand?** Save any edits and move custom skills to their own names. Remove any links you made from the repo to your home folder before switching. Use `tspec init --scope global --tools <id>` to set up the tool’s supported paths.
 
 ## Stay on 1.x
 
@@ -118,7 +118,7 @@ You don't have to upgrade yet. 1.x keeps working as it is. Pin it the way you in
 On npm, in your terminal:
 
 ```npm
-npm install -g @fission-ai/openspec@1
+npm install -g torcho-spec@1
 ```
 
 With the standalone install, name the release ([Install options](../start/installation.md#install-options)):
@@ -134,4 +134,4 @@ $env:OPENSPEC_VERSION = 'v1.17.0'
 irm https://openspec.dev/cli/install.ps1 | iex
 ```
 
-When `openspec update` offers to upgrade the CLI, decline. To stop the offer, set `OPENSPEC_NO_UPDATE_CHECK=1`.
+When `tspec update` offers to upgrade the CLI, decline. To stop the offer, set `TSPEC_NO_UPDATE_CHECK=1`.
