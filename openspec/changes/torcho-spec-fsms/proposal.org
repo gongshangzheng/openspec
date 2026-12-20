@@ -20,14 +20,29 @@
 
 全局状态机真源统一存放在规划根的 ~fsms/<name>.mmd~ 中，例如 ~node.mmd~、~agent.mmd~、~group.mmd~。每个文件独立描述一个实体的状态机定义，不跨文件合并或维护全局实体注册表。
 
-子 Change 内修改既有状态机时支持两种写法。第一种是整份替换，适用于体量较小且整体重塑的状态机图。第二种是极简 ~+/-~ 增量修订，适用于在全局真源基础上新增、删除或调整少量迁移边，例如使用以下语法：
+子 Change 内新建或修改状态机时支持以下规则。新建 FSM 时，直接编写完整的 ~stateDiagram-v2~ 文件，无需任何 delta 段头。修改既有全局状态机时，支持整份替换（适用于体量较小且整体重塑的状态机图），或使用 Mermaid 原生注释段头 ~%% ADDED~、~%% MODIFIED~、~%% REMOVED~ 声明局部增量修订。因为这三类段头本身是合法的 Mermaid 注释，普通 Mermaid 预览器可以直接渲染而不报语法错。示例格式如下：
 
-#+BEGIN_SRC text
-+ A --> B : evt [guard] / effect
-- A --> B : evt
+#+BEGIN_SRC mermaid
+stateDiagram-v2
+  %% ADDED
+  A --> B : evt [guard] / effect
+
+  %% MODIFIED
+  B --> C : submit [is_valid] / persist
+
+  %% REMOVED
+  Old --> Dead : expire
 #+END_SRC
 
-执行 ~tspec validate~ 时，校验器会将子 Change 的整份替换或 ~+/-~ 增量补丁应用到对应全局 ~fsms/<name>.mmd~ 的内存副本上，再对合成后的整张状态机图运行结构检查。整图检查覆盖三类缺陷：存在从初态出发的不可达状态、存在没有出边的非终态（死锁风险），以及在同一源状态、事件与 guard 条件下存在多条竞争出边（非确定性转移）。执行 ~tspec archive~ 时，校验通过后的修订才会原子合并回全局 ~tspec/fsms/<name>.mmd~。
+增量修订采用明确的匹配键与声明式集合语义。状态按状态 ID 匹配，迁移边按 ~(源状态, 事件名[, 守卫])~ 匹配。
+
+执行 ~tspec validate~ 时，校验器先在内存中将子 Change 的整份替换或 delta 修订应用到对应全局 ~fsms/<name>.mmd~ 的副本上，并强制执行以下严格校验规则：
+
+- 同一目标（同一状态 ID 或同一条边键）在同一 delta 文件内最多只能出现一次；禁止先 ~ADDED~ 再 ~REMOVED~ 相互抵消，也禁止同一目标同时出现在两个段头下，违者直接报错。
+- ~%% ADDED~ 声明的目标在全局副本中已存在时直接报错。
+- ~%% MODIFIED~ 或 ~%% REMOVED~ 声明的目标在全局副本中不存在时直接报错。
+
+上述集合语义校验通过后，校验器对合成后的整张状态机图运行结构检查。整图检查覆盖三类缺陷：存在从初态出发的不可达状态、存在没有出边的非终态（死锁风险），以及在同一源状态、事件与 guard 条件下存在多条竞争出边（非确定性转移）。执行 ~tspec archive~ 时，校验通过后的修订原子合并回全局 ~tspec/fsms/<name>.mmd~，且输出文件剥离所有 ~%% ADDED~、~%% MODIFIED~、~%% REMOVED~ 注释段头，保持纯净的最终 ~stateDiagram-v2~。
 
 ** FSM 与 Spec 零重叠硬边界
 
@@ -85,12 +100,12 @@
 
 * Impact
 
-- *~torcho-spec~ 状态机核心*：~src/core/model/state-machine-parser.ts~、~src/core/model/state-machine-checker.ts~、~src/core/models-apply.ts~、~src/core/validation/validator.ts~ 与 ~src/core/archive.ts~ 需要从 ~models/~ / ~model.mmd~ 迁移到 ~fsms/~ / ~<name>.mmd~，并增加 ~+/-~ 增量补丁应用与整图合并校验能力。
+- *~torcho-spec~ 状态机核心*：~src/core/model/state-machine-parser.ts~、~src/core/model/state-machine-checker.ts~、~src/core/models-apply.ts~、~src/core/validation/validator.ts~ 与 ~src/core/archive.ts~ 需要从 ~models/~ / ~model.mmd~ 迁移到 ~fsms/~ / ~<name>.mmd~，并增加 ~%% ADDED~ / ~%% MODIFIED~ / ~%% REMOVED~ 声明式集合校验、内存合并整图检查以及归档剥离 delta 注释头的能力。
 - *模板与生成物*：~src/core/templates/workflows/~ 及其生成技能中的 ~model.mmd~ / ~models/~ 指引与推荐编写顺序需要同步更新。
 - *~torcho-core~ 展示层*：~web/live-task-graph/~ 需要支持读取 ~fsms/<name>.mmd~ 并按符号名自动 JOIN ~spec.org~，实现悬浮与点击弹窗展示完整定义、错误码与验收场景。
 - *规划门与依赖*：本变更在 ~torcho-spec-rebrand~（~item 176~）收口合入后进入设计冻结与实施波次。
 
 * Open Questions
 
-- 子 Change 增量修订文件头的具体关键字拼写、整份替换与 ~+/-~ 补丁模式的显式声明格式，以及前端符号 JOIN 未命中时的告警或报错策略，待本提案确认并在 ~item 176~ 合入后于 ~design.org~ 中定稿。
+- 子 Change 中区分整份替换与 ~%% ADDED~ / ~%% MODIFIED~ / ~%% REMOVED~ delta 模式的显式文件头声明格式，以及前端符号 JOIN 未命中时的告警或报错策略，待本提案确认并在 ~item 176~ 合入后于 ~design.org~ 中定稿。
 - 历史遗留 ~models/~ 与 ~model.mmd~ 文件遇到新校验器时的报错文本与手动迁移指引措辞，待 ~design.org~ 阶段统一收敛。
