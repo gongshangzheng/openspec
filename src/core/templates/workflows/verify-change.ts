@@ -204,7 +204,7 @@ ${inputLine}
 - **Coherence**: Look for glaring inconsistencies, don't nitpick style
 - **False Positives**: When uncertain, prefer SUGGESTION over WARNING, WARNING over CRITICAL
 - **Actionability**: Every issue must have a specific recommendation with file/line references where applicable
-- **Native Org artifacts (\`.org\`)**: For \`spec-driven-org\` or custom \`.org\` forks, inspect \`specs/<capability-path>/spec.org\` (\`* ADDED/MODIFIED/REMOVED/RENAMED Requirements\`, \`** Requirement:\`, \`*** Scenario:\`), \`design.org\`, and \`tasks.org\` (via \`openspec task ready --change "<name>" --json\`), and never create or require \`tasks.md\` or \`spec.md\` projections
+- **Native Org artifacts (\`.org\`)**: For \`spec-driven-org\` or custom \`.org\` forks, inspect the 5-file layout: \`specs/<capability-path>/spec.org\` (\`* ADDED/MODIFIED/REMOVED/RENAMED Requirements\`, \`** Requirement:\`, \`*** Scenario:\`), optional \`design.org\` (architecture, module breakdown, technical trade-offs, risks, and boundaries), optional \`model.mmd\` (core state-machine and execution-flow abstractions in Mermaid \`stateDiagram-v2\` with \`state "Title" as ID\`, \`event [guard] / effect # note\`, and \`note right of ID ... end note\`; \`scope=persistent target=<kebab-id>\` promotes to \`openspec/models/<target>.mmd\` on archive while ephemeral models archive only with the change), and \`tasks.org\` (via \`openspec task ready --change "<name>" --json\`). Never create or require \`tasks.md\`, \`spec.md\`, or \`model.view.json\` projections
 
 **Output Format**
 
