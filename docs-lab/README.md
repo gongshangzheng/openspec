@@ -163,8 +163,8 @@ the page or rewriting the goal in both places, never letting them drift.
 
 ## Old docs
 
-The legacy `docs/` tree was removed on 2026-12-17 after the docs-lab cutover. Only
-`docs/fork-release.md`, `docs/community.md`, and `docs/assets/` (demo media referenced by
+The legacy `docs/` tree was removed after the docs-lab cutover. Only
+`docs/design-principles-summary.org` and `docs/assets/` (demo media referenced by
 the root README and tests) remain. [`sources.md`](sources.md) keeps the historical
 old-to-new page mapping as a record of the cutover.
 
