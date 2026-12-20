@@ -54,8 +54,13 @@ import { OrgTaskParseError, readOrgTasks } from '../parsers/org-tasks.js';
 import {
   MODEL_VIEW_SIDECAR_FILENAME,
   checkForbiddenModelViewSidecar,
-  checkStateMachineModel,
 } from '../model/index.js';
+import {
+  FSMS_DIR_NAME,
+  checkLegacyModelInputs,
+  discoverChangeFsmFiles,
+  validateChangeFsmFile,
+} from '../models-apply.js';
 import { checkOrgTaskGraph } from './graph-checker.js';
 import {
   VALIDATION_CACHE_FORMAT_VERSION,
@@ -665,54 +670,97 @@ export class Validator {
     }
 
     const previousSnapshot = full ? null : await readValidationCacheSnapshot(changeDir);
-    const modelsDir = options.mainSpecsDir
-      ? path.join(path.dirname(options.mainSpecsDir), 'models')
-      : options.projectRoot
-        ? path.join(options.projectRoot, 'openspec', 'models')
-        : undefined;
+    const fsmsDir = options.mainSpecsDir
+      ? path.join(path.dirname(options.mainSpecsDir), FSMS_DIR_NAME)
+      : path.join(path.dirname(path.dirname(changeDir)), FSMS_DIR_NAME);
 
     let modelStatus: IncrementalDomainStatus = 'absent';
     let nextModelDomain: ValidationDomainSnapshot | undefined;
 
-    const modelPath = path.join(changeDir, 'model.mmd');
-    let modelBytes: Buffer | null = null;
-    let modelReadError: string | undefined;
-    try {
-      modelBytes = await fs.readFile(modelPath);
-    } catch (error) {
-      const code = (error as NodeJS.ErrnoException)?.code;
-      if (code !== 'ENOENT') {
-        modelReadError = error instanceof Error ? error.message : String(error);
-      }
+    const legacyIssues = await checkLegacyModelInputs(changeDir, fsmsDir);
+    if (legacyIssues.length > 0) {
+      modelStatus = 'checked';
+      issues.push(...legacyIssues);
     }
 
-    if (modelReadError !== undefined) {
-      modelStatus = 'checked';
-      issues.push({
-        level: 'ERROR',
-        path: 'model.mmd',
-        line: 1,
-        message: `Could not read model.mmd: ${modelReadError}`,
-      });
-    } else if (modelBytes !== null) {
-      const modelSha256 = computeContentSha256(modelBytes);
-      if (!full && canReuseValidationDomain(previousSnapshot?.domains.model, modelSha256, this.strictMode)) {
-        modelStatus = 'skipped';
-        nextModelDomain = previousSnapshot!.domains.model;
-      } else {
+    const fsmFiles = await discoverChangeFsmFiles(changeDir);
+    if (fsmFiles.length > 0) {
+      const fsmHashEntries: Array<{ relativePath: string; bytes: Buffer }> = [];
+      const fsmContents: Array<{ target: string; relativePath: string; content: string }> = [];
+      let fsmReadFailed = false;
+
+      for (const file of fsmFiles) {
+        try {
+          const bytes = await fs.readFile(file.filePath);
+          fsmHashEntries.push({ relativePath: file.relativePath, bytes });
+          fsmContents.push({
+            target: file.target,
+            relativePath: file.relativePath,
+            content: bytes.toString('utf-8'),
+          });
+          const baselinePath = path.join(fsmsDir, `${file.target}.mmd`);
+          try {
+            const baselineBytes = await fs.readFile(baselinePath);
+            fsmHashEntries.push({ relativePath: `baseline:${file.target}`, bytes: baselineBytes });
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') {
+              fsmHashEntries.push({ relativePath: `baseline:${file.target}`, bytes: Buffer.from('absent') });
+            } else {
+              fsmReadFailed = true;
+              issues.push({
+                level: 'ERROR',
+                path: baselinePath,
+                line: 1,
+                message: `Could not read global FSM baseline "${baselinePath}": ${error instanceof Error ? error.message : String(error)}`,
+              });
+            }
+          }
+        } catch (error) {
+          fsmReadFailed = true;
+          issues.push({
+            level: 'ERROR',
+            path: file.relativePath,
+            line: 1,
+            message: `Could not read ${file.relativePath}: ${error instanceof Error ? error.message : String(error)}`,
+          });
+        }
+      }
+
+      if (fsmReadFailed) {
         modelStatus = 'checked';
-        const modelReport = checkStateMachineModel(modelBytes.toString('utf-8'), {
-          filePath: 'model.mmd',
-          strict: this.strictMode,
-          modelsDir,
-        });
-        issues.push(...modelReport.issues);
-        if (modelReport.summary.errors === 0 && modelReport.summary.warnings === 0) {
-          nextModelDomain = {
-            sha256: modelSha256,
-            strict: this.strictMode,
-            summary: modelReport.summary,
-          };
+      } else {
+        const fsmSha256 = computeMultiFileSha256(fsmHashEntries);
+        if (
+          legacyIssues.length === 0 &&
+          !full &&
+          canReuseValidationDomain(previousSnapshot?.domains.model, fsmSha256, this.strictMode)
+        ) {
+          modelStatus = 'skipped';
+          nextModelDomain = previousSnapshot!.domains.model;
+        } else {
+          modelStatus = 'checked';
+          let totalErrors = 0;
+          let totalWarnings = 0;
+          let totalInfo = 0;
+          for (const item of fsmContents) {
+            const report = await validateChangeFsmFile(item.content, {
+              filePath: item.relativePath,
+              target: item.target,
+              fsmsDir,
+              strict: this.strictMode,
+            });
+            issues.push(...report.issues);
+            totalErrors += report.summary.errors;
+            totalWarnings += report.summary.warnings;
+            totalInfo += report.summary.info;
+          }
+          if (legacyIssues.length === 0 && totalErrors === 0 && totalWarnings === 0) {
+            nextModelDomain = {
+              sha256: fsmSha256,
+              strict: this.strictMode,
+              summary: { errors: totalErrors, warnings: totalWarnings, info: totalInfo },
+            };
+          }
         }
       }
     }
