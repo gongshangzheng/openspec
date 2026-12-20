@@ -42,7 +42,16 @@ stateDiagram-v2
 - ~%% ADDED~ 声明的目标在全局副本中已存在时直接报错。
 - ~%% MODIFIED~ 或 ~%% REMOVED~ 声明的目标在全局副本中不存在时直接报错。
 
-上述集合语义校验通过后，校验器对合成后的整张状态机图运行结构检查。整图检查覆盖三类缺陷：存在从初态出发的不可达状态、存在没有出边的非终态（死锁风险），以及在同一源状态、事件与 guard 条件下存在多条竞争出边（非确定性转移）。执行 ~tspec archive~ 时，校验通过后的修订原子合并回全局 ~tspec/fsms/<name>.mmd~，且输出文件剥离所有 ~%% ADDED~、~%% MODIFIED~、~%% REMOVED~ 注释段头，保持纯净的最终 ~stateDiagram-v2~。
+上述集合语义校验通过后，校验器对合成后的整张状态机图运行结构检查。整图检查覆盖三类阻断性错误：存在从初态出发的不可达状态、存在没有出边的非终态（死锁风险），以及在同一源状态、事件与 guard 条件下存在多条竞争出边（非确定性转移）。此外，校验器对共享同一 ~(源状态, 目标状态)~ 的平行边发出防重告警，提示作者核查是否存在冗余事件或重复建模的迁移边；该告警不影响合法的多事件转移通过校验。执行 ~tspec archive~ 时，校验通过后的修订原子合并回全局 ~tspec/fsms/<name>.mmd~，且输出文件剥离所有 ~%% ADDED~、~%% MODIFIED~、~%% REMOVED~ 注释段头，保持纯净的最终 ~stateDiagram-v2~。
+
+** 轻量检索 CLI
+
+为配合 FSM 与 Spec 分离存储，新增以下只读检索命令，方便开发者与 agent 在不整文件读取的前提下按需查询：
+
+- ~tspec fsm list~：列出全局规划根 ~tspec/fsms/~ 下已登记的状态机名称与文件路径（跨平台使用 ~path.join()~ 拼接路径）。
+- ~tspec fsm show <name> [--state <state-id>] [--event <event-name>]~：展示指定状态机结构，并支持按状态 ID 或事件名过滤相关节点与迁移边。
+- ~tspec spec list~：列出主规格目录下各能力的完整路径与简要元数据。
+- ~tspec spec search <query>~：按符号名、错误码或关键字检索 ~spec.org~ 中的 ~guard~ / ~effect~ 定义、非状态机规则与验收场景。
 
 ** FSM 与 Spec 零重叠硬边界
 
@@ -100,7 +109,8 @@ stateDiagram-v2
 
 * Impact
 
-- *~torcho-spec~ 状态机核心*：~src/core/model/state-machine-parser.ts~、~src/core/model/state-machine-checker.ts~、~src/core/models-apply.ts~、~src/core/validation/validator.ts~ 与 ~src/core/archive.ts~ 需要从 ~models/~ / ~model.mmd~ 迁移到 ~fsms/~ / ~<name>.mmd~，并增加 ~%% ADDED~ / ~%% MODIFIED~ / ~%% REMOVED~ 声明式集合校验、内存合并整图检查以及归档剥离 delta 注释头的能力。
+- *~torcho-spec~ 状态机核心*：~src/core/model/state-machine-parser.ts~、~src/core/model/state-machine-checker.ts~、~src/core/models-apply.ts~、~src/core/validation/validator.ts~ 与 ~src/core/archive.ts~ 需要从 ~models/~ / ~model.mmd~ 迁移到 ~fsms/~ / ~<name>.mmd~，并增加 ~%% ADDED~ / ~%% MODIFIED~ / ~%% REMOVED~ 声明式集合校验、内存合并整图检查、同 ~(源状态, 目标状态)~ 平行边防重告警以及归档剥离 delta 注释头的能力。
+- *~torcho-spec~ 检索 CLI*：新增 ~tspec fsm list~、~tspec fsm show [--state/--event]~、~tspec spec list~ 与 ~tspec spec search~ 命令入口及对应无头输出。
 - *模板与生成物*：~src/core/templates/workflows/~ 及其生成技能中的 ~model.mmd~ / ~models/~ 指引与推荐编写顺序需要同步更新。
 - *~torcho-core~ 展示层*：~web/live-task-graph/~ 需要支持读取 ~fsms/<name>.mmd~ 并按符号名自动 JOIN ~spec.org~，实现悬浮与点击弹窗展示完整定义、错误码与验收场景。
 - *规划门与依赖*：本变更在 ~torcho-spec-rebrand~（~item 176~）收口合入后进入设计冻结与实施波次。
