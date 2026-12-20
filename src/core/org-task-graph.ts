@@ -36,7 +36,7 @@ export interface OrgTaskGraphOwnershipEdge {
 export interface OrgTaskGraphDependencyEdge {
   fromTaskId: string;
   toTaskId: string;
-  kind: 'depends_on';
+  kind: 'depends_on' | 'parent' | 'revisits';
   resolved: boolean;
   fromRole: OrgTaskExecutionRole;
   toRole?: OrgTaskExecutionRole;
@@ -65,6 +65,8 @@ export interface OrgTaskGraphNode {
   files?: string[];
   resources?: string[];
   driver?: string;
+  kind?: 'task' | 'decision' | 'gate' | 'join';
+  joinMode?: 'all' | 'best_of_n';
 }
 
 export interface OrgTaskGraph {
@@ -190,6 +192,8 @@ function projectNode(
       ? { resources: [...structure.task.resources] }
       : {}),
     ...(structure.task.driver !== undefined ? { driver: structure.task.driver } : {}),
+    ...(doc.taskModel === 'workflow-v1' && structure.task.kind !== undefined ? { kind: structure.task.kind } : {}),
+    ...(doc.taskModel === 'workflow-v1' && structure.task.joinMode !== undefined ? { joinMode: structure.task.joinMode } : {}),
   };
 }
 
@@ -219,6 +223,20 @@ export function projectOrgTaskGraph(
   );
 
   const nodes = persisted.nodes.map((node) => projectNode(node, doc, taskById));
+  if (doc.taskModel === 'workflow-v1') {
+    const byId = new Map(nodes.map((node) => [node.id, node]));
+    for (const node of nodes) {
+      if (node.kind !== 'join') continue;
+      const branches = node.dependencies.map((id) => byId.get(id));
+      const satisfied = node.joinMode === 'best_of_n'
+        ? branches.some((branch) => branch?.state === 'DONE' && branch.delivery.delivered)
+        : branches.length > 0 && branches.every((branch) => branch?.state === 'DONE' || branch?.state === 'CANCELLED');
+      if (satisfied) {
+        node.entry.blockedBy = node.entry.blockedBy.filter((blocker) => blocker.inherited || blocker.reason === 'cycle' || !node.dependencies.includes(blocker.dependencyId));
+        node.entry.ready = node.entry.blockedBy.length === 0 && !persisted.diagnostics.some((diagnostic) => diagnostic.code === 'dependency_cycle' && diagnostic.taskIds.includes(node.id));
+      }
+    }
+  }
   const rootIds: string[] = [];
   const parentIds: string[] = [];
   const leafIds: string[] = [];
@@ -258,6 +276,19 @@ export function projectOrgTaskGraph(
       ...(toRole !== undefined ? { toRole } : {}),
     };
   });
+
+  if (doc.taskModel === 'workflow-v1') {
+    for (const node of nodes) {
+      if (node.parentId !== undefined) {
+        edges.push({ fromTaskId: node.id, toTaskId: node.parentId, kind: 'parent', resolved: true, fromRole: node.role, toRole: roleById.get(node.parentId) });
+      }
+      const target = taskById.get(node.id)?.task.revisits;
+      if (target !== undefined) {
+        const toRole = roleById.get(target);
+        edges.push({ fromTaskId: node.id, toTaskId: target, kind: 'revisits', resolved: toRole !== undefined, fromRole: node.role, ...(toRole !== undefined ? { toRole } : {}) });
+      }
+    }
+  }
 
   return {
     taskModel: persisted.taskModel,
@@ -348,6 +379,8 @@ export interface OrgTaskRunnableCandidate {
   files?: string[];
   resources?: string[];
   driver?: string;
+  kind?: OrgTaskGraphNode['kind'];
+  dependencies?: string[];
 }
 
 export interface OrgTaskRunnableBlocker {
@@ -359,7 +392,7 @@ export interface OrgTaskRunnableBlocker {
   sourceTaskId: string;
   sourcePosition?: string;
   inherited: boolean;
-  reason: OrgTaskEntryBlocker['reason'];
+  reason: OrgTaskEntryBlocker['reason'] | 'gate_pending' | 'join_pending' | 'join_aborted' | 'decision_pending';
 }
 
 export interface OrgTaskBlockedCandidate extends OrgTaskRunnableCandidate {
@@ -391,6 +424,7 @@ function toRunnableCandidate(node: OrgTaskGraphNode): OrgTaskRunnableCandidate {
     ...(node.files !== undefined ? { files: [...node.files] } : {}),
     ...(node.resources !== undefined ? { resources: [...node.resources] } : {}),
     ...(node.driver !== undefined ? { driver: node.driver } : {}),
+    ...(node.kind !== undefined ? { kind: node.kind, dependencies: node.dependencies } : {}),
   };
 }
 
@@ -417,7 +451,7 @@ function buildBlockedCandidate(
       sourceTaskId: blocker.sourceTaskId,
       ...(source ? { sourcePosition: source.position } : {}),
       inherited: blocker.inherited,
-      reason: blocker.reason,
+      reason: node.kind === 'join' ? (dep?.state === 'ABORTED' ? 'join_aborted' : 'join_pending') : dep?.kind === 'gate' ? 'gate_pending' : dep?.kind === 'join' ? 'join_pending' : dep?.kind === 'decision' ? 'decision_pending' : blocker.reason,
     });
 
     if (blocker.inherited) {
@@ -481,6 +515,11 @@ function buildBlockedCandidate(
     reasonParts.push(`CANCELLED leaf lacks a valid cancellation record (${node.delivery.reason})`);
   }
 
+  if (node.kind === 'decision' && node.state === 'WAITING') reasonParts.push('decision_pending');
+  if (blockedBy.some((blocker) => blocker.reason === 'gate_pending')) reasonParts.push('gate_pending');
+  if (blockedBy.some((blocker) => blocker.reason === 'decision_pending')) reasonParts.push('decision_pending');
+  if (node.kind !== 'join' && blockedBy.some((blocker) => blocker.reason === 'join_pending')) reasonParts.push('join_pending');
+  if (node.kind === 'join' && blockedBy.length > 0) reasonParts.push(blockedBy.some((blocker) => blocker.reason === 'join_aborted') ? 'join_aborted' : 'join_pending');
   const reason = reasonParts.join('; ');
   return {
     ...toRunnableCandidate(node),
@@ -631,7 +670,7 @@ export function groupOrgTaskWaves(
   for (const task of ordered) {
     const claims = buildOrgTaskWaveClaims(task, platform);
     const current = packed[packed.length - 1];
-    if (current && current.claims.every((existing) => !orgTaskWaveClaimsConflict(existing, claims))) {
+    if (current && current.claims.every((existing) => !orgTaskWaveClaimsConflict(existing, claims)) && current.tasks.every((existing) => !(task.kind === 'join' && task.dependencies?.includes(existing.orgId)) && !(existing.kind === 'join' && existing.dependencies?.includes(task.orgId)))) {
       current.tasks.push(task);
       current.claims.push(claims);
       continue;
@@ -667,7 +706,9 @@ export function selectRunnableOrgTasks(graph: OrgTaskGraph): OrgTaskRunnableResu
   for (const node of graph.nodes) {
     if (node.role !== 'leaf' || node.delivery.closed) continue;
 
-    if (node.state === 'TODO' && node.entry.ready) {
+    if (node.kind === 'join' && node.dependencies.length === 0) {
+      blocked.push({ ...buildBlockedCandidate(node, byId, graph.diagnostics), reason: 'join_pending' });
+    } else if (node.state === 'TODO' && node.entry.ready) {
       startable.push(toRunnableCandidate(node));
     } else if (node.state === 'DOING' && node.entry.ready) {
       resumable.push(toRunnableCandidate(node));
