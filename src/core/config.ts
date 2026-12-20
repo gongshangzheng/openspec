@@ -1,7 +1,12 @@
 import path from 'node:path';
 import { getSupportedAgents } from 'skills';
 
-export { OPENSPEC_DIR_NAME } from './project-dir.js';
+export {
+  TSPEC_DIR_NAME,
+  resolvePlanningDir,
+  resolvePlanningRootPath,
+  type PlanningDirOverrideOptions,
+} from './project-dir.js';
 
 export const OPENSPEC_SKILL_NAMES = [
   'openspec-explore',

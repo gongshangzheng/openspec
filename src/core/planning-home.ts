@@ -3,6 +3,13 @@ import * as path from 'node:path';
 
 import { FileSystemUtils } from '../utils/file-system.js';
 import { getDefaultSchema } from './global-config.js';
+import {
+  formatLegacyOpenSpecError,
+  hasLegacyOpenSpecDir,
+  resolvePlanningDir,
+  resolvePlanningRootPath,
+  type PlanningDirOverrideOptions,
+} from './project-dir.js';
 
 export type PlanningHomeKind = 'repo';
 
@@ -13,7 +20,7 @@ export interface PlanningHome {
   defaultSchema: string;
 }
 
-export interface ResolvePlanningHomeOptions {
+export interface ResolvePlanningHomeOptions extends PlanningDirOverrideOptions {
   startPath?: string;
   allowImplicitRepoRoot?: boolean;
 }
@@ -55,17 +62,33 @@ function findNearestAncestor(startPath: string, predicate: (dirPath: string) => 
   }
 }
 
-export function findRepoPlanningRootSync(startPath = process.cwd()): string | null {
+export function findRepoPlanningRootSync(
+  startPath = process.cwd(),
+  options: PlanningDirOverrideOptions = {}
+): string | null {
+  const planningDir = resolvePlanningDir(options);
   return findNearestAncestor(startPath, (dirPath) =>
-    pathExistsAsDirectory(path.join(dirPath, 'openspec'))
+    pathExistsAsDirectory(resolvePlanningRootPath(dirPath, { overrideDir: planningDir }))
   );
 }
 
-function repoPlanningHome(repoRoot: string): PlanningHome {
+export function findLegacyOpenSpecRootSync(
+  startPath = process.cwd(),
+  planningDir: string = resolvePlanningDir()
+): string | null {
+  return findNearestAncestor(startPath, (dirPath) =>
+    hasLegacyOpenSpecDir(dirPath, planningDir)
+  );
+}
+
+function repoPlanningHome(
+  repoRoot: string,
+  options: PlanningDirOverrideOptions = {}
+): PlanningHome {
   return {
     kind: 'repo',
     root: repoRoot,
-    changesDir: path.join(repoRoot, 'openspec', 'changes'),
+    changesDir: path.join(resolvePlanningRootPath(repoRoot, options), 'changes'),
     defaultSchema: getDefaultSchema(),
   };
 }
@@ -73,19 +96,31 @@ function repoPlanningHome(repoRoot: string): PlanningHome {
 export function resolveCurrentPlanningHomeSync(
   options: ResolvePlanningHomeOptions = {}
 ): PlanningHome {
+  const planningDir = resolvePlanningDir(
+    options.overrideDir !== undefined ? { overrideDir: options.overrideDir } : {}
+  );
   const startPath = options.startPath ?? process.cwd();
   const searchStart = getSearchStartDirectory(startPath);
-  const repoRoot = findRepoPlanningRootSync(searchStart);
+  const repoRoot = findRepoPlanningRootSync(searchStart, { overrideDir: planningDir });
 
   if (repoRoot) {
-    return repoPlanningHome(repoRoot);
+    return repoPlanningHome(repoRoot, { overrideDir: planningDir });
+  }
+
+  const legacyRoot = findLegacyOpenSpecRootSync(searchStart, planningDir);
+  if (legacyRoot) {
+    throw new Error(formatLegacyOpenSpecError(legacyRoot, planningDir));
   }
 
   if (options.allowImplicitRepoRoot === false) {
-    throw new Error('No OpenSpec planning home found from the current directory.');
+    throw new Error(
+      `No tspec planning home (${FileSystemUtils.toPosixPath(planningDir)}/) found from the current directory.`
+    );
   }
 
-  return repoPlanningHome(FileSystemUtils.canonicalizeExistingPath(searchStart));
+  return repoPlanningHome(FileSystemUtils.canonicalizeExistingPath(searchStart), {
+    overrideDir: planningDir,
+  });
 }
 
 export function getChangeDir(planningHome: PlanningHome, changeName: string): string {

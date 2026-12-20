@@ -5,16 +5,24 @@ import { FileSystemUtils } from '../utils/file-system.js';
 import { serializeConfig } from './config-prompts.js';
 import { getDefaultSchema } from './global-config.js';
 import {
+  formatLegacyOpenSpecError,
+  hasLegacyOpenSpecDir,
+  resolvePlanningDir,
+  resolvePlanningRootPath,
+  TSPEC_DIR_NAME,
+  type PlanningDirOverrideOptions,
+} from './project-dir.js';
+import {
   makeStoreDiagnostic,
   type StoreDiagnostic,
 } from './store/errors.js';
 
-export const OPENSPEC_ROOT_DIR = 'openspec';
-export const OPENSPEC_CONFIG_YAML = 'openspec/config.yaml';
-export const OPENSPEC_CONFIG_YML = 'openspec/config.yml';
-export const OPENSPEC_SPECS_DIR = 'openspec/specs';
-export const OPENSPEC_CHANGES_DIR = 'openspec/changes';
-export const OPENSPEC_ARCHIVE_DIR = 'openspec/changes/archive';
+export const OPENSPEC_ROOT_DIR = TSPEC_DIR_NAME;
+export const OPENSPEC_CONFIG_YAML = `${TSPEC_DIR_NAME}/config.yaml`;
+export const OPENSPEC_CONFIG_YML = `${TSPEC_DIR_NAME}/config.yml`;
+export const OPENSPEC_SPECS_DIR = `${TSPEC_DIR_NAME}/specs`;
+export const OPENSPEC_CHANGES_DIR = `${TSPEC_DIR_NAME}/changes`;
+export const OPENSPEC_ARCHIVE_DIR = `${TSPEC_DIR_NAME}/changes/archive`;
 export const DEFAULT_OPENSPEC_SCHEMA = 'spec-driven-org';
 export const DIRECTORY_ANCHOR_FILE_NAME = '.gitkeep';
 
@@ -122,7 +130,18 @@ async function inspectOptionalPlanningDirectory(
   return kind;
 }
 
-export async function inspectOpenSpecRoot(storeRoot: string): Promise<OpenSpecRootInspection> {
+export async function inspectOpenSpecRoot(
+  storeRoot: string,
+  options: PlanningDirOverrideOptions = {}
+): Promise<OpenSpecRootInspection> {
+  const planningDir = resolvePlanningDir(options);
+  const planningRoot = resolvePlanningRootPath(storeRoot, { overrideDir: planningDir });
+  const planningDisplayDir = FileSystemUtils.toPosixPath(planningDir);
+  const configYamlRel = path.join(planningDir, 'config.yaml');
+  const configYmlRel = path.join(planningDir, 'config.yml');
+  const specsRel = path.join(planningDir, 'specs');
+  const changesRel = path.join(planningDir, 'changes');
+  const archiveRel = path.join(planningDir, 'changes', 'archive');
   const rootKind = await pathKind(storeRoot);
   const inspection = unresolvedInspection();
 
@@ -144,46 +163,53 @@ export async function inspectOpenSpecRoot(storeRoot: string): Promise<OpenSpecRo
     return inspection;
   }
 
-  const openspecPath = path.join(storeRoot, OPENSPEC_ROOT_DIR);
-  const openspecKind = await pathKind(openspecPath);
-  inspection.present = openspecKind === 'directory';
+  const planningKind = await pathKind(planningRoot);
+  inspection.present = planningKind === 'directory';
 
-  if (openspecKind === 'missing') {
-    inspection.diagnostics.push(missingDirectoryDiagnostic(
-      'openspec_root_missing',
-      'Missing openspec/ directory.',
-      'openspec.root'
-    ));
+  if (planningKind === 'missing') {
+    if (hasLegacyOpenSpecDir(storeRoot, planningDir)) {
+      inspection.diagnostics.push(missingDirectoryDiagnostic(
+        'legacy_openspec_dir',
+        formatLegacyOpenSpecError(storeRoot, planningDir),
+        'tspec.root'
+      ));
+    } else {
+      inspection.diagnostics.push(missingDirectoryDiagnostic(
+        'openspec_root_missing',
+        `Missing ${planningDisplayDir}/ directory.`,
+        'openspec.root'
+      ));
+    }
     return inspection;
   }
 
-  if (openspecKind !== 'directory') {
+  if (planningKind !== 'directory') {
     inspection.diagnostics.push(missingDirectoryDiagnostic(
       'openspec_root_not_directory',
-      'openspec/ exists but is not a directory.',
+      `${planningDisplayDir}/ exists but is not a directory.`,
       'openspec.root'
     ));
     return inspection;
   }
 
-  const configYamlKind = await pathKind(path.join(storeRoot, OPENSPEC_CONFIG_YAML));
-  const configYmlKind = await pathKind(path.join(storeRoot, OPENSPEC_CONFIG_YML));
+  const configYamlKind = await pathKind(path.join(storeRoot, configYamlRel));
+  const configYmlKind = await pathKind(path.join(storeRoot, configYmlRel));
   if (configYamlKind === 'file') {
-    inspection.config = { present: true, path: OPENSPEC_CONFIG_YAML };
+    inspection.config = { present: true, path: FileSystemUtils.toPosixPath(configYamlRel) };
   } else if (configYmlKind === 'file') {
-    inspection.config = { present: true, path: OPENSPEC_CONFIG_YML };
+    inspection.config = { present: true, path: FileSystemUtils.toPosixPath(configYmlRel) };
   } else {
     inspection.config = { present: false };
     if (configYamlKind !== 'missing' || configYmlKind !== 'missing') {
       inspection.diagnostics.push(missingDirectoryDiagnostic(
         'openspec_config_not_file',
-        'OpenSpec config path exists but is not a file.',
+        'tspec config path exists but is not a file.',
         'openspec.config'
       ));
     } else {
       inspection.diagnostics.push(missingDirectoryDiagnostic(
         'openspec_config_missing',
-        'Missing openspec/config.yaml or openspec/config.yml.',
+        `Missing ${planningDisplayDir}/config.yaml or ${planningDisplayDir}/config.yml.`,
         'openspec.config'
       ));
     }
@@ -193,7 +219,7 @@ export async function inspectOpenSpecRoot(storeRoot: string): Promise<OpenSpecRo
     inspection,
     storeRoot,
     'specs',
-    OPENSPEC_SPECS_DIR,
+    specsRel,
     'openspec_specs_not_directory',
     'openspec.specs'
   );
@@ -201,7 +227,7 @@ export async function inspectOpenSpecRoot(storeRoot: string): Promise<OpenSpecRo
     inspection,
     storeRoot,
     'changes',
-    OPENSPEC_CHANGES_DIR,
+    changesRel,
     'openspec_changes_not_directory',
     'openspec.changes'
   );
@@ -210,7 +236,7 @@ export async function inspectOpenSpecRoot(storeRoot: string): Promise<OpenSpecRo
       inspection,
       storeRoot,
       'archive',
-      OPENSPEC_ARCHIVE_DIR,
+      archiveRel,
       'openspec_archive_not_directory',
       'openspec.archive'
     );
@@ -249,16 +275,19 @@ async function ensureDirectory(
 
 async function ensureDefaultConfig(
   storeRoot: string,
+  planningDir: string,
   ledger: CreatedPathLedgerEntry[]
 ): Promise<void> {
-  const configYamlPath = path.join(storeRoot, OPENSPEC_CONFIG_YAML);
-  const configYmlPath = path.join(storeRoot, OPENSPEC_CONFIG_YML);
+  const configYamlRel = path.join(planningDir, 'config.yaml');
+  const configYmlRel = path.join(planningDir, 'config.yml');
+  const configYamlPath = path.join(storeRoot, configYamlRel);
+  const configYmlPath = path.join(storeRoot, configYmlRel);
   const yamlKind = await pathKind(configYamlPath);
   const ymlKind = await pathKind(configYmlPath);
 
   if (yamlKind === 'file' || ymlKind === 'file') return;
   if (yamlKind !== 'missing' || ymlKind !== 'missing') {
-    throw new Error('OpenSpec config path exists but is not a file.');
+    throw new Error('tspec config path exists but is not a file.');
   }
 
   await FileSystemUtils.writeFile(
@@ -266,7 +295,7 @@ async function ensureDefaultConfig(
     serializeConfig({ schema: getDefaultSchema() })
   );
   ledger.push({
-    relativePath: relativeArtifact(OPENSPEC_CONFIG_YAML, 'file'),
+    relativePath: relativeArtifact(configYamlRel, 'file'),
     absolutePath: configYamlPath,
     kind: 'file',
   });
@@ -296,7 +325,7 @@ export async function ensureDirectoryAnchor(
   });
 }
 
-export interface EnsureOpenSpecRootOptions {
+export interface EnsureOpenSpecRootOptions extends PlanningDirOverrideOptions {
   anchorEmptyDirectories?: boolean;
 }
 
@@ -304,6 +333,13 @@ export async function ensureOpenSpecRoot(
   storeRoot: string,
   options: EnsureOpenSpecRootOptions = {}
 ): Promise<EnsureOpenSpecRootResult> {
+  const planningDir = resolvePlanningDir(
+    options.overrideDir !== undefined ? { overrideDir: options.overrideDir } : {}
+  );
+  resolvePlanningRootPath(storeRoot, { overrideDir: planningDir });
+  const specsRel = path.join(planningDir, 'specs');
+  const changesRel = path.join(planningDir, 'changes');
+  const archiveRel = path.join(planningDir, 'changes', 'archive');
   const ledger: CreatedPathLedgerEntry[] = [];
   const rootKind = await pathKind(storeRoot);
 
@@ -313,20 +349,20 @@ export async function ensureOpenSpecRoot(
     throw new Error('Store root is not a directory.');
   }
 
-  await ensureDirectory(storeRoot, OPENSPEC_ROOT_DIR, ledger);
-  await ensureDirectory(storeRoot, OPENSPEC_SPECS_DIR, ledger);
-  await ensureDirectory(storeRoot, OPENSPEC_CHANGES_DIR, ledger);
-  await ensureDirectory(storeRoot, OPENSPEC_ARCHIVE_DIR, ledger);
-  await ensureDefaultConfig(storeRoot, ledger);
+  await ensureDirectory(storeRoot, planningDir, ledger);
+  await ensureDirectory(storeRoot, specsRel, ledger);
+  await ensureDirectory(storeRoot, changesRel, ledger);
+  await ensureDirectory(storeRoot, archiveRel, ledger);
+  await ensureDefaultConfig(storeRoot, planningDir, ledger);
 
   if (options.anchorEmptyDirectories) {
-    for (const relativeDir of ANCHORED_OPENSPEC_DIRS) {
+    for (const relativeDir of [specsRel, archiveRel]) {
       await ensureDirectoryAnchor(storeRoot, relativeDir, ledger);
     }
   }
 
   return {
-    inspection: await inspectOpenSpecRoot(storeRoot),
+    inspection: await inspectOpenSpecRoot(storeRoot, { overrideDir: planningDir }),
     createdArtifacts: ledger.map((entry) => entry.relativePath),
     createdPaths: ledger,
   };

@@ -37,7 +37,17 @@ import { getStoreRootForBackend } from './store/registry.js';
 import { gitOriginUrl, repoNameFromGitUrl } from './store/git.js';
 import { toKebabCase, isKebabId } from './id.js';
 import { inspectOpenSpecRoot } from './openspec-root.js';
-import { findRepoPlanningRootSync, type PlanningHome } from './planning-home.js';
+import {
+  findLegacyOpenSpecRootSync,
+  findRepoPlanningRootSync,
+  type PlanningHome,
+} from './planning-home.js';
+import {
+  formatLegacyOpenSpecError,
+  resolvePlanningDir,
+  resolvePlanningRootPath,
+  type PlanningDirOverrideOptions,
+} from './project-dir.js';
 import { classifyOpenSpecDir, storePointerProblem } from './project-config.js';
 import { getDefaultSchema, getGlobalConfig } from './global-config.js';
 import { FileSystemUtils } from '../utils/file-system.js';
@@ -55,7 +65,7 @@ export interface StoreSelectorOptions {
   cwd?: string;
 }
 
-export interface ResolveOpenSpecRootOptions extends StoreSelectorOptions {
+export interface ResolveOpenSpecRootOptions extends StoreSelectorOptions, PlanningDirOverrideOptions {
   startPath?: string;
   allowImplicitRoot?: boolean;
   globalDataDir?: string;
@@ -117,16 +127,35 @@ function doctorFix(id: string): string {
   return `Run openspec store doctor ${id} to inspect it.`;
 }
 
+function resolveValidatedPlanningDir(
+  options: PlanningDirOverrideOptions = {}
+): string {
+  try {
+    return resolvePlanningDir(options);
+  } catch (error) {
+    throw new RootSelectionError(
+      error instanceof Error ? error.message : String(error),
+      'invalid_planning_dir',
+      {
+        target: 'tspec.root',
+        fix: 'Set TSPEC_DIR (or the planning root override) to a non-empty relative path inside the repository root, or unset it to use tspec/.',
+      }
+    );
+  }
+}
+
 function makeRoot(
   rootPath: string,
   source: OpenSpecRootSource,
-  storeId?: string
+  storeId?: string,
+  options: PlanningDirOverrideOptions = {}
 ): ResolvedOpenSpecRoot {
+  const planningRoot = resolvePlanningRootPath(rootPath, options);
   return {
     path: rootPath,
-    changesDir: path.join(rootPath, 'openspec', 'changes'),
-    specsDir: path.join(rootPath, 'openspec', 'specs'),
-    archiveDir: path.join(rootPath, 'openspec', 'changes', 'archive'),
+    changesDir: path.join(planningRoot, 'changes'),
+    specsDir: path.join(planningRoot, 'specs'),
+    archiveDir: path.join(planningRoot, 'changes', 'archive'),
     defaultSchema: getDefaultSchema(),
     source,
     ...(storeId ? { storeId } : {}),
@@ -148,7 +177,8 @@ function canonicalDirectory(startPath: string): string {
 async function resolveStoreRoot(
   id: string,
   globalDataDir?: string,
-  source: OpenSpecRootSource = 'store'
+  source: OpenSpecRootSource = 'store',
+  overrideOptions: PlanningDirOverrideOptions = {}
 ): Promise<ResolvedOpenSpecRoot> {
   try {
     validateStoreId(id);
@@ -190,7 +220,7 @@ async function resolveStoreRoot(
   }
 
   const storeRoot = getStoreRootForBackend(entry.backend);
-  const inspection = await inspectRegisteredStore(id, storeRoot);
+  const inspection = await inspectRegisteredStore(id, storeRoot, overrideOptions);
 
   switch (inspection.kind) {
     case 'metadata_error':
@@ -216,7 +246,7 @@ async function resolveStoreRoot(
         { target: 'openspec.root', fix: doctorFix(id) }
       );
     case 'ok':
-      return makeRoot(inspection.canonicalRoot, source, id);
+      return makeRoot(inspection.canonicalRoot, source, id, overrideOptions);
     default: {
       // Exhaustiveness guard: a new inspection kind must be handled
       // here explicitly, not fall through to an undefined root.
@@ -241,7 +271,8 @@ export type RegisteredStoreInspection =
 
 export async function inspectRegisteredStore(
   id: string,
-  storeRoot: string
+  storeRoot: string,
+  overrideOptions: PlanningDirOverrideOptions = {}
 ): Promise<RegisteredStoreInspection> {
   // Identity (metadata) failures win before root-health diagnostics.
   let metadata;
@@ -259,7 +290,7 @@ export async function inspectRegisteredStore(
     return { kind: 'metadata_id_mismatch', actualId: metadata.id };
   }
 
-  const inspection = await inspectOpenSpecRoot(storeRoot);
+  const inspection = await inspectOpenSpecRoot(storeRoot, overrideOptions);
   if (!inspection.healthy) {
     const problems =
       inspection.diagnostics.map((diagnostic) => diagnostic.message).join(' ') ||
@@ -284,10 +315,13 @@ export async function inspectRegisteredStore(
  * make $HOME a phantom root that captures every command under the
  * home tree.
  */
-function findQualifyingRootSync(startPath: string): string | null {
-  let candidate = findRepoPlanningRootSync(startPath);
+function findQualifyingRootSync(
+  startPath: string,
+  overrideOptions: PlanningDirOverrideOptions = {}
+): string | null {
+  let candidate = findRepoPlanningRootSync(startPath, overrideOptions);
   while (candidate) {
-    const { hasPlanningShape, pointer } = classifyOpenSpecDir(candidate);
+    const { hasPlanningShape, pointer } = classifyOpenSpecDir(candidate, overrideOptions);
     if (hasPlanningShape || pointer.filePath) {
       return candidate;
     }
@@ -295,16 +329,17 @@ function findQualifyingRootSync(startPath: string): string | null {
     if (parent === candidate) {
       return null;
     }
-    candidate = findRepoPlanningRootSync(parent);
+    candidate = findRepoPlanningRootSync(parent, overrideOptions);
   }
   return null;
 }
 
 async function resolveNearestOrDeclaredRoot(
   nearestRoot: string,
-  globalDataDir?: string
+  globalDataDir?: string,
+  overrideOptions: PlanningDirOverrideOptions = {}
 ): Promise<ResolvedOpenSpecRoot> {
-  const { hasPlanningShape, pointer } = classifyOpenSpecDir(nearestRoot);
+  const { hasPlanningShape, pointer } = classifyOpenSpecDir(nearestRoot, overrideOptions);
 
   if (hasPlanningShape) {
     if (pointer.value !== undefined) {
@@ -312,7 +347,7 @@ async function resolveNearestOrDeclaredRoot(
         `Warning: ${pointer.filePath} declares store '${pointer.value}', but this directory is a real OpenSpec root; the declaration is ignored.`
       );
     }
-    return makeRoot(nearestRoot, 'nearest');
+    return makeRoot(nearestRoot, 'nearest', undefined, overrideOptions);
   }
 
   if (pointer.malformed) {
@@ -331,11 +366,11 @@ async function resolveNearestOrDeclaredRoot(
   }
 
   if (pointer.value === undefined) {
-    return makeRoot(nearestRoot, 'nearest');
+    return makeRoot(nearestRoot, 'nearest', undefined, overrideOptions);
   }
 
   try {
-    return await resolveStoreRoot(pointer.value, globalDataDir, 'declared');
+    return await resolveStoreRoot(pointer.value, globalDataDir, 'declared', overrideOptions);
   } catch (error) {
     if (error instanceof RootSelectionError) {
       // Rewrap with the declaration origin. The unknown-store fix is
@@ -368,10 +403,11 @@ async function resolveNearestOrDeclaredRoot(
  */
 async function resolveDefaultStoreRoot(
   id: string,
-  globalDataDir?: string
+  globalDataDir?: string,
+  overrideOptions: PlanningDirOverrideOptions = {}
 ): Promise<ResolvedOpenSpecRoot> {
   try {
-    return await resolveStoreRoot(id, globalDataDir, 'global_default');
+    return await resolveStoreRoot(id, globalDataDir, 'global_default', overrideOptions);
   } catch (error) {
     if (error instanceof RootSelectionError) {
       const staleFix =
@@ -436,14 +472,43 @@ export async function resolveOpenSpecRoot(
     );
   }
 
+  const planningDir = resolveValidatedPlanningDir(
+    options.overrideDir !== undefined ? { overrideDir: options.overrideDir } : {}
+  );
+  const overrideOptions: PlanningDirOverrideOptions = { overrideDir: planningDir };
+
   if (options.store !== undefined) {
-    return resolveStoreRoot(options.store, options.globalDataDir);
+    return resolveStoreRoot(options.store, options.globalDataDir, 'store', overrideOptions);
   }
 
   const startPath = options.startPath ?? process.cwd();
-  const nearestRoot = findQualifyingRootSync(startPath);
+  let nearestRoot: string | null;
+  try {
+    nearestRoot = findQualifyingRootSync(startPath, overrideOptions);
+  } catch (error) {
+    throw new RootSelectionError(
+      error instanceof Error ? error.message : String(error),
+      'invalid_planning_dir',
+      {
+        target: 'tspec.root',
+        fix: 'Ensure TSPEC_DIR (or the planning root override) stays within the repository root without symlink escape.',
+      }
+    );
+  }
   if (nearestRoot) {
-    return resolveNearestOrDeclaredRoot(nearestRoot, options.globalDataDir);
+    return resolveNearestOrDeclaredRoot(nearestRoot, options.globalDataDir, overrideOptions);
+  }
+
+  const legacyRoot = findLegacyOpenSpecRootSync(startPath, planningDir);
+  if (legacyRoot) {
+    throw new RootSelectionError(
+      formatLegacyOpenSpecError(legacyRoot, planningDir),
+      'legacy_openspec_dir',
+      {
+        target: 'tspec.root',
+        fix: `Move ${path.join(legacyRoot, 'openspec')} to ${path.join(legacyRoot, planningDir)} manually, then rerun the command.`,
+      }
+    );
   }
 
   // Machine-level fallback: a global defaultStore is consulted only after
@@ -451,7 +516,7 @@ export async function resolveOpenSpecRoot(
   // failed to resolve — it changes the failure path, never the precedence.
   const defaultStore = getGlobalConfig().defaultStore;
   if (defaultStore) {
-    return resolveDefaultStoreRoot(defaultStore, options.globalDataDir);
+    return resolveDefaultStoreRoot(defaultStore, options.globalDataDir, overrideOptions);
   }
 
   let registry;
@@ -469,14 +534,15 @@ export async function resolveOpenSpecRoot(
   if (registeredIds.length > 0) {
     // Only spawn git on this failure path: a repo whose origin name matches a
     // registered store gets that store suggested, never selected.
+    const configDisplayPath = `${FileSystemUtils.toPosixPath(planningDir)}/config.yaml`;
     const suggested = await suggestStoreFromGitRemote(startPath, registeredIds);
     if (suggested) {
       throw new RootSelectionError(
-        `No OpenSpec root found ${options.startPath ? `from ${path.resolve(startPath)}` : 'in the current directory'} or its ancestors. This repo's origin name matches the registered store "${suggested}". To use it, rerun with --store ${suggested}, or add "store: ${suggested}" to openspec/config.yaml so every command here uses it.`,
+        `No OpenSpec root found ${options.startPath ? `from ${path.resolve(startPath)}` : 'in the current directory'} or its ancestors. This repo's origin name matches the registered store "${suggested}". To use it, rerun with --store ${suggested}, or add "store: ${suggested}" to ${configDisplayPath} so every command here uses it.`,
         'no_root_with_registered_stores',
         {
           target: 'openspec.root',
-          fix: `Rerun with --store ${suggested}, or add "store: ${suggested}" to openspec/config.yaml.`,
+          fix: `Rerun with --store ${suggested}, or add "store: ${suggested}" to ${configDisplayPath}.`,
         }
       );
     }
@@ -498,7 +564,7 @@ export async function resolveOpenSpecRoot(
     );
   }
 
-  return makeRoot(canonicalDirectory(startPath), 'implicit');
+  return makeRoot(canonicalDirectory(startPath), 'implicit', undefined, overrideOptions);
 }
 
 // -----------------------------------------------------------------------------
