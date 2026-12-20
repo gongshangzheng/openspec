@@ -1,0 +1,32 @@
+#+TITLE: 把生成的 Pi 扩展拆成目录模块
+
+* Why
+
+生成的 ~.pi/extensions/openspec.ts~ 已到 2010 行，模板字符串里同时装着六个任务工具、change 绑定 harness、plan mode 门禁与提问工具。单文件让审阅、定位与测试都慢，也让任何一处改动都要在两千行里读上下文。
+
+* What Changes
+
+- 生成路径由单文件改为目录 ~.pi/extensions/openspec/~：
+  - ~index.ts~：受管头 + 入口，注册命令与钩子，调用各模块的注册函数。
+  - ~tools.ts~：六个 OpenSpec 任务与校验工具。
+  - ~harness.ts~：活动 change 绑定、阶段提醒与九个生命周期钩子。
+  - ~plan.ts~：plan mode 常量、路径与命令门禁、~/plan~ 命令与状态恢复。
+  - ~question.ts~：~openspec_plan_ask~ 的对话框实现与文案。
+  - ~shared.ts~：宿主接口类型与字符串取值辅助。
+- 生成器改为按文件产出：新函数返回「相对路径到内容」的映射，~sync~ 逐个写入受管文件；迁移时若发现带受管头的旧 ~.pi/extensions/openspec.ts~ 单文件，先删除再建目录。
+- ~remove~ 删除整个受管目录；目录内任一带受管头的文件缺失或无受管头时按用户文件保留，不覆盖。
+- 测试改为从目录加载（入口加多个模块），并新增迁移用例：旧单文件存在时目录化后被删除。
+
+* Capabilities
+
+** New Capabilities
+
+无。
+
+** Modified Capabilities
+
+- ~pi-host-adapter~：生成的扩展由单一文件改为受管目录，同步、删除与迁移的语义随之调整；工具集合、零外部依赖与 JSON Schema 参数等既有约束不变。
+
+* Impact
+
+修改 ~src/integrations/pi/adapter.ts~ 的生成与同步逻辑、~test/integrations/pi/pi-adapter.test.ts~、~pi-plan-mode.test.ts~ 与 ~pi-harness.test.ts~ 的加载方式。用户项目下一次 ~openspec update~ 会被替换为目录，旧单文件被删除；因文件带受管头，这属于既有约定行为。

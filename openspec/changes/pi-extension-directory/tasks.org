@@ -1,0 +1,13 @@
+#+TITLE: Tasks
+#+STARTUP: num
+#+OPENSPEC_TASK_MODEL: leaf-v1
+#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED
+
+* TODO 把生成的 Pi 扩展拆成受管目录并迁移旧单文件
+:PROPERTIES:
+:ID: b71d5c28-3a94-4e06-8f57-2d1c9b6e0a43
+:FILES: src/integrations/pi/adapter.ts,test/integrations/pi/pi-adapter.test.ts,test/integrations/pi/pi-plan-mode.test.ts,test/integrations/pi/pi-harness.test.ts,openspec/changes/pi-extension-directory/**
+:END:
+把 ~renderPiExtensionSource~ 的模板拆成 ~index.ts~、~tools.ts~、~harness.ts~、~plan.ts~、~question.ts~、~shared.ts~ 六个文件，生成器改为返回文件映射并按文件写入；~managedPaths~ 改为 ~.pi/extensions/openspec~ 目录；~sync~ 先写目录再删除带受管头的旧单文件，~remove~ 只删整目录且要求目录内文件都带受管头。同步改造三处集成测试的加载方式。
+** Acceptance Criteria
+生成结果为六个文件、入口只做串联、模块间用 ~.ts~ 相对导入且无外部包导入；旧受管单文件在 ~sync~ 后被删除；用户自管文件与目录不被覆盖；~remove~ 只删受管目录；~pnpm build~、~pnpm lint~ 与 ~vitest run test/integrations/pi/pi-adapter.test.ts test/integrations/pi/pi-plan-mode.test.ts~ 通过。
