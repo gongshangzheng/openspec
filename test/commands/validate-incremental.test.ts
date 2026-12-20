@@ -1,0 +1,456 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { promises as fs } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { runCLI } from '../helpers/run-cli.js';
+import {
+  resolveValidationCachePath,
+  resolveValidationCacheRoot,
+} from '../../src/core/validation/incremental-cache.js';
+
+const VALID_SPEC_ORG = [
+  '* ADDED Requirements',
+  '** Requirement: Incremental dual checker',
+  'The validator SHALL run Model and Graph checks incrementally by content SHA-256.',
+  '*** Scenario: Valid change passes',
+  '- *WHEN* openspec validate runs',
+  '- *THEN* both checkers validate the change',
+  '',
+].join('\n');
+
+const VALID_MODEL_MMD = [
+  '%% openspec-model: scope=ephemeral',
+  'stateDiagram-v2',
+  '    [*] --> Draft : create [valid] / init # 初始状态',
+  '    Draft --> Ready : verify [clean] / unlock # 校验通过',
+  '    Ready --> [*] : finish # 结束',
+  '',
+].join('\n');
+
+const VALID_TASKS_ORG = [
+  '#+TITLE: Tasks',
+  '#+OPENSPEC_TASK_MODEL: leaf-v1',
+  '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
+  '',
+  '* TODO Leaf 1',
+  ':PROPERTIES:',
+  ':ID: leaf-1',
+  ':FILES: src/one.ts',
+  ':END:',
+  'First task.',
+  '*** Acceptance Criteria',
+  'First passes.',
+  '',
+  '* TODO Leaf 2',
+  ':PROPERTIES:',
+  ':ID: leaf-2',
+  ':DEPENDS_ON: leaf-1',
+  ':FILES: src/two.ts',
+  ':END:',
+  'Second task.',
+  '*** Acceptance Criteria',
+  'Second passes.',
+  '',
+].join('\n');
+
+describe('openspec validate Model/Graph dual checkers and incremental cache', () => {
+  let workspaceDir: string;
+  let cacheDir: string;
+  let changeDir: string;
+  const changeId = 'dual-check-change';
+
+  const cliEnv = () => ({ OPENSPEC_CACHE_DIR: cacheDir });
+
+  async function seedOrgChange(opts?: {
+    model?: string | null;
+    tasks?: string | null;
+    spec?: string;
+  }): Promise<void> {
+    await fs.mkdir(path.join(workspaceDir, 'openspec', 'specs'), { recursive: true });
+    await fs.writeFile(
+      path.join(workspaceDir, 'openspec', 'config.yaml'),
+      'schema: spec-driven-org\n',
+      'utf-8'
+    );
+    await fs.mkdir(path.join(changeDir, 'specs', 'dual-cap'), { recursive: true });
+    await fs.writeFile(
+      path.join(changeDir, '.openspec.yaml'),
+      'schema: spec-driven-org\n',
+      'utf-8'
+    );
+    await fs.writeFile(
+      path.join(changeDir, 'proposal.org'),
+      '* Why\nValidate dual checkers.\n\n* What Changes\n- Add checks.\n',
+      'utf-8'
+    );
+    await fs.writeFile(
+      path.join(changeDir, 'specs', 'dual-cap', 'spec.org'),
+      opts?.spec ?? VALID_SPEC_ORG,
+      'utf-8'
+    );
+    if (opts?.model !== null) {
+      await fs.writeFile(
+        path.join(changeDir, 'model.mmd'),
+        opts?.model ?? VALID_MODEL_MMD,
+        'utf-8'
+      );
+    }
+    if (opts?.tasks !== null) {
+      await fs.writeFile(
+        path.join(changeDir, 'tasks.org'),
+        opts?.tasks ?? VALID_TASKS_ORG,
+        'utf-8'
+      );
+    }
+  }
+
+  beforeEach(async () => {
+    workspaceDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-validate-inc-ws-'));
+    cacheDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-validate-inc-cache-'));
+    changeDir = path.join(workspaceDir, 'openspec', 'changes', changeId);
+  });
+
+  afterEach(async () => {
+    await fs.rm(workspaceDir, { recursive: true, force: true });
+    await fs.rm(cacheDir, { recursive: true, force: true });
+  });
+
+  it('passes strict validation, caches fingerprints in OS cache dir only, skips unchanged domains, and honors --full', async () => {
+    await seedOrgChange();
+
+    // Run 1: both Model and Graph run
+    const run1 = await runCLI(['validate', changeId, '--strict', '--json'], {
+      cwd: workspaceDir,
+      env: cliEnv(),
+    });
+    expect(run1.exitCode, run1.stderr).toBe(0);
+    const json1 = JSON.parse(run1.stdout);
+    expect(json1.items[0].valid).toBe(true);
+    expect(json1.items[0].issues).toEqual([]);
+    expect(json1.incremental).toEqual({ model: 'checked', graph: 'checked' });
+    expect(json1.items[0].incremental).toEqual({ model: 'checked', graph: 'checked' });
+
+    // Confirm zero cache or derived graph files inside changeDir, and cache exists in OS cacheDir
+    const changeEntries = await fs.readdir(changeDir);
+    expect(changeEntries).not.toContain('task-graph.json');
+    expect(changeEntries).not.toContain('graph.json');
+    expect(changeEntries).not.toContain('model.view.json');
+    const cacheFile = resolveValidationCachePath(changeDir, { env: cliEnv() });
+    expect(cacheFile.startsWith(path.resolve(cacheDir))).toBe(true);
+    const cachedSnapshot = JSON.parse(await fs.readFile(cacheFile, 'utf-8'));
+    expect(cachedSnapshot.modelSha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(cachedSnapshot.graphSha256).toMatch(/^[a-f0-9]{64}$/);
+
+    // Run 2: edit ONLY tasks.org -> Graph checked, Model skipped
+    await fs.writeFile(
+      path.join(changeDir, 'tasks.org'),
+      VALID_TASKS_ORG.replace('Second passes.', 'Second passes after edit.'),
+      'utf-8'
+    );
+    const run2 = await runCLI(['validate', changeId, '--strict', '--json'], {
+      cwd: workspaceDir,
+      env: cliEnv(),
+    });
+    expect(run2.exitCode, run2.stderr).toBe(0);
+    const json2 = JSON.parse(run2.stdout);
+    expect(json2.incremental).toEqual({ model: 'skipped', graph: 'checked' });
+    expect(json2.items[0].incremental).toEqual({ model: 'skipped', graph: 'checked' });
+
+    // Run 3: edit ONLY model.mmd -> Model checked, Graph skipped
+    await fs.writeFile(
+      path.join(changeDir, 'model.mmd'),
+      VALID_MODEL_MMD.replace('# 校验通过', '# 更新备注后仍通过'),
+      'utf-8'
+    );
+    const run3 = await runCLI(['validate', changeId, '--strict', '--json'], {
+      cwd: workspaceDir,
+      env: cliEnv(),
+    });
+    expect(run3.exitCode, run3.stderr).toBe(0);
+    const json3 = JSON.parse(run3.stdout);
+    expect(json3.incremental).toEqual({ model: 'checked', graph: 'skipped' });
+    expect(json3.items[0].incremental).toEqual({ model: 'checked', graph: 'skipped' });
+
+    // Run 4: no edits -> both skipped
+    const run4 = await runCLI(['validate', changeId, '--strict', '--json'], {
+      cwd: workspaceDir,
+      env: cliEnv(),
+    });
+    expect(run4.exitCode, run4.stderr).toBe(0);
+    const json4 = JSON.parse(run4.stdout);
+    expect(json4.incremental).toEqual({ model: 'skipped', graph: 'skipped' });
+
+    // Run 5: --full forces both Model and Graph to run despite cache hit
+    const run5 = await runCLI(['validate', changeId, '--strict', '--full', '--json'], {
+      cwd: workspaceDir,
+      env: cliEnv(),
+    });
+    expect(run5.exitCode, run5.stderr).toBe(0);
+    const json5 = JSON.parse(run5.stdout);
+    expect(json5.incremental).toEqual({ model: 'checked', graph: 'checked' });
+    expect(json5.items[0].incremental).toEqual({ model: 'checked', graph: 'checked' });
+  });
+
+  it('reports ERROR for dependency cycles and dangling dependencies in tasks.org and never caches a failed Graph domain', async () => {
+    const danglingTasks = [
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '* TODO Broken task',
+      ':PROPERTIES:',
+      ':ID: leaf-broken',
+      ':DEPENDS_ON: missing-upstream-id',
+      ':END:',
+    ].join('\n');
+    await seedOrgChange({ tasks: danglingTasks });
+
+    const fail1 = await runCLI(['validate', changeId, '--json'], {
+      cwd: workspaceDir,
+      env: cliEnv(),
+    });
+    expect(fail1.exitCode).toBe(1);
+    const json1 = JSON.parse(fail1.stdout);
+    expect(json1.items[0].valid).toBe(false);
+    expect(json1.incremental).toEqual({ model: 'checked', graph: 'checked' });
+    expect(json1.items[0].issues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          level: 'ERROR',
+          path: 'tasks.org',
+          line: 3,
+          message: expect.stringContaining('missing-upstream-id'),
+        }),
+      ])
+    );
+
+    // Re-running without edits MUST re-run Graph (never skipped) and still fail
+    const fail2 = await runCLI(['validate', changeId, '--json'], {
+      cwd: workspaceDir,
+      env: cliEnv(),
+    });
+    expect(fail2.exitCode).toBe(1);
+    const json2 = JSON.parse(fail2.stdout);
+    expect(json2.incremental).toEqual({ model: 'skipped', graph: 'checked' });
+    expect(json2.items[0].valid).toBe(false);
+    expect(json2.items[0].issues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          level: 'ERROR',
+          path: 'tasks.org',
+          line: 3,
+        }),
+      ])
+    );
+
+    // Replace with a cycle -> still fails with cycle ERROR and line number
+    const cyclicTasks = [
+      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '* TODO Cycle A',
+      ':PROPERTIES:',
+      ':ID: cyc-a',
+      ':DEPENDS_ON: cyc-b',
+      ':END:',
+      '* TODO Cycle B',
+      ':PROPERTIES:',
+      ':ID: cyc-b',
+      ':DEPENDS_ON: cyc-a',
+      ':END:',
+    ].join('\n');
+    await fs.writeFile(path.join(changeDir, 'tasks.org'), cyclicTasks, 'utf-8');
+
+    const cycleRes = await runCLI(['validate', changeId], {
+      cwd: workspaceDir,
+      env: cliEnv(),
+    });
+    expect(cycleRes.exitCode).toBe(1);
+    expect(cycleRes.stderr).toContain('tasks.org:');
+    expect(cycleRes.stderr).toMatch(/dependency cycle/i);
+  });
+
+  it('reports ERROR for invalid model.mmd guard or unreachable state and never caches a failed Model domain', async () => {
+    const brokenModel = [
+      'stateDiagram-v2',
+      '    [*] --> Start : boot [unclosed_guard / init',
+      '    Orphan --> Start : jump',
+    ].join('\n');
+    await seedOrgChange({ model: brokenModel });
+
+    const run1 = await runCLI(['validate', changeId, '--json'], {
+      cwd: workspaceDir,
+      env: cliEnv(),
+    });
+    expect(run1.exitCode).toBe(1);
+    const json1 = JSON.parse(run1.stdout);
+    expect(json1.items[0].valid).toBe(false);
+    expect(json1.incremental).toEqual({ model: 'checked', graph: 'checked' });
+    expect(json1.items[0].issues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          level: 'ERROR',
+          path: 'model.mmd',
+          line: 2,
+          message: expect.stringMatching(/unclosed guard/i),
+        }),
+        expect.objectContaining({
+          level: 'ERROR',
+          path: 'model.mmd',
+          line: 3,
+          message: expect.stringMatching(/unreachable isolated state.*Orphan/i),
+        }),
+      ])
+    );
+
+    // Re-running without edits MUST re-run Model and still fail
+    const run2 = await runCLI(['validate', changeId, '--json'], {
+      cwd: workspaceDir,
+      env: cliEnv(),
+    });
+    expect(run2.exitCode).toBe(1);
+    const json2 = JSON.parse(run2.stdout);
+    expect(json2.incremental).toEqual({ model: 'checked', graph: 'skipped' });
+    expect(json2.items[0].valid).toBe(false);
+  });
+
+  it('warns on forbidden model.view.json sidecar even when model/graph are cached, and fails under --strict', async () => {
+    await seedOrgChange();
+
+    const cleanRun = await runCLI(['validate', changeId, '--strict', '--json'], {
+      cwd: workspaceDir,
+      env: cliEnv(),
+    });
+    expect(cleanRun.exitCode).toBe(0);
+
+    // Manually drop forbidden model.view.json without touching model.mmd or tasks.org
+    await fs.writeFile(path.join(changeDir, 'model.view.json'), '{"zoom":1}\n', 'utf-8');
+
+    const nonStrict = await runCLI(['validate', changeId, '--json'], {
+      cwd: workspaceDir,
+      env: cliEnv(),
+    });
+    expect(nonStrict.exitCode).toBe(0);
+    const nonStrictJson = JSON.parse(nonStrict.stdout);
+    expect(nonStrictJson.items[0].valid).toBe(true);
+    expect(nonStrictJson.items[0].issues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          level: 'WARNING',
+          path: 'model.view.json',
+          message: expect.stringContaining('model.view.json'),
+        }),
+      ])
+    );
+
+    const strict = await runCLI(['validate', changeId, '--strict', '--json'], {
+      cwd: workspaceDir,
+      env: cliEnv(),
+    });
+    expect(strict.exitCode).toBe(1);
+    const strictJson = JSON.parse(strict.stdout);
+    expect(strictJson.items[0].valid).toBe(false);
+    expect(strictJson.items[0].issues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          level: 'WARNING',
+          path: 'model.view.json',
+        }),
+      ])
+    );
+  });
+
+  it('re-checks a domain when switching from non-strict pass with warnings to --strict', async () => {
+    const deadlockModel = [
+      'stateDiagram-v2',
+      '    [*] --> Stuck : begin',
+    ].join('\n');
+    await seedOrgChange({ model: deadlockModel });
+
+    const nonStrict = await runCLI(['validate', changeId, '--json'], {
+      cwd: workspaceDir,
+      env: cliEnv(),
+    });
+    expect(nonStrict.exitCode).toBe(0);
+
+    const strict = await runCLI(['validate', changeId, '--strict', '--json'], {
+      cwd: workspaceDir,
+      env: cliEnv(),
+    });
+    expect(strict.exitCode).toBe(1);
+    const strictJson = JSON.parse(strict.stdout);
+    expect(strictJson.incremental.model).toBe('checked');
+    expect(strictJson.items[0].valid).toBe(false);
+  });
+
+  it('degrades gracefully when OPENSPEC_CACHE_DIR is unwritable and handles CRLF + BOM inputs', async () => {
+    const crlfModel = '\uFEFF' + VALID_MODEL_MMD.replace(/\n/g, '\r\n');
+    const crlfTasks = '\uFEFF' + VALID_TASKS_ORG.replace(/\n/g, '\r\n');
+    await seedOrgChange({ model: crlfModel, tasks: crlfTasks });
+
+    // Point OPENSPEC_CACHE_DIR to a regular file so mkdir/write fails
+    const blockerFile = path.join(cacheDir, 'not-a-dir');
+    await fs.writeFile(blockerFile, 'blocked', 'utf-8');
+
+    const res = await runCLI(['validate', changeId, '--strict', '--json'], {
+      cwd: workspaceDir,
+      env: { OPENSPEC_CACHE_DIR: blockerFile },
+    });
+    expect(res.exitCode, res.stderr).toBe(0);
+    const json = JSON.parse(res.stdout);
+    expect(json.items[0].valid).toBe(true);
+    expect(json.incremental).toEqual({ model: 'checked', graph: 'checked' });
+  });
+
+  it('recovers from corrupt cache files, marks absent artifacts, supports bulk --changes --full, and resolves cross-platform cache roots', async () => {
+    await seedOrgChange({ model: null });
+
+    const run1 = await runCLI(['validate', changeId, '--strict', '--json'], {
+      cwd: workspaceDir,
+      env: cliEnv(),
+    });
+    expect(run1.exitCode, run1.stderr).toBe(0);
+    expect(JSON.parse(run1.stdout).incremental).toEqual({ model: 'absent', graph: 'checked' });
+
+    const cacheFile = resolveValidationCachePath(changeDir, { env: cliEnv() });
+    await fs.writeFile(cacheFile, '{corrupt json', 'utf-8');
+
+    const run2 = await runCLI(['validate', changeId, '--strict', '--json'], {
+      cwd: workspaceDir,
+      env: cliEnv(),
+    });
+    expect(run2.exitCode, run2.stderr).toBe(0);
+    expect(JSON.parse(run2.stdout).incremental).toEqual({ model: 'absent', graph: 'checked' });
+
+    const bulkSkip = await runCLI(['validate', '--changes', '--strict', '--json'], {
+      cwd: workspaceDir,
+      env: cliEnv(),
+    });
+    expect(bulkSkip.exitCode, bulkSkip.stderr).toBe(0);
+    expect(JSON.parse(bulkSkip.stdout).items[0].incremental).toEqual({
+      model: 'absent',
+      graph: 'skipped',
+    });
+
+    const bulkFull = await runCLI(['validate', '--changes', '--strict', '--full', '--json'], {
+      cwd: workspaceDir,
+      env: cliEnv(),
+    });
+    expect(bulkFull.exitCode, bulkFull.stderr).toBe(0);
+    expect(JSON.parse(bulkFull.stdout).items[0].incremental).toEqual({
+      model: 'absent',
+      graph: 'checked',
+    });
+
+    const winRoot = resolveValidationCacheRoot({
+      platform: 'win32',
+      env: { LOCALAPPDATA: 'C:\\Users\\dev\\AppData\\Local' },
+      tmpdir: 'C:\\Temp',
+    });
+    expect(winRoot).toBe(path.win32.join('C:\\Users\\dev\\AppData\\Local', 'openspec', 'cache', 'validate'));
+
+    const linuxRoot = resolveValidationCacheRoot({
+      platform: 'linux',
+      env: { XDG_CACHE_HOME: '/home/dev/.cache' },
+      tmpdir: '/tmp',
+    });
+    expect(linuxRoot).toBe(path.posix.join('/home/dev/.cache', 'openspec', 'validate'));
+  });
+});
