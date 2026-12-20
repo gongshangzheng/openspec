@@ -1175,7 +1175,7 @@ const PLAN_READ_ONLY_CLI =
 const PLAN_WRITE_BLOCK_REASON =
   'Plan mode: only paths under openspec/ are writable. Discuss the OpenSpec change, then exit plan mode to touch code.';
 const PLAN_ASK_BLOCK_REASON =
-  'Plan mode is off: openspec_plan_ask is only available inside plan mode. Run /plan on to ask the user there.';
+  'Plan mode is off: openspec_plan_ask is only available inside plan mode. Run /plan to ask the user there.';
 const PLAN_SHELL_BLOCK_REASON =
   'Plan mode: this shell command may write files. Use read-only commands or the openspec CLI, or exit plan mode.';
 
@@ -1992,9 +1992,13 @@ export default function openspecExtension(pi: PiExtensionAPI): void {
     pi.registerCommand('plan', {
       description: 'Toggle plan mode: only openspec/ stays writable while planning.',
       handler: async (args, ctx) => {
-        const trimmed = typeof args === 'string' ? args.trim() : '';
-        const next = trimmed === 'on' ? true : trimmed === 'off' ? false : !planModeEnabled;
-        setPlanMode(next, ctx);
+        if (typeof args === 'string' && args.trim().length > 0) {
+          if (ctx && ctx.ui && typeof ctx.ui.notify === 'function') {
+            ctx.ui.notify('/plan is a toggle and takes no arguments.', 'info');
+          }
+          return;
+        }
+        setPlanMode(!planModeEnabled, ctx);
         if (ctx && ctx.ui && typeof ctx.ui.notify === 'function') {
           ctx.ui.notify(
             planModeEnabled ? 'Plan mode on: only openspec/ is writable.' : 'Plan mode off: all tools are available.',
