@@ -269,7 +269,7 @@ export async function startOrgTaskGraphServer(
     try {
       const watcher = fs.watch(directory, (event, filename) => {
         const file = filename?.toString();
-        if (change && file && file !== 'tasks.org' && file !== 'task-graph.json') return;
+        if (change && file && file !== 'tasks.org') return;
         refresh(change);
         if (event === 'rename' && change) {
           const timer = setTimeout(() => {
