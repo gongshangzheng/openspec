@@ -17,17 +17,16 @@ import {
 import { Validator } from './validation/validator.js';
 import { VALIDATION_MESSAGES } from './validation/constants.js';
 import type { ValidationIssue } from './validation/types.js';
+import { checkForbiddenModelViewSidecar } from './model/index.js';
 import {
-  checkForbiddenModelViewSidecar,
-  checkStateMachineModelFile,
-} from './model/index.js';
-import {
-  MODEL_FILENAME,
-  MODELS_DIR_NAME,
-  createModelPromotionTransaction,
-  planModelPromotion,
-  type ModelPromotionPlan,
-  type ModelPromotionTransaction,
+  FSMS_DIR_NAME,
+  checkLegacyModelInputs,
+  createFsmPromotionTransaction,
+  discoverChangeFsmFiles,
+  planFsmPromotions,
+  validateChangeFsmFile,
+  type FsmPromotionPlan,
+  type FsmPromotionTransaction,
 } from './models-apply.js';
 import { evaluateOrgTaskExecution } from './org-task-execution.js';
 import { OrgTaskParseError, parseOrgTasksDocument } from './parsers/org-tasks.js';
@@ -246,13 +245,18 @@ interface ArchiveResult {
     path: string;
     updated: boolean;
   };
+  fsmsPromoted?: Array<{
+    target: string;
+    path: string;
+    updated: boolean;
+  }>;
   /** Non-blocking spec-merge warnings (e.g. a REMOVED requirement that was already gone). */
   warnings?: string[];
 }
 
 async function validateChangeModelForArchive(
   changeDir: string,
-  modelsDir: string
+  fsmsDir: string
 ): Promise<ValidationIssue[]> {
   const issues: ValidationIssue[] = [];
   const sidecarIssue = checkForbiddenModelViewSidecar(changeDir);
@@ -260,39 +264,50 @@ async function validateChangeModelForArchive(
     issues.push(sidecarIssue);
   }
 
-  const modelPath = path.join(changeDir, MODEL_FILENAME);
-  let stat;
-  try {
-    stat = await fs.lstat(modelPath);
-  } catch (error) {
-    if (isMissingPathError(error)) {
-      return issues;
-    }
-    throw error;
-  }
+  issues.push(...(await checkLegacyModelInputs(changeDir, fsmsDir)));
 
-  try {
-    FileSystemUtils.assertPathWithin(changeDir, modelPath);
-    const resolvedStat = stat.isSymbolicLink() ? await fs.stat(modelPath) : stat;
-    if (!resolvedStat.isFile()) {
+  const fsmFiles = await discoverChangeFsmFiles(changeDir);
+  for (const file of fsmFiles) {
+    let stat;
+    try {
+      stat = await fs.lstat(file.filePath);
+    } catch (error) {
+      if (isMissingPathError(error)) {
+        continue;
+      }
+      throw error;
+    }
+
+    try {
+      FileSystemUtils.assertPathWithin(changeDir, file.filePath);
+      const resolvedStat = stat.isSymbolicLink() ? await fs.stat(file.filePath) : stat;
+      if (!resolvedStat.isFile()) {
+        issues.push({
+          level: 'ERROR',
+          path: file.relativePath,
+          message: `Expected "${file.relativePath}" to be a regular file.`,
+        });
+        continue;
+      }
+    } catch (error) {
       issues.push({
         level: 'ERROR',
-        path: modelPath,
-        message: `Expected "${MODEL_FILENAME}" to be a regular file.`,
+        path: file.relativePath,
+        message: error instanceof Error ? error.message : String(error),
       });
-      return issues;
+      continue;
     }
-  } catch (error) {
-    issues.push({
-      level: 'ERROR',
-      path: modelPath,
-      message: error instanceof Error ? error.message : String(error),
+
+    const content = await fs.readFile(file.filePath, 'utf-8');
+    const report = await validateChangeFsmFile(content, {
+      filePath: file.relativePath,
+      target: file.target,
+      fsmsDir,
+      strict: false,
     });
-    return issues;
+    issues.push(...report.issues);
   }
 
-  const report = await checkStateMachineModelFile(modelPath, { strict: false, modelsDir });
-  issues.push(...report.issues);
   return issues;
 }
 
@@ -1528,16 +1543,16 @@ export class ArchiveCommand {
     const mainSpecsDir = root.specsDir;
 
     const openspecDir = path.dirname(changesDir);
-    const modelsDir = path.join(openspecDir, MODELS_DIR_NAME);
+    const fsmsDir = path.join(openspecDir, FSMS_DIR_NAME);
 
-    // openspec/, changes/, specs/ and models/ may be project-owned symlinks to another
+    // openspec/, changes/, specs/ and fsms/ may be project-owned symlinks to another
     // directory; archive/ may not leave the changes directory it lives in.
     for (const [allowedDirectory, managedDir, allowLinkedLeaf] of [
       [root.path, openspecDir, true],
       [openspecDir, changesDir, true],
       [changesDir, archiveDir, false],
       [openspecDir, mainSpecsDir, true],
-      [openspecDir, modelsDir, true],
+      [openspecDir, fsmsDir, true],
     ] as const) {
       try {
         if (allowLinkedLeaf) {
@@ -1771,8 +1786,8 @@ export class ArchiveCommand {
         }
       }
 
-      // Full fallback Model and Graph checks always read directly from disk and bypass incremental caches.
-      const modelIssues = (await validateChangeModelForArchive(changeDir, modelsDir)).filter(
+      // Full fallback FSM and Graph checks always read directly from disk and bypass incremental caches.
+      const modelIssues = (await validateChangeModelForArchive(changeDir, fsmsDir)).filter(
         (issue) => !reportedIssueKeys.has(`${issue.level}:${issue.message}`)
       );
       if (modelIssues.length > 0) {
@@ -1788,8 +1803,8 @@ export class ArchiveCommand {
         if (!json) {
           console.log(
             hasModelErrors
-              ? chalk.red(`\nValidation errors in ${MODEL_FILENAME}:`)
-              : chalk.yellow(`\nValidation warnings in ${MODEL_FILENAME}:`)
+              ? chalk.red(`\nValidation errors in ${FSMS_DIR_NAME}/:`)
+              : chalk.yellow(`\nValidation warnings in ${FSMS_DIR_NAME}/:`)
           );
           for (const issue of modelIssues) {
             if (issue.level === 'ERROR') {
@@ -2023,16 +2038,16 @@ export class ArchiveCommand {
       ? await fingerprintPortableContent(path.join(changeDir, METADATA_FILENAME))
       : undefined;
 
-    let modelPlan: ModelPromotionPlan;
+    let fsmPlans: FsmPromotionPlan[];
     try {
-      modelPlan = await planModelPromotion(changeDir, modelsDir, { openspecDir });
+      fsmPlans = await planFsmPromotions(changeDir, fsmsDir, { openspecDir });
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       if (json) {
         throw new ArchiveBlockedError(
           'archive_model_promotion_failed',
           message,
-          'Fix the model.mmd metadata target and rerun. No files were changed.'
+          'Fix the fsms/<name>.mmd definition and rerun. No files were changed.'
         );
       }
       console.log(chalk.red(message));
@@ -2050,13 +2065,11 @@ export class ArchiveCommand {
       // Handle spec updates unless skipSpecs flag is set
       let specsUpdated = false;
       let totals: ArchiveResult['totals'];
-      let modelPromoted: ArchiveResult['modelPromoted'];
+      let fsmsPromoted: ArchiveResult['fsmsPromoted'];
       const specWarnings: string[] = [];
       let changeArchived = false;
-      const createModelTx = (): ModelPromotionTransaction | undefined =>
-        modelPlan.kind === 'persistent'
-          ? createModelPromotionTransaction(modelPlan, { openspecDir })
-          : undefined;
+      const createFsmTxs = (): FsmPromotionTransaction[] =>
+        fsmPlans.map((plan) => createFsmPromotionTransaction(plan, { openspecDir }));
       if (options.skipSpecs) {
       if (!json) {
         console.log('Skipping spec updates (--skip-specs flag provided).');
@@ -2408,7 +2421,7 @@ export class ArchiveCommand {
           );
 
           const mutationAttempts = new Set<string>();
-          const modelTx = createModelTx();
+          const fsmTxs = createFsmTxs();
           try {
             // All validations passed; write files and display counts
             const writeTotals = { added: 0, modified: 0, removed: 0, renamed: 0 };
@@ -2655,20 +2668,20 @@ export class ArchiveCommand {
                   }
                 }
               }
-              if (modelTx) {
-                const archivedModel = path.join(archivePath, MODEL_FILENAME);
+              for (const fsmTx of fsmTxs) {
+                const archivedFsm = path.join(archivePath, fsmTx.plan.relativeSourcePath);
                 if (
-                  (await fingerprintPortableContent(archivedModel)) !==
-                  `file:${modelTx.plan.sourceSha256}`
+                  (await fingerprintPortableContent(archivedFsm)) !==
+                  `file:${fsmTx.plan.sourceSha256}`
                 ) {
                   throw new Error(
-                    `The archived ${MODEL_FILENAME} changed during the final move.`
+                    `The archived ${fsmTx.plan.relativeSourcePath} changed during the final move.`
                   );
                 }
               }
             };
-            if (modelTx) {
-              await modelTx.apply();
+            for (const fsmTx of fsmTxs) {
+              await fsmTx.apply();
             }
             await options.beforeArchiveMove?.();
             await moveDirectory(changeDir, archivePath, {
@@ -2677,12 +2690,12 @@ export class ArchiveCommand {
             changeArchived = true;
             await verifyArchivedDeltas();
             await finalizeRetirementBackups(specSnapshots, mainSpecsDir);
-            if (modelTx) {
-              modelPromoted = {
-                target: modelTx.plan.target,
-                path: modelTx.plan.targetPath,
-                updated: modelTx.plan.exists,
-              };
+            if (fsmTxs.length > 0) {
+              fsmsPromoted = fsmTxs.map((fsmTx) => ({
+                target: fsmTx.plan.target,
+                path: fsmTx.plan.targetPath,
+                updated: fsmTx.plan.exists,
+              }));
             }
           } catch (error) {
             if (error instanceof MoveDestinationRetainedError) {
@@ -2712,15 +2725,17 @@ export class ArchiveCommand {
                   : new Error(String(rollbackError))
               );
             }
-            if (modelTx?.applied) {
-              try {
-                await modelTx.rollback();
-              } catch (rollbackError) {
-                rollbackErrors.push(
-                  rollbackError instanceof Error
-                    ? rollbackError
-                    : new Error(String(rollbackError))
-                );
+            for (const fsmTx of [...fsmTxs].reverse()) {
+              if (fsmTx.applied) {
+                try {
+                  await fsmTx.rollback();
+                } catch (rollbackError) {
+                  rollbackErrors.push(
+                    rollbackError instanceof Error
+                      ? rollbackError
+                      : new Error(String(rollbackError))
+                  );
+                }
               }
             }
             if (changeArchived) {
@@ -2755,10 +2770,10 @@ export class ArchiveCommand {
         archiveClaim = await claimArchiveDestination(archivePath, archiveName);
         await assertArchiveDestinationAvailable(archivePath, archiveName);
 
-        const modelTx = createModelTx();
+        const fsmTxs = createFsmTxs();
         try {
-          if (modelTx) {
-            await modelTx.apply();
+          for (const fsmTx of fsmTxs) {
+            await fsmTx.apply();
           }
           // Create archive directory if needed
           await fs.mkdir(archiveDir, { recursive: true });
@@ -2767,38 +2782,50 @@ export class ArchiveCommand {
           // Move change to archive (uses copy+remove on EPERM/EXDEV, e.g. Windows)
           await moveDirectory(changeDir, archivePath);
           changeArchived = true;
-          if (modelTx) {
-            modelPromoted = {
-              target: modelTx.plan.target,
-              path: modelTx.plan.targetPath,
-              updated: modelTx.plan.exists,
-            };
+          if (fsmTxs.length > 0) {
+            fsmsPromoted = fsmTxs.map((fsmTx) => ({
+              target: fsmTx.plan.target,
+              path: fsmTx.plan.targetPath,
+              updated: fsmTx.plan.exists,
+            }));
           }
         } catch (error) {
           if (error instanceof MoveDestinationRetainedError) {
             changeArchived = true;
             throw error;
           }
-          if (modelTx?.applied) {
-            try {
-              await modelTx.rollback();
-            } catch (rollbackError) {
-              const original = error instanceof Error ? error.message : String(error);
-              const rb = rollbackError instanceof Error ? rollbackError.message : String(rollbackError);
-              throw new Error(`${original} Rollback also failed: ${rb}`);
+          const rollbackErrors: Error[] = [];
+          for (const fsmTx of [...fsmTxs].reverse()) {
+            if (fsmTx.applied) {
+              try {
+                await fsmTx.rollback();
+              } catch (rollbackError) {
+                rollbackErrors.push(
+                  rollbackError instanceof Error
+                    ? rollbackError
+                    : new Error(String(rollbackError))
+                );
+              }
             }
+          }
+          if (rollbackErrors.length > 0) {
+            const original = error instanceof Error ? error.message : String(error);
+            throw new Error(
+              `${original} Rollback also failed: ${rollbackErrors.map(({ message }) => message).join(' ')}`
+            );
           }
           throw error;
         }
       }
 
+      const modelPromoted = fsmsPromoted?.[0];
       if (!json) {
-        if (modelPromoted) {
+        for (const promoted of fsmsPromoted ?? []) {
           const displayModelPath = isStoreSelectedRoot(root)
-            ? modelPromoted.path
-            : path.join('openspec', MODELS_DIR_NAME, `${modelPromoted.target}.mmd`);
+            ? promoted.path
+            : path.relative(root.path, promoted.path);
           console.log(
-            `Model promoted to ${displayModelPath} (${modelPromoted.updated ? 'updated' : 'created'}).`
+            `FSM promoted to ${displayModelPath} (${promoted.updated ? 'updated' : 'created'}).`
           );
         }
         console.log(`Change '${changeName}' archived as '${archiveName}'.`);
@@ -2811,6 +2838,7 @@ export class ArchiveCommand {
         specsUpdated,
         ...(totals ? { totals } : {}),
         ...(modelPromoted ? { modelPromoted } : {}),
+        ...(fsmsPromoted && fsmsPromoted.length > 0 ? { fsmsPromoted } : {}),
         ...(specWarnings.length > 0 || unknownMetadataWarning
           ? {
               warnings: unknownMetadataWarning
