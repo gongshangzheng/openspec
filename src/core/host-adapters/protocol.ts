@@ -14,7 +14,7 @@ const DEFAULT_CLI_BIN_PATH = path.resolve(
   '..',
   '..',
   'bin',
-  'openspec.js'
+  'tspec.js'
 );
 
 /** Raw stdout/stderr/exitCode captured from an OpenSpec CLI invocation. */
@@ -113,7 +113,7 @@ export class HostAdapterProtocolError extends Error {
   }
 }
 
-/** Create the default child-process CLI executor targeting `bin/openspec.js`. */
+/** Create the default child-process CLI executor targeting `bin/tspec.js`. */
 export function createOpenSpecCliExecutor(
   options: { binPath?: string } = {}
 ): HostAdapterCliExecutor {

@@ -3040,7 +3040,7 @@ function planOrgTaskMutationInternal(
       break;
     case 'split':
       if (commit && commit.previewHash === undefined) {
-        const example = `openspec task split id:${normalized.taskId} --change <name> --mode ${normalized.mode ?? 'children'} --into '{"id":"a","title":"Part A","criteria":"Tests pass"}' --into '{"id":"b","title":"Part B","criteria":"Tests pass"}' --preview`;
+        const example = `tspec task split id:${normalized.taskId} --change <name> --mode ${normalized.mode ?? 'children'} --into '{"id":"a","title":"Part A","criteria":"Tests pass"}' --into '{"id":"b","title":"Part B","criteria":"Tests pass"}' --preview`;
         throw new OrgTaskEditError(
           `Splitting a task requires --preview and a matching --preview-hash. Step 1: run '${example}'; step 2: re-run with --preview-hash <hash>.`,
           'split_preview_required',

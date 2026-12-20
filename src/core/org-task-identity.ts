@@ -50,12 +50,12 @@ export function checkOpenOrgTaskParent(
   if (parentTask.task.state === 'CANCELLED') {
     const message =
       `Parent task '${parentPosition}' is CANCELLED. Create the task under the next open parent, ` +
-      `or reopen the parent first with 'openspec task reopen'.`;
+      `or reopen the parent first with 'tspec task reopen'.`;
     return {
       valid: false as const,
       code: 'parent_closed',
       message,
-      fix: `Reopen the parent with 'openspec task reopen ${parentPosition}' (a DONE leaf under it, for a parent task), or attach the new task under the next open parent.`,
+      fix: `Reopen the parent with 'tspec task reopen ${parentPosition}' (a DONE leaf under it, for a parent task), or attach the new task under the next open parent.`,
     };
   }
   if (parentTask.task.state === 'DONE' && options.reopenDoneParent !== true) {
