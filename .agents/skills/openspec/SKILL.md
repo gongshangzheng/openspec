@@ -7,7 +7,7 @@ compatibility: Requires tspec CLI.
 metadata:
   author: tspec
   version: "1.0"
-  references: "765175bac9f5"
+  references: "8f64a7674914"
 ---
 
 OpenSpec helps people and coding agents agree on what software should do, and keeps that agreement true as the code changes. Each change is planned as an update to the specs, reviewed before code is written, and merged into them once it is built.

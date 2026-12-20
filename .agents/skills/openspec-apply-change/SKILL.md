@@ -13,7 +13,7 @@ Implement tasks from an OpenSpec change.
 
 **Org syntax for `.org` change documents (mandatory)**
 - All `.org` change documents (`proposal.org`, `design.org`, `tasks.org`, `specs/**/*.org`) MUST use Org syntax (Org headings, property drawers, lists, inline code, source blocks, tables); never use Markdown syntax.
-- Honor the `syntaxHint` returned by `openspec instructions <artifact-id> --change "<name>" --json`, follow its `template`, and keep `tasks.org` in the `leaf-v1` Org model.
+- Honor the `syntaxHint` returned by `tspec instructions <artifact-id> --change "<name>" --json`, follow its `template`, and keep `tasks.org` in the `leaf-v1` Org model.
 
 **Living change:** Change documents and tasks are living: when new facts, constraints, errors, or missed tasks appear, check and update proposal, design, specs, and tasks as needed (including inserting or splitting tasks), following Org syntax and existing CLI steps.
 
@@ -94,7 +94,7 @@ Implement tasks from an OpenSpec change.
    Read every file path listed under `contextFiles` from the apply instructions output.
    The files depend on the schema being used:
    - **spec-driven**: proposal, specs, design, tasks
-   - **Org schemas (`spec-driven-org` or custom `.org` forks)**: native `.org` 5-file layout (`proposal.org`, `specs/<capability-path>/spec.org`, optional `design.org`, optional `model.mmd`, `tasks.org`) returned in `contextFiles` — never create or maintain a `tasks.md` projection or `model.view.json`
+   - **Org schemas (`spec-driven-org` or custom `.org` forks)**: native `.org` artifact layout (`proposal.org`, `specs/<capability-path>/spec.org`, optional `design.org`, optional `fsms/<name>.mmd`, `tasks.org`) returned in `contextFiles` — never create or maintain a `tasks.md` projection or `model.view.json`
    - Other schemas: follow the contextFiles from CLI output
 
    Do not copy `context` or `operationGuidance` verbatim into implementation
