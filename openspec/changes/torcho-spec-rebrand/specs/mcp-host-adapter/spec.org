@@ -1,0 +1,31 @@
+* MODIFIED Requirements
+
+** Requirement: Serve MCP tools over newline-delimited JSON-RPC 2.0 stdio
+The ~tspec mcp~ command SHALL implement a newline-delimited JSON-RPC 2.0 stdio MCP server handling ~initialize~, ~notifications/initialized~, ~ping~, ~tools/list~, and ~tools/call~ using only ~stdout~ for JSON-RPC messages and ~stderr~ for diagnostics, advertising only the pure ~torcho-spec~ task and validation tools with the ~tspec_*~ prefix.
+
+*** Scenario: Complete MCP handshake and tool discovery over stdio
+- *WHEN* an MCP client launches ~tspec mcp~ and sends ~initialize~, ~notifications/initialized~, ~ping~, and ~tools/list~
+- *THEN* the server responds with valid single-line JSON-RPC 2.0 payloads on ~stdout~ advertising ~tools~ capability and listing only ~tspec_*~ task and validation tools (omitting legacy ~openspec_*~ names, worktree tools, and workspace tools)
+- *AND* no non-JSON-RPC log lines are emitted to ~stdout~
+
+*** Scenario: Unknown methods and malformed JSON return standard JSON-RPC errors
+- *WHEN* a client sends malformed JSON or an unknown JSON-RPC method with an ~id~
+- *THEN* the server responds with JSON-RPC error ~-32700~ or ~-32601~ while keeping the stdio loop alive
+
+** Requirement: Synchronize project-scoped MCP config for Codex and Antigravity CLI
+The registered ~mcpHostAdapter~ SHALL manage ~# BEGIN TSPEC MANAGED MCP~ blocks in ~.codex/config.toml~ for ~codex~ and marker-guarded ~.agents/plugins/tspec/~ MCP config files (~plugin.json~, ~mcp_config.json~, and ~.tspec-managed~) for ~antigravity~, preserving user-owned definitions and global configuration across macOS, Linux, and Windows.
+
+*** Scenario: Codex managed block preserves unrelated TOML and user-owned servers
+- *WHEN* ~codex~ is enabled during ~tspec init~ or ~tspec update~
+- *THEN* ~.codex/config.toml~ receives ~# BEGIN TSPEC MANAGED MCP~ ... ~# END TSPEC MANAGED MCP~ with ~[mcp_servers.tspec]~ (~command = "tspec"~, ~args = ["mcp"]~) while unrelated TOML tables and comments remain intact
+- *AND* if a user already defined ~[mcp_servers.tspec]~ outside the managed block, the adapter leaves it untouched
+
+*** Scenario: Antigravity plugin sync respects managed marker and per-host toggles
+- *WHEN* ~antigravity~ is enabled and later disabled via ~adapters.mcp.hosts.antigravity: false~ while ~codex~ remains enabled
+- *THEN* sync creates ~.agents/plugins/tspec/plugin.json~, ~mcp_config.json~, and ~.tspec-managed~ using ~path.join()~
+- *AND* disabling ~antigravity~ removes only the managed plugin files while keeping ~.codex/config.toml~ active and leaving any user-owned ~.agents/plugins/tspec/~ lacking ~.tspec-managed~ untouched
+
+*** Scenario: Removal and dry-run planning respect project boundaries on all platforms
+- *WHEN* ~adapters.mcp.enabled: false~ or ~tspec update --dry-run~ runs on POSIX or Windows paths
+- *THEN* removal strips only the Codex managed block (deleting ~.codex/config.toml~ only if empty) and removes all managed Antigravity plugin files and empty ~tspec/~ / ~plugins/~ directories without touching global config files
+- *AND* ~--dry-run~ reports exact planned paths through ~context.view~ and ~context.ops~ without writing to disk

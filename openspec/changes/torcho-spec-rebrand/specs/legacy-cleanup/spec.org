@@ -1,0 +1,20 @@
+* ADDED Requirements
+
+** Requirement: Full cutover without migrate command or legacy fallback
+The ~torcho-spec~ CLI SHALL perform a full cutover to ~tspec~ naming, ~tspec/~ (or configured override such as ~.torcho/tspec/~), ~#+TSPEC_TASK_MODEL: leaf-v1~, ~TSPEC_*~ environment variables, and ~tspec_*~ tool prefixes without providing a ~tspec migrate~ command or silently falling back to legacy ~openspec/~ directories, headers, or error codes.
+
+*** Scenario: Reject migrate subcommand
+- *WHEN* a user invokes ~tspec migrate~
+- *THEN* the CLI exits non-zero as an unknown command and does not perform implicit directory migration
+
+*** Scenario: Refuse silent fallback when only legacy openspec directory exists
+- *WHEN* a repository contains ~openspec/~ without the resolved ~tspec/~ (or configured override) directory
+- *THEN* ~tspec~ reports a missing planning root error with an actionable manual move instruction and does not read ~openspec/~
+
+*** Scenario: Reject legacy Org task model directive
+- *WHEN* a task manifest starts with ~#+OPENSPEC_TASK_MODEL: leaf-v1~ instead of ~#+TSPEC_TASK_MODEL: leaf-v1~
+- *THEN* the parser exits non-zero with a clear directive error naming ~#+TSPEC_TASK_MODEL: leaf-v1~
+
+*** Scenario: Preserve locally installed openspec binary until dual-repo acceptance completes
+- *WHEN* ~torcho-spec~ and ~torcho-core~ switch to ~tspec~ during the cutover waves
+- *THEN* automated cutover tasks do not uninstall or unlink the host machine's existing global ~openspec~ command until dual-repo migration acceptance passes and the user explicitly authorizes removal

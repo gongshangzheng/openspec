@@ -1,0 +1,42 @@
+* MODIFIED Requirements
+
+** Requirement: Load project config from openspec/config.yaml
+The system SHALL read and parse the project configuration file located at ~config.yaml~ inside the resolved planning root (default ~tspec/config.yaml~, or the configured override such as ~.torcho/tspec/config.yaml~) relative to the project root, without silently falling back to legacy ~openspec/config.yaml~.
+
+*** Scenario: Valid config file exists
+- *WHEN* ~tspec/config.yaml~ exists with valid YAML content and no override is set
+- *THEN* system parses the file and returns a ProjectConfig object
+
+*** Scenario: Valid config file exists at overridden planning root
+- *WHEN* planning root is overridden to ~.torcho/tspec~ and ~.torcho/tspec/config.yaml~ exists with valid YAML content
+- *THEN* system parses ~.torcho/tspec/config.yaml~ and returns a ProjectConfig object
+
+*** Scenario: Config file does not exist
+- *WHEN* ~config.yaml~ does not exist at the resolved planning root
+- *THEN* system returns null without error and does not read legacy ~openspec/config.yaml~
+
+*** Scenario: Config file has invalid YAML syntax
+- *WHEN* ~config.yaml~ at the resolved planning root contains malformed YAML
+- *THEN* system logs a warning message and returns null
+
+*** Scenario: Config file has valid YAML but invalid schema
+- *WHEN* ~config.yaml~ at the resolved planning root contains valid YAML that fails Zod schema validation
+- *THEN* system logs a warning message with validation details and returns null
+
+* ADDED Requirements
+
+** Requirement: Configurable planning root override
+The system SHALL resolve the planning root relative to the repository root using ~path.join()~ and ~path.resolve()~, defaulting to ~tspec/~ when no override is configured and rejecting invalid or escaping override paths immediately.
+
+*** Scenario: Default root is tspec tracked by Git
+- *WHEN* no planning root override is provided
+- *THEN* the resolved planning root is ~path.join(repoRoot, 'tspec')~
+
+*** Scenario: Override selects .torcho/tspec inside repository boundary
+- *WHEN* planning root override is set to ~.torcho/tspec~ (via project configuration or ~TSPEC_DIR~)
+- *THEN* the resolved planning root is ~path.join(repoRoot, '.torcho', 'tspec')~
+- *AND* the resolved path stays contained inside ~repoRoot~ on macOS, Linux, and Windows
+
+*** Scenario: Escaping or empty override path fails immediately
+- *WHEN* planning root override is empty or resolves outside ~repoRoot~
+- *THEN* the CLI exits non-zero with a clear diagnostic error instead of falling back to ~tspec/~ or ~openspec/~

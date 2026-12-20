@@ -1,0 +1,27 @@
+* MODIFIED Requirements
+
+** Requirement: Report the installed version
+The system SHALL provide a ~tspec version~ command that reports the running ~torcho-spec~ version (starting at ~0.1.0~) and install context without requiring a ~tspec~ project or contacting the network.
+
+*** Scenario: Human-readable version report
+- *WHEN* a user runs ~tspec version~
+- *THEN* the command reports the running ~torcho-spec~ version (such as ~0.1.0~)
+- *AND* identifies the install's package manager and scope when they can be determined
+- *AND* exits successfully without contacting a registry
+
+*** Scenario: Machine-readable version report
+- *WHEN* a user runs ~tspec version --json~
+- *THEN* stdout contains one valid JSON document
+- *AND* the document contains ~schemaVersion: 1~, ~version~, and ~install~
+- *AND* ~install~ contains ~location~, ~packageManager~, and ~scope~
+- *AND* ~scope~ is one of ~global~, ~project~, ~temporary~, or ~source~
+- *AND* values that cannot be determined are represented as ~null~
+
+*** Scenario: Source checkout
+- *WHEN* the running CLI is a source checkout
+- *THEN* the command reports ~scope~ as ~source~
+- *AND* it does not claim that a package manager owns the checkout
+
+*** Scenario: Existing version flag remains compatible
+- *WHEN* a user runs ~tspec --version~
+- *THEN* stdout reports the running ~torcho-spec~ version and exits successfully

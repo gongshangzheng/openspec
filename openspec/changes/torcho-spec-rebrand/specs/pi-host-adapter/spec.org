@@ -1,0 +1,26 @@
+* MODIFIED Requirements
+
+** Requirement: Register zero-dependency portable Pi tools with direct CLI execution
+Generated ~.pi/extensions/tspec.ts~ SHALL remain zero-dependency without hardcoded checkout paths, reading ~TSPEC_BIN~ and optional ~TSPEC_CLI_ARGS~ to register only pure ~torcho-spec~ task and validation tools (~tspec_task_list~, ~tspec_task_show~, ~tspec_task_next~ with optional ~role~, ~runnable~, and ~waves~, ~tspec_task_ready~, ~tspec_validate~), without registering worktree or workspace tools or calling ~ctx.ui.confirm~.
+
+*** Scenario: Portable tool, command, and archive-reminder hook registration without external imports
+- *WHEN* generated ~.pi/extensions/tspec.ts~ is loaded in an isolated test context or Pi host
+- *THEN* the extension registers only ~tspec_task_list~, ~tspec_task_show~, ~tspec_task_next~, ~tspec_task_ready~, and ~tspec_validate~ using plain JSON Schema parameter objects
+- *AND* it uses only Node.js built-ins and the ~tspec~ CLI, omitting legacy ~openspec_*~ tool names and ~OPENSPEC_BIN~ / ~OPENSPEC_CLI_ARGS~ lookups
+
+*** Scenario: Direct task start execution supports optional role without confirmation
+- *WHEN* ~tspec_task_next~ is called with ~start: true~ and optional ~role~
+- *THEN* the tool directly executes ~tspec task next --start --json~, forwarding ~--role~ when specified, without calling ~ctx.ui.confirm~
+
+*** Scenario: Structured CLI errors and store scoping propagate without fallback
+- *WHEN* a task tool or ~tspec_validate~ is invoked with ~--store~, invalid arguments, or a CLI lock/validation failure
+- *THEN* arguments and working directory (resolved via ~path.resolve()~) are forwarded verbatim to ~tspec~, and raw CLI ~code~, ~message~, and ~fix~ diagnostics are surfaced as errors without silent fallback
+
+*** Scenario: Ready candidates and waves are reachable from Pi
+- *WHEN* ~tspec_task_next~ is called with ~runnable: true~ and ~waves: true~
+- *THEN* the tool forwards ~--runnable --waves --json~ and returns the exact CLI ~waves~ payload unchanged
+
+*** Scenario: Role and effort hints pass through unchanged
+- *GIVEN* a task declares ~:ROLE: verifier~ and ~:EFFORT: S~
+- *WHEN* Pi reads tasks or waves
+- *THEN* returned ~taskRole~ and ~effort~ match the manifest verbatim

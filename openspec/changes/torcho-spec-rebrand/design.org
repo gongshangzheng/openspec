@@ -1,0 +1,85 @@
+#+TITLE: torcho-spec（tspec）一次性全量切换设计
+
+* Context
+
+本设计依据 ~proposal.org~（已收敛 ~item 176~ 全部决策）与 ~docs/design-principles-summary.org~ 编写，规定 ~torcho-spec@0.1.0~（CLI：~tspec~）及 ~torcho-core~ 的一次性全量切换边界、模块映射、目录覆盖机制、无回退错误处理与并行执行波次。
+
+核心约束：
+- 一次性全量切换：不保留旧错误码、旧环境变量、旧工具前缀、旧适配器包名或旧指令头的双轨兼容层。
+- 不提供 ~tspec migrate~ 子命令，不静默回退读取旧 ~openspec/~ 目录。
+- 跨平台支持 macOS、Linux 与 Windows；所有路径构造与比较均使用 ~path.join()~ 与 ~path.resolve()~，不硬编码斜杠，不假设文件系统大小写敏感。
+- 切换期间保留本机当前全局安装的 ~openspec~ 命令；只有在 ~torcho-spec~ 与 ~torcho-core~ 双仓迁移验收通过并由用户确认后，才执行最后一步显式移除。
+
+* Identifier Mapping
+
+下表给出本轮一次性切换的完整新旧标识映射，实现与测试严格按此表对齐，不新增临时别名：
+
+| 类别 | 旧值 | 新值 | 主要落点 |
+|---|---|---|---|
+| npm 包名与版本 | ~@fission-ai/openspec@2.4.0-fork.2~ | ~torcho-spec@0.1.0~ | ~package.json~、~scripts/~ |
+| CLI 二进制入口 | ~openspec~（~bin/openspec.js~） | ~tspec~（~bin/tspec.js~） | ~package.json~、~bin/~、~src/cli/~ |
+| 默认规划根目录常量 | ~OPENSPEC_DIR_NAME = 'openspec'~ | ~TSPEC_DIR_NAME = 'tspec'~ | ~src/core/project-dir.ts~ 及 7 个引用文件 |
+| 全局配置目录名 | ~GLOBAL_CONFIG_DIR_NAME = 'openspec'~ | ~GLOBAL_CONFIG_DIR_NAME = 'tspec'~ | ~src/core/global-config.ts~ |
+| 系统缓存目录名 | ~openspec~ / ~openspec-cache~ | ~tspec~ / ~tspec-cache~ | ~src/core/org-task-graph-store.ts~ |
+| Org 任务模型指令头 | ~#+OPENSPEC_TASK_MODEL: leaf-v1~ | ~#+TSPEC_TASK_MODEL: leaf-v1~ | ~src/core/parsers/org-tasks.ts~、模板与测试 |
+| 环境变量 | ~OPENSPEC_BIN~、~OPENSPEC_CLI_ARGS~、~OPENSPEC_CONCURRENCY~、~OPENSPEC_NO_COMPLETIONS~、~OPENSPEC_NO_AUTO_CONFIG~、~OPENSPEC_SKILLS_SCOPE~、~OPENSPEC_NO_UPDATE_CHECK~、~OPENSPEC_NO_ANIMATION~ | ~TSPEC_BIN~、~TSPEC_CLI_ARGS~、~TSPEC_CONCURRENCY~、~TSPEC_NO_COMPLETIONS~、~TSPEC_NO_AUTO_CONFIG~、~TSPEC_SKILLS_SCOPE~、~TSPEC_NO_UPDATE_CHECK~、~TSPEC_NO_ANIMATION~ | ~src/commands/validate.ts~、~src/core/completion-tip.ts~、~src/core/completions/installers/~、~src/core/init.ts~、~src/core/update.ts~、~src/core/version-check.ts~、~src/integrations/pi/adapter.ts~、~src/ui/welcome-screen.ts~ |
+| MCP 服务与工具前缀 | ~openspec mcp~、~openspec_*~、~[mcp_servers.openspec]~、~# BEGIN OPENSPEC MANAGED MCP~、~.agents/plugins/openspec/~ | ~tspec mcp~、~tspec_*~、~[mcp_servers.tspec]~、~# BEGIN TSPEC MANAGED MCP~、~.agents/plugins/tspec/~ | ~src/integrations/mcp/~ |
+| Pi 扩展与工具前缀 | ~.pi/extensions/openspec.ts~、~openspec_*~ | ~.pi/extensions/tspec.ts~、~tspec_*~ | ~src/integrations/pi/adapter.ts~ |
+| ~torcho-core~ 图错误码 | ~openspec_unavailable~ / ~openspec_unreadable~ | ~tspec_unavailable~ / ~tspec_unreadable~ | ~crates/herdr-core/src/orchestration/graph.rs~ |
+| ~torcho-core~ Web 适配器 | ~web/live-task-graph/packages/adapter-openspec~（~@live-task-graph/adapter-openspec~） | ~web/live-task-graph/packages/adapter-tspec~（~@live-task-graph/adapter-tspec~） | ~torcho-core/web/live-task-graph/packages/~ |
+
+说明：本轮不更改 ~spec-driven-org~ 的 schema 内部模型与无头 JSON 字段契约；若 ~torcho-core~ 侧存在 ~schema/workflow~ 的字面引用，按仓库约定在对应任务中一并核对并对齐 ~tspec~ 路径。
+
+* Planning Root Override Architecture
+
+规划根目录解析模块（~src/core/project-dir.ts~、~src/core/planning-home.ts~、~src/core/root-selection.ts~）按单一职责与显式优先级工作：
+
+1. 默认规划根目录为 ~path.join(repoRoot, TSPEC_DIR_NAME)~，即仓库根 ~tspec/~（纳入 Git 跟踪）。
+2. 支持显式覆盖配置，允许将规划根目录指定为仓库内相对路径（例如 ~torcho~ 项目设为 ~.torcho/tspec~）：
+   - 优先级顺序：CLI 参数或显式 ~TSPEC_DIR~ 环境变量（如提供）优先于项目级覆盖声明（如仓库根配置文件或宿主项目配置），未声明时使用默认 ~tspec/~。
+   - 边界校验：覆写路径必须是解析后位于仓库根边界内的有效相对路径（通过 ~path.resolve()~ 与 containment 校验拒绝路径穿越、空字符串或绝对越界路径）。
+   - ~.torcho/tspec/~ 与 ~.gitignore~：CLI 不自动修改用户仓库的 ~.gitignore~，也不强制写入 ~!.torcho/tspec/~；仅在文档与提示中按需说明，如仓库默认忽略 ~.torcho/~ 且用户希望跟踪规划文档，由用户自行添加放行规则。
+3. 严禁静默回退：当解析出的规划根目录不存在而仓库中仍存在旧 ~openspec/~ 目录时，CLI 直接报错并提示将目录手动重命名/移至目标路径（~tspec/~ 或已配置的 ~.torcho/tspec/~），不自动读取 ~openspec/~，也不提供 ~tspec migrate~。
+
+* Cross-Repo Boundaries & Error Handling
+
+** torcho-spec 仓库职责
+
+- 维护 ~torcho-spec@0.1.0~ 包元数据、~tspec~ 可执行入口、规划根目录常量与覆写解析、全局配置与缓存目录、~#+TSPEC_TASK_MODEL: leaf-v1~ 解析器、CLI 命令与补全、工作流模板与生成技能、MCP/Pi/Emacs 宿主适配器，以及文档与测试套件。
+- 严格区分错误来源：旧指令头 ~#+OPENSPEC_TASK_MODEL:~、旧目录 ~openspec/~ 与无效覆写路径均立即返回结构化错误码与 1 行可执行的手动修正指引。
+
+** torcho-core 仓库职责
+
+- ~crates/herdr-core/src/orchestration/graph.rs~ 改为调用 ~tspec~ 可执行文件，读取覆写后的规划根目录（~.torcho/tspec~ 或仓库配置的规划根），错误码切换为 ~tspec_unavailable~ / ~tspec_unreadable~。
+- ~crates/herdr-core/src/skill/~ 与 ~skills/~ 同步更新为 ~tspec~ 命令与 ~.torcho/tspec/~ 路径。
+- ~web/live-task-graph/packages/adapter-openspec~ 迁移为 ~web/live-task-graph/packages/adapter-tspec~（~@live-task-graph/adapter-tspec~），并更新工作区引用。
+- 根规划目录迁入 ~.torcho/tspec/~；不自动修改用户仓库 ~.gitignore~（是否放行 ~!.torcho/tspec/~ 由用户按需自行决定）。
+
+* Parallel Wave Decomposition
+
+实现任务按独占文件域拆分为 5 个互斥波次，确保同波次内零文件冲突、可安全并行派发：
+
+- *Wave 1（基础入口与常量，3 个并行叶子）*：
+  - 1.1 包名/版本 ~0.1.0~ 与 ~bin/tspec.js~（~package.json~、~bin/**~、~scripts/**~、~build.js~）。
+  - 1.2 规划根目录常量 ~TSPEC_DIR_NAME~、覆写配置解析与无回退校验（~src/core/project-dir.ts~、~src/core/project-config.ts~、~src/core/root-selection.ts~、~src/core/planning-home.ts~、~src/core/openspec-root.ts~、~src/core/config.ts~）。
+  - 1.3 全局配置目录、系统缓存名、~#+TSPEC_TASK_MODEL:~ 与独立 UI/提示环境变量（~src/core/global-config.ts~、~src/core/org-task-graph-store.ts~、~src/core/parsers/org-tasks.ts~、~src/core/version-check.ts~、~src/core/completion-tip.ts~、~src/ui/welcome-screen.ts~）。
+- *Wave 2（核心实现与生成物，3 个并行叶子，依赖 Wave 1）*：
+  - 2.1 CLI 命令、校验与补全注册表（~src/cli/**~、~src/commands/**~、~src/core/completions/**~、~src/utils/**~）。
+  - 2.2 工作流模板、~skills/~ 与 ~.agents/skills/~ 全量重生成（~src/core/templates/**~、~src/core/shared/**~、~skills/**~、~.agents/skills/**~）。
+  - 2.3 MCP/Pi/Emacs 宿主适配器与 ~TSPEC_*~ 环境变量（~src/integrations/**~、~editors/emacs/**~）。
+- *Wave 3（文档、测试与跨平台 CI，2 个并行叶子，依赖 Wave 2）*：
+  - 3.1 ~docs-lab/~、根说明与全量 vitest 断言对齐（~docs-lab/**~、~README.md~、~AGENTS.md~、~test/**~）。
+  - 3.2 跨平台 CI（含 Windows 路径验证）与打包校验（~.github/**~、~scripts/pack-version-check.mjs~、~flake.nix~）。
+- *Wave 4（torcho-core 协同切换，2 个并行叶子，依赖 Wave 3）*：
+  - 4.1 ~graph.rs~ 错误码与 Rust 调用层/测试切换。
+  - 4.2 ~skill/~、~adapter-tspec~ 与 ~.torcho/tspec/~ 布局切换（不强制改写 ~.gitignore~）。
+- *Wave 5（验收门禁与本机退场，2 个串行叶子，依赖 Wave 4）*：
+  - 5.1 双仓构建、全量测试与联调验收（不删除本机已安装的 ~openspec~ 命令）。
+  - 5.2 经用户确认双仓验收通过后，显式移除本机旧 ~openspec~ 全局命令。
+
+* Risks & Operational Guardrails
+
+- *风险：切换期全局命令误删导致回滚或交叉验证受阻*。缓解：将本机旧 ~openspec~ 命令移除单独设为 Wave 5 最终门禁任务，前置依赖双仓全量验收通过与用户确认。
+- *风险：~.torcho/~ 忽略规则可能过滤规划文档*。缓解：在文档与初始化提示中说明默认行为，由有跟踪需求的用户自行决定是否在 ~.gitignore~ 添加 ~!.torcho/tspec/~；CLI 不自动修改 ~.gitignore~。
+- *风险：Windows 路径分隔符或大小写敏感差异导致覆写校验失败*。缓解：Wave 3.2 覆盖 Windows CI 路径用例，所有路径比较先经 ~path.resolve()~ 归一化。
+- *风险：一次性切换涉及全仓 parity 哈希与生成技能同步*。缓解：Wave 2.2 统一执行构建、~generate:skills~ 与 ~regen:parity-hashes~，并由 Wave 3.1 全量测试兜底。

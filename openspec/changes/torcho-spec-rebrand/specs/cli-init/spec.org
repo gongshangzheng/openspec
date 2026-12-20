@@ -1,0 +1,21 @@
+* MODIFIED Requirements
+
+** Requirement: Directory Creation
+The command SHALL create the ~torcho-spec~ directory structure with config file at the resolved planning root (default ~tspec/~ in repository root, tracked by Git; or the configured override such as ~.torcho/tspec/~).
+
+*** Scenario: Creating OpenSpec structure
+- *WHEN* ~tspec init~ is executed without a planning root override
+- *THEN* create the following directory structure using native path joining:
+
+#+begin_example
+tspec/
+├── config.yaml
+├── specs/
+└── changes/
+    └── archive/
+#+end_example
+
+*** Scenario: Creating overridden planning root structure in torcho projects
+- *WHEN* ~tspec init~ is executed with planning root overridden to ~.torcho/tspec~
+- *THEN* create ~config.yaml~, ~specs/~, and ~changes/archive/~ under ~.torcho/tspec/~
+- *AND* do not automatically modify repository ~.gitignore~ or require ~!.torcho/tspec/~; users may configure ~.gitignore~ manually if they want to track it

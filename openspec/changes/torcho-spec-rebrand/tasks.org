@@ -1,0 +1,135 @@
+#+TITLE: Tasks
+#+STARTUP: num
+#+OPENSPEC_TASK_MODEL: leaf-v1
+#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED
+
+* TODO Wave 1: 基础入口、常量与目录覆写配置
+:PROPERTIES:
+:ID: bf165ce2-d527-4247-b03e-ef69c61b86b7
+:END:
+在 torcho-spec 中完成包元数据、规划根目录覆写解析以及全局/缓存/Org 头常量的互斥基础切换。
+** TODO 包名 torcho-spec@0.1.0 与 bin/tspec.js 入口切换
+:PROPERTIES:
+:ID: f136c210-3a90-4147-8c6c-b397e9d812e4
+:FILES: package.json,build.js,bin/openspec.js,bin/tspec.js,scripts/generate-skillssh.mjs,scripts/regen-parity-hashes.mjs,scripts/skillssh-shared.mjs
+:END:
+将 package.json 的 name/version/bin 与 build/打包脚本从 @fission-ai/openspec@2.4.0-fork.2 / openspec 一次性切换为无作用域 torcho-spec@0.1.0 / tspec。
+*** Acceptance Criteria
+package.json 声明 name 为 torcho-spec、version 为 0.1.0、bin 为 tspec -> ./bin/tspec.js，pnpm build 成功且不删除本机已安装的全局 openspec 命令。
+** TODO 规划目录常量 TSPEC_DIR_NAME、覆写解析与无回退校验
+:PROPERTIES:
+:ID: 9621645a-2548-49de-b2d9-e2ef23635839
+:FILES: src/core/project-dir.ts,src/core/project-config.ts,src/core/root-selection.ts,src/core/planning-home.ts,src/core/openspec-root.ts,src/core/config.ts
+:END:
+将默认规划目录常量改为 TSPEC_DIR_NAME = tspec，支持仓库内相对路径覆写（如 .torcho/tspec），使用 path.join()/path.resolve() 做边界 containment 校验，并拒绝静默回退读取旧 openspec/。不自动写入 .gitignore。
+*** Acceptance Criteria
+默认解析为 repoRoot/tspec；覆写为 .torcho/tspec 时解析到 repoRoot/.torcho/tspec；越界或空值立即报错；仅存在 openspec/ 时直接报错且不回退读取；不修改用户 .gitignore。
+** TODO 全局配置目录、缓存目录、Org 指令头与 UI 环境变量切换
+:PROPERTIES:
+:ID: a47f8831-31ef-45fe-be17-bc840bdc61d5
+:FILES: src/core/global-config.ts,src/core/org-task-graph-store.ts,src/core/parsers/org-tasks.ts,src/core/version-check.ts,src/core/completion-tip.ts,src/ui/welcome-screen.ts
+:END:
+将 GLOBAL_CONFIG_DIR_NAME、系统缓存名、#+TSPEC_TASK_MODEL: leaf-v1 与独立 CLI/UI 环境变量（TSPEC_CONCURRENCY、TSPEC_NO_COMPLETIONS、TSPEC_NO_AUTO_CONFIG、TSPEC_NO_UPDATE_CHECK、TSPEC_NO_ANIMATION）一次性切换为 tspec。
+*** Acceptance Criteria
+getGlobalConfigDir() 与系统缓存目录在 POSIX 与 Windows 下均使用 tspec；解析器仅接受 #+TSPEC_TASK_MODEL: leaf-v1 并拒绝 #+OPENSPEC_TASK_MODEL:；上述环境变量全部使用 TSPEC_* 前缀。
+* TODO Wave 2: 核心 CLI、模板生成物与宿主适配器切换
+:PROPERTIES:
+:ID: 4312519a-8527-4e99-859a-0b1f33995277
+:END:
+在 Wave 1 完成后并行完成 CLI/补全、工作流模板/skills 重生成与 MCP/Pi/Emacs 宿主适配器一次性切换。
+** TODO CLI 命令、校验、补全注册表与工具函数切换
+:PROPERTIES:
+:ID: 04fdc24e-1fc7-421e-bc3a-8956f25be760
+:DEPENDS_ON: f136c210-3a90-4147-8c6c-b397e9d812e4, 9621645a-2548-49de-b2d9-e2ef23635839, a47f8831-31ef-45fe-be17-bc840bdc61d5
+:FILES: src/cli/**,src/commands/**,src/core/completions/**,src/utils/**
+:END:
+将 CLI 命令名、version 输出、init/update 默认目录与提示（含 TSPEC_SKILLS_SCOPE）、校验器与补全注册表切换为 tspec，确保不提供 tspec migrate 子命令，且不自动写入 !.torcho/tspec/。
+*** Acceptance Criteria
+tspec --version 与 tspec version --json 返回 0.1.0；tspec migrate 作为未知命令退出非零；init 在无覆写时创建 tspec/，覆写 .torcho/tspec 时不改写 .gitignore；四类 Shell 补全均以 tspec 注册。
+** TODO 工作流模板、skills 与 .agents/skills 全量重生成
+:PROPERTIES:
+:ID: 5193d371-1158-44a4-babf-e47dfa1304e3
+:DEPENDS_ON: f136c210-3a90-4147-8c6c-b397e9d812e4, 9621645a-2548-49de-b2d9-e2ef23635839, a47f8831-31ef-45fe-be17-bc840bdc61d5
+:FILES: src/core/templates/**,src/core/shared/**,skills/**,.agents/skills/**
+:END:
+更新 src/core/templates/workflows/ 与共享生成逻辑中的命令名、目录路径与 #+TSPEC_TASK_MODEL: leaf-v1，运行 build/generate:skills/regen:parity-hashes 同步 skills/ 与 .agents/skills/；涉及 .gitignore 仅写按需说明。
+*** Acceptance Criteria
+skills/ 与 .agents/skills/ 全部指向 tspec 与 tspec/（或覆写目录），无残留 openspec 命令指引或强制 !.torcho/tspec/ 要求；parity 哈希同步完成。
+** TODO MCP、Pi、Emacs 宿主适配器与 TSPEC_BIN 环境变量切换
+:PROPERTIES:
+:ID: 155eb5bd-50bf-490e-be6d-d2ca1cdf0c51
+:DEPENDS_ON: f136c210-3a90-4147-8c6c-b397e9d812e4, 9621645a-2548-49de-b2d9-e2ef23635839, a47f8831-31ef-45fe-be17-bc840bdc61d5
+:FILES: src/integrations/**,editors/emacs/**
+:END:
+将 MCP 服务入口改为 tspec mcp、工具名与受管配置块改为 tspec_* / [mcp_servers.tspec] / # BEGIN TSPEC MANAGED MCP / .agents/plugins/tspec/；Pi 扩展改为 .pi/extensions/tspec.ts、TSPEC_BIN / TSPEC_CLI_ARGS 与 tspec_* 工具；同步更新 editors/emacs/。
+*** Acceptance Criteria
+MCP 与 Pi 仅注册 tspec_* 工具且不包含旧 openspec_* 或 OPENSPEC_BIN；跨平台路径均使用 path.join()/path.resolve()。
+* TODO Wave 3: 文档、测试断言与跨平台 CI 对齐
+:PROPERTIES:
+:ID: f36b857e-606d-4e98-9bca-057f5d8427c1
+:END:
+并行更新 torcho-spec 文档/测试断言及跨平台打包与 CI 校验（含 Windows 路径验证）。
+** TODO 文档、根说明与全量 vitest 断言对齐
+:PROPERTIES:
+:ID: 7ed7b1ad-13b3-4f31-a075-40903e4d689b
+:DEPENDS_ON: 04fdc24e-1fc7-421e-bc3a-8956f25be760, 5193d371-1158-44a4-babf-e47dfa1304e3, 155eb5bd-50bf-490e-be6d-d2ca1cdf0c51
+:FILES: docs-lab/**,README.md,AGENTS.md,test/**
+:END:
+更新 docs-lab/、README.md、AGENTS.md 与全部受影响测试断言，对齐 torcho-spec@0.1.0、tspec、tspec/、.torcho/tspec/（文档按需说明用户自行设置 .gitignore）、#+TSPEC_TASK_MODEL: leaf-v1、TSPEC_* 与 tspec_*；补充无 migrate、无静默回退与拒绝旧指令头测试。
+*** Acceptance Criteria
+pnpm build、pnpm lint 与全量 vitest（含 org-emphasis、skill-templates-parity、skillssh-parity、schema-docs-instruction-parity）全部通过。
+** TODO 跨平台 CI（含 Windows 路径验证）与打包校验适配
+:PROPERTIES:
+:ID: 0392f46c-5684-4054-983e-33bd20519fe1
+:DEPENDS_ON: 04fdc24e-1fc7-421e-bc3a-8956f25be760, 5193d371-1158-44a4-babf-e47dfa1304e3, 155eb5bd-50bf-490e-be6d-d2ca1cdf0c51
+:FILES: .github/**,scripts/pack-version-check.mjs,flake.nix
+:END:
+更新 .github/ 工作流、scripts/pack-version-check.mjs 与 flake.nix 中的包名、CLI 入口与测试路径，补充 macOS/Linux/Windows 对默认 tspec/ 与覆写 .torcho/tspec/ 路径解析的 CI 验证步骤。
+*** Acceptance Criteria
+打包版本校验脚本匹配 torcho-spec@0.1.0；CI 配置覆盖 macOS、Linux、Windows 三端路径校验且无硬编码正斜杠路径断言。
+* TODO Wave 4: torcho-core 仓库协同一次性切换
+:PROPERTIES:
+:ID: 05732480-f5eb-472d-92b8-39fa9ec51749
+:END:
+在 torcho-core 中并行切换 Rust 调用层/错误码以及 skill、Web 适配器与 .torcho/tspec/ 目录布局。
+** TODO torcho-core graph.rs 错误码、tspec 调用与测试切换
+:PROPERTIES:
+:ID: 5510294e-8379-4ba2-aa48-00eb3dd112a3
+:DEPENDS_ON: 7ed7b1ad-13b3-4f31-a075-40903e4d689b, 0392f46c-5684-4054-983e-33bd20519fe1
+:FILES: torcho-core/crates/herdr-core/src/orchestration/**,torcho-core/crates/herdr-core/src/cli/**,torcho-core/crates/herdr-core/src/api/**,torcho-core/crates/herdr-core/tests/**
+:END:
+将 crates/herdr-core/src/orchestration/graph.rs 中的二进制调用改为 tspec，规划根路径解析对齐 .torcho/tspec，错误码切换为 tspec_unavailable / tspec_unreadable；同步更新 crates/herdr-core/ 其余源码与集成测试引用。
+*** Acceptance Criteria
+graph.rs 及全部相关 crate 代码与测试不再引用旧 openspec 命令或 openspec_unavailable/openspec_unreadable 错误码；相关 cargo test 串行通过。
+** TODO torcho-core skill 文档、adapter-tspec 与 .torcho/tspec 布局切换
+:PROPERTIES:
+:ID: f4deb57f-28d7-4cd8-8b19-49fab3af9055
+:DEPENDS_ON: 7ed7b1ad-13b3-4f31-a075-40903e4d689b, 0392f46c-5684-4054-983e-33bd20519fe1
+:FILES: torcho-core/crates/herdr-core/src/skill/**,torcho-core/skills/**,torcho-core/web/live-task-graph/packages/**,torcho-core/.torcho/tspec/**
+:END:
+将 web/live-task-graph/packages/adapter-openspec 迁为 adapter-tspec（@live-task-graph/adapter-tspec）；更新 crates/herdr-core/src/skill/ 与 skills/ 文档；将规划根迁至 .torcho/tspec/，不自动或强制向用户仓库 .gitignore 写入 !.torcho/tspec/（仅在文档按需说明）。
+*** Acceptance Criteria
+adapter-tspec 构建与测试通过；skill 文档仅引用 tspec 与 .torcho/tspec/；未引入强制修改用户 .gitignore 的逻辑。
+* TODO Wave 5: 双仓联调验收与本机旧命令退场门禁
+:PROPERTIES:
+:ID: 1e885dbe-5bb6-4231-946c-2ea3a573604d
+:END:
+先完成双仓构建与联调验收（期间保留本机已安装的 openspec 命令），用户确认后再显式移除本机旧 openspec 命令。
+** TODO 双仓全量构建、测试与跨仓联调验收
+:PROPERTIES:
+:ID: 803c6016-1a55-4cf2-8783-24fe1468f7ff
+:DEPENDS_ON: 5510294e-8379-4ba2-aa48-00eb3dd112a3, f4deb57f-28d7-4cd8-8b19-49fab3af9055
+:FILES: docs/acceptance/**
+:END:
+执行 torcho-spec 与 torcho-core 联调验证：确认 tspec 独立默认 tspec/ 与 torcho 覆写 .torcho/tspec/ 两条路径、MCP/Pi 适配器、tspec task graph --json --full 与 graph.rs 对接全绿，同时确认本机当前安装的 openspec 命令仍完好可用。
+*** Acceptance Criteria
+双仓构建与测试全绿；跨仓联调记录验收证据；验收阶段未卸载或删除本机当前全局安装的 openspec 命令。
+** TODO 验收确认后显式移除本机旧 openspec 全局命令
+:PROPERTIES:
+:ID: 1349a375-d726-4ad9-87b5-435e29aa8c78
+:DEPENDS_ON: 803c6016-1a55-4cf2-8783-24fe1468f7ff
+:FILES: docs/acceptance/local-cleanup.md
+:END:
+仅在双仓迁移验收完成且用户明确确认后，再执行本机旧全局 openspec 命令/软链的显式移除并记录核验结果。
+*** Acceptance Criteria
+已获得用户对双仓验收完成与移除本机 openspec 的明确确认；移除后 which tspec 正常指向 torcho-spec 且无残留旧 openspec 软链。
