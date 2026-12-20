@@ -133,7 +133,7 @@ function toToolErrorResult(error: unknown): McpToolCallResult {
   };
 }
 
-/** Create a JSON-RPC 2.0 request/notification handler for OpenSpec's MCP tool surface. */
+/** Create a JSON-RPC 2.0 request/notification handler for torcho-spec's MCP tool surface. */
 export function createMcpRequestHandler(options: {
   defaultCwd?: string;
   executor?: HostAdapterCliExecutor;
@@ -186,7 +186,7 @@ export function createMcpRequestHandler(options: {
             },
           },
           serverInfo: {
-            name: 'openspec',
+            name: 'tspec',
             version: serverVersion,
           },
         });

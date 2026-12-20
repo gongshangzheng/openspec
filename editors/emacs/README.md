@@ -1,13 +1,13 @@
-# OpenSpec Emacs Org Adapter
+# torcho-spec (tspec) Emacs Org Adapter
 
-Emacs 28+ integration for reading and updating OpenSpec native Org tasks (`openspec task`) using built-in `json-parse-string` and `process-file` APIs.
+Emacs 28+ integration for reading and updating torcho-spec native Org tasks (`tspec task`) using built-in `json-parse-string` and `process-file` APIs.
 
 ## Setup
 
-Add `editors/emacs` to `load-path` in your Emacs configuration (never modified automatically by OpenSpec):
+Add `editors/emacs` to `load-path` in your Emacs configuration (never modified automatically by torcho-spec):
 
 ```elisp
-(add-to-list 'load-path "/path/to/openspec/editors/emacs")
+(add-to-list 'load-path "/path/to/torcho-spec/editors/emacs")
 (require 'openspec)
 ```
 
@@ -27,8 +27,8 @@ The adapter defines `openspec-task-waiting-face` and `openspec-task-aborted-face
 
 ### Customization
 
-- `openspec-cli-program` (default `"openspec"`): CLI binary name or path.
-- `openspec-cli-extra-args` (default `nil`): Optional prefix args (e.g. set program to `"node"` and extra args to `("/path/to/bin/openspec.js")` when running from a source checkout).
+- `openspec-cli-program` (default `"tspec"`): CLI binary name or path.
+- `openspec-cli-extra-args` (default `nil`): Optional prefix args (e.g. set program to `"node"` and extra args to `("/path/to/bin/tspec.js")` when running from a source checkout).
 - `openspec-store` (default `nil`): Optional store ID passed via `--store`.
 - `openspec-confirm-function` (default `#'y-or-n-p`): Confirmation predicate invoked for structural mutations.
 
@@ -36,7 +36,7 @@ The adapter defines `openspec-task-waiting-face` and `openspec-task-aborted-face
 
 ### Direct Read & Non-Structural Commands
 
-These commands invoke `openspec task ... --json` directly without a preview confirmation prompt:
+These commands invoke `tspec task ... --json` directly without a preview confirmation prompt:
 
 - `openspec-list-tasks` (`change`)
 - `openspec-show-task` (`change task-id &optional sections`)
@@ -60,7 +60,7 @@ These commands always execute `--preview --json` first without writing to disk, 
 
 ## Project Enablement Switch
 
-Set `adapters.emacs.enabled: false` in the resolved planning home's `openspec/config.yaml` (or the target store's `openspec/config.yaml` for `store:` pointer repositories) to disable Emacs adapter execution without affecting the CLI or skills:
+Set `adapters.emacs.enabled: false` in the resolved planning home's `tspec/config.yaml` (or the target store's `tspec/config.yaml` for `store:` pointer repositories) to disable Emacs adapter execution without affecting the CLI or skills:
 
 ```yaml
 adapters:

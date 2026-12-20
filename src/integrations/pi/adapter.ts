@@ -5,7 +5,7 @@ import type {
 } from '../../core/host-adapters/registry.js';
 import { ORG_SKILL_GUIDANCE } from '../../core/org-authoring-guidance.js';
 
-export const PI_EXTENSION_DIR_SEGMENTS = ['.pi', 'extensions', 'openspec'] as const;
+export const PI_EXTENSION_DIR_SEGMENTS = ['.pi', 'extensions', 'tspec'] as const;
 export const PI_EXTENSION_FILE_NAMES = [
   'index.ts',
   'tools.ts',
@@ -14,9 +14,9 @@ export const PI_EXTENSION_FILE_NAMES = [
   'question.ts',
   'shared.ts',
 ] as const;
-export const PI_MANAGED_EXTENSION_HEADER = '// Managed by OpenSpec — do not edit manually';
+export const PI_MANAGED_EXTENSION_HEADER = '// Managed by torcho-spec — do not edit manually';
 
-/** Resolve the project-local managed `.pi/extensions/openspec` directory. */
+/** Resolve the project-local managed `.pi/extensions/tspec` directory. */
 export function resolvePiExtensionDir(projectPath: string): string {
   return path.join(projectPath, ...PI_EXTENSION_DIR_SEGMENTS);
 }
@@ -28,10 +28,10 @@ export function resolvePiExtensionFilePath(projectPath: string, fileName: string
 
 /** Resolve the single-file extension path written by earlier releases. */
 export function resolveLegacyPiExtensionPath(projectPath: string): string {
-  return path.join(projectPath, '.pi', 'extensions', 'openspec.ts');
+  return path.join(projectPath, '.pi', 'extensions', 'tspec.ts');
 }
 
-/** Check whether file content carries OpenSpec's managed header marker. */
+/** Check whether file content carries torcho-spec's managed header marker. */
 export function isManagedPiExtension(content: string): boolean {
   return content.replace(/^\uFEFF/, '').startsWith(PI_MANAGED_EXTENSION_HEADER);
 }
@@ -78,7 +78,7 @@ export function renderPiExtensionFiles(): PiExtensionFile[] {
 }
 
 function renderPiExtensionIndexSource(): string {
-  return `// Managed by OpenSpec — do not edit manually
+  return `// Managed by torcho-spec — do not edit manually
 import { registerHarness } from './harness.ts';
 import { registerPlan } from './plan.ts';
 import { registerQuestionTool } from './question.ts';
@@ -87,7 +87,7 @@ import type { PiExtensionAPI } from './shared.ts';
 
 export { isAllowedPlanCommand, isWritablePlanPath, renderPlanWidgetLines, resolveCurrentPlanDir } from './plan.ts';
 
-export default function openspecExtension(pi: PiExtensionAPI): void {
+export default function tspecExtension(pi: PiExtensionAPI): void {
   registerTools(pi);
   registerQuestionTool(pi);
   registerHarness(pi);
@@ -97,19 +97,19 @@ export default function openspecExtension(pi: PiExtensionAPI): void {
 }
 
 function renderPiExtensionToolsSource(): string {
-  return `// Managed by OpenSpec — do not edit manually
-import { ORG_AUTHORING_GUIDANCE, appendStoreArg, formatToolResult, optionalString, requireNonEmptyString, resolveWorkingDir, runOpenSpecJson, type PiExtensionAPI } from './shared.ts';
+  return `// Managed by torcho-spec — do not edit manually
+import { ORG_AUTHORING_GUIDANCE, appendStoreArg, formatToolResult, optionalString, requireNonEmptyString, resolveWorkingDir, runTspecJson, type PiExtensionAPI } from './shared.ts';
 
 export function registerTools(pi: PiExtensionAPI): void {
   pi.registerTool({
-    name: 'openspec_task_list',
-    label: 'OpenSpec Task List',
-    description: 'List native Org tasks for an OpenSpec change in document order.',
+    name: 'tspec_task_list',
+    label: 'tspec Task List',
+    description: 'List native Org tasks for an torcho-spec change in document order.',
     parameters: {
       type: 'object',
       additionalProperties: false,
       properties: {
-        change: { type: 'string', description: 'OpenSpec change ID.' },
+        change: { type: 'string', description: 'torcho-spec change ID.' },
         store: { type: 'string', description: 'Optional shared store ID.' },
         cwd: { type: 'string', description: 'Optional working directory override.' },
       },
@@ -119,7 +119,7 @@ export function registerTools(pi: PiExtensionAPI): void {
       const change = requireNonEmptyString(params, 'change');
       const args = ['task', 'list', '--change', change, '--json'];
       appendStoreArg(args, params);
-      const payload = await runOpenSpecJson(args, {
+      const payload = await runTspecJson(args, {
         cwd: resolveWorkingDir(params, ctx),
         signal,
       });
@@ -128,14 +128,14 @@ export function registerTools(pi: PiExtensionAPI): void {
   });
 
   pi.registerTool({
-    name: 'openspec_task_show',
-    label: 'OpenSpec Task Show',
+    name: 'tspec_task_show',
+    label: 'tspec Task Show',
     description: 'Inspect one Org task by stable id:<id> (or position).',
     parameters: {
       type: 'object',
       additionalProperties: false,
       properties: {
-        change: { type: 'string', description: 'OpenSpec change ID.' },
+        change: { type: 'string', description: 'torcho-spec change ID.' },
         taskId: { type: 'string', description: 'Stable id:<id> returned by the CLI (or display position).' },
         sections: {
           type: 'string',
@@ -155,7 +155,7 @@ export function registerTools(pi: PiExtensionAPI): void {
         args.push('--sections', sections);
       }
       appendStoreArg(args, params);
-      const payload = await runOpenSpecJson(args, {
+      const payload = await runTspecJson(args, {
         cwd: resolveWorkingDir(params, ctx),
         signal,
       });
@@ -164,15 +164,15 @@ export function registerTools(pi: PiExtensionAPI): void {
   });
 
   pi.registerTool({
-    name: 'openspec_task_next',
-    label: 'OpenSpec Task Next',
+    name: 'tspec_task_next',
+    label: 'tspec Task Next',
     description:
       'Start or advance the next Org task, list every ready leaf candidate, or explicitly start the next task and return the role contract guidance.',
     parameters: {
       type: 'object',
       additionalProperties: false,
       properties: {
-        change: { type: 'string', description: 'OpenSpec change ID.' },
+        change: { type: 'string', description: 'torcho-spec change ID.' },
         start: { type: 'boolean', description: 'Explicitly start the next task; omit for a read-only query.' },
         runnable: {
           type: 'boolean',
@@ -205,7 +205,7 @@ export function registerTools(pi: PiExtensionAPI): void {
       const role = optionalString(params, 'role');
       if (role !== undefined) args.push('--role', role);
       appendStoreArg(args, params);
-      const payload = await runOpenSpecJson(args, {
+      const payload = await runTspecJson(args, {
         cwd: resolveWorkingDir(params, ctx),
         signal,
       });
@@ -214,14 +214,14 @@ export function registerTools(pi: PiExtensionAPI): void {
   });
 
   pi.registerTool({
-    name: 'openspec_task_ready',
-    label: 'OpenSpec Task Ready',
+    name: 'tspec_task_ready',
+    label: 'tspec Task Ready',
     description: 'Check whether all Org tasks in a change are DONE with verified passing evidence.',
     parameters: {
       type: 'object',
       additionalProperties: false,
       properties: {
-        change: { type: 'string', description: 'OpenSpec change ID.' },
+        change: { type: 'string', description: 'torcho-spec change ID.' },
         store: { type: 'string', description: 'Optional shared store ID.' },
         cwd: { type: 'string', description: 'Optional working directory override.' },
       },
@@ -231,7 +231,7 @@ export function registerTools(pi: PiExtensionAPI): void {
       const change = requireNonEmptyString(params, 'change');
       const args = ['task', 'ready', '--change', change, '--json'];
       appendStoreArg(args, params);
-      const payload = await runOpenSpecJson(args, {
+      const payload = await runTspecJson(args, {
         cwd: resolveWorkingDir(params, ctx),
         signal,
         allowNonZeroJsonReport: true,
@@ -241,9 +241,9 @@ export function registerTools(pi: PiExtensionAPI): void {
   });
 
   pi.registerTool({
-    name: 'openspec_validate',
-    label: 'OpenSpec Validate',
-    description: 'Validate OpenSpec changes and specifications via CLI.',
+    name: 'tspec_validate',
+    label: 'tspec Validate',
+    description: 'Validate torcho-spec changes and specifications via CLI.',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -283,7 +283,7 @@ export function registerTools(pi: PiExtensionAPI): void {
       if (params.strict === true) args.push('--strict');
       args.push('--no-interactive', '--json');
       appendStoreArg(args, params);
-      const payload = await runOpenSpecJson(args, {
+      const payload = await runTspecJson(args, {
         cwd: resolveWorkingDir(params, ctx),
         signal,
         allowNonZeroJsonReport: true,
@@ -296,20 +296,20 @@ export function registerTools(pi: PiExtensionAPI): void {
 }
 
 function renderPiExtensionHarnessSource(): string {
-  return `// Managed by OpenSpec — do not edit manually
+  return `// Managed by torcho-spec — do not edit manually
 import * as path from 'node:path';
-import { HARNESS_NEWLINE, ORG_AUTHORING_GUIDANCE, asHarnessArray, asHarnessNumber, asHarnessRecord, asHarnessString, resolveHarnessCwd, runOpenSpecJson, type PiExtensionAPI, type PiExtensionContext } from './shared.ts';
+import { HARNESS_NEWLINE, ORG_AUTHORING_GUIDANCE, asHarnessArray, asHarnessNumber, asHarnessRecord, asHarnessString, resolveHarnessCwd, runTspecJson, type PiExtensionAPI, type PiExtensionContext } from './shared.ts';
 
-const HARNESS_CUSTOM_TYPE = 'openspec-harness';
-const HARNESS_BINDING_TYPE = 'openspec-harness-binding';
+const HARNESS_CUSTOM_TYPE = 'tspec-harness';
+const HARNESS_BINDING_TYPE = 'tspec-harness-binding';
 const HARNESS_TIMEOUT_MS = 4000;
 const HARNESS_FAILURE_COOLDOWN_MS = 5000;
 const HARNESS_LIVING_PLANNING =
-  'OpenSpec change documents are living: update proposal, design, specs, or tasks as facts change, then continue.';
+  'torcho-spec change documents are living: update proposal, design, specs, or tasks as facts change, then continue.';
 const HARNESS_LIVING_EXECUTION =
-  'OpenSpec change documents and tasks are living: when new facts, constraints, errors, or missed tasks appear, check and update proposal, design, specs, or tasks to keep them aligned with the work.';
+  'torcho-spec change documents and tasks are living: when new facts, constraints, errors, or missed tasks appear, check and update proposal, design, specs, or tasks to keep them aligned with the work.';
 const HARNESS_LIVING_VERIFY =
-  'OpenSpec change documents and tasks are living: when verification finds a mismatch or new constraint, update the change and re-verify before archiving.';
+  'torcho-spec change documents and tasks are living: when verification finds a mismatch or new constraint, update the change and re-verify before archiving.';
 const HARNESS_MUTATING_TOKENS = [
   'new',
   'create',
@@ -434,8 +434,8 @@ function harnessCommand(command: string, store?: string): string {
 function harnessOptionalGraphView(change: string, store?: string): string {
   return (
     'Optional graph view (not a pre-start step): ' +
-    harnessCommand('openspec task graph --change ' + change + ' --json', store) +
-    ' (or openspec graph) only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans.'
+    harnessCommand('tspec task graph --change ' + change + ' --json', store) +
+    ' (or tspec graph) only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans.'
   );
 }
 
@@ -502,7 +502,7 @@ function harnessIsChangePath(target: string, rootPath: string): boolean {
     return false;
   }
   const segments = relative.split(path.sep);
-  return segments.length >= 3 && segments[0] === 'openspec' && segments[1] === 'changes';
+  return segments.length >= 3 && segments[0] === 'tspec' && segments[1] === 'changes';
 }
 
 function harnessIsRelevantToolCall(
@@ -510,11 +510,11 @@ function harnessIsRelevantToolCall(
   rootPath?: string
 ): boolean {
   const toolName = asHarnessString(event.toolName) || '';
-  if (toolName.indexOf('openspec_') === 0) return true;
+  if (toolName.indexOf('tspec_') === 0) return true;
   const input = asHarnessRecord(event.input);
   if (!input) return false;
   const command = asHarnessString(input.command);
-  if (command && command.indexOf('openspec') !== -1) return true;
+  if (command && command.indexOf('tspec') !== -1) return true;
   if (toolName === 'edit' || toolName === 'write') {
     const target = asHarnessString(input.path) || asHarnessString(input.file_path);
     if (target && rootPath && harnessIsChangePath(target, rootPath)) return true;
@@ -523,7 +523,7 @@ function harnessIsRelevantToolCall(
 }
 
 function harnessIsMutatingCommand(command: string): boolean {
-  if (command.indexOf('openspec') === -1) return false;
+  if (command.indexOf('tspec') === -1) return false;
   const tokens = harnessSplitWhitespace(command);
   for (const token of tokens) {
     if (HARNESS_MUTATING_TOKENS.indexOf(harnessStripQuotes(token)) !== -1) return true;
@@ -596,7 +596,7 @@ function harnessLivingReminder(stageKind: string): string {
 
 function harnessLivingReminderMessage(change: string, stageKind: string): string {
   return (
-    'OpenSpec harness - change ' +
+    'tspec harness - change ' +
     change +
     ' [living change] ' +
     harnessLivingReminder(stageKind)
@@ -614,7 +614,7 @@ function harnessIsLivingChangeActivity(
   if (toolName === 'edit' || toolName === 'write') {
     return harnessIsRelevantToolCall(event, rootPath);
   }
-  if (toolName === 'openspec_task_next') return input !== undefined && input.start === true;
+  if (toolName === 'tspec_task_next') return input !== undefined && input.start === true;
   if (toolName === 'bash') {
     const command = input ? asHarnessString(input.command) : undefined;
     return command !== undefined && harnessIsMutatingCommand(command);
@@ -704,7 +704,7 @@ async function loadHarnessActive(
 ): Promise<PiHarnessActive | undefined> {
   let payload: Record<string, unknown>;
   try {
-    payload = await runOpenSpecJson(['list', '--json'], {
+    payload = await runTspecJson(['list', '--json'], {
       cwd,
       signal,
       timeoutMs: HARNESS_TIMEOUT_MS,
@@ -771,7 +771,7 @@ async function buildHarnessSnapshot(
   const storeArgs = harnessStoreArgs(store);
   let status: Record<string, unknown>;
   try {
-    status = await runOpenSpecJson(['status', '--change', change, '--json', ...storeArgs], {
+    status = await runTspecJson(['status', '--change', change, '--json', ...storeArgs], {
       cwd,
       signal,
       timeoutMs: HARNESS_TIMEOUT_MS,
@@ -826,7 +826,7 @@ async function buildHarnessSnapshot(
     const missingDeps = asHarnessArray(target.missingDeps).filter(
       (value): value is string => typeof value === 'string'
     );
-    const lines = ['OpenSpec harness - change ' + change + ' [planning: ' + artifactId + ']'];
+    const lines = ['tspec harness - change ' + change + ' [planning: ' + artifactId + ']'];
     if (missingDeps.length > 0) {
       lines.push('Missing dependencies: ' + missingDeps.join(', ') + '.');
     }
@@ -844,20 +844,20 @@ async function buildHarnessSnapshot(
     lines.push(HARNESS_LIVING_PLANNING);
     lines.push(
       'Start or advance the current task with ' +
-        harnessCommand('openspec task next --start --change ' + change + ' --json', store) +
+        harnessCommand('tspec task next --start --change ' + change + ' --json', store) +
         ' (returns roleContract and start guidance).'
     );
     lines.push(
       'Inspect waves: ' +
         harnessCommand(
-          'openspec task next --runnable --waves --change ' + change + ' --json',
+          'tspec task next --runnable --waves --change ' + change + ' --json',
           store
         )
     );
     lines.push(
       'Run: ' +
         harnessCommand(
-          'openspec instructions ' + artifactId + ' --change ' + change + ' --json',
+          'tspec instructions ' + artifactId + ' --change ' + change + ' --json',
           store
         )
     );
@@ -883,11 +883,11 @@ async function buildHarnessSnapshot(
   let runnablePayload: Record<string, unknown>;
   let readyPayload: Record<string, unknown>;
   try {
-    runnablePayload = await runOpenSpecJson(
+    runnablePayload = await runTspecJson(
       ['task', 'next', '--runnable', '--waves', '--change', change, '--json', ...storeArgs],
       { cwd, signal, timeoutMs: HARNESS_TIMEOUT_MS }
     );
-    readyPayload = await runOpenSpecJson(
+    readyPayload = await runTspecJson(
       ['task', 'ready', '--change', change, '--json', ...storeArgs],
       { cwd, signal, timeoutMs: HARNESS_TIMEOUT_MS, allowNonZeroJsonReport: true }
     );
@@ -935,11 +935,11 @@ async function buildHarnessSnapshot(
     : '';
   if (ready) {
     const lines = [
-      'OpenSpec harness - change ' + change + ' [verify and archive]',
+      'tspec harness - change ' + change + ' [verify and archive]',
       'All Org tasks are verified ready (' + String(verifiedDoneCount) + '/' + String(total) + ').',
       HARNESS_LIVING_VERIFY,
-      'Next: run ' + harnessCommand('openspec validate ' + change + ' --strict --json', store),
-      'After validation passes and the user confirms: ' + harnessCommand('openspec archive ' + change, store),
+      'Next: run ' + harnessCommand('tspec validate ' + change + ' --strict --json', store),
+      'After validation passes and the user confirms: ' + harnessCommand('tspec archive ' + change, store),
     ];
     const fingerprint = ['verify-archive', change, String(verifiedDoneCount), String(total)].join('|');
     return {
@@ -950,14 +950,14 @@ async function buildHarnessSnapshot(
     };
   }
   if (resumable.length > 0) {
-    const lines = ['OpenSpec harness - change ' + change + ' [tasks: in progress]'];
+    const lines = ['tspec harness - change ' + change + ' [tasks: in progress]'];
     lines.push('Doing: ' + harnessDescribeCandidateList(resumable, 3) + '.');
     if (waves.length > 0) {
       lines.push('Parallel waves: ' + harnessDescribeWaves(waves, 3, 3) + '.');
     }
     lines.push(
       'Start or advance the current task with ' +
-        harnessCommand('openspec task next --start --change ' + change + ' --json', store) +
+        harnessCommand('tspec task next --start --change ' + change + ' --json', store) +
         ' to get the roleContract and start guidance; a manual task start follows the same role contract and scope review.'
     );
     lines.push('Next: verify against acceptance criteria, record evidence, then mark the task done.');
@@ -971,20 +971,20 @@ async function buildHarnessSnapshot(
       lines.push(
         'Inspect: ' +
           harnessCommand(
-            'openspec task show ' + selector + ' --change ' + change + ' --sections criteria,evidence --json',
+            'tspec task show ' + selector + ' --change ' + change + ' --sections criteria,evidence --json',
             store
           )
       );
       lines.push(
         'Evidence: ' +
           harnessCommand(
-            'openspec task evidence ' + selector + ' --change ' + change + ' --result pass --body "<evidence>"',
+            'tspec task evidence ' + selector + ' --change ' + change + ' --result pass --body "<evidence>"',
             store
           )
       );
       lines.push(
         'Complete: ' +
-          harnessCommand('openspec task done ' + selector + ' --change ' + change + ' --json', store)
+          harnessCommand('tspec task done ' + selector + ' --change ' + change + ' --json', store)
       );
     }
     if (guidance && guidance.message.length > 0) {
@@ -1012,7 +1012,7 @@ async function buildHarnessSnapshot(
     };
   }
   if (startable.length > 0) {
-    const lines = ['OpenSpec harness - change ' + change + ' [tasks: ready to start]'];
+    const lines = ['tspec harness - change ' + change + ' [tasks: ready to start]'];
     if (waves.length > 0) {
       lines.push('Parallel waves: ' + harnessDescribeWaves(waves, 3, 3) + '.');
     } else {
@@ -1024,19 +1024,19 @@ async function buildHarnessSnapshot(
     lines.push(HARNESS_LIVING_EXECUTION);
     lines.push(
       'Recommended start or advance: ' +
-        harnessCommand('openspec task next --start --change ' + change + ' --json', store) +
+        harnessCommand('tspec task next --start --change ' + change + ' --json', store) +
         ' (returns roleContract and start guidance).'
     );
     lines.push(
       'Inspect waves: ' +
         harnessCommand(
-          'openspec task next --runnable --waves --change ' + change + ' --json',
+          'tspec task next --runnable --waves --change ' + change + ' --json',
           store
         )
     );
     lines.push(harnessOptionalGraphView(change, store));
     lines.push(
-      'Document order: ' + harnessCommand('openspec task list --change ' + change + ' --json', store) +
+      'Document order: ' + harnessCommand('tspec task list --change ' + change + ' --json', store) +
         '; advance the non-conflicting leaves of a wave in parallel.'
     );
     if (guidance && guidance.message.length > 0) {
@@ -1065,20 +1065,20 @@ async function buildHarnessSnapshot(
   }
   if (runnableState === 'empty') {
     const lines = [
-      'OpenSpec harness - change ' + change + ' [tasks: empty]',
+      'tspec harness - change ' + change + ' [tasks: empty]',
       'No Org tasks have been defined yet.',
       ORG_AUTHORING_GUIDANCE,
       HARNESS_LIVING_EXECUTION,
       'Next: create leaf tasks for the change, inspect waves with ' +
         harnessCommand(
-          'openspec task next --runnable --waves --change ' + change + ' --json',
+          'tspec task next --runnable --waves --change ' + change + ' --json',
           store
         ) +
         ', and start or advance the current task with ' +
-        harnessCommand('openspec task next --start --change ' + change + ' --json', store) +
+        harnessCommand('tspec task next --start --change ' + change + ' --json', store) +
         ' to get the roleContract and start guidance.',
       'Instructions: ' +
-        harnessCommand('openspec instructions tasks --change ' + change + ' --json', store),
+        harnessCommand('tspec instructions tasks --change ' + change + ' --json', store),
     ];
     const fingerprint = ['empty-tasks', change, runnableState, String(ready), issueCodes.join(',')].join('|');
     return {
@@ -1091,12 +1091,12 @@ async function buildHarnessSnapshot(
   if (runnableState === 'blocked' || blocked.length > 0) {
     const blockedText = harnessDescribeBlockedList(blocked, 3);
     const lines = [
-      'OpenSpec harness - change ' + change + ' [tasks: blocked]',
+      'tspec harness - change ' + change + ' [tasks: blocked]',
       'Blocked: ' + blockedText + '.',
       HARNESS_LIVING_EXECUTION,
       'Inspect waves: ' +
         harnessCommand(
-          'openspec task next --runnable --waves --change ' + change + ' --json',
+          'tspec task next --runnable --waves --change ' + change + ' --json',
           store
         ),
       harnessOptionalGraphView(change, store),
@@ -1119,19 +1119,19 @@ async function buildHarnessSnapshot(
     };
   }
   const lines = [
-    'OpenSpec harness - change ' + change + ' [verify: tasks not ready]',
+    'tspec harness - change ' + change + ' [verify: tasks not ready]',
     'Progress: ' + String(verifiedDoneCount) + '/' + String(total) + ' verified DONE.',
   ];
   if (issueLines.length > 0) lines.push('Issues: ' + issueLines.join('; '));
   lines.push(HARNESS_LIVING_EXECUTION);
   lines.push(
-    'Run: ' + harnessCommand('openspec task ready --change ' + change + ' --json', store)
+    'Run: ' + harnessCommand('tspec task ready --change ' + change + ' --json', store)
   );
   if (firstIssueTaskId) {
     lines.push(
       'Inspect: ' +
         harnessCommand(
-          'openspec task show id:' +
+          'tspec task show id:' +
             firstIssueTaskId +
             ' --change ' +
             change +
@@ -1286,10 +1286,10 @@ export function registerHarness(pi: PiExtensionAPI): void {
           setHarnessBinding(matched[0], active);
         } else {
           const lines = [
-            'OpenSpec harness - no target change bound.',
+            'tspec harness - no target change bound.',
             'Active changes: ' + active.changes.join(', '),
             'Name exactly one active change in your next message to follow it.',
-            'Run: ' + harnessCommand('openspec list --json', active.store),
+            'Run: ' + harnessCommand('tspec list --json', active.store),
           ];
           const fingerprint = [
             'unbound',
@@ -1361,7 +1361,7 @@ export function registerHarness(pi: PiExtensionAPI): void {
       toolName !== 'edit' &&
       toolName !== 'write' &&
       toolName !== 'bash' &&
-      toolName !== 'openspec_task_next'
+      toolName !== 'tspec_task_next'
     ) {
       return undefined;
     }
@@ -1384,7 +1384,7 @@ export function registerHarness(pi: PiExtensionAPI): void {
     const isError = event.isError === true;
     if (!isError) {
       if (toolName === 'edit' || toolName === 'write') harnessState.runActivity = true;
-      if (toolName === 'openspec_task_next' && input.start === true) {
+      if (toolName === 'tspec_task_next' && input.start === true) {
         harnessState.runActivity = true;
       }
       if (toolName === 'bash') {
@@ -1602,17 +1602,17 @@ export function registerHarness(pi: PiExtensionAPI): void {
 }
 
 function renderPiExtensionPlanSource(): string {
-  return `// Managed by OpenSpec — do not edit manually
+  return `// Managed by torcho-spec — do not edit manually
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { asHarnessRecord, asHarnessString, resolveHarnessCwd, type PiExtensionAPI, type PiExtensionContext } from './shared.ts';
 
-const PLAN_ENTRY_TYPE = 'openspec-plan-mode';
-const PLAN_WRITABLE_DIR = 'openspec';
-const PLAN_DIRS_ROOT = path.join('openspec', 'plans');
+const PLAN_ENTRY_TYPE = 'tspec-plan-mode';
+const PLAN_WRITABLE_DIR = 'tspec';
+const PLAN_DIRS_ROOT = path.join('tspec', 'plans');
 const PLAN_CURRENT_FILE = 'current.md';
-const PLAN_WIDGET_KEY = 'openspec-plan';
-const PLAN_DISCUSS_TOOLS = ['openspec_plan_ask'];
+const PLAN_WIDGET_KEY = 'tspec-plan';
+const PLAN_DISCUSS_TOOLS = ['tspec_plan_ask'];
 export const PLAN_ASK_OTHER_OPTION = 'Other (write your own answer)';
 const PLAN_SHELL_WRITES = [/(^|[^<])>(?!>)/, />>/, /\\btee\\b/, /\\bsed\\s+-i\\b/];
 const PLAN_READ_ONLY_SEGMENT =
@@ -1621,16 +1621,16 @@ const PLAN_READ_ONLY_GIT =
   /^\\s*git\\s+(status|log|diff|show|branch|ls-files|rev-parse|grep|blame|cat-file|show-ref)\\b/;
 const PLAN_READ_ONLY_MYCONF =
   /^\\s*myconf\\s+(check-\\S+|drift-audit|help|version|check-all)\\b/;
-const PLAN_READ_ONLY_OPENSPEC =
-  /^\\s*openspec\\s+(?!init\\b)\\S+/;
+const PLAN_READ_ONLY_TSPEC =
+  /^\\s*tspec\\s+(?!init\\b)\\S+/;
 const PLAN_READ_ONLY_TORCHO =
   /^\\s*torcho\\s+(get|ls|graph|wait|show|delegate|decide|report|reap|close|send|workspace|lease|doctor)\\b/;
 const PLAN_WRITE_BLOCK_REASON =
-  'Plan mode: only paths under openspec/ are writable. Discuss the OpenSpec change, then exit plan mode to touch code.';
+  'Plan mode: only paths under tspec/ are writable. Discuss the torcho-spec change, then exit plan mode to touch code.';
 const PLAN_ASK_BLOCK_REASON =
-  'Plan mode is off: openspec_plan_ask is only available inside plan mode. Run /plan to ask the user there.';
+  'Plan mode is off: tspec_plan_ask is only available inside plan mode. Run /plan to ask the user there.';
 const PLAN_SHELL_BLOCK_REASON =
-  'Plan mode: this shell command may write files. Use read-only commands, openspec/torcho CLI, or exit plan mode.';
+  'Plan mode: this shell command may write files. Use read-only commands, tspec/torcho CLI, or exit plan mode.';
 
 export function isWritablePlanPath(target: string, cwd: string): boolean {
   const relativePath = path.relative(path.join(cwd, PLAN_WRITABLE_DIR), path.resolve(cwd, target));
@@ -1639,7 +1639,7 @@ export function isWritablePlanPath(target: string, cwd: string): boolean {
 
 function isHardBlockedPlanCommand(command: string): boolean {
   if (PLAN_SHELL_WRITES.some((pattern) => pattern.test(command))) return true;
-  if (/\\bopenspec\\s+init\\b/.test(command)) return true;
+  if (/\\btspec\\s+init\\b/.test(command)) return true;
   return false;
 }
 
@@ -1652,7 +1652,7 @@ export function isAllowedPlanCommand(command: string): boolean {
         PLAN_READ_ONLY_SEGMENT.test(segment) ||
         PLAN_READ_ONLY_GIT.test(segment) ||
         PLAN_READ_ONLY_MYCONF.test(segment) ||
-        PLAN_READ_ONLY_OPENSPEC.test(segment) ||
+        PLAN_READ_ONLY_TSPEC.test(segment) ||
         PLAN_READ_ONLY_TORCHO.test(segment)
     );
 }
@@ -1994,7 +1994,7 @@ export function registerPlan(pi: PiExtensionAPI): void {
       },
     });
     pi.registerCommand('plan', {
-      description: 'Toggle plan mode or create/switch to a named plan directory under openspec/plans/.',
+      description: 'Toggle plan mode or create/switch to a named plan directory under tspec/plans/.',
       handler: async (args, ctx) => {
         const raw = typeof args === 'string' ? args.trim() : '';
         if (raw.length > 0) {
@@ -2009,7 +2009,7 @@ export function registerPlan(pi: PiExtensionAPI): void {
         setPlanMode(nextEnabled, ctx);
         if (nextEnabled) {
           if (ctx && ctx.ui && typeof ctx.ui.notify === 'function') {
-            ctx.ui.notify('Plan mode on: only openspec/ is writable.', 'info');
+            ctx.ui.notify('Plan mode on: only tspec/ is writable.', 'info');
           }
           return;
         }
@@ -2046,7 +2046,7 @@ export function registerPlan(pi: PiExtensionAPI): void {
     planOn.call(pi, 'tool_call', async (event: Record<string, unknown>, ctx?: PiExtensionContext) => {
       const toolName = asHarnessString(event.toolName) || '';
       if (!planModeEnabled) {
-        return toolName !== 'openspec_plan_ask'
+        return toolName !== 'tspec_plan_ask'
           ? undefined
           : { block: true, reason: PLAN_ASK_BLOCK_REASON };
       }
@@ -2079,14 +2079,14 @@ export function registerPlan(pi: PiExtensionAPI): void {
 }
 
 function renderPiExtensionQuestionSource(): string {
-  return `// Managed by OpenSpec — do not edit manually
-import { HARNESS_NEWLINE, OpenSpecCliError, optionalString, requireNonEmptyString, type PiExtensionAPI } from './shared.ts';
+  return `// Managed by torcho-spec — do not edit manually
+import { HARNESS_NEWLINE, TspecCliError, optionalString, requireNonEmptyString, type PiExtensionAPI } from './shared.ts';
 import { PLAN_ASK_OTHER_OPTION } from './plan.ts';
 
 export function registerQuestionTool(pi: PiExtensionAPI): void {
   pi.registerTool({
-    name: 'openspec_plan_ask',
-    label: 'OpenSpec Plan Ask',
+    name: 'tspec_plan_ask',
+    label: 'tspec Plan Ask',
     description:
       'Ask the user one question with two or more options while plan mode is on; returns the answer and whether the recommended option was adopted.',
     parameters: {
@@ -2114,7 +2114,7 @@ export function registerQuestionTool(pi: PiExtensionAPI): void {
         rawOptions.length < 2 ||
         !rawOptions.every((option) => typeof option === 'string' && option.trim().length > 0)
       ) {
-        throw new OpenSpecCliError(
+        throw new TspecCliError(
           'invalid_tool_input',
           'Parameter "options" must list at least two non-empty strings.'
         );
@@ -2125,15 +2125,15 @@ export function registerQuestionTool(pi: PiExtensionAPI): void {
       const allowOther = params.allowOther !== false;
       const ui = ctx && ctx.ui;
       if (!ui) {
-        throw new OpenSpecCliError(
+        throw new TspecCliError(
           'ui_unavailable',
-          'openspec_plan_ask requires an interactive Pi UI.'
+          'tspec_plan_ask requires an interactive Pi UI.'
         );
       }
       const answers: string[] = [];
       if (multiple) {
         if (typeof ui.editor !== 'function') {
-          throw new OpenSpecCliError('ui_unavailable', 'Multiple answers require ctx.ui.editor.');
+          throw new TspecCliError('ui_unavailable', 'Multiple answers require ctx.ui.editor.');
         }
         const listing = options
           .map((option, index) => String(index + 1) + '. ' + option)
@@ -2165,13 +2165,13 @@ export function registerQuestionTool(pi: PiExtensionAPI): void {
         }
       } else {
         if (typeof ui.select !== 'function') {
-          throw new OpenSpecCliError('ui_unavailable', 'openspec_plan_ask requires ctx.ui.select.');
+          throw new TspecCliError('ui_unavailable', 'tspec_plan_ask requires ctx.ui.select.');
         }
         const choices = allowOther ? options.concat([PLAN_ASK_OTHER_OPTION]) : options;
         let choice = await ui.select(question, choices);
         if (choice === PLAN_ASK_OTHER_OPTION) {
           if (typeof ui.input !== 'function') {
-            throw new OpenSpecCliError(
+            throw new TspecCliError(
               'ui_unavailable',
               'A self-written answer requires ctx.ui.input.'
             );
@@ -2204,7 +2204,7 @@ export function registerQuestionTool(pi: PiExtensionAPI): void {
 }
 
 function renderPiExtensionSharedSource(): string {
-  return `// Managed by OpenSpec — do not edit manually
+  return `// Managed by torcho-spec — do not edit manually
 import { execFile } from 'node:child_process';
 import * as path from 'node:path';
 import { promisify } from 'node:util';
@@ -2269,7 +2269,7 @@ export interface PiExtensionAPI {
   sendUserMessage?: (content: string, options?: { deliverAs?: 'steer' | 'followUp' }) => void;
 }
 
-export class OpenSpecCliError extends Error {
+export class TspecCliError extends Error {
   readonly code: string;
   readonly fix?: string;
   readonly target?: string;
@@ -2285,7 +2285,7 @@ export class OpenSpecCliError extends Error {
     if (options.target) parts.push(\`Target: \${options.target}\`);
     if (options.fix) parts.push(\`Fix: \${options.fix}\`);
     super(parts.join(' '));
-    this.name = 'OpenSpecCliError';
+    this.name = 'TspecCliError';
     this.code = code;
     this.fix = options.fix;
     this.target = options.target;
@@ -2297,7 +2297,7 @@ export class OpenSpecCliError extends Error {
 export function requireNonEmptyString(params: Record<string, unknown>, field: string): string {
   const value = params[field];
   if (typeof value !== 'string' || value.trim().length === 0) {
-    throw new OpenSpecCliError(
+    throw new TspecCliError(
       'invalid_tool_input',
       \`Parameter "\${field}" must be a non-empty string.\`
     );
@@ -2309,7 +2309,7 @@ export function optionalString(params: Record<string, unknown>, field: string): 
   const value = params[field];
   if (value === undefined || value === null) return undefined;
   if (typeof value !== 'string') {
-    throw new OpenSpecCliError('invalid_tool_input', \`Parameter "\${field}" must be a string.\`);
+    throw new TspecCliError('invalid_tool_input', \`Parameter "\${field}" must be a string.\`);
   }
   const trimmed = value.trim();
   return trimmed.length > 0 ? trimmed : undefined;
@@ -2322,10 +2322,10 @@ export function resolveWorkingDir(params: Record<string, unknown>, ctx?: PiExten
   return path.resolve(paramCwd ?? ctxCwd ?? process.cwd());
 }
 
-export function resolveOpenSpecCommand(): { bin: string; prefixArgs: string[] } {
-  const rawBin = process.env.OPENSPEC_BIN?.trim();
-  const bin = rawBin && rawBin.length > 0 ? rawBin : 'openspec';
-  const rawArgs = process.env.OPENSPEC_CLI_ARGS?.trim();
+export function resolveTspecCommand(): { bin: string; prefixArgs: string[] } {
+  const rawBin = process.env.TSPEC_BIN?.trim();
+  const bin = rawBin && rawBin.length > 0 ? rawBin : 'tspec';
+  const rawArgs = process.env.TSPEC_CLI_ARGS?.trim();
   if (!rawArgs) {
     return { bin, prefixArgs: [] };
   }
@@ -2333,15 +2333,15 @@ export function resolveOpenSpecCommand(): { bin: string; prefixArgs: string[] } 
   try {
     parsed = JSON.parse(rawArgs);
   } catch (error) {
-    throw new OpenSpecCliError(
+    throw new TspecCliError(
       'invalid_cli_args_env',
-      \`OPENSPEC_CLI_ARGS must be a valid JSON string array: \${error instanceof Error ? error.message : String(error)}\`
+      \`TSPEC_CLI_ARGS must be a valid JSON string array: \${error instanceof Error ? error.message : String(error)}\`
     );
   }
   if (!Array.isArray(parsed) || parsed.some((entry) => typeof entry !== 'string')) {
-    throw new OpenSpecCliError(
+    throw new TspecCliError(
       'invalid_cli_args_env',
-      'OPENSPEC_CLI_ARGS must be a JSON array of strings.'
+      'TSPEC_CLI_ARGS must be a JSON array of strings.'
     );
   }
   return { bin, prefixArgs: parsed };
@@ -2365,7 +2365,7 @@ export function parseCliError(
   stdout: string,
   stderr: string,
   exitCode: number
-): OpenSpecCliError {
+): TspecCliError {
   for (const raw of [stdout, stderr]) {
     const parsed = tryParseJson(raw);
     const statusList = Array.isArray(parsed?.status) ? parsed.status : undefined;
@@ -2374,7 +2374,7 @@ export function parseCliError(
         ? (statusList[0] as Record<string, unknown>)
         : undefined;
     if (first && typeof first.code === 'string' && typeof first.message === 'string') {
-      return new OpenSpecCliError(first.code, first.message, {
+      return new TspecCliError(first.code, first.message, {
         fix: typeof first.fix === 'string' ? first.fix : undefined,
         target: typeof first.target === 'string' ? first.target : undefined,
         exitCode,
@@ -2384,8 +2384,8 @@ export function parseCliError(
   }
 
   const detail =
-    stderr.trim() || stdout.trim() || \`OpenSpec CLI exited with code \${exitCode}.\`;
-  return new OpenSpecCliError('cli_execution_failed', detail, {
+    stderr.trim() || stdout.trim() || \`torcho-spec CLI exited with code \${exitCode}.\`;
+  return new TspecCliError('cli_execution_failed', detail, {
     exitCode,
     stderr: stderr || undefined,
   });
@@ -2402,7 +2402,7 @@ export function isNonZeroReportPayload(parsed: Record<string, unknown>): boolean
   );
 }
 
-export async function runOpenSpecJson(
+export async function runTspecJson(
   args: readonly string[],
   options: {
     cwd: string;
@@ -2411,7 +2411,7 @@ export async function runOpenSpecJson(
     timeoutMs?: number;
   }
 ): Promise<Record<string, unknown>> {
-  const { bin, prefixArgs } = resolveOpenSpecCommand();
+  const { bin, prefixArgs } = resolveTspecCommand();
   try {
     const { stdout, stderr } = await execFileAsync(bin, [...prefixArgs, ...args], {
       cwd: options.cwd,
@@ -2422,15 +2422,15 @@ export async function runOpenSpecJson(
     });
     const parsed = tryParseJson(stdout);
     if (!parsed) {
-      throw new OpenSpecCliError(
+      throw new TspecCliError(
         'invalid_cli_json',
-        'OpenSpec CLI returned non-JSON output on stdout.',
+        'torcho-spec CLI returned non-JSON output on stdout.',
         { exitCode: 0, stderr: stderr || undefined }
       );
     }
     return parsed;
   } catch (error) {
-    if (error instanceof OpenSpecCliError) {
+    if (error instanceof TspecCliError) {
       throw error;
     }
     const failed = error as {
@@ -2450,7 +2450,7 @@ export async function runOpenSpecJson(
       }
       throw parseCliError(stdout, stderr, failed.code);
     }
-    throw new OpenSpecCliError(
+    throw new TspecCliError(
       'cli_spawn_failed',
       failed.message ?? String(error),
       { stderr: failed.stderr }
@@ -2498,11 +2498,11 @@ export function resolveHarnessCwd(ctx?: PiExtensionContext): string {
 `;
 }
 
-/** Project-scoped Pi host adapter synchronized by `openspec init` and `openspec update`. */
+/** Project-scoped Pi host adapter synchronized by `tspec init` and `tspec update`. */
 export const piHostAdapter: HostAdapterDefinition = {
   id: 'pi',
   toolIds: ['pi'],
-  managedPaths: ['.pi/extensions/openspec'],
+  managedPaths: ['.pi/extensions/tspec'],
   async sync(context: HostAdapterSyncContext): Promise<readonly string[]> {
     const dir = resolvePiExtensionDir(context.projectPath);
     if (context.view.exists(dir) && !context.view.isDirectory(dir)) {

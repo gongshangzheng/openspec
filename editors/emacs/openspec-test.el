@@ -3,7 +3,7 @@
 ;;; Commentary:
 
 ;; End-to-end ERT test suite exercising `openspec.el' against the real
-;; built `node bin/openspec.js' CLI in isolated temporary directories.
+;; built `node bin/tspec.js' CLI in isolated temporary directories.
 
 ;;; Code:
 
@@ -18,11 +18,11 @@
    (expand-file-name
     "../.."
     (file-name-directory (or load-file-name buffer-file-name default-directory))))
-  "Absolute repository root directory containing `bin/openspec.js'.")
+  "Absolute repository root directory containing `bin/tspec.js'.")
 
 (defconst openspec-test--cli-bin
-  (expand-file-name "bin/openspec.js" openspec-test--repo-root)
-  "Path to the built OpenSpec CLI entrypoint.")
+  (expand-file-name "bin/tspec.js" openspec-test--repo-root)
+  "Path to the built torcho-spec CLI entrypoint.")
 
 (defconst openspec-test--node-program
   (or (executable-find "node") "node")
@@ -32,7 +32,7 @@
   (concat
    "#+TITLE: Tasks\n"
    "#+STARTUP: num\n"
-   "#+OPENSPEC_TASK_MODEL: leaf-v1\n"
+   "#+TSPEC_TASK_MODEL: leaf-v1\n"
    "#+TODO: TODO DOING | DONE CANCELLED\n\n"
    "* TODO First task\n"
    ":PROPERTIES:\n"
@@ -64,7 +64,7 @@
     (buffer-string)))
 
 (defun openspec-test--raw-cli (cwd &rest args)
-  "Run `node bin/openspec.js' directly in CWD with ARGS.
+  "Run `node bin/tspec.js' directly in CWD with ARGS.
 Returns plist `(:exit-code N :stdout STR :stderr STR)'."
   (let ((default-directory (file-name-as-directory cwd))
         (stdout-buf (generate-new-buffer " *openspec-test-raw-out*"))
@@ -90,17 +90,17 @@ Returns plist `(:project-dir DIR :change \"demo\" :tasks-path PATH)'."
     (make-directory project-dir t)
     (let ((init-res (openspec-test--raw-cli project-dir "init" "--tools" "none")))
       (unless (eql (plist-get init-res :exit-code) 0)
-        (error "openspec init failed: %s" (plist-get init-res :stderr))))
+        (error "tspec init failed: %s" (plist-get init-res :stderr))))
     (openspec-test--write-file
-     (expand-file-name "openspec/config.yaml" project-dir)
+     (expand-file-name "tspec/config.yaml" project-dir)
      (or config-yaml "schema: spec-driven-org\n"))
     (let ((new-res (openspec-test--raw-cli project-dir "new" "change" "demo" "--json")))
       (unless (eql (plist-get new-res :exit-code) 0)
-        (error "openspec new change failed: %s" (plist-get new-res :stderr))))
+        (error "tspec new change failed: %s" (plist-get new-res :stderr))))
     (openspec-test--write-file
-     (expand-file-name "openspec/changes/demo/proposal.org" project-dir)
+     (expand-file-name "tspec/changes/demo/proposal.org" project-dir)
      "* Why\nTest Emacs adapter.\n\n* What Changes\n- Verify Org adapter.\n")
-    (let ((tasks-path (expand-file-name "openspec/changes/demo/tasks.org" project-dir)))
+    (let ((tasks-path (expand-file-name "tspec/changes/demo/tasks.org" project-dir)))
       (openspec-test--write-file tasks-path openspec-test--sample-tasks)
       (list :project-dir project-dir :change "demo" :tasks-path tasks-path))))
 
@@ -119,7 +119,7 @@ Returns plist `(:project-dir DIR :change \"demo\" :tasks-path PATH)'."
                   "OPENSPEC_TELEMETRY=0"
                   "DO_NOT_TRACK=1"
                   "OPEN_SPEC_INTERACTIVE=0"
-                  "OPENSPEC_SKILLS_SCOPE=project")
+                  "TSPEC_SKILLS_SCOPE=project")
             process-environment))
           (openspec-cli-program openspec-test--node-program)
           (openspec-cli-extra-args (list openspec-test--cli-bin))
@@ -143,7 +143,7 @@ Returns plist `(:project-dir DIR :change \"demo\" :tasks-path PATH)'."
            (default-directory (file-name-as-directory (plist-get ctx :project-dir)))
            (change (plist-get ctx :change))
            (tasks-path (plist-get ctx :tasks-path))
-           (header "#+OPENSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n")
+           (header "#+TSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n")
            (a "* TODO Alpha\n:PROPERTIES:\n:ID: alpha\n:END:\n")
            (b "* TODO Beta\n:PROPERTIES:\n:ID: beta\n:END:\n")
            (confirm-calls 0)
@@ -360,12 +360,12 @@ Returns plist `(:project-dir DIR :change \"demo\" :tasks-path PATH)'."
            (pointer-repo (expand-file-name "pointer-repo" tmp))
            (other-dir (expand-file-name "unrelated-dir" tmp)))
       (unless (eql (plist-get reg-res :exit-code) 0)
-        (error "openspec store register failed: %s" (plist-get reg-res :stderr)))
+        (error "tspec store register failed: %s" (plist-get reg-res :stderr)))
       (make-directory other-dir t)
       ;; Pointer repo sets local adapters.emacs.enabled: false (inert per spec),
       ;; while store config keeps emacs enabled.
       (openspec-test--write-file
-       (expand-file-name "openspec/config.yaml" pointer-repo)
+       (expand-file-name "tspec/config.yaml" pointer-repo)
        "store: team-org\nadapters:\n  emacs:\n    enabled: false\n")
 
       ;; Pointer repo resolves authoritative store config -> enabled!
@@ -384,7 +384,7 @@ Returns plist `(:project-dir DIR :change \"demo\" :tasks-path PATH)'."
 
       ;; Now disable emacs in the authoritative store config -> both pointer repo & --store refuse.
       (openspec-test--write-file
-       (expand-file-name "openspec/config.yaml" store-root)
+       (expand-file-name "tspec/config.yaml" store-root)
        "schema: spec-driven-org\nadapters:\n  emacs:\n    enabled: false\n")
       (let ((default-directory (file-name-as-directory pointer-repo)))
         (should-error (openspec-list-tasks "demo")
@@ -421,7 +421,7 @@ Returns plist `(:project-dir DIR :change \"demo\" :tasks-path PATH)'."
   (should (equal openspec-task-state-directive
                  "#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED"))
   (with-temp-buffer
-    (insert "#+TITLE: Tasks\n#+OPENSPEC_TASK_MODEL: leaf-v1\n")
+    (insert "#+TITLE: Tasks\n#+TSPEC_TASK_MODEL: leaf-v1\n")
     (org-mode)
     (should (openspec-org-task-file-p))
     (openspec-configure-org-task-states)
@@ -447,7 +447,7 @@ Returns plist `(:project-dir DIR :change \"demo\" :tasks-path PATH)'."
             (concat
              "#+TITLE: Tasks\n"
              "#+STARTUP: num\n"
-             "#+OPENSPEC_TASK_MODEL: leaf-v1\n"
+             "#+TSPEC_TASK_MODEL: leaf-v1\n"
              "#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED\n\n"
              "* DONE Parent Scope\n"
              ":PROPERTIES:\n:ID: p1\n:END:\n"
