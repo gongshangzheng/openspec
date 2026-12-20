@@ -57,25 +57,24 @@ it('reads Org tasks from a nested working directory without changing the Markdow
 
     const target = ['--change', 'org-change'];
     const summary = await run(['task', 'list', ...target]);
-    expect(summary.tasks.map(({ orgId, state }: { orgId: string; state: string }) => [orgId, state])).toEqual([
+    expect(summary.tasks.map(({ id, state }: { id: string; state: string }) => [id, state])).toEqual([
       ['deploy', 'TODO'],
       ['setup', 'DONE'],
       ['validate', 'TODO'],
     ]);
     const sourcePath = await fs.realpath(orgTasks);
     expect((await run(['task', 'show', 'id:validate', ...target])).task).toMatchObject({
-      orgId: 'validate',
-      position: '1.2',
+      id: 'validate',
       sourcePath,
       line: 21,
       description: 'Check ~state~.',
       criteria: 'The state is retained.',
     });
     const next = (await run(['task', 'next', ...target])).next;
-    expect(next).toMatchObject({ state: 'ready', position: '1.2', orgId: 'validate', taskId: '1.2' });
+    expect(next).toMatchObject({ state: 'ready', id: 'validate' });
     expect(await run(['instructions', 'apply', ...target])).toMatchObject({
       state: 'ready',
-      next,
+      next: { state: 'ready', orgId: 'validate', taskState: 'TODO' },
       orgTaskPath: sourcePath,
       progress: { total: 2, complete: 1, remaining: 1 },
     });

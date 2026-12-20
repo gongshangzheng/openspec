@@ -128,14 +128,14 @@ describe('openspec task next --runnable CLI', () => {
 
     const parsed = JSON.parse(firstJson.stdout);
     expect(parsed.runnable.state).toBe('runnable');
-    expect(parsed.runnable.startable.map((item: { orgId: string }) => item.orgId)).toEqual([
+    expect(parsed.runnable.startable.map((item: { id: string }) => item.id)).toEqual([
       'l-up-todo',
       'l-later-start',
     ]);
-    expect(parsed.runnable.resumable.map((item: { orgId: string }) => item.orgId)).toEqual([
+    expect(parsed.runnable.resumable.map((item: { id: string }) => item.id)).toEqual([
       'l-later-resume',
     ]);
-    expect(parsed.runnable.blocked.map((item: { orgId: string }) => item.orgId)).toEqual([
+    expect(parsed.runnable.blocked.map((item: { id: string }) => item.id)).toEqual([
       'l-b-shallow',
       'l-b-deep',
       'l-wait-bad',
@@ -146,15 +146,15 @@ describe('openspec task next --runnable CLI', () => {
       ...parsed.runnable.startable,
       ...parsed.runnable.resumable,
       ...parsed.runnable.blocked,
-    ].map((item: { orgId: string }) => item.orgId);
+    ].map((item: { id: string }) => item.id);
     expect(listedIds).not.toContain('p-up');
     expect(listedIds).not.toContain('p-blocked');
     expect(listedIds).not.toContain('p-b-nested');
     expect(listedIds).not.toContain('p-later');
 
     const blockedById = new Map<string, { incomplete: string[]; unknown: string[]; reason?: string }>(
-      parsed.runnable.blocked.map((item: { orgId: string; incomplete: string[]; unknown: string[]; reason?: string }) => [
-        item.orgId,
+      parsed.runnable.blocked.map((item: { id: string; incomplete: string[]; unknown: string[]; reason?: string }) => [
+        item.id,
         item,
       ])
     );
@@ -168,10 +168,10 @@ describe('openspec task next --runnable CLI', () => {
     const textRes = await runCLI(['task', 'next', '--runnable', ...changeFlags], { cwd });
     expect(textRes.exitCode, textRes.stderr + textRes.stdout).toBe(0);
     expect(textRes.stdout).toContain('Startable:');
-    expect(textRes.stdout).toContain('1.2 TODO Pending Upstream (id:l-up-todo)');
-    expect(textRes.stdout).toContain('6.1 TODO Later Startable Leaf (id:l-later-start)');
+    expect(textRes.stdout).toContain('- TODO Pending Upstream (id:l-up-todo)');
+    expect(textRes.stdout).toContain('- TODO Later Startable Leaf (id:l-later-start)');
     expect(textRes.stdout).toContain('Resumable:');
-    expect(textRes.stdout).toContain('6.2 DOING Later Resumable Leaf (id:l-later-resume)');
+    expect(textRes.stdout).toContain('- DOING Later Resumable Leaf (id:l-later-resume)');
     expect(textRes.stdout).toContain('Blocked:');
     expect(textRes.stdout).toContain('id:missing-node');
 
@@ -180,9 +180,7 @@ describe('openspec task next --runnable CLI', () => {
     expect(singleNext.exitCode, singleNext.stderr + singleNext.stdout).toBe(0);
     expect(JSON.parse(singleNext.stdout).next).toEqual({
       state: 'ready',
-      taskId: '1.2',
-      position: '1.2',
-      orgId: 'l-up-todo',
+      id: 'l-up-todo',
       taskState: 'TODO',
     });
 
@@ -218,13 +216,13 @@ describe('openspec task next --runnable CLI', () => {
     const runnableRes = await runCLI(['task', 'next', '--runnable', ...changeFlags, '--json'], { cwd });
     expect(runnableRes.exitCode, runnableRes.stderr + runnableRes.stdout).toBe(0);
     const runnable = JSON.parse(runnableRes.stdout).runnable;
-    expect(runnable.startable.map((item: { orgId: string }) => item.orgId)).toEqual(['l-later']);
-    expect(runnable.blocked.map((item: { orgId: string }) => item.orgId)).toEqual([
+    expect(runnable.startable.map((item: { id: string }) => item.id)).toEqual(['l-later']);
+    expect(runnable.blocked.map((item: { id: string }) => item.id)).toEqual([
       'l-fail',
       'l-blocked',
     ]);
     const blockedById = new Map(
-      runnable.blocked.map((item: { orgId: string }) => [item.orgId, item])
+      runnable.blocked.map((item: { id: string }) => [item.id, item])
     );
     expect(blockedById.get('l-fail')?.reason).toContain('ABORTED');
     expect(blockedById.get('l-blocked')?.incomplete).toContain('1 (id:l-fail, ABORTED)');
@@ -237,9 +235,7 @@ describe('openspec task next --runnable CLI', () => {
     expect(nextRes.exitCode, nextRes.stderr + nextRes.stdout).toBe(0);
     expect(JSON.parse(nextRes.stdout).next).toEqual({
       state: 'blocked',
-      taskId: '1',
-      position: '1',
-      orgId: 'l-fail',
+      id: 'l-fail',
       incomplete: [],
       unknown: [],
       reason: 'task is ABORTED; reopen, cancel, or adjust dependencies',
@@ -347,9 +343,9 @@ describe('openspec task next --runnable CLI', () => {
     const textRes = await runCLI(['task', 'graph', ...changeFlags], { cwd });
     expect(textRes.exitCode, textRes.stderr + textRes.stdout).toBe(0);
     expect(textRes.stdout).toContain(
-      '1 [parent] WAITING Parent Scope (id:p-stale; 0 delivered, 0 cancelled, 0/4 closed; stale_states (heading DONE))'
+      '- [parent] WAITING Parent Scope (id:p-stale; 0 delivered, 0 cancelled, 0/4 closed; stale_states (heading DONE))'
     );
-    expect(textRes.stdout).toContain('1.1 [leaf] ABORTED Failed Child (id:l-failed; aborted');
+    expect(textRes.stdout).toContain('- [leaf] ABORTED Failed Child (id:l-failed; aborted');
 
     const mermaidRes = await runCLI(['task', 'graph', ...changeFlags, '--format', 'mermaid'], { cwd });
     expect(mermaidRes.exitCode, mermaidRes.stderr + mermaidRes.stdout).toBe(0);
@@ -386,8 +382,8 @@ describe('openspec task next --runnable CLI', () => {
     const beforeRes = await runCLI(['task', 'next', '--runnable', ...changeFlags, '--json'], { cwd });
     expect(beforeRes.exitCode, beforeRes.stderr + beforeRes.stdout).toBe(0);
     const beforeParsed = JSON.parse(beforeRes.stdout).runnable;
-    expect(beforeParsed.startable.map((item: { orgId: string }) => item.orgId)).toEqual(['l-consumer']);
-    expect(beforeParsed.resumable.map((item: { orgId: string }) => item.orgId)).toEqual(['l-active']);
+    expect(beforeParsed.startable.map((item: { id: string }) => item.id)).toEqual(['l-consumer']);
+    expect(beforeParsed.resumable.map((item: { id: string }) => item.id)).toEqual(['l-active']);
     expect(beforeParsed.blocked).toEqual([]);
 
     // Reopen l-pre with --continue at the exact same position -> becomes resumable, blocks l-consumer.
@@ -401,13 +397,13 @@ describe('openspec task next --runnable CLI', () => {
     expect(afterReopen.exitCode, afterReopen.stderr + afterReopen.stdout).toBe(0);
     const afterReopenParsed = JSON.parse(afterReopen.stdout).runnable;
     expect(afterReopenParsed.startable).toEqual([]);
-    expect(afterReopenParsed.resumable.map((item: { orgId: string }) => item.orgId)).toEqual([
+    expect(afterReopenParsed.resumable.map((item: { id: string }) => item.id)).toEqual([
       'l-pre',
       'l-active',
     ]);
     expect(afterReopenParsed.blocked).toMatchObject([
       {
-        orgId: 'l-consumer',
+        id: 'l-consumer',
         incomplete: ['1 (id:l-pre)'],
       },
     ]);
@@ -417,7 +413,7 @@ describe('openspec task next --runnable CLI', () => {
     await fs.writeFile(sourcePath, currentText.replace(':DEPENDS_ON: l-pre\n', ''), 'utf8');
     const afterDepEdit = await runCLI(['task', 'next', '--runnable', ...changeFlags, '--json'], { cwd });
     expect(afterDepEdit.exitCode, afterDepEdit.stderr + afterDepEdit.stdout).toBe(0);
-    expect(JSON.parse(afterDepEdit.stdout).runnable.startable.map((item: { orgId: string }) => item.orgId)).toEqual([
+    expect(JSON.parse(afterDepEdit.stdout).runnable.startable.map((item: { id: string }) => item.id)).toEqual([
       'l-consumer',
     ]);
   });
@@ -500,7 +496,7 @@ describe('openspec task next --runnable CLI', () => {
     expect(storeRes.exitCode, storeRes.stderr + storeRes.stdout).toBe(0);
     const parsedStore = JSON.parse(storeRes.stdout);
     expect(parsedStore.root).toMatchObject({ source: 'store', store_id: 'ext' });
-    expect(parsedStore.runnable.startable.map((item: { orgId: string }) => item.orgId)).toEqual(['ext-1']);
+    expect(parsedStore.runnable.startable.map((item: { id: string }) => item.id)).toEqual(['ext-1']);
     expect(Buffer.compare(await fs.readFile(storeTasks), beforeStoreBytes)).toBe(0);
   });
 
@@ -527,18 +523,18 @@ describe('openspec task next --runnable CLI', () => {
     expect(mixedJsonRes.exitCode, mixedJsonRes.stderr + mixedJsonRes.stdout).toBe(0);
     const mixedParsed = JSON.parse(mixedJsonRes.stdout).runnable;
     expect(mixedParsed.state).toBe('runnable');
-    expect(mixedParsed.startable.map((item: { orgId: string }) => item.orgId)).toEqual(['r1']);
+    expect(mixedParsed.startable.map((item: { id: string }) => item.id)).toEqual(['r1']);
     expect(mixedParsed.blocked).toMatchObject([
-      { orgId: 's1', state: 'DONE', deliveryReason: 'missing_evidence' },
+      { id: 's1', state: 'DONE', deliveryReason: 'missing_evidence' },
     ]);
     expect(mixedParsed.blocked[0].reason).toContain('missing_evidence');
 
     const mixedTextRes = await runCLI(['task', 'next', '--runnable', ...changeFlags], { cwd });
     expect(mixedTextRes.exitCode, mixedTextRes.stderr + mixedTextRes.stdout).toBe(0);
     expect(mixedTextRes.stdout).toContain('Startable:');
-    expect(mixedTextRes.stdout).toContain('2 TODO Startable Task (id:r1)');
+    expect(mixedTextRes.stdout).toContain('- TODO Startable Task (id:r1)');
     expect(mixedTextRes.stdout).toContain('Blocked:');
-    expect(mixedTextRes.stdout).toContain('1 DONE Done Without Evidence (id:s1)');
+    expect(mixedTextRes.stdout).toContain('- DONE Done Without Evidence (id:s1)');
     expect(mixedTextRes.stdout).toContain('missing_evidence');
     expect(Buffer.compare(await fs.readFile(sourcePath), beforeMixed)).toBe(0);
 
@@ -582,7 +578,7 @@ describe('openspec task next --runnable CLI', () => {
     expect(allBadParsed.state).toBe('blocked');
     expect(allBadParsed.startable).toEqual([]);
     expect(allBadParsed.resumable).toEqual([]);
-    expect(allBadParsed.blocked.map((item: { orgId: string; deliveryReason?: string }) => [item.orgId, item.deliveryReason])).toEqual([
+    expect(allBadParsed.blocked.map((item: { id: string; deliveryReason?: string }) => [item.id, item.deliveryReason])).toEqual([
       ['d1', 'missing_evidence'],
       ['d2', 'latest_not_pass'],
       ['c1', 'invalid_cancellation'],
@@ -635,17 +631,14 @@ describe('openspec task next --runnable CLI', () => {
     expect(parsed).not.toHaveProperty('waves');
     expect(parsed.runnable).not.toHaveProperty('waves');
     expect(parsed.runnable.state).toBe('runnable');
-    expect(parsed.runnable.startable.map((item: { orgId: string }) => item.orgId)).toEqual([
+    expect(parsed.runnable.startable.map((item: { id: string }) => item.id)).toEqual([
       'l-alpha',
       'l-gamma',
     ]);
-    expect(parsed.runnable.resumable.map((item: { orgId: string }) => item.orgId)).toEqual(['l-beta']);
+    expect(parsed.runnable.resumable.map((item: { id: string }) => item.id)).toEqual(['l-beta']);
     expect(parsed.runnable.blocked).toEqual([]);
     expect(parsed.runnable.startable[0]).toEqual({
-      id: '1',
-      taskId: '1',
-      position: '1',
-      orgId: 'l-alpha',
+      id: 'l-alpha',
       title: 'Alpha',
       state: 'TODO',
       files: ['src/alpha.ts'],
@@ -666,10 +659,7 @@ describe('openspec task next --runnable CLI', () => {
     expect(wavesRes.exitCode, wavesRes.stderr + wavesRes.stdout).toBe(0);
     const wavesParsed = JSON.parse(wavesRes.stdout);
     expect(wavesParsed.waves[0].tasks[0]).toEqual({
-      id: '1',
-      taskId: '1',
-      position: '1',
-      orgId: 'l-alpha',
+      id: 'l-alpha',
       title: 'Alpha',
       state: 'TODO',
       files: ['src/alpha.ts'],
@@ -688,7 +678,7 @@ describe('openspec task next --runnable CLI', () => {
     expect(wavesFullRes.exitCode, wavesFullRes.stderr + wavesFullRes.stdout).toBe(0);
     const wavesFullParsed = JSON.parse(wavesFullRes.stdout);
     expect(wavesFullParsed.waves[0].tasks[0]).toMatchObject({
-      orgId: 'l-alpha',
+      id: 'l-alpha',
       files: ['src/alpha.ts'],
       resources: ['db'],
       driver: 'orca',
@@ -819,14 +809,14 @@ describe('openspec task graph CLI', () => {
       fullParsed.graph.nodes.map((node: Record<string, unknown> & { id: string }) => [node.id, node])
     );
     expect(fullById.get('l-direct')?.evidence).toContain('Checks passed');
-    expect(fullById.get('l-direct')?.parent).toEqual({ orgId: 'p-root', position: '1' });
+    expect(fullById.get('l-direct')?.parent).toEqual({ id: 'p-root' });
     expect(fullById.get('l-direct')?.properties).toEqual({ ID: 'l-direct' });
     expect(fullById.get('p-root')?.children).toEqual([
-      { orgId: 'l-direct', position: '1.1' },
-      { orgId: 'l-accept', position: '1.2' },
+      { id: 'l-direct' },
+      { id: 'l-accept' },
     ]);
     expect(fullById.get('l-accept')?.dependencyTasks).toEqual([
-      { orgId: 'l-direct', position: '1.1' },
+      { id: 'l-direct' },
     ]);
     expect(fullParsed.graph.rootIds).toEqual(['p-root', 'p-consumer', 'l-cancel']);
 
@@ -856,14 +846,14 @@ describe('openspec task graph CLI', () => {
     const textRes = await runCLI(['task', 'graph', ...changeFlags], { cwd, env });
     expect(textRes.exitCode, textRes.stderr + textRes.stdout).toBe(0);
     expect(textRes.stdout).toContain('Nodes:');
-    expect(textRes.stdout).toContain('1 [parent] DOING Platform Root (id:p-root; 1 delivered, 0 cancelled, 1/2 closed; stale_states (heading TODO))');
-    expect(textRes.stdout).toContain('  - 1.1 [leaf] DONE Direct Verified Leaf (id:l-direct; delivered; parent: id:p-root)');
+    expect(textRes.stdout).toContain('- [parent] DOING Platform Root (id:p-root; 1 delivered, 0 cancelled, 1/2 closed; stale_states (heading TODO))');
+    expect(textRes.stdout).toContain('  - [leaf] DONE Direct Verified Leaf (id:l-direct; delivered; parent: id:p-root)');
     expect(textRes.stdout).toContain('Ownership:');
-    expect(textRes.stdout).toContain('1 (id:p-root) owns 1.1 (id:l-direct)');
+    expect(textRes.stdout).toContain('- id:p-root owns id:l-direct');
     expect(textRes.stdout).toContain('Dependencies:');
-    expect(textRes.stdout).toContain('1.2 [leaf] (id:l-accept) -> 1.1 [leaf] (id:l-direct)');
-    expect(textRes.stdout).toContain('2 [parent] (id:p-consumer) -> 1 [parent] (id:p-root)');
-    expect(textRes.stdout).toContain('2.1 [leaf] (id:l-active) -> id:missing-dep [unresolved]');
+    expect(textRes.stdout).toContain('- id:l-accept [leaf] -> id:l-direct [leaf]');
+    expect(textRes.stdout).toContain('- id:p-consumer [parent] -> id:p-root [parent]');
+    expect(textRes.stdout).toContain('- id:l-active [leaf] -> id:missing-dep [unresolved]');
     expect(textRes.stdout).toContain('Diagnostics:');
     expect(textRes.stdout).toContain('[dangling_dependency]');
     expect(textRes.stdout).toContain(
@@ -944,8 +934,8 @@ describe('openspec task graph CLI', () => {
 
     const afterTextRes = await runCLI(['task', 'graph', ...changeFlags], { cwd, env });
     expect(afterTextRes.exitCode, afterTextRes.stderr + afterTextRes.stdout).toBe(0);
-    expect(afterTextRes.stdout).toContain('1 [leaf] DOING Upstream Step (id:l-up; resumable)');
-    expect(afterTextRes.stdout).toContain('2 [leaf] (id:l-down) -> 3 [leaf] (id:l-opt)');
+    expect(afterTextRes.stdout).toContain('- [leaf] DOING Upstream Step (id:l-up; resumable)');
+    expect(afterTextRes.stdout).toContain('- id:l-down [leaf] -> id:l-opt [leaf]');
     expect(Buffer.compare(await fs.readFile(sourcePath), beforeSecondReadBytes)).toBe(0);
     await expect(fs.stat(path.join(changeDir, ORG_TASK_GRAPH_FILENAME))).rejects.toMatchObject({
       code: 'ENOENT',
@@ -1407,6 +1397,6 @@ describe('openspec task graph text wave summary and warnings', () => {
     expect(warningsIndex).toBeGreaterThan(wavesIndex);
     expect(res.stdout).toContain('- Wave 0 (startable 2/4): l-up, l-done, l-after, l-dangle');
     expect(res.stdout).toContain('- Wave 1 (startable 0/1): l-down');
-    expect(res.stdout).toContain('- unresolved dependency: 5 (id:l-dangle) -> id:missing-id');
+    expect(res.stdout).toContain('- unresolved dependency: id:l-dangle -> id:missing-id');
   });
 });

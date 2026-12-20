@@ -283,8 +283,10 @@ describe('E2E: five-file Org model workflow, OS cache, incremental validate, arc
     expect(batchCompact.exitCode, batchCompact.stdout + batchCompact.stderr).toBe(0);
     const batchCompactJson = JSON.parse(batchCompact.stdout);
     expect(batchCompactJson).not.toHaveProperty('task');
-    expect(batchCompactJson.tasks.map((t: { orgId: string }) => t.orgId)).toEqual(['beta', 'alpha']);
+    expect(batchCompactJson.tasks.map((t: { id: string }) => t.id)).toEqual(['beta', 'alpha']);
     for (const item of batchCompactJson.tasks) {
+      expect(item).not.toHaveProperty('orgId');
+      expect(item).not.toHaveProperty('position');
       expect(item).not.toHaveProperty('properties');
       expect(item).not.toHaveProperty('files');
       expect(item).not.toHaveProperty('driver');
@@ -302,12 +304,12 @@ describe('E2E: five-file Org model workflow, OS cache, incremental validate, arc
     expect(batchFull.exitCode, batchFull.stdout + batchFull.stderr).toBe(0);
     const batchFullJson = JSON.parse(batchFull.stdout);
     expect(batchFullJson.tasks[0]).toMatchObject({
-      orgId: 'beta',
+      id: 'beta',
       driver: 'orca',
       taskRole: 'verifier',
       effort: 'M',
-      parent: { orgId: 'parent-order', position: '1' },
-      dependencyTasks: [{ orgId: 'alpha', position: '1.1' }],
+      parent: { id: 'parent-order' },
+      dependencyTasks: [{ id: 'alpha' }],
       properties: {
         ID: 'beta',
         DEPENDS_ON: 'alpha',
@@ -315,9 +317,9 @@ describe('E2E: five-file Org model workflow, OS cache, incremental validate, arc
       },
     });
     expect(batchFullJson.tasks[1]).toMatchObject({
-      orgId: 'alpha',
+      id: 'alpha',
       files: ['src/alpha.ts'],
-      parent: { orgId: 'parent-order', position: '1' },
+      parent: { id: 'parent-order' },
       properties: {
         ID: 'alpha',
         FILES: 'src/alpha.ts',

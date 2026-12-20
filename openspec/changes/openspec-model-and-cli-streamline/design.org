@@ -85,9 +85,9 @@
 改造 ~src/cli/commands/task.ts~ 与 ~src/commands/task.ts~：
 
 - *默认最小决策载荷*：
-  - ~task list~（文本与 ~--json~）：默认仅返回每个任务的决策核心字段 ~{ id, orgId, position, state, title }~ 以及进度汇总；省略 ~files~、~resources~、~driver~、~taskRole~、~effort~ 及其他自定义抽屉属性，除非传入 ~--full~（注：~task next --runnable --waves~ 仍保留波次派发必需的 ~files~ / ~resources~ / ~driver~ / ~taskRole~ / ~effort~，同时省略其他冗长或内部 ~:PROPERTIES:~）。
-  - ~task show <task-id...>~：支持传入一个或多个任务选择器以一次批量读取多个任务；默认返回最小决策字段（~id~、~orgId~、~position~、~state~、~title~、~dependencies~、~sourcePath~、~line~，以及默认选中的 ~description~ 与 ~criteria~），不倾倒原始 ~:PROPERTIES:~ 抽屉及内部元数据（如 ~parent~、~children~、~dependencyTasks~ 完整对象、未声明属性、自定义抽屉键值等）。传入 ~--full~ 时展开完整属性抽屉（~properties~）、层级引用（~parent~、~children~、~dependencyTasks~）及全部派发声明。
-  - ~task graph --json~：默认省略冗余展示辅助字段与全量属性抽屉，保留节点身份、状态、依赖边与诊断；传入 ~--full~ 返回完整节点元数据。
+  - ~task list~（文本与 ~--json~）：默认仅返回每个任务的决策核心字段 ~{ id, state, title }~（~id~ 直接取 Org ~:ID:~，不再输出重复 ~orgId~ 或 ~position~）以及进度汇总；省略 ~files~、~resources~、~driver~、~taskRole~、~effort~ 及其他自定义抽屉属性，除非传入 ~--full~（注：~task next --runnable --waves~ 仍保留波次派发必需的 ~files~ / ~resources~ / ~driver~ / ~taskRole~ / ~effort~，同时同样仅保留单一稳定 ~id~ 而不输出 ~orgId~ / ~position~）。
+  - ~task show <task-id...>~：支持传入一个或多个任务选择器以一次批量读取多个任务；默认返回最小决策字段（~id~、~state~、~title~、~dependencies~、~sourcePath~、~line~，以及默认选中的 ~description~ 与 ~criteria~），不倾倒原始 ~:PROPERTIES:~ 抽屉、重复 ~orgId~、~position~ 及内部元数据（如 ~parent~、~children~、~dependencyTasks~ 完整对象、未声明属性、自定义抽屉键值等）。传入 ~--full~ 时展开完整属性抽屉（~properties~）、层级引用（~parent~、~children~、~dependencyTasks~，每项仅含 ~{ id }~）及全部派发声明。
+  - ~task graph --json~：默认省略 ~position~、冗余展示辅助字段与全量属性抽屉，保留节点稳定 ~id~、状态、依赖边与诊断；传入 ~--full~ 返回完整节点元数据（同样不输出 ~position~）。
 - *CLI 选项与补全一致*：在 ~task list~、~task current~、~task show~、~task next~、~task graph~ 与 ~validate~ 统一声明 ~--full~ 选项，并由独立任务同步登记到 ~src/core/completions/command-registry.ts~ 以满足四类 shell 补全与 ~command-registry.test.ts~ 严格一致检查。
 
 ** D5.1：~task done/cancel~ 的 ~newlyReady~ 与 ~task abort~ 的 ~blockedDownstream~ 提示

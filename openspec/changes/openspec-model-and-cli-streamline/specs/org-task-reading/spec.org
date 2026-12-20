@@ -7,7 +7,7 @@ Org 任务读取命令（=task list=、=task current=、=task show=、=task next
 *** Scenario: task list 默认返回最小决策字段
 - *GIVEN* 任务抽屉包含 =:ID:=、=:FILES:=、=:ACCEPTANCE:= 及自定义属性 =:OWNER:=
 - *WHEN* 用户运行 =openspec task list --change <id> --json= 且未传入 =--full=
-- *THEN* 每个任务项仅返回决策最小字段（=id=、=orgId=、=position=、=state=、=title=）与整体进度摘要
+- *THEN* 每个任务项仅返回决策最小字段（=id=、=state=、=title=，其中 =id= 直接取 Org =:ID:=，不返回重复 =orgId= 或 =position=）与整体进度摘要
 - *AND* 不返回原始 =:PROPERTIES:= 抽屉以及 =:ACCEPTANCE:=、=:OWNER:= 等冗长或内部属性
 
 *** Scenario: 传入 --full 按需展开完整属性
