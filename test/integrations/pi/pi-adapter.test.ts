@@ -9,13 +9,18 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { getGlobalDataDir, registerStore } from '../../../src/core/index.js';
+import type { HostAdapterSyncContext } from '../../../src/core/host-adapters/registry.js';
 import { InitCommand } from '../../../src/core/init.js';
 import { UpdateCommand } from '../../../src/core/update.js';
 import {
+  PI_EXTENSION_FILE_NAMES,
   PI_MANAGED_EXTENSION_HEADER,
   isManagedPiExtension,
-  renderPiExtensionSource,
-  resolvePiExtensionPath,
+  piHostAdapter,
+  renderPiExtensionFiles,
+  resolveLegacyPiExtensionPath,
+  resolvePiExtensionDir,
+  resolvePiExtensionFilePath,
 } from '../../../src/integrations/pi/index.js';
 import { createOpenSpecRoot } from '../../helpers/openspec-fixtures.js';
 import { ensureCliBuilt, runCLI } from '../../helpers/run-cli.js';
@@ -80,6 +85,73 @@ async function loadGeneratedPiTools(
   return (await loadGeneratedPiExtension(extensionPath)).tools;
 }
 
+function writeGeneratedPiExtension(projectDir: string): string {
+  const files = renderPiExtensionFiles();
+  for (const file of files) {
+    const target = path.join(projectDir, file.path);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, file.content, 'utf-8');
+  }
+  return path.join(projectDir, files[0].path);
+}
+
+interface MemoryHost {
+  files: Map<string, string>;
+  calls: string[];
+  context: HostAdapterSyncContext;
+}
+
+function createMemoryHost(projectPath: string, initial: Record<string, string> = {}): MemoryHost {
+  const files = new Map<string, string>();
+  for (const [relative, content] of Object.entries(initial)) {
+    files.set(path.join(projectPath, relative), content);
+  }
+  const calls: string[] = [];
+  const filesUnder = (dir: string) =>
+    [...files.keys()].filter((file) => file.startsWith(dir + path.sep));
+  const context: HostAdapterSyncContext = {
+    projectPath,
+    planningRoot: projectPath,
+    config: null,
+    selectedTools: ['pi'],
+    matchedTools: ['pi'],
+    dryRun: false,
+    view: {
+      exists: (target) => files.has(target) || filesUnder(target).length > 0,
+      read: (target) => {
+        const content = files.get(target);
+        if (content === undefined) throw new Error(`ENOENT: ${target}`);
+        return content;
+      },
+      isDirectory: (target) => filesUnder(target).length > 0,
+      listDirectory: (dir) => [
+        ...new Set(
+          filesUnder(dir).map((file) => path.relative(dir, file).split(path.sep)[0])
+        ),
+      ],
+    },
+    ops: {
+      writeFile: async (filePath, content) => {
+        files.set(filePath, content);
+        calls.push(`write:${filePath}`);
+      },
+      removeFile: async (filePath) => {
+        files.delete(filePath);
+        calls.push(`remove:${filePath}`);
+      },
+      removeDirectory: async (dirPath) => {
+        for (const file of filesUnder(dirPath)) files.delete(file);
+        calls.push(`removeDir:${dirPath}`);
+      },
+      removeEmptyDirectory: async (dirPath) => {
+        calls.push(`removeEmptyDir:${dirPath}`);
+      },
+      linkSkill: async () => {},
+    },
+  };
+  return { files, calls, context };
+}
+
 describe('pi host adapter lifecycle and extension tools', () => {
   let tempDir: string;
   let savedEnv: NodeJS.ProcessEnv;
@@ -127,14 +199,19 @@ describe('pi host adapter lifecycle and extension tools', () => {
     });
     expect(initRes.exitCode, initRes.stderr + initRes.stdout).toBe(0);
 
-    const extensionPath = resolvePiExtensionPath(projectDir);
-    expect(extensionPath).toBe(path.join(projectDir, '.pi', 'extensions', 'openspec.ts'));
-    expect(fs.existsSync(extensionPath)).toBe(true);
+    const extensionDir = resolvePiExtensionDir(projectDir);
+    expect(extensionDir).toBe(path.join(projectDir, '.pi', 'extensions', 'openspec'));
+    expect(fs.readdirSync(extensionDir).sort()).toEqual([...PI_EXTENSION_FILE_NAMES].sort());
 
-    const generated = fs.readFileSync(extensionPath, 'utf-8');
-    expect(generated.startsWith(PI_MANAGED_EXTENSION_HEADER)).toBe(true);
-    expect(generated).toBe(renderPiExtensionSource());
-    expect(generated).not.toContain(repoRoot);
+    const generatedFiles = renderPiExtensionFiles();
+    for (const file of generatedFiles) {
+      const written = fs.readFileSync(path.join(projectDir, file.path), 'utf-8');
+      expect(written).toBe(file.content);
+      expect(written.startsWith(PI_MANAGED_EXTENSION_HEADER)).toBe(true);
+      expect(written).not.toContain(repoRoot);
+    }
+    const generated = generatedFiles.map((file) => file.content).join('\n');
+    expect(fs.existsSync(resolveLegacyPiExtensionPath(projectDir))).toBe(false);
     // Zero external dependencies: only Node.js built-ins, no Pi runtime package and no
     // worktree/workspace surface or host hooks — task and validate tools never prompt.
     expect(generated).not.toContain('@earendil-works/pi-coding-agent');
@@ -155,19 +232,20 @@ describe('pi host adapter lifecycle and extension tools', () => {
     expect(fs.existsSync(path.join(tempDir, 'xdg-config', 'openspec'))).toBe(false);
 
     // Outdated managed extension is detected by update --dry-run and refreshed by update.
-    fs.writeFileSync(extensionPath, `${PI_MANAGED_EXTENSION_HEADER}\n// stale managed version\n`, 'utf-8');
+    const entryFile = resolvePiExtensionFilePath(projectDir, 'index.ts');
+    fs.writeFileSync(entryFile, `${PI_MANAGED_EXTENSION_HEADER}\n// stale managed version\n`, 'utf-8');
     const dryRefreshPlan = await new UpdateCommand({ dryRun: true }).plan(projectDir);
     expect(dryRefreshPlan.changes).toContainEqual(
       expect.objectContaining({
         action: 'update',
-        path: '.pi/extensions/openspec.ts',
+        path: '.pi/extensions/openspec/index.ts',
         tool: 'pi',
       })
     );
-    expect(fs.readFileSync(extensionPath, 'utf-8')).toContain('// stale managed version');
+    expect(fs.readFileSync(entryFile, 'utf-8')).toContain('// stale managed version');
 
     await new UpdateCommand().execute(projectDir);
-    expect(fs.readFileSync(extensionPath, 'utf-8')).toBe(renderPiExtensionSource());
+    expect(fs.readFileSync(entryFile, 'utf-8')).toBe(generatedFiles[0].content);
     const xdgSnapshotAfterFirstUpdate = fs.readdirSync(path.join(tempDir, 'xdg-config'));
 
     // Disable adapters.pi in openspec/config.yaml -> dry-run plans delete, real update removes managed file only.
@@ -175,17 +253,19 @@ describe('pi host adapter lifecycle and extension tools', () => {
     fs.appendFileSync(configPath, 'adapters:\n  pi:\n    enabled: false\n', 'utf-8');
 
     const dryDeletePlan = await new UpdateCommand({ dryRun: true }).plan(projectDir);
-    expect(dryDeletePlan.changes).toContainEqual(
-      expect.objectContaining({
-        action: 'delete',
-        path: '.pi/extensions/openspec.ts',
-        tool: 'pi',
-      })
-    );
-    expect(fs.existsSync(extensionPath)).toBe(true);
+    for (const name of PI_EXTENSION_FILE_NAMES) {
+      expect(dryDeletePlan.changes).toContainEqual(
+        expect.objectContaining({
+          action: 'delete',
+          path: `.pi/extensions/openspec/${name}`,
+          tool: 'pi',
+        })
+      );
+    }
+    expect(fs.existsSync(extensionDir)).toBe(true);
 
     await new UpdateCommand().execute(projectDir);
-    expect(fs.existsSync(extensionPath)).toBe(false);
+    expect(fs.existsSync(extensionDir)).toBe(false);
     expect(fs.readFileSync(customPiFile, 'utf-8')).toBe('// user-owned note\n');
     expect(fs.existsSync(path.join(projectDir, '.agents', 'skills', 'openspec-apply-change', 'SKILL.md'))).toBe(true);
     expect((await runCLI(['status', '--json'], { cwd: projectDir })).exitCode).toBe(0);
@@ -197,10 +277,10 @@ describe('pi host adapter lifecycle and extension tools', () => {
   it('preserves user-owned .pi/extensions/openspec.ts without managed header when enabled or disabled', async () => {
     const projectDir = path.join(tempDir, 'user-owned-pi');
     fs.mkdirSync(projectDir, { recursive: true });
-    const extensionPath = resolvePiExtensionPath(projectDir);
+    const legacyPath = resolveLegacyPiExtensionPath(projectDir);
     const userContent = '// custom user Pi extension\nexport default function () {}\n';
-    fs.mkdirSync(path.dirname(extensionPath), { recursive: true });
-    fs.writeFileSync(extensionPath, userContent, 'utf-8');
+    fs.mkdirSync(path.dirname(legacyPath), { recursive: true });
+    fs.writeFileSync(legacyPath, userContent, 'utf-8');
 
     expect(isManagedPiExtension(userContent)).toBe(false);
     expect(isManagedPiExtension(`\uFEFF${PI_MANAGED_EXTENSION_HEADER}\n`)).toBe(true);
@@ -211,14 +291,145 @@ describe('pi host adapter lifecycle and extension tools', () => {
       animation: false,
       scope: 'project',
     }).execute(projectDir);
-    expect(fs.readFileSync(extensionPath, 'utf-8')).toBe(userContent);
+    expect(fs.readFileSync(legacyPath, 'utf-8')).toBe(userContent);
+    expect(fs.readdirSync(resolvePiExtensionDir(projectDir)).sort()).toEqual(
+      [...PI_EXTENSION_FILE_NAMES].sort()
+    );
 
     await new UpdateCommand().execute(projectDir);
-    expect(fs.readFileSync(extensionPath, 'utf-8')).toBe(userContent);
+    expect(fs.readFileSync(legacyPath, 'utf-8')).toBe(userContent);
 
     fs.appendFileSync(path.join(projectDir, 'openspec', 'config.yaml'), 'adapters:\n  pi:\n    enabled: false\n', 'utf-8');
     await new UpdateCommand().execute(projectDir);
-    expect(fs.readFileSync(extensionPath, 'utf-8')).toBe(userContent);
+    expect(fs.readFileSync(legacyPath, 'utf-8')).toBe(userContent);
+    expect(fs.existsSync(resolvePiExtensionDir(projectDir))).toBe(false);
+  });
+
+  it('preserves user-owned files inside the managed extension directory', async () => {
+    const projectDir = path.join(tempDir, 'user-owned-dir-pi');
+    fs.mkdirSync(projectDir, { recursive: true });
+    await new InitCommand({
+      tools: 'pi',
+      interactive: false,
+      animation: false,
+      scope: 'project',
+    }).execute(projectDir);
+
+    const userPlan = '// user plan module\nexport const userPlan = true;\n';
+    const planPath = resolvePiExtensionFilePath(projectDir, 'plan.ts');
+    fs.writeFileSync(planPath, userPlan, 'utf-8');
+    const notesPath = path.join(resolvePiExtensionDir(projectDir), 'notes.ts');
+    fs.writeFileSync(notesPath, '// user notes\n', 'utf-8');
+
+    await new UpdateCommand().execute(projectDir);
+    expect(fs.readFileSync(planPath, 'utf-8')).toBe(userPlan);
+    expect(fs.readFileSync(notesPath, 'utf-8')).toBe('// user notes\n');
+
+    fs.appendFileSync(path.join(projectDir, 'openspec', 'config.yaml'), 'adapters:\n  pi:\n    enabled: false\n', 'utf-8');
+    await new UpdateCommand().execute(projectDir);
+    expect(fs.readFileSync(planPath, 'utf-8')).toBe(userPlan);
+    expect(fs.readFileSync(notesPath, 'utf-8')).toBe('// user notes\n');
+  });
+
+  it('replaces a managed single-file extension with the directory and removes the legacy file', async () => {
+    const projectDir = path.join(tempDir, 'legacy-managed-pi');
+    fs.mkdirSync(projectDir, { recursive: true });
+    await new InitCommand({
+      tools: 'pi',
+      interactive: false,
+      animation: false,
+      scope: 'project',
+    }).execute(projectDir);
+
+    const extensionDir = resolvePiExtensionDir(projectDir);
+    fs.rmSync(extensionDir, { recursive: true });
+    const legacyPath = resolveLegacyPiExtensionPath(projectDir);
+    fs.writeFileSync(legacyPath, `${PI_MANAGED_EXTENSION_HEADER}\n// legacy managed extension\n`, 'utf-8');
+
+    const dryPlan = await new UpdateCommand({ dryRun: true }).plan(projectDir);
+    expect(dryPlan.changes).toContainEqual(
+      expect.objectContaining({ action: 'delete', path: '.pi/extensions/openspec.ts', tool: 'pi' })
+    );
+    expect(dryPlan.changes).toContainEqual(
+      expect.objectContaining({ action: 'add', path: '.pi/extensions/openspec/index.ts', tool: 'pi' })
+    );
+    expect(fs.existsSync(legacyPath)).toBe(true);
+
+    await new UpdateCommand().execute(projectDir);
+    expect(fs.existsSync(legacyPath)).toBe(false);
+    expect(fs.readdirSync(extensionDir).sort()).toEqual([...PI_EXTENSION_FILE_NAMES].sort());
+  });
+
+  it('resolves managed directory paths with native joins and writes or removes through view/ops', async () => {
+    const projectPath = path.join(tempDir, 'native-paths');
+    const extensionDir = path.join(projectPath, '.pi', 'extensions', 'openspec');
+    expect(piHostAdapter.managedPaths).toEqual(['.pi/extensions/openspec']);
+    expect(resolvePiExtensionDir(projectPath)).toBe(extensionDir);
+    expect(resolvePiExtensionFilePath(projectPath, 'index.ts')).toBe(
+      path.join(extensionDir, 'index.ts')
+    );
+
+    const host = createMemoryHost(projectPath);
+    const written = await piHostAdapter.sync(host.context);
+    expect(written).toEqual(
+      PI_EXTENSION_FILE_NAMES.map((name) => path.join(extensionDir, name))
+    );
+    expect([...host.files.keys()].sort()).toEqual(written.slice().sort());
+    for (const name of PI_EXTENSION_FILE_NAMES) {
+      expect(
+        host.files.get(path.join(extensionDir, name))!.startsWith(PI_MANAGED_EXTENSION_HEADER)
+      ).toBe(true);
+    }
+
+    host.calls.length = 0;
+    expect(await piHostAdapter.sync(host.context)).toEqual([]);
+    expect(host.calls).toEqual([]);
+
+    expect(await piHostAdapter.remove(host.context)).toEqual([extensionDir]);
+    expect(host.calls).toEqual([`removeDir:${extensionDir}`]);
+    expect(host.files.size).toBe(0);
+  });
+
+  it('writes the six managed files before deleting the legacy single file through view/ops', async () => {
+    const projectPath = path.join(tempDir, 'legacy-native-paths');
+    const extensionDir = path.join(projectPath, '.pi', 'extensions', 'openspec');
+    const legacyPath = resolveLegacyPiExtensionPath(projectPath);
+    const host = createMemoryHost(projectPath, {
+      '.pi/extensions/openspec.ts': `${PI_MANAGED_EXTENSION_HEADER}\n// legacy\n`,
+    });
+
+    const written = await piHostAdapter.sync(host.context);
+    expect(written).toEqual([
+      ...PI_EXTENSION_FILE_NAMES.map((name) => path.join(extensionDir, name)),
+      legacyPath,
+    ]);
+    expect(host.calls).toEqual([
+      ...PI_EXTENSION_FILE_NAMES.map((name) => `write:${path.join(extensionDir, name)}`),
+      `remove:${legacyPath}`,
+    ]);
+    expect(host.files.has(legacyPath)).toBe(false);
+  });
+
+  it('keeps user-owned files inside the managed directory on sync and remove through view/ops', async () => {
+    const projectPath = path.join(tempDir, 'user-owned-native-paths');
+    const extensionDir = path.join(projectPath, '.pi', 'extensions', 'openspec');
+    const initial: Record<string, string> = { '.pi/extensions/openspec/notes.ts': '// user\n' };
+    for (const file of renderPiExtensionFiles()) {
+      initial[file.path] = file.content;
+    }
+    const host = createMemoryHost(projectPath, initial);
+
+    expect(await piHostAdapter.remove(host.context)).toEqual([]);
+    expect(host.files.get(path.join(extensionDir, 'notes.ts'))).toBe('// user\n');
+    expect(host.files.has(path.join(extensionDir, 'index.ts'))).toBe(true);
+
+    const overridden = createMemoryHost(projectPath, {
+      '.pi/extensions/openspec/plan.ts': '// user plan\n',
+    });
+    expect(await piHostAdapter.sync(overridden.context)).toEqual([]);
+    expect(overridden.calls).toEqual([]);
+    expect(overridden.files.get(path.join(extensionDir, 'plan.ts'))).toBe('// user plan\n');
+    expect(overridden.files.has(path.join(extensionDir, 'index.ts'))).toBe(false);
   });
 
   it('resolves adapters.pi switch from declared store config in pointer repos without touching pointer config.yaml or store .pi', async () => {
@@ -248,8 +459,8 @@ describe('pi host adapter lifecycle and extension tools', () => {
       scope: 'project',
     }).execute(pointerRepo);
 
-    const pointerExtension = resolvePiExtensionPath(pointerRepo);
-    expect(fs.existsSync(pointerExtension)).toBe(false);
+    const pointerExtensionDir = resolvePiExtensionDir(pointerRepo);
+    expect(fs.existsSync(pointerExtensionDir)).toBe(false);
     expect(fs.readFileSync(pointerConfigPath, 'utf-8')).toBe(pointerYaml);
 
     fs.writeFileSync(
@@ -262,14 +473,14 @@ describe('pi host adapter lifecycle and extension tools', () => {
     expect(dryPlan.changes).toContainEqual(
       expect.objectContaining({
         action: 'add',
-        path: '.pi/extensions/openspec.ts',
+        path: '.pi/extensions/openspec/index.ts',
         tool: 'pi',
       })
     );
-    expect(fs.existsSync(pointerExtension)).toBe(false);
+    expect(fs.existsSync(pointerExtensionDir)).toBe(false);
 
     await new UpdateCommand().execute(pointerRepo);
-    expect(fs.existsSync(pointerExtension)).toBe(true);
+    expect(fs.readdirSync(pointerExtensionDir).sort()).toEqual([...PI_EXTENSION_FILE_NAMES].sort());
     expect(fs.readFileSync(pointerConfigPath, 'utf-8')).toBe(pointerYaml);
     expect(fs.existsSync(path.join(storeRoot, '.pi'))).toBe(false);
   });
@@ -308,7 +519,9 @@ describe('pi host adapter lifecycle and extension tools', () => {
     ].join('\n');
     fs.writeFileSync(tasksPath, initialTasks, 'utf-8');
 
-    const { tools, commands, events } = await loadGeneratedPiExtension(resolvePiExtensionPath(projectDir));
+    const { tools, commands, events } = await loadGeneratedPiExtension(
+      resolvePiExtensionFilePath(projectDir, 'index.ts')
+    );
     expect([...tools.keys()].sort()).toEqual([
       'openspec_plan_ask',
       'openspec_task_list',
@@ -417,9 +630,7 @@ describe('pi host adapter lifecycle and extension tools', () => {
     const header = '#+OPENSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n';
     const task = (id: string) => `* TODO ${id}\n:PROPERTIES:\n:ID: ${id}\n:END:\n`;
     fs.writeFileSync(tasksPath, header + task('a') + task('b'));
-    const extension = path.join(projectDir, 'openspec.ts');
-    fs.writeFileSync(extension, renderPiExtensionSource());
-    const tools = await loadGeneratedPiTools(extension);
+    const tools = await loadGeneratedPiTools(writeGeneratedPiExtension(projectDir));
     const ctx = { cwd: projectDir };
     const invoke = (name: string, params = {}) => tools.get(name)!.execute('native', { change: 'native', ...params }, undefined, undefined, ctx);
     const started = await invoke('openspec_task_next', { start: true, role: 'executor' });
@@ -467,9 +678,7 @@ describe('pi host adapter lifecycle and extension tools', () => {
       ].join('\n'),
       'utf-8'
     );
-    const extension = path.join(projectDir, 'openspec.ts');
-    fs.writeFileSync(extension, renderPiExtensionSource());
-    const tools = await loadGeneratedPiTools(extension);
+    const tools = await loadGeneratedPiTools(writeGeneratedPiExtension(projectDir));
     const ctx = { cwd: projectDir };
     const invoke = (name: string, params = {}) =>
       tools.get(name)!.execute('hints', { change: 'hints', ...params }, undefined, undefined, ctx);
@@ -511,9 +720,7 @@ describe('pi host adapter lifecycle and extension tools', () => {
   it('forwards --waves verbatim and surfaces the CLI structured error without retrying', async () => {
     const projectDir = path.join(tempDir, 'waves-pi');
     fs.mkdirSync(projectDir, { recursive: true });
-    const extension = path.join(projectDir, 'openspec.ts');
-    fs.writeFileSync(extension, renderPiExtensionSource());
-    const tools = await loadGeneratedPiTools(extension);
+    const tools = await loadGeneratedPiTools(writeGeneratedPiExtension(projectDir));
 
     const nextParameters = tools.get('openspec_task_next')!.parameters.properties as Record<
       string,
@@ -668,7 +875,7 @@ describe('pi host adapter lifecycle and extension tools', () => {
       'utf-8'
     );
 
-    const tools = await loadGeneratedPiTools(resolvePiExtensionPath(projectDir));
+    const tools = await loadGeneratedPiTools(resolvePiExtensionFilePath(projectDir, 'index.ts'));
     const strictCtx = {
       cwd: projectDir,
       ui: {
@@ -777,10 +984,7 @@ describe('pi host adapter lifecycle and extension tools', () => {
 
     const componentRepo = path.join(tempDir, 'component-repo');
     fs.mkdirSync(componentRepo, { recursive: true });
-    const extensionPath = resolvePiExtensionPath(componentRepo);
-    fs.mkdirSync(path.dirname(extensionPath), { recursive: true });
-    fs.writeFileSync(extensionPath, renderPiExtensionSource(), 'utf-8');
-    const tools = await loadGeneratedPiTools(extensionPath);
+    const tools = await loadGeneratedPiTools(writeGeneratedPiExtension(componentRepo));
 
     const listRes = await tools.get('openspec_task_list')!.execute(
       'store-list',

@@ -5,12 +5,30 @@ import type {
 } from '../../core/host-adapters/registry.js';
 import { ORG_SKILL_GUIDANCE } from '../../core/org-authoring-guidance.js';
 
-export const PI_EXTENSION_PATH_SEGMENTS = ['.pi', 'extensions', 'openspec.ts'] as const;
+export const PI_EXTENSION_DIR_SEGMENTS = ['.pi', 'extensions', 'openspec'] as const;
+export const PI_EXTENSION_FILE_NAMES = [
+  'index.ts',
+  'tools.ts',
+  'harness.ts',
+  'plan.ts',
+  'question.ts',
+  'shared.ts',
+] as const;
 export const PI_MANAGED_EXTENSION_HEADER = '// Managed by OpenSpec — do not edit manually';
 
-/** Resolve the project-local `.pi/extensions/openspec.ts` path using platform separators. */
-export function resolvePiExtensionPath(projectPath: string): string {
-  return path.join(projectPath, ...PI_EXTENSION_PATH_SEGMENTS);
+/** Resolve the project-local managed `.pi/extensions/openspec` directory. */
+export function resolvePiExtensionDir(projectPath: string): string {
+  return path.join(projectPath, ...PI_EXTENSION_DIR_SEGMENTS);
+}
+
+/** Resolve one file inside the managed extension directory. */
+export function resolvePiExtensionFilePath(projectPath: string, fileName: string): string {
+  return path.join(resolvePiExtensionDir(projectPath), fileName);
+}
+
+/** Resolve the single-file extension path written by earlier releases. */
+export function resolveLegacyPiExtensionPath(projectPath: string): string {
+  return path.join(projectPath, '.pi', 'extensions', 'openspec.ts');
 }
 
 /** Check whether file content carries OpenSpec's managed header marker. */
@@ -18,285 +36,274 @@ export function isManagedPiExtension(content: string): boolean {
   return content.replace(/^\uFEFF/, '').startsWith(PI_MANAGED_EXTENSION_HEADER);
 }
 
+export interface PiExtensionFile {
+  path: string;
+  content: string;
+}
+
 /**
- * Render the self-contained, zero-dependency Pi extension source for a project.
+ * Render the zero-dependency Pi extension as the managed directory's six files.
  *
- * The extension owns pure OpenSpec task and validation tools plus a read-only
- * lifecycle harness that injects short stage prompts into Pi sessions. It
- * imports nothing but Node.js built-ins, never writes project files and never
- * prompts the host UI.
+ * The entry only wires commands and hooks together; each module owns one
+ * concern. Generated modules import each other with explicit `.ts` specifiers
+ * and never import a Pi runtime package.
  */
-export function renderPiExtensionSource(): string {
-  return `${PI_MANAGED_EXTENSION_HEADER}
-import { execFile } from 'node:child_process';
-import * as path from 'node:path';
-import { promisify } from 'node:util';
-
-const execFileAsync = promisify(execFile);
-const ORG_AUTHORING_GUIDANCE = ${JSON.stringify(ORG_SKILL_GUIDANCE)};
-
-export interface PiToolContent {
-  type: 'text';
-  text: string;
+export function renderPiExtensionFiles(): PiExtensionFile[] {
+  return [
+    {
+      path: path.join(...PI_EXTENSION_DIR_SEGMENTS, 'index.ts'),
+      content: renderPiExtensionIndexSource(),
+    },
+    {
+      path: path.join(...PI_EXTENSION_DIR_SEGMENTS, 'tools.ts'),
+      content: renderPiExtensionToolsSource(),
+    },
+    {
+      path: path.join(...PI_EXTENSION_DIR_SEGMENTS, 'harness.ts'),
+      content: renderPiExtensionHarnessSource(),
+    },
+    {
+      path: path.join(...PI_EXTENSION_DIR_SEGMENTS, 'plan.ts'),
+      content: renderPiExtensionPlanSource(),
+    },
+    {
+      path: path.join(...PI_EXTENSION_DIR_SEGMENTS, 'question.ts'),
+      content: renderPiExtensionQuestionSource(),
+    },
+    {
+      path: path.join(...PI_EXTENSION_DIR_SEGMENTS, 'shared.ts'),
+      content: renderPiExtensionSharedSource(),
+    },
+  ];
 }
 
-export interface PiToolResult {
-  content: PiToolContent[];
-  details?: unknown;
+function renderPiExtensionIndexSource(): string {
+  return `// Managed by OpenSpec — do not edit manually
+import { registerHarness } from './harness.ts';
+import { registerPlan } from './plan.ts';
+import { registerQuestionTool } from './question.ts';
+import { registerTools } from './tools.ts';
+import type { PiExtensionAPI } from './shared.ts';
+
+export { isAllowedPlanCommand, isWritablePlanPath } from './plan.ts';
+
+export default function openspecExtension(pi: PiExtensionAPI): void {
+  registerTools(pi);
+  registerQuestionTool(pi);
+  registerHarness(pi);
+  registerPlan(pi);
+}
+`;
 }
 
-export interface PiExtensionContext {
-  cwd?: string;
-  signal?: AbortSignal;
-  sessionManager?: {
-    getEntries?: () => unknown;
-  };
-  ui?: {
-    notify?: (message: string, level?: 'info' | 'warning' | 'error') => void;
-    setStatus?: (key: string, text: string | undefined) => void;
-    select?: (title: string, options: string[]) => Promise<string | undefined>;
-    input?: (title: string, placeholder?: string) => Promise<string | undefined>;
-    editor?: (title: string, prefilled?: string) => Promise<string | undefined>;
-  };
-}
+function renderPiExtensionToolsSource(): string {
+  return `// Managed by OpenSpec — do not edit manually
+import { ORG_AUTHORING_GUIDANCE, appendStoreArg, formatToolResult, optionalString, requireNonEmptyString, resolveWorkingDir, runOpenSpecJson, type PiExtensionAPI } from './shared.ts';
 
-export interface PiToolDefinition {
-  name: string;
-  label: string;
-  description: string;
-  parameters: Record<string, unknown>;
-  execute: (
-    toolCallId: string,
-    params: Record<string, unknown>,
-    signal?: AbortSignal,
-    onUpdate?: unknown,
-    ctx?: PiExtensionContext
-  ) => Promise<PiToolResult>;
-}
-
-export interface PiExtensionAPI {
-  registerTool(tool: PiToolDefinition): void;
-  registerCommand?: (
-    name: string,
-    definition: { description?: string; handler: (args?: unknown, ctx?: PiExtensionContext) => unknown }
-  ) => void;
-  getActiveTools?: () => string[];
-  setActiveTools?: (tools: string[]) => void;
-  on?: (
-    event: string,
-    handler: (event: Record<string, unknown>, ctx: PiExtensionContext) => unknown
-  ) => unknown;
-  appendEntry?: (customType: string, data?: unknown) => void;
-}
-
-export class OpenSpecCliError extends Error {
-  readonly code: string;
-  readonly fix?: string;
-  readonly target?: string;
-  readonly exitCode?: number;
-  readonly stderr?: string;
-
-  constructor(
-    code: string,
-    message: string,
-    options: { fix?: string; target?: string; exitCode?: number; stderr?: string } = {}
-  ) {
-    const parts = [\`[\${code}] \${message}\`];
-    if (options.target) parts.push(\`Target: \${options.target}\`);
-    if (options.fix) parts.push(\`Fix: \${options.fix}\`);
-    super(parts.join(' '));
-    this.name = 'OpenSpecCliError';
-    this.code = code;
-    this.fix = options.fix;
-    this.target = options.target;
-    this.exitCode = options.exitCode;
-    this.stderr = options.stderr;
-  }
-}
-
-function requireNonEmptyString(params: Record<string, unknown>, field: string): string {
-  const value = params[field];
-  if (typeof value !== 'string' || value.trim().length === 0) {
-    throw new OpenSpecCliError(
-      'invalid_tool_input',
-      \`Parameter "\${field}" must be a non-empty string.\`
-    );
-  }
-  return value.trim();
-}
-
-function optionalString(params: Record<string, unknown>, field: string): string | undefined {
-  const value = params[field];
-  if (value === undefined || value === null) return undefined;
-  if (typeof value !== 'string') {
-    throw new OpenSpecCliError('invalid_tool_input', \`Parameter "\${field}" must be a string.\`);
-  }
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : undefined;
-}
-
-function resolveWorkingDir(params: Record<string, unknown>, ctx?: PiExtensionContext): string {
-  const paramCwd = optionalString(params, 'cwd');
-  const ctxCwd =
-    typeof ctx?.cwd === 'string' && ctx.cwd.trim().length > 0 ? ctx.cwd.trim() : undefined;
-  return path.resolve(paramCwd ?? ctxCwd ?? process.cwd());
-}
-
-function resolveOpenSpecCommand(): { bin: string; prefixArgs: string[] } {
-  const rawBin = process.env.OPENSPEC_BIN?.trim();
-  const bin = rawBin && rawBin.length > 0 ? rawBin : 'openspec';
-  const rawArgs = process.env.OPENSPEC_CLI_ARGS?.trim();
-  if (!rawArgs) {
-    return { bin, prefixArgs: [] };
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(rawArgs);
-  } catch (error) {
-    throw new OpenSpecCliError(
-      'invalid_cli_args_env',
-      \`OPENSPEC_CLI_ARGS must be a valid JSON string array: \${error instanceof Error ? error.message : String(error)}\`
-    );
-  }
-  if (!Array.isArray(parsed) || parsed.some((entry) => typeof entry !== 'string')) {
-    throw new OpenSpecCliError(
-      'invalid_cli_args_env',
-      'OPENSPEC_CLI_ARGS must be a JSON array of strings.'
-    );
-  }
-  return { bin, prefixArgs: parsed };
-}
-
-function tryParseJson(raw: string): Record<string, unknown> | undefined {
-  const trimmed = raw.trim();
-  if (!trimmed) return undefined;
-  try {
-    const parsed = JSON.parse(trimmed);
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      return parsed as Record<string, unknown>;
-    }
-  } catch {
-    // Caller inspects raw output on failure.
-  }
-  return undefined;
-}
-
-function parseCliError(
-  stdout: string,
-  stderr: string,
-  exitCode: number
-): OpenSpecCliError {
-  for (const raw of [stdout, stderr]) {
-    const parsed = tryParseJson(raw);
-    const statusList = Array.isArray(parsed?.status) ? parsed.status : undefined;
-    const first =
-      statusList && statusList[0] && typeof statusList[0] === 'object'
-        ? (statusList[0] as Record<string, unknown>)
-        : undefined;
-    if (first && typeof first.code === 'string' && typeof first.message === 'string') {
-      return new OpenSpecCliError(first.code, first.message, {
-        fix: typeof first.fix === 'string' ? first.fix : undefined,
-        target: typeof first.target === 'string' ? first.target : undefined,
-        exitCode,
-        stderr: stderr || undefined,
+export function registerTools(pi: PiExtensionAPI): void {
+  pi.registerTool({
+    name: 'openspec_task_list',
+    label: 'OpenSpec Task List',
+    description: 'List native Org tasks for an OpenSpec change in document order.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        change: { type: 'string', description: 'OpenSpec change ID.' },
+        store: { type: 'string', description: 'Optional shared store ID.' },
+        cwd: { type: 'string', description: 'Optional working directory override.' },
+      },
+      required: ['change'],
+    },
+    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+      const change = requireNonEmptyString(params, 'change');
+      const args = ['task', 'list', '--change', change, '--json'];
+      appendStoreArg(args, params);
+      const payload = await runOpenSpecJson(args, {
+        cwd: resolveWorkingDir(params, ctx),
+        signal,
       });
-    }
-  }
+      return formatToolResult(payload);
+    },
+  });
 
-  const detail =
-    stderr.trim() || stdout.trim() || \`OpenSpec CLI exited with code \${exitCode}.\`;
-  return new OpenSpecCliError('cli_execution_failed', detail, {
-    exitCode,
-    stderr: stderr || undefined,
+  pi.registerTool({
+    name: 'openspec_task_show',
+    label: 'OpenSpec Task Show',
+    description: 'Inspect one Org task by position or id:<org-id>.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        change: { type: 'string', description: 'OpenSpec change ID.' },
+        taskId: { type: 'string', description: 'Display position or stable id:<org-id> returned by the CLI.' },
+        sections: {
+          type: 'string',
+          description: 'Optional sections: comma-separated description,criteria,evidence,custom or "all".',
+        },
+        store: { type: 'string', description: 'Optional shared store ID.' },
+        cwd: { type: 'string', description: 'Optional working directory override.' },
+      },
+      required: ['change', 'taskId'],
+    },
+    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+      const change = requireNonEmptyString(params, 'change');
+      const taskId = requireNonEmptyString(params, 'taskId');
+      const sections = optionalString(params, 'sections');
+      const args = ['task', 'show', taskId, '--change', change, '--json'];
+      if (sections !== undefined) {
+        args.push('--sections', sections);
+      }
+      appendStoreArg(args, params);
+      const payload = await runOpenSpecJson(args, {
+        cwd: resolveWorkingDir(params, ctx),
+        signal,
+      });
+      return formatToolResult(payload);
+    },
+  });
+
+  pi.registerTool({
+    name: 'openspec_task_next',
+    label: 'OpenSpec Task Next',
+    description:
+      'Start or advance the next Org task, list every ready leaf candidate, or explicitly start the next task and return the role contract guidance.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        change: { type: 'string', description: 'OpenSpec change ID.' },
+        start: { type: 'boolean', description: 'Explicitly start the next task; omit for a read-only query.' },
+        runnable: {
+          type: 'boolean',
+          description:
+            'List every ready, resumable and blocked leaf task without starting a writer.',
+        },
+        waves: {
+          type: 'boolean',
+          description:
+            'Group the --runnable snapshot into mutex waves; requires runnable: true.',
+        },
+        role: {
+          type: 'string',
+          enum: ['solo', 'planner', 'executor', 'verifier'],
+          description: 'Execution role contract for --start: solo, planner, executor, or verifier (default: solo).',
+        },
+        store: { type: 'string', description: 'Optional shared store ID.' },
+        cwd: { type: 'string', description: 'Optional working directory override.' },
+      },
+      required: ['change'],
+    },
+    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+      const change = requireNonEmptyString(params, 'change');
+      const args = ['task', 'next', '--change', change, '--json'];
+      if (params.start === true) args.push('--start');
+      if (params.runnable === true) args.push('--runnable');
+      // waves is forwarded as given: pairing it with --runnable stays the
+      // CLI rule, so a lone waves value reaches the CLI and surfaces its error.
+      if (params.waves === true) args.push('--waves');
+      const role = optionalString(params, 'role');
+      if (role !== undefined) args.push('--role', role);
+      appendStoreArg(args, params);
+      const payload = await runOpenSpecJson(args, {
+        cwd: resolveWorkingDir(params, ctx),
+        signal,
+      });
+      return formatToolResult(payload);
+    },
+  });
+
+  pi.registerTool({
+    name: 'openspec_task_ready',
+    label: 'OpenSpec Task Ready',
+    description: 'Check whether all Org tasks in a change are DONE with verified passing evidence.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        change: { type: 'string', description: 'OpenSpec change ID.' },
+        store: { type: 'string', description: 'Optional shared store ID.' },
+        cwd: { type: 'string', description: 'Optional working directory override.' },
+      },
+      required: ['change'],
+    },
+    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+      const change = requireNonEmptyString(params, 'change');
+      const args = ['task', 'ready', '--change', change, '--json'];
+      appendStoreArg(args, params);
+      const payload = await runOpenSpecJson(args, {
+        cwd: resolveWorkingDir(params, ctx),
+        signal,
+        allowNonZeroJsonReport: true,
+      });
+      return formatToolResult(payload);
+    },
+  });
+
+  pi.registerTool({
+    name: 'openspec_validate',
+    label: 'OpenSpec Validate',
+    description: 'Validate OpenSpec changes and specifications via CLI.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        item: { type: 'string', description: 'Optional change or spec ID to validate.' },
+        all: { type: 'boolean', description: 'Validate all active changes and specs.' },
+        changes: { type: 'boolean', description: 'Validate all active changes.' },
+        specs: { type: 'boolean', description: 'Validate all main specifications.' },
+        archived: { type: 'boolean', description: 'Validate archived changes for task completion.' },
+        report: {
+          type: 'string',
+          enum: ['full', 'findings'],
+          description: 'Bulk validation report mode.',
+        },
+        type: {
+          type: 'string',
+          enum: ['change', 'spec'],
+          description: 'Disambiguate item type when ambiguous.',
+        },
+        strict: { type: 'boolean', description: 'Enable strict validation mode.' },
+        store: { type: 'string', description: 'Optional shared store ID.' },
+        cwd: { type: 'string', description: 'Optional working directory override.' },
+      },
+    },
+    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+      const item = optionalString(params, 'item');
+      const report = optionalString(params, 'report');
+      const itemType = optionalString(params, 'type');
+      const args = ['validate'];
+      if (item !== undefined) args.push(item);
+      if (params.all === true) args.push('--all');
+      if (params.changes === true) args.push('--changes');
+      if (params.specs === true) args.push('--specs');
+      if (params.archived === true) args.push('--archived');
+      if (report !== undefined) args.push('--report', report);
+      if (itemType !== undefined) args.push('--type', itemType);
+      if (params.strict === true) args.push('--strict');
+      args.push('--no-interactive', '--json');
+      appendStoreArg(args, params);
+      const payload = await runOpenSpecJson(args, {
+        cwd: resolveWorkingDir(params, ctx),
+        signal,
+        allowNonZeroJsonReport: true,
+      });
+      return formatToolResult(payload);
+    },
   });
 }
-
-function isNonZeroReportPayload(parsed: Record<string, unknown>): boolean {
-  if (Array.isArray(parsed.status) && parsed.status.length > 0) {
-    return false;
-  }
-  return (
-    typeof parsed.ready === 'boolean' ||
-    Array.isArray(parsed.items) ||
-    Array.isArray(parsed.itemFindings)
-  );
+`;
 }
 
-async function runOpenSpecJson(
-  args: readonly string[],
-  options: {
-    cwd: string;
-    signal?: AbortSignal;
-    allowNonZeroJsonReport?: boolean;
-    timeoutMs?: number;
-  }
-): Promise<Record<string, unknown>> {
-  const { bin, prefixArgs } = resolveOpenSpecCommand();
-  try {
-    const { stdout, stderr } = await execFileAsync(bin, [...prefixArgs, ...args], {
-      cwd: options.cwd,
-      env: process.env,
-      signal: options.signal,
-      windowsHide: true,
-      ...(options.timeoutMs !== undefined ? { timeout: options.timeoutMs } : {}),
-    });
-    const parsed = tryParseJson(stdout);
-    if (!parsed) {
-      throw new OpenSpecCliError(
-        'invalid_cli_json',
-        'OpenSpec CLI returned non-JSON output on stdout.',
-        { exitCode: 0, stderr: stderr || undefined }
-      );
-    }
-    return parsed;
-  } catch (error) {
-    if (error instanceof OpenSpecCliError) {
-      throw error;
-    }
-    const failed = error as {
-      code?: number | string;
-      stdout?: string;
-      stderr?: string;
-      message?: string;
-    };
-    if (typeof failed.code === 'number') {
-      const stdout = failed.stdout ?? '';
-      const stderr = failed.stderr ?? '';
-      if (options.allowNonZeroJsonReport) {
-        const report = tryParseJson(stdout);
-        if (report && isNonZeroReportPayload(report)) {
-          return report;
-        }
-      }
-      throw parseCliError(stdout, stderr, failed.code);
-    }
-    throw new OpenSpecCliError(
-      'cli_spawn_failed',
-      failed.message ?? String(error),
-      { stderr: failed.stderr }
-    );
-  }
-}
-
-function formatToolResult(payload: Record<string, unknown>): PiToolResult {
-  return {
-    content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }],
-    details: payload,
-  };
-}
-
-function appendStoreArg(args: string[], params: Record<string, unknown>): void {
-  const store = optionalString(params, 'store');
-  if (store !== undefined) {
-    args.push('--store', store);
-  }
-}
+function renderPiExtensionHarnessSource(): string {
+  return `// Managed by OpenSpec — do not edit manually
+import * as path from 'node:path';
+import { HARNESS_NEWLINE, ORG_AUTHORING_GUIDANCE, asHarnessArray, asHarnessNumber, asHarnessRecord, asHarnessString, resolveHarnessCwd, runOpenSpecJson, type PiExtensionAPI, type PiExtensionContext } from './shared.ts';
 
 const HARNESS_CUSTOM_TYPE = 'openspec-harness';
 const HARNESS_BINDING_TYPE = 'openspec-harness-binding';
 const HARNESS_TIMEOUT_MS = 4000;
 const HARNESS_FAILURE_COOLDOWN_MS = 5000;
-const HARNESS_NEWLINE = String.fromCharCode(10);
 const HARNESS_LIVING_PLANNING =
   'OpenSpec change documents are living: update proposal, design, specs, or tasks as facts change, then continue.';
 const HARNESS_LIVING_EXECUTION =
@@ -382,22 +389,6 @@ function createHarnessState(): PiHarnessState {
   };
 }
 
-function asHarnessRecord(value: unknown): Record<string, unknown> | undefined {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
-  return value as Record<string, unknown>;
-}
-
-function asHarnessString(value: unknown): string | undefined {
-  return typeof value === 'string' ? value : undefined;
-}
-
-function asHarnessNumber(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
-}
-
-function asHarnessArray(value: unknown): unknown[] {
-  return Array.isArray(value) ? value : [];
-}
 
 function harnessClip(text: string, maxLength: number): string {
   if (text.length <= maxLength) return text;
@@ -448,10 +439,6 @@ function harnessOptionalGraphView(change: string, store?: string): string {
   );
 }
 
-function resolveHarnessCwd(ctx?: PiExtensionContext): string {
-  const cwd = ctx && typeof ctx.cwd === 'string' ? ctx.cwd.trim() : '';
-  return path.resolve(cwd.length > 0 ? cwd : process.cwd());
-}
 
 function harnessIsNameChar(code: number): boolean {
   return (
@@ -1161,350 +1148,7 @@ async function buildHarnessSnapshot(
   };
 }
 
-const PLAN_ENTRY_TYPE = 'openspec-plan-mode';
-const PLAN_WRITABLE_DIR = 'openspec';
-const PLAN_DISCUSS_TOOLS = ['openspec_plan_ask'];
-const PLAN_ASK_OTHER_OPTION = 'Other (write your own answer)';
-const PLAN_SHELL_WRITES = [/(^|[^<])>(?!>)/, />>/, /\\btee\\b/, /\\bsed\\s+-i\\b/];
-const PLAN_READ_ONLY_SEGMENT =
-  /^\\s*(rg|fd|ls|pwd|wc|nl|head|tail|sort|uniq|diff|jq|file|stat|tree)\\b/;
-const PLAN_READ_ONLY_GIT =
-  /^\\s*git\\s+(status|log|diff|show|branch|ls-files|rev-parse|grep|blame|cat-file|show-ref)\\b/;
-const PLAN_READ_ONLY_CLI =
-  /^\\s*(myconf|openspec)\\s+(check-\\S+|drift-audit|help|version|check-all|list|show|validate|view|status|diff|task|change|spec|new|update|archive|sync)\\b/;
-const PLAN_WRITE_BLOCK_REASON =
-  'Plan mode: only paths under openspec/ are writable. Discuss the OpenSpec change, then exit plan mode to touch code.';
-const PLAN_ASK_BLOCK_REASON =
-  'Plan mode is off: openspec_plan_ask is only available inside plan mode. Run /plan to ask the user there.';
-const PLAN_SHELL_BLOCK_REASON =
-  'Plan mode: this shell command may write files. Use read-only commands or the openspec CLI, or exit plan mode.';
-
-export function isWritablePlanPath(target: string, cwd: string): boolean {
-  const relativePath = path.relative(path.join(cwd, PLAN_WRITABLE_DIR), path.resolve(cwd, target));
-  return relativePath.length > 0 && !relativePath.startsWith('..') && !path.isAbsolute(relativePath);
-}
-
-export function isAllowedPlanCommand(command: string): boolean {
-  if (PLAN_SHELL_WRITES.some((pattern) => pattern.test(command))) return false;
-  if (/\\bopenspec\\s+init\\b/.test(command)) return false;
-  return command
-    .split(/&&|\\|\\||;|\\|/)
-    .every(
-      (segment) =>
-        PLAN_READ_ONLY_SEGMENT.test(segment) ||
-        PLAN_READ_ONLY_GIT.test(segment) ||
-        PLAN_READ_ONLY_CLI.test(segment)
-    );
-}
-
-export default function openspecExtension(pi: PiExtensionAPI): void {
-  pi.registerTool({
-    name: 'openspec_task_list',
-    label: 'OpenSpec Task List',
-    description: 'List native Org tasks for an OpenSpec change in document order.',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        change: { type: 'string', description: 'OpenSpec change ID.' },
-        store: { type: 'string', description: 'Optional shared store ID.' },
-        cwd: { type: 'string', description: 'Optional working directory override.' },
-      },
-      required: ['change'],
-    },
-    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
-      const change = requireNonEmptyString(params, 'change');
-      const args = ['task', 'list', '--change', change, '--json'];
-      appendStoreArg(args, params);
-      const payload = await runOpenSpecJson(args, {
-        cwd: resolveWorkingDir(params, ctx),
-        signal,
-      });
-      return formatToolResult(payload);
-    },
-  });
-
-  pi.registerTool({
-    name: 'openspec_task_show',
-    label: 'OpenSpec Task Show',
-    description: 'Inspect one Org task by position or id:<org-id>.',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        change: { type: 'string', description: 'OpenSpec change ID.' },
-        taskId: { type: 'string', description: 'Display position or stable id:<org-id> returned by the CLI.' },
-        sections: {
-          type: 'string',
-          description: 'Optional sections: comma-separated description,criteria,evidence,custom or "all".',
-        },
-        store: { type: 'string', description: 'Optional shared store ID.' },
-        cwd: { type: 'string', description: 'Optional working directory override.' },
-      },
-      required: ['change', 'taskId'],
-    },
-    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
-      const change = requireNonEmptyString(params, 'change');
-      const taskId = requireNonEmptyString(params, 'taskId');
-      const sections = optionalString(params, 'sections');
-      const args = ['task', 'show', taskId, '--change', change, '--json'];
-      if (sections !== undefined) {
-        args.push('--sections', sections);
-      }
-      appendStoreArg(args, params);
-      const payload = await runOpenSpecJson(args, {
-        cwd: resolveWorkingDir(params, ctx),
-        signal,
-      });
-      return formatToolResult(payload);
-    },
-  });
-
-  pi.registerTool({
-    name: 'openspec_task_next',
-    label: 'OpenSpec Task Next',
-    description:
-      'Start or advance the next Org task, list every ready leaf candidate, or explicitly start the next task and return the role contract guidance.',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        change: { type: 'string', description: 'OpenSpec change ID.' },
-        start: { type: 'boolean', description: 'Explicitly start the next task; omit for a read-only query.' },
-        runnable: {
-          type: 'boolean',
-          description:
-            'List every ready, resumable and blocked leaf task without starting a writer.',
-        },
-        waves: {
-          type: 'boolean',
-          description:
-            'Group the --runnable snapshot into mutex waves; requires runnable: true.',
-        },
-        role: {
-          type: 'string',
-          enum: ['solo', 'planner', 'executor', 'verifier'],
-          description: 'Execution role contract for --start: solo, planner, executor, or verifier (default: solo).',
-        },
-        store: { type: 'string', description: 'Optional shared store ID.' },
-        cwd: { type: 'string', description: 'Optional working directory override.' },
-      },
-      required: ['change'],
-    },
-    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
-      const change = requireNonEmptyString(params, 'change');
-      const args = ['task', 'next', '--change', change, '--json'];
-      if (params.start === true) args.push('--start');
-      if (params.runnable === true) args.push('--runnable');
-      // waves is forwarded as given: pairing it with --runnable stays the
-      // CLI rule, so a lone waves value reaches the CLI and surfaces its error.
-      if (params.waves === true) args.push('--waves');
-      const role = optionalString(params, 'role');
-      if (role !== undefined) args.push('--role', role);
-      appendStoreArg(args, params);
-      const payload = await runOpenSpecJson(args, {
-        cwd: resolveWorkingDir(params, ctx),
-        signal,
-      });
-      return formatToolResult(payload);
-    },
-  });
-
-  pi.registerTool({
-    name: 'openspec_task_ready',
-    label: 'OpenSpec Task Ready',
-    description: 'Check whether all Org tasks in a change are DONE with verified passing evidence.',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        change: { type: 'string', description: 'OpenSpec change ID.' },
-        store: { type: 'string', description: 'Optional shared store ID.' },
-        cwd: { type: 'string', description: 'Optional working directory override.' },
-      },
-      required: ['change'],
-    },
-    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
-      const change = requireNonEmptyString(params, 'change');
-      const args = ['task', 'ready', '--change', change, '--json'];
-      appendStoreArg(args, params);
-      const payload = await runOpenSpecJson(args, {
-        cwd: resolveWorkingDir(params, ctx),
-        signal,
-        allowNonZeroJsonReport: true,
-      });
-      return formatToolResult(payload);
-    },
-  });
-
-  pi.registerTool({
-    name: 'openspec_validate',
-    label: 'OpenSpec Validate',
-    description: 'Validate OpenSpec changes and specifications via CLI.',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        item: { type: 'string', description: 'Optional change or spec ID to validate.' },
-        all: { type: 'boolean', description: 'Validate all active changes and specs.' },
-        changes: { type: 'boolean', description: 'Validate all active changes.' },
-        specs: { type: 'boolean', description: 'Validate all main specifications.' },
-        archived: { type: 'boolean', description: 'Validate archived changes for task completion.' },
-        report: {
-          type: 'string',
-          enum: ['full', 'findings'],
-          description: 'Bulk validation report mode.',
-        },
-        type: {
-          type: 'string',
-          enum: ['change', 'spec'],
-          description: 'Disambiguate item type when ambiguous.',
-        },
-        strict: { type: 'boolean', description: 'Enable strict validation mode.' },
-        store: { type: 'string', description: 'Optional shared store ID.' },
-        cwd: { type: 'string', description: 'Optional working directory override.' },
-      },
-    },
-    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
-      const item = optionalString(params, 'item');
-      const report = optionalString(params, 'report');
-      const itemType = optionalString(params, 'type');
-      const args = ['validate'];
-      if (item !== undefined) args.push(item);
-      if (params.all === true) args.push('--all');
-      if (params.changes === true) args.push('--changes');
-      if (params.specs === true) args.push('--specs');
-      if (params.archived === true) args.push('--archived');
-      if (report !== undefined) args.push('--report', report);
-      if (itemType !== undefined) args.push('--type', itemType);
-      if (params.strict === true) args.push('--strict');
-      args.push('--no-interactive', '--json');
-      appendStoreArg(args, params);
-      const payload = await runOpenSpecJson(args, {
-        cwd: resolveWorkingDir(params, ctx),
-        signal,
-        allowNonZeroJsonReport: true,
-      });
-      return formatToolResult(payload);
-    },
-  });
-
-  pi.registerTool({
-    name: 'openspec_plan_ask',
-    label: 'OpenSpec Plan Ask',
-    description:
-      'Ask the user one question with two or more options while plan mode is on; returns the answer and whether the recommended option was adopted.',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        question: { type: 'string', description: 'Question shown to the user.' },
-        options: {
-          type: 'array',
-          minItems: 2,
-          items: { type: 'string' },
-          description: 'Candidate answers; at least two.',
-        },
-        recommended: { type: 'string', description: 'Option the model recommends, if any.' },
-        multiple: { type: 'boolean', description: 'Collect several answers through the editor.' },
-        allowOther: { type: 'boolean', description: 'Allow a self-written answer (default true).' },
-      },
-      required: ['question', 'options'],
-    },
-    async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
-      const question = requireNonEmptyString(params, 'question');
-      const rawOptions = params.options;
-      if (
-        !Array.isArray(rawOptions) ||
-        rawOptions.length < 2 ||
-        !rawOptions.every((option) => typeof option === 'string' && option.trim().length > 0)
-      ) {
-        throw new OpenSpecCliError(
-          'invalid_tool_input',
-          'Parameter "options" must list at least two non-empty strings.'
-        );
-      }
-      const options = rawOptions.map((option) => option.trim());
-      const recommended = optionalString(params, 'recommended');
-      const multiple = params.multiple === true;
-      const allowOther = params.allowOther !== false;
-      const ui = ctx && ctx.ui;
-      if (!ui) {
-        throw new OpenSpecCliError(
-          'ui_unavailable',
-          'openspec_plan_ask requires an interactive Pi UI.'
-        );
-      }
-      const answers: string[] = [];
-      if (multiple) {
-        if (typeof ui.editor !== 'function') {
-          throw new OpenSpecCliError('ui_unavailable', 'Multiple answers require ctx.ui.editor.');
-        }
-        const listing = options
-          .map((option, index) => String(index + 1) + '. ' + option)
-          .join(HARNESS_NEWLINE);
-        const typed = await ui.editor(
-          question +
-            HARNESS_NEWLINE +
-            HARNESS_NEWLINE +
-            listing +
-            HARNESS_NEWLINE +
-            'Answer with option numbers, separated by commas' +
-            (allowOther ? ', and add any other answer on its own line' : '') +
-            '. Empty input cancels the question.'
-        );
-        if (typeof typed === 'string') {
-          for (const rawLine of typed.split(String.fromCharCode(10))) {
-            const line = rawLine.trim();
-            if (line.length === 0) continue;
-            const parts = line.split(',').map((part) => part.trim());
-            if (parts.every((part) => part.length > 0 && Number.isInteger(Number(part)))) {
-              for (const part of parts) {
-                const option = options[Number(part) - 1];
-                if (option !== undefined && answers.indexOf(option) === -1) answers.push(option);
-              }
-              continue;
-            }
-            if (allowOther && answers.indexOf(line) === -1) answers.push(line);
-          }
-        }
-      } else {
-        if (typeof ui.select !== 'function') {
-          throw new OpenSpecCliError('ui_unavailable', 'openspec_plan_ask requires ctx.ui.select.');
-        }
-        const choices = allowOther ? options.concat([PLAN_ASK_OTHER_OPTION]) : options;
-        let choice = await ui.select(question, choices);
-        if (choice === PLAN_ASK_OTHER_OPTION) {
-          if (typeof ui.input !== 'function') {
-            throw new OpenSpecCliError(
-              'ui_unavailable',
-              'A self-written answer requires ctx.ui.input.'
-            );
-          }
-          const typed = await ui.input(question, 'Type your own answer');
-          choice = typed === undefined ? undefined : typed.trim();
-        }
-        if (typeof choice === 'string' && choice.length > 0) answers.push(choice);
-      }
-      const adopted = recommended !== undefined && answers.indexOf(recommended) !== -1;
-      const lines = [
-        'Question: ' + question,
-        'Answer: ' + (answers.length > 0 ? answers.join('; ') : 'none (the user cancelled)'),
-      ];
-      if (recommended !== undefined) {
-        lines.push('Recommended: ' + recommended);
-        lines.push('Recommendation adopted: ' + (adopted ? 'yes' : 'no'));
-        if (!adopted && answers.length > 0) lines.push('The user chose another answer.');
-      } else {
-        lines.push('Recommendation adopted: n/a (no recommended option was given)');
-      }
-      return {
-        content: [{ type: 'text', text: lines.join(HARNESS_NEWLINE) }],
-        details: { question, answers, recommended, recommendationAdopted: adopted, multiple },
-      };
-    },
-  });
-
+export function registerHarness(pi: PiExtensionAPI): void {
   let harnessState = createHarnessState();
 
   function persistHarnessBinding(
@@ -1944,6 +1588,52 @@ export default function openspecExtension(pi: PiExtensionAPI): void {
     on.call(pi, 'session_compact', guardHarnessHandler(handleSessionCompact));
     on.call(pi, 'session_shutdown', guardHarnessHandler(handleSessionShutdown));
   }
+}
+`;
+}
+
+function renderPiExtensionPlanSource(): string {
+  return `// Managed by OpenSpec — do not edit manually
+import * as path from 'node:path';
+import { asHarnessRecord, asHarnessString, resolveHarnessCwd, type PiExtensionAPI, type PiExtensionContext } from './shared.ts';
+
+const PLAN_ENTRY_TYPE = 'openspec-plan-mode';
+const PLAN_WRITABLE_DIR = 'openspec';
+const PLAN_DISCUSS_TOOLS = ['openspec_plan_ask'];
+export const PLAN_ASK_OTHER_OPTION = 'Other (write your own answer)';
+const PLAN_SHELL_WRITES = [/(^|[^<])>(?!>)/, />>/, /\\btee\\b/, /\\bsed\\s+-i\\b/];
+const PLAN_READ_ONLY_SEGMENT =
+  /^\\s*(rg|fd|ls|pwd|wc|nl|head|tail|sort|uniq|diff|jq|file|stat|tree)\\b/;
+const PLAN_READ_ONLY_GIT =
+  /^\\s*git\\s+(status|log|diff|show|branch|ls-files|rev-parse|grep|blame|cat-file|show-ref)\\b/;
+const PLAN_READ_ONLY_CLI =
+  /^\\s*(myconf|openspec)\\s+(check-\\S+|drift-audit|help|version|check-all|list|show|validate|view|status|diff|task|change|spec|new|update|archive|sync)\\b/;
+const PLAN_WRITE_BLOCK_REASON =
+  'Plan mode: only paths under openspec/ are writable. Discuss the OpenSpec change, then exit plan mode to touch code.';
+const PLAN_ASK_BLOCK_REASON =
+  'Plan mode is off: openspec_plan_ask is only available inside plan mode. Run /plan to ask the user there.';
+const PLAN_SHELL_BLOCK_REASON =
+  'Plan mode: this shell command may write files. Use read-only commands or the openspec CLI, or exit plan mode.';
+
+export function isWritablePlanPath(target: string, cwd: string): boolean {
+  const relativePath = path.relative(path.join(cwd, PLAN_WRITABLE_DIR), path.resolve(cwd, target));
+  return relativePath.length > 0 && !relativePath.startsWith('..') && !path.isAbsolute(relativePath);
+}
+
+export function isAllowedPlanCommand(command: string): boolean {
+  if (PLAN_SHELL_WRITES.some((pattern) => pattern.test(command))) return false;
+  if (/\\bopenspec\\s+init\\b/.test(command)) return false;
+  return command
+    .split(/&&|\\|\\||;|\\|/)
+    .every(
+      (segment) =>
+        PLAN_READ_ONLY_SEGMENT.test(segment) ||
+        PLAN_READ_ONLY_GIT.test(segment) ||
+        PLAN_READ_ONLY_CLI.test(segment)
+    );
+}
+
+export function registerPlan(pi: PiExtensionAPI): void {
   let planModeEnabled = false;
 
   function applyPlanModeStatus(ctx?: PiExtensionContext): void {
@@ -2040,36 +1730,484 @@ export default function openspecExtension(pi: PiExtensionAPI): void {
 `;
 }
 
+function renderPiExtensionQuestionSource(): string {
+  return `// Managed by OpenSpec — do not edit manually
+import { HARNESS_NEWLINE, OpenSpecCliError, optionalString, requireNonEmptyString, type PiExtensionAPI } from './shared.ts';
+import { PLAN_ASK_OTHER_OPTION } from './plan.ts';
+
+export function registerQuestionTool(pi: PiExtensionAPI): void {
+  pi.registerTool({
+    name: 'openspec_plan_ask',
+    label: 'OpenSpec Plan Ask',
+    description:
+      'Ask the user one question with two or more options while plan mode is on; returns the answer and whether the recommended option was adopted.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        question: { type: 'string', description: 'Question shown to the user.' },
+        options: {
+          type: 'array',
+          minItems: 2,
+          items: { type: 'string' },
+          description: 'Candidate answers; at least two.',
+        },
+        recommended: { type: 'string', description: 'Option the model recommends, if any.' },
+        multiple: { type: 'boolean', description: 'Collect several answers through the editor.' },
+        allowOther: { type: 'boolean', description: 'Allow a self-written answer (default true).' },
+      },
+      required: ['question', 'options'],
+    },
+    async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+      const question = requireNonEmptyString(params, 'question');
+      const rawOptions = params.options;
+      if (
+        !Array.isArray(rawOptions) ||
+        rawOptions.length < 2 ||
+        !rawOptions.every((option) => typeof option === 'string' && option.trim().length > 0)
+      ) {
+        throw new OpenSpecCliError(
+          'invalid_tool_input',
+          'Parameter "options" must list at least two non-empty strings.'
+        );
+      }
+      const options = rawOptions.map((option) => option.trim());
+      const recommended = optionalString(params, 'recommended');
+      const multiple = params.multiple === true;
+      const allowOther = params.allowOther !== false;
+      const ui = ctx && ctx.ui;
+      if (!ui) {
+        throw new OpenSpecCliError(
+          'ui_unavailable',
+          'openspec_plan_ask requires an interactive Pi UI.'
+        );
+      }
+      const answers: string[] = [];
+      if (multiple) {
+        if (typeof ui.editor !== 'function') {
+          throw new OpenSpecCliError('ui_unavailable', 'Multiple answers require ctx.ui.editor.');
+        }
+        const listing = options
+          .map((option, index) => String(index + 1) + '. ' + option)
+          .join(HARNESS_NEWLINE);
+        const typed = await ui.editor(
+          question +
+            HARNESS_NEWLINE +
+            HARNESS_NEWLINE +
+            listing +
+            HARNESS_NEWLINE +
+            'Answer with option numbers, separated by commas' +
+            (allowOther ? ', and add any other answer on its own line' : '') +
+            '. Empty input cancels the question.'
+        );
+        if (typeof typed === 'string') {
+          for (const rawLine of typed.split(String.fromCharCode(10))) {
+            const line = rawLine.trim();
+            if (line.length === 0) continue;
+            const parts = line.split(',').map((part) => part.trim());
+            if (parts.every((part) => part.length > 0 && Number.isInteger(Number(part)))) {
+              for (const part of parts) {
+                const option = options[Number(part) - 1];
+                if (option !== undefined && answers.indexOf(option) === -1) answers.push(option);
+              }
+              continue;
+            }
+            if (allowOther && answers.indexOf(line) === -1) answers.push(line);
+          }
+        }
+      } else {
+        if (typeof ui.select !== 'function') {
+          throw new OpenSpecCliError('ui_unavailable', 'openspec_plan_ask requires ctx.ui.select.');
+        }
+        const choices = allowOther ? options.concat([PLAN_ASK_OTHER_OPTION]) : options;
+        let choice = await ui.select(question, choices);
+        if (choice === PLAN_ASK_OTHER_OPTION) {
+          if (typeof ui.input !== 'function') {
+            throw new OpenSpecCliError(
+              'ui_unavailable',
+              'A self-written answer requires ctx.ui.input.'
+            );
+          }
+          const typed = await ui.input(question, 'Type your own answer');
+          choice = typed === undefined ? undefined : typed.trim();
+        }
+        if (typeof choice === 'string' && choice.length > 0) answers.push(choice);
+      }
+      const adopted = recommended !== undefined && answers.indexOf(recommended) !== -1;
+      const lines = [
+        'Question: ' + question,
+        'Answer: ' + (answers.length > 0 ? answers.join('; ') : 'none (the user cancelled)'),
+      ];
+      if (recommended !== undefined) {
+        lines.push('Recommended: ' + recommended);
+        lines.push('Recommendation adopted: ' + (adopted ? 'yes' : 'no'));
+        if (!adopted && answers.length > 0) lines.push('The user chose another answer.');
+      } else {
+        lines.push('Recommendation adopted: n/a (no recommended option was given)');
+      }
+      return {
+        content: [{ type: 'text', text: lines.join(HARNESS_NEWLINE) }],
+        details: { question, answers, recommended, recommendationAdopted: adopted, multiple },
+      };
+    },
+  });
+}
+`;
+}
+
+function renderPiExtensionSharedSource(): string {
+  return `// Managed by OpenSpec — do not edit manually
+import { execFile } from 'node:child_process';
+import * as path from 'node:path';
+import { promisify } from 'node:util';
+
+const execFileAsync = promisify(execFile);
+export const ORG_AUTHORING_GUIDANCE = ${JSON.stringify(ORG_SKILL_GUIDANCE)};
+
+export interface PiToolContent {
+  type: 'text';
+  text: string;
+}
+
+export interface PiToolResult {
+  content: PiToolContent[];
+  details?: unknown;
+}
+
+export interface PiExtensionContext {
+  cwd?: string;
+  signal?: AbortSignal;
+  sessionManager?: {
+    getEntries?: () => unknown;
+  };
+  ui?: {
+    notify?: (message: string, level?: 'info' | 'warning' | 'error') => void;
+    setStatus?: (key: string, text: string | undefined) => void;
+    select?: (title: string, options: string[]) => Promise<string | undefined>;
+    input?: (title: string, placeholder?: string) => Promise<string | undefined>;
+    editor?: (title: string, prefilled?: string) => Promise<string | undefined>;
+  };
+}
+
+export interface PiToolDefinition {
+  name: string;
+  label: string;
+  description: string;
+  parameters: Record<string, unknown>;
+  execute: (
+    toolCallId: string,
+    params: Record<string, unknown>,
+    signal?: AbortSignal,
+    onUpdate?: unknown,
+    ctx?: PiExtensionContext
+  ) => Promise<PiToolResult>;
+}
+
+export interface PiExtensionAPI {
+  registerTool(tool: PiToolDefinition): void;
+  registerCommand?: (
+    name: string,
+    definition: { description?: string; handler: (args?: unknown, ctx?: PiExtensionContext) => unknown }
+  ) => void;
+  getActiveTools?: () => string[];
+  setActiveTools?: (tools: string[]) => void;
+  on?: (
+    event: string,
+    handler: (event: Record<string, unknown>, ctx: PiExtensionContext) => unknown
+  ) => unknown;
+  appendEntry?: (customType: string, data?: unknown) => void;
+}
+
+export class OpenSpecCliError extends Error {
+  readonly code: string;
+  readonly fix?: string;
+  readonly target?: string;
+  readonly exitCode?: number;
+  readonly stderr?: string;
+
+  constructor(
+    code: string,
+    message: string,
+    options: { fix?: string; target?: string; exitCode?: number; stderr?: string } = {}
+  ) {
+    const parts = [\`[\${code}] \${message}\`];
+    if (options.target) parts.push(\`Target: \${options.target}\`);
+    if (options.fix) parts.push(\`Fix: \${options.fix}\`);
+    super(parts.join(' '));
+    this.name = 'OpenSpecCliError';
+    this.code = code;
+    this.fix = options.fix;
+    this.target = options.target;
+    this.exitCode = options.exitCode;
+    this.stderr = options.stderr;
+  }
+}
+
+export function requireNonEmptyString(params: Record<string, unknown>, field: string): string {
+  const value = params[field];
+  if (typeof value !== 'string' || value.trim().length === 0) {
+    throw new OpenSpecCliError(
+      'invalid_tool_input',
+      \`Parameter "\${field}" must be a non-empty string.\`
+    );
+  }
+  return value.trim();
+}
+
+export function optionalString(params: Record<string, unknown>, field: string): string | undefined {
+  const value = params[field];
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== 'string') {
+    throw new OpenSpecCliError('invalid_tool_input', \`Parameter "\${field}" must be a string.\`);
+  }
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+export function resolveWorkingDir(params: Record<string, unknown>, ctx?: PiExtensionContext): string {
+  const paramCwd = optionalString(params, 'cwd');
+  const ctxCwd =
+    typeof ctx?.cwd === 'string' && ctx.cwd.trim().length > 0 ? ctx.cwd.trim() : undefined;
+  return path.resolve(paramCwd ?? ctxCwd ?? process.cwd());
+}
+
+export function resolveOpenSpecCommand(): { bin: string; prefixArgs: string[] } {
+  const rawBin = process.env.OPENSPEC_BIN?.trim();
+  const bin = rawBin && rawBin.length > 0 ? rawBin : 'openspec';
+  const rawArgs = process.env.OPENSPEC_CLI_ARGS?.trim();
+  if (!rawArgs) {
+    return { bin, prefixArgs: [] };
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawArgs);
+  } catch (error) {
+    throw new OpenSpecCliError(
+      'invalid_cli_args_env',
+      \`OPENSPEC_CLI_ARGS must be a valid JSON string array: \${error instanceof Error ? error.message : String(error)}\`
+    );
+  }
+  if (!Array.isArray(parsed) || parsed.some((entry) => typeof entry !== 'string')) {
+    throw new OpenSpecCliError(
+      'invalid_cli_args_env',
+      'OPENSPEC_CLI_ARGS must be a JSON array of strings.'
+    );
+  }
+  return { bin, prefixArgs: parsed };
+}
+
+export function tryParseJson(raw: string): Record<string, unknown> | undefined {
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  try {
+    const parsed = JSON.parse(trimmed);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as Record<string, unknown>;
+    }
+  } catch {
+    // Caller inspects raw output on failure.
+  }
+  return undefined;
+}
+
+export function parseCliError(
+  stdout: string,
+  stderr: string,
+  exitCode: number
+): OpenSpecCliError {
+  for (const raw of [stdout, stderr]) {
+    const parsed = tryParseJson(raw);
+    const statusList = Array.isArray(parsed?.status) ? parsed.status : undefined;
+    const first =
+      statusList && statusList[0] && typeof statusList[0] === 'object'
+        ? (statusList[0] as Record<string, unknown>)
+        : undefined;
+    if (first && typeof first.code === 'string' && typeof first.message === 'string') {
+      return new OpenSpecCliError(first.code, first.message, {
+        fix: typeof first.fix === 'string' ? first.fix : undefined,
+        target: typeof first.target === 'string' ? first.target : undefined,
+        exitCode,
+        stderr: stderr || undefined,
+      });
+    }
+  }
+
+  const detail =
+    stderr.trim() || stdout.trim() || \`OpenSpec CLI exited with code \${exitCode}.\`;
+  return new OpenSpecCliError('cli_execution_failed', detail, {
+    exitCode,
+    stderr: stderr || undefined,
+  });
+}
+
+export function isNonZeroReportPayload(parsed: Record<string, unknown>): boolean {
+  if (Array.isArray(parsed.status) && parsed.status.length > 0) {
+    return false;
+  }
+  return (
+    typeof parsed.ready === 'boolean' ||
+    Array.isArray(parsed.items) ||
+    Array.isArray(parsed.itemFindings)
+  );
+}
+
+export async function runOpenSpecJson(
+  args: readonly string[],
+  options: {
+    cwd: string;
+    signal?: AbortSignal;
+    allowNonZeroJsonReport?: boolean;
+    timeoutMs?: number;
+  }
+): Promise<Record<string, unknown>> {
+  const { bin, prefixArgs } = resolveOpenSpecCommand();
+  try {
+    const { stdout, stderr } = await execFileAsync(bin, [...prefixArgs, ...args], {
+      cwd: options.cwd,
+      env: process.env,
+      signal: options.signal,
+      windowsHide: true,
+      ...(options.timeoutMs !== undefined ? { timeout: options.timeoutMs } : {}),
+    });
+    const parsed = tryParseJson(stdout);
+    if (!parsed) {
+      throw new OpenSpecCliError(
+        'invalid_cli_json',
+        'OpenSpec CLI returned non-JSON output on stdout.',
+        { exitCode: 0, stderr: stderr || undefined }
+      );
+    }
+    return parsed;
+  } catch (error) {
+    if (error instanceof OpenSpecCliError) {
+      throw error;
+    }
+    const failed = error as {
+      code?: number | string;
+      stdout?: string;
+      stderr?: string;
+      message?: string;
+    };
+    if (typeof failed.code === 'number') {
+      const stdout = failed.stdout ?? '';
+      const stderr = failed.stderr ?? '';
+      if (options.allowNonZeroJsonReport) {
+        const report = tryParseJson(stdout);
+        if (report && isNonZeroReportPayload(report)) {
+          return report;
+        }
+      }
+      throw parseCliError(stdout, stderr, failed.code);
+    }
+    throw new OpenSpecCliError(
+      'cli_spawn_failed',
+      failed.message ?? String(error),
+      { stderr: failed.stderr }
+    );
+  }
+}
+
+export function formatToolResult(payload: Record<string, unknown>): PiToolResult {
+  return {
+    content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }],
+    details: payload,
+  };
+}
+
+export function appendStoreArg(args: string[], params: Record<string, unknown>): void {
+  const store = optionalString(params, 'store');
+  if (store !== undefined) {
+    args.push('--store', store);
+  }
+}
+
+export const HARNESS_NEWLINE = String.fromCharCode(10);
+
+export function asHarnessRecord(value: unknown): Record<string, unknown> | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
+  return value as Record<string, unknown>;
+}
+
+export function asHarnessString(value: unknown): string | undefined {
+  return typeof value === 'string' ? value : undefined;
+}
+
+export function asHarnessNumber(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+export function asHarnessArray(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [];
+}
+
+export function resolveHarnessCwd(ctx?: PiExtensionContext): string {
+  const cwd = ctx && typeof ctx.cwd === 'string' ? ctx.cwd.trim() : '';
+  return path.resolve(cwd.length > 0 ? cwd : process.cwd());
+}
+`;
+}
+
 /** Project-scoped Pi host adapter synchronized by `openspec init` and `openspec update`. */
 export const piHostAdapter: HostAdapterDefinition = {
   id: 'pi',
   toolIds: ['pi'],
-  managedPaths: ['.pi/extensions/openspec.ts'],
+  managedPaths: ['.pi/extensions/openspec'],
   async sync(context: HostAdapterSyncContext): Promise<readonly string[]> {
-    const target = resolvePiExtensionPath(context.projectPath);
-    const nextContent = renderPiExtensionSource();
-    if (context.view.exists(target)) {
-      if (context.view.isDirectory(target)) {
-        return [];
-      }
-      const existing = context.view.read(target);
-      if (!isManagedPiExtension(existing) || existing === nextContent) {
-        return [];
-      }
+    const dir = resolvePiExtensionDir(context.projectPath);
+    if (context.view.exists(dir) && !context.view.isDirectory(dir)) {
+      return [];
     }
-    await context.ops.writeFile(target, nextContent, 'pi');
-    return [target];
+    const pending: PiExtensionFile[] = [];
+    for (const file of renderPiExtensionFiles()) {
+      const target = path.join(context.projectPath, file.path);
+      if (context.view.exists(target)) {
+        if (context.view.isDirectory(target)) return [];
+        const existing = context.view.read(target);
+        if (!isManagedPiExtension(existing)) return [];
+        if (existing === file.content) continue;
+      }
+      pending.push({ path: target, content: file.content });
+    }
+    for (const file of pending) {
+      await context.ops.writeFile(file.path, file.content, 'pi');
+    }
+    const touched = pending.map((file) => file.path);
+    const legacy = resolveLegacyPiExtensionPath(context.projectPath);
+    if (
+      context.view.exists(legacy) &&
+      !context.view.isDirectory(legacy) &&
+      isManagedPiExtension(context.view.read(legacy))
+    ) {
+      await context.ops.removeFile(legacy, 'pi');
+      touched.push(legacy);
+    }
+    return touched;
   },
   async remove(context: HostAdapterSyncContext): Promise<readonly string[]> {
-    const target = resolvePiExtensionPath(context.projectPath);
-    if (!context.view.exists(target) || context.view.isDirectory(target)) {
-      return [];
+    const touched: string[] = [];
+    const dir = resolvePiExtensionDir(context.projectPath);
+    if (context.view.exists(dir) && context.view.isDirectory(dir)) {
+      const names = context.view.listDirectory?.(dir) ?? [];
+      const managed =
+        names.length > 0 &&
+        names.every((name) => {
+          const entry = path.join(dir, name);
+          return !context.view.isDirectory(entry) && isManagedPiExtension(context.view.read(entry));
+        });
+      if (managed) {
+        await context.ops.removeDirectory(dir, 'pi');
+        touched.push(dir);
+      }
     }
-    const existing = context.view.read(target);
-    if (!isManagedPiExtension(existing)) {
-      return [];
+    const legacy = resolveLegacyPiExtensionPath(context.projectPath);
+    if (
+      context.view.exists(legacy) &&
+      !context.view.isDirectory(legacy) &&
+      isManagedPiExtension(context.view.read(legacy))
+    ) {
+      await context.ops.removeFile(legacy, 'pi');
+      touched.push(legacy);
     }
-    await context.ops.removeFile(target, 'pi');
-    return [target];
+    return touched;
   },
 };

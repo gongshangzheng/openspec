@@ -7,7 +7,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { getGlobalDataDir, registerStore } from '../../../src/core/index.js';
-import { renderPiExtensionSource } from '../../../src/integrations/pi/index.js';
+import { renderPiExtensionFiles } from '../../../src/integrations/pi/index.js';
 import { createOpenSpecRoot } from '../../helpers/openspec-fixtures.js';
 import { ensureCliBuilt, runCLI } from '../../helpers/run-cli.js';
 import { cleanupTempPath } from '../../helpers/temp-cleanup.js';
@@ -86,9 +86,13 @@ async function emit(
 }
 
 function writeExtension(projectDir: string): string {
-  const extensionPath = path.join(projectDir, 'openspec.ts');
-  fs.writeFileSync(extensionPath, renderPiExtensionSource(), 'utf-8');
-  return extensionPath;
+  const files = renderPiExtensionFiles();
+  for (const file of files) {
+    const target = path.join(projectDir, file.path);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, file.content, 'utf-8');
+  }
+  return path.join(projectDir, files[0].path);
 }
 
 function createProject(name: string): string {

@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { renderPiExtensionSource } from '../../../src/integrations/pi/index.js';
+import { renderPiExtensionFiles } from '../../../src/integrations/pi/index.js';
 import { cleanupTempPath } from '../../helpers/temp-cleanup.js';
 
 interface PlanExtensionContext {
@@ -158,9 +158,13 @@ describe('pi plan mode', () => {
     tempDir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-pi-plan-')));
     projectRoot = path.join(tempDir, 'project');
     fs.mkdirSync(path.join(projectRoot, 'openspec', 'changes', 'add-x'), { recursive: true });
-    const extensionPath = path.join(tempDir, 'plan-extension.ts');
-    fs.writeFileSync(extensionPath, renderPiExtensionSource(), 'utf-8');
-    module = (await import(pathToFileURL(extensionPath).href)) as PlanExtensionModule;
+    const files = renderPiExtensionFiles();
+    for (const file of files) {
+      const target = path.join(tempDir, file.path);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, file.content, 'utf-8');
+    }
+    module = (await import(pathToFileURL(path.join(tempDir, files[0].path)).href)) as PlanExtensionModule;
     // The harness probe must not depend on an installed CLI outside this test.
     process.env.OPENSPEC_BIN = path.join(tempDir, 'missing-openspec-cli');
     delete process.env.OPENSPEC_CLI_ARGS;
@@ -352,7 +356,9 @@ describe('pi plan mode', () => {
         allowOther: { type: 'boolean' },
       },
     });
-    const generated = renderPiExtensionSource();
+    const generated = renderPiExtensionFiles()
+      .map((file) => file.content)
+      .join('');
     expect(generated).not.toContain('@earendil-works/pi-coding-agent');
     expect(generated).not.toContain('pi-tui');
     expect(generated).not.toContain('ctx.ui.confirm');

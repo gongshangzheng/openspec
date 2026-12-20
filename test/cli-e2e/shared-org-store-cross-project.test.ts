@@ -14,7 +14,7 @@ import {
   executeOrgTaskMutationInteractive,
   type HostAdapterApplyResult,
 } from '../../src/core/host-adapters/index.js';
-import { renderPiExtensionSource } from '../../src/integrations/pi/index.js';
+import { renderPiExtensionFiles } from '../../src/integrations/pi/index.js';
 import { snapshotDirectory } from '../helpers/fs-snapshot.js';
 import { createOpenSpecRoot, writeSpec } from '../helpers/openspec-fixtures.js';
 import { cliProjectRoot, ensureCliBuilt, runCLI } from '../helpers/run-cli.js';
@@ -602,9 +602,13 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
 
       // 1. Pi extension smoke: write extension outside repos, create a task from service-b, and list it from service-a.
       const piScratch = path.join(tempRoot, 'pi-runner');
-      fs.mkdirSync(piScratch, { recursive: true });
-      const piExtPath = path.join(piScratch, 'openspec.ts');
-      fs.writeFileSync(piExtPath, renderPiExtensionSource(), 'utf-8');
+      const piFiles = renderPiExtensionFiles();
+      for (const file of piFiles) {
+        const target = path.join(piScratch, file.path);
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.writeFileSync(target, file.content, 'utf-8');
+      }
+      const piExtPath = path.join(piScratch, piFiles[0].path);
       const piHandlers = new Map<
         string,
         Array<(event: Record<string, unknown>, ctx?: Record<string, unknown>) => unknown>

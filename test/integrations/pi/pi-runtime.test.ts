@@ -7,7 +7,7 @@ import * as http from 'node:http';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { renderPiExtensionSource } from '../../../src/integrations/pi/index.js';
+import { renderPiExtensionFiles } from '../../../src/integrations/pi/index.js';
 import { ensureCliBuilt } from '../../helpers/run-cli.js';
 import { cleanupTempPath } from '../../helpers/temp-cleanup.js';
 
@@ -102,9 +102,11 @@ function createProject(projectDir: string): void {
   fs.mkdirSync(path.join(projectDir, 'openspec', 'changes', 'archive'), { recursive: true });
   fs.mkdirSync(path.join(projectDir, 'openspec', 'specs'), { recursive: true });
   fs.writeFileSync(path.join(projectDir, 'openspec', 'config.yaml'), 'schema: spec-driven-org\n');
-  const extensionDir = path.join(projectDir, '.pi', 'extensions');
-  fs.mkdirSync(extensionDir, { recursive: true });
-  fs.writeFileSync(path.join(extensionDir, 'openspec.ts'), renderPiExtensionSource());
+  for (const file of renderPiExtensionFiles()) {
+    const target = path.join(projectDir, file.path);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, file.content);
+  }
 }
 
 function addChange(projectDir: string, name: string): void {
@@ -452,7 +454,7 @@ describe.skipIf(!HAS_PI)('Pi CLI runtime harness integration', () => {
     ))).toHaveLength(1);
     expect(systemPromptOf(active.requests)).toEqual(active.requests.map(() => noChangeSystem[0]));
 
-    fs.rmSync(path.join(projectDir, '.pi', 'extensions', 'openspec.ts'));
+    fs.rmSync(path.join(projectDir, '.pi', 'extensions', 'openspec'), { recursive: true });
     const control = await runPiSession({
       cwd: projectDir,
       env: baseEnv,
