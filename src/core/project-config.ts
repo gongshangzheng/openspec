@@ -8,6 +8,12 @@ import {
   HostAdaptersConfigSchema,
   parseHostAdaptersConfig,
 } from './host-adapters/config.js';
+import {
+  resolvePlanningDir,
+  resolvePlanningRootPath,
+  type PlanningDirOverrideOptions,
+} from './project-dir.js';
+import { FileSystemUtils } from '../utils/file-system.js';
 
 export const OPERATION_IDS = ['apply', 'archive'] as const;
 export type OperationId = (typeof OPERATION_IDS)[number];
@@ -331,8 +337,11 @@ function describeYamlType(value: unknown): string {
  * @param projectRoot - The root directory of the project (where `openspec/` lives)
  * @returns Parsed config or null if file doesn't exist
  */
-export function readProjectConfig(projectRoot: string): ProjectConfig | null {
-  const configPath = resolveConfigFilePath(projectRoot);
+export function readProjectConfig(
+  projectRoot: string,
+  options: PlanningDirOverrideOptions = {}
+): ProjectConfig | null {
+  const configPath = resolveConfigFilePath(projectRoot, options);
   if (configPath === null) {
     return null; // No config is OK
   }
@@ -342,7 +351,9 @@ export function readProjectConfig(projectRoot: string): ProjectConfig | null {
     const raw = parseYaml(content);
 
     if (!raw || typeof raw !== 'object') {
-      console.warn(`openspec/config.yaml is not a valid YAML object`);
+      console.warn(
+        `${FileSystemUtils.toPosixPath(path.relative(path.resolve(projectRoot), configPath))} is not a valid YAML object`
+      );
       return null;
     }
 
@@ -434,7 +445,7 @@ export function readProjectConfig(projectRoot: string): ProjectConfig | null {
         config.store = raw.store;
       } else {
         console.warn(
-          `Warning: ignoring invalid store: field in ${configPathForWarnings(projectRoot)} (must be a single store id string).`
+          `Warning: ignoring invalid store: field in ${configPathForWarnings(projectRoot, options)} (must be a single store id string).`
         );
       }
     }
@@ -475,7 +486,7 @@ export function readProjectConfig(projectRoot: string): ProjectConfig | null {
     return Object.keys(config).length > 0 ? (config as ProjectConfig) : null;
   } catch (error) {
     console.warn(
-      `Warning: could not parse ${configPathForWarnings(projectRoot)} (${error instanceof Error ? error.message.split('\n')[0] : String(error)}); ignoring it.`
+      `Warning: could not parse ${configPathForWarnings(projectRoot, options)} (${error instanceof Error ? error.message.split('\n')[0] : String(error)}); ignoring it.`
     );
     return null;
   }
@@ -487,9 +498,10 @@ export function readProjectConfig(projectRoot: string): ProjectConfig | null {
  * `validate` uses this to fail instead and give CI a non-zero exit (#1892).
  */
 export function readConfigParseError(
-  projectRoot: string
+  projectRoot: string,
+  options: PlanningDirOverrideOptions = {}
 ): { kind: 'read' | 'parse'; filePath: string; message: string } | null {
-  const filePath = resolveConfigFilePath(projectRoot);
+  const filePath = resolveConfigFilePath(projectRoot, options);
   if (filePath === null) {
     return null;
   }
@@ -509,8 +521,14 @@ export function readConfigParseError(
   }
 }
 
-function configPathForWarnings(projectRoot: string): string {
-  return resolveConfigFilePath(projectRoot) ?? path.join(projectRoot, 'openspec', 'config.yaml');
+function configPathForWarnings(
+  projectRoot: string,
+  options: PlanningDirOverrideOptions = {}
+): string {
+  return (
+    resolveConfigFilePath(projectRoot, options) ??
+    path.join(resolvePlanningRootPath(projectRoot, options), 'config.yaml')
+  );
 }
 
 /**
@@ -589,7 +607,8 @@ export function suggestSchemas(
   const builtIn = availableSchemas.filter((s) => s.isBuiltIn).map((s) => s.name);
   const projectLocal = availableSchemas.filter((s) => !s.isBuiltIn).map((s) => s.name);
 
-  let message = `Schema '${invalidSchemaName}' not found in openspec/config.yaml\n\n`;
+  const configDisplayPath = `${FileSystemUtils.toPosixPath(resolvePlanningDir())}/config.yaml`;
+  let message = `Schema '${invalidSchemaName}' not found in ${configDisplayPath}\n\n`;
 
   if (suggestions.length > 0) {
     message += `Did you mean one of these?\n`;
@@ -610,7 +629,7 @@ export function suggestSchemas(
     message += `  Project-local: (none found)\n`;
   }
 
-  message += `\nFix: Edit openspec/config.yaml and change 'schema: ${invalidSchemaName}' to a valid schema name`;
+  message += `\nFix: Edit ${configDisplayPath} and change 'schema: ${invalidSchemaName}' to a valid schema name`;
 
   return message;
 }
@@ -637,8 +656,11 @@ export interface StorePointerRead {
  * `readProjectConfig`, a malformed value is REPORTED, not dropped —
  * a dropped pointer would silently flip where work lands.
  */
-export function readStorePointer(projectRoot: string): StorePointerRead {
-  const configPath = resolveConfigFilePath(projectRoot);
+export function readStorePointer(
+  projectRoot: string,
+  options: PlanningDirOverrideOptions = {}
+): StorePointerRead {
+  const configPath = resolveConfigFilePath(projectRoot, options);
   if (configPath === null) {
     return { filePath: null };
   }
@@ -665,12 +687,16 @@ export function readStorePointer(projectRoot: string): StorePointerRead {
 }
 
 /** Shared .yaml/.yml probe used by readProjectConfig and readStorePointer. */
-export function resolveConfigFilePath(projectRoot: string): string | null {
-  const yamlPath = path.join(projectRoot, 'openspec', 'config.yaml');
+export function resolveConfigFilePath(
+  projectRoot: string,
+  options: PlanningDirOverrideOptions = {}
+): string | null {
+  const planningRoot = resolvePlanningRootPath(projectRoot, options);
+  const yamlPath = path.join(planningRoot, 'config.yaml');
   if (existsSync(yamlPath)) {
     return yamlPath;
   }
-  const ymlPath = path.join(projectRoot, 'openspec', 'config.yml');
+  const ymlPath = path.join(planningRoot, 'config.yml');
   return existsSync(ymlPath) ? ymlPath : null;
 }
 
@@ -700,12 +726,15 @@ export interface OpenSpecDirClassification {
  * `changes`, not planning content of the directory above it. Counting it
  * would make $HOME the phantom root the qualifying walk exists to prevent.
  */
-export function classifyOpenSpecDir(projectRoot: string): OpenSpecDirClassification {
-  const openspecDir = path.join(projectRoot, 'openspec');
+export function classifyOpenSpecDir(
+  projectRoot: string,
+  options: PlanningDirOverrideOptions = {}
+): OpenSpecDirClassification {
+  const planningRoot = resolvePlanningRootPath(projectRoot, options);
   const hasPlanningShape =
-    isPlanningDirectorySync(path.join(openspecDir, 'specs')) ||
-    isPlanningDirectorySync(path.join(openspecDir, 'changes'));
-  return { hasPlanningShape, pointer: readStorePointer(projectRoot) };
+    isPlanningDirectorySync(path.join(planningRoot, 'specs')) ||
+    isPlanningDirectorySync(path.join(planningRoot, 'changes'));
+  return { hasPlanningShape, pointer: readStorePointer(projectRoot, options) };
 }
 
 function isPlanningDirectorySync(candidatePath: string): boolean {
