@@ -19,12 +19,9 @@
 
 * 生成器接口
 
-~renderPiExtensionSource~ 拆成两个函数：
+~renderPiExtensionSource~ 改为 ~renderPiExtensionFiles(): { path: string; content: string }[]~，返回六个文件的相对路径与内容，供 ~sync~ 逐个写入；每个文件的内容由内部单文件渲染函数生成，旧的单文件渲染函数与对应导出已删除。宿主侧辅助函数改为 ~resolvePiExtensionDir~、~resolvePiExtensionFilePath~ 与 ~resolveLegacyPiExtensionPath~。
 
-- ~renderPiExtensionFiles(): { path: string; content: string }[]~：返回六个文件的相对路径与内容，供 ~sync~ 逐个写入。
-- 保留单文件渲染函数或改为内部使用均可，但不得再被 ~sync~ 用于写单文件。
-
-~piHostAdapter~ 的 ~managedPaths~ 改为 ~.pi/extensions/openspec~ 目录；~sync~ 顺序为「先写目录内文件，后删除旧单文件」，避免中途失败留下两套扩展；~remove~ 只在目录内所有文件都带受管头时删除目录。
+~piHostAdapter~ 的 ~managedPaths~ 改为 ~.pi/extensions/openspec~ 目录；~sync~ 顺序为「先写目录内文件，后删除旧单文件」，避免中途失败留下两套扩展。~sync~ 预检六个目标路径，任一已存在且不带受管头（或为目录）时整体不写入，也不删除旧单文件。~remove~ 只在目录非空且目录内所有条目都是带受管头的文件时删除目录，额外用户文件或子目录会让整个目录保留；它同时删除带受管头的旧单文件。
 
 * 迁移
 
