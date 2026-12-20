@@ -24,6 +24,7 @@ import {
   ORG_TASK_HISTORICAL_EVIDENCE,
   ORG_TASK_MODEL_DIRECTIVE,
   ORG_TASK_MODEL_LEAF_V1,
+  ORG_TASK_MODEL_WORKFLOW_V1,
   getOrgTaskDirectBodySpan,
   isReservedOrgTaskSectionTitle,
   parseOrgTasksDocument,
@@ -75,7 +76,20 @@ export class OrgTaskEditError extends Error {
   }
 }
 
-export interface CreateOrgTaskMutation {
+export interface OrgTaskWorkflowMutation {
+  kind?: 'task' | 'decision' | 'gate' | 'join';
+  options?: string[];
+  reason?: string;
+  resumeState?: string;
+  branches?: Record<string, string[]>;
+  check?: string;
+  revisits?: string;
+  maxRounds?: number | null;
+  until?: string;
+  joinMode?: 'all' | 'best_of_n';
+}
+
+export interface CreateOrgTaskMutation extends OrgTaskWorkflowMutation {
   type: 'create';
   /**
    * Explicit next position. Anchor placements (`before`/`after`) are not
@@ -101,7 +115,7 @@ export interface EditOrgTaskCustomSection {
   content: string;
 }
 
-export interface EditOrgTaskMutation {
+export interface EditOrgTaskMutation extends OrgTaskWorkflowMutation {
   type: 'edit';
   taskId: string;
   title?: string;
@@ -410,6 +424,17 @@ function normalizeCreatePlacement(
   };
 }
 
+function normalizeWorkflowMutation(mutation: OrgTaskWorkflowMutation): OrgTaskWorkflowMutation {
+  if ('round' in mutation) {
+    throw new OrgTaskEditError(':ROUND: is maintained by the CLI and cannot be edited.', 'protected_round');
+  }
+  return Object.fromEntries(
+    Object.entries(mutation).filter(([key]) =>
+      ['kind', 'options', 'reason', 'resumeState', 'branches', 'check', 'revisits', 'maxRounds', 'until', 'joinMode'].includes(key)
+    )
+  );
+}
+
 function normalizeMutation(mutation: OrgTaskMutation): OrgTaskMutation {
   switch (mutation.type) {
     case 'start-next':
@@ -427,6 +452,7 @@ function normalizeMutation(mutation: OrgTaskMutation): OrgTaskMutation {
         ...(mutation.files !== undefined ? { files: mutation.files } : {}),
         ...(mutation.resources !== undefined ? { resources: mutation.resources } : {}),
         ...(mutation.driver !== undefined ? { driver: mutation.driver } : {}),
+        ...normalizeWorkflowMutation(mutation),
       };
     }
     case 'edit':
@@ -448,6 +474,7 @@ function normalizeMutation(mutation: OrgTaskMutation): OrgTaskMutation {
         ...(mutation.files !== undefined ? { files: mutation.files } : {}),
         ...(mutation.resources !== undefined ? { resources: mutation.resources } : {}),
         ...(mutation.driver !== undefined ? { driver: mutation.driver } : {}),
+        ...normalizeWorkflowMutation(mutation),
       };
     case 'remove':
       return {
@@ -673,6 +700,7 @@ function buildTaskLines(
     files?: string;
     resources?: string;
     driver?: string;
+    workflow?: ReadonlyArray<{ key: string; value: string | undefined }>;
   }
 ): OrgLine[] {
   const stars = '*'.repeat(level);
@@ -693,6 +721,11 @@ function buildTaskLines(
   }
   if (task.driver !== undefined) {
     lines.push(makeLine(`:DRIVER: ${task.driver}`, eol));
+  }
+  for (const property of task.workflow ?? []) {
+    if (property.value !== undefined && property.value !== '') {
+      lines.push(makeLine(`:${property.key}: ${property.value}`, eol));
+    }
   }
   if (task.description !== undefined) {
     validateDirectBodyDescription(task.description);
@@ -766,11 +799,11 @@ const ORG_TASK_DISPATCH_PROPERTY_KEYS: readonly OrgTaskDispatchPropertyKey[] = [
 function updateDispatchPropertiesInLines(
   lines: OrgLine[],
   task: OrgTaskStructure,
-  updates: ReadonlyArray<{ key: OrgTaskDispatchPropertyKey; value: string | undefined }>,
+  updates: ReadonlyArray<{ key: string; value: string | undefined }>,
   eol: '\r\n' | '\n'
 ): OrgLine[] {
   const changes = updates.filter(
-    (update): update is { key: OrgTaskDispatchPropertyKey; value: string } =>
+    (update): update is { key: string; value: string } =>
       update.value !== undefined
   );
   if (changes.length === 0) return lines;
@@ -794,7 +827,7 @@ function updateDispatchPropertiesInLines(
   let next = lines.slice();
   const additions = changes.filter(
     (update) =>
-      update.value !== '' && !drawer.properties.some((property) => property.key === update.key)
+      update.value !== '' && !drawer.properties.some((property) => property.key === update.key.toUpperCase())
   );
   if (additions.length > 0) {
     const indent = /^([ \t]*)/.exec(lines[drawer.endLine].text)?.[1] ?? '';
@@ -810,7 +843,7 @@ function updateDispatchPropertiesInLines(
 
   const replacements = changes
     .flatMap((update) => {
-      const existing = drawer.properties.find((property) => property.key === update.key);
+      const existing = drawer.properties.find((property) => property.key === update.key.toUpperCase());
       return existing ? [{ key: update.key, line: existing.line, value: update.value }] : [];
     })
     .sort((left, right) => right.line - left.line);
@@ -1048,11 +1081,37 @@ function trailingBlankLinesCount(lines: OrgLine[], start: number, end: number): 
   return count;
 }
 
+function workflowPropertyUpdates(doc: OrgTasksDocument, mutation: OrgTaskWorkflowMutation): Array<{ key: string; value: string | undefined }> {
+  const updates = [
+    { key: 'KIND', value: mutation.kind },
+    { key: 'OPTIONS', value: mutation.options?.join(', ') },
+    { key: 'REASON', value: mutation.reason },
+    { key: 'RESUME_STATE', value: mutation.resumeState },
+    ...Object.entries(mutation.branches ?? {}).map(([slug, ids]) => ({ key: `BRANCH_${slug}`, value: ids.join(', ') })),
+    { key: 'CHECK', value: mutation.check },
+    { key: 'REVISITS', value: mutation.revisits },
+    { key: 'MAX_ROUNDS', value: mutation.maxRounds === null ? '' : mutation.maxRounds?.toString() },
+    { key: 'UNTIL', value: mutation.until },
+    { key: 'JOIN_MODE', value: mutation.joinMode },
+  ].filter((update) => update.value !== undefined);
+  if (updates.length && doc.taskModel !== ORG_TASK_MODEL_WORKFLOW_V1) {
+    throw new OrgTaskEditError('Workflow properties require workflow-v1.', 'workflow_model_required');
+  }
+  for (const { key, value } of updates) {
+    if (!/^[A-Za-z0-9_-]+$/.test(key) || /[\r\n]/.test(value!)) {
+      throw new OrgTaskEditError(`Invalid workflow property ${key}.`, 'invalid_workflow_property');
+    }
+  }
+  return updates;
+}
+
 function applyEdit(
   doc: OrgTasksDocument,
   mutation: EditOrgTaskMutation
 ): { nextLines: OrgLine[]; summary: string; details: Record<string, unknown> } {
+  const workflow = workflowPropertyUpdates(doc, mutation);
   const hasAnyUpdate =
+    workflow.length > 0 ||
     mutation.title !== undefined ||
     mutation.description !== undefined ||
     mutation.criteria !== undefined ||
@@ -1145,7 +1204,8 @@ function applyEdit(
   if (
     mutation.files !== undefined ||
     mutation.resources !== undefined ||
-    mutation.driver !== undefined
+    mutation.driver !== undefined ||
+    workflow.length > 0
   ) {
     const current = reparseSlice();
     slice = updateDispatchPropertiesInLines(
@@ -1155,6 +1215,7 @@ function applyEdit(
         { key: 'FILES', value: mutation.files },
         { key: 'RESOURCES', value: mutation.resources },
         { key: 'DRIVER', value: mutation.driver },
+        ...workflow,
       ],
       doc.eol
     );
@@ -1247,6 +1308,7 @@ function applyEdit(
     mutation.files !== undefined ? 'files' : '',
     mutation.resources !== undefined ? 'resources' : '',
     mutation.driver !== undefined ? 'driver' : '',
+    ...workflow.map(({ key }) => key),
     mutation.custom?.length ? `custom(${mutation.custom.map((c) => c.title).join(', ')})` : '',
   ].filter(Boolean);
 
@@ -2776,6 +2838,7 @@ function applyCreate(doc: OrgTasksDocument, mutation: CreateOrgTaskMutation, see
     files: mutation.files,
     resources: mutation.resources,
     driver: mutation.driver,
+    workflow: workflowPropertyUpdates(doc, mutation),
   });
   let nextLines = replaceLineSpan(doc.lines, insertAt, insertAt, task);
   if (doc.lines.every(({ text }) => !text.trim())) {
