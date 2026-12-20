@@ -484,7 +484,7 @@ async function resolveOrgTaskContext(options: {
   const root = await resolveRootForCommand(options, { json: options.json });
   if (!root) return undefined;
   const change = await validateChangeExists(options.change, root.path, root.changesDir, {
-    newChangeHint: withStoreFlag(root, 'openspec new change <name>'),
+    newChangeHint: withStoreFlag(root, 'tspec new change <name>'),
   });
   const changeDir = path.join(root.changesDir, change);
   const schemaName = resolveSchemaForChange(changeDir, undefined, root.path);
@@ -667,7 +667,7 @@ export async function taskMutateCommand(
   const graphWarnings = result.graph?.warning ? { warnings: [result.graph.warning] } : {};
   const manualStartHint =
     mutation.type === 'start' && result.applied
-      ? 'Use openspec task next --start --change ' + change + ' --json to start tasks and receive the role contract and start guidance.'
+      ? 'Use tspec task next --start --change ' + change + ' --json to start tasks and receive the role contract and start guidance.'
       : undefined;
   if (options.json) {
     console.log(
@@ -976,7 +976,7 @@ function assertStableOrgTaskBatchSelectors(
     throw new OrgTaskEditError(
       `A task batch only accepts stable identity selectors (id:<org-id>); got position selector${positional.length === 1 ? '' : 's'}: ${positional.join(', ')}.`,
       'batch_position_selector_rejected',
-      { fix: 'Read the stable IDs from `openspec task list --json` and re-run with --task id:<org-id>.' }
+      { fix: 'Read the stable IDs from `tspec task list --json` and re-run with --task id:<org-id>.' }
     );
   }
 }
@@ -1410,7 +1410,7 @@ export async function taskCommand(
   const root = await resolveRootForCommand(options, { json: options.json });
   if (!root) return;
   const change = await validateChangeExists(options.change, root.path, root.changesDir, {
-    newChangeHint: withStoreFlag(root, 'openspec new change <name>'),
+    newChangeHint: withStoreFlag(root, 'tspec new change <name>'),
   });
   const changeDir = path.join(root.changesDir, change);
   const schemaName = resolveSchemaForChange(changeDir, undefined, root.path);

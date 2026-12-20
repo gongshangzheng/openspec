@@ -36,16 +36,16 @@ export function resolveInstallTarget(
   platform: NodeJS.Platform = process.platform,
   standalonePath: string | null = getStandaloneBinaryPath()
 ): InstallTarget {
-  const defaultName = platform === 'win32' ? 'openspec.exe' : 'openspec';
-  if (env.OPENSPEC_INSTALL_DIR) {
-    return { dir: path.resolve(env.OPENSPEC_INSTALL_DIR), name: env.OPENSPEC_INSTALL_NAME || defaultName };
+  const defaultName = platform === 'win32' ? 'tspec.exe' : 'tspec';
+  if (env.TSPEC_INSTALL_DIR) {
+    return { dir: path.resolve(env.TSPEC_INSTALL_DIR), name: env.TSPEC_INSTALL_NAME || defaultName };
   }
   if (standalonePath) {
     return { dir: path.dirname(standalonePath), name: path.basename(standalonePath) };
   }
   if (platform === 'win32') {
     const localAppData = env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
-    return { dir: path.join(localAppData, 'Programs', 'openspec'), name: defaultName };
+    return { dir: path.join(localAppData, 'Programs', 'tspec'), name: defaultName };
   }
   return { dir: path.join(os.homedir(), '.local', 'bin'), name: defaultName };
 }
@@ -55,17 +55,17 @@ export function removeCommandFor(install: CliInstallInfo): string | null {
   if (install.scope !== 'global') return null;
   switch (install.packageManager) {
     case 'homebrew':
-      return 'brew uninstall openspec';
+      return 'brew uninstall torcho-spec';
     case 'npm':
-      return 'npm uninstall -g @fission-ai/openspec';
+      return 'npm uninstall -g torcho-spec';
     case 'pnpm':
-      return 'pnpm remove -g @fission-ai/openspec';
+      return 'pnpm remove -g torcho-spec';
     case 'yarn':
-      return 'yarn global remove @fission-ai/openspec';
+      return 'yarn global remove torcho-spec';
     case 'bun':
-      return 'bun remove -g @fission-ai/openspec';
+      return 'bun remove -g torcho-spec';
     case 'volta':
-      return 'volta uninstall @fission-ai/openspec';
+      return 'volta uninstall torcho-spec';
     default:
       return null;
   }
@@ -94,15 +94,15 @@ export function checkSource(label: string, value: string): string {
 
 /** Where the installer script comes from: OPENSPEC_DOWNLOAD_URL when set (mirrors, tests), else main. */
 export function installerBase(env: NodeJS.ProcessEnv = process.env): string {
-  if (env.OPENSPEC_RELEASES_URL) checkSource('OPENSPEC_RELEASES_URL', env.OPENSPEC_RELEASES_URL);
-  return env.OPENSPEC_DOWNLOAD_URL ? checkSource('OPENSPEC_DOWNLOAD_URL', env.OPENSPEC_DOWNLOAD_URL) : INSTALLER_BASE;
+  if (env.TSPEC_RELEASES_URL) checkSource('TSPEC_RELEASES_URL', env.TSPEC_RELEASES_URL);
+  return env.TSPEC_DOWNLOAD_URL ? checkSource('TSPEC_DOWNLOAD_URL', env.TSPEC_DOWNLOAD_URL) : INSTALLER_BASE;
 }
 
 // Fixed scripts: the installer URL reaches them as data (an argument, or an
 // environment variable), never as part of the command text.
 const POSIX_RUNNER =
   'f=$(mktemp) || exit 1; { curl -fsSL "$1" -o "$f" 2>/dev/null || wget -q -O "$f" "$1"; } && sh "$f"; s=$?; rm -f "$f"; exit $s';
-const WINDOWS_RUNNER = 'irm $env:OPENSPEC_INSTALLER_URL | iex';
+const WINDOWS_RUNNER = 'irm $env:TSPEC_INSTALLER_URL | iex';
 
 /**
  * Downloads and runs the installer with the same tools as the documented
@@ -115,11 +115,11 @@ function runInstaller(scriptUrl: string, env: NodeJS.ProcessEnv): Promise<number
   const command = windows ? 'powershell.exe' : 'sh';
   const args = windows
     ? ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', WINDOWS_RUNNER]
-    : ['-c', POSIX_RUNNER, 'openspec-install', scriptUrl];
+    : ['-c', POSIX_RUNNER, 'tspec-install', scriptUrl];
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, {
       stdio: 'inherit',
-      env: windows ? { ...env, OPENSPEC_INSTALLER_URL: scriptUrl } : env,
+      env: windows ? { ...env, TSPEC_INSTALLER_URL: scriptUrl } : env,
     });
     child.on('error', reject);
     child.on('close', (code) => resolve(code ?? 1));
@@ -136,16 +136,16 @@ export async function installStandalone(options: { version?: string } = {}): Pro
   const target = resolveInstallTarget();
   const exitCode = await runInstaller(scriptUrl, {
     ...process.env,
-    OPENSPEC_INSTALL_DIR: target.dir,
-    OPENSPEC_INSTALL_NAME: target.name,
-    ...(version && version !== 'latest' ? { OPENSPEC_VERSION: version } : {}),
+    TSPEC_INSTALL_DIR: target.dir,
+    TSPEC_INSTALL_NAME: target.name,
+    ...(version && version !== 'latest' ? { TSPEC_VERSION: version } : {}),
   });
   if (exitCode !== 0) {
     throw new Error(`The standalone install did not finish (installer: ${scriptUrl}).`);
   }
 
   const installedPath = path.join(target.dir, target.name);
-  const defaultName = process.platform === 'win32' ? 'openspec.exe' : 'openspec';
+  const defaultName = process.platform === 'win32' ? 'tspec.exe' : 'tspec';
   // A custom file name is never what `openspec` on PATH finds, so skip that check.
   const first = target.name === defaultName ? findCopiesOnPath()[0] : undefined;
   const runsStandalone = first !== undefined && samePath(first, installedPath);
@@ -154,7 +154,7 @@ export async function installStandalone(options: { version?: string } = {}): Pro
 
   console.log();
   if (runsStandalone) {
-    console.log('openspec now runs the standalone copy.');
+    console.log('tspec now runs the standalone copy.');
   } else if (first) {
     console.log(`${first} comes first on your PATH, so it still runs.`);
   } else if (target.name === defaultName) {
@@ -164,5 +164,5 @@ export async function installStandalone(options: { version?: string } = {}): Pro
     console.log(runsStandalone ? 'To remove your package-manager copy:' : 'To switch, remove your package-manager copy:');
     console.log(chalk.cyan(`  ${remove}`));
   }
-  console.log(chalk.dim("Check with 'openspec version'; it shows (standalone)."));
+  console.log(chalk.dim("Check with 'tspec version'; it shows (standalone)."));
 }

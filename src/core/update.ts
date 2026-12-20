@@ -10,7 +10,7 @@ import chalk from 'chalk';
 import ora from 'ora';
 import { createRequire } from 'module';
 import { FileSystemUtils } from '../utils/file-system.js';
-import { AI_TOOLS, OPENSPEC_DIR_NAME } from './config.js';
+import { AI_TOOLS, resolvePlanningDir } from './config.js';
 import {
   getToolSkillStatus,
   getToolVersionStatus,
@@ -170,8 +170,9 @@ export class UpdateCommand {
 
     // With the global skills installed, update works from anywhere; a project is optional.
     // The home folder holds the global skills, so it is never updated as a project of its own.
+    const planningDir = resolvePlanningDir();
     const hasProject =
-      (await FileSystemUtils.directoryExists(path.join(resolvedProjectPath, OPENSPEC_DIR_NAME))) &&
+      (await FileSystemUtils.directoryExists(path.join(resolvedProjectPath, planningDir))) &&
       !(this.hasGlobalSkills && isHomeFolder(resolvedProjectPath));
     if (hasProject && !this.dryRun && isInteractive() && !this.force) {
       const { select, confirm } = await import('@inquirer/prompts');
@@ -192,7 +193,7 @@ export class UpdateCommand {
           console.log(
             saved
               ? `Commit ${FileSystemUtils.toPosixPath(path.relative(resolvedProjectPath, saved))} to keep this choice for the team.`
-              : 'Could not save this choice in openspec/config.yaml. Add "skillsScope: project" to it by hand to stop being asked.'
+              : `Could not save this choice in ${planningDir}/config.yaml. Add "skillsScope: project" to it by hand to stop being asked.`
           );
         } else {
           const cloud = await isCopilotCloudEnabled(resolvedProjectPath);
@@ -201,7 +202,7 @@ export class UpdateCommand {
             return;
           }
         }
-      } else if (!hasProjectSkills && !this.hasGlobalSkills && process.env.OPENSPEC_SKILLS_SCOPE !== 'project' &&
+      } else if (!hasProjectSkills && !this.hasGlobalSkills && process.env.TSPEC_SKILLS_SCOPE !== 'project' &&
         await confirm({ message: 'Set up OpenSpec skills for your coding tools on this machine?', default: false })) {
         await new InitCommand({ scope: 'global' }).execute(resolvedProjectPath);
         return;
@@ -297,7 +298,7 @@ export class UpdateCommand {
 
   private async updateProject(projectPath: string): Promise<void> {
     const resolvedProjectPath = path.resolve(projectPath);
-    const openspecPath = path.join(resolvedProjectPath, OPENSPEC_DIR_NAME);
+    const openspecPath = path.join(resolvedProjectPath, resolvePlanningDir());
     if (this.dryRun) {
       this.recorder = new UpdatePlanRecorder(resolvedProjectPath);
       this.ops = this.recorder;
@@ -305,7 +306,7 @@ export class UpdateCommand {
 
     // 1. Check openspec directory exists
     if (!await FileSystemUtils.directoryExists(openspecPath)) {
-      throw new Error(`No OpenSpec directory found. Run 'openspec init' first.`);
+      throw new Error(`No torcho-spec directory found at ${openspecPath}. Run 'tspec init' first.`);
     }
 
     // 2. Read global config for profile/delivery.

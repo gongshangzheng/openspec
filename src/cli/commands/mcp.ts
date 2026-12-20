@@ -13,7 +13,7 @@ export function registerMcpCommand(
 
   program
     .command('mcp')
-    .description('Run the OpenSpec stdio MCP server')
+    .description('Run the torcho-spec stdio MCP server')
     .action(async () => {
       try {
         const { serveMcpStdio } = await import('../../integrations/mcp/protocol.js');

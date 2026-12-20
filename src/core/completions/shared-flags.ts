@@ -29,7 +29,7 @@ export const COMMON_FLAGS = {
   store: {
     name: 'store',
     description:
-      "Store id to use as the OpenSpec root (a store is a standalone OpenSpec repo you've registered)",
+      "Store id to use as the torcho-spec root (a store is a standalone torcho-spec repo you've registered)",
     takesValue: true,
   } as FlagDefinition,
   // Root-scoped commands declare this through addCwdOption; the registry reads
@@ -38,7 +38,7 @@ export const COMMON_FLAGS = {
     name: 'cwd',
     short: 'C',
     description:
-      'Resolve the OpenSpec root from this directory instead of the process working directory',
+      'Resolve the torcho-spec root from this directory instead of the process working directory',
     takesValue: true,
   } as FlagDefinition,
 } as const;

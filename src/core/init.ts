@@ -28,7 +28,7 @@ import {
   SKILL_LINKED_TOOL_IDS,
   getUniversalTool,
   universalToolFallbackHint,
-  OPENSPEC_DIR_NAME,
+  resolvePlanningDir,
   AIToolOption,
 } from './config.js';
 import { PALETTE } from './styles/palette.js';
@@ -160,7 +160,7 @@ export class InitCommand {
 
   async execute(targetPath: string): Promise<void> {
     const projectPath = FileSystemUtils.canonicalizeExistingPath(targetPath);
-    const openspecDir = OPENSPEC_DIR_NAME;
+    const openspecDir = resolvePlanningDir();
     const openspecPath = path.join(projectPath, openspecDir);
 
     // Validation happens silently in the background
@@ -337,10 +337,10 @@ export class InitCommand {
     if (this.toolsArg?.trim().toLowerCase() === 'none') return 'project';
     if (this.scopeOption) return this.scopeOption;
     if (projectHasOwnSkills(projectPath)) return 'project';
-    const fromEnv = process.env.OPENSPEC_SKILLS_SCOPE?.trim();
+    const fromEnv = process.env.TSPEC_SKILLS_SCOPE?.trim();
     if (fromEnv) {
       if (!(SKILL_SCOPES as readonly string[]).includes(fromEnv)) {
-        throw new Error(`Invalid OPENSPEC_SKILLS_SCOPE "${fromEnv}". Use global or project.`);
+        throw new Error(`Invalid TSPEC_SKILLS_SCOPE "${fromEnv}". Use global or project.`);
       }
       return fromEnv as SkillScope;
     }
@@ -1035,11 +1035,11 @@ export class InitCommand {
         FileSystemUtils.assertProjectArtifactPath(projectPath, configPath);
       } catch (error) {
         const reason = error instanceof Error ? `: ${error.message}` : '';
-        throw new Error(`Cannot create openspec/config.yaml for --language${reason}`);
+        throw new Error(`Cannot create ${resolvePlanningDir()}/config.yaml for --language${reason}`);
       }
       if (!(await FileSystemUtils.canWriteFile(configPath))) {
         throw new Error(
-          'Cannot create openspec/config.yaml for --language: the destination is not writable.'
+          `Cannot create ${resolvePlanningDir()}/config.yaml for --language: the destination is not writable.`
         );
       }
       return;
@@ -1076,7 +1076,7 @@ export class InitCommand {
     } catch (error) {
       if (this.language) {
         const reason = error instanceof Error ? `: ${error.message}` : '';
-        throw new Error(`Failed to create openspec/config.yaml for --language${reason}`);
+        throw new Error(`Failed to create ${resolvePlanningDir()}/config.yaml for --language${reason}`);
       }
       return 'skipped';
     }
@@ -1182,14 +1182,15 @@ export class InitCommand {
     }
 
     // Config status
+    const planningDir = resolvePlanningDir();
     if (configStatus === 'created') {
-      console.log(`Config: openspec/config.yaml (schema: ${getDefaultSchema()})`);
+      console.log(`Config: ${planningDir}/config.yaml (schema: ${getDefaultSchema()})`);
     } else if (configStatus === 'exists') {
       // Show actual filename (config.yaml or config.yml)
-      const configYaml = path.join(projectPath, OPENSPEC_DIR_NAME, 'config.yaml');
-      const configYml = path.join(projectPath, OPENSPEC_DIR_NAME, 'config.yml');
+      const configYaml = path.join(projectPath, planningDir, 'config.yaml');
+      const configYml = path.join(projectPath, planningDir, 'config.yml');
       const configName = fs.existsSync(configYaml) ? 'config.yaml' : fs.existsSync(configYml) ? 'config.yml' : 'config.yaml';
-      console.log(`Config: openspec/${configName} (exists)`);
+      console.log(`Config: ${planningDir}/${configName} (exists)`);
     } else {
       console.log(chalk.dim(`Config: skipped (non-interactive mode)`));
     }

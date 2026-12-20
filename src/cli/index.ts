@@ -1,4 +1,5 @@
 import { Command, CommanderError, Option } from 'commander';
+import { resolvePlanningDir } from '../core/project-dir.js';
 import { createRequire } from 'module';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -39,7 +40,7 @@ const STORE_OPTION_DESCRIPTION = COMMON_FLAGS.store.description;
 function hiddenStorePathOption(): Option {
   return new Option(
     '--store-path <path>',
-    'Not supported; register the path with "openspec store register <path>" and use --store <id>'
+    'Not supported; register the path with "tspec store register <path>" and use --store <id>'
   ).hideHelp();
 }
 
@@ -96,14 +97,14 @@ export function getCommandPath(command: Command): string {
 
   while (current) {
     const name = current.name();
-    // Skip the root 'openspec' command
-    if (name && name !== 'openspec') {
+    // Skip the root 'tspec' command
+    if (name && name !== 'tspec') {
       names.unshift(name);
     }
     current = current.parent;
   }
 
-  return names.join(':') || 'openspec';
+  return names.join(':') || 'tspec';
 }
 
 /**
@@ -159,7 +160,7 @@ export function shouldDeferCompletionTip(command: Command, stderrIsTty: boolean)
 }
 
 program
-  .name('openspec')
+  .name('tspec')
   .description('AI-native system for spec-driven development')
   .version(version);
 
@@ -168,7 +169,7 @@ program.option('--no-color', 'Disable color output');
 
 program
   .command('version')
-  .description('Report the installed OpenSpec version and update availability')
+  .description('Report the installed torcho-spec version and update availability')
   .option('--json', 'Output as JSON')
   .option('--check', 'Check the registry for a newer version')
   .action(async (options: { json?: boolean; check?: boolean }) => {
@@ -281,10 +282,10 @@ function initToolsHelp(): string {
 
 program
   .command('init [path]')
-  .description('Initialize OpenSpec in your project')
+  .description('Initialize torcho-spec in your project')
   .option('--tools <tools>', 'Configure all, none, or a comma-separated list of tool IDs')
   .addHelpText('after', initToolsHelp)
-  .option('--language <language>', 'Write new OpenSpec artifacts in this language')
+  .option('--language <language>', 'Write new torcho-spec artifacts in this language')
   .option('--profile <profile>', 'Override global config profile (core or custom)')
   .option('--no-animation', 'Show a static welcome screen instead of the animated one')
   .option('--copilot-cloud', 'Set up GitHub Copilot cloud coding-agent files without prompting')
@@ -335,7 +336,7 @@ program
   .option('--no-interactive', 'Disable interactive prompts')
   .action(async (options?: { tool?: string; noInteractive?: boolean }) => {
     try {
-      console.log('Note: "openspec experimental" is deprecated. Use "openspec init" instead.');
+      console.log('Note: "tspec experimental" is deprecated. Use "tspec init" instead.');
       const { InitCommand } = await import('../core/init.js');
       const initCommand = new InitCommand({
         tools: options?.tool,
@@ -350,7 +351,7 @@ program
 
 program
   .command('update [path]')
-  .description('Update OpenSpec instruction files')
+  .description('Update torcho-spec instruction files')
   .option('--force', 'Force update even when tools are up to date')
   .option('--dry-run', 'Report what the update would change without writing anything')
   .option('--json', 'With --dry-run, print the planned changes as JSON')
@@ -475,7 +476,7 @@ program
 
 program
   .command('install [version]')
-  .description('Install the standalone openspec, which runs without Node.js (latest release unless [version] is given)')
+  .description('Install the standalone tspec, which runs without Node.js (latest release unless [version] is given)')
   .action(async (version?: string) => {
     try {
       const { installStandalone } = await import('../commands/install-standalone.js');
@@ -513,7 +514,7 @@ program
         // still lets a registered/default store take precedence over it, and
         // `-C` disables the fallback: an explicit start directory that holds
         // no root is an error, not an implicit root.
-        allowImplicitRoot: existsSync(path.join(process.cwd(), 'openspec', 'project.md')),
+        allowImplicitRoot: existsSync(path.join(process.cwd(), resolvePlanningDir(), 'project.md')),
       });
       if (!root) {
         return;
@@ -568,11 +569,11 @@ program
 // Change command with subcommands
 const changeCmd = program
   .command('change')
-  .description('Manage OpenSpec change proposals');
+  .description('Manage torcho-spec change proposals');
 
 // Deprecation notice for noun-based commands
 changeCmd.hook('preAction', () => {
-  console.error('Warning: The "openspec change ..." commands are deprecated. Prefer verb-first commands (e.g., "openspec list", "openspec validate --changes").');
+  console.error('Warning: The "tspec change ..." commands are deprecated. Prefer verb-first commands (e.g., "tspec list", "tspec validate --changes").');
 });
 
 changeCmd
@@ -596,12 +597,12 @@ changeCmd
 
 changeCmd
   .command('list')
-  .description('List all active changes (DEPRECATED: use "openspec list" instead)')
+  .description('List all active changes (DEPRECATED: use "tspec list" instead)')
   .option('--json', 'Output as JSON')
   .option('--long', 'Show id and title with counts')
   .action(async (options?: { json?: boolean; long?: boolean }) => {
     try {
-      console.error('Warning: "openspec change list" is deprecated. Use "openspec list".');
+      console.error('Warning: "tspec change list" is deprecated. Use "tspec list".');
       const { ChangeCommand } = await import('../commands/change.js');
       const changeCommand = new ChangeCommand();
       await changeCommand.list(options);
@@ -718,7 +719,7 @@ program
   .option('--strict', 'Enable strict validation mode')
   .option('--full', 'Bypass incremental validation cache and run all applicable checkers')
   .option('--json', 'Output validation results as JSON')
-  .option('--concurrency <n>', 'Max concurrent validations (defaults to env OPENSPEC_CONCURRENCY or 6)')
+  .option('--concurrency <n>', 'Max concurrent validations (defaults to env TSPEC_CONCURRENCY or 6)')
   .option('--no-interactive', 'Disable interactive prompts')
   .option('--store <id>', STORE_OPTION_DESCRIPTION)
   .addOption(hiddenStorePathOption())
@@ -768,7 +769,7 @@ program
 // Completion command with subcommands
 const completionCmd = program
   .command('completion')
-  .description('Manage shell completions for OpenSpec CLI');
+  .description('Manage shell completions for torcho-spec CLI');
 
 completionCmd
   .command('generate [shell]')

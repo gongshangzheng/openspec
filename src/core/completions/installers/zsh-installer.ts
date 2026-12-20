@@ -35,8 +35,8 @@ export class ZshInstaller {
    * Markers for .zshrc configuration management
    */
   private readonly ZSHRC_MARKERS = {
-    start: '# OPENSPEC:START',
-    end: '# OPENSPEC:END',
+    start: '# TSPEC:START',
+    end: '# TSPEC:END',
   };
 
   constructor(homeDir: string = os.homedir()) {
@@ -89,13 +89,13 @@ export class ZshInstaller {
     if (isOhMyZsh) {
       // Oh My Zsh custom completions directory
       return {
-        path: path.join(this.ohMyZshCustomDir(), 'completions', '_openspec'),
+        path: path.join(this.ohMyZshCustomDir(), 'completions', '_tspec'),
         isOhMyZsh: true,
       };
     } else {
       // Standard Zsh completions directory
       return {
-        path: path.join(this.homeDir, '.zsh', 'completions', '_openspec'),
+        path: path.join(this.homeDir, '.zsh', 'completions', '_tspec'),
         isOhMyZsh: false,
       };
     }
@@ -131,7 +131,7 @@ export class ZshInstaller {
   }
 
   /**
-   * Every .zshrc that may hold an OpenSpec block: the one zsh reads, plus
+   * Every .zshrc that may hold an torcho-spec block: the one zsh reads, plus
    * ~/.zshrc, where installs before #2138 wrote it even under ZDOTDIR.
    */
   private getZshrcCandidates(): string[] {
@@ -146,7 +146,7 @@ export class ZshInstaller {
    */
   private generateZshrcConfig(completionsDir: string): string {
     return [
-      '# OpenSpec shell completions configuration',
+      '# torcho-spec shell completions configuration',
       `fpath=(${shellSingleQuote(completionsDir)} $fpath)`,
       'autoload -Uz compinit',
       'compinit',
@@ -162,7 +162,7 @@ export class ZshInstaller {
    */
   async configureZshrc(completionsDir: string): Promise<boolean> {
     // Check if auto-configuration is disabled
-    if (process.env.OPENSPEC_NO_AUTO_CONFIG === '1') {
+    if (process.env.TSPEC_NO_AUTO_CONFIG === '1') {
       return false;
     }
 
@@ -193,7 +193,7 @@ export class ZshInstaller {
   }
 
   /**
-   * Check if .zshrc has OpenSpec configuration markers
+   * Check if .zshrc has torcho-spec configuration markers
    *
    * @returns true if .zshrc exists and has markers
    */
@@ -477,13 +477,13 @@ export class ZshInstaller {
       const label = (zshrcPath: string) =>
         zshrcPath === path.join(this.homeDir, '.zshrc') ? '~/.zshrc' : zshrcPath;
       for (const zshrcPath of cleanedZshrcs) {
-        messages.push(`Removed OpenSpec configuration from ${label(zshrcPath)}`);
+        messages.push(`Removed torcho-spec configuration from ${label(zshrcPath)}`);
       }
       // A block left behind keeps loading the completions, so say so instead
       // of reporting a clean uninstall.
       for (const zshrcPath of failedZshrcs) {
         messages.push(
-          `Could not remove the OpenSpec block from ${label(zshrcPath)}; delete the lines between # OPENSPEC:START and # OPENSPEC:END by hand`
+          `Could not remove the torcho-spec block from ${label(zshrcPath)}; delete the lines between # TSPEC:START and # TSPEC:END by hand`
         );
       }
 

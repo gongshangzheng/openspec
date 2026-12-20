@@ -9,6 +9,7 @@ import type { SchemaYaml } from '../core/artifact-graph/types.js';
 import { isSpecsArtifactPath } from '../core/artifact-graph/outputs.js';
 import type { ChangeMetadata } from '../core/change-metadata/index.js';
 import { getDefaultSchema } from '../core/global-config.js';
+import { resolvePlanningDir } from '../core/project-dir.js';
 
 export class MixedSchemaArtifactFormatError extends Error {
   constructor(message: string) {
@@ -228,7 +229,7 @@ export async function createChange(
   validateSchemaName(schemaName, projectRoot);
 
   // Build the change directory path
-  const changeDir = path.join(options.changesDir ?? path.join(projectRoot, 'openspec', 'changes'), name);
+  const changeDir = path.join(options.changesDir ?? path.join(projectRoot, resolvePlanningDir(), 'changes'), name);
 
   // Check if change already exists
   if (await FileSystemUtils.directoryExists(changeDir)) {
@@ -246,7 +247,7 @@ export async function createChange(
   // specs/ and changes/archive/ exist, and write a config only when
   // none exists. The config records the PROJECT default schema, never
   // a one-change --schema override.
-  const openspecDir = path.join(projectRoot, 'openspec');
+  const openspecDir = path.join(projectRoot, resolvePlanningDir());
 
   // Create the directory (including parent directories if needed)
   await FileSystemUtils.createDirectory(changeDir);

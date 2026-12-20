@@ -9,6 +9,7 @@ import { Change, Delta } from '../core/schemas/index.js';
 import type { RootOutput } from '../core/root-selection.js';
 import { isInteractive } from '../utils/interactive.js';
 import { getActiveChangeIds } from '../utils/item-discovery.js';
+import { resolvePlanningDir } from '../core/project-dir.js';
 import {
   describeNestedChange,
   findNestedChangesIn,
@@ -76,13 +77,13 @@ export class ChangeCommand {
   }
 
   private getChangesPath(): string {
-    return path.join(this.rootPath ?? process.cwd(), 'openspec', 'changes');
+    return path.join(this.rootPath ?? process.cwd(), resolvePlanningDir(), 'changes');
   }
 
   // Main specs resolve against the same root as changes, so `--diff` reads the
   // selected store's specs rather than whatever sits under the cwd.
   private getSpecsPath(): string {
-    return path.join(this.rootPath ?? process.cwd(), 'openspec', 'specs');
+    return path.join(this.rootPath ?? process.cwd(), resolvePlanningDir(), 'specs');
   }
 
   /**
@@ -113,7 +114,7 @@ export class ChangeCommand {
         } else {
           console.error(`No change specified. Available IDs: ${changes.join(', ')}`);
         }
-        console.error('Hint: use "openspec change list" to view available changes.');
+        console.error('Hint: use "tspec change list" to view available changes.');
         process.exitCode = 1;
         return;
       }
@@ -146,7 +147,7 @@ export class ChangeCommand {
       if (nested) throw new Error(describeNestedChange(nested));
       throw new Error(
         `Change "${changeName}" has no ${proposalFilename} yet. ` +
-          `Run "openspec status --change ${changeName}" to see which artifact comes next.`
+          `Run "tspec status --change ${changeName}" to see which artifact comes next.`
       );
     }
     FileSystemUtils.assertPathWithin(path.dirname(proposalPath), proposalPath);
@@ -290,7 +291,7 @@ export class ChangeCommand {
           // missing main spec is an authoring error, not a new capability.
           // Rendering it as all-additions would hide what archive will reject.
           entry.warning =
-            `No main spec at openspec/specs/${capability}/${mainFilename}, ` +
+            `No main spec at ${resolvePlanningDir()}/specs/${capability}/${mainFilename}, ` +
             `so MODIFIED requirement "${block.name}" has nothing to diff against`;
         }
 
@@ -439,7 +440,7 @@ export class ChangeCommand {
    * - JSON: array of { id, title, deltaCount, taskStatus }, sorted by id
    */
   async list(options?: { json?: boolean; long?: boolean }): Promise<void> {
-    const changesPath = path.join(process.cwd(), 'openspec', 'changes');
+    const changesPath = path.join(process.cwd(), resolvePlanningDir(), 'changes');
     
     // Same directory-based resolution as `openspec list`, the command this
     // deprecated alias points users at. Every output path below already
@@ -533,7 +534,7 @@ export class ChangeCommand {
   }
 
   async validate(changeName?: string, options?: { strict?: boolean; json?: boolean; noInteractive?: boolean }): Promise<void> {
-    const changesPath = path.join(process.cwd(), 'openspec', 'changes');
+    const changesPath = path.join(process.cwd(), resolvePlanningDir(), 'changes');
     
     if (!changeName) {
       const canPrompt = isInteractive(options);
@@ -551,7 +552,7 @@ export class ChangeCommand {
         } else {
           console.error(`No change specified. Available IDs: ${changes.join(', ')}`);
         }
-        console.error('Hint: use "openspec change list" to view available changes.');
+        console.error('Hint: use "tspec change list" to view available changes.');
         process.exitCode = 1;
         return;
       }
@@ -625,7 +626,7 @@ export class ChangeCommand {
     } else {
       bullets.push('- Ensure change has deltas in specs/: use headers ## ADDED/MODIFIED/REMOVED/RENAMED Requirements');
       bullets.push('- Each requirement MUST include at least one #### Scenario: block');
-      bullets.push('- Debug parsed deltas: openspec change show <id> --json --deltas-only');
+      bullets.push('- Debug parsed deltas: tspec change show <id> --json --deltas-only');
     }
     console.error('Next steps:');
     bullets.forEach(b => console.error(`  ${b}`));

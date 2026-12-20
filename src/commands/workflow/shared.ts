@@ -17,6 +17,7 @@ import type { ReferenceIndexEntry } from '../../core/references.js';
 import { isRootSelectionError } from '../../core/root-selection.js';
 import type { OrgTaskNext } from '../../core/parsers/org-tasks.js';
 import type { WorkflowRole } from './role-contract.js';
+import { resolvePlanningDir } from '../../core/project-dir.js';
 
 // -----------------------------------------------------------------------------
 // Types
@@ -167,7 +168,7 @@ export function getStatusIndicator(status: 'done' | 'skipped' | 'ready' | 'block
  */
 export async function getAvailableChanges(
   projectRoot: string,
-  changesDir = path.join(projectRoot, 'openspec', 'changes')
+  changesDir = path.join(projectRoot, resolvePlanningDir(), 'changes')
 ): Promise<string[]> {
   const changesPath = changesDir;
   try {
@@ -216,12 +217,12 @@ function validateChangeLookupName(changeName: string): string | undefined {
 export async function validateChangeExists(
   changeName: string | undefined,
   projectRoot: string,
-  changesDir = path.join(projectRoot, 'openspec', 'changes'),
+  changesDir = path.join(projectRoot, resolvePlanningDir(), 'changes'),
   hints: { newChangeHint?: string } = {}
 ): Promise<string> {
   // Hints must stay pasteable: callers with a selected store pass a
   // store-carrying hint so following it lands in the same root.
-  const newChangeHint = hints.newChangeHint ?? 'openspec new change <name>';
+  const newChangeHint = hints.newChangeHint ?? 'tspec new change <name>';
 
   if (!changeName) {
     const available = await getAvailableChanges(projectRoot, changesDir);

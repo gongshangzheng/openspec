@@ -252,7 +252,7 @@ function validateSchema(
       });
     }
 
-    if (/#\+OPENSPEC_TASK_MODEL:/m.test(templateContent)) {
+    if (/#\+TSPEC_TASK_MODEL:/m.test(templateContent)) {
       try {
         parseOrgTasksDocument(templateContent, artifact.template);
       } catch (err) {

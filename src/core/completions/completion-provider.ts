@@ -2,6 +2,7 @@ import * as fs from 'node:fs';
 import path from 'node:path';
 import { getActiveChangeIds, getSpecIds } from '../../utils/item-discovery.js';
 import { getDefaultSchema } from '../global-config.js';
+import { resolvePlanningDir } from '../project-dir.js';
 
 /**
  * Lightweight config/schema format check kept free of `yaml`/`zod` imports so
@@ -11,7 +12,7 @@ function detectCompletionSpecFilename(projectRoot: string): 'spec.md' | 'spec.or
   let configText: string | undefined;
   for (const name of ['config.yaml', 'config.yml']) {
     try {
-      configText = fs.readFileSync(path.join(projectRoot, 'openspec', name), 'utf-8');
+      configText = fs.readFileSync(path.join(projectRoot, resolvePlanningDir(), name), 'utf-8');
       break;
     } catch {
       // Try the other config filename, then the machine default.
@@ -25,7 +26,7 @@ function detectCompletionSpecFilename(projectRoot: string): 'spec.md' | 'spec.or
 
   try {
     const schemaYaml = fs.readFileSync(
-      path.join(projectRoot, 'openspec', 'schemas', schemaName, 'schema.yaml'),
+      path.join(projectRoot, resolvePlanningDir(), 'schemas', schemaName, 'schema.yaml'),
       'utf-8'
     );
     if (/generates\s*:\s*["']?[^\n#]*\.org\b/i.test(schemaYaml)) {

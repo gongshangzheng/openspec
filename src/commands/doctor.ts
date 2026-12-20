@@ -15,6 +15,7 @@ import {
   resolveConfigFilePath,
 } from '../core/project-config.js';
 import { findRepoPlanningRootSync } from '../core/planning-home.js';
+import { resolvePlanningDir } from '../core/project-dir.js';
 import { gatherRelationshipData } from './shared-gather.js';
 import {
   inspectRelationships,
@@ -96,7 +97,7 @@ async function gatherHealth(
       if (fields.length > 0) {
         const filePath =
           resolveConfigFilePath(pointerRoot) ??
-          path.join(pointerRoot, 'openspec', 'config.yaml');
+          path.join(pointerRoot, resolvePlanningDir(), 'config.yaml');
         input.inertPointerDeclarations = { filePath, fields };
       }
     }

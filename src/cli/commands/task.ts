@@ -332,7 +332,7 @@ export function registerTaskCommand(
     task
       .command('start <selector>')
       .description(
-        'Start an Org task manually; prefer "openspec task next --start" for the role contract and start guidance'
+        'Start an Org task manually; prefer "tspec task next --start" for the role contract and start guidance'
       ),
     hiddenStorePathOption
   ));

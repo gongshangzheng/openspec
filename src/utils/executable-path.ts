@@ -6,7 +6,7 @@ export function findCopiesOnPath(
   pathValue: string = process.env.PATH ?? '',
   platform: NodeJS.Platform = process.platform
 ): string[] {
-  const names = platform === 'win32' ? ['openspec.exe', 'openspec.cmd'] : ['openspec'];
+  const names = platform === 'win32' ? ['tspec.exe', 'tspec.cmd'] : ['tspec'];
   const seen = new Set<string>();
   const copies: string[] = [];
   for (const dir of pathValue.split(path.delimiter)) {

@@ -1,6 +1,6 @@
 import * as nodeFs from 'fs';
 import path from 'path';
-import { OPENSPEC_DIR_NAME } from '../core/project-dir.js';
+import { resolvePlanningDir } from '../core/project-dir.js';
 import { FileSystemUtils } from './file-system.js';
 
 /**
@@ -19,6 +19,7 @@ import { FileSystemUtils } from './file-system.js';
  * has no project to name, and containment stays at the specs root.
  */
 function findProjectRoot(specsRoot: string): string | null {
+  const planningSegments = resolvePlanningDir().split(path.sep).filter(Boolean);
   let current = path.resolve(specsRoot);
   let below: string | null = null;
   while (true) {
@@ -26,11 +27,24 @@ function findProjectRoot(specsRoot: string): string | null {
     if (parent === current) {
       return null;
     }
-    if (
-      path.basename(current) === OPENSPEC_DIR_NAME &&
-      (below === 'specs' || below === 'changes')
-    ) {
-      return parent;
+    if (below === 'specs' || below === 'changes') {
+      let ancestor = current;
+      let matched = true;
+      for (let i = planningSegments.length - 1; i >= 0; i -= 1) {
+        if (path.basename(ancestor) !== planningSegments[i]) {
+          matched = false;
+          break;
+        }
+        const nextParent = path.dirname(ancestor);
+        if (i > 0 && nextParent === ancestor) {
+          matched = false;
+          break;
+        }
+        ancestor = nextParent;
+      }
+      if (matched) {
+        return ancestor;
+      }
     }
     below = path.basename(current);
     current = parent;
