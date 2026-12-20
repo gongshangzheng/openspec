@@ -90,14 +90,14 @@
   - ~task graph --json~：默认省略冗余展示辅助字段与全量属性抽屉，保留节点身份、状态、依赖边与诊断；传入 ~--full~ 返回完整节点元数据。
 - *CLI 选项与补全一致*：在 ~task list~、~task current~、~task show~、~task next~、~task graph~ 与 ~validate~ 统一声明 ~--full~ 选项，并由独立任务同步登记到 ~src/core/completions/command-registry.ts~ 以满足四类 shell 补全与 ~command-registry.test.ts~ 严格一致检查。
 
-** D5.1：~task done/cancel/abort~（含批量）完成后的新解禁提示
+** D5.1：~task done/cancel~ 的 ~newlyReady~ 与 ~task abort~ 的 ~blockedDownstream~ 提示
 
-为减少执行者在每次标记 ~DONE~、~CANCELLED~ 或 ~ABORTED~ 后额外调用 ~task next --runnable --waves~ 的往返次数，后续叶子任务（~4.2~）在 ~src/commands/task.ts~ 与 ~src/core/org-task-editor.ts~（复用 ~src/core/org-task-graph.ts~ 现有求值函数）补充以下只读差分提示：
+为减少执行者在状态变更后额外调用 ~task next --runnable --waves~ 的往返次数，叶子任务（~4.2~）在 ~src/commands/task.ts~、~src/core/org-task-editor.ts~ 与 ~src/core/org-task-graph.ts~ 补充以下只读提示：
 
-- *就绪集合差分*：仅当 ~task done~、~task cancel~、~task abort~ 或批量 ~task batch --action done|cancel|abort~ 实际提交成功（非 ~--preview~、非无变化、非拒绝）时，对比提交前快照与提交后快照的 ~selectRunnableOrgTasks(graph).startable~ 集合；按稳定 ~orgId~ 取差集（~after - before~），保留文档顺序作为新解禁集合。
-- *可选波次附加*：对提交后快照调用 ~groupOrgTaskWaves~（沿用既有波次互斥规则），若某新解禁叶子位于波次 ~index~，则附加可选字段 ~wave: index~。
-- *输出契约*：~--json~ 在完成结果中新增 ~newlyReady~ 数组（元素包含 ~id~、~orgId~、~position~、~title~ 与可选 ~wave~；无新解禁时为 ~[]~）。文本输出在状态变更结果后附加新解禁列表（展示 ID、标题与可选波次），无新解禁时打印简明提示（如无新解禁任务）。
-- *语义边界*：差分计算只读复用既有依赖判定与波次计算逻辑，不改变 ~:DEPENDS_ON:~、父级门控、证据校验或并行互斥规则；~preview~、无变更与失败路径不计算也不输出 ~newlyReady~。
+- *~done~ / ~cancel~（含批量）就绪集合差分*：实际提交成功（非 ~--preview~、非无变化、非拒绝）时，对比提交前快照与提交后快照的 ~selectRunnableOrgTasks(graph).startable~ 集合；按稳定 ~:ID:~ 取差集（~after - before~），保留文档顺序并附加可选 ~wave: index~（来自 ~groupOrgTaskWaves~），以 ~newlyReady~ 输出（每项仅含 ~id~、~title~ 与可选 ~wave~，不返回重复 ~orgId~ 或 ~position~）。
+- *~abort~（含批量）受阻下游清单*：~abort~ 不解禁下游，因此不输出 ~newlyReady~；改为从提交后快照的 ~selectRunnableOrgTasks(afterGraph).blocked~ 中筛选直接或继承依赖包含本次中止任务 ~:ID:~ 的下游叶子任务，以 ~blockedDownstream~ 输出（每项仅含 ~id~、~title~ 与可选 ~wave~ / ~reason~，不返回重复 ~orgId~ 或 ~position~）。
+- *输出契约*：~--json~ 在 ~done~ / ~cancel~ 时返回 ~newlyReady~（无新解禁为 ~[]~），在 ~abort~ 时返回 ~blockedDownstream~（无受阻下游为 ~[]~）。文本输出同步打印 ~title (id:<id>)~ 与可选波次/原因，或简明空提示。
+- *语义边界*：计算只读复用既有依赖判定与波次计算逻辑，不改变 ~:DEPENDS_ON:~、父级门控、证据校验或并行互斥规则；~preview~、无变更与失败路径不输出 ~newlyReady~ 或 ~blockedDownstream~。~:PROPERTIES:~ 抽屉与输出均不再存放或列出 ~position~（人工查看层级编号直接使用 Emacs ~org-num-mode~）。
 
 ** D5.2：任务正文读取时的简洁颗粒度提示
 
@@ -129,7 +129,7 @@
 | Wave 3 | 3.1 | 精简执行与规划技能模板并重生成 ~skills/~ | 1.3, 2.3 | ~src/core/templates/workflows/apply-change.ts~, ~src/core/templates/workflows/propose.ts~, ~src/core/templates/workflows/continue-change.ts~, ~src/core/templates/workflows/ff-change.ts~, ~src/core/templates/workflows/update-change.ts~, ~src/core/templates/workflows/archive-change.ts~, ~src/core/templates/workflows/verify-change.ts~, ~skills/openspec-apply-change/SKILL.md~, ~skills/openspec-propose/SKILL.md~, ~skills/openspec-continue-change/SKILL.md~, ~skills/openspec-ff-change/SKILL.md~, ~skills/openspec-update-change/SKILL.md~, ~skills/openspec-archive-change/SKILL.md~, ~skills/openspec-verify-change/SKILL.md~, ~test/core/templates/skillssh-parity.test.ts~ |
 | Wave 3 | 3.2 | 补全注册表同步与四 shell 一致性测试 | 2.1, 2.3 | ~src/core/completions/command-registry.ts~, ~test/core/completions/command-registry.test.ts~ |
 | Wave 4 | 4.1 | 文档更新与全流程跨平台 E2E 验收 | 2.1, 2.2, 3.1, 3.2 | ~docs/cli.md~, ~docs-lab/reference/cli.md~, ~test/cli-e2e/model-and-cli-streamline.test.ts~ |
-| Wave 4 | 4.2 | ~task done/cancel/abort~（含批量）自动提示新解禁任务（待实施） | 1.2, 2.3 | ~src/commands/task.ts~, ~src/core/org-task-editor.ts~, ~src/core/org-task-graph.ts~, ~test/commands/org-task-editing.test.ts~, ~test/commands/task-batch.test.ts~ |
+| Wave 4 | 4.2 | ~task done/cancel~ 的 ~newlyReady~ 与 ~task abort~ 的 ~blockedDownstream~ 提示（含批量） | 1.2, 2.3 | ~src/commands/task.ts~, ~src/core/org-task-editor.ts~, ~src/core/org-task-graph.ts~, ~test/commands/org-task-editing.test.ts~, ~test/commands/task-batch.test.ts~ |
 
 * Risks / Trade-offs
 

@@ -47,9 +47,11 @@ import {
   type OrgTaskExecutionNode,
 } from './org-task-execution.js';
 import {
+  computeBlockedDownstreamOrgTasks,
   computeNewlyReadyOrgTasks,
   projectOrgTaskGraph,
   selectRunnableOrgTasks,
+  type OrgTaskBlockedDownstreamEntry,
   type OrgTaskNewlyReadyEntry,
 } from './org-task-graph.js';
 import { checkOrgTaskPosition, checkOpenOrgTaskParent, indexOrgTasks, orgTaskPosition } from './org-task-identity.js';
@@ -265,6 +267,7 @@ export interface OrgTaskMutationResult extends OrgTaskMutationPlan {
   applied: boolean;
   graph?: OrgTaskGraphCommitStatus;
   newlyReady?: OrgTaskNewlyReadyEntry[];
+  blockedDownstream?: OrgTaskBlockedDownstreamEntry[];
 }
 
 export type OrgTaskBatchAction = 'start' | 'done' | 'cancel' | 'abort';
@@ -329,6 +332,7 @@ export interface OrgTaskBatchPlan {
 export interface OrgTaskBatchResult extends OrgTaskBatchPlan {
   graph?: OrgTaskGraphCommitStatus;
   newlyReady?: OrgTaskNewlyReadyEntry[];
+  blockedDownstream?: OrgTaskBlockedDownstreamEntry[];
 }
 
 export function isStructuralOrgMutation(operation: OrgTaskMutation['type']): boolean {
@@ -2946,7 +2950,13 @@ function planOrgTaskMutationInternal(
   sourcePath: string,
   mutation: OrgTaskMutation,
   commit?: { previewHash?: string }
-): { plan: OrgTaskMutationPlan; beforeDoc?: OrgTasksDocument; nextDoc: OrgTasksDocument; nextGraph?: OrgTaskExecutionGraph } {
+): {
+  plan: OrgTaskMutationPlan;
+  beforeDoc?: OrgTasksDocument;
+  affectedTaskIds?: string[];
+  nextDoc: OrgTasksDocument;
+  nextGraph?: OrgTaskExecutionGraph;
+} {
   const generatedTimestamp = isDatedMutation(mutation) && mutation.recordedAt === undefined;
   const previewTimestamp = generatedTimestamp ? commit?.previewHash?.split('@')[1] : undefined;
   const input = previewTimestamp !== undefined && isDatedMutation(mutation)
@@ -3128,6 +3138,9 @@ function planOrgTaskMutationInternal(
       },
     },
     beforeDoc: doc,
+    ...(normalized.type === 'abort' && typeof applied.details.taskId === 'string'
+      ? { affectedTaskIds: [applied.details.taskId] }
+      : {}),
     nextDoc,
     ...(nextGraph ? { nextGraph } : {}),
   };
@@ -3461,6 +3474,7 @@ function planOrgTaskBatchInternal(
       },
     },
     beforeDoc: doc,
+    affectedTaskIds: changedTaskIds,
     nextDoc,
     ...(nextGraph ? { nextGraph } : {}),
   };
@@ -3606,9 +3620,12 @@ interface OrgTaskEditPlanLike {
 interface PlannedOrgTaskEdit<Plan extends OrgTaskEditPlanLike> {
   plan: Plan;
   beforeDoc?: OrgTasksDocument;
+  affectedTaskIds?: string[];
   nextDoc: OrgTasksDocument;
   nextGraph?: OrgTaskExecutionGraph;
 }
+
+type CompletionReportMode = 'newly-ready' | 'blocked-downstream';
 
 /**
  * Shared commit pipeline for one atomic task edit: one lock, one staged source
@@ -3624,12 +3641,13 @@ async function commitOrgTaskEdit<Plan extends OrgTaskEditPlanLike>(
   ) => PlannedOrgTaskEdit<Plan>,
   options: ApplyOrgTaskMutationOptions,
   allowMissingSource: boolean,
-  reportNewlyReady = false
+  completionReport?: CompletionReportMode
 ): Promise<
   Plan & {
     applied: boolean;
     graph?: OrgTaskGraphCommitStatus;
     newlyReady?: OrgTaskNewlyReadyEntry[];
+    blockedDownstream?: OrgTaskBlockedDownstreamEntry[];
   }
 > {
   const graphPaths = resolveOrgTaskGraphPaths(
@@ -3655,7 +3673,7 @@ async function commitOrgTaskEdit<Plan extends OrgTaskEditPlanLike>(
       }
     }
 
-    const { plan, beforeDoc, nextDoc, nextGraph } = planFor(
+    const { plan, beforeDoc, affectedTaskIds, nextDoc, nextGraph } = planFor(
       currentContent,
       graphPaths.sourcePath,
       options
@@ -3675,8 +3693,8 @@ async function commitOrgTaskEdit<Plan extends OrgTaskEditPlanLike>(
       sourceSha256: nextSourceSha256,
       execution: nextGraph,
     });
-    const newlyReadyPayload =
-      reportNewlyReady && beforeDoc
+    const completionPayload =
+      completionReport === 'newly-ready' && beforeDoc
         ? {
             newlyReady: computeNewlyReadyOrgTasks(
               projectOrgTaskGraph(beforeDoc, {
@@ -3690,7 +3708,18 @@ async function commitOrgTaskEdit<Plan extends OrgTaskEditPlanLike>(
               })
             ),
           }
-        : {};
+        : completionReport === 'blocked-downstream'
+          ? {
+              blockedDownstream: computeBlockedDownstreamOrgTasks(
+                projectOrgTaskGraph(nextDoc, {
+                  persistedGraph,
+                  sourcePath: graphPaths.sourceRelativePath,
+                  sourceSha256: nextSourceSha256,
+                }),
+                affectedTaskIds ?? []
+              ),
+            }
+          : {};
     const hooks = options.commitHooks;
 
     const stagedSource = await (hooks?.stageSource ?? stageOrgTaskSourceFile)(
@@ -3728,7 +3757,7 @@ async function commitOrgTaskEdit<Plan extends OrgTaskEditPlanLike>(
       return {
         ...plan,
         applied: true,
-        ...newlyReadyPayload,
+        ...completionPayload,
         graph: {
           path: graphPath,
           sourcePath: graphPaths.sourceRelativePath,
@@ -3742,7 +3771,7 @@ async function commitOrgTaskEdit<Plan extends OrgTaskEditPlanLike>(
     return {
       ...plan,
       applied: true,
-      ...newlyReadyPayload,
+      ...completionPayload,
       graph: {
         path: graphPath,
         sourcePath: graphPaths.sourceRelativePath,
@@ -3767,7 +3796,11 @@ export async function applyOrgTaskMutation(
       planOrgTaskMutationInternal(content, resolvedSourcePath, mutation, commit),
     options,
     mutation.type === 'create',
-    mutation.type === 'done' || mutation.type === 'cancel' || mutation.type === 'abort'
+    mutation.type === 'done' || mutation.type === 'cancel'
+      ? 'newly-ready'
+      : mutation.type === 'abort'
+        ? 'blocked-downstream'
+        : undefined
   );
 }
 
@@ -3782,6 +3815,10 @@ export async function applyOrgTaskBatch(
       planOrgTaskBatchInternal(content, resolvedSourcePath, request, commit),
     options,
     false,
-    request.action === 'done' || request.action === 'cancel' || request.action === 'abort'
+    request.action === 'done' || request.action === 'cancel'
+      ? 'newly-ready'
+      : request.action === 'abort'
+        ? 'blocked-downstream'
+        : undefined
   );
 }

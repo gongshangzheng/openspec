@@ -171,11 +171,11 @@ zsh、bash、fish、powershell 四个补全生成器均正确输出新增的 ~--
 :FILES: src/commands/task.ts,src/core/org-task-editor.ts,src/core/org-task-graph.ts,test/commands/org-task-editing.test.ts,test/commands/task-batch.test.ts
 :ACCEPTANCE: npx vitest run test/commands/org-task-editing.test.ts test/commands/task-batch.test.ts
 :END:
-在 ~openspec task done~、~openspec task cancel~、~openspec task abort~ 及对应批量动作（~openspec task batch --action done|cancel|abort~）成功提交后，复用 ~selectRunnableOrgTasks~ 与 ~groupOrgTaskWaves~ 对比提交前后的就绪叶子集合（按 ~orgId~ 取差集 ~after - before~），在文本与 ~--json~ 输出的 ~newlyReady~ 中列出新解禁的叶子任务（~id~、~orgId~、~position~、~title~ 与可选 ~wave~）；无新解禁时给出简明提示且不改变既有依赖判定语义。
+在 ~openspec task done~ 与 ~openspec task cancel~（含批量 ~done~ / ~cancel~）成功提交后，复用 ~selectRunnableOrgTasks~ 与 ~groupOrgTaskWaves~ 对比提交前后的就绪叶子集合（按稳定 ~:ID:~ 取差集 ~after - before~），在文本与 ~--json~ 输出的 ~newlyReady~ 中列出新解禁的叶子任务（每项仅含 ~id~、~title~ 与可选 ~wave~）；在 ~openspec task abort~（含批量 ~abort~）成功提交后，不输出 ~newlyReady~，改为在文本与 ~--json~ 输出的 ~blockedDownstream~ 中列出仍被该任务阻塞的下游叶子清单（每项仅含 ~id~、~title~ 与可选 ~wave~ / ~reason~），均不包含重复 ~orgId~ 或易漂移的 ~position~，且不改变既有依赖判定语义。
 
 *** Acceptance Criteria
-单个 ~openspec task done~、~openspec task cancel~ 或 ~openspec task abort~ 解禁下游叶子时，文本与 ~--json~（~newlyReady~）均输出其 ID、标题与可选波次。
-批量 ~openspec task batch --action done|cancel|abort~ 解禁汇聚叶子时，按提交前后就绪差集输出新解禁任务。
-无新解禁任务时文本给出简明提示且 ~--json~ 返回 ~newlyReady: []~。
-~--preview~、无变更或被拒绝的提交不输出新解禁任务，既有依赖与门控语义不变。
+单个 ~openspec task done~ 或 ~openspec task cancel~ 解禁下游叶子时，文本与 ~--json~（~newlyReady~）均输出其 ID、标题与可选波次；无新解禁时返回 ~newlyReady: []~ 并给出简明提示。
+单个或批量 ~openspec task abort~ 提交成功后不输出 ~newlyReady~，改为在文本与 ~--json~（~blockedDownstream~）列出仍被阻塞的下游叶子（含 ID、标题与可选波次/原因）；无受阻下游时返回 ~blockedDownstream: []~ 并给出简明提示。
+批量 ~openspec task batch --action done|cancel~ 解禁汇聚叶子时，按提交前后就绪差集输出 ~newlyReady~。
+~--preview~、无变更或被拒绝的提交不输出 ~newlyReady~ 或 ~blockedDownstream~，既有依赖与门控语义不变。
 执行 ~npx vitest run test/commands/org-task-editing.test.ts test/commands/task-batch.test.ts~ 全部通过。

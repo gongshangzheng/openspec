@@ -36,7 +36,7 @@
 
 4. *精简任务读取接口、支持批量精简并同步更新技能与模板提示*
    - ~openspec task~ 读取接口（~list~、~show~、~current~、~next~、~graph~）默认仅返回决策所需的最小字段，隐藏冗长或内部 ~:PROPERTIES:~ 及内部元数据；调用方可通过显式参数 ~--full~ 按需展开完整属性，并支持批量读取以减少往返次数。
-   - ~openspec task done~、~openspec task cancel~ 与 ~openspec task abort~（含批量 ~task batch --action done|cancel|abort~）在任务状态变更后对比变更前后的就绪集合，在文本与 ~--json~ 输出中自动列出新解禁的叶子任务（ID、标题与可选波次）；无新解禁任务时给出简明提示，不改变既有依赖判定语义。
+   - ~openspec task done~ 与 ~openspec task cancel~（含批量 ~done~ / ~cancel~）在任务状态变更后对比变更前后的就绪集合，在文本与 ~--json~ 输出中自动列出新解禁的叶子任务（~newlyReady~，每项仅含稳定 ~id~、~title~ 与可选 ~wave~）；~openspec task abort~（含批量 ~abort~）不解禁下游，改为输出仍被该任务阻塞的下游叶子清单（~blockedDownstream~，每项仅含稳定 ~id~、~title~ 与可选 ~wave~ / ~reason~）；无对应项时给出简明提示，不改变既有依赖判定语义。
    - 在读取或展示任务正文描述时（如 ~task show~、~task next --start~），附带简洁颗粒度检查提示：若任务存在颗粒度过大、包含多件独立工作、目标变更或应拆为独立子 Change（含独立 Capability），触发 ~UpdateChange~ 进入 ~Revising~ 状态修订后再执行。
    - 精简 ~openspec-apply-change/SKILL.md~（及其源码模板 ~src/core/templates/workflows/apply-change.ts~）：移除与执行无关的 ~task graph~ 渲染参数说明（~--format~、~--serve~、~--depth~、~--max-nodes~、~--output~、~--include-evidence-body~），仅保留核心状态机执行命令提醒、批量读取与并行波次派发提示，不限定死读取与派发顺序。
    - 同步调整编写 ~design.org~ 的提示词与模板（~schemas/spec-driven-org/schema.yaml~、~schemas/spec-driven-org/templates/design.org~ 及规划类技能模板），将状态机与执行流程抽象明确划归 ~model.mmd~。
@@ -60,7 +60,7 @@
 ** Modified Capabilities
 
 - ~artifact-graph~ ：扩展 schema 制品定义以支持 ~optional: true~，使可选制品缺失时不阻塞下游必选制品与规划完成态。
-- ~org-leaf-execution~ ：将任务执行图缓存从仓内 ~openspec/changes/<id>/task-graph.json~ 迁移至系统临时/缓存目录按 ~sourceSha256~ 复用，移除仓内图文件写入契约；并补充 ~task done/cancel/abort~ 与批量 ~done/cancel/abort~ 完成后自动提示新解禁叶子任务（~newlyReady~）的契约。
+- ~org-leaf-execution~ ：将任务执行图缓存从仓内 ~openspec/changes/<id>/task-graph.json~ 迁移至系统临时/缓存目录按 ~sourceSha256~ 复用，移除仓内图文件写入契约；并补充 ~task done/cancel~（含批量）自动提示新解禁叶子任务（~newlyReady~）与 ~task abort~（含批量）输出仍受阻下游清单（~blockedDownstream~）的契约。
 - ~org-task-reading~ ：任务读取接口默认返回最小决策字段、隐藏冗长与内部 ~:PROPERTIES:~，新增 ~--full~ 按需展开并支持批量读取；在列出/查看任务正文时附带简洁颗粒度检查提示。
 - ~cli-validate~ ：集成 Model 检查器与 Graph 检查器，实现按文件内容哈希增量触发校验并提供 ~--full~ 强制全量复核。
 - ~cli-archive~ ：归档前强制执行全量兜底校验，并将声明为长期有效的 ~model.mmd~ 事务性地提升/合并至 ~openspec/models/~，一次性模型仅随 change 归档。

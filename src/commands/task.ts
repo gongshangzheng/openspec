@@ -13,6 +13,7 @@ import {
   groupOrgTaskWaves,
   loadProjectedOrgTaskGraph,
   selectRunnableOrgTasks,
+  type OrgTaskBlockedDownstreamEntry,
   type OrgTaskGraph,
   type OrgTaskGraphNode,
   type OrgTaskNewlyReadyEntry,
@@ -688,6 +689,9 @@ export async function taskMutateCommand(
           details: result.details,
           ...(result.graph ? { graph: result.graph } : {}),
           ...(result.newlyReady !== undefined ? { newlyReady: result.newlyReady } : {}),
+          ...(result.blockedDownstream !== undefined
+            ? { blockedDownstream: result.blockedDownstream }
+            : {}),
           ...graphWarnings,
           ...rolePayload,
           ...(manualStartHint !== undefined ? { hint: manualStartHint } : {}),
@@ -722,6 +726,7 @@ export async function taskMutateCommand(
     console.log(renderRoleContractText(role));
   }
   printNewlyReadyTasks(result.newlyReady);
+  printBlockedDownstreamTasks(result.blockedDownstream);
   if (result.graph?.warning) {
     console.warn(`Warning: ${result.graph.warning.message}`);
   }
@@ -736,7 +741,23 @@ function printNewlyReadyTasks(newlyReady: readonly OrgTaskNewlyReadyEntry[] | un
   console.log('Newly unblocked tasks:');
   for (const item of newlyReady) {
     const waveSuffix = item.wave !== undefined ? ` [wave ${item.wave}]` : '';
-    console.log(`- ${item.position} ${item.title} (id:${item.orgId})${waveSuffix}`);
+    console.log(`- ${item.title} (id:${item.id})${waveSuffix}`);
+  }
+}
+
+function printBlockedDownstreamTasks(
+  blockedDownstream: readonly OrgTaskBlockedDownstreamEntry[] | undefined
+): void {
+  if (blockedDownstream === undefined) return;
+  if (blockedDownstream.length === 0) {
+    console.log('No downstream tasks blocked.');
+    return;
+  }
+  console.log('Blocked downstream tasks:');
+  for (const item of blockedDownstream) {
+    const waveSuffix = item.wave !== undefined ? ` [wave ${item.wave}]` : '';
+    const reasonSuffix = item.reason ? ` (${item.reason})` : '';
+    console.log(`- ${item.title} (id:${item.id})${waveSuffix}${reasonSuffix}`);
   }
 }
 
@@ -1061,6 +1082,9 @@ export async function taskBatchCommand(options: TaskBatchOptions): Promise<void>
           ...(result.error ? { error: result.error } : {}),
           ...(result.graph ? { graph: result.graph } : {}),
           ...(result.newlyReady !== undefined ? { newlyReady: result.newlyReady } : {}),
+          ...(result.blockedDownstream !== undefined
+            ? { blockedDownstream: result.blockedDownstream }
+            : {}),
           sourcePath,
           ...rootOutput,
         },
@@ -1080,6 +1104,7 @@ export async function taskBatchCommand(options: TaskBatchOptions): Promise<void>
     return;
   }
   printNewlyReadyTasks(result.newlyReady);
+  printBlockedDownstreamTasks(result.blockedDownstream);
   if (result.graph?.warning) console.warn(`Warning: ${result.graph.warning.message}`);
 }
 

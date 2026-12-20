@@ -502,10 +502,15 @@ export interface OrgTaskWave {
 
 export interface OrgTaskNewlyReadyEntry {
   id: string;
-  orgId: string;
-  position: string;
   title: string;
   wave?: number;
+}
+
+export interface OrgTaskBlockedDownstreamEntry {
+  id: string;
+  title: string;
+  wave?: number;
+  reason?: string;
 }
 
 export interface GroupOrgTaskWavesOptions {
@@ -712,11 +717,30 @@ export function computeNewlyReadyOrgTasks(
     .map((task) => {
       const wave = waveByOrgId.get(task.orgId);
       return {
-        id: task.id,
-        orgId: task.orgId,
-        position: task.position,
+        id: task.orgId,
         title: task.title,
         ...(wave !== undefined ? { wave } : {}),
       };
     });
+}
+
+/**
+ * Returns unclosed downstream leaf tasks that remain blocked by any of the
+ * specified aborted task IDs (direct or inherited dependencies), preserving
+ * document order and attaching the derived blocking reason when present.
+ */
+export function computeBlockedDownstreamOrgTasks(
+  afterGraph: OrgTaskGraph,
+  abortedTaskIds: readonly string[]
+): OrgTaskBlockedDownstreamEntry[] {
+  const abortedSet = new Set(abortedTaskIds);
+  if (abortedSet.size === 0) return [];
+  const afterRunnable = selectRunnableOrgTasks(afterGraph);
+  return afterRunnable.blocked
+    .filter((task) => task.blockedBy.some((blocker) => abortedSet.has(blocker.dependencyId)))
+    .map((task) => ({
+      id: task.orgId,
+      title: task.title,
+      ...(task.reason !== undefined ? { reason: task.reason } : {}),
+    }));
 }

@@ -305,7 +305,7 @@ describe('openspec task batch (one lock, one atomic write)', () => {
     );
     expect(jsonOutput.applied).toBe(true);
     expect(jsonOutput.newlyReady).toEqual([
-      { id: '3', orgId: 'batch-c', position: '3', title: 'Fan In C', wave: 1 },
+      { id: 'batch-c', title: 'Fan In C', wave: 1 },
     ]);
 
     // Text mode on a fresh copy reports the newly unblocked leaf and wave.
@@ -358,7 +358,7 @@ describe('openspec task batch (one lock, one atomic write)', () => {
       taskBatchCommand(batch({ action: 'done', task: ['id:batch-a', 'id:batch-b'] }))
     );
     expect(textOutput).toContain('Newly unblocked tasks:');
-    expect(textOutput).toContain('3 Fan In C (id:batch-c) [wave 1]');
+    expect(textOutput).toContain('- Fan In C (id:batch-c) [wave 1]');
   });
 
   it('supports batch cancel and abort atomically with newlyReady and rejects missing reason', async () => {
@@ -407,11 +407,34 @@ describe('openspec task batch (one lock, one atomic write)', () => {
     );
     expect(cancelled.applied).toBe(true);
     expect(cancelled.newlyReady).toEqual([
-      { id: '3', orgId: 'batch-c', position: '3', title: 'Downstream C', wave: 1 },
+      { id: 'batch-c', title: 'Downstream C', wave: 1 },
     ]);
     const afterCancel = await fs.readFile(sourcePath, 'utf-8');
     expect(afterCancel).toContain('* CANCELLED Batch A');
     expect(afterCancel).toContain('* CANCELLED Batch B');
+
+    await fs.writeFile(sourcePath, base, 'utf-8');
+    const abortedJson = JSON.parse(
+      await capture(() =>
+        taskBatchCommand(
+          batch({
+            action: 'abort',
+            reason: 'Upstream removed',
+            json: true,
+            task: ['id:batch-a', 'id:batch-b'],
+          })
+        )
+      )
+    );
+    expect(abortedJson.applied).toBe(true);
+    expect(abortedJson).not.toHaveProperty('newlyReady');
+    expect(abortedJson.blockedDownstream).toEqual([
+      {
+        id: 'batch-c',
+        title: 'Downstream C',
+        reason: 'aborted dependency; reopen, cancel, or adjust dependencies',
+      },
+    ]);
 
     await fs.writeFile(sourcePath, base, 'utf-8');
     const abortedText = await capture(() =>
@@ -424,7 +447,10 @@ describe('openspec task batch (one lock, one atomic write)', () => {
       )
     );
     expect(abortedText).toContain('Aborted 2 Org tasks');
-    expect(abortedText).toContain('No newly unblocked tasks.');
+    expect(abortedText).not.toContain('No newly unblocked tasks.');
+    expect(abortedText).toContain('Blocked downstream tasks:');
+    expect(abortedText).toContain('- Downstream C (id:batch-c)');
+    expect(abortedText).toContain('aborted dependency');
     const afterAbort = await fs.readFile(sourcePath, 'utf-8');
     expect(afterAbort).toContain('* ABORTED Batch A');
     expect(afterAbort).toContain('* ABORTED Batch B');

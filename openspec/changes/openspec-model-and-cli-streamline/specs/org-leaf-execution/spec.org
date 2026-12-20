@@ -1,8 +1,8 @@
 * ADDED Requirements
 
-** Requirement: task done/cancel/abort 自动提示新解禁的叶子任务
+** Requirement: task done/cancel 自动提示新解禁任务且 task abort 列出受阻下游
 
-=openspec task done=、=openspec task cancel= 与 =openspec task abort=（含批量 =openspec task batch= 的 =done=、=cancel= 与 =abort= 动作）在成功提交任务状态变更后，SHALL 对比提交前后的就绪叶子任务集合，在文本输出与 =--json= 输出中自动列出本次变更所新解禁（=newlyReady=）的叶子任务。每个条目 SHALL 包含稳定任务标识（=id= / =position= 与 =orgId=）、标题（=title=），以及在可派生波次时的可选波次编号（=wave=）。当本次变更未新解禁任何叶子任务时，输出 SHALL 给出简明提示（=--json= 返回空数组 =newlyReady: []=）。该能力 MUST 复用既有依赖与入口判定语义，不得修改依赖解析规则、父级门控或波次计算逻辑；预览、无变更或被拒绝的提交 MUST 不输出新解禁列表。
+=openspec task done/cancel=（含批量）成功提交后，SHALL 在文本与 =--json= 输出新解禁叶子清单 =newlyReady=（每项仅含 =id=、=title= 与可选 =wave=；无则 =[]=）。=openspec task abort=（含批量）MUST 不输出 =newlyReady=，而 SHALL 输出仍受阻下游 =blockedDownstream=（每项仅含 =id=、=title= 与可选 =wave= / =reason=；无则 =[]=）。=id= 直接取 Org =:ID:=，=:PROPERTIES:= 与输出均不存放或列出 =position=（人工层级编号用 Emacs =org-num-mode=）。既有依赖判定语义不变；预览、无变更或失败提交 MUST 不输出上述字段。
 
 *** Scenario: 单个 task done 解禁下游叶子
 - *GIVEN* 叶任务 B 仅依赖叶任务 A，且 A 具备通过证据
@@ -10,27 +10,34 @@
 - *THEN* 命令成功将 A 标记为 =DONE=
 - *AND* 文本与 =--json= 的 =newlyReady= 均列出叶任务 B 的 ID、标题及可选波次编号
 
-*** Scenario: task cancel 或 task abort 解禁下游叶子
+*** Scenario: task cancel 解禁下游叶子
 - *GIVEN* 叶任务 B 依赖叶任务 A 的结束状态
-- *WHEN* 用户运行 =openspec task cancel id:<A> --change <id>= 或 =openspec task abort id:<A> --change <id>=（含对应批量 =cancel= / =abort= 动作）
+- *WHEN* 用户运行 =openspec task cancel id:<A> --change <id>=（含对应批量 =cancel= 动作）
 - *THEN* 命令成功提交 A 的状态变更，并对比提交前后的就绪叶子集合
-- *AND* 若既有依赖判定使 B 新进入就绪集合，文本与 =--json= 的 =newlyReady= 均列出叶任务 B；否则给出无新解禁提示且返回 =newlyReady: []=
+- *AND* 文本与 =--json= 的 =newlyReady= 均列出叶任务 B；无新解禁时给出简明提示且返回 =newlyReady: []=
 
-*** Scenario: 批量 done/cancel/abort 解禁汇聚叶子
+*** Scenario: task abort 列出仍被阻塞的下游叶子而非 newlyReady
+- *GIVEN* 叶任务 B 依赖叶任务 A
+- *WHEN* 用户运行 =openspec task abort id:<A> --reason <text> --change <id>=（含对应批量 =abort= 动作）
+- *THEN* 命令成功提交 A 的 =ABORTED= 状态，输出中不包含 =newlyReady=
+- *AND* 文本与 =--json= 的 =blockedDownstream= 列出仍被 A 阻塞的叶任务 B（含 ID、标题与阻塞原因 =reason=）
+- *AND* 若不存在受阻下游，=--json= 返回 =blockedDownstream: []=，文本给出简明提示
+
+*** Scenario: 批量 done/cancel 解禁汇聚叶子
 - *GIVEN* 叶任务 C 同时依赖叶任务 A 与 B，二者满足对应状态变更条件
-- *WHEN* 用户运行 =openspec task batch --action done|cancel|abort --task id:<A> --task id:<B> --change <id>=（文本或 =--json=）
+- *WHEN* 用户运行 =openspec task batch --action done|cancel --task id:<A> --task id:<B> --change <id>=（文本或 =--json=）
 - *THEN* 命令在单次提交中变更 A 与 B 的状态
 - *AND* 命令对比提交前后的就绪集合，自动在文本与 =--json= 输出的 =newlyReady= 中列出新解禁的 C
 
-*** Scenario: 本次状态变更未新解禁任何任务
-- *GIVEN* 叶任务 A 完成、取消或中止前后，就绪叶子集合没有新增成员（例如最后一个任务关闭，或后继仍受其他未完成依赖阻塞）
-- *WHEN* 用户运行 =openspec task done|cancel|abort id:<A> --change <id>=（文本或 =--json=）
+*** Scenario: 本次 done/cancel 未新解禁任何任务
+- *GIVEN* 叶任务 A 完成或取消前后，就绪叶子集合没有新增成员（例如最后一个任务关闭，或后继仍受其他未完成依赖阻塞）
+- *WHEN* 用户运行 =openspec task done|cancel id:<A> --change <id>=（文本或 =--json=）
 - *THEN* 文本输出简明提示无新解禁任务，=--json= 返回 =newlyReady: []=
 
-*** Scenario: 预览或失败提交不产生解禁提示
+*** Scenario: 预览或失败提交不产生解禁或受阻提示
 - *GIVEN* 用户传入 =--preview= 或目标叶任务因前置条件不满足被拒绝变更
 - *WHEN* 用户运行 =openspec task done|cancel|abort= 或 =openspec task batch --action done|cancel|abort=
-- *THEN* 命令不修改任务文件，也不列出任何新解禁任务
+- *THEN* 命令不修改任务文件，也不输出 =newlyReady= 或 =blockedDownstream=
 
 * MODIFIED Requirements
 

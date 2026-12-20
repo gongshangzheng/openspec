@@ -2499,7 +2499,7 @@ describe('openspec task done/cancel/abort newlyReady hints', () => {
     expect(doneJsonRes.exitCode, doneJsonRes.stderr + doneJsonRes.stdout).toBe(0);
     const doneJson = JSON.parse(doneJsonRes.stdout);
     expect(doneJson.newlyReady).toEqual([
-      { id: '2', orgId: 'task-b', position: '2', title: 'Leaf B', wave: 1 },
+      { id: 'task-b', title: 'Leaf B', wave: 1 },
     ]);
 
     // Text output when finishing task-a on a fresh copy reports the newly unblocked leaf and wave.
@@ -2527,7 +2527,7 @@ describe('openspec task done/cancel/abort newlyReady hints', () => {
     );
     expect(doneTextRes.exitCode, doneTextRes.stderr + doneTextRes.stdout).toBe(0);
     expect(doneTextRes.stdout).toContain('Newly unblocked tasks:');
-    expect(doneTextRes.stdout).toContain('2 Leaf B (id:task-b) [wave 1]');
+    expect(doneTextRes.stdout).toContain('- Leaf B (id:task-b) [wave 1]');
   });
 
   it('reports newlyReady accurately for done, cancel, and abort under existing dependency semantics', async () => {
@@ -2573,7 +2573,7 @@ describe('openspec task done/cancel/abort newlyReady hints', () => {
     );
     expect(cancelRes.exitCode, cancelRes.stderr + cancelRes.stdout).toBe(0);
     expect(JSON.parse(cancelRes.stdout).newlyReady).toEqual([
-      { id: '3', orgId: 'dep-cancel', position: '3', title: 'Dependent On Cancel', wave: 1 },
+      { id: 'dep-cancel', title: 'Dependent On Cancel', wave: 1 },
     ]);
 
     const abortTextRes = await runCLI(
@@ -2581,6 +2581,57 @@ describe('openspec task done/cancel/abort newlyReady hints', () => {
       { cwd: rootDir }
     );
     expect(abortTextRes.exitCode, abortTextRes.stderr + abortTextRes.stdout).toBe(0);
-    expect(abortTextRes.stdout).toContain('No newly unblocked tasks.');
+    expect(abortTextRes.stdout).not.toContain('Newly unblocked tasks');
+    expect(abortTextRes.stdout).not.toContain('No newly unblocked tasks');
+    expect(abortTextRes.stdout).toContain('Blocked downstream tasks:');
+    expect(abortTextRes.stdout).toContain('- Dependent On Abort (id:dep-abort)');
+    expect(abortTextRes.stdout).toContain('aborted dependency');
+
+    // JSON abort returns blockedDownstream without newlyReady; aborting an isolated leaf returns [].
+    await fs.writeFile(
+      tasksFile,
+      [
+        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
+        '* TODO Abort Root',
+        ':PROPERTIES:',
+        ':ID: abort-root',
+        ':END:',
+        '* TODO Blocked Leaf',
+        ':PROPERTIES:',
+        ':ID: blocked-leaf',
+        ':DEPENDS_ON: abort-root',
+        ':END:',
+        '* TODO Standalone Abort',
+        ':PROPERTIES:',
+        ':ID: abort-alone',
+        ':END:',
+        '',
+      ].join('\n'),
+      'utf-8'
+    );
+    const abortJsonRes = await runCLI(
+      ['task', 'abort', 'id:abort-root', '--reason', 'API down', '--change', 'ready-demo', '--json'],
+      { cwd: rootDir }
+    );
+    expect(abortJsonRes.exitCode, abortJsonRes.stderr + abortJsonRes.stdout).toBe(0);
+    const abortJson = JSON.parse(abortJsonRes.stdout);
+    expect(abortJson).not.toHaveProperty('newlyReady');
+    expect(abortJson.blockedDownstream).toEqual([
+      {
+        id: 'blocked-leaf',
+        title: 'Blocked Leaf',
+        reason: 'aborted dependency; reopen, cancel, or adjust dependencies',
+      },
+    ]);
+
+    const abortAloneJsonRes = await runCLI(
+      ['task', 'abort', 'id:abort-alone', '--reason', 'No longer needed', '--change', 'ready-demo', '--json'],
+      { cwd: rootDir }
+    );
+    expect(abortAloneJsonRes.exitCode, abortAloneJsonRes.stderr + abortAloneJsonRes.stdout).toBe(0);
+    const abortAloneJson = JSON.parse(abortAloneJsonRes.stdout);
+    expect(abortAloneJson).not.toHaveProperty('newlyReady');
+    expect(abortAloneJson.blockedDownstream).toEqual([]);
   });
 });
