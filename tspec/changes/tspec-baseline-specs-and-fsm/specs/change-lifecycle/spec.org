@@ -10,8 +10,8 @@
 系统 SHALL 以 ~tspec/~ 规划根为唯一真源管理一个 Change 的生命周期：创建变更目录、校验规划制品、进入执行、修订以及归档。归档 SHALL 先把 delta 规格合入 ~tspec/specs/~ 并把变更携带的 FSM 提升到 ~tspec/fsms/~，再移动变更到归档目录。
 
 *** Scenario: 创建并校验变更
-- *WHEN* 用户执行 ~tspec new change <name>~ 并在变更目录写入 ~proposal.org~、~specs/~ 与 ~tasks.org~
-- *THEN* ~tspec change validate <name> --strict~ 按规划根的 schema 校验必选制品，通过时报告该变更有效，并把下一步写入输出
+- *WHEN* 用户执行 ~tspec new change <name>~ 并在变更目录写入 ~proposal.org~ 与按需工件（如 ~specs/~、~design.org~、~tasks.org~、~fsms/~）
+- *THEN* ~tspec change validate <name> --strict~ 按规划根的 schema 校验所需制品，通过时报告该变更有效，并把下一步写入输出
 - *AND* ~tspec status --change <name> --json~ 返回该变更的制品完成状态与 ~next~ 字段
 
 *** Scenario: 校验失败回到起草
@@ -35,33 +35,53 @@
 - *THEN* 输出报告域状态为 ~skipped~ 而不重复运行检查器
 - *AND* 用户追加 ~--full~ 时同一命令重新运行全部检查器
 
-** Requirement: 双轨入口：直改基线规格与建 Change 的判定边界
+** Requirement: 所有全局规格与 FSM 改动必须通过 Change
 
-系统 SHALL 支持两条规格变更入口：仅修改基线 ~tspec/specs/<capability>/spec.org~、不改变公共接口、不改变 FSM 逻辑且没有未决分叉的局部小改可直接编辑基线并运行 ~tspec spec validate <capability> --strict~；新增能力、公共接口变更、FSM 逻辑变更或跨模块改动 SHALL 建立 Change 并走完整规划与校验流程。
+系统 SHALL 要求所有对全局 ~tspec/specs/~ 与 ~tspec/fsms/*.mmd~ 的改动通过 Change 完成，禁止直接编辑基线规格或基线 FSM；~proposal.org~ 与 ~design.org~ 模板仅作为参考格式，~design.org~、~tasks.org~、~fsms/<name>.mmd~ 等更多工件按需可选。
 
-*** Scenario: 局部小改直改基线规格
-- *GIVEN* 仅调整 ~tspec/specs/<capability>/spec.org~ 中不改变公共接口、不涉及 FSM 逻辑且没有未决分叉的局部小改
-- *WHEN* 作者直接编辑该基线规格并执行 ~tspec spec validate <capability> --strict~
-- *THEN* 直接以编辑后的基线规格为真源，不创建 Change，校验通过，对应直改路径为 ~BaselineSpec --> DirectEdit --> SpecValidated~
+*** Scenario: 全局基线改动通过 Change
+- *GIVEN* 需要修改 ~tspec/specs/<capability>/spec.org~、新增能力或修改 ~tspec/fsms/<name>.mmd~
+- *WHEN* 作者落地该改动
+- *THEN* 必须建立或使用 Change，在变更内写入 ~proposal.org~ 与按需的 delta 规格或 ~fsms/<name>.mmd~，经 ~tspec change validate <name> --strict~ 与归档合入全局基线；不得直接编辑 ~tspec/specs/~ 或 ~tspec/fsms/~ 中的基线文件
 
-*** Scenario: 必须建立 Change 的改动
-- *GIVEN* 改动新增能力、改变公共接口、变更 FSM 逻辑或跨越多个模块
-- *WHEN* 作者需要落地该改动
-- *THEN* 必须执行 ~tspec new change <name>~ 创建 Change 并产出 proposal、specs 与 tasks 后经校验与独立验收，不得只修改基线规格
+*** Scenario: 模板仅作参考格式且更多工件可选
+- *GIVEN* 一个 Change 使用 ~proposal.org~ 与 ~design.org~ 模板起草
+- *WHEN* 作者按变更实际需要选择制品
+- *THEN* 模板只提供参考结构，不作为强制内容清单；~design.org~、~tasks.org~、~fsms/<name>.mmd~ 等工件可按需省略或补充
 
-** Requirement: 直接修正基线 FSM 的边界
+** Requirement: 轻量 Change 快速入口 tspec change quick
 
-系统 SHALL 允许对基线 ~tspec/fsms/<name>.mmd~ 直接做与现有已实现代码对齐的纯图形或文案修正，包括补漏掉的边、改错字或标签、修布局，并在修改后运行 ~tspec fsm show <name> --json~ 校验。增删状态、修改 guard 条件或修改转移规则等真实状态机逻辑变更 SHALL 通过 Change 流程并经独立 verifier 验收。
+系统 SHALL 提供 ~tspec change quick <name> [--summary <text>] [--spec <capability>] [--fsm <name>] [--apply]~，创建仅含极简 ~proposal.org~ 的 Change 与可选 delta 规格或 FSM 骨架；CLI SHALL NOT 提供 ~--add-req~ 或 ~--remove-req~ 等逐条需求编辑选项。指定 ~--apply~ 时 SHALL 执行机器校验并在通过后一步运行 ~tspec sync~ 与 ~tspec archive~。
 
-*** Scenario: 纯图形或文案修正直改基线 FSM
-- *GIVEN* 仅需补一条已实现但遗漏的边、修正错字或标签、或调整布局，不改变真实状态机逻辑
-- *WHEN* 作者直接编辑 ~tspec/fsms/<name>.mmd~ 并运行 ~tspec fsm show <name> --json~
-- *THEN* 修改直接落在基线 FSM，命令成功解析并返回更新后的状态与迁移，不创建 Change
+*** Scenario: 创建轻量 Change 骨架
+- *GIVEN* 用户需要一个小改动且不存在同名活跃变更
+- *WHEN* 用户执行 ~tspec change quick small-fix --summary "修正状态描述" --spec change-lifecycle --fsm tspec-workflow~
+- *THEN* 创建 ~tspec/changes/small-fix/proposal.org~ 极简提案，按选项创建 ~specs/change-lifecycle/spec.org~ 与 ~fsms/tspec-workflow.mmd~ 骨架，不强制创建 ~design.org~ 或 ~tasks.org~
+- *AND* CLI 不暴露 ~--add-req~ 或 ~--remove-req~ 选项，创建路径由 ~path.join()~ 与 ~path.resolve()~ 构造，Windows 分隔符与大小写差异不影响目录定位
 
-*** Scenario: 状态机逻辑变更必须走 Change
-- *GIVEN* 改动需要新增或删除状态、修改 guard 条件或改变转移规则
-- *WHEN* 作者计划修改 ~tspec/fsms/<name>.mmd~ 或变更内的 ~fsms/<name>.mmd~
-- *THEN* 必须建立 Change，在变更内以 ~fsms/<name>.mmd~ 声明修改并经 ~tspec change validate <name> --strict~ 与独立 verifier 验收，不得直接改基线 FSM
+*** Scenario: quick --apply 通过后一步同步归档
+- *GIVEN* 轻量变更已完成极简提案与可选 delta 或 FSM 骨架编辑
+- *WHEN* 用户执行 ~tspec change quick small-fix --apply~
+- *THEN* 命令依次通过边界守卫、~tspec change validate small-fix --strict~ 与相关 FSM 的 ~tspec fsm show~ 校验，并一步执行 ~tspec sync~ 与 ~tspec archive~，把 delta 规格合入 ~tspec/specs/~、FSM 提升到 ~tspec/fsms/~ 并归档变更
+
+*** Scenario: --apply 校验失败不推进
+- *GIVEN* ~tspec change validate <name> --strict~ 或 ~tspec fsm show~ 失败
+- *WHEN* 用户执行 ~tspec change quick <name> --apply~
+- *THEN* 命令以非零状态退出并报告诊断，跳过 sync 与 archive，变更保持活跃且全局基线不变
+
+** Requirement: quick --apply 的机器边界守卫
+
+~tspec change quick --apply~ SHALL 在 sync 与 archive 前执行边界守卫：若变更 diff 修改了 ~src/~ 业务代码、公共接口，或增删了任何 FSM 状态节点，命令 SHALL 以非零状态退出且不写入全局基线，并提示改走标准 Change 与独立 verifier 验收。
+
+*** Scenario: 拒绝改动 src 业务代码或公共接口
+- *GIVEN* ~quick --apply~ 的变更 diff 修改了 ~src/~ 业务代码或公共接口契约
+- *WHEN* 命令执行边界守卫
+- *THEN* 命令以非零状态退出，不执行 sync 与 archive，并提示使用标准 Change 与独立 verifier 验收
+
+*** Scenario: 拒绝增删 FSM 状态节点
+- *GIVEN* ~quick --apply~ 的变更携带的 FSM 修改新增或删除了状态节点
+- *WHEN* 命令执行边界守卫
+- *THEN* 命令拒绝应用并保持全局 FSM 不变，提示该状态机逻辑变更走标准 Change 与独立 verifier 验收
 
 ** Requirement: 将变更 delta 规格同步到主规格
 

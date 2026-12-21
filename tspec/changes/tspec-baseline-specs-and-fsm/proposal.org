@@ -12,12 +12,15 @@
 - 给出 ~openspec/specs/~ 全部 55 个旧能力的迁移映射：迁移、合并、收窄或退役，并在 ~design.org~ 中逐项列出处置和对应的 ~src/~ 依据。
 - 明确退役清单：顶层命令 ~list~、~show~、~validate~、~view~、~completion~、~context~、~worktree~、~store~；~task done~；~config --scope~；~new change --initiative/--areas~；隐藏 ~--store-path~；~change show --requirements-only/--deltas-only~；~graph --format/--output/--json~ 与旧 ~--serve~ 冲突；~task graph --serve~；~task --round~；配置字段 ~featureFlags~ 与 ~delivery~；~store~ 注册写 API；旧 ~opsx-*~ 与 ~specs-sync~ skill；旧 FSM 路径 ~models/~、~model.mmd~ 与 ~%% openspec-model:~ 头；旧 ~openspec/~ 规划目录回退。
 - 按现行 FSM 契约新增 ~tspec/fsms/tspec-workflow.mmd~ 作为全局 FSM，并在本次变更的 ~fsms/tspec-workflow.mmd~ 保存同一份定义；它覆盖 Change 生命周期、Task 的 ~TODO~、~DOING~、~VERIFY~、~DONE~、~WAITING~、~CANCELLED~、~ABORTED~ 状态、~submit~ / ~accept~ / ~reject~ 迁移与 Decision 节点，其中 ~CANCELLED~ 为终态（仅有 ~--> [*]~ 出口），只有 ~ABORTED~ 可返回 ~TODO~ 或 ~DOING~ 或转 ~CANCELLED~，与 ~tspec/fsms/tspec-workflow.mmd~ 一致。旧的 ~model.mmd~ 文件名被当前校验器拒绝，因此本变更使用现行 ~fsms/<name>.mmd~ 命名。
-- 明确两条双轨入口：仅限不改变公共接口、不改变 FSM 逻辑且无未决分叉的局部小改可直改基线 ~tspec/specs/~ 并运行 ~tspec spec validate~；仅与已实现代码对齐的纯图形、标签或布局修正可直改基线 ~tspec/fsms/<name>.mmd~ 并运行 ~tspec fsm show~；新能力、公共接口变更、FSM 逻辑变更（增删状态、改 guard、改转移规则）或跨模块改动必须建立 Change。同步明确规格只写行为合同（What），验收项只写验证手段与 spec 场景引用（How to prove）且禁止复述需求正文，verifier 验收需同时核对实现 diff、对应 spec 场景与独立验证证据。
-- 本变更只新增规划制品、规则指引与全局 FSM，业务逻辑、与其他规则无关的源码行为与 ~openspec/specs/~ 目录本身保持不变；目录级迁移在 ~tasks.org~ 中拆成后续任务。
+- 撤掉直改基线路径：所有对全局 ~tspec/specs/~ 与 ~tspec/fsms/*.mmd~ 的改动必须通过 Change；~proposal.org~ 与 ~design.org~ 模板仅作参考格式，~design.org~、~tasks.org~、~fsms/<name>.mmd~ 等更多工件按需可选。保留规格只写行为合同（What）、验收项只写验证手段与 spec 场景引用（How to prove）且禁止复述需求正文的规则，verifier 验收需同时核对实现 diff、对应 spec 场景与独立验证证据。
+- 新增 ~tspec change quick <name> [--summary <text>] [--spec <capability>] [--fsm <name>] [--apply]~ 设计与规格：创建极简 ~proposal.org~ 与可选 delta 规格或 FSM 骨架，不在 CLI 增加 ~--add-req~ 或 ~--remove-req~ 选项；~--apply~ 由机器硬校验（~validate --strict~ + ~fsm show~ + 边界守卫）通过后一步 ~sync~ 并 ~archive~，若检测到改动 ~src/~ 业务代码、公共接口或增删 FSM 状态节点则拒绝并提示走标准 Change 与独立 verifier 验收。
+- 新增独立目录 ~tspec/automations/<auto-id>/{auto.org, scripts/}~ 与 ~automation-v1~ schema 概念：与 ~tspec/changes/~ 解耦，复用 Org 节点格式并增加触发器 ~:TRIGGER:~ 与开关 ~:ENABLED:~ 属性，触发时启动 ~command~ Node 或派发 ~agent~ Node。
+- 本变更落盘规划制品、规则指引与全局 FSM，不实现 ~tspec change quick~ CLI 与 automation-v1 运行器；业务逻辑与 ~openspec/specs/~ 目录本身保持不变，目录级迁移在 ~tasks.org~ 中拆成后续任务。
 
 * Non-Goals
 
-- 不修改 ~src/~、~schemas/~、~skills/~ 与测试代码。
+- 不实现 ~tspec change quick~ 命令、~automation-v1~ 加载器或自动化运行器，仅固定设计与规格契约。
+- 不修改业务逻辑源码；只更新与本规则相关的规格、模板、指引、生成产物与对应的模板一致性校验。
 - 不在本变更中删除 ~openspec/specs/~ 或重写其中任何一个文件。
 - 不实现 ~torcho-viewer~ 的全局 FSM 渲染逻辑。
 - 不恢复已退役的命令、flag、配置字段或 skill。
@@ -33,6 +36,7 @@
 - ~decision-nodes~
 - ~single-skill-and-cli-contract~
 - ~optional-fsm-rules~
+- ~automation-v1~
 
 ** Modified Capabilities
 
@@ -40,8 +44,9 @@
 
 * Impact
 
-- 规划根：在 ~tspec/specs/~ 下新增六项核心基线规格（由本变更的 delta 归档产生），在 ~tspec/fsms/~ 下新增全局 FSM。
-- 变更目录：~tspec/changes/tspec-baseline-specs-and-fsm/~ 新增 ~proposal.org~、~design.org~、~specs/~、~fsms/tspec-workflow.mmd~ 与 ~tasks.org~。
+- 规划根：在 ~tspec/specs/~ 下新增六项核心基线规格与 ~automation-v1~ 规格（由本变更的 delta 归档产生），在 ~tspec/fsms/~ 下新增全局 FSM；未来自动化目录位于独立的 ~tspec/automations/<auto-id>/{auto.org, scripts/}~。
+- 变更目录：~tspec/changes/tspec-baseline-specs-and-fsm/~ 新增 ~proposal.org~、~design.org~、~specs/~、~fsms/tspec-workflow.mmd~ 与 ~tasks.org~；其中 ~change-lifecycle~ 记录 ~tspec change quick~ 与全局基线改动必须走 Change 的契约。
+- 模板与指引：skill 模板与生成产物、schema 指令与模板仅做与本规则相关的文本更新，不改变无关实现逻辑。
 - 后续影响：~openspec/specs/~ 的退役与删除必须等本基线与后续批次迁移完成，不能在本变更执行。
 - 工具消费方：~tspec fsm list --json~ 与 ~tspec fsm show tspec-workflow --json~ 可以直接读取 ~tspec/fsms/tspec-workflow.mmd~，~torcho-viewer~ 的全局 FSM 视图可以按目录直接消费该文件。
 

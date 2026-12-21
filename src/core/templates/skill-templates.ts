@@ -36,9 +36,9 @@ Use this skill whenever the user asks to start, inspect, revise, execute, valida
 - \`tspec change validate "<name>" --strict\` — validate a change
 - \`tspec spec validate "<spec-id>" --strict\` — validate a spec
 
-## Routing: Direct Baseline Edit vs Change
+## Routing: All Baseline Changes Go Through Changes
 
-Edit baseline specs directly and validate with \`tspec spec validate <spec-id> --strict\` only for local small changes that keep the public interface and FSM logic unchanged and have no unresolved fork; new capabilities, public interface changes, FSM logic changes, and cross-module work require a Change. Fix baseline \`fsms/<name>.mmd\` directly and validate with \`tspec fsm show <name> --json\` only for graph, label, or layout alignment with implemented code; adding or removing states, changing guards, or changing transition rules requires a Change and independent verifier acceptance.
+All changes to global \`tspec/specs/\` and \`tspec/fsms/*.mmd\` go through a Change; never edit baseline specs or baseline FSMs directly. Use \`tspec change quick <name> [--summary ...] [--spec <cap>] [--fsm <name>] [--apply]\` for a lightweight Change with a minimal \`proposal.org\` and optional delta skeletons; templates are reference formats only and more artifacts are optional. \`--apply\` hard-checks \`tspec change validate --strict\`, \`tspec fsm show\`, and a boundary guard that rejects diffs touching \`src/\` business code, public interfaces, or adding/removing FSM state nodes, directing those to a standard Change with independent verifier acceptance.
 
 ## Spec and Acceptance Evidence
 

@@ -1,0 +1,53 @@
+#+TITLE: automation-v1 Specification Delta
+
+* Purpose
+
+定义与 ~tspec/changes/~ 解耦的自动化目录 ~tspec/automations/<auto-id>/~ 及其 ~automation-v1~ Org schema 概念：复用 Org 节点格式并增加触发器与开关属性，触发时启动 ~command~ Node 或派发 ~agent~ Node。
+
+* ADDED Requirements
+** Requirement: 独立自动化目录布局
+
+系统 SHALL 以 ~tspec/automations/<auto-id>/~ 作为自动化的独立目录，与 ~tspec/changes/~ 解耦；每个自动化 SHALL 包含 ~auto.org~ 并 MAY 包含 ~scripts/~ 目录，~<auto-id>~ SHALL 为小写 kebab-case 标识，路径 SHALL 经 ~path.join()~ 与 ~path.resolve()~ 解析。
+
+*** Scenario: 读取合法自动化目录
+- *GIVEN* ~tspec/automations/nightly-check/~ 包含 ~auto.org~ 与 ~scripts/~ 目录
+- *WHEN* 自动化加载器按 ~automation-v1~ schema 读取该目录
+- *THEN* 目录被识别为合法自动化，~scripts/~ 下的脚本路径在自动化目录内解析，不要求在 ~tspec/changes/~ 下创建任何变更或制品
+
+*** Scenario: 拒绝非法 auto-id 与跨平台路径
+- *WHEN* 自动化目录名包含大写字母、路径分隔符或 ~..~ 遍历片段，或在 Windows、macOS 与 Linux 上解析自动化路径
+- *THEN* 非法 auto-id 在读取前被拒绝并报告路径错误，合法目录的解析不受 Windows 反斜杠与大小写差异影响
+
+** Requirement: automation-v1 的 Org 节点与属性
+
+~automation-v1~ schema SHALL 复用 Org 节点格式（标题节点、状态关键字、~:PROPERTIES:~ drawer 与稳定 ~:ID:~），并增加触发器属性 ~:TRIGGER:~ 与开关属性 ~:ENABLED:~；缺少必需属性、~:ENABLED:~ 非布尔值或 ~:TRIGGER:~ 无效的自动化 SHALL 被拒绝且不启动运行。
+
+*** Scenario: 触发器与开关属性
+- *GIVEN* ~auto.org~ 的自动化根节点声明唯一 ~:ID:~、有效 ~:TRIGGER:~ 与布尔值 ~:ENABLED: true~
+- *WHEN* 自动化定义被校验
+- *THEN* 定义通过 ~automation-v1~ 校验并等待触发器命中
+- *AND* 当 ~:ENABLED: false~ 时触发器即使命中也不启动运行
+
+*** Scenario: 缺失或非法属性被拒绝
+- *GIVEN* ~auto.org~ 缺少 ~:TRIGGER:~ 或 ~:ENABLED:~，或 ~:ENABLED:~ 不是布尔值，或 ~:TRIGGER:~ 为空或格式无效
+- *WHEN* 自动化加载器读取该定义
+- *THEN* 加载失败并报告文件路径、行号与缺失或非法的属性名，不启动任何节点
+
+** Requirement: 触发时启动 command Node 或派发 Agent Node
+
+自动化触发时 SHALL 依据节点类型启动 ~command~ Node（执行节点命令或 ~scripts/~ 下的脚本）或派发 ~agent~ Node（向 Agent 派发执行任务），并 SHALL 记录本次触发的节点运行状态与结果；开关关闭或上一次运行尚未结束时 SHALL NOT 启动新的触发。
+
+*** Scenario: command Node 执行脚本
+- *GIVEN* 一个已启用自动化包含 ~:KIND: command~ 节点并引用 ~scripts/check.sh~
+- *WHEN* 触发器命中
+- *THEN* 系统启动该 ~command~ Node，执行脚本并记录退出状态与输出摘要，且不创建 Change
+
+*** Scenario: agent Node 派发执行任务
+- *GIVEN* 一个已启用自动化包含带任务说明的 ~:KIND: agent~ 节点
+- *WHEN* 触发器命中
+- *THEN* 系统派发一个 Agent Node 执行该任务并记录节点运行状态与结果，不把该节点当作本地命令执行
+
+*** Scenario: 关闭或运行中不重复触发
+- *GIVEN* 自动化 ~:ENABLED: false~，或同一自动化上一次触发仍在运行
+- *WHEN* 触发器再次命中
+- *THEN* 系统不启动新的 ~command~ 或 ~agent~ Node，并记录跳过原因

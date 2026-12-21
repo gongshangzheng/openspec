@@ -40,7 +40,7 @@
 
 ** Requirement: 规格合同与零重复验收项
 
-规格 ~spec.org~ SHALL 只写行为合同（What），描述可观察行为与约束；叶任务 ~Acceptance Criteria~ SHALL 只写验证手段与对应规格场景引用（How to prove），包括要运行的命令、检查项与场景名称，SHALL NOT 复述或抄写需求正文。verifier 验收 SHALL 同时核对实现 diff、对应规格场景与独立验证证据，三者一致才可判定通过。
+规格 ~spec.org~ SHALL 只写行为合同（What），描述可观察行为与约束；叶任务 ~Acceptance Criteria~ SHALL 只写验证手段与对应规格场景引用（How to prove），包括要运行的命令、检查项与场景名称，SHALL NOT 复述或抄写需求正文。verifier 验收 SHALL 同时核对实现 diff、对应规格场景与独立验证证据，三者一致时才可在只读报告中判定通过。
 
 *** Scenario: 验收项引用规格场景而不复述需求
 - *GIVEN* 规格中的需求正文描述行为合同，包含 Requirement 与 Scenario
@@ -50,7 +50,7 @@
 *** Scenario: verifier 三方核对后判定通过
 - *GIVEN* 一个处于 ~VERIFY~ 的叶任务及其实现 diff、对应规格场景与独立验证证据
 - *WHEN* verifier 执行验收
-- *THEN* verifier 同时核对实现 diff、对应规格场景的满足情况与独立验证证据，三者一致时记录通过，缺少任一项则打回或报告未通过
+- *THEN* verifier 同时核对实现 diff、对应规格场景的满足情况与独立验证证据，并在只读报告中给出通过或未通过结论；任一缺失或不一致时报告未通过，由独立记录者执行 ~tspec task reject~ 打回
 
 ** Requirement: 独立验收记录者约束
 

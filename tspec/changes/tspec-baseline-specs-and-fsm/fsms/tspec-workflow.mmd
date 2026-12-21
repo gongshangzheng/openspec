@@ -15,13 +15,10 @@ stateDiagram-v2
     state "Task ABORTED" as ABORTED
     state "Decision Pending" as DecisionPending
     state "Decision Resolved" as DecisionResolved
-    state "Baseline Spec" as BaselineSpec
-    state "Direct Baseline Edit" as DirectEdit
-    state "Spec Validated" as SpecValidated
-    state "Baseline FSM" as BaselineFsm
-    state "Direct FSM Edit" as DirectFsmEdit
-    state "FSM Validated" as FsmValidated
 
+    note right of ChangeProposed
+        All baseline specs and fsms changes go through a Change; quick changes are minimal Changes.
+    end note
     note right of ChangeValidating
         Validate proposal, spec deltas, tasks graph and optional fsms/<name>.mmd.
     end note
@@ -33,12 +30,6 @@ stateDiagram-v2
     end note
     note right of DecisionPending
         Change or task is suspended until tspec decide resolves a semantic slug.
-    end note
-    note right of DirectEdit
-        Local small baseline spec edits only: no public interface change, no FSM logic change, no unresolved fork; validate with tspec spec validate.
-    end note
-    note right of DirectFsmEdit
-        Graph or label fixes aligned with implemented code only; state, guard, or transition logic changes require a Change and independent verifier acceptance.
     end note
 
     [*] --> ChangeProposed : init_change / create_change_dir
@@ -79,13 +70,3 @@ stateDiagram-v2
     [*] --> DecisionPending : suspend_change_decision
     DecisionPending --> DecisionResolved : resolve_decision [semantic_slug] / append_decision_history
     DecisionResolved --> [*] : close_decision
-
-    [*] --> BaselineSpec : select_baseline_spec
-    BaselineSpec --> DirectEdit : edit_baseline_spec [local_non_interface_change] / no_change_dir
-    DirectEdit --> SpecValidated : spec_validate [tspec_spec_validate_passed] / validate_baseline_spec
-    SpecValidated --> [*] : close_spec_validated
-
-    [*] --> BaselineFsm : select_baseline_fsm
-    BaselineFsm --> DirectFsmEdit : correct_baseline_fsm [graph_or_label_fix_only] / keep_state_machine_logic
-    DirectFsmEdit --> FsmValidated : fsm_show [tspec_fsm_show_passed] / validate_baseline_fsm
-    FsmValidated --> [*] : close_fsm_validated

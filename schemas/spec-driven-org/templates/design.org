@@ -1,6 +1,7 @@
 #+TITLE: Design
 
 # Org syntax only: write this entire .org file in Org syntax, never Markdown syntax.
+# Reference format only: omit this artifact or its sections when the change does not need them; additional artifacts are optional.
 
 * Context
 # Summarize architectural background, constraints, and scope boundaries from ~proposal.org~.

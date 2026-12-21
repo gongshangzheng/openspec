@@ -9,7 +9,7 @@ artifacts:
     instruction: |
       Org syntax only: this change .org document MUST use Org syntax (Org headings, :PROPERTIES: drawers, - lists, ~code~, #+BEGIN_SRC blocks, | tables); never use Markdown syntax (# headings, backtick fences, or Markdown checkboxes).
       Explain why the change is needed, what changes, which capabilities it affects, and its impact.
-      Use Org headings and the supplied template. Keep the proposal focused on intent and scope; human-facing architectural trade-offs belong in optional ~design.org~, and core state-machine or execution-flow abstractions belong in optional ~model.mmd~.
+      Use Org headings and the supplied template. Keep the proposal focused on intent and scope; human-facing architectural trade-offs belong in optional ~design.org~, and core state-machine or execution-flow abstractions belong in optional ~model.mmd~. The ~proposal.org~ and ~design.org~ templates are reference formats only, not mandatory content checklists; additional artifacts such as design, tasks, and FSMs are optional when the change does not require them.
       Use ~tspec list --specs~ to check the current capability inventory, then read the relevant specifications before deciding whether to add or modify a capability.
       List the full capability path for each affected capability. Each entry needs a ~specs/<capability-path>/spec.org~ delta. Declare ~skip_specs: true~ only when the change does not affect observable behavior.
       Wrap inline code, paths, commands, options, and identifiers in ~...~; write source blocks as ~#+BEGIN_SRC <lang>~ and ~#+END_SRC~.
