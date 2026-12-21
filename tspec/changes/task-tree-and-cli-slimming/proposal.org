@@ -43,7 +43,7 @@
 
 * Impact
 
-- CLI 入口：~src/cli/commands/task.ts~、~src/cli/commands/spec.ts~、~src/cli/commands/change.ts~、~src/cli/index.ts~ 与 ~src/core/completions/command-registry.ts~ 需要注册 ~task tree~、移除 ~task list~、~task current~、~task graph~，并为读取命令增加 ~--full~、~--req~、~--state~、~--event~ 等展开入口。
+- CLI 入口：~src/cli/commands/task.ts~、~src/cli/commands/spec.ts~、~src/cli/commands/change.ts~ 与 ~src/cli/index.ts~ 需要注册 ~task tree~、移除 ~task list~、~task current~、~task graph~，并为读取命令增加 ~--full~、~--req~、~--state~、~--event~ 等展开入口。
 - 任务读取与内部接口：~src/core/org-task-identity.ts~ 需要派生位置句柄与短 ID 解析；~src/commands/task.ts~ 需要实现任务树输出并保留任务图内部只读数据入口；~src/core/org-task-graph.ts~ 及其存储适配保持只读投影能力。
 - 大输出命令：~src/commands/spec.ts~、~src/commands/show.ts~、~src/commands/change.ts~、~src/commands/fsm.ts~ 与 ~src/commands/workflow/instructions.ts~ 的默认输出和 JSON 形状改变，旧展开选项退役。
 - 模型指引与消费方：~skills/tspec/SKILL.md~、~src/core/templates/skill-templates.ts~、~schemas/spec-driven-org/schema.yaml~、~src/integrations/pi/adapter.ts~ 与 CLI 文档中的命令示例需要改用新的只读入口与展开选项。

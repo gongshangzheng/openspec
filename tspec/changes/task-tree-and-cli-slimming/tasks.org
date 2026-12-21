@@ -1,7 +1,7 @@
 #+TITLE: Tasks
 #+STARTUP: num
 #+TSPEC_TASK_MODEL: leaf-v1
-#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED
+#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
 
 * TODO 任务句柄与短 ID 解析
 :PROPERTIES:
@@ -70,9 +70,9 @@
 :ID: 69c4d926-de12-4ff8-be05-c6ec0ba59a9b
 :DEPENDS_ON: 1ba4ebef-8f3e-4876-85ee-e9da5cc536bb
 :END:
-更新 ~skills/tspec/SKILL.md~、~src/core/templates/skill-templates.ts~、~schemas/spec-driven-org/schema.yaml~、~src/integrations/pi/adapter.ts~、~src/core/completions/command-registry.ts~ 与 CLI 文档，改用三项任务读取命令与新展开选项，移除已退役命令和选项的示例。
+更新 ~skills/tspec/SKILL.md~、~src/core/templates/skill-templates.ts~、~schemas/spec-driven-org/schema.yaml~、~src/integrations/pi/adapter.ts~ 与 CLI 文档，改用三项任务读取命令与新展开选项，移除已退役命令和选项的示例。
 *** Acceptance Criteria
-技能、schema 指令与 Pi 提示不再出现 ~task list~、~task current~ 或 ~task graph~，改为 ~task tree~、~task next~、~task show~；补全注册表不含已移除子命令与旧选项并包含 ~tree~、~--depth~、~--req~、~--full~、~--state~、~--event~；文档示例使用新默认行为与展开选项。验证场景：~Scenario: 任务只读入口帮助~、~Scenario: task next 使用短标识~、~Scenario: 默认一行与按需路径~、~Scenario: 默认目录输出~。
+技能、schema 指令与 Pi 提示不再出现 ~task list~、~task current~ 或 ~task graph~，改为 ~task tree~、~task next~、~task show~；文档示例使用新默认行为与展开选项，并说明 ~--depth~、~--req~、~--full~、~--state~、~--event~ 的按需展开。验证场景：~Scenario: 任务只读入口帮助~、~Scenario: task next 使用短标识~、~Scenario: 默认一行与按需路径~、~Scenario: 默认目录输出~。
 
 * TODO 补齐只读精简契约的端到端测试
 :PROPERTIES:

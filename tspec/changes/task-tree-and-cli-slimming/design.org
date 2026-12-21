@@ -11,7 +11,7 @@
 ** 任务句柄与标识解析
 
 - ~src/core/org-task-identity.ts~：保留 ~indexOrgTasks~ 的完整 ~:ID:~ 索引与位置索引，新增从任务集合派生位置句柄和变更内唯一短 ID 的函数，以及统一选择器解析函数。短 ID 取 UUID 前缀，至少 8 个字符；同前缀冲突时按确定顺序延长到唯一。解析失败区分为未找到与歧义，歧义时返回候选任务句柄。
-- ~src/commands/task.ts~：读取输出改用统一句柄格式化；~task tree~ 按文档树构建节点并从根计算可见深度；~task show~、~task next~ 的选择器与默认输出使用同一解析器。持久身份仍是 Org ~:ID:~ 中的 UUID，短句柄与短 ID 只存在于输出与选择器层。
+- ~src/commands/task.ts~：读取输出改用统一句柄格式化；~task tree~ 按文档树构建节点并从根计算可见深度；~task show~ 等接受选择器的命令与默认输出使用同一解析器，~task next~ 只使用输出句柄格式化且不接收位置选择器。持久身份仍是 Org ~:ID:~ 中的 UUID，短句柄与短 ID 只存在于输出与选择器层。
 - ~src/cli/commands/task.ts~：注册 ~task tree [id]~ 与 ~--depth <n>~，移除 ~task list~、~task current~ 与 ~task graph~ 的注册；保留写命令注册不变。
 
 ** 任务树输出模型
@@ -45,7 +45,7 @@
 - ~skills/tspec/SKILL.md~ 与 ~src/core/templates/skill-templates.ts~：替换 ~task list~、~task current~、~task graph~ 为 ~task tree~、~task next~、~task show~，并记录 ~--depth~、~--req~、~--full~、~--state~、~--event~ 的按需展开方式。
 - ~schemas/spec-driven-org/schema.yaml~：任务与规格指引更新为新命令和短句柄说明，不再要求模型读取完整 UUID 或使用已移除子命令。
 - ~src/integrations/pi/adapter.ts~：文档顺序与提示注入从 ~task list --json~ 改为 ~task tree --json~，移除对 ~task graph~ 的提示文本。
-- ~src/core/completions/command-registry.ts~、~docs-lab/reference/cli.md~ 与相关 CLI 文档：删除已移除子命令和选项，补齐新选项与默认行为。
+- ~docs-lab/reference/cli.md~ 与相关 CLI 文档：删除已移除子命令和选项，补齐新选项与默认行为。
 - 路径处理统一使用 ~node:path~ 的 ~path.join~、~path.resolve~；输出中不拼接硬编码分隔符，Windows 与 POSIX 使用同一查找逻辑。
 
 ** 任务拆分与执行顺序

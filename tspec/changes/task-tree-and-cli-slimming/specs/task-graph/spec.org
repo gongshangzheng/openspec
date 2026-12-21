@@ -44,7 +44,7 @@
 
 ** Requirement: 模型侧短句柄与短 ID 选择器
 
-任务读取命令 ~task tree~、~task next~ 与 ~task show~ 的默认文本与 ~--json~ 输出 SHALL 使用文档位置句柄（如 ~1.2~）与短 ID，不出现 36 字符完整 UUID。短 ID SHALL 是任务 Org ~:ID:~ 在变更内唯一的最短前缀，至少 8 个字符；同前缀冲突时 SHALL 按确定规则延长到唯一。完整 UUID SHALL 只在显式 ~--full~ 输出或 Org 源文件中出现。~task tree~、~task show~ 与 ~task next~ 的选择器 SHALL 接受位置句柄、短 ID（可带 ~id:~ 前缀）与完整 ~id:<uuid>~；歧义短前缀 SHALL 以非零状态拒绝并列出候选句柄。任务持久身份 SHALL 仍是 Org ~:ID:~ 中的完整 UUID，短句柄与短 ID 不写入 ~tasks.org~。
+任务读取命令 ~task tree~、~task next~ 与 ~task show~ 的默认文本与 ~--json~ 输出 SHALL 使用文档位置句柄（如 ~1.2~）与短 ID，不出现 36 字符完整 UUID。短 ID SHALL 是任务 Org ~:ID:~ 在变更内唯一的最短前缀，至少 8 个字符；同前缀冲突时 SHALL 按确定规则延长到唯一。完整 UUID SHALL 只在显式 ~--full~ 输出或 Org 源文件中出现。~task tree~、~task show~ 等接受位置参数选择器的任务命令 SHALL 接受位置句柄、短 ID（可带 ~id:~ 前缀）与完整 ~id:<uuid>~；~task next~ 不接收位置参数，其输出沿用短句柄与短 ID；歧义短前缀 SHALL 以非零状态拒绝并列出候选句柄。任务持久身份 SHALL 仍是 Org ~:ID:~ 中的完整 UUID，短句柄与短 ID 不写入 ~tasks.org~。
 
 *** Scenario: 默认输出不含完整 UUID
 - *GIVEN* 含 36 字符 ~:ID:~ 的 ~tasks.org~
