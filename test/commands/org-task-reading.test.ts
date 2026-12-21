@@ -1513,3 +1513,15 @@ describe('tspec task current', () => {
     expect(Buffer.compare(await fs.readFile(storeTasks), beforeStoreBytes)).toBe(0);
   });
 });
+
+it('closes task list, runnable next, and task graph text with the claim scope hint when a leaf is claimable', async () => {
+  const hint = 'Next: Claim only a task matching your current role and scope.';
+  for (const args of [
+    ['task', 'list', ...options],
+    ['task', 'next', '--runnable', '--waves', ...options],
+    ['task', 'graph', ...options],
+  ]) {
+    const output = await run(args);
+    expect(output.trim().split('\n').at(-1), args.join(' ')).toBe(hint);
+  }
+});

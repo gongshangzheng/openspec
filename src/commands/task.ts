@@ -387,6 +387,15 @@ function withOrgTaskNodePromptHints(
   return hint ? { ...node, ...hint } : node;
 }
 
+export const CLAIM_SCOPE_NEXT_HINT = 'Next: Claim only a task matching your current role and scope.';
+
+function hasClaimableOrgTask(tasks: readonly OrgTask[]): boolean {
+  const parentIds = new Set(tasks.flatMap((task) => (task.parentId ? [task.parentId] : [])));
+  return tasks.some(
+    (task) => !parentIds.has(task.id) && (task.state === 'TODO' || task.state === 'DOING')
+  );
+}
+
 export function describeOrgTaskNext(next: OrgTaskNext): string {
   switch (next.state) {
     case 'empty':
@@ -2367,6 +2376,10 @@ export async function taskCommand(
           : describeOrgTaskRunnable(rawRunnable!)
       );
       if (rawWaves) console.log(describeOrgTaskWaves(rawWaves));
+      const claimable = action === 'graph'
+        ? selectRunnableOrgTasks(loaded.graph).state === 'runnable'
+        : rawRunnable?.state === 'runnable';
+      if (claimable) console.log(CLAIM_SCOPE_NEXT_HINT);
     }
     return;
   }
@@ -2436,6 +2449,7 @@ export async function taskCommand(
         const parentNote = result.parentCount ? ` (${result.parentCount} parents)` : '';
         console.log(`${result.progress.verifiedDoneCount} verified DONE; ${result.progress.cancelledCount} cancelled; ${result.progress.abortedCount ?? 0} aborted; ${result.progress.closedCount}/${result.total} leaves closed${parentNote}.`);
       }
+      if (hasClaimableOrgTask(result.tasks)) console.log(CLAIM_SCOPE_NEXT_HINT);
     }
     return;
   }
