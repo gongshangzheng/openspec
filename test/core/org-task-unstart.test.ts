@@ -13,7 +13,7 @@ import { parseOrgTasksDocument } from '../../src/core/parsers/org-tasks.js';
 const DOING_TREE = [
   '#+TITLE: Tasks',
   '#+STARTUP: num',
-  '#+OPENSPEC_TASK_MODEL: leaf-v1',
+  '#+TSPEC_TASK_MODEL: leaf-v1',
   '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
   '',
   '* DOING Parent',
@@ -37,7 +37,7 @@ const DOING_TREE = [
 const ABORTED_TREE = [
   '#+TITLE: Tasks',
   '#+STARTUP: num',
-  '#+OPENSPEC_TASK_MODEL: leaf-v1',
+  '#+TSPEC_TASK_MODEL: leaf-v1',
   '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
   '',
   '* WAITING Parent',
@@ -186,7 +186,7 @@ describe('task unstart', () => {
     }
   });
 
-  it('rejects a late task done after the leaf returns to TODO', async () => {
+  it('rejects a late acceptance after the leaf returns to TODO', async () => {
     const filePath = path.join(tempDir, 'late-done.org');
     fs.writeFileSync(filePath, DOING_TREE, 'utf-8');
     const preview = planOrgTaskMutation(DOING_TREE, filePath, {
@@ -202,8 +202,8 @@ describe('task unstart', () => {
     );
 
     await expect(
-      applyOrgTaskMutation(filePath, { type: 'done', taskId: 'id:leaf-1' })
-    ).rejects.toMatchObject({ diagnostic: { code: 'task_not_doing' } });
+      applyOrgTaskMutation(filePath, { type: 'accept', taskId: 'id:leaf-1', recorder: 'tester-1' })
+    ).rejects.toMatchObject({ diagnostic: { code: 'task_not_verify' } });
   });
 
   it('rejects a stale preview hash', async () => {

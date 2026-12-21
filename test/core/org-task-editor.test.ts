@@ -45,7 +45,7 @@ describe('org-task-editor', () => {
     const sourcePath = path.join(tempDir, 'tasks.org');
     const initial = [
       '#+TITLE: Tasks',
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '',
       '* TODO Existing',
@@ -92,7 +92,7 @@ describe('org-task-editor', () => {
   it('creates tasks with canonical direct body prose, parent positions, and unique ID checks', () => {
     const source = [
       '#+STARTUP: num',
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '',
       '* TODO Build',
@@ -145,7 +145,7 @@ describe('org-task-editor', () => {
 
   it('writes dispatch declarations on create and rejects invalid declarations without touching disk', async () => {
     const source = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Build',
       ':PROPERTIES:',
@@ -206,7 +206,7 @@ describe('org-task-editor', () => {
 
   it('preserves dispatch declarations on edit, updates only named keys, and clears with an empty string', () => {
     const source = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Declared',
       ':PROPERTIES:',
@@ -293,7 +293,7 @@ describe('org-task-editor', () => {
 
   it('does not copy dispatch declarations to split children and reports the original declaration as stale', () => {
     const source = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Declared leaf',
       ':PROPERTIES:',
@@ -334,7 +334,7 @@ describe('org-task-editor', () => {
     expect(readOrgTasks(siblings.nextContent, 'tasks.org')).toHaveLength(2);
 
     const declaredWithAcceptance = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Declared leaf',
       ':PROPERTIES:',
@@ -367,7 +367,7 @@ describe('org-task-editor', () => {
       '',
     ].join('\n');
     const source = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* DONE Original title',
       ':PROPERTIES:',
@@ -414,7 +414,7 @@ describe('org-task-editor', () => {
 
   it('blocks removal of DONE tasks, tasks with evidence, and tasks referenced by DEPENDS_ON', () => {
     const source = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* DONE Completed',
       ':PROPERTIES:',
@@ -465,7 +465,7 @@ describe('org-task-editor', () => {
 
   it('reorders non-continuous sibling tasks while keeping unselected tasks in place', () => {
     const source = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Implementation',
       ':PROPERTIES:',
@@ -512,7 +512,7 @@ describe('org-task-editor', () => {
     const source = [
       '\uFEFF#+TITLE: Tasks',
       '#+STARTUP: num',
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '',
       '* TODO ParentA',
@@ -594,7 +594,7 @@ describe('org-task-editor', () => {
 
   it('rejects dependency inversions on create, edit, reorder, and move without rewriting dependencies', () => {
     const source = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Base',
       ':PROPERTIES:',
@@ -643,7 +643,7 @@ describe('org-task-editor', () => {
 
   it('splits plain TODO leaves normally and preserves acceptance identity when criteria or evidence exist', () => {
     const source = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Setup',
       ':PROPERTIES:',
@@ -747,7 +747,7 @@ describe('org-task-editor', () => {
     const sourcePath = path.join(tempDir, 'tasks.org');
     const lockPath = path.join(tempDir, '.tasks.org.lock');
     const initial = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Initial',
       ':PROPERTIES:',
@@ -793,8 +793,8 @@ describe('org-task-editor', () => {
     const sourcePath = path.join(tempDir, 'tasks.org');
     const sha = computeCriteriaSha256('Leaf verified')!;
     const content = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
-      '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
       '* DONE Parent P',
       ':PROPERTIES:',
       ':ID: p',
@@ -850,8 +850,8 @@ describe('org-task-editor', () => {
     await nodeFs.writeFile(
       cancelledPath,
       [
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
-        '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
         '* TODO Parent P',
         ':PROPERTIES:',
         ':ID: p',
@@ -895,8 +895,8 @@ describe('org-task-editor', () => {
     await nodeFs.writeFile(
       waitingPath,
       [
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
-        '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
         '* TODO Parent P',
         ':PROPERTIES:',
         ':ID: p',
@@ -942,8 +942,8 @@ describe('org-task-editor', () => {
     const sourcePath = path.join(tempDir, 'tasks.org');
     const lockPath = path.join(tempDir, '.tasks.org.lock');
     const initial = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
-      '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
       '* TODO Parent P',
       ':PROPERTIES:',
       ':ID: p',
@@ -994,7 +994,7 @@ describe('org-task-editor', () => {
       [
         '#+TITLE: Evidence Test',
         '#+STARTUP: num',
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '',
         '* TODO Group',
@@ -1063,10 +1063,10 @@ describe('org-task-editor', () => {
     expect(parsed[2].evidence).toContain('**** [PARTIAL] 2026-11-29T12:05:00.000Z macOS passed, Windows pending');
   });
 
-  it('gates DONE transitions on valid matching evidence and dependencies, supports idempotent DONE, and reopens cleanly', async () => {
+  it('gates VERIFY submission and acceptance on DOING, entry prerequisites, and an independent recorder, then reopens cleanly', async () => {
     const sourcePath = path.join(tempDir, 'tasks.org');
     const initial = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Phase',
       ':PROPERTIES:',
@@ -1075,6 +1075,7 @@ describe('org-task-editor', () => {
       '** TODO First task',
       ':PROPERTIES:',
       ':ID: t1',
+      ':DRIVER: driver-1',
       ':END:',
       '*** Acceptance Criteria',
       'First check',
@@ -1082,6 +1083,7 @@ describe('org-task-editor', () => {
       '** TODO Second task',
       ':PROPERTIES:',
       ':ID: t2',
+      ':DRIVER: driver-2',
       ':DEPENDS_ON: t1',
       ':END:',
       '*** Acceptance Criteria',
@@ -1090,65 +1092,48 @@ describe('org-task-editor', () => {
     ].join('\n');
     await nodeFs.writeFile(sourcePath, initial, 'utf-8');
 
-    // Must start first before done.
     await expect(
-      applyOrgTaskMutation(sourcePath, { type: 'done', taskId: 'id:t1' })
-    ).rejects.toThrow(/must be DOING/i);
+      applyOrgTaskMutation(sourcePath, { type: 'accept', taskId: 'id:t1', recorder: 'tester-1' })
+    ).rejects.toThrow(/only a VERIFY task can be accepted/i);
+    expect(await nodeFs.readFile(sourcePath, 'utf-8')).toBe(initial);
 
     await applyOrgTaskMutation(sourcePath, { type: 'start', taskId: 'id:t1' });
-    const startedInitial = await nodeFs.readFile(sourcePath, 'utf-8');
+    await applyOrgTaskMutation(sourcePath, { type: 'submit', taskId: 'id:t1' });
+    const submitted = await nodeFs.readFile(sourcePath, 'utf-8');
+    expect(submitted).toContain('** VERIFY First task');
 
-    // Missing evidence blocks done without touching disk.
     await expect(
-      applyOrgTaskMutation(sourcePath, { type: 'done', taskId: 'id:t1' })
-    ).rejects.toThrow(/no passing verification evidence/i);
-    expect(await nodeFs.readFile(sourcePath, 'utf-8')).toBe(startedInitial);
+      applyOrgTaskMutation(sourcePath, { type: 'accept', taskId: 'id:t1', recorder: 'driver-1' })
+    ).rejects.toThrow(/must differ from the :DRIVER:/i);
+    expect(await nodeFs.readFile(sourcePath, 'utf-8')).toBe(submitted);
 
-    // Record partial -> still blocks done.
-    await applyOrgTaskMutation(sourcePath, {
-      type: 'evidence',
-      taskId: 'id:t1',
-      result: 'partial',
-      body: 'Only half done',
-      recordedAt: '2026-11-29T12:00:00.000Z',
-    });
-    await expect(
-      applyOrgTaskMutation(sourcePath, { type: 'done', taskId: 'id:t1' })
-    ).rejects.toThrow(/latest matching evidence result is 'partial'/i);
-
-    // Record pass on t2 while t1 is still DOING -> starting/completing t2 is blocked by dependency t1.
-    await applyOrgTaskMutation(sourcePath, {
-      type: 'evidence',
-      taskId: 'id:t2',
-      result: 'pass',
-      body: '2 passed locally',
-      recordedAt: '2026-11-29T12:01:00.000Z',
-    });
     await expect(
       applyOrgTaskMutation(sourcePath, { type: 'start', taskId: 'id:t2' })
     ).rejects.toThrow(/dependency|t1/i);
 
-    // Pass t1 -> done t1 -> idempotent done t1 -> start & done t2.
-    await applyOrgTaskMutation(sourcePath, {
-      type: 'evidence',
+    const accepted1 = await applyOrgTaskMutation(sourcePath, {
+      type: 'accept',
       taskId: 'id:t1',
-      result: 'pass',
-      body: '1 passed',
-      recordedAt: '2026-11-29T12:02:00.000Z',
+      recorder: 'tester-1',
     });
-    const done1 = await applyOrgTaskMutation(sourcePath, { type: 'done', taskId: 'id:t1' });
-    expect(done1.applied).toBe(true);
-    expect(done1.changed).toBe(true);
+    expect(accepted1.applied).toBe(true);
+    expect(accepted1.changed).toBe(true);
+    expect(accepted1.nextContent).toContain('** DONE First task');
+    expect(accepted1.nextContent).toContain(':RECORDER: tester-1');
 
-    const idempotent1 = await applyOrgTaskMutation(sourcePath, { type: 'done', taskId: 'id:t1' });
-    expect(idempotent1.applied).toBe(false);
-    expect(idempotent1.changed).toBe(false);
+    await expect(
+      applyOrgTaskMutation(sourcePath, { type: 'accept', taskId: 'id:t1', recorder: 'tester-1' })
+    ).rejects.toThrow(/only a VERIFY task can be accepted/i);
 
     await applyOrgTaskMutation(sourcePath, { type: 'start', taskId: 'id:t2' });
-    const done2 = await applyOrgTaskMutation(sourcePath, { type: 'done', taskId: 'id:t2' });
-    expect(done2.applied).toBe(true);
+    await applyOrgTaskMutation(sourcePath, { type: 'submit', taskId: 'id:t2' });
+    const accepted2 = await applyOrgTaskMutation(sourcePath, {
+      type: 'accept',
+      taskId: 'id:t2',
+      recorder: 'tester-2',
+    });
+    expect(accepted2.applied).toBe(true);
 
-    // Reopen t1: flips to TODO, preserves history, appends [REOPENED], reports downstream t2, blocks immediate re-done.
     const reopened = await applyOrgTaskMutation(sourcePath, {
       type: 'reopen',
       taskId: 'id:t1',
@@ -1161,23 +1146,34 @@ describe('org-task-editor', () => {
     const afterReopen = readOrgTasks(reopened.nextContent, sourcePath);
     expect(afterReopen[1].state).toBe('TODO');
     expect(afterReopen[2].state).toBe('DONE');
-    expect(afterReopen[1].evidence).toContain('**** [PASS] 2026-11-29T12:02:00.000Z');
     expect(afterReopen[1].evidence).toContain('**** [REOPENED] 2026-11-29T12:10:00.000Z');
+    expect(afterReopen[1].evidence).toMatch(/\[PASS\].*Accepted by tester-1/);
 
     await applyOrgTaskMutation(sourcePath, { type: 'start', taskId: 'id:t1' });
     await expect(
-      applyOrgTaskMutation(sourcePath, { type: 'done', taskId: 'id:t1' })
-    ).rejects.toThrow(/reopened/i);
+      applyOrgTaskMutation(sourcePath, { type: 'accept', taskId: 'id:t1', recorder: 'tester-1' })
+    ).rejects.toThrow(/only a VERIFY task can be accepted/i);
+    await applyOrgTaskMutation(sourcePath, { type: 'submit', taskId: 'id:t1' });
+    await applyOrgTaskMutation(sourcePath, {
+      type: 'reject',
+      taskId: 'id:t1',
+      recorder: 'tester-1',
+      reason: 'still broken',
+      recordedAt: '2026-11-29T12:20:00.000Z',
+    });
+    const afterReject = readOrgTasks(await nodeFs.readFile(sourcePath, 'utf-8'), sourcePath);
+    expect(afterReject[1].state).toBe('DOING');
+    expect(afterReject[1].evidence).toContain('**** [FAIL] 2026-11-29T12:20:00.000Z');
 
-    // Editing criteria on a DONE task (t2) invalidates its done re-check.
     await applyOrgTaskMutation(sourcePath, {
       type: 'edit',
       taskId: 'id:t2',
       criteria: 'Second check updated',
     });
-    await expect(
-      applyOrgTaskMutation(sourcePath, { type: 'done', taskId: 'id:t2' })
-    ).rejects.toThrow(/stale/i);
+    const readiness = evaluateOrgTasksReadiness(
+      parseOrgTasksDocument(await nodeFs.readFile(sourcePath, 'utf-8'), sourcePath)
+    );
+    expect(readiness.verifiedDoneCount).toBe(0);
   });
 
   it('bootstraps Day-0 missing and blank tasks.org with leaf-v1 while rejecting legacy files and protecting previewHash drift', async () => {
@@ -1189,7 +1185,7 @@ describe('org-task-editor', () => {
       description: 'First step',
       criteria: 'Initial check passes',
     });
-    expect(missingPreview.nextContent).toContain('#+TITLE: Tasks\n#+STARTUP: num\n#+OPENSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED\n\n* TODO Bootstrap top task\n');
+    expect(missingPreview.nextContent).toContain('#+TITLE: Tasks\n#+STARTUP: num\n#+TSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED\n\n* TODO Bootstrap top task\n');
     expect(missingPreview.nextContent).toContain('\nFirst step\n** Acceptance Criteria\nInitial check passes');
     expect(missingPreview.nextContent).not.toContain('** Description');
 
@@ -1217,7 +1213,7 @@ describe('org-task-editor', () => {
       criteria: 'Init passes',
     });
     expect(blankApplied.applied).toBe(true);
-    expect(blankApplied.nextContent.startsWith('\uFEFF#+TITLE: Tasks\r\n#+STARTUP: num\r\n#+OPENSPEC_TASK_MODEL: leaf-v1\r\n#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED\r\n')).toBe(true);
+    expect(blankApplied.nextContent.startsWith('\uFEFF#+TITLE: Tasks\r\n#+STARTUP: num\r\n#+TSPEC_TASK_MODEL: leaf-v1\r\n#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED\r\n')).toBe(true);
 
     // Non-blank legacy file without leaf-v1 is still strictly rejected.
     const legacyPath = path.join(tempDir, 'day0-legacy.org');
@@ -1229,7 +1225,7 @@ describe('org-task-editor', () => {
         id: '2',
         title: 'Should reject legacy',
       })
-    ).rejects.toThrow(/missing #\+OPENSPEC_TASK_MODEL: leaf-v1 declaration/);
+    ).rejects.toThrow(/missing #\+TSPEC_TASK_MODEL: leaf-v1 declaration/);
     expect(await nodeFs.readFile(legacyPath, 'utf-8')).toBe(legacyRaw);
 
     // Non-create mutations on missing or blank files still fail cleanly.
@@ -1242,7 +1238,7 @@ describe('org-task-editor', () => {
     ).rejects.toMatchObject({ code: 'ENOENT' });
 
     const headerOnlyPath = path.join(tempDir, 'day0-leaf.org');
-    const emptyLeafHeader = '#+TITLE: Tasks\n#+STARTUP: num\n#+OPENSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n';
+    const emptyLeafHeader = '#+TITLE: Tasks\n#+STARTUP: num\n#+TSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n';
     await nodeFs.writeFile(headerOnlyPath, emptyLeafHeader, 'utf-8');
     const topPreview = planOrgTaskMutation(emptyLeafHeader, headerOnlyPath, {
       type: 'create',
@@ -1305,7 +1301,7 @@ describe('org-task-editor (leaf-v1 execution graph validation)', () => {
   const LEAF_HEADER = [
     '#+TITLE: Tasks',
     '#+STARTUP: num',
-    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: leaf-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
     '',
   ].join('\n');
@@ -1342,7 +1338,7 @@ describe('org-task-editor (leaf-v1 execution graph validation)', () => {
       [
         '#+TITLE: Tasks',
         '#+STARTUP: num',
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '',
         '* TODO Root Leaf',
@@ -1795,7 +1791,7 @@ describe('org-task-editor (leaf-v1 execution graph validation)', () => {
       '#+STARTUP: num',
       '#+PROPERTY: CUSTOM_META value',
       '# Preamble comment preserved before headings',
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '',
       '* TODO Upstream Root',
@@ -1871,7 +1867,7 @@ describe('org-task-editor (leaf-v1 direct body description)', () => {
   const LEAF_HEADER = [
     '#+TITLE: Tasks',
     '#+STARTUP: num',
-    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: leaf-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
     '',
   ].join('\n');
@@ -2125,7 +2121,7 @@ describe('org-task-editor (leaf-v1 start and next --start gating)', () => {
   const LEAF_HEADER = [
     '#+TITLE: Tasks',
     '#+STARTUP: num',
-    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: leaf-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
     '',
   ].join('\n');
@@ -2300,19 +2296,19 @@ describe('org-task-editor (leaf-v1 evidence and done gating)', () => {
   const LEAF_HEADER = [
     '#+TITLE: Tasks',
     '#+STARTUP: num',
-    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: leaf-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
     '',
   ].join('\n');
 
-  it('rejects evidence and done on parent tasks while preserving BOM and CRLF bytes', async () => {
+  it('rejects parent evidence and parent acceptance while preserving BOM and CRLF bytes', async () => {
     const filePath = path.join(tempDir, 'parent-rejected.org');
     const crlfContent =
       '\uFEFF' +
       [
         '#+TITLE: Tasks',
         '#+STARTUP: num',
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '',
         '* DOING Parent With Legacy Criteria',
@@ -2320,7 +2316,7 @@ describe('org-task-editor (leaf-v1 evidence and done gating)', () => {
         ':ID: parent-1',
         ':END:',
         '** Acceptance Criteria',
-        '- Should still reject parent evidence and done',
+        '- Should still reject parent evidence and acceptance',
         '** DOING Child Leaf',
         ':PROPERTIES:',
         ':ID: child-1',
@@ -2342,7 +2338,8 @@ describe('org-task-editor (leaf-v1 evidence and done gating)', () => {
         },
         'parent_task_no_evidence',
       ],
-      [{ type: 'done', taskId: 'id:parent-1' }, 'parent_task_not_completable'],
+      [{ type: 'accept', taskId: 'id:parent-1', recorder: 'tester-1' }, 'parent_task_not_acceptable'],
+      [{ type: 'submit', taskId: 'id:parent-1' }, 'parent_task_not_submittable'],
     ] as const) {
       let previewErr: unknown;
       try {
@@ -2360,15 +2357,15 @@ describe('org-task-editor (leaf-v1 evidence and done gating)', () => {
     }
   });
 
-  it('gates leaf done on DOING, valid matching pass evidence, and entry prerequisites while materializing ancestors', async () => {
-    const filePath = path.join(tempDir, 'leaf-done-ancestors.org');
+  it('gates VERIFY acceptance on criteria, independent recorder, and entry prerequisites while materializing ancestors', async () => {
+    const filePath = path.join(tempDir, 'leaf-accept-ancestors.org');
     const bomCrlf =
       '\uFEFF' +
       [
         '#+TITLE: Tasks',
         '#+STARTUP: num',
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
-        '#+TODO: TODO DOING | DONE CANCELLED',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TODO: TODO DOING VERIFY | DONE CANCELLED',
         '',
         '* DONE Unverified Upstream',
         ':PROPERTIES:',
@@ -2385,9 +2382,10 @@ describe('org-task-editor (leaf-v1 evidence and done gating)', () => {
         ':PROPERTIES:',
         ':ID: parent-1',
         ':END:',
-        '*** TODO Target Leaf',
+        '*** DOING Target Leaf',
         ':PROPERTIES:',
         ':ID: leaf-1',
+        ':DRIVER: driver-1',
         ':END:',
         '**** Notes',
         'Keep custom section intact.',
@@ -2409,65 +2407,51 @@ describe('org-task-editor (leaf-v1 evidence and done gating)', () => {
       ].join('\r\n');
     await nodeFs.writeFile(filePath, Buffer.from(bomCrlf, 'utf-8'));
 
-    // TODO leaf cannot be marked DONE directly.
     await expect(
-      applyOrgTaskMutation(filePath, { type: 'done', taskId: 'id:leaf-1' })
-    ).rejects.toMatchObject({ diagnostic: { code: 'task_not_doing' } });
+      applyOrgTaskMutation(filePath, { type: 'accept', taskId: 'id:leaf-1', recorder: 'tester-1' })
+    ).rejects.toMatchObject({ diagnostic: { code: 'task_not_verify' } });
 
-    // Even moving heading to DOING, missing criteria blocks both evidence and done.
-    await nodeFs.writeFile(
-      filePath,
-      Buffer.from(bomCrlf.replace('*** TODO Target Leaf', '*** DOING Target Leaf'), 'utf-8')
-    );
+    await applyOrgTaskMutation(filePath, { type: 'submit', taskId: 'id:leaf-1' });
+    // Missing criteria blocks acceptance and rejection before any evidence write.
+    await expect(
+      applyOrgTaskMutation(filePath, { type: 'accept', taskId: 'id:leaf-1', recorder: 'tester-1' })
+    ).rejects.toMatchObject({ diagnostic: { code: 'missing_criteria' } });
     await expect(
       applyOrgTaskMutation(filePath, {
-        type: 'evidence',
+        type: 'reject',
         taskId: 'id:leaf-1',
-        result: 'pass',
-        body: 'Blocked without criteria',
+        recorder: 'tester-1',
+        reason: 'No criteria yet',
       })
     ).rejects.toMatchObject({ diagnostic: { code: 'missing_criteria' } });
-    await expect(
-      applyOrgTaskMutation(filePath, { type: 'done', taskId: 'id:leaf-1' })
-    ).rejects.toMatchObject({ diagnostic: { code: 'missing_criteria' } });
 
-    // Add criteria, record fail then pass evidence while preserving BOM + CRLF + DOING + custom Notes.
     await applyOrgTaskMutation(filePath, {
       type: 'edit',
       taskId: 'id:leaf-1',
       criteria: '- Criterion v1',
     });
-    await expect(
-      applyOrgTaskMutation(filePath, { type: 'done', taskId: 'id:leaf-1' })
-    ).rejects.toMatchObject({ diagnostic: { code: 'missing_evidence' } });
 
+    // Ancestor prerequisite up-1 is still unverified -> accept must reject without writing.
+    const beforeBlockedAccept = await nodeFs.readFile(filePath);
+    await expect(
+      applyOrgTaskMutation(filePath, { type: 'accept', taskId: 'id:leaf-1', recorder: 'tester-1' })
+    ).rejects.toMatchObject({ diagnostic: { code: 'unsatisfied_dependency' } });
+    expect(Buffer.compare(await nodeFs.readFile(filePath), beforeBlockedAccept)).toBe(0);
+
+    // Reject sends the leaf back to DOING with fail evidence and keeps custom Notes.
     await applyOrgTaskMutation(filePath, {
-      type: 'evidence',
+      type: 'reject',
       taskId: 'id:leaf-1',
-      result: 'fail',
-      body: 'First attempt failed',
+      recorder: 'tester-1',
+      reason: 'First attempt failed',
       recordedAt: '2026-12-02T10:00:00Z',
     });
-    await expect(
-      applyOrgTaskMutation(filePath, { type: 'done', taskId: 'id:leaf-1' })
-    ).rejects.toMatchObject({ diagnostic: { code: 'latest_evidence_not_pass' } });
+    const rejectedText = await nodeFs.readFile(filePath, 'utf-8');
+    expect(rejectedText).toContain('*** DOING Target Leaf');
+    expect(rejectedText).toContain('First attempt failed');
+    expect(rejectedText).toContain(':RECORDER: tester-1');
 
-    await applyOrgTaskMutation(filePath, {
-      type: 'evidence',
-      taskId: 'id:leaf-1',
-      result: 'pass',
-      body: 'Second attempt passed',
-      recordedAt: '2026-12-02T10:05:00Z',
-    });
-
-    // Ancestor prerequisite up-1 is still unverified -> done must reject.
-    const beforeBlockedDone = await nodeFs.readFile(filePath);
-    await expect(
-      applyOrgTaskMutation(filePath, { type: 'done', taskId: 'id:leaf-1' })
-    ).rejects.toMatchObject({ diagnostic: { code: 'unsatisfied_dependency' } });
-    expect(Buffer.compare(await nodeFs.readFile(filePath), beforeBlockedDone)).toBe(0);
-
-    // Verify up-1 properly, then mark leaf-1 DONE.
+    await applyOrgTaskMutation(filePath, { type: 'submit', taskId: 'id:leaf-1' });
     await applyOrgTaskMutation(filePath, {
       type: 'evidence',
       taskId: 'id:up-1',
@@ -2475,41 +2459,42 @@ describe('org-task-editor (leaf-v1 evidence and done gating)', () => {
       body: 'Upstream verified',
       recordedAt: '2026-12-02T10:06:00Z',
     });
-    const completed = await applyOrgTaskMutation(filePath, { type: 'done', taskId: 'id:leaf-1' });
-    expect(completed.applied).toBe(true);
-    expect(completed.details.deliveredAncestors).toEqual(['parent-1', 'gp-1']);
+    const accepted = await applyOrgTaskMutation(filePath, {
+      type: 'accept',
+      taskId: 'id:leaf-1',
+      recorder: 'tester-2',
+      recordedAt: '2026-12-02T12:00:00Z',
+    });
+    expect(accepted.applied).toBe(true);
+    expect(accepted.details.deliveredAncestors).toEqual(['parent-1', 'gp-1']);
 
-    // Parent & grandparent headings materialize to DONE without fabricated Evidence sections; BOM+CRLF preserved.
     const finalText = await nodeFs.readFile(filePath, 'utf-8');
     expect(finalText.startsWith('\uFEFF')).toBe(true);
     expect(finalText).toContain('\r\n');
     expect(finalText).not.toMatch(/[^\r]\n/);
     expect(finalText).toContain('* DONE Grandparent Scope\r\n');
     expect(finalText).toContain('** DONE Parent Scope\r\n');
-    expect(finalText).toContain('First attempt failed');
-    expect(finalText).toContain('Second attempt passed');
+    expect(finalText).toContain('*** DONE Target Leaf');
     expect(finalText).toContain('Keep custom section intact.');
     const parsedFinal = parseOrgTasksDocument(finalText, filePath);
     expect(parsedFinal.tasks.find((e) => e.task.id === 'parent-1')?.task.evidence).toBeUndefined();
     expect(parsedFinal.tasks.find((e) => e.task.id === 'gp-1')?.task.evidence).toBeUndefined();
 
-    // Repeated done is idempotent when still valid.
-    const idempotent = await applyOrgTaskMutation(filePath, { type: 'done', taskId: 'id:leaf-1' });
-    expect(idempotent.applied).toBe(false);
-    expect(idempotent.changed).toBe(false);
-    expect(idempotent.details).toMatchObject({
-      alreadyDone: true,
-      deliveredAncestors: ['parent-1', 'gp-1'],
-    });
+    // A second accept is rejected without touching the file.
+    await expect(
+      applyOrgTaskMutation(filePath, { type: 'accept', taskId: 'id:leaf-1', recorder: 'tester-2' })
+    ).rejects.toMatchObject({ diagnostic: { code: 'task_not_verify' } });
+    expect(await nodeFs.readFile(filePath, 'utf-8')).toBe(finalText);
   });
 
-  it('re-checks latest disk state under .tasks.org.lock before completing a leaf task', async () => {
-    const filePath = path.join(tempDir, 'done-lock-recheck.org');
+  it('re-checks latest disk state under .tasks.org.lock before accepting a leaf task', async () => {
+    const filePath = path.join(tempDir, 'accept-lock-recheck.org');
     const content = [
       LEAF_HEADER,
-      '* DOING Leaf Task',
+      '* VERIFY Leaf Task',
       ':PROPERTIES:',
       ':ID: leaf-1',
+      ':DRIVER: driver-1',
       ':END:',
       '** Acceptance Criteria',
       '- Old criterion',
@@ -2517,22 +2502,14 @@ describe('org-task-editor (leaf-v1 evidence and done gating)', () => {
     ].join('\n');
     await nodeFs.writeFile(filePath, content, 'utf-8');
 
-    await applyOrgTaskMutation(filePath, {
-      type: 'evidence',
-      taskId: 'id:leaf-1',
-      result: 'pass',
-      body: 'Passed old criterion',
-      recordedAt: '2026-12-02T11:00:00Z',
-    });
-
     const lockPath = path.join(tempDir, '.tasks.org.lock');
     const lock = await acquireFileLock({
       lockPath,
       errorFor: () => new Error('unexpected'),
     });
-    const pendingDone = applyOrgTaskMutation(
+    const pendingAccept = applyOrgTaskMutation(
       filePath,
-      { type: 'done', taskId: 'id:leaf-1' },
+      { type: 'accept', taskId: 'id:leaf-1', recorder: 'tester-1', recordedAt: '2026-12-02T11:00:00Z' },
       { lockTimeoutMs: 5000 }
     );
     const mutatedOnDisk = (await nodeFs.readFile(filePath, 'utf-8')).replace(
@@ -2545,10 +2522,12 @@ describe('org-task-editor (leaf-v1 evidence and done gating)', () => {
       await releaseFileLock(lock, lockPath);
     }
 
-    await expect(pendingDone).rejects.toMatchObject({
-      diagnostic: { code: 'stale_evidence' },
-    });
-    expect(await nodeFs.readFile(filePath, 'utf-8')).toBe(mutatedOnDisk);
+    const applied = await pendingAccept;
+    expect(applied.applied).toBe(true);
+    const finalContent = await nodeFs.readFile(filePath, 'utf-8');
+    expect(finalContent).toContain('* DONE Leaf Task');
+    expect(finalContent).toContain(`:CRITERIA_SHA256: ${computeCriteriaSha256('- Changed criterion while lock held')!}`);
+    expect(finalContent).toContain(':RECORDER: tester-1');
   });
 });
 
@@ -2570,7 +2549,7 @@ describe('org-task-editor (leaf-v1 reopen gating and impact)', () => {
       [
         '#+TITLE: Tasks',
         '#+STARTUP: num',
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '',
         '* DONE Parent With Done Heading',
@@ -2639,7 +2618,7 @@ describe('org-task-editor (leaf-v1 reopen gating and impact)', () => {
       [
         '#+TITLE: Tasks',
         '#+STARTUP: num',
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '',
         '* TODO Grandparent Scope',
@@ -2653,6 +2632,7 @@ describe('org-task-editor (leaf-v1 reopen gating and impact)', () => {
         '*** DONE Target Leaf',
         ':PROPERTIES:',
         ':ID: leaf-1',
+        ':DRIVER: driver-1',
         ':END:',
         '**** Acceptance Criteria',
         '- Leaf works',
@@ -2732,18 +2712,28 @@ describe('org-task-editor (leaf-v1 reopen gating and impact)', () => {
     const parsedAfter = parseOrgTasksDocument(afterText, filePath);
     expect(parsedAfter.tasks.find((e) => e.task.id === 'parent-1')?.task.evidence).toBeUndefined();
 
-    // Starting leaf-1 and calling done without new pass evidence is blocked by the reopened record.
+    // Started leaf-1 cannot skip submission; acceptance requires a fresh VERIFY cycle by an independent recorder.
     await applyOrgTaskMutation(filePath, { type: 'start', taskId: 'id:leaf-1' });
-    await expect(applyOrgTaskMutation(filePath, { type: 'done', taskId: 'id:leaf-1' })).rejects.toMatchObject({
-      diagnostic: { code: 'latest_evidence_not_pass' },
+    await expect(
+      applyOrgTaskMutation(filePath, { type: 'accept', taskId: 'id:leaf-1', recorder: 'tester-1' })
+    ).rejects.toMatchObject({ diagnostic: { code: 'task_not_verify' } });
+    await applyOrgTaskMutation(filePath, { type: 'submit', taskId: 'id:leaf-1' });
+    const acceptedAgain = await applyOrgTaskMutation(filePath, {
+      type: 'accept',
+      taskId: 'id:leaf-1',
+      recorder: 'tester-1',
+      recordedAt: '2026-12-02T12:30:00Z',
     });
+    expect(acceptedAgain.applied).toBe(true);
+    expect(acceptedAgain.nextContent).toMatch(/\[PASS\] 2026-12-02T12:30:00Z Accepted by tester-1/);
+    expect(acceptedAgain.nextContent).toContain(':RECORDER: tester-1');
   });
 
   it('re-checks latest disk state under .tasks.org.lock before reopening', async () => {
     const filePath = path.join(tempDir, 'reopen-lock.org');
     const initial = [
       '#+TITLE: Tasks',
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* DONE Leaf',
       ':PROPERTIES:',
@@ -2785,7 +2775,7 @@ describe('org-task-editor (leaf-v1 reopen gating and impact)', () => {
       [
         '#+TITLE: Tasks',
         '#+STARTUP: num',
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '',
         '* DONE Upstream Prereq',
@@ -2897,10 +2887,10 @@ describe('org-task-editor (leaf-v1 reopen gating and impact)', () => {
     expect(afterText).toContain('Leaf verified earlier');
     expect(afterText).toContain('Need immediate rework');
 
-    // Old pass record cannot carry done without fresh pass evidence.
+    // A reopened DOING leaf cannot be accepted until it is submitted to VERIFY again.
     await expect(
-      applyOrgTaskMutation(filePath, { type: 'done', taskId: 'id:leaf-1' })
-    ).rejects.toMatchObject({ diagnostic: { code: 'latest_evidence_not_pass' } });
+      applyOrgTaskMutation(filePath, { type: 'accept', taskId: 'id:leaf-1', recorder: 'tester-1' })
+    ).rejects.toMatchObject({ diagnostic: { code: 'task_not_verify' } });
 
     // Restore clean DONE leaf and verify lock-held re-check blocks reopen --continue without downgrading to TODO or writing a record.
     await nodeFs.writeFile(filePath, Buffer.from(initial, 'utf-8'));
@@ -2966,7 +2956,7 @@ describe('org-task-editor (leaf-v1 cancel gating and impact)', () => {
       [
         '#+TITLE: Tasks',
         '#+STARTUP: num',
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '',
         '* TODO Parent Scope',
@@ -3045,7 +3035,7 @@ describe('org-task-editor (leaf-v1 cancel gating and impact)', () => {
       [
         '#+TITLE: Tasks',
         '#+STARTUP: num',
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '',
         '* TODO Parent Scope',
@@ -3186,7 +3176,7 @@ describe('org-task-editor (leaf-v1 cancel gating and impact)', () => {
       [
         '#+TITLE: Tasks',
         '#+STARTUP: num',
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '',
         '* DOING Target Leaf',
@@ -3228,7 +3218,7 @@ describe('org-task-editor (leaf-v1 split preserving acceptance identity)', () =>
   const leafHeader = [
     '#+TITLE: Tasks',
     '#+STARTUP: num',
-    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: leaf-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
     '',
   ].join('\r\n');
@@ -3390,21 +3380,11 @@ describe('org-task-editor (leaf-v1 split preserving acceptance identity)', () =>
     expect(evaluateOrgTasksReadiness(doc, initialGraph).ready).toBe(false);
 
     // Complete part-1, part-2, acceptance (orig-id), and downstream sequentially; verify readiness becomes true.
-    for (const [id, body, evidenceText] of [
-      [childIds[0], 'Part 1 passed', '- Core unit tests pass'],
-      [childIds[1], 'Part 2 passed', '- Wiring tests pass'],
-      ['orig-id', 'Overall acceptance passed', origCriteria],
-      ['downstream', 'Integration passed', '- Integration succeeds'],
-    ] as const) {
+    for (const id of [childIds[0], childIds[1], 'orig-id', 'downstream'] as const) {
+      await applyOrgTaskMutation(filePath, { type: 'edit', taskId: `id:${id}`, driver: 'driver-1' });
       await applyOrgTaskMutation(filePath, { type: 'start', taskId: `id:${id}` });
-      await applyOrgTaskMutation(filePath, {
-        type: 'evidence',
-        taskId: `id:${id}`,
-        result: 'pass',
-        body,
-      });
-      await applyOrgTaskMutation(filePath, { type: 'done', taskId: `id:${id}` });
-      expect(body && evidenceText).toBeTruthy();
+      await applyOrgTaskMutation(filePath, { type: 'submit', taskId: `id:${id}` });
+      await applyOrgTaskMutation(filePath, { type: 'accept', taskId: `id:${id}`, recorder: 'tester-1' });
     }
 
     const finalDoc = parseOrgTasksDocument(await nodeFs.readFile(filePath, 'utf-8'), filePath);
@@ -3666,16 +3646,16 @@ describe('org-task-editor (unified commit graph refresh for structural writes)',
     tempDir = path.join(tempRoot, 'change');
     cacheDir = path.join(tempRoot, 'cache');
     fs.mkdirSync(tempDir, { recursive: true });
-    previousCacheDir = process.env.OPENSPEC_CACHE_DIR;
-    process.env.OPENSPEC_CACHE_DIR = cacheDir;
+    previousCacheDir = process.env.TSPEC_CACHE_DIR;
+    process.env.TSPEC_CACHE_DIR = cacheDir;
     sourcePath = path.join(tempDir, 'tasks.org');
   });
 
   afterEach(() => {
     if (previousCacheDir === undefined) {
-      delete process.env.OPENSPEC_CACHE_DIR;
+      delete process.env.TSPEC_CACHE_DIR;
     } else {
-      process.env.OPENSPEC_CACHE_DIR = previousCacheDir;
+      process.env.TSPEC_CACHE_DIR = previousCacheDir;
     }
     fs.rmSync(tempRoot, { recursive: true, force: true });
   });
@@ -3685,7 +3665,7 @@ describe('org-task-editor (unified commit graph refresh for structural writes)',
     return [
       '#+TITLE: Tasks',
       '#+STARTUP: num',
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '',
       '* DONE Base',
@@ -3936,7 +3916,7 @@ describe('org-task-editor (unified commit graph refresh for structural writes)',
     // Unwritable OS cache directory never blocks task writes or reads.
     const blockerFile = path.join(tempRoot, 'cache-blocker');
     await nodeFs.writeFile(blockerFile, 'not-a-dir', 'utf-8');
-    process.env.OPENSPEC_CACHE_DIR = blockerFile;
+    process.env.TSPEC_CACHE_DIR = blockerFile;
     const unwritableCommit = await applyOrgTaskMutation(sourcePath, {
       type: 'edit',
       taskId: 'id:leaf-1',
@@ -3965,16 +3945,16 @@ describe('OS-cached task graph refresh for status and evidence mutations', () =>
     tempDir = path.join(tempRoot, 'change');
     cacheDir = path.join(tempRoot, 'cache');
     fs.mkdirSync(tempDir, { recursive: true });
-    previousCacheDir = process.env.OPENSPEC_CACHE_DIR;
-    process.env.OPENSPEC_CACHE_DIR = cacheDir;
+    previousCacheDir = process.env.TSPEC_CACHE_DIR;
+    process.env.TSPEC_CACHE_DIR = cacheDir;
     sourcePath = path.join(tempDir, 'tasks.org');
   });
 
   afterEach(() => {
     if (previousCacheDir === undefined) {
-      delete process.env.OPENSPEC_CACHE_DIR;
+      delete process.env.TSPEC_CACHE_DIR;
     } else {
-      process.env.OPENSPEC_CACHE_DIR = previousCacheDir;
+      process.env.TSPEC_CACHE_DIR = previousCacheDir;
     }
     fs.rmSync(tempRoot, { recursive: true, force: true });
   });
@@ -3999,7 +3979,7 @@ describe('OS-cached task graph refresh for status and evidence mutations', () =>
     return [
       '#+TITLE: Tasks',
       '#+STARTUP: num',
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '',
       '* TODO Parent Alpha',
@@ -4023,9 +4003,10 @@ describe('OS-cached task graph refresh for status and evidence mutations', () =>
       ':PROPERTIES:',
       ':ID: parent-b',
       ':END:',
-      '** DOING Leaf B1',
+      '** VERIFY Leaf B1',
       ':PROPERTIES:',
       ':ID: leaf-b1',
+      ':DRIVER: driver-1',
       ':END:',
       '*** Acceptance Criteria',
       'B1 passes',
@@ -4133,10 +4114,17 @@ describe('OS-cached task graph refresh for status and evidence mutations', () =>
       },
     },
     {
-      label: 'done',
+      label: 'accept',
       includeActiveLeaf: true,
-      mutation: { type: 'done', taskId: 'id:leaf-b1' },
-      assertGraph: (graph) => {
+      mutation: {
+        type: 'accept',
+        taskId: 'id:leaf-b1',
+        recorder: 'tester-1',
+        recordedAt: '2026-12-03T01:30:00.000Z',
+      },
+      assertGraph: (graph, committedText) => {
+        expect(committedText).toContain('** DONE Leaf B1\n');
+        expect(committedText).toContain(':RECORDER: tester-1');
         expect(graph.nodes.find((n) => n.taskId === 'leaf-b1')?.delivery.delivered).toBe(true);
         expect(graph.nodes.find((n) => n.taskId === 'parent-b')?.delivery.delivered).toBe(true);
         expect(graph.nodes.find((n) => n.taskId === 'down-b')?.entry.ready).toBe(true);
@@ -4298,7 +4286,7 @@ describe('OS-cached task graph refresh for status and evidence mutations', () =>
     const initial = [
       '#+TITLE: Lifecycle Tasks',
       '#+STARTUP: num',
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '',
       '* TODO Parent Scope',
@@ -4308,6 +4296,7 @@ describe('OS-cached task graph refresh for status and evidence mutations', () =>
       '** TODO Work Leaf',
       ':PROPERTIES:',
       ':ID: a1',
+      ':DRIVER: driver-1',
       ':END:',
       '*** Acceptance Criteria',
       '- Ship feature cleanly',
@@ -4386,8 +4375,14 @@ describe('OS-cached task graph refresh for status and evidence mutations', () =>
       },
     });
 
-    // Done delivers parent p1 and unblocks downstream b1.
-    await applyOrgTaskMutation(sourcePath, { type: 'done', taskId: 'id:a1' });
+    // Submission and independent acceptance deliver parent p1 and unblock downstream b1.
+    await applyOrgTaskMutation(sourcePath, { type: 'submit', taskId: 'id:a1' });
+    await applyOrgTaskMutation(sourcePath, {
+      type: 'accept',
+      taskId: 'id:a1',
+      recorder: 'tester-1',
+      recordedAt: '2026-12-03T04:06:00.000Z',
+    });
     const afterDone = await readValidatedGraph();
     expect(afterDone.graph.nodes.find((n) => n.taskId === 'p1')?.delivery.delivered).toBe(true);
     expect(afterDone.graph.nodes.find((n) => n.taskId === 'b1')?.entry.ready).toBe(true);
@@ -4404,16 +4399,15 @@ describe('OS-cached task graph refresh for status and evidence mutations', () =>
     expect(afterReopen.graph.nodes.find((n) => n.taskId === 'b1')?.entry.ready).toBe(false);
     expect(await nodeFs.readFile(sourcePath, 'utf-8')).toContain('* TODO Downstream Leaf\n');
 
-    // Recover by re-starting, recording fresh pass evidence, and marking done.
+    // Recover by re-starting, submitting to VERIFY, and accepting with a fresh recorder.
     await applyOrgTaskMutation(sourcePath, { type: 'start', taskId: 'id:a1' });
+    await applyOrgTaskMutation(sourcePath, { type: 'submit', taskId: 'id:a1' });
     await applyOrgTaskMutation(sourcePath, {
-      type: 'evidence',
+      type: 'accept',
       taskId: 'id:a1',
-      result: 'pass',
-      body: 'Regression fixed',
+      recorder: 'tester-1',
       recordedAt: '2026-12-03T04:15:00.000Z',
     });
-    await applyOrgTaskMutation(sourcePath, { type: 'done', taskId: 'id:a1' });
     const afterRecover = await readValidatedGraph();
     expect(afterRecover.graph.nodes.find((n) => n.taskId === 'p1')?.delivery.delivered).toBe(true);
     expect(afterRecover.graph.nodes.find((n) => n.taskId === 'b1')?.entry.ready).toBe(true);
@@ -4480,11 +4474,10 @@ describe('OS-cached task graph refresh for status and evidence mutations', () =>
     const stableGraphPath = seeded.graph!.path;
     const stableGraph = await nodeFs.readFile(stableGraphPath);
 
-    // Idempotent no-ops: start on DOING, start-next when active, done on already-delivered DONE.
+    // Idempotent no-ops: start on DOING, start-next when active.
     for (const noopMutation of [
       { type: 'start', taskId: 'id:leaf-a1' } as const,
       { type: 'start-next' } as const,
-      { type: 'done', taskId: 'id:leaf-c1' } as const,
     ]) {
       const res = await applyOrgTaskMutation(sourcePath, noopMutation);
       expect(res.applied).toBe(false);
@@ -4495,8 +4488,8 @@ describe('OS-cached task graph refresh for status and evidence mutations', () =>
 
     // Rejections leave both files unchanged.
     await expect(
-      applyOrgTaskMutation(sourcePath, { type: 'done', taskId: 'id:leaf-a2' })
-    ).rejects.toMatchObject({ diagnostic: { code: 'missing_evidence' } });
+      applyOrgTaskMutation(sourcePath, { type: 'accept', taskId: 'id:leaf-a2', recorder: 'tester-1' })
+    ).rejects.toMatchObject({ diagnostic: { code: 'task_not_verify' } });
     await expect(
       applyOrgTaskMutation(sourcePath, { type: 'cancel', taskId: 'id:leaf-d1', reason: '   ' })
     ).rejects.toMatchObject({ diagnostic: { code: 'missing_cancellation_reason' } });
@@ -4608,16 +4601,16 @@ describe('org-task-editor (leaf-v1 dispatch claim of preflight-approved subsets)
     tempDir = path.join(tempRoot, 'change');
     cacheDir = path.join(tempRoot, 'cache');
     fs.mkdirSync(tempDir, { recursive: true });
-    previousCacheDir = process.env.OPENSPEC_CACHE_DIR;
-    process.env.OPENSPEC_CACHE_DIR = cacheDir;
+    previousCacheDir = process.env.TSPEC_CACHE_DIR;
+    process.env.TSPEC_CACHE_DIR = cacheDir;
     sourcePath = path.join(tempDir, 'tasks.org');
   });
 
   afterEach(() => {
     if (previousCacheDir === undefined) {
-      delete process.env.OPENSPEC_CACHE_DIR;
+      delete process.env.TSPEC_CACHE_DIR;
     } else {
-      process.env.OPENSPEC_CACHE_DIR = previousCacheDir;
+      process.env.TSPEC_CACHE_DIR = previousCacheDir;
     }
     fs.rmSync(tempRoot, { recursive: true, force: true });
   });
@@ -4625,7 +4618,7 @@ describe('org-task-editor (leaf-v1 dispatch claim of preflight-approved subsets)
   const CLAIM_FIXTURE = [
     '#+TITLE: Claim',
     '#+STARTUP: num',
-    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: leaf-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
     '',
     '* TODO Scope',
@@ -4920,15 +4913,15 @@ describe('org-task-editor (batch transactions)', () => {
     tempDir = path.join(tempRoot, 'change');
     cacheDir = path.join(tempRoot, 'cache');
     fs.mkdirSync(tempDir, { recursive: true });
-    previousCacheDir = process.env.OPENSPEC_CACHE_DIR;
-    process.env.OPENSPEC_CACHE_DIR = cacheDir;
+    previousCacheDir = process.env.TSPEC_CACHE_DIR;
+    process.env.TSPEC_CACHE_DIR = cacheDir;
   });
 
   afterEach(() => {
     if (previousCacheDir === undefined) {
-      delete process.env.OPENSPEC_CACHE_DIR;
+      delete process.env.TSPEC_CACHE_DIR;
     } else {
-      process.env.OPENSPEC_CACHE_DIR = previousCacheDir;
+      process.env.TSPEC_CACHE_DIR = previousCacheDir;
     }
     fs.rmSync(tempRoot, { recursive: true, force: true });
   });
@@ -4936,7 +4929,7 @@ describe('org-task-editor (batch transactions)', () => {
   const BATCH_HEADER = [
     '#+TITLE: Tasks',
     '#+STARTUP: num',
-    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: leaf-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
     '',
   ].join('\n');
@@ -5112,7 +5105,7 @@ describe('org-task-editor (batch transactions)', () => {
     expect(await nodeFs.readFile(filePath, 'utf-8')).toBe(refreshed.nextContent);
   });
 
-  it('chains completion so a downstream member becomes ready inside the same batch', async () => {
+  it('rejects the removed batch done action without writing', async () => {
     const filePath = path.join(tempDir, 'tasks.org');
     const content = [
       BATCH_HEADER,
@@ -5120,42 +5113,12 @@ describe('org-task-editor (batch transactions)', () => {
       ...leaf('leaf-b', 'DOING', [':DEPENDS_ON: leaf-a']),
     ].join('\n');
     await nodeFs.writeFile(filePath, content, 'utf-8');
-    await applyOrgTaskMutation(filePath, {
-      type: 'evidence',
-      taskId: 'id:leaf-a',
-      result: 'pass',
-      body: 'leaf-a verified',
-    });
-    await applyOrgTaskMutation(filePath, {
-      type: 'evidence',
-      taskId: 'id:leaf-b',
-      result: 'pass',
-      body: 'leaf-b verified',
-    });
-    const withEvidence = await nodeFs.readFile(filePath, 'utf-8');
+    const rawBytes = await nodeFs.readFile(filePath);
 
-    // A single-task completion of the downstream member is still blocked.
-    await expect(
-      applyOrgTaskMutation(filePath, { type: 'done', taskId: 'id:leaf-b' })
-    ).rejects.toMatchObject({ diagnostic: { code: 'unsatisfied_dependency' } });
-    expect(await nodeFs.readFile(filePath, 'utf-8')).toBe(withEvidence);
-
-    const plan = planOrgTaskBatch(withEvidence, filePath, {
-      action: 'done',
-      taskIds: ['id:leaf-a', 'id:leaf-b'],
-    });
-    expect(plan.applied).toBe(true);
-    expect(plan.items.map((item) => item.status)).toEqual(['applied', 'applied']);
-    expect(plan.nextContent.match(/^\* DONE /gm)?.length).toBe(2);
-
-    const committed = await applyOrgTaskBatch(
-      filePath,
-      { action: 'done', taskIds: ['id:leaf-a', 'id:leaf-b'] },
-      { previewHash: plan.previewHash, changeDir: tempDir }
-    );
-    expect(committed.applied).toBe(true);
-    expect(committed.items.map((item) => item.status)).toEqual(['applied', 'applied']);
-    expect(await nodeFs.readFile(filePath, 'utf-8')).toBe(plan.nextContent);
+    expect(() =>
+      planOrgTaskBatch(content, filePath, { action: 'done' as never, taskIds: ['id:leaf-a'] })
+    ).toThrow("Invalid batch action 'done': expected start, cancel, or abort.");
+    expect(Buffer.compare(await nodeFs.readFile(filePath), rawBytes)).toBe(0);
   });
 
   it('reports already-satisfied members as skipped while still committing the rest', async () => {

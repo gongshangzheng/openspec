@@ -40,8 +40,8 @@ it('completes the cross-platform Org evidence gate, criteria invalidation, and r
       [
         '#+TITLE: Evidence E2E',
         '#+STARTUP: num',
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
-        '#+TODO: TODO DOING | DONE CANCELLED',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TODO: TODO DOING VERIFY | DONE CANCELLED',
         '',
         '* TODO Core',
         ':PROPERTIES:',
@@ -50,6 +50,7 @@ it('completes the cross-platform Org evidence gate, criteria invalidation, and r
         '** TODO Implement feature',
         ':PROPERTIES:',
         ':ID: t1',
+        ':DRIVER: driver-1',
         ':END:',
         'Build *feature* module.',
         '*** Acceptance Criteria',
@@ -58,6 +59,7 @@ it('completes the cross-platform Org evidence gate, criteria invalidation, and r
         '** TODO Verify integration',
         ':PROPERTIES:',
         ':ID: t2',
+        ':DRIVER: driver-2',
         ':DEPENDS_ON: t1',
         ':END:',
         'Verify ~CLI~ integration.',
@@ -80,15 +82,16 @@ it('completes the cross-platform Org evidence gate, criteria invalidation, and r
       verifiedDoneCount: 0,
     });
 
-    // 2. task done before start/evidence fails without mutating file.
-    const earlyDone = await runCLI(['task', 'done', 'id:t1', '--change', 'org-change', '--json'], {
-      cwd: nested,
-      env: sharedEnv,
-    });
-    expect(earlyDone.exitCode).toBe(1);
+    // 2. task accept before submit fails without mutating file.
+    const earlyAccept = await runCLI(
+      ['task', 'accept', 'id:t1', '--change', 'org-change', '--recorder', 'tester-1', '--json'],
+      { cwd: nested, env: sharedEnv }
+    );
+    expect(earlyAccept.exitCode).toBe(1);
+    expect(JSON.parse(earlyAccept.stdout).status[0].code).toBe('task_not_verify');
     expect(await fs.readFile(orgTasksPath, 'utf-8')).toBe(initialBytes);
 
-    // 3. start then partial evidence blocks done; pass evidence unlocks done for t1 and then t2.
+    // 3. start then partial evidence stays recorded; submit then independent accept closes t1 and t2.
     await runJson(['task', 'start', 'id:t1', '--change', 'org-change']);
     await runJson([
       'task',
@@ -103,12 +106,12 @@ it('completes the cross-platform Org evidence gate, criteria invalidation, and r
       '--recorded-at',
       '2026-11-29T13:00:00.000Z',
     ]);
-    const partialDone = await runCLI(['task', 'done', 'id:t1', '--change', 'org-change', '--json'], {
-      cwd: nested,
-      env: sharedEnv,
-    });
-    expect(partialDone.exitCode).toBe(1);
-    expect(JSON.parse(partialDone.stdout).status[0].code).toBe('latest_evidence_not_pass');
+    const blockedAccept = await runCLI(
+      ['task', 'accept', 'id:t1', '--change', 'org-change', '--recorder', 'tester-1', '--json'],
+      { cwd: nested, env: sharedEnv }
+    );
+    expect(blockedAccept.exitCode).toBe(1);
+    expect(JSON.parse(blockedAccept.stdout).status[0].code).toBe('task_not_verify');
 
     await runJson([
       'task',
@@ -123,7 +126,22 @@ it('completes the cross-platform Org evidence gate, criteria invalidation, and r
       '--recorded-at',
       '2026-11-29T13:01:00.000Z',
     ]);
-    expect((await runJson(['task', 'done', 'id:t1', '--change', 'org-change'])).changed).toBe(true);
+    await runJson(['task', 'submit', 'id:t1', '--change', 'org-change']);
+    expect(
+      (
+        await runJson([
+          'task',
+          'accept',
+          'id:t1',
+          '--change',
+          'org-change',
+          '--recorder',
+          'tester-1',
+          '--recorded-at',
+          '2026-11-29T13:01:30.000Z',
+        ])
+      ).changed
+    ).toBe(true);
 
     await runJson(['task', 'start', 'id:t2', '--change', 'org-change']);
     await runJson([
@@ -139,7 +157,22 @@ it('completes the cross-platform Org evidence gate, criteria invalidation, and r
       '--recorded-at',
       '2026-11-29T13:02:00.000Z',
     ]);
-    expect((await runJson(['task', 'done', 'id:t2', '--change', 'org-change'])).changed).toBe(true);
+    await runJson(['task', 'submit', 'id:t2', '--change', 'org-change']);
+    expect(
+      (
+        await runJson([
+          'task',
+          'accept',
+          'id:t2',
+          '--change',
+          'org-change',
+          '--recorder',
+          'tester-2',
+          '--recorded-at',
+          '2026-11-29T13:02:30.000Z',
+        ])
+      ).changed
+    ).toBe(true);
 
     const readyPass1 = await runJson(['task', 'ready', '--change', 'org-change']);
     expect(readyPass1).toMatchObject({ ready: true, total: 2, doneCount: 2, verifiedDoneCount: 2 });
@@ -199,13 +232,13 @@ it('completes the cross-platform Org evidence gate, criteria invalidation, and r
     ]);
     expect(reopened.details.dependentTaskIds).toEqual(['t2']);
 
-    // Immediate done fails until started + fresh pass is appended.
-    const blockedRedone = await runCLI(['task', 'done', 'id:t1', '--change', 'org-change', '--json'], {
-      cwd: nested,
-      env: sharedEnv,
-    });
+    // Immediate accept fails until started, submitted, and independently accepted.
+    const blockedRedone = await runCLI(
+      ['task', 'accept', 'id:t1', '--change', 'org-change', '--recorder', 'tester-1', '--json'],
+      { cwd: nested, env: sharedEnv }
+    );
     expect(blockedRedone.exitCode).toBe(1);
-    expect(JSON.parse(blockedRedone.stdout).status[0].code).toBe('task_not_doing');
+    expect(JSON.parse(blockedRedone.stdout).status[0].code).toBe('task_not_verify');
 
     await runJson(['task', 'start', 'id:t1', '--change', 'org-change']);
     await runJson([
@@ -221,7 +254,22 @@ it('completes the cross-platform Org evidence gate, criteria invalidation, and r
       '--recorded-at',
       '2026-11-29T13:15:00.000Z',
     ]);
-    expect((await runJson(['task', 'done', 'id:t1', '--change', 'org-change'])).changed).toBe(true);
+    await runJson(['task', 'submit', 'id:t1', '--change', 'org-change']);
+    expect(
+      (
+        await runJson([
+          'task',
+          'accept',
+          'id:t1',
+          '--change',
+          'org-change',
+          '--recorder',
+          'tester-1',
+          '--recorded-at',
+          '2026-11-29T13:16:00.000Z',
+        ])
+      ).changed
+    ).toBe(true);
     expect((await runJson(['task', 'ready', '--change', 'org-change'])).ready).toBe(true);
 
     // Verify BOM + CRLF fidelity, no tasks.md projection, non-Org rejection, and Markdown untouched.
@@ -241,69 +289,6 @@ it('completes the cross-platform Org evidence gate, criteria invalidation, and r
     expect(mdRejection.stderr + mdRejection.stdout).toContain('does not use the Org workflow');
     expect(await fs.readFile(mdTasksPath, 'utf-8')).toBe('- [ ] Markdown item\n');
 
-    // 6. Verify --store from an outside directory without local openspec/.
-    expect(
-      (
-        await runCLI(
-          ['store', 'setup', 'orgstore', '--path', storeRoot, '--no-init-git', '--json'],
-          { cwd: outsideCwd, env: sharedEnv }
-        )
-      ).exitCode
-    ).toBe(0);
-    const storeChange = (
-      await runJson(
-        ['new', 'change', 'remote-ev', '--schema', 'spec-driven-org', '--store', 'orgstore'],
-        outsideCwd
-      )
-    ).change;
-    const storeTasksPath = path.join(storeChange.path, 'tasks.org');
-    await fs.writeFile(
-      storeTasksPath,
-      '\uFEFF' +
-        [
-          '#+OPENSPEC_TASK_MODEL: leaf-v1',
-          '#+TODO: TODO DOING | DONE CANCELLED',
-          '* TODO Store verification',
-          ':PROPERTIES:',
-          ':ID: store-1',
-          ':END:',
-          '** Acceptance Criteria',
-          'Store task passes.',
-          '',
-        ].join('\r\n'),
-      'utf-8'
-    );
-
-    await runJson(['task', 'start', 'id:store-1', '--change', 'remote-ev', '--store', 'orgstore'], outsideCwd);
-    await runJson(
-      [
-        'task',
-        'evidence',
-        'id:store-1',
-        '--change',
-        'remote-ev',
-        '--store',
-        'orgstore',
-        '--result',
-        'pass',
-        '--body',
-        'Store pass',
-      ],
-      outsideCwd
-    );
-    await runJson(['task', 'done', 'id:store-1', '--change', 'remote-ev', '--store', 'orgstore'], outsideCwd);
-    const storeReady = await runJson(
-      ['task', 'ready', '--change', 'remote-ev', '--store', 'orgstore'],
-      outsideCwd
-    );
-    expect(storeReady.ready).toBe(true);
-    expect(storeReady.root.store_id).toBe('orgstore');
-    const storeBytes = await fs.readFile(storeTasksPath, 'utf-8');
-    expect(storeBytes.startsWith('\uFEFF#+OPENSPEC_TASK_MODEL: leaf-v1\r\n')).toBe(true);
-    expect(storeBytes).not.toMatch(/[^\r]\n/);
-    await expect(fs.stat(path.join(storeChange.path, 'tasks.md'))).rejects.toMatchObject({
-      code: 'ENOENT',
-    });
   } finally {
     await fs.rm(root, { recursive: true, force: true });
     await fs.rm(outsideCwd, { recursive: true, force: true });

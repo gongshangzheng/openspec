@@ -18,7 +18,7 @@ let graphPath: string;
 let previousCwd: string;
 
 const header = [
-  '#+OPENSPEC_TASK_MODEL: leaf-v1',
+  '#+TSPEC_TASK_MODEL: leaf-v1',
   '#+TODO: TODO DOING | DONE CANCELLED',
 ];
 
@@ -49,7 +49,7 @@ function blockedSource(): string {
 beforeEach(async () => {
   previousCwd = process.cwd();
   cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-task-batch-'));
-  changeDir = path.join(cwd, 'openspec', 'changes', 'demo');
+  changeDir = path.join(cwd, 'tspec', 'changes', 'demo');
   await fs.mkdir(changeDir, { recursive: true });
   await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
   sourcePath = path.join(changeDir, 'tasks.org');
@@ -238,132 +238,23 @@ describe('tspec task batch (one lock, one atomic write)', () => {
     expect(process.exitCode).toBeUndefined();
   });
 
-  it('reports newlyReady for fan-in batch done in JSON and text, and omits it on preview', async () => {
-    const shaA = computeCriteriaSha256('A passes');
-    const shaB = computeCriteriaSha256('B passes');
-    await fs.writeFile(
-      sourcePath,
-      [
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
-        '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
-        '* DOING Batch A',
-        ':PROPERTIES:',
-        ':ID: batch-a',
-        ':FILES: src/a.ts',
-        ':END:',
-        '*** Acceptance Criteria',
-        'A passes',
-        '*** Evidence',
-        '**** [PASS] 2026-12-20T00:00:00.000Z Verified A',
-        ':PROPERTIES:',
-        ':RESULT: pass',
-        `:CRITERIA_SHA256: ${shaA}`,
-        ':RECORDED_AT: 2026-12-20T00:00:00.000Z',
-        ':END:',
-        '* DOING Batch B',
-        ':PROPERTIES:',
-        ':ID: batch-b',
-        ':FILES: src/b.ts',
-        ':END:',
-        '*** Acceptance Criteria',
-        'B passes',
-        '*** Evidence',
-        '**** [PASS] 2026-12-20T00:00:00.000Z Verified B',
-        ':PROPERTIES:',
-        ':RESULT: pass',
-        `:CRITERIA_SHA256: ${shaB}`,
-        ':RECORDED_AT: 2026-12-20T00:00:00.000Z',
-        ':END:',
-        '* TODO Fan In C',
-        ':PROPERTIES:',
-        ':ID: batch-c',
-        ':DEPENDS_ON: batch-a, batch-b',
-        ':FILES: src/c.ts',
-        ':END:',
-        '*** Acceptance Criteria',
-        'C passes',
-        '',
-      ].join('\n'),
-      'utf-8'
-    );
-
-    const preview = JSON.parse(
-      await capture(() =>
-        taskBatchCommand(
-          batch({ action: 'done', json: true, preview: true, task: ['id:batch-a', 'id:batch-b'] })
-        )
+  it('rejects the removed batch done action before any write', async () => {
+    const before = await fs.readFile(sourcePath);
+    await expect(
+      taskBatchCommand(
+        batch({
+          action: 'done' as never,
+          json: true,
+          task: ['id:batch-a', 'id:batch-b'],
+        })
       )
-    );
-    expect(preview).not.toHaveProperty('newlyReady');
-
-    const jsonOutput = JSON.parse(
-      await capture(() =>
-        taskBatchCommand(
-          batch({ action: 'done', json: true, task: ['id:batch-a', 'id:batch-b'] })
-        )
-      )
-    );
-    expect(jsonOutput.applied).toBe(true);
-    expect(jsonOutput.newlyReady).toEqual([
-      { id: 'batch-c', title: 'Fan In C', wave: 1 },
-    ]);
-
-    // Text mode on a fresh copy reports the newly unblocked leaf and wave.
-    await fs.writeFile(
-      sourcePath,
-      [
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
-        '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
-        '* DOING Batch A',
-        ':PROPERTIES:',
-        ':ID: batch-a',
-        ':FILES: src/a.ts',
-        ':END:',
-        '*** Acceptance Criteria',
-        'A passes',
-        '*** Evidence',
-        '**** [PASS] 2026-12-20T00:00:00.000Z Verified A',
-        ':PROPERTIES:',
-        ':RESULT: pass',
-        `:CRITERIA_SHA256: ${shaA}`,
-        ':RECORDED_AT: 2026-12-20T00:00:00.000Z',
-        ':END:',
-        '* DOING Batch B',
-        ':PROPERTIES:',
-        ':ID: batch-b',
-        ':FILES: src/b.ts',
-        ':END:',
-        '*** Acceptance Criteria',
-        'B passes',
-        '*** Evidence',
-        '**** [PASS] 2026-12-20T00:00:00.000Z Verified B',
-        ':PROPERTIES:',
-        ':RESULT: pass',
-        `:CRITERIA_SHA256: ${shaB}`,
-        ':RECORDED_AT: 2026-12-20T00:00:00.000Z',
-        ':END:',
-        '* TODO Fan In C',
-        ':PROPERTIES:',
-        ':ID: batch-c',
-        ':DEPENDS_ON: batch-a, batch-b',
-        ':FILES: src/c.ts',
-        ':END:',
-        '*** Acceptance Criteria',
-        'C passes',
-        '',
-      ].join('\n'),
-      'utf-8'
-    );
-    const textOutput = await capture(() =>
-      taskBatchCommand(batch({ action: 'done', task: ['id:batch-a', 'id:batch-b'] }))
-    );
-    expect(textOutput).toContain('Newly unblocked tasks:');
-    expect(textOutput).toContain('- Fan In C (id:batch-c) [wave 1]');
+    ).rejects.toMatchObject({ diagnostic: { code: 'invalid_batch_request' } });
+    expect(await fs.readFile(sourcePath)).toEqual(before);
   });
 
   it('supports batch cancel and abort atomically with newlyReady and rejects missing reason', async () => {
     const base = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
       '* TODO Batch A',
       ':PROPERTIES:',
