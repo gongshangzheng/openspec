@@ -63,6 +63,8 @@ ${inputLine}
    - **Correctness**: Track requirement implementation and scenario coverage
    - **Coherence**: Track design adherence and pattern consistency
 
+   Read Acceptance Criteria as how-to-prove pointers (verification commands, checks, and matching spec scenario references), never as duplicated requirement prose; verify the implementation diff, the matching spec scenario, and the independent verification evidence together before passing a criterion.
+
    Each dimension can have CRITICAL, WARNING, or SUGGESTION issues.
 
    Verification is advisory. Respect intentional omissions such as \`skip_specs: true\`, optional design documents, and schemas without task tracking. Do not require or invent optional or intentionally omitted artifacts to obtain a clean report. \`Not verified\` describes a limit of this report, not a new archive prerequisite. Archive retains its own checks and user-confirmation behavior.

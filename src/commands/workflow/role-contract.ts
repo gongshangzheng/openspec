@@ -41,8 +41,10 @@ export const ROLE_CONTRACTS: Readonly<Record<WorkflowRole, readonly string[]>> =
     'Report back in three parts: files changed, verification commands and results, remaining blockers or notes.',
   ],
   verifier: [
-    'Read only: verify the implementation against the delta specs and each Acceptance Criteria.',
+    'Read only: verify the implementation diff against the matching spec scenarios and each Acceptance Criteria.',
+    'Treat Acceptance Criteria as how-to-prove pointers (commands, checks, spec scenario references), never as duplicated requirement prose.',
     'Run the checks and tests the criteria name and report the exact commands and outcomes.',
+    'Check the implementation diff, the matching spec scenarios, and the independent verification evidence together before passing.',
     'Do not modify business source or tests to make a check pass.',
     'Do not change task state: no tspec task submit, accept, reject, abort, reopen, or evidence.',
     'Report findings with file:line references and a pass or fail verdict per criterion.',

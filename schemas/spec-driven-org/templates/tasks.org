@@ -26,7 +26,7 @@ Coordinate deployment scope and prerequisites.
 Check target environment readiness and configuration.
 
 *** Acceptance Criteria
-State what demonstrates that the prerequisite check passes.
+State how to prove the prerequisite check passes (commands or checks) and reference the matching spec scenario; do not copy requirement prose.
 
 ** TODO Execute deployment rollout
 :PROPERTIES:
@@ -36,4 +36,4 @@ State what demonstrates that the prerequisite check passes.
 Describe the rollout work here.
 
 *** Acceptance Criteria
-State what observable result demonstrates completion.
+State how to prove completion (commands or checks) and reference the matching spec scenario; do not copy requirement prose.

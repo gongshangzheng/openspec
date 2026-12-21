@@ -12,7 +12,8 @@
 - 给出 ~openspec/specs/~ 全部 55 个旧能力的迁移映射：迁移、合并、收窄或退役，并在 ~design.org~ 中逐项列出处置和对应的 ~src/~ 依据。
 - 明确退役清单：顶层命令 ~list~、~show~、~validate~、~view~、~completion~、~context~、~worktree~、~store~；~task done~；~config --scope~；~new change --initiative/--areas~；隐藏 ~--store-path~；~change show --requirements-only/--deltas-only~；~graph --format/--output/--json~ 与旧 ~--serve~ 冲突；~task graph --serve~；~task --round~；配置字段 ~featureFlags~ 与 ~delivery~；~store~ 注册写 API；旧 ~opsx-*~ 与 ~specs-sync~ skill；旧 FSM 路径 ~models/~、~model.mmd~ 与 ~%% openspec-model:~ 头；旧 ~openspec/~ 规划目录回退。
 - 按现行 FSM 契约新增 ~tspec/fsms/tspec-workflow.mmd~ 作为全局 FSM，并在本次变更的 ~fsms/tspec-workflow.mmd~ 保存同一份定义；它覆盖 Change 生命周期、Task 的 ~TODO~、~DOING~、~VERIFY~、~DONE~、~WAITING~、~CANCELLED~、~ABORTED~ 状态、~submit~ / ~accept~ / ~reject~ 迁移与 Decision 节点，其中 ~CANCELLED~ 为终态（仅有 ~--> [*]~ 出口），只有 ~ABORTED~ 可返回 ~TODO~ 或 ~DOING~ 或转 ~CANCELLED~，与 ~tspec/fsms/tspec-workflow.mmd~ 一致。旧的 ~model.mmd~ 文件名被当前校验器拒绝，因此本变更使用现行 ~fsms/<name>.mmd~ 命名。
-- 本变更只新增规划制品与全局 FSM，业务源码、schemas、skills 与 ~openspec/specs/~ 目录本身保持不变；目录级迁移在 ~tasks.org~ 中拆成后续任务。
+- 明确两条双轨入口：仅限不改变公共接口、不改变 FSM 逻辑且无未决分叉的局部小改可直改基线 ~tspec/specs/~ 并运行 ~tspec spec validate~；仅与已实现代码对齐的纯图形、标签或布局修正可直改基线 ~tspec/fsms/<name>.mmd~ 并运行 ~tspec fsm show~；新能力、公共接口变更、FSM 逻辑变更（增删状态、改 guard、改转移规则）或跨模块改动必须建立 Change。同步明确规格只写行为合同（What），验收项只写验证手段与 spec 场景引用（How to prove）且禁止复述需求正文，verifier 验收需同时核对实现 diff、对应 spec 场景与独立验证证据。
+- 本变更只新增规划制品、规则指引与全局 FSM，业务逻辑、与其他规则无关的源码行为与 ~openspec/specs/~ 目录本身保持不变；目录级迁移在 ~tasks.org~ 中拆成后续任务。
 
 * Non-Goals
 

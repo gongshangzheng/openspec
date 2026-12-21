@@ -29,6 +29,14 @@ Use this skill whenever the user asks to start, inspect, revise, execute, valida
 - `tspec change validate "<name>" --strict` — validate a change
 - `tspec spec validate "<spec-id>" --strict` — validate a spec
 
+## Routing: Direct Baseline Edit vs Change
+
+Edit baseline specs directly and validate with `tspec spec validate <spec-id> --strict` only for local small changes that keep the public interface and FSM logic unchanged and have no unresolved fork; new capabilities, public interface changes, FSM logic changes, and cross-module work require a Change. Fix baseline `fsms/<name>.mmd` directly and validate with `tspec fsm show <name> --json` only for graph, label, or layout alignment with implemented code; adding or removing states, changing guards, or changing transition rules requires a Change and independent verifier acceptance.
+
+## Spec and Acceptance Evidence
+
+Specs state the behavioral contract (What). Acceptance Criteria state only how to prove it (verification commands, checks, and matching spec scenario references) and never copy requirement prose. Before accepting, a verifier checks the implementation diff, the matching spec scenarios, and the independent verification evidence together.
+
 ## Optional Task Scope
 
 `:FILES:` on leaf tasks is optional. Serial single-worker tasks need no `:FILES:`; when parallel worktrees in one repository may collide, declare at most one coarse directory- or module-level range instead of enumerating individual files.

@@ -35,6 +35,34 @@
 - *THEN* 输出报告域状态为 ~skipped~ 而不重复运行检查器
 - *AND* 用户追加 ~--full~ 时同一命令重新运行全部检查器
 
+** Requirement: 双轨入口：直改基线规格与建 Change 的判定边界
+
+系统 SHALL 支持两条规格变更入口：仅修改基线 ~tspec/specs/<capability>/spec.org~、不改变公共接口、不改变 FSM 逻辑且没有未决分叉的局部小改可直接编辑基线并运行 ~tspec spec validate <capability> --strict~；新增能力、公共接口变更、FSM 逻辑变更或跨模块改动 SHALL 建立 Change 并走完整规划与校验流程。
+
+*** Scenario: 局部小改直改基线规格
+- *GIVEN* 仅调整 ~tspec/specs/<capability>/spec.org~ 中不改变公共接口、不涉及 FSM 逻辑且没有未决分叉的局部小改
+- *WHEN* 作者直接编辑该基线规格并执行 ~tspec spec validate <capability> --strict~
+- *THEN* 直接以编辑后的基线规格为真源，不创建 Change，校验通过，对应直改路径为 ~BaselineSpec --> DirectEdit --> SpecValidated~
+
+*** Scenario: 必须建立 Change 的改动
+- *GIVEN* 改动新增能力、改变公共接口、变更 FSM 逻辑或跨越多个模块
+- *WHEN* 作者需要落地该改动
+- *THEN* 必须执行 ~tspec new change <name>~ 创建 Change 并产出 proposal、specs 与 tasks 后经校验与独立验收，不得只修改基线规格
+
+** Requirement: 直接修正基线 FSM 的边界
+
+系统 SHALL 允许对基线 ~tspec/fsms/<name>.mmd~ 直接做与现有已实现代码对齐的纯图形或文案修正，包括补漏掉的边、改错字或标签、修布局，并在修改后运行 ~tspec fsm show <name> --json~ 校验。增删状态、修改 guard 条件或修改转移规则等真实状态机逻辑变更 SHALL 通过 Change 流程并经独立 verifier 验收。
+
+*** Scenario: 纯图形或文案修正直改基线 FSM
+- *GIVEN* 仅需补一条已实现但遗漏的边、修正错字或标签、或调整布局，不改变真实状态机逻辑
+- *WHEN* 作者直接编辑 ~tspec/fsms/<name>.mmd~ 并运行 ~tspec fsm show <name> --json~
+- *THEN* 修改直接落在基线 FSM，命令成功解析并返回更新后的状态与迁移，不创建 Change
+
+*** Scenario: 状态机逻辑变更必须走 Change
+- *GIVEN* 改动需要新增或删除状态、修改 guard 条件或改变转移规则
+- *WHEN* 作者计划修改 ~tspec/fsms/<name>.mmd~ 或变更内的 ~fsms/<name>.mmd~
+- *THEN* 必须建立 Change，在变更内以 ~fsms/<name>.mmd~ 声明修改并经 ~tspec change validate <name> --strict~ 与独立 verifier 验收，不得直接改基线 FSM
+
 ** Requirement: 将变更 delta 规格同步到主规格
 
 系统 SHALL 支持 ~tspec sync [change-name]~ 把活跃变更的 delta 规格按能力路径合并写入主规格 ~tspec/specs/<capability-path>/spec.org~，同步后变更保持活跃；~--json~ 输出 SHALL 包含 ~change~、~format~、~synced~、~specsUpdated~、~changeActive~、~totals~、~specs~、~warnings~ 与 ~root~。变更声明 ~skip_specs: true~ 却存在 delta、delta 位于能力目录之外或变更与主规格格式不兼容时，命令 SHALL 在写入前拒绝并保持主规格不变。

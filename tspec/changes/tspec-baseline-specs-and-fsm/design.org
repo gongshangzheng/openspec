@@ -85,12 +85,12 @@
 
 ** 核心基线摘要（六项能力）
 
-- Change 生命周期：规划根为 ~tspec/~；~new change~ 生成元数据；~change validate --strict~ 校验制品与 FSM；~archive~ 先做全量校验，再把 delta 规格合入 ~tspec/specs/~ 并把 ~fsms/<name>.mmd~ 提升到 ~tspec/fsms/<name>.mmd~；不自动回退读取旧 ~openspec/~ 目录。
+- Change 生命周期：规划根为 ~tspec/~；~new change~ 生成元数据；~change validate --strict~ 校验制品与 FSM；~archive~ 先做全量校验，再把 delta 规格合入 ~tspec/specs/~ 并把 ~fsms/<name>.mmd~ 提升到 ~tspec/fsms/<name>.mmd~；不自动回退读取旧 ~openspec/~ 目录。双轨入口允许不改变公共接口、FSM 逻辑且无未决分叉的局部小改直改基线规格并以 ~tspec spec validate <capability> --strict~ 校验；新能力、公共接口变更、FSM 逻辑变更或跨模块改动必须建立 Change。
 - Task 图与可选 ~:FILES:~：任务身份使用 Org 原生 ~:ID:~，位置由文档树计算；~:FILES:~ 可省略，省略或无法证明不相交时在波次计算中按冲突处理；图缓存只在系统临时/缓存目录按内容哈希复用，不写入仓内 ~task-graph.json~。
-- ~submit~ / ~accept~ / ~reject~ 与 ~VERIFY~ 状态机：原生指令为 ~#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED~；~DOING → VERIFY~ 由 ~task submit~ 完成，~VERIFY → DONE~ 由 ~task accept --recorder~ 完成，~VERIFY → DOING~ 由 ~task reject --reason --recorder~ 完成；~task done~ 已删除。
+- ~submit~ / ~accept~ / ~reject~ 与 ~VERIFY~ 状态机：原生指令为 ~#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED~；~DOING → VERIFY~ 由 ~task submit~ 完成，~VERIFY → DONE~ 由 ~task accept --recorder~ 完成，~VERIFY → DOING~ 由 ~task reject --reason --recorder~ 完成；~task done~ 已删除。规格只写行为合同（What），验收项只写验证手段与 spec 场景引用（How to prove），禁止复述需求正文；verifier 验收时同时核对实现 diff、对应 spec 场景与独立验证证据。
 - Decision 选择节点：Change 级由 ~tspec decide --pending~ 在 ~decisions.yaml~ 写入 pending 记录，选项使用语义 slug，~tspec decide <slug> --change <name> --reason <text>~ 解析并恢复；任务级由 ~workflow-v1~ 的 ~:KIND: decision~、~:OPTIONS:~、~:BRANCH_<slug>:~ 与 ~tspec decide~ 配合。
 - 单一 skill 与标准 CLI/JSON 接口：仓库仅维护 ~skills/tspec/SKILL.md~；现行命令为 ~version~、~init~、~update~、~install~、~sync~、~archive~、~spec~、~change~、~config~、~schema~、~doctor~、~status~、~instructions~、~task~、~graph~、~decide~、~fsm~、~templates~、~schemas~、~new~；~--json~ 失败时输出单个 JSON 文档并带 ~status~ 数组。
-- 可选 FSM 创建规则：只在存在多状态迁移、等待、重试、取消、打回、guard 或并发分支时创建 ~fsms/<name>.mmd~；纯配置、文案、样式或单步 CRUD 不创建；文件头为 ~%% tspec-fsm: mode=full|delta target=<kebab-id>~；旧 ~model.mmd~、~models/~ 与 ~%% openspec-model:~ 头被拒绝。
+- 可选 FSM 创建规则：只在存在多状态迁移、等待、重试、取消、打回、guard 或并发分支时创建 ~fsms/<name>.mmd~；纯配置、文案、样式或单步 CRUD 不创建；文件头为 ~%% tspec-fsm: mode=full|delta target=<kebab-id>~；旧 ~model.mmd~、~models/~ 与 ~%% openspec-model:~ 头被拒绝。基线 ~tspec/fsms/<name>.mmd~ 仅允许直接做与已实现代码对齐的纯图形、标签或布局修正并以 ~tspec fsm show <name> --json~ 校验；增删状态、修改 guard 条件或转移规则必须走 Change 与独立 verifier 验收。
 
 ** 已退役命令与 flag 清单
 
@@ -108,11 +108,12 @@
 
 ** 全局 FSM 的模块内容
 
-~tspec/fsms/tspec-workflow.mmd~ 是单个 ~stateDiagram-v2~ 文件，使用简单状态与互不相同的 ~(source, target)~ 边，避免并行边警告。它包含三组状态与迁移：
+~tspec/fsms/tspec-workflow.mmd~ 是单个 ~stateDiagram-v2~ 文件，使用简单状态与互不相同的 ~(source, target)~ 边，避免并行边警告。它包含四组状态与迁移：
 
 - Change 生命周期：~ChangeProposed~、~ChangeValidating~、~ChangeReady~、~ChangeExecuting~、~ChangeRevising~、~ChangeArchived~，由 ~init_change~ 进入，经 ~validate_change~、~apply_change~、~update_change~、~finish_revision~、~archive_change~ 与终态迁移 ~close_archived~ 连接。
 - Task 状态机：~TODO~、~DOING~、~VERIFY~、~DONE~、~WAITING~、~CANCELLED~、~ABORTED~，覆盖 ~start_task~、~submit_task~、~accept_task~、~reject_task~、~resume_decision~、~unstart_task~、~cancel_task~、~abort_task~、~reopen_task~ 与终态迁移。~suspend_decision~ 同时支持 ~TODO --> WAITING~（对齐 ~src/core/org-task-execution.ts~ 中决策任务的 ~TODO~ 或 ~DOING~ 均可悬挂）与 ~DOING --> WAITING~；~CANCELLED~ 可由未完成状态取消进入且是终态（仅有 ~CANCELLED --> [*]~ 出口），~ABORTED~ 可由未完成状态中止进入，并且只有 ~ABORTED~ 可返回 ~TODO~ 或 ~DOING~，或转 ~CANCELLED~。
 - Decision 节点：~DecisionPending~ 与 ~DecisionResolved~，由 ~suspend_change_decision~ 与 ~resolve_decision~ 连接，并由 ~close_decision~ 结束。
+- 直改基线的独立路径：~BaselineSpec --> DirectEdit --> SpecValidated~，由 ~select_baseline_spec~、~edit_baseline_spec~、~spec_validate~（经 ~tspec spec validate~）与 ~close_spec_validated~ 连接，仅用于不改变公共接口、FSM 逻辑且无未决分叉的局部小改；~BaselineFsm --> DirectFsmEdit --> FsmValidated~，由 ~select_baseline_fsm~、~correct_baseline_fsm~、~fsm_show~（经 ~tspec fsm show~）与 ~close_fsm_validated~ 连接，仅用于与已实现代码对齐的纯图形、标签或布局修正。
 
 每个非终态状态都有出边，全部状态从 ~[*]~ 可达，同一 ~(source, event, guard)~ 只对应一个目标状态，满足 ~src/core/model/state-machine-checker.ts~ 的结构检查。
 
