@@ -1,0 +1,46 @@
+#+TITLE: optional-fsm-rules Specification Delta
+
+* Purpose
+
+定义可选 FSM 制品的创建时机、现行路径与文件头、结构校验规则，以及全局 FSM 的读取与提升契约。
+
+* ADDED Requirements
+** Requirement: 可选 FSM 的创建时机与现行路径
+
+系统 SHALL 只在变更涉及多状态迁移、等待或重试或取消或打回生命周期、guard 条件或并发分支时要求作者编写 FSM；纯配置、文案、样式或单步 CRUD 变更 SHALL 跳过 FSM。变更携带的 FSM SHALL 存放在 ~fsms/<name>.mmd~，文件头 SHALL 为 ~%% tspec-fsm: mode=full|delta target=<kebab-id>~，其中 target 必须与文件名一致。旧路径 ~models/~、旧文件名 ~model.mmd~ 与旧文件头 ~%% openspec-model:~ SHALL 被拒绝并报告迁移到 ~fsms/<name>.mmd~ 的指引。
+
+*** Scenario: 变更携带 full 模式 FSM
+- *WHEN* 变更目录写入 ~fsms/tspec-workflow.mmd~，首行为 ~%% tspec-fsm: mode=full target=tspec-workflow~
+- *THEN* ~tspec change validate <name> --strict~ 解析该文件并校验其状态机结构
+- *AND* 路径在 Windows、macOS 与 Linux 上由 ~path.join()~ 与 ~path.resolve()~ 构造，不因分隔符差异失效
+
+*** Scenario: 拒绝旧 FSM 路径与文件头
+- *GIVEN* 变更目录存在 ~model.mmd~、~models/xxx.mmd~ 或首行为 ~%% openspec-model: scope=persistent target=change-lifecycle~ 的文件
+- *WHEN* 用户执行 ~tspec change validate <name> --strict~
+- *THEN* 校验以 ERROR 报告旧格式不再受支持并要求移动到 ~fsms/<name>.mmd~ 并使用 ~%% tspec-fsm:~ 头
+
+** Requirement: FSM 图结构校验与 delta 合并
+
+系统 SHALL 对每份 FSM 校验：存在至少一条顶层初始迁移 ~[*] --> <state>~；所有状态从初始迁移可达；每个非终态有出边或显式终态迁移；同一 ~(source, event, guard)~ 只允许一个目标状态；同一 ~(source, target)~ 的平行边 SHALL 产生告警。~mode=delta~ 的文件 SHALL 使用 ~%% ADDED~、~%% MODIFIED~、~%% REMOVED~ 段头声明状态与迁移，并在 ~%% MODIFIED~ 或 ~%% REMOVED~ 目标不存在、~%% ADDED~ 目标已存在、同一目标重复出现时报告错误。严格校验 SHALL 在存在任何错误或告警时失败。
+
+*** Scenario: delta 合并到全局 FSM
+- *GIVEN* 全局存在 ~tspec/fsms/tspec-workflow.mmd~，变更 ~fsms/tspec-workflow.mmd~ 使用 ~%% MODIFIED~ 修改一条已存在迁移
+- *WHEN* 用户执行 ~tspec change validate <name> --strict~ 与 ~tspec archive <name>~
+- *THEN* 校验先在内存副本上应用 delta 并校验整图，归档再把合并结果原子写回 ~tspec/fsms/tspec-workflow.mmd~ 并去除 delta 段头
+
+*** Scenario: delta 目标不存在或重复
+- *GIVEN* delta 文件在 ~%% MODIFIED~ 中声明一个全局不存在的状态或迁移
+- *WHEN* 用户执行 ~tspec change validate <name> --strict~
+- *THEN* 校验报告该目标在全局基线中不存在，变更保持活跃且不写入全局 FSM
+
+** Requirement: 全局 FSM 的只读查询与目录消费
+
+系统 SHALL 以 ~tspec/fsms/<name>.mmd~ 作为全局 FSM 真源，并通过 ~tspec fsm list --json~ 返回规划根下所有 ~.mmd~ 文件，通过 ~tspec fsm show <name> [--state <id>] [--event <name>] --json~ 返回解析后的状态、迁移与元数据。~tspec~ 自身的工作流全局 FSM SHALL 位于 ~tspec/fsms/tspec-workflow.mmd~，覆盖 Change 生命周期、Task 的 ~TODO~、~DOING~、~VERIFY~、~DONE~、~WAITING~ 状态、~submit~ / ~accept~ / ~reject~ 迁移与 Decision 节点，供只读视图（如 ~torcho-viewer~ 全局 FSM 视图）直接消费。
+
+*** Scenario: 列出与查看全局 FSM
+- *WHEN* 用户在规划根执行 ~tspec fsm list --json~ 与 ~tspec fsm show tspec-workflow --json~
+- *THEN* 列表包含 ~name: tspec-workflow~ 与相对路径 ~fsms/tspec-workflow.mmd~，详情包含 ~ChangeProposed~、~TODO~、~DOING~、~VERIFY~、~DONE~、~WAITING~、~DecisionPending~ 等状态与对应迁移
+
+*** Scenario: 查看不存在的 FSM
+- *WHEN* 用户执行 ~tspec fsm show missing-flow --json~ 或传入非法 target
+- *THEN* 命令以非零状态退出并报告 FSM 不存在或 target 校验失败，不读取或写入任何文件

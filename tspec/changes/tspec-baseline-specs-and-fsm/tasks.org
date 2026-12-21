@@ -1,0 +1,43 @@
+#+TITLE: Tasks
+#+STARTUP: num
+#+TSPEC_TASK_MODEL: leaf-v1
+#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
+
+* TODO 在 tspec/specs 建立六项核心基线规格
+:PROPERTIES:
+:ID: 69a5cf76-c968-4341-ab2e-77d300a07d78
+:END:
+把本变更 specs/ 下的六项 delta 规格归档到 tspec/specs/，形成 Change 生命周期、Task 图与可选 :FILES:、submit/accept/reject 与 VERIFY 状态机、Decision 节点、单一 skill 与 CLI/JSON 接口、可选 FSM 创建规则的首版基线。
+** Acceptance Criteria
+tspec spec list --json 返回六项核心能力；tspec spec validate <id> --strict 对六项全部通过；tspec/specs/ 中不出现旧 openspec/ 路径、model.mmd 或 task done 的有效指引。
+* TODO 迁移仍有效的基础能力规格到 tspec/specs
+:PROPERTIES:
+:ID: ae7c8142-e702-4a73-8fdf-5dfe2ba7551d
+:DEPENDS_ON: 69a5cf76-c968-4341-ab2e-77d300a07d78
+:END:
+把旧 openspec/specs 中行为仍存在于 src/ 的基础能力按能力组重写为 tspec 基线：schema、config、artifact-graph、instructions/context/rules、validate、archive、init/update、spec/change 查询、telemetry、host adapter 与工具路径。删除旧 openspec 命名、已退役 flag 与命令描述。
+** Acceptance Criteria
+每个迁入能力都能在 src/ 找到对应实现并由 tspec spec validate --strict 通过；tspec/specs 中不含 list/show/validate/view/completion/context/worktree/store 顶层命令、--scope、--initiative、--areas、--store-path、--requirements-only、--deltas-only、task done、models/、model.mmd 或 openspec-model 头的有效契约；文件路径说明覆盖 Windows 分隔符与大小写。
+* TODO 标注并退役失效旧能力规格
+:PROPERTIES:
+:ID: 6d116558-2fd1-4913-928c-ee7a2eca3bd0
+:DEPENDS_ON: 69a5cf76-c968-4341-ab2e-77d300a07d78
+:END:
+对当前 src/ 已无实现的旧能力写出退役结论与迁移路径：opsx-apply/archive/bulk-archive/onboard/update/verify、specs-sync、cli-completion、cli-view、cli-list、cli-show、command-generation、emacs-host-adapter、mcp-host-adapter、legacy-cleanup，以及 cli-validate 顶层命令部分。
+** Acceptance Criteria
+每个退役能力列出旧路径、退役原因与替代入口（如 skills/tspec/SKILL.md、change list/spec list、pi-host-adapter）；退役结论与 design.org 的审计表一致。
+* TODO 删除旧 openspec/specs 目录并复核全仓校验
+:PROPERTIES:
+:ID: f5588a98-3148-4f95-bdfe-914239c2dcf6
+:DEPENDS_ON: ae7c8142-e702-4a73-8fdf-5dfe2ba7551d, 6d116558-2fd1-4913-928c-ee7a2eca3bd0
+:END:
+确认所有仍有效能力已迁入 tspec/specs 且退役能力已记录后，删除 openspec/specs 旧目录，并在仓库根运行文档与规格校验。
+** Acceptance Criteria
+openspec/specs 目录已移除；tspec spec list --json 的能力清单与迁移映射一致；tspec change validate tspec-baseline-specs-and-fsm --strict 通过；无残留对 openspec/specs 的有效引用。
+* TODO 验证全局 FSM 被 tspec fsm 与 torcho-viewer 读取
+:PROPERTIES:
+:ID: fda1f57d-66a6-4c17-8a48-f2ba112e0236
+:END:
+核对 tspec/fsms/tspec-workflow.mmd 覆盖 Change 生命周期、Task TODO/DOING/VERIFY/DONE/WAITING、submit/accept/reject 与 Decision 节点，并确认 torcho-viewer 全局 FSM 视图按目录读取该文件。
+** Acceptance Criteria
+tspec fsm list --json 列出 tspec-workflow；tspec fsm show tspec-workflow --json 返回完整状态与迁移；torcho-viewer 全局 FSM 视图显示同一张图；若 viewer 期望其他目录，记录差异并同步两份 FSM 文件。

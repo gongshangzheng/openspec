@@ -1,0 +1,51 @@
+#+TITLE: Proposal
+
+* Why
+
+旧规格仍留在 ~openspec/specs/~ 的 57 个能力目录中，而工具已经改名并迁移到 ~tspec/~ 规划根。当前真实 ~src/~ 的命令面、flag、skill 安装面、FSM 目录与 Org 任务状态机都已经偏离这些旧规格；旧目录里既有继续有效的契约，也有已退役的命令、flag、skill 与路径。继续以 ~openspec/specs/~ 作为契约来源，会让 agent 读到已删除的命令说明，也会让后续实现缺少一份与 ~src/~ 对齐的基线。
+
+同时，~tspec~ 自身的工作流状态机尚未以现行 FSM 契约落盘。~torcho-viewer~ 的全局 FSM 视图只读取规划根的 ~fsms/<name>.mmd~，当前仓库没有任何全局 FSM 文件，因此无法展示 Change 生命周期、Task 状态迁移与 Decision 节点的整体模型。
+
+* What Changes
+
+- 在 ~tspec/specs/~ 建立核心基线能力，保留并重写与当前 ~src/~ 代码一致的六项能力：Change 生命周期、Task 图与可选 ~:FILES:~、~submit~ / ~accept~ / ~reject~ 与 ~VERIFY~ 状态机、Decision 选择节点、单一 skill 与标准 CLI/JSON 接口、可选 FSM 创建规则。
+- 给出 ~openspec/specs/~ 全部 57 个旧能力的迁移映射：迁移、合并、收窄或退役，并在 ~design.org~ 中逐项列出处置和对应的 ~src/~ 依据。
+- 明确退役清单：顶层命令 ~list~、~show~、~validate~、~view~、~completion~、~context~、~worktree~、~store~；~task done~；~config --scope~；~new change --initiative/--areas~；隐藏 ~--store-path~；~change show --requirements-only/--deltas-only~；~graph --format/--output/--json~ 与旧 ~--serve~ 冲突；~task graph --serve~；~task --round~；配置字段 ~featureFlags~ 与 ~delivery~；~store~ 注册写 API；旧 ~opsx-*~ 与 ~specs-sync~ skill；旧 FSM 路径 ~models/~、~model.mmd~ 与 ~%% openspec-model:~ 头；旧 ~openspec/~ 规划目录回退。
+- 按现行 FSM 契约新增 ~tspec/fsms/tspec-workflow.mmd~ 作为全局 FSM，并在本次变更的 ~fsms/tspec-workflow.mmd~ 保存同一份定义；它覆盖 Change 生命周期、Task 的 ~TODO~、~DOING~、~VERIFY~、~DONE~、~WAITING~ 状态、~submit~ / ~accept~ / ~reject~ 迁移与 Decision 节点。旧的 ~model.mmd~ 文件名被当前校验器拒绝，因此本变更使用现行 ~fsms/<name>.mmd~ 命名。
+- 本变更只新增规划制品与全局 FSM，业务源码、schemas、skills 与 ~openspec/specs/~ 目录本身保持不变；目录级迁移在 ~tasks.org~ 中拆成后续任务。
+
+* Non-Goals
+
+- 不修改 ~src/~、~schemas/~、~skills/~ 与测试代码。
+- 不在本变更中删除 ~openspec/specs/~ 或重写其中任何一个文件。
+- 不实现 ~torcho-viewer~ 的全局 FSM 渲染逻辑。
+- 不恢复已退役的命令、flag、配置字段或 skill。
+- 不迁移与六项核心基线无关的基础能力细节，它们留给后续批次。
+
+* Capabilities
+
+** New Capabilities
+
+- ~change-lifecycle~
+- ~task-graph~
+- ~task-verify-state~
+- ~decision-nodes~
+- ~single-skill-and-cli-contract~
+- ~optional-fsm-rules~
+
+** Modified Capabilities
+
+本变更不修改 ~tspec/specs/~ 中已有的能力，因为当前 ~tspec/specs/~ 为空。
+
+* Impact
+
+- 规划根：在 ~tspec/specs/~ 下新增六项核心基线规格（由本变更的 delta 归档产生），在 ~tspec/fsms/~ 下新增全局 FSM。
+- 变更目录：~tspec/changes/tspec-baseline-specs-and-fsm/~ 新增 ~proposal.org~、~design.org~、~specs/~、~fsms/tspec-workflow.mmd~ 与 ~tasks.org~。
+- 后续影响：~openspec/specs/~ 的退役与删除必须等本基线与后续批次迁移完成，不能在本变更执行。
+- 工具消费方：~tspec fsm list --json~ 与 ~tspec fsm show tspec-workflow --json~ 可以直接读取 ~tspec/fsms/tspec-workflow.mmd~，~torcho-viewer~ 的全局 FSM 视图可以按目录直接消费该文件。
+
+* Open Questions
+
+- ~openspec/specs/~ 的目录级删除时点取决于后续基础能力迁移批次全部完成；在本变更保持原样。
+- 六项核心之外的基础能力（schema、config、archive、validate、init/update、sync、telemetry 等）按能力组拆分后续变更，批次顺序在后续提案确定。
+- ~torcho-viewer~ 是否还需要从 ~fsms/~ 之外的目录读取 FSM，需要在 viewer 仓库确认；本变更按现行 ~tspec fsm~ 契约只写 ~tspec/fsms/tspec-workflow.mmd~。

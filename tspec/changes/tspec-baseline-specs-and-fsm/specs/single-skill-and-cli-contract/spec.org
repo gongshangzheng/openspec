@@ -1,0 +1,48 @@
+#+TITLE: single-skill-and-cli-contract Specification Delta
+
+* Purpose
+
+定义单一 ~tspec~ skill 入口、当前有效的命令与选项面、已退役命令与 flag 的拒绝，以及稳定的 CLI 与 JSON 输出契约。
+
+* ADDED Requirements
+** Requirement: 单一 tspec skill 入口
+
+系统 SHALL 只维护并安装一个 ~tspec~ 工作流 skill（仓库内为 ~skills/tspec/SKILL.md~），作为创建、检查、修订、执行、决策与归档变更的唯一流程入口。旧的按动作拆分 skill（~opsx-apply~、~opsx-archive~、~opsx-bulk-archive~、~opsx-onboard~、~opsx-update~、~opsx-verify~、~specs-sync~）SHALL 不再作为有效契约出现。skill SHALL 要求每次 CLI 步骤后读取 ~next~ 并遵循，并在存在 pending 决策时暂停推进。
+
+*** Scenario: 旧 skill 名称不再有效
+- *WHEN* 检查 ~skills/~ 目录与安装技能清单
+- *THEN* 只有单一 ~tspec~ skill 被安装，不存在 ~opsx-*~ 或 ~specs-sync~ skill 目录
+
+*** Scenario: skill 遵循 next 与 decide 纪律
+- *GIVEN* 任一 CLI 步骤返回到 ~next~ 字段或 pending 决策
+- *WHEN* agent 按 ~tspec~ skill 执行下一步
+- *THEN* agent 按 ~next~ 指示行动，遇到 pending 决策时列出有限语义选项并调用 ~tspec decide~ 解析，不静默选择
+
+** Requirement: 当前命令面
+
+系统 SHALL 提供当前命令面：~version~、~init~、~update~、~install~、~sync~、~archive~、~spec~（~list~、~show~、~validate~、~search~）、~change~（~list~、~show~、~validate~）、~config~、~schema~（~which~、~validate~、~fork~、~init~）、~doctor~、~status~、~instructions~、~task~、~graph~、~decide~、~fsm~（~list~、~show~）、~templates~、~schemas~、~new change~。
+
+*** Scenario: 当前命令可用
+- *WHEN* 用户执行 ~tspec change list --json~、~tspec task ready --help~、~tspec fsm list --json~、~tspec decide --help~、~tspec graph --help~
+- *THEN* 命令正常执行或输出帮助并以 0 退出
+
+** Requirement: 退役命令、flag 与配置字段的拒绝
+
+系统 SHALL 把已退役顶层命令 ~list~、~show~、~validate~、~view~、~completion~、~context~、~worktree~、~store~ 与已退役 flag ~config --scope~、~new change --initiative~、~new change --areas~、~--store-path~、~change show --requirements-only~、~change show --deltas-only~、~graph --format~、~graph --output~、~graph --json~、~task graph --serve~、~task --round~ 拒绝为未知命令或未知选项。配置字段 ~featureFlags~ 与 ~delivery~ 与 ~store~ 注册写 API SHALL 不再被接受或持久化。
+
+*** Scenario: 退役命令与 flag 被拒绝
+- *WHEN* 用户执行 ~tspec view~、~tspec completion~、~tspec config --scope project~、~tspec task graph --serve~ 或 ~tspec graph --json~
+- *THEN* CLI 以非零状态退出并报告未知命令或未知选项，不产生写入
+
+** Requirement: 稳定 JSON 输出与失败形态
+
+每个接受 ~--json~ 的命令 SHALL 在成功时按命令自身形状输出单个 JSON 文档，并在包含根信息时带 ~root~ 字段与下一步 ~next~ 字段。命令失败且指定 ~--json~ 时 SHALL 仍只向标准输出写入单个 JSON 文档，包含该命令的空形状与 ~status~ 数组，并以非零状态退出。人类可读失败输出 SHALL 在可用时包含修复提示行 ~Fix: ...~，工作流输出 SHALL 在可用时包含 ~Next: ...~ 行。
+
+*** Scenario: JSON 失败形态
+- *GIVEN* 用户在一个没有 ~tspec/~ 根的目录执行 ~tspec change list --json~
+- *WHEN* 命令解析根失败
+- *THEN* 标准输出包含唯一一个 JSON 文档，带 ~status~ 数组说明失败原因，进程以非零状态退出
+
+*** Scenario: 人类可读输出的 Next 与 Fix
+- *WHEN* 用户执行不带 ~--json~ 的 ~tspec status --change <name>~
+- *THEN* 输出包含状态摘要与一行 ~Next: ...~，若根解析失败则包含一行 ~Fix: ...~

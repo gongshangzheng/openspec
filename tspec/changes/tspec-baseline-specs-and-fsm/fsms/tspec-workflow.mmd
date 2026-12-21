@@ -1,0 +1,49 @@
+%% tspec-fsm: mode=full target=tspec-workflow
+stateDiagram-v2
+    state "Change Proposed" as ChangeProposed
+    state "Change Validating" as ChangeValidating
+    state "Change Ready" as ChangeReady
+    state "Change Executing" as ChangeExecuting
+    state "Change Revising" as ChangeRevising
+    state "Change Archived" as ChangeArchived
+    state "Task TODO" as TODO
+    state "Task DOING" as DOING
+    state "Task VERIFY" as VERIFY
+    state "Task DONE" as DONE
+    state "Task WAITING" as WAITING
+    state "Decision Pending" as DecisionPending
+    state "Decision Resolved" as DecisionResolved
+
+    note right of ChangeValidating
+        Validate proposal, spec deltas, tasks graph and optional fsms/<name>.mmd.
+    end note
+    note right of VERIFY
+        Submitted for independent acceptance; recorder must differ from driver.
+    end note
+    note right of DecisionPending
+        Change or task is suspended until tspec decide resolves a semantic slug.
+    end note
+
+    [*] --> ChangeProposed : init_change / create_change_dir
+    ChangeProposed --> ChangeValidating : validate_change
+    ChangeValidating --> ChangeProposed : validation_failed [has_errors] / emit_diagnostics
+    ChangeValidating --> ChangeReady : validation_passed [no_errors] / unlock_execution
+    ChangeReady --> ChangeExecuting : apply_change
+    ChangeExecuting --> ChangeRevising : update_change [contract_or_split_changed] / pause_dispatch
+    ChangeRevising --> ChangeReady : finish_revision [validate_strict_passed] / resume_ready
+    ChangeExecuting --> ChangeArchived : archive_change [all_tasks_closed] / merge_specs_and_promote_fsm
+    ChangeArchived --> [*] : close_archived
+
+    [*] --> TODO : init_task / generate_org_id
+    TODO --> DOING : start_task
+    DOING --> VERIFY : submit_task [driver_present] / record_submit_evidence
+    VERIFY --> DONE : accept_task [recorder_differs_from_driver] / record_pass_evidence
+    VERIFY --> DOING : reject_task [reason_non_empty] / record_fail_evidence
+    DOING --> WAITING : suspend_decision / append_pending_decision
+    WAITING --> DOING : resume_decision [no_pending_decision] / record_decision_history
+    DOING --> TODO : unstart_task / clear_driver
+    DONE --> [*] : close_done
+
+    [*] --> DecisionPending : suspend_change_decision
+    DecisionPending --> DecisionResolved : resolve_decision [semantic_slug] / append_decision_history
+    DecisionResolved --> [*] : close_decision

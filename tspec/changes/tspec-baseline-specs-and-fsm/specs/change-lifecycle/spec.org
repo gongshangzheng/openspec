@@ -1,0 +1,49 @@
+#+TITLE: change-lifecycle Specification Delta
+
+* Purpose
+
+定义 ~tspec~ 中 Change 从创建、校验、执行、修订到归档的单一生命周期，以及增量校验与归档全量兜底的可见契约。
+
+* ADDED Requirements
+** Requirement: 变更从创建到归档的单一生命周期
+
+系统 SHALL 以 ~tspec/~ 规划根为唯一真源管理一个 Change 的生命周期：创建变更目录、校验规划制品、进入执行、修订以及归档。归档 SHALL 先把 delta 规格合入 ~tspec/specs/~ 并把变更携带的 FSM 提升到 ~tspec/fsms/~，再移动变更到归档目录。
+
+*** Scenario: 创建并校验变更
+- *WHEN* 用户执行 ~tspec new change <name>~ 并在变更目录写入 ~proposal.org~、~specs/~ 与 ~tasks.org~
+- *THEN* ~tspec change validate <name> --strict~ 按规划根的 schema 校验必选制品，通过时报告该变更有效，并把下一步写入输出
+- *AND* ~tspec status --change <name> --json~ 返回该变更的制品完成状态与 ~next~ 字段
+
+*** Scenario: 校验失败回到起草
+- *GIVEN* 变更缺少必选制品或存在结构错误
+- *WHEN* 用户执行 ~tspec change validate <name> --strict~
+- *THEN* 命令以非零状态退出并列出带文件路径与行号的诊断，不推进任务或归档
+
+*** Scenario: 归档前全量校验与规格合入
+- *GIVEN* ~tspec change validate <name> --strict~ 通过且所有叶任务已关闭
+- *WHEN* 用户执行 ~tspec archive <name>~
+- *THEN* 归档绕过增量缓存重新校验规格、FSM 与任务图，通过后合入 delta 规格并把变更移入归档目录
+- *AND* 全量校验失败时保持活跃变更目录与主规格不变
+
+** Requirement: 增量校验与全量复核开关
+
+~tspec change validate~ SHALL 按内容哈希复用未变更域的校验结果，并 SHALL 提供 ~--full~ 强制全量复核；~tspec archive~ SHALL 始终执行全量复核而不依赖增量缓存。
+
+*** Scenario: 未变更域跳过与强制复核
+- *GIVEN* 一个已校验过的变更且 ~tasks.org~、FSM 与规格内容均未变化
+- *WHEN* 用户再次执行 ~tspec change validate <name>~
+- *THEN* 输出报告域状态为 ~skipped~ 而不重复运行检查器
+- *AND* 用户追加 ~--full~ 时同一命令重新运行全部检查器
+
+** Requirement: 拒绝旧 openspec 规划目录回退
+
+系统 SHALL 只从 ~tspec/~ 规划根解析规格、变更与 FSM；当工作区只有旧 ~openspec/~ 目录时 SHALL 报告找不到根并提供明确修复指引，不静默读取旧目录。
+
+*** Scenario: 仅存在旧的 openspec 目录
+- *GIVEN* 工作目录只有 ~openspec/~ 而没有 ~tspec/~ 规划根
+- *WHEN* 用户执行读取命令如 ~tspec change list --json~
+- *THEN* 命令以非零状态退出并说明没有找到 torcho-spec 根，不读取 ~openspec/specs/~ 作为回退
+
+*** Scenario: 跨平台规划根路径
+- *WHEN* 在 Windows、macOS 或 Linux 上解析规划根与其下规格路径
+- *THEN* 路径由 ~path.join()~ 与 ~path.resolve()~ 构造，Windows 反斜杠与大小写差异不影响解析结果
