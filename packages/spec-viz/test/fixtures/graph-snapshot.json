@@ -1,0 +1,200 @@
+{
+  "snapshot": {
+    "schemaVersion": 1,
+    "change": {
+      "id": "change-1",
+      "title": "Graph snapshot change"
+    },
+    "revision": "rev-1",
+    "nodes": [
+      {
+        "id": "change-root",
+        "kind": "change",
+        "title": "Graph snapshot change"
+      },
+      {
+        "id": "scope-core",
+        "parentId": "change-root",
+        "kind": "scope",
+        "title": "Core scope",
+        "data": {
+          "lane": "planning"
+        }
+      },
+      {
+        "id": "task-alpha",
+        "parentId": "scope-core",
+        "kind": "task",
+        "title": "Task Alpha",
+        "status": "done",
+        "data": {
+          "dependsOn": [],
+          "lane": "alpha",
+          "files": [
+            "src/alpha.ts"
+          ]
+        }
+      },
+      {
+        "id": "task-beta",
+        "parentId": "scope-core",
+        "kind": "task",
+        "title": "Task Beta",
+        "status": "todo",
+        "data": {
+          "dependsOn": [
+            "task-alpha"
+          ],
+          "lane": "alpha"
+        }
+      },
+      {
+        "id": "task-gamma",
+        "parentId": "scope-core",
+        "kind": "task",
+        "title": "Task Gamma",
+        "status": "todo",
+        "data": {
+          "dependsOn": [
+            "task-beta"
+          ],
+          "lane": "beta"
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "tree-change-root",
+        "from": "change-root",
+        "to": "scope-core",
+        "kind": "tree"
+      },
+      {
+        "id": "tree-scope-alpha",
+        "from": "scope-core",
+        "to": "task-alpha",
+        "kind": "tree"
+      },
+      {
+        "id": "tree-scope-beta",
+        "from": "scope-core",
+        "to": "task-beta",
+        "kind": "tree"
+      },
+      {
+        "id": "tree-scope-gamma",
+        "from": "scope-core",
+        "to": "task-gamma",
+        "kind": "tree"
+      },
+      {
+        "id": "dep-alpha-beta",
+        "from": "task-alpha",
+        "to": "task-beta",
+        "kind": "dependency",
+        "label": "after alpha",
+        "status": "satisfied"
+      },
+      {
+        "id": "dep-beta-gamma",
+        "from": "task-beta",
+        "to": "task-gamma",
+        "kind": "dependency",
+        "label": "after beta",
+        "status": "pending"
+      }
+    ],
+    "graphs": [
+      {
+        "id": "fsm-flow",
+        "kind": "fsm",
+        "title": "Delivery flow",
+        "nodes": [
+          {
+            "id": "start",
+            "label": "Idle",
+            "text": "waiting for work"
+          },
+          {
+            "id": "active",
+            "label": "Active"
+          },
+          {
+            "id": "done",
+            "label": "Complete"
+          }
+        ],
+        "edges": [
+          {
+            "id": "begin",
+            "from": "start",
+            "to": "active",
+            "label": "start"
+          },
+          {
+            "id": "finish",
+            "from": "active",
+            "to": "done",
+            "label": "finish"
+          }
+        ]
+      },
+      {
+        "id": "spec-core",
+        "kind": "spec",
+        "title": "Requirement graph",
+        "nodes": [
+          {
+            "id": "req-1",
+            "label": "Snapshot contract",
+            "kind": "requirement"
+          },
+          {
+            "id": "req-2",
+            "label": "Runtime overlay",
+            "kind": "requirement"
+          }
+        ],
+        "edges": [
+          {
+            "id": "ref-1",
+            "from": "req-1",
+            "to": "req-2",
+            "kind": "references",
+            "label": "extends"
+          }
+        ]
+      }
+    ]
+  },
+  "overlay": {
+    "schemaVersion": 1,
+    "change": {
+      "id": "change-1",
+      "title": "Graph snapshot change"
+    },
+    "baseRevision": "rev-1",
+    "producedAt": "2026-12-21T00:00:00.000Z",
+    "nodes": {
+      "task-beta": {
+        "state": "running",
+        "waitReason": "dependency pending",
+        "admissionBlock": "lease held",
+        "assignment": "worker-a",
+        "evidence": [
+          "cmd-1"
+        ],
+        "timeline": [
+          {
+            "at": "2026-12-21T00:00:01.000Z",
+            "kind": "started",
+            "message": "started task"
+          }
+        ],
+        "conflicts": [
+          "task-gamma"
+        ]
+      }
+    }
+  }
+}
