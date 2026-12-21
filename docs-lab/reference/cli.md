@@ -64,7 +64,6 @@ Your agent runs most of these during the workflow.
 
 | Command | What it does |
 |---|---|
-| [`openspec change`](#openspec-change) | Noun form of show, list, and validate for changes. The CLI warns and points to the verb-first commands. |
 | [`openspec spec`](#openspec-spec) | Noun form of show, list, and validate for specs, with the same warning. |
 
 Every command takes `-h, --help`. The bare `openspec` command also takes:
@@ -2686,24 +2685,6 @@ For zsh, it cleans the `.zshrc` that install edits, and also `~/.zshrc` when an 
 
 - `0`: script generated, installed, or removed. A cancelled uninstall also exits 0.
 - `1`: shell not supported or not detected, or an install or uninstall step failed.
-
-## openspec change
-
-Deprecated noun form of `show`, `list`, and `validate`. Every run warns and points to the verb-first commands, then runs anyway:
-
-```
-Warning: The "openspec change ..." commands are deprecated. Prefer verb-first commands (e.g., "tspec list", "tspec validate --changes").
-Warning: "openspec change list" is deprecated. Use "tspec list".
-add-rate-limit
-```
-
-| Deprecated | Use instead |
-|---|---|
-| `openspec change show <name>` | `tspec show <name>` |
-| `openspec change list` | `tspec list` |
-| `openspec change validate <name>` | `tspec validate <name>` (all changes: `tspec validate --changes`) |
-
-The verb-first sections document the flags.
 
 ## tspec fsm
 

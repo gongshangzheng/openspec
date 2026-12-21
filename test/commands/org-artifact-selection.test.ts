@@ -69,7 +69,6 @@ it('uses the change schema for proposal and delta even when the project defaults
   expect(shown.title).toBe('Org change');
   expect(shown.deltas).toMatchObject([{ spec: capability, requirement: { name: 'Org session' } }]);
   expect((await json(['list'])).changes.map(({ name }: { name: string }) => name)).toContain('org-change');
-  expect((await json(['change', 'list']))[0]).toMatchObject({ title: 'Org change', deltaCount: 1 });
   await json(['validate', 'org-change', '--strict']);
   await fs.rm(orgDelta);
   expect((await json(['show', 'org-change'])).deltas).toEqual([]);

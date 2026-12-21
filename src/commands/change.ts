@@ -2,8 +2,6 @@ import { promises as fs } from 'fs';
 import path from 'path';
 import chalk from 'chalk';
 import { JsonConverter } from '../core/converters/json-converter.js';
-import { Validator } from '../core/validation/validator.js';
-import { VALIDATION_MESSAGES } from '../core/validation/constants.js';
 import { ChangeParser } from '../core/parsers/change-parser.js';
 import { Change, Delta } from '../core/schemas/index.js';
 import type { RootOutput } from '../core/root-selection.js';
@@ -14,7 +12,6 @@ import {
   describeNestedChange,
   findNestedChangesIn,
 } from '../utils/nested-change.js';
-import { getListedTaskProgress } from '../utils/task-progress.js';
 import { FileSystemUtils } from '../utils/file-system.js';
 import { assertDiscoveredSpecFile } from '../utils/spec-path-containment.js';
 import { discoverSpecFiles } from '../utils/spec-discovery.js';
@@ -29,18 +26,6 @@ import {
   diffRequirementBlock,
   buildRenameMap,
 } from '../utils/requirement-diff.js';
-
-/**
- * True only when `target` is definitively absent. An EACCES or I/O failure
- * means existence cannot be determined, so callers fall through to their
- * read-error path rather than claim the file was never written.
- */
-async function isDefinitelyMissing(target: string): Promise<boolean> {
-  return fs
-    .access(target)
-    .then(() => false)
-    .catch((error: NodeJS.ErrnoException) => error?.code === 'ENOENT');
-}
 
 /**
  * A change is a directory directly under changes/. Rejecting anything else up
@@ -114,7 +99,7 @@ export class ChangeCommand {
         } else {
           console.error(`No change specified. Available IDs: ${changes.join(', ')}`);
         }
-        console.error('Hint: use "tspec change list" to view available changes.');
+        console.error('Hint: use "tspec list" to view available changes.');
         process.exitCode = 1;
         return;
       }
@@ -434,201 +419,11 @@ export class ChangeCommand {
     }
   }
 
-  /**
-   * List active changes.
-   * - Text default: IDs only; --long prints minimal details (title, counts)
-   * - JSON: array of { id, title, deltaCount, taskStatus }, sorted by id
-   */
-  async list(options?: { json?: boolean; long?: boolean }): Promise<void> {
-    const changesPath = path.join(process.cwd(), resolvePlanningDir(), 'changes');
-    
-    // Same directory-based resolution as `openspec list`, the command this
-    // deprecated alias points users at. Every output path below already
-    // tolerates a change whose proposal.md is missing or unreadable.
-    const changes = await getActiveChangeIds();
-
-    if (options?.json) {
-      const changeDetails = await Promise.all(
-        changes.map(async (changeName) => {
-          const changeDir = path.join(changesPath, changeName);
-          const format = changeArtifactFormat(process.cwd(), changeDir);
-          const proposalPath = path.join(changeDir, format === 'org' ? 'proposal.org' : 'proposal.md');
-
-          // Resolve task progress through the shared tracked-tasks helper so
-          // this deprecated noun-form list cannot re-fork the resolution
-          // (#1202). Tasks are independent of the proposal: a change can carry
-          // tasks before, or without, a proposal.md.
-          const taskStatus = await getListedTaskProgress(changesPath, changeName, process.cwd());
-
-          // No proposal yet is an ordinary state (scaffolded change, or a
-          // schema with no proposal artifact), so name the change rather than
-          // labelling it Unknown. Unknown stays for a proposal that exists but
-          // cannot be read or parsed.
-          if (await isDefinitelyMissing(proposalPath)) {
-            return { id: changeName, title: changeName, deltaCount: 0, taskStatus };
-          }
-
-          try {
-            FileSystemUtils.assertPathWithin(changeDir, proposalPath);
-            const content = await fs.readFile(proposalPath, 'utf-8');
-            const parser = new ChangeParser(content, changeDir, format);
-            const change = await parser.parseChangeWithDeltas(changeName);
-
-            return {
-              id: changeName,
-              title: this.extractTitle(content, changeName, format),
-              deltaCount: change.deltas.length,
-              taskStatus,
-            };
-          } catch {
-            return { id: changeName, title: 'Unknown', deltaCount: 0, taskStatus };
-          }
-        })
-      );
-      
-      const sorted = changeDetails.sort((a, b) => a.id.localeCompare(b.id));
-      console.log(JSON.stringify(sorted, null, 2));
-    } else {
-      if (changes.length === 0) {
-        console.log('No items found');
-        return;
-      }
-      const sorted = [...changes].sort();
-      if (!options?.long) {
-        // IDs only
-        sorted.forEach(id => console.log(id));
-        return;
-      }
-
-      // Long format: id: title and minimal counts
-      for (const changeName of sorted) {
-        const changeDir = path.join(changesPath, changeName);
-        const format = changeArtifactFormat(process.cwd(), changeDir);
-        const proposalFilename = format === 'org' ? 'proposal.org' : 'proposal.md';
-        const proposalPath = path.join(changeDir, proposalFilename);
-        const progress = await getListedTaskProgress(changesPath, changeName, process.cwd());
-        const taskStatusText = progress.invalid
-          ? ` [invalid tasks: ${progress.invalid.message}]`
-          : progress.total > 0
-            ? progress.parentCount
-              ? ` [tasks ${progress.completed}/${progress.leafCount} leaves, ${progress.parentCount} parents]`
-              : ` [tasks ${progress.completed}/${progress.total}]`
-            : '';
-        if (await isDefinitelyMissing(proposalPath)) {
-          console.log(`${changeName}: (no ${proposalFilename} yet)${taskStatusText}`);
-          continue;
-        }
-        try {
-          FileSystemUtils.assertPathWithin(changeDir, proposalPath);
-          const content = await fs.readFile(proposalPath, 'utf-8');
-          const title = this.extractTitle(content, changeName, format);
-          const parser = new ChangeParser(content, changeDir, format);
-          const change = await parser.parseChangeWithDeltas(changeName);
-          const deltaCountText = ` [deltas ${change.deltas.length}]`;
-          console.log(`${changeName}: ${title}${deltaCountText}${taskStatusText}`);
-        } catch {
-          console.log(`${changeName}: (unable to read)${taskStatusText}`);
-        }
-      }
-    }
-  }
-
-  async validate(changeName?: string, options?: { strict?: boolean; json?: boolean; noInteractive?: boolean }): Promise<void> {
-    const changesPath = path.join(process.cwd(), resolvePlanningDir(), 'changes');
-    
-    if (!changeName) {
-      const canPrompt = isInteractive(options);
-      const changes = await getActiveChangeIds();
-      if (canPrompt && changes.length > 0) {
-        const { select } = await import('@inquirer/prompts');
-        const selected = await select({
-          message: 'Select a change to validate',
-          choices: changes.map(id => ({ name: id, value: id })),
-        });
-        changeName = selected;
-      } else {
-        if (changes.length === 0) {
-          console.error('No change specified. No active changes found.');
-        } else {
-          console.error(`No change specified. Available IDs: ${changes.join(', ')}`);
-        }
-        console.error('Hint: use "tspec change list" to view available changes.');
-        process.exitCode = 1;
-        return;
-      }
-    }
-    
-    const changeDir = path.join(changesPath, changeName);
-    if (!isChangeDirectoryName(changesPath, changeDir)) {
-      throw new Error(`Change "${changeName}" not found at ${changeDir}`);
-    }
-    try {
-      await fs.access(changeDir);
-    } catch {
-      throw new Error(`Change "${changeName}" not found at ${changeDir}`);
-    }
-    
-    const validator = new Validator(options?.strict || false);
-    const projectRoot = path.dirname(path.dirname(changesPath));
-    const format = changeArtifactFormat(projectRoot, changeDir);
-    const report = await validator.validateChangeDeltaSpecs(changeDir, {
-      mainSpecsDir: format === mainSpecFormat(projectRoot) ? path.join(path.dirname(changesPath), 'specs') : undefined,
-      projectRoot,
-      format,
-    });
-    
-    if (options?.json) {
-      console.log(JSON.stringify(report, null, 2));
-    } else {
-      if (report.valid) {
-        console.log(`Change "${changeName}" is valid`);
-      } else {
-        console.error(`Change "${changeName}" has issues`);
-      }
-      report.issues.forEach(issue => {
-        const prefix = issue.level === 'ERROR' ? '✗' : issue.level === 'WARNING' ? '⚠' : 'ℹ';
-        console.error(`${prefix} [${issue.level}] ${issue.path}: ${issue.message}`);
-      });
-      if (!report.valid) {
-        // Next steps footer to guide fixing issues
-        this.printNextSteps(report.issues);
-        if (!options?.json) {
-          process.exitCode = 1;
-        }
-      }
-    }
-  }
-
   private extractTitle(content: string, changeName: string, format: 'markdown' | 'org'): string {
     const match = content.match(format === 'org' ? /^#\+TITLE:[ \t]*(.+)$/im : /^#\s+(?:Change:\s+)?(.+)$/im);
     const title = match?.[1].trim();
     // The packaged template opens every proposal with a bare `# Proposal`,
     // which names the document rather than the change.
     return title && title.toLowerCase() !== 'proposal' ? title : changeName;
-  }
-
-  private printNextSteps(issues: Array<{ message: string }> = []): void {
-    const bullets: string[] = [];
-    // Branch on the exact marker messages: the generic no-deltas guidance
-    // also mentions skip_specs and must not trigger the marker bullets.
-    const conflictIssue = issues.some(i =>
-      i.message.includes(VALIDATION_MESSAGES.CHANGE_SKIP_SPECS_CONFLICT)
-    );
-    const invalidMarkerIssue = issues.some(i =>
-      i.message.includes(VALIDATION_MESSAGES.CHANGE_SKIP_SPECS_INVALID_METADATA)
-    );
-    if (conflictIssue) {
-      bullets.push('- This change declares skip_specs (no spec deltas): delete the files under specs/, or remove skip_specs from .openspec.yaml if requirements do change');
-      bullets.push('- skip_specs is only honored when .openspec.yaml is valid change metadata (schema: <name> is required)');
-    } else if (invalidMarkerIssue) {
-      bullets.push('- Fix .openspec.yaml so the skip_specs marker can be honored (schema: <name> is required)');
-      bullets.push('- Or remove skip_specs from .openspec.yaml and add delta specs instead');
-    } else {
-      bullets.push('- Ensure change has deltas in specs/: use headers ## ADDED/MODIFIED/REMOVED/RENAMED Requirements');
-      bullets.push('- Each requirement MUST include at least one #### Scenario: block');
-      bullets.push('- Debug parsed deltas: tspec change show <id> --json --deltas-only');
-    }
-    console.error('Next steps:');
-    bullets.forEach(b => console.error(`  ${b}`));
   }
 }

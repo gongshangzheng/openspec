@@ -199,14 +199,4 @@ describe('openspec validate checks task numbering (#1520)', () => {
     expect(taskIssues).toEqual([]);
   });
 
-  it('applies the same warnings to the deprecated change validate command', async () => {
-    const result = await runCLI(
-      ['change', 'validate', 'bad-numbering', '--strict'],
-      { cwd: projectDir }
-    );
-
-    expect(result.exitCode).toBe(1);
-    expect(result.stderr).toContain('Task "10.7" is under group 11');
-    expect(result.stderr).toContain('Task ID "11.1" is duplicated');
-  });
 });

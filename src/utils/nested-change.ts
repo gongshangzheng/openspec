@@ -161,7 +161,7 @@ export async function findNestedChangesIn(
 ): Promise<NestedChangeFinding | undefined> {
   // `archive` is not a change and never was, so its dated entries must not be
   // read as nested changes and offered up for renaming. `list`, `status` and
-  // `validate` already exclude it; `change show` does not.
+  // `validate` already exclude it; `show` does not.
   if (name === 'archive' || name.startsWith('.')) return undefined;
   const dir = path.join(changesDir, name);
   // changes/ is always <root>/openspec/changes, for project and store roots.

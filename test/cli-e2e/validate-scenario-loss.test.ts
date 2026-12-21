@@ -87,13 +87,6 @@ describe('openspec validate reports scenarios a MODIFIED block would drop (#1477
     expect(byId['keeps-every-scenario']).toBe(true);
   });
 
-  it('reports it through the deprecated `change validate` command', async () => {
-    const result = await runCLI(['change', 'validate', 'drops-a-scenario'], { cwd: projectDir });
-
-    expect(result.exitCode).toBe(1);
-    expect(result.stderr).toContain('omits scenario(s)');
-  });
-
   it('leaves a change that carries every scenario over passing', async () => {
     const result = await runCLI(['validate', '--type', 'change', 'keeps-every-scenario', '--strict'], {
       cwd: projectDir,

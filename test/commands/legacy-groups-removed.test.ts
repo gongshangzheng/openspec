@@ -65,7 +65,7 @@ describe('legacy command groups are removed', () => {
   }
 
   it('rejects the deleted groups as unknown commands', async () => {
-    for (const group of ['workspace', 'initiative']) {
+    for (const group of ['workspace', 'initiative', 'change']) {
       const result = await runCLI([group, 'list'], { cwd: tempDir, env });
 
       expect(result.exitCode).toBe(1);
@@ -79,6 +79,7 @@ describe('legacy command groups are removed', () => {
     expect(result.exitCode).toBe(0);
     expect(result.stdout).not.toMatch(/^\s*workspace\s/m);
     expect(result.stdout).not.toMatch(/^\s*initiative\s/m);
+    expect(result.stdout).not.toMatch(/^  change(?:\s|$)/m);
   });
 
   it('update falls through to the standard no-project error in a view dir', async () => {

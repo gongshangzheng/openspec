@@ -303,7 +303,7 @@ export class ValidateCommand {
       if (isStoreSelectedRoot(root)) {
         console.error('Pass --type change|spec.');
       } else {
-        console.error('Pass --type change|spec, or use: tspec change validate / tspec spec validate');
+        console.error('Pass --type change|spec.');
       }
       process.exitCode = 1;
       return;

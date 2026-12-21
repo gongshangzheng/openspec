@@ -215,19 +215,6 @@ describe('openspec validate checks task checkbox formatting (#354)', () => {
     ]);
   });
 
-  it('surfaces the warning through the deprecated change validate command', async () => {
-    const result = await runCLI(['change', 'validate', 'bullet-tasks', '--strict'], {
-      cwd: projectDir,
-    });
-
-    expect(result.exitCode).toBe(1);
-    // The text renderer prints level, path and message; it carries no line for
-    // any issue, which is why this asserts what that surface actually emits.
-    // The line lives in the JSON report, asserted above.
-    expect(result.stderr).toContain('[WARNING] tasks.md:');
-    expect(result.stderr).toContain('counts as 0 tasks');
-  });
-
   it.skipIf(process.platform === 'win32')(
     'stays silent when a tracked file exists but cannot be read',
     async () => {

@@ -1232,59 +1232,6 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
     ],
   },
   {
-    name: 'change',
-    description: 'Manage torcho-spec change proposals (deprecated)',
-    flags: [],
-    subcommands: [
-      {
-        name: 'show',
-        description: 'Show a change proposal',
-        acceptsPositional: true,
-        positionalType: 'change-id',
-        positionals: [{ name: 'change-name', type: 'change-id', optional: true }],
-        flags: [
-          COMMON_FLAGS.json,
-          {
-            name: 'deltas-only',
-            description: 'Show only deltas (JSON only)',
-          },
-          {
-            name: 'requirements-only',
-            description: 'Alias for --deltas-only (deprecated)',
-          },
-          {
-            name: 'diff',
-            description: 'Show per-requirement diffs for delta specs',
-          },
-          COMMON_FLAGS.noInteractive,
-        ],
-      },
-      {
-        name: 'list',
-        description: 'List all active changes (deprecated)',
-        flags: [
-          COMMON_FLAGS.json,
-          {
-            name: 'long',
-            description: 'Show id and title with counts',
-          },
-        ],
-      },
-      {
-        name: 'validate',
-        description: 'Validate a change proposal',
-        acceptsPositional: true,
-        positionalType: 'change-id',
-        positionals: [{ name: 'change-name', type: 'change-id', optional: true }],
-        flags: [
-          COMMON_FLAGS.strict,
-          COMMON_FLAGS.jsonValidation,
-          COMMON_FLAGS.noInteractive,
-        ],
-      },
-    ],
-  },
-  {
     name: 'spec',
     description: 'Manage torcho-spec specifications',
     flags: [],

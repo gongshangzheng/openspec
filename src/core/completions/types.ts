@@ -83,7 +83,7 @@ export interface CommandDefinition {
   flags: FlagDefinition[];
 
   /**
-   * Subcommands (e.g., "change show", "spec validate")
+   * Subcommands (e.g., "spec show", "store list")
    */
   subcommands?: CommandDefinition[];
 

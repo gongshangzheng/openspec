@@ -4,7 +4,7 @@ import path from 'path';
 import { promises as fs } from 'fs';
 import os from 'os';
 
-describe('ChangeCommand.show/validate', () => {
+describe('ChangeCommand.show', () => {
   let cmd: ChangeCommand;
   let changeName: string;
   let tempRoot: string;
@@ -165,30 +165,6 @@ describe('ChangeCommand.show/validate', () => {
       await expect(cmd.show(nested, { json: false })).rejects.not.toThrow(/has no proposal\.md yet/);
     });
   });
-
-  it('validate --strict --json returns a report with valid boolean', async () => {
-    const logs: string[] = [];
-    const origLog = console.log;
-    try {
-      console.log = (msg?: any, ...args: any[]) => {
-        logs.push([msg, ...args].filter(Boolean).join(' '));
-      };
-
-      await cmd.validate(changeName, { strict: true, json: true });
-
-      const output = logs.join('\n');
-      const parsed = JSON.parse(output);
-      expect(parsed).toHaveProperty('valid');
-      expect(parsed).toHaveProperty('issues');
-      expect(Array.isArray(parsed.issues)).toBe(true);
-    } finally {
-      console.log = origLog;
-    }
-  });
-
-  it('validate rejects a traversing change name', async () => {
-    await expect(cmd.validate(path.join('..', '..', 'outside'))).rejects.toThrow(/not found at/u);
-  });
 });
 
 describe('ChangeCommand title from the packaged proposal template (#1138)', () => {
@@ -241,12 +217,4 @@ describe('ChangeCommand title from the packaged proposal template (#1138)', () =
     expect(parsed.title).toBe('templated-change');
   });
 
-  it('list --json falls back to the change id and keeps authored titles', async () => {
-    const parsed = JSON.parse(await captureLog(() => cmd.list({ json: true })));
-    const titles = Object.fromEntries(parsed.map((c: { id: string; title: string }) => [c.id, c.title]));
-    expect(titles).toEqual({
-      'named-change': 'Proposal: Named Change',
-      'templated-change': 'templated-change',
-    });
-  });
 });

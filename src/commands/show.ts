@@ -180,7 +180,7 @@ export class ShowCommand {
       if (isStoreSelectedRoot(root)) {
         console.error('Pass --type change|spec.');
       } else {
-        console.error('Pass --type change|spec, or use: tspec change show / tspec spec show');
+        console.error('Pass --type change|spec.');
       }
       process.exitCode = 1;
       return;
@@ -288,7 +288,6 @@ export class ShowCommand {
       console.error(`  ${withStoreFlag(root, 'tspec show <item> --type change')}`);
       console.error(`  ${withStoreFlag(root, 'tspec show <item> --type spec')}`);
     } else {
-      console.error('  tspec change show');
       console.error('  tspec spec show');
     }
     console.error('Or run in an interactive terminal.');
