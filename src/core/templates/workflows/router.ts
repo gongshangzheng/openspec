@@ -6,7 +6,7 @@
  * its `references/` files.
  */
 import type { SkillTemplate } from '../types.js';
-import { LIVING_CHANGE_GUIDANCE } from '../../org-authoring-guidance.js';
+import { FSM_CREATION_RULE, LIVING_CHANGE_GUIDANCE } from '../../org-authoring-guidance.js';
 
 export const ROUTER_SKILL_NAME = 'openspec';
 
@@ -28,7 +28,7 @@ Exploring is a conversation, not a command. Read \`tspec change list --json\`, t
    For \`.org\` artifacts, follow the returned \`syntaxHint\` and write Org syntax only (never Markdown syntax).
 4. Repeat steps 2 and 3. Stop after one artifact for a step-by-step change; keep going until planning is complete when the user wants the whole plan.
 
-For state-machine changes, prefer the order proposal → FSMs → specs → design → tasks, subject to schema dependencies and the project planning gate. Put state and transition topology in change-local \`fsms/<name>.mmd\` and guard/effect definitions, error codes, rules, and scenarios in \`specs/<capability-path>/spec.org\`. Use \`%% tspec-fsm: mode=full target=<kebab-id>\` for full files or \`%% tspec-fsm: mode=delta target=<kebab-id>\` with \`%% ADDED\`, \`%% MODIFIED\`, and \`%% REMOVED\` sections for deltas. Inspect existing topology with \`tspec fsm list\` and \`tspec fsm show <name> [--state <id>] [--event <name>]\`; find semantics with \`tspec spec list\` and \`tspec spec search <query>\`. These commands support \`--json\`.
+For state-machine changes, prefer the order proposal → FSMs → specs → design → tasks, subject to schema dependencies and the project planning gate. Put state and transition topology in change-local \`fsms/<name>.mmd\` and guard/effect definitions, error codes, rules, and scenarios in \`specs/<capability-path>/spec.org\`. Use \`%% tspec-fsm: mode=full target=<kebab-id>\` for full files or \`%% tspec-fsm: mode=delta target=<kebab-id>\` with \`%% ADDED\`, \`%% MODIFIED\`, and \`%% REMOVED\` sections for deltas. Inspect existing topology with \`tspec fsm list\` and \`tspec fsm show <name> [--state <id>] [--event <name>]\`; find semantics with \`tspec spec list\` and \`tspec spec search <query>\`. These commands support \`--json\`. ${FSM_CREATION_RULE}
 
 ## /opsx:update
 

@@ -7,7 +7,7 @@
 import type { SkillTemplate, CommandTemplate } from '../types.js';
 import { STORE_SELECTION_GUIDANCE } from './store-selection.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
-import { LIVING_CHANGE_GUIDANCE } from '../../org-authoring-guidance.js';
+import { FSM_CREATION_RULE, LIVING_CHANGE_GUIDANCE } from '../../org-authoring-guidance.js';
 
 function getVerifyInstructions(inputLine: string): string {
   return `Verify that an implementation matches the change artifacts (specs, tasks, design) under the read-only \`verifier\` contract: inspect artifacts, search code, and run verification checks or tests, but NEVER edit business source code, modify planning artifacts, or mutate task states.
@@ -210,6 +210,7 @@ ${inputLine}
 - **False Positives**: When uncertain, prefer SUGGESTION over WARNING, WARNING over CRITICAL
 - **Actionability**: Every issue must have a specific recommendation with file/line references where applicable
 - **Native Org artifacts (\`.org\`)**: For \`spec-driven-org\` or custom \`.org\` forks, inspect the Org artifact layout: \`specs/<capability-path>/spec.org\` (\`* ADDED/MODIFIED/REMOVED/RENAMED Requirements\`, \`** Requirement:\`, \`*** Scenario:\`), optional \`design.org\` (architecture, module breakdown, technical trade-offs, risks, and boundaries), optional \`fsms/<name>.mmd\` for state and transition topology; guard/effect semantics, errors, rules, and scenarios belong in specs, and \`tasks.org\` (via \`tspec task ready --change "<name>" --json\`). Never create or require \`tasks.md\`, \`spec.md\`, or \`model.view.json\` projections
+- **Optional FSM**: ${FSM_CREATION_RULE}
 
 **Output Format**
 

@@ -51,7 +51,7 @@ artifacts:
     template: model.mmd
     optional: true
     instruction: |
-      This artifact is optional: author ~model.mmd~ when the change introduces or modifies a core state machine, lifecycle, or execution flow.
+      This artifact is optional: author ~model.mmd~ only when the change involves multi-state transitions, waiting/retry/cancel/reject lifecycles, guard conditions, or concurrent branches; skip it for pure config, copy, styling, or single-step CRUD.
       Start with an optional metadata comment ~%% openspec-model: scope=<persistent|ephemeral> [target=<kebab-id>]~ (defaults to ~scope=ephemeral~; ~scope=persistent~ requires a kebab-case ~target~ and promotes to ~openspec/models/<target>.mmd~ on archive, while ephemeral models archive only with the change). Each ~.mmd~ file is an isolated namespace with no global entity registry.
       Use Mermaid ~stateDiagram-v2~. Separate internal state identifiers from display titles (~state "Title" as ID~ or ~ID : Title~), write transition labels as ~event [guard] / effect # note~ (machine validation checks structure and ~[guard]~ and ignores ~#~ end-of-line notes), and describe nodes with ~note right of ID ... end note~.
       Ensure every state is reachable from an initial ~[*]~ transition and avoid unintended deadlocks. Never create or edit ~model.view.json~; canvas layout and visual preferences belong exclusively to the frontend.

@@ -1,5 +1,6 @@
 %% openspec-model: scope=ephemeral
 %% Set scope=persistent target=<kebab-id> to promote this model to openspec/models/<target>.mmd on archive.
+%% Author model.mmd only when the change involves multi-state transitions, waiting/retry/cancel/reject lifecycles, guard conditions, or concurrent branches; skip it for pure config, copy, styling, or single-step CRUD.
 %% Separate internal state IDs from display titles with: state "Title" as ID (or ID : Title).
 %% Transition label format: event [guard] / effect # note (machine validation checks structure and [guard], ignores # notes).
 stateDiagram-v2

@@ -5,6 +5,7 @@
  */
 
 import { TSPEC_SKILL_NAME } from '../config.js';
+import { FSM_CREATION_RULE } from '../org-authoring-guidance.js';
 import type { SkillTemplate } from './types.js';
 
 export type { SkillTemplate, CommandTemplate } from './types.js';
@@ -34,6 +35,14 @@ Use this skill whenever the user asks to start, inspect, revise, execute, valida
 - \`tspec decide <slug> --change "<name>" --reason "<why>"\` — resolve a pending decision node
 - \`tspec change validate "<name>" --strict\` — validate a change
 - \`tspec spec validate "<spec-id>" --strict\` — validate a spec
+
+## Optional Task Scope
+
+\`:FILES:\` on leaf tasks is optional. Serial single-worker tasks need no \`:FILES:\`; when parallel worktrees in one repository may collide, declare at most one coarse directory- or module-level range instead of enumerating individual files.
+
+## Optional FSM
+
+${FSM_CREATION_RULE}
 
 ## Next / Decide Discipline
 

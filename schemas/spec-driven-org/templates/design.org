@@ -6,6 +6,7 @@
 # Summarize architectural background, constraints, and scope boundaries from ~proposal.org~.
 # Author ~design.org~ only when human-facing architectural structure or trade-offs need explanation.
 # Keep core state machines and execution-flow abstractions in ~model.mmd~ instead of duplicating them in prose here.
+# Author ~model.mmd~ only when the change involves multi-state transitions, waiting/retry/cancel/reject lifecycles, guard conditions, or concurrent branches; skip it for pure config, copy, styling, or single-step CRUD.
 
 * Architecture & Module Breakdown
 # Describe the high-level architecture, module breakdown, concrete file responsibilities, and interfaces.
