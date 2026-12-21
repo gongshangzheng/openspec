@@ -13,7 +13,7 @@ describe('host-adapters config and inert-pointer warnings', () => {
   let tempDir: string;
 
   beforeEach(() => {
-    tempDir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-adapter-cfg-')));
+    tempDir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'tspec-adapter-cfg-')));
   });
 
   afterEach(() => {
@@ -22,8 +22,8 @@ describe('host-adapters config and inert-pointer warnings', () => {
   });
 
   function writeProjectConfig(rootDir: string, yamlContent: string): void {
-    fs.mkdirSync(path.join(rootDir, 'openspec'), { recursive: true });
-    fs.writeFileSync(path.join(rootDir, 'openspec', 'config.yaml'), yamlContent, 'utf-8');
+    fs.mkdirSync(path.join(rootDir, 'tspec'), { recursive: true });
+    fs.writeFileSync(path.join(rootDir, 'tspec', 'config.yaml'), yamlContent, 'utf-8');
   }
 
   it('parses valid adapters switches and resolves defaults vs explicit overrides', () => {
@@ -34,11 +34,6 @@ describe('host-adapters config and inert-pointer warnings', () => {
         'adapters:',
         '  pi:',
         '    enabled: false',
-        '  mcp:',
-        '    enabled: true',
-        '    hosts:',
-        '      codex: true',
-        '      antigravity: false',
         '  emacs:',
         '    enabled: true',
       ].join('\n') + '\n'
@@ -48,58 +43,28 @@ describe('host-adapters config and inert-pointer warnings', () => {
     expect(config?.schema).toBe('spec-driven-org');
     expect(config?.adapters).toEqual({
       pi: { enabled: false },
-      mcp: {
-        enabled: true,
-        hosts: { codex: true, antigravity: false },
-      },
       emacs: { enabled: true },
     });
 
     expect(resolveHostAdapterSwitch(config, 'pi')).toEqual({ enabled: false, source: 'explicit' });
     expect(resolveHostAdapterSwitch(config, 'emacs')).toEqual({ enabled: true, source: 'explicit' });
-    expect(resolveHostAdapterSwitch(config, 'mcp')).toEqual({ enabled: true, source: 'explicit' });
-    expect(resolveHostAdapterSwitch(config, 'mcp', 'codex')).toEqual({
-      enabled: true,
-      source: 'host-explicit',
-    });
-    expect(resolveHostAdapterSwitch(config, 'mcp', 'antigravity')).toEqual({
-      enabled: false,
-      source: 'host-explicit',
-    });
-    expect(resolveHostAdapterSwitch(config, 'mcp', 'magpie')).toEqual({
-      enabled: true,
-      source: 'explicit',
-    });
   });
 
-  it('defaults omitted switches to enabled and applies master mcp.enabled: false across hosts', () => {
+  it('defaults omitted switches to enabled and drops the retired mcp adapter', () => {
     expect(resolveHostAdapterSwitch(null, 'pi')).toEqual({ enabled: true, source: 'default' });
-    expect(resolveHostAdapterSwitch(null, 'mcp', 'codex')).toEqual({
-      enabled: true,
-      source: 'default',
-    });
-    expect(resolveHostAdapterSwitch(null, 'emacs')).toEqual({
-      enabled: true,
-      source: 'default',
-    });
+    expect(resolveHostAdapterSwitch(null, 'emacs')).toEqual({ enabled: true, source: 'default' });
 
+    const warnings: string[] = [];
+    vi.spyOn(console, 'warn').mockImplementation((...args: unknown[]) => {
+      warnings.push(args.map(String).join(' '));
+    });
     writeProjectConfig(
       tempDir,
-      [
-        'schema: spec-driven',
-        'adapters:',
-        '  mcp:',
-        '    enabled: false',
-        '    hosts:',
-        '      codex: true',
-      ].join('\n') + '\n'
+      ['schema: spec-driven-org', 'adapters:', '  mcp:', '    enabled: false'].join('\n') + '\n'
     );
     const config = readProjectConfig(tempDir);
-    expect(resolveHostAdapterSwitch(config, 'mcp', 'codex')).toEqual({
-      enabled: false,
-      source: 'explicit',
-    });
-    expect(resolveHostAdapterSwitch(config, 'pi')).toEqual({ enabled: true, source: 'default' });
+    expect(config?.adapters).toBeUndefined();
+    expect(warnings.some((line) => line.includes("Unknown adapter ID 'mcp'"))).toBe(true);
   });
 
   it('drops invalid adapter entries with warnings without discarding valid fields', () => {
@@ -117,11 +82,6 @@ describe('host-adapters config and inert-pointer warnings', () => {
         '    enabled: true',
         '  pi:',
         '    enabled: "yes"',
-        '  mcp:',
-        '    enabled: true',
-        '    hosts:',
-        '      codex: false',
-        '      magpie: "bad"',
         '  emacs:',
         '    enabled: false',
       ].join('\n') + '\n'
@@ -129,16 +89,12 @@ describe('host-adapters config and inert-pointer warnings', () => {
 
     const config = readProjectConfig(tempDir);
     expect(config?.schema).toBe('spec-driven-org');
-    expect(config?.adapters).toEqual({
-      mcp: { enabled: true, hosts: { codex: false } },
-      emacs: { enabled: false },
-    });
+    expect(config?.adapters).toEqual({ emacs: { enabled: false } });
     expect(warnings.some((line) => line.includes("Unknown adapter ID 'unknownTool'"))).toBe(true);
     expect(warnings.some((line) => line.includes("adapters.pi.enabled"))).toBe(true);
-    expect(warnings.some((line) => line.includes("adapters.mcp.hosts.magpie"))).toBe(true);
   });
 
-  it('reports adapters in pointer_declarations_inert via openspec doctor', async () => {
+  it('reports adapters in pointer_declarations_inert via tspec doctor', async () => {
     const env = {
       XDG_DATA_HOME: path.join(tempDir, 'data'),
       XDG_CONFIG_HOME: path.join(tempDir, 'config'),

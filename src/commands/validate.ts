@@ -38,6 +38,7 @@ type ItemType = 'change' | 'spec';
 const getConfiguredSpecIds = (root: string) => getSpecIds(root, specFilenameFor(mainSpecFormat(root)));
 
 interface ExecuteOptions {
+  domain?: ItemType;
   all?: boolean;
   changes?: boolean;
   specs?: boolean;
@@ -106,7 +107,7 @@ export class ValidateCommand {
               ? 'A validation report requires an explicit bulk scope.'
               : undefined;
       if (message) {
-        const fix = 'Use --report full|findings with --all, --changes, --specs, or --archived, without an item name. Do not combine archived and active scopes.';
+        const fix = 'Use --report full|findings with --all or --archived, without an item name. Do not combine archived and active scopes.';
         if (options.json) {
           console.log(JSON.stringify({ status: [{ severity: 'error', code: 'invalid_validation_report_request', message, fix }] }, null, 2));
         } else {
@@ -118,8 +119,10 @@ export class ValidateCommand {
       }
       if (options.report === 'findings') {
         findingsScope = options.archived ? 'archived'
-          : options.all || (options.changes && options.specs) ? 'all'
-            : options.changes ? 'changes' : 'specs';
+          : options.domain === 'change' ? 'changes'
+            : options.domain === 'spec' ? 'specs'
+              : options.all || (options.changes && options.specs) ? 'all'
+                : options.changes ? 'changes' : 'specs';
       }
     }
     const root = await resolveRootForCommand(options, {
@@ -179,17 +182,17 @@ export class ValidateCommand {
     // No item and no flags
     if (!itemName) {
       if (interactive) {
-        await this.runInteractiveSelector(root, { strict: !!options.strict, full: !!options.full, json: !!options.json, concurrency: options.concurrency });
+        await this.runInteractiveSelector(root, { strict: !!options.strict, full: !!options.full, json: !!options.json, concurrency: options.concurrency }, options.domain);
         return;
       }
-      this.printNonInteractiveHint(root);
+      this.printNonInteractiveHint(root, options.domain);
       process.exitCode = 1;
       return;
     }
 
     // Direct item validation with type detection or override
-    const typeOverride = this.normalizeType(options.type);
-    await this.validateDirectItem(root, itemName, { typeOverride, strict: !!options.strict, full: !!options.full, json: !!options.json });
+    const typeOverride = options.domain ?? this.normalizeType(options.type);
+    await this.validateDirectItem(root, itemName, { typeOverride, domain: options.domain, strict: !!options.strict, full: !!options.full, json: !!options.json });
   }
 
   private normalizeType(value?: string): ItemType | undefined {
@@ -211,24 +214,37 @@ export class ValidateCommand {
     return ids.sort();
   }
 
-  private async runInteractiveSelector(root: ResolvedOpenSpecRoot, opts: { strict: boolean; full?: boolean; json: boolean; concurrency?: string }): Promise<void> {
+  private async runInteractiveSelector(
+    root: ResolvedOpenSpecRoot,
+    opts: { strict: boolean; full?: boolean; json: boolean; concurrency?: string },
+    domain?: ItemType
+  ): Promise<void> {
     const { select } = await import('@inquirer/prompts');
-    const choice = await select({
-      message: 'What would you like to validate?',
-      choices: [
-        { name: 'All (changes + specs)', value: 'all' },
-        { name: 'All changes', value: 'changes' },
-        { name: 'All specs', value: 'specs' },
-        { name: 'Pick a specific change or spec', value: 'one' },
-      ],
-    });
-
+    const choices = domain === 'change'
+      ? [
+          { name: 'All changes', value: 'changes' },
+          { name: 'Pick a specific change', value: 'one' },
+        ]
+      : domain === 'spec'
+        ? [
+            { name: 'All specs', value: 'specs' },
+            { name: 'Pick a specific spec', value: 'one' },
+          ]
+        : [
+            { name: 'All (changes + specs)', value: 'all' },
+            { name: 'All changes', value: 'changes' },
+            { name: 'All specs', value: 'specs' },
+            { name: 'Pick a specific change or spec', value: 'one' },
+          ];
+    const choice = await select({ message: 'What would you like to validate?', choices });
     if (choice === 'all') return this.runBulkValidation(root, { changes: true, specs: true }, opts);
     if (choice === 'changes') return this.runBulkValidation(root, { changes: true, specs: false }, opts);
     if (choice === 'specs') return this.runBulkValidation(root, { changes: false, specs: true }, opts);
 
-    // one
-    const [changes, specs] = await Promise.all([this.listChangeIds(root), getConfiguredSpecIds(root.path)]);
+    const [changes, specs] = await Promise.all([
+      domain === 'spec' ? Promise.resolve<string[]>([]) : this.listChangeIds(root),
+      domain === 'change' ? Promise.resolve<string[]>([]) : getConfiguredSpecIds(root.path),
+    ]);
     const items: { name: string; value: { type: ItemType; id: string } }[] = [];
     items.push(...changes.map(id => ({ name: `change/${id}`, value: { type: 'change' as const, id } })));
     items.push(...specs.map(id => ({ name: `spec/${id}`, value: { type: 'spec' as const, id } })));
@@ -241,19 +257,54 @@ export class ValidateCommand {
     await this.validateByType(root, picked.type, picked.id, opts);
   }
 
-  private printNonInteractiveHint(root: ResolvedOpenSpecRoot): void {
+  private printNonInteractiveHint(root: ResolvedOpenSpecRoot, domain?: ItemType): void {
     console.error('Nothing to validate. Try one of:');
-    console.error(`  ${withStoreFlag(root, 'tspec validate --all')}`);
-    console.error(`  ${withStoreFlag(root, 'tspec validate --changes')}`);
-    console.error(`  ${withStoreFlag(root, 'tspec validate --specs')}`);
-    console.error(`  ${withStoreFlag(root, 'tspec validate <item-name>')}`);
+    if (domain === 'change') {
+      console.error(`  ${withStoreFlag(root, 'tspec change validate --all')}`);
+      console.error(`  ${withStoreFlag(root, 'tspec change validate <change-name>')}`);
+    } else if (domain === 'spec') {
+      console.error(`  ${withStoreFlag(root, 'tspec spec validate --all')}`);
+      console.error(`  ${withStoreFlag(root, 'tspec spec validate <spec-id>')}`);
+    } else {
+      console.error(`  ${withStoreFlag(root, 'tspec change validate --all')}`);
+      console.error(`  ${withStoreFlag(root, 'tspec spec validate --all')}`);
+    }
     console.error('Or run in an interactive terminal.');
   }
 
-  private async validateDirectItem(root: ResolvedOpenSpecRoot, itemName: string, opts: { typeOverride?: ItemType; strict: boolean; full?: boolean; json: boolean }): Promise<void> {
+  private async validateDirectItem(
+    root: ResolvedOpenSpecRoot,
+    itemName: string,
+    opts: { typeOverride?: ItemType; domain?: ItemType; strict: boolean; full?: boolean; json: boolean }
+  ): Promise<void> {
     const [changes, specs] = await Promise.all([this.listChangeIds(root), getConfiguredSpecIds(root.path)]);
     const isChange = changes.includes(itemName);
     const isSpec = specs.includes(itemName);
+
+    if (opts.domain) {
+      const candidates = opts.domain === 'change' ? changes : specs;
+      if (!candidates.includes(itemName)) {
+        const suggestions = nearestMatches(itemName, candidates);
+        const message = suggestions.length
+          ? `Unknown item '${itemName}'. Did you mean: ${suggestions.join(', ')}?`
+          : `Unknown item '${itemName}'.`;
+        if (opts.json) {
+          console.log(
+            JSON.stringify(
+              { status: [{ severity: 'error', code: 'unknown_item', message }] },
+              null,
+              2
+            )
+          );
+        } else {
+          console.error(message);
+        }
+        process.exitCode = 1;
+        return;
+      }
+      await this.validateByType(root, opts.domain, itemName, opts);
+      return;
+    }
 
     const type = opts.typeOverride ?? (isChange ? 'change' : isSpec ? 'spec' : undefined);
 
@@ -287,7 +338,7 @@ export class ValidateCommand {
                   severity: 'error',
                   code: 'ambiguous_item',
                   message: `Ambiguous item '${itemName}' matches both a change and a spec.`,
-                  fix: 'Pass --type change|spec.',
+                  fix: 'Use tspec change validate or tspec spec validate.',
                 },
               ],
             },
@@ -299,12 +350,7 @@ export class ValidateCommand {
         return;
       }
       console.error(`Ambiguous item '${itemName}' matches both a change and a spec.`);
-      // The noun-form commands are cwd-based and cannot reach a selected store.
-      if (isStoreSelectedRoot(root)) {
-        console.error('Pass --type change|spec.');
-      } else {
-        console.error('Pass --type change|spec.');
-      }
+      console.error('Use tspec change validate or tspec spec validate.');
       process.exitCode = 1;
       return;
     }
@@ -338,7 +384,7 @@ export class ValidateCommand {
     // Spec ids are nested (`specs/<area>/<capability>/spec.md`, #1353), so the
     // guard runs per segment - rejecting the whole id for containing a `/`
     // would break every nested capability, including the hint that
-    // `validate --specs` prints. Change names are flat, so they keep the
+    // `spec validate --all` prints. Change names are flat, so they keep the
     // whole-value check.
     const nameProblem =
       type === 'change'
@@ -531,7 +577,7 @@ export class ValidateCommand {
     } else if (type === 'change') {
       bullets.push('- Ensure change has deltas in specs/: use headers ## ADDED/MODIFIED/REMOVED/RENAMED Requirements');
       bullets.push('- Each requirement MUST include at least one #### Scenario: block');
-      bullets.push(`- Debug parsed deltas: ${withStoreFlag(root, `tspec show ${id} --json --deltas-only`)}`);
+      bullets.push(`- Debug parsed deltas: ${withStoreFlag(root, `tspec change show ${id} --json --deltas-only`)}`);
     } else {
       bullets.push('- Ensure spec includes ## Purpose and ## Requirements sections');
       bullets.push('- Each requirement MUST include at least one #### Scenario: block');
@@ -568,7 +614,7 @@ export class ValidateCommand {
     if (firstFailure) {
       const storeFlag = isStoreSelectedRoot(root) ? ` --store ${root.storeId}` : '';
       console.log(
-        `Details: tspec validate ${firstFailure.id} --type ${firstFailure.type}${storeFlag}`
+        `Details: tspec ${firstFailure.type} validate ${firstFailure.id}${storeFlag}`
       );
     }
   }

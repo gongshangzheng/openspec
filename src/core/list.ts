@@ -6,12 +6,9 @@ import {
   type InvalidTaskFileDiagnostic,
 } from '../utils/task-progress.js';
 import { readFileSync, type Dirent } from 'fs';
-import { MarkdownParser } from './parsers/markdown-parser.js';
-import { readOrgMainSpec } from './parsers/org-structure.js';
-import { mainSpecFormat, specFilenameFor } from '../utils/change-utils.js';
 import type { RootOutput } from './root-selection.js';
-import { discoverSpecFiles } from '../utils/spec-discovery.js';
 import { readProjectConfig } from './project-config.js';
+import { resolvePlanningDir } from './project-dir.js';
 import {
   describeNestedChange,
   findNestedChanges,
@@ -138,12 +135,9 @@ export class ListCommand {
   async execute(targetPath: string = '.', mode: 'changes' | 'specs' = 'changes', options: ListOptions = {}): Promise<void> {
     const { sort = 'recent', json = false, root, archived = false, all = false } = options;
 
-    if (mode === 'specs' && (archived || all)) {
-      throw new Error('--archived and --all can only be used when listing changes.');
-    }
-
-    if (mode === 'changes') {
-      const changesDir = path.join(targetPath, 'openspec', 'changes');
+    void mode;
+    {
+      const changesDir = path.join(targetPath, resolvePlanningDir(), 'changes');
       const archiveDir = path.join(changesDir, 'archive');
       const includeArchived = archived || all;
 
@@ -313,56 +307,5 @@ export class ListCommand {
       return;
     }
 
-    // specs mode
-    const specsDir = path.join(targetPath, 'openspec', 'specs');
-    try {
-      await fs.access(specsDir);
-    } catch {
-      if (json) {
-        console.log(JSON.stringify({ specs: [], ...(root ? { root } : {}) }, null, 2));
-      } else {
-        console.log('No specs found.');
-      }
-      return;
-    }
-
-    const format = mainSpecFormat(targetPath);
-    const discovered = await discoverSpecFiles(specsDir, specFilenameFor(format));
-    if (discovered.length === 0) {
-      if (json) {
-        console.log(JSON.stringify({ specs: [], ...(root ? { root } : {}) }, null, 2));
-      } else {
-        console.log('No specs found.');
-      }
-      return;
-    }
-
-    type SpecInfo = { id: string; requirementCount: number };
-    const specs: SpecInfo[] = [];
-    for (const { id, specFile } of discovered) {
-      try {
-        const content = readFileSync(specFile, 'utf-8');
-        const spec = format === 'org' ? readOrgMainSpec(content, id).spec : new MarkdownParser(content).parseSpec(id);
-        specs.push({ id, requirementCount: spec.requirements.length });
-      } catch {
-        // If spec cannot be read or parsed, include with 0 count
-        specs.push({ id, requirementCount: 0 });
-      }
-    }
-
-    specs.sort((a, b) => a.id.localeCompare(b.id));
-
-    if (json) {
-      console.log(JSON.stringify({ specs, ...(root ? { root } : {}) }, null, 2));
-      return;
-    }
-
-    console.log('Specs:');
-    const padding = '  ';
-    const nameWidth = Math.max(...specs.map(s => s.id.length));
-    for (const spec of specs) {
-      const padded = spec.id.padEnd(nameWidth);
-      console.log(`${padding}${padded}     requirements ${spec.requirementCount}`);
-    }
   }
 }

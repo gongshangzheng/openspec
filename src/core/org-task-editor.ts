@@ -94,7 +94,7 @@ export interface CreateOrgTaskMutation extends OrgTaskWorkflowMutation {
   /**
    * Explicit next position. Anchor placements (`before`/`after`) are not
    * positional at all and carry an empty string here, so host adapters and
-   * MCP tools that always pass a real position keep their contract.
+   * Task tools that always pass a real position keep their contract.
    */
   id: string;
   /** Insert as the next sibling after this task selector. */

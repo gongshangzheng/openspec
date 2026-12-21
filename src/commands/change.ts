@@ -99,7 +99,7 @@ export class ChangeCommand {
         } else {
           console.error(`No change specified. Available IDs: ${changes.join(', ')}`);
         }
-        console.error('Hint: use "tspec list" to view available changes.');
+        console.error('Hint: use "tspec change list" to view available changes.');
         process.exitCode = 1;
         return;
       }

@@ -57,7 +57,7 @@ x-owner:
 - **Name**: the lowercase `x-` prefix followed by at least one character, with no whitespace anywhere. Any case or spelling works after the prefix, so `x-jiraKey` and `x-trackerID` qualify. `X-Tracker`, a bare `x-`, and `x- tracker` do not, and are reported as unknown keys.
 - **Value**: any YAML value. OpenSpec does not read or validate it, and it changes no behavior.
 - **Scope**: top-level only. An `x-` key inside `initiative` is still rejected, like any other key there.
-- **Validation**: extension keys are never reported as unknown, so `tspec validate --strict` passes on a change that carries them.
+- **Validation**: extension keys are never reported as unknown, so `tspec change validate --strict` passes on a change that carries them.
 - **Archive**: the file moves with the change unchanged, extension keys included.
 
 ## Example
@@ -80,4 +80,4 @@ The file is validated whenever a command writes or reads it. A write that fails 
 Unlike [config.yaml](config-yaml.md), bad values are never dropped with a warning. A metadata error stops the command.
 
 - **Unknown top-level keys**: OpenSpec ignores them. `status`, `instructions`, `validate`, and `archive` report that they have no effect. JSON output carries the warning in its structured result. [Extension keys](#extension-keys) are not unknown and are never reported.
-- **Strict validation**: `tspec validate --strict` treats an unknown-key warning as a failure. A change whose only extra keys are extension keys passes.
+- **Strict validation**: `tspec change validate --strict` treats an unknown-key warning as a failure. A change whose only extra keys are extension keys passes.

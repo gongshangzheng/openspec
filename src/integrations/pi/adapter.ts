@@ -257,14 +257,12 @@ export function registerTools(pi: PiExtensionAPI): void {
       const item = optionalString(params, 'item');
       const report = optionalString(params, 'report');
       const itemType = optionalString(params, 'type');
-      const args = ['validate'];
+      const domain = itemType === 'spec' || params.specs === true ? 'spec' : 'change';
+      const args = [domain, 'validate'];
       if (item !== undefined) args.push(item);
-      if (params.all === true) args.push('--all');
-      if (params.changes === true) args.push('--changes');
-      if (params.specs === true) args.push('--specs');
-      if (params.archived === true) args.push('--archived');
+      if (params.all === true || params.changes === true || params.specs === true) args.push('--all');
+      if (params.archived === true && domain === 'change') args.push('--archived');
       if (report !== undefined) args.push('--report', report);
-      if (itemType !== undefined) args.push('--type', itemType);
       if (params.strict === true) args.push('--strict');
       args.push('--no-interactive', '--json');
       appendStoreArg(args, params);
@@ -923,7 +921,7 @@ async function buildHarnessSnapshot(
       'tspec harness - change ' + change + ' [verify and archive]',
       'All Org tasks are verified ready (' + String(verifiedDoneCount) + '/' + String(total) + ').',
       HARNESS_LIVING_VERIFY,
-      'Next: run ' + harnessCommand('tspec validate ' + change + ' --strict --json', store),
+      'Next: run ' + harnessCommand('tspec change validate ' + change + ' --strict --json', store),
       'After validation passes and the user confirms: ' + harnessCommand('tspec archive ' + change, store),
     ];
     const fingerprint = ['verify-archive', change, String(verifiedDoneCount), String(total)].join('|');
@@ -1274,7 +1272,7 @@ export function registerHarness(pi: PiExtensionAPI): void {
             'tspec harness - no target change bound.',
             'Active changes: ' + active.changes.join(', '),
             'Name exactly one active change in your next message to follow it.',
-            'Run: ' + harnessCommand('tspec list --json', active.store),
+            'Run: ' + harnessCommand('tspec change list --json', active.store),
           ];
           const fingerprint = [
             'unbound',

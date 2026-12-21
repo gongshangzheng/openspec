@@ -45,7 +45,7 @@ export interface GroupValidationIssuesOptions<TIssue extends ValidationIssue = V
    */
   specsDir: string;
   /**
-   * Set when the caller validated one item directly (`openspec validate <spec>`)
+   * Set when the caller validated one item directly (`tspec spec validate <spec>`)
    * rather than as part of a bulk run. A directly requested item is the work at
    * hand, so all of its issues count as the increment.
    */

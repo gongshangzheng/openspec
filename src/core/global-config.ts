@@ -39,8 +39,6 @@ export interface GlobalConfig {
   defaultSchema?: string;
   /** Anonymous usage analytics settings and identity. */
   telemetry?: TelemetryConfig;
-  /** Whether the first-run shell-completions tip has been shown. */
-  completionTipSeen?: boolean;
   /** Whether the one-time note about the standalone install has been shown. */
   standaloneTipSeen?: boolean;
   /**

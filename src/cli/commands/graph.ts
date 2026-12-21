@@ -1,5 +1,5 @@
 import { Command, Option } from 'commander';
-import { COMMON_FLAGS } from '../../core/completions/shared-flags.js';
+import { STORE_OPTION_DESCRIPTION } from './root-option.js';
 
 export interface RegisterGraphCommandHelpers {
   hiddenStorePathOption: () => Option;
@@ -17,7 +17,7 @@ export function registerGraphCommand(program: Command, helpers: RegisterGraphCom
     .option('--format <format>', 'File output format (not available with --serve)')
     .option('--output <file>', 'Output file (not available with --serve)')
     .option('--json', 'JSON output (not available with --serve)')
-    .option('--store <id>', COMMON_FLAGS.store.description)
+    .option('--store <id>', STORE_OPTION_DESCRIPTION)
     .addOption(helpers.hiddenStorePathOption());
   graph.action(async (change: string | undefined, options: { change?: string; format?: string; output?: string; json?: boolean; depth?: string; maxNodes?: string }) => {
     try {

@@ -5,7 +5,6 @@ export {
   resolveHostAdapterSwitch,
   type HostAdapterId,
   type HostAdaptersConfig,
-  type McpHostAdapterConfig,
   type ResolvedHostAdapterSwitch,
   type SimpleHostAdapterConfig,
 } from './config.js';
@@ -25,9 +24,6 @@ export {
   type HostAdapterConfirmationHandler,
   type HostAdapterPreviewResult,
 } from './protocol.js';
-export {
-  mcpHostAdapter,
-} from '../../integrations/mcp/host-adapter.js';
 export {
   piHostAdapter,
 } from '../../integrations/pi/index.js';

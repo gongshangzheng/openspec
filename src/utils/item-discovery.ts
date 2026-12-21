@@ -7,10 +7,10 @@ import { resolvePlanningDir } from '../core/project-dir.js';
  * Returns the ids of active changes: every directory under openspec/changes/
  * except the archive and hidden directories.
  *
- * A change is resolved by its directory alone - the same rule `list`,
- * `status`, `instructions` and `validate` use (`getAvailableChanges`).
- * Requiring proposal.md here made `openspec show` and shell completion miss
- * changes those commands resolve: `openspec new change <name>` scaffolds only
+ * A change is resolved by its directory alone - the same rule `change list`,
+ * `status`, `instructions` and `change validate` use (`getAvailableChanges`).
+ * Requiring proposal.md here made `change show` miss changes those commands
+ * resolve: `tspec new change <name>` scaffolds only
  * `.openspec.yaml`, and a custom schema need not define a proposal artifact at
  * all (#1161).
  */

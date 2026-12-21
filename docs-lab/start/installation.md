@@ -112,10 +112,7 @@ That leaves nothing on your PATH, so there's no install to check afterward.
 
 To put OpenSpec in a project dev shell instead, add the flake as an input and use its default package; [flake.nix](https://github.com/Fission-AI/OpenSpec/blob/main/flake.nix) lists the outputs.
 
-The Nix package ships the Bash, Fish, and Zsh completion scripts at the standard
-locations (`share/bash-completion/completions`, `share/fish/vendor_completions.d`,
-`share/zsh/site-functions`), so they load with the package and there is no need to run
-`tspec completion install`.
+The Nix package ships the CLI binary; shell completion generation is not part of this CLI.
 
 ## Check it worked
 
@@ -228,13 +225,7 @@ When a newer CLI is out, [`tspec update`](../reference/cli.md#openspec-update) s
 
 To uninstall OpenSpec, run through the steps below; none of them touch your source code. You can also point your agent at this section and let it handle the removal.
 
-**1. Remove [shell completions](../reference/cli.md#openspec-completion)**, if you set them up, while the CLI can still do it. In your terminal:
-
-```bash
-tspec completion uninstall
-```
-
-**2. Remove the CLI.** For the standalone install, delete `~/.local/bin/openspec` (Windows: `%LOCALAPPDATA%\Programs\openspec`, and that folder from your user PATH). For npm, in your terminal:
+**1. Remove the CLI.** For the standalone install, delete `~/.local/bin/openspec` (Windows: `%LOCALAPPDATA%\Programs\openspec`, and that folder from your user PATH). For npm, in your terminal:
 
 ```npm
 npm uninstall -g torcho-spec

@@ -365,7 +365,7 @@ export async function previewOrgTaskMutation(request: {
 
 /**
  * Directly execute an Org task mutation without human confirmation prompts,
- * for automated hosts (e.g., Pi extension and stdio MCP server).
+ * for automated hosts (e.g., Pi extension).
  * Passes optional `previewHash` so optimistic concurrency checks still apply.
  */
 export async function executeOrgTaskMutation(request: {

@@ -53,78 +53,10 @@ Two common reasons to use a store:
 
 You can have more than one store, though we recommend keeping the count low.
 
-## Set up a store
+## Store registration
 
-One person creates the store, then everyone else joins it.
+Local stores are recorded in the machine-level store registry; pass \`--store <id>\` on commands that accept it to select a registered store. Share stores through normal Git remotes and checkouts.
 
-1. **Create the store** (one person, once per team). Run `tspec store setup` and answer the prompts:
-
-   ```bash
-   # run from anywhere; it asks what to create and where
-   tspec store setup
-   ```
-   
-   It asks three questions:
-   
-   - **Store name**: `team-plans`
-   - **Where should this store live?**: pre-filled with `~/openspec/<name>`, press Enter to accept it or type another path
-   - **Create this store?**: shows what it's about to make, answer `Yes`
-   
-   Then it reports what it created:
-   
-   ```yaml
-   Store ready: team-plans
-   Location: ~/openspec/team-plans
-   OpenSpec root: ready
-   Registry: registered
-   
-   Next: run normal OpenSpec commands against this store, for example:
-     tspec new change <change-id> --store team-plans
-   Share this store by committing and pushing it like any Git repo.
-   ```
-
-2. **Push it to your git host.** Create an empty `team-plans` repo on your host first. Setup doesn't add a git remote, so connect the store to that repo, then push:
-
-   ```bash
-   # connect the store to the empty repo on your git host
-   cd ~/openspec/team-plans
-   git remote add origin git@github.com:acme/team-plans.git
-
-   # publish it
-   git push -u origin main
-   ```
-   
-3. **Join the store** (every teammate, once per machine):
-   
-   ```bash
-   # get the store onto your machine
-   git clone git@github.com:acme/team-plans.git ~/openspec/team-plans
-   
-   # tell OpenSpec where it lives
-   tspec store register ~/openspec/team-plans
-   ```
-
-   ```yaml
-   Store registered: team-plans
-   Location: /Users/you/openspec/team-plans
-   OpenSpec root: ready
-   Registry: registered
-   ```
-   
-   Registering tells your machine where this store lives. The store's name is already committed inside it, in `.openspec-store/store.yaml`. Setup registered the creator's copy, so only cloned copies need this step.
-   
-4. **Confirm it worked**, from any directory:
-   
-   ```bash
-   # any OpenSpec command reaches the store by name
-   tspec status --store team-plans
-   ```
-
-   ```yaml
-   Using OpenSpec root: team-plans (/Users/you/openspec/team-plans)
-   No active changes. Create one with: tspec new change <name> --store team-plans
-   ```
-   
 ## Types of setups
 
 OpenSpec has three setups. The rest of this page uses these names:
@@ -307,7 +239,7 @@ References
   (none declared)
 ```
 
-`tspec context` lists the root and stores your current directory works with, when you want the same picture without the checks. Add `--code-workspace <path>` to also write a VS Code workspace file with those folders.
+`tspec doctor` lists the root and stores your current directory works with, when you want the same picture without the checks. Add `--code-workspace <path>` to also write a VS Code workspace file with those folders.
 
 ## Read specs from another store
 
@@ -328,7 +260,7 @@ When a workflow creates an artifact, its instructions gain an index of the refer
 <!-- Read-only upstream context. Fetch what you need; cite what you use. -->
 Store team-plans (/Users/you/openspec/team-plans):
   - payments: Rules for charging and refunding customers.
-  Fetch: tspec show <spec-id> --type spec --store team-plans
+  Fetch: tspec spec show <spec-id> --store team-plans
 </referenced_stores>
 ```
 
@@ -348,11 +280,11 @@ References
   - team-plans: ok (/Users/you/openspec/team-plans)
   - design-system: Referenced store 'design-system' is not registered on this machine.
     Fix: git clone -- git@github.com:acme/design-system.git '/Users/you/openspec/design-system' &&
-         tspec store register '/Users/you/openspec/design-system' --id design-system
+         tspec doctor --store design-system
 ```
 
 ## Beta limits
 
 - **The shape may change**: command names, flags, and file formats can change between releases. Re-read this page after upgrading.
 - **No sync, by design**: OpenSpec never clones, pulls, or pushes. A stale checkout shows stale specs until you pull, and references are read from whatever is on disk.
-- **One checkout per store name**: registering a second folder under a name that's already registered fails, with a hint to run `tspec store unregister` first.
+- **One checkout per store name**: the machine registry supports one checkout per store id.

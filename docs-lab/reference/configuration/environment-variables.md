@@ -27,4 +27,4 @@ For a CI job that needs agent skills in its checkout:
 TSPEC_SKILLS_SCOPE=project tspec init --tools claude
 ```
 
-A validation-only job can run `tspec validate --all` directly.
+A validation-only job can run `tspec change validate --all` directly.

@@ -28,7 +28,7 @@ const SYNC_GUARDRAIL =
  * itself because that skill is not installed. Shared with bulk archive.
  */
 export const SYNC_FALLBACK_SAFEGUARDS =
-  '- When you merge inline because the sync skill is not installed, keep its safeguards. Delete a spec whose last requirement the delta removes only if the change\'s `.openspec.yaml` declares `retire_capabilities: true`, the spec has no other authored sections, and its path resolves inside the real specs root; otherwise stop before writing. After the merge, run `tspec validate --specs` with the same selected-root flags, and treat a failure as a failed sync: stop and leave `changeRoot` where it is';
+  '- When you merge inline because the sync skill is not installed, keep its safeguards. Delete a spec whose last requirement the delta removes only if the change\'s `.openspec.yaml` declares `retire_capabilities: true`, the spec has no other authored sections, and its path resolves inside the real specs root; otherwise stop before writing. After the merge, run `tspec spec validate --all` with the same selected-root flags, and treat a failure as a failed sync: stop and leave `changeRoot` where it is';
 
 export function getArchiveChangeSkillTemplate(): SkillTemplate {
   return {
@@ -55,7 +55,7 @@ ${PROJECT_ROOT_GUARD}
    If a name is provided, use it. Otherwise:
    - Infer from conversation context if the user mentioned a change
    - Auto-select if only one active change exists
-   - If ambiguous, run \`tspec list --json\` to get available changes and ask the user to select one
+   - If ambiguous, run \`tspec change list --json\` to get available changes and ask the user to select one
 
    When prompting, show only active changes (not already archived).
    Include the schema used for each change if available.
@@ -105,7 +105,7 @@ ${PROJECT_ROOT_GUARD}
 
 3. **Check task completion status**
 
-   Run \`tspec list --json\` with the same selected-root flags and find the
+   Run \`tspec change list --json\` with the same selected-root flags and find the
    entry in \`changes\` whose \`name\` exactly matches the selected change.
    Require exactly one match and nonnegative integer \`totalTasks\` and
    \`completedTasks\`, with \`completedTasks <= totalTasks\`. The CLI resolves
@@ -285,7 +285,7 @@ ${PROJECT_ROOT_GUARD}
    If a name is provided, use it. Otherwise:
    - Infer from conversation context if the user mentioned a change
    - Auto-select if only one active change exists
-   - If ambiguous, run \`tspec list --json\` to get available changes and ask the user to select one
+   - If ambiguous, run \`tspec change list --json\` to get available changes and ask the user to select one
 
    When prompting, show only active changes (not already archived).
    Include the schema used for each change if available.
@@ -335,7 +335,7 @@ ${PROJECT_ROOT_GUARD}
 
 3. **Check task completion status**
 
-   Run \`tspec list --json\` with the same selected-root flags and find the
+   Run \`tspec change list --json\` with the same selected-root flags and find the
    entry in \`changes\` whose \`name\` exactly matches the selected change.
    Require exactly one match and nonnegative integer \`totalTasks\` and
    \`completedTasks\`, with \`completedTasks <= totalTasks\`. The CLI resolves

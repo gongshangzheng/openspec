@@ -23,13 +23,22 @@ import {
   type RelationshipHealth,
 } from '../core/relationship-health.js';
 import { emitFailure, printJson } from './shared-output.js';
+import * as fs from 'node:fs';
 import * as path from 'node:path';
+import {
+  assembleWorkingSet,
+  buildCodeWorkspaceJson,
+  isAvailableMember,
+  type WorkingSet,
+  type WorkingSetMember,
+} from '../core/working-set.js';
+import { StoreError } from '../core/store/errors.js';
 
 const FAILURE_PAYLOAD = { root: null, store: null, references: [] };
 
 async function gatherHealth(
   root: ResolvedOpenSpecRoot
-): Promise<{ health: RelationshipHealth; declaredReferenceCount: number }> {
+): Promise<{ health: RelationshipHealth; declaredReferenceCount: number; workingSet: WorkingSet }> {
   const data = await gatherRelationshipData(root);
   const {
     registrySnapshot,
@@ -103,9 +112,16 @@ async function gatherHealth(
     }
   }
 
+  const health = inspectRelationships(input);
+  const workingSet = assembleWorkingSet({
+    root,
+    referenceEntries,
+    topLevelStatus: health.status,
+  });
   return {
-    health: inspectRelationships(input),
+    health,
     declaredReferenceCount: projectConfig?.references?.length ?? 0,
+    workingSet,
   };
 }
 
@@ -180,10 +196,91 @@ function printHumanHealth(health: RelationshipHealth, declaredReferenceCount: nu
   }
 }
 
+function memberLine(member: WorkingSetMember): string {
+  return `  ${member.id}  ${member.path}`;
+}
+
+function printHumanWorkingSet(workingSet: WorkingSet, declaredReferenceCount: number): void {
+  const rootLabel = workingSet.root.store_id ?? path.basename(workingSet.root.path);
+  console.log(`Working context for ${rootLabel} (${workingSet.root.path})`);
+  console.log('');
+  const availableStores = workingSet.members.filter(
+    (member) => member.role === 'referenced_store' && isAvailableMember(member)
+  );
+  const unavailable = workingSet.members.filter((member) => !isAvailableMember(member));
+
+  if (availableStores.length > 0) {
+    console.log('Referenced stores');
+    for (const member of availableStores) {
+      console.log(memberLine(member));
+      if (member.fetch) {
+        console.log(`    Fetch: ${member.fetch}`);
+      }
+    }
+  }
+
+  if (workingSet.members.length === 0) {
+    console.log(
+      declaredReferenceCount > 0
+        ? 'Declared references all resolve to this root; the working set is this root alone.'
+        : 'No references declared; the working set is this root alone.'
+    );
+  }
+
+  if (unavailable.length > 0 || workingSet.status.length > 0) {
+    console.log('');
+    console.log('Not available on this machine');
+    for (const member of unavailable) {
+      if (member.status.length === 0) {
+        console.log(`  - ${member.id}`);
+        continue;
+      }
+      for (const diagnostic of member.status) {
+        console.log(`  - ${member.id}: ${diagnostic.message}`);
+        if (diagnostic.fix) {
+          console.log(`    Fix: ${diagnostic.fix}`);
+        }
+      }
+    }
+    for (const diagnostic of workingSet.status) {
+      console.log(`  Note: ${diagnostic.message}`);
+      if (diagnostic.fix) {
+        console.log(`  Fix: ${diagnostic.fix}`);
+      }
+    }
+  }
+}
+
+function writeCodeWorkspace(workingSet: WorkingSet, outputPath: string, force: boolean): void {
+  const resolved = path.resolve(outputPath);
+  if (fs.existsSync(resolved) && !force) {
+    throw new StoreError(
+      `Refusing to overwrite ${resolved}.`,
+      'context_file_exists',
+      {
+        target: 'context.output',
+        fix: 'Pass --force to overwrite, or choose a different path.',
+      }
+    );
+  }
+  const parent = path.dirname(resolved);
+  if (!fs.existsSync(parent)) {
+    throw new StoreError(
+      `Output directory does not exist: ${parent}.`,
+      'context_output_dir_missing',
+      { target: 'context.output', fix: 'Create the directory first, or choose another path.' }
+    );
+  }
+  const rootName = workingSet.root.store_id ?? path.basename(workingSet.root.path);
+  fs.writeFileSync(resolved, buildCodeWorkspaceJson(workingSet, rootName));
+}
+
 export interface DoctorOptions {
   store?: string;
   storePath?: string;
   json?: boolean;
+  codeWorkspace?: string;
+  force?: boolean;
 }
 
 export async function doctorCommand(options: DoctorOptions): Promise<void> {
@@ -196,13 +293,21 @@ export async function doctorCommand(options: DoctorOptions): Promise<void> {
       return;
     }
 
-    const { health, declaredReferenceCount } = await gatherHealth(root);
+    const { health, declaredReferenceCount, workingSet } = await gatherHealth(root);
 
     if (options.json) {
-      printJson(health);
+      if (options.codeWorkspace) {
+        writeCodeWorkspace(workingSet, options.codeWorkspace, options.force === true);
+      }
+      printJson({ ...health, workingSet });
       return;
     }
     printHumanHealth(health, declaredReferenceCount);
+    console.log('');
+    printHumanWorkingSet(workingSet, declaredReferenceCount);
+    if (options.codeWorkspace) {
+      writeCodeWorkspace(workingSet, options.codeWorkspace, options.force === true);
+    }
   } catch (error) {
     emitFailure(options.json, FAILURE_PAYLOAD, error, 'doctor_failed');
   }

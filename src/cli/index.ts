@@ -6,15 +6,18 @@ import { fileURLToPath } from 'url';
 import { existsSync, promises as fs } from 'fs';
 import type { ArchiveOptions } from '../core/archive.js';
 import { registerSpecCommand } from './commands/spec.js';
+import { registerChangeCommand } from './commands/change.js';
 import { registerConfigCommand } from './commands/config.js';
 import { registerSchemaCommand } from './commands/schema.js';
-import { registerStoreCommand } from './commands/store.js';
 import { registerDoctorCommand } from './commands/doctor.js';
-import { registerContextCommand } from './commands/context.js';
 import { registerTaskCommand } from './commands/task.js';
 import { registerGraphCommand } from './commands/graph.js';
-import { registerMcpCommand } from './commands/mcp.js';
-import { addCwdOption, registerRootScopedCwdOptions } from './commands/root-option.js';
+import {
+  STORE_OPTION_DESCRIPTION,
+  addCwdOption,
+  hiddenStorePathOption,
+  registerRootScopedCwdOptions,
+} from './commands/root-option.js';
 import { DEFAULT_SCHEMA } from '../commands/workflow/default-schema.js';
 import type {
   StatusOptions,
@@ -23,26 +26,12 @@ import type {
   SchemasOptions,
   NewChangeOptions,
 } from '../commands/workflow/index.js';
-import { COMMON_FLAGS } from '../core/completions/shared-flags.js';
 import type { RootSelectionDiagnostic } from '../core/root-selection.js';
 
 // Startup cost: every command's implementation, and the packages it uses,
 // loads with `await import()` inside its action. This module and
 // ./commands/ only define commands (names, options, help), so `--version`,
 // `--help`, and each command load no other command's implementation.
-
-const STORE_OPTION_DESCRIPTION = COMMON_FLAGS.store.description;
-
-// Deliberate rejection path: --store-path stays registered (hidden) so the
-// resolver can explain that registering the path is the supported route,
-// instead of Commander emitting a generic unknown-option error (or, for
-// `show`, silently ignoring it via allowUnknownOption).
-function hiddenStorePathOption(): Option {
-  return new Option(
-    '--store-path <path>',
-    'Not supported; register the path with "tspec store register <path>" and use --store <id>'
-  ).hideHelp();
-}
 
 async function failWithError(
   error: unknown,
@@ -89,7 +78,7 @@ const { version } = require('../../package.json');
 
 /**
  * Get the full command path for nested commands.
- * For example: 'store list' -> 'store:list'
+ * For example: 'change list' -> 'change:list'
  */
 export function getCommandPath(command: Command): string {
   const names: string[] = [];
@@ -113,9 +102,9 @@ export function getCommandPath(command: Command): string {
  *
  * `--json` reaches commands two ways, so a single parsed option is not enough:
  * - declared on the command (or an ancestor group), so globals see it
- *   (`openspec status --json`) → `optsWithGlobals().json`
+ *   (`tspec status --json`) → `optsWithGlobals().json`
  * - a residual arg on a permissive group that never declares the option
- *   (`openspec store --json`, which detects it from `command.args`) → `args`
+ *   (`tspec change list --json`, which detects it from `command.args`) → `args`
  *
  * Suppressing is always safe: the disclosure is only deferred to the next
  * non-JSON run, never lost, whereas printing it on a JSON run corrupts stdout.
@@ -125,38 +114,6 @@ export function isJsonRun(command: Command): boolean {
     command.optsWithGlobals().json === true ||
     command.args.includes('--json')
   );
-}
-
-/**
- * True for the commands that exist to serve shell completions: the user-facing
- * `openspec completion ...` group and the hidden `__complete` resolver that
- * generated completion scripts call on every Tab press. Tipping either about
- * completions is noise, and `__complete` would burn the one-shot tip invisibly.
- */
-export function isCompletionRun(commandPath: string): boolean {
-  return commandPath.split(':')[0] === 'completion' || commandPath === '__complete';
-}
-
-/**
- * True for the hidden `__complete` resolver alone. It runs on every Tab press,
- * so the hooks skip telemetry and the completion tip for it entirely.
- */
-export function isTabCompletionRun(commandPath: string): boolean {
-  return commandPath === '__complete';
-}
-
-/**
- * True when the first-run completions tip must be deferred rather than shown.
- *
- * Deferring keeps the tip unconsumed, so it still reaches the user on a later
- * run that can actually carry it. All three cases are runs nobody would read a
- * hint from: JSON output, the completion machinery itself, and a stderr that is
- * not a terminal — pipes and the agent-driven runs that dominate this CLI's
- * usage would otherwise burn the user's one-shot tip into a log nobody opens.
- */
-export function shouldDeferCompletionTip(command: Command, stderrIsTty: boolean): boolean {
-  const commandPath = getCommandPath(command);
-  return isJsonRun(command) || isCompletionRun(commandPath) || commandPath === 'mcp' || !stderrIsTty;
 }
 
 program
@@ -219,58 +176,29 @@ program.hook('preAction', async (thisCommand, actionCommand) => {
     process.env.NO_COLOR = '1';
   }
 
-  // `__complete` runs on every Tab press, with stderr sent to /dev/null by the
-  // generated scripts. Tracking it would hold each press open for the request,
-  // and the first-run notice would be marked seen without anyone reading it.
-  if (isTabCompletionRun(getCommandPath(actionCommand))) {
-    return;
-  }
-
   // Show first-run telemetry notice (if not seen). It's written to stderr, so it
   // never pollutes stdout — but --json runs still defer it (see isJsonRun) so the
   // very first invocation stays free of any incidental output on either stream.
   const commandPath = getCommandPath(actionCommand);
   const { maybeShowTelemetryNotice, trackCommand } = await import('../telemetry/index.js');
-  await maybeShowTelemetryNotice({ silent: isJsonRun(actionCommand) || commandPath === 'mcp' });
+  await maybeShowTelemetryNotice({ silent: isJsonRun(actionCommand) });
 
   // Track command execution (use actionCommand to get the actual subcommand)
   await trackCommand(commandPath, version);
 });
 
 // Release telemetry after the command completes, without waiting on it
-program.hook('postAction', async (_thisCommand, actionCommand) => {
-  // Nothing to flush (preAction tracked nothing), and the tip is always
-  // deferred for completion runs, so skip loading either module.
-  if (isTabCompletionRun(getCommandPath(actionCommand))) {
-    return;
-  }
-
-  // Show the first-run shell-completions tip (on stderr, so piped stdout stays
-  // clean). postAction, not preAction: the tip trails the command's own output
-  // instead of pushing an error message or `init`'s setup summary down the
-  // screen. Deferred — not consumed — whenever nobody would read it: JSON runs,
-  // `openspec completion ...`, and a stderr that is not a terminal (agents and
-  // pipes would otherwise silently burn the user's one-shot tip).
-  try {
-    const { maybeShowCompletionTip } = await import('../core/completion-tip.js');
-    await maybeShowCompletionTip({
-      silent: shouldDeferCompletionTip(actionCommand, Boolean(process.stderr.isTTY)),
-    });
-  } finally {
-    // The flush is started even if the hint throws: parse() is synchronous, so
-    // a rejection here has no catch anywhere above it.
-    //
-    // Deliberately never awaited. The event request was already started in
-    // preAction and is bounded by its own abort timeout, so awaiting the flush
-    // put that timeout (~1s against an unreachable endpoint) on the critical
-    // path of every CLI exit. Releasing the reference instead means a very
-    // short-lived opted-in command may exit before its event lands; that is the
-    // accepted trade — telemetry never buys itself tail latency.
-    const { shutdown } = await import('../telemetry/index.js');
-    void shutdown().catch(() => {
-      // Silent failure - telemetry must never affect CLI exit.
-    });
-  }
+program.hook('postAction', async () => {
+  // Deliberately never awaited. The event request was already started in
+  // preAction and is bounded by its own abort timeout, so awaiting the flush
+  // put that timeout (~1s against an unreachable endpoint) on the critical
+  // path of every CLI exit. Releasing the reference instead means a very
+  // short-lived opted-in command may exit before its event lands; that is the
+  // accepted trade — telemetry never buys itself tail latency.
+  const { shutdown } = await import('../telemetry/index.js');
+  void shutdown().catch(() => {
+    // Silent failure - telemetry must never affect CLI exit.
+  });
 });
 
 function initToolsHelp(): string {
@@ -488,58 +416,6 @@ program
   });
 
 program
-  .command('list')
-  .description('List items (changes by default). Use --specs to list specs.')
-  .option('--specs', 'List specs instead of changes')
-  .option('--changes', 'List changes explicitly (default)')
-  .option('--archived', 'Show only archived changes')
-  .option('--all', 'Show both active and archived changes')
-  .option('--sort <order>', 'Sort order: "recent" (default) or "name"', 'recent')
-  .option('--json', 'Output as JSON (for programmatic use)')
-  .option('--store <id>', STORE_OPTION_DESCRIPTION)
-  .addOption(hiddenStorePathOption())
-  .action(async (options?: { specs?: boolean; changes?: boolean; archived?: boolean; all?: boolean; sort?: string; json?: boolean; store?: string; storePath?: string; cwd?: string }) => {
-    try {
-      const { listCommand } = await import('../commands/list.js');
-      await listCommand(options ?? {});
-    } catch (error) {
-      await failWithError(error, {
-        enabled: options?.json,
-        payload: options?.specs ? { specs: [], root: null } : { changes: [], root: null },
-        fallbackCode: 'list_error',
-      });
-      process.exit(1);
-    }
-  });
-
-program
-  .command('view')
-  .description('Display an interactive dashboard of specs and changes')
-  .option('--store <id>', STORE_OPTION_DESCRIPTION)
-  .addOption(hiddenStorePathOption())
-  .action(async (options?: { store?: string; storePath?: string; cwd?: string }) => {
-    try {
-      // Implicit cwd fallback stays enabled so `view` keeps accepting the same
-      // directories as `list`/`status` — notably pre-config.yaml `openspec/`
-      // dirs. ViewCommand still reports a missing openspec/ directory itself.
-      // `-C` opts out of that fallback, like every other root-scoped command.
-      const [{ resolveRootForCommand }, { ViewCommand }] = await Promise.all([
-        import('../core/root-selection.js'),
-        import('../core/view.js'),
-      ]);
-      const root = await resolveRootForCommand(options ?? {});
-      if (!root) {
-        return;
-      }
-      const viewCommand = new ViewCommand();
-      await viewCommand.execute(root.path);
-    } catch (error) {
-      await failWithError(error);
-      process.exit(1);
-    }
-  });
-
-program
   .command('sync [change-name]')
   .description('Sync delta specs from an active change to main specs')
   .option('--json', 'Output as JSON')
@@ -605,20 +481,7 @@ program
   });
 
 registerSpecCommand(program);
-const specCmd = program.commands.find((child) => child.name() === 'spec');
-specCmd
-  ?.command('search <query>')
-  .description('Search specifications for a symbol, error code, or keyword')
-  .option('--json', 'Output as JSON')
-  .action(async (query: string, options: { json?: boolean }) => {
-    try {
-      const { specSearchCommand } = await import('../commands/spec.js');
-      await specSearchCommand(query, options);
-    } catch (error) {
-      await failWithError(error, { enabled: options.json, fallbackCode: 'spec_error' });
-      process.exitCode = 1;
-    }
-  });
+registerChangeCommand(program, { failWithError });
 
 const fsmCmd = program
   .command('fsm')
@@ -628,7 +491,9 @@ fsmCmd
   .command('list')
   .description('List all state machines under fsms/')
   .option('--json', 'Output as JSON')
-  .action(async (options: { json?: boolean }) => {
+  .option('--store <id>', STORE_OPTION_DESCRIPTION)
+  .addOption(hiddenStorePathOption())
+  .action(async (options: { json?: boolean; store?: string; storePath?: string }) => {
     try {
       const { fsmListCommand } = await import('../commands/fsm.js');
       await fsmListCommand(options);
@@ -644,7 +509,9 @@ fsmCmd
   .option('--state <id>', 'Filter transitions and state info by state ID')
   .option('--event <name>', 'Filter transitions and referenced states by event name')
   .option('--json', 'Output as JSON')
-  .action(async (name: string, options: { state?: string; event?: string; json?: boolean }) => {
+  .option('--store <id>', STORE_OPTION_DESCRIPTION)
+  .addOption(hiddenStorePathOption())
+  .action(async (name: string, options: { state?: string; event?: string; json?: boolean; store?: string; storePath?: string }) => {
     try {
       const { fsmShowCommand } = await import('../commands/fsm.js');
       await fsmShowCommand(name, options);
@@ -656,133 +523,7 @@ fsmCmd
 
 registerConfigCommand(program);
 registerSchemaCommand(program);
-registerStoreCommand(program);
 registerDoctorCommand(program);
-registerContextCommand(program);
-
-// Top-level validate command
-program
-  .command('validate [item-name]')
-  .description('Validate changes and specs')
-  .option('--all', 'Validate all changes and specs')
-  .option('--changes', 'Validate all changes')
-  .option('--specs', 'Validate all specs')
-  .option('--archived', 'Validate that archived changes have all tasks completed (for pre-commit linting)')
-  .option('--report <full|findings>', 'Select bulk report content: full|findings; combine with --json for JSON')
-  .option('--type <type>', 'Specify item type when ambiguous: change|spec')
-  .option('--strict', 'Enable strict validation mode')
-  .option('--full', 'Bypass incremental validation cache and run all applicable checkers')
-  .option('--json', 'Output validation results as JSON')
-  .option('--concurrency <n>', 'Max concurrent validations (defaults to env TSPEC_CONCURRENCY or 6)')
-  .option('--no-interactive', 'Disable interactive prompts')
-  .option('--store <id>', STORE_OPTION_DESCRIPTION)
-  .addOption(hiddenStorePathOption())
-  .action(async (itemName?: string, options?: { all?: boolean; changes?: boolean; specs?: boolean; archived?: boolean; report?: string; type?: string; strict?: boolean; full?: boolean; json?: boolean; noInteractive?: boolean; concurrency?: string; store?: string; storePath?: string }) => {
-    try {
-      const { ValidateCommand } = await import('../commands/validate.js');
-      const validateCommand = new ValidateCommand();
-      await validateCommand.execute(itemName, options);
-    } catch (error) {
-      await failWithError(error, { enabled: options?.json, fallbackCode: 'validate_error' });
-      process.exit(1);
-    }
-  });
-
-// Top-level show command
-program
-  .command('show [item-name]')
-  .description('Show a change or spec')
-  .option('--json', 'Output as JSON')
-  .option('--type <type>', 'Specify item type when ambiguous: change|spec')
-  .option('--no-interactive', 'Disable interactive prompts')
-  // change-only flags
-  .option('--deltas-only', 'Show only deltas (JSON only, change)')
-  .option('--requirements-only', 'Alias for --deltas-only (deprecated, change)')
-  .option('--diff', 'Show per-requirement diffs for delta specs (change)')
-  // spec-only flags
-  .option('--requirements', 'JSON only: Show only requirements (exclude scenarios)')
-  .option('--no-scenarios', 'JSON only: Exclude scenario content')
-  .option('-r, --requirement <id>', 'JSON only: Show specific requirement by ID (1-based)')
-  .option('--store <id>', STORE_OPTION_DESCRIPTION)
-  // Explicit registration required: allowUnknownOption would otherwise
-  // silently swallow --store-path instead of rejecting it deliberately.
-  .addOption(hiddenStorePathOption())
-  // allow unknown options to pass-through to underlying command implementation
-  .allowUnknownOption(true)
-  .action(async (itemName?: string, options?: { json?: boolean; type?: string; noInteractive?: boolean; [k: string]: any }) => {
-    try {
-      const { ShowCommand } = await import('../commands/show.js');
-      const showCommand = new ShowCommand();
-      await showCommand.execute(itemName, options ?? {});
-    } catch (error) {
-      await failWithError(error, { enabled: options?.json, fallbackCode: 'show_error' });
-      process.exit(1);
-    }
-  });
-
-// Completion command with subcommands
-const completionCmd = program
-  .command('completion')
-  .description('Manage shell completions for torcho-spec CLI');
-
-completionCmd
-  .command('generate [shell]')
-  .description('Generate completion script for a shell (outputs to stdout)')
-  .action(async (shell?: string) => {
-    try {
-      const { CompletionCommand } = await import('../commands/completion.js');
-      const completionCommand = new CompletionCommand();
-      await completionCommand.generate({ shell });
-    } catch (error) {
-      await failWithError(error);
-      process.exit(1);
-    }
-  });
-
-completionCmd
-  .command('install [shell]')
-  .description('Install completion script for a shell')
-  .option('--verbose', 'Show detailed installation output')
-  .action(async (shell?: string, options?: { verbose?: boolean }) => {
-    try {
-      const { CompletionCommand } = await import('../commands/completion.js');
-      const completionCommand = new CompletionCommand();
-      await completionCommand.install({ shell, verbose: options?.verbose });
-    } catch (error) {
-      await failWithError(error);
-      process.exit(1);
-    }
-  });
-
-completionCmd
-  .command('uninstall [shell]')
-  .description('Uninstall completion script for a shell')
-  .option('-y, --yes', 'Skip confirmation prompts')
-  .action(async (shell?: string, options?: { yes?: boolean }) => {
-    try {
-      const { CompletionCommand } = await import('../commands/completion.js');
-      const completionCommand = new CompletionCommand();
-      await completionCommand.uninstall({ shell, yes: options?.yes });
-    } catch (error) {
-      await failWithError(error);
-      process.exit(1);
-    }
-  });
-
-// Hidden command for machine-readable completion data
-program
-  .command('__complete <type>', { hidden: true })
-  .description('Output completion data in machine-readable format (internal use)')
-  .action(async (type: string) => {
-    try {
-      const { CompletionCommand } = await import('../commands/completion.js');
-      const completionCommand = new CompletionCommand();
-      await completionCommand.complete({ type });
-    } catch (error) {
-      // Silently fail for graceful shell completion experience
-      process.exitCode = 1;
-    }
-  });
 
 // ═══════════════════════════════════════════════════════════
 // Workflow Commands (formerly experimental)
@@ -857,7 +598,6 @@ program
 
 registerTaskCommand(program, { hiddenStorePathOption, failWithError });
 registerGraphCommand(program, { hiddenStorePathOption, failWithError });
-registerMcpCommand(program, { failWithError });
 
 // Decide command (standalone Change-level decision node)
 const decideCmd = program
@@ -967,8 +707,8 @@ newCmd
   });
 
 // Declared once, for every command that resolves an OpenSpec root. Commands
-// that do not resolve a root (completion, version, feedback, init, update,
-// store, config, schema, workset) deliberately do not receive it.
+// that do not resolve a root (version, feedback, init, update, config, schema)
+// deliberately do not receive it.
 registerRootScopedCwdOptions(program);
 
 export { program };

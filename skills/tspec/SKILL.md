@@ -17,15 +17,17 @@ Use this skill whenever the user asks to start, inspect, revise, execute, valida
 
 ## CLI Entry Points
 
-- `tspec list --json` — list active changes and specs
+- `tspec change list --json` — list active changes
 - `tspec new change "<name>"` — create a new change
 - `tspec status --change "<name>" --json` — inspect artifact status and next step
 - `tspec instructions <artifact-id|apply> --change "<name>" --json` — get task or artifact instructions
-- `tspec show "<name>" --json` — inspect a change or spec
+- `tspec change show "<name>" --json` — inspect a change
+- `tspec spec show "<spec-id>" --json` — inspect a spec
 - `tspec fsm list --json` / `tspec fsm show <name> [--state <id>] [--event <name>] --json` — inspect `fsms/<name>.mmd`
 - `tspec spec list --json` / `tspec spec search <query> --json` — list specs or search symbols and error codes
 - `tspec decide <slug> --change "<name>" --reason "<why>"` — resolve a pending decision node
-- `tspec validate "<name>" --strict` — validate a change
+- `tspec change validate "<name>" --strict` — validate a change
+- `tspec spec validate "<spec-id>" --strict` — validate a spec
 
 ## Next / Decide Discipline
 

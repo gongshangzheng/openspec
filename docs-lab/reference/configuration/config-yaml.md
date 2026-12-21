@@ -18,7 +18,7 @@ Each OpenSpec project keeps its config file at `tspec/config.yaml`, in the proje
 | `references` | list | No | Stores whose specs are indexed into instructions |
 | `skillsScope` | string: `project` | No | The team keeps OpenSpec's skills in this repo |
 
-Invalid fields never fail a command. Each field is validated on its own, and a bad value is dropped with a warning. A file that cannot be read or is not valid YAML is ignored with a warning, except by `tspec validate`, which exits 1 so CI catches it.
+Invalid fields never fail a command. Each field is validated on its own, and a bad value is dropped with a warning. A file that cannot be read or is not valid YAML is ignored with a warning, except by `tspec change validate`, which exits 1 so CI catches it.
 
 What to write in these fields is covered in [Project configuration](../../customize/project-config.md).
 

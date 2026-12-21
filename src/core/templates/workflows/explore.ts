@@ -140,7 +140,7 @@ You have full context of the OpenSpec system. Use it naturally, don't force it.
 
 At the start, quickly check what exists:
 \`\`\`bash
-tspec list --json
+tspec change list --json
 \`\`\`
 
 This tells you:
@@ -150,11 +150,11 @@ This tells you:
 
 That is the *change* list - work in flight. It does not include the project's durable capabilities, so list those too:
 \`\`\`bash
-tspec list --specs
+tspec spec list
 \`\`\`
-Add \`--json\` for ids and requirement counts, and append \`--store "<id>"\` only for a registered standalone store. This is the inventory of what the project already claims to do, and \`tspec list\` on its own never shows it. To look at one, run \`tspec show "<spec-id>" --type spec --json --no-scenarios\` (same \`--store\` rule) - it returns that capability's purpose and requirement texts without pulling the whole spec file into context, and \`--type spec\` stops a change of the same name from making it ambiguous.
+Add \`--json\` for ids and requirement counts, and append \`--store "<id>"\` only for a registered standalone store. This is the inventory of what the project already claims to do, and \`tspec change list\` on its own never shows it. To look at one, run \`tspec spec show "<spec-id>" --json --no-scenarios\` (same \`--store\` rule) - it returns that capability's purpose and requirement texts without pulling the whole spec file into context, and \`--type spec\` stops a change of the same name from making it ambiguous.
 
-The filtered read is only an overview. Before deciding what is already covered or what should change, read each relevant spec in full, including scenarios, with \`tspec show "<spec-id>" --type spec\` (same \`--store\` rule).
+The filtered read is only an overview. Before deciding what is already covered or what should change, read each relevant spec in full, including scenarios, with \`tspec spec show "<spec-id>"\` (same \`--store\` rule).
 
 Then read the project's own context from the resolved root - \`<root.path>/tspec/config.yaml\` (or \`config.yml\`). Use the \`root.path\` returned above, and skip this if neither file exists:
 - \`context\`: project background - tech stack, conventions, constraints
@@ -476,7 +476,7 @@ You have full context of the OpenSpec system. Use it naturally, don't force it.
 
 At the start, quickly check what exists:
 \`\`\`bash
-tspec list --json
+tspec change list --json
 \`\`\`
 
 This tells you:
@@ -486,11 +486,11 @@ This tells you:
 
 That is the *change* list - work in flight. It does not include the project's durable capabilities, so list those too:
 \`\`\`bash
-tspec list --specs
+tspec spec list
 \`\`\`
-Add \`--json\` for ids and requirement counts, and append \`--store "<id>"\` only for a registered standalone store. This is the inventory of what the project already claims to do, and \`tspec list\` on its own never shows it. To look at one, run \`tspec show "<spec-id>" --type spec --json --no-scenarios\` (same \`--store\` rule) - it returns that capability's purpose and requirement texts without pulling the whole spec file into context, and \`--type spec\` stops a change of the same name from making it ambiguous.
+Add \`--json\` for ids and requirement counts, and append \`--store "<id>"\` only for a registered standalone store. This is the inventory of what the project already claims to do, and \`tspec change list\` on its own never shows it. To look at one, run \`tspec spec show "<spec-id>" --json --no-scenarios\` (same \`--store\` rule) - it returns that capability's purpose and requirement texts without pulling the whole spec file into context, and \`--type spec\` stops a change of the same name from making it ambiguous.
 
-The filtered read is only an overview. Before deciding what is already covered or what should change, read each relevant spec in full, including scenarios, with \`tspec show "<spec-id>" --type spec\` (same \`--store\` rule).
+The filtered read is only an overview. Before deciding what is already covered or what should change, read each relevant spec in full, including scenarios, with \`tspec spec show "<spec-id>"\` (same \`--store\` rule).
 
 Then read the project's own context from the resolved root - \`<root.path>/tspec/config.yaml\` (or \`config.yml\`). Use the \`root.path\` returned above, and skip this if neither file exists:
 - \`context\`: project background - tech stack, conventions, constraints

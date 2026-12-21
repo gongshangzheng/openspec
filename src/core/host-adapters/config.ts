@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /** Built-in host/editor adapter identifiers governed by project-level switches. */
-export const HOST_ADAPTER_IDS = ['pi', 'mcp', 'emacs'] as const;
+export const HOST_ADAPTER_IDS = ['pi', 'emacs'] as const;
 export type HostAdapterId = (typeof HOST_ADAPTER_IDS)[number];
 
 /** Configuration for a binary-switch host adapter (e.g., Pi or Emacs). */
@@ -9,38 +9,25 @@ export interface SimpleHostAdapterConfig {
   enabled?: boolean;
 }
 
-/** Configuration for the shared stdio MCP server and optional per-host overrides. */
-export interface McpHostAdapterConfig {
-  enabled?: boolean;
-  hosts?: Record<string, boolean>;
-}
-
-/** Project-level host adapter enablement switches declared in `openspec/config.yaml`. */
+/** Project-level host adapter enablement switches declared in `tspec/config.yaml`. */
 export interface HostAdaptersConfig {
   pi?: SimpleHostAdapterConfig;
-  mcp?: McpHostAdapterConfig;
   emacs?: SimpleHostAdapterConfig;
 }
 
 /** Resolved switch decision returned by {@link resolveHostAdapterSwitch}. */
 export interface ResolvedHostAdapterSwitch {
   enabled: boolean;
-  source: 'explicit' | 'host-explicit' | 'default';
+  source: 'explicit' | 'default';
 }
 
 const SimpleHostAdapterConfigSchema = z.object({
   enabled: z.boolean().optional(),
 });
 
-const McpHostAdapterConfigSchema = z.object({
-  enabled: z.boolean().optional(),
-  hosts: z.record(z.string(), z.boolean()).optional(),
-});
-
-/** Zod schema documenting and validating `openspec/config.yaml` `adapters` settings. */
+/** Zod schema documenting and validating `tspec/config.yaml` `adapters` settings. */
 export const HostAdaptersConfigSchema = z.object({
   pi: SimpleHostAdapterConfigSchema.optional(),
-  mcp: McpHostAdapterConfigSchema.optional(),
   emacs: SimpleHostAdapterConfigSchema.optional(),
 });
 
@@ -76,64 +63,8 @@ function parseSimpleAdapter(
   return { enabled: raw.enabled };
 }
 
-function parseMcpHosts(raw: unknown): Record<string, boolean> | undefined {
-  if (raw === undefined) {
-    return undefined;
-  }
-  if (!isPlainRecord(raw)) {
-    console.warn(`Invalid 'adapters.mcp.hosts' field in config (must be object), ignoring`);
-    return undefined;
-  }
-
-  const hosts: Record<string, boolean> = Object.create(null);
-  let hasHost = false;
-  for (const [hostId, hostValue] of Object.entries(raw)) {
-    if (typeof hostValue === 'boolean') {
-      hosts[hostId] = hostValue;
-      hasHost = true;
-    } else {
-      console.warn(
-        `Invalid 'adapters.mcp.hosts.${hostId}' field in config (must be a boolean), ignoring`
-      );
-    }
-  }
-  return hasHost ? hosts : undefined;
-}
-
-function parseMcpAdapter(raw: unknown): McpHostAdapterConfig | undefined {
-  if (!isPlainRecord(raw)) {
-    console.warn(`Invalid 'adapters.mcp' field in config (must be object), ignoring`);
-    return undefined;
-  }
-
-  const unknownFields = Object.keys(raw).filter(
-    (field) => field !== 'enabled' && field !== 'hosts'
-  );
-  if (unknownFields.length > 0) {
-    console.warn(
-      `Unknown field(s) in 'adapters.mcp': ${unknownFields.join(', ')}. Supported fields: enabled, hosts`
-    );
-  }
-
-  const parsed: McpHostAdapterConfig = {};
-  if (raw.enabled !== undefined) {
-    if (typeof raw.enabled === 'boolean') {
-      parsed.enabled = raw.enabled;
-    } else {
-      console.warn(`Invalid 'adapters.mcp.enabled' field in config (must be a boolean)`);
-    }
-  }
-
-  const hosts = parseMcpHosts(raw.hosts);
-  if (hosts) {
-    parsed.hosts = hosts;
-  }
-
-  return Object.keys(parsed).length > 0 ? parsed : undefined;
-}
-
 /**
- * Parse the optional `adapters` block from `openspec/config.yaml` with field-level
+ * Parse the optional `adapters` block from `tspec/config.yaml` with field-level
  * resilience: malformed adapter entries or unknown keys emit warnings and are dropped
  * individually without discarding sibling settings.
  */
@@ -156,13 +87,6 @@ export function parseHostAdaptersConfig(raw: unknown): HostAdaptersConfig | unde
       );
       continue;
     }
-    if (adapterId === 'mcp') {
-      const mcp = parseMcpAdapter(value);
-      if (mcp) {
-        parsed.mcp = mcp;
-      }
-      continue;
-    }
     const typedId = adapterId as 'pi' | 'emacs';
     const simple = parseSimpleAdapter(typedId, value);
     if (simple) {
@@ -174,29 +98,13 @@ export function parseHostAdaptersConfig(raw: unknown): HostAdaptersConfig | unde
 }
 
 /**
- * Evaluate whether a project-scoped adapter (and optional MCP host target) is enabled.
- * Omitted switches default to enabled (`true`); setting `adapters.mcp.enabled: false`
- * disables all MCP hosts regardless of per-host overrides.
+ * Evaluate whether a project-scoped adapter is enabled.
+ * Omitted switches default to enabled (`true`).
  */
 export function resolveHostAdapterSwitch(
   projectConfig: { readonly adapters?: HostAdaptersConfig } | null | undefined,
-  adapterId: HostAdapterId,
-  hostId?: string
+  adapterId: HostAdapterId
 ): ResolvedHostAdapterSwitch {
-  if (adapterId === 'mcp') {
-    const mcp = projectConfig?.adapters?.mcp;
-    if (mcp?.enabled === false) {
-      return { enabled: false, source: 'explicit' };
-    }
-    if (hostId !== undefined && mcp?.hosts && Object.prototype.hasOwnProperty.call(mcp.hosts, hostId)) {
-      return { enabled: mcp.hosts[hostId]!, source: 'host-explicit' };
-    }
-    if (typeof mcp?.enabled === 'boolean') {
-      return { enabled: mcp.enabled, source: 'explicit' };
-    }
-    return { enabled: true, source: 'default' };
-  }
-
   const simpleEnabled = projectConfig?.adapters?.[adapterId]?.enabled;
   if (typeof simpleEnabled === 'boolean') {
     return { enabled: simpleEnabled, source: 'explicit' };

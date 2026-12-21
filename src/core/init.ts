@@ -1228,7 +1228,7 @@ export class InitCommand {
     const activeDelivery: Delivery = getGlobalConfig().delivery ?? 'both';
     console.log();
     console.log(chalk.bold('Getting started:'));
-    console.log('  List changes and specs: tspec list --json');
+    console.log('  List changes and specs: tspec change list --json');
     console.log('  Start your first change: tspec new change "<name>"');
     console.log('  Check next step:         tspec status --change "<name>" --json');
 

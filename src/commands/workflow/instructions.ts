@@ -448,7 +448,7 @@ function parseLocatedTasks(content: string, sourcePath: string): LocatedTask[] {
  * agent to act on and tick off, and a bare `- [ ]` gives it nothing to match.
  * It still counts toward progress, which is taken from every parsed line, so
  * this list can be shorter than the totals beside it but never disagrees with
- * `openspec list` or archive about how much work is left. An empty list is also
+ * `tspec change list` or archive about how much work is left. An empty list is also
  * what puts apply in its "nothing to work on" state, so a file of nothing but
  * text-less checkboxes asks to be rewritten instead of being called done.
  */
@@ -508,7 +508,7 @@ function findArtifactIdFor(
  * takes that literally writes the tracking file straight from the proposal and
  * skips the artifacts in between - the failure reported in #834 and #869.
  * Walking `requires` names the whole chain, the same set and order
- * `openspec status` already prints, without changing what apply blocks on.
+ * `tspec status` already prints, without changing what apply blocks on.
  */
 function collectMissingPrerequisites(input: {
   requiredArtifactIds: string[];
@@ -545,7 +545,7 @@ function collectMissingPrerequisites(input: {
  *
  * Apply gates on the schema's `apply.requires` only, so a change whose tasks
  * file was written ahead of its specs reads as ready even though no delta spec
- * exists - the state `openspec validate` rejects. Blocking here would be a
+ * exists - the state `tspec change validate` rejects. Blocking here would be a
  * policy change; naming the gap is not, and it is what keeps apply from being
  * the one surface that green-lights a change every other surface flags.
  *
@@ -576,7 +576,7 @@ async function collectApplyWarnings(input: {
   if (specArtifacts.some((artifact) => skippedArtifacts?.has(artifact.id))) return [];
   const warnings = (org ? [] : await findUnreadDeltaFiles(path.join(changeDir, 'specs'))).map(
     (file) =>
-      `specs/${file.path} is not a capability's spec.md, so \`tspec validate ${changeName}\` rejects it and archive never merges it. ` +
+      `specs/${file.path} is not a capability's spec.md, so \`tspec change validate ${changeName}\` rejects it and archive never merges it. ` +
       `Move its requirements into specs/${file.expected}.`
   );
   const hasDeltas = specArtifacts.some(
@@ -594,7 +594,7 @@ async function collectApplyWarnings(input: {
   const specTarget = specArtifacts.length === 1 ? specArtifacts[0].id : '<artifact-id>';
   return [
     ...warnings,
-    `This change has no delta specs and does not declare \`skip_specs: true\`, so \`tspec validate ${changeName}\` fails on it. ` +
+    `This change has no delta specs and does not declare \`skip_specs: true\`, so \`tspec change validate ${changeName}\` fails on it. ` +
       `Write the delta specs before implementing (\`openspec instructions ${specTarget} --change ${changeName}\`), ` +
       `or add \`skip_specs: true\` to ${metadataPath} if this change really changes no specified behavior.`,
   ];

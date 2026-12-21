@@ -624,7 +624,7 @@ export async function buildUpdatedOrgSpec(
     } else if (overview && overview.length < MIN_PURPOSE_LENGTH) {
       warn(
         `${specName} - carried Purpose is under ${MIN_PURPOSE_LENGTH} characters; ` +
-          `openspec validate --strict reports it as too brief.`
+          `tspec spec validate --strict reports it as too brief.`
       );
     }
   }

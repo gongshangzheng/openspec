@@ -48,22 +48,22 @@ function specDrivenTitles(): Record<string, string> {
 }
 
 const EXPECTED_FUNCTION_HASHES: Record<string, string> = {
-  getOpsxExploreCommandTemplate: 'c499f2e8f79d41ab31f5a369a1635798abaf8ddb6d237bfe33938bba6cdd71b7',
-  getOpsxNewCommandTemplate: '2364720e5cd4c185370faf24fcf7e44554bb8b1bf8e74bead732cd38002a1707',
-  getOpsxContinueCommandTemplate: 'aeb6e4c7c39edbc95cbf016391d91c34222b50332d117288381e89f2d5687abd',
-  getOpsxApplyCommandTemplate: '66afb559518f6b1fe5abb3bfc8138becbff351ea6538b9b201abf1a217bb4558',
-  getOpsxFfCommandTemplate: '356b7f9a6be999fab43c14d119f39ec0bceeb6b3b5d9dc1d5290f313fe04e494',
-  getOpsxSyncCommandTemplate: '384d407386fbd0187f1f6682a91f7fc8543b703f197ebbcf11f72d76b33f2d1f',
-  getOpsxArchiveCommandTemplate: 'aa1d26fba72e0b8489612db0038ddb8ae7a44b23547fc7d7422a8ec2a039ab70',
-  getOpsxOnboardCommandTemplate: '575ce6f05622a2b71c7e8b51820d223ba1144f2d4a9067b534adff181af3e08d',
-  getOpsxBulkArchiveCommandTemplate: '54c4a10c8e2bb500b2b0977f1d93d9aebfdbf08eb60b8d99e28938f98f0645dd',
-  getOpsxVerifyCommandTemplate: '334eea66753732a8143ed893b20bac9133c4c4f9d2f51ff5227bab103c468d3a',
-  getOpsxProposeCommandTemplate: 'e04d29b724027396375d2cbf8e45dbda7be54be645312b638998343f9e2daf0d',
-  getOpsxUpdateCommandTemplate: '7f69c3a11ce7ad6c8fae4fdc0b36b02ded95a67510a3122ef021ffe627d68b33',
+  getOpsxExploreCommandTemplate: '7757db718ca71d34c55b3ac197b1671c1b68efabac0f95db51e74d595a6393db',
+  getOpsxNewCommandTemplate: '7e51d9ed3fb838612dbe14461c03c7a28739cfeec656353509cb7c52e72ec967',
+  getOpsxContinueCommandTemplate: '461e8d88fc5e6069773967734d1b57b204a239d4dbec9fc5fb767213353b3f9c',
+  getOpsxApplyCommandTemplate: 'e9447ea6810a0d28413e98b6ba14fd781bee921d3af899bd850cda468f5abebe',
+  getOpsxFfCommandTemplate: '948c52d90929f36a0420b314e6cc7d3b07326a7ccd8f08635ae8d0b8c51840fa',
+  getOpsxSyncCommandTemplate: '9c851773ff71b819bbeb6fc5bd2529cf13de2ab8c189b120d8a92f2b9f705e4b',
+  getOpsxArchiveCommandTemplate: 'd0885da64bc33a836f742c579e203b1bb1907b5b087d2b82c86ad6f195cccb15',
+  getOpsxOnboardCommandTemplate: '4f9ae76f8d3c63f4c1a9337c464cfec0c631096a3168fb0f00975148f7ed0be6',
+  getOpsxBulkArchiveCommandTemplate: 'd083767910e90695aca524435670c4525d5a78b1039a8a151a38b229140ae16a',
+  getOpsxVerifyCommandTemplate: '7b48ed431268479bb5f665f10de2ab2970bfe2ea6118c9a2285b0f5435068269',
+  getOpsxProposeCommandTemplate: 'd86ab32e01c77d1a0bc6d5a20f7ac899331092d942d5ae8fb963f20e35bb42c8',
+  getOpsxUpdateCommandTemplate: '49b920dbf67e615157ea4b1ea55047dbdc447ff123dba56e6024e84c66f6dafc',
 };
 
 const EXPECTED_GENERATED_SKILL_CONTENT_HASHES: Record<string, string> = {
-  'tspec': '5f7ca8142f2968c0bfca8a328c677b98e6eef320b425dbe05c1dfa0428bcedc4',
+  'tspec': '0163a42d6899a8a7c417482fe51970035dc718c2cebcc68d305974011f31158d',
 };
 
 const GENERATED_SKILL_FACTORIES: Array<[string, () => SkillTemplate]> = [
@@ -215,7 +215,7 @@ describe('skill templates split parity', () => {
     expect(STORE_SELECTION_GUIDANCE).toContain(
       'Every unscoped example of those commands below is shorthand: before running it, append the flag'
     );
-    expect(STORE_SELECTION_GUIDANCE).toContain('tspec store list --json');
+    expect(STORE_SELECTION_GUIDANCE).not.toContain('tspec store');
     expect(STORE_SELECTION_GUIDANCE).toContain(
       'Without a store, commands act on the nearest `tspec/` root'
     );
@@ -233,7 +233,7 @@ describe('skill templates split parity', () => {
       const mutationsComplete = content.indexOf(
         'Follow the **Main Spec Format Reference** below'
       );
-      const validation = content.indexOf('tspec validate --specs');
+      const validation = content.indexOf('tspec spec validate --all');
       const summary = content.indexOf('**Show summary**');
 
       expect(mutationsComplete, variant).toBeGreaterThanOrEqual(0);

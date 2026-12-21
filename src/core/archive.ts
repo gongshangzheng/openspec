@@ -1857,7 +1857,7 @@ export class ArchiveCommand {
           throw new ArchiveBlockedError(
             'archive_validation_failed',
             `Validation failed for change '${changeName}'.${detailSuffix}`,
-            `Run ${withStoreFlag(root, `openspec validate ${changeName}`)} for details, fix the errors, or rerun with --no-validate.`
+            `Run ${withStoreFlag(root, `tspec change validate ${changeName}`)} for details, fix the errors, or rerun with --no-validate.`
           );
         }
         console.log(chalk.red('\nValidation failed. Please fix the errors before archiving.'));
@@ -2365,7 +2365,7 @@ export class ArchiveCommand {
                     refusalReason ??
                       retirementHint ??
                       blockedRetirementHint ??
-                      `Run ${withStoreFlag(root, `openspec validate ${specName}`)} after fixing the change deltas.`
+                      `Run ${withStoreFlag(root, `tspec spec validate ${specName}`)} after fixing the change deltas.`
                   );
                 }
                 console.log(chalk.red(`\nValidation errors in rebuilt spec for ${specName} (will not write changes):`));

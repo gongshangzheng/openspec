@@ -3,11 +3,10 @@ import path, { join } from 'path';
 import { MarkdownParser } from '../core/parsers/markdown-parser.js';
 import { readOrgMainSpec } from '../core/parsers/org-structure.js';
 import { mainSpecFormat, specFilenameFor } from '../utils/change-utils.js';
-import { Validator } from '../core/validation/validator.js';
 import type { Spec } from '../core/schemas/index.js';
 import type { RootOutput } from '../core/root-selection.js';
 import { isInteractive } from '../utils/interactive.js';
-import { resolveRootForCommand } from '../core/root-selection.js';
+import { resolveRootForCommand, toRootOutput } from '../core/root-selection.js';
 import { listSpecs, searchSpecs } from '../core/spec-query.js';
 import { asStatus } from './shared-output.js';
 import { getSpecIds } from '../utils/item-discovery.js';
@@ -34,6 +33,8 @@ export interface ShowOptions {
   scenarios?: boolean; // --no-scenarios sets this to false (JSON only)
   requirement?: string; // JSON only
   noInteractive?: boolean;
+  store?: string;
+  storePath?: string;
   rootOutput?: RootOutput;
 }
 
@@ -150,20 +151,38 @@ export async function specShowCommand(
   options: ShowOptions & { noInteractive?: boolean }
 ): Promise<void> {
   try {
-    const cmd = new SpecCommand();
-    await cmd.show(specId, options as any);
+    const root = await resolveRootForCommand(
+      { store: options.store, storePath: options.storePath },
+      {
+        json: options.json,
+        failurePayload: { status: [] },
+      }
+    );
+    if (!root) return;
+    const cmd = new SpecCommand(root.path);
+    await cmd.show(specId, {
+      ...options,
+      ...(options.json ? { rootOutput: toRootOutput(root) } : {}),
+    } as any);
   } catch (error) {
-    console.error(`Error: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    if (options.json) {
+      console.log(JSON.stringify({ status: [asStatus(error, 'spec_error')] }, null, 2));
+    } else {
+      console.error(`Error: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    }
     process.exitCode = 1;
   }
 }
 
-export async function specListCommand(options: { json?: boolean; long?: boolean } = {}): Promise<void> {
+export async function specListCommand(options: { json?: boolean; long?: boolean; store?: string; storePath?: string } = {}): Promise<void> {
   try {
-    const root = await resolveRootForCommand({}, {
-      json: options.json,
-      failurePayload: { specs: [], root: null },
-    });
+    const root = await resolveRootForCommand(
+      { store: options.store, storePath: options.storePath },
+      {
+        json: options.json,
+        failurePayload: { specs: [], root: null },
+      }
+    );
     if (!root) {
       return;
     }
@@ -193,12 +212,15 @@ export async function specListCommand(options: { json?: boolean; long?: boolean 
   }
 }
 
-export async function specSearchCommand(query: string, options: { json?: boolean } = {}): Promise<void> {
+export async function specSearchCommand(query: string, options: { json?: boolean; store?: string; storePath?: string } = {}): Promise<void> {
   try {
-    const root = await resolveRootForCommand({}, {
-      json: options.json,
-      failurePayload: { hits: [], root: null },
-    });
+    const root = await resolveRootForCommand(
+      { store: options.store, storePath: options.storePath },
+      {
+        json: options.json,
+        failurePayload: { hits: [], root: null },
+      }
+    );
     if (!root) {
       return;
     }
@@ -223,61 +245,6 @@ export async function specSearchCommand(query: string, options: { json?: boolean
       process.exitCode = 1;
       return;
     }
-    console.error(`Error: ${error instanceof Error ? error.message : 'Unknown error'}`);
-    process.exitCode = 1;
-  }
-}
-
-export async function specValidateCommand(
-  specId: string | undefined,
-  options: { strict?: boolean; json?: boolean; noInteractive?: boolean }
-): Promise<void> {
-  try {
-    if (!specId) {
-      const canPrompt = isInteractive(options);
-      const root = process.cwd();
-      const specIds = await getSpecIds(root, specFilenameFor(mainSpecFormat(root)));
-      if (canPrompt && specIds.length > 0) {
-        const { select } = await import('@inquirer/prompts');
-        specId = await select({
-          message: 'Select a spec to validate',
-          choices: specIds.map(id => ({ name: id, value: id })),
-        });
-      } else {
-        throw new Error('Missing required argument <spec-id>');
-      }
-    }
-
-    const format = mainSpecFormat(process.cwd());
-    const filename = specFilenameFor(format);
-    const specsDir = join(resolvePlanningDir(), 'specs');
-    const specPath = join(specsDir, specId, filename);
-    assertSpecPath(specsDir, specPath);
-    
-    if (!existsSync(specPath)) {
-      throw new Error(`Spec '${specId}' not found at ${resolvePlanningDir()}/specs/${specId}/${filename}`);
-    }
-
-    const validator = new Validator(options.strict);
-    assertSpecPath(specsDir, specPath);
-    const report = await validator.validateSpec(specPath, format);
-
-    if (options.json) {
-      console.log(JSON.stringify(report, null, 2));
-    } else {
-      if (report.valid) {
-        console.log(`Specification '${specId}' is valid`);
-      } else {
-        console.error(`Specification '${specId}' has issues`);
-        report.issues.forEach(issue => {
-          const label = issue.level === 'ERROR' ? 'ERROR' : issue.level;
-          const prefix = issue.level === 'ERROR' ? '✗' : issue.level === 'WARNING' ? '⚠' : 'ℹ';
-          console.error(`${prefix} [${label}] ${issue.path}: ${issue.message}`);
-        });
-      }
-    }
-    process.exitCode = report.valid ? 0 : 1;
-  } catch (error) {
     console.error(`Error: ${error instanceof Error ? error.message : 'Unknown error'}`);
     process.exitCode = 1;
   }

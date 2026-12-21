@@ -8,7 +8,6 @@ import {
   getGlobalDataDir,
   registerStore,
 } from '../../src/core/index.js';
-import { CompletionProvider } from '../../src/core/completions/completion-provider.js';
 import { ensureCliBuilt, runCLI } from '../helpers/run-cli.js';
 import { createOpenSpecRoot, writeSpec } from '../helpers/openspec-fixtures.js';
 
@@ -197,49 +196,5 @@ describe('Org references, openspec view, and completion discovery', () => {
         fetch: 'openspec show <spec-id> --type spec --store md-standards',
       }),
     ]);
-  });
-
-  it('parses Org main specs in openspec view and discovers Org spec IDs in CompletionProvider', async () => {
-    const orgRoot = path.join(tempDir, 'org-root');
-    createOrgRoot(orgRoot);
-    writeOrgSpec(
-      orgRoot,
-      'auth',
-      [
-        '#+TITLE: Auth',
-        '',
-        '* Purpose',
-        'Token issuance rules.',
-        '',
-        '* Requirements',
-        '** Requirement: Issue token',
-        'Services SHALL issue short-lived tokens.',
-        '*** Scenario: Valid login',
-        '- *WHEN* user authenticates',
-        '- *THEN* a token is returned',
-        '** Requirement: Revoke token',
-        'Services SHALL revoke compromised tokens.',
-        '*** Scenario: Revocation',
-        '- *WHEN* revoked',
-        '- *THEN* token fails verification',
-        '',
-      ].join('\n')
-    );
-    await registerStore({ id: 'org-view-store', localPath: orgRoot, globalDataDir });
-
-    const viewRes = await runCLI(['view', '--store', 'org-view-store'], { cwd: tempDir, env });
-    expect(viewRes.exitCode, viewRes.stderr).toBe(0);
-    expect(viewRes.stdout).toContain('auth');
-    expect(viewRes.stdout).toContain('2 requirements');
-
-    const mdRoot = path.join(tempDir, 'md-root');
-    createOpenSpecRoot(mdRoot);
-    writeSpec(mdRoot, 'web-ui', '## Purpose\n\nUI\n\n## Requirements\n\n### Requirement: Render\nR\n');
-
-    const orgProvider = new CompletionProvider(2000, orgRoot);
-    expect(await orgProvider.getSpecIds()).toEqual(['auth']);
-
-    const mdProvider = new CompletionProvider(2000, mdRoot);
-    expect(await mdProvider.getSpecIds()).toEqual(['web-ui']);
   });
 });

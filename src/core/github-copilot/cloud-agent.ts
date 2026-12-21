@@ -106,14 +106,14 @@ OpenSpec is a structured change management system for codebases. It organizes wo
 
 | Command | Purpose |
 |---------|---------|
-| \`openspec list [--json]\` | List all changes and specs |
-| \`openspec show <item> [--json]\` | View a specific change or spec |
-| \`openspec validate [--all] [--json]\` | Validate changes and specs for issues |
-| \`openspec status [--change <name>] [--json]\` | Show artifact progress for a change |
-| \`openspec instructions [artifact] [--change <name>] [--json]\` | Get next-step instructions for a change |
-| \`openspec templates [--json]\` | List available templates |
-| \`openspec schemas [--json]\` | List available workflow schemas |
-| \`openspec archive <change> --json [--yes]\` | Archive a completed change; use \`--yes\` only after confirming all tasks are complete |
+| \`tspec change list [--json]\` | List all changes and specs |
+| \`tspec change show <name> [--json]\` | View a specific change or spec |
+| \`tspec change validate [--all] [--json]\` | Validate changes and specs for issues |
+| \`tspec status [--change <name>] [--json]\` | Show artifact progress for a change |
+| \`tspec instructions [artifact] [--change <name>] [--json]\` | Get next-step instructions for a change |
+| \`tspec templates [--json]\` | List available templates |
+| \`tspec schemas [--json]\` | List available workflow schemas |
+| \`tspec archive <change> --json [--yes]\` | Archive a completed change; use \`--yes\` only after confirming all tasks are complete |
 
 ### Interactive CLI Commands (use when prompted by the user)
 
@@ -121,26 +121,26 @@ OpenSpec is a structured change management system for codebases. It organizes wo
 |---------|---------|
 | \`openspec init\` | Initialize OpenSpec in the project |
 | \`openspec update\` | Update OpenSpec configuration and artifacts |
-| \`openspec view\` | Interactive dashboard |
+| \`tspec graph\` | Interactive task graph |
 | \`openspec config\` | View or modify settings |
 
 ## Workflow
 
 When asked to work with OpenSpec, follow this pattern:
 
-1. **Find the change**: Run \`openspec list --json\` to see active changes.
-2. **Check progress**: Run \`openspec status --change <name> --json\` for the selected change.
-3. **Follow instructions**: Run \`openspec instructions [artifact] --change <name> --json\` for the next artifact.
-4. **Validate before completing**: Run \`openspec validate <name> --json\`.
+1. **Find the change**: Run \`tspec change list --json\` to see active changes.
+2. **Check progress**: Run \`tspec status --change <name> --json\` for the selected change.
+3. **Follow instructions**: Run \`tspec instructions [artifact] --change <name> --json\` for the next artifact.
+4. **Validate before completing**: Run \`tspec change validate <name> --json\`.
 
 ## Creating New Changes
 
 When the user wants to propose a new change:
 
-1. Run \`openspec new change <name>\`.
-2. Run \`openspec status --change <name> --json\` to see the artifact sequence.
-3. Use \`openspec instructions [artifact] --change <name> --json\` before creating each artifact.
-4. Run \`openspec validate <name> --json\` when the artifacts are complete.
+1. Run \`tspec new change <name>\`.
+2. Run \`tspec status --change <name> --json\` to see the artifact sequence.
+3. Use \`tspec instructions [artifact] --change <name> --json\` before creating each artifact.
+4. Run \`tspec change validate <name> --json\` when the artifacts are complete.
 
 ## Key Directories
 
@@ -151,8 +151,8 @@ When the user wants to propose a new change:
 ## Best Practices
 
 - Always use \`--json\` flag when you need to parse output programmatically
-- Run \`openspec validate\` after creating or modifying artifacts
-- Check \`openspec status\` before starting work to understand the current state
+- Run \`tspec change validate\` after creating or modifying artifacts
+- Check \`tspec status\` before starting work to understand the current state
 - When archiving, ensure all tasks are completed and validated first
 `;
 }

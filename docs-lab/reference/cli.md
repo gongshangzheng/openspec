@@ -18,10 +18,8 @@
 
 | Command | What it does |
 |---|---|
-| [`tspec list`](#openspec-list) | List changes, or specs with `--specs`. |
-| [`tspec show`](#openspec-show) | Print a change or spec, as markdown or JSON. |
-| [`tspec view`](#openspec-view) | One-screen dashboard of specs and changes. |
-| [`tspec validate`](#openspec-validate) | Check changes and specs for structural issues. |
+| [`tspec change`](#change) | List, show, and validate changes (`change list`, `change show`, `change validate`). |
+| [`tspec spec`](#spec) | List, show, validate, and search specifications (`spec list`, `spec show`, `spec validate`, `spec search`). |
 | [`tspec archive`](#openspec-archive) | Move a completed change to the archive and update the main specs. |
 | [`tspec fsm`](#tspec-fsm) | List and inspect state machines under `fsms/`. |
 
@@ -48,23 +46,14 @@ Your agent runs most of these during the workflow.
 
 | Command | What it does |
 |---|---|
-| [`tspec store`](#openspec-store) | Create and manage stores: standalone OpenSpec repos registered on your machine. |
-| [`tspec doctor`](#openspec-doctor) | Report relationship health for the resolved OpenSpec root. |
-| [`tspec context`](#openspec-context) | Print the working context for the resolved OpenSpec root. |
+| [`tspec doctor`](#openspec-doctor) | Report relationship health and working context for the resolved torcho-spec root. |
 
 **Utilities**
 
 | Command | What it does |
 |---|---|
 | [`tspec version`](#openspec-version) | Report the installed version and optionally check for an update. |
-| [`tspec install`](#openspec-install) | Install the standalone `openspec`, which runs without Node.js. |
-| [`tspec completion`](#openspec-completion) | Install or generate shell completions. |
-
-**Deprecated**
-
-| Command | What it does |
-|---|---|
-| [`openspec spec`](#openspec-spec) | Noun form of show, list, and validate for specs, with the same warning. |
+| [`tspec install`](#openspec-install) | Install the standalone `tspec`, which runs without Node.js. |
 
 Every command takes `-h, --help`. The bare `openspec` command also takes:
 
@@ -76,7 +65,7 @@ Every command takes `-h, --help`. The bare `openspec` command also takes:
 A command that reads or writes OpenSpec files resolves a root first. `-C <dir>`, long form `--cwd <dir>`, picks the directory that search starts from.
 
 ```bash
-tspec list -C ../checkout-api                              # another checkout's changes
+tspec change list -C ../checkout-api                              # another checkout's changes
 tspec task next --change add-rate-limit -C ../checkout-api  # work in that change
 ```
 
@@ -507,135 +496,6 @@ Config updated. Run `tspec update` in your projects to apply.
 - `1`: unknown preset, no terminal, or the offered `tspec update` failed.
 - `130`: picker cancelled with Ctrl-C.
 
-## tspec list
-
-Lists changes, or specs with `--specs`.
-
-```bash
-tspec list                    # active changes, most recently modified first
-tspec list --archived         # archived changes
-tspec list --all              # active and archived changes
-tspec list --specs            # specs with requirement counts
-tspec list --json             # machine-readable, includes the resolved root
-```
-
-Rows come from `tspec/changes/` and `tspec/specs/` under the resolved root. The default change listing skips `tspec/changes/archive/`.
-
-**Options**
-
-| Flag | Effect |
-|---|---|
-| `--specs` | List specs instead of changes. |
-| `--changes` | List changes. This is the default. |
-| `--archived` | List only archived changes. Can't be combined with `--specs`. |
-| `--all` | List active and archived changes. Can't be combined with `--specs`. Takes precedence over `--archived`. |
-| `--sort <order>` | `recent` (last modified first) or `name`. Default: `recent`. Specs always sort by name. |
-| `--json` | Print JSON instead of the table. |
-| `--store <id>` | Use a registered store as the OpenSpec root instead of the current project. |
-
-**Output**
-
-One row per change: name, task status, last modified. The status column reads `No tasks`, `2/5 tasks`, or `✓ Complete`.
-
-```
-Changes:
-  add-rate-limit     No tasks      just now
-```
-
-`--all` groups active and archived changes under separate headings. Each group uses the selected sort order:
-
-```
-Changes:
-  add-rate-limit     No tasks      just now
-
-Archived Changes:
-  2026-08-10-add-login     ✓ Complete    2d ago
-```
-
-```
-Specs:
-  api     requirements 1
-```
-
-`--json` adds task counts and a `status` of `no-tasks`, `in-progress`, or `complete`:
-
-```json
-{
-  "changes": [
-    {
-      "name": "add-rate-limit",
-      "completedTasks": 0,
-      "totalTasks": 0,
-      "lastModified": "2026-08-11T13:44:40.171Z",
-      "status": "no-tasks"
-    }
-  ],
-  "root": {
-    "path": "/Users/you/projects/my-app",
-    "source": "nearest"
-  }
-}
-```
-
-With `--archived` or `--all`, every change object includes an `archived` boolean. The combined array uses the selected sort order. An archived change can still have an `in-progress` status when its tracked task file has unchecked tasks. Without either flag, the JSON shape stays unchanged.
-
-An empty listing prints `No active changes found.`, `No archived changes found.`, `No changes found.`, or `No specs found.` and still exits 0.
-
-A change is a directory directly under `tspec/changes/`. Unlike specs, changes cannot be nested in a namespace folder. A folder like `changes/mobile/` that only wraps a change (`changes/mobile/refresh-token/`) is listed with the status `not a change`, followed by a warning that names the nested directories. `--json` marks that entry with a `nested` array and adds a top-level `warnings` array. `show`, `status`, `validate` and `archive` refuse the folder with the same message. To fix it, move the change up and fold the namespace into its name:
-
-```bash
-mv tspec/changes/mobile/refresh-token tspec/changes/mobile-refresh-token
-rmdir tspec/changes/mobile
-```
-
-**Exit codes**
-
-- `0`: listing printed, even when empty.
-- `1`: no OpenSpec root found (outside a project, no `--store`).
-
-## tspec show
-
-Prints a change or spec, as markdown or JSON.
-
-```bash
-tspec show add-rate-limit              # change: prints proposal.md
-tspec show add-rate-limit --diff       # change: append requirement diffs
-tspec show api                         # spec: prints spec.md
-tspec show api --json --no-scenarios   # spec JSON without scenario text
-```
-
-With no name, show asks change or spec, then lists items to pick from. Outside an interactive terminal it exits 1 and prints the direct forms instead.
-
-**Arguments**
-
-| Argument | What it is |
-|---|---|
-| `item-name` | The change or spec to show, by folder name (`add-rate-limit`, `api`). |
-
-**Options**
-
-| Flag | Effect |
-|---|---|
-| `--json` | Print structured JSON instead of raw markdown. |
-| `--type <change\|spec>` | Pick the type when a change and a spec share a name. |
-| `--no-interactive` | Never prompt: a missing name becomes an error. |
-| `--deltas-only` | JSON, change: restrict output to deltas. Change JSON is already delta-only, so output matches plain `--json`. |
-| `--requirements-only` | Deprecated alias for `--deltas-only`. Warns on stderr. |
-| `--diff` | Change: append per-requirement delta diffs. Ignored with a warning for specs. |
-| `--requirements` | JSON, spec: keep requirement text, empty the `scenarios` arrays. |
-| `--no-scenarios` | JSON, spec: same output as `--requirements`. |
-| `-r, --requirement <id>` | JSON, spec: output one requirement by 1-based position. Can't combine with `--requirements`. |
-| `--store <id>` | Use a registered store as the OpenSpec root instead of the current project. |
-
-Flags that don't apply to the resolved type are ignored with a warning on stderr.
-
-**Output**
-
-Text mode is a raw passthrough: a change prints its `proposal.md`, a spec prints its `spec.md`.
-
-```
-# Add rate limiting
-
 ## Why
 Unauthenticated clients can exhaust the API.
 
@@ -721,12 +581,12 @@ An unknown name suggests near matches: `Unknown item 'does-not-exist'. Did you m
 - `0`: item printed.
 - `1`: unknown or ambiguous name, no name outside a terminal, an out-of-range `-r` index, `--requirements` combined with `-r`, or a delta or main spec cannot be read for `--diff`.
 
-## tspec view
+## tspec graph
 
 Prints a one-screen dashboard of specs and changes.
 
 ```bash
-tspec view   # project summary in one screen
+tspec graph   # project summary in one screen
 ```
 
 view prints the dashboard once and exits. It reads no keystrokes. Changes group by task progress: Draft (no tasks yet), Active (tasks underway, with a progress bar and percent), Completed (every task checked). Specs list with requirement counts, largest first.
@@ -738,6 +598,8 @@ view prints the dashboard once and exits. It reads no keystrokes. Changes group 
 | `--store <id>` | Use a registered store as the OpenSpec root instead of the current project. |
 
 **Output**
+
+[1396 more lines in file. Use offset=601 to continue.]
 
 ```
 OpenSpec Dashboard
@@ -759,7 +621,7 @@ Specifications
 
 ════════════════════════════════════════════════════════════
 
-Use tspec list --changes or tspec list --specs for detailed views
+Use tspec change list --changes or tspec spec list for detailed views
 ```
 
 A `Task Progress` summary line appears when any change has tasks underway.
@@ -777,303 +639,33 @@ Each active change also shows its schema and artifact states below its task prog
 | No marker | It is blocked by a missing dependency. |
 | `(skipped)` | The change skips it. |
 
-If a workflow cannot be loaded, view prints a warning and keeps that change's task progress visible. Run `tspec status --change <name>` to inspect the workflow separately. After `tspec view --store <id>`, pass the same `--store <id>` to status.
+If a workflow cannot be loaded, view prints a warning and keeps that change's task progress visible. Run `tspec status --change <name>` to inspect the workflow separately. After `tspec graph --store <id>`, pass the same `--store <id>` to status.
 
 **Exit codes**
 
 - `0`: dashboard printed.
 - `1`: no OpenSpec root found (outside a project, no `--store`).
 
-## tspec validate
+## change
 
-Checks changes and specs for structural issues.
-
-```bash
-tspec validate add-rate-limit   # one change or spec, by name
-tspec validate --all            # every change and spec
-```
-
-With no name and no bulk flag, validate prompts you to pick items. Outside an interactive terminal it exits 1 and prints the bulk flags instead.
-
-**Arguments**
-
-| Argument | What it is |
-|---|---|
-| `item-name` | The change or spec to validate, by folder name (`add-rate-limit`, `api`). |
-
-**Options**
-
-| Flag | Effect |
-|---|---|
-| `--all` | Validate every change and spec. |
-| `--changes` | Validate every change. |
-| `--specs` | Validate every spec. |
-| `--archived` | Check task completion in archived changes, without validating their applied spec deltas. |
-| `--strict` | Treat warnings as failures. |
-| `--full` | Bypass the incremental validation cache and run all applicable checkers. |
-| `--type <change\|spec>` | Pick the type when a change and a spec share a name. |
-| `--json` | Print a structured report instead of text. |
-| `--report <mode>` | Bulk output: `full` (default) or `findings`. Requires an explicit bulk scope. |
-| `--concurrency <n>` | Max parallel validations in bulk runs. Default: `TSPEC_CONCURRENCY`, else 6. |
-| `--no-interactive` | Never prompt: a missing or ambiguous name becomes an error. |
-| `--store <id>` | Use a registered store as the OpenSpec root instead of the current project. |
-
-**Output**
-
-Bulk runs print one status line per item, followed by any findings, and end with totals:
-
-```
-✓ change/add-rate-limit
-✓ spec/api
-Totals: 2 passed, 0 failed (2 items)
-```
-
-**Task checkbox findings**
-
-Progress counts checkboxes and nothing else, so a task file written as plain bullets reads as zero tasks: `tspec list` and `tspec status` report no work, and `tspec archive` has nothing to flag as incomplete. Validate reports a `WARNING` on each tracked task file that lists work without a checkbox:
-
-```text
-⚠ [WARNING] tasks.md: This change counts as 0 tasks: no line in its tracked task files is a checkbox, so "tspec list" and "tspec status" report no work and "tspec archive" has nothing to flag as incomplete. Write each task as "- [ ] 1.1 Description".
-```
-
-The warning fires only when the change's whole tracked set holds no checkbox at all. One file of prose beside a real checklist is not reported, and a change mid-authoring keeps its progress the moment a single checkbox exists. `--strict` turns the warning into a failure. The line number is in the `--json` report.
-
-Fenced blocks, HTML comments, YAML front matter and indented code are not scanned, so a pasted terminal sample is never mistaken for a task list.
-
-**Archive merge findings**
-
-For changes, validate runs archive's merge builder against the current main specs without writing files. It reports merge conflicts, such as a missing `MODIFIED` target or a conflicting `ADDED` requirement, as `INFO`:
-
-```text
-ℹ [INFO] api/spec.md: Archive would refuse this delta: api MODIFIED failed for header "### Requirement: Rate limiting" - not found
-```
-
-These findings appear even when validation passes, in both text and JSON output. `INFO` never changes the exit code, including under `--strict`: a missing target may belong to a sibling change that has not archived yet. Deltas already synced into the main specs follow archive's existing merge rules.
-
-This check does not run archive's later merged-spec validation or retirement checks. A clean report does not guarantee that archive will succeed.
-
-If the merge preflight cannot start, an `INFO` finding explains why. Existing validation findings and the exit code stay unchanged.
-
-**Org FSM/Graph dual checkers and incremental cache**
-
-For Org changes (`spec-driven-org` and custom `.org` forks), `tspec validate` runs the built-in state-machine checker on change-local `fsms/<name>.mmd` files (when present) and the dependency-graph checker on `tasks.org` (when present). Delta FSMs (`%% tspec-fsm: mode=delta target=<kebab-name>`) are merged in memory against the planning root `fsms/<target>.mmd` baseline without modifying disk; duplicate or cancelling delta entries, `ADDED` conflicts, missing `MODIFIED`/`REMOVED` targets, unreachable states, deadlocks, and competing/non-deterministic edges sharing `(source, event, guard)` report `ERROR`, while parallel edges sharing `(source, target)` with distinct events or guards report `WARNING`. Legacy `model.mmd` files and `models/` directories report `ERROR`. Passing domain SHA-256 fingerprints are cached in the OS cache directory under `<cacheRoot>/validate` (`OPENSPEC_CACHE_DIR`, `XDG_CACHE_HOME/openspec`, `LOCALAPPDATA/openspec/cache` on Windows, or `<tmpdir>/openspec-cache`) — never inside the repository. Failed domains are never cached. Unchanged passing domains report `skipped` under `incremental` in `--json` output (`{ model, graph }`, with values `checked`, `skipped`, or `absent`); pass `--full` to bypass the cache and force both checkers to run. A `model.view.json` sidecar inside a change directory is always reported as a `WARNING`, even when `model` and `graph` are cached, and fails under `--strict`.
-
-A failing item lists each issue and the fix:
-
-```
-Change 'add-rate-limit' has issues
-✗ [ERROR] api/spec.md: ADDED "Rate limiting" must include at least one scenario
-Next steps:
-  - Ensure change has deltas in specs/: use headers ## ADDED/MODIFIED/REMOVED/RENAMED Requirements
-  - Each requirement MUST include at least one #### Scenario: block
-  - Debug parsed deltas: tspec show add-rate-limit --json --deltas-only
-```
-
-`--json` prints one report for the run:
-
-```json
-{
-  "items": [
-    {
-      "id": "add-rate-limit",
-      "type": "change",
-      "valid": true,
-      "issues": [],
-      "durationMs": 2
-    }
-  ],
-  "summary": {
-    "totals": {
-      "items": 1,
-      "passed": 1,
-      "failed": 0
-    },
-    "byType": {
-      "change": {
-        "items": 1,
-        "passed": 1,
-        "failed": 0
-      }
-    }
-  },
-  "version": "1.0",
-  "root": {
-    "path": "/Users/you/projects/my-app",
-    "source": "nearest"
-  }
-}
-```
-
-`issues` entries carry a `level` of `ERROR`, `WARNING`, or `INFO`.
-
-**Triage buckets**
-
-A full JSON report carries two additive fields beside `items` and `summary`:
-
-| Field | Contents |
-|---|---|
-| `changedIssues` | Everything the current work owns: every `ERROR`, plus every `WARNING` outside the main specs directory. |
-| `baselineWarnings` | `WARNING`s located in the main specs directory — the standing state of the committed specs. |
-
-Each entry is `{ itemType, itemId, issue }`, and `issue` is the same object that appears in that item's `issues` array, so the two views never disagree:
-
-```json
-{
-  "changedIssues": [],
-  "baselineWarnings": [
-    {
-      "itemType": "spec",
-      "itemId": "api",
-      "issue": {
-        "level": "WARNING",
-        "path": "/Users/you/projects/my-app/tspec/specs/api/spec.md",
-        "line": 42,
-        "message": "Requirement \"Rate limiting\": Requirement text is very long (>500 characters)."
-      }
-    }
-  ]
-}
-```
-
-The split is advisory and decides nothing: `--strict` still fails on any warning, the exit code is unchanged, and a directly named item counts all of its issues as the increment. A caller that wants to fail only on new problems filters `changedIssues` itself.
-
-**Exit codes**
-
-- `0`: every validated item passed, including an empty bulk scope.
-- `1`: an item failed, the report request is invalid, `tspec/config.yaml` cannot be read or is not valid YAML, or the run failed (for example an unknown name or no OpenSpec root). A config that cannot be read or parsed stops the run before any item is checked; with `--json` it is reported as a single `status` entry with the code `unreadable_config` or `unparseable_config`.
-
-### --report full|findings
-
-Selects the output for an explicit bulk validation scope:
-
-- **`full`**: every item. This is the default. Explicit `--report full` keeps the existing output shape without adding report metadata.
-- **`findings`**: only items with issues, including passing items with warnings or information. Every item is still validated. Totals, strict-mode behavior, and exit codes are unchanged.
+Manage change proposals.
 
 ```bash
-tspec validate --all --report findings
-tspec validate --archived --report findings --json
+tspec change list [--archived] [--all] [--sort recent|name] [--json]
+tspec change show <change-name> [--json] [--deltas-only] [--diff]
+tspec change validate [change-name] [--all] [--archived] [--strict] [--full] [--json] [--report full|findings]
 ```
 
-**Scopes**
+## spec
 
-| Flags | Findings `report.scope` |
-|---|---|
-| `--all` | `all` |
-| `--changes` | `changes` |
-| `--specs` | `specs` |
-| `--changes --specs`, or `--all` with either flag | `all` |
-| `--archived` | `archived` |
-
-Both explicit report modes reject a positional item name, a missing bulk scope, or archive and active scopes combined.
-
-#### Findings text output
-
-**Human output**: stdout prints `Scope: <scope> (<count> items)`, then totals. With no issue-bearing items:
-
-```text
-Scope: all (2 items)
-No item findings.
-Totals: 2 passed, 0 failed (2 items)
-```
-
-Issue-bearing item labels, severity labels, paths, and messages print to stderr. Active-scope failures keep the `Details:` rerun hint after totals. The existing root banner and progress output may precede the report.
-
-#### Findings JSON output
-
-`--report findings --json` prints one document. This example has two clean items:
-
-```json
-{
-  "report": {
-    "kind": "validation-findings",
-    "version": "1.0",
-    "scope": "all",
-    "returnedItems": 0,
-    "totalItems": 2
-  },
-  "itemFindings": [],
-  "summary": {
-    "totals": { "items": 2, "passed": 2, "failed": 0 },
-    "byType": {
-      "change": { "items": 1, "passed": 1, "failed": 0 },
-      "spec": { "items": 1, "passed": 1, "failed": 0 }
-    }
-  },
-  "root": { "path": "/Users/you/projects/my-app", "source": "nearest" }
-}
-```
-
-- **`report.kind` and `report.version`**: identify the `validation-findings` shape, version `1.0`. There is no top-level `version` or `items`.
-- **`report.returnedItems` and `report.totalItems`**: count the returned records and all validated items, respectively.
-- **`itemFindings`**: complete item records whose `issues` array is nonempty. Includes `ERROR`, `WARNING`, and `INFO` issues. Each record retains `id`, `type`, `valid`, `issues`, and `durationMs`. Archived items use `type: "change"`.
-- **`summary`**: full-run totals and per-type counts, not counts of the returned subset. An empty scope has zero totals and exits 0.
-- **`root`**: the same selected-root metadata as the full report.
-
-**Record preservation**: returned items keep their full-report order and any additive fields on items or issues. Filtering does not rewrite messages or locations, including optional `line` and `column` fields.
-
-**Command failures**: root-selection or item-discovery failures retain the existing `status` diagnostic and exit 1. They do not return a completed findings report or a successful empty report.
-
-#### Invalid report requests
-
-Both explicit report modes reject these requests before root selection or item discovery:
-
-- An unsupported report value, including an empty string.
-- A positional item name, even with a bulk flag.
-- No explicit bulk scope.
-- `--archived` combined with `--all`, `--changes`, or `--specs`.
-
-In JSON mode, a rejected request exits 1 with only a single-element `status` array. It has no `root` or report payload:
+Manage specifications.
 
 ```bash
-tspec validate --all --report bogus --json
+tspec spec list [--json] [--long]
+tspec spec show <spec-id> [--json] [--requirements] [--no-scenarios] [--requirement <id>]
+tspec spec validate [spec-id] [--all] [--strict] [--full] [--json] [--report full|findings]
+tspec spec search <query> [--json]
 ```
-
-```json
-{
-  "status": [
-    {
-      "severity": "error",
-      "code": "invalid_validation_report_request",
-      "message": "Unknown validation report 'bogus'.",
-      "fix": "Use --report full|findings with --all, --changes, --specs, or --archived, without an item name. Do not combine archived and active scopes."
-    }
-  ]
-}
-```
-
-Human mode prints the error to stderr. A bare `--report` with no value is a Commander syntax error on stderr, including with `--json`; it does not use this diagnostic envelope.
-
-#### Filter a full report externally
-
-For a custom JSON view, filter the full report with `jq` or PowerShell. These script examples preserve the validation exit code and leave command-error documents intact.
-
-In Bash with `jq`:
-
-```bash
-if validation_json=$(tspec validate --all --json); then
-  validation_exit=0
-else
-  validation_exit=$?
-fi
-printf '%s\n' "$validation_json" |
-  jq 'if has("items") then .items |= map(select(.issues | length > 0)) else . end'
-exit "$validation_exit"
-```
-
-In PowerShell:
-
-```powershell
-$validationJson = tspec validate --all --json
-$validationExit = $LASTEXITCODE
-$validationReport = $validationJson | ConvertFrom-Json
-if ($validationReport.PSObject.Properties.Name -contains 'items') {
-  $validationReport.items = @($validationReport.items | Where-Object { $_.issues.Count -gt 0 })
-}
-$validationReport | ConvertTo-Json -Depth 100
-exit $validationExit
-```
-
-These custom views keep the full report's keys but omit clean items. They are neither complete full-v1 reports nor the versioned `--report findings` shape.
 
 ## tspec archive
 
@@ -1209,6 +801,8 @@ Artifacts (proposal, specs, design, tasks) aren't scaffolded here. You write the
 Created change 'add-caching' at tspec/changes/add-caching/
 Schema: spec-driven
 Next: tspec status --change add-caching
+
+[1511 more lines in file. Use offset=1201 to continue.]
 ```
 
 When no `tspec/` directory was found, `new change` creates one where you are and says so:
@@ -1606,6 +1200,8 @@ With `--json`, each form returns one object. The artifact form starts:
 
 and continues with `outputPath`, `existingOutputPaths`, the full `instruction` and `template` strings, `dependencies`, `unlocks`, and `root`. The `apply` form carries `contextFiles`, `progress`, `tasks`, `taskTrackingConfigured`, `state` (`blocked`, `ready`, `all_done`), and `instruction`.
 
+
+[796 more lines in file. Use offset=1201 to continue.]
 Each `tasks` entry carries `id`, `description`, `done`, `sourcePath`, and `line`. `sourcePath` is the absolute path to the tracked file that supplied the task. `line` is the task checkbox's one-based line number in that file. `description` is the task's full text: a task wrapped onto several lines comes back as one line, with a trailing `\` line break removed.
 
 `taskTrackingConfigured` is always a boolean: `true` when the schema sets a non-null [`apply.tracks`](schemas/schema-yaml.md#tracks), even if no file matches, and `false` otherwise. If a matched tracking file cannot be read, `unavailableTrackingFiles` contains its absolute `path` and error `reason`. This field is omitted when every matched file is readable. Readable files still contribute to `tasks` and `progress`, but `state` cannot be `all_done` until every matched file is read.
@@ -1809,6 +1405,8 @@ It verifies that `schema.yaml` exists and parses, that the structure matches the
 | `--json` | Print a structured report instead of text. |
 | `--verbose` | Print each validation step. |
 
+
+[911 more lines in file. Use offset=1801 to continue.]
 **Output**
 
 ```
@@ -1918,222 +1516,6 @@ tspec/schemas/my-schema/
 
 `schema.yaml` wires the selected artifacts with their dependencies. When `tasks` is included it also gets an `apply` phase that tracks `tasks.md`. Use the schema with `tspec new --schema my-schema`.
 
-## tspec store
-
-Creates and manages stores: standalone OpenSpec repos registered on your machine.
-
-```bash
-tspec store setup team-context --path ~/openspec/team-context   # create and register
-tspec store register ~/stores/design-system                     # register an existing checkout
-tspec store list                                                # see what's registered
-```
-
-Registrations live in a per-machine registry: `~/.local/share/openspec/stores/registry.yaml`, or `$XDG_DATA_HOME/openspec/stores/registry.yaml` when `XDG_DATA_HOME` is set. Every subcommand takes `--json` to print a structured report instead of text. Running `tspec store` with a missing or unknown subcommand exits 1 and lists the subcommands.
-
-| Subcommand | What it does |
-|---|---|
-| `setup [id]` | Create a store folder and register it. |
-| `register [path]` | Register an existing store folder. |
-| `unregister <id>` | Forget the registration. The folder stays on disk. |
-| `remove <id>` | Forget the registration and delete the folder. |
-| `list` (alias `ls`) | List registered stores. |
-| `doctor [id]` | Check registration, metadata, and Git state for registered stores. |
-
-### tspec store setup
-
-Creates a store folder and registers it.
-
-```bash
-tspec store setup team-context --path ~/openspec/team-context
-```
-
-In an interactive terminal, setup prompts for a missing name and location and confirms before creating anything. Outside one, a missing name or `--path` exits 1 with the flag to pass. Rerunning setup for a registered store reports `Registry: already registered`.
-
-Setup exits 1 with `store_setup_inside_git_repo` when `--path` is inside another Git repository, because initializing the store there would nest one repository in another. `--no-init-git` creates no repository, so it skips that check. Use it to keep a store at `~/openspec/<id>` when your home directory is itself a Git repository, such as a dotfiles repo.
-
-**Arguments**
-
-| Argument | What it is |
-|---|---|
-| `id` | The store name. It becomes the id you pass to `--store`. |
-
-**Options**
-
-| Flag | Effect |
-|---|---|
-| `--path <path>` | Folder where the store should live (`~` expands). |
-| `--init-git` | Initialize a Git repository with an initial commit. Default. |
-| `--no-init-git` | Skip every Git action: no init, no initial commit. |
-| `--remote <url>` | Canonical clone source recorded in `store.yaml`. |
-
-**Output**
-
-```
-Store ready: team-context
-Location: /Users/you/stores/team-context
-OpenSpec root: ready
-Registry: registered
-
-Next: run normal OpenSpec commands against this store, for example:
-  tspec new change <change-id> --store team-context
-Share this store by committing and pushing it like any Git repo.
-```
-
-`--json` reports what was created and where it was registered:
-
-```json
-{
-  "store": {
-    "id": "design-system",
-    "root": "/Users/you/stores/design-system",
-    "metadata_path": "/Users/you/stores/design-system/.openspec-store/store.yaml"
-  },
-  "registry": {
-    "path": "/Users/you/.local/share/openspec/stores/registry.yaml",
-    "registered": true,
-    "already_registered": false
-  },
-  "git": {
-    "is_repository": true,
-    "initialized": true,
-    "committed": true
-  },
-  "created_files": [
-    "openspec/",
-    "tspec/specs/",
-    "tspec/changes/",
-    "tspec/changes/archive/",
-    "tspec/config.yaml",
-    "tspec/specs/.gitkeep",
-    "tspec/changes/archive/.gitkeep",
-    ".openspec-store/store.yaml"
-  ],
-  "status": []
-}
-```
-
-### tspec store register
-
-Registers an existing store folder, for example a teammate's store you cloned.
-
-```bash
-tspec store register ~/stores/design-system
-```
-
-The folder must contain a healthy `tspec/` root. With `.openspec-store/store.yaml` present, register reuses the recorded id. Without it, register asks before creating that metadata. Outside an interactive terminal, pass `--yes` instead. A machine can register one checkout per store id. A second path under the same id, or the same path under a second id, exits 1.
-
-**Arguments**
-
-| Argument | What it is |
-|---|---|
-| `path` | The store folder to register (`~` expands). Required. |
-
-**Options**
-
-| Flag | Effect |
-|---|---|
-| `--id <id>` | Store id. Defaults to metadata or folder name. |
-| `--yes` | Confirm creating store identity metadata for a healthy OpenSpec root. |
-
-**Output**
-
-```
-Store registered: design-system
-Location: /Users/you/stores/design-system
-OpenSpec root: ready
-Registry: registered
-```
-
-`--json` prints the same document shape as `store setup --json`.
-
-### tspec store unregister
-
-Forgets the registration. The folder stays on disk.
-
-```bash
-tspec store unregister design-system
-```
-
-```
-Unregistered store: design-system
-Files kept at: /Users/you/stores/design-system
-```
-
-### tspec store remove
-
-Forgets the registration and deletes the folder.
-
-```bash
-tspec store remove design-system --yes
-```
-
-Interactively, remove asks before deleting. With `--json` or outside an interactive terminal, deletion requires `--yes`:
-
-```
-Error: Pass --yes to delete store files non-interactively.
-Fix: tspec store remove design-system --yes
-```
-
-Remove exits 1 and deletes nothing when the folder lacks matching store metadata, or when it contains another registered store (for example a store vendored as a Git submodule). In that case the error is `store_remove_contains_registered_store`: run `tspec store unregister <nested-id>` first, or `tspec store unregister <id>` to forget the store without deleting files.
-
-**Options**
-
-| Flag | Effect |
-|---|---|
-| `--yes` | Confirm local store folder deletion. |
-
-**Output**
-
-```
-Removed store: design-system
-Deleted: /Users/you/stores/design-system
-```
-
-### tspec store list
-
-Lists registered stores. `ls` is an alias.
-
-```bash
-tspec store list
-```
-
-```
-OpenSpec stores (2)
-
-ID              Location
-design-system   /Users/you/stores/design-system
-team-context    /Users/you/stores/team-context
-```
-
-With nothing registered, list prints `No stores registered.` and the setup and register commands to run next.
-
-### tspec store doctor
-
-Checks registration, metadata, and Git state for registered stores.
-
-```bash
-tspec store doctor                # every registered store
-tspec store doctor team-context  # one store
-```
-
-**Output**
-
-```
-Store doctor
-
-team-context
-  Location: /Users/you/stores/team-context
-  OpenSpec root: ok
-  Metadata: ok
-  Git: repository detected (commits: yes, uncommitted changes: no, remote: none)
-  Issues: none
-```
-
-**Exit codes**
-
-- `0`: the report printed, even when a store reports issues.
-- `1`: the report couldn't run (for example an unknown store id).
-
 ## tspec doctor
 
 Reports relationship health for the resolved OpenSpec root.
@@ -2204,96 +1586,6 @@ References
 
 - `0`: the report printed, including when it lists issues.
 - `1`: no root resolved (no `tspec/` above your cwd and no `--store`), or an unknown `--store` id.
-
-## tspec context
-
-Prints the working context for the resolved OpenSpec root: the root plus every referenced store declared in `tspec/config.yaml`, each with a fetch command.
-
-```bash
-tspec context                       # nearest openspec/ root above your cwd
-tspec context --store team-context  # a registered store as the root
-tspec context --json                # agent brief
-```
-
-References that don't resolve on this machine land in a `Not available on this machine` section, each with a fix.
-
-**Options**
-
-| Flag | Effect |
-|---|---|
-| `--store <id>` | Use a registered store as the OpenSpec root instead of the current project. |
-| `--json` | Print the agent brief as JSON. |
-| `--code-workspace <path>` | Also write a VS Code workspace file for the set. |
-| `--force` | Overwrite an existing `--code-workspace` file. |
-
-**Output**
-
-```
-Working context for my-app (/Users/you/projects/my-app)
-
-OpenSpec root
-  my-app  /Users/you/projects/my-app
-
-Referenced stores
-  team-context  /Users/you/stores/team-context
-    Fetch: tspec show <spec-id> --type spec --store team-context
-```
-
-With `--store`, the store is the whole set:
-
-```
-Using OpenSpec root: team-context (/Users/you/stores/team-context)
-Working context for team-context (/Users/you/stores/team-context)
-
-OpenSpec root
-  team-context  /Users/you/stores/team-context
-
-No references declared; the working set is this root alone.
-```
-
-```json
-{
-  "root": {
-    "path": "/Users/you/projects/my-app",
-    "source": "nearest",
-    "role": "openspec_root"
-  },
-  "members": [
-    {
-      "role": "referenced_store",
-      "id": "team-context",
-      "path": "/Users/you/stores/team-context",
-      "fetch": "tspec show <spec-id> --type spec --store team-context",
-      "status": []
-    }
-  ],
-  "status": []
-}
-```
-
-**Writing a workspace file**
-
-`--code-workspace` writes a VS Code workspace file at the path you give: one folder for the root, one `ref:<id>` folder per available referenced store. Unavailable references are skipped and named in the summary line, `Wrote /Users/you/projects/my-app/openspec.code-workspace (2 folders)`. The summary prints on stderr, so `--json` stdout stays one JSON document. An existing file exits 1 unless you pass `--force`.
-
-```json
-{
-  "folders": [
-    {
-      "name": "my-app",
-      "path": "/Users/you/projects/my-app"
-    },
-    {
-      "name": "ref:team-context",
-      "path": "/Users/you/stores/team-context"
-    }
-  ]
-}
-```
-
-**Exit codes**
-
-- `0`: the report printed.
-- `1`: no root resolved (no `tspec/` above your cwd and no `--store`), or the `--code-workspace` write was refused.
 
 ## openspec task
 
@@ -2410,6 +1702,8 @@ Both take a free-form single-line value without commas; it is kept verbatim, wit
 
 ## openspec worktree
 
+[311 more lines in file. Use offset=2401 to continue.]
+
 Manages Git worktrees for parallel tasks, the remote servers they pair with, and the handoff of work from one checkout to another.
 
 ```bash
@@ -2418,6 +1712,8 @@ openspec worktree add checkout-fix
 openspec worktree switch feat/checkout-fix --handoff
 openspec worktree agents --brief
 openspec worktree remove feat/checkout-fix --yes
+
+[196 more lines in file. Use offset=1801 to continue.]
 ```
 
 | Subcommand | What it does |
@@ -2599,93 +1895,6 @@ Afterwards it says which copy `openspec` now runs, since a package-manager copy 
 - `0`: installed.
 - `1`: the version isn't a release version, or the download or install failed. Your current copy is left as it was.
 
-## tspec completion
-
-Installs or generates shell completions.
-
-```bash
-tspec completion install        # detect your shell, install, wire up config
-tspec completion generate zsh   # print the script to stdout
-```
-
-Supported shells: `zsh`, `bash`, `fish`, `powershell`. Every subcommand takes an optional shell argument. Omit it and the CLI detects your shell from the environment.
-
-| Subcommand | What it does |
-|---|---|
-| `generate [shell]` | Print the completion script to stdout. |
-| `install [shell]` | Write the script and configure your shell startup file. |
-| `uninstall [shell]` | Remove the script and the config block. |
-
-Installed with Nix, completions are already in place: the flake package ships the Bash, Fish, and Zsh scripts at the standard locations, so `install` is not needed ([Installation](../start/installation.md#nix)).
-
-### tspec completion generate
-
-Prints the script and writes nothing.
-
-```
-#compdef openspec
-
-# Zsh completion script for OpenSpec CLI
-# Auto-generated - do not edit manually
-
-_openspec() {
-  local context state line
-  typeset -A opt_args
-...
-```
-
-### tspec completion install
-
-Writes the script and edits your shell config. Config edits sit between `# TSPEC:START` and `# TSPEC:END` markers. An existing script is backed up first (`.backup-<timestamp>` copy).
-
-| Shell | Script location | Config edited |
-|---|---|---|
-| zsh | `~/.zsh/completions/_openspec` | `$ZDOTDIR/.zshrc` when `ZDOTDIR` is an absolute path, otherwise `~/.zshrc` |
-| bash | `~/.local/share/bash-completion/completions/openspec` | `~/.bashrc` |
-| fish | `~/.config/fish/completions/tspec.fish` | None: fish auto-loads it. |
-| powershell | `TspecCompletion.ps1` beside your profile | `$PROFILE` |
-
-With Oh My Zsh installed, the script lands in `$ZSH_CUSTOM/completions/_openspec` instead (default `~/.oh-my-zsh/custom/completions/_openspec`).
-
-A relative or `~`-prefixed `ZDOTDIR` is ignored, and `~/.zshrc` is edited instead. Running install again when the script is already current still adds the block to the `.zshrc` zsh reads.
-
-**Options**
-
-| Flag | Effect |
-|---|---|
-| `--verbose` | Also print the installed path, any backup path, and which config file was edited. |
-
-**Output**
-
-```
-✓ Completion script installed and .zshrc configured successfully
-
-Restart your shell or run: exec zsh
-```
-
-### tspec completion uninstall
-
-Removes the script and the marked config block. It asks before touching your config (default: No).
-
-For zsh, it cleans the `.zshrc` that install edits, and also `~/.zshrc` when an older install left a block there under `ZDOTDIR`. If a block can't be removed, uninstall names the file and exits 1.
-
-**Options**
-
-| Flag | Effect |
-|---|---|
-| `-y, --yes` | Skip confirmation prompts. |
-
-**Output**
-
-```
-✓ Completion script removed from /Users/you/.zsh/completions/_openspec. Removed OpenSpec configuration from ~/.zshrc
-```
-
-**Exit codes**
-
-- `0`: script generated, installed, or removed. A cancelled uninstall also exits 0.
-- `1`: shell not supported or not detected, or an install or uninstall step failed.
-
 ## tspec fsm
 
 Lists and inspects state machines stored under `tspec/fsms/`.
@@ -2700,22 +1909,3 @@ tspec fsm show <name> --json
 ```
 
 `fsm show <name>` exits non-zero when `<name>` does not exist, fails kebab-case target validation, or references legacy `model`.
-
-## openspec spec
-
-Deprecated noun form of `show`, `list`, and `validate`. Every run warns and points to the verb-first commands, then runs anyway:
-
-```
-Warning: The "openspec spec ..." commands are deprecated. Prefer verb-first commands (e.g., "tspec show", "tspec validate --specs").
-api
-```
-
-| Deprecated | Use instead |
-|---|---|
-| `openspec spec show <id>` | `tspec show <id>` |
-| `openspec spec list` | `tspec list --specs` |
-| `openspec spec validate <id>` | `tspec validate <id>` (all specs: `tspec validate --specs`) |
-
-The verb-first sections document the flags.
-
-`tspec spec search <query> [--json]` is active and searches specification files for a symbol, error code, or keyword case-insensitively, returning capability ID, file path, line number, and excerpt.

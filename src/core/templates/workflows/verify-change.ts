@@ -29,7 +29,7 @@ ${inputLine}
    If a name is provided, use it. Otherwise:
    - Infer from conversation context if the user mentioned a change
    - Auto-select if only one active change exists
-   - If ambiguous, run \`tspec list --json\` to get available changes and ask the user to select one
+   - If ambiguous, run \`tspec change list --json\` to get available changes and ask the user to select one
 
    When prompting, show all active changes returned by the list, including changes with \`status: "no-tasks"\`.
    Include the schema used for each change if available.

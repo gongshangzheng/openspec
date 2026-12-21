@@ -200,12 +200,6 @@ old-to-new page mapping as a record of the cutover.
   `schemas/spec-driven/templates/design.md` carries only four headers. The docs show
   both verbatim; the mismatch belongs upstream. Noted 2026-08-14 while consolidating
   the spec-driven page.
-- Product feedback, not a docs task: `tspec store setup --remote` writes the URL
-  into `store.yaml` but never configures a git `origin`, so "setup --remote, then
-  `git push -u origin main`" fails as written; the Stores page shows `git remote add`
-  instead. The pasteable missing-store fix in `tspec doctor` is powered by
-  `references:` remotes, not `store.yaml`. Noted 2026-08-21 while porting the Stores
-  page.
 - Style guide follow-up (`.agents/skills/write-openspec-docs/writing.md`), from the
   Stores page's review rounds, 2026-08-21: never use a term the page hasn't shown
   (say "the `store:` line", not "the pointer"; define by showing the artifact first);

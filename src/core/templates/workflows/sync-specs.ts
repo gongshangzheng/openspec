@@ -34,7 +34,7 @@ ${PROJECT_ROOT_GUARD}
    If a name is provided, use it. Otherwise:
    - Infer from conversation context if the user mentioned a change
    - Auto-select if only one active change exists
-   - If ambiguous, run \`tspec list --json\` to get available changes and ask the user to select one
+   - If ambiguous, run \`tspec change list --json\` to get available changes and ask the user to select one
 
    When prompting, show changes that have delta specs (under \`specs/\` directory).
 
@@ -173,7 +173,7 @@ ${PROJECT_ROOT_GUARD}
 
 5. **Validate updated main specs**
 
-   Run \`tspec validate --specs\` with the same selected-root flags used earlier.
+   Run \`tspec spec validate --all\` with the same selected-root flags used earlier.
    If validation fails, report the problems and do not claim the sync succeeded.
 
 6. **Show summary**
@@ -250,7 +250,7 @@ The system SHALL do something new.
 **Key Principle: Intelligent Merging**
 
 Unlike programmatic merging, you merge rather than overwrite:
-- A MODIFIED block carries the whole requirement - body plus every scenario that survives the change. \`tspec validate\` and \`tspec archive\` both reject one that drops a scenario the main spec still has.
+- A MODIFIED block carries the whole requirement - body plus every scenario that survives the change. \`tspec change validate\` and \`tspec archive\` both reject one that drops a scenario the main spec still has.
 - Keep anything the delta does not mention, in the main spec's existing order
 - Use your judgment to merge changes sensibly
 
@@ -326,7 +326,7 @@ ${PROJECT_ROOT_GUARD}
    If a name is provided, use it. Otherwise:
    - Infer from conversation context if the user mentioned a change
    - Auto-select if only one active change exists
-   - If ambiguous, run \`tspec list --json\` to get available changes and ask the user to select one
+   - If ambiguous, run \`tspec change list --json\` to get available changes and ask the user to select one
 
    When prompting, show changes that have delta specs (under \`specs/\` directory).
 
@@ -465,7 +465,7 @@ ${PROJECT_ROOT_GUARD}
 
 5. **Validate updated main specs**
 
-   Run \`tspec validate --specs\` with the same selected-root flags used earlier.
+   Run \`tspec spec validate --all\` with the same selected-root flags used earlier.
    If validation fails, report the problems and do not claim the sync succeeded.
 
 6. **Show summary**
@@ -542,7 +542,7 @@ The system SHALL do something new.
 **Key Principle: Intelligent Merging**
 
 Unlike programmatic merging, you merge rather than overwrite:
-- A MODIFIED block carries the whole requirement - body plus every scenario that survives the change. \`tspec validate\` and \`tspec archive\` both reject one that drops a scenario the main spec still has.
+- A MODIFIED block carries the whole requirement - body plus every scenario that survives the change. \`tspec change validate\` and \`tspec archive\` both reject one that drops a scenario the main spec still has.
 - Keep anything the delta does not mention, in the main spec's existing order
 - Use your judgment to merge changes sensibly
 

@@ -1,21 +1,16 @@
-import { Command, Option } from 'commander';
-import { COMMAND_REGISTRY } from '../../core/completions/command-registry.js';
-import { COMMON_FLAGS } from '../../core/completions/shared-flags.js';
+import { Command } from 'commander';
+import { STORE_OPTION_DESCRIPTION, hiddenStorePathOption } from './root-option.js';
 import type { DoctorOptions } from '../../commands/doctor.js';
 
 export function registerDoctorCommand(program: Command): void {
-  const description =
-    COMMAND_REGISTRY.find((entry) => entry.name === 'doctor')?.description ??
-    'Report relationship health for the resolved OpenSpec root';
-
   program
     .command('doctor')
-    .description(description)
-    .option('--store <id>', COMMON_FLAGS.store.description)
-    .addOption(
-      new Option('--store-path <path>', 'Removed; register the store and use --store').hideHelp()
-    )
+    .description('Report relationship health and working context for the resolved torcho-spec root')
+    .option('--store <id>', STORE_OPTION_DESCRIPTION)
+    .addOption(hiddenStorePathOption())
     .option('--json', 'Output as JSON')
+    .option('--code-workspace <path>', 'Also write a VS Code workspace file for the set')
+    .option('--force', 'Overwrite an existing --code-workspace file')
     .action(async (options: DoctorOptions) => {
       const { doctorCommand } = await import('../../commands/doctor.js');
       await doctorCommand(options);

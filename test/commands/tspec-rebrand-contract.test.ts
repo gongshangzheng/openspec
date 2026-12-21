@@ -75,7 +75,7 @@ describe('torcho-spec (tspec) rebrand contract', () => {
       'utf-8'
     );
 
-    const res = await runCLI(['list', '--json'], { cwd: repo });
+    const res = await runCLI(['change', 'list', '--json'], { cwd: repo });
     expect(res.exitCode).not.toBe(0);
     const output = res.stderr + res.stdout;
     expect(output).toContain('openspec');

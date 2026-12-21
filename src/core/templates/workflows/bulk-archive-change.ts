@@ -48,7 +48,7 @@ ${PROJECT_ROOT_GUARD}
 
 1. **Get active changes**
 
-   Run \`tspec list --json\` to get all active changes.
+   Run \`tspec change list --json\` to get all active changes.
 
    If no active changes exist, inform user and stop.
 
@@ -88,7 +88,7 @@ ${PROJECT_ROOT_GUARD}
 
 3. **Batch validation - gather status for all selected changes**
 
-   Run \`tspec list --json\` once with the same selected-root flags for task
+   Run \`tspec change list --json\` once with the same selected-root flags for task
    progress. If the lookup fails, returns invalid JSON, or omits any selected
    change, contains a duplicate selected change, or returns invalid counts,
    report the problem and stop before syncing or archiving the batch.
@@ -422,7 +422,7 @@ ${PROJECT_ROOT_GUARD}
 
 1. **Get active changes**
 
-   Run \`tspec list --json\` to get all active changes.
+   Run \`tspec change list --json\` to get all active changes.
 
    If no active changes exist, inform user and stop.
 
@@ -462,7 +462,7 @@ ${PROJECT_ROOT_GUARD}
 
 3. **Batch validation - gather status for all selected changes**
 
-   Run \`tspec list --json\` once with the same selected-root flags for task
+   Run \`tspec change list --json\` once with the same selected-root flags for task
    progress. If the lookup fails, returns invalid JSON, or omits any selected
    change, contains a duplicate selected change, or returns invalid counts,
    report the problem and stop before syncing or archiving the batch.

@@ -12,8 +12,6 @@ import {
 import { getAvailableChanges } from './workflow/shared.js';
 
 export interface ListCommandOptions {
-  specs?: boolean;
-  changes?: boolean;
   archived?: boolean;
   all?: boolean;
   sort?: string;
@@ -24,20 +22,15 @@ export interface ListCommandOptions {
 }
 
 export async function listCommand(options: ListCommandOptions = {}): Promise<void> {
-  if (options.specs && (options.archived || options.all)) {
-    throw new Error('--archived and --all can only be used when listing changes.');
-  }
-
   const root = await resolveRootForCommand(options, {
     json: options.json,
-    failurePayload: options.specs ? { specs: [], root: null } : { changes: [], root: null },
+    failurePayload: { changes: [], root: null },
     allowImplicitRoot: existsSync(path.join(process.cwd(), resolvePlanningDir(), 'project.md')),
   });
   if (!root) {
     return;
   }
 
-  const mode: 'changes' | 'specs' = options.specs ? 'specs' : 'changes';
   const sort: 'recent' | 'name' = options.sort === 'name' ? 'name' : 'recent';
   const coreList = new ListCommand();
   const baseOptions = {
@@ -48,8 +41,8 @@ export async function listCommand(options: ListCommandOptions = {}): Promise<voi
     ...(options.json ? { root: toRootOutput(root) } : {}),
   };
 
-  if (mode === 'specs' || options.archived) {
-    await coreList.execute(root.path, mode, baseOptions);
+  if (options.archived) {
+    await coreList.execute(root.path, 'changes', baseOptions);
     return;
   }
 
@@ -82,7 +75,7 @@ export async function listCommand(options: ListCommandOptions = {}): Promise<voi
 
   const firstPendingNext = pendingByChange.values().next().value?.next;
   if (pendingByChange.size === 0) {
-    await coreList.execute(root.path, mode, baseOptions);
+    await coreList.execute(root.path, 'changes', baseOptions);
     return;
   }
 
@@ -93,7 +86,7 @@ export async function listCommand(options: ListCommandOptions = {}): Promise<voi
       lines.push(args.map((arg) => String(arg)).join(' '));
     };
     try {
-      await coreList.execute(root.path, mode, baseOptions);
+      await coreList.execute(root.path, 'changes', baseOptions);
     } finally {
       console.log = originalLog;
     }
@@ -122,7 +115,7 @@ export async function listCommand(options: ListCommandOptions = {}): Promise<voi
     return;
   }
 
-  await coreList.execute(root.path, mode, baseOptions);
+  await coreList.execute(root.path, 'changes', baseOptions);
   if (firstPendingNext) {
     console.log('');
     console.log(`Next: ${firstPendingNext}`);

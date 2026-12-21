@@ -2,29 +2,41 @@ import path from 'node:path';
 import { statSync } from 'node:fs';
 import { Command, Option } from 'commander';
 
-import { COMMON_FLAGS } from '../../core/completions/shared-flags.js';
 import type { RootSelectionDiagnostic } from '../../core/root-selection.js';
+
+export const STORE_OPTION_DESCRIPTION =
+  "Store id to use as the torcho-spec root (a store is a standalone torcho-spec repo you've registered)";
+export const CWD_OPTION_DESCRIPTION =
+  'Resolve the torcho-spec root from this directory instead of the process working directory';
+
+export function hiddenStorePathOption(): Option {
+  return new Option(
+    '--store-path <path>',
+    'Not supported; use --store <id> with a registered store'
+  ).hideHelp();
+}
 
 /**
  * Every command that resolves an OpenSpec root declares `-C, --cwd <dir>`, and
- * every command that does not resolve a root (`completion`, `version`,
- * `feedback`, `init`, `update`, `store`, `config`, `schema`, `workset`, ...)
- * must not declare it. This list is the CLI half of that contract; the
- * completion registry is the other half, and the registry parity test fails
- * when the two disagree.
+ * every command that does not resolve a root (`version`, `feedback`, `init`,
+ * `update`, `config`, `schema`) must not declare it.
  */
 export const ROOT_SCOPED_COMMAND_PATHS = [
-  'list',
-  'show',
+  'change list',
+  'change show',
+  'change validate',
+  'spec list',
+  'spec show',
+  'spec validate',
+  'spec search',
+  'fsm list',
+  'fsm show',
   'status',
   'instructions',
-  'validate',
   'sync',
   'archive',
   'schemas',
   'new change',
-  'view',
-  'context',
   'doctor',
   'graph',
   'decide',
@@ -86,7 +98,7 @@ export function addCwdOption(command: Command): Command {
     return command;
   }
   return command.addOption(
-    new Option('-C, --cwd <dir>', COMMON_FLAGS.cwd.description).argParser(enterStartDirectory)
+    new Option('-C, --cwd <dir>', CWD_OPTION_DESCRIPTION).argParser(enterStartDirectory)
   );
 }
 

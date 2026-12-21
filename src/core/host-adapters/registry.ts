@@ -7,7 +7,6 @@ import {
 import { resolveOpenSpecRoot } from '../root-selection.js';
 import type { UpdateFileOps } from '../update-plan.js';
 import { piHostAdapter } from '../../integrations/pi/index.js';
-import { mcpHostAdapter } from '../../integrations/mcp/host-adapter.js';
 import {
   resolveHostAdapterSwitch,
   type HostAdapterId,
@@ -32,11 +31,10 @@ export interface HostAdapterSyncOutcome {
   touchedPaths: string[];
 }
 
-/** Contract implemented by concrete Pi, stdio MCP, and Emacs project adapters. */
+/** Contract implemented by concrete project adapters. */
 export interface HostAdapterDefinition {
   readonly id: HostAdapterId;
   readonly toolIds: readonly string[];
-  readonly mcpHostByToolId?: Readonly<Record<string, string>>;
   readonly managedPaths?: readonly string[];
   sync(context: HostAdapterSyncContext): Promise<readonly string[]>;
   remove(context: HostAdapterSyncContext): Promise<readonly string[]>;
@@ -47,7 +45,6 @@ export interface HostAdapterDefinition {
  */
 export const DEFAULT_HOST_ADAPTERS: readonly HostAdapterDefinition[] = [
   piHostAdapter,
-  mcpHostAdapter,
 ];
 
 /**
@@ -110,31 +107,6 @@ export async function syncHostAdapters(input: {
         action: removedPaths.length > 0 ? 'removed' : 'skipped',
         touchedPaths: removedPaths,
       });
-      continue;
-    }
-
-    if (adapter.id === 'mcp' && adapter.mcpHostByToolId) {
-      const hostMap = adapter.mcpHostByToolId;
-      const enabledTools = matchedTools.filter(
-        (toolId) => resolveHostAdapterSwitch(config, 'mcp', hostMap[toolId]).enabled
-      );
-      if (enabledTools.length > 0) {
-        const syncedPaths = [
-          ...(await adapter.sync({ ...context, matchedTools: enabledTools })),
-        ];
-        outcomes.push({
-          adapterId: adapter.id,
-          action: syncedPaths.length > 0 ? 'synced' : 'skipped',
-          touchedPaths: syncedPaths,
-        });
-      } else {
-        const removedPaths = [...(await adapter.remove(context))];
-        outcomes.push({
-          adapterId: adapter.id,
-          action: removedPaths.length > 0 ? 'removed' : 'skipped',
-          touchedPaths: removedPaths,
-        });
-      }
       continue;
     }
 

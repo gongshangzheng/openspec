@@ -12,6 +12,8 @@ import { FileSystemUtils } from '../utils/file-system.js';
 
 export interface FsmListOptions {
   json?: boolean;
+  store?: string;
+  storePath?: string;
 }
 
 export interface FsmListItem {
@@ -23,6 +25,8 @@ export interface FsmShowOptions {
   state?: string;
   event?: string;
   json?: boolean;
+  store?: string;
+  storePath?: string;
 }
 
 export interface FsmShowState {
@@ -107,10 +111,13 @@ function normalizeFilterOption(value: string | undefined, flag: string): string 
 }
 
 export async function fsmListCommand(options: FsmListOptions = {}): Promise<void> {
-  const root = await resolveRootForCommand({}, {
-    json: options.json,
-    failurePayload: { fsms: [], root: null },
-  });
+  const root = await resolveRootForCommand(
+    { store: options.store, storePath: options.storePath },
+    {
+      json: options.json,
+      failurePayload: { fsms: [], root: null },
+    }
+  );
   if (!root) {
     return;
   }
@@ -177,9 +184,12 @@ export async function fsmShowCommand(name: string, options: FsmShowOptions = {})
   const stateFilter = normalizeFilterOption(options.state, '--state');
   const eventFilter = normalizeFilterOption(options.event, '--event');
 
-  const root = await resolveRootForCommand({}, {
-    json: options.json,
-  });
+  const root = await resolveRootForCommand(
+    { store: options.store, storePath: options.storePath },
+    {
+      json: options.json,
+    }
+  );
   if (!root) {
     return;
   }
