@@ -230,7 +230,7 @@ describe('Pi extension lifecycle harness', () => {
     const changeDir = createChange(projectDir, 'add-auth');
     const harness = await loadHarness(writeExtension(projectDir));
     const ctx = makeCtx(projectDir);
-    expect(await cliJson(['list', '--json'], projectDir)).toMatchObject({ changes: [{ name: 'add-auth' }], root: { path: projectDir } });
+    expect(await cliJson(['change', 'list', '--json'], projectDir)).toMatchObject({ changes: [{ name: 'add-auth' }], root: { path: projectDir } });
 
     expect(await emit(harness, 'session_start', { reason: 'startup' }, ctx)).toBeUndefined();
 
@@ -354,7 +354,7 @@ describe('Pi extension lifecycle harness', () => {
     )) as { message: { content: string } };
     expect(verifyStage.message.content).toContain('[verify and archive]');
     expect(verifyStage.message.content).toContain(VERIFY_REMINDER);
-    expect(verifyStage.message.content).toContain('tspec validate add-auth --strict --json');
+    expect(verifyStage.message.content).toContain('tspec change validate add-auth --strict --json');
     expect(verifyStage.message.content).toContain('tspec archive add-auth');
     expect(
       await emit(harness, 'before_agent_start', { messageType: 'user', prompt: 'finish' }, ctx)

@@ -88,14 +88,16 @@ describe('renderOrgTaskGraphSvg', () => {
       <text class="legend-label" x="90" y="320">TODO · not started</text>
       <rect x="282" y="311" width="12" height="12" rx="3" fill="#4c3510" stroke="#f0b84b"/>
       <text class="legend-label" x="300" y="320">DOING · in progress</text>
-      <rect x="492" y="311" width="12" height="12" rx="3" fill="#392817" stroke="#d98d43"/>
-      <text class="legend-label" x="510" y="320">WAITING · blocked</text>
-      <rect x="72" y="331" width="12" height="12" rx="3" fill="#123b32" stroke="#45d6a4"/>
-      <text class="legend-label" x="90" y="340">DONE · delivered</text>
-      <rect x="282" y="331" width="12" height="12" rx="3" fill="#292d34" stroke="#7c8797"/>
-      <text class="legend-label" x="300" y="340">CANCELLED</text>
-      <rect x="492" y="331" width="12" height="12" rx="3" fill="#421f2a" stroke="#f07583"/>
-      <text class="legend-label" x="510" y="340">ABORTED · failed</text>
+      <rect x="492" y="311" width="12" height="12" rx="3" fill="#12314a" stroke="#58a6ff"/>
+      <text class="legend-label" x="510" y="320">VERIFY · awaiting acceptance</text>
+      <rect x="72" y="331" width="12" height="12" rx="3" fill="#392817" stroke="#d98d43"/>
+      <text class="legend-label" x="90" y="340">WAITING · blocked</text>
+      <rect x="282" y="331" width="12" height="12" rx="3" fill="#123b32" stroke="#45d6a4"/>
+      <text class="legend-label" x="300" y="340">DONE · delivered</text>
+      <rect x="492" y="331" width="12" height="12" rx="3" fill="#292d34" stroke="#7c8797"/>
+      <text class="legend-label" x="510" y="340">CANCELLED</text>
+      <rect x="72" y="351" width="12" height="12" rx="3" fill="#421f2a" stroke="#f07583"/>
+      <text class="legend-label" x="90" y="360">ABORTED · failed</text>
       <text class="legend-note" x="72" y="370">Solid grey arrows = parent → child · blue arrows = prerequisite → dependent · dashed grey = satisfied dependency · red = cycle</text>
       <text class="legend-note" x="72" y="438">State colors show task status · sample-change · 0/2 delivered leaves</text>
       </svg>

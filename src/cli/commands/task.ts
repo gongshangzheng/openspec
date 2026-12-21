@@ -395,8 +395,7 @@ export function registerTaskCommand(
   const submitCmd = addMutationPreviewFlags(addSharedOrgTaskFlags(
     task
       .command('submit <task-id>')
-      .description('Submit a DOING Org task for independent acceptance (DOING -> VERIFY)'),
-    hiddenStorePathOption
+      .description('Submit a DOING Org task for independent acceptance (DOING -> VERIFY)')
   ));
   submitCmd.action(async (taskId: string) => {
     await runTaskAction<TaskSubmitOptions>(submitCmd, async (options) => {
@@ -410,8 +409,7 @@ export function registerTaskCommand(
       .command('accept <task-id>')
       .description('Accept a VERIFY Org task with independent pass evidence and move it to DONE')
       .option('--recorder <id>', 'Independent acceptance recorder; must differ from the task :DRIVER:')
-      .option('--recorded-at <iso>', 'Optional ISO-8601 timestamp'),
-    hiddenStorePathOption
+      .option('--recorded-at <iso>', 'Optional ISO-8601 timestamp')
   ));
   acceptCmd.action(async (taskId: string) => {
     await runTaskAction<TaskAcceptOptions>(acceptCmd, async (options) => {
@@ -426,8 +424,7 @@ export function registerTaskCommand(
       .description('Reject a VERIFY Org task back to DOING with fail evidence and a reason')
       .requiredOption('--reason <text>', 'Non-empty rejection reason')
       .option('--recorder <id>', 'Independent acceptance recorder; must differ from the task :DRIVER:')
-      .option('--recorded-at <iso>', 'Optional ISO-8601 timestamp'),
-    hiddenStorePathOption
+      .option('--recorded-at <iso>', 'Optional ISO-8601 timestamp')
   ));
   rejectCmd.action(async (taskId: string) => {
     await runTaskAction<TaskRejectOptions>(rejectCmd, async (options) => {
@@ -439,8 +436,7 @@ export function registerTaskCommand(
   const doneCmd = addSharedOrgTaskFlags(
     task
       .command('done <task-id>')
-      .description('Removed: use "tspec task submit" then "tspec task accept --recorder" or "tspec task reject"'),
-    hiddenStorePathOption
+      .description('Removed: use "tspec task submit" then "tspec task accept --recorder" or "tspec task reject"')
   );
   doneCmd.action(async (taskId: string) => {
     await runTaskAction<TaskDoneOptions>(doneCmd, async (options) => {

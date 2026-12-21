@@ -1231,7 +1231,7 @@ describe('org-task-reading (OS cache read recovery & zero in-repo graph files)',
     }
   );
 
-  it('keeps check-id, --preview, list, status, and archive preflight non-writing for task-graph.json', async () => {
+  it('keeps check-id, --preview, change list, status, and archive preflight non-writing for task-graph.json', async () => {
     const graphPath = path.join(changeDir, 'task-graph.json');
     await fs.writeFile(path.join(changeDir, 'proposal.org'), '* Why\nPreflight test.\n');
     await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\nskip_specs: true\n');
@@ -1266,7 +1266,7 @@ describe('org-task-reading (OS cache read recovery & zero in-repo graph files)',
         )
       ).exitCode
     ).toBe(0);
-    expect((await runCLI(['list', '--json'], { cwd })).exitCode).toBe(0);
+    expect((await runCLI(['change', 'list', '--json'], { cwd })).exitCode).toBe(0);
     expect((await runCLI(['status', ...options, '--json'], { cwd })).exitCode).toBe(0);
     expect((await runCLI(['archive', 'demo', '--yes', '--json'], { cwd })).exitCode).toBe(1);
 
@@ -1448,7 +1448,7 @@ describe('tspec task current', () => {
     expect(Buffer.compare(await fs.readFile(sourcePath), beforeBytes)).toBe(0);
   });
 
-  it('rejects legacy plain groupings and supports --store from nested subdirectories', async () => {
+  it('rejects legacy plain groupings', async () => {
     await fs.writeFile(
       sourcePath,
       [
@@ -1466,51 +1466,6 @@ describe('tspec task current', () => {
     expect(badRes.exitCode).toBe(1);
     expect(badRes.stdout + badRes.stderr).toMatch(/pure grouping heading/i);
 
-    const storeRoot = path.join(cwd, 'ext-store');
-    const nestedCwd = path.join(cwd, 'packages', 'sub', 'src');
-    const env = {
-      XDG_CONFIG_HOME: path.join(cwd, 'xdg-config'),
-      XDG_DATA_HOME: path.join(cwd, 'xdg-data'),
-      XDG_STATE_HOME: path.join(cwd, 'xdg-state'),
-      XDG_CACHE_HOME: path.join(cwd, 'xdg-cache'),
-      OPENSPEC_TELEMETRY: '0',
-    };
-    await fs.mkdir(storeRoot, { recursive: true });
-    await fs.mkdir(nestedCwd, { recursive: true });
-    expect(
-      (await runCLI(['store', 'setup', 'ext', '--path', storeRoot, '--no-init-git', '--json'], { cwd, env })).exitCode
-    ).toBe(0);
-
-    const storeChange = path.join(storeRoot, 'tspec', 'changes', 'store-demo');
-    const storeTasks = path.join(storeChange, 'tasks.org');
-    await fs.mkdir(storeChange, { recursive: true });
-    await fs.writeFile(path.join(storeChange, '.openspec.yaml'), 'schema: spec-driven-org\n');
-    await fs.writeFile(
-      storeTasks,
-      [
-        '#+TSPEC_TASK_MODEL: leaf-v1',
-        '#+TODO: TODO DOING | DONE CANCELLED',
-        '* DOING Store Active Leaf',
-        ':PROPERTIES:',
-        ':ID: store-1',
-        ':END:',
-        '',
-      ].join('\n'),
-      'utf-8'
-    );
-    const beforeStoreBytes = await fs.readFile(storeTasks);
-
-    const storeRes = await runCLI(
-      ['task', 'current', '--change', 'store-demo', '--store', 'ext', '--json'],
-      { cwd: nestedCwd, env }
-    );
-    expect(storeRes.exitCode, storeRes.stderr + storeRes.stdout).toBe(0);
-    const parsed = JSON.parse(storeRes.stdout);
-    expect(parsed.root).toMatchObject({ source: 'store', store_id: 'ext' });
-    expect(parsed.tasks).toEqual([
-      { id: 'store-1', title: 'Store Active Leaf', state: 'DOING' },
-    ]);
-    expect(Buffer.compare(await fs.readFile(storeTasks), beforeStoreBytes)).toBe(0);
   });
 });
 

@@ -18,7 +18,7 @@ describe('generateApplyInstructions task list', () => {
 
   beforeEach(() => {
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-apply-tasks-'));
-    changeDir = path.join(tempDir, 'openspec', 'changes', 'my-change');
+    changeDir = path.join(tempDir, 'tspec', 'changes', 'my-change');
     fs.mkdirSync(path.join(changeDir, 'specs', 'demo'), { recursive: true });
     fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven\n');
     fs.writeFileSync(path.join(changeDir, 'proposal.md'), '## Why\nx\n');
@@ -63,7 +63,7 @@ describe('generateApplyInstructions task list', () => {
     ].join('\n');
     const depTodo = '* TODO Dependency\n:PROPERTIES:\n:ID: dep\n:END:';
     const source = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       verifiedBlock('Completed', 'completed'),
       '* TODO Candidate',
@@ -98,7 +98,7 @@ describe('generateApplyInstructions task list', () => {
   }
 
   function writeGlobTasksSchema(): void {
-    const schemaDir = path.join(tempDir, 'openspec', 'schemas', 'glob-tasks');
+    const schemaDir = path.join(tempDir, 'tspec', 'schemas', 'glob-tasks');
     fs.mkdirSync(schemaDir, { recursive: true });
     fs.writeFileSync(
       path.join(schemaDir, 'schema.yaml'),
@@ -119,7 +119,7 @@ apply:
   }
 
   it.each([true, false])('resolves custom tracking configuration (enabled: %s)', async (tracked) => {
-    const schemaDir = path.join(tempDir, 'openspec', 'schemas', 'custom');
+    const schemaDir = path.join(tempDir, 'tspec', 'schemas', 'custom');
     fs.mkdirSync(schemaDir, { recursive: true });
     fs.writeFileSync(
       path.join(schemaDir, 'schema.yaml'),
@@ -187,7 +187,7 @@ ${tracked ? '  tracks: checklist.md\n' : ''}`
 
     const instructions = await generateApplyInstructions(tempDir, 'my-change');
     const listProgress = await getTaskProgressForChange(
-      path.join(tempDir, 'openspec', 'changes'),
+      path.join(tempDir, 'tspec', 'changes'),
       'my-change',
       tempDir
     );
@@ -321,7 +321,7 @@ ${tracked ? '  tracks: checklist.md\n' : ''}`
     // `tspec list` reads progress through getTaskProgressForChange, not the
     // apply parser. The two must not disagree about the same file.
     const listProgress = await getTaskProgressForChange(
-      path.join(tempDir, 'openspec', 'changes'),
+      path.join(tempDir, 'tspec', 'changes'),
       'my-change',
       tempDir
     );
@@ -352,7 +352,7 @@ ${tracked ? '  tracks: checklist.md\n' : ''}`
 
     const instructions = await generateApplyInstructions(tempDir, 'my-change');
     const listProgress = await getTaskProgressForChange(
-      path.join(tempDir, 'openspec', 'changes'),
+      path.join(tempDir, 'tspec', 'changes'),
       'my-change',
       tempDir
     );
@@ -400,7 +400,7 @@ ${tracked ? '  tracks: checklist.md\n' : ''}`
 
     const instructions = await generateApplyInstructions(tempDir, 'my-change');
     const listProgress = await getTaskProgressForChange(
-      path.join(tempDir, 'openspec', 'changes'),
+      path.join(tempDir, 'tspec', 'changes'),
       'my-change',
       tempDir
     );
@@ -429,7 +429,7 @@ describe('apply role contracts', () => {
   let tempDir: string;
   let changeDir: string;
   const tasksSource = [
-    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: leaf-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
     '',
     '* TODO Alpha',
@@ -445,7 +445,7 @@ describe('apply role contracts', () => {
 
   beforeEach(() => {
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-apply-role-'));
-    changeDir = path.join(tempDir, 'openspec', 'changes', 'role-change');
+    changeDir = path.join(tempDir, 'tspec', 'changes', 'role-change');
     fs.mkdirSync(path.join(changeDir, 'specs', 'demo'), { recursive: true });
     fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
     fs.writeFileSync(path.join(changeDir, 'proposal.org'), '* Why\nOrg proposal.\n');

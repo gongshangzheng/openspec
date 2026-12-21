@@ -690,7 +690,7 @@ async function loadHarnessActive(
 ): Promise<PiHarnessActive | undefined> {
   let payload: Record<string, unknown>;
   try {
-    payload = await runTspecJson(['list', '--json'], {
+    payload = await runTspecJson(['change', 'list', '--json'], {
       cwd,
       signal,
       timeoutMs: HARNESS_TIMEOUT_MS,
