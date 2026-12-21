@@ -179,6 +179,12 @@ Full documentation lives at **[openspec.dev/docs](https://openspec.dev/docs)**.
 → **[Customize](https://openspec.dev/docs/customize)**: profiles, project config, and schemas<br>
 → **[Stores](https://openspec.dev/docs/stores)**: plan in a separate repo, shared across your team (beta)
 
+## Optional graph visualization package
+
+`packages/spec-viz` is an optional subpackage in this repository for rendering layout-agnostic graph snapshots and optional runtime overlays. The core `tspec` CLI does not depend on it: root `dependencies` and `optionalDependencies` exclude `@xyflow/react`, `mermaid`, `elkjs`, and `spec-viz`, and the CLI package manifest publishes only `dist`, `bin`, and `schemas`.
+
+Hosts consume the subpackage from a fixed Git tag or a prebuilt `dist/` artifact pinned to that tag, rather than tracking `main` or copying source into the host repository. The static host entry mounts a viewer from snapshot JSON through a host-supplied `GraphDataSource` and starts no bridge server, process, or CLI command. See [packages/spec-viz/docs/integration.md](packages/spec-viz/docs/integration.md) for the tag and `dist/` consumption flow, local file and static URL loading, and the core CLI zero-dependency check.
+
 ## Community schemas
 
 Third-party schema bundles distributed via standalone repositories — these provide opinionated workflows that integrate torcho-spec with other tools, similar to how [github/spec-kit's community extension catalog](https://github.com/github/spec-kit/tree/main/extensions) handles tool integrations.
