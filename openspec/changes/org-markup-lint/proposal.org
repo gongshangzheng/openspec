@@ -1,0 +1,23 @@
+#+TITLE: Org 工件 Markdown 误写检查
+
+* Why
+活动变更中的 Org 工件可能包含 Markdown 标记，现有校验无法提示这些误写。
+
+* What Changes
+校验活动变更的 Org 文件，报告 Markdown 标题、反引号代码和粗体；默认警告，严格模式阻断。合法 Org 注释、关键字与代码块内容不受影响。
+
+* Non-Goals
+不修改文件、不检查归档或主规范、不检查单个井号注释。
+
+* Capabilities
+** New Capabilities
+- ~org-markup-lint~：活动变更的 Org 标记检查。
+
+** Modified Capabilities
+无。
+
+* Impact
+影响变更校验结果及严格模式退出状态。
+
+* Open Questions
+无。

@@ -1,0 +1,16 @@
+#+TITLE: Design
+
+* Context
+活动变更中的 Org 文件需要提供不改变解析结果的误写提示。
+
+* Architecture & Module Breakdown
+~src/core/validation/org-markup.ts~ 逐行检查活动变更中的 Org 文件；~src/core/validation/validator.ts~ 在变更校验中合并检查结果，~src/commands/validate.ts~ 仅为活动变更启用检查。~test/core/validation/org-markup.test.ts~ 覆盖识别、排除与严格模式。
+
+* Technical Trade-offs
+复用现有警告和严格模式判定，避免修改解析器。保留 Org 注释，因为单井号标题与注释无法区分。
+
+* Risks & Boundaries
+只检查无歧义标记，排除 Org 关键字、注释、块及行内 Org 代码；归档和主规范不检查。任务串行执行，由同一作者维护校验入口和测试。
+
+* Open Questions
+无。

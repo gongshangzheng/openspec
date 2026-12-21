@@ -1,0 +1,16 @@
+#+TITLE: Org 标记检查
+
+* Purpose
+提示活动变更 Org 文件中的 Markdown 标记误写。
+
+* ADDED Requirements
+** Requirement: 报告 Markdown 标记
+系统 SHALL 在校验活动变更时报告其 Org 文件中的 Markdown 二至六级标题、反引号行内代码、三反引号围栏和双星号粗体，并标明文件及行号。
+
+*** Scenario: 默认与严格模式
+- *WHEN* 活动变更的 Org 正文包含 Markdown 标记
+- *THEN* 校验报告警告，严格模式使校验失败。
+
+*** Scenario: Org 上下文
+- *WHEN* 标记出现在 Org 注释、关键字、块或行内代码中
+- *THEN* 系统不报告该标记，归档变更也不受此检查。

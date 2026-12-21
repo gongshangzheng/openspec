@@ -1,3 +1,40 @@
+import { promises as fs } from 'node:fs';
+import path from 'node:path';
+import type { ValidationIssue } from './types.js';
+
+export async function checkOrgMarkup(changeDir: string): Promise<ValidationIssue[]> {
+  const issues: ValidationIssue[] = [];
+  const pending = [changeDir];
+  while (pending.length) {
+    const dir = pending.pop()!;
+    for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
+      const file = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        pending.push(file);
+      } else if (entry.isFile() && entry.name.endsWith('.org')) {
+        const lines = (await fs.readFile(file, 'utf8')).split(/\r\n|\r|\n/);
+        let block: string | undefined;
+        for (const [index, line] of lines.entries()) {
+          if (block) {
+            if (line.trim().toLowerCase() === '#+end_' + block) block = undefined;
+            continue;
+          }
+          const start = /^[ \t]*#\+begin_([a-z0-9_-]+)(?:[ \t]|$)/i.exec(line);
+          if (start) {
+            block = start[1].toLowerCase();
+            continue;
+          }
+          if (/^[ \t]*#(?:\+|[ \t]|$)/.test(line)) continue;
+          const visible = line.replace(/~[^~\n]*~|=[^=\n]*=/g, '');
+          const match = /^[ \t]*#{2,6}[ \t]+\S.*|\x60\x60\x60|\x60[^\x60\n]+\x60|\*\*\S(?:.*?\S)?\*\*/.exec(visible);
+          if (match) issues.push({ level: 'WARNING', path: path.relative(changeDir, file), line: index + 1, message: 'Markdown markup "' + match[0] + '" in Org content; use Org syntax.' });
+        }
+      }
+    }
+  }
+  return issues;
+}
+
 export interface OrgMarkupViolation {
   line: number;
   detail: string;

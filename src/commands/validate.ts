@@ -436,6 +436,7 @@ export class ValidateCommand {
       projectRoot: root.path,
       format,
       full,
+      checkOrgMarkup: true,
     });
   }
 

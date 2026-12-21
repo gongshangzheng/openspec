@@ -1,0 +1,12 @@
+#+TITLE: Tasks
+#+TSPEC_TASK_MODEL: leaf-v1
+#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED
+
+* TODO 实现并验证 Org 标记检查
+:PROPERTIES:
+:ID: 1daed89f-79fb-4e9d-a34a-8072863ab518
+:END:
+在活动变更校验中检查 Org 标记，并验证默认与严格模式。
+
+** Acceptance Criteria
+新增测试、构建、类型检查、修改文件的 lint 和变更严格校验通过。

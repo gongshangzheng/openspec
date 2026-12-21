@@ -75,6 +75,7 @@ import {
   validateChangeFsmFile,
 } from '../models-apply.js';
 import { checkOrgTaskGraph } from './graph-checker.js';
+import { checkOrgMarkup } from './org-markup.js';
 import {
   VALIDATION_CACHE_FORMAT_VERSION,
   canReuseValidationDomain,
@@ -227,9 +228,9 @@ export class Validator {
    */
   async validateChangeDeltaSpecs(
     changeDir: string,
-    options: { mainSpecsDir?: string; projectRoot?: string; format?: 'markdown' | 'org'; full?: boolean } = {}
+    options: { mainSpecsDir?: string; projectRoot?: string; format?: 'markdown' | 'org'; full?: boolean; checkOrgMarkup?: boolean } = {}
   ): Promise<ChangeValidationReport> {
-    const issues: ValidationIssue[] = [];
+    const issues: ValidationIssue[] = options.checkOrgMarkup ? await checkOrgMarkup(changeDir) : [];
     const org = options.format === 'org';
     const specFilename = org ? 'spec.org' : 'spec.md';
     const sectionMarker = org ? '*' : '##';
