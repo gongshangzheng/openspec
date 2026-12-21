@@ -88,6 +88,7 @@ export type OverlayConnectionState =
 
 export type OverlaySubscriptionEvent =
   | { readonly type: 'overlay'; readonly overlay: GraphOverlay }
+  | { readonly type: 'snapshot'; readonly snapshot: GraphSnapshot }
   | { readonly type: 'connection'; readonly state: OverlayConnectionState };
 
 export interface GraphDataSource {

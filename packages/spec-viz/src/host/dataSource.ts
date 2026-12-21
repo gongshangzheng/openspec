@@ -125,25 +125,45 @@ export function createFetchDataSource(options: FetchDataSourceOptions): GraphDat
   const subscribeOverlay = (listener: (event: OverlaySubscriptionEvent) => void): (() => void) => {
     const source = eventSourceFactory(overlayUrl);
     const emitConnection = (state: OverlayConnectionState) => listener({ type: 'connection', state });
-    emitConnection('connecting');
-    source.onopen = () => emitConnection('open');
-    source.onerror = () => emitConnection(source.readyState === 1 ? 'reconnecting' : 'error');
-    source.onmessage = (message: MessageEvent<string>) => {
-      let body: unknown;
+    const parseEvent = (event: Event): DataSourceResult<unknown> => {
       try {
-        body = JSON.parse(message.data);
+        return { ok: true, value: JSON.parse((event as MessageEvent<string>).data) as unknown };
       } catch (cause) {
-        listener({ type: 'connection', state: 'error' });
-        void cause;
+        return failure('parse', 'Event data is not valid JSON', cause);
+      }
+    };
+    const onOverlay = (event: Event) => {
+      const body = parseEvent(event);
+      if (!body.ok) {
+        emitConnection('error');
         return;
       }
-      const parsed = parseOverlay(body);
+      const parsed = parseOverlay(body.value);
       if (!parsed.ok) {
         emitConnection('error');
         return;
       }
       listener({ type: 'overlay', overlay: parsed.value });
     };
+    const onSnapshot = (event: Event) => {
+      const body = parseEvent(event);
+      if (!body.ok) {
+        emitConnection('error');
+        return;
+      }
+      const parsed = parseSnapshot(body.value);
+      if (!parsed.ok) {
+        emitConnection('error');
+        return;
+      }
+      listener({ type: 'snapshot', snapshot: parsed.value });
+    };
+    emitConnection('connecting');
+    source.onopen = () => emitConnection('open');
+    source.onerror = () => emitConnection(source.readyState === 1 ? 'reconnecting' : 'error');
+    source.onmessage = onOverlay;
+    source.addEventListener('overlay', onOverlay);
+    source.addEventListener('snapshot', onSnapshot);
     return () => {
       source.close();
       emitConnection('closed');

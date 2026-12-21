@@ -194,23 +194,32 @@ describe('graph data source', () => {
     expect(network.ok ? undefined : network.error.code).toBe('network');
   });
 
-  it('subscribes to overlay events and connection state through the injected transport', () => {
+  it('subscribes to named snapshot and overlay events and connection state through the injected transport', () => {
     type Handler<T> = ((event: T) => void) | null;
     const created: string[] = [];
     let closed = false;
+    const listeners = new Map<string, Handler<MessageEvent<string>>>();
     const source = {
       readyState: 0,
       onopen: null as Handler<Event>,
       onerror: null as Handler<Event>,
       onmessage: null as Handler<MessageEvent<string>>,
+      addEventListener(type: string, listener: Handler<MessageEvent<string>>) {
+        listeners.set(type, listener);
+      },
       close() {
         closed = true;
       }
     };
+    const dispatch = (type: string, data: string) => {
+      const listener = listeners.get(type);
+      expect(listener).toBeDefined();
+      listener?.({ data } as MessageEvent<string>);
+    };
     const events: OverlaySubscriptionEvent[] = [];
     const dataSource = createFetchDataSource({
       snapshotUrl: '/snapshot.json',
-      overlayUrl: '/overlay/stream',
+      overlayUrl: '/events',
       fetchImpl: (async () => new Response('{}')) as typeof fetch,
       eventSourceFactory: (url) => {
         created.push(url);
@@ -218,15 +227,17 @@ describe('graph data source', () => {
       }
     });
     const unsubscribe = dataSource.subscribeOverlay?.((event) => events.push(event));
-    expect(created).toEqual(['/overlay/stream']);
+    expect(created).toEqual(['/events']);
     source.onopen?.({} as Event);
-    source.onmessage?.({ data: JSON.stringify(overlay) } as MessageEvent<string>);
-    source.onmessage?.({ data: 'broken' } as MessageEvent<string>);
+    dispatch('snapshot', JSON.stringify(snapshot));
+    dispatch('overlay', JSON.stringify(overlay));
+    dispatch('snapshot', 'broken');
     unsubscribe?.();
     expect(closed).toBe(true);
     expect(events).toEqual([
       { type: 'connection', state: 'connecting' },
       { type: 'connection', state: 'open' },
+      { type: 'snapshot', snapshot },
       { type: 'overlay', overlay },
       { type: 'connection', state: 'error' },
       { type: 'connection', state: 'closed' }
