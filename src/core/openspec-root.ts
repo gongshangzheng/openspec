@@ -5,8 +5,6 @@ import { FileSystemUtils } from '../utils/file-system.js';
 import { serializeConfig } from './config-prompts.js';
 import { getDefaultSchema } from './global-config.js';
 import {
-  formatLegacyOpenSpecError,
-  hasLegacyOpenSpecDir,
   resolvePlanningDir,
   resolvePlanningRootPath,
   TSPEC_DIR_NAME,
@@ -167,19 +165,11 @@ export async function inspectOpenSpecRoot(
   inspection.present = planningKind === 'directory';
 
   if (planningKind === 'missing') {
-    if (hasLegacyOpenSpecDir(storeRoot, planningDir)) {
-      inspection.diagnostics.push(missingDirectoryDiagnostic(
-        'legacy_openspec_dir',
-        formatLegacyOpenSpecError(storeRoot, planningDir),
-        'tspec.root'
-      ));
-    } else {
-      inspection.diagnostics.push(missingDirectoryDiagnostic(
-        'openspec_root_missing',
-        `Missing ${planningDisplayDir}/ directory.`,
-        'openspec.root'
-      ));
-    }
+    inspection.diagnostics.push(missingDirectoryDiagnostic(
+      'openspec_root_missing',
+      `Missing ${planningDisplayDir}/ directory.`,
+      'openspec.root'
+    ));
     return inspection;
   }
 

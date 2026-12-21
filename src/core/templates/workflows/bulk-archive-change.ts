@@ -27,7 +27,7 @@ const SYNC_GUARDRAIL =
 export function getBulkArchiveChangeSkillTemplate(): SkillTemplate {
   return {
     name: 'openspec-bulk-archive-change',
-    description: 'Archive multiple completed OpenSpec changes at once. Use when archiving several parallel changes. Also use for a plural archive request - "tspec bulk-archive", "opsx bulk-archive", "tspec archive all", or "tspec archive these changes".',
+    description: 'Archive multiple completed tspec changes at once. Use when archiving several parallel changes. Also use for a plural archive request - "tspec bulk-archive", "opsx bulk-archive", "tspec archive all", or "tspec archive these changes".',
     instructions: `Archive multiple completed changes in a single operation.
 
 ${LIVING_CHANGE_GUIDANCE}

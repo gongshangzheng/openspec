@@ -1,6 +1,6 @@
 /**
- * The router skill: the one place to start for anything OpenSpec. It answers
- * questions about where things stand and how OpenSpec works, hands a request
+ * The router skill: the one place to start for anything tspec. It answers
+ * questions about where things stand and how tspec works, hands a request
  * to the workflow skill that does it, and runs several of them in order. It
  * holds no workflow steps of its own. What it needs only sometimes lives in
  * its `references/` files.
@@ -74,7 +74,7 @@ const ANSWERS = `# Answers to common questions
 
 ${LIVING_CHANGE_GUIDANCE}
 
-Use this when the user asks how OpenSpec works or how to set it up. Check an answer against the CLI's own help (\`tspec <command> --help\`) before you rely on a flag.
+Use this when the user asks how tspec works or how to set it up. Check an answer against the CLI's own help (\`tspec <command> --help\`) before you rely on a flag.
 
 ## Where things live
 
@@ -97,13 +97,13 @@ Use this when the user asks how OpenSpec works or how to set it up. Check an ans
 
 - Set up a project, or add an agent to it: \`tspec init\`.
 - Choose which skills are installed: \`tspec config profile\`, then \`tspec update\` in each project.
-- Refresh the skills after upgrading OpenSpec: \`tspec update\`.
+- Refresh the skills after upgrading tspec: \`tspec update\`.
 - Teach agents something about this project: add a short line under \`context\` in \`tspec/config.yaml\`. Edit the file only after the user approves the wording.
 - See or change the artifact workflow: \`tspec schemas\` lists the schemas, \`tspec templates\` shows where each artifact's template comes from.
 
 ## Stores
 
-A store is a separate OpenSpec repository registered on this machine, for specs that live outside the code. Most commands accept \`--store <id>\` to work in a store instead of this project.
+A store is a separate tspec repository registered on this machine, for specs that live outside the code. Most commands accept \`--store <id>\` to work in a store instead of this project.
 
 ## Something is wrong
 
@@ -113,12 +113,12 @@ A store is a separate OpenSpec repository registered on this machine, for specs 
 export function getRouterSkillTemplate(): SkillTemplate {
   return {
     name: ROUTER_SKILL_NAME,
-    description: 'The starting point for anything OpenSpec. Use when the user asks for OpenSpec work without naming a skill, is unsure how to do something in OpenSpec, asks where a change stands, what to do next, which tasks block which, or which tasks can start now (dependency or wave questions), or asks for several OpenSpec steps at once. Also use when the user says "openspec" and no more specific OpenSpec skill fits.',
-    instructions: `OpenSpec helps people and coding agents agree on what software should do, and keeps that agreement true as the code changes. Each change is planned as an update to the specs, reviewed before code is written, and merged into them once it is built.
+    description: 'The starting point for anything tspec. Use when the user asks for tspec work without naming a skill, is unsure how to do something in tspec, asks where a change stands, what to do next, which tasks block which, or which tasks can start now (dependency or wave questions), or asks for several tspec steps at once. Also use when the user says "openspec" and no more specific tspec skill fits.',
+    instructions: `tspec helps people and coding agents agree on what software should do, and keeps that agreement true as the code changes. Each change is planned as an update to the specs, reviewed before code is written, and merged into them once it is built.
 
-You are the starting point for anything OpenSpec in this project. Work out what the user needs, then do one of three things: answer their question, hand the request to the skill that does it, or run several skills in order.
+You are the starting point for anything tspec in this project. Work out what the user needs, then do one of three things: answer their question, hand the request to the skill that does it, or run several skills in order.
 
-**How OpenSpec fits together**
+**How tspec fits together**
 
 - \`tspec/specs/\` says how the system behaves today.
 - \`tspec/changes/<name>/\` holds one planned change: its proposal, spec updates, design and tasks.
@@ -130,11 +130,11 @@ You are the starting point for anything OpenSpec in this project. Work out what 
 
 If they ask where things stand or what to do next, read \`references/where-things-stand.md\` and follow it.
 
-If they ask how OpenSpec works or how to set something up, read \`references/answers.md\` and answer from it.
+If they ask how tspec works or how to set something up, read \`references/answers.md\` and answer from it.
 
 **Dependency and wave questions**
 
-If the user asks about task dependencies, waves (波次), who blocks whom, or what can start now, answer from the task graph, not from the task list layout: run \`tspec task graph --change "<name>"\` for the text summary, and \`--format html\` or \`--serve\` when they want to see the wave view. Waves follow the dependency topology: a task with no unfinished dependency is in wave 0 (leftmost, can run first); otherwise its wave is 1 + the highest wave of its unfinished dependencies. Tasks in the same wave share a column, dependency edges run left to right, and finished dependencies do not block. Division of labor with torcho: the OpenSpec graph only presents dependencies and waves — the fact source stays the \`openspec_entry\` \`ready\`/\`blockedBy\` snapshot (\`tspec task graph --json\`). Whether a writer may actually be dispatched, and whether two tasks' write scopes conflict, is decided finally by \`torcho graph\`/\`torcho delegate\`; a graph page never substitutes for that admission check.
+If the user asks about task dependencies, waves (波次), who blocks whom, or what can start now, answer from the task graph, not from the task list layout: run \`tspec task graph --change "<name>"\` for the text summary, and \`--format html\` or \`--serve\` when they want to see the wave view. Waves follow the dependency topology: a task with no unfinished dependency is in wave 0 (leftmost, can run first); otherwise its wave is 1 + the highest wave of its unfinished dependencies. Tasks in the same wave share a column, dependency edges run left to right, and finished dependencies do not block. Division of labor with torcho: the tspec graph only presents dependencies and waves — the fact source stays the \`openspec_entry\` \`ready\`/\`blockedBy\` snapshot (\`tspec task graph --json\`). Whether a writer may actually be dispatched, and whether two tasks' write scopes conflict, is decided finally by \`torcho graph\`/\`torcho delegate\`; a graph page never substitutes for that admission check.
 
 **Pick the skill**
 
@@ -153,7 +153,7 @@ When the user asks for work, find the row that matches, then use that skill and 
 | update the main specs from a change and keep the change open | \`/opsx:sync\` |
 | finish a change and archive it | \`/opsx:archive\` |
 | archive several finished changes at once | \`/opsx:bulk-archive\` |
-| take a guided first run through OpenSpec | \`/opsx:onboard\` |
+| take a guided first run through tspec | \`/opsx:onboard\` |
 
 - If the request could mean more than one row, ask which, naming the choices.
 - If the skill for the row is not installed, say so, then read \`references/without-skills.md\` and follow the section for that skill. Tell the user they can install it with \`tspec config profile\`, then \`tspec update\`.
@@ -162,9 +162,9 @@ When the user asks for work, find the row that matches, then use that skill and 
 
 If the request asks for more than one row, such as "verify this change, then archive it", do them in order, one skill at a time. Finish each before you start the next. Each skill's own rules still apply: when one tells you to stop and wait for the user, stop there and say what comes next.
 
-**If this project does not use OpenSpec**
+**If this project does not use tspec**
 
-If you picked this skill yourself and \`tspec change list --json\` reports \`"root": null\`, set OpenSpec aside and answer the request normally. If the user asked for OpenSpec, offer to set it up with \`tspec init\`.`,
+If you picked this skill yourself and \`tspec change list --json\` reports \`"root": null\`, set tspec aside and answer the request normally. If the user asked for tspec, offer to set it up with \`tspec init\`.`,
     references: {
       'without-skills.md': WITHOUT_SKILLS,
       'answers.md': ANSWERS,

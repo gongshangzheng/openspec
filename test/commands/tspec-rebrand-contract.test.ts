@@ -65,7 +65,7 @@ describe('torcho-spec (tspec) rebrand contract', () => {
     expect(await fs.readFile(gitignorePath, 'utf-8')).toBe(initialGitignore);
   });
 
-  it('refuses silent fallback when only legacy openspec/ exists', async () => {
+  it('treats a leftover openspec/ directory as an ordinary missing root', async () => {
     const repo = await makeTempDir('tspec-legacy-dir-');
     await fs.mkdir(path.join(repo, 'openspec', 'changes'), { recursive: true });
     await fs.mkdir(path.join(repo, 'openspec', 'specs'), { recursive: true });
@@ -77,9 +77,9 @@ describe('torcho-spec (tspec) rebrand contract', () => {
 
     const res = await runCLI(['change', 'list', '--json'], { cwd: repo });
     expect(res.exitCode).not.toBe(0);
-    const output = res.stderr + res.stdout;
-    expect(output).toContain('openspec');
-    expect(output).toContain('tspec');
+    const payload = JSON.parse(res.stdout) as { status: Array<{ code: string; message: string }> };
+    expect(payload.status[0].code).toBe('no_openspec_root');
+    expect(payload.status[0].message).not.toContain('legacy');
   });
 
   it('rejects legacy #+OPENSPEC_TASK_MODEL: and accepts #+TSPEC_TASK_MODEL: leaf-v1', () => {

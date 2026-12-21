@@ -33,7 +33,7 @@ export const SYNC_FALLBACK_SAFEGUARDS =
 export function getArchiveChangeSkillTemplate(): SkillTemplate {
   return {
     name: 'openspec-archive-change',
-    description: 'Archive a completed OpenSpec change in the experimental workflow. Use when the user wants to finalize and archive a change after implementation is complete. Also use when the user says "tspec archive" or "opsx archive".',
+    description: 'Archive a completed tspec change in the experimental workflow. Use when the user wants to finalize and archive a change after implementation is complete. Also use when the user says "tspec archive" or "opsx archive".',
     instructions: `Archive a completed change in the experimental workflow.
 
 ${LIVING_CHANGE_GUIDANCE}

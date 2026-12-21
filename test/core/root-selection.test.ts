@@ -68,9 +68,9 @@ describe('resolveOpenSpecRoot', () => {
   }
 
   function createOpenSpecRoot(rootDir: string): void {
-    fs.mkdirSync(path.join(rootDir, 'openspec', 'specs'), { recursive: true });
-    fs.mkdirSync(path.join(rootDir, 'openspec', 'changes', 'archive'), { recursive: true });
-    fs.writeFileSync(path.join(rootDir, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
+    fs.mkdirSync(path.join(rootDir, 'tspec', 'specs'), { recursive: true });
+    fs.mkdirSync(path.join(rootDir, 'tspec', 'changes', 'archive'), { recursive: true });
+    fs.writeFileSync(path.join(rootDir, 'tspec', 'config.yaml'), 'schema: spec-driven\n');
   }
 
   async function registerStore(
@@ -133,9 +133,9 @@ describe('resolveOpenSpecRoot', () => {
     expect(root.source).toBe('store');
     expect(root.storeId).toBe('team-context');
     expect(root.path).toBe(storeRoot);
-    expect(root.changesDir).toBe(path.join(storeRoot, 'openspec', 'changes'));
-    expect(root.specsDir).toBe(path.join(storeRoot, 'openspec', 'specs'));
-    expect(root.archiveDir).toBe(path.join(storeRoot, 'openspec', 'changes', 'archive'));
+    expect(root.changesDir).toBe(path.join(storeRoot, 'tspec', 'changes'));
+    expect(root.specsDir).toBe(path.join(storeRoot, 'tspec', 'specs'));
+    expect(root.archiveDir).toBe(path.join(storeRoot, 'tspec', 'changes', 'archive'));
     expect(root.defaultSchema).toBe('spec-driven-org');
   });
 
@@ -175,9 +175,9 @@ describe('resolveOpenSpecRoot', () => {
       resolveOpenSpecRoot({ store: 'team-context', globalDataDir }),
       'unhealthy_store_root'
     );
-    expect(error.diagnostic.fix).toContain('store doctor');
+    expect(error.diagnostic.fix).toContain('tspec doctor');
     // No scaffolding or repair happened.
-    expect(fs.existsSync(path.join(storeRoot, 'openspec'))).toBe(false);
+    expect(fs.existsSync(path.join(storeRoot, 'tspec'))).toBe(false);
   });
 
   it('rejects a store whose metadata id does not match the registry id', async () => {
@@ -188,7 +188,7 @@ describe('resolveOpenSpecRoot', () => {
       'store_identity_mismatch'
     );
     expect(error.message).toContain('other-context');
-    expect(error.diagnostic.fix).toContain('store doctor');
+    expect(error.diagnostic.fix).toContain('tspec doctor');
   });
 
   it('rejects a store with missing identity metadata before root-health checks', async () => {
@@ -199,7 +199,7 @@ describe('resolveOpenSpecRoot', () => {
       resolveOpenSpecRoot({ store: 'team-context', globalDataDir }),
       'store_identity_mismatch'
     );
-    expect(error.diagnostic.fix).toContain('store doctor');
+    expect(error.diagnostic.fix).toContain('tspec doctor');
   });
 
   it('rejects --store-path deliberately with register guidance', async () => {
@@ -207,11 +207,11 @@ describe('resolveOpenSpecRoot', () => {
       resolveOpenSpecRoot({ storePath: '/somewhere', globalDataDir }),
       'store_path_not_supported'
     );
-    expect(error.message).toContain('store register');
+    expect(error.message).toContain('registered store');
     expect(error.message).toContain('--store <id>');
   });
 
-  it('resolves the nearest openspec root without --store', async () => {
+  it('resolves the nearest tspec root without --store', async () => {
     const repoRoot = mkdir('app-repo');
     createOpenSpecRoot(repoRoot);
     const nested = mkdir('app-repo/src/deep');
@@ -237,7 +237,7 @@ describe('resolveOpenSpecRoot', () => {
 
     expect(root.source).toBe('nearest');
     expect(root.path).toBe(repoRoot);
-    expect(root.changesDir).toBe(path.join(repoRoot, 'openspec', 'changes'));
+    expect(root.changesDir).toBe(path.join(repoRoot, 'tspec', 'changes'));
     expect(root.defaultSchema).toBe('spec-driven-org');
   });
 
@@ -267,7 +267,7 @@ describe('resolveOpenSpecRoot', () => {
     expect(error.message).toContain('--store <id>');
     expect(error.message).toContain('openspec init');
     // No scaffolding happened.
-    expect(fs.existsSync(path.join(appRepo, 'openspec'))).toBe(false);
+    expect(fs.existsSync(path.join(appRepo, 'tspec'))).toBe(false);
   });
 
   it('allows an implicit root only when requested', async () => {
@@ -306,8 +306,8 @@ describe('resolveOpenSpecRoot', () => {
   describe('declared store fallback (3.2)', () => {
     function createPointerDir(relativePath: string, configBody: string): string {
       const dir = mkdir(relativePath);
-      fs.mkdirSync(path.join(dir, 'openspec'), { recursive: true });
-      fs.writeFileSync(path.join(dir, 'openspec', 'config.yaml'), configBody);
+      fs.mkdirSync(path.join(dir, 'tspec'), { recursive: true });
+      fs.writeFileSync(path.join(dir, 'tspec', 'config.yaml'), configBody);
       return dir;
     }
 
@@ -321,8 +321,8 @@ describe('resolveOpenSpecRoot', () => {
       expect(root.storeId).toBe('team-context');
       expect(root.path).toBe(storeRoot);
       // The pointer dir is untouched.
-      expect(fs.existsSync(path.join(pointerDir, 'openspec', 'specs'))).toBe(false);
-      expect(fs.existsSync(path.join(pointerDir, 'openspec', 'changes'))).toBe(false);
+      expect(fs.existsSync(path.join(pointerDir, 'tspec', 'specs'))).toBe(false);
+      expect(fs.existsSync(path.join(pointerDir, 'tspec', 'changes'))).toBe(false);
     });
 
     it('lets explicit --store beat the pointer with source store', async () => {
@@ -345,7 +345,7 @@ describe('resolveOpenSpecRoot', () => {
       const repo = mkdir('real-repo');
       createOpenSpecRoot(repo);
       fs.writeFileSync(
-        path.join(repo, 'openspec', 'config.yaml'),
+        path.join(repo, 'tspec', 'config.yaml'),
         'schema: spec-driven\nstore: team-context\n'
       );
 
@@ -389,9 +389,9 @@ describe('resolveOpenSpecRoot', () => {
         resolveOpenSpecRoot({ startPath: nonString, globalDataDir }),
         'invalid_store_pointer'
       );
-      expect(error.message).toContain(path.join(nonString, 'openspec', 'config.yaml'));
+      expect(error.message).toContain(path.join(nonString, 'tspec', 'config.yaml'));
       expect(error.message).toContain('the store key must be a single store id string');
-      expect(fs.existsSync(path.join(nonString, 'openspec', 'changes'))).toBe(false);
+      expect(fs.existsSync(path.join(nonString, 'tspec', 'changes'))).toBe(false);
 
       const unparseable = createPointerDir('bad-yaml', 'store: [unclosed');
       const yamlError = await expectRootSelectionError(
@@ -430,14 +430,14 @@ describe('resolveOpenSpecRoot', () => {
       await registerStore('team-context');
       cases.push([
         'unknown_store',
-        path.join(unknownDir, 'openspec', 'config.yaml'),
+        path.join(unknownDir, 'tspec', 'config.yaml'),
         () => resolveOpenSpecRoot({ startPath: unknownDir, globalDataDir }),
       ]);
 
       const invalidDir = createPointerDir('invalid-pointer', 'store: "BAD ID"\n');
       cases.push([
         'invalid_store_id',
-        path.join(invalidDir, 'openspec', 'config.yaml'),
+        path.join(invalidDir, 'tspec', 'config.yaml'),
         () => resolveOpenSpecRoot({ startPath: invalidDir, globalDataDir }),
       ]);
 
@@ -445,7 +445,7 @@ describe('resolveOpenSpecRoot', () => {
       const unhealthyDir = createPointerDir('unhealthy-pointer', 'store: hollow-context\n');
       cases.push([
         'unhealthy_store_root',
-        path.join(unhealthyDir, 'openspec', 'config.yaml'),
+        path.join(unhealthyDir, 'tspec', 'config.yaml'),
         () => resolveOpenSpecRoot({ startPath: unhealthyDir, globalDataDir }),
       ]);
 
@@ -453,7 +453,7 @@ describe('resolveOpenSpecRoot', () => {
       const mismatchDir = createPointerDir('mismatch-pointer', 'store: mismatched-context\n');
       cases.push([
         'store_identity_mismatch',
-        path.join(mismatchDir, 'openspec', 'config.yaml'),
+        path.join(mismatchDir, 'tspec', 'config.yaml'),
         () => resolveOpenSpecRoot({ startPath: mismatchDir, globalDataDir }),
       ]);
 
@@ -477,7 +477,7 @@ describe('resolveOpenSpecRoot', () => {
     it('resolves one hop only - a store with its own pointer is the destination', async () => {
       const storeRoot = await registerStore('team-context');
       fs.writeFileSync(
-        path.join(storeRoot, 'openspec', 'config.yaml'),
+        path.join(storeRoot, 'tspec', 'config.yaml'),
         'schema: spec-driven\nstore: somewhere-else\n'
       );
       const pointerDir = createPointerDir('app-repo', 'store: team-context\n');
@@ -496,14 +496,14 @@ describe('resolveOpenSpecRoot', () => {
 
     it('names a .yml origin when that file was read', async () => {
       const dir = mkdir('yml-pointer');
-      fs.mkdirSync(path.join(dir, 'openspec'), { recursive: true });
-      fs.writeFileSync(path.join(dir, 'openspec', 'config.yml'), 'store: ghost\n');
+      fs.mkdirSync(path.join(dir, 'tspec'), { recursive: true });
+      fs.writeFileSync(path.join(dir, 'tspec', 'config.yml'), 'store: ghost\n');
 
       const error = await expectRootSelectionError(
         resolveOpenSpecRoot({ startPath: dir, globalDataDir }),
         'no_registered_stores'
       );
-      expect(error.message).toContain(path.join(dir, 'openspec', 'config.yml'));
+      expect(error.message).toContain(path.join(dir, 'tspec', 'config.yml'));
     });
 
     // The generated workflows' project check (#1645) reads `root: null` as
@@ -547,12 +547,12 @@ describe('resolveOpenSpecRoot', () => {
     });
   });
 
-  it('skips openspec/ directories that are neither planning-shaped nor configured (the ~/openspec layout)', async () => {
+  it('skips tspec/ directories that are neither planning-shaped nor configured (the ~/openspec layout)', async () => {
     // The recommended store layout: $HOME/openspec/<store>. $HOME must
     // NOT become a nearest root for everything under the home tree.
     await registerStore('team-context');
     const fakeHome = path.join(tempDir, 'fake-home');
-    fs.mkdirSync(path.join(fakeHome, 'openspec', 'team-context'), { recursive: true });
+    fs.mkdirSync(path.join(fakeHome, 'tspec', 'team-context'), { recursive: true });
     const scratch = path.join(fakeHome, 'projects', 'scratch');
     fs.mkdirSync(scratch, { recursive: true });
 
@@ -583,7 +583,7 @@ describe('resolveOpenSpecRoot', () => {
       const storeRoot = await registerStore('team-plans');
       // resolveRootForCommand uses the XDG data directory, unlike registerStore's override.
       const registryPath = path.join(globalDataDir, 'stores', 'registry.yaml');
-      const target = path.join(process.env.XDG_DATA_HOME!, 'openspec', 'stores', 'registry.yaml');
+      const target = path.join(process.env.XDG_DATA_HOME!, 'tspec', 'stores', 'registry.yaml');
       fs.mkdirSync(path.dirname(target), { recursive: true });
       fs.copyFileSync(registryPath, target);
       setDefaultStore('team-plans');
@@ -625,9 +625,9 @@ describe('resolveOpenSpecRoot', () => {
       await registerStore('other-plans');
       setDefaultStore('other-plans');
       const pointerDir = mkdir('app-repo');
-      fs.mkdirSync(path.join(pointerDir, 'openspec'), { recursive: true });
+      fs.mkdirSync(path.join(pointerDir, 'tspec'), { recursive: true });
       fs.writeFileSync(
-        path.join(pointerDir, 'openspec', 'config.yaml'),
+        path.join(pointerDir, 'tspec', 'config.yaml'),
         'store: team-plans\n'
       );
 
@@ -665,7 +665,7 @@ describe('resolveOpenSpecRoot', () => {
         'unknown_store'
       );
       expect(error.message).toContain("Global defaultStore 'ghost-plans'");
-      expect(error.diagnostic.fix).toContain('openspec config unset defaultStore');
+      expect(error.diagnostic.fix).toContain('tspec config unset defaultStore');
     });
 
     it('falls through to the registered-store hint when no default is set', async () => {
@@ -731,7 +731,7 @@ describe('resolveOpenSpecRoot', () => {
     function expectSuggests(error: RootSelectionError, id: string): void {
       expect(error.message).toContain(`matches the registered store "${id}"`);
       expect(error.message).toContain(`--store ${id}`);
-      expect(error.message).toContain(`"store: ${id}" to openspec/config.yaml`);
+      expect(error.message).toContain(`"store: ${id}" to tspec/config.yaml`);
       expect(error.diagnostic.fix).toContain(`--store ${id}`);
     }
 
@@ -765,8 +765,8 @@ describe('resolveOpenSpecRoot', () => {
         'code/my-project',
         'https://github.com/team/my-project.git'
       );
-      fs.mkdirSync(path.join(repo, 'openspec'), { recursive: true });
-      fs.writeFileSync(path.join(repo, 'openspec', 'config.yaml'), 'store: my-project\n');
+      fs.mkdirSync(path.join(repo, 'tspec'), { recursive: true });
+      fs.writeFileSync(path.join(repo, 'tspec', 'config.yaml'), 'store: my-project\n');
 
       const root = await resolveOpenSpecRoot({ startPath: repo, globalDataDir });
 

@@ -1,11 +1,8 @@
-import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 import { FileSystemUtils } from '../utils/file-system.js';
-import { getStoreMetadataPath } from './store/foundation.js';
 
 export const TSPEC_DIR_NAME = 'tspec';
-export const LEGACY_OPENSPEC_DIR_NAME = 'openspec';
 
 export interface PlanningDirOverrideOptions {
   overrideDir?: string;
@@ -19,12 +16,6 @@ function isOutsideOrEqual(baseDir: string, targetPath: string): boolean {
     relative.startsWith(`..${path.sep}`) ||
     path.isAbsolute(relative)
   );
-}
-
-function isSamePlanningDirName(left: string, right: string): boolean {
-  return process.platform === 'win32'
-    ? left.toLowerCase() === right.toLowerCase()
-    : left === right;
 }
 
 export function resolvePlanningDir(
@@ -88,58 +79,4 @@ export function resolvePlanningRootPath(
   }
   FileSystemUtils.assertPathWithin(resolvedRepoRoot, resolvedTarget);
   return resolvedTarget;
-}
-
-function isDirectorySync(candidatePath: string): boolean {
-  try {
-    return fs.statSync(candidatePath).isDirectory();
-  } catch {
-    return false;
-  }
-}
-
-export function hasLegacyOpenSpecDir(
-  repoRoot: string,
-  planningDir: string = resolvePlanningDir()
-): boolean {
-  if (isSamePlanningDirName(planningDir, LEGACY_OPENSPEC_DIR_NAME)) {
-    return false;
-  }
-  const legacyDir = path.join(repoRoot, LEGACY_OPENSPEC_DIR_NAME);
-  if (!isDirectorySync(legacyDir)) {
-    return false;
-  }
-  if (
-    fs.existsSync(path.join(legacyDir, 'config.yaml')) ||
-    fs.existsSync(path.join(legacyDir, 'config.yml')) ||
-    (isDirectorySync(path.join(legacyDir, 'specs')) &&
-      !fs.existsSync(getStoreMetadataPath(path.join(legacyDir, 'specs')))) ||
-    (isDirectorySync(path.join(legacyDir, 'changes')) &&
-      !fs.existsSync(getStoreMetadataPath(path.join(legacyDir, 'changes'))))
-  ) {
-    return true;
-  }
-  // Skip ~/openspec/<store-id> containers so registered stores under home never trigger the legacy error.
-  try {
-    const entries = fs.readdirSync(legacyDir, { withFileTypes: true });
-    return (
-      entries.length === 0 ||
-      !entries.some(
-        (entry) =>
-          entry.isDirectory() &&
-          fs.existsSync(getStoreMetadataPath(path.join(legacyDir, entry.name)))
-      )
-    );
-  } catch {
-    return false;
-  }
-}
-
-export function formatLegacyOpenSpecError(
-  repoRoot: string,
-  planningDir: string = resolvePlanningDir()
-): string {
-  const legacyPath = path.join(repoRoot, LEGACY_OPENSPEC_DIR_NAME);
-  const targetPath = path.join(repoRoot, planningDir);
-  return `Found legacy planning directory at ${legacyPath}, but ${targetPath} does not exist. Legacy ${LEGACY_OPENSPEC_DIR_NAME}/ is not read automatically. Move ${legacyPath} to ${targetPath} manually, then rerun the command.`;
 }

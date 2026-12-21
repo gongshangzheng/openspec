@@ -9,7 +9,7 @@ its network-permission flag. XDG vars move the config/data directories. -->
 
 ## TSPEC_DIR
 
-Overrides the default repository-relative planning directory (`tspec/`). For example, `torcho` projects set `TSPEC_DIR=.torcho/tspec` (or configure the equivalent override in project configuration). The override must resolve inside the repository root; invalid or escaping paths fail immediately without falling back to `tspec/` or legacy `openspec/`. `tspec` does not automatically modify `.gitignore` — if your repository ignores `.torcho/` and you want to track planning artifacts, add `!.torcho/tspec/` manually.
+Overrides the default repository-relative planning directory (`tspec/`). For example, `torcho` projects set `TSPEC_DIR=.torcho/tspec`. The override must resolve inside the repository root; invalid or escaping paths fail immediately without falling back to `tspec/`. `tspec` does not automatically modify `.gitignore` — if your repository ignores `.torcho/` and you want to track planning artifacts, add `!.torcho/tspec/` manually.
 
 ## TSPEC_TELEMETRY
 

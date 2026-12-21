@@ -26,7 +26,7 @@ const PARTIAL_ARTIFACT_CHECK = `**Before anything else, finish a partly written 
 export function getContinueChangeSkillTemplate(): SkillTemplate {
   return {
     name: 'openspec-continue-change',
-    description: 'Continue working on an OpenSpec change by creating the next artifact. Use when the user wants to progress their change, create the next artifact, or continue their workflow. Also use when the user says "tspec continue" or "opsx continue".',
+    description: 'Continue working on an tspec change by creating the next artifact. Use when the user wants to progress their change, create the next artifact, or continue their workflow. Also use when the user says "tspec continue" or "opsx continue".',
     instructions: `Continue working on a change by creating the next artifact.
 
 ${ORG_SKILL_GUIDANCE}

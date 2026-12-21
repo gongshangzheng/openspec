@@ -18,7 +18,7 @@ const EXISTING_CHANGE_HINT =
 export function getNewChangeSkillTemplate(): SkillTemplate {
   return {
     name: 'openspec-new-change',
-    description: 'Start a new OpenSpec change using the experimental artifact workflow. Use when the user wants to create a new feature, fix, or modification with a structured step-by-step approach. Also use when the user says "tspec new change" or "opsx new".',
+    description: 'Start a new tspec change using the experimental artifact workflow. Use when the user wants to create a new feature, fix, or modification with a structured step-by-step approach. Also use when the user says "tspec new change" or "opsx new".',
     instructions: `Start a new change using the experimental artifact-driven approach.
 
 ${ORG_SKILL_GUIDANCE}

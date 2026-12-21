@@ -26,7 +26,7 @@ const ARCHIVE_HANDOFF =
  * wording, add a parameter here and pass it from that surface's template.
  */
 export function getApplyInstructions(): string {
-  return `Implement tasks from an OpenSpec change.
+  return `Implement tasks from an tspec change.
 
 ${ORG_SKILL_GUIDANCE}
 
@@ -243,7 +243,7 @@ This skill supports the "actions on a change" model:
 export function getApplyChangeSkillTemplate(): SkillTemplate {
   return {
     name: 'openspec-apply-change',
-    description: 'Implement tasks from an OpenSpec change. Use when the user wants to start implementing, continue implementation, or work through tasks. Also use when the user says "tspec apply", "opsx apply", or "tspec implement".',
+    description: 'Implement tasks from an tspec change. Use when the user wants to start implementing, continue implementation, or work through tasks. Also use when the user says "tspec apply", "opsx apply", or "tspec implement".',
     instructions: getApplyInstructions(),
     license: 'MIT',
     compatibility: 'Requires tspec CLI.',
@@ -254,7 +254,7 @@ export function getApplyChangeSkillTemplate(): SkillTemplate {
 export function getOpsxApplyCommandTemplate(): CommandTemplate {
   return {
     name: 'OPSX: Apply',
-    description: 'Implement tasks from an OpenSpec change (Experimental)',
+    description: 'Implement tasks from an tspec change (Experimental)',
     category: 'Workflow',
     tags: ['workflow', 'artifacts', 'experimental'],
     content: getApplyInstructions(),

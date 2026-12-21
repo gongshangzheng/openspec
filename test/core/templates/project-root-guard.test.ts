@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { PROJECT_ROOT_GUARD } from '../../../src/core/templates/workflows/project-root.js';
+import { getRouterSkillTemplate } from '../../../src/core/templates/workflows/router.js';
 import { STORE_SELECTION_GUIDANCE } from '../../../src/core/templates/workflows/store-selection.js';
 import { ORG_SKILL_GUIDANCE } from '../../../src/core/org-authoring-guidance.js';
 import {
@@ -11,7 +12,7 @@ import {
 
 /**
  * Regression coverage for #1645, updated for the slimmed shared preflight
- * contract: every workflow still checks `openspec list --json` before writing
+ * contract: every workflow still checks `tspec change list --json` before writing
  * and distinguishes uninitialized repos, unregistered declared stores,
  * auto-selected triggers, and explicit requests without repeating multi-KB prose.
  */
@@ -58,9 +59,8 @@ describe('project root guard', () => {
     }
   });
 
-  it('has the router check for a root before it treats a request as OpenSpec work', () => {
-    const router = getSkillTemplates().find(({ workflowId }) => workflowId === 'router')!;
-    expect(router.template.instructions).toContain('`openspec list --json` reports `"root": null`');
+  it('has the router check for a root before it treats a request as tspec work', () => {
+    expect(getRouterSkillTemplate().instructions).toContain('`tspec change list --json` reports `"root": null`');
   });
 
   it('warns about an uninitialized project in every deployed opsx command', () => {
@@ -70,7 +70,7 @@ describe('project root guard', () => {
   });
 
   it('names the machine-readable signal rather than a guess', () => {
-    expect(PROJECT_ROOT_GUARD).toContain('openspec list --json');
+    expect(PROJECT_ROOT_GUARD).toContain('tspec change list --json');
     expect(PROJECT_ROOT_GUARD).toContain('with `--store <id>` if a store is selected');
     expect(PROJECT_ROOT_GUARD).toContain('`"root": null`');
     expect(PROJECT_ROOT_GUARD).toContain('a non-zero exit with `"root": null` is normal');
@@ -89,53 +89,53 @@ describe('project root guard', () => {
   it('gets out of the way when it selected itself', () => {
     const autoSelected = branch('**Auto-selected**');
 
-    expect(autoSelected).toContain('did not name OpenSpec or this skill');
+    expect(autoSelected).toContain('did not name tspec or this skill');
     expect(autoSelected).toContain('answer normally');
-    expect(autoSelected).toContain('without mentioning OpenSpec setup');
-    expect(autoSelected).not.toContain('openspec init');
+    expect(autoSelected).toContain('without mentioning tspec setup');
+    expect(autoSelected).not.toContain('tspec init');
     expect(autoSelected).not.toContain('--store <id>');
   });
 
-  it('asks when the user named OpenSpec or this skill, or invoked it by name', () => {
-    const explicit = branch('**Explicit OpenSpec request**');
+  it('asks when the user named tspec or this skill, or invoked it by name', () => {
+    const explicit = branch('**Explicit tspec request**');
 
-    expect(explicit).toContain('named or invoked OpenSpec/this skill');
+    expect(explicit).toContain('named or invoked tspec/this skill');
     expect(explicit).toContain('stop before writing and ask');
-    expect(explicit).toContain('`openspec init`');
+    expect(explicit).toContain('`tspec init`');
     expect(explicit).toContain('`--store <id>`');
-    expect(explicit).toContain('continue without OpenSpec');
+    expect(explicit).toContain('continue without tspec');
   });
 
   it('carries the explicit branch into every deployed opsx command', () => {
     for (const [label, body] of renderedBodies()) {
       if (!label.startsWith('command ')) continue;
-      expect(body, label).toContain('**Explicit OpenSpec request**');
+      expect(body, label).toContain('**Explicit tspec request**');
       expect(body, label).toContain('stop before writing and ask');
     }
   });
 
   it('never lets any branch create the root as a side effect', () => {
     expect(PROJECT_ROOT_GUARD).toContain(
-      'Never run `openspec init` or create `openspec/` files as a side effect'
+      'Never run `tspec init` or create `tspec/` files as a side effect'
     );
   });
 
-  it('contains no obsolete openspec worktree references in deployed workflow templates', () => {
+  it('contains no obsolete tspec worktree references in deployed workflow templates', () => {
     for (const [label, body] of renderedBodies()) {
-      expect(body, label).not.toContain('openspec worktree');
+      expect(body, label).not.toContain('tspec worktree');
     }
     const router = getSkillTemplates().find(({ workflowId }) => workflowId === 'router')!;
-    expect(router.template.instructions).not.toContain('openspec worktree');
+    expect(router.template.instructions).not.toContain('tspec worktree');
   });
 
   it('precedes every command block and write instruction it guards', () => {
     const writeMarkers = [
       '```', // any command block, whatever the language tag
-      'openspec new change',
-      'openspec archive',
-      'openspec sync',
-      'openspec instructions',
-      'openspec validate',
+      'tspec new change',
+      'tspec archive',
+      'tspec sync',
+      'tspec instructions',
+      'tspec change validate',
     ];
 
     for (const [label, body] of renderedBodies()) {
@@ -162,9 +162,9 @@ describe('project root guard', () => {
     }
   });
 
-  it('scopes every deployed skill description to OpenSpec', () => {
+  it('scopes every deployed skill description to tspec', () => {
     for (const { template, dirName } of getSkillTemplates()) {
-      expect(template.description, dirName).toContain('OpenSpec');
+      expect(template.description, dirName).toContain('tspec');
     }
   });
 });

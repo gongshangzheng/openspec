@@ -38,12 +38,10 @@ import { gitOriginUrl, repoNameFromGitUrl } from './store/git.js';
 import { toKebabCase, isKebabId } from './id.js';
 import { inspectOpenSpecRoot } from './openspec-root.js';
 import {
-  findLegacyOpenSpecRootSync,
   findRepoPlanningRootSync,
   type PlanningHome,
 } from './planning-home.js';
 import {
-  formatLegacyOpenSpecError,
   resolvePlanningDir,
   resolvePlanningRootPath,
   type PlanningDirOverrideOptions,
@@ -497,18 +495,6 @@ export async function resolveOpenSpecRoot(
   }
   if (nearestRoot) {
     return resolveNearestOrDeclaredRoot(nearestRoot, options.globalDataDir, overrideOptions);
-  }
-
-  const legacyRoot = findLegacyOpenSpecRootSync(startPath, planningDir);
-  if (legacyRoot) {
-    throw new RootSelectionError(
-      formatLegacyOpenSpecError(legacyRoot, planningDir),
-      'legacy_openspec_dir',
-      {
-        target: 'tspec.root',
-        fix: `Move ${path.join(legacyRoot, 'openspec')} to ${path.join(legacyRoot, planningDir)} manually, then rerun the command.`,
-      }
-    );
   }
 
   // Machine-level fallback: a global defaultStore is consulted only after

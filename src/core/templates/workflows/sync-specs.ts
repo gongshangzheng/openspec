@@ -12,7 +12,7 @@ import { LIVING_CHANGE_GUIDANCE } from '../../org-authoring-guidance.js';
 export function getSyncSpecsSkillTemplate(): SkillTemplate {
   return {
     name: 'openspec-sync-specs',
-    description: 'Sync delta specs from an OpenSpec change to main specs. Use when the user wants to update main specs with changes from a delta spec, without archiving the change. Also use when the user says "tspec sync" or "opsx sync".',
+    description: 'Sync delta specs from an tspec change to main specs. Use when the user wants to update main specs with changes from a delta spec, without archiving the change. Also use when the user says "tspec sync" or "opsx sync".',
     instructions: `Sync delta specs from a change to main specs.
 
 ${LIVING_CHANGE_GUIDANCE}

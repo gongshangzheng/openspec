@@ -4,8 +4,6 @@ import * as path from 'node:path';
 import { FileSystemUtils } from '../utils/file-system.js';
 import { getDefaultSchema } from './global-config.js';
 import {
-  formatLegacyOpenSpecError,
-  hasLegacyOpenSpecDir,
   resolvePlanningDir,
   resolvePlanningRootPath,
   type PlanningDirOverrideOptions,
@@ -72,15 +70,6 @@ export function findRepoPlanningRootSync(
   );
 }
 
-export function findLegacyOpenSpecRootSync(
-  startPath = process.cwd(),
-  planningDir: string = resolvePlanningDir()
-): string | null {
-  return findNearestAncestor(startPath, (dirPath) =>
-    hasLegacyOpenSpecDir(dirPath, planningDir)
-  );
-}
-
 function repoPlanningHome(
   repoRoot: string,
   options: PlanningDirOverrideOptions = {}
@@ -105,11 +94,6 @@ export function resolveCurrentPlanningHomeSync(
 
   if (repoRoot) {
     return repoPlanningHome(repoRoot, { overrideDir: planningDir });
-  }
-
-  const legacyRoot = findLegacyOpenSpecRootSync(searchStart, planningDir);
-  if (legacyRoot) {
-    throw new Error(formatLegacyOpenSpecError(legacyRoot, planningDir));
   }
 
   if (options.allowImplicitRepoRoot === false) {
