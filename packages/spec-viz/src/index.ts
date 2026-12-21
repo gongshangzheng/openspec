@@ -1,44 +1,11 @@
+import type { GraphOverlay, GraphSnapshot } from './contract/index.js';
+
+export * from './contract/index.js';
+export * from './host/index.js';
+export * from './views/index.js';
+export * from './static-host/index.js';
+
 export type SchemaVersion = 1;
-
-export interface ChangeIdentity {
-  readonly id: string;
-  readonly title: string;
-}
-
-export interface SnapshotNode {
-  readonly id: string;
-  readonly parentId?: string;
-  readonly kind: string;
-  readonly title: string;
-  readonly status?: string;
-  readonly data?: Readonly<Record<string, unknown>>;
-}
-
-export interface SnapshotEdge {
-  readonly id: string;
-  readonly from: string;
-  readonly to: string;
-  readonly kind: string;
-  readonly label?: string;
-  readonly status?: string;
-}
-
-export interface GraphSnapshot {
-  readonly schemaVersion: SchemaVersion;
-  readonly change: ChangeIdentity;
-  readonly revision: string;
-  readonly nodes: readonly SnapshotNode[];
-  readonly edges: readonly SnapshotEdge[];
-  readonly graphs?: Readonly<Record<string, unknown>>;
-}
-
-export interface GraphOverlay {
-  readonly schemaVersion: SchemaVersion;
-  readonly change: ChangeIdentity;
-  readonly baseRevision: string;
-  readonly producedAt: string;
-  readonly nodes: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
-}
 
 export type ThemeMode = 'dark' | 'light' | 'system';
 
@@ -48,9 +15,6 @@ export interface ThemeOverrides {
   readonly mode?: ThemeMode;
   readonly variables?: Partial<Record<LtgThemeVariable, string>>;
 }
-
-export const themeRootClass = 'ltg-root';
-export const themeAttribute = 'data-ltg-theme';
 
 export type IconCategory =
   | 'taskStatus'
