@@ -22,8 +22,8 @@ describe('tspec task evidence, done, reopen, and ready CLI commands', () => {
   let sourcePath: string;
 
   const initialSource = [
-    '#+OPENSPEC_TASK_MODEL: leaf-v1',
-    '#+TODO: TODO DOING | DONE CANCELLED',
+    '#+TSPEC_TASK_MODEL: leaf-v1',
+    '#+TODO: TODO DOING VERIFY | DONE CANCELLED',
     '* TODO Build',
     ':PROPERTIES:',
     ':ID: build',
@@ -31,6 +31,7 @@ describe('tspec task evidence, done, reopen, and ready CLI commands', () => {
     '** TODO Core parser',
     ':PROPERTIES:',
     ':ID: parser',
+    ':DRIVER: driver-1',
     ':END:',
     'Implement parser',
     '*** Acceptance Criteria',
@@ -39,6 +40,7 @@ describe('tspec task evidence, done, reopen, and ready CLI commands', () => {
     '** TODO CLI integration',
     ':PROPERTIES:',
     ':ID: cli',
+    ':DRIVER: driver-2',
     ':DEPENDS_ON: parser',
     ':END:',
     'Wire CLI flags',
@@ -49,7 +51,7 @@ describe('tspec task evidence, done, reopen, and ready CLI commands', () => {
 
   beforeEach(async () => {
     cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-task-ev-cmd-'));
-    changeDir = path.join(cwd, 'openspec', 'changes', 'demo');
+    changeDir = path.join(cwd, 'tspec', 'changes', 'demo');
     await fs.mkdir(changeDir, { recursive: true });
     await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
     sourcePath = path.join(changeDir, 'tasks.org');
@@ -60,13 +62,14 @@ describe('tspec task evidence, done, reopen, and ready CLI commands', () => {
     await fs.rm(cwd, { recursive: true, force: true });
   });
 
-  it('requires a native leaf to start and pass its current acceptance criteria before completion', async () => {
+  it('requires a native leaf to start, submit to VERIFY, and pass independent acceptance', async () => {
     const source = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
-      '#+TODO: TODO DOING | DONE CANCELLED',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING VERIFY | DONE CANCELLED',
       '* TODO Work',
       ':PROPERTIES:',
       ':ID: work',
+      ':DRIVER: driver-1',
       ':END:',
       '** Acceptance Criteria',
       'Current criteria',
@@ -74,48 +77,50 @@ describe('tspec task evidence, done, reopen, and ready CLI commands', () => {
     ].join('\n');
     await fs.writeFile(sourcePath, source);
     const run = (args: string[]) => runCLI(['task', ...args, '--change', 'demo', '--json'], { cwd });
-    const done = () => run(['done', 'id:work']);
-    expect(JSON.parse((await done()).stdout).status[0].code).toBe('task_not_doing');
+    const accept = () => run(['accept', 'id:work', '--recorder', 'tester-1']);
+    expect(JSON.parse((await accept()).stdout).status[0].code).toBe('task_not_verify');
     expect(await fs.readFile(sourcePath, 'utf8')).toBe(source);
     expect((await run(['start', 'id:work'])).exitCode).toBe(0);
     const started = await fs.readFile(sourcePath, 'utf8');
-    expect(JSON.parse((await done()).stdout).status[0].code).toBe('missing_evidence');
+    expect(JSON.parse((await accept()).stdout).status[0].code).toBe('task_not_verify');
     expect(await fs.readFile(sourcePath, 'utf8')).toBe(started);
-    expect((await run(['evidence', 'id:work', '--result', 'pass', '--body', 'Tested current behavior'])).exitCode).toBe(0);
-    const completed = await done();
+    expect((await run(['submit', 'id:work'])).exitCode).toBe(0);
+    const completed = await accept();
     expect(completed.exitCode, completed.stdout + completed.stderr).toBe(0);
-    expect(await fs.readFile(sourcePath, 'utf8')).toContain('* DONE Work\n');
+    const content = await fs.readFile(sourcePath, 'utf8');
+    expect(content).toContain('* DONE Work\n');
+    expect(content).toContain(':RECORDER: tester-1');
   });
 
-  it('derives parent delivery purely from leaf outcomes and rejects parent evidence or done', async () => {
+  it('derives parent delivery purely from leaf outcomes and rejects parent evidence or acceptance', async () => {
     const fixture = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
-      '#+TODO: TODO DOING | DONE CANCELLED',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING VERIFY | DONE CANCELLED',
       '* DOING Parent', ':PROPERTIES:', ':ID: parent', ':END:',
       '** CANCELLED Optional work', ':PROPERTIES:', ':ID: optional', ':END:', '*** Cancellation', 'Not needed.',
-      '** DOING Required work', ':PROPERTIES:', ':ID: required', ':END:', '*** Acceptance Criteria', 'Required passes', '',
+      '** DOING Required work', ':PROPERTIES:', ':ID: required', ':DRIVER: driver-1', ':END:', '*** Acceptance Criteria', 'Required passes', '',
     ].join('\n');
     const run = (args: string[]) => runCLI(['task', ...args, '--change', 'demo', '--json'], { cwd });
     await fs.writeFile(sourcePath, fixture);
     expect(JSON.parse((await run(['evidence', 'id:parent', '--result', 'pass', '--body', 'No'])).stdout).status[0].code).toBe('parent_task_no_evidence');
-    expect(JSON.parse((await run(['done', 'id:parent'])).stdout).status[0].code).toBe('parent_task_not_completable');
-    expect((await run(['evidence', 'id:required', '--result', 'pass', '--body', 'Actual result'])).exitCode).toBe(0);
-    expect((await run(['done', 'id:required'])).exitCode).toBe(0);
+    expect(JSON.parse((await run(['accept', 'id:parent', '--recorder', 'tester-1'])).stdout).status[0].code).toBe('parent_task_not_acceptable');
+    expect((await run(['submit', 'id:required'])).exitCode).toBe(0);
+    expect((await run(['accept', 'id:required', '--recorder', 'tester-1'])).exitCode).toBe(0);
     expect(JSON.parse((await run(['ready'])).stdout)).toMatchObject({ ready: true, verifiedDoneCount: 1 });
   });
 
   it('reopens delivered ancestors when reopening a child and blocks downstream until re-verified', async () => {
     const source = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Parent', ':PROPERTIES:', ':ID: parent', ':END:',
-      '** DOING Child', ':PROPERTIES:', ':ID: child', ':END:', '*** Acceptance Criteria', 'Child works',
+      '** DOING Child', ':PROPERTIES:', ':ID: child', ':DRIVER: driver-1', ':END:', '*** Acceptance Criteria', 'Child works',
       '* TODO Downstream', ':PROPERTIES:', ':ID: downstream', ':DEPENDS_ON: parent', ':END:', '',
     ].join('\n');
     await fs.writeFile(sourcePath, source);
     const run = (args: string[]) => runCLI(['task', ...args, '--change', 'demo', '--json'], { cwd });
-    expect((await run(['evidence', 'id:child', '--result', 'pass', '--body', 'Original child check'])).exitCode).toBe(0);
-    expect((await run(['done', 'id:child'])).exitCode).toBe(0);
+    expect((await run(['submit', 'id:child'])).exitCode).toBe(0);
+    expect((await run(['accept', 'id:child', '--recorder', 'tester-1'])).exitCode).toBe(0);
     const reopen = await run(['reopen', 'id:child', '--reason', 'Need to revise child']);
     expect(reopen.exitCode, reopen.stderr + reopen.stdout).toBe(0);
     expect(JSON.parse(reopen.stdout).details).toMatchObject({ dependentTaskIds: ['downstream'] });
@@ -127,23 +132,23 @@ describe('tspec task evidence, done, reopen, and ready CLI commands', () => {
     expect(blockedDownstream.exitCode).toBe(1);
     expect(JSON.parse(blockedDownstream.stdout).status[0].code).toBe('unsatisfied_dependency');
     expect((await run(['start', 'id:child'])).exitCode).toBe(0);
-    expect((await run(['evidence', 'id:child', '--result', 'pass', '--body', 'Revised child check'])).exitCode).toBe(0);
-    expect((await run(['done', 'id:child'])).exitCode).toBe(0);
+    expect((await run(['submit', 'id:child'])).exitCode).toBe(0);
+    expect((await run(['accept', 'id:child', '--recorder', 'tester-1'])).exitCode).toBe(0);
     expect(JSON.parse((await run(['next'])).stdout).next).toMatchObject({ state: 'ready', id: 'downstream' });
   }, 30_000);
 
   it('reports raw DONE, verified DONE, cancelled, and closed counts separately for native tasks', async () => {
     const source = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
-      '#+TODO: TODO DOING | DONE CANCELLED',
-      '* DOING Deliver', ':PROPERTIES:', ':ID: deliver', ':END:', '** Acceptance Criteria', 'Works',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING VERIFY | DONE CANCELLED',
+      '* DOING Deliver', ':PROPERTIES:', ':ID: deliver', ':DRIVER: driver-1', ':END:', '** Acceptance Criteria', 'Works',
       '* TODO Skip', ':PROPERTIES:', ':ID: skip', ':END:',
       '* TODO Pending', ':PROPERTIES:', ':ID: pending', ':END:', '',
     ].join('\n');
     await fs.writeFile(sourcePath, source);
     const run = (args: string[]) => runCLI(['task', ...args, '--change', 'demo', '--json'], { cwd });
-    expect((await run(['evidence', 'id:deliver', '--result', 'pass', '--body', 'Validated'])).exitCode).toBe(0);
-    expect((await run(['done', 'id:deliver'])).exitCode).toBe(0);
+    expect((await run(['submit', 'id:deliver'])).exitCode).toBe(0);
+    expect((await run(['accept', 'id:deliver', '--recorder', 'tester-1'])).exitCode).toBe(0);
     expect((await run(['cancel', 'id:skip', '--reason', 'Not required'])).exitCode).toBe(0);
     const ready = await run(['ready']);
     expect(ready.exitCode).toBe(1);
@@ -156,11 +161,11 @@ describe('tspec task evidence, done, reopen, and ready CLI commands', () => {
     };
     expect(JSON.parse(ready.stdout)).toMatchObject(expected);
     expect(JSON.parse((await run(['list'])).stdout).progress).toEqual(expected);
-    const changes = await runCLI(['list', '--json'], { cwd });
+    const changes = await runCLI(['change', 'list', '--json'], { cwd });
     expect(JSON.parse(changes.stdout).changes).toContainEqual(expect.objectContaining({ name: 'demo', completedTasks: 2, totalTasks: 3 }));
   });
 
-  it('supports evidence, done (including idempotent and stale rejection), reopen with downstream warning, and ready exit codes in text and JSON', async () => {
+  it('supports evidence, submit/accept (including second-accept rejection), reopen with downstream warning, and ready exit codes in text and JSON', async () => {
     // Initially ready fails with exit 1.
     const initialReady = await runCLI(['task', 'ready', '--change', 'demo', '--json'], { cwd });
     expect(initialReady.exitCode).toBe(1);
@@ -192,9 +197,12 @@ describe('tspec task evidence, done, reopen, and ready CLI commands', () => {
     expect(partialRes.exitCode, partialRes.stderr + partialRes.stdout).toBe(0);
     expect(JSON.parse(partialRes.stdout).applied).toBe(true);
 
-    const blockedDone = await runCLI(['task', 'done', 'id:parser', '--change', 'demo', '--json'], { cwd });
-    expect(blockedDone.exitCode).toBe(1);
-    expect(JSON.parse(blockedDone.stdout).status[0].code).toBe('latest_evidence_not_pass');
+    const blockedAccept = await runCLI(
+      ['task', 'accept', 'id:parser', '--change', 'demo', '--recorder', 'tester-1', '--json'],
+      { cwd }
+    );
+    expect(blockedAccept.exitCode).toBe(1);
+    expect(JSON.parse(blockedAccept.stdout).status[0].code).toBe('task_not_verify');
 
     // Pass evidence then done for 1.1 and 1.2.
     expect(
@@ -220,17 +228,32 @@ describe('tspec task evidence, done, reopen, and ready CLI commands', () => {
       ).exitCode
     ).toBe(0);
 
-    const done1 = await runCLI(['task', 'done', 'id:parser', '--change', 'demo', '--json'], { cwd });
+    expect((await runCLI(['task', 'submit', 'id:parser', '--change', 'demo'], { cwd })).exitCode).toBe(0);
+    const done1 = await runCLI(
+      [
+        'task',
+        'accept',
+        'id:parser',
+        '--change',
+        'demo',
+        '--recorder',
+        'tester-1',
+        '--recorded-at',
+        '2026-11-29T12:01:30.000Z',
+        '--json',
+      ],
+      { cwd }
+    );
     expect(done1.exitCode).toBe(0);
     expect(JSON.parse(done1.stdout).changed).toBe(true);
 
-    // Idempotent done on 1.1 returns changed: false.
-    const idempotentDone1 = await runCLI(['task', 'done', 'id:parser', '--change', 'demo', '--json'], {
-      cwd,
-    });
-    expect(idempotentDone1.exitCode).toBe(0);
-    expect(JSON.parse(idempotentDone1.stdout).changed).toBe(false);
-    expect(JSON.parse(idempotentDone1.stdout).applied).toBe(false);
+    // A second accept on the DONE leaf is rejected without rewriting it.
+    const secondAccept = await runCLI(
+      ['task', 'accept', 'id:parser', '--change', 'demo', '--recorder', 'tester-1', '--json'],
+      { cwd }
+    );
+    expect(secondAccept.exitCode).toBe(1);
+    expect(JSON.parse(secondAccept.stdout).status[0].code).toBe('task_not_verify');
 
     expect((await runCLI(['task', 'start', 'id:cli', '--change', 'demo'], { cwd })).exitCode).toBe(0);
     expect(
@@ -253,7 +276,11 @@ describe('tspec task evidence, done, reopen, and ready CLI commands', () => {
         )
       ).exitCode
     ).toBe(0);
-    expect((await runCLI(['task', 'done', 'id:cli', '--change', 'demo'], { cwd })).exitCode).toBe(0);
+    expect((await runCLI(['task', 'submit', 'id:cli', '--change', 'demo'], { cwd })).exitCode).toBe(0);
+    expect(
+      (await runCLI(['task', 'accept', 'id:cli', '--change', 'demo', '--recorder', 'tester-2'], { cwd }))
+        .exitCode
+    ).toBe(0);
 
     const readyText = await runCLI(['task', 'ready', '--change', 'demo'], { cwd });
     expect(readyText.exitCode).toBe(0);
@@ -279,9 +306,12 @@ describe('tspec task evidence, done, reopen, and ready CLI commands', () => {
       'unsatisfied_dependency',
     ]);
 
-    const staleDone = await runCLI(['task', 'done', 'id:parser', '--change', 'demo', '--json'], { cwd });
-    expect(staleDone.exitCode).toBe(1);
-    expect(JSON.parse(staleDone.stdout).status[0].code).toBe('stale_evidence');
+    const staleAccept = await runCLI(
+      ['task', 'accept', 'id:parser', '--change', 'demo', '--recorder', 'tester-1', '--json'],
+      { cwd }
+    );
+    expect(staleAccept.exitCode).toBe(1);
+    expect(JSON.parse(staleAccept.stdout).status[0].code).toBe('task_not_verify');
 
     // Refresh pass evidence on 1.1 so it is delivered before testing reopen downstream impact.
     expect(
@@ -331,8 +361,8 @@ describe('tspec task evidence, done, reopen, and ready CLI commands', () => {
     expect(reopenAgain.exitCode).toBe(1);
   });
 
-  it('rejects non-Org changes and supports --store targeting', async () => {
-    const mdDir = path.join(cwd, 'openspec', 'changes', 'md-change');
+  it('rejects non-Org changes', async () => {
+    const mdDir = path.join(cwd, 'tspec', 'changes', 'md-change');
     await fs.mkdir(mdDir, { recursive: true });
     await fs.writeFile(path.join(mdDir, '.openspec.yaml'), 'schema: spec-driven\n');
     await fs.writeFile(path.join(mdDir, 'tasks.md'), '- [ ] MD task\n');
@@ -340,87 +370,6 @@ describe('tspec task evidence, done, reopen, and ready CLI commands', () => {
     const mdReady = await runCLI(['task', 'ready', '--change', 'md-change'], { cwd });
     expect(mdReady.exitCode).toBe(1);
     expect(mdReady.stderr + mdReady.stdout).toContain('does not use the Org workflow');
-
-    const storeRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-task-ev-store-'));
-    const xdgConfig = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-task-ev-cfg-'));
-    const xdgData = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-task-ev-data-'));
-    const outsideCwd = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-task-ev-out-'));
-    const env = { XDG_CONFIG_HOME: xdgConfig, XDG_DATA_HOME: xdgData };
-
-    try {
-      expect(
-        (
-          await runCLI(['store', 'setup', 'org-store', '--path', storeRoot, '--no-init-git', '--json'], {
-            cwd: outsideCwd,
-            env,
-          })
-        ).exitCode
-      ).toBe(0);
-      const storeChange = JSON.parse(
-        (
-          await runCLI(
-            ['new', 'change', 'stored', '--schema', 'spec-driven-org', '--store', 'org-store', '--json'],
-            { cwd: outsideCwd, env }
-          )
-        ).stdout
-      ).change;
-      await fs.writeFile(
-        path.join(storeChange.path, 'tasks.org'),
-        [
-          '#+OPENSPEC_TASK_MODEL: leaf-v1',
-          '#+TODO: TODO DOING | DONE CANCELLED',
-          '* DOING Store task',
-          ':PROPERTIES:',
-          ':ID: store-1',
-          ':END:',
-          '** Acceptance Criteria',
-          'Store check passes.',
-          '',
-        ].join('\n'),
-        'utf-8'
-      );
-
-      expect(
-        (
-          await runCLI(
-            [
-              'task',
-              'evidence',
-              'id:store-1',
-              '--change',
-              'stored',
-              '--store',
-              'org-store',
-              '--result',
-              'pass',
-              '--body',
-              'ok',
-            ],
-            { cwd: outsideCwd, env }
-          )
-        ).exitCode
-      ).toBe(0);
-      expect(
-        (
-          await runCLI(['task', 'done', 'id:store-1', '--change', 'stored', '--store', 'org-store'], {
-            cwd: outsideCwd,
-            env,
-          })
-        ).exitCode
-      ).toBe(0);
-      const storeReady = await runCLI(
-        ['task', 'ready', '--change', 'stored', '--store', 'org-store', '--json'],
-        { cwd: outsideCwd, env }
-      );
-      expect(storeReady.exitCode).toBe(0);
-      expect(JSON.parse(storeReady.stdout).ready).toBe(true);
-      expect(JSON.parse(storeReady.stdout).root.store_id).toBe('org-store');
-    } finally {
-      await fs.rm(storeRoot, { recursive: true, force: true });
-      await fs.rm(xdgConfig, { recursive: true, force: true });
-      await fs.rm(xdgData, { recursive: true, force: true });
-      await fs.rm(outsideCwd, { recursive: true, force: true });
-    }
   });
 });
 
@@ -430,14 +379,14 @@ describe('org-task-evidence (leaf-v1 leaf-only evidence and done)', () => {
   const leafModelHeader = [
     '#+TITLE: Leaf Tasks',
     '#+STARTUP: num',
-    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: leaf-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
     '',
   ].join('\n');
 
   beforeEach(async () => {
     cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-leaf-ev-cmd-'));
-    const changeDir = path.join(cwd, 'openspec', 'changes', 'leaf-ev');
+    const changeDir = path.join(cwd, 'tspec', 'changes', 'leaf-ev');
     await fs.mkdir(changeDir, { recursive: true });
     await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
     tasksFile = path.join(changeDir, 'tasks.org');
@@ -447,13 +396,13 @@ describe('org-task-evidence (leaf-v1 leaf-only evidence and done)', () => {
     await fs.rm(cwd, { recursive: true, force: true });
   });
 
-  it('rejects parent evidence and done while preserving BOM+CRLF and rejecting unverified/stale leaves', async () => {
+  it('rejects parent evidence and acceptance while preserving BOM+CRLF and rejecting non-VERIFY leaves', async () => {
     const bomCrlf =
       '\uFEFF' +
       [
         '#+TITLE: Leaf Tasks',
         '#+STARTUP: num',
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '',
         '* TODO Parent Scope',
@@ -463,6 +412,7 @@ describe('org-task-evidence (leaf-v1 leaf-only evidence and done)', () => {
         '** DOING Child Leaf',
         ':PROPERTIES:',
         ':ID: child-1',
+        ':DRIVER: driver-1',
         ':END:',
         '*** Acceptance Criteria',
         '- Current leaf check',
@@ -484,18 +434,18 @@ describe('org-task-evidence (leaf-v1 leaf-only evidence and done)', () => {
     expect(parentEv.exitCode).toBe(1);
     expect(JSON.parse(parentEv.stdout).status[0].code).toBe('parent_task_no_evidence');
 
-    const parentDone = await run(['done', 'id:parent-1']);
-    expect(parentDone.exitCode).toBe(1);
-    expect(JSON.parse(parentDone.stdout).status[0].code).toBe('parent_task_not_completable');
+    const parentAccept = await run(['accept', 'id:parent-1', '--recorder', 'tester-1']);
+    expect(parentAccept.exitCode).toBe(1);
+    expect(JSON.parse(parentAccept.stdout).status[0].code).toBe('parent_task_not_acceptable');
     expect(Buffer.compare(await fs.readFile(tasksFile), rawBytes)).toBe(0);
 
-    const missingEvDone = await run(['done', 'id:child-1']);
-    expect(missingEvDone.exitCode).toBe(1);
-    expect(JSON.parse(missingEvDone.stdout).status[0].code).toBe('missing_evidence');
+    const notVerifyAccept = await run(['accept', 'id:child-1', '--recorder', 'tester-1']);
+    expect(notVerifyAccept.exitCode).toBe(1);
+    expect(JSON.parse(notVerifyAccept.stdout).status[0].code).toBe('task_not_verify');
     expect(Buffer.compare(await fs.readFile(tasksFile), rawBytes)).toBe(0);
   }, 20_000);
 
-  it('appends leaf evidence, rejects blocked/stale completion, and materializes ancestor headings', async () => {
+  it('appends leaf evidence, rejects blocked acceptance, and materializes ancestor headings', async () => {
     const content = [
       leafModelHeader,
       '* DONE Upstream Unverified',
@@ -512,6 +462,7 @@ describe('org-task-evidence (leaf-v1 leaf-only evidence and done)', () => {
       '** DOING Child Leaf',
       ':PROPERTIES:',
       ':ID: child-1',
+      ':DRIVER: driver-1',
       ':END:',
       '*** Acceptance Criteria',
       '- Leaf passes v1',
@@ -533,19 +484,20 @@ describe('org-task-evidence (leaf-v1 leaf-only evidence and done)', () => {
     await fs.writeFile(tasksFile, content, 'utf-8');
     const run = (args: string[]) => runCLI(['task', ...args, '--change', 'leaf-ev', '--json'], { cwd });
 
-    // Appending pass evidence on leaf preserves history and still rejects done because ancestor depends on unverified upstream-1.
+    // Appending pass evidence on leaf preserves history; submission moves it to VERIFY, but acceptance is blocked because ancestor depends on unverified upstream-1.
     expect(
       (await run(['evidence', 'id:child-1', '--result', 'pass', '--body', 'Leaf verified v1'])).exitCode
     ).toBe(0);
-    const blockedDone = await run(['done', 'id:child-1']);
-    expect(blockedDone.exitCode).toBe(1);
-    expect(JSON.parse(blockedDone.stdout).status[0].code).toBe('unsatisfied_dependency');
+    expect((await run(['submit', 'id:child-1'])).exitCode).toBe(0);
+    const blockedAccept = await run(['accept', 'id:child-1', '--recorder', 'tester-1']);
+    expect(blockedAccept.exitCode).toBe(1);
+    expect(JSON.parse(blockedAccept.stdout).status[0].code).toBe('unsatisfied_dependency');
 
-    // Verify upstream-1, then complete child-1 -> derives parent-1 delivery and materializes its title.
+    // Verify upstream-1, then accept child-1 -> derives parent-1 delivery and materializes its title.
     expect(
       (await run(['evidence', 'id:upstream-1', '--result', 'pass', '--body', 'Upstream verified'])).exitCode
     ).toBe(0);
-    const doneRes = await run(['done', 'id:child-1']);
+    const doneRes = await run(['accept', 'id:child-1', '--recorder', 'tester-1']);
     expect(doneRes.exitCode, doneRes.stderr + doneRes.stdout).toBe(0);
     expect(JSON.parse(doneRes.stdout).details.deliveredAncestors).toEqual(['parent-1']);
 
@@ -571,7 +523,7 @@ describe('org-task-evidence (leaf-v1 reopen)', () => {
 
   beforeEach(async () => {
     cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-leaf-reopen-cmd-'));
-    const changeDir = path.join(cwd, 'openspec', 'changes', 'leaf-reopen');
+    const changeDir = path.join(cwd, 'tspec', 'changes', 'leaf-reopen');
     await fs.mkdir(changeDir, { recursive: true });
     await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
     tasksFile = path.join(changeDir, 'tasks.org');
@@ -587,7 +539,7 @@ describe('org-task-evidence (leaf-v1 reopen)', () => {
       [
         '#+TITLE: Leaf Tasks',
         '#+STARTUP: num',
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '',
         '* DONE Parent Scope',
@@ -597,6 +549,7 @@ describe('org-task-evidence (leaf-v1 reopen)', () => {
         '** DOING Work Leaf',
         ':PROPERTIES:',
         ':ID: leaf-1',
+        ':DRIVER: driver-1',
         ':END:',
         '*** Acceptance Criteria',
         '- Verify leaf-1',
@@ -611,9 +564,10 @@ describe('org-task-evidence (leaf-v1 reopen)', () => {
 
     const run = (args: string[]) => runCLI(['task', ...args, '--change', 'leaf-reopen', '--json'], { cwd });
 
-    // Deliver leaf-1 properly via evidence + done first.
+    // Deliver leaf-1 properly via evidence, submit, and independent acceptance first.
     expect((await run(['evidence', 'id:leaf-1', '--result', 'pass', '--body', 'Initial pass'])).exitCode).toBe(0);
-    expect((await run(['done', 'id:leaf-1'])).exitCode).toBe(0);
+    expect((await run(['submit', 'id:leaf-1'])).exitCode).toBe(0);
+    expect((await run(['accept', 'id:leaf-1', '--recorder', 'tester-1'])).exitCode).toBe(0);
 
     const beforeReopenBytes = await fs.readFile(tasksFile);
 
@@ -660,12 +614,13 @@ describe('org-task-evidence (leaf-v1 reopen)', () => {
     expect(JSON.parse(blockedDown.stdout).status[0].code).toBe('unsatisfied_dependency');
 
     expect((await run(['start', 'id:leaf-1'])).exitCode).toBe(0);
-    const doneBlocked = await run(['done', 'id:leaf-1']);
-    expect(doneBlocked.exitCode).toBe(1);
-    expect(JSON.parse(doneBlocked.stdout).status[0].code).toBe('latest_evidence_not_pass');
+    const acceptBlocked = await run(['accept', 'id:leaf-1', '--recorder', 'tester-1']);
+    expect(acceptBlocked.exitCode).toBe(1);
+    expect(JSON.parse(acceptBlocked.stdout).status[0].code).toBe('task_not_verify');
 
     expect((await run(['evidence', 'id:leaf-1', '--result', 'pass', '--body', 'Fixed regression'])).exitCode).toBe(0);
-    expect((await run(['done', 'id:leaf-1'])).exitCode).toBe(0);
+    expect((await run(['submit', 'id:leaf-1'])).exitCode).toBe(0);
+    expect((await run(['accept', 'id:leaf-1', '--recorder', 'tester-1'])).exitCode).toBe(0);
   }, 30_000);
 
   it('atomically reopens and continues into DOING with start guidance when prerequisites hold, and rejects cleanly when blocked or stale', async () => {
@@ -674,7 +629,7 @@ describe('org-task-evidence (leaf-v1 reopen)', () => {
       [
         '#+TITLE: Leaf Tasks',
         '#+STARTUP: num',
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '',
         '* DONE Upstream Prereq',
@@ -691,6 +646,7 @@ describe('org-task-evidence (leaf-v1 reopen)', () => {
         '** DOING Work Leaf',
         ':PROPERTIES:',
         ':ID: leaf-1',
+        ':DRIVER: driver-1',
         ':END:',
         '*** Acceptance Criteria',
         '- Verify leaf-1',
@@ -708,7 +664,8 @@ describe('org-task-evidence (leaf-v1 reopen)', () => {
     // Deliver upstream and leaf-1 first.
     expect((await run(['evidence', 'id:up-1', '--result', 'pass', '--body', 'Upstream pass'])).exitCode).toBe(0);
     expect((await run(['evidence', 'id:leaf-1', '--result', 'pass', '--body', 'Leaf initial pass'])).exitCode).toBe(0);
-    expect((await run(['done', 'id:leaf-1'])).exitCode).toBe(0);
+    expect((await run(['submit', 'id:leaf-1'])).exitCode).toBe(0);
+    expect((await run(['accept', 'id:leaf-1', '--recorder', 'tester-1'])).exitCode).toBe(0);
 
     // Position-based reopen --continue preview emits no guidance and leaves disk intact.
     const beforePreviewBytes = await fs.readFile(tasksFile);
@@ -760,14 +717,15 @@ describe('org-task-evidence (leaf-v1 reopen)', () => {
     expect(afterContinueText).toContain('** DOING Work Leaf\r\n');
     expect(afterContinueText).toContain('Atomic rework');
 
-    // Old pass record cannot satisfy done until fresh pass evidence is added.
-    const blockedDone = await run(['done', 'id:leaf-1']);
-    expect(blockedDone.exitCode).toBe(1);
-    expect(JSON.parse(blockedDone.stdout).status[0].code).toBe('latest_evidence_not_pass');
+    // A reopened DOING leaf cannot be accepted until it is submitted to VERIFY again.
+    const blockedAccept = await run(['accept', 'id:leaf-1', '--recorder', 'tester-1']);
+    expect(blockedAccept.exitCode).toBe(1);
+    expect(JSON.parse(blockedAccept.stdout).status[0].code).toBe('task_not_verify');
 
     // Re-deliver leaf-1, then reopen upstream so ancestor prerequisite fails; reopen --continue must reject whole op.
     expect((await run(['evidence', 'id:leaf-1', '--result', 'pass', '--body', 'Fresh pass'])).exitCode).toBe(0);
-    expect((await run(['done', 'id:leaf-1'])).exitCode).toBe(0);
+    expect((await run(['submit', 'id:leaf-1'])).exitCode).toBe(0);
+    expect((await run(['accept', 'id:leaf-1', '--recorder', 'tester-1'])).exitCode).toBe(0);
     expect((await run(['reopen', 'id:up-1', '--reason', 'Break upstream'])).exitCode).toBe(0);
 
     const beforeBlockedBytes = await fs.readFile(tasksFile);
@@ -781,7 +739,7 @@ describe('org-task-evidence (leaf-v1 reopen)', () => {
     const content = [
       '#+TITLE: Leaf Tasks',
       '#+STARTUP: num',
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
       '',
       '* TODO Parent Scope',
@@ -902,7 +860,7 @@ describe('CLI status and evidence mutations refresh persisted task-graph.json', 
 
   beforeEach(async () => {
     cwd = realpathSync.native(await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-status-graph-cli-')));
-    changeDir = path.join(cwd, 'openspec', 'changes', 'status-graph');
+    changeDir = path.join(cwd, 'tspec', 'changes', 'status-graph');
     await fs.mkdir(changeDir, { recursive: true });
     await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
     tasksFile = path.join(changeDir, 'tasks.org');
@@ -913,7 +871,7 @@ describe('CLI status and evidence mutations refresh persisted task-graph.json', 
       [
         '#+TITLE: Status Graph CLI Tasks',
         '#+STARTUP: num',
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '',
         '* TODO Parent Scope',
@@ -923,6 +881,7 @@ describe('CLI status and evidence mutations refresh persisted task-graph.json', 
         '** TODO First Leaf',
         ':PROPERTIES:',
         ':ID: a1',
+        ':DRIVER: driver-1',
         ':END:',
         '*** Acceptance Criteria',
         '- Pass a1 checks',
@@ -980,7 +939,7 @@ describe('CLI status and evidence mutations refresh persisted task-graph.json', 
     return { sourceSha, rawGraph, graph: validated.graph, cachedGraphFile };
   };
 
-  it('refreshes task-graph.json across next --start, start, evidence, done, reopen, reopen --continue, and cancel while leaving preview non-writing', async () => {
+  it('refreshes task-graph.json across next --start, start, evidence, submit, accept, reopen, reopen --continue, and cancel while leaving preview non-writing', async () => {
     const run = (args: string[]) => runCLI(['task', ...args, '--change', 'status-graph', '--json'], { cwd });
 
     // Preview on start does not create task-graph.json.
@@ -1057,12 +1016,15 @@ describe('CLI status and evidence mutations refresh persisted task-graph.json', 
     });
     expect(afterEvPass.rawGraph).not.toContain('CLI_PROSE_SECRET_PASS');
 
-    // 4. done refreshes delivery & unblocks downstream b1.
-    const donePreview = await run(['done', 'id:a1', '--preview']);
-    expect(donePreview.exitCode).toBe(0);
-    expect(computeOrgTaskSourceSha256(await fs.readFile(tasksFile))).toBe(afterEvPass.sourceSha);
+    // 4. submit moves to VERIFY and accept refreshes delivery & unblocks downstream b1.
+    expect((await run(['submit', 'id:a1'])).exitCode).toBe(0);
+    const afterSubmit = await assertDiskGraphMatches();
+    expect(afterSubmit.graph.nodes.find((n) => n.taskId === 'a1')?.state).toBe('VERIFY');
+    const acceptPreview = await run(['accept', 'id:a1', '--recorder', 'tester-1', '--preview']);
+    expect(acceptPreview.exitCode).toBe(0);
+    expect(computeOrgTaskSourceSha256(await fs.readFile(tasksFile))).toBe(afterSubmit.sourceSha);
 
-    const doneRes = await run(['done', 'id:a1']);
+    const doneRes = await run(['accept', 'id:a1', '--recorder', 'tester-1']);
     expect(doneRes.exitCode).toBe(0);
     const doneJson = JSON.parse(doneRes.stdout);
     const afterDone = await assertDiskGraphMatches();
@@ -1090,14 +1052,15 @@ describe('CLI status and evidence mutations refresh persisted task-graph.json', 
     const readyAfterReopen = JSON.parse((await run(['ready'])).stdout);
     expect(readyAfterReopen.ready).toBe(false);
 
-    // 6. start + fresh pass + done restores downstream readiness cleanly.
+    // 6. start + fresh pass + submit + accept restores downstream readiness cleanly.
     const restart = await run(['start', 'id:a1']);
     expect(restart.exitCode).toBe(0);
     const afterRestart = await assertDiskGraphMatches();
     expect(afterRestart.graph.nodes.find((n) => n.taskId === 'a1')?.state).toBe('DOING');
 
     expect((await run(['evidence', 'id:a1', '--result', 'pass', '--body', 'Fixed'])).exitCode).toBe(0);
-    expect((await run(['done', 'id:a1'])).exitCode).toBe(0);
+    expect((await run(['submit', 'id:a1'])).exitCode).toBe(0);
+    expect((await run(['accept', 'id:a1', '--recorder', 'tester-1'])).exitCode).toBe(0);
     const afterRecover = await assertDiskGraphMatches();
     expect(afterRecover.graph.nodes.find((n) => n.taskId === 'b1')?.entry.ready).toBe(true);
 

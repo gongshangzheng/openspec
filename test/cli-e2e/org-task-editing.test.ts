@@ -7,7 +7,7 @@ import { computeCriteriaSha256 } from '../../src/core/org-task-evidence.js';
 import { parseOrgTasksDocument } from '../../src/core/parsers/org-tasks.js';
 import { runCLI } from '../helpers/run-cli.js';
 
-it('completes the cross-platform Org task editing journey from nested cwd and --store without affecting Markdown', async () => {
+it('completes the cross-platform Org task editing journey from nested cwd without affecting Markdown', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-task-edit-e2e-'));
   const nested = path.join(root, 'packages', 'feature');
   const outsideCwd = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-task-edit-outside-'));
@@ -52,8 +52,8 @@ it('completes the cross-platform Org task editing journey from nested cwd and --
     const templates = await runJson(['templates', '--schema', 'spec-driven-org'], root);
     const templateContent = await fs.readFile(templates.tasks.path, 'utf-8');
     expect(templateContent).toMatch(/^#\+STARTUP: num\r?$/m);
-    expect(templateContent).toMatch(/^#\+OPENSPEC_TASK_MODEL: leaf-v1\r?$/m);
-    expect(templateContent).toMatch(/^#\+TODO: TODO DOING WAITING \| DONE CANCELLED ABORTED\r?$/m);
+    expect(templateContent).toMatch(/^#\+TSPEC_TASK_MODEL: leaf-v1\r?$/m);
+    expect(templateContent).toMatch(/^#\+TODO: TODO DOING VERIFY WAITING \| DONE CANCELLED ABORTED\r?$/m);
     expect(templateContent).toMatch(/^\* TODO Deployment\r?\n:PROPERTIES:\r?\n:ID: [a-f0-9-]{36}\r?\n:END:\r?\n[^\n*]+\r?\n\r?\n\*\* TODO /m);
     expect(templateContent).toMatch(/^:ID: [a-f0-9-]{36}\r?$/m);
     expect(templateContent).not.toContain(':TASK_ID:');
@@ -71,8 +71,8 @@ it('completes the cross-platform Org task editing journey from nested cwd and --
       [
         '#+TITLE: Tasks',
         '#+STARTUP: num',
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
-        '#+TODO: TODO DOING | DONE CANCELLED',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TODO: TODO DOING VERIFY | DONE CANCELLED',
         '',
         '* TODO Build',
         ':PROPERTIES:',
@@ -261,61 +261,6 @@ it('completes the cross-platform Org task editing journey from nested cwd and --
     });
     expect(await fs.readFile(mdTasksPath, 'utf-8')).toBe('- [ ] Markdown item\n');
 
-    // 8. Verify --store cross-directory writes from an unrelated cwd.
-    expect(
-      (
-        await runCLI(
-          ['store', 'setup', 'orgstore', '--path', storeRoot, '--no-init-git', '--json'],
-          { cwd: outsideCwd, env: sharedEnv }
-        )
-      ).exitCode
-    ).toBe(0);
-    const storeChange = (
-      await runJson(
-        ['new', 'change', 'remote-org', '--schema', 'spec-driven-org', '--store', 'orgstore'],
-        outsideCwd
-      )
-    ).change;
-    const storeTasksPath = path.join(storeChange.path, 'tasks.org');
-    await fs.writeFile(
-      storeTasksPath,
-      [
-        '#+TITLE: Tasks',
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
-        '#+TODO: TODO DOING | DONE CANCELLED',
-        '',
-        '* TODO Root Leaf',
-        ':PROPERTIES:',
-        ':ID: root-1',
-        ':END:',
-        '** Acceptance Criteria',
-        'Done',
-        '',
-      ].join('\n'),
-      'utf-8'
-    );
-    await confirmMutation(
-      [
-        'task',
-        'create',
-        '--change',
-        'remote-org',
-        '--id',
-        '2',
-        '--title',
-        'Store task',
-        '--depends-on',
-        'id:root-1',
-        '--store',
-        'orgstore',
-      ],
-      outsideCwd
-    );
-    const storeList = (
-      await runJson(['task', 'list', '--change', 'remote-org', '--store', 'orgstore'], outsideCwd)
-    ).tasks;
-    expect(storeList.map((t: { title: string }) => t.title)).toHaveLength(2);
-    expect(await fs.readFile(storeTasksPath, 'utf-8')).toMatch(/^\* TODO Store task\r?$/m);
   } finally {
     await fs.rm(root, { recursive: true, force: true });
     await fs.rm(outsideCwd, { recursive: true, force: true });
@@ -342,7 +287,7 @@ it('creates a brand-new spec-driven-org change with Day-0 check-id/create using 
     const freshChange = (await runJson(['new', 'change', 'fresh-org', '--schema', 'spec-driven-org'])).change;
     const freshTasksPath = path.join(freshChange.path, 'tasks.org');
 
-    const initialList = await runJson(['list']);
+    const initialList = await runJson(['change', 'list']);
     expect(initialList.changes).toEqual([
       expect.objectContaining({ name: 'fresh-org', completedTasks: 0, totalTasks: 0, status: 'no-tasks' }),
     ]);
@@ -419,13 +364,13 @@ it('creates a brand-new spec-driven-org change with Day-0 check-id/create using 
     expect(createLeafApplied.applied).toBe(true);
 
     const generatedBytes = await fs.readFile(freshTasksPath, 'utf-8');
-    expect(generatedBytes).toContain('#+OPENSPEC_TASK_MODEL: leaf-v1\n');
-    expect(generatedBytes).toContain('#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED\n');
+    expect(generatedBytes).toContain('#+TSPEC_TASK_MODEL: leaf-v1\n');
+    expect(generatedBytes).toContain('#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED\n');
     expect(generatedBytes).toContain('\nImplement Day-0 behavior.\n*** Acceptance Criteria\nTests pass');
     expect(generatedBytes).not.toMatch(/^\*+ Description$/m);
     expect(parseOrgTasksDocument(generatedBytes, freshTasksPath).tasks).toHaveLength(2);
 
-    expect((await runJson(['list'])).changes).toEqual([
+    expect((await runJson(['change', 'list'])).changes).toEqual([
       expect.objectContaining({ name: 'fresh-org', completedTasks: 0, totalTasks: 1, status: 'in-progress' }),
     ]);
     expect((await runJson(['status', '--change', 'fresh-org'])).schemaName).toBe('spec-driven-org');
@@ -447,11 +392,11 @@ it('creates a brand-new spec-driven-org change with Day-0 check-id/create using 
     ]) {
       const res = await runCLI(args, { cwd: root, env: sharedEnv });
       expect(res.exitCode, `${args.join(' ')} unexpectedly succeeded`).not.toBe(0);
-      expect(res.stdout + res.stderr).toContain('missing #+OPENSPEC_TASK_MODEL: leaf-v1 declaration');
+      expect(res.stdout + res.stderr).toContain('missing #+TSPEC_TASK_MODEL: leaf-v1 declaration');
     }
     expect(await fs.readFile(legacyTasksPath, 'utf-8')).toBe(legacyRaw);
 
-    const mixedList = await runJson(['list', '--sort', 'name']);
+    const mixedList = await runJson(['change', 'list', '--sort', 'name']);
     expect(mixedList.changes).toMatchObject([
       { name: 'fresh-org', completedTasks: 0, totalTasks: 1, status: 'in-progress' },
       { name: 'legacy-org', completedTasks: 0, totalTasks: 0, status: 'invalid-tasks' },
@@ -465,17 +410,17 @@ it('creates a brand-new spec-driven-org change with Day-0 check-id/create using 
 
 it('returns a DOING leaf to TODO through task unstart with preview, force, and JSON auditing', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-task-unstart-e2e-'));
-  const changeDir = path.join(root, 'openspec', 'changes', 'demo');
+  const changeDir = path.join(root, 'tspec', 'changes', 'demo');
   await fs.mkdir(changeDir, { recursive: true });
-  await fs.writeFile(path.join(root, 'openspec', 'config.yaml'), 'schema: spec-driven-org\n', 'utf-8');
+  await fs.writeFile(path.join(root, 'tspec', 'config.yaml'), 'schema: spec-driven-org\n', 'utf-8');
   await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n', 'utf-8');
   await fs.writeFile(
     path.join(changeDir, 'tasks.org'),
     [
       '#+TITLE: Tasks',
       '#+STARTUP: num',
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
-      '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
       '',
       '* DOING Parent',
       ':PROPERTIES:',
