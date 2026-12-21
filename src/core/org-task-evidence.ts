@@ -437,6 +437,53 @@ export function validateOrgTaskGateEvidence(input: {
   }
 }
 
+export type OrgTaskAcceptanceErrorCode =
+  | 'missing_driver'
+  | 'missing_recorder'
+  | 'recorder_matches_driver';
+
+export class OrgTaskAcceptanceError extends Error {
+  readonly code: OrgTaskAcceptanceErrorCode;
+
+  constructor(message: string, code: OrgTaskAcceptanceErrorCode) {
+    super(message);
+    this.name = 'OrgTaskAcceptanceError';
+    this.code = code;
+  }
+}
+
+export function validateOrgTaskAcceptanceDriver(task: OrgTask): string {
+  const driver = task.driver?.trim();
+  if (!driver) {
+    throw new OrgTaskAcceptanceError(
+      `Task '${task.id}' has no :DRIVER:; declare the implementer before submitting, accepting, or rejecting independent acceptance.`,
+      'missing_driver'
+    );
+  }
+  return driver;
+}
+
+export function validateOrgTaskAcceptanceRecorder(
+  task: OrgTask,
+  recorder: string | undefined
+): string {
+  const driver = validateOrgTaskAcceptanceDriver(task);
+  const normalized = recorder?.trim();
+  if (!normalized) {
+    throw new OrgTaskAcceptanceError(
+      `Independent acceptance for task '${task.id}' requires a non-empty --recorder.`,
+      'missing_recorder'
+    );
+  }
+  if (normalized === driver) {
+    throw new OrgTaskAcceptanceError(
+      `Recorder '${normalized}' must differ from the :DRIVER: of task '${task.id}'.`,
+      'recorder_matches_driver'
+    );
+  }
+  return normalized;
+}
+
 export function evaluateOrgTaskGateEvidence(task: OrgTask, guardedTasks: readonly OrgTask[]): {
   passed: OrgTaskGateStage[];
   missing: OrgTaskGateStage[];

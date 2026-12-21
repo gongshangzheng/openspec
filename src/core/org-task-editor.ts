@@ -36,7 +36,10 @@ import {
 } from './parsers/org-tasks.js';
 import { OrgDocument } from './parsers/org-structure.js';
 import {
+  OrgTaskAcceptanceError,
   isOrgTaskWritableEvidenceResult,
+  validateOrgTaskAcceptanceDriver,
+  validateOrgTaskAcceptanceRecorder,
   type OrgTaskEvidenceResult,
   type OrgTaskWritableEvidenceResult,
 } from './org-task-evidence.js';
@@ -171,9 +174,24 @@ export interface RecordOrgTaskEvidenceMutation {
   recordedAt?: string;
 }
 
-export interface MarkOrgTaskDoneMutation {
-  type: 'done';
+export interface SubmitOrgTaskMutation {
+  type: 'submit';
   taskId: string;
+}
+
+export interface AcceptOrgTaskMutation {
+  type: 'accept';
+  taskId: string;
+  recorder: string;
+  recordedAt?: string;
+}
+
+export interface RejectOrgTaskMutation {
+  type: 'reject';
+  taskId: string;
+  recorder: string;
+  reason: string;
+  recordedAt?: string;
 }
 
 export interface AbortOrgTaskMutation {
@@ -221,7 +239,9 @@ export type OrgTaskMutation =
   | MoveOrgTaskMutation
   | SplitOrgTaskMutation
   | RecordOrgTaskEvidenceMutation
-  | MarkOrgTaskDoneMutation
+  | SubmitOrgTaskMutation
+  | AcceptOrgTaskMutation
+  | RejectOrgTaskMutation
   | AbortOrgTaskMutation
   | ReopenOrgTaskMutation
   | UnstartOrgTaskMutation
@@ -283,7 +303,7 @@ export interface OrgTaskMutationResult extends OrgTaskMutationPlan {
   blockedDownstream?: OrgTaskBlockedDownstreamEntry[];
 }
 
-export type OrgTaskBatchAction = 'start' | 'done' | 'cancel' | 'abort';
+export type OrgTaskBatchAction = 'start' | 'cancel' | 'abort';
 
 /**
  * A batch of stable-identity changes applied to one document copy.
@@ -352,7 +372,9 @@ export function isStructuralOrgMutation(operation: OrgTaskMutation['type']): boo
   return (
     operation !== 'edit' &&
     operation !== 'evidence' &&
-    operation !== 'done' &&
+    operation !== 'submit' &&
+    operation !== 'accept' &&
+    operation !== 'reject' &&
     operation !== 'reopen' &&
     operation !== 'unstart' &&
     operation !== 'start' &&
@@ -542,10 +564,31 @@ function normalizeMutation(mutation: OrgTaskMutation): OrgTaskMutation {
         reason: mutation.reason.trim(),
         recordedAt: mutation.recordedAt ?? new Date().toISOString(),
       };
-    case 'done':
+    case 'submit':
       return {
-        type: 'done',
+        type: 'submit',
         taskId: mutation.taskId.trim(),
+      };
+    case 'accept':
+      return {
+        type: 'accept',
+        taskId: mutation.taskId.trim(),
+        recorder: mutation.recorder.trim(),
+        recordedAt:
+          mutation.recordedAt !== undefined
+            ? mutation.recordedAt.trim()
+            : new Date().toISOString(),
+      };
+    case 'reject':
+      return {
+        type: 'reject',
+        taskId: mutation.taskId.trim(),
+        recorder: mutation.recorder.trim(),
+        reason: mutation.reason.trim(),
+        recordedAt:
+          mutation.recordedAt !== undefined
+            ? mutation.recordedAt.trim()
+            : new Date().toISOString(),
       };
     case 'reopen':
       return {
@@ -1746,6 +1789,7 @@ function buildEvidenceRecordLines(options: {
   summary: string;
   criteriaSha256: string | null;
   body: string;
+  recorder?: string;
   eol: '\r\n' | '\n';
 }): OrgLine[] {
   const stars = '*'.repeat(options.level);
@@ -1761,6 +1805,9 @@ function buildEvidenceRecordLines(options: {
     lines.push(makeLine(`:CRITERIA_SHA256: ${options.criteriaSha256}`, options.eol));
   }
   lines.push(makeLine(`:RECORDED_AT: ${options.recordedAt}`, options.eol));
+  if (options.recorder !== undefined) {
+    lines.push(makeLine(`:RECORDER: ${options.recorder}`, options.eol));
+  }
   lines.push(makeLine(':END:', options.eol));
   lines.push(...textToLines(options.body.trim(), options.eol));
   return lines;
@@ -1775,6 +1822,7 @@ function appendEvidenceLinesToTask(
     summary: string;
     criteriaSha256: string | null;
     body: string;
+    recorder?: string;
     eol: '\r\n' | '\n';
   }
 ): OrgLine[] {
@@ -1806,7 +1854,7 @@ function setTaskHeadingState(
   eol: '\r\n' | '\n'
 ): OrgLine {
   const updated = line.text.replace(
-    /^(\*+[ \t]+)(?:TODO|DOING|WAITING|DONE|CANCELLED|ABORTED)(?=[ \t]|$)/,
+    /^(\*+[ \t]+)(?:TODO|DOING|VERIFY|WAITING|DONE|CANCELLED|ABORTED)(?=[ \t]|$)/,
     `$1${nextState}`
   );
   return makeLine(updated, line.eol || eol);
@@ -2177,82 +2225,109 @@ function applyClaim(
   };
 }
 
-function applyDone(
+function rethrowAcceptanceError(error: unknown): never {
+  if (error instanceof OrgTaskAcceptanceError) {
+    throw new OrgTaskEditError(error.message, error.code);
+  }
+  throw error;
+}
+
+function applySubmit(
   doc: OrgTasksDocument,
-  mutation: MarkOrgTaskDoneMutation
+  mutation: SubmitOrgTaskMutation
+): { nextLines: OrgLine[]; summary: string; changed: boolean; details: Record<string, unknown> } {
+  const target = findTask(doc, mutation.taskId);
+  const node = evaluateOrgTaskExecution(doc).byId.get(target.task.id);
+  if (!node || node.role !== 'leaf') {
+    throw new OrgTaskEditError(
+      `Task '${target.task.id}' is a parent task and cannot be submitted for acceptance; submit its leaf tasks instead.`,
+      'parent_task_not_submittable'
+    );
+  }
+  let driver: string;
+  try {
+    driver = validateOrgTaskAcceptanceDriver(target.task);
+  } catch (error) {
+    rethrowAcceptanceError(error);
+  }
+  if (target.task.state !== 'DOING') {
+    throw new OrgTaskEditError(
+      `Task '${target.task.id}' is ${target.task.state}; only a DOING leaf can be submitted for independent acceptance.`,
+      'task_not_doing'
+    );
+  }
+
+  const nextLines = [...doc.lines];
+  nextLines[target.headingLine] = setTaskHeadingState(
+    nextLines[target.headingLine],
+    'VERIFY',
+    doc.eol
+  );
+  return {
+    nextLines,
+    changed: true,
+    summary: `Submitted task '${target.task.id}' for independent acceptance`,
+    details: {
+      taskId: target.task.id,
+      ...(target.task.position ? { position: target.task.position } : {}),
+      state: 'VERIFY',
+      driver,
+    },
+  };
+}
+
+function applyAccept(
+  doc: OrgTasksDocument,
+  mutation: AcceptOrgTaskMutation
 ): { nextLines: OrgLine[]; summary: string; changed: boolean; details: Record<string, unknown> } {
   const target = findTask(doc, mutation.taskId);
   const execution = evaluateOrgTaskExecution(doc);
   const node = execution.byId.get(target.task.id);
   if (!node || node.role !== 'leaf') {
     throw new OrgTaskEditError(
-      `Task '${target.task.id}' is a parent task and cannot be marked DONE directly; its delivery is derived from its entry gate and descendant leaf tasks.`,
-      'parent_task_not_completable'
+      `Task '${target.task.id}' is a parent task and cannot be accepted; accept its leaf tasks instead.`,
+      'parent_task_not_acceptable'
     );
   }
-  if (target.task.state !== 'DOING' && target.task.state !== 'DONE') {
+  if (target.task.state !== 'VERIFY') {
     throw new OrgTaskEditError(
-      `Task '${target.task.id}' must be DOING before it can be marked DONE.`,
-      'task_not_doing'
+      `Task '${target.task.id}' is ${target.task.state}; only a VERIFY task can be accepted.`,
+      'task_not_verify'
     );
   }
-
-  const evidence = node.delivery.evidence;
-  if (!evidence || evidence.criteriaSha256 === null) {
+  let recorder: string;
+  try {
+    recorder = validateOrgTaskAcceptanceRecorder(target.task, mutation.recorder);
+  } catch (error) {
+    rethrowAcceptanceError(error);
+  }
+  const criteriaSha256 = node.delivery.evidence?.criteriaSha256 ?? null;
+  if (criteriaSha256 === null) {
     throw new OrgTaskEditError(
-      `Task '${target.task.id}' cannot be marked DONE without acceptance criteria.`,
+      `Task '${target.task.id}' cannot be accepted without acceptance criteria.`,
       'missing_criteria',
       { fix: `Add acceptance criteria with 'tspec task edit id:${target.task.id} --criteria "..."'.` }
     );
   }
-  if (!evidence.validPass) {
-    if (evidence.status === 'stale_evidence') {
-      throw new OrgTaskEditError(
-        `Task '${target.task.id}' cannot be marked DONE: existing pass evidence is stale because acceptance criteria changed (current SHA-256: ${evidence.criteriaSha256}).`,
-        'stale_evidence',
-        { fix: `Record fresh pass evidence for task '${target.task.id}' with 'tspec task evidence ${target.task.id} --result pass ...'.` }
-      );
-    }
-    if (evidence.status === 'latest_not_pass') {
-      throw new OrgTaskEditError(
-        `Task '${target.task.id}' cannot be marked DONE: latest matching evidence result is '${evidence.latestMatchingRecord?.result ?? 'unknown'}', not 'pass'.`,
-        'latest_evidence_not_pass',
-        { fix: `Re-verify and record 'pass' evidence for task '${target.task.id}'.` }
-      );
-    }
-    throw new OrgTaskEditError(
-      `Task '${target.task.id}' cannot be marked DONE: no passing verification evidence exists for the current acceptance criteria.`,
-      'missing_evidence',
-      { fix: `Run 'tspec task evidence ${target.task.id} --result pass --body "..."' before marking DONE.` }
-    );
-  }
-
   throwIfEntryBlocked(execution, node);
 
-  if (target.task.state === 'DONE') {
-    const progress = deriveAncestorProgress(execution, node.ancestorIds);
-    return {
-      nextLines: doc.lines,
-      changed: false,
-      summary: `Task '${target.task.id}' is already DONE with valid evidence.`,
-      details: {
-        taskId: target.task.id,
-        state: 'DONE',
-        alreadyDone: true,
-        criteriaSha256: evidence.criteriaSha256,
-        ...(progress.ancestors.length
-          ? { ancestors: progress.ancestors, deliveredAncestors: progress.deliveredAncestors }
-          : {}),
-      },
-    };
-  }
-
-  const nextLines = [...doc.lines];
-  nextLines[target.headingLine] = setTaskHeadingState(
-    nextLines[target.headingLine],
+  const recordedAt = validateIsoTimestamp(mutation.recordedAt ?? new Date().toISOString());
+  const summary = deriveEvidenceSummary(`Accepted by ${recorder}`);
+  const linesWithDone = [...doc.lines];
+  linesWithDone[target.headingLine] = setTaskHeadingState(
+    linesWithDone[target.headingLine],
     'DONE',
     doc.eol
   );
+  const nextLines = appendEvidenceLinesToTask(linesWithDone, target, {
+    result: 'pass',
+    recordedAt,
+    summary,
+    criteriaSha256,
+    body: `Accepted by ${recorder} after independent verification.`,
+    recorder,
+    eol: doc.eol,
+  });
 
   const nextExecution = evaluateOrgTaskExecution(
     parseOrgTasksDocument(serializeDocument(nextLines, { ...doc, wasEmpty: false }), doc.sourcePath)
@@ -2261,12 +2336,14 @@ function applyDone(
   return {
     nextLines,
     changed: true,
-    summary: `Marked task '${target.task.id}' DONE`,
+    summary: `Accepted task '${target.task.id}' as DONE (recorder: ${recorder})`,
     details: {
       taskId: target.task.id,
       state: 'DONE',
-      alreadyDone: false,
-      criteriaSha256: evidence.criteriaSha256,
+      recorder,
+      criteriaSha256,
+      recordedAt,
+      summary,
       ...(progress.ancestors.length
         ? { ancestors: progress.ancestors, deliveredAncestors: progress.deliveredAncestors }
         : {}),
@@ -2274,9 +2351,96 @@ function applyDone(
   };
 }
 
-function isDatedMutation(mutation: OrgTaskMutation): mutation is Extract<OrgTaskMutation, { type: 'evidence' | 'reopen' | 'unstart' | 'cancel' | 'abort' }> {
+function applyReject(
+  doc: OrgTasksDocument,
+  mutation: RejectOrgTaskMutation
+): { nextLines: OrgLine[]; summary: string; changed: boolean; details: Record<string, unknown> } {
+  const target = findTask(doc, mutation.taskId);
+  const execution = evaluateOrgTaskExecution(doc);
+  const node = execution.byId.get(target.task.id);
+  if (!node || node.role !== 'leaf') {
+    throw new OrgTaskEditError(
+      `Task '${target.task.id}' is a parent task and cannot be rejected; reject its leaf tasks instead.`,
+      'parent_task_not_rejectable'
+    );
+  }
+  if (target.task.state !== 'VERIFY') {
+    throw new OrgTaskEditError(
+      `Task '${target.task.id}' is ${target.task.state}; only a VERIFY task can be rejected.`,
+      'task_not_verify'
+    );
+  }
+  const reason = mutation.reason.trim();
+  if (!reason) {
+    throw new OrgTaskEditError(
+      `Rejecting task '${target.task.id}' requires a non-empty --reason.`,
+      'missing_rejection_reason'
+    );
+  }
+  let recorder: string;
+  try {
+    recorder = validateOrgTaskAcceptanceRecorder(target.task, mutation.recorder);
+  } catch (error) {
+    rethrowAcceptanceError(error);
+  }
+  const criteriaSha256 = node.delivery.evidence?.criteriaSha256 ?? null;
+  if (criteriaSha256 === null) {
+    throw new OrgTaskEditError(
+      `Task '${target.task.id}' cannot be rejected without acceptance criteria.`,
+      'missing_criteria',
+      { fix: `Add acceptance criteria with 'tspec task edit id:${target.task.id} --criteria "..."'.` }
+    );
+  }
+
+  const recordedAt = validateIsoTimestamp(mutation.recordedAt ?? new Date().toISOString());
+  const summary = deriveEvidenceSummary(reason);
+  const linesWithDoing = [...doc.lines];
+  linesWithDoing[target.headingLine] = setTaskHeadingState(
+    linesWithDoing[target.headingLine],
+    'DOING',
+    doc.eol
+  );
+  const nextLines = appendEvidenceLinesToTask(linesWithDoing, target, {
+    result: 'fail',
+    recordedAt,
+    summary,
+    criteriaSha256,
+    body: reason,
+    recorder,
+    eol: doc.eol,
+  });
+
+  const nextExecution = evaluateOrgTaskExecution(
+    parseOrgTasksDocument(serializeDocument(nextLines, { ...doc, wasEmpty: false }), doc.sourcePath)
+  );
+  const progress = deriveAncestorProgress(nextExecution, node.ancestorIds);
+  return {
+    nextLines,
+    changed: true,
+    summary: `Rejected task '${target.task.id}' back to DOING (recorder: ${recorder})`,
+    details: {
+      taskId: target.task.id,
+      state: 'DOING',
+      recorder,
+      reason,
+      criteriaSha256,
+      recordedAt,
+      summary,
+      ...(progress.ancestors.length
+        ? { ancestors: progress.ancestors, deliveredAncestors: progress.deliveredAncestors }
+        : {}),
+    },
+  };
+}
+
+function isDatedMutation(mutation: OrgTaskMutation): mutation is Extract<
+  OrgTaskMutation,
+  { type: 'evidence' | 'accept' | 'reject' | 'reopen' | 'unstart' | 'cancel' | 'abort' }
+> {
   return (
     mutation.type === 'evidence' ||
+    mutation.type === 'accept' ||
+    mutation.type === 'reject' ||
     mutation.type === 'reopen' ||
     mutation.type === 'unstart' ||
     mutation.type === 'cancel' ||
@@ -2773,7 +2937,7 @@ function previewOrgId(seed: string, index: number): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20)}`;
 }
 
-const NATIVE_STATE_DIRECTIVE = '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED';
+const NATIVE_STATE_DIRECTIVE = '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED';
 
 function applyCreate(doc: OrgTasksDocument, mutation: CreateOrgTaskMutation, seed: string) {
   validateSingleLineTitle(mutation.title);
@@ -3143,8 +3307,14 @@ function planOrgTaskMutationInternal(
         applied = { ...applied, details: { ...applied.details, claimed } };
       }
       break;
-    case 'done':
-      applied = applyDone(doc, normalized);
+    case 'submit':
+      applied = applySubmit(doc, normalized);
+      break;
+    case 'accept':
+      applied = applyAccept(doc, normalized);
+      break;
+    case 'reject':
+      applied = applyReject(doc, normalized);
       break;
     case 'cancel':
       applied = applyCancel(doc, normalized);
@@ -3266,12 +3436,11 @@ function normalizeOrgTaskBatchRequest(request: OrgTaskBatchRequest): OrgTaskBatc
 function assertValidOrgTaskBatchRequest(request: OrgTaskBatchRequest): void {
   if (
     request.action !== 'start' &&
-    request.action !== 'done' &&
     request.action !== 'cancel' &&
     request.action !== 'abort'
   ) {
     throw new OrgTaskEditError(
-      `Invalid batch action '${String(request.action)}': expected start, done, cancel, or abort.`,
+      `Invalid batch action '${String(request.action)}': expected start, cancel, or abort.`,
       'invalid_batch_request'
     );
   }
@@ -3424,19 +3593,17 @@ function planOrgTaskBatchInternal(
       const applied =
         normalized.action === 'start'
           ? applyStart(currentDoc, taskId)
-          : normalized.action === 'done'
-            ? applyDone(currentDoc, { type: 'done', taskId })
-            : normalized.action === 'cancel'
-              ? applyCancel(currentDoc, {
-                  type: 'cancel',
-                  taskId,
-                  reason: normalized.reason ?? '',
-                })
-              : applyAbort(currentDoc, {
-                  type: 'abort',
-                  taskId,
-                  reason: normalized.reason ?? '',
-                });
+          : normalized.action === 'cancel'
+            ? applyCancel(currentDoc, {
+                type: 'cancel',
+                taskId,
+                reason: normalized.reason ?? '',
+              })
+            : applyAbort(currentDoc, {
+                type: 'abort',
+                taskId,
+                reason: normalized.reason ?? '',
+              });
       items.push({
         selector,
         taskId: target.task.id,
@@ -3450,13 +3617,8 @@ function planOrgTaskBatchInternal(
       if (applied.changed) {
         currentLines = applied.nextLines;
         currentDoc =
-          normalized.action === 'start' || normalized.action === 'done'
-            ? withBatchTaskState(
-                currentDoc,
-                currentLines,
-                target.task.id,
-                normalized.action === 'start' ? 'DOING' : 'DONE'
-              )
+          normalized.action === 'start'
+            ? withBatchTaskState(currentDoc, currentLines, target.task.id, 'DOING')
             : parseOrgTasksDocument(
                 serializeDocument(currentLines, {
                   hasBom: doc.hasBom,
@@ -3532,20 +3694,16 @@ function planOrgTaskBatchInternal(
   const actionPastLabel =
     normalized.action === 'start'
       ? 'started'
-      : normalized.action === 'done'
-        ? 'marked DONE'
-        : normalized.action === 'cancel'
-          ? 'cancelled'
-          : 'aborted';
+      : normalized.action === 'cancel'
+        ? 'cancelled'
+        : 'aborted';
   const summary = appliesNothing
     ? `No Org task ${actionPastLabel} (no changes)`
     : normalized.action === 'start'
       ? `Started ${appliedCount} ${taskNoun}`
-      : normalized.action === 'done'
-        ? `Marked ${appliedCount} ${taskNoun} DONE`
-        : normalized.action === 'cancel'
-          ? `Cancelled ${appliedCount} ${taskNoun}`
-          : `Aborted ${appliedCount} ${taskNoun}`;
+      : normalized.action === 'cancel'
+        ? `Cancelled ${appliedCount} ${taskNoun}`
+        : `Aborted ${appliedCount} ${taskNoun}`;
 
   return {
     plan: {
@@ -3890,7 +4048,7 @@ export async function applyOrgTaskMutation(
       planOrgTaskMutationInternal(content, resolvedSourcePath, mutation, commit),
     options,
     mutation.type === 'create',
-    mutation.type === 'done' || mutation.type === 'cancel'
+    mutation.type === 'accept' || mutation.type === 'cancel'
       ? 'newly-ready'
       : mutation.type === 'abort'
         ? 'blocked-downstream'
@@ -3909,7 +4067,7 @@ export async function applyOrgTaskBatch(
       planOrgTaskBatchInternal(content, resolvedSourcePath, request, commit),
     options,
     false,
-    request.action === 'done' || request.action === 'cancel'
+    request.action === 'cancel'
       ? 'newly-ready'
       : request.action === 'abort'
         ? 'blocked-downstream'

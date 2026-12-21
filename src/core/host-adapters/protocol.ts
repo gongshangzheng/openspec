@@ -165,7 +165,9 @@ function supportsPreviewFlags(operation: OrgTaskMutation['type']): boolean {
     operation === 'cancel' ||
     operation === 'abort' ||
     operation === 'evidence' ||
-    operation === 'done' ||
+    operation === 'submit' ||
+    operation === 'accept' ||
+    operation === 'reject' ||
     operation === 'reopen'
   );
 }
@@ -237,8 +239,23 @@ export function buildOrgTaskMutationArgs(
     case 'abort':
       args.push('abort', mutation.taskId, '--reason', mutation.reason);
       break;
-    case 'done':
-      args.push('done', mutation.taskId);
+    case 'submit':
+      args.push('submit', mutation.taskId);
+      break;
+    case 'accept':
+      args.push('accept', mutation.taskId, '--recorder', mutation.recorder);
+      if (mutation.recordedAt !== undefined) args.push('--recorded-at', mutation.recordedAt);
+      break;
+    case 'reject':
+      args.push(
+        'reject',
+        mutation.taskId,
+        '--reason',
+        mutation.reason,
+        '--recorder',
+        mutation.recorder
+      );
+      if (mutation.recordedAt !== undefined) args.push('--recorded-at', mutation.recordedAt);
       break;
     case 'reopen':
       args.push('reopen', mutation.taskId);

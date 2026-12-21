@@ -172,7 +172,7 @@ describe('org-task-evidence', () => {
     const sha2 = computeCriteriaSha256('C2')!;
     const sha3 = computeCriteriaSha256('C3')!;
     const orgContent = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '* DONE Task 1 stale',
       ':PROPERTIES:',
       ':ID: 1.1',
@@ -247,7 +247,7 @@ describe('org-task-evidence (leaf-v1 execution readiness)', () => {
   const leafHeader = [
     '#+TITLE: Leaf Tasks',
     '#+STARTUP: num',
-    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: leaf-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
     '',
   ].join('\n');
