@@ -28,6 +28,7 @@ import {
 } from './org-task-execution.js';
 import {
   ORG_TASK_MODEL_LEAF_V1,
+  ORG_TASK_STATES,
   parseOrgTasksDocument,
   type OrgTaskModel,
   type OrgTaskState,
@@ -41,7 +42,7 @@ export const ORG_TASK_GRAPH_FORMAT_VERSION = 1 as const;
 
 const TRANSIENT_RENAME_DELAYS_MS = [15, 30, 60, 120] as const;
 
-const VALID_TASK_STATES = new Set<OrgTaskState>(['TODO', 'DOING', 'WAITING', 'DONE', 'CANCELLED', 'ABORTED']);
+const VALID_TASK_STATES = new Set<OrgTaskState>(ORG_TASK_STATES);
 const VALID_ROLES = new Set<OrgTaskExecutionRole>(['leaf', 'parent']);
 const VALID_ENTRY_BLOCK_REASONS = new Set<OrgTaskEntryBlockReason>([
   'unknown',

@@ -48,7 +48,9 @@ export interface ParseOrgTasksOptions {
   expectedTaskModelSource?: { path: string; line?: number };
 }
 
-export type OrgTaskState = 'TODO' | 'DOING' | 'WAITING' | 'DONE' | 'CANCELLED' | 'ABORTED';
+export const ORG_TASK_STATES = ['TODO', 'DOING', 'VERIFY', 'WAITING', 'DONE', 'CANCELLED', 'ABORTED'] as const;
+
+export type OrgTaskState = (typeof ORG_TASK_STATES)[number];
 
 export interface OrgTask {
   id: string;
@@ -155,7 +157,48 @@ export class OrgTaskParseError extends Error {
   }
 }
 
-const NATIVE_TASK_HEADING_PATTERN = /^(TODO|DOING|WAITING|DONE|CANCELLED|ABORTED)(?:[ \t]+(.+))?$/;
+const NATIVE_TASK_HEADING_PATTERN = /^(TODO|DOING|VERIFY|WAITING|DONE|CANCELLED|ABORTED)(?:[ \t]+(.+))?$/;
+
+const ORG_TASK_STATE_SET: ReadonlySet<string> = new Set(ORG_TASK_STATES);
+
+export const ORG_TASK_TODO_DIRECTIVE = 'TODO';
+export const NATIVE_TODO_DIRECTIVE_VALUE = 'TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED';
+
+function validateNativeTodoDirective(doc: OrgDocument, firstHeadingLine: number, sourcePath: string): void {
+  const declarations = doc.keywords.filter((entry) => entry.key === ORG_TASK_TODO_DIRECTIVE);
+  if (declarations.length > 1) {
+    throw new OrgTaskParseError(
+      sourcePath,
+      declarations[1].line,
+      `duplicate #+${ORG_TASK_TODO_DIRECTIVE} declaration (first defined at line ${declarations[0].line})`
+    );
+  }
+  const [declaration] = declarations;
+  if (!declaration) return;
+  if (declaration.index >= firstHeadingLine) {
+    throw new OrgTaskParseError(
+      sourcePath,
+      declaration.line,
+      `#+${ORG_TASK_TODO_DIRECTIVE} declaration must appear before the first heading`
+    );
+  }
+  const tokens = declaration.value.split(/[\s|]+/).filter(Boolean);
+  if (tokens.length === 0) {
+    throw new OrgTaskParseError(
+      sourcePath,
+      declaration.line,
+      `#+${ORG_TASK_TODO_DIRECTIVE} declaration lists no task keywords (expected '${NATIVE_TODO_DIRECTIVE_VALUE}')`
+    );
+  }
+  const unknown = tokens.filter((token) => !ORG_TASK_STATE_SET.has(token));
+  if (unknown.length > 0) {
+    throw new OrgTaskParseError(
+      sourcePath,
+      declaration.line,
+      `unsupported #+${ORG_TASK_TODO_DIRECTIVE} keyword${unknown.length === 1 ? '' : 's'} ${unknown.map((token) => `'${token}'`).join(', ')}; expected keywords from '${NATIVE_TODO_DIRECTIVE_VALUE}'`
+    );
+  }
+}
 
 const ORG_TASK_DISPATCH_KEYS = ['FILES', 'RESOURCES', 'DRIVER', 'ROLE', 'EFFORT'] as const;
 type OrgTaskDispatchPropertyKey = (typeof ORG_TASK_DISPATCH_KEYS)[number];
@@ -841,6 +884,7 @@ export function parseOrgTasksDocument(
 
   const firstHeadingLine = doc.roots[0]?.index ?? logicalLineCount;
   const taskModel = parseOrgTaskModel(doc, firstHeadingLine, sourcePath, options);
+  validateNativeTodoDirective(doc, firstHeadingLine, sourcePath);
   const taskPattern = NATIVE_TASK_HEADING_PATTERN;
   const identityKey = 'ID';
 
@@ -996,6 +1040,13 @@ export function parseOrgTasksDocument(
           sourcePath,
           line,
           `ABORTED is only allowed on leaf tasks; task ${id} at '${position}' has child tasks`
+        );
+      }
+      if (task.state === 'VERIFY' && childTasks.length > 0) {
+        throw new OrgTaskParseError(
+          sourcePath,
+          line,
+          `VERIFY is only allowed on leaf tasks; task ${id} at '${position}' has child tasks`
         );
       }
 

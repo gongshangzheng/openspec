@@ -3,7 +3,7 @@ import { computeCriteriaSha256 } from '../../src/core/org-task-evidence.js';
 import { evaluateOrgTaskExecution, selectNextOrgTask } from '../../src/core/org-task-execution.js';
 import { parseOrgTasksDocument, type OrgTaskState } from '../../src/core/parsers/org-tasks.js';
 
-const MODEL = '#+OPENSPEC_TASK_MODEL: leaf-v1';
+const MODEL = '#+TSPEC_TASK_MODEL: leaf-v1';
 
 function evidenceEntry(
   result: 'pass' | 'fail' | 'partial' | 'blocked' | 'reopened',
@@ -315,6 +315,16 @@ describe('org-task-execution', () => {
     const reopened = materialized('DONE', 'DOING', 'DONE');
     expect(reopened.byId.get('P')?.materializedState).toBe('DOING');
     expect(reopened.byId.get('N')?.materializedState).toBe('DOING');
+
+    const awaitingAcceptance = materialized('DONE', 'VERIFY', 'TODO');
+    expect(awaitingAcceptance.byId.get('P')?.materializedState).toBe('DOING');
+    expect(awaitingAcceptance.byId.get('N')?.materializedState).toBe('DOING');
+    expect(awaitingAcceptance.byId.get('B')?.materializedState).toBe('VERIFY');
+    expect(awaitingAcceptance.byId.get('B')?.delivery).toMatchObject({
+      delivered: false,
+      closed: false,
+      reason: 'incomplete_state',
+    });
   });
 
   it('blocks delivery and downstream entry on missing, stale, or overridden evidence, and recovers on fresh pass', () => {
@@ -1403,6 +1413,25 @@ describe('selectNextOrgTask (leaf-only next selection)', () => {
       position: '1.2',
       orgId: 'child-todo',
       taskState: 'TODO',
+    });
+  });
+
+  it('blocks on a VERIFY leaf awaiting independent acceptance without picking later leaves', () => {
+    expect(
+      selectFrom([
+        MODEL,
+        makeTaskBlock({ stars: '*', state: 'TODO', id: 'parent', title: 'Parent' }),
+        makeTaskBlock({ stars: '**', state: 'VERIFY', id: 'leaf-verify', title: 'Awaiting acceptance' }),
+        makeTaskBlock({ stars: '**', state: 'TODO', id: 'leaf-later', title: 'Later leaf' }),
+      ])
+    ).toEqual({
+      state: 'blocked',
+      taskId: '1.1',
+      position: '1.1',
+      orgId: 'leaf-verify',
+      incomplete: [],
+      unknown: [],
+      reason: 'task is VERIFY; awaiting independent acceptance',
     });
   });
 

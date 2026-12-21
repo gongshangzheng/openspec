@@ -503,7 +503,9 @@ function buildBlockedCandidate(
     reasonParts.push(...cycleMessages);
   }
 
-  if (node.state === 'ABORTED') {
+  if (node.state === 'VERIFY') {
+    reasonParts.push('task is VERIFY; awaiting independent acceptance');
+  } else if (node.state === 'ABORTED') {
     reasonParts.push('task is ABORTED; reopen, cancel, or adjust dependencies');
   } else if (node.state === 'DONE' && !node.delivery.delivered) {
     if (node.delivery.reason !== 'entry_blocked') {

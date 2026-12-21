@@ -1514,6 +1514,50 @@ describe('tspec task current', () => {
   });
 });
 
+it('reads VERIFY leaves, keeps them out of the startable and resumable sets, and rejects unknown #+TODO keywords with source lines', async () => {
+  const verifySource = [
+    '#+TSPEC_TASK_MODEL: leaf-v1',
+    '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
+    '* TODO Group', ':PROPERTIES:', ':ID: grp', ':END:',
+    '** VERIFY Pending acceptance', ':PROPERTIES:', ':ID: pending', ':END:',
+    '*** Acceptance Criteria', 'Pending criterion',
+    '* TODO Later', ':PROPERTIES:', ':ID: later', ':END:',
+    '*** Acceptance Criteria', 'Later criterion',
+    '',
+  ].join('\n');
+  await fs.writeFile(sourcePath, verifySource, 'utf-8');
+
+  expect(JSON.parse(await run(['task', 'list', ...options, '--json'])).tasks).toEqual([
+    { id: 'grp', state: 'TODO', title: 'Group' },
+    { id: 'pending', state: 'VERIFY', title: 'Pending acceptance' },
+    { id: 'later', state: 'TODO', title: 'Later' },
+  ]);
+  expect(JSON.parse(await run(['task', 'show', '1.1', ...options, '--json'])).task).toMatchObject({
+    id: 'pending',
+    state: 'VERIFY',
+  });
+
+  const runnable = JSON.parse(await run(['task', 'next', '--runnable', ...options, '--json'])).runnable;
+  expect(runnable.startable.map((task: { id: string }) => task.id)).toEqual(['later']);
+  expect(runnable.resumable).toEqual([]);
+  expect(runnable.blocked.map((task: { id: string }) => task.id)).toEqual(['pending']);
+  expect(runnable.blocked[0].reason).toContain('task is VERIFY; awaiting independent acceptance');
+  expect(await fs.readFile(sourcePath, 'utf-8')).toBe(verifySource);
+
+  const badDirective = verifySource.replace(
+    '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
+    '#+TODO: TODO DOING | DONE MYSTERY'
+  );
+  await fs.writeFile(sourcePath, badDirective, 'utf-8');
+  const rejected = await runCLI(['task', 'list', ...options], { cwd });
+  expect(rejected.exitCode).toBe(1);
+  const output = rejected.stderr + rejected.stdout;
+  expect(output).toContain(
+    `${await fs.realpath(sourcePath)}:2: unsupported #+TODO keyword 'MYSTERY'; expected keywords from 'TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED'`
+  );
+  expect(await fs.readFile(sourcePath, 'utf-8')).toBe(badDirective);
+});
+
 it('closes task list, runnable next, and task graph text with the claim scope hint when a leaf is claimable', async () => {
   const hint = 'Next: Claim only a task matching your current role and scope.';
   for (const args of [

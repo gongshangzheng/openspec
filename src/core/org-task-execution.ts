@@ -779,6 +779,16 @@ export function selectNextOrgTask(graph: OrgTaskExecutionNextInput): OrgTaskNext
     };
   }
 
+  if (candidate.state === 'VERIFY') {
+    return {
+      state: 'blocked',
+      ...ref,
+      incomplete: [],
+      unknown: [],
+      reason: 'task is VERIFY; awaiting independent acceptance',
+    };
+  }
+
   if (candidate.kind === 'decision' && candidate.state === 'WAITING') {
     return {
       state: 'blocked',

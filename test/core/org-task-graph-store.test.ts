@@ -35,8 +35,8 @@ describe('org-task-graph-store', () => {
   beforeEach(async () => {
     tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-graph-store-'));
     cacheRoot = path.join(tempRoot, 'system-cache');
-    previousCacheDir = process.env.OPENSPEC_CACHE_DIR;
-    process.env.OPENSPEC_CACHE_DIR = cacheRoot;
+    previousCacheDir = process.env.TSPEC_CACHE_DIR;
+    process.env.TSPEC_CACHE_DIR = cacheRoot;
     changeDir = path.join(tempRoot, 'openspec', 'changes', 'sample-change');
     await fs.mkdir(changeDir, { recursive: true });
     sourcePath = path.join(changeDir, 'tasks.org');
@@ -44,9 +44,9 @@ describe('org-task-graph-store', () => {
 
   afterEach(async () => {
     if (previousCacheDir === undefined) {
-      delete process.env.OPENSPEC_CACHE_DIR;
+      delete process.env.TSPEC_CACHE_DIR;
     } else {
-      process.env.OPENSPEC_CACHE_DIR = previousCacheDir;
+      process.env.TSPEC_CACHE_DIR = previousCacheDir;
     }
     await fs.chmod(changeDir, 0o755).catch(() => undefined);
     await fs.chmod(cacheRoot, 0o755).catch(() => undefined);
@@ -58,7 +58,7 @@ describe('org-task-graph-store', () => {
     return [
       '#+TITLE: Tasks',
       '#+STARTUP: num',
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '',
       '* TODO Parent Scope',
@@ -108,21 +108,21 @@ describe('org-task-graph-store', () => {
     ].join('\n');
   }
 
-  it('resolves OS cache roots across OPENSPEC_CACHE_DIR, Linux/macOS XDG, Windows LOCALAPPDATA, and tmpdir fallbacks', () => {
+  it('resolves OS cache roots across TSPEC_CACHE_DIR, Linux/macOS XDG, Windows LOCALAPPDATA, and tmpdir fallbacks', () => {
     expect(
       resolveOpenSpecCacheRoot({
-        env: { OPENSPEC_CACHE_DIR: '/custom/openspec-cache', XDG_CACHE_HOME: '/ignored' },
+        env: { TSPEC_CACHE_DIR: '/custom/tspec-cache', XDG_CACHE_HOME: '/ignored' },
         platform: 'linux',
         tmpdir: '/tmp',
       })
-    ).toBe('/custom/openspec-cache');
+    ).toBe('/custom/tspec-cache');
     expect(
       resolveOrgTaskGraphCacheRoot({
-        env: { OPENSPEC_CACHE_DIR: '/custom/openspec-cache' },
+        env: { TSPEC_CACHE_DIR: '/custom/tspec-cache' },
         platform: 'darwin',
         tmpdir: '/tmp',
       })
-    ).toBe('/custom/openspec-cache/task-graph');
+    ).toBe('/custom/tspec-cache/task-graph');
 
     expect(
       resolveOrgTaskGraphCacheRoot({
@@ -130,7 +130,7 @@ describe('org-task-graph-store', () => {
         platform: 'linux',
         tmpdir: '/tmp',
       })
-    ).toBe('/home/dev/.cache/openspec/task-graph');
+    ).toBe('/home/dev/.cache/tspec/task-graph');
 
     expect(
       resolveOrgTaskGraphCacheRoot({
@@ -138,7 +138,7 @@ describe('org-task-graph-store', () => {
         platform: 'darwin',
         tmpdir: '/var/tmp',
       })
-    ).toBe('/var/tmp/openspec-cache/task-graph');
+    ).toBe('/var/tmp/tspec-cache/task-graph');
 
     expect(
       resolveOrgTaskGraphCacheRoot({
@@ -146,7 +146,7 @@ describe('org-task-graph-store', () => {
         platform: 'win32',
         tmpdir: 'C:\\Temp',
       })
-    ).toBe('C:\\Users\\dev\\AppData\\Local\\openspec\\cache\\task-graph');
+    ).toBe('C:\\Users\\dev\\AppData\\Local\\tspec\\cache\\task-graph');
 
     expect(
       resolveOrgTaskGraphCacheRoot({
@@ -154,7 +154,7 @@ describe('org-task-graph-store', () => {
         platform: 'win32',
         tmpdir: 'C:\\Temp',
       })
-    ).toBe('C:\\Temp\\openspec-cache\\task-graph');
+    ).toBe('C:\\Temp\\tspec-cache\\task-graph');
   });
 
   it('produces deterministic JSON with nodes, edges, summary, diagnostics, and zero prose leakage', async () => {
@@ -246,7 +246,7 @@ describe('org-task-graph-store', () => {
 
   it('caches only in the OS cache directory scoped by canonical path and sourceSha256, never writing repo graph or view files', async () => {
     const base = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO AlphaTask',
       ':PROPERTIES:',
@@ -416,7 +416,7 @@ describe('org-task-graph-store', () => {
     });
     expect(await fs.readdir(changeDir)).toEqual([]);
 
-    const initial = '#+OPENSPEC_TASK_MODEL: leaf-v1\n* TODO First\n:PROPERTIES:\n:ID: t1\n:END:\n';
+    const initial = '#+TSPEC_TASK_MODEL: leaf-v1\n* TODO First\n:PROPERTIES:\n:ID: t1\n:END:\n';
     await fs.writeFile(sourcePath, initial, 'utf-8');
 
     // Simulated publish failure during refresh returns rebuilt graph cleanly with no warning noise.
@@ -438,10 +438,10 @@ describe('org-task-graph-store', () => {
     expect(failingPublish.graph.nodes).toHaveLength(1);
     expect(await fs.readdir(changeDir)).toEqual(['tasks.org']);
 
-    // Unwritable cache root (regular file at OPENSPEC_CACHE_DIR — works cross-platform including Windows & root).
+    // Unwritable cache root (regular file at TSPEC_CACHE_DIR — works cross-platform including Windows & root).
     const fileAsCacheRoot = path.join(tempRoot, 'not-a-directory');
     await fs.writeFile(fileAsCacheRoot, 'blocker', 'utf-8');
-    process.env.OPENSPEC_CACHE_DIR = fileAsCacheRoot;
+    process.env.TSPEC_CACHE_DIR = fileAsCacheRoot;
 
     const unwritableRes = await loadOrgTaskGraph({ changeDir, sourcePath, mode: 'refresh' });
     expect(unwritableRes).toMatchObject({
@@ -460,7 +460,7 @@ describe('org-task-graph-store', () => {
     async () => {
       await fs.writeFile(
         sourcePath,
-        '#+OPENSPEC_TASK_MODEL: leaf-v1\n* TODO One\n:PROPERTIES:\n:ID: t1\n:END:\n* TODO Two\n:PROPERTIES:\n:ID: t2\n:END:\n',
+        '#+TSPEC_TASK_MODEL: leaf-v1\n* TODO One\n:PROPERTIES:\n:ID: t1\n:END:\n* TODO Two\n:PROPERTIES:\n:ID: t2\n:END:\n',
         'utf-8'
       );
 
@@ -481,7 +481,7 @@ describe('org-task-graph-store', () => {
       const roCache = path.join(tempRoot, 'ro-cache');
       await fs.mkdir(roCache, { recursive: true });
       await fs.chmod(roCache, 0o555);
-      process.env.OPENSPEC_CACHE_DIR = roCache;
+      process.env.TSPEC_CACHE_DIR = roCache;
       try {
         const roCacheRes = await loadOrgTaskGraph({ changeDir, sourcePath, mode: 'refresh' });
         expect(roCacheRes.missing).toBe(false);
@@ -498,11 +498,11 @@ describe('org-task-graph-store', () => {
 
   it('enforces change-directory path confinement, ignores legacy in-repo task-graph.json, and supports two-phase stage/cleanup/publish in OS cache', async () => {
     const outsideSource = path.join(tempRoot, 'outside.org');
-    await fs.writeFile(outsideSource, '#+OPENSPEC_TASK_MODEL: leaf-v1\n', 'utf-8');
+    await fs.writeFile(outsideSource, '#+TSPEC_TASK_MODEL: leaf-v1\n', 'utf-8');
     expect(() => resolveOrgTaskGraphPaths(changeDir, outsideSource)).toThrow(/outside/i);
     expect(() => resolveOrgTaskGraphPaths(changeDir, '../outside.org')).toThrow(/outside/i);
 
-    const validRaw = '#+OPENSPEC_TASK_MODEL: leaf-v1\n* TODO Staged\n:PROPERTIES:\n:ID: s1\n:END:\n';
+    const validRaw = '#+TSPEC_TASK_MODEL: leaf-v1\n* TODO Staged\n:PROPERTIES:\n:ID: s1\n:END:\n';
     await fs.writeFile(sourcePath, validRaw, 'utf-8');
     const sha = computeOrgTaskSourceSha256(await fs.readFile(sourcePath));
 
@@ -543,5 +543,45 @@ describe('org-task-graph-store', () => {
     expect(writtenPath).toBe(paths.graphPath);
     expect(await fs.readFile(writtenPath, 'utf-8')).toBe(serializeOrgTaskGraph(graph));
     expect(await fs.readdir(changeDir)).toEqual(['tasks.org']);
+  });
+
+  it('persists VERIFY leaves with a DOING parent and rejects unknown graph states', async () => {
+    const source = [
+      '#+TITLE: Tasks',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
+      '* TODO Group',
+      ':PROPERTIES:',
+      ':ID: grp',
+      ':END:',
+      '** VERIFY Pending acceptance',
+      ':PROPERTIES:',
+      ':ID: pending-acceptance',
+      ':END:',
+      '',
+    ].join('\n');
+    await fs.writeFile(sourcePath, source, 'utf-8');
+    const sha = computeOrgTaskSourceSha256(await fs.readFile(sourcePath));
+    const graph = buildPersistedOrgTaskGraph(parseOrgTasksDocument(source, sourcePath), {
+      sourcePath: 'tasks.org',
+      sourceSha256: sha,
+    });
+    expect(graph.nodes.find((node) => node.taskId === 'pending-acceptance')).toMatchObject({
+      state: 'VERIFY',
+      materializedState: 'VERIFY',
+    });
+    expect(graph.nodes.find((node) => node.taskId === 'grp')?.materializedState).toBe('DOING');
+    const expected = { sourcePath: 'tasks.org', sourceSha256: sha };
+    expect(validatePersistedOrgTaskGraph(serializeOrgTaskGraph(graph), expected).valid).toBe(true);
+    const unknownState = {
+      ...graph,
+      nodes: graph.nodes.map((node) =>
+        node.taskId === 'pending-acceptance' ? { ...node, state: 'BOGUS' } : node
+      ),
+    };
+    expect(validatePersistedOrgTaskGraph(JSON.stringify(unknownState), expected)).toMatchObject({
+      valid: false,
+      reason: 'invalid_structure',
+    });
   });
 });
