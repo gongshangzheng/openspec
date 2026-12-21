@@ -1592,10 +1592,9 @@ describe('org-task-editing (leaf-v1 split with acceptance leaf)', () => {
         id,
       });
       expect((await run(['start', `id:${id}`])).exitCode).toBe(0);
-      expect(
-        (await run(['evidence', `id:${id}`, '--result', 'pass', '--body', `Verified ${id}`])).exitCode
-      ).toBe(0);
-      expect((await run(['done', `id:${id}`])).exitCode).toBe(0);
+      expect((await run(['edit', `id:${id}`, '--driver', 'driver-1'])).exitCode).toBe(0);
+      expect((await run(['submit', `id:${id}`])).exitCode).toBe(0);
+      expect((await run(['accept', `id:${id}`, '--recorder', 'tester-1'])).exitCode).toBe(0);
     }
 
     const readyRes = await run(['ready']);
@@ -2437,7 +2436,7 @@ describe('org-task-editing (leaf-v1 create under a DONE parent)', () => {
   });
 });
 
-describe('tspec task done/cancel/abort newlyReady hints', () => {
+describe('tspec task accept/cancel/abort newlyReady hints', () => {
   let rootDir: string;
   let tasksFile: string;
 
@@ -2464,6 +2463,7 @@ describe('tspec task done/cancel/abort newlyReady hints', () => {
       `* ${opts?.state ?? 'TODO'} ${title}`,
       ':PROPERTIES:',
       `:ID: ${id}`,
+      ':DRIVER: driver-1',
       ...(opts?.dependsOn ? [`:DEPENDS_ON: ${opts.dependsOn}`] : []),
       ...(opts?.files ? [`:FILES: ${opts.files}`] : []),
       ':END:',
@@ -2479,13 +2479,13 @@ describe('tspec task done/cancel/abort newlyReady hints', () => {
     ];
   }
 
-  it('lists newlyReady leaf with wave in JSON and text on task done, and omits it on preview or rejection', async () => {
+  it('lists newlyReady leaf with wave in JSON and text on task accept, and omits it on preview or rejection', async () => {
     await fs.writeFile(
       tasksFile,
       [
         '#+TSPEC_TASK_MODEL: leaf-v1',
         '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
-        ...buildVerifiedLeaf('task-a', 'Leaf A', 'A passes', { files: 'src/a.ts', state: 'DOING' }),
+        ...buildVerifiedLeaf('task-a', 'Leaf A', 'A passes', { files: 'src/a.ts', state: 'VERIFY' }),
         '* TODO Leaf B',
         ':PROPERTIES:',
         ':ID: task-b',
@@ -2507,14 +2507,14 @@ describe('tspec task done/cancel/abort newlyReady hints', () => {
     );
 
     const preview = await runCLI(
-      ['task', 'done', 'id:task-a', '--change', 'ready-demo', '--preview', '--json'],
+      ['task', 'accept', 'id:task-a', '--recorder', 'tester-1', '--change', 'ready-demo', '--preview', '--json'],
       { cwd: rootDir }
     );
     expect(preview.exitCode, preview.stderr + preview.stdout).toBe(0);
     expect(JSON.parse(preview.stdout)).not.toHaveProperty('newlyReady');
 
     const previewText = await runCLI(
-      ['task', 'done', 'id:task-a', '--change', 'ready-demo', '--preview'],
+      ['task', 'accept', 'id:task-a', '--recorder', 'tester-1', '--change', 'ready-demo', '--preview'],
       { cwd: rootDir }
     );
     expect(previewText.exitCode, previewText.stderr + previewText.stdout).toBe(0);
@@ -2522,14 +2522,14 @@ describe('tspec task done/cancel/abort newlyReady hints', () => {
     expect(previewText.stdout).not.toContain('No newly unblocked tasks');
 
     const rejected = await runCLI(
-      ['task', 'done', 'id:task-c', '--change', 'ready-demo', '--json'],
+      ['task', 'accept', 'id:task-c', '--recorder', 'tester-1', '--change', 'ready-demo', '--json'],
       { cwd: rootDir }
     );
     expect(rejected.exitCode).toBe(1);
     expect(rejected.stdout).not.toContain('newlyReady');
 
     const doneJsonRes = await runCLI(
-      ['task', 'done', 'id:task-a', '--change', 'ready-demo', '--json'],
+      ['task', 'accept', 'id:task-a', '--recorder', 'tester-1', '--change', 'ready-demo', '--json'],
       { cwd: rootDir }
     );
     expect(doneJsonRes.exitCode, doneJsonRes.stderr + doneJsonRes.stdout).toBe(0);
@@ -2544,7 +2544,7 @@ describe('tspec task done/cancel/abort newlyReady hints', () => {
       [
         '#+TSPEC_TASK_MODEL: leaf-v1',
         '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
-        ...buildVerifiedLeaf('task-a', 'Leaf A', 'A passes', { files: 'src/a.ts', state: 'DOING' }),
+        ...buildVerifiedLeaf('task-a', 'Leaf A', 'A passes', { files: 'src/a.ts', state: 'VERIFY' }),
         '* TODO Leaf B',
         ':PROPERTIES:',
         ':ID: task-b',
@@ -2558,7 +2558,7 @@ describe('tspec task done/cancel/abort newlyReady hints', () => {
       'utf-8'
     );
     const doneTextRes = await runCLI(
-      ['task', 'done', 'id:task-a', '--change', 'ready-demo'],
+      ['task', 'accept', 'id:task-a', '--recorder', 'tester-1', '--change', 'ready-demo'],
       { cwd: rootDir }
     );
     expect(doneTextRes.exitCode, doneTextRes.stderr + doneTextRes.stdout).toBe(0);
@@ -2566,13 +2566,13 @@ describe('tspec task done/cancel/abort newlyReady hints', () => {
     expect(doneTextRes.stdout).toContain('- Leaf B (id:task-b) [wave 1]');
   });
 
-  it('reports newlyReady accurately for done, cancel, and abort under existing dependency semantics', async () => {
+  it('reports newlyReady accurately for accept, cancel, and abort under existing dependency semantics', async () => {
     await fs.writeFile(
       tasksFile,
       [
         '#+TSPEC_TASK_MODEL: leaf-v1',
         '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
-        ...buildVerifiedLeaf('leaf-done', 'Finish Me', 'Done passes', { state: 'DOING' }),
+        ...buildVerifiedLeaf('leaf-done', 'Finish Me', 'Done passes', { state: 'VERIFY' }),
         '* TODO Cancel Target',
         ':PROPERTIES:',
         ':ID: leaf-cancel',
@@ -2597,7 +2597,7 @@ describe('tspec task done/cancel/abort newlyReady hints', () => {
     );
 
     const doneRes = await runCLI(
-      ['task', 'done', 'id:leaf-done', '--change', 'ready-demo', '--json'],
+      ['task', 'accept', 'id:leaf-done', '--recorder', 'tester-1', '--change', 'ready-demo', '--json'],
       { cwd: rootDir }
     );
     expect(doneRes.exitCode, doneRes.stderr + doneRes.stdout).toBe(0);

@@ -223,7 +223,7 @@ export interface TaskReviseOptions extends TaskDirectMutationOptions {
 }
 
 export interface TaskBatchOptions extends TaskMutationBaseOptions {
-  /** Batch gate to apply: `start`, `done`, `cancel`, or `abort`, matching the single-task commands. */
+  /** Batch gate to apply: `start`, `cancel`, or `abort`, matching the single-task commands. */
   action: OrgTaskBatchAction | string;
   /** Repeatable stable-identity selectors; positions are rejected before any read. */
   task?: string[];
@@ -231,6 +231,16 @@ export interface TaskBatchOptions extends TaskMutationBaseOptions {
   reason?: string;
 }
 
+export type TaskSubmitOptions = TaskDirectMutationOptions;
+export interface TaskAcceptOptions extends TaskDirectMutationOptions {
+  recorder: string;
+  recordedAt?: string;
+}
+export interface TaskRejectOptions extends TaskDirectMutationOptions {
+  recorder: string;
+  reason: string;
+  recordedAt?: string;
+}
 export type TaskDoneOptions = TaskDirectMutationOptions;
 export interface TaskCancelOptions extends TaskMutationBaseOptions {
   reason: string;
@@ -253,6 +263,9 @@ export interface TaskUnstartOptions extends TaskDirectMutationOptions {
 }
 
 export type TaskReadyOptions = TaskDirectMutationOptions;
+
+export const INDEPENDENT_ACCEPTANCE_REMINDER =
+  'Independent acceptance reminder: a recorder other than the task :DRIVER: must verify the acceptance criteria with tspec task accept --recorder <name> or tspec task reject --reason "<why>" --recorder <name>; torcho-core enforces this at runtime.';
 
 const sections = ['description', 'criteria', 'evidence', 'custom'] as const;
 
@@ -455,6 +468,7 @@ function describeOrgTaskGraphLeafStatus(node: OrgTaskGraphNode): string {
   if (node.delivery.delivered) return 'delivered';
   if (node.delivery.cancelled) return 'cancelled';
   if (node.materializedState === 'ABORTED') return 'aborted';
+  if (node.materializedState === 'VERIFY') return 'verify';
   if (node.materializedState === 'WAITING') return 'waiting';
   if (node.materializedState === 'DONE' || node.materializedState === 'CANCELLED') {
     return node.delivery.reason;
@@ -747,6 +761,10 @@ export async function taskMutateCommand(
     mutation.type === 'start' && result.applied
       ? 'Use tspec task next --start --change ' + change + ' --json.'
       : undefined;
+  const acceptanceReminder =
+    mutation.type === 'submit' && result.applied
+      ? INDEPENDENT_ACCEPTANCE_REMINDER
+      : undefined;
   if (options.json) {
     console.log(
       JSON.stringify(
@@ -768,6 +786,7 @@ export async function taskMutateCommand(
           ...graphWarnings,
           ...rolePayload,
           ...(manualStartHint !== undefined ? { hint: manualStartHint } : {}),
+          ...(acceptanceReminder !== undefined ? { reminder: acceptanceReminder } : {}),
           sourcePath,
           ...rootOutput,
         },
@@ -791,6 +810,7 @@ export async function taskMutateCommand(
   const guidance = result.details.guidance as { message?: string } | undefined;
   if (guidance?.message) console.log(guidance.message);
   if (manualStartHint !== undefined) console.log(manualStartHint);
+  if (acceptanceReminder !== undefined) console.log(acceptanceReminder);
   if (mutation.type === 'start-next' && result.details.next) {
     console.log(describeOrgTaskNext(result.details.next as OrgTaskNext));
   }
@@ -1881,14 +1901,9 @@ function assertStableOrgTaskBatchSelectors(
   action: OrgTaskBatchAction | string,
   selectors: readonly string[]
 ): void {
-  if (
-    action !== 'start' &&
-    action !== 'done' &&
-    action !== 'cancel' &&
-    action !== 'abort'
-  ) {
+  if (action !== 'start' && action !== 'cancel' && action !== 'abort') {
     throw new OrgTaskEditError(
-      `Invalid batch action '${String(action)}': expected start, done, cancel, or abort.`,
+      `Invalid batch action '${String(action)}': expected start, cancel, or abort.`,
       'invalid_batch_request'
     );
   }
@@ -2031,7 +2046,17 @@ export async function taskBatchCommand(options: TaskBatchOptions): Promise<void>
   if (result.graph?.warning) console.warn(`Warning: ${result.graph.warning.message}`);
 }
 
-export async function taskDoneCommand(taskId: string, options: TaskDoneOptions): Promise<void> {
+export async function taskSubmitCommand(
+  taskId: string,
+  options: TaskSubmitOptions
+): Promise<void> {
+  await taskMutateCommand({ type: 'submit', taskId }, options);
+}
+
+export async function taskAcceptCommand(
+  taskId: string,
+  options: TaskAcceptOptions
+): Promise<void> {
   if (!options.preview) {
     const context = await resolveOrgTaskContext(options);
     if (!context) return;
@@ -2043,7 +2068,50 @@ export async function taskDoneCommand(taskId: string, options: TaskDoneOptions):
       assertOrgTaskWorkflowDone(target.task, resolveGuardedTasks(doc, target.task));
     }
   }
-  await taskMutateCommand({ type: 'done', taskId }, options);
+  try {
+    await taskMutateCommand(
+      {
+        type: 'accept',
+        taskId,
+        recorder: options.recorder ?? '',
+        ...(options.recordedAt !== undefined ? { recordedAt: options.recordedAt } : {}),
+      },
+      options
+    );
+  } catch (error) {
+    if (error instanceof OrgTaskEditError && error.diagnostic.code === 'task_not_verify') {
+      const diagnostic = error.diagnostic;
+      throw new OrgTaskEditError(
+        `${error.message}\n${INDEPENDENT_ACCEPTANCE_REMINDER}`,
+        diagnostic.code,
+        diagnostic.fix ? { fix: diagnostic.fix } : {}
+      );
+    }
+    throw error;
+  }
+}
+
+export async function taskRejectCommand(
+  taskId: string,
+  options: TaskRejectOptions
+): Promise<void> {
+  await taskMutateCommand(
+    {
+      type: 'reject',
+      taskId,
+      recorder: options.recorder ?? '',
+      reason: options.reason ?? '',
+      ...(options.recordedAt !== undefined ? { recordedAt: options.recordedAt } : {}),
+    },
+    options
+  );
+}
+
+export async function taskDoneCommand(_taskId: string, _options: TaskDoneOptions): Promise<void> {
+  throw new OrgTaskEditError(
+    `'tspec task done' was removed: submit finished work with 'tspec task submit <task-id>' and close it with independent acceptance through 'tspec task accept <task-id> --recorder <name>' or 'tspec task reject <task-id> --reason "<why>" --recorder <name>'.\n${INDEPENDENT_ACCEPTANCE_REMINDER}`,
+    'task_done_removed'
+  );
 }
 
 export async function taskReopenCommand(

@@ -4,6 +4,7 @@ import { STORE_OPTION_DESCRIPTION, addCwdOption } from './root-option.js';
 import type {
   TaskAction,
   TaskAbortOptions,
+  TaskAcceptOptions,
   TaskBatchOptions,
   TaskCancelOptions,
   TaskCreateOptions,
@@ -17,11 +18,13 @@ import type {
   TaskMutationBaseOptions,
   TaskOptions,
   TaskReadyOptions,
+  TaskRejectOptions,
   TaskRemoveOptions,
   TaskReopenOptions,
   TaskReorderOptions,
   TaskReviseOptions,
   TaskSplitOptions,
+  TaskSubmitOptions,
   TaskUnstartOptions,
 } from '../../commands/task.js';
 
@@ -373,7 +376,7 @@ export function registerTaskCommand(
       task
         .command('batch')
         .description('Apply one action to several leaf tasks as a single atomic, locked write')
-        .requiredOption('--action <action>', 'Batch gate to apply: start or done')
+        .requiredOption('--action <action>', 'Batch gate to apply: start, cancel, or abort')
         .option(
           '--task <selector>',
           'Stable leaf task selector id:<org-id> (repeatable)',
@@ -389,11 +392,56 @@ export function registerTaskCommand(
     });
   });
 
-  const doneCmd = addMutationPreviewFlags(addSharedOrgTaskFlags(
+  const submitCmd = addMutationPreviewFlags(addSharedOrgTaskFlags(
+    task
+      .command('submit <task-id>')
+      .description('Submit a DOING Org task for independent acceptance (DOING -> VERIFY)'),
+    hiddenStorePathOption
+  ));
+  submitCmd.action(async (taskId: string) => {
+    await runTaskAction<TaskSubmitOptions>(submitCmd, async (options) => {
+      const { taskSubmitCommand } = await import('../../commands/task.js');
+      await taskSubmitCommand(taskId, options);
+    });
+  });
+
+  const acceptCmd = addMutationPreviewFlags(addSharedOrgTaskFlags(
+    task
+      .command('accept <task-id>')
+      .description('Accept a VERIFY Org task with independent pass evidence and move it to DONE')
+      .option('--recorder <id>', 'Independent acceptance recorder; must differ from the task :DRIVER:')
+      .option('--recorded-at <iso>', 'Optional ISO-8601 timestamp'),
+    hiddenStorePathOption
+  ));
+  acceptCmd.action(async (taskId: string) => {
+    await runTaskAction<TaskAcceptOptions>(acceptCmd, async (options) => {
+      const { taskAcceptCommand } = await import('../../commands/task.js');
+      await taskAcceptCommand(taskId, options);
+    });
+  });
+
+  const rejectCmd = addMutationPreviewFlags(addSharedOrgTaskFlags(
+    task
+      .command('reject <task-id>')
+      .description('Reject a VERIFY Org task back to DOING with fail evidence and a reason')
+      .requiredOption('--reason <text>', 'Non-empty rejection reason')
+      .option('--recorder <id>', 'Independent acceptance recorder; must differ from the task :DRIVER:')
+      .option('--recorded-at <iso>', 'Optional ISO-8601 timestamp'),
+    hiddenStorePathOption
+  ));
+  rejectCmd.action(async (taskId: string) => {
+    await runTaskAction<TaskRejectOptions>(rejectCmd, async (options) => {
+      const { taskRejectCommand } = await import('../../commands/task.js');
+      await taskRejectCommand(taskId, options);
+    });
+  });
+
+  const doneCmd = addSharedOrgTaskFlags(
     task
       .command('done <task-id>')
-      .description('Mark a native Org task DONE after verifying current evidence and dependencies')
-  ));
+      .description('Removed: use "tspec task submit" then "tspec task accept --recorder" or "tspec task reject"'),
+    hiddenStorePathOption
+  );
   doneCmd.action(async (taskId: string) => {
     await runTaskAction<TaskDoneOptions>(doneCmd, async (options) => {
       const { taskDoneCommand } = await import('../../commands/task.js');

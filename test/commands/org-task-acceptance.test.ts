@@ -1,0 +1,177 @@
+import { promises as fs } from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { runCLI } from '../helpers/run-cli.js';
+import { computeCriteriaSha256 } from '../../src/core/org-task-evidence.js';
+import { INDEPENDENT_ACCEPTANCE_REMINDER } from '../../src/commands/task.js';
+
+vi.setConfig({ testTimeout: 60_000 });
+
+let cwd: string;
+let changeDir: string;
+let tasksFile: string;
+
+function buildSource(state: string, options: { driver?: string | null; priorPass?: boolean } = {}): string {
+  const criteria = 'Leaf passes';
+  const lines = [
+    '#+TITLE: Tasks',
+    '#+TSPEC_TASK_MODEL: leaf-v1',
+    '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
+    `* ${state} Acceptance leaf`,
+    ':PROPERTIES:',
+    ':ID: leaf',
+    ...(options.driver === null ? [] : [`:DRIVER: ${options.driver ?? 'driver-1'}`]),
+    ':END:',
+    '** Acceptance Criteria',
+    criteria,
+  ];
+  if (options.priorPass) {
+    lines.push(
+      '** Evidence',
+      '*** [PASS] 2026-12-20T10:00:00Z Accepted earlier',
+      ':PROPERTIES:',
+      ':RESULT: pass',
+      `:CRITERIA_SHA256: ${computeCriteriaSha256(criteria)}`,
+      ':RECORDED_AT: 2026-12-20T10:00:00Z',
+      ':RECORDER: tester-0',
+      ':END:',
+      'Accepted by tester-0.'
+    );
+  }
+  return lines.join('\n') + '\n';
+}
+
+const args = (rest: string[]) => ['task', ...rest, '--change', 'accept-demo'];
+
+beforeEach(async () => {
+  cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'tspec-acceptance-cli-'));
+  changeDir = path.join(cwd, 'tspec', 'changes', 'accept-demo');
+  await fs.mkdir(changeDir, { recursive: true });
+  await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+  tasksFile = path.join(changeDir, 'tasks.org');
+});
+
+afterEach(async () => {
+  await fs.chmod(changeDir, 0o755).catch(() => undefined);
+  await fs.rm(cwd, { recursive: true, force: true });
+});
+
+describe('tspec task submit/accept/reject CLI', () => {
+  it('submits a DOING leaf to VERIFY and prints the independent acceptance reminder', async () => {
+    await fs.writeFile(tasksFile, buildSource('DOING'), 'utf-8');
+    const res = await runCLI(args(['submit', 'id:leaf', '--json']), { cwd });
+    expect(res.exitCode, res.stderr + res.stdout).toBe(0);
+    const payload = JSON.parse(res.stdout);
+    expect(payload.details).toMatchObject({ state: 'VERIFY', driver: 'driver-1' });
+    expect(payload.reminder).toBe(INDEPENDENT_ACCEPTANCE_REMINDER);
+    expect(payload.reminder).toContain(':DRIVER:');
+    expect(payload.reminder).toContain('tspec task accept --recorder');
+    expect(payload.reminder).toContain('torcho-core enforces this at runtime');
+    const content = await fs.readFile(tasksFile, 'utf-8');
+    expect(content).toContain('* VERIFY Acceptance leaf');
+    expect(content).not.toContain(':RESULT:');
+
+    const textCwd = await fs.mkdtemp(path.join(os.tmpdir(), 'tspec-acceptance-text-'));
+    try {
+      const dir = path.join(textCwd, 'tspec', 'changes', 'accept-demo');
+      await fs.mkdir(dir, { recursive: true });
+      await fs.writeFile(path.join(dir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+      await fs.writeFile(path.join(dir, 'tasks.org'), buildSource('DOING'), 'utf-8');
+      const text = await runCLI(args(['submit', 'id:leaf']), { cwd: textCwd });
+      expect(text.exitCode, text.stderr + text.stdout).toBe(0);
+      expect(text.stdout.trimEnd().split('\n').at(-1)).toBe(INDEPENDENT_ACCEPTANCE_REMINDER);
+    } finally {
+      await fs.rm(textCwd, { recursive: true, force: true });
+    }
+  });
+
+  it('accepts a VERIFY leaf with an independent recorder in one write', async () => {
+    await fs.writeFile(tasksFile, buildSource('VERIFY'), 'utf-8');
+    const res = await runCLI(args(['accept', 'id:leaf', '--recorder', 'tester-1', '--json']), { cwd });
+    expect(res.exitCode, res.stderr + res.stdout).toBe(0);
+    const payload = JSON.parse(res.stdout);
+    expect(payload.details).toMatchObject({ state: 'DONE', recorder: 'tester-1' });
+    const content = await fs.readFile(tasksFile, 'utf-8');
+    expect(content).toContain('* DONE Acceptance leaf');
+    expect(content).toContain(':RESULT: pass');
+    expect(content).toContain(':RECORDER: tester-1');
+    expect(content).toContain(`:CRITERIA_SHA256: ${computeCriteriaSha256('Leaf passes')}`);
+  });
+
+  it('rejects accept from DOING with the reminder and rejects self-verification without writing', async () => {
+    await fs.writeFile(tasksFile, buildSource('DOING'), 'utf-8');
+    const doing = await runCLI(args(['accept', 'id:leaf', '--recorder', 'tester-1']), { cwd });
+    expect(doing.exitCode).toBe(1);
+    const output = doing.stderr + doing.stdout;
+    expect(output).toContain('only a VERIFY task can be accepted');
+    expect(output).toContain(INDEPENDENT_ACCEPTANCE_REMINDER);
+    expect(await fs.readFile(tasksFile, 'utf-8')).toBe(buildSource('DOING'));
+
+    const verify = buildSource('VERIFY');
+    await fs.writeFile(tasksFile, verify, 'utf-8');
+    const self = await runCLI(args(['accept', 'id:leaf', '--recorder', 'driver-1', '--json']), { cwd });
+    expect(self.exitCode).toBe(1);
+    expect(JSON.parse(self.stdout).status[0].code).toBe('recorder_matches_driver');
+    const missingRecorder = await runCLI(args(['accept', 'id:leaf', '--json']), { cwd });
+    expect(missingRecorder.exitCode).toBe(1);
+    expect(JSON.parse(missingRecorder.stdout).status[0].code).toBe('missing_recorder');
+    expect(await fs.readFile(tasksFile, 'utf-8')).toBe(verify);
+  });
+
+  it('rejects a VERIFY leaf back to DOING with fail evidence and rejects missing reason or recorder', async () => {
+    const verifyWithPass = buildSource('VERIFY', { priorPass: true });
+    await fs.writeFile(tasksFile, verifyWithPass, 'utf-8');
+    const missingReason = await runCLI(
+      args(['reject', 'id:leaf', '--recorder', 'tester-1', '--json']),
+      { cwd }
+    );
+    expect(missingReason.exitCode).toBe(1);
+    expect(await fs.readFile(tasksFile, 'utf-8')).toBe(verifyWithPass);
+
+    const missingRecorder = await runCLI(
+      args(['reject', 'id:leaf', '--reason', 'missing tests', '--json']),
+      { cwd }
+    );
+    expect(missingRecorder.exitCode).toBe(1);
+    expect(JSON.parse(missingRecorder.stdout).status[0].code).toBe('missing_recorder');
+    expect(await fs.readFile(tasksFile, 'utf-8')).toBe(verifyWithPass);
+
+    const rejected = await runCLI(
+      args(['reject', 'id:leaf', '--reason', 'missing regression test', '--recorder', 'tester-1', '--json']),
+      { cwd }
+    );
+    expect(rejected.exitCode, rejected.stderr + rejected.stdout).toBe(0);
+    const payload = JSON.parse(rejected.stdout);
+    expect(payload.details).toMatchObject({
+      state: 'DOING',
+      recorder: 'tester-1',
+      reason: 'missing regression test',
+    });
+    const content = await fs.readFile(tasksFile, 'utf-8');
+    expect(content).toContain('* DOING Acceptance leaf');
+    expect(content).toContain(':RESULT: fail');
+    expect(content).toContain(':RECORDER: tester-1');
+    expect(content).toContain('missing regression test');
+  });
+
+  it('rejects task done with replacement commands and the reminder, and rejects missing driver', async () => {
+    const doing = buildSource('DOING');
+    await fs.writeFile(tasksFile, doing, 'utf-8');
+    const done = await runCLI(args(['done', 'id:leaf', '--json']), { cwd });
+    expect(done.exitCode).toBe(1);
+    const payload = JSON.parse(done.stdout);
+    expect(payload.status[0].code).toBe('task_done_removed');
+    expect(payload.status[0].message).toContain('tspec task submit');
+    expect(payload.status[0].message).toContain('tspec task accept');
+    expect(payload.status[0].message).toContain(INDEPENDENT_ACCEPTANCE_REMINDER);
+    expect(await fs.readFile(tasksFile, 'utf-8')).toBe(doing);
+
+    const noDriver = buildSource('DOING', { driver: null });
+    await fs.writeFile(tasksFile, noDriver, 'utf-8');
+    const submitted = await runCLI(args(['submit', 'id:leaf', '--json']), { cwd });
+    expect(submitted.exitCode).toBe(1);
+    expect(JSON.parse(submitted.stdout).status[0].code).toBe('missing_driver');
+    expect(await fs.readFile(tasksFile, 'utf-8')).toBe(noDriver);
+  });
+});
