@@ -7,7 +7,7 @@
  * to `task next --start` without re-inflating the prompt budget.
  */
 
-export const WORKFLOW_ROLES = ['solo', 'planner', 'executor', 'verifier'] as const;
+export const WORKFLOW_ROLES = ['solo', 'planner', 'executor', 'verifier', 'tester'] as const;
 
 export type WorkflowRole = (typeof WORKFLOW_ROLES)[number];
 
@@ -22,20 +22,21 @@ export const ROLE_CONTRACTS: Readonly<Record<WorkflowRole, readonly string[]>> =
     'Read the change context and the tasks file before touching code.',
     'Read and write the implementation yourself and keep changes inside the task scope.',
     'Run the checks and tests the acceptance criteria name, and fix what fails.',
-    'Record evidence first: tspec task evidence <id> --result pass --body "..." .',
-    'Then close the task with tspec task done <id>; reopen it if verification fails later.',
+    'Submit the finished task with tspec task submit <id> when the checks pass.',
+    'A different recorder closes it with tspec task accept <id> --recorder <name>, or sends it back with tspec task reject <id> --reason "<why>" --recorder <name>.',
   ],
   planner: [
     'Own tasks.org: keep the task tree, dependencies, and :FILES: / :RESOURCES: / :DRIVER: accurate.',
     'Dispatch independent leaf tasks and keep the graph unlocked and in build order.',
     'Never edit the business files of a dispatched task; that worker owns them.',
-    'Verify each worker report, then run tspec task evidence <id> and tspec task done <id>.',
-    'Reopen with tspec task reopen <id> when a report does not satisfy its acceptance criteria.',
+    'Verify each worker report, then close the task yourself: tspec task accept <id> --recorder <name> or tspec task reject <id> --reason "<why>" --recorder <name>.',
+    'Reopen with tspec task reopen <id> when a closed task needs rework.',
   ],
   executor: [
     'Implement only the assigned task and stay inside its declared :FILES: scope.',
-    'Do not edit tasks.org, reorder or split the task graph, or change any task state.',
-    'Never run tspec task done, abort, reopen, or evidence; the parent records state.',
+    'Do not edit tasks.org, reorder or split the task graph, or change states other than submitting your own task.',
+    'Submit the finished task with tspec task submit <id> when the checks pass.',
+    'Never run tspec task accept, reject, abort, reopen, or evidence; an independent acceptance role records the verdict.',
     'Run the checks and tests the acceptance criteria name before reporting.',
     'Report back in three parts: files changed, verification commands and results, remaining blockers or notes.',
   ],
@@ -43,8 +44,16 @@ export const ROLE_CONTRACTS: Readonly<Record<WorkflowRole, readonly string[]>> =
     'Read only: verify the implementation against the delta specs and each Acceptance Criteria.',
     'Run the checks and tests the criteria name and report the exact commands and outcomes.',
     'Do not modify business source or tests to make a check pass.',
-    'Do not change task state: no tspec task done, abort, reopen, or evidence.',
+    'Do not change task state: no tspec task submit, accept, reject, abort, reopen, or evidence.',
     'Report findings with file:line references and a pass or fail verdict per criterion.',
+  ],
+  tester: [
+    'Verify only tasks in VERIFY state; read the acceptance criteria and delta specs first.',
+    'Run the checks and tests the criteria name and report the exact commands and outcomes.',
+    'Do not modify business source, tests, or tasks.org.',
+    'Close with tspec task accept <id> --recorder <your-name> when every criterion passes.',
+    'Reject with tspec task reject <id> --reason "<why>" --recorder <your-name> when any criterion fails.',
+    'Never accept work you implemented: your recorder name must differ from the task :DRIVER:.',
   ],
 };
 

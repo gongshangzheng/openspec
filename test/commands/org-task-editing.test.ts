@@ -1957,6 +1957,25 @@ describe('task next --start role contracts', () => {
       const payload = JSON.parse(jsonLines.join('\n'));
       expect(payload.role).toBe('verifier');
       expect(payload.roleContract).toContain('Do not change task state');
+
+      const testerLines: string[] = [];
+      const testerSpy = vi
+        .spyOn(console, 'log')
+        .mockImplementation((...args: unknown[]) => {
+          testerLines.push(args.join(' '));
+        });
+      await taskMutateCommand(
+        { type: 'start-next' },
+        { change: 'role-start', role: 'tester', json: true }
+      );
+      testerSpy.mockRestore();
+      const testerPayload = JSON.parse(testerLines.join('\n'));
+      expect(testerPayload.role).toBe('tester');
+      const testerContractLines = (testerPayload.roleContract as string).split('\n').filter(Boolean);
+      expect(testerContractLines.length).toBeGreaterThanOrEqual(5);
+      expect(testerContractLines.length).toBeLessThanOrEqual(10);
+      expect(testerPayload.roleContract).toContain('tspec task accept');
+      expect(testerPayload.roleContract).toContain('tspec task reject');
     } finally {
       vi.restoreAllMocks();
       process.chdir(originalCwd);
@@ -1965,7 +1984,7 @@ describe('task next --start role contracts', () => {
     const before = await fs.readFile(tasksFile, 'utf-8');
     await expect(
       taskMutateCommand({ type: 'start-next' }, { change: 'role-start', role: 'auditor' })
-    ).rejects.toThrow(/solo, planner, executor, verifier/);
+    ).rejects.toThrow(/solo, planner, executor, verifier, tester/);
     // Rejected before the write lock, so the file keeps its state.
     expect(await fs.readFile(tasksFile, 'utf-8')).toBe(before);
   });

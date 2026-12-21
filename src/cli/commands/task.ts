@@ -1,4 +1,5 @@
 import { Command, Option } from 'commander';
+import { WORKFLOW_ROLES } from '../../commands/workflow/role-contract.js';
 import { STORE_OPTION_DESCRIPTION, addCwdOption } from './root-option.js';
 import type {
   TaskAction,
@@ -132,10 +133,7 @@ export function registerTaskCommand(
         .option('--start', 'Select and start the next leaf task atomically')
         .option('--runnable', 'List all startable, resumable, and blocked leaf tasks without writing')
         .option('--waves', 'Group the --runnable snapshot into mutex waves (requires --runnable)')
-        .option(
-          '--role <role>',
-          'Execution role for the --start contract card: solo, planner, executor, or verifier (default: solo)'
-        );
+        .option('--role <role>', `Execution role for the --start contract card: ${WORKFLOW_ROLES.join(', ')} (default: solo)`);
     } else if (action === 'graph') {
       command
         .addOption(

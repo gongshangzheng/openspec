@@ -18,6 +18,7 @@ import {
   registerRootScopedCwdOptions,
 } from './commands/root-option.js';
 import { DEFAULT_SCHEMA } from '../commands/workflow/default-schema.js';
+import { WORKFLOW_ROLES } from '../commands/workflow/role-contract.js';
 import type {
   StatusOptions,
   InstructionsOptions,
@@ -535,10 +536,7 @@ program
   .description('Output enriched instructions for artifacts, apply, or archive')
   .option('--change <id>', 'Change name')
   .option('--schema <name>', 'Schema override (auto-detected from config.yaml)')
-  .option(
-    '--role <role>',
-    'Execution role for the apply contract card: solo, planner, executor, or verifier (default: solo)'
-  )
+  .option('--role <role>', `Execution role for the apply contract card: ${WORKFLOW_ROLES.join(', ')} (default: solo)`)
   .option('--json', 'Output as JSON')
   .option('--store <id>', STORE_OPTION_DESCRIPTION)
   .action(async (artifactId: string | undefined, options: InstructionsOptions) => {

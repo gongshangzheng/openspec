@@ -4,6 +4,7 @@ import type {
   HostAdapterSyncContext,
 } from '../../core/host-adapters/registry.js';
 import { ORG_SKILL_GUIDANCE } from '../../core/org-authoring-guidance.js';
+import { WORKFLOW_ROLES } from '../../commands/workflow/role-contract.js';
 
 export const PI_EXTENSION_DIR_SEGMENTS = ['.pi', 'extensions', 'tspec'] as const;
 export const PI_EXTENSION_FILE_NAMES = [
@@ -171,8 +172,8 @@ export function registerTools(pi: PiExtensionAPI): void {
         },
         role: {
           type: 'string',
-          enum: ['solo', 'planner', 'executor', 'verifier'],
-          description: 'Execution role contract for --start: solo, planner, executor, or verifier (default: solo).',
+          enum: ${JSON.stringify([...WORKFLOW_ROLES])},
+          description: ${JSON.stringify('Execution role contract for --start: ' + WORKFLOW_ROLES.join(', ') + ' (default: solo).')},
         },
         store: { type: 'string', description: 'Optional shared store ID.' },
         cwd: { type: 'string', description: 'Optional working directory override.' },

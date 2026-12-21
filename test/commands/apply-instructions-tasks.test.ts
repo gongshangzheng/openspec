@@ -469,7 +469,7 @@ describe('apply role contracts', () => {
     return lines.join('\n');
   };
 
-  it.each(['solo', 'planner', 'executor', 'verifier'] as const)(
+  it.each(['solo', 'planner', 'executor', 'verifier', 'tester'] as const)(
     'emits a 5-to-10-line contract card for the %s role',
     async (role) => {
       const instructions = await generateApplyInstructions(tempDir, 'role-change', undefined, { role });
@@ -486,7 +486,7 @@ describe('apply role contracts', () => {
     const instructions = await generateApplyInstructions(tempDir, 'role-change');
 
     expect(instructions.role).toBe('solo');
-    expect(instructions.roleContract).toContain('tspec task done');
+    expect(instructions.roleContract).toContain('tspec task submit');
   });
 
   it('scopes the executor card to implementation plus a three-part report', async () => {
@@ -496,7 +496,8 @@ describe('apply role contracts', () => {
     const contract = instructions.roleContract ?? '';
 
     expect(contract).toContain('tasks.org');
-    expect(contract).toContain('tspec task done');
+    expect(contract).toContain('tspec task submit');
+    expect(contract).toContain('tspec task accept');
     expect(contract).toContain('abort');
     expect(contract).toContain('reopen');
     expect(contract).toContain('evidence');
@@ -515,7 +516,7 @@ describe('apply role contracts', () => {
     expect(contract).toContain('Do not change task state');
   });
 
-  it('scopes the planner card to the task graph and evidence-before-done', async () => {
+  it('scopes the planner card to the task graph and independent acceptance', async () => {
     const instructions = await generateApplyInstructions(tempDir, 'role-change', undefined, {
       role: 'planner',
     });
@@ -523,14 +524,35 @@ describe('apply role contracts', () => {
 
     expect(contract).toContain(':FILES:');
     expect(contract).toContain(':RESOURCES:');
-    expect(contract).toContain('tspec task evidence');
+    expect(contract).toContain('tspec task accept');
+    expect(contract).toContain('tspec task reject');
     expect(contract).toContain('tspec task reopen');
+  });
+
+  it('gives tester both verdict commands, forbids executor from verdicts and evidence, and drops task done from every card', async () => {
+    const tester = await generateApplyInstructions(tempDir, 'role-change', undefined, { role: 'tester' });
+    expect(tester.roleContract).toContain('tspec task accept');
+    expect(tester.roleContract).toContain('tspec task reject');
+    expect(tester.roleContract).toContain(':DRIVER:');
+
+    const executor = await generateApplyInstructions(tempDir, 'role-change', undefined, {
+      role: 'executor',
+    });
+    expect(executor.roleContract).toContain('tspec task submit');
+    expect(executor.roleContract).toContain(
+      'Never run tspec task accept, reject, abort, reopen, or evidence'
+    );
+
+    for (const role of ['solo', 'planner', 'executor', 'verifier', 'tester'] as const) {
+      const instructions = await generateApplyInstructions(tempDir, 'role-change', undefined, { role });
+      expect(instructions.roleContract ?? '', role).not.toContain('task done');
+    }
   });
 
   it('rejects an unknown role and lists the valid choices', async () => {
     await expect(
       generateApplyInstructions(tempDir, 'role-change', undefined, { role: 'auditor' })
-    ).rejects.toThrow(/solo, planner, executor, verifier/);
+    ).rejects.toThrow(/solo, planner, executor, verifier, tester/);
     // Rejected before any output is built for the change.
     expect(fs.readFileSync(path.join(changeDir, 'tasks.org'), 'utf-8')).toBe(tasksSource);
   });
