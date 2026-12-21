@@ -18,7 +18,7 @@ The ~/opsx:apply~ skill template and CLI contract SHALL keep a single static tem
 *** Scenario: Runtime inputs and role contracts are consumed from a single skill
 - *WHEN* ~/opsx:apply~ runs for ~solo~, ~planner~, ~executor~, ~verifier~, or ~tester~
 - *THEN* the skill passes the corresponding ~--role <role>~ to ~openspec instructions apply~ and ~openspec task next --start~
-- *AND* follows the returned role contract: an ~executor~ implements, self-checks, and may call ~openspec task submit~ without calling ~openspec task accept~, ~task reject~, or editing ~tasks.org~; a ~tester~, ~verifier~, or ~planner~ verifies against the acceptance criteria and then calls ~openspec task accept~ or ~task reject~
+- *AND* follows the returned role contract: an ~executor~ implements, self-checks, and may call ~openspec task submit~ without calling ~openspec task accept~, ~task reject~, or editing ~tasks.org~; a ~tester~ or ~planner~ verifies against the acceptance criteria and then calls ~openspec task accept~ or ~task reject~, while a ~verifier~ stays read-only and reports a pass or fail verdict
 - *AND* no per-role duplicate skill files are generated
 
 *** Scenario: Obsolete Pi dispatch internals and duplicated guards are absent

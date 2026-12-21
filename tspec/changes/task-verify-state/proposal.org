@@ -25,7 +25,7 @@
 - 独立验收提醒：~tspec~ 在任务成功进入 ~VERIFY~，或拒绝从 ~DOING~ 直接完成时，在输出中给出一行简洁提醒，说明须由不同于 ~:DRIVER:~ 的独立验收者对照验收规则核查，运行期由 ~torcho-core~ 强制执行。
 - 验收证据结构：任务属性 ~:DRIVER:~ 声明实现者标识，验收与打回证据上的 ~:RECORDER:~ 声明验收者标识。~tspec~ 只做字段级静态校验：~:RECORDER:~ 缺失、或与 ~:DRIVER:~ 字符串相同，一律拒绝；~:DRIVER:~ 缺失或空白时拒绝提交、验收与打回，不在 ~VERIFY~ 路径上降级为手动验收（既有 gate 任务的降级规则不变，~src/core/org-task-evidence.ts:411-438~）。~tspec~ 不认证调用 CLI 的主体是谁，也不读取租约、进程表或 agent 身份；它保证的是“任何被接受的 ~DONE~ 都对应一条声明了独立记录者的验收证据”。
 - 角色边界：
-  - ~WORKFLOW_ROLES~ 新增 ~tester~，验收侧为 ~tester~、~verifier~ 与 ~planner~：可执行 ~task accept~ 或 ~task reject~；~tester~ 为专职验收角色，~verifier~ 的只读复核契约保留，~planner~ 保留收口职责。
+  - ~WORKFLOW_ROLES~ 新增 ~tester~，~tester~ 与 ~planner~ 可执行 ~task accept~ 或 ~task reject~；~tester~ 为专职验收角色，~verifier~ 保持只读复核并报告结论，不写任务状态。
   - ~executor~ 只能执行 ~DOING -> VERIFY~ 的提交（~task submit~），绝不调用 ~task accept~、~task reject~、~task evidence~、~task abort~ 或 ~task reopen~；契约行改写为可机械核对的一条。
   - ~solo~ 保留单人路径，但同一任务仍需显式分两步：提交验收，再以不同的 ~:RECORDER:~ 完成验收。
 - 执行图与派生：~VERIFY~ 叶是未完成叶，父任务不因它变成 ~DONE~；下游依赖继续被阻塞；~task next --runnable~ 与可续做集合都不把 ~VERIFY~ 当作可启动；图缓存、SVG、Mermaid 与 HTML 的状态白名单、顺序、标签与配色都加入 ~VERIFY~（~src/core/org-task-graph-store.ts:44~、~src/core/templates/task-graph-html.ts:532~、~src/core/org-task-graph-mermaid.ts:44~、~src/core/org-task-graph-svg.ts:34~）。
@@ -86,7 +86,7 @@
 
 主人已确认以下决策，本变更按这些默认推进，无阻塞性遗留问题：
 
-- 验收角色沿用 ~tester~：~WORKFLOW_ROLES~ 新增 ~tester~，验收侧为 ~tester~、~verifier~ 与 ~planner~。
+- 验收角色沿用 ~tester~：~WORKFLOW_ROLES~ 新增 ~tester~；~tester~ 与 ~planner~ 执行验收通过与打回，~verifier~ 保持只读复核。
 - 转移命令沿用对称动词：~task submit~、~task accept~、~task reject~，删除 ~task done~。
 - 打回必带非空原因：~task reject --reason <text> --recorder <value>~。
 - 缺 ~:DRIVER:~ 的任务拒绝提交、验收与打回，不降级为手动验收。

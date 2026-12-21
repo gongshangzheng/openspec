@@ -15,7 +15,7 @@
 :END:
 在 ~src/core/parsers/org-tasks.ts~ 的 OrgTaskState 与标题正则加入 ~VERIFY~，并把原生指令规范值改为 ~#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED~ 且校验清单指令与关键字集合一致；在 ~src/core/org-task-graph-store.ts~ 的状态白名单与 ~src/core/org-task-execution.ts~ 的叶状态汇聚中把 ~VERIFY~ 视为未结束并排除出可启动集合。
 *** Acceptance Criteria
-~tspec task list --json~ 能返回 ~VERIFY~ 状态；缺少 ~VERIFY~ 或含未知关键字的 ~#+TODO:~ 指令被拒绝并报告源行号；~VERIFY~ 叶既不进入 ~task next --runnable --json~ 的可启动集合也不进入可续做集合，父任务物化为 ~DOING~；~pnpm exec vitest run test/core/org-task-execution.test.ts test/core/org-task-graph-store.test.ts~ 与 ~pnpm exec tsc --noEmit~ 通过。
+~tspec task list --json~ 能返回 ~VERIFY~ 状态；含未知关键字、空关键字列表、重复声明或位于首个标题之后的 ~#+TODO:~ 指令被拒绝并报告源行号，省略 ~VERIFY~ 的旧指令仍可读取；~VERIFY~ 叶既不进入 ~task next --runnable --json~ 的可启动集合也不进入可续做集合，父任务物化为 ~DOING~；~pnpm exec vitest run test/core/org-task-execution.test.ts test/core/org-task-graph-store.test.ts~ 与 ~pnpm exec tsc --noEmit~ 通过。
 ** TODO 新增 tester 角色并改写角色契约卡
 :PROPERTIES:
 :ID: 70551d7c-ef7f-4e27-9bc5-d9ae3f31d56a

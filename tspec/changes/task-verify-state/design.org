@@ -16,14 +16,15 @@
 
 ** tspec 侧（本仓库）
 
-- ~src/core/parsers/org-tasks.ts~：~OrgTaskState~ 联合与标题正则加入 ~VERIFY~；原生 ~#+TODO:~ 指令的规范值改为 ~#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED~，并校验清单指令与关键字集合一致，缺少 ~VERIFY~ 或出现未知关键字时报告源位置。
+- ~src/core/parsers/org-tasks.ts~：~OrgTaskState~ 联合与标题正则加入 ~VERIFY~；原生 ~#+TODO:~ 指令的规范值改为 ~#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED~，并校验清单指令的关键字；出现未知关键字、空关键字列表、重复声明或位于首个标题之后时报告源位置，省略 ~VERIFY~ 的旧清单仍可读取。
 - ~src/core/org-task-editor.ts~：状态机唯一写入入口。新增 ~submit~、~accept~、~reject~ 三种变更并删除 ~done~ 变更；~NATIVE_STATE_DIRECTIVE~ 常量同步；~reopen~、~cancel~、~abort~ 的状态前置把 ~VERIFY~ 视为未完成叶；父任务物化把 ~VERIFY~ 子树计为 ~DOING~。
 - ~src/core/org-task-evidence.ts~：~accept~ 与 ~reject~ 写入的证据记录携带 ~:RECORDER:~；校验 ~--recorder~ 非空且与任务 ~:DRIVER:~ 不同；任务缺 ~:DRIVER:~ 时拒绝；~reject~ 记录的 ~fail~ 结果绑定当前 ~CRITERIA_SHA256~，使旧 ~pass~ 失效。
 - ~src/core/org-task-execution.ts~：叶状态汇聚把 ~VERIFY~ 归入未结束，可启动与可续做集合排除 ~VERIFY~；父任务物化继续只产出 ~TODO~、~DOING~、~WAITING~、~DONE~。
 - ~src/commands/task.ts~ 与 ~src/cli/commands/task.ts~：新增 ~task submit~、~task accept --recorder~、~task reject --reason --recorder~，移除 ~task done~；在三类结果中输出一行独立验收提醒：~task submit~ 成功、从 ~DOING~ 或其他非 ~VERIFY~ 状态调用 ~task accept~ 被拒、调用已删除的 ~task done~。
 - ~src/core/completions/command-registry.ts~：登记三条新命令与新选项，删除 ~task done~ 条目及旧选项。
 - ~src/core/org-task-graph-store.ts~、~src/core/org-task-graph-svg.ts~、~src/core/org-task-graph-mermaid.ts~、~src/core/templates/task-graph-html.ts~：状态白名单、顺序、标签、图例与样式加入 ~VERIFY~。
-- ~src/commands/workflow/role-contract.ts~：~WORKFLOW_ROLES~ 加入 ~tester~；改写四张契约卡：~executor~ 只实现与提交验收（~task submit~），不调用 ~task accept~、~task reject~、~task evidence~、~abort~、~reopen~；~tester~ 是验收角色，对照验收规则核查后调用 ~task accept~ 或 ~task reject~；~verifier~ 保持只读复核并报告，不写状态；~planner~ 与 ~solo~ 的收口步骤改为验收通过后 ~task accept~。
+- ~src/commands/workflow/role-contract.ts~：~WORKFLOW_ROLES~ 加入 ~tester~；改写契约卡：~executor~ 只实现与提交验收（~task submit~），不调用 ~task accept~、~task reject~、~task evidence~、~abort~、~reopen~；~tester~ 是专职验收角色，对照验收规则核查后调用 ~task accept~ 或 ~task reject~；~verifier~ 保持只读复核并报告结论，不写状态；~planner~ 与 ~solo~ 的收口步骤改为验收通过后 ~task accept~。
+- ~src/cli/commands/task.ts~、~src/cli/index.ts~、~src/integrations/pi/adapter.ts~：角色枚举与描述取自 ~WORKFLOW_ROLES~，Pi 工具 schema 的 ~role~ 枚举包含 ~tester~。
 - ~schemas/spec-driven-org/schema.yaml~ 与 ~schemas/spec-driven-org/templates/tasks.org~：原生指令示例、~task next --start~ 指引、角色说明与“不要直接标 ~DONE~”的措辞改为提交与独立验收；~:DRIVER:~ 说明补充“验收记录者必须与实现者不同”。
 - ~docs/cli.md~ 与 ~docs-lab/reference/cli.md~：命令参考列出三条新命令、~--recorder~、~--reason~，删除 ~task done~，写明提醒行与运行期强制边界。
 

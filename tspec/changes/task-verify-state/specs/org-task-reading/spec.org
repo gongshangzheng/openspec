@@ -3,14 +3,14 @@
 * ADDED Requirements
 ** Requirement: 读取待验收状态与原生 TODO 指令
 
-原生任务清单的 Org 待办关键字集合 SHALL 包含 ~VERIFY~，与 ~TODO~、~DOING~、~WAITING~、~DONE~、~CANCELLED~、~ABORTED~ 并列。规范指令为 ~#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED~；缺少 ~VERIFY~ 或声明未知关键字时，读取命令 SHALL 报告源位置与缺失项，不猜测、不把未知关键字当作普通标题文本。
+原生任务清单的 Org 待办关键字集合 SHALL 包含 ~VERIFY~，与 ~TODO~、~DOING~、~WAITING~、~DONE~、~CANCELLED~、~ABORTED~ 并列。编辑器生成的规范指令为 ~#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED~。读取命令以标题关键字为准，~VERIFY~ 标题一律识别；~#+TODO:~ 指令出现未支持的关键字、空关键字列表、重复声明或位于首个标题之后时，读取命令 SHALL 报告源位置，不猜测、不把未知关键字当作普通标题文本。指令省略 ~VERIFY~ 的旧清单仍可读取，作者写入时由编辑器替换为规范指令。
 
 *** Scenario: 列出与查看待验收任务
-- *GIVEN* 清单声明了含 ~VERIFY~ 的原生指令，并有一条 ~VERIFY~ 叶任务
+- *GIVEN* 清单有一条 ~VERIFY~ 叶任务，指令可以是规范指令或只列出部分已知关键字的旧指令
 - *WHEN* 用户执行 ~task list~、~task show~ 或 ~task next --json~
 - *THEN* 该任务的状态返回 ~VERIFY~，位置、标题、稳定 ID 与其它状态一致，不改写任务原文
 
-*** Scenario: 拒绝缺少待验收关键字或未知关键字的清单
-- *GIVEN* 清单的 ~#+TODO:~ 指令缺少 ~VERIFY~，或出现未支持的关键字
+*** Scenario: 拒绝未知关键字或错位的原生指令
+- *GIVEN* 清单的 ~#+TODO:~ 指令声明未支持的关键字，或出现在首个标题之后
 - *WHEN* 用户读取该清单
 - *THEN* CLI 报告不受支持的指令或关键字与源行号，不把未知状态映射为既有状态
