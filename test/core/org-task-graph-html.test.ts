@@ -8,7 +8,7 @@ import { parseOrgTasksDocument } from '../../src/core/parsers/org-tasks.js';
 import { TASK_GRAPH_HTML_DATA_PLACEHOLDER, TASK_GRAPH_HTML_TITLE_PLACEHOLDER } from '../../src/core/templates/task-graph-html.js';
 
 const source = [
-  '#+OPENSPEC_TASK_MODEL: leaf-v1',
+  '#+TSPEC_TASK_MODEL: leaf-v1',
   '* TODO Root <tag> & "quote"',
   ':PROPERTIES:',
   ':ID: root-id',
@@ -145,7 +145,7 @@ describe('renderOrgTaskGraphHtml', () => {
 
   it('serializes tree nodes, tree edges, blocked-by, conflicts and data-quality warnings', () => {
     const content = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Upstream',
       ':PROPERTIES:',
@@ -308,7 +308,7 @@ describe('renderOrgTaskGraphHtml', () => {
   it('renders task text and change names with placeholders and replacement patterns literally', () => {
     const hostile = '__TASK_GRAPH_DATA__ __TASK_GRAPH_TITLE__ $& $` $\' $$ $1';
     const hostileSource = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       `* TODO ${hostile}`,
       ':PROPERTIES:',
       ':ID: hostile-id',

@@ -32,6 +32,7 @@ const LEGEND_HEIGHT = 168;
 const STATE_STYLE: Record<OrgTaskGraphNode['materializedState'], { fill: string; stroke: string; label: string }> = {
   TODO: { fill: '#202a38', stroke: '#66758b', label: 'TODO · not started' },
   DOING: { fill: '#4c3510', stroke: '#f0b84b', label: 'DOING · in progress' },
+  VERIFY: { fill: '#12314a', stroke: '#58a6ff', label: 'VERIFY · awaiting acceptance' },
   WAITING: { fill: '#392817', stroke: '#d98d43', label: 'WAITING · blocked' },
   DONE: { fill: '#123b32', stroke: '#45d6a4', label: 'DONE · delivered' },
   CANCELLED: { fill: '#292d34', stroke: '#7c8797', label: 'CANCELLED' },

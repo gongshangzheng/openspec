@@ -43,6 +43,7 @@ export const TASK_GRAPH_HTML_TEMPLATE = `<!DOCTYPE html>
   --accent-soft: #5b8cff26;
   --state-todo: #8d99ad;
   --state-doing: #d29922;
+  --state-verify: #58a6ff;
   --state-waiting: #a371f7;
   --state-done: #3fb950;
   --state-cancelled: #6e7681;
@@ -160,6 +161,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
 .chip--danger { border-color: var(--danger); color: var(--danger); }
 .state-TODO { color: var(--state-todo); }
 .state-DOING { color: var(--state-doing); }
+.state-VERIFY { color: var(--state-verify); }
 .state-WAITING { color: var(--state-waiting); }
 .state-DONE { color: var(--state-done); }
 .state-CANCELLED { color: var(--state-cancelled); }
@@ -529,13 +531,13 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
   var graphEl = doc.getElementById('graph');
   if (!graphEl) { return; }
   var SVG_NS = graphEl.namespaceURI;
-  var STATE_ORDER = ['TODO', 'DOING', 'WAITING', 'DONE', 'CANCELLED', 'ABORTED'];
+  var STATE_ORDER = ['TODO', 'DOING', 'VERIFY', 'WAITING', 'DONE', 'CANCELLED', 'ABORTED'];
   var STATE_TEXT = {
-    TODO: '待办', DOING: '进行中', WAITING: '等待',
+    TODO: '待办', DOING: '进行中', VERIFY: '待验收', WAITING: '等待',
     DONE: '完成', CANCELLED: '取消', ABORTED: '中止'
   };
   var STATE_ICON = {
-    TODO: '○', DOING: '◐', WAITING: '⏸', DONE: '✓', CANCELLED: '✕', ABORTED: '!'
+    TODO: '○', DOING: '◐', VERIFY: '◔', WAITING: '⏸', DONE: '✓', CANCELLED: '✕', ABORTED: '!'
   };
   var NODE_W = 216;
   var NODE_H = 84;
@@ -897,6 +899,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
     if (node.cycle) { return { cls: 'blocked', label: '依赖环', icon: '↻' }; }
     if (node.startable) { return { cls: 'startable', label: '可开工', icon: '▶' }; }
     if (node.state === 'DOING') { return { cls: 'doing', label: '进行中', icon: '◐' }; }
+    if (node.state === 'VERIFY') { return { cls: 'verify', label: '待验收', icon: '◔' }; }
     if (!node.entryReady) { return { cls: 'blocked', label: '被阻塞', icon: '■' }; }
     return { cls: 'waiting', label: stateText(node.state), icon: stateIcon(node.state) };
   }

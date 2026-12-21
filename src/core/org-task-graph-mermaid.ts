@@ -16,6 +16,7 @@ const LEGEND_HEADER = [
   '    direction LR',
   '    legend_todo["TODO · startable"]:::stateTodo',
   '    legend_doing["DOING · in progress"]:::stateDoing',
+  '    legend_verify["VERIFY · awaiting acceptance"]:::stateVerify',
   '    legend_waiting["WAITING · parent blocked by ABORTED subtree"]:::stateWaiting',
   '    legend_done["DONE · delivered"]:::stateDone',
   '    legend_cancelled["CANCELLED"]:::stateCancelled',
@@ -32,6 +33,7 @@ const LEGEND_TAIL = ['  end'];
 const CLASS_DEFS = [
   '  classDef stateTodo fill:#fff4d6,stroke:#8a6d3b,color:#3a2f0b;',
   '  classDef stateDoing fill:#cfe8ff,stroke:#1a5fb4,color:#0b2540;',
+  '  classDef stateVerify fill:#dff1ff,stroke:#0969da,color:#04203a,stroke-dasharray: 4 2;',
   '  classDef stateWaiting fill:#ffe6c7,stroke:#b35c00,color:#3d1f00;',
   '  classDef stateDone fill:#d8f5d0,stroke:#2e7d32,color:#10320f;',
   '  classDef stateCancelled fill:#ececec,stroke:#7a7a7a,color:#3d3d3d,stroke-dasharray: 4 2;',
@@ -42,6 +44,7 @@ const CLASS_DEFS = [
 const STATE_CLASS: Record<OrgTaskGraphNode['state'], string> = {
   TODO: 'stateTodo',
   DOING: 'stateDoing',
+  VERIFY: 'stateVerify',
   WAITING: 'stateWaiting',
   DONE: 'stateDone',
   CANCELLED: 'stateCancelled',

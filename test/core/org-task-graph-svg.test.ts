@@ -19,7 +19,7 @@ function passEvidence(recordedAt: string): string {
 
 function fixture() {
   const graph = buildOrgTaskGraphFromContent([
-    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: leaf-v1',
     '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
     '* DONE Parent title must not appear',
     ':PROPERTIES:',
@@ -118,7 +118,7 @@ describe('renderOrgTaskGraphSvg', () => {
 
   it('lays out every task as a tree node by depth and preorder, with parent-child tree edges and dependency arrows', () => {
     const graph = buildOrgTaskGraphFromContent([
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Shape Parent', ':PROPERTIES:', ':ID: p-shape', ':END:',
       '** TODO Root A', ':PROPERTIES:', ':ID: a', ':END:',
@@ -179,7 +179,7 @@ describe('renderOrgTaskGraphSvg', () => {
 
   it('reports actual visible count and configured node limit', () => {
     const graph = buildOrgTaskGraphFromContent([
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO | DONE',
       ...Array.from({ length: 401 }, (_, index) => [`* TODO Task ${index}`, ':PROPERTIES:', `:ID: task-${index}`, ':END:'].join('\n')),
       '',
