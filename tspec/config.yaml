@@ -1,0 +1,47 @@
+schema: spec-driven-org
+
+context: |
+  Tech stack: TypeScript, Node.js (≥22.20.0), ESM modules
+  Package manager: pnpm
+  CLI framework: Commander.js
+  Design principles: Read docs/design-principles-summary.org for state-machine and entity work.
+  - Tooling-generated UUIDs define identity; names are display-only.
+  - Read structured Org fields only; ignore headline text and body prose.
+  - Reject missing, invalid, or legacy input; add no compatibility or fallback behavior.
+  - Accept structured Org input only.
+
+  Artifact language:
+  - Write new OpenSpec proposals, designs, specifications, and task titles, descriptions, and acceptance criteria in Simplified Chinese (zh-CN) by default, unless the user requests another language.
+  - Keep the selected schema's required structural headings and parser keywords unchanged (for example, Why, Requirement, Scenario, SHALL, WHEN, and THEN). Preserve existing requirement and scenario names when a delta must match them.
+  - Keep code, paths, command names, identifiers, and quoted evidence verbatim.
+
+  Product language:
+  - Write OpenSpec proposals and specs in user-facing product behavior language
+  - Requirements should describe the experience, observable behavior, and product contract
+  - Avoid implementation-negative SHALL statements when a positive user outcome can express the same rule
+  - Put internal mechanisms in design.org or tasks.org unless the mechanism is itself part of the user-facing contract
+  - Record task acceptance evidence in tasks.org with openspec task evidence; do not create a separate evidence file
+
+  Cross-platform requirements:
+  - This tool runs on macOS, Linux, AND Windows
+  - Always use path.join() or path.resolve() for file paths - never hardcode slashes
+  - Never assume forward-slash path separators
+  - Tests must use path.join() for expected path values, not hardcoded strings
+  - Consider case sensitivity differences in file systems
+
+rules:
+  specs:
+    - Include scenarios for Windows path handling when dealing with file paths
+    - Requirements involving paths must specify cross-platform behavior
+    - Prefer user-facing product behavior and observable outcomes over internal implementation mechanics
+    - Include HOW details only when the mechanism is part of the product contract
+    - If we generate artifacts, specify deletion/modification by explicit list lookup, not pattern matching
+  tasks:
+    - Add Windows CI verification as a task when changes involve file paths
+    - Include cross-platform testing considerations
+  design:
+    - Document any platform-specific behavior or limitations
+    - Prefer Node.js path module over string manipulation for paths
+    - Use existing constants and lists - don't invent detection mechanisms
+    - Prefer explicit lookups over pattern matching or regex
+    - If we generate it, we track it by name in a constant
