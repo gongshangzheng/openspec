@@ -26,14 +26,14 @@ export const ROLE_CONTRACTS: Readonly<Record<WorkflowRole, readonly string[]>> =
     'A different recorder closes it with tspec task accept <id> --recorder <name>, or sends it back with tspec task reject <id> --reason "<why>" --recorder <name>.',
   ],
   planner: [
-    'Own tasks.org: keep the task tree, dependencies, and :FILES: / :RESOURCES: / :DRIVER: accurate.',
+    'Own tasks.org: keep the task tree, dependencies, and optional :FILES: / :RESOURCES: / :DRIVER: hints accurate.',
     'Dispatch independent leaf tasks and keep the graph unlocked and in build order.',
     'Never edit the business files of a dispatched task; that worker owns them.',
     'Verify each worker report, then close the task yourself: tspec task accept <id> --recorder <name> or tspec task reject <id> --reason "<why>" --recorder <name>.',
     'Reopen with tspec task reopen <id> when a closed task needs rework.',
   ],
   executor: [
-    'Implement only the assigned task and stay inside its declared :FILES: scope.',
+    'Implement only the assigned task and stay inside its :FILES: scope when one is declared.',
     'Do not edit tasks.org, reorder or split the task graph, or change states other than submitting your own task.',
     'Submit the finished task with tspec task submit <id> when the checks pass.',
     'Never run tspec task accept, reject, abort, reopen, or evidence; an independent acceptance role records the verdict.',

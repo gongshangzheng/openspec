@@ -422,20 +422,13 @@ export function checkOrgTaskGraph(
     for (const wave of waves) {
       for (const task of wave.tasks) {
         const taskLine = execution.byId.get(task.orgId)?.line ?? 1;
-        const { hasPositive, hasGlob } = extractExactProvableFileKeys(task, platform);
-        if (!hasPositive) {
+        const { hasGlob } = extractExactProvableFileKeys(task, platform);
+        if (hasGlob) {
           issues.push({
             level: 'INFO',
             path: filePath,
             line: taskLine,
-            message: `Task ${task.position} (id:${task.orgId}) declares no exact :FILES: paths; scheduled into serial wave ${wave.index} because write-scope disjointness cannot be proven.`,
-          });
-        } else if (hasGlob) {
-          issues.push({
-            level: 'INFO',
-            path: filePath,
-            line: taskLine,
-            message: `Task ${task.position} (id:${task.orgId}) uses glob :FILES: patterns; scheduled into serial wave ${wave.index} because exact file ownership cannot be proven disjoint.`,
+            message: `Task ${task.position} (id:${task.orgId}) uses coarse or glob :FILES: patterns; scheduled into serial wave ${wave.index} because write-scope disjointness cannot be proven.`,
           });
         }
       }

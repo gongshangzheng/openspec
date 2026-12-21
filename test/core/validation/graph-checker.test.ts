@@ -27,7 +27,7 @@ describe('Org task graph checker', () => {
     const tasksPath = path.join(tempDir, 'tasks.org');
     const content = [
       '#+TITLE: Tasks',
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
       '',
       '* TODO Wave 1',
@@ -79,7 +79,7 @@ describe('Org task graph checker', () => {
   it('reports ERROR with cycle path and line number for direct two-task dependency cycles', () => {
     const filePath = path.join(tempDir, 'tasks.org');
     const content = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Task A',
       ':PROPERTIES:',
@@ -116,7 +116,7 @@ describe('Org task graph checker', () => {
   it('reports ERROR for composite parent-child and :DEPENDS_ON: cycles', () => {
     const filePath = path.join(tempDir, 'nested', 'tasks.org');
     const content = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Parent',
       ':PROPERTIES:',
@@ -149,7 +149,7 @@ describe('Org task graph checker', () => {
   it('reports ERROR with task position, line number, and unknown ID for dangling dependencies', () => {
     const filePath = path.join(tempDir, 'tasks.org');
     const content = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Leaf with missing upstream',
       ':PROPERTIES:',
@@ -174,7 +174,7 @@ describe('Org task graph checker', () => {
   it('reports ERROR with :FILES: line number for invalid :FILES: syntax', () => {
     const filePath = path.join(tempDir, 'tasks.org');
     const content = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Escape path task',
       ':PROPERTIES:',
@@ -194,10 +194,10 @@ describe('Org task graph checker', () => {
     }
   });
 
-  it('allows valid globs and serial tasks without :FILES: to pass --strict with INFO degraded-wave hints', () => {
+  it('allows valid globs and serial tasks without :FILES: to pass --strict, hinting only the glob wave', () => {
     const filePath = path.join(tempDir, 'tasks.org');
     const content = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Glob task',
       ':PROPERTIES:',
@@ -215,13 +215,19 @@ describe('Org task graph checker', () => {
     expect(result.valid).toBe(true);
     expect(result.summary.errors).toBe(0);
     expect(result.summary.warnings).toBe(0);
-    expect(result.summary.info).toBeGreaterThanOrEqual(2);
+    expect(result.summary.info).toBe(1);
+    expect(result.issues).toEqual([
+      expect.objectContaining({
+        level: 'INFO',
+        message: expect.stringContaining('(id:leaf-glob)'),
+      }),
+    ]);
     expect(result.waves).toHaveLength(2);
   });
 
   it('emits zero issues for a single serial task without :FILES:', () => {
     const content = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Single task',
       ':PROPERTIES:',
@@ -237,7 +243,7 @@ describe('Org task graph checker', () => {
 
   it('detects cross-wave dependency order conflicts and intra-wave file or resource overlaps', () => {
     const content = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO First',
       ':PROPERTIES:',
@@ -350,7 +356,7 @@ describe('Org task graph checker', () => {
     const crlfValid =
       '\uFEFF' +
       [
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '* TODO Windows CRLF Task',
         ':PROPERTIES:',
@@ -373,7 +379,7 @@ describe('Org task graph checker', () => {
         level: 'ERROR',
         path: path.normalize(validPath),
         line: 1,
-        message: expect.stringContaining('OPENSPEC_TASK_MODEL'),
+        message: expect.stringContaining('TSPEC_TASK_MODEL'),
       }),
     ]);
 

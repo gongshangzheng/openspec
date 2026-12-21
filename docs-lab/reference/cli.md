@@ -865,7 +865,7 @@ tspec task create --change add-rate-limit \
 | `--description <text>` | Description body. |
 | `--criteria <text>` | Acceptance criteria body. |
 | `--depends-on <ids>` | Comma-separated dependency task selectors. |
-| `--files <patterns>` | Comma-separated repository-relative file patterns. |
+| `--files <patterns>` | Optional comma-separated coarse write scope (repository-relative directory or module range; exact files are not required). |
 | `--resources <names>` | Comma-separated exclusive resource names. |
 | `--driver <name>` | Preferred dispatch driver. |
 | `--preview` | Print the summary, `previewHash`, and diff without writing. |
@@ -1623,7 +1623,7 @@ Prints the next leaf task to work on; `--start` also starts it and prints its sc
 | `--start` | Start the next task atomically. |
 | `--role <role>` | Execution role for the `--start` contract card: `solo` (default), `planner`, `executor`, or `verifier`. An unknown value is an error, not a fallback to `solo`. |
 
-**`--waves`** packs the same snapshot in document order into 1-based waves. Two candidates share a wave only when their `:FILES:` write scopes are provably disjoint and they declare no common `:RESOURCES:` name. A scope that cannot be proven disjoint — a glob, an absolute path, or no `:FILES:` declaration at all — counts as a conflict and falls into a later wave. Each task carries `orgId`, its stable identity, next to `position`, `state`, and `files`, plus `taskRole` and `effort` when the leaf declares them. The same input always produces the same grouping, and the grouping neither reads nor writes `task-graph.json`.
+**`--waves`** packs the same snapshot in document order into 1-based waves. Two candidates share a wave only when their `:FILES:` write scopes are provably disjoint and they declare no common `:RESOURCES:` name. A scope that cannot be proven disjoint — a glob, an absolute path, or no `:FILES:` declaration at all — counts as a conflict and falls into a later wave. `:FILES:` is optional: serial single-worker tasks need none, and parallel worktrees in the same repository may declare one coarse directory- or module-level range rather than enumerating exact files. Each task carries `orgId`, its stable identity, next to `position`, `state`, and `files`, plus `taskRole` and `effort` when the leaf declares them. The same input always produces the same grouping, and the grouping neither reads nor writes `task-graph.json`.
 
 ```json
 {

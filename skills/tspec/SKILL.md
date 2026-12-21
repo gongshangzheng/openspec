@@ -29,6 +29,10 @@ Use this skill whenever the user asks to start, inspect, revise, execute, valida
 - `tspec change validate "<name>" --strict` — validate a change
 - `tspec spec validate "<spec-id>" --strict` — validate a spec
 
+## Optional Task Scope
+
+`:FILES:` on leaf tasks is optional. Serial single-worker tasks need no `:FILES:`; when parallel worktrees in one repository may collide, declare at most one coarse directory- or module-level range instead of enumerating individual files.
+
 ## Next / Decide Discipline
 
 - After every CLI step, read the single-line `next` field (JSON) or `Next:` line (text) and follow it; do not guess or skip workflow steps from static manuals.
