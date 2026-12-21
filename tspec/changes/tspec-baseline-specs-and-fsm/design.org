@@ -2,7 +2,7 @@
 
 * Context
 
-本设计承接 ~tspec/changes/tspec-baseline-specs-and-fsm/proposal.org~。仓库已经完成从 ~openspec~ 到 ~tspec~ 的改名，规划根为 ~tspec/~，但旧契约仍存放在 ~openspec/specs/~ 的 57 个能力目录中。本变更做两件事：把与当前 ~src/~ 一致的契约提炼为六项核心基线规格并给出全部旧能力的迁移映射；同时落盘 ~tspec~ 自己的全局 FSM，供 ~torcho-viewer~ 全局 FSM 视图直接读取。
+本设计承接 ~tspec/changes/tspec-baseline-specs-and-fsm/proposal.org~。仓库已经完成从 ~openspec~ 到 ~tspec~ 的改名，规划根为 ~tspec/~，但旧契约仍存放在 ~openspec/specs/~ 的 55 个能力目录中。本变更做两件事：把与当前 ~src/~ 一致的契约提炼为六项核心基线规格并给出全部旧能力的迁移映射；同时落盘 ~tspec~ 自己的全局 FSM，供 ~torcho-viewer~ 全局 FSM 视图直接读取。
 
 范围边界：本变更只写规划制品与 FSM 文件，不改业务源码，不删除 ~openspec/specs/~。运行时真实主体授权（验收者与实现者身份隔离）由 ~torcho-core~ 强制，~tspec~ 只负责静态状态、证据字段与 CLI 记录者校验。
 
@@ -101,12 +101,16 @@
 - 制品与 FSM 路径：~openspec/~ 规划目录回退、~models/~ 目录、~model.mmd~ 文件名、~%% openspec-model:~ 文件头；替换为 ~tspec/~、~fsms/<name>.mmd~ 与 ~%% tspec-fsm:~。
 - Skill：~opsx-apply~、~opsx-archive~、~opsx-bulk-archive~、~opsx-onboard~、~opsx-update~、~opsx-verify~ 与 ~specs-sync~ 由单一 ~tspec~ skill 取代。
 
+** 后续对齐项：tester 角色统一改名为 verifier
+
+既有变更 ~tspec/changes/task-verify-state~ 与 ~src/commands/workflow/role-contract.ts~ 中仍保留 ~tester~ 角色，并且当前 ~WORKFLOW_ROLES~ 同时列出 ~verifier~ 与 ~tester~。本变更不修改业务源码或既有变更，只把“将既有 ~task-verify-state~ 与 ~src/commands/workflow/role-contract.ts~ 中的 ~tester~ 统一改名为 ~verifier~”登记为 ~tasks.org~ 中任务 6 的后续对齐项；后续任务需同步 ~tspec~ CLI 的 ~--role~ 枚举、Pi 工具 schema、schema 模板、skill 提示与相关测试，并在改完后运行相关校验。
+
 ** 全局 FSM 的模块内容
 
 ~tspec/fsms/tspec-workflow.mmd~ 是单个 ~stateDiagram-v2~ 文件，使用简单状态与互不相同的 ~(source, target)~ 边，避免并行边警告。它包含三组状态与迁移：
 
 - Change 生命周期：~ChangeProposed~、~ChangeValidating~、~ChangeReady~、~ChangeExecuting~、~ChangeRevising~、~ChangeArchived~，由 ~init_change~ 进入，经 ~validate_change~、~apply_change~、~update_change~、~finish_revision~、~archive_change~ 与终态迁移 ~close_archived~ 连接。
-- Task 状态机：~TODO~、~DOING~、~VERIFY~、~DONE~、~WAITING~，覆盖 ~start_task~、~submit_task~、~accept_task~、~reject_task~、~suspend_decision~、~resume_decision~、~unstart_task~ 与 ~close_done~。
+- Task 状态机：~TODO~、~DOING~、~VERIFY~、~DONE~、~WAITING~、~CANCELLED~、~ABORTED~，覆盖 ~start_task~、~submit_task~、~accept_task~、~reject_task~、~resume_decision~、~unstart_task~、~cancel_task~、~abort_task~、~reopen_task~ 与终态迁移。~suspend_decision~ 同时支持 ~TODO --> WAITING~（对齐 ~src/core/org-task-execution.ts~ 中决策任务的 ~TODO~ 或 ~DOING~ 均可悬挂）与 ~DOING --> WAITING~；~CANCELLED~ 可由未完成状态取消进入，~ABORTED~ 由未完成状态中止进入，并分别保留返回 ~TODO~、~DOING~ 或转 ~CANCELLED~ 的后续路径。
 - Decision 节点：~DecisionPending~ 与 ~DecisionResolved~，由 ~suspend_change_decision~ 与 ~resolve_decision~ 连接，并由 ~close_decision~ 结束。
 
 每个非终态状态都有出边，全部状态从 ~[*]~ 可达，同一 ~(source, event, guard)~ 只对应一个目标状态，满足 ~src/core/model/state-machine-checker.ts~ 的结构检查。
@@ -118,7 +122,7 @@
 * Technical Trade-offs
 
 - 使用 ~fsms/tspec-workflow.mmd~，不使用旧 ~model.mmd~。当前校验器 ~src/core/models-apply.ts~ 对变更目录中的 ~model.mmd~ 直接报 ERROR，强制现行 ~fsms/<name>.mmd~ 与 ~%% tspec-fsm:~ 头；沿用旧文件名无法通过 ~tspec change validate --strict~。
-- 只提炼六项核心能力，不一次复制 57 份旧规格。旧规格大量保留 ~openspec~ 命名与已删除命令，整目录复制会把过期契约带入新基线；六项核心覆盖当前最高频的 Change、Task、验收与 FSM 契约，其余按能力组拆到后续批次。
+- 只提炼六项核心能力，不一次复制 55 份旧规格。旧规格大量保留 ~openspec~ 命名与已删除命令，整目录复制会把过期契约带入新基线；六项核心覆盖当前最高频的 Change、Task、验收与 FSM 契约，其余按能力组拆到后续批次。
 - 退役清单以 ~src/~ 的真实注册与历史清理提交为准。判断依据包括 ~src/cli/index.ts~ 的 ~program.command~ 注册、~src/cli/commands/task.ts~ 的命令定义、~src/core/command-surface.ts~ 与提交 ~c3e6c89d~ 的清理说明。
 - 全局 FSM 同时写入 ~tspec/fsms/~ 与变更目录的 ~fsms/~。~tspec/fsms/tspec-workflow.mmd~ 让 ~torcho-viewer~ 与 ~tspec fsm~ 立即可读；变更目录的副本让本次变更在归档时再次校验并提升同一目标。两份内容保持一致，归档提升为幂等覆盖。
 

@@ -41,3 +41,10 @@ openspec/specs 目录已移除；tspec spec list --json 的能力清单与迁移
 核对 tspec/fsms/tspec-workflow.mmd 覆盖 Change 生命周期、Task TODO/DOING/VERIFY/DONE/WAITING、submit/accept/reject 与 Decision 节点，并确认 torcho-viewer 全局 FSM 视图按目录读取该文件。
 ** Acceptance Criteria
 tspec fsm list --json 列出 tspec-workflow；tspec fsm show tspec-workflow --json 返回完整状态与迁移；torcho-viewer 全局 FSM 视图显示同一张图；若 viewer 期望其他目录，记录差异并同步两份 FSM 文件。
+* TODO 将 tester 角色统一改名为 verifier
+:PROPERTIES:
+:ID: 2e6124d5-ff8b-46a4-8a45-0db234132646
+:END:
+将既有 tspec/changes/task-verify-state 的制品与 src/commands/workflow/role-contract.ts 中并列保留的 tester 角色统一改名为 verifier，并同步 CLI --role 枚举、Pi 工具 schema、schema 模板、skill 提示与相关测试。
+** Acceptance Criteria
+src/commands/workflow/role-contract.ts 的 WORKFLOW_ROLES 只保留 verifier 而不再包含 tester；tspec/changes/task-verify-state 的 proposal、design、specs 与 tasks 中相关角色表述统一为 verifier；CLI --role、Pi 工具 schema、schema 模板与测试同步更新；tspec change validate task-verify-state --strict 通过。

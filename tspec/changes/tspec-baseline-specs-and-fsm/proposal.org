@@ -2,14 +2,14 @@
 
 * Why
 
-旧规格仍留在 ~openspec/specs/~ 的 57 个能力目录中，而工具已经改名并迁移到 ~tspec/~ 规划根。当前真实 ~src/~ 的命令面、flag、skill 安装面、FSM 目录与 Org 任务状态机都已经偏离这些旧规格；旧目录里既有继续有效的契约，也有已退役的命令、flag、skill 与路径。继续以 ~openspec/specs/~ 作为契约来源，会让 agent 读到已删除的命令说明，也会让后续实现缺少一份与 ~src/~ 对齐的基线。
+旧规格仍留在 ~openspec/specs/~ 的 55 个能力目录中，而工具已经改名并迁移到 ~tspec/~ 规划根。当前真实 ~src/~ 的命令面、flag、skill 安装面、FSM 目录与 Org 任务状态机都已经偏离这些旧规格；旧目录里既有继续有效的契约，也有已退役的命令、flag、skill 与路径。继续以 ~openspec/specs/~ 作为契约来源，会让 agent 读到已删除的命令说明，也会让后续实现缺少一份与 ~src/~ 对齐的基线。
 
 同时，~tspec~ 自身的工作流状态机尚未以现行 FSM 契约落盘。~torcho-viewer~ 的全局 FSM 视图只读取规划根的 ~fsms/<name>.mmd~，当前仓库没有任何全局 FSM 文件，因此无法展示 Change 生命周期、Task 状态迁移与 Decision 节点的整体模型。
 
 * What Changes
 
 - 在 ~tspec/specs/~ 建立核心基线能力，保留并重写与当前 ~src/~ 代码一致的六项能力：Change 生命周期、Task 图与可选 ~:FILES:~、~submit~ / ~accept~ / ~reject~ 与 ~VERIFY~ 状态机、Decision 选择节点、单一 skill 与标准 CLI/JSON 接口、可选 FSM 创建规则。
-- 给出 ~openspec/specs/~ 全部 57 个旧能力的迁移映射：迁移、合并、收窄或退役，并在 ~design.org~ 中逐项列出处置和对应的 ~src/~ 依据。
+- 给出 ~openspec/specs/~ 全部 55 个旧能力的迁移映射：迁移、合并、收窄或退役，并在 ~design.org~ 中逐项列出处置和对应的 ~src/~ 依据。
 - 明确退役清单：顶层命令 ~list~、~show~、~validate~、~view~、~completion~、~context~、~worktree~、~store~；~task done~；~config --scope~；~new change --initiative/--areas~；隐藏 ~--store-path~；~change show --requirements-only/--deltas-only~；~graph --format/--output/--json~ 与旧 ~--serve~ 冲突；~task graph --serve~；~task --round~；配置字段 ~featureFlags~ 与 ~delivery~；~store~ 注册写 API；旧 ~opsx-*~ 与 ~specs-sync~ skill；旧 FSM 路径 ~models/~、~model.mmd~ 与 ~%% openspec-model:~ 头；旧 ~openspec/~ 规划目录回退。
 - 按现行 FSM 契约新增 ~tspec/fsms/tspec-workflow.mmd~ 作为全局 FSM，并在本次变更的 ~fsms/tspec-workflow.mmd~ 保存同一份定义；它覆盖 Change 生命周期、Task 的 ~TODO~、~DOING~、~VERIFY~、~DONE~、~WAITING~ 状态、~submit~ / ~accept~ / ~reject~ 迁移与 Decision 节点。旧的 ~model.mmd~ 文件名被当前校验器拒绝，因此本变更使用现行 ~fsms/<name>.mmd~ 命名。
 - 本变更只新增规划制品与全局 FSM，业务源码、schemas、skills 与 ~openspec/specs/~ 目录本身保持不变；目录级迁移在 ~tasks.org~ 中拆成后续任务。

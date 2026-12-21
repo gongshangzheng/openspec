@@ -11,7 +11,7 @@
 
 *** Scenario: 生成任务并读取依赖图
 - *WHEN* 用户使用 ~tspec task create --change <name>~ 创建任务并声明 ~--depends-on id:<org-id>~
-- *THEN* CLI 为任务写入唯一 ~:ID:~ 与直接正文，并在 ~tspec task list --json~ 中返回该 ~orgId~、位置、状态与属性
+- *THEN* CLI 为任务写入唯一 ~:ID:~ 与直接正文，~tspec task list --json~ 返回该任务的 ~id~、~title~ 与 ~state~，追加 ~--full~ 时额外返回 ~dependencies~、~line~、~children~、~dependencyTasks~ 与 ~properties~
 - *AND* ~tspec task graph --json~ 返回由依赖边派生的节点与边，查询不修改 ~tasks.org~
 
 *** Scenario: 依赖回环与悬空依赖
@@ -25,13 +25,13 @@
 
 *** Scenario: 无 :FILES: 的串行任务
 - *GIVEN* 一个只有一个可推进叶任务且该任务未声明 ~:FILES:~ 的变更
-- *WHEN* 用户执行 ~tspec task ready --change <name> --waves --json~
-- *THEN* 该任务出现在波次结果中并带 ~orgId~、~position~、~state~ 与空 ~files~
+- *WHEN* 用户执行 ~tspec task next --runnable --waves --change <name> --json~
+- *THEN* 该任务出现在波次结果的某个 ~waves~ 条目的 ~tasks~ 中，条目字段为 ~id~、~title~ 与 ~state~，条目所在波次由 ~index~ 标识
 - *AND* 仓库内不产生或读取 ~task-graph.json~
 
 *** Scenario: 并行候选的写范围冲突
 - *GIVEN* 同一波次有两个候选任务，其中至少一个省略 ~:FILES:~ 或声明与另一个重叠的范围
-- *WHEN* 用户执行 ~tspec task ready --change <name> --waves --json~
+- *WHEN* 用户执行 ~tspec task next --runnable --waves --change <name> --json~
 - *THEN* 两个候选不共享同一波次，无法证明不相交的一方进入后续波次
 
 ** Requirement: 默认 leaf-v1 与显式 workflow-v1 任务模型

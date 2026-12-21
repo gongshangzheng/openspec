@@ -35,11 +35,11 @@
 
 ** Requirement: 全局 FSM 的只读查询与目录消费
 
-系统 SHALL 以 ~tspec/fsms/<name>.mmd~ 作为全局 FSM 真源，并通过 ~tspec fsm list --json~ 返回规划根下所有 ~.mmd~ 文件，通过 ~tspec fsm show <name> [--state <id>] [--event <name>] --json~ 返回解析后的状态、迁移与元数据。~tspec~ 自身的工作流全局 FSM SHALL 位于 ~tspec/fsms/tspec-workflow.mmd~，覆盖 Change 生命周期、Task 的 ~TODO~、~DOING~、~VERIFY~、~DONE~、~WAITING~ 状态、~submit~ / ~accept~ / ~reject~ 迁移与 Decision 节点，供只读视图（如 ~torcho-viewer~ 全局 FSM 视图）直接消费。
+系统 SHALL 以 ~tspec/fsms/<name>.mmd~ 作为全局 FSM 真源，并通过 ~tspec fsm list --json~ 返回规划根下所有 ~.mmd~ 文件，通过 ~tspec fsm show <name> [--state <id>] [--event <name>] --json~ 返回解析后的状态、迁移与元数据。~tspec~ 自身的工作流全局 FSM SHALL 位于 ~tspec/fsms/tspec-workflow.mmd~，覆盖 Change 生命周期、Task 的 ~TODO~、~DOING~、~VERIFY~、~DONE~、~WAITING~、~CANCELLED~、~ABORTED~ 状态、~submit~ / ~accept~ / ~reject~ 与取消或中止迁移及 Decision 节点，供只读视图（如 ~torcho-viewer~ 全局 FSM 视图）直接消费。
 
 *** Scenario: 列出与查看全局 FSM
 - *WHEN* 用户在规划根执行 ~tspec fsm list --json~ 与 ~tspec fsm show tspec-workflow --json~
-- *THEN* 列表包含 ~name: tspec-workflow~ 与相对路径 ~fsms/tspec-workflow.mmd~，详情包含 ~ChangeProposed~、~TODO~、~DOING~、~VERIFY~、~DONE~、~WAITING~、~DecisionPending~ 等状态与对应迁移
+- *THEN* 列表包含 ~name: tspec-workflow~ 与相对路径 ~fsms/tspec-workflow.mmd~，详情包含 ~ChangeProposed~、~TODO~、~DOING~、~VERIFY~、~DONE~、~WAITING~、~CANCELLED~、~ABORTED~、~DecisionPending~ 等状态与对应迁移
 
 *** Scenario: 查看不存在的 FSM
 - *WHEN* 用户执行 ~tspec fsm show missing-flow --json~ 或传入非法 target

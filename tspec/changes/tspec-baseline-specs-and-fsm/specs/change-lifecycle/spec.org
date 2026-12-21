@@ -2,7 +2,7 @@
 
 * Purpose
 
-定义 ~tspec~ 中 Change 从创建、校验、执行、修订到归档的单一生命周期，以及增量校验与归档全量兜底的可见契约。
+定义 ~tspec~ 中 Change 从创建、校验、执行、修订到归档的单一生命周期、delta 规格同步与主规格合入，以及增量校验与归档全量兜底的可见契约。
 
 * ADDED Requirements
 ** Requirement: 变更从创建到归档的单一生命周期
@@ -34,6 +34,25 @@
 - *WHEN* 用户再次执行 ~tspec change validate <name>~
 - *THEN* 输出报告域状态为 ~skipped~ 而不重复运行检查器
 - *AND* 用户追加 ~--full~ 时同一命令重新运行全部检查器
+
+** Requirement: 将变更 delta 规格同步到主规格
+
+系统 SHALL 支持 ~tspec sync [change-name]~ 把活跃变更的 delta 规格按能力路径合并写入主规格 ~tspec/specs/<capability-path>/spec.org~，同步后变更保持活跃；~--json~ 输出 SHALL 包含 ~change~、~format~、~synced~、~specsUpdated~、~changeActive~、~totals~、~specs~、~warnings~ 与 ~root~。变更声明 ~skip_specs: true~ 却存在 delta、delta 位于能力目录之外或变更与主规格格式不兼容时，命令 SHALL 在写入前拒绝并保持主规格不变。
+
+*** Scenario: 同步活跃变更的 delta 规格
+- *GIVEN* 活跃变更在 ~specs/change-lifecycle/spec.org~ 含 delta 规格
+- *WHEN* 用户执行 ~tspec sync <name> --json~
+- *THEN* 命令把 delta 合入 ~tspec/specs/change-lifecycle/spec.org~，输出包含 ~change~、~format~、~synced~、~specsUpdated~、~changeActive~、~totals~、~specs~、~warnings~ 与 ~root~，且 ~changeActive~ 为 ~true~
+- *AND* 已存在且无变化的规格在 ~specs~ 结果中标记为 ~unchanged~ 或 ~skipped~
+
+*** Scenario: 拒绝跨格式与非法 delta 路径
+- *GIVEN* 变更声明 ~skip_specs: true~ 却包含 delta，或 delta 位于 ~specs/spec.org~ 根层，或 Org 变更与 Markdown 主规格格式不匹配
+- *WHEN* 用户执行 ~tspec sync <name>~
+- *THEN* 命令以非零状态退出并报告对应错误，主规格与变更目录均不写入
+
+*** Scenario: 跨平台同步路径
+- *WHEN* 在 Windows、macOS 或 Linux 上执行 ~tspec sync <name>~ 写入能力规格
+- *THEN* 能力规格路径由 ~path.join()~ 与 ~path.resolve()~ 构造，Windows 反斜杠与大小写差异不影响能力定位与写入
 
 ** Requirement: 拒绝旧 openspec 规划目录回退
 

@@ -11,7 +11,7 @@
 
 *** Scenario: 原生清单声明 VERIFY
 - *WHEN* ~tasks.org~ 声明 ~#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED~ 并包含一个 ~VERIFY~ 叶任务
-- *THEN* ~tspec task list --json~ 返回该任务状态为 ~VERIFY~，~tspec task ready --change <name> --json~ 不包含该任务
+- *THEN* ~tspec task list --json~ 返回该任务状态为 ~VERIFY~，~tspec task next --runnable --change <name> --json~ 的 ~startable~ 与 ~resumable~ 不包含该任务，该任务停留在 ~blocked~ 列表中
 - *AND* ~tspec task graph --format mermaid~ 与 SVG、HTML 输出为该节点显示 ~VERIFY~ 样式与图例
 
 *** Scenario: 旧清单缺少 VERIFY
