@@ -3,21 +3,22 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import { getGlobalDataDir, registerStore } from '../../src/core/index.js';
+import { getGlobalDataDir } from '../../src/core/index.js';
+import { registerStore } from '../helpers/store-registration.js';
 import { runCLI, type RunCLIResult } from '../helpers/run-cli.js';
 import { createOpenSpecRoot, writeSpec } from '../helpers/openspec-fixtures.js';
 import { snapshotDirectory as snapshot } from '../helpers/fs-snapshot.js';
 import { cleanupTempPath } from '../helpers/temp-cleanup.js';
 import { isolatedGitEnv } from '../helpers/store-git.js';
 
-describe('openspec doctor (3.6)', () => {
+describe('tspec doctor (3.6)', () => {
   let tempDir: string;
   let globalDataDir: string;
   let env: NodeJS.ProcessEnv;
   let storeRoot: string;
 
   beforeEach(async () => {
-    tempDir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-doctor-')));
+    tempDir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'tspec-doctor-')));
     env = {
       XDG_DATA_HOME: path.join(tempDir, 'data'),
       XDG_CONFIG_HOME: path.join(tempDir, 'config'),
@@ -68,7 +69,7 @@ describe('openspec doctor (3.6)', () => {
     writeSpec(upstream, 'rules', '## Purpose\n\nRules.\n');
     await registerStore({ id: 'upstream-context', localPath: upstream, globalDataDir });
     fs.writeFileSync(
-      path.join(storeRoot, 'openspec', 'config.yaml'),
+      path.join(storeRoot, 'tspec', 'config.yaml'),
       'schema: spec-driven\nreferences:\n  - upstream-context\n'
     );
 
@@ -111,17 +112,17 @@ describe('openspec doctor (3.6)', () => {
 
     // Declared-pointer session.
     const pointerRepo = mkdir('app-repo');
-    fs.mkdirSync(path.join(pointerRepo, 'openspec'), { recursive: true });
-    fs.writeFileSync(path.join(pointerRepo, 'openspec', 'config.yaml'), 'store: team-context\n');
+    fs.mkdirSync(path.join(pointerRepo, 'tspec'), { recursive: true });
+    fs.writeFileSync(path.join(pointerRepo, 'tspec', 'config.yaml'), 'store: team-context\n');
     const declared = await runCLI(['doctor', '--json'], { cwd: pointerRepo, env });
     expect(parseJson(declared).root.source).toBe('declared');
     expect(parseJson(declared).store.id).toBe('team-context');
 
     // Global-default session: no root, no pointer — provenance must name
     // the machine-level default, not masquerade as a repo pointer.
-    fs.mkdirSync(path.join(tempDir, 'config', 'openspec'), { recursive: true });
+    fs.mkdirSync(path.join(tempDir, 'config', 'tspec'), { recursive: true });
     fs.writeFileSync(
-      path.join(tempDir, 'config', 'openspec', 'config.json'),
+      path.join(tempDir, 'config', 'tspec', 'config.json'),
       JSON.stringify({ defaultStore: 'team-context' }) + '\n'
     );
     const fallback = await runCLI(['doctor', '--json'], { cwd: mkdir('no-root-here'), env });
@@ -144,7 +145,7 @@ describe('openspec doctor (3.6)', () => {
 
   it('shows broken relationships with pasteable fixes at exit 0', async () => {
     fs.writeFileSync(
-      path.join(storeRoot, 'openspec', 'config.yaml'),
+      path.join(storeRoot, 'tspec', 'config.yaml'),
       'schema: spec-driven\n' +
         'references:\n  - { id: design-system, remote: https://192.0.2.1/ds.git }\n'
     );
@@ -168,7 +169,7 @@ describe('openspec doctor (3.6)', () => {
 
   it('distinguishes an empty registry from an unreadable one', async () => {
     fs.writeFileSync(
-      path.join(storeRoot, 'openspec', 'config.yaml'),
+      path.join(storeRoot, 'tspec', 'config.yaml'),
       'schema: spec-driven\nreferences:\n  - ghost-context\n'
     );
 
@@ -193,20 +194,20 @@ describe('openspec doctor (3.6)', () => {
   it('surfaces both-shapes and inert-pointer wrong turns', async () => {
     // Both shapes: a real root whose config declares a pointer.
     fs.writeFileSync(
-      path.join(storeRoot, 'openspec', 'config.yaml'),
+      path.join(storeRoot, 'tspec', 'config.yaml'),
       'schema: spec-driven\nstore: team-context\n'
     );
     const bothShapes = await runCLI(['doctor', '--json'], { cwd: storeRoot, env });
     expect(parseJson(bothShapes).status[0]).toEqual(
       expect.objectContaining({ code: 'root_pointer_ignored' })
     );
-    fs.writeFileSync(path.join(storeRoot, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
+    fs.writeFileSync(path.join(storeRoot, 'tspec', 'config.yaml'), 'schema: spec-driven\n');
 
     // Inert pointer declarations, including from a subdirectory.
     const pointerRepo = mkdir('app-repo');
-    fs.mkdirSync(path.join(pointerRepo, 'openspec'), { recursive: true });
+    fs.mkdirSync(path.join(pointerRepo, 'tspec'), { recursive: true });
     fs.writeFileSync(
-      path.join(pointerRepo, 'openspec', 'config.yaml'),
+      path.join(pointerRepo, 'tspec', 'config.yaml'),
       'store: team-context\nreferences:\n  - wrong-context\n'
     );
     const subdir = mkdir('app-repo/packages/api');
@@ -342,7 +343,7 @@ describe('openspec doctor (3.6)', () => {
 
   it('distinguishes self-reference omission from none declared', async () => {
     fs.writeFileSync(
-      path.join(storeRoot, 'openspec', 'config.yaml'),
+      path.join(storeRoot, 'tspec', 'config.yaml'),
       'schema: spec-driven\nreferences:\n  - team-context\n'
     );
     const result = await runCLI(['doctor', '--store', 'team-context'], { cwd: tempDir, env });
@@ -352,7 +353,7 @@ describe('openspec doctor (3.6)', () => {
 
   it('surfaces a malformed pointer on a real root', async () => {
     fs.writeFileSync(
-      path.join(storeRoot, 'openspec', 'config.yaml'),
+      path.join(storeRoot, 'tspec', 'config.yaml'),
       'schema: spec-driven\nstore: [broken]\n'
     );
     const result = await runCLI(['doctor', '--json'], { cwd: storeRoot, env });
@@ -363,7 +364,7 @@ describe('openspec doctor (3.6)', () => {
   });
 
   it('is read-only and changes nothing elsewhere', async () => {
-    fs.writeFileSync(path.join(storeRoot, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
+    fs.writeFileSync(path.join(storeRoot, 'tspec', 'config.yaml'), 'schema: spec-driven\n');
     const rootBefore = snapshot(storeRoot);
     const dataBefore = snapshot(path.join(tempDir, 'data'));
 

@@ -3,6 +3,7 @@ import { loadProjectedOrgTaskGraph, type LoadProjectedOrgTaskGraphResult } from 
 import { resolveArtifactOutputPath, resolveSchema } from './artifact-graph/index.js';
 import { resolveSchemaForChange } from '../utils/change-metadata.js';
 import { resolveSchemaArtifactFormat } from '../utils/change-utils.js';
+import { resolvePlanningDir } from './project-dir.js';
 
 export interface OrgTaskGraphChangeRecord {
   name: string;
@@ -30,7 +31,7 @@ export async function getOrgTaskGraphChanges(
   loadGraph: OrgTaskGraphChangeLoader = (changeDir, sourcePath) =>
     loadProjectedOrgTaskGraph({ changeDir, sourcePath, mode: 'readonly' })
 ): Promise<OrgTaskGraphChangeRecord[]> {
-  const changesDir = path.join(planningRoot, 'openspec', 'changes');
+  const changesDir = path.join(planningRoot, resolvePlanningDir({ repoRoot: planningRoot }), 'changes');
   const sortedNames = [...new Set(changeNames)].sort(compareNames);
   const records = await Promise.all(
     sortedNames.map(async (name): Promise<OrgTaskGraphChangeRecord> => {
@@ -105,7 +106,7 @@ export function selectInitialOrgTaskGraphChange(
   if (options.requestedChange !== undefined) return options.requestedChange;
 
   const cwd = path.resolve(options.cwd ?? process.cwd());
-  const changesDir = path.join(planningRoot, 'openspec', 'changes');
+  const changesDir = path.join(planningRoot, resolvePlanningDir({ repoRoot: planningRoot }), 'changes');
   const containing = changes.filter(({ name }) =>
     isPathWithin(path.join(changesDir, name), cwd)
   );

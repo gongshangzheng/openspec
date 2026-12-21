@@ -1,4 +1,4 @@
-import { Command, CommanderError, Option } from 'commander';
+import { Command, CommanderError } from 'commander';
 import { resolvePlanningDir } from '../core/project-dir.js';
 import { createRequire } from 'module';
 import path from 'path';
@@ -15,7 +15,6 @@ import { registerGraphCommand } from './commands/graph.js';
 import {
   STORE_OPTION_DESCRIPTION,
   addCwdOption,
-  hiddenStorePathOption,
   registerRootScopedCwdOptions,
 } from './commands/root-option.js';
 import { DEFAULT_SCHEMA } from '../commands/workflow/default-schema.js';
@@ -256,27 +255,6 @@ program
     }
   });
 
-// Hidden alias: 'experimental' -> 'init' for backwards compatibility
-program
-  .command('experimental', { hidden: true })
-  .description('Alias for init (deprecated)')
-  .option('--tool <tool-id>', 'Target AI tool (maps to --tools)')
-  .option('--no-interactive', 'Disable interactive prompts')
-  .action(async (options?: { tool?: string; noInteractive?: boolean }) => {
-    try {
-      console.log('Note: "tspec experimental" is deprecated. Use "tspec init" instead.');
-      const { InitCommand } = await import('../core/init.js');
-      const initCommand = new InitCommand({
-        tools: options?.tool,
-        interactive: options?.noInteractive === true ? false : undefined,
-      });
-      await initCommand.execute('.');
-    } catch (error) {
-      await failWithError(error);
-      process.exit(1);
-    }
-  });
-
 program
   .command('update [path]')
   .description('Update torcho-spec instruction files')
@@ -420,8 +398,7 @@ program
   .description('Sync delta specs from an active change to main specs')
   .option('--json', 'Output as JSON')
   .option('--store <id>', STORE_OPTION_DESCRIPTION)
-  .addOption(hiddenStorePathOption())
-  .action(async (changeName?: string, options?: { json?: boolean; store?: string; storePath?: string }) => {
+  .action(async (changeName?: string, options?: { json?: boolean; store?: string }) => {
     try {
       const { syncCommand } = await import('../commands/sync.js');
       await syncCommand(changeName, options);
@@ -443,7 +420,6 @@ program
   .option('--no-validate', 'Skip validation (not recommended, requires confirmation)')
   .option('--json', 'Output as JSON (non-interactive)')
   .option('--store <id>', STORE_OPTION_DESCRIPTION)
-  .addOption(hiddenStorePathOption())
   .action(async (changeName?: string, options?: ArchiveOptions & { cwd?: string }) => {
     try {
       // ArchiveCommand resolves the root itself and never sees the selector, so
@@ -459,7 +435,6 @@ program
             startPath: options.cwd,
             allowImplicitRoot: false,
             ...(options.store !== undefined ? { store: options.store } : {}),
-            ...(options.storePath !== undefined ? { storePath: options.storePath } : {}),
           });
         } catch (error) {
           await failWithError(error, {
@@ -492,8 +467,7 @@ fsmCmd
   .description('List all state machines under fsms/')
   .option('--json', 'Output as JSON')
   .option('--store <id>', STORE_OPTION_DESCRIPTION)
-  .addOption(hiddenStorePathOption())
-  .action(async (options: { json?: boolean; store?: string; storePath?: string }) => {
+  .action(async (options: { json?: boolean; store?: string }) => {
     try {
       const { fsmListCommand } = await import('../commands/fsm.js');
       await fsmListCommand(options);
@@ -510,8 +484,7 @@ fsmCmd
   .option('--event <name>', 'Filter transitions and referenced states by event name')
   .option('--json', 'Output as JSON')
   .option('--store <id>', STORE_OPTION_DESCRIPTION)
-  .addOption(hiddenStorePathOption())
-  .action(async (name: string, options: { state?: string; event?: string; json?: boolean; store?: string; storePath?: string }) => {
+  .action(async (name: string, options: { state?: string; event?: string; json?: boolean; store?: string }) => {
     try {
       const { fsmShowCommand } = await import('../commands/fsm.js');
       await fsmShowCommand(name, options);
@@ -538,7 +511,6 @@ program
   .option('--schema <name>', 'Schema override (auto-detected from config.yaml)')
   .option('--json', 'Output as JSON')
   .option('--store <id>', STORE_OPTION_DESCRIPTION)
-  .addOption(hiddenStorePathOption())
   .action(async (options: StatusOptions) => {
     try {
       const { statusCommand } = await import('../commands/workflow/status.js');
@@ -569,7 +541,6 @@ program
   )
   .option('--json', 'Output as JSON')
   .option('--store <id>', STORE_OPTION_DESCRIPTION)
-  .addOption(hiddenStorePathOption())
   .action(async (artifactId: string | undefined, options: InstructionsOptions) => {
     try {
       // `--role` only takes effect on `apply`, but an unknown value is a usage
@@ -596,8 +567,8 @@ program
     }
   });
 
-registerTaskCommand(program, { hiddenStorePathOption, failWithError });
-registerGraphCommand(program, { hiddenStorePathOption, failWithError });
+registerTaskCommand(program, { failWithError });
+registerGraphCommand(program, { failWithError });
 
 // Decide command (standalone Change-level decision node)
 const decideCmd = program
@@ -615,7 +586,6 @@ const decideCmd = program
   )
   .option('--json', 'Output as JSON')
   .option('--store <id>', STORE_OPTION_DESCRIPTION)
-  .addOption(hiddenStorePathOption())
   .action(
     async (
       slug: string | undefined,
@@ -628,7 +598,6 @@ const decideCmd = program
         option?: string[];
         json?: boolean;
         store?: string;
-        storePath?: string;
         cwd?: string;
       }
     ) => {
@@ -665,7 +634,6 @@ program
   .description('List available workflow schemas with descriptions')
   .option('--json', 'Output as JSON (for agent use)')
   .option('--store <id>', STORE_OPTION_DESCRIPTION)
-  .addOption(hiddenStorePathOption())
   .action(async (options: SchemasOptions) => {
     try {
       const { schemasCommand } = await import('../commands/workflow/schemas.js');
@@ -691,11 +659,6 @@ newCmd
   .option('--schema <name>', `Workflow schema to use (default: ${DEFAULT_SCHEMA})`)
   .option('--json', 'Output as JSON')
   .option('--store <id>', STORE_OPTION_DESCRIPTION)
-  .addOption(hiddenStorePathOption())
-  // Removed options kept registered (hidden) so users get a deliberate
-  // explanation instead of a generic unknown-option error.
-  .addOption(new Option('--initiative <id>', 'No longer supported').hideHelp())
-  .addOption(new Option('--areas <names>', 'No longer supported').hideHelp())
   .action(async (name: string, options: NewChangeOptions) => {
     try {
       const { newChangeCommand } = await import('../commands/workflow/new-change.js');

@@ -76,7 +76,7 @@ async function record(options: {
   return lines.join('\n');
 }
 
-describe('openspec task evidence --report-file', () => {
+describe('tspec task evidence --report-file', () => {
   it('writes a short report verbatim with no Report reference line', async () => {
     const content = 'All acceptance checks passed.\n';
     const reportPath = path.join(reportDir, 'short.txt');

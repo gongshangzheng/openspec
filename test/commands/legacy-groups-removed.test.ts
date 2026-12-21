@@ -3,7 +3,8 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import { getGlobalDataDir, registerStore } from '../../src/core/index.js';
+import { getGlobalDataDir } from '../../src/core/index.js';
+import { registerStore } from '../helpers/store-registration.js';
 import { runCLI } from '../helpers/run-cli.js';
 import { createHealthyOpenSpecRoot } from '../helpers/store-git.js';
 import { cleanupTempPath } from '../helpers/temp-cleanup.js';

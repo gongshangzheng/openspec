@@ -4,7 +4,7 @@ import path from 'path';
 import { tmpdir } from 'os';
 import { runCLI } from '../helpers/run-cli.js';
 
-describe('openspec validate checks task checkbox formatting (#354)', () => {
+describe('tspec validate checks task checkbox formatting (#354)', () => {
   let projectDir: string;
 
   const write = async (relative: string, content: string) => {

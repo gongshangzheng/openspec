@@ -64,7 +64,7 @@ Use this when the user asks where things stand or what to do next. Look before y
 - \`tspec change list --json\` lists the changes in progress.
 - \`tspec status --change "<name>" --json\` shows which parts of a change's plan exist and what comes next. \`tspec status --all --json\` does this for every change.
 - \`tspec change show "<name>"\` prints a change or a spec.
-- Dependencies and waves (波次) for one change: \`tspec task graph --change "<name>"\` prints the text summary (nodes, dependency edges, ready/blocked state, diagnostics). Add \`--format html\` for a single-file wave view, or \`--serve\` for the live read-only wave page. Use it when the user asks which task blocks which, what can start now, or how the work groups into waves.
+- Dependencies and waves (波次) for one change: \`tspec task graph --change "<name>"\` prints the text summary (nodes, dependency edges, ready/blocked state, diagnostics). Add \`--format html\` for a single-file wave view, or use \`tspec graph\` for the live read-only wave page. Use it when the user asks which task blocks which, what can start now, or how the work groups into waves.
 - If the user names a store, add \`--store <id>\` to each of these.
 
 Say where things stand in a sentence or two, name the next step and the skill that does it, and offer to do it. Do not start it until they say so.
@@ -134,7 +134,7 @@ If they ask how tspec works or how to set something up, read \`references/answer
 
 **Dependency and wave questions**
 
-If the user asks about task dependencies, waves (波次), who blocks whom, or what can start now, answer from the task graph, not from the task list layout: run \`tspec task graph --change "<name>"\` for the text summary, and \`--format html\` or \`--serve\` when they want to see the wave view. Waves follow the dependency topology: a task with no unfinished dependency is in wave 0 (leftmost, can run first); otherwise its wave is 1 + the highest wave of its unfinished dependencies. Tasks in the same wave share a column, dependency edges run left to right, and finished dependencies do not block. Division of labor with torcho: the tspec graph only presents dependencies and waves — the fact source stays the \`openspec_entry\` \`ready\`/\`blockedBy\` snapshot (\`tspec task graph --json\`). Whether a writer may actually be dispatched, and whether two tasks' write scopes conflict, is decided finally by \`torcho graph\`/\`torcho delegate\`; a graph page never substitutes for that admission check.
+If the user asks about task dependencies, waves (波次), who blocks whom, or what can start now, answer from the task graph, not from the task list layout: run \`tspec task graph --change "<name>"\` for the text summary, and \`--format html\` or \`tspec graph\` when they want to see the wave view. Waves follow the dependency topology: a task with no unfinished dependency is in wave 0 (leftmost, can run first); otherwise its wave is 1 + the highest wave of its unfinished dependencies. Tasks in the same wave share a column, dependency edges run left to right, and finished dependencies do not block. Division of labor with torcho: the tspec graph only presents dependencies and waves — the fact source stays the \`openspec_entry\` \`ready\`/\`blockedBy\` snapshot (\`tspec task graph --json\`). Whether a writer may actually be dispatched, and whether two tasks' write scopes conflict, is decided finally by \`torcho graph\`/\`torcho delegate\`; a graph page never substitutes for that admission check.
 
 **Pick the skill**
 

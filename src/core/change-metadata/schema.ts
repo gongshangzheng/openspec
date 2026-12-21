@@ -13,13 +13,6 @@ const KebabIdentifierSchema = (label: string): z.ZodString =>
     }
   });
 
-export const InitiativeLinkSchema = z.object({
-  store: KebabIdentifierSchema('Store id'),
-  id: KebabIdentifierSchema('Initiative id'),
-}).strict();
-
-export type InitiativeLink = z.infer<typeof InitiativeLinkSchema>;
-
 export const CHANGE_TASK_MODELS = ['leaf-v1', 'workflow-v1'] as const;
 
 export type ChangeTaskModel = (typeof CHANGE_TASK_MODELS)[number];
@@ -40,8 +33,6 @@ export const CHANGE_METADATA_KNOWN_KEYS = [
   'schema',
   'created',
   'goal',
-  'affected_areas',
-  'initiative',
   'skip_specs',
   'retire_capabilities',
   'task_model',
@@ -60,8 +51,6 @@ export const ChangeMetadataSchema = z.object({
     })
     .optional(),
   goal: z.string().min(1).optional(),
-  affected_areas: z.array(z.string().min(1)).optional(),
-  initiative: InitiativeLinkSchema.optional(),
   // Declares that this change intentionally has no spec deltas (pure refactor,
   // tooling, or docs work). Validation accepts zero deltas, and the artifact
   // graph counts artifacts whose `generates` path lives under specs/ as

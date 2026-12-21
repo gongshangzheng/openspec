@@ -1,5 +1,5 @@
 import { Command } from 'commander';
-import { STORE_OPTION_DESCRIPTION, hiddenStorePathOption } from './root-option.js';
+import { STORE_OPTION_DESCRIPTION } from './root-option.js';
 import type { ShowOptions } from '../../commands/spec.js';
 
 export function registerSpecCommand(rootProgram: Command): Command {
@@ -16,8 +16,7 @@ export function registerSpecCommand(rootProgram: Command): Command {
     .option('-r, --requirement <id>', 'JSON only: Show specific requirement by ID (1-based)')
     .option('--no-interactive', 'Disable interactive prompts')
     .option('--store <id>', STORE_OPTION_DESCRIPTION)
-    .addOption(hiddenStorePathOption())
-    .action(async (specId: string | undefined, options: ShowOptions & { noInteractive?: boolean; store?: string; storePath?: string }) => {
+    .action(async (specId: string | undefined, options: ShowOptions & { noInteractive?: boolean; store?: string }) => {
       const { specShowCommand } = await import('../../commands/spec.js');
       await specShowCommand(specId, options);
     });
@@ -28,8 +27,7 @@ export function registerSpecCommand(rootProgram: Command): Command {
     .option('--json', 'Output as JSON')
     .option('--long', 'Show id and title with counts')
     .option('--store <id>', STORE_OPTION_DESCRIPTION)
-    .addOption(hiddenStorePathOption())
-    .action(async (options: { json?: boolean; long?: boolean; store?: string; storePath?: string }) => {
+    .action(async (options: { json?: boolean; long?: boolean; store?: string }) => {
       const { specListCommand } = await import('../../commands/spec.js');
       await specListCommand(options);
     });
@@ -45,8 +43,7 @@ export function registerSpecCommand(rootProgram: Command): Command {
     .option('--concurrency <n>', 'Max concurrent validations (defaults to env TSPEC_CONCURRENCY or 6)')
     .option('--no-interactive', 'Disable interactive prompts')
     .option('--store <id>', STORE_OPTION_DESCRIPTION)
-    .addOption(hiddenStorePathOption())
-    .action(async (specId: string | undefined, options: { all?: boolean; report?: string; strict?: boolean; full?: boolean; json?: boolean; noInteractive?: boolean; concurrency?: string; store?: string; storePath?: string }) => {
+    .action(async (specId: string | undefined, options: { all?: boolean; report?: string; strict?: boolean; full?: boolean; json?: boolean; noInteractive?: boolean; concurrency?: string; store?: string }) => {
       const { ValidateCommand } = await import('../../commands/validate.js');
       await new ValidateCommand().execute(specId, {
         domain: 'spec',
@@ -58,7 +55,6 @@ export function registerSpecCommand(rootProgram: Command): Command {
         noInteractive: options.noInteractive,
         concurrency: options.concurrency,
         store: options.store,
-        storePath: options.storePath,
       });
     });
 
@@ -67,8 +63,7 @@ export function registerSpecCommand(rootProgram: Command): Command {
     .description('Search specifications for a symbol, error code, or keyword')
     .option('--json', 'Output as JSON')
     .option('--store <id>', STORE_OPTION_DESCRIPTION)
-    .addOption(hiddenStorePathOption())
-    .action(async (query: string, options: { json?: boolean; store?: string; storePath?: string }) => {
+    .action(async (query: string, options: { json?: boolean; store?: string }) => {
       const { specSearchCommand } = await import('../../commands/spec.js');
       await specSearchCommand(query, options);
     });

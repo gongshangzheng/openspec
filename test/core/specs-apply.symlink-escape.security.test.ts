@@ -10,7 +10,7 @@ const itWithSymlinks = it.skipIf(process.platform === 'win32');
 /**
  * A capability directory may deliberately be a link out of the project
  * (monorepo layout - see assertDiscoveredSpecPath), so the write is allowed.
- * What was wrong is that it was silent: `openspec archive` reported the
+ * What was wrong is that it was silent: `tspec archive` reported the
  * in-project path while writing somewhere else entirely, so a link swapped
  * underneath a repo left nothing on screen to notice.
  */

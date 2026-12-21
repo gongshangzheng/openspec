@@ -16,7 +16,7 @@ import {
 } from '../../src/core/org-task-graph-store.js';
 import { runCLI } from '../helpers/run-cli.js';
 
-describe('openspec task evidence, done, reopen, and ready CLI commands', () => {
+describe('tspec task evidence, done, reopen, and ready CLI commands', () => {
   let cwd: string;
   let changeDir: string;
   let sourcePath: string;

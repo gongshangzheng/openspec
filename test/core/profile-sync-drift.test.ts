@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import * as os from 'node:os';
 import {
   hasProjectConfigDrift,
-  hasToolProfileOrDeliveryDrift,
+  hasToolProfileDrift,
   WORKFLOW_TO_SKILL_DIR,
 } from '../../src/core/profile-sync-drift.js';
 import { CORE_WORKFLOWS, withRouter } from '../../src/core/profiles.js';
@@ -68,33 +68,22 @@ describe('profile sync drift detection', () => {
 
   it('recognizes the single tspec skill without reporting drift', () => {
     writeSkill(tempDir, 'router');
-    expect(hasToolProfileOrDeliveryDrift(tempDir, 'claude', ['router'], 'skills')).toBe(false);
+    expect(hasToolProfileDrift(tempDir, 'claude', ['router'])).toBe(false);
   });
 
-  it('does not report drift for skills-only delivery when only kept command files remain', () => {
+  it('does not report drift when kept command files remain', () => {
     // Cleanup leaves edited or older-version command files on disk. Counting
     // them as drift would re-sync on every update without ever clearing them.
     setupCoreSkills(tempDir);
     setupCoreCommands(tempDir);
 
-    const hasDrift = hasProjectConfigDrift(tempDir, CORE_WORKFLOWS, 'skills');
-    expect(hasDrift).toBe(false);
-  });
-
-  it('ignores the delivery setting: current skills and edited command files are no drift', () => {
-    // OpenSpec 2.0 installs skills only, whatever `delivery` says. Command
-    // files the user edited are kept, so they are not work for update either.
-    setupCoreSkills(tempDir);
-    setupCoreCommands(tempDir);
-    for (const delivery of ['both', 'skills', 'commands'] as const) {
-      expect(hasProjectConfigDrift(tempDir, CORE_WORKFLOWS, delivery), delivery).toBe(false);
-    }
+    expect(hasProjectConfigDrift(tempDir, CORE_WORKFLOWS)).toBe(false);
   });
 
   it('detects drift when required profile workflow files are missing', () => {
     writeSkill(tempDir, 'explore');
 
-    const hasDrift = hasProjectConfigDrift(tempDir, CORE_WORKFLOWS, 'both');
+    const hasDrift = hasProjectConfigDrift(tempDir, CORE_WORKFLOWS);
     expect(hasDrift).toBe(true);
   });
 
@@ -102,17 +91,17 @@ describe('profile sync drift detection', () => {
     setupCoreSkills(tempDir);
     setupCoreCommands(tempDir);
 
-    const hasDrift = hasProjectConfigDrift(tempDir, CORE_WORKFLOWS, 'both');
+    const hasDrift = hasProjectConfigDrift(tempDir, CORE_WORKFLOWS);
     expect(hasDrift).toBe(false);
   });
 
-  it('detects drift when extra workflows are installed for both delivery', () => {
+  it('detects drift when extra workflows are installed for the current profile', () => {
     setupCoreSkills(tempDir);
     setupCoreCommands(tempDir);
     writeSkill(tempDir, 'new');
     writeCommand(tempDir, 'new');
 
-    const hasDrift = hasProjectConfigDrift(tempDir, CORE_WORKFLOWS, 'both');
+    const hasDrift = hasProjectConfigDrift(tempDir, CORE_WORKFLOWS);
     expect(hasDrift).toBe(true);
   });
 

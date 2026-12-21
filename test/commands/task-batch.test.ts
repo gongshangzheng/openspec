@@ -90,7 +90,7 @@ function sourceRenames(spy: { mock: { calls: unknown[][] } }): number {
   return spy.mock.calls.filter((call: unknown[]) => String(call[1]).endsWith('tasks.org')).length;
 }
 
-describe('openspec task batch (one lock, one atomic write)', () => {
+describe('tspec task batch (one lock, one atomic write)', () => {
   it('moves every member of a batch in a single source write', async () => {
     const renameSpy = vi.spyOn(fs, 'rename');
     const payload = JSON.parse(

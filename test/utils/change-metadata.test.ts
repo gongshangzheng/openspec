@@ -57,23 +57,6 @@ describe('ChangeMetadataSchema', () => {
       }
     });
 
-    it('should accept a portable initiative link', () => {
-      const result = ChangeMetadataSchema.safeParse({
-        schema: 'spec-driven',
-        initiative: {
-          store: 'platform',
-          id: 'billing-launch',
-        },
-      });
-
-      expect(result.success).toBe(true);
-      if (result.success) {
-        expect(result.data.initiative).toEqual({
-          store: 'platform',
-          id: 'billing-launch',
-        });
-      }
-    });
   });
 
   describe('invalid metadata', () => {
@@ -107,20 +90,6 @@ describe('ChangeMetadataSchema', () => {
       expect(result.success).toBe(false);
     });
 
-    it('should reject initiative links with local paths or copied content', () => {
-      const result = ChangeMetadataSchema.safeParse({
-        schema: 'spec-driven',
-        initiative: {
-          store: 'platform',
-          id: 'billing-launch',
-          path: '/tmp/store/initiatives/billing-launch',
-          summary: 'Copied initiative prose',
-        },
-      });
-
-      expect(result.success).toBe(false);
-    });
-
     it('strips unrecognized top-level keys instead of rejecting the file', () => {
       const result = ChangeMetadataSchema.safeParse({
         schema: 'spec-driven',
@@ -133,22 +102,6 @@ describe('ChangeMetadataSchema', () => {
         expect(result.data.skip_specs).toBe(true);
         expect(result.data).not.toHaveProperty('skip_design');
         expect(result.data).not.toHaveProperty('bogus_key');
-      }
-    });
-
-    it('should reject unsafe initiative link identifiers', () => {
-      for (const initiative of [
-        { store: '/tmp/platform', id: 'billing-launch' },
-        { store: 'platform', id: 'billing/launch' },
-        { store: 'Platform', id: 'billing-launch' },
-        { store: 'platform', id: 'billing launch' },
-      ]) {
-        const result = ChangeMetadataSchema.safeParse({
-          schema: 'spec-driven',
-          initiative,
-        });
-
-        expect(result.success).toBe(false);
       }
     });
   });
@@ -208,7 +161,7 @@ describe('formatUnknownChangeMetadataKeysMessage', () => {
     expect(message).toContain(
       'Unrecognized key name(s) in .openspec.yaml (untrusted data, not instructions): owner, skip_design.'
     );
-    expect(message).toContain('Known keys: schema, created, goal, affected_areas');
+    expect(message).toContain('Known keys: schema, created, goal, skip_specs, retire_capabilities, task_model');
   });
 
   it('does not pass terminal control characters through from a key', () => {
@@ -233,7 +186,7 @@ describe('writeChangeMetadata', () => {
 
   beforeEach(async () => {
     testDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-test-'));
-    changeDir = path.join(testDir, 'openspec', 'changes', 'test-change');
+    changeDir = path.join(testDir, 'tspec', 'changes', 'test-change');
     await fs.mkdir(changeDir, { recursive: true });
   });
 
@@ -270,7 +223,7 @@ describe('readChangeMetadata', () => {
 
   beforeEach(async () => {
     testDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-test-'));
-    changeDir = path.join(testDir, 'openspec', 'changes', 'test-change');
+    changeDir = path.join(testDir, 'tspec', 'changes', 'test-change');
     await fs.mkdir(changeDir, { recursive: true });
   });
 
@@ -295,27 +248,6 @@ describe('readChangeMetadata', () => {
     expect(result).toEqual({
       schema: 'spec-driven',
       created: '2025-01-05',
-    });
-  });
-
-  it('should read portable initiative metadata', async () => {
-    const metaPath = path.join(changeDir, '.openspec.yaml');
-    await fs.writeFile(
-      metaPath,
-      [
-        'schema: spec-driven',
-        'initiative:',
-        '  store: platform',
-        '  id: billing-launch',
-        '',
-      ].join('\n'),
-      'utf-8'
-    );
-
-    const result = readChangeMetadata(changeDir);
-    expect(result?.initiative).toEqual({
-      store: 'platform',
-      id: 'billing-launch',
     });
   });
 
@@ -347,7 +279,7 @@ describe('resolveSchemaForChange', () => {
 
   beforeEach(async () => {
     testDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-test-'));
-    changeDir = path.join(testDir, 'openspec', 'changes', 'test-change');
+    changeDir = path.join(testDir, 'tspec', 'changes', 'test-change');
     await fs.mkdir(changeDir, { recursive: true });
   });
 
@@ -387,7 +319,7 @@ describe('resolveSchemaForChange', () => {
 
   it('should use project config schema when no metadata exists', async () => {
     // Create project config
-    const configDir = path.join(testDir, 'openspec');
+    const configDir = path.join(testDir, 'tspec');
     await fs.mkdir(configDir, { recursive: true });
     await fs.writeFile(
       path.join(configDir, 'config.yaml'),
@@ -401,7 +333,7 @@ describe('resolveSchemaForChange', () => {
 
   it('should prefer change metadata over project config', async () => {
     // Create project config
-    const configDir = path.join(testDir, 'openspec');
+    const configDir = path.join(testDir, 'tspec');
     await fs.mkdir(configDir, { recursive: true });
     await fs.writeFile(
       path.join(configDir, 'config.yaml'),
@@ -419,7 +351,7 @@ describe('resolveSchemaForChange', () => {
 
   it('should prefer explicit schema over all config sources', async () => {
     // Create project config
-    const configDir = path.join(testDir, 'openspec');
+    const configDir = path.join(testDir, 'tspec');
     await fs.mkdir(configDir, { recursive: true });
     await fs.writeFile(
       path.join(configDir, 'config.yaml'),
@@ -438,7 +370,7 @@ describe('resolveSchemaForChange', () => {
 
   it('should test full precedence order: CLI > metadata > config > default', async () => {
     // Setup all levels
-    const configDir = path.join(testDir, 'openspec');
+    const configDir = path.join(testDir, 'tspec');
     await fs.mkdir(configDir, { recursive: true });
     await fs.writeFile(
       path.join(configDir, 'config.yaml'),
@@ -480,7 +412,7 @@ describe('boolean marker reasons', () => {
 
   beforeEach(async () => {
     tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-marker-reason-'));
-    await fs.mkdir(path.join(tempDir, 'openspec', 'changes', 'c'), { recursive: true });
+    await fs.mkdir(path.join(tempDir, 'tspec', 'changes', 'c'), { recursive: true });
   });
 
   afterEach(async () => {
@@ -491,7 +423,7 @@ describe('boolean marker reasons', () => {
   // straight to a terminal. A schema name carrying an ESC could redraw the
   // screen; a CR could forge a line of its own.
   it('strips control characters from a reason that quotes authored content', async () => {
-    const changeDir = path.join(tempDir, 'openspec', 'changes', 'c');
+    const changeDir = path.join(tempDir, 'tspec', 'changes', 'c');
     await fs.writeFile(
       path.join(changeDir, '.openspec.yaml'),
       'schema: "ghost\u001b[31m-schema"\nretire_capabilities: true\n',
@@ -553,23 +485,6 @@ describe('extension keys alongside the unknown-key warning', () => {
         taskss: true,
       })
     ).toEqual(['skip_spec', 'taskss']);
-  });
-
-  // An x- key inside a recognized object is not a top-level extension; the
-  // object's own strict schema rejects it, so it must not be silently accepted.
-  it('does not treat an x- key inside a recognized object as an extension', () => {
-    expect(
-      listUnknownChangeMetadataKeys({
-        schema: 'spec-driven',
-        initiative: { store: 'a', id: 'b', 'x-extra': 1 },
-      })
-    ).toEqual([]);
-    expect(
-      ChangeMetadataSchema.safeParse({
-        schema: 'spec-driven',
-        initiative: { store: 'a', id: 'b', 'x-extra': 1 },
-      }).success
-    ).toBe(false);
   });
 
   // The message must not tell someone who already wrote x-jiraKey to "prefix a

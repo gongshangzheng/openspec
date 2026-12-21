@@ -10,7 +10,7 @@ import {
   saveGlobalConfig,
   GlobalConfig,
 } from '../core/global-config.js';
-import type { Profile, Delivery } from '../core/global-config.js';
+import type { Profile } from '../core/global-config.js';
 import {
   getNestedValue,
   setNestedValue,
@@ -166,7 +166,6 @@ function refuseUnreadableConfig(): boolean {
 
 interface ProfileState {
   profile: Profile;
-  delivery: Delivery;
   workflows: string[];
 }
 
@@ -237,11 +236,10 @@ export const WORKFLOW_PROMPT_META: Record<string, WorkflowPromptMeta> = {
  */
 export function resolveCurrentProfileState(config: GlobalConfig): ProfileState {
   const profile = config.profile || 'core';
-  const delivery = config.delivery || 'both';
   const workflows = [
     ...getProfileWorkflows(profile, config.workflows ? [...config.workflows] : undefined),
   ];
-  return { profile, delivery, workflows };
+  return { profile, workflows };
 }
 
 /**
@@ -290,10 +288,6 @@ function stableWorkflowOrder(workflows: readonly string[]): string[] {
 export function diffProfileState(before: ProfileState, after: ProfileState): ProfileStateDiff {
   const lines: string[] = [];
 
-  if (before.delivery !== after.delivery) {
-    lines.push(`delivery: ${before.delivery} -> ${after.delivery}`);
-  }
-
   if (before.profile !== after.profile) {
     lines.push(`profile: ${before.profile} -> ${after.profile}`);
   }
@@ -335,7 +329,7 @@ async function maybeWarnProjectConfigDrift(
   // Loaded here, not at the top: it pulls in every tool's command adapter,
   // which `config path` and `config list` never need.
   const { hasProjectConfigDrift } = await import('../core/profile-sync-drift.js');
-  if (!hasProjectConfigDrift(projectDir, state.workflows, state.delivery)) {
+  if (!hasProjectConfigDrift(projectDir, state.workflows)) {
     return;
   }
   console.log(colorize('Warning: Global config is not applied to this project. Run `tspec update` to sync.'));
@@ -377,7 +371,6 @@ export function configListCommand(options: { json?: boolean }): void {
     const profileSource = rawConfig.profile !== undefined ? '(explicit)' : '(default)';
     console.log(`\nProfile settings:`);
     console.log(`  profile: ${config.profile} ${profileSource}`);
-    console.log(`  delivery: ${config.delivery} (retired in 2.0, ignored)`);
     if (config.profile === 'core') {
       console.log(`  workflows: ${CORE_WORKFLOWS.join(', ')} (from core profile)`);
     } else if (config.workflows && config.workflows.length > 0) {
@@ -446,16 +439,7 @@ export function configSetCommand(key: string, value: string, options: { string?:
   const displayValue =
     typeof coercedValue === 'string' ? `"${coercedValue}"` : String(coercedValue);
   console.log(`Set ${key} = ${displayValue}`);
-  if (key === 'delivery') {
-    // Still accepted, so `config set delivery skills && openspec update` from
-    // the 1.x notice keeps working.
-    console.log(DELIVERY_RETIRED_NOTE);
-  }
 }
-
-/** What `delivery` means now that every tool gets skills only. */
-export const DELIVERY_RETIRED_NOTE =
-  'Note: delivery no longer changes anything; OpenSpec 2.0 installs skills only.';
 
 export function configUnsetCommand(key: string): void {
   if (refuseUnreadableConfig()) {
@@ -562,12 +546,11 @@ export async function configProfileCommand(preset?: string): Promise<void> {
     return;
   }
 
-  // Preset shortcut: `openspec config profile core`
+  // Preset shortcut: `tspec config profile core`
   if (preset === 'core') {
     const config = getGlobalConfig();
     config.profile = 'core';
     config.workflows = [...CORE_WORKFLOWS];
-    // Preserve delivery setting
     saveGlobalConfig(config);
     printConfigProfileApplyGuidance();
     return;
@@ -623,7 +606,6 @@ export async function configProfileCommand(preset?: string): Promise<void> {
 
     const nextState: ProfileState = {
       profile: currentState.profile,
-      delivery: currentState.delivery,
       workflows: [...currentState.workflows],
     };
     let workflowSelectionChanged = false;
@@ -681,13 +663,12 @@ export async function configProfileCommand(preset?: string): Promise<void> {
     console.log();
 
     config.profile = nextState.profile;
-    config.delivery = nextState.delivery;
     if (currentState.profile !== 'custom' || workflowSelectionChanged) {
       config.workflows = nextState.workflows;
     }
     saveGlobalConfig(config);
 
-    // Check if inside an OpenSpec project
+    // Check if inside torcho-spec project
     const projectDir = process.cwd();
     const openspecDir = path.join(projectDir, resolvePlanningDir());
     if (fs.existsSync(openspecDir)) {

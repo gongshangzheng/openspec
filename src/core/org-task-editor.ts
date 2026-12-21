@@ -1397,7 +1397,7 @@ function applyReorder(
       throw new OrgTaskEditError(
         `All reordered tasks must share the same direct parent ('${requestedTasks[0].task.id}' belongs to '${parentLabel}', but '${entry.task.id}' belongs to '${entry.task.parentId ?? '/'}').`,
         'cross_group_reorder',
-        { fix: 'Use "openspec task move" to move tasks across parents.' }
+        { fix: 'Use "tspec task move" to move tasks across parents.' }
       );
     }
   }
@@ -1843,7 +1843,7 @@ function applyEvidence(
     throw new OrgTaskEditError(
       `Task '${target.task.id}' has no acceptance criteria; add acceptance criteria before recording evidence.`,
       'missing_criteria',
-      { fix: `Run 'openspec task edit id:${target.task.id} --criteria "..."' first.` }
+      { fix: `Run 'tspec task edit id:${target.task.id} --criteria "..."' first.` }
     );
   }
 
@@ -2202,7 +2202,7 @@ function applyDone(
     throw new OrgTaskEditError(
       `Task '${target.task.id}' cannot be marked DONE without acceptance criteria.`,
       'missing_criteria',
-      { fix: `Add acceptance criteria with 'openspec task edit id:${target.task.id} --criteria "..."'.` }
+      { fix: `Add acceptance criteria with 'tspec task edit id:${target.task.id} --criteria "..."'.` }
     );
   }
   if (!evidence.validPass) {
@@ -2210,7 +2210,7 @@ function applyDone(
       throw new OrgTaskEditError(
         `Task '${target.task.id}' cannot be marked DONE: existing pass evidence is stale because acceptance criteria changed (current SHA-256: ${evidence.criteriaSha256}).`,
         'stale_evidence',
-        { fix: `Record fresh pass evidence for task '${target.task.id}' with 'openspec task evidence ${target.task.id} --result pass ...'.` }
+        { fix: `Record fresh pass evidence for task '${target.task.id}' with 'tspec task evidence ${target.task.id} --result pass ...'.` }
       );
     }
     if (evidence.status === 'latest_not_pass') {
@@ -2223,7 +2223,7 @@ function applyDone(
     throw new OrgTaskEditError(
       `Task '${target.task.id}' cannot be marked DONE: no passing verification evidence exists for the current acceptance criteria.`,
       'missing_evidence',
-      { fix: `Run 'openspec task evidence ${target.task.id} --result pass --body "..."' before marking DONE.` }
+      { fix: `Run 'tspec task evidence ${target.task.id} --result pass --body "..."' before marking DONE.` }
     );
   }
 
@@ -2672,7 +2672,7 @@ function applyUnstart(
     throw new OrgTaskEditError(
       `Task '${target.task.id}' is DOING and may still have an active worker. Stop its orch run and lease, then pass --force to return it to TODO.`,
       'task_in_progress',
-      { fix: `Run 'openspec task unstart ${target.task.id} --reason "..." --force' after the worker stops.` }
+      { fix: `Run 'tspec task unstart ${target.task.id} --reason "..." --force' after the worker stops.` }
     );
   }
 
@@ -3297,7 +3297,7 @@ function assertValidOrgTaskBatchRequest(request: OrgTaskBatchRequest): void {
     throw new OrgTaskEditError(
       `A task batch only accepts stable identity selectors (id:<org-id>); got position selector${positional.length === 1 ? '' : 's'}: ${positional.join(', ')}.`,
       'batch_position_selector_rejected',
-      { fix: 'Read the stable IDs from `openspec task list --json` and re-run with --task id:<org-id>.' }
+      { fix: 'Read the stable IDs from `tspec task list --json` and re-run with --task id:<org-id>.' }
     );
   }
   if (request.taskIds.some((selector) => !selector.slice(STABLE_SELECTOR_PREFIX.length))) {
@@ -3415,7 +3415,7 @@ function planOrgTaskBatchInternal(
         status: 'rejected',
         code: 'task_not_found',
         reason: `Task '${selector}' not found in ${sourcePath}.`,
-        fix: 'Read the stable IDs from `openspec task list --json` before planning the batch.',
+        fix: 'Read the stable IDs from `tspec task list --json` before planning the batch.',
       });
       continue;
     }

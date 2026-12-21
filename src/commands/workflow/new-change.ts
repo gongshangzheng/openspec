@@ -2,9 +2,7 @@
  * New Change Command
  *
  * Creates a new change directory with optional description and schema in the
- * resolved OpenSpec root. `--store <id>` selects a registered store's
- * root; initiative linking and workspace affected areas are no longer part of
- * this command.
+ * resolved OpenSpec root. `--store <id>` selects a registered store's root.
  */
 
 import chalk from 'chalk';
@@ -14,7 +12,6 @@ import { createChange, validateChangeName } from '../../utils/change-utils.js';
 import { formatChangeLocation } from '../../core/planning-home.js';
 import {
   resolveRootForCommand,
-  RootSelectionError,
   toPlanningHome,
   toRootOutput,
   withStoreFlag,
@@ -34,9 +31,6 @@ export interface NewChangeOptions {
   goal?: string;
   schema?: string;
   store?: string;
-  storePath?: string;
-  initiative?: string;
-  areas?: string;
   json?: boolean;
 }
 
@@ -54,24 +48,6 @@ interface NewChangeOutput {
 // -----------------------------------------------------------------------------
 // Command Implementation
 // -----------------------------------------------------------------------------
-
-function assertRemovedOptionsAbsent(options: NewChangeOptions): void {
-  if (options.initiative !== undefined) {
-    throw new RootSelectionError(
-      '--initiative is no longer supported. Normal changes no longer attach to initiatives; --store <id> selects the OpenSpec root.',
-      'initiative_option_removed',
-      { target: 'change.options' }
-    );
-  }
-
-  if (options.areas !== undefined) {
-    throw new RootSelectionError(
-      '--areas is no longer supported. Workspace affected areas are not part of the normal OpenSpec root path.',
-      'areas_option_removed',
-      { target: 'change.options' }
-    );
-  }
-}
 
 function printCreatedChangeHuman(
   payload: NewChangeOutput,
@@ -92,7 +68,7 @@ function printCreatedChangeHuman(
  * An implicit root is the fallback taken when no `openspec/` directory was
  * found: creating a change there materializes OpenSpec in whatever directory
  * the caller happened to be in, which is how an agent ends up adopting a
- * project that never ran `openspec init` (#1645). The creation itself stays
+ * project that never ran `tspec init` (#1645). The creation itself stays
  * zero-config; this only makes it visible.
  */
 function printImplicitRootNotice(root: ResolvedOpenSpecRoot): void {
@@ -131,8 +107,6 @@ export async function newChangeCommand(name: string | undefined, options: NewCha
     if (!validation.valid) {
       throw new Error(validation.error);
     }
-
-    assertRemovedOptionsAbsent(options);
 
     const root = await resolveRootForCommand(options, {
       json: options.json,

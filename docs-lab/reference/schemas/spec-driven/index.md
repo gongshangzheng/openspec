@@ -139,7 +139,7 @@ This is the foundation - specs, design, and tasks all build on this.
 
 Defines what behavior changes, with one delta spec per capability the proposal lists.
 
-Each delta spec is the `spec.md` inside its capability folder. `tspec change validate` and `openspec archive` reject delta sections written in any other file under `specs/`, such as `specs/user-auth.md`, because archive never merges them.
+Each delta spec is the `spec.md` inside its capability folder. `tspec change validate` and `tspec archive` reject delta sections written in any other file under `specs/`, such as `specs/user-auth.md`, because archive never merges them.
 
 ### Structure
 
@@ -231,7 +231,7 @@ by hand. Do NOT add `## Purpose` to a delta for an existing capability -
 that spec already has one and the delta's is ignored. To change an
 existing capability's Purpose - including a leftover `TBD` placeholder -
 edit `<planningHome.root>/openspec/specs/<capability-path>/spec.md`
-directly. `planningHome.root` comes from the `openspec instructions ...
+directly. `planningHome.root` comes from the `tspec instructions ...
 --json` response. Always use it rather than a repo-relative path: it
 resolves to the store whenever the change lives in one - whether that
 came from `--store`, a project `store:` pointer, or a global default

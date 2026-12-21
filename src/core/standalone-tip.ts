@@ -10,7 +10,7 @@ import { writeFileAtomically } from './file-state.js';
 import { getCliInstallInfo, getStandaloneBinaryPath } from './version-check.js';
 
 export const STANDALONE_TIP_MESSAGE =
-  "Tip: OpenSpec also comes as a standalone app that runs without Node.js. To switch, run 'openspec install'.";
+  "Tip: OpenSpec also comes as a standalone app that runs without Node.js. To switch, run 'tspec install'.";
 
 function readRawConfig(): Record<string, unknown> | null {
   const configPath = getGlobalConfigPath();

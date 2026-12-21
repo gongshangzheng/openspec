@@ -13,7 +13,7 @@ const VALID_SPEC_ORG = [
   '** Requirement: Incremental dual checker',
   'The validator SHALL run Model and Graph checks incrementally by content SHA-256.',
   '*** Scenario: Valid change passes',
-  '- *WHEN* openspec validate runs',
+  '- *WHEN* tspec validate runs',
   '- *THEN* both checkers validate the change',
   '',
 ].join('\n');
@@ -55,7 +55,7 @@ const VALID_TASKS_ORG = [
   '',
 ].join('\n');
 
-describe('openspec validate Model/Graph dual checkers and incremental cache', () => {
+describe('tspec validate Model/Graph dual checkers and incremental cache', () => {
   let workspaceDir: string;
   let cacheDir: string;
   let changeDir: string;

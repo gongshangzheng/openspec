@@ -1306,7 +1306,7 @@ describe('displayCliUpdateNote', () => {
 
     expect(output).toContain(`v${OPENSPEC_VERSION} → v9.9.9`);
     expect(output).toContain('npm install -g @fission-ai/openspec@latest');
-    expect(output).toContain('Then run "openspec update" again');
+    expect(output).toContain('Then run "tspec update" again');
     expect(output).toContain(`Running from: ${getInstallDir()}`);
   });
 
@@ -1392,7 +1392,7 @@ describe('displayCliUpdateNote', () => {
 
     // Every other flavor does need the second pass.
     expect(buildUpgradeCommandLines(path.join(GLOBAL_ROOT, 'lib', 'node_modules', 'pkg'), PROJECT_ROOT))
-      .toContain('  Then run "openspec update" again to pick up new workflows.');
+      .toContain('  Then run "tspec update" again to pick up new workflows.');
   });
 
   it('finds the binary npm installs beside its global root', () => {
@@ -1464,7 +1464,7 @@ describe('standalone binary', () => {
     expect(buildVersionReportLines('1.0.0', install)[0]).toBe('OpenSpec 1.0.0 (standalone)');
   });
 
-  it('upgrades with `openspec install`, never through a package manager', async () => {
+  it('upgrades with `tspec install`, never through a package manager', async () => {
     // `openspec` on PATH is this binary, in a fresh private folder.
     const binDir = fs.mkdtempSync(path.join(os.tmpdir(), "it's bin-"));
     const onPath = path.join(binDir, path.basename(executable));
@@ -1479,9 +1479,9 @@ describe('standalone binary', () => {
       const command = getCliUpdateCommand(getCliInstallInfo(null));
       const lines = buildCliUpdateLines('9.9.9', null, PROJECT_ROOT).join('\n');
 
-      expect(command).toBe('openspec install');
-      expect(lines).toContain('  openspec install');
-      expect(lines).toContain('Then run "openspec update" again');
+      expect(command).toBe('tspec install');
+      expect(lines).toContain('  tspec install');
+      expect(lines).toContain('Then run "tspec update" again');
       expect(lines).not.toMatch(/npm|pnpm|yarn|volta|bun add/);
       expect(canSelfUpgrade(null, PROJECT_ROOT)).toBe(false);
     } finally {
@@ -1513,7 +1513,7 @@ describe('standalone binary that `openspec` on PATH does not find', () => {
 });
 
 /**
- * The standalone binary updates with `openspec install`, which installs the
+ * The standalone binary updates with `tspec install`, which installs the
  * newest GitHub release whose files are all attached, not npm's `latest`.
  * A local server stands in for GitHub (and npm, to prove it is not asked).
  */

@@ -217,10 +217,8 @@ old-to-new page mapping as a record of the cutover.
   may land on the Stores page later; not part of the current page.
 
 - `reference/cli.md` is fully drafted: the command table plus one section per real
-  command, facts captured from working-tree runs (2026-08-11). The `delivery` key that
-  start/setup.md's "Skills, commands, or both" section sets appears there only as
-  command output; its field-level home, `reference/configuration/config-json.md`, is
-  drafted (2026-08-14).
+  command, facts captured from working-tree runs (2026-08-11). Its field-level home,
+  `reference/configuration/config-json.md`, is drafted (2026-08-14).
 - Telemetry is undocumented. `TSPEC_TELEMETRY=0` appears nowhere in the tree; the
   Deno install command grants `--allow-net=edge.openspec.dev` with no explanation (the
   telemetry gloss was deliberately pulled pending a real home). The home now exists:

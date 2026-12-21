@@ -4,7 +4,7 @@ import os from 'os';
 import path from 'path';
 import { execFileSync, spawnSync } from 'child_process';
 
-describe('openspec show --diff', () => {
+describe('tspec show --diff', () => {
   const openspecBin = path.join(process.cwd(), 'bin', 'openspec.js');
   // A fresh temp directory per test keeps concurrent test files from sharing a
   // project, and lets every run pass `cwd` instead of chdir-ing the process.

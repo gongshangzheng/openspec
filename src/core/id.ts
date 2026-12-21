@@ -1,5 +1,5 @@
 /**
- * The one kebab id grammar. Store ids, change ids, and legacy initiative ids
+ * The one kebab id grammar. Store ids and change ids
  * all share it.
  */
 export const KEBAB_ID_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;

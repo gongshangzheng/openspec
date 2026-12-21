@@ -215,7 +215,7 @@ export function getToolStates(projectRoot: string): Map<string, ToolSkillStatus>
 
   for (const tool of tools) {
     const skillStatus = getToolSkillStatus(projectRoot, tool.value);
-    // A listed tool is set up even when its delivery writes no skills.
+    // A listed tool is set up even when it writes no skills.
     states.set(
       tool.value,
       isListedToolPresent(projectRoot, tool.value) ? { ...skillStatus, configured: true } : skillStatus

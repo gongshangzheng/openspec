@@ -9,7 +9,6 @@ export const GLOBAL_DATA_DIR_NAME = 'tspec';
 
 // TypeScript types
 export type Profile = 'core' | 'custom';
-export type Delivery = 'both' | 'skills' | 'commands';
 
 /** Telemetry section of global config (identity + opt-in). */
 export interface TelemetryConfig {
@@ -23,9 +22,7 @@ export interface TelemetryConfig {
 
 // TypeScript interfaces
 export interface GlobalConfig {
-  featureFlags?: Record<string, boolean>;
   profile?: Profile;
-  delivery?: Delivery;
   workflows?: string[];
   /**
    * Machine-level fallback store id, consulted during root resolution only
@@ -51,9 +48,7 @@ export interface GlobalConfig {
 }
 
 const DEFAULT_CONFIG: GlobalConfig = {
-  featureFlags: {},
   profile: 'core',
-  delivery: 'skills',
 };
 
 /**
@@ -171,19 +166,11 @@ export function getGlobalConfig(): GlobalConfig {
     const merged: GlobalConfig = {
       ...DEFAULT_CONFIG,
       ...parsed,
-      // Deep merge featureFlags
-      featureFlags: {
-        ...DEFAULT_CONFIG.featureFlags,
-        ...(parsed.featureFlags || {})
-      }
     };
 
     // Schema evolution: apply defaults for new fields if not present in loaded config
     if (parsed.profile === undefined) {
       merged.profile = DEFAULT_CONFIG.profile;
-    }
-    if (parsed.delivery === undefined) {
-      merged.delivery = DEFAULT_CONFIG.delivery;
     }
 
     return merged;
@@ -264,23 +251,7 @@ export function saveGlobalConfig(config: GlobalConfig, options: SaveGlobalConfig
     fs.mkdirSync(configDir, { recursive: true });
   }
 
-  fs.writeFileSync(configPath, serializeGlobalConfig(withoutUnsetRetiredDelivery(config, configPath)), 'utf-8');
-}
-
-/**
- * `delivery` is retired: a save never adds it. A value the user set stays;
- * the default is written only if the file already had the key.
- */
-function withoutUnsetRetiredDelivery(config: GlobalConfig, configPath: string): GlobalConfig {
-  if (config.delivery !== DEFAULT_CONFIG.delivery) return config;
-  try {
-    const raw = JSON.parse(fs.readFileSync(configPath, 'utf-8')) as Record<string, unknown>;
-    if (raw && typeof raw === 'object' && 'delivery' in raw) return config;
-  } catch {
-    // No file yet, or unreadable: nothing the user set.
-  }
-  const { delivery: _delivery, ...rest } = config;
-  return rest as GlobalConfig;
+  fs.writeFileSync(configPath, serializeGlobalConfig(config), 'utf-8');
 }
 
 /** The bytes `saveGlobalConfig` writes, for a caller that only plans the write. */

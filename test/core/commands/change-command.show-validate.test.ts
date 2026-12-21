@@ -14,9 +14,9 @@ describe('ChangeCommand.show', () => {
     cmd = new ChangeCommand();
     originalCwd = process.cwd();
     tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-change-command-'));
-    const changesDir = path.join(tempRoot, 'openspec', 'changes', 'sample-change');
+    const changesDir = path.join(tempRoot, 'tspec', 'changes', 'sample-change');
     await fs.mkdir(changesDir, { recursive: true });
-    await fs.writeFile(path.join(tempRoot, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
+    await fs.writeFile(path.join(tempRoot, 'tspec', 'config.yaml'), 'schema: spec-driven\n');
     const proposal = `# Change: Sample Change\n\n## Why\nConsistency in tests.\n\n## What Changes\n- **auth:** Add requirement`;
     await fs.writeFile(path.join(changesDir, 'proposal.md'), proposal, 'utf-8');
     process.chdir(tempRoot);
@@ -66,41 +66,17 @@ describe('ChangeCommand.show', () => {
     }
   });
 
-  it('show --json --requirements-only returns minimal object with deltas (deprecated alias)', async () => {
-    const logs: string[] = [];
-    const origLog = console.log;
-    try {
-      console.log = (msg?: any, ...args: any[]) => {
-        logs.push([msg, ...args].filter(Boolean).join(' '));
-      };
-
-      await cmd.show(changeName, { json: true, requirementsOnly: true });
-
-      const output = logs.join('\n');
-      const parsed = JSON.parse(output);
-      expect(parsed).toHaveProperty('deltas');
-      expect(Array.isArray(parsed.deltas)).toBe(true);
-      if (parsed.deltas.length > 0) {
-        expect(parsed.deltas[0]).toHaveProperty('spec');
-        expect(parsed.deltas[0]).toHaveProperty('operation');
-        expect(parsed.deltas[0]).toHaveProperty('description');
-      }
-    } finally {
-      console.log = origLog;
-    }
-  });
-
   describe('resolving a change that has no proposal.md', () => {
     it('names the missing proposal and points at status', async () => {
-      await fs.mkdir(path.join(tempRoot, 'openspec', 'changes', 'scaffolded'), { recursive: true });
+      await fs.mkdir(path.join(tempRoot, 'tspec', 'changes', 'scaffolded'), { recursive: true });
 
       await expect(cmd.show('scaffolded', { json: false })).rejects.toThrow(
-        /Change "scaffolded" has no proposal\.md yet\..*openspec status --change scaffolded/s
+        /Change "scaffolded" has no proposal\.md yet\..*tspec status --change scaffolded/s
       );
     });
 
     it('does not treat a stray file under changes/ as a change', async () => {
-      await fs.writeFile(path.join(tempRoot, 'openspec', 'changes', 'notes.md'), 'not a change', 'utf-8');
+      await fs.writeFile(path.join(tempRoot, 'tspec', 'changes', 'notes.md'), 'not a change', 'utf-8');
 
       // Must stay the plain not-found error: `status --change notes.md` cannot work.
       await expect(cmd.show('notes.md', { json: false })).rejects.toThrow(/not found at/);
@@ -108,7 +84,7 @@ describe('ChangeCommand.show', () => {
     });
 
     it('does not read a proposal outside changes/ via a traversing name', async () => {
-      // Reachable target: openspec/changes/../../proposal.md is tempRoot/proposal.md.
+      // Reachable target: tspec/changes/../../proposal.md is tempRoot/proposal.md.
       // Without containment this resolves and the file is printed verbatim.
       await fs.writeFile(path.join(tempRoot, 'proposal.md'), '# Outside the changes directory', 'utf-8');
       const traversal = path.join('..', '..');
@@ -123,7 +99,7 @@ describe('ChangeCommand.show', () => {
         const outsideProposal = path.join(tempRoot, 'outside-proposal.md');
         const linkedProposal = path.join(
           tempRoot,
-          'openspec',
+          'tspec',
           'changes',
           'linked-proposal',
           'proposal.md'
@@ -150,7 +126,7 @@ describe('ChangeCommand.show', () => {
         );
         await fs.symlink(
           sharedChange,
-          path.join(tempRoot, 'openspec', 'changes', 'shared-change')
+          path.join(tempRoot, 'tspec', 'changes', 'shared-change')
         );
 
         await expect(cmd.show('shared-change', { json: false })).resolves.toBeUndefined();
@@ -159,7 +135,7 @@ describe('ChangeCommand.show', () => {
 
     it('does not treat a nested name as a change', async () => {
       const nested = path.join('sample-change', 'specs');
-      await fs.mkdir(path.join(tempRoot, 'openspec', 'changes', 'sample-change', 'specs'), { recursive: true });
+      await fs.mkdir(path.join(tempRoot, 'tspec', 'changes', 'sample-change', 'specs'), { recursive: true });
 
       await expect(cmd.show(nested, { json: false })).rejects.toThrow(/not found at/);
       await expect(cmd.show(nested, { json: false })).rejects.not.toThrow(/has no proposal\.md yet/);
@@ -179,14 +155,14 @@ describe('ChangeCommand title from the packaged proposal template (#1138)', () =
     cmd = new ChangeCommand();
     originalCwd = process.cwd();
     tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-change-template-title-'));
-    await fs.mkdir(path.join(tempRoot, 'openspec'), { recursive: true });
-    await fs.writeFile(path.join(tempRoot, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
+    await fs.mkdir(path.join(tempRoot, 'tspec'), { recursive: true });
+    await fs.writeFile(path.join(tempRoot, 'tspec', 'config.yaml'), 'schema: spec-driven\n');
     const proposals: Record<string, string> = {
       'templated-change': '# Proposal\n\n## Why\nTemplate shape.\n\n## What Changes\n- **auth:** Add requirement\n',
       'named-change': '# Proposal: Named Change\n\n## Why\nNamed.\n\n## What Changes\n- **auth:** Add requirement\n',
     };
     for (const [name, proposal] of Object.entries(proposals)) {
-      const dir = path.join(tempRoot, 'openspec', 'changes', name);
+      const dir = path.join(tempRoot, 'tspec', 'changes', name);
       await fs.mkdir(dir, { recursive: true });
       await fs.writeFile(path.join(dir, 'proposal.md'), proposal, 'utf-8');
     }

@@ -41,7 +41,7 @@ export interface HostAdapterDefinition {
 }
 
 /**
- * Built-in project-scoped host adapters synchronized by `openspec init` and `openspec update`.
+ * Built-in project-scoped host adapters synchronized by `tspec init` and `tspec update`.
  */
 export const DEFAULT_HOST_ADAPTERS: readonly HostAdapterDefinition[] = [
   piHostAdapter,
@@ -63,7 +63,7 @@ export async function resolveAdapterPlanningRoot(projectPath: string): Promise<s
 
 /**
  * Synchronize or clean up project-scoped host adapter entries based on selected tools
- * and `adapters` switches from the resolved planning home's `openspec/config.yaml`.
+ * and `adapters` switches from the resolved planning home's `config.yaml`.
  */
 export async function syncHostAdapters(input: {
   projectPath: string;

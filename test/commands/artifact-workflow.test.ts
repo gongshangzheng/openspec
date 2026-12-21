@@ -13,7 +13,7 @@ describe('artifact-workflow CLI commands', () => {
 
   beforeEach(async () => {
     tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-artifact-workflow-'));
-    changesDir = path.join(tempDir, 'openspec', 'changes');
+    changesDir = path.join(tempDir, 'tspec', 'changes');
     await fs.mkdir(changesDir, { recursive: true });
   });
 
@@ -89,7 +89,7 @@ describe('artifact-workflow CLI commands', () => {
     await fs.writeFile(
       path.join(changeDir, 'tasks.org'),
       [
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '',
         '* TODO Item',
@@ -198,7 +198,7 @@ describe('artifact-workflow CLI commands', () => {
 
       const json = JSON.parse(result.stdout);
       expect(json.artifacts.map((a: any) => a.id)).toEqual(['proposal', 'specs', 'design', 'tasks']);
-      expect(json.nextSteps[0]).toContain('openspec instructions specs');
+      expect(json.nextSteps[0]).toContain('tspec instructions specs');
     });
 
     // #906: the text surface reported state and no verb, so someone resuming a
@@ -223,7 +223,7 @@ describe('artifact-workflow CLI commands', () => {
 
         expect(result.exitCode).toBe(0);
         expect(lastLine(result)).toBe(
-          'Next: openspec instructions specs --change "resume-planning" --json'
+          'Next: tspec instructions specs --change "resume-planning" --json'
         );
       });
 
@@ -237,7 +237,7 @@ describe('artifact-workflow CLI commands', () => {
         // remain, so it must be followed by the command that resumes the work.
         expect(result.stdout).toContain('All planning artifacts complete!');
         expect(lastLine(result)).toBe(
-          'Next: openspec instructions apply --change "resume-apply" --json'
+          'Next: tspec instructions apply --change "resume-apply" --json'
         );
       });
 
@@ -245,7 +245,7 @@ describe('artifact-workflow CLI commands', () => {
         // The line is built from the resolved artifact id, so a project whose
         // schema has no proposal/specs/design/tasks must still get a usable
         // command rather than a hard-coded default-schema one.
-        const schemaDir = path.join(tempDir, 'openspec', 'schemas', 'lean');
+        const schemaDir = path.join(tempDir, 'tspec', 'schemas', 'lean');
         await fs.mkdir(path.join(schemaDir, 'templates'), { recursive: true });
         await fs.writeFile(path.join(schemaDir, 'templates', 'brief.md'), '# Brief\n');
         await fs.writeFile(path.join(schemaDir, 'templates', 'plan.md'), '# Plan\n');
@@ -279,7 +279,7 @@ describe('artifact-workflow CLI commands', () => {
         const ready = await runCLI(['status', '--change', 'lean-change'], { cwd: tempDir });
         expect(ready.exitCode).toBe(0);
         expect(lastLine(ready)).toBe(
-          'Next: openspec instructions plan --change "lean-change" --json'
+          'Next: tspec instructions plan --change "lean-change" --json'
         );
 
         await fs.writeFile(path.join(changeDir, 'plan.md'), '# Plan\n\nThe plan.\n');
@@ -287,7 +287,7 @@ describe('artifact-workflow CLI commands', () => {
         const complete = await runCLI(['status', '--change', 'lean-change'], { cwd: tempDir });
         expect(complete.exitCode).toBe(0);
         expect(lastLine(complete)).toBe(
-          'Next: openspec instructions apply --change "lean-change" --json'
+          'Next: tspec instructions apply --change "lean-change" --json'
         );
       });
 
@@ -306,7 +306,7 @@ describe('artifact-workflow CLI commands', () => {
         // change forbids.
         expect(result.stdout).toContain('[~] specs');
         expect(lastLine(result)).toBe(
-          'Next: openspec instructions design --change "skip-next-step" --json'
+          'Next: tspec instructions design --change "skip-next-step" --json'
         );
       });
 
@@ -372,7 +372,7 @@ describe('artifact-workflow CLI commands', () => {
       expect(status.isPlanningComplete).toBe(true);
       expect(status.isComplete).toBe(true);
       expect(status.nextSteps[0]).toContain(
-        'openspec instructions apply --change "planned-change" --json'
+        'tspec instructions apply --change "planned-change" --json'
       );
       expect(status.nextSteps[0]).not.toContain('before implementation');
       expect(apply.state).toBe('ready');
@@ -419,7 +419,7 @@ describe('artifact-workflow CLI commands', () => {
       const result = await runCLI(['status'], { cwd: tempDir });
       expect(result.exitCode).toBe(0);
       expect(result.stdout).toContain('No active changes');
-      expect(result.stdout).toContain('openspec new change');
+      expect(result.stdout).toContain('tspec new change');
     });
 
     it('exits gracefully with JSON when no changes exist', async () => {
@@ -524,7 +524,7 @@ describe('artifact-workflow CLI commands', () => {
   describe('instructions command', () => {
     it('keeps instructions available for missing companion outputs after a glob artifact is done', async () => {
       const schemaName = 'companion-outputs';
-      const schemaDir = path.join(tempDir, 'openspec', 'schemas', schemaName);
+      const schemaDir = path.join(tempDir, 'tspec', 'schemas', schemaName);
       const outputPath = 'reviews/*/notes.md';
       const template = '# Review\n\n## Findings\n';
       await fs.mkdir(path.join(schemaDir, 'templates'), { recursive: true });
@@ -555,7 +555,7 @@ artifacts:
       await fs.writeFile(path.join(schemaDir, 'templates', 'review.md'), template);
       await fs.writeFile(path.join(schemaDir, 'templates', 'signoff.md'), '# Signoff\n');
       await fs.writeFile(
-        path.join(tempDir, 'openspec', 'config.yaml'),
+        path.join(tempDir, 'tspec', 'config.yaml'),
         `schema: ${schemaName}
 context: Review both the API and UI components.
 rules:
@@ -802,7 +802,7 @@ rules:
   });
 
   it('keeps Markdown when configured and resolves the opt-in Org workflow', async () => {
-    await fs.writeFile(path.join(tempDir, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
+    await fs.writeFile(path.join(tempDir, 'tspec', 'config.yaml'), 'schema: spec-driven\n');
     const runJson = async (args: string[]) => {
       const result = await runCLI([...args, '--json'], { cwd: tempDir });
       expect(result.exitCode, getOutput(result)).toBe(0);
@@ -814,7 +814,7 @@ rules:
     const before = await status('markdown-change');
     expect(before.artifactPaths.tasks.outputPath).toBe('tasks.md');
 
-    await fs.writeFile(path.join(tempDir, 'openspec', 'config.yaml'), 'schema: spec-driven-org\n');
+    await fs.writeFile(path.join(tempDir, 'tspec', 'config.yaml'), 'schema: spec-driven-org\n');
     const org = await runJson(['new', 'change', 'org-change']);
     expect(org.change.schema).toBe('spec-driven-org');
     const changeDir = org.change.path;
@@ -853,7 +853,7 @@ rules:
     expect(templates.tasks).toBeDefined();
     const tasksTemplate = await fs.readFile(templates.tasks.path, 'utf-8');
     expect(tasksTemplate).toMatch(/^#\+STARTUP: num\r?$/m);
-    expect(tasksTemplate).toMatch(/^#\+OPENSPEC_TASK_MODEL: leaf-v1\r?$/m);
+    expect(tasksTemplate).toMatch(/^#\+TSPEC_TASK_MODEL: leaf-v1\r?$/m);
     expect(tasksTemplate).toMatch(/^#\+TODO: TODO DOING WAITING \| DONE CANCELLED ABORTED\r?$/m);
     expect(tasksTemplate).toMatch(/^\* TODO Deployment\r?$/m);
     expect(tasksTemplate).not.toMatch(/^\*+ Description\r?$/m);
@@ -870,14 +870,14 @@ rules:
     await fs.writeFile(path.join(changeDir, 'design.org'), '* Context\nOrg design.\n');
     await fs.writeFile(
       path.join(changeDir, 'tasks.org'),
-      '#+OPENSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n* TODO Item\n:PROPERTIES:\n:ID: item-1\n:END:\nDo\n** Acceptance Criteria\nPass\n'
+      '#+TSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n* TODO Item\n:PROPERTIES:\n:ID: item-1\n:END:\nDo\n** Acceptance Criteria\nPass\n'
     );
     const applyInstructions = await runJson(['instructions', 'apply', '--change', 'org-change']);
-    expect(applyInstructions.instruction).toContain('openspec task evidence');
-    expect(applyInstructions.instruction).toContain('openspec task done');
-    expect(applyInstructions.instruction).toContain('openspec task reopen');
-    expect(applyInstructions.instruction).toContain('openspec task cancel');
-    expect(applyInstructions.instruction).toContain('openspec task ready');
+    expect(applyInstructions.instruction).toContain('tspec task evidence');
+    expect(applyInstructions.instruction).toContain('tspec task done');
+    expect(applyInstructions.instruction).toContain('tspec task reopen');
+    expect(applyInstructions.instruction).toContain('tspec task cancel');
+    expect(applyInstructions.instruction).toContain('tspec task ready');
     const existing = await status('markdown-change');
     expect(existing.schemaName).toBe('spec-driven');
     expect(existing.artifactPaths).toEqual(before.artifactPaths);
@@ -899,7 +899,7 @@ rules:
     });
 
     it('marks changes as skip_specs when their schema cannot generate specs', async () => {
-      const schemaDir = path.join(tempDir, 'openspec', 'schemas', 'no-specs');
+      const schemaDir = path.join(tempDir, 'tspec', 'schemas', 'no-specs');
       await fs.mkdir(path.join(schemaDir, 'templates'), { recursive: true });
       await fs.writeFile(
         path.join(schemaDir, 'schema.yaml'),
@@ -924,7 +924,7 @@ apply:
       await fs.writeFile(path.join(schemaDir, 'templates', 'proposal.md'), '# Proposal\n');
       await fs.writeFile(path.join(schemaDir, 'templates', 'tasks.md'), '# Tasks\n');
       await fs.writeFile(
-        path.join(tempDir, 'openspec', 'config.yaml'),
+        path.join(tempDir, 'tspec', 'config.yaml'),
         'schema: no-specs\n'
       );
 
@@ -938,7 +938,7 @@ apply:
       expect(metadata).toContain('skip_specs: true');
 
       const validation = await runCLI(
-        ['validate', 'no-spec-change', '--type', 'change'],
+        ['change', 'validate', 'no-spec-change'],
         { cwd: tempDir }
       );
       expect(validation.exitCode).toBe(0);
@@ -947,7 +947,7 @@ apply:
     it('does not mark spec-producing schemas that use Windows separators', async () => {
       const schemaName = 'windows-specs';
       const generates = String.raw`specs\**\*.md`;
-      const schemaDir = path.join(tempDir, 'openspec', 'schemas', schemaName);
+      const schemaDir = path.join(tempDir, 'tspec', 'schemas', schemaName);
       await fs.mkdir(path.join(schemaDir, 'templates'), { recursive: true });
       await fs.writeFile(
         path.join(schemaDir, 'schema.yaml'),
@@ -963,7 +963,7 @@ artifacts:
       );
       await fs.writeFile(path.join(schemaDir, 'templates', 'spec.md'), '# Spec\n');
       await fs.writeFile(
-        path.join(tempDir, 'openspec', 'config.yaml'),
+        path.join(tempDir, 'tspec', 'config.yaml'),
         `schema: ${schemaName}\n`
       );
 
@@ -995,35 +995,24 @@ The system SHALL support the example behavior.
       expect(status.exitCode).toBe(0);
       expect(JSON.parse(status.stdout).artifacts[0].status).toBe('done');
 
-      const validation = await runCLI(['validate', changeName, '--type', 'change'], {
+      const validation = await runCLI(['change', 'validate', changeName], {
         cwd: tempDir,
       });
       expect(validation.exitCode).toBe(0);
     });
 
-    it('rejects --initiative and writes no change', async () => {
-      const result = await runCLI(
-        ['new', 'change', 'linked-change', '--initiative', 'billing-launch'],
-        { cwd: tempDir }
-      );
-      expect(result.exitCode).toBe(1);
-      const output = getOutput(result);
-      expect(output).toContain('--initiative is no longer supported');
-      await expect(fs.stat(path.join(changesDir, 'linked-change'))).rejects.toMatchObject({
-        code: 'ENOENT',
-      });
-    });
-
-    it('rejects --areas and writes no affected-area metadata', async () => {
-      const result = await runCLI(['new', 'change', 'area-change', '--areas', 'api'], {
-        cwd: tempDir,
-      });
-      expect(result.exitCode).toBe(1);
-      const output = getOutput(result);
-      expect(output).toContain('--areas is no longer supported');
-      await expect(fs.stat(path.join(changesDir, 'area-change'))).rejects.toMatchObject({
-        code: 'ENOENT',
-      });
+    it('rejects removed --initiative and --areas options without writing', async () => {
+      for (const [name, flag, value] of [
+        ['linked-change', '--initiative', 'billing-launch'],
+        ['area-change', '--areas', 'api'],
+      ] as const) {
+        const result = await runCLI(['new', 'change', name, flag, value], { cwd: tempDir });
+        expect(result.exitCode).toBe(1);
+        expect(getOutput(result)).toContain(`unknown option '${flag}'`);
+        await expect(fs.stat(path.join(changesDir, name))).rejects.toMatchObject({
+          code: 'ENOENT',
+        });
+      }
     });
 
     it('keeps --goal as ordinary metadata without switching schema', async () => {
@@ -1094,7 +1083,7 @@ The system SHALL support the example behavior.
 
     it('shows blocked state when required artifacts are missing', async () => {
       await fs.writeFile(
-        path.join(tempDir, 'openspec', 'config.yaml'),
+        path.join(tempDir, 'tspec', 'config.yaml'),
         `schema: spec-driven
 context: Required blocked-state context
 operations:
@@ -1140,7 +1129,7 @@ operations:
 
     it('returns current context and matching apply guidance as separate JSON fields', async () => {
       await fs.writeFile(
-        path.join(tempDir, 'openspec', 'config.yaml'),
+        path.join(tempDir, 'tspec', 'config.yaml'),
         `schema: spec-driven
 context: |
   Current project context
@@ -1186,7 +1175,7 @@ operations:
 
     it('renders required context and advisory apply guidance as distinct text sections', async () => {
       await fs.writeFile(
-        path.join(tempDir, 'openspec', 'config.yaml'),
+        path.join(tempDir, 'tspec', 'config.yaml'),
         `schema: spec-driven
 context: Project background
 operations:
@@ -1213,7 +1202,7 @@ operations:
 
     it('omits absent operation inputs without changing apply state behavior', async () => {
       await fs.writeFile(
-        path.join(tempDir, 'openspec', 'config.yaml'),
+        path.join(tempDir, 'tspec', 'config.yaml'),
         `schema: spec-driven
 rules:
   specs:
@@ -1236,7 +1225,7 @@ rules:
     });
 
     it('reads a fresh apply config snapshot on every command invocation', async () => {
-      const configPath = path.join(tempDir, 'openspec', 'config.yaml');
+      const configPath = path.join(tempDir, 'tspec', 'config.yaml');
       await createTestChange('apply-fresh-inputs', ['proposal', 'design', 'specs', 'tasks']);
       await fs.writeFile(
         configPath,
@@ -1280,7 +1269,7 @@ operations:
 
     it('reads malformed operation config once and emits one warning per command', async () => {
       await fs.writeFile(
-        path.join(tempDir, 'openspec', 'config.yaml'),
+        path.join(tempDir, 'tspec', 'config.yaml'),
         `schema: spec-driven
 operations:
   apply:
@@ -1303,7 +1292,7 @@ operations:
     });
 
     it('resolves single-star glob artifacts consistently between status and apply', async () => {
-      const schemaDir = path.join(tempDir, 'openspec', 'schemas', 'glob-test');
+      const schemaDir = path.join(tempDir, 'tspec', 'schemas', 'glob-test');
       const templatesDir = path.join(schemaDir, 'templates');
       await fs.mkdir(templatesDir, { recursive: true });
 
@@ -1372,7 +1361,7 @@ apply:
 
     it('shows all_done state when all tasks are complete', async () => {
       await fs.writeFile(
-        path.join(tempDir, 'openspec', 'config.yaml'),
+        path.join(tempDir, 'tspec', 'config.yaml'),
         `schema: spec-driven
 context: Required all-done context
 operations:
@@ -1448,7 +1437,7 @@ operations:
     it('fallback: requires all artifacts when schema has no apply block', async () => {
       // Create a minimal schema without an apply block in user schemas dir
       const userDataDir = path.join(tempDir, 'user-data');
-      const noApplySchemaDir = path.join(userDataDir, 'openspec', 'schemas', 'no-apply');
+      const noApplySchemaDir = path.join(userDataDir, 'tspec', 'schemas', 'no-apply');
       const templatesDir = path.join(noApplySchemaDir, 'templates');
       await fs.mkdir(templatesDir, { recursive: true });
 
@@ -1498,7 +1487,7 @@ artifacts:
     it('fallback: ready when all artifacts exist for schema without apply block', async () => {
       // Create a minimal schema without an apply block
       const userDataDir = path.join(tempDir, 'user-data-2');
-      const noApplySchemaDir = path.join(userDataDir, 'openspec', 'schemas', 'no-apply-full');
+      const noApplySchemaDir = path.join(userDataDir, 'tspec', 'schemas', 'no-apply-full');
       const templatesDir = path.join(noApplySchemaDir, 'templates');
       await fs.mkdir(templatesDir, { recursive: true });
 
@@ -1545,7 +1534,7 @@ artifacts:
       });
       expect(text.exitCode, getOutput(text)).toBe(0);
       expect(text.stdout).toContain('### Role Contract (solo)');
-      expect(text.stdout).toContain('openspec task done');
+      expect(text.stdout).toContain('tspec task done');
       expect(text.stdout).not.toContain('<syntax_hint>');
       expect(text.stdout.trimEnd().endsWith('reopen it if verification fails later.')).toBe(true);
     });
@@ -1570,7 +1559,7 @@ artifacts:
   describe('instructions archive command', () => {
     it('returns current archive context, guidance, and the root envelope in JSON', async () => {
       await fs.writeFile(
-        path.join(tempDir, 'openspec', 'config.yaml'),
+        path.join(tempDir, 'tspec', 'config.yaml'),
         `schema: spec-driven
 context: Archive project context
 rules:
@@ -1597,6 +1586,7 @@ operations:
       expect(JSON.parse(result.stdout)).toEqual({
         changeName: 'archive-inputs',
         context: 'Archive project context',
+        next: 'All planning artifacts are complete. Run tspec instructions apply --change "archive-inputs" --json to inspect implementation progress.',
         operationGuidance: ['Archive guidance'],
         root: {
           path: canonical(tempDir),
@@ -1610,7 +1600,7 @@ operations:
 
     it('renders required context and advisory archive guidance as separate text sections', async () => {
       await fs.writeFile(
-        path.join(tempDir, 'openspec', 'config.yaml'),
+        path.join(tempDir, 'tspec', 'config.yaml'),
         `schema: spec-driven
 context: Archive background
 operations:
@@ -1637,7 +1627,7 @@ operations:
 
     it('succeeds with valid empty inputs and omits optional JSON fields', async () => {
       await fs.writeFile(
-        path.join(tempDir, 'openspec', 'config.yaml'),
+        path.join(tempDir, 'tspec', 'config.yaml'),
         'schema: spec-driven\n'
       );
       await createTestChange('archive-no-inputs');
@@ -1683,7 +1673,7 @@ operations:
     });
 
     it('reads fresh archive inputs without mutating specs or the change', async () => {
-      const configPath = path.join(tempDir, 'openspec', 'config.yaml');
+      const configPath = path.join(tempDir, 'tspec', 'config.yaml');
       const changeDir = await createTestChange('archive-read-only', [
         'proposal',
         'design',
@@ -1733,11 +1723,11 @@ operations:
       expect(await fs.readFile(proposalPath, 'utf-8')).toBe(proposalBefore);
       expect(await fs.readdir(path.join(changeDir, 'specs'))).toEqual(['test-spec.md']);
       expect(
-        await fs.readdir(path.join(tempDir, 'openspec', 'changes'))
+        await fs.readdir(path.join(tempDir, 'tspec', 'changes'))
       ).toContain('archive-read-only');
       expect(
         await fs
-          .stat(path.join(tempDir, 'openspec', 'specs'))
+          .stat(path.join(tempDir, 'tspec', 'specs'))
           .then(() => true)
           .catch(() => false)
       ).toBe(false);
@@ -1770,76 +1760,13 @@ operations:
     });
   });
 
-  describe('experimental command (deprecated alias for init)', () => {
-    it('shows deprecation notice', async () => {
-      const result = await runCLI(['experimental', '--tool', 'claude'], { cwd: tempDir });
-      // May succeed or fail depending on setup, but should show deprecation notice
-      const output = getOutput(result);
-      expect(output).toContain('deprecated');
-    });
-
-    it('errors for unknown tool', async () => {
-      const result = await runCLI(['experimental', '--tool', 'unknown-tool'], {
-        cwd: tempDir,
-      });
-      expect(result.exitCode).toBe(1);
-      const output = getOutput(result);
-      expect(output).toContain('Invalid tool(s): unknown-tool');
-    });
-
-    it('creates skills for the shared agents target', async () => {
-      const result = await runCLI(['experimental', '--tool', 'agents'], {
-        cwd: tempDir,
-      });
-      expect(result.exitCode).toBe(0);
-
-      const skillFile = path.join(tempDir, '.agents', 'skills', 'openspec-explore', 'SKILL.md');
-      const stat = await fs.stat(skillFile);
-      expect(stat.isFile()).toBe(true);
-    });
-
-    it('creates skills for Claude tool', async () => {
-      const result = await runCLI(['experimental', '--tool', 'claude'], {
-        cwd: tempDir,
-      });
-      expect(result.exitCode).toBe(0);
-      const output = normalizePaths(getOutput(result));
-      expect(output).toContain('Claude Code');
-      expect(output).toContain('.claude/');
-
-      // Verify skill files were created
-      const skillFile = path.join(tempDir, '.claude', 'skills', 'openspec-explore', 'SKILL.md');
-      const stat = await fs.stat(skillFile);
-      expect(stat.isFile()).toBe(true);
-    });
-
-    it('creates skills for Cursor tool', async () => {
-      const result = await runCLI(['experimental', '--tool', 'cursor'], {
-        cwd: tempDir,
-      });
-      expect(result.exitCode).toBe(0);
-      const output = normalizePaths(getOutput(result));
-      expect(output).toContain('Cursor');
-      expect(output).toContain('.agents/skills/');
-
-      // Cursor reads the one shared copy of the skills.
-      const skillFile = path.join(tempDir, '.agents', 'skills', 'openspec-explore', 'SKILL.md');
-      const stat = await fs.stat(skillFile);
-      expect(stat.isFile()).toBe(true);
-
-      // 2.0 installs skills only: no command files.
-      await expect(fs.access(path.join(tempDir, '.cursor', 'commands'))).rejects.toThrow();
-    });
-
-  });
-
   describe('project config integration', () => {
     describe('new change uses config schema', () => {
       it('creates change with schema from project config', async () => {
         // Create project config with spec-driven schema
         // Note: changesDir is already at tempDir/openspec/changes (created in beforeEach)
         await fs.writeFile(
-          path.join(tempDir, 'openspec', 'config.yaml'),
+          path.join(tempDir, 'tspec', 'config.yaml'),
           'schema: spec-driven\n'
         );
 
@@ -1857,7 +1784,7 @@ operations:
         // Create project config with spec-driven schema
         // Note: openspec directory already exists (from changesDir creation in beforeEach)
         await fs.writeFile(
-          path.join(tempDir, 'openspec', 'config.yaml'),
+          path.join(tempDir, 'tspec', 'config.yaml'),
           'schema: spec-driven\n'
         );
 
@@ -1880,7 +1807,7 @@ operations:
         // Create project config with context and rules
         // Note: openspec directory already exists (from changesDir creation in beforeEach)
         await fs.writeFile(
-          path.join(tempDir, 'openspec', 'config.yaml'),
+          path.join(tempDir, 'tspec', 'config.yaml'),
           `schema: spec-driven
 context: |
   Tech stack: TypeScript, React
@@ -1915,7 +1842,7 @@ rules:
         // Create project config with rules only for proposal
         // Note: openspec directory already exists (from changesDir creation in beforeEach)
         await fs.writeFile(
-          path.join(tempDir, 'openspec', 'config.yaml'),
+          path.join(tempDir, 'tspec', 'config.yaml'),
           `schema: spec-driven
 rules:
   proposal:
@@ -1984,7 +1911,7 @@ rules:
         // Create initial config
         // Note: openspec directory already exists (from changesDir creation in beforeEach)
         await fs.writeFile(
-          path.join(tempDir, 'openspec', 'config.yaml'),
+          path.join(tempDir, 'tspec', 'config.yaml'),
           `schema: spec-driven
 context: Initial context
 `
@@ -2003,7 +1930,7 @@ context: Initial context
 
         // Update config
         await fs.writeFile(
-          path.join(tempDir, 'openspec', 'config.yaml'),
+          path.join(tempDir, 'tspec', 'config.yaml'),
           `schema: spec-driven
 context: Updated context
 `

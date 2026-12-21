@@ -124,7 +124,7 @@ describe('Purpose placeholder validation', () => {
       // teaches people that the warning is noise, which costs more than the one
       // finding it adds.
       const purpose = [
-        'Documents the Purpose `openspec archive` writes for a capability a delta introduced',
+        'Documents the Purpose `tspec archive` writes for a capability a delta introduced',
         'without one, and what to replace it with:',
         '',
         '```',
@@ -141,7 +141,7 @@ describe('Purpose placeholder validation', () => {
 
   describe('archive is unaffected', () => {
     it('still reports a placeholder spec as valid to the validator archive runs', async () => {
-      // `openspec archive` validates every rebuilt spec before writing it, with a
+      // `tspec archive` validates every rebuilt spec before writing it, with a
       // non-strict Validator. A spec archive writes must not fail validation it
       // would have passed before, so the new rule has to stay a warning on
       // exactly this call.

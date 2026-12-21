@@ -12,8 +12,8 @@ const SKILLS = fs.readFileSync(
   path.join(REPO_ROOT, 'docs-lab', 'reference', 'skills.md'),
   'utf-8'
 );
-const APPLY_INSTRUCTIONS = CLI.split('## openspec instructions')[1].split(
-  '## openspec templates'
+const APPLY_INSTRUCTIONS = CLI.split('## tspec instructions')[1].split(
+  '## tspec templates'
 )[0];
 const APPLY_SKILL = SKILLS.split('## openspec-apply-change')[1].split(
   '## openspec-update-change'

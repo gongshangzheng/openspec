@@ -40,7 +40,7 @@ export interface ReportScope<TIssue extends ValidationIssue = ValidationIssue> {
 export interface GroupValidationIssuesOptions<TIssue extends ValidationIssue = ValidationIssue> {
   items: readonly ReportScopeItem<TIssue>[];
   /**
-   * Absolute path of the main specification directory (`openspec/specs`).
+   * Absolute path of the main specification directory (`tspec/specs`).
    * A relative value is resolved against `process.cwd()`.
    */
   specsDir: string;
@@ -121,7 +121,7 @@ function resolveSpecsRoot(specsDir: string): NormalizedPath {
 
 /**
  * True when an absolute issue path lives under the main specification
- * directory. Segment-wise comparison keeps `openspec/specs-archive` out of the
+ * directory. Segment-wise comparison keeps `tspec/specs-archive` out of the
  * baseline, which a string prefix test would wrongly include.
  */
 export function isInMainSpecsDir(issuePath: string, specsDir: string): boolean {

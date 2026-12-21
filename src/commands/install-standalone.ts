@@ -10,7 +10,7 @@ import {
 } from '../core/version-check.js';
 
 /**
- * `openspec install`: installs the standalone binary (no Node.js needed) by
+ * `tspec install`: installs the standalone binary (no Node.js needed) by
  * running the same release installer the docs give users, then says how to
  * retire the package-manager copy. It never removes that copy itself: switching
  * is the user's choice, and so is when.

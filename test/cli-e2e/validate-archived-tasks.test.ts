@@ -4,7 +4,7 @@ import path from 'path';
 import { tmpdir } from 'os';
 import { runCLI } from '../helpers/run-cli.js';
 
-describe('openspec validate --archived checks archived task completion (#205)', () => {
+describe('tspec validate --archived checks archived task completion (#205)', () => {
   let projectDir: string;
 
   const write = async (relative: string, content: string) => {

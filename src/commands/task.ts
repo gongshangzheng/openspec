@@ -105,7 +105,6 @@ export interface TaskOptions {
   json?: boolean;
   full?: boolean;
   store?: string;
-  storePath?: string;
   cwd?: string;
   sections?: string;
   start?: boolean;
@@ -119,16 +118,12 @@ export interface TaskOptions {
   output?: string;
   maxNodes?: string;
   includeEvidenceBody?: boolean;
-  serve?: boolean;
-  port?: string;
-  noOpen?: boolean;
 }
 
 export interface TaskMutationBaseOptions {
   change: string;
   json?: boolean;
   store?: string;
-  storePath?: string;
   cwd?: string;
   preview?: boolean;
   previewHash?: string;
@@ -147,7 +142,6 @@ export interface TaskWorkflowOptions {
   maxRounds?: string;
   until?: string;
   joinMode?: string;
-  round?: string;
 }
 
 export interface TaskCreateOptions extends TaskMutationBaseOptions, TaskWorkflowOptions {
@@ -211,7 +205,6 @@ export interface TaskModelOptions {
   change: string;
   json?: boolean;
   store?: string;
-  storePath?: string;
   cwd?: string;
 }
 
@@ -565,7 +558,6 @@ async function resolveOrgTaskContext(options: {
   change: string;
   json?: boolean;
   store?: string;
-  storePath?: string;
 }): Promise<{ root: ResolvedOpenSpecRoot; change: string; changeDir: string; schemaName: string; sourcePath: string } | undefined> {
   const root = await resolveRootForCommand(options, { json: options.json });
   if (!root) return undefined;
@@ -867,12 +859,6 @@ export async function taskUnstartCommand(
 }
 
 function parseWorkflowMutationOptions(options: TaskWorkflowOptions): OrgTaskWorkflowMutation {
-  if (options.round !== undefined) {
-    throw new OrgTaskEditError(
-      ':ROUND: is maintained by the CLI and cannot be edited.',
-      'protected_round'
-    );
-  }
   const mutation: OrgTaskWorkflowMutation = {};
   if (options.kind !== undefined) {
     if (!(ORG_WORKFLOW_NODE_KINDS as readonly string[]).includes(options.kind)) {
@@ -2162,26 +2148,7 @@ export async function taskCommand(
     await taskMutateCommand({ type: 'start-next' }, options);
     return;
   }
-  if (action === 'graph' && options.serve) {
-    if (options.format !== undefined || options.output !== undefined || options.json) {
-      throw new Error('--serve cannot be combined with --format, --output, or --json.');
-    }
-    const { graphCommand } = await import('./graph.js');
-    await graphCommand({
-      change: options.change,
-      port: options.port,
-      depth: options.depth,
-      maxNodes: options.maxNodes,
-      noOpen: options.noOpen,
-      store: options.store,
-      storePath: options.storePath,
-    });
-    return;
-  }
   if (action === 'graph' || (action === 'next' && options.runnable)) {
-    if (options.serve || options.port !== undefined || options.noOpen) {
-      throw new Error('--serve, --port, and --no-open are only supported with task graph --serve.');
-    }
     const format = options.format ?? 'text';
     if (!['text', 'mermaid', 'svg', 'html'].includes(format)) {
       throw new Error(`Invalid --format '${options.format}': expected text, mermaid, svg, or html.`);

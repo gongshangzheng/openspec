@@ -44,7 +44,7 @@ describe('global defaultSchema configuration', () => {
     );
   }
 
-  it('uses global defaultSchema in openspec init when creating config.yaml', async () => {
+  it('uses global defaultSchema in tspec init when creating config.yaml', async () => {
     setGlobalDefaultSchema('spec-driven-org');
     const projectDir = path.join(tempDir, 'init-project');
     fs.mkdirSync(projectDir, { recursive: true });
@@ -105,7 +105,7 @@ describe('global defaultSchema configuration', () => {
     expect(cliOverrideMeta).toContain('schema: spec-driven-org');
   }, 30_000);
 
-  it('resolves .org templates by default in openspec templates --json when global defaultSchema is spec-driven-org', async () => {
+  it('resolves .org templates by default in tspec templates --json when global defaultSchema is spec-driven-org', async () => {
     setGlobalDefaultSchema('spec-driven-org');
     const projectDir = path.join(tempDir, 'templates-project');
     fs.mkdirSync(projectDir, { recursive: true });

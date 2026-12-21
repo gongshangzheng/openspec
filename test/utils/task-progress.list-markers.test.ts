@@ -10,7 +10,7 @@ import { runCLI } from '../helpers/run-cli.js';
  * A GFM task is a list item, and CommonMark has five list markers: `-`, `*`,
  * `+`, and the ordered `1.` and `1)`. Only `-` and `*` used to count, so an
  * unchecked `1. [ ]` or `+ [ ]` task was invisible to every progress surface,
- * and `openspec archive` reported "✓ Complete" over unfinished work.
+ * and `tspec archive` reported "✓ Complete" over unfinished work.
  */
 describe('task checkboxes under every CommonMark list marker', () => {
   it.each([

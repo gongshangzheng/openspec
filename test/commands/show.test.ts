@@ -43,8 +43,8 @@ describe('top-level show command', () => {
       expect(err.status).not.toBe(0);
       const stderr = err.stderr.toString();
       expect(stderr).toContain('Nothing to show.');
-      expect(stderr).toContain('openspec show <item>');
-      expect(stderr).toContain('openspec spec show');
+      expect(stderr).toContain('tspec show <item>');
+      expect(stderr).toContain('tspec spec show');
     } finally {
       process.chdir(originalCwd);
       process.env = originalEnv;
@@ -123,7 +123,7 @@ describe('top-level show command', () => {
   });
 
   it('resolves a scaffolded change that has no proposal.md yet', async () => {
-    // `openspec new change <name>` writes only .openspec.yaml, so `show` must
+    // `tspec new change <name>` writes only .openspec.yaml, so `show` must
     // resolve the change the same way `list` and `status` already do.
     await fs.mkdir(path.join(changesDir, 'scaffolded'), { recursive: true });
     await fs.writeFile(path.join(changesDir, 'scaffolded', '.openspec.yaml'), 'schema: spec-driven\n', 'utf-8');
@@ -140,7 +140,7 @@ describe('top-level show command', () => {
       // Resolved as a change, not rejected as an unknown item.
       expect(stderr).not.toContain('Unknown item');
       expect(stderr).toContain('has no proposal.md yet');
-      expect(stderr).toContain('openspec status --change scaffolded');
+      expect(stderr).toContain('tspec status --change scaffolded');
     } finally {
       process.chdir(originalCwd);
     }

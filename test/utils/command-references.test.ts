@@ -250,23 +250,23 @@ describe('getSkillReferenceTransformer', () => {
 
 describe('getTransformerForTool', () => {
   it('selects skill references for skills-only delivery for every tool', () => {
-    expect(getTransformerForTool('claude', 'skills', 'adapter-backed', NAMESPACED_SLASH)).toBe(
+    expect(getTransformerForTool('claude', 'adapter-backed', NAMESPACED_SLASH)).toBe(
       transformToSkillReferences
     );
     // hyphen-command tools must not fall back to hyphen commands when no commands are generated
-    expect(getTransformerForTool('opencode', 'skills', 'adapter-backed', FLAT_SLASH)).toBe(transformToSkillReferences);
-    expect(getTransformerForTool('pi', 'skills', 'adapter-backed', FLAT_SLASH)).toBe(transformToSkillReferences);
-    expect(getTransformerForTool('oh-my-pi', 'skills', 'adapter-backed', FLAT_SLASH)).toBe(transformToSkillReferences);
+    expect(getTransformerForTool('opencode', 'adapter-backed', FLAT_SLASH)).toBe(transformToSkillReferences);
+    expect(getTransformerForTool('pi', 'adapter-backed', FLAT_SLASH)).toBe(transformToSkillReferences);
+    expect(getTransformerForTool('oh-my-pi', 'adapter-backed', FLAT_SLASH)).toBe(transformToSkillReferences);
   });
 
   it('selects skill references for tools without a command surface, regardless of delivery', () => {
     // Tools like Kimi Code or Mistral Vibe have no command adapter, so their
     // skills must never reference /opsx:* commands that were not generated.
-    expect(getTransformerForTool('vibe', 'both', 'none', undefined)).toBe(transformToSkillReferences);
-    expect(getTransformerForTool('hermes', 'both', 'none', undefined)).toBe(transformToSkillReferences);
+    expect(getTransformerForTool('vibe', 'none', undefined)).toBe(transformToSkillReferences);
+    expect(getTransformerForTool('hermes', 'none', undefined)).toBe(transformToSkillReferences);
     // Kimi Code documents /skill:<name> invocations (docs/supported-tools.md)
     for (const delivery of ['both', 'commands', 'skills'] as const) {
-      const transformer = getTransformerForTool('kimi', delivery, 'none', undefined);
+      const transformer = getTransformerForTool('kimi', 'none', undefined);
       expect(transformer?.('/opsx:propose')).toBe('/skill:openspec-propose');
     }
   });
@@ -282,7 +282,7 @@ describe('getTransformerForTool', () => {
     ] as const;
     for (const [toolId, invocation] of tools) {
       for (const delivery of ['both', 'skills', 'commands'] as const) {
-        const transformer = getTransformerForTool(toolId, delivery, 'adapter-backed', invocation);
+        const transformer = getTransformerForTool(toolId, 'adapter-backed', invocation);
         const text = transformer ? transformer('Run /opsx:apply next') : 'Run /opsx:apply next';
         expect(text, `${toolId} ${delivery}`).not.toMatch(/[/@]opsx[:-]/);
         expect(text, `${toolId} ${delivery}`).toContain('openspec-apply-change');
@@ -294,7 +294,7 @@ describe('getTransformerForTool', () => {
     // Codex needs $<name>, while generic consumers of the same canonical
     // .agents tree need /<name>. Keep both explicit so neither target breaks.
     for (const delivery of ['both', 'commands', 'skills'] as const) {
-      const transformer = getTransformerForTool('codex', delivery, 'skills-invocable', undefined);
+      const transformer = getTransformerForTool('codex', 'skills-invocable', undefined);
       expect(transformer?.('/opsx:propose')).toBe(
         '$openspec-propose (Codex) or /openspec-propose (other agents)'
       );

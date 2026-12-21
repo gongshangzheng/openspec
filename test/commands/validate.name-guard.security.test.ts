@@ -7,8 +7,8 @@ import { runCLI } from '../helpers/run-cli.js';
 /**
  * `--type` short-circuits the membership check, so the id reached
  * `path.join(root.specsDir, id, 'spec.md')` unguarded and
- * `openspec validate ../../secret --type spec` traversed out of the root.
- * `openspec show` already rejects the same input.
+ * `tspec validate ../../secret --type spec` traversed out of the root.
+ * `tspec show` already rejects the same input.
  */
 describe('validate --type name guard', () => {
   // Outside the repo working tree: an interrupted run must not leave an

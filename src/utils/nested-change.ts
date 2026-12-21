@@ -13,7 +13,7 @@ import { hasAnyFileUnder } from './spec-discovery.js';
  * directory directly under `changes/` and nothing else (#1846).
  *
  * The list is deliberately short. Every entry is written by OpenSpec itself for
- * the default schema - `.openspec.yaml` by `openspec new change` for *every*
+ * the default schema - `.openspec.yaml` by `tspec new change` for *every*
  * schema. A custom schema whose root artifacts are named differently can still
  * be missed when the directory was created by hand rather than by the CLI; that
  * misses the diagnostic and behaves exactly as it did before, which is the safe
@@ -64,7 +64,7 @@ async function hasChangeRootMarker(dir: string): Promise<boolean> {
  * covers the CLI-created change and the hand-made one that starts from a
  * proposal. A populated `specs/` covers the change that starts from its delta
  * specs - the case that arrives here most often, since a nested change is
- * always hand-made (`openspec new change` rejects a name with a separator) and
+ * always hand-made (`tspec new change` rejects a name with a separator) and
  * "mkdir the tree, write the deltas" is how someone gets there.
  *
  * The `specs/` signal is what keeps a custom schema safe. A schema may generate
@@ -82,7 +82,7 @@ async function looksLikeChange(dir: string, projectRoot: string): Promise<boolea
 
 /**
  * Whether `dir` already holds a file exactly where the schema it resolves to
- * would generate one - the signal `openspec status` itself uses to call an
+ * would generate one - the signal `tspec status` itself uses to call an
  * artifact done. It covers the subdirectory-rooted custom schema before any
  * delta spec exists, when neither other signal can. A schema that cannot be
  * resolved gives no signal, which leaves the other two in charge.
@@ -164,7 +164,7 @@ export async function findNestedChangesIn(
   // `validate` already exclude it; `show` does not.
   if (name === 'archive' || name.startsWith('.')) return undefined;
   const dir = path.join(changesDir, name);
-  // changes/ is always <root>/openspec/changes, for project and store roots.
+  // changes/ is always <root>/tspec/changes, for project and store roots.
   const projectRoot = path.resolve(changesDir, '..', '..');
   if (await looksLikeChange(dir, projectRoot)) return undefined;
   if (await hasOwnFile(dir)) return undefined;
@@ -205,13 +205,13 @@ function flatten(nestedId: string): string {
  * read identically wherever a user meets them.
  */
 export function describeNestedChange(finding: NestedChangeFinding): string {
-  const list = finding.nested.map((id) => `openspec/changes/${id}/`).join(', ');
+  const list = finding.nested.map((id) => `tspec/changes/${id}/`).join(', ');
   const example = flatten(finding.nested[0]);
   return (
     `"${finding.name}" ${NESTED_CHANGE_ISSUE_MARKER} ${list}. ` +
-    'A change must be a directory directly under openspec/changes/, so those ' +
+    'A change must be a directory directly under tspec/changes/, so those ' +
     'nested directories are invisible to OpenSpec while the folder around them ' +
-    'is reported as a change. Nested paths are supported under openspec/specs/ ' +
+    'is reported as a change. Nested paths are supported under tspec/specs/ ' +
     `only. Rename each nested change to a flat name (for example "${example}").`
   );
 }

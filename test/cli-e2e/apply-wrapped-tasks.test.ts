@@ -6,7 +6,7 @@ import { runCLI } from '../helpers/run-cli.js';
 
 /**
  * End to end, the exact repro from #2227: a task wrapped onto a second line
- * came back from `openspec instructions apply` cut off at the first newline.
+ * came back from `tspec instructions apply` cut off at the first newline.
  */
 const tempRoots: string[] = [];
 afterAll(async () => {

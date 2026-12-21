@@ -63,7 +63,7 @@ function buildVerifiedTasksOrg(eol: '\n' | '\r\n' = '\n', bom = ''): string {
   );
 }
 
-describe('openspec archive for native Org workflow', () => {
+describe('tspec archive for native Org workflow', () => {
   let cwd: string;
 
   beforeEach(async () => {

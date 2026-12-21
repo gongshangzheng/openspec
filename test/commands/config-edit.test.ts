@@ -6,7 +6,7 @@ import * as os from 'node:os';
 import { runCLI } from '../helpers/run-cli.js';
 
 /**
- * `openspec config edit` runs $EDITOR (or $VISUAL). Those variables hold a
+ * `tspec config edit` runs $EDITOR (or $VISUAL). Those variables hold a
  * command line such as `code --wait` or `"/path with spaces/subl" -w`, not a
  * bare program name. Passing the whole value to spawn as the executable made
  * every such setting fail with an uncaught ENOENT and a Node stack trace.
@@ -41,7 +41,7 @@ async function runConfigCommand(args: string[]): Promise<void> {
 
 /** A temp dir whose name contains spaces, holding the fake editor. */
 function makeFixture() {
-  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openspec config edit '));
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tspec config edit '));
   const editorDir = path.join(tempDir, 'fake editor');
   fs.mkdirSync(editorDir);
   const editorScript = path.join(editorDir, 'editor.cjs');
@@ -293,7 +293,7 @@ describe('splitEditorCommand', () => {
   });
 });
 
-describe('openspec config edit (end to end)', () => {
+describe('tspec config edit (end to end)', () => {
   let fixture: ReturnType<typeof makeFixture>;
 
   beforeEach(() => {

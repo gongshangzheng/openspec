@@ -176,7 +176,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
       'utf-8'
     );
 
-    // Seed CRLF+BOM skeleton tasks.org and manage it purely through `openspec task`
+    // Seed CRLF+BOM skeleton tasks.org and manage it purely through `tspec task`
     await fs.writeFile(
       path.join(changeDir, 'tasks.org'),
       '\uFEFF' + [

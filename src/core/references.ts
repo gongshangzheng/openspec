@@ -1,7 +1,7 @@
 /**
  * Referenced-store index assembly (slice 3.1).
  *
- * A root's `openspec/config.yaml` may declare `references:` — store ids
+ * A root's `tspec/config.yaml` may declare `references:` — store ids
  * whose specs the root's work draws on. Instructions output carries an
  * INDEX of those stores' specs (id, one-line summary, fetch recipe via
  * `--store`), built live from the registered checkouts at assembly time.
@@ -24,6 +24,7 @@ import { getSpecIds } from '../utils/item-discovery.js';
 import { mainSpecFormat, specFilenameFor } from '../utils/change-utils.js';
 import { FileSystemUtils } from '../utils/file-system.js';
 import { MAX_CONTEXT_SIZE, type DeclarationEntry } from './project-config.js';
+import { resolvePlanningDir } from './project-dir.js';
 
 export interface ReferenceSpecEntry {
   id: string;
@@ -67,7 +68,7 @@ function registerFix(id: string, remote?: string): string {
     // expands outside a shell and agent JSON consumers execute argv.
     // The checkout is quoted (homedirs may contain spaces); the remote
     // is unquoted but gated by isShellSafeRemote above.
-    const checkout = path.join(os.homedir(), 'openspec', id);
+    const checkout = path.join(os.homedir(), 'tspec', id);
     // The fix renders on the machine that will paste it: POSIX shells
     // get single quotes; cmd/PowerShell treat single quotes as literal
     // characters, so win32 gets double quotes (valid everywhere).
@@ -232,7 +233,7 @@ async function collectSpecEntries(referencedRoot: string): Promise<ReferenceSpec
       let summary = '';
       try {
         const content = await fs.readFile(
-          path.join(referencedRoot, 'openspec', 'specs', specId, specFilename),
+          path.join(referencedRoot, resolvePlanningDir({ repoRoot: referencedRoot }), 'specs', specId, specFilename),
           'utf-8'
         );
         summary = sanitizeInline(

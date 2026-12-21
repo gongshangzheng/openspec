@@ -47,7 +47,7 @@ export type HostAdapterConfirmationHandler = (
   preview: HostAdapterPreviewResult
 ) => Promise<HostAdapterApproval>;
 
-/** Preview response returned by `openspec task <op> --preview --json`. */
+/** Preview response returned by `tspec task <op> --preview --json`. */
 export interface HostAdapterPreviewResult {
   change: string;
   operation: OrgTaskMutation['type'];
@@ -170,7 +170,7 @@ function supportsPreviewFlags(operation: OrgTaskMutation['type']): boolean {
   );
 }
 
-/** Build exact `openspec task ... --json` CLI arguments for a typed mutation. */
+/** Build exact `tspec task ... --json` CLI arguments for a typed mutation. */
 export function buildOrgTaskMutationArgs(
   change: string,
   mutation: OrgTaskMutation,

@@ -4,7 +4,7 @@ import path from 'path';
 import { tmpdir } from 'os';
 import { runCLI } from '../helpers/run-cli.js';
 
-describe('openspec validate checks task numbering (#1520)', () => {
+describe('tspec validate checks task numbering (#1520)', () => {
   let projectDir: string;
 
   const write = async (relative: string, content: string) => {

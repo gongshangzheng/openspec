@@ -73,7 +73,6 @@ export interface InstructionsOptions {
   change?: string;
   schema?: string;
   store?: string;
-  storePath?: string;
   json?: boolean;
   /** Explicit execution role; validated on every surface, applied on `apply`. */
   role?: string;
@@ -83,7 +82,6 @@ export interface ApplyInstructionsOptions {
   change?: string;
   schema?: string;
   store?: string;
-  storePath?: string;
   json?: boolean;
   /** Explicit execution role; `solo` when omitted. Validated against the enum. */
   role?: string;
@@ -587,7 +585,7 @@ async function collectApplyWarnings(input: {
   const metadataPath = path.join(changeDir, METADATA_FILENAME);
   // The command names the artifact this schema actually declares, never the
   // literal `specs`. A schema whose spec-producing artifact is `contracts` was
-  // told to run `openspec instructions specs`, an artifact it does not have,
+  // told to run `tspec instructions specs`, an artifact it does not have,
   // so the warning dead-ended at the exact step meant to resolve it. With more
   // than one such artifact there is no single right answer, so the id becomes
   // a placeholder rather than a guess.
@@ -595,7 +593,7 @@ async function collectApplyWarnings(input: {
   return [
     ...warnings,
     `This change has no delta specs and does not declare \`skip_specs: true\`, so \`tspec change validate ${changeName}\` fails on it. ` +
-      `Write the delta specs before implementing (\`openspec instructions ${specTarget} --change ${changeName}\`), ` +
+      `Write the delta specs before implementing (\`tspec instructions ${specTarget} --change ${changeName}\`), ` +
       `or add \`skip_specs: true\` to ${metadataPath} if this change really changes no specified behavior.`,
   ];
 }

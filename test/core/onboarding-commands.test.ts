@@ -58,7 +58,7 @@ describe('formatOptionalWorkflowsNote', () => {
       'Note: 6 more workflows are available (new, continue, ff, bulk-archive, verify, onboard).'
     );
     expect(note?.[1]).toBe(
-      'Add them with `openspec config profile`.'
+      'Add them with `tspec config profile`.'
     );
   });
 
@@ -79,7 +79,7 @@ describe('formatOptionalWorkflowsNote', () => {
 
     expect(note?.[0]).toBe('Note: 1 more workflow is available (onboard).');
     expect(note?.[1]).toBe(
-      'Add it with `openspec config profile`.'
+      'Add it with `tspec config profile`.'
     );
   });
 

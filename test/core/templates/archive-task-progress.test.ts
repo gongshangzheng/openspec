@@ -7,7 +7,8 @@ import {
   getCommandTemplates,
   getSkillTemplates,
 } from '../../../src/core/shared/skill-generation.js';
-import { getGlobalDataDir, registerStore } from '../../../src/core/index.js';
+import { getGlobalDataDir } from '../../../src/core/index.js';
+import { registerStore } from '../../helpers/store-registration.js';
 import { runCLI } from '../../helpers/run-cli.js';
 
 // Go through getSkillTemplates/getCommandTemplates, the entry points init and

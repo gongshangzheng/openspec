@@ -14,11 +14,11 @@ describe('graph serve CLI', () => {
   const childExited = new WeakMap<ChildProcess, Promise<void>>();
   beforeEach(async () => {
     cwd = realpathSync(await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-graph-cli-')));
-    const changeDir = path.join(cwd, 'openspec', 'changes', 'graph-demo');
+    const changeDir = path.join(cwd, 'tspec', 'changes', 'graph-demo');
     await fs.mkdir(changeDir, { recursive: true });
     await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
     await fs.writeFile(path.join(changeDir, 'tasks.org'), [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1', '#+TODO: TODO DOING | DONE CANCELLED',
+      '#+TSPEC_TASK_MODEL: leaf-v1', '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Example', ':PROPERTIES:', ':ID: example', ':END:', '',
       '** TODO Child', ':PROPERTIES:', ':ID: child', ':END:', '',
       '*** TODO Grandchild', ':PROPERTIES:', ':ID: grandchild', ':END:', '',
@@ -143,7 +143,7 @@ describe('graph serve CLI', () => {
     for (const args of [['--format', 'html'], ['--output', 'out.html'], ['--json']]) {
       const result = await runCLI(['graph', 'graph-demo', '--port', '1', ...args], { cwd });
       expect(result.exitCode).not.toBe(0);
-      expect(result.stderr + result.stdout).toContain('cannot be combined');
+      expect(result.stderr + result.stdout).toContain('unknown option');
     }
   });
 
@@ -158,11 +158,7 @@ describe('graph serve CLI', () => {
     const occupied = await freePort();
     const first = startGraph(['graph', 'graph-demo', '--port', String(occupied), '--no-open']);
     const firstOutput = collect(first);
-    await waitFor(first, () => firstOutput.stderr.includes('serving http://127.0.0.1:'));
-    const second = await runCLI(['task', 'graph', '--change', 'graph-demo', '--serve', '--port', String(occupied), '--no-open'], { cwd });
-    expect(second.exitCode).not.toBe(0);
-    expect(second.stderr).toContain(`Port ${occupied}`);
-    expect(second.stderr).toContain('--port');
+    await waitFor(first, () => firstOutput.stderr.includes('mode: wave-demo'));
     if (process.platform === 'win32') await stopChildForCleanup(first);
     else {
       await stopChildForTest(first);
@@ -183,10 +179,9 @@ describe('graph serve CLI', () => {
     await bindAgain(otherPort);
   });
 
-  it('writes startup lines only to stderr through both entry points and closes each listener on SIGINT', async () => {
+  it('writes startup lines only to stderr and closes the listener on SIGINT', async () => {
     for (const args of [
       ['graph', 'graph-demo'],
-      ['task', 'graph', '--change', 'graph-demo', '--serve'],
     ]) {
       const port = await freePort();
       const child = startGraph([...args, '--port', String(port), '--no-open']);
@@ -205,15 +200,15 @@ describe('graph serve CLI', () => {
   });
 
   it('preselects only the unique registered change containing cwd', async () => {
-    const anotherChange = path.join(cwd, 'openspec', 'changes', 'another-change');
+    const anotherChange = path.join(cwd, 'tspec', 'changes', 'another-change');
     await fs.mkdir(anotherChange, { recursive: true });
     await fs.writeFile(path.join(anotherChange, '.openspec.yaml'), 'schema: spec-driven-org\n');
     await fs.writeFile(path.join(anotherChange, 'tasks.org'), [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1', '#+TODO: TODO DOING | DONE CANCELLED',
+      '#+TSPEC_TASK_MODEL: leaf-v1', '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Another', ':PROPERTIES:', ':ID: another', ':END:', '',
     ].join('\n'));
 
-    const nestedCwd = path.join(cwd, 'openspec', 'changes', 'graph-demo', 'notes');
+    const nestedCwd = path.join(cwd, 'tspec', 'changes', 'graph-demo', 'notes');
     await fs.mkdir(nestedCwd);
     const uniquePort = await freePort();
     const selected = trackChild(spawn(process.execPath, [path.join(cliProjectRoot, 'dist', 'cli', 'index.js'), 'graph', '--port', String(uniquePort), '--no-open'], {
@@ -238,19 +233,18 @@ describe('graph serve CLI', () => {
     await stopChildForCleanup(unselected);
   }, 30_000);
 
-  it('applies depth and node limits to initial, switched, and refreshed live snapshots through both entry points', async () => {
-    const second = path.join(cwd, 'openspec', 'changes', 'other');
+  it('applies depth and node limits to initial, switched, and refreshed live snapshots', async () => {
+    const second = path.join(cwd, 'tspec', 'changes', 'other');
     await fs.mkdir(second, { recursive: true });
     await fs.writeFile(path.join(second, '.openspec.yaml'), 'schema: spec-driven-org\n');
     await fs.writeFile(path.join(second, 'tasks.org'), [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1', '#+TODO: TODO DOING | DONE CANCELLED',
+      '#+TSPEC_TASK_MODEL: leaf-v1', '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Other', ':PROPERTIES:', ':ID: other', ':END:', '',
       '** TODO Child', ':PROPERTIES:', ':ID: other-child', ':END:', '',
     ].join('\n'));
 
     for (const args of [
       ['graph', 'graph-demo'],
-      ['task', 'graph', '--change', 'graph-demo', '--serve'],
     ]) {
       const port = await freePort();
       const child = startGraph([...args, '--port', String(port), '--no-open', '--depth', '1', '--max-nodes', '1']);
@@ -265,8 +259,8 @@ describe('graph serve CLI', () => {
 
         await (await fetch(`http://127.0.0.1:${port}/api/graph?change=other`)).json();
         const selectedBefore = await (await fetch(`http://127.0.0.1:${port}/api/graph?change=graph-demo`)).json() as { revision: number; graph: { nodes: Array<{ title: string }> } };
-        await fs.writeFile(path.join(cwd, 'openspec', 'changes', 'graph-demo', 'tasks.org'), [
-          '#+OPENSPEC_TASK_MODEL: leaf-v1', '#+TODO: TODO DOING | DONE CANCELLED',
+        await fs.writeFile(path.join(cwd, 'tspec', 'changes', 'graph-demo', 'tasks.org'), [
+          '#+TSPEC_TASK_MODEL: leaf-v1', '#+TODO: TODO DOING | DONE CANCELLED',
           '* TODO Updated Example', ':PROPERTIES:', ':ID: example', ':END:', '',
           '** TODO Child', ':PROPERTIES:', ':ID: child', ':END:', '',
           '*** TODO Grandchild', ':PROPERTIES:', ':ID: grandchild', ':END:', '',
@@ -298,14 +292,14 @@ describe('graph serve CLI', () => {
     await bindAgain(port);
   }, 30_000);
 
-  it('exposes the live command through both entry points with shared options and store wording', async () => {
+  it('exposes the live command with shared options and store wording', async () => {
     const help = await runCLI(['graph', '--help'], { cwd });
     expect(help.stdout).toContain('--port <n>');
     expect(help.stdout).toContain('--no-open');
     const storeHelp = await runCLI(['graph', '--help'], { cwd });
-    expect(storeHelp.stdout).toContain('Store id to use as the OpenSpec root');
+    expect(storeHelp.stdout).toContain('Store id to use as the torcho-spec root');
     const taskHelp = await runCLI(['task', 'graph', '--help'], { cwd });
-    expect(taskHelp.stdout).toContain('--serve');
-    expect(taskHelp.stdout).toContain('--port <n>');
+    expect(taskHelp.stdout).not.toContain('--serve');
+    expect(taskHelp.stdout).not.toContain('--port');
   });
 });

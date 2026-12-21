@@ -253,7 +253,7 @@ export class Validator {
 
       // A spec.md directly at the specs/ root has no capability folder, so the
       // merge path drops it: without this error the change validates clean and
-      // archives while its requirements never reach openspec/specs/ (#1385).
+      // archives while its requirements never reach tspec/specs/ (#1385).
       // Only a regular file counts — a *directory* named spec.md is a capability
       // folder like any other, and discoverSpecFiles reads it normally.
       const rootSpecStat = await fs.stat(path.join(specsDir, specFilename)).catch(() => null);

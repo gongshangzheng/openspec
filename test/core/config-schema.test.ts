@@ -243,55 +243,35 @@ describe('config-schema', () => {
   });
 
   describe('validateConfig', () => {
-    it('should accept valid config with featureFlags', () => {
-      const result = validateConfig({ featureFlags: { test: true } });
-      expect(result.success).toBe(true);
-    });
-
-    it('should accept empty featureFlags', () => {
-      const result = validateConfig({ featureFlags: {} });
-      expect(result.success).toBe(true);
-    });
-
-    it('should accept config without featureFlags (uses default)', () => {
+    it('should accept empty config', () => {
       const result = validateConfig({});
       expect(result.success).toBe(true);
     });
 
     it('should accept unknown fields (passthrough)', () => {
-      const result = validateConfig({ featureFlags: {}, unknownField: 'value' });
+      const result = validateConfig({ futureFlag: 'value', unknownField: 'value' });
       expect(result.success).toBe(true);
     });
 
-    it('should accept unknown fields with various types', () => {
-      const result = validateConfig({
-        featureFlags: {},
-        futureStringField: 'value',
-        futureNumberField: 123,
-        futureObjectField: { nested: 'data' },
-      });
-      expect(result.success).toBe(true);
-    });
-
-    it('should reject non-boolean values in featureFlags', () => {
-      const result = validateConfig({ featureFlags: { test: 'string' } });
+    it('should reject non-boolean telemetry.enabled', () => {
+      const result = validateConfig({ telemetry: { enabled: 'string' } });
       expect(result.success).toBe(false);
       expect(result.error).toBeDefined();
     });
 
-    it('should include path in error message for invalid featureFlags', () => {
-      const result = validateConfig({ featureFlags: { someFlag: 'notABoolean' } });
+    it('should include path in error message for invalid telemetry.enabled', () => {
+      const result = validateConfig({ telemetry: { enabled: 'notABoolean' } });
       expect(result.success).toBe(false);
-      expect(result.error).toContain('featureFlags');
+      expect(result.error).toContain('telemetry');
     });
 
-    it('should reject non-object featureFlags', () => {
-      const result = validateConfig({ featureFlags: 'string' });
+    it('should reject non-object telemetry', () => {
+      const result = validateConfig({ telemetry: 'string' });
       expect(result.success).toBe(false);
     });
 
-    it('should reject number values in featureFlags', () => {
-      const result = validateConfig({ featureFlags: { flag: 123 } });
+    it('should reject number values in telemetry.enabled', () => {
+      const result = validateConfig({ telemetry: { enabled: 123 } });
       expect(result.success).toBe(false);
     });
   });
@@ -300,7 +280,7 @@ describe('config-schema', () => {
     // These tests simulate the full config set flow: coerce value → set nested → validate
 
     it('should accept setting unknown top-level key (forward compatibility)', () => {
-      const config: Record<string, unknown> = { featureFlags: {} };
+      const config: Record<string, unknown> = {};
       const value = coerceValue('123');
       setNestedValue(config, 'someFutureKey', value);
 
@@ -309,38 +289,38 @@ describe('config-schema', () => {
       expect(config.someFutureKey).toBe(123);
     });
 
-    it('should reject setting non-boolean to featureFlags', () => {
-      const config: Record<string, unknown> = { featureFlags: {} };
-      const value = coerceValue('notABoolean'); // stays as string
-      setNestedValue(config, 'featureFlags.someFlag', value);
+    it('should reject setting non-boolean to telemetry.enabled', () => {
+      const config: Record<string, unknown> = { telemetry: {} };
+      const value = coerceValue('notABoolean');
+      setNestedValue(config, 'telemetry.enabled', value);
 
       const result = validateConfig(config);
       expect(result.success).toBe(false);
-      expect(result.error).toContain('featureFlags');
+      expect(result.error).toContain('telemetry');
     });
 
-    it('should accept setting boolean to featureFlags', () => {
-      const config: Record<string, unknown> = { featureFlags: {} };
-      const value = coerceValue('true'); // coerces to boolean
-      setNestedValue(config, 'featureFlags.newFlag', value);
+    it('should accept setting boolean to telemetry.enabled', () => {
+      const config: Record<string, unknown> = { telemetry: {} };
+      const value = coerceValue('true');
+      setNestedValue(config, 'telemetry.enabled', value);
 
       const result = validateConfig(config);
       expect(result.success).toBe(true);
-      expect((config.featureFlags as Record<string, unknown>).newFlag).toBe(true);
+      expect((config.telemetry as Record<string, unknown>).enabled).toBe(true);
     });
 
-    it('should create featureFlags object when setting nested flag', () => {
+    it('should create telemetry object when setting enabled', () => {
       const config: Record<string, unknown> = {};
       const value = coerceValue('false');
-      setNestedValue(config, 'featureFlags.experimental', value);
+      setNestedValue(config, 'telemetry.enabled', value);
 
       const result = validateConfig(config);
       expect(result.success).toBe(true);
-      expect((config.featureFlags as Record<string, unknown>).experimental).toBe(false);
+      expect((config.telemetry as Record<string, unknown>).enabled).toBe(false);
     });
 
     it('should accept setting workflows from JSON array syntax', () => {
-      const config: Record<string, unknown> = { featureFlags: {}, profile: 'custom' };
+      const config: Record<string, unknown> = { profile: 'custom' };
       const value = coerceValue('["new","ff","apply","archive"]');
       setNestedValue(config, 'workflows', value);
 
@@ -352,13 +332,13 @@ describe('config-schema', () => {
 
   describe('GlobalConfigSchema', () => {
     it('should parse valid config', () => {
-      const result = GlobalConfigSchema.safeParse({ featureFlags: { test: true } });
+      const result = GlobalConfigSchema.safeParse({ profile: 'custom' });
       expect(result.success).toBe(true);
     });
 
-    it('should provide defaults for missing featureFlags', () => {
+    it('should provide default profile', () => {
       const result = GlobalConfigSchema.parse({});
-      expect(result.featureFlags).toEqual({});
+      expect(result.profile).toBe('core');
     });
 
     it('should accept telemetry.enabled with passthrough identity fields', () => {
@@ -391,7 +371,6 @@ describe('config-schema', () => {
       // hold the machine-level roots it used to read. Dropping the command must
       // never make an old file fail validation.
       const result = GlobalConfigSchema.safeParse({
-        featureFlags: {},
         worktree: { root: '/tmp/worktrees', repoRoots: { '/repo/main': '/tmp/worktrees/repo' } },
         someFutureField: true,
       });
@@ -422,8 +401,8 @@ describe('config-schema', () => {
   });
 
   describe('DEFAULT_CONFIG', () => {
-    it('should have empty featureFlags', () => {
-      expect(DEFAULT_CONFIG.featureFlags).toEqual({});
+    it('contains only the active defaults', () => {
+      expect(DEFAULT_CONFIG).toEqual({ profile: 'core' });
     });
   });
 

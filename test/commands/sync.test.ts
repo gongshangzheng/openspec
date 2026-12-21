@@ -4,14 +4,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { runCLI } from '../helpers/run-cli.js';
 
-describe('openspec sync command', () => {
+describe('tspec sync command', () => {
   let root: string;
 
   beforeEach(async () => {
     root = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-sync-cmd-'));
     const init = await runCLI(['init', '--tools', 'none'], { cwd: root });
     expect(init.exitCode, init.stdout + init.stderr).toBe(0);
-    await fs.writeFile(path.join(root, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
+    await fs.writeFile(path.join(root, 'tspec', 'config.yaml'), 'schema: spec-driven\n');
   });
 
   afterEach(async () => {
@@ -56,7 +56,7 @@ describe('openspec sync command', () => {
 
     // Change directory remains active
     expect((await fs.stat(changeDir)).isDirectory()).toBe(true);
-    const mainSpec = path.join(root, 'openspec', 'specs', 'billing', 'spec.md');
+    const mainSpec = path.join(root, 'tspec', 'specs', 'billing', 'spec.md');
     expect(await fs.readFile(mainSpec, 'utf-8')).toContain('Issue invoice');
 
     // Repeat sync in human mode is idempotent
@@ -67,12 +67,12 @@ describe('openspec sync command', () => {
   });
 
   it('syncs an Org change, supports retirement with retire_capabilities, and blocks unsafe retirement', async () => {
-    await fs.writeFile(path.join(root, 'openspec', 'config.yaml'), 'schema: spec-driven-org\n');
+    await fs.writeFile(path.join(root, 'tspec', 'config.yaml'), 'schema: spec-driven-org\n');
     const created = await runCLI(['new', 'change', 'org-sync', '--json'], { cwd: root });
     expect(created.exitCode).toBe(0);
     const changeDir = JSON.parse(created.stdout).change.path;
 
-    const mainSpec = path.join(root, 'openspec', 'specs', 'auth', 'spec.org');
+    const mainSpec = path.join(root, 'tspec', 'specs', 'auth', 'spec.org');
     await fs.mkdir(path.dirname(mainSpec), { recursive: true });
     const originalMain = [
       '#+TITLE: Auth Specification',
@@ -140,7 +140,7 @@ describe('openspec sync command', () => {
       cwd: root,
     });
     expect(storePath.exitCode).toBe(1);
-    expect(JSON.parse(storePath.stdout).status[0].code).toBe('store_path_not_supported');
+    expect(JSON.parse(storePath.stdout).status[0].code).toBe('unknown_option');
 
     const cross = await runCLI(
       ['new', 'change', 'org-in-md', '--schema', 'spec-driven-org', '--json'],
@@ -157,7 +157,7 @@ describe('openspec sync command', () => {
     const mismatch = await runCLI(['sync', 'org-in-md', '--json'], { cwd: root });
     expect(mismatch.exitCode).toBe(1);
     expect(JSON.parse(mismatch.stdout).status[0].message).toContain('Cross-format spec sync rejected');
-    await expect(fs.stat(path.join(root, 'openspec', 'specs', 'auth'))).rejects.toMatchObject({
+    await expect(fs.stat(path.join(root, 'tspec', 'specs', 'auth'))).rejects.toMatchObject({
       code: 'ENOENT',
     });
   });

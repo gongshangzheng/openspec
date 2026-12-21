@@ -17,7 +17,6 @@ export interface ListCommandOptions {
   sort?: string;
   json?: boolean;
   store?: string;
-  storePath?: string;
   cwd?: string;
 }
 

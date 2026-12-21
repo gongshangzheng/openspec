@@ -13,19 +13,19 @@ const tempRoots: string[] = [];
 async function makeRoot(): Promise<string> {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-graph-changes-'));
   tempRoots.push(root);
-  const changes = path.join(root, 'openspec', 'changes');
+  const changes = path.join(root, 'tspec', 'changes');
   await fs.mkdir(changes, { recursive: true });
-  await fs.writeFile(path.join(root, 'openspec', 'config.yaml'), 'schema: spec-driven-org\n');
+  await fs.writeFile(path.join(root, 'tspec', 'config.yaml'), 'schema: spec-driven-org\n');
   return root;
 }
 
 async function makeOrgChange(root: string, name: string): Promise<void> {
-  const dir = path.join(root, 'openspec', 'changes', name);
+  const dir = path.join(root, 'tspec', 'changes', name);
   await fs.mkdir(dir, { recursive: true });
   await fs.writeFile(path.join(dir, '.openspec.yaml'), 'schema: spec-driven-org\n');
   await fs.writeFile(path.join(dir, 'tasks.org'), [
     '#+TITLE: Tasks',
-    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: leaf-v1',
     '#+TODO: TODO DOING | DONE CANCELLED ABORTED',
     '* DONE delivered task',
     ':PROPERTIES:',
@@ -77,15 +77,15 @@ describe('org task graph changes registry', () => {
   it('keeps unsupported, missing-manifest and individually unparseable changes in the list', async () => {
     const root = await makeRoot();
     await makeOrgChange(root, 'a-valid');
-    const markdown = path.join(root, 'openspec', 'changes', 'b-markdown');
+    const markdown = path.join(root, 'tspec', 'changes', 'b-markdown');
     await fs.mkdir(markdown, { recursive: true });
     await fs.writeFile(path.join(markdown, '.openspec.yaml'), 'schema: spec-driven\n');
-    const missing = path.join(root, 'openspec', 'changes', 'c-missing');
+    const missing = path.join(root, 'tspec', 'changes', 'c-missing');
     await fs.mkdir(missing, { recursive: true });
     await fs.writeFile(path.join(missing, '.openspec.yaml'), 'schema: spec-driven-org\n');
-    await fs.mkdir(path.join(root, 'openspec', 'changes', 'd-broken'), { recursive: true });
-    await fs.writeFile(path.join(root, 'openspec', 'changes', 'd-broken', '.openspec.yaml'), 'schema: spec-driven-org\n');
-    await fs.writeFile(path.join(root, 'openspec', 'changes', 'd-broken', 'tasks.org'), 'not a valid task model\n');
+    await fs.mkdir(path.join(root, 'tspec', 'changes', 'd-broken'), { recursive: true });
+    await fs.writeFile(path.join(root, 'tspec', 'changes', 'd-broken', '.openspec.yaml'), 'schema: spec-driven-org\n');
+    await fs.writeFile(path.join(root, 'tspec', 'changes', 'd-broken', 'tasks.org'), 'not a valid task model\n');
     const loadGraph = (changeDir: string, sourcePath: string) =>
       loadProjectedOrgTaskGraph({ changeDir, sourcePath, mode: 'readonly' });
 
@@ -104,7 +104,7 @@ describe('org task graph changes registry', () => {
 
   it('prefers an explicit change and otherwise selects only a unique containing change directory', () => {
     const root = path.join(path.sep, 'tmp', 'planning-root');
-    const changesDir = path.join(root, 'openspec', 'changes');
+    const changesDir = path.join(root, 'tspec', 'changes');
     const changes = [
       { name: 'alpha', status: 'ready' as const, changeDir: path.join(changesDir, 'alpha') },
       { name: 'beta', status: 'ready' as const, changeDir: path.join(changesDir, 'beta') },

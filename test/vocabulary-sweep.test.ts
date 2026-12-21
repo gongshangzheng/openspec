@@ -76,7 +76,6 @@ describe('vocabulary sweep', () => {
     // survivors; a new (workspace|initiative)_ token in src/ must be a
     // deliberate decision recorded in the ledger, not drift.
     const allowed = new Set([
-      'initiative_option_removed',
       // Reason code for a failed per-writer workspace bind in the Org task
       // dispatch flow; it is a status string, not the retired workspace command
       // group.

@@ -9,17 +9,10 @@ export const STORE_OPTION_DESCRIPTION =
 export const CWD_OPTION_DESCRIPTION =
   'Resolve the torcho-spec root from this directory instead of the process working directory';
 
-export function hiddenStorePathOption(): Option {
-  return new Option(
-    '--store-path <path>',
-    'Not supported; use --store <id> with a registered store'
-  ).hideHelp();
-}
-
 /**
  * Every command that resolves an OpenSpec root declares `-C, --cwd <dir>`, and
- * every command that does not resolve a root (`version`, `feedback`, `init`,
- * `update`, `config`, `schema`) must not declare it.
+ * every command that does not resolve a root (`version`, `init`, `update`,
+ * `config`, `schema`) must not declare it.
  */
 export const ROOT_SCOPED_COMMAND_PATHS = [
   'change list',

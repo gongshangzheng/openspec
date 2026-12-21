@@ -20,7 +20,6 @@ export interface GraphCommandOptions {
   maxNodes?: string;
   noOpen?: boolean;
   store?: string;
-  storePath?: string;
 }
 
 export function parseGraphDepth(value: string): number {

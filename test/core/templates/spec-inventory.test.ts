@@ -14,13 +14,13 @@ import { loadSchema } from '../../../src/core/artifact-graph/schema.js';
 
 // #1689: 1.9.0 removed openspec/AGENTS.md, which carried the spec index, and
 // nothing that replaced it ever named the verb that lists specs. Measured
-// across one repo's generated surfaces: `openspec list --json` (the CHANGE
-// list) appeared 10 times, `openspec list --specs` zero times. An agent told
+// across one repo's generated surfaces: `tspec list --json` (the CHANGE
+// list) appeared 10 times, `tspec list --specs` zero times. An agent told
 // to "read the existing specs first" reaches for the one enumeration verb it
 // was taught, gets the in-flight change list, and reports the step complete
 // against the wrong object.
-const SPEC_INVENTORY = 'openspec list --specs';
-const SPEC_READ = 'openspec show "<spec-id>" --type spec --json --no-scenarios';
+const SPEC_INVENTORY = 'tspec list --specs';
+const SPEC_READ = 'tspec show "<spec-id>" --type spec --json --no-scenarios';
 
 // Assertions about the guidance attached to the command are scoped to a window
 // after it rather than to the whole body, so an unrelated occurrence elsewhere
@@ -64,11 +64,11 @@ describe('spec inventory vocabulary (#1689)', () => {
   });
 
   it('distinguishes the change list from the spec inventory in explore', () => {
-    // Naming the command is not enough on its own: `openspec list` defaults to
+    // Naming the command is not enough on its own: `tspec list` defaults to
     // changes, so the two enumerations have to be told apart explicitly.
     for (const [label, body] of exploreBodies) {
-      expect(body, label).toContain('openspec list --json');
-      expect(body, label).toContain('`openspec list` on its own never shows it');
+      expect(body, label).toContain('tspec list --json');
+      expect(body, label).toContain('`tspec list` on its own never shows it');
     }
   });
 
@@ -83,7 +83,7 @@ describe('spec inventory vocabulary (#1689)', () => {
     expect(instructionFor('specs')).toContain(SPEC_INVENTORY);
   });
 
-  // A bare `openspec list --specs` reads the local inventory, so under a
+  // A bare `tspec list --specs` reads the local inventory, so under a
   // selected store it confirms a capability path against the wrong root.
   // Every site that names the command must carry the store qualifier with it.
   it('carries the store qualifier everywhere it names the command', () => {
@@ -112,7 +112,7 @@ describe('spec inventory vocabulary (#1689)', () => {
   // ids `list --specs --store <id>` returns are not present under the local
   // `openspec/specs/`, so the read either fails or silently lands on a
   // same-named local capability - the wrong-object failure #1689 is about.
-  // `openspec show` resolves against the same root the listing came from.
+  // `tspec show` resolves against the same root the listing came from.
   it('reads a listed capability with the store-aware command', () => {
     const sites: Array<[string, string]> = [
       ...exploreBodies,
@@ -150,7 +150,7 @@ describe('spec inventory vocabulary (#1689)', () => {
       const normalized = body.replace(/\s+/g, ' ');
       expect(normalized, label).toContain('The filtered read is only an overview.');
       expect(normalized, label).toContain(
-        'Before deciding what is already covered or what should change, read each relevant spec in full, including scenarios, with `openspec show "<spec-id>" --type spec` (same `--store` rule).'
+        'Before deciding what is already covered or what should change, read each relevant spec in full, including scenarios, with `tspec show "<spec-id>" --type spec` (same `--store` rule).'
       );
     }
   });

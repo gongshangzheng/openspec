@@ -46,7 +46,6 @@ export interface StatusOptions {
   all?: boolean;
   schema?: string;
   store?: string;
-  storePath?: string;
   json?: boolean;
 }
 

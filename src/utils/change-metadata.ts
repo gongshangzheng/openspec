@@ -17,12 +17,11 @@ export { CHANGE_METADATA_KNOWN_KEYS };
 
 /**
  * Extension keys: a top-level key starting with a lowercase `x-` belongs to a
- * tool or team that reads `.openspec.yaml` alongside OpenSpec (a tracker id, an
- * owner). OpenSpec ignores it and does not report it as unknown. As with
- * OpenAPI's `x-` extensions, the name after the prefix may use any case or
- * spelling, but must be non-empty and free of whitespace, so `x-`, `x- foo`
- * and `X-Foo` are still reported. Extensions are top-level only: a key inside
- * `initiative:` is rejected by that object's strict schema.
+ * tool or team that reads `.openspec.yaml` alongside torcho-spec (a tracker
+ * id, an owner). torcho-spec ignores it and does not report it as unknown. As
+ * with OpenAPI's `x-` extensions, the name after the prefix may use any case
+ * or spelling, but must be non-empty and free of whitespace, so `x-`, `x- foo`
+ * and `X-Foo` are still reported. Extensions are top-level only.
  */
 export const EXTENSION_KEY_PATTERN = /^x-\S+$/;
 
@@ -251,7 +250,7 @@ export interface ResolveSchemaForChangeOptions {
  * Resolution order:
  * 1. Explicit schema (if provided)
  * 2. Schema from .openspec.yaml metadata (if exists)
- * 3. Schema from openspec/config.yaml (if exists)
+ * 3. Schema from tspec/config.yaml (if exists)
  * 4. Global `defaultSchema` (if configured), or `BUILTIN_DEFAULT_SCHEMA` (`'spec-driven-org'`)
  *
  * @param changeDir - The path to the change directory
@@ -264,7 +263,7 @@ export function resolveSchemaForChange(
   projectRootOverride?: string,
   options: ResolveSchemaForChangeOptions = {}
 ): string {
-  // Derive project root from changeDir (changeDir is typically projectRoot/openspec/changes/change-name)
+  // Derive project root from changeDir (changeDir is typically projectRoot/tspec/changes/change-name)
   const projectRoot = projectRootOverride ?? path.resolve(changeDir, '../../..');
 
   // 1. Explicit override wins
@@ -324,7 +323,7 @@ export type SkipSpecsMarker = MetadataMarker;
  * Validate and archive must never honor metadata the rest of the CLI rejects,
  * in either direction. The project root for schema resolution is derived from
  * changeDir exactly like resolveSchemaForChange (changeDir is
- * <root>/openspec/changes/<name> for every root type, including store roots).
+ * <root>/tspec/changes/<name> for every root type, including store roots).
  * Missing metadata means "not declared"; a marker that cannot be honored
  * yields invalidReason so callers can say why.
  */
@@ -336,7 +335,7 @@ export function readSkipSpecsMarker(changeDir: string): MetadataMarker {
  * Non-throwing read of the retire_capabilities marker, with exactly the
  * semantics `readSkipSpecsMarker` documents above.
  *
- * Gates the one archive action that removes a file from `openspec/specs/`: when
+ * Gates the one archive action that removes a file from `tspec/specs/`: when
  * a change's REMOVED entries take a capability's last requirement, archive
  * deletes the emptied main spec rather than aborting on a spec it cannot write
  * (#1302). Declared rather than inferred because the delete is recoverable only

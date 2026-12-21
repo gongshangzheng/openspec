@@ -212,8 +212,8 @@ describe('propose project context', () => {
   it('reads the resolved root and keeps explicit store selection', () => {
     for (const [label, body] of proposeBodies) {
       const section = contextSection(body);
-      expect(section, label).toContain('`openspec context --json`');
-      expect(section, label).toContain('`openspec context --json --store "<store-id>"`');
+      expect(section, label).toContain('`tspec context --json`');
+      expect(section, label).toContain('`tspec context --json --store "<store-id>"`');
       expect(section, label).toContain('returned `root.path`');
       expect(section, label).toContain('`<root.path>/openspec/config.yaml`');
       expect(section, label).toContain('Only when context returns a resolved `root.path`');
@@ -239,9 +239,9 @@ describe('propose project context', () => {
       const section = contextSection(body);
       expect(section, label).toContain('context reports `no_openspec_root`');
       expect(section, label).toContain('stop without creating or changing any files');
-      expect(section, label).toContain('Offer `openspec init`');
+      expect(section, label).toContain('Offer `tspec init`');
       expect(section, label).toContain('wait for the user to request initialization');
-      expect(section, label).toContain('Do not initialize automatically or run `openspec new change`');
+      expect(section, label).toContain('Do not initialize automatically or run `tspec new change`');
       expect(section, label).toContain('After initialization, rerun this context check before continuing');
       expect(body, label).not.toContain('resolve the implicit root');
     }
@@ -273,7 +273,7 @@ describe('propose project context', () => {
 describe('planning code inspection (#339)', () => {
   it('inspects the project after loading instructions and dependencies, before creating or delegating artifacts', () => {
     for (const [label, body] of loopBodies) {
-      const instructions = body.indexOf('openspec instructions <artifact-id>');
+      const instructions = body.indexOf('tspec instructions <artifact-id>');
       const dependencies = body.indexOf('Read any completed dependency files');
       const inspection = body.indexOf('**Inspect the relevant project before drafting**');
       const delegation = body.indexOf('If the `instruction` field delegates creation');
@@ -373,7 +373,7 @@ describe('propose implementation boundary', () => {
   it('stops for review and gives a next step that works without optional skills', () => {
     expect(proposeSkillBody).toContain('The plan is ready for review. When you’re ready, ask me to apply it.');
     for (const command of [proposeCommandBody, getOpsxFfCommandTemplate().content]) {
-      expect(command).toContain('openspec instructions apply --change "<name>" --json');
+      expect(command).toContain('tspec instructions apply --change "<name>" --json');
     }
   });
 
@@ -398,11 +398,11 @@ describe('propose implementation boundary', () => {
       expect(generated, adapter.toolId).toContain(
         'wait for a new user request to start the apply workflow'
       );
-      expect(generated, adapter.toolId).toContain('openspec instructions apply');
+      expect(generated, adapter.toolId).toContain('tspec instructions apply');
       expect(generated, adapter.toolId).not.toContain('ask me to implement');
       expect(generated, adapter.toolId).toContain('stop without creating or changing any files');
-      expect(generated, adapter.toolId).toContain('Offer `openspec init`');
-      expect(generated, adapter.toolId).toContain('Do not initialize automatically or run `openspec new change`');
+      expect(generated, adapter.toolId).toContain('Offer `tspec init`');
+      expect(generated, adapter.toolId).toContain('Do not initialize automatically or run `tspec new change`');
     }
   });
 });
@@ -421,9 +421,9 @@ describe('propose schema selection', () => {
       expect(statusStep, `${label} is missing status lookup`).toBeGreaterThan(createStep);
 
       const createSection = body.slice(createStep, statusStep);
-      expect(createSection, label).toMatch(/^\s*openspec new change "<name>" --json\s*$/m);
+      expect(createSection, label).toMatch(/^\s*tspec new change "<name>" --json\s*$/m);
       expect(createSection, label).toMatch(
-        /^\s*openspec new change "<name>" --schema "<schema-name>" --json\s*$/m
+        /^\s*tspec new change "<name>" --schema "<schema-name>" --json\s*$/m
       );
       expect(createSection, label).toContain('apply the returned `context`, when present');
       expect(createSection, label).toContain('before drafting any artifact');
@@ -445,24 +445,24 @@ describe('propose schema selection', () => {
 
       expect(schemaSection, label).toContain('Use the configured default schema');
       expect(schemaSection, label).toContain('Explicitly requests a specific schema by name');
-      const contextCommand = schemaSection.indexOf('`openspec context --json`');
-      const schemasCommand = schemaSection.indexOf('`openspec schemas --json`');
+      const contextCommand = schemaSection.indexOf('`tspec context --json`');
+      const schemasCommand = schemaSection.indexOf('`tspec schemas --json`');
       expect(contextCommand, `${label} is missing root resolution`).toBeGreaterThanOrEqual(0);
       expect(schemasCommand, `${label} lists schemas before resolving the root`).toBeGreaterThan(
         contextCommand
       );
       expect(schemaSection, label).toContain('from the current working directory');
       expect(schemaSection, label).toContain(
-        '`openspec context --json --store "<store-id>"`'
+        '`tspec context --json --store "<store-id>"`'
       );
       expect(schemaSection, label).toContain(
-        'run `openspec schemas --json` with its working directory'
+        'run `tspec schemas --json` with its working directory'
       );
       expect(schemaSection, label).toContain('returned `root.path`');
       expect(schemaSection, label).toContain('local `store:` pointer');
       expect(schemaSection, label).toContain('global `defaultStore`');
       expect(schemaSection, label).toContain(
-        'append `--store "<store-id>"` to `openspec schemas --json` as well'
+        'append `--store "<store-id>"` to `tspec schemas --json` as well'
       );
       expect(schemaSection, label).not.toContain('`schemas` does not accept `--store`');
       expect(schemaSection, label).toContain('If context fails, stop as described in the context-loading step');
@@ -546,7 +546,7 @@ describe('artifact loop guards (propose and ff)', () => {
 
   // The skip_specs carve-out must stay explicit in the loop: an artifact the CLI
   // already reports as `skipped` is satisfied and must never be written, or the
-  // agent creates spec files that `openspec validate` then rejects as
+  // agent creates spec files that `tspec validate` then rejects as
   // conflicting with the marker (#1399).
   it('treats a `skipped` status as satisfied and never creates it (#1399)', () => {
     for (const [label, body] of loopBodies) {
@@ -561,7 +561,7 @@ describe('artifact loop guards (propose and ff)', () => {
   it('makes the agent fetch and read the instruction field before skipping', () => {
     for (const [label, body] of loopBodies) {
       expect(body, label).toContain(
-        'run `openspec instructions <artifact-id> --change "<name>" --json` and skip only if its `instruction` field marks it optional'
+        'run `tspec instructions <artifact-id> --change "<name>" --json` and skip only if its `instruction` field marks it optional'
       );
       expect(body, label).toContain('never by your own judgment');
     }

@@ -8,7 +8,7 @@ import { buildUpdatedSpec, findSpecUpdates } from '../../src/core/specs-apply.js
 /**
  * `## Purpose` extraction masked HTML comments with `/<!--[\s\S]*?--!?>/g`,
  * which re-scans to end of file from every `<!--`. A delta spec dense in
- * comment openers therefore made `openspec archive` quadratic in the size of
+ * comment openers therefore made `tspec archive` quadratic in the size of
  * the document, and masking runs once per document. The `--!>` terminator and the
  * "unterminated comment runs to EOF" rule (#1413) stay covered by the archive
  * suite; this only bounds the work.

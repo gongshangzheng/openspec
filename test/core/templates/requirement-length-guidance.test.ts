@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { parseSchema } from '../../../src/core/artifact-graph/schema.js';
 import { MAX_REQUIREMENT_TEXT_LENGTH } from '../../../src/core/validation/constants.js';
 
-// `openspec validate` flags requirement text over MAX_REQUIREMENT_TEXT_LENGTH,
+// `tspec validate` flags requirement text over MAX_REQUIREMENT_TEXT_LENGTH,
 // but the specs instruction never told agents the limit, so they kept writing
 // requirements that tripped it (#1976). Keep the stated limit tied to the
 // validator's constant so the two cannot drift.
@@ -23,7 +23,7 @@ describe('specs instruction requirement length (#1976)', () => {
     expect(instruction).toContain('split a requirement that covers several behaviors');
     // Existing requirements under MODIFIED must be copied whole (scenario-loss
     // validation rejects a split), and the limit is a warning that fails --strict.
-    expect(instruction).toContain('`openspec validate --strict` fails on it.');
+    expect(instruction).toContain('`tspec change validate --strict` fails on it.');
     expect(instruction).toContain('Under MODIFIED, keep the existing requirement block whole');
     // Strict CI catches new requirements before archive, and an existing long
     // requirement has a split path that keeps every scenario (#1976).

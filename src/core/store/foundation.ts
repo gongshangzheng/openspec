@@ -1,6 +1,5 @@
 import * as nodeFs from 'node:fs';
-import * as path from 'node:path';
-import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
+import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
 import {
   folderStyleNameProblem,
@@ -11,15 +10,7 @@ import {
 
 import { getGlobalDataDir } from '../global-config.js';
 import { FileSystemUtils } from '../../utils/file-system.js';
-import {
-  acquireFileLock,
-  isNodeErrorCode,
-  makeLockErrorFactory,
-  pathIsDirectory,
-  pathIsFile,
-  releaseFileLock,
-  writeFileAtomically,
-} from '../file-state.js';
+import { isNodeErrorCode, pathIsFile } from '../file-state.js';
 import { formatZodIssues } from '../zod-issues.js';
 import { StoreError } from './errors.js';
 
@@ -62,12 +53,6 @@ export interface StoreMetadataState {
   id: string;
   /** Canonical clone source, team-authored. Optional (slice 3.3). */
   remote?: string;
-}
-
-export interface ResolveGitStoreBackendInput {
-  localPath: string;
-  remote?: string;
-  branch?: string;
 }
 
 function joinStorePath(basePath: string, ...segments: string[]): string {
@@ -127,10 +112,6 @@ export function isValidStoreId(id: string): boolean {
 
 function isFileNotFoundError(error: unknown): boolean {
   return isNodeErrorCode(error, 'ENOENT');
-}
-
-function normalizeExistingPathForStorage(existingPath: string): string {
-  return FileSystemUtils.canonicalizeExistingPath(existingPath);
 }
 
 function nonEmptyOptionalString() {
@@ -249,43 +230,6 @@ export function parseStoreMetadataState(content: string): StoreMetadataState {
   };
 }
 
-export function serializeStoreRegistryState(state: StoreRegistryState): string {
-  const result = RegistryStateSchema.safeParse(state);
-
-  if (!result.success) {
-    throw invalidStoreStateError(
-      'store registry state',
-      formatZodIssues(result.error)
-    );
-  }
-
-  assertValidStoreIds(Object.keys(result.data.stores), 'store id');
-
-  return stringifyYaml({
-    version: 1,
-    stores: result.data.stores,
-  });
-}
-
-export function serializeStoreMetadataState(state: StoreMetadataState): string {
-  const result = MetadataStateSchema.safeParse(state);
-
-  if (!result.success) {
-    throw invalidStoreStateError(
-      'store metadata state',
-      formatZodIssues(result.error)
-    );
-  }
-
-  validateStoreId(result.data.id);
-
-  return stringifyYaml({
-    version: 1,
-    id: result.data.id,
-    ...(result.data.remote !== undefined ? { remote: result.data.remote } : {}),
-  });
-}
-
 export function listStoreRegistryEntries(
   registry: StoreRegistryState
 ): StoreRegistryEntry[] {
@@ -310,45 +254,6 @@ export async function readStoreRegistryState(
   return parseStoreRegistryState(await fs.readFile(registryPath, 'utf-8'));
 }
 
-export async function writeStoreRegistryState(
-  state: StoreRegistryState,
-  options: StorePathOptions = {}
-): Promise<void> {
-  await writeFileAtomically(
-    getStoreRegistryPath(options),
-    serializeStoreRegistryState(state)
-  );
-}
-
-const storeRegistryLockError = makeLockErrorFactory({
-  createSubject: 'the registry lock file',
-  busyMessage: 'Store registry is busy.',
-  code: 'store_registry_busy',
-  target: 'store.registry',
-});
-
-export async function updateStoreRegistryState(
-  updater: (
-    state: StoreRegistryState | null
-  ) => StoreRegistryState | Promise<StoreRegistryState>,
-  options: StorePathOptions = {}
-): Promise<StoreRegistryState> {
-  const registryPath = getStoreRegistryPath(options);
-  const lockPath = `${registryPath}.lock`;
-  const lock = await acquireFileLock({
-    lockPath,
-    errorFor: storeRegistryLockError,
-  });
-
-  try {
-    const next = await updater(await readStoreRegistryState(options));
-    await writeStoreRegistryState(next, options);
-    return next;
-  } finally {
-    await releaseFileLock(lock, lockPath);
-  }
-}
-
 export async function readStoreMetadataState(
   storeRoot: string
 ): Promise<StoreMetadataState> {
@@ -369,46 +274,4 @@ export async function readOptionalStoreMetadataState(
 
     throw error;
   }
-}
-
-export async function writeStoreMetadataState(
-  storeRoot: string,
-  state: StoreMetadataState
-): Promise<void> {
-  await FileSystemUtils.writeFile(
-    getStoreMetadataPath(storeRoot),
-    serializeStoreMetadataState(state)
-  );
-}
-
-export async function resolveGitStoreBackendConfig(
-  input: ResolveGitStoreBackendInput,
-  cwd = process.cwd()
-): Promise<StoreGitBackendConfig> {
-  if (input.localPath.length === 0) {
-    throw new Error('Store local path must not be empty.');
-  }
-
-  const resolvedPath = path.isAbsolute(input.localPath)
-    ? path.resolve(input.localPath)
-    : path.resolve(cwd, input.localPath);
-
-  if (!(await pathIsDirectory(resolvedPath))) {
-    throw new Error(`Store local path does not exist: ${input.localPath}`);
-  }
-
-  if (input.remote !== undefined && input.remote.length === 0) {
-    throw new Error('Store backend remote must not be empty when provided.');
-  }
-
-  if (input.branch !== undefined && input.branch.length === 0) {
-    throw new Error('Store branch must not be empty when provided.');
-  }
-
-  return {
-    type: 'git',
-    local_path: normalizeExistingPathForStorage(resolvedPath),
-    ...(input.remote ? { remote: input.remote } : {}),
-    ...(input.branch ? { branch: input.branch } : {}),
-  };
 }

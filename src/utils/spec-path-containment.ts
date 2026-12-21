@@ -7,14 +7,14 @@ import { FileSystemUtils } from './file-system.js';
  * The project a specs root belongs to, or null when it cannot be named.
  *
  * Every specs root OpenSpec reads is addressed through the project's
- * `openspec` directory - `<project>/openspec/specs` for main specs and
- * `<project>/openspec/changes/<change>/specs` (or `.../changes/archive/...`)
+ * `tspec` directory - `<project>/tspec/specs` for main specs and
+ * `<project>/tspec/changes/<change>/specs` (or `.../changes/archive/...`)
  * for a change's deltas - so the project is the parent of that `openspec`
  * directory.
  *
  * The directory below the match has to be `specs` or `changes`, which is what
  * makes this a planning root rather than a directory that merely shares the
- * name: a store kept at `~/openspec/my-store` would otherwise hand out `~` as
+ * name: a store kept at `~/tspec/my-store` would otherwise hand out `~` as
  * its boundary. A specs root reached some other way (a store given by path)
  * has no project to name, and containment stays at the specs root.
  */

@@ -36,18 +36,18 @@ describe('living change guidance across workflow templates', () => {
     ];
     for (const [label, content] of surfaces) {
       expect(content, label).toContain(
-        'Call `openspec task next --start --change "<name>" --json --role <role>` before implementation'
+        'Call `tspec task next --start --change "<name>" --json --role <role>` before implementation'
       );
       expect(content, label).toContain(
-        'openspec task next --runnable --waves --change "<name>" --json'
+        'tspec task next --runnable --waves --change "<name>" --json'
       );
       expect(content, label).toContain(
-        'Use `openspec graph` only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans; it is not a pre-start step.'
+        'Use `tspec graph` only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans; it is not a pre-start step.'
       );
       expect(content, label).not.toContain('full graph:');
       expect(content, label).toContain('roleContract');
-      expect(content, label).toContain('Manual `openspec task start <id> --change "<name>" --json`');
-      expect(content, label).toContain('`openspec task list --change "<name>"`');
+      expect(content, label).toContain('Manual `tspec task start <id> --change "<name>" --json`');
+      expect(content, label).toContain('`tspec task list --change "<name>"`');
       expect(content, label).toContain('advance the non-conflicting leaves of a wave in parallel');
       expect(content.replace(/\(add `--full` only when [^)]+\)/g, ''), label).not.toMatch(
         /task list[^\n]*(only|instead of|rather than)/
@@ -58,17 +58,17 @@ describe('living change guidance across workflow templates', () => {
   it('mentions next --start in the router apply and reference guidance', () => {
     const router = getRouterSkillTemplate();
     expect(router.instructions).toContain(
-      'openspec task next --runnable --waves --change <name> --json'
+      'tspec task next --runnable --waves --change <name> --json'
     );
-    expect(router.instructions).toContain('openspec task next --start --change <name> --json');
+    expect(router.instructions).toContain('tspec task next --start --change <name> --json');
     expect(router.instructions).toContain(
-      'Use `openspec graph` only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans; it is not a pre-start step.'
+      'Use `tspec graph` only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans; it is not a pre-start step.'
     );
     expect(router.references?.['without-skills.md']).toContain(
-      'openspec task next --start --change "<name>" --json'
+      'tspec task next --start --change "<name>" --json'
     );
     expect(router.references?.['without-skills.md']).toContain(
-      'Use `openspec graph` only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans; it is not a pre-start step.'
+      'Use `tspec graph` only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans; it is not a pre-start step.'
     );
   });
 });

@@ -25,7 +25,7 @@ function makePassBlock(stars: string, criteriaText: string, recordedAt = '2026-1
   ];
 }
 
-describe('openspec task next --runnable CLI', () => {
+describe('tspec task next --runnable CLI', () => {
   let cwd: string;
   let changeDir: string;
   let sourcePath: string;
@@ -700,7 +700,7 @@ describe('openspec task next --runnable CLI', () => {
   });
 });
 
-describe('openspec task graph CLI', () => {
+describe('tspec task graph CLI', () => {
   let cwd: string;
   let changeDir: string;
   let sourcePath: string;
@@ -1037,7 +1037,7 @@ describe('openspec task graph CLI', () => {
   });
 });
 
-describe('openspec task next --runnable --start batch start', () => {
+describe('tspec task next --runnable --start batch start', () => {
   let cwd: string;
   let changeDir: string;
   let sourcePath: string;
@@ -1168,7 +1168,7 @@ describe('openspec task next --runnable --start batch start', () => {
   }, 60_000);
 });
 
-describe('openspec task graph --format mermaid', () => {
+describe('tspec task graph --format mermaid', () => {
   let cwd: string;
   let changeDir: string;
   let sourcePath: string;
@@ -1359,7 +1359,7 @@ describe('openspec task graph --format mermaid', () => {
   });
 });
 
-describe('openspec task graph text wave summary and warnings', () => {
+describe('tspec task graph text wave summary and warnings', () => {
   let cwd: string;
   let changeDir: string;
 

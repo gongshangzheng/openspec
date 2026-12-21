@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { getGlobalDataDir, registerStore } from '../../src/core/index.js';
+import { getGlobalDataDir } from '../../src/core/index.js';
+import { registerStore } from '../helpers/store-registration.js';
 import { ALL_WORKFLOWS, CORE_WORKFLOWS, withRouter } from '../../src/core/profiles.js';
 import { getSkillTemplates } from '../../src/core/shared/skill-generation.js';
 import { createOpenSpecRoot } from '../helpers/openspec-fixtures.js';
@@ -116,7 +117,7 @@ apply:
     const blocked = JSON.parse(await cli(['instructions', 'apply', '--change', 'original', '--json', ...flags]));
     expect(blocked.state).toBe('blocked');
     expect(blocked.instruction).not.toContain('openspec-continue-change');
-    expect(blocked.instruction).toContain(`openspec status --change original`);
+    expect(blocked.instruction).toContain(`tspec status --change original`);
     const blockedText = await cli(['instructions', 'apply', '--change', 'original', ...flags]);
     expect(blockedText).not.toContain('openspec-continue-change');
     const status = JSON.parse(await cli(['status', '--change', 'original', '--json', ...flags]));
@@ -180,7 +181,7 @@ apply:
     expect(blocked.tasks).toEqual([]);
     expect(blocked.instruction).not.toContain('openspec-continue-change');
     expect(blocked.instruction).toContain('checklist.md');
-    expect(blocked.instruction).toContain('openspec status --change tracking');
+    expect(blocked.instruction).toContain('tspec status --change tracking');
     expect(await cli(['instructions', 'apply', '--change', 'tracking'])).not.toContain('openspec-continue-change');
     if (content === undefined) {
       await expect(fs.stat(trackingPath)).rejects.toMatchObject({ code: 'ENOENT' });

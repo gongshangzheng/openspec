@@ -41,7 +41,7 @@ async function projectWithApply(
   const cli = (args: string[]) => runCLI(args, { cwd: project, env, timeoutMs: 60_000 });
   expect((await cli(['init', '--tools', 'claude'])).exitCode).toBe(0);
 
-  const schemaDir = path.join(project, 'openspec', 'schemas', 'myflow');
+  const schemaDir = path.join(project, 'tspec', 'schemas', 'myflow');
   await fs.cp(path.join(cliProjectRoot, 'schemas', 'spec-driven'), schemaDir, { recursive: true });
   const schemaFile = path.join(schemaDir, 'schema.yaml');
   const schema = parse(await fs.readFile(schemaFile, 'utf-8'));
@@ -53,11 +53,11 @@ async function projectWithApply(
     artifact.generates = value;
   }
   await fs.writeFile(schemaFile, stringify(schema));
-  await fs.writeFile(path.join(project, 'openspec', 'config.yaml'), 'schema: myflow\n');
+  await fs.writeFile(path.join(project, 'tspec', 'config.yaml'), 'schema: myflow\n');
 
-  // Written by hand: `openspec new change` loads the schema, so it cannot
+  // Written by hand: `tspec new change` loads the schema, so it cannot
   // create a change on a schema that no longer parses.
-  const changeDir = path.join(project, 'openspec', 'changes', 'c');
+  const changeDir = path.join(project, 'tspec', 'changes', 'c');
   await fs.mkdir(changeDir, { recursive: true });
   await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: myflow\n');
   await fs.writeFile(

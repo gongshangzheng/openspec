@@ -13,7 +13,7 @@ describe('nested change detection (#1846)', () => {
 
   beforeEach(async () => {
     const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-nested-'));
-    changesDir = path.join(tempDir, 'openspec', 'changes');
+    changesDir = path.join(tempDir, 'tspec', 'changes');
     await fs.mkdir(changesDir, { recursive: true });
   });
 
@@ -135,7 +135,7 @@ describe('nested change detection (#1846)', () => {
       // exists, so neither the root markers nor specs/ can vouch for it. The
       // project's schema can - the file sits exactly where it generates.
       const projectRoot = path.dirname(path.dirname(changesDir));
-      const schemaDir = path.join(projectRoot, 'openspec', 'schemas', 'rfc-flow');
+      const schemaDir = path.join(projectRoot, 'tspec', 'schemas', 'rfc-flow');
       await fs.mkdir(schemaDir, { recursive: true });
       await fs.writeFile(
         path.join(schemaDir, 'schema.yaml'),
@@ -151,7 +151,7 @@ describe('nested change detection (#1846)', () => {
           '',
         ].join('\n')
       );
-      await fs.writeFile(path.join(projectRoot, 'openspec', 'config.yaml'), 'schema: rfc-flow\n');
+      await fs.writeFile(path.join(projectRoot, 'tspec', 'config.yaml'), 'schema: rfc-flow\n');
       await write(path.join('hand-made', 'rfc', 'proposal.md'));
 
       expect(await findNestedChangesIn(changesDir, 'hand-made')).toBeUndefined();
@@ -215,7 +215,7 @@ describe('nested change detection (#1846)', () => {
     const message = describeNestedChange(finding);
 
     expect(message).toContain('"mobile" is not a change');
-    expect(message).toContain('openspec/changes/mobile/refresh-token/');
+    expect(message).toContain('tspec/changes/mobile/refresh-token/');
     expect(message).toContain('"mobile-refresh-token"');
   });
 });

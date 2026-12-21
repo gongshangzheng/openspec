@@ -90,7 +90,7 @@ export const ProjectConfigSchema = z.object({
     .describe('Repository-relative planning directory override (default: tspec)'),
 
   // Optional: the declared default store. Only consulted by root
-  // resolution when this openspec/ directory is config-only (no specs/
+  // resolution when this tspec/ directory is config-only (no specs/
   // or changes/); a fallback, never an override.
   store: z
     .string()
@@ -108,7 +108,7 @@ export const ProjectConfigSchema = z.object({
     .describe('GitHub Copilot integration preferences'),
 
   // Optional: `project` records that the team chose to keep OpenSpec's skills
-  // in this repository, so `openspec update` stops offering the move to the
+  // in this repository, so `tspec update` stops offering the move to the
   // skills installed on each machine.
   skillsScope: z
     .enum(['project', 'global'])
@@ -330,7 +330,7 @@ function describeYamlType(value: unknown): string {
 }
 
 /**
- * Read and parse openspec/config.yaml from project root.
+ * Read and parse tspec/config.yaml from project root.
  * Uses resilient parsing - validates each field independently using Zod safeParse.
  * Returns null if file doesn't exist.
  * Returns partial config if some fields are invalid (with warnings).
@@ -345,7 +345,7 @@ function describeYamlType(value: unknown): string {
  * invalidation logic) for negligible benefit. Direct reads also ensure config
  * changes are reflected immediately without stale cache issues.
  *
- * @param projectRoot - The root directory of the project (where `openspec/` lives)
+ * @param projectRoot - The root directory of the project (where `tspec/` lives)
  * @returns Parsed config or null if file doesn't exist
  */
 export function readProjectConfig(
@@ -679,7 +679,7 @@ export interface StorePointerRead {
 /**
  * Warning-silent targeted read of the `store:` pointer. Used by root
  * resolution (which must not re-emit the resilient parser's field
- * warnings) and by `openspec init`'s pointer guard. Unlike
+ * warnings) and by `tspec init`'s pointer guard. Unlike
  * `readProjectConfig`, a malformed value is REPORTED, not dropped —
  * a dropped pointer would silently flip where work lands.
  */
@@ -740,7 +740,7 @@ export function storePointerProblem(reason: 'unparseable' | 'non_string'): strin
 
 export interface OpenSpecDirClassification {
   /**
-   * True when openspec/specs or openspec/changes exists as a directory
+   * True when tspec/specs or tspec/changes exists as a directory
    * that is not itself a store root.
    */
   hasPlanningShape: boolean;
@@ -753,7 +753,7 @@ export interface OpenSpecDirClassification {
  * disagree (slice 3.2).
  *
  * A specs/ or changes/ directory carrying store metadata is a store at
- * the recommended `~/openspec/<id>` layout whose id is `specs` or
+ * the recommended `~/tspec/<id>` layout whose id is `specs` or
  * `changes`, not planning content of the directory above it. Counting it
  * would make $HOME the phantom root the qualifying walk exists to prevent.
  */

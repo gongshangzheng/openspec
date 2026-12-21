@@ -1,7 +1,6 @@
 import path from 'path';
 import * as fs from 'fs';
 import { AI_TOOLS, TSPEC_SKILL_NAME } from './config.js';
-import type { Delivery } from './global-config.js';
 import { SKILL_WORKFLOWS, withRouter } from './profiles.js';
 import { getConfiguredTools } from './shared/index.js';
 import { isToolListed } from './shared-skill-target.js';
@@ -53,18 +52,16 @@ export function getConfiguredToolsForProfileSync(
 }
 
 /**
- * Detects if a single tool has profile/delivery drift against the desired state.
+ * Detects if a single tool has profile drift against the desired state.
  *
  * This function covers:
  * - required artifacts missing for selected workflows
- * - artifacts that should not exist for the selected delivery mode
  * - artifacts for workflows that were deselected from the current profile
  */
-export function hasToolProfileOrDeliveryDrift(
+export function hasToolProfileDrift(
   projectPath: string,
   toolId: string,
   desiredWorkflows: readonly string[],
-  _delivery: Delivery,
   view: FileView = DISK_VIEW
 ): boolean {
   const tool = AI_TOOLS.find((t) => t.value === toolId);
@@ -107,12 +104,11 @@ export function hasToolProfileOrDeliveryDrift(
 }
 
 /**
- * Returns configured tools that currently need a profile/delivery sync.
+ * Returns configured tools that currently need a profile sync.
  */
 export function getToolsNeedingProfileSync(
   projectPath: string,
   desiredWorkflows: readonly string[],
-  delivery: Delivery,
   configuredTools?: readonly string[],
   view: FileView = DISK_VIEW
 ): string[] {
@@ -120,7 +116,7 @@ export function getToolsNeedingProfileSync(
     ? [...new Set(configuredTools)]
     : getConfiguredToolsForProfileSync(projectPath, view);
   return tools.filter((toolId) =>
-    hasToolProfileOrDeliveryDrift(projectPath, toolId, desiredWorkflows, delivery, view)
+    hasToolProfileDrift(projectPath, toolId, desiredWorkflows, view)
   );
 }
 
@@ -142,15 +138,14 @@ function getInstalledWorkflowsForTool(projectPath: string, toolId: string): Work
 }
 
 /**
- * Detects whether the current project has any profile/delivery drift.
+ * Detects whether the current project has any profile drift.
  */
 export function hasProjectConfigDrift(
   projectPath: string,
-  desiredWorkflows: readonly string[],
-  delivery: Delivery
+  desiredWorkflows: readonly string[]
 ): boolean {
   const configuredTools = getConfiguredToolsForProfileSync(projectPath);
-  if (getToolsNeedingProfileSync(projectPath, desiredWorkflows, delivery, configuredTools).length > 0) {
+  if (getToolsNeedingProfileSync(projectPath, desiredWorkflows, configuredTools).length > 0) {
     return true;
   }
 

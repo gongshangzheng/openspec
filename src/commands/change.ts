@@ -74,12 +74,11 @@ export class ChangeCommand {
   /**
    * Show a change proposal.
    * - Text mode: raw markdown passthrough (no filters)
-   * - JSON mode: minimal object with deltas; --deltas-only returns same object with filtered deltas
-   *   Note: --requirements-only is deprecated alias for --deltas-only
+   * - JSON mode: minimal object with deltas
    * - --diff: per-requirement diffs of the delta specs against the main specs,
    *   appended in text mode and attached to MODIFIED deltas in JSON mode
    */
-  async show(changeName?: string, options?: { json?: boolean; requirementsOnly?: boolean; deltasOnly?: boolean; diff?: boolean; noInteractive?: boolean; rootOutput?: RootOutput }): Promise<void> {
+  async show(changeName?: string, options?: { json?: boolean; diff?: boolean; noInteractive?: boolean; rootOutput?: RootOutput }): Promise<void> {
     const changesPath = this.getChangesPath();
 
     if (!changeName) {
@@ -121,7 +120,7 @@ export class ChangeCommand {
     try {
       await fs.access(proposalPath);
     } catch {
-      // A change can exist without a proposal: `openspec new change` scaffolds
+      // A change can exist without a proposal: `tspec new change` scaffolds
       // only .openspec.yaml, and a custom schema need not define a proposal
       // artifact. Say which of the two cases this is instead of reporting a
       // change that does exist as missing. A stray file under changes/ is not a
@@ -143,10 +142,6 @@ export class ChangeCommand {
       const parsed: Change = format === 'org'
         ? await new ChangeParser(contentForTitle, changeDir, format).parseChangeWithDeltas(changeName)
         : JSON.parse(await this.converter.convertChangeToJson(proposalPath));
-
-      if (options.requirementsOnly) {
-        console.error('Flag --requirements-only is deprecated; use --deltas-only instead.');
-      }
 
       const title = this.extractTitle(contentForTitle, changeName, format);
       const id = parsed.name;

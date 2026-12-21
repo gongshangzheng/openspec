@@ -35,7 +35,6 @@ import { validateChangeExists } from './workflow/shared.js';
 export interface SyncOptions {
   json?: boolean;
   store?: string;
-  storePath?: string;
 }
 
 type SpecOutcome = 'write' | 'retire' | 'skip';
@@ -113,7 +112,7 @@ export async function syncCommand(
     changeName,
     root.path,
     root.changesDir,
-    { newChangeHint: withStoreFlag(root, 'openspec new change <name>') }
+    { newChangeHint: withStoreFlag(root, 'tspec new change <name>') }
   );
 
   const changeDir = path.join(root.changesDir, resolvedChangeName);

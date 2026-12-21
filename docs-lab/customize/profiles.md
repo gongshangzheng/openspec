@@ -1,6 +1,6 @@
 # Profiles
 
-> Choose which workflows are installed.
+> Choose which workflows are installed. For the 1.x migration, see [Upgrade to 2.0](../help/upgrade-to-2.md).
 
 A profile is your preference for which OpenSpec workflows (the [skills](../start/setup.md#the-workflow-files-skills) in your AI tool) are installed across your machine. The default profile is `core`. Include or exclude workflows and your selection is saved as the `custom` profile.
 
@@ -41,12 +41,6 @@ tspec config profile
 ```
 
 The picker lists all twelve workflows as checkboxes, with the installed ones checked. Any selection that isn't exactly the core six is saved as the `custom` profile, so you can also uncheck core workflows you don't use.
-
-## Delivery (retired in 2.0)
-
-OpenSpec 2.0 installs skills only, so the `delivery` setting no longer changes anything. An existing value is kept. `tspec config set delivery <value>` still saves the value, and prints a note that it has no effect.
-
-In 1.x, delivery chose between skills, commands, or both. [Upgrade to 2.0](../help/upgrade-to-2.md) covers what happens to command files.
 
 ## Switching profiles
 

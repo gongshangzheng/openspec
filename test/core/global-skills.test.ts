@@ -263,7 +263,7 @@ describe('skills installed for this machine', { timeout: 60_000 }, () => {
 
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain('None of the selected tools are covered by the global skills');
-    expect(result.stderr).toContain('openspec init --scope project --tools eve');
+    expect(result.stderr).toContain('tspec init --scope project --tools eve');
     expect(await globalSkills()).toEqual([]);
   });
 

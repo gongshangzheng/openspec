@@ -6,10 +6,8 @@ import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 
-import {
-  getGlobalDataDir,
-  registerStore,
-} from '../../src/core/index.js';
+import { getGlobalDataDir } from '../../src/core/index.js';
+import { registerStore } from '../helpers/store-registration.js';
 import {
   executeOrgTaskMutationInteractive,
   type HostAdapterApplyResult,
@@ -738,7 +736,7 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
         Object.assign(process.env, savedEnv);
       }
 
-      // 2. Shared stdio MCP smoke: spawn `openspec mcp`, run direct task create + start + evidence + done from service-b and list from service-a.
+      // 2. Shared stdio MCP smoke: spawn `tspec mcp`, run direct task create + start + evidence + done from service-b and list from service-a.
       const mcpClient = new StdioMcpSmokeClient(serviceB, env);
       try {
         const initRes = await mcpClient.request('initialize', {

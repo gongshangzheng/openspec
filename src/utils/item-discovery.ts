@@ -4,7 +4,7 @@ import { discoverSpecFiles } from './spec-discovery.js';
 import { resolvePlanningDir } from '../core/project-dir.js';
 
 /**
- * Returns the ids of active changes: every directory under openspec/changes/
+ * Returns the ids of active changes: every directory under tspec/changes/
  * except the archive and hidden directories.
  *
  * A change is resolved by its directory alone - the same rule `change list`,

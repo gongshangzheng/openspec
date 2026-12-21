@@ -1,7 +1,7 @@
 /**
  * The projects on this machine that use OpenSpec.
  *
- * `openspec init` and `openspec update` note the project they ran in, for future migrations. The list is a plain file in the global data folder. It never leaves
+ * `tspec init` and `tspec update` note the project they ran in, for future migrations. The list is a plain file in the global data folder. It never leaves
  * the machine, and nothing depends on it: a list that can't be read or
  * written is treated as empty and never fails a command.
  */

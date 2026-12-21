@@ -3,7 +3,8 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import { getGlobalDataDir, registerStore } from '../../src/core/index.js';
+import { getGlobalDataDir } from '../../src/core/index.js';
+import { registerStore } from '../helpers/store-registration.js';
 import { runCLI, type RunCLIResult } from '../helpers/run-cli.js';
 import { snapshotDirectory as snapshot } from '../helpers/fs-snapshot.js';
 import { createOpenSpecRoot, writeSpec } from '../helpers/openspec-fixtures.js';
@@ -75,7 +76,7 @@ describe('declared store fallback (3.2)', () => {
     // `Next:` line that dropped the flag would resolve against the pointer
     // repo instead of the store.
     expect(statusHuman.stdout).toContain(
-      'Next: openspec instructions proposal --change "billing-rework" --store team-context --json'
+      'Next: tspec instructions proposal --change "billing-rework" --store team-context --json'
     );
 
     const statusJson = await runCLI(['status', '--change', 'billing-rework', '--json'], {

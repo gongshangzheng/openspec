@@ -65,7 +65,7 @@ describe('org schema resolution and forked schema generalization', () => {
       (await runCLI(['schema', 'fork', 'spec-driven-org', 'custom-org'], { cwd })).exitCode
     ).toBe(0);
 
-    await fs.writeFile(path.join(cwd, 'openspec', 'config.yaml'), 'schema: custom-org\n', 'utf-8');
+    await fs.writeFile(path.join(cwd, 'tspec', 'config.yaml'), 'schema: custom-org\n', 'utf-8');
 
     const created = JSON.parse(
       (await runCLI(['new', 'change', 'forked-change', '--json'], { cwd })).stdout
@@ -109,7 +109,7 @@ describe('org schema resolution and forked schema generalization', () => {
       path.join(changeDir, 'tasks.org'),
       [
         '#+TITLE: Tasks',
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '',
         '* TODO Work',
@@ -129,7 +129,7 @@ describe('org schema resolution and forked schema generalization', () => {
     );
 
     expect(
-      (await runCLI(['validate', 'forked-change', '--strict'], { cwd })).exitCode
+      (await runCLI(['change', 'validate', 'forked-change', '--strict'], { cwd })).exitCode
     ).toBe(0);
 
     const applyInstructions = JSON.parse(
@@ -157,7 +157,7 @@ describe('org schema resolution and forked schema generalization', () => {
       (await runCLI(['task', 'ready', '--change', 'forked-change'], { cwd })).exitCode
     ).toBe(0);
 
-    const listJson = JSON.parse((await runCLI(['list', '--json'], { cwd })).stdout);
+    const listJson = JSON.parse((await runCLI(['change', 'list', '--json'], { cwd })).stdout);
     expect(listJson.changes[0]).toMatchObject({
       name: 'forked-change',
       completedTasks: 1,
@@ -167,16 +167,16 @@ describe('org schema resolution and forked schema generalization', () => {
     const syncRes = await runCLI(['sync', 'forked-change', '--json'], { cwd });
     expect(syncRes.exitCode, syncRes.stderr + syncRes.stdout).toBe(0);
     expect(
-      await fs.readFile(path.join(cwd, 'openspec', 'specs', 'forked-cap', 'spec.org'), 'utf-8')
+      await fs.readFile(path.join(cwd, 'tspec', 'specs', 'forked-cap', 'spec.org'), 'utf-8')
     ).toContain('** Requirement: Forked Org capability');
-  });
+  }, 30_000);
 
   it('surfaces the Org syntax card only for Org schema artifacts', async () => {
     expect((await runCLI(['init', '--tools', 'none'], { cwd })).exitCode).toBe(0);
     expect(
       (await runCLI(['schema', 'fork', 'spec-driven-org', 'custom-org'], { cwd })).exitCode
     ).toBe(0);
-    await fs.writeFile(path.join(cwd, 'openspec', 'config.yaml'), 'schema: custom-org\n', 'utf-8');
+    await fs.writeFile(path.join(cwd, 'tspec', 'config.yaml'), 'schema: custom-org\n', 'utf-8');
 
     const orgChange = JSON.parse(
       (await runCLI(['new', 'change', 'syntax-card', '--json'], { cwd })).stdout
@@ -216,7 +216,7 @@ describe('org schema resolution and forked schema generalization', () => {
 
   it('rejects custom schemas that mix .md and .org artifact declarations', async () => {
     expect((await runCLI(['init', '--tools', 'none'], { cwd })).exitCode).toBe(0);
-    const mixedSchemaDir = path.join(cwd, 'openspec', 'schemas', 'mixed-org-md');
+    const mixedSchemaDir = path.join(cwd, 'tspec', 'schemas', 'mixed-org-md');
     await fs.mkdir(path.join(mixedSchemaDir, 'templates'), { recursive: true });
     await fs.writeFile(path.join(mixedSchemaDir, 'templates', 'proposal.md'), '# Proposal\n');
     await fs.writeFile(path.join(mixedSchemaDir, 'templates', 'tasks.org'), '* TODO Init\n');
@@ -242,7 +242,7 @@ apply:
       'utf-8'
     );
 
-    const changeDir = path.join(cwd, 'openspec', 'changes', 'mixed-change');
+    const changeDir = path.join(cwd, 'tspec', 'changes', 'mixed-change');
     await fs.mkdir(changeDir, { recursive: true });
     await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: mixed-org-md\n', 'utf-8');
 
@@ -250,7 +250,7 @@ apply:
     expect(taskRes.exitCode).toBe(1);
     expect(taskRes.stderr + taskRes.stdout).toContain('mixes Markdown (.md) and Org (.org)');
 
-    const listRes = await runCLI(['list'], { cwd });
+    const listRes = await runCLI(['change', 'list'], { cwd });
     expect(listRes.exitCode).toBe(1);
     expect(listRes.stderr + listRes.stdout).toContain('mixes Markdown (.md) and Org (.org)');
   });

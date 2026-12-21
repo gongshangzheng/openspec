@@ -27,9 +27,8 @@ export function resolveCommandSurfaceCapability(toolId: string): CommandSurfaceC
 
 /**
  * OpenSpec 2.0 installs skills only. Generated command files are gone for
- * every tool and every `delivery` setting, which older configs may still
- * hold; it is read but no longer changes what is installed. The command
- * adapters stay, so cleanup can find the files earlier releases wrote.
+ * every tool. The command adapters stay, so cleanup can find the files
+ * earlier releases wrote.
  *
  * Every tool that had command files has the ones OpenSpec generated removed.
  * Edited ones are kept and listed (see `reconcileCommandFiles`).

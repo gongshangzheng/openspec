@@ -43,7 +43,7 @@ describe('standalone tip', () => {
     await maybeShowStandaloneTip();
 
     expect(shown()).toBe(1);
-    expect(STANDALONE_TIP_MESSAGE).toContain("openspec install");
+    expect(STANDALONE_TIP_MESSAGE).toContain("tspec install");
     expect(JSON.parse(fs.readFileSync(configPath(), 'utf8')).standaloneTipSeen).toBe(true);
   });
 

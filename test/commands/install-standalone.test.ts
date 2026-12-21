@@ -11,7 +11,7 @@ import {
 } from '../../src/commands/install-standalone.js';
 import { findCopiesOnPath } from '../../src/utils/executable-path.js';
 
-describe('openspec install', () => {
+describe('tspec install', () => {
   describe('resolveInstallTarget', () => {
     it('uses the installers\' default folder', () => {
       expect(resolveInstallTarget({}, 'darwin', null)).toEqual({

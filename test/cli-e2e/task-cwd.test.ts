@@ -62,7 +62,7 @@ it('selects task roots using -C and --cwd without touching the calling root', as
     const diagnostic = JSON.parse(noRoot.stdout).status[0];
     expect(diagnostic.code).toBe('no_openspec_root');
     expect(diagnostic.message).toContain(empty);
-    expect(diagnostic.fix).toContain('openspec init');
+    expect(diagnostic.fix).toContain('tspec init');
   } finally {
     await fs.rm(temp, { recursive: true, force: true });
   }

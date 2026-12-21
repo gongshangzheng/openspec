@@ -13,9 +13,7 @@ import { runCLI } from '../helpers/run-cli.js';
  */
 
 const SETTINGS = {
-  featureFlags: {},
   profile: 'custom',
-  delivery: 'both',
   telemetry: { noticeSeen: true, anonymousId: '0e249867-af5d-445b-92c7-722fbec024f1', enabled: false },
   workflows: ['propose', 'apply', 'verify'],
 };
@@ -42,11 +40,11 @@ describe('an unparseable global config', () => {
     process.env.APPDATA = path.join(tempDir, 'appdata');
     // Telemetry is opt-in: the shell signals stay clear, so a test that wants
     // the config/network path to run at all has to opt in explicitly.
-    delete process.env.OPENSPEC_TELEMETRY;
+    delete process.env.TSPEC_TELEMETRY;
     delete process.env.DO_NOT_TRACK;
     delete process.env.CI;
 
-    configPath = path.join(tempDir, 'openspec', 'config.json');
+    configPath = path.join(tempDir, 'tspec', 'config.json');
     fs.mkdirSync(path.dirname(configPath), { recursive: true });
 
     consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -106,7 +104,7 @@ describe('an unparseable global config', () => {
       const { getGlobalConfig } = await import('../../src/core/global-config.js');
       fs.writeFileSync(configPath, content);
 
-      expect(getGlobalConfig()).toEqual({ featureFlags: {}, profile: 'core', delivery: 'skills' });
+      expect(getGlobalConfig()).toEqual({ profile: 'core' });
     },
   );
 
@@ -123,7 +121,7 @@ describe('an unparseable global config', () => {
       }
 
       expect(message).toContain(configPath);
-      expect(message).toContain('openspec config edit');
+      expect(message).toContain('tspec config edit');
       expect(read()).toBe(TYPO);
     });
 
@@ -158,7 +156,7 @@ describe('an unparseable global config', () => {
      * config file the reader cannot parse can never be the thing that says so.
      */
     function optInTelemetry(): void {
-      process.env.OPENSPEC_TELEMETRY = '1';
+      process.env.TSPEC_TELEMETRY = '1';
     }
 
     it('is off when the file cannot be parsed', async () => {
@@ -273,8 +271,8 @@ describe('an unparseable global config', () => {
 
         // Not a TypeError: the same actionable one-liner every writer reports.
         expect(message).toContain(configPath);
-        expect(message).toContain('openspec config edit');
-        expect(message).toContain('openspec config reset --all');
+        expect(message).toContain('tspec config edit');
+        expect(message).toContain('tspec config reset --all');
         expect(read()).toBe(content);
         expect(fetchSpy).not.toHaveBeenCalled();
       },
@@ -318,7 +316,7 @@ describe('an unparseable global config', () => {
     });
   });
 
-  describe('openspec config', () => {
+  describe('tspec config', () => {
     let registerConfigCommand: typeof import('../../src/cli/commands/config.js').registerConfigCommand;
 
     // Imported once: the command module pulls in most of the CLI.
@@ -329,7 +327,7 @@ describe('an unparseable global config', () => {
     async function runConfig(args: string[]): Promise<void> {
       const program = new Command();
       registerConfigCommand(program);
-      await program.parseAsync(['node', 'openspec', 'config', ...args]);
+      await program.parseAsync(['node', 'tspec', 'config', ...args]);
     }
 
     const errorOutput = () => consoleErrorSpy.mock.calls.map((call) => call.join(' ')).join('\n');
@@ -347,7 +345,7 @@ describe('an unparseable global config', () => {
       expect(read()).toBe(TYPO);
       expect(process.exitCode).toBe(1);
       expect(errorOutput()).toContain(configPath);
-      expect(errorOutput()).toContain('openspec config edit');
+      expect(errorOutput()).toContain('tspec config edit');
     });
 
     // `config list` reads the raw file to mark values explicit vs default. A
@@ -387,19 +385,19 @@ describe('an unparseable global config', () => {
 
   it('is left byte-identical by a read-only CLI command', async () => {
     const project = path.join(tempDir, 'project');
-    fs.mkdirSync(path.join(project, 'openspec', 'specs'), { recursive: true });
-    fs.mkdirSync(path.join(project, 'openspec', 'changes'), { recursive: true });
-    fs.writeFileSync(path.join(project, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
+    fs.mkdirSync(path.join(project, 'tspec', 'specs'), { recursive: true });
+    fs.mkdirSync(path.join(project, 'tspec', 'changes'), { recursive: true });
+    fs.writeFileSync(path.join(project, 'tspec', 'config.yaml'), 'schema: spec-driven\n');
     fs.writeFileSync(configPath, TYPO);
 
-    const result = await runCLI(['list'], {
+    const result = await runCLI(['change', 'list'], {
       cwd: project,
       env: {
         XDG_CONFIG_HOME: tempDir,
         HOME: tempDir,
         USERPROFILE: tempDir,
         // Telemetry on at the environment level, as for a real user.
-        OPENSPEC_TELEMETRY: '1',
+        TSPEC_TELEMETRY: '1',
         DO_NOT_TRACK: '0',
         CI: 'false',
       },

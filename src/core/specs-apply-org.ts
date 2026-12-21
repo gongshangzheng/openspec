@@ -90,7 +90,7 @@ export function findOrgMainSpecStructureIssues(content: string): OrgMainSpecStru
         header,
         message:
           `Main Org spec contains delta header "${header}". ` +
-          'Delta headers are only valid inside openspec/changes/<name>/specs/<capability-path>/spec.org.',
+          'Delta headers are only valid inside tspec/changes/<name>/specs/<capability-path>/spec.org.',
       });
     }
     if (heading.level === 1 && heading.title.trim().toLowerCase() === 'requirements') {

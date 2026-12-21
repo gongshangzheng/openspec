@@ -1,8 +1,7 @@
-import { Command, Option } from 'commander';
+import { Command } from 'commander';
 import { STORE_OPTION_DESCRIPTION } from './root-option.js';
 
 export interface RegisterGraphCommandHelpers {
-  hiddenStorePathOption: () => Option;
   failWithError: (error: unknown) => Promise<void>;
 }
 
@@ -14,16 +13,9 @@ export function registerGraphCommand(program: Command, helpers: RegisterGraphCom
     .option('--depth <n>', 'Expansion depth, counting the top level as 1')
     .option('--max-nodes <n>', 'Maximum visible nodes (1-5000; default 400)')
     .option('--no-open', 'Do not open the browser')
-    .option('--format <format>', 'File output format (not available with --serve)')
-    .option('--output <file>', 'Output file (not available with --serve)')
-    .option('--json', 'JSON output (not available with --serve)')
-    .option('--store <id>', STORE_OPTION_DESCRIPTION)
-    .addOption(helpers.hiddenStorePathOption());
-  graph.action(async (change: string | undefined, options: { change?: string; format?: string; output?: string; json?: boolean; depth?: string; maxNodes?: string }) => {
+    .option('--store <id>', STORE_OPTION_DESCRIPTION);
+  graph.action(async (change: string | undefined, options: { change?: string; depth?: string; maxNodes?: string }) => {
     try {
-      if (options.format !== undefined || options.output !== undefined || options.json) {
-        throw new Error('--serve cannot be combined with --format, --output, or --json.');
-      }
       if (change && options.change && change !== options.change) {
         throw new Error('The positional change and --change must name the same change.');
       }

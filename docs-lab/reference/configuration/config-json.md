@@ -1,19 +1,17 @@
 # CLI settings (config.json)
 
-> Every field of config.json: how the openspec CLI behaves on your machine.
+> Every field of config.json: how the tspec CLI behaves on your machine.
 
 ## Location
 
-The CLI keeps its machine-level settings at `~/.config/tspec/config.json` on macOS and Linux, and `%APPDATA%\openspec\config.json` on Windows. `$XDG_CONFIG_HOME` wins on every platform when set. The `openspec config` command reads and edits it.
+The CLI keeps its machine-level settings at `~/.config/tspec/config.json` on macOS and Linux, and `%APPDATA%\tspec\config.json` on Windows. `$XDG_CONFIG_HOME` wins on every platform when set. The `tspec config` command reads and edits it.
 
 ## Fields
 
 | Key | Type | Required | Effect |
 | --- | --- | --- | --- |
 | `profile` | string: `core` or `custom` | No | Picks the workflow set `tspec init` installs |
-| `delivery` | string: `both`, `skills`, or `commands` | No | Retired in 2.0: read, but no longer changes anything |
 | `workflows` | list of strings | No | The workflow list a `custom` profile installs |
-| `featureFlags` | map: flag → boolean | No | Boolean feature toggles |
 | `defaultStore` | string | No | Machine-level fallback store for root resolution |
 | `skillsScope` | string: `global` or `project` | No | Where `tspec init` puts skills in a project that has none |
 | `telemetry` | map | No | Telemetry opt-out, anonymous id, and notice-seen state |
@@ -22,17 +20,9 @@ The CLI keeps its machine-level settings at `~/.config/tspec/config.json` on mac
 
 Which workflow set `tspec init` installs. Defaults to `core`: propose, explore, apply, update, sync, and archive. Setting `custom` installs exactly the `workflows` list instead.
 
-### delivery
-
-Retired in OpenSpec 2.0, which installs skills only. The value is still accepted and read, so older configs stay valid, but it no longer changes what `init` and `update` install. Defaults to `skills`. In 1.x it chose between skills, slash commands, or both ([Upgrade to 2.0](../../help/upgrade-to-2.md)).
-
 ### workflows
 
 The workflows a `custom` profile installs; ignored when the profile is `core`. Valid ids: `propose`, `explore`, `new`, `continue`, `apply`, `update`, `ff`, `sync`, `archive`, `bulk-archive`, `verify`, `onboard`.
-
-### featureFlags
-
-Boolean toggles keyed by flag name, set with `tspec config set featureFlags.<flag> true`. No flag is read by the CLI today.
 
 ### defaultStore
 
@@ -53,7 +43,6 @@ A filled-in config.json:
 ```json
 {
   "profile": "core",
-  "featureFlags": {},
   "telemetry": {
     "anonymousId": "5f8a2c1e-4b6d-4f9a-9c3d-7e1b2a8d4c6f",
     "noticeSeen": true

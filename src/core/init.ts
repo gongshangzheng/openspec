@@ -2,7 +2,7 @@
  * Init Command
  *
  * Sets up OpenSpec with Agent Skills and /opsx:* slash commands.
- * This is the unified setup command that replaces both the old init and experimental commands.
+ * This is the unified setup command.
  */
 
 import path from 'path';
@@ -44,7 +44,7 @@ import {
   type ToolSkillStatus,
   formatIdeRestart,
 } from './shared/index.js';
-import { getDefaultSchema, getGlobalConfig, type Delivery, type Profile } from './global-config.js';
+import { getDefaultSchema, getGlobalConfig, type Profile } from './global-config.js';
 import {
   SKILL_SCOPES,
   describeRemovedSkills,
@@ -183,14 +183,14 @@ export class InitCommand {
           throw new Error(
             `The store declaration in ${pointer.filePath} is invalid (` +
               storePointerProblem(pointer.malformed) +
-              `). Fix or remove the store: line before running openspec init.`
+              `). Fix or remove the store: line before running tspec init.`
           );
         }
         if (pointer.value !== undefined) {
           if (path.resolve(guardRoot) !== projectPath) {
             throw new Error(
               `This repo's planning is externalized to store '${pointer.value}' (${pointer.filePath}). ` +
-                'Run openspec init from the pointer repo root to install integrations.'
+                'Run tspec init from the pointer repo root to install integrations.'
             );
           }
 
@@ -264,7 +264,7 @@ export class InitCommand {
       ? 'exists' as const
       : await this.createConfig(openspecPath);
 
-    // Persist an explicit Copilot cloud decision so `openspec update` (which
+    // Persist an explicit Copilot cloud decision so `tspec update` (which
     // never prompts) honors it. Best-effort: a config-write failure must not
     // fail an otherwise-successful init.
     if (!integrationsOnly && copilotDecision.persist !== undefined) {
@@ -294,7 +294,7 @@ export class InitCommand {
         copilotRemoved = await removeCopilotCloudFiles(projectPath);
       } catch {
         // Non-fatal: removal targets files from a prior run; a failure here
-        // just leaves them for the next `openspec update` to clean up.
+        // just leaves them for the next `tspec update` to clean up.
       }
     }
 
@@ -375,7 +375,7 @@ export class InitCommand {
       );
     }
     if (isHomeFolder(projectPath)) {
-      throw new Error('This is your home folder, where the global skills live. Run openspec init inside a project.');
+      throw new Error('This is your home folder, where the global skills live. Run tspec init inside a project.');
     }
     let installed: Awaited<ReturnType<typeof readGlobalSkills>>;
     try {
@@ -402,7 +402,7 @@ export class InitCommand {
       console.log(
         chalk.yellow(
           `${unsupported.map((tool) => tool.name).join(', ')} ${one ? "isn't" : "aren't"} covered by the global skills. ` +
-            `Where you use ${one ? 'it' : 'them'}, run: openspec init --scope project --tools ${unsupported.map((tool) => tool.value).join(',')}`
+            `Where you use ${one ? 'it' : 'them'}, run: tspec init --scope project --tools ${unsupported.map((tool) => tool.value).join(',')}`
         )
       );
     }
@@ -410,7 +410,7 @@ export class InitCommand {
     if (tools.length > 0 && supported.length === 0 && (installed.skills.length === 0 || this.toolsArg !== undefined)) {
       throw new Error(
         'None of the selected tools are covered by the global skills, so nothing was set up. ' +
-          `Run: openspec init --scope project --tools ${tools.map((tool) => tool.value).join(',')}`
+          `Run: tspec init --scope project --tools ${tools.map((tool) => tool.value).join(',')}`
       );
     }
 
@@ -460,8 +460,8 @@ export class InitCommand {
       }
       await this.removeProjectSkills(projectPath);
       console.log(
-        'Commit the removed files. After pulling that commit, each teammate runs openspec update in a terminal and ' +
-          'answers Yes to set up their tools, or runs openspec init --tools <ids> in a script.'
+        'Commit the removed files. After pulling that commit, each teammate runs tspec update in a terminal and ' +
+          'answers Yes to set up their tools, or runs tspec init --tools <ids> in a script.'
       );
     }
     if (!context.integrationsOnly) await this.createDirectoryStructure(openspecPath, context.extendMode);
@@ -1188,7 +1188,7 @@ export class InitCommand {
         console.log(
           chalk.dim(
             `Left your existing ${copilot.collisions.join(' and ')} untouched — add the OpenSpec ` +
-              `install step by hand so the Copilot cloud agent can run openspec.`
+              `install step by hand so the Copilot cloud agent can run tspec.`
           )
         );
       }
@@ -1198,7 +1198,7 @@ export class InitCommand {
       );
     } else if (copilotSucceeded && copilot.skippedUndecided) {
       console.log(
-        chalk.dim("Skipped GitHub Copilot cloud files (opt-in). Enable with 'openspec init --copilot-cloud'.")
+        chalk.dim("Skipped GitHub Copilot cloud files (opt-in). Enable with 'tspec init --copilot-cloud'.")
       );
     }
 
@@ -1225,7 +1225,6 @@ export class InitCommand {
     }
 
     // Getting started: point directly at the tspec CLI entry points.
-    const activeDelivery: Delivery = getGlobalConfig().delivery ?? 'both';
     console.log();
     console.log(chalk.bold('Getting started:'));
     console.log('  List changes and specs: tspec change list --json');
@@ -1237,13 +1236,10 @@ export class InitCommand {
     console.log(`Learn more: ${chalk.cyan('https://github.com/Fission-AI/OpenSpec')}`);
     console.log(`Feedback:   ${chalk.cyan('https://github.com/Fission-AI/OpenSpec/issues')}`);
 
-    // Restart instruction for successfully configured IDE/editor-resident tools
-    // with a supported surface under the active delivery. The rule and wording live in
-    // formatIdeRestart so `update` says the same thing for the same event.
-    const restartHint = formatIdeRestart(
-      successfulTools.map((tool) => tool.value),
-      activeDelivery
-    );
+    // Restart instruction for successfully configured IDE/editor-resident tools.
+    // The rule and wording live in formatIdeRestart so `update` says the same
+    // thing for the same event.
+    const restartHint = formatIdeRestart(successfulTools.map((tool) => tool.value));
     if (restartHint) {
       console.log();
       console.log(chalk.white(restartHint));

@@ -121,7 +121,7 @@ describe('instruction-loader', () => {
       if (process.platform === 'win32') return;
 
       const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-template-boundary-'));
-      const schemaDir = path.join(tempDir, 'openspec', 'schemas', 'custom');
+      const schemaDir = path.join(tempDir, 'tspec', 'schemas', 'custom');
       const templatesDir = path.join(schemaDir, 'templates');
       const outsideFile = path.join(tempDir, 'outside.md');
       fs.mkdirSync(templatesDir, { recursive: true });
@@ -176,7 +176,7 @@ describe('instruction-loader', () => {
 
     it('should detect completed artifacts', () => {
       // Create change directory with proposal.org
-      const changeDir = path.join(tempDir, 'openspec', 'changes', 'my-change');
+      const changeDir = path.join(tempDir, 'tspec', 'changes', 'my-change');
       fs.mkdirSync(changeDir, { recursive: true });
       fs.writeFileSync(path.join(changeDir, 'proposal.org'), '* Why\nProposal');
 
@@ -193,7 +193,7 @@ describe('instruction-loader', () => {
 
     it('should auto-detect schema from .openspec.yaml metadata', () => {
       // Create change directory with metadata file
-      const changeDir = path.join(tempDir, 'openspec', 'changes', 'my-change');
+      const changeDir = path.join(tempDir, 'tspec', 'changes', 'my-change');
       fs.mkdirSync(changeDir, { recursive: true });
       fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven\ncreated: "2025-01-05"\n');
 
@@ -206,7 +206,7 @@ describe('instruction-loader', () => {
 
     it('should use explicit schema over metadata schema', () => {
       // Create change directory with metadata file using spec-driven
-      const changeDir = path.join(tempDir, 'openspec', 'changes', 'my-change');
+      const changeDir = path.join(tempDir, 'tspec', 'changes', 'my-change');
       fs.mkdirSync(changeDir, { recursive: true });
       fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven\n');
 
@@ -219,7 +219,7 @@ describe('instruction-loader', () => {
 
     it('should fall back to default when no metadata and no explicit schema', () => {
       // Create change directory without metadata file
-      const changeDir = path.join(tempDir, 'openspec', 'changes', 'my-change');
+      const changeDir = path.join(tempDir, 'tspec', 'changes', 'my-change');
       fs.mkdirSync(changeDir, { recursive: true });
 
       const context = loadChangeContext(tempDir, 'my-change');
@@ -228,7 +228,7 @@ describe('instruction-loader', () => {
     });
 
     it('should mark specs complete when metadata declares skip_specs', () => {
-      const changeDir = path.join(tempDir, 'openspec', 'changes', 'my-change');
+      const changeDir = path.join(tempDir, 'tspec', 'changes', 'my-change');
       fs.mkdirSync(changeDir, { recursive: true });
       fs.writeFileSync(path.join(changeDir, 'proposal.md'), '# Proposal');
       fs.writeFileSync(
@@ -261,10 +261,10 @@ describe('instruction-loader', () => {
     it('should skip artifacts whose generates path carries a ./ prefix', () => {
       // './specs/...' globs identically to 'specs/...' everywhere else, so
       // the skip set must normalize before its prefix test.
-      const changeDir = path.join(tempDir, 'openspec', 'changes', 'my-change');
+      const changeDir = path.join(tempDir, 'tspec', 'changes', 'my-change');
       fs.mkdirSync(changeDir, { recursive: true });
       fs.writeFileSync(path.join(changeDir, 'proposal.md'), '# Proposal');
-      const schemaDir = path.join(tempDir, 'openspec', 'schemas', 'dot-specs');
+      const schemaDir = path.join(tempDir, 'tspec', 'schemas', 'dot-specs');
       fs.mkdirSync(schemaDir, { recursive: true });
       fs.writeFileSync(
         path.join(schemaDir, 'schema.yaml'),
@@ -292,7 +292,7 @@ describe('instruction-loader', () => {
     });
 
     it('should not mark specs complete without skip_specs', () => {
-      const changeDir = path.join(tempDir, 'openspec', 'changes', 'my-change');
+      const changeDir = path.join(tempDir, 'tspec', 'changes', 'my-change');
       fs.mkdirSync(changeDir, { recursive: true });
       fs.writeFileSync(path.join(changeDir, 'proposal.md'), '# Proposal');
       fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven\n');
@@ -344,7 +344,7 @@ describe('instruction-loader', () => {
 
     it('should mark completed dependencies as done', () => {
       // Create proposal
-      const changeDir = path.join(tempDir, 'openspec', 'changes', 'my-change');
+      const changeDir = path.join(tempDir, 'tspec', 'changes', 'my-change');
       fs.mkdirSync(changeDir, { recursive: true });
       fs.writeFileSync(path.join(changeDir, 'proposal.md'), '# Proposal');
 
@@ -615,7 +615,7 @@ rules:
        * card is proven to follow the *resolved format*, not a schema-name list.
        */
       function writeForkedOrgSchema(projectRoot: string, name: string): void {
-        const schemaDir = path.join(projectRoot, 'openspec', 'schemas', name);
+        const schemaDir = path.join(projectRoot, 'tspec', 'schemas', name);
         const templatesDir = path.join(schemaDir, 'templates');
         fs.mkdirSync(templatesDir, { recursive: true });
         fs.writeFileSync(
@@ -690,7 +690,7 @@ rules:
       });
 
       it('should omit the card for artifacts skipped via skip_specs', () => {
-        const changeDir = path.join(tempDir, 'openspec', 'changes', 'my-change');
+        const changeDir = path.join(tempDir, 'tspec', 'changes', 'my-change');
         fs.mkdirSync(changeDir, { recursive: true });
         fs.writeFileSync(
           path.join(changeDir, '.openspec.yaml'),
@@ -825,7 +825,7 @@ rules:
     it('should suspend every next step behind a pending decisions.yaml entry', () => {
       // The change dir is passed explicitly: the default planning-dir name is
       // mid-rename (openspec/ -> tspec/) and is not what this test is about.
-      const changeDir = path.join(tempDir, 'openspec', 'changes', 'my-change');
+      const changeDir = path.join(tempDir, 'tspec', 'changes', 'my-change');
       fs.mkdirSync(changeDir, { recursive: true });
       // A ready proposal AND a pending decision: the decision must win.
       fs.writeFileSync(
@@ -883,7 +883,7 @@ rules:
     });
 
     it('should ignore a missing, empty, or decided decisions.yaml', () => {
-      const changeDir = path.join(tempDir, 'openspec', 'changes', 'my-change');
+      const changeDir = path.join(tempDir, 'tspec', 'changes', 'my-change');
       fs.mkdirSync(changeDir, { recursive: true });
       const load = () => loadChangeContext(tempDir, 'my-change', undefined, { changeDir });
 
@@ -898,7 +898,7 @@ rules:
       expect(load().pendingDecision).toBeUndefined();
       const status = formatChangeStatus(load());
       expect(status.next).toBe(
-        'Run openspec instructions proposal --change "my-change" --json before writing that artifact.'
+        'Run tspec instructions proposal --change "my-change" --json before writing that artifact.'
       );
       expect(status.nextSteps).toEqual([status.next]);
 
@@ -938,7 +938,7 @@ rules:
     });
 
     it('should show completed artifacts as done', () => {
-      const changeDir = path.join(tempDir, 'openspec', 'changes', 'my-change');
+      const changeDir = path.join(tempDir, 'tspec', 'changes', 'my-change');
       fs.mkdirSync(changeDir, { recursive: true });
       fs.writeFileSync(path.join(changeDir, 'proposal.md'), '# Proposal');
 
@@ -965,7 +965,7 @@ rules:
     });
 
     it('should report planning completion without removing the compatibility alias', () => {
-      const changeDir = path.join(tempDir, 'openspec', 'changes', 'my-change');
+      const changeDir = path.join(tempDir, 'tspec', 'changes', 'my-change');
       fs.mkdirSync(changeDir, { recursive: true });
       fs.mkdirSync(path.join(changeDir, 'specs'), { recursive: true });
 
@@ -985,7 +985,7 @@ rules:
     });
 
     it('should count skipped artifacts as planning-complete without creating them', () => {
-      const changeDir = path.join(tempDir, 'openspec', 'changes', 'my-change');
+      const changeDir = path.join(tempDir, 'tspec', 'changes', 'my-change');
       fs.mkdirSync(changeDir, { recursive: true });
       fs.writeFileSync(
         path.join(changeDir, '.openspec.yaml'),
@@ -1016,7 +1016,7 @@ rules:
     });
 
     it('should expose each artifact\'s requires edges regardless of status', () => {
-      const changeDir = path.join(tempDir, 'openspec', 'changes', 'my-change');
+      const changeDir = path.join(tempDir, 'tspec', 'changes', 'my-change');
       fs.mkdirSync(changeDir, { recursive: true });
       // Prewritten-tasks scenario: only tasks.md exists. `tasks` reads `done`
       // by file existence, but its specs/design dependencies were never written.
@@ -1108,7 +1108,7 @@ rules:
         expect(modelInstructions.template).toContain('end note');
 
         const tasksInstructions = generateInstructions(context, 'tasks', tempDir);
-        expect(tasksInstructions.instruction).toContain('openspec task create');
+        expect(tasksInstructions.instruction).toContain('tspec task create');
         expect(tasksInstructions.instruction).toMatch(/UUID/i);
       });
 
@@ -1136,7 +1136,7 @@ rules:
           status: 'ready',
           optional: true,
         });
-        expect(preTasksStatus.nextSteps[0]).toContain('openspec instructions tasks');
+        expect(preTasksStatus.nextSteps[0]).toContain('tspec instructions tasks');
 
         // After tasks.org exists: planning is complete without design.org or model.mmd
         createOrgTasks(changeDir);
@@ -1154,14 +1154,14 @@ rules:
           status: 'ready',
           optional: true,
         });
-        expect(status.nextSteps[0]).toContain('openspec instructions apply');
+        expect(status.nextSteps[0]).toContain('tspec instructions apply');
 
         const statusText = formatStatusText(status);
         expect(statusText).toContain('3/3 required artifacts complete (0/2 optional)');
         expect(statusText).toContain('design (optional)');
         expect(statusText).toContain('model (optional)');
         expect(statusText).toContain('All planning artifacts complete!');
-        expect(statusText).toContain('Next: openspec instructions apply --change "lean-org" --json');
+        expect(statusText).toContain('Next: tspec instructions apply --change "lean-org" --json');
 
         // Apply instructions omit absent optional files from contextFiles and do not report them missing
         const applyWithoutOptional = await generateApplyInstructions(tempDir, 'lean-org');

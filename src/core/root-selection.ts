@@ -5,7 +5,7 @@
  * `validate`, `archive`) resolve one OpenSpec root through this module:
  *
  * - `--store <id>` selects a registered store's root.
- * - Without `--store`, the nearest ancestor containing `openspec/` wins.
+ * - Without `--store`, the nearest ancestor containing `tspec/` wins.
  *   Leftover workspace view state is never considered a root here.
  * - With no nearest root, a global `defaultStore` (if set) is the last
  *   machine-level fallback before the selection hint error.
@@ -17,7 +17,7 @@
  * through unchanged (`invalid_store_id`, metadata parse failures);
  * resolver-specific failures use the normal-command codes below
  * (`unknown_store`, `no_registered_stores`, `store_identity_mismatch`,
- * `unhealthy_store_root`, `store_path_not_supported`,
+ * `unhealthy_store_root`,
  * `invalid_store_pointer`, `no_root_with_registered_stores`,
  * `no_openspec_root`).
  */
@@ -59,7 +59,6 @@ export type OpenSpecRootSource =
 
 export interface StoreSelectorOptions {
   store?: string;
-  storePath?: string;
   cwd?: string;
 }
 
@@ -300,16 +299,16 @@ export async function inspectRegisteredStore(
 }
 
 /**
- * Classifies the nearest `openspec/` directory (slice 3.2): a planning
+ * Classifies the nearest `tspec/` directory (slice 3.2): a planning
  * shape (specs/ or changes/ directories) is a real root and wins —
  * fallback never override. A config-only directory with a `store:`
  * pointer resolves the declared store; without one, it stays a root
  * (today's behavior for freshly initialized minimal roots).
  */
 /**
- * The nearest-root walk, qualified: an `openspec/` DIRECTORY alone is
+ * The nearest-root walk, qualified: a `tspec/` DIRECTORY alone is
  * not a root — it must carry a planning shape or a config file.
- * Without this, the recommended `~/openspec/<id>` store layout would
+ * Without this, the recommended `~/tspec/<id>` store layout would
  * make $HOME a phantom root that captures every command under the
  * home tree.
  */
@@ -452,24 +451,13 @@ async function suggestStoreFromGitRemote(
 
 /**
  * Resolve the OpenSpec root for a command, in precedence order: `--store <id>`,
- * the nearest local `openspec/` directory, the global `defaultStore`, then the
+ * the nearest local `tspec/` directory, the global `defaultStore`, then the
  * registered-store hint (which names a store matching the repo's origin, if
  * any) or an implicit root.
  */
 export async function resolveOpenSpecRoot(
   options: ResolveOpenSpecRootOptions = {}
 ): Promise<ResolvedOpenSpecRoot> {
-  if (options.storePath !== undefined) {
-    throw new RootSelectionError(
-      '--store-path is not supported. Use --store <id> with a registered store.',
-      'store_path_not_supported',
-      {
-        target: 'store.id',
-        fix: 'Rerun with --store <id> using a registered store.',
-      }
-    );
-  }
-
   const overrideOptions: PlanningDirOverrideOptions =
     options.overrideDir !== undefined ||
     process.env.TSPEC_DIR !== undefined ||
@@ -552,11 +540,11 @@ export async function resolveOpenSpecRoot(
       );
     }
     throw new RootSelectionError(
-      `No OpenSpec root found ${options.startPath ? `from ${path.resolve(startPath)}` : 'in the current directory'} or its ancestors. Registered stores: ${registeredIds.join(', ')}. Pass --store <id> to use one, or run openspec init to create a local root.`,
+      `No OpenSpec root found ${options.startPath ? `from ${path.resolve(startPath)}` : 'in the current directory'} or its ancestors. Registered stores: ${registeredIds.join(', ')}. Pass --store <id> to use one, or run tspec init to create a local root.`,
       'no_root_with_registered_stores',
       {
         target: 'openspec.root',
-        fix: `Rerun with --store <id> (registered: ${registeredIds.join(', ')}) or run openspec init.`,
+        fix: `Rerun with --store <id> (registered: ${registeredIds.join(', ')}) or run tspec init.`,
       }
     );
   }
@@ -565,7 +553,7 @@ export async function resolveOpenSpecRoot(
     throw new RootSelectionError(
       `No OpenSpec root found from ${options.startPath ? path.resolve(startPath) : 'the current directory'}.`,
       'no_openspec_root',
-      { target: 'openspec.root', fix: 'Run openspec init to create a root here.' }
+      { target: 'openspec.root', fix: 'Run tspec init to create a root here.' }
     );
   }
 
@@ -691,7 +679,6 @@ export async function resolveRootForCommand(
     const root = await resolveOpenSpecRoot({
       ...(startPath !== undefined ? { startPath } : {}),
       ...(selector.store !== undefined ? { store: selector.store } : {}),
-      ...(selector.storePath !== undefined ? { storePath: selector.storePath } : {}),
       ...(startPath !== undefined
         ? { allowImplicitRoot: false }
         : output.allowImplicitRoot !== undefined

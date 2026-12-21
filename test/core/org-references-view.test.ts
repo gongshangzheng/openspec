@@ -6,8 +6,8 @@ import * as path from 'node:path';
 import {
   extractFirstOrgPurposeLine,
   getGlobalDataDir,
-  registerStore,
 } from '../../src/core/index.js';
+import { registerStore } from '../helpers/store-registration.js';
 import { ensureCliBuilt, runCLI } from '../helpers/run-cli.js';
 import { createOpenSpecRoot, writeSpec } from '../helpers/openspec-fixtures.js';
 
@@ -23,7 +23,7 @@ function writeOrgSpec(rootDir: string, specId: string, body: string): void {
   fs.writeFileSync(path.join(specDir, 'spec.org'), body);
 }
 
-describe('Org references, openspec view, and completion discovery', () => {
+describe('Org references, tspec view, and completion discovery', () => {
   let tempDir: string;
   let env: NodeJS.ProcessEnv;
   let globalDataDir: string;
@@ -164,14 +164,14 @@ describe('Org references, openspec view, and completion discovery', () => {
           { id: 'cn-guide', summary: '跨仓中文规范索引说明。' },
           { id: 'org-guidelines', summary: 'Canonical Org workflow contracts.' },
         ],
-        fetch: 'openspec show <spec-id> --type spec --store org-standards',
+        fetch: 'tspec show <spec-id> --type spec --store org-standards',
         status: [],
       },
       {
         store_id: 'md-standards',
         root: mdRefStore,
         specs: [{ id: 'api-style', summary: 'REST conventions.' }],
-        fetch: 'openspec show <spec-id> --type spec --store md-standards',
+        fetch: 'tspec show <spec-id> --type spec --store md-standards',
         status: [],
       },
     ]);
@@ -188,12 +188,12 @@ describe('Org references, openspec view, and completion discovery', () => {
       expect.objectContaining({
         id: 'org-standards',
         role: 'referenced_store',
-        fetch: 'openspec show <spec-id> --type spec --store org-standards',
+        fetch: 'tspec show <spec-id> --type spec --store org-standards',
       }),
       expect.objectContaining({
         id: 'md-standards',
         role: 'referenced_store',
-        fetch: 'openspec show <spec-id> --type spec --store md-standards',
+        fetch: 'tspec show <spec-id> --type spec --store md-standards',
       }),
     ]);
   });

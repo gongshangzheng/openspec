@@ -1,6 +1,6 @@
 # CLI
 
-> The `openspec` terminal commands.
+> The `tspec` terminal commands.
 
 <!-- Installing, updating, and uninstalling the CLI itself live in installation.md. -->
 
@@ -283,7 +283,7 @@ tspec config profile               # interactive workflow picker
 | `edit` | Open the config file in `$EDITOR`. |
 | `profile [preset]` | Configure which workflows are installed. |
 
-Config is global to your machine, stored as JSON where `config path` points: `$XDG_CONFIG_HOME/openspec/config.json` if set, else `~/.config/tspec/config.json` (macOS, Linux) or `%APPDATA%\openspec\config.json` (Windows). Every subcommand accepts `--scope <scope>`, but only `global` works today. Any other scope exits 1 with `Error: Project-local config is not yet implemented`.
+Config is global to your machine, stored as JSON where `config path` points: `$XDG_CONFIG_HOME/tspec/config.json` if set, else `~/.config/tspec/config.json` (macOS, Linux) or `%APPDATA%\tspec\config.json` (Windows).
 
 ### tspec config path
 
@@ -292,7 +292,7 @@ tspec config path
 ```
 
 ```
-/Users/you/.config/openspec/config.json
+/Users/you/.config/tspec/config.json
 ```
 
 ### tspec config list
@@ -310,16 +310,13 @@ tspec config list --json   # raw config as JSON
 
 **Output**
 
-Each setting, then a profile summary. It marks the profile as explicit or default and flags `delivery` as retired:
+Each setting, then a profile summary. It marks the profile as explicit or default:
 
 ```
-featureFlags: {}
 profile: core
-delivery: skills
 
 Profile settings:
   profile: core (default)
-  delivery: skills (retired in 2.0, ignored)
   workflows: propose, explore, apply, update, sync, archive (from core profile)
 ```
 
@@ -333,7 +330,7 @@ tspec config get profile
 
 | Argument | What it is |
 |---|---|
-| `key` | The key to read. Dots reach nested values (`featureFlags.workspaces`). |
+| `key` | The key to read. Dots reach nested values (`telemetry.enabled`). |
 
 **Output**
 
@@ -352,7 +349,7 @@ core
 
 ```bash
 tspec config set profile core
-tspec config set featureFlags.workspaces true
+tspec config set telemetry.enabled true
 ```
 
 **Arguments**
@@ -372,14 +369,7 @@ tspec config set featureFlags.workspaces true
 **Output**
 
 ```
-Set featureFlags.workspaces = true
-```
-
-`delivery` is still accepted, so older scripts keep working, but it no longer changes anything ([Upgrade to 2.0](../help/upgrade-to-2.md)):
-
-```
-Set delivery = "skills"
-Note: delivery no longer changes anything; OpenSpec 2.0 installs skills only.
+Set telemetry.enabled = true
 ```
 
 Unknown keys and invalid values fail with exit 1 before anything is saved:
@@ -397,7 +387,7 @@ Error: Invalid configuration - profile: Invalid option: expected one of "core"|"
 If the config file exists but does not hold a JSON object, whether because it is not valid JSON at all or because its root is something else such as `null` or an array, `config set`, `config unset` and `config profile` exit 1 and leave the file unchanged. Fix it with `tspec config edit`, or replace it with `tspec config reset --all`:
 
 ```
-Error: /home/you/.config/openspec/config.json could not be parsed, so it was left unchanged.
+Error: /home/you/.config/tspec/config.json could not be parsed, so it was left unchanged.
 Fix it with "tspec config edit", or reset it with "tspec config reset --all".
 ```
 
@@ -415,7 +405,7 @@ Removes the key so the default applies again. Keys with built-in defaults always
 Unset profile (reverted to default)
 ```
 
-A key with no value at all prints `Key "featureFlags.nothere" was not set`. Both cases exit 0. A config file that cannot be parsed exits 1 instead, as for `config set`.
+A key with no value at all prints `Key "defaultSchema.nothere" was not set`. Both cases exit 0. A config file that cannot be parsed exits 1 instead, as for `config set`.
 
 ### tspec config reset
 
@@ -652,7 +642,7 @@ Manage change proposals.
 
 ```bash
 tspec change list [--archived] [--all] [--sort recent|name] [--json]
-tspec change show <change-name> [--json] [--deltas-only] [--diff]
+tspec change show <change-name> [--json] [--diff]
 tspec change validate [change-name] [--all] [--archived] [--strict] [--full] [--json] [--report full|findings]
 ```
 

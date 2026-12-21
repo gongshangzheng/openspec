@@ -23,7 +23,7 @@ export interface UpdatePlanChange {
   action: UpdatePlanAction;
   /**
    * Tool the file belongs to, as configured (e.g. `claude`), or `openspec`
-   * for OpenSpec's own files: the global config.
+   * for torcho-spec's own files: the global config.
    */
   tool: string;
 }

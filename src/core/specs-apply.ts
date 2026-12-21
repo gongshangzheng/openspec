@@ -33,6 +33,7 @@ import {
 import { discoverSpecFiles } from '../utils/spec-discovery.js';
 import { FileSystemUtils } from '../utils/file-system.js';
 import { assertSpecFileWithin } from '../utils/spec-path-containment.js';
+import { resolvePlanningDir } from './project-dir.js';
 import { matchLineEnding } from '../utils/line-endings.js';
 import {
   changeArtifactFormat,
@@ -136,7 +137,7 @@ export function assertCompatibleSpecFormat(
   if (changeFormat !== targetFormat) {
     throw new Error(
       `Cross-format spec sync rejected: change '${path.basename(changeDir)}' uses ${changeFormat} (${specFilenameFor(changeFormat)}), ` +
-        `but main specs at ${path.join(projectRoot, 'openspec', 'specs')} use ${targetFormat} (${specFilenameFor(targetFormat)}).`
+        `but main specs at ${path.join(projectRoot, resolvePlanningDir({ repoRoot: projectRoot }), 'specs')} use ${targetFormat} (${specFilenameFor(targetFormat)}).`
     );
   }
   return changeFormat;
@@ -192,7 +193,7 @@ export async function findSpecUpdates(
   for (const { id, specFile } of discovered) {
     const targetFile = path.join(mainSpecsDir, ...id.split('/'), specFilename);
     const source = resolveTrustedSpecPath(changeSpecsDir, specFile);
-    // Main specs always live at `<project root>/openspec/specs`, so the
+    // Main specs always live at `<project root>/<planningDir>/specs`, so the
     // project root is the grandparent - a linked capability directory may not
     // leave it.
     const target = resolveTrustedSpecPath(
@@ -1145,7 +1146,7 @@ function countOccurrences(haystack: string, needle: string): number {
  * there was nothing to delete.
  *
  * Gated by the caller on the change's `retire_capabilities` marker, so the one
- * archive action that removes a file from `openspec/specs/` is always something
+ * archive action that removes a file from `tspec/specs/` is always something
  * the author asked for rather than something inferred from a delta's shape. The
  * file is recoverable from git, which the report names; applying REMOVED already
  * deletes requirement content from a main spec, so deleting the spec once
@@ -1264,7 +1265,7 @@ export async function retireSpec(
     await pruneEmptyDirs(path.dirname(update.target), mainSpecsDir);
   }
 
-  const nominal = options.displayPath ?? `openspec/specs/${update.id}/${specFilenameFor(format)}`;
+  const nominal = options.displayPath ?? `tspec/specs/${update.id}/${specFilenameFor(format)}`;
   if (!options.silent) {
     console.log(`Retiring ${nominal}: all requirements removed.`);
   }
@@ -1310,7 +1311,7 @@ async function isInsideRealDir(realPath: string, dir: string): Promise<boolean> 
  * Not race-free: an attacker who can swap an ancestor between the check and the
  * `rmdir` could get an empty directory outside the root removed. Closing that
  * needs fd-relative syscalls Node does not expose, and it requires local write
- * access to `openspec/specs` during an archive.
+ * access to `tspec/specs` during an archive.
  */
 export async function pruneEmptyDirs(startDir: string, boundaryDir: string): Promise<void> {
   let boundary: string;
@@ -1409,7 +1410,7 @@ export async function writeUpdatedSpec(
   if (options.silent) return;
 
   const specName = update.id;
-  console.log(`Applying changes to ${options.displayPath ?? `openspec/specs/${specName}/${specFilenameFor(format)}`}:`);
+  console.log(`Applying changes to ${options.displayPath ?? `tspec/specs/${specName}/${specFilenameFor(format)}`}:`);
   if (counts.added) console.log(`  + ${counts.added} added`);
   if (counts.modified) console.log(`  ~ ${counts.modified} modified`);
   if (counts.removed) console.log(`  - ${counts.removed} removed`);

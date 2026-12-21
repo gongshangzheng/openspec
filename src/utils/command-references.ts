@@ -81,7 +81,7 @@ const SKILL_INVOCATION_PREFIX: Record<string, string> = {
  * supports separate command files, but its skills use description matching.
  * Rovo Dev's `/skills` only manages skills (see docs/supported-tools.md).
  * Skill references for these tools are spelled as prose ("the openspec-propose
- * skill") so skills-only delivery does not advertise unregistered commands.
+ * skill") so skills-only output does not advertise unregistered commands.
  */
 const NATURAL_LANGUAGE_SKILL_TOOLS = new Set<string>(['gsd', 'rovodev', 'codeassistant']);
 
@@ -181,14 +181,12 @@ export function getSkillReferenceTransformer(toolId: string): (text: string) => 
  * command that does not exist.
  *
  * @param toolId - The AI tool identifier (e.g. 'claude', 'opencode', 'pi')
- * @param _delivery - The `delivery` setting, which no longer changes anything
- * @param _capability - The tool's command surface capability, likewise
+ * @param _capability - The tool's command surface capability
  * @param _invocation - How the tool's commands were invoked, likewise
  * @returns The transformer to pass to generateSkillContent
  */
 export function getTransformerForTool(
   toolId: string,
-  _delivery: 'both' | 'skills' | 'commands',
   _capability: CommandSurfaceCapability,
   _invocation: CommandInvocation | undefined
 ): ((text: string) => string) | undefined {

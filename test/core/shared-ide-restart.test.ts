@@ -1,35 +1,28 @@
 import { describe, expect, it } from 'vitest';
-
 import {
   formatIdeRestart,
   resolveIdeRestartSurface,
 } from '../../src/core/shared/ide-restart.js';
 
 describe('resolveIdeRestartSurface', () => {
-  it('names skills for an IDE-resident tool under every delivery setting (2.0 has no commands)', () => {
-    for (const delivery of ['both', 'skills', 'commands'] as const) {
-      expect(resolveIdeRestartSurface(['cursor'], delivery), delivery).toBe('skills');
-    }
+  it('names skills for IDE-resident tools', () => {
+    expect(resolveIdeRestartSurface(['cursor'])).toBe('skills');
   });
 
-  it('stays silent for CLI-resident tools, which pick files up immediately', () => {
-    expect(resolveIdeRestartSurface(['claude'], 'both')).toBeNull();
-    expect(resolveIdeRestartSurface(['codex'], 'skills')).toBeNull();
-  });
-
-  it('handles duplicates and empty input', () => {
-    expect(resolveIdeRestartSurface(['cursor', 'cursor', 'claude'], 'both')).toBe('skills');
-    expect(resolveIdeRestartSurface([], 'both')).toBeNull();
+  it('returns null for CLI tools or no tools', () => {
+    expect(resolveIdeRestartSurface(['claude'])).toBeNull();
+    expect(resolveIdeRestartSurface(['codex'])).toBeNull();
+    expect(resolveIdeRestartSurface(['cursor', 'cursor', 'claude'])).toBe('skills');
+    expect(resolveIdeRestartSurface([])).toBeNull();
   });
 });
 
 describe('formatIdeRestart', () => {
-  it('produces the same sentence init and update both print', () => {
-    expect(formatIdeRestart(['cursor'], 'both')).toBe('Restart your IDE to refresh skills.');
-    expect(formatIdeRestart(['cursor'], 'commands')).toBe('Restart your IDE to refresh skills.');
+  it('formats the restart line for IDE-resident tools', () => {
+    expect(formatIdeRestart(['cursor'])).toBe('Restart your IDE to refresh skills.');
   });
 
-  it('returns null when no restart is needed', () => {
-    expect(formatIdeRestart(['claude'], 'both')).toBeNull();
+  it('returns null for CLI tools', () => {
+    expect(formatIdeRestart(['claude'])).toBeNull();
   });
 });

@@ -52,7 +52,6 @@ interface ExecuteOptions {
   interactive?: boolean; // Commander sets this to false when --no-interactive is used
   concurrency?: string;
   store?: string;
-  storePath?: string;
 }
 
 interface BulkItemResult {
@@ -204,7 +203,7 @@ export class ValidateCommand {
 
   /**
    * Resolve change IDs by directory existence within the resolved root — the
-   * same rule `openspec status`/`instructions` use (`getAvailableChanges`) —
+   * same rule `tspec status`/`instructions` use (`getAvailableChanges`) —
    * rather than requiring `proposal.md`. This lets `validate` resolve a
    * scaffolded or still-authoring change that the sibling commands already
    * resolve (#1182). Sorted to preserve the prior `getActiveChangeIds` ordering.
@@ -573,7 +572,7 @@ export class ValidateCommand {
     // bullets below would point at a directory that is not the change (#1846).
     const nestedIssue = issues.some(i => i.message.includes(NESTED_CHANGE_ISSUE_MARKER));
     if (type === 'change' && nestedIssue) {
-      bullets.push('- Move each nested change directly under openspec/changes/, folding the namespace into its name');
+      bullets.push('- Move each nested change directly under tspec/changes/, folding the namespace into its name');
       bullets.push('- Only specs may be nested by domain; change directories are always flat');
     } else if (type === 'change' && taskModelIssue) {
       bullets.push('- Align task_model in .openspec.yaml and #+TSPEC_TASK_MODEL: in tasks.org (allowed values: leaf-v1, workflow-v1)');
@@ -588,7 +587,7 @@ export class ValidateCommand {
       bullets.push('- Ensure change has deltas in specs/: use headers ## ADDED/MODIFIED/REMOVED/RENAMED Requirements');
       bullets.push('- For FSM deltas in fsms/*.mmd: use %% ADDED/MODIFIED/REMOVED section headers');
       bullets.push('- Each requirement MUST include at least one #### Scenario: block');
-      bullets.push(`- Debug parsed deltas: ${withStoreFlag(root, `tspec change show ${id} --json --deltas-only`)}`);
+      bullets.push(`- Debug parsed deltas: ${withStoreFlag(root, `tspec change show ${id} --json`)}`);
     } else {
       bullets.push('- Ensure spec includes ## Purpose and ## Requirements sections');
       bullets.push('- Each requirement MUST include at least one #### Scenario: block');

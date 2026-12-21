@@ -32,8 +32,8 @@ describe('setup documentation', () => {
     // 2.0 installs skills only: the recovery is a plain update, never a
     // command path or a delivery switch.
     expect(SETUP).not.toContain(`\`${claudeCommandPath}\``);
-    expect(SETUP).not.toContain('openspec config set delivery');
-    expect(SETUP).toContain('openspec update');
+    expect(SETUP).not.toContain('tspec config set delivery');
+    expect(SETUP).toContain('tspec update');
     expect(SETUP).toContain('`/openspec-propose`');
   });
 

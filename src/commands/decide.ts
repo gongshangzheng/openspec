@@ -25,7 +25,6 @@ export interface DecideOptions {
   option?: string[];
   json?: boolean;
   store?: string;
-  storePath?: string;
   cwd?: string;
 }
 

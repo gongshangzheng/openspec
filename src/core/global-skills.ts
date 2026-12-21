@@ -100,7 +100,7 @@ export async function installGlobalSkills(input: GlobalInstallInput) {
         return removedSkills.map(name => path.join(dir, name)).filter(spot => lstatSync(spot, { throwIfNoEntry: false }));
       }))];
       if (left.length) {
-        throw new Error(`Could not remove ${left.join(', ')}. Remove ${left.length === 1 ? 'it' : 'them'} by hand, then run openspec update again.`);
+        throw new Error(`Could not remove ${left.join(', ')}. Remove ${left.length === 1 ? 'it' : 'them'} by hand, then run tspec update again.`);
       }
     }
     return { skills, removedSkills, unchanged };
@@ -158,7 +158,7 @@ async function withGlobalSkillsLock<T>(work: () => Promise<T>): Promise<T> {
     }
     if (Date.now() > deadline) {
       throw new Error(
-        'Another openspec run is still changing the skills for this machine. Run this again when it has finished. ' +
+        'Another tspec run is still changing the skills for this machine. Run this again when it has finished. ' +
           `If no other run is going, delete ${lock}`
       );
     }
@@ -184,7 +184,7 @@ export function describeRemovedSkills(names: readonly string[], done = true): st
   const one = names.length === 1;
   return (
     `${done ? 'Removed' : 'Update will remove'} ${names.length} skill${one ? '' : 's'} your workflow profile doesn't include: ` +
-    `${names.join(', ')}. To keep ${one ? 'it' : 'them'}, add ${one ? 'its workflow' : 'their workflows'} with: openspec config profile`
+    `${names.join(', ')}. To keep ${one ? 'it' : 'them'}, add ${one ? 'its workflow' : 'their workflows'} with: tspec config profile`
   );
 }
 

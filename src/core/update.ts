@@ -22,7 +22,6 @@ import {
 import { keepsProjectSkills, rememberProjectSkills } from './project-skills-scope.js';
 import { expectedSkillFiles, projectSkillText } from './skill-installer.js';
 import { isInteractive } from '../utils/interactive.js';
-import { getGlobalConfig, type Delivery } from './global-config.js';
 import { ROUTER_WORKFLOW, SKILL_WORKFLOWS } from './profiles.js';
 import { getAvailableTools } from './available-tools.js';
 import {
@@ -149,7 +148,7 @@ export class UpdateCommand {
 
   /**
    * Refreshes OpenSpec skills and commands for all configured tools,
-   * regenerating artifacts according to the effective profile and delivery mode.
+   * regenerating artifacts according to the effective profile.
    *
    * @param projectPath - Path to the project root containing the openspec directory
    */
@@ -303,9 +302,7 @@ export class UpdateCommand {
       throw new Error(`No torcho-spec directory found at ${openspecPath}. Run 'tspec init' first.`);
     }
 
-    // 2. Read global config for delivery and target the single tspec skill.
-    const globalConfig = getGlobalConfig();
-    const delivery: Delivery = globalConfig.delivery ?? 'both';
+    // 2. Target the single tspec skill.
     const desiredWorkflows: readonly (typeof SKILL_WORKFLOWS)[number][] = [ROUTER_WORKFLOW];
     this.settledWorkflows = desiredWorkflows;
 
@@ -329,7 +326,7 @@ export class UpdateCommand {
       await this.syncConfiguredHostAdapters(resolvedProjectPath, configuredTools);
       if (this.hasGlobalSkills) return;
       this.log(chalk.yellow('No configured tools found.'));
-      this.log(chalk.dim('Run "openspec init" to set up tools.'));
+      this.log(chalk.dim('Run "tspec init" to set up tools.'));
       return;
     }
 
@@ -350,7 +347,6 @@ export class UpdateCommand {
     const toolsNeedingConfigSync = getToolsNeedingProfileSync(
       resolvedProjectPath,
       desiredWorkflows,
-      delivery,
       configuredTools,
       this.view
     );
@@ -394,7 +390,6 @@ export class UpdateCommand {
     }
     this.log();
 
-    // 9. (Skills only: there is no command delivery to decide.)
     // 10. Update tools (all if force, otherwise only those needing update)
     const toolsToUpdate = this.force ? configuredTools : [...toolsToUpdateSet];
     const updatedTools: string[] = [];
@@ -477,7 +472,7 @@ export class UpdateCommand {
 
     this.log();
     const affectedToolIds = [...new Set(updatedToolIds)];
-    const restartHint = formatIdeRestart(affectedToolIds, delivery);
+    const restartHint = formatIdeRestart(affectedToolIds);
     if (restartHint) {
       this.log(chalk.dim(restartHint));
     }
@@ -566,7 +561,7 @@ export class UpdateCommand {
       if (includesGitHubCopilot(configuredTools)) {
         // Cloud files are opt-in (see cloud-agent.ts). `update` never prompts,
         // so it only refreshes files the user has already opted into (via
-        // `openspec init` or a `githubCopilot.cloudAgent: true` config), or that
+        // `tspec init` or a `githubCopilot.cloudAgent: true` config), or that
         // a pre-opt-in project already has. Opting in is a deliberate init/config
         // step, never a silent side effect of running update.
         if (await isCopilotCloudEnabled(projectPath)) {
@@ -576,7 +571,7 @@ export class UpdateCommand {
             this.log(
               chalk.dim(
                 `Left your existing ${collisions.join(' and ')} untouched — add the OpenSpec ` +
-                  `install step by hand so the Copilot cloud agent can run openspec.`
+                  `install step by hand so the Copilot cloud agent can run tspec.`
               )
             );
           }
@@ -597,7 +592,7 @@ export class UpdateCommand {
         } else if (isInteractive()) {
           this.log(
             chalk.dim(
-              "GitHub Copilot cloud coding-agent files are available (opt-in). Enable with 'openspec init --copilot-cloud'."
+              "GitHub Copilot cloud coding-agent files are available (opt-in). Enable with 'tspec init --copilot-cloud'."
             )
           );
         }
@@ -731,7 +726,7 @@ export class UpdateCommand {
       this.log();
       this.log(
         chalk.yellow(
-          `Detected new ${toolNoun}: ${newToolNames.join(', ')}. Run 'openspec init' to add ${pronoun}.`
+          `Detected new ${toolNoun}: ${newToolNames.join(', ')}. Run 'tspec init' to add ${pronoun}.`
         )
       );
     }

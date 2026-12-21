@@ -193,7 +193,7 @@ describe('openspec -C on every root-scoped command', () => {
     const listDiagnostic = listPayload.status[0];
     expect(listDiagnostic.code).toBe('no_openspec_root');
     expect(listDiagnostic.message).toContain(empty);
-    expect(listDiagnostic.fix).toContain('openspec init');
+    expect(listDiagnostic.fix).toContain('tspec init');
 
     const archive = await runCLI(['archive', 'beta', '--json', '-C', empty], { cwd: a, env });
     expect(archive.exitCode).not.toBe(0);

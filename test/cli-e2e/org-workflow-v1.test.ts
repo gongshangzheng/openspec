@@ -484,7 +484,7 @@ describe('workflow-v1 CLI end-to-end without torcho', () => {
       { cwd: root }
     );
     expect(protectedEdit.exitCode).toBe(1);
-    expect(combined(protectedEdit)).toContain(':ROUND: is maintained by the CLI and cannot be edited.');
+    expect(combined(protectedEdit)).toContain("unknown option '--round'");
     expect(fs.readFileSync(maxTasksPath)).toEqual(beforeEdit);
 
     const firstRevision = await expectJson([
@@ -622,7 +622,7 @@ describe('workflow-v1 CLI end-to-end without torcho', () => {
       '- Review accepted',
     ]);
 
-    const both = await runCLI(['validate', 'rev-both', '--strict', '--json'], { cwd: root });
+    const both = await runCLI(['change', 'validate', 'rev-both', '--strict', '--json'], { cwd: root });
     expect(both.exitCode).toBe(1);
     const bothIssues = JSON.parse(both.stdout).items[0].issues as Array<{ level: string; message: string }>;
     expect(
@@ -633,7 +633,7 @@ describe('workflow-v1 CLI end-to-end without torcho', () => {
       )
     ).toBe(true);
 
-    const neither = await runCLI(['validate', 'rev-neither', '--strict', '--json'], { cwd: root });
+    const neither = await runCLI(['change', 'validate', 'rev-neither', '--strict', '--json'], { cwd: root });
     expect(neither.exitCode).toBe(1);
     const neitherIssues = JSON.parse(neither.stdout).items[0].issues as Array<{ level: string; message: string }>;
     expect(

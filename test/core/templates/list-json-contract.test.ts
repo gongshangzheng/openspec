@@ -23,15 +23,15 @@ describe('workflow list --json field usage', () => {
 
     for (const body of bodies) {
       const picker = body.slice(body.indexOf('1. **Select the change**'), body.indexOf('2. **'));
-      expect(picker).toContain('openspec list --json');
+      expect(picker).toContain('tspec list --json');
       expect(picker).toContain('- Change name');
       expect(picker).toContain('- Status');
       expect(picker).toContain('`lastModified`');
       expect(picker).not.toMatch(/schema/i);
-      expect(picker).not.toContain('openspec status');
+      expect(picker).not.toContain('tspec status');
 
       const status = body.slice(body.indexOf('2. **'), body.indexOf('3. **'));
-      expect(status).toContain('openspec status --change "<name>" --json');
+      expect(status).toContain('tspec status --change "<name>" --json');
       expect(status).toContain('`schemaName`');
     }
   });
@@ -46,10 +46,10 @@ describe('workflow list --json field usage', () => {
       const picker = body.slice(body.indexOf('2. **'), body.indexOf('3. **'));
       expect(picker).toContain('Show each change name and task status from the list output');
       expect(picker).not.toMatch(/schema/i);
-      expect(picker).not.toContain('openspec status');
+      expect(picker).not.toContain('tspec status');
 
       const status = body.slice(body.indexOf('3. **'), body.indexOf('4. **'));
-      expect(status).toContain('openspec status --change "<name>" --json');
+      expect(status).toContain('tspec status --change "<name>" --json');
       expect(status).toContain('`schemaName`');
     }
   });

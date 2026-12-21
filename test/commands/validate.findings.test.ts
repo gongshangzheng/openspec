@@ -33,14 +33,14 @@ describe('validate findings reports', () => {
   }
 
   async function seed(): Promise<void> {
-    await write('openspec/changes/a-clean/specs/example/spec.md', delta());
-    await write('openspec/changes/b-warning/specs/example/spec.md', delta('The feature returns its documented result.'));
-    await write('openspec/changes/c-info/specs/example/spec.md', `${delta()}\n### Notes\nNon-requirement notes.\n`);
+    await write('tspec/changes/a-clean/specs/example/spec.md', delta());
+    await write('tspec/changes/b-warning/specs/example/spec.md', delta('The feature returns its documented result.'));
+    await write('tspec/changes/c-info/specs/example/spec.md', `${delta()}\n### Notes\nNon-requirement notes.\n`);
     await fs.mkdir(path.join(root.changesDir, 'd-error'));
-    await write('openspec/specs/clean/spec.md', `## Purpose\nThis specification defines a deterministic example for testing validation output contracts.\n\n## Requirements\n${delta().replace('## ADDED Requirements\n', '')}`);
-    await write('openspec/specs/error/spec.md', '# Invalid specification\n');
-    await write('openspec/changes/archive/a-clean/tasks.md', '- [x] 1.1 Done\n');
-    await write('openspec/changes/archive/b-error/tasks.md', '- [ ] 1.1 Pending\n');
+    await write('tspec/specs/clean/spec.md', `## Purpose\nThis specification defines a deterministic example for testing validation output contracts.\n\n## Requirements\n${delta().replace('## ADDED Requirements\n', '')}`);
+    await write('tspec/specs/error/spec.md', '# Invalid specification\n');
+    await write('tspec/changes/archive/a-clean/tasks.md', '- [x] 1.1 Done\n');
+    await write('tspec/changes/archive/b-error/tasks.md', '- [ ] 1.1 Pending\n');
   }
 
   async function run(options: Options, item?: string) {
@@ -63,15 +63,15 @@ describe('validate findings reports', () => {
     directory = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-findings-'));
     root = {
       path: directory,
-      changesDir: path.join(directory, 'openspec', 'changes'),
-      specsDir: path.join(directory, 'openspec', 'specs'),
-      archiveDir: path.join(directory, 'openspec', 'changes', 'archive'),
+      changesDir: path.join(directory, 'tspec', 'changes'),
+      specsDir: path.join(directory, 'tspec', 'specs'),
+      archiveDir: path.join(directory, 'tspec', 'changes', 'archive'),
       defaultSchema: 'spec-driven',
       source: 'nearest',
     };
     await fs.mkdir(root.changesDir, { recursive: true });
     await fs.mkdir(root.specsDir, { recursive: true });
-    await fs.writeFile(path.join(directory, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
+    await fs.writeFile(path.join(directory, 'tspec', 'config.yaml'), 'schema: spec-driven\n');
     vi.mocked(resolveRootForCommand).mockReset().mockResolvedValue(root);
     vi.mocked(ora).mockClear();
     vi.spyOn(console, 'log').mockImplementation((...args) => stdout.push(args.join(' ')));
@@ -138,7 +138,7 @@ describe('validate findings reports', () => {
   });
 
   it.each([false, true])('preserves warning-only exit status without errors (strict=%s)', async (strict) => {
-    await write('openspec/changes/warning/specs/example/spec.md', delta('The feature returns its documented result.'));
+    await write('tspec/changes/warning/specs/example/spec.md', delta('The feature returns its documented result.'));
     const full = await json({ changes: true, strict });
     const findings = await json({ changes: true, strict, report: 'findings' });
     expect(findings.document.itemFindings).toHaveLength(1);
@@ -147,7 +147,7 @@ describe('validate findings reports', () => {
   });
 
   it('keeps an INFO-only strict run successful while displaying its finding', async () => {
-    await write('openspec/changes/info/specs/example/spec.md', `${delta()}\n### Notes\nNon-requirement notes.\n`);
+    await write('tspec/changes/info/specs/example/spec.md', `${delta()}\n### Notes\nNon-requirement notes.\n`);
     const findings = await json({ changes: true, strict: true, report: 'findings' });
     expect(findings.document.itemFindings).toHaveLength(1);
     expect(findings.document.itemFindings[0].issues[0].level).toBe('INFO');
@@ -160,7 +160,7 @@ describe('validate findings reports', () => {
     const human = await run({ all: true, report: 'findings' });
     expect(human.stdout[0]).toMatch(/^Scope:/);
     expect(human.stdout[1]).toMatch(/^Totals:/);
-    expect(human.stdout[2]).toMatch(/^Details: openspec validate d-error --type change/);
+    expect(human.stdout[2]).toMatch(/^Details: tspec change validate d-error/);
     expect(human.stdout).toHaveLength(3);
     const errorText = human.stderr.join('\n');
     expect(errorText).not.toContain('change/a-clean');
@@ -173,7 +173,8 @@ describe('validate findings reports', () => {
       expect(errorText.split(heading)).toHaveLength(2);
       offset = headingOffset;
       for (const issue of item.issues) {
-        const issueOffset = errorText.indexOf(`[${issue.level}] ${issue.path}: ${issue.message}`, offset + 1);
+        const location = issue.line !== undefined ? `${issue.path}:${issue.line}` : issue.path;
+        const issueOffset = errorText.indexOf(`[${issue.level}] ${location}: ${issue.message}`, offset + 1);
         expect(issueOffset).toBeGreaterThan(offset);
         offset = issueOffset;
       }
@@ -200,7 +201,7 @@ describe('validate findings reports', () => {
   });
 
   it('distinguishes a clean non-empty scope from an empty scope', async () => {
-    await write('openspec/changes/clean/specs/example/spec.md', delta());
+    await write('tspec/changes/clean/specs/example/spec.md', delta());
     const result = await json({ changes: true, report: 'findings' });
     expect(result.document.report).toMatchObject({ returnedItems: 0, totalItems: 1, scope: 'changes' });
     expect(result.document.itemFindings).toEqual([]);
@@ -260,8 +261,8 @@ describe('validate findings reports', () => {
 
   describe('a namespace folder holding nested changes (#1846)', () => {
     async function seedNamespaceFolder(): Promise<void> {
-      await write('openspec/changes/mobile/refresh-token/proposal.md', '# Refresh token\n');
-      await write('openspec/changes/mobile/refresh-token/specs/example/spec.md', delta());
+      await write('tspec/changes/mobile/refresh-token/proposal.md', '# Refresh token\n');
+      await write('tspec/changes/mobile/refresh-token/specs/example/spec.md', delta());
     }
 
     it('reports the nesting instead of a missing delta, in the bulk sweep', async () => {
@@ -297,12 +298,12 @@ describe('validate findings reports', () => {
       const result = await run({}, 'mobile');
 
       const output = result.stderr.join('\n');
-      expect(output).toContain('Move each nested change directly under openspec/changes/');
+      expect(output).toContain('Move each nested change directly under tspec/changes/');
       expect(output).not.toContain('ADDED/MODIFIED/REMOVED/RENAMED Requirements');
     });
 
     it('leaves an ordinary change with delta specs untouched', async () => {
-      await write('openspec/changes/add-auth/specs/example/spec.md', delta());
+      await write('tspec/changes/add-auth/specs/example/spec.md', delta());
 
       const { document } = await json({ changes: true });
 

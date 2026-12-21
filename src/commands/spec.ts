@@ -34,7 +34,6 @@ export interface ShowOptions {
   requirement?: string; // JSON only
   noInteractive?: boolean;
   store?: string;
-  storePath?: string;
   rootOutput?: RootOutput;
 }
 
@@ -152,7 +151,7 @@ export async function specShowCommand(
 ): Promise<void> {
   try {
     const root = await resolveRootForCommand(
-      { store: options.store, storePath: options.storePath },
+      { store: options.store },
       {
         json: options.json,
         failurePayload: { status: [] },
@@ -174,10 +173,10 @@ export async function specShowCommand(
   }
 }
 
-export async function specListCommand(options: { json?: boolean; long?: boolean; store?: string; storePath?: string } = {}): Promise<void> {
+export async function specListCommand(options: { json?: boolean; long?: boolean; store?: string } = {}): Promise<void> {
   try {
     const root = await resolveRootForCommand(
-      { store: options.store, storePath: options.storePath },
+      { store: options.store },
       {
         json: options.json,
         failurePayload: { specs: [], root: null },
@@ -212,10 +211,10 @@ export async function specListCommand(options: { json?: boolean; long?: boolean;
   }
 }
 
-export async function specSearchCommand(query: string, options: { json?: boolean; store?: string; storePath?: string } = {}): Promise<void> {
+export async function specSearchCommand(query: string, options: { json?: boolean; store?: string } = {}): Promise<void> {
   try {
     const root = await resolveRootForCommand(
-      { store: options.store, storePath: options.storePath },
+      { store: options.store },
       {
         json: options.json,
         failurePayload: { hits: [], root: null },

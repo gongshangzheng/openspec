@@ -133,7 +133,7 @@ const HARD_BREAK_PATTERN = /(?<!\\)(?:\\\\)*\\$/;
  * A task's text is its whole first paragraph, the way Markdown renders a
  * wrapped list item: each following line that does not end the paragraph is
  * joined onto the description with a single space. Reading the checkbox line
- * alone cut a wrapped task off at its first newline, so `openspec instructions
+ * alone cut a wrapped task off at its first newline, so `tspec instructions
  * apply` handed the agent half a sentence while the count still looked right
  * (#2227). A hard line break's trailing `\` is dropped before the join.
  * Counting is unaffected: a continuation line is never itself a task.

@@ -10,10 +10,7 @@ import {
   resolveRootForCommand,
   RootSelectionError,
 } from '../../src/core/root-selection.js';
-import {
-  writeStoreMetadataState,
-  writeStoreRegistryState,
-} from '../../src/core/store/foundation.js';
+import { writeStoreMetadataState, writeStoreRegistryState } from '../helpers/store-registration.js';
 import { saveGlobalConfig } from '../../src/core/global-config.js';
 import { envWithoutGitRepoLocation } from '../../src/core/store/git.js';
 import { createFakeTool } from '../helpers/fake-tool.js';
@@ -150,13 +147,12 @@ describe('resolveOpenSpecRoot', () => {
     expect(error.message).toContain('team-context');
   });
 
-  it('rejects --store when no stores are registered without suggesting --store-path', async () => {
+  it('rejects --store when no stores are registered', async () => {
     const error = await expectRootSelectionError(
       resolveOpenSpecRoot({ store: 'team-context', globalDataDir }),
       'no_registered_stores'
     );
     expect(error.message).not.toContain('--store-path');
-    expect(error.diagnostic.fix).not.toContain('--store-path');
   });
 
   it('rejects an invalid store id format before registry lookup', async () => {
@@ -200,15 +196,6 @@ describe('resolveOpenSpecRoot', () => {
       'store_identity_mismatch'
     );
     expect(error.diagnostic.fix).toContain('tspec doctor');
-  });
-
-  it('rejects --store-path deliberately with register guidance', async () => {
-    const error = await expectRootSelectionError(
-      resolveOpenSpecRoot({ storePath: '/somewhere', globalDataDir }),
-      'store_path_not_supported'
-    );
-    expect(error.message).toContain('registered store');
-    expect(error.message).toContain('--store <id>');
   });
 
   it('resolves the nearest tspec root without --store', async () => {
@@ -265,7 +252,7 @@ describe('resolveOpenSpecRoot', () => {
     );
     expect(error.message).toContain('team-context');
     expect(error.message).toContain('--store <id>');
-    expect(error.message).toContain('openspec init');
+    expect(error.message).toContain('tspec init');
     // No scaffolding happened.
     expect(fs.existsSync(path.join(appRepo, 'tspec'))).toBe(false);
   });

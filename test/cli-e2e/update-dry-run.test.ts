@@ -9,7 +9,7 @@ import { runCLI } from '../helpers/run-cli.js';
  * pipe, so stdout must hold exactly one JSON document - on success and on
  * failure - and the exit code must say which.
  */
-describe('openspec update --dry-run --json over a pipe', () => {
+describe('tspec update --dry-run --json over a pipe', () => {
   let tempRoot: string;
 
   beforeEach(async () => {

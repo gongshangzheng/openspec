@@ -128,7 +128,7 @@ export class FileSystemUtils {
   /**
    * Like assertPathWithin, but a targetPath that is itself a symlink may
    * resolve outside allowedDirectory, so a project can keep a managed
-   * directory (for example openspec/changes) in another repository. Its parent
+   * directory (for example tspec/changes) in another repository. Its parent
    * must still be confined and the link must resolve to an existing path.
    */
   static assertPathWithinAllowingLinkedLeaf(allowedDirectory: string, targetPath: string): void {

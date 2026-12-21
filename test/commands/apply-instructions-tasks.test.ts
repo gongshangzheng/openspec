@@ -310,7 +310,7 @@ ${tracked ? '  tracks: checklist.md\n' : ''}`
     expect(instructions.progress).toEqual({ total: 3, complete: 1, remaining: 2 });
   });
 
-  it('reports the totals openspec list reports for the same change', async () => {
+  it('reports the totals tspec list reports for the same change', async () => {
     writeTasks(
       ['## 1. Implementation', '- [x] 1.1 Parent task', '  - [ ] 1.1.1 Unfinished sub-task', ''].join(
         '\n'
@@ -318,7 +318,7 @@ ${tracked ? '  tracks: checklist.md\n' : ''}`
     );
 
     const instructions = await generateApplyInstructions(tempDir, 'my-change');
-    // `openspec list` reads progress through getTaskProgressForChange, not the
+    // `tspec list` reads progress through getTaskProgressForChange, not the
     // apply parser. The two must not disagree about the same file.
     const listProgress = await getTaskProgressForChange(
       path.join(tempDir, 'openspec', 'changes'),
@@ -345,7 +345,7 @@ ${tracked ? '  tracks: checklist.md\n' : ''}`
   });
 
   it('counts a text-less checkbox toward progress even though it lists none', async () => {
-    // Progress must not disagree with `openspec list` or archive's gate just
+    // Progress must not disagree with `tspec list` or archive's gate just
     // because a line carries no text an agent could act on: hiding the row is
     // presentation, dropping it from the count would understate the work left.
     writeTasks('## 1. Implementation\n- [x] 1.1 Real task\n- [ ]   \n');
@@ -486,7 +486,7 @@ describe('apply role contracts', () => {
     const instructions = await generateApplyInstructions(tempDir, 'role-change');
 
     expect(instructions.role).toBe('solo');
-    expect(instructions.roleContract).toContain('openspec task done');
+    expect(instructions.roleContract).toContain('tspec task done');
   });
 
   it('scopes the executor card to implementation plus a three-part report', async () => {
@@ -496,7 +496,7 @@ describe('apply role contracts', () => {
     const contract = instructions.roleContract ?? '';
 
     expect(contract).toContain('tasks.org');
-    expect(contract).toContain('openspec task done');
+    expect(contract).toContain('tspec task done');
     expect(contract).toContain('abort');
     expect(contract).toContain('reopen');
     expect(contract).toContain('evidence');
@@ -523,8 +523,8 @@ describe('apply role contracts', () => {
 
     expect(contract).toContain(':FILES:');
     expect(contract).toContain(':RESOURCES:');
-    expect(contract).toContain('openspec task evidence');
-    expect(contract).toContain('openspec task reopen');
+    expect(contract).toContain('tspec task evidence');
+    expect(contract).toContain('tspec task reopen');
   });
 
   it('rejects an unknown role and lists the valid choices', async () => {

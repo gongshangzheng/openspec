@@ -7,7 +7,7 @@ structure is the page index in [README.md](README.md).
 |---|---|
 | README.md (index) | `start/overview.md`, rewritten as pitch and routing |
 | getting-started.md | `start/quickstart.md` |
-| installation.md | split: `start/installation.md` (machine-level: matrix, update, uninstall) · `start/setup.md` (project-level: init, what init writes, skills-vs-commands delivery, stores router) |
+| installation.md | split: `start/installation.md` (machine-level: matrix, update, uninstall) · `start/setup.md` (project-level: init, what init writes, stores router) |
 | how-commands-work.md | `start/quickstart.md` (inline labels) · `help/faq.md` · `help/troubleshooting.md` |
 | existing-projects.md | `guides/existing-codebases.md` ("Existing codebases"); walkthrough half to `start/quickstart.md` |
 | overview.md | `guides/concepts.md` |

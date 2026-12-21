@@ -96,7 +96,7 @@ export function inspectRelationships(input: InspectRelationshipsInput): Relation
       warning(
         'pointer_declarations_inert',
         `${input.inertPointerDeclarations.filePath} declares ${input.inertPointerDeclarations.fields.join(' and ')}, but commands read the resolved store's config — these declarations are inert.`,
-        `Move the ${input.inertPointerDeclarations.fields.join('/')} declarations into the store's openspec/config.yaml.`
+        `Move the ${input.inertPointerDeclarations.fields.join('/')} declarations into the store's tspec/config.yaml.`
       )
     );
   }

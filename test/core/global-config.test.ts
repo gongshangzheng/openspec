@@ -12,7 +12,7 @@ import {
   GLOBAL_CONFIG_DIR_NAME,
   GLOBAL_CONFIG_FILE_NAME
 } from '../../src/core/global-config.js';
-import type { Profile, Delivery } from '../../src/core/global-config.js';
+import type { Profile } from '../../src/core/global-config.js';
 
 describe('global-config', () => {
   let tempDir: string;
@@ -139,7 +139,7 @@ describe('global-config', () => {
 
       const config = getGlobalConfig();
 
-      expect(config).toEqual({ featureFlags: {}, profile: 'core', delivery: 'skills' });
+      expect(config).toEqual({ profile: 'core' });
     });
 
     it('should not create directory when reading non-existent config', () => {
@@ -158,12 +158,14 @@ describe('global-config', () => {
 
       fs.mkdirSync(configDir, { recursive: true });
       fs.writeFileSync(configPath, JSON.stringify({
-        featureFlags: { testFlag: true, anotherFlag: false }
+        profile: 'custom',
+        workflows: ['propose', 'apply']
       }));
 
       const config = getGlobalConfig();
 
-      expect(config.featureFlags).toEqual({ testFlag: true, anotherFlag: false });
+      expect(config.profile).toBe('custom');
+      expect(config.workflows).toEqual(['propose', 'apply']);
     });
 
     it('should return defaults for invalid JSON', () => {
@@ -176,7 +178,7 @@ describe('global-config', () => {
 
       const config = getGlobalConfig();
 
-      expect(config).toEqual({ featureFlags: {}, profile: 'core', delivery: 'skills' });
+      expect(config).toEqual({ profile: 'core' });
     });
 
     it('should log warning for invalid JSON', () => {
@@ -201,7 +203,6 @@ describe('global-config', () => {
 
       fs.mkdirSync(configDir, { recursive: true });
       fs.writeFileSync(configPath, JSON.stringify({
-        featureFlags: { x: true },
         unknownField: 'preserved',
         futureOption: 123
       }));
@@ -220,61 +221,51 @@ describe('global-config', () => {
       // Config with only some fields
       fs.mkdirSync(configDir, { recursive: true });
       fs.writeFileSync(configPath, JSON.stringify({
-        featureFlags: { customFlag: true }
+        profile: 'custom'
       }));
 
       const config = getGlobalConfig();
 
-      // Should have the custom flag
-      expect(config.featureFlags?.customFlag).toBe(true);
+      expect(config.profile).toBe('custom');
+      expect(config.workflows).toBeUndefined();
     });
 
     describe('schema evolution', () => {
-      it('should add default profile and delivery when loading old config without them', () => {
+      it('should add default profile when loading old config without it', () => {
         process.env.XDG_CONFIG_HOME = tempDir;
         const configDir = path.join(tempDir, 'tspec');
         const configPath = path.join(configDir, 'config.json');
 
-        // Simulate a pre-existing config that only has featureFlags
         fs.mkdirSync(configDir, { recursive: true });
-        fs.writeFileSync(configPath, JSON.stringify({
-          featureFlags: { existingFlag: true }
-        }));
+        fs.writeFileSync(configPath, JSON.stringify({ workflows: ['explore'] }));
 
         const config = getGlobalConfig();
 
         expect(config.profile).toBe('core');
-        expect(config.delivery).toBe('skills');
-        expect(config.workflows).toBeUndefined();
-        expect(config.featureFlags?.existingFlag).toBe(true);
+        expect(config.workflows).toEqual(['explore']);
       });
 
-      it('should preserve explicit profile and delivery values from config', () => {
+      it('should preserve explicit profile values from config', () => {
         process.env.XDG_CONFIG_HOME = tempDir;
         const configDir = path.join(tempDir, 'tspec');
         const configPath = path.join(configDir, 'config.json');
 
         fs.mkdirSync(configDir, { recursive: true });
         fs.writeFileSync(configPath, JSON.stringify({
-          featureFlags: {},
           profile: 'custom',
-          delivery: 'skills',
           workflows: ['propose', 'review']
         }));
 
         const config = getGlobalConfig();
 
         expect(config.profile).toBe('custom');
-        expect(config.delivery).toBe('skills');
         expect(config.workflows).toEqual(['propose', 'review']);
       });
 
       it('should round-trip new fields correctly', () => {
         process.env.XDG_CONFIG_HOME = tempDir;
         const originalConfig = {
-          featureFlags: { flag1: true },
           profile: 'custom' as Profile,
-          delivery: 'commands' as Delivery,
           workflows: ['propose']
         };
 
@@ -282,7 +273,6 @@ describe('global-config', () => {
         const loadedConfig = getGlobalConfig();
 
         expect(loadedConfig.profile).toBe('custom');
-        expect(loadedConfig.delivery).toBe('commands');
         expect(loadedConfig.workflows).toEqual(['propose']);
       });
 
@@ -293,9 +283,7 @@ describe('global-config', () => {
 
         fs.mkdirSync(configDir, { recursive: true });
         fs.writeFileSync(configPath, JSON.stringify({
-          featureFlags: {},
-          profile: 'core',
-          delivery: 'both'
+          profile: 'core'
         }));
 
         const config = getGlobalConfig();
@@ -310,7 +298,7 @@ describe('global-config', () => {
       process.env.XDG_CONFIG_HOME = tempDir;
       const configDir = path.join(tempDir, 'tspec');
 
-      saveGlobalConfig({ featureFlags: { test: true } });
+      saveGlobalConfig({ profile: 'custom' });
 
       expect(fs.existsSync(configDir)).toBe(true);
     });
@@ -319,11 +307,11 @@ describe('global-config', () => {
       process.env.XDG_CONFIG_HOME = tempDir;
       const configPath = path.join(tempDir, 'tspec', 'config.json');
 
-      saveGlobalConfig({ featureFlags: { myFlag: true } });
+      saveGlobalConfig({ profile: 'custom' });
 
       const content = fs.readFileSync(configPath, 'utf-8');
       const parsed = JSON.parse(content);
-      expect(parsed.featureFlags.myFlag).toBe(true);
+      expect(parsed.profile).toBe('custom');
     });
 
     it('should overwrite existing config file', () => {
@@ -333,22 +321,21 @@ describe('global-config', () => {
 
       // Create initial config
       fs.mkdirSync(configDir, { recursive: true });
-      fs.writeFileSync(configPath, JSON.stringify({ featureFlags: { old: true } }));
+      fs.writeFileSync(configPath, JSON.stringify({ profile: 'core' }));
 
       // Overwrite
-      saveGlobalConfig({ featureFlags: { new: true } });
+      saveGlobalConfig({ profile: 'custom' });
 
       const content = fs.readFileSync(configPath, 'utf-8');
       const parsed = JSON.parse(content);
-      expect(parsed.featureFlags.new).toBe(true);
-      expect(parsed.featureFlags.old).toBeUndefined();
+      expect(parsed.profile).toBe('custom');
     });
 
     it('should write formatted JSON with trailing newline', () => {
       process.env.XDG_CONFIG_HOME = tempDir;
       const configPath = path.join(tempDir, 'tspec', 'config.json');
 
-      saveGlobalConfig({ featureFlags: {} });
+      saveGlobalConfig({ profile: 'core' });
 
       const content = fs.readFileSync(configPath, 'utf-8');
       expect(content).toContain('\n');
@@ -358,13 +345,15 @@ describe('global-config', () => {
     it('should round-trip config correctly', () => {
       process.env.XDG_CONFIG_HOME = tempDir;
       const originalConfig = {
-        featureFlags: { flag1: true, flag2: false }
+        profile: 'custom' as Profile,
+        defaultSchema: 'spec-driven-org'
       };
 
       saveGlobalConfig(originalConfig);
       const loadedConfig = getGlobalConfig();
 
-      expect(loadedConfig.featureFlags).toEqual(originalConfig.featureFlags);
+      expect(loadedConfig.profile).toBe('custom');
+      expect(loadedConfig.defaultSchema).toBe('spec-driven-org');
     });
   });
 });

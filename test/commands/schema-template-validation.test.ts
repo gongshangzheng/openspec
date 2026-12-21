@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { runCLI } from '../helpers/run-cli.js';
 
 function writeSchema(root: string, name: string, templateName: string, template: string | null): void {
-  const schemaDir = path.join(root, 'openspec', 'schemas', name);
+  const schemaDir = path.join(root, 'tspec', 'schemas', name);
   const templatesDir = path.join(schemaDir, 'templates');
   fs.mkdirSync(templatesDir, { recursive: true });
   const extension = path.extname(templateName) || '.md';
@@ -77,7 +77,7 @@ describe('schema validate template contracts', () => {
       'broken-task-model',
       'tasks.org',
       `#+TITLE: Tasks
-#+OPENSPEC_TASK_MODEL: leaf-v1
+#+TSPEC_TASK_MODEL: leaf-v1
 
 * Group
 ** TODO Child

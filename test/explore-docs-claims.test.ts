@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 // false since explore shipped (#467): the capture branch of
 // `src/core/templates/workflows/explore.ts` writes the planning artifacts the
 // user asked for, and can edit an existing change's artifacts. #1503 later
-// made it scaffold with `openspec new change` first. What stays true is narrower: explore never writes code,
+// made it scaffold with `tspec new change` first. What stays true is narrower: explore never writes code,
 // and it writes nothing you did not ask for or agree to.
 //
 // This sweep keeps the absolute wording retired, the same way
@@ -83,7 +83,7 @@ describe('explore documentation', () => {
     expect(
       offenders,
       'These pages assert that explore writes nothing. It captures on ' +
-        'request: `openspec new change` plus the planning artifacts you ' +
+        'request: `tspec new change` plus the planning artifacts you ' +
         'name. Keep "never writes code" and "nothing unless you ask, or say ' +
         'yes when it offers"; drop the absolute denial. If a line below is ' +
         `not a claim about explore, add it to ALLOW in ${TEST_FILE}.` +

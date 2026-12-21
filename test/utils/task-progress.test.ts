@@ -17,13 +17,13 @@ import { OrgTaskParseError } from '../../src/core/parsers/org-tasks.js';
 it('reads the schema-tracked Org source and never substitutes a Markdown task file', async () => {
   const projectRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-task-progress-'));
   try {
-    const changeDir = path.join(projectRoot, 'openspec', 'changes', 'org-change');
+    const changeDir = path.join(projectRoot, 'tspec', 'changes', 'org-change');
     await fs.mkdir(changeDir, { recursive: true });
     const sourcePath = path.join(changeDir, 'tasks.org');
     await fs.writeFile(path.join(changeDir, 'tasks.md'), '- [x] Not the selected artifact\n');
     const read = () => readOrgTaskProgress(changeDir, projectRoot, 'spec-driven-org');
     expect(await read()).toMatchObject({ sourcePath: expect.stringContaining('tasks.org'), missing: true });
-    await fs.writeFile(sourcePath, '#+OPENSPEC_TASK_MODEL: leaf-v1\n* TODO Org task\n:PROPERTIES:\n:ID: 3.2\n:END:\n');
+    await fs.writeFile(sourcePath, '#+TSPEC_TASK_MODEL: leaf-v1\n* TODO Org task\n:PROPERTIES:\n:ID: 3.2\n:END:\n');
     expect(await read()).toMatchObject({
       missing: false, total: 1, completed: 0, next: { state: 'ready', taskId: '1', orgId: '3.2' },
     });
@@ -34,7 +34,7 @@ it('reads the schema-tracked Org source and never substitutes a Markdown task fi
 
 /**
  * #1202 — task progress is resolved through the tracked-tasks artifact's
- * `generates` glob (the same file-resolution `openspec status` uses), not a
+ * `generates` glob (the same file-resolution `tspec status` uses), not a
  * fixed `changes/<name>/tasks.md` path.
  */
 describe('getTaskProgressForChange (#1202 tracked-tasks resolution)', () => {
@@ -64,7 +64,7 @@ describe('getTaskProgressForChange (#1202 tracked-tasks resolution)', () => {
 
   beforeEach(async () => {
     projectRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-taskprogress-'));
-    changesDir = path.join(projectRoot, 'openspec', 'changes');
+    changesDir = path.join(projectRoot, 'tspec', 'changes');
     await fs.mkdir(changesDir, { recursive: true });
   });
 
@@ -73,7 +73,7 @@ describe('getTaskProgressForChange (#1202 tracked-tasks resolution)', () => {
   });
 
   async function writeGlobSchema(): Promise<void> {
-    const schemaDir = path.join(projectRoot, 'openspec', 'schemas', 'glob-tasks');
+    const schemaDir = path.join(projectRoot, 'tspec', 'schemas', 'glob-tasks');
     await fs.mkdir(schemaDir, { recursive: true });
     await fs.writeFile(path.join(schemaDir, 'schema.yaml'), GLOB_SCHEMA, 'utf-8');
   }
@@ -158,7 +158,7 @@ describe('getTaskProgressForChange (#1202 tracked-tasks resolution)', () => {
   });
 
   it('identifies the tracked artifact by apply.tracks even when it is not named "tasks"', async () => {
-    const schemaDir = path.join(projectRoot, 'openspec', 'schemas', 'custom-track');
+    const schemaDir = path.join(projectRoot, 'tspec', 'schemas', 'custom-track');
     await fs.mkdir(schemaDir, { recursive: true });
     await fs.writeFile(
       path.join(schemaDir, 'schema.yaml'),
@@ -604,7 +604,7 @@ describe('getTaskProgressDetailForChange (#205 unreadable reporting)', () => {
 
   beforeEach(async () => {
     root = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-taskdetail-'));
-    changesDir = path.join(root, 'openspec', 'changes');
+    changesDir = path.join(root, 'tspec', 'changes');
     await fs.mkdir(changesDir, { recursive: true });
   });
 
@@ -649,7 +649,7 @@ describe('getTaskProgressDetailForChange (#205 unreadable reporting)', () => {
 it('counts leaf execution progress in readOrgTaskProgress and getListedTaskProgress without counting parent headings', async () => {
   const projectRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-leaf-progress-'));
   try {
-    const changesDir = path.join(projectRoot, 'openspec', 'changes');
+    const changesDir = path.join(projectRoot, 'tspec', 'changes');
     const changeDir = path.join(changesDir, 'leaf-progress');
     await fs.mkdir(changeDir, { recursive: true });
     await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n', 'utf-8');
@@ -659,7 +659,7 @@ it('counts leaf execution progress in readOrgTaskProgress and getListedTaskProgr
       [
         '#+TITLE: Leaf Tasks',
         '#+STARTUP: num',
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '',
         '* TODO Parent Scope',
@@ -724,7 +724,7 @@ it('counts leaf execution progress in readOrgTaskProgress and getListedTaskProgr
 it('isolates invalid and legacy Org tasks in getListedTaskProgress while readOrgTaskProgress still throws OrgTaskParseError', async () => {
   const projectRoot = realpathSync.native(await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-listed-org-invalid-')));
   try {
-    const changesDir = path.join(projectRoot, 'openspec', 'changes');
+    const changesDir = path.join(projectRoot, 'tspec', 'changes');
     const legacyDir = path.join(changesDir, 'legacy-org');
     const brokenDir = path.join(changesDir, 'broken-org');
     await fs.mkdir(legacyDir, { recursive: true });
@@ -736,7 +736,7 @@ it('isolates invalid and legacy Org tasks in getListedTaskProgress while readOrg
     await fs.writeFile(path.join(brokenDir, '.openspec.yaml'), 'schema: spec-driven-org\n', 'utf-8');
     await fs.writeFile(
       path.join(brokenDir, 'tasks.org'),
-      '#+OPENSPEC_TASK_MODEL: leaf-v1\n* TODO Broken task\n',
+      '#+TSPEC_TASK_MODEL: leaf-v1\n* TODO Broken task\n',
       'utf-8'
     );
 
@@ -746,7 +746,7 @@ it('isolates invalid and legacy Org tasks in getListedTaskProgress while readOrg
       completed: 0,
       invalid: {
         path: path.join(legacyDir, 'tasks.org'),
-        message: expect.stringContaining('missing #+OPENSPEC_TASK_MODEL: leaf-v1 declaration'),
+        message: expect.stringContaining('missing #+TSPEC_TASK_MODEL: leaf-v1 declaration'),
       },
     });
     await expect(readOrgTaskProgress(legacyDir, projectRoot, 'spec-driven-org')).rejects.toBeInstanceOf(

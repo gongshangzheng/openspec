@@ -1,5 +1,5 @@
 import { Command } from 'commander';
-import { STORE_OPTION_DESCRIPTION, hiddenStorePathOption } from './root-option.js';
+import { STORE_OPTION_DESCRIPTION } from './root-option.js';
 
 export interface RegisterChangeCommandHelpers {
   failWithError: (
@@ -22,8 +22,7 @@ export function registerChangeCommand(program: Command, helpers: RegisterChangeC
     .option('--sort <order>', 'Sort order: "recent" (default) or "name"', 'recent')
     .option('--json', 'Output as JSON (for programmatic use)')
     .option('--store <id>', STORE_OPTION_DESCRIPTION)
-    .addOption(hiddenStorePathOption())
-    .action(async (options?: { archived?: boolean; all?: boolean; sort?: string; json?: boolean; store?: string; storePath?: string }) => {
+    .action(async (options?: { archived?: boolean; all?: boolean; sort?: string; json?: boolean; store?: string }) => {
       try {
         const { listCommand } = await import('../../commands/list.js');
         await listCommand(options ?? {});
@@ -41,13 +40,10 @@ export function registerChangeCommand(program: Command, helpers: RegisterChangeC
     .command('show [change-name]')
     .description('Show a change proposal in JSON or markdown format')
     .option('--json', 'Output as JSON')
-    .option('--deltas-only', 'Show only deltas (JSON only)')
-    .option('--requirements-only', 'Alias for --deltas-only (deprecated)')
     .option('--diff', 'Show per-requirement diffs for delta specs')
     .option('--no-interactive', 'Disable interactive prompts')
     .option('--store <id>', STORE_OPTION_DESCRIPTION)
-    .addOption(hiddenStorePathOption())
-    .action(async (changeName?: string, options?: { json?: boolean; deltasOnly?: boolean; requirementsOnly?: boolean; diff?: boolean; noInteractive?: boolean; store?: string; storePath?: string }) => {
+    .action(async (changeName?: string, options?: { json?: boolean; diff?: boolean; noInteractive?: boolean; store?: string }) => {
       try {
         const { ShowCommand } = await import('../../commands/show.js');
         await new ShowCommand().execute(changeName, options ?? {});
@@ -69,8 +65,7 @@ export function registerChangeCommand(program: Command, helpers: RegisterChangeC
     .option('--concurrency <n>', 'Max concurrent validations (defaults to env TSPEC_CONCURRENCY or 6)')
     .option('--no-interactive', 'Disable interactive prompts')
     .option('--store <id>', STORE_OPTION_DESCRIPTION)
-    .addOption(hiddenStorePathOption())
-    .action(async (changeName?: string, options?: { all?: boolean; archived?: boolean; report?: string; strict?: boolean; full?: boolean; json?: boolean; noInteractive?: boolean; concurrency?: string; store?: string; storePath?: string }) => {
+    .action(async (changeName?: string, options?: { all?: boolean; archived?: boolean; report?: string; strict?: boolean; full?: boolean; json?: boolean; noInteractive?: boolean; concurrency?: string; store?: string }) => {
       try {
         const { ValidateCommand } = await import('../../commands/validate.js');
         await new ValidateCommand().execute(changeName, {
@@ -84,7 +79,6 @@ export function registerChangeCommand(program: Command, helpers: RegisterChangeC
           noInteractive: options?.noInteractive,
           concurrency: options?.concurrency,
           store: options?.store,
-          storePath: options?.storePath,
         });
       } catch (error) {
         await failWithError(error, { enabled: options?.json, fallbackCode: 'validate_error' });

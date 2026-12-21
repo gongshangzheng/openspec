@@ -3,7 +3,8 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import { getGlobalDataDir, registerStore } from '../../src/core/index.js';
+import { getGlobalDataDir } from '../../src/core/index.js';
+import { registerStore } from '../helpers/store-registration.js';
 import { runCLI, type RunCLIResult } from '../helpers/run-cli.js';
 import { createOpenSpecRoot } from '../helpers/openspec-fixtures.js';
 import { cleanupTempPath } from '../helpers/temp-cleanup.js';
@@ -23,7 +24,7 @@ interface FailureOutput {
 
 const SCHEMAS_MATRIX_TIMEOUT_MS = 30_000;
 
-describe('openspec schemas root selection', () => {
+describe('tspec schemas root selection', () => {
   let tempDir: string;
   let env: NodeJS.ProcessEnv;
   let globalDataDir: string;
@@ -66,7 +67,7 @@ describe('openspec schemas root selection', () => {
   }
 
   function writeProjectSchema(root: string, name: string, description: string): void {
-    const schemaDir = path.join(root, 'openspec', 'schemas', name);
+    const schemaDir = path.join(root, 'tspec', 'schemas', name);
     fs.mkdirSync(schemaDir, { recursive: true });
     fs.writeFileSync(
       path.join(schemaDir, 'schema.yaml'),
@@ -102,7 +103,7 @@ describe('openspec schemas root selection', () => {
   }
 
   function setDefaultStore(id: string): void {
-    const configDir = path.join(env.XDG_CONFIG_HOME as string, 'openspec');
+    const configDir = path.join(env.XDG_CONFIG_HOME as string, 'tspec');
     fs.mkdirSync(configDir, { recursive: true });
     fs.writeFileSync(
       path.join(configDir, 'config.json'),
@@ -141,21 +142,21 @@ describe('openspec schemas root selection', () => {
     expect(human.stderr).toContain(fs.realpathSync.native(storeRoot));
   }, SCHEMAS_MATRIX_TIMEOUT_MS);
 
-  it('rejects --store-path through the standard machine-readable diagnostic', async () => {
+  it('rejects the removed --store-path as an unknown option', async () => {
     const result = await runCLI(['schemas', '--json', '--store-path', storeRoot], {
       cwd: localRoot,
       env,
     });
 
     expect(result.exitCode).toBe(1);
-    expect(parseFailure(result).status[0].code).toBe('store_path_not_supported');
+    expect((JSON.parse(result.stdout) as { status: Array<{ code: string }> }).status[0].code).toBe('unknown_option');
   });
 
   it('honors declared pointers and global defaults while keeping nearest-root precedence', async () => {
     const pointerRoot = path.join(tempDir, 'pointer-project');
-    fs.mkdirSync(path.join(pointerRoot, 'openspec'), { recursive: true });
+    fs.mkdirSync(path.join(pointerRoot, 'tspec'), { recursive: true });
     fs.writeFileSync(
-      path.join(pointerRoot, 'openspec', 'config.yaml'),
+      path.join(pointerRoot, 'tspec', 'config.yaml'),
       'store: team-context\n'
     );
     writeProjectSchema(pointerRoot, 'pointer-only', 'Pointer-only workflow');

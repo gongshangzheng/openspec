@@ -126,7 +126,7 @@ describe('status/instructions report unrecognized change metadata keys', () => {
 
   beforeEach(async () => {
     tempDir = await fs.mkdtemp(path.join(process.cwd(), 'test-status-unknown-metadata-'));
-    changeDir = path.join(tempDir, 'openspec', 'changes', 'probe');
+    changeDir = path.join(tempDir, 'tspec', 'changes', 'probe');
     await fs.mkdir(changeDir, { recursive: true });
     await fs.writeFile(path.join(changeDir, 'proposal.md'), PROPOSAL, 'utf-8');
     await fs.writeFile(

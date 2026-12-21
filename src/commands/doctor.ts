@@ -1,5 +1,5 @@
 /**
- * `openspec doctor` (slice 3.6): the root-scoped relationship-health
+ * `tspec doctor` (slice 3.6): the root-scoped relationship-health
  * report. Read-only — it answers "are the roots this work relates to
  * available on this machine?" and never clones, syncs, or repairs.
  */
@@ -277,7 +277,6 @@ function writeCodeWorkspace(workingSet: WorkingSet, outputPath: string, force: b
 
 export interface DoctorOptions {
   store?: string;
-  storePath?: string;
   json?: boolean;
   codeWorkspace?: string;
   force?: boolean;
@@ -286,7 +285,7 @@ export interface DoctorOptions {
 export async function doctorCommand(options: DoctorOptions): Promise<void> {
   try {
     const root = await resolveRootForCommand(
-      { store: options.store, storePath: options.storePath },
+      { store: options.store },
       { json: options.json, failurePayload: FAILURE_PAYLOAD, allowImplicitRoot: false }
     );
     if (!root) {

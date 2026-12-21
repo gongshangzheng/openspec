@@ -8,7 +8,7 @@ import type { Change } from '../../../src/core/schemas/index.js';
 import { runCLI } from '../../helpers/run-cli.js';
 
 /**
- * `openspec show --json --deltas-only` reads deltas through ChangeParser, while
+ * `tspec change show --json` reads deltas through ChangeParser, while
  * `archive` applies them through parseDeltaSpec. The two used to disagree:
  *
  * - A REMOVED written in the bullet form was invisible to ChangeParser, so it
@@ -270,7 +270,7 @@ async function projectWithDelta(delta: string) {
   const cli = (args: string[]) => runCLI(args, { cwd: project, env, timeoutMs: 60_000 });
   const writeChange = async (name: string, spec: string) => {
     expect((await cli(['new', 'change', name])).exitCode).toBe(0);
-    const dir = path.join(project, 'openspec', 'changes', name);
+    const dir = path.join(project, 'tspec', 'changes', name);
     await fs.mkdir(path.join(dir, 'specs', 'billing'), { recursive: true });
     await fs.writeFile(path.join(dir, 'proposal.md'), PROPOSAL);
     await fs.writeFile(path.join(dir, 'tasks.md'), '## 1. Work\n- [x] 1.1 Done\n');
@@ -278,16 +278,16 @@ async function projectWithDelta(delta: string) {
   };
 
   expect((await cli(['init', '--tools', 'claude'])).exitCode).toBe(0);
-  await fs.writeFile(path.join(project, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
+  await fs.writeFile(path.join(project, 'tspec', 'config.yaml'), 'schema: spec-driven\n');
   await writeChange('seed', SEED);
   expect((await cli(['archive', 'seed', '--yes'])).exitCode).toBe(0);
   await writeChange('edit', delta);
 
-  const mainSpec = path.join(project, 'openspec', 'specs', 'billing', 'spec.md');
+  const mainSpec = path.join(project, 'tspec', 'specs', 'billing', 'spec.md');
   return {
     cli,
     shownOperations: async () => {
-      const result = await cli(['show', 'edit', '--json', '--deltas-only']);
+      const result = await cli(['change', 'show', 'edit', '--json']);
       expect(result.exitCode).toBe(0);
       return (JSON.parse(result.stdout).deltas as Array<{ operation: string }>).map((d) => d.operation);
     },
@@ -299,7 +299,7 @@ async function projectWithDelta(delta: string) {
   };
 }
 
-describe('show --json --deltas-only reports what archive applies (e2e)', () => {
+describe('change show --json reports what archive applies (e2e)', () => {
   it('control: a header-form REMOVED is shown as REMOVED and archived as a removal', async () => {
     const project = await projectWithDelta(
       ['## REMOVED Requirements', '### Requirement: Late Fees', '**Reason**: no longer charged', ''].join('\n')

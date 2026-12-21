@@ -3,7 +3,8 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import { getGlobalDataDir, registerStore } from '../../src/core/index.js';
+import { getGlobalDataDir } from '../../src/core/index.js';
+import { registerStore } from '../helpers/store-registration.js';
 import { runCLI, type RunCLIResult } from '../helpers/run-cli.js';
 import { createOpenSpecRoot } from '../helpers/openspec-fixtures.js';
 
@@ -74,6 +75,6 @@ describe('global defaultStore fallback (#1359)', () => {
     const [diagnostic] = parseJson(status).status;
     expect(diagnostic.code).toBe('unknown_store');
     expect(diagnostic.message).toContain("Global defaultStore 'ghost-plans'");
-    expect(diagnostic.fix).toContain('openspec config unset defaultStore');
+    expect(diagnostic.fix).toContain('tspec config unset defaultStore');
   }, 30_000);
 });

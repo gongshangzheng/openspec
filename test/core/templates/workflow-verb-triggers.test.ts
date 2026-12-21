@@ -38,22 +38,22 @@ const NATURAL_VERB_BY_WORKFLOW: Record<string, string> = {
  * claims on purpose, with the reason. Every other collision is a defect: a
  * skill would send an LLM to re-do a deterministic command.
  *
- * `openspec update` is the case this rule exists for. It refreshes generated
+ * `tspec update` is the case this rule exists for. It refreshes generated
  * instruction files and has nothing to do with the update-change workflow, so
- * that skill claims `openspec update change` and redirects to the CLI command
+ * that skill claims `tspec update change` and redirects to the CLI command
  * in its description.
  */
 const DELIBERATE_CLI_PHRASE_CLAIMS: Record<string, string> = {
-  'openspec archive':
+  'tspec archive':
     'both archive and merge delta specs, but the workflow confirms with the user and verifies the merge capability-by-capability before anything moves, where the bare command does it in one shot; an agent asked to archive should take the checked path',
-  'openspec archive all': 'same, for several changes at once (bulk-archive)',
-  'openspec archive these changes': 'same, for several changes at once (bulk-archive)',
-  'openspec new change':
+  'tspec archive all': 'same, for several changes at once (bulk-archive)',
+  'tspec archive these changes': 'same, for several changes at once (bulk-archive)',
+  'tspec new change':
     'the new-change workflow runs this exact CLI command as its first step, then continues with the artifacts',
-  'openspec sync':
+  'tspec sync':
     'syncs delta specs from a change to main specs with agent-guided verification and validation before reporting success',
-  'openspec update change':
-    'distinct from `openspec update`, which the update-change description redirects to the CLI command',
+  'tspec update change':
+    'distinct from `tspec update`, which the update-change description redirects to the CLI command',
 };
 
 /**
@@ -62,9 +62,9 @@ const DELIBERATE_CLI_PHRASE_CLAIMS: Record<string, string> = {
  * the reason it is safe; anything undeclared is an accidental misroute.
  */
 const DELIBERATE_PHRASE_SHADOWING: Record<string, string> = {
-  'openspec archive < openspec archive all':
+  'tspec archive < tspec archive all':
     'plural requests are claimed explicitly by bulk-archive so they outweigh the bare literal',
-  'openspec archive < openspec archive these changes':
+  'tspec archive < tspec archive these changes':
     'plural requests are claimed explicitly by bulk-archive so they outweigh the bare literal',
 };
 
@@ -93,7 +93,7 @@ function collectCommandNames(command: Command, into = new Set<string>()): Set<st
 /**
  * Quoted `openspec …` / `opsx …` phrases a description claims. Only quoted
  * text counts as a claim: descriptions also mention commands in prose (the
- * update-change redirect names the openspec update CLI command unquoted),
+ * update-change redirect names the tspec update CLI command unquoted),
  * and prose is not a routing trigger. Matching is case-insensitive so a
  * capitalized phrase cannot slip past the guards below.
  */
@@ -181,12 +181,12 @@ describe('workflow verb triggers', () => {
     }
   });
 
-  it('never claims the bare `openspec update` CLI command', () => {
+  it('never claims the bare `tspec update` CLI command', () => {
     // A hard floor the allowlist cannot lift: refreshing generated files has
     // nothing to do with revising a change.
     for (const { dirName, phrase } of allClaims()) {
-      expect(phrase, `${dirName} would shadow the openspec update CLI command`).not.toBe(
-        'openspec update'
+      expect(phrase, `${dirName} would shadow the tspec update CLI command`).not.toBe(
+        'tspec update'
       );
     }
   });

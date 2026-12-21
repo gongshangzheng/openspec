@@ -3,7 +3,6 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WORKFLOW_TO_SKILL_DIR } from '../src/core/profile-sync-drift.js';
-import { DELIVERY_RETIRED_NOTE } from '../src/commands/config.js';
 import { ALL_WORKFLOWS } from '../src/core/profiles.js';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -28,10 +27,6 @@ describe('OpenSpec 2.0 documentation', () => {
     const changeset = path.join(REPO_ROOT, '.changeset', 'share-skills-in-agents-folder.md');
     const releaseNote = fs.existsSync(changeset) ? fs.readFileSync(changeset, 'utf-8') : read('CHANGELOG.md');
     expect(releaseNote).not.toMatch(/Nothing you edited is deleted/i);
-  });
-
-  it('shows the note the CLI prints for the retired delivery setting', () => {
-    expect(read('docs-lab', 'reference', 'cli.md')).toContain(DELIVERY_RETIRED_NOTE);
   });
 
   it('no longer tells anyone to type a command, outside the pages about 1.x', () => {

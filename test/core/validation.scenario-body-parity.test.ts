@@ -149,7 +149,7 @@ describe('validate rejects a requirement whose only scenario is empty', () => {
 });
 
 /**
- * A real project, created with `openspec init` and `openspec new change`, whose
+ * A real project, created with `tspec init` and `tspec new change`, whose
  * change `edit` adds a Credit Notes requirement with the given scenarios.
  */
 async function projectWithScenarios(scenarios: string[]) {

@@ -14,6 +14,7 @@ import { computeOrgTaskGraphLayout } from './org-task-graph-layout.js';
 import { buildOrgTaskGraphTimeline } from './org-task-graph-svg-timeline.js';
 import { resolveArtifactOutputPath, resolveSchema } from './artifact-graph/index.js';
 import { resolveSchemaForChange } from '../utils/change-metadata.js';
+import { resolvePlanningDir } from './project-dir.js';
 
 const IDENTITY = { product: 'OpenSpec', service: 'task-graph', protocol: 1 } as const;
 const WATCH_DEBOUNCE_MS = 75;
@@ -167,7 +168,7 @@ async function loadSnapshot(
   revision: number,
   limits: { depth?: number; maxNodes?: number }
 ): Promise<LoadedSnapshot> {
-  const changeDir = path.join(planningRoot, 'openspec', 'changes', change);
+  const changeDir = path.join(planningRoot, resolvePlanningDir({ repoRoot: planningRoot }), 'changes', change);
   const schemaName = resolveSchemaForChange(changeDir, undefined, planningRoot);
   const schema = resolveSchema(schemaName, planningRoot);
   const tracks = schema.apply?.tracks;
@@ -193,7 +194,7 @@ export async function startOrgTaskGraphServer(
 ): Promise<OrgTaskGraphServer> {
   const root = path.resolve(options.planningRoot);
   let names = [...new Set(options.changeNames)].sort();
-  const changesDir = path.join(root, 'openspec', 'changes');
+  const changesDir = path.join(root, resolvePlanningDir({ repoRoot: root }), 'changes');
   const snapshots = new Map<string, LoadedSnapshot>();
   const clients = new Map<http.ServerResponse, string>();
   const histories = new Map<string, GraphDelta[]>();

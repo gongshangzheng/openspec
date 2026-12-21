@@ -31,7 +31,7 @@ describe('buildCodeFenceMask', () => {
       '## Requirements',
       '',
       '### Requirement: First',
-      '```openspec validate``` SHALL exit 0.',
+      '```tspec validate``` SHALL exit 0.',
       '',
       '### Requirement: Second',
       'The system SHALL keep this requirement.',
@@ -50,7 +50,7 @@ Purpose text.
 ## Requirements
 
 ### Requirement: First
-\`\`\`openspec validate\`\`\` SHALL exit 0 on a valid change.
+\`\`\`tspec validate\`\`\` SHALL exit 0 on a valid change.
 
 #### Scenario: ok
 - **WHEN** valid

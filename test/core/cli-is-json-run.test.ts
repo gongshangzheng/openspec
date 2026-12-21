@@ -22,14 +22,14 @@ function buildProgram(capture: (command: Command) => void): Command {
     capture(actionCommand);
   });
 
-  // 1. Leaf declares --json (e.g. `openspec status --json`).
+  // 1. Leaf declares --json (e.g. `tspec status --json`).
   program
     .command('status')
     .option('--json', 'Output as JSON')
     .action(() => {});
 
   // 2. Permissive bare group that never declares --json and detects it from
-  //    residual args (e.g. `openspec store --json`).
+  //    residual args (e.g. `tspec store --json`).
   const store = program.command('store');
   store.allowExcessArguments(true);
   store.allowUnknownOption(true);

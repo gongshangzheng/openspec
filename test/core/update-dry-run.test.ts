@@ -83,7 +83,7 @@ function withoutTool(changes: UpdatePlanChange[]) {
     .sort((a, b) => a.path.localeCompare(b.path));
 }
 
-describe('openspec update --dry-run', () => {
+describe('tspec update --dry-run', () => {
   let testDir: string;
 
   let originalEnv: NodeJS.ProcessEnv;

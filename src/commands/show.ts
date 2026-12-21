@@ -23,7 +23,6 @@ interface ShowExecuteOptions {
   json?: boolean;
   noInteractive?: boolean;
   store?: string;
-  storePath?: string;
   [k: string]: any;
 }
 

@@ -49,15 +49,15 @@ describe('config command integration', () => {
   it('should use XDG_CONFIG_HOME for config path', async () => {
     const { getGlobalConfigPath } = await import('../../src/core/global-config.js');
     const configPath = getGlobalConfigPath();
-    expect(configPath).toBe(path.join(tempDir, 'openspec', 'config.json'));
+    expect(configPath).toBe(path.join(tempDir, 'tspec', 'config.json'));
   });
 
   it('should save and load config correctly', async () => {
     const { getGlobalConfig, saveGlobalConfig } = await import('../../src/core/global-config.js');
 
-    saveGlobalConfig({ featureFlags: { test: true } });
+    saveGlobalConfig({ defaultSchema: 'spec-driven-org' });
     const config = getGlobalConfig();
-    expect(config.featureFlags).toEqual({ test: true });
+    expect(config.defaultSchema).toBe('spec-driven-org');
   });
 
   it('should return defaults when config file does not exist', async () => {
@@ -70,7 +70,7 @@ describe('config command integration', () => {
     }
 
     const config = getGlobalConfig();
-    expect(config.featureFlags).toEqual({});
+    expect(config).toEqual({ profile: 'core' });
   });
 
   it('should preserve unknown fields', async () => {
@@ -79,7 +79,6 @@ describe('config command integration', () => {
     const configDir = getGlobalConfigDir();
     fs.mkdirSync(configDir, { recursive: true });
     fs.writeFileSync(path.join(configDir, 'config.json'), JSON.stringify({
-      featureFlags: {},
       customField: 'preserved',
     }));
 
@@ -96,7 +95,7 @@ describe('config command integration', () => {
 
     const config = getGlobalConfig();
     // Should return defaults
-    expect(config.featureFlags).toEqual({});
+    expect(config).toEqual({ profile: 'core' });
     expect(consoleErrorSpy).toHaveBeenCalledWith(expect.stringContaining('Invalid JSON'));
   });
 
@@ -165,9 +164,7 @@ describe('config command integration', () => {
     fs.writeFileSync(
       path.join(configDir, 'config.json'),
       JSON.stringify({
-        featureFlags: {},
         profile: 'core',
-        delivery: 'both',
         telemetry: { anonymousId: 'keep-id', noticeSeen: true },
       })
     );
@@ -212,14 +209,10 @@ describe('config key validation', () => {
     expect(validateConfigKeyPath('unknownKey').valid).toBe(false);
   });
 
-  it('allows feature flag keys', async () => {
+  it('rejects retired featureFlags keys', async () => {
     const { validateConfigKeyPath } = await import('../../src/core/config-schema.js');
-    expect(validateConfigKeyPath('featureFlags.someFlag').valid).toBe(true);
-  });
-
-  it('rejects deeply nested feature flag keys', async () => {
-    const { validateConfigKeyPath } = await import('../../src/core/config-schema.js');
-    expect(validateConfigKeyPath('featureFlags.someFlag.extra').valid).toBe(false);
+    expect(validateConfigKeyPath('featureFlags.someFlag').valid).toBe(false);
+    expect(validateConfigKeyPath('featureFlags').valid).toBe(false);
   });
 
   it('allows profile key', async () => {
@@ -227,9 +220,9 @@ describe('config key validation', () => {
     expect(validateConfigKeyPath('profile').valid).toBe(true);
   });
 
-  it('allows delivery key', async () => {
+  it('rejects retired delivery key', async () => {
     const { validateConfigKeyPath } = await import('../../src/core/config-schema.js');
-    expect(validateConfigKeyPath('delivery').valid).toBe(true);
+    expect(validateConfigKeyPath('delivery').valid).toBe(false);
   });
 
   it('allows workflows key', async () => {
@@ -290,23 +283,19 @@ describe('config profile command', () => {
     vi.resetModules();
   });
 
-  it('core preset should set profile to core and preserve delivery', async () => {
+  it('core preset should set profile to core', async () => {
     const { getGlobalConfig, saveGlobalConfig } = await import('../../src/core/global-config.js');
 
-    // Set initial config with custom delivery
-    saveGlobalConfig({ featureFlags: {}, profile: 'custom', delivery: 'skills', workflows: ['explore'] });
+    saveGlobalConfig({ profile: 'custom', workflows: ['explore'] });
 
-    // Simulate the core preset logic
     const config = getGlobalConfig();
     const { CORE_WORKFLOWS } = await import('../../src/core/profiles.js');
     config.profile = 'core';
     config.workflows = [...CORE_WORKFLOWS];
-    // Delivery should be preserved
     saveGlobalConfig(config);
 
     const result = getGlobalConfig();
     expect(result.profile).toBe('core');
-    expect(result.delivery).toBe('skills'); // preserved
     expect(result.workflows).toEqual(['propose', 'explore', 'apply', 'update', 'sync', 'archive']);
   });
 
@@ -323,9 +312,7 @@ describe('config profile command', () => {
     expect(isCoreMatch).toBe(false);
 
     saveGlobalConfig({
-      featureFlags: {},
       profile: isCoreMatch ? 'core' : 'custom',
-      delivery: 'both',
       workflows: selectedWorkflows,
     });
 
@@ -345,26 +332,24 @@ describe('config profile command', () => {
     expect(isCoreMatch).toBe(true);
   });
 
-  it('config schema should validate profile and delivery values', async () => {
+  it('config schema should validate profile values', async () => {
     const { validateConfig } = await import('../../src/core/config-schema.js');
 
-    expect(validateConfig({ featureFlags: {}, profile: 'core', delivery: 'both' }).success).toBe(true);
-    expect(validateConfig({ featureFlags: {}, profile: 'custom', delivery: 'skills' }).success).toBe(true);
-    expect(validateConfig({ featureFlags: {}, profile: 'custom', delivery: 'commands', workflows: ['explore'] }).success).toBe(true);
+    expect(validateConfig({ profile: 'core' }).success).toBe(true);
+    expect(validateConfig({ profile: 'custom', workflows: ['explore'] }).success).toBe(true);
   });
 
   it('config schema should reject invalid profile values', async () => {
     const { validateConfig } = await import('../../src/core/config-schema.js');
 
-    const result = validateConfig({ featureFlags: {}, profile: 'invalid' });
+    const result = validateConfig({ profile: 'invalid' });
     expect(result.success).toBe(false);
   });
 
-  it('config schema should reject invalid delivery values', async () => {
-    const { validateConfig } = await import('../../src/core/config-schema.js');
+  it('config defaults expose no retired settings', async () => {
+    const { DEFAULT_CONFIG } = await import('../../src/core/config-schema.js');
 
-    const result = validateConfig({ featureFlags: {}, delivery: 'invalid' });
-    expect(result.success).toBe(false);
+    expect(DEFAULT_CONFIG).toEqual({ profile: 'core' });
   });
 });
 

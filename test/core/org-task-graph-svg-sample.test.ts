@@ -22,7 +22,7 @@ const REGENERATE_COMMAND = `${UPDATE_ENV_VAR}=1 pnpm exec vitest run test/core/o
 const MAX_SAMPLE_SVG_BYTES = 64 * 1024;
 
 /**
- * Renders the committed demo task list exactly like `openspec task graph
+ * Renders the committed demo task list exactly like `tspec task graph
  * --format svg --change task-graph-demo` does: default depth, default node limit
  * and the change name the demo directory stands for.
  */

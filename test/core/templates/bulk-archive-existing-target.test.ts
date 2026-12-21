@@ -54,7 +54,7 @@ describe('bulk archive existing-target handling', () => {
     }
   });
 
-  // `openspec archive` settles the destination before touching any spec. A
+  // `tspec archive` settles the destination before touching any spec. A
   // collision found only at the move would leave main specs rewritten for a
   // change that stays active, so the batch must check every target first.
   it('checks every archive target before the first main-spec write (#1827)', () => {

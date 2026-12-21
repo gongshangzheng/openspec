@@ -25,7 +25,6 @@ import type {
 } from '../../commands/task.js';
 
 export interface RegisterTaskCommandHelpers {
-  hiddenStorePathOption: () => Option;
   failWithError: (
     error: unknown,
     json?: { enabled: boolean | undefined; payload?: Record<string, unknown>; fallbackCode?: string }
@@ -36,12 +35,11 @@ function collectOption(value: string, previous: string[]): string[] {
   return [...previous, value];
 }
 
-function addSharedOrgTaskFlags(command: Command, hiddenStorePathOption: () => Option): Command {
+function addSharedOrgTaskFlags(command: Command): Command {
   return addCwdOption(command)
     .requiredOption('--change <id>', 'Change name')
     .option('--json', 'Output as JSON')
-    .option('--store <id>', STORE_OPTION_DESCRIPTION)
-    .addOption(hiddenStorePathOption());
+    .option('--store <id>', STORE_OPTION_DESCRIPTION);
 }
 
 function addMutationPreviewFlags(
@@ -88,15 +86,14 @@ function addWorkflowTaskFlags(command: Command): Command {
     .option('--revisits <id>', 'Target task ID for revision loop edge')
     .option('--max-rounds <n>', 'Maximum revision rounds (positive integer; empty clears on edit)')
     .option('--until <expr>', 'Termination expression for revision loop')
-    .option('--join-mode <mode>', 'Join barrier mode: all or best_of_n')
-    .option('--round <n>', 'Protected CLI-maintained round counter (rejected on create/edit)');
+    .option('--join-mode <mode>', 'Join barrier mode: all or best_of_n');
 }
 
 export function registerTaskCommand(
   program: Command,
   helpers: RegisterTaskCommandHelpers
 ): void {
-  const { hiddenStorePathOption, failWithError } = helpers;
+  const { failWithError } = helpers;
   const task = program.command('task').description('Read and edit Org leaf-execution tasks');
 
   const runTaskAction = async <TOptions extends { json?: boolean }>(
@@ -126,8 +123,7 @@ export function registerTaskCommand(
                 : action === 'next'
                   ? 'Find the next leaf task'
                   : 'Inspect the Org task dependency graph'
-        ),
-      hiddenStorePathOption
+        )
     ).option('--full', 'Expand full property drawer, dispatch declarations, and hierarchy metadata');
     if (action === 'show') {
       command.option('--sections <names>', 'Select description, criteria, evidence, custom, or all');
@@ -148,10 +144,7 @@ export function registerTaskCommand(
         .option('--depth <n>', 'Expansion depth, counting the top level as 1')
         .option('--output <file>', 'Write SVG or HTML to a file')
         .option('--max-nodes <n>', 'Maximum visible nodes (1-5000; default 400)')
-        .option('--include-evidence-body', 'Embed full evidence bodies in HTML output')
-        .option('--serve', 'Serve a read-only live task graph')
-        .option('--port <n>', 'HTTP port (default: 4317)')
-        .option('--no-open', 'Do not open the browser');
+        .option('--include-evidence-body', 'Embed full evidence bodies in HTML output');
     }
     command.action(async (...args) => {
       await runTaskAction<TaskOptions>(command, async (options) => {
@@ -171,8 +164,7 @@ export function registerTaskCommand(
   }
 
   const checkIdCmd = addSharedOrgTaskFlags(
-    task.command('check-id <position>').description('Check whether a task position is available without writing'),
-    hiddenStorePathOption
+    task.command('check-id <position>').description('Check whether a task position is available without writing')
   );
   checkIdCmd.action(async (position: string) => {
     await runTaskAction<TaskOptions>(checkIdCmd, async (options) => {
@@ -201,8 +193,7 @@ export function registerTaskCommand(
         .option('--depends-on <ids>', 'Comma-separated dependency task selectors')
         .option('--files <patterns>', 'Comma-separated repository-relative file patterns')
         .option('--resources <names>', 'Comma-separated exclusive resource names')
-        .option('--driver <name>', 'Preferred dispatch driver'),
-      hiddenStorePathOption
+        .option('--driver <name>', 'Preferred dispatch driver')
     )
   );
   addTaskHintFlags(createCmd);
@@ -226,8 +217,7 @@ export function registerTaskCommand(
         .option('--files <patterns>', 'Updated comma-separated file patterns (empty clears)')
         .option('--resources <names>', 'Updated comma-separated resource names (empty clears)')
         .option('--driver <name>', 'Updated dispatch driver (empty clears)')
-        .option('--custom <name=content>', 'Create or update a custom section (repeatable)', collectOption, [] as string[]),
-      hiddenStorePathOption
+        .option('--custom <name=content>', 'Create or update a custom section (repeatable)', collectOption, [] as string[])
     )
   );
   addTaskHintFlags(editCmd);
@@ -241,8 +231,7 @@ export function registerTaskCommand(
 
   const removeCmd = addMutationPreviewFlags(
     addSharedOrgTaskFlags(
-      task.command('remove <task-id>').description('Remove an eligible TODO Org task (positional selectors require two-step --preview then --preview-hash <hash>)'),
-      hiddenStorePathOption
+      task.command('remove <task-id>').description('Remove an eligible TODO Org task (positional selectors require two-step --preview then --preview-hash <hash>)')
     )
   );
   removeCmd.action(async (taskId: string) => {
@@ -256,8 +245,7 @@ export function registerTaskCommand(
     addSharedOrgTaskFlags(
       task
         .command('reorder <task-ids...>')
-        .description('Reorder selected sibling tasks under the same parent (positional selectors require two-step --preview then --preview-hash <hash>)'),
-      hiddenStorePathOption
+        .description('Reorder selected sibling tasks under the same parent (positional selectors require two-step --preview then --preview-hash <hash>)')
     )
   );
   reorderCmd.action(async (taskIds: string[]) => {
@@ -274,8 +262,7 @@ export function registerTaskCommand(
         .description('Move a task subtree to another position or anchor task (positional selectors require two-step --preview then --preview-hash <hash>)')
         .option('--position <pos>', 'Top-level insertion position: start or end')
         .option('--before <task-id>', 'Move before an existing task selector')
-        .option('--after <task-id>', 'Move after an existing task selector'),
-      hiddenStorePathOption
+        .option('--after <task-id>', 'Move after an existing task selector')
     )
   );
   moveCmd.action(async (taskId: string) => {
@@ -297,8 +284,7 @@ export function registerTaskCommand(
           'Replacement task JSON object {"id":"<label>","title":"<title>","criteria":"<acceptance>","description?":"<text>","dependsOn?":["<label>"]} (repeatable, at least 2; "id", "title", and "criteria" required). Example: --into \'{"id":"a","title":"Part A","criteria":"Unit test passes"}\'',
           collectOption,
           [] as string[]
-        ),
-      hiddenStorePathOption
+        )
     ),
     { required: true }
   );
@@ -311,8 +297,7 @@ export function registerTaskCommand(
 
   const cancelCmd = addMutationPreviewFlags(addSharedOrgTaskFlags(
     task.command('cancel <selector>').description('Cancel an unfinished Org task without marking it as delivered')
-      .requiredOption('--reason <text>', 'Cancellation reason'),
-    hiddenStorePathOption
+      .requiredOption('--reason <text>', 'Cancellation reason')
   ));
   cancelCmd.action(async (selector: string) => {
     await runTaskAction<TaskCancelOptions>(cancelCmd, async (options) => {
@@ -323,8 +308,7 @@ export function registerTaskCommand(
 
   const abortCmd = addMutationPreviewFlags(addSharedOrgTaskFlags(
     task.command('abort <selector>').description('Abort unfinished Org work and record the failure reason')
-      .requiredOption('--reason <text>', 'Failure reason'),
-    hiddenStorePathOption
+      .requiredOption('--reason <text>', 'Failure reason')
   ));
   abortCmd.action(async (selector: string) => {
     await runTaskAction<TaskAbortOptions>(abortCmd, async (options) => {
@@ -342,8 +326,7 @@ export function registerTaskCommand(
         )
         .requiredOption('--reason <text>', 'Reason for returning the task to TODO')
         .option('--force', 'Confirm the DOING task has no active worker or lease')
-        .option('--recorded-at <iso>', 'Optional ISO-8601 timestamp'),
-      hiddenStorePathOption
+        .option('--recorded-at <iso>', 'Optional ISO-8601 timestamp')
     )
   );
   unstartCmd.action(async (selector: string) => {
@@ -358,8 +341,7 @@ export function registerTaskCommand(
       .command('start <selector>')
       .description(
         'Start an Org task manually; prefer "tspec task next --start" for the role contract and start guidance'
-      ),
-    hiddenStorePathOption
+      )
   ));
   startCmd.action(async (selector: string) => {
     await runTaskAction<TaskMutationBaseOptions>(startCmd, async (options) => {
@@ -379,8 +361,7 @@ export function registerTaskCommand(
       .option('--recorded-at <iso>', 'Optional ISO-8601 timestamp')
       .option('--stage <stage>', 'Gate evidence stage for workflow-v1: auto, independent, or manual')
       .option('--recorder <id>', 'Independent gate evidence recorder identity')
-      .option('--verification-mode <mode>', 'Independent gate verification mode (manual)'),
-    hiddenStorePathOption
+      .option('--verification-mode <mode>', 'Independent gate verification mode (manual)')
   ));
   evidenceCmd.action(async (taskId: string) => {
     await runTaskAction<TaskEvidenceOptions>(evidenceCmd, async (options) => {
@@ -400,8 +381,7 @@ export function registerTaskCommand(
           'Stable leaf task selector id:<org-id> (repeatable)',
           collectOption,
           [] as string[]
-        ),
-      hiddenStorePathOption
+        )
     )
   );
   batchCmd.action(async () => {
@@ -414,8 +394,7 @@ export function registerTaskCommand(
   const doneCmd = addMutationPreviewFlags(addSharedOrgTaskFlags(
     task
       .command('done <task-id>')
-      .description('Mark a native Org task DONE after verifying current evidence and dependencies'),
-    hiddenStorePathOption
+      .description('Mark a native Org task DONE after verifying current evidence and dependencies')
   ));
   doneCmd.action(async (taskId: string) => {
     await runTaskAction<TaskDoneOptions>(doneCmd, async (options) => {
@@ -430,8 +409,7 @@ export function registerTaskCommand(
       .description('Reopen a DONE Org task to TODO and record a reopened evidence entry')
       .option('--reason <text>', 'Reason for reopening the task')
       .option('--recorded-at <iso>', 'Optional ISO-8601 timestamp')
-      .option('--continue', 'Atomically transition the reopened leaf directly to DOING when entry prerequisites are satisfied'),
-    hiddenStorePathOption
+      .option('--continue', 'Atomically transition the reopened leaf directly to DOING when entry prerequisites are satisfied')
   ));
   reopenCmd.action(async (taskId: string) => {
     await runTaskAction<TaskReopenOptions>(reopenCmd, async (options) => {
@@ -443,8 +421,7 @@ export function registerTaskCommand(
   const readyCmd = addSharedOrgTaskFlags(
     task
       .command('ready')
-      .description('Check whether all Org tasks are DONE with valid passing evidence'),
-    hiddenStorePathOption
+      .description('Check whether all Org tasks are DONE with valid passing evidence')
   );
   readyCmd.action(async () => {
     await runTaskAction<TaskReadyOptions>(readyCmd, async (options) => {
@@ -456,8 +433,7 @@ export function registerTaskCommand(
   const modelCmd = addSharedOrgTaskFlags(
     task
       .command('model')
-      .description('Show change task_model metadata and tasks.org directive consistency without writing'),
-    hiddenStorePathOption
+      .description('Show change task_model metadata and tasks.org directive consistency without writing')
   );
   modelCmd.action(async () => {
     await runTaskAction<TaskModelOptions>(modelCmd, async (options) => {
@@ -472,8 +448,7 @@ export function registerTaskCommand(
       gateCmd
         .command('check <selector>')
         .description('Run a gate task :CHECK: command and record auto stage evidence')
-        .option('--recorded-at <iso>', 'Optional ISO-8601 timestamp'),
-      hiddenStorePathOption
+        .option('--recorded-at <iso>', 'Optional ISO-8601 timestamp')
     )
   );
   gateCheckCmd.action(async (selector: string) => {
@@ -489,8 +464,7 @@ export function registerTaskCommand(
         .command('release <selector>')
         .description('Record manual pass stage evidence for a gate task')
         .requiredOption('--reason <text>', 'Non-empty manual release reason')
-        .option('--recorded-at <iso>', 'Optional ISO-8601 timestamp'),
-      hiddenStorePathOption
+        .option('--recorded-at <iso>', 'Optional ISO-8601 timestamp')
     )
   );
   gateReleaseCmd.action(async (selector: string) => {
@@ -506,8 +480,7 @@ export function registerTaskCommand(
         .command('revise <selector>')
         .description('Advance a workflow-v1 revision loop target or abort when max rounds are exceeded')
         .option('--until-satisfied', 'Treat the :UNTIL: termination condition as satisfied')
-        .option('--recorded-at <iso>', 'Optional ISO-8601 timestamp'),
-      hiddenStorePathOption
+        .option('--recorded-at <iso>', 'Optional ISO-8601 timestamp')
     )
   );
   reviseCmd.action(async (selector: string) => {

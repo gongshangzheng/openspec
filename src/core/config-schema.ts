@@ -7,19 +7,10 @@ import { isValidPlanningDirPath } from './project-dir.js';
  */
 export const GlobalConfigSchema = z
   .object({
-    featureFlags: z
-      .record(z.string(), z.boolean())
-      .optional()
-      .default({}),
     profile: z
       .enum(['core', 'custom'])
       .optional()
       .default('core'),
-    delivery: z
-      .enum(['both', 'skills', 'commands'])
-      .optional()
-      // Read for older configs; OpenSpec 2.0 installs skills only.
-      .default('skills'),
     workflows: z
       .array(z.string())
       .optional(),
@@ -72,9 +63,7 @@ export type GlobalConfigType = z.infer<typeof GlobalConfigSchema>;
  * Default configuration values.
  */
 export const DEFAULT_CONFIG: GlobalConfigType = {
-  featureFlags: {},
   profile: 'core',
-  delivery: 'skills',
 };
 
 const KNOWN_TOP_LEVEL_KEYS = new Set([
@@ -133,13 +122,6 @@ export function validateConfigKeyPath(path: string): { valid: boolean; reason?: 
     return { valid: false, reason: `Unknown top-level key "${rootKey}"` };
   }
 
-  if (rootKey === 'featureFlags') {
-    if (rawKeys.length > 2) {
-      return { valid: false, reason: 'featureFlags values are booleans and do not support nested keys' };
-    }
-    return { valid: true };
-  }
-
   if (rootKey === 'telemetry') {
     if (rawKeys.length === 1) {
       return { valid: false, reason: 'Set nested keys under telemetry (e.g. telemetry.enabled)' };
@@ -177,7 +159,7 @@ export function validateConfigKeyPath(path: string): { valid: boolean; reason?: 
  * Get a nested value from an object using dot notation.
  *
  * @param obj - The object to access
- * @param path - Dot-separated path (e.g., "featureFlags.someFlag")
+ * @param path - Dot-separated path (e.g., "telemetry.enabled")
  * @returns The value at the path, or undefined if not found
  */
 export function getNestedValue(obj: Record<string, unknown>, path: string): unknown {
@@ -205,7 +187,7 @@ export function getNestedValue(obj: Record<string, unknown>, path: string): unkn
  * Creates intermediate objects as needed.
  *
  * @param obj - The object to modify (mutated in place)
- * @param path - Dot-separated path (e.g., "featureFlags.someFlag")
+ * @param path - Dot-separated path (e.g., "telemetry.enabled")
  * @param value - The value to set
  */
 export function setNestedValue(obj: Record<string, unknown>, path: string, value: unknown): void {
@@ -238,7 +220,7 @@ export function setNestedValue(obj: Record<string, unknown>, path: string, value
  * Delete a nested value from an object using dot notation.
  *
  * @param obj - The object to modify (mutated in place)
- * @param path - Dot-separated path (e.g., "featureFlags.someFlag")
+ * @param path - Dot-separated path (e.g., "telemetry.enabled")
  * @returns true if the key existed and was deleted, false otherwise
  */
 export function deleteNestedValue(obj: Record<string, unknown>, path: string): boolean {
