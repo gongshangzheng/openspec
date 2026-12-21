@@ -1,0 +1,16 @@
+#+TITLE: org-task-graph Specification Delta
+
+* ADDED Requirements
+** Requirement: 图中呈现待验收状态
+
+任务图、Mermaid、SVG 与 HTML 输出 SHALL 识别并呈现 ~VERIFY~ 状态，与其它状态一样显示稳定的节点样式、图例与顺序位置；~VERIFY~ 节点按未结束处理，不显示为已交付。
+
+*** Scenario: Mermaid 与 SVG 输出待验收节点
+- *GIVEN* 清单中有一条 ~VERIFY~ 叶任务
+- *WHEN* 用户执行 ~task graph --format mermaid~，或生成 SVG 与 HTML 视图
+- *THEN* 该节点使用 ~VERIFY~ 状态样式与图例标签，与 ~DOING~、~DONE~ 可区分，节点状态取自同一份清单快照
+
+*** Scenario: 依赖图查询报告待验收阻塞
+- *GIVEN* 一条叶任务依赖处于 ~VERIFY~ 的任务
+- *WHEN* 用户执行 ~task graph --json~ 或查询可推进任务
+- *THEN* 下游任务报告前置尚未结束，受影响节点仍保留在图中，查询不修改任务文件

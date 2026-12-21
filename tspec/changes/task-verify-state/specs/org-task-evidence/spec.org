@@ -1,0 +1,90 @@
+#+TITLE: org-task-evidence Specification Delta
+
+* MODIFIED Requirements
+** Requirement: 受控的 TODO 与 DONE 状态流转
+
+原生身份模式下，任务 SHALL 通过 ~task start~ 或 ~task next --start~ 进入 ~DOING~，由实现者用 ~task submit~ 提交为 ~VERIFY~，再由独立验收者用 ~task accept~ 标为 ~DONE~ 或以 ~task reject~ 打回 ~DOING~。状态流转 SHALL 只沿 ~TODO → DOING → VERIFY → DONE~ 前进，其中 ~DONE~ 只能从 ~VERIFY~ 经 ~task accept~ 进入，~VERIFY~ 只能经 ~task reject~ 回到 ~DOING~。~task done~ 从命令面删除，不保留别名。完成与重开仍支持 ~--change~、~--json~、~--store~ 并遵守位置写入保护。
+
+叶执行模式中，提交、验收、打回、取消、中止与重开只针对叶任务；父任务状态由子树物化，并随同一次写入更新为 ~TODO~、~DOING~、~WAITING~ 或 ~DONE~。
+
+*** Scenario: 实现者提交待验收任务
+- *GIVEN* 叶任务为 ~DOING~，验收标准非空，且声明了非空 ~:DRIVER:~
+- *WHEN* 用户执行 ~task submit id:<org-id>~
+- *THEN* CLI 持锁原子把标题改为 ~VERIFY~，保留正文、验收标准与历史；不写入通过证据；同一写入刷新匹配的持久图
+- *AND* 输出包含一行独立验收提醒，说明须由不同于 ~:DRIVER:~ 的验收者对照验收规则核查，运行期由 ~torcho-core~ 强制执行
+
+*** Scenario: 验收者在待验收任务上通过
+- *GIVEN* 叶任务为 ~VERIFY~，适用的前置均已交付或取消，且提供的 ~--recorder~ 非空并与任务 ~:DRIVER:~ 不同
+- *WHEN* 用户执行 ~task accept id:<org-id> --recorder <verifier>~
+- *THEN* CLI 持锁在同一次写入中追加一条绑定当前验收标准哈希的 ~pass~ 记录（携带该 ~:RECORDER:~），并把标题标为 ~DONE~，保留正文、验收标准与历史
+- *AND* 同一写入把满足条件的祖先改为 ~DONE~，不补造父级证据
+
+*** Scenario: 状态或验收条件不满足时拒绝完成
+- *GIVEN* 目标不是叶任务，或状态不是 ~VERIFY~，或 ~--recorder~ 缺失、为空白或等于 ~:DRIVER:~，或任务没有 ~:DRIVER:~，或前置未就绪
+- *WHEN* 用户执行 ~task accept~
+- *THEN* CLI 指明具体门禁并拒绝写入，文件字节不变，不追加证据
+
+*** Scenario: 实现者不能从进行中直接标记完成
+- *GIVEN* 叶任务为 ~DOING~
+- *WHEN* 用户执行 ~task accept~，或执行已删除的 ~task done~
+- *THEN* CLI 以状态门槛拒绝写入，不改变任务状态，并输出一行提醒：完成必须先由 ~task submit~ 进入 ~VERIFY~，再由不同于 ~:DRIVER:~ 的验收者验收
+- *AND* 对 ~task done~ 的错误信息指明该命令已删除及替代命令
+
+*** Scenario: 对已完成任务重复执行验收
+- *GIVEN* 目标任务已经标为 ~DONE~
+- *WHEN* 用户再次调用 ~task accept~
+- *THEN* 仍有效完成时幂等成功，不改写文件，也不重复追加记录；任一门禁失效时明确报错
+
+*** Scenario: 验收者打回待验收任务
+- *GIVEN* 叶任务为 ~VERIFY~
+- *WHEN* 用户执行 ~task reject id:<org-id> --reason <text> --recorder <verifier>~，~--reason~ 与 ~--recorder~ 均非空且记录者不同于 ~:DRIVER:~
+- *THEN* CLI 把标题改回 ~DOING~，在同一次写入中追加一条绑定当前验收标准哈希的 ~fail~ 证据记录，记录携带该 ~:RECORDER:~ 与原因
+- *AND* 此前 ~pass~ 不再放行，必须重新提交并通过验收后才能完成
+
+*** Scenario: 打回缺少原因或目标不在待验收态时拒绝
+- *GIVEN* 目标不是 ~VERIFY~ 叶任务，或 ~--reason~ 缺失、只含空白，或 ~--recorder~ 缺失或等于 ~:DRIVER:~
+- *WHEN* 用户执行 ~task reject~
+- *THEN* CLI 报告原因并拒绝写入，不追加证据，不改变标题状态
+
+*** Scenario: 推翻已完成任务回退为待办
+- *GIVEN* 目标任务状态为 ~DONE~
+- *WHEN* 用户调用 ~task reopen~，可附带 ~--reason~
+- *THEN* CLI 原子将目标改回 ~TODO~，保留历史并追加重开记录；有独立标准时记录绑定其当前哈希
+- *AND* 同次写入把受影响祖先从 ~DONE~ 改回 ~DOING~，并更新派生交付
+- *AND* 输出提示受影响的下游任务，但不改写非祖先下游的状态或依赖；目标若不是 ~DONE~ 则拒绝
+
+*** Scenario: 重开已完成叶任务并立即继续
+- *GIVEN* 叶执行清单里有一条 ~DONE~ 叶任务，自身及祖先的前置仍有效
+- *WHEN* 用户执行 ~task reopen --continue~ 并满足已有的选择器与快照保护
+- *THEN* CLI 在同一次原子写入中追加重开记录、使旧通过证据不再放行，并直接改为 ~DOING~；受影响祖先回到 ~DOING~，返回开始检查提示
+- *AND* 后继与父级交付按当前清单重新判断，不改写后继状态或历史；再次完成须提交新的有效证据
+
+*** Scenario: 无法立即继续时拒绝整个操作
+- *GIVEN* 目标不是已完成叶任务，或自身或祖先的前置未结束
+- *WHEN* 用户执行 ~task reopen --continue~
+- *THEN* CLI 报告原因，既不切到 ~TODO~ 或 ~DOING~，也不追加重开记录；需要排队返工时可使用适用的普通 ~reopen~
+
+* ADDED Requirements
+** Requirement: 验收与打回记录的记录者分离
+
+~task accept~ 与 ~task reject~ SHALL 要求显式 ~--recorder <value>~ 与任务属性 ~:DRIVER:~ 在结构上不同，并把该值写入证据记录的 ~:RECORDER:~。~tspec~ 只校验结构化字段：~:DRIVER:~ 缺失或空白时拒绝提交、验收与打回，不降级为手动验收；~:RECORDER:~ 缺失、空白或与 ~:DRIVER:~ 相同则拒绝写入。调用 CLI 的运行主体身份与授权由 ~torcho-core~ 在运行期校验，~tspec~ 不认证主体。
+
+*** Scenario: 记录者与实现者不同则写入验收记录
+- *GIVEN* 任务 ~:DRIVER:~ 为 ~agent-a~，调用时提供 ~--recorder agent-b~
+- *WHEN* 用户在 ~VERIFY~ 任务上执行 ~task accept~ 或 ~task reject~
+- *THEN* 结构校验通过，记录的 ~:RECORDER:~ 为 ~agent-b~，并保存当前验收标准哈希与记录时间
+
+*** Scenario: 记录者与实现者相同或缺失时拒绝
+- *GIVEN* 任务 ~:DRIVER:~ 为 ~agent-a~，调用提供 ~--recorder agent-a~，或未提供 ~--recorder~
+- *WHEN* 用户执行 ~task accept~ 或 ~task reject~
+- *THEN* CLI 以记录者冲突或缺失报错，不写入证据，不改变任务状态
+
+*** Scenario: 缺少 DRIVER 的任务不能提交或验收
+- *GIVEN* 叶任务没有 ~:DRIVER:~ 属性，或值为空白
+- *WHEN* 用户执行 ~task submit~、~task accept~ 或 ~task reject~
+- *THEN* CLI 报缺少 ~:DRIVER:~ 并拒绝写入，任务状态保持不变
+
+*** Scenario: Windows 与共享 store 下的验收写入
+- *GIVEN* Windows 仓库从嵌套子目录运行，或通过 ~--store~ 选择带 CRLF 与 BOM 的 Org 清单
+- *WHEN* 用户提交、验收或打回任务
+- *THEN* CLI 解析同一规划根并保留原 BOM 与 CRLF，不生成其它格式的投影文件

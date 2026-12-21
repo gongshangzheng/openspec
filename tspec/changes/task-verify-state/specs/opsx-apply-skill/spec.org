@@ -1,0 +1,27 @@
+#+TITLE: opsx-apply-skill Specification Delta
+
+* MODIFIED Requirements
+** Requirement: Preserve apply workflow behavior
+The ~/opsx:apply~ skill template and CLI contract SHALL keep a single static template set across all roles, SHALL rely on ~openspec instructions apply --role <role>~ and ~openspec task next --start --role <role>~ for role-scoped execution contracts (~solo~, ~planner~, ~executor~, ~verifier~, ~tester~), SHALL remove ~runPiOrgTaskDispatchFlow~ and duplicate multi-kilobyte root/store boilerplate, and SHALL preserve change selection, context loading, pause-on-blocker behavior, and completion reporting.
+
+*** Scenario: Skill recommends runnable waves and task next --start
+- *WHEN* the apply skill guides Org task execution
+- *THEN* it tells the model to start or advance the current task with ~openspec task next --start --change "<name>" --json --role <role>~ and to view runnable candidates, blockers, and mutex waves with ~openspec task next --runnable --waves --change "<name>" --json~, keeping ~openspec task list~ for document-order listing only
+- *AND* it recommends ~openspec task next --start --change "<name>" --json --role <role>~ as the start or advance path that returns the role contract and start guidance
+- *AND* it names ~openspec graph~ only as an optional overall dependency view or diagnostic for dependencies, cycles, or orphans, not as a pre-start step
+- *AND* it notes manual ~openspec task start~ returns the same start guidance and requires following the same role contract and scope review
+
+*** Scenario: Runtime inputs are consumed
+- *WHEN* apply instructions return configured operation inputs
+- *THEN* no CLI-controlled apply state transition, required implementation task, or completion criterion is added, removed, or replaced solely by this change
+
+*** Scenario: Runtime inputs and role contracts are consumed from a single skill
+- *WHEN* ~/opsx:apply~ runs for ~solo~, ~planner~, ~executor~, ~verifier~, or ~tester~
+- *THEN* the skill passes the corresponding ~--role <role>~ to ~openspec instructions apply~ and ~openspec task next --start~
+- *AND* follows the returned role contract: an ~executor~ implements, self-checks, and may call ~openspec task submit~ without calling ~openspec task accept~, ~task reject~, or editing ~tasks.org~; a ~tester~, ~verifier~, or ~planner~ verifies against the acceptance criteria and then calls ~openspec task accept~ or ~task reject~
+- *AND* no per-role duplicate skill files are generated
+
+*** Scenario: Obsolete Pi dispatch internals and duplicated guards are absent
+- *WHEN* the ~/opsx:apply~ skill and command are generated
+- *THEN* they contain concise root/store precondition references rather than repeated multi-kilobyte boilerplate
+- *AND* they do not mention ~runPiOrgTaskDispatchFlow~ or ~openspec worktree~

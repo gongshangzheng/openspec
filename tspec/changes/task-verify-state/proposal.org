@@ -21,17 +21,18 @@
   - ~VERIFY -> DONE~：验收通过；要求当前 ~CRITERIA_SHA256~ 下最新匹配的验收记录为 ~pass~、~:RECORDER:~ 非空且与任务 ~:DRIVER:~ 不同。
   - ~VERIFY -> DOING~：验收打回；必须提供非空原因，追加一条绑定当前 ~CRITERIA_SHA256~ 的 ~fail~ 记录并写入 ~:RECORDER:~，使此前 ~pass~ 不再放行，任务回到实现者手中。
   - ~VERIFY -> ABORTED~ 与 ~VERIFY -> CANCELLED~：沿用未完成叶的既有出口与既有前置（~src/core/org-task-editor.ts:2316-2334~、~:2450-2462~），不新增旁路。
-- ~DONE~ 只从 ~VERIFY~ 进入。~applyDone~ 的现有前置“非 ~DOING~ 且非 ~DONE~ 即拒绝”（~src/core/org-task-editor.ts:2193-2198~）改为要求 ~VERIFY~；对 ~DOING~ 调用 ~task done~ 以新错误码拒绝并提示先提交验收，不写文件。
-- 验收证据结构：任务属性 ~:DRIVER:~ 声明实现者标识，验收与打回证据上的 ~:RECORDER:~ 声明验收者标识。~tspec~ 只做字段级静态校验：~:RECORDER:~ 缺失、或与 ~:DRIVER:~ 字符串相同，一律拒绝；~:DRIVER:~ 缺失时按既有 gate 规则要求显式 ~--verification-mode manual~ 与非空原因（~src/core/org-task-evidence.ts:411-438~）。~tspec~ 不认证调用 CLI 的主体是谁，也不读取租约、进程表或 agent 身份；它保证的是“任何被接受的 ~DONE~ 都对应一条声明了独立记录者的验收证据”。
+- ~DONE~ 只从 ~VERIFY~ 进入。~applyDone~ 的现有前置“非 ~DOING~ 且非 ~DONE~ 即拒绝”（~src/core/org-task-editor.ts:2193-2198~）改为要求 ~VERIFY~；对 ~DOING~ 调用 ~task accept~ 以状态门槛拒绝并输出提示，不写文件。转移命令沿用对称动词：~task submit~（~DOING→VERIFY~）、~task accept --recorder~（~VERIFY→DONE~）、~task reject --reason --recorder~（~VERIFY→DOING~）；~task done~ 从命令面删除，不保留别名。
+- 独立验收提醒：~tspec~ 在任务成功进入 ~VERIFY~，或拒绝从 ~DOING~ 直接完成时，在输出中给出一行简洁提醒，说明须由不同于 ~:DRIVER:~ 的独立验收者对照验收规则核查，运行期由 ~torcho-core~ 强制执行。
+- 验收证据结构：任务属性 ~:DRIVER:~ 声明实现者标识，验收与打回证据上的 ~:RECORDER:~ 声明验收者标识。~tspec~ 只做字段级静态校验：~:RECORDER:~ 缺失、或与 ~:DRIVER:~ 字符串相同，一律拒绝；~:DRIVER:~ 缺失或空白时拒绝提交、验收与打回，不在 ~VERIFY~ 路径上降级为手动验收（既有 gate 任务的降级规则不变，~src/core/org-task-evidence.ts:411-438~）。~tspec~ 不认证调用 CLI 的主体是谁，也不读取租约、进程表或 agent 身份；它保证的是“任何被接受的 ~DONE~ 都对应一条声明了独立记录者的验收证据”。
 - 角色边界：
-  - ~executor~ 只能执行 ~DOING -> VERIFY~ 的提交，绝不调用 ~task done~、打回或验收证据写入；契约行改写为可机械核对的一条。
-  - 验收侧 ~verifier~ 与 ~planner~（是否新增 ~tester~ 见 Open Questions）可记录验收证据、执行 ~VERIFY -> DONE~ 或打回；~verifier~ 的“不得改变任务状态”契约行随本次变更改写。
+  - ~WORKFLOW_ROLES~ 新增 ~tester~，验收侧为 ~tester~、~verifier~ 与 ~planner~：可执行 ~task accept~ 或 ~task reject~；~tester~ 为专职验收角色，~verifier~ 的只读复核契约保留，~planner~ 保留收口职责。
+  - ~executor~ 只能执行 ~DOING -> VERIFY~ 的提交（~task submit~），绝不调用 ~task accept~、~task reject~、~task evidence~、~task abort~ 或 ~task reopen~；契约行改写为可机械核对的一条。
   - ~solo~ 保留单人路径，但同一任务仍需显式分两步：提交验收，再以不同的 ~:RECORDER:~ 完成验收。
 - 执行图与派生：~VERIFY~ 叶是未完成叶，父任务不因它变成 ~DONE~；下游依赖继续被阻塞；~task next --runnable~ 与可续做集合都不把 ~VERIFY~ 当作可启动；图缓存、SVG、Mermaid 与 HTML 的状态白名单、顺序、标签与配色都加入 ~VERIFY~（~src/core/org-task-graph-store.ts:44~、~src/core/templates/task-graph-html.ts:532~、~src/core/org-task-graph-mermaid.ts:44~、~src/core/org-task-graph-svg.ts:34~）。
 - 验收规则（本变更自身的完成判据，tspec 侧）：
   - 转移表闭合：每个 state × event 只有唯一 outcome 或明确 rejection；全部状态可达，无 deadlock；~VERIFY~ 没有直接到 ~DONE~ 之外的前向旁路。
-  - 从 ~TODO~、~DOING~、~WAITING~、~DONE~、~CANCELLED~、~ABORTED~ 调用 ~task done~ 全部拒绝；只有 ~VERIFY~ 加合格验收证据能写入 ~DONE~。
-  - ~:RECORDER:~ 缺失或等于 ~:DRIVER:~ 时，~task done~ 与打回都拒绝且不落盘；打回后旧 ~pass~ 失效。
+  - 从 ~TODO~、~DOING~、~WAITING~、~DONE~、~CANCELLED~、~ABORTED~ 调用 ~task accept~ 全部拒绝；只有 ~VERIFY~ 加合格验收记录能写入 ~DONE~；调用已删除的 ~task done~ 报错并指明替代命令。
+  - ~:RECORDER:~ 缺失或等于 ~:DRIVER:~ 时，~task accept~ 与 ~task reject~ 都拒绝且不落盘；~task reject --reason~ 缺失或空白时拒绝；打回后旧 ~pass~ 失效。
   - 单测与 CLI 端到端覆盖上述每一条，并覆盖 CRLF、BOM 与 Windows 路径读取。
 
 ** torcho-core 层：真实主体身份与授权
@@ -40,7 +41,8 @@
 - 进入 ~VERIFY~ 的联动：~tspec~ 只落盘状态。~torcho-core~ 的后台机制在观察到叶任务为 ~VERIFY~ 时，为该任务创建独立验收工作项，并指派或通知一个 ~verifier_principal~；该 principal 不得等于 ~driver_principal~。
 - 强制 ~verifier_principal != driver_principal~：验收者执行通过或打回时，~torcho-core~ 在调用 ~tspec~ 之前校验 principal；相等时以 ~authority.rs~ 的 ~KIND_SELF_VERIFICATION_DENIED~ 拒绝，不写文件。
 - 实现者直标 ~DONE~ 的机械拒绝：~driver_principal~ 发起的 ~done~ 请求在 ~torcho-core~ 层直接以 ~KIND_SELF_VERIFICATION_DENIED~ 拒绝，即使 ~tspec~ 侧状态已是 ~VERIFY~ 且证据齐全。
-- 结果驱动流转：验收通过时 ~torcho-core~ 以验收者身份调用 ~tspec task done~ 并写入 ~:RECORDER:~；打回时调用打回入口并附原因与 ~fail~ 证据，把任务送回 ~DOING~。验收者不手工拼参数，状态与证据由机器生成。
+- 结果驱动流转：验收通过时 ~torcho-core~ 以验收者身份调用 ~tspec task accept --recorder <verifier>~；打回时调用 ~tspec task reject --reason <text> --recorder <verifier>~，把任务送回 ~DOING~。验收者不手工拼参数，状态与证据由机器生成。
+- 打回后显式重派：~task reject~ 只把任务改回 ~DOING~，~torcho-core~ 不自动重新派发；重新派发是显式动作。
 - 不派发 ~VERIFY~：后台调度只接受 ~TODO~ 叶任务，~DOING~ 视为运行中，~VERIFY~ 一律不进派发候选。
 - 验收规则（torcho-core 侧）：principal 相同必须返回 ~KIND_SELF_VERIFICATION_DENIED~；测试覆盖自验、直标 ~DONE~、对已打回任务重复验收、~:DRIVER:~ 缺失时的验收者指派，以及旧版消费侧遇到 ~VERIFY~ 时显式失败而不是跳过。
 
@@ -48,8 +50,9 @@
 - ~tspec~ 不做运行时主体认证：不读取 orch 租约、进程表、~authority~ 记录或 agent 身份，不判断调用 CLI 的是否为 ~:DRIVER:~ 本人。
 - 不在本变更实现 ~torcho-core~ 的调度、队列或 ~authority~ 改动；这里只定义契约与消费侧要求，~torcho-core~ 的实现另立变更。
 - 不引入兼容读取：不识别 ~VERIFY~ 之外的别名，不把 ~VERIFY~ 隐式降级为 ~DOING~，不批量改写历史 ~tasks.org~。
-- 不改验收标准哈希算法与证据记录存储格式（复用既有 ~:STAGE:~、~:RECORDER:~ 与结果值，是否新增结果值见 Open Questions）。
-- 不在本提案写 ~design.org~、spec 增量或 ~tasks.org~，不修改任何代码实现。
+- 不改验收标准哈希算法与证据记录存储格式（复用既有 ~:STAGE:~、~:RECORDER:~ 与 ~fail~/~pass~ 结果值）。
+- 本次变更按 ~design.org~、delta ~specs/~ 与 ~tasks.org~ 推进；业务代码由后续任务按波次实施。
+- 不提供 ~task done~ 别名，不提供旧状态文件的兼容读取。
 
 * Capabilities
 ** New Capabilities
@@ -68,23 +71,29 @@
   - ~src/core/parsers/org-tasks.ts~：状态联合、标题正则、父/叶状态约束。
   - ~src/core/org-task-editor.ts~：~applyDone~ 的前置状态与证据校验、新增提交验收与打回转移、~NATIVE_STATE_DIRECTIVE~、~reopen~ / ~abort~ / ~cancel~ 状态表、父任务物化。
   - ~src/core/org-task-evidence.ts~：~:RECORDER:~ 与 ~:DRIVER:~ 约束扩展到 ~VERIFY~ 的验收与打回记录。
-  - ~src/commands/task.ts~：命令面新增提交验收与打回入口、~task done~ 状态门槛、~--json~ 输出与错误码。
+  - ~src/commands/task.ts~、~src/cli/commands/task.ts~ 与 ~src/core/completions/command-registry.ts~：新增 ~task submit~、~task accept --recorder~、~task reject --reason --recorder~，删除 ~task done~ 及其补全条目、~--json~ 输出、错误码与独立验收提醒行。
   - ~src/core/org-task-graph-store.ts~、~src/core/org-task-graph-svg.ts~、~src/core/org-task-graph-mermaid.ts~、~src/core/templates/task-graph-html.ts~：状态白名单、顺序、标签、配色。
-  - ~src/commands/workflow/role-contract.ts~：~executor~ / ~verifier~ / ~planner~ / ~solo~ 契约行，以及是否新增 ~tester~ 的角色枚举。
+  - ~src/commands/workflow/role-contract.ts~：~WORKFLOW_ROLES~ 新增 ~tester~，改写 ~executor~ / ~verifier~ / ~planner~ / ~solo~ 契约行。
   - ~schemas/spec-driven-org/schema.yaml~：第 66 行原生 ~#+TODO:~ 指令、第 77-80 行 ~:DRIVER:~ / ~:ROLE:~ 边界说明、第 89 行 ~task next --start~ 指引、第 92 行“不要标 ~DONE~”的措辞改为提交验收。
 - torcho-core 消费侧：
   - 任务状态白名单是关闭集合，读到 ~VERIFY~ 的旧消费侧必须显式失败而不是当作未知或跳过；这是破坏性变更，需要配套的消费侧更新。
   - 调度与认领只接受 ~TODO~；进入 ~VERIFY~ 时创建独立验收工作项并通知验收者 principal。
   - 授权侧复用 ~authority.rs~ 的 ~KIND_SELF_VERIFICATION_DENIED~，拒绝 ~verifier_principal == driver_principal~ 与实现者直标 ~DONE~。
-- 数据与兼容性：~tasks.org~ 的标题关键字与 ~#+TODO:~ 指令变化后旧版 CLI 无法读取含 ~VERIFY~ 的任务文件；~task done~ 不再接受 ~DOING~，依赖该行为的脚本与契约失效。按当前开发约定视为破坏性变更并记录，不提供兼容层。
+- 数据与兼容性：~tasks.org~ 的标题关键字与 ~#+TODO:~ 指令变化后旧版 CLI 无法读取含 ~VERIFY~ 的任务文件；~task done~ 被删除，~task accept~ 不再接受 ~DOING~，依赖上述行为的脚本与契约失效。按当前开发约定视为破坏性变更并记录，不提供兼容层。
 - 测试与文档：CLI 单测与端到端、任务图渲染、角色契约测试、~torcho-core~ 契约测试；~docs/~ 的任务命令说明与 skill 契约同步更新。
 
 * Open Questions
-- 验收角色命名：~WORKFLOW_ROLES~ 目前是 ~solo~、~planner~、~executor~、~verifier~，没有 ~tester~；是新增 ~tester~ 角色，还是把验收职责固定给 ~verifier~ 与 ~planner~？
-- 命令面：提交验收用 ~tspec task submit~ 还是 ~task verify~；打回用 ~task reject~ 还是扩展 ~task reopen --to doing~？两者语义相同，需要选定一种。
-- 打回记录使用哪个结果值：复用现有 ~fail~，还是新增独立的结果或 ~:STAGE:~ 值？
-- ~solo~ 单人路径是否允许同一主体连续完成提交与验收（~tspec~ 只看字段），还是强制写入不同的 ~:RECORDER:~ 标识？
-- 打回后的任务是否自动重新派发给原 ~driver~，还是留在 ~DOING~ 等 ~planner~ 重新认领？
-- ~VERIFY~ 是否允许直接进入 ~ABORTED~ / ~CANCELLED~（推荐允许，与其它未完成叶一致），还是必须先打回 ~DOING~？
-- ~:DRIVER:~ 缺失的叶任务如何提交与验收：沿用 gate 的“降级为 ~manual~ 并需非空原因”，还是拒绝提交验收？
-- ~torcho-core~ 观察 ~VERIFY~ 的方式是事件推送还是轮询 ~tasks.org~ 与 ~task-graph.json~，验收者 principal 从哪个队列选择？
+
+主人已确认以下决策，本变更按这些默认推进，无阻塞性遗留问题：
+
+- 验收角色沿用 ~tester~：~WORKFLOW_ROLES~ 新增 ~tester~，验收侧为 ~tester~、~verifier~ 与 ~planner~。
+- 转移命令沿用对称动词：~task submit~、~task accept~、~task reject~，删除 ~task done~。
+- 打回必带非空原因：~task reject --reason <text> --recorder <value>~。
+- 缺 ~:DRIVER:~ 的任务拒绝提交、验收与打回，不降级为手动验收。
+- 打回回到 ~DOING~，不自动重新派发，重新派发是显式动作。
+
+仍在实施阶段确认的实现细节：
+
+- ~VERIFY~ 保留 ~ABORTED~ 与 ~CANCELLED~ 出口，与其它未完成叶一致；若实现中发现既有出口与该态冲突，在 ~design.org~ 记录后再调整。
+- ~torcho-core~ 观察 ~VERIFY~ 的机制沿用其现有读取 ~tasks.org~ 与 ~task-graph.json~ 的路径，具体轮询或事件方式由 ~torcho-core~ 侧变更决定。
+- ~torcho-core~ 仓库布局未在本工作区读取，~authority.rs~ 的 ~KIND_SELF_VERIFICATION_DENIED~ 调用签名在其实施变更中确认。

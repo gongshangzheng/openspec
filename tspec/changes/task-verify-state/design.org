@@ -1,0 +1,81 @@
+#+TITLE: Design: 待验收态 VERIFY 与独立验收门禁
+
+* Context
+
+本设计承接 ~tspec/changes/task-verify-state/proposal.org~。范围是把 Org 任务状态从 ~TODO → DOING → DONE~ 扩展为 ~TODO → DOING → VERIFY → DONE~，并规定验收失败时回到 ~DOING~。职责按两层切分：~tspec~ 负责离线、静态的状态机与证据结构闭合；~torcho-core~ 负责运行期真实主体身份与授权。~tspec~ 不能认证调用 CLI 的主体，因此“验收者不是实现者”的强制发生在 ~torcho-core~ 层，~tspec~ 只提供状态点、结构化字段和 CLI 提醒。
+
+主人已确认的决策：
+
+- 验收角色沿用 ~tester~：~WORKFLOW_ROLES~ 由 ~solo~、~planner~、~executor~、~verifier~ 扩展为再加 ~tester~。
+- 转移命令沿用对称动词：~task submit~（提交验收）、~task accept~（验收通过）、~task reject~（验收打回）；~task done~ 从命令面删除，不保留别名。
+- 打回必带非空原因：~task reject --reason <text> --recorder <value>~。
+- 缺 ~:DRIVER:~ 的任务拒绝提交、验收与打回，不在 ~VERIFY~ 路径上降级为手动验收。
+- 打回回到 ~DOING~，不自动重新派发；重新派发是显式动作。
+
+* Architecture & Module Breakdown
+
+** tspec 侧（本仓库）
+
+- ~src/core/parsers/org-tasks.ts~：~OrgTaskState~ 联合与标题正则加入 ~VERIFY~；原生 ~#+TODO:~ 指令的规范值改为 ~#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED~，并校验清单指令与关键字集合一致，缺少 ~VERIFY~ 或出现未知关键字时报告源位置。
+- ~src/core/org-task-editor.ts~：状态机唯一写入入口。新增 ~submit~、~accept~、~reject~ 三种变更并删除 ~done~ 变更；~NATIVE_STATE_DIRECTIVE~ 常量同步；~reopen~、~cancel~、~abort~ 的状态前置把 ~VERIFY~ 视为未完成叶；父任务物化把 ~VERIFY~ 子树计为 ~DOING~。
+- ~src/core/org-task-evidence.ts~：~accept~ 与 ~reject~ 写入的证据记录携带 ~:RECORDER:~；校验 ~--recorder~ 非空且与任务 ~:DRIVER:~ 不同；任务缺 ~:DRIVER:~ 时拒绝；~reject~ 记录的 ~fail~ 结果绑定当前 ~CRITERIA_SHA256~，使旧 ~pass~ 失效。
+- ~src/core/org-task-execution.ts~：叶状态汇聚把 ~VERIFY~ 归入未结束，可启动与可续做集合排除 ~VERIFY~；父任务物化继续只产出 ~TODO~、~DOING~、~WAITING~、~DONE~。
+- ~src/commands/task.ts~ 与 ~src/cli/commands/task.ts~：新增 ~task submit~、~task accept --recorder~、~task reject --reason --recorder~，移除 ~task done~；在三类结果中输出一行独立验收提醒：~task submit~ 成功、从 ~DOING~ 或其他非 ~VERIFY~ 状态调用 ~task accept~ 被拒、调用已删除的 ~task done~。
+- ~src/core/completions/command-registry.ts~：登记三条新命令与新选项，删除 ~task done~ 条目及旧选项。
+- ~src/core/org-task-graph-store.ts~、~src/core/org-task-graph-svg.ts~、~src/core/org-task-graph-mermaid.ts~、~src/core/templates/task-graph-html.ts~：状态白名单、顺序、标签、图例与样式加入 ~VERIFY~。
+- ~src/commands/workflow/role-contract.ts~：~WORKFLOW_ROLES~ 加入 ~tester~；改写四张契约卡：~executor~ 只实现与提交验收（~task submit~），不调用 ~task accept~、~task reject~、~task evidence~、~abort~、~reopen~；~tester~ 是验收角色，对照验收规则核查后调用 ~task accept~ 或 ~task reject~；~verifier~ 保持只读复核并报告，不写状态；~planner~ 与 ~solo~ 的收口步骤改为验收通过后 ~task accept~。
+- ~schemas/spec-driven-org/schema.yaml~ 与 ~schemas/spec-driven-org/templates/tasks.org~：原生指令示例、~task next --start~ 指引、角色说明与“不要直接标 ~DONE~”的措辞改为提交与独立验收；~:DRIVER:~ 说明补充“验收记录者必须与实现者不同”。
+- ~docs/cli.md~ 与 ~docs-lab/reference/cli.md~：命令参考列出三条新命令、~--recorder~、~--reason~，删除 ~task done~，写明提醒行与运行期强制边界。
+
+** torcho-core 侧（消费方仓库）
+
+~torcho-core~ 的源码布局未在本工作区读取；以下按能力划分职责，具体文件在其实施变更中落地。
+
+- 主体登记与验收工作项：认领 ~TODO~ 任务时把 worker/agent principal 记为 ~driver_principal~，并让写入的 ~:DRIVER:~ 取自该 principal；观察到叶任务进入 ~VERIFY~ 时创建独立验收工作项，只指派或通知与 ~driver_principal~ 不同的验收者 principal。
+- 授权拒绝：验收者提交通过或打回时校验 ~verifier_principal != driver_principal~；~driver_principal~ 发起 ~accept~ 或 ~done~ 请求时同样拒绝，拒绝原因使用 ~authority.rs~ 已有的 ~KIND_SELF_VERIFICATION_DENIED~，不调用 ~tspec~、不写文件。
+- 结果驱动流转：验收通过时以验收者身份调用 ~tspec task accept --recorder <verifier>~，打回时调用 ~tspec task reject --reason <text> --recorder <verifier>~；状态与证据由机器生成，agent 不手工拼参数。
+- 调度过滤：只派发 ~TODO~，~DOING~ 视为运行中，~VERIFY~ 不进派发候选；打回后的 ~DOING~ 不自动重派，等待显式认领或重派。
+- 状态白名单与旧版行为：消费侧解析任务状态的位置必须把 ~VERIFY~ 纳入关闭集合；旧版本遇到 ~VERIFY~ 必须显式失败，不静默跳过。
+
+* Implementation Waves & Exclusive File Ownership
+
+波次由 ~tasks.org~ 的依赖边派生；同一波内的叶任务修改互不相交的文件集合，可并行执行。
+
+- Wave 0（互不依赖，可并行）：
+  - 解析与图状态基础：~src/core/parsers/org-tasks.ts~、~src/core/org-task-graph-store.ts~、~src/core/org-task-execution.ts~。
+  - 角色枚举与契约卡：~src/commands/workflow/role-contract.ts~。
+- Wave 1（依赖 Wave 0 的解析任务，彼此可并行）：
+  - 编辑器状态转移与证据：~src/core/org-task-editor.ts~、~src/core/org-task-evidence.ts~。
+  - 图渲染：~src/core/org-task-graph-svg.ts~、~src/core/org-task-graph-mermaid.ts~、~src/core/templates/task-graph-html.ts~。
+  - schema 与模板文案：~schemas/spec-driven-org/schema.yaml~、~schemas/spec-driven-org/templates/tasks.org~。
+- Wave 2（依赖编辑器转移与角色契约）：CLI 命令面与补全，~src/commands/task.ts~、~src/cli/commands/task.ts~、~src/core/completions/command-registry.ts~。
+- Wave 3（依赖 Wave 2 的命令契约，彼此可并行）：
+  - 测试与端到端：~test/core/~、~test/cli-e2e/~ 下新增与改写的用例。
+  - 文档：~docs/cli.md~、~docs-lab/reference/cli.md~。
+  - torcho-core 主体登记与 ~VERIFY~ 独立验收工作项（独立仓库）。
+- Wave 4（依赖 Wave 3）：
+  - tspec 独立验收复跑，执行 ~pnpm exec tsc --noEmit~、相关 ~vitest~ 与 ~pnpm build~、~tspec change validate task-verify-state --strict --full~，把命令与结果作为证据写入 ~tasks.org~。
+  - torcho-core 授权层强制 ~verifier_principal != driver_principal~ 与拒绝实现者直标完成，使用 ~KIND_SELF_VERIFICATION_DENIED~（独立仓库）。
+- Wave 5（依赖 Wave 4）：torcho-core 验收结果驱动的 ~task accept~ / ~task reject~ 调用与打回后显式重派。
+- Wave 6（依赖 Wave 5）：torcho-core 契约测试，覆盖自验拒绝、直标完成拒绝、缺 ~:DRIVER:~ 拒绝、重复验收与打回后显式重派。
+
+独立验收证据要求：tspec 侧的每条叶任务以自己的验收标准为准，由不同于实现者的记录者执行 ~task accept --recorder <verifier>~；torcho-core 侧的验收证据来自其仓库中的契约测试输出与拒绝原因码核对结果。
+
+* Technical Trade-offs
+
+- 删除 ~task done~ 而不是保留别名。保留别名会让同一个 ~VERIFY→DONE~ 转移有两个动词，状态机出现第二条入口，也削弱“完成即独立验收”的语义。删除的代价是补全、文档、skill 与既有测试需要同步更新，这些影响作为本次变更的显式任务列出。
+- ~tspec~ 只做字段级记录者校验，真实主体授权归 ~torcho-core~。在 ~tspec~ 内猜调用者身份需要读取租约、进程表或外部认证，超出仓库边界，也会把离线校验绑到运行时。字段级校验保证任何落在磁盘上的 ~DONE~ 都有声明了不同记录者的证据；运行期强制由 ~torcho-core~ 在调用 ~tspec~ 之前完成。
+- 缺 ~:DRIVER:~ 时拒绝提交，而不是降级为手动验收。降级会留下“只要省略 ~:DRIVER:~ 就能自验”的旁路，与硬性边界冲突。代价是历史任务在提交验收前必须先补 ~:DRIVER:~ 属性。
+- 打回回到 ~DOING~ 而不新增退回队列态。~DOING~ 已有“进行中”语义，打回不需要新的状态关键字；不自动重新派发让重派成为显式动作，避免后台在实现者未修复前反复进入验收循环。
+- ~VERIFY~ 放在 ~#+TODO:~ 指令的未完成侧（~|~ 之前）。org ~|~ 分隔已结束与未结束关键字，待验收任务尚未交付，放在完成侧会让归档与下游前置误判为已结束。
+- ~accept~ 与 ~reject~ 自带证据写入而不是另调 ~task evidence~。状态与验收结论在一次持锁写入中落盘，避免出现“状态已改但证据未写”的中间态，也让 ~:RECORDER:~ 与状态转移绑定。
+
+* Risks & Boundaries
+
+- 跨仓库破坏性变更：新增 ~VERIFY~ 后，旧版 ~tspec~ 与 ~torcho-core~ 遇到该关键字必须显式失败；两仓库需要按 Wave 2 的命令契约协同发布，不存在兼容读取或降级路径。
+- 状态机闭合风险：~VERIFY~ 必须始终可达离开路径（~accept~、~reject~、~abort~、~cancel~）。实现与测试需要覆盖每个 state × event 的唯一结果，避免出现既不能验收也不能打回的悬挂任务。
+- 旧证据失效：~reject~ 追加 ~fail~ 记录后，此前 ~pass~ 不再放行；重新验收必须先 ~task submit~，再由验收者 ~task accept~。依赖旧证据直接放行的脚本会失效。
+- ~torcho-core~ 布局未核实：本工作区没有 ~torcho-core~ 源码，~authority.rs~ 的 ~KIND_SELF_VERIFICATION_DENIED~ 位置与调用签名需在其实施变更中确认；若需新增拒绝点或 principal 绑定字段，由 ~torcho-core~ 侧变更评审。
+- ~:DRIVER:~ 取值规范：~tspec~ 按字符串比较 ~:RECORDER:~ 与 ~:DRIVER:~，不做大小写归一或别名解析；~torcho-core~ 写入的 principal 必须与记录的 ~:RECORDER:~ 使用同一标识形式，否则结构校验与授权校验可能不一致。
+- 提醒行的边界：~tspec~ 只在 ~task submit~ 成功与直接完成被拒时输出提醒，它无法确认实际调用者是哪个 principal；提醒不替代 ~torcho-core~ 的拒绝。
+- 平台与格式：新增写入沿用现有锁、快照哈希与原子替换，保留 CRLF 与 BOM；测试在 ~path.join~ 上构造期望路径，覆盖 Windows 子目录与共享 store 场景。

@@ -1,0 +1,23 @@
+#+TITLE: org-leaf-execution Specification Delta
+
+* ADDED Requirements
+** Requirement: 待验收叶任务不进入执行候选
+
+~VERIFY~ 叶任务 SHALL 被视为未结束：它不满足自身下游的前置，不使父任务物化为 ~DONE~，也不进入 ~task next --runnable~、~task next --start~ 的可启动集合或可续做的 ~DOING~ 集合。~VERIFY~ 只由验收命令离开，调度侧不得重新认领或自动重新派发它。
+
+*** Scenario: 待验收任务不出现在可推进候选
+- *GIVEN* 清单中有一条 ~VERIFY~ 叶任务，其余前置满足
+- *WHEN* 用户执行 ~task next --runnable --waves --change <id> --json~
+- *THEN* 该 ~VERIFY~ 任务既不在可启动集合也不在可续做集合，输出说明它在等待独立验收
+- *AND* 依赖它的下游任务保持受阻，父任务不显示 ~DONE~
+
+*** Scenario: 持久图接受并保存待验收状态
+- *GIVEN* 任务文件中出现 ~VERIFY~ 标题
+- *WHEN* CLI 读取、校验或刷新 ~task-graph.json~
+- *THEN* 图缓存把 ~VERIFY~ 视为合法状态并写入缓存，不报告未知状态，也不改写标题为其它关键字
+
+*** Scenario: 打回后的进行中任务不自动重新派发
+- *GIVEN* 一条 ~VERIFY~ 叶任务被 ~task reject~ 改回 ~DOING~
+- *WHEN* 调度或用户查询可推进候选
+- *THEN* 该任务保持 ~DOING~ 且不出现在可启动集合，重新派发须由显式认领或重派动作发起
+- *AND* 清单、证据历史与派生图在同一次写入中更新，不保留旧的通过结论
