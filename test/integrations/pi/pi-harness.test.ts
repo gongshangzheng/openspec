@@ -153,11 +153,12 @@ function writeLeafTasks(changeDir: string, state = 'TODO'): string {
     '#+TITLE: Tasks',
     '#+STARTUP: num',
     '#+TSPEC_TASK_MODEL: leaf-v1',
-    '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
+    '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
     '',
     `* ${state} Leaf one`,
     ':PROPERTIES:',
     ':ID: t1',
+    ':DRIVER: driver-1',
     ':END:',
     'Implement leaf one.',
     '** Acceptance Criteria',
@@ -323,7 +324,14 @@ describe('Pi extension lifecycle harness', () => {
     );
     expect(implementationStage.message.content).toContain('roleContract');
     expect(implementationStage.message.content).toContain('tspec task evidence id:t1 --change add-auth --result pass');
-    expect(implementationStage.message.content).toContain('tspec task done id:t1 --change add-auth --json');
+    expect(implementationStage.message.content).toContain('tspec task submit id:t1 --change add-auth --json');
+    expect(implementationStage.message.content).toContain(
+      'tspec task accept id:t1 --change add-auth --recorder <name> --json'
+    );
+    expect(implementationStage.message.content).toContain(
+      'tspec task reject id:t1 --change add-auth --reason "<why>" --recorder <name> --json'
+    );
+    expect(implementationStage.message.content).toContain('the recorder must differ from the task :DRIVER:');
 
     expect(
       await emit(harness, 'before_agent_start', { messageType: 'user', prompt: 'still implementing' }, ctx)
@@ -333,7 +341,11 @@ describe('Pi extension lifecycle harness', () => {
       ['task', 'evidence', 'id:t1', '--change', 'add-auth', '--result', 'pass', '--body', 'Verified in fixture', '--json'],
       projectDir
     );
-    await cliJson(['task', 'done', 'id:t1', '--change', 'add-auth', '--json'], projectDir);
+    await cliJson(['task', 'submit', 'id:t1', '--change', 'add-auth', '--json'], projectDir);
+    await cliJson(
+      ['task', 'accept', 'id:t1', '--change', 'add-auth', '--recorder', 'tester-1', '--json'],
+      projectDir
+    );
     const verifyStage = (await emit(
       harness,
       'before_agent_start',

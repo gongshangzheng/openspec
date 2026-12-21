@@ -307,7 +307,9 @@ const HARNESS_MUTATING_TOKENS = [
   'cancel',
   'abort',
   'evidence',
-  'done',
+  'submit',
+  'accept',
+  'reject',
   'reopen',
   'archive',
   'update',
@@ -944,7 +946,9 @@ async function buildHarnessSnapshot(
         harnessCommand('tspec task next --start --change ' + change + ' --json', store) +
         ' to get the roleContract and start guidance; a manual task start follows the same role contract and scope review.'
     );
-    lines.push('Next: verify against acceptance criteria, record evidence, then mark the task done.');
+    lines.push(
+      'Next: verify against acceptance criteria, submit the leaf with tspec task submit, then let an independent recorder run tspec task accept --recorder <name> (or tspec task reject --reason "<why>" --recorder <name>).'
+    );
     lines.push(HARNESS_LIVING_EXECUTION);
     const firstCandidate = asHarnessRecord(resumable[0]);
     const firstOrgId = firstCandidate
@@ -967,8 +971,23 @@ async function buildHarnessSnapshot(
           )
       );
       lines.push(
-        'Complete: ' +
-          harnessCommand('tspec task done ' + selector + ' --change ' + change + ' --json', store)
+        'Submit: ' +
+          harnessCommand('tspec task submit ' + selector + ' --change ' + change + ' --json', store)
+      );
+      lines.push(
+        'Accept: ' +
+          harnessCommand(
+            'tspec task accept ' + selector + ' --change ' + change + ' --recorder <name> --json',
+            store
+          ) +
+          ' (the recorder must differ from the task :DRIVER:)'
+      );
+      lines.push(
+        'Reject: ' +
+          harnessCommand(
+            'tspec task reject ' + selector + ' --change ' + change + ' --reason "<why>" --recorder <name> --json',
+            store
+          )
       );
     }
     if (guidance && guidance.message.length > 0) {
