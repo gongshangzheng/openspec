@@ -56,7 +56,7 @@
 
 ** Requirement: 轻量 Change 快速入口 tspec change quick
 
-系统 SHALL 提供 ~tspec change quick <name> [--summary <text>] [--spec <capability>] [--fsm <name>] [--apply]~，创建仅含极简 ~proposal.org~ 的 Change 与可选 delta 规格或 FSM 骨架；CLI SHALL NOT 提供 ~--add-req~ 或 ~--remove-req~ 等逐条需求编辑选项。指定 ~--apply~ 时 SHALL 执行机器校验并在通过后一步运行 ~tspec sync~ 与 ~tspec archive~。
+系统 SHALL 提供 ~tspec change quick <name> [--summary <text>] [--spec <capability>] [--fsm <name>] [--apply]~，创建仅含极简 ~proposal.org~ 的 Change 与可选 delta 规格或 FSM 骨架；CLI SHALL NOT 提供 ~--add-req~ 或 ~--remove-req~ 等逐条需求编辑选项。指定 ~--apply~ 时 SHALL 先执行边界守卫、~tspec change validate <name> --strict~ 与相关 ~tspec fsm show~ 校验；通过后有 delta 规格时依次运行 ~tspec sync~ 与 ~tspec archive~，未传 ~--spec~（~skip_specs: true~ 且无 delta specs）时 SHALL 跳过 ~tspec sync~ 直接执行 ~tspec archive~。
 
 *** Scenario: 创建轻量 Change 骨架
 - *GIVEN* 用户需要一个小改动且不存在同名活跃变更
@@ -67,7 +67,8 @@
 *** Scenario: quick --apply 通过后一步同步归档
 - *GIVEN* 轻量变更已完成极简提案与可选 delta 或 FSM 骨架编辑
 - *WHEN* 用户执行 ~tspec change quick small-fix --apply~
-- *THEN* 命令依次通过边界守卫、~tspec change validate small-fix --strict~ 与相关 FSM 的 ~tspec fsm show~ 校验，并一步执行 ~tspec sync~ 与 ~tspec archive~，把 delta 规格合入 ~tspec/specs/~、FSM 提升到 ~tspec/fsms/~ 并归档变更
+- *THEN* 命令先通过边界守卫、~tspec change validate small-fix --strict~ 与相关 FSM 的 ~tspec fsm show~ 校验；有 delta 规格时依次执行 ~tspec sync~ 与 ~tspec archive~，把 delta 规格合入 ~tspec/specs/~、FSM 提升到 ~tspec/fsms/~ 并归档变更
+- *AND* 当未传 ~--spec~ 时（~skip_specs: true~ 且无 delta specs），命令跳过 ~tspec sync~ 直接执行 ~tspec archive~，仍先经过边界守卫、~tspec change validate small-fix --strict~ 与 ~tspec fsm show~ 校验
 
 *** Scenario: --apply 校验失败不推进
 - *GIVEN* ~tspec change validate <name> --strict~ 或 ~tspec fsm show~ 失败

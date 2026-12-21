@@ -126,7 +126,7 @@
 - 创建阶段：在 ~tspec/changes/<name>/~ 生成极简 ~proposal.org~（摘要来自 ~--summary~ 或名称），不强制生成 ~design.org~ 或 ~tasks.org~；~--spec <capability>~ 可为每个指定能力创建 ~specs/<capability>/spec.org~ delta 骨架，~--fsm <name>~ 可创建 ~fsms/<name>.mmd~ 骨架。CLI 不增加 ~--add-req~、~--remove-req~ 等逐条需求编辑选项，需求内容由作者直接编辑 Org 骨架。
 - 模板边界：~proposal.org~ 与 ~design.org~ 模板只作参考格式，不构成强制内容清单；~design.org~、~tasks.org~、~fsms/<name>.mmd~ 等更多工件在本目标契约中按需可选（当前实现尚未改动 ~schemas/spec-driven-org/schema.yaml~ 与 ~src/commands/workflow/status.ts~）；所有创建路径在 macOS、Linux 与 Windows 上统一经 ~path.join()~ 与 ~path.resolve()~ 解析。
 - 无 ~--spec~ 的快速变更：未指定 ~--spec~ 时命令 SHALL 自动在 ~.openspec.yaml~ 写入 ~skip_specs: true~，以免缺少 delta 规格触发 ~CHANGE_NO_DELTAS~ 校验错误；指定至少一个 ~--spec <capability>~ 时不写 ~skip_specs: true~ 并创建对应 delta 骨架。
-- ~--apply~ 机器硬校验流水线：先执行边界守卫，再运行 ~tspec change validate <name> --strict~ 与相关 FSM 的 ~tspec fsm show <name> --json~；全部通过后在同一次命令中依次执行 ~tspec sync <name>~ 与 ~tspec archive <name>~，把 delta 规格合入 ~tspec/specs/~、把变更 FSM 提升到 ~tspec/fsms/~ 并归档该 Change。
+- ~--apply~ 机器硬校验流水线：先执行边界守卫，再运行 ~tspec change validate <name> --strict~ 与相关 FSM 的 ~tspec fsm show <name> --json~；全部通过后，有 delta 规格时在同一次命令中依次执行 ~tspec sync <name>~ 与 ~tspec archive <name>~，把 delta 规格合入 ~tspec/specs/~、把变更 FSM 提升到 ~tspec/fsms/~ 并归档该 Change；当未传 ~--spec~ 时（~skip_specs: true~ 且无 delta specs），跳过 ~tspec sync~ 直接执行 ~tspec archive~，仍先经过上述校验与边界守卫。
 - 边界守卫：检查变更 diff 与 FSM 解析结果；若改动触及 ~src/~ 业务代码、公共接口契约，或增删任何 FSM 状态节点，命令以非零状态退出且不执行 sync/archive、不写入全局基线，并提示使用标准 Change 与独立 verifier 验收。
 - 失败语义：校验或守卫失败时诊断写到输出、变更保持活跃、全局 ~tspec/specs/~ 与 ~tspec/fsms/~ 不变；未指定 ~--apply~ 时只生成骨架并输出后续编辑与校验提示。
 
