@@ -308,8 +308,8 @@ describe('instruction-loader', () => {
 
     beforeEach(() => {
       tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-test-'));
-      fs.mkdirSync(path.join(tempDir, 'openspec'), { recursive: true });
-      fs.writeFileSync(path.join(tempDir, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
+      fs.mkdirSync(path.join(tempDir, 'tspec'), { recursive: true });
+      fs.writeFileSync(path.join(tempDir, 'tspec', 'config.yaml'), 'schema: spec-driven\n');
     });
 
     afterEach(() => {
@@ -380,7 +380,7 @@ describe('instruction-loader', () => {
     describe('project config integration', () => {
       it('should return context as separate field for all artifacts', () => {
         // Create project config
-        const configDir = path.join(tempDir, 'openspec');
+        const configDir = path.join(tempDir, 'tspec');
         fs.mkdirSync(configDir, { recursive: true });
         fs.writeFileSync(
           path.join(configDir, 'config.yaml'),
@@ -402,7 +402,7 @@ context: |
       });
 
       it('should return undefined context when config is absent', () => {
-        fs.rmSync(path.join(tempDir, 'openspec', 'config.yaml'), { force: true });
+        fs.rmSync(path.join(tempDir, 'tspec', 'config.yaml'), { force: true });
         const context = loadChangeContext(tempDir, 'my-change');
         const instructions = generateInstructions(context, 'proposal', tempDir);
 
@@ -413,7 +413,7 @@ context: |
 
       it('should preserve multi-line context', () => {
         // Create project config with multi-line context
-        const configDir = path.join(tempDir, 'openspec');
+        const configDir = path.join(tempDir, 'tspec');
         fs.mkdirSync(configDir, { recursive: true });
         fs.writeFileSync(
           path.join(configDir, 'config.yaml'),
@@ -433,7 +433,7 @@ context: |
 
       it('should preserve special characters in context', () => {
         // Create project config with special characters
-        const configDir = path.join(tempDir, 'openspec');
+        const configDir = path.join(tempDir, 'tspec');
         fs.mkdirSync(configDir, { recursive: true });
         fs.writeFileSync(
           path.join(configDir, 'config.yaml'),
@@ -451,7 +451,7 @@ context: |
 
       it('should return rules only for matching artifact', () => {
         // Create project config with rules
-        const configDir = path.join(tempDir, 'openspec');
+        const configDir = path.join(tempDir, 'tspec');
         fs.mkdirSync(configDir, { recursive: true });
         fs.writeFileSync(
           path.join(configDir, 'config.yaml'),
@@ -480,7 +480,7 @@ rules:
 
       it('should return undefined rules for non-matching artifact', () => {
         // Create project config with rules only for proposal
-        const configDir = path.join(tempDir, 'openspec');
+        const configDir = path.join(tempDir, 'tspec');
         fs.mkdirSync(configDir, { recursive: true });
         fs.writeFileSync(
           path.join(configDir, 'config.yaml'),
@@ -513,7 +513,7 @@ rules:
 
       it('should return undefined rules when empty array', () => {
         // Create project config with empty rules array
-        const configDir = path.join(tempDir, 'openspec');
+        const configDir = path.join(tempDir, 'tspec');
         fs.mkdirSync(configDir, { recursive: true });
         fs.writeFileSync(
           path.join(configDir, 'config.yaml'),
@@ -533,7 +533,7 @@ rules:
 
       it('should keep context, rules, and template as separate fields', () => {
         // Create project config with both context and rules
-        const configDir = path.join(tempDir, 'openspec');
+        const configDir = path.join(tempDir, 'tspec');
         fs.mkdirSync(configDir, { recursive: true });
         fs.writeFileSync(
           path.join(configDir, 'config.yaml'),
@@ -559,7 +559,7 @@ rules:
 
       it('should handle context without rules', () => {
         // Create project config with only context
-        const configDir = path.join(tempDir, 'openspec');
+        const configDir = path.join(tempDir, 'tspec');
         fs.mkdirSync(configDir, { recursive: true });
         fs.writeFileSync(
           path.join(configDir, 'config.yaml'),
@@ -578,7 +578,7 @@ context: Project context only
 
       it('should handle rules without context', () => {
         // Create project config with only rules
-        const configDir = path.join(tempDir, 'openspec');
+        const configDir = path.join(tempDir, 'tspec');
         fs.mkdirSync(configDir, { recursive: true });
         fs.writeFileSync(
           path.join(configDir, 'config.yaml'),
@@ -728,7 +728,7 @@ rules:
 
       it('should warn about unknown artifact IDs in rules', () => {
         // Create project config with invalid artifact ID
-        const configDir = path.join(tempDir, 'openspec');
+        const configDir = path.join(tempDir, 'tspec');
         fs.mkdirSync(configDir, { recursive: true });
         fs.writeFileSync(
           path.join(configDir, 'config.yaml'),
@@ -755,7 +755,7 @@ rules:
 
         try {
           // Create project config with a uniquely named invalid artifact ID
-          const configDir = path.join(freshTempDir, 'openspec');
+          const configDir = path.join(freshTempDir, 'tspec');
           fs.mkdirSync(configDir, { recursive: true });
           fs.writeFileSync(
             path.join(configDir, 'config.yaml'),
@@ -788,7 +788,7 @@ rules:
 
       it('should not warn for valid artifact IDs', () => {
         // Create project config with valid artifact IDs
-        const configDir = path.join(tempDir, 'openspec');
+        const configDir = path.join(tempDir, 'tspec');
         fs.mkdirSync(configDir, { recursive: true });
         fs.writeFileSync(
           path.join(configDir, 'config.yaml'),
@@ -814,8 +814,8 @@ rules:
 
     beforeEach(() => {
       tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-test-'));
-      fs.mkdirSync(path.join(tempDir, 'openspec'), { recursive: true });
-      fs.writeFileSync(path.join(tempDir, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
+      fs.mkdirSync(path.join(tempDir, 'tspec'), { recursive: true });
+      fs.writeFileSync(path.join(tempDir, 'tspec', 'config.yaml'), 'schema: spec-driven\n');
     });
 
     afterEach(() => {
@@ -825,7 +825,7 @@ rules:
     it('should suspend every next step behind a pending decisions.yaml entry', () => {
       // The change dir is passed explicitly: the default planning-dir name is
       // mid-rename (openspec/ -> tspec/) and is not what this test is about.
-      const changeDir = path.join(tempDir, 'tspec', 'changes', 'my-change');
+      const changeDir = path.join(tempDir, 'openspec', 'changes', 'my-change');
       fs.mkdirSync(changeDir, { recursive: true });
       // A ready proposal AND a pending decision: the decision must win.
       fs.writeFileSync(
@@ -883,7 +883,7 @@ rules:
     });
 
     it('should ignore a missing, empty, or decided decisions.yaml', () => {
-      const changeDir = path.join(tempDir, 'tspec', 'changes', 'my-change');
+      const changeDir = path.join(tempDir, 'openspec', 'changes', 'my-change');
       fs.mkdirSync(changeDir, { recursive: true });
       const load = () => loadChangeContext(tempDir, 'my-change', undefined, { changeDir });
 
@@ -1060,7 +1060,7 @@ rules:
           [
             '#+TITLE: Tasks',
             '#+STARTUP: num',
-            '#+OPENSPEC_TASK_MODEL: leaf-v1',
+            '#+TSPEC_TASK_MODEL: leaf-v1',
             '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
             '',
             '* TODO Implement core behavior',
@@ -1113,7 +1113,7 @@ rules:
       });
 
       it('reports planning complete when only required artifacts exist and marks optional artifacts in status', async () => {
-        const changeDir = path.join(tempDir, 'openspec', 'changes', 'lean-org');
+        const changeDir = path.join(tempDir, 'tspec', 'changes', 'lean-org');
         const specDir = path.join(changeDir, 'specs', 'core');
         fs.mkdirSync(specDir, { recursive: true });
         fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
@@ -1124,7 +1124,7 @@ rules:
         );
 
         // Before tasks.org exists: tasks is ready (not blocked by absent optional design/model)
-        const preTasksContext = loadChangeContext(tempDir, 'lean-org');
+        const preTasksContext = loadChangeContext(tempDir, 'lean-org', undefined, { changeDir });
         const preTasksStatus = formatChangeStatus(preTasksContext);
         expect(preTasksStatus.isPlanningComplete).toBe(false);
         expect(preTasksStatus.artifacts.find(a => a.id === 'tasks')?.status).toBe('ready');
@@ -1140,7 +1140,7 @@ rules:
 
         // After tasks.org exists: planning is complete without design.org or model.mmd
         createOrgTasks(changeDir);
-        const context = loadChangeContext(tempDir, 'lean-org');
+        const context = loadChangeContext(tempDir, 'lean-org', undefined, { changeDir });
         expect(context.graph.isComplete(context.completed)).toBe(true);
 
         const status = formatChangeStatus(context);
