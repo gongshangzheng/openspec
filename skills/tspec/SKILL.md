@@ -31,7 +31,7 @@ Use this skill whenever the user asks to start, inspect, revise, execute, valida
 
 ## Routing: All Baseline Changes Go Through Changes
 
-All changes to global `tspec/specs/` and `tspec/fsms/*.mmd` go through a Change; never edit baseline specs or baseline FSMs directly. Use `tspec change quick <name> [--summary ...] [--spec <cap>] [--fsm <name>] [--apply]` for a lightweight Change with a minimal `proposal.org` and optional delta skeletons; templates are reference formats only and more artifacts are optional. `--apply` hard-checks `tspec change validate --strict`, `tspec fsm show`, and a boundary guard that rejects diffs touching `src/` business code, public interfaces, or adding/removing FSM state nodes, directing those to a standard Change with independent verifier acceptance.
+All changes to global `tspec/specs/` and `tspec/fsms/*.mmd` go through a Change; never edit baseline specs or baseline FSMs directly. The planned `tspec change quick <name> [--summary ...] [--spec <cap>] [--fsm <name>] [--apply]` command is not implemented yet, so use the existing `tspec new change <name>` flow until it lands. The planned quick flow will scaffold a minimal `proposal.org` plus optional delta skeletons (writing `skip_specs: true` when `--spec` is omitted), and its `--apply` will run `tspec change validate --strict`, `tspec fsm show`, and a boundary guard that rejects diffs touching `src/` business code, public interfaces, or adding/removing FSM state nodes, directing those to a standard Change with independent verifier acceptance.
 
 ## Spec and Acceptance Evidence
 

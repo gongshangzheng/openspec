@@ -1,7 +1,6 @@
 #+TITLE: Proposal
 
 # Org syntax only: write this entire .org file in Org syntax, never Markdown syntax.
-# Reference format only: adapt or omit sections and additional artifacts as the change requires.
 
 * Why
 # Explain why this change is needed.

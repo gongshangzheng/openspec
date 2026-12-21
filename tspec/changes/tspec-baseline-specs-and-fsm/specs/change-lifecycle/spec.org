@@ -37,7 +37,7 @@
 
 ** Requirement: 所有全局规格与 FSM 改动必须通过 Change
 
-系统 SHALL 要求所有对全局 ~tspec/specs/~ 与 ~tspec/fsms/*.mmd~ 的改动通过 Change 完成，禁止直接编辑基线规格或基线 FSM；~proposal.org~ 与 ~design.org~ 模板仅作为参考格式，~design.org~、~tasks.org~、~fsms/<name>.mmd~ 等更多工件按需可选。
+系统 SHALL 要求所有对全局 ~tspec/specs/~ 与 ~tspec/fsms/*.mmd~ 的改动通过 Change 完成，禁止直接编辑基线规格或基线 FSM；~proposal.org~ 与 ~design.org~ 模板仅作为参考格式，~design.org~、~tasks.org~、~fsms/<name>.mmd~ 等更多工件按需可选（此为目标契约，当前 ~schemas/spec-driven-org/schema.yaml~ 与 ~src/commands/workflow/status.ts~ 尚未改动）。
 
 *** Scenario: 全局基线改动通过 Change
 - *GIVEN* 需要修改 ~tspec/specs/<capability>/spec.org~、新增能力或修改 ~tspec/fsms/<name>.mmd~
@@ -48,6 +48,11 @@
 - *GIVEN* 一个 Change 使用 ~proposal.org~ 与 ~design.org~ 模板起草
 - *WHEN* 作者按变更实际需要选择制品
 - *THEN* 模板只提供参考结构，不作为强制内容清单；~design.org~、~tasks.org~、~fsms/<name>.mmd~ 等工件可按需省略或补充
+
+*** Scenario: 目标契约与当前实现边界
+- *GIVEN* 本变更定义“模板仅作参考格式、更多工件可选”的目标契约
+- *WHEN* 对照当前 ~schemas/spec-driven-org/schema.yaml~ 与 ~src/commands/workflow/status.ts~ 的实现
+- *THEN* 当前代码仍按现有 schema 与状态模块要求 ~specs/~ 与 ~tasks.org~ 等必选制品，尚未实现可选工件变更；本变更不改动这两个文件，后续实现 Change 才落地目标契约与 ~tspec change quick~
 
 ** Requirement: 轻量 Change 快速入口 tspec change quick
 
@@ -68,6 +73,21 @@
 - *GIVEN* ~tspec change validate <name> --strict~ 或 ~tspec fsm show~ 失败
 - *WHEN* 用户执行 ~tspec change quick <name> --apply~
 - *THEN* 命令以非零状态退出并报告诊断，跳过 sync 与 archive，变更保持活跃且全局基线不变
+
+** Requirement: quick 无 --spec 时自动跳过规格
+
+~tspec change quick~ 在未指定 ~--spec~ 时 SHALL 自动把 ~skip_specs: true~ 写入 ~.openspec.yaml~，避免无 delta 规格触发 ~CHANGE_NO_DELTAS~ 校验错误；指定至少一个 ~--spec <capability>~ 时 SHALL NOT 写入 ~skip_specs: true~ 并创建对应 delta 规格骨架。
+
+*** Scenario: 无 --spec 自动写入 skip_specs
+- *GIVEN* 用户执行 ~tspec change quick docs-fix --summary "更新文档"~ 且未提供 ~--spec~
+- *WHEN* 命令创建变更 ~.openspec.yaml~
+- *THEN* 元数据包含 ~skip_specs: true~，后续 ~tspec change validate docs-fix --strict~ 不因缺少 delta 规格报 ~CHANGE_NO_DELTAS~
+- *AND* 不创建 ~specs/~ delta 骨架
+
+*** Scenario: 指定 --spec 不写 skip_specs
+- *GIVEN* 用户执行 ~tspec change quick small-fix --spec change-lifecycle~
+- *WHEN* 命令创建变更元数据与 delta 骨架
+- *THEN* ~.openspec.yaml~ 不写入 ~skip_specs: true~，并创建 ~specs/change-lifecycle/spec.org~ 骨架供作者填写 delta
 
 ** Requirement: quick --apply 的机器边界守卫
 

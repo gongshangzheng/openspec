@@ -2,7 +2,7 @@
 
 * Context
 
-本设计承接 ~tspec/changes/tspec-baseline-specs-and-fsm/proposal.org~。仓库已经完成从 ~openspec~ 到 ~tspec~ 的改名，规划根为 ~tspec/~，但旧契约仍存放在 ~openspec/specs/~ 的 55 个能力目录中。本变更把与当前 ~src/~ 一致的契约提炼为六项核心基线规格并给出全部旧能力的迁移映射，同时落盘 ~tspec~ 自己的全局 FSM 供 ~torcho-viewer~ 全局 FSM 视图直接读取；最终决定所有对全局 ~tspec/specs/~ 与 ~tspec/fsms/~ 的改动都必须通过 Change，新增 ~tspec change quick~ 轻量入口与独立的 ~tspec/automations/~ 及 ~automation-v1~ schema 概念。
+本设计承接 ~tspec/changes/tspec-baseline-specs-and-fsm/proposal.org~。仓库已经完成从 ~openspec~ 到 ~tspec~ 的改名，规划根为 ~tspec/~，但旧契约仍存放在 ~openspec/specs/~ 的 55 个能力目录中。本变更把与当前 ~src/~ 一致的契约提炼为六项核心基线规格并给出全部旧能力的迁移映射，同时落盘 ~tspec~ 自己的全局 FSM 供 ~torcho-viewer~ 全局 FSM 视图直接读取；最终决定所有对全局 ~tspec/specs/~ 与 ~tspec/fsms/~ 的改动都必须通过 Change，新增 ~tspec change quick~ 轻量入口与独立的 ~tspec/automations/~ 及 ~automation-v1~ schema 概念。本变更定义目标契约，代码实现尚未改动 ~schemas/spec-driven-org/schema.yaml~ 与 ~src/commands/workflow/status.ts~ 的必选制品判定；运行期仍按现行 schema 要求 ~specs/~ 与 ~tasks.org~ 等制品。
 
 范围边界：本变更只写规划制品、FSM 文件与相关模板/指引文本，不改业务逻辑源码，不删除 ~openspec/specs/~。运行时真实主体授权（验收者与实现者身份隔离）由 ~torcho-core~ 强制，~tspec~ 只负责静态状态、证据字段与 CLI 记录者校验。
 
@@ -124,7 +124,8 @@
 ~tspec change quick <name> [--summary <text>] [--spec <capability>] [--fsm <name>] [--apply]~ 是唯一新增的轻量创建入口，用于减少小改动的规划开销，但仍完整落在 Change 生命周期中：
 
 - 创建阶段：在 ~tspec/changes/<name>/~ 生成极简 ~proposal.org~（摘要来自 ~--summary~ 或名称），不强制生成 ~design.org~ 或 ~tasks.org~；~--spec <capability>~ 可为每个指定能力创建 ~specs/<capability>/spec.org~ delta 骨架，~--fsm <name>~ 可创建 ~fsms/<name>.mmd~ 骨架。CLI 不增加 ~--add-req~、~--remove-req~ 等逐条需求编辑选项，需求内容由作者直接编辑 Org 骨架。
-- 模板边界：~proposal.org~ 与 ~design.org~ 模板只作参考格式，不构成强制内容清单；~design.org~、~tasks.org~、~fsms/<name>.mmd~ 等更多工件按需可选；所有创建路径在 macOS、Linux 与 Windows 上统一经 ~path.join()~ 与 ~path.resolve()~ 解析。
+- 模板边界：~proposal.org~ 与 ~design.org~ 模板只作参考格式，不构成强制内容清单；~design.org~、~tasks.org~、~fsms/<name>.mmd~ 等更多工件在本目标契约中按需可选（当前实现尚未改动 ~schemas/spec-driven-org/schema.yaml~ 与 ~src/commands/workflow/status.ts~）；所有创建路径在 macOS、Linux 与 Windows 上统一经 ~path.join()~ 与 ~path.resolve()~ 解析。
+- 无 ~--spec~ 的快速变更：未指定 ~--spec~ 时命令 SHALL 自动在 ~.openspec.yaml~ 写入 ~skip_specs: true~，以免缺少 delta 规格触发 ~CHANGE_NO_DELTAS~ 校验错误；指定至少一个 ~--spec <capability>~ 时不写 ~skip_specs: true~ 并创建对应 delta 骨架。
 - ~--apply~ 机器硬校验流水线：先执行边界守卫，再运行 ~tspec change validate <name> --strict~ 与相关 FSM 的 ~tspec fsm show <name> --json~；全部通过后在同一次命令中依次执行 ~tspec sync <name>~ 与 ~tspec archive <name>~，把 delta 规格合入 ~tspec/specs/~、把变更 FSM 提升到 ~tspec/fsms/~ 并归档该 Change。
 - 边界守卫：检查变更 diff 与 FSM 解析结果；若改动触及 ~src/~ 业务代码、公共接口契约，或增删任何 FSM 状态节点，命令以非零状态退出且不执行 sync/archive、不写入全局基线，并提示使用标准 Change 与独立 verifier 验收。
 - 失败语义：校验或守卫失败时诊断写到输出、变更保持活跃、全局 ~tspec/specs/~ 与 ~tspec/fsms/~ 不变；未指定 ~--apply~ 时只生成骨架并输出后续编辑与校验提示。
@@ -134,9 +135,9 @@
 自动化与 ~tspec/changes/~ 完全解耦，目录布局与 schema 概念如下：
 
 - 目录布局：~tspec/automations/<auto-id>/auto.org~ 与可选的 ~tspec/automations/<auto-id>/scripts/~；~<auto-id>~ 为小写 kebab-case 标识，自动化目录不要求存在任何 Change、proposal、spec 或 tasks 工件，运行自动化也不改变 ~tspec/changes/~ 的状态；路径统一经 ~path.join()~ 与 ~path.resolve()~ 解析并拒绝遍历片段。
-- ~automation-v1~ schema：复用 Org 节点格式（标题节点、状态关键字、~:PROPERTIES:~ drawer 与工具生成的稳定 ~:ID:~），在自动化节点上增加触发器属性 ~:TRIGGER:~ 与开关属性 ~:ENABLED:~（布尔值）；缺失必需属性、非布尔开关或无效触发器在加载时直接拒绝并报告文件路径与行号。
-- 节点执行契约：~auto.org~ 的节点通过 ~:KIND:~ 区分 ~command~ Node 与 ~agent~ Node。~command~ Node 在触发时启动节点声明的命令或 ~scripts/~ 下的脚本；~agent~ Node 在触发时派发一个 Agent Node 执行节点正文中的任务；两者都记录运行状态与结果摘要。~:ENABLED: false~ 或上一次运行未结束时不再启动新运行。
-- 脚本边界：~scripts/~ 下脚本只通过自动化目录内相对路径解析，拒绝路径遍历；本变更只定义 schema 与目录契约，加载器、触发器解析与运行器留给后续实现。
+- ~automation-v1~ schema：复用 Org 节点格式（标题节点、状态关键字、~:PROPERTIES:~ drawer 与工具生成的稳定 ~:ID:~）；~:TRIGGER:~ 与 ~:ENABLED:~（布尔值）仅声明在 ~auto.org~ 的顶级标题（根节点）上，子节点按执行步定义且声明这两个属性时被拒绝。~:TRIGGER:~ 合法语法为 ~cron <5 字段表达式>~（如 ~cron 0 2 * * *~）或 ~event <事件名>~（如 ~event change.archived~）；缺失必需属性、非布尔开关或无效触发器在加载时直接拒绝并报告文件路径与行号。
+- 节点执行契约：~auto.org~ 的子节点通过 ~:KIND:~ 区分 ~command~ Node 与 ~agent~ Node。~command~ Node 通过 ~:CMD:~ 属性声明命令行或 ~scripts/~ 下相对脚本路径（如 ~:CMD: scripts/check.sh~ 或 ~:CMD: node scripts/check.mjs --all~），触发时在自动化目录内解析并执行；~agent~ Node 在触发时派发一个 Agent Node 执行节点正文中的任务；两者都记录运行状态与结果摘要。~:ENABLED: false~ 或上一次运行未结束时不再启动新运行。
+- 脚本边界：~:CMD:~ 中的相对脚本路径以自动化目录为基准并限定在 ~scripts/~ 内，绝对路径或越出 ~scripts/~ 的路径（如 ~..~）被拒绝；本变更只定义 schema 与目录契约，加载器、触发器解析与运行器留给后续实现。
 
 * Implementation Waves & File Ownership
 

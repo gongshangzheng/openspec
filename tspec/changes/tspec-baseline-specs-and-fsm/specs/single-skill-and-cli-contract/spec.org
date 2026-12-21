@@ -18,13 +18,23 @@
 - *WHEN* agent 按 ~tspec~ skill 执行下一步
 - *THEN* agent 按 ~next~ 指示行动，遇到 pending 决策时列出有限语义选项并调用 ~tspec decide~ 解析，不静默选择
 
+*** Scenario: skill 在 quick 实现前指引现有入口
+- *GIVEN* ~tspec change quick~ 仍为 planned 契约
+- *WHEN* agent 读取 ~skills/tspec/SKILL.md~ 并需要创建轻量 Change
+- *THEN* skill 标注 ~change quick~ 尚未实现并指引使用现有 ~tspec new change <name>~ 流程，不指示 agent 调用不存在的命令
+
 ** Requirement: 当前命令面
 
-系统 SHALL 提供当前命令面：~version~、~init~、~update~、~install~、~sync~、~archive~、~spec~（~list~、~show~、~validate~、~search~）、~change~（~list~、~show~、~validate~）、~config~、~schema~（~which~、~validate~、~fork~、~init~）、~doctor~、~status~、~instructions~、~task~、~graph~、~decide~、~fsm~（~list~、~show~）、~templates~、~schemas~、~new change~。
+系统 SHALL 提供当前命令面：~version~、~init~、~update~、~install~、~sync~、~archive~、~spec~（~list~、~show~、~validate~、~search~）、~change~（~list~、~show~、~validate~）、~config~、~schema~（~which~、~validate~、~fork~、~init~）、~doctor~、~status~、~instructions~、~task~、~graph~、~decide~、~fsm~（~list~、~show~）、~templates~、~schemas~、~new change~；目标契约还规划 ~change quick~（尚未实现，实现前调用按未知命令拒绝，详见 ~change-lifecycle~）。
 
 *** Scenario: 当前命令可用
 - *WHEN* 用户执行 ~tspec change list --json~、~tspec task ready --help~、~tspec fsm list --json~、~tspec decide --help~、~tspec graph --help~
 - *THEN* 命令正常执行或输出帮助并以 0 退出
+
+*** Scenario: 目标 change quick 在实现前被拒绝
+- *GIVEN* ~tspec change quick~ 尚未实现
+- *WHEN* 用户或 agent 在当前 CLI 执行 ~tspec change quick demo~
+- *THEN* CLI 以非零状态退出并报告未知命令，agent 改为使用现有 ~tspec new change demo~ 流程
 
 ** Requirement: 退役命令、flag 与配置字段的拒绝
 

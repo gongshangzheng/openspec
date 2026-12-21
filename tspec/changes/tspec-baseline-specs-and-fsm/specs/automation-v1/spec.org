@@ -18,29 +18,41 @@
 - *WHEN* 自动化目录名包含大写字母、路径分隔符或 ~..~ 遍历片段，或在 Windows、macOS 与 Linux 上解析自动化路径
 - *THEN* 非法 auto-id 在读取前被拒绝并报告路径错误，合法目录的解析不受 Windows 反斜杠与大小写差异影响
 
-** Requirement: automation-v1 的 Org 节点与属性
+** Requirement: automation-v1 根节点与触发器属性
 
-~automation-v1~ schema SHALL 复用 Org 节点格式（标题节点、状态关键字、~:PROPERTIES:~ drawer 与稳定 ~:ID:~），并增加触发器属性 ~:TRIGGER:~ 与开关属性 ~:ENABLED:~；缺少必需属性、~:ENABLED:~ 非布尔值或 ~:TRIGGER:~ 无效的自动化 SHALL 被拒绝且不启动运行。
+~automation-v1~ schema SHALL 复用 Org 节点格式（标题节点、状态关键字、~:PROPERTIES:~ drawer 与稳定 ~:ID:~）；~:TRIGGER:~ 与 ~:ENABLED:~ SHALL 仅声明在 ~auto.org~ 的顶级标题（根节点）上，子标题只定义执行步骤，子节点声明这两个属性时 SHALL 被拒绝。~:TRIGGER:~ SHALL 使用 ~cron <5 字段表达式>~（如 ~cron 0 2 * * *~）或 ~event <事件名>~（如 ~event change.archived~）；~:ENABLED:~ SHALL 为布尔值。
 
-*** Scenario: 触发器与开关属性
-- *GIVEN* ~auto.org~ 的自动化根节点声明唯一 ~:ID:~、有效 ~:TRIGGER:~ 与布尔值 ~:ENABLED: true~
+*** Scenario: 根节点声明 cron 触发器与开关
+- *GIVEN* ~auto.org~ 的顶级标题声明唯一 ~:ID:~、~:TRIGGER: cron 0 2 * * *~ 与 ~:ENABLED: true~，其子标题只声明执行步骤属性
 - *WHEN* 自动化定义被校验
 - *THEN* 定义通过 ~automation-v1~ 校验并等待触发器命中
 - *AND* 当 ~:ENABLED: false~ 时触发器即使命中也不启动运行
 
+*** Scenario: event 触发器与非法触发器
+- *GIVEN* ~auto.org~ 的根节点声明 ~:TRIGGER: event change.archived~ 与 ~:ENABLED: true~
+- *WHEN* 自动化定义被校验
+- *THEN* 定义通过校验并等待该事件触发
+- *AND* 当 ~:TRIGGER:~ 为无法识别的值（如 ~every day~）或子节点声明 ~:TRIGGER:~ 或 ~:ENABLED:~ 时加载失败并报告文件路径与行号
+
 *** Scenario: 缺失或非法属性被拒绝
-- *GIVEN* ~auto.org~ 缺少 ~:TRIGGER:~ 或 ~:ENABLED:~，或 ~:ENABLED:~ 不是布尔值，或 ~:TRIGGER:~ 为空或格式无效
+- *GIVEN* ~auto.org~ 缺少根节点 ~:TRIGGER:~ 或 ~:ENABLED:~，或 ~:ENABLED:~ 不是布尔值
 - *WHEN* 自动化加载器读取该定义
 - *THEN* 加载失败并报告文件路径、行号与缺失或非法的属性名，不启动任何节点
 
-** Requirement: 触发时启动 command Node 或派发 Agent Node
+** Requirement: command Node 与 Agent Node 的触发执行
 
-自动化触发时 SHALL 依据节点类型启动 ~command~ Node（执行节点命令或 ~scripts/~ 下的脚本）或派发 ~agent~ Node（向 Agent 派发执行任务），并 SHALL 记录本次触发的节点运行状态与结果；开关关闭或上一次运行尚未结束时 SHALL NOT 启动新的触发。
+自动化触发时 SHALL 依据节点类型启动 ~command~ Node 或派发 ~agent~ Node，并记录运行状态与结果；~command~ Node SHALL 通过 ~:CMD:~ 属性声明命令行或 ~scripts/~ 下相对脚本路径，相对路径以自动化目录为基准且限定在 ~scripts/~ 内，绝对路径或越出 ~scripts/~ 的路径 SHALL 被拒绝。开关关闭或上一次运行尚未结束时 SHALL NOT 启动新的触发。
 
-*** Scenario: command Node 执行脚本
-- *GIVEN* 一个已启用自动化包含 ~:KIND: command~ 节点并引用 ~scripts/check.sh~
+*** Scenario: command Node 通过 CMD 执行脚本
+- *GIVEN* 一个已启用自动化包含 ~:KIND: command~ 与 ~:CMD: scripts/check.sh~ 的节点
 - *WHEN* 触发器命中
-- *THEN* 系统启动该 ~command~ Node，执行脚本并记录退出状态与输出摘要，且不创建 Change
+- *THEN* 系统启动该 ~command~ Node，在自动化目录内解析并执行 ~scripts/check.sh~，记录退出状态与输出摘要，且不创建 Change
+- *AND* 当 ~:CMD:~ 使用绝对路径或包含 ~..~ 越出 ~scripts/~ 时拒绝执行并报告错误
+
+*** Scenario: command Node 使用命令行
+- *GIVEN* 一个已启用自动化包含 ~:KIND: command~ 与 ~:CMD: node scripts/check.mjs --all~ 的节点
+- *WHEN* 触发器命中
+- *THEN* 系统执行该命令行，其中相对脚本路径在自动化 ~scripts/~ 目录内解析并记录退出状态与输出摘要
 
 *** Scenario: agent Node 派发执行任务
 - *GIVEN* 一个已启用自动化包含带任务说明的 ~:KIND: agent~ 节点

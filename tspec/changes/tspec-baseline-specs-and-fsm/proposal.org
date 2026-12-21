@@ -19,7 +19,7 @@
 
 * Non-Goals
 
-- 不实现 ~tspec change quick~ 命令、~automation-v1~ 加载器或自动化运行器，仅固定设计与规格契约。
+- 不实现 ~tspec change quick~ 命令、~automation-v1~ 加载器或自动化运行器，仅固定设计与规格契约；本变更定义目标契约，代码实现尚未改动 ~schemas/spec-driven-org/schema.yaml~ 与 ~src/commands/workflow/status.ts~，运行期仍按现行 schema 要求 ~specs/~ 与 ~tasks.org~ 等制品。
 - 不修改业务逻辑源码；只更新与本规则相关的规格、模板、指引、生成产物与对应的模板一致性校验。
 - 不在本变更中删除 ~openspec/specs/~ 或重写其中任何一个文件。
 - 不实现 ~torcho-viewer~ 的全局 FSM 渲染逻辑。
