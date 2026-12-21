@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { getSkillTemplates } from '../../../src/core/shared/skill-generation.js';
 
 const REPO_ROOT = path.join(__dirname, '..', '..', '..');
-const STATE_DIRECTIVE = '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED';
+const STATE_DIRECTIVE = '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED';
 const OLD_STATE_DIRECTIVE = '#+TODO: TODO DOING | DONE CANCELLED';
 
 function read(relativePath: string): string {

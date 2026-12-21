@@ -1,10 +1,11 @@
 #+TITLE: Tasks
 #+STARTUP: num
 #+TSPEC_TASK_MODEL: leaf-v1
-#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED
+#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
 # Org syntax only: write this entire .org file in Org syntax, never Markdown syntax; tasks use TODO headings and :ID: drawers, never Markdown checkboxes.
 # Reference files like ~openspec/changes/<change>/tasks.org~, commands like ~openspec task next --start~, and source blocks with ~#+BEGIN_SRC org~ and ~#+END_SRC~.
 # Leaf tasks may add execution constraints by hand when needed, for example ~:FILES: src/a.ts,src/**/*.ts,!src/generated/**~, ~:RESOURCES: test-db~, and ~:DRIVER: orca~.
+# Independent acceptance: submit finished work with ~tspec task submit <id>~ (DOING -> VERIFY); a recorder different from the task ~:DRIVER:~ then runs ~tspec task accept <id> --recorder <name>~ (VERIFY -> DONE) or ~tspec task reject <id> --reason "<why>" --recorder <name>~ (VERIFY -> DOING). Do not mark tasks DONE by hand.
 # Opt-in workflow-v1 (default remains leaf-v1): set ~task_model: workflow-v1~ in ~.openspec.yaml~ AND ~#+TSPEC_TASK_MODEL: workflow-v1~ above; omitting ~task_model~ defaults to ~leaf-v1~, and the two declarations must match.
 # workflow-v1 adds optional ~:KIND:~ (~task~ default, ~decision~, ~gate~, ~join~) and revision-loop properties:
 # - ~decision~: ~:OPTIONS:~ (finite semantic slugs), optional ~:REASON:~ / ~:RESUME_STATE:~, ~:BRANCH_<slug>:~ (comma-separated downstream ~:ID:~ values).

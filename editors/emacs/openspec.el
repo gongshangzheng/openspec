@@ -22,8 +22,8 @@
 ;; planning home's `tspec/config.yaml' (including `store:' pointer
 ;; repositories and `openspec-store').
 ;;
-;; Leaf-v1 task lists use TODO, DOING, and WAITING as active states and
-;; DONE, CANCELLED, and ABORTED on the done side.  Call
+;; Leaf-v1 task lists use TODO, DOING, VERIFY, and WAITING as active
+;; states and DONE, CANCELLED, and ABORTED on the done side.  Call
 ;; `openspec-configure-org-task-states' in an Org buffer to install those
 ;; keywords and faces buffer-locally; this adapter never edits user config.
 
@@ -68,11 +68,11 @@ It receives a single prompt string and must return non-nil to proceed."
   :group 'openspec)
 
 (defconst openspec-task-state-directive
-  "#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED"
+  "#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED"
   "Org state directive written by OpenSpec for leaf-v1 task lists.")
 
 (defconst openspec-task-state-keywords
-  '((sequence "TODO" "DOING" "WAITING" "|" "DONE" "CANCELLED" "ABORTED"))
+  '((sequence "TODO" "DOING" "VERIFY" "WAITING" "|" "DONE" "CANCELLED" "ABORTED"))
   "Org TODO keyword sequence for leaf-v1 task lists.")
 
 (defface openspec-task-waiting-face
@@ -93,7 +93,7 @@ It receives a single prompt string and must return non-nil to proceed."
 
 (defun openspec-configure-org-task-states ()
   "Configure the current Org buffer for OpenSpec leaf-v1 task states.
-Install TODO, DOING, WAITING, DONE, CANCELLED, and ABORTED as
+Install TODO, DOING, VERIFY, WAITING, DONE, CANCELLED, and ABORTED as
 buffer-local Org TODO keywords, and map WAITING and ABORTED to the
 adapter faces.  User configuration is never modified."
   (interactive)
