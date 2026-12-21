@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isValidPlanningDirPath } from './project-dir.js';
 
 /**
  * Zod schema for global OpenSpec configuration.
@@ -37,6 +38,13 @@ export const GlobalConfigSchema = z
       .describe(
         'Default workflow schema used when creating configs or when no explicit --schema or project schema is set'
       ),
+    planningDir: z
+      .string()
+      .refine((value) => isValidPlanningDirPath(value), {
+        message: 'planningDir must be a safe repository-relative path inside the repository root',
+      })
+      .optional()
+      .describe('Repository-relative planning directory override (default: tspec)'),
     worktree: z
       .object({
         root: z.string().optional(),
@@ -74,6 +82,7 @@ const KNOWN_TOP_LEVEL_KEYS = new Set([
   'workflows',
   'defaultStore',
   'defaultSchema',
+  'planningDir',
   'telemetry',
   'skillsScope',
   'worktree',

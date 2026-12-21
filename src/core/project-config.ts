@@ -9,6 +9,8 @@ import {
   parseHostAdaptersConfig,
 } from './host-adapters/config.js';
 import {
+  TSPEC_DIR_NAME,
+  isValidPlanningDirPath,
   resolvePlanningDir,
   resolvePlanningRootPath,
   type PlanningDirOverrideOptions,
@@ -77,6 +79,15 @@ export const ProjectConfigSchema = z.object({
   // deliberately absent here — readProjectConfig parses and normalizes
   // it by hand (see DeclarationEntry below); a schema entry nothing
   // parses would only drift from the real behavior.
+
+  // Optional: repository-relative planning directory override.
+  planningDir: z
+    .string()
+    .refine((value) => isValidPlanningDirPath(value), {
+      message: 'planningDir must be a safe repository-relative path inside the repository root',
+    })
+    .optional()
+    .describe('Repository-relative planning directory override (default: tspec)'),
 
   // Optional: the declared default store. Only consulted by root
   // resolution when this openspec/ directory is config-only (no specs/
@@ -358,6 +369,22 @@ export function readProjectConfig(
     }
 
     const config: Partial<ProjectConfig> = {};
+
+    if (raw.planningDir !== undefined) {
+      if (typeof raw.planningDir === 'string') {
+        try {
+          config.planningDir = resolvePlanningDir({ overrideDir: raw.planningDir });
+        } catch (error) {
+          console.warn(
+            `Invalid 'planningDir' field in config: ${error instanceof Error ? error.message : String(error)}`
+          );
+        }
+      } else {
+        console.warn(
+          "Invalid 'planningDir' field in config (must be a non-empty relative path inside the repository root)"
+        );
+      }
+    }
 
     // Parse schema field using Zod
     const schemaField = z.string().min(1);
@@ -691,13 +718,17 @@ export function resolveConfigFilePath(
   projectRoot: string,
   options: PlanningDirOverrideOptions = {}
 ): string | null {
+  const probe = (root: string): string | null => {
+    const yamlPath = path.join(root, 'config.yaml');
+    if (existsSync(yamlPath)) return yamlPath;
+    const ymlPath = path.join(root, 'config.yml');
+    return existsSync(ymlPath) ? ymlPath : null;
+  };
   const planningRoot = resolvePlanningRootPath(projectRoot, options);
-  const yamlPath = path.join(planningRoot, 'config.yaml');
-  if (existsSync(yamlPath)) {
-    return yamlPath;
-  }
-  const ymlPath = path.join(planningRoot, 'config.yml');
-  return existsSync(ymlPath) ? ymlPath : null;
+  const planned = probe(planningRoot);
+  if (planned) return planned;
+  const defaultRoot = path.join(path.resolve(projectRoot), TSPEC_DIR_NAME);
+  return defaultRoot === planningRoot ? null : probe(defaultRoot);
 }
 
 /** Human rendering of a malformed pointer reason, shared by every surface. */

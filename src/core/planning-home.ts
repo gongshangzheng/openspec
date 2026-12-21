@@ -60,13 +60,26 @@ function findNearestAncestor(startPath: string, predicate: (dirPath: string) => 
   }
 }
 
+function explicitPlanningDirOptions(
+  options: PlanningDirOverrideOptions
+): PlanningDirOverrideOptions {
+  if (
+    options.overrideDir !== undefined ||
+    process.env.TSPEC_DIR !== undefined ||
+    process.env.SPEC_DIR !== undefined
+  ) {
+    return { overrideDir: resolvePlanningDir(options) };
+  }
+  return {};
+}
+
 export function findRepoPlanningRootSync(
   startPath = process.cwd(),
   options: PlanningDirOverrideOptions = {}
 ): string | null {
-  const planningDir = resolvePlanningDir(options);
+  const overrideOptions = explicitPlanningDirOptions(options);
   return findNearestAncestor(startPath, (dirPath) =>
-    pathExistsAsDirectory(resolvePlanningRootPath(dirPath, { overrideDir: planningDir }))
+    pathExistsAsDirectory(resolvePlanningRootPath(dirPath, overrideOptions))
   );
 }
 
@@ -85,26 +98,25 @@ function repoPlanningHome(
 export function resolveCurrentPlanningHomeSync(
   options: ResolvePlanningHomeOptions = {}
 ): PlanningHome {
-  const planningDir = resolvePlanningDir(
+  const overrideOptions = explicitPlanningDirOptions(
     options.overrideDir !== undefined ? { overrideDir: options.overrideDir } : {}
   );
   const startPath = options.startPath ?? process.cwd();
   const searchStart = getSearchStartDirectory(startPath);
-  const repoRoot = findRepoPlanningRootSync(searchStart, { overrideDir: planningDir });
+  const repoRoot = findRepoPlanningRootSync(searchStart, overrideOptions);
 
   if (repoRoot) {
-    return repoPlanningHome(repoRoot, { overrideDir: planningDir });
+    return repoPlanningHome(repoRoot, overrideOptions);
   }
 
   if (options.allowImplicitRepoRoot === false) {
+    const planningDir = resolvePlanningDir({ ...overrideOptions, repoRoot: searchStart });
     throw new Error(
       `No tspec planning home (${FileSystemUtils.toPosixPath(planningDir)}/) found from the current directory.`
     );
   }
 
-  return repoPlanningHome(FileSystemUtils.canonicalizeExistingPath(searchStart), {
-    overrideDir: planningDir,
-  });
+  return repoPlanningHome(FileSystemUtils.canonicalizeExistingPath(searchStart), overrideOptions);
 }
 
 export function getChangeDir(planningHome: PlanningHome, changeName: string): string {

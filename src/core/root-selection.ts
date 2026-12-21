@@ -470,10 +470,12 @@ export async function resolveOpenSpecRoot(
     );
   }
 
-  const planningDir = resolveValidatedPlanningDir(
-    options.overrideDir !== undefined ? { overrideDir: options.overrideDir } : {}
-  );
-  const overrideOptions: PlanningDirOverrideOptions = { overrideDir: planningDir };
+  const overrideOptions: PlanningDirOverrideOptions =
+    options.overrideDir !== undefined ||
+    process.env.TSPEC_DIR !== undefined ||
+    process.env.SPEC_DIR !== undefined
+      ? { overrideDir: resolveValidatedPlanningDir(options) }
+      : {};
 
   if (options.store !== undefined) {
     return resolveStoreRoot(options.store, options.globalDataDir, 'store', overrideOptions);
@@ -495,6 +497,23 @@ export async function resolveOpenSpecRoot(
   }
   if (nearestRoot) {
     return resolveNearestOrDeclaredRoot(nearestRoot, options.globalDataDir, overrideOptions);
+  }
+
+  let planningDir: string;
+  try {
+    planningDir = resolveValidatedPlanningDir({
+      ...overrideOptions,
+      repoRoot: canonicalDirectory(startPath),
+    });
+  } catch (error) {
+    throw new RootSelectionError(
+      error instanceof Error ? error.message : String(error),
+      'invalid_planning_dir',
+      {
+        target: 'tspec.root',
+        fix: 'Set TSPEC_DIR (or the planning root override) to a non-empty relative path inside the repository root, or unset it to use tspec/.',
+      }
+    );
   }
 
   // Machine-level fallback: a global defaultStore is consulted only after

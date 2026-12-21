@@ -132,7 +132,7 @@ export async function inspectOpenSpecRoot(
   storeRoot: string,
   options: PlanningDirOverrideOptions = {}
 ): Promise<OpenSpecRootInspection> {
-  const planningDir = resolvePlanningDir(options);
+  const planningDir = resolvePlanningDir({ ...options, repoRoot: storeRoot });
   const planningRoot = resolvePlanningRootPath(storeRoot, { overrideDir: planningDir });
   const planningDisplayDir = FileSystemUtils.toPosixPath(planningDir);
   const configYamlRel = path.join(planningDir, 'config.yaml');
@@ -323,9 +323,7 @@ export async function ensureOpenSpecRoot(
   storeRoot: string,
   options: EnsureOpenSpecRootOptions = {}
 ): Promise<EnsureOpenSpecRootResult> {
-  const planningDir = resolvePlanningDir(
-    options.overrideDir !== undefined ? { overrideDir: options.overrideDir } : {}
-  );
+  const planningDir = resolvePlanningDir({ ...options, repoRoot: storeRoot });
   resolvePlanningRootPath(storeRoot, { overrideDir: planningDir });
   const specsRel = path.join(planningDir, 'specs');
   const changesRel = path.join(planningDir, 'changes');

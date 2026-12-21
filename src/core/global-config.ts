@@ -37,6 +37,8 @@ export interface GlobalConfig {
    * explicit --schema, change metadata, or project tspec/config.yaml schema.
    */
   defaultSchema?: string;
+  /** Machine-level repository-relative planning directory override (default: tspec). */
+  planningDir?: string;
   /** Anonymous usage analytics settings and identity. */
   telemetry?: TelemetryConfig;
   /** Whether the one-time note about the standalone install has been shown. */
