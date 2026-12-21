@@ -223,7 +223,7 @@ describe('pi host adapter lifecycle and extension tools', () => {
     expect(generated).toContain('registerHarness(pi)');
     expect(generated).not.toContain('agentDir');
     expect(generated).not.toContain('SessionManager');
-    expect(fs.existsSync(path.join(projectDir, '.agents', 'skills', 'openspec-apply-change', 'SKILL.md'))).toBe(true);
+    expect(fs.existsSync(path.join(projectDir, '.agents', 'skills', 'tspec', 'SKILL.md'))).toBe(true);
     expect(fs.readFileSync(customPiFile, 'utf-8')).toBe('// user-owned note\n');
     expect(fs.existsSync(path.join(tempDir, 'home', '.pi'))).toBe(false);
     expect(fs.existsSync(path.join(tempDir, 'xdg-config', 'tspec'))).toBe(false);
@@ -264,7 +264,7 @@ describe('pi host adapter lifecycle and extension tools', () => {
     await new UpdateCommand().execute(projectDir);
     expect(fs.existsSync(extensionDir)).toBe(false);
     expect(fs.readFileSync(customPiFile, 'utf-8')).toBe('// user-owned note\n');
-    expect(fs.existsSync(path.join(projectDir, '.agents', 'skills', 'openspec-apply-change', 'SKILL.md'))).toBe(true);
+    expect(fs.existsSync(path.join(projectDir, '.agents', 'skills', 'tspec', 'SKILL.md'))).toBe(true);
     expect((await runCLI(['status', '--json'], { cwd: projectDir })).exitCode).toBe(0);
     expect(fs.existsSync(path.join(tempDir, 'home', '.pi'))).toBe(false);
     expect(fs.existsSync(path.join(tempDir, 'xdg-config', 'pi'))).toBe(false);
