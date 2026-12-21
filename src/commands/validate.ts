@@ -544,8 +544,18 @@ export class ValidateCommand {
     }
   }
 
-  private printNextSteps(type: ItemType, id: string, root: ResolvedOpenSpecRoot, issues: Array<{ message: string }> = []): void {
+  private printNextSteps(type: ItemType, id: string, root: ResolvedOpenSpecRoot, issues: ValidationIssue[] = []): void {
     const bullets: string[] = [];
+    const sources = [
+      ...new Set(
+        issues.map((issue) =>
+          issue.line !== undefined ? `${issue.path}:${issue.line}` : issue.path
+        )
+      ),
+    ];
+    if (type === 'change' && sources.length > 0) {
+      bullets.push(`- Failure source: ${sources.join(', ')}`);
+    }
     // The delta-authoring bullets contradict a marker-related error ("add
     // deltas" vs "remove skip_specs or the files"), so branch on the exact
     // marker messages - the generic no-deltas guidance also mentions
@@ -576,6 +586,7 @@ export class ValidateCommand {
       bullets.push('- Or remove skip_specs from .openspec.yaml and add delta specs instead');
     } else if (type === 'change') {
       bullets.push('- Ensure change has deltas in specs/: use headers ## ADDED/MODIFIED/REMOVED/RENAMED Requirements');
+      bullets.push('- For FSM deltas in fsms/*.mmd: use %% ADDED/MODIFIED/REMOVED section headers');
       bullets.push('- Each requirement MUST include at least one #### Scenario: block');
       bullets.push(`- Debug parsed deltas: ${withStoreFlag(root, `tspec change show ${id} --json --deltas-only`)}`);
     } else {
