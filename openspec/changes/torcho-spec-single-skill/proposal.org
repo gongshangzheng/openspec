@@ -1,0 +1,71 @@
+#+TITLE: 将 13 个分散 skills 收敛为单个极简 tspec skill 并由 CLI 输出 next 与分支选项
+
+* Why
+
+当前仓库在 ~src/core/config.ts~ 的 ~OPENSPEC_SKILL_NAMES~ 与 ~skills/~ 中维护 13 个分散技能（~openspec-explore~、~openspec-new-change~、~openspec-continue-change~、~openspec-apply-change~、~openspec-update-change~、~openspec-ff-change~、~openspec-sync-specs~、~openspec-archive-change~、~openspec-bulk-archive-change~、~openspec-verify-change~、~openspec-onboard~、~openspec-propose~ 与 ~openspec~）。大量重复的工作流步骤、守护条款与命令示例散布在这 13 份静态 ~SKILL.md~ 文档中，带来了三项长期成本：宿主工具技能列表膨胀且触发歧义增多、CLI 行为调整后必须同步维护多套长文模板与 parity 哈希，以及 agent 需要消耗额外上下文阅读静态流程说明来推断下一步操作。
+
+本提案对应 ~item 178~ 的收敛方案，将流程导航的唯一真源收回 CLI 状态机。~tspec~ 需要单独发布，即使宿主环境没有 ~torcho~，也必须能够独立运行自身的完整状态机与裁决恢复流程。前置变更 ~torcho-spec-rebrand~（~item 176~，commit ~eec6f955~）已合入 ~main~，本变更的完整规划包（~design.org~、~specs/~ 与 ~tasks.org~）现已补齐，仍待实施。
+
+* What Changes
+
+** 独立运行前提与零反向依赖
+
+~tspec~ 作为独立发布工具，在没有 ~torcho~ 的环境中必须完整运行自身的 Change 状态机、选择节点挂起、决策落盘与恢复逻辑。禁止让 ~tspec~ 反向依赖 ~torcho~ 守护进程、RPC 接口或 ~core-state.json~。
+
+当 ~tspec~ 接入 ~torcho~ 时，集成方向保持单向：由 ~torcho~ 读取 ~tspec~ 的选择节点挂起态，并将其映射为运行侧的 ~NodeState::Waiting~（~waitReason = needs_authority~，~waitOwner = Principal~）；裁决完成后，再由 ~torcho~ 将选定结果与理由写回 ~tspec~ 以恢复原位推进。
+
+** 13 个分散 skills 收敛为 1 个极简 tspec skill
+
+本变更将既有的 13 个工作流与路由技能一次性收敛为仓库中唯一的极简 ~tspec~ skill（安装目录与技能名统一为 ~tspec~）。该单技能只保留最小触发说明、CLI 调用入口与读取 ~next~ 提示的执行纪律，不再内联各阶段的长篇操作手册或重复的参数说明。
+
+按一次性切换原则，本变更移除其余 12 个分散技能目录与对应模板生成条目，不保留旧 13 技能的别名或并行安装开关。
+
+** CLI 按 Change 状态机位置输出 1 行 next 提示
+
+每个面向 Change 的 CLI 命令在执行结束后，根据该 Change 在工作流状态机中的当前位置，自动输出 1 行确定性的 ~next~ 提示，指向下一条可执行命令或需要等待的外部确认动作。人类可读输出与无头 JSON 输出共用同一状态机判定逻辑（当前 ~resolveNextStep~ 位于 ~src/core/change-status-policy.ts~，后续统一扩展），避免展示文案与机器状态产生分歧。
+
+当某个状态只有唯一合法后继时，~next~ 提示直接给出对应的单行命令。当 Change 处于选择节点挂起态时，CLI 的 ~next~ 提示必须直接指向“回答当前待决问题”（并列出可用语义 slug 选项），禁止提示继续拆分或推进任务。所有跨平台路径参数在构造提示时继续使用 ~path.join()~ 与 ~path.resolve()~ 语义处理，确保在 macOS、Linux 与 Windows 下可直接执行。
+
+** 选择节点、挂起态与决策记录
+
+在 ~tspec~ 的 Change 状态机中引入与 ~torcho~ 类似的选择节点（decision / choice node）。现有仓库的概念生命周期模型（~openspec/changes/openspec-model-and-cli-streamline/model.mmd~）已定义 ~Proposed~、~Specified~、~Modeled~、~Planned~、~Validating~、~Executing~、~Revising~、~PreArchiveCheck~ 与 ~Archived~ 状态，但尚无选择节点与挂起态；运行侧 ~src/core/change-metadata/schema.ts~ 与 ~src/core/artifact-graph/instruction-loader.ts~ 仅跟踪制品存在性与元数据键。现有任务级 ~WAITING~（~src/core/parsers/org-tasks.ts~）仅允许出现在包含子任务的父任务上，因此 Change 级选择节点挂起态在 Change 层独立建模，不复用任务级 ~WAITING~。
+
+任意阶段（例如 ~Revising~、~Proposed~、~Planned~ 或 ~Executing~）遇到无法由规范直接决定的情况时，Change 进入选择节点挂起态：主 Agent 暂停当前动作，向用户提出待决问题并等待选择，禁止静默猜测或强制推进。挂起态记录 ~reason~ 与 ~resume_state~（例如从 ~Revising~ 挂起，裁决完成后原位回到 ~Revising~）。
+
+选择项采用有限语义 slug（禁止裸 ~A~ / ~B~ / ~C~ 或 UUID），并要求调用方在执行裁决时提供非空 ~--reason~ 参数以记录决策依据。待决问题与已完成裁决直接持久化在对应 Change 目录内，支持跨会话读取与原位恢复。遇到规划门确认、跳过规格、并行派发授权、归档冲突或规范歧义等分叉时，CLI 只接受枚举列表内的语义 slug；传入未知 slug、缺失 ~--reason~ 或传入空 ~--reason~ 时立即报错并退出非零。
+
+** 前置依赖
+
+本变更排在 ~torcho-spec-rebrand~（~item 176~）完成收口与合入之后实施。在 ~item 176~ 完成 CLI 名称、目录常量与生成物切换前，本变更不先行改动 ~src/core/shared/~、~src/core/templates/~、~skills/~ 或 ~.agents/skills/~，以避免与全量更名波次冲突。
+
+* Non-Goals
+
+- 本阶段不修改任何生产代码、模板文件、生成技能或测试文件。
+- 本变更不让 ~tspec~ 依赖 ~torcho~ 守护进程、RPC 或 ~core-state.json~，也不在 ~tspec~ 内引入运行侧 ~NodeState::Waiting~ 实现。
+- 本变更不改变 ~spec-driven-org~ 的 ~tasks.org~ 原生任务模型（~leaf-v1~）、任务级 ~WAITING~ 约束、证据门禁或归档安全校验语义。
+- 本变更不保留 13 个旧技能与单个 ~tspec~ skill 并存的兼容模式或自动迁移命令。
+- 本变更不在 ~item 176~ 合入之前启动实施。
+
+* Capabilities
+
+** New Capabilities
+
+- ~single-tspec-skill~：定义将既有 13 个分散技能一次性收敛为单个极简 ~tspec~ skill 的安装、更新与清理契约。
+- ~cli-next-hint~：定义面向 Change 的全部 CLI 命令在人类模式与 JSON 模式下输出确定性 1 行 ~next~ 提示，并在选择节点挂起态下强指向“回答当前待决问题”。
+- ~change-decision-node~：定义独立运行于 ~tspec~ 内的 Change 级选择节点与挂起态（~reason~、~resume_state~、有限语义 slug、必填 ~--reason~、Change 目录内持久化记录与恢复）以及 ~torcho~ 单向映射边界。
+
+** Modified Capabilities
+
+本变更不修改既有 ~spec.org~ 文件；三项能力均为独立新增规格增量。
+
+* Impact
+
+- *技能与模板系统*：~src/core/config.ts~、~src/core/shared/skill-generation.ts~、~src/core/templates/~、~skills/~ 与 ~.agents/skills/~ 将由 13 个技能条目收敛为单个极简 ~tspec~ skill，并同步更新技能安装、更新检测与 parity 测试。
+- *CLI 状态输出层*：各 Change 相关命令与共享状态推导模块（~src/core/change-status-policy.ts~、~src/core/artifact-graph/instruction-loader.ts~、~src/commands/workflow/instructions.ts~）需要接入统一的 1 行 ~next~ 提示生成逻辑，并在选择节点挂起态下强制指向“回答当前待决问题”。
+- *选择节点与决策落盘*：Change 元数据与目录协议（~src/core/change-metadata/schema.ts~ 及 Change 目录内决策记录文件）需要新增挂起态（~reason~、~resume_state~）、有限语义 slug 选项集合、必填 ~--reason~ 校验与恢复命令。
+- *~torcho~ 单向适配（不在 ~tspec~ 内反向依赖）*：~torcho~ 侧按需单向映射选择节点挂起态为 ~NodeState::Waiting~（~waitReason = needs_authority~，~waitOwner = Principal~），并在裁决后写回 ~tspec~。
+- *规划门与依赖*：本变更在 ~torcho-spec-rebrand~（~item 176~）合入后进入设计冻结与实施波次。
+
+* Open Questions
+
+- 当前规划包已收敛单技能结构、~next~ 提示字段、~decisions.yaml~ 落盘格式与 ~tspec decide~ 契约；实施时若需与 ~torcho-spec-fsms~（~item 177~）同步调整 ~fsms/<name>.mmd~ 阶段文案，在二者均落地后统一校验即可。

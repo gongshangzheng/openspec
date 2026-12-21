@@ -173,6 +173,7 @@ describe('command completion registry', () => {
     expect(seen.sort()).toEqual([
       'archive',
       'context',
+      'decide',
       'doctor',
       'graph',
       'instructions',
@@ -191,14 +192,18 @@ describe('command completion registry', () => {
       'task done',
       'task edit',
       'task evidence',
+      'task gate check',
+      'task gate release',
       'task graph',
       'task list',
+      'task model',
       'task move',
       'task next',
       'task ready',
       'task remove',
       'task reopen',
       'task reorder',
+      'task revise',
       'task show',
       'task split',
       'task start',
@@ -351,11 +356,16 @@ describe('command completion registry', () => {
       [...ROOT_SCOPED_COMMAND_PATHS].sort()
     );
 
-    // Every `openspec task` subcommand carries it through the shared flag group.
+    // Every leaf `tspec task` command carries it through the shared flag group.
     const taskGroup = commanderAt('task');
     expect(taskGroup, 'task command').toBeDefined();
     expect(declared.filter((commandPath) => commandPath.startsWith('task '))).toEqual(
-      visibleChildCommands(taskGroup as Command).map((child) => `task ${child.name()}`)
+      visibleChildCommands(taskGroup as Command).flatMap((child) => {
+        const nested = visibleChildCommands(child);
+        return nested.length > 0
+          ? nested.map((leaf) => `task ${child.name()} ${leaf.name()}`)
+          : [`task ${child.name()}`];
+      })
     );
 
     // Selecting a root through --store and declaring a start directory are the
@@ -640,17 +650,22 @@ describe('command completion registry', () => {
       'preview',
       'preview-hash',
       'recorded-at',
+      'recorder',
       'report-file',
       'result',
+      'stage',
       'store',
       'summary',
+      'verification-mode',
     ]);
     // Leaf hints are named `--task-role`/`--effort` so they never collide with
     // the `next --role` execution contract.
     expect(flagNames('create')).toEqual([
       'after',
       'before',
+      'branch',
       'change',
+      'check',
       'criteria',
       'cwd',
       'depends-on',
@@ -659,16 +674,27 @@ describe('command completion registry', () => {
       'effort',
       'files',
       'id',
+      'join-mode',
       'json',
+      'kind',
+      'max-rounds',
+      'options',
       'preview',
       'preview-hash',
+      'reason',
       'resources',
+      'resume-state',
+      'revisits',
+      'round',
       'store',
       'task-role',
       'title',
+      'until',
     ]);
     expect(flagNames('edit')).toEqual([
+      'branch',
       'change',
+      'check',
       'criteria',
       'custom',
       'cwd',
@@ -677,13 +703,22 @@ describe('command completion registry', () => {
       'driver',
       'effort',
       'files',
+      'join-mode',
       'json',
+      'kind',
+      'max-rounds',
+      'options',
       'preview',
       'preview-hash',
+      'reason',
       'resources',
+      'resume-state',
+      'revisits',
+      'round',
       'store',
       'task-role',
       'title',
+      'until',
     ]);
   });
 

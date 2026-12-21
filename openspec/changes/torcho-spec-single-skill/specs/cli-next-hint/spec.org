@@ -1,0 +1,19 @@
+#+TITLE: Spec Delta: cli-next-hint
+
+* Purpose
+
+确保每个面向 Change 的 ~tspec~ CLI 命令按 Change 状态机位置输出唯一确定的 1 行 ~next~ 提示，并在选择节点挂起态下强指向回答当前待决问题。
+
+* ADDED Requirements
+
+** Requirement: Deterministic single-line next hint on Change CLI commands
+The system SHALL compute and emit a single-line ~next~ hint from the Change state machine for Change-scoped CLI commands in both human-readable and JSON output, sharing one resolver function.
+
+*** Scenario: Normal state emits single-line next command
+- *WHEN* a Change has a ready artifact or is ready to apply and has no pending decision
+- *THEN* human output prints ~Next: <command guidance>~ on one line and JSON output carries the matching ~next~ string
+
+*** Scenario: Suspended choice node forces next hint to answer the pending question
+- *WHEN* a Change has a pending decision in ~decisions.yaml~
+- *THEN* every Change-scoped CLI command emits a ~next~ hint directing the user to answer the pending question with valid semantic slug options
+- *AND* the hint does not instruct the agent to split or advance tasks

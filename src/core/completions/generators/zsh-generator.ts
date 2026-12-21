@@ -168,6 +168,43 @@ compdef _tspec tspec
     const lines: string[] = [];
 
     lines.push(`${funcName}() {`);
+    if (subcmd.subcommands && subcmd.subcommands.length > 0) {
+      lines.push('  local context state line');
+      lines.push('  typeset -A opt_args');
+      lines.push('  local -a subcommands');
+      lines.push('  subcommands=(');
+      for (const nested of subcmd.subcommands) {
+        lines.push(`    '${nested.name}:${this.escapeDescription(nested.description)}'`);
+      }
+      lines.push('  )');
+      lines.push('  _arguments -C \\');
+      for (const flag of subcmd.flags) {
+        lines.push('    ' + this.generateFlagSpec(flag) + ' \\');
+      }
+      lines.push('    "1: :->subcommand" \\');
+      lines.push('    "*::arg:->args"');
+      lines.push('  case $state in');
+      lines.push('    subcommand)');
+      lines.push('      _describe "subcommand" subcommands');
+      lines.push('      ;;');
+      lines.push('    args)');
+      lines.push('      case $words[1] in');
+      for (const nested of subcmd.subcommands) {
+        lines.push(`        ${nested.name})`);
+        lines.push(`          _tspec_${this.sanitizeFunctionName(parentName)}_${this.sanitizeFunctionName(subcmd.name)}_${this.sanitizeFunctionName(nested.name)}`);
+        lines.push('          ;;');
+      }
+      lines.push('      esac');
+      lines.push('      ;;');
+      lines.push('  esac');
+      lines.push('}');
+      for (const nested of subcmd.subcommands) {
+        lines.push('');
+        lines.push(...this.generateSubcommandFunction(`${parentName}_${subcmd.name}`, nested));
+      }
+      return lines;
+    }
+
     lines.push('  _arguments \\');
 
     // Add flags

@@ -20,6 +20,21 @@ export const InitiativeLinkSchema = z.object({
 
 export type InitiativeLink = z.infer<typeof InitiativeLinkSchema>;
 
+export const CHANGE_TASK_MODELS = ['leaf-v1', 'workflow-v1'] as const;
+
+export type ChangeTaskModel = (typeof CHANGE_TASK_MODELS)[number];
+
+export const DEFAULT_CHANGE_TASK_MODEL: ChangeTaskModel = 'leaf-v1';
+
+export const ChangeTaskModelSchema = z.enum(CHANGE_TASK_MODELS, {
+  error: (issue) =>
+    typeof issue.input !== 'string'
+      ? `task_model must be a string (expected one of: ${CHANGE_TASK_MODELS.join(', ')})`
+      : issue.input.trim().length === 0
+        ? `task_model must not be empty (expected one of: ${CHANGE_TASK_MODELS.join(', ')})`
+        : `Invalid task_model '${issue.input}' (expected one of: ${CHANGE_TASK_MODELS.join(', ')})`,
+});
+
 /** Top-level keys ChangeMetadataSchema recognizes. Anything else is ignored. */
 export const CHANGE_METADATA_KNOWN_KEYS = [
   'schema',
@@ -29,6 +44,7 @@ export const CHANGE_METADATA_KNOWN_KEYS = [
   'initiative',
   'skip_specs',
   'retire_capabilities',
+  'task_model',
 ] as const;
 
 export type ChangeMetadataKnownKey = (typeof CHANGE_METADATA_KNOWN_KEYS)[number];
@@ -59,6 +75,7 @@ export const ChangeMetadataSchema = z.object({
   // tree - only from git - so it is the author's call, not an inference from the
   // shape of a delta.
   retire_capabilities: z.boolean().optional(),
+  task_model: ChangeTaskModelSchema.optional(),
 });
 
 export type ChangeMetadata = z.infer<typeof ChangeMetadataSchema>;

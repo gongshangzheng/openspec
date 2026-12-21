@@ -42,8 +42,9 @@ describe('skill and command template contract', () => {
     }
   });
 
-  it('keeps every command template paired with a workflow skill and non-empty metadata', () => {
-    const workflowIds = new Set(getSkillTemplates().map(entry => entry.workflowId));
+  it('keeps every command template unique with non-empty metadata alongside the single tspec skill', () => {
+    const skillIds = getSkillTemplates().map(entry => entry.dirName);
+    expect(skillIds).toEqual(['tspec']);
     const commandIds = new Set<string>();
 
     for (const { id, template } of getCommandTemplates()) {
@@ -55,7 +56,6 @@ describe('skill and command template contract', () => {
       expect(template.tags.length, id).toBeGreaterThan(0);
       expect(template.content.trim(), id).not.toBe('');
       expect(template.content, `${id} must use LF`).not.toContain('\r');
-      expect(workflowIds.has(id), id).toBe(true);
     }
   });
 });

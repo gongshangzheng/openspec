@@ -5,15 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   type SkillTemplate,
-  getApplyInstructions,
-  getApplyChangeSkillTemplate,
-  getArchiveChangeSkillTemplate,
-  getBulkArchiveChangeSkillTemplate,
-  getContinueChangeSkillTemplate,
-  getExploreSkillTemplate,
-  getFfChangeSkillTemplate,
-  getNewChangeSkillTemplate,
-  getOnboardSkillTemplate,
+  getTspecSkillTemplate,
   getOpsxApplyCommandTemplate,
   getOpsxArchiveCommandTemplate,
   getOpsxBulkArchiveCommandTemplate,
@@ -24,13 +16,8 @@ import {
   getOpsxOnboardCommandTemplate,
   getOpsxSyncCommandTemplate,
   getOpsxProposeCommandTemplate,
-  getOpsxProposeSkillTemplate,
   getOpsxUpdateCommandTemplate,
-  getRouterSkillTemplate,
   getOpsxVerifyCommandTemplate,
-  getSyncSpecsSkillTemplate,
-  getUpdateChangeSkillTemplate,
-  getVerifyChangeSkillTemplate,
 } from '../../../src/core/templates/skill-templates.js';
 import {
   generateSkillContent,
@@ -61,62 +48,26 @@ function specDrivenTitles(): Record<string, string> {
 }
 
 const EXPECTED_FUNCTION_HASHES: Record<string, string> = {
-  getExploreSkillTemplate: '74cdda038593a8c5b4b033c14f69c259b73a733ea4cb8dcc170e1768b5aac4bc',
-  getNewChangeSkillTemplate: '6678b2c5c7d71e40581fd39ee97f9808d737e50e53ff84b79a8dedc701ba39ac',
-  getContinueChangeSkillTemplate: 'df777213e9a646444b7df5fa2b7dc5798b47a61bade1d29cafd3f4d85c6fda3a',
-  getApplyChangeSkillTemplate: '235b625161043fc06c015e3cc3c95a12d204cfa15c551654098ca1118605b35d',
-  getFfChangeSkillTemplate: 'ded93ee38399fc7fe2804d6524c634bb30b438224807c49dc40348c5256abb1c',
-  getSyncSpecsSkillTemplate: '947ebc259687d8dbcc47550c286c36155b1a8752efb281fea0e652f121253dd4',
-  getOnboardSkillTemplate: 'e98e9f7bcabd4fa37acaaabeca271afe92bce93434362705e4e8976573858398',
   getOpsxExploreCommandTemplate: 'c499f2e8f79d41ab31f5a369a1635798abaf8ddb6d237bfe33938bba6cdd71b7',
   getOpsxNewCommandTemplate: '2364720e5cd4c185370faf24fcf7e44554bb8b1bf8e74bead732cd38002a1707',
-  getOpsxContinueCommandTemplate: 'f56545465128a9e910c7b2440d72a5eaf87478fffad3f8e38add2e5ed8553214',
-  getOpsxApplyCommandTemplate: 'fbc6e1dce37c565b5c234856a226df847fcd5bd629e1991ebcf02c5fe3f5ba4f',
-  getOpsxFfCommandTemplate: '5d3c850a1aab379e8dcdea3a8b913b53da45df4353a887b76c7299a69993a2cc',
-  getArchiveChangeSkillTemplate: '64ee440dc158acfeeb3cfff8a1c014d1c22a375647899cd1fe13cf1495c03d1f',
-  getBulkArchiveChangeSkillTemplate: '35d8987781fb324524a4d5f0546966f17f52068cf8a19d798e4311c8cba085ef',
+  getOpsxContinueCommandTemplate: 'aeb6e4c7c39edbc95cbf016391d91c34222b50332d117288381e89f2d5687abd',
+  getOpsxApplyCommandTemplate: '66afb559518f6b1fe5abb3bfc8138becbff351ea6538b9b201abf1a217bb4558',
+  getOpsxFfCommandTemplate: '356b7f9a6be999fab43c14d119f39ec0bceeb6b3b5d9dc1d5290f313fe04e494',
   getOpsxSyncCommandTemplate: '384d407386fbd0187f1f6682a91f7fc8543b703f197ebbcf11f72d76b33f2d1f',
-  getVerifyChangeSkillTemplate: '47baf53b86b1ba35d7ae89acc1061460e231a101fae6324cde27e8df6c9ec3cc',
-  getOpsxArchiveCommandTemplate: '1f68b04ee639a1b36483a422b882f4e08b5930902020e8bef4cbaab6437fc49a',
+  getOpsxArchiveCommandTemplate: 'aa1d26fba72e0b8489612db0038ddb8ae7a44b23547fc7d7422a8ec2a039ab70',
   getOpsxOnboardCommandTemplate: '575ce6f05622a2b71c7e8b51820d223ba1144f2d4a9067b534adff181af3e08d',
   getOpsxBulkArchiveCommandTemplate: '54c4a10c8e2bb500b2b0977f1d93d9aebfdbf08eb60b8d99e28938f98f0645dd',
-  getOpsxVerifyCommandTemplate: 'aa99504efd5f078af126f0f418bef128dcf5fabe354d1198dcc5d7ffcd18c69d',
-  getOpsxProposeSkillTemplate: 'da5ba01fbe202255aa42f1305567b599623c13a597cf077278bf89ba9ddee4f7',
-  getOpsxProposeCommandTemplate: 'ac453529f6f50d2eb118c883106152794a462f69ca406126c063555c532065cd',
-  getUpdateChangeSkillTemplate: 'fcca14b069b06d4878e8e5f3375c004c56728119183369bfa442eaa7f4cab4f1',
-  getOpsxUpdateCommandTemplate: '268172c81bc157322b8d8bf1167819b763bd4fdd0b98c608542bba42feebf3f0',
+  getOpsxVerifyCommandTemplate: '334eea66753732a8143ed893b20bac9133c4c4f9d2f51ff5227bab103c468d3a',
+  getOpsxProposeCommandTemplate: 'e04d29b724027396375d2cbf8e45dbda7be54be645312b638998343f9e2daf0d',
+  getOpsxUpdateCommandTemplate: '7f69c3a11ce7ad6c8fae4fdc0b36b02ded95a67510a3122ef021ffe627d68b33',
 };
 
 const EXPECTED_GENERATED_SKILL_CONTENT_HASHES: Record<string, string> = {
-  'openspec-explore': 'b871cedf1fdfe37a1974cdd6c0147ec8680055c8e9427f621773ea4afe9f98e8',
-  'openspec-new-change': '3a2ad42a078840b994e7d93d5343a41779566f04fa7ecd313149f788e764572f',
-  'openspec-continue-change': '4cc344087543ee0231994ab8d83f554d1e89da05a94ede2c557e0959bbeef94e',
-  'openspec-apply-change': '48bc092bd7d0e12274c92dbe69db137bfe5f2942e30aa4d24092bcbd509590cf',
-  'openspec-ff-change': '186d689ca9c4f73fe4da1a5fc931e8e346c608f6aa27e9f62cab15b3f21cc5ed',
-  'openspec-sync-specs': '82417580b33d1a76d332d2c50bb7a5771827107a2fde186f0a450b56133c076f',
-  'openspec-archive-change': 'c1471c201c2c5a57c8a24c3929043629ceeb220b1b6db90665d776f443178c17',
-  'openspec-bulk-archive-change': '9f310e459a46aaadd03cbd4e6695d184db44b262b04aa6aa73a689d53e9e95d3',
-  'openspec-verify-change': '8b8e29f89ce9e0ec88743e6ffdd485203fd431f32b7d7060bdaa6a002e6f05d1',
-  'openspec-onboard': '8ada36ae5449e6a86f0c8bb453b9dec3dea4b6a026a164adaf52b23d606ba825',
-  'openspec-propose': 'a91f19ebb908640fbdb5ec0adadd92490d6b699fd08f34c217d73b40f0d7b073',
-  'openspec-update-change': 'de7b7f5c025ed22efc39d5abaf8faa7e4bfa7fcfd4b4034c458a403e2ef56276',
-  'openspec': '0a138fba3f1ad7c3365211529d3236a76024ed4cab7a7afd9cb5cadf419d1e55',
+  'tspec': '5f7ca8142f2968c0bfca8a328c677b98e6eef320b425dbe05c1dfa0428bcedc4',
 };
 
 const GENERATED_SKILL_FACTORIES: Array<[string, () => SkillTemplate]> = [
-  ['openspec-explore', getExploreSkillTemplate],
-  ['openspec-new-change', getNewChangeSkillTemplate],
-  ['openspec-continue-change', getContinueChangeSkillTemplate],
-  ['openspec-apply-change', getApplyChangeSkillTemplate],
-  ['openspec-ff-change', getFfChangeSkillTemplate],
-  ['openspec-sync-specs', getSyncSpecsSkillTemplate],
-  ['openspec-archive-change', getArchiveChangeSkillTemplate],
-  ['openspec-bulk-archive-change', getBulkArchiveChangeSkillTemplate],
-  ['openspec-verify-change', getVerifyChangeSkillTemplate],
-  ['openspec-onboard', getOnboardSkillTemplate],
-  ['openspec-propose', getOpsxProposeSkillTemplate],
-  ['openspec-update-change', getUpdateChangeSkillTemplate],
-  ['openspec', getRouterSkillTemplate],
+  ['tspec', getTspecSkillTemplate],
 ];
 
 function stableStringify(value: unknown): string {
@@ -142,7 +93,6 @@ function hash(value: string): string {
 describe('skill templates split parity', () => {
   it('uses one clarification threshold in fast-forward guidance (#1837)', () => {
     const variants: Array<[string, string]> = [
-      ['ff skill', getFfChangeSkillTemplate().instructions],
       ['ff command', getOpsxFfCommandTemplate().content],
     ];
 
@@ -158,7 +108,6 @@ describe('skill templates split parity', () => {
 
   it('approves onboarding tasks before saving or offering implementation (#1837)', () => {
     const variants: Array<[string, string]> = [
-      ['onboard skill', getOnboardSkillTemplate().instructions],
       ['onboard command', getOpsxOnboardCommandTemplate().content],
     ];
 
@@ -187,29 +136,17 @@ describe('skill templates split parity', () => {
 
   it('preserves all template function payloads exactly', () => {
     const functionFactories: Record<string, () => unknown> = {
-      getExploreSkillTemplate,
-      getNewChangeSkillTemplate,
-      getContinueChangeSkillTemplate,
-      getApplyChangeSkillTemplate,
-      getFfChangeSkillTemplate,
-      getSyncSpecsSkillTemplate,
-      getOnboardSkillTemplate,
       getOpsxExploreCommandTemplate,
       getOpsxNewCommandTemplate,
       getOpsxContinueCommandTemplate,
       getOpsxApplyCommandTemplate,
       getOpsxFfCommandTemplate,
-      getArchiveChangeSkillTemplate,
-      getBulkArchiveChangeSkillTemplate,
       getOpsxSyncCommandTemplate,
-      getVerifyChangeSkillTemplate,
       getOpsxArchiveCommandTemplate,
       getOpsxOnboardCommandTemplate,
       getOpsxBulkArchiveCommandTemplate,
       getOpsxVerifyCommandTemplate,
-      getOpsxProposeSkillTemplate,
       getOpsxProposeCommandTemplate,
-      getUpdateChangeSkillTemplate,
       getOpsxUpdateCommandTemplate,
     };
 
@@ -289,7 +226,6 @@ describe('skill templates split parity', () => {
 
   it('validates synced main specs before reporting success', () => {
     const variants: Array<[string, string]> = [
-      ['sync skill', getSyncSpecsSkillTemplate().instructions],
       ['sync command', getOpsxSyncCommandTemplate().content],
     ];
 
@@ -315,20 +251,8 @@ describe('skill templates split parity', () => {
       '`<capability-path>` is the spec directory relative to `specs/`';
     const pathAwareTemplates: Array<[string, string, string, string]> = [
       [
-        'propose skill',
-        generateSkillContent(getOpsxProposeSkillTemplate(), 'PARITY-BASELINE'),
-        'specs/<capability-path>/spec.md',
-        "Preserve an existing capability's full path",
-      ],
-      [
         'propose command',
         getOpsxProposeCommandTemplate().content,
-        'specs/<capability-path>/spec.md',
-        "Preserve an existing capability's full path",
-      ],
-      [
-        'explore skill',
-        generateSkillContent(getExploreSkillTemplate(), 'PARITY-BASELINE'),
         'specs/<capability-path>/spec.md',
         "Preserve an existing capability's full path",
       ],
@@ -339,22 +263,10 @@ describe('skill templates split parity', () => {
         "Preserve an existing capability's full path",
       ],
       [
-        'onboard skill',
-        generateSkillContent(getOnboardSkillTemplate(), 'PARITY-BASELINE'),
-        '<existing-capability-path>',
-        'Use the exact existing path for modified',
-      ],
-      [
         'onboard command',
         getOpsxOnboardCommandTemplate().content,
         '<existing-capability-path>',
         'Use the exact existing path for modified',
-      ],
-      [
-        'sync skill',
-        generateSkillContent(getSyncSpecsSkillTemplate(), 'PARITY-BASELINE'),
-        '<planningHome.root>/tspec/specs/<capability-path>/spec.md',
-        'Preserve the full path from each delta spec',
       ],
       [
         'sync command',
@@ -363,20 +275,8 @@ describe('skill templates split parity', () => {
         'Preserve the full path from each delta spec',
       ],
       [
-        'archive skill',
-        generateSkillContent(getArchiveChangeSkillTemplate(), 'PARITY-BASELINE'),
-        '<planningHome.root>/tspec/specs/<capability-path>/spec.md',
-        'Preserve the full path from each delta spec',
-      ],
-      [
         'archive command',
         getOpsxArchiveCommandTemplate().content,
-        '<planningHome.root>/tspec/specs/<capability-path>/spec.md',
-        'Preserve the full path from each delta spec',
-      ],
-      [
-        'bulk archive skill',
-        generateSkillContent(getBulkArchiveChangeSkillTemplate(), 'PARITY-BASELINE'),
         '<planningHome.root>/tspec/specs/<capability-path>/spec.md',
         'Preserve the full path from each delta spec',
       ],
@@ -396,10 +296,6 @@ describe('skill templates split parity', () => {
     }
 
     const onboardVariants: Array<[string, string]> = [
-      [
-        'onboard skill',
-        generateSkillContent(getOnboardSkillTemplate(), 'PARITY-BASELINE'),
-      ],
       ['onboard command', getOpsxOnboardCommandTemplate().content],
     ];
 
@@ -411,10 +307,6 @@ describe('skill templates split parity', () => {
     }
 
     const bulkArchiveVariants: Array<[string, string]> = [
-      [
-        'bulk archive skill',
-        generateSkillContent(getBulkArchiveChangeSkillTemplate(), 'PARITY-BASELINE'),
-      ],
       ['bulk archive command', getOpsxBulkArchiveCommandTemplate().content],
     ];
 
@@ -453,7 +345,6 @@ describe('skill templates split parity', () => {
 
   it('keeps onboarding task examples aligned with concrete verification guidance (#345)', () => {
     const variants: Array<[string, string]> = [
-      ['onboard skill', generateSkillContent(getOnboardSkillTemplate(), 'PARITY-BASELINE')],
       ['onboard command', getOpsxOnboardCommandTemplate().content],
     ];
 
@@ -490,7 +381,6 @@ describe('skill templates split parity', () => {
   // belong to the group that did the work, not to a trailing catch-up group.
   it('teaches per-group tests and docs in the onboarding walkthrough (#1952)', () => {
     const variants: Array<[string, string]> = [
-      ['onboard skill', generateSkillContent(getOnboardSkillTemplate(), 'PARITY-BASELINE')],
       ['onboard command', getOpsxOnboardCommandTemplate().content],
     ];
 
@@ -506,11 +396,10 @@ describe('skill templates split parity', () => {
 
   it('generates no workspace-planning residue in any workflow template (4.1)', () => {
     const allSkills: Array<[string, () => SkillTemplate]> = [
-      ['openspec-apply-change', getApplyChangeSkillTemplate],
-      ['openspec-sync-specs', getSyncSpecsSkillTemplate],
-      ['openspec-archive-change', getArchiveChangeSkillTemplate],
-      ['openspec-bulk-archive-change', getBulkArchiveChangeSkillTemplate],
-      ['openspec-verify-change', getVerifyChangeSkillTemplate],
+
+
+
+
     ];
 
     for (const [dirName, createTemplate] of allSkills) {
@@ -522,10 +411,6 @@ describe('skill templates split parity', () => {
 
   it('does not suggest archiving when only planning is complete', () => {
     const variants: Array<[string, string]> = [
-      [
-        'skill',
-        generateSkillContent(getContinueChangeSkillTemplate(), 'PARITY-BASELINE'),
-      ],
       ['opsx command', getOpsxContinueCommandTemplate().content],
     ];
 
@@ -538,15 +423,10 @@ describe('skill templates split parity', () => {
   });
 
   it('gates the archive on a completed spec sync (#1393)', () => {
-    const generatedSkill = generateSkillContent(getArchiveChangeSkillTemplate(), 'PARITY-BASELINE');
     const commandContent = getOpsxArchiveCommandTemplate().content;
-
-    // The single archive skill references openspec-sync-specs; opsx command references /opsx:sync.
-    expect(generatedSkill, 'skill').toContain('run the `openspec-sync-specs` workflow inline');
     expect(commandContent, 'opsx command').toContain('run the `/opsx:sync` workflow inline');
 
     const variants: Array<[string, string]> = [
-      ['skill', generatedSkill],
       ['opsx command', commandContent],
     ];
 
@@ -603,7 +483,6 @@ describe('skill templates split parity', () => {
     // never written. Assertions are scoped to the sync-assessment step so they
     // cannot pass on unrelated text elsewhere in the body.
     const archiveVariants: Array<[string, string]> = [
-      ['archive skill', generateSkillContent(getArchiveChangeSkillTemplate(), 'PARITY-BASELINE')],
       ['archive opsx command', getOpsxArchiveCommandTemplate().content],
     ];
 
@@ -638,7 +517,6 @@ describe('skill templates split parity', () => {
     // The sync itself must not invent a requirement that has no base to modify:
     // the CLI throws "only ADDED requirements are allowed for new specs".
     const syncVariants: Array<[string, string]> = [
-      ['sync skill', getSyncSpecsSkillTemplate().instructions],
       ['sync command', getOpsxSyncCommandTemplate().content],
     ];
 
@@ -676,7 +554,6 @@ describe('skill templates split parity', () => {
 
   it('preserves explicit archive-without-sync when a missing target blocks sync', () => {
     for (const content of [
-      getArchiveChangeSkillTemplate().instructions,
       getOpsxArchiveCommandTemplate().content,
     ]) {
       const assessment = content.slice(
@@ -699,7 +576,6 @@ describe('skill templates split parity', () => {
 
   it('recognizes explicitly retired missing specs without blocking archive verification', () => {
     for (const content of [
-      getArchiveChangeSkillTemplate().instructions,
       getOpsxArchiveCommandTemplate().content,
     ]) {
       const assessment = content.slice(
@@ -716,7 +592,6 @@ describe('skill templates split parity', () => {
     }
 
     for (const content of [
-      getSyncSpecsSkillTemplate().instructions,
       getOpsxSyncCommandTemplate().content,
     ]) {
       const createStep = content.slice(
@@ -731,15 +606,10 @@ describe('skill templates split parity', () => {
   });
 
   it('gates bulk archive on inline synchronous spec sync and verification before moving change root', () => {
-    const generatedSkill = generateSkillContent(getBulkArchiveChangeSkillTemplate(), 'PARITY-BASELINE');
     const commandContent = getOpsxBulkArchiveCommandTemplate().content;
-
-    // The bulk archive skill references openspec-sync-specs; opsx command references /opsx:sync.
-    expect(generatedSkill, 'bulk skill').toContain('run the `openspec-sync-specs` workflow inline');
     expect(commandContent, 'bulk opsx command').toContain('run the `/opsx:sync` workflow inline');
 
     const variants: Array<[string, string]> = [
-      ['bulk skill', generatedSkill],
       ['bulk opsx command', commandContent],
     ];
 
@@ -764,10 +634,6 @@ describe('skill templates split parity', () => {
 
   it('carries mixed included and excluded bulk-archive deltas through both generated variants', () => {
     const variants: Array<[string, string]> = [
-      [
-        'bulk skill',
-        generateSkillContent(getBulkArchiveChangeSkillTemplate(), 'PARITY-BASELINE'),
-      ],
       ['bulk opsx command', getOpsxBulkArchiveCommandTemplate().content],
     ];
 
@@ -823,7 +689,6 @@ describe('skill templates split parity', () => {
     // never checks it (it verifies only includedDeltas), and the run still
     // reports `sync skipped` for a spec that was in fact written.
     const variants: Array<[string, string]> = [
-      ['sync skill', getSyncSpecsSkillTemplate().instructions],
       ['sync command', getOpsxSyncCommandTemplate().content],
     ];
 
@@ -872,7 +737,6 @@ describe('skill templates split parity', () => {
 
   it('requires apply context while keeping guidance advisory and state separate', () => {
     const variants: Array<[string, string]> = [
-      ['apply skill', getApplyChangeSkillTemplate().instructions],
       ['apply command', getOpsxApplyCommandTemplate().content],
     ];
 
@@ -908,7 +772,6 @@ describe('skill templates split parity', () => {
 
   it('makes the archive-inputs lookup fail open and sync instruction consumption fail closed', () => {
     const archiveVariants: Array<[string, string]> = [
-      ['archive skill', getArchiveChangeSkillTemplate().instructions],
       ['archive command', getOpsxArchiveCommandTemplate().content],
     ];
 
@@ -963,7 +826,6 @@ describe('skill templates split parity', () => {
     }
 
     const syncVariants: Array<[string, string]> = [
-      ['sync skill', getSyncSpecsSkillTemplate().instructions],
       ['sync command', getOpsxSyncCommandTemplate().content],
     ];
 
@@ -985,7 +847,6 @@ describe('skill templates split parity', () => {
 
   it('keeps bulk archive instruction lookups atomic across mixed-schema batches', () => {
     const variants: Array<[string, string]> = [
-      ['bulk skill', getBulkArchiveChangeSkillTemplate().instructions],
       ['bulk command', getOpsxBulkArchiveCommandTemplate().content],
     ];
 
@@ -1047,9 +908,8 @@ describe('skill templates split parity', () => {
   // copy verbatim (#1317).
   it('never instructs stacking a date prefix on an already-dated change (#1317)', () => {
     const archiveInstructions: Array<[string, string]> = [
-      ['openspec-archive-change', getArchiveChangeSkillTemplate().instructions],
-      ['openspec-bulk-archive-change', getBulkArchiveChangeSkillTemplate().instructions],
-      ['openspec-onboard', getOnboardSkillTemplate().instructions],
+
+
       ['opsx-archive', getOpsxArchiveCommandTemplate().content],
       ['opsx-bulk-archive', getOpsxBulkArchiveCommandTemplate().content],
       ['opsx-onboard', getOpsxOnboardCommandTemplate().content],
@@ -1140,9 +1000,7 @@ describe('skill templates split parity', () => {
   // bug #1381 actually reported.
   it('honors Cancel at every archive confirmation (#1381)', () => {
     const variants: Array<[string, string]> = [
-      ['bulk skill', generateSkillContent(getBulkArchiveChangeSkillTemplate(), 'PARITY-BASELINE')],
       ['bulk opsx command', getOpsxBulkArchiveCommandTemplate().content],
-      ['single skill', generateSkillContent(getArchiveChangeSkillTemplate(), 'PARITY-BASELINE')],
       ['single opsx command', getOpsxArchiveCommandTemplate().content],
     ];
 
@@ -1161,7 +1019,6 @@ describe('skill templates split parity', () => {
   // would send every legitimate answer down the "ask again" path forever.
   it('routes the bulk archive confirmation by intent, not by literal label (#1381)', () => {
     const variants: Array<[string, string]> = [
-      ['bulk skill', generateSkillContent(getBulkArchiveChangeSkillTemplate(), 'PARITY-BASELINE')],
       ['bulk opsx command', getOpsxBulkArchiveCommandTemplate().content],
     ];
 
@@ -1179,19 +1036,15 @@ describe('skill templates split parity', () => {
     }
   });
 
-  it('hands off to apply when continue completes planning, in the skill and the command (#2271)', () => {
+  it('hands off to apply when continue completes planning in the command (#2271)', () => {
     const handoff = 'Planning is complete! The plan is ready for review. When you’re ready, ask me to apply it.';
-    expect(generateSkillContent(getContinueChangeSkillTemplate(), 'PARITY-BASELINE')).toContain(handoff);
     expect(getOpsxContinueCommandTemplate().content).toContain(handoff);
   });
 
   it('makes the schema instruction field authoritative for artifact creation (#777)', () => {
     const variants: Array<[string, string]> = [
-      ['propose skill', generateSkillContent(getOpsxProposeSkillTemplate(), 'PARITY-BASELINE')],
       ['propose command', getOpsxProposeCommandTemplate().content],
-      ['continue skill', generateSkillContent(getContinueChangeSkillTemplate(), 'PARITY-BASELINE')],
       ['continue command', getOpsxContinueCommandTemplate().content],
-      ['ff skill', generateSkillContent(getFfChangeSkillTemplate(), 'PARITY-BASELINE')],
       ['ff command', getOpsxFfCommandTemplate().content],
     ];
 
@@ -1224,13 +1077,8 @@ describe('skill templates split parity', () => {
   // paragraph passes CI silently. The sync skill is the one place an agent
   // learns that retiring a capability needs the marker; pin the fact, not the
   // hash, so losing the guidance fails here instead of shipping.
-  it('tells the sync skill that retirement needs the retire_capabilities marker', () => {
-    const sync = getSkillTemplates().find(
-      ({ dirName }) => dirName === 'openspec-sync-specs'
-    );
-    expect(sync, 'openspec-sync-specs template').toBeTruthy();
+  it('tells the sync command that retirement needs the retire_capabilities marker', () => {
     const variants = [
-      ['sync skill', sync!.template.instructions],
       ['sync command', getOpsxSyncCommandTemplate().content],
     ] as const;
     for (const [variant, text] of variants) {
@@ -1252,7 +1100,6 @@ describe('skill templates split parity', () => {
   // agent on a custom schema offers to write artifacts it never defines (#2084).
   it('scopes the explore capture table to the default schema', () => {
     const variants = [
-      ['explore skill', getExploreSkillTemplate().instructions],
       ['explore command', getOpsxExploreCommandTemplate().content],
     ] as const;
     for (const [variant, text] of variants) {
@@ -1263,21 +1110,9 @@ describe('skill templates split parity', () => {
   });
 });
 
-describe('apply skill/command shared instruction core', () => {
-  // The apply skill and command are intentionally distinct surfaces, but they
-  // differ only in how they are invoked — the generation transformers rewrite
-  // the canonical `/opsx:<id>` tokens per surface downstream (asserted in
-  // test/utils/command-references.test.ts). The instruction text itself is
-  // shared, so this pins the contract: both surfaces render the one canonical
-  // core and cannot silently drift apart at the template level.
-  it('renders both apply surfaces from the shared instruction core', () => {
-    const core = getApplyInstructions();
-    expect(getApplyChangeSkillTemplate().instructions).toBe(core);
-    expect(getOpsxApplyCommandTemplate().content).toBe(core);
-  });
-
+describe('apply command instruction core', () => {
   it('keeps task completion distinct from archive readiness (#1790)', () => {
-    const core = getApplyInstructions();
+    const core = getOpsxApplyCommandTemplate().content;
     expect(core).toContain('All tracked tasks are complete');
     expect(core).toMatch(/Review or verify the change as appropriate\s+before archiving/);
     expect(core).not.toContain('All tasks complete! You can archive');
@@ -1291,7 +1126,6 @@ describe('workflow guidance matches the packaged templates (#1138)', () => {
   it('shows every artifact title in the onboarding walkthrough', () => {
     const titles = specDrivenTitles();
     const surfaces: Array<[string, string]> = [
-      ['onboard skill', getOnboardSkillTemplate().instructions],
       ['opsx onboard command', getOpsxOnboardCommandTemplate().content],
     ];
 
@@ -1308,7 +1142,6 @@ describe('workflow guidance matches the packaged templates (#1138)', () => {
     const titles = specDrivenTitles();
 
     for (const [surface, text] of [
-      ['sync skill', getSyncSpecsSkillTemplate().instructions],
       ['opsx sync command', getOpsxSyncCommandTemplate().content],
     ] as Array<[string, string]>) {
       expect(text, surface).toContain(`\n${titles.specs}\n\n## Purpose\n`);

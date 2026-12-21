@@ -1,0 +1,33 @@
+#+TITLE: Spec Delta: fsm-spec-query-cli
+
+* Purpose
+
+提供面向分离式 ~fsms/<name>.mmd~ 与 ~spec.org~ 结构的轻量只读检索 CLI，支持在不整文件加载的情况下按状态、事件与符号关键字定位信息。
+
+* ADDED Requirements
+
+** Requirement: Lightweight FSM listing and filtered inspection commands
+The system SHALL provide ~tspec fsm list~ and ~tspec fsm show <name> [--state <id>] [--event <name>]~ reading from the resolved planning root's ~fsms/~ directory using native cross-platform path joining.
+
+*** Scenario: List global FSM definitions
+- *WHEN* a user runs ~tspec fsm list~ (with or without ~--json~) in a project containing ~fsms/node.mmd~ and ~fsms/agent.mmd~
+- *THEN* the CLI reports both FSM names and their planning-root-relative paths
+
+*** Scenario: Filter FSM transitions by state or event
+- *WHEN* a user runs ~tspec fsm show node --state Waiting~ or ~tspec fsm show node --event cancel~
+- *THEN* the CLI returns only the matching states and transitions without printing unrelated edges
+
+*** Scenario: Report missing FSM definition clearly
+- *WHEN* a user runs ~tspec fsm show unknown~
+- *THEN* the CLI exits non-zero with a clear diagnostic error
+
+** Requirement: Lightweight Spec listing and symbol search commands
+The system SHALL provide ~tspec spec list~ and ~tspec spec search <query>~ reading ~spec.org~ files under the resolved planning root's ~specs/~ directory across macOS, Linux, and Windows.
+
+*** Scenario: List spec capabilities
+- *WHEN* a user runs ~tspec spec list~ (with or without ~--json~)
+- *THEN* the CLI lists each capability path and title under the resolved ~specs/~ directory
+
+*** Scenario: Search guard, effect, error code, or scenario text
+- *WHEN* a user runs ~tspec spec search needs_authority~
+- *THEN* the CLI returns matching capability paths, line numbers, and context excerpts

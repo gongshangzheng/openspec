@@ -1,0 +1,38 @@
+#+TITLE: Spec Delta: change-decision-node
+
+* Purpose
+
+在 ~tspec~ 内提供可独立运行的 Change 级选择节点与挂起恢复机制，无需依赖 ~torcho~ 守护进程、RPC 或 ~core-state.json~，并规定接入 ~torcho~ 时的单向映射边界。
+
+* ADDED Requirements
+
+** Requirement: Standalone Change-level decision node and suspension state
+The system SHALL support suspending any Change phase (including ~Revising~, ~Proposed~, ~Planned~, and ~Executing~) into a Change-level decision node persisted inside the Change directory at ~decisions.yaml~ (resolved via ~path.join()~ and ~path.resolve()~) without depending on any ~torcho~ daemon, RPC, or ~core-state.json~, and without overloading task-level ~WAITING~.
+
+*** Scenario: Suspend from Revising and resume back to Revising
+- *WHEN* a Change in ~Revising~ enters a decision node with a question, ~reason~, ~resume_state: Revising~, and finite semantic slug options
+- *THEN* ~tspec~ writes the pending record into ~decisions.yaml~ inside the Change directory
+- *AND* after a valid decision is recorded, ~pending~ is cleared, the entry is appended to ~history~, and the Change resumes at ~Revising~
+
+*** Scenario: Works standalone without torcho on Windows and POSIX
+- *WHEN* ~tspec decide~ runs on macOS, Linux, or Windows with no ~torcho~ process or ~core-state.json~ present
+- *THEN* suspend, status inspection, and resume succeed using only local files inside the Change directory
+
+** Requirement: Finite semantic slug options and required reason
+The system SHALL enforce finite semantic slug options (rejecting bare ~A~/~B~/~C~ labels and UUIDs) and a non-empty ~--reason~ argument on every decision resolution.
+
+*** Scenario: Reject bare letter, UUID, or unknown slug options
+- *WHEN* a caller registers an option slug such as ~A~, ~b~, or a UUID, or answers with an unknown slug
+- *THEN* ~tspec decide~ exits non-zero with a clear validation error without modifying ~decisions.yaml~
+
+*** Scenario: Reject missing or blank reason
+- *WHEN* a caller runs ~tspec decide <slug> --change <name>~ with a missing or whitespace-only ~--reason~
+- *THEN* ~tspec decide~ exits non-zero and preserves the pending decision unchanged
+
+** Requirement: One-way torcho mapping boundary
+When integrated with ~torcho~, ~torcho~ SHALL map a ~tspec~ pending decision one-way into ~NodeState::Waiting~ (~waitReason = needs_authority~, ~waitOwner = Principal~) and write resolved decisions back through ~tspec decide~.
+
+*** Scenario: Pending decision maps to Waiting needs_authority in torcho
+- *WHEN* ~torcho~ inspects a Change whose ~tspec~ output reports a pending decision
+- *THEN* ~torcho~ represents the node as ~NodeState::Waiting~ with ~waitReason = needs_authority~ and ~waitOwner = Principal~
+- *AND* ~tspec~ retains zero runtime dependency on ~torcho~

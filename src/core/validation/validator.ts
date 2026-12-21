@@ -1,6 +1,7 @@
 import { ZodError } from 'zod';
 import { readFileSync, promises as fs } from 'fs';
 import path from 'path';
+import yaml from 'yaml';
 import { SpecSchema, ChangeSchema, Spec, Change } from '../schemas/index.js';
 import { MarkdownParser } from '../parsers/markdown-parser.js';
 import { ChangeParser } from '../parsers/change-parser.js';
@@ -50,12 +51,29 @@ import { findTaskNumberingIssues } from './task-numbering.js';
 import { findMissingTaskCheckboxIssues } from './task-checkboxes.js';
 import { findPurposePlaceholderIssue } from './purpose-placeholder.js';
 import { getPackageSchemasDir, getSchemaDir } from '../artifact-graph/index.js';
-import { OrgTaskParseError, readOrgTasks } from '../parsers/org-tasks.js';
+import {
+  ChangeTaskModelSchema,
+  DEFAULT_CHANGE_TASK_MODEL,
+  type ChangeTaskModel,
+} from '../change-metadata/index.js';
+import {
+  ORG_TASK_MODEL_WORKFLOW_V1,
+  OrgTaskParseError,
+  parseOrgTasksDocument,
+  readOrgTasks,
+  type OrgTask,
+  type OrgTasksDocument,
+} from '../parsers/org-tasks.js';
 import {
   MODEL_VIEW_SIDECAR_FILENAME,
   checkForbiddenModelViewSidecar,
-  checkStateMachineModel,
 } from '../model/index.js';
+import {
+  FSMS_DIR_NAME,
+  checkLegacyModelInputs,
+  discoverChangeFsmFiles,
+  validateChangeFsmFile,
+} from '../models-apply.js';
 import { checkOrgTaskGraph } from './graph-checker.js';
 import {
   VALIDATION_CACHE_FORMAT_VERSION,
@@ -665,138 +683,222 @@ export class Validator {
     }
 
     const previousSnapshot = full ? null : await readValidationCacheSnapshot(changeDir);
-    const modelsDir = options.mainSpecsDir
-      ? path.join(path.dirname(options.mainSpecsDir), 'models')
-      : options.projectRoot
-        ? path.join(options.projectRoot, 'openspec', 'models')
-        : undefined;
+    const fsmsDir = options.mainSpecsDir
+      ? path.join(path.dirname(options.mainSpecsDir), FSMS_DIR_NAME)
+      : path.join(path.dirname(path.dirname(changeDir)), FSMS_DIR_NAME);
 
     let modelStatus: IncrementalDomainStatus = 'absent';
     let nextModelDomain: ValidationDomainSnapshot | undefined;
 
-    const modelPath = path.join(changeDir, 'model.mmd');
-    let modelBytes: Buffer | null = null;
-    let modelReadError: string | undefined;
-    try {
-      modelBytes = await fs.readFile(modelPath);
-    } catch (error) {
-      const code = (error as NodeJS.ErrnoException)?.code;
-      if (code !== 'ENOENT') {
-        modelReadError = error instanceof Error ? error.message : String(error);
+    const legacyIssues = await checkLegacyModelInputs(changeDir, fsmsDir);
+    if (legacyIssues.length > 0) {
+      modelStatus = 'checked';
+      issues.push(...legacyIssues);
+    }
+
+    const fsmFiles = await discoverChangeFsmFiles(changeDir);
+    if (fsmFiles.length > 0) {
+      const fsmHashEntries: Array<{ relativePath: string; bytes: Buffer }> = [];
+      const fsmContents: Array<{ target: string; relativePath: string; content: string }> = [];
+      let fsmReadFailed = false;
+
+      for (const file of fsmFiles) {
+        try {
+          const bytes = await fs.readFile(file.filePath);
+          fsmHashEntries.push({ relativePath: file.relativePath, bytes });
+          fsmContents.push({
+            target: file.target,
+            relativePath: file.relativePath,
+            content: bytes.toString('utf-8'),
+          });
+          const baselinePath = path.join(fsmsDir, `${file.target}.mmd`);
+          try {
+            const baselineBytes = await fs.readFile(baselinePath);
+            fsmHashEntries.push({ relativePath: `baseline:${file.target}`, bytes: baselineBytes });
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') {
+              fsmHashEntries.push({ relativePath: `baseline:${file.target}`, bytes: Buffer.from('absent') });
+            } else {
+              fsmReadFailed = true;
+              issues.push({
+                level: 'ERROR',
+                path: baselinePath,
+                line: 1,
+                message: `Could not read global FSM baseline "${baselinePath}": ${error instanceof Error ? error.message : String(error)}`,
+              });
+            }
+          }
+        } catch (error) {
+          fsmReadFailed = true;
+          issues.push({
+            level: 'ERROR',
+            path: file.relativePath,
+            line: 1,
+            message: `Could not read ${file.relativePath}: ${error instanceof Error ? error.message : String(error)}`,
+          });
+        }
+      }
+
+      if (fsmReadFailed) {
+        modelStatus = 'checked';
+      } else {
+        const fsmSha256 = computeMultiFileSha256(fsmHashEntries);
+        if (
+          legacyIssues.length === 0 &&
+          !full &&
+          canReuseValidationDomain(previousSnapshot?.domains.model, fsmSha256, this.strictMode)
+        ) {
+          modelStatus = 'skipped';
+          nextModelDomain = previousSnapshot!.domains.model;
+        } else {
+          modelStatus = 'checked';
+          let totalErrors = 0;
+          let totalWarnings = 0;
+          let totalInfo = 0;
+          for (const item of fsmContents) {
+            const report = await validateChangeFsmFile(item.content, {
+              filePath: item.relativePath,
+              target: item.target,
+              fsmsDir,
+              strict: this.strictMode,
+            });
+            issues.push(...report.issues);
+            totalErrors += report.summary.errors;
+            totalWarnings += report.summary.warnings;
+            totalInfo += report.summary.info;
+          }
+          if (legacyIssues.length === 0 && totalErrors === 0 && totalWarnings === 0) {
+            nextModelDomain = {
+              sha256: fsmSha256,
+              strict: this.strictMode,
+              summary: { errors: totalErrors, warnings: totalWarnings, info: totalInfo },
+            };
+          }
+        }
       }
     }
 
-    if (modelReadError !== undefined) {
-      modelStatus = 'checked';
-      issues.push({
-        level: 'ERROR',
-        path: 'model.mmd',
-        line: 1,
-        message: `Could not read model.mmd: ${modelReadError}`,
-      });
-    } else if (modelBytes !== null) {
-      const modelSha256 = computeContentSha256(modelBytes);
-      if (!full && canReuseValidationDomain(previousSnapshot?.domains.model, modelSha256, this.strictMode)) {
-        modelStatus = 'skipped';
-        nextModelDomain = previousSnapshot!.domains.model;
-      } else {
-        modelStatus = 'checked';
-        const modelReport = checkStateMachineModel(modelBytes.toString('utf-8'), {
-          filePath: 'model.mmd',
-          strict: this.strictMode,
-          modelsDir,
-        });
-        issues.push(...modelReport.issues);
-        if (modelReport.summary.errors === 0 && modelReport.summary.warnings === 0) {
-          nextModelDomain = {
-            sha256: modelSha256,
-            strict: this.strictMode,
-            summary: modelReport.summary,
-          };
-        }
-      }
+    const taskModelMeta = this.readChangeTaskModelState(changeDir);
+    if (taskModelMeta.issues.length > 0) {
+      issues.push(...taskModelMeta.issues);
     }
 
     let graphStatus: IncrementalDomainStatus = 'absent';
     let nextGraphDomain: ValidationDomainSnapshot | undefined;
 
-    let candidateTaskFiles: string[] = [];
-    if (options.projectRoot) {
-      try {
-        candidateTaskFiles = resolveTaskFilesForChange(changeDir, options.projectRoot).filter(
-          (file) => path.extname(file).toLowerCase() === '.org'
-        );
-      } catch {
-        candidateTaskFiles = [];
-      }
-    }
-    if (candidateTaskFiles.length === 0) {
-      candidateTaskFiles = [path.join(changeDir, 'tasks.org')];
-    }
-
-    const taskDocs: Array<{ relativePath: string; bytes: Buffer }> = [];
-    const taskReadErrors: Array<{ path: string; message: string }> = [];
-    for (const file of candidateTaskFiles) {
-      try {
-        const bytes = await fs.readFile(file);
-        taskDocs.push({
-          relativePath: this.taskDocumentPath(changeDir, file),
-          bytes,
-        });
-      } catch (error) {
-        const code = (error as NodeJS.ErrnoException)?.code;
-        if (code !== 'ENOENT') {
-          taskReadErrors.push({
-            path: this.taskDocumentPath(changeDir, file),
-            message: error instanceof Error ? error.message : String(error),
-          });
+    if (taskModelMeta.invalid) {
+      graphStatus = 'checked';
+    } else {
+      let candidateTaskFiles: string[] = [];
+      if (options.projectRoot) {
+        try {
+          candidateTaskFiles = resolveTaskFilesForChange(changeDir, options.projectRoot).filter(
+            (file) => path.extname(file).toLowerCase() === '.org'
+          );
+        } catch {
+          candidateTaskFiles = [];
         }
       }
-    }
-    taskDocs.sort((left, right) => left.relativePath.localeCompare(right.relativePath));
-
-    if (taskReadErrors.length > 0) {
-      graphStatus = 'checked';
-      for (const readErr of taskReadErrors) {
-        issues.push({
-          level: 'ERROR',
-          path: readErr.path,
-          line: 1,
-          message: `Could not read ${readErr.path}: ${readErr.message}`,
-        });
+      if (candidateTaskFiles.length === 0) {
+        candidateTaskFiles = [path.join(changeDir, 'tasks.org')];
       }
-    } else if (taskDocs.length > 0) {
-      const graphSha256 =
-        taskDocs.length === 1
-          ? computeContentSha256(taskDocs[0].bytes)
-          : computeMultiFileSha256(taskDocs);
-      if (!full && canReuseValidationDomain(previousSnapshot?.domains.graph, graphSha256, this.strictMode)) {
-        graphStatus = 'skipped';
-        nextGraphDomain = previousSnapshot!.domains.graph;
-      } else {
-        graphStatus = 'checked';
-        const graphIssues: ValidationIssue[] = [];
-        for (const taskDoc of taskDocs) {
-          const content = taskDoc.bytes.toString('utf-8');
-          const graphReport = checkOrgTaskGraph(content, {
-            filePath: taskDoc.relativePath,
-            strict: this.strictMode,
+
+      const taskDocs: Array<{ relativePath: string; bytes: Buffer }> = [];
+      const taskReadErrors: Array<{ path: string; message: string }> = [];
+      for (const file of candidateTaskFiles) {
+        try {
+          const bytes = await fs.readFile(file);
+          taskDocs.push({
+            relativePath: this.taskDocumentPath(changeDir, file),
+            bytes,
           });
-          graphIssues.push(...graphReport.issues);
-          if (options.projectRoot) {
-            graphIssues.push(...this.collectOrgTaskDriverIssuesForDocument(taskDoc.relativePath, content));
+        } catch (error) {
+          const code = (error as NodeJS.ErrnoException)?.code;
+          if (code !== 'ENOENT') {
+            taskReadErrors.push({
+              path: this.taskDocumentPath(changeDir, file),
+              message: error instanceof Error ? error.message : String(error),
+            });
           }
         }
-        issues.push(...graphIssues);
-        const graphErrors = graphIssues.filter((issue) => issue.level === 'ERROR').length;
-        const graphWarnings = graphIssues.filter((issue) => issue.level === 'WARNING').length;
-        const graphInfo = graphIssues.filter((issue) => issue.level === 'INFO').length;
-        if (graphErrors === 0 && graphWarnings === 0) {
-          nextGraphDomain = {
-            sha256: graphSha256,
-            strict: this.strictMode,
-            summary: { errors: graphErrors, warnings: graphWarnings, info: graphInfo },
-          };
+      }
+      taskDocs.sort((left, right) => left.relativePath.localeCompare(right.relativePath));
+
+      if (taskReadErrors.length > 0) {
+        graphStatus = 'checked';
+        for (const readErr of taskReadErrors) {
+          issues.push({
+            level: 'ERROR',
+            path: readErr.path,
+            line: 1,
+            message: `Could not read ${readErr.path}: ${readErr.message}`,
+          });
+        }
+      } else if (taskDocs.length > 0) {
+        const expectedTaskModel = taskModelMeta.taskModel ?? DEFAULT_CHANGE_TASK_MODEL;
+        const graphSha256 = computeMultiFileSha256([
+          ...taskDocs,
+          {
+            relativePath: `${METADATA_FILENAME}#task_model`,
+            bytes: Buffer.from(expectedTaskModel, 'utf-8'),
+          },
+        ]);
+        if (!full && canReuseValidationDomain(previousSnapshot?.domains.graph, graphSha256, this.strictMode)) {
+          graphStatus = 'skipped';
+          nextGraphDomain = previousSnapshot!.domains.graph;
+        } else {
+          graphStatus = 'checked';
+          const graphIssues: ValidationIssue[] = [];
+          for (const taskDoc of taskDocs) {
+            const content = taskDoc.bytes.toString('utf-8');
+            let parsedDoc: OrgTasksDocument;
+            try {
+              parsedDoc = parseOrgTasksDocument(content, taskDoc.relativePath, {
+                expectedTaskModel,
+                expectedTaskModelSource: {
+                  path: METADATA_FILENAME,
+                  ...(taskModelMeta.line !== undefined ? { line: taskModelMeta.line } : {}),
+                },
+              });
+            } catch (error) {
+              if (error instanceof OrgTaskParseError) {
+                graphIssues.push({
+                  level: 'ERROR',
+                  path: taskDoc.relativePath,
+                  line: error.line,
+                  message: error.message,
+                });
+                continue;
+              }
+              throw error;
+            }
+
+            graphIssues.push(...this.collectOrgWorkflowIssues(parsedDoc, taskDoc.relativePath));
+            const graphReport = checkOrgTaskGraph(content, {
+              filePath: taskDoc.relativePath,
+              strict: this.strictMode,
+            });
+            graphIssues.push(...graphReport.issues);
+            if (options.projectRoot) {
+              graphIssues.push(
+                ...this.collectOrgTaskDriverIssuesForTasks(
+                  taskDoc.relativePath,
+                  parsedDoc.tasks.map((structure) => structure.task)
+                )
+              );
+            }
+          }
+          issues.push(...graphIssues);
+          const graphErrors = graphIssues.filter((issue) => issue.level === 'ERROR').length;
+          const graphWarnings = graphIssues.filter((issue) => issue.level === 'WARNING').length;
+          const graphInfo = graphIssues.filter((issue) => issue.level === 'INFO').length;
+          if (graphErrors === 0 && graphWarnings === 0) {
+            nextGraphDomain = {
+              sha256: graphSha256,
+              strict: this.strictMode,
+              summary: { errors: graphErrors, warnings: graphWarnings, info: graphInfo },
+            };
+          }
         }
       }
     }
@@ -829,6 +931,134 @@ export class Validator {
     };
   }
 
+  private readChangeTaskModelState(changeDir: string): {
+    taskModel?: ChangeTaskModel;
+    line?: number;
+    invalid: boolean;
+    issues: ValidationIssue[];
+  } {
+    const metaPath = path.join(changeDir, METADATA_FILENAME);
+    let content: string;
+    try {
+      content = readFileSync(metaPath, 'utf-8');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') {
+        return { taskModel: DEFAULT_CHANGE_TASK_MODEL, invalid: false, issues: [] };
+      }
+      throw error;
+    }
+
+    let parsed: unknown;
+    try {
+      parsed = yaml.parse(content);
+    } catch {
+      return { taskModel: DEFAULT_CHANGE_TASK_MODEL, invalid: false, issues: [] };
+    }
+
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { taskModel: DEFAULT_CHANGE_TASK_MODEL, invalid: false, issues: [] };
+    }
+
+    const record = parsed as Record<string, unknown>;
+    if (!Object.prototype.hasOwnProperty.call(record, 'task_model')) {
+      return { taskModel: DEFAULT_CHANGE_TASK_MODEL, invalid: false, issues: [] };
+    }
+
+    const keyLineIndex = content.split(/\r?\n/).findIndex((line) => /^task_model\s*:/.test(line));
+    const lineNumber = keyLineIndex >= 0 ? keyLineIndex + 1 : 1;
+    const result = ChangeTaskModelSchema.safeParse(record.task_model);
+    if (!result.success) {
+      const message = result.error.issues[0]?.message ?? `Invalid task_model in ${METADATA_FILENAME}`;
+      return {
+        line: lineNumber,
+        invalid: true,
+        issues: [
+          {
+            level: 'ERROR',
+            path: METADATA_FILENAME,
+            line: lineNumber,
+            message: `${METADATA_FILENAME}:${lineNumber}: ${message}`,
+          },
+        ],
+      };
+    }
+
+    return { taskModel: result.data, line: lineNumber, invalid: false, issues: [] };
+  }
+
+  private collectOrgWorkflowIssues(doc: OrgTasksDocument, docPath: string): ValidationIssue[] {
+    if (doc.taskModel !== ORG_TASK_MODEL_WORKFLOW_V1) {
+      return [];
+    }
+
+    const issues: ValidationIssue[] = [];
+    const taskById = new Map(doc.tasks.map((entry) => [entry.task.id, entry.task]));
+    const propertyLine = (structure: OrgTasksDocument['tasks'][number], key: string): number => {
+      const prop = structure.propertyDrawer?.properties.find((entry) => entry.key === key);
+      return prop ? prop.line + 1 : structure.task.line;
+    };
+
+    for (const structure of doc.tasks) {
+      const { task } = structure;
+      if (task.revisits === undefined) {
+        continue;
+      }
+
+      const revisitsLine = propertyLine(structure, 'REVISITS');
+      if (task.revisits === task.id) {
+        issues.push({
+          level: 'ERROR',
+          path: docPath,
+          line: revisitsLine,
+          message: `:REVISITS: on task '${task.id}' must not target itself.`,
+        });
+      } else if (!taskById.has(task.revisits)) {
+        issues.push({
+          level: 'ERROR',
+          path: docPath,
+          line: revisitsLine,
+          message: `:REVISITS: target '${task.revisits}' on task '${task.id}' does not exist in ${docPath}.`,
+        });
+      } else {
+        let ancestorId = taskById.get(task.revisits)?.parentId;
+        const visited = new Set<string>();
+        while (ancestorId && !visited.has(ancestorId)) {
+          visited.add(ancestorId);
+          if (ancestorId === task.id) {
+            issues.push({
+              level: 'ERROR',
+              path: docPath,
+              line: revisitsLine,
+              message: `:REVISITS: target '${task.revisits}' on task '${task.id}' must not point to its own descendant.`,
+            });
+            break;
+          }
+          ancestorId = taskById.get(ancestorId)?.parentId;
+        }
+      }
+
+      const hasMaxRounds = task.maxRounds !== undefined;
+      const hasUntil = task.until !== undefined;
+      if (hasMaxRounds && hasUntil) {
+        issues.push({
+          level: 'ERROR',
+          path: docPath,
+          line: propertyLine(structure, 'MAX_ROUNDS'),
+          message: `Task '${task.id}' declares both :MAX_ROUNDS: and :UNTIL:; specify exactly one termination condition for :REVISITS:.`,
+        });
+      } else if (!hasMaxRounds && !hasUntil) {
+        issues.push({
+          level: 'ERROR',
+          path: docPath,
+          line: revisitsLine,
+          message: `Task '${task.id}' declares :REVISITS: without a termination condition; specify either :MAX_ROUNDS: or :UNTIL:.`,
+        });
+      }
+    }
+
+    return issues;
+  }
+
   private collectOrgTaskDriverIssuesForDocument(
     docPath: string,
     content: string
@@ -842,6 +1072,13 @@ export class Validator {
       }
       throw error;
     }
+    return this.collectOrgTaskDriverIssuesForTasks(docPath, tasks);
+  }
+
+  private collectOrgTaskDriverIssuesForTasks(
+    docPath: string,
+    tasks: readonly OrgTask[]
+  ): ValidationIssue[] {
     const issues: ValidationIssue[] = [];
     for (const task of tasks) {
       const driver = task.driver;

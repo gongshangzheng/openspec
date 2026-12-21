@@ -1,6 +1,6 @@
 import path from 'path';
 import * as fs from 'fs';
-import { AI_TOOLS } from './config.js';
+import { AI_TOOLS, TSPEC_SKILL_NAME } from './config.js';
 import type { Delivery } from './global-config.js';
 import { SKILL_WORKFLOWS, withRouter } from './profiles.js';
 import { getConfiguredTools } from './shared/index.js';
@@ -31,7 +31,7 @@ export const WORKFLOW_TO_SKILL_DIR: Record<WorkflowId, string> = {
   'verify': 'openspec-verify-change',
   'onboard': 'openspec-onboard',
   'propose': 'openspec-propose',
-  'router': 'openspec',
+  'router': TSPEC_SKILL_NAME,
 };
 
 /** The skills a set of workflows should have installed, which always includes the router. */

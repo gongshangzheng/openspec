@@ -22,12 +22,16 @@ import { changeArtifactFormat, mainSpecFormat, specFilenameFor } from '../utils/
 import { assertDiscoveredSpecFile } from '../utils/spec-path-containment.js';
 import { getAvailableChanges } from './workflow/shared.js';
 import { nearestMatches } from '../utils/match.js';
-import { promises as fs } from 'fs';
+import { readFileSync, promises as fs } from 'fs';
 import { getTaskProgressDetailForChange, type SchemaGlobCache } from '../utils/task-progress.js';
 import { FileSystemUtils } from '../utils/file-system.js';
 import { folderStyleNameProblem } from '../core/id.js';
 import { readConfigParseError } from '../core/project-config.js';
-import { ChangeMetadataError, readSkipSpecsMarker } from '../utils/change-metadata.js';
+import {
+  ChangeMetadataError,
+  METADATA_FILENAME,
+  readSkipSpecsMarker,
+} from '../utils/change-metadata.js';
 
 type ItemType = 'change' | 'spec';
 
@@ -379,14 +383,53 @@ export class ValidateCommand {
     process.exitCode = report.valid ? 0 : 1;
   }
 
+  private readTaskModelMetadataIssue(changeDir: string, error: ChangeMetadataError): ValidationIssue | null {
+    const match =
+      /"message":\s*"([^"]*task_model[^"]*)"/i.exec(error.message) ??
+      /(Invalid task_model[^\n]*|task_model\s+(?:must|cannot)[^\n]*)/i.exec(error.message);
+    if (!match) return null;
+
+    const metaPath = path.join(changeDir, METADATA_FILENAME);
+    let line = 1;
+    try {
+      const content = readFileSync(metaPath, 'utf-8');
+      const idx = content.split(/\r?\n/).findIndex((entry) => /^task_model\s*:/.test(entry));
+      if (idx >= 0) line = idx + 1;
+    } catch (readError) {
+      if ((readError as NodeJS.ErrnoException)?.code !== 'ENOENT') {
+        throw readError;
+      }
+    }
+
+    return {
+      level: 'ERROR',
+      path: METADATA_FILENAME,
+      line,
+      message: `${METADATA_FILENAME}:${line}: ${match[1]}`,
+    };
+  }
+
   private validateChangeDir(validator: Validator, root: ResolvedOpenSpecRoot, changeDir: string, full = false) {
     let format: 'markdown' | 'org';
     try {
       format = changeArtifactFormat(root.path, changeDir);
     } catch (error) {
-      if (!(error instanceof ChangeMetadataError) || !readSkipSpecsMarker(changeDir).invalidReason) throw error;
-      // Keep the existing marker diagnostic; rejected metadata does not select a schema.
-      format = mainSpecFormat(root.path);
+      if (error instanceof ChangeMetadataError) {
+        const taskModelIssue = this.readTaskModelMetadataIssue(changeDir, error);
+        if (taskModelIssue) {
+          return Promise.resolve({
+            valid: false,
+            issues: [taskModelIssue],
+            summary: { errors: 1, warnings: 0, info: 0 },
+            incremental: undefined,
+          });
+        }
+        if (!readSkipSpecsMarker(changeDir).invalidReason) throw error;
+        // Keep the existing marker diagnostic; rejected metadata does not select a schema.
+        format = mainSpecFormat(root.path);
+      } else {
+        throw error;
+      }
     }
     return validator.validateChangeDeltaSpecs(changeDir, {
       mainSpecsDir: format === mainSpecFormat(root.path) ? root.specsDir : undefined,
@@ -466,12 +509,18 @@ export class ValidateCommand {
     const invalidMarkerIssue = issues.some(i =>
       i.message.includes(VALIDATION_MESSAGES.CHANGE_SKIP_SPECS_INVALID_METADATA)
     );
+    const taskModelIssue = issues.some(i =>
+      i.message.includes('task_model') || i.message.includes('TSPEC_TASK_MODEL')
+    );
     // A namespace folder has no deltas to author, so the delta-authoring
     // bullets below would point at a directory that is not the change (#1846).
     const nestedIssue = issues.some(i => i.message.includes(NESTED_CHANGE_ISSUE_MARKER));
     if (type === 'change' && nestedIssue) {
       bullets.push('- Move each nested change directly under openspec/changes/, folding the namespace into its name');
       bullets.push('- Only specs may be nested by domain; change directories are always flat');
+    } else if (type === 'change' && taskModelIssue) {
+      bullets.push('- Align task_model in .openspec.yaml and #+TSPEC_TASK_MODEL: in tasks.org (allowed values: leaf-v1, workflow-v1)');
+      bullets.push(`- Inspect current model state: ${withStoreFlag(root, `tspec task model --change ${id} --json`)}`);
     } else if (type === 'change' && conflictIssue) {
       bullets.push('- This change declares skip_specs (no spec deltas): delete the files under specs/, or remove skip_specs from .openspec.yaml if requirements do change');
       bullets.push('- skip_specs is only honored when .openspec.yaml is valid change metadata (schema: <name> naming a known schema is required)');
@@ -504,7 +553,8 @@ export class ValidateCommand {
     for (const item of findings.itemFindings) {
       console.error(`${item.type}/${item.id}`);
       for (const issue of item.issues) {
-        console.error(`  [${issue.level}] ${issue.path}: ${issue.message}`);
+        const location = issue.line !== undefined ? `${issue.path}:${issue.line}` : issue.path;
+        console.error(`  [${issue.level}] ${location}: ${issue.message}`);
       }
     }
     const totals = findings.summary.totals;

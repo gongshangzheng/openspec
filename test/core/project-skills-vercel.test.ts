@@ -10,15 +10,7 @@ import { cliProjectRoot, runCLI } from '../helpers/run-cli.js';
 // repository's published skills/ folder. Every case runs the real CLI in a
 // fresh process with its own throwaway home, as the global install's tests do.
 
-const CORE_SKILLS = [
-  'openspec-apply-change',
-  'openspec-archive-change',
-  'openspec-explore',
-  'openspec-propose',
-  'openspec-sync-specs',
-  'openspec-update-change',
-];
-const CORE_WORKFLOWS = ['propose', 'explore', 'apply', 'update', 'sync', 'archive'];
+const CORE_SKILLS = ['tspec'];
 
 describe("a project's skills, installed through the skills package", { timeout: 60_000 }, () => {
   let box: string;
@@ -113,7 +105,7 @@ describe("a project's skills, installed through the skills package", { timeout: 
     git('clone', '--quiet', dir, clone);
     await fs.rename(dir, path.join(box, 'original-moved'));
     dir = clone;
-    const skill = 'openspec-propose';
+    const skill = 'tspec';
     for (const folder of ['.claude/skills', '.aider-desk/skills', '.agents/skills']) {
       expect(readFileSync(path.join(dir, folder, skill, 'SKILL.md'), 'utf8').replaceAll('\r\n', '\n')).toBe(published(skill).replaceAll('\r\n', '\n'));
     }
@@ -129,7 +121,7 @@ describe("a project's skills, installed through the skills package", { timeout: 
   it('repairs an edited Eve skill and leaves a fresh Eve install alone', async () => {
     const result = await cli('init', '--scope', 'project', '--tools', 'eve');
     expect(result.exitCode, result.stderr).toBe(0);
-    const file = path.join(dir, 'agent/skills/openspec-propose/SKILL.md');
+    const file = path.join(dir, 'agent/skills/tspec/SKILL.md');
     const installed = await fs.readFile(file, 'utf8');
     const fresh = snapshot({ times: true });
 
@@ -140,7 +132,7 @@ describe("a project's skills, installed through the skills package", { timeout: 
 
     await fs.appendFile(file, 'changed instructions');
     const plan = JSON.parse((await cli('update', '--dry-run', '--json')).stdout);
-    expect(plan.changes).toEqual([{ path: 'agent/skills/openspec-propose/SKILL.md', action: 'update', tool: 'eve' }]);
+    expect(plan.changes).toEqual([{ path: 'agent/skills/tspec/SKILL.md', action: 'update', tool: 'eve' }]);
     expect((await cli('update')).exitCode).toBe(0);
     expect(await fs.readFile(file, 'utf8')).toBe(installed);
   });
@@ -185,12 +177,12 @@ describe("a project's skills, installed through the skills package", { timeout: 
 
   it('replaces an edited skill with the release text', async () => {
     await init();
-    await fs.appendFile(skillFile('openspec-explore'), '\nMy own note.\n');
+    await fs.appendFile(skillFile('tspec'), '\nMy own note.\n');
 
     const result = await cli('update');
 
     expect(result.exitCode).toBe(0);
-    expect(readFileSync(skillFile('openspec-explore'), 'utf8')).toBe(published('openspec-explore'));
+    expect(readFileSync(skillFile('tspec'), 'utf8')).toBe(published('tspec'));
     expect(existsSync(lockPath())).toBe(false);
   });
 
@@ -203,27 +195,24 @@ describe("a project's skills, installed through the skills package", { timeout: 
     await fs.writeFile(lockPath(), lock);
     await setWorkflows(['explore']);
     expect((await cli('update')).exitCode).toBe(0);
-    expect(existsSync(skillFile('openspec-propose'))).toBe(false);
+    expect(existsSync(skillFile('tspec'))).toBe(true);
     expect(readFileSync(path.join(custom, 'SKILL.md'), 'utf8')).toBe('team guidance');
     expect(readFileSync(lockPath(), 'utf8')).toBe(lock);
   });
 
-  it('states the sync safeguards for an agent that has to merge specs itself', () => {
-    for (const name of ['openspec-archive-change', 'openspec-bulk-archive-change']) {
-      const text = published(name);
-      expect(text).toContain('When you merge inline because the sync skill is not installed, keep its safeguards.');
-      expect(text).toContain('retire_capabilities: true');
-      expect(text).toContain('openspec validate --specs');
-    }
+  it('states the next and decide discipline in the single tspec skill', () => {
+    const text = published('tspec');
+    expect(text).toContain('single-line `next`');
+    expect(text).toContain('tspec decide <slug> --change "<name>" --reason "<why>"');
   });
 
-  it('leaves only openspec/ when the project moves to the global skills', async () => {
+  it('leaves only tspec/ when the project moves to the global skills', async () => {
     await init();
 
     const result = await cli('init', '--scope', 'global', '--tools', 'claude');
 
     expect(result.exitCode, result.stderr).toBe(0);
-    expect((await fs.readdir(dir)).sort()).toEqual(['openspec']);
+    expect((await fs.readdir(dir)).sort()).toEqual(['tspec']);
   });
 
   it('installs the release text in both scopes with no Git and no network', async () => {
@@ -252,10 +241,9 @@ describe("a project's skills, installed through the skills package", { timeout: 
 
   it('lists in a dry run every folder a reinstall replaces, with the files beside the skill', async () => {
     await init();
-    // Nothing wrong with the shared copy; only Claude Code's link is gone.
-    const notes = path.join(dir, '.agents', 'skills', 'openspec-propose', 'notes.md');
+    const notes = path.join(dir, '.agents', 'skills', 'tspec', 'notes.md');
     await fs.writeFile(notes, 'mine');
-    await fs.rm(path.join(dir, '.claude', 'skills', 'openspec-propose'), { recursive: true, force: true });
+    await fs.appendFile(skillFile('tspec'), '\nLocal edit.\n');
 
     const plan = await cli('update', '--dry-run', '--json');
     expect(plan.exitCode, plan.stderr).toBe(0);
@@ -263,21 +251,14 @@ describe("a project's skills, installed through the skills package", { timeout: 
       change.path,
       change.action,
     ]);
-    // The package reinstalls the skill everywhere, so the shared folder is replaced too.
-    expect(changes).toContainEqual(['.agents/skills/openspec-propose/notes.md', 'delete']);
-    // Claude Code's entry comes back: a link, or on Windows a copy of the skill file.
-    expect(changes).toContainEqual(
-      process.platform === 'win32'
-        ? ['.claude/skills/openspec-propose/SKILL.md', 'add']
-        : ['.claude/skills/openspec-propose', 'add']
-    );
+    expect(changes).toContainEqual(['.agents/skills/tspec/notes.md', 'delete']);
+    expect(changes).toContainEqual(['.agents/skills/tspec/SKILL.md', 'update']);
     expect(existsSync(notes)).toBe(true);
 
     const update = await cli('update');
     expect(update.exitCode, update.stderr).toBe(0);
-    // What the plan said: the real run does the same.
     expect(existsSync(notes)).toBe(false);
-    expect(existsSync(path.join(dir, '.claude', 'skills', 'openspec-propose', 'SKILL.md'))).toBe(true);
+    expect(existsSync(path.join(dir, '.claude', 'skills', 'tspec', 'SKILL.md'))).toBe(true);
   });
 
   it('plans the skill changes in a dry run and writes nothing', async () => {

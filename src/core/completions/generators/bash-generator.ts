@@ -114,7 +114,22 @@ complete -F _tspec_completion tspec
 
       for (const subcmd of cmd.subcommands) {
         lines.push(`${indent}  ${subcmd.name})`);
-        lines.push(...this.generateArgumentCompletion(subcmd, indent + '    ', 3));
+        if (subcmd.subcommands && subcmd.subcommands.length > 0) {
+          lines.push(`${indent}    if [[ $cword -eq 3 ]]; then`);
+          lines.push(`${indent}      local nested="` + subcmd.subcommands.map((s) => this.escapeCommandName(s.name)).join(' ') + '"');
+          lines.push(`${indent}      COMPREPLY=($(compgen -W "$nested" -- "$cur"))`);
+          lines.push(`${indent}      return 0`);
+          lines.push(`${indent}    fi`);
+          lines.push(`${indent}    case "\${words[3]}" in`);
+          for (const nested of subcmd.subcommands) {
+            lines.push(`${indent}      ${nested.name})`);
+            lines.push(...this.generateArgumentCompletion(nested, indent + '        ', 4));
+            lines.push(`${indent}        ;;`);
+          }
+          lines.push(`${indent}    esac`);
+        } else {
+          lines.push(...this.generateArgumentCompletion(subcmd, indent + '    ', 3));
+        }
         lines.push(`${indent}    ;;`);
       }
 

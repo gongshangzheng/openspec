@@ -70,6 +70,26 @@ ${commandCompletions}`;
 
       for (const subcmd of cmd.subcommands) {
         const subcommandCondition = this.commandPathCondition([cmd.name, subcmd.name], parentValueFlags);
+        if (subcmd.subcommands && subcmd.subcommands.length > 0) {
+          const subValueFlags = this.collectValueFlags(cmd.flags, subcmd.flags);
+          const noNestedCondition = subcmd.subcommands
+            .map((nested) => `not ${this.commandPathCondition([cmd.name, subcmd.name, nested.name], subValueFlags)}`)
+            .join('; and ');
+          for (const nested of subcmd.subcommands) {
+            lines.push(
+              `complete -c tspec -n '${subcommandCondition}; and ${noNestedCondition}' -f -a '${nested.name}' -d '${this.escapeDescription(nested.description)}'`
+            );
+          }
+          for (const nested of subcmd.subcommands) {
+            const nestedCondition = this.commandPathCondition([cmd.name, subcmd.name, nested.name], subValueFlags);
+            lines.push(`# ${cmd.name} ${subcmd.name} ${nested.name} flags`);
+            lines.push(`complete -c tspec -n '${nestedCondition}' -f`);
+            for (const flag of nested.flags) {
+              lines.push(...this.generateFlagCompletion(flag, nestedCondition));
+            }
+          }
+          continue;
+        }
         lines.push(`# ${cmd.name} ${subcmd.name} flags`);
         lines.push(`complete -c tspec -n '${subcommandCondition}' -f`);
         for (const flag of subcmd.flags) {

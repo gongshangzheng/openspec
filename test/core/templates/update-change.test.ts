@@ -1,21 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  getUpdateChangeSkillTemplate,
   getOpsxUpdateCommandTemplate,
 } from '../../../src/core/templates/skill-templates.js';
 import { STORE_SELECTION_GUIDANCE } from '../../../src/core/templates/workflows/store-selection.js';
 import { PROJECT_ROOT_GUARD } from '../../../src/core/templates/workflows/project-root.js';
 
-const skill = getUpdateChangeSkillTemplate();
 const command = getOpsxUpdateCommandTemplate();
 
-// Both delivery surfaces must carry the same contract; every behavioral
-// assertion below runs against each body. The text is the same for every
-// workflow profile: each handoff names the skill "if installed" and gives the
-// CLI path otherwise.
+// The single tspec skill replaces the former per-workflow skill template;
+// this test continues to guard the OPSX update command template contract.
 const bodies: Array<[string, string]> = [
-  ['skill', skill.instructions],
   ['command', command.content],
 ];
 
@@ -33,7 +28,7 @@ const STEP_FIVE = `5. **Confirm and apply, one artifact at a time**
    - If the user rejects a revision, do not write it - leave that artifact unchanged.
    - When a substantial rewrite is needed, get that artifact's rules and template first:
      \`\`\`bash
-     openspec instructions "<artifact-id>" --change "<name>" --json
+     tspec instructions "<artifact-id>" --change "<name>" --json
      \`\`\`
 
 `;
@@ -195,13 +190,7 @@ describe('update-change write gate (#1836)', () => {
 });
 
 describe('update-change templates', () => {
-  it('generates the expected skill and command shape (3.1)', () => {
-    expect(skill.name).toBe('openspec-update-change');
-    expect(skill.description).toContain('Never edits code');
-    expect(skill.license).toBe('MIT');
-    expect(skill.compatibility).toBe('Requires openspec CLI.');
-    expect(skill.metadata).toEqual({ author: 'openspec', version: '1.0' });
-
+  it('generates the expected command shape (3.1)', () => {
     expect(command.name).toBe('OPSX: Update');
     expect(command.category).toBe('Workflow');
     expect(command.tags).toEqual(['workflow', 'artifacts', 'experimental']);
@@ -209,9 +198,9 @@ describe('update-change templates', () => {
 
     for (const [label, body] of bodies) {
       expect(body, label).toContain(STORE_SELECTION_GUIDANCE);
-      expect(body, label).toContain('openspec list --json');
-      expect(body, label).toContain('openspec status --change "<name>" --json');
-      expect(body, label).toContain('openspec instructions "<artifact-id>" --change "<name>" --json');
+      expect(body, label).toContain('tspec list --json');
+      expect(body, label).toContain('tspec status --change "<name>" --json');
+      expect(body, label).toContain('tspec instructions "<artifact-id>" --change "<name>" --json');
     }
   });
 
@@ -333,15 +322,15 @@ describe('update-change templates', () => {
   it('ends with next-step guidance and never acts on it (3.5)', () => {
     for (const [label, body] of bodies) {
       expect(body, label).toContain('guidance only - NEVER act on it');
-      expect(body, label).toContain('openspec archive "<name>"');
+      expect(body, label).toContain('tspec archive "<name>"');
       expect(body, label).toContain('the code may no longer match the revised plan');
     }
   });
 
   it('shows the next ready artifact and how to get its instructions', () => {
     for (const [label, body] of bodies) {
-      expect(body, label).toContain('openspec status --change "<name>" --json');
-      expect(body, label).toContain('openspec instructions "<artifact-id>" --change "<name>" --json');
+      expect(body, label).toContain('tspec status --change "<name>" --json');
+      expect(body, label).toContain('tspec instructions "<artifact-id>" --change "<name>" --json');
     }
   });
 
@@ -362,14 +351,14 @@ describe('update-change templates', () => {
       expect(body, label).toContain(
         'ask for a distinct unused name'
       );
-      expect(body, label).toContain('openspec new change "<new-change-name>"');
-      expect(body, label).not.toContain('openspec new change "<name>"');
+      expect(body, label).toContain('tspec new change "<new-change-name>"');
+      expect(body, label).not.toContain('tspec new change "<name>"');
     }
   });
 
   it('honors syntaxHint when revising .org artifacts and avoids obsolete worktree references', () => {
     for (const [label, body] of bodies) {
-      expect(body, label).toContain('honor any `syntaxHint` returned by `openspec instructions <artifact-id>`');
+      expect(body, label).toContain('honor any `syntaxHint` returned by `tspec instructions <artifact-id>`');
       expect(body, label).toContain(PROJECT_ROOT_GUARD);
       expect(body, label).not.toContain('openspec worktree');
     }

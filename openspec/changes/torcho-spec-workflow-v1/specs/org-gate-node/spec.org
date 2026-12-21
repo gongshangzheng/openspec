@@ -1,0 +1,64 @@
+#+TITLE: Spec Delta: org-gate-node
+
+* Purpose
+
+在 workflow-v1 中提供三段放行的门禁节点：自动校验、独立验收、人工放行，三者缺一不可，防止执行者自验通过。
+
+* ADDED Requirements
+
+** Requirement: Gate 节点要求三段放行证据
+~:KIND: gate~ 的任务 SHALL 只有在 ~Evidence~ 章节同时含三条 ~pass~ 记录时才允许 ~task done~：~:STAGE: auto~、~:STAGE: independent~ 与 ~:STAGE: manual~。任一段缺失或最新记录非 ~pass~ 时，~task done~ SHALL 拒绝写入并指明缺失或未通过的段名。
+
+*** Scenario: 三段齐备时允许完成
+- *GIVEN* Gate 任务为 ~DOING~，~Evidence~ 含 ~auto~、~independent~、~manual~ 三条 ~pass~
+- *WHEN* 用户运行 ~tspec task done~
+- *THEN* CLI 标记 ~DONE~ 并按既有规则更新祖先
+
+*** Scenario: 缺少独立验收段时拒绝完成
+- *GIVEN* Gate 任务只有 ~auto~ 与 ~manual~ 两条 ~pass~
+- *WHEN* 用户运行 ~tspec task done~
+- *THEN* CLI 非零退出，错误信息列出已通过段 ~auto, manual~ 与缺失段 ~independent~，文件不变
+
+** Requirement: 自动校验段由声明命令产生
+~:CHECK:~ SHALL 声明一条在 Change 根执行的命令；~tspec task gate check <selector>~ SHALL 运行该命令，退出码为 0 时追加 ~:STAGE: auto~ 的 ~pass~ 记录，否则追加 ~fail~ 记录并附带输出摘要。
+
+*** Scenario: 校验命令通过
+- *GIVEN* Gate 任务声明 ~:CHECK: pnpm vitest run test/gate.test.ts~
+- *WHEN* 用户运行 ~tspec task gate check <selector>~ 且命令退出码为 0
+- *THEN* ~Evidence~ 追加一条 ~:STAGE: auto~、~:RESULT: pass~ 的记录，正文为命令与退出码
+
+*** Scenario: 校验命令失败
+- *WHEN* 校验命令退出码非 0
+- *THEN* 追加 ~:RESULT: fail~ 记录并附前 2048 字符输出；任务状态不变
+
+** Requirement: 独立验收段要求记录者不同于执行者
+~independent~ 段的放行记录 SHALL 附带 ~:RECORDER:~，且其值须与被守护交付叶任务的 ~:DRIVER:~ 不同。被守护交付指 Gate 的全部 ~:DEPENDS_ON:~ 目标。宿主未提供身份信息时该段无法自动写入，只能由人工放行段替代，CLI SHALL 报告这一退化。
+
+*** Scenario: 记录者与执行者相同时拒绝
+- *GIVEN* 被守护叶任务 ~:DRIVER: orca~，用户以 ~--recorder orca~ 提交 ~independent~ 证据
+- *WHEN* 用户运行 ~tspec task evidence <gate> --stage independent --recorder orca --result pass~
+- *THEN* CLI 非零退出，说明记录者与执行者相同，不追加记录
+
+*** Scenario: 无身份信息时报告退化
+- *GIVEN* 被守护叶任务没有 ~:DRIVER:~
+- *WHEN* 用户以 ~--stage independent~ 提交证据
+- *THEN* CLI 拒绝并说明独立验收段不可用，需以人工放行段替代
+
+** Requirement: 人工放行段要求显式理由
+~manual~ 段的放行记录 SHALL 由 ~tspec task gate release <selector> --reason <text>~ 产生，~--reason~ 缺失或为空白时拒绝。
+
+*** Scenario: 带理由放行
+- *WHEN* 用户运行 ~tspec task gate release <selector> --reason "架构评审通过"~
+- *THEN* ~Evidence~ 追加 ~:STAGE: manual~、~:RESULT: pass~ 记录，正文为理由
+
+*** Scenario: 空白理由被拒绝
+- *WHEN* 用户运行 ~tspec task gate release <selector> --reason "  "~
+- *THEN* CLI 非零退出，不追加记录
+
+** Requirement: Gate 未放行时阻塞下游
+Gate 任务未 ~DONE~ 前，其全部下游 SHALL 在候选与波次查询中报告 ~gate_pending~，并附带已完成与缺失的段名。
+
+*** Scenario: 下游报告门禁等待
+- *GIVEN* 叶任务 C ~:DEPENDS_ON: <gate>~，Gate 缺 ~independent~ 段
+- *WHEN* 用户运行 ~tspec task next --runnable --json~
+- *THEN* C 在 ~blocked~ 中，原因含 ~gate_pending~ 与 ~missing: independent~

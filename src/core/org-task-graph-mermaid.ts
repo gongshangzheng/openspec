@@ -139,7 +139,7 @@ export function renderOrgTaskGraphMermaid(
     );
   }
 
-  const layout = computeOrgTaskGraphLayout(graph, options);
+  const layout = computeOrgTaskGraphLayout({ ...graph, edges: graph.edges.filter((edge) => edge.kind === 'depends_on') }, options);
   const graphById = new Map(graph.nodes.map((node) => [node.id, node]));
   if (options.maxNodes !== undefined) {
     if (!Number.isInteger(options.maxNodes) || options.maxNodes < 1) {
@@ -181,6 +181,12 @@ export function renderOrgTaskGraphMermaid(
     const dependent = identifiers.get(edge.fromTaskId);
     if (prerequisite === undefined || dependent === undefined) continue;
     dependencyLines.push(`  ${prerequisite} ==> ${dependent}`);
+  }
+
+  for (const edge of graph.edges.filter((item) => item.kind === 'revisits' && item.resolved)) {
+    const source = identifiers.get(edge.fromTaskId);
+    const target = identifiers.get(edge.toTaskId);
+    if (source !== undefined && target !== undefined) dependencyLines.push(`  ${source} -.-> ${target}`);
   }
 
   if (treeLines.length > 0 || dependencyLines.length > 0) {

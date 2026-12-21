@@ -13,7 +13,7 @@ Two schemas ship with the CLI:
 
 | Schema | Artifacts |
 |---|---|
-| `spec-driven-org` (default) | `proposal`, `specs`, `design`, `model` (optional), `tasks` (native `.org` + `model.mmd`) |
+| `spec-driven-org` (default) | `proposal`, `specs`, `design`, `fsms/<name>.mmd` (optional), `tasks` (native `.org` + Mermaid `stateDiagram-v2`) |
 | [spec-driven](spec-driven/index.md) | `proposal`, `specs`, `design`, `tasks` (Markdown) |
 
 A project can add its own schemas, and a machine can override globally. Where those folders live and which copy wins is in schema.yaml's [Location](schema-yaml.md#location) section.

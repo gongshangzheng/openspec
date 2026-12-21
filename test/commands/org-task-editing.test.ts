@@ -477,8 +477,8 @@ describe('tspec task editing CLI commands', () => {
     const startedJson = JSON.parse(started.stdout);
     expect(startedJson).toMatchObject({ applied: true, details: { state: 'DOING', guidance: { code: 'review_task_granularity' } } });
     expect(startedJson.hint).toContain('tspec task next --start --change demo --json');
-    expect(startedJson.details.guidance.message).toContain('Change documents and tasks are living');
-    expect(startedJson.details.guidance.message).toContain('one smallest coherent behavior');
+    expect(startedJson.details.guidance.message).toContain('keep docs living');
+    expect(startedJson.details.guidance.message).toContain('Confirm leaf scope and criteria');
     const current = await fs.readFile(sourcePath, 'utf8');
     expect(current).toBe(native.replace('* TODO First', '* DOING First'));
     const again = await run(['start', 'id:first']);
@@ -1185,8 +1185,8 @@ describe('org-task-editing (leaf-v1 start and next --start gating)', () => {
     const firstNextJson = JSON.parse(firstNextStart.stdout);
     expect(firstNextJson.applied).toBe(true);
     expect(firstNextJson.details.guidance).toMatchObject({ code: 'review_task_granularity' });
-    expect(firstNextJson.details.guidance.message).toContain('use Org syntax only');
-    expect(firstNextJson.details.guidance.message).toContain('never write Markdown syntax');
+    expect(firstNextJson.details.guidance.message).toContain('use Org syntax.');
+    expect(firstNextJson.details.guidance.message).toContain('executor/verifier report');
     const expectedGuidance = firstNextJson.details.guidance;
 
     const afterFirstBytes = await fs.readFile(tasksFile, 'utf-8');
@@ -1917,9 +1917,9 @@ describe('task next --start role contracts', () => {
       { cwd: rootDir }
     );
     expect(result.exitCode, result.stderr + result.stdout).toBe(0);
-    expect(result.stdout).toContain('Before implementation, check for independent outcomes');
-    expect(result.stdout).toContain('one smallest coherent behavior');
-    expect(result.stdout).toContain('Change documents and tasks are living');
+    expect(result.stdout).toContain('Confirm leaf scope and criteria');
+    expect(result.stdout).toContain('split/insert tasks if needed');
+    expect(result.stdout).toContain('keep docs living, use Org syntax.');
     expect(result.stdout).toContain('Use tspec task next --start --change role-start --json');
     expect(result.stdout).not.toContain('### Role Contract');
   });

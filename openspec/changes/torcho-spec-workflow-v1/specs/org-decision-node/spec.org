@@ -1,0 +1,49 @@
+#+TITLE: Spec Delta: org-decision-node
+
+* Purpose
+
+在 workflow-v1 任务树中提供任务级选择节点：到达时挂起并写入 Change 目录内既有的 ~decisions.yaml~，由既有 ~tspec decide~ 裁决后恢复，跨会话可读，零 ~torcho~ 依赖。
+
+* ADDED Requirements
+
+** Requirement: Decision 节点到达时挂起并复用 decisions.yaml
+~:KIND: decision~ 的任务在全部入边满足并被开始时，CLI SHALL 把任务标题改为 ~WAITING~，并通过 ~change-decision-node~ 定义的挂起写入在 ~decisions.yaml~ 追加一条 ~pending~ 记录：~question~ 作为不透明展示文本取自任务直属正文（不用于控制流解析），~options~ 取 ~:OPTIONS:~ 中的有限语义 slug（遵循 ~item 178~ 校验：拒绝裸 ~A~/~B~/~C~ 与 UUID），~reason~ 取 ~:REASON:~（缺省为任务标题），~resume_state~ 取 ~:RESUME_STATE:~（缺省为 ~Executing~）。该任务级状态不重载 Change 级阶段挂起语义，挂起期间该任务不出现在可推进候选中。
+
+*** Scenario: 挂起记录字段来自任务属性
+- *GIVEN* workflow-v1 Change 中 ~:KIND: decision~ 任务声明 ~:OPTIONS: adopt,defer,reject~，直属正文为「是否采用新解析器？」
+- *WHEN* 该任务的全部入边已交付且用户运行 ~tspec task next --start~
+- *THEN* 任务标题变为 ~WAITING~，~decisions.yaml~ 新增 ~pending~ 记录，其 ~options~ 恰为三个 slug，~question~ 为直属正文
+- *AND* 同次写入不改动任何其他任务
+
+*** Scenario: 挂起期间不进入候选
+- *GIVEN* Decision 任务处于 ~WAITING~ 且 ~decisions.yaml~ 有对应 ~pending~
+- *WHEN* 用户运行 ~tspec task next --runnable --json~
+- *THEN* 该任务不在 ~ready~ 中，而在 ~blocked~ 中并带 ~decision_pending~ 原因
+
+** Requirement: 裁决通过既有 tspec decide 完成并恢复任务
+裁决 SHALL 只通过 ~change-decision-node~ 定义的 ~tspec decide <slug> --change <name> --reason <text>~ 完成；本能力不新增第二个决策文件或第二条裁决命令。裁决后，下一次任务读取 SHALL 把 Decision 任务改回 ~DOING~，并依据 ~:BRANCH_<slug>:~ 选择分支。
+
+*** Scenario: 裁决后恢复并取消未选分支
+- *GIVEN* Decision 任务声明 ~:BRANCH_adopt: id-A~ 与 ~:BRANCH_reject: id-B~，两条分支的首任务分别为 ~id-A~、~id-B~
+- *WHEN* 用户运行 ~tspec decide adopt --change <name> --reason "测试通过"~
+- *AND* 随后运行 ~tspec task next~
+- *THEN* Decision 任务变为 ~DOING~，~id-B~ 子树中全部 ~TODO~ 叶任务变为 ~CANCELLED~ 并各追加一条 ~decision: adopt~ 取消记录
+- *AND* ~id-A~ 分支按普通依赖规则进入候选
+
+*** Scenario: 缺失分支属性时拒绝裁决恢复
+- *GIVEN* Decision 任务没有与所选 slug 同名的 ~:BRANCH_<slug>:~ 属性
+- *WHEN* ~tspec decide~ 已记录裁决且用户运行 ~tspec task next~
+- *THEN* CLI 报错指出缺失的分支属性名，Decision 任务保持 ~WAITING~，不改写任何分支
+
+*** Scenario: 拒绝裸字母或 UUID 选项
+- *GIVEN* workflow-v1 Change 中 ~:KIND: decision~ 任务声明 ~:OPTIONS: A,B~ 或含 UUID
+- *WHEN* 用户运行 ~tspec validate <change> --strict~ 或尝试开始该任务
+- *THEN* CLI 非零退出并复用 ~change-decision-node~ 的 slug 校验错误，不写入 ~decisions.yaml~
+
+** Requirement: 零 torcho 依赖
+本能力 SHALL 只读写 Change 目录内的 ~decisions.yaml~ 与 ~tasks.org~，不依赖 ~torcho~ 守护进程、RPC 或 ~core-state.json~；接入 ~torcho~ 时单向映射沿用 ~change-decision-node~ 定义的 ~NodeState::Waiting~（~waitReason = needs_authority~，~waitOwner = Principal~）。
+
+*** Scenario: 无 torcho 环境下完成挂起与恢复
+- *GIVEN* 机器上没有任何 ~torcho~ 进程
+- *WHEN* 用户依次运行 ~tspec task next --start~、~tspec decide <slug> --reason <text>~ 与 ~tspec task next~
+- *THEN* 三步全部成功，~tasks.org~ 与 ~decisions.yaml~ 的变化与有 ~torcho~ 时相同

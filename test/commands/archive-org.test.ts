@@ -23,7 +23,7 @@ function buildVerifiedTasksOrg(eol: '\n' | '\r\n' = '\n', bom = ''): string {
     bom +
     [
       '#+TITLE: Tasks',
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '',
       '* DONE Implement core',
@@ -69,7 +69,7 @@ describe('openspec archive for native Org workflow', () => {
   beforeEach(async () => {
     cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-archive-org-'));
     expect((await runCLI(['init', '--tools', 'none'], { cwd })).exitCode).toBe(0);
-    await fs.writeFile(path.join(cwd, 'openspec', 'config.yaml'), 'schema: spec-driven-org\n');
+    await fs.writeFile(path.join(cwd, 'tspec', 'config.yaml'), 'schema: spec-driven-org\n');
   });
 
   afterEach(async () => {
@@ -95,7 +95,7 @@ describe('openspec archive for native Org workflow', () => {
   }
 
   it('archives a verified Org change after sync idempotently while preserving main spec.org headers and CRLF', async () => {
-    const mainSpecDir = path.join(cwd, 'openspec', 'specs', 'platform', 'auth');
+    const mainSpecDir = path.join(cwd, 'tspec', 'specs', 'platform', 'auth');
     await fs.mkdir(mainSpecDir, { recursive: true });
     const mainSpecPath = path.join(mainSpecDir, 'spec.org');
     await fs.writeFile(
@@ -170,11 +170,11 @@ describe('openspec archive for native Org workflow', () => {
     expect(updatedMain).not.toMatch(/[^\r]\n/);
 
     await expect(fs.stat(changeDir)).rejects.toMatchObject({ code: 'ENOENT' });
-    const archivedEntries = await fs.readdir(path.join(cwd, 'openspec', 'changes', 'archive'));
+    const archivedEntries = await fs.readdir(path.join(cwd, 'tspec', 'changes', 'archive'));
     expect(archivedEntries.some((name) => name.endsWith('-sync-then-archive'))).toBe(true);
     const archivedDir = path.join(
       cwd,
-      'openspec',
+      'tspec',
       'changes',
       'archive',
       archivedEntries.find((name) => name.endsWith('-sync-then-archive'))!
@@ -198,7 +198,7 @@ describe('openspec archive for native Org workflow', () => {
       'no-evidence',
       deltaSpec,
       [
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '* DONE Unverified task',
         ':PROPERTIES:',
@@ -214,7 +214,7 @@ describe('openspec archive for native Org workflow', () => {
     expect(JSON.parse(blockedNoEv.stdout).status[0].code).toBe('archive_org_tasks_not_ready');
     await expect(fs.stat(noEvidenceDir)).resolves.toBeDefined();
     await expect(
-      fs.stat(path.join(cwd, 'openspec', 'specs', 'platform', 'auth', 'spec.org'))
+      fs.stat(path.join(cwd, 'tspec', 'specs', 'platform', 'auth', 'spec.org'))
     ).rejects.toMatchObject({ code: 'ENOENT' });
 
     // 2. Stale evidence after editing criteria -> blocked even with -y (text output).
@@ -243,12 +243,12 @@ describe('openspec archive for native Org workflow', () => {
     expect(bypassRes.stdout).toContain('Bypassing Org task evidence gate due to --no-validate');
     await expect(fs.stat(staleDir)).rejects.toMatchObject({ code: 'ENOENT' });
     expect(
-      await fs.readFile(path.join(cwd, 'openspec', 'specs', 'platform', 'auth', 'spec.org'), 'utf-8')
+      await fs.readFile(path.join(cwd, 'tspec', 'specs', 'platform', 'auth', 'spec.org'), 'utf-8')
     ).toContain('** Requirement: Gated behavior');
   });
 
   it('rejects scenario loss, cross-format conflicts, and retires capabilities only with retire_capabilities: true', async () => {
-    const mainSpecDir = path.join(cwd, 'openspec', 'specs', 'platform', 'auth');
+    const mainSpecDir = path.join(cwd, 'tspec', 'specs', 'platform', 'auth');
     await fs.mkdir(mainSpecDir, { recursive: true });
     const mainSpecPath = path.join(mainSpecDir, 'spec.org');
     await fs.writeFile(
@@ -337,16 +337,17 @@ describe('openspec archive for native Org workflow', () => {
       '',
     ].join('\n');
 
-    // 1. Invalid model.mmd (unclosed [guard and unreachable state) blocks archive even with cached pass marker.
+    // 1. Invalid fsms/broken-flow.mmd (unclosed [guard and unreachable state) blocks archive even with cached pass marker.
     const badModelDir = await scaffoldOrgChange('bad-model', validDelta, buildVerifiedTasksOrg());
     const badModelContent = [
-      '%% openspec-model: scope=persistent target=broken-flow',
+      '%% tspec-fsm: mode=full target=broken-flow',
       'stateDiagram-v2',
       '  [*] --> Ready : start [unclosed',
       '  Orphan --> [*]',
       '',
     ].join('\n');
-    const badModelPath = path.join(badModelDir, 'model.mmd');
+    await fs.mkdir(path.join(badModelDir, 'fsms'), { recursive: true });
+    const badModelPath = path.join(badModelDir, 'fsms', 'broken-flow.mmd');
     await fs.writeFile(badModelPath, badModelContent, 'utf-8');
 
     // Plant a simulated incremental validation pass cache entry in OPENSPEC_CACHE_DIR.
@@ -377,7 +378,7 @@ describe('openspec archive for native Org workflow', () => {
     expect(badModelRes.exitCode).toBe(1);
     expect(badModelRes.stdout).toMatch(/Unclosed guard|Unreachable/i);
     await expect(fs.stat(badModelDir)).resolves.toBeDefined();
-    await expect(fs.stat(path.join(cwd, 'openspec', 'models'))).rejects.toMatchObject({
+    await expect(fs.stat(path.join(cwd, 'tspec', 'fsms'))).rejects.toMatchObject({
       code: 'ENOENT',
     });
 
@@ -386,7 +387,7 @@ describe('openspec archive for native Org workflow', () => {
     const sha = computeCriteriaSha256(criteria)!;
     const cyclicTasks = [
       '#+TITLE: Tasks',
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '',
       '* DONE Task A',
@@ -464,13 +465,13 @@ describe('openspec archive for native Org workflow', () => {
     expect(cyclicJson.status[0].code).toBe('archive_validation_failed');
     await expect(fs.stat(cyclicDir)).resolves.toBeDefined();
     await expect(
-      fs.stat(path.join(cwd, 'openspec', 'specs', 'platform', 'auth', 'spec.org'))
+      fs.stat(path.join(cwd, 'tspec', 'specs', 'platform', 'auth', 'spec.org'))
     ).rejects.toMatchObject({ code: 'ENOENT' });
 
     // 3. Dangling dependency in tasks.org blocks archive.
     const danglingTasks = [
       '#+TITLE: Tasks',
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '',
       '* DONE Task With Missing Dep',
@@ -500,65 +501,21 @@ describe('openspec archive for native Org workflow', () => {
     await expect(fs.stat(danglingDir)).resolves.toBeDefined();
   });
 
-  it('promotes persistent models to openspec/models/<target>.mmd and archives ephemeral models without touching openspec/models/', async () => {
-    const modelsDir = path.join(cwd, 'openspec', 'models');
+  it('promotes full and delta FSMs to tspec/fsms/<target>.mmd and strips delta headers on archive', async () => {
+    const fsmsDir = path.join(cwd, 'tspec', 'fsms');
 
-    // 1. Implicit ephemeral model must NOT create openspec/models/.
-    const implicitEphDelta = [
-      '* ADDED Requirements',
-      '** Requirement: Ephemeral model archive',
-      'Archive SHALL keep ephemeral models in archive only.',
-      '*** Scenario: Archive implicit ephemeral',
-      '- *WHEN* archiving implicit ephemeral model',
-      '- *THEN* openspec/models/ is not created',
-      '',
-    ].join('\n');
-    const implicitEphModel = [
-      'stateDiagram-v2',
-      '  [*] --> Idle : begin',
-      '  Idle --> Finished : complete',
-      '  Finished --> [*]',
-      '',
-    ].join('\n');
-    const implicitEphDir = await scaffoldOrgChange(
-      'archive-ephemeral-implicit',
-      implicitEphDelta,
-      buildVerifiedTasksOrg()
-    );
-    await fs.writeFile(path.join(implicitEphDir, 'model.mmd'), implicitEphModel, 'utf-8');
-
-    const implicitEphRes = await runCLI(['archive', 'archive-ephemeral-implicit', '-y', '--json'], {
-      cwd,
-    });
-    expect(implicitEphRes.exitCode, implicitEphRes.stderr + implicitEphRes.stdout).toBe(0);
-    expect(JSON.parse(implicitEphRes.stdout).archive.modelPromoted).toBeUndefined();
-    await expect(fs.stat(modelsDir)).rejects.toMatchObject({ code: 'ENOENT' });
-
-    const archiveEntriesAfterImplicit = await fs.readdir(
-      path.join(cwd, 'openspec', 'changes', 'archive')
-    );
-    const archivedImplicitName = archiveEntriesAfterImplicit.find((entry) =>
-      entry.endsWith('-archive-ephemeral-implicit')
-    )!;
-    expect(
-      await fs.readFile(
-        path.join(cwd, 'openspec', 'changes', 'archive', archivedImplicitName, 'model.mmd'),
-        'utf-8'
-      )
-    ).toBe(implicitEphModel);
-
-    // 2. Persistent model creates openspec/models/change-lifecycle.mmd without any global registry or model.view.json.
+    // 1. Full FSM creates tspec/fsms/change-lifecycle.mmd without any global registry or model.view.json.
     const persistentDelta = [
       '* ADDED Requirements',
-      '** Requirement: Persistent model promotion',
-      'Archive SHALL promote persistent models.',
-      '*** Scenario: Promote model',
-      '- *WHEN* archiving persistent model',
-      '- *THEN* target file is written under openspec/models/',
+      '** Requirement: Persistent FSM promotion',
+      'Archive SHALL promote full and delta FSMs.',
+      '*** Scenario: Promote FSM',
+      '- *WHEN* archiving an FSM change',
+      '- *THEN* target file is written under tspec/fsms/',
       '',
     ].join('\n');
     const persistentModelV1 = [
-      '%% openspec-model: scope=persistent target=change-lifecycle',
+      '%% tspec-fsm: mode=full target=change-lifecycle',
       'stateDiagram-v2',
       '  [*] --> Draft : create',
       '  Draft --> Active : approve [ready] / activate #中文注释',
@@ -572,102 +529,88 @@ describe('openspec archive for native Org workflow', () => {
       persistentDelta,
       buildVerifiedTasksOrg()
     );
-    await fs.writeFile(path.join(persistentDir1, 'model.mmd'), persistentModelV1, 'utf-8');
+    await fs.mkdir(path.join(persistentDir1, 'fsms'), { recursive: true });
+    await fs.writeFile(path.join(persistentDir1, 'fsms', 'change-lifecycle.mmd'), persistentModelV1, 'utf-8');
 
     const promoteRes1 = await runCLI(['archive', 'promote-persistent-v1', '-y', '--json'], { cwd });
     expect(promoteRes1.exitCode, promoteRes1.stderr + promoteRes1.stdout).toBe(0);
     const expectedModelPath = path.join(
       FileSystemUtils.canonicalizeExistingPath(cwd),
-      'openspec',
-      'models',
+      'tspec',
+      'fsms',
       'change-lifecycle.mmd'
     );
-    expect(JSON.parse(promoteRes1.stdout).archive.modelPromoted).toEqual({
-      target: 'change-lifecycle',
-      path: expectedModelPath,
-      updated: false,
-    });
-    expect(await fs.readdir(modelsDir)).toEqual(['change-lifecycle.mmd']);
-    expect(await fs.readFile(path.join(modelsDir, 'change-lifecycle.mmd'), 'utf-8')).toBe(
+    expect(JSON.parse(promoteRes1.stdout).archive.fsmsPromoted).toEqual([
+      {
+        target: 'change-lifecycle',
+        path: expectedModelPath,
+        updated: false,
+      },
+    ]);
+    expect(await fs.readdir(fsmsDir)).toEqual(['change-lifecycle.mmd']);
+    expect(await fs.readFile(path.join(fsmsDir, 'change-lifecycle.mmd'), 'utf-8')).toBe(
       persistentModelV1
     );
-    await expect(fs.stat(path.join(modelsDir, 'model.view.json'))).rejects.toMatchObject({
+    await expect(fs.stat(path.join(fsmsDir, 'model.view.json'))).rejects.toMatchObject({
       code: 'ENOENT',
     });
     await expect(fs.stat(persistentDir1)).rejects.toMatchObject({ code: 'ENOENT' });
 
-    // 3. Updating an existing persistent model overwrites target and reports updated: true.
-    const persistentModelV2 = [
-      '%% openspec-model: scope=persistent target=change-lifecycle',
+    // 2. Delta FSM merges into tspec/fsms/change-lifecycle.mmd and strips all %% ADDED/MODIFIED/REMOVED headers.
+    const deltaModelV2 = [
+      '%% tspec-fsm: mode=delta target=change-lifecycle',
       'stateDiagram-v2',
-      '  [*] --> Draft : create',
+      '%% ADDED',
+      '  state Reviewing',
       '  Draft --> Reviewing : submit',
       '  Reviewing --> Active : approve [ready]',
-      '  Active --> Archived : archive [verified]',
-      '  Archived --> [*]',
+      '%% MODIFIED',
+      '  Active --> Archived : archive [verified] / finalize',
+      '%% REMOVED',
+      '  Draft --> Active : approve [ready]',
       '',
     ].join('\n');
     const persistentDir2 = await scaffoldOrgChange(
-      'promote-persistent-v2',
+      'promote-delta-v2',
       persistentDelta,
       buildVerifiedTasksOrg()
     );
-    await fs.writeFile(path.join(persistentDir2, 'model.mmd'), persistentModelV2, 'utf-8');
+    await fs.mkdir(path.join(persistentDir2, 'fsms'), { recursive: true });
+    await fs.writeFile(path.join(persistentDir2, 'fsms', 'change-lifecycle.mmd'), deltaModelV2, 'utf-8');
 
     const promoteRes2 = await runCLI(
-      ['archive', 'promote-persistent-v2', '-y', '--skip-specs', '--json'],
+      ['archive', 'promote-delta-v2', '-y', '--skip-specs', '--json'],
       { cwd }
     );
     expect(promoteRes2.exitCode, promoteRes2.stderr + promoteRes2.stdout).toBe(0);
-    expect(JSON.parse(promoteRes2.stdout).archive.modelPromoted).toEqual({
-      target: 'change-lifecycle',
-      path: expectedModelPath,
-      updated: true,
-    });
-    expect(await fs.readFile(path.join(modelsDir, 'change-lifecycle.mmd'), 'utf-8')).toBe(
-      persistentModelV2
-    );
-
-    // 4. Explicit scope=ephemeral leaves existing openspec/models/ untouched.
-    const explicitEphModel = [
-      '%% openspec-model: scope=ephemeral',
-      'stateDiagram-v2',
-      '  [*] --> OneOff : run',
-      '  OneOff --> [*]',
-      '',
-    ].join('\n');
-    const explicitEphDir = await scaffoldOrgChange(
-      'archive-ephemeral-explicit',
-      implicitEphDelta,
-      buildVerifiedTasksOrg()
-    );
-    await fs.writeFile(path.join(explicitEphDir, 'model.mmd'), explicitEphModel, 'utf-8');
-
-    const explicitEphRes = await runCLI(
-      ['archive', 'archive-ephemeral-explicit', '-y', '--skip-specs', '--json'],
-      { cwd }
-    );
-    expect(explicitEphRes.exitCode, explicitEphRes.stderr + explicitEphRes.stdout).toBe(0);
-    expect(JSON.parse(explicitEphRes.stdout).archive.modelPromoted).toBeUndefined();
-    expect(await fs.readdir(modelsDir)).toEqual(['change-lifecycle.mmd']);
-    expect(await fs.readFile(path.join(modelsDir, 'change-lifecycle.mmd'), 'utf-8')).toBe(
-      persistentModelV2
-    );
+    expect(JSON.parse(promoteRes2.stdout).archive.fsmsPromoted).toEqual([
+      {
+        target: 'change-lifecycle',
+        path: expectedModelPath,
+        updated: true,
+      },
+    ]);
+    const mergedContent = await fs.readFile(path.join(fsmsDir, 'change-lifecycle.mmd'), 'utf-8');
+    expect(mergedContent).toContain('%% tspec-fsm: mode=full target=change-lifecycle');
+    expect(mergedContent).toContain('Draft --> Reviewing : submit');
+    expect(mergedContent).toContain('Active --> Archived : archive [verified] / finalize');
+    expect(mergedContent).not.toMatch(/^%%\s*(ADDED|MODIFIED|REMOVED)\s*$/m);
+    expect(mergedContent).not.toContain('Draft --> Active : approve [ready]');
   });
 
-  it('rolls back openspec/models/ writes and preserves active change when final archive move fails', async () => {
+  it('rolls back tspec/fsms/ writes and preserves active change when final archive move fails', async () => {
     const delta = [
       '* ADDED Requirements',
-      '** Requirement: Transactional model rollback',
-      'Archive SHALL roll back model writes on move failure.',
-      '*** Scenario: Roll back model on move error',
-      '- *WHEN* move fails after model write',
-      '- *THEN* openspec/models/ and active change are restored',
+      '** Requirement: Transactional FSM rollback',
+      'Archive SHALL roll back FSM writes on move failure.',
+      '*** Scenario: Roll back FSM on move error',
+      '- *WHEN* move fails after FSM write',
+      '- *THEN* tspec/fsms/ and active change are restored',
       '',
     ].join('\n');
 
     const newModel = [
-      '%% openspec-model: scope=persistent target=rollback-target',
+      '%% tspec-fsm: mode=full target=rollback-target',
       'stateDiagram-v2',
       '  [*] --> Ready : init',
       '  Ready --> Done : finish',
@@ -675,12 +618,13 @@ describe('openspec archive for native Org workflow', () => {
       '',
     ].join('\n');
 
-    // Case 1: Newly created openspec/models/ and target file are removed on move failure.
+    // Case 1: Newly created tspec/fsms/ and target file are removed on move failure.
     const changeDir1 = await scaffoldOrgChange('rollback-new-model', delta, buildVerifiedTasksOrg());
-    await fs.writeFile(path.join(changeDir1, 'model.mmd'), newModel, 'utf-8');
+    await fs.mkdir(path.join(changeDir1, 'fsms'), { recursive: true });
+    await fs.writeFile(path.join(changeDir1, 'fsms', 'rollback-target.mmd'), newModel, 'utf-8');
 
-    const modelsDir = path.join(cwd, 'openspec', 'models');
-    const targetModelPath = path.join(modelsDir, 'rollback-target.mmd');
+    const fsmsDir = path.join(cwd, 'tspec', 'fsms');
+    const targetModelPath = path.join(fsmsDir, 'rollback-target.mmd');
     const prevCwd = process.cwd();
     const archiveCommand = new ArchiveCommand();
     try {
@@ -700,15 +644,15 @@ describe('openspec archive for native Org workflow', () => {
 
     await expect(fs.stat(changeDir1)).resolves.toBeDefined();
     await expect(fs.stat(targetModelPath)).rejects.toMatchObject({ code: 'ENOENT' });
-    await expect(fs.stat(modelsDir)).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(fs.stat(fsmsDir)).rejects.toMatchObject({ code: 'ENOENT' });
     await expect(
-      fs.stat(path.join(cwd, 'openspec', 'specs', 'platform', 'auth', 'spec.org'))
+      fs.stat(path.join(cwd, 'tspec', 'specs', 'platform', 'auth', 'spec.org'))
     ).rejects.toMatchObject({ code: 'ENOENT' });
 
-    // Case 2: Updating an existing model restores its previous contents on move failure (even with --skip-specs).
-    await fs.mkdir(modelsDir, { recursive: true });
+    // Case 2: Updating an existing FSM restores its previous contents on move failure (even with --skip-specs).
+    await fs.mkdir(fsmsDir, { recursive: true });
     const previousModel = [
-      '%% openspec-model: scope=persistent target=rollback-target',
+      '%% tspec-fsm: mode=full target=rollback-target',
       'stateDiagram-v2',
       '  [*] --> OldState : boot',
       '  OldState --> [*]',
@@ -736,18 +680,18 @@ describe('openspec archive for native Org workflow', () => {
     expect(await fs.readFile(targetModelPath, 'utf-8')).toBe(previousModel);
   });
 
-  it('rejects persistent model targets escaping openspec/models/ even when --no-validate is passed', async () => {
+  it('rejects FSM targets escaping tspec/fsms/ and legacy model.mmd even when --no-validate is passed', async () => {
     const delta = [
       '* ADDED Requirements',
       '** Requirement: Safe containment',
-      'Archive SHALL reject escaping model targets.',
+      'Archive SHALL reject escaping FSM targets.',
       '*** Scenario: Reject traversal target',
       '- *WHEN* target contains traversal or backslashes',
-      '- *THEN* archive aborts without writing outside openspec/models/',
+      '- *THEN* archive aborts without writing outside tspec/fsms/',
       '',
     ].join('\n');
     const escapingModel = [
-      '%% openspec-model: scope=persistent target=..\\outside-escape',
+      '%% tspec-fsm: mode=full target=..\\outside-escape',
       'stateDiagram-v2',
       '  [*] --> Ready : init',
       '  Ready --> [*]',
@@ -755,16 +699,27 @@ describe('openspec archive for native Org workflow', () => {
     ].join('\n');
 
     const escapeDir = await scaffoldOrgChange('escape-model', delta, buildVerifiedTasksOrg());
-    await fs.writeFile(path.join(escapeDir, 'model.mmd'), escapingModel, 'utf-8');
+    await fs.mkdir(path.join(escapeDir, 'fsms'), { recursive: true });
+    await fs.writeFile(path.join(escapeDir, 'fsms', 'outside-escape.mmd'), escapingModel, 'utf-8');
 
     const res = await runCLI(['archive', 'escape-model', '-y', '--no-validate', '--json'], { cwd });
     expect(res.exitCode).toBe(1);
     await expect(fs.stat(escapeDir)).resolves.toBeDefined();
     await expect(
-      fs.stat(path.join(cwd, 'openspec', 'outside-escape.mmd'))
+      fs.stat(path.join(cwd, 'tspec', 'outside-escape.mmd'))
     ).rejects.toMatchObject({ code: 'ENOENT' });
-    await expect(fs.stat(path.join(cwd, 'openspec', 'models'))).rejects.toMatchObject({
+    await expect(fs.stat(path.join(cwd, 'tspec', 'fsms'))).rejects.toMatchObject({
       code: 'ENOENT',
     });
+
+    const legacyDir = await scaffoldOrgChange('legacy-model', delta, buildVerifiedTasksOrg());
+    await fs.writeFile(
+      path.join(legacyDir, 'model.mmd'),
+      'stateDiagram-v2\n  [*] --> Ready\n  Ready --> [*]\n',
+      'utf-8'
+    );
+    const legacyRes = await runCLI(['archive', 'legacy-model', '-y', '--no-validate', '--json'], { cwd });
+    expect(legacyRes.exitCode).toBe(1);
+    await expect(fs.stat(legacyDir)).resolves.toBeDefined();
   });
 });

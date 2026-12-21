@@ -1,0 +1,122 @@
+#+TITLE: 将 models/ 与 model.mmd 升级为独立 FSM 真源（fsms/<name>.mmd）
+
+* Why
+
+当前仓库在 ~src/core/model/~ 与 ~src/core/models-apply.ts~ 中使用 ~models/~ 目录、~model.mmd~ 文件名及 ~%% openspec-model:~ 文件头来存放 Mermaid ~stateDiagram-v2~ 状态机。在 ~torcho-spec~ 与 ~torcho-core~ 的日常开发中，~model~ 同时被用于指代 LLM 模型、数据模型（data model）与任务模型（task model，例如 ~leaf-v1~），继续沿用 ~models/~ 与 ~model.mmd~ 会让规划目录与文档语境产生歧义。
+
+除命名冲突外，现有 ~model.mmd~ 只支持整份状态机文件的持久化晋升（~scope=persistent target=<kebab-id>~ 写入 ~openspec/models/<target>.mmd~），缺少面向单个子 Change 的局部增量修订语法，也尚未明确状态机文件与 ~spec.org~ 的内容边界。因此，开发者在撰写规格时容易在 ~spec.org~ 中重复抄写状态转移表，导致两处描述逐渐漂移。
+
+本提案对应 ~item 177~ 已确认的设计方向。前置变更 ~torcho-spec-rebrand~（~item 176~，commit ~eec6f955~）已合入 ~main~，本变更的完整规划包（~design.org~、~specs/~ 与 ~tasks.org~）现已补齐，仍待实施。
+
+* What Changes
+
+** 命名升级
+
+本变更将持久化目录 ~models/~ 正式更名为 ~fsms/~，并将 Change 内的单文件命名 ~model.mmd~ 升级为 ~<name>.mmd~。按一次性切换原则，新的持久化目录为 ~tspec/fsms/<name>.mmd~（或项目覆写规划根下的 ~fsms/<name>.mmd~，例如 ~.torcho/tspec/fsms/<name>.mmd~），对应文件头标记同步迁移到 FSM 命名语义。该更名消除了与 LLM model、data model 和 task model 的术语重叠。
+
+跨平台路径构造与边界校验继续使用 ~path.join()~ 与 ~path.resolve()~，避免硬编码路径分隔符，并兼容 macOS、Linux 与 Windows 的文件系统大小写差异。
+
+** 全局真源与子 Change 局部修订
+
+全局状态机真源统一存放在规划根的 ~fsms/<name>.mmd~ 中，例如 ~node.mmd~、~agent.mmd~、~group.mmd~。每个文件独立描述一个实体的状态机定义，不跨文件合并或维护全局实体注册表。
+
+子 Change 内新建或修改状态机时支持以下规则。新建 FSM 时，直接编写完整的 ~stateDiagram-v2~ 文件，无需任何 delta 段头。修改既有全局状态机时，支持整份替换（适用于体量较小且整体重塑的状态机图），或使用 Mermaid 原生注释段头 ~%% ADDED~、~%% MODIFIED~、~%% REMOVED~ 声明局部增量修订。因为这三类段头本身是合法的 Mermaid 注释，普通 Mermaid 预览器可以直接渲染而不报语法错。示例格式如下：
+
+#+BEGIN_SRC mermaid
+stateDiagram-v2
+  %% ADDED
+  A --> B : evt [guard] / effect
+
+  %% MODIFIED
+  B --> C : submit [is_valid] / persist
+
+  %% REMOVED
+  Old --> Dead : expire
+#+END_SRC
+
+增量修订采用明确的匹配键与声明式集合语义。状态按状态 ID 匹配，迁移边按 ~(源状态, 事件名[, 守卫])~ 匹配。
+
+执行 ~tspec validate~ 时，校验器先在内存中将子 Change 的整份替换或 delta 修订应用到对应全局 ~fsms/<name>.mmd~ 的副本上，并强制执行以下严格校验规则：
+
+- 同一目标（同一状态 ID 或同一条边键）在同一 delta 文件内最多只能出现一次；禁止先 ~ADDED~ 再 ~REMOVED~ 相互抵消，也禁止同一目标同时出现在两个段头下，违者直接报错。
+- ~%% ADDED~ 声明的目标在全局副本中已存在时直接报错。
+- ~%% MODIFIED~ 或 ~%% REMOVED~ 声明的目标在全局副本中不存在时直接报错。
+
+上述集合语义校验通过后，校验器对合成后的整张状态机图运行结构检查。整图检查覆盖三类阻断性错误：存在从初态出发的不可达状态、存在没有出边的非终态（死锁风险），以及在同一源状态、事件与 guard 条件下存在多条竞争出边（非确定性转移）。此外，校验器对共享同一 ~(源状态, 目标状态)~ 的平行边发出防重告警，提示作者核查是否存在冗余事件或重复建模的迁移边；该告警不影响合法的多事件转移通过校验。执行 ~tspec archive~ 时，校验通过后的修订原子合并回全局 ~tspec/fsms/<name>.mmd~，且输出文件剥离所有 ~%% ADDED~、~%% MODIFIED~、~%% REMOVED~ 注释段头，保持纯净的最终 ~stateDiagram-v2~。
+
+** 轻量检索 CLI
+
+为配合 FSM 与 Spec 分离存储，新增以下只读检索命令，方便开发者与 agent 在不整文件读取的前提下按需查询：
+
+- ~tspec fsm list~：列出全局规划根 ~tspec/fsms/~ 下已登记的状态机名称与文件路径（跨平台使用 ~path.join()~ 拼接路径）。
+- ~tspec fsm show <name> [--state <state-id>] [--event <event-name>]~：展示指定状态机结构，并支持按状态 ID 或事件名过滤相关节点与迁移边。
+- ~tspec spec list~：列出主规格目录下各能力的完整路径与简要元数据。
+- ~tspec spec search <query>~：按符号名、错误码或关键字检索 ~spec.org~ 中的 ~guard~ / ~effect~ 定义、非状态机规则与验收场景。
+
+** FSM 与 Spec 零重叠硬边界
+
+本设计以单一真源为前提，将状态机结构与行为语义拆分为两个互斥的落点。
+
+~fsms/<name>.mmd~ 独占以下结构信息：
+
+- 状态集合，包含明确的初态与终态。
+- 事件集合。
+- 迁移边定义，包含源状态、事件、可选的 ~[guard 符号名]~、目标状态、可选的 ~/ effect 符号名~，以及可选的一行短注（~# short note~）。
+
+~specs/<capability-path>/spec.org~ 独占以下语义与约束信息：
+
+- 每个 ~guard~ 符号名与 ~effect~ 符号名的精确判定语义、前置条件与失败错误码。
+- 非状态机规则，例如目录布局、CLI 参数与输出协议、字段校验、权限真子集与沙箱边界。
+- 面向用户可观察行为的 ~WHEN~ / ~THEN~ 验收场景。
+
+~spec.org~ 禁止重复抄写状态转移表或穷举状态边。需要引用状态机迁移时，~spec.org~ 只引用状态名、事件名以及 ~guard~ / ~effect~ 符号名，状态拓扑本身始终以 ~fsms/<name>.mmd~ 为准。
+
+** 推荐编写顺序
+
+后续使用 FSM 的变更按以下顺序推进，以便先锁定骨架再补充细节：
+
+1. ~proposal.org~：明确问题、范围、非目标与能力影响。
+2. ~fsms/<name>.mmd~：先定义状态集合、事件与迁移边骨架，并通过整图结构检查。
+3. ~specs/<capability-path>/spec.org~：基于已校验的符号名填写 ~guard~ / ~effect~ 精确语义、失败错误码、非状态机规则与 ~WHEN~ / ~THEN~ 验收场景。
+4. ~design.org~：说明实现架构、模块拆分、边界与权衡。
+5. ~tasks.org~：拆解可独立验证的实施与测试任务。
+
+** 前端悬浮关联展示
+
+~torcho-core~ 的 ~web/live-task-graph/~ 视图与相关只读展示层直接读取简短的 ~fsms/<name>.mmd~ 骨架，并在前端按符号名自动与对应的 ~spec.org~ 进行 JOIN 关联。图视图默认保持紧凑，隐藏长篇文字定义；当用户将鼠标悬浮在迁移边上或点击迁移边时，界面弹出关联的 ~guard~ / ~effect~ 完整定义、失败错误码以及对应的验收场景。该机制既保持 ~<name>.mmd~ 可读，又维持 ~spec.org~ 作为语义定义的单一真源，避免开发者在两个文件中重复粘贴长文。
+
+** 前置依赖
+
+本变更排在 ~torcho-spec-rebrand~（~item 176~）完成收口与合入之后实施。在 ~item 176~ 合入前，本变更不先行修改 CLI 名称、规划根目录常量或 ~torcho-core~ 目录布局，以免两个变更在同一批目录常量与模板文件上产生合并冲突。
+
+* Non-Goals
+
+- 本阶段不修改任何生产代码、测试文件、工作流模板或 ~torcho-core~ 仓库文件。
+- 本变更不引入 ~models/~ 与 ~fsms/~ 并存的静默回退读取或双写兼容层。
+- 本变更不改变 ~spec-driven-org~ 的 ~tasks.org~ 原生任务模型（~leaf-v1~）、证据门禁或无头 JSON 协议结构。
+- 本变更不在 ~item 176~ 收口合入之前实施代码变更。
+- 本变更不要求开发者在 ~fsms/<name>.mmd~ 中内联长篇错误码说明或验收场景正文。
+
+* Capabilities
+
+** New Capabilities
+
+- ~fsm-delta-merge~：定义 ~fsms/<name>.mmd~ 命名切换、新建全量文件与 ~%% ADDED~ / ~%% MODIFIED~ / ~%% REMOVED~ 声明式增量语义、集合严格校验、整图结构检查、同 ~(源状态, 目标状态)~ 平行边防重告警以及归档剥离 delta 注释头后的原子合并。
+- ~fsm-spec-query-cli~：定义轻量只读检索 CLI（~tspec fsm list~、~tspec fsm show <name> [--state/--event]~、~tspec spec list~ 与 ~tspec spec search <query>~）及跨平台路径输出契约。
+- ~fsm-graph-symbol-join~：定义 ~torcho-core~ 的 ~web/live-task-graph/~ 按符号名自动 JOIN ~spec.org~、默认紧凑隐藏长定义以及悬浮或点击迁移边弹出定义、错误码与关联场景的展示协议。
+
+** Modified Capabilities
+
+本变更不修改既有 ~spec.org~ 文件；三项能力均为独立新增规格增量。
+
+* Impact
+
+- *~torcho-spec~ 状态机核心*：~src/core/model/state-machine-parser.ts~、~src/core/model/state-machine-checker.ts~、~src/core/models-apply.ts~、~src/core/validation/validator.ts~ 与 ~src/core/archive.ts~ 需要从 ~models/~ / ~model.mmd~ 迁移到 ~fsms/~ / ~<name>.mmd~，并增加 ~%% ADDED~ / ~%% MODIFIED~ / ~%% REMOVED~ 声明式集合校验、内存合并整图检查、同 ~(源状态, 目标状态)~ 平行边防重告警以及归档剥离 delta 注释头的能力。
+- *~torcho-spec~ 检索 CLI*：新增 ~tspec fsm list~、~tspec fsm show [--state/--event]~、~tspec spec list~ 与 ~tspec spec search~ 命令入口及对应无头输出。
+- *模板与生成物*：~src/core/templates/workflows/~ 及其生成技能中的 ~model.mmd~ / ~models/~ 指引与推荐编写顺序需要同步更新。
+- *~torcho-core~ 展示层*：~web/live-task-graph/~ 需要支持读取 ~fsms/<name>.mmd~ 并按符号名自动 JOIN ~spec.org~，实现悬浮与点击弹窗展示完整定义、错误码与验收场景。
+- *规划门与依赖*：本变更在 ~torcho-spec-rebrand~（~item 176~）收口合入后进入设计冻结与实施波次。
+
+* Open Questions
+
+- 当前规划包已收敛全部核心协议与实施波次；若实施期发现历史 ~models/~ 文件需额外批注信息，再以修订提案记录。

@@ -5,23 +5,17 @@ import os from 'os';
 import path from 'path';
 import { cliProjectRoot, runCLI } from '../helpers/run-cli.js';
 
-// The router skill and its references/ files, installed and refreshed by the
-// real CLI through the `skills` package. Every case runs in a fresh process
-// with its own throwaway home, as the other install tests do.
-
-const ROUTER = 'openspec';
-const REFERENCES = ['references/answers.md', 'references/where-things-stand.md', 'references/without-skills.md'];
-const ROUTER_FILES = ['SKILL.md', ...REFERENCES];
+const ROUTER = 'tspec';
+const ROUTER_FILES = ['SKILL.md'];
 
 const published = (file: string) => readFileSync(path.join(cliProjectRoot, 'skills', ROUTER, file), 'utf8');
-/** Every file in a skill folder, by path inside it. */
 const filesIn = (folder: string) =>
   readdirSync(folder, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile())
     .map((entry) => path.relative(folder, path.join(entry.parentPath, entry.name)).split(path.sep).join('/'))
     .sort();
 
-describe('the router skill and its references', { timeout: 60_000 }, () => {
+describe('the single tspec skill', { timeout: 60_000 }, () => {
   let box: string;
   let home: string;
   let env: NodeJS.ProcessEnv;
@@ -62,17 +56,6 @@ describe('the router skill and its references', { timeout: 60_000 }, () => {
     await fs.mkdir(path.dirname(file), { recursive: true });
     await fs.writeFile(file, JSON.stringify({ profile: 'custom', workflows }));
   };
-  /** The router as an earlier release left it: an older reference, and SKILL.md recording its digest. */
-  const makeStale = async (folder: string) => {
-    await fs.writeFile(path.join(folder, 'references', 'without-skills.md'), 'An older reference.\n');
-    const skill = path.join(folder, 'SKILL.md');
-    await fs.writeFile(skill, readFileSync(skill, 'utf8').replace(/references: "[0-9a-f]+"/, 'references: "000000000000"'));
-  };
-  /** A reference deleted and another edited by hand, with SKILL.md left as published. */
-  const damageReferences = async (folder: string) => {
-    await fs.rm(path.join(folder, 'references', 'answers.md'));
-    await fs.appendFile(path.join(folder, 'references', 'without-skills.md'), 'A local edit.\n');
-  };
   const expectPublished = (folder: string) => {
     expect(filesIn(folder)).toEqual(ROUTER_FILES);
     for (const file of ROUTER_FILES) {
@@ -80,26 +63,27 @@ describe('the router skill and its references', { timeout: 60_000 }, () => {
     }
   };
 
-  it('publishes the router with its references, and SKILL.md says when to read each', () => {
+  it('publishes only SKILL.md for tspec with next/decide discipline', () => {
     expect(filesIn(path.join(cliProjectRoot, 'skills', ROUTER))).toEqual(ROUTER_FILES);
     const skill = published('SKILL.md');
-    for (const reference of REFERENCES) expect(skill).toContain(`\`${reference}\``);
+    expect(skill).toContain('single-line `next`');
+    expect(skill).toContain('tspec decide <slug> --change "<name>" --reason "<why>"');
   });
 
   describe('in a project', () => {
-    it('installs the router and its references for the project and its tool', async () => {
+    it('installs only the tspec skill for the project and its tool', async () => {
       const dir = await project();
       await cli(dir, 'init', '--scope', 'project', '--tools', 'claude');
 
+      expect(readdirSync(path.join(dir, '.agents', 'skills')).filter((name) => !name.startsWith('.'))).toEqual([ROUTER]);
       expectPublished(path.join(dir, '.agents', 'skills', ROUTER));
-      // Claude Code reads its own folder: a link to the shared copy, or a plain copy where links can't be made.
       expectPublished(path.join(dir, '.claude', 'skills', ROUTER));
     });
 
-    it('refreshes a stale reference on update', async () => {
+    it('restores a tampered SKILL.md on update', async () => {
       const dir = await project();
       await cli(dir, 'init', '--scope', 'project', '--tools', 'claude');
-      await makeStale(path.join(dir, '.agents', 'skills', ROUTER));
+      await fs.appendFile(path.join(dir, '.agents', 'skills', ROUTER, 'SKILL.md'), '\nLocal edit.\n');
 
       await cli(dir, 'update');
 
@@ -108,57 +92,26 @@ describe('the router skill and its references', { timeout: 60_000 }, () => {
       expect((await runCLI(['update'], { cwd: dir, env, timeoutMs: 60000 })).stdout).toContain('up to date');
     });
 
-    it('puts back a reference that was deleted or edited by hand', async () => {
-      const dir = await project();
-      await cli(dir, 'init', '--scope', 'project', '--tools', 'claude');
-      await damageReferences(path.join(dir, '.agents', 'skills', ROUTER));
-
-      await cli(dir, 'update');
-
-      expectPublished(path.join(dir, '.agents', 'skills', ROUTER));
-      expectPublished(path.join(dir, '.claude', 'skills', ROUTER));
-    });
-
-    it('keeps the router on a custom profile, which cannot leave it out', async () => {
-      const dir = await project();
-      await cli(dir, 'init', '--scope', 'project', '--tools', 'claude');
-      await setWorkflows(['apply']);
-
-      const update = await cli(dir, 'update');
-
-      expect(readdirSync(path.join(dir, '.agents', 'skills')).filter((name) => name.startsWith(ROUTER)).sort())
-        .toEqual([ROUTER, 'openspec-apply-change']);
-      expectPublished(path.join(dir, '.agents', 'skills', ROUTER));
-      expectPublished(path.join(dir, '.claude', 'skills', ROUTER));
-      expect(update.stdout).not.toContain('router');
-      expect((await cli(dir, 'update')).stdout).toContain('up to date');
-    });
-
-    it('installs the router on a custom profile from the start', async () => {
+    it('keeps only the tspec skill regardless of custom profile workflows', async () => {
       const dir = await project();
       await setWorkflows(['explore']);
-
       await cli(dir, 'init', '--scope', 'project', '--tools', 'claude');
-
+      expect(readdirSync(path.join(dir, '.agents', 'skills')).filter((name) => !name.startsWith('.'))).toEqual([ROUTER]);
       expectPublished(path.join(dir, '.agents', 'skills', ROUTER));
-    });
 
-    it('removes the router with its references when the profile has no workflows', async () => {
-      const dir = await project();
-      await cli(dir, 'init', '--scope', 'project', '--tools', 'claude');
       await setWorkflows([]);
-
-      await cli(dir, 'update');
-
-      expect(existsSync(path.join(dir, '.agents', 'skills', ROUTER))).toBe(false);
-      expect(existsSync(path.join(dir, '.claude', 'skills', ROUTER))).toBe(false);
+      const update = await cli(dir, 'update');
+      expect(readdirSync(path.join(dir, '.agents', 'skills')).filter((name) => !name.startsWith('.'))).toEqual([ROUTER]);
+      expectPublished(path.join(dir, '.agents', 'skills', ROUTER));
+      expect(update.stdout).not.toContain('router');
+      expect((await cli(dir, 'update')).stdout).toContain('up to date');
     });
   });
 
   describe('for this machine', () => {
     const globalRouter = () => path.join(home, '.agents', 'skills', ROUTER);
 
-    it('installs the router and its references once for the machine', async () => {
+    it('installs the single tspec skill once for the machine', async () => {
       const dir = await project();
       await cli(dir, 'init', '--scope', 'global', '--tools', 'claude');
 
@@ -167,23 +120,19 @@ describe('the router skill and its references', { timeout: 60_000 }, () => {
       expect(existsSync(path.join(dir, '.agents'))).toBe(false);
     });
 
-    it('puts back a reference that was deleted or edited by hand', async () => {
+    it('restores a tampered global SKILL.md on update', async () => {
       const dir = await project();
       await cli(dir, 'init', '--scope', 'global', '--tools', 'claude');
-      await damageReferences(globalRouter());
+      await fs.appendFile(path.join(globalRouter(), 'SKILL.md'), '\nLocal edit.\n');
 
       await cli(dir, 'update');
 
       expectPublished(globalRouter());
     });
 
-    it('refreshes a stale reference, keeps the router on a custom profile, and removes it with the last workflow', async () => {
+    it('keeps the single tspec skill across custom and empty profile workflows', async () => {
       const dir = await project();
       await cli(dir, 'init', '--scope', 'global', '--tools', 'claude');
-      await makeStale(globalRouter());
-
-      await cli(dir, 'update');
-      expectPublished(globalRouter());
 
       await setWorkflows(['apply']);
       await cli(dir, 'update');
@@ -192,8 +141,7 @@ describe('the router skill and its references', { timeout: 60_000 }, () => {
 
       await setWorkflows([]);
       await cli(dir, 'update');
-      expect(existsSync(globalRouter())).toBe(false);
-      expect(existsSync(path.join(home, '.claude', 'skills', ROUTER))).toBe(false);
+      expectPublished(globalRouter());
     });
   });
 });

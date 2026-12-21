@@ -1,0 +1,22 @@
+#+TITLE: Spec Delta: fsm-graph-symbol-join
+
+* Purpose
+
+定义 ~torcho-core~ 的 ~web/live-task-graph/~ 对短符号 ~fsms/<name>.mmd~ 与 ~spec.org~ 的自动 JOIN 关联展示协议，维持单一真源并避免重复粘贴长文。
+
+* ADDED Requirements
+
+** Requirement: Automatic symbol JOIN with hover and click popover
+The ~web/live-task-graph/~ view SHALL render compact short symbols from ~fsms/<name>.mmd~ by default, automatically JOIN symbol names against ~spec.org~, and display full guard/effect definitions, error codes, and related scenarios in a popover on edge hover or click.
+
+*** Scenario: Default graph hides long prose definitions
+- *WHEN* ~web/live-task-graph/~ renders ~fsms/node.mmd~
+- *THEN* edges display only event and short guard/effect symbol names until hovered or clicked
+
+*** Scenario: Hover or click reveals joined spec details
+- *WHEN* a user hovers over or clicks a transition edge referencing a guard or effect symbol defined in ~spec.org~
+- *THEN* the popover displays the full definition, failure error codes, and linked scenarios from ~spec.org~
+
+*** Scenario: Surface missing symbol definitions explicitly
+- *WHEN* an FSM edge references a guard or effect symbol with no matching definition in ~spec.org~
+- *THEN* the UI shows an explicit unresolved-symbol warning instead of hiding the gap or inventing prose

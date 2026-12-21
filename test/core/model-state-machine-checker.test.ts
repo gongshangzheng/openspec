@@ -7,12 +7,17 @@ import {
   checkForbiddenModelViewSidecar,
   checkStateMachineModel,
   checkStateMachineModelFile,
-  isValidModelTarget,
+  isLegacyModelPath,
+  isValidFsmTarget,
   parseStateMachineModel,
-  resolvePersistentModelPath,
+  resolveFsmPath,
 } from '../../src/core/model/index.js';
+import {
+  checkFsmDeltaContent,
+  checkFsmDeltaEntries,
+} from '../../src/core/model/state-machine-checker.js';
 
-describe('model.mmd state machine parser and checker', () => {
+describe('fsms/<name>.mmd state machine parser and checker', () => {
   let tempDir: string;
 
   beforeEach(async () => {
@@ -25,9 +30,9 @@ describe('model.mmd state machine parser and checker', () => {
 
   describe('valid stateDiagram-v2 syntax and lightweight transition labels', () => {
     it('passes strict validation for a complete lifecycle state machine with 4-part labels', async () => {
-      const modelPath = path.join(tempDir, 'model.mmd');
+      const modelPath = path.join(tempDir, 'change-lifecycle.mmd');
       const content = [
-        '%% openspec-model: scope=persistent target=change-lifecycle',
+        '%% tspec-fsm: mode=full target=change-lifecycle',
         'stateDiagram-v2',
         '    [*] --> Proposed : new_change [valid_kebab_id] / create_change_dir # 仅写入基础目录与元数据',
         '    Proposed --> Specified : author_specs [has_delta_or_skip_specs] / write_spec_deltas # 必需层：外部契约',
@@ -37,7 +42,6 @@ describe('model.mmd state machine parser and checker', () => {
         '    Planned --> Executing : run_validate [clean] / unlock_waves # 启动执行',
         '    Executing --> Executing : run_wave [disjoint_files] / record_evidence # 循环波次',
         '    Executing --> Archived : request_archive [model_persistent] / promote_model # 长期提升',
-        '    Executing --> Archived : request_archive [model_ephemeral] / archive_only # 一次性归档',
         '    Archived --> [*] : move_completed [verified] / release_claim # 收尾',
       ].join('\n');
       await fs.writeFile(modelPath, content, 'utf-8');
@@ -47,12 +51,13 @@ describe('model.mmd state machine parser and checker', () => {
       expect(result.valid).toBe(true);
       expect(result.summary).toEqual({ errors: 0, warnings: 0, info: 0 });
       expect(result.model.metadata).toEqual({
+        mode: 'full',
         scope: 'persistent',
         target: 'change-lifecycle',
         line: 1,
         explicit: true,
       });
-      expect(result.model.transitions).toHaveLength(10);
+      expect(result.model.transitions).toHaveLength(9);
       expect(result.model.transitions[0]).toMatchObject({
         from: '[*]',
         to: 'Proposed',
@@ -363,7 +368,7 @@ describe('model.mmd state machine parser and checker', () => {
       );
     });
 
-    it('reports WARNING for deadlock non-terminal states without outgoing transitions and fails in strict mode', () => {
+    it('reports ERROR for deadlock non-terminal states without outgoing transitions', () => {
       const modelPath = path.join(tempDir, 'deadlock.mmd');
       const content = [
         'stateDiagram-v2',
@@ -372,20 +377,20 @@ describe('model.mmd state machine parser and checker', () => {
       ].join('\n');
 
       const relaxed = checkStateMachineModel(content, { filePath: modelPath, strict: false });
-      expect(relaxed.valid).toBe(true);
-      expect(relaxed.summary.warnings).toBe(1);
+      expect(relaxed.valid).toBe(false);
+      expect(relaxed.summary.errors).toBe(1);
       expect(relaxed.issues[0]).toMatchObject({
-        level: 'WARNING',
+        level: 'ERROR',
         path: modelPath,
         message: expect.stringContaining('Stuck'),
       });
 
       const strict = checkStateMachineModel(content, { filePath: modelPath, strict: true });
       expect(strict.valid).toBe(false);
-      expect(strict.summary.warnings).toBe(1);
+      expect(strict.summary.errors).toBe(1);
     });
 
-    it('reports WARNING for duplicate indistinguishable transitions with identical (from, to, event, guard)', () => {
+    it('reports ERROR for duplicate competing labeled transitions sharing (from, event, guard)', () => {
       const modelPath = path.join(tempDir, 'duplicate.mmd');
       const content = [
         'stateDiagram-v2',
@@ -395,10 +400,32 @@ describe('model.mmd state machine parser and checker', () => {
         '    B --> [*]',
       ].join('\n');
 
-      const result = checkStateMachineModel(content, { filePath: modelPath, strict: true });
+      const result = checkStateMachineModel(content, { filePath: modelPath, strict: false });
 
       expect(result.valid).toBe(false);
       expect(result.issues).toContainEqual(
+        expect.objectContaining({
+          level: 'ERROR',
+          path: modelPath,
+          line: 4,
+          message: expect.stringContaining('Duplicate competing transition'),
+        }),
+      );
+    });
+
+    it('reports WARNING for duplicate unlabeled transitions', () => {
+      const modelPath = path.join(tempDir, 'duplicate-unlabeled.mmd');
+      const content = [
+        'stateDiagram-v2',
+        '    [*] --> A',
+        '    A --> B',
+        '    A --> B',
+        '    B --> [*]',
+      ].join('\n');
+
+      const relaxed = checkStateMachineModel(content, { filePath: modelPath, strict: false });
+      expect(relaxed.valid).toBe(true);
+      expect(relaxed.issues).toContainEqual(
         expect.objectContaining({
           level: 'WARNING',
           path: modelPath,
@@ -407,7 +434,7 @@ describe('model.mmd state machine parser and checker', () => {
       );
     });
 
-    it('reports WARNING for non-deterministic labeled transitions targeting different states', () => {
+    it('reports ERROR for non-deterministic labeled transitions targeting different states', () => {
       const modelPath = path.join(tempDir, 'nondeterministic.mmd');
       const content = [
         'stateDiagram-v2',
@@ -418,17 +445,53 @@ describe('model.mmd state machine parser and checker', () => {
         '    Failed --> [*]',
       ].join('\n');
 
-      const result = checkStateMachineModel(content, { filePath: modelPath, strict: true });
+      const result = checkStateMachineModel(content, { filePath: modelPath, strict: false });
 
       expect(result.valid).toBe(false);
       expect(result.issues).toContainEqual(
         expect.objectContaining({
-          level: 'WARNING',
+          level: 'ERROR',
           path: modelPath,
           line: 4,
           message: expect.stringContaining('Non-deterministic transition'),
         }),
       );
+    });
+
+    it('reports WARNING (non-blocking) for parallel transitions sharing (from, to) with distinct events or guards', () => {
+      const modelPath = path.join(tempDir, 'parallel.mmd');
+      const content = [
+        'stateDiagram-v2',
+        '    [*] --> Executing : start',
+        '    Executing --> Archived : request_archive [model_persistent] / promote',
+        '    Executing --> Archived : request_archive [model_ephemeral] / archive_only',
+        '    Executing --> Archived : force_close / seal',
+        '    Archived --> [*]',
+      ].join('\n');
+
+      const relaxed = checkStateMachineModel(content, { filePath: modelPath, strict: false });
+      expect(relaxed.valid).toBe(true);
+      expect(relaxed.summary).toEqual({ errors: 0, warnings: 2, info: 0 });
+      expect(relaxed.issues).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            level: 'WARNING',
+            path: modelPath,
+            line: 4,
+            message: expect.stringContaining('Parallel transition'),
+          }),
+          expect.objectContaining({
+            level: 'WARNING',
+            path: modelPath,
+            line: 5,
+            message: expect.stringContaining('Parallel transition'),
+          }),
+        ]),
+      );
+
+      const strict = checkStateMachineModel(content, { filePath: modelPath, strict: true });
+      expect(strict.valid).toBe(false);
+      expect(strict.summary.warnings).toBe(2);
     });
 
     it('allows same event with distinct guards and unlabeled fan-out transitions', () => {
@@ -492,8 +555,8 @@ describe('model.mmd state machine parser and checker', () => {
     });
   });
 
-  describe('openspec-model header metadata and cross-platform path containment', () => {
-    it('defaults to ephemeral scope when metadata header is omitted', () => {
+  describe('tspec-fsm header metadata, legacy rejection, and cross-platform path containment', () => {
+    it('defaults to full ephemeral mode when metadata header is omitted', () => {
       const content = [
         'stateDiagram-v2',
         '    [*] --> Ready : start',
@@ -503,17 +566,47 @@ describe('model.mmd state machine parser and checker', () => {
       const result = checkStateMachineModel(content, { strict: true });
       expect(result.valid).toBe(true);
       expect(result.model.metadata).toEqual({
+        mode: 'full',
         scope: 'ephemeral',
         explicit: false,
       });
     });
 
-    it('rejects persistent scope without target or with invalid/traversal targets', () => {
-      const missingTarget = [
-        '%% openspec-model: scope=persistent',
+    it('rejects legacy %% openspec-model header, models/ directory, and model.mmd filename', () => {
+      const legacyHeader = [
+        '%% openspec-model: scope=persistent target=change-lifecycle',
         'stateDiagram-v2',
         '    [*] --> Ready',
         '    Ready --> [*]',
+      ].join('\n');
+      const headerRes = checkStateMachineModel(legacyHeader, { filePath: 'fsms/change-lifecycle.mmd' });
+      expect(headerRes.valid).toBe(false);
+      expect(headerRes.issues[0]).toMatchObject({ level: 'ERROR', line: 1 });
+
+      expect(isLegacyModelPath('openspec/models/auth.mmd')).toBe('models-dir');
+      expect(isLegacyModelPath('C:\\repo\\tspec\\models\\auth.mmd')).toBe('models-dir');
+      expect(isLegacyModelPath('changes/c1/model.mmd')).toBe('model-file');
+      expect(isLegacyModelPath('C:\\repo\\changes\\c1\\model.mmd')).toBe('model-file');
+      expect(isLegacyModelPath('tspec/fsms/auth.mmd')).toBeNull();
+      expect(isLegacyModelPath('C:\\repo\\tspec\\fsms\\auth.mmd')).toBeNull();
+
+      const legacyFileParsed = parseStateMachineModel('stateDiagram-v2\n', {
+        filePath: 'changes/c1/model.mmd',
+      });
+      expect(legacyFileParsed.issues[0]).toMatchObject({ level: 'ERROR' });
+
+      const legacyDirParsed = parseStateMachineModel('stateDiagram-v2\n', {
+        filePath: 'tspec/models/auth.mmd',
+      });
+      expect(legacyDirParsed.issues[0]).toMatchObject({ level: 'ERROR' });
+    });
+
+    it('rejects delta mode without target and invalid/traversal targets', () => {
+      const missingTarget = [
+        '%% tspec-fsm: mode=delta',
+        'stateDiagram-v2',
+        '%% ADDED',
+        '    state Ready',
       ].join('\n');
       const missingRes = checkStateMachineModel(missingTarget);
       expect(missingRes.valid).toBe(false);
@@ -529,9 +622,9 @@ describe('model.mmd state machine parser and checker', () => {
         'bad_underscore',
         'model.mmd',
       ]) {
-        expect(isValidModelTarget(badTarget)).toBe(false);
+        expect(isValidFsmTarget(badTarget)).toBe(false);
         const content = [
-          `%% openspec-model: scope=persistent target=${badTarget}`,
+          `%% tspec-fsm: mode=full target=${badTarget}`,
           'stateDiagram-v2',
           '    [*] --> Ready',
           '    Ready --> [*]',
@@ -543,61 +636,135 @@ describe('model.mmd state machine parser and checker', () => {
     });
 
     it('enforces target containment on both native paths and Windows backslash/drive paths', async () => {
-      const modelsDir = path.join(tempDir, 'openspec', 'models');
-      await fs.mkdir(modelsDir, { recursive: true });
+      const fsmsDir = path.join(tempDir, 'tspec', 'fsms');
+      await fs.mkdir(fsmsDir, { recursive: true });
 
-      const resolvedNative = resolvePersistentModelPath(modelsDir, 'change-lifecycle');
-      expect(resolvedNative).toBe(path.join(modelsDir, 'change-lifecycle.mmd'));
+      const resolvedNative = resolveFsmPath(fsmsDir, 'change-lifecycle');
+      expect(resolvedNative).toBe(path.join(fsmsDir, 'change-lifecycle.mmd'));
 
-      const winModelsDir = 'C:\\workspace\\repo\\openspec\\models';
-      const resolvedWin = resolvePersistentModelPath(
-        winModelsDir,
-        'change-lifecycle',
-        path.win32,
+      const winFsmsDir = 'C:\\workspace\\repo\\tspec\\fsms';
+      const resolvedWin = resolveFsmPath(winFsmsDir, 'change-lifecycle', path.win32);
+      expect(resolvedWin).toBe('C:\\workspace\\repo\\tspec\\fsms\\change-lifecycle.mmd');
+
+      expect(() => resolveFsmPath(winFsmsDir, '..\\outside', path.win32)).toThrow();
+      expect(() => resolveFsmPath(winFsmsDir, 'D:\\outside', path.win32)).toThrow();
+      expect(() => resolveFsmPath('C:\\workspace\\repo\\tspec\\models', 'auth', path.win32)).toThrow(
+        /models\//i,
       );
-      expect(resolvedWin).toBe('C:\\workspace\\repo\\openspec\\models\\change-lifecycle.mmd');
+      expect(() => resolveFsmPath(fsmsDir, 'model')).toThrow(/model\.mmd/i);
 
-      expect(() =>
-        resolvePersistentModelPath(winModelsDir, '..\\outside', path.win32),
-      ).toThrow();
-      expect(() =>
-        resolvePersistentModelPath(winModelsDir, 'D:\\outside', path.win32),
-      ).toThrow();
-
-      // Verify symlink escape inside real modelsDir is rejected
+      // Verify symlink escape inside real fsmsDir is rejected
       const outsideFile = path.join(tempDir, 'outside.mmd');
       await fs.writeFile(outsideFile, 'stateDiagram-v2\n', 'utf-8');
-      const linkPath = path.join(modelsDir, 'linked-escape.mmd');
+      const linkPath = path.join(fsmsDir, 'linked-escape.mmd');
       await fs.symlink(outsideFile, linkPath);
 
-      expect(() => resolvePersistentModelPath(modelsDir, 'linked-escape')).toThrow();
+      expect(() => resolveFsmPath(fsmsDir, 'linked-escape')).toThrow();
 
       const symlinkModel = [
-        '%% openspec-model: scope=persistent target=linked-escape',
+        '%% tspec-fsm: mode=full target=linked-escape',
         'stateDiagram-v2',
         '    [*] --> Ready',
         '    Ready --> [*]',
       ].join('\n');
       const symlinkCheck = checkStateMachineModel(symlinkModel, {
-        filePath: path.join(tempDir, 'model.mmd'),
-        modelsDir,
+        filePath: path.join(tempDir, 'fsms', 'linked-escape.mmd'),
+        modelsDir: fsmsDir,
       });
       expect(symlinkCheck.valid).toBe(false);
       expect(symlinkCheck.issues[0]).toMatchObject({
         level: 'ERROR',
-        path: path.join(tempDir, 'model.mmd'),
+        path: path.join(tempDir, 'fsms', 'linked-escape.mmd'),
         line: 1,
       });
     });
   });
 
-  describe('file-isolated namespaces and forbidden model.view.json sidecar', () => {
-    it('validates two independent model files sharing identical state names without global registry', async () => {
-      const modelsDir = path.join(tempDir, 'openspec', 'models');
-      await fs.mkdir(modelsDir, { recursive: true });
+  describe('declarative FSM delta set validation', () => {
+    const baseContent = [
+      '%% tspec-fsm: mode=full target=order-flow',
+      'stateDiagram-v2',
+      '    [*] --> Draft : create',
+      '    Draft --> Active : submit [valid] / lock',
+      '    Active --> [*]',
+    ].join('\n');
 
-      const authPath = path.join(modelsDir, 'auth-flow.mmd');
-      const syncPath = path.join(modelsDir, 'sync-flow.mmd');
+    it('accepts valid ADDED/MODIFIED/REMOVED delta entries against a baseline', () => {
+      const delta = [
+        '%% tspec-fsm: mode=delta target=order-flow',
+        'stateDiagram-v2',
+        '%% ADDED',
+        '    state Reviewing',
+        '    Draft --> Reviewing : review [ready]',
+        '%% MODIFIED',
+        '    Draft --> Active : submit [valid] / notify',
+        '%% REMOVED',
+        '    Active --> [*]',
+      ].join('\n');
+
+      const report = checkFsmDeltaContent(delta, {
+        filePath: 'fsms/order-flow.mmd',
+        baseContent,
+      });
+      expect(report.valid).toBe(true);
+      expect(report.issues).toEqual([]);
+    });
+
+    it('rejects duplicate targets, cancelling ADDED/REMOVED, ADDED conflicts, and missing MODIFIED/REMOVED targets', () => {
+      const issues = checkFsmDeltaEntries(
+        [
+          { kind: 'state', id: 'Draft', section: 'ADDED', line: 3 },
+          { kind: 'state', id: 'Review', section: 'ADDED', line: 4 },
+          { kind: 'state', id: 'Review', section: 'REMOVED', line: 5 },
+          { kind: 'state', id: 'Ghost', section: 'MODIFIED', line: 6 },
+          { kind: 'state', id: 'Missing', section: 'REMOVED', line: 7 },
+          { kind: 'transition', from: 'Draft', to: 'Active', event: 'submit', guard: 'valid', section: 'ADDED', line: 8 },
+          { kind: 'transition', from: 'Draft', to: 'Active', event: 'submit', guard: 'valid', section: 'ADDED', line: 9 },
+        ],
+        {
+          filePath: 'fsms/order-flow.mmd',
+          baseModel: parseStateMachineModel(baseContent, { filePath: 'base.mmd' }).model,
+        },
+      );
+
+      expect(issues.every((issue) => issue.level === 'ERROR')).toBe(true);
+      expect(issues.map((issue) => issue.line)).toEqual([3, 5, 6, 7, 8, 9]);
+      expect(issues.some((issue) => /cancelling|both "%% ADDED"/i.test(issue.message))).toBe(true);
+      expect(issues.some((issue) => /already exists/i.test(issue.message))).toBe(true);
+      expect(issues.some((issue) => /does not exist/i.test(issue.message))).toBe(true);
+    });
+
+    it('rejects delta entries placed outside %% ADDED/MODIFIED/REMOVED headers', () => {
+      const delta = [
+        '%% tspec-fsm: mode=delta target=order-flow',
+        'stateDiagram-v2',
+        '    Draft --> Review : submit',
+        '%% ADDED',
+        '    state Review',
+      ].join('\n');
+
+      const report = checkFsmDeltaContent(delta, {
+        filePath: 'fsms/order-flow.mmd',
+        baseContent,
+      });
+      expect(report.valid).toBe(false);
+      expect(report.issues).toContainEqual(
+        expect.objectContaining({
+          level: 'ERROR',
+          line: 3,
+          message: expect.stringMatching(/must appear under/i),
+        }),
+      );
+    });
+  });
+
+  describe('file-isolated namespaces and forbidden model.view.json sidecar', () => {
+    it('validates two independent FSM files sharing identical state names without global registry', async () => {
+      const fsmsDir = path.join(tempDir, 'tspec', 'fsms');
+      await fs.mkdir(fsmsDir, { recursive: true });
+
+      const authPath = path.join(fsmsDir, 'auth-flow.mmd');
+      const syncPath = path.join(fsmsDir, 'sync-flow.mmd');
 
       const sharedBody = [
         'stateDiagram-v2',
@@ -618,14 +785,15 @@ describe('model.mmd state machine parser and checker', () => {
       expect(authResult.valid).toBe(true);
       expect(syncResult.valid).toBe(true);
 
-      const entries = await fs.readdir(modelsDir);
+      const entries = await fs.readdir(fsmsDir);
       expect(entries.sort()).toEqual(['auth-flow.mmd', 'sync-flow.mmd']);
     });
 
     it('warns when model.view.json exists in a change directory and never creates one', async () => {
-      const changeDir = path.join(tempDir, 'openspec', 'changes', 'sample-change');
-      await fs.mkdir(changeDir, { recursive: true });
-      const modelPath = path.join(changeDir, 'model.mmd');
+      const changeDir = path.join(tempDir, 'tspec', 'changes', 'sample-change');
+      const fsmsDir = path.join(changeDir, 'fsms');
+      await fs.mkdir(fsmsDir, { recursive: true });
+      const modelPath = path.join(fsmsDir, 'sample-flow.mmd');
       await fs.writeFile(
         modelPath,
         'stateDiagram-v2\n    [*] --> Ready\n    Ready --> [*]\n',

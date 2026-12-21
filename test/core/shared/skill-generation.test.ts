@@ -9,9 +9,9 @@ import {
 
 describe('skill-generation', () => {
   describe('getSkillTemplates', () => {
-    it('should return all 13 skill templates', () => {
+    it('should return the single tspec skill template', () => {
       const templates = getSkillTemplates();
-      expect(templates).toHaveLength(13);
+      expect(templates).toHaveLength(1);
     });
 
     it('should have unique directory names', () => {
@@ -21,22 +21,11 @@ describe('skill-generation', () => {
       expect(uniqueDirNames.size).toBe(templates.length);
     });
 
-    it('should include all expected skills', () => {
+    it('should include only the tspec skill', () => {
       const templates = getSkillTemplates();
       const dirNames = templates.map(t => t.dirName);
 
-      expect(dirNames).toContain('openspec-explore');
-      expect(dirNames).toContain('openspec-new-change');
-      expect(dirNames).toContain('openspec-continue-change');
-      expect(dirNames).toContain('openspec-apply-change');
-      expect(dirNames).toContain('openspec-update-change');
-      expect(dirNames).toContain('openspec-ff-change');
-      expect(dirNames).toContain('openspec-sync-specs');
-      expect(dirNames).toContain('openspec-archive-change');
-      expect(dirNames).toContain('openspec-bulk-archive-change');
-      expect(dirNames).toContain('openspec-verify-change');
-      expect(dirNames).toContain('openspec-onboard');
-      expect(dirNames).toContain('openspec-propose');
+      expect(dirNames).toEqual(['tspec']);
     });
 
     it('should have valid template structure', () => {
@@ -58,16 +47,11 @@ describe('skill-generation', () => {
       expect(uniqueIds.size).toBe(templates.length);
     });
 
-    it('should filter by workflow IDs when provided', () => {
-      const filtered = getSkillTemplates(['propose', 'explore', 'apply', 'archive']);
-      expect(filtered).toHaveLength(4);
-      const ids = filtered.map(t => t.workflowId);
-      expect(ids).toContain('propose');
-      expect(ids).toContain('explore');
-      expect(ids).toContain('apply');
-      expect(ids).toContain('archive');
-      expect(ids).not.toContain('new');
-      expect(ids).not.toContain('ff');
+    it('should return only the tspec skill when router is included in filter', () => {
+      const filtered = getSkillTemplates(['router', 'explore', 'apply']);
+      expect(filtered).toHaveLength(1);
+      expect(filtered[0].workflowId).toBe('router');
+      expect(filtered[0].dirName).toBe('tspec');
     });
 
     it('should return all templates when filter is undefined', () => {
@@ -81,11 +65,9 @@ describe('skill-generation', () => {
       expect(filtered).toHaveLength(0);
     });
 
-    it('should return single template when filter has one workflow', () => {
+    it('should return empty array when filter only names removed workflow skills', () => {
       const filtered = getSkillTemplates(['propose']);
-      expect(filtered).toHaveLength(1);
-      expect(filtered[0].workflowId).toBe('propose');
-      expect(filtered[0].dirName).toBe('openspec-propose');
+      expect(filtered).toHaveLength(0);
     });
   });
 
@@ -224,8 +206,8 @@ describe('skill-generation', () => {
       const content = generateSkillContent(template, '0.24.0');
 
       expect(content).toContain('license: MIT');
-      expect(content).toContain('compatibility: Requires openspec CLI.');
-      expect(content).toContain('author: openspec');
+      expect(content).toContain('compatibility: Requires tspec CLI.');
+      expect(content).toContain('author: tspec');
       expect(content).toContain('version: "1.0"');
       expect(content).toContain('generatedBy: "0.24.0"');
     });

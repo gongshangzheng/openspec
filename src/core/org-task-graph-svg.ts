@@ -66,7 +66,7 @@ function arrowPoints(end: { x: number; y: number }, direction: ArrowDirection): 
 }
 
 function renderChecked(graph: OrgTaskGraph, options: RenderOrgTaskGraphSvgOptions): OrgTaskGraphSvgResult {
-  const layout = computeOrgTaskGraphLayout(graph, { ...(options.depth !== undefined ? { depth: options.depth } : {}) });
+  const layout = computeOrgTaskGraphLayout({ ...graph, edges: graph.edges.filter((edge) => edge.kind === 'depends_on') }, { ...(options.depth !== undefined ? { depth: options.depth } : {}) });
   const maxNodes = options.maxNodes ?? ORG_TASK_GRAPH_SVG_DEFAULT_MAX_NODES;
   if (!Number.isInteger(maxNodes) || maxNodes < 1) throw new Error(`Invalid maxNodes ${String(maxNodes)}: expected a positive integer.`);
   if (layout.nodes.length > maxNodes) {
@@ -146,7 +146,8 @@ function renderChecked(graph: OrgTaskGraph, options: RenderOrgTaskGraphSvgOption
     parts.push(`<polygon class="tree-arrow" points="${arrowPoints({ x: integer(endX), y: integer(endY) }, 'right')}"/>`);
   }
 
-  for (const edge of layout.edges.filter((item) => item.visible)) {
+  const revisits = graph.edges.filter((edge) => edge.kind === 'revisits' && edge.resolved).map((edge) => ({ fromTaskId: edge.toTaskId, toTaskId: edge.fromTaskId, visible: boxes.has(edge.toTaskId) && boxes.has(edge.fromTaskId), revisits: true }));
+  for (const edge of [...layout.edges, ...revisits].filter((item) => item.visible)) {
     const prerequisite = boxes.get(edge.toTaskId);
     const dependent = boxes.get(edge.fromTaskId);
     if (!prerequisite || !dependent) continue;
@@ -210,10 +211,10 @@ function renderChecked(graph: OrgTaskGraph, options: RenderOrgTaskGraphSvgOption
     const waveNode = layout.waves.byTaskId.get(edge.fromTaskId);
     const satisfied = dependencyNode?.delivery.closed === true;
     const cyclic = waveNode?.cycle === true && layout.waves.byTaskId.get(edge.toTaskId)?.wave === waveNode.wave;
-    const cls = cyclic ? 'edge cycle' : satisfied ? 'edge satisfied' : 'edge';
+    const cls = 'revisits' in edge ? 'edge satisfied' : cyclic ? 'edge cycle' : satisfied ? 'edge satisfied' : 'edge';
     const arrowCls = cyclic ? 'arrow cycle' : satisfied ? 'arrow satisfied' : 'arrow';
     parts.push(`<path class="${cls}" d="${path}"/>`);
-    parts.push(`<path class="pulse" d="${path}" style="animation-delay:-${timeline.steps[timelineIndex.get(edge.fromTaskId) ?? 0]?.atMs ?? 0}ms"/>`);
+    if (!('revisits' in edge)) parts.push(`<path class="pulse" d="${path}" style="animation-delay:-${timeline.steps[timelineIndex.get(edge.fromTaskId) ?? 0]?.atMs ?? 0}ms"/>`);
     parts.push(`<polygon class="${arrowCls}" points="${arrowPoints(end, direction)}"/>`);
   }
 

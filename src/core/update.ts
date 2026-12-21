@@ -10,7 +10,7 @@ import chalk from 'chalk';
 import ora from 'ora';
 import { createRequire } from 'module';
 import { FileSystemUtils } from '../utils/file-system.js';
-import { AI_TOOLS, resolvePlanningDir } from './config.js';
+import { AI_TOOLS, LEGACY_OPENSPEC_SKILL_NAMES, TSPEC_SKILL_NAME, resolvePlanningDir } from './config.js';
 import {
   getToolSkillStatus,
   getToolVersionStatus,
@@ -22,18 +22,17 @@ import {
 import { keepsProjectSkills, rememberProjectSkills } from './project-skills-scope.js';
 import { expectedSkillFiles, projectSkillText } from './skill-installer.js';
 import { isInteractive } from '../utils/interactive.js';
-import { getGlobalConfig, type Delivery, type Profile } from './global-config.js';
-import { getProfileWorkflows, withRouter, SKILL_WORKFLOWS, CORE_WORKFLOWS } from './profiles.js';
-import { formatOptionalWorkflowsNote } from './onboarding-commands.js';
+import { getGlobalConfig, type Delivery } from './global-config.js';
+import { ROUTER_WORKFLOW, SKILL_WORKFLOWS } from './profiles.js';
 import { getAvailableTools } from './available-tools.js';
 import {
   getConfiguredToolsForProfileSync,
   getToolsNeedingProfileSync,
 } from './profile-sync-drift.js';
 import { normalizeGeneratedFile } from './shared/generated-fingerprint.js';
-import { resolveSkillLinkDir, usesSharedSkills } from './shared/skill-paths.js';
+import { resolveSharedSkillsDir, resolveSkillLinkDir, usesSharedSkills } from './shared/skill-paths.js';
 import { WORKFLOW_TO_SKILL_DIR } from './profile-sync-drift.js';
-import { isToolListed } from './shared-skill-target.js';
+import { isToolListed, readSkillToolList } from './shared-skill-target.js';
 import { installSharedSkills, type SharedSkillInstallResult } from './shared/shared-skill-install.js';
 import { DISK_VIEW, type FileView } from './file-view.js';
 import { rememberProject } from './known-projects.js';
@@ -256,12 +255,7 @@ export class UpdateCommand {
       await import('./global-skills.js');
     // The profile the project part of this run settled on, which a dry run
     // has not saved; outside a project, the saved one.
-    const globalConfig = getGlobalConfig();
-    const workflows =
-      this.settledWorkflows ??
-      withRouter(getProfileWorkflows(globalConfig.profile ?? 'core', globalConfig.workflows)).filter((workflow) =>
-        (SKILL_WORKFLOWS as readonly string[]).includes(workflow)
-      );
+    const workflows = this.settledWorkflows ?? [ROUTER_WORKFLOW];
     let changed = false;
     try {
       const result = await installGlobalSkills({
@@ -309,18 +303,25 @@ export class UpdateCommand {
       throw new Error(`No torcho-spec directory found at ${openspecPath}. Run 'tspec init' first.`);
     }
 
-    // 2. Read global config for profile/delivery.
+    // 2. Read global config for delivery and target the single tspec skill.
     const globalConfig = getGlobalConfig();
-    const profile = globalConfig.profile ?? 'core';
     const delivery: Delivery = globalConfig.delivery ?? 'both';
-    const profileWorkflows = withRouter(getProfileWorkflows(profile, globalConfig.workflows));
-    const desiredWorkflows = profileWorkflows.filter((workflow): workflow is (typeof SKILL_WORKFLOWS)[number] =>
-      (SKILL_WORKFLOWS as readonly string[]).includes(workflow)
-    );
+    const desiredWorkflows: readonly (typeof SKILL_WORKFLOWS)[number][] = [ROUTER_WORKFLOW];
     this.settledWorkflows = desiredWorkflows;
 
-    // 5. Find configured tools
-    const configuredTools = getConfiguredToolsForProfileSync(resolvedProjectPath, this.view);
+    // 5. Find configured tools (include listed tools that still hold only legacy skill dirs).
+    const baseConfiguredTools = getConfiguredToolsForProfileSync(resolvedProjectPath, this.view);
+    const legacyListedTools = readSkillToolList(resolvedProjectPath, this.view).filter((toolId) => {
+      if (baseConfiguredTools.includes(toolId)) return false;
+      const tool = AI_TOOLS.find((t) => t.value === toolId);
+      const ownDir = tool ? resolveSkillLinkDir(resolvedProjectPath, tool) : undefined;
+      if (!ownDir) return false;
+      return LEGACY_OPENSPEC_SKILL_NAMES.some((name) => {
+        const spot = path.join(ownDir, name);
+        return this.view.exists(spot) || this.view.linkTarget?.(spot) !== undefined;
+      });
+    });
+    const configuredTools = [...new Set([...baseConfiguredTools, ...legacyListedTools])];
 
 
     if (configuredTools.length === 0) {
@@ -362,14 +363,18 @@ export class UpdateCommand {
     const toolsUpToDate = toolStatuses.filter((s) => !toolsToUpdateSet.has(s.toolId));
 
     if (!this.force && toolsToUpdateSet.size === 0) {
-      // All tools are up to date
-      this.displayUpToDateMessage(toolStatuses);
+      const removedLegacyCount = await this.removeLegacySkillDirs(resolvedProjectPath, configuredTools);
+      if (removedLegacyCount > 0) {
+        this.log(chalk.dim(`Removed: ${removedLegacyCount} legacy skill directories`));
+      } else {
+        // All tools are up to date
+        this.displayUpToDateMessage(toolStatuses);
+      }
       await this.syncCopilotCloudFiles(resolvedProjectPath, configuredTools);
       await this.syncConfiguredHostAdapters(resolvedProjectPath, configuredTools);
 
-      // Still check for new tool directories and extra workflows
+      // Still check for new tool directories
       this.detectNewTools(resolvedProjectPath, configuredTools);
-      this.displayProfileNotes(resolvedProjectPath, configuredTools, desiredWorkflows, profile);
       this.displaySetupNotes(configuredTools);
       return;
     }
@@ -410,6 +415,11 @@ export class UpdateCommand {
     } else {
       removedDeselectedSkillCount += sharedInstall.removedSkillCount;
     }
+    removedSkillCount += await this.removeLegacySkillDirs(
+      resolvedProjectPath,
+      configuredTools,
+      sharedInstall.toolFailures
+    );
 
     for (const toolId of toolsToUpdate) {
       const tool = AI_TOOLS.find((t) => t.value === toolId);
@@ -456,8 +466,7 @@ export class UpdateCommand {
     // 13. Detect new tool directories not currently configured
     this.detectNewTools(resolvedProjectPath, configuredTools);
 
-    // 14. Display the profile notes
-    this.displayProfileNotes(resolvedProjectPath, configuredTools, desiredWorkflows, profile);
+    // 14. Display setup notes
     this.displaySetupNotes(configuredTools);
 
     // 15. List affected tools
@@ -728,107 +737,50 @@ export class UpdateCommand {
     }
   }
 
-  /**
-   * Prints the profile notes, in order, with one pointer at
-   * `openspec config profile` rather than three.
-   *
-   * Every note is evaluated: reading them as one short-circuited `||` chain
-   * would swallow whichever ran second.
-   */
-  private displayProfileNotes(
+  private async removeLegacySkillDirs(
     projectPath: string,
-    configuredTools: string[],
-    desiredWorkflows: readonly string[] | undefined,
-    profile: Profile
-  ): void {
-    const printedExtraNote = this.displayExtraWorkflowsNote(
-      projectPath,
-      configuredTools,
-      desiredWorkflows ?? []
-    );
-    const printedMissingCoreNote = this.displayMissingCoreWorkflowsNote(profile, desiredWorkflows);
-    this.displayOptionalWorkflowsNote(
-      configuredTools,
-      desiredWorkflows,
-      printedExtraNote || printedMissingCoreNote
-    );
-  }
+    toolIds: readonly string[],
+    toolFailures: ReadonlyMap<string, Error> = new Map()
+  ): Promise<number> {
+    const sharedDir = resolveSharedSkillsDir(projectPath);
+    const hasTspecSkill = this.view.exists(path.join(sharedDir, TSPEC_SKILL_NAME, 'SKILL.md'));
+    const targets = new Map<string, string>();
+    const tools = toolIds
+      .map((toolId) => AI_TOOLS.find((t) => t.value === toolId))
+      .filter((tool): tool is NonNullable<typeof tool> => tool !== undefined && toolSupportsSkills(tool));
 
-  /**
-   * Displays a note about extra workflows installed that aren't in the current profile.
-   */
-  private displayExtraWorkflowsNote(
-    projectPath: string,
-    configuredTools: string[],
-    profileWorkflows: readonly string[]
-  ): boolean {
-    const installedWorkflows = scanInstalledWorkflows(projectPath, configuredTools);
-    const profileSet = new Set(profileWorkflows);
-    const extraWorkflows = installedWorkflows.filter((w) => !profileSet.has(w));
-
-    if (extraWorkflows.length > 0) {
-      this.log(chalk.dim(`Note: ${extraWorkflows.length} extra ${extraWorkflows.length === 1 ? 'workflow' : 'workflows'} not in profile (use \`openspec config profile\` to manage)`));
-      return true;
+    if (tools.some(usesSharedSkills) && hasTspecSkill) {
+      targets.set(sharedDir, 'openspec');
     }
-    return false;
-  }
-
-  /**
-   * Point out core workflows a custom profile is missing, so releases that
-   * grow CORE_WORKFLOWS stay discoverable. Keep custom profiles user-owned;
-   * do not mutate them.
-   */
-  private displayMissingCoreWorkflowsNote(profile: Profile, workflows?: readonly string[]): boolean {
-    if (profile !== 'custom' || !workflows) {
-      return false;
+    for (const tool of tools) {
+      if (toolFailures.has(tool.value)) continue;
+      const ownDir = resolveSkillLinkDir(projectPath, tool);
+      if (ownDir && !targets.has(ownDir)) {
+        targets.set(ownDir, tool.value);
+      }
     }
 
-    const workflowSet = new Set(workflows);
-    const missing = CORE_WORKFLOWS.filter((workflow) => !workflowSet.has(workflow));
-
-    if (missing.length === 0) {
-      return false;
+    let removedCount = 0;
+    for (const [dir, tool] of targets) {
+      try {
+        FileSystemUtils.assertPathWithin(projectPath, dir);
+      } catch {
+        continue;
+      }
+      for (const name of LEGACY_OPENSPEC_SKILL_NAMES) {
+        const spot = path.join(dir, name);
+        try {
+          FileSystemUtils.assertPathWithin(projectPath, spot);
+        } catch {
+          continue;
+        }
+        if (this.view.exists(spot) || this.view.linkTarget?.(spot) !== undefined) {
+          await this.ops.removeDirectory(spot, tool);
+          removedCount++;
+        }
+      }
     }
-
-    const label = missing.length === 1 ? 'workflow' : 'workflows';
-    const pronoun = missing.length === 1 ? 'it' : 'them';
-    this.log(chalk.dim(`Note: Your custom profile is missing ${missing.length} core ${label}: ${missing.join(', ')}`));
-    this.log(chalk.dim(`Run \`openspec config profile\` to add ${pronoun}, or \`openspec config profile core\` to use the core set.`));
-    return true;
-  }
-
-  /**
-   * Fallback pointer to the workflows the profile leaves out.
-   *
-   * `update` already points at `openspec config profile` when files drift from
-   * the profile, and when a custom profile is missing core workflows. Neither
-   * fires for the default `core` profile, so the user `update` is most likely
-   * to be helping — the one who ran it because a command they read about never
-   * appeared — learns nothing (#1076). This covers that gap.
-   *
-   * Silent when another note already pointed at the same command, and when no
-   * tool is configured: adding workflows would write nothing there.
-   */
-  private displayOptionalWorkflowsNote(
-    configuredTools: string[],
-    workflows: readonly string[] | undefined,
-    alreadyPointedAtProfileConfig: boolean
-  ): void {
-    if (alreadyPointedAtProfileConfig || !workflows) {
-      return;
-    }
-
-    if (configuredTools.length === 0) {
-      return;
-    }
-
-    const note = formatOptionalWorkflowsNote(workflows);
-    if (!note) {
-      return;
-    }
-    for (const line of note) {
-      this.log(chalk.dim(line));
-    }
+    return removedCount;
   }
 
 }

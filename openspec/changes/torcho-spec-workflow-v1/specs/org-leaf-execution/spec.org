@@ -1,0 +1,21 @@
+#+TITLE: Spec Delta: org-leaf-execution
+
+* MODIFIED Requirements
+
+** Requirement: 只处理一种 Org 任务格式
+
+Org 任务清单 SHALL 显式声明 =#+TSPEC_TASK_MODEL:=，取值为 =leaf-v1= 或 =workflow-v1=，并与 Change 级 =.openspec.yaml= 的 =task_model= 一致；未声明 =task_model= 的 Change 视为 =leaf-v1=。两种模型都使用稳定 =:ID:= 与直属任务正文。新版 Org 任务命令不保留旧模式、旧编号选择器、旧描述小节、中文兼容别名或运行时迁移命令。独立 Markdown 工作流不受影响。
+
+*** Scenario: 创建唯一格式
+- *WHEN* 用户创建新的 Org 任务清单
+- *THEN* 清单写明模型声明，并且只有一套直属正文和任务身份语法
+
+*** Scenario: 拒绝旧格式而不尝试翻译
+- *GIVEN* 文件缺少模型声明，或含旧 =TASK_ID=、旧 =Description= 结构、纯分组或重复声明
+- *WHEN* 用户调用新版 Org 任务命令
+- *THEN* 报告无效结构和可定位的源位置，不猜测旧模式、不自动修改内容
+
+*** Scenario: 按 Change 声明选择模型
+- *GIVEN* 两个 Change 的 =.openspec.yaml= 分别声明 =task_model: leaf-v1= 与 =task_model: workflow-v1=
+- *WHEN* 用户对二者运行 =tspec task list=
+- *THEN* 两者都成功，输出的 =taskModel= 分别为 =leaf-v1= 与 =workflow-v1=，互不影响

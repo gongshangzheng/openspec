@@ -1,0 +1,92 @@
+#+TITLE: Design
+
+* Context
+
+本变更依据 ~proposal.org~ 固化的决策：workflow-v1 作为与 leaf-v1 显式 opt-in 共存的新任务模型进入设计，不删除 ~src/core/org-task-graph-*.ts~，不迁移任何现行 leaf-v1 Change。约束来自三处：
+
+- *代码现状*：~src/core/parsers/org-tasks.ts~ 中 ~OrgTaskModel~ 是单成员字面量联合，~parseOrgTaskModel~ 只接受 ~leaf-v1~；五个调度属性由 ~ORG_TASK_DISPATCH_KEYS~ 枚举；~src/core/org-task-graph.ts~ 把叶任务投影为 ~ready~ / ~blockedBy~ 与波次；~src/core/org-task-evidence.ts~ 以 ~:RESULT:~、~:CRITERIA_SHA256:~、~:RECORDED_AT:~ 三元组校验证据。
+- *协同变更*：~torcho-spec-fsms~（~item 177~）提供 ~fsms/<name>.mmd~ 的解析、~%% ADDED~ / ~%% MODIFIED~ / ~%% REMOVED~ delta 合并与整图检查；~torcho-spec-single-skill~（~item 178~）提供 Change 级 ~decisions.yaml~、~tspec decide <slug> --change <name> --reason <text>~、有限语义 slug 与必填 ~--reason~。两者均待实施，本变更的实施波次排在其后。
+- *历史参照*：旧分支 ~gongshangzheng/openspec-workflow-v1~ 只作属性命名与测试夹具参考；其替代策略与删除图模块的决定不继承。
+
+设计原则遵循 ~docs/design-principles-summary.org~：Agent 只提交不透明文本与小型语义 report-kind，机器推导身份、轮次与哈希；guard 用有限、互斥、穷尽的枚举；每个 machine 从每个可达状态可到 terminal。
+
+* Architecture & Module Breakdown
+
+** 模型分派层（~src/core/parsers/org-tasks.ts~、~src/core/change-metadata/schema.ts~）
+
+- ~OrgTaskModel~ 扩为 ~'leaf-v1' | 'workflow-v1'~。~parseOrgTaskModel~ 先读指令头值，再与 Change 元数据 ~task_model~ 比对；元数据缺省视为 ~leaf-v1~，二者不一致时抛出带两处位置的 ~OrgTaskParseError~。
+- 新增 ~:KIND:~ 抽屉属性，取值 ~task~（缺省）、~decision~、~gate~、~join~。缺省 ~task~ 使无 ~:KIND:~ 的标题在 workflow-v1 下的读取与 leaf-v1 完全一致。
+- 四类节点共用的读取面（~:ID:~、父子归属、~:DEPENDS_ON:~、五个调度属性、六个标题关键字、~Acceptance Criteria~ / ~Evidence~ 章节）全部复用现有函数；新增属性在 ~ORG_TASK_DISPATCH_KEYS~ 之外单列一张 ~ORG_WORKFLOW_NODE_KEYS~ 表，按 ~:KIND:~ 决定哪些键必需、哪些键禁止。
+
+** 任务级状态机（~openspec/changes/torcho-spec-workflow-v1/fsms/workflow-v1.mmd~）
+
+- 一个 Mermaid ~stateDiagram-v2~ 文件，首行声明 ~%% tspec-fsm: mode=full target=workflow-v1~（遵循 ~item 177~ 约定），描述 workflow-v1 任务从 ~TODO~ 到 ~DONE~ / ~CANCELLED~ / ~ABORTED~ 的状态拓扑，含 Decision 挂起（~DOING~ 到 ~WAITING~，裁决后回 ~DOING~）、Gate 三段放行（三段证据齐备才允许 ~DONE~）、回边计数（超过 ~:MAX_ROUNDS:~ 进 ~ABORTED~）与 Join 放行（入边满足 ~:JOIN_MODE:~ 才允许 ~DOING~）。
+- 遵循 ~item 177~ 的零重叠硬边界：该文件独占状态与迁移边拓扑，只被 ~item 177~ 的解析器与整图检查器读取；guard/effect 语义、错误码与 ~WHEN~/~THEN~ 验收场景独占于 ~specs/~；本变更不新增任何状态机解析代码。
+
+** Decision 选择节点（~src/core/org-task-execution.ts~、~src/commands/task.ts~）
+
+- 到达：当 ~:KIND: decision~ 的任务满足全部入边并经 ~task next --start~ 或 ~task start~ 开始时，写入侧调用 ~item 178~ 的 ~decisions.yaml~ 挂起写入函数，在 Change 目录内追加一条 ~pending~ 记录：~question~ 作为不透明展示文本原样取自任务直属正文（不被解析为控制流），~options~ 取 ~:OPTIONS:~ 中的有限语义 slug（遵循 ~item 178~ 校验：至少 3 字符、kebab-case 或 snake_case、含至少两个连续小写字母语义词，拒绝裸 ~A~/~B~/~C~ 与 UUID），~reason~ 取 ~:REASON:~（缺省为任务标题），~resume_state~ 取 ~:RESUME_STATE:~（缺省为 ~Executing~）。任务标题同时改为 ~WAITING~；该任务级状态与 Change 级阶段挂起互不重载。
+- 恢复：既有 ~tspec decide <slug> --change <name> --reason <text>~ 完成裁决后，~task next~ 读取该记录的 ~resolved~ slug，把 Decision 任务改回 ~DOING~；分支选择通过 ~:BRANCH_<slug>:~ 属性（值为逗号分隔的下游 ~:ID:~）实现：未被选中的分支下所有 ~TODO~ 叶任务转为 ~CANCELLED~ 并追加一条 ~decision: <slug>~ 的取消记录。
+- 边界：本模块不读写第二个决策文件，不定义第二个裁决命令，零 ~torcho~ 依赖；接入 ~torcho~ 时单向映射为 ~NodeState::Waiting~（~waitReason = needs_authority~，~waitOwner = Principal~）。
+
+** Gate 门禁节点（~src/core/org-task-evidence.ts~、~src/core/org-task-execution.ts~）
+
+- 三段放行各对应一条证据记录，以 ~:STAGE:~ 属性区分：~auto~（由 ~:CHECK:~ 声明的命令产生，命令退出码 0 记 ~pass~）、~independent~（要求 ~:RECORDER:~ 与被守护交付叶任务的 ~:DRIVER:~ 不同）、~manual~（要求 ~--reason~ 非空）。三条记录齐备且均为 ~pass~ 才允许 ~task done~。
+- 下游阻塞：Gate 未 ~DONE~ 前，其全部下游在 ~ready~ / ~blockedBy~ 快照中报告 ~gate_pending~ 原因，并附带已完成与缺失的段名。
+
+** Revision Loop 回边（~src/core/org-task-graph.ts~、~src/core/org-task-evidence.ts~）
+
+- 回边用 ~:REVISITS: <target-id>~ 声明，表示「本任务不通过时回到 ~target-id~」。与 ~:DEPENDS_ON:~ 不同，回边不参与环检测报错，而是形成受控循环；每个回边目标任务携带 ~:ROUND:~ 计数器属性，由写入侧维护，作者只读。
+- 终止：~:MAX_ROUNDS: <n>~ 或 ~:UNTIL: <expression>~ 必须二选一；~:UNTIL:~ 求值为 ~true~ 时循环正常结束，不再触发回边。~:MAX_ROUNDS:~ 超过 ~n~ 且仍无有效 ~pass~ 证据时，目标任务进入 ~ABORTED~ 并追加一条 ~revision_exhausted~ 记录，停止自动回边并等待人工处理。
+
+** Join 汇合节点（~src/core/org-task-graph.ts~）
+
+- ~:KIND: join~ 的任务使用 ~:DEPENDS_ON:~ 指向并行分支节点作为分支集合。~:JOIN_MODE: all~ 要求全部分支 ~DONE~ 或 ~CANCELLED~；~:JOIN_MODE: best_of_n~ 要求任一分支有效 ~DONE~，放行时同次写入把其余 ~DOING~ / ~TODO~ 分支改为 ~CANCELLED~ 并追加 ~join_best_of_n~ 取消记录。
+- 波次计算（~src/core/org-task-graph.ts~ 中的 ~groupOrgTaskWaves~ 与 ~src/core/org-task-graph-waves.ts~ 中的 ~computeOrgTaskGraphWaves~）把 Join 节点视为互斥点：Join 与其任一分支不同波。
+
+** CLI 与校验（~src/commands/task.ts~、~src/commands/validate.ts~、~src/core/validation/validator.ts~）
+
+- 新增只读子命令 ~tspec task model --change <name> [--json]~，返回 ~task_model~、指令头值与一致性结论。
+- ~tspec validate~ 在 Change 级增加一项检查：~task_model~ 与指令头一致；不一致为 ~ERROR~。
+- ~task graph~ 的 JSON 输出新增 ~edges[].kind~，取值 ~parent~ / ~depends_on~ / ~revisits~；Mermaid 与 SVG 渲染为回边使用虚线。
+
+** 文件职责一览
+
+| 文件 | 职责 |
+|---|---|
+| ~src/core/change-metadata/schema.ts~ / ~index.ts~ | ~task_model~ 可选键的解析、校验与缺省 |
+| ~src/core/parsers/org-tasks.ts~ | ~OrgTaskModel~ 联合、~:KIND:~ 与 ~ORG_WORKFLOW_NODE_KEYS~、声明一致性校验 |
+| ~openspec/changes/torcho-spec-workflow-v1/fsms/workflow-v1.mmd~ | 任务级状态机拓扑（~%% tspec-fsm: mode=full target=workflow-v1~，由 ~item 177~ 消费） |
+| ~schemas/spec-driven-org/schema.yaml~ / ~templates/tasks.org~ | ~tasks.org~ 指令文本与模板补充 workflow-v1 |
+| ~src/core/org-task-graph.ts~ / ~org-task-graph-waves.ts~ / ~org-task-graph-mermaid.ts~ / ~org-task-graph-svg.ts~ | 回边、汇合边、Gate 阻塞原因、Join 互斥点与虚线渲染 |
+| ~src/core/org-task-evidence.ts~ | Gate 三段证据校验、回边轮次记录 |
+| ~src/core/org-task-execution.ts~ | Decision 挂起触发、恢复、分支取消与 ~best_of_n~ 分支取消 |
+| ~src/core/org-task-editor.ts~ | ~task create~ / ~edit~ 对四种节点的属性写入与 ~:ROUND:~ 保护 |
+| ~src/core/validation/validator.ts~ | ~task_model~ 一致性检查与四种节点结构校验 |
+| ~src/commands/task.ts~ / ~src/commands/validate.ts~ | ~task model~、~task gate~、~task revise~ 子命令与校验输出接线 |
+
+* Technical Trade-offs
+
+- *Change 级 ~.openspec.yaml~ 而非规划根 ~config.yaml~*：opt-in 放在 Change 级，使同一仓库内 leaf-v1 与 workflow-v1 Change 并存而互不影响；规划根级默认值留作 Open Question。否决「仅靠指令头」的理由是：指令头只在 ~tasks.org~ 存在后才可见，而 ~tspec validate~ 与 ~task model~ 需要在 ~tasks.org~ 缺失时也能报告模型。
+- *复用 ~decisions.yaml~ 而非新建任务级决策文件*：~item 178~ 已定义挂起、恢复、slug 与 ~--reason~ 校验；本变更只在任务级增加触发与恢复映射。否决新建文件的理由是避免两套决策格式与两条裁决命令。
+- *状态机只在 ~fsms/<name>.mmd~*：否决在 TypeScript 内以枚举重写任务级转移表的理由是 ~item 177~ 已提供解析与整图检查，重复实现会产生两份真源。
+- *回边不计入环检测报错*：否决「回边即环错误」的理由是修订回边是受控循环，设计原则要求循环用有限计数器界定，因此以 ~:MAX_ROUNDS:~ 或 ~:UNTIL:~ 界定并单列 ~revisits~ 边种类。
+- *~best_of_n~ 取消记录保留原文*：与既有 ~task cancel~ 语义一致，便于审计；清理需求留作 Open Question。
+- *不实现 ~service~ / ~watch~ / ~loop~ / ~template~*：这些节点种类的生命周期超出一次性 Change，属于 ~torcho~ 运行侧；旧分支的这部分设计不继承。
+
+* Risks & Boundaries
+
+- *实施顺序依赖*：本变更的实施波次排在 ~item 177~ 与 ~item 178~ 合入之后；若两者延期，本变更的 Decision 与状态机模块无法验收。缓解：Wave 0 只包含不依赖二者的解析与元数据任务。
+- *与 ~torcho-spec-rebrand~ 的指令头更名*：~item 176~ 已合入 main，本变更的指令头使用 ~#+TSPEC_TASK_MODEL:~ 前缀；仓内既有 Change 的 ~tasks.org~ 仍带旧指令头，与本变更无关。
+- *Gate 独立验收的身份判定*：宿主无身份信息时 ~:RECORDER:~ 与 ~:DRIVER:~ 比对退化为空，此时人工放行段必填；该退化路径在 specs 中显式写出。
+- *回边表达的边界*：一条任务只能声明一条 ~:REVISITS:~；回边目标必须是同一 Change 内的任务，且不得指向自身的后代（会形成父子环）。
+- *跨平台路径与 CI 校验*：所有涉及 ~decisions.yaml~、~tasks.org~、~fsms/workflow-v1.mmd~ 与 ~:CHECK:~ / 报告文件的路径拼接与边界检查均使用 ~path.join()~ 与 ~path.resolve()~，保留 CRLF/BOM 原字节，并在 Wave 3 纳入 Windows CI 与跨平台集成测试。
+- *并行实施边界*：按文件独占域拆分为 4 个互斥波次（与 ~tasks.org~ 一致），同波次内零文件冲突：
+  - Wave 0（零 ~item 177~ / ~178~ 依赖）：~change-metadata/schema.ts,index.ts~、~parsers/org-tasks.ts~、~fsms/workflow-v1.mmd~、~schemas/spec-driven-org/schema.yaml,templates/tasks.org~。
+  - Wave 1：~org-task-graph*.ts~（图、波次、Mermaid/SVG）、~org-task-evidence.ts~、~org-task-execution.ts~、~org-task-editor.ts~、~validation/validator.ts~。
+  - Wave 2：~commands/task.ts~、~commands/validate.ts~。
+  - Wave 3：模型与 CLI 单元测试、workflow-v1 端到端集成测试、跨平台与 Windows CI 验证。
+
+* Open Questions
+
+- 见 ~proposal.org~ 的 Open Questions；本设计不新增未决项。
