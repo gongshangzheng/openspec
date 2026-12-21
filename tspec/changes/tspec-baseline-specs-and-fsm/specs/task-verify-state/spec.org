@@ -15,9 +15,9 @@
 - *AND* ~tspec task graph --format mermaid~ 与 SVG、HTML 输出为该节点显示 ~VERIFY~ 样式与图例
 
 *** Scenario: 旧清单缺少 VERIFY
-- *GIVEN* 一个旧清单声明 ~#+TODO: TODO DOING | DONE~ 而未包含 ~VERIFY~
-- *WHEN* 用户读取该任务清单
-- *THEN* 系统仍可读取既有状态，并在任务进入待验收流程前要求清单包含 ~VERIFY~ 关键字
+- *GIVEN* 一个旧清单声明 ~#+TODO: TODO DOING | DONE CANCELLED~ 且包含一个 ~VERIFY~ 叶任务
+- *WHEN* 用户读取该任务清单或执行 ~tspec task submit~、~accept~、~reject~
+- *THEN* 解析器接受声明中合法的关键字并读取 ~VERIFY~ 叶任务状态，不改写 ~#+TODO:~ 声明；当前代码不因清单缺少 ~VERIFY~ 关键字而拒绝验收流转，该缺失守卫已登记为后续对齐项
 
 ** Requirement: 提交、验收与打回命令
 

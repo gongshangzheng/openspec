@@ -101,16 +101,17 @@
 - 制品与 FSM 路径：~openspec/~ 规划目录回退、~models/~ 目录、~model.mmd~ 文件名、~%% openspec-model:~ 文件头；替换为 ~tspec/~、~fsms/<name>.mmd~ 与 ~%% tspec-fsm:~。
 - Skill：~opsx-apply~、~opsx-archive~、~opsx-bulk-archive~、~opsx-onboard~、~opsx-update~、~opsx-verify~ 与 ~specs-sync~ 由单一 ~tspec~ skill 取代。
 
-** 后续对齐项：tester 角色统一改名为 verifier
+** 后续对齐项
 
-既有变更 ~tspec/changes/task-verify-state~ 与 ~src/commands/workflow/role-contract.ts~ 中仍保留 ~tester~ 角色，并且当前 ~WORKFLOW_ROLES~ 同时列出 ~verifier~ 与 ~tester~。本变更不修改业务源码或既有变更，只把“将既有 ~task-verify-state~ 与 ~src/commands/workflow/role-contract.ts~ 中的 ~tester~ 统一改名为 ~verifier~”登记为 ~tasks.org~ 中任务 6 的后续对齐项；后续任务需同步 ~tspec~ CLI 的 ~--role~ 枚举、Pi 工具 schema、schema 模板、skill 提示与相关测试，并在改完后运行相关校验。
+- tester 角色统一改名为 verifier：既有变更 ~tspec/changes/task-verify-state~ 与 ~src/commands/workflow/role-contract.ts~ 中仍保留 ~tester~ 角色，并且当前 ~WORKFLOW_ROLES~ 同时列出 ~verifier~ 与 ~tester~。本变更不修改业务源码或既有变更，只把“将既有 ~task-verify-state~ 与 ~src/commands/workflow/role-contract.ts~ 中的 ~tester~ 统一改名为 ~verifier~”登记为 ~tasks.org~ 中任务 6 的后续对齐项；后续任务需同步 ~tspec~ CLI 的 ~--role~ 枚举、Pi 工具 schema、schema 模板、skill 提示与相关测试，并在改完后运行相关校验。
+- TODO 清单缺少 ~VERIFY~ 关键字的守卫：当前解析器只在 ~#+TODO:~ 声明为空、出现未知关键字、重复或位于首个标题之后时报错，对省略 ~VERIFY~ 的旧清单（如 ~#+TODO: TODO DOING | DONE CANCELLED~）仍接受其中合法的关键字并读取 ~VERIFY~ 叶任务；~submit~、~accept~、~reject~ 也不检查声明中是否包含 ~VERIFY~。本变更不修改业务源码，将“在 TODO 清单缺少 ~VERIFY~ 关键字时拒绝进入或接受验收流转”登记为 ~tasks.org~ 中任务 7 的后续对齐项。
 
 ** 全局 FSM 的模块内容
 
 ~tspec/fsms/tspec-workflow.mmd~ 是单个 ~stateDiagram-v2~ 文件，使用简单状态与互不相同的 ~(source, target)~ 边，避免并行边警告。它包含三组状态与迁移：
 
 - Change 生命周期：~ChangeProposed~、~ChangeValidating~、~ChangeReady~、~ChangeExecuting~、~ChangeRevising~、~ChangeArchived~，由 ~init_change~ 进入，经 ~validate_change~、~apply_change~、~update_change~、~finish_revision~、~archive_change~ 与终态迁移 ~close_archived~ 连接。
-- Task 状态机：~TODO~、~DOING~、~VERIFY~、~DONE~、~WAITING~、~CANCELLED~、~ABORTED~，覆盖 ~start_task~、~submit_task~、~accept_task~、~reject_task~、~resume_decision~、~unstart_task~、~cancel_task~、~abort_task~、~reopen_task~ 与终态迁移。~suspend_decision~ 同时支持 ~TODO --> WAITING~（对齐 ~src/core/org-task-execution.ts~ 中决策任务的 ~TODO~ 或 ~DOING~ 均可悬挂）与 ~DOING --> WAITING~；~CANCELLED~ 可由未完成状态取消进入，~ABORTED~ 由未完成状态中止进入，并分别保留返回 ~TODO~、~DOING~ 或转 ~CANCELLED~ 的后续路径。
+- Task 状态机：~TODO~、~DOING~、~VERIFY~、~DONE~、~WAITING~、~CANCELLED~、~ABORTED~，覆盖 ~start_task~、~submit_task~、~accept_task~、~reject_task~、~resume_decision~、~unstart_task~、~cancel_task~、~abort_task~、~reopen_task~ 与终态迁移。~suspend_decision~ 同时支持 ~TODO --> WAITING~（对齐 ~src/core/org-task-execution.ts~ 中决策任务的 ~TODO~ 或 ~DOING~ 均可悬挂）与 ~DOING --> WAITING~；~CANCELLED~ 可由未完成状态取消进入且是终态（仅有 ~CANCELLED --> [*]~ 出口），~ABORTED~ 可由未完成状态中止进入，并且只有 ~ABORTED~ 可返回 ~TODO~ 或 ~DOING~，或转 ~CANCELLED~。
 - Decision 节点：~DecisionPending~ 与 ~DecisionResolved~，由 ~suspend_change_decision~ 与 ~resolve_decision~ 连接，并由 ~close_decision~ 结束。
 
 每个非终态状态都有出边，全部状态从 ~[*]~ 可达，同一 ~(source, event, guard)~ 只对应一个目标状态，满足 ~src/core/model/state-machine-checker.ts~ 的结构检查。

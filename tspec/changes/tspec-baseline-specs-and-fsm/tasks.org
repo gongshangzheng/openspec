@@ -38,9 +38,9 @@ openspec/specs 目录已移除；tspec spec list --json 的能力清单与迁移
 :PROPERTIES:
 :ID: fda1f57d-66a6-4c17-8a48-f2ba112e0236
 :END:
-核对 tspec/fsms/tspec-workflow.mmd 覆盖 Change 生命周期、Task TODO/DOING/VERIFY/DONE/WAITING、submit/accept/reject 与 Decision 节点，并确认 torcho-viewer 全局 FSM 视图按目录读取该文件。
+核对 tspec/fsms/tspec-workflow.mmd 覆盖 Change 生命周期、Task TODO/DOING/VERIFY/DONE/WAITING/CANCELLED/ABORTED、submit/accept/reject 与 Decision 节点；确认 CANCELLED 为终态仅 --> [*]，只有 ABORTED 可返回 TODO 或 DOING 或转 CANCELLED，并确认 torcho-viewer 全局 FSM 视图按目录读取该文件。
 ** Acceptance Criteria
-tspec fsm list --json 列出 tspec-workflow；tspec fsm show tspec-workflow --json 返回完整状态与迁移；torcho-viewer 全局 FSM 视图显示同一张图；若 viewer 期望其他目录，记录差异并同步两份 FSM 文件。
+tspec fsm list --json 列出 tspec-workflow；tspec fsm show tspec-workflow --json 返回完整状态与迁移且 CANCELLED 只有 --> [*] 出口、ABORTED 有返回 TODO/DOING 或转 CANCELLED 的迁移；torcho-viewer 全局 FSM 视图显示同一张图；若 viewer 期望其他目录，记录差异并同步两份 FSM 文件。
 * TODO 将 tester 角色统一改名为 verifier
 :PROPERTIES:
 :ID: 2e6124d5-ff8b-46a4-8a45-0db234132646
@@ -48,3 +48,10 @@ tspec fsm list --json 列出 tspec-workflow；tspec fsm show tspec-workflow --js
 将既有 tspec/changes/task-verify-state 的制品与 src/commands/workflow/role-contract.ts 中并列保留的 tester 角色统一改名为 verifier，并同步 CLI --role 枚举、Pi 工具 schema、schema 模板、skill 提示与相关测试。
 ** Acceptance Criteria
 src/commands/workflow/role-contract.ts 的 WORKFLOW_ROLES 只保留 verifier 而不再包含 tester；tspec/changes/task-verify-state 的 proposal、design、specs 与 tasks 中相关角色表述统一为 verifier；CLI --role、Pi 工具 schema、schema 模板与测试同步更新；tspec change validate task-verify-state --strict 通过。
+* TODO 在 TODO 清单缺少 VERIFY 关键字时守卫验收流转
+:PROPERTIES:
+:ID: ad41d7ca-c562-424c-9f38-ba82432d0471
+:END:
+当前解析器对省略 VERIFY 的旧 #+TODO 清单仍接受合法关键字并读取 VERIFY 叶任务，submit/accept/reject 也不检查声明是否包含 VERIFY。为该缺失守卫补充实现与测试：当变更清单的 #+TODO 声明未包含 VERIFY 时拒绝 submit/accept/reject 验收流转并给出补全指令的修复提示。
+** Acceptance Criteria
+原生 #+TODO 声明缺少 VERIFY 时，tspec task submit、accept 与 reject 以非零状态退出且任务保持原状态；规范声明 #+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED 不受影响；相关解析与编辑器测试覆盖该守卫并通过；tspec change validate --strict --full 通过。
