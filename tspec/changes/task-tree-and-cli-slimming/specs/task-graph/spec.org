@@ -1,0 +1,80 @@
+#+TITLE: task-graph Specification Delta
+
+* Purpose
+
+定义任务树只读命令、短句柄选择器与保留的任务图内部只读数据接口。
+
+* ADDED Requirements
+
+** Requirement: 任务只读命令收敛为 next、tree、show
+
+面向模型的任务树读取入口 SHALL 只包含 ~tspec task next~、~tspec task tree [id] [--depth <n>]~ 与 ~tspec task show <id>~。~tspec task list~、~tspec task current~ 与 ~tspec task graph~ SHALL 作为未知子命令被拒绝且不写入任何文件。~tspec task ready~、~tspec task check-id~ 与 ~tspec task model~ 是交付校验命令，不属于任务树读取入口。
+
+*** Scenario: list、current 与 graph 被拒绝
+- *GIVEN* 一个含 ~tasks.org~ 的变更
+- *WHEN* 用户执行 ~tspec task list --change <name>~、~tspec task current --change <name>~ 或 ~tspec task graph --change <name>~
+- *THEN* CLI 以非零状态退出并报告未知命令，~tasks.org~ 字节不变
+
+*** Scenario: 任务只读入口帮助
+- *WHEN* 用户执行 ~tspec task --help~
+- *THEN* 只读子命令清单只含 ~next~、~tree~、~show~，不含 ~list~、~current~、~graph~
+
+** Requirement: task tree 的深度与子树范围
+
+~tspec task tree [id] [--depth <n>]~ SHALL 按文档树读取任务并以顶层为默认范围。省略 ~--depth~ 时深度 SHALL 为 ~1~，只显示所选根的当前层；~--depth <n>~ SHALL 接受正整数并按层展开到第 ~n~ 层。传入 ~<id>~ 时 SHALL 只读取该任务为根的子树，其他分支不出现；省略 ~<id>~ 时 SHALL 列出全部顶层任务。输出 SHALL 为只读，不修改 ~tasks.org~ 或仓内图缓存。
+
+*** Scenario: 默认顶层列表
+- *GIVEN* 含顶层任务与子任务的 ~tasks.org~
+- *WHEN* 用户执行 ~tspec task tree --change <name> --json~ 且不传 ~--depth~
+- *THEN* JSON 的 ~depth~ 为 1，~nodes~ 只含顶层任务，有子任务的节点含 ~childCount~ 且不含 ~children~，~tasks.org~ 不变
+
+*** Scenario: 指定深度展开
+- *GIVEN* 含顶层任务与两层子任务的 ~tasks.org~
+- *WHEN* 用户执行 ~tspec task tree --change <name> --depth 2 --json~
+- *THEN* 顶层节点含 ~children~ 数组并列出其直接子任务，更深层不出现
+
+*** Scenario: 只展开指定子树
+- *GIVEN* 两个顶层任务 A、B，A 有子任务 A1
+- *WHEN* 用户执行 ~tspec task tree <A 的句柄或短 ID> --depth 2 --change <name> --json~
+- *THEN* ~focus~ 指向 A 的句柄，~nodes~ 只含 A 与 A1，B 不出现
+
+*** Scenario: 非法深度与未知选择器
+- *WHEN* 用户执行 ~tspec task tree --depth 0 --change <name>~ 或传入不存在或歧义的选择器
+- *THEN* CLI 以非零状态退出并给出原因，不写入文件
+
+** Requirement: 模型侧短句柄与短 ID 选择器
+
+任务读取命令 ~task tree~、~task next~ 与 ~task show~ 的默认文本与 ~--json~ 输出 SHALL 使用文档位置句柄（如 ~1.2~）与短 ID，不出现 36 字符完整 UUID。短 ID SHALL 是任务 Org ~:ID:~ 在变更内唯一的最短前缀，至少 8 个字符；同前缀冲突时 SHALL 按确定规则延长到唯一。完整 UUID SHALL 只在显式 ~--full~ 输出或 Org 源文件中出现。~task tree~、~task show~ 与 ~task next~ 的选择器 SHALL 接受位置句柄、短 ID（可带 ~id:~ 前缀）与完整 ~id:<uuid>~；歧义短前缀 SHALL 以非零状态拒绝并列出候选句柄。任务持久身份 SHALL 仍是 Org ~:ID:~ 中的完整 UUID，短句柄与短 ID 不写入 ~tasks.org~。
+
+*** Scenario: 默认输出不含完整 UUID
+- *GIVEN* 含 36 字符 ~:ID:~ 的 ~tasks.org~
+- *WHEN* 用户执行 ~tspec task tree --change <name> --json~ 或 ~tspec task show <handle> --change <name> --json~
+- *THEN* 输出含位置句柄与至少 8 字符的短 ID，不出现完整 36 字符 UUID；传入 ~--full~ 时完整 UUID 可见
+
+*** Scenario: 短句柄与短 ID 解析
+- *GIVEN* 一个位置为 ~1.2~ 且短 ID 前缀为 ~abcdef12~ 的任务
+- *WHEN* 用户分别执行 ~tspec task show 1.2 --change <name> --json~、~tspec task show abcdef12 --change <name> --json~ 与 ~tspec task show id:abcdef12 --change <name> --json~
+- *THEN* 三个选择器解析到同一任务并输出相同句柄
+
+*** Scenario: 歧义短前缀被拒绝
+- *GIVEN* 两个任务的完整 UUID 共享相同的 8 字符前缀
+- *WHEN* 用户用该共同前缀作为选择器执行 ~tspec task show~
+- *THEN* 命令以非零状态退出并列出两个候选的句柄与短 ID，不修改文件
+
+*** Scenario: task next 使用短标识
+- *GIVEN* 存在可推进的叶任务
+- *WHEN* 用户执行 ~tspec task next --change <name> --json~
+- *THEN* 输出的任务标识使用位置句柄与短 ID，不出现完整 UUID
+
+** Requirement: 任务图内部只读数据接口
+
+系统 SHALL 保留任务图只读数据接口供 ~torcho-viewer~ 与 ~torcho-core~ 准入调度消费。接口 SHALL 从 ~tasks.org~ 派生节点、边、状态、摘要与诊断，返回完整任务 ~:ID:~，不修改 ~tasks.org~，也不在仓库内创建或读取 ~task-graph.json~。CLI SHALL 不再提供 ~tspec task graph~；顶层面向人的 ~tspec graph~ 与内部消费方 SHALL 共用该只读接口。
+
+*** Scenario: 内部接口返回完整图数据
+- *GIVEN* 含依赖边与父子任务层级的变更
+- *WHEN* 内部调用读取任务图只读接口
+- *THEN* 返回含完整 ~:ID:~、状态、父子关系与依赖关系的节点、边、摘要与诊断，且 ~tasks.org~ 与仓库内没有新增文件
+
+*** Scenario: task graph CLI 移除后内部接口仍支撑渲染
+- *WHEN* 用户执行 ~tspec task graph --change <name>~
+- *THEN* CLI 以未知子命令非零退出；顶层 ~tspec graph~ 与内部接口仍可从同一只读接口读取相同图数据

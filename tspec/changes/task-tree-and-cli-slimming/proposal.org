@@ -1,0 +1,55 @@
+#+TITLE: Proposal
+
+* Why
+
+面向模型的任务读取与规格读取命令当前返回过多原文与标识。~tspec task list~ 与 ~tspec task show~ 默认输出 36 字符完整 UUID，~tspec task graph~ 输出整张依赖图，模型为确认层级或状态需要读取大量与当前决策无关的内容。~tspec spec show~ 默认回显整份规格，~tspec change show~ 默认回显整份提案，~tspec fsm show~ 默认回显全部转移边，~tspec instructions~ 默认回显完整规则、模板与上下文，这些输出同样挤占模型上下文。
+
+模型侧只读任务入口过多还会造成无效路径：~task list~、~task current~ 与 ~task tree~ 功能重叠，~task graph~ 是面向图渲染的诊断入口，不应作为模型读取任务树的常规步骤。~torcho-viewer~ 与 ~torcho-core~ 需要的图数据属于内部只读接口，保留接口即可满足消费方，无需继续暴露模型 CLI 子命令。
+
+* What Changes
+
+- 新增 ~tspec task tree [id] [--depth <n>]~，默认 ~--depth 1~ 即顶层任务列表；传入 ~<id>~ 时只读取该任务为根的子树。~tspec task list~ 由该命令合并替代，~tspec task current~ 与 ~tspec task graph~ 从 CLI 移除。
+- 收敛模型侧任务树只读入口为三项：~tspec task next~、~tspec task tree [id] [--depth <n>]~、~tspec task show <id>~。~task ready~、~task check-id~ 与 ~task model~ 保留为交付校验命令，不属于任务树读取入口。
+- 任务读取命令默认使用文档位置句柄（例如 ~1.2~）与短 ID，短 ID 是任务 Org ~:ID:~ 在变更内唯一的最短前缀且至少 8 个字符；选择器接受位置句柄、短 ID 与完整 ~id:<uuid>~，完整 36 字符 UUID 仅在显式 ~--full~ 输出或 Org 源文件中出现。短句柄与短 ID 不写入 ~tasks.org~。
+- 移除 ~tspec task graph~ 的 CLI 入口及其文本、Mermaid、SVG、HTML 渲染选项；保留底层内部只读任务图数据接口供 ~torcho-viewer~ 与 ~torcho-core~ 准入调度消费，顶层面向人的 ~tspec graph~ 继续使用同一接口。
+- ~tspec spec show <id>~ 默认只输出 Requirement 标题目录；传入 ~--req <name>~ 展开单个需求及其场景，传入 ~--full~ 展开全部正文。数值型 ~--requirement~、~--requirements~ 与 ~--no-scenarios~ 作为未知选项被拒绝。
+- ~tspec change show <name>~ 默认只输出摘要与小节标题；传入 ~--full~ 输出完整正文与完整 delta。显式 ~--diff~ 保持按需求输出差异。
+- ~tspec fsm show <name>~ 默认只输出状态清单与状态/转移计数；传入 ~--state <id>~、~--event <name>~ 或 ~--full~ 才展开相应转移边。
+- ~tspec instructions [artifact]~ 默认压成一行短指引加按需展开路径，覆盖 artifact、~apply~ 与 ~archive~ 分支；传入 ~--full~ 才展开完整规则、模板与上下文。
+- 上述接口收敛为破坏性变更：移除的任务子命令与旧展开选项按未知命令或未知选项拒绝，不提供兼容开关或旧输出回退。
+- 本变更只编写规划制品、delta 规格与任务清单；代码、技能、schema 指令、Pi 集成与文档的同步修改列入后续任务执行，本变更不修改 ~src/~。
+
+* Non-Goals
+
+- 不在本变更修改 ~src/~、测试、技能模板、schema 或文档，不运行实现构建。
+- 不实现 ~torcho-viewer~ 或 ~torcho-core~ 的调度与图展示逻辑，只在规格与设计中固定内部只读数据接口的职责边界。
+- 不删除顶层面向人的 ~tspec graph~ 命令，也不改变其浏览器服务职责。
+- 不改变 Org ~:ID:~ 的持久 UUID 身份规则、任务状态机或 ~:DEPENDS_ON:~ 依赖语义。
+- 不恢复已退役命令、选项或提供旧输出兼容模式。
+- 不改变写命令的参数、预览哈希与原子写入语义。
+
+* Capabilities
+
+** New Capabilities
+
+- ~task-graph~
+- ~single-skill-and-cli-contract~
+
+当前规划根的 ~tspec/specs/~ 为空；本变更以 ~ADDED Requirements~ delta 为上述两个能力增加需求，与 ~tspec/changes/tspec-baseline-specs-and-fsm/proposal.org~ 规划的同名能力衔接。
+
+** Modified Capabilities
+
+本变更不修改已落盘的 ~tspec/specs/~ 能力，因为当前基线规格尚未归档。
+
+* Impact
+
+- CLI 入口：~src/cli/commands/task.ts~、~src/cli/commands/spec.ts~、~src/cli/commands/change.ts~、~src/cli/index.ts~ 与 ~src/core/completions/command-registry.ts~ 需要注册 ~task tree~、移除 ~task list~、~task current~、~task graph~，并为读取命令增加 ~--full~、~--req~、~--state~、~--event~ 等展开入口。
+- 任务读取与内部接口：~src/core/org-task-identity.ts~ 需要派生位置句柄与短 ID 解析；~src/commands/task.ts~ 需要实现任务树输出并保留任务图内部只读数据入口；~src/core/org-task-graph.ts~ 及其存储适配保持只读投影能力。
+- 大输出命令：~src/commands/spec.ts~、~src/commands/show.ts~、~src/commands/change.ts~、~src/commands/fsm.ts~ 与 ~src/commands/workflow/instructions.ts~ 的默认输出和 JSON 形状改变，旧展开选项退役。
+- 模型指引与消费方：~skills/tspec/SKILL.md~、~src/core/templates/skill-templates.ts~、~schemas/spec-driven-org/schema.yaml~、~src/integrations/pi/adapter.ts~ 与 CLI 文档中的命令示例需要改用新的只读入口与展开选项。
+- 破坏性影响：依赖 ~task list~、~task current~、~task graph~ 或旧展示选项的脚本与提示必须改用 ~task tree~、~task next~、~task show~ 或显式 ~--full~；外部调用方继续通过内部只读数据接口获取完整 UUID 图数据。
+
+* Open Questions
+
+- ~torcho-viewer~ 与 ~torcho-core~ 位于独立仓库时，内部只读数据接口以库导入还是只读数据文件交接，需要在消费方仓库确认；本变更只固定接口的数据形状、只读语义与不写仓库内缓存的约束。
+- 与 ~tspec/changes/tspec-baseline-specs-and-fsm~ 的归档先后顺序待基线变更执行时确认；本变更的同名能力 delta 以新增需求方式追加，不修改该变更中的现有需求名称。

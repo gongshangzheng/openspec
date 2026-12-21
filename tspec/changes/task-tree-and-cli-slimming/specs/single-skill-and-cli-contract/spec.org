@@ -1,0 +1,89 @@
+#+TITLE: single-skill-and-cli-contract Specification Delta
+
+* Purpose
+
+定义 ~spec show~、~change show~、~fsm show~ 与 ~instructions~ 的默认精简输出及显式展开入口。
+
+* ADDED Requirements
+
+** Requirement: spec show 默认只列 Requirement 目录
+
+~tspec spec show <id>~ SHALL 默认只输出规格标识与 Requirement 标题目录，不输出需求正文与场景正文。只有传入 ~--req <name>~ 或 ~--full~ 时才展开正文：~--req <name>~ 展开名称匹配的单个需求及其场景，~--full~ 展开全部需求与场景。~--json~ 遵守同一默认与展开规则。未知 ~--req~ 名称 SHALL 以非零状态退出并列出可用需求名称。旧的数值型 ~--requirement~、~--requirements~ 与 ~--no-scenarios~ 选项 SHALL 作为未知选项被拒绝。
+
+*** Scenario: 默认目录输出
+- *GIVEN* 含多个需求与长场景正文的 ~spec.org~
+- *WHEN* 用户执行 ~tspec spec show <id>~ 或 ~tspec spec show <id> --json~
+- *THEN* 文本只列需求名称目录，JSON 只含标识、需求数量与需求名称数组，输出不含需求正文或场景正文
+
+*** Scenario: --req 展开单个需求
+- *WHEN* 用户执行 ~tspec spec show <id> --req <需求名称> --json~
+- *THEN* 输出只含该需求的正文与场景，不含其他需求
+
+*** Scenario: --full 展开全部正文
+- *WHEN* 用户执行 ~tspec spec show <id> --full~
+- *THEN* 输出包含全部需求的正文与全部场景
+
+*** Scenario: 未知需求名称与退役选项被拒绝
+- *WHEN* 用户执行 ~tspec spec show <id> --req <不存在名称>~ 或 ~tspec spec show <id> --requirements~
+- *THEN* CLI 以非零状态退出并报告未知需求名称或未知选项，不写入文件
+
+*** Scenario: Windows 路径下的 spec show
+- *GIVEN* 规划根路径使用 Windows 分隔符
+- *WHEN* 用户执行 ~tspec spec show <id> --json~ 与 ~tspec spec show <id> --full~
+- *THEN* 命令通过 Node.js ~path~ 模块定位规格文件并成功输出，输出中的路径字段使用原生分隔符
+
+** Requirement: change show 默认输出摘要与小节标题
+
+~tspec change show <name>~ SHALL 默认输出变更标识、摘要与提案小节标题列表，不输出完整提案正文与完整 delta 正文。传入 ~--full~ SHALL 输出完整提案正文与完整 delta 内容。~--json~ 默认 SHALL 返回摘要字段与小节标题字段，不含完整正文；~--full --json~ SHALL 包含完整正文与完整 delta 内容。显式 ~--diff~ SHALL 保持按需求输出差异的语义。
+
+*** Scenario: 默认摘要与小节标题
+- *GIVEN* 含长 ~proposal.org~ 与 delta 规格的变更
+- *WHEN* 用户执行 ~tspec change show <name>~ 或 ~tspec change show <name> --json~
+- *THEN* 默认输出包含变更标识与小节标题列表，不出现完整提案正文与完整 delta 需求正文
+
+*** Scenario: --full 输出全文
+- *WHEN* 用户执行 ~tspec change show <name> --full~ 或 ~tspec change show <name> --full --json~
+- *THEN* 输出包含完整提案正文与完整 delta 内容
+
+*** Scenario: 默认输出保留 Next 指引
+- *GIVEN* 变更存在下一步建议
+- *WHEN* 用户执行默认 ~tspec change show <name>~
+- *THEN* 输出保留一行 ~Next: ...~ 指引
+
+** Requirement: fsm show 默认只输出状态清单与计数
+
+~tspec fsm show <name>~ SHALL 默认只输出状态清单与状态/转移计数，不输出转移边明细。传入 ~--state <id>~ SHALL 展开涉及该状态的转移；传入 ~--event <name>~ SHALL 展开该事件的转移及引用状态；传入 ~--full~ SHALL 展开全部转移边。~--json~ 遵守同一规则。
+
+*** Scenario: 默认状态清单与计数
+- *GIVEN* 含多个状态与多条转移的 FSM 文件
+- *WHEN* 用户执行 ~tspec fsm show <name>~ 或 ~tspec fsm show <name> --json~
+- *THEN* 输出列出全部状态与状态/转移计数，不包含 ~transitions~ 数组或转移边文本
+
+*** Scenario: --state 与 --event 展开筛选转移
+- *WHEN* 用户执行 ~tspec fsm show <name> --state <id> --json~ 或 ~tspec fsm show <name> --event <name> --json~
+- *THEN* 输出包含匹配转移与引用状态
+
+*** Scenario: --full 展开全部转移
+- *WHEN* 用户执行 ~tspec fsm show <name> --full --json~
+- *THEN* 输出包含全部状态与全部转移边
+
+** Requirement: instructions 默认一行短指引与按需展开路径
+
+~tspec instructions [artifact]~ SHALL 默认输出一行短指引与获取完整内容的展开路径，不输出完整规则、模板与上下文列表；该规则覆盖 artifact、~apply~ 与 ~archive~ 分支。传入 ~--full~ SHALL 输出完整指引全文。~--json~ 默认 SHALL 只包含标识字段、短指引字段与展开路径字段，不包含规则或模板全文；~--full --json~ SHALL 包含完整字段。
+
+*** Scenario: 默认一行与按需路径
+- *GIVEN* 已解析根与变更
+- *WHEN* 用户执行 ~tspec instructions proposal --change <name>~
+- *THEN* 标准输出为一行短指引并包含 ~--full~ 展开路径，不包含完整规则、模板正文与上下文列表
+
+*** Scenario: apply 与 archive 默认同样精简
+- *WHEN* 用户执行 ~tspec instructions apply --change <name>~ 或 ~tspec instructions archive --change <name>~
+- *THEN* 默认输出同样为一行短指引与 ~--full~ 展开路径
+
+*** Scenario: --full 展开全文
+- *WHEN* 用户执行 ~tspec instructions proposal --change <name> --full~ 或 ~tspec instructions proposal --change <name> --full --json~
+- *THEN* 输出包含完整规则、模板与上下文信息
+
+*** Scenario: JSON 默认精简字段
+- *WHEN* 用户执行 ~tspec instructions proposal --change <name> --json~
+- *THEN* JSON 只含变更与制品标识、短指引与展开路径字段，可含根字段，不含规则与模板全文

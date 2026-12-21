@@ -1,0 +1,70 @@
+#+TITLE: Design
+
+* Context
+
+本设计承接 ~tspec/changes/task-tree-and-cli-slimming/proposal.org~。目标是把模型侧任务读取入口收敛为 ~task next~、~task tree~、~task show~ 三项，并通过短句柄与短 ID 压缩默认输出，同时把 ~spec show~、~change show~、~fsm show~ 与 ~instructions~ 的默认输出收敛为目录、摘要、计数或单行指引，只在显式选项下展开全文。内部任务图数据接口继续服务 ~torcho-viewer~ 与 ~torcho-core~ 准入调度。
+
+范围边界：本变更只写规划制品；实现工作按 ~tasks.org~ 在本仓库串行执行。外部消费方仓库的调度与界面实现不在本仓库内。
+
+* Architecture & Module Breakdown
+
+** 任务句柄与标识解析
+
+- ~src/core/org-task-identity.ts~：保留 ~indexOrgTasks~ 的完整 ~:ID:~ 索引与位置索引，新增从任务集合派生位置句柄和变更内唯一短 ID 的函数，以及统一选择器解析函数。短 ID 取 UUID 前缀，至少 8 个字符；同前缀冲突时按确定顺序延长到唯一。解析失败区分为未找到与歧义，歧义时返回候选任务句柄。
+- ~src/commands/task.ts~：读取输出改用统一句柄格式化；~task tree~ 按文档树构建节点并从根计算可见深度；~task show~、~task next~ 的选择器与默认输出使用同一解析器。持久身份仍是 Org ~:ID:~ 中的 UUID，短句柄与短 ID 只存在于输出与选择器层。
+- ~src/cli/commands/task.ts~：注册 ~task tree [id]~ 与 ~--depth <n>~，移除 ~task list~、~task current~ 与 ~task graph~ 的注册；保留写命令注册不变。
+
+** 任务树输出模型
+
+- 文本输出：每个可见节点一行，按层级缩进，包含位置句柄、短 ID、状态与标题；隐藏的直接子任务以数量标注，避免静默丢失层级信息。
+- JSON 输出：根对象包含 ~change~、~depth~、~focus~ 与 ~nodes~；节点包含 ~handle~、~shortId~、~title~、~state~、~childCount~，在深度允许时包含 ~children~。默认不包含完整 UUID、属性抽屉、调度提示与原始依赖列表。
+- ~--depth~ 校验：只接受正整数，默认 1；~<id>~ 省略时从全部顶层任务开始，传入时只从匹配任务的子树开始；非法深度与未找到/歧义选择器都以非零状态退出且不写入文件。
+
+** 内部任务图只读数据接口
+
+- ~src/core/org-task-graph.ts~ 与 ~src/core/org-task-graph-store.ts~：保留只读投影 ~loadProjectedOrgTaskGraph~、~projectOrgTaskGraph~ 及其节点、边、摘要、诊断类型，作为 ~torcho-viewer~ 与 ~torcho-core~ 的统一消费入口。接口返回完整 ~:ID:~ 与依赖关系，不写入 ~tasks.org~，仓库内不生成 ~task-graph.json~。
+- ~src/commands/graph.ts~ 与 ~src/core/org-task-graph-serve.ts~：顶层 ~tspec graph~ 浏览器服务继续通过同一只读接口取图，不依赖已移除的 ~tspec task graph~ CLI。
+- ~src/commands/task.ts~：移除 graph 动作的 CLI 分支；不再在任务 CLI 中暴露 ~--format~、~--output~、~--max-nodes~、~--include-evidence-body~ 选项。
+
+** 大输出命令精简
+
+| 命令 | 默认输出 | 展开入口 |
+|---|---|---|
+| ~tspec spec show <id>~ | 规格标识与 Requirement 名称目录 | ~--req <name>~ 展开单个需求，~--full~ 展开全部 |
+| ~tspec change show <name>~ | 变更摘要与小节标题 | ~--full~ 展开完整提案与 delta，~--diff~ 保留差异视图 |
+| ~tspec fsm show <name>~ | 状态清单与状态/转移计数 | ~--state <id>~、~--event <name>~、~--full~ 展开转移边 |
+| ~tspec instructions [artifact]~ | 一行短指引与 ~--full~ 展开路径 | ~--full~ 展开完整规则、模板与上下文 |
+
+- ~src/commands/spec.ts~ 与 ~src/cli/commands/spec.ts~：默认文本输出需求名称列表，默认 JSON 只含标识、数量与需求名称；~--req~ 按精确需求名称匹配并展开正文与场景，~--full~ 展开全部。退役数值型 ~--requirement~、~--requirements~ 与 ~--no-scenarios~。
+- ~src/commands/show.ts~ 与 ~src/commands/change.ts~：默认文本输出提案摘要与小节标题，默认 JSON 输出摘要字段与标题列表；~--full~ 展开完整提案正文与 delta 内容。保留 ~--diff~ 的按需求差异输出与 ~Next: ...~ 指引。
+- ~src/commands/fsm.ts~ 与 ~src/cli/index.ts~：默认文本与 JSON 只输出状态清单和 ~stateCount~、~transitionCount~；~--state~、~--event~ 保持筛选语义并输出转移；新增 ~--full~ 输出全部转移。
+- ~src/commands/workflow/instructions.ts~ 与 ~src/cli/index.ts~：为 artifact、~apply~ 与 ~archive~ 增加 ~--full~ 选项；默认文本一行短指引并带完整展开命令，默认 JSON 只含标识、短指引与展开路径字段；~--full~ 恢复完整字段与全文输出。
+
+** 指引、补全与文档
+
+- ~skills/tspec/SKILL.md~ 与 ~src/core/templates/skill-templates.ts~：替换 ~task list~、~task current~、~task graph~ 为 ~task tree~、~task next~、~task show~，并记录 ~--depth~、~--req~、~--full~、~--state~、~--event~ 的按需展开方式。
+- ~schemas/spec-driven-org/schema.yaml~：任务与规格指引更新为新命令和短句柄说明，不再要求模型读取完整 UUID 或使用已移除子命令。
+- ~src/integrations/pi/adapter.ts~：文档顺序与提示注入从 ~task list --json~ 改为 ~task tree --json~，移除对 ~task graph~ 的提示文本。
+- ~src/core/completions/command-registry.ts~、~docs-lab/reference/cli.md~ 与相关 CLI 文档：删除已移除子命令和选项，补齐新选项与默认行为。
+- 路径处理统一使用 ~node:path~ 的 ~path.join~、~path.resolve~；输出中不拼接硬编码分隔符，Windows 与 POSIX 使用同一查找逻辑。
+
+** 任务拆分与执行顺序
+
+本变更任务在同一仓库的 CLI 注册表、共享解析器与文档中存在写冲突，因此按 ~tasks.org~ 的依赖链串行执行：句柄解析先落地，其后是任务树与内部接口，再依次收敛四个只读命令，最后同步指引、文档与端到端契约测试。当前全部为串行任务，不声明并行 ~:FILES:~ 范围。
+
+* Technical Trade-offs
+
+- 短句柄采用位置路径，模型无需查询即可从树形输出直接复制；短 ID 采用最短唯一 UUID 前缀，跨重排仍可定位同一任务。两者都作为派生显示值，不写入 Org 文件，避免产生第二套持久身份。
+- 默认 ~--depth 1~ 让无参数调用只返回顶层，符合“默认即顶层列表”；子树通过 ~<id>~ 限定根节点，再用 ~--depth~ 控制展开，避免一次调用隐式递归整棵树。
+- ~task graph~ 从 CLI 移除而保留内部只读接口，使图渲染和调度消费方不依赖模型命令面；顶层 ~tspec graph~ 仍作为面向人的浏览器入口保留。
+- ~--full~ 统一作为全文展开开关，配合 ~--req~、~--state~、~--event~ 提供局部展开；退役旧筛选选项避免同一行为存在两套入口。
+- 破坏性接口变更按当前开发阶段直接切换，不做旧选项别名或双格式输出；调用方失败时得到未知命令或未知选项错误。
+
+* Risks & Boundaries
+
+- 短 ID 冲突会随新增任务出现；派生规则必须确定且歧义选择器必须报错，不能截断为固定 8 字符后静默选第一个。风险缓解是在解析时按当前任务集合重新计算唯一前缀并列出候选。
+- 移除 ~task list~、~task current~ 与 ~task graph~ 会破坏现有提示、Pi 集成与脚本；任务清单包含集中更新技能、schema、适配器、补全与文档的工作。
+- 内部只读接口的跨仓库交接方式仍需在消费者仓库确认；本仓库固定接口数据形状与只读约束，不实现外部仓库改动。
+- 默认精简输出可能隐藏用户需要的字段；所有隐藏内容必须能通过 ~--full~ 或具体局部选项显式展开，且输出中保留展开路径。
+- 路径查找在 Windows 上使用原生分隔符；测试须以 ~path.join~ 构造期望路径，避免硬编码正斜杠。
+- 本变更只写规划制品，不验证实现代码；后续实现需由独立 verifier 按规格场景与任务验收标准复核。
