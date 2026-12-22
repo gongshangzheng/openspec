@@ -42,7 +42,7 @@
 ** 建议的数据模型（待审阅）
 
 - 每个推理实体实例是 Org 节点，结构化属性放在紧跟标题的 ~:PROPERTIES:~ 抽屉中；使用工具生成 UUID 作为身份，引用只保存 UUID，标题与正文只供 Agent 阅读，机器只读取抽屉字段。类型与关系使用 Property，多成员关系使用逗号分隔 UUID 列表；每个类只保留有具名读取者的属性。
-- 全局记录建议放在项目规划根的 ~tspec/reasoning/~（候选布局，待主人确认）；Change 局部增量建议放在 Change 目录的推理增量文件。读取与校验时合并全局基线与当前有效增量；归档时把增量发布到全局存储，同时保留原 Change 快照。
+- 全局记录放在项目规划根的 ~tspec/reasoning/~ 目录，不放在 Change 目录或业务仓库其他位置；Change 局部增量放在 Change 目录的推理增量文件。读取与校验时合并全局基线与当前有效增量；归档时把增量发布到 ~tspec/reasoning/~，同时保留原 Change 快照。目录内文件粒度按实现固定，但不得移出规划根或形成第二份全局副本。
 - 实体使用稳定 ~:ID:~ UUID，创建后不可更换；每次状态转换、证据追加或关系追加生成独立的仅追加事件记录，事件拥有独立 UUID、递增 revision 并通过实体 UUID 引用所属实体。实体创建 UUID 重复、事件 UUID 重复、缺失、无效、悬空引用或旧格式输入直接报错，不提供覆盖式编辑或旧格式回退。
 - ~DEF~、~AXIOM~、~LEMMA~、~OBS~、~CONC~ 的内容不修改；~OBS~ 类可创建多个实例，新观测以新的 ~OBS~ 实例 UUID 追加，并保存观测时间、来源与适用范围；~:VERSION:~ 仅在被观测对象或配置有版本时可选保存。当前世界状态由指定 ~:SCOPE:~ 内按观测时间（同一时间按事件 revision）最新的 ~OBS~ 派生为快照或声明，不引入可修改历史的事实实体。待复验或失效是合并视图的派生状态，不写回不可变记录；若实现缓存派生结果，缓存绑定来源哈希且不得作为权威来源。其他实体依赖的是具体 ~OBS~ 实例 UUID，不以当前状态分组替代依赖身份。
 - 任务只通过引用连接到证据记录，例如任务 ~Evidence~ 记录中的引用字段指向推理实体 UUID；任务进度变化不直接改写推理实体状态，推理实体失效也不自动改写任务状态。
@@ -51,25 +51,32 @@
 
 主人补充确认：在 Org 中每个推理实体实例是一个节点，结构化属性放在紧跟标题的 ~:PROPERTIES:~ 抽屉；节点标题与正文 prose 供人及 Agent 阅读，机器只读取抽屉中的结构化字段。~OBS~ 是类，可创建多个不可变实例；实例可拥有自己的属性。区分三层：被观测事实（如实验室 H100 数量、实验环境配置）会随时间变化；某次不可变观测记录保存该次观测结果；当前世界状态由指定范围内最新观测记录派生为快照或声明。系统不引入可修改历史的事实实体。
 
+** 实体定义（供全局/实体说明读取）
+
+~DEF~ 表示口径、指标或符号的精确定义；~AXIOM~ 表示作为前提接受、暂不证明的命题；~LEMMA~ 表示由已有依据推导出的结果；~OBS~ 表示某次取得的观测事实，按时间、来源与范围区分实例；~HYP~ 表示基于调研依据形成的待验证解释；~EXP~ 表示验证该解释的严格单变量实验；~CONC~ 表示有明确适用范围的最终结论。每类允许的属性与关系见下表，Agent 在 researching 阶段之外先读取这些定义；researching 阶段提示只要求把调研结果落到既有实体并满足来源/依据要求，不重复逐类映射说明。
+
 ** dbef2c01 属性审查与各实体类最小属性集
 
 对 ~dbef2c01~ 的 ~OBS~ 属性集合逐一审查后：~:ID:~、~:TYPE:~、~:ATTR:~、~:OBSERVED_AT:~、~:SOURCE:~、~:SCOPE:~ 均有不可替代的具名读取者，全部保留；~:VERSION:~ 保留但收紧语义为“被观测对象或配置的版本标识”（例如实验环境的 CUDA/驱动版本），不是观测记录自身版本，也不用于所有对象的必需字段；观测记录自身的追加版本由事件 ~:REVISION:~ 表达。没有新增属性，也不默认给任何实体添加 ~:CREATED_AT:~ 或 ~:UPDATED_AT:~。
 
 | 类 | 除 ~:ID:~、~:TYPE:~ 外的属性 | 允许的关系字段 | 具名读取者摘要 |
 |---|---|---|---|
-| ~DEF~ | 无 | 无 | ~:ID:~/~:TYPE:~ 供引用解析、类型校验与查询；定义正文只供 Agent 阅读 |
-| ~AXIOM~ | 无 | 无 | ~:ID:~/~:TYPE:~ 供引用解析与依赖校验；假设正文只供 Agent 阅读 |
+| ~DEF~ | 可选 ~:SOURCE:~ | 无 | ~:ID:~/~:TYPE:~ 供引用解析、类型校验与查询；~:SOURCE:~ 供来源审计与调研 guard 追溯；定义正文只供 Agent 阅读 |
+| ~AXIOM~ | 可选 ~:SOURCE:~ | 无 | ~:ID:~/~:TYPE:~ 供引用解析与依赖校验；~:SOURCE:~ 供来源审计与调研 guard 追溯；假设正文只供 Agent 阅读 |
 | ~LEMMA~ | 无 | ~:FROM:~、~:ASSUMES:~ | 关系供支持闭包、依赖校验与查询；引理正文只供 Agent 阅读 |
 | ~OBS~ | ~:ATTR:~、~:OBSERVED_AT:~、~:SOURCE:~、~:SCOPE:~、可选 ~:VERSION:~ | ~:REFUTES:~ | 属性分别供异常规则、当前状态时间排序、来源审计、范围匹配与对象版本查询；~:REFUTES:~ 供派生失效判断 |
-| ~HYP~ | 无 | ~:FROM:~、~:ASSUMES:~、~:BY:~、~:REFUTES:~ | 关系供状态转换 guard、允许反驳目标与验收闭包读取；~HYP~ 自身状态由追加事件派生 |
+| ~HYP~ | 无 | ~:FROM:~、~:ASSUMES:~、~:BY:~、~:REFUTES:~ | 关系供状态转换 guard、调研 guard、反驳目标与验收闭包读取；~HYP~ 自身状态由追加事件派生 |
 | ~EXP~ | 无 | ~:FROM:~、~:ASSUMES:~ | 关系供实验来源、依赖与验收闭包读取；~EXP~ 自身状态由追加事件派生 |
 | ~CONC~ | ~:SCOPE:~ | ~:FROM:~、~:ASSUMES:~ | ~:SCOPE:~ 供有效范围查询与失效匹配；关系供结论支持链闭合读取 |
+
+~DEF~ 与 ~AXIOM~ 的 ~:SOURCE:~ 为可选来源记录或产物引用；字段可以留空，空值合法但不计入“来源可追溯”依据。非空 ~:SOURCE:~ 与 ~OBS~ 的 ~:SOURCE:~ 使用同一来源审计读取者，供调研 guard 判断来源链是否可达；没有结构化来源的 ~DEF~/~AXIOM~ 仍可作为 ~HYP~ 的 ~:FROM:~ 依据，但不能单独满足来源可追溯条件。
+
 
 所有类共同约束：
 
 - 非状态类 ~DEF~、~AXIOM~、~LEMMA~、~OBS~、~CONC~ 的抽屉在写入后不可变；~HYP~ 与 ~EXP~ 的节点抽屉只保存标识与关系，其 ~open~、~testing~、~confirmed~ 等状态以及 ~planned~、~running~、~completed~ 等状态由仅追加事件流的 ~:EVENT:~ 与 ~:REVISION:~ 派生，SHALL NOT 在节点抽屉保存 ~:STATE:~ 或状态副本。
 - 其他实体的状态不得复制，例如 ~CONC~ 不写 ~HYP~ 状态、~OBS~ 不写当前世界状态、依赖记录不写“已复验/待复验”；能从关系或事件计算的失效、当前状态、依赖闭包与计数 SHALL 保持派生，不存为节点属性。
-- 所有关系字段值为逗号分隔的推理实体 UUID；引用只保存 UUID，不保存标题或序号，标题改名不影响引用。~:FROM:~ 允许在 ~LEMMA~、~HYP~、~EXP~、~CONC~，目标为任一存在的推理实体；~:ASSUMES:~ 允许在 ~LEMMA~、~HYP~、~EXP~、~CONC~，目标仅限 ~DEF~ 或 ~AXIOM~；~:BY:~ 仅允许在 ~HYP~，目标仅限 ~EXP~；~:REFUTES:~ 仅允许在 ~OBS~（必须 ~ATTR~ 为 ~anomaly~）或 ~HYP~，目标仅限 ~HYP~ 或 ~AXIOM~。类型为 ~anomaly~ 的 ~OBS~ SHALL 至少被一个新 ~HYP~ 通过 ~:FROM:~ 引用。
+- 所有关系字段值为逗号分隔的推理实体 UUID；引用只保存 UUID，不保存标题或序号，标题改名不影响引用。~:FROM:~ 允许在 ~LEMMA~、~HYP~、~EXP~、~CONC~，目标为任一存在的推理实体；~:ASSUMES:~ 允许在 ~LEMMA~、~HYP~、~EXP~、~CONC~，目标仅限 ~DEF~ 或 ~AXIOM~；~:BY:~ 仅允许在 ~HYP~，目标仅限 ~EXP~；~:REFUTES:~ 仅允许在 ~OBS~（必须 ~ATTR~ 为 ~anomaly~）或 ~HYP~，目标仅限 ~HYP~ 或 ~AXIOM~；类型为 ~anomaly~ 的 ~OBS~ SHALL 至少被一个新 ~HYP~ 通过 ~:FROM:~ 引用。调研结果使用已有实体关系，不引入平行来源记录实体。
 - 校验 SHALL 拒绝：未知属性键（包括把派生状态写成 ~:STATE:~、~:STALE:~ 等）、缺失必填键、重复实体 ~:ID:~、重复事件 ~:ID:~、重复关系项、悬空引用、关系源类型或目标类型不允许、非法状态事件与缺失必填事件字段。状态转换事件必须含 ~:ID:~、~:ENTITY:~、~:REVISION:~、~:EVENT:~，分别供事件去重、实体解析、顺序与当前状态派生、状态机分派读取。
 - ~:OBSERVED_AT:~ 只表示观测取得时间，不是文件修改时间、检出时间或写入时间；机器 SHALL NOT 用文件系统 mtime 排序或判定新鲜度，也不因文件被编辑或 ~git checkout~ 改变观测记录语义。
 
@@ -159,11 +166,11 @@ From the current lab-a count and axioms, two 2-GPU jobs fit.
 :PROPERTIES:
 :ID: 66666666-6666-4666-8666-666666666666
 :TYPE: HYP
-:FROM: 33333333-3333-4333-8333-333333333333
+:FROM: 44444444-4444-4444-8444-444444444444, 88888888-8888-4888-8888-888888888888
 :ASSUMES: 11111111-1111-4111-8111-111111111111
 :BY: 77777777-7777-4777-8777-777777777777
 :END:
-The 4-GPU validation run on lab-a is expected to complete.
+The 4-GPU validation run on lab-a is expected to complete; the FROM references are research basis, not a parallel note entity.
 
 * EXP lab-a four-GPU validation run
 :PROPERTIES:
@@ -187,17 +194,20 @@ Conclusion valid for lab-a/h100-count in December 2026; this prose is for Agent 
 
 ** 最小 FSM 草案（未冻结）
 
-任务进度 FSM 保持现行定义不变。新增的两台机器只管理 ~HYP~ 与 ~EXP~；其余五类实体作为不可变记录，没有状态转换。下表与 ~fsms/reasoning-records.mmd~ 构成本草案提出的最小迁移矩阵（尚未冻结，待主人批准）；其他 state x event 组合明确拒绝且不写文件。到 ~[*]~ 的终止边只是终止标记，不是可调用事件。
+任务进度 FSM 保持现行定义不变。~HYP~ 与 ~EXP~ 各自拥有独立状态机；~HYP~ 新增调研阶段，调研结果落到既有推理实体，不引入平行调研状态实体。下表与 ~fsms/reasoning-records.mmd~ 构成本草案提出的最小迁移矩阵（尚未冻结，待主人批准）；其他 state x event 组合明确拒绝且不写文件。到 ~[*]~ 的终止边只是终止标记，不是可调用事件。
 
 #+BEGIN_SRC text
-HYP: [*] --> open --> testing --> confirmed | refuted | inconclusive | deferred
+HYP: [*] --> open --> researching --> testing --> confirmed | refuted | inconclusive | deferred
 EXP: [*] --> planned --> running --> completed | aborted
      completed --> archived
 #+END_SRC
 
 | 机器 | 事件 | 起点到终点 | guard | effect |
 |---|---|---|---|---|
-| HYP | begin_test | open -> testing | 存在关联的 ~EXP~ 或显式测试计划 | 追加测试开始事件，不改写 ~EXP~ |
+| HYP | create_hypothesis | [*] -> open | 创建请求包含可分配的实体 UUID | 追加创建事件；创建事务同时追加 begin_research，使新建 HYP 对外进入 ~researching~ |
+| HYP | begin_research | open -> researching | 显式开始调研 | 追加调研开始事件；已存在 ~open~ 的旧 HYP 必须先经过此事件 |
+| HYP | add_research | researching -> researching | 至少一个新增的 ~OBS~、~DEF~、~AXIOM~ 或 ~LEMMA~ 依据引用且可解析 | 追加依据关系与调研事件；允许在研究阶段多次补充调研 |
+| HYP | propose_hypothesis | researching -> testing | 至少一个有效 ~:FROM:~ 指向 ~OBS~/~LEMMA~/~DEF~/~AXIOM~，且至少一条可追溯来源；~:ASSUMES:~ 只作补充 | 追加立论事件，进入 testing；不改写 ~EXP~ |
 | HYP | confirm | testing -> confirmed | 经 ~BY~ 绑定 ~completed~ 且非 ~archived~ 的 ~EXP~ | 追加确认事件，保留历史 |
 | HYP | refute | testing -> refuted | 经 ~BY~ 绑定 ~completed~ 且非 ~archived~ 的 ~EXP~ | 追加反驳事件，触发派生失效 |
 | HYP | mark_inconclusive | testing -> inconclusive | 非空原因 | 追加不确定事件，终态 |
@@ -208,7 +218,11 @@ EXP: [*] --> planned --> running --> completed | aborted
 | EXP | archive | completed -> archived | 记录处于 ~completed~ | 追加归档事件，终态 |
 | 任一 | 其他事件 | 明确 rejection | 任一 state x event 未列出 | 拒绝且不写文件，保持原状态 |
 
-~EXP~ 不设独立 ~failed~ 状态：失败或中止运行以 ~aborted~ 记录原因；~completed~ 可记录负结果并作为反驳证据。~OBS~ 的 ~anomaly~ 通过 ~REFUTES~ 指向 ~HYP~ 时，只产生派生待复验或失效并要求新 ~HYP~，不直接执行 ~HYP~ 的 ~refute~ 事件；若要更新 ~HYP~ 状态，仍须经 ~BY~ 绑定有效的 ~completed~ 非 ~archived~ ~EXP~。
+调研阶段不新增平行实体。Agent 把调研得到的结果落地到既有推理实体，并满足各类定义、来源与依据要求（定义与允许属性见上表）；检索词、阅读清单与调研过程只作来源审计元数据，写入来源或正文，不建立事实实体。
+
+~HYP~ 的 ~researching -> testing~ guard 通过 ~:FROM:~ 检查至少一个有效的 ~OBS~、~LEMMA~、~DEF~ 或 ~AXIOM~ 依据引用；~:ASSUMES:~ 只作补充，不替代 ~:FROM:~ 依据。guard 还要求至少一条可追溯来源：直接引用的 ~OBS~ 必须有合法 ~:SOURCE:~；~LEMMA~ 的来源通过其 ~:FROM:~/~:ASSUMES:~ 链递归可达 ~OBS~、带非空 ~:SOURCE:~ 的 ~DEF~/~AXIOM~ 或其他带来源依据；~DEF~/~AXIOM~ 的 ~:SOURCE:~ 为空时只作依据，不提供来源，必须有其他可追溯来源。缺失或悬空依据、空正文、仅有调研过程文本或来源不可达时一律拒绝进入 ~testing~。~researching~ 阶段允许通过 ~add_research~ 多次补充依据引用；进入 ~testing~ 后不再改写原 HYP 的依据集合，后续调研须建立新事件/证据或新 HYP，不能绕过 guard。~EXP~ 不设独立 ~failed~ 状态：失败或中止运行以 ~aborted~ 记录原因；~completed~ 可记录负结果并作为反驳证据。~OBS~ 的 ~anomaly~ 通过 ~REFUTES~ 指向 ~HYP~ 时，只产生派生待复验或失效并要求新 ~HYP~，不直接执行 ~HYP~ 的 ~refute~ 事件；若要更新 ~HYP~ 状态，仍须经 ~BY~ 绑定有效的 ~completed~ 非 ~archived~ ~EXP~。
+
+迁移与兼容：已有 ~HYP~ 的 ~open~ 状态保留为迁移前状态，必须先 ~begin_research~ 才能进入 ~researching~，再从 ~researching~ 经 ~propose_hypothesis~ 进入 ~testing~；旧 ~testing~、~confirmed~、~refuted~、~inconclusive~、~deferred~ 历史状态不回写、不回溯要求调研记录，客户端只可查询其派生 ~legacy_without_research~ 审计标记；不要求旧 testing HYP 补调研，也不回写历史。~DEF~/~AXIOM~ 已增加可选 ~:SOURCE:~，来源可追溯条件按非空来源字段判断。新 HYP 的创建事务同时追加创建与开始调研事件，外部可见状态从 ~researching~ 开始；不提供跳过调研的兼容入口。
 
 后台影响：新增 ~OBS~、写入 ~OBS~ 的 ~anomaly~、~REFUTES~ 关系、~HYP~ 反驳或 ~EXP~ 失败（~aborted~ 或负结果）时，系统在同一事务内重算当前合并视图中的反向依赖闭包，把依赖记录在派生状态中标记为待复验或失效，不修改不可变记录；旧观测、旧记录与事件保留，不删除、不静默替换。新增 ~OBS~ 的影响按 ~:SCOPE:~ 与依赖声明的有效范围匹配：只标记匹配范围的相应依赖，范围外同主题结论不被自动推翻；当前世界状态投影按同范围观测时间（同一时间按事件 revision）更新。该影响只影响全图结构状态、当前状态投影与验收依赖闭包判定，不启动额外调度器，不改变任务 FSM 状态，也不替代 ~torcho-core~ 的授权检查。验收只拒绝依赖闭包未闭合的调用；其他开放假设不阻塞验收或归档。
 
@@ -242,11 +256,15 @@ EXP: [*] --> planned --> running --> completed | aborted
 - 运行验收记录：~tasks.org~ 的 ~Evidence~ 条目（~src/core/org-task-editor.ts:1816-1848~）保存 ~RESULT~、~CRITERIA_SHA256~、~RECORDED_AT~、~RECORDER~；~torcho-core~ 的运行记录保存验收命令执行事实（~crates/herdr-core/src/orchestration/report.rs:225-470~）。
 - 面向人类的验收摘要：从上述 Spec 场景、任务 Acceptance Criteria、任务证据与运行记录派生的只读输出；不新增 acceptance 文件，不复制第二份验收事实。
 
+** 拟改 Schema/instructions 文案（计划）
+
+全局/实体说明文案 SHALL 写出各推理实体的角色、允许属性与关系，供 Agent 在开始工作前读取；researching 阶段提示只保留一句行为要求，例如：~把调研得到的结果落地到对应推理实体，并满足其来源与依据要求；不得只凭自由文本或空依据立论。~ 不在该阶段提示中重复逐类映射。实现阶段修改 ~schemas/spec-driven-org/schema.yaml~ 与 Skill 真源；本规划只固定文案语义，不直接改正式模板。
+
 ** 拟改入口与引导示例
 
 | 拟改入口 | 计划改动 |
 |---|---|
-| ~schemas/spec-driven-org/schema.yaml:5-95~ | Proposal 指令要求先提炼需求、信息来源与授权缺口；Spec 指令加入正式验收与授权需求章节；任务指令明确任务 AC 与推理记录引用；~next~ 优先级说明 |
+| ~schemas/spec-driven-org/schema.yaml:5-95~ | Proposal 指令要求先提炼需求、信息来源与授权缺口；Spec 指令加入正式验收与授权需求章节；任务指令明确任务 AC 与推理记录引用；实体说明写出各类角色、允许属性与关系，researching 阶段提示只保留一句落地行为要求；~next~ 优先级说明 |
 | ~schemas/spec-driven-org/templates/proposal.org~、~spec.org~ | 在保留现有必填标题的前提下增加结构化审阅与授权字段，避免复制验收文件 |
 | ~src/core/parsers/org-structure.ts~、~src/core/validation/validator.ts~ | 解析与校验 Proposal/Spec 结构化章节、推理增量与合并视图、草稿合法与链闭合校验 |
 | ~src/core/org-task-evidence.ts~、~src/core/org-task-editor.ts~ | 任务证据引用推理记录 UUID；保留现有标准哈希与独立验收检查；不自动把任务状态映射为实体状态 |
@@ -262,6 +280,7 @@ EXP: [*] --> planned --> running --> completed | aborted
 - 规划：~先完成需求澄清并提炼需求、信息来源与授权缺口，再创建 Change；同一需求可产生多个 Change，Proposal 背景与待确认范围随后编写；事实记录不构成授权。~
 - 执行：~执行只读已批准的 Spec 场景与当前有效 delta；Proposal 仅作背景；证据引用可追溯记录，未决授权缺口暂停并交裁决者。~
 - ~next~：~Next: tspec decide <slug> --change "<name>" --reason "<why>" 补齐未决授权缺口。~
+- 调研：~先读全局/实体定义，把调研结果落地到对应推理实体并满足来源/依据要求；不得只凭自由文本或空依据立论。~
 
 ** 人类审阅现状与最小调整（详见关联设计草案）
 
@@ -280,6 +299,7 @@ EXP: [*] --> planned --> running --> completed | aborted
   4. Change 目录移动与归档收尾在清单提交后按提交日志执行；任务状态已在归档前写入 Change 内 tasks.org 并纳入基线哈希校验，清单提交后不再写任务状态。移动失败时保留日志并标记该 Change 待完成归档，重试只按日志幂等完成移动与收尾，不重新发布也不回滚新代际。
 - 崩溃恢复与 stale lock：崩溃遗留的锁与日志由恢复流程处理；先验证持有者主机/PID 与锁 token，只有确认持有进程已终止或操作者显式确认后才回收 stale lock。日志显示清单未替换时清理暂存并保留旧清单；清单已替换时完成归档目录移动与收尾。持有者状态不可判定或日志不完整时 fail closed 并输出修复指引，不自动抢锁、不删除清单外文件。
 - 边界：手工直接编辑或绕过锁的写入不属于原子保证范围；提交前以基线哈希检测阻止覆盖，提交后的直接编辑由后续校验发现清单哈希不一致并要求修复或重走发布。Change 内未归档的局部规划文件不进入全局代际，只有归档快照参与清单与移动日志。
+- 与 ~human-decision-authorization-contract~ 兼容：其归档前需求与授权确认检查属于归档准备，必须与全图/规格/FSM 检查同在发布锁内、清单替换前完成；未通过时中止且不替换清单，不在清单提交后追加审批状态，因此不产生两套设计的混合发布状态。
 
 ** 内部模块、可配置策略与可插拔 FSM 复杂度评估
 
@@ -305,4 +325,4 @@ EXP: [*] --> planned --> running --> completed | aborted
 - 事实、证据与推理记录不能授权执行；执行授权由 ~torcho-core~ 在真实主体、租约和运行验收上最终检查。未定义情形必须有裁决者并选择拒绝或暂停，不能默认放行。
 - 不内置个人问卷或偏好收集；人类审阅只记录与范围、权限、验收和裁决相关的决定。
 - 归档后结论被后续反证推翻时，历史记录保持只读并保留，复用查询返回失效或待重验；新的 Change 需要创建新的 ~HYP~ 与 ~EXP~ 或新证据，不能改写旧归档。
-- 状态区分：主人已确认验收只要求验收依赖链闭合、其他假设可开放并入全局、跨 Change 复用、不可变 ~OBS~ 类与多实例及观测属性、需求澄清先于 Change 且一需求多 Change、Design 通用“方案”、事实不授权与 ~MyConf~ 边界；本草案提出的 HYP/EXP 最小迁移矩阵、统一发布协议、需求记录路径与模块/配置边界属于待审阅设计，不冒充主人已确认。全局存储路径/粒度、日常最小模式是否要求结构化 ~OBS~、实验模式启用点与必需实体、插件化 FSM 等未决项保留在 Open Questions，本设计不擅自强制 ~OBS~ 或插件机制。
+- 状态区分：主人已确认验收只要求验收依赖链闭合、其他假设可开放并入全局、跨 Change 复用、不可变 ~OBS~ 类与多实例及观测属性、需求澄清先于 Change 且一需求多 Change、Design 通用“方案”、事实不授权与 ~MyConf~ 边界、猜想先调研且调研结果落到已有推理实体、全局推理记录位于规划根 ~tspec/reasoning/~、~DEF~/~AXIOM~ 可选来源字段与旧 testing HYP 不补调研；本草案提出的 HYP/EXP 最小迁移矩阵、统一发布协议、需求记录路径与模块/配置边界属于待审阅设计，不冒充主人已确认。~tspec/reasoning/~ 目录内文件粒度、日常最小模式是否要求结构化 ~OBS~、实验模式启用点与必需实体、插件化 FSM 等未决项保留在 Open Questions，本设计不擅自强制 ~OBS~ 或插件机制。

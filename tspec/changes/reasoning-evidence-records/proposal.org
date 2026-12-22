@@ -19,9 +19,9 @@
 - 任务 FSM 只负责进度；证据记录负责引用可追溯事实。两者分开建模，任务状态不承载科学论证状态。
 - 推理实体包括 ~DEF~（定义）、~AXIOM~（前提假设）、~LEMMA~（引理）、~OBS~（观测类，可创建多个观测实例；~ATTR~ 取 ~expected~ 或 ~anomaly~）、~HYP~（猜想）、~EXP~（实验）、~CONC~（结论）；关系包括 ~FROM~（来源）、~ASSUMES~（依赖定义或前提）、~BY~（验证实验）、~REFUTES~（反证目标）。
 - ~DEF~、~AXIOM~、~LEMMA~、~OBS~、~CONC~ 为不可变记录；~CONC~ 必须写明适用边界与支持记录。~OBS~ 按 ~expected~ 与 ~anomaly~ 分流，~anomaly~ 必须指向至少一个新 ~HYP~。
-- 区分被观测事实、某次不可变观测记录与当前世界状态：被观测事实（如实验室 H100 数量、实验环境配置）可随时间变化；每个 ~OBS~ 实例保存 ~:OBSERVED_AT:~ 观测时间、~:SOURCE:~ 来源与 ~:SCOPE:~ 适用范围，并在被观测对象或配置有版本时保存可选 ~:VERSION:~；~OBSERVED_AT:~ 与文件修改时间无关。当前世界状态由指定 ~:SCOPE:~ 内新观测派生的快照或声明替代，不引入可修改历史的事实实体。其他实体依赖具体 ~OBS~ 实例 UUID；新观测只把范围匹配的相应依赖标记待复验，不自动推翻范围外同主题结论，历史证据与结论保持可审计。
+- 区分被观测事实、某次不可变观测记录与当前世界状态：被观测事实（如实验室 H100 数量、实验环境配置）可随时间变化；每个 ~OBS~ 实例保存 ~:OBSERVED_AT:~ 观测时间、~:SOURCE:~ 来源与 ~:SCOPE:~ 适用范围，并在被观测对象或配置有版本时保存可选 ~:VERSION:~；~OBSERVED_AT:~ 与文件修改时间无关。当前世界状态由指定 ~:SCOPE:~ 内新观测派生的快照或声明替代，不引入可修改历史的事实实体。其他实体依赖具体 ~OBS~ 实例 UUID；新观测只把范围匹配的相应依赖标记待复验，不自动推翻范围外同主题结论，历史证据与结论保持可审计。~DEF~ 与 ~AXIOM~ 可保存可选 ~:SOURCE:~（可为空），非空来源供来源审计与 HYP 调研 guard 追溯；空来源只作依据，不能单独满足来源可追溯条件。
 - 每个推理实体实例 SHALL 是带 ~:PROPERTIES:~ 抽屉的 Org 节点；标题与正文供 Agent 阅读，机器只读取结构化抽屉字段。每类只保留有具名读取者、参与校验/查询/转换/验收的属性；不复制其他实体状态，不存储可由事件或关系计算的派生值；不默认添加 ~:CREATED_AT:~ 或 ~:UPDATED_AT:~；校验拒绝未知键、重复 ID、缺失必填字段与非法关系类型。
-- ~HYP~ 与 ~EXP~ 各自拥有独立状态机，任何一方都不能直接写对方状态。~HYP~ 只有绑定 ~completed~ 且非 ~archived~ 的 ~EXP~，才能进入 ~confirmed~ 或 ~refuted~；~EXP~ 不设独立 ~failed~ 状态，失败运行以 ~aborted~ 记录原因，~completed~ 可记录负结果，失败、中止与归档均保留为历史。~OBS~ ~anomaly~ 的 ~REFUTES~ 只产生派生失效并要求新 ~HYP~，不直接改写 ~HYP~ 状态。终态没有普通出口，到 ~[*]~ 的终止边仅为终止标记。
+- ~HYP~ 与 ~EXP~ 各自拥有独立状态机，任何一方都不能直接写对方状态。~HYP~ 创建后先进入 ~researching~，调研结果必须落到已有推理实体并以 ~:FROM:~ 引用至少一个有效 ~OBS~/~LEMMA~/~DEF~/~AXIOM~ 依据，~:ASSUMES:~ 只作补充；~researching -> testing~ 的 guard 还要求来源可查，空依据、悬空引用或仅有自由文本不能立论。调研结果不新增平行实体；检索词、阅读清单与调研过程只作来源审计元数据。~HYP~ 只有绑定 ~completed~ 且非 ~archived~ 的 ~EXP~，才能进入 ~confirmed~ 或 ~refuted~；~EXP~ 不设独立 ~failed~ 状态，失败运行以 ~aborted~ 记录原因，~completed~ 可记录负结果，失败、中止与归档均保留为历史。~OBS~ ~anomaly~ 的 ~REFUTES~ 只产生派生失效并要求新 ~HYP~，不直接改写 ~HYP~ 状态。终态没有普通出口，到 ~[*]~ 的终止边仅为终止标记。
 - 反证发生后保留全部旧证据，记录新的反证观测或反驳结论，并把依赖该结论的 ~LEMMA~、~CONC~、~AXIOM~ 等标记为待复验或失效；不得静默覆盖或删除历史记录。
 - 项目级全局推理实体与 Change 局部增量共同组成合并视图：实体由工具生成 UUID 并作为引用身份；~validate~ 在全局与局部合并视图中检查引用和状态；~archive~ 前对最新全局基线与规格重新验证，然后随规格和 FSM 一起发布增量。冲突、过时或反证必须显式处理，不能静默合并。
 - 最小日常记录与实验任务按需展开：日常任务继续只要求现有验收标准与证据记录；只有显式选择实验模式的任务或 Change 才要求完整的推理实体与关系闭合，不对全部任务强制实验流程。
@@ -49,6 +49,7 @@ Spec 验收要求表达行为契约与必须提供的证明；任务 Acceptance 
 - 不内置个人问卷、画像或主观偏好收集。
 - 不为已有 ~tasks.org~ 增加旧格式兼容读取或迁移 shim；新记录格式按当前开发约定处理。
 - 不引入可修改历史事实的事实实体；历史 ~OBS~ 实例、证据与结论保持不可变并可供审计。
+- 不实现文献管理器、网页抓取器、引用评分、阅读列表数据库或全文检索；检索词、阅读清单与调研过程只作来源审计元数据，不建立事实实体。
 - 不改正式模板、业务代码或全局 ~tspec/specs/~、~tspec/fsms/~；本 Change 自带的 design、specs、fsms 与 tasks.org 属于待主人批准的规划草案，未决项停留在 Open Questions，不实施代码。
 - 不新增验收副本文件；面向人的验收摘要只做派生只读输出。
 - 不引入可插拔 FSM 插件机制或用户自定义校验器；可配置策略保持有限枚举，未决前只保留草案。
@@ -68,15 +69,14 @@ Spec 验收要求表达行为契约与必须提供的证明；任务 Acceptance 
 
 * Impact
 
-- tspec 代码：新增推理实体解析、校验、合并视图、归档发布与查询入口；调整 ~src/core/parsers/org-structure.ts~、~src/core/validation/validator.ts~、~src/core/org-task-evidence.ts~、~src/core/archive.ts~、~src/core/change-status-policy.ts~、~src/commands/workflow/instructions.ts~、模板与 skill 生成文本。具体拟改入口列在 ~design.org~。
-- 规划根与数据：建议在项目规划根新增全局推理存储（候选路径 ~tspec/reasoning/~），Change 内保存局部增量；归档时与 ~tspec/specs/~、~tspec/fsms/~ 一起发布。该路径是建议，尚待主人确认。
+- tspec 代码：新增推理实体解析、校验、合并视图、归档发布与查询入口；调整 ~src/core/parsers/org-structure.ts~、~src/core/validation/validator.ts~、~src/core/org-task-evidence.ts~、~src/core/archive.ts~、~src/core/change-status-policy.ts~、~src/commands/workflow/instructions.ts~、模板与 skill 生成文本。具体拟改入口列在 ~design.org~。全局/实体定义与 researching 阶段提示分开：定义写入 schema/instructions 的实体说明，阶段提示只保留一句“把调研结果落地到推理实体并满足来源/依据要求”，不重复逐类映射。
+- 规划根与数据：全局推理记录固定存放在项目规划根的 ~tspec/reasoning/~ 目录，Change 内保存局部增量；归档时与 ~tspec/specs/~、~tspec/fsms/~ 一起发布，不形成第二份全局副本。调研结果复用 ~OBS~、~LEMMA~、~DEF~、~AXIOM~、~HYP~、~CONC~，不新增平行来源实体；来源元数据随对应实体或正文保存。
 - torcho-core：继续拥有主体身份、worktree、租约、派发、运行验收与最终执行授权（~crates/herdr-core/src/orchestration/verify_state.rs:43-70~、~authority.rs:844-878~）；~tspec~ 只提供只读查询与静态结构校验，不改核心状态机。
-- 兼容性：新增结构化记录与校验，缺少必需字段时直接报错；不增加旧字段双读或自动迁移。现有任务的进度与证据命令在未启用实验模式时保持原有行为。
+- 兼容性：新增结构化记录与校验，缺少必需字段时直接报错；不增加旧字段双读或自动迁移。新 HYP 创建事务同时追加创建与开始调研事件；已有 ~open~ HYP 必须先进入 ~researching~ 才能立论，旧 ~testing~、~confirmed~、~refuted~、~inconclusive~、~deferred~ 历史状态保留并显示 ~legacy_without_research~ 审计标记。现有任务的进度与证据命令在未启用实验模式时保持原有行为；旧 ~testing~ HYP 不强制补调研，保留历史状态与 ~legacy_without_research~ 审计标记。
 - 测试与文档：后续实现需覆盖草稿合法、链闭合、归档门槛、反证失效、跨 Change 合并与复用失效，以及 Agent 引导文本与 ~next~ 输出测试。
 
 * Open Questions
 
-- 全局推理存储的路径与粒度：候选路径为 ~tspec/reasoning/~；按每个能力一个文件还是按全局单文件保存，需要主人裁定。
 - 日常最小模式的最低记录单位：保留自由文本证据并在引用时补充可追溯编号，还是要求至少一条结构化 ~OBS~ 记录仍为草案；本提案不擅自规定强制 ~OBS~，实验模式必须启用哪些实体也保持未决。
 - 关联提案的归档顺序细节与跨提案审批联动仍属设计草案；记录身份、事件版本、派生失效与迁移矩阵已在本草案统一定义，不再作为未决项。
 - 内部模块划分与有限可配置策略的最终边界、以及是否需要可插拔 FSM 仍属草案；当前不预设插件机制。

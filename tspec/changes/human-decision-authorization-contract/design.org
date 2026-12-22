@@ -23,7 +23,7 @@
 
 需求澄清先于 Change 且一个需求可产生多个 Change 已确认；为使其可跨 Change 读取与校验，本草案定义最小数据契约，不预设可扩展实体机制：
 
-- 项目级需求记录文件（候选路径 ~tspec/requirements/requirements.org~，路径可随主人裁定）：每个需求是一个 Org 节点，标题与正文供 Agent 阅读澄清后的需求、信息来源与授权缺口；~:PROPERTIES:~ 抽屉只保留两个有读取者的属性：~:ID:~（工具生成稳定 UUID，读取者为 Change 引用校验、查询与跨 Change 关联）与 ~:CONFIRMED_VERSION:~（当前确认版本标识，读取者为引用版本匹配、过期判断与 ~next~ 提示）。需求正文不参与机器判定；未知键与重复 ID 拒绝，不自动添加 ~:CREATED_AT:~ 或 ~:UPDATED_AT:~。
+- 项目级需求记录文件固定存放在规划根的 ~tspec/requirements/requirements.org~：每个需求是一个 Org 节点，标题与正文供 Agent 阅读澄清后的需求、信息来源与授权缺口；~:PROPERTIES:~ 抽屉只保留两个有读取者的属性：~:ID:~（工具生成稳定 UUID，读取者为 Change 引用校验、查询与跨 Change 关联）与 ~:CONFIRMED_VERSION:~（当前确认版本标识，读取者为引用版本匹配、过期判断与 ~next~ 提示）。需求正文不参与机器判定；未知键与重复 ID 拒绝，不自动添加 ~:CREATED_AT:~ 或 ~:UPDATED_AT:~。
 - Change 引用字段（放在 Change 元数据 ~.openspec.yaml~ 的结构化字段 ~requirement_refs~）：数组元素含 ~id~（需求 UUID）与 ~version~（期望的 ~:CONFIRMED_VERSION:~）；读取者为 Change 加载/校验、查询与 ~next~。校验 SHALL 检查需求存在、版本匹配当前确认版本、引用无重复；缺失、悬空或过期时拒绝或阻塞当前环节。同一需求 MAY 被多个 Change 引用。
 - 可机器校验部分：需求记录存在、稳定 UUID、当前确认版本、Change 引用字段形状与版本匹配、同一需求多 Change 引用；Agent 对话提问、来源提取与拆分建议属于工作流引导，不机器强制。是否所有新 Change 强制引用需求与统一审阅模板的适用范围仍为待审批默认，列在 Open Questions。
 
@@ -94,7 +94,7 @@
 - ~tspec~ 只做静态校验、版本哈希匹配与记录保存，不认证人类或 Agent 的真实身份；~decisions.yaml~、Agent 声明与声明性 ~approver~ 都可能被 Agent 写入，不能作为权限边界。权限范围、所需批准者与执行授权必须由 ~torcho-core~ 或可信批准通道最终校验；缺失可信授权依据时由 core 拒绝或暂停。
 - 人类批准绑定哈希后，任何文本修改都会使确认过期；需要保证规范化哈希算法稳定，且错误信息让用户知道应重新确认哪个版本。
 - ~decisions.yaml~ 当前只允许一个 pending 决策，多个授权缺口需要按裁决顺序逐个处理；是否扩展多缺口仍属 Open Questions。
-- 需求澄清先于 Change 且一个需求可产生多个 Change；本草案定义最小需求记录字段与 Change 引用字段并校验版本，需求存储路径与“是否所有新 Change 强制引用”仍是待审批默认，未决时不冻结为强制契约。
+- 需求澄清先于 Change 且一个需求可产生多个 Change；本草案定义最小需求记录字段、固定规划根路径 ~tspec/requirements/requirements.org~ 与 Change 引用字段并校验版本；“是否所有新 Change 强制引用”仍是待审批默认，未决时不冻结为强制契约。
 - Skill 真源与生成产物必须同步：只改 ~skills/tspec/SKILL.md~ 会被 ~scripts/generate-skillssh.mjs~ 覆盖并使 parity 测试失败；安装副本还要通过 ~tspec init~ 或 ~tspec update~ 刷新。
 - ~MyConf~ 边界必须在 schema 与文档中明确，避免个人偏好或问卷字段进入 tspec 工件；本草案不新增任何个人调查或问卷实现。
 - 未决事项未定稿：未定义情形的 reject/pause 默认偏好与裁决者来源、多个授权缺口是否扩展多 pending、Proposal 与 Spec 的联动确认细节、默认策略配置以及是否引入可插拔 FSM 仍由主人确认，不冻结为强制契约。

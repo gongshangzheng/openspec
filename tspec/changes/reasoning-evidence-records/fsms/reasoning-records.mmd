@@ -1,6 +1,7 @@
 %% tspec-fsm: mode=full target=reasoning-records
 stateDiagram-v2
     state "Hypothesis Open" as HYP_open
+    state "Hypothesis Researching" as HYP_researching
     state "Hypothesis Testing" as HYP_testing
     state "Hypothesis Confirmed" as HYP_confirmed
     state "Hypothesis Refuted" as HYP_refuted
@@ -14,6 +15,12 @@ stateDiagram-v2
 
     note right of HYP_open
         HYP changes only through its own events; EXP writes never mutate HYP.
+        A new HYP creation transaction also appends begin_research, so externally
+        it starts in HYP_researching; legacy open HYP must begin research first.
+    end note
+    note right of HYP_researching
+        propose_hypothesis requires at least one valid OBS, LEMMA, DEF or AXIOM
+        basis with traceable source; add_research may add more basis references.
     end note
     note right of HYP_testing
         confirm and refute require a completed, non-archived EXP via BY.
@@ -30,7 +37,9 @@ stateDiagram-v2
     end note
 
     [*] --> HYP_open : create_hypothesis / append_record
-    HYP_open --> HYP_testing : begin_test [plan_or_exp_present] / record_testing
+    HYP_open --> HYP_researching : begin_research [research_started] / append_research_start
+    HYP_researching --> HYP_researching : add_research [valid_basis_reference] / append_research
+    HYP_researching --> HYP_testing : propose_hypothesis [research_basis_valid] / append_proposal
     HYP_testing --> HYP_confirmed : confirm [completed_non_archived_exp] / append_confirmation
     HYP_testing --> HYP_refuted : refute [completed_non_archived_exp] / append_refutation
     HYP_testing --> HYP_inconclusive : mark_inconclusive [reason_non_empty] / append_inconclusive

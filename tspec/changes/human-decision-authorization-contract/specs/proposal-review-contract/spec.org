@@ -24,7 +24,7 @@
 - *THEN* 校验报告缺失字段并失败，不写入默认值或旧格式兼容结果
 
 ** Requirement: 需求澄清记录与 Change 引用
-需求澄清 SHALL 先于 Change 创建，并保存为项目级最小需求记录：每个需求节点在 ~:PROPERTIES:~ 抽屉保存稳定 UUID ~:ID:~ 与当前确认版本 ~:CONFIRMED_VERSION:~，需求正文只供 Agent 阅读；未知键与重复 ID SHALL 拒绝。启用审阅契约的新 Change SHALL 在元数据 ~requirement_refs~ 中以 ~id~ 和 ~version~ 引用已确认需求；校验 SHALL 确认需求存在且版本匹配当前 ~:CONFIRMED_VERSION:~，缺失、悬空、重复或过期引用 SHALL 拒绝或阻塞下一步。同一需求 MAY 被多个 Change 引用，每个 Change SHALL 独立声明范围、权限需求与验收；澄清提问与对话步骤属于 Agent 引导，不机器强制。
+需求澄清 SHALL 先于 Change 创建，并保存为规划根 ~tspec/requirements/requirements.org~ 下的项目级最小需求记录：每个需求节点在 ~:PROPERTIES:~ 抽屉保存稳定 UUID ~:ID:~ 与当前确认版本 ~:CONFIRMED_VERSION:~，需求正文只供 Agent 阅读；未知键与重复 ID SHALL 拒绝。启用审阅契约的新 Change SHALL 在元数据 ~requirement_refs~ 中以 ~id~ 和 ~version~ 引用已确认需求；校验 SHALL 确认需求存在且版本匹配当前 ~:CONFIRMED_VERSION:~，缺失、悬空、重复或过期引用 SHALL 拒绝或阻塞下一步。同一需求 MAY 被多个 Change 引用，每个 Change SHALL 独立声明范围、权限需求与验收；澄清提问与对话步骤属于 Agent 引导，不机器强制。
 
 *** Scenario: 需求记录与 Change 引用有效
 - *GIVEN* 项目级需求记录含稳定 ~:ID:~ 与 ~:CONFIRMED_VERSION:~，且一个 Change 的 ~requirement_refs~ 引用该 id 与匹配版本

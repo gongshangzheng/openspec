@@ -47,7 +47,7 @@
 - *THEN* 抽屉不含系统自动添加的 ~:CREATED_AT:~ 或 ~:UPDATED_AT:~；只含该类允许且有读取者的属性
 
 ** Requirement: 各实体类最小属性与派生值禁止
-所有类 SHALL 仅使用 ~:ID:~、~:TYPE:~ 与允许的关系属性；~OBS~ 另含 ~:ATTR:~、~:OBSERVED_AT:~、~:SOURCE:~、~:SCOPE:~ 与可选 ~:VERSION:~（被观测对象或配置版本，不是记录 revision）；~CONC~ 另含 ~:SCOPE:~。~HYP~ 与 ~EXP~ 状态、其他实体状态、失效或待复验与当前世界状态 SHALL 由事件或关系派生，SHALL NOT 存为节点属性。状态转换事件 SHALL 含 ~:ID:~、~:ENTITY:~、~:REVISION:~ 与 ~:EVENT:~，缺失 SHALL 拒绝。
+所有类 SHALL 仅使用 ~:ID:~、~:TYPE:~ 与允许的关系属性；~OBS~ 另含 ~:ATTR:~、~:OBSERVED_AT:~、~:SOURCE:~、~:SCOPE:~ 与可选 ~:VERSION:~（被观测对象或配置版本，不是记录 revision）；~DEF~/~AXIOM~ 可选 ~:SOURCE:~（来源记录或产物引用，可空但不计入可追溯来源）；~CONC~ 另含 ~:SCOPE:~。~HYP~ 与 ~EXP~ 状态、其他实体状态、失效或待复验与当前世界状态 SHALL 由事件或关系派生，SHALL NOT 存为节点属性。状态转换事件 SHALL 含 ~:ID:~、~:ENTITY:~、~:REVISION:~ 与 ~:EVENT:~，缺失 SHALL 拒绝。
 
 *** Scenario: 合法最小属性节点被接受且派生值不入抽屉
 - *GIVEN* 一个仅含 ~:ID:~、~:TYPE:~ 及该类允许属性的 ~HYP~ 或 ~OBS~ 节点
@@ -111,17 +111,69 @@
 - *THEN* 新观测以新实例追加并只更新派生的当前状态投影，旧实例不可修改、不可删除；覆盖请求被拒绝
 
 ** Requirement: HYP 与 EXP 独立状态机
-~HYP~ SHALL 仅按 ~open -> testing -> confirmed | refuted | inconclusive | deferred~ 转换；~EXP~ SHALL 仅按 ~planned -> running -> completed | aborted~ 与 ~completed -> archived~ 转换。~EXP~ 的写入 SHALL NOT 修改 ~HYP~ 状态；~HYP~ 进入 ~confirmed~ 或 ~refuted~ SHALL 经 ~BY~ 绑定 ~completed~ 且非 ~archived~ 的 ~EXP~。~EXP~ 不设独立 ~failed~ 状态，失败运行记为 ~aborted~，负结果保留在 ~completed~。
+~HYP~ SHALL 仅按 ~open -> researching -> testing -> confirmed | refuted | inconclusive | deferred~ 转换；~EXP~ SHALL 仅按 ~planned -> running -> completed | aborted~ 与 ~completed -> archived~ 转换。~HYP~ 只能从 ~researching~ 经 ~propose_hypothesis~ 进入 ~testing~，~open~ 不能直接进入 ~testing~。~EXP~ 的写入 SHALL NOT 修改 ~HYP~ 状态；~HYP~ 进入 ~confirmed~ 或 ~refuted~ SHALL 经 ~BY~ 绑定 ~completed~ 且非 ~archived~ 的 ~EXP~。~EXP~ 不设独立 ~failed~ 状态，失败运行记为 ~aborted~，负结果保留在 ~completed~。
 
 *** Scenario: 猜想与实验独立推进并完成验证
-- *GIVEN* 处于 ~open~ 的 ~HYP~ 与处于 ~planned~ 的 ~EXP~
-- *WHEN* ~HYP~ 执行开始测试进入 ~testing~，~EXP~ 依次进入 ~running~ 与 ~completed~，随后 ~HYP~ 以该 ~EXP~ 作为 ~BY~ 证据转入 ~confirmed~
+- *GIVEN* 处于 ~researching~ 的 ~HYP~、至少一个合法 ~OBS~/~LEMMA~/~DEF~/~AXIOM~ 调研依据与处于 ~planned~ 的 ~EXP~
+- *WHEN* ~HYP~ 经 ~propose_hypothesis~ 进入 ~testing~，~EXP~ 依次进入 ~running~ 与 ~completed~，随后 ~HYP~ 以该 ~EXP~ 作为 ~BY~ 证据转入 ~confirmed~
 - *THEN* 两组状态各自变化，旧记录保留，~EXP~ 的写入不直接改写 ~HYP~ 标题或状态字段
 
 *** Scenario: 越权、已归档或无有效实验不能确认或反驳猜想
 - *GIVEN* 处于 ~testing~ 的 ~HYP~，其 ~BY~ 指向的 ~EXP~ 为 ~archived~，或没有 ~completed~ 的 ~EXP~
 - *WHEN* 请求将 ~HYP~ 转为 ~confirmed~ 或 ~refuted~
 - *THEN* 系统明确拒绝转换，不修改任何状态并报告缺少有效实验
+
+** Requirement: 推理实体定义
+~DEF~ SHALL 表示口径、指标或符号的精确定义；~AXIOM~ SHALL 表示作为前提接受、暂不证明的命题；~LEMMA~ SHALL 表示由已有依据推导出的结果；~OBS~ SHALL 表示某次取得的观测事实；~HYP~ SHALL 表示基于调研依据形成的待验证解释；~EXP~ SHALL 表示验证该解释的严格单变量实验；~CONC~ SHALL 表示有明确适用范围的最终结论。各类允许的属性与关系由本规范后续最小属性与关系校验条款限定；全局/实体说明 SHALL 向 Agent 提供这些定义，Agent 在开始工作时先读取定义再选择实体。
+
+*** Scenario: Agent 按实体定义选择调研结果载体
+- *GIVEN* Agent 已完成调研并持有可核查外部事实、推导结果、定义、前提或待验证解释
+- *WHEN* 读取全局/实体定义并写入结果
+- *THEN* Agent 按定义选择既有 ~OBS~、~LEMMA~、~DEF~、~AXIOM~、~HYP~ 或 ~CONC~ 实体，不引入平行调研实体
+
+** Requirement: 调研阶段与调研结果落盘
+~HYP~ 创建后 SHALL 进入调研阶段：初始 ~open~ 只允许经 ~begin_research~ 进入 ~researching~，新建 HYP 的创建事务 SHALL 同时追加 ~begin_research~，使外部可见状态为 ~researching~。调研结果 SHALL 落地到既有推理实体并满足其定义、允许属性与来源/依据要求；检索词、阅读清单与调研过程只作来源审计元数据，不建立事实实体，也不新增平行来源记录实体。researching 阶段提示 SHALL 只保留一句行为要求，不重复逐类映射说明。
+
+*** Scenario: 新 HYP 进入调研并允许补充依据
+- *GIVEN* 新 HYP 创建事务包含创建与 ~begin_research~ 事件，且尚无调研依据
+- *WHEN* 查询 HYP 状态或追加合法 ~OBS~/~LEMMA~/~DEF~/~AXIOM~ 依据引用
+- *THEN* 外部状态为 ~researching~；合法的 ~add_research~ 追加依据引用并保持 ~researching~，允许继续补充
+
+*** Scenario: 调研结果落到既有实体而非平行记录
+- *GIVEN* 调研得到外部事实、推导结果或定义
+- *WHEN* 写入结果并读取 researching 阶段提示
+- *THEN* 结果落到既有推理实体并满足其来源/依据要求；阶段提示只要求落地到既有实体，不重复逐类映射，检索词与阅读清单只作来源元数据
+
+** Requirement: 调研依据 guard 与补充
+~propose_hypothesis~ SHALL 要求至少一个有效的 ~:FROM:~ 引用指向 ~OBS~、~LEMMA~、~DEF~ 或 ~AXIOM~；~:ASSUMES:~ 只作补充，不替代 ~:FROM:~ 依据。guard 还要求至少一条可追溯来源：直接引用的 ~OBS~ 具备合法 ~:SOURCE:~，或 ~LEMMA~ 的来源链递归可达带来源的 ~OBS~、带非空 ~:SOURCE:~ 的 ~DEF~/~AXIOM~ 或其他带来源依据。~DEF~/~AXIOM~ 的 ~:SOURCE:~ 为空时只作依据，不提供来源，必须有其他可追溯来源；仅引用空来源的 ~DEF~/~AXIOM~ 时须报告来源不可追溯并拒绝进入 ~testing~。空依据、悬空引用、仅正文文字或来源不可达 SHALL 拒绝。~researching~ 阶段允许通过 ~add_research~ 多次补充依据；进入 ~testing~ 后不再改写原 HYP 的依据集合，后续调研须建立新事件/证据或新 HYP。
+
+*** Scenario: 调研依据允许进入 testing
+- *GIVEN* ~researching~ HYP 通过 ~:FROM:~ 引用至少一条有效 ~OBS~、~LEMMA~、~DEF~ 或 ~AXIOM~，且来源可追溯
+- *WHEN* 请求 ~propose_hypothesis~
+- *THEN* 允许进入 ~testing~ 并追加立论事件；缺失、悬空或仅正文依据的请求被拒绝
+
+*** Scenario: DEF 或 AXIOM 带来源字段可作为来源锚点
+- *GIVEN* ~researching~ HYP 通过 ~:FROM:~ 引用带非空 ~:SOURCE:~ 的 ~DEF~ 或 ~AXIOM~
+- *WHEN* 请求 ~propose_hypothesis~
+- *THEN* guard 将该来源字段纳入可追溯来源检查，允许进入 ~testing~；空来源不被当作来源锚点
+
+*** Scenario: 来源不可追溯时拒绝立论
+- *GIVEN* ~researching~ HYP 仅引用无 ~:SOURCE:~ 的 ~DEF~/~AXIOM~，或所引用 ~OBS~/~LEMMA~ 的来源链不可达
+- *WHEN* 请求 ~propose_hypothesis~
+- *THEN* 系统报告来源不可追溯并拒绝进入 ~testing~，状态保持不变
+
+*** Scenario: 补充依据与研究阶段外改写
+- *GIVEN* ~researching~ HYP 已有至少一条合法依据
+- *WHEN* 再次追加合法依据引用，或尝试在 ~testing~ 后改写依据集合
+- *THEN* ~researching~ 阶段允许追加并保持状态；~testing~ 后的改写被拒绝，必须建立新事件/证据或新 HYP
+
+** Requirement: 调研阶段迁移与历史兼容
+已有 ~open~ HYP SHALL 先经 ~begin_research~ 进入 ~researching~ 才能立论；旧 ~testing~、~confirmed~、~refuted~、~inconclusive~、~deferred~ 历史状态 SHALL 保留，不要求补调研、不回写，也不得用新 guard 追溯阻断已存在的历史状态；客户端只可查询派生 ~legacy_without_research~ 审计标记。
+
+*** Scenario: 旧 HYP 迁移不回溯改写历史
+- *GIVEN* 旧版本 ~HYP~ 处于 ~open~、~testing~ 或终态
+- *WHEN* 读取或迁移该记录
+- *THEN* ~open~ 需先进入 ~researching~ 才能立论；~testing~ 及终态保留历史状态并显示派生 ~legacy_without_research~ 标记，不自动补写调研记录或改写历史
 
 ** Requirement: 状态转换拒绝与异常观测边界
 ~OBS~ ~anomaly~ 的 ~REFUTES~ SHALL NOT 直接执行 ~HYP~ 状态转换，只派生待复验或失效并要求新 ~HYP~。终态 SHALL 拒绝所有状态事件；到 ~[*]~ 的终止边只是终止标记，不是可调用事件。其他所有 state x event 组合 SHALL 被明确拒绝并保持原状态与原文件。
@@ -163,7 +215,7 @@
 - *THEN* 该开放引用只作背景展示，不进入验收依赖闭包，不阻塞验收或归档
 
 *** Scenario: 全图合法但验收链开放时拒绝验收
-- *GIVEN* 全图无重复 UUID、无悬空引用与无环，但当前任务声明的验收依赖包含一个仍为 ~open~ 的 ~HYP~
+- *GIVEN* 全图无重复 UUID、无悬空引用与无环，但当前任务声明的验收依赖包含一个仍为 ~open~ 或 ~researching~ 的 ~HYP~
 - *WHEN* 校验该任务的验收依赖或请求任务验收
 - *THEN* 全图结构校验通过而验收依赖闭合报告未闭合原因，验收被拒绝且任务状态不变
 
