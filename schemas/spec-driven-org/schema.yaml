@@ -12,7 +12,7 @@ artifacts:
       Use Org headings and the supplied template. Keep the proposal focused on intent and scope; human-facing architectural trade-offs belong in optional ~design.org~, and core state-machine or execution-flow abstractions belong in optional ~fsms/<name>.mmd~.
       Use ~tspec list --specs~ to check the current capability inventory, then read the relevant specifications before deciding whether to add or modify a capability.
       List the full capability path for each affected capability. Each entry needs a ~specs/<capability-path>/spec.org~ delta. Declare ~skip_specs: true~ only when the change does not affect observable behavior.
-      For lightweight spec or FSM-transition edits, use ~tspec change quick <name> [--summary <text>] [--spec <capability>] [--fsm <name>]~ to scaffold the minimal proposal and optional skeletons; ~tspec change quick <name> --apply~ applies only an existing quick change after checks on current staged/unstaged diffs, strict validation, and non-interactive sync/archive.
+      For lightweight spec or FSM-transition edits, use ~tspec change quick <name> [--summary <text>] [--spec <capability>] [--fsm <name>]~ to scaffold the minimal proposal and optional skeletons; ~tspec change quick <name> --apply~ applies only an existing quick change after checks on current uncommitted workspace changes (including untracked non-ignored files), strict validation, and non-interactive sync/archive.
       Wrap inline code, paths, commands, options, and identifiers in ~...~; write source blocks as ~#+BEGIN_SRC <lang>~ and ~#+END_SRC~.
     requires: []
 

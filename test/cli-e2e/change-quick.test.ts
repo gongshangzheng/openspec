@@ -355,4 +355,150 @@ The system SHALL provide a clean demo response.
     expect(await readOptional(path.join(changeDir, 'proposal.org'))).toBeNull();
     expect(await listOptional(archiveDir)).toEqual([payload.archive.archivedAs]);
   });
+
+  it('rejects untracked protected paths and untracked FSMs without writes while allowing ignored files', async () => {
+    const project = await createProject();
+    const created = await cli(project, [
+      'change',
+      'quick',
+      'untracked-check',
+      '--summary',
+      'check untracked workspace files',
+      '--json',
+    ]);
+    expect(created.exitCode, created.stdout + created.stderr).toBe(0);
+    const changeDir = path.join(project, 'tspec', 'changes', 'untracked-check');
+    const archiveDir = path.join(project, 'tspec', 'changes', 'archive');
+    const specPath = path.join(project, 'tspec', 'specs', 'demo', 'spec.org');
+    const globalFsmPath = path.join(project, 'tspec', 'fsms', 'demo.mmd');
+
+    const newSource = path.join(project, 'src', 'new-business.ts');
+    await fs.writeFile(newSource, 'export const bypass = true;\n', 'utf-8');
+    const sourceRejected = await cli(project, ['change', 'quick', 'untracked-check', '--apply', '--json']);
+    expect(sourceRejected.exitCode).toBe(1);
+    const sourcePayload = parseJson(sourceRejected.stdout);
+    expect(sourcePayload.status[0].code).toBe('quick_boundary_violation');
+    expect(sourcePayload.violations).toEqual([
+      expect.objectContaining({ kind: 'forbidden_path', path: 'src/new-business.ts' }),
+    ]);
+    expect(sourcePayload.violations[0].detail).toContain('Untracked');
+    expect(await readOptional(path.join(changeDir, 'proposal.org'))).not.toBeNull();
+    expect(await readOptional(specPath)).toBe(mainSpec);
+    expect(await readOptional(globalFsmPath)).toBe(baselineFsm);
+    expect(await listOptional(archiveDir)).toEqual([]);
+
+    await fs.rm(newSource);
+    const untrackedFsmPath = path.join(project, 'tspec', 'fsms', 'untracked.mmd');
+    const untrackedFsm = `%% tspec-fsm: mode=full target=untracked
+stateDiagram-v2
+    state "Idle" as Idle
+    state "Done" as Done
+    [*] --> Idle : start
+    Idle --> Done : finish
+    Done --> [*] : close
+`;
+    await fs.writeFile(untrackedFsmPath, untrackedFsm, 'utf-8');
+    const fsmRejected = await cli(project, ['change', 'quick', 'untracked-check', '--apply', '--json']);
+    expect(fsmRejected.exitCode).toBe(1);
+    const fsmPayload = parseJson(fsmRejected.stdout);
+    expect(fsmPayload.status[0].code).toBe('quick_boundary_violation');
+    expect(fsmPayload.violations).toEqual([
+      expect.objectContaining({ kind: 'fsm_state_change', path: 'tspec/fsms/untracked.mmd' }),
+    ]);
+    expect(fsmPayload.violations[0].detail).toContain('Untracked');
+    expect(await readOptional(path.join(changeDir, 'proposal.org'))).not.toBeNull();
+    expect(await readOptional(specPath)).toBe(mainSpec);
+    expect(await readOptional(globalFsmPath)).toBe(baselineFsm);
+    expect(await listOptional(archiveDir)).toEqual([]);
+
+    await fs.rm(untrackedFsmPath);
+    await fs.writeFile(path.join(project, '.gitignore'), 'src/ignored-business.ts\n', 'utf-8');
+    const ignoredSource = path.join(project, 'src', 'ignored-business.ts');
+    await fs.writeFile(ignoredSource, 'export const ignored = true;\n', 'utf-8');
+    const applied = await cli(project, ['change', 'quick', 'untracked-check', '--apply', '--json']);
+    expect(applied.exitCode, applied.stdout + applied.stderr).toBe(0);
+    const appliedPayload = parseJson(applied.stdout);
+    expect(appliedPayload).toMatchObject({ applied: true, sync: null });
+    expect(await readOptional(ignoredSource)).not.toBeNull();
+    expect(await readOptional(path.join(changeDir, 'proposal.org'))).toBeNull();
+    expect(await listOptional(archiveDir)).toEqual([appliedPayload.archive.archivedAs]);
+  });
+
+  it('reports FSM syntax corruption as quick_fsm_validation_failed rather than boundary violation', async () => {
+    const project = await createProject();
+    const created = await cli(project, [
+      'change',
+      'quick',
+      'broken-fsm',
+      '--summary',
+      'check fsm syntax failure',
+      '--fsm',
+      'demo',
+      '--json',
+    ]);
+    expect(created.exitCode, created.stdout + created.stderr).toBe(0);
+    const changeDir = path.join(project, 'tspec', 'changes', 'broken-fsm');
+    const changeFsmPath = path.join(changeDir, 'fsms', 'demo.mmd');
+    const globalFsmPath = path.join(project, 'tspec', 'fsms', 'demo.mmd');
+    const archiveDir = path.join(project, 'tspec', 'changes', 'archive');
+    const corruptedFsm = `%% tspec-fsm: mode=full target=demo
+stateDiagram-v2
+    [*] --> ;;;
+`;
+
+    await fs.writeFile(changeFsmPath, corruptedFsm, 'utf-8');
+    const changeRejected = await cli(project, ['change', 'quick', 'broken-fsm', '--apply', '--json']);
+    expect(changeRejected.exitCode).toBe(1);
+    const changePayload = parseJson(changeRejected.stdout);
+    expect(changePayload.status[0].code).toBe('quick_fsm_validation_failed');
+    expect(JSON.stringify(changePayload)).not.toContain('quick_boundary_violation');
+    expect(Array.isArray(changePayload.issues)).toBe(true);
+    expect(changePayload.issues.length).toBeGreaterThan(0);
+    expect(await readOptional(path.join(changeDir, 'proposal.org'))).not.toBeNull();
+    expect(await readOptional(globalFsmPath)).toBe(baselineFsm);
+    expect(await listOptional(archiveDir)).toEqual([]);
+
+    await fs.writeFile(changeFsmPath, baselineFsm, 'utf-8');
+    await fs.writeFile(globalFsmPath, corruptedFsm, 'utf-8');
+    const globalRejected = await cli(project, ['change', 'quick', 'broken-fsm', '--apply', '--json']);
+    expect(globalRejected.exitCode).toBe(1);
+    const globalPayload = parseJson(globalRejected.stdout);
+    expect(globalPayload.status[0].code).toBe('quick_fsm_validation_failed');
+    expect(JSON.stringify(globalPayload)).not.toContain('quick_boundary_violation');
+    expect(await readOptional(globalFsmPath)).toBe(corruptedFsm);
+    expect(await readOptional(path.join(changeDir, 'proposal.org'))).not.toBeNull();
+    expect(await listOptional(archiveDir)).toEqual([]);
+  });
+
+  it('emits quick failure fields for quick --json parse errors without changing other commands', async () => {
+    const project = await createProject();
+    for (const args of [
+      ['change', 'quick', '--apply', '--json'],
+      ['change', 'quick', '--json'],
+      ['change', 'quick', 'other', '--add-req', 'x', '--json'],
+    ]) {
+      const result = await cli(project, args);
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr).toBe('');
+      const payload = parseJson(result.stdout);
+      expect(payload).toMatchObject({
+        change: null,
+        artifacts: [],
+        skipSpecs: false,
+        applied: false,
+        sync: null,
+        archive: null,
+        root: null,
+      });
+      expect(payload.status[0]).toMatchObject({ severity: 'error', code: expect.any(String) });
+      expect(payload.status[0].message).toBeTruthy();
+    }
+
+    const otherParseError = await cli(project, ['change', 'list', '--json', '--nope']);
+    expect(otherParseError.exitCode).toBe(1);
+    const otherPayload = parseJson(otherParseError.stdout);
+    expect(otherPayload).toEqual({
+      status: [expect.objectContaining({ severity: 'error', code: 'unknown_option' })],
+    });
+  });
 });

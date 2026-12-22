@@ -383,6 +383,16 @@ interface DiffEntry {
   projectPath: string;
 }
 
+interface QuickBoundaryInspection {
+  violations: QuickBoundaryViolation[];
+  fsmIssues: ValidationIssue[];
+}
+
+interface ParsedFsmStates {
+  states: Set<string>;
+  issues: ValidationIssue[];
+}
+
 async function collectDiffEntries(
   repoRoot: string,
   projectPrefix: string,
@@ -402,6 +412,21 @@ async function collectDiffEntries(
   return entries;
 }
 
+async function collectUntrackedEntries(
+  repoRoot: string,
+  projectPrefix: string
+): Promise<DiffEntry[]> {
+  const result = await runGit(repoRoot, ['ls-files', '--others', '--exclude-standard', '-z']);
+  if (!result.ok) return [];
+  const entries: DiffEntry[] = [];
+  for (const repoPath of result.stdout.split('\0')) {
+    if (!repoPath) continue;
+    const projectPath = projectRelativeFromRepo(repoPath, projectPrefix);
+    if (projectPath !== null) entries.push({ status: '?', repoPath, projectPath });
+  }
+  return entries;
+}
+
 async function readGitBlob(repoRoot: string, spec: string): Promise<string | undefined> {
   const result = await runGit(repoRoot, ['show', spec]);
   return result.ok ? result.stdout : undefined;
@@ -416,10 +441,21 @@ async function readWorktreeFile(repoRoot: string, repoPath: string): Promise<str
   }
 }
 
-function parseFsmStateIds(content: string | undefined, filePath: string): Set<string> {
-  if (content === undefined) return new Set();
+function parseFsmStates(content: string | undefined, filePath: string): ParsedFsmStates {
+  if (content === undefined) return { states: new Set(), issues: [] };
   const parsed = parseStateMachineModel(content, { filePath });
-  return new Set(parsed.model.states.map((state) => state.id));
+  return {
+    states: new Set(parsed.model.states.map((state) => state.id)),
+    issues: parsed.issues,
+  };
+}
+
+function hasParseError(parsed: ParsedFsmStates): boolean {
+  return parsed.issues.some((issue) => issue.level === 'ERROR');
+}
+
+function addFsmParseIssues(target: ValidationIssue[], parsed: ParsedFsmStates): void {
+  target.push(...parsed.issues.filter((issue) => issue.level === 'ERROR'));
 }
 
 function diffStateSets(
@@ -468,7 +504,9 @@ async function inspectFsmsInDiff(
   changeName: string,
   changeDir: string,
   root: ResolvedOpenSpecRoot,
-  violations: QuickBoundaryViolation[]
+  violations: QuickBoundaryViolation[],
+  untrackedEntries: DiffEntry[],
+  fsmIssues: ValidationIssue[]
 ): Promise<void> {
   const stagedEntries = await collectDiffEntries(repoRoot, projectPrefix, [
     'diff',
@@ -486,15 +524,17 @@ async function inspectFsmsInDiff(
 
   for (const entry of stagedEntries) {
     if (!isFsmDiffPath(entry.projectPath, planningRel, changeName)) continue;
-    const before = parseFsmStateIds(
+    const before = parseFsmStates(
       await readGitBlob(repoRoot, `HEAD:${entry.repoPath}`),
       entry.projectPath
     );
-    const after = parseFsmStateIds(
+    const after = parseFsmStates(
       await readGitBlob(repoRoot, `:${entry.repoPath}`),
       entry.projectPath
     );
-    const changes = diffStateSets(before, after);
+    addFsmParseIssues(fsmIssues, after);
+    if (hasParseError(before) || hasParseError(after)) continue;
+    const changes = diffStateSets(before.states, after.states);
     if (changes.added.length > 0 || changes.removed.length > 0) {
       addViolation(violations, {
         kind: 'fsm_state_change',
@@ -506,20 +546,40 @@ async function inspectFsmsInDiff(
 
   for (const entry of unstagedEntries) {
     if (!isFsmDiffPath(entry.projectPath, planningRel, changeName)) continue;
-    const before = parseFsmStateIds(
+    const before = parseFsmStates(
       await readGitBlob(repoRoot, `:${entry.repoPath}`),
       entry.projectPath
     );
-    const after = parseFsmStateIds(
+    const after = parseFsmStates(
       await readWorktreeFile(repoRoot, entry.repoPath),
       entry.projectPath
     );
-    const changes = diffStateSets(before, after);
+    addFsmParseIssues(fsmIssues, after);
+    if (hasParseError(before) || hasParseError(after)) continue;
+    const changes = diffStateSets(before.states, after.states);
     if (changes.added.length > 0 || changes.removed.length > 0) {
       addViolation(violations, {
         kind: 'fsm_state_change',
         path: entry.projectPath,
         detail: `Unstaged FSM change adds/removes state nodes: added=[${changes.added.join(', ')}] removed=[${changes.removed.join(', ')}].`,
+      });
+    }
+  }
+
+  for (const entry of untrackedEntries) {
+    if (!isFsmDiffPath(entry.projectPath, planningRel, changeName)) continue;
+    const after = parseFsmStates(
+      await readWorktreeFile(repoRoot, entry.repoPath),
+      entry.projectPath
+    );
+    addFsmParseIssues(fsmIssues, after);
+    if (hasParseError(after)) continue;
+    const changes = diffStateSets(new Set(), after.states);
+    if (changes.added.length > 0) {
+      addViolation(violations, {
+        kind: 'fsm_state_change',
+        path: entry.projectPath,
+        detail: `Untracked FSM change adds state nodes: added=[${changes.added.join(', ')}] removed=[].`,
       });
     }
   }
@@ -538,6 +598,7 @@ async function inspectFsmsInDiff(
     const baselineStates = new Set(baseParsed.model.states.map((state) => state.id));
     const changeContent = await fs.readFile(file.filePath, 'utf-8');
     const changeParsed = parseStateMachineModel(changeContent, { filePath: file.relativePath });
+    if (changeParsed.issues.some((issue) => issue.level === 'ERROR')) continue;
     let effectiveStates: Set<string>;
     if (changeParsed.model.metadata.mode === 'delta') {
       const applied = applyFsmDeltaToBaseline(
@@ -566,8 +627,9 @@ async function inspectQuickBoundary(
   root: ResolvedOpenSpecRoot,
   changeName: string,
   changeDir: string
-): Promise<QuickBoundaryViolation[]> {
+): Promise<QuickBoundaryInspection> {
   const violations: QuickBoundaryViolation[] = [];
+  const fsmIssues: ValidationIssue[] = [];
   const repoRoot = await findGitRepoRoot(root.path);
   if (repoRoot) {
     const projectPrefix = toPosix(path.relative(repoRoot, root.path));
@@ -586,15 +648,19 @@ async function inspectQuickBoundary(
       '-z',
       '--no-renames',
     ]);
-    for (const entry of [...stagedEntries, ...unstagedEntries]) {
+    const untrackedEntries = await collectUntrackedEntries(repoRoot, projectPrefix);
+    for (const entry of [...stagedEntries, ...unstagedEntries, ...untrackedEntries]) {
       const isForbidden =
         FORBIDDEN_PATHS.has(entry.projectPath) ||
         FORBIDDEN_PATH_PREFIXES.some((prefix) => entry.projectPath.startsWith(prefix));
       if (isForbidden) {
+        const detail = entry.status === '?'
+          ? `Untracked change touches protected path '${entry.projectPath}'.`
+          : `${entry.status.startsWith('A') ? 'Staged' : 'Uncommitted or staged'} change touches protected path '${entry.projectPath}'.`;
         addViolation(violations, {
           kind: 'forbidden_path',
           path: entry.projectPath,
-          detail: `${entry.status.startsWith('A') ? 'Staged' : 'Uncommitted or staged'} change touches protected path '${entry.projectPath}'.`,
+          detail,
         });
       }
     }
@@ -605,10 +671,12 @@ async function inspectQuickBoundary(
       changeName,
       changeDir,
       root,
-      violations
+      violations,
+      untrackedEntries,
+      fsmIssues
     );
   }
-  return violations;
+  return { violations, fsmIssues };
 }
 
 function formatIssue(issue: ValidationIssue): string {
@@ -633,7 +701,11 @@ function isFsmIssue(issue: ValidationIssue): boolean {
   return issuePath.endsWith('.mmd') || issuePath.includes('/fsms/') || issuePath.startsWith('fsms/');
 }
 
-async function validateQuickChange(root: ResolvedOpenSpecRoot, changeDir: string): Promise<void> {
+async function validateQuickChange(
+  root: ResolvedOpenSpecRoot,
+  changeDir: string,
+  extraIssues: ValidationIssue[] = []
+): Promise<void> {
   const format = changeArtifactFormat(root.path, changeDir);
   if (format !== 'org') {
     throw new QuickChangeError(
@@ -642,7 +714,7 @@ async function validateQuickChange(root: ResolvedOpenSpecRoot, changeDir: string
     );
   }
   const validator = new Validator(true);
-  const issues: ValidationIssue[] = [];
+  const issues: ValidationIssue[] = [...extraIssues];
 
   const proposalPath = path.join(changeDir, 'proposal.org');
   const proposalReport = await validator.validateChange(proposalPath, 'org');
@@ -789,18 +861,18 @@ async function applyQuickChange(
   metadata: NonNullable<ReturnType<typeof readChangeMetadata>>
 ): Promise<{ artifacts: QuickArtifact[]; sync: SyncResult | null; archive: ArchiveResult; skipSpecs: boolean }> {
   const skipSpecs = metadata.skip_specs === true;
-  const violations = await inspectQuickBoundary(root, name, changeDir);
-  if (violations.length > 0) {
+  const inspection = await inspectQuickBoundary(root, name, changeDir);
+  if (inspection.violations.length > 0) {
     throw new QuickChangeError(
       'quick_boundary_violation',
-      `Quick boundary guard rejected ${violations.length} change(s): ${violations.map((violation) => violation.detail).join(' ')}`,
+      `Quick boundary guard rejected ${inspection.violations.length} change(s): ${inspection.violations.map((violation) => violation.detail).join(' ')}`,
       {
         fix: 'Move these source, public-interface, or FSM state-node edits to a standard Change and obtain independent verifier acceptance before applying.',
-        violations,
+        violations: inspection.violations,
       }
     );
   }
-  await validateQuickChange(root, changeDir);
+  await validateQuickChange(root, changeDir, inspection.fsmIssues);
 
   const artifacts = await discoverArtifacts(root, changeDir);
   const deltaSpecs = await discoverSpecFiles(path.join(changeDir, 'specs'), 'spec.org');

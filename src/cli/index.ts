@@ -695,6 +695,24 @@ function parseErrorCode(error: CommanderError): string {
   }
 }
 
+function isQuickChangeInvocation(argv: string[]): boolean {
+  const tokens: string[] = [];
+  const args = argv.slice(2);
+  for (let index = 0; index < args.length; index++) {
+    const token = args[index];
+    if (token === '--') break;
+    if (token.startsWith('-')) {
+      if (['-C', '--cwd', '--store', '--summary', '--spec', '--fsm'].includes(token)) {
+        index++;
+      }
+      continue;
+    }
+    tokens.push(token);
+    if (tokens.length === 2) break;
+  }
+  return tokens[0] === 'change' && tokens[1] === 'quick';
+}
+
 export function runCli(argv = process.argv): void {
   // Parse-time failures (unknown options/commands, missing or invalid option
   // values) never reach a command action, so they need the same --json
@@ -713,21 +731,24 @@ export function runCli(argv = process.argv): void {
         process.exitCode = error.exitCode || 1;
         return;
       }
-      console.log(
-        JSON.stringify(
-          {
-            status: [
-              {
-                severity: 'error',
-                code: parseErrorCode(error),
-                message: error.message.replace(/^error:\s*/u, ''),
-              },
-            ],
-          },
-          null,
-          2
-        )
-      );
+      const quickDiagnostic = {
+        severity: 'error',
+        code: parseErrorCode(error),
+        message: error.message.replace(/^error:\s*/u, ''),
+      };
+      const payload = isQuickChangeInvocation(argv)
+        ? {
+            change: null,
+            artifacts: [],
+            skipSpecs: false,
+            applied: false,
+            sync: null,
+            archive: null,
+            root: null,
+            status: [quickDiagnostic],
+          }
+        : { status: [quickDiagnostic] };
+      console.log(JSON.stringify(payload, null, 2));
       process.exitCode = 1;
       return;
     }

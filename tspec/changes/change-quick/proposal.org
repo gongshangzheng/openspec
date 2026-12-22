@@ -2,7 +2,7 @@
 
 * Why
 
-当前 CLI 只有 ~tspec new change~ 与逐步编辑 draft 制品的流程，轻量文档或状态迁移改动需要手动创建 ~proposal.org~、delta 规格或 FSM 骨架，再分别执行校验、同步与归档。主人已确认 ~change quick~ 的边界只比较当前工作区暂存与未暂存 diff，且 ~--apply~ 仅限已有的 quick change；把这些约束落成可验证的规范与实现，可以避免把业务源码、公共接口或状态节点增删夹带进快速通道。
+当前 CLI 只有 ~tspec new change~ 与逐步编辑 draft 制品的流程，轻量文档或状态迁移改动需要手动创建 ~proposal.org~、delta 规格或 FSM 骨架，再分别执行校验、同步与归档。主人已确认 ~change quick~ 的边界只比较当前工作区未提交变更（含未跟踪未忽略文件），且 ~--apply~ 仅限已有的 quick change；把这些约束落成可验证的规范与实现，可以避免把业务源码、公共接口或状态节点增删夹带进快速通道。
 
 * What Changes
 

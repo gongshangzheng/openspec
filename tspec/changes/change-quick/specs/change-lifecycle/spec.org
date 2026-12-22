@@ -44,10 +44,10 @@
 
 ** Requirement: quick --apply 的机器边界守卫
 
-~tspec change quick --apply~ SHALL 在 sync 与 archive 前执行边界守卫，只比较当前工作区未提交与已暂存的 git diff，不比较相对主分支的提交；已提交历史中的改动不触发拒绝。若 diff 修改了项目相对路径 ~src/~、~schemas/~、~skills/~、~bin/~、~packages/~、~package.json~、~pnpm-lock.yaml~ 中任意文件，或在 FSM 文件中新增或删除任何状态节点，命令 SHALL 以非零状态退出并保持全局规格、全局 FSM、归档目录与变更目录不变，且提示改走标准 Change 与独立 verifier 验收。状态节点比较 SHALL 对工作区暂存与未暂存阶段分别执行，并 SHALL 对现有全局 FSM 与变更携带 FSM 的 effective 状态集合执行；仅修改 transition、guard、effect、note 或注释且状态集合不变时 SHALL 允许通过。
+~tspec change quick --apply~ SHALL 在 sync 与 archive 前执行边界守卫，只比较当前工作区未提交变更（已暂存、未暂存与未跟踪且未被忽略文件），不比较相对主分支的提交；已提交历史中的改动不触发拒绝。若变更修改了项目相对路径 ~src/~、~schemas/~、~skills/~、~bin/~、~packages/~、~package.json~、~pnpm-lock.yaml~ 中任意文件，或在 FSM 文件中新增或删除任何状态节点，命令 SHALL 以非零状态退出并保持全局规格、全局 FSM、归档目录与变更目录不变，且提示改走标准 Change 与独立 verifier 验收。状态节点新增或删除 SHALL 以 ~quick_boundary_violation~ 拒绝；FSM 语法或解析损坏 SHALL NOT 归为状态越界，而由严格校验报告 ~quick_fsm_validation_failed~。状态节点比较 SHALL 对工作区暂存、未暂存与未跟踪阶段分别执行，并 SHALL 对现有全局 FSM 与变更携带 FSM 的 effective 状态集合执行；仅修改 transition、guard、effect、note 或注释且状态集合不变时 SHALL 允许通过。
 
-*** Scenario: 拒绝未暂存或已暂存的 src 与公共接口改动
-- *GIVEN* quick change 存在且当前工作区在 ~src/~、~schemas/~、~skills/~、~bin/~、~packages/~、~package.json~、~pnpm-lock.yaml~ 中有未暂存或已暂存改动
+*** Scenario: 拒绝未暂存、已暂存或未跟踪的 src 与公共接口改动
+- *GIVEN* quick change 存在且当前工作区在 ~src/~、~schemas/~、~skills/~、~bin/~、~packages/~、~package.json~、~pnpm-lock.yaml~ 中有未暂存、已暂存或未跟踪且未被忽略改动
 - *WHEN* 命令执行 ~tspec change quick <name> --apply~
 - *THEN* 边界守卫以非零状态拒绝，不执行 sync 与 archive，不写入全局基线或归档目录，并提示使用标准 Change 与独立 verifier 验收
 
@@ -57,9 +57,14 @@
 - *THEN* 边界守卫只看到当前未提交 diff 为空并允许继续校验与应用
 
 *** Scenario: 拒绝新增或删除 FSM 状态节点
-- *GIVEN* quick change 携带的 FSM 修改，或工作区暂存/未暂存修改了现有 FSM 文件，且相对于基线新增或删除了状态 ID
+- *GIVEN* quick change 携带的 FSM 修改，或工作区暂存、未暂存或未跟踪未忽略文件修改了 FSM 文件，且相对于基线新增或删除了状态 ID
 - *WHEN* 命令执行边界守卫
-- *THEN* 命令拒绝应用并保持全局 FSM 与规格不变，提示该状态机逻辑变更走标准 Change 与独立 verifier 验收
+- *THEN* 命令以 ~quick_boundary_violation~ 拒绝应用并保持全局 FSM 与规格不变，提示该状态机逻辑变更走标准 Change 与独立 verifier 验收
+
+*** Scenario: FSM 语法损坏报告 FSM 校验失败而非状态节点越界
+- *GIVEN* quick change 携带的 FSM 或工作区未提交 FSM 文件存在语法解析错误
+- *WHEN* 命令执行边界守卫与严格校验
+- *THEN* 边界守卫不把损坏模型误判为状态节点增删，严格校验以 ~quick_fsm_validation_failed~ 返回实际语法诊断，且不写入全局 FSM、规格或归档目录
 
 *** Scenario: 允许仅修改 FSM 迁移与注释
 - *GIVEN* 现有 FSM 文件的未提交或暂存 diff 只改 transition、guard、effect、note 或注释，状态 ID 集合与基线相同

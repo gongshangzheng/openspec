@@ -4,7 +4,7 @@
 
 ** Requirement: 单一 tspec skill 入口
 
-系统 SHALL 只维护并安装一个 ~tspec~ 工作流 skill（仓库内为 ~skills/tspec/SKILL.md~），作为创建、检查、修订、执行、决策与归档变更的唯一流程入口。旧的按动作拆分 skill（~opsx-apply~、~opsx-archive~、~opsx-bulk-archive~、~opsx-onboard~、~opsx-update~、~opsx-verify~、~specs-sync~）SHALL 不再作为有效契约出现。skill SHALL 要求每次 CLI 步骤后读取 ~next~ 并遵循，并在存在 pending 决策时暂停推进。skill SHALL 把 ~tspec change quick~ 作为已实现轻量入口说明其边界：只比较当前工作区暂存与未暂存 diff、~--apply~ 仅用于已有 quick change、不得修改业务源码/公共接口/FSM 状态节点。
+系统 SHALL 只维护并安装一个 ~tspec~ 工作流 skill（仓库内为 ~skills/tspec/SKILL.md~），作为创建、检查、修订、执行、决策与归档变更的唯一流程入口。旧的按动作拆分 skill（~opsx-apply~、~opsx-archive~、~opsx-bulk-archive~、~opsx-onboard~、~opsx-update~、~opsx-verify~、~specs-sync~）SHALL 不再作为有效契约出现。skill SHALL 要求每次 CLI 步骤后读取 ~next~ 并遵循，并在存在 pending 决策时暂停推进。skill SHALL 把 ~tspec change quick~ 作为已实现轻量入口说明其边界：比较当前工作区未提交改动（暂存、未暂存与未跟踪未忽略文件）、~--apply~ 仅用于已有 quick change、不得修改业务源码/公共接口/FSM 状态节点。
 
 *** Scenario: 旧 skill 名称不再有效
 - *WHEN* 检查 ~skills/~ 目录与安装技能清单
@@ -34,7 +34,7 @@
 
 ** Requirement: quick 命令的 JSON 成功与失败形状
 
-每个接受 ~--json~ 的 ~tspec change quick~ 调用 SHALL 在标准输出只输出一个 JSON 文档。成功时 SHALL 包含 ~change~ 对象（含 ~id~、~path~、~metadataPath~、~schema~、~quick: true~）、~artifacts~ 数组、~skipSpecs~ 布尔值、~applied~ 布尔值、~sync~（跳过或创建时可为 ~null~）、~archive~（未应用时为 ~null~）与 ~root~；失败时 SHALL 包含空或已知的 ~change~、~artifacts~、~skipSpecs~、~applied: false~、~sync: null~、~archive: null~、~root~（可空）与至少一项 ~status~ 诊断，并以非零状态退出。错误诊断 SHALL 带有稳定 code，包括 ~quick_change_exists~、~quick_change_not_found~、~quick_change_not_quick~、~quick_invalid_argument~、~quick_create_failed~、~quick_boundary_violation~、~quick_validation_failed~、~quick_fsm_validation_failed~、~quick_sync_failed~ 与 ~quick_archive_failed~；边界拒绝诊断 SHALL 指出违规路径或 FSM 状态节点变化并提示改走标准 Change。
+每个接受 ~--json~ 的 ~tspec change quick~ 调用 SHALL 在标准输出只输出一个 JSON 文档。成功时 SHALL 包含 ~change~ 对象（含 ~id~、~path~、~metadataPath~、~schema~、~quick: true~）、~artifacts~ 数组、~skipSpecs~ 布尔值、~applied~ 布尔值、~sync~（跳过或创建时可为 ~null~）、~archive~（未应用时为 ~null~）与 ~root~；失败时 SHALL 包含空或已知的 ~change~、~artifacts~、~skipSpecs~、~applied: false~、~sync: null~、~archive: null~、~root~（可空）与至少一项 ~status~ 诊断，并以非零状态退出。错误诊断 SHALL 带有稳定 code，包括 ~quick_change_exists~、~quick_change_not_found~、~quick_change_not_quick~、~quick_invalid_argument~、~quick_create_failed~、~quick_boundary_violation~、~quick_validation_failed~、~quick_fsm_validation_failed~、~quick_sync_failed~ 与 ~quick_archive_failed~；边界拒绝诊断 SHALL 指出违规路径或 FSM 状态节点变化并提示改走标准 Change。解析阶段错误 SHALL 同样补齐这些 quick 字段；其它命令保持全局仅 ~status~ 数组的解析错误形状。
 
 *** Scenario: 创建成功输出单个 JSON 文档
 - *WHEN* 用户执行 ~tspec change quick docs-fix --summary "更新文档" --json~
@@ -49,3 +49,8 @@
 - *GIVEN* 已存在且通过校验的 quick change
 - *WHEN* 用户执行 ~tspec change quick <name> --apply --json~
 - *THEN* 标准输出为单个 JSON 文档，包含 ~applied: true~、~archive~ 对象与非空或跳过的 ~sync~ 字段；命令退出码为 0，且变更已移入归档目录
+
+*** Scenario: quick 解析阶段错误也输出 quick 失败 JSON
+- *GIVEN* 用户执行缺少名称或带未知选项的 ~tspec change quick --json~ 调用
+- *WHEN* Commander 在命令动作执行前报告解析错误
+- *THEN* 只有 quick 命令输出包含空 ~change~、空 ~artifacts~、~skipSpecs: false~、~applied: false~、~sync: null~、~archive: null~、~root: null~ 与 ~status~ 的单个 JSON 文档，其它命令保持仅 ~status~ 数组
