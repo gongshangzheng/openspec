@@ -74,6 +74,7 @@ export interface InstructionsOptions {
   schema?: string;
   store?: string;
   json?: boolean;
+  full?: boolean;
   /** Explicit execution role; validated on every surface, applied on `apply`. */
   role?: string;
 }
@@ -83,6 +84,7 @@ export interface ApplyInstructionsOptions {
   schema?: string;
   store?: string;
   json?: boolean;
+  full?: boolean;
   /** Explicit execution role; `solo` when omitted. Validated against the enum. */
   role?: string;
 }
@@ -218,6 +220,34 @@ export async function instructionsCommand(
       throw new Error(
         `Artifact '${artifactId}' not found in schema '${context.schemaName}'. Valid artifacts:\n  ${validIds.join('\n  ')}`
       );
+    }
+
+    if (!options.full) {
+      const expandPath = withStoreFlag(
+        root,
+        `tspec instructions ${artifactId} --change ${changeName} --full`
+      );
+      const hint = `Run "${expandPath}" for the full ${artifactId} instructions, rules, template, and context.`;
+      spinner?.stop();
+      if (options.json) {
+        console.log(
+          JSON.stringify(
+            {
+              changeName,
+              artifactId,
+              schemaName: context.schemaName,
+              hint,
+              expand: expandPath,
+              root: toRootOutput(root),
+            },
+            null,
+            2
+          )
+        );
+        return;
+      }
+      console.log(hint);
+      return;
     }
 
     const instructions = generateInstructions(context, artifactId, projectRoot, {
@@ -942,6 +972,29 @@ export async function applyInstructionsCommand(options: ApplyInstructionsOptions
       return;
     }
 
+    if (!options.full) {
+      const expandPath = withStoreFlag(root, `tspec instructions apply --change ${changeName} --full`);
+      const hint = `Run "${expandPath}" for the full apply instructions, scope, tasks, and role contract.`;
+      if (options.json) {
+        console.log(
+          JSON.stringify(
+            {
+              changeName: instructions.changeName,
+              schemaName: instructions.schemaName,
+              hint,
+              expand: expandPath,
+              root: toRootOutput(root),
+            },
+            null,
+            2
+          )
+        );
+        return;
+      }
+      console.log(hint);
+      return;
+    }
+
     if (options.json) {
       console.log(JSON.stringify({ ...instructions, root: toRootOutput(root) }, null, 2));
       return;
@@ -1126,6 +1179,28 @@ export async function archiveInstructionsCommand(
     const next = formatChangeStatus(context, storeId ? { storeId } : {}).next;
 
     spinner?.stop();
+
+    if (!options.full) {
+      const expandPath = withStoreFlag(root, `tspec instructions archive --change ${changeName} --full`);
+      const hint = `Run "${expandPath}" for the full archive inputs and project context.`;
+      if (options.json) {
+        console.log(
+          JSON.stringify(
+            {
+              changeName: instructions.changeName,
+              hint,
+              expand: expandPath,
+              root: toRootOutput(root),
+            },
+            null,
+            2
+          )
+        );
+        return;
+      }
+      console.log(hint);
+      return;
+    }
 
     if (options.json) {
       console.log(

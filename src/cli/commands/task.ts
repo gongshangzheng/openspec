@@ -2,7 +2,6 @@ import { Command, Option } from 'commander';
 import { WORKFLOW_ROLES } from '../../commands/workflow/role-contract.js';
 import { STORE_OPTION_DESCRIPTION, addCwdOption } from './root-option.js';
 import type {
-  TaskAction,
   TaskAbortOptions,
   TaskAcceptOptions,
   TaskBatchOptions,
@@ -113,56 +112,59 @@ export function registerTaskCommand(
     }
   };
 
-  for (const action of ['list', 'current', 'show', 'next', 'graph'] as const satisfies readonly TaskAction[]) {
-    const command = addSharedOrgTaskFlags(
-      task
-        .command(action === 'show' ? 'show <task-id...>' : action)
-        .description(
-          action === 'list'
-            ? 'List tasks in document order'
-            : action === 'current'
-              ? 'List currently DOING leaf tasks in document order'
-              : action === 'show'
-                ? 'Show one or more tasks by position or id:<org-id>'
-                : action === 'next'
-                  ? 'Find the next leaf task'
-                  : 'Inspect the Org task dependency graph'
-        )
-    ).option('--full', 'Expand full property drawer, dispatch declarations, and hierarchy metadata');
-    if (action === 'show') {
-      command.option('--sections <names>', 'Select description, criteria, evidence, custom, or all');
-    } else if (action === 'next') {
-      command
-        .option('--start', 'Select and start the next leaf task atomically')
-        .option('--runnable', 'List all startable, resumable, and blocked leaf tasks without writing')
-        .option('--waves', 'Group the --runnable snapshot into mutex waves (requires --runnable)')
-        .option('--role <role>', `Execution role for the --start contract card: ${WORKFLOW_ROLES.join(', ')} (default: solo)`);
-    } else if (action === 'graph') {
-      command
-        .addOption(
-          new Option('--format <format>', 'Output format: text, mermaid, svg, or html').choices(['text', 'mermaid', 'svg', 'html'])
-        )
-        .option('--depth <n>', 'Expansion depth, counting the top level as 1')
-        .option('--output <file>', 'Write SVG or HTML to a file')
-        .option('--max-nodes <n>', 'Maximum visible nodes (1-5000; default 400)')
-        .option('--include-evidence-body', 'Embed full evidence bodies in HTML output');
-    }
-    command.action(async (...args) => {
-      await runTaskAction<TaskOptions>(command, async (options) => {
-        // Only `next` declares --role. It is validated here for the whole
-        // command rather than only inside --start, so a typo is reported
-        // instead of silently dropping the contract the caller asked for.
-        // Thrown inside the action, not declared as a Commander choice, so a
-        // --json run still gets its status document.
-        if (options.role !== undefined) {
-          const { resolveWorkflowRole } = await import('../../commands/workflow/role-contract.js');
-          resolveWorkflowRole(options.role);
-        }
-        const { taskCommand } = await import('../../commands/task.js');
-        await taskCommand(action, options, action === 'show' ? (args[0] as string[]) : undefined);
-      });
+  const nextCmd = addSharedOrgTaskFlags(
+    task
+      .command('next')
+      .description('Find the next leaf task')
+      .option('--full', 'Expand full property drawer, dispatch declarations, and hierarchy metadata')
+      .option('--start', 'Select and start the next leaf task atomically')
+      .option('--runnable', 'List all startable, resumable, and blocked leaf tasks without writing')
+      .option('--waves', 'Group the --runnable snapshot into mutex waves (requires --runnable)')
+      .option('--role <role>', `Execution role for the --start contract card: ${WORKFLOW_ROLES.join(', ')} (default: solo)`)
+  );
+  nextCmd.action(async () => {
+    await runTaskAction<TaskOptions>(nextCmd, async (options) => {
+      // Only `next` declares --role. It is validated here for the whole
+      // command rather than only inside --start, so a typo is reported
+      // instead of silently dropping the contract the caller asked for.
+      // Thrown inside the action, not declared as a Commander choice, so a
+      // --json run still gets its status document.
+      if (options.role !== undefined) {
+        const { resolveWorkflowRole } = await import('../../commands/workflow/role-contract.js');
+        resolveWorkflowRole(options.role);
+      }
+      const { taskCommand } = await import('../../commands/task.js');
+      await taskCommand('next', options);
     });
-  }
+  });
+
+  const treeCmd = addSharedOrgTaskFlags(
+    task
+      .command('tree [task-id]')
+      .description('Show the task tree from top-level tasks or one task subtree')
+      .option('--depth <n>', 'Visible layers counting the selected roots as 1 (default: 1)')
+      .option('--full', 'Include full UUIDs, dependency data, and property drawers')
+  );
+  treeCmd.action(async (taskId: string | undefined) => {
+    await runTaskAction<TaskOptions>(treeCmd, async (options) => {
+      const { taskCommand } = await import('../../commands/task.js');
+      await taskCommand('tree', options, taskId);
+    });
+  });
+
+  const showCmd = addSharedOrgTaskFlags(
+    task
+      .command('show <task-id...>')
+      .description('Show one or more tasks by handle, short ID, or id:<uuid>')
+      .option('--full', 'Expand full UUID, property drawer, dispatch declarations, and hierarchy metadata')
+      .option('--sections <names>', 'Select description, criteria, evidence, custom, or all')
+  );
+  showCmd.action(async (taskIds: string[]) => {
+    await runTaskAction<TaskOptions>(showCmd, async (options) => {
+      const { taskCommand } = await import('../../commands/task.js');
+      await taskCommand('show', options, taskIds);
+    });
+  });
 
   const checkIdCmd = addSharedOrgTaskFlags(
     task.command('check-id <position>').description('Check whether a task position is available without writing')

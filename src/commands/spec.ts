@@ -28,10 +28,8 @@ function assertSpecPath(specsDir: string, specPath: string): void {
 
 export interface ShowOptions {
   json?: boolean;
-  // JSON-only filters (raw-first text has no filters)
-  requirements?: boolean;
-  scenarios?: boolean; // --no-scenarios sets this to false (JSON only)
-  requirement?: string; // JSON only
+  req?: string;
+  full?: boolean;
   noInteractive?: boolean;
   store?: string;
   rootOutput?: RootOutput;
@@ -43,36 +41,27 @@ function parseSpecFromFile(specsDir: string, specPath: string, specId: string, f
   return format === 'org' ? readOrgMainSpec(content, specId).spec : new MarkdownParser(content).parseSpec(specId);
 }
 
-function validateRequirementIndex(spec: Spec, requirementOpt?: string): number | undefined {
-  if (!requirementOpt) return undefined;
-  const index = Number.parseInt(requirementOpt, 10);
-  if (!Number.isInteger(index) || index < 1 || index > spec.requirements.length) {
-    throw new Error(`Requirement ${requirementOpt} not found`);
-  }
-  return index - 1; // convert to 0-based
+function requirementName(requirement: Spec['requirements'][number], index: number): string {
+  return requirement.name ?? `Requirement ${index + 1}`;
 }
 
-function filterSpec(spec: Spec, options: ShowOptions): Spec {
-  const requirementIndex = validateRequirementIndex(spec, options.requirement);
-  const includeScenarios = options.scenarios !== false && !options.requirements;
+function selectRequirement(spec: Spec, name: string): { requirement: Spec['requirements'][number]; name: string } {
+  const available = spec.requirements.map(requirementName);
+  const index = spec.requirements.findIndex((requirement, i) => requirementName(requirement, i) === name);
+  if (index < 0) {
+    throw new Error(`Requirement '${name}' not found. Available requirements: ${available.join(', ')}`);
+  }
+  return { requirement: spec.requirements[index], name: available[index] };
+}
 
-  const filteredRequirements = (requirementIndex !== undefined
-    ? [spec.requirements[requirementIndex]]
-    : spec.requirements
-  ).map(req => ({
-    name: req.name,
-    text: req.text,
-    scenarios: includeScenarios ? req.scenarios : [],
-  }));
-
-  const metadata = spec.metadata ?? { version: '1.0.0', format: 'openspec' as const };
-
-  return {
-    name: spec.name,
-    overview: spec.overview,
-    requirements: filteredRequirements,
-    metadata,
-  };
+function printRequirementText(name: string, requirement: Spec['requirements'][number]): void {
+  console.log(`Requirement: ${name}`);
+  console.log(requirement.text.trim());
+  for (const scenario of requirement.scenarios) {
+    console.log('');
+    console.log(`Scenario: ${scenario.name ?? ''}`.trimEnd());
+    console.log(scenario.rawText.trim());
+  }
 }
 
 /**
@@ -119,29 +108,54 @@ export class SpecCommand {
     if (!existsSync(specPath)) {
       // Root-aware callers get the absolute path; the cwd-based noun form
       // keeps its historical forward-slash relative message on all platforms.
-      const displayPath = this.rootPath ? specPath : `${resolvePlanningDir()}/specs/${specId}/${filename}`;
+      const displayPath = this.rootPath ? specPath : path.join(resolvePlanningDir(), 'specs', specId, filename);
       throw new Error(`Spec '${specId}' not found at ${displayPath}`);
     }
 
+    if (options.req !== undefined && options.full) {
+      throw new Error('Options --req and --full cannot be used together');
+    }
+    const parsed = parseSpecFromFile(this.specsDir, specPath, specId, format);
+    const names = parsed.requirements.map(requirementName);
+    const selected = options.req !== undefined ? selectRequirement(parsed, options.req) : undefined;
+
     if (options.json) {
-      if (options.requirements && options.requirement) {
-        throw new Error('Options --requirements and --requirement cannot be used together');
-      }
-      const parsed = parseSpecFromFile(this.specsDir, specPath, specId, format);
-      const filtered = filterSpec(parsed, options);
-      const output = {
-        id: specId,
-        title: parsed.name,
-        overview: parsed.overview,
-        requirementCount: filtered.requirements.length,
-        requirements: filtered.requirements,
-        metadata: parsed.metadata ?? { version: '1.0.0', format: 'openspec' as const },
-        ...(options.rootOutput ? { root: options.rootOutput } : {}),
-      };
+      const output = selected || options.full
+        ? {
+            id: specId,
+            title: parsed.name,
+            requirementCount: selected ? 1 : parsed.requirements.length,
+            requirements: selected
+              ? [{ ...selected.requirement, name: selected.name }]
+              : parsed.requirements.map((requirement, index) => ({
+                  ...requirement,
+                  name: names[index],
+                })),
+            metadata: parsed.metadata ?? { version: '1.0.0', format: 'openspec' as const },
+            ...(options.rootOutput ? { root: options.rootOutput } : {}),
+          }
+        : {
+            id: specId,
+            requirementCount: parsed.requirements.length,
+            requirements: names,
+            ...(options.rootOutput ? { root: options.rootOutput } : {}),
+          };
       console.log(JSON.stringify(output, null, 2));
       return;
     }
-    printSpecTextRaw(this.specsDir, specPath);
+    if (options.full) {
+      printSpecTextRaw(this.specsDir, specPath);
+      return;
+    }
+    if (selected) {
+      printRequirementText(selected.name, selected.requirement);
+      return;
+    }
+    console.log(`Spec: ${specId}`);
+    console.log(`Requirements (${names.length}):`);
+    for (const name of names) {
+      console.log(`  ${name}`);
+    }
   }
 }
 

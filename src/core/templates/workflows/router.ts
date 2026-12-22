@@ -36,7 +36,7 @@ Read the change's files, revise the ones the user asked about or that new facts 
 
 ## /opsx:apply
 
-Run \`tspec instructions apply --change "<name>" --json\`, read the files it lists under \`contextFiles\`, then do the pending tasks. Markdown changes tick each task in \`tasks.md\` (\`- [ ]\` to \`- [x]\`); Org changes use \`tspec task\` commands on \`tasks.org\` and never use Markdown checkboxes. For Org tasks, start or advance the current task with \`tspec task next --start --change "<name>" --json\`, which returns the role contract and start guidance. View runnable tasks and parallel waves with \`tspec task next --runnable --waves --change "<name>" --json\`, advance the non-conflicting leaves of a wave in parallel, and use \`tspec task list --change "<name>"\` to view tasks in document order. Use \`tspec graph\` only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans; it is not a pre-start step. Manual \`tspec task start\` follows the same role contract and scope review.
+Run \`tspec instructions apply --change "<name>" --json\`, read the files it lists under \`contextFiles\`, then do the pending tasks. Markdown changes tick each task in \`tasks.md\` (\`- [ ]\` to \`- [x]\`); Org changes use \`tspec task\` commands on \`tasks.org\` and never use Markdown checkboxes. For Org tasks, start or advance the current task with \`tspec task next --start --change "<name>" --json\`, which returns the role contract and start guidance. View runnable tasks and parallel waves with \`tspec task next --runnable --waves --change "<name>" --json\`, advance the non-conflicting leaves of a wave in parallel, and use \`tspec task tree --change "<name>"\` to view the task tree. Use \`tspec graph\` only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans; it is not a pre-start step. Manual \`tspec task start\` follows the same role contract and scope review.
 
 ## /opsx:verify
 
@@ -64,7 +64,7 @@ Use this when the user asks where things stand or what to do next. Look before y
 - \`tspec change list --json\` lists the changes in progress.
 - \`tspec status --change "<name>" --json\` shows which parts of a change's plan exist and what comes next. \`tspec status --all --json\` does this for every change.
 - \`tspec change show "<name>"\` prints a change or a spec.
-- Dependencies and waves (波次) for one change: \`tspec task graph --change "<name>"\` prints the text summary (nodes, dependency edges, ready/blocked state, diagnostics). Add \`--format html\` for a single-file wave view, or use \`tspec graph\` for the live read-only wave page. Use it when the user asks which task blocks which, what can start now, or how the work groups into waves.
+- Dependencies and waves (波次) for one change: \`tspec graph --change "<name>"\` opens the live read-only wave page, backed by the internal read-only task graph interface. Use it when the user asks which task blocks which, what can start now, or how the work groups into waves.
 - If the user names a store, add \`--store <id>\` to each of these.
 
 Say where things stand in a sentence or two, name the next step and the skill that does it, and offer to do it. Do not start it until they say so.
@@ -124,7 +124,7 @@ You are the starting point for anything tspec in this project. Work out what the
 - \`tspec/changes/<name>/\` holds one planned change: its proposal, spec updates, design and tasks.
 - A change usually goes: explore (optional), propose, apply, verify (optional), archive. Archiving updates the specs and moves the change to \`tspec/changes/archive/\`.
 - Change documents and tasks are living: update proposal, design, specs, and tasks whenever facts, constraints, errors, or missed tasks call for it, following Org syntax and existing CLI steps.
-- For Org tasks, start or advance the current task with \`tspec task next --start --change <name> --json\` to receive the role contract and start guidance. View runnable tasks and parallel waves with \`tspec task next --runnable --waves --change <name> --json\`, and use \`tspec task list --change <name>\` to view tasks in document order. Use \`tspec graph\` only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans; it is not a pre-start step.
+- For Org tasks, start or advance the current task with \`tspec task next --start --change <name> --json\` to receive the role contract and start guidance. View runnable tasks and parallel waves with \`tspec task next --runnable --waves --change <name> --json\`, and use \`tspec task tree [id] [--depth <n>] --change <name>\` to view the task tree (default depth 1; \`--full\` for full UUIDs and detail). Use \`tspec graph\` only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans; it is not a pre-start step.
 
 **When the user is unsure**
 
@@ -134,7 +134,7 @@ If they ask how tspec works or how to set something up, read \`references/answer
 
 **Dependency and wave questions**
 
-If the user asks about task dependencies, waves (波次), who blocks whom, or what can start now, answer from the task graph, not from the task list layout: run \`tspec task graph --change "<name>"\` for the text summary, and \`--format html\` or \`tspec graph\` when they want to see the wave view. Waves follow the dependency topology: a task with no unfinished dependency is in wave 0 (leftmost, can run first); otherwise its wave is 1 + the highest wave of its unfinished dependencies. Tasks in the same wave share a column, dependency edges run left to right, and finished dependencies do not block. Division of labor with torcho: the tspec graph only presents dependencies and waves — the fact source stays the \`openspec_entry\` \`ready\`/\`blockedBy\` snapshot (\`tspec task graph --json\`). Whether a writer may actually be dispatched, and whether two tasks' write scopes conflict, is decided finally by \`torcho graph\`/\`torcho delegate\`; a graph page never substitutes for that admission check.
+If the user asks about task dependencies, waves (波次), who blocks whom, or what can start now, answer from the task graph, not from the task tree layout: run \`tspec graph --change "<name>"\` for the read-only wave view. Waves follow the dependency topology: a task with no unfinished dependency is in wave 0 (leftmost, can run first); otherwise its wave is 1 + the highest wave of its unfinished dependencies. Tasks in the same wave share a column, dependency edges run left to right, and finished dependencies do not block. Division of labor with torcho: the tspec graph only presents dependencies and waves — the fact source stays the read-only task graph interface's \`ready\`/\`blockedBy\` snapshot. Whether a writer may actually be dispatched, and whether two tasks' write scopes conflict, is decided finally by \`torcho graph\`/\`torcho delegate\`; a graph page never substitutes for that admission check.
 
 **Pick the skill**
 

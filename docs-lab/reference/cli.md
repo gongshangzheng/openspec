@@ -569,7 +569,7 @@ An unknown name suggests near matches: `Unknown item 'does-not-exist'. Did you m
 **Exit codes**
 
 - `0`: item printed.
-- `1`: unknown or ambiguous name, no name outside a terminal, an out-of-range `-r` index, `--requirements` combined with `-r`, or a delta or main spec cannot be read for `--diff`.
+- `1`: unknown or ambiguous name, no name outside a terminal, an unknown `--req` name, or a delta or main spec cannot be read for `--diff`.
 
 ## tspec graph
 
@@ -642,7 +642,7 @@ Manage change proposals.
 
 ```bash
 tspec change list [--archived] [--all] [--sort recent|name] [--json]
-tspec change show <change-name> [--json] [--diff]
+tspec change show <change-name> [--json] [--full] [--diff]
 tspec change validate [change-name] [--all] [--archived] [--strict] [--full] [--json] [--report full|findings]
 ```
 
@@ -652,7 +652,7 @@ Manage specifications.
 
 ```bash
 tspec spec list [--json] [--long]
-tspec spec show <spec-id> [--json] [--requirements] [--no-scenarios] [--requirement <id>]
+tspec spec show <spec-id> [--json] [--req <name>] [--full]
 tspec spec validate [spec-id] [--all] [--strict] [--full] [--json] [--report full|findings]
 tspec spec search <query> [--json]
 ```
@@ -1125,12 +1125,13 @@ tspec instructions archive --change add-rate-limit    # inputs for archiving
 |---|---|
 | `--change <id>` | The change to generate instructions for. Required. |
 | `--schema <name>` | Override the schema. Auto-detected from `config.yaml` otherwise. |
+| `--full` | Expand full rules, templates, context, role contract, and task details. |
 | `--json` | Print a structured object instead of text. |
 | `--store <id>` | Use a registered store as the OpenSpec root instead of the current project. |
 
 **Output**
 
-The artifact form prints one instruction block: the task, the file to write, how to write it, the artifact's template, and what completing it unlocks.
+By default text mode prints one short guidance line with the `--full` command path, and `--json` returns only identifier fields, the short hint, and the expansion path. Add `--full` to print the full instruction block: the task, rules, template, context, and what completing it unlocks.
 
 ```
 <artifact id="proposal" change="add-rate-limit" schema="spec-driven">
@@ -1582,9 +1583,11 @@ References
 Reads and advances the work inside an Org change. Org-format changes keep the task tree in `tasks.org`; every task has a stable org id that selectors accept as `id:<org-id>`, and a document position such as `4.2` works wherever it is unambiguous.
 
 ```bash
-tspec task list --change add-rate-limit
+tspec task tree [id] [--depth <n>] --change add-rate-limit
+tspec task tree --depth 2 --change add-rate-limit --json
 tspec task next --change add-rate-limit --runnable --waves
 tspec task next --change add-rate-limit --start --role executor
+tspec task show 1.2 --change add-rate-limit --json
 tspec task evidence 4.1 --result pass --report-file /tmp/report.md
 tspec task batch --action done --task id:0d1f… --task id:5c2a…
 ```
@@ -1593,11 +1596,9 @@ tspec task batch --action done --task id:0d1f… --task id:5c2a…
 
 | Subcommand | What it does |
 |---|---|
-| `list` | List tasks in document order, with state, position, and stable id. |
-| `current` | List the leaves that are `DOING`. |
-| `show <task-id...>` | Show one or more tasks by position or `id:<org-id>` in input order (fails atomically if any selector is invalid). |
+| `tree [id] [--depth <n>]` | Show the task tree with short handles and short IDs; default depth 1 lists top-level tasks, `<id>` narrows to one subtree, and `--depth` expands layers. |
+| `show <task-id...>` | Show one or more tasks by handle, short ID, or `id:<org-id>` in input order (fails atomically if any selector is ambiguous or invalid). |
 | `next` | Find the next leaf task, or list every candidate with `--runnable`. |
-| `graph` | Print the dependency graph as text or Mermaid. |
 | `check-id <position>` | Check whether a position is free without writing. |
 | `create`, `edit` | Change titles, bodies, criteria, dependencies, write scope, resources, driver, and the `:ROLE:` / `:EFFORT:` hints. |
 | `remove`, `reorder`, `move`, `split` | Restructure the tree. |
@@ -1608,7 +1609,7 @@ tspec task batch --action done --task id:0d1f… --task id:5c2a…
 | `reopen`, `cancel`, `abort`, `unstart` | Undo delivery, cancel unfinished work, record a failed attempt, or return a `DOING`/`ABORTED` leaf to `TODO`. |
 | `ready` | Check that every task is DONE with passing evidence. |
 
-Every subcommand takes `--change <id>`, `--store <id>`, and `--json`. Read subcommands (`list`, `current`, `show`, `next`, and `graph`) also accept `--full`: by default they omit raw property drawers, dispatch declarations (`files`, `driver`, `taskRole`, `effort`), and hierarchy references (`parent`, `children`, `dependencyTasks`), and `--full` expands them. Subcommands that write also take `--preview` and `--preview-hash <hash>`. `list`, `current`, `show`, `next`, `graph`, `check-id`, and `ready` never write into the repository; derived task-graph cache entries live exclusively in the OS cache directory (`<cacheRoot>/task-graph`), never as `task-graph.json` or `graph.json` in the change folder.
+Every subcommand takes `--change <id>`, `--store <id>`, and `--json`. Read subcommands (`tree`, `show`, `next`) use positional handles and change-unique short IDs (at least 8 characters) by default, and accept `--full` to include full UUIDs: `show` and `tree --full` also expand raw property drawers, dispatch declarations (`files`, `driver`, `taskRole`, `effort`), and hierarchy references (`parent`, `children`, `dependencyTasks`). `--json` output omits full UUIDs by default as well. Subcommands that write also take `--preview` and `--preview-hash <hash>`. `tree`, `show`, `next`, `check-id`, and `ready` never write into the repository; derived task-graph cache entries live exclusively in the OS cache directory (`<cacheRoot>/task-graph`), never as `task-graph.json` or `graph.json` in the change folder. `task list`, `task current`, and `task graph` are rejected as unknown commands; consumers read the internal read-only task graph interface, while `tspec graph` remains the human-facing live graph.
 
 `task unstart <selector> --reason <text> [--force]` returns a `DOING` or `ABORTED` leaf to `TODO`. A `DOING` target requires `--force`, which the caller passes only after stopping the task's orch run and lease; without it the command fails with `task_in_progress` and writes nothing. The write appends a `[REOPENED]` record bound to the current criteria hash, so an older `PASS` no longer counts, and re-materializes the parent to `TODO` when no other `DOING` or delivered leaf remains.
 
@@ -1895,7 +1896,8 @@ tspec fsm list --json
 tspec fsm show <name>
 tspec fsm show <name> --state <id>
 tspec fsm show <name> --event <name>
+tspec fsm show <name> --full
 tspec fsm show <name> --json
 ```
 
-`fsm show <name>` exits non-zero when `<name>` does not exist, fails kebab-case target validation, or references legacy `model`.
+By default `fsm show <name>` prints the state list and state/transition counts without transition edges; add `--state <id>`, `--event <name>`, or `--full` to expand transitions. `fsm show <name>` exits non-zero when `<name>` does not exist, fails kebab-case target validation, or references legacy `model`.

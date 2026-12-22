@@ -52,8 +52,7 @@ describe('spec-driven-org markup instructions', () => {
       '--preview-hash <hash> --json',
       '--body~ is only for ~task evidence~',
       '~details.orgId~',
-      '~tasks[].id~',
-      'tspec task list --json',
+      '~tspec task tree --full --json~',
       '~tspec task evidence~ refuses a task without them',
     ]) {
       expect(instruction, `tasks instruction missing ${fragment}`).toContain(fragment);

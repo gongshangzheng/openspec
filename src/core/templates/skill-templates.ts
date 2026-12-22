@@ -27,10 +27,13 @@ Use this skill whenever the user asks to start, inspect, revise, execute, valida
 - \`tspec change list --json\` — list active changes
 - \`tspec new change "<name>"\` — create a new change
 - \`tspec status --change "<name>" --json\` — inspect artifact status and next step
-- \`tspec instructions <artifact-id|apply> --change "<name>" --json\` — get task or artifact instructions
-- \`tspec change show "<name>" --json\` — inspect a change
-- \`tspec spec show "<spec-id>" --json\` — inspect a spec
-- \`tspec fsm list --json\` / \`tspec fsm show <name> [--state <id>] [--event <name>] --json\` — inspect \`fsms/<name>.mmd\`
+- \`tspec instructions <artifact-id|apply|archive> --change "<name>" --json\` — one-line guidance and the \`--full\` path; add \`--full\` for rules, templates, and context
+- \`tspec change show "<name>" --json\` — change summary and section headings; add \`--full\` for the full proposal and deltas
+- \`tspec spec show "<spec-id>" --json\` — requirement catalog; add \`--req <name>\` for one requirement or \`--full\` for all text and scenarios
+- \`tspec fsm list --json\` / \`tspec fsm show <name> [--state <id>] [--event <name>] [--full] --json\` — states and state/transition counts; expand transitions with \`--state\`, \`--event\`, or \`--full\`
+- \`tspec task tree [id] [--depth <n>] --change "<name>" --json\` — task tree with short handles and short IDs; default depth 1 lists top-level tasks, add \`--depth\` to expand and \`--full\` for full UUIDs
+- \`tspec task next --change "<name>" --json\` — next leaf task using short handles and short IDs
+- \`tspec task show <handle|short-id> --change "<name>" --json\` — one task by handle, short ID, or \`id:<uuid>\`; add \`--full\` for full details
 - \`tspec spec list --json\` / \`tspec spec search <query> --json\` — list specs or search symbols and error codes
 - \`tspec decide <slug> --change "<name>" --reason "<why>"\` — resolve a pending decision node
 - \`tspec change validate "<name>" --strict\` — validate a change

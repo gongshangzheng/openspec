@@ -38,12 +38,13 @@ export function registerChangeCommand(program: Command, helpers: RegisterChangeC
 
   change
     .command('show [change-name]')
-    .description('Show a change proposal in JSON or markdown format')
+    .description('Show a change summary, section headings, or full proposal and deltas')
     .option('--json', 'Output as JSON')
+    .option('--full', 'Expand the full proposal and delta contents')
     .option('--diff', 'Show per-requirement diffs for delta specs')
     .option('--no-interactive', 'Disable interactive prompts')
     .option('--store <id>', STORE_OPTION_DESCRIPTION)
-    .action(async (changeName?: string, options?: { json?: boolean; diff?: boolean; noInteractive?: boolean; store?: string }) => {
+    .action(async (changeName?: string, options?: { json?: boolean; full?: boolean; diff?: boolean; noInteractive?: boolean; store?: string }) => {
       try {
         const { ShowCommand } = await import('../../commands/show.js');
         await new ShowCommand().execute(changeName, options ?? {});

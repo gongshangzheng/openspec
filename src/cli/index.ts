@@ -483,9 +483,10 @@ fsmCmd
   .description('Display a state machine and optionally filter by state or event')
   .option('--state <id>', 'Filter transitions and state info by state ID')
   .option('--event <name>', 'Filter transitions and referenced states by event name')
+  .option('--full', 'Expand all transition edges')
   .option('--json', 'Output as JSON')
   .option('--store <id>', STORE_OPTION_DESCRIPTION)
-  .action(async (name: string, options: { state?: string; event?: string; json?: boolean; store?: string }) => {
+  .action(async (name: string, options: { state?: string; event?: string; full?: boolean; json?: boolean; store?: string }) => {
     try {
       const { fsmShowCommand } = await import('../commands/fsm.js');
       await fsmShowCommand(name, options);
@@ -537,6 +538,7 @@ program
   .option('--change <id>', 'Change name')
   .option('--schema <name>', 'Schema override (auto-detected from config.yaml)')
   .option('--role <role>', `Execution role for the apply contract card: ${WORKFLOW_ROLES.join(', ')} (default: solo)`)
+  .option('--full', 'Expand full rules, templates, context, and task details')
   .option('--json', 'Output as JSON')
   .option('--store <id>', STORE_OPTION_DESCRIPTION)
   .action(async (artifactId: string | undefined, options: InstructionsOptions) => {

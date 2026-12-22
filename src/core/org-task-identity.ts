@@ -1,9 +1,31 @@
 import type { OrgTask, OrgTasksDocument } from './parsers/org-tasks.js';
 
+export const ORG_TASK_SHORT_ID_MIN_LENGTH = 8;
+
 /** Positions describe the current document tree, never the persisted identity. */
 export function orgTaskPosition(parentPosition: string | undefined, siblingIndex: number): string {
   const slot = String(siblingIndex + 1);
   return parentPosition === undefined ? slot : `${parentPosition}.${slot}`;
+}
+
+export type OrgTaskSelectorResolution =
+  | { status: 'found'; task: OrgTask }
+  | { status: 'not_found' }
+  | { status: 'ambiguous'; candidates: Array<{ handle: string; shortId: string }> };
+
+function uniqueShortIds(tasks: readonly OrgTask[]): Map<string, string> {
+  const byId = new Map<string, string>();
+  for (const task of tasks) {
+    let length = Math.min(ORG_TASK_SHORT_ID_MIN_LENGTH, task.id.length);
+    while (
+      length < task.id.length &&
+      tasks.some((other) => other.id !== task.id && other.id.slice(0, length) === task.id.slice(0, length))
+    ) {
+      length += 1;
+    }
+    byId.set(task.id, task.id.slice(0, length));
+  }
+  return byId;
 }
 
 export function indexOrgTasks(tasks: readonly OrgTask[]) {
@@ -11,10 +33,51 @@ export function indexOrgTasks(tasks: readonly OrgTask[]) {
   const byPosition = new Map(tasks.flatMap((task) =>
     task.position === undefined ? [] : [[task.position, task] as const]
   ));
+  const shortIdByTaskId = uniqueShortIds(tasks);
+  const handleByTaskId = new Map(tasks.map((task) => [task.id, task.position ?? task.id]));
+
+  const resolvePrefix = (value: string): OrgTaskSelectorResolution => {
+    if (value.length < ORG_TASK_SHORT_ID_MIN_LENGTH) return { status: 'not_found' };
+    const matches = tasks.filter((task) => task.id.startsWith(value));
+    if (matches.length === 1) return { status: 'found', task: matches[0] };
+    if (matches.length > 1) {
+      return {
+        status: 'ambiguous',
+        candidates: matches.map((task) => ({
+          handle: handleByTaskId.get(task.id) ?? task.id,
+          shortId: shortIdByTaskId.get(task.id) ?? task.id.slice(0, ORG_TASK_SHORT_ID_MIN_LENGTH),
+        })),
+      };
+    }
+    return { status: 'not_found' };
+  };
+
+  const resolveSelector = (selector: string): OrgTaskSelectorResolution => {
+    if (selector.startsWith('id:')) {
+      const value = selector.slice(3);
+      const exact = byId.get(value);
+      if (exact) return { status: 'found', task: exact };
+      return resolvePrefix(value);
+    }
+    const positional = byPosition.get(selector);
+    if (positional) return { status: 'found', task: positional };
+    return resolvePrefix(selector);
+  };
+
   return {
     byId,
+    shortIdByTaskId,
+    handleByTaskId,
+    resolveSelector,
+    handleFor(taskId: string): string {
+      return handleByTaskId.get(taskId) ?? taskId;
+    },
+    shortIdFor(taskId: string): string {
+      return shortIdByTaskId.get(taskId) ?? taskId;
+    },
     resolve(selector: string): OrgTask | undefined {
-      return selector.startsWith('id:') ? byId.get(selector.slice(3)) : byPosition.get(selector);
+      const result = resolveSelector(selector);
+      return result.status === 'found' ? result.task : undefined;
     },
   };
 }

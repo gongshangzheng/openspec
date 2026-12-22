@@ -152,7 +152,7 @@ That is the *change* list - work in flight. It does not include the project's du
 \`\`\`bash
 tspec spec list
 \`\`\`
-Add \`--json\` for ids and requirement counts, and append \`--store "<id>"\` only for a registered standalone store. This is the inventory of what the project already claims to do, and \`tspec change list\` on its own never shows it. To look at one, run \`tspec spec show "<spec-id>" --json --no-scenarios\` (same \`--store\` rule) - it returns that capability's purpose and requirement texts without pulling the whole spec file into context, and \`--type spec\` stops a change of the same name from making it ambiguous.
+Add \`--json\` for ids and requirement counts, and append \`--store "<id>"\` only for a registered standalone store. This is the inventory of what the project already claims to do, and \`tspec change list\` on its own never shows it. To look at one, run \`tspec spec show "<spec-id>" --json\` for the requirement catalog, add \`--req <name>\` or \`--full\` to expand requirement text and scenarios (same \`--store\` rule), and \`--type spec\` stops a change of the same name from making it ambiguous.
 
 The filtered read is only an overview. Before deciding what is already covered or what should change, read each relevant spec in full, including scenarios, with \`tspec spec show "<spec-id>"\` (same \`--store\` rule).
 
@@ -488,7 +488,7 @@ That is the *change* list - work in flight. It does not include the project's du
 \`\`\`bash
 tspec spec list
 \`\`\`
-Add \`--json\` for ids and requirement counts, and append \`--store "<id>"\` only for a registered standalone store. This is the inventory of what the project already claims to do, and \`tspec change list\` on its own never shows it. To look at one, run \`tspec spec show "<spec-id>" --json --no-scenarios\` (same \`--store\` rule) - it returns that capability's purpose and requirement texts without pulling the whole spec file into context, and \`--type spec\` stops a change of the same name from making it ambiguous.
+Add \`--json\` for ids and requirement counts, and append \`--store "<id>"\` only for a registered standalone store. This is the inventory of what the project already claims to do, and \`tspec change list\` on its own never shows it. To look at one, run \`tspec spec show "<spec-id>" --json\` for the requirement catalog, add \`--req <name>\` or \`--full\` to expand requirement text and scenarios (same \`--store\` rule), and \`--type spec\` stops a change of the same name from making it ambiguous.
 
 The filtered read is only an overview. Before deciding what is already covered or what should change, read each relevant spec in full, including scenarios, with \`tspec spec show "<spec-id>"\` (same \`--store\` rule).
 

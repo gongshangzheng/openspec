@@ -1,0 +1,437 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { promises as fs } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { loadProjectedOrgTaskGraph } from '../../src/core/org-task-graph.js';
+import { runCLI } from '../helpers/run-cli.js';
+
+vi.setConfig({ testTimeout: 30000 });
+
+const UUID_A = 'aaaaaaaa-1111-4111-8111-111111111111';
+const UUID_A1 = 'aaaaaaaa-2222-4222-8222-222222222222';
+const UUID_A1A = 'aaaaaaaa-3333-4333-8333-333333333333';
+const UUID_B = 'bbbbbbbb-4444-4444-8444-444444444444';
+const UUID_PREFIX_1 = 'abcdef12-1111-4111-8111-111111111111';
+const UUID_PREFIX_2 = 'abcdef12-2222-4222-8222-222222222222';
+
+function tasksOrg(ids: { a?: string; a1?: string; a1a?: string; b?: string } = {}): string {
+  const { a = UUID_A, a1 = UUID_A1, a1a = UUID_A1A, b = UUID_B } = ids;
+  return [
+    '#+TITLE: Demo Tasks',
+    '#+TSPEC_TASK_MODEL: leaf-v1',
+    '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
+    '* TODO Top A',
+    ':PROPERTIES:',
+    `:ID: ${a}`,
+    ':END:',
+    '** TODO Child A1',
+    ':PROPERTIES:',
+    `:ID: ${a1}`,
+    ':END:',
+    '*** TODO Grandchild A1A',
+    ':PROPERTIES:',
+    `:ID: ${a1a}`,
+    ':END:',
+    '**** Acceptance Criteria',
+    '- grandchild criteria',
+    '* TODO Top B',
+    ':PROPERTIES:',
+    `:ID: ${b}`,
+    ':END:',
+    '** Acceptance Criteria',
+    '- top criteria',
+    '',
+  ].join('\n');
+}
+
+function nextReadyTasks(): string {
+  return [
+    '#+TSPEC_TASK_MODEL: leaf-v1',
+    '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
+    '* TODO Ready leaf',
+    ':PROPERTIES:',
+    `:ID: ${UUID_A}`,
+    ':END:',
+    '** Acceptance Criteria',
+    '- ready criteria',
+    '',
+  ].join('\n');
+}
+
+describe('task tree and compact read contracts', () => {
+  let workspace: string;
+  let changeDir: string;
+  let tasksPath: string;
+
+  async function write(file: string, content: string): Promise<void> {
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, content, 'utf-8');
+  }
+
+  async function cli(args: string[], input?: string) {
+    return runCLI(args, { cwd: workspace, ...(input ? { input } : {}) });
+  }
+
+  beforeEach(async () => {
+    workspace = await fs.mkdtemp(path.join(os.tmpdir(), 'tspec-tree-slim-'));
+    await write(
+      path.join(workspace, 'tspec', 'config.yaml'),
+      [
+        'schema: spec-driven-org',
+        'context: PROJECT_CONTEXT_SENTINEL',
+        'rules:',
+        '  proposal:',
+        '    - PROJECT_RULE_SENTINEL',
+        '',
+      ].join('\n')
+    );
+    changeDir = path.join(workspace, 'tspec', 'changes', 'demo');
+    tasksPath = path.join(changeDir, 'tasks.org');
+    await write(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    await write(
+      path.join(changeDir, 'proposal.org'),
+      [
+        '#+TITLE: Demo change',
+        '',
+        '* Why',
+        'A short rationale line for the summary.',
+        '',
+        '* What Changes',
+        '- FULL_PROPOSAL_SENTINEL body that should only appear when full is requested.',
+        '',
+      ].join('\n')
+    );
+    await write(
+      path.join(changeDir, 'specs', 'cap', 'spec.org'),
+      [
+        '* ADDED Requirements',
+        '** Requirement: Delta requirement',
+        'The system SHALL do the delta thing. DELTA_BODY_SENTINEL',
+        '*** Scenario: Delta scenario',
+        '- *WHEN* delta',
+        '- *THEN* done',
+        '',
+      ].join('\n')
+    );
+    await write(tasksPath, tasksOrg());
+    await write(
+      path.join(workspace, 'tspec', 'specs', 'cap', 'spec.org'),
+      [
+        '#+TITLE: cap',
+        '* Purpose',
+        'Purpose text that should stay hidden.',
+        '* Requirements',
+        '** Requirement: Auth login',
+        'The system SHALL authenticate users. AUTH_BODY_SENTINEL',
+        '*** Scenario: Login works',
+        '- *WHEN* user logs in',
+        '- *THEN* ok LOGIN_SCENARIO_SENTINEL',
+        '** Requirement: Token refresh',
+        'The system SHALL refresh tokens. TOKEN_BODY_SENTINEL',
+        '*** Scenario: Refresh works',
+        '- *WHEN* expired',
+        '- *THEN* new token',
+        '',
+      ].join('\n')
+    );
+    await write(
+      path.join(workspace, 'tspec', 'fsms', 'flow.mmd'),
+      [
+        '%% tspec-fsm: mode=full target=flow',
+        'stateDiagram-v2',
+        '    [*] --> Idle : init',
+        '    Idle --> Running : start [ok] / go',
+        '    Running --> [*] : stop',
+        '',
+      ].join('\n')
+    );
+  });
+
+  afterEach(async () => {
+    await fs.rm(workspace, { recursive: true, force: true });
+  });
+
+  it('shows top-level tasks at depth 1 and expands layers or one subtree', async () => {
+    const before = await fs.readFile(tasksPath);
+    const listed = await fs.readdir(changeDir);
+
+    const flat = await cli(['task', 'tree', '--change', 'demo', '--json']);
+    expect(flat.exitCode, flat.stdout + flat.stderr).toBe(0);
+    const flatPayload = JSON.parse(flat.stdout);
+    expect(flatPayload.depth).toBe(1);
+    expect(flatPayload.focus).toBeNull();
+    expect(flatPayload.nodes.map((node: { handle: string }) => node.handle)).toEqual(['1', '2']);
+    expect(flatPayload.nodes[0].childCount).toBe(1);
+    expect(flatPayload.nodes[0]).not.toHaveProperty('children');
+    expect(flat.stdout).not.toContain(UUID_A);
+    expect(flat.stdout).not.toContain(UUID_B);
+
+    const deep = await cli(['task', 'tree', '--change', 'demo', '--depth', '2', '--json']);
+    expect(deep.exitCode, deep.stdout + deep.stderr).toBe(0);
+    const deepPayload = JSON.parse(deep.stdout);
+    expect(deepPayload.depth).toBe(2);
+    expect(deepPayload.nodes[0].children.map((node: { handle: string }) => node.handle)).toEqual(['1.1']);
+    expect(deepPayload.nodes[0].children[0]).not.toHaveProperty('children');
+    expect(deep.stdout).not.toContain('1.1.1');
+
+    const focused = await cli(['task', 'tree', 'aaaaaaaa-2222', '--change', 'demo', '--depth', '2', '--json']);
+    expect(focused.exitCode, focused.stdout + focused.stderr).toBe(0);
+    const focusPayload = JSON.parse(focused.stdout);
+    expect(focusPayload.focus).toBe('1.1');
+    expect(focusPayload.nodes.map((node: { handle: string }) => node.handle)).toEqual(['1.1']);
+    expect(focusPayload.nodes[0].children.map((node: { handle: string }) => node.handle)).toEqual(['1.1.1']);
+    expect(focused.stdout).not.toContain('Top B');
+
+    const full = await cli(['task', 'tree', '--change', 'demo', '--json', '--full']);
+    expect(full.exitCode, full.stdout + full.stderr).toBe(0);
+    expect(full.stdout).toContain(UUID_A);
+
+    const text = await cli(['task', 'tree', '--change', 'demo']);
+    expect(text.exitCode, text.stdout + text.stderr).toBe(0);
+    expect(text.stdout).toContain('1');
+    expect(text.stdout).toContain('aaaaaaaa-1');
+    expect(text.stdout).not.toContain(UUID_A);
+    expect(text.stdout).toContain('hidden');
+
+    expect(await fs.readFile(tasksPath)).toEqual(before);
+    expect(await fs.readdir(changeDir)).toEqual(listed);
+  });
+
+  it('rejects invalid depth and unknown or ambiguous selectors', async () => {
+    const before = await fs.readFile(tasksPath);
+    const depthZero = await cli(['task', 'tree', '--depth', '0', '--change', 'demo']);
+    expect(depthZero.exitCode).not.toBe(0);
+    const depthNaN = await cli(['task', 'tree', '--depth', 'abc', '--change', 'demo']);
+    expect(depthNaN.exitCode).not.toBe(0);
+    const unknown = await cli(['task', 'tree', 'nope', '--change', 'demo']);
+    expect(unknown.exitCode).not.toBe(0);
+
+    await write(tasksPath, tasksOrg({ a: UUID_PREFIX_1, a1: UUID_PREFIX_2 }));
+    const beforeAmbiguous = await fs.readFile(tasksPath);
+    const ambiguous = await cli(['task', 'show', 'abcdef12', '--change', 'demo', '--json']);
+    expect(ambiguous.exitCode).not.toBe(0);
+    expect(ambiguous.stdout).toContain('1');
+    expect(ambiguous.stdout).toContain('1.1');
+    expect(await fs.readFile(tasksPath)).toEqual(beforeAmbiguous);
+  });
+
+  it('resolves positional handles, short IDs, and id:<short> to the same task without full UUIDs', async () => {
+    const byHandle = await cli(['task', 'show', '1.1', '--change', 'demo', '--json']);
+    const byShort = await cli(['task', 'show', 'aaaaaaaa-2222', '--change', 'demo', '--json']);
+    const byPrefixed = await cli(['task', 'show', 'id:aaaaaaaa-2222', '--change', 'demo', '--json']);
+    expect(byHandle.exitCode, byHandle.stdout + byHandle.stderr).toBe(0);
+    expect(JSON.parse(byShort.stdout).task).toEqual(JSON.parse(byHandle.stdout).task);
+    expect(JSON.parse(byPrefixed.stdout).task).toEqual(JSON.parse(byHandle.stdout).task);
+    const payload = JSON.parse(byHandle.stdout);
+    expect(payload.task.handle).toBe('1.1');
+    expect(payload.task.shortId.length).toBeGreaterThanOrEqual(8);
+    expect(byHandle.stdout).not.toContain(UUID_A1);
+
+    const full = await cli(['task', 'show', '1.1', '--change', 'demo', '--json', '--full']);
+    expect(full.exitCode, full.stdout + full.stderr).toBe(0);
+    expect(full.stdout).toContain(UUID_A1);
+  });
+
+  it('rejects task list, current, and graph while read-only help only lists next, tree, and show', async () => {
+    const before = await fs.readFile(tasksPath);
+    for (const action of ['list', 'current', 'graph']) {
+      const result = await cli(['task', action, '--change', 'demo']);
+      expect(result.exitCode, action).not.toBe(0);
+    }
+    const help = await cli(['task', '--help']);
+    expect(help.exitCode).toBe(0);
+    expect(help.stdout).toContain('next');
+    expect(help.stdout).toContain('tree');
+    expect(help.stdout).toContain('show');
+    expect(help.stdout).not.toMatch(/^\s+(list|current|graph)\b/m);
+    expect(await fs.readFile(tasksPath)).toEqual(before);
+  });
+
+  it('keeps task next output short while the internal graph interface keeps full IDs', async () => {
+    await write(tasksPath, nextReadyTasks());
+    const before = await fs.readFile(tasksPath);
+    const filesBefore = await fs.readdir(changeDir);
+    const next = await cli(['task', 'next', '--change', 'demo', '--json', '--full']);
+    expect(next.exitCode, next.stdout + next.stderr).toBe(0);
+    expect(next.stdout).toContain(UUID_A);
+
+    const compact = await cli(['task', 'next', '--change', 'demo', '--json']);
+    expect(compact.exitCode, compact.stdout + compact.stderr).toBe(0);
+    const nextPayload = JSON.parse(compact.stdout);
+    expect(nextPayload.next.handle).toBe('1');
+    expect(nextPayload.next.shortId.length).toBeGreaterThanOrEqual(8);
+    expect(compact.stdout).not.toContain(UUID_A);
+
+    const text = await cli(['task', 'next', '--change', 'demo']);
+    expect(text.exitCode, text.stdout + text.stderr).toBe(0);
+    expect(text.stdout).toContain('1');
+    expect(text.stdout).not.toContain(UUID_A);
+
+    const loaded = await loadProjectedOrgTaskGraph({
+      changeDir,
+      sourcePath: tasksPath,
+      mode: 'readonly',
+    });
+    expect(loaded.missing).toBe(false);
+    if (!loaded.missing) {
+      expect(loaded.graph.nodes.some((node) => node.id === UUID_A)).toBe(true);
+      expect(loaded.graph.edges.every((edge) => typeof edge.fromTaskId === 'string')).toBe(true);
+    }
+    expect(await fs.readFile(tasksPath)).toEqual(before);
+    expect(await fs.readdir(changeDir)).toEqual(filesBefore);
+  });
+
+  it('slims spec show by default and expands through --req and --full', async () => {
+    const before = await fs.readFile(path.join(workspace, 'tspec', 'specs', 'cap', 'spec.org'));
+    const text = await cli(['spec', 'show', 'cap']);
+    expect(text.exitCode, text.stdout + text.stderr).toBe(0);
+    expect(text.stdout).toContain('Auth login');
+    expect(text.stdout).toContain('Token refresh');
+    expect(text.stdout).not.toContain('AUTH_BODY_SENTINEL');
+    expect(text.stdout).not.toContain('LOGIN_SCENARIO_SENTINEL');
+
+    const json = await cli(['spec', 'show', 'cap', '--json']);
+    expect(json.exitCode, json.stdout + json.stderr).toBe(0);
+    const payload = JSON.parse(json.stdout);
+    expect(payload.id).toBe('cap');
+    expect(payload.requirementCount).toBe(2);
+    expect(payload.requirements).toEqual(['Auth login', 'Token refresh']);
+
+    const one = await cli(['spec', 'show', 'cap', '--req', 'Auth login', '--json']);
+    expect(one.exitCode, one.stdout + one.stderr).toBe(0);
+    const onePayload = JSON.parse(one.stdout);
+    expect(onePayload.requirements).toHaveLength(1);
+    expect(onePayload.requirements[0].text).toContain('AUTH_BODY_SENTINEL');
+    expect(onePayload.requirements[0].scenarios[0].rawText).toContain('LOGIN_SCENARIO_SENTINEL');
+    expect(one.stdout).not.toContain('Token refresh');
+
+    const fullText = await cli(['spec', 'show', 'cap', '--full']);
+    expect(fullText.exitCode, fullText.stdout + fullText.stderr).toBe(0);
+    expect(fullText.stdout).toContain('AUTH_BODY_SENTINEL');
+    expect(fullText.stdout).toContain('TOKEN_BODY_SENTINEL');
+
+    const unknownReq = await cli(['spec', 'show', 'cap', '--req', 'Missing requirement']);
+    expect(unknownReq.exitCode).not.toBe(0);
+    expect(unknownReq.stdout + unknownReq.stderr).toContain('Auth login');
+    for (const retired of [
+      ['--requirements'],
+      ['--no-scenarios'],
+      ['--requirement', '1'],
+    ]) {
+      const result = await cli(['spec', 'show', 'cap', ...retired]);
+      expect(result.exitCode, retired.join(' ')).not.toBe(0);
+    }
+    expect(await fs.readFile(path.join(workspace, 'tspec', 'specs', 'cap', 'spec.org'))).toEqual(before);
+  });
+
+  it('slims change show to summary and sections while --full expands proposal and deltas', async () => {
+    const text = await cli(['change', 'show', 'demo']);
+    expect(text.exitCode, text.stdout + text.stderr).toBe(0);
+    expect(text.stdout).toContain('demo');
+    expect(text.stdout).toContain('Why');
+    expect(text.stdout).toContain('What Changes');
+    expect(text.stdout).toContain('Next:');
+    expect(text.stdout).not.toContain('FULL_PROPOSAL_SENTINEL');
+    expect(text.stdout).not.toContain('DELTA_BODY_SENTINEL');
+
+    const json = await cli(['change', 'show', 'demo', '--json']);
+    expect(json.exitCode, json.stdout + json.stderr).toBe(0);
+    const payload = JSON.parse(json.stdout);
+    expect(payload.id).toBe('demo');
+    expect(payload.sections).toEqual(['Why', 'What Changes']);
+    expect(typeof payload.summary).toBe('string');
+    expect(json.stdout).not.toContain('FULL_PROPOSAL_SENTINEL');
+    expect(json.stdout).not.toContain('DELTA_BODY_SENTINEL');
+
+    const full = await cli(['change', 'show', 'demo', '--full', '--json']);
+    expect(full.exitCode, full.stdout + full.stderr).toBe(0);
+    expect(full.stdout).toContain('FULL_PROPOSAL_SENTINEL');
+    expect(full.stdout).toContain('DELTA_BODY_SENTINEL');
+
+    const fullText = await cli(['change', 'show', 'demo', '--full']);
+    expect(fullText.exitCode, fullText.stdout + fullText.stderr).toBe(0);
+    expect(fullText.stdout).toContain('FULL_PROPOSAL_SENTINEL');
+    expect(fullText.stdout).toContain('DELTA_BODY_SENTINEL');
+  });
+
+  it('slims fsm show to states and counts and expands transitions through filters and --full', async () => {
+    const text = await cli(['fsm', 'show', 'flow']);
+    expect(text.exitCode, text.stdout + text.stderr).toBe(0);
+    expect(text.stdout).toContain('Idle');
+    expect(text.stdout).toContain('Running');
+    expect(text.stdout).toContain('2');
+    expect(text.stdout).toContain('3');
+    expect(text.stdout).not.toContain('-->');
+
+    const json = await cli(['fsm', 'show', 'flow', '--json']);
+    expect(json.exitCode, json.stdout + json.stderr).toBe(0);
+    const payload = JSON.parse(json.stdout);
+    expect(payload.stateCount).toBe(2);
+    expect(payload.transitionCount).toBe(3);
+    expect(payload.transitions).toBeUndefined();
+    expect(payload.states.map((state: { id: string }) => state.id)).toEqual(['Idle', 'Running']);
+
+    const byEvent = await cli(['fsm', 'show', 'flow', '--event', 'start', '--json']);
+    expect(byEvent.exitCode, byEvent.stdout + byEvent.stderr).toBe(0);
+    const eventPayload = JSON.parse(byEvent.stdout);
+    expect(eventPayload.transitions).toHaveLength(1);
+    expect(eventPayload.transitions[0].guard).toBe('ok');
+    expect(eventPayload.states.map((state: { id: string }) => state.id)).toEqual(['Idle', 'Running']);
+
+    const byState = await cli(['fsm', 'show', 'flow', '--state', 'Idle', '--json']);
+    expect(byState.exitCode, byState.stdout + byState.stderr).toBe(0);
+    expect(JSON.parse(byState.stdout).transitions).toHaveLength(2);
+
+    const full = await cli(['fsm', 'show', 'flow', '--full', '--json']);
+    expect(full.exitCode, full.stdout + full.stderr).toBe(0);
+    expect(JSON.parse(full.stdout).transitions).toHaveLength(3);
+  });
+
+  it('slims instructions to one line and expands with --full', async () => {
+    const before = await fs.readFile(tasksPath);
+    const proposal = await cli(['instructions', 'proposal', '--change', 'demo']);
+    expect(proposal.exitCode, proposal.stdout + proposal.stderr).toBe(0);
+    expect(proposal.stdout.trim().split('\n')).toHaveLength(1);
+    expect(proposal.stdout).toContain('--full');
+    expect(proposal.stdout).not.toContain('<rules>');
+    expect(proposal.stdout).not.toContain('<template>');
+    expect(proposal.stdout).not.toContain('PROJECT_CONTEXT_SENTINEL');
+    expect(proposal.stdout).not.toContain('PROJECT_RULE_SENTINEL');
+
+    const apply = await cli(['instructions', 'apply', '--change', 'demo']);
+    expect(apply.exitCode, apply.stdout + apply.stderr).toBe(0);
+    expect(apply.stdout.trim().split('\n')).toHaveLength(1);
+    expect(apply.stdout).toContain('--full');
+
+    const archive = await cli(['instructions', 'archive', '--change', 'demo']);
+    expect(archive.exitCode, archive.stdout + archive.stderr).toBe(0);
+    expect(archive.stdout.trim().split('\n')).toHaveLength(1);
+    expect(archive.stdout).toContain('--full');
+
+    const json = await cli(['instructions', 'proposal', '--change', 'demo', '--json']);
+    expect(json.exitCode, json.stdout + json.stderr).toBe(0);
+    const payload = JSON.parse(json.stdout);
+    expect(payload.artifactId).toBe('proposal');
+    expect(payload.changeName).toBe('demo');
+    expect(payload.hint).toContain('--full');
+    expect(payload.expand).toContain('--full');
+    expect(payload.rules).toBeUndefined();
+    expect(payload.template).toBeUndefined();
+    expect(payload.context).toBeUndefined();
+    expect(json.stdout).not.toContain('PROJECT_CONTEXT_SENTINEL');
+    expect(json.stdout).not.toContain('PROJECT_RULE_SENTINEL');
+
+    const full = await cli(['instructions', 'proposal', '--change', 'demo', '--full', '--json']);
+    expect(full.exitCode, full.stdout + full.stderr).toBe(0);
+    const fullPayload = JSON.parse(full.stdout);
+    expect(fullPayload.rules).toBeDefined();
+    expect(fullPayload.template).toBeDefined();
+    expect(fullPayload.context).toContain('PROJECT_CONTEXT_SENTINEL');
+    expect(full.stdout).toContain('PROJECT_RULE_SENTINEL');
+    const fullText = await cli(['instructions', 'proposal', '--change', 'demo', '--full']);
+    expect(fullText.exitCode, fullText.stdout + fullText.stderr).toBe(0);
+    expect(fullText.stdout).toContain('PROJECT_RULE_SENTINEL');
+    expect(fullText.stdout).toContain('<template>');
+    expect(await fs.readFile(tasksPath)).toEqual(before);
+  }, 30000);
+});

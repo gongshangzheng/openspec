@@ -23,6 +23,7 @@ export interface FsmListItem {
 export interface FsmShowOptions {
   state?: string;
   event?: string;
+  full?: boolean;
   json?: boolean;
   store?: string;
 }
@@ -56,8 +57,10 @@ export interface FsmShowOutput {
     state?: string;
     event?: string;
   };
+  stateCount: number;
+  transitionCount: number;
   states: FsmShowState[];
-  transitions: FsmShowTransition[];
+  transitions?: FsmShowTransition[];
 }
 
 function toShowState(state: StateMachineNode): FsmShowState {
@@ -215,18 +218,23 @@ export async function fsmShowCommand(name: string, options: FsmShowOptions = {})
   }
   const parsed = { model: validation.model };
 
-  const filteredTransitions = parsed.model.transitions.filter((transition) => {
-    if (stateFilter && transition.from !== stateFilter && transition.to !== stateFilter) {
-      return false;
-    }
-    if (eventFilter && transition.event !== eventFilter) {
-      return false;
-    }
-    return true;
-  });
+  const filtersActive = Boolean(stateFilter || eventFilter);
+  const full = options.full === true && !filtersActive;
+  const filteredTransitions = full
+    ? parsed.model.transitions
+    : parsed.model.transitions.filter((transition) => {
+        if (stateFilter && transition.from !== stateFilter && transition.to !== stateFilter) {
+          return false;
+        }
+        if (eventFilter && transition.event !== eventFilter) {
+          return false;
+        }
+        return true;
+      });
 
-  const filteredStates =
-    !stateFilter && !eventFilter
+  const filteredStates = full
+    ? parsed.model.states
+    : !stateFilter && !eventFilter
       ? parsed.model.states
       : eventFilter
         ? parsed.model.states.filter((state) =>
@@ -236,12 +244,13 @@ export async function fsmShowCommand(name: string, options: FsmShowOptions = {})
           )
         : parsed.model.states.filter((state) => state.id === stateFilter);
 
+  const includeTransitions = full || filtersActive;
   const output: FsmShowOutput = {
     name,
     path: relativePath,
     mode: parsed.model.metadata.mode,
     ...(parsed.model.direction !== undefined ? { direction: parsed.model.direction } : {}),
-    ...(stateFilter || eventFilter
+    ...(filtersActive
       ? {
           filters: {
             ...(stateFilter ? { state: stateFilter } : {}),
@@ -249,8 +258,12 @@ export async function fsmShowCommand(name: string, options: FsmShowOptions = {})
           },
         }
       : {}),
+    stateCount: filteredStates.length,
+    transitionCount: filteredTransitions.length,
     states: filteredStates.map(toShowState),
-    transitions: filteredTransitions.map(toShowTransition),
+    ...(includeTransitions
+      ? { transitions: filteredTransitions.map(toShowTransition) }
+      : {}),
   };
 
   if (options.json) {
@@ -270,7 +283,7 @@ export async function fsmShowCommand(name: string, options: FsmShowOptions = {})
     console.log(`Filters: ${filterParts.join(', ')}`);
   }
 
-  console.log(`States (${output.states.length}):`);
+  console.log(`States (${output.stateCount}):`);
   if (output.states.length === 0) {
     console.log('  (none)');
   } else {
@@ -280,8 +293,13 @@ export async function fsmShowCommand(name: string, options: FsmShowOptions = {})
     }
   }
 
-  console.log(`Transitions (${output.transitions.length}):`);
-  if (output.transitions.length === 0) {
+  if (!includeTransitions) {
+    console.log(`Transitions: ${output.transitionCount}`);
+    return;
+  }
+
+  console.log(`Transitions (${output.transitionCount}):`);
+  if (!output.transitions || output.transitions.length === 0) {
     console.log('  (none)');
   } else {
     for (const transition of output.transitions) {

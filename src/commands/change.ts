@@ -36,6 +36,43 @@ function isChangeDirectoryName(changesPath: string, changeDir: string): boolean 
   return path.dirname(path.resolve(changeDir)) === path.resolve(changesPath);
 }
 
+function proposalHeadings(content: string, format: 'markdown' | 'org'): string[] {
+  const headings: string[] = [];
+  for (const line of content.split(/\r?\n/)) {
+    const match = format === 'org'
+      ? /^\*+[ \t]+(.+?)\s*$/.exec(line)
+      : /^#{1,6}[ \t]+(.+?)\s*#*\s*$/.exec(line);
+    if (!match) continue;
+    const title = match[1].trim();
+    if (!title || title.toLowerCase() === 'proposal') continue;
+    headings.push(title);
+  }
+  return headings;
+}
+
+function proposalSummary(content: string, format: 'markdown' | 'org'): string {
+  const lines = content.split(/\r?\n/);
+  const headingPattern = format === 'org' ? /^\*+[ \t]+(.+?)\s*$/ : /^#{1,6}[ \t]+(.+?)\s*#*\s*$/;
+  let inWhy = false;
+  for (const line of lines) {
+    const heading = headingPattern.exec(line);
+    if (heading) {
+      const title = heading[1].trim().toLowerCase();
+      if (title === 'why') {
+        inWhy = true;
+        continue;
+      }
+      if (inWhy) break;
+      continue;
+    }
+    if (!inWhy) continue;
+    const text = line.trim().replace(/^[-*+]\s+/, '');
+    if (!text || text.startsWith(':') || text.startsWith('#+')) continue;
+    return text.length > 80 ? `${text.slice(0, 77)}...` : text;
+  }
+  return '';
+}
+
 /** One requirement of one delta spec, paired with its main-spec counterpart. */
 interface RequirementDiff {
   capability: string;
@@ -78,7 +115,7 @@ export class ChangeCommand {
    * - --diff: per-requirement diffs of the delta specs against the main specs,
    *   appended in text mode and attached to MODIFIED deltas in JSON mode
    */
-  async show(changeName?: string, options?: { json?: boolean; diff?: boolean; noInteractive?: boolean; rootOutput?: RootOutput }): Promise<void> {
+  async show(changeName?: string, options?: { json?: boolean; diff?: boolean; full?: boolean; noInteractive?: boolean; rootOutput?: RootOutput }): Promise<void> {
     const changesPath = this.getChangesPath();
 
     if (!changeName) {
@@ -136,37 +173,93 @@ export class ChangeCommand {
     }
     FileSystemUtils.assertPathWithin(path.dirname(proposalPath), proposalPath);
 
-    if (options?.json) {
-      FileSystemUtils.assertPathWithin(changeDir, proposalPath);
-      const contentForTitle = await fs.readFile(proposalPath, 'utf-8');
-      const parsed: Change = format === 'org'
-        ? await new ChangeParser(contentForTitle, changeDir, format).parseChangeWithDeltas(changeName)
-        : JSON.parse(await this.converter.convertChangeToJson(proposalPath));
+    FileSystemUtils.assertPathWithin(changeDir, proposalPath);
+    const content = await fs.readFile(proposalPath, 'utf-8');
+    const title = this.extractTitle(content, changeName, format);
+    const summary = proposalSummary(content, format);
+    const sections = proposalHeadings(content, format);
 
-      const title = this.extractTitle(contentForTitle, changeName, format);
+    if (options?.json) {
+      const parsed: Change = format === 'org'
+        ? await new ChangeParser(content, changeDir, format).parseChangeWithDeltas(changeName)
+        : JSON.parse(await this.converter.convertChangeToJson(proposalPath));
       const id = parsed.name;
       const deltas = parsed.deltas || [];
+      const full = options.full || options.diff;
 
-      if (options.diff) {
-        await this.enrichDeltasWithDiffs(deltas, changeName, changesPath);
+      if (full) {
+        if (options.diff) {
+          await this.enrichDeltasWithDiffs(deltas, changeName, changesPath);
+        }
+        console.log(
+          JSON.stringify(
+            {
+              id,
+              title,
+              summary,
+              sections,
+              deltaCount: deltas.length,
+              content,
+              deltas,
+              ...(options.rootOutput ? { root: options.rootOutput } : {}),
+            },
+            null,
+            2
+          )
+        );
+        return;
       }
 
-      const output = {
-        id,
-        title,
-        deltaCount: deltas.length,
-        deltas,
-        ...(options.rootOutput ? { root: options.rootOutput } : {}),
-      };
-      console.log(JSON.stringify(output, null, 2));
-    } else {
-      FileSystemUtils.assertPathWithin(changeDir, proposalPath);
-      const content = await fs.readFile(proposalPath, 'utf-8');
+      console.log(
+        JSON.stringify(
+          {
+            id,
+            title,
+            summary,
+            sections,
+            deltaCount: deltas.length,
+            ...(options.rootOutput ? { root: options.rootOutput } : {}),
+          },
+          null,
+          2
+        )
+      );
+      return;
+    }
+
+    if (options?.full) {
       console.log(content);
-
-      if (options?.diff) {
-        await this.showSpecDiffs(changeName, changesPath);
+      await this.printDeltaSpecsText(changeName, changesPath);
+    } else {
+      console.log(`Change: ${changeName}`);
+      console.log(`Title: ${title}`);
+      if (summary) console.log(`Summary: ${summary}`);
+      console.log('Sections:');
+      for (const heading of sections) {
+        console.log(`  - ${heading}`);
       }
+    }
+
+    if (options?.diff) {
+      await this.showSpecDiffs(changeName, changesPath);
+    }
+  }
+
+  private async printDeltaSpecsText(changeName: string, changesPath: string): Promise<void> {
+    const changeDir = path.join(changesPath, changeName);
+    const specsDir = path.join(changeDir, 'specs');
+    const format = changeArtifactFormat(this.rootPath ?? process.cwd(), changeDir);
+    const filename = specFilenameFor(format);
+    const discovered = await discoverSpecFiles(specsDir, filename);
+    if (discovered.length === 0) return;
+    console.log('');
+    console.log('Delta specifications:');
+    for (const { id, specFile } of discovered) {
+      assertDiscoveredSpecFile(specsDir, specFile);
+      const deltaContent = await fs.readFile(specFile, 'utf-8');
+      console.log('');
+      console.log(`--- ${id} ---`);
+      console.log(deltaContent);
     }
   }
 

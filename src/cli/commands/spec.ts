@@ -11,9 +11,8 @@ export function registerSpecCommand(rootProgram: Command): Command {
     .command('show [spec-id]')
     .description('Display a specific specification')
     .option('--json', 'Output as JSON')
-    .option('--requirements', 'JSON only: Show only requirements (exclude scenarios)')
-    .option('--no-scenarios', 'JSON only: Exclude scenario content')
-    .option('-r, --requirement <id>', 'JSON only: Show specific requirement by ID (1-based)')
+    .option('--req <name>', 'Expand one requirement by exact name')
+    .option('--full', 'Expand all requirements and scenarios')
     .option('--no-interactive', 'Disable interactive prompts')
     .option('--store <id>', STORE_OPTION_DESCRIPTION)
     .action(async (specId: string | undefined, options: ShowOptions & { noInteractive?: boolean; store?: string }) => {

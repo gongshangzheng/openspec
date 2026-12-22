@@ -3466,7 +3466,7 @@ function assertValidOrgTaskBatchRequest(request: OrgTaskBatchRequest): void {
     throw new OrgTaskEditError(
       `A task batch only accepts stable identity selectors (id:<org-id>); got position selector${positional.length === 1 ? '' : 's'}: ${positional.join(', ')}.`,
       'batch_position_selector_rejected',
-      { fix: 'Read the stable IDs from `tspec task list --json` and re-run with --task id:<org-id>.' }
+      { fix: 'Read the stable IDs from `tspec task tree --full --json` and re-run with --task id:<org-id>.' }
     );
   }
   if (request.taskIds.some((selector) => !selector.slice(STABLE_SELECTOR_PREFIX.length))) {
@@ -3584,7 +3584,7 @@ function planOrgTaskBatchInternal(
         status: 'rejected',
         code: 'task_not_found',
         reason: `Task '${selector}' not found in ${sourcePath}.`,
-        fix: 'Read the stable IDs from `tspec task list --json` before planning the batch.',
+        fix: 'Read the stable IDs from `tspec task tree --full --json` before planning the batch.',
       });
       continue;
     }

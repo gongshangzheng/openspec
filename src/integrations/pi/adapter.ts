@@ -420,8 +420,8 @@ function harnessCommand(command: string, store?: string): string {
 function harnessOptionalGraphView(change: string, store?: string): string {
   return (
     'Optional graph view (not a pre-start step): ' +
-    harnessCommand('tspec task graph --change ' + change + ' --json', store) +
-    ' (or tspec graph) only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans.'
+    harnessCommand('tspec graph --change ' + change, store) +
+    ' only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans.'
   );
 }
 
@@ -1039,7 +1039,7 @@ async function buildHarnessSnapshot(
     );
     lines.push(harnessOptionalGraphView(change, store));
     lines.push(
-      'Document order: ' + harnessCommand('tspec task list --change ' + change + ' --json', store) +
+      'Task tree: ' + harnessCommand('tspec task tree --change ' + change + ' --json', store) +
         '; advance the non-conflicting leaves of a wave in parallel.'
     );
     if (guidance && guidance.message.length > 0) {
