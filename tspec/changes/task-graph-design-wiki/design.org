@@ -10,9 +10,9 @@
 
 ** 跨仓职责与写域
 
-- ~torcho-core~（外部变更，不在本仓修改）：从 ~docs/design-principles.org~ 构建嵌入发布二进制，提供离线只读输出。文档源、内容修订与嵌入实现归 ~torcho-core~；版本来源是编译进同一二进制的 ~env!("CARGO_PKG_VERSION")~，现有 ~hc --version~ 输出形如 ~hc <version>~。现有发行归档携带可执行文件（macOS 应用包还含 ~Info.plist~）以及既有 ~LICENSE~、~THIRD-PARTY-NOTICES~，安装脚本只安装既有可执行文件及伴随文件；本变更不要求新增设计原则 sidecar 文件或修改安装路径。
-- ~torcho-app~（仅最小参数传递）：~torcho-app~ 的 ~core_bin::find~ 是活动 core 的权威解析方，顺序为 settings 中的 ~core~、进程 PATH、登录 shell PATH、常见安装目录，每个目录内先 ~herdr-core~ 后 ~hc~ 并以 ~hc --version~ 校验输出以 ~hc ~ 开头。现有 ~core_bin::use_core~ 的 ~path_for_core~ 只把活动 core 目录移动到可能包含 ~hc~ 的目录之前，无法保证仅有 ~herdr-core~ 的 active core 排在 PATH 中另一个 ~herdr-core~ 之前，因此 ~tspec graph~ 不能依赖继承 PATH 来推断 app 的 active core。~torcho-app~ 在 ~src/extensions/task_graph_host.rs~ 启动 ~tspec graph~ 时，将已解析到的活动 core 绝对路径作为 ~--torcho-core <path>~ 传入；未解析到 core 时不传该参数，不改其他行为或界面。
-- ~torcho-spec~（本变更写域）：增加可选启动参数 ~--torcho-core <path>~、读取与身份校验模块、只读 HTTP Wiki 端点、现有任务图页面中的入口/视图/目录/安全渲染与状态展示，并补齐测试。~torcho-app~ 传入显式路径时，页面与应用使用同一 active core；未传参数（独立浏览器或直接运行 ~tspec graph~）时按安全 PATH 规则解析本机已安装 core。
+- ~torcho-core~（外部变更，不在本仓修改）：从 ~docs/design-principles.org~ 构建嵌入发布二进制，提供离线只读输出。文档源、内容修订与嵌入实现归 ~torcho-core~；版本来源是编译进同一二进制的 ~env!("CARGO_PKG_VERSION")~，现有 ~hc --version~ 输出形如 ~hc <version>~。发布归档由 ~scripts/package~ 放入独立 ~herdr-core~、~torcho~、~LICENSE~ 与 ~THIRD-PARTY-NOTICES~，macOS 另含 ~Torcho Core.app~；Windows 由发布工作流放入 ~herdr-core.exe~、~torcho.exe~、~conpty~、~LICENSE~ 与 ~THIRD-PARTY-NOTICES~ 目录。安装产物与归档不同：macOS 安装应用包到 ~$HOME/.local/share/torcho-core/active/Torcho Core.app~，由 ~current~ 链接指向它；包内可执行文件建立 ~$HOME/.local/bin/hc~ 链接，另建 ~$HOME/.local/bin/herdr-core~ 链接仅当该入口不存在，且不复制根目录 ~LICENSE~ 与 ~THIRD-PARTY-NOTICES~。Linux 安装 ~herdr-core~ 与 ~torcho~ 到安装目录并在需要时建立 ~hc~ 链接，同样不复制这两项；Windows 安装 ~herdr-core.exe~、~torcho.exe~ 与 ~conpty~，仅尽力复制 ~THIRD-PARTY-NOTICES~ 目录，不复制根目录 ~LICENSE~。两个安装脚本都不新增设计原则 sidecar 文件。
+- ~torcho-app~（仅最小固定、模式标识与参数传递）：~torcho-app~ 的 ~core_bin::find~ 是活动 core 的权威解析方，候选必须通过其 ~--version~ 身份校验。configured 分支只展开 =~/=，其他相对值按 app 进程 cwd 解释为相对路径后尝试；未配置时若设置 ~HERDR_CORE_DIRS~（测试覆盖）则只搜索该目录列表，否则先搜索进程 PATH 与常见安装目录，再搜索可用的登录 shell PATH，每个目录内先 ~herdr-core~ 后 ~hc~。PATH 内相对项也会产生候选，返回值因此可能是从 app cwd 解释的相对路径或仅含文件名的 ~hc~；~core_bin::path()~ 在未解析时返回字面 ~hc~，经 ~use_core~ 设置也可能保留相对值。app 在打开任务图前必须把 ~find~ 的返回值按 app cwd 固定为绝对路径，并在执行任何 ~--version~ 或设计原则命令前检查普通文件身份、执行权限、仓库边界与本机 WSL 属性；~path()~ 不参与固定。app 以 WSL 运行时，~wsl::find_core~ 返回 guest PATH 名称或 guest 路径，不得传给本机 ~tspec graph~。现有 ~core_bin::use_core~ 的 ~path_for_core~ 只把活动 core 目录移到可能含 ~hc~ 的目录之前，无法保证仅有 ~herdr-core~ 的 active core 排在 PATH 中另一 ~herdr-core~ 之前，因此页面不能依赖继承 PATH 推断 app 的活动 core。~torcho-app~ 在 ~src/extensions/task_graph_host.rs~ 启动 ~tspec graph~ 时，只在固定成功时把该绝对路径作为 ~--torcho-core <path>~ 传入；无可用本机候选时不传参。所有 app 启动都以环境变量 ~TORCHO_TASK_GRAPH_CORE_MODE=app~ 标记该子进程，使 ~tspec graph~ 在 app 模式且未收到参数时不回退 PATH。env 不进入 HTTP 请求处理，请求不能改变该值。
+- ~torcho-spec~（本变更写域）：增加可选启动参数 ~--torcho-core <path>~、读取与身份校验模块、只读 HTTP Wiki 端点、现有任务图页面中的入口/视图/目录/安全渲染与状态展示，并补齐测试。显式参数被 app 固定后，页面与 app 使用同一 active core；启动期 ~TORCHO_TASK_GRAPH_CORE_MODE=app~ 且没有显式参数时页面显示不可用；两者都没有时按安全 PATH 规则解析本机已安装 core。
 - 不修改 ~packages/spec-viz~、~torcho-core/web/task-graph-host~、文档站点或全局规格基线。
 
 ** torcho-core 离线只读契约
@@ -32,14 +32,18 @@
 
 ** core 解析规则与身份校验
 
-- 显式参数：启动时给出 ~--torcho-core <path>~ 时，只接受绝对路径且该文件可执行的候选；先以固定参数 ~--version~ 执行，要求退出码 0 且去除首尾空白后的 stdout 形如 ~hc <version>~（以 ~hc ~ 开头且有非空版本）。校验失败时返回不可用状态，SHALL NOT 回退到 PATH 中的其他候选。
-- 安全 PATH 解析（未给出显式参数时）：按 ~path.delimiter~ 切分 PATH，忽略空字符串项与相对路径项（不满足 ~path.isAbsolute~ 的目录一律跳过，包括 ~.~ 与相对仓库目录）。按顺序遍历剩余绝对目录，在每个目录内先 ~herdr-core~ 后 ~hc~（Windows 使用 ~.exe~ 后缀，其他平台无后缀；仅考虑普通文件/符号链接指向的可执行文件且具备执行权限）。对每个候选执行固定参数 ~--version~，不经过 shell 并设置有限超时；非法候选（无法启动、非零退出、输出不以 ~hc ~ 开头或没有版本）跳过并继续搜索后续候选。第一个通过身份校验的候选被选中，支持只有 ~herdr-core~ 没有 ~hc~ 的安装；若没有合法候选则返回不可用状态。选中候选后执行 ~design-principles --json~，其版本与 ~--version~ 报告的版本不一致时进入版本不匹配状态；合法候选的设计原则读取失败时返回不可用状态，不回退到更低优先级候选。
-- 显式与隐式候选都只接受绝对路径或 PATH 中的绝对目录，因此 ~tspec graph~ 以仓库为 cwd 运行时不会执行仓库内的 ~herdr-core~ 或 ~hc~。
+- 路径边界在 ~--version~ 之前：所有候选先完成路径形态、文件身份与运行环境检查，再执行任何 ~--version~ 或 ~design-principles --json~。显式参数要求绝对路径、是普通文件或指向普通文件的符号链接、具备执行权限、解析后的真实路径不在仓库根目录内、不是 WSL guest 路径；任一检查失败即不可用，不执行该文件。
+- app 选择：app 以 ~find_host~ 的真实候选顺序为准，configured ~core~ 只展开 =~/=，其他相对值在 app cwd 下解释；未配置或 configured 不可用时按真实顺序继续：设置 ~HERDR_CORE_DIRS~ 时只搜索其目录并替代其余位置，否则先搜索进程 PATH 与常见安装目录，再搜索可用的登录 shell PATH，每个目录内先 ~herdr-core~ 后 ~hc~。PATH 内相对目录的候选在 app cwd 下解释。app 对每个候选先固定为 app cwd 下的绝对路径，再检查普通文件或普通文件符号链接、执行权限、仓库边界与本机 WSL 属性；检查通过后才执行 ~hc --version~，第一个通过者成为 active core。枚举中命中仓库边界候选时 app 不执行该候选并继续搜索；全部候选都不可用时报告不可用。~core_bin::path()~ 的默认字面 ~hc~ 与相对值均不参与固定。app 以 WSL 运行时，~wsl::find_core~ 的 guest 返回值归 guest 环境，不传给 host ~tspec graph~，页面不可用。
+- 模式分流：~tspec graph~ 启动时先读启动参数与环境变量，之后只使用这两个值。~--torcho-core~ 存在时按显式参数规则处理；否则若 ~TORCHO_TASK_GRAPH_CORE_MODE=app~，按 app 模式处理；否则按独立模式处理。该环境变量只由 app 启动子进程时设置，HTTP 请求不读取或修改它，因此请求不能切换模式。
+- 独立 ~tspec graph~ 选择：模式为独立且未收到 ~--torcho-core~ 时按自身 PATH 顺序解析，按 ~path.delimiter~ 切分，跳过空字符串项与不满足 ~path.isAbsolute~ 的项（包括 ~.~、=~/...= 与相对仓库目录）。按顺序遍历绝对目录，在每个目录内先 ~herdr-core~ 后 ~hc~（Windows 使用 ~.exe~ 后缀，其他平台无后缀）。候选先按 ~canonicalize~ 解析真实路径，再检查普通文件或指向普通文件的符号链接、执行权限与仓库边界；全部检查通过后才执行 ~--version~ 校验。非法候选（无法启动、非零退出、输出不以 ~hc ~ 开头或没有版本）跳过并继续搜索后续条目，第一个同时通过路径检查与 ~--version~ 的候选被选中，支持只有 ~herdr-core~ 没有 ~hc~ 的安装；没有合法候选则不可用。选中后执行 ~design-principles --json~，失败、输出无效或摘要不符即不可用，不回退到已跳过的候选或后续候选。
+- 显式参数：给出 ~--torcho-core <path>~ 时只使用该候选，不读取 PATH。候选通过路径边界与文件身份检查后执行 ~--version~，要求退出码 0 且去除首尾空白后的 stdout 形如 ~hc <version>~（以 ~hc ~ 开头且有非空版本）。任何失败即不可用，不回退到 PATH；读取设计原则输出失败也不回退。
+- app 模式：~TORCHO_TASK_GRAPH_CORE_MODE=app~ 且没有 ~--torcho-core~ 时，~tspec graph~ 不读取 PATH、不执行任何候选，直接返回不可用（原因“app 未提供已固定的 active core”）。该检查发生在任何 ~--version~ 之前；HTTP 请求不能切换到独立模式或提供候选。
+- 已固定候选的读取：选中候选后执行固定参数 ~design-principles --json~，不经过 shell 并设置有限超时；其 ~coreVersion~ 与刚才 ~--version~ 报告的版本不一致时进入版本不匹配状态。合法候选的设计原则读取失败时返回不可用状态。
 
 ** 本仓模块划分
 
 - 新增 ~src/core/org-task-graph-wiki.ts~：只读解析与校验模块，返回判别结果 ~ready~、~unavailable~ 或 ~version-mismatch~。~ready~ 携带 ~coreVersion~、~contentSha256~、~content~ 与 ~schemaVersion~；~unavailable~ 携带原因分类（未找到合法 core、候选失败、读取失败、输出无效、摘要不符）且不含正文；~version-mismatch~ 携带收到的契约版本、支持的契约版本、已安装二进制版本与输出声明的 ~coreVersion~（若有）且不含正文。
-- ~src/cli/commands/graph.ts~ 与 ~src/commands/graph.ts~：为 ~tspec graph~ 增加可选启动参数 ~--torcho-core <path>~ 并传入 ~startOrgTaskGraphServer~ 的选项；HTTP 请求不能改变该值。不增加其他用户选项。
+- ~src/cli/commands/graph.ts~ 与 ~src/commands/graph.ts~：为 ~tspec graph~ 增加可选启动参数 ~--torcho-core <path>~，读取启动期环境变量 ~TORCHO_TASK_GRAPH_CORE_MODE~ 并把模式与候选传入 ~startOrgTaskGraphServer~ 的选项；HTTP 请求不能改变它们。不增加其他用户选项。
 - ~src/core/org-task-graph-serve.ts~：增加 ~GET /api/wiki~。沿用现有 Host 校验、仅允许 GET 与只读约束；端点不接受查询参数，不读取请求体，不提供文件或命令选择。每次请求调用读取模块，不跨请求缓存正文或结果，响应带 ~Cache-Control: no-store~。状态结果统一用 HTTP 200 JSON 表达：~{ status: "ready", ... }~、~{ status: "unavailable", ... }~ 或 ~{ status: "version-mismatch", ... }~；协议/方法与 Host 拒绝保持现有行为。现有页面、图数据、证据与 SSE 端点不变。
 - ~src/core/templates/task-graph-html.ts~：在工具栏增加始终可见的“设计原则”入口与 Wiki 视图。进入或点击刷新时请求同源 ~/api/wiki~，按响应渲染加载、就绪、不可用或版本不匹配状态；返回任务图时保留原图 DOM 与视图状态，不重新加载整页。就绪时显示来源 ~torcho-core/docs/design-principles.org~、对应版本 ~torcho-core <coreVersion>~ 与完整 64 位小写十六进制内容摘要 ~contentSha256~（不截断为前缀），并按文档标题层级生成目录与章节锚点。读取失败时清空已显示正文与目录，只显示不可用或版本不匹配说明和重试入口。
 
@@ -50,14 +54,14 @@
 ** 状态与版本一致性
 
 - 页面打开过程中不保存跨读取副本；每次进入 Wiki 或刷新只发一次 ~/api/wiki~ 请求，正文、目录、版本与完整摘要全部取自该响应。
-- 已安装 ~torcho-core~ 被更新后，下一次进入或刷新会重新解析/读取候选并显示新 ~coreVersion~、新摘要与新正文；旧正文不会与新版本同时出现。~torcho-app~ 内的显式 active core 路径若因应用重启而更新，下次打开任务图会话会传入新路径。
+- app 模式每次打开任务图会话由 app 重新固定 active core 并传参；app 内的显式 active core 路径若因应用重启或 settings 更新而改变，下次打开会话会传入新路径。独立模式每次读取重新解析 PATH。模式标识在服务启动时固定，HTTP 请求不能改变。已安装 ~torcho-core~ 被更新后，下一次进入或刷新会重新解析/读取候选并显示新 ~coreVersion~、新摘要与新正文；旧正文不会与新版本同时出现。
 - ~schemaVersion~ 不等于当前支持值 ~1~，或输出 ~coreVersion~ 与候选二进制 ~hc --version~ 不一致时，只显示版本不匹配状态，并向用户列出已安装 ~torcho-core~ 版本、收到的契约/内容版本与当前支持的契约版本，提示更新其中之一，不展示正文。
 - 未找到合法 core 时显示不可用原因与安装提示；找到但命令失败、输出无效或摘要不符时显示不可用原因并提示重新安装或更新 ~torcho-core~；现有任务图视图在任一状态下均可使用。
 
 * Technical Trade-offs
 
 - 编译嵌入二进制并离线输出（采用）：发布归档和两个平台安装脚本无需新增数据文件或解压路径，内容与版本绑定在同一二进制；离线可用，无机器路径。代价是文档更新必须随 ~torcho-core~ 发布，且本仓需要执行一个本地可执行文件。
-- ~torcho-app~ 显式传递 active core 路径（采用）：settings 配置、登录 shell PATH 与常见安装目录中的 active core 只有 app 知道；显式参数使 WKWebView 页面与 app 使用同一候选和版本，避免 ~path_for_core~ 对 ~herdr-core~ 与 ~hc~ 的不同排序造成分歧。代价是 ~torcho-app~ 增加一个启动参数传递点。
+- ~torcho-app~ 显式传递 active core 路径并标记 app 模式（采用）：settings 配置、登录 shell PATH 与常见安装目录中的 active core 只有 app 知道；显式参数使 WKWebView 页面与 app 使用同一候选和版本，模式标识在 app 固定失败时阻止页面按 PATH 选到另一 core，避免 ~path_for_core~ 对 ~herdr-core~ 与 ~hc~ 的不同排序造成分歧。代价是 ~torcho-app~ 增加一个启动参数传递点与一个子进程环境变量。
 - 仅依赖 PATH 继承顺序（未采用）：~torcho-app~ 的 ~use_core~ 只保证 ~hc~ 名称优先，无法保证仅有 ~herdr-core~ 的 active core 最先；无法稳定保持应用与页面的版本一致。
 - 安装 sidecar 文档文件（未采用）：需要在发行归档、macOS 应用包与安装脚本中新增文件和定位规则，跨平台路径与更新残留容易造成版本不一致。
 - 本仓复制或内嵌文档（未采用）：违反单一内容源并产生漂移；也会让安装版页面与已安装 ~torcho-core~ 版本脱节。
@@ -67,9 +71,9 @@
 
 * Risks & Boundaries
 
-- 跨仓依赖顺序：~torcho-core~ 的文档嵌入与离线输出由独立变更实现，~torcho-app~ 需增加最小参数传递；本仓实现可先用测试用可执行夹具验证，但安装版验收必须等待 ~torcho-core~ 发布产物包含该输出并采用独立验收通过的实际构建版本与 ~contentSha256~。当前参考分支为 ~gongshangzheng/docs-update-design-principles~，已验证修订 ~e780afe~；后续设计更新以实际构建为准。
-- PATH 与多版本 core：独立 ~tspec graph~ 只解析 PATH 上的绝对项并跳过空/相对项，对每个候选先做 ~hc --version~ 校验，非法候选不执行设计原则子命令；~herdr-core~ 与 ~hc~ 同名候选按目录内顺序选取。页面显示实际提供内容的 core 版本。对多个合法 core 并存，显式 active core 参数优先且不回退。
-- 仅支持当前运行环境本机可执行的已安装 core；~WSL~ 或远端 core 不传递文档，页面显示不可用状态；作为非目标不在本变更处理。
+- 跨仓依赖顺序：~torcho-core~ 的文档嵌入与离线输出由独立变更实现，~torcho-app~ 需增加 active core 固定、模式标识与最小参数传递；本仓实现可先用测试用可执行夹具验证，但安装版验收必须等待 ~torcho-core~ 发布产物包含该输出并采用独立验收通过的实际构建版本与 ~contentSha256~。当前参考分支为 ~gongshangzheng/docs-update-design-principles~，已验证修订 ~e780afe~；后续设计更新以实际构建为准。首版页面显示安装后实际使用的那一个 core 的版本与摘要，不使用归档替代安装产物。
+- PATH 与多版本 core：独立 ~tspec graph~ 只解析 PATH 上的绝对项并跳过空/相对项，对每个候选先做路径与文件身份检查，再做 ~hc --version~ 校验，非法候选不执行设计原则子命令；~herdr-core~ 与 ~hc~ 同名候选按目录内顺序选取。页面显示实际提供内容的 core 版本。对多个合法 core 并存，显式 active core 参数优先且不回退；app 固定失败时不改由独立 PATH 解析代替。
+- 仅支持当前运行环境本机可执行的已安装 core；~WSL~ 或远端 core 不传递文档。app 以 WSL 运行或其固定结果是 guest 路径时，本机页面显示不可用状态；作为非目标不在本变更处理。
 - 不可信或损坏输出：读取器校验 JSON 结构、契约版本、输出 ~coreVersion~ 与 ~hc --version~ 的一致性及内容摘要；呈现层只使用文本节点，不执行文档中的标记；固定参数且不经过 shell，避免命令注入。读取命令设置有限超时，避免挂起请求。
 - 现有视图与性能：Wiki 数据只在进入或刷新时读取，不参与任务图 SSE 更新与初始页面渲染；返回任务图不重建 DOM，保留筛选、缩放、选中与时间线状态。新增读取失败不影响任务图接口。
 - 跨平台：可执行文件解析使用平台后缀与 ~path.delimiter~，测试覆盖 Windows 路径分隔符、绝对路径判断、空/相对 PATH 项与 ~.exe~ 名称；文档按 UTF-8 文本处理并保留原文摘要，渲染兼容 CRLF。

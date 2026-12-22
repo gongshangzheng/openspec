@@ -22,10 +22,10 @@
 
 ** Requirement: 内容与对应版本来自已安装的 torcho-core
 
-Wiki 正文 SHALL 唯一来自当前运行环境中已安装 ~torcho-core~ 所输出的 ~torcho-core/docs/design-principles.org~ 内容；页面 SHALL 显示对应的 ~torcho-core~ 版本与完整 64 位小写十六进制内容摘要 ~contentSha256~，正文、目录、版本与摘要 SHALL 来自同一次读取。输出的 ~coreVersion~ SHALL 与提供内容的候选二进制 ~hc --version~ 报告版本一致。~tspec~ SHALL NOT 保存、内嵌或维护第二份设计原则内容，也不 SHALL 显示开发机绝对路径。
+Wiki 正文 SHALL 唯一来自当前运行环境中实际安装并正在使用的 ~torcho-core~ 所输出的 ~torcho-core/docs/design-principles.org~ 内容；页面 SHALL 显示该实际安装 core 的版本与完整 64 位小写十六进制内容摘要 ~contentSha256~，正文、目录、版本与摘要 SHALL 来自同一次读取。输出的 ~coreVersion~ SHALL 与提供内容的候选二进制 ~hc --version~ 报告版本一致。~tspec~ SHALL NOT 保存、内嵌或维护第二份设计原则内容，也不 SHALL 显示开发机绝对路径。
 
 *** Scenario: 就绪状态显示对应版本与来源
-- *GIVEN* PATH 上存在通过身份校验的已安装 ~torcho-core~，其离线只读输出包含设计原则原文、契约版本 ~1~、内核版本与匹配的 ~contentSha256~
+- *GIVEN* 当前运行环境存在通过身份校验的已安装 ~torcho-core~，其离线只读输出包含设计原则原文、契约版本 ~1~、内核版本与匹配的 ~contentSha256~
 - *WHEN* 用户打开 Wiki 视图
 - *THEN* 页面显示完整设计原则正文和由其标题生成的目录，显示来源 ~torcho-core/docs/design-principles.org~、对应版本 ~torcho-core <coreVersion>~ 与完整 64 位小写十六进制内容摘要，页面不出现开发机绝对路径
 
@@ -34,14 +34,38 @@ Wiki 正文 SHALL 唯一来自当前运行环境中已安装 ~torcho-core~ 所�
 - *WHEN* Wiki 视图显示内容
 - *THEN* 正文与版本均通过读取已安装 ~torcho-core~ 获得，仓库文件未被读取为默认副本
 
-** Requirement: 已安装 core 解析与 active core 一致性
+*** Scenario: 首版显示实际安装 core 的版本
+- *GIVEN* 使用安装脚本安装的 ~tspec~ 与安装脚本实际安装到本机的 ~torcho-core~ 可执行文件
+- *WHEN* 用户打开 Wiki 视图
+- *THEN* 页面显示该已安装可执行文件通过 ~hc --version~ 报告的版本、其输出中的 ~contentSha256~ 与正文，不显示发布归档中另一份未安装可执行文件或开发构建的版本
 
-~tspec graph~ SHALL 支持可选启动参数 ~--torcho-core <path>~。提供该参数时，系统 SHALL 只使用该绝对路径候选，先以现有 ~hc --version~ 校验其退出码为 0 且输出去空白后以 ~hc ~ 开头并有非空版本；路径非绝对、不可执行或身份校验失败时 SHALL 显示不可用状态且 SHALL NOT 回退到 PATH。未提供该参数时，系统 SHALL 按平台路径分隔符切分 PATH，跳过空项与相对项，只按顺序遍历绝对目录，在每个目录内先尝试 ~herdr-core~ 后尝试 ~hc~（使用平台可执行后缀），并对每个候选执行现有 ~hc --version~ 校验；非法候选 SHALL 被跳过并继续搜索，第一个通过校验的候选被使用，包括只有 ~herdr-core~ 而没有 ~hc~ 的安装；没有合法候选时 SHALL 显示不可用状态。~torcho-app~ 打开任务图时 SHALL 将其已解析到的 active core 绝对路径传给 ~--torcho-core~，未解析到 core 时不传该参数。
+** Requirement: 显式 active core 参数与路径边界
+
+~tspec graph~ SHALL 支持可选启动参数 ~--torcho-core <path>~。提供该参数时，系统 SHALL 只使用该候选，并在执行任何 ~--version~ 前确认：传入值是绝对路径、按 ~canonicalize~ 后的真实路径是普通文件或指向普通文件的符号链接、具备执行权限、不在仓库根目录内且不是 WSL guest 路径。路径检查通过后 SHALL 以 ~hc --version~ 校验退出码为 0、去空白后以 ~hc ~ 开头且有非空版本。路径检查失败时 SHALL 显示不可用状态且 SHALL NOT 执行该候选；身份校验失败时 SHALL 显示不可用状态且 SHALL NOT 执行设计原则子命令；两者都 SHALL NOT 回退到 PATH 候选。
+
+*** Scenario: 显式 active core 无效时不回退 PATH
+- *GIVEN* ~tspec graph~ 收到相对路径、不可执行文件或 ~hc --version~ 校验失败的 ~--torcho-core~ 参数，同时 PATH 中存在合法已安装 ~torcho-core~
+- *WHEN* 用户打开 Wiki 视图
+- *THEN* 页面显示不可用状态及原因，不执行 PATH 中的候选，也不显示正文与目录；任务图视图仍可用
+
+*** Scenario: 显式候选指向仓库或 WSL guest 时不执行
+- *GIVEN* ~tspec graph~ 收到指向当前仓库内文件的绝对路径、指向仓库内文件的符号链接，或一个 WSL guest 路径作为 ~--torcho-core~，同时 PATH 中存在合法已安装 ~torcho-core~
+- *WHEN* 用户打开 Wiki 视图
+- *THEN* 页面在路径边界检查失败时显示不可用状态及仓库边界或 WSL guest 原因，不执行该候选的 ~--version~ 或设计原则子命令，不读取 PATH 中的候选，也不显示正文与目录
+
+** Requirement: 独立运行时按安全 PATH 解析已安装 core
+
+启动期未设置 ~TORCHO_TASK_GRAPH_CORE_MODE=app~ 且未提供 ~--torcho-core~ 时，系统 SHALL 按平台路径分隔符切分 PATH，跳过空项与相对项，只按顺序遍历绝对目录。每个目录内 SHALL 先尝试 ~herdr-core~ 后尝试 ~hc~，并使用平台可执行后缀。对每个候选 SHALL 先按 ~canonicalize~ 解析真实路径，再检查普通文件或指向普通文件的符号链接、执行权限与仓库边界。通过全部路径检查的候选才 SHALL 执行 ~hc --version~ 校验；非法候选 SHALL 被跳过并继续搜索后续条目。第一个同时通过路径检查与身份校验的候选 SHALL 被使用，包括只有 ~herdr-core~ 而没有 ~hc~ 的安装；没有合法候选时 SHALL 显示不可用状态。
 
 *** Scenario: 忽略空与相对 PATH 项
 - *GIVEN* PATH 包含空项、相对目录项与仓库内名为 ~herdr-core~ 或 ~hc~ 的可执行文件，随后才是一个绝对路径下的合法已安装 ~torcho-core~
 - *WHEN* 用户未传 ~--torcho-core~ 并打开 Wiki 视图
 - *THEN* 页面不执行空项或相对目录中的仓库本地候选，而显示后续绝对路径合法 core 的正文与版本；若 PATH 只有空项或相对项，则显示不可用状态
+
+*** Scenario: 绝对路径或符号链接指向仓库时固定为不可用
+- *GIVEN* PATH 的绝对目录包含一个 ~herdr-core~ 或 ~hc~，其真实路径位于当前仓库内，或是指向仓库内文件的符号链接；后续存在仓库外的合法已安装 ~torcho-core~
+- *WHEN* 用户未传 ~--torcho-core~ 并打开 Wiki 视图
+- *THEN* 页面在路径检查阶段跳过该仓库候选且不执行其 ~--version~，并显示后续仓库外合法 core 的正文与版本；若只有仓库候选，则显示不可用状态及仓库边界原因
 
 *** Scenario: 跳过身份校验失败的候选
 - *GIVEN* PATH 中靠前的绝对目录存在一个 ~herdr-core~ 或 ~hc~，其 ~--version~ 非零退出或输出不以 ~hc ~ 开头，后面的绝对目录存在合法已安装 ~torcho-core~
@@ -50,18 +74,65 @@ Wiki 正文 SHALL 唯一来自当前运行环境中已安装 ~torcho-core~ 所�
 
 *** Scenario: 仅有 herdr-core 的已安装 core 可显示
 - *GIVEN* PATH 的绝对目录中只有通过 ~hc --version~ 身份校验的 ~herdr-core~ 可执行文件，没有 ~hc~
-- *WHEN* 用户未传 ~--torcho-core~ 并打开 Wiki 视图
+- *WHEN* 用户以独立模式、未传 ~--torcho-core~ 并打开 Wiki 视图
 - *THEN* 页面选择该 ~herdr-core~ 并显示其设计原则正文、目录、对应版本与完整摘要
+
+** Requirement: torcho-app 在启动时固定 configured 或发现的 active core
+
+~torcho-app~ 打开任务图前 SHALL 按 ~core_bin::find_host~ 的真实候选顺序选择 active core。传入 settings 的 ~core~ SHALL 只展开 =~/=，其他相对值在 app 工作目录下解释；PATH 相对目录的候选 SHALL 在 app 工作目录下解释。对每个候选，app SHALL 先在 app 工作目录下固定为绝对路径，检查普通文件或普通文件符号链接、执行权限、仓库边界与非 WSL guest 路径，只有全部检查通过后才执行 ~hc --version~ 身份校验；第一个通过者成为 active core。仓库边界候选 SHALL 被跳过并继续，全部候选不可用时判定不可用。
+
+*** Scenario: app 把 PATH 相对项或 hc 文件名固定为绝对路径
+- *GIVEN* ~torcho-app~ 启动时 PATH 含一个相对目录，~core_bin::find~ 从该目录返回相对路径的可执行文件；另一实例的 PATH 只有 ~hc~ 文件名且当前目录含合法 ~hc~
+- *WHEN* ~torcho-app~ 打开任务图
+- *THEN* app 按启动工作目录把返回值固定为绝对路径并传给 ~tspec graph --torcho-core~，页面显示该候选的版本与内容；app 不把未固定的相对值或字面文件名传给页面
+
+** Requirement: torcho-app 按真实发现顺序继续选择 configured 不可用时的候选
+
+传入 settings 的 ~core~ 不可用时，~torcho-app~ SHALL 按 ~core_bin::find_host~ 的真实顺序继续：configured 为空则跳过；设置 ~HERDR_CORE_DIRS~ 时只搜索其目录并替代进程 PATH、常见安装目录与登录 shell PATH；未设置时先搜索进程 PATH 与常见安装目录，再搜索可用的登录 shell PATH；每个目录内先 ~herdr-core~ 后 ~hc~。
 
 *** Scenario: torcho-app 传入的 active core 优先于 PATH
 - *GIVEN* PATH 中靠前的绝对目录有一个合法但与 active core 不同的 ~torcho-core~，~torcho-app~ 已解析到另一个绝对路径的 active core 并启动 ~tspec graph --torcho-core <path>~
 - *WHEN* 用户在 ~torcho-app~ 内嵌 WKWebView 打开 Wiki 视图
 - *THEN* 页面只使用 ~torcho-app~ 传入的 active core，显示该 active core 的版本、内容与完整摘要，不显示 PATH 中靠前候选的内容
 
-*** Scenario: 显式 active core 无效时不回退 PATH
-- *GIVEN* ~tspec graph~ 收到相对路径、不可执行文件或 ~hc --version~ 校验失败的 ~--torcho-core~ 参数，同时 PATH 中存在合法已安装 ~torcho-core~
-- *WHEN* 用户打开 Wiki 视图
-- *THEN* 页面显示不可用状态及原因，不执行 PATH 中的候选，也不显示正文与目录；任务图视图仍可用
+*** Scenario: app 配置路径在选择时固定为绝对路径
+- *GIVEN* ~torcho-app~ 的 settings 中 ~core~ 为 =~/torcho-core/bin/herdr-core=，另有 PATH 中靠前的另一合法 ~torcho-core~
+- *WHEN* ~torcho-app~ 打开任务图并启动 ~tspec graph~
+- *THEN* app 先把 configured 值展开为绝对路径并固定，传给 ~tspec graph --torcho-core~ 的是该展开后的绝对路径，页面显示该 active core 的版本与内容，不显示 PATH 中靠前候选的内容
+
+*** Scenario: app 配置相对路径时在选择时固定为绝对路径
+- *GIVEN* ~torcho-app~ 的 settings 中 ~core~ 是一个相对路径，按其启动工作目录解析后指向仓库外的 ~herdr-core~；同时 PATH 中靠前存在另一合法 ~torcho-core~
+- *WHEN* ~torcho-app~ 打开任务图
+- *THEN* app 以启动工作目录解析该相对值为绝对路径并固定，传给 ~tspec graph --torcho-core~ 的是该绝对路径；页面显示该 configured core 的版本与内容，不显示 PATH 中靠前候选的内容
+
+*** Scenario: app 配置命中仓库边界时按发现顺序继续
+- *GIVEN* ~torcho-app~ 的 settings 中 ~core~ 指向仓库内文件或仓库符号链接，且 ~HERDR_CORE_DIRS~ 已设置并在其中包含仓库外合法 ~torcho-core~
+- *WHEN* ~torcho-app~ 打开任务图
+- *THEN* app 在 ~--version~ 前跳过 configured 仓库候选，只搜索 ~HERDR_CORE_DIRS~ 中的仓库外候选并固定；页面显示该候选的版本与内容，不搜索 PATH 或登录 shell PATH，也不执行 configured 候选
+
+*** Scenario: app 未设置 HERDR_CORE_DIRS 时继续搜索 PATH 与常见目录
+- *GIVEN* ~torcho-app~ 未设置 ~HERDR_CORE_DIRS~，settings 的 ~core~ 不可用，常见安装目录中存在仓库外合法 ~torcho-core~
+- *WHEN* ~torcho-app~ 打开任务图
+- *THEN* app 先搜索进程 PATH 与常见安装目录并在需要时再搜索可用登录 shell PATH，固定仓库外合法候选，页面显示该候选的版本与内容
+
+*** Scenario: app 使用 herdr-core-only 的 active core
+- *GIVEN* ~torcho-app~ 的 active core 是仅有 ~herdr-core~、没有 ~hc~ 的安装，PATH 中靠前另有合法 ~hc~
+- *WHEN* ~torcho-app~ 打开任务图并在 WKWebView 中打开 Wiki 视图
+- *THEN* app 固定并传入该 ~herdr-core~ 的绝对路径，页面显示该 active core 的正文、版本与完整摘要，不显示 PATH 中 ~hc~ 的内容
+
+** Requirement: torcho-app 无本机 active core 时不传参数
+
+~torcho-app~ 的 ~core_bin::path()~ 返回未解析的字面 ~hc~ 或相对候选、~find~ 没有返回可用候选、候选固定后不是本机绝对路径、或 app 运行在 WSL 时 SHALL NOT 传 ~--torcho-core~，并 SHALL 以启动期 ~TORCHO_TASK_GRAPH_CORE_MODE=app~ 标记其 ~tspec graph~ 子进程。此时本机页面 SHALL 在 app 模式下显示不可用状态，且 app 的活动 core 选择 SHALL NOT 由独立 PATH 解析替代。
+
+*** Scenario: app 未解析默认 hc 时不传参
+- *GIVEN* ~torcho-app~ 尚未解析到本机 active core，~core_bin::path()~ 仍返回默认字面 ~hc~，同时 PATH 中存在合法 ~torcho-core~
+- *WHEN* ~torcho-app~ 打开任务图并启动 ~tspec graph~
+- *THEN* app 不把字面 ~hc~ 作为 ~--torcho-core~ 传入，并以 ~TORCHO_TASK_GRAPH_CORE_MODE=app~ 启动子进程；页面显示不可用状态且不读取 PATH 中候选的正文与版本
+
+*** Scenario: app 运行在 WSL 时不传 guest 路径
+- *GIVEN* ~torcho-app~ 以 WSL guest 解析到 core，解析结果是 guest 内的绝对路径；本机 PATH 中另有合法 ~torcho-core~
+- *WHEN* ~torcho-app~ 打开任务图
+- *THEN* app 不把 guest 路径传给本机 ~tspec graph~，并以 ~TORCHO_TASK_GRAPH_CORE_MODE=app~ 启动子进程；页面显示不可用状态及 WSL guest 原因，不读取本机 PATH 中候选的正文与版本
 
 ** Requirement: 目录导航与只读安全呈现
 
@@ -100,6 +171,11 @@ Wiki 视图 SHALL 根据所读取 Org 文档的标题层级生成目录，目录
 - *WHEN* 用户打开 Wiki 视图
 - *THEN* 页面显示“设计原则不可用”并说明未找到已安装的 ~torcho-core~，不显示正文与目录；任务图视图、筛选与时间线仍可用
 
+*** Scenario: app 未安装或无法固定本机 core
+- *GIVEN* ~torcho-app~ 没有解析到本机可用的 active core，或解析结果落在仓库边界或 WSL guest 环境
+- *WHEN* ~torcho-app~ 打开任务图并进入 Wiki 视图
+- *THEN* 页面显示“设计原则不可用”并说明 app 无法固定本机 core 的原因，不显示正文与目录；任务图视图、筛选与时间线仍可用
+
 *** Scenario: 已安装 core 无法提供有效输出
 - *GIVEN* 通过身份校验的已安装 core 缺少设计原则输出、输出无法解析、内容摘要不匹配或读取失败
 - *WHEN* 用户打开 Wiki 视图
@@ -121,7 +197,7 @@ Wiki 视图 SHALL 根据所读取 Org 文档的标题层级生成目录，目录
 
 ** Requirement: 离线读取与本地暴露边界
 
-Wiki 读取 SHALL 在无需联网、无需运行 ~torcho-core~ 守护进程的情况下完成。~tspec graph~ 服务端 SHALL 只对启动参数或安全 PATH 解析得到的已安装 ~torcho-core~ 以固定参数执行，HTTP 请求 SHALL NOT 能够指定文件路径、可执行文件或命令参数，也 SHALL NOT 暴露任意本地文件；现有回环 Host 校验、仅允许 GET 与禁止缓存响应头 SHALL 保持不变。
+Wiki 读取 SHALL 在无需联网、无需运行 ~torcho-core~ 守护进程的情况下完成。~tspec graph~ 服务端 SHALL 只对启动参数或独立模式安全 PATH 解析得到、并已通过路径边界与文件身份检查的已安装 ~torcho-core~ 以固定参数执行，HTTP 请求 SHALL NOT 能够指定文件路径、可执行文件、命令参数或启动期模式标识，也 SHALL NOT 暴露任意本地文件；现有回环 Host 校验、仅允许 GET 与禁止缓存响应头 SHALL 保持不变。
 
 *** Scenario: 断网且 core 守护进程未运行时仍可显示
 - *GIVEN* 已安装的 ~torcho-core~ 可执行文件可用，但主机断网且 core 守护进程未运行
@@ -130,8 +206,13 @@ Wiki 读取 SHALL 在无需联网、无需运行 ~torcho-core~ 守护进程的�
 
 *** Scenario: HTTP 请求不能选择本地文件或命令
 - *GIVEN* ~tspec graph~ 只读服务正在运行
-- *WHEN* 请求 ~/api/wiki~ 时附加路径或命令类查询参数，或以非 GET 方法请求
-- *THEN* 服务只执行启动参数或安全解析确定的已安装 ~torcho-core~ 固定输出，不读取查询参数指定的文件；非 GET 方法按现有只读服务规则被拒绝，响应保持不缓存与现有安全头
+- *WHEN* 请求 ~/api/wiki~ 时附加路径、命令或模式类查询参数，或以非 GET 方法请求
+- *THEN* 服务只执行启动参数或独立模式安全解析确定的已安装 ~torcho-core~ 固定输出，不读取查询参数指定的文件，也不因查询参数切换 app 与独立模式；非 GET 方法按现有只读服务规则被拒绝，响应保持不缓存与现有安全头
+
+*** Scenario: app 固定失败时独立 PATH 候选不接管
+- *GIVEN* ~torcho-app~ 以 ~TORCHO_TASK_GRAPH_CORE_MODE=app~ 启动 ~tspec graph~ 且没有传 ~--torcho-core~，同时 PATH 中存在合法 ~torcho-core~
+- *WHEN* 用户在 ~torcho-app~ 内嵌 WKWebView 打开 Wiki 视图
+- *THEN* 页面显示不可用状态及“app 未提供已固定的 active core”原因，不读取 PATH 中候选的正文与版本，也不执行任何候选的 ~--version~
 
 ** Requirement: 安装版、浏览器与内嵌 WKWebView 行为一致
 
