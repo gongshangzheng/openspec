@@ -1,0 +1,72 @@
+#+TITLE: Design: 任务图页面设计原则 Wiki
+
+* Context
+
+本设计承接 ~tspec/changes/task-graph-design-wiki/proposal.org~。当前运行路径是 ~torcho-app~ 的 ~task_graph.open~ 启动本仓的 ~tspec graph --no-open~，并由内嵌 ~WKWebView~ 加载本仓 ~src/core/org-task-graph-serve.ts~ 提供的页面；页面模板位于 ~src/core/templates/task-graph-html.ts~。~packages/spec-viz~ 与 ~torcho-core/web/task-graph-host~ 均不在当前路径上，本设计不向它们增加页面。
+
+主人已确定设计原则随已安装的 ~torcho-core~ 提供，并在页面显示对应版本。内容唯一源是 ~torcho-core/docs/design-principles.org~；当前修订 ~8c92b1f~ 尚在 ~torcho-core~ 独立分支，本变更不改写也不复制该文档。本设计固定最小跨仓链路：~torcho-core~ 发布产物携带编译嵌入的文档与版本，~torcho-spec~ 读取并呈现，二者都不依赖开发机绝对路径。
+
+* Architecture & Module Breakdown
+
+** 跨仓职责与写域
+
+- ~torcho-core~（外部变更，不在本仓修改）：从 ~docs/design-principles.org~ 构建嵌入发布二进制，提供离线只读输出。文档源、内容修订与嵌入实现归 ~torcho-core~；版本来源是编译进同一二进制的 ~env!("CARGO_PKG_VERSION")~，与现有 ~hc --version~ 同源。现有发行归档、Torcho Core.app 打包与安装脚本只分发二进制，因此无需新增 sidecar 文档文件或修改安装路径。
+- ~torcho-spec~（本变更写域）：新增读取与校验模块、在只读 HTTP 服务增加 Wiki 端点、在现有任务图页面模板增加入口/视图/目录/安全渲染与状态展示，并补齐测试。不修改现有任务图数据接口、图布局、波次时间线或命令选项，不新增依赖。
+- ~torcho-app~：无需代码改动。现有 ~task_graph.open~ 已启动 ~tspec graph~；其 ~core_bin::use_core~ 把活动 ~torcho-core~ 所在目录放到进程 PATH 前面，子进程继承该 PATH，因此本仓按 PATH 解析到的 core 与应用使用的已安装 core 一致。若用户环境未安装 core 或 PATH 中不可达，页面显示不可用状态，不改变应用的其余行为。
+- 不修改 ~packages/spec-viz~、~torcho-core/web/task-graph-host~、文档站点或全局规格基线。
+
+** torcho-core 离线只读契约
+
+~torcho-core~ 需在 ~hc~ 上提供不连接守护进程、不访问网络的只读调用：
+
+~hc design-principles --json~
+
+成功退出码为 0，stdout 为 UTF-8 JSON，契约固定为：
+
+- ~schemaVersion~：整数 ~1~，表示该输出契约版本。
+- ~coreVersion~：非空字符串，等于提供内容的内核版本（~CARGO_PKG_VERSION~，与 ~hc --version~ 报告的版本一致）。
+- ~contentSha256~：小写十六进制 SHA-256，按 UTF-8 字节计算 ~content~。
+- ~content~：字符串，等于构建时编译嵌入的 ~docs/design-principles.org~ 原文。
+
+命令失败、版本过旧缺少该子命令、输出不是合法 JSON 或字段不完整时以非零退出或无效输出处理，由本仓映射为不可用状态。命令不读取运行时文件路径，不输出开发机绝对路径。
+
+** 本仓模块划分
+
+- 新增 ~src/core/org-task-graph-wiki.ts~：只读读取器。解析当前 PATH 中的已安装 ~torcho-core~ 可执行文件，按每个 PATH 目录先 ~herdr-core~、后 ~hc~ 的顺序（Windows 使用 ~.exe~ 后缀）选取第一个可执行文件；不搜索写死的绝对目录，不读取 HTTP 请求给出的路径。以固定参数 ~design-principles~、~--json~ 执行，不经过 shell，设置有限超时。校验退出码、JSON 契约、字段类型、摘要与内容字节一致，返回判别结果：
+  - ~ready~：携带 ~coreVersion~、~contentSha256~、~content~ 与 ~schemaVersion~。
+  - ~unavailable~：携带原因分类（未找到 core、执行失败/不支持、输出无效、摘要不符）与可选的已解析 core 版本；不含正文。
+  - ~version-mismatch~：当 ~schemaVersion~ 不是本页面支持的 ~1~ 时返回，携带收到的契约版本、支持的契约版本与可选的 ~coreVersion~；不含正文。
+- ~src/core/org-task-graph-serve.ts~：增加 ~GET /api/wiki~。沿用现有 Host 校验、仅允许 GET 与只读约束；端点不接受查询参数，不读取请求体，不提供文件或命令选择。每次请求调用上述读取器，不跨请求缓存正文或结果，响应带 ~Cache-Control: no-store~。状态结果统一用 HTTP 200 JSON 表达：~{ status: "ready", ... }~、~{ status: "unavailable", ... }~ 或 ~{ status: "version-mismatch", ... }~；协议/方法与 Host 拒绝保持现有行为。现有页面、图数据、证据与 SSE 端点不变。
+- ~src/core/templates/task-graph-html.ts~：在工具栏增加始终可见的“设计原则”入口与 Wiki 视图。进入或点击刷新时请求同源 ~/api/wiki~，按响应渲染加载、就绪、不可用或版本不匹配状态；返回任务图时保留原图 DOM 与视图状态，不重新加载整页。就绪时显示来源 ~torcho-core/docs/design-principles.org~、对应版本 ~torcho-core <coreVersion>~ 与内容摘要前缀，并按文档标题层级生成目录与章节锚点。读取失败时清空已显示正文与目录，只显示不可用或版本不匹配说明和重试入口。
+- ~src/commands/graph.ts~ 与 ~src/cli/commands/graph.ts~：不增加新参数；现有 ~tspec graph~ 调用方式不变。
+
+** 只读 Org 呈现范围
+
+模板内实现确定性的只读 Org 子集渲染，不引入新依赖：标题层级用于目录与章节标题，段落、无序/有序列表、表格、代码/字面块与行内 ~code~ 按文本呈现；链接和未识别的 Org 结构按原始文本显示，不生成可点击外链或外部请求。所有来自文档的文本通过文本节点写入，绝不作为 HTML 注入；页面 CSP 不变，文档内的脚本、内联 HTML、外链图片或样式不执行。目录锚点按标题出现顺序生成稳定标识，选中目录项滚动/定位到对应章节。
+
+** 状态与版本一致性
+
+- 页面打开过程中不保存跨读取副本；每次进入 Wiki 或刷新只发一次 ~/api/wiki~ 请求，正文、目录、版本与摘要全部取自该响应。
+- 已安装 ~torcho-core~ 被更新后，下一次进入或刷新会解析到新二进制并显示新 ~coreVersion~、新摘要与新正文；旧正文不会与新版本同时出现。
+- ~schemaVersion~ 不等于当前支持值 ~1~ 时只显示版本不匹配状态，并向用户列出已安装 ~torcho-core~ 版本、收到的契约版本与当前支持的契约版本，提示更新其中之一，不展示正文。
+- 未找到 core 时显示不可用原因与安装提示；找到但命令失败、输出无效或摘要不符时显示不可用原因并提示重新安装或更新 ~torcho-core~；现有任务图视图在任一状态下均可使用。
+
+* Technical Trade-offs
+
+- 编译嵌入二进制并离线输出（采用）：发布归档和两个平台安装脚本无需新增数据文件或解压路径，内容与版本绑定在同一二进制；离线可用，无机器路径。代价是文档更新必须随 ~torcho-core~ 发布，且本仓需要执行一个本地可执行文件。
+- 安装 sidecar 文档文件（未采用）：需要在发行归档、macOS 应用包与安装脚本中新增文件和定位规则，跨平台路径与更新残留容易造成版本不一致。
+- 本仓复制或内嵌文档（未采用）：违反单一内容源并产生漂移；也会让安装版页面与已安装 ~torcho-core~ 版本脱节。
+- 由 ~torcho-app~ 传入文档内容或路径（未采用）：独立浏览器使用 ~tspec graph~ 仍需解析路径；且现有 ~torcho-app~ PATH 前置已能让子进程找到活动 core，新增传参属于多余耦合。
+- 在 ~torcho-core/web/task-graph-host~ 或 ~packages/spec-viz~ 增加页面（未采用）：两者不在当前运行路径上，会增加闲置宿主与发布依赖。
+- 页面启动时把文档写进初始 HTML（未采用）：服务长期运行时会显示旧版本；按请求读取则刷新即可获得当前已安装 core 的内容与版本，且不缓存副本。
+- 契约版本不匹配时显式失败（采用）：不做静默兼容或降级渲染，符合设计原则的显式失败要求，并让用户知道需要更新哪个组件。
+
+* Risks & Boundaries
+
+- 跨仓依赖顺序：~torcho-core~ 的文档嵌入与离线输出由独立变更实现；本仓实现可先用测试用可执行夹具验证，但安装版验收必须等待 ~torcho-core~ 发布产物包含该输出，且文档修订 ~8c92b1f~ 需进入该发布构建。
+- PATH 与多版本 core：本仓只解析 PATH 上的已安装 core，并在每个目录优先 ~herdr-core~ 再 ~hc~；页面显示实际提供内容的 core 版本。~torcho-app~ 正常启动时会把活动 core 目录前置。若用户 PATH 显式指向另一版本，页面显示该版本的对应标识，不猜测或回退。
+- 仅支持当前运行环境本机 PATH 可执行的已安装 core；~WSL~ 或远端 core 不传递文档，页面显示不可用状态；作为非目标不在本变更处理。
+- 不可信或损坏输出：读取器校验 JSON 结构、契约版本与内容摘要；呈现层只使用文本节点，不执行文档中的标记；固定参数且不经过 shell，避免命令注入。读取命令设置有限超时，避免挂起请求。
+- 现有视图与性能：Wiki 数据只在进入或刷新时读取，不参与任务图 SSE 更新与初始页面渲染；返回任务图不重建 DOM，保留筛选、缩放、选中与时间线状态。新增读取失败不影响任务图接口。
+- 跨平台：可执行文件解析使用平台后缀与 ~path.delimiter~，测试覆盖 Windows 路径分隔符与 ~.exe~ 名称；文档按 UTF-8 文本处理并保留原文摘要，渲染兼容 CRLF。
+- 只读边界：端点不接受路径、命令或文件参数，不写仓库、不写缓存、不联网；安装版与开发测试使用同一条只读读取链路。

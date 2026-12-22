@@ -1,0 +1,114 @@
+#+TITLE: task-graph-wiki Specification Delta
+
+* Purpose
+
+定义当前 ~tspec graph~ 任务图页面中的只读设计原则 Wiki 契约：唯一内容源来自已安装的 ~torcho-core~，页面保留现有任务图视图，并明确目录导航、版本一致性、不可用与版本不匹配状态以及安装版、浏览器与内嵌 WKWebView 的验收行为。
+
+* ADDED Requirements
+
+** Requirement: 当前任务图页面提供可发现的只读 Wiki 入口
+
+~tspec graph~ 页面 SHALL 在工具栏提供始终可见、可发现的“设计原则”入口。激活入口后 SHALL 在同一页面内显示只读 Wiki 视图，并提供返回任务图视图的操作；入口与视图切换 SHALL 保留现有任务图视图、波次时间线、筛选、搜索、详情、变更侧栏、主题切换与实时更新行为。
+
+*** Scenario: 从现有页面进入并返回 Wiki
+- *GIVEN* 已打开一个显示任务图的 ~tspec graph~ 页面
+- *WHEN* 用户点击工具栏中的“设计原则”入口，随后返回任务图视图
+- *THEN* 页面先显示 Wiki 视图，再回到任务图视图；原有变更选择、筛选、缩放或选中状态保持可用，页面不要求重新加载
+
+*** Scenario: 现有任务图视图保持可用
+- *GIVEN* 已安装 ~torcho-core~ 正常提供设计原则
+- *WHEN* 用户在 Wiki 视图与任务图视图之间切换，并继续使用状态筛选、搜索、波次时间线、详情与主题切换
+- *THEN* 现有任务图视图与实时更新行为与加入 Wiki 之前一致
+
+** Requirement: 内容与对应版本来自已安装的 torcho-core
+
+Wiki 正文 SHALL 唯一来自当前运行环境中已安装的 ~torcho-core~ 所输出的 ~torcho-core/docs/design-principles.org~ 内容；页面 SHALL 显示对应的 ~torcho-core~ 版本与内容摘要，正文、目录、版本与摘要 SHALL 来自同一次读取。~tspec~ SHALL NOT 保存、内嵌或维护第二份设计原则内容，也不 SHALL 显示开发机绝对路径。
+
+*** Scenario: 就绪状态显示对应版本与来源
+- *GIVEN* PATH 上存在已安装的 ~torcho-core~，其离线只读输出包含设计原则原文、契约版本 ~1~、内核版本与匹配的内容摘要
+- *WHEN* 用户打开 Wiki 视图
+- *THEN* 页面显示完整设计原则正文和由其标题生成的目录，显示来源 ~torcho-core/docs/design-principles.org~、对应版本 ~torcho-core <coreVersion>~ 与内容摘要；页面不出现开发机绝对路径
+
+*** Scenario: 页面不保存第二份内容
+- *GIVEN* 仓库与安装产物中没有单独复制的设计原则文档文件
+- *WHEN* Wiki 视图显示内容
+- *THEN* 正文与版本均通过读取已安装 ~torcho-core~ 获得，仓库文件未被读取为默认副本
+
+** Requirement: 目录导航与只读安全呈现
+
+Wiki 视图 SHALL 根据所读取 Org 文档的标题层级生成目录，目录项点击后 SHALL 定位到对应章节；目录 SHALL 随所读取文档同步变化，不依赖手写目录。正文与目录 SHALL 按纯文本结构安全呈现，文档中的 HTML、脚本、链接与外部资源 SHALL NOT 被解释、执行或自动加载，页面现有 CSP SHALL 保持不变。
+
+*** Scenario: 标题生成目录并可定位
+- *GIVEN* 已安装 ~torcho-core~ 输出的文档包含多级 Org 标题
+- *WHEN* 用户打开 Wiki 视图并点击目录中的一项
+- *THEN* 目录按文档标题层级与顺序列出条目，点击后页面定位到对应章节；更换 core 输出文档后刷新，目录随新标题更新
+
+*** Scenario: 文档中的活动内容只按文本显示
+- *GIVEN* 文档正文包含 ~<script>~ 文本、内联 HTML、外链地址或未支持的 Org 结构
+- *WHEN* 用户打开或刷新 Wiki 视图
+- *THEN* 这些内容只作为文本显示，页面不执行脚本、不插入活动 DOM、不请求外部资源，现有 CSP 未放宽
+
+** Requirement: 刷新后的内容与版本一致性
+
+打开 Wiki 视图或执行刷新时，页面 SHALL 重新读取已安装 ~torcho-core~ 的当前输出；不 SHALL 跨请求缓存正文。已安装 ~torcho-core~ 更新后，下一次读取 SHALL 同时显示新的正文、目录、~torcho-core~ 版本与内容摘要；读取失败时 SHALL 清除旧正文与目录并显示不可用状态。
+
+*** Scenario: 更新已安装 core 后刷新显示新版本与新正文
+- *GIVEN* Wiki 视图当前显示版本 A 的正文与版本标识
+- *WHEN* 已安装 ~torcho-core~ 更新为版本 B 且其文档内容与摘要发生变化，用户执行刷新或重新进入 Wiki 视图
+- *THEN* 页面显示版本 B 的正文、目录与版本标识，不再出现版本 A 的正文或版本标识，且无需重启 ~tspec graph~ 服务
+
+*** Scenario: 刷新读取失败时清除旧正文
+- *GIVEN* Wiki 视图当前显示有效正文
+- *WHEN* 已安装 ~torcho-core~ 被移除或下一次读取返回失败
+- *THEN* 页面不再显示旧正文与旧目录，改为显示不可用状态与重试入口，任务图视图仍可使用
+
+** Requirement: 未找到或无法读取已安装 core 时显示不可用状态
+
+未找到已安装的 ~torcho-core~，或已安装版本无法提供设计原则输出、读取失败、输出无效或内容摘要不符时，Wiki 视图 SHALL 显示明确的不可用状态及原因，SHALL NOT 显示正文或目录，并 SHALL NOT 回退到仓库副本或任意本地文件；入口 SHALL 保持可见，现有任务图视图 SHALL 保持可用。
+
+*** Scenario: 未安装 torcho-core
+- *GIVEN* PATH 中没有可执行的已安装 ~torcho-core~
+- *WHEN* 用户打开 Wiki 视图
+- *THEN* 页面显示“设计原则不可用”并说明未找到已安装的 ~torcho-core~，不显示正文与目录；任务图视图、筛选与时间线仍可用
+
+*** Scenario: 已安装 core 无法提供有效输出
+- *GIVEN* PATH 上有一个缺少设计原则输出或输出无法解析、或内容摘要不匹配的 ~torcho-core~ 可执行文件
+- *WHEN* 用户打开 Wiki 视图
+- *THEN* 页面显示“设计原则不可用”并说明已安装的 ~torcho-core~ 无法提供设计原则内容，不显示正文与目录；重新安装或更新 core 后可再次点击刷新恢复为就绪状态
+
+** Requirement: 契约版本不匹配时显示版本不匹配状态
+
+当已安装 ~torcho-core~ 返回的设计原则契约版本不被当前 ~tspec~ 支持时，Wiki 视图 SHALL 显示明确的版本不匹配状态，列出 ~torcho-core~ 版本、收到的契约版本与当前支持的契约版本；SHALL NOT 显示正文与目录，SHALL NOT 猜测或静默兼容其他契约版本；现有任务图视图 SHALL 保持可用。
+
+*** Scenario: 收到不支持的契约版本
+- *GIVEN* 已安装 ~torcho-core~ 返回契约版本 ~2~ 的设计原则输出，而当前 ~tspec~ 支持契约版本 ~1~
+- *WHEN* 用户打开 Wiki 视图
+- *THEN* 页面显示“设计原则版本不匹配”，包含已安装 ~torcho-core~ 版本、收到的契约版本 ~2~ 与支持的契约版本 ~1~，不显示正文与目录；任务图视图仍可用，更新配套版本后刷新恢复
+
+** Requirement: 离线读取与本地暴露边界
+
+Wiki 读取 SHALL 在无需联网、无需运行 ~torcho-core~ 守护进程的情况下完成。~tspec graph~ 服务端 SHALL 只以固定参数调用 PATH 上的已安装 ~torcho-core~，HTTP 请求 SHALL NOT 能够指定文件路径、可执行文件或命令参数，也 SHALL NOT 暴露任意本地文件；现有回环 Host 校验、仅允许 GET 与禁止缓存响应头 SHALL 保持不变。
+
+*** Scenario: 断网且 core 守护进程未运行时仍可显示
+- *GIVEN* 已安装的 ~torcho-core~ 可执行文件可用，但主机断网且 core 守护进程未运行
+- *WHEN* 用户通过 ~tspec graph~ 打开 Wiki 视图
+- *THEN* Wiki 正常显示已安装 core 内嵌的正文、目录与对应版本，不产生外部网络请求
+
+*** Scenario: HTTP 请求不能选择本地文件或命令
+- *GIVEN* ~tspec graph~ 只读服务正在运行
+- *WHEN* 请求 ~/api/wiki~ 时附加路径或命令类查询参数，或以非 GET 方法请求
+- *THEN* 服务只读取 PATH 上已安装 ~torcho-core~ 的固定输出，不读取查询参数指定的文件；非 GET 方法按现有只读服务规则被拒绝，响应保持不缓存与现有安全头
+
+** Requirement: 安装版、浏览器与内嵌 WKWebView 行为一致
+
+使用已安装的 ~tspec~ 产物与已安装的 ~torcho-core~ 产物时，Wiki SHALL 在真实浏览器访问 ~tspec graph~ 页面以及 ~torcho-app~ 内嵌 WKWebView 中表现一致，覆盖就绪、不可用与版本不匹配状态；对应版本显示、目录导航与现有任务图视图保留 SHALL 在这两种载体中成立。
+
+*** Scenario: 安装版在真实浏览器中验收
+- *GIVEN* 已安装的 ~torcho-core~ 发行产物与已安装的 ~tspec~ 产物可用于离线环境
+- *WHEN* 用户在真实浏览器打开 ~tspec graph~ 页面并进入 Wiki 视图
+- *THEN* 页面显示对应 ~torcho-core~ 版本、正文与目录，刷新后在 core 更新或不可用条件下分别显示新版本或正确状态，现有任务图视图仍可使用
+
+*** Scenario: 内嵌 WKWebView 中入口与状态可见
+- *GIVEN* ~torcho-app~ 通过 ~task_graph.open~ 在隔离测试实例中打开已安装 ~tspec graph~ 页面
+- *WHEN* 用户在内嵌 WKWebView 中点击“设计原则”入口、使用目录、查看版本并返回任务图，以及分别在 core 不可用与契约版本不匹配时打开 Wiki 视图
+- *THEN* WKWebView 内显示与浏览器一致的就绪、不可用或版本不匹配状态，返回任务图后原有视图与交互保持可用

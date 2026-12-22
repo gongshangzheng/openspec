@@ -1,0 +1,76 @@
+#+TITLE: Tasks
+#+STARTUP: num
+#+TSPEC_TASK_MODEL: leaf-v1
+#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
+* TODO torcho-core 侧：文档编译嵌入与离线只读输出
+:PROPERTIES:
+:ID: c7be87d4-98a3-4a8f-b5cb-6066dcde51b0
+:END:
+在 torcho-core 仓库把设计原则文档编译嵌入发布二进制并暴露离线只读输出，作为本变更的跨仓依赖；本仓不修改该仓库。
+** TODO 编译嵌入设计原则并增加离线只读输出
+:PROPERTIES:
+:ID: 1469ef27-ee7b-45af-b138-2e091a6fc116
+:END:
+在 torcho-core 仓库把 docs/design-principles.org 编译嵌入 herdr-core 二进制，并新增不连接守护进程、不联网的只读输出 hc design-principles --json，返回契约 v1 的 schemaVersion、coreVersion、contentSha256 与原始 content；发布打包和安装脚本沿用现有二进制产物，不新增 sidecar 文档文件。
+*** Acceptance Criteria
+验证已构建二进制在断网且无运行 core 时输出合法 JSON，content 与源文档字节一致且摘要匹配，coreVersion 与 hc --version 一致，输出不含开发机绝对路径；torcho-core 对应集成测试通过。验证场景：就绪状态显示对应版本与来源、页面不保存第二份内容、断网且 core 守护进程未运行时仍可显示。
+** TODO 核实发布归档与安装产物的离线内容链
+:PROPERTIES:
+:ID: e7fdd66f-78f6-47e1-907c-e1b0d5639b22
+:DEPENDS_ON: 1469ef27-ee7b-45af-b138-2e091a6fc116
+:END:
+在 torcho-core 仓库核实现有发布归档、Torcho Core.app 打包与两个平台安装脚本无需新增数据文件即可携带嵌入文档与版本，并记录离线验证命令与结果。
+*** Acceptance Criteria
+从发布归档解出的二进制与经安装脚本安装的 hc 在无网络且不启动 core 时执行 hc design-principles --json 成功，coreVersion 与归档版本一致、contentSha256 与构建源一致；安装目录没有新增设计原则 sidecar 文件；命令与结果记录到任务证据。验证场景：安装版在真实浏览器中验收、内嵌 WKWebView 中入口与状态可见。
+* TODO torcho-spec 侧：Wiki 读取、服务端与页面实现
+:PROPERTIES:
+:ID: f7db223f-40ea-4bf4-9b36-5d8b09f234b3
+:END:
+在本仓实现已安装 torcho-core 的离线读取与校验、只读 Wiki 端点、任务图页面入口与安全呈现，并补齐测试与安装版验收。
+** TODO 实现已安装 core 解析与设计原则输出校验模块
+:PROPERTIES:
+:ID: b820f36b-8bf6-4589-b9b7-44e4546a05e6
+:END:
+新增 src/core/org-task-graph-wiki.ts：按 PATH 每个目录先 herdr-core 后 hc（含平台 .exe 后缀）解析已安装 core，使用固定参数 design-principles --json、不经过 shell 并设置有限超时，校验退出码、JSON 契约、字段、contentSha256 与内容字节，返回 ready、unavailable 或 version-mismatch 判别结果，不缓存且不读取任意路径。
+*** Acceptance Criteria
+进程级测试夹具放入临时 PATH，覆盖就绪、未找到 core、旧版或失败、无效 JSON、摘要不符与契约版本 2；测试断言 PATH 顺序、无 shell、无路径参数且不缓存；pnpm exec vitest run test/core/org-task-graph-wiki.test.ts 与 pnpm exec tsc --noEmit 通过。验证场景：就绪状态显示对应版本与来源、页面不保存第二份内容、未安装 torcho-core、已安装 core 无法提供有效输出、收到不支持的契约版本。
+** TODO 在只读服务增加 Wiki 端点
+:PROPERTIES:
+:ID: 3cdbfd82-fc2a-4a5b-ba73-b3d7a974fe24
+:DEPENDS_ON: b820f36b-8bf6-4589-b9b7-44e4546a05e6
+:END:
+在 src/core/org-task-graph-serve.ts 增加 GET /api/wiki：沿用 Host 校验、仅 GET 与只读约束，不接受查询参数或请求体，不提供文件或命令选择，每次请求调用读取模块且返回 Cache-Control: no-store，以 HTTP 200 JSON 表达 ready、unavailable 或 version-mismatch；现有页面、图数据、证据与 SSE 端点保持不变。
+*** Acceptance Criteria
+集成测试调用真实回环服务，验证就绪响应含 coreVersion、contentSha256 与 content，重复请求在夹具 core 更新后返回新内容与版本，失败后返回 unavailable 且不含旧正文，非 GET 或非法 Host 按现有规则拒绝，查询参数不能改变读取目标；pnpm exec vitest run test/core/org-task-graph-serve.test.ts 与 pnpm exec tsc --noEmit 通过。验证场景：刷新后的内容与版本一致性、HTTP 请求不能选择本地文件或命令。
+** TODO 页面模板增加 Wiki 入口、目录与只读渲染
+:PROPERTIES:
+:ID: 8b293cf3-ed6f-423c-92f6-1d3a4b8dd46e
+:DEPENDS_ON: 3cdbfd82-fc2a-4a5b-ba73-b3d7a974fe24
+:END:
+在 src/core/templates/task-graph-html.ts 增加始终可见的“设计原则”入口与同页 Wiki 视图：按 /api/wiki 响应渲染加载、就绪、不可用或版本不匹配状态；就绪时显示来源、torcho-core 版本与摘要前缀，按 Org 标题层级生成目录与锚点并只读安全渲染标题、段落、列表、表格、代码与行内代码；未支持结构与 HTML/脚本/外链按文本显示，不执行、不加载外部资源，CSP 不变；返回任务图保留原 DOM 与视图状态，刷新失败清除旧正文与目录。
+*** Acceptance Criteria
+模板与 HTML 测试验证入口、返回保留图表状态、目录生成与定位、对应版本与摘要显示、不可用与版本不匹配状态不显示正文、活动标记只作文本且无外链请求、CSP 保持；pnpm exec vitest run test/core/org-task-graph-html.test.ts test/core/templates/task-graph-html-template.test.ts 与 pnpm exec tsc --noEmit 通过。验证场景：从现有页面进入并返回 Wiki、现有任务图视图保持可用、标题生成目录并可定位、文档中的活动内容只按文本显示、未安装 torcho-core、收到不支持的契约版本。
+** TODO 补齐 Wiki 集成测试与现有任务图回归测试
+:PROPERTIES:
+:ID: 36ed519d-dd98-4006-a01e-9174c12098a8
+:DEPENDS_ON: b820f36b-8bf6-4589-b9b7-44e4546a05e6, 3cdbfd82-fc2a-4a5b-ba73-b3d7a974fe24, 8b293cf3-ed6f-423c-92f6-1d3a4b8dd46e
+:END:
+扩展 test/core/org-task-graph-wiki.test.ts、test/core/org-task-graph-serve.test.ts、test/core/org-task-graph-html.test.ts 与 test/core/templates/task-graph-html-template.test.ts，覆盖读取、服务端点、模板状态、目录、版本更新、不可用与契约不匹配、CSP 与现有任务图回归；覆盖 Windows 路径分隔符与 .exe 可执行名和 CRLF 文档。
+*** Acceptance Criteria
+pnpm exec vitest run test/core/org-task-graph-wiki.test.ts test/core/org-task-graph-serve.test.ts test/core/org-task-graph-html.test.ts test/core/templates/task-graph-html-template.test.ts、pnpm exec tsc --noEmit 与 pnpm build 通过；期望路径用 path.join 构造；现有任务图视图与实时更新回归用例保持通过。验证场景：刷新读取失败时清除旧正文、已安装 core 无法提供有效输出、页面不保存第二份内容、现有任务图视图保持可用。
+** TODO 安装版与真实浏览器验收
+:PROPERTIES:
+:ID: cd8b0c87-e70d-4ebd-93a6-7adf905da352
+:DEPENDS_ON: 36ed519d-dd98-4006-a01e-9174c12098a8, e7fdd66f-78f6-47e1-907c-e1b0d5639b22
+:END:
+使用已安装的 torcho-core 发行产物与已安装的 tspec 产物，在断网且 core 守护进程未运行的环境运行 tspec graph，并用真实浏览器验证 Wiki 入口、目录、对应版本显示、core 更新后刷新、不可用与契约版本不匹配状态以及现有任务图视图回归。
+*** Acceptance Criteria
+不依赖源码目录运行；记录使用的已安装产物版本、命令、结果与浏览器观察证据；离线就绪、更新刷新、core 缺失、输出无效与契约版本不匹配各条件均与验收场景一致，现有任务图筛选、时间线、详情与主题仍可用。验证场景：安装版在真实浏览器中验收、断网且 core 守护进程未运行时仍可显示、更新已安装 core 后刷新显示新版本与新正文、未安装 torcho-core、已安装 core 无法提供有效输出、收到不支持的契约版本。
+** TODO Torcho app 内嵌 WKWebView 验收
+:PROPERTIES:
+:ID: c67bc4de-ad3d-49ab-be91-32cefdf17aed
+:DEPENDS_ON: 36ed519d-dd98-4006-a01e-9174c12098a8, e7fdd66f-78f6-47e1-907c-e1b0d5639b22
+:END:
+在隔离的 Torcho app 测试实例中通过 task_graph.open 打开由已安装 tspec 与已安装 torcho-core 提供的任务图页面，验证内嵌 WKWebView 中 Wiki 入口、目录导航、对应版本显示、不可用与契约版本不匹配状态，以及返回任务图后现有视图与交互的保留。
+*** Acceptance Criteria
+不启动或干扰生产程序；记录隔离实例配置、命令、DOM/DOM probe 或截图证据；WKWebView 内就绪、不可用与版本不匹配状态与浏览器一致，返回任务图后筛选、缩放、详情、时间线与主题状态保持可用。验证场景：内嵌 WKWebView 中入口与状态可见、从现有页面进入并返回 Wiki、现有任务图视图保持可用。
