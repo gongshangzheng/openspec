@@ -3,7 +3,7 @@
 * MODIFIED Requirements
 ** Requirement: 显式开始任务并返回拆分检查
 
-原生模式的交付状态 SHALL 按 ~TODO → DOING → VERIFY → DONE~ 流转，其中 ~VERIFY~ 由实现者提交、由独立验收者通过或打回；未结束状态可由显式命令转为 ~CANCELLED~。CLI 提供 ~task start <selector>~、~task next --start~、~task submit <selector>~、~task accept <selector>~ 与 ~task reject <selector>~，并删除 ~task done~。只有实际进入 ~DOING~ 的成功响应包含任务粒度检查提示，提示同时要求确认最小原子行为并保持 change 文档与任务持续更新。手动 ~task start~ 实际开始时返回该检查提示与指向 ~task next --start~ 的 ~hint~，提醒读取其角色契约。~task next --start~ SHALL 支持 ~--role <solo|planner|executor|verifier>~（默认 ~solo~），在返回末尾附加对应角色的 5 至 10 行执行契约卡（并拒绝未知角色值），不注入 Org 语法撰写卡；~verifier~ 是唯一独立验收角色，可在只读复核后执行 ~task accept~ 或 ~task reject~。
+原生模式的交付状态 SHALL 按 ~TODO → DOING → VERIFY → DONE~ 流转，其中 ~VERIFY~ 由实现者提交、由独立验收者通过或打回；未结束状态可由显式命令转为 ~CANCELLED~。CLI 提供 ~task start <selector>~、~task next --start~、~task submit <selector>~、~task accept <selector>~ 与 ~task reject <selector>~，并删除 ~task done~。只有实际进入 ~DOING~ 的成功响应包含任务粒度检查提示，提示同时要求确认最小原子行为并保持 change 文档与任务持续更新。手动 ~task start~ 实际开始时返回该检查提示与指向 ~task next --start~ 的 ~hint~，提醒读取其角色契约。~task next --start~ SHALL 支持 ~--role <solo|planner|executor|verifier>~（默认 ~solo~），在返回末尾附加对应角色的 5 至 10 行执行契约卡（并拒绝未知角色值），不注入 Org 语法撰写卡；~verifier~ 是专职独立验收角色，可在只读复核后执行 ~task accept~ 或 ~task reject~，~planner~ 亦可执行 ~task accept~ 或 ~task reject~。
 
 在叶执行模式下，开始命令只接受叶任务，父任务或祖先入口未解锁时拒绝开始，不返回执行提示。
 
