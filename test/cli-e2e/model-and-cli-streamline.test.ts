@@ -209,7 +209,7 @@ describe('E2E: five-file Org model workflow, OS cache, incremental validate, arc
     const changeDir = await createFiveFileChange(changeId, { model: MODEL_PERSISTENT_V1, verified: false });
 
     // 1. Validate run 1: five-file layout including model.mmd title/ID separation and note passes strict mode.
-    const val1 = await runCLI(['validate', changeId, '--strict', '--json'], {
+    const val1 = await runCLI(['change', 'validate', changeId, '--strict', '--json'], {
       cwd: workspaceDir,
       env: cliEnv(),
     });
@@ -219,7 +219,7 @@ describe('E2E: five-file Org model workflow, OS cache, incremental validate, arc
     expect(val1Json.incremental).toEqual({ model: 'checked', graph: 'checked' });
 
     // 2. Validate run 2 (no change): both domains skipped via OS cache.
-    const val2 = await runCLI(['validate', changeId, '--strict', '--json'], {
+    const val2 = await runCLI(['change', 'validate', changeId, '--strict', '--json'], {
       cwd: workspaceDir,
       env: cliEnv(),
     });
@@ -232,7 +232,7 @@ describe('E2E: five-file Org model workflow, OS cache, incremental validate, arc
       buildTasksOrg({ verified: false, criteriaSuffix: ' Updated.' }),
       'utf-8'
     );
-    const val3 = await runCLI(['validate', changeId, '--strict', '--json'], {
+    const val3 = await runCLI(['change', 'validate', changeId, '--strict', '--json'], {
       cwd: workspaceDir,
       env: cliEnv(),
     });
@@ -240,7 +240,7 @@ describe('E2E: five-file Org model workflow, OS cache, incremental validate, arc
     expect(JSON.parse(val3.stdout).incremental).toEqual({ model: 'skipped', graph: 'checked' });
 
     // 4. Validate run 4 (--full): forces both domains to run even on cache hit.
-    const val4 = await runCLI(['validate', changeId, '--strict', '--full', '--json'], {
+    const val4 = await runCLI(['change', 'validate', changeId, '--strict', '--full', '--json'], {
       cwd: workspaceDir,
       env: cliEnv(),
     });
@@ -250,7 +250,7 @@ describe('E2E: five-file Org model workflow, OS cache, incremental validate, arc
     // 5. Forbidden model.view.json sidecar warns when non-strict and fails under --strict even when model/graph are cached.
     const sidecarPath = path.join(changeDir, 'model.view.json');
     await fs.writeFile(sidecarPath, '{"zoom":1}\n', 'utf-8');
-    const sidecarWarn = await runCLI(['validate', changeId, '--json'], {
+    const sidecarWarn = await runCLI(['change', 'validate', changeId, '--json'], {
       cwd: workspaceDir,
       env: cliEnv(),
     });
@@ -267,7 +267,7 @@ describe('E2E: five-file Org model workflow, OS cache, incremental validate, arc
       ])
     );
 
-    const sidecarStrict = await runCLI(['validate', changeId, '--strict', '--json'], {
+    const sidecarStrict = await runCLI(['change', 'validate', changeId, '--strict', '--json'], {
       cwd: workspaceDir,
       env: cliEnv(),
     });
@@ -335,15 +335,19 @@ describe('E2E: five-file Org model workflow, OS cache, incremental validate, arc
     expect(batchMissing.stdout + batchMissing.stderr).toContain('does-not-exist');
     expect(batchMissing.stdout).not.toContain('"Alpha Task"');
 
-    // Trigger task list/next/graph and confirm caches live strictly in OS cache dir with zero repo graph.json/task-graph.json.
+    // Trigger task tree/next and confirm caches live strictly in OS cache dir with zero repo graph.json/task-graph.json.
     for (const args of [
-      ['task', 'list', '--change', changeId, '--json'],
+      ['task', 'tree', '--change', changeId, '--json'],
       ['task', 'next', '--change', changeId, '--json'],
-      ['task', 'graph', '--change', changeId, '--json'],
     ]) {
       const res = await runCLI(args, { cwd: workspaceDir, env: cliEnv() });
       expect(res.exitCode, res.stdout + res.stderr).toBe(0);
     }
+    const removedGraph = await runCLI(['task', 'graph', '--change', changeId, '--json'], {
+      cwd: workspaceDir,
+      env: cliEnv(),
+    });
+    expect(removedGraph.exitCode).toBe(1);
 
     const repoFiles = await listRelativeFiles(workspaceDir);
     expect(repoFiles.filter((f) => f.endsWith('task-graph.json') || f.endsWith('graph.json'))).toEqual([]);
@@ -364,7 +368,7 @@ describe('E2E: five-file Org model workflow, OS cache, incremental validate, arc
       buildTasksOrg({ verified: true }),
       'utf-8'
     );
-    const passBeforeCorrupt = await runCLI(['validate', changeId, '--strict', '--json'], {
+    const passBeforeCorrupt = await runCLI(['change', 'validate', changeId, '--strict', '--json'], {
       cwd: workspaceDir,
       env: cliEnv(),
     });

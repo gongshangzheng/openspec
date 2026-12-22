@@ -301,11 +301,11 @@ describe('Pi extension lifecycle harness', () => {
     expect(readyStage.message.content).toContain('roleContract');
     expect(readyStage.message.content).toContain('tspec task next --runnable --waves --change add-auth --json');
     expect(readyStage.message.content).toContain(
-      'Optional graph view (not a pre-start step): tspec task graph --change add-auth --json (or tspec graph) only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans.'
+      'Optional graph view (not a pre-start step): tspec graph --change add-auth only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans.'
     );
     expect(readyStage.message.content).not.toContain('; full graph:');
     expect(readyStage.message.content).toContain(
-      'Document order: tspec task list --change add-auth --json; advance the non-conflicting leaves of a wave in parallel.'
+      'Task tree: tspec task tree --change add-auth --json; advance the non-conflicting leaves of a wave in parallel.'
     );
     expect(fs.readFileSync(path.join(changeDir, 'tasks.org'), 'utf-8')).toBe(tasksText);
 
@@ -557,7 +557,7 @@ describe('Pi extension lifecycle harness', () => {
     expect(stage.message.content).toContain('Recommended start or advance: tspec task next --start --change waves --json');
     expect(stage.message.content).toContain('tspec task next --runnable --waves --change waves --json');
     expect(stage.message.content).toContain(
-      'Optional graph view (not a pre-start step): tspec task graph --change waves --json (or tspec graph) only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans.'
+      'Optional graph view (not a pre-start step): tspec graph --change waves only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans.'
     );
     expect(stage.message.content).not.toContain('; full graph:');
     expect(

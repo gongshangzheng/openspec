@@ -53,6 +53,8 @@ it('shares section selection between text and JSON without writing any task arti
   const show = ['task', 'show', '1.1', ...options];
   const minimalMetadata = {
     id: 'pending',
+    handle: '1.1',
+    shortId: 'pending',
     title: 'Pending title',
     state: 'TODO',
     dependencies: ['pre', 'missing'],
@@ -83,7 +85,7 @@ it('shares section selection between text and JSON without writing any task arti
     evidence,
   });
   const rendered = await run([...show, ...selected]);
-  expect(rendered).toContain('TODO Pending title (id:pending)');
+  expect(rendered).toContain('TODO Pending title (handle:1.1, shortId:pending)');
   expect(rendered).toContain(`${minimalMetadata.sourcePath}:7`);
   expect(rendered).toContain('Dependencies: pre, missing');
   expect(rendered).toContain('Selected criterion');
@@ -97,16 +99,29 @@ it('shares section selection between text and JSON without writing any task arti
     evidence,
     custom: [{ title: 'Rollback notes', content: 'Unselected notes\r\n' }],
   });
-  expect(JSON.parse(await run(['task', 'list', ...options, '--json'])).tasks).toEqual([
-    { id: 'grp', state: 'TODO', title: 'Group' },
-    { id: 'pending', state: 'TODO', title: 'Pending title' },
-    { id: 'pre', state: 'TODO', title: 'Precondition' },
+  const flatten = (nodes: Array<Record<string, unknown>>): Array<Record<string, unknown>> =>
+    nodes.flatMap((node) => [
+      node,
+      ...flatten((node.children as Array<Record<string, unknown>> | undefined) ?? []),
+    ]);
+  const treeDefault = JSON.parse(
+    await run(['task', 'tree', '--depth', '99', ...options, '--json'])
+  );
+  expect(flatten(treeDefault.nodes).map(({ handle, shortId, state, title }) => ({
+    handle,
+    shortId,
+    state,
+    title,
+  }))).toEqual([
+    { handle: '1', shortId: 'grp', state: 'TODO', title: 'Group' },
+    { handle: '1.1', shortId: 'pending', state: 'TODO', title: 'Pending title' },
+    { handle: '1.2', shortId: 'pre', state: 'TODO', title: 'Precondition' },
   ]);
   expect(await fs.readFile(sourcePath, 'utf8')).toBe(source);
   await expect(fs.stat(path.join(changeDir, 'tasks.md'))).rejects.toMatchObject({ code: 'ENOENT' });
 });
 
-it('omits dispatch declarations by default on list/show/graph and exposes them on --full and runnable views', async () => {
+it('omits dispatch declarations by default on tree/show and exposes them on --full and runnable views', async () => {
   const dispatchSource = [
     '#+TSPEC_TASK_MODEL: leaf-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
@@ -150,22 +165,34 @@ it('omits dispatch declarations by default on list/show/graph and exposes them o
     expect(task).not.toHaveProperty('effort');
   };
 
-  // Default task list returns minimal decision fields only.
-  const minimalListed = JSON.parse(await run(['task', 'list', ...options, '--json'])).tasks;
-  expect(minimalListed).toEqual([
-    { id: 'group', state: 'TODO', title: 'Parent Group' },
-    { id: 'declared', state: 'TODO', title: 'Declared Leaf' },
-    { id: 'plain', state: 'TODO', title: 'Undeclared Leaf' },
-    { id: 'partial', state: 'TODO', title: 'Partial Leaf' },
+  const flattenNodes = (nodes: Array<Record<string, unknown>>): Array<Record<string, unknown>> =>
+    nodes.flatMap((node) => [
+      node,
+      ...flattenNodes((node.children as Array<Record<string, unknown>> | undefined) ?? []),
+    ]);
+
+  // Default task tree returns minimal decision fields only.
+  const minimalTree = JSON.parse(
+    await run(['task', 'tree', '--depth', '99', ...options, '--json'])
+  );
+  const minimalListed = flattenNodes(minimalTree.nodes);
+  expect(minimalListed.map(({ handle, shortId, state, title }) => ({ handle, shortId, state, title }))).toEqual([
+    { handle: '1', shortId: 'group', state: 'TODO', title: 'Parent Group' },
+    { handle: '1.1', shortId: 'declared', state: 'TODO', title: 'Declared Leaf' },
+    { handle: '1.2', shortId: 'plain', state: 'TODO', title: 'Undeclared Leaf' },
+    { handle: '1.3', shortId: 'partial', state: 'TODO', title: 'Partial Leaf' },
   ]);
   for (const item of minimalListed) {
     expectNoDeclaration(item);
     expectNoDrawerDump(item);
   }
 
-  // `task list --full` expands dispatch declarations, hierarchy refs, and full property drawer.
-  const fullListed = JSON.parse(await run(['task', 'list', '--full', ...options, '--json'])).tasks;
-  const fullDeclaredList = fullListed.find((task: { id: string }) => task.id === 'declared');
+  // `task tree --full` expands dispatch declarations, hierarchy refs, and full property drawer.
+  const fullTree = JSON.parse(
+    await run(['task', 'tree', '--depth', '99', '--full', ...options, '--json'])
+  );
+  const fullListed = flattenNodes(fullTree.nodes);
+  const fullDeclaredList = fullListed.find((task) => task.shortId === 'declared');
   expect(fullDeclaredList).toMatchObject({
     ...declaration,
     parent: { id: 'group' },
@@ -182,18 +209,18 @@ it('omits dispatch declarations by default on list/show/graph and exposes them o
       OWNER: 'platform',
     },
   });
-  expectNoDeclaration(fullListed.find((task: { id: string }) => task.id === 'plain'));
-  expectNoDeclaration(fullListed.find((task: { id: string }) => task.id === 'group'));
-  expect(fullListed.find((task: { id: string }) => task.id === 'group').children).toEqual([
-    { id: 'declared' },
-    { id: 'plain' },
-    { id: 'partial' },
-  ]);
-  expect(fullListed.find((task: { id: string }) => task.id === 'partial')).toMatchObject({
+  expectNoDeclaration(fullListed.find((task) => task.shortId === 'plain'));
+  expectNoDeclaration(fullListed.find((task) => task.shortId === 'group'));
+  expect(
+    (fullListed.find((task) => task.shortId === 'group')!.children as Array<{ shortId: string }>).map(
+      (child) => child.shortId
+    )
+  ).toEqual(['declared', 'plain', 'partial']);
+  expect(fullListed.find((task) => task.shortId === 'partial')).toMatchObject({
     driver: 'local',
     taskRole: 'verifier',
   });
-  expectNoFilesOrResources(fullListed.find((task: { id: string }) => task.id === 'partial'));
+  expectNoFilesOrResources(fullListed.find((task) => task.shortId === 'partial'));
 
   // Default task show omits dispatch declarations, hierarchy refs, and property drawer.
   const minimalShown = JSON.parse(await run(['task', 'show', '1.1', ...options, '--json'])).task;
@@ -241,31 +268,9 @@ it('omits dispatch declarations by default on list/show/graph and exposes them o
   expect(partialRunnable).toMatchObject({ driver: 'local', taskRole: 'verifier' });
   expectNoFilesOrResources(partialRunnable);
 
-  // Default `task graph` omits dispatch declarations and property drawer; `--full` expands them.
-  const minimalGraph = JSON.parse(await run(['task', 'graph', ...options, '--json'])).graph;
-  const minimalDeclaredNode = minimalGraph.nodes.find((node: { id: string }) => node.id === 'declared');
-  expectNoDeclaration(minimalDeclaredNode);
-  expectNoDrawerDump(minimalDeclaredNode);
-
-  const fullGraph = JSON.parse(await run(['task', 'graph', '--full', ...options, '--json'])).graph;
-  const fullDeclaredNode = fullGraph.nodes.find((node: { id: string }) => node.id === 'declared');
-  expect(fullDeclaredNode).toMatchObject({
-    ...declaration,
-    parent: { id: 'group' },
-    children: [],
-    dependencyTasks: [],
-    properties: {
-      ID: 'declared',
-      ACCEPTANCE: 'npx vitest run test/a.test.ts',
-      OWNER: 'platform',
-    },
-  });
-  expectNoDeclaration(fullGraph.nodes.find((node: { id: string }) => node.id === 'plain'));
-  expectNoDeclaration(fullGraph.nodes.find((node: { id: string }) => node.id === 'group'));
-  const partialNode = fullGraph.nodes.find((node: { id: string }) => node.id === 'partial');
-  expect(partialNode).toMatchObject({ driver: 'local', taskRole: 'verifier' });
-  expectNoFilesOrResources(partialNode);
-  expect(await fs.readFile(sourcePath, 'utf8')).toBe(dispatchSource);
+  const rejectedGraph = await runCLI(['task', 'graph', ...options, '--json'], { cwd });
+  expect(rejectedGraph.exitCode).not.toBe(0);
+  expect((await fs.readFile(sourcePath, 'utf8'))).toBe(dispatchSource);
 });
 
 it('groups runnable leaves into mutex waves and carries role/effort hints on wave items', async () => {
@@ -357,11 +362,23 @@ it('shows the same native task by position and stable Org ID, including full tre
     '*** Acceptance Criteria', 'Verify child', '',
   ].join('\r\n');
   await fs.writeFile(sourcePath, native);
-  const listed = JSON.parse(await run(['task', 'list', ...options, '--json']));
-  expect(listed.tasks).toEqual([
-    { id: 'prerequisite', state: 'DONE', title: 'Prerequisite' },
-    { id: 'parent', state: 'TODO', title: 'Parent' },
-    { id: 'child', state: 'TODO', title: 'Child' },
+  const listed = JSON.parse(await run(['task', 'tree', '--depth', '99', ...options, '--json']));
+  const flattenListed = (nodes: Array<Record<string, unknown>>): Array<Record<string, unknown>> =>
+    nodes.flatMap((node) => [
+      node,
+      ...flattenListed((node.children as Array<Record<string, unknown>> | undefined) ?? []),
+    ]);
+  expect(
+    flattenListed(listed.nodes).map(({ handle, shortId, state, title }) => ({
+      handle,
+      shortId,
+      state,
+      title,
+    }))
+  ).toEqual([
+    { handle: '1', shortId: 'prerequi', state: 'DONE', title: 'Prerequisite' },
+    { handle: '2', shortId: 'parent', state: 'TODO', title: 'Parent' },
+    { handle: '2.1', shortId: 'child', state: 'TODO', title: 'Child' },
   ]);
   const show = async (selector: string, extra: string[] = []) =>
     JSON.parse(await run(['task', 'show', selector, ...extra, ...options, '--json'])).task;
@@ -369,9 +386,11 @@ it('shows the same native task by position and stable Org ID, including full tre
   expect(await show('id:child')).toEqual(childMinimal);
   expect(childMinimal).toMatchObject({
     id: 'child',
+    handle: '2.1',
+    shortId: 'child',
     line: 12,
     sourcePath: await fs.realpath(sourcePath),
-    dependencies: ['prerequisite', 'missing'],
+    dependencies: ['prerequi', 'missing'],
   });
   expect(childMinimal).not.toHaveProperty('orgId');
   expect(childMinimal).not.toHaveProperty('position');
@@ -393,7 +412,7 @@ it('shows the same native task by position and stable Org ID, including full tre
     properties: { ID: 'child', DEPENDS_ON: 'prerequisite, missing' },
   });
   expect((await show('2', ['--full'])).children).toEqual([{ id: 'child' }]);
-  expect(await run(['task', 'show', 'id:child', ...options])).toContain('TODO Child (id:child)');
+  expect(await run(['task', 'show', 'id:child', ...options])).toContain('TODO Child (handle:2.1, shortId:child)');
   expect(await fs.readFile(sourcePath, 'utf8')).toBe(native);
 });
 
@@ -421,6 +440,8 @@ it('supports batch reading via task show <id...> in input order and fails atomic
   expect(batchDefault.tasks).toEqual([
     {
       id: 'beta',
+      handle: '1.2',
+      shortId: 'beta',
       state: 'DOING',
       title: 'Beta',
       dependencies: ['alpha'],
@@ -431,6 +452,8 @@ it('supports batch reading via task show <id...> in input order and fails atomic
     },
     {
       id: 'alpha',
+      handle: '1.1',
+      shortId: 'alpha',
       state: 'TODO',
       title: 'Alpha',
       dependencies: [],
@@ -489,8 +512,10 @@ it('supports batch reading via task show <id...> in input order and fails atomic
 
   // Text mode batch output includes both tasks in order.
   const batchText = await run(['task', 'show', 'id:beta', 'id:alpha', ...options]);
-  expect(batchText.indexOf('DOING Beta (id:beta)')).toBeGreaterThanOrEqual(0);
-  expect(batchText.indexOf('TODO Alpha (id:alpha)')).toBeGreaterThan(batchText.indexOf('DOING Beta (id:beta)'));
+  expect(batchText.indexOf('DOING Beta (handle:1.2, shortId:beta)')).toBeGreaterThanOrEqual(0);
+  expect(batchText.indexOf('TODO Alpha (handle:1.1, shortId:alpha)')).toBeGreaterThan(
+    batchText.indexOf('DOING Beta (handle:1.2, shortId:beta)')
+  );
 
   // Any invalid selector fails the entire batch without partial task output.
   const invalidBatchJson = await runCLI(
@@ -511,26 +536,16 @@ it('supports batch reading via task show <id...> in input order and fails atomic
   expect(invalidBatchText.stdout).toBe('');
   expect(invalidBatchText.stderr).toContain('id:does-not-exist');
 
-  // Verify `task current --full` and `task next --full` expand properties and hierarchy refs too.
-  const currentDefault = JSON.parse(await run(['task', 'current', ...options, '--json']));
-  expect(currentDefault.tasks).toEqual([
-    { id: 'beta', state: 'DOING', title: 'Beta' },
-  ]);
-  const currentFull = JSON.parse(await run(['task', 'current', '--full', ...options, '--json']));
-  expect(currentFull.tasks[0]).toMatchObject({
-    id: 'beta',
-    driver: 'orca',
-    taskRole: 'executor',
-    effort: 'S',
-    parent: { id: 'p-1' },
-    dependencyTasks: [{ id: 'alpha' }],
-    properties: { ID: 'beta', OWNER: 'team-b' },
-  });
+  // Removed task current is rejected; task next default is short and --full expands refs.
+  const rejectedCurrent = await runCLI(['task', 'current', ...options, '--json'], { cwd });
+  expect(rejectedCurrent.exitCode).toBe(1);
 
   const nextDefault = JSON.parse(await run(['task', 'next', ...options, '--json']));
   expect(nextDefault.next).toEqual({
     state: 'ready',
     id: 'alpha',
+    handle: '1.1',
+    shortId: 'alpha',
     taskState: 'TODO',
   });
   const nextFull = JSON.parse(await run(['task', 'next', '--full', ...options, '--json']));
@@ -632,7 +647,7 @@ it('rejects legacy pre-leaf-v1 tasks.org with a clear file:line diagnostic acros
   const legacy = ['* Group', '** TODO Legacy task', ':PROPERTIES:', ':TASK_ID: 1.1', ':END:', ''].join('\n');
   await fs.writeFile(sourcePath, legacy);
   const expectedPrefix = `${await fs.realpath(sourcePath)}:1: missing #+TSPEC_TASK_MODEL: leaf-v1 declaration`;
-  for (const subcommand of [['list'], ['show', '1'], ['next'], ['ready']]) {
+  for (const subcommand of [['tree'], ['show', '1'], ['next'], ['ready']]) {
     const res = await runCLI(['task', ...subcommand, ...options], { cwd });
     expect(res.exitCode).toBe(1);
     const output = res.stderr + res.stdout;
@@ -646,11 +661,11 @@ it('reports a missing Org file and rejects a Markdown change without rewriting e
   await fs.rm(sourcePath);
   const markdown = path.join(changeDir, 'tasks.md');
   await fs.writeFile(markdown, '- [ ] Decoy\n');
-  const missing = await runCLI(['task', 'list', ...options], { cwd });
+  const missing = await runCLI(['task', 'tree', ...options], { cwd });
   expect(missing.exitCode).toBe(1);
   expect(missing.stderr + missing.stdout).toContain('Missing Org tasks file:');
   await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven\n');
-  const unsupported = await runCLI(['task', 'list', ...options], { cwd });
+  const unsupported = await runCLI(['task', 'tree', ...options], { cwd });
   expect(unsupported.exitCode).toBe(1);
   expect(unsupported.stderr + unsupported.stdout).toContain('does not use the Org workflow');
   expect(await fs.readFile(markdown, 'utf8')).toBe('- [ ] Decoy\n');
@@ -860,7 +875,9 @@ describe('org-task-reading (leaf-v1 next selection)', () => {
     ].join('\n');
     expect(await runNext(acceptanceReady)).toEqual({
       state: 'ready',
-      id: 'accept-leaf',
+      id: 'accept-l',
+      handle: '1.2',
+      shortId: 'accept-l',
       taskState: 'DOING',
     });
 
@@ -908,17 +925,19 @@ describe('org-task-reading (leaf-v1 next selection)', () => {
 
     expect(await runNext(blockedDoc)).toEqual({
       state: 'blocked',
-      id: 'child-first',
-      incomplete: ['1 (id:unverified-up)'],
+      id: 'child-fi',
+      handle: '2.1',
+      shortId: 'child-fi',
+      incomplete: ['1 (id:unverifi)'],
       unknown: ['id:missing-dep'],
-      reason: 'inherited from ancestor 2 (id:ancestor-p)',
+      reason: 'inherited from ancestor 2 (id:ancestor)',
     });
 
     const textOut = await runNext(blockedDoc, false);
-    expect(textOut).toContain('Task child-first is blocked');
-    expect(textOut).toContain('1 (id:unverified-up)');
+    expect(textOut).toContain('Task 2.1 child-fi is blocked');
+    expect(textOut).toContain('1 (id:unverifi)');
     expect(textOut).toContain('id:missing-dep');
-    expect(textOut).toContain('inherited from ancestor 2 (id:ancestor-p)');
+    expect(textOut).toContain('inherited from ancestor 2 (id:ancestor)');
   });
 
   it('lets downstream dependents proceed past an all-cancelled parent and selects leaves instead of the parent', async () => {
@@ -943,7 +962,9 @@ describe('org-task-reading (leaf-v1 next selection)', () => {
     ].join('\n');
     expect(await runNext(blockedByCancelledParent)).toEqual({
       state: 'ready',
-      id: 'down-leaf',
+      id: 'down-lea',
+      handle: '2',
+      shortId: 'down-lea',
       taskState: 'TODO',
     });
 
@@ -967,7 +988,9 @@ describe('org-task-reading (leaf-v1 next selection)', () => {
     ].join('\n');
     expect(await runNext(readyIndependent)).toEqual({
       state: 'ready',
-      id: 'indep-leaf',
+      id: 'indep-le',
+      handle: '2',
+      shortId: 'indep-le',
       taskState: 'TODO',
     });
   });
@@ -994,14 +1017,16 @@ describe('org-task-reading (leaf-v1 next selection)', () => {
     ].join('\n');
     expect(await runNext(abortedFirst)).toEqual({
       state: 'blocked',
-      id: 'failed-leaf',
+      id: 'failed-l',
+      handle: '1',
+      shortId: 'failed-l',
       incomplete: [],
       unknown: [],
       reason: 'task is ABORTED; reopen, cancel, or adjust dependencies',
     });
 
     const textOut = await runNext(abortedFirst, false);
-    expect(textOut).toContain('Task failed-leaf is blocked');
+    expect(textOut).toContain('Task 1 failed-l is blocked');
     expect(textOut).toContain('ABORTED');
 
     const dependentAfterAborted = [
@@ -1026,8 +1051,10 @@ describe('org-task-reading (leaf-v1 next selection)', () => {
     ].join('\n');
     expect(await runNext(dependentAfterAborted)).toEqual({
       state: 'blocked',
-      id: 'downstream',
-      incomplete: ['2 (id:failed-leaf, ABORTED)'],
+      id: 'downstre',
+      handle: '1',
+      shortId: 'downstre',
+      incomplete: ['2 (id:failed-l, ABORTED)'],
       unknown: [],
       reason: 'aborted dependency; reopen, cancel, or adjust dependencies',
     });
@@ -1067,9 +1094,9 @@ describe('org-task-reading (OS cache read recovery & zero in-repo graph files)',
     const sha = computeOrgTaskSourceSha256(Buffer.from(doc, 'utf-8'));
     const graphPath = resolveOrgTaskGraphPaths(changeDir, sourcePath, { env, sourceSha256: sha }).graphPath;
 
-    // 1. Missing cache recovered by task list.
+    // 1. Missing cache recovered by task tree.
     await fs.rm(graphPath, { force: true });
-    expect((await runCLI(['task', 'list', ...options, '--json'], { cwd, env })).exitCode).toBe(0);
+    expect((await runCLI(['task', 'tree', ...options, '--json'], { cwd, env })).exitCode).toBe(0);
     const afterList = JSON.parse(await fs.readFile(graphPath, 'utf-8'));
     expect(afterList.sourcePath).toBe('tasks.org');
     expect(afterList.formatVersion).toBe(1);
@@ -1184,7 +1211,7 @@ describe('org-task-reading (OS cache read recovery & zero in-repo graph files)',
         '',
       ].join('\n');
       await fs.writeFile(sourcePath, v1, 'utf-8');
-      expect((await runCLI(['task', 'list', ...options, '--json'], { cwd, env })).exitCode).toBe(0);
+      expect((await runCLI(['task', 'tree', ...options, '--json'], { cwd, env })).exitCode).toBe(0);
 
       const v2 = [
         '#+TSPEC_TASK_MODEL: leaf-v1',
@@ -1204,15 +1231,15 @@ describe('org-task-reading (OS cache read recovery & zero in-repo graph files)',
       await fs.chmod(changeDir, 0o555);
       await fs.chmod(cacheRoot, 0o555);
       try {
-        const listJson = await runCLI(['task', 'list', ...options, '--json'], { cwd, env });
+        const listJson = await runCLI(['task', 'tree', ...options, '--json'], { cwd, env });
         expect(listJson.exitCode).toBe(0);
         const parsedList = JSON.parse(listJson.stdout);
-        expect(parsedList.tasks).toHaveLength(2);
+        expect(parsedList.nodes).toHaveLength(2);
         expect(parsedList.warnings).toBeUndefined();
 
         const nextText = await runCLI(['task', 'next', ...options], { cwd, env });
         expect(nextText.exitCode).toBe(0);
-        expect(nextText.stdout).toContain('Next task: a1.');
+        expect(nextText.stdout).toContain('Next task: 1 a1.');
         expect(nextText.stderr).not.toContain('task-graph.json was not persisted');
 
         const showJson = await runCLI(['task', 'show', 'id:b1', ...options, '--json'], { cwd, env });
@@ -1277,195 +1304,15 @@ describe('org-task-reading (OS cache read recovery & zero in-repo graph files)',
   });
 });
 
-describe('tspec task current', () => {
-  it('lists all DOING leaf tasks in document order across depths, excluding DOING parents and preserving raw bytes', async () => {
-    const content =
-      '\uFEFF' +
-      [
-        '#+TITLE: Current Tasks',
-        '#+TSPEC_TASK_MODEL: leaf-v1',
-        '#+TODO: TODO DOING | DONE CANCELLED',
-        '',
-        '* DOING Parent Scope',
-        ':PROPERTIES:',
-        ':ID: p-1',
-        ':END:',
-        '** DOING First Leaf',
-        ':PROPERTIES:',
-        ':ID: l-1',
-        ':END:',
-        '*** Acceptance Criteria',
-        '- First criterion',
-        '** DONE Completed Leaf',
-        ':PROPERTIES:',
-        ':ID: l-2',
-        ':END:',
-        '*** Acceptance Criteria',
-        '- Done criterion',
-        '** TODO Pending Leaf',
-        ':PROPERTIES:',
-        ':ID: l-3',
-        ':END:',
-        '* TODO Second Parent',
-        ':PROPERTIES:',
-        ':ID: p-2',
-        ':END:',
-        '** DOING Deep Parent',
-        ':PROPERTIES:',
-        ':ID: p-2-1',
-        ':END:',
-        '*** DOING Deep Leaf',
-        ':PROPERTIES:',
-        ':ID: l-4',
-        ':END:',
-        '**** Acceptance Criteria',
-        '- Deep criterion',
-        '** CANCELLED Dropped Leaf',
-        ':PROPERTIES:',
-        ':ID: l-5',
-        ':END:',
-        '* DOING Top Level Leaf',
-        ':PROPERTIES:',
-        ':ID: l-6',
-        ':END:',
-        '** Acceptance Criteria',
-        '- Solo criterion',
-        '',
-      ].join('\r\n');
-    await fs.writeFile(sourcePath, Buffer.from(content, 'utf-8'));
+describe('removed tspec task current and task list commands', () => {
+  it('rejects task list, current, and graph without writing tasks.org', async () => {
     const beforeBytes = await fs.readFile(sourcePath);
-
-    const jsonRes = await runCLI(['task', 'current', ...options, '--json'], { cwd });
-    expect(jsonRes.exitCode, jsonRes.stderr + jsonRes.stdout).toBe(0);
-    const parsed = JSON.parse(jsonRes.stdout);
-    expect(parsed.change).toBe('demo');
-    expect(parsed.tasks).toEqual([
-      { id: 'l-1', title: 'First Leaf', state: 'DOING' },
-      { id: 'l-4', title: 'Deep Leaf', state: 'DOING' },
-      { id: 'l-6', title: 'Top Level Leaf', state: 'DOING' },
-    ]);
-
-    const textRes = await runCLI(['task', 'current', ...options], { cwd });
-    expect(textRes.exitCode, textRes.stderr + textRes.stdout).toBe(0);
-    expect(textRes.stdout).toBe(
-      [
-        'DOING First Leaf (id:l-1)',
-        'DOING Deep Leaf (id:l-4)',
-        'DOING Top Level Leaf (id:l-6)',
-      ].join('\n') + '\n'
-    );
-
+    for (const action of ['list', 'current', 'graph']) {
+      const result = await runCLI(['task', action, ...options, '--json'], { cwd });
+      expect(result.exitCode).toBe(1);
+      expect(result.stdout).toContain('unknown command');
+    }
     expect(Buffer.compare(await fs.readFile(sourcePath), beforeBytes)).toBe(0);
-  });
-
-  it('continues listing DOING leaves that later became blocked without re-evaluating resume conditions or mutating tasks.org', async () => {
-    const passSha = computeCriteriaSha256('- Upstream pass');
-    const content = [
-      '#+TSPEC_TASK_MODEL: leaf-v1',
-      '#+TODO: TODO DOING | DONE CANCELLED',
-      '* DONE Unverified Upstream',
-      ':PROPERTIES:',
-      ':ID: up-unverified',
-      ':END:',
-      '** Acceptance Criteria',
-      '- Requires fresh pass',
-      '* DONE Valid Upstream',
-      ':PROPERTIES:',
-      ':ID: up-reopen',
-      ':END:',
-      '** Acceptance Criteria',
-      '- Upstream pass',
-      '** Evidence',
-      '*** [PASS] 2026-12-03T00:00:00.000Z Verified',
-      ':PROPERTIES:',
-      ':RESULT: pass',
-      `:CRITERIA_SHA256: ${passSha}`,
-      ':RECORDED_AT: 2026-12-03T00:00:00.000Z',
-      ':END:',
-      '* DOING Blocked Active Leaf',
-      ':PROPERTIES:',
-      ':ID: l-blocked',
-      ':DEPENDS_ON: up-unverified, missing-dep',
-      ':END:',
-      '** Acceptance Criteria',
-      '- Blocked criterion',
-      '* TODO Ready Later Leaf',
-      ':PROPERTIES:',
-      ':ID: l-later',
-      ':END:',
-      '',
-    ].join('\n');
-    await fs.writeFile(sourcePath, content, 'utf-8');
-
-    // Also reopen up-reopen with --continue -> enters DOING directly in document order.
-    const reopened = await runCLI(
-      ['task', 'reopen', 'id:up-reopen', '--continue', '--reason', 'Need rework', ...options, '--json'],
-      { cwd }
-    );
-    expect(reopened.exitCode, reopened.stderr + reopened.stdout).toBe(0);
-
-    const beforeBytes = await fs.readFile(sourcePath);
-    const curRes = await runCLI(['task', 'current', ...options, '--json'], { cwd });
-    expect(curRes.exitCode, curRes.stderr + curRes.stdout).toBe(0);
-    expect(JSON.parse(curRes.stdout).tasks).toEqual([
-      { id: 'up-reopen', title: 'Valid Upstream', state: 'DOING' },
-      { id: 'l-blocked', title: 'Blocked Active Leaf', state: 'DOING' },
-    ]);
-    expect(Buffer.compare(await fs.readFile(sourcePath), beforeBytes)).toBe(0);
-  });
-
-  it('supports empty results cleanly in both text and JSON even when a parent is marked DOING', async () => {
-    await fs.writeFile(
-      sourcePath,
-      [
-        '#+TSPEC_TASK_MODEL: leaf-v1',
-        '#+TODO: TODO DOING | DONE CANCELLED',
-        '* DOING Parent Only',
-        ':PROPERTIES:',
-        ':ID: p-only',
-        ':END:',
-        '** TODO Child Todo',
-        ':PROPERTIES:',
-        ':ID: c-todo',
-        ':END:',
-        '* CANCELLED Dropped Leaf',
-        ':PROPERTIES:',
-        ':ID: l-drop',
-        ':END:',
-        '',
-      ].join('\n'),
-      'utf-8'
-    );
-    const beforeBytes = await fs.readFile(sourcePath);
-
-    const jsonRes = await runCLI(['task', 'current', ...options, '--json'], { cwd });
-    expect(jsonRes.exitCode).toBe(0);
-    expect(JSON.parse(jsonRes.stdout).tasks).toEqual([]);
-
-    const textRes = await runCLI(['task', 'current', ...options], { cwd });
-    expect(textRes.exitCode).toBe(0);
-    expect(textRes.stdout.trim()).toBe('No Org tasks are currently in progress.');
-    expect(Buffer.compare(await fs.readFile(sourcePath), beforeBytes)).toBe(0);
-  });
-
-  it('rejects legacy plain groupings', async () => {
-    await fs.writeFile(
-      sourcePath,
-      [
-        '#+TSPEC_TASK_MODEL: leaf-v1',
-        '* 1. Plain Group',
-        '** DOING Child',
-        ':PROPERTIES:',
-        ':ID: c-1',
-        ':END:',
-        '',
-      ].join('\n'),
-      'utf-8'
-    );
-    const badRes = await runCLI(['task', 'current', ...options, '--json'], { cwd });
-    expect(badRes.exitCode).toBe(1);
-    expect(badRes.stdout + badRes.stderr).toMatch(/pure grouping heading/i);
-
   });
 });
 
@@ -1482,10 +1329,23 @@ it('reads VERIFY leaves, keeps them out of the startable and resumable sets, and
   ].join('\n');
   await fs.writeFile(sourcePath, verifySource, 'utf-8');
 
-  expect(JSON.parse(await run(['task', 'list', ...options, '--json'])).tasks).toEqual([
-    { id: 'grp', state: 'TODO', title: 'Group' },
-    { id: 'pending', state: 'VERIFY', title: 'Pending acceptance' },
-    { id: 'later', state: 'TODO', title: 'Later' },
+  const verifyTree = JSON.parse(await run(['task', 'tree', '--depth', '99', ...options, '--json']));
+  const verifyFlatten = (nodes: Array<Record<string, unknown>>): Array<Record<string, unknown>> =>
+    nodes.flatMap((node) => [
+      node,
+      ...verifyFlatten((node.children as Array<Record<string, unknown>> | undefined) ?? []),
+    ]);
+  expect(
+    verifyFlatten(verifyTree.nodes).map(({ handle, shortId, state, title }) => ({
+      handle,
+      shortId,
+      state,
+      title,
+    }))
+  ).toEqual([
+    { handle: '1', shortId: 'grp', state: 'TODO', title: 'Group' },
+    { handle: '1.1', shortId: 'pending', state: 'VERIFY', title: 'Pending acceptance' },
+    { handle: '2', shortId: 'later', state: 'TODO', title: 'Later' },
   ]);
   expect(JSON.parse(await run(['task', 'show', '1.1', ...options, '--json'])).task).toMatchObject({
     id: 'pending',
@@ -1504,7 +1364,7 @@ it('reads VERIFY leaves, keeps them out of the startable and resumable sets, and
     '#+TODO: TODO DOING | DONE MYSTERY'
   );
   await fs.writeFile(sourcePath, badDirective, 'utf-8');
-  const rejected = await runCLI(['task', 'list', ...options], { cwd });
+  const rejected = await runCLI(['task', 'tree', ...options], { cwd });
   expect(rejected.exitCode).toBe(1);
   const output = rejected.stderr + rejected.stdout;
   expect(output).toContain(
@@ -1513,14 +1373,12 @@ it('reads VERIFY leaves, keeps them out of the startable and resumable sets, and
   expect(await fs.readFile(sourcePath, 'utf-8')).toBe(badDirective);
 });
 
-it('closes task list, runnable next, and task graph text with the claim scope hint when a leaf is claimable', async () => {
+it('closes runnable next text with the claim scope hint and rejects removed list, current, and graph', async () => {
   const hint = 'Next: Claim only a task matching your current role and scope.';
-  for (const args of [
-    ['task', 'list', ...options],
-    ['task', 'next', '--runnable', '--waves', ...options],
-    ['task', 'graph', ...options],
-  ]) {
-    const output = await run(args);
-    expect(output.trim().split('\n').at(-1), args.join(' ')).toBe(hint);
+  const output = await run(['task', 'next', '--runnable', '--waves', ...options]);
+  expect(output.trim().split('\n').at(-1)).toBe(hint);
+  for (const action of ['list', 'current', 'graph']) {
+    const result = await runCLI(['task', action, ...options], { cwd });
+    expect(result.exitCode).toBe(1);
   }
 });

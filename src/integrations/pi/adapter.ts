@@ -88,14 +88,16 @@ import { ORG_AUTHORING_GUIDANCE, appendStoreArg, formatToolResult, optionalStrin
 
 export function registerTools(pi: PiExtensionAPI): void {
   pi.registerTool({
-    name: 'tspec_task_list',
-    label: 'tspec Task List',
-    description: 'List native Org tasks for an torcho-spec change in document order.',
+    name: 'tspec_task_tree',
+    label: 'tspec Task Tree',
+    description: 'Show the Org task tree for an torcho-spec change with optional subtree root and depth.',
     parameters: {
       type: 'object',
       additionalProperties: false,
       properties: {
         change: { type: 'string', description: 'torcho-spec change ID.' },
+        id: { type: 'string', description: 'Optional task handle, short ID, or id:<uuid> subtree root.' },
+        depth: { type: 'string', description: 'Optional visible depth (positive integer; default 1).' },
         store: { type: 'string', description: 'Optional shared store ID.' },
         cwd: { type: 'string', description: 'Optional working directory override.' },
       },
@@ -103,7 +105,13 @@ export function registerTools(pi: PiExtensionAPI): void {
     },
     async execute(_toolCallId, params, signal, _onUpdate, ctx) {
       const change = requireNonEmptyString(params, 'change');
-      const args = ['task', 'list', '--change', change, '--json'];
+      const id = optionalString(params, 'id');
+      const depth =
+        typeof params.depth === 'number' ? String(params.depth) : optionalString(params, 'depth');
+      const args = ['task', 'tree', ...(id !== undefined ? [id] : []), '--change', change, '--json'];
+      if (depth !== undefined) {
+        args.push('--depth', depth);
+      }
       appendStoreArg(args, params);
       const payload = await runTspecJson(args, {
         cwd: resolveWorkingDir(params, ctx),

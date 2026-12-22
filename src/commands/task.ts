@@ -2346,11 +2346,13 @@ export async function taskCommand(
         title: task.title,
         state: task.state,
         childCount: childTasks.length,
-        ...(options.full
+        ...(options.full && fullLookup
           ? {
               id: task.id,
               line: task.line,
               dependencies: [...task.dependencies],
+              ...taskDispatchDeclaration(task),
+              ...taskHierarchyAndProperties(task, fullLookup),
             }
           : {}),
         ...(remaining > 1

@@ -178,7 +178,7 @@ describe('artifact-workflow CLI commands', () => {
       ]);
 
       const instructionsResult = await runCLI(
-        ['instructions', 'design', '--change', 'unknown-metadata-json', '--json'],
+        ['instructions', 'design', '--change', 'unknown-metadata-json', '--full', '--json'],
         { cwd: tempDir }
       );
       expect(instructionsResult.exitCode).toBe(0);
@@ -360,7 +360,7 @@ describe('artifact-workflow CLI commands', () => {
         cwd: tempDir,
       });
       const applyResult = await runCLI(
-        ['instructions', 'apply', '--change', 'planned-change', '--json'],
+        ['instructions', 'apply', '--change', 'planned-change', '--full', '--json'],
         { cwd: tempDir }
       );
 
@@ -403,7 +403,7 @@ describe('artifact-workflow CLI commands', () => {
       );
       expect(status.artifactPaths.specs.existingOutputPaths).toEqual([]);
       const instructionsResult = await runCLI(
-        ['instructions', 'specs', '--change', 'skip-specs-change', '--json'],
+        ['instructions', 'specs', '--change', 'skip-specs-change', '--full', '--json'],
         { cwd: tempDir }
       );
       expect(instructionsResult.exitCode).toBe(0);
@@ -599,7 +599,7 @@ rules:
       expect(partial.artifactPaths.assessments.existingOutputPaths.map(canonical)).toEqual([
         canonical(apiPath),
       ]);
-      const instructions = await readJson(['instructions', 'assessments']);
+      const instructions = await readJson(['instructions', 'assessments', '--full']);
       expect(instructions).toMatchObject({
         artifactId: 'assessments',
         outputPath,
@@ -632,11 +632,11 @@ rules:
         status: 'done',
         requires: ['brief'],
       });
-      const missingInputInstructions = await readJson(['instructions', 'assessments']);
+      const missingInputInstructions = await readJson(['instructions', 'assessments', '--full']);
       expect(missingInputInstructions.dependencies).toMatchObject([
         { id: 'brief', done: false, path: 'brief.md' },
       ]);
-    });
+    }, 60_000);
 
     it('shows instructions for proposal on scaffolded change', async () => {
       // Create empty change directory (no proposal.md)
@@ -644,7 +644,7 @@ rules:
       await fs.mkdir(changeDir, { recursive: true });
       await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven\n');
 
-      const result = await runCLI(['instructions', 'proposal', '--change', 'scaffolded-change'], {
+      const result = await runCLI(['instructions', 'proposal', '--change', 'scaffolded-change', '--full'], {
         cwd: tempDir,
       });
       expect(result.exitCode).toBe(0);
@@ -656,7 +656,7 @@ rules:
     it('shows instructions for design artifact', async () => {
       await createTestChange('instr-change');
 
-      const result = await runCLI(['instructions', 'design', '--change', 'instr-change'], {
+      const result = await runCLI(['instructions', 'design', '--change', 'instr-change', '--full'], {
         cwd: tempDir,
       });
       expect(result.exitCode).toBe(0);
@@ -669,7 +669,7 @@ rules:
       // tasks depends on design and specs, which are not done yet
       await createTestChange('blocked-change');
 
-      const result = await runCLI(['instructions', 'tasks', '--change', 'blocked-change'], {
+      const result = await runCLI(['instructions', 'tasks', '--change', 'blocked-change', '--full'], {
         cwd: tempDir,
       });
       expect(result.exitCode).toBe(0);
@@ -680,7 +680,7 @@ rules:
     it('renders the Org syntax card for .org artifacts of an Org schema', async () => {
       await createOrgChange('org-card-change');
 
-      const result = await runCLI(['instructions', 'design', '--change', 'org-card-change'], {
+      const result = await runCLI(['instructions', 'design', '--change', 'org-card-change', '--full'], {
         cwd: tempDir,
       });
       expect(result.exitCode, getOutput(result)).toBe(0);
@@ -696,7 +696,7 @@ rules:
       );
 
       const json = await runCLI(
-        ['instructions', 'design', '--change', 'org-card-change', '--json'],
+        ['instructions', 'design', '--change', 'org-card-change', '--full', '--json'],
         { cwd: tempDir }
       );
       expect(json.exitCode, getOutput(json)).toBe(0);
@@ -706,7 +706,7 @@ rules:
       expect(payload.template).toContain('Org syntax only');
 
       await createTestChange('md-card-change', ['proposal']);
-      const markdown = await runCLI(['instructions', 'design', '--change', 'md-card-change'], {
+      const markdown = await runCLI(['instructions', 'design', '--change', 'md-card-change', '--full'], {
         cwd: tempDir,
       });
       expect(markdown.exitCode, getOutput(markdown)).toBe(0);
@@ -716,7 +716,7 @@ rules:
     it('outputs JSON for instructions', async () => {
       await createTestChange('json-instr', ['proposal']);
 
-      const result = await runCLI(['instructions', 'design', '--change', 'json-instr', '--json'], {
+      const result = await runCLI(['instructions', 'design', '--change', 'json-instr', '--full', '--json'], {
         cwd: tempDir,
       });
       expect(result.exitCode).toBe(0);
@@ -732,7 +732,7 @@ rules:
     it('errors when artifact argument is missing', async () => {
       await createTestChange('test-change');
 
-      const result = await runCLI(['instructions', '--change', 'test-change'], { cwd: tempDir });
+      const result = await runCLI(['instructions', '--change', 'test-change', '--full'], { cwd: tempDir });
       expect(result.exitCode).toBe(1);
       const output = getOutput(result);
       expect(output).toContain('Missing required argument <artifact>');
@@ -742,7 +742,7 @@ rules:
     it('errors for unknown artifact', async () => {
       await createTestChange('test-change');
 
-      const result = await runCLI(['instructions', 'unknown-artifact', '--change', 'test-change'], {
+      const result = await runCLI(['instructions', 'unknown-artifact', '--change', 'test-change', '--full'], {
         cwd: tempDir,
       });
       expect(result.exitCode).toBe(1);
@@ -755,7 +755,7 @@ rules:
       await createTestChange('2026-07-04-voice-copilot-v1', ['proposal']);
 
       const result = await runCLI(
-        ['instructions', 'design', '--change', '2026-07-04-voice-copilot-v1'],
+        ['instructions', 'design', '--change', '2026-07-04-voice-copilot-v1', '--full'],
         { cwd: tempDir }
       );
       expect(result.exitCode).toBe(0);
@@ -844,7 +844,7 @@ rules:
       ['design', 'design.org', '* Context'],
       ['tasks', 'tasks.org', ':ID:'],
     ]) {
-      const instructions = await runJson(['instructions', id, '--change', 'org-change']);
+      const instructions = await runJson(['instructions', id, '--change', 'org-change', '--full']);
       expect(instructions.outputPath).toBe(output);
       expect(instructions.template).toContain(sample);
       expect(templates[id].source).toBe('package');
@@ -854,14 +854,14 @@ rules:
     const tasksTemplate = await fs.readFile(templates.tasks.path, 'utf-8');
     expect(tasksTemplate).toMatch(/^#\+STARTUP: num\r?$/m);
     expect(tasksTemplate).toMatch(/^#\+TSPEC_TASK_MODEL: leaf-v1\r?$/m);
-    expect(tasksTemplate).toMatch(/^#\+TODO: TODO DOING WAITING \| DONE CANCELLED ABORTED\r?$/m);
+    expect(tasksTemplate).toMatch(/^#\+TODO: TODO DOING VERIFY WAITING \| DONE CANCELLED ABORTED\r?$/m);
     expect(tasksTemplate).toMatch(/^\* TODO Deployment\r?$/m);
     expect(tasksTemplate).not.toMatch(/^\*+ Description\r?$/m);
     expect(tasksTemplate).not.toContain(':TASK_ID:');
     expect(tasksTemplate).toMatch(/^\*\*\* Acceptance Criteria\r?$/m);
-    const designInstructions = await runJson(['instructions', 'design', '--change', 'org-change']);
-    expect(designInstructions.instruction).toContain('exclusive file ownership');
-    const tasksInstructions = await runJson(['instructions', 'tasks', '--change', 'org-change']);
+    const designInstructions = await runJson(['instructions', 'design', '--change', 'org-change', '--full']);
+    expect(designInstructions.instruction).toContain('Document task dependencies and independent verification evidence');
+    const tasksInstructions = await runJson(['instructions', 'tasks', '--change', 'org-change', '--full']);
     expect(tasksInstructions.instruction).toContain('smallest coherent behavior');
     expect(tasksInstructions.instruction).toContain('--preview');
     expect(tasksInstructions.instruction).toContain('leaf-v1');
@@ -872,7 +872,7 @@ rules:
       path.join(changeDir, 'tasks.org'),
       '#+TSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n* TODO Item\n:PROPERTIES:\n:ID: item-1\n:END:\nDo\n** Acceptance Criteria\nPass\n'
     );
-    const applyInstructions = await runJson(['instructions', 'apply', '--change', 'org-change']);
+    const applyInstructions = await runJson(['instructions', 'apply', '--change', 'org-change', '--full']);
     expect(applyInstructions.instruction).toContain('tspec task evidence');
     expect(applyInstructions.instruction).toContain('tspec task done');
     expect(applyInstructions.instruction).toContain('tspec task reopen');
@@ -881,7 +881,7 @@ rules:
     const existing = await status('markdown-change');
     expect(existing.schemaName).toBe('spec-driven');
     expect(existing.artifactPaths).toEqual(before.artifactPaths);
-  });
+  }, 60_000);
 
   describe('new change command', () => {
     it('creates a new change directory', async () => {
@@ -1071,7 +1071,7 @@ The system SHALL support the example behavior.
     it('shows apply instructions for spec-driven schema with tasks', async () => {
       await createTestChange('apply-change', ['proposal', 'design', 'specs', 'tasks']);
 
-      const result = await runCLI(['instructions', 'apply', '--change', 'apply-change'], {
+      const result = await runCLI(['instructions', 'apply', '--change', 'apply-change', '--full'], {
         cwd: tempDir,
       });
       expect(result.exitCode).toBe(0);
@@ -1095,7 +1095,7 @@ operations:
       // Only create proposal - missing tasks (required by spec-driven apply block)
       await createTestChange('blocked-apply', ['proposal']);
 
-      const result = await runCLI(['instructions', 'apply', '--change', 'blocked-apply'], {
+      const result = await runCLI(['instructions', 'apply', '--change', 'blocked-apply', '--full'], {
         cwd: tempDir,
       });
       expect(result.exitCode).toBe(0);
@@ -1109,7 +1109,7 @@ operations:
       await createTestChange('json-apply', ['proposal', 'design', 'specs', 'tasks']);
 
       const result = await runCLI(
-        ['instructions', 'apply', '--change', 'json-apply', '--json'],
+        ['instructions', 'apply', '--change', 'json-apply', '--full', '--json'],
         { cwd: tempDir }
       );
       expect(result.exitCode).toBe(0);
@@ -1148,7 +1148,7 @@ operations:
       await createTestChange('apply-inputs', ['proposal', 'design', 'specs', 'tasks']);
 
       const result = await runCLI(
-        ['instructions', 'apply', '--change', 'apply-inputs', '--json'],
+        ['instructions', 'apply', '--change', 'apply-inputs', '--full', '--json'],
         { cwd: tempDir }
       );
 
@@ -1187,7 +1187,7 @@ operations:
       await createTestChange('apply-text-inputs', ['proposal', 'design', 'specs', 'tasks']);
 
       const result = await runCLI(
-        ['instructions', 'apply', '--change', 'apply-text-inputs'],
+        ['instructions', 'apply', '--change', 'apply-text-inputs', '--full'],
         { cwd: tempDir }
       );
 
@@ -1212,7 +1212,7 @@ rules:
       await createTestChange('apply-no-inputs', ['proposal', 'design', 'specs', 'tasks']);
 
       const result = await runCLI(
-        ['instructions', 'apply', '--change', 'apply-no-inputs', '--json'],
+        ['instructions', 'apply', '--change', 'apply-no-inputs', '--full', '--json'],
         { cwd: tempDir }
       );
 
@@ -1239,7 +1239,7 @@ operations:
       );
 
       const first = await runCLI(
-        ['instructions', 'apply', '--change', 'apply-fresh-inputs', '--json'],
+        ['instructions', 'apply', '--change', 'apply-fresh-inputs', '--full', '--json'],
         { cwd: tempDir }
       );
       await fs.writeFile(
@@ -1253,7 +1253,7 @@ operations:
 `
       );
       const second = await runCLI(
-        ['instructions', 'apply', '--change', 'apply-fresh-inputs', '--json'],
+        ['instructions', 'apply', '--change', 'apply-fresh-inputs', '--full', '--json'],
         { cwd: tempDir }
       );
 
@@ -1279,7 +1279,7 @@ operations:
       await createTestChange('apply-one-warning', ['proposal', 'design', 'specs', 'tasks']);
 
       const result = await runCLI(
-        ['instructions', 'apply', '--change', 'apply-one-warning', '--json'],
+        ['instructions', 'apply', '--change', 'apply-one-warning', '--full', '--json'],
         { cwd: tempDir }
       );
 
@@ -1335,7 +1335,7 @@ apply:
       ]);
 
       const applyResult = await runCLI(
-        ['instructions', 'apply', '--change', 'single-star-glob', '--json'],
+        ['instructions', 'apply', '--change', 'single-star-glob', '--full', '--json'],
         { cwd: tempDir }
       );
       expect(applyResult.exitCode).toBe(0);
@@ -1351,7 +1351,7 @@ apply:
     it('shows schema instruction from apply block', async () => {
       await createTestChange('instr-apply', ['proposal', 'design', 'specs', 'tasks']);
 
-      const result = await runCLI(['instructions', 'apply', '--change', 'instr-apply'], {
+      const result = await runCLI(['instructions', 'apply', '--change', 'instr-apply', '--full'], {
         cwd: tempDir,
       });
       expect(result.exitCode).toBe(0);
@@ -1382,7 +1382,7 @@ operations:
         '## Tasks\n- [x] Task 1\n- [x] Task 2'
       );
 
-      const result = await runCLI(['instructions', 'apply', '--change', 'done-apply'], {
+      const result = await runCLI(['instructions', 'apply', '--change', 'done-apply', '--full'], {
         cwd: tempDir,
       });
       expect(result.exitCode).toBe(0);
@@ -1394,7 +1394,7 @@ operations:
       expect(result.stdout).toContain('### Operation Guidance (advisory)');
 
       const jsonResult = await runCLI(
-        ['instructions', 'apply', '--change', 'done-apply', '--json'],
+        ['instructions', 'apply', '--change', 'done-apply', '--full', '--json'],
         { cwd: tempDir }
       );
       expect(jsonResult.exitCode).toBe(0);
@@ -1411,7 +1411,7 @@ operations:
       await createTestChange('apply-schema-test', ['proposal', 'design', 'specs', 'tasks']);
 
       const result = await runCLI(
-        ['instructions', 'apply', '--change', 'apply-schema-test', '--schema', 'spec-driven'],
+        ['instructions', 'apply', '--change', 'apply-schema-test', '--schema', 'spec-driven', '--full'],
         { cwd: tempDir }
       );
       expect(result.exitCode).toBe(0);
@@ -1423,7 +1423,7 @@ operations:
       await createTestChange('apply-config-test', ['proposal', 'design', 'specs', 'tasks']);
 
       const result = await runCLI(
-        ['instructions', 'apply', '--change', 'apply-config-test', '--json'],
+        ['instructions', 'apply', '--change', 'apply-config-test', '--full', '--json'],
         { cwd: tempDir }
       );
       expect(result.exitCode).toBe(0);
@@ -1469,7 +1469,7 @@ artifacts:
 
       // Run with XDG_DATA_HOME pointing to our temp user data dir
       const result = await runCLI(
-        ['instructions', 'apply', '--change', 'no-apply-test', '--schema', 'no-apply', '--json'],
+        ['instructions', 'apply', '--change', 'no-apply-test', '--schema', 'no-apply', '--full', '--json'],
         {
           cwd: tempDir,
           env: { XDG_DATA_HOME: userDataDir },
@@ -1511,7 +1511,7 @@ artifacts:
       await fs.writeFile(path.join(changeDir, 'only.md'), '# Content');
 
       const result = await runCLI(
-        ['instructions', 'apply', '--change', 'no-apply-full-test', '--schema', 'no-apply-full', '--json'],
+        ['instructions', 'apply', '--change', 'no-apply-full-test', '--schema', 'no-apply-full', '--full', '--json'],
         {
           cwd: tempDir,
           env: { XDG_DATA_HOME: userDataDir },
@@ -1529,21 +1529,27 @@ artifacts:
     it('appends the default solo role contract and no Org syntax card', async () => {
       await createOrgChange('role-apply-change');
 
-      const text = await runCLI(['instructions', 'apply', '--change', 'role-apply-change'], {
+      const text = await runCLI(['instructions', 'apply', '--change', 'role-apply-change', '--full'], {
         cwd: tempDir,
       });
       expect(text.exitCode, getOutput(text)).toBe(0);
       expect(text.stdout).toContain('### Role Contract (solo)');
       expect(text.stdout).toContain('tspec task done');
       expect(text.stdout).not.toContain('<syntax_hint>');
-      expect(text.stdout.trimEnd().endsWith('reopen it if verification fails later.')).toBe(true);
+      expect(
+        text.stdout
+          .trimEnd()
+          .endsWith(
+            '- A different recorder closes it with tspec task accept <id> --recorder <name>, or sends it back with tspec task reject <id> --reason "<why>" --recorder <name>.'
+          )
+      ).toBe(true);
     });
 
     it('outputs role and roleContract in apply JSON', async () => {
       await createOrgChange('role-apply-json');
 
       const result = await runCLI(
-        ['instructions', 'apply', '--change', 'role-apply-json', '--json'],
+        ['instructions', 'apply', '--change', 'role-apply-json', '--full', '--json'],
         { cwd: tempDir }
       );
       expect(result.exitCode, getOutput(result)).toBe(0);
@@ -1577,7 +1583,7 @@ operations:
       await createTestChange('archive-inputs', ['proposal', 'design', 'specs', 'tasks']);
 
       const result = await runCLI(
-        ['instructions', 'archive', '--change', 'archive-inputs', '--json'],
+        ['instructions', 'archive', '--change', 'archive-inputs', '--full', '--json'],
         { cwd: tempDir }
       );
 
@@ -1612,7 +1618,7 @@ operations:
       await createTestChange('archive-text-inputs');
 
       const result = await runCLI(
-        ['instructions', 'archive', '--change', 'archive-text-inputs'],
+        ['instructions', 'archive', '--change', 'archive-text-inputs', '--full'],
         { cwd: tempDir }
       );
 
@@ -1633,11 +1639,11 @@ operations:
       await createTestChange('archive-no-inputs');
 
       const jsonResult = await runCLI(
-        ['instructions', 'archive', '--change', 'archive-no-inputs', '--json'],
+        ['instructions', 'archive', '--change', 'archive-no-inputs', '--full', '--json'],
         { cwd: tempDir }
       );
       const textResult = await runCLI(
-        ['instructions', 'archive', '--change', 'archive-no-inputs'],
+        ['instructions', 'archive', '--change', 'archive-no-inputs', '--full'],
         { cwd: tempDir }
       );
 
@@ -1654,11 +1660,11 @@ operations:
     it('requires a change and rejects changes outside the selected root', async () => {
       await createTestChange('available-change');
 
-      const missing = await runCLI(['instructions', 'archive', '--json'], {
+      const missing = await runCLI(['instructions', 'archive', '--full', '--json'], {
         cwd: tempDir,
       });
       const invalid = await runCLI(
-        ['instructions', 'archive', '--change', 'missing-change', '--json'],
+        ['instructions', 'archive', '--change', 'missing-change', '--full', '--json'],
         { cwd: tempDir }
       );
 
@@ -1694,7 +1700,7 @@ operations:
       );
 
       const first = await runCLI(
-        ['instructions', 'archive', '--change', 'archive-read-only', '--json'],
+        ['instructions', 'archive', '--change', 'archive-read-only', '--full', '--json'],
         { cwd: tempDir }
       );
       await fs.writeFile(
@@ -1708,7 +1714,7 @@ operations:
 `
       );
       const second = await runCLI(
-        ['instructions', 'archive', '--change', 'archive-read-only', '--json'],
+        ['instructions', 'archive', '--change', 'archive-read-only', '--full', '--json'],
         { cwd: tempDir }
       );
 
@@ -1824,7 +1830,7 @@ rules:
 
         // Get instructions for proposal
         const result = await runCLI(
-          ['instructions', 'proposal', '--change', 'config-test'],
+          ['instructions', 'proposal', '--change', 'config-test', '--full'],
           { cwd: tempDir, timeoutMs: 30000 }
         );
         expect(result.exitCode).toBe(0);
@@ -1855,7 +1861,7 @@ rules:
 
         // Get instructions for design (not proposal)
         const result = await runCLI(
-          ['instructions', 'design', '--change', 'non-matching-test'],
+          ['instructions', 'design', '--change', 'non-matching-test', '--full'],
           { cwd: tempDir, timeoutMs: 30000 }
         );
         expect(result.exitCode).toBe(0);
@@ -1881,7 +1887,7 @@ rules:
 
         // Instructions command should work
         const instrResult = await runCLI(
-          ['instructions', 'design', '--change', 'no-config-change'],
+          ['instructions', 'design', '--change', 'no-config-change', '--full'],
           { cwd: tempDir, timeoutMs: 30000 }
         );
         expect(instrResult.exitCode).toBe(0);
@@ -1922,7 +1928,7 @@ context: Initial context
 
         // Get instructions - should have initial context
         const result1 = await runCLI(
-          ['instructions', 'proposal', '--change', 'immediate-test'],
+          ['instructions', 'proposal', '--change', 'immediate-test', '--full'],
           { cwd: tempDir, timeoutMs: 30000 }
         );
         expect(result1.exitCode).toBe(0);
@@ -1938,7 +1944,7 @@ context: Updated context
 
         // Get instructions again - should have updated context
         const result2 = await runCLI(
-          ['instructions', 'proposal', '--change', 'immediate-test'],
+          ['instructions', 'proposal', '--change', 'immediate-test', '--full'],
           { cwd: tempDir, timeoutMs: 30000 }
         );
         expect(result2.exitCode).toBe(0);

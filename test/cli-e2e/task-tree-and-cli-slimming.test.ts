@@ -31,6 +31,9 @@ function tasksOrg(ids: { a?: string; a1?: string; a1a?: string; b?: string } = {
     '*** TODO Grandchild A1A',
     ':PROPERTIES:',
     `:ID: ${a1a}`,
+    ':FILES: src/c.ts',
+    ':ROLE: executor',
+    ':EFFORT: S',
     ':END:',
     '**** Acceptance Criteria',
     '- grandchild criteria',
@@ -185,6 +188,33 @@ describe('task tree and compact read contracts', () => {
     const full = await cli(['task', 'tree', '--change', 'demo', '--json', '--full']);
     expect(full.exitCode, full.stdout + full.stderr).toBe(0);
     expect(full.stdout).toContain(UUID_A);
+    const fullRoot = JSON.parse(full.stdout).nodes.find((node: { handle: string }) => node.handle === '1');
+    expect(fullRoot).toMatchObject({
+      id: UUID_A,
+      properties: expect.objectContaining({ ID: UUID_A }),
+    });
+    expect(Array.isArray(fullRoot.children)).toBe(true);
+
+    const fullDeep = await cli(['task', 'tree', '--depth', '3', '--change', 'demo', '--json', '--full']);
+    expect(fullDeep.exitCode, fullDeep.stdout + fullDeep.stderr).toBe(0);
+    const fullGrandchild = JSON.parse(fullDeep.stdout).nodes
+      .find((node: { handle: string }) => node.handle === '1')
+      .children.find((node: { handle: string }) => node.handle === '1.1')
+      .children.find((node: { handle: string }) => node.handle === '1.1.1');
+    expect(fullGrandchild).toMatchObject({
+      id: UUID_A1A,
+      parent: { id: UUID_A1 },
+      files: ['src/c.ts'],
+      taskRole: 'executor',
+      effort: 'S',
+      properties: expect.objectContaining({
+        ID: UUID_A1A,
+        FILES: 'src/c.ts',
+        ROLE: 'executor',
+        EFFORT: 'S',
+      }),
+    });
+    expect(Array.isArray(fullGrandchild.children)).toBe(true);
 
     const text = await cli(['task', 'tree', '--change', 'demo']);
     expect(text.exitCode, text.stdout + text.stderr).toBe(0);

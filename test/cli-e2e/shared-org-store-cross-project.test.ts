@@ -704,15 +704,23 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
         const piOrgId = (JSON.parse(createPiTask.stdout) as { details: { orgId: string } }).details.orgId;
         expect(piOrgId).toBeTruthy();
 
-        const piList = await piTools.get('tspec_task_list')!.execute('call-pi-2', {
+        const piTree = await piTools.get('tspec_task_tree')!.execute('call-pi-2', {
           change: 'adapter-smoke',
           cwd: serviceA,
+          depth: '99',
         });
-        const piTasks = piList.details?.tasks as Array<{ id: string }>;
-        expect(piTasks.length).toBeGreaterThanOrEqual(2);
-        expect(piTasks).toEqual(expect.arrayContaining([
-          expect.objectContaining({ id: 't0' }),
-          expect.objectContaining({ id: piOrgId }),
+        const flattenPiNodes = (nodes: Array<Record<string, unknown>>): Array<Record<string, unknown>> =>
+          nodes.flatMap((node) => [
+            node,
+            ...flattenPiNodes((node.children as Array<Record<string, unknown>> | undefined) ?? []),
+          ]);
+        const piNodes = flattenPiNodes(
+          (piTree.details?.nodes as Array<Record<string, unknown>> | undefined) ?? []
+        );
+        expect(piNodes.length).toBeGreaterThanOrEqual(2);
+        expect(piNodes).toEqual(expect.arrayContaining([
+          expect.objectContaining({ shortId: 't0' }),
+          expect.objectContaining({ shortId: piOrgId.slice(0, 8) }),
         ]));
         const piNext = await piTools.get('tspec_task_next')!.execute('call-pi-next', {
           change: 'adapter-smoke',
@@ -724,7 +732,7 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
         expect(piNext.details?.runnable).toMatchObject({
           startable: expect.arrayContaining([expect.objectContaining({ id: 't0' })]),
         });
-        await expect(piTools.get('tspec_task_list')!.execute('call-pi-error', {
+        await expect(piTools.get('tspec_task_tree')!.execute('call-pi-error', {
           change: 'adapter-smoke',
           cwd: serviceB,
           store: 'missing-store',

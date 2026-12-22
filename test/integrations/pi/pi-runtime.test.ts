@@ -14,7 +14,7 @@ import { cleanupTempPath } from '../../helpers/temp-cleanup.js';
 const PI_BIN = process.env.PI_BIN || 'pi';
 const HAS_PI = spawnSync(PI_BIN, ['--version'], { encoding: 'utf8' }).status === 0;
 const EXPECTED_TSPEC_TOOLS = [
-  'tspec_task_list',
+  'tspec_task_tree',
   'tspec_task_show',
   'tspec_task_next',
   'tspec_task_ready',

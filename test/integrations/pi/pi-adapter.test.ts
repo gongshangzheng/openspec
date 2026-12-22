@@ -540,10 +540,10 @@ describe('pi host adapter lifecycle and extension tools', () => {
       resolvePiExtensionFilePath(projectDir, 'index.ts')
     );
     expect([...tools.keys()].sort()).toEqual([
-      'tspec_task_list',
       'tspec_task_next',
       'tspec_task_ready',
       'tspec_task_show',
+      'tspec_task_tree',
       'tspec_validate',
     ]);
     expect(commands).toEqual([]);
@@ -580,17 +580,19 @@ describe('pi host adapter lifecycle and extension tools', () => {
       },
     };
 
-    // Read operations: list, show, next, ready
-    const listRes = await tools.get('tspec_task_list')!.execute(
-      'call-list',
-      { change: 'pi-change' },
+    // Read operations: tree, show, next, ready
+    const treeRes = await tools.get('tspec_task_tree')!.execute(
+      'call-tree',
+      { change: 'pi-change', id: '1', depth: '2' },
       undefined,
       undefined,
       strictCtx
     );
-    expect(listRes.details).toMatchObject({
+    expect(treeRes.details).toMatchObject({
       change: 'pi-change',
-      tasks: [{ id: 't1', state: 'TODO', title: 'Existing task' }],
+      depth: 2,
+      focus: '1',
+      nodes: [{ handle: '1', shortId: 't1', state: 'TODO', title: 'Existing task', childCount: 0 }],
     });
 
     const showRes = await tools.get('tspec_task_show')!.execute(
@@ -700,14 +702,14 @@ describe('pi host adapter lifecycle and extension tools', () => {
       tools.get(name)!.execute('hints', { change: 'hints', ...params }, undefined, undefined, ctx);
 
     // `:ROLE:`/`:EFFORT:` are weak hints: read back verbatim, never interpreted by the host.
-    const listRes = await invoke('tspec_task_list');
-    expect(listRes.details).toMatchObject({
-      tasks: [
-        { id: 'a' },
-        { id: 'b' },
+    const treeRes = await invoke('tspec_task_tree');
+    expect(treeRes.details).toMatchObject({
+      nodes: [
+        { handle: '1', shortId: 'a' },
+        { handle: '2', shortId: 'b' },
       ],
     });
-    const plainListed = (listRes.details as { tasks: Array<Record<string, unknown>> }).tasks[1];
+    const plainListed = (treeRes.details as { nodes: Array<Record<string, unknown>> }).nodes[1];
     expect(plainListed).not.toHaveProperty('taskRole');
     expect(plainListed).not.toHaveProperty('effort');
 
@@ -948,7 +950,7 @@ describe('pi host adapter lifecycle and extension tools', () => {
     process.env.TSPEC_CLI_ARGS = '{not-json';
     try {
       await expect(
-        tools.get('tspec_task_list')!.execute(
+        tools.get('tspec_task_tree')!.execute(
           'call-bad-env',
           { change: 'pi-val-change' },
           undefined,
@@ -1002,13 +1004,15 @@ describe('pi host adapter lifecycle and extension tools', () => {
     fs.mkdirSync(componentRepo, { recursive: true });
     const tools = await loadGeneratedPiTools(writeGeneratedPiExtension(componentRepo));
 
-    const listRes = await tools.get('tspec_task_list')!.execute(
-      'store-list',
+    const treeRes = await tools.get('tspec_task_tree')!.execute(
+      'store-tree',
       { change: 'store-change', store: 'shared-org', cwd: componentRepo }
     );
-    expect(listRes.details).toMatchObject({
+    expect(treeRes.details).toMatchObject({
       change: 'store-change',
-      tasks: [{ id: 's1', state: 'TODO', title: 'Store task' }],
+      depth: 1,
+      focus: null,
+      nodes: [{ handle: '1', shortId: 's1', state: 'TODO', title: 'Store task', childCount: 0 }],
     });
 
     const startRes = await tools.get('tspec_task_next')!.execute(
@@ -1020,7 +1024,7 @@ describe('pi host adapter lifecycle and extension tools', () => {
     expect(fs.existsSync(path.join(componentRepo, 'openspec'))).toBe(false);
 
     await expect(
-      tools.get('tspec_task_list')!.execute(
+      tools.get('tspec_task_tree')!.execute(
         'bad-store',
         { change: 'store-change', store: 'missing-store', cwd: componentRepo }
       )

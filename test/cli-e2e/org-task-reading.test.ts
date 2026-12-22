@@ -23,7 +23,7 @@ it('reads Org tasks from a nested working directory without changing the Markdow
     await fs.writeFile(markdownTasks, '- [ ] Markdown task\n');
     const orgTasks = path.join(org.path, 'tasks.org');
     const content = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '#+STARTUP: num',
       '* TODO Deployment',
@@ -56,11 +56,18 @@ it('reads Org tasks from a nested working directory without changing the Markdow
     await fs.writeFile(orgTasks, content);
 
     const target = ['--change', 'org-change'];
-    const summary = await run(['task', 'list', ...target]);
-    expect(summary.tasks.map(({ id, state }: { id: string; state: string }) => [id, state])).toEqual([
-      ['deploy', 'TODO'],
-      ['setup', 'DONE'],
-      ['validate', 'TODO'],
+    const summary = await run(['task', 'tree', '--depth', '99', ...target]);
+    const flattenTree = (nodes: Array<Record<string, unknown>>): Array<Record<string, unknown>> =>
+      nodes.flatMap((node) => [
+        node,
+        ...flattenTree((node.children as Array<Record<string, unknown>> | undefined) ?? []),
+      ]);
+    expect(
+      flattenTree(summary.nodes).map(({ handle, shortId, state }) => [handle, shortId, state])
+    ).toEqual([
+      ['1', 'deploy', 'TODO'],
+      ['1.1', 'setup', 'DONE'],
+      ['1.2', 'validate', 'TODO'],
     ]);
     const sourcePath = await fs.realpath(orgTasks);
     expect((await run(['task', 'show', 'id:validate', ...target])).task).toMatchObject({
@@ -72,19 +79,19 @@ it('reads Org tasks from a nested working directory without changing the Markdow
     });
     const next = (await run(['task', 'next', ...target])).next;
     expect(next).toMatchObject({ state: 'ready', id: 'validate' });
-    expect(await run(['instructions', 'apply', ...target])).toMatchObject({
+    expect(await run(['instructions', 'apply', ...target, '--full'])).toMatchObject({
       state: 'ready',
       next: { state: 'ready', id: 'validate', taskState: 'TODO' },
       orgTaskPath: sourcePath,
       progress: { total: 2, complete: 1, remaining: 1 },
     });
 
-    const changes = (await run(['list', '--sort', 'name'])).changes;
+    const changes = (await run(['change', 'list', '--sort', 'name'])).changes;
     expect(changes).toMatchObject([
       { name: 'markdown-change', completedTasks: 0, totalTasks: 1 },
       { name: 'org-change', completedTasks: 1, totalTasks: 2 },
     ]);
-    const apply = await run(['instructions', 'apply', '--change', 'markdown-change']);
+    const apply = await run(['instructions', 'apply', '--change', 'markdown-change', '--full']);
     expect(apply).toMatchObject({ state: 'ready', tasks: [{ description: 'Markdown task', done: false }] });
     expect(apply).not.toHaveProperty('next');
     expect(await fs.readFile(markdownTasks, 'utf8')).toBe('- [ ] Markdown task\n');
