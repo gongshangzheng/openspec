@@ -1,31 +1,92 @@
-#+title: Torcho 状态机设计原则摘要
+#+title: Torcho 状态机与 tspec 设计原则摘要
+#+date: 2026-12-22
+#+language: zh-CN
 
-权威副本位于 torcho-core docs/design-principles.org。
+* 权威来源与日期
 
-* 模型边界
+本文于 2026-12-22 汇总当日讨论的设计原则，供编写 Proposal、Design、Spec、Tasks 与 FSM 前快速阅读。
+状态机与实体建模的权威副本是 torcho-core 的 ~docs/design-principles.org~（核对提交 ~e780afe~）；两条当前规划线的细节分别见
+~tspec/changes/human-decision-authorization-contract/~ 与 ~tspec/changes/reasoning-evidence-records/~。
+两份 Change 的 ~design.org~ 仍标记 ~draft-awaiting-owner-review~，本文不把草案细节升级为批准决定。
 
-- Entity 建模为 class；属性为字段，引用保存 UUID，方法为 transitions，guard 为方法前置条件，invariant 为 class invariant。跨实体转换是 cross-machine effect。
-- 每个 class 只含自身方法需要的信息。属性必须有具名 reader；guard/effect/invariant 中的名称只解析到本 class 属性、事件事实或最多两步引用路径。
-- 对象自身转换管理、同生命周期的一对一事实建模为属性；有独立生命周期、跨持有者寿命、外部观察/故障转换、多对多关系或会扩张他类状态空间时建模为 class。
-- Node、Agent、Group、Worktree 是 class；Assignment 是 Node.attempt 与 Agent queue slot；Lease 因 Worktree 唯属一个 Agent 而移除；wait 是 Node 属性，AgentQueue 属于 Agent；Message/evidence 是 append-only 记录。
-- 不复制其他对象状态，不留冗余引用或未来预留属性。固定对象绑定属于 backend；backend 顺序保证只在 backend 声明，不作为 machine guard。
+* 目标与当前实现
 
-* 身份与输入
+- 目标：人只审阅意图、范围、权限请求与验收结果；Agent 完成调研、起草、实现与验证，机器检查结构、版本、引用与运行时授权。
+- 当前：Proposal 解析只要求 ~Why~ 与 ~What Changes~；Spec 校验只要求 ~Purpose~、需求与带触发和结果的场景；~decisions.yaml~ 尚无版本哈希与声明者字段；推理实体与关系尚未实现；~next~ 尚无授权缺口、版本过期与推理链优先级；归档尚无版本确认检查。
+- 当前：Design 模板仍使用偏技术的 ~Technical Trade-offs~；“方案”是已确认的通用章节名称，模板与指引的同步属于待实现改动。
+- 当前：Skill 文本真源在 ~src/core/templates/skill-templates.ts~，生成的 ~skills/tspec/SKILL.md~ 受 parity 测试约束；安装副本需由 ~tspec init~ 或 ~tspec update~ 刷新。
 
-- 每个实例及 machine definition 由 tooling 生成 UUID；name 仅供显示，可重复；输出解析 UUID 到 name。同 UUID 重复定义报错，不跨文档/Change 合并定义。
-- 只读取 Org 结构：headline TODO keyword、#+TODO:、tags、headline level、PROPERTIES drawer。headline text 和 body prose 不读；单选用 Property，多成员分组用 tag。
-- 缺失、无效或旧格式输入立即报错；不设填缺默认、不转换旧格式、不加 migration shim。
+* 实体与状态机基础
 
-* 状态机与变更
+- Entity 建模为 class：属性是字段，引用保存目标 UUID，方法是状态转换，guard 是方法前置条件，invariant 是 class invariant；调用其他实体的转换属于 cross-machine effect。
+- 每个 class 只含自身方法需要的信息。每个属性必须有具名 reader；guard、effect 与 invariant 中的名称只能解析到本 class 属性、声明的事件事实或最多两步的引用路径。
+- 只描述单个所有者、同生命周期、无独立事件且只服务所有者的事实，建模为属性；有独立生命周期、跨持有者寿命、外部观察或故障转换、一对多/多对多关系，或合并后会扩张其他 class 状态空间时，建模为独立 class。
+- 现有基线模型：Node、Agent、Group、Worktree 是 class；Assignment 由 Node.attempt 与 Agent queue slot 表达；Lease 因 Worktree 恰好属于一个 Agent 而移除；wait 是 Node 属性，AgentQueue 属于 Agent；Message 与 evidence 是 append-only 记录。
+- 不复制其他对象状态、冗余引用或未来预留属性。固定对象绑定属于 backend，backend 的顺序保证只在 backend 声明，不作为 machine guard。
+- 每个 state × event 必须恰有一个结果，或有明确 rejection；终态没有普通出口，所有状态可达且没有 deadlock。终止型机器必须能从每个可达状态到达终态，持久型机器必须显式声明。
+- 循环由有限计数器界定；guard 使用有限、互斥、穷尽的 switch/case。状态转换的 effect 只追加事件与派生状态，不改写其他实体的状态。
 
-- 每个 state × event 必须唯一 outcome 或明确 rejection；终态无普通出口，所有状态可达，无 deadlock。
-- Terminating machine 从每个可达状态可到 terminal；persistent machine 明确声明。循环用有限计数器界定；guard 用有限、互斥、穷尽的 switch/case。
-- 一个 root Change 只含核心状态机；扩展放入 child Change，并由 root 具名指向。旧 Change 内容不自动导入；丢弃材料记录理由。
-- Agent 只提交不透明文本与小型语义 report-kind allowlist；机器推导 identifiers、revisions、hashes、event identity。Agent 不直接改状态、不见内部 identifiers。
-- 示例在 Scenarios 或正文代码块，不设 example node type，checker 不读示例。
+* 身份、输入与 Agent 边界
 
-* 流程
+- 每个实例与 machine definition 由 tooling 生成 UUID；name 只用于显示且可以重复，工具输出把 UUID 解析为 name。同一 UUID 重复定义报错，不跨文档或 Change 合并定义。
+- 机器只读取 Org 的结构化部分：headline TODO keyword、#+TODO:、tags、headline level 与 PROPERTIES drawer。headline 文本与正文 prose 永不作为机器输入；单值选择用 Property，多成员归组用 tag。
+- 缺失、无效或旧格式输入立即报错；不补默认值、不翻译旧格式、不加入 migration shim。
+- Agent 只提交不透明文本与小型语义 report-kind allowlist；机器推导 identifiers、revisions、hashes 与 event identity。Agent 不直接修改状态，也不获知内部 identifiers。
+- 示例放在 Scenarios 或正文代码块中，不建立 example node type，checker 不读取示例。
 
-- 大型变更先只写 proposal.org；owner 确认后再写 design、specs、tasks。
-- 每份 design 经独立只读审阅并附文件、行号证据；审阅通过前不得称 frozen。
-- 向 owner 解释时定义术语并给出具体例子。
+* Change 层级与审阅流程
+
+- 一个 root Change 只包含核心状态机；扩展作为 child Change，并由 root 具名指向。旧 Change 曾写过的内容不自动成为当前要求；丢弃材料记录理由。
+- 大型变更先只写 ~proposal.org~；owner 确认范围后才写 ~design.org~、Spec 与 ~tasks.org~。未决项记录在 Open Questions，不藏在对话中。
+- 每份 Design 经独立只读审阅，并附文件与行号证据；审阅通过前不得称 frozen。向 owner 解释设计时定义术语并给出具体例子。
+- 文档按职责分工：Proposal 供人审阅，Spec 是正式行为契约，Design 解释方案，Tasks 与 FSM 由机器规划；同一事实只在一处定义，其他文档引用而不复制。
+
+* 人的注意力与协作
+
+- 人类注意力效率按“合格产出 / 人的注意力成本”衡量。阅读、决策、上下文切换与返工都计入成本；质量与权限是硬约束，不能靠放宽验收或绕过授权提高效率。
+- 人拥有意图、补充信息、授权与最终裁量；Agent 在已授权范围内调研事实、提出可比较的取舍，并交付可验收结果。人默认只接触 Proposal、需要决定的问题与验收结果。
+- 规划按“人提出意图 -> Agent 自主调研并识别缺口 -> 人回答或增补 -> Agent 更新并再调查”循环推进。只有验收依赖的推理链需要闭合，与验收无关的开放假设可以跨 Change 保留。
+
+* 需求、Change 与文档职责
+
+- 需求澄清先于 Change，需求生命周期可以长于单个 Change。一次澄清可以形成 0、1 或多个 Change；长期意图与已确认约束留在需求侧，每个 Change 只引用对应版本并声明自身范围、权限需求与验收。
+- 当前草案用项目级需求记录的 ~:ID:~ 与 ~:CONFIRMED_VERSION:~，以及 Change 元数据的 ~requirement_refs~ 表达引用；需求正文供 Agent 阅读，机器只校验标识、版本与引用匹配。
+- Proposal 是人审阅意图、范围、权限请求与验收的入口；Spec 是正式行为契约，结构化表达需求、约束、已知信息、授权需求与验收；执行读取已批准的 Spec 场景与有效 delta，Proposal 只补充背景。
+- Design 是面向审阅者的方案文档，承载方案的章节统一使用“方案”，允许质性、流程性与技术性变更使用同一结构。Design 不承担范围授权或行为契约。
+- Tasks 与 FSM 由机器规划与校验；任务 FSM 只表达进度，不承载科学论证或授权状态。
+
+* 版本确认、授权与中断
+
+- 人的确认绑定具体内容哈希或等价版本标识。文本变化使旧确认过期并要求重新确认；确认记录只属于 ~tspec~ 的流程与审阅历史，执行授权仍由 ~torcho-core~ 或可信批准通道检查。
+- 事实是可核对的知识，授权是对具体动作、范围与期限的许可。已知事实不产生权限，权限也不改变事实。实验室报告“有四张 H100”说明可用卡数，使用这些卡仍需要覆盖对应动作与范围的授权。
+- 决策、不可自行获取的必要信息、授权请求与签核是同级的具名事件类型，各自有裁决人与恢复条件。执行中只在这些事件发生时唤醒人，人也可以随时暂停、变更需求、补充信息或撤销授权。
+- 未定义或未覆盖的动作、范围或主体必须声明裁决人与拒绝或暂停策略；没有裁决人时直接拒绝。策略只使用有限枚举，缺少声明或值非法时校验失败，没有默认允许回退。
+- Agent 不得以“已经清楚”自判放行，不得改写 Spec 使实现与行为一致，不得以超时自授权。需求、授权或前提失效时，相关等待与在途动作暂停并重新审阅；确认新范围后保留证据，只重做失效依赖，未受影响任务继续。
+- Skill 与工作流指引只负责当前环节的单步提示和操作引导；授权、验收与归档由机器门禁执行。结构校验通过、推理图闭合或测试变绿都不等于人类批准或执行授权。
+
+* 验收与证据
+
+- Spec 场景定义行为契约与必须提供的证明；任务 Acceptance Criteria 说明如何证明并结构化引用 Spec 场景；~Evidence~ 记录保存运行结果、验收标准哈希、记录者与时间；面向人的验收摘要从这些既有数据派生。
+- 任务验收使用独立记录者，记录者须与任务 ~:DRIVER:~ 不同；~tspec~ 校验字段、哈希与引用，~torcho-core~ 检查真实主体、租约、运行隔离与最终授权。
+- 验收标准、运行证据与独立判定分开保存，不新增独立 acceptance 文件或第二份事实源。任务证据可以引用推理实体，但手写证据与正文引用不能替代独立验收。
+
+* 推理记录
+
+- 七类实体为 ~DEF~、~AXIOM~、~LEMMA~、~OBS~、~HYP~、~EXP~、~CONC~；四类关系为 ~FROM~、~ASSUMES~、~BY~、~REFUTES~，均校验来源类型、目标类型与引用完整性。
+- ~DEF~、~AXIOM~、~LEMMA~、~OBS~、~CONC~ 写入后不可变；~HYP~ 与 ~EXP~ 各自拥有独立状态机，任何一方都不直接写对方状态。~OBS~ 类型为 ~anomaly~ 时经 ~REFUTES~ 产生派生失效并要求新 ~HYP~，不直接改写 ~HYP~ 状态。
+- 每个推理实体实例是 Org 节点，结构化属性放在 ~:PROPERTIES:~ 抽屉；标题与正文只供 Agent 阅读，机器只读取抽屉字段与追加事件。每个属性与抽屉键必须有具名 reader，状态、失效、待复验与当前世界状态保持派生，不复制成节点属性，也不默认添加 ~:CREATED_AT:~ 或 ~:UPDATED_AT:~。
+- 区分被观测事实、某次不可变观测记录与当前世界状态。~OBS~ 是类，可以创建多个不可变实例；实例保存观测属性、~:OBSERVED_AT:~、~:SOURCE:~ 与 ~:SCOPE:~，对象或配置有版本时才保存可选 ~:VERSION:~。~:OBSERVED_AT:~ 是观测取得时间，文件修改时间不参与排序或新鲜度判断。
+- 示例：~OBS-1~ 在 ~lab-a/h100-count~ 范围于 ~t1~ 观测到 8 张 H100，一条结论依赖它；~OBS-2~ 在 ~t2~ 对同一范围观测到 4 张。当前状态派生为 ~OBS-2~，旧观测与旧结论保留，依赖 ~OBS-1~ 的结论标记待复验；~lab-b/h100-count~ 范围的结论不受影响。实验环境的 CUDA 或驱动版本写入 ~:VERSION:~，表示被观测对象版本，不表示记录自身 revision。
+- 项目级全局推理实体与 Change 局部增量组成合并视图；~validate~ 在合并图中检查实体与事件 UUID、类型、属性形状、关系目标、悬空引用与全部关系上的循环。
+- 全图结构合法与验收闭合分开判定。验收只从任务与 ~Acceptance Criteria~、按稳定 ~:ID:~ 匹配的 Spec Scenario、以及匹配 ~Evidence~ 的 ~:ACCEPTANCE_DEPENDS_ON:~ 根节点出发，沿支持关系展开；~:REASONING_REFS:~ 只作背景，不进入闭包。未被验收引用的开放假设不阻塞验收或归档。
+- 设计草案提出归档在发布锁内读取最新全局基线，重新执行全图结构、验收闭合与规格/FSM 校验；基线变化、冲突、新反证或待复验依赖在写入可见发布状态前中止。规格、FSM 与推理增量按同一代际一起发布，读者经活动清单解析同一版本；该发布协议尚未实现。
+- 历史反证只追加，不覆盖或删除旧观测、证据与结论。已归档结论被后续反证推翻时保持只读，合并查询把相关依赖派生为失效或待重验；复用该结论的验收被拒绝，直到建立新的有效链。
+
+* 未决实现
+
+- 观测值是否结构化为 ~:VALUE:~ 属性、其命名与必填性，以及日常模式是否一律要求 ~OBS~ 仍待裁定；当前草案允许日常任务只使用自由文本证据。
+- 实验模式的启用点与最低实体集未定；是否要求每个实验任务都覆盖全部七类实体也未定。
+- 需求记录路径、全局推理存储路径与粒度、统一发布清单位置均为候选方案，尚待确认。
+- 未定义情形默认使用 ~reject~ 还是 ~pause~、裁决人由 Change 声明还是项目配置提供，仍待裁定。
+- 多个授权缺口是否扩展为多个并发 ~pending~、Proposal 与 Spec 是否联动确认、统一审阅结构是否适用于所有 Change、是否要求所有新 Change 引用已确认需求，均未定。
+- 可插拔 FSM 与用户自定义校验器尚未引入；未来是否允许插件加载、版本协商与自定义 guard，仍是未决实现。
