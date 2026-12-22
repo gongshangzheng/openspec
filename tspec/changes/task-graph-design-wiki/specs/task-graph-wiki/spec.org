@@ -39,20 +39,20 @@ Wiki 正文 SHALL 唯一来自当前模式已选并实际安装的 ~torcho-core~
 - *WHEN* 用户打开 Wiki 视图
 - *THEN* 页面显示该已安装可执行文件通过 ~hc --version~ 报告的版本、其输出中的 ~contentSha256~ 与正文，不显示发布归档中另一份未安装可执行文件或开发构建的版本
 
-*** Scenario: 安装路径按平台条件选择且不使用归档替代
+*** Scenario: 安装路径按平台条件选择且使用最终安装的 core
 - *GIVEN* macOS 安装脚本在非 root 且安装目录位于 ~$HOME~ 下时安装应用包，其余情况或 Linux 安装独立二进制；Windows 全新安装包含 ~conpty~，更新分支只替换 ~herdr-core.exe~
 - *WHEN* 用户用安装脚本实际安装后打开 Wiki 视图
-- *THEN* 页面显示安装后实际存在的 core 可执行文件版本与摘要；macOS 应用包分支、独立二进制分支与 Windows 各分支均不引用归档中另一份可执行文件
+- *THEN* 页面显示安装后实际存在的 core 可执行文件版本与摘要；macOS 应用包的 ~torcho~ 链接仅在包内存在可运行文件时发布，包内缺少时由安装脚本复制归档中的 ~torcho~ 到 ~$bin/torcho~；macOS 独立二进制分支与 Linux 从归档安装 ~torcho~；Windows 更新分支不复写既有 ~torcho.exe~，页面均使用安装目录中最终存在的 core
 
 *** Scenario: macOS 应用包的链接按实际顺序与条件发布
 - *GIVEN* macOS 应用包分支通过包内 ~--hc-install-bundle~ 安装，且安装目录中已有不属于本安装的 ~hc~、不存在 ~herdr-core~，包内含 ~Contents/MacOS/torcho~
 - *WHEN* 安装完成后检查安装目录
 - *THEN* ~active/Torcho Core.app~ 已被原子替换，~current~ 指向该新包；~hc~ 保持原有入口不被覆盖，~torcho~ 指向包内可执行文件；安装脚本仅在 ~herdr-core~ 不存在时建立指向 ~current/Contents/MacOS/herdr-core~ 的链接，且仅在 PATH 中没有 ~hc~ 且安装目录没有 ~hc~ 时补建相对 ~hc~ 链接
 
-*** Scenario: macOS 应用包缺少 torcho 时不发布 torcho 链接
-- *GIVEN* macOS 应用包分支安装的包内没有 ~Contents/MacOS/torcho~，且安装目录中不存在 ~torcho~
+*** Scenario: macOS 应用包缺少 torcho 时由安装脚本从归档补齐
+- *GIVEN* macOS 应用包分支安装的包内没有 ~Contents/MacOS/torcho~，安装目录中不存在 ~torcho~，而发布归档中存在 ~torcho~
 - *WHEN* 安装完成后检查安装目录
-- *THEN* ~current~ 与 ~hc~ 按实际条件发布，~torcho~ 链接不存在；页面仍从包内 ~herdr-core~ 读取版本与内容，不假定应用包总是发布 ~torcho~ 链接
+- *THEN* ~--hc-install-bundle~ 阶段不发布 ~torcho~ 链接，~current~ 与 ~hc~ 按实际条件发布；安装脚本随后把归档中的 ~torcho~ 复制到 ~$bin/torcho~ 并设为可执行，最终安装目录存在可运行的 ~torcho~；页面仍从包内 ~herdr-core~ 读取版本与内容，不把包内 ~torcho~ 链接当作必然产物
 
 ** Requirement: 显式 active core 参数与路径边界
 
