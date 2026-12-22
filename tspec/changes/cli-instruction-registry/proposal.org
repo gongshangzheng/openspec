@@ -1,0 +1,56 @@
+#+TITLE: Proposal
+
+* Why
+
+产品内置的 Agent 指引目前分散在 CLI 输出字段、工作流模板、schema 文本和 skill 模板中。任务读取命令用 ~hint~、~guidance~、~reminder~ 与 ~roleContract~ 回传下一步，规格与流程命令用 ~instruction~、~syntaxHint~ 与 ~next~ 回传规则，工作流模板和 skill 模板再各自内嵌一份 Org 语法与流程说明。同一类引导在不同入口重复维护，Agent 只能读取完整的字段或整段模板才能确认规则，调用方也难以判断某段文字是产品内置指引、用户内容还是运行数据。
+
+指引长度没有统一计量与展示边界。实测 ~tspec 0.1.0~ 在隔离提交 ~a57e981b~ 中，~tspec task next --start~ 输出的 ~solo~、~planner~、~executor~、~verifier~ 四个 ~roleContract~ 分别为 ~75~、~78~、~90~、~138~ 个英文空白词，单行最多 ~25~、~24~、~19~、~21~ 个英文空白词；六类 ~tspec instructions~ 默认短指引为 ~15–17~ 个英文空白词。这些数字说明现有文本在默认路径上已经可以测量，但产品没有统一的指引注册表，无法在构建时按完整默认指引整体告警，也无法在源位置、键和实测词数之间建立稳定对应关系。
+
+本提案把产品内置的 Agent 指引统一抽象为 ~Instruction~ 并建立注册表。注册表按语义键登记每条指引，调用方按语义键获取短提示与详情；构建时检查完整默认指引的长度并给出告警，不按单行拆分绕过检查，也不改变业务 JSON、权限门禁或人类待决输入。
+
+* What Changes
+
+- 把产品内置的 Agent 指引统一为 ~Instruction~ 类并登记到注册表。每条指引包含稳定语义键、源位置、默认短提示与按需详情；覆盖现有实际指引字段，包括 ~next~、~hint~、~fix~、~guidance~、~roleContract~，以及 ~instruction~、~syntaxHint~、~reminder~ 与工作流模板中的内置指引文本。
+- 注册表按语义键列出指引清单，调用方按语义键读取详情。默认调用返回原地短提示；需要完整规则、模板、上下文或角色契约时再按需展开详情。
+- 拟议 CLI 入口为 ~torcho instruction~，用于列出已注册指引、查看单条指引详情或按当前上下文读取原地短提示。已安装的 ~torcho 0.1.23~ 未提供该子命令；~tspec~ 已有 ~tspec instructions~ 与 ~--full~，提供 artifact、~apply~ 与 ~archive~ 分支的短指引和完整内容。新入口的确切命令形状与现有 ~tspec instructions~ 的迁移关系在 Open Questions 中决定。
+- 跨仓产品各自维护自己的注册表并负责注册内置指引。每个仓库只登记自身产品产生的指引，不要求仓库之间相互安装或共享运行时。
+- 构建时按完整默认指引整体计量并告警，不按单行、单个字段或单个分支拆分绕过检查。告警包含源位置、语义键、实测词数与建议移入详情的提示；超长只告警，不截断文本，不改变业务 JSON 结构，不改变权限门禁，也不改变人类待决输入的内容与展示。
+- 角色关键限制在默认输出中原地保留。~roleContract~ 中决定角色权限、职责边界、禁止操作与独立验收要求的条款不能全部移入详情；只有说明性内容可以移入详情。
+- 计量范围只包含产品内置的 Agent 指引。用户内容、运行数据、~--help~ 输出与按需详情不计入默认指引长度。
+- 默认长度阈值以英文空白词为候选起点，建议超过 ~30~ 个英文空白词时告警；中文字符预算与中英文混排的计量规则留待 Open Questions 决定。当前提案不冻结任何阈值。
+- 需要明确未注册检测的必要性。新增或改造的 CLI 输出若携带 Agent 指引文本，构建或测试应能报告未注册指引，避免注册表与运行时脱节。
+
+* Non-Goals
+
+- 不写 ~design.org~、spec delta 或 ~tasks.org~，不实现运行时代码，不修改 CLI 输出结构、schema、模板或测试。
+- 不新增或移除现有业务命令，不改变任务状态机、权限校验、独立验收规则与人类待决输入。
+- 不把用户内容、运行数据、~--help~ 输出或详情文本纳入默认指引计量。
+- 不要求不同仓库相互安装、共享注册表或统一版本发布节奏。
+- 不通过截断、静默省略或按行豁免来满足长度告警。
+
+* Capabilities
+
+** New Capabilities
+
+- ~cli-instruction-registry~：产品内置 Agent 指引的 ~Instruction~ 模型、语义键注册表、短提示与详情读取，以及构建时整体长度告警和未注册检测。
+
+** Modified Capabilities
+
+当前 ~tspec/specs/~ 为空；本提案只声明新增能力，不修改已有能力。~tspec instructions~ 的现有行为作为背景记录，是否纳入同一能力或保持独立由后续设计决定。
+
+* Impact
+
+- 产品指引来源：~src/commands/task.ts~、~src/core/org-task-editor.ts~、~src/commands/workflow/instructions.ts~、~src/core/artifact-graph/instruction-loader.ts~、~src/core/org-authoring-guidance.ts~、~src/core/change-status-policy.ts~、~src/commands/workflow/role-contract.ts~、~src/integrations/pi/adapter.ts~ 以及 ~src/core/templates/~ 与 ~skills/~ 中的内置指引需要映射到统一语义键。
+- CLI 与输出：新增拟议的 ~torcho instruction~ 入口，同时评估 ~tspec instructions~ 与 ~--full~ 的定位。默认输出保持原地短提示，业务 JSON 字段与人类待决输入不变。
+- 构建与检查：需要在构建或测试阶段按完整默认指引计量并告警，报告源位置、语义键、实测词数与移入详情建议，同时检测运行时输出中未注册的指引文本。
+- 文档与契约：~docs/design-principles-summary.org~、CLI 文档、工作流模板与 skill 模板需要同步记录注册表语义、计量范围与告警边界。其他工作树中的文档摘要改动不属于本提案范围。
+- 跨仓边界：~torcho~、~tspec~ 与其他产品各自注册内置指引；跨仓调用方按语义键读取，不依赖其他仓库安装。
+
+* Open Questions
+
+- 现有 CLI 名称如何收敛：保留 ~tspec instructions~ 与 ~--full~ 并增加注册表查询能力，还是在 ~torcho~ 中新增 ~torcho instruction~ 作为统一入口？两者并存时的职责边界与弃用顺序需要确认。
+- ~torcho instruction~ 的确切命令形状未冻结：列表、单条详情与按上下文读取短提示是采用子命令、参数还是选项，输出文本与 JSON 的字段名如何命名，均待确认。
+- 英文空白词超过 ~30~ 的告警阈值是否采用；中文字符如何计量，中英文混排按词、按字符还是分段计量，预算数值是多少，均待确认。
+- 角色关键限制的原地保留边界如何判定：哪些条款属于权限、职责、禁止操作与独立验收，哪些说明性条款可以移入详情，需要形成可审查的判定规则。
+- 未注册检测的覆盖范围与失败级别如何确定：构建时阻断、测试失败还是告警，以及如何识别动态拼接的指引文本，均待确认。
+- 与现有 ~tspec/changes/task-tree-and-cli-slimming~ 中 ~tspec instructions~ 短指引方案的关系待确认：两者是合并为同一能力，还是由本变更在其后扩展注册表与计量规则。
