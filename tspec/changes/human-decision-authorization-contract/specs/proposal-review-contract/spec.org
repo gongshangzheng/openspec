@@ -1,0 +1,76 @@
+#+TITLE: Proposal 人工审阅契约规范增量
+
+* Purpose
+
+定义需求量澄清与多个 Change 映射、Proposal 与 Design 方案章节的人工审阅字段、版本确认与流程提示行为。
+
+* ADDED Requirements
+** Requirement: Proposal 审阅字段与内容版本确认
+Proposal SHALL 结构化表达变更意图、范围、请求的权限或授权需求与验收方式。人类对 Proposal 的确认 SHALL 绑定被确认内容的稳定哈希或等价版本标识；内容变化导致版本标识变化时，旧确认 SHALL 标记为过期并要求重新确认。机器结构校验通过 SHALL NOT 自动产生或替代人类确认；~tspec~ 侧确认记录仅作为流程与审阅记录，不构成执行授权，执行授权由 ~torcho-core~ 或可信通道检查。
+
+*** Scenario: 确认绑定版本且文本变化后过期
+- *GIVEN* 一份 Proposal 已被人工确认并记录其版本哈希
+- *WHEN* 用户或 Agent 修改 Proposal 的意图、范围、权限或验收文本
+- *THEN* 新文本计算出的版本标识与原确认不一致，旧确认被标记为过期，下一步提示要求重新确认新版本
+
+*** Scenario: 结构合法但未确认时不能视为已批准
+- *GIVEN* Proposal 包含全部必填审阅字段且结构校验通过，但没有对应版本的人工确认记录
+- *WHEN* 查询该 Proposal 的审阅状态或下一步
+- *THEN* 输出报告该版本待确认，不将机器校验通过显示为人类已批准
+
+*** Scenario: 缺少审阅字段的 Proposal 校验失败
+- *GIVEN* Proposal 缺少意图、范围、权限请求或验收中的必填结构化字段
+- *WHEN* 执行 Proposal 或 Change 校验
+- *THEN* 校验报告缺失字段并失败，不写入默认值或旧格式兼容结果
+
+** Requirement: 需求澄清先于 Change 与一个需求映射多个 Change
+需求澄清 SHALL 先于 Change 创建：Agent 从人类意图提炼需求、信息来源与授权缺口并记录澄清结果，然后才能创建 Change。同一需求 MAY 拆分为多个 Change，每个 Change SHALL 独立声明范围、权限需求与验收；系统 SHALL NOT 假定一个需求只能对应一个 Change，也 SHALL NOT 在需求澄清完成前自动创建 Change。
+
+*** Scenario: 需求澄清先于 Change
+- *GIVEN* 用户给出尚未澄清的需求描述
+- *WHEN* Agent 进入规划阶段
+- *THEN* Agent 先整理需求、信息来源与授权缺口并记录澄清结果；在澄清结果存在前不创建 Change
+
+*** Scenario: 一个需求产生多个 Change
+- *GIVEN* 一个已澄清需求包含多个可独立验收的范围
+- *WHEN* 规划拆分为多个 Change
+- *THEN* 每个 Change 独立记录范围、权限需求与验收，并可追溯到同一需求；不要求把它们压缩成单个 Change
+
+** Requirement: Design 方案章节使用通用名称
+Design 中承载方案的章节 SHALL 使用通用名称“方案”，不限定为技术实现方案；Proposal、Design、Spec 与 Skill 指引 SHALL 使用同一名称，使质性、流程性与技术性变更都可在该章节描述方案。
+
+*** Scenario: 非技术变更填写方案章节
+- *GIVEN* 一个流程或质性研究类 Change
+- *WHEN* Agent 读取 Design 指引或编写 Design
+- *THEN* 使用通用“方案”章节名称，不要求提供技术实现细节
+
+*** Scenario: 模板与指引名称一致
+- *GIVEN* 后续实现更新 Design 模板或生成指令
+- *WHEN* 检查指引与生成产物
+- *THEN* 方案章节统一显示为“方案”，不残留“技术方案”命名要求
+
+** Requirement: 按当前环节只提示下一步与反复对话更新
+~tspec status~、~tspec instructions~ 与工作流指引 SHALL 按当前环节只提示一个下一步动作。存在未决决策、授权缺口、过期确认或阻塞校验时，~next~ SHALL 优先指向对应裁决、暂停或重新确认入口；人类与 Agent 可反复对话调研、发现缺口并更新草案，更新后按新版本重新计算下一步，不预先展开多步流程清单。
+
+*** Scenario: 待确认时只提示确认入口
+- *GIVEN* Proposal 字段完整但待人工确认，且同时存在后续 Spec 计划
+- *WHEN* 读取当前 ~next~ 指引
+- *THEN* ~next~ 只指向 Proposal 当前版本的确认或待决入口，不提示同时编写后续 Spec
+
+*** Scenario: 对话更新草案后下一步随当前环节变化
+- *GIVEN* 人类与 Agent 在对话中修改 Proposal 范围并产生新版本
+- *WHEN* 再次读取 ~next~ 或状态
+- *THEN* 指引反映新版本的当前环节，旧版本确认不再放行，后续步骤不被提前展开
+
+** Requirement: 个人交互边界与 MyConf 分工
+~tspec~ SHALL NOT 内置个人问卷、偏好采集、画像或性格评测字段与流程；个人交互、偏好与问卷边界归 ~MyConf~ 等外部个人交互层。Proposal 只记录与变更相关的意图、范围、权限请求、验收与裁决信息。
+
+*** Scenario: Proposal 不要求个人问卷字段
+- *GIVEN* 创建或校验任意 Proposal
+- *WHEN* 校验器检查结构
+- *THEN* 它不要求且不生成个人问卷、隐私偏好或画像字段；个人交互内容保持在 ~tspec~ 工件之外
+
+*** Scenario: 记录个人偏好信息不作为审阅前提
+- *GIVEN* 一个未采集任何个人偏好或问卷数据的 Change
+- *WHEN* 人类审阅 Proposal 并记录意图、范围、权限与验收确认
+- *THEN* 审阅流程可以完成，不因缺少个人问卷数据而阻塞

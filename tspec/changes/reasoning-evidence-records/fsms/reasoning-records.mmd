@@ -1,0 +1,49 @@
+%% tspec-fsm: mode=full target=reasoning-records
+stateDiagram-v2
+    state "Hypothesis Open" as HYP_open
+    state "Hypothesis Testing" as HYP_testing
+    state "Hypothesis Confirmed" as HYP_confirmed
+    state "Hypothesis Refuted" as HYP_refuted
+    state "Hypothesis Inconclusive" as HYP_inconclusive
+    state "Hypothesis Deferred" as HYP_deferred
+    state "Experiment Planned" as EXP_planned
+    state "Experiment Running" as EXP_running
+    state "Experiment Completed" as EXP_completed
+    state "Experiment Archived" as EXP_archived
+    state "Experiment Aborted" as EXP_aborted
+
+    note right of HYP_open
+        HYP changes only through its own events; EXP writes never mutate HYP.
+    end note
+    note right of HYP_testing
+        confirm and refute require a completed, non-archived EXP via BY.
+        An OBS anomaly REFUTES marks derived invalidation and requires a new HYP;
+        it does not directly perform the HYP refute event.
+    end note
+    note right of HYP_confirmed
+        Terminal states reject every further state event. The unlabeled edge to [*]
+        is the terminal marker, not a transition event.
+    end note
+    note right of EXP_completed
+        EXP has no separate failed state: a failed run ends as aborted with a
+        reason, while a completed experiment may carry a negative result.
+    end note
+
+    [*] --> HYP_open : create_hypothesis / append_record
+    HYP_open --> HYP_testing : begin_test [plan_or_exp_present] / record_testing
+    HYP_testing --> HYP_confirmed : confirm [completed_non_archived_exp] / append_confirmation
+    HYP_testing --> HYP_refuted : refute [completed_non_archived_exp] / append_refutation
+    HYP_testing --> HYP_inconclusive : mark_inconclusive [reason_non_empty] / append_inconclusive
+    HYP_testing --> HYP_deferred : defer [reason_non_empty] / append_deferred
+    HYP_confirmed --> [*]
+    HYP_refuted --> [*]
+    HYP_inconclusive --> [*]
+    HYP_deferred --> [*]
+
+    [*] --> EXP_planned : create_experiment / append_record
+    EXP_planned --> EXP_running : start_experiment [plan_valid] / record_start
+    EXP_running --> EXP_completed : complete_experiment [result_present] / append_result
+    EXP_running --> EXP_aborted : abort_experiment [reason_non_empty] / append_abort
+    EXP_completed --> EXP_archived : archive_experiment [completed] / append_archive
+    EXP_archived --> [*]
+    EXP_aborted --> [*]

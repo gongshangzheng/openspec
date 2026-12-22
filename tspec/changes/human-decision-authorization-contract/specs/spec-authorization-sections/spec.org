@@ -1,0 +1,50 @@
+#+TITLE: Spec 授权与验收章节规范增量
+
+* Purpose
+
+定义 Spec 正式表达需求、约束、已知信息、授权需求与验收的结构及事实不授权规则。
+
+* ADDED Requirements
+** Requirement: Spec 正式章节结构
+Spec SHALL 在保留 Requirement 与 Scenario 规范语法的基础上，结构化表达约束、已知信息、授权需求与验收。每条规范需求或约束 SHALL 使用 ~SHALL~ 或 ~MUST~ 等规范语句并包含至少一个带触发与结果的场景；已知信息 SHALL 记录事实或推理记录引用及其来源；授权需求 SHALL 说明动作、资源、范围、所需批准者、授权依据来源，以及未定义情形的裁决者与拒绝或暂停策略。
+
+*** Scenario: 完整 Spec 章节通过校验
+- *GIVEN* 一份 Spec 包含需求与场景、约束、已知信息、授权需求与验收章节，所有规范条目均带场景
+- *WHEN* 执行 Spec 或 Change 严格校验
+- *THEN* 校验通过，并保留各章节的结构化内容供查询与人工审阅
+
+*** Scenario: 规范条目缺少场景或已知信息缺少来源
+- *GIVEN* 某条需求或约束没有场景，或某条已知信息没有来源引用
+- *WHEN* 执行严格校验
+- *THEN* 校验报告缺失并失败，不写入默认场景或编造来源
+
+** Requirement: 事实不授权与未定义情形的裁决策略
+已知信息、证据记录、推理实体、测试结果、机器校验通过、Agent 声明式输入以及 ~tspec~ 的 ~decisions.yaml~/~approver~ 流程记录 SHALL NOT 授予或替代执行授权。授权需求必须引用由 ~torcho-core~ 或可信批准通道拥有的授权依据；~tspec~ 只校验需求字段与引用形状，不认证批准者或校验真实权限范围，最终权限由 ~torcho-core~ 或可信通道按动作、资源、范围与所需批准者检查。未定义或未被覆盖的动作、范围或主体 SHALL 在 Spec 或 Proposal 中声明裁决者，并选择显式拒绝或暂停策略；缺少裁决者或策略，或策略值不在允许的有限集合内时，校验 SHALL 拒绝；系统 SHALL NOT 提供默认允许回退。
+
+*** Scenario: 已知信息与通过证据不产生授权
+- *GIVEN* Spec 的已知信息引用了已确认推理实体与通过的验收证据，但没有 ~torcho-core~ 或可信通道的对应授权依据
+- *WHEN* 请求执行需要授权的动作
+- *THEN* 这些事实与证据不被视为授权，~tspec~ 呈现授权需求与缺口状态，最终由 ~torcho-core~ 拒绝或暂停
+
+*** Scenario: Agent 声明或写入 decisions.yaml 不构成授权
+- *GIVEN* Agent 在 ~decisions.yaml~ 或 Proposal/Spec 文本中写入 ~approver~、~Authorization Need~ 或批准声明，但没有可信授权依据
+- *WHEN* 请求执行该动作
+- *THEN* ~tspec~ 不把该声明视为授权，~torcho-core~ 或可信批准通道拒绝或暂停执行
+
+*** Scenario: 未定义情形缺少裁决者或策略时校验失败
+- *GIVEN* 授权需求声明了动作但未声明裁决者或未声明拒绝或暂停策略
+- *WHEN* 执行严格校验或准备进入执行阶段
+- *THEN* 校验报告缺失并失败，不产生默认允许或静默跳过
+
+*** Scenario: 未定义情形按声明暂停或拒绝
+- *GIVEN* 授权需求声明了裁决者并选择 ~pause~ 或 ~reject~ 策略
+- *WHEN* 遇到该授权需求未定义的请求
+- *THEN* 系统按声明暂停并指出裁决者，或直接拒绝请求，不继续执行该动作
+
+** Requirement: 授权需求绑定已批准版本
+授权需求 SHALL 关联其依赖的已批准 Proposal 或 Spec 版本标识与授权依据来源；被依赖的规范内容变化后，原确认与授权需求评估 SHALL 标记为过期或要求重新确认，直到新版本完成确认并由 ~torcho-core~ 或可信通道重新授权。
+
+*** Scenario: 授权依赖版本变化后需要重新确认
+- *GIVEN* 一项授权需求引用了版本 ~v1~ 的已批准 Spec
+- *WHEN* Spec 的授权范围或需求内容修改产生版本 ~v2~
+- *THEN* ~v1~ 的批准不再用于放行 ~v2~，状态报告过期并指向重新确认；未确认期间相关执行暂停或被拒绝

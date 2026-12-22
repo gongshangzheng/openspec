@@ -1,0 +1,170 @@
+#+TITLE: Design 草案：可追溯推理实体与证据记录模型
+#+STATUS: draft-awaiting-owner-review
+
+* Context
+
+本设计承接 ~tspec/changes/reasoning-evidence-records/proposal.org~，状态为待主人审阅的草案，尚未冻结。它记录现状核查结论、已确认原则与建议方案，所有未定项留在 Open Questions，不提前定稿。本 Change 的 ~specs/~、~fsms/~ 与 ~tasks.org~ 同为供主人审阅的规划草案，用于检验一致性与验收可验证性；未决项不作为冻结契约，待主人批准后才进入实现。
+
+现状核查（~tspec~ 0.1.0，~main~ 提交 ~217fed0a~，实际安装入口为 ~/opt/homebrew/bin/tspec~ 指向 ~/Volumes/LEGION_PSSD/code/torcho-spec/bin/tspec.js~）：
+
+| 关注点 | 当前实现证据 | 结论 |
+|---|---|---|
+| 任务状态与进度 FSM | ~src/core/parsers/org-tasks.ts:51~ 定义 ~TODO~、~DOING~、~VERIFY~、~WAITING~、~DONE~、~CANCELLED~、~ABORTED~ | 已支持任务进度，不承载 ~HYP~ 或 ~EXP~ 状态 |
+| 记录写读 | ~src/core/org-task-editor.ts:1816-1848~ 追加证据记录；~src/core/parsers/org-tasks.ts~ 解析任务属性与段落；实测自定义 :HYP:/:FROM: 属性只以通用属性原样显示 | 通用 Org 属性可存文本，无实体类型、引用或状态语义 |
+| evidence | ~src/core/org-task-evidence.ts:362-400~ 计算验收标准哈希并识别 ~missing_evidence~、~stale_evidence~、~latest_not_pass~、~verified_pass~ | 只做同一任务验收标准的证据新鲜度判断 |
+| verify | ~src/core/org-task-editor.ts:2235-2440~ 的 ~submit~、~accept~、~reject~；~tspec task done~ 已移除；~src/commands/task.ts:256~ 输出独立验收提醒 | 任务验收路径已闭合，运行期主体隔离由 ~torcho-core~ 执行 |
+| 依赖失效 | ~src/core/org-task-editor.ts:2706-2812~ 重开任务只返回 ~dependentTaskIds~；实测下游任务仍保持 ~DONE~ 且原有 ~verified_pass~ 记录保留 | 仅有依赖阻塞与影响报告，没有结论级失效传播 |
+| 状态维护 | ~src/core/org-task-editor.ts~ 提供 ~start~、~submit~、~accept~、~reject~、~cancel~、~abort~、~unstart~、~reopen~；实测 ~task done~ 返回 ~task_done_removed~ | 进度维护完整，与科学实体状态无关 |
+| 推理实体与关系 | 在 ~src~、~schemas~、~tspec~、~docs~、~skills~、~test~ 中检索 ~DEF~、~AXIOM~、~LEMMA~、~OBS~、~HYP~、~CONC~ 无定义；~:ASSUMES:~、~:REFUTES:~、~:BY:~ 无实现，~FROM~ 仅用于需求 ~RENAMED~ | 七类实体与四类关系均为缺失，不能从通用属性名称推断为已支持 |
+| tspec 与 core 边界 | ~torcho-core~ 的 ~crates/herdr-core/src/skill/boundaries.org:126~ 说明 ~tspec~ 负责规格、任务树、依赖、状态与证据，~torcho~ 负责运行与工作区；~verify_state.rs:43-70~ 与 ~authority.rs:844-878~ 强制独立验收与授权 | 静态结构与记录归 ~tspec~，真实主体、租约、执行授权与运行证据归 ~torcho-core~ |
+| Agent 引导与 next | ~schemas/spec-driven-org/schema.yaml:5-95~ 提供 artifact 指令；~src/core/templates/workflows/propose.ts~ 与 ~apply-change.ts~、~verify-change.ts~ 提供工作流；~src/core/change-status-policy.ts:130-152~ 计算 ~next~ | 当前未要求从人类意图提取授权缺口，执行读取全部 ~contextFiles~ 包括 Proposal，待补充入口 |
+
+已确认原则：
+
+- 任务 FSM 只管理进度；推理记录承载可追溯事实，跨 Change 复用。
+- ~DEF~、~AXIOM~、~LEMMA~、~OBS~、~CONC~ 不可变；~HYP~ 与 ~EXP~ 各自拥有独立状态机；~EXP~ 不直接改写 ~HYP~；终态无普通出口。
+- 反证保留旧证据并标记依赖结论待复验；失败、中止、反驳记录保留；不静默覆盖。
+- 项目级全局推理实体与 Change 局部增量合并校验，归档前对最新基线重验，随规格与 FSM 发布。
+- 区分全图结构合法、验收所依赖的推理链闭合与非验收假设开放；只有验收依赖的链需要闭合，其他假设可保持开放并随全局实体并入。
+- 事实不授权；未定义情形必须有裁决者与拒绝或暂停策略；执行授权由 ~torcho-core~ 最终检查；个人问卷不内置；验收信息复用既有持久化。
+
+* Architecture & Module Breakdown
+
+** 职责边界
+
+| 层 | 拥有的内容 | 不拥有的内容 | 代码或文档证据 |
+|---|---|---|---|
+| ~tspec~ 规划与静态校验 | Proposal、Spec、Design、FSM 与 Change 局部增量；任务树、任务进度、任务 Acceptance Criteria、~Evidence~ 记录、~decisions.yaml~ 未决与历史 | worktree、租约、worker 进程、真实主体身份、执行授权、运行验收命令执行 | ~src/core/parsers/org-structure.ts:131-145~、~src/core/validation/validator.ts:1404-1448~、~src/core/change-decisions.ts:108-145~、~boundaries.org:126~ |
+| ~torcho-core~ 运行与授权 | principal 身份、工作区与租约、派发准入、验收命令执行结果、运行记录与最终授权 | 规格与任务正文、推理记录语义、离线静态状态闭合 | ~crates/herdr-core/src/orchestration/verify_state.rs:43-70~、~authority.rs:844-878~、~report.rs:225-470~ |
+| 人类决策与审阅 | 对意图、范围、权限请求与验收的批准、拒绝或暂停；授权缺口的裁决者与策略 | 运行时权限实现、个人问卷或画像 | 关联提案 ~human-decision-authorization-contract~ |
+
+** 建议的数据模型（待审阅）
+
+- 推理记录建议保存为 Org 结构化字段，使用工具生成 UUID 作为身份，引用只保存 UUID，显示名只作标签。类型与关系放在 ~:PROPERTIES:~ 抽屉中，单值选择用 Property，多成员用重复属性或关系字段；正文只作解释，不参与机器判断。候选键为 ~:TYPE:~、~:ATTR:~、~:FROM:~、~:ASSUMES:~、~:BY:~、~:REFUTES:~。
+- 全局记录建议放在项目规划根的 ~tspec/reasoning/~（候选布局，待主人确认）；Change 局部增量建议放在 Change 目录的推理增量文件。读取与校验时合并全局基线与当前有效增量；归档时把增量发布到全局存储，同时保留原 Change 快照。
+- 实体使用稳定 ~:ID:~ UUID，创建后不可更换；每次状态转换、证据追加或关系追加生成独立的仅追加事件记录，事件拥有独立 UUID、递增 revision 并通过实体 UUID 引用所属实体。实体创建 UUID 重复、事件 UUID 重复、缺失、无效、悬空引用或旧格式输入直接报错，不提供覆盖式编辑或旧格式回退。
+- ~DEF~、~AXIOM~、~LEMMA~、~OBS~、~CONC~ 的内容不修改；新观测以新实体 UUID 追加，并保存取得时刻、适用范围与替代或来源关系；当前世界状态由最新适用 ~OBS~ 派生。待复验或失效是合并视图的派生状态，不写回不可变记录；若实现缓存派生结果，缓存绑定来源哈希且不得作为权威来源。
+- 任务只通过引用连接到证据记录，例如任务 ~Evidence~ 记录中的引用字段指向推理实体 UUID；任务进度变化不直接改写推理实体状态，推理实体失效也不自动改写任务状态。
+
+** 候选机制：可变的当前状态与不可变 OBS
+
+本候选尚未确认，不作为本阶段规范要求。~OBS~ 定义为某时刻、某范围内取得且不可改写的观测记录；当前世界状态不保存为可覆盖的事实实体，而由最新适用的 ~OBS~ 派生成快照或声明；~CONC~ 保存有效范围、依赖与所依据事实。新 ~OBS~ 替代适用于某范围的事实后，受影响结论进入待复验，旧 ~OBS~ 与旧证据保留供追溯。
+
+例如实验室 H100 数量由某次清点取得，应作为带时间与范围的观测记录；后续清点追加新 ~OBS~ 并在当前状态快照中替代旧值，历史观测仍保留。CVPR 截止时间属于外部会议规则或约定，需要区分长期约定与当时版本；规则更新时追加新的约定或来源记录，不就地改写旧的当时记录。两类例子都要求记录时间、来源与适用边界。主人尚未决定是否采用该候选机制；本设计不新增可变事实类型，也暂不写入 FSM 或规范要求。
+
+** 最小 FSM 草案（未冻结）
+
+任务进度 FSM 保持现行定义不变。新增的两台机器只管理 ~HYP~ 与 ~EXP~；其余五类实体作为不可变记录，没有状态转换。下表与 ~fsms/reasoning-records.mmd~ 构成已约定的最小迁移矩阵；其他 state x event 组合明确拒绝且不写文件。到 ~[*]~ 的终止边只是终止标记，不是可调用事件。
+
+#+BEGIN_SRC text
+HYP: [*] --> open --> testing --> confirmed | refuted | inconclusive | deferred
+EXP: [*] --> planned --> running --> completed | aborted
+     completed --> archived
+#+END_SRC
+
+| 机器 | 事件 | 起点到终点 | guard | effect |
+|---|---|---|---|---|
+| HYP | begin_test | open -> testing | 存在关联的 ~EXP~ 或显式测试计划 | 追加测试开始事件，不改写 ~EXP~ |
+| HYP | confirm | testing -> confirmed | 经 ~BY~ 绑定 ~completed~ 且非 ~archived~ 的 ~EXP~ | 追加确认事件，保留历史 |
+| HYP | refute | testing -> refuted | 经 ~BY~ 绑定 ~completed~ 且非 ~archived~ 的 ~EXP~ | 追加反驳事件，触发派生失效 |
+| HYP | mark_inconclusive | testing -> inconclusive | 非空原因 | 追加不确定事件，终态 |
+| HYP | defer | testing -> deferred | 非空原因 | 追加暂缓事件，终态 |
+| EXP | start | planned -> running | 前置条件满足且单变量声明可查 | 追加开始事件与配置 |
+| EXP | complete | running -> completed | 运行结果与产物引用存在 | 追加结果事件，可被 ~HYP~ 引用 |
+| EXP | abort | running -> aborted | 非空失败或中止原因 | 追加失败记录，终态 |
+| EXP | archive | completed -> archived | 记录处于 ~completed~ | 追加归档事件，终态 |
+| 任一 | 其他事件 | 明确 rejection | 任一 state x event 未列出 | 拒绝且不写文件，保持原状态 |
+
+~EXP~ 不设独立 ~failed~ 状态：失败或中止运行以 ~aborted~ 记录原因；~completed~ 可记录负结果并作为反驳证据。~OBS~ 的 ~anomaly~ 通过 ~REFUTES~ 指向 ~HYP~ 时，只产生派生待复验或失效并要求新 ~HYP~，不直接执行 ~HYP~ 的 ~refute~ 事件；若要更新 ~HYP~ 状态，仍须经 ~BY~ 绑定有效的 ~completed~ 非 ~archived~ ~EXP~。
+
+后台影响：写入 ~OBS~ 的 ~anomaly~、~REFUTES~ 关系、~HYP~ 反驳或 ~EXP~ 失败（~aborted~ 或负结果）时，系统在同一事务内重算当前合并视图中的反向依赖闭包，把依赖记录在派生状态中标记为待复验或失效，不修改不可变记录；旧记录与事件保留，不删除、不静默替换。该影响只影响全图结构状态与验收依赖闭包判定，不启动额外调度器，不改变任务 FSM 状态，也不替代 ~torcho-core~ 的授权检查。验收只拒绝依赖闭包未闭合的调用；其他开放假设不阻塞验收或归档。
+
+** 验收依赖追溯字段与根节点
+
+验收依赖必须有机器可解析的根节点；仅正文 prose 不参与判定。本草案定义以下结构化属性（最终字段名可随实现评审微调，但语义保留）：
+
+- ~:ACCEPTANCE_DEPENDS_ON:~：放在任务属性抽屉、任务 ~Acceptance Criteria~ 标题、Spec Scenario 标题或 ~Evidence~ 记录属性上，值为逗号分隔的推理实体 UUID；这些 UUID 是验收依赖根节点。
+- ~:REASONING_REFS:~：放在任务、Spec Scenario 或 ~Evidence~ 记录上，值为背景引用 UUID；只用于展示与查询，不进入验收闭包，也不阻塞验收。
+- 验收依赖闭包从任务与 ~Acceptance Criteria~、被任务引用的 Spec Scenario，以及当前验收标准哈希匹配的 ~Evidence~ 记录中声明的 ~:ACCEPTANCE_DEPENDS_ON:~ 合并成根集合，沿 ~FROM~、~ASSUMES~、~BY~ 支持关系展开；任何 ~REFUTES~ 指向链上记录时产生派生失效或反证状态。~FROM~、~ASSUMES~、~BY~、~REFUTES~ 等全部关系上的循环都归全图结构错误；闭包中的悬空、类型不匹配或未闭合根均拒绝验收。
+- 任务未声明任何 ~:ACCEPTANCE_DEPENDS_ON:~ 且匹配的 Scenario/Evidence 也未声明时，保持现行日常验收；一旦出现结构化验收依赖，~task accept~ SHALL 检查闭合。
+
+** 两个记录尺度**
+
+- 日常最小记录：沿用现有任务验收标准与 ~Evidence~ 记录；证据正文可以引用可追溯编号，但不强制要求 ~DEF~、~HYP~、~EXP~ 实体，也不强制要求 ~OBS~。该模式继续支持 ~task submit~、~task accept~ 与 ~task reopen~。
+- 实验任务按需展开：在 Change 或任务声明实验模式后启用完整实体与关系校验；验收所依赖的链必须闭合，未被验收引用的其他假设允许保持开放并随全局实体并入。两种模式共用同一记录解析器，不建立两套存储或兼容读取。
+- 全图结构校验与验收依赖闭合分开报告：全图校验覆盖全部记录的引用、类型、状态与循环；验收闭合只沿被任务 Acceptance Criteria、Spec 场景或 CONC 引用的依赖遍历，输出闭合、待复验、反驳或循环等原因。
+
+** Evidence 手写、实体引用与独立验收现状
+
+- 现行 ~Evidence~ 解析只读取 Org 结构与属性：~RESULT~ 取值 ~pass~、~fail~、~partial~、~blocked~、~reopened~，~CRITERIA_SHA256~ 为 64 位十六进制，另读取 ~RECORDED_AT~、~RECORDER~、~STAGE~ 与 ~VERIFICATION_MODE~（~src/core/org-task-evidence.ts:288-359~）。正文自由书写，CLI 追加记录（~src/commands/task.ts:1363-1491~、~src/core/org-task-editor.ts:1816-1848~）。人工直接写入符合上述属性和哈希的 ~Evidence~ 段落会被读取；~tspec~ 不校验写入者身份或签名，所以“手写 Evidence 被接受”是现状，不是独立验收。
+- 任务进度验收仍由状态机完成：~DOING~ 经 ~task submit~ 进入 ~VERIFY~，~task accept --recorder~ 在记录者非空且与 ~:DRIVER:~ 不同、验收标准存在、前置就绪时写入绑定当前哈希的 ~pass~ 并置 ~DONE~，~task reject~ 写入 ~fail~ 并回到 ~DOING~（~src/core/org-task-editor.ts:2235-2434~、~src/core/org-task-evidence.ts:455-485~）。运行期真实主体隔离、工作区清洁与授权由 ~torcho-core~ 检查（~torcho-core crates/herdr-core/src/orchestration/verify_state.rs:43-70~、~authority.rs:844-878~）。
+- 现行 Evidence 引用推理实体的能力：缺失。当前没有引用 ~OBS~、~HYP~、~EXP~ 或其他实体的结构字段，也不检查被引用实体状态；任务验收只检查验收标准哈希与存在性。本草案定义 ~:ACCEPTANCE_DEPENDS_ON:~ 作为验收依赖根引用，~:REASONING_REFS:~ 作为背景引用；只有结构化引用参与机器判定，正文中的名称或 UUID 文本不参与。结构化验收依赖存在时，验收只要求依赖闭包闭合，其他开放假设不阻塞；没有验收依赖引用的日常任务保持现有验收流程。手工 Evidence 与 CLI Evidence 均可携带结构化引用，但仍不替代 ~task accept~ 的独立记录者字段与 ~torcho-core~ 运行期检查。
+- 独立验收的可选扩展方案：候选方案 A 保持现状，只在解析和查询层显示引用实体的待复验或失效状态，独立验收仍按现行字段检查；候选方案 B 在任务或 Change 声明验收依赖推理记录时，~task accept~ 额外拒绝验收依赖未闭合或过期的任务，仍不做主体认证。建议采用 B 的条件触发方式，避免给日常任务增加流程；具体字段、是否默认 B 以及是否强制某类实体仍列在 Open Questions。另一个可选方案是让 ~torcho-core~ 读取 ~tspec~ 只读查询并在运行验收前拒绝无效链；该方案涉及跨仓库接口，暂不纳入本提案，只作后续候选。
+
+** 验收信息分层与复用
+
+- Spec 验收要求：~specs/<capability>/spec.org~ 的 Requirement 与 Scenario，表达行为契约和必须提供的证明；~verify-change.ts:60-74~ 已要求把 Acceptance Criteria 当作如何证明的指针，并联合核对实现 diff、匹配 Spec 场景与独立验证证据。
+- 任务 Acceptance Criteria：~tasks.org~ 叶任务的 ~Acceptance Criteria~，写验证命令、检查项与对应 Spec 场景引用；由现有 ~tspec task~ 维护。
+- 运行验收记录：~tasks.org~ 的 ~Evidence~ 条目（~src/core/org-task-editor.ts:1816-1848~）保存 ~RESULT~、~CRITERIA_SHA256~、~RECORDED_AT~、~RECORDER~；~torcho-core~ 的运行记录保存验收命令执行事实（~crates/herdr-core/src/orchestration/report.rs:225-470~）。
+- 面向人类的验收摘要：从上述 Spec 场景、任务 Acceptance Criteria、任务证据与运行记录派生的只读输出；不新增 acceptance 文件，不复制第二份验收事实。
+
+** 拟改入口与引导示例
+
+| 拟改入口 | 计划改动 |
+|---|---|
+| ~schemas/spec-driven-org/schema.yaml:5-95~ | Proposal 指令要求先提炼需求、信息来源与授权缺口；Spec 指令加入正式验收与授权需求章节；任务指令明确任务 AC 与推理记录引用；~next~ 优先级说明 |
+| ~schemas/spec-driven-org/templates/proposal.org~、~spec.org~ | 在保留现有必填标题的前提下增加结构化审阅与授权字段，避免复制验收文件 |
+| ~src/core/parsers/org-structure.ts~、~src/core/validation/validator.ts~ | 解析与校验 Proposal/Spec 结构化章节、推理增量与合并视图、草稿合法与链闭合校验 |
+| ~src/core/org-task-evidence.ts~、~src/core/org-task-editor.ts~ | 任务证据引用推理记录 UUID；保留现有标准哈希与独立验收检查；不自动把任务状态映射为实体状态 |
+| 新增推理记录核心模块与 ~src/commands/~ 入口 | 读写追加、稳定实体 UUID 与独立事件 UUID/revision、状态转换、合并校验、派生失效闭包查询与原子发布；具体命令名与输出形状在主人确认后设计 |
+| ~src/core/templates/skill-templates.ts~ 与技能生成链 | Skill 真源为 ~getTspecSkillTemplate~（~src/core/templates/skill-templates.ts:14-68~），经 ~pnpm build~ 与 ~pnpm generate:skills~ 生成 ~skills/tspec/SKILL.md~（~scripts/generate-skillssh.mjs:3-45~、~test/core/templates/skillssh-parity.test.ts:20-37~ 强制 parity）；安装副本由 ~tspec init~ 或 ~tspec update~ 刷新（~src/core/init.ts:1159~、~src/core/update.ts:223-232~）。不得直接把生成产物当作真源修改 |
+| ~src/core/archive.ts:256-330~、~src/core/specs-apply.ts~ | 归档在独占锁内读取最新基线，验证全图结构、验收依赖闭合与规格/FSM，随后通过暂存与单次原子清单替换发布推理增量；开放的非验收假设允许并入 |
+| ~src/core/templates/workflows/propose.ts~、~apply-change.ts~、~verify-change.ts~、~continue-change.ts~ | 规划阶段提取需求、信息来源与授权缺口；执行阶段读取已批准 Spec 场景与有效 delta，Proposal 作为背景；验证读取推理链闭合状态 |
+| ~src/core/change-status-policy.ts:130-152~、~src/core/artifact-graph/instruction-loader.ts~、~src/commands/workflow/status.ts:314-331~、~src/commands/workflow/instructions.ts~ | ~next~ 在存在未决决策、授权缺口或待复验结论时优先指向裁决、暂停或重验入口 |
+| ~src/core/change-decisions.ts~、~src/commands/decide.ts~ | 复用 ~decisions.yaml~ 的 ~pending~ 与 ~history~ 记录人工决定、裁决者与原因；关联提案扩展授权字段 |
+
+一行引导示例：
+
+- 规划：~先完成需求澄清并提炼需求、信息来源与授权缺口，再创建 Change；同一需求可产生多个 Change，Proposal 背景与待确认范围随后编写；事实记录不构成授权。~
+- 执行：~执行只读已批准的 Spec 场景与当前有效 delta；Proposal 仅作背景；证据引用可追溯记录，未决授权缺口暂停并交裁决者。~
+- ~next~：~Next: tspec decide <slug> --change "<name>" --reason "<why>" 补齐未决授权缺口。~
+
+** 人类审阅现状与最小调整（详见关联设计草案）
+
+实际生效的模板由 ~tspec templates~ 解析到包内置的 ~schemas/spec-driven-org/templates/~（本仓与安装副本一致）；Proposal 模板只有 ~Why~、~What Changes~、~Non-Goals~、~Capabilities~、~Impact~、~Open Questions~，Design 模板只有 ~Context~、~Architecture & Module Breakdown~、~Technical Trade-offs~、~Risks & Boundaries~。现有 instructions 与 Skill 只要求提案解释原因与范围、Spec 保留需求和场景，~next~ 目前只从待决决策、待写 artifact 与 apply 三个阶段中选一步。与人类审阅需求的差距、逐条行号和小调整方案记录在 ~tspec/changes/human-decision-authorization-contract/design.org~，本变更只复用其中的版本确认与授权边界，不重复定义问卷或决策字段。
+
+** 并发归档原子提交协议（草案）
+
+为避免两个归档同时通过校验后的竞态和不完整回滚，本草案把发布协议固定为：
+
+1. 在项目级推理存储取得独占锁（原子创建锁文件并记录持有者），锁覆盖读取最新基线、重验、暂存、清单替换与归档收尾；拿不到锁时中止或等待，不写入暂存区。
+2. 在锁内读取最新全局推理清单、规格与 FSM 基线，计算并记录基线哈希；重新执行全图结构校验、验收依赖闭合、循环与反证检查以及规格/FSM 校验。任何哈希变化、冲突、过期或反证依赖都在写任何可见文件前中止。
+3. 把新实体、仅追加事件、规格与 FSM 产物写入唯一暂存目录，并生成提交清单（列出全部目标路径与内容哈希）；暂存内容对读者不可见。
+4. 以一次临时文件写入加原子 rename 替换提交清单作为唯一提交点；读者只解析清单指向的完整版本。清单替换前失败时，旧清单保持有效并清理暂存；替换后失败时，保留提交日志并以同一完整版本继续完成或恢复，不依赖回滚已写文件；历史实体与事件不可删除。
+5. 归档记录保留提交清单哈希与基线快照，方便复核并发重验结果；已归档结论后续被反证时只更新合并视图的派生状态，不改写历史。
+
+** 内部模块、可配置策略与可插拔 FSM 复杂度评估
+
+- 建议按职责拆成小模块：推理记录解析与结构校验、HYP/EXP 状态转换、合并视图与依赖闭包、验收引用与摘要派生、归档发布与并发重验、Agent 查询与 ~next~ 指引。每个模块保持纯函数式检查与单一写入边界，避免把规则集中到一个大校验器。
+- 有限可配置策略建议限制为少量枚举模式（例如当前已确认的日常模式与实验模式），配置只决定是否启用推理校验、相关引用门槛与验收是否要求链闭合；未知值按现有输入规则直接拒绝，不引入可执行脚本或任意规则表达式。
+- 可插拔 FSM 的复杂度高于本变更需要：当前 ~fsms/*.mmd~ 是静态 Mermaid 文件，校验器支持静态结构与少量 delta；新增插件加载器、版本协商、自定义 guard 执行或按 Change 注入不同状态机，会引入生命周期、隔离与安全校验成本。当前只写一个静态推理状态机文件，把插件化保留为未决草案，不设接口、不建注册表、不做兼容承诺。
+- ~MyConf~ 负责个人交互、偏好与问卷边界；~tspec~ 只承载变更意图、范围、权限需求、验收与决策记录，不内置个人问卷字段、画像或偏好采集流程。
+
+* Technical Trade-offs
+
+- 采用项目级全局实体加 Change 局部增量，满足已确认的跨 Change 复用，并让 Change 保持可审阅增量。代价是需要合并视图、UUID 引用完整性与归档发布顺序；替代方案是把实体只放在单个任务正文中，无法跨 Change 复用，已排除。
+- 建议把不可变性与状态转换放在 CLI 写入边界，解析器与校验器只接受结构化 Org 字段。相比允许正文自由文本，写入成本更高；收益是机器判断可重复且不读 prose。替代方案是继续复用通用 :HYP: 属性，已证实没有语义与校验能力。
+- 建议先以不可变图派生待复验查询，必要时再持久化缓存索引；派生视图避免复制状态，缓存需要与来源哈希绑定。持久化标记与派生查询的最终选择见 Open Questions，当前不预设定稿。
+- 建议把验收摘要作为只读派生输出，不新增 acceptance 文件；这样避免多份事实源，同时要求查询输出列出证据来源与失效状态。
+- 最小日常模式与实验模式共用解析器但校验强度不同，避免把实验流程强加给普通任务；实验模式启用点及必需实体仍需主人确认。
+- 候选机制（待主人确认）：不引入额外可变事实实体，所有 ~OBS~ 保持不可变；当前世界状态由最新适用 ~OBS~ 组成的快照或声明表达，~CONC~ 保存有效范围与依赖。新 ~OBS~ 替代其适用事实时，旧观测与旧证据保留，受影响 ~CONC~ 标记待复验。若主人选择可变事实实体，需要另行讨论覆盖历史与审计语义；当前草案只记录候选。
+
+* Risks & Boundaries
+
+- 记录语义只读取 Org 结构化字段（属性、标题关键字、标题层级、标签）；标题文本与正文 prose 不作为机器输入。误把 prose 当机器输入会导致不可检查的状态，设计保持结构化边界。
+- 全局与局部合并、归档发布和并发写入需要与现有任务锁定、归档快照机制对齐；本草案不引入全盘扫描，只作用于当前项目规划根。
+- ~tspec~ 的不可变性依靠 CLI 与静态校验执行；纯 Org 文本仍可能被人工编辑，~tspec~ 不提供运行时防篡改或主体认证。
+- 事实、证据与推理记录不能授权执行；执行授权由 ~torcho-core~ 在真实主体、租约和运行验收上最终检查。未定义情形必须有裁决者并选择拒绝或暂停，不能默认放行。
+- 不内置个人问卷或偏好收集；人类审阅只记录与范围、权限、验收和裁决相关的决定。
+- 归档后结论被后续反证推翻时，历史记录保持只读并保留，复用查询返回失效或待重验；新的 Change 需要创建新的 ~HYP~ 与 ~EXP~ 或新证据，不能改写旧归档。
+- 未决事项未定稿：全局存储布局与粒度、日常最小模式是否要求结构化 ~OBS~、实验模式启用点与必需实体、模块与有限配置边界、插件化 FSM 以及两提案的归档顺序细节保留在 Open Questions；已确认的验收依赖闭合、不可变观测、派生失效、迁移矩阵与原子发布协议作为本草案的一部分供主人审阅，本设计不擅自强制 ~OBS~ 或插件机制。

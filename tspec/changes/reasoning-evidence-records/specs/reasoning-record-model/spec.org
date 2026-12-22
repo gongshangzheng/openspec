@@ -1,0 +1,137 @@
+#+TITLE: 推理记录模型规范增量
+
+* Purpose
+
+定义可跨 Change 复用的推理实体、关系、状态机、全图结构校验与验收依赖闭合规则。
+
+* ADDED Requirements
+** Requirement: 推理实体身份、不可变记录与关系
+系统 SHALL 为每个推理实体生成稳定的工具 UUID ~:ID:~，并在创建后保持不变；每次状态转换、证据追加或关系追加 SHALL 生成拥有独立 UUID 与递增 revision 的仅追加事件记录，事件通过实体 UUID 引用所属实体。~DEF~、~AXIOM~、~LEMMA~、~OBS~、~CONC~ SHALL 在写入后不可变；已创建的实体内容 SHALL NOT 被覆盖或删除。~OBS~ SHALL 区分 ~expected~ 与 ~anomaly~；类型为 ~anomaly~ 的 ~OBS~ SHALL 通过结构化关系关联至少一个新 ~HYP~。新观测或事实记录 SHALL 追加并保留旧记录。重复实体 UUID、重复事件 UUID、缺失类型、悬空引用或不合法属性值 SHALL 被拒绝并保持原文件不变。
+
+*** Scenario: 合法实体与事件记录写入并被读取
+- *GIVEN* 一个工具生成实体 UUID 的 ~OBS~ 记录，类型与来源属性完整
+- *WHEN* 读取并执行全图结构校验
+- *THEN* 实体与创建事件被接受，实体 UUID、事件 UUID、revision 与结构化属性原样返回，记录内容不被改写
+
+*** Scenario: 重复实体 UUID 或事件 UUID 与缺失类型被拒绝
+- *GIVEN* 已有实体 UUID 为 ~e-1~ 或事件 UUID 为 ~r-1~，或新记录缺少类型属性
+- *WHEN* 写入或校验该记录
+- *THEN* 系统报告重复 UUID 或缺失类型并拒绝写入或校验，原文件字节不变；同一实体追加不同事件 UUID 的新事件 SHALL 被允许
+
+*** Scenario: 不可变记录拒绝覆盖式修改与失效回写
+- *GIVEN* 已写入的 ~DEF~、~AXIOM~、~LEMMA~、~OBS~ 或 ~CONC~ 实体或其事件记录
+- *WHEN* 尝试修改、删除该记录，或尝试把待复验/失效状态写回原记录
+- *THEN* 系统拒绝修改并保留原记录；待复验或失效只在合并视图的派生状态与查询结果中表达，新增事实以新观测与新事件追加
+
+*** Scenario: 异常观测必须触发新猜想
+- *GIVEN* 写入类型为 ~anomaly~ 的 ~OBS~ 记录
+- *WHEN* 该记录未关联新的 ~HYP~ 记录
+- *THEN* 全图结构校验报告缺少新猜想并拒绝通过
+
+** Requirement: HYP 与 EXP 独立状态机
+~HYP~ SHALL 仅按 ~open -> testing -> confirmed | refuted | inconclusive | deferred~ 转换；~EXP~ SHALL 仅按 ~planned -> running -> completed | aborted~ 与 ~completed -> archived~ 转换。~EXP~ 的写入 SHALL NOT 修改 ~HYP~ 状态；~HYP~ 进入 ~confirmed~ 或 ~refuted~ SHALL 经 ~BY~ 绑定 ~completed~ 且非 ~archived~ 的 ~EXP~。~EXP~ 不设独立 ~failed~ 状态，失败运行记为 ~aborted~，负结果保留在 ~completed~。
+
+*** Scenario: 猜想与实验独立推进并完成验证
+- *GIVEN* 处于 ~open~ 的 ~HYP~ 与处于 ~planned~ 的 ~EXP~
+- *WHEN* ~HYP~ 执行开始测试进入 ~testing~，~EXP~ 依次进入 ~running~ 与 ~completed~，随后 ~HYP~ 以该 ~EXP~ 作为 ~BY~ 证据转入 ~confirmed~
+- *THEN* 两组状态各自变化，旧记录保留，~EXP~ 的写入不直接改写 ~HYP~ 标题或状态字段
+
+*** Scenario: 越权、已归档或无有效实验不能确认或反驳猜想
+- *GIVEN* 处于 ~testing~ 的 ~HYP~，其 ~BY~ 指向的 ~EXP~ 为 ~archived~，或没有 ~completed~ 的 ~EXP~
+- *WHEN* 请求将 ~HYP~ 转为 ~confirmed~ 或 ~refuted~
+- *THEN* 系统明确拒绝转换，不修改任何状态并报告缺少有效实验
+
+** Requirement: 状态转换拒绝与异常观测边界
+~OBS~ ~anomaly~ 的 ~REFUTES~ SHALL NOT 直接执行 ~HYP~ 状态转换，只派生待复验或失效并要求新 ~HYP~。终态 SHALL 拒绝所有状态事件；到 ~[*]~ 的终止边只是终止标记，不是可调用事件。其他所有 state x event 组合 SHALL 被明确拒绝并保持原状态与原文件。
+
+*** Scenario: 异常观测不直接改写猜想状态
+- *GIVEN* 处于 ~testing~ 的 ~HYP~ 与一条指向它的 ~OBS~ ~anomaly~ ~REFUTES~ 记录
+- *WHEN* 追加该异常观测并请求直接把 ~HYP~ 转为 ~refuted~
+- *THEN* 异常观测产生派生失效标记并要求新 ~HYP~，但 ~HYP~ 状态保持原值；只有新增经过 ~BY~ 绑定的 ~completed~ 非 ~archived~ ~EXP~ 才能执行 ~refute~ 转换
+
+*** Scenario: 实验失败与负结果表达
+- *GIVEN* 运行中的 ~EXP~ 失败中止，或已完成的 ~EXP~ 记录负结果
+- *WHEN* 记录失败或结果
+- *THEN* 失败运行进入 ~aborted~ 并保留原因，负结果保留为 ~completed~；不存在独立 ~failed~ 状态，二者均可作为无效性或反驳证据被查询
+
+*** Scenario: 终止状态拒绝重复转换
+- *GIVEN* ~HYP~ 已处于 ~confirmed~、~refuted~、~inconclusive~ 或 ~deferred~，或 ~EXP~ 已处于 ~archived~ 或 ~aborted~
+- *WHEN* 请求再次执行任一状态事件，包括重复确认、反驳、归档或中止
+- *THEN* 系统拒绝请求并保持终止状态，历史记录与事件保持不变；到 ~[*]~ 只是终止标记，不产生新事件
+
+** Requirement: 全图结构校验
+全图结构校验 SHALL 检查全部记录的实体类型、实体与事件 UUID、关系目标存在性、属性形状、状态机合法性，以及 ~FROM~、~ASSUMES~、~BY~、~REFUTES~ 等全部关系上的循环引用。缺失、无效、悬空或循环引用 SHALL 报错并拒绝相关验收与归档校验。
+
+*** Scenario: 全图结构校验覆盖全部关系环与悬空引用
+- *GIVEN* 合并视图中存在悬空引用，或 ~BY~/~REFUTES~ 关系形成循环
+- *WHEN* 执行全图结构校验
+- *THEN* 校验报告具体 UUID 与关系路径并判定失败，相关验收与归档被拒绝且不修改记录
+
+** Requirement: 验收依赖闭合与开放假设边界
+验收依赖闭合 SHALL 从任务抽屉或 ~Acceptance Criteria~、被引用 Spec Scenario、匹配 ~Evidence~ 记录中的 ~:ACCEPTANCE_DEPENDS_ON:~ 根节点出发，沿 ~FROM~、~ASSUMES~、~BY~ 展开并检查 ~REFUTES~ 与派生失效。~:REASONING_REFS:~ 只作背景，不进入闭包。未被验收依赖引用的假设、~HYP~ 与 ~EXP~ SHALL 允许保持开放并入全局；验收与归档 SHALL 只要求全图合法与验收依赖闭合。
+
+*** Scenario: 结构化字段建立验收依赖根节点
+- *GIVEN* 任务的 ~Acceptance Criteria~ 或任务抽屉声明 ~:ACCEPTANCE_DEPENDS_ON: e-obs~，且匹配的 Spec Scenario 与 Evidence 记录可声明同一字段
+- *WHEN* 校验该任务的验收依赖闭包
+- *THEN* 系统从所有结构化根节点合并遍历支持关系，返回闭合或具体未闭合原因；正文中的名称与 UUID 文本不参与根节点解析
+
+*** Scenario: 背景引用不进入验收依赖闭包
+- *GIVEN* 任务或 Evidence 使用 ~:REASONING_REFS:~ 引用一条开放 ~HYP~，但没有任何 ~:ACCEPTANCE_DEPENDS_ON:~ 指向它
+- *WHEN* 校验验收依赖或请求归档
+- *THEN* 该开放引用只作背景展示，不进入验收依赖闭包，不阻塞验收或归档
+
+*** Scenario: 全图合法但验收链开放时拒绝验收
+- *GIVEN* 全图无重复 UUID、无悬空引用与无环，但当前任务声明的验收依赖包含一个仍为 ~open~ 的 ~HYP~
+- *WHEN* 校验该任务的验收依赖或请求任务验收
+- *THEN* 全图结构校验通过而验收依赖闭合报告未闭合原因，验收被拒绝且任务状态不变
+
+*** Scenario: 非验收假设保持开放仍可验收与归档
+- *GIVEN* 全图结构合法，验收依赖链已闭合，另有一条未被验收引用的 ~AXIOM~ 与一个处于 ~planned~ 的 ~EXP~
+- *WHEN* 请求任务验收或 Change 归档
+- *THEN* 验收依赖闭合报告通过，开放假设不阻塞验收与归档，并可在发布后保留在全局记录中
+
+*** Scenario: 验收依赖链闭合时验收通过
+- *GIVEN* 任务与 Spec 场景的结构化根节点引用的全部 ~HYP~ 已结算，~EXP~ 均为 ~completed~ 且非 ~archived~，没有待复验或反证失效记录
+- *WHEN* 校验验收依赖或请求任务验收
+- *THEN* 报告验收依赖链闭合，允许进入原有独立验收流程
+
+** Requirement: 反证、过期与循环引用的派生失效
+写入类型为 ~anomaly~ 的 ~OBS~、~REFUTES~ 关系、反驳结论或新的反证事实时，系统 SHALL 保留全部旧记录并在合并视图中派生反向依赖闭包，把依赖被反证或过期事实的 ~LEMMA~、~CONC~ 与其他受影响记录显示为待复验或失效；派生状态 SHALL NOT 写回不可变记录。全图结构校验 SHALL 对全部支持与反驳关系上的循环引用、悬空引用与过期引用报告错误；验收依赖包含待复验、失效或循环引用记录时 SHALL 拒绝，不以正文警告替代拒绝。
+
+*** Scenario: 反证保留旧证据并派生下游失效
+- *GIVEN* 已确认的 ~HYP~、依赖它的 ~LEMMA~ 与 ~CONC~，以及新的 ~OBS~ ~anomaly~ 通过 ~REFUTES~ 指向该 ~HYP~
+- *WHEN* 追加该反证并执行全图与验收闭包校验
+- *THEN* 旧 ~HYP~、~EXP~ 与旧证据保持原样，受影响 ~LEMMA~ 与 ~CONC~ 在派生状态中显示待复验或失效，引用它们的验收被拒绝；若后续需要更新结论，只能追加新事件或新实体
+
+*** Scenario: 循环引用被结构校验拒绝
+- *GIVEN* 记录 A 通过 ~FROM~、~ASSUMES~、~BY~ 或 ~REFUTES~ 关系直接或间接引用记录 B，且记录 B 也直接或间接引用 A
+- *WHEN* 执行全图结构校验
+- *THEN* 校验报告循环引用路径并判定失败，相关验收与归档均被拒绝
+
+*** Scenario: 过期引用使归档失败
+- *GIVEN* 本地验收依赖链曾闭合，但最新全局基线新增了针对链上记录的反证或使依赖过期
+- *WHEN* 在归档前对最新基线执行重验
+- *THEN* 系统报告过期或反证原因，阻止归档并保留旧记录，直到新的推理链完成复验
+
+** Requirement: 跨 Change 合并、并发归档重验与原子发布
+项目级全局推理实体与 Change 局部增量 SHALL 组成统一合并视图，~validate~ SHALL 在该视图执行全图结构与验收依赖校验。归档 SHALL 在取得项目级推理发布独占锁后读取最新全局基线，重新执行全图结构、验收依赖闭合与规格/FSM 校验并记录基线哈希；当发现基线哈希变化、UUID 冲突、引用变化、循环、待复验或反证依赖时 SHALL 在写入任何可见发布状态前中止并要求重验。发布 SHALL 将新增实体、仅追加事件、新规格与 FSM 产物写入唯一暂存区，写入包含全部目标哈希的提交清单，再通过一次原子清单替换作为唯一提交点；读者只读取已替换清单指向的完整版本，失败发生在替换前时旧清单保持有效，失败发生在替换后时通过提交日志完成或恢复同一完整版本，不得出现部分发布、覆盖历史或依赖回滚已写文件。成功归档 SHALL 完整保留历史与反证；已归档结论被后续反证推翻时 SHALL 保持原归档只读，并在合并查询中派生为失效或待重验。
+
+*** Scenario: 局部增量引用全局实体并通过合并校验
+- *GIVEN* 全局基线含实体 ~g-1~，当前 Change 局部增量通过实体 UUID 引用 ~g-1~
+- *WHEN* 执行合并视图校验
+- *THEN* 引用解析成功并纳入全图与验收依赖判定；同一实体 UUID 在局部重复创建时校验报告错误，独立事件 UUID 的追加事件允许引用 ~g-1~
+
+*** Scenario: 并发归档在锁内重验并原子提交
+- *GIVEN* 两个 Change 基于同一全局基线快照分别校验通过
+- *WHEN* 第一个 Change 取得发布锁并完成原子清单替换后改变基线，第二个 Change 获得锁并读取最新基线
+- *THEN* 第二个归档检测基线哈希变化，在暂存阶段前或提交前重新校验验收依赖链；存在冲突或新反证时中止且不替换清单，不覆盖已发布记录且不产生部分可见发布
+
+*** Scenario: 发布失败不依赖不完整回滚
+- *GIVEN* 暂存区已经写入部分新文件，但提交清单替换尚未执行或提交日志显示中断
+- *WHEN* 读取全局推理视图或重试归档
+- *THEN* 读者继续看到旧清单对应的完整版本，不看到暂存文件；重试根据提交日志完成或丢弃同一份完整暂存版本，不删除或回滚已完成的旧历史记录
+
+*** Scenario: 已归档结论被后续反证推翻
+- *GIVEN* 历史已归档的 ~CONC~ 与支持链仍在全局存储中
+- *WHEN* 新 Change 记录新的 ~OBS~ ~anomaly~ 或反驳结论指向该链
+- *THEN* 归档记录保持原样只读，全局合并查询将其派生为失效或待重验，后续验收引用该结论时被拒绝直到建立新的有效链

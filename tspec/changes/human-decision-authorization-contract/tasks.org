@@ -1,0 +1,44 @@
+#+TITLE: Tasks
+#+STARTUP: num
+#+TSPEC_TASK_MODEL: leaf-v1
+#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
+
+* TODO Proposal 与 Spec 审阅/授权章节解析与校验
+:PROPERTIES:
+:ID: 3bf0225b-61d4-4ef8-ae2a-3b5ead119de3
+:END:
+实现 Proposal、Design 方案章节与 Spec 审阅/授权章节的解析与静态校验，覆盖需求澄清先于 Change 与一个需求多个 Change 的结构表达。
+** Acceptance Criteria
+验证 ~Proposal 审阅字段与内容版本确认~、~Spec 正式章节结构~、~需求澄清先于 Change 与一个需求映射多个 Change~ 与 ~Design 方案章节使用通用名称~ 相关解析校验场景；运行严格校验测试，确认缺失字段、缺少场景或来源时拒绝写入。
+* TODO 版本哈希与人工确认记录绑定
+:PROPERTIES:
+:ID: 140f7565-871d-4fa3-816c-66c6df550330
+:DEPENDS_ON: 3bf0225b-61d4-4ef8-ae2a-3b5ead119de3
+:END:
+实现内容版本标识计算、decisions.yaml 历史 subject_hash/approver 字段校验与过期检测，保持原子写入与单一 pending 阻塞，并明确记录非授权。
+** Acceptance Criteria
+验证 ~Proposal 审阅字段与内容版本确认~、~决策记录字段与版本绑定~ 与 ~授权需求绑定已批准版本~ 场景；覆盖版本变化后确认过期、缺少版本标识或声明者拒绝、历史保留以及决策声明不替代执行授权。
+* TODO 未定义策略、授权缺口与裁决恢复
+:PROPERTIES:
+:ID: 2423530e-c760-413a-b514-89270de457cf
+:DEPENDS_ON: 140f7565-871d-4fa3-816c-66c6df550330
+:END:
+实现未定义动作的裁决者与拒绝/暂停策略校验、授权缺口阻塞、可信授权来源引用与决策解决后的下一步恢复，不把 tspec 确认作为权限边界。
+** Acceptance Criteria
+验证 ~事实不授权与未定义情形的裁决策略~、~决策展示与恢复下一步~、~按当前环节只提示下一步与反复对话更新~ 场景；覆盖事实/Agent 声明不授权、缺少裁决者/策略失败、pause/reject 行为、core 拒绝或暂停与单步 next。
+* TODO 工作流、Skill 与 instructions 引导更新
+:PROPERTIES:
+:ID: 807f9523-0e1b-45c0-883e-3326ea21ce81
+:DEPENDS_ON: 2423530e-c760-413a-b514-89270de457cf
+:END:
+更新规划、执行、验证指引与 Skill 真源 src/core/templates/skill-templates.ts，经 pnpm build 与 pnpm generate:skills 生成产物并运行 parity 测试；落实需求澄清先于 Change、一个需求多个 Change、Design 通用方案章节、已批准 Spec 与有效 delta 为主及 MyConf 边界。
+** Acceptance Criteria
+验证 ~按当前环节只提示下一步与反复对话更新~、~个人交互边界与 MyConf 分工~、~需求澄清先于 Change 与一个需求映射多个 Change~ 与 ~Design 方案章节使用通用名称~ 场景；检查 Skill/instructions/status/next 输出、技能生成 parity 测试与 MyConf 边界，无个人问卷字段。
+* TODO 归档前确认版本校验与发布历史保留
+:PROPERTIES:
+:ID: cf01b4fb-6aa5-45de-9763-0d621386b64d
+:DEPENDS_ON: 2423530e-c760-413a-b514-89270de457cf
+:END:
+在 tspec 归档流程校验中加入当前 Proposal/Spec 版本与最近流程确认匹配检查及未决授权缺口阻塞，保留确认历史随 Change 归档；该检查不构成执行授权。
+** Acceptance Criteria
+验证 ~授权需求绑定已批准版本~、~版本确认记录绑定内容哈希~ 与 ~Spec 正式章节结构~ 相关场景；运行归档前校验测试，确认版本不匹配或未决缺口阻止 tspec 归档、确认历史不丢失且不新增 acceptance 文件；实际权限仍由 ~torcho-core~ 或可信通道判断。

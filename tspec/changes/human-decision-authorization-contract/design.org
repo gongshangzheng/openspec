@@ -1,0 +1,92 @@
+#+TITLE: Design 草案：人工决策与授权缺口的 tspec 侧契约
+#+STATUS: draft-awaiting-owner-review
+
+* Context
+
+本设计承接 ~tspec/changes/human-decision-authorization-contract/proposal.org~，状态为待主人审阅的草案，尚未冻结。它记录对当前实际生效的 Proposal、Design、Spec 模板与 instructions、Skill、CLI ~next~、决策与恢复以及发布路径的只读核查结果，指出与人类审阅需求的差距与最小调整方案；本 Change 的 ~design.org~、~specs/~ 与 ~tasks.org~ 同为供主人审阅的规划草案，用于检验一致性与可验证验收，未决项留在 Open Questions，不视为冻结契约。本阶段不改正式模板、业务代码或全局基线。
+
+已确认原则：
+
+- Proposal 供人审阅意图、范围、权限请求与验收；Spec 正式表达需求、约束、已知信息、授权需求与验收。
+- 事实记录、已知信息、测试通过、Agent 声明或推理链闭合 SHALL NOT 授予执行授权；执行授权由 ~torcho-core~ 或可信批准通道最终检查。
+- 未定义或未覆盖的授权情形必须声明裁决者与拒绝或暂停策略，不出现默认允许。
+- 机器可校验条件与人类对某个具体版本的确认分开记录；内容变化使旧确认失效或要求重新确认；~tspec~ 侧确认只作流程记录，不构成执行授权。
+- 需求澄清先于 Change，需求可以产生多个 Change。
+- 人类与 Agent 可反复对话调研、发现缺口与更新草案；当前环节只提示下一步。
+- Design 模板中承载方案的章节使用通用名称“方案”，不限定为技术实现方案。
+- 个人交互、偏好、问卷与画像边界归 ~MyConf~，~tspec~ 不内置个人问卷。
+- 默认拒绝或暂停偏好、裁决者来源、多 pending 扩展与可插拔 FSM 均保留为草案。
+
+* Architecture & Module Breakdown
+
+** 现状核查与证据
+
+实际生效的模板由 ~tspec templates --json~ 解析到安装包的 ~schemas/spec-driven-org/templates/~（与本仓 ~schemas/spec-driven-org/~ 内容一致），instructions 来自 ~schemas/spec-driven-org/schema.yaml~；旧 OpenSpec 模板不作为现行 spec-driven-org 的核查依据。核查结果：
+
+| 关注点 | 实际文件与行号 | 与人类审阅需求的差距 |
+|---|---|---|
+| Proposal 模板 | ~schemas/spec-driven-org/templates/proposal.org:5-25~ | 只有 ~Why~、~What Changes~、~Non-Goals~、~Capabilities~、~Impact~、~Open Questions~；没有结构化的意图、范围、权限请求、验收字段，也没有被确认版本或确认记录入口 |
+| Design 模板 | ~schemas/spec-driven-org/templates/design.org:5-19~ | 只覆盖 ~Context~、~Architecture & Module Breakdown~、~Technical Trade-offs~、~Risks & Boundaries~；适合架构说明，不适合承载人工批准或权限契约，保持可选即可。主人已确认方案章节改用通用名称“方案”，当前模板仍使用偏向技术的 ~Technical Trade-offs~，需由后续实现变更同步命名 |
+| Spec 模板 | ~schemas/spec-driven-org/templates/spec.org:5-14~ | 只有 ~Purpose~ 与 ~ADDED Requirements~ 的 Requirement/Scenario 骨架；缺少约束、已知信息、授权需求、验收章节，也没有事实与授权的边界说明 |
+| Proposal/Spec instructions | ~schemas/spec-driven-org/schema.yaml:9-31~ | 只要求解释原因、范围与可观察行为；没有要求需求澄清先于 Change、从人类意图提炼需求、信息来源与授权缺口，也没有确认版本或未决授权暂停规则 |
+| Design/FSM/Tasks instructions | ~schemas/spec-driven-org/schema.yaml:38-97~ | Design 指向架构与风险，FSM 是可选状态机说明，Tasks 集中在任务创建、独立验收与下一步；没有版本确认、授权缺口或人类审阅暂停语义 |
+| 实际加载 Skill 与真源 | ~$HOME/.agents/skills/tspec/SKILL.md:18-53~ 与仓内生成产物 ~skills/tspec/SKILL.md:18-56~；真源是 ~src/core/templates/skill-templates.ts:14-68~，经 ~src/core/shared/skill-generation.ts:53-74~ 与 ~scripts/generate-skillssh.mjs:3-45~ 生成，~test/core/templates/skillssh-parity.test.ts:20-37~ 强制 parity，安装副本由 ~tspec init~ 或 ~tspec update~ 刷新（~src/core/init.ts:1159~、~src/core/update.ts:223-232~） | 直接修改 ~skills/tspec/SKILL.md~ 会被生成覆盖并导致 parity 失败；当前全局副本还比仓内产物旧。二者都没有 Proposal/Spec 人工审阅流程、授权缺口入口或版本确认规则 |
+| 规划与执行工作流 | ~src/core/templates/workflows/propose.ts:49-143~、~src/core/templates/workflows/apply-change.ts:71-115~、~src/core/templates/workflows/verify-change.ts:55-74~ | ~propose~ 从用户请求直接创建 Change，未要求需求澄清先于 Change，也未表达一个需求可产生多个 Change；没有要求提炼信息来源或授权缺口；Design 模板仍以技术权衡章节承载方案；~apply~ 让 Agent 读取全部 ~contextFiles~（包含 Proposal）未区分主契约与背景；~verify~ 已有把 Acceptance Criteria 当作证明指针的要求，但没有版本确认或授权缺口检查。另见 ~apply-change.ts:142-143~ 仍写已移除的 ~tspec task done~，与实际 ~schema.yaml:92~ 的 submit/accept 不一致 |
+| CLI next 计算 | ~src/core/artifact-graph/instruction-loader.ts:675-694~、~src/core/change-status-policy.ts:130-152~、~src/commands/workflow/status.ts:314-331~ | ~next~ 目前按“未决决策 -> ready artifact -> 全部完成进入 apply”选择一步；先检查 ~pendingDecision~ 做得对，但没有授权缺口、旧版本确认或版本哈希变化优先级；~nextSteps~ 返回数组但目前通常只有一个短句 |
+| 决策记录与恢复 | ~src/core/change-decisions.ts:95-146~、~src/core/change-decisions.ts:306-435~、~src/commands/decide.ts:71-204~ | ~pending~ 与 ~history~ 保存问题、选项、所选语义 slug、理由、~resume_state~ 与时间；~resume_state~ 只记录并输出，没有自动恢复或版本绑定；没有 ~approver~ 声明、版本哈希或批准内容快照；一个 Change 同时只能有一个 pending 决策。~tspec decide~ 与文件编辑均可写这些声明字段，因此该记录只能作为流程记录，不能作为权限边界 |
+| 决策展示与阻塞 | ~src/commands/show.ts:91-137~、~src/commands/list.ts:52-71~、~src/core/change-status-policy.ts:159-182~ | 待决决策会阻塞其他 ~next~ 并给出 ~tspec decide~ 命令，但只展示问题与选项；没有把 Proposal/Spec 版本差异列入下一步，也没有显示授权缺口 |
+| 发布与归档路径 | ~src/core/archive.ts:1661-1840~、~src/commands/sync.ts:97-150~、~src/core/specs-apply.ts:179-234~ | 归档归档前对 Proposal 校验是非阻塞警告（~archive.ts:1661-1695~），对 delta 规格、FSM 与 Org 任务图是阻塞检查（~archive.ts:1698-1840~）；~sync~ 只合并规格；没有人类确认版本记录参与发布或归档前校验的路径。~decisions.yaml~ 会随 Change 目录进入归档，但当前不绑定内容版本 |
+
+** 具体差距与最小调整方案
+
+| 差距 | 最小调整方案（草案，未改正式文件） | 一行示例 |
+|---|---|---|
+| Proposal 缺少审阅字段与确认对象 | 在 Proposal 模板与 instruction 增加结构化章节，候选为 ~Intent~、~Scope~、~Permissions Requested~、~Acceptance~；确认记录引用 Proposal 内容哈希；草案统一适用于所有 Change | ~ProposalVersion: sha256:<hash>~ 或属性 ~:PROPOSAL_SHA256: <hash>~；人工决定历史记录引用该哈希 |
+| 需求澄清未先于 Change，也无多 Change 关联 | 在 ~propose.ts~、~schema.yaml~ 与工作流指引中加入“先澄清需求、信息来源与授权缺口，再创建 Change”，并记录一个需求可拆分为多个 Change；每个 Change 独立范围与验收 | 澄清摘要：~需求 R-1 -> 信息来源 / 授权缺口；拆分为 Change A、Change B~；创建 Change 前先完成澄清 |
+| Design 方案章节仍偏技术命名 | 主人已确认将 Design 的“技术方案”章节改为通用“方案”；后续实现变更同步模板、instruction 与 Skill 文本，本草案只在规范与任务中记录该确认 | Design 章节示例：~方案~（替代“技术方案”），允许质性、流程性与技术性变更填写 |
+| Spec 缺少正式授权与已知信息分层 | 在 Spec 模板增加 ~Constraints~、~Known Information~、~Authorization Needs~、~Acceptance~，保留现有 ~Requirements~ 与 Scenario 语法；~Known Information~ 只记录来源与事实引用，校验器拒绝把事实条目当作批准；未定义条目要求声明裁决者与拒绝或暂停策略 | ~Authorization Need: publish-to-prod ; approver: release-owner ; unknown-policy: pause~；~Known Information: OBS uuid=<uuid>（仅背景，不授权）~ |
+| instructions 未要求需求澄清先于 Change 与提取授权缺口 | 修改 ~schema.yaml~ 的 Proposal 指令与 ~propose.ts~ 步骤：先在 Change 外输出需求、信息来源与授权缺口清单，再创建 Change；同一需求可产生多个 Change；Proposal 只写背景与待确认范围 | 规划引导：~先完成需求澄清并提炼需求、信息来源与授权缺口，再创建 Change；同一需求可拆分为多个 Change。~ |
+| 执行入口读取全部 ~contextFiles~ 未区分主契约 | 在 ~apply-change.ts~ 与 apply instructions 中明确执行主读已批准的 Spec 场景与有效 delta，Proposal 仅作背景；若批准版本哈希与当前文本不一致则暂停并指向重新确认 | 执行引导：~执行读取已批准 Spec 场景与当前有效 delta；Proposal 仅作背景；发现不一致或授权缺口即暂停。~ |
+| 人类确认没有版本绑定 | 在 ~decisions.yaml~ 的 ~history~ 条目增加 ~subject_hash~ 与声明性 ~approver~ 字段（字段形状按本草案固定，仍属待批准规范）；内容改变后由 ~tspec~ 报告确认过期；该记录仅作流程记录，执行授权仍由 ~torcho-core~ 或可信通道判断 | ~tspec decide approve-scope --change "<name>" --reason "确认范围与权限"~ 输出绑定当前 Proposal 哈希；哈希变化时 ~next~ 要求重新确认 |
+| tspec 侧确认可被 Agent 自写声明伪造 | 明确 ~tspec~ 确认记录为非授权性的流程记录；权限范围、所需批准者与授权依据必须由 ~torcho-core~ 或可信批准通道拥有并由 core 最终校验；~tspec~ 不把 ~decisions.yaml~、Agent 文本或声明性 ~approver~ 当作授权；授权需求必须引用可信授权依据，缺失时 core 拒绝或暂停 | 授权需求：~action=deploy; resource=prod; scope=release-1; required_approver=release-owner; authorization_source=core~；缺少 core 授权记录时执行请求被拒绝或暂停，~tspec~ 记录不能放行 |
+| 未定义情形缺少裁决者与拒绝/暂停策略 | 在 Spec/Proposal 中要求声明裁决者与 ~unknown-policy~；校验器接受有限枚举（如 ~reject~ 或 ~pause~），拒绝缺失或未知值；策略默认值保持未决 | ~Unknown handling: adjudicator=maintainer ; policy=pause~；无该声明时校验失败 |
+| ~next~ 优先级未覆盖授权缺口与过期确认 | 在 ~change-status-policy.ts~ 与相关展示入口增加检查顺序：待决决策或授权缺口优先，其次过期确认或待复验，再到 ready artifact 与 apply；每次只返回一个当前步骤 | ~Next: tspec decide confirm-proposal --change "<name>" --reason "确认 Proposal 版本 <hash> 的范围与权限。"~ |
+| ~resume_state~ 只展示不恢复 | 保留现有 ~pending~ / ~history~ 与原子写入；最小方案是在解析与下一步提示中使用 ~resume_state~ 与批准记录恢复当前环节，不引入后台守护进程；具体恢复动作与冲突规则保持草案 | 决策解决后返回 ~Next:~ 指向原环节；若版本哈希已过期则先指向重新确认 |
+| Skill 真源与生成链未落实 | 修改 Skill 文本真源 ~src/core/templates/skill-templates.ts~，运行 ~pnpm build && pnpm generate:skills~ 生成并更新 ~skills/tspec/SKILL.md~，运行 ~test/core/templates/skillssh-parity.test.ts~ 的 parity 校验；由 ~tspec init~ 或 ~tspec update~ 刷新 ~$HOME/.agents/skills/tspec/SKILL.md~。不得直接改生成产物作为真源 | Skill 指引：~遇到待决授权或过期版本时暂停，先完成当前环节的下一步，再进入执行；事实与声明不授权。~；改完后用 parity 测试确认生成产物同步 |
+| 归档前没有确认版本校验 | 归档流程的阻塞校验中增加当前 Proposal/Spec 哈希是否与最近流程确认一致、是否存在未决授权缺口；该检查只阻止 ~tspec~ 归档流程，不构成运行时授权；保留现有规格/FSM/任务图检查；确认历史随 Change 归档，不新增 acceptance 文件 | 归档时若哈希不匹配，输出 ~Proposal/Spec changed since confirmation: <old> -> <new>~ 并阻止 ~tspec~ 归档直到重新确认；实际执行权限仍由 ~torcho-core~ 判断 |
+
+** 机器可校验条件与人类版本确认
+
+- 机器可校验条件：需求澄清先于 Change；结构化章节和属性存在且形状合法；Requirement 含 SHALL/MUST 与至少一个带 WHEN/GIVEN/THEN 的场景；版本哈希与当前规范文本一致；决策记录只接受 ~pending~ 中列出的语义 slug 且 ~reason~ 非空，版本确认条目含 ~subject_hash~ 与声明性 ~approver~；未定义策略为有限枚举并声明裁决者；Proposal/Spec 的已知信息不能出现在审批结果字段；待决或过期确认会阻塞 ~next~ 与 ~tspec~ 归档流程。机器只能验证结构、哈希匹配与记录完整性。
+- 人类对某个版本的确认：由人选择批准、拒绝或暂停具体哈希的 Proposal/Spec 内容并给出理由；记录包含裁决者声明、所选 slug、理由与时间。~tspec~ 验证版本绑定与记录结构，但不认证调用者的真实身份，也不判断人是否真正理解或同意。~tspec~ 侧确认记录是非授权性的流程记录，只阻塞 ~tspec~ 的规划与归档提示；Agent 可通过 CLI 或编辑文件写入声明字段，因此这些字段不能作为权限边界。
+- 执行授权边界：任何权限范围、动作批准与主体权限必须由 ~torcho-core~ 或可信批准通道检查；~tspec~ 的 Spec 授权需求只声明所需动作、资源、范围、所需批准者与授权依据引用，不校验或授予真实权限。缺少可信授权依据时由 ~torcho-core~ 拒绝或暂停。
+- 人类与 Agent 的反复对话：需求澄清与草案修改会改变内容哈希，旧确认转为过期；Agent 在每轮只读取当前环节的下一步并按 ~next~ 指向行动，不预列多步流程；所有待确认问题保存在 Open Questions 或 ~decisions.yaml~，未决时暂停相关推进。
+
+** MyConf 个人交互边界与内部复杂度
+
+- ~MyConf~ 负责个人偏好、问卷、画像与个人交互界面；~tspec~ 只处理变更意图、范围、授权需求、验收与裁决记录，不定义问卷字段、采集流程或个性化推荐输入。禁止在 Proposal/Spec 强制要求个人问卷；文档只声明边界。
+- 内部按职责拆分：Proposal/Spec 结构解析与校验、版本哈希与确认匹配、决策记录与恢复、~next~ 优先级、共享只读摘要。每个职责保持独立纯函数与单一写入路径，不把审阅规则塞进任务状态机。
+- 有限可配置策略：~unknown-policy~ 等策略仅使用有限枚举并拒绝未知值；不引入规则脚本或任意表达式。
+- 可插拔 FSM：当前 ~schema.yaml:48-58~ 与校验器已经固定静态 Mermaid 文件与严格状态/转移检查；增加插件加载、版本协商和自定义 guard 执行会扩大安全与兼容面。当前草案不建立插件机制，也不把它作为实现前置。
+
+* Technical Trade-offs
+
+- 复用 ~decisions.yaml~ 与 ~tspec decide~ 可以保留原子写入、单一 pending 阻塞与历史轨迹，代价是现有 schema 较窄（只有问题、选项、原因、~resume_state~）。新增 ~subject_hash~ 与 ~approver~ 用于流程记录；不把它作为授权存储。
+- 将确认绑定内容哈希可防止旧批准被误用到新草案，代价是每次文本修订都要重新确认；替代方案只记录时间或人名的批准无法对应具体版本，不能满足主人对版本确认的要求。
+- 把 ~tspec~ 侧确认限定为非授权性流程记录，可以避免 Agent 自写声明造成权限假象；代价是执行授权仍需 ~torcho-core~ 或可信通道实现；若要求 tspec 自己认证批准者或校验权限范围，会引入不可被 Agent 自写绕过的可信存储与身份验证，超出 tspec 静态规划职责。
+- 需求澄清先于 Change 并允许一个需求产生多个 Change，会使规划入口需要维护需求与 Change 的关联；本草案只在设计、规范和任务中记录目标与指引，不新增需求数据库。
+- 在 ~next~ 中优先展示授权缺口和过期确认可以保住单步提示，但需要扩展现有 ~resolveNextStep~ 的输入与状态读取；替代方案由 Agent 自读文件判断，会产生多套解释，已排除。
+- 归档增加版本与授权缺口检查只影响 ~tspec~ 流程阻断，不复制验收文件，也不把机器校验通过当作人类批准或执行授权。
+- 修改 Skill 必须走 ~src/core/templates/skill-templates.ts~ 真源与 ~pnpm build && pnpm generate:skills~ 生成链，再运行 parity 测试并刷新安装副本，避免直接改 ~skills/tspec/SKILL.md~。
+- 最小方案不新增问卷或插件机制；若未来确需自定义策略，应先评估静态枚举是否足够，再单独提案，避免在当前设计中预设扩展点。
+
+* Risks & Boundaries
+
+- 现有模板属于正式基线之外的包内置文件，修改它们需要独立实现变更与验证；本设计只描述最小调整，不直接改模板、业务代码或全局基线。
+- ~tspec~ 只做静态校验、版本哈希匹配与记录保存，不认证人类或 Agent 的真实身份；~decisions.yaml~、Agent 声明与声明性 ~approver~ 都可能被 Agent 写入，不能作为权限边界。权限范围、所需批准者与执行授权必须由 ~torcho-core~ 或可信批准通道最终校验；缺失可信授权依据时由 core 拒绝或暂停。
+- 人类批准绑定哈希后，任何文本修改都会使确认过期；需要保证规范化哈希算法稳定，且错误信息让用户知道应重新确认哪个版本。
+- ~decisions.yaml~ 当前只允许一个 pending 决策，多个授权缺口需要按裁决顺序逐个处理；是否扩展多缺口仍属 Open Questions。
+- 需求澄清先于 Change 且一个需求可产生多个 Change，需要后续实现决定如何在 tspec 中表达需求与 Change 的关联；当前草案不新增需求实体文件。
+- Skill 真源与生成产物必须同步：只改 ~skills/tspec/SKILL.md~ 会被 ~scripts/generate-skillssh.mjs~ 覆盖并使 parity 测试失败；安装副本还要通过 ~tspec init~ 或 ~tspec update~ 刷新。
+- ~MyConf~ 边界必须在 schema 与文档中明确，避免个人偏好或问卷字段进入 tspec 工件；本草案不新增任何个人调查或问卷实现。
+- 未决事项未定稿：未定义情形的 reject/pause 默认偏好与裁决者来源、多个授权缺口是否扩展多 pending、Proposal 与 Spec 的联动确认细节、默认策略配置以及是否引入可插拔 FSM 仍由主人确认，不冻结为强制契约。

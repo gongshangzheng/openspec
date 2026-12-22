@@ -1,0 +1,38 @@
+#+TITLE: 决策记录与版本确认规范增量
+
+* ADDED Requirements
+** Requirement: 决策记录字段与版本绑定
+~decisions.yaml~ 的 ~pending~ 与 ~history~ 记录 SHALL 保存问题、至少一个语义选项 slug、非空理由、~resume_state~ 与时间；~history~ SHALL 保存所选 slug、决定理由与决定时间。对于人类对 Proposal 或 Spec 具体版本的审阅确认，~history~ 记录 SHALL 保存 ~subject_hash~ 内容版本哈希与声明性 ~approver~ 字段，且 ~subject_hash~ 为合法哈希值、~approver~ 非空。记录缺失必需字段、slug 不在选项中、理由为空或格式无效时 SHALL 拒绝读取或写入；~tspec~ 只校验声明字段与版本匹配，不认证主体真实身份，也不把该记录作为执行授权。
+
+*** Scenario: 提交并解决待决决策
+- *GIVEN* 一个没有待决决策的 Change，提供合法语义选项、非空问题与理由及 ~resume_state~
+- *WHEN* 执行 ~tspec decide --pending~ 创建待决记录，再以允许的 slug 与理由执行 ~tspec decide <slug>~
+- *THEN* ~pending~ 被移除，~history~ 追加所选 slug、理由与时间，命令返回恢复环节的下一步；不允许的 slug 或空理由被拒绝且原记录不变
+
+*** Scenario: 版本确认记录绑定内容哈希
+- *GIVEN* 人类确认某版本 Proposal 或 Spec，提供被确认版本标识与裁决者声明
+- *WHEN* 决策历史记录写入并随后内容发生修改
+- *THEN* 原历史记录保留被确认版本标识；当前内容版本与记录不一致时确认被报告为过期，下一步要求重新确认
+
+*** Scenario: 版本确认缺少版本标识或声明者时拒绝写入
+- *GIVEN* 一次审阅确认请求没有绑定被确认 Proposal 或 Spec 的版本标识，或缺少非空 ~approver~ 声明
+- *WHEN* 记录该确认
+- *THEN* 系统拒绝写入并报告缺少版本标识或声明者，不生成流程确认记录
+
+*** Scenario: 决策声明不替代执行授权
+- *GIVEN* ~decisions.yaml~ 中存在已记录的确认条目与 ~approver~ 声明
+- *WHEN* 请求执行需要权限的动作
+- *THEN* 该记录只作为 ~tspec~ 流程历史与下一步依据，~torcho-core~ 或可信通道仍按真实权限独立检查并决定允许、拒绝或暂停
+
+** Requirement: 决策展示与恢复下一步
+待决决策 SHALL 阻塞其他普通推进并在 ~tspec status~、~tspec show~、~tspec list~ 与 ~tspec instructions~ 中展示问题与有限语义选项；解决决策 SHALL 依据记录的 ~resume_state~ 返回当前环节的下一步提示。系统 SHALL NOT 自动选择 slug、编造理由或跳过待决状态；多个授权缺口的并行处理是否扩展仍属未决草案。
+
+*** Scenario: 待决期间只给出决策入口
+- *GIVEN* Change 的 ~decisions.yaml~ 含待决记录且同时存在可写 artifact
+- *WHEN* 用户读取状态、列表或下一步
+- *THEN* 输出显示待决问题与语义选项，并给出 ~tspec decide~ 入口，不提示写 artifact 或执行任务
+
+*** Scenario: 决策解决后恢复下一步
+- *GIVEN* 待决记录的 ~resume_state~ 为某规划环节
+- *WHEN* 用户以有效 slug 与理由解决该决策
+- *THEN* 决策被写入历史，下一步提示回到该规划环节或重新确认入口，不自动推进到更后阶段

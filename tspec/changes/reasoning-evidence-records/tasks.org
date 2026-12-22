@@ -1,0 +1,60 @@
+#+TITLE: Tasks
+#+STARTUP: num
+#+TSPEC_TASK_MODEL: leaf-v1
+#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
+
+* TODO 推理记录解析、关系校验与全图结构检查
+:PROPERTIES:
+:ID: b9411c9f-8590-4b04-8caa-794402022d4a
+:END:
+实现推理实体与关系记录解析、稳定实体 UUID 与独立事件 UUID/revision、不可变写入、异常观测校验、悬空与全部关系循环检查，派生失效不写回不可变记录。
+** Acceptance Criteria
+验证 ~推理实体身份、不可变记录与关系~、~全图结构校验~ 与 ~反证、过期与循环引用的派生失效~ 中记录校验、重复实体/事件 UUID、不可变、异常观测与全关系循环场景；运行相关单元测试与 CLI 端到端，确认拒绝时不写文件。
+* TODO HYP 与 EXP 独立状态机及转换命令
+:PROPERTIES:
+:ID: c8598a98-d880-4130-a009-09edea9d5a01
+:DEPENDS_ON: b9411c9f-8590-4b04-8caa-794402022d4a
+:END:
+实现 HYP 与 EXP 独立状态机与迁移矩阵、终态终止标记与状态事件拒绝，按 FSM 文件校验 guard，禁止 EXP 直接改写 HYP，并实现 aborted/负结果对 EXP 失败的表达。
+** Acceptance Criteria
+验证 ~HYP 与 EXP 独立状态机与迁移矩阵~ 全部场景与 ~fsms/reasoning-records.mmd~；运行状态机检查与转换测试，确认越权、archived 实验确认、OBS anomaly 不直接改写 HYP、缺失/非法组合与终态重复转换均被拒绝且状态不变。
+* TODO 验收依赖闭包、反证与过期失效传播
+:PROPERTIES:
+:ID: f2006a0a-4412-46d3-a782-afebae0738fc
+:DEPENDS_ON: b9411c9f-8590-4b04-8caa-794402022d4a
+:END:
+实现全图结构与验收依赖闭包分离、反向依赖闭包派生计算、待复验/失效派生状态与过期重验入口。
+** Acceptance Criteria
+验证 ~全图结构校验与验收依赖闭合分离~ 与 ~反证、过期与循环引用的派生失效~ 场景；覆盖开放非验收假设不阻塞、~:ACCEPTANCE_DEPENDS_ON:~ 根节点与 ~:REASONING_REFS:~ 背景边界、反证保留旧记录与派生状态不入历史、循环/悬空/过期诊断与验收拒绝。
+* TODO 跨 Change 合并视图与并发归档重验
+:PROPERTIES:
+:ID: a23c420e-badb-40bc-821c-15983d1d94dc
+:DEPENDS_ON: f2006a0a-4412-46d3-a782-afebae0738fc
+:END:
+实现全局实体与局部增量合并、归档独占锁内最新基线重验、并发冲突检测，以及暂存区加提交清单原子替换的发布协议。
+** Acceptance Criteria
+验证 ~跨 Change 合并、并发归档重验与原子发布~ 全部场景；用并发归档、基线变化与提交中断测试确认冲突或反证时中止且无部分可见发布，失败不依赖回滚已写文件，已归档结论仍只读并派生失效。
+* TODO 推理记录只读查询与诊断输出
+:PROPERTIES:
+:ID: 2d4440ab-b3cc-4f70-a1e9-767a34a502d1
+:DEPENDS_ON: b9411c9f-8590-4b04-8caa-794402022d4a
+:END:
+提供按实体 UUID、事件 UUID、类型、派生状态和关系查询的只读入口，分别报告全图状态、验收依赖闭合状态与派生失效集合。
+** Acceptance Criteria
+验证 ~推理记录只读查询与版本信息~、~缺失与无效引用的查询诊断~ 场景；检查 JSON 与文本输出包含实体 UUID、创建/最新事件 UUID 与 revision、派生状态、原因和路径，查询不写文件。
+* TODO 任务 Evidence 手写、引用集成与独立验收集成
+:PROPERTIES:
+:ID: cd239be1-b775-4a54-8763-ce53dac42cc1
+:DEPENDS_ON: b9411c9f-8590-4b04-8caa-794402022d4a, f2006a0a-4412-46d3-a782-afebae0738fc
+:END:
+保持现有 Evidence 与独立验收能力，增加 ~:ACCEPTANCE_DEPENDS_ON:~ 与 ~:REASONING_REFS:~ 结构化引用解析、验收依赖根节点合并与手写记录边界。
+** Acceptance Criteria
+验证 ~任务 Evidence 手写、结构化引用与验收依赖根~、~验收依赖引用与独立验收~ 与 ~验收摘要分层与单一持久化~ 场景；覆盖手写记录、正文与背景引用不参与验收、结构化根节点合并、引用链未闭合拒绝验收以及既有 submit/accept/reject 兼容。
+* TODO Agent 引导、Skill、CLI next 与验收摘要入口
+:PROPERTIES:
+:ID: 0c7bbaf1-17a1-4611-ab94-a4e5243a58c2
+:DEPENDS_ON: cd239be1-b775-4a54-8763-ce53dac42cc1
+:END:
+更新规划、执行、验证指引和 next 单步阻塞顺序，派生只读验收摘要并保留 MyConf 边界；Skill 通过真源 src/core/templates/skill-templates.ts 与 generate:skills/parity 链路更新。
+** Acceptance Criteria
+验证 ~按当前环节只提示下一步~、~规划与执行的 Agent 引导入口~、~单步 next 与阻塞优先级~、~规划与执行入口区分 Proposal 与已批准 Spec~ 场景；运行 Skill/instructions/status/next 文本断言、技能生成 parity 测试与摘要只读测试。

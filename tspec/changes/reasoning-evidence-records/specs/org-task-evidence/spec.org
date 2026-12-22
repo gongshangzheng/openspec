@@ -1,0 +1,56 @@
+#+TITLE: 任务证据与推理记录集成规范增量
+
+* ADDED Requirements
+** Requirement: 任务 Evidence 手写、结构化引用与验收依赖根
+~tasks.org~ 的 ~Evidence~ 记录 SHALL 继续支持经 ~tspec task evidence~ 追加，也 SHALL 接受符合既有 Org 属性格式的手写记录，并在读取或验收时校验其结构与标准哈希。手写或 CLI 记录 MAY 携带 ~:ACCEPTANCE_DEPENDS_ON:~ 与 ~:REASONING_REFS:~ 两类结构化 UUID 引用：前者声明验收依赖根，后者只作背景引用。~:ACCEPTANCE_DEPENDS_ON:~ 可出现在任务属性抽屉、任务 ~Acceptance Criteria~ 标题、Spec Scenario 标题或 ~Evidence~ 记录属性中，值为推理实体 UUID 列表；只有这些结构化字段 SHALL 参与推理链解析与验收闭合判定，正文中的名称或 UUID 文本 SHALL NOT 被当作已校验引用。引用缺失、类型不匹配、指向无效实体或事件 SHALL 报错。
+
+*** Scenario: 手写既有格式证据仍被读取
+- *GIVEN* 在任务 ~Evidence~ 下存在手写的 ~RESULT: pass~ 记录，且包含匹配当前验收标准的合法 ~CRITERIA_SHA256~
+- *WHEN* 读取任务证据或评估验收标准匹配状态
+- *THEN* 读取器接受该记录并按现有规则计入标准匹配；不因手写来源自动判定推理链闭合或独立验收通过
+
+*** Scenario: CLI 证据引用 OBS 或其他实体并声明验收依赖
+- *GIVEN* 任务验收标准存在，且合并视图中存在合法的 ~OBS~ 或 ~HYP~ 实体 UUID
+- *WHEN* 使用 ~tspec task evidence~ 追加记录或读取手写记录，并通过 ~:ACCEPTANCE_DEPENDS_ON:~ 或 ~:REASONING_REFS:~ 声明引用
+- *THEN* 读取器解析引用并返回实体 UUID、目标类型、当前派生状态与失效标记；解析失败或 UUID 悬空时报告错误
+
+*** Scenario: 正文文本引用与背景引用不构成验收依赖
+- *GIVEN* 任务 Evidence 正文写入实体名称或 UUID 文本，或仅在 ~:REASONING_REFS:~ 中引用一条开放 ~HYP~
+- *WHEN* 查询验收依赖闭合状态
+- *THEN* 正文与 ~:REASONING_REFS:~ 不被当作验收依赖根节点，验收依赖链不会因此被判定为闭合，也不因该开放背景引用被阻塞
+
+*** Scenario: 结构化根节点合并解析
+- *GIVEN* 任务属性抽屉、~Acceptance Criteria~ 标题、匹配的 Spec Scenario 与当前 Evidence 记录分别声明 ~:ACCEPTANCE_DEPENDS_ON:~
+- *WHEN* 计算该任务的验收依赖闭包
+- *THEN* 系统合并所有根节点并沿支持关系遍历，输出闭合或具体未闭合原因；任一缺失或悬空根节点导致拒绝
+
+** Requirement: 验收依赖引用与独立验收
+系统 SHALL 保持现行任务验收能力：叶任务经 ~task submit~ 从 ~DOING~ 进入 ~VERIFY~，独立记录者经 ~task accept --recorder~ 在记录者非空且与任务 ~:DRIVER:~ 不同时写入绑定当前验收标准的 ~pass~ 记录并进入 ~DONE~，经 ~task reject --reason --recorder~ 写入 ~fail~ 返回 ~DOING~。当任务、Spec Scenario 或匹配 Evidence 通过 ~:ACCEPTANCE_DEPENDS_ON:~ 声明验收依赖时，~task accept~ SHALL 额外要求该验收依赖链闭合且无待复验、反证或循环引用；未被验收引用的开放假设与 ~:REASONING_REFS:~ 背景引用 SHALL 不阻塞验收。运行期真实主体隔离与授权 SHALL 继续由 ~torcho-core~ 检查，~tspec~ 只做字段与结构校验。
+
+*** Scenario: 未启用推理引用的日常任务保持现行验收
+- *GIVEN* 一个只有验收标准与自由文本证据的叶任务，~:DRIVER:~ 为 ~agent-a~，没有结构化验收依赖字段
+- *WHEN* 记录者 ~agent-b~ 执行 ~task submit~ 与 ~task accept --recorder agent-b~
+- *THEN* 任务按现行规则进入 ~VERIFY~ 与 ~DONE~，不要求 ~DEF~、~OBS~、~HYP~ 或 ~EXP~ 记录，开放假设不影响验收
+
+*** Scenario: 引用推理记录的验收要求依赖闭合
+- *GIVEN* ~VERIFY~ 叶任务的 ~:ACCEPTANCE_DEPENDS_ON:~ 结构化引用了尚未闭合、待复验或经 ~REFUTES~ 指向的 ~HYP~ 链
+- *WHEN* 独立记录者请求 ~task accept~
+- *THEN* 系统报告验收依赖未闭合原因并拒绝写入，任务保持 ~VERIFY~；人工手写 ~pass~ 记录、正文提及或仅 ~:REASONING_REFS:~ 背景引用也不能绕过该检查
+
+*** Scenario: 独立验收字段与运行期授权边界保持
+- *GIVEN* ~:DRIVER:~ 为 ~agent-a~，~--recorder~ 为 ~agent-a~ 或为空
+- *WHEN* 用户执行 ~task submit~、~task accept~ 或 ~task reject~
+- *THEN* ~tspec~ 以字段缺失或记录者冲突拒绝写入，不改变任务状态；真实主体与租约授权仍由 ~torcho-core~ 判定，手写声明不构成授权
+
+** Requirement: 验收摘要分层与单一持久化
+面向人类的验收摘要 SHALL 从 Spec 场景、任务 Acceptance Criteria、任务 ~Evidence~ 记录与运行验收记录派生，并按需只读输出；系统 SHALL NOT 新增独立 acceptance 文件或复制第二份验收事实源。摘要 SHALL 标明结构化验收依赖根、实体与事件版本、派生失效状态、推理链闭合状态与确认版本，使读者能区分机器校验通过与人类对特定版本的确认。
+
+*** Scenario: 摘要复用既有持久化
+- *GIVEN* 一个已记录任务证据与运行验收记录的 Change
+- *WHEN* 用户查询面向人类的验收摘要
+- *THEN* 摘要列出 Spec 场景、任务 Acceptance Criteria、任务证据与运行记录的来源，不创建 acceptance 文件或复制持久化副本
+
+*** Scenario: 摘要标注闭合与确认状态
+- *GIVEN* 验收依赖链已闭合且存在待人工确认的规格版本，或存在另一条开放的非验收假设
+- *WHEN* 用户读取验收摘要
+- *THEN* 摘要标明链闭合状态、开放假设、结构化根节点与待确认版本，不把机器校验通过描述为人类已批准或执行授权

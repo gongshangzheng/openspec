@@ -1,0 +1,28 @@
+#+TITLE: 引导与下一步提示契约增量
+
+* ADDED Requirements
+** Requirement: 单步 next 与阻塞优先级
+~tspec~ 的 ~status~、~instructions~、~change show~、~change list~ 与工作流指引 SHALL 按当前环节只提示一个下一步；当存在未决决策、授权缺口、待复验推理链、阻塞校验或缺失 artifact 时，~next~ SHALL 优先指出当前阻碍及其解决入口，待其解除后再给出下一步。~next~ SHALL NOT 将后续多个阶段预先展开为一份待办清单。
+
+*** Scenario: 阻塞解除后 next 前进到下一环节
+- *GIVEN* 一个因待复验推理链而阻塞的 Change，其 ~next~ 指向复验入口
+- *WHEN* 复验完成且验收依赖链闭合
+- *THEN* 下一次读取 ~next~ 指向当前真正需要的下一环节入口，不重复旧阻塞步骤
+
+*** Scenario: 未决决策保持单一入口
+- *GIVEN* ~decisions.yaml~ 含 ~pending~ 记录
+- *WHEN* 用户读取文本或 JSON 的 ~next~ 字段
+- *THEN* 只返回待决问题与 ~tspec decide~ 命令指引；解决后恢复规划或执行下一环节
+
+** Requirement: 规划与执行入口区分 Proposal 与已批准 Spec
+工作流指引 SHALL 要求规划阶段先在 Change 之外完成需求澄清，从人类意图提取需求、信息来源与授权缺口，再创建 Change；同一需求可以产生多个 Change。执行阶段 SHALL 读取已批准的 Spec 场景与当前有效 delta，Proposal 只作背景；Design 中承载方案的章节使用通用名称“方案”。验证阶段 SHALL 继续核对实现 diff、Spec 场景与独立验证证据，并读取推理链闭合状态与待确认版本提示。
+
+*** Scenario: 规划入口先澄清需求并允许拆分多个 Change
+- *GIVEN* 用户给出模糊的变更请求
+- *WHEN* Agent 读取 planning 指引
+- *THEN* 指引要求先在 Change 之外整理需求、信息来源与授权缺口，再创建 Change；一个需求可以拆分为多个 Change，未决选项保留为待确认范围
+
+*** Scenario: 执行入口以 Spec 与有效 delta 为准
+- *GIVEN* Change 的 Proposal 与 Spec 均已存在，存在已批准版本与有效 delta
+- *WHEN* Agent 读取 apply 指引
+- *THEN* 指引要求优先读取已批准 Spec 场景与有效 delta，Proposal 只作背景；发现授权缺口时暂停并交裁决者

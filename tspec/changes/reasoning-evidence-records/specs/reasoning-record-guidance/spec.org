@@ -1,0 +1,47 @@
+#+TITLE: 推理记录与 Agent 引导规范增量
+
+* Purpose
+
+定义 Agent 在规划、执行、验证与下一步提示中使用推理记录与有效规格的引导契约。
+
+* ADDED Requirements
+** Requirement: 按当前环节只提示下一步
+~tspec status~、~tspec instructions~、~tspec change show~ 与 ~tspec change list~ 输出的 ~next~ SHALL 依据当前环节只提示一个下一步动作。存在未决决策或授权缺口、待复验或失效的验收推理链、阻塞校验或缺失 artifact 时，~next~ SHALL 按阻塞优先级指向对应裁决、暂停、重验或补齐入口；决策解决或阻塞解除后 SHALL 恢复下一环节的提示，不把多步流程一次性列出。
+
+*** Scenario: 待写规格时只提示补齐规格
+- *GIVEN* 一个已有 Proposal 且尚无 delta specs 的 Change
+- *WHEN* Agent 读取 ~tspec status --json~ 或文本 ~Next:~
+- *THEN* ~next~ 只指向获取该 spec artifact 的下一步指引，不列出执行或归档步骤
+
+*** Scenario: 未决决策优先于普通推进
+- *GIVEN* Change 存在未决的 ~decisions.yaml~ 记录且同时有可写 artifact
+- *WHEN* 读取 ~tspec status~ 或 ~tspec instructions~
+- *THEN* ~next~ 只给出待决问题与 ~tspec decide~ 入口，不提示写 artifact 或执行任务
+
+*** Scenario: 待复验链阻塞执行提示
+- *GIVEN* 当前任务或 Change 的验收依赖推理链含待复验或反证失效记录
+- *WHEN* Agent 读取下一步指引
+- *THEN* ~next~ 指向对应复验或重审入口；未被验收引用的开放假设不触发该阻塞提示
+
+** Requirement: 规划与执行的 Agent 引导入口
+规划指引 SHALL 要求 Agent 先在 Change 之外完成需求澄清，从人类意图提炼需求、信息来源与授权缺口，再创建 Change；同一需求 SHALL 可以拆分为多个 Change，每个 Change 独立说明范围与验收。Design 中承载方案的章节 SHALL 使用通用名称“方案”，不限定为技术实现方案。执行指引 SHALL 要求 Agent 读取已批准的 Spec 场景与当前有效 delta，并把 Proposal 作为背景材料；验证指引 SHALL 继续要求结合实现 diff、匹配 Spec 场景与独立验证证据。指引文本 SHALL NOT 把事实记录、测试通过或 Agent 声明当作执行授权。
+
+*** Scenario: 需求澄清先于 Change 且需求可产生多个 Change
+- *GIVEN* 用户给出新的变更请求
+- *WHEN* Agent 进入规划步骤
+- *THEN* 指引要求先在 Change 之外整理需求、信息来源与授权缺口，再创建 Change；一个需求可拆分为多个 Change，每个 Change 有独立范围与验收；Proposal 只补背景
+
+*** Scenario: Design 使用通用方案章节名称
+- *GIVEN* 一个包含设计说明的 Change
+- *WHEN* Agent 读取或更新 Design 指引
+- *THEN* 指引使用“方案”作为章节名称，不限定为技术实现方案，并允许质性或流程性变更填写
+
+*** Scenario: 执行只读已批准 Spec 场景与有效 delta
+- *GIVEN* 一个存在已批准 Spec 与 Proposal 的 Change
+- *WHEN* Agent 进入 apply 步骤
+- *THEN* 指引要求执行以已批准的 Spec 场景与有效 delta 为主要契约，Proposal 只作背景；若存在未决授权缺口则暂停并指向裁决入口
+
+*** Scenario: 验证联合核对三类证据
+- *GIVEN* 一个任务提交了实现与验证记录
+- *WHEN* Agent 进入 verify 步骤
+- *THEN* 指引要求联合检查实现 diff、匹配的 Spec 场景与独立验证证据，并按任务 Acceptance Criteria 的证明引用核对
