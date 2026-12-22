@@ -24,6 +24,19 @@
 - *WHEN* 计算该任务的验收依赖闭包
 - *THEN* 系统合并所有根节点并沿支持关系遍历，输出闭合或具体未闭合原因；任一缺失或悬空根节点导致拒绝
 
+** Requirement: Task 到 Spec Scenario 的结构化匹配
+每个 Spec Scenario 节点 SHALL 在 ~:PROPERTIES:~ 抽屉保存工具生成且稳定的 UUID ~:ID:~；任务 SHALL 在属性抽屉以 ~:SPEC_SCENARIOS:~ 保存逗号分隔的 Scenario UUID，声明其 Acceptance Criteria 所证明的场景。匹配 SHALL 只按 UUID 解析当前 Change delta 与已接受基线中的 Scenario，不读取标题或正文；缺失、悬空、重复或 Scenario 缺少 ~:ID:~ SHALL 报错并拒绝验收。Scenario 标题或正文修改 SHALL 不改变 ID；Scenario 删除后引用成为悬空错误。匹配到的 Scenario 的 ~:ACCEPTANCE_DEPENDS_ON:~ 根节点 SHALL 与任务、~Acceptance Criteria~ 及匹配 Evidence 的根节点合并参与验收依赖闭合。
+
+*** Scenario: 按 Scenario ID 匹配并忽略标题正文
+- *GIVEN* 任务的 ~:SPEC_SCENARIOS:~ 引用 Scenario 稳定 UUID，且 Scenario 标题或正文随后改名
+- *WHEN* 计算任务的验收依赖闭包
+- *THEN* 匹配结果仍为该 Scenario，合并其结构化根节点；正文中出现的场景名不被用于匹配
+
+*** Scenario: 缺失或悬空 Scenario 引用被拒绝
+- *GIVEN* 任务的 ~:SPEC_SCENARIOS:~ 指向不存在的 UUID、重复 UUID，或目标 Scenario 缺少 ~:ID:~ 属性
+- *WHEN* 执行结构校验或验收依赖检查
+- *THEN* 系统报告悬空、重复或缺失 Scenario ID 并拒绝验收，任务状态不变
+
 ** Requirement: 验收依赖引用与独立验收
 系统 SHALL 保持现行任务验收能力：叶任务经 ~task submit~ 从 ~DOING~ 进入 ~VERIFY~，独立记录者经 ~task accept --recorder~ 在记录者非空且与任务 ~:DRIVER:~ 不同时写入绑定当前验收标准的 ~pass~ 记录并进入 ~DONE~，经 ~task reject --reason --recorder~ 写入 ~fail~ 返回 ~DOING~。当任务、Spec Scenario 或匹配 Evidence 通过 ~:ACCEPTANCE_DEPENDS_ON:~ 声明验收依赖时，~task accept~ SHALL 额外要求该验收依赖链闭合且无待复验、反证或循环引用；未被验收引用的开放假设与 ~:REASONING_REFS:~ 背景引用 SHALL 不阻塞验收。运行期真实主体隔离与授权 SHALL 继续由 ~torcho-core~ 检查，~tspec~ 只做字段与结构校验。
 

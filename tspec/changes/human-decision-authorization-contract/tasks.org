@@ -7,9 +7,9 @@
 :PROPERTIES:
 :ID: 3bf0225b-61d4-4ef8-ae2a-3b5ead119de3
 :END:
-实现 Proposal、Design 方案章节与 Spec 审阅/授权章节的解析与静态校验，覆盖需求澄清先于 Change 与一个需求多个 Change 的结构表达。
+实现 Proposal、Design 方案章节与 Spec 审阅/授权章节的解析与静态校验，以及最小需求记录（:ID:、:CONFIRMED_VERSION:）与 Change 元数据 requirement_refs 的解析、版本匹配与多 Change 引用校验。
 ** Acceptance Criteria
-验证 ~Proposal 审阅字段与内容版本确认~、~Spec 正式章节结构~、~需求澄清先于 Change 与一个需求映射多个 Change~ 与 ~Design 方案章节使用通用名称~ 相关解析校验场景；运行严格校验测试，确认缺失字段、缺少场景或来源时拒绝写入。
+验证 ~Proposal 审阅字段与内容版本确认~、~需求澄清记录与 Change 引用~、~Spec 正式章节结构~ 与 ~Design 方案章节使用通用名称~ 的解析校验场景；运行严格校验测试，确认缺失字段、缺少场景或来源、缺失/悬空/过期 requirement_refs 时拒绝或阻塞写入。
 * TODO 版本哈希与人工确认记录绑定
 :PROPERTIES:
 :ID: 140f7565-871d-4fa3-816c-66c6df550330
@@ -33,7 +33,7 @@
 :END:
 更新规划、执行、验证指引与 Skill 真源 src/core/templates/skill-templates.ts，经 pnpm build 与 pnpm generate:skills 生成产物并运行 parity 测试；落实需求澄清先于 Change、一个需求多个 Change、Design 通用方案章节、已批准 Spec 与有效 delta 为主及 MyConf 边界。
 ** Acceptance Criteria
-验证 ~按当前环节只提示下一步与反复对话更新~、~个人交互边界与 MyConf 分工~、~需求澄清先于 Change 与一个需求映射多个 Change~ 与 ~Design 方案章节使用通用名称~ 场景；检查 Skill/instructions/status/next 输出、技能生成 parity 测试与 MyConf 边界，无个人问卷字段。
+验证 ~按当前环节只提示下一步与反复对话更新~、~个人交互边界与 MyConf 分工~、~需求澄清记录与 Change 引用~ 与 ~Design 方案章节使用通用名称~ 场景；检查 Skill/instructions/status/next 输出包含需求澄清引导（对话步骤标注为非机器强制）、单步提示、版本确认与 MyConf 边界，技能生成 parity 测试通过，无个人问卷字段。
 * TODO 归档前确认版本校验与发布历史保留
 :PROPERTIES:
 :ID: cf01b4fb-6aa5-45de-9763-0d621386b64d

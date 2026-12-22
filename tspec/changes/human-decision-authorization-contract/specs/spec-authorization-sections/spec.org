@@ -6,7 +6,7 @@
 
 * ADDED Requirements
 ** Requirement: Spec 正式章节结构
-Spec SHALL 在保留 Requirement 与 Scenario 规范语法的基础上，结构化表达约束、已知信息、授权需求与验收。每条规范需求或约束 SHALL 使用 ~SHALL~ 或 ~MUST~ 等规范语句并包含至少一个带触发与结果的场景；已知信息 SHALL 记录事实或推理记录引用及其来源；授权需求 SHALL 说明动作、资源、范围、所需批准者、授权依据来源，以及未定义情形的裁决者与拒绝或暂停策略。
+在启用审阅契约的 Change 中，Spec SHALL 在保留 Requirement 与 Scenario 规范语法的基础上，结构化表达约束、已知信息、授权需求与验收。每条规范需求或约束 SHALL 使用 ~SHALL~ 或 ~MUST~ 等规范语句并包含至少一个带触发与结果的场景；已知信息 SHALL 记录事实或推理记录引用及其来源；授权需求 SHALL 说明动作、资源、范围、所需批准者、授权依据来源，以及未定义情形的裁决者与拒绝或暂停策略。
 
 *** Scenario: 完整 Spec 章节通过校验
 - *GIVEN* 一份 Spec 包含需求与场景、约束、已知信息、授权需求与验收章节，所有规范条目均带场景

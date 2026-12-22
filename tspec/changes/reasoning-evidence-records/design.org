@@ -187,7 +187,7 @@ Conclusion valid for lab-a/h100-count in December 2026; this prose is for Agent 
 
 ** 最小 FSM 草案（未冻结）
 
-任务进度 FSM 保持现行定义不变。新增的两台机器只管理 ~HYP~ 与 ~EXP~；其余五类实体作为不可变记录，没有状态转换。下表与 ~fsms/reasoning-records.mmd~ 构成已约定的最小迁移矩阵；其他 state x event 组合明确拒绝且不写文件。到 ~[*]~ 的终止边只是终止标记，不是可调用事件。
+任务进度 FSM 保持现行定义不变。新增的两台机器只管理 ~HYP~ 与 ~EXP~；其余五类实体作为不可变记录，没有状态转换。下表与 ~fsms/reasoning-records.mmd~ 构成本草案提出的最小迁移矩阵（尚未冻结，待主人批准）；其他 state x event 组合明确拒绝且不写文件。到 ~[*]~ 的终止边只是终止标记，不是可调用事件。
 
 #+BEGIN_SRC text
 HYP: [*] --> open --> testing --> confirmed | refuted | inconclusive | deferred
@@ -216,9 +216,10 @@ EXP: [*] --> planned --> running --> completed | aborted
 
 验收依赖必须有机器可解析的根节点；仅正文 prose 不参与判定。本草案定义以下结构化属性（最终字段名可随实现评审微调，但语义保留）：
 
+- ~:SPEC_SCENARIOS:~：放在任务属性抽屉，值为逗号分隔的 Spec Scenario 稳定 ~:ID:~ UUID，声明该任务的 Acceptance Criteria 所证明的场景；每个 Scenario 节点在自身 ~:PROPERTIES:~ 抽屉保存工具生成且稳定的 ~:ID:~。匹配只按 UUID 在当前 Change 的 delta 与已接受基线中解析，不读取标题或正文；缺失、悬空、重复或缺少 Scenario ID SHALL 报错并拒绝验收。Scenario 标题或正文改变不改 ID，Scenario 被删除后旧引用成为悬空错误。
 - ~:ACCEPTANCE_DEPENDS_ON:~：放在任务属性抽屉、任务 ~Acceptance Criteria~ 标题、Spec Scenario 标题或 ~Evidence~ 记录属性上，值为逗号分隔的推理实体 UUID；这些 UUID 是验收依赖根节点。
 - ~:REASONING_REFS:~：放在任务、Spec Scenario 或 ~Evidence~ 记录上，值为背景引用 UUID；只用于展示与查询，不进入验收闭包，也不阻塞验收。
-- 验收依赖闭包从任务与 ~Acceptance Criteria~、被任务引用的 Spec Scenario，以及当前验收标准哈希匹配的 ~Evidence~ 记录中声明的 ~:ACCEPTANCE_DEPENDS_ON:~ 合并成根集合，沿 ~FROM~、~ASSUMES~、~BY~ 支持关系展开；任何 ~REFUTES~ 指向链上记录时产生派生失效或反证状态。~FROM~、~ASSUMES~、~BY~、~REFUTES~ 等全部关系上的循环都归全图结构错误；闭包中的悬空、类型不匹配或未闭合根均拒绝验收。
+- 验收依赖闭包从任务与 ~Acceptance Criteria~、通过任务 ~:SPEC_SCENARIOS:~ 结构化匹配到的 Scenario，以及当前验收标准哈希匹配的 ~Evidence~ 记录中声明的 ~:ACCEPTANCE_DEPENDS_ON:~ 合并成根集合，沿 ~FROM~、~ASSUMES~、~BY~ 支持关系展开；任何 ~REFUTES~ 指向链上记录时产生派生失效或反证状态。~FROM~、~ASSUMES~、~BY~、~REFUTES~ 等全部关系上的循环都归全图结构错误；闭包中的悬空、类型不匹配或未闭合根均拒绝验收。
 - 任务未声明任何 ~:ACCEPTANCE_DEPENDS_ON:~ 且匹配的 Scenario/Evidence 也未声明时，保持现行日常验收；一旦出现结构化验收依赖，~task accept~ SHALL 检查闭合。
 
 ** 两个记录尺度**
@@ -232,7 +233,7 @@ EXP: [*] --> planned --> running --> completed | aborted
 - 现行 ~Evidence~ 解析只读取 Org 结构与属性：~RESULT~ 取值 ~pass~、~fail~、~partial~、~blocked~、~reopened~，~CRITERIA_SHA256~ 为 64 位十六进制，另读取 ~RECORDED_AT~、~RECORDER~、~STAGE~ 与 ~VERIFICATION_MODE~（~src/core/org-task-evidence.ts:288-359~）。正文自由书写，CLI 追加记录（~src/commands/task.ts:1363-1491~、~src/core/org-task-editor.ts:1816-1848~）。人工直接写入符合上述属性和哈希的 ~Evidence~ 段落会被读取；~tspec~ 不校验写入者身份或签名，所以“手写 Evidence 被接受”是现状，不是独立验收。
 - 任务进度验收仍由状态机完成：~DOING~ 经 ~task submit~ 进入 ~VERIFY~，~task accept --recorder~ 在记录者非空且与 ~:DRIVER:~ 不同、验收标准存在、前置就绪时写入绑定当前哈希的 ~pass~ 并置 ~DONE~，~task reject~ 写入 ~fail~ 并回到 ~DOING~（~src/core/org-task-editor.ts:2235-2434~、~src/core/org-task-evidence.ts:455-485~）。运行期真实主体隔离、工作区清洁与授权由 ~torcho-core~ 检查（~torcho-core crates/herdr-core/src/orchestration/verify_state.rs:43-70~、~authority.rs:844-878~）。
 - 现行 Evidence 引用推理实体的能力：缺失。当前没有引用 ~OBS~、~HYP~、~EXP~ 或其他实体的结构字段，也不检查被引用实体状态；任务验收只检查验收标准哈希与存在性。本草案定义 ~:ACCEPTANCE_DEPENDS_ON:~ 作为验收依赖根引用，~:REASONING_REFS:~ 作为背景引用；只有结构化引用参与机器判定，正文中的名称或 UUID 文本不参与。结构化验收依赖存在时，验收只要求依赖闭包闭合，其他开放假设不阻塞；没有验收依赖引用的日常任务保持现有验收流程。手工 Evidence 与 CLI Evidence 均可携带结构化引用，但仍不替代 ~task accept~ 的独立记录者字段与 ~torcho-core~ 运行期检查。
-- 独立验收的可选扩展方案：候选方案 A 保持现状，只在解析和查询层显示引用实体的待复验或失效状态，独立验收仍按现行字段检查；候选方案 B 在任务或 Change 声明验收依赖推理记录时，~task accept~ 额外拒绝验收依赖未闭合或过期的任务，仍不做主体认证。建议采用 B 的条件触发方式，避免给日常任务增加流程；具体字段、是否默认 B 以及是否强制某类实体仍列在 Open Questions。另一个可选方案是让 ~torcho-core~ 读取 ~tspec~ 只读查询并在运行验收前拒绝无效链；该方案涉及跨仓库接口，暂不纳入本提案，只作后续候选。
+- 本草案已确定验收集成：任务含 ~:SPEC_SCENARIOS:~ 或结构化 ~:ACCEPTANCE_DEPENDS_ON:~ 时，~task accept~ 校验结构化验收依赖闭合且拒绝待复验、反证、循环或悬空引用；没有结构化验收引用的日常任务保持现行验收。场景匹配只按 Scenario 的稳定 ~:ID:~，正文与标题不参与机器判定。~tspec~ 只做静态字段与结构校验；运行期真实主体隔离由 ~torcho-core~ 检查，核心读取 ~tspec~ 查询的跨仓库方案不在本草案内。
 
 ** 验收信息分层与复用
 
@@ -266,20 +267,24 @@ EXP: [*] --> planned --> running --> completed | aborted
 
 实际生效的模板由 ~tspec templates~ 解析到包内置的 ~schemas/spec-driven-org/templates/~（本仓与安装副本一致）；Proposal 模板只有 ~Why~、~What Changes~、~Non-Goals~、~Capabilities~、~Impact~、~Open Questions~，Design 模板只有 ~Context~、~Architecture & Module Breakdown~、~Technical Trade-offs~、~Risks & Boundaries~。现有 instructions 与 Skill 只要求提案解释原因与范围、Spec 保留需求和场景，~next~ 目前只从待决决策、待写 artifact 与 apply 三个阶段中选一步。与人类审阅需求的差距、逐条行号和小调整方案记录在 ~tspec/changes/human-decision-authorization-contract/design.org~，本变更只复用其中的版本确认与授权边界，不重复定义问卷或决策字段。
 
-** 并发归档原子提交协议（草案）
+** 并发归档与统一发布协议（草案）
 
-为避免两个归档同时通过校验后的竞态和不完整回滚，本草案把发布协议固定为：
+为避免全局规格、FSM、推理记录与 Change 归档出现混合状态，本草案把原子发布范围扩展到现有全局目录与读者：
 
-1. 在项目级推理存储取得独占锁（原子创建锁文件并记录持有者），锁覆盖读取最新基线、重验、暂存、清单替换与归档收尾；拿不到锁时中止或等待，不写入暂存区。
-2. 在锁内读取最新全局推理清单、规格与 FSM 基线，计算并记录基线哈希；重新执行全图结构校验、验收依赖闭合、循环与反证检查以及规格/FSM 校验。任何哈希变化、冲突、过期或反证依赖都在写任何可见文件前中止。
-3. 把新实体、仅追加事件、规格与 FSM 产物写入唯一暂存目录，并生成提交清单（列出全部目标路径与内容哈希）；暂存内容对读者不可见。
-4. 以一次临时文件写入加原子 rename 替换提交清单作为唯一提交点；读者只解析清单指向的完整版本。清单替换前失败时，旧清单保持有效并清理暂存；替换后失败时，保留提交日志并以同一完整版本继续完成或恢复，不依赖回滚已写文件；历史实体与事件不可删除。
-5. 归档记录保留提交清单哈希与基线快照，方便复核并发重验结果；已归档结论后续被反证时只更新合并视图的派生状态，不改写历史。
+- 统一清单：项目规划根的发布清单（候选路径 ~tspec/publication/current.yaml~）指向一个已提交代际目录；该代际同时包含一致的 ~tspec/specs/~、~tspec/fsms/~ 与 ~tspec/reasoning/~ 快照。现有读取入口（~spec list/show/search~、~fsm list/show~、validator、推理查询与 archive 前置检查）SHALL 经活动清单解析逻辑路径，不直接读取可变的最终目录；在读者迁移完成前不启用该协议，不保留直接读取与清单读取并行的回退。
+- 锁与写域：项目级独占发布锁（候选 ~tspec/publication/.lock~）覆盖所有自动写入 ~tspec/specs/~、~tspec/fsms/~、~tspec/reasoning/~ 的命令（archive、sync 与后续记录写入）以及 Change 归档准备。锁文件记录持有者 token、主机、PID 与获取时间；持锁命令在锁内重新读取活动清单、最新基线与待归档 Change 目录哈希（proposal/specs/tasks 等）。绕过锁的手工编辑或外部脚本不在锁保护内，但基线哈希不一致会在提交前中止并报告，不做静默合并。
+- 提交顺序：
+  1. 取得锁后读取最新基线并记录哈希，在锁内重跑全图结构、验收依赖闭合、规格/FSM 校验与任务就绪检查。
+  2. 把新代际的规格、FSM、推理记录与逻辑路径映射写入唯一暂存目录，写提交日志（期望清单哈希、全部暂存文件哈希、待归档 Change 源/目标与变更名），并持久化文件与日志。
+  3. 以一次临时文件写入加原子 rename 替换活动清单作为唯一提交点；所有读者同时看到同一代际的 specs、fsms 与 reasoning。替换前失败时旧清单保持有效，暂存对读者不可见并可安全清理；替换后失败时新清单已完整可见，不回滚已写内容。
+  4. Change 目录移动与归档收尾在清单提交后按提交日志执行；任务状态已在归档前写入 Change 内 tasks.org 并纳入基线哈希校验，清单提交后不再写任务状态。移动失败时保留日志并标记该 Change 待完成归档，重试只按日志幂等完成移动与收尾，不重新发布也不回滚新代际。
+- 崩溃恢复与 stale lock：崩溃遗留的锁与日志由恢复流程处理；先验证持有者主机/PID 与锁 token，只有确认持有进程已终止或操作者显式确认后才回收 stale lock。日志显示清单未替换时清理暂存并保留旧清单；清单已替换时完成归档目录移动与收尾。持有者状态不可判定或日志不完整时 fail closed 并输出修复指引，不自动抢锁、不删除清单外文件。
+- 边界：手工直接编辑或绕过锁的写入不属于原子保证范围；提交前以基线哈希检测阻止覆盖，提交后的直接编辑由后续校验发现清单哈希不一致并要求修复或重走发布。Change 内未归档的局部规划文件不进入全局代际，只有归档快照参与清单与移动日志。
 
 ** 内部模块、可配置策略与可插拔 FSM 复杂度评估
 
 - 建议按职责拆成小模块：推理记录解析与结构校验、HYP/EXP 状态转换、合并视图与依赖闭包、验收引用与摘要派生、归档发布与并发重验、Agent 查询与 ~next~ 指引。每个模块保持纯函数式检查与单一写入边界，避免把规则集中到一个大校验器。
-- 有限可配置策略建议限制为少量枚举模式（例如当前已确认的日常模式与实验模式），配置只决定是否启用推理校验、相关引用门槛与验收是否要求链闭合；未知值按现有输入规则直接拒绝，不引入可执行脚本或任意规则表达式。
+- 有限可配置策略建议限制为少量枚举模式（例如草案中的日常模式与实验模式），配置只决定是否启用推理校验、相关引用门槛与验收是否要求链闭合；未知值按现有输入规则直接拒绝，不引入可执行脚本或任意规则表达式。
 - 可插拔 FSM 的复杂度高于本变更需要：当前 ~fsms/*.mmd~ 是静态 Mermaid 文件，校验器支持静态结构与少量 delta；新增插件加载器、版本协商、自定义 guard 执行或按 Change 注入不同状态机，会引入生命周期、隔离与安全校验成本。当前只写一个静态推理状态机文件，把插件化保留为未决草案，不设接口、不建注册表、不做兼容承诺。
 - ~MyConf~ 负责个人交互、偏好与问卷边界；~tspec~ 只承载变更意图、范围、权限需求、验收与决策记录，不内置个人问卷字段、画像或偏好采集流程。
 
@@ -287,7 +292,7 @@ EXP: [*] --> planned --> running --> completed | aborted
 
 - 采用项目级全局实体加 Change 局部增量，满足已确认的跨 Change 复用，并让 Change 保持可审阅增量。代价是需要合并视图、UUID 引用完整性与归档发布顺序；替代方案是把实体只放在单个任务正文中，无法跨 Change 复用，已排除。
 - 建议把不可变性与状态转换放在 CLI 写入边界，解析器与校验器只接受结构化 Org 字段。相比允许正文自由文本，写入成本更高；收益是机器判断可重复且不读 prose。替代方案是继续复用通用 :HYP: 属性，已证实没有语义与校验能力。
-- 建议先以不可变图派生待复验查询，必要时再持久化缓存索引；派生视图避免复制状态，缓存需要与来源哈希绑定。持久化标记与派生查询的最终选择见 Open Questions，当前不预设定稿。
+- 待复验与失效状态已按本草案约定由不可变图与事件派生，不写回记录；可选缓存仅属性能实现细节，必须绑定来源哈希且不是权威状态，不作为 Open Questions。
 - 建议把验收摘要作为只读派生输出，不新增 acceptance 文件；这样避免多份事实源，同时要求查询输出列出证据来源与失效状态。
 - 最小日常模式与实验模式共用解析器但校验强度不同，避免把实验流程强加给普通任务；实验模式启用点及必需实体仍需主人确认。
 - 已确认采用不可变 ~OBS~ 类与多实例模型，不引入额外可变事实实体：当前世界状态是由同 ~:SCOPE:~ 最新 ~OBS~ 实例派生的快照或声明；~CONC~ 与依赖保存有效范围与具体观测 UUID。新观测只按范围匹配使相应依赖待复验，范围外结论保持有效，历史记录可审计。~:VERSION:~ 仅表示被观测对象或配置版本且存在时可选，观测记录自身顺序由事件 ~:REVISION:~ 表达；各实体类仅保留具名读取者消费的属性，未知键与派生存储字段均拒绝。
@@ -300,4 +305,4 @@ EXP: [*] --> planned --> running --> completed | aborted
 - 事实、证据与推理记录不能授权执行；执行授权由 ~torcho-core~ 在真实主体、租约和运行验收上最终检查。未定义情形必须有裁决者并选择拒绝或暂停，不能默认放行。
 - 不内置个人问卷或偏好收集；人类审阅只记录与范围、权限、验收和裁决相关的决定。
 - 归档后结论被后续反证推翻时，历史记录保持只读并保留，复用查询返回失效或待重验；新的 Change 需要创建新的 ~HYP~ 与 ~EXP~ 或新证据，不能改写旧归档。
-- 未决事项未定稿：全局存储布局与粒度、日常最小模式是否要求结构化 ~OBS~、实验模式启用点与必需实体、模块与有限配置边界、插件化 FSM 以及两提案的归档顺序细节保留在 Open Questions；已确认的验收依赖闭合、不可变 ~OBS~ 类与多实例、当前世界状态派生、按范围失效、迁移矩阵与原子发布协议作为本草案的一部分供主人审阅，本设计不擅自强制 ~OBS~ 或插件机制。
+- 状态区分：主人已确认验收只要求验收依赖链闭合、其他假设可开放并入全局、跨 Change 复用、不可变 ~OBS~ 类与多实例及观测属性、需求澄清先于 Change 且一需求多 Change、Design 通用“方案”、事实不授权与 ~MyConf~ 边界；本草案提出的 HYP/EXP 最小迁移矩阵、统一发布协议、需求记录路径与模块/配置边界属于待审阅设计，不冒充主人已确认。全局存储路径/粒度、日常最小模式是否要求结构化 ~OBS~、实验模式启用点与必需实体、插件化 FSM 等未决项保留在 Open Questions，本设计不擅自强制 ~OBS~ 或插件机制。

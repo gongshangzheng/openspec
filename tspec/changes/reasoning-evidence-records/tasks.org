@@ -17,7 +17,7 @@
 :END:
 实现 HYP 与 EXP 独立状态机与迁移矩阵、终态终止标记与状态事件拒绝，按 FSM 文件校验 guard，禁止 EXP 直接改写 HYP，并实现 aborted/负结果对 EXP 失败的表达。
 ** Acceptance Criteria
-验证 ~HYP 与 EXP 独立状态机与迁移矩阵~ 全部场景与 ~fsms/reasoning-records.mmd~；运行状态机检查与转换测试，确认越权、archived 实验确认、OBS anomaly 不直接改写 HYP、缺失/非法组合与终态重复转换均被拒绝且状态不变。
+验证 ~HYP 与 EXP 独立状态机~ 与 ~状态转换拒绝与异常观测边界~ 全部场景以及 ~fsms/reasoning-records.mmd~ 的严格校验；运行状态机检查与转换测试，确认越权、archived 实验确认、OBS anomaly 不直接改写 HYP、缺失/非法组合与终态重复转换均被拒绝且状态不变。
 * TODO 验收依赖闭包、反证与过期失效传播
 :PROPERTIES:
 :ID: f2006a0a-4412-46d3-a782-afebae0738fc
@@ -25,15 +25,15 @@
 :END:
 实现全图结构与验收依赖闭包分离、反向依赖闭包派生计算、待复验/失效派生状态与过期重验入口。
 ** Acceptance Criteria
-验证 ~验收依赖闭合与开放假设边界~、~OBS 类实例与当前世界状态~ 与 ~反证、过期与循环引用的派生失效~ 场景；覆盖开放非验收假设不阻塞、结构化根节点与背景边界、反证保留旧记录与派生状态不入历史、新 OBS 仅按范围匹配标记依赖且范围外结论保持有效、循环/悬空/过期诊断与验收拒绝。
+验证 ~验收依赖闭合与开放假设边界~、~OBS 类实例与当前世界状态~、~反证、过期与循环引用的派生失效~ 与 ~全图结构校验~ 场景；覆盖开放非验收假设不阻塞、按 Scenario ID 匹配的结构化根节点与背景边界、反证保留旧记录且派生状态不入历史、新 OBS 仅按范围匹配标记依赖且范围外结论保持有效、循环/悬空/过期诊断与验收拒绝。
 * TODO 跨 Change 合并视图与并发归档重验
 :PROPERTIES:
 :ID: a23c420e-badb-40bc-821c-15983d1d94dc
 :DEPENDS_ON: f2006a0a-4412-46d3-a782-afebae0738fc
 :END:
-实现全局实体与局部增量合并、归档独占锁内最新基线重验、并发冲突检测，以及暂存区加提交清单原子替换的发布协议。
+实现全局实体与局部增量合并、归档独占锁内最新基线重验与并发冲突检测，以及覆盖 specs/fsms/reasoning 读者的统一代际清单原子发布、提交日志、Change 归档移动顺序与 stale lock 恢复。
 ** Acceptance Criteria
-验证 ~跨 Change 合并、并发归档重验与原子发布~ 全部场景；用并发归档、基线变化与提交中断测试确认冲突或反证时中止且无部分可见发布，失败不依赖回滚已写文件，已归档结论仍只读并派生失效。
+验证 ~跨 Change 合并与锁内基线重验~ 与 ~统一代际原子发布~ 全部场景；用并发归档、基线变化、绕过锁的手工编辑、清单替换前/后中断与 stale lock 测试确认冲突或反证时中止、读者只见完整代际、归档移动按日志幂等完成且不回滚历史。
 * TODO 推理记录只读查询与诊断输出
 :PROPERTIES:
 :ID: 2d4440ab-b3cc-4f70-a1e9-767a34a502d1
@@ -47,9 +47,9 @@
 :ID: cd239be1-b775-4a54-8763-ce53dac42cc1
 :DEPENDS_ON: b9411c9f-8590-4b04-8caa-794402022d4a, f2006a0a-4412-46d3-a782-afebae0738fc
 :END:
-保持现有 Evidence 与独立验收能力，增加 ~:ACCEPTANCE_DEPENDS_ON:~ 与 ~:REASONING_REFS:~ 结构化引用解析、验收依赖根节点合并与手写记录边界。
+保持现有 Evidence 与独立验收能力，增加 :SPEC_SCENARIOS: 按 Scenario 稳定 ID 匹配、:ACCEPTANCE_DEPENDS_ON: 与 :REASONING_REFS: 结构化引用解析、验收依赖根节点合并与手写记录边界。
 ** Acceptance Criteria
-验证 ~任务 Evidence 手写、结构化引用与验收依赖根~、~验收依赖引用与独立验收~ 与 ~验收摘要分层与单一持久化~ 场景；覆盖手写记录、正文与背景引用不参与验收、结构化根节点合并、引用链未闭合拒绝验收以及既有 submit/accept/reject 兼容。
+验证 ~Task 到 Spec Scenario 的结构化匹配~、~任务 Evidence 手写、结构化引用与验收依赖根~、~验收依赖引用与独立验收~ 与 ~验收摘要分层与单一持久化~ 场景；覆盖 Scenario ID 匹配忽略标题正文、悬空或重复 Scenario 引用拒绝、手写记录、背景引用不参与验收、引用链未闭合拒绝验收以及既有 submit/accept/reject 兼容。
 * TODO Agent 引导、Skill、CLI next 与验收摘要入口
 :PROPERTIES:
 :ID: 0c7bbaf1-17a1-4611-ab94-a4e5243a58c2

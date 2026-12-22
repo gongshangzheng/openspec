@@ -11,7 +11,7 @@
 * What Changes
 
 - Proposal 作为人工审阅制品：结构化表达意图、范围、所需权限或授权请求、验收方式；人工决定记录包含裁决者声明、语义选项、理由与时间。Proposal 的确认只覆盖规划范围并作为流程记录，执行授权另行请求并由 ~torcho-core~ 或可信通道最终检查。
-- 需求澄清先于 Change：规划先在 Change 之外整理需求、信息来源与授权缺口，再创建 Change；同一需求可以拆分为多个 Change，每个 Change 独立表达范围与验收。
+- 需求澄清先于 Change：规划先在 Change 之外整理需求、信息来源与授权缺口，并写入项目级最小需求记录（稳定需求 UUID ~:ID:~ 与当前确认版本 ~:CONFIRMED_VERSION:~）后再创建 Change。Change 通过 ~requirement_refs~ 中的 ~id~ 与 ~version~ 引用已确认需求；同一需求可以拆分为多个 Change，每个 Change 独立表达范围与验收。需求内容正文供 Agent 阅读，机器只校验需求标识、版本与引用匹配；澄清对话步骤属于 Agent 引导，不机器强制。
 - Design 模板中承载方案的章节使用通用名称“方案”，不限定为技术实现方案，使质性、流程性与技术性变更都可使用同一章节。
 - 人类确认绑定具体版本：人类确认 SHALL 绑定被确认 Proposal 或 Spec 的稳定内容哈希或等价版本标识；内容更新后旧确认 SHALL 失效或要求重新确认，机器可校验的结构与链闭合通过 SHALL NOT 自动替代人类确认。~tspec~ 侧确认记录定位为非授权性的流程与审阅记录，只阻塞 ~tspec~ 规划与归档流程提示，SHALL NOT 作为运行时执行授权；Agent 写入或声明的内容不产生权限。
 - Spec 作为正式契约：结构化区分需求、约束、已知信息、授权需求与验收；需求与约束为规范性内容，已知信息记录事实及其来源，不产生权限；授权需求列明动作、资源、范围与所需批准；验收部分表达与 Spec 场景和任务验收标准的对应关系。
@@ -45,7 +45,7 @@
 * Impact
 
 - tspec 代码与文本：影响 ~schemas/spec-driven-org/schema.yaml~、Proposal/Spec 模板、~src/core/parsers/org-structure.ts~、~src/core/validation/validator.ts~、~src/core/change-decisions.ts~、~src/commands/decide.ts~、~src/core/change-status-policy.ts~、工作流模板与状态输出；具体拟改入口见关联设计草案。
-- 兼容性：新增字段一旦启用按当前开发约定拒绝缺失或旧格式输入，不提供静默默认值或双读；本草案按统一 Proposal/Spec 契约设计，全部 Change 使用同一结构。
+- 兼容性：新增字段一旦启用按当前开发约定拒绝缺失或旧格式输入，不提供静默默认值或双读；本草案以统一 Proposal/Spec 结构作为待审批默认，不视为已批准对所有 Change 强制，适用范围保留在 Open Questions。
 - ~torcho-core~：保持最终授权检查与主体身份所有权，不在本提案实现核心改动。
 - 关联性：与 ~reasoning-evidence-records~ 共用结构化 UUID 引用与版本哈希语法；归档顺序细节在两案设计中协同，未决部分保持草案。
 - Skill 与模板真源：Skill 文本真源为 ~src/core/templates/skill-templates.ts~，需经构建与生成链更新 ~skills/tspec/SKILL.md~ 并满足 parity 测试；不得直接修改生成产物作为真源。
@@ -55,3 +55,5 @@
 - 未定义情形的默认偏好：策略只允许声明 ~reject~ 或 ~pause~，二者都合规；主人尚未决定更常用哪一个，也未决定裁决者由 Change 内声明还是项目配置提供。
 - 多个授权缺口是否扩展为并发 ~pending~；本草案沿用当前单一 ~pending~ 阻塞，扩展方案保持未决。
 - 版本确认条目是否同时覆盖 Proposal 与 Spec 的联动批准，或要求各自独立确认；当前草案要求被依赖的 Proposal/Spec 各自绑定版本，联动细节可继续与主人讨论。
+- Proposal/Spec 统一审阅结构的适用范围仍为待审批默认：默认适用于所有 Change；也可改为仅对申请授权、外部动作或高风险 Change 启用，主人尚未确认。
+- 需求记录的存储路径与是否要求所有新 Change 都至少引用一个已确认需求仍属待审批默认；本草案定义字段与匹配语义，不把默认范围视为已批准。
