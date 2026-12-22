@@ -9,7 +9,7 @@ artifacts:
     instruction: |
       Org syntax only: this change .org document MUST use Org syntax (Org headings, :PROPERTIES: drawers, - lists, ~code~, #+BEGIN_SRC blocks, | tables); never use Markdown syntax (# headings, backtick fences, or Markdown checkboxes).
       Explain why the change is needed, what changes, which capabilities it affects, and its impact.
-      Use Org headings and the supplied template. Keep the proposal focused on intent and scope; human-facing architectural trade-offs belong in optional ~design.org~, and core state-machine or execution-flow abstractions belong in optional ~model.mmd~.
+      Use Org headings and the supplied template. Keep the proposal focused on intent and scope; human-facing architectural trade-offs belong in optional ~design.org~, and core state-machine or execution-flow abstractions belong in optional ~fsms/<name>.mmd~.
       Use ~tspec list --specs~ to check the current capability inventory, then read the relevant specifications before deciding whether to add or modify a capability.
       List the full capability path for each affected capability. Each entry needs a ~specs/<capability-path>/spec.org~ delta. Declare ~skip_specs: true~ only when the change does not affect observable behavior.
       Wrap inline code, paths, commands, options, and identifiers in ~...~; write source blocks as ~#+BEGIN_SRC <lang>~ and ~#+END_SRC~.
@@ -38,23 +38,23 @@ artifacts:
     instruction: |
       Org syntax only: this change .org document MUST use Org syntax (Org headings, :PROPERTIES: drawers, - lists, ~code~, #+BEGIN_SRC blocks, | tables); never use Markdown syntax (# headings, backtick fences, or Markdown checkboxes).
       This artifact is optional: author ~design.org~ only when the change needs human-facing architectural explanation, module breakdown, technical trade-offs, risks, or operational boundaries; omit it for lightweight changes.
-      Keep ~design.org~ focused on architecture, module responsibilities, trade-offs, risks, and boundaries. Do not duplicate core state machines or execution-flow abstractions in prose here; author those in ~model.mmd~ instead.
+      Keep ~design.org~ focused on architecture, module responsibilities, trade-offs, risks, and boundaries. Do not duplicate core state machines or execution-flow abstractions in prose here; author those in ~fsms/<name>.mmd~ instead.
       Reference the proposal for scope and the specs for behavior. Verify the repository's actual directory layout and existing conventions before proposing file placements; list concrete new or modified file paths and their responsibilities.
       Document task dependencies and independent verification evidence for any parallelizable task groups, or state explicitly why tasks must execute serially. ~:FILES:~ scopes are optional hints: omit them for serial single-worker tasks, and for parallel worktrees in the same repository describe at most a coarse directory- or module-level range instead of enumerating individual files.
       Record risks, migration notes, and unconfirmed edge cases in Open Questions instead of expanding scope silently.
       Markup convention: wrap inline code, paths, commands, options, and identifiers in ~...~; write source blocks as ~#+BEGIN_SRC <lang>~ and ~#+END_SRC~; use Org asterisks for headings; backticks and Markdown fences are plain characters in Org artifacts.
     requires: [proposal]
 
-  - id: model
-    generates: model.mmd
-    description: Optional top-level state machine and execution-flow abstraction in Mermaid stateDiagram-v2
-    template: model.mmd
+  - id: fsm
+    generates: "fsms/*.mmd"
+    description: Optional state machine and execution-flow abstraction in fsms/<name>.mmd as Mermaid stateDiagram-v2
+    template: fsm.mmd
     optional: true
     instruction: |
-      This artifact is optional: author ~model.mmd~ only when the change involves multi-state transitions, waiting/retry/cancel/reject lifecycles, guard conditions, or concurrent branches; skip it for pure config, copy, styling, or single-step CRUD.
-      Start with an optional metadata comment ~%% openspec-model: scope=<persistent|ephemeral> [target=<kebab-id>]~ (defaults to ~scope=ephemeral~; ~scope=persistent~ requires a kebab-case ~target~ and promotes to ~openspec/models/<target>.mmd~ on archive, while ephemeral models archive only with the change). Each ~.mmd~ file is an isolated namespace with no global entity registry.
+      This artifact is optional: author ~fsms/<name>.mmd~ only when the change involves multi-state transitions, waiting/retry/cancel/reject lifecycles, guard conditions, or concurrent branches; skip it for pure config, copy, styling, or single-step CRUD.
+      Start with the metadata header ~%% tspec-fsm: mode=<full|delta> target=<kebab-id>~. The ~target~ must match the file name (~fsms/<target>.mmd~). Use ~mode=full~ for a complete state machine and ~mode=delta~ with ~%% ADDED~, ~%% MODIFIED~, and ~%% REMOVED~ section headers when revising an existing global FSM in ~tspec/fsms/<target>.mmd~.
       Use Mermaid ~stateDiagram-v2~. Separate internal state identifiers from display titles (~state "Title" as ID~ or ~ID : Title~), write transition labels as ~event [guard] / effect # note~ (machine validation checks structure and ~[guard]~ and ignores ~#~ end-of-line notes), and describe nodes with ~note right of ID ... end note~.
-      Ensure every state is reachable from an initial ~[*]~ transition and avoid unintended deadlocks. Never create or edit ~model.view.json~; canvas layout and visual preferences belong exclusively to the frontend.
+      Ensure every state is reachable from an initial ~[*]~ transition, every non-terminal state has an outgoing transition or terminal exit, each state and event pair has one unambiguous outcome or explicit rejection, and every reachable state can reach a terminal ~[*]~ transition. Never create or edit ~model.view.json~; canvas layout and visual preferences belong exclusively to the frontend.
     requires: [proposal, specs]
 
   - id: tasks
@@ -63,7 +63,7 @@ artifacts:
     template: tasks.org
     instruction: |
       Org syntax only: this change .org document MUST use Org syntax (Org headings, :PROPERTIES: drawers, - lists, ~code~, #+BEGIN_SRC blocks, | tables); never use Markdown syntax (# headings, backtick fences, or Markdown checkboxes).
-      Use the default ~leaf-v1~ Org task model (~#+TSPEC_TASK_MODEL: leaf-v1~, ~#+STARTUP: num~, and ~#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED~). Derive tasks from ~specs/~ (and optional ~design.org~ / ~model.mmd~ when present) and order them by dependency.
+      Use the default ~leaf-v1~ Org task model (~#+TSPEC_TASK_MODEL: leaf-v1~, ~#+STARTUP: num~, and ~#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED~). Derive tasks from ~specs/~ (and optional ~design.org~ / ~fsms/<name>.mmd~ when present) and order them by dependency.
       Explicit opt-in ~workflow-v1~ coexists with ~leaf-v1~ and is enabled per change: set ~task_model: workflow-v1~ in ~.openspec.yaml~ AND ~#+TSPEC_TASK_MODEL: workflow-v1~ in ~tasks.org~ (both must match; omitting ~task_model~ defaults to ~leaf-v1~, and mismatches or legacy ~#+OPENSPEC_TASK_MODEL:~ declarations are rejected). ~workflow-v1~ reuses the same base task fields (~:ID:~, parent-child ownership, ~:DEPENDS_ON:~, the five execution constraints, the six state keywords, direct body prose, ~Acceptance Criteria~, and ~Evidence~) and adds optional ~:KIND:~ (~task~ default, ~decision~, ~gate~, ~join~) plus revision-loop properties:
       - ~decision~: ~:OPTIONS:~ (finite semantic slugs; reject bare letters such as ~A~/~B~/~C~ and UUIDs), optional ~:REASON:~ (defaults to title), optional ~:RESUME_STATE:~ (defaults to ~Executing~), and ~:BRANCH_<slug>:~ (comma-separated downstream ~:ID:~ values). Reaching the node sets ~WAITING~ and appends a ~pending~ record to ~decisions.yaml~ with ~question~ taken verbatim from direct body prose; resolve via ~tspec decide <slug> --change <name> --reason <text>~.
       - ~gate~: ~:CHECK:~ (command run in change root for the ~auto~ stage). Completion requires three ~pass~ evidence records distinguished by ~:STAGE:~: ~auto~, ~independent~ (requires ~:RECORDER:~ distinct from guarded ~:DEPENDS_ON:~ leaf ~:DRIVER:~; if ~:DRIVER:~ is absent, the stage degrades to ~manual~), and ~manual~ (recorded with non-empty ~--reason~).
@@ -76,7 +76,7 @@ artifacts:
       Use Org inline code (~...~) for file paths, commands, options, and identifiers in task prose. Keep heading syntax and property drawer values unmarked. Do not use Markdown checkboxes or put tasks inside content sections. ~:DEPENDS_ON:~ values refer to Org ~:ID:~ values. A child task must not depend on its own parent: ordering between a parent and its children is implied by ownership, and such an edge would form a cycle. Record parallel boundaries in ~design.org~ when present; file ownership there is optional, and a coarse directory or module range is enough for parallel worktrees.
       A leaf task MAY declare five execution constraints in its property drawer: ~:FILES:~ is an OPTIONAL comma-separated coarse write scope (a directory or module range is enough; do not enumerate exact files) interpreted with picomatch syntax, where an entry starting with ~!~ is an exclusion; omit ~:FILES:~ entirely for serial single-worker tasks, and when present its entries are still validated and used for write-scope conflict checks; ~:RESOURCES:~ is a comma-separated list of exclusive shared resources; ~:DRIVER:~ is a free-form single value naming the implementer, and the recorder of independent acceptance (~--recorder~ on ~tspec task accept~ or ~tspec task reject~) MUST differ from it; ~:ROLE:~ (read back as ~taskRole~) and ~:EFFORT:~ are optional weak hints, each a free-form single non-empty value that must stay on one line and must not contain a comma, with no validation against any known role or effort set and no rewriting of case or aliases. Read them back verbatim; do not interpret their meaning. Only leaf tasks may declare them, and a parent task must not. They describe execution constraints only and MUST NOT affect task dependencies or delivery; ~:DRIVER:~ is required for acceptance transitions, while ~:ROLE:~ and ~:EFFORT:~ are advisory hints that never create or override a role contract, never select a driver, and never block or unlock delivery.
       Prefer ~tspec task create~, ~edit~, ~remove~, ~reorder~, ~move~, and ~split~ (using ~--preview~ and ~--preview-hash~ where the CLI requires them for structural safety) rather than hand-editing ~tasks.org~.
-      Change documents and tasks are living: when new facts, constraints, errors, or missed tasks appear, check and update proposal.org, design.org, model.mmd, specs/**/*.org, and tasks.org as needed, following Org syntax and existing CLI steps.
+      Change documents and tasks are living: when new facts, constraints, errors, or missed tasks appear, check and update proposal.org, design.org, fsms/<name>.mmd, specs/**/*.org, and tasks.org as needed, following Org syntax and existing CLI steps.
       When implementation or planning reveals unforeseen work, insert new tasks as needed with clear acceptance criteria and dependencies, using child or sibling splits when needed, rather than ignoring it or forcing it into the current task; only roles with task-graph write access (solo or planner) insert tasks, while executor and verifier report them.
       Markup convention: wrap inline code, paths, commands, options, and identifiers in ~...~; write source blocks as ~#+BEGIN_SRC <lang>~ and ~#+END_SRC~; use Org asterisks for headings; backticks and Markdown fences are plain characters in Org artifacts.
     requires: [specs]

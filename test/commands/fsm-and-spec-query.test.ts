@@ -79,6 +79,31 @@ describe('tspec fsm and spec query CLI', () => {
     expect(missing.exitCode).toBe(1);
   });
 
+  it('reports validation diagnostics from fsm show when the FSM graph is invalid', async () => {
+    await fs.writeFile(
+      path.join(cwd, 'tspec', 'fsms', 'cycle-flow.mmd'),
+      [
+        '%% tspec-fsm: mode=full target=cycle-flow',
+        'stateDiagram-v2',
+        '    [*] --> Draft : create',
+        '    Draft --> Review : submit',
+        '    Review --> Draft : reject',
+        '',
+      ].join('\n'),
+      'utf-8'
+    );
+
+    const jsonShow = await runCLI(['fsm', 'show', 'cycle-flow', '--json'], { cwd });
+    expect(jsonShow.exitCode).toBe(1);
+    const payload = JSON.parse(jsonShow.stdout);
+    expect(payload.status[0].message).toContain("Failed to validate FSM 'cycle-flow'");
+    expect(payload.status[0].message).toContain('Non-terminating state');
+
+    const textShow = await runCLI(['fsm', 'show', 'cycle-flow'], { cwd });
+    expect(textShow.exitCode).toBe(1);
+    expect(textShow.stderr).toContain('Non-terminating state');
+  });
+
   it('supports spec list and spec search in human and --json modes', async () => {
     const listJson = await runCLI(['spec', 'list', '--json'], { cwd });
     expect(listJson.exitCode, listJson.stderr).toBe(0);

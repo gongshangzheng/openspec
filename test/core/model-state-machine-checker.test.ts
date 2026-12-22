@@ -390,6 +390,59 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
       expect(strict.summary.errors).toBe(1);
     });
 
+    it('reports ERROR for pure cycles that cannot reach a terminal state', () => {
+      const modelPath = path.join(tempDir, 'cycle.mmd');
+      const content = [
+        'stateDiagram-v2',
+        '    [*] --> A : start',
+        '    A --> B : step',
+        '    B --> A : loop',
+      ].join('\n');
+
+      const result = checkStateMachineModel(content, { filePath: modelPath, strict: false });
+
+      expect(result.valid).toBe(false);
+      const errors = result.issues.filter((issue) => issue.level === 'ERROR');
+      expect(errors).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            path: modelPath,
+            line: 2,
+            message: expect.stringContaining('Non-terminating state "A"'),
+          }),
+          expect.objectContaining({
+            path: modelPath,
+            line: 3,
+            message: expect.stringContaining('Non-terminating state "B"'),
+          }),
+        ])
+      );
+    });
+
+    it('reports ERROR when an unguarded transition shadows a guarded transition for the same state and event', () => {
+      const modelPath = path.join(tempDir, 'ambiguous-event.mmd');
+      const content = [
+        'stateDiagram-v2',
+        '    [*] --> Open : init',
+        '    Open --> Done : resolve',
+        '    Open --> Failed : resolve [err]',
+        '    Done --> [*]',
+        '    Failed --> [*]',
+      ].join('\n');
+
+      const result = checkStateMachineModel(content, { filePath: modelPath, strict: false });
+
+      expect(result.valid).toBe(false);
+      expect(result.issues).toContainEqual(
+        expect.objectContaining({
+          level: 'ERROR',
+          path: modelPath,
+          line: 4,
+          message: expect.stringContaining('same state and event "resolve"'),
+        })
+      );
+    });
+
     it('reports ERROR for duplicate competing labeled transitions sharing (from, event, guard)', () => {
       const modelPath = path.join(tempDir, 'duplicate.mmd');
       const content = [

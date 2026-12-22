@@ -68,14 +68,14 @@ describe('built-in schema and template contract', () => {
       expect(designDoc.section(heading), `design.org is missing "${heading}"`).toBeDefined();
     }
 
-    const modelTemplate = templates.get('model');
-    expect(modelTemplate).toBeDefined();
-    const modelBody = modelTemplate!
+    const fsmTemplate = templates.get('fsm');
+    expect(fsmTemplate).toBeDefined();
+    const fsmBody = fsmTemplate!
       .split('\n')
       .filter(line => !line.trimStart().startsWith('%%'))
       .join('\n')
       .trimStart();
-    expect(modelBody.startsWith('stateDiagram-v2')).toBe(true);
+    expect(fsmBody.startsWith('stateDiagram-v2')).toBe(true);
 
     const delta = readOrgDelta(templates.get('specs')!);
     expect(delta.added).toHaveLength(1);

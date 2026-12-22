@@ -335,10 +335,10 @@ artifacts:
     template: design.org
     optional: true
     requires: [proposal]
-  - id: model
-    generates: model.mmd
-    description: Model
-    template: model.mmd
+  - id: fsm
+    generates: "fsms/*.mmd"
+    description: FSM
+    template: fsm.mmd
     optional: true
     requires: [proposal, specs]
   - id: tasks
@@ -354,7 +354,7 @@ artifacts:
       expect(graph.getArtifact('proposal')?.optional).toBeFalsy();
       expect(graph.getArtifact('specs')?.optional).toBeFalsy();
       expect(graph.getArtifact('design')?.optional).toBe(true);
-      expect(graph.getArtifact('model')?.optional).toBe(true);
+      expect(graph.getArtifact('fsm')?.optional).toBe(true);
       expect(graph.getArtifact('tasks')?.optional).toBeFalsy();
     });
 
@@ -362,8 +362,8 @@ artifacts:
       const graph = ArtifactGraph.fromYamlContent(fiveLayerYaml);
 
       expect(graph.isComplete(new Set(['proposal', 'specs', 'tasks']))).toBe(true);
-      expect(graph.isComplete(new Set(['proposal', 'specs', 'design', 'model']))).toBe(false);
-      expect(graph.isComplete(new Set(['proposal', 'specs', 'design', 'model', 'tasks']))).toBe(true);
+      expect(graph.isComplete(new Set(['proposal', 'specs', 'design', 'fsm']))).toBe(false);
+      expect(graph.isComplete(new Set(['proposal', 'specs', 'design', 'fsm', 'tasks']))).toBe(true);
     });
 
     it('keeps absent optional artifacts ready once upstream dependencies are satisfied without blocking tasks', () => {
@@ -371,14 +371,14 @@ artifacts:
 
       expect(graph.getNextArtifacts(new Set(['proposal', 'specs']))).toEqual([
         'design',
-        'model',
+        'fsm',
         'tasks',
       ]);
       expect(graph.getBlocked(new Set(['proposal', 'specs']))).toEqual({});
 
       expect(graph.getNextArtifacts(new Set(['proposal', 'specs', 'tasks']))).toEqual([
         'design',
-        'model',
+        'fsm',
       ]);
       expect(graph.getBlocked(new Set(['proposal', 'specs', 'tasks']))).toEqual({});
     });
@@ -454,7 +454,7 @@ artifacts:
     it('preserves optional artifacts in build order', () => {
       const graph = ArtifactGraph.fromYamlContent(fiveLayerYaml);
 
-      expect(graph.getBuildOrder()).toEqual(['proposal', 'specs', 'design', 'model', 'tasks']);
+      expect(graph.getBuildOrder()).toEqual(['proposal', 'specs', 'design', 'fsm', 'tasks']);
     });
   });
 });

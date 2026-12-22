@@ -2,7 +2,7 @@ import { promises as fs, type Dirent } from 'fs';
 import path from 'path';
 
 import {
-  parseStateMachineModel,
+  checkStateMachineModel,
   resolveFsmPath,
   type StateMachineNode,
   type StateMachineTransition,
@@ -207,12 +207,13 @@ export async function fsmShowCommand(name: string, options: FsmShowOptions = {})
     throw error;
   }
 
-  const parsed = parseStateMachineModel(content, { filePath: fsmPath });
-  const errors = parsed.issues.filter((issue) => issue.level === 'ERROR');
+  const validation = checkStateMachineModel(content, { filePath: fsmPath });
+  const errors = validation.issues.filter((issue) => issue.level === 'ERROR');
   if (errors.length > 0) {
     const details = errors.map((issue) => `line ${issue.line ?? '?'}: ${issue.message}`).join('; ');
-    throw new Error(`Failed to parse FSM '${name}' at ${relativePath}: ${details}`);
+    throw new Error(`Failed to validate FSM '${name}' at ${relativePath}: ${details}`);
   }
+  const parsed = { model: validation.model };
 
   const filteredTransitions = parsed.model.transitions.filter((transition) => {
     if (stateFilter && transition.from !== stateFilter && transition.to !== stateFilter) {

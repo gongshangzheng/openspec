@@ -404,6 +404,7 @@ export function checkStateMachineGraph(
   const outgoingByState = new Map<string, string[]>();
   const compositeInitialByParent = new Map<string, string[]>();
   const hasAnyOutgoing = new Set<string>();
+  const terminalSources = new Set<string>();
   const seenTransitionKeys = new Map<string, number>();
   const seenDeterminismKeys = new Map<string, { to: string; line: number }>();
   const seenParallelKeys = new Map<string, number>();
@@ -486,7 +487,9 @@ export function checkStateMachineGraph(
     }
 
     hasAnyOutgoing.add(transition.from);
-    if (transition.to !== PSEUDO_STATE) {
+    if (transition.to === PSEUDO_STATE) {
+      terminalSources.add(transition.from);
+    } else {
       const list = outgoingByState.get(transition.from) ?? [];
       list.push(transition.to);
       outgoingByState.set(transition.from, list);
@@ -497,6 +500,40 @@ export function checkStateMachineGraph(
         hasAnyOutgoing.add(ancestor);
         ancestor = parentByState.get(ancestor);
       }
+    }
+  }
+
+  const unguardedByStateEvent = new Map<string, { to: string; line: number }>();
+  for (const transition of model.transitions) {
+    if (
+      transition.from === PSEUDO_STATE ||
+      transition.event === undefined ||
+      transition.guard !== undefined
+    ) {
+      continue;
+    }
+    const key = [transition.scopeId ?? '', transition.from, transition.event].join('\0');
+    if (!unguardedByStateEvent.has(key)) {
+      unguardedByStateEvent.set(key, { to: transition.to, line: transition.line });
+    }
+  }
+  for (const transition of model.transitions) {
+    if (
+      transition.from === PSEUDO_STATE ||
+      transition.event === undefined ||
+      transition.guard === undefined
+    ) {
+      continue;
+    }
+    const key = [transition.scopeId ?? '', transition.from, transition.event].join('\0');
+    const unguarded = unguardedByStateEvent.get(key);
+    if (unguarded && unguarded.to !== transition.to) {
+      issues.push({
+        level: 'ERROR',
+        path: model.filePath,
+        line: transition.line,
+        message: `Guarded transition "${transition.from} --> ${transition.to}" is shadowed by unguarded transition "${transition.from} --> ${unguarded.to}" (line ${unguarded.line}) for the same state and event "${transition.event}". Each state and event pair must have one unambiguous outcome; make the guard exclusive or remove the unguarded edge.`,
+      });
     }
   }
 
@@ -525,23 +562,81 @@ export function checkStateMachineGraph(
     }
   }
 
+  const reverseEdges = new Map<string, string[]>();
+  const addReverseEdge = (from: string, to: string): void => {
+    const list = reverseEdges.get(to) ?? [];
+    list.push(from);
+    reverseEdges.set(to, list);
+  };
+  for (const [from, targets] of outgoingByState) {
+    for (const to of targets) {
+      addReverseEdge(from, to);
+    }
+  }
+  for (const [parent, children] of compositeInitialByParent) {
+    for (const child of children) {
+      addReverseEdge(parent, child);
+    }
+  }
+
+  const canReachTerminal = new Set<string>();
+  const terminalQueue: string[] = [];
+  for (const source of terminalSources) {
+    if (!canReachTerminal.has(source)) {
+      canReachTerminal.add(source);
+      terminalQueue.push(source);
+    }
+  }
+  for (let head = 0; head < terminalQueue.length; head++) {
+    const current = terminalQueue[head];
+    for (const predecessor of reverseEdges.get(current) ?? []) {
+      if (!canReachTerminal.has(predecessor)) {
+        canReachTerminal.add(predecessor);
+        terminalQueue.push(predecessor);
+      }
+    }
+  }
+
+  const unreachableStates: typeof model.states = [];
+  const deadlockedStates: typeof model.states = [];
+  const nonTerminatingStates: typeof model.states = [];
   for (const state of model.states) {
     if (!reachable.has(state.id)) {
-      issues.push({
-        level: 'ERROR',
-        path: model.filePath,
-        line: state.line,
-        message: `Unreachable isolated state "${state.id}". Connect it from "[*]" or remove the unused state.`,
-      });
-      continue;
+      unreachableStates.push(state);
+    } else if (!hasAnyOutgoing.has(state.id)) {
+      deadlockedStates.push(state);
+    } else if (!canReachTerminal.has(state.id)) {
+      nonTerminatingStates.push(state);
     }
+  }
 
-    if (!hasAnyOutgoing.has(state.id)) {
+  for (const state of unreachableStates) {
+    issues.push({
+      level: 'ERROR',
+      path: model.filePath,
+      line: state.line,
+      message: `Unreachable isolated state "${state.id}". Connect it from "[*]" or remove the unused state.`,
+    });
+  }
+
+  for (const state of deadlockedStates) {
+    issues.push({
+      level: 'ERROR',
+      path: model.filePath,
+      line: state.line,
+      message: `Deadlock non-terminal state "${state.id}" has no outgoing transitions. Add an outgoing transition or an explicit terminal transition "${state.id} --> [*]".`,
+    });
+  }
+
+  const shouldReportNonTerminating =
+    terminalSources.size > 0 || (unreachableStates.length === 0 && deadlockedStates.length === 0);
+  if (shouldReportNonTerminating) {
+    for (const state of nonTerminatingStates) {
       issues.push({
         level: 'ERROR',
         path: model.filePath,
         line: state.line,
-        message: `Deadlock non-terminal state "${state.id}" has no outgoing transitions. Add an outgoing transition or an explicit terminal transition "${state.id} --> [*]".`,
+        message: `Non-terminating state "${state.id}" cannot reach a terminal "[*]" state. Break the cycle or add an explicit exit such as "${state.id} --> [*]".`,
       });
     }
   }

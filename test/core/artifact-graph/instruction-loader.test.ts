@@ -59,7 +59,7 @@ describe('instruction-loader', () => {
           expect(firstLine).toMatch(/^#\+TITLE: \S/);
           expect(secondLine).toBe(artifactId === 'tasks' ? '#+STARTUP: num' : '');
         } else if (templateName.endsWith('.mmd')) {
-          expect(firstLine).toMatch(/^%% openspec-model:/);
+          expect(firstLine).toMatch(/^%% tspec-fsm:/);
           expect(loadTemplate(schemaName, templateName)).toContain('stateDiagram-v2');
         } else {
           expect(firstLine).toMatch(/^# \S/);
@@ -705,11 +705,11 @@ rules:
         expect(generateInstructions(context, 'proposal').syntaxHint).toBeDefined();
       });
 
-      it('should omit the Org card for the Mermaid model artifact in spec-driven-org', () => {
+      it('should omit the Org card for the Mermaid fsm artifact in spec-driven-org', () => {
         const context = loadChangeContext(tempDir, 'my-change', 'spec-driven-org');
-        const instructions = generateInstructions(context, 'model', tempDir);
+        const instructions = generateInstructions(context, 'fsm', tempDir);
 
-        expect(instructions.outputPath).toBe('model.mmd');
+        expect(instructions.outputPath).toBe('fsms/*.mmd');
         expect(instructions.optional).toBe(true);
         expect(instructions.syntaxHint).toBeUndefined();
       });
@@ -1076,36 +1076,36 @@ rules:
         );
       };
 
-      it('declares five artifacts with design and model optional and aligned instructions/templates', () => {
+      it('declares five artifacts with design and fsm optional and aligned instructions/templates', () => {
         const context = loadChangeContext(tempDir, 'five-layer-change', 'spec-driven-org');
         expect(context.graph.getBuildOrder()).toEqual([
           'proposal',
           'specs',
           'design',
-          'model',
+          'fsm',
           'tasks',
         ]);
 
         expect(context.graph.getArtifact('proposal')?.optional).toBeFalsy();
         expect(context.graph.getArtifact('specs')?.optional).toBeFalsy();
         expect(context.graph.getArtifact('design')?.optional).toBe(true);
-        expect(context.graph.getArtifact('model')?.optional).toBe(true);
+        expect(context.graph.getArtifact('fsm')?.optional).toBe(true);
         expect(context.graph.getArtifact('tasks')?.optional).toBeFalsy();
         expect(context.graph.getArtifact('tasks')?.requires).toEqual(['specs']);
 
         const designInstructions = generateInstructions(context, 'design', tempDir);
-        expect(designInstructions.instruction).toContain('model.mmd');
-        expect(designInstructions.template).toContain('model.mmd');
+        expect(designInstructions.instruction).toContain('fsms/<name>.mmd');
+        expect(designInstructions.template).toContain('fsms/<name>.mmd');
         expect(designInstructions.template).not.toContain('`');
 
-        const modelInstructions = generateInstructions(context, 'model', tempDir);
-        expect(modelInstructions.outputPath).toBe('model.mmd');
-        expect(modelInstructions.template).toContain('%% openspec-model:');
-        expect(modelInstructions.template).toContain('stateDiagram-v2');
-        expect(modelInstructions.template).toMatch(/state\s+"[^"]+"\s+as\s+\w+/);
-        expect(modelInstructions.template).toMatch(/\S+\s+\[[^\]]+\]\s*\/\s*\S+\s*#\s*.+/);
-        expect(modelInstructions.template).toContain('note right of');
-        expect(modelInstructions.template).toContain('end note');
+        const fsmInstructions = generateInstructions(context, 'fsm', tempDir);
+        expect(fsmInstructions.outputPath).toBe('fsms/*.mmd');
+        expect(fsmInstructions.template).toContain('%% tspec-fsm:');
+        expect(fsmInstructions.template).toContain('stateDiagram-v2');
+        expect(fsmInstructions.template).toMatch(/state\s+"[^"]+"\s+as\s+\w+/);
+        expect(fsmInstructions.template).toMatch(/\S+\s+\[[^\]]+\]\s*\/\s*\S+\s*#\s*.+/);
+        expect(fsmInstructions.template).toContain('note right of');
+        expect(fsmInstructions.template).toContain('end note');
 
         const tasksInstructions = generateInstructions(context, 'tasks', tempDir);
         expect(tasksInstructions.instruction).toContain('tspec task create');
@@ -1123,7 +1123,7 @@ rules:
           '#+TITLE: Spec Delta\n\n* ADDED Requirements\n** Requirement: Demo\nShall work.\n'
         );
 
-        // Before tasks.org exists: tasks is ready (not blocked by absent optional design/model)
+        // Before tasks.org exists: tasks is ready (not blocked by absent optional design/fsm)
         const preTasksContext = loadChangeContext(tempDir, 'lean-org', undefined, { changeDir });
         const preTasksStatus = formatChangeStatus(preTasksContext);
         expect(preTasksStatus.isPlanningComplete).toBe(false);
@@ -1132,13 +1132,13 @@ rules:
           status: 'ready',
           optional: true,
         });
-        expect(preTasksStatus.artifacts.find(a => a.id === 'model')).toMatchObject({
+        expect(preTasksStatus.artifacts.find(a => a.id === 'fsm')).toMatchObject({
           status: 'ready',
           optional: true,
         });
         expect(preTasksStatus.nextSteps[0]).toContain('tspec instructions tasks');
 
-        // After tasks.org exists: planning is complete without design.org or model.mmd
+        // After tasks.org exists: planning is complete without design.org or fsms/<name>.mmd
         createOrgTasks(changeDir);
         const context = loadChangeContext(tempDir, 'lean-org', undefined, { changeDir });
         expect(context.graph.isComplete(context.completed)).toBe(true);
@@ -1150,7 +1150,7 @@ rules:
           status: 'ready',
           optional: true,
         });
-        expect(status.artifacts.find(a => a.id === 'model')).toMatchObject({
+        expect(status.artifacts.find(a => a.id === 'fsm')).toMatchObject({
           status: 'ready',
           optional: true,
         });
@@ -1159,14 +1159,14 @@ rules:
         const statusText = formatStatusText(status);
         expect(statusText).toContain('3/3 required artifacts complete (0/2 optional)');
         expect(statusText).toContain('design (optional)');
-        expect(statusText).toContain('model (optional)');
+        expect(statusText).toContain('fsm (optional)');
         expect(statusText).toContain('All planning artifacts complete!');
         expect(statusText).toContain('Next: tspec instructions apply --change "lean-org" --json');
 
         // Apply instructions omit absent optional files from contextFiles and do not report them missing
         const applyWithoutOptional = await generateApplyInstructions(tempDir, 'lean-org');
         expect(applyWithoutOptional.missingArtifacts).toBeUndefined();
-        expect(applyWithoutOptional.contextFiles.model).toBeUndefined();
+        expect(applyWithoutOptional.contextFiles.fsm).toBeUndefined();
         expect(applyWithoutOptional.contextFiles.design).toBeUndefined();
         expect(applyWithoutOptional.contextFiles.proposal).toEqual([
           path.join(context.changeDir, 'proposal.org'),
@@ -1174,8 +1174,9 @@ rules:
 
         // Once optional files exist, apply instructions include them in contextFiles
         fs.writeFileSync(path.join(changeDir, 'design.org'), '#+TITLE: Design\n\n* Context\nArch.\n');
+        fs.mkdirSync(path.join(changeDir, 'fsms'), { recursive: true });
         fs.writeFileSync(
-          path.join(changeDir, 'model.mmd'),
+          path.join(changeDir, 'fsms', 'ready.mmd'),
           'stateDiagram-v2\n    [*] --> Ready : start [ok] / init # note\n    Ready --> [*]\n'
         );
         const applyWithOptional = await generateApplyInstructions(tempDir, 'lean-org');
@@ -1183,8 +1184,8 @@ rules:
         expect(applyWithOptional.contextFiles.design).toEqual([
           path.join(context.changeDir, 'design.org'),
         ]);
-        expect(applyWithOptional.contextFiles.model).toEqual([
-          path.join(context.changeDir, 'model.mmd'),
+        expect(applyWithOptional.contextFiles.fsm).toEqual([
+          path.join(context.changeDir, 'fsms', 'ready.mmd'),
         ]);
       });
     });

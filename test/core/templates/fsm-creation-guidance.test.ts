@@ -36,16 +36,18 @@ describe('optional FSM creation guidance', () => {
     const schema = parseSchema(
       fs.readFileSync(path.join(REPO_ROOT, 'schemas', 'spec-driven-org', 'schema.yaml'), 'utf-8')
     );
-    const modelArtifact = schema.artifacts.find(artifact => artifact.id === 'model');
-    expect(modelArtifact?.instruction).toContain('model.mmd');
-    expectRule(modelArtifact?.instruction ?? '', 'model instruction');
+    const fsmArtifact = schema.artifacts.find(artifact => artifact.id === 'fsm');
+    expect(fsmArtifact?.generates).toBe('fsms/*.mmd');
+    expect(fsmArtifact?.instruction).toContain('fsms/<name>.mmd');
+    expect(fsmArtifact?.instruction).toContain('%% tspec-fsm:');
+    expectRule(fsmArtifact?.instruction ?? '', 'fsm instruction');
 
-    for (const file of ['model.mmd', 'design.org']) {
+    for (const file of ['fsm.mmd', 'design.org']) {
       const content = fs.readFileSync(
         path.join(REPO_ROOT, 'schemas', 'spec-driven-org', 'templates', file),
         'utf-8'
       );
-      expect(content, file).toContain('model.mmd');
+      expect(content, file).toContain('fsms/<name>.mmd');
       expectRule(content, file);
     }
   });

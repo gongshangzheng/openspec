@@ -1,6 +1,7 @@
-%% openspec-model: scope=ephemeral
-%% Set scope=persistent target=<kebab-id> to promote this model to openspec/models/<target>.mmd on archive.
-%% Author model.mmd only when the change involves multi-state transitions, waiting/retry/cancel/reject lifecycles, guard conditions, or concurrent branches; skip it for pure config, copy, styling, or single-step CRUD.
+%% tspec-fsm: mode=full target=<kebab-id>
+%% The target must match the file name: write this file as fsms/<target>.mmd.
+%% Use mode=delta with %% ADDED, %% MODIFIED, and %% REMOVED sections when revising an existing global tspec/fsms/<target>.mmd.
+%% Author fsms/<name>.mmd only when the change involves multi-state transitions, waiting/retry/cancel/reject lifecycles, guard conditions, or concurrent branches; skip it for pure config, copy, styling, or single-step CRUD.
 %% Separate internal state IDs from display titles with: state "Title" as ID (or ID : Title).
 %% Transition label format: event [guard] / effect # note (machine validation checks structure and [guard], ignores # notes).
 stateDiagram-v2
@@ -10,7 +11,7 @@ stateDiagram-v2
 
     note right of Draft
         Author required proposal, specs, and tasks here.
-        Keep state-machine and execution-flow abstractions in model.mmd; keep architecture trade-offs in design.org.
+        Keep state-machine and execution-flow abstractions in fsms/<name>.mmd; keep architecture trade-offs in design.org.
     end note
 
     note right of Ready
@@ -18,7 +19,7 @@ stateDiagram-v2
     end note
 
     [*] --> Draft : init_change [valid_kebab_id] / create_change_dir # Entry point from initial pseudostate
-    Draft --> Validating : submit_for_check [required_artifacts_exist] / run_checkers # Trigger model and graph validation
+    Draft --> Validating : submit_for_check [required_artifacts_exist] / run_checkers # Trigger FSM and graph validation
     Validating --> Draft : validation_failed [has_errors] / emit_diagnostics # Fix reported errors and retry
     Validating --> Ready : validation_passed [no_errors] / unlock_execution # Promote change to executable state
     Ready --> [*] : complete_change [all_tasks_done] / archive_change # Terminal transition
