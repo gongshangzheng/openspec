@@ -28,6 +28,29 @@
 - *WHEN* 该记录未关联新的 ~HYP~ 记录
 - *THEN* 全图结构校验报告缺少新猜想并拒绝通过
 
+** Requirement: OBS 类实例与当前世界状态
+~OBS~ SHALL 为可创建多个不可变实例的类；每个实例 SHALL 保存 ~:ATTR:~、~:OBSERVED_AT:~、~:VERSION:~、~:SOURCE:~ 与 ~:SCOPE:~。指定 ~:SCOPE:~ 的当前世界状态 SHALL 由该范围内按观测时间与版本最新的 ~OBS~ 实例派生为快照或声明，不建立可修改历史的事实实体。其他实体 SHALL 依赖具体 ~OBS~ 实例 UUID；新观测只标记范围匹配的依赖待复验，范围外同主题结论不被自动推翻，历史观测与结论保持可审计。
+
+*** Scenario: H100 清点观测更新当前状态并保留历史
+- *GIVEN* ~OBS-1~ 以 ~:SCOPE: lab-a/h100-count~、~:OBSERVED_AT: t1~、~:VERSION: v1~ 记录 8 张 H100，且一条 ~CONC~ 依赖 ~OBS-1~
+- *WHEN* ~OBS-2~ 在同一范围以较新时间与 ~:VERSION: v2~ 记录 4 张 H100
+- *THEN* ~lab-a/h100-count~ 的当前状态派生为 ~OBS-2~，依赖 ~OBS-1~ 的 ~CONC~ 标记待复验，~OBS-1~、~CONC~ 与旧证据保持原样可审计
+
+*** Scenario: 实验环境实例属性与范围外结论不受影响
+- *GIVEN* ~OBS-3~ 记录 ~:SCOPE: lab-a/env/exp-4028~ 的 ~:SOURCE: env-probe~、~:VERSION: v1~ 与观测时间，且另一条 ~CONC~ 依赖 ~:SCOPE: lab-b/env/exp-4028~ 的旧观测
+- *WHEN* 追加同一 ~lab-a/env/exp-4028~ 范围的新环境观测并产生新版本
+- *THEN* 仅匹配范围的依赖标记待复验，~lab-b~ 范围的结论保持有效；所有历史环境观测与结论仍可查询
+
+*** Scenario: 范围外新观测只标记对应范围依赖
+- *GIVEN* ~lab-a/h100-count~ 与 ~lab-b/h100-count~ 两个范围各有结论依赖各自的旧 ~OBS~ 实例
+- *WHEN* 追加 ~lab-b/h100-count~ 的新 ~OBS~ 实例
+- *THEN* 只把 ~lab-b~ 范围对应依赖标记待复验，~lab-a~ 结论保持有效；不自动推翻所有 H100 相关结论
+
+*** Scenario: 不引入可修改历史的事实实体
+- *GIVEN* 某个被观测事实已经存在多个 ~OBS~ 实例
+- *WHEN* 新观测改变当前世界状态，或尝试覆盖旧 ~OBS~
+- *THEN* 新观测以新实例追加并只更新派生的当前状态投影，旧实例不可修改、不可删除；覆盖请求被拒绝
+
 ** Requirement: HYP 与 EXP 独立状态机
 ~HYP~ SHALL 仅按 ~open -> testing -> confirmed | refuted | inconclusive | deferred~ 转换；~EXP~ SHALL 仅按 ~planned -> running -> completed | aborted~ 与 ~completed -> archived~ 转换。~EXP~ 的写入 SHALL NOT 修改 ~HYP~ 状态；~HYP~ 进入 ~confirmed~ 或 ~refuted~ SHALL 经 ~BY~ 绑定 ~completed~ 且非 ~archived~ 的 ~EXP~。~EXP~ 不设独立 ~failed~ 状态，失败运行记为 ~aborted~，负结果保留在 ~completed~。
 
@@ -96,7 +119,7 @@
 - *THEN* 报告验收依赖链闭合，允许进入原有独立验收流程
 
 ** Requirement: 反证、过期与循环引用的派生失效
-写入类型为 ~anomaly~ 的 ~OBS~、~REFUTES~ 关系、反驳结论或新的反证事实时，系统 SHALL 保留全部旧记录并在合并视图中派生反向依赖闭包，把依赖被反证或过期事实的 ~LEMMA~、~CONC~ 与其他受影响记录显示为待复验或失效；派生状态 SHALL NOT 写回不可变记录。全图结构校验 SHALL 对全部支持与反驳关系上的循环引用、悬空引用与过期引用报告错误；验收依赖包含待复验、失效或循环引用记录时 SHALL 拒绝，不以正文警告替代拒绝。
+写入类型为 ~anomaly~ 的 ~OBS~、~REFUTES~ 关系、反驳结论或新的反证事实时，系统 SHALL 保留全部旧记录并在合并视图中派生反向依赖闭包，把依赖被反证、范围匹配的新观测或过期事实的 ~LEMMA~、~CONC~ 与其他受影响记录显示为待复验或失效；范围外同主题结论保持有效，派生状态 SHALL NOT 写回不可变记录。全图结构校验 SHALL 对全部支持与反驳关系上的循环引用、悬空引用与过期引用报告错误；验收依赖包含待复验、失效或循环引用记录时 SHALL 拒绝，不以正文警告替代拒绝。
 
 *** Scenario: 反证保留旧证据并派生下游失效
 - *GIVEN* 已确认的 ~HYP~、依赖它的 ~LEMMA~ 与 ~CONC~，以及新的 ~OBS~ ~anomaly~ 通过 ~REFUTES~ 指向该 ~HYP~
