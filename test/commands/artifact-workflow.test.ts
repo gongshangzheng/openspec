@@ -830,25 +830,28 @@ rules:
         { id: 'proposal', requires: [] },
         { id: 'specs', requires: ['proposal'] },
         { id: 'design', requires: ['proposal'] },
-        { id: 'model', requires: ['proposal', 'specs'] },
+        { id: 'fsm', requires: ['proposal', 'specs'] },
         { id: 'tasks', requires: ['specs'] },
       ]);
     expect(selected.applyRequires).toEqual(before.applyRequires);
     expect(Object.fromEntries(selected.artifacts.map(({ id, status }: { id: string; status: string }) => [id, status])))
-      .toEqual({ proposal: 'done', specs: 'done', design: 'ready', model: 'ready', tasks: 'ready' });
+      .toEqual({ proposal: 'done', specs: 'done', design: 'ready', fsm: 'ready', tasks: 'ready' });
     expect(selected.artifactPaths.specs.existingOutputPaths).toEqual([path.join(specDir, 'spec.org')]);
     const templates = await runJson(['templates', '--schema', 'spec-driven-org']);
     for (const [id, output, sample] of [
       ['proposal', 'proposal.org', '* Why'],
       ['specs', 'specs/**/spec.org', '* ADDED Requirements'],
       ['design', 'design.org', '* Context'],
+      ['fsm', 'fsms/*.mmd', 'stateDiagram-v2'],
       ['tasks', 'tasks.org', ':ID:'],
     ]) {
       const instructions = await runJson(['instructions', id, '--change', 'org-change', '--full']);
       expect(instructions.outputPath).toBe(output);
       expect(instructions.template).toContain(sample);
       expect(templates[id].source).toBe('package');
-      expect(path.basename(templates[id].path)).toBe(id === 'specs' ? 'spec.org' : output);
+      expect(path.basename(templates[id].path)).toBe(
+        id === 'specs' ? 'spec.org' : id === 'fsm' ? 'fsm.mmd' : output
+      );
     }
     expect(templates.tasks).toBeDefined();
     const tasksTemplate = await fs.readFile(templates.tasks.path, 'utf-8');

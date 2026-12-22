@@ -346,6 +346,16 @@ export function readRetireCapabilitiesMarker(changeDir: string): MetadataMarker 
 }
 
 /**
+ * Non-throwing read of the review_contract marker. When true, validation
+ * requires the Proposal review sections, the Spec review properties and
+ * constraints, and requirement_refs to resolve against the project's
+ * requirements record.
+ */
+export function readReviewContractMarker(changeDir: string): MetadataMarker {
+  return readBooleanMarker(changeDir, 'review_contract');
+}
+
+/**
  * Shared implementation for the boolean change-metadata markers, keyed by field
  * name. One body rather than two, so a marker can never drift into honoring
  * metadata the other rejects - the whole point of the contract described above.
@@ -365,7 +375,7 @@ function unhonorable(reason: string): MetadataMarker {
 
 function readBooleanMarker(
   changeDir: string,
-  key: 'skip_specs' | 'retire_capabilities'
+  key: 'skip_specs' | 'retire_capabilities' | 'review_contract'
 ): MetadataMarker {
   let raw: string;
   try {

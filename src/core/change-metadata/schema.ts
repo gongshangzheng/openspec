@@ -37,6 +37,8 @@ export const CHANGE_METADATA_KNOWN_KEYS = [
   'retire_capabilities',
   'task_model',
   'quick',
+  'review_contract',
+  'requirement_refs',
 ] as const;
 
 export type ChangeMetadataKnownKey = (typeof CHANGE_METADATA_KNOWN_KEYS)[number];
@@ -69,6 +71,19 @@ export const ChangeMetadataSchema = z.object({
   // Marks a lightweight change created by `tspec change quick`; only these
   // changes may be advanced by `tspec change quick --apply`.
   quick: z.boolean().optional(),
+  // Opt-in human review contract: when true, proposal review sections, spec
+  // review properties/constraints, and requirement_refs are validated.
+  review_contract: z.boolean().optional(),
+  // Requirement records in tspec/requirements/requirements.org referenced by
+  // an opt-in review-contract change.
+  requirement_refs: z
+    .array(
+      z.object({
+        id: z.string().uuid(),
+        version: z.string().min(1),
+      })
+    )
+    .optional(),
 });
 
 export type ChangeMetadata = z.infer<typeof ChangeMetadataSchema>;

@@ -213,6 +213,10 @@ export interface DeltaPlan {
     removed: boolean;
     renamed: boolean;
   };
+  /** Org-only review sections that the delta reader does not carry into main specs. */
+  unsupportedReviewSections?: Array<{ section: string; line: number }>;
+  /** Org-only Constraint blocks written outside an ADDED or MODIFIED section. */
+  misplacedConstraints?: Array<{ name: string; section: string | null; line: number }>;
 }
 
 function normalizeLineEndings(content: string): string {

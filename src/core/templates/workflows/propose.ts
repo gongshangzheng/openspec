@@ -63,6 +63,8 @@ ${PROJECT_ROOT_GUARD}
 
    Clarify requirements, sources, authorization gaps, and acceptance with the user before creating the Change; one requirement may yield multiple Changes with their own \`Scope\`, \`Permissions Requested\`, and \`Acceptance\`.
 
+   Opt in to the human review contract per Change only when the user wants structured review and authorization fields; set \`review_contract: true\` in the Change's \`.openspec.yaml\` and add \`requirement_refs\` entries (\`id\`, \`version\`) that match \`tspec/requirements/requirements.org\`. Ordinary Changes need neither the proposal review sections nor these references.
+
    If the request contains ambiguity that would materially affect scope, externally observable behavior, compatibility, or acceptance criteria, ask the user before creating the change. For minor details, make a reasonable assumption and record it in the planning artifacts.
 
 2. **Load project context**
@@ -243,6 +245,8 @@ ${PROJECT_ROOT_GUARD}
    **IMPORTANT**: Do NOT proceed without understanding what the user wants to build.
 
    Clarify requirements, sources, authorization gaps, and acceptance with the user before creating the Change; one requirement may yield multiple Changes with their own \`Scope\`, \`Permissions Requested\`, and \`Acceptance\`.
+
+   Opt in to the human review contract per Change only when the user wants structured review and authorization fields; set \`review_contract: true\` in the Change's \`.openspec.yaml\` and add \`requirement_refs\` entries (\`id\`, \`version\`) that match \`tspec/requirements/requirements.org\`. Ordinary Changes need neither the proposal review sections nor these references.
 
    If the request contains ambiguity that would materially affect scope, externally observable behavior, compatibility, or acceptance criteria, ask the user before creating the change. For minor details, make a reasonable assumption and record it in the planning artifacts.
 

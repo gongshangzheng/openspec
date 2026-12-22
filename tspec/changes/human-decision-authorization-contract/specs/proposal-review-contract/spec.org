@@ -6,7 +6,7 @@
 
 * ADDED Requirements
 ** Requirement: Proposal 审阅字段与内容版本确认
-在启用审阅契约的 Change 中，Proposal SHALL 结构化表达变更意图、范围、请求的权限或授权需求与验收方式。人类对 Proposal 的确认 SHALL 绑定被确认内容的稳定哈希或等价版本标识；内容变化导致版本标识变化时，旧确认 SHALL 标记为过期并要求重新确认。机器结构校验通过 SHALL NOT 自动产生或替代人类确认；~tspec~ 侧确认记录仅作为流程与审阅记录，不构成执行授权，执行授权由 ~torcho-core~ 或可信通道检查。
+在启用审阅契约的 Change（在 ~.openspec.yaml~ 设置 ~review_contract: true~）中，Proposal SHALL 结构化表达变更意图、范围、请求的权限或授权需求与验收方式；模板 SHALL 用简短注释说明每个字段仅在启用审阅契约时要求，普通 Change 可保留注释。人类对 Proposal 的确认 SHALL 绑定被确认内容的稳定哈希或等价版本标识；内容变化导致版本标识变化时，旧确认 SHALL 标记为过期并要求重新确认。机器结构校验通过 SHALL NOT 自动产生或替代人类确认；~tspec~ 侧确认记录仅作为流程与审阅记录，不构成执行授权，执行授权由 ~torcho-core~ 或可信通道检查。
 
 *** Scenario: 确认绑定版本且文本变化后过期
 - *GIVEN* 一份 Proposal 已被人工确认并记录其版本哈希
@@ -23,8 +23,13 @@
 - *WHEN* 执行 Proposal 或 Change 校验
 - *THEN* 校验报告缺失字段并失败，不写入默认值或旧格式兼容结果
 
+*** Scenario: 普通 Change 的审阅字段保持可选
+- *GIVEN* 一个未设置 ~review_contract: true~ 的普通 Change
+- *WHEN* Proposal 只填 ~Why~ 与 ~What Changes~，审阅章节仍是模板注释并执行严格校验
+- *THEN* 校验不因缺少意图、范围、权限或验收失败，也不要求 ~requirement_refs~
+
 ** Requirement: 需求澄清记录与 Change 引用
-需求澄清 SHALL 先于 Change 创建，并保存为规划根 ~tspec/requirements/requirements.org~ 下的项目级最小需求记录：每个需求节点在 ~:PROPERTIES:~ 抽屉保存稳定 UUID ~:ID:~ 与当前确认版本 ~:CONFIRMED_VERSION:~，需求正文只供 Agent 阅读；未知键与重复 ID SHALL 拒绝。启用审阅契约的新 Change SHALL 在元数据 ~requirement_refs~ 中以 ~id~ 和 ~version~ 引用已确认需求；校验 SHALL 确认需求存在且版本匹配当前 ~:CONFIRMED_VERSION:~，缺失、悬空、重复或过期引用 SHALL 拒绝或阻塞下一步。同一需求 MAY 被多个 Change 引用，每个 Change SHALL 独立声明范围、权限需求与验收；澄清提问与对话步骤属于 Agent 引导，不机器强制。
+需求澄清 SHALL 先于 Change 创建，并保存为规划根 ~tspec/requirements/requirements.org~ 下的项目级最小需求记录：每个需求节点在 ~:PROPERTIES:~ 抽屉保存稳定 UUID ~:ID:~ 与当前确认版本 ~:CONFIRMED_VERSION:~，需求正文只供 Agent 阅读；未知键与重复 ID SHALL 拒绝。启用审阅契约的新 Change（在 ~.openspec.yaml~ 设置 ~review_contract: true~）SHALL 在元数据 ~requirement_refs~ 中以 ~id~ 和 ~version~ 引用已确认需求；校验 SHALL 确认需求存在且版本匹配当前 ~:CONFIRMED_VERSION:~，缺失、悬空、重复或过期引用 SHALL 拒绝或阻塞下一步。同一需求 MAY 被多个 Change 引用，每个 Change SHALL 独立声明范围、权限需求与验收；澄清提问与对话步骤属于 Agent 引导，不机器强制，普通 Change 不要求 ~requirement_refs~。
 
 *** Scenario: 需求记录与 Change 引用有效
 - *GIVEN* 项目级需求记录含稳定 ~:ID:~ 与 ~:CONFIRMED_VERSION:~，且一个 Change 的 ~requirement_refs~ 引用该 id 与匹配版本

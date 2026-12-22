@@ -5,7 +5,14 @@ import yaml from 'yaml';
 import { SpecSchema, ChangeSchema, Spec, Change } from '../schemas/index.js';
 import { MarkdownParser } from '../parsers/markdown-parser.js';
 import { ChangeParser } from '../parsers/change-parser.js';
-import { readOrgDelta, readOrgMainSpec, readOrgRequirement } from '../parsers/org-structure.js';
+import {
+  OrgDocument,
+  readOrgDelta,
+  readOrgMainSpec,
+  readOrgPropertyDrawer,
+  readOrgRequirement,
+  REVIEW_PROPERTY_KEYS,
+} from '../parsers/org-structure.js';
 import { ValidationReport, ValidationIssue, ValidationLevel } from './types.js';
 import { findSpecUpdates, buildUpdatedSpec } from '../specs-apply.js';
 import {
@@ -39,9 +46,13 @@ import { findMainSpecStructureIssues } from '../parsers/spec-structure.js';
 import { FileSystemUtils } from '../../utils/file-system.js';
 import { assertDiscoveredSpecFile } from '../../utils/spec-path-containment.js';
 import { discoverSpecFiles, findUnreadDeltaFiles, hasAnyFileUnder } from '../../utils/spec-discovery.js';
+import { resolvePlanningRootPath } from '../project-dir.js';
 import {
   METADATA_FILENAME,
+  ChangeMetadataError,
   formatUnknownChangeMetadataKeysMessage,
+  readChangeMetadata,
+  readReviewContractMarker,
   readSkipSpecsMarker,
   readUnknownChangeMetadataKeys,
   resolveSchemaForChange,
@@ -242,6 +253,10 @@ export class Validator {
     let hasRootLevelSpec = false;
     const missingHeaderSpecs: string[] = [];
     const emptySectionSpecs: Array<{ path: string; sections: string[] }> = [];
+    let reviewConstraintSeen = false;
+    let reviewKnownInformationSeen = false;
+    let reviewAuthorizationSeen = false;
+    let reviewAcceptanceSeen = false;
 
     try {
       // Discover delta specs through the same helper the change parser, show,
@@ -336,6 +351,29 @@ export class Validator {
           });
         }
 
+        if (org) {
+          for (const section of plan.unsupportedReviewSections ?? []) {
+            issues.push({
+              level: 'ERROR',
+              path: entryPath,
+              line: section.line,
+              message:
+                `Section "* ${section.section}" is not carried into the main spec. ` +
+                'Record Known Information, Authorization Needs, and Acceptance in the Requirement :PROPERTIES: drawer, and write Constraints as "** Constraint: <name>" Requirement blocks with scenarios.',
+            });
+          }
+          for (const constraint of plan.misplacedConstraints ?? []) {
+            issues.push({
+              level: 'ERROR',
+              path: entryPath,
+              line: constraint.line,
+              message:
+                `Constraint "${constraint.name}" is outside an ADDED or MODIFIED Requirements section. ` +
+                'Write it as "** Constraint: <name>" under ADDED or MODIFIED Requirements, with at least one scenario.',
+            });
+          }
+        }
+
         // Archive carries requirement blocks only, by design. Warn so text
         // written elsewhere is moved rather than lost without notice.
         for (const lost of plan.unappliedContent) {
@@ -375,6 +413,13 @@ export class Validator {
             addedNames.add(key);
           }
           if (org) {
+            if (/^Constraint:/i.test(block.headerLine.replace(/^\*+[ \t]+/, ''))) reviewConstraintSeen = true;
+            const reviewKeys = new Set(
+              readOrgRequirement(block.raw).properties?.properties.map((property) => property.key) ?? []
+            );
+            if (reviewKeys.has('KNOWN_INFORMATION')) reviewKnownInformationSeen = true;
+            if (reviewKeys.has('AUTHORIZATION_NEEDS')) reviewAuthorizationSeen = true;
+            if (reviewKeys.has('ACCEPTANCE')) reviewAcceptanceSeen = true;
             issues.push(...this.validateOrgRequirement(block, entryPath, 'ADDED'));
             continue;
           }
@@ -426,6 +471,13 @@ export class Validator {
             modifiedNames.add(key);
           }
           if (org) {
+            if (/^Constraint:/i.test(block.headerLine.replace(/^\*+[ \t]+/, ''))) reviewConstraintSeen = true;
+            const reviewKeys = new Set(
+              readOrgRequirement(block.raw).properties?.properties.map((property) => property.key) ?? []
+            );
+            if (reviewKeys.has('KNOWN_INFORMATION')) reviewKnownInformationSeen = true;
+            if (reviewKeys.has('AUTHORIZATION_NEEDS')) reviewAuthorizationSeen = true;
+            if (reviewKeys.has('ACCEPTANCE')) reviewAcceptanceSeen = true;
             issues.push(...this.validateOrgRequirement(block, entryPath, 'MODIFIED'));
             continue;
           }
@@ -649,6 +701,21 @@ export class Validator {
     }
 
     if (org) {
+      const reviewContract = readReviewContractMarker(changeDir);
+      if (reviewContract.invalidReason) {
+        issues.push({
+          level: 'ERROR',
+          path: METADATA_FILENAME,
+          message: `${VALIDATION_MESSAGES.CHANGE_REVIEW_CONTRACT_INVALID_METADATA} (${reviewContract.invalidReason})`,
+        });
+      } else if (reviewContract.declared) {
+        issues.push(...this.validateOrgReviewContract(changeDir, options.projectRoot, {
+          constraint: reviewConstraintSeen,
+          knownInformation: reviewKnownInformationSeen,
+          authorizationNeeds: reviewAuthorizationSeen,
+          acceptance: reviewAcceptanceSeen,
+        }));
+      }
       const specsSha256 =
         orgSpecHashEntries.length > 0 ? computeMultiFileSha256(orgSpecHashEntries) : undefined;
       const { issues: dualIssues, incremental } = await this.validateOrgModelAndGraph(
@@ -1425,24 +1492,302 @@ export class Validator {
     const issues: ValidationIssue[] = [];
     const label = `${operation ?? 'Requirement'} "${block.name}"`;
     const line = block.line;
-    const { text, scenarios } = readOrgRequirement(block.raw);
+    const { text, scenarios, properties } = readOrgRequirement(block.raw);
+    const constraintNameMatch = /(?:^|\*+[ \t]+)Constraint:[ \t]*(\S.*)$/i.exec(block.headerLine.trim());
+    const constraint = constraintNameMatch !== null;
     if (!text) {
       issues.push({ level: 'ERROR', path: filePath, line, message: `${label} is missing requirement text` });
     } else if (!this.containsShallOrMust(text)) {
-      issues.push({ level: 'WARNING', path: filePath, line, message: `${label} should contain SHALL or MUST in the body` });
+      issues.push({
+        level: constraint ? 'ERROR' : 'WARNING',
+        path: filePath,
+        line,
+        message: `${label} should contain SHALL or MUST in the body`,
+      });
     }
     if (operation !== 'MODIFIED' && text.length > MAX_REQUIREMENT_TEXT_LENGTH) {
       issues.push({ level: 'WARNING', path: filePath, line, message: `${label}: ${VALIDATION_MESSAGES.REQUIREMENT_TOO_LONG}` });
     }
     if (scenarios.length === 0) {
-      issues.push({ level: operation ? 'ERROR' : 'WARNING', path: filePath, line, message: `${label} must include at least one scenario` });
+      issues.push({
+        level: operation || constraint ? 'ERROR' : 'WARNING',
+        path: filePath,
+        line,
+        message: constraint
+          ? `${label} is a Constraint and must include at least one scenario`
+          : `${label} must include at least one scenario`,
+      });
     }
     for (const scenario of scenarios) {
       if (scenario.hasTrigger && scenario.hasOutcome) continue;
       issues.push({
-        level: 'WARNING', path: filePath, line: line === undefined ? undefined : line + scenario.line - 1,
+        level: constraint ? 'ERROR' : 'WARNING',
+        path: filePath,
+        line: line === undefined ? undefined : line + scenario.line - 1,
         message: `${label}: scenario "${scenario.name}" needs a trigger (*WHEN* or *GIVEN*) and an outcome (*THEN*)`,
       });
+    }
+    issues.push(...this.validateOrgReviewProperties(properties, label, filePath, line));
+    return issues;
+  }
+
+  private validateOrgReviewProperties(
+    drawer: ReturnType<typeof readOrgRequirement>['properties'],
+    label: string,
+    filePath: string,
+    line: number | undefined
+  ): ValidationIssue[] {
+    if (!drawer) return [];
+    const issues: ValidationIssue[] = [];
+    const fail = (key: string, detail: string): void => {
+      const property = drawer.properties.find((entry) => entry.key === key);
+      issues.push({
+        level: 'ERROR',
+        path: filePath,
+        line: property?.line ?? line,
+        message: `${label}: ${detail}`,
+      });
+    };
+
+    for (const duplicate of drawer.duplicates) {
+      fail(duplicate, `duplicate review property :${duplicate}: in the Requirement drawer`);
+    }
+    if (!drawer.closed) {
+      issues.push({
+        level: 'ERROR',
+        path: filePath,
+        line: line,
+        message: `${label}: unterminated :PROPERTIES: drawer`,
+      });
+    }
+
+    const known = new Set<string>(REVIEW_PROPERTY_KEYS);
+    for (const property of drawer.properties) {
+      if (!known.has(property.key)) {
+        issues.push({
+          level: 'ERROR',
+          path: filePath,
+          line: property.line,
+          message: `${label}: unknown review property :${property.key}: in the Requirement drawer`,
+        });
+      }
+      if (property.value.trim() === '') {
+        issues.push({
+          level: 'ERROR',
+          path: filePath,
+          line: property.line,
+          message: `${label}: review property :${property.key}: needs a non-empty value`,
+        });
+      }
+    }
+
+    const value = (key: string): string | undefined =>
+      drawer.properties.find((entry) => entry.key === key)?.value;
+    const has = (key: string): boolean => drawer.properties.some((entry) => entry.key === key);
+
+    if (has('KNOWN_INFORMATION') && !/(?:^|[;,])\s*source(?:=|:)\s*\S/i.test(value('KNOWN_INFORMATION')!)) {
+      fail('KNOWN_INFORMATION', 'known information needs a source= or source: reference');
+    }
+    if (has('AUTHORIZATION_NEEDS')) {
+      const authorization = value('AUTHORIZATION_NEEDS')!;
+      const fields = ['action', 'resource', 'scope', 'approver', 'authorization_source', 'version', 'adjudicator', 'policy'];
+      for (const field of fields) {
+        if (!new RegExp(`(?:^|[;,])\\s*${field}(?:=|:)\\s*\\S`, 'i').test(authorization)) {
+          fail('AUTHORIZATION_NEEDS', `authorization needs must declare ${field}=<value>`);
+        }
+      }
+      const policy = /(?:^|[;,])\s*policy(?:=|:)\s*([^;,]+)/i.exec(authorization)?.[1].trim().toLowerCase();
+      if (policy && !['reject', 'pause'].includes(policy)) {
+        fail('AUTHORIZATION_NEEDS', 'authorization needs policy must be reject or pause');
+      }
+    }
+    if (has('ACCEPTANCE') && !/(?:^|[;,])\s*(?:verify|check|scenario)(?:=|:)\s*\S/i.test(value('ACCEPTANCE')!)) {
+      fail('ACCEPTANCE', 'acceptance needs a verify= or check= reference');
+    }
+    return issues;
+  }
+
+  private validateOrgReviewContract(
+    changeDir: string,
+    projectRoot: string | undefined,
+    specPresence: {
+      constraint: boolean;
+      knownInformation: boolean;
+      authorizationNeeds: boolean;
+      acceptance: boolean;
+    }
+  ): ValidationIssue[] {
+    const issues: ValidationIssue[] = [];
+    let metadata;
+    try {
+      metadata = readChangeMetadata(changeDir, projectRoot);
+    } catch (error) {
+      return [
+        {
+          level: 'ERROR',
+          path: METADATA_FILENAME,
+          message:
+            error instanceof ChangeMetadataError
+              ? `review_contract is enabled but .openspec.yaml is invalid: ${error.message}`
+              : String(error),
+        },
+      ];
+    }
+    if (!metadata?.review_contract) return issues;
+
+    const proposalPath = path.join(changeDir, 'proposal.org');
+    let proposal: OrgDocument | undefined;
+    try {
+      proposal = new OrgDocument(readFileSync(proposalPath, 'utf-8'));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') {
+        issues.push({
+          level: 'ERROR',
+          path: 'proposal.org',
+          message: 'review_contract is enabled but proposal.org is missing',
+        });
+      } else {
+        throw error;
+      }
+    }
+    if (proposal) {
+      for (const heading of ['Intent', 'Scope', 'Permissions Requested', 'Acceptance']) {
+        const section = proposal.section(heading);
+        if (!section || !proposal.body(section)) {
+          issues.push({
+            level: 'ERROR',
+            path: 'proposal.org',
+            line: section?.index === undefined ? undefined : section.index + 1,
+            message: `review_contract is enabled but Proposal section "${heading}" is missing or empty`,
+          });
+        }
+      }
+    }
+
+    for (const [present, heading] of [
+      [specPresence.constraint, 'Constraint:'],
+      [specPresence.knownInformation, ':KNOWN_INFORMATION:'],
+      [specPresence.authorizationNeeds, ':AUTHORIZATION_NEEDS:'],
+      [specPresence.acceptance, ':ACCEPTANCE:'],
+    ] as const) {
+      if (!present) {
+        issues.push({
+          level: 'ERROR',
+          path: 'specs',
+          message: `review_contract is enabled but no ADDED or MODIFIED Requirement carries ${heading}`,
+        });
+      }
+    }
+
+    const refs = metadata.requirement_refs ?? [];
+    if (refs.length === 0) {
+      issues.push({
+        level: 'ERROR',
+        path: METADATA_FILENAME,
+        message: 'review_contract is enabled but requirement_refs is missing or empty',
+      });
+      return issues;
+    }
+
+    const seen = new Set<string>();
+    for (const ref of refs) {
+      if (seen.has(ref.id)) {
+        issues.push({
+          level: 'ERROR',
+          path: METADATA_FILENAME,
+          message: `requirement_refs contains duplicate id ${ref.id}`,
+        });
+      }
+      seen.add(ref.id);
+    }
+
+    const repoRoot = projectRoot ?? path.resolve(changeDir, '../../..');
+    const planningRoot = resolvePlanningRootPath(repoRoot);
+    const requirementsPath = path.join(planningRoot, 'requirements', 'requirements.org');
+    let requirements: OrgDocument;
+    try {
+      requirements = new OrgDocument(readFileSync(requirementsPath, 'utf-8'));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') {
+        issues.push({
+          level: 'ERROR',
+          path: 'tspec/requirements/requirements.org',
+          message: 'review_contract is enabled but the project requirements record is missing',
+        });
+        return issues;
+      }
+      throw error;
+    }
+
+    const records = new Map<string, { version?: string; line: number }>();
+    for (const node of requirements.roots) {
+      const drawer = readOrgPropertyDrawer(requirements, node);
+      if (!drawer) continue;
+      for (const duplicate of drawer.duplicates) {
+        issues.push({
+          level: 'ERROR',
+          path: 'tspec/requirements/requirements.org',
+          line: drawer.start + 1,
+          message: `duplicate requirement property :${duplicate}: in requirements record`,
+        });
+      }
+      if (!drawer.closed) {
+        issues.push({
+          level: 'ERROR',
+          path: 'tspec/requirements/requirements.org',
+          line: drawer.start + 1,
+          message: 'unterminated :PROPERTIES: drawer in requirements record',
+        });
+      }
+      for (const property of drawer.properties) {
+        if (!['ID', 'CONFIRMED_VERSION'].includes(property.key)) {
+          issues.push({
+            level: 'ERROR',
+            path: 'tspec/requirements/requirements.org',
+            line: property.line,
+            message: `unknown requirement property :${property.key}:; only :ID: and :CONFIRMED_VERSION: are supported`,
+          });
+        }
+      }
+      const id = drawer.properties.find((property) => property.key === 'ID')?.value;
+      if (!id) continue;
+      if (records.has(id)) {
+        issues.push({
+          level: 'ERROR',
+          path: 'tspec/requirements/requirements.org',
+          line: node.index + 1,
+          message: `duplicate requirement ID ${id}`,
+        });
+        continue;
+      }
+      records.set(id, {
+        version: drawer.properties.find((property) => property.key === 'CONFIRMED_VERSION')?.value,
+        line: node.index + 1,
+      });
+    }
+
+    for (const ref of refs) {
+      const record = records.get(ref.id);
+      if (!record) {
+        issues.push({
+          level: 'ERROR',
+          path: METADATA_FILENAME,
+          message: `requirement_refs references unknown requirement id ${ref.id}`,
+        });
+      } else if (!record.version) {
+        issues.push({
+          level: 'ERROR',
+          path: 'tspec/requirements/requirements.org',
+          line: record.line,
+          message: `requirement ${ref.id} is missing :CONFIRMED_VERSION:`,
+        });
+      } else if (record.version !== ref.version) {
+        issues.push({
+          level: 'ERROR',
+          path: METADATA_FILENAME,
+          message: `requirement_refs version ${ref.version} for ${ref.id} does not match current ${record.version}`,
+        });
+      }
     }
     return issues;
   }

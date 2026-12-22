@@ -449,4 +449,122 @@ describe('specs-apply-org', () => {
       true
     );
   });
+
+  it('keeps existing review properties on MODIFIED and reports a non-empty warning', async () => {
+    await writeMain([
+      '#+TITLE: Auth Specification',
+      '',
+      '* Purpose',
+      'Define reviewed release authorization for staging deployments.',
+      '',
+      '* Requirements',
+      '** Requirement: Reviewed release authorization',
+      ':PROPERTIES:',
+      ':KNOWN_INFORMATION: cluster=staging; source=ops-record-7',
+      ':AUTHORIZATION_NEEDS: action=deploy; resource=cluster; scope=staging; approver=release-owner; authorization_source=torcho-core; version=req-v1; adjudicator=maintainer; policy=pause',
+      ':ACCEPTANCE: verify=tspec change validate; scenario=Reviewed release authorization applies',
+      ':END:',
+      'The system SHALL request authorization before deploying.',
+      '',
+      '*** Scenario: Reviewed release authorization applies',
+      '- *WHEN* deployment is requested',
+      '- *THEN* authorization is checked',
+    ].join('\n'));
+
+    await writeDelta([
+      '* MODIFIED Requirements',
+      '** Requirement: Reviewed release authorization',
+      'The system SHALL request authorization before deploying to staging.',
+      '',
+      '*** Scenario: Reviewed release authorization applies',
+      '- *WHEN* deployment is requested',
+      '- *THEN* authorization is checked',
+    ].join('\n'));
+
+    const [update] = await findSpecUpdates(changeDir, mainSpecsDir, 'org');
+    const built = await buildUpdatedOrgSpec(update, 'org-sync-test', { silent: true });
+
+    expect(built.warnings.length).toBeGreaterThan(0);
+    expect(built.warnings.join('\n')).toMatch(/omitted review propert/i);
+    expect(built.rebuilt).toContain(':KNOWN_INFORMATION: cluster=staging; source=ops-record-7');
+    expect(built.rebuilt).toContain(':AUTHORIZATION_NEEDS: action=deploy;');
+    expect(built.rebuilt).toContain(':ACCEPTANCE: verify=tspec change validate;');
+    expect(built.rebuilt).toContain('request authorization before deploying to staging');
+
+    const report = await new Validator(true).validateSpecContent('auth', built.rebuilt, {
+      format: 'org',
+    });
+    expect(report.valid).toBe(true);
+  });
+
+  it('treats Requirement and Scenario drawers as accounted content during retirement audit', async () => {
+    await writeDelta(['* REMOVED Requirements', '** Requirement: Only req'].join('\n'));
+    await writeMain([
+      '#+TITLE: Auth Specification',
+      '',
+      '* Purpose',
+      'Clean purpose that is long enough to validate cleanly in strict mode.',
+      '',
+      '* Requirements',
+      '** Requirement: Only req',
+      ':PROPERTIES:',
+      ':KNOWN_INFORMATION: cluster=staging; source=ops-record-7',
+      ':END:',
+      'The system SHALL work.',
+      '',
+      '*** Scenario: Works',
+      ':PROPERTIES:',
+      ':ID: 22222222-2222-4222-8222-222222222222',
+      ':END:',
+      '- *WHEN* called',
+      '- *THEN* works',
+    ].join('\n'));
+
+    const [update] = await findSpecUpdates(changeDir, mainSpecsDir, 'org');
+    const built = await buildUpdatedOrgSpec(update, 'org-sync-test', { silent: true });
+
+    expect(built.noRequirementBlocks).toBe(true);
+    expect(built.unaccountedContent).toEqual([]);
+  });
+
+  it('rejects unknown review level-one sections and scenario-less Constraints during sync', async () => {
+    await writeDelta(
+      [
+        '* ADDED Requirements',
+        '** Requirement: Kept requirement',
+        'The system SHALL keep behavior.',
+        '',
+        '*** Scenario: Kept',
+        '- *WHEN* called',
+        '- *THEN* kept',
+        '',
+        '* Constraints',
+        '** Constraint: Retention without scenario',
+        'The system MUST retain records for seven years.',
+      ].join('\n')
+    );
+
+    const [update] = await findSpecUpdates(changeDir, mainSpecsDir, 'org');
+    await expect(buildUpdatedOrgSpec(update, 'org-sync-test', { silent: true })).rejects.toThrow(
+      /section "\* Constraints"/i
+    );
+
+    await writeDelta(
+      [
+        '* ADDED Requirements',
+        '** Constraint: Retention without scenario',
+        'The system MUST retain records for seven years.',
+      ].join('\n')
+    );
+    const report = await new Validator(true).validateChangeDeltaSpecs(changeDir, {
+      format: 'org',
+      checkOrgMarkup: false,
+    });
+    expect(report.valid).toBe(false);
+    expect(
+      report.issues.some((issue) =>
+        issue.message.includes('is a Constraint and must include at least one scenario')
+      )
+    ).toBe(true);
+  });
 });

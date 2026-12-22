@@ -12,6 +12,42 @@ export interface Heading {
 const operations = ['added', 'modified', 'removed', 'renamed'] as const;
 const requirementName = (title: string) => /^Requirement:[ \t]*(\S.*)$/i.exec(title)?.[1];
 const scenarioName = (title: string) => /^Scenario:[ \t]*(\S.*)$/i.exec(title)?.[1];
+const constraintName = (title: string) => /^Constraint:[ \t]*(\S.*)$/i.exec(title)?.[1];
+const blockName = (title: string) => {
+  const requirement = requirementName(title);
+  if (requirement) return requirement;
+  const constraint = constraintName(title);
+  return constraint ? `Constraint: ${constraint}` : undefined;
+};
+const REVIEW_SECTION_TITLES = new Set([
+  'constraints',
+  'known information',
+  'authorization needs',
+  'acceptance',
+]);
+
+export interface OrgDrawerProperty {
+  key: string;
+  value: string;
+  line: number;
+  rawLine: string;
+}
+
+export const REVIEW_PROPERTY_KEYS = [
+  'KNOWN_INFORMATION',
+  'AUTHORIZATION_NEEDS',
+  'ACCEPTANCE',
+  'REVIEW_KIND',
+  'KNOWLEDGE_SOURCE',
+] as const;
+
+export interface OrgPropertyDrawer {
+  start: number;
+  end: number;
+  closed: boolean;
+  properties: OrgDrawerProperty[];
+  duplicates: string[];
+}
 
 export interface OrgKeyword {
   key: string;
@@ -82,7 +118,7 @@ export class OrgDocument {
 
   requirements(section: Heading): OrgRequirementBlock[] {
     return section.children.flatMap((heading) => {
-      const name = heading.level === 2 ? requirementName(heading.title) : undefined;
+      const name = heading.level === 2 ? blockName(heading.title) : undefined;
       return name ? [{ name, headerLine: this.lines[heading.index], raw: this.raw(heading), line: heading.index + 1 }] : [];
     });
   }
@@ -90,23 +126,72 @@ export class OrgDocument {
 
 interface OrgRequirementBlock extends RequirementBlock { line: number }
 
+export function readOrgPropertyDrawer(
+  doc: OrgDocument,
+  heading: Heading
+): OrgPropertyDrawer | undefined {
+  const directEnd = heading.children[0]?.index ?? heading.end;
+  let start = heading.index + 1;
+  while (start < directEnd && doc.visible[start].trim() === '') start++;
+  if (start >= directEnd || !/^\s*:PROPERTIES:\s*$/i.test(doc.visible[start])) return undefined;
+
+  const properties: OrgDrawerProperty[] = [];
+  const duplicates: string[] = [];
+  const seen = new Set<string>();
+  let closed = false;
+  let end = directEnd;
+  for (let index = start + 1; index < directEnd; index++) {
+    if (/^\s*:END:\s*$/i.test(doc.visible[index])) {
+      closed = true;
+      end = index;
+      break;
+    }
+    const match = /^\s*:([A-Za-z0-9_-]+):[ \t]*(.*)$/.exec(doc.visible[index]);
+    if (!match) continue;
+    const key = match[1].toUpperCase();
+    if (seen.has(key)) {
+      duplicates.push(key);
+      continue;
+    }
+    seen.add(key);
+    properties.push({ key, value: match[2].trim(), line: index + 1, rawLine: doc.lines[index] });
+  }
+
+  return { start, end, closed, properties, duplicates };
+}
+
 export function readOrgRequirement(raw: string) {
   const doc = new OrgDocument(raw);
   const heading = doc.roots[0];
   if (!heading) throw new Error('Org requirement block must start with a heading');
+  const drawer = readOrgPropertyDrawer(doc, heading);
   const scenarios = heading.children.flatMap((child) => {
     const name = child.level === 3 ? scenarioName(child.title) : undefined;
-    const steps = doc.visible.slice(child.index + 1, child.end);
-    if (!name || !steps.some((step) => step.trim())) return [];
+    const scenarioDrawer = readOrgPropertyDrawer(doc, child);
+    const scenarioVisible = doc.visible
+      .slice(child.index + 1, child.end)
+      .map((line, offset) => ({ line, index: child.index + 1 + offset }))
+      .filter(({ index }) => !scenarioDrawer || index < scenarioDrawer.start || index > scenarioDrawer.end)
+      .map(({ line }) => line);
+    if (!name || !scenarioVisible.some((step) => step.trim())) return [];
     return [{
       name,
       line: child.index + 1,
       rawText: doc.lines.slice(child.index + 1, child.end).join('\n').trim(),
-      hasTrigger: steps.some((step) => /^[ \t]*[-+][ \t]+\*(?:WHEN|GIVEN)\*[ \t]+\S/i.test(step)),
-      hasOutcome: steps.some((step) => /^[ \t]*[-+][ \t]+\*THEN\*[ \t]+\S/i.test(step)),
+      properties: scenarioDrawer,
+      hasTrigger: scenarioVisible.some((step) => /^[ \t]*[-+][ \t]+\*(?:WHEN|GIVEN)\*[ \t]+\S/i.test(step)),
+      hasOutcome: scenarioVisible.some((step) => /^[ \t]*[-+][ \t]+\*THEN\*[ \t]+\S/i.test(step)),
     }];
   });
-  return { text: doc.body(heading), scenarios };
+  const bodyEnd = heading.children[0]?.index ?? heading.end;
+  const text = doc.visible
+    .slice(heading.index + 1, bodyEnd)
+    .map((line, offset) => ({ line, index: heading.index + 1 + offset }))
+    .filter(({ index }) => !drawer || index < drawer.start || index > drawer.end)
+    .map(({ line }) => line)
+    .join('\n')
+    .trim();
+  return { text, scenarios, properties: drawer };
 }
 
 export function orgBlockToRequirement(block: RequirementBlock): Requirement {
@@ -146,6 +231,8 @@ export function readOrgDelta(content: string): DeltaPlan & {
   added: OrgRequirementBlock[];
   modified: OrgRequirementBlock[];
   removedBlocks: OrgRequirementBlock[];
+  unsupportedReviewSections: Array<{ section: string; line: number }>;
+  misplacedConstraints: Array<{ name: string; section: string | null; line: number }>;
 } {
   const doc = new OrgDocument(content);
   const plan: ReturnType<typeof readOrgDelta> = {
@@ -153,15 +240,37 @@ export function readOrgDelta(content: string): DeltaPlan & {
     unpairedRenames: [], orphanedRequirements: [], unappliedContent: [],
     skippedHeaders: [], hasFrontmatter: false,
     sectionPresence: { added: false, modified: false, removed: false, renamed: false },
+    unsupportedReviewSections: [], misplacedConstraints: [],
   };
   for (const section of doc.roots) {
     const operation = section.level === 1 && operations.find((key) => section.title.toLowerCase() === `${key} requirements`);
     if (!operation) {
+      if (
+        section.level === 1 &&
+        REVIEW_SECTION_TITLES.has(section.title.trim().toLowerCase().replace(/\s+/g, ' '))
+      ) {
+        plan.unsupportedReviewSections.push({ section: section.title, line: section.index + 1 });
+      }
       const orphaned = section.level === 1 ? doc.requirements(section) : [];
-      const name = section.level === 2 ? requirementName(section.title) : undefined;
+      const name = section.level === 2 ? blockName(section.title) : undefined;
       if (name) plan.orphanedRequirements.push({ name, section: null, line: section.index + 1 });
+      if (section.level === 2 && constraintName(section.title)) {
+        plan.misplacedConstraints.push({
+          name: constraintName(section.title)!,
+          section: null,
+          line: section.index + 1,
+        });
+      }
       for (const block of orphaned) {
         plan.orphanedRequirements.push({ name: block.name, section: section.title, line: block.line });
+      }
+      if (section.level === 1) {
+        for (const child of section.children) {
+          const constraint = child.level === 2 ? constraintName(child.title) : undefined;
+          if (constraint) {
+            plan.misplacedConstraints.push({ name: constraint, section: section.title, line: child.index + 1 });
+          }
+        }
       }
       continue;
     }
@@ -171,7 +280,10 @@ export function readOrgDelta(content: string): DeltaPlan & {
       for (let index = section.index + 1; index < section.end; index++) {
         const match = /^[ \t]*[-+][ \t]+(FROM|TO):[ \t]*(\S.*)$/i.exec(doc.visible[index]);
         if (!match) continue;
-        const name = match[2].trim().replace(/^([~=])(.*)\1$/, '$2').replace(/^\*\*[ \t]+Requirement:[ \t]*/i, '');
+        const name = match[2]
+          .trim()
+          .replace(/^([~=])(.*)\1$/, '$2')
+          .replace(/^\*\*[ \t]+(?:Requirement|Constraint):[ \t]*/i, '');
         if (match[1].toUpperCase() === 'FROM') {
           if (pending) plan.unpairedRenames.push(pending);
           pending = { side: 'FROM', name, line: index + 1 };
@@ -187,7 +299,7 @@ export function readOrgDelta(content: string): DeltaPlan & {
     }
     const blocks = doc.requirements(section);
     for (const child of section.children) {
-      if (child.level === 2 && !requirementName(child.title)) {
+      if (child.level === 2 && !blockName(child.title)) {
         plan.skippedHeaders.push({ header: child.title, section: section.title, line: child.index + 1 });
       }
     }

@@ -7,9 +7,9 @@
 :PROPERTIES:
 :ID: 3bf0225b-61d4-4ef8-ae2a-3b5ead119de3
 :END:
-实现 Proposal、Design 方案章节与 Spec 审阅/授权章节的解析与静态校验，以及规划根 tspec/requirements/requirements.org 中最小需求记录（:ID:、:CONFIRMED_VERSION:）与 Change 元数据 requirement_refs 的解析、版本匹配与多 Change 引用校验。
+实现 Proposal、Design 方案章节与 Spec 审阅/授权章节的解析与静态校验，以 .openspec.yaml 的 review_contract: true 作为显式启用条件，并在规划根 tspec/requirements/requirements.org 中校验最小需求记录（:ID:、:CONFIRMED_VERSION:）与 Change 元数据 requirement_refs 的版本匹配、重复检测与多 Change 引用。Constraint: 块必须有场景；普通 Change 不要求审阅字段。
 ** Acceptance Criteria
-验证 ~Proposal 审阅字段与内容版本确认~、~需求澄清记录与 Change 引用~、~Spec 正式章节结构~ 与 ~Design 方案章节使用通用名称~ 的解析校验场景；运行严格校验测试，确认缺失字段、缺少场景或来源、缺失/悬空/过期 requirement_refs 时拒绝或阻塞写入。
+验证 ~Proposal 审阅字段与内容版本确认~、~需求澄清记录与 Change 引用~、~Spec 正式章节结构~ 与 ~Design 方案章节使用通用名称~ 的解析校验场景；运行严格校验测试，确认启用审阅契约后缺失字段、无场景 Constraint、缺少来源、缺失/悬空/过期 requirement_refs 时拒绝，普通 Change 不被迫填写。
 * TODO 版本哈希与人工确认记录绑定
 :PROPERTIES:
 :ID: 140f7565-871d-4fa3-816c-66c6df550330
@@ -18,6 +18,15 @@
 实现内容版本标识计算、decisions.yaml 历史 subject_hash/approver 字段校验与过期检测，保持原子写入与单一 pending 阻塞，并明确记录非授权。
 ** Acceptance Criteria
 验证 ~Proposal 审阅字段与内容版本确认~、~决策记录字段与版本绑定~ 与 ~授权需求绑定已批准版本~ 场景；覆盖版本变化后确认过期、缺少版本标识或声明者拒绝、历史保留以及决策声明不替代执行授权。
+
+* TODO 审阅字段 sync/archive 携带与主规格审计
+:PROPERTIES:
+:ID: 8e35b3d8-7f9c-4c7a-b20c-2f7a8fb6c5d1
+:DEPENDS_ON: 3bf0225b-61d4-4ef8-ae2a-3b5ead119de3
+:END:
+在 src/core/specs-apply-org.ts 与主规格校验中合并 ADDED/MODIFIED 的 Constraint: 块和 Requirement 抽屉的 :KNOWN_INFORMATION:/:AUTHORIZATION_NEEDS:/:ACCEPTANCE:，MODIFIED 省略已有审阅属性时保留并返回非空 warning，归档/退休审计跳过 Requirement 与 Scenario 的 PROPERTIES 行；未知一级章节必须报错而非静默丢弃。
+** Acceptance Criteria
+验证 ~Spec 正式章节结构~ 与 ~启用审阅契约后 sync 保留四项信息~ 场景；运行 sync 集成测试确认四项信息进入主规格且 warnings 非空或明确报错，含无场景 Constraint 的 Change 严格校验失败，并覆盖退休审计不把抽屉行当作未归属内容。
 * TODO 未定义策略、授权缺口与裁决恢复
 :PROPERTIES:
 :ID: 2423530e-c760-413a-b514-89270de457cf

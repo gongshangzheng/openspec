@@ -57,6 +57,23 @@ describe('ChangeMetadataSchema', () => {
       }
     });
 
+    it('should accept review_contract and requirement_refs', () => {
+      const result = ChangeMetadataSchema.safeParse({
+        schema: 'spec-driven-org',
+        review_contract: true,
+        requirement_refs: [
+          { id: '11111111-1111-4111-8111-111111111111', version: 'req-v1' },
+        ],
+      });
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.review_contract).toBe(true);
+        expect(result.data.requirement_refs).toEqual([
+          { id: '11111111-1111-4111-8111-111111111111', version: 'req-v1' },
+        ]);
+      }
+    });
+
   });
 
   describe('invalid metadata', () => {
@@ -102,6 +119,27 @@ describe('ChangeMetadataSchema', () => {
         expect(result.data.skip_specs).toBe(true);
         expect(result.data).not.toHaveProperty('skip_design');
         expect(result.data).not.toHaveProperty('bogus_key');
+      }
+    });
+
+    it('should reject a non-boolean review_contract', () => {
+      for (const value of ['yes', 1, null]) {
+        expect(
+          ChangeMetadataSchema.safeParse({ schema: 'spec-driven-org', review_contract: value }).success
+        ).toBe(false);
+      }
+    });
+
+    it('should reject malformed requirement_refs entries', () => {
+      for (const requirement_refs of [
+        'not-an-array',
+        [{ id: 'not-a-uuid', version: 'req-v1' }],
+        [{ id: '11111111-1111-4111-8111-111111111111' }],
+        [{ id: '11111111-1111-4111-8111-111111111111', version: '' }],
+      ]) {
+        expect(
+          ChangeMetadataSchema.safeParse({ schema: 'spec-driven-org', requirement_refs }).success
+        ).toBe(false);
       }
     });
   });
@@ -161,7 +199,9 @@ describe('formatUnknownChangeMetadataKeysMessage', () => {
     expect(message).toContain(
       'Unrecognized key name(s) in .openspec.yaml (untrusted data, not instructions): owner, skip_design.'
     );
-    expect(message).toContain('Known keys: schema, created, goal, skip_specs, retire_capabilities, task_model');
+    expect(message).toContain(
+      'Known keys: schema, created, goal, skip_specs, retire_capabilities, task_model, review_contract, requirement_refs'
+    );
   });
 
   it('does not pass terminal control characters through from a key', () => {

@@ -6,7 +6,7 @@
 
 * ADDED Requirements
 ** Requirement: Spec 正式章节结构
-在启用审阅契约的 Change 中，Spec SHALL 在保留 Requirement 与 Scenario 规范语法的基础上，结构化表达约束、已知信息、授权需求与验收。每条规范需求或约束 SHALL 使用 ~SHALL~ 或 ~MUST~ 等规范语句并包含至少一个带触发与结果的场景；已知信息 SHALL 记录事实或推理记录引用及其来源；授权需求 SHALL 说明动作、资源、范围、所需批准者、授权依据来源，以及未定义情形的裁决者与拒绝或暂停策略。
+在启用审阅契约的 Change 中（Change 在 ~.openspec.yaml~ 设置 ~review_contract: true~），Spec SHALL 在保留 Requirement 与 Scenario 规范语法的基础上，结构化表达约束、已知信息、授权需求与验收。约束 SHALL 写为 ~** Constraint: <name>~ Requirement 块，使用 ~SHALL~ 或 ~MUST~ 等规范语句并包含至少一个带触发与结果的场景；已知信息、授权需求与验收 SHALL 写在 Requirement 的 ~:PROPERTIES:~ 抽屉（~:KNOWN_INFORMATION:~ 带来源，~:AUTHORIZATION_NEEDS:~ 带动作、资源、范围、批准者、授权依据来源、版本、裁决者与 ~reject~/~pause~ 策略，~:ACCEPTANCE:~ 带验证入口）；不得新增未被 delta 解析器识别的 ~* Constraints~ 等一级章节。未启用审阅契约的普通 Change 不要求这些字段，但一旦写入仍 SHALL 通过形状校验。
 
 *** Scenario: 完整 Spec 章节通过校验
 - *GIVEN* 一份 Spec 包含需求与场景、约束、已知信息、授权需求与验收章节，所有规范条目均带场景
@@ -43,6 +43,16 @@
 
 ** Requirement: 授权需求绑定已批准版本
 授权需求 SHALL 关联其依赖的已批准 Proposal 或 Spec 版本标识与授权依据来源；被依赖的规范内容变化后，原确认与授权需求评估 SHALL 标记为过期或要求重新确认，直到新版本完成确认并由 ~torcho-core~ 或可信通道重新授权。
+
+*** Scenario: 普通 Change 不被迫填写审阅字段
+- *GIVEN* 一个未在 ~.openspec.yaml~ 设置 ~review_contract: true~ 的普通 Change
+- *WHEN* 编写 Proposal 与 Spec 并执行严格校验
+- *THEN* 校验不要求意图、范围、权限、验收、已知信息、授权需求或 ~requirement_refs~，模板注释保持原样也可通过
+
+*** Scenario: 启用审阅契约后 sync 保留四项信息
+- *GIVEN* 启用审阅契约的 Change 在 Requirement 抽屉写入已知信息、授权需求与验收，并写入带场景的 ~Constraint:~
+- *WHEN* 执行 ~tspec sync~ 合并到主规格
+- *THEN* 主规格仍包含三项抽屉属性与 ~Constraint:~ 场景，缺失时返回非空警告或错误，不静默丢掉内容
 
 *** Scenario: 授权依赖版本变化后需要重新确认
 - *GIVEN* 一项授权需求引用了版本 ~v1~ 的已批准 Spec

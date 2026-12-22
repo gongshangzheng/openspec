@@ -9,16 +9,16 @@
 # Describe the user-visible changes and call out breaking changes.
 
 * Intent
-# State the desired outcome and human intent for review.
+# Only with review_contract: true: the desired outcome and human intent.
 
 * Scope
-# State covered scope and its boundary relative to other changes for the same requirement.
+# Only with review_contract: true: covered scope and its boundary relative to other Changes.
 
 * Permissions Requested
-# List actions, resources, scopes, approvers, and trusted authorization sources, plus the adjudicator and ~reject~ or ~pause~ policy for uncovered requests; requests and facts never grant permission.
+# Only with review_contract: true: actions, resources, scopes, approvers, trusted authorization source, adjudicator, and ~reject~ or ~pause~ policy; requests never grant permission.
 
 * Acceptance
-# State verification means and matching Spec Requirement/Scenario names, and bind human confirmation to a content version without treating it as runtime permission.
+# Only with review_contract: true: verification means, matching Spec Requirement/Scenario names, and a content version for confirmation; never runtime permission.
 
 * Non-Goals
 # State what this change deliberately leaves out of scope.

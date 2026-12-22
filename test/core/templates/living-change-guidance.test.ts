@@ -1,18 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  getApplyChangeSkillTemplate,
-  getOpsxApplyCommandTemplate,
-  getRouterSkillTemplate,
-} from '../../../src/core/templates/skill-templates.js';
+import { getOpsxApplyCommandTemplate } from '../../../src/core/templates/skill-templates.js';
 import {
   getCommandTemplates,
   getSkillTemplates,
 } from '../../../src/core/shared/skill-generation.js';
 
 describe('living change guidance across workflow templates', () => {
-  it('states that change documents and tasks are living in every skill and command', () => {
+  it('states that change documents and tasks are living in workflow skills and commands', () => {
     for (const { template, dirName } of getSkillTemplates()) {
+      if (dirName === 'tspec') continue;
       expect(template.instructions, dirName).toContain('Change documents and tasks are living');
       expect(template.instructions, dirName).toMatch(/proposal, design, specs, and tasks/);
     }
@@ -22,16 +19,13 @@ describe('living change guidance across workflow templates', () => {
   });
 
   it('documents living change guidance in router references', () => {
-    const router = getRouterSkillTemplate();
-    expect(router.instructions).toContain('Change documents and tasks are living');
-    for (const [name, content] of Object.entries(router.references ?? {})) {
-      expect(content, name).toContain('Change documents and tasks are living');
-    }
+    const router = getSkillTemplates().find(({ workflowId }) => workflowId === 'router')!.template;
+    expect(router.instructions).toContain('## Next / Decide Discipline');
+    expect(router.instructions).toContain('tspec instructions <artifact-id|apply|archive>');
   });
 
-  it('recommends task next --start and runnable waves on both apply surfaces', () => {
+  it('recommends task next --start and runnable waves on the apply command surface', () => {
     const surfaces: Array<[string, string]> = [
-      ['skill', getApplyChangeSkillTemplate().instructions],
       ['command', getOpsxApplyCommandTemplate().content],
     ];
     for (const [label, content] of surfaces) {
@@ -47,7 +41,7 @@ describe('living change guidance across workflow templates', () => {
       expect(content, label).not.toContain('full graph:');
       expect(content, label).toContain('roleContract');
       expect(content, label).toContain('Manual `tspec task start <id> --change "<name>" --json`');
-      expect(content, label).toContain('`tspec task list --change "<name>"`');
+      expect(content, label).toContain('`tspec task next --change "<name>"`');
       expect(content, label).toContain('advance the non-conflicting leaves of a wave in parallel');
       expect(content.replace(/\(add `--full` only when [^)]+\)/g, ''), label).not.toMatch(
         /task list[^\n]*(only|instead of|rather than)/
@@ -55,20 +49,9 @@ describe('living change guidance across workflow templates', () => {
     }
   });
 
-  it('mentions next --start in the router apply and reference guidance', () => {
-    const router = getRouterSkillTemplate();
-    expect(router.instructions).toContain(
-      'tspec task next --runnable --waves --change <name> --json'
-    );
-    expect(router.instructions).toContain('tspec task next --start --change <name> --json');
-    expect(router.instructions).toContain(
-      'Use `tspec graph` only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans; it is not a pre-start step.'
-    );
-    expect(router.references?.['without-skills.md']).toContain(
-      'tspec task next --start --change "<name>" --json'
-    );
-    expect(router.references?.['without-skills.md']).toContain(
-      'Use `tspec graph` only to view or explain the overall dependency graph, show relationships to the user, or diagnose dependencies, cycles, or orphans; it is not a pre-start step.'
-    );
+  it('routes next-step guidance through the minimal tspec skill', () => {
+    const router = getSkillTemplates().find(({ workflowId }) => workflowId === 'router')!.template;
+    expect(router.instructions).toContain('`tspec task next --change "<name>" --json`');
+    expect(router.instructions).toContain('do not guess or skip workflow steps');
   });
 });

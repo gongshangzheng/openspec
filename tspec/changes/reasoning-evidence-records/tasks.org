@@ -47,7 +47,7 @@
 :ID: cd239be1-b775-4a54-8763-ce53dac42cc1
 :DEPENDS_ON: b9411c9f-8590-4b04-8caa-794402022d4a, f2006a0a-4412-46d3-a782-afebae0738fc
 :END:
-保持现有 Evidence 与独立验收能力，增加 :SPEC_SCENARIOS: 按 Scenario 稳定 ID 匹配、:ACCEPTANCE_DEPENDS_ON: 与 :REASONING_REFS: 结构化引用解析、验收依赖根节点合并与手写记录边界。
+保持现有 Evidence 与独立验收能力，增加 :SPEC_SCENARIOS: 按 Scenario 稳定 ID 匹配、:ACCEPTANCE_DEPENDS_ON: 与 :REASONING_REFS: 结构化引用解析、验收依赖根节点合并与手写记录边界。本任务同时负责 Scenario :ID: 解析与任务 :SPEC_SCENARIOS: 的机器匹配、悬空/重复检测和验收拒绝实现；schema.yaml 与 spec/tasks 模板的字段落地由下一任务完成。
 ** Acceptance Criteria
 验证 ~Task 到 Spec Scenario 的结构化匹配~、~任务 Evidence 手写、结构化引用与验收依赖根~、~验收依赖引用与独立验收~ 与 ~验收摘要分层与单一持久化~ 场景；覆盖 Scenario ID 匹配忽略标题正文、悬空或重复 Scenario 引用拒绝、手写记录、背景引用不参与验收、引用链未闭合拒绝验收以及既有 submit/accept/reject 兼容。
 * TODO Agent 引导、Skill、CLI next 与验收摘要入口
@@ -55,6 +55,6 @@
 :ID: 0c7bbaf1-17a1-4611-ab94-a4e5243a58c2
 :DEPENDS_ON: cd239be1-b775-4a54-8763-ce53dac42cc1
 :END:
-更新规划、执行、验证指引、schema/instructions 实体说明与 next 单步阻塞顺序；全局/实体说明写清各推理实体角色、允许属性与关系，researching 阶段提示只保留一句把调研结果落地到推理实体并满足来源/依据要求的行为要求，派生只读验收摘要并保留 MyConf 边界；Skill 通过真源更新。
+更新规划、执行、验证指引、schema/instructions 实体说明与 next 单步阻塞顺序；全局/实体说明写清各推理实体角色、允许属性与关系，researching 阶段提示只保留一句把调研结果落地到推理实体并满足来源/依据要求的行为要求，派生只读验收摘要并保留 MyConf 边界；Skill 通过真源更新。schema.yaml 与 spec.org/tasks.org 模板中的 Scenario :ID: 与 :SPEC_SCENARIOS: 字段由本任务落地；在此之前 human-decision-templates 的模板只按人类可读名称引用 Scenario，不要求作者手写尚未支持的 UUID。
 ** Acceptance Criteria
 验证 ~按当前环节只提示下一步~、~规划与执行的 Agent 引导入口~、~实体定义与 researching 阶段提示分层~、~单步 next 与阻塞优先级~、~规划与执行入口区分 Proposal 与已批准 Spec~ 场景；运行 Skill/instructions/status/next 文本断言，检查实体定义完整、researching 提示不重复逐类映射、无平行来源实体、生成 parity 与摘要只读测试。

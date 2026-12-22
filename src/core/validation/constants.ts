@@ -55,6 +55,8 @@ export const VALIDATION_MESSAGES = {
     'skip_specs is set in .openspec.yaml: change declares no spec-level behavior changes, zero deltas accepted',
   CHANGE_SKIP_SPECS_INVALID_METADATA:
     'skip_specs is set but .openspec.yaml is not valid change metadata, so the marker is not honored. Fix the metadata',
+  CHANGE_REVIEW_CONTRACT_INVALID_METADATA:
+    'review_contract is set but .openspec.yaml is not valid change metadata, so the review contract is not enforced. Fix the metadata',
   CHANGE_TOO_MANY_DELTAS: `Consider splitting changes with more than ${MAX_DELTAS_PER_CHANGE} deltas`,
   DELTA_SPEC_EMPTY: 'Spec name cannot be empty',
   DELTA_DESCRIPTION_EMPTY: 'Delta description cannot be empty',

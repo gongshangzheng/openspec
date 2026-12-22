@@ -90,18 +90,20 @@ describe('built-in schema and template contract', () => {
     expect(fsmBody.startsWith('stateDiagram-v2')).toBe(true);
 
     const delta = readOrgDelta(templates.get('specs')!);
-    expect(delta.added).toHaveLength(1);
-    expect(readOrgDelta(templates.get('specs')!).added[0].name).toBe('Example requirement');
-    const requirement = delta.added[0];
-    expect(requirement.raw).toContain('*** Scenario: Example outcome');
-    expect(requirement.raw).toContain('- *WHEN*');
-    expect(requirement.raw).toContain('- *THEN*');
-    expect(readOrgDelta(templates.get('specs')!).orphanedRequirements).toEqual([]);
-    expect(readOrgDelta(templates.get('specs')!).skippedHeaders).toEqual([]);
+    expect(delta.added.map(block => block.name)).toEqual(['Example requirement', 'Constraint: Example constraint']);
+    expect(delta.unsupportedReviewSections).toEqual([]);
+    expect(delta.misplacedConstraints).toEqual([]);
+    expect(delta.orphanedRequirements).toEqual([]);
+    expect(delta.skippedHeaders).toEqual([]);
+    for (const block of delta.added) {
+      expect(block.raw).toMatch(/^\*\*\* Scenario:/m);
+      expect(block.raw).toMatch(/- \*(?:WHEN|GIVEN)\*/);
+      expect(block.raw).toContain('- *THEN*');
+    }
 
     const specDoc = new OrgDocument(templates.get('specs')!);
     for (const heading of ['Constraints', 'Known Information', 'Authorization Needs', 'Acceptance']) {
-      expect(specDoc.section(heading), `spec.org is missing "${heading}"`).toBeDefined();
+      expect(specDoc.section(heading), `spec.org must not add the unsupported "${heading}" section`).toBeUndefined();
     }
 
     const tasksTemplate = templates.get('tasks');
