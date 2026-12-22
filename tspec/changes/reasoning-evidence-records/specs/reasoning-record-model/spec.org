@@ -28,18 +28,77 @@
 - *WHEN* 该记录未关联新的 ~HYP~ 记录
 - *THEN* 全图结构校验报告缺少新猜想并拒绝通过
 
+** Requirement: Org 节点、PROPERTIES 抽屉与时间语义
+每个推理实体实例 SHALL 是带 ~:PROPERTIES:~ 抽屉的 Org 节点；节点标题与正文 SHALL 仅供 Agent 阅读，机器 SHALL 只读取抽屉字段与事件记录。~OBSERVED_AT:~ SHALL 表示观测取得时间，机器 SHALL NOT 用文件修改时间、检出时间或写入时间排序或判定新鲜度。系统 SHALL NOT 默认给任何实体添加 ~:CREATED_AT:~ 或 ~:UPDATED_AT:~。
+
+*** Scenario: 标题与正文修改不影响机器与引用
+- *GIVEN* 合法的 Org 实体节点与引用它的其他实体 UUID
+- *WHEN* Agent 修改节点标题与正文 prose 后校验
+- *THEN* 机器读取的抽屉字段与 UUID 引用保持不变，标题和正文不参与类型、状态或关系判定
+
+*** Scenario: 文件修改时间不改变观测时间
+- *GIVEN* 已写入的 ~OBS~ 节点带有 ~:OBSERVED_AT: 2026-12-01T09:00:00Z~
+- *WHEN* 文件被编辑、检出或被 touch 导致文件修改时间变化
+- *THEN* ~OBSERVED_AT:~ 与当前状态排序保持不变，机器不读取文件 mtime 作为观测时间
+
+*** Scenario: 不自动添加创建或更新字段
+- *GIVEN* 任意推理实体节点写入
+- *WHEN* 读取其属性抽屉
+- *THEN* 抽屉不含系统自动添加的 ~:CREATED_AT:~ 或 ~:UPDATED_AT:~；只含该类允许且有读取者的属性
+
+** Requirement: 各实体类最小属性与派生值禁止
+所有类 SHALL 仅使用 ~:ID:~、~:TYPE:~ 与允许的关系属性；~OBS~ 另含 ~:ATTR:~、~:OBSERVED_AT:~、~:SOURCE:~、~:SCOPE:~ 与可选 ~:VERSION:~（被观测对象或配置版本，不是记录 revision）；~CONC~ 另含 ~:SCOPE:~。~HYP~ 与 ~EXP~ 状态、其他实体状态、失效或待复验与当前世界状态 SHALL 由事件或关系派生，SHALL NOT 存为节点属性。状态转换事件 SHALL 含 ~:ID:~、~:ENTITY:~、~:REVISION:~ 与 ~:EVENT:~，缺失 SHALL 拒绝。
+
+*** Scenario: 合法最小属性节点被接受且派生值不入抽屉
+- *GIVEN* 一个仅含 ~:ID:~、~:TYPE:~ 及该类允许属性的 ~HYP~ 或 ~OBS~ 节点
+- *WHEN* 写入并执行结构校验
+- *THEN* 节点通过；状态、待复验与当前世界状态由事件或关系查询派生，抽屉中没有对应存储字段
+
+*** Scenario: 写入副本状态或派生属性被拒绝
+- *GIVEN* 节点抽屉出现 ~:STATE:~、~:STALE:~、~:CURRENT_STATE:~ 或另一个实体的状态字段
+- *WHEN* 执行结构校验
+- *THEN* 校验以未知或禁止属性拒绝，不把派生值写入原记录
+
+*** Scenario: 状态转换事件缺少必填字段被拒绝
+- *GIVEN* 一个状态转换事件缺少 ~:ENTITY:~、~:REVISION:~ 或 ~:EVENT:~
+- *WHEN* 写入或校验该事件
+- *THEN* 校验报告缺失必填字段并拒绝，实体状态保持不变
+
+** Requirement: 属性键、ID 与关系类型校验
+校验 SHALL 拒绝未知属性键、缺失必填键、重复实体 ~:ID:~、重复事件 ~:ID:~、重复关系项、逗号列表空项、悬空 UUID 与非法关系类型。~:FROM:~ 仅允许在 ~LEMMA~、~HYP~、~EXP~、~CONC~；~:ASSUMES:~ 仅允许在 ~LEMMA~、~HYP~、~EXP~、~CONC~ 且目标仅限 ~DEF~ 或 ~AXIOM~；~:BY:~ 仅允许在 ~HYP~ 且目标仅限 ~EXP~；~:REFUTES:~ 仅允许在 ~ATTR~ 为 ~anomaly~ 的 ~OBS~ 或 ~HYP~，目标仅限 ~HYP~ 或 ~AXIOM~。~anomaly~ 的 ~OBS~ SHALL 被至少一个新 ~HYP~ 的 ~:FROM:~ 引用；引用只存稳定 UUID。
+
+*** Scenario: 未知键与重复 ID 被拒绝
+- *GIVEN* 节点抽屉包含未声明属性键，或同一 ~:ID:~ 出现于两个节点或事件
+- *WHEN* 执行结构校验
+- *THEN* 校验报告未知键或重复 ID 并拒绝，原文件不变
+
+*** Scenario: 关系源类型或目标类型不合法被拒绝
+- *GIVEN* ~EXP~ 声明 ~:BY:~、~OBS~ 以 ~expected~ 声明 ~:REFUTES:~，或 ~ASSUMES:~ 指向 ~OBS~
+- *WHEN* 执行结构校验
+- *THEN* 校验报告关系类型不合法并拒绝，不解析为有效依赖
+
+*** Scenario: 异常观测缺少新猜想引用被拒绝
+- *GIVEN* 类型为 ~anomaly~ 的 ~OBS~ 已写入但没有新 ~HYP~ 通过 ~:FROM:~ 引用它
+- *WHEN* 执行全图结构校验
+- *THEN* 校验报告缺少新猜想引用并拒绝通过
+
+*** Scenario: 标题改名后 UUID 引用保持稳定
+- *GIVEN* 其他实体以完整 UUID 引用某 ~OBS~ 节点的 ~:FROM:~ 或 ~:ACCEPTANCE_DEPENDS_ON:~
+- *WHEN* 该 ~OBS~ 节点标题改名
+- *THEN* 引用解析结果不变，机器不依赖标题文本定位节点
+
 ** Requirement: OBS 类实例与当前世界状态
-~OBS~ SHALL 为可创建多个不可变实例的类；每个实例 SHALL 保存 ~:ATTR:~、~:OBSERVED_AT:~、~:VERSION:~、~:SOURCE:~ 与 ~:SCOPE:~。指定 ~:SCOPE:~ 的当前世界状态 SHALL 由该范围内按观测时间与版本最新的 ~OBS~ 实例派生为快照或声明，不建立可修改历史的事实实体。其他实体 SHALL 依赖具体 ~OBS~ 实例 UUID；新观测只标记范围匹配的依赖待复验，范围外同主题结论不被自动推翻，历史观测与结论保持可审计。
+~OBS~ SHALL 为可创建多个不可变实例的类；每个实例 SHALL 保存 ~:ATTR:~、~:OBSERVED_AT:~、~:SOURCE:~ 与 ~:SCOPE:~，当被观测对象或配置有版本时保存可选 ~:VERSION:~。指定 ~:SCOPE:~ 的当前世界状态 SHALL 由该范围内按观测时间（同一时间按事件 revision）最新的 ~OBS~ 实例派生为快照或声明，不建立可修改历史的事实实体。其他实体 SHALL 依赖具体 ~OBS~ 实例 UUID；新观测只标记范围匹配的依赖待复验，范围外同主题结论不被自动推翻，历史观测与结论保持可审计。
 
 *** Scenario: H100 清点观测更新当前状态并保留历史
-- *GIVEN* ~OBS-1~ 以 ~:SCOPE: lab-a/h100-count~、~:OBSERVED_AT: t1~、~:VERSION: v1~ 记录 8 张 H100，且一条 ~CONC~ 依赖 ~OBS-1~
-- *WHEN* ~OBS-2~ 在同一范围以较新时间与 ~:VERSION: v2~ 记录 4 张 H100
+- *GIVEN* ~OBS-1~ 以 ~:SCOPE: lab-a/h100-count~、~:OBSERVED_AT: t1~ 记录 8 张 H100 且省略对象版本，且一条 ~CONC~ 依赖 ~OBS-1~
+- *WHEN* ~OBS-2~ 在同一范围以较新观测时间记录 4 张 H100
 - *THEN* ~lab-a/h100-count~ 的当前状态派生为 ~OBS-2~，依赖 ~OBS-1~ 的 ~CONC~ 标记待复验，~OBS-1~、~CONC~ 与旧证据保持原样可审计
 
-*** Scenario: 实验环境实例属性与范围外结论不受影响
-- *GIVEN* ~OBS-3~ 记录 ~:SCOPE: lab-a/env/exp-4028~ 的 ~:SOURCE: env-probe~、~:VERSION: v1~ 与观测时间，且另一条 ~CONC~ 依赖 ~:SCOPE: lab-b/env/exp-4028~ 的旧观测
-- *WHEN* 追加同一 ~lab-a/env/exp-4028~ 范围的新环境观测并产生新版本
-- *THEN* 仅匹配范围的依赖标记待复验，~lab-b~ 范围的结论保持有效；所有历史环境观测与结论仍可查询
+*** Scenario: 实验环境对象版本与范围外结论不受影响
+- *GIVEN* ~OBS-3~ 记录 ~:SCOPE: lab-a/env/exp-4028~ 的 ~:SOURCE: env-probe~、观测时间与 ~:VERSION: cuda-12.4-driver-550~，且另一条 ~CONC~ 依赖 ~:SCOPE: lab-b/env/exp-4028~ 的旧观测
+- *WHEN* 追加同一 ~lab-a/env/exp-4028~ 范围的新环境观测并将对象版本记录为 ~cuda-12.6-driver-560~
+- *THEN* ~:VERSION:~ 说明被观测环境配置版本而非记录 revision；仅匹配范围的依赖标记待复验，~lab-b~ 范围的结论保持有效；所有历史环境观测与结论仍可查询
 
 *** Scenario: 范围外新观测只标记对应范围依赖
 - *GIVEN* ~lab-a/h100-count~ 与 ~lab-b/h100-count~ 两个范围各有结论依赖各自的旧 ~OBS~ 实例
