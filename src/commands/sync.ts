@@ -15,6 +15,7 @@ import {
   resolveRootForCommand,
   toRootOutput,
   withStoreFlag,
+  type ResolvedOpenSpecRoot,
 } from '../core/root-selection.js';
 import { Validator } from '../core/validation/validator.js';
 import { VALIDATION_MESSAGES } from '../core/validation/constants.js';
@@ -37,9 +38,20 @@ export interface SyncOptions {
   store?: string;
 }
 
+export interface SyncResult {
+  change: string;
+  format: SpecFormat;
+  synced: true;
+  specsUpdated: boolean;
+  changeActive: true;
+  totals: { added: number; modified: number; removed: number; renamed: number };
+  specs: SyncSpecResult[];
+  warnings: string[];
+}
+
 type SpecOutcome = 'write' | 'retire' | 'skip';
 
-interface SyncSpecResult {
+export interface SyncSpecResult {
   id: string;
   action: 'created' | 'updated' | 'retired' | 'unchanged' | 'skipped';
   path: string;
@@ -108,6 +120,28 @@ export async function syncCommand(
     return;
   }
 
+  const result = await syncResolvedChange(root, changeName, { silent: json });
+  if (json) {
+    console.log(JSON.stringify({ ...result, root: toRootOutput(root) }, null, 2));
+    return;
+  }
+
+  console.log(
+    `Totals: + ${result.totals.added}, ~ ${result.totals.modified}, - ${result.totals.removed}, → ${result.totals.renamed}`
+  );
+  console.log(
+    result.specsUpdated
+      ? `Synced ${result.specs.length} spec(s) for change '${result.change}'. Change remains active.`
+      : `Specs already in sync for change '${result.change}'; no files changed. Change remains active.`
+  );
+}
+
+export async function syncResolvedChange(
+  root: ResolvedOpenSpecRoot,
+  changeName: string | undefined,
+  options: { silent?: boolean } = {}
+): Promise<SyncResult> {
+  const json = Boolean(options.silent);
   const resolvedChangeName = await validateChangeExists(
     changeName,
     root.path,
@@ -346,33 +380,14 @@ export async function syncCommand(
     });
   }
 
-  if (json) {
-    console.log(
-      JSON.stringify(
-        {
-          change: resolvedChangeName,
-          format: changeFormat,
-          synced: true,
-          specsUpdated: wroteAny,
-          changeActive: true,
-          totals,
-          specs: results,
-          warnings,
-          root: toRootOutput(root),
-        },
-        null,
-        2
-      )
-    );
-    return;
-  }
-
-  console.log(
-    `Totals: + ${totals.added}, ~ ${totals.modified}, - ${totals.removed}, → ${totals.renamed}`
-  );
-  console.log(
-    wroteAny
-      ? `Synced ${results.length} spec(s) for change '${resolvedChangeName}'. Change remains active.`
-      : `Specs already in sync for change '${resolvedChangeName}'; no files changed. Change remains active.`
-  );
+  return {
+    change: resolvedChangeName,
+    format: changeFormat,
+    synced: true,
+    specsUpdated: wroteAny,
+    changeActive: true,
+    totals,
+    specs: results,
+    warnings,
+  };
 }

@@ -36,6 +36,7 @@ export const CHANGE_METADATA_KNOWN_KEYS = [
   'skip_specs',
   'retire_capabilities',
   'task_model',
+  'quick',
 ] as const;
 
 export type ChangeMetadataKnownKey = (typeof CHANGE_METADATA_KNOWN_KEYS)[number];
@@ -65,6 +66,9 @@ export const ChangeMetadataSchema = z.object({
   // shape of a delta.
   retire_capabilities: z.boolean().optional(),
   task_model: ChangeTaskModelSchema.optional(),
+  // Marks a lightweight change created by `tspec change quick`; only these
+  // changes may be advanced by `tspec change quick --apply`.
+  quick: z.boolean().optional(),
 });
 
 export type ChangeMetadata = z.infer<typeof ChangeMetadataSchema>;

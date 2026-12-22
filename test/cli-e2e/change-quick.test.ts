@@ -1,0 +1,358 @@
+import { execFile } from 'node:child_process';
+import { promises as fs } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { promisify } from 'node:util';
+import { afterEach, describe, expect, it } from 'vitest';
+import { runCLI } from '../helpers/run-cli.js';
+
+const execFileAsync = promisify(execFile);
+const tempDirs: string[] = [];
+
+async function git(cwd: string, args: string[]): Promise<string> {
+  const { stdout } = await execFileAsync('git', args, { cwd, encoding: 'utf8' });
+  return String(stdout);
+}
+
+const mainSpec = `#+TITLE: Demo Specification
+
+* Purpose
+
+Provide a small demonstration capability with stable behavior.
+
+* Requirements
+
+** Requirement: Demo behavior
+The system SHALL provide a demo response.
+
+*** Scenario: Demo works
+- *WHEN* demo is requested
+- *THEN* it responds
+`;
+
+const baselineFsm = `%% tspec-fsm: mode=full target=demo
+stateDiagram-v2
+    state "Idle" as Idle
+    state "Done" as Done
+    [*] --> Idle : start
+    Idle --> Done : finish
+    Done --> [*] : close
+`;
+
+async function createProject(): Promise<string> {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'tspec-quick-'));
+  tempDirs.push(dir);
+  await fs.mkdir(path.join(dir, 'tspec', 'specs', 'demo'), { recursive: true });
+  await fs.mkdir(path.join(dir, 'tspec', 'fsms'), { recursive: true });
+  await fs.mkdir(path.join(dir, 'src'), { recursive: true });
+  await fs.mkdir(path.join(dir, 'schemas'), { recursive: true });
+  await fs.writeFile(path.join(dir, 'tspec', 'config.yaml'), 'schema: spec-driven-org\n', 'utf-8');
+  await fs.writeFile(path.join(dir, 'tspec', 'specs', 'demo', 'spec.org'), mainSpec, 'utf-8');
+  await fs.writeFile(path.join(dir, 'tspec', 'fsms', 'demo.mmd'), baselineFsm, 'utf-8');
+  await fs.writeFile(path.join(dir, 'src', 'business.ts'), 'export const value = 1;\n', 'utf-8');
+  await fs.writeFile(path.join(dir, 'schemas', 'public.yaml'), 'name: demo\n', 'utf-8');
+  await git(dir, ['init', '-q']);
+  await git(dir, ['config', 'user.email', 'tester@example.com']);
+  await git(dir, ['config', 'user.name', 'tester']);
+  await git(dir, ['add', '.']);
+  await git(dir, ['commit', '-qm', 'baseline']);
+  return dir;
+}
+
+async function cli(cwd: string, args: string[]) {
+  return runCLI(args, { cwd, timeoutMs: 60_000 });
+}
+
+function parseJson<T = Record<string, any>>(stdout: string): T {
+  return JSON.parse(stdout) as T;
+}
+
+async function readOptional(filePath: string): Promise<string | null> {
+  try {
+    return await fs.readFile(filePath, 'utf-8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw error;
+  }
+}
+
+async function listOptional(dir: string): Promise<string[]> {
+  try {
+    return (await fs.readdir(dir)).sort();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    throw error;
+  }
+}
+
+afterEach(async () => {
+  await Promise.all(tempDirs.splice(0).map((dir) => fs.rm(dir, { recursive: true, force: true })));
+});
+
+describe('tspec change quick', () => {
+  it('creates a minimal quick change with stable JSON, metadata, proposal and help options', async () => {
+    const project = await createProject();
+    const created = await cli(project, ['change', 'quick', 'docs-fix', '--summary', '更新文档', '--json']);
+    expect(created.exitCode, created.stdout + created.stderr).toBe(0);
+    const payload = parseJson(created.stdout);
+    expect(payload).toMatchObject({
+      change: { id: 'docs-fix', quick: true, schema: 'spec-driven-org' },
+      skipSpecs: true,
+      applied: false,
+      sync: null,
+      archive: null,
+      root: { path: expect.any(String) },
+    });
+    expect(payload.artifacts).toEqual([
+      expect.objectContaining({ kind: 'proposal', relativePath: 'tspec/changes/docs-fix/proposal.org' }),
+    ]);
+
+    const changeDir = path.join(project, 'tspec', 'changes', 'docs-fix');
+    const metadata = await fs.readFile(path.join(changeDir, '.openspec.yaml'), 'utf-8');
+    expect(metadata).toContain('quick: true');
+    expect(metadata).toContain('skip_specs: true');
+    const proposal = await fs.readFile(path.join(changeDir, 'proposal.org'), 'utf-8');
+    expect(proposal).toContain('更新文档');
+    expect(await readOptional(path.join(changeDir, 'design.org'))).toBeNull();
+    expect(await readOptional(path.join(changeDir, 'tasks.org'))).toBeNull();
+    expect(await readOptional(path.join(changeDir, 'specs'))).toBeNull();
+    expect(await readOptional(path.join(changeDir, 'fsms'))).toBeNull();
+
+    const help = await cli(project, ['change', 'quick', '--help']);
+    expect(help.exitCode).toBe(0);
+    expect(help.stdout).toContain('--summary');
+    expect(help.stdout).toContain('--spec');
+    expect(help.stdout).toContain('--fsm');
+    expect(help.stdout).toContain('--apply');
+    expect(help.stdout).not.toContain('--add-req');
+    expect(help.stdout).not.toContain('--remove-req');
+
+    const unsupportedOption = await cli(project, ['change', 'quick', 'other', '--add-req', 'x']);
+    expect(unsupportedOption.exitCode).not.toBe(0);
+  });
+
+  it('creates delta and FSM skeletons when requested without skip_specs', async () => {
+    const project = await createProject();
+    const created = await cli(project, [
+      'change',
+      'quick',
+      'small-fix',
+      '--summary',
+      '修正演示行为',
+      '--spec',
+      'demo',
+      '--fsm',
+      'demo',
+      '--json',
+    ]);
+    expect(created.exitCode, created.stdout + created.stderr).toBe(0);
+    const payload = parseJson(created.stdout);
+    expect(payload.skipSpecs).toBe(false);
+    expect(payload.artifacts.map((artifact: { kind: string }) => artifact.kind)).toEqual([
+      'proposal',
+      'spec',
+      'fsm',
+    ]);
+
+    const changeDir = path.join(project, 'tspec', 'changes', 'small-fix');
+    const metadata = await fs.readFile(path.join(changeDir, '.openspec.yaml'), 'utf-8');
+    expect(metadata).toContain('quick: true');
+    expect(metadata).not.toContain('skip_specs');
+    const specSkeleton = await fs.readFile(path.join(changeDir, 'specs', 'demo', 'spec.org'), 'utf-8');
+    expect(specSkeleton).toContain('* MODIFIED Requirements');
+    const fsmSkeleton = await fs.readFile(path.join(changeDir, 'fsms', 'demo.mmd'), 'utf-8');
+    expect(fsmSkeleton).toBe(baselineFsm);
+    const proposal = await fs.readFile(path.join(changeDir, 'proposal.org'), 'utf-8');
+    expect(proposal).toContain('tspec/specs/demo/spec.org');
+  });
+
+  it('rejects missing and non-quick changes with a single JSON document and no changes', async () => {
+    const project = await createProject();
+    const standard = await cli(project, ['new', 'change', 'standard-change', '--json']);
+    expect(standard.exitCode, standard.stdout + standard.stderr).toBe(0);
+
+    const standardApply = await cli(project, ['change', 'quick', 'standard-change', '--apply', '--json']);
+    expect(standardApply.exitCode).toBe(1);
+    const standardPayload = parseJson(standardApply.stdout);
+    expect(standardPayload).toMatchObject({ applied: false, sync: null, archive: null });
+    expect(standardPayload.status[0].code).toBe('quick_change_not_quick');
+    expect((await fs.stat(path.join(project, 'tspec', 'changes', 'standard-change'))).isDirectory()).toBe(true);
+
+    const missing = await cli(project, ['change', 'quick', 'missing-change', '--apply', '--json']);
+    expect(missing.exitCode).toBe(1);
+    const missingPayload = parseJson(missing.stdout);
+    expect(missingPayload.status[0].code).toBe('quick_change_not_found');
+    expect(await readOptional(path.join(project, 'tspec', 'changes', 'missing-change'))).toBeNull();
+  });
+
+  it('rejects unstaged and staged source/public-interface changes without side effects, ignoring committed-only changes', async () => {
+    const project = await createProject();
+    const created = await cli(project, ['change', 'quick', 'boundary', '--summary', 'boundary check', '--json']);
+    expect(created.exitCode, created.stdout + created.stderr).toBe(0);
+    const changeDir = path.join(project, 'tspec', 'changes', 'boundary');
+    const specPath = path.join(project, 'tspec', 'specs', 'demo', 'spec.org');
+    const fsmPath = path.join(project, 'tspec', 'fsms', 'demo.mmd');
+    const archiveDir = path.join(project, 'tspec', 'changes', 'archive');
+
+    await fs.writeFile(path.join(project, 'src', 'business.ts'), 'export const value = 2;\n', 'utf-8');
+    const unstaged = await cli(project, ['change', 'quick', 'boundary', '--apply', '--json']);
+    expect(unstaged.exitCode).toBe(1);
+    const unstagedPayload = parseJson(unstaged.stdout);
+    expect(unstagedPayload.status[0].code).toBe('quick_boundary_violation');
+    expect(unstagedPayload.violations).toEqual([
+      expect.objectContaining({ kind: 'forbidden_path', path: 'src/business.ts' }),
+    ]);
+    expect(await readOptional(path.join(changeDir, 'proposal.org'))).not.toBeNull();
+    expect(await readOptional(specPath)).toBe(mainSpec);
+    expect(await readOptional(fsmPath)).toBe(baselineFsm);
+    expect(await listOptional(archiveDir)).toEqual([]);
+
+    await git(project, ['checkout', '--', 'src/business.ts']);
+    await fs.writeFile(path.join(project, 'schemas', 'public.yaml'), 'name: changed\n', 'utf-8');
+    await git(project, ['add', 'schemas/public.yaml']);
+    const staged = await cli(project, ['change', 'quick', 'boundary', '--apply', '--json']);
+    expect(staged.exitCode).toBe(1);
+    const stagedPayload = parseJson(staged.stdout);
+    expect(stagedPayload.status[0].code).toBe('quick_boundary_violation');
+    expect(stagedPayload.violations).toEqual([
+      expect.objectContaining({ kind: 'forbidden_path', path: 'schemas/public.yaml' }),
+    ]);
+    expect(await readOptional(specPath)).toBe(mainSpec);
+    expect(await readOptional(fsmPath)).toBe(baselineFsm);
+    expect(await listOptional(archiveDir)).toEqual([]);
+
+    await git(project, ['restore', '--staged', 'schemas/public.yaml']);
+    await git(project, ['checkout', '--', 'schemas/public.yaml']);
+    await fs.writeFile(path.join(project, 'src', 'business.ts'), 'export const value = 3;\n', 'utf-8');
+    await git(project, ['add', 'src/business.ts']);
+    await git(project, ['commit', '-qm', 'committed source change']);
+
+    const committedApply = await cli(project, ['change', 'quick', 'boundary', '--apply', '--json']);
+    expect(committedApply.exitCode, committedApply.stdout + committedApply.stderr).toBe(0);
+    const committedPayload = parseJson(committedApply.stdout);
+    expect(committedPayload).toMatchObject({ applied: true, sync: null });
+    expect(committedPayload.archive.archivedAs).toContain('boundary');
+    expect(await readOptional(path.join(changeDir, 'proposal.org'))).toBeNull();
+    expect(await listOptional(archiveDir)).toEqual([committedPayload.archive.archivedAs]);
+  });
+
+  it('rejects FSM state-node additions/removals in change or workspace FSMs and allows transition-only edits', async () => {
+    const project = await createProject();
+    const created = await cli(project, [
+      'change',
+      'quick',
+      'fsm-fix',
+      '--summary',
+      'adjust transition',
+      '--fsm',
+      'demo',
+      '--json',
+    ]);
+    expect(created.exitCode, created.stdout + created.stderr).toBe(0);
+    const changeDir = path.join(project, 'tspec', 'changes', 'fsm-fix');
+    const changeFsmPath = path.join(changeDir, 'fsms', 'demo.mmd');
+    const globalFsmPath = path.join(project, 'tspec', 'fsms', 'demo.mmd');
+
+    await fs.writeFile(
+      changeFsmPath,
+      `%% tspec-fsm: mode=full target=demo
+stateDiagram-v2
+    state "Idle" as Idle
+    state "Done" as Done
+    state "Extra" as Extra
+    [*] --> Idle : start
+    Idle --> Done : finish
+    Done --> Extra : extra
+    Extra --> [*] : close
+`,
+      'utf-8'
+    );
+    const changeFsmAdd = await cli(project, ['change', 'quick', 'fsm-fix', '--apply', '--json']);
+    expect(changeFsmAdd.exitCode).toBe(1);
+    const changePayload = parseJson(changeFsmAdd.stdout);
+    expect(changePayload.status[0].code).toBe('quick_boundary_violation');
+    expect(changePayload.violations).toEqual([
+      expect.objectContaining({ kind: 'fsm_state_change' }),
+    ]);
+    expect(await readOptional(globalFsmPath)).toBe(baselineFsm);
+
+    await fs.writeFile(changeFsmPath, baselineFsm, 'utf-8');
+    const globalWithExtra = `%% tspec-fsm: mode=full target=demo
+stateDiagram-v2
+    state "Idle" as Idle
+    state "Done" as Done
+    state "Extra" as Extra
+    [*] --> Idle : start
+    Idle --> Done : finish
+    Done --> Extra : extra
+    Extra --> [*] : close
+`;
+    await fs.writeFile(globalFsmPath, globalWithExtra, 'utf-8');
+    await git(project, ['add', 'tspec/fsms/demo.mmd']);
+    const globalFsmAdd = await cli(project, ['change', 'quick', 'fsm-fix', '--apply', '--json']);
+    expect(globalFsmAdd.exitCode).toBe(1);
+    expect(parseJson(globalFsmAdd.stdout).status[0].code).toBe('quick_boundary_violation');
+    expect(await readOptional(globalFsmPath)).toBe(globalWithExtra);
+
+    await git(project, ['restore', '--staged', 'tspec/fsms/demo.mmd']);
+    await git(project, ['checkout', '--', 'tspec/fsms/demo.mmd']);
+    const transitionOnly = baselineFsm.replace('Idle --> Done : finish', 'Idle --> Done : finish_clean');
+    await fs.writeFile(changeFsmPath, transitionOnly, 'utf-8');
+    const applied = await cli(project, ['change', 'quick', 'fsm-fix', '--apply', '--json']);
+    expect(applied.exitCode, applied.stdout + applied.stderr).toBe(0);
+    const appliedPayload = parseJson(applied.stdout);
+    expect(appliedPayload).toMatchObject({ applied: true, sync: null });
+    expect(await readOptional(globalFsmPath)).toBe(transitionOnly);
+    expect(await readOptional(path.join(changeDir, 'proposal.org'))).toBeNull();
+  });
+
+  it('fails invalid delta skeleton before sync/archive and applies valid delta non-interactively', async () => {
+    const project = await createProject();
+    const created = await cli(project, [
+      'change',
+      'quick',
+      'delta-fix',
+      '--summary',
+      'update demo behavior',
+      '--spec',
+      'demo',
+      '--json',
+    ]);
+    expect(created.exitCode, created.stdout + created.stderr).toBe(0);
+    const changeDir = path.join(project, 'tspec', 'changes', 'delta-fix');
+    const specPath = path.join(project, 'tspec', 'specs', 'demo', 'spec.org');
+    const archiveDir = path.join(project, 'tspec', 'changes', 'archive');
+
+    const invalid = await cli(project, ['change', 'quick', 'delta-fix', '--apply', '--json']);
+    expect(invalid.exitCode).toBe(1);
+    expect(parseJson(invalid.stdout).status[0].code).toBe('quick_validation_failed');
+    expect(await readOptional(specPath)).toBe(mainSpec);
+    expect(await listOptional(archiveDir)).toEqual([]);
+    expect(await readOptional(path.join(changeDir, 'proposal.org'))).not.toBeNull();
+
+    const validDelta = `#+TITLE: demo Specification Delta
+
+* MODIFIED Requirements
+
+** Requirement: Demo behavior
+The system SHALL provide a clean demo response.
+
+*** Scenario: Demo works
+- *WHEN* demo is requested
+- *THEN* it responds cleanly
+`;
+    await fs.writeFile(path.join(changeDir, 'specs', 'demo', 'spec.org'), validDelta, 'utf-8');
+    const applied = await cli(project, ['change', 'quick', 'delta-fix', '--apply', '--json']);
+    expect(applied.exitCode, applied.stdout + applied.stderr).toBe(0);
+    const payload = parseJson(applied.stdout);
+    expect(payload).toMatchObject({
+      applied: true,
+      skipSpecs: false,
+      sync: { synced: true, specsUpdated: true },
+    });
+    expect(payload.archive.archivedAs).toContain('delta-fix');
+    expect(await fs.readFile(specPath, 'utf-8')).toContain('responds cleanly');
+    expect(await readOptional(path.join(changeDir, 'proposal.org'))).toBeNull();
+    expect(await listOptional(archiveDir)).toEqual([payload.archive.archivedAs]);
+  });
+});

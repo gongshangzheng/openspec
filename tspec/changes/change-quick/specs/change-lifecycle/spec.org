@@ -1,0 +1,67 @@
+#+TITLE: change-lifecycle Specification Delta
+
+* MODIFIED Requirements
+
+** Requirement: 轻量 Change 快速入口 tspec change quick
+
+系统 SHALL 提供 ~tspec change quick <name> [--summary <text>] [--spec <capability>] [--fsm <name>] [--apply] [--json] [--store <id>]~，在活动变更目录下创建极简 ~proposal.org~，写入 ~.openspec.yaml~ 元数据 ~quick: true~，并按选项创建 delta 规格骨架与 ~fsms/<name>.mmd~ 骨架；CLI SHALL NOT 暴露 ~--add-req~ 或 ~--remove-req~ 等逐条需求编辑选项。未指定 ~--spec~ 时 SHALL 写入 ~skip_specs: true~ 且不创建规格骨架；指定至少一个 ~--spec~ 时 SHALL NOT 写入 ~skip_specs: true~ 并创建对应规格骨架。~--apply~ SHALL 仅作用于已存在的 quick change，不得在缺失变更时一步创建并归档；执行前 SHALL 依次完成边界守卫、~tspec change validate <name> --strict~ 与相关 FSM 的严格检查；通过后存在实际 delta 规格时 SHALL 依次运行同步与归档核心，无 delta 规格且 ~skip_specs: true~ 时 SHALL 跳过同步直接运行归档核心，两个步骤均 SHALL 以非交互方式执行且不改写选项业务源码。任何校验或边界失败 SHALL 以非零状态退出且不写入全局规格、全局 FSM 或归档目录。
+
+*** Scenario: 创建轻量 Change 骨架
+- *GIVEN* 用户需要一个小改动且不存在同名活动变更
+- *WHEN* 用户执行 ~tspec change quick small-fix --summary "修正状态描述" --spec change-lifecycle --fsm tspec-workflow~
+- *THEN* 创建 ~tspec/changes/small-fix/proposal.org~ 极简提案，按选项创建 ~specs/change-lifecycle/spec.org~ 与 ~fsms/tspec-workflow.mmd~ 骨架，不强制创建 ~design.org~ 或 ~tasks.org~
+- *AND* 元数据包含 ~quick: true~ 且不含 ~skip_specs: true~，CLI 不暴露 ~--add-req~ 或 ~--remove-req~ 选项，创建路径由 ~path.join()~ 与 ~path.resolve()~ 构造
+
+*** Scenario: quick --apply 通过后非交互同步归档
+- *GIVEN* 轻量变更已完成极简提案与可选 delta 或 FSM 骨架编辑
+- *WHEN* 用户执行 ~tspec change quick small-fix --apply --json~
+- *THEN* 命令先通过边界守卫、~tspec change validate small-fix --strict~ 与 change FSM 检查；有 delta 规格时依次执行 ~tspec sync~ 与 ~tspec archive~，把 delta 规格合入 ~tspec/specs/~、FSM 提升到 ~tspec/fsms/~ 并归档变更
+- *AND* 当未传 ~--spec~ 时（~skip_specs: true~ 且无 delta specs），命令跳过 sync 直接归档，全程不发出交互提示
+
+*** Scenario: --apply 校验失败不推进
+- *GIVEN* ~tspec change validate <name> --strict~ 或变更携带的 FSM 严格校验失败
+- *WHEN* 用户执行 ~tspec change quick <name> --apply~
+- *THEN* 命令以非零状态退出并报告诊断，跳过 sync 与 archive，变更保持活跃且全局基线不变
+
+*** Scenario: --apply 不存在或非 quick change 被拒绝
+- *GIVEN* 目标变更不存在，或目标目录不是带 ~quick: true~ 的 quick change
+- *WHEN* 用户执行 ~tspec change quick missing-name --apply~
+- *THEN* 命令以非零状态退出并报告明确错误，不创建目录、不改写元数据或全局基线
+
+** Requirement: quick 无 --spec 时自动跳过规格
+
+~tspec change quick~ 在未指定 ~--spec~ 时 SHALL 自动把 ~skip_specs: true~ 写入 ~.openspec.yaml~，避免无 delta 规格触发 ~CHANGE_NO_DELTAS~ 校验错误；指定至少一个 ~--spec <capability>~ 时 SHALL NOT 写入 ~skip_specs: true~ 并创建对应 delta 规格骨架。~--apply~ 的快速变更元数据 SHALL 可通过 ~quick: true~ 与普通 ~new change~ 区分，且 ~quick~ 键为已知元数据键、不产生未知键告警。
+
+*** Scenario: 无 --spec 自动写入 skip_specs
+- *GIVEN* 用户执行 ~tspec change quick docs-fix --summary "更新文档"~ 且未提供 ~--spec~
+- *WHEN* 命令创建变更 ~.openspec.yaml~
+- *THEN* 元数据包含 ~skip_specs: true~ 与 ~quick: true~，后续 ~tspec change validate docs-fix --strict~ 不因缺少 delta 规格报 ~CHANGE_NO_DELTAS~，不创建 ~specs/~ delta 骨架
+
+*** Scenario: 指定 --spec 不写 skip_specs
+- *GIVEN* 用户执行 ~tspec change quick small-fix --spec change-lifecycle~
+- *WHEN* 命令创建变更元数据与 delta 骨架
+- *THEN* ~.openspec.yaml~ 包含 ~quick: true~ 且不写入 ~skip_specs: true~，并创建 ~specs/change-lifecycle/spec.org~ 骨架供作者填写 delta
+
+** Requirement: quick --apply 的机器边界守卫
+
+~tspec change quick --apply~ SHALL 在 sync 与 archive 前执行边界守卫，只比较当前工作区未提交与已暂存的 git diff，不比较相对主分支的提交；已提交历史中的改动不触发拒绝。若 diff 修改了项目相对路径 ~src/~、~schemas/~、~skills/~、~bin/~、~packages/~、~package.json~、~pnpm-lock.yaml~ 中任意文件，或在 FSM 文件中新增或删除任何状态节点，命令 SHALL 以非零状态退出并保持全局规格、全局 FSM、归档目录与变更目录不变，且提示改走标准 Change 与独立 verifier 验收。状态节点比较 SHALL 对工作区暂存与未暂存阶段分别执行，并 SHALL 对现有全局 FSM 与变更携带 FSM 的 effective 状态集合执行；仅修改 transition、guard、effect、note 或注释且状态集合不变时 SHALL 允许通过。
+
+*** Scenario: 拒绝未暂存或已暂存的 src 与公共接口改动
+- *GIVEN* quick change 存在且当前工作区在 ~src/~、~schemas/~、~skills/~、~bin/~、~packages/~、~package.json~、~pnpm-lock.yaml~ 中有未暂存或已暂存改动
+- *WHEN* 命令执行 ~tspec change quick <name> --apply~
+- *THEN* 边界守卫以非零状态拒绝，不执行 sync 与 archive，不写入全局基线或归档目录，并提示使用标准 Change 与独立 verifier 验收
+
+*** Scenario: 仅已提交的历史改动不触发边界拒绝
+- *GIVEN* 越界文件改动已经提交到当前 HEAD，工作区与索引均无该改动
+- *WHEN* 用户执行 ~tspec change quick <name> --apply~
+- *THEN* 边界守卫只看到当前未提交 diff 为空并允许继续校验与应用
+
+*** Scenario: 拒绝新增或删除 FSM 状态节点
+- *GIVEN* quick change 携带的 FSM 修改，或工作区暂存/未暂存修改了现有 FSM 文件，且相对于基线新增或删除了状态 ID
+- *WHEN* 命令执行边界守卫
+- *THEN* 命令拒绝应用并保持全局 FSM 与规格不变，提示该状态机逻辑变更走标准 Change 与独立 verifier 验收
+
+*** Scenario: 允许仅修改 FSM 迁移与注释
+- *GIVEN* 现有 FSM 文件的未提交或暂存 diff 只改 transition、guard、effect、note 或注释，状态 ID 集合与基线相同
+- *WHEN* 命令执行边界守卫
+- *THEN* 边界守卫不因 FSM 状态节点规则拒绝，继续执行严格校验与应用流程

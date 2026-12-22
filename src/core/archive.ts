@@ -55,6 +55,7 @@ import { discoverSpecFiles, findUnreadDeltaFiles, hasAnyFileUnder } from '../uti
 import {
   METADATA_FILENAME,
   formatUnknownChangeMetadataKeysMessage,
+  readChangeMetadata,
   readRetireCapabilitiesMarker,
   readSkipSpecsMarker,
   readUnknownChangeMetadataKeys,
@@ -233,7 +234,7 @@ interface ArchiveDiagnostic {
   fix?: string;
 }
 
-interface ArchiveResult {
+export interface ArchiveResult {
   change: string;
   archivedAs: string;
   path: string;
@@ -1510,6 +1511,22 @@ export class ArchiveCommand {
     await this.run(changeName, options, root, false);
   }
 
+  /**
+   * Non-interactive JSON-mode archive for internal callers such as quick --apply.
+   * Emits no stdout; throws the same ArchiveBlockedError diagnostics as execute().
+   */
+  async executeQuick(
+    changeName: string,
+    root: ResolvedOpenSpecRoot,
+    options: ArchiveOptions = {}
+  ): Promise<ArchiveResult> {
+    const result = await this.run(changeName, { ...options, json: true, yes: true }, root, true);
+    if (!result) {
+      throw new Error(`Archive did not produce a result for change '${changeName}'.`);
+    }
+    return result;
+  }
+
   private printJsonFailure(root: ResolvedOpenSpecRoot | undefined, diagnostic: ArchiveDiagnostic): void {
     console.log(
       JSON.stringify(
@@ -1903,6 +1920,9 @@ export class ArchiveCommand {
     // Show progress and check task completion / Org evidence readiness
     if (changeFormat === 'org') {
       const orgReadiness = await readOrgTasksReadiness(changeDir, projectRoot, changeSchemaName!);
+      const quickWithoutTasks =
+        orgReadiness.missing && readChangeMetadata(changeDir, projectRoot)?.quick === true;
+      if (!quickWithoutTasks) {
       if (orgReadiness.missing) {
         if (!skipValidation) {
           if (json) {
@@ -1972,6 +1992,7 @@ export class ArchiveCommand {
             )
           );
         }
+      }
       }
     } else {
       const progress = await getTaskProgressForChange(changesDir, changeName, projectRoot);

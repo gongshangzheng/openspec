@@ -1,0 +1,41 @@
+#+TITLE: Design
+
+* Context
+
+本设计落实 ~proposal.org~ 与主人确认：~tspec change quick~ 只比较当前工作区未提交（未暂存与已暂存）的 git diff，不比较相对主分支的提交；~--apply~ 只处理已存在的 quick change，不能一步创建并归档。实现基于当前 ~tspec~ 规划根、Org schema 与现有校验/归档事务边界，不引入新的 workflow schema。
+
+* Architecture & Module Breakdown
+
+** Quick change 创建
+
+- 命令入口：~src/cli/commands/change.ts~ 在 ~change~ 组注册 ~quick <name>~，支持 ~--summary <text>~、可重复 ~--spec <capability>~、可重复 ~--fsm <name>~、~--apply~、~--json~、~--store <id>~；不注册 ~--add-req~、~--remove-req~ 或其它逐条需求编辑选项。
+- 实现：~src/commands/change-quick.ts~ 解析根与 schema，校验 change 名与 ~--spec~/~--fsm~ 路径参数，调用 ~createChange~ 创建目录与元数据；schema 必须为 Org 格式（~resolveSchemaArtifactFormat(schema) === 'org'~），否则在创建前拒绝。
+- 元数据：~src/core/change-metadata/schema.ts~ 的 ~ChangeMetadataSchema~ 增加可选布尔值 ~quick~，并加入 ~CHANGE_METADATA_KNOWN_KEYS~；创建 quick change 时写入 ~quick: true~，未提供 ~--spec~ 时同时写入 ~skip_specs: true~。~--apply~ 通过读取元数据判断 ~quick === true~，缺失或非 quick change 一律拒绝。
+- 提案骨架：~proposal.org~ 使用当前 Org 模板结构，包含 ~Why~、~What Changes~、~Non-Goals~、~Capabilities~、~Impact~、~Open Questions~。~--summary~ 文本写入 ~Why~ 与 ~What Changes~；未提供时写入固定最小说明并补足 Why 长度，保证创建后的提案在未编辑时也能通过提案结构校验。
+- 规格骨架：每个 ~--spec <capability>~ 创建 ~tspec/changes/<name>/specs/<capability>/spec.org~，capability 只允许小写 kebab-case 路径段并通过 ~path.join~ / ~path.resolve~ 约束在 ~specs/~ 内。主规格存在时骨架使用 ~* MODIFIED Requirements~，不存在时使用 ~* Purpose~ 与 ~* ADDED Requirements~；骨架只包含说明注释与空 section，作者填写完整 Requirement 与 Scenario 前严格校验失败，不把占位内容同步到主规格。
+- FSM 骨架：~--fsm <name>~ 只允许合法 kebab target；若 ~tspec/fsms/<name>.mmd~ 存在，则复制为变更 ~fsms/<name>.mmd~ 的可编辑 full skeleton（保证状态集与全局基线一致，允许作者改 transition/guard/effect/note）；若全局不存在，则写入一个含初态与终态的最小合法 full FSM 骨架供扩展。~--fsm~ 路径与 target 通过当前 FSM 解析器校验。
+
+** 边界守卫与 apply 流水线
+
+- 适用对象：~--apply~ 先验证 change 目录存在、元数据有效且 ~quick === true~；不存在、名称非法、目录非 quick 或元数据缺失都在任何写入前拒绝。
+- Diff 范围：在项目根对应的 git worktree 中读取当前工作区 diff，只用 ~git diff --name-status -z~（未暂存）与 ~git diff --cached --name-status -z~（已暂存）的并集；不运行相对 main/branch 的 ~git diff main...HEAD~，已提交的历史改动不参与边界判断。非 git 工作区视为无工作区 diff，但仍执行 quick FSM 基线状态比较。
+- 禁止路径：项目相对路径落在 ~src/~、~schemas/~、~skills/~、~bin/~、~packages/~、~package.json~、~pnpm-lock.yaml~ 的任一已暂存或未暂存改动立即拒绝；允许 quick change 自身的 ~tspec/changes/<name>/~ 文档/规格/FSM 文件变更。
+- FSM 状态节点守卫：对 diff 中除当前 quick change 目录之外的 ~tspec/fsms/*.mmd~ 与 ~tspec/changes/*/fsms/*.mmd~ 文件，解析 HEAD、index 与工作区内容（可用时）的状态 ID 集合，任一阶段新增或删除状态 ID 即拒绝；仅修改 transition、guard、effect 或注释且状态集合不变允许通过。对当前 quick change 的 ~fsms/*.mmd~，当全局 ~tspec/fsms/<target>.mmd~ 存在时基于当前 delta/full 模型计算 effective 状态集并与全局基线状态集比较，任何新增或删除状态 ID 同样拒绝；全局不存在的新 FSM 允许创建（其状态作为新文件内容由现有严格校验检查）。解析失败由后续严格校验报告。
+- 校验顺序：边界守卫（只读）→ ~tspec change validate <name> --strict~ 等价的 ~Validator(true)~ 提案/增量规格/Org model/任务图严格校验（full，避免缓存掩盖）→ 对 change 携带的每个 FSM 使用与 ~tspec fsm show~ 相同的内建 parser/checker 做严格校验；任一失败都直接报错，不执行 sync 或 archive。
+- 应用序列：校验通过后检测实际 delta 文件（~specs/**/spec.org~ 或 ~spec.md~ 与 schema 格式对应）。存在 delta 且未声明 ~skip_specs~ 时调用同步核心写入主规格，再以非交互 ~yes: true, json: true~ 调用归档核心；声明 ~skip_specs: true~ 且无 delta 时跳过 sync，直接非交互归档。sync/archive 内部产生的 JSON 不单独打印，quick 汇总为一个顶层 JSON 文档；任何阶段失败不再执行后续阶段。
+
+* Technical Trade-offs
+
+- 复用现有 ~createChange~、~Validator~、~sync~ 与 ~archive~ 核心，而不是另写简化版的规格合并或归档事务，保证 quick 与标准流程共用冲突检查、降级证据与并发安全语义。
+- ~quick~ 标记放在 ~.openspec.yaml~ 而不是从目录形状猜测，避免标准 change 仅因缺少可选 design/tasks 被误判为 quick；代价是扩展一个元数据已知键并保持 schema 兼容。
+- 边界守卫只读 git 工作区 diff 并按阶段分别比较状态集合，能捕获“已暂存后又修改工作区”和“已暂存但工作区撤回”的越界状态，同时满足不比较分支提交的主人决定。
+
+* Risks & Boundaries
+
+- 若 quick 携带 delta 规格，sync 写入主规格后才调用 archive；边界守卫与严格校验都在 sync 前执行，保证越界或校验失败不会写入主规格或归档目录。
+- 归档仍执行自身完整校验与事务性移动；若归档失败不静默成功，按命令契约以非零状态返回诊断，quick JSON 中带 ~status~ 数组。
+- 所有路径通过 ~path.join~、~path.resolve~ 与包含检查构造，Windows 路径分隔符与大小写不影响定位；git diff 路径按项目相对路径归一化后再匹配。
+
+* Open Questions
+
+- 无。
