@@ -65,6 +65,8 @@ ${inputLine}
 
    Read Acceptance Criteria as how-to-prove pointers (verification commands, checks, and matching spec scenario references), never as duplicated requirement prose; verify the implementation diff, the matching spec scenario, and the independent verification evidence together before passing a criterion.
 
+   For \`spec-driven-org\`, verify scope and permissions against approved Spec scenarios and effective deltas. Facts, Known Information, and passing checks never prove \`torcho-core\` execution permission; report stale confirmations or missing adjudicator/\`reject\`/\`pause\` declarations for re-confirmation or adjudication.
+
    Each dimension can have CRITICAL, WARNING, or SUGGESTION issues.
 
    Verification is advisory. Respect intentional omissions such as \`skip_specs: true\`, optional design documents, and schemas without task tracking. Do not require or invent optional or intentionally omitted artifacts to obtain a clean report. \`Not verified\` describes a limit of this report, not a new archive prerequisite. Archive retains its own checks and user-confirmation behavior.
@@ -211,7 +213,7 @@ ${inputLine}
 - **Coherence**: Look for glaring inconsistencies, don't nitpick style
 - **False Positives**: When uncertain, prefer SUGGESTION over WARNING, WARNING over CRITICAL
 - **Actionability**: Every issue must have a specific recommendation with file/line references where applicable
-- **Native Org artifacts (\`.org\`)**: For \`spec-driven-org\` or custom \`.org\` forks, inspect the Org artifact layout: \`specs/<capability-path>/spec.org\` (\`* ADDED/MODIFIED/REMOVED/RENAMED Requirements\`, \`** Requirement:\`, \`*** Scenario:\`), optional \`design.org\` (architecture, module breakdown, technical trade-offs, risks, and boundaries), optional \`fsms/<name>.mmd\` for state and transition topology; guard/effect semantics, errors, rules, and scenarios belong in specs, and \`tasks.org\` (via \`tspec task ready --change "<name>" --json\`). Never create or require \`tasks.md\`, \`spec.md\`, or \`model.view.json\` projections
+- **Native Org artifacts (\`.org\`)**: For \`spec-driven-org\` or custom \`.org\` forks, inspect the Org artifact layout: \`specs/<capability-path>/spec.org\` (\`* ADDED/MODIFIED/REMOVED/RENAMED Requirements\`, \`** Requirement:\`, \`*** Scenario:\`, plus \`Constraints\`, \`Known Information\`, \`Authorization Needs\`, and \`Acceptance\`), optional \`design.org\` (general \`方案\` section, architecture, module breakdown, risks, and boundaries), optional \`fsms/<name>.mmd\` for state and transition topology; guard/effect semantics, errors, rules, and scenarios belong in specs, and \`tasks.org\` (via \`tspec task ready --change "<name>" --json\`). Never create or require \`tasks.md\`, \`spec.md\`, or \`model.view.json\` projections
 - **Optional FSM**: ${FSM_CREATION_RULE}
 
 **Output Format**

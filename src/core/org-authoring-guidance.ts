@@ -21,6 +21,12 @@ export const LIVING_CHANGE_HINT =
 
 export const LIVING_CHANGE_GUIDANCE = `**Living change:** ${LIVING_CHANGE_HINT}`;
 
+export const HUMAN_REVIEW_GUIDANCE = [
+  '**Human review (`spec-driven-org`)**',
+  '- Read full rules and templates with `tspec instructions <artifact-id> --change "<name>" --full --json`. Proposal adds `Intent`, `Scope`, `Permissions Requested`, `Acceptance`; Design uses `方案`; Spec adds `Constraints`, `Known Information`, `Authorization Needs`, `Acceptance`.',
+  '- Approved Spec scenarios and effective deltas govern execution; Proposal is background and confirmation is version-bound. Facts, checks, and `decisions.yaml` records never grant permission (`torcho-core` or a trusted channel checks it); uncovered cases need an adjudicator and `reject` or `pause`. Clarify before Change; one requirement may yield many Changes, without personal questionnaires (`MyConf` boundary).',
+].join('\n');
+
 export const TASK_START_RECOMMENDATION =
   'Start tasks with tspec task next --start --change "<name>" --json.';
 

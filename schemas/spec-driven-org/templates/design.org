@@ -11,8 +11,8 @@
 * Architecture & Module Breakdown
 # Describe the high-level architecture, module breakdown, concrete file responsibilities, and interfaces.
 
-* Technical Trade-offs
-# Explain key technical decisions, rejected alternatives, and rationale.
+* 方案
+# Describe the general approach: qualitative, process, or technical decisions, alternatives, and rationale.
 
 * Risks & Boundaries
 # Document known risks, non-goals, operational boundaries, and mitigations.

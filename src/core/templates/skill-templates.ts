@@ -5,7 +5,7 @@
  */
 
 import { TSPEC_SKILL_NAME } from '../config.js';
-import { FSM_CREATION_RULE } from '../org-authoring-guidance.js';
+import { FSM_CREATION_RULE, HUMAN_REVIEW_GUIDANCE } from '../org-authoring-guidance.js';
 import type { SkillTemplate } from './types.js';
 
 export type { SkillTemplate, CommandTemplate } from './types.js';
@@ -42,6 +42,8 @@ Use this skill whenever the user asks to start, inspect, revise, execute, valida
 ## Routing: All Baseline Changes Go Through Changes
 
 All changes to global \`tspec/specs/\` and \`tspec/fsms/*.mmd\` go through a Change; never edit baseline specs or baseline FSMs directly. For lightweight spec or FSM-transition changes use \`tspec change quick <name> [--summary ...] [--spec <cap>] [--fsm <name>]\` to scaffold a minimal \`proposal.org\` plus optional delta/FSM skeletons and \`quick: true\` metadata (\`skip_specs: true\` when \`--spec\` is omitted). \`tspec change quick <name> --apply\` works only on an existing quick change: it compares current uncommitted workspace changes (staged, unstaged, and untracked non-ignored files), rejects edits under \`src/\`, \`schemas/\`, \`skills/\`, \`bin/\`, \`packages/\`, \`package.json\`, or \`pnpm-lock.yaml\` and any FSM state-node addition or removal, validates strictly, then runs non-interactive sync/archive (skipping sync when there are no delta specs). Committed-only changes are ignored by the boundary guard; move protected edits or FSM state-node changes to a standard Change with independent verifier acceptance.
+
+${HUMAN_REVIEW_GUIDANCE}
 
 ## Spec and Acceptance Evidence
 

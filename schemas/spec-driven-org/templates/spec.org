@@ -10,5 +10,17 @@
 The system SHALL describe the behavior using native Org prose.
 
 *** Scenario: Example outcome
-- *WHEN* the user runs ~openspec status~
+- *WHEN* the user runs ~tspec status~
 - *THEN* the output lists *required* artifacts and identifies /optional/ artifacts.
+
+* Constraints
+# Write normative constraints (SHALL or MUST) as ~Constraint: <name>~ blocks with scenarios; never use ~Requirement:~ outside delta sections.
+
+* Known Information
+# Record facts or reasoning-record references with their sources; facts, evidence, and test results never grant authorization.
+
+* Authorization Needs
+# State action, resource, scope, approver, trusted source (~torcho-core~ or approval channel), bound version, and unknown-case adjudicator with ~reject~ or ~pause~ policy.
+
+* Acceptance
+# State verification commands or checks and matching Requirement/Scenario names; keep evidence in task ~Evidence~ rather than a separate acceptance file.

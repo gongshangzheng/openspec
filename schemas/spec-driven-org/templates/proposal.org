@@ -8,6 +8,18 @@
 * What Changes
 # Describe the user-visible changes and call out breaking changes.
 
+* Intent
+# State the desired outcome and human intent for review.
+
+* Scope
+# State covered scope and its boundary relative to other changes for the same requirement.
+
+* Permissions Requested
+# List actions, resources, scopes, approvers, and trusted authorization sources, plus the adjudicator and ~reject~ or ~pause~ policy for uncovered requests; requests and facts never grant permission.
+
+* Acceptance
+# State verification means and matching Spec Requirement/Scenario names, and bind human confirmation to a content version without treating it as runtime permission.
+
 * Non-Goals
 # State what this change deliberately leaves out of scope.
 
@@ -23,4 +35,4 @@
 
 * Open Questions
 # List only decisions that can safely be deferred.
-# Reference paths like ~openspec/changes/<change>/proposal.org~, commands like ~openspec validate <change>~, and source blocks with ~#+BEGIN_SRC org~ and ~#+END_SRC~.
+# Reference paths like ~tspec/changes/<change>/proposal.org~, commands like ~tspec change validate <change>~, and source blocks with ~#+BEGIN_SRC org~ and ~#+END_SRC~.

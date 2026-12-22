@@ -54,7 +54,18 @@ describe('built-in schema and template contract', () => {
     const proposal = templates.get('proposal');
     expect(proposal).toBeDefined();
     const proposalDoc = new OrgDocument(proposal!);
-    for (const heading of ['Why', 'What Changes', 'Non-Goals', 'Capabilities', 'Impact', 'Open Questions']) {
+    for (const heading of [
+      'Why',
+      'What Changes',
+      'Intent',
+      'Scope',
+      'Permissions Requested',
+      'Acceptance',
+      'Non-Goals',
+      'Capabilities',
+      'Impact',
+      'Open Questions',
+    ]) {
       expect(proposalDoc.section(heading), `proposal.org is missing "${heading}"`).toBeDefined();
     }
 
@@ -62,11 +73,12 @@ describe('built-in schema and template contract', () => {
     for (const heading of [
       'Context',
       'Architecture & Module Breakdown',
-      'Technical Trade-offs',
+      '方案',
       'Risks & Boundaries',
     ]) {
       expect(designDoc.section(heading), `design.org is missing "${heading}"`).toBeDefined();
     }
+    expect(designDoc.section('Technical Trade-offs')).toBeUndefined();
 
     const fsmTemplate = templates.get('fsm');
     expect(fsmTemplate).toBeDefined();
@@ -84,6 +96,13 @@ describe('built-in schema and template contract', () => {
     expect(requirement.raw).toContain('*** Scenario: Example outcome');
     expect(requirement.raw).toContain('- *WHEN*');
     expect(requirement.raw).toContain('- *THEN*');
+    expect(readOrgDelta(templates.get('specs')!).orphanedRequirements).toEqual([]);
+    expect(readOrgDelta(templates.get('specs')!).skippedHeaders).toEqual([]);
+
+    const specDoc = new OrgDocument(templates.get('specs')!);
+    for (const heading of ['Constraints', 'Known Information', 'Authorization Needs', 'Acceptance']) {
+      expect(specDoc.section(heading), `spec.org is missing "${heading}"`).toBeDefined();
+    }
 
     const tasksTemplate = templates.get('tasks');
     expect(tasksTemplate).toBeDefined();

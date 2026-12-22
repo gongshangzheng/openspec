@@ -7,7 +7,7 @@
 import type { SkillTemplate, CommandTemplate } from '../types.js';
 import { STORE_SELECTION_GUIDANCE } from './store-selection.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
-import { LIVING_CHANGE_GUIDANCE, ORG_SKILL_GUIDANCE } from '../../org-authoring-guidance.js';
+import { HUMAN_REVIEW_GUIDANCE, LIVING_CHANGE_GUIDANCE, ORG_SKILL_GUIDANCE } from '../../org-authoring-guidance.js';
 import { ORG_TASK_CREATE_GUIDANCE } from './org-task.js';
 
 const SKILL_APPLY_HANDOFF =
@@ -30,9 +30,11 @@ I'll create a change with the artifacts your schema defines. With the Markdown \
 - design.md (how)
 - tasks.md (implementation steps)
 
-With a native Org schema (\`spec-driven-org\` or a custom \`.org\` fork), I use the Org artifact layout: required \`proposal.org\`, \`specs/<capability-path>/spec.org\`, and \`tasks.org\`; optional \`design.org\` (architecture, module breakdown, technical trade-offs, risks, and boundaries); and optional \`fsms/<name>.mmd\` in Mermaid \`stateDiagram-v2\`; keep state and transition topology in FSMs and guard/effect semantics, error codes, rules, and scenarios in specs; never create \`model.view.json\`. I seed tasks with \`tspec task create\` (which generates stable \`:ID:\` values automatically — never hand-write UUIDs) and never generate a \`tasks.md\` projection. ${ORG_TASK_CREATE_GUIDANCE}
+With a native Org schema (\`spec-driven-org\` or a custom \`.org\` fork), I use the Org artifact layout: required \`proposal.org\`, \`specs/<capability-path>/spec.org\`, and \`tasks.org\`; optional \`design.org\` (general \`方案\` section, architecture, module breakdown, risks, and boundaries); and optional \`fsms/<name>.mmd\` in Mermaid \`stateDiagram-v2\`; keep state and transition topology in FSMs and guard/effect semantics, error codes, rules, and scenarios in specs; never create \`model.view.json\`. I seed tasks with \`tspec task create\` (which generates stable \`:ID:\` values automatically — never hand-write UUIDs) and never generate a \`tasks.md\` projection. ${ORG_TASK_CREATE_GUIDANCE}
 
 ${ORG_SKILL_GUIDANCE}
+
+${HUMAN_REVIEW_GUIDANCE}
 
 ${LIVING_CHANGE_GUIDANCE}
 
@@ -58,6 +60,8 @@ ${PROJECT_ROOT_GUARD}
    From their description, derive a kebab-case name (e.g., "add user authentication" → \`add-user-auth\`).
 
    **IMPORTANT**: Do NOT proceed without understanding what the user wants to build.
+
+   Clarify requirements, sources, authorization gaps, and acceptance with the user before creating the Change; one requirement may yield multiple Changes with their own \`Scope\`, \`Permissions Requested\`, and \`Acceptance\`.
 
    If the request contains ambiguity that would materially affect scope, externally observable behavior, compatibility, or acceptance criteria, ask the user before creating the change. For minor details, make a reasonable assumption and record it in the planning artifacts.
 
@@ -116,7 +120,7 @@ ${PROJECT_ROOT_GUARD}
    a. **For each artifact that is \`ready\` (dependencies satisfied)**:
       - Get instructions:
         \`\`\`bash
-        tspec instructions <artifact-id> --change "<name>" --json
+        tspec instructions <artifact-id> --change "<name>" --full --json
         \`\`\`
       - The instructions JSON includes:
         - \`context\`: Project background (constraints for you - do NOT include in output)
@@ -169,7 +173,7 @@ After completing all artifacts, summarize:
 
 - Follow the \`instruction\` field from \`tspec instructions\` for each artifact type - it is the authoritative guidance, even for familiar artifact names
 - For \`.org\` artifacts, apply the Org syntax guidance above and the returned \`syntaxHint\`; write each file in Org syntax
-- When the active schema tracks \`.org\` tasks (\`spec-driven-org\` or a custom \`.org\` fork), follow the Org artifact layout: keep \`design.org\` focused on architecture, module breakdown, technical trade-offs, risks, and boundaries, and place core state-machine or execution-flow abstractions in optional \`fsms/<name>.mmd\` in Mermaid \`stateDiagram-v2\` for state and transition topology; keep guard/effect semantics, error codes, rules, and scenarios in specs; never create \`model.view.json\`. Seed or refine \`tasks.org\` using \`tspec task check-id <position>\` and \`tspec task create\` with concrete acceptance criteria on leaf tasks. New lists use \`#+TSPEC_TASK_MODEL: leaf-v1\` with real task headings (\`:ID:\` assigned automatically by CLI at every level — do not hand-write UUIDs) and direct body prose — never plain group headings or \`Description\` subsections; Day-0 \`create\` initializes missing/blank \`tasks.org\` automatically. Never generate a \`tasks.md\` projection. ${ORG_TASK_CREATE_GUIDANCE}
+- When the active schema tracks \`.org\` tasks (\`spec-driven-org\` or a custom \`.org\` fork), follow the Org artifact layout: keep \`design.org\` focused on its general \`方案\` section, architecture, module breakdown, risks, and boundaries, and place core state-machine or execution-flow abstractions in optional \`fsms/<name>.mmd\` in Mermaid \`stateDiagram-v2\` for state and transition topology; keep guard/effect semantics, error codes, rules, and scenarios in specs; never create \`model.view.json\`. Seed or refine \`tasks.org\` using \`tspec task check-id <position>\` and \`tspec task create\` with concrete acceptance criteria on leaf tasks. New lists use \`#+TSPEC_TASK_MODEL: leaf-v1\` with real task headings (\`:ID:\` assigned automatically by CLI at every level — do not hand-write UUIDs) and direct body prose — never plain group headings or \`Description\` subsections; Day-0 \`create\` initializes missing/blank \`tasks.org\` automatically. Never generate a \`tasks.md\` projection. ${ORG_TASK_CREATE_GUIDANCE}
 - If the \`instruction\` field directs you to use a specific skill or command to create the artifact, invoke it instead of writing the artifact directly - but only once you have chosen and checked the output path, and only if it can write there
 - The schema defines what each artifact should contain - follow it
 - Read dependency artifacts for context before creating new ones
@@ -207,9 +211,11 @@ I'll create a change with the artifacts your schema defines. With the Markdown \
 - design.md (how)
 - tasks.md (implementation steps)
 
-With a native Org schema (\`spec-driven-org\` or a custom \`.org\` fork), I use the Org artifact layout: required \`proposal.org\`, \`specs/<capability-path>/spec.org\`, and \`tasks.org\`; optional \`design.org\` (architecture, module breakdown, technical trade-offs, risks, and boundaries); and optional \`fsms/<name>.mmd\` in Mermaid \`stateDiagram-v2\`; keep state and transition topology in FSMs and guard/effect semantics, error codes, rules, and scenarios in specs; never create \`model.view.json\`. I seed tasks with \`tspec task create\` (which generates stable \`:ID:\` values automatically — never hand-write UUIDs) and never generate a \`tasks.md\` projection. ${ORG_TASK_CREATE_GUIDANCE}
+With a native Org schema (\`spec-driven-org\` or a custom \`.org\` fork), I use the Org artifact layout: required \`proposal.org\`, \`specs/<capability-path>/spec.org\`, and \`tasks.org\`; optional \`design.org\` (general \`方案\` section, architecture, module breakdown, risks, and boundaries); and optional \`fsms/<name>.mmd\` in Mermaid \`stateDiagram-v2\`; keep state and transition topology in FSMs and guard/effect semantics, error codes, rules, and scenarios in specs; never create \`model.view.json\`. I seed tasks with \`tspec task create\` (which generates stable \`:ID:\` values automatically — never hand-write UUIDs) and never generate a \`tasks.md\` projection. ${ORG_TASK_CREATE_GUIDANCE}
 
 ${ORG_SKILL_GUIDANCE}
+
+${HUMAN_REVIEW_GUIDANCE}
 
 ${LIVING_CHANGE_GUIDANCE}
 
@@ -235,6 +241,8 @@ ${PROJECT_ROOT_GUARD}
    From their description, derive a kebab-case name (e.g., "add user authentication" → \`add-user-auth\`).
 
    **IMPORTANT**: Do NOT proceed without understanding what the user wants to build.
+
+   Clarify requirements, sources, authorization gaps, and acceptance with the user before creating the Change; one requirement may yield multiple Changes with their own \`Scope\`, \`Permissions Requested\`, and \`Acceptance\`.
 
    If the request contains ambiguity that would materially affect scope, externally observable behavior, compatibility, or acceptance criteria, ask the user before creating the change. For minor details, make a reasonable assumption and record it in the planning artifacts.
 
@@ -293,7 +301,7 @@ ${PROJECT_ROOT_GUARD}
    a. **For each artifact that is \`ready\` (dependencies satisfied)**:
       - Get instructions:
         \`\`\`bash
-        tspec instructions <artifact-id> --change "<name>" --json
+        tspec instructions <artifact-id> --change "<name>" --full --json
         \`\`\`
       - The instructions JSON includes:
         - \`context\`: Project background (constraints for you - do NOT include in output)
@@ -346,7 +354,7 @@ After completing all artifacts, summarize:
 
 - Follow the \`instruction\` field from \`tspec instructions\` for each artifact type - it is the authoritative guidance, even for familiar artifact names
 - For \`.org\` artifacts, apply the Org syntax guidance above and the returned \`syntaxHint\`; write each file in Org syntax
-- When the active schema tracks \`.org\` tasks (\`spec-driven-org\` or a custom \`.org\` fork), follow the Org artifact layout: keep \`design.org\` focused on architecture, module breakdown, technical trade-offs, risks, and boundaries, and place core state-machine or execution-flow abstractions in optional \`fsms/<name>.mmd\` in Mermaid \`stateDiagram-v2\` for state and transition topology; keep guard/effect semantics, error codes, rules, and scenarios in specs; never create \`model.view.json\`. Seed or refine \`tasks.org\` using \`tspec task check-id <position>\` and \`tspec task create\` with concrete acceptance criteria on leaf tasks. New lists use \`#+TSPEC_TASK_MODEL: leaf-v1\` with real task headings (\`:ID:\` assigned automatically by CLI at every level — do not hand-write UUIDs) and direct body prose — never plain group headings or \`Description\` subsections; Day-0 \`create\` initializes missing/blank \`tasks.org\` automatically. Never generate a \`tasks.md\` projection. ${ORG_TASK_CREATE_GUIDANCE}
+- When the active schema tracks \`.org\` tasks (\`spec-driven-org\` or a custom \`.org\` fork), follow the Org artifact layout: keep \`design.org\` focused on its general \`方案\` section, architecture, module breakdown, risks, and boundaries, and place core state-machine or execution-flow abstractions in optional \`fsms/<name>.mmd\` in Mermaid \`stateDiagram-v2\` for state and transition topology; keep guard/effect semantics, error codes, rules, and scenarios in specs; never create \`model.view.json\`. Seed or refine \`tasks.org\` using \`tspec task check-id <position>\` and \`tspec task create\` with concrete acceptance criteria on leaf tasks. New lists use \`#+TSPEC_TASK_MODEL: leaf-v1\` with real task headings (\`:ID:\` assigned automatically by CLI at every level — do not hand-write UUIDs) and direct body prose — never plain group headings or \`Description\` subsections; Day-0 \`create\` initializes missing/blank \`tasks.org\` automatically. Never generate a \`tasks.md\` projection. ${ORG_TASK_CREATE_GUIDANCE}
 - If the \`instruction\` field directs you to use a specific skill or command to create the artifact, invoke it instead of writing the artifact directly - but only once you have chosen and checked the output path, and only if it can write there
 - The schema defines what each artifact should contain - follow it
 - Read dependency artifacts for context before creating new ones
