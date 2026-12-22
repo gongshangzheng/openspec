@@ -3,7 +3,7 @@
 * MODIFIED Requirements
 ** Requirement: 显式开始任务并返回拆分检查
 
-原生模式的交付状态 SHALL 按 ~TODO → DOING → VERIFY → DONE~ 流转，其中 ~VERIFY~ 由实现者提交、由独立验收者通过或打回；未结束状态可由显式命令转为 ~CANCELLED~。CLI 提供 ~task start <selector>~、~task next --start~、~task submit <selector>~、~task accept <selector>~ 与 ~task reject <selector>~，并删除 ~task done~。只有实际进入 ~DOING~ 的成功响应包含任务粒度检查提示，提示同时要求确认最小原子行为并保持 change 文档与任务持续更新。手动 ~task start~ 实际开始时返回该检查提示与指向 ~task next --start~ 的 ~hint~，提醒读取其角色契约。~task next --start~ SHALL 支持 ~--role <solo|planner|executor|verifier|tester>~（默认 ~solo~），在返回末尾附加对应角色的 5 至 10 行执行契约卡（并拒绝未知角色值），不注入 Org 语法撰写卡。
+原生模式的交付状态 SHALL 按 ~TODO → DOING → VERIFY → DONE~ 流转，其中 ~VERIFY~ 由实现者提交、由独立验收者通过或打回；未结束状态可由显式命令转为 ~CANCELLED~。CLI 提供 ~task start <selector>~、~task next --start~、~task submit <selector>~、~task accept <selector>~ 与 ~task reject <selector>~，并删除 ~task done~。只有实际进入 ~DOING~ 的成功响应包含任务粒度检查提示，提示同时要求确认最小原子行为并保持 change 文档与任务持续更新。手动 ~task start~ 实际开始时返回该检查提示与指向 ~task next --start~ 的 ~hint~，提醒读取其角色契约。~task next --start~ SHALL 支持 ~--role <solo|planner|executor|verifier>~（默认 ~solo~），在返回末尾附加对应角色的 5 至 10 行执行契约卡（并拒绝未知角色值），不注入 Org 语法撰写卡；~verifier~ 是唯一独立验收角色，可在只读复核后执行 ~task accept~ 或 ~task reject~。
 
 在叶执行模式下，开始命令只接受叶任务，父任务或祖先入口未解锁时拒绝开始，不返回执行提示。
 
@@ -32,7 +32,7 @@
 - *GIVEN* 文档有可执行的下一项
 - *WHEN* 编排器或代理调用 ~task next --start --role executor~
 - *THEN* 返回中的角色契约卡明确限定仅实现当前任务并自检，禁止修改 ~tasks.org~ 或执行 ~task accept~ / ~task reject~ / ~abort~ / ~reopen~ / ~evidence~，并允许调用 ~task submit~ 把任务推进到 ~VERIFY~，要求三段式回报
-- *AND* 传入非法 ~--role~ 值时 CLI 直接报错并列出合法角色枚举（含 ~tester~）
+- *AND* 传入非法 ~--role~ 值时 CLI 直接报错并列出合法角色枚举（含 ~verifier~）
 
 *** Scenario: 预览与宿主传递
 - *GIVEN* 用户或代理通过 CLI、Pi 或 MCP 发起开始操作
@@ -79,7 +79,7 @@ CLI SHALL 提供对称的三条转移命令：~task submit <selector>~ 把 ~DOIN
 *** Scenario: 进入待验收或拒绝直接完成时输出独立验收提醒
 - *GIVEN* 叶任务由 ~task submit~ 成功进入 ~VERIFY~，或用户在 ~DOING~ 上调用 ~task accept~ 或已删除的 ~task done~
 - *WHEN* CLI 输出结果或错误
-- *THEN* 输出包含一行简洁提醒：须由不同于 ~:DRIVER:~ 的独立验收者（~tester~、~verifier~ 或 ~planner~）对照验收规则核查，运行期由 ~torcho-core~ 强制执行
+- *THEN* 输出包含一行简洁提醒：须由不同于 ~:DRIVER:~ 的独立验收者（~verifier~ 或 ~planner~）对照验收规则核查，运行期由 ~torcho-core~ 强制执行
 - *AND* 提醒只占一行，不改变 ~--json~ 的既有字段结构，仅在结果对象中附带提醒字段
 
 *** Scenario: 待验收任务保留中止与取消出口

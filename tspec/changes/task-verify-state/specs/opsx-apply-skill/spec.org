@@ -2,7 +2,7 @@
 
 * MODIFIED Requirements
 ** Requirement: Preserve apply workflow behavior
-The ~/opsx:apply~ skill template and CLI contract SHALL keep a single static template set across all roles, SHALL rely on ~openspec instructions apply --role <role>~ and ~openspec task next --start --role <role>~ for role-scoped execution contracts (~solo~, ~planner~, ~executor~, ~verifier~, ~tester~), SHALL remove ~runPiOrgTaskDispatchFlow~ and duplicate multi-kilobyte root/store boilerplate, and SHALL preserve change selection, context loading, pause-on-blocker behavior, and completion reporting.
+The ~/opsx:apply~ skill template and CLI contract SHALL keep a single static template set across all roles, SHALL rely on ~openspec instructions apply --role <role>~ and ~openspec task next --start --role <role>~ for role-scoped execution contracts (~solo~, ~planner~, ~executor~, ~verifier~), SHALL remove ~runPiOrgTaskDispatchFlow~ and duplicate multi-kilobyte root/store boilerplate, and SHALL preserve change selection, context loading, pause-on-blocker behavior, and completion reporting.
 
 *** Scenario: Skill recommends runnable waves and task next --start
 - *WHEN* the apply skill guides Org task execution
@@ -16,9 +16,9 @@ The ~/opsx:apply~ skill template and CLI contract SHALL keep a single static tem
 - *THEN* no CLI-controlled apply state transition, required implementation task, or completion criterion is added, removed, or replaced solely by this change
 
 *** Scenario: Runtime inputs and role contracts are consumed from a single skill
-- *WHEN* ~/opsx:apply~ runs for ~solo~, ~planner~, ~executor~, ~verifier~, or ~tester~
+- *WHEN* ~/opsx:apply~ runs for ~solo~, ~planner~, ~executor~, or ~verifier~
 - *THEN* the skill passes the corresponding ~--role <role>~ to ~openspec instructions apply~ and ~openspec task next --start~
-- *AND* follows the returned role contract: an ~executor~ implements, self-checks, and may call ~openspec task submit~ without calling ~openspec task accept~, ~task reject~, or editing ~tasks.org~; a ~tester~ or ~planner~ verifies against the acceptance criteria and then calls ~openspec task accept~ or ~task reject~, while a ~verifier~ stays read-only and reports a pass or fail verdict
+- *AND* follows the returned role contract: an ~executor~ implements, self-checks, and may call ~openspec task submit~ without calling ~openspec task accept~, ~task reject~, or editing ~tasks.org~; a ~verifier~ independently verifies against the acceptance criteria while staying read-only on business source and tests, then calls ~openspec task accept~ or ~task reject~, and a ~planner~ may do the same
 - *AND* no per-role duplicate skill files are generated
 
 *** Scenario: Obsolete Pi dispatch internals and duplicated guards are absent

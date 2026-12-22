@@ -42,7 +42,7 @@ describe('generateApplyInstructions task list', () => {
       expect(result.exitCode, result.stdout + result.stderr).toBe(0);
       return JSON.parse(result.stdout);
     };
-    const instructions = () => read(['instructions', 'apply']);
+    const instructions = () => read(['instructions', 'apply', '--full']);
     const missing = await instructions();
     expect(missing).toMatchObject({ state: 'blocked', missingArtifacts: ['tasks'], orgTaskPath: path.join(fs.realpathSync.native(changeDir), 'tasks.org') });
     const passSha = computeCriteriaSha256('Done');
@@ -76,20 +76,22 @@ describe('generateApplyInstructions task list', () => {
     ].join('\n');
     fs.writeFileSync(sourcePath, source);
     const next = await read(['task', 'next']);
+    expect(next.next).toMatchObject({ state: 'blocked', shortId: 'candidat', incomplete: ['3 (id:dep)'] });
     const apply = await instructions();
-    expect(apply).toMatchObject({ state: 'blocked', next: next.next, orgTaskPath: fs.realpathSync.native(sourcePath),
+    expect(apply).toMatchObject({ state: 'blocked', next: { id: 'candidate', state: 'blocked', incomplete: next.next.incomplete, unknown: next.next.unknown }, orgTaskPath: fs.realpathSync.native(sourcePath),
       progress: { total: 3, complete: 1, remaining: 2 },
       tasks: [{ id: 'completed', done: true }, { id: 'candidate', done: false }, { id: 'dep', done: false }] });
-    const text = await cli(['instructions', 'apply', '--change', 'my-change']);
-    expect(text.stdout).toContain('Task candidate is blocked (incomplete dependencies: 3 (id:dep)).');
+    const text = await cli(['instructions', 'apply', '--change', 'my-change', '--full']);
+    expect(text.stdout).toContain('Task id:candidate is blocked (incomplete dependencies: 3 (id:dep)).');
     expect(fs.readFileSync(sourcePath, 'utf8')).toBe(source);
     expect(fs.existsSync(path.join(changeDir, 'tasks.md'))).toBe(false);
     writeTasks('- [x] Decoy\n');
     fs.writeFileSync(sourcePath, source.replace(depTodo, verifiedBlock('Dependency', 'dep')));
     const ready = await instructions();
-    expect(ready).toMatchObject({ state: 'ready', next: (await read(['task', 'next'])).next,
+    expect((await read(['task', 'next'])).next).toMatchObject({ id: 'candidat', shortId: 'candidat', handle: '2' });
+    expect(ready).toMatchObject({ state: 'ready', next: { id: 'candidate', state: 'ready' },
       progress: { total: 3, complete: 2, remaining: 1 } });
-    expect(ready.instruction).toContain('Next task: candidate.');
+    expect(ready.instruction).toContain('Next task: id:candidate.');
     expect(fs.readFileSync(path.join(changeDir, 'tasks.md'), 'utf8')).toBe('- [x] Decoy\n');
   });
 
@@ -469,7 +471,7 @@ describe('apply role contracts', () => {
     return lines.join('\n');
   };
 
-  it.each(['solo', 'planner', 'executor', 'verifier', 'tester'] as const)(
+  it.each(['solo', 'planner', 'executor', 'verifier'] as const)(
     'emits a 5-to-10-line contract card for the %s role',
     async (role) => {
       const instructions = await generateApplyInstructions(tempDir, 'role-change', undefined, { role });
@@ -504,7 +506,7 @@ describe('apply role contracts', () => {
     expect(contract).toContain('three parts');
   });
 
-  it('scopes the verifier card to read-only verification', async () => {
+  it('scopes the verifier card to read-only verification and independent acceptance', async () => {
     const instructions = await generateApplyInstructions(tempDir, 'role-change', undefined, {
       role: 'verifier',
     });
@@ -513,7 +515,9 @@ describe('apply role contracts', () => {
     expect(contract).toContain('Read only');
     expect(contract).toContain('Acceptance Criteria');
     expect(contract).toContain('Do not modify business source');
-    expect(contract).toContain('Do not change task state');
+    expect(contract).toContain('tspec task accept');
+    expect(contract).toContain('tspec task reject');
+    expect(contract).toContain(':DRIVER:');
   });
 
   it('scopes the planner card to the task graph and independent acceptance', async () => {
@@ -529,11 +533,11 @@ describe('apply role contracts', () => {
     expect(contract).toContain('tspec task reopen');
   });
 
-  it('gives tester both verdict commands, forbids executor from verdicts and evidence, and drops task done from every card', async () => {
-    const tester = await generateApplyInstructions(tempDir, 'role-change', undefined, { role: 'tester' });
-    expect(tester.roleContract).toContain('tspec task accept');
-    expect(tester.roleContract).toContain('tspec task reject');
-    expect(tester.roleContract).toContain(':DRIVER:');
+  it('gives verifier both verdict commands, forbids executor from verdicts and evidence, and drops task done from every card', async () => {
+    const verifier = await generateApplyInstructions(tempDir, 'role-change', undefined, { role: 'verifier' });
+    expect(verifier.roleContract).toContain('tspec task accept');
+    expect(verifier.roleContract).toContain('tspec task reject');
+    expect(verifier.roleContract).toContain(':DRIVER:');
 
     const executor = await generateApplyInstructions(tempDir, 'role-change', undefined, {
       role: 'executor',
@@ -543,7 +547,7 @@ describe('apply role contracts', () => {
       'Never run tspec task accept, reject, abort, reopen, or evidence'
     );
 
-    for (const role of ['solo', 'planner', 'executor', 'verifier', 'tester'] as const) {
+    for (const role of ['solo', 'planner', 'executor', 'verifier'] as const) {
       const instructions = await generateApplyInstructions(tempDir, 'role-change', undefined, { role });
       expect(instructions.roleContract ?? '', role).not.toContain('task done');
     }
@@ -552,7 +556,7 @@ describe('apply role contracts', () => {
   it('rejects an unknown role and lists the valid choices', async () => {
     await expect(
       generateApplyInstructions(tempDir, 'role-change', undefined, { role: 'auditor' })
-    ).rejects.toThrow(/solo, planner, executor, verifier, tester/);
+    ).rejects.toThrow(/solo, planner, executor, verifier/);
     // Rejected before any output is built for the change.
     expect(fs.readFileSync(path.join(changeDir, 'tasks.org'), 'utf-8')).toBe(tasksSource);
   });

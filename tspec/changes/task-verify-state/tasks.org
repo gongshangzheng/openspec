@@ -16,14 +16,14 @@
 在 ~src/core/parsers/org-tasks.ts~ 的 OrgTaskState 与标题正则加入 ~VERIFY~，并把原生指令规范值改为 ~#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED~ 且校验清单指令与关键字集合一致；在 ~src/core/org-task-graph-store.ts~ 的状态白名单与 ~src/core/org-task-execution.ts~ 的叶状态汇聚中把 ~VERIFY~ 视为未结束并排除出可启动集合。
 *** Acceptance Criteria
 ~tspec task list --json~ 能返回 ~VERIFY~ 状态；含未知关键字、空关键字列表、重复声明或位于首个标题之后的 ~#+TODO:~ 指令被拒绝并报告源行号，省略 ~VERIFY~ 的旧指令仍可读取；~VERIFY~ 叶既不进入 ~task next --runnable --json~ 的可启动集合也不进入可续做集合，父任务物化为 ~DOING~；~pnpm exec vitest run test/core/org-task-execution.test.ts test/core/org-task-graph-store.test.ts~ 与 ~pnpm exec tsc --noEmit~ 通过。
-** TODO 新增 tester 角色并改写角色契约卡
+** TODO 统一 verifier 验收角色并改写角色契约卡
 :PROPERTIES:
 :ID: 70551d7c-ef7f-4e27-9bc5-d9ae3f31d56a
 :FILES: src/commands/workflow/role-contract.ts
 :END:
-在 ~src/commands/workflow/role-contract.ts~ 的 ~WORKFLOW_ROLES~ 加入 ~tester~，改写 ~solo~、~planner~、~executor~、~verifier~、~tester~ 契约卡：~executor~ 只能调用 ~task submit~，~tester~、~verifier~、~planner~ 可调用 ~task accept~ 或 ~task reject~，全部契约卡不再出现 ~task done~。
+在 ~src/commands/workflow/role-contract.ts~ 中只保留 ~solo~、~planner~、~executor~、~verifier~ 四个角色，改写契约卡：~executor~ 只能调用 ~task submit~，~verifier~ 与 ~planner~ 可调用 ~task accept~ 或 ~task reject~，~verifier~ 只读复核业务源码与测试，全部契约卡不再出现 ~task done~。
 *** Acceptance Criteria
-~tspec task next --start --role tester --json~ 返回 ~tester~ 的 5 至 10 行契约卡并包含 ~task accept~ 与 ~task reject~；~executor~ 契约卡允许 ~task submit~ 并禁止 ~task accept~、~task reject~、~task evidence~、~task abort~、~task reopen~；所有契约卡不再包含 ~task done~；~pnpm exec vitest run test/commands/org-task-editing.test.ts test/commands/apply-instructions-tasks.test.ts~ 与 ~pnpm exec tsc --noEmit~ 通过。
+~tspec task next --start --role verifier --json~ 返回 ~verifier~ 的 5 至 10 行契约卡并包含 ~task accept~ 与 ~task reject~；传入非法 ~--role~ 值时被拒绝并列出合法角色枚举；~executor~ 契约卡允许 ~task submit~ 并禁止 ~task accept~、~task reject~、~task evidence~、~task abort~、~task reopen~；所有契约卡不再包含 ~task done~；~pnpm exec vitest run test/commands/org-task-editing.test.ts test/commands/apply-instructions-tasks.test.ts~ 与 ~pnpm exec tsc --noEmit~ 通过。
 ** TODO 实现 submit/accept/reject 转移与记录者校验
 :PROPERTIES:
 :ID: 6404045a-d344-4620-bf5b-0b2563c3b16f

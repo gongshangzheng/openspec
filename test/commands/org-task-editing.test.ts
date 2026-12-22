@@ -17,6 +17,13 @@ import { computeCriteriaSha256 } from '../../src/core/org-task-evidence.js';
 import { taskMutateCommand } from '../../src/commands/task.js';
 import { runCLI } from '../helpers/run-cli.js';
 
+function flattenTaskTreeNodes(nodes: Array<Record<string, unknown>>): Array<Record<string, unknown>> {
+  return nodes.flatMap((node) => [
+    node,
+    ...flattenTaskTreeNodes((node.children as Array<Record<string, unknown>> | undefined) ?? []),
+  ]);
+}
+
 describe('tspec task editing CLI commands', () => {
   let cwd: string;
   let changeDir: string;
@@ -140,8 +147,14 @@ describe('tspec task editing CLI commands', () => {
     const directJson = JSON.parse(directRes.stdout);
     expect(directJson.applied).toBe(true);
 
-    const listRes = await runCLI(['task', 'list', '--change', 'demo', '--full', '--json'], { cwd });
-    expect(JSON.parse(listRes.stdout).tasks.map((t: { id: string }) => t.id)).toEqual([
+    const listRes = await runCLI(
+      ['task', 'tree', '--depth', '99', '--full', '--change', 'demo', '--json'],
+      { cwd }
+    );
+    expect(listRes.exitCode, listRes.stderr + listRes.stdout).toBe(0);
+    expect(
+      flattenTaskTreeNodes(JSON.parse(listRes.stdout).nodes).map((t) => t.id)
+    ).toEqual([
       'build',
       'base',
       'core',
@@ -409,7 +422,9 @@ describe('tspec task editing CLI commands', () => {
     const applied = await run([...args, '--preview-hash', preview.previewHash]);
     expect(applied.exitCode, applied.stdout + applied.stderr).toBe(0);
     expect(JSON.parse(applied.stdout).details.newTaskIds).toEqual(preview.details.newTaskIds);
-    const { tasks } = JSON.parse((await run(['list'])).stdout);
+    const tasks = flattenTaskTreeNodes(
+      JSON.parse((await run(['tree', '--depth', '99', '--full'])).stdout).nodes
+    );
     expect(tasks.map(({ id, state }: { id: string; state: string }) => [id, state])).toEqual([
       [preview.details.parentTaskId, 'TODO'],
       [preview.details.newTaskIds[0], 'TODO'],
@@ -886,11 +901,14 @@ describe('tspec task editing CLI commands', () => {
     expect((await check('1')).exitCode).toBe(1);
     expect(JSON.parse((await check('1.1')).stdout)).toMatchObject({ valid: true, parentPosition: '1', parentOrgId: applyJson.details.orgId });
 
-    const listRes = await runCLI(['task', 'list', '--change', 'demo', '--json'], { cwd });
+    const listRes = await runCLI(
+      ['task', 'tree', '--depth', '99', '--full', '--change', 'demo', '--json'],
+      { cwd }
+    );
     expect(listRes.exitCode).toBe(0);
     const listJson = JSON.parse(listRes.stdout);
-    expect(listJson.tasks).toHaveLength(1);
-    expect(listJson.tasks[0]).toMatchObject({ id: applyJson.details.orgId, title: 'Bootstrap', state: 'TODO' });
+    expect(listJson.nodes).toHaveLength(1);
+    expect(listJson.nodes[0]).toMatchObject({ id: applyJson.details.orgId, title: 'Bootstrap', state: 'TODO' });
   }, 60_000);
 });
 
@@ -1415,7 +1433,8 @@ describe('org-task-editing (leaf-v1 leaf-only cancel)', () => {
     expect(nextRes.exitCode, nextRes.stderr + nextRes.stdout).toBe(0);
     expect(JSON.parse(nextRes.stdout).next).toMatchObject({
       state: 'ready',
-      id: 'down-parent',
+      id: 'down-par',
+      shortId: 'down-par',
       taskState: 'DOING',
     });
   }, 25_000);
@@ -1582,15 +1601,19 @@ describe('org-task-editing (leaf-v1 split with acceptance leaf)', () => {
     });
 
     // Verify next selects Backend Slice -> Frontend Slice -> Feature To Split acceptance leaf -> Consumer.
-    expect(JSON.parse((await run(['next'])).stdout).next).toMatchObject({
-      state: 'ready',
-      id: child1Id,
-    });
+    const expectSelectedNext = async (id: string) => {
+      const next = JSON.parse((await run(['next'])).stdout).next as {
+        state: string;
+        id: string;
+        shortId: string;
+      };
+      expect(next.state).toBe('ready');
+      expect(id.startsWith(next.shortId)).toBe(true);
+      expect(next.shortId.length).toBeGreaterThanOrEqual(Math.min(8, id.length));
+    };
+    await expectSelectedNext(child1Id);
     for (const id of [child1Id, child2Id, 'feat-1', 'consumer-1']) {
-      expect(JSON.parse((await run(['next'])).stdout).next).toMatchObject({
-        state: 'ready',
-        id,
-      });
+      await expectSelectedNext(id);
       expect((await run(['start', `id:${id}`])).exitCode).toBe(0);
       expect((await run(['edit', `id:${id}`, '--driver', 'driver-1'])).exitCode).toBe(0);
       expect((await run(['submit', `id:${id}`])).exitCode).toBe(0);
@@ -1955,26 +1978,13 @@ describe('task next --start role contracts', () => {
       jsonSpy.mockRestore();
       const payload = JSON.parse(jsonLines.join('\n'));
       expect(payload.role).toBe('verifier');
-      expect(payload.roleContract).toContain('Do not change task state');
-
-      const testerLines: string[] = [];
-      const testerSpy = vi
-        .spyOn(console, 'log')
-        .mockImplementation((...args: unknown[]) => {
-          testerLines.push(args.join(' '));
-        });
-      await taskMutateCommand(
-        { type: 'start-next' },
-        { change: 'role-start', role: 'tester', json: true }
-      );
-      testerSpy.mockRestore();
-      const testerPayload = JSON.parse(testerLines.join('\n'));
-      expect(testerPayload.role).toBe('tester');
-      const testerContractLines = (testerPayload.roleContract as string).split('\n').filter(Boolean);
-      expect(testerContractLines.length).toBeGreaterThanOrEqual(5);
-      expect(testerContractLines.length).toBeLessThanOrEqual(10);
-      expect(testerPayload.roleContract).toContain('tspec task accept');
-      expect(testerPayload.roleContract).toContain('tspec task reject');
+      const verifierContractLines = (payload.roleContract as string).split('\n').filter(Boolean);
+      expect(verifierContractLines.length).toBeGreaterThanOrEqual(5);
+      expect(verifierContractLines.length).toBeLessThanOrEqual(10);
+      expect(payload.roleContract).toContain('Do not modify business source');
+      expect(payload.roleContract).toContain('tspec task accept');
+      expect(payload.roleContract).toContain('tspec task reject');
+      expect(payload.roleContract).toContain(':DRIVER:');
     } finally {
       vi.restoreAllMocks();
       process.chdir(originalCwd);
@@ -1983,7 +1993,7 @@ describe('task next --start role contracts', () => {
     const before = await fs.readFile(tasksFile, 'utf-8');
     await expect(
       taskMutateCommand({ type: 'start-next' }, { change: 'role-start', role: 'auditor' })
-    ).rejects.toThrow(/solo, planner, executor, verifier, tester/);
+    ).rejects.toThrow(/solo, planner, executor, verifier/);
     // Rejected before the write lock, so the file keeps its state.
     expect(await fs.readFile(tasksFile, 'utf-8')).toBe(before);
   });
@@ -2082,9 +2092,9 @@ describe('org-task-editing (leaf-v1 create anchors)', () => {
     expect(content).toContain(':ID: third\n');
     expect(content).toContain(':DEPENDS_ON: second\n');
 
-    const listed = await run(['list']);
+    const listed = await run(['tree', '--depth', '99', '--full']);
     expect(listed.exitCode, listed.stderr + listed.stdout).toBe(0);
-    expect(JSON.parse(listed.stdout).tasks).toMatchObject([
+    expect(flattenTaskTreeNodes(JSON.parse(listed.stdout).nodes)).toMatchObject([
       { id: 'first' },
       { id: 'second' },
       { id: 'second-a' },
@@ -2128,8 +2138,9 @@ describe('org-task-editing (leaf-v1 create anchors)', () => {
       content.indexOf('* TODO Second')
     );
     expect(content).toContain(':ID: second\n');
-    const listed = await run(['list']);
-    expect(JSON.parse(listed.stdout).tasks).toMatchObject([
+    const listed = await run(['tree', '--depth', '99', '--full']);
+    expect(listed.exitCode, listed.stderr + listed.stdout).toBe(0);
+    expect(flattenTaskTreeNodes(JSON.parse(listed.stdout).nodes)).toMatchObject([
       { id: 'first' },
       { id: appliedJson.details.orgId },
       { id: 'second' },
@@ -2192,8 +2203,9 @@ describe('org-task-editing (leaf-v1 create anchors)', () => {
     const inserted = content.indexOf('** TODO Inserted between children');
     expect(inserted).toBeGreaterThan(content.indexOf('** TODO Second A'));
     expect(inserted).toBeLessThan(content.indexOf('** TODO Second B'));
-    const listed = await run(['list']);
-    expect(JSON.parse(listed.stdout).tasks).toMatchObject([
+    const listed = await run(['tree', '--depth', '99', '--full']);
+    expect(listed.exitCode, listed.stderr + listed.stdout).toBe(0);
+    expect(flattenTaskTreeNodes(JSON.parse(listed.stdout).nodes)).toMatchObject([
       { id: 'first' },
       { id: 'second' },
       { id: 'second-a' },
@@ -2314,9 +2326,9 @@ describe('org-task-editing (leaf-v1 create under a DONE parent)', () => {
     );
     expect(content).not.toContain(':RESULT: reopened');
 
-    const listed = await run(['list']);
+    const listed = await run(['tree', '--depth', '99', '--full']);
     expect(listed.exitCode, listed.stderr + listed.stdout).toBe(0);
-    expect(JSON.parse(listed.stdout).tasks).toMatchObject([
+    expect(flattenTaskTreeNodes(JSON.parse(listed.stdout).nodes)).toMatchObject([
       { id: 'phase', state: 'DOING' },
       { id: 'phase-one', state: 'DONE' },
       { id: payload.details.orgId, state: 'TODO' },

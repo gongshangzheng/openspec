@@ -566,7 +566,7 @@ describe('pi host adapter lifecycle and extension tools', () => {
       string,
       { enum?: string[] }
     >;
-    expect(nextProperties.role?.enum).toEqual(['solo', 'planner', 'executor', 'verifier', 'tester']);
+    expect(nextProperties.role?.enum).toEqual(['solo', 'planner', 'executor', 'verifier']);
     expect(
       (tools.get('tspec_task_next')!.parameters.required as string[])
     ).toEqual(['change']);

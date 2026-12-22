@@ -6,7 +6,7 @@
 
 主人已确认的决策：
 
-- 验收角色沿用 ~tester~：~WORKFLOW_ROLES~ 由 ~solo~、~planner~、~executor~、~verifier~ 扩展为再加 ~tester~。
+- 验收角色统一为 ~verifier~：~WORKFLOW_ROLES~ 只保留 ~solo~、~planner~、~executor~、~verifier~，不新增单独的第五个角色。
 - 转移命令沿用对称动词：~task submit~（提交验收）、~task accept~（验收通过）、~task reject~（验收打回）；~task done~ 从命令面删除，不保留别名。
 - 打回必带非空原因：~task reject --reason <text> --recorder <value>~。
 - 缺 ~:DRIVER:~ 的任务拒绝提交、验收与打回，不在 ~VERIFY~ 路径上降级为手动验收。
@@ -23,8 +23,8 @@
 - ~src/commands/task.ts~ 与 ~src/cli/commands/task.ts~：新增 ~task submit~、~task accept --recorder~、~task reject --reason --recorder~，移除 ~task done~；在三类结果中输出一行独立验收提醒：~task submit~ 成功、从 ~DOING~ 或其他非 ~VERIFY~ 状态调用 ~task accept~ 被拒、调用已删除的 ~task done~。
 - ~src/core/completions/command-registry.ts~：登记三条新命令与新选项，删除 ~task done~ 条目及旧选项。
 - ~src/core/org-task-graph-store.ts~、~src/core/org-task-graph-svg.ts~、~src/core/org-task-graph-mermaid.ts~、~src/core/templates/task-graph-html.ts~：状态白名单、顺序、标签、图例与样式加入 ~VERIFY~。
-- ~src/commands/workflow/role-contract.ts~：~WORKFLOW_ROLES~ 加入 ~tester~；改写契约卡：~executor~ 只实现与提交验收（~task submit~），不调用 ~task accept~、~task reject~、~task evidence~、~abort~、~reopen~；~tester~ 是专职验收角色，对照验收规则核查后调用 ~task accept~ 或 ~task reject~；~verifier~ 保持只读复核并报告结论，不写状态；~planner~ 与 ~solo~ 的收口步骤改为验收通过后 ~task accept~。
-- ~src/cli/commands/task.ts~、~src/cli/index.ts~、~src/integrations/pi/adapter.ts~：角色枚举与描述取自 ~WORKFLOW_ROLES~，Pi 工具 schema 的 ~role~ 枚举包含 ~tester~。
+- ~src/commands/workflow/role-contract.ts~：~WORKFLOW_ROLES~ 只保留 ~solo~、~planner~、~executor~、~verifier~；改写契约卡：~executor~ 只实现与提交验收（~task submit~），不调用 ~task accept~、~task reject~、~task evidence~、~abort~、~reopen~；~verifier~ 只读复核业务源码与测试，对照验收规则核查后调用 ~task accept~ 或 ~task reject~；~planner~ 与 ~solo~ 的收口步骤改为验收通过后 ~task accept~。
+- ~src/cli/commands/task.ts~、~src/cli/index.ts~、~src/integrations/pi/adapter.ts~：角色枚举与描述取自 ~WORKFLOW_ROLES~，Pi 工具 schema 的 ~role~ 枚举只包含 ~solo~、~planner~、~executor~、~verifier~。
 - ~schemas/spec-driven-org/schema.yaml~ 与 ~schemas/spec-driven-org/templates/tasks.org~：原生指令示例、~task next --start~ 指引、角色说明与“不要直接标 ~DONE~”的措辞改为提交与独立验收；~:DRIVER:~ 说明补充“验收记录者必须与实现者不同”。
 - ~docs/cli.md~ 与 ~docs-lab/reference/cli.md~：命令参考列出三条新命令、~--recorder~、~--reason~，删除 ~task done~，写明提醒行与运行期强制边界。
 

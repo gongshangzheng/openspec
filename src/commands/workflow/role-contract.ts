@@ -7,7 +7,7 @@
  * to `task next --start` without re-inflating the prompt budget.
  */
 
-export const WORKFLOW_ROLES = ['solo', 'planner', 'executor', 'verifier', 'tester'] as const;
+export const WORKFLOW_ROLES = ['solo', 'planner', 'executor', 'verifier'] as const;
 
 export type WorkflowRole = (typeof WORKFLOW_ROLES)[number];
 
@@ -43,16 +43,10 @@ export const ROLE_CONTRACTS: Readonly<Record<WorkflowRole, readonly string[]>> =
   verifier: [
     'Read only: verify the implementation diff against the matching spec scenarios and each Acceptance Criteria.',
     'Treat Acceptance Criteria as how-to-prove pointers (commands, checks, spec scenario references), never as duplicated requirement prose.',
-    'Run the checks and tests the criteria name and report the exact commands and outcomes.',
+    'Verify only tasks in VERIFY state, run the checks and tests the criteria name, and report the exact commands and outcomes.',
     'Check the implementation diff, the matching spec scenarios, and the independent verification evidence together before passing.',
-    'Do not modify business source or tests to make a check pass.',
-    'Do not change task state: no tspec task submit, accept, reject, abort, reopen, or evidence.',
-    'Report findings with file:line references and a pass or fail verdict per criterion.',
-  ],
-  tester: [
-    'Verify only tasks in VERIFY state; read the acceptance criteria and delta specs first.',
-    'Run the checks and tests the criteria name and report the exact commands and outcomes.',
-    'Do not modify business source, tests, or tasks.org.',
+    'Do not modify business source, tests, or tasks.org to make a check pass.',
+    'Do not run tspec task submit, abort, reopen, or evidence; only accept or reject the VERIFY verdict.',
     'Close with tspec task accept <id> --recorder <your-name> when every criterion passes.',
     'Reject with tspec task reject <id> --reason "<why>" --recorder <your-name> when any criterion fails.',
     'Never accept work you implemented: your recorder name must differ from the task :DRIVER:.',
