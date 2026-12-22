@@ -7,43 +7,44 @@
 
 * What Changes
 - 入口：在当前 ~tspec graph~ 页面工具栏中增加始终可发现的只读“设计原则”入口。激活后在同一页面内打开 Wiki 视图，并提供返回任务图视图的操作。现有任务图视图、波次时间线、筛选、搜索、详情、变更侧栏、主题切换与实时更新行为保持不变。
-- 内容源与安装：唯一内容源是 ~torcho-core/docs/design-principles.org~。主人已确定设计原则随已安装的 ~torcho-core~ 提供并显示对应版本：~torcho-core~ 在构建时把该文档编译进其发布二进制，并暴露不连接守护进程、无需联网的只读输出；安装 ~torcho-core~ 即携带文档，不新增 sidecar 数据文件。~tspec graph~ 从已安装的 ~torcho-core~ 可执行文件读取正文、对应 ~torcho-core~ 版本与内容摘要。本仓不保存或内嵌内容副本，不读取任意本地文件路径，也不硬编码机器路径。
-- 目录导航：Wiki 视图从该 Org 文档的标题层级生成目录，点击目录项定位到对应章节；目录随所读取文档同步生成，不另外维护手写目录。
-- 内容更新与版本一致性：页面在打开 Wiki 视图或刷新时重新从已安装的 ~torcho-core~ 读取，不缓存跨请求正文；正文、目录、对应 ~torcho-core~ 版本与内容摘要来自同一次读取。更新已安装 ~torcho-core~ 后再次刷新即显示新正文与新版本；读取失败时清除旧正文并进入不可用状态，不把旧正文与新版本混用。
-- 不可用状态：未找到已安装的 ~torcho-core~、已安装版本不支持设计原则输出、读取失败、输出无效或内容摘要不符时，Wiki 视图显示明确的不可用状态与原因；入口保持可发现，现有任务图视图仍可正常使用，不回退到手写副本或任意本地文件。
-- 版本不匹配状态：当已安装 ~torcho-core~ 输出的设计原则契约版本不被当前 ~tspec~ 支持时，Wiki 视图显示版本不匹配状态，列出 ~torcho-core~ 版本、收到的契约版本与当前支持的契约版本，不显示正文或目录；现有任务图视图仍可正常使用。
+- 内容源与安装：唯一内容源是 ~torcho-core/docs/design-principles.org~。主人已确定设计原则随已安装的 ~torcho-core~ 提供并显示对应版本：~torcho-core~ 在构建时把该文档编译进其发布二进制，并暴露不连接守护进程、无需联网的只读输出；安装 ~torcho-core~ 即携带文档，不新增 sidecar 数据文件。~tspec graph~ 从已安装的 ~torcho-core~ 可执行文件读取正文、对应 ~torcho-core~ 版本与完整 64 位小写十六进制内容摘要 ~contentSha256~。本仓不保存或内嵌内容副本，不读取任意本地文件路径，也不硬编码机器路径。当前参考文档为 ~torcho-core~ 的 ~gongshangzheng/docs-update-design-principles~ 分支已验证修订 ~e780afe~；后续以独立验收通过的实际构建版本和 ~contentSha256~ 为准，避免遗漏后续设计更新。
+- core 解析与 active core 一致性：~tspec graph~ 增加可选的 ~--torcho-core <path>~ 启动参数；~torcho-app~ 在启动任务图时把其已解析的活动 core 绝对路径传给该参数，使页面使用与应用相同的 core 与版本。~tspec graph~ 对显式路径执行现有 ~hc --version~ 身份校验，无效时显示不可用且不回退到 PATH。未传该参数时，~tspec graph~ 独立按 PATH 解析：跳过空项与相对项，只在绝对目录中按每个目录先 ~herdr-core~ 后 ~hc~ 的顺序尝试平台可执行后缀，并用现有 ~hc --version~ 输出形如 ~hc <version>~ 校验候选；非法候选跳过并继续搜索，支持仅有 ~herdr-core~ 的安装，不执行仓库本地候选。
+- 目录导航：Wiki 视图从所读取 Org 文档的标题层级生成目录，点击目录项定位到对应章节；目录随所读取文档同步生成，不另外维护手写目录。
+- 内容更新与版本一致性：页面在打开 Wiki 视图或刷新时重新从已安装 ~torcho-core~ 读取，不缓存跨请求正文；正文、目录、对应 ~torcho-core~ 版本与完整内容摘要来自同一次读取，且输出的 ~coreVersion~ 与候选二进制 ~hc --version~ 一致。更新已安装 ~torcho-core~ 后再次刷新即显示新正文与新版本；读取失败时清除旧正文并进入不可用状态，不把旧正文与新版本混用。
+- 不可用状态：未找到合法的已安装 ~torcho-core~、候选身份校验失败、已安装版本不支持设计原则输出、读取失败、输出无效或内容摘要不符时，Wiki 视图显示明确的不可用状态与原因；入口保持可发现，现有任务图视图仍可正常使用，不回退到手写副本或任意本地文件。
+- 版本不匹配状态：当已安装 ~torcho-core~ 输出的设计原则契约版本不被当前 ~tspec~ 支持，或输出的 ~coreVersion~ 与候选二进制 ~hc --version~ 不一致时，Wiki 视图显示版本不匹配状态，列出已安装 ~torcho-core~ 版本、收到的契约或内容版本与当前支持的契约版本，不显示正文或目录；现有任务图视图仍可正常使用。
 - 只读与安全边界：Wiki 只展示内容，不执行文档内的 HTML、脚本或外部资源；正文与目录按纯文本结构安全渲染。现有本机回环监听、Host 校验、仅允许 GET 与禁止存储的响应头保持不变，页面现有 CSP 不放宽。
-- 最小跨仓链路与写域：~torcho-core~ 负责文档源、编译嵌入、离线只读输出与版本字段；本仓 ~torcho-spec~ 负责调用已安装 core、契约校验、页面呈现与状态显示；~torcho-app~ 现有 ~task_graph.open~ 启动链与活动 core 的 PATH 前置机制已足够，无需改代码。发布归档与安装脚本沿用现有二进制产物，不新增数据文件；不在 ~torcho-core/web/task-graph-host~ 或 ~packages/spec-viz~ 增加页面。
-- 安装与验收基线：独立安装版 ~tspec~ 与已安装的 ~torcho-core~ 必须共同工作，且无需联网、无需运行 core 守护进程。验收覆盖安装产物在真实浏览器与 ~torcho-app~ 内嵌 ~WKWebView~ 中的入口可发现性、目录导航、对应版本显示、更新刷新、不可用状态、版本不匹配状态及现有任务图视图回归。
+- 最小跨仓链路与写域：~torcho-core~ 负责文档源、编译嵌入、离线只读输出与版本字段；~torcho-app~ 仅增加将已解析 active core 绝对路径传给 ~tspec graph --torcho-core~ 的最小参数传递；本仓 ~torcho-spec~ 负责显式参数与安全 PATH 解析、身份校验、契约校验、页面呈现与状态显示。现有发布归档携带可执行文件与现有 ~LICENSE~、~THIRD-PARTY-NOTICES~ 等伴随文件，安装脚本不新增设计原则 sidecar 文件；不在 ~torcho-core/web/task-graph-host~ 或 ~packages/spec-viz~ 增加页面。
+- 安装与验收基线：独立安装版 ~tspec~ 与已安装的 ~torcho-core~ 必须共同工作，且无需联网、无需运行 core 守护进程。验收覆盖安装产物在真实浏览器与 ~torcho-app~ 内嵌 ~WKWebView~ 中的入口可发现性、目录导航、对应版本与完整摘要显示、更新刷新、相对/空 PATH 与非法候选、仅有 ~herdr-core~、active core 优先、不可用状态、版本不匹配状态及现有任务图视图回归。
 
 * Non-Goals
 - 不修改 ~torcho-core/docs/design-principles.org~ 或其他人的文件与设计原则内容。
 - 本仓不复制、内嵌或缓存设计原则内容，不默认搜索或暴露任意本地文件。
 - 不在 ~torcho-core/web/task-graph-host~、~packages/spec-viz~ 或文档站点新增 Wiki 页面。
-- 不改变现有任务图视图的布局、筛选、波次、时间线、主题与只读数据接口。
-- 不新增远端或 WSL 已安装 core 的文档获取通道；本变更只读取当前运行环境中 PATH 上的已安装 ~torcho-core~，不可用时显示不可用状态。
+- 不改变现有任务图视图的布局、筛选、波次、时间线、主题与只读数据接口，也不改变 ~torcho-app~ 除 active core 参数传递之外的任何行为。
+- 不新增远端或 WSL 已安装 core 的文档获取通道；本变更只读取当前运行环境中本机可执行的已安装 ~torcho-core~，不可用时显示不可用状态。
 - 不实现编辑、评论、搜索、历史版本浏览、权限控制或多文档 Wiki；本变更只覆盖单一权威文档的只读展示。
 
 * Capabilities
 ** New Capabilities
 - ~task-graph-wiki~
 
-~task-graph-wiki~ 覆盖当前 ~tspec graph~ 页面中的只读设计原则入口、目录导航、对应版本与内容一致性、不可用与版本不匹配状态及安装版/浏览器/内嵌 WebView 验收契约。当前 ~tspec/specs/~ 为空；相关活跃变更分别使用 ~task-graph~ 与 ~org-task-graph~ 能力，本变更使用独立能力路径以免与其增量冲突。
+~task-graph-wiki~ 覆盖当前 ~tspec graph~ 页面中的只读设计原则入口、目录导航、已安装 core 解析与 active core 一致性、对应版本与内容摘要一致性、不可用与版本不匹配状态及安装版/浏览器/内嵌 WebView 验收契约。当前 ~tspec/specs/~ 为空；相关活跃变更分别使用 ~task-graph~ 与 ~org-task-graph~ 能力，本变更使用独立能力路径以免与其增量冲突。
 
 ** Modified Capabilities
 无。
 
 * Impact
-- 页面与服务端：新增 ~src/core/org-task-graph-wiki.ts~ 负责解析已安装 ~torcho-core~ 与校验输出；~src/core/org-task-graph-serve.ts~ 增加只读 Wiki 端点；~src/core/templates/task-graph-html.ts~ 增加 Wiki 入口、目录与只读视图。~tspec graph~ 命令选项保持不变。
-- 兼容性：未安装或旧版 ~torcho-core~ 时现有 ~tspec graph~ 仍正常工作，仅 Wiki 视图显示不可用或版本不匹配；不新增兼容翻译或默认内容副本。
-- 测试：新增与更新 ~test/core/org-task-graph-wiki.test.ts~、~test/core/org-task-graph-serve.test.ts~、~test/core/org-task-graph-html.test.ts~ 与 ~test/core/templates/task-graph-html-template.test.ts~，覆盖解析、状态、目录、版本一致性、离线与 Windows 路径/可执行后缀。
-- 跨仓依赖与写域：~torcho-core~ 需由独立变更完成文档编译嵌入与离线只读输出并发布；当前文档修订 ~8c92b1f~ 尚在 ~torcho-core~ 独立分支，实施与发布前需进入发布构建。~torcho-app~ 无需改动，继续使用现有 ~task_graph.open~ 启动链。本仓仅修改页面、服务端与测试，不改全局基线或其他仓库。
-- 发布与安装：~tspec install~ 的独立安装产物来自本仓构建，自动包含页面与服务端；~torcho-core~ 现有发布归档与安装脚本携带嵌入文档的二进制，不新增安装文件；验收分别覆盖已安装产物、真实浏览器与内嵌 WKWebView。
+- 页面与服务端：新增 ~src/core/org-task-graph-wiki.ts~ 负责安全解析已安装 ~torcho-core~、~hc --version~ 身份校验与输出校验；~src/core/org-task-graph-serve.ts~ 增加只读 Wiki 端点；~src/core/templates/task-graph-html.ts~ 增加 Wiki 入口、目录与只读视图；~src/cli/commands/graph.ts~ 与 ~src/commands/graph.ts~ 增加可选 ~--torcho-core <path>~ 启动参数传递。
+- 跨仓依赖与写域：~torcho-core~ 需由独立变更完成文档编译嵌入与离线只读输出并发布，文档以 ~gongshangzheng/docs-update-design-principles~ 分支当前已验证修订 ~e780afe~ 为参考，实施发布以实际接受的构建为准；~torcho-app~ 仅在 ~src/extensions/task_graph_host.rs~ 传递 active core 绝对路径；本仓修改页面、服务端、启动参数与测试，不改全局基线。
+- 兼容性：未安装或旧版 ~torcho-core~、没有合法候选或显式 core 无效时现有 ~tspec graph~ 仍正常工作，仅 Wiki 视图显示不可用或版本不匹配；不新增兼容翻译或默认内容副本。
+- 测试：新增与更新 ~test/core/org-task-graph-wiki.test.ts~、~test/core/org-task-graph-serve.test.ts~、~test/core/org-task-graph-html.test.ts~ 与 ~test/core/templates/task-graph-html-template.test.ts~，覆盖解析、相对/空 PATH、非法候选、仅有 ~herdr-core~、显式 active core、状态、目录、版本一致性、离线与 Windows 路径/可执行后缀。
+- 发布与安装：~tspec install~ 的独立安装产物来自本仓构建，自动包含页面与服务端；~torcho-core~ 现有发布归档携带可执行文件与现有 ~LICENSE~、~THIRD-PARTY-NOTICES~ 等伴随文件，安装脚本不新增设计原则 sidecar 文件；验收分别覆盖已安装产物、真实浏览器与内嵌 WKWebView。
 
 * Open Questions
 主人已确认以下决策，本变更按这些决策推进，无阻塞性遗留问题：
 
-- 设计原则随已安装的 ~torcho-core~ 提供，并由页面显示对应的 ~torcho-core~ 版本与内容摘要。
-- 内容源保持为 ~torcho-core/docs/design-principles.org~，本仓不复制或另维护内容。
-- 最小跨仓写域为 ~torcho-core~ 与本仓；~torcho-app~、~packages/spec-viz~ 与 ~torcho-core/web/task-graph-host~ 不改。
-- 尚需在实施前完成的依赖协调：将 ~torcho-core~ 文档修订 ~8c92b1f~ 纳入发布构建，并先完成或同批发布 ~torcho-core~ 的离线只读输出变更；本仓在旧版 ~torcho-core~ 上按不可用状态处理。
+- 设计原则随已安装的 ~torcho-core~ 提供，并由页面显示对应的 ~torcho-core~ 版本与完整 64 位小写十六进制 ~contentSha256~。
+- 内容源保持为 ~torcho-core/docs/design-principles.org~，本仓不复制或另维护内容；当前参考分支为 ~gongshangzheng/docs-update-design-principles~ 的已验证修订 ~e780afe~，验收以独立验收通过的实际构建版本和 ~contentSha256~ 为准。
+- 最小跨仓写域为 ~torcho-core~、本仓，以及 ~torcho-app~ 的最小 ~--torcho-core~ 参数传递；~packages/spec-viz~ 与 ~torcho-core/web/task-graph-host~ 不改。
+- 尚需在实施前完成的依赖协调：将 ~gongshangzheng/docs-update-design-principles~ 的当前及后续设计更新纳入 ~torcho-core~ 发布构建，并完成或同批发布 ~torcho-core~ 的离线只读输出变更与 ~torcho-app~ 参数传递；本仓在旧版 ~torcho-core~ 上按不可用状态处理。
