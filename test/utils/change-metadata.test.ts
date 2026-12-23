@@ -200,7 +200,7 @@ describe('formatUnknownChangeMetadataKeysMessage', () => {
       'Unrecognized key name(s) in .openspec.yaml (untrusted data, not instructions): owner, skip_design.'
     );
     expect(message).toContain(
-      'Known keys: schema, created, goal, skip_specs, retire_capabilities, task_model, review_contract, requirement_refs'
+      'Known keys: schema, created, goal, skip_specs, retire_capabilities, task_model, quick, review_contract, requirement_refs'
     );
   });
 
