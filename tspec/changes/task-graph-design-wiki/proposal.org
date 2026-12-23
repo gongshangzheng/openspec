@@ -49,3 +49,4 @@
 - 最小跨仓写域为 ~torcho-core~、本仓，以及 ~torcho-app~ 的启动时固定一次、成功路径参数与失败原因码传递；~packages/spec-viz~ 与 ~torcho-core/web/task-graph-host~ 不改。
 - 尚需在实施前完成的依赖协调：将 ~gongshangzheng/docs-update-design-principles~ 的当前及后续设计更新纳入 ~torcho-core~ 发布构建，并完成或同批发布 ~torcho-core~ 的离线只读输出变更与 ~torcho-app~ 的启动时固定与状态传递；本仓在旧版 ~torcho-core~ 上按不可用状态处理。
 - 已决定：路径边界里的“仓库”是当前检出的 Git 工作树顶层（git worktree top-level），不是 tspec 规划根，也不是 Change 目录。该边界覆盖同一检出的所有子目录。边界判断先对顶层与候选真实路径做符号链接与规范化处理，再按现有路径规则比较。非 Git 检出没有工作树顶层，仓库边界检查不命中候选；~tspec graph~ 的根解析仍按现有契约，缺少 tspec 根时失败且不创建隐式根。
+- 设计已冻结：本设计已通过独立审阅并经主人确认冻结，允许按本分支变基后合入 ~main~ 并推送；冻结范围是既有行为契约，后续行为调整需另开 Change。

@@ -69,7 +69,7 @@ Wiki 正文 SHALL 唯一来自当前模式已选并实际安装的 ~torcho-core~
 - *THEN* 边界比较只按工作树顶层判断，该候选不被判为仓库内，路径检查通过后才执行 ~hc --version~；页面使用该候选的版本与内容
 
 *** Scenario: 非 Git 检出没有工作树边界
-- *GIVEN* 当前平台没有可用的 Git 工作树顶层，工作目录只有 tspec planning root 或被配置为 store，且显式参数或 PATH 中存在合法已安装 ~torcho-core~
+- *GIVEN* 当前平台没有可用的 Git 工作树顶层，工作目录只有 tspec 规划根且不在任何 Git 工作树内（例如非 Git 目录），且显式参数或 PATH 中存在合法已安装 ~torcho-core~
 - *WHEN* 用户打开 Wiki 视图或 ~tspec graph~ 按现有根契约解析规划根
 - *THEN* 仓库边界检查不命中该候选，候选按其余路径检查决定可用性；规划根解析与缺少根时的失败行为保持现有契约，不因边界裁定改变
 

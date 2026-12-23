@@ -1,4 +1,5 @@
 #+TITLE: Design: 任务图页面设计原则 Wiki
+#+STATUS: frozen
 
 * Context
 
