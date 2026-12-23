@@ -1,0 +1,242 @@
+#+TITLE: task-criterion-evidence Specification Delta
+
+* Purpose
+
+定义 Task 的 Criterion 稳定身份、脚本三态结算、Task 级 Evidence、最小交接与 Research 边界。
+
+* ADDED Requirements
+
+** Requirement: Task 的验收标准和证据分节
+
+每个 Task SHALL 最多有一个直属 ~Criteria~ 和一个直属 ~Evidences~，两者同级且均无属性抽屉。各节的直属条目 SHALL 平级排列，直接用业务标题，省去 ~Criterion:~ 和 ~Evidence:~ 前缀。工具 SHALL 为条目维护稳定 ~:ID:~ 和 ~:SLUG:~，只在标准条目记录验证器及适用输入。容器和条目均不构成子任务。没有证据时可省略证据节，缺少有效标准时不得送验通过。
+
+*** Scenario: 首次创建容器后平级追加
+- *WHEN* 在同一 Task 上依次添加两项标准与两份证据
+- *THEN* 生成两个同级容器，各含两个有独立身份的业务标题；证据归 Task 所有，追加不覆盖已有正文、身份或裁决
+- *AND* 同一份材料可供多项标准使用，证据不嵌套在标准下，任务数和叶数不变
+
+*** Scenario: 嵌套任务按自身深度识别条目
+- *GIVEN* 二级 Task 有自己的两项标准，其中一项正文还包含更深的 Org 小节
+- *WHEN* 查询该任务及其父任务的验收目录
+- *THEN* 三级容器下两个四级标题只计入该任务；正文小节不计为条目，父任务不聚合子任务的目录
+
+*** Scenario: 拒绝重复容器和旧标题
+- *WHEN* 同一 Task 的容器重复、容器带身份、旧节名仍在使用、单项直接挂在 Task 下或业务条目使用旧类型前缀
+- *THEN* 校验报告文件和行号，写入拒绝且保留原文；不合并重名容器或以自定义节静默忽略错误
+
+*** Scenario: 既有验收材料一次性迁移
+- *WHEN* 检查旧清单到新层级的转换结果
+- *THEN* 已有身份、依赖、正文和审计历史可逐项核对，重跑不重复生成条目；无法确定条目边界或验证器时报告并保留原件，不生成裁决
+
+** Requirement: Task 内唯一 Criterion 与稳定身份
+
+一个 Task 的 ~Criteria~ 容器 SHALL 允许声明多个平级 Criterion。~tspec task criterion add <task> --change <change> --title <title> --body <org> --verifier <script:path|intelligence> [--input <json>]~ 创建条目，~tspec task criterion edit~ 修改同一条目。工具 SHALL 生成稳定 UUID 身份和 Task 内唯一 slug，并把合法值写入 ~:VERIFIER: script:<path>|intelligence~；标题或排序变化 SHALL NOT 改变身份。重复 slug、悬空 Criterion 引用、未知值、绝对路径、越界路径或手写身份 SHALL 被拒绝。旧 ~Acceptance Criteria~ 标题、~hybrid~、~--parent~、~--judgment~、~--check~、~--human~、检查器注册表和子项字段 SHALL NOT 作为兼容入口。
+
+*** Scenario: 创建并编辑稳定 Criterion
+- *GIVEN* 一个 Task 已有三个不同 slug 的 Criterion
+- *WHEN* 用户为其中一个 Criterion 修改标题或正文，再按原 slug 查询
+- *THEN* 返回同一稳定身份和更新后的内容，其他 Criterion 不受影响
+
+*** Scenario: 无效 Criterion 输入被拒绝
+- *WHEN* 用户创建重复 slug、未知 verifier、绝对路径或越界路径，或手写工具身份
+- *THEN* 命令报告字段与来源并以非零状态拒绝，不创建部分条目
+
+** Requirement: Criterion INPUT 持久化与校验
+
+仅 ~script:~ Criterion SHALL 支持可选 ~--input <json>~，并把该 JSON 对象持久化为单行 ~:INPUT:~ 属性；创建时省略即不写该属性，编辑时省略 SHALL NOT 改变现值。写入与校验 SHALL 拒绝缺值、空属性、非对象、顶层或嵌套重复键，以及 ~intelligence~ 携带 INPUT。~{}~、成员值 ~false~、~null~、~0~ 和空字符串 SHALL 合法；系统 SHALL NOT 新增输入 schema。
+
+*** Scenario: 可选 INPUT 创建、编辑保留与空值合法
+- *GIVEN* 用户分别创建 ~script:~ Criterion，第一次带 ~--input '{}'~，第二次带成员含 ~false~、~null~、~0~ 和空字符串的对象，第三次省略 ~--input~
+- *WHEN* 系统写入，随后编辑第一条但不传 ~--input~
+- *THEN* 前两条分别持久化为单行合法 ~:INPUT:~，第三条没有 INPUT；编辑保留第一条现值，所有值都以工具生成身份绑定
+
+*** Scenario: 非法或错位的 Criterion INPUT 被拒绝
+- *WHEN* 用户提交缺值、空属性、JSON 数组或字符串、嵌套重复键的对象，或为 ~intelligence~ Criterion 传 ~--input~
+- *THEN* 写入和 validate 以非零状态报告具体字段，不创建或修改 Criterion，也不把无效值归一化成空对象
+
+** Requirement: 脚本固定根与 stdin 输入
+
+脚本 SHALL 在固定送验 Worktree 根目录以无参数方式执行；无 INPUT 时 stdin SHALL 立即 EOF，有 INPUT 时服务 SHALL 只传 Criterion ~:INPUT:~ 对象的 UTF-8 JSON 后关闭 stdin。服务 SHALL NOT 注入文件、Task、Spec、Evidence、Properties 或 submit JSON。完整协议示例由 ~tspec instructions task.criterion.script --content~ 集中提供。
+
+*** Scenario: 脚本按固定根与 stdin 协议运行
+- *GIVEN* 一个 ~script:~ Criterion 分别没有 INPUT 和有合法单对象 INPUT
+- *WHEN* 受信服务执行该脚本
+- *THEN* 工作目录是固定送验 Worktree 根，参数列表为空；无 INPUT 时 stdin 立即 EOF，有 INPUT 时 stdin 只收到 UTF-8 JSON 后关闭，且服务不追加任何上下文注入
+
+** Requirement: 脚本必需键与 stderr 诊断
+
+脚本自查必需键和业务类型；缺必需键 SHALL 以非零退出标记并记录为执行错误。仅写 stderr 的诊断、警告或进度信息 SHALL NOT 改变 verdict，也不构成失败。
+
+*** Scenario: 缺必需键是执行错误
+- *GIVEN* Criterion 的 ~:INPUT:~ 是合法 JSON 对象但缺少脚本必需键
+- *WHEN* 脚本以非零状态退出并可在 stderr 写缺失键诊断
+- *THEN* 服务记录执行错误，Task 保持 ~VERIFY~；该结果不映射为 pass、fail 或 review，也不派发 Verifier
+
+*** Scenario: 仅 stderr 诊断不改变业务结论
+- *GIVEN* Criterion 的 INPUT 和脚本输出都是合法形状
+- *WHEN* 脚本以退出码 0 输出合法 JSON verdict，同时 stderr 写警告或进度诊断
+- *THEN* 服务按 stdout JSON 正常保存 pass、fail 或 review；stderr 只作为日志保留，不把警告升级为执行错误
+
+** Requirement: 支持材料与认证裁决分离
+
+~tspec task evidence <task> --change <change> --body <org>~ SHALL 追加 Task 级材料；正文可直接包含报告链接。Evidence SHALL 允许零个、一个或多个 Criterion 使用同一份材料，SHALL NOT 要求 ~:CRITERIA_ID:~、父 Criterion 或关联标准的子项 ID。没有专属引用的任务材料 SHALL 仍可读取。支持材料 SHALL NOT 声明独立通过，也 SHALL NOT 替代认证裁决或绕过记录者校验。认证裁决 SHALL 归属唯一 Criterion，携带 Core 绑定记录者、结果、时间、送验快照摘要、Criterion 摘要、脚本版本、幂等键和适用时的输入摘要；覆盖、改写历史或直接写文件冒充裁决 SHALL 被拒绝。
+
+*** Scenario: Task 材料共享或无专属引用
+- *GIVEN* 一份测试报告对两个 Criterion 都有价值，另一份笔记暂不属于任何 Criterion
+- *WHEN* 作者用 ~task evidence~ 分别追加共享报告和独立笔记
+- *THEN* 两条 Evidence 都保留在 Task 下，共享报告不被复制、改写或当作任一 Criterion 的通过裁决；无 Criterion 归属的材料仍可读取
+
+*** Scenario: 直接写文件不产生裁决
+- *WHEN* 作者直接编辑 Org 文件写入通过结果，或以普通支持材料声明通过
+- *THEN* 系统不将其当作认证裁决，任务不因此完成；只有认证服务写入的裁决可参与结算
+
+** Requirement: 脚本定位与受信执行
+
+~--verifier script:<path>~ SHALL 相对本 Change 的 ~Scripts/~ 目录解析；~script:release-check.py~ 对应 ~<change>/Scripts/release-check.py~。系统 SHALL 拒绝绝对路径、越界路径和链接逃逸，SHALL NOT 把脚本解析为 shell 命令。只有在受信权限与隔离执行条件满足时，服务才运行已固定版本的脚本；~submit~ SHALL NOT 自动扩大权限。脚本身份、版本和被判定 Criterion 由服务绑定；脚本 SHALL NOT 指定其他任务或自行签名。
+
+*** Scenario: 脚本路径安全解析
+- *GIVEN* 用户声明 ~--verifier script:release-check.py~
+- *WHEN* 服务解析脚本
+- *THEN* 目标限定为 Change 的 ~Scripts/release-check.py~，使用固定版本并在隔离执行条件满足时运行；绝对路径、越界路径、链接逃逸或 shell 字符串被拒绝
+
+*** Scenario: 受信边界外不执行脚本
+- *WHEN* 脚本所需的受信权限或隔离执行条件缺失
+- *THEN* 服务不运行脚本，Task 保持 ~VERIFY~ 并报告执行阻塞；提交本身不扩大权限
+
+** Requirement: 脚本三态输出与执行错误
+
+脚本调用 SHALL 每次只判断一个 Criterion，并遵守固定根、无参数和 stdin 输入契约。退出码为 0 时，stdout SHALL 恰为一个 JSON 对象：~verdict~ 只允许 ~pass~、~fail~ 或 ~review~，~evidence~ SHALL 是非空 Org 字符串且可包含报告链接；日志 SHALL 走 stderr。服务 SHALL 保存每次结果及其 Task 级 Evidence，并绑定脚本身份、版本、本次被判定 Criterion 和输入摘要。~pass~ 只通过当前项，~fail~ 确认不合格，~review~ 保留该项及本次材料供 Verifier 复核。非零退出、超时、无效 JSON、字段非法或以非零退出标记缺少脚本必需键 SHALL 记录为执行错误，SHALL NOT 伪装成任何业务裁决。退出码为 0 且输出合法时，stderr 诊断 SHALL NOT 改变结果。
+
+*** Scenario: 脚本三态按当前 Criterion 结算
+- *GIVEN* 同一脚本分别输出 ~pass~、~fail~ 和 ~review~，且退出码和 JSON 形状合法
+- *WHEN* 服务保存三次结果
+- *THEN* ~pass~ 只关闭当前 Criterion，~fail~ 确认当前 Criterion 不合格，~review~ 保留当前 Criterion 和本次 Evidence 供 Verifier；三次输出均不改其他 Criterion，也不自报其他任务
+
+*** Scenario: 非法脚本输出不是业务结论
+- *GIVEN* 脚本非零退出、超时、输出非 JSON、缺少字段、使用未知 verdict 或空 evidence
+- *WHEN* 服务处理输出
+- *THEN* 服务记录执行错误和诊断，不写入 pass、fail 或 review 裁决；Task 不因此回退或通过
+
+** Requirement: 脚本汇总与任务状态
+
+任一有效脚本 ~fail~ SHALL 优先使 Task 回到 ~DOING~ 并阻止派发；没有有效 ~fail~ 但存在执行错误时，Task SHALL 留在 ~VERIFY~ 并报告阻塞。没有未决项且全部 Criterion 通过后 Task SHALL 自动 ~DONE~；空 Criterion SHALL NOT 被当作通过。
+
+*** Scenario: 有效失败优先且不派发
+- *GIVEN* Task 的脚本输出包含一个有效 ~fail~、一个 ~review~ 和一个 ~intelligence~
+- *WHEN* 任务汇总
+- *THEN* 有效失败优先把 Task 回到 ~DOING~；~review~ 与 ~intelligence~ 不进入派发，也不生成验收工作
+
+*** Scenario: 执行错误阻塞且不派发
+- *GIVEN* 没有有效 ~fail~，但一个脚本超时且另一个 Criterion 输出 ~review~
+- *WHEN* 任务汇总
+- *THEN* Task 保持 ~VERIFY~，输出执行错误阻塞；服务不派发 Verifier，也不把超时伪装成 review、fail 或 pass
+
+** Requirement: review 与 intelligence 合并交接
+
+所有剩余 ~review~ 与 ~intelligence~ 项 SHALL 合并为一份验收工作并去重展示。Core SHALL 复用现有 dispatch 服务；已有 Agent 忙碌时进入其任务队列，不抢占、不自动重试换人、不支持 Fork。首条消息 SHALL 只列待判 Criterion 标题和可查询 ID；Verifier 对送验材料只读，检查产物只能写入隔离临时目录。
+
+*** Scenario: review 与 intelligence 合并交接
+- *GIVEN* Task 的脚本输出包含两个 ~review~、一个 ~intelligence~ 和一个已通过脚本 Criterion
+- *WHEN* Core 准备验收工作
+- *THEN* 两个 review 与 intelligence 合并为一份工作并去重展示，已通过脚本项不进入交接；已有 Verifier 忙碌时正常排队，不抢占、不换人、不 Fork
+
+*** Scenario: 首条消息只给待判标题和 ID
+- *GIVEN* 一份验收工作包含多个待判 Criterion、脚本输出和 Task 级 Evidence
+- *WHEN* Core 生成首条 Verifier 消息
+- *THEN* 消息只列待判 Criterion 标题和可查询 ID，并复用任务上下文提供一次查询入口；不内联 Criterion 正文、Evidence、报告、原始 JSON 或已通过脚本项
+
+*** Scenario: 按 ID 定向查询本次材料
+- *GIVEN* Verifier 收到首条消息中的 Criterion ID
+- *WHEN* Verifier 按权限查询该 Criterion
+- *THEN* 查询返回原标准、请求复审的脚本输出和关联的本次 Evidence；Verifier 也可继续查询全部获授权的 Task 材料，无需手工配对 Evidence
+
+*** Scenario: 忙碌 Verifier 排队且不抢占
+- *GIVEN* 请求指定的 Verifier 正在处理其他验收
+- *WHEN* Core 收到新的送验
+- *THEN* 请求进入该 Verifier 任务队列并保留送验快照，不抢占当前工作、不重试换人，也不创建 Fork
+
+*** Scenario: 受信有效裁决关闭当前 Criterion
+- *GIVEN* 合并交接中的一个 Criterion 通过 Core 授权的独立记录者获得非空有效裁决
+- *WHEN* 服务写入该通过裁决
+- *THEN* 该 Criterion 进入 Passed 并关闭；无效、未验证或越权的裁决保持 Pending，进入 Failed，或按失效规则回到 Pending
+
+** Requirement: 按 Criterion 的认证裁决与签核边界
+
+~tspec task accept <task> --change <change> --criterion <slug>~ 和要求 ~--reason~ 的同定位 ~reject~ SHALL 只写认证裁决；全部有效 Criterion 通过后 Task 自动完成。实际写入该交付的主体和 Executor SHALL NOT 签核；CLI SHALL NOT 提供 ~--attempt~ 或 ~--recorder~。
+
+*** Scenario: 裁决绑定 Criterion 且可审计
+- *GIVEN* Verifier 已按权限查询 Criterion ID、本次脚本输出和关联 Evidence
+- *WHEN* Verifier 对一个 Criterion 执行 ~accept~，或对另一个 Criterion 执行 ~reject --reason <text>~
+- *THEN* 服务分别写入绑定该 Criterion 的认证裁决；通过只关闭当前项，拒绝保留原因和历史，Task 只在全部有效 Criterion 通过后完成
+
+*** Scenario: 空标准不自动通过
+- *GIVEN* Task 没有任何 Criterion
+- *WHEN* 系统汇总送验结果
+- *THEN* Task 不进入 ~DONE~；系统报告空标准或要求先补充 Criterion，不把没有待判项当作全部通过
+
+*** Scenario: 交付主体不能签核
+- *GIVEN* Core 会话主体与实际写入该交付的主体相同，即使角色名称变为 Verifier
+- *WHEN* 该主体请求 ~accept~ 或 ~reject~
+- *THEN* Core 拒绝签核资格且不写文件；tspec 不依赖角色名称判断独立性
+
+** Requirement: 送验快照与 Run 复用
+
+~submit~ SHALL 固定送验内容与 Criterion 集合并绑定现有 Run 身份；重放同一未失效送验 SHALL NOT 重复入队。失效的旧 Run SHALL NOT 签核。内容未变时，获授权上游复用 ~submit~ 可补填或更换 Verifier，保留仍有效的脚本结果，并撤销旧指派的签核资格。可选 submit 输入只承载报告与 Verifier 指派，不覆盖 Criterion INPUT。
+
+*** Scenario: 重放不重复入队
+- *GIVEN* 同一送验快照已经成功进入 Verifier 队列
+- *WHEN* 授权上游用相同输入重放 ~submit~
+- *THEN* 系统返回或幂等确认既有送验，不创建第二个验收 Node，也不重复通知 Verifier
+
+** Requirement: 送验失效与定向查询
+
+任务内容变化后的重新送验 SHALL 使旧认证裁决不得直接放行。标题和排序变化 SHALL NOT 单独使结果失效；Criterion 标准、脚本内容或其 ~:INPUT:~ 变化后，旧通过 SHALL NOT 当作当前通过。~tspec task show <task> --change <change> --sections verification~ 显示阶段和待判断项，并通过当前送验上下文定位本次 review 材料的可查句柄，不建立 Evidence 归属。
+
+*** Scenario: 标题变化不触发重验
+- *GIVEN* Task 曾有通过裁决，作者随后只修改 Criterion 标题或排序
+- *WHEN* 系统读取当前送验
+- *THEN* 稳定身份解析到同一 Criterion，旧通过仍指向同一身份；标题或排序本身不触发重验
+
+*** Scenario: review 等待中 INPUT 变化后回 Pending 重跑
+- *GIVEN* 一个 ~script:~ Criterion 已输出合法 ~review~：它可能仍在未合并的 ScriptReview，也可能已与其他待判项合并为 JudgmentPending
+- *WHEN* 作者修改该 Criterion 的 ~:INPUT:~ 并重新送验
+- *THEN* 旧 review 不进入 Verifier 交接；Criterion 回到 Pending，由固定脚本按新 INPUT 重跑，不直接执行智能裁决
+
+*** Scenario: 标准、脚本或 Criterion INPUT 变化后旧裁决失效
+- *GIVEN* Task 曾有通过裁决，随后 Criterion 标准、脚本内容或该 Criterion 的 ~:INPUT:~ 发生变化并重新 ~submit~
+- *WHEN* 系统评估新送验
+- *THEN* 旧通过不进入当前结算；仍可审计的历史记录保留，受影响 Criterion 必须重新裁决
+
+*** Scenario: 无效 submit 输入或旧 Run 被拒绝
+- *WHEN* 用户同时传 ~--input~ 与 ~--input-file~，或失效 Run 的会话请求签核
+- *THEN* 命令或 Core 拒绝请求，不改变状态、不追加裁决、不重复入队
+
+** Requirement: Task 子项分开 list 与定向 show
+
+~tspec task list <task> --change <change> --sections criteria,evidences~ SHALL 只列所选节内子项标题和短句柄；层级列表 SHALL 继续由 ~task tree~ 承担。~tspec task show <task> --change <change> --criterion <slug,...>~ SHALL 只返回所选 Criterion 标题和 Org 正文；~--evidence <slug,...>~ SHALL 对 Evidence 执行同样的定向展开。~--sections~ 与 ~--criterion~ 或 ~--evidence~ 混用 SHALL 报参数错误。文本与 JSON 查询 SHALL NOT 返回 Properties 抽屉或原始 INPUT。
+
+*** Scenario: list 只返回子项目录
+- *WHEN* 用户执行 ~tspec task list <task> --change <name> --sections criteria,evidences~
+- *THEN* 文本或 JSON 只返回 ~Criteria~ 与 ~Evidences~ 节内子项的标题和短句柄，不返回正文、Properties 抽屉、原始 INPUT 或其他任务
+- *AND* 单独选择 ~criteria~ 或 ~evidences~ 时仅列该节直属条目；尚未写入的节返回空目录，读取不创建容器。单数节名作为参数错误拒绝
+
+*** Scenario: show 按 selector 返回选定正文
+- *WHEN* 用户执行 ~tspec task show <task> --change <name> --criterion audio-sync,audio-async~ 或加 ~--evidence <slug,...>~
+- *THEN* 输出只含所选子项标题和 Org 正文，不混入未选子项，也不暴露 Properties 抽屉或原始 INPUT
+
+*** Scenario: sections 与定向 selector 混用被拒绝
+- *WHEN* 用户同时传 ~--sections criteria,evidences~ 和 ~--criterion <slug>~ 或 ~--evidence <slug>~
+- *THEN* CLI 以非零状态报告参数冲突或缺失 selector，不猜测组合语义，也不修改文件
+
+** Requirement: Research 链接与通用结算边界
+
+Criterion 正文 MAY 引用 Spec 条款、Scenario、Research 节点或报告，但正文链接 SHALL NOT 授予读取权，也 SHALL NOT 自动构成验收门禁。~:SPEC_SCENARIOS:~ 与 ~:ACCEPTANCE_DEPENDS_ON~ 验收闭包及其专用字段 SHALL 退役；~requirement_refs~ 和 Spec 审阅字段不受影响。未启用 Research 的 Task SHALL 只执行通用结算，不读取推理实体。Research 自身的推导、依赖、来源、失效和归档语义由 Research 侧契约拥有。
+
+*** Scenario: Research 链接只是任务材料
+- *GIVEN* Criterion 正文包含 Research 节点链接，但没有认证裁决
+- *WHEN* 系统读取 Criterion 状态
+- *THEN* 链接作为任务材料展示，不触发跨仓读取门禁，也不把 Research 内部状态当作 Criterion 已通过
+
+*** Scenario: 未启用 Research 的普通结算
+- *WHEN* 普通 Task 只声明通用 Criterion 和认证裁决
+- *THEN* 系统不要求 ~QUESTION~、~HYP~、~EXP~、~OBS~、~LEMMA~ 或 ~CONC~，也不生成旧验收依赖闭包字段

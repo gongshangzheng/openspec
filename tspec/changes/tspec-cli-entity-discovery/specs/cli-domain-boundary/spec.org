@@ -1,0 +1,158 @@
+#+TITLE: cli-domain-boundary Specification Delta
+
+* Purpose
+
+规定 tspec 按实体 scope 与动词组织的命令域、跨实体顶层入口的存在理由、tspec 与 torcho 及 HC 的职责边界与不推荐裸 ~hc~ 规则、图页面宿主与机器图接口的严格区分、可选 Research 的可见性门控以及管理域的稳定机器契约，并固定 ~tspec instructions~ 的归属边界，使模型在空白上下文中不会把离线 CLI、页面服务、底层运维命令或运行调度混为一谈。
+
+* ADDED Requirements
+
+** Requirement: 按实体域组织的命令面与跨实体入口论证
+
+tspec 的命令面 SHALL 以实体 scope 加动词语义组织：Change、Task、Spec、FSM、Config、Schema 各归属对应域或明确的域内子命令；同一创建或状态转换动作 SHALL 只有一个规范命令路径。命令定义源 SHALL 为每个顶层命令声明作用域类别（实体域、跨实体、工具生命周期、页面宿主或跨域指引），跨实体顶层命令只有在声明非空 ~crossEntityReason~ 时才保留。管理域命令 SHALL 保留稳定的脚本 ~--json~ 输出契约，不因模型文本精简而丢失机器字段。
+
+*** Scenario: 同一创建动作只有一个命令路径
+- *WHEN* 用户查看根帮助并运行 ~tspec new change demo --json~ 与 ~tspec change new demo --help~
+- *THEN* 前者按未注册命令失败并返回指向 ~tspec change new~ 的错误类型
+- *AND* 后者作为唯一规范的 Change 创建帮助入口存在
+
+*** Scenario: 跨实体顶层命令必须声明存在理由
+- *GIVEN* 命令定义源中的任意顶层命令
+- *WHEN* 静态契约测试检查它是否归属单一实体域
+- *THEN* 每个顶层命令都声明实体域或跨实体、工具生命周期、页面宿主、跨域指引的作用域类别，跨实体类别必须填写非空 ~crossEntityReason~ 并通过白名单校验
+- *AND* 跨实体理由不在跨制品事务、决策节点裁决、跨实体诊断枚举内时测试失败
+
+*** Scenario: 管理域命令保留脚本 JSON 契约
+- *WHEN* 脚本调用 ~tspec config list --json~、~tspec schema which --all --json~ 或 ~tspec change validate --all --report findings --json~
+- *THEN* 输出字段保持既有机器消费者依赖的结构且不混入模型说明散文
+- *AND* ~--report full~ 作为报告取值枚举继续可用，但任何命令均不注册 ~--full~ 布尔选项
+
+** Requirement: 跨工具职责边界与机器能力保留
+
+Agent 面向运行与代理编排的入口 SHALL 指向 ~torcho~（按实体 scope 组织，列表语义统一为 ~list~ 原则，具体跨仓拼写对齐见跨仓清单）；tspec 只负责离线规格、Change、FSM、任务清单、决策记录与可选 Research 的离线只读查询及本地配置。在 Skill、Help、Instruction、错误提示和面向模型的运行结果中 SHALL NOT 推荐裸 ~hc~ 命令；人类运维仍可直接使用 ~hc~，且权限门禁按已认证主体、动作、资源、状态和有效权限判定，不按可执行文件名称区分权限。Torcho 直接复用 HC API 而不另起一层 CLI 子进程，通过该底层路径不得获得额外权限或绕过编排前置条件，也不为所有 HC 命令机械做镜像。HC 底层结构化错误由适配层保留原始错误码透传。移除面向模型的任务图 CLI 不得删除机器图读取能力，机器图读取 SHALL 由共享库导出或受控内部接口提供，且 tspec 不存在时 torcho 核心运行仍可使用。
+
+*** Scenario: 模型读图入口退役但机器图读取保留
+- *GIVEN* 任务清单包含多个任务与依赖边
+- *WHEN* 调用方运行 ~tspec task graph~ 或导入共享图读取模块
+- *THEN* ~tspec task graph~ 以未注册命令非零退出
+- *AND* 内部只读图接口返回节点、边、状态、就绪集合与阻塞原因供机器调用方使用
+
+*** Scenario: tspec 不存在时 torcho 核心运行可独立使用
+- *GIVEN* 一个 PATH 中没有 tspec 可执行文件的环境
+- *WHEN* torcho-core 执行不依赖规格树查询的核心调度与代理管理功能
+- *THEN* Core 正常运行，仅在需要读取 tspec 图或校验 Change 时返回明确的 tspec 不可用错误
+- *AND* Core 的桥接层不通过扫描 PATH 猜测裸 Node 模块路径来替代版本匹配的 tspec 安装
+
+*** Scenario: HC 底层错误格式不被二次包装
+- *GIVEN* HC 或底层核心库返回的结构化底层错误
+- *WHEN* Torcho 或上层适配接口把它暴露给上层调用者
+- *THEN* 适配层保留原始底层错误码与关键上下文字段
+- *AND* 不另造一个含义相同的新错误名称，只在需要时附加指向 ~torcho~ 编排入口或离线文档的修复指针，不推荐裸 ~hc~ 命令
+
+*** Scenario: 模型可见 tspec 面不推荐裸 hc 入口
+- *WHEN* 检查器扫描 tspec 生成的 Skill、根/域/叶帮助、~instructions~ 全部正文、错误 ~fix~ 字段与 ~task next~ 动作提示中的可执行命令
+- *THEN* 这些模型可见文本不包含以裸 ~hc~ 开头的命令推荐或把 ~hc~ 作为模型默认操作入口的指引
+- *AND* 涉及运行、代理、终端会话或租约的指引统一指向 ~torcho~ 的对应 scope 入口（或声明该动作归 ~torcho~ 而非 tspec）
+
+*** Scenario: tspec 跨域交接不暗示绕过底层权限
+- *GIVEN* 一个需要运行代理或触发实验才能完成的动作指引
+- *WHEN* tspec 在指引或结果交接说明中描述该动作
+- *THEN* 指引说明由 ~torcho~ 按已认证主体、动作、资源、状态和有效权限执行门禁，而非按二进制名称放行
+- *AND* 指引不暗示改用 HC API、底层接口或更换二进制名即可绕过编排前置条件或获得额外权限
+
+** Requirement: 顶层 graph 宿主与图数据接口严格区分
+
+tspec SHALL 明确区分三类图相关能力：面向人和 App 的顶层 ~tspec graph~ 本地只读页面宿主、供机器消费的任务图只读数据接口、以及 Core 的运行节点图 RPC。顶层 ~tspec graph~ 是持续运行的本地 HTTP 服务，只在帮助中标明人类/App 页面查看用途；模型任务选择、下一步和错误修复提示 SHALL 不推荐模型启动 ~tspec graph~。App 使用的页面宿主启动契约 SHALL 固定参数、就绪行和关闭行为，并与机器图数据接口分开命名和版本化。
+
+*** Scenario: 模型任务读取结果不推荐 graph 页面宿主
+- *WHEN* 模型读取 ~task next~、~task tree~、~task show~ 或相关 ~instructions~ 指引
+- *THEN* 结果中的下一步、提示或修复字段不包含启动 ~tspec graph~ 的命令
+- *AND* 指引明确说明模型查依赖与阻塞使用 ~task tree~ 或 ~task next~ 及内部数据接口
+
+*** Scenario: App 宿主启动契约参数与 URL 行保持稳定
+- *GIVEN* App 按 ~tspec graph --no-open --port <port> --cwd <dir> [--change <id>]~ 启动页面宿主
+- *WHEN* 服务在本地回环地址监听成功
+- *THEN* 进程在 stderr 输出一行含 ~serving http://127.0.0.1:<port>~ 的就绪行并在收到 SIGINT 或 SIGTERM 时退出
+- *AND* 进程不主动打开浏览器且不要求调用方解析进度动画文本
+
+*** Scenario: 图数据接口与运行节点图分开命名和投影
+- *WHEN* 模型或开发者分别查询 tspec Org 任务依赖图与 Core 运行节点图
+- *THEN* 前者通过 tspec 内部任务图数据接口或 Core ~graph.list~ RPC 获取，投影包含任务状态与依赖关系
+- *AND* 后者通过 Core ~node.graph~ RPC 获取运行执行树，两者不共用未加限定的命令名或快照字段名
+
+** Requirement: 可选 Research 与管理域的可见性门控
+
+Research 相关命令、指引语义键、帮助段落和补全候选 SHALL 只在项目显式配置启用 Research 后可见；启用判据引用 ~torcho-research~ 包声明的 ~research.enabled~（位于 ~tspec/config.yaml~，配置键名唯一归该包所有，本 Change 只消费其启用判定结果），禁止根据 Org 中是否存在 ~#+TYP_TODO:~ 自动启用。未启用时普通项目全静态面零研究词，请求研究指引键与不存在的键返回相同外部错误。启用 Research 也只开放离线只读查询与指引，Research 的运行实验、触发代理或 Lean 内核执行仍属 torcho / Core 运行面，不由离线 tspec CLI 冒充执行。
+
+*** Scenario: 未启用 Research 的普通项目全静态面零研究词
+- *GIVEN* 一个未在配置中启用 Research 的普通 tspec 项目
+- *WHEN* 检查根帮助、所有域帮助、默认 Skill 样稿、默认 ~instructions --list~ 与默认补全输出
+- *THEN* 这些输出均不包含 Research 专属命令名或研究语义键
+- *AND* 即使某个 Org 文件里出现 ~#+TYP_TODO:~ 关键字也不改变该可见性
+
+*** Scenario: 未启用项目请求研究指引键不泄露键清单
+- *GIVEN* Research 未启用的项目
+- *WHEN* 调用方执行 ~tspec instructions research.overview --json~
+- *THEN* 返回与未知语义键相同的 ~unknown_instruction_key~ 错误码和修复命令
+- *AND* 响应不包含研究键列表或 Research 包是否存在的信息
+
+*** Scenario: 显式启用后研究指引按需出现且不自动注入
+- *GIVEN* 项目配置显式启用了 Research 且存在已实现的 Research 离线查询入口
+- *WHEN* 调用方运行 ~tspec instructions --list --json~ 或查询对应研究指引键
+- *THEN* 根目录只新增可见研究域入口，具体研究键按层列出，只有显式传 ~--content~ 才返回对应正文
+- *AND* 普通 ~task next~ 或根帮助不会自动注入长篇 Research 说明
+
+*** Scenario: Research 运行操作不被离线 CLI 冒充执行
+- *WHEN* 已启用 Research 的项目中调用方请求触发实验运行或启动推理内核的动作指引
+- *THEN* tspec 返回指向 ~torcho~ 运行编排入口的交接说明或明确说明该动作不属于离线 tspec
+- *AND* tspec 本地不伪造代理租约、不修改运行状态，也不声称实验已执行
+
+** Requirement: 长说明统一按语义键按需查询
+
+~tspec instructions <key>~ SHALL 只显示该 Markdown 文档 YAML 前置区的 ~description~。显式 ~--content~ SHALL 只返回所选页正文，不带 YAML、摘要、附加提示或引用页正文。~--json~ 只改变编码。裸调用等同根目录 ~--list~，带键的 ~--list~ 只列可见直接子项。通用指引无需 Change；要求上下文的键读取摘要和正文时均须校验。拒绝 ~--key~ 和 ~--full~。文档格式及索引由 ~cli-instruction-registry~ 定义。
+
+*** Scenario: 通用语义键默认只返回描述
+- *WHEN* 用户在未选择任何 Change 的目录运行 ~tspec instructions cli.domain --json~
+- *THEN* 命令退出码为 0，JSON 只有 ~key~ 与 ~description~
+- *AND* 不传 ~--json~ 时仅显示描述，不附正文、查询路径或下一步
+
+*** Scenario: 裸 instructions 默认列出可见键目录
+- *GIVEN* 一个未启用 Research 且未指定 Change 的项目
+- *WHEN* 用户运行 ~tspec instructions~ 或 ~tspec instructions --list --json~
+- *THEN* 两种方式都只返回当前可见的根目录直接子项，不要求 ~--change~
+- *AND* 根目录含 ~clarify~ 和 ~cli~，~cli.domain~ 在 ~tspec instructions cli --list~ 才列出，不含隐藏研究键
+
+*** Scenario: 指引逐层列出并直接读取独立示例
+- *WHEN* 依次查询 ~tspec instructions specs --list~ 和 ~tspec instructions specs.requirement --list~
+- *THEN* 前者将同名页面与目录合并为一条 ~specs.requirement~ 记录及其描述和子层标记，后者才列出 ~specs.requirement.example1~
+- *AND* 可跳过目录直接按完整键查询，纯目录只提供列表，叶页列子项返回空列表
+
+*** Scenario: 读取正文不递归展开引用
+- *WHEN* 执行 ~tspec instructions specs.requirement --content~
+- *THEN* 只显示本页正文及作者写入的 ~tspec instructions specs.requirement.example1 --content~ 命令，不展开示例
+- *AND* 单独读取示例并加 ~--json~ 只返回示例的 ~key~ 与 ~content~，不带 YAML 或父页内容
+
+*** Scenario: 指引拒绝无目标和冲突选项
+- *WHEN* 无键传 ~--content~、将 ~--content~ 与 ~--list~ 同传或对纯目录请求正文
+- *THEN* 非零退出并提示合法用法，不退回全量输出或读取任意文件
+
+*** Scenario: 需要目标上下文的键缺目标时给单条修复
+- *WHEN* 用户查询元数据声明需要目标上下文的语义键但未传 ~--change~
+- *THEN* 返回 ~missing_context~ 错误码和一条补好 ~--change <id>~ 占位示例的单条修复命令
+- *AND* 错误正文不重复该键的完整指引内容，也不罗列全部现有 Change 名称
+
+*** Scenario: 结果提示只给语义键指针不重复正文
+- *GIVEN* 一条指引语义键对应 200 字以上的完整说明
+- *WHEN* 命令结果需要引用该长说明
+- *THEN* 结果中的提示字段只包含一句摘要和形如 ~tspec instructions <key>~ 的查询命令
+- *AND* 结果字段不内联整篇长说明
+
+*** Scenario: 未知语义键返回稳定错误码
+- *WHEN* 用户查询不在可见键集合中的语义键
+- *THEN* 退出码非零且错误码为 ~unknown_instruction_key~
+- *AND* 修复提示指向 ~tspec instructions --list~
+
+*** Scenario: 键清单查询按可见性过滤研究键
+- *WHEN* 调用方在未启用 Research 的项目执行 ~tspec instructions --list --json~
+- *THEN* 返回的键数组只包含通用键和当前命令域公开可见键
+- *AND* 键数组中不存在以研究域前缀开头的隐藏键
+- *AND* 隐藏键不出现在子目录标记、补全或公开页引用中；按键查描述、正文和子层均与未知键同形

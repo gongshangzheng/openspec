@@ -1,0 +1,87 @@
+#+TITLE: Torcho Spec 发行与按需安装任务
+#+STARTUP: num
+#+TSPEC_TASK_MODEL: leaf-v1
+#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
+
+* TODO 统一本项目的正式发行来源与版本选择
+:PROPERTIES:
+:ID: 16bc731f-fc4b-4a18-b005-90cbf265c4a3
+:END:
+在 ~package.json~、~README.md~、~install.md~、~src/commands/install-standalone.ts~ 和 ~scripts/binary/~ 对齐发行身份与版本选择。
+** Criteria
+*** 版本选择
+按 ~Scenario: 固定版本不随最新发行变化~ 对照正式发行记录，核对独立安装指定版本、省略版本和 Core 固定版本的选择结果。
+*** 来源拒绝
+按 ~Scenario: 正式发行缺失时停止~，检查两种安装脚本的请求来源、失败诊断和原文件快照。
+
+* TODO 将同版本只读模块与独立命令打入平台包
+:PROPERTIES:
+:ID: 678c3432-9912-4b88-b16d-00a9f60f88aa
+:DEPENDS_ON: 16bc731f-fc4b-4a18-b005-90cbf265c4a3
+:END:
+在 ~scripts/binary/build.mjs~ 和 ~.github/workflows/binaries.yml~ 打包稳定导出、依赖与 schema。以 ~tspec-cli-entity-discovery~ 的共享图接口可用为前置。
+** Criteria
+*** 模块可独立加载
+按 ~Scenario: Windows 和其他平台按安装位置读取模块~，在没有源码工程的环境中核对解包内容、实际加载入口及 CLI 和模块版本。
+*** 缺失资源可诊断
+按 ~Scenario: 版本输出成功但图模块不可用~，分别从隔离副本移除模块、换入异版模块或移除所需 schema，检查加载诊断。
+
+* TODO 生成可唯一选择的发行清单和整包摘要
+:PROPERTIES:
+:ID: 47b018a6-e25f-4687-870e-29e8b96f176f
+:DEPENDS_ON: 678c3432-9912-4b88-b16d-00a9f60f88aa
+:END:
+在 ~.github/workflows/binaries.yml~ 按 ~ASSETS~ 记录平台、模块入口、运行要求与校验依据。
+** Criteria
+*** 目标唯一性
+按 ~Scenario: 平台或清单无法唯一匹配~ 逐项对照构建目标与清单，核对架构、运行库、缺项和重复项。
+*** 完整包摘要
+按 ~Scenario: 包内容或校验依据不符~，独立重算每个平台归档的 SHA-256，再仅替换图资源并重新打包，核对摘要变化。
+
+* TODO 在使用安装包前校验来源和完整性
+:PROPERTIES:
+:ID: f733914c-f923-4b16-862a-a5c1098ba894
+:DEPENDS_ON: 47b018a6-e25f-4687-870e-29e8b96f176f
+:END:
+在 ~src/commands/install-standalone.ts~ 与 ~scripts/binary/~ 核实下载结果和目标文件，补齐 ~test/binary-installer.test.ts~ 与 ~test/commands/install-standalone.test.ts~。
+** Criteria
+*** 错误包拒绝与文件保护
+按 ~Scenario: 平台或清单无法唯一匹配~ 和 ~Scenario: 包内容或校验依据不符~，以不匹配平台、缺失摘要及损坏副本核对退出码、诊断、程序执行记录与原安装哈希。
+
+* TODO 在 Windows CI、macOS 和 Linux 验证独立安装与模块定位
+:PROPERTIES:
+:ID: 153015d8-e32e-4cb7-b6b9-8c65a3675f6e
+:DEPENDS_ON: f733914c-f923-4b16-862a-a5c1098ba894
+:END:
+在 ~.github/workflows/binaries.yml~、~scripts/binary/smoke.sh~ 及 ~scripts/binary/install-check.sh~ 使用隔离目录运行各平台测试。
+** Criteria
+*** 独立命令
+按 ~Scenario: 无 Node.js 时独立命令可用~，从不提供 Node.js 的环境运行安装版 ~tspec --version~ 和 ~tspec task tree --change release-sample~，记录退出码与实际任务树。
+*** 跨平台定位
+按 ~Scenario: Windows 和其他平台按安装位置读取模块~，在含空格及中文的路径中加载模块。对照平台清单和真实入口，检查名称大小写、路径分隔符及同名文件干扰。
+
+* TODO 验证 Core 通过发行模块只读加载指定任务图
+:PROPERTIES:
+:ID: 5dbfb655-9625-4c88-8f00-69f50fb700b3
+:DEPENDS_ON: 153015d8-e32e-4cb7-b6b9-8c65a3675f6e
+:END:
+对照 ~src/core/org-task-graph.ts~ 的只读契约，在三平台使用真实 Core 和正式安装包检验隔离样例。依赖 Core 桥接器接入稳定入口及已核实的兼容版本。
+** Criteria
+*** 读取正确性
+按 ~Scenario: 从隔离样例读取已知依赖~ 和 ~Scenario: 输入缺失不冒充空图~，对照预先记录的任务 ID、边、状态、可启动性和读前读后项目快照，核对输入错误诊断。
+*** 运行环境与接口不兼容
+按 ~Scenario: 无 Node.js 时独立命令可用~ 和 ~Scenario: 版本输出成功但图模块不可用~，分别核对 Node.js 缺失、版本过低和图接口不兼容的结果，检查实际加载来源。
+
+* TODO 核验 Core 显式启用、重复使用和失败保护
+:PROPERTIES:
+:ID: ee5f7eeb-3dd6-4485-aa7d-8f3ff7944a12
+:DEPENDS_ON: 5dbfb655-9625-4c88-8f00-69f50fb700b3
+:END:
+按 ~install.md~ 在三平台核对真实发行包与 Core 配置入口，记录各自安装来源和可见性。依赖 Core 固定版本、摘要和按需安装能力。
+** Criteria
+*** 显式启用与复用
+按 ~Scenario: 显式启用后复用同一安装~ 交替使用交互配置和 ~torcho config enable tspec~，检查下载记录、安装位置、项目、Skill 和服务状态。
+*** 拒绝替换
+按 ~Scenario: 已有安装不兼容或来源不明~ 和 ~Scenario: 包内容或校验依据不符~，比较外部安装的前后哈希，核对包与随包摘要同时改变时 Core 的拒绝结果。
+*** 服务可见性
+按 ~Scenario: 终端与服务解析结果不同~ 分别记录当前终端与已有服务的解析位置、版本和检查结果，并覆盖无服务的情况。

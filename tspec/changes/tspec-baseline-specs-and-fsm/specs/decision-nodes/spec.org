@@ -7,7 +7,7 @@
 * ADDED Requirements
 ** Requirement: Change 级 Decision 节点的悬挂、查询与解析
 
-系统 SHALL 支持用 ~tspec decide --pending --change <name> --question <text> --reason <text> --option <slug:summary>~ 在变更目录的 ~decisions.yaml~ 追加一条 ~pending~ 记录，记录包含生成的身份、~question~、~reason~、~resume_state~ 与至少一个选项。存在 pending 决策时，~tspec change validate~、~tspec status~ 与输出中的 ~next~ SHALL 报告该决策并要求先解析。用户 SHALL 通过 ~tspec decide <slug> --change <name> --reason <text>~ 解析决策，解析后 SHALL 追加历史记录并把待恢复阶段写回 ~next~。
+系统 SHALL 支持用 ~tspec decide --pending --change <name> --question <text> --reason <text> --option <slug:summary>~ 在变更目录的 ~decisions.yaml~ 追加一条 ~pending~ 记录，记录包含生成的身份、~question~、~reason~、~resume_state~ 与至少一个选项。存在 pending 决策时，~tspec change show~ SHALL 显示可见待决事实；~tspec change validate~ 与流程指引的 ~next~ SHALL 报告该决策并要求先解析。用户 SHALL 通过 ~tspec decide <slug> --change <name> --reason <text>~ 解析决策，解析后 SHALL 追加历史记录并把待恢复阶段写回 ~next~。
 
 *** Scenario: 悬挂并解析变更级决策
 - *WHEN* 用户执行 ~tspec decide --pending --change <name> --question "选择部署目标" --reason "需要主人决定" --option "managed-host:使用托管主机" --option "self-host:使用自建主机"~
@@ -16,7 +16,7 @@
 
 *** Scenario: pending 期间不得推进
 - *GIVEN* 变更存在一条 pending 决策记录
-- *WHEN* 用户执行 ~tspec status --change <name> --json~ 或需要读取下一步的流程命令
+- *WHEN* 用户执行 ~tspec decide --change <name> --json~ 或需要读取下一步的流程命令
 - *THEN* 输出包含该 pending 决策的问题与有限选项，并要求先用 ~tspec decide~ 解析
 
 ** Requirement: 语义选项 slug 与有限集合校验

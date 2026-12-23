@@ -1,0 +1,41 @@
+#+TITLE: Research Change 工作流
+
+* Why
+
+纯研究没有软件开发 Proposal，却需要问题、证据、结论和归档门槛；混合工作可能同时产生研究结论和规格增量。若强迫研究写虚假实现 Proposal，意图会被掩盖；若研究结论绕过规格与任务验收，又会把开放猜想当成已验收变更。并发归档还会改变全局领域基线，使先通过校验的包在合并时失效。
+
+本包定义纯研究、纯规格与混合 Change 的入口、增量、合并、归档、失败恢复和负面研究结算规则。归档顺序遵循 ~torcho-research~ 的根边界；具体状态字段归 Org 实体，任务进度归现有任务 FSM。
+
+* What Changes
+
+新增 Research Change 计划模式。纯研究以 QUESTION 或 Domain 增量为入口，不要求实现 Proposal；纯规格保持现有流程不变；混合 Change 允许研究增量与规格 delta 双轨并存，研究闭包和通用 Criterion/Evidence 结算分别闭合。归档在发布锁内读取最新全局领域、推理、规格和 FSM 基线，并重验引用、版本、结论有效性与上游验收契约要求的归档前置条件。
+
+负面研究是成功归档：refuted、inconclusive 或明确排除一个解释的研究 Change 可以归档，只要全图合法、声明发布或复用的 CONC/Answer 依赖链闭合并保留证据。异常 OBS 只在当前研究发布闭包内阻塞；无关待复核异常保持待复核。部分完成、锁冲突或基线变化进入恢复状态；恢复动作幂等，不删除历史、不静默合并冲突。混合 Change 的研究增量、规格、FSM 和推理记录发布为同一个活动清单代际。
+
+音频注意力层消融示例以 QUESTION 开始；若实验反驳关闭注意力可提升质量的猜想，该负面结论与失败运行一并归档，并可用于后续竞争 HYP 复用。
+
+* Non-Goals
+
+- 不重定义现有规格 Review、任务 FSM 或 Evidence 格式。
+- 不允许混合 Change 用研究结论替代规格场景或权限。
+- 不把所有开放 HYP 归零作为归档条件；无关未决 HYP 不阻塞。
+- 不实现跨仓自动合并；跨仓引用由目标仓的对应 Change 负责验收。
+
+* Capabilities
+
+** New Capabilities
+
+- ~research/change-workflow~
+
+** Modified Capabilities
+
+- ~research/root~
+- ~change-lifecycle~
+
+* Impact
+
+- Change 元数据需声明 research、spec 或 mixed 计划模式；schema 校验按模式要求入口。
+- 归档需组合领域、推理、规格、FSM 与上游 Criterion/Evidence 契约要求的归档前置校验，并在锁内记录基线哈希。
+- CLI 与指引需区分纯研究入口、混合双轨清单和负面研究成功状态。
+
+恢复日志复用统一发布协议的提交日志；保留期限随已归档 Change 历史，不单独另设生命周期。

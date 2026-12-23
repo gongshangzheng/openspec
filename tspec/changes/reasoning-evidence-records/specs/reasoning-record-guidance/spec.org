@@ -19,7 +19,7 @@
 - *THEN* ~next~ 只给出待决问题与 ~tspec decide~ 入口，不提示写 artifact 或执行任务
 
 *** Scenario: 待复验链阻塞执行提示
-- *GIVEN* 当前任务或 Change 的验收依赖推理链含待复验或反证失效记录
+- *GIVEN* 当前发布或复用 CONC 的研究支持链含待复验或反证失效记录
 - *WHEN* Agent 读取下一步指引
 - *THEN* ~next~ 指向对应复验或重审入口；未被验收引用的开放假设不触发该阻塞提示
 
@@ -44,4 +44,4 @@
 *** Scenario: 验证联合核对三类证据
 - *GIVEN* 一个任务提交了实现与验证记录
 - *WHEN* Agent 进入 verify 步骤
-- *THEN* 指引要求联合检查实现 diff、匹配的 Spec 场景与独立验证证据，并按任务 Acceptance Criteria 的证明引用核对
+- *THEN* 指引要求联合检查实现 diff、匹配的 Spec 场景与独立验证证据，并按 Criterion 正文链接与 Research 自身有效性分别核对

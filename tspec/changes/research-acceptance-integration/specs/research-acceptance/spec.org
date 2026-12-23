@@ -1,0 +1,66 @@
+#+TITLE: Research 验收集成规范增量
+
+* Purpose
+
+定义研究记录、结论、独立核验、授权查询和通用任务-标准-证据契约之间的映射与自动结算边界。
+
+* ADDED Requirements
+
+** Requirement: 研究记录映射到通用验收契约
+Research 验收 SHALL 引用另一仓 Change ~task-criterion-evidence-contract~ 的能力 ~task-criterion-evidence~。Criterion/Evidence 正文 MAY 用规范 Org 链接指向 Spec 条款、QUESTION、HYP、EXP、OBS、LEMMA、CONC、JUDGMENT 或报告，形成可追溯支持材料。Research SHALL 逐条解析这些链接并授权展示目标；链接、标题或任务 DONE SHALL NOT 触发认证裁决。Criterion 的 ~:VERIFIER:~、任务级 Evidence、送验快照和结算字段 SHALL 由其所属 Change 定义，本能力 SHALL NOT 复制或重定义其实现。
+
+*** Scenario: 音频结论验收链闭合
+- *GIVEN* 结论复用 Criterion 正文链接 Spec 条款、CONC、EXP、JUDGMENT、Evidence 与 authorization query
+- *WHEN* 验收校验运行
+- *THEN* 每个链接按目标契约解析并返回授权可达摘要；CONC 缺少独立 JUDGMENT、有效支持链或授权结果时报告具体缺口，但不据此写 Criterion 裁决
+
+*** Scenario: 任务进度不替代研究验收
+- *GIVEN* 准备音频实验的任务 DONE，但 EXP 无 completed 事件、CONC 无有效支持链
+- *WHEN* 请求结论验收
+- *THEN* 任务 DONE 只表示准备工作；验收报告缺少 Verification，不得把 HYP 或 CONC 判为已接受
+
+*** Scenario: 缺失上游验收字段失败关闭
+- *GIVEN* Evidence 正文引用 CONC 与 EXP，但该 CONC 的 Verification 缺少独立 JUDGMENT 或授权结果
+- *WHEN* 执行研究验收映射校验
+- *THEN* 系统返回缺失的上游字段名并拒绝结算；不根据研究记录补造验收字段，也不把引用当作授权
+
+** Requirement: 授权查询与证据边界
+研究读取、运行、导出和结论复用 SHALL 通过显式授权查询判定。查询结果 SHALL 声明动作、资源、范围、主体、有效期限、裁决人和拒绝或暂停策略。Evidence、CONC、JUDGMENT、测试通过或图结构合法 SHALL NOT 产生权限；未声明动作或缺失裁决人 SHALL 默认拒绝，不提供超时自授权。
+
+*** Scenario: 结论复用需要权限
+- *GIVEN* 用户请求跨 Change 复用音频词错误率结论
+- *WHEN* 执行 ~conclusion.reuse~ 授权查询
+- *THEN* 有覆盖范围时返回授权引用；无覆盖时拒绝并说明裁决人，Evidence 本身不使查询通过
+
+*** Scenario: 读权限不足不泄露内容
+- *GIVEN* 目标 Domain 只允许 owner 读取
+- *WHEN* research-agent 请求展开 QUESTION 或 CONC
+- *THEN* 查询返回 ~research.read~ authorization_missing；输出不含目标正文，也不缓存部分内容
+
+** Requirement: 脚本三态与独立判断分离
+~script:<path>~ Criterion SHALL 在受信权限和隔离条件下运行本 Change 的 ~~Scripts/~~ 内固定版本脚本。退出码 0、stdout 恰为一个 JSON 对象、~verdict~ 属于 ~pass|fail|review~ 且 ~evidence~ 为非空 Org 字符串时，才产生业务结果；非零退出、超时、无效 JSON 或非法字段 SHALL 作为执行错误，SHALL NOT 映射为任何 verdict。三态 SHALL 保存本次结果和 Task 级 Evidence；~pass~ 只通过该项，~fail~ 确认不合格，~review~ 与 ~intelligence~ 合并交独立判断。任一有效 ~fail~ SHALL 优先回到 ~DOING~；无 ~fail~ 但有执行错误 SHALL 留在 ~VERIFY~ 报阻塞，均不派发。无未决项且全部通过才 SHALL ~DONE~。
+
+*** Scenario: 机器结构检查自动结算
+- *GIVEN* 音频研究结构校验 Criterion 使用 ~script:structure-check.py~，覆盖 ~research.validate~ 的授权有效
+- *WHEN* 脚本退出 0，stdout 恰为 ~{"verdict":"pass","evidence":"结构检查通过" }~ 且输入未变
+- *THEN* 该项按上游契约记为通过；认证记录绑定脚本固定版本、输入摘要、时间和本次 Task 材料，不进入独立判断待办
+
+*** Scenario: 独立判断不能被机器项吸收
+- *GIVEN* EXP completed 后需要独立 JUDGMENT 才能确认 HYP，而结构检查任务已自动 DONE
+- *WHEN* 请求 HYP confirm
+- *THEN* 系统要求独立支持 JUDGMENT；结构检查的自动结算不替代判断主体，也不触发 HYP 状态迁移
+
+*** Scenario: review 与 intelligence 合并交接且首条消息最小化
+- *GIVEN* 一个 Task 同时有 ~verdict: review~ 的脚本结果和一个 ~intelligence~ Criterion
+- *WHEN* 机器关结束并建立独立判断工作
+- *THEN* 两项合并为一份交接，首条消息只列标题和可查询 ID，复用任务上下文提供一个查询入口；不内联正文、Evidence、报告或原始 JSON
+
+*** Scenario: 脚本执行错误不冒充业务结论
+- *GIVEN* ~script:structure-check.py~ 非零退出、超时、输出两个 JSON 对象或 ~verdict: error~
+- *WHEN* 服务处理本次运行
+- *THEN* 系统记录执行错误并留在 ~VERIFY~ 报阻塞；不写 ~pass~、~fail~ 或 ~review~，不派发独立判断
+
+*** Scenario: 共享与无专属 Evidence 都可查询
+- *GIVEN* 同一 Task 材料支持多个 Criterion，或 Task 有一份无 Criterion 专属引用的材料
+- *WHEN* 授权 Verifier 按 Criterion 或 Task 查询
+- *THEN* 共享材料可被多个 Criterion 定向读取，无专属材料也能读取；查询不要求 Evidence 有 Criterion 归属字段

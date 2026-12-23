@@ -1,0 +1,64 @@
+#+TITLE: Research 领域与问题规范增量
+
+* Purpose
+
+定义 Domain、不可变 QUESTION、子问题 DAG、竞争猜想引用、部分答案与可复用验收答案的边界。
+
+* ADDED Requirements
+
+** Requirement: Domain 与 QUESTION 身份
+Domain SHALL 类似 Capability 组织多个 QUESTION，由 ~domain.org~ 文件级 ~#+DOMAIN_ID:~、~#+DOMAIN_VERSION:~、~#+DOMAIN_SCOPE:~ 与 ~#+DOMAIN_READERS:~ 声明；Domain SHALL NOT 是节点类型。每个 QUESTION SHALL 有工具生成的 UUID、显示名称、范围、版本和具名读者。QUESTION 的机器内容 SHALL 存于不可变的 ~:QUESTION:~、~:METRIC_REF:~ 与 ~:STOP_CONDITION:~；标题和正文改名或补充 SHALL NOT 改变 UUID 或机器语义。
+
+*** Scenario: 音频问题创建后保持身份
+- *GIVEN* “关闭跨帧注意力是否改变固定语料词错误率”的 QUESTION 与工具 UUID
+- *WHEN* 修改 QUESTION 标题或补充正文背景
+- *THEN* UUID 与已声明 DAG、HYP、Answer 引用保持不变；机器继续使用同一 ~:QUESTION:~、~:METRIC_REF:~ 与 ~:STOP_CONDITION:~
+
+*** Scenario: 问题覆盖被拒绝
+- *GIVEN* 已创建的 QUESTION
+- *WHEN* 尝试覆盖问题文本、评价口径或不可变属性
+- *THEN* 系统拒绝写入并保留原记录；纠正必须新建记录并声明关系
+
+** Requirement: 子问题 DAG 与多竞争猜想
+子问题关系 SHALL 由 QUESTION 的 ~:PARENTS:~ 与 ~:CHILDREN:~ UUID 属性组成有向无环图，并继承文件级读者。多个 HYP SHALL 可引用同一 QUESTION；QUESTION SHALL NOT 保存唯一胜者或把 HYP 状态复制到自身。人类 DecisionTree SHALL 不被当作研究 DAG。
+
+*** Scenario: 音频消融支持竞争解释
+- *GIVEN* HYP-A 预测关闭跨帧注意力增加词错误率，HYP-B 预测无显著变化
+- *WHEN* 两个 HYP 都引用同一 QUESTION
+- *THEN* 引用合法且互不覆盖；QUESTION 查询返回并列竞争解释与各自状态来源，不宣布胜者
+
+*** Scenario: DAG 环被拒绝
+- *GIVEN* 子问题 A 依赖 B，B 依赖 C
+- *WHEN* 追加 C 依赖 A
+- *THEN* 结构校验报告循环并拒绝，所有旧记录保持不变
+
+** Requirement: 部分答案与当前适用
+Answer SHALL 是带 ~:ANSWER_FOR:~ 与 ~:ANSWER_KIND: accepted|partial|inconclusive~ 的不可变 CONC，SHALL 另存适用范围、版本、~:SUPERSEDES:~ 和一个独立 JUDGMENT UUID。~accepted~ 与 ~partial~ 的 JUDGMENT verdict SHALL 为 support，~inconclusive~ 的 verdict SHALL 为 inconclusive；JUDGE_ID SHALL 与目标 CONC AUTHOR_ID 不同。partial SHALL 只在其声明的子范围或条件下有效。当前适用视图 SHALL 由范围、版本、JUDGMENT 有效性、SUPERSEDES 与反证依赖派生；历史 Answer SHALL 保留，纠正 SHALL 新建 CONC，SHALL NOT 改写旧内容。
+
+*** Scenario: 异常种子只生成部分答案
+- *GIVEN* 音频实验计划只在低信噪比子集观察到可辨识差异，且该观测仍在复核
+- *WHEN* 记录部分答案
+- *THEN* Answer 的 ANSWER_KIND 为 partial，声明低信噪比范围、数据版本和独立 support JUDGMENT；不推广到全部语料，不表示全量实验已完成
+
+*** Scenario: 新版本纠正旧答案
+- *GIVEN* 旧数据集版本的已接受答案
+- *WHEN* 新数据集版本产生纠正答案
+- *THEN* 当前视图在新版本使用新 CONC Answer；旧版本保留旧 Answer，跨版本复用被拒绝或明确标记不适用
+
+*** Scenario: 缺少独立判断的持久答案被拒绝
+- *GIVEN* CONC 声明 ANSWER_FOR 与 ANSWER_KIND 为 accepted，但没有 JUDGMENT 或 JUDGE_ID 与 CONC AUTHOR_ID 相同
+- *WHEN* 校验 Answer 或请求复用
+- *THEN* 系统报告 review_missing 或 judge_not_independent，拒绝将其作为当前适用答案；旧记录不修改
+
+** Requirement: 跨 Change 与 Domain 复用
+跨 Change/Domain 复用 SHALL 通过实体 UUID 和显式授权查询进行；读者 SHALL 重新检查范围、版本与支持路径。无权读取目标 Domain、QUESTION 或答案时 SHALL 拒绝并说明缺失权限；复制或猜测目标内容 SHALL NOT 作为有效复用。
+
+*** Scenario: 授权复用音频口径
+- *GIVEN* 另一个 Change 需要复用同一词错误率定义或固定语料前提
+- *WHEN* 它以 UUID 引用目标记录并通过授权查询
+- *THEN* 系统返回目标 UUID、范围、版本与有效性；合并校验纳入该支持路径
+
+*** Scenario: 未授权跨域读取被拒绝
+- *GIVEN* 用户或 Agent 无权读取目标 Domain
+- *WHEN* 请求展开或复用目标 QUESTION
+- *THEN* 系统拒绝并说明缺少授权；输出不泄露目标正文，也不创建引用了未知内容的答案

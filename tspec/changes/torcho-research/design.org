@@ -1,0 +1,45 @@
+#+TITLE: torcho-research 设计
+#+STATUS: draft-awaiting-owner-review
+
+* Context
+
+Research 是 tspec 的可选领域层。它使用现有 Org 解析、UUID 身份、任务与证据模型、Change 校验与归档流程；不新建第二套身份系统、持久化引擎或插件机制。普通项目不启用 Research 时，现有单技能、规格、任务、验收与归档行为保持不变。
+
+根架构把“知识内容”“状态推进”“证据核验”“权限决策”分给不同所有者。标题、正文和示例供人和 Agent 阅读；机器只读取声明字段。每类实体的专有字段在 ~research-org-entity-model~ 中定义，跨 Change 复用按范围和版本判定。
+
+* Architecture & Module Breakdown
+
+** Approach
+
+| 边界 | 拥有 | 引用 |
+|---|---|---|
+| 根 | Research 启用、术语、包引用、跨实体全流程 | 全部子包 |
+| 领域与问题 | Domain 文件元数据、QUESTION、子问题 UUID 边、竞争猜想与持久 Answer 投影 | 推理记录、Change 工作流 |
+| Org 实体 | QUESTION、DEF、AXIOM、HYP、EXP、OBS、LEMMA、CONC、JUDGMENT 的字段与读者 | 根、推理记录 |
+| HYP/EXP FSM | 独立状态所有权、guard、四闸与单变量控制 | Org 实体、推理记录 |
+| 推理记录 | Claim/Rule/Derivation/Context/Verification 边界、失效传播与复用 | Org 实体、验收 |
+| Lean 内核 | 结构化 JSON 接口与选型验证 | 推理记录 |
+| Change 工作流 | 纯研究、纯规格、混合增量与归档恢复 | 全部领域包 |
+| 验收集成 | 授权查询、机器结算与独立核验映射 | 通用契约 |
+| CLI 指引 | 最短查询、定向展开、模板与拒绝信息 | 全部 Research 包 |
+| Specviz | 问题图、知识推理图、执行图与授权跳转 | CLI、Core ~orchestration/runtime-node-graph~ |
+
+跨实体流程从 QUESTION 开始，经子问题 UUID 边、DEF/AXIOM、OBS、HYP、EXP、OBS/LEMMA 到 CONC 或持久 Answer 投影。Answer 不是新实体；带 ~:ANSWER_FOR:~ 的 CONC 是唯一持久答案载体，其当前适用状态由范围、版本、支持判断和失效依赖派生。一个 EXP 只控制一个变量；一个 CONC 保存适用范围和支持路径；历史答案被纠正时保留旧记录，新答案按版本和范围取代其适用性。JUDGMENT 记录 AI、人或程序判断者、依据与结论，但不把事实变成权限。
+
+音频注意力层消融示例贯穿子包：QUESTION 建立可证伪问题；DEF 固定词错误率；AXIOM 固定数据集版本；两个 HYP 竞争解释跨帧注意力的作用；EXP 计划单变量关闭该层；OBS 可先复核异常种子；CONC 只在通过独立判断和有效证据链后写入适用范围。任务可以记录准备、复核或写报告，但任务完成不等于猜想被证实。
+
+** 包间规则
+
+子包不得复制根边界，只能引用根的术语。根不得重复子包需求。跨仓引用写仓名加 Change 名；同仓路径仅在目标已存在时写入实际路径。通用验收的权威能力是另一仓 Change ~task-criterion-evidence-contract~ 中的 ~task-criterion-evidence~；本组只做 Research 映射，不重定义其字段或结算算法。
+
+** 音频示例的权威边界
+
+所有包使用同一计划口径，但每个包只验证自己的规则。根示例不声明实测数字；HYP/EXP 包验证状态；Org 包验证字段；验收包验证授权链；Specviz 包验证视图跳转。设计文档中的示例不进入机器推理，机器只识别文件级 ~#+TYP_TODO:~ 声明后的节点类型、~:PROPERTIES:~ 抽屉、稳定 ID 和声明关系。
+
+* Risks & Boundaries
+
+- 若根引用与子包能力名不一致，跨包复核会断裂；任务验收要求逐一核对九个具名引用。
+- 若普通软件被迫加载 Research 指引，会违反最小注入原则；CLI 包的拒绝与静默边界必须覆盖未启用场景。
+- 若任务状态被当作知识状态，会产生 DONE 污染；根架构禁止这种复制，HYP/EXP 包和 Org 包各自设拒绝场景。
+- 若验收计划被当作已做实验，会虚报结论；所有文档只允许使用 “planned”、草案或未来任务语气。
+- 只有 completed 是具备 confirm/refute 资格的实验终态；aborted 与 running -> archived 都是可查询历史证据，但不具备 judging 资格。

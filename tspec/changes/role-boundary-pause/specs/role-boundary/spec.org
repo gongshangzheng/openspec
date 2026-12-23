@@ -1,0 +1,33 @@
+#+TITLE: role-boundary Specification Delta
+
+* Purpose
+
+定义当前暂停状态下的角色职责边界与恢复删除的待决条件。
+
+* ADDED Requirements
+
+** Requirement: 当前角色边界保持可读
+
+系统 SHALL 保持 ~solo~、~planner~、~executor~、~verifier~ 四个角色及其职责卡。~executor~ SHALL 只实现与提交验收，不得调用 ~task accept~、~task reject~ 或编辑任务图；~verifier~ SHALL 只读复核后在主体隔离允许时执行 ~task accept~ 或 ~task reject~；~solo~ 与 ~planner~ 的写边界按现有契约显示。
+
+*** Scenario: 帮助与契约卡不删除角色
+- *WHEN* 用户或 agent 读取 ~tspec task next --start --change <name> --role <role>~ 或相关帮助
+- *THEN* 输出仍包含对应角色的当前职责、可执行命令与不可执行操作，四个角色都可被识别
+
+*** Scenario: executor 只提交不验收
+- *GIVEN* ~--role executor~ 的契约卡
+- *WHEN* agent 遵循契约执行任务
+- *THEN* 文本允许 ~task submit~，禁止 ~task accept~、~task reject~、~task evidence~、~task abort~ 与 ~task reopen~
+
+** Requirement: 角色删除计划保持暂停
+
+系统 SHALL NOT 自动恢复、继续或完成角色删除。改变角色集合 SHALL 要求另立变更，并在该变更中确认 tspec、torcho-core、Pi 工具、CLI ~--role~、模板与技能的同步方案。
+
+*** Scenario: 未决角色删除不进入实施
+- *GIVEN* 没有新的已批准角色变更
+- *WHEN* 系统读取本变更或执行角色相关命令
+- *THEN* 输出保持现有四个角色，不出现“角色即将删除”“已合并角色”或旧删除计划的执行提示
+
+*** Scenario: 恢复删除需要跨面同步
+- *WHEN* 新 Change 提出删除、合并或新增角色
+- *THEN* 该 Change SHALL 明确列出 tspec、torcho-core、Pi、CLI、模板与技能的同步方案和历史任务迁移策略，并通过独立审阅后才可实施

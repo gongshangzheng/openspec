@@ -1,0 +1,42 @@
+#+TITLE: 浏览器任务图共享快照与 React Flow 接口
+
+* Why
+
+顶层 ~tspec graph~ 与浏览器任务图视图需要同一份任务图事实，避免 CLI 渲染、页面渲染和外部消费方各自重算依赖、波次或状态投影。当前已有 ~task graph~ 内部接口与页面模板，但缺少一个稳定的浏览器消费契约：快照版本、增量失效、React Flow 节点/边字段、加载状态与上游可支持边界尚未定义。
+
+* What Changes
+
+- 定义共享任务图快照：上游冻结后由 tspec 侧一次性计算节点、边、状态、波次、诊断、来源 Change 与内容哈希；浏览器端只读消费，不重写任务文件。当前包只保留实施等待边界，不把未冻结 schema 当作可编码契约。
+- 定义 React Flow 适配层输入：节点、边、布局、分组、选中项与状态标签的字段名和 JSON 形状；浏览器端使用适配层转换为 React Flow 节点/边，不把 UI 状态写回 tspec。
+- 定义增量失效与重载：变更任务图内容时新快照版本与哈希变化；页面刷新或订阅端拿不到旧快照的新增量时重新加载，不提供旧快照兼容读取。
+- 本变更只规划接口与验收，不实现。实施等待上游共享快照与依赖/波次接口稳定后启动；上游未冻结前不启动编码。
+- 与 App 边界明确：torcho-app 继续通过 ~tspec graph~ 启动只读页面；App 不直接改写任务图。顶层 ~graph~ 命令保留，~task graph~ 已退役。
+
+* Non-Goals
+
+- 不实现浏览器代码、服务端接口或 React Flow 组件。
+- 不修改 torcho-app、torcho-core 或 packages/spec-viz。
+- 不提供旧任务图格式或旧 ~task graph~ CLI 的兼容层。
+- 不把浏览器选中、筛选或缩放状态持久化为任务事实。
+
+* Capabilities
+
+** New Capabilities
+
+- ~browser-task-graph~
+
+** Modified Capabilities
+
+- 无。
+
+* Impact
+
+- tspec 侧：后续将新增共享快照计算/导出与页面适配层。
+- 浏览器端：页面与 React Flow 只读消费同一快照。
+- 上游依赖：等待任务依赖、波次与共享快照接口冻结。
+- 验收：实施后需在真实浏览器与 App 内嵌 WebView 中验证快照、刷新、失效与只读边界。
+
+* Open Questions
+
+- 上游共享快照的最终 schema、增量订阅协议与波次计算接口尚未冻结；字段级 JSON schema、版本/哈希算法、最小节点键与未知字段处理都必须在上游冻结后补齐。
+- React Flow 适配层是否随 tspec 打包、按需加载或由页面构建产物引用，待上游定案。

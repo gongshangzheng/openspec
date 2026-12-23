@@ -2,13 +2,13 @@
 
 * Purpose
 
-定义 ~spec show~、~change show~、~fsm show~ 与 ~instructions~ 的默认精简输出及显式展开入口。
+定义 ~spec show~、~change show~、~fsm show~ 与 ~instructions~ 的默认精简输出、定向查询入口和退役旧展开选项的行为。
 
 * ADDED Requirements
 
 ** Requirement: spec show 默认只列 Requirement 目录
 
-~tspec spec show <id>~ SHALL 默认只输出规格标识与 Requirement 标题目录，不输出需求正文与场景正文。只有传入 ~--req <name>~ 或 ~--full~ 时才展开正文：~--req <name>~ 展开名称匹配的单个需求及其场景，~--full~ 展开全部需求与场景。~--json~ 遵守同一默认与展开规则。未知 ~--req~ 名称 SHALL 以非零状态退出并列出可用需求名称。旧的数值型 ~--requirement~、~--requirements~ 与 ~--no-scenarios~ 选项 SHALL 作为未知选项被拒绝。
+~tspec spec show <id>~ SHALL 默认只输出规格标识与 Requirement 标题目录，不输出需求正文与场景正文。只有传入 ~--req <name>~ 时才展开名称匹配的单个需求及其场景。~--json~ 遵守同一默认与展开规则。未知 ~--req~ 名称 SHALL 以非零状态退出并列出可用需求名称。旧的数值型 ~--requirement~、~--requirements~、~--no-scenarios~ 与 ~--full~ 选项 SHALL 作为未知选项被拒绝。
 
 *** Scenario: 默认目录输出
 - *GIVEN* 含多个需求与长场景正文的 ~spec.org~
@@ -19,40 +19,77 @@
 - *WHEN* 用户执行 ~tspec spec show <id> --req <需求名称> --json~
 - *THEN* 输出只含该需求的正文与场景，不含其他需求
 
-*** Scenario: --full 展开全部正文
-- *WHEN* 用户执行 ~tspec spec show <id> --full~
-- *THEN* 输出包含全部需求的正文与全部场景
-
 *** Scenario: 未知需求名称与退役选项被拒绝
-- *WHEN* 用户执行 ~tspec spec show <id> --req <不存在名称>~ 或 ~tspec spec show <id> --requirements~
+- *WHEN* 用户执行 ~tspec spec show <id> --req <不存在名称>~、~tspec spec show <id> --requirements~ 或 ~tspec spec show <id> --full~
 - *THEN* CLI 以非零状态退出并报告未知需求名称或未知选项，不写入文件
 
 *** Scenario: Windows 路径下的 spec show
 - *GIVEN* 规划根路径使用 Windows 分隔符
-- *WHEN* 用户执行 ~tspec spec show <id> --json~ 与 ~tspec spec show <id> --full~
+- *WHEN* 用户执行 ~tspec spec show <id> --json~ 与 ~tspec spec show <id> --req <需求名称>~
 - *THEN* 命令通过 Node.js ~path~ 模块定位规格文件并成功输出，输出中的路径字段使用原生分隔符
 
-** Requirement: change show 默认输出摘要与小节标题
+** Requirement: spec diff 只比较指定能力的需求变化
 
-~tspec change show <name>~ SHALL 默认输出变更标识、摘要与提案小节标题列表，不输出完整提案正文与完整 delta 正文。传入 ~--full~ SHALL 输出完整提案正文与完整 delta 内容。~--json~ 默认 SHALL 返回摘要字段与小节标题字段，不含完整正文；~--full --json~ SHALL 包含完整正文与完整 delta 内容。显式 ~--diff~ SHALL 保持按需求输出差异的语义。
+~tspec spec diff <capability> --change <slug>~ SHALL 在同一规划根内按 Requirement 对照指定变更的规格增量和当前主规格。~ADDED~ 与 ~REMOVED~ 列对应条目，~RENAMED~ 列旧名和新名，~MODIFIED~ 列增删行。文本与 JSON SHALL 指向同一组变化，不包含其他能力、Git 差异或其他制品。查询 SHALL NOT 写回规格。
 
-*** Scenario: 默认摘要与小节标题
-- *GIVEN* 含长 ~proposal.org~ 与 delta 规格的变更
-- *WHEN* 用户执行 ~tspec change show <name>~ 或 ~tspec change show <name> --json~
-- *THEN* 默认输出包含变更标识与小节标题列表，不出现完整提案正文与完整 delta 需求正文
+*** Scenario: 对照单个能力的四类需求变化
+- *GIVEN* ~audio-attention~ 同时修改音频和视频两份规格
+- *WHEN* 执行 ~tspec spec diff audio-sync --change audio-attention~ 并核对 JSON
+- *THEN* 仅返回音频规格的新增、删除、改名和修改，修改可见增删行，不读取 Git 历史或回显整个变更
 
-*** Scenario: --full 输出全文
-- *WHEN* 用户执行 ~tspec change show <name> --full~ 或 ~tspec change show <name> --full --json~
-- *THEN* 输出包含完整提案正文与完整 delta 内容
+*** Scenario: 区分空差异与缺少对照条目
+- *WHEN* 已授权的目标增量没有实际变化，或修改操作缺少对应主条目
+- *THEN* 前者返回空差异，后者明确警告无法对照，不伪造增删行；新增需求无需旧条目
 
-*** Scenario: 默认输出保留 Next 指引
-- *GIVEN* 变更存在下一步建议
-- *WHEN* 用户执行默认 ~tspec change show <name>~
-- *THEN* 输出保留一行 ~Next: ...~ 指引
+*** Scenario: 规格差异限制目标并退役旧入口
+- *WHEN* 缺少能力或变更、目标不可见或不存在，或调用旧 ~change show --diff~
+- *THEN* 均非零退出；不可见与不存在同形，不暴露隐藏目标；旧选项提示迁移到 ~spec diff~，不代执行
 
-** Requirement: fsm show 默认只输出状态清单与计数
+** Requirement: change show 展示变更状态与可见阻断详情
 
-~tspec fsm show <name>~ SHALL 默认只输出状态清单与状态/转移计数，不输出转移边明细。传入 ~--state <id>~ SHALL 展开涉及该状态的转移；传入 ~--event <name>~ SHALL 展开该事件的转移及引用状态；传入 ~--full~ SHALL 展开全部转移边。~--json~ 遵守同一规则。
+~tspec change show <slug...>~ SHALL 逐项鉴权，按输入顺序返回变更短名、状态、已关闭叶数与总叶数、可启动叶数。命令 SHALL 与 ~change list~ 使用同一授权范围和计算规则，展开全部可见根因，列出直接上游及状态、任务异常与阻断关系。文本与 JSON 的事实一致。~--actions~ 按需提供合法动作。变更原文由已授权的 READ 读取。
+
+*** Scenario: 多目标变更摘要分别展开可见根因
+- *GIVEN* 第一项有未完成的可见上游及中止叶，第二项有可启动叶
+- *WHEN* 调用 ~tspec change show audio-sync video-sync~ 或对应的 JSON 查询
+- *THEN* 第一组分别列出上游短名和状态、中止叶短名；第二组只列自己的摘要。两组均不包含未授权根因、隐藏计数或制品正文
+
+*** Scenario: 单目标区分上游状态和任务阻断
+- *GIVEN* 活跃变更 ~audio-attention~ 有十二个叶、四个关闭、零个可启动；上游 ~audio-encoder~ 已中止，任务 ~prepare-data~ 中止并阻断 ~train-model~
+- *WHEN* 查询 ~tspec change show audio-attention~ 及对应 JSON
+- *THEN* 文本给出 ~CHANGE~、~STATE~、~PROGRESS~、~STARTABLE~ 和对应值 ~audio-attention~、~active~、~4/12~、~0~，在 ~DEPENDENCIES~ 列出上游及状态，在 ~TASK ISSUES~ 列出中止叶和受阻关系；JSON 表达相同事实
+- *AND* 默认均不含提案摘要、小节标题、制品正文、动作列表或下一步建议
+
+*** Scenario: 变更详情拒绝正文展开参数
+- *WHEN* 对一个或多个目标的 ~change show~ 使用 ~--section~ 或 ~--full~
+- *THEN* 按未知选项非零退出，不返回制品内容
+
+*** Scenario: 变更详情按需显示合法动作
+- *GIVEN* 中止的变更没有可见上游或任务异常，当前主体仅有重开权限且满足重开条件
+- *WHEN* 执行 ~tspec change show audio-attention --actions~
+- *THEN* 仅列出合法动作 ~reopen~，省略空的依赖和任务异常分组，不触发重开或写入
+
+** Requirement: 变更制品清单与状态查询同源
+
+~tspec change show <slug...> --artifacts~ SHALL 按变更分组，按 schema 顺序列出可见制品。~--artifact <id,...>~ SHALL 仅返回指定类型。两者互斥，默认查询不展开清单。状态取 ~created~、~ready~、~blocked~、~skipped~。文本列为 ~ARTIFACT~、~STATUS~、~ITEMS~，可选项后缀 ~?~。JSON SHALL 保留原始 ~id~、~status~、布尔值 ~optional~ 与数组 ~items~。两种输出均不返回路径、正文或不可见项。
+
+*** Scenario: 制品状态覆盖未生成项且不读取正文
+- *WHEN* 以 ~--artifacts~ 查询已生成、可生成、受阻和按规则跳过的制品
+- *THEN* 已生成项显示 ~created~，包括空模板；其余按制品图显示 ~ready~、~blocked~ 或 ~skipped~。~tasks~ 已生成不改变已关闭叶数。校验与激活仍检查内容
+- *AND* 仅当必需的 ~specs~ 缺失且阻断 ~tasks~ 时显示 ~requires specs~；前置均满足且清单尚未生成时显示 ~ready~，无虚假阻断
+
+*** Scenario: 多规格文件按能力名展示
+- *WHEN* 在 Windows、macOS 和 Linux 上查询多个变更，其中一个变更的 ~specs~ 匹配两个可见文件和一个不可见文件
+- *THEN* 各变更独立分组；该项只列两个可见能力名，例如 ~audio-sync, audio-encoder~，宽度不足则对齐换行。JSON 的 ~items~ 只含两个名称；固定单文件的该列留空，数组为空。无隐藏项计数
+
+*** Scenario: 制品类型筛选与可选标记
+- *WHEN* 在同一普通变更上依次查询 ~--artifacts~、~--artifact specs~ 和 ~--artifact specs,fsm~
+- *THEN* 筛选结果与全表的对应行一致。Design 必需且无标记，按需的 FSM 显示 ~fsm?~ 和图例 ~? optional~，JSON 使用 ~id: fsm~ 与 ~optional: true~。无可选行时省略图例
+- *AND* ~--artifact~ 缺值、空成员、未知类型或与 ~--artifacts~ 混用均按用法错误拒绝，不回退到全部制品
+
+** Requirement: fsm show 默认只输出状态清单与定向转移
+
+~tspec fsm show <name>~ SHALL 默认只输出状态清单与状态/转移计数，不输出转移边明细。传入 ~--state <id>~ SHALL 展开涉及该状态的转移；传入 ~--event <name>~ SHALL 展开该事件的转移及引用状态。~--json~ 遵守同一规则；旧 ~--full~ SHALL 作为未知选项拒绝。
 
 *** Scenario: 默认状态清单与计数
 - *GIVEN* 含多个状态与多条转移的 FSM 文件
@@ -63,27 +100,27 @@
 - *WHEN* 用户执行 ~tspec fsm show <name> --state <id> --json~ 或 ~tspec fsm show <name> --event <name> --json~
 - *THEN* 输出包含匹配转移与引用状态
 
-*** Scenario: --full 展开全部转移
-- *WHEN* 用户执行 ~tspec fsm show <name> --full --json~
-- *THEN* 输出包含全部状态与全部转移边
+*** Scenario: 旧展开选项被拒绝
+- *WHEN* 用户执行 ~tspec fsm show <name> --full~
+- *THEN* CLI 以非零状态退出并报告未知选项，不输出全部转移边
 
-** Requirement: instructions 默认一行短指引与按需展开路径
+** Requirement: instructions 默认一行短指引与语义键查询
 
-~tspec instructions [artifact]~ SHALL 默认输出一行短指引与获取完整内容的展开路径，不输出完整规则、模板与上下文列表；该规则覆盖 artifact、~apply~ 与 ~archive~ 分支。传入 ~--full~ SHALL 输出完整指引全文。~--json~ 默认 SHALL 只包含标识字段、短指引字段与展开路径字段，不包含规则或模板全文；~--full --json~ SHALL 包含完整字段。
+~tspec instructions <key>~ SHALL 默认只输出文档的一行 ~description~，包括制品、~apply~ 与 ~archive~。~--json~ 默认 SHALL 只含 ~key~ 和 ~description~。仅 ~--content~ 返回本页正文。命令面由 ~tspec-cli-entity-discovery~ 唯一拥有，旧 ~--full~ SHALL 作为未知选项拒绝。
 
 *** Scenario: 默认一行与按需路径
 - *GIVEN* 已解析根与变更
 - *WHEN* 用户执行 ~tspec instructions proposal --change <name>~
-- *THEN* 标准输出为一行短指引并包含 ~--full~ 展开路径，不包含完整规则、模板正文与上下文列表
+- *THEN* 只显示描述，不附查询路径、规则、模板或上下文；加 ~--content~ 才返回本页正文
 
 *** Scenario: apply 与 archive 默认同样精简
 - *WHEN* 用户执行 ~tspec instructions apply --change <name>~ 或 ~tspec instructions archive --change <name>~
-- *THEN* 默认输出同样为一行短指引与 ~--full~ 展开路径
+- *THEN* 默认输出同样只显示描述
 
-*** Scenario: --full 展开全文
-- *WHEN* 用户执行 ~tspec instructions proposal --change <name> --full~ 或 ~tspec instructions proposal --change <name> --full --json~
-- *THEN* 输出包含完整规则、模板与上下文信息
+*** Scenario: 语义键查询由 235 CLI 包拥有
+- *WHEN* 调用方需要读取某条指引详情
+- *THEN* 使用 ~tspec-cli-entity-discovery~ 定义的 ~tspec instructions <key> --content~ 契约；本包不重复定义新查询选项，旧 ~--full~ 以未知选项拒绝
 
 *** Scenario: JSON 默认精简字段
 - *WHEN* 用户执行 ~tspec instructions proposal --change <name> --json~
-- *THEN* JSON 只含变更与制品标识、短指引与展开路径字段，可含根字段，不含规则与模板全文
+- *THEN* JSON 只含 ~key~ 与 ~description~，不含查询路径、规则或模板全文

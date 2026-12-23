@@ -1,0 +1,27 @@
+#+TITLE: Research 验收集成设计
+#+STATUS: draft-awaiting-owner-review
+
+* Context
+
+上游权威是另一仓 Change ~task-criterion-evidence-contract~ 的能力 ~task-criterion-evidence~。它拥有 Criterion 稳定身份、~:VERIFIER:~、任务级 Evidence、送验快照和认证结算；Research 包只提供可引用的知识记录和 Verification。Criterion 或 Evidence 正文保存规范 Org 链接，Research 查询逐条解析并授权展示目标；链接不是验收门禁，也不复制上游字段。映射方向固定：正文链接指向 Spec 条款、Research UUID 或报告，授权查询引用动作与范围；反向路径只作诊断展示，不反向授予权限。
+
+~script:<path>~ 是相对本 Change 的 ~~Scripts/~~ 的固定版本脚本，不接受绝对路径、越界或链接逃逸。退出码 0 且 stdout 恰为一个 JSON 对象，含闭集 ~verdict: pass|fail|review~ 与非空 Org ~evidence~；stderr 只作日志。脚本不得指定任务、Criterion 或签名，身份、版本与被判项由服务绑定。非零退出、超时、无效 JSON 或非法字段是执行错误，不伪装成业务裁决。~intelligence~ 不运行脚本，直接进入独立判断。Verifier 对材料只读，Executor 和实际写入交付的主体不可签核。
+
+* Architecture & Module Breakdown
+
+** Approach
+
+链接目标用三类字面量表达：~research:<domain-id>:<entity-uuid>~、~spec:<change>:<capability>:<requirement-slug>[:<scenario-slug>]~ 与 ~report:<artifact-id>@<version>~。Research 查询解析这些链接时逐项授权并返回目标有效性摘要；目标缺失只报告 ~linked_target_unresolved~。脚本三态都保存本次结果和 Task 级 Evidence，供后续定向检索；~pass~ 只通过该项，~fail~ 确认不合格，~review~ 与 ~intelligence~ 合并交接。任一有效 ~fail~ 优先回到 ~DOING~；无 ~fail~ 但有执行错误则留 ~VERIFY~ 报阻塞，均不派发。没有未决项且全部通过才 ~DONE~。
+
+音频示例使用三个任务：结构校验用 ~script:structure-check.py~；运行实验前四闸与授权用 ~intelligence~，并在必要时按授权契约取得人类批准；结论复用验收也用 ~intelligence~，复核独立 JUDGMENT 和有效 Research 链。设计中的任务清单是验收计划；没有脚本结果、认证裁决和实际运行结果时不得结算。
+
+首条交接只列 ~review~ 与 ~intelligence~ 待判 Criterion 的标题和可查询 ID，复用任务上下文提供一个查询入口；不内联 Criterion 正文、Evidence、报告、原始 JSON 或已通过项。交接按权限返回标准、请求复审的脚本输出和相关 Task 材料，也必须能从 ID 找回本次运行关联输出。
+
+权限查询对 ~research.read~、~experiment.run~、~evidence.export~ 与 ~conclusion.reuse~ 分开判定。缺失权限返回 ~authorization_missing~、动作、目标范围、裁决人和建议申请；不泄露未授权内容，不创建部分缓存。
+
+* Risks & Boundaries
+
+- 若证据被当作权限，会绕过动作审批；事实与许可必须分开。
+- 若机器项复用过期输入，自动结算会虚报；哈希与权限必须重新检查。
+- 若 AI JUDGMENT 冒充独立 Verifier 签核，会破坏独立验收；记录者由 Core 从认证会话绑定，主体与写入者必须显式分离。
+- 若引用外部契约的实际路径早于其定稿，会造成跨作者漂移；本包只引用上游 Change 与能力名，缺失字段失败关闭。

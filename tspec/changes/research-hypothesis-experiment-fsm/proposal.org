@@ -1,0 +1,41 @@
+#+TITLE: HYP 与 EXP 研究状态机
+
+* Why
+
+猜想推进和实验执行必须分开建模。若实验运行器直接改写 HYP，会把过程失败、归档和结论混同；若异常观测强制生成新猜想，会制造未经调研的解释；若只有一个状态机，也无法表达单变量实验先归档而猜想继续调研的情况。
+
+本包是 HYP 与 EXP 的唯一权威状态机。HYP 为 ~researching -> open -> testing -> confirmed | refuted | inconclusive~，开放态可回到 ~researching~，未终结态可 ~deferred~；EXP 为 ~planned -> running -> completed | archived | aborted~。EXP 不旁路改 HYP；确认与反驳是 HYP 的独立事件，必须有 completed 且非 archived 的实验和独立判断。archived 运行保留证据，但不再是有效 judging evidence。
+
+* What Changes
+
+新增 HYP/EXP 状态机契约、guard、四道执行闸和单变量控制。四闸是验收计划、代码审计与冒烟、容量与环境、受守卫执行；它们约束 EXP 从 planned 进入 running，每闸必须引用通过记录、输入哈希和观测时间。单变量声明必须给出固定配置、候选配置和唯一变化字段。异常 OBS 可先安排复核，复核结论必须是独立 JUDGMENT，不强制新 HYP。
+
+音频注意力层消融实验使用 EXP 计划表达唯一变量 ~attention.cross_frame.enabled false -> true~。示例只表示验收计划；没有 completed EXP 和独立 JUDGMENT 前，HYP 不能 confirmed 或 refuted。
+
+* Non-Goals
+
+- 不实现实验执行器、GPU 调度器、远端环境探针或守护脚本；这些由项目与 Core 侧契约提供。
+- 不定义 Org 字段形态；由 ~research-org-entity-model~ 拥有。
+- 不定义结论失效传播；由 ~reasoning-evidence-records~ 拥有。
+- 不允许四闸校验替代授权；受守卫执行仍需要覆盖动作、资源和范围的授权。
+
+* Capabilities
+
+** New Capabilities
+
+- ~research/hypothesis-experiment-fsm~
+
+** Modified Capabilities
+
+- ~research/root~
+- ~reasoning-record-model~
+
+* Impact
+
+- HYP/EXP 解析器需读取唯一 ~:STATE:~ 并校验迁移矩阵。
+- CLI 需提供状态迁移入口和明确拒绝原因；具体输出由 ~research-cli-and-guidance~ 定义。
+- 任务可引用 EXP 准备工作，但任务 DONE 不触发 EXP 或 HYP 状态迁移。
+
+* Open Questions
+
+- guarded run 外部记录的具体 schema 版本仍由实验运行时契约确定；本包已固定 Research 侧必须保存的最小 guard 引用。

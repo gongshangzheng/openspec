@@ -1,0 +1,44 @@
+#+TITLE: Research 验收与授权集成的契约
+
+* Why
+
+研究结论可以解释世界，但不能授予权限；脚本可以结算结构，但不能替代需要独立核验或人类批准的动作。若 Evidence 被当作权限，一次成功实验会绕过资源、部署或发布授权；若可直接结算的脚本项被送入独立判断，自动化会被无意义等待拖慢。
+
+本包把研究记录、结论和独立核验映射到另一作者维护的通用 Change ~task-criterion-evidence-contract~ 的能力 ~task-criterion-evidence~。本轮只引用该 Change、能力名和已声明的最小字段语义；其最终版本由该作者定稿后作为唯一上游权威。
+
+* What Changes
+
+新增研究验收映射：Criterion/Evidence 正文可链接 Spec 条款、QUESTION、HYP、EXP、OBS、LEMMA、CONC、JUDGMENT 或报告；通用契约拥有 Criterion、任务级 Evidence 与送验。Criterion 的 ~--verifier~ 只接受 ~script:<path>~ 或 ~intelligence~；脚本输出 ~pass~、~fail~ 或 ~review~。~pass~ 只通过该项，~fail~ 确认不合格，~review~ 与 ~intelligence~ 合并交独立判断；执行错误留在 ~VERIFY~ 并报阻塞。Research 的 JUDGMENT 只表达知识判断，不直接等价 Criterion 结算。
+
+授权查询只报告动作、资源、范围、主体、裁决者和缺失原因；Evidence、CONC 或 JUDGMENT 不授予权限。脚本执行记录其固定版本、输入摘要、时间、退出状态和结构化结果；权限缺失或裁决人缺失时失败或暂停，不默认允许。
+
+音频注意力层消融示例中，结构校验可自动结算；实验完成后的结论复用、跨版本发布或 GPU 运行仍分别按对应授权查询。计划文档中的任务不表示实验已执行。
+
+* Non-Goals
+
+- 不定义或修改 Change ~task-criterion-evidence-contract~ 的能力 ~task-criterion-evidence~；不抢先写另一作者的 tspec 非 Research Change。
+- 不把 Evidence、推理链或测试通过变成权限。
+- 不允许 AI JUDGMENT 单独替代需要独立判断的 Criterion，也不允许旁路授权契约要求的人类批准。
+- 不为未声明动作提供默认允许、超时授权或隐式范围扩展。
+
+* Capabilities
+
+** New Capabilities
+
+- ~research/acceptance-integration~
+
+** Modified Capabilities
+
+- ~research/root~
+- ~org-task-evidence~
+
+* Impact
+
+- Criterion/Evidence 正文链接提供可追溯支持材料；Research 只做授权只读投影和自身有效性检查。认证结算边界由上游契约与 Core 拥有。
+- 脚本结算需区分 pass、fail、review 与执行错误，并保存固定脚本版本、输入摘要、时间和关联 Task 材料。
+- CLI 与 Specviz 只能展示授权查询结果，不能提供绕过裁决人的操作。
+
+* Open Questions
+
+- 通用契约的 authorization query 版本确认形态待另一作者定稿。
+- 纯机器项是否允许共享幂等缓存，取决于同一输入在不同权限范围内的安全边界。

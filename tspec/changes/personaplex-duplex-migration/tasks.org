@@ -1,0 +1,19 @@
+#+TITLE: Tasks
+#+STARTUP: num
+#+TSPEC_TASK_MODEL: leaf-v1
+#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
+
+* TODO 实现旧任务模型声明诊断
+:PROPERTIES:
+:ID: 429f06aa-44a6-4d4f-9d6f-484cda54c02e
+:END:
+在 tspec doctor --change 读取路径中识别 #+OPENSPEC_TASK_MODEL:，报告路径、行号、声明值和修复提示，不自动改写。
+** Acceptance Criteria
+覆盖 Scenario: 诊断旧声明、Scenario: 旧声明不进入任务图；测试断言目标文件字节不变。
+* TODO 记录 CyberVerse 迁移待办
+:PROPERTIES:
+:ID: 6160e98a-6e81-47fa-a868-917c845626bf
+:END:
+把 personaplex-duplex-backend 记录为 CyberVerse 独立迁移待办，列出后续任务树、任务读取、就绪检查与安装前复核要求。
+** Acceptance Criteria
+覆盖 Scenario: personaplex 迁移后任务读取可用、Scenario: 迁移期间不改动 CyberVerse；迁移变更不得出现在本工作树。

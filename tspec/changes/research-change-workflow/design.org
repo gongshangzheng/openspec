@@ -1,0 +1,29 @@
+#+TITLE: Research Change 工作流设计
+#+STATUS: draft-awaiting-owner-review
+
+* Context
+
+Change 元数据声明计划模式。~research~ 要求研究意图记录与至少一个 QUESTION 或 Domain 增量，不生成实现 Proposal；~spec~ 使用现有 Proposal、Spec、Design、FSM 和 Tasks；~mixed~ 同时声明两类入口。三种模式复用同一 UUID、Org 解析、任务、Evidence、校验和归档基础设施。
+
+纯研究 Change 的意图记录引用 QUESTION、范围、预期判定、负面结果接受标准和授权需求。它不是实现 Proposal，不声明“已实现”；它只声明研究问题和停止条件。混合 Change 的研究部分不能直接修改产品规格；只有通过独立 Review 的规格 delta 才进入规格合并。
+
+* Architecture & Module Breakdown
+
+** Approach
+
+研究贡献状态记录新增、复核、结论评审、归档就绪、归档、撤回和恢复。合并视图先本地校验领域 DAG、Research 推理链、规格 delta、FSM 和上游 Criterion/Evidence 归档前置；归档再在发布锁内读取最新全局基线并重验。若基线哈希变化，写入可见状态前中止，保留恢复日志。待复核异常只在声明发布或复用的 CONC/Answer 闭包内阻塞；无关异常保持待复核并可复用其他闭合结论。混合 Change 的研究增量、规格、FSM 和推理记录进入同一暂存区和活动清单；禁止分别批准或发布出半代际。恢复按日志重放已完成检查，对未变输入复用结果；冲突或新反证必须独立校验或人类裁决处理。
+
+混合归档要求研究闭合和规格闭合同时满足。研究闭合允许开放无关 HYP；规格闭合按其自身 Spec/FSM/授权契约检查，通用任务按上游 Criterion/Evidence 契约检查。旧 ~:SPEC_SCENARIOS:~ 与 ~:ACCEPTANCE_DEPENDS_ON:~ 不参与归档闭包；Criterion/Evidence 正文链接只作支持材料。负面研究闭合的条件是目标 HYP 到达 refuted/inconclusive，或问题答案明确排除某解释，支持路径和独立判断可追溯。
+
+音频示例中，如果 EXP 发现关闭跨帧注意力没有改善，该结果作为 completed 负结果、HYP refuted 或 inconclusive 归档；Change 不因没有产品代码而失败。inconclusive 是终态和明确的负面研究结果，不得伪装成 confirmed/refuted。若后续同一数据版本复用该结论，只需引用 CONC、JUDGMENT、Evidence 和范围版本。
+
+** 失败恢复
+
+恢复日志记录尝试 ID、基线哈希、已完成检查、目标路径和下一步。锁持有者崩溃后，只有持有者进程确认退出或操作者确认后才能回收；状态不可判定时失败关闭。手工编辑基线导致哈希不匹配时，不自动覆盖，恢复要求重新校验差异。
+
+* Risks & Boundaries
+
+- 若研究 Change 被迫写实现 Proposal，研究意图会失真；research 模式必须明确免除此项。
+- 若基线变化后继续旧校验结果，会发布过期结论；锁内必须重验。
+- 若负面研究被标记失败，会鼓励只归档偏好结果；负结果与失败运行必须保留并可结算。
+- 若恢复日志可重放冲突，会静默合并基线；冲突必须阻断并展示差异。

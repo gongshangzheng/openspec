@@ -1,0 +1,41 @@
+#+TITLE: Tasks
+#+STARTUP: num
+#+TSPEC_TASK_MODEL: leaf-v1
+#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
+
+* TODO 接入暂存发布授权前置
+:PROPERTIES:
+:ID: BBCCB7A7-99D5-410D-B00E-1B90AE35F3B7
+:DRIVER: release-service-driver
+:END:
+在发布执行器调用前接入授权检查状态，覆盖有效、未知和拒绝三条边。
+** Criteria
+*** 授权状态机覆盖三态
+:PROPERTIES:
+:ID: E1BA5064-04B6-460D-9427-44766CAC5173
+:SLUG: authorization-state-fsm
+:VERIFIER: script:release-policy-check.py
+:END:
+验证 ~fsms/release-authorization.mmd~ 的授权边与 Spec 场景一致，脚本输出仅作为本次任务 Evidence。
+*** 独立复核授权暂停语义
+:PROPERTIES:
+:ID: 6F33D761-4680-4CB9-AEC0-EFBA8BFB5445
+:SLUG: unknown-authorization-review
+:VERIFIER: intelligence
+:END:
+独立判断未知授权是否保持暂停且部署执行器未收到调用；正文可链接适用 Scenario 和评审报告。
+** Evidences
+*** 授权检查日志
+:PROPERTIES:
+:ID: 5AE98F83-4590-4823-8D6A-7905DA711EED
+:SLUG: authorization-log
+:END:
+- *GIVEN* 集成运行保存了授权检查日志
+- *WHEN* 服务把脚本输出关联到本次送验运行
+- *THEN* 验收摘要提供本次材料的短名，可据此查询日志正文；正文链接不自动构成运行时授权或 Criterion 通过
+*** 未知授权场景的复核材料
+:PROPERTIES:
+:ID: 4B2C8740-C518-41B8-90C1-B3CFE0EB7ED0
+:SLUG: unknown-authorization-report
+:END:
+复核时对照授权查询记录和部署调用记录，核实未知授权期间是否保持暂停。两项标准可共用这份材料。

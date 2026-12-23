@@ -20,7 +20,7 @@
 在 ~src/commands/change-quick.ts~ 实现 ~--apply~ 的只读边界守卫与非交互应用流水线：只比较暂存、未暂存与未跟踪未忽略的当前工作区变更，拒绝禁止路径与 FSM 状态节点增删，区分 FSM 语法损坏为 ~quick_fsm_validation_failed~，严格校验后按存在实际 delta 与否执行 sync 与非交互 archive，并输出稳定 JSON 成功/失败形状。
 
 *** Acceptance Criteria
-运行真实集成测试验证 ~Scenario: 拒绝未暂存或已暂存的 src 与公共接口改动~、~Scenario: 仅已提交的历史改动不触发边界拒绝~、~Scenario: 拒绝新增或删除 FSM 状态节点~、~Scenario: 允许仅修改 FSM 迁移与注释~、~Scenario: --apply 校验失败不推进~、~Scenario: --apply 不存在或非 quick change 被拒绝~、~Scenario: quick --apply 通过后非交互同步归档~、~Scenario: 创建成功输出单个 JSON 文档~、~Scenario: 边界拒绝输出错误 JSON 且零副作用~ 与 ~Scenario: 应用成功输出同步与归档汇总~；验证暂存、未暂存、仅已提交、越界拒绝无副作用、不存在或非 quick 拒绝及正常应用。
+运行真实集成测试验证 ~Scenario: 拒绝未暂存、已暂存或未跟踪的 src 与公共接口改动~、~Scenario: 仅已提交的历史改动不触发边界拒绝~、~Scenario: 拒绝新增或删除 FSM 状态节点~、~Scenario: 允许仅修改 FSM 迁移与注释~、~Scenario: --apply 校验失败不推进~、~Scenario: --apply 不存在或非 quick change 被拒绝~、~Scenario: quick --apply 通过后非交互同步归档~、~Scenario: 创建成功输出单个 JSON 文档~、~Scenario: 边界拒绝输出错误 JSON 且零副作用~ 与 ~Scenario: 应用成功输出同步与归档汇总~；验证暂存、未暂存、仅已提交、越界拒绝无副作用、不存在或非 quick 拒绝及正常应用。
 
 * TODO Wire CLI, reusable sync/archive APIs, and documentation
 :PROPERTIES:
@@ -29,8 +29,9 @@
 :END:
 在 ~src/cli/commands/change.ts~ 注册 ~quick~ 子命令与参数，重构 ~src/commands/sync.ts~ 与 ~src/core/archive.ts~ 提供不直接打印的非交互调用入口；更新 ~skills/tspec/SKILL.md~、技能模板与 ~schemas/spec-driven-org/schema.yaml~ 的 quick 指引，移除“尚未实现”的说明并补充边界提示。
 
-*** Acceptance Criteria
-运行 ~Scenario: skill 指引已实现的 quick 入口~、~Scenario: quick 帮助列出已实现选项~ 与现有 sync/archive 回归测试：~tspec change quick --help~ 列出约定选项且不含 ~--add-req~/~--remove-req~，skill/schema 文档说明 quick 已可用与边界限制，同步与归档原有 JSON/人类输出测试保持通过。
+** Criteria
+*** 轻量提案的输入与帮助
+运行 ~Scenario: skill 指引已实现的 quick 入口~、~Scenario: quick 帮助列出已实现选项~ 与现有 sync/archive 回归测试：~tspec change quick --help~ 标明 ~--summary <org>~ 且不含 ~--add-req~/~--remove-req~，提案摘要保留 Org 列表与链接。skill/schema 文档说明 quick 已可用与边界限制，同步与归档原有 JSON/人类输出测试保持通过。
 
 * TODO Add integration coverage for quick boundary and apply paths
 :PROPERTIES:
@@ -40,4 +41,4 @@
 新增真实 CLI 集成/E2E 测试覆盖 quick 创建、JSON 形状、暂存/未暂存/未跟踪边界、仅已提交改动、FSM 状态节点增删与语法损坏区分、quick 解析错误 JSON 字段、校验失败零副作用、不存在或非 quick 拒绝以及有/无 delta 的非交互 apply。
 
 *** Acceptance Criteria
-通过受影响定向测试与 ~pnpm build~、~tsc --noEmit~；测试断言包括 ~Scenario: 拒绝未暂存或已暂存的 src 与公共接口改动~、~Scenario: 仅已提交的历史改动不触发边界拒绝~、~Scenario: 拒绝新增或删除 FSM 状态节点~、~Scenario: quick --apply 通过后非交互同步归档~ 与全部 JSON 成功/失败场景；越界与校验失败前后全局规格/FSM/归档目录保持一致。
+通过受影响定向测试与 ~pnpm build~、~tsc --noEmit~；测试断言包括 ~Scenario: 拒绝未暂存、已暂存或未跟踪的 src 与公共接口改动~、~Scenario: 仅已提交的历史改动不触发边界拒绝~、~Scenario: 拒绝新增或删除 FSM 状态节点~、~Scenario: quick --apply 通过后非交互同步归档~ 与全部 JSON 成功/失败场景；越界与校验失败前后全局规格/FSM/归档目录保持一致。

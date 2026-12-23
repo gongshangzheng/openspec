@@ -1,0 +1,61 @@
+#+TITLE: Tasks
+#+STARTUP: num
+#+TSPEC_TASK_MODEL: leaf-v1
+#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
+
+* TODO 统一任务引用与动态标签求值
+:PROPERTIES:
+:ID: ce61f085-b440-4c3f-a4a2-120bf92a5048
+:END:
+接入稳定短名解析、显式 Org 标签、动态依赖投影和正反向索引，供查询、执行和归档共用。
+** Criteria
+*** 集合与交付
+用同一份清单分别在开工前、执行中、完成后增减成员，核对 ~Scenario: 标签变化影响既有任务~、~Scenario: 标签命中父节点和重复成员~、~Scenario: 空标签与隐藏成员不产生虚假满足~。
+*** 结构校验
+以直接边、标签展开边和父子交付边构造反例，对照写入与严格校验的定位结果，验证 ~Scenario: 直接与展开后的依赖环均拒绝~。
+
+* TODO 在统一写入入口检查影响与强制边界
+:PROPERTIES:
+:ID: efb18f1b-e391-4796-b350-235dd4a4e121
+:DEPENDS_ON: ce61f085-b440-4c3f-a4a2-120bf92a5048
+:END:
+在候选图上比较前置条件，按 ~task-graph-mutation~ 区分预览、拒绝、正常提交和强制提交。提交前重验授权与快照。
+** Criteria
+*** 失败无副作用
+对照修改前后清单字节、运行记录和图，验证 ~Scenario: 非法引用和过期预览零写入~、~Scenario: 默认拒绝并列出直接与间接影响~。
+*** 强制后的可见结果
+对照实际状态、派发队列、历史、有效进度与归档检查，验证 ~Scenario: 强制提交保留记录并阻断无效交付~。
+
+* TODO 实现原位子树拆分与验收叶承接
+:PROPERTIES:
+:ID: ee5a148a-e7f5-4c4c-bd19-493cdf3ade60
+:DEPENDS_ON: efb18f1b-e391-4796-b350-235dd4a4e121
+:END:
+复用结构化创建协议与预览确认，保留父身份和历史，按需移动标准，移除同级模式与重定向逻辑。
+** Criteria
+*** 子树与身份
+在 Windows CI、macOS、Linux 用真实路径和内联数组核对 ~Scenario: 拆分后上下游仍指向原身份~、~Scenario: 文件和内联拆分使用相同协议~、~Scenario: 只允许已停止的历史叶重新规划~。
+*** 验收前置保护
+覆盖 ~Scenario: 编辑依赖不能绕过整体验收前置~。分别移除附加的普通依赖和必要工作子项，核对两种修改结果与拒绝时的文件内容。
+*** 验收独立性
+比较两次拆分前后的 ID、标准、输入与历史，尝试用旧运行签核，验证 ~Scenario: 验收叶等待全部工作子树~、~Scenario: 旧裁决不能完成新验收~。
+
+* TODO 接入依赖和成员的集合编辑与查询
+:PROPERTIES:
+:ID: 0844507d-365c-470f-af5a-78972a3781bb
+:DEPENDS_ON: efb18f1b-e391-4796-b350-235dd4a4e121
+:END:
+实现两组集合操作与来源查询，衔接任务树筛选和命令定义源。迁移旧编辑入口。
+** Criteria
+*** 写入与读取一致
+在隔离项目中运行增删、替换、清空与反查，核对 ~Scenario: 直接边与标签声明可分别调整~、~Scenario: 整组替换与清空必须显式~、~Scenario: 标签筛选与依赖方向对应~。
+
+* TODO 联合验证拆分与动态依赖的完整流程
+:PROPERTIES:
+:ID: ff2a3b08-2112-4015-aa9b-c0cdfc0c2b4c
+:DEPENDS_ON: ee5a148a-e7f5-4c4c-bd19-493cdf3ade60, 0844507d-365c-470f-af5a-78972a3781bb
+:END:
+使用真实 CLI、独立临时项目和授权运行服务验证结构编辑、送验、调度、进度和归档门禁，不使用替代实现。
+** Criteria
+*** 跨入口复验
+依次拆分、变更标签、拒绝冲突、强制提交和显式修复，联合复验 ~Scenario: 验收叶等待全部工作子树~ 与 ~Scenario: 强制提交保留记录并阻断无效交付~。比对任务树、依赖查询及 Change 摘要，确认旧命令参数均被拒绝。

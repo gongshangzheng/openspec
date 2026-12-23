@@ -1,0 +1,51 @@
+#+TITLE: Design
+
+* Context
+
+本设计为通用任务 Criterion 与 Evidence 契约。任务整体状态由 ~task-verify-state~ 维护；队列、~execute~/~verify~ Node、Run 身份、只读沙箱和签核授权由 torcho-core 维护。本包只定义送验快照、逐条结算、认证记录和状态结果的通用边界。Research 的推导、依赖、来源和失效语义由 Research 侧拥有；通用验收只消费明确认证结果或把 Org 正文链接作为支持材料。
+
+* Architecture & Module Breakdown
+
+- Criterion 模型：同一 Task 的 ~Criteria~ 下保存平级 Criterion。工具生成稳定 UUID 身份和 Task 内唯一 slug；标题、排序或重排不改身份。~:VERIFIER:~ 只允许 ~script:<path>~ 或 ~intelligence~，由 ~--verifier~ 写入；~script:~ 项可保存单行 ~:INPUT:~ JSON 对象，~intelligence~ 禁止该属性。重复 slug、悬空引用、绝对路径、越界路径、手写身份或非法 INPUT 被拒绝。
+- 脚本定位与协议：~script:release-check.py~ 对应 ~<change>/Scripts/release-check.py~；路径相对该目录，拒绝绝对路径、越界和链接逃逸，不解析 shell 命令。服务只在受信权限与隔离执行条件满足时，在固定送验 Worktree 根目录无参数运行固定版本脚本。无输入时 stdin 立即 EOF；有输入时只传 Criterion ~:INPUT:~ 的 UTF-8 JSON 后关闭。完整路径、隔离、输入、输出和错误示例由 ~tspec instructions task.criterion.script --content~ 集中提供。退出码为 0 且 stdout 恰为一个 JSON 对象时，~verdict~ 取 ~pass~、~fail~ 或 ~review~，~evidence~ 为非空 Org 正文；日志走 stderr。
+- Evidence 模型：Evidence 是 Task 下的追加式 Org 材料，允许零个、一个或多个 Criterion 使用同一份材料；不保存 ~:CRITERIA_ID:~、父 Criterion 或关联标准的子项 ID。脚本输出保存为本次运行关联的 Task 级 Evidence；认证裁决另携带 Criterion 引用、结果、时间、Core 绑定记录者、送验快照摘要、Criterion 摘要、脚本版本、幂等键和适用时的输入摘要。
+- 结算与交接模型：脚本 ~pass~ 只关闭当前项，~fail~ 使 Task 回到 ~DOING~；执行错误或环境缺失保持 ~VERIFY~ 并阻塞，不伪装裁决。~review~ 与 ~intelligence~ 合并为一份验收工作，Core 复用现有 dispatch 服务；首条消息只列待判标题和可查询 ID，材料经授权查询按需返回。
+- 送验模型：~submit~ 固定任务内容、Criterion 集合和待核报告，写入 ~VERIFY~。其可选输入只承载报告与 Verifier 指派，不覆盖或合并 Criterion ~:INPUT:~。载荷的 ~report.body~ 可直接包含报告链接，~verifier.to~ 指定已有 Verifier，~verifier.create~ 请求创建 Verifier；两部分可省略且互斥关系由 Core 现有调度语义解释。同一未失效送验重放不重复入队。
+- 结算模型：脚本项由受信服务在认证边界内结算并保存 Task 级 Evidence。没有未决项且全部通过时 Task 自动 ~DONE~；剩余 ~review~ 与 ~intelligence~ 合并后由 Core 建立一份验收 Node。Verifier 对送验材料只读，产物写入隔离临时目录；~accept~ 或 ~reject~ 按 Criterion 写入，所有待判项通过后才完成任务。
+
+** Task 内的 Org 层级
+
+对深度为 ~n~ 的 Task，解析器只在 ~n+1~ 识别 ~Criteria~ 和 ~Evidences~。写入器首次添加条目时创建相应容器，后续追加复用它。以容器类型识别 ~n+2~ 的直属业务条目，不从标题文字推断类型。条目正文中的更深层 Org 小节保留在正文内。嵌套任务从自身深度重新计算，父任务不能读到子任务的条目。
+
+容器不带属性抽屉，也不计为任务或条目。每个条目有自己的 ~:ID:~ 和 ~:SLUG:~；仅标准条目承载 ~:VERIFIER:~ 及适用的 ~:INPUT:~。证据正文直接保存原 Org 材料，脚本只返回规定的 ~verdict~ 与 ~evidence~；业务标题和身份由写入服务维护，不向脚本索取额外字段。完整例子见 ~spec-review-instruction-examples/samples/staging-release-authorization/tasks.org~。
+
+** 结构切换与迁移
+
+当前解析器的特殊节与编辑器生成的标题仍为 ~Acceptance Criteria~、~Evidence~。后续一次性迁移先预检原文，保留 Task 层级、已有 UUID 和短名、依赖、正文与历史，补齐能确定的新条目身份。无法确认条目边界、验证器或历史关联时，列出位置并阻止写入；不从旧文本推断通过，也不在查询时自动转换。迁移验证后切换模板、写入、读取和校验；历史结果只有通过既有有效性检查才可使用。
+
+* Approach
+
+选择逐 Criterion 建模，而不是保留 hybrid 子项：脚本检查与独立判断分别绑定到各自 Criterion 后，服务可以准确知道每次裁决目标，脚本失败不会把智能判断提前排队。替代方案是继续拆子项，但会保留第二层身份、子项失效扩散和 Verifier 交接算法；最新决策已排除该路径。
+
+选择 Criterion 级单行 INPUT，而不是外置输入文件或 submit 报告输入：固定版本脚本与其参数在定义处一起审计，服务能在每个 Run 绑定输入摘要并在变化后阻止旧裁决。无 schema 交给脚本自查必需键和业务类型，保留 ~{}~、false、null、0 和空字符串等合法业务值。替代方案是只靠送验报告输入，但会把脚本定义参数泄露到不同送验调用并削弱复用判定。
+
+选择 list 只给子项目录、show 只按 selector 展开正文：模型先获得小索引，再按需要读取 Criterion 或 Evidence 正文；selector 与 sections 混用立即报错，避免隐式组合语义。替代方案是在列表中内联正文或 properties，会重复暴露原始 INPUT 并放大上下文。
+
+选择 Task 级 Evidence，而不是逐条配对：同一份原始报告可以服务多个 Criterion，没有专属引用的材料也能进入任务上下文。运行结果保存本次输出的 Evidence 引用，复审从 Criterion ID 找回正确输出。替代方案是强制每个 Evidence 只归属一个 Criterion，会迫使共享材料复制或留下无法登记的 Task 材料，与最新决策冲突。
+
+裁决记录由 Core 从认证会话绑定，而不是让调用方传 ~--recorder~：这消除自报身份，并把独立性检查放到已有运行时授权边界。替代方案是保留显式 recorder 字段，便于离线构造测试，但会让接口继续建议使用者自报身份，与最新决策冲突。
+
+支持材料与裁决分开：~task evidence~ 可共享报告链接，便于审计同一产物支持多个 Criterion；只有认证服务能写结算结果，避免普通正文或共享链接冒充签核。旧验收依赖闭包退役后，Research 引用保留在正文供人阅读，Research 自身状态变化是否影响裁决由 Research 侧和显式业务流程决定。
+
+* Risks & Boundaries
+
+- Core 授权 schema 未冻结；tspec 不判定权限，只要求认证服务提供的记录者身份、送验快照和 Criterion 引用可核对。
+- 脚本执行必须受信边界限制；脚本不解析为 shell 命令，不指定其他任务，也不能自行签名。Executor 预写可信裁决无效，直接改文件不产生签核资格。
+- Criterion 标准、脚本内容或其 ~:INPUT:~ 变化会废除旧通过结果；内容未变时的重提交可复用仍有效脚本结果，但授权上游必须撤销旧 Verifier 签核资格。
+- 标题和排序不使结果失效；标准、脚本内容或 Criterion INPUT 变化后旧裁决不可复用。~Passed~ 失效采用条目级还是任务级重开仍未裁决；实现任务保持阻塞，旧 Evidence 始终保留审计且不得复用放行。
+- 正文链接不授予读取权，也不自动构成验收门禁；启用 Research 时的跨仓读取和失效映射由 Research 集成契约决定。
+
+* Open Questions
+
+- 脚本固定版本的表示、受信执行凭据、授权查询与运行期权限 schema 待 torcho-core 冻结；实现前必须完成跨组对齐。
+- Core 已有 attempt 计数若被其他消费方使用，需要列出替代映射；本契约不得移除防迟到和防重放约束，只是不新增公开送验 ID。

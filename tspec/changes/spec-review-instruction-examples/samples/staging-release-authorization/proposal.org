@@ -1,0 +1,47 @@
+#+TITLE: 暂存环境发布授权申请示例
+
+* Why
+
+暂存环境发布必须区分“测试已通过”和“当前请求获得发布授权”，避免用交付或检查结果替代运行时授权。
+
+* What Changes
+
+为暂存环境发布增加授权前置：授权有效时可执行，未知时暂停，明确拒绝时终止；已确认交付不产生权限。
+
+* Intent
+
+保持发布负责人对 ~deploy release@staging~ 的最终授权控制，并把未知授权作为安全暂停状态。
+
+* Scope
+
+只覆盖暂存环境发布请求的状态前置和授权查询边界，不定义 Core 授权服务内部实现。
+
+* Permissions Requested
+
+请求授权动作 ~deploy~、资源 ~release~、范围 ~staging~、批准者 ~release-owner~；授权依据来自 ~torcho-core~，未知授权按 ~pause~ 处理。
+
+* Acceptance
+
+人确认 Proposal 版本 ~proposal-v1~ 后，接受 Spec 中授权有效、未知暂停、拒绝终止和交付不授权四类结果；运行时授权仍由 ~torcho-core~ 复核。
+
+* Non-Goals
+
+不实现部署执行器，不定义生产环境发布，不把测试报告当作授权。
+
+* Capabilities
+
+** New Capabilities
+
+- ~staging-release-authorization~
+
+** Modified Capabilities
+
+- 无。
+
+* Impact
+
+影响发布服务授权前置、发布 FSM、部署日志与授权审计。
+
+* Open Questions
+
+生产环境范围、授权有效期和刷新策略不在本示例裁决。

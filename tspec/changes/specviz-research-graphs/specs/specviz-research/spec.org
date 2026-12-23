@@ -1,0 +1,69 @@
+#+TITLE: Specviz Research 图规范增量
+
+* Purpose
+
+定义每 worktree 按需打开的问题图、知识推理图、执行图、跨图授权跳转、折叠和 Core runtime 图复用边界。
+
+* ADDED Requirements
+
+** Requirement: 每 worktree 三图按需打开
+Specviz SHALL 在每个 worktree 提供问题图、知识推理图和执行图；三图 SHALL 默认关闭并按需打开。打开前 SHALL 解析当前 worktree 的 Research 增量、全局授权基线和 Core 投影；无权或数据缺失时保持图关闭并显示原因。折叠 SHALL 只影响显示，SHALL NOT 写入研究实体、关系、运行状态或共享基线。
+
+*** Scenario: 打开音频研究三图
+- *GIVEN* worktree 启用音频注意力研究且读者有 ~research.read~
+- *WHEN* 用户分别打开三张图
+- *THEN* 问题图显示 QUESTION/DAG，知识图显示 HYP/EXP/CONC，执行图显示 Core runtime 投影；关闭后 Specviz 不改 Research 或运行记录
+
+*** Scenario: 未授权基线保持关闭
+- *GIVEN* worktree 引用了读者无权的 Domain
+- *WHEN* 用户打开知识推理图
+- *THEN* 图保持关闭并显示缺失权限和裁决人；不渲染部分节点，不缓存未授权内容
+
+** Requirement: 授权跨图跳转与折叠
+跨图跳转 SHALL 只沿显式关系和授权引用执行；QUESTION-HYP、CONC-Criterion、EXP-runtime 与 JUDGMENT-Evidence 是允许的投影类别。CONC-Criterion 与 JUDGMENT-Evidence SHALL 只由授权 ~linked~ 正文链接投影生成，SHALL NOT 变成 Research 结构边或验收门禁。无权跨图边 SHALL 折叠为已授权源侧关系计数和权限提示，SHALL NOT 报告隐藏目标数量或存在性，SHALL NOT 展开目标正文或运行详情。折叠 SHALL 可按节点、边类型或子图执行，且 SHALL NOT 改变查询结果或上游 Criterion/Evidence 状态。
+
+*** Scenario: 从问题跳到竞争猜想
+- *GIVEN* 音频 QUESTION 有 HYP-A 与 HYP-B，读者有 research.read
+- *WHEN* 用户从问题图点击跨图边
+- *THEN* 知识图聚焦两个 HYP 并显示并列竞争状态；不显示任务 DONE 或运行状态作为知识结论
+
+*** Scenario: CONC 链接到 Criterion 只作展示投影
+- *GIVEN* 一个 Criterion 正文包含指向音频 CONC 的规范 Research 链接
+- *WHEN* 用户从知识图点击 CONC-Criterion 投影
+- *THEN* Specviz 通过授权 linked 查询显示 Criterion 与 Evidence 摘要；不把链接渲染为 Research 依赖边，也不把 Criterion 状态改成知识结论
+
+*** Scenario: 无权执行边折叠
+- *GIVEN* EXP 有 runtime link，但读者缺少对应运行图权限
+- *WHEN* 用户点击知识图中的 EXP
+- *THEN* 执行边折叠为计数和 ~authorization_missing~；视图不显示 runtime node 状态、日志或主机详情
+
+*** Scenario: 多个隐藏目标不改变泄露边界
+- *GIVEN* 一条已授权源关系在无权侧指向一个或多个目标，调用者只能读取源节点
+- *WHEN* Specviz 折叠该跨图边
+- *THEN* 计数只表示已授权源侧关系类别，不随隐藏目标数量变化；输出无目标 UUID 数量、标题、正文、子图或存在性提示
+
+** Requirement: 执行图复用 Core runtime-node-graph
+执行图 SHALL 复用仓名 ~torcho-core~ Change ~runtime-node-graph~ 的能力 ~orchestration/runtime-node-graph~，通过 RPC ~node.graph~ 或 CLI ~torcho get <node_uuid> --graph~ 读取节点、边、状态和运行标识；Specviz SHALL NOT 新建执行状态机、租约、attempt 或结果副本。跨图 EXP-runtime 边 SHALL 只携带 source/target UUID、授权引用和显示摘要；状态权威保留在 Core。请求 SHALL 携带可验证的 contract version、本地 worktree 根、Research 基线引用和授权引用；缺失版本、授权或失败码时执行图 SHALL 关闭。
+
+*** Scenario: 运行状态来自 Core 投影
+- *GIVEN* 音频 EXP 与 Core runtime node 已建立授权跨图边
+- *WHEN* Core command 返回 ~termination_reason: succeeded~ 并进入其独立验收状态
+- *THEN* 执行图刷新显示 Core 投影状态；Specviz 不写 EXP STATE，不把成功或 Verifying 改写为 EXP completed，也不改写 HYP confirmed
+
+*** Scenario: Core 投影不可用保持失败关闭
+- *GIVEN* Core 能力 ~orchestration/runtime-node-graph~ 的 ~node.graph~ RPC 或 CLI 投影不可用，或版本不匹配
+- *WHEN* 用户打开执行图或点击 EXP-runtime 边
+- *THEN* Specviz 保持执行视图关闭并显示投影错误；不用本地猜测状态补图，也不显示部分执行节点
+
+** Requirement: 音频反例、复用、停用与权限视图
+Specviz SHALL 用显式状态样式区分音频跨帧注意力停用计划、异常反例待复核、复核成立反证、旧结论复用阻断和新版本替代。~attention.cross_frame.enabled=false~ SHALL 显示为实验变量；结论在新版本停止复用 SHALL 显示为派生有效性投影。planned EXP、pending JUDGMENT 和未实测观测 SHALL NOT 渲染为 completed 或 accepted。
+
+*** Scenario: 反例从待复核到成立
+- *GIVEN* 音频实验出现异常种子 OBS，独立复核尚未完成
+- *WHEN* 渲染知识推理图
+- *THEN* OBS 与 REFUTES 候选显示 review_pending；不显示 HYP refuted。复核成立后视图才显示有效反证和下游待复验
+
+*** Scenario: 旧结论停止复用并请求授权
+- *GIVEN* 旧数据版本的 CONC 在新数据版本视图中被选择复用
+- *WHEN* 用户点击 Criterion link 且缺少 ~conclusion.reuse~ 授权
+- *THEN* 旧 CONC 显示 stopped/reuse-blocked 和裁决人；授权通过后才显示新版本替代链，视图不把验收计划渲染成已实测结果

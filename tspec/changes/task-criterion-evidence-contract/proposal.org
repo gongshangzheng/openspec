@@ -1,0 +1,47 @@
+#+TITLE: Criterion 稳定身份、Evidence 与送验契约
+
+* Why
+
+当前任务验收以整体 Evidence 记录承载结果，旧 ~Acceptance Criteria~ 条目没有稳定的逐项身份，也没有固定的脚本或独立判断入口。把脚本检查与独立判断塞进同一混合单位会让已结算脚本结果进入 Verifier 交接；把 Evidence 强制配对到 Criterion 又让共享材料被复制或无法登记。运行期记录者由调用参数自报还会削弱独立性。
+
+* What Changes
+
+- Task 下的 ~Criteria~ 和 ~Evidences~ 为同级容器，各最多一个。标准和证据分别在各自容器内平级排列，直接以业务标题命名。旧 ~Acceptance Criteria~ 标题和直接挂在 Task 下的单项标题退役。工具只为条目分配稳定身份与短名，标题或重排不改身份。
+- 每项的 ~:VERIFIER:~ 只取 ~script:<path>~ 或 ~intelligence~，由 ~--verifier~ 写入。~script:~ 项可用可选 ~--input <json>~ 写入单行 ~:INPUT:~ JSON 对象；~intelligence~ SHALL NOT 携带 ~:INPUT:~。脚本直接定位本 Change 的 ~Scripts/~ 目录，无检查器注册表；不提供 ~--check~、~--human~、~hybrid~、~--parent~ 或 ~--judgment~。业务中必须人类批准的动作继续走授权契约。
+- 脚本在固定送验 Worktree 根目录无参数执行；无 ~:INPUT:~ 时 stdin 立即 EOF，有 ~:INPUT:~ 时只传该对象的 UTF-8 JSON 后关闭 stdin。脚本自查必需键和业务类型，缺必需键属于执行错误。退出码为 0 时 stdout 恰为一个 JSON 对象，~verdict~ 只允许 ~pass~、~fail~ 或 ~review~，~evidence~ 是非空 Org 正文；日志走 stderr。非零退出、超时、无效 JSON 或字段非法是执行错误，不伪装成业务裁决。
+- Evidence 是 Task 下的 Org 材料，允许零个、一个或多个 Criterion 使用同一份材料；不要求 ~:CRITERIA_ID:~、父 Criterion 或关联标准的子项 ID。~tspec task evidence~ 按 Task 追加材料，服务在本次运行结果中关联输出 Evidence 引用供定向检索；正文不能自报可信结论。
+- 脚本 ~pass~ 只通过当前 Criterion，~fail~ 确认不合格，~review~ 连同本次材料交给 Verifier；~intelligence~ 直接进入待判断集合。任一有效 ~fail~ 优先退回 ~DOING~，无 ~fail~ 但有执行错误则留在 ~VERIFY~ 报阻塞；剩余 ~review~ 与 ~intelligence~ 合为一份验收工作，首条消息只列待判标题和可查询 ID。
+- ~tspec task submit <task> --change <change>~ 是唯一正常送验入口。可选内联 ~--input <json>~ 或 ~--input-file <path>~ 提交相同结构，两者互斥；~--json~ 只控制输出。该 submit 输入独立于 Criterion 的 ~:INPUT:~，只承载报告与 Verifier 指派。载荷可包含报告 Org 正文和 Verifier 请求，也可请求创建 Verifier，两部分均可省略；~report~ 是待核材料，不是通过结论。
+- ~submit~ 固定送验内容与 Criterion 并进入 ~VERIFY~。已结算脚本项不进入 Verifier 交接；全部 Criterion 通过后自动 ~DONE~，不得把空标准当作通过。已有 Verifier 忙碌时进入其任务队列，不抢占、不重试换人、不支持 Fork。
+- ~task accept~ 和 ~reject~ 按 Criterion 写认证裁决；全项通过后自动完成。CLI 不接受 ~--attempt~、~--recorder~ 或旧子项字段。Core 从认证会话绑定记录者，保持记录者与写入该交付的主体隔离。
+- 标题和排序不单独使结果失效；标准、脚本内容或 Criterion 的 ~:INPUT:~ 变化后，旧裁决不可复用。~:SPEC_SCENARIOS:~ 与 ~:ACCEPTANCE_DEPENDS_ON:~ 验收闭包退役，正文链接只作为材料，不自动构成门禁。
+- ~task list <task> --change <change> --sections criteria,evidences~ 只列所选节内子项标题和短句柄；~task show~ 用 ~--criterion~ 和 ~--evidence~ 定向返回标题与 Org 正文。两组选择器不得混用；模型输出不暴露 Properties 抽屉或原始 INPUT。完整脚本示例由 ~tspec instructions task.criterion.script --content~ 集中提供。
+
+* Non-Goals
+
+- 不替换 ~task-verify-state~ 的任务状态机；本契约只定义该状态下的 Criterion 与 Evidence 行为。
+- 不在 tspec 内实现队列、Node、Run、真实主体认证、只读沙箱或签核权限；这些由 torcho-core 拥有。
+- 不定义 Research 的推导、依赖、来源或失效语义；Research 内部契约保持不变。
+- 不提供旧式无 Criterion、混合子项或验收依赖闭包的兼容读取。
+
+* Capabilities
+
+** New Capabilities
+
+- 无。
+
+** Modified Capabilities
+
+- ~task-criterion-evidence~：旧验收条目模型改为 Criterion 模型，Evidence 与送验行为重新收口。
+
+* Impact
+
+- 数据模型：~tasks.org~ 增加 Criterion 节点、Task 级 Evidence 和认证裁决记录；保留追加语义和历史审计。
+- CLI 行为：新增或改造 ~task criterion~、~task evidence~、~task submit~、~task show~、~task accept~ 与 ~task reject~；退役旧混合、场景闭包和自报记录者入口。
+- 跨端：torcho-core 拥有队列、~execute~/~verify~ Node、Run、认证会话、只读权限与签核授权；tspec 消费其结构化结果并写状态。
+- 模板与校验：解析器、写入器、任务模板、指引、CLI 和严格校验同步切换。现有清单需一次性迁移并核对身份、依赖和证据历史；正常读写不提供旧格式回退。
+
+* Open Questions
+
+- 脚本的受信执行边界、固定版本表示、授权查询 schema 与认证服务凭据仍需与 torcho-core 对齐；本契约固定路径、输出和记录职责，不选运行期凭据表示。
+- ~Passed~ 的失效路径保留两案：方案 A 为条目级失效，只重验受影响 Criterion；方案 B 为任务级重开，重验范围更简单但更粗。实现任务在 owner 裁决前保持阻塞。

@@ -1,0 +1,30 @@
+#+TITLE: single-skill-and-cli-contract Specification Delta
+
+* MODIFIED Requirements
+
+** Requirement: 单一 tspec skill 入口
+
+系统 SHALL 只维护并安装一个 ~tspec~ 工作流 skill。skill SHALL 要求每次 CLI 步骤后读取 ~next~ 并遵循，并在存在 pending 决策时暂停推进。skill SHALL 以 ~tspec change new <name>~ 作为标准创建入口，并 SHALL NOT 指向顶层 ~tspec new change~ 或 ~tspec new~ 组。
+
+*** Scenario: skill 指引迁移后的创建入口
+- *GIVEN* 用户需要一个标准 Change 且 ~skills/tspec/SKILL.md~ 已更新
+- *WHEN* agent 按 skill 创建 Change
+- *THEN* skill 指引使用 ~tspec change new <name>~，并在需要真实模板时使用 ~--artifacts proposal,specs,design,tasks~
+- *AND* 生成的 ~skills/tspec/SKILL.md~ 与 ~.agents/skills/tspec/SKILL.md~ 均不出现旧顶层入口示例
+
+** Requirement: 当前命令面
+
+系统 SHALL 提供当前命令面：~version~、~init~、~update~、~install~、~sync~、~spec~（~list~、~show~、~diff~、~validate~、~search~）、~change~（~new~、~list~、~show~、~validate~、~quick~、~activate~、~cancel~、~abort~、~reopen~、~archive~、~dependency~）、~config~、~schema~（~which~、~validate~、~fork~、~init~）、~doctor~、~instructions~、~task~、~graph~、~decide~、~fsm~（~list~、~show~）、~templates~、~schemas~。顶层 ~new~ 组 SHALL NOT 存在。
+
+*** Scenario: Change 组帮助展示常用入口
+- *WHEN* 用户执行 ~tspec change --help~
+- *THEN* 帮助列出 ~new~、~list~、~show~、~validate~、~quick~、~activate~、~cancel~、~abort~、~reopen~、~archive~ 和 ~dependency~ 子命令，并用一句话说明该组管理 Change 创建与生命周期
+
+*** Scenario: 旧顶层入口按未知命令拒绝
+- *GIVEN* CLI 已移除顶层 ~new~ 组
+- *WHEN* 用户执行 ~tspec new change demo~ 或 ~tspec new --help~
+- *THEN* 命令以非零状态退出并报告未知命令，不创建目录或元数据
+
+*** Scenario: 根作用域与参数保留
+- *WHEN* 用户执行 ~tspec change new demo --clarified --schema spec-driven-org --goal "示例目标" --store demo-store -C <dir> --json~
+- *THEN* 命令接受 ~--description <org>~、~--goal <org>~、~--schema~、~--artifacts~、~--json~、~--store~ 与 ~-C/--cwd~，并把根解析与创建结果写入所选目录

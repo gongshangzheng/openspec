@@ -1,0 +1,84 @@
+#+TITLE: HYP 与 EXP 状态机规范增量
+
+* Purpose
+
+定义 HYP 与 EXP 的唯一权威迁移矩阵、guard、四道执行闸、单变量控制和异常观测复核边界。
+
+* ADDED Requirements
+
+** Requirement: HYP 生命周期与独立判断
+HYP SHALL 只按 ~researching -> open -> testing -> confirmed | refuted | inconclusive~ 推进；~open -> researching~ SHALL 合法；researching、open 与 testing SHALL 可转入 deferred。~open -> testing~ SHALL 要求可追溯研究依据、已接受验收计划和绑定的 EXP。~confirmed~ 与 ~refuted~ SHALL 分别要求 completed 且非 archived 的 EXP 和独立的支持或反驳 JUDGMENT；EXP 写入 SHALL NOT 改写 HYP 状态。
+
+*** Scenario: 音频猜想独立推进到 testing
+- *GIVEN* HYP 处于 researching，WER 定义与固定语料依据可追溯，单变量 EXP 处于 planned，验收计划已接受
+- *WHEN* HYP 依次执行 ~open_hypothesis~ 与 ~start_testing~
+- *THEN* HYP 状态变为 testing，EXP 保持 planned；两条状态记录互不覆盖
+
+*** Scenario: 依据失效回到调研
+- *GIVEN* HYP 处于 open，且其数据集版本被发现与评价范围不一致
+- *WHEN* 执行 ~reopen_research~
+- *THEN* HYP 回到 researching 并记录原因；旧依据保留，EXP 不自动归档或改状态
+
+*** Scenario: 无有效实验与独立判断不能结算
+- *GIVEN* HYP 处于 testing，但 EXP 是 aborted、archived 或缺少独立 JUDGMENT
+- *WHEN* 请求 confirmed 或 refuted
+- *THEN* 系统拒绝迁移并说明缺失有效实验或独立判断；HYP 状态与原文件不变
+
+*** Scenario: 未列出组合被拒绝
+- *GIVEN* HYP 处于 testing，或 EXP 处于 running
+- *WHEN* 分别请求 HYP testing -> open、HYP inconclusive -> deferred 或 EXP planned -> archived
+- *THEN* 系统按本唯一权威矩阵返回 invalid_state_transition；不写状态、不复制事件，也不允许另一个包的矩阵通过
+
+** Requirement: EXP 生命周期、归档与失败
+EXP SHALL 只按 ~planned -> running -> completed | archived | aborted~ 转换。~planned -> running~ SHALL 要求四闸全部通过且执行授权覆盖当前动作；~running -> archived~ SHALL 保留已观察证据和归档原因。completed SHALL 保留正结果或负结果；aborted SHALL 保留失败原因。archived 实验是历史证据，SHALL NOT 作为 confirm/refute 的有效 judging evidence。系统 SHALL NOT 增加 failed 状态。
+
+*** Scenario: 四闸通过后开始音频实验
+- *GIVEN* EXP 声明唯一变量 ~attention.cross_frame.enabled false -> true~，验收计划、审计冒烟、容量环境和受守卫执行证据齐全，授权覆盖该运行
+- *WHEN* 执行 ~start_experiment~
+- *THEN* EXP 进入 running；四闸证据与授权引用保留在事件中
+
+*** Scenario: 运行证据归档后不能结算结论
+- *GIVEN* running EXP 因环境窗口结束或方案被取代执行 ~archive_experiment~
+- *WHEN* 请求 confirmed/refuted 或查询该实验的 judging 资格
+- *THEN* EXP 进入 archived 并保留原因与已观察证据；系统报告缺少 completed 状态，后续 confirm/refute 不能引用该 EXP
+
+*** Scenario: 失败与负结果表达
+- *GIVEN* running EXP 中途失败，或 completed EXP 得到无差异负结果
+- *WHEN* 记录结果
+- *THEN* 中途失败进入 aborted 并保留原因；负结果保留为 completed。completed 可进入 judging guard，aborted 是只读历史上下文且不进入 guard
+
+** Requirement: 单变量控制与四道闸
+EXP SHALL 声明固定配置、候选配置和唯一变化字段；多变量、缺失对照或含糊 diff SHALL 拒绝进入 running。四道闸 SHALL 在一个 ~:GATES:~ 事件中分别核验验收计划、审计与冒烟、容量与环境、受守卫执行；每闸 SHALL 引用 evidence UUID、输入哈希、observed_at 和闭集 pass/fail，且 observed_at 不得早于当前计划哈希。失败码 SHALL 限于 ~gate_missing~、~gate_failed~、~gate_timeout~、~gate_stale~ 与 ~authorization_missing~；任一失败 SHALL 保持 planned。四闸 SHALL NOT 产生或替代执行授权。
+
+*** Scenario: 多变量音频消融被拒绝
+- *GIVEN* EXP 同时修改跨帧注意力开关、学习率和训练步数
+- *WHEN* 执行 ~start_experiment~
+- *THEN* 系统报告违反单变量控制，EXP 保持 planned
+
+*** Scenario: 缺失容量闸拒绝开始
+- *GIVEN* 验收计划与审计冒烟证据存在，但容量与环境探针缺失
+- *WHEN* 执行 ~start_experiment~
+- *THEN* 系统返回 gate_missing，说明容量与环境缺失，保持 planned；不生成运行证据
+
+*** Scenario: 过期或超时闸失败
+- *GIVEN* 审计证据的 observed_at 早于当前计划哈希，或容量探针超时且无有效结果
+- *WHEN* 执行 ~start_experiment~
+- *THEN* 系统分别返回 gate_stale 或 gate_timeout 并保持 planned；不把超时或过期输出当作 pass
+
+** Requirement: 异常 OBS 先复核
+异常 OBS SHALL 可先绑定复核任务、复核 EXP 或保留为待复核记录；复核结论 SHALL 由一个 JUDGMENT 记录，其字段、~:AUTHOR_ID:~ 归属、独立性算法和 verdict 闭集由 ~research-org-entity-model~ 唯一声明；本包只要求 ~:REVIEW_OF:~ 指向异常 OBS 且 verdict 为 ~review_confirmed~。系统 SHALL NOT 因异常 OBS 自动创建 HYP 或直接执行 HYP 状态迁移。只有复核确认后的反证实验和独立 refute JUDGMENT 才能支持 ~refuted~；任务 DONE 或复核 EXP completed 本身 SHALL NOT 满足复核 guard；复核不通过时异常记录保留，但 SHALL NOT 作为有效反证。
+
+*** Scenario: 异常种子先复核
+- *GIVEN* 音频消融的一个种子出现异常高词错误率观测
+- *WHEN* 记录异常 OBS
+- *THEN* 系统允许先创建复核任务，不创建新 HYP、不把 HYP 改为 refuted
+
+*** Scenario: 复核排除异常
+- *GIVEN* 复核发现异常 OBS 来自数据加载错误
+- *WHEN* 记录复核不通过
+- *THEN* 异常 OBS 保留；它不派生反证，原 HYP 状态不变，也不能作为 refute guard 输入
+
+*** Scenario: 任务完成不能替代复核判断
+- *GIVEN* 复核任务为 DONE，复核 EXP 为 completed，但没有 REVIEW_OF JUDGMENT
+- *WHEN* anomaly OBS 请求声明有效 REFUTES 或触发失效传播
+- *THEN* 系统返回 review_missing；OBS 保持待复核，HYP 与下游结论状态不变

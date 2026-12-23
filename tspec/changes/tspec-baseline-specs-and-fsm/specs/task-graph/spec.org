@@ -11,8 +11,8 @@
 
 *** Scenario: 生成任务并读取依赖图
 - *WHEN* 用户使用 ~tspec task create --change <name>~ 创建任务并声明 ~--depends-on id:<org-id>~
-- *THEN* CLI 为任务写入唯一 ~:ID:~ 与直接正文，~tspec task list --json~ 返回该任务的 ~id~、~title~ 与 ~state~，追加 ~--full~ 时额外返回 ~dependencies~、~line~、~children~、~dependencyTasks~ 与 ~properties~
-- *AND* ~tspec task graph --json~ 返回由依赖边派生的节点与边，查询不修改 ~tasks.org~
+- *THEN* CLI 为任务写入唯一 ~:ID:~ 与直接正文，~tspec task tree --change <name> --json~ 返回该任务的句柄、短 ID、标题与状态，~tspec task show <handle> --change <name> --json~ 可按需读取依赖与属性
+- *AND* 内部只读任务图接口返回由依赖边派生的节点与边，~tspec task graph~ 按未知命令拒绝，查询不修改 ~tasks.org~
 
 *** Scenario: 依赖回环与悬空依赖
 - *GIVEN* 两条任务依赖形成回环或指向不存在的 ~:ID:~

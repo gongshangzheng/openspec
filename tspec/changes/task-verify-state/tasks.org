@@ -1,7 +1,7 @@
 #+TITLE: Tasks
 #+STARTUP: num
 #+TSPEC_TASK_MODEL: leaf-v1
-#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED
+#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
 
 * TODO torcho-spec 侧：待验收状态机与独立验收契约
 :PROPERTIES:
@@ -13,26 +13,31 @@
 :ID: 4ff841b8-ee71-45f5-aa1d-ed88ffc08e24
 :FILES: src/core/parsers/org-tasks.ts,src/core/org-task-graph-store.ts,src/core/org-task-execution.ts
 :END:
-在 ~src/core/parsers/org-tasks.ts~ 的 OrgTaskState 与标题正则加入 ~VERIFY~，并把原生指令规范值改为 ~#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED~ 且校验清单指令与关键字集合一致；在 ~src/core/org-task-graph-store.ts~ 的状态白名单与 ~src/core/org-task-execution.ts~ 的叶状态汇聚中把 ~VERIFY~ 视为未结束并排除出可启动集合。
-*** Acceptance Criteria
-~tspec task list --json~ 能返回 ~VERIFY~ 状态；含未知关键字、空关键字列表、重复声明或位于首个标题之后的 ~#+TODO:~ 指令被拒绝并报告源行号，省略 ~VERIFY~ 的旧指令仍可读取；~VERIFY~ 叶既不进入 ~task next --runnable --json~ 的可启动集合也不进入可续做集合，父任务物化为 ~DOING~；~pnpm exec vitest run test/core/org-task-execution.test.ts test/core/org-task-graph-store.test.ts~ 与 ~pnpm exec tsc --noEmit~ 通过。
+在 ~src/core/parsers/org-tasks.ts~ 的 OrgTaskState 与标题正则加入 ~VERIFY~，并把原生指令规范值改为 ~#+TODO: TODO DOING VERIFY WAITING ABORTED | DONE CANCELLED~ 且校验清单指令与关键字集合一致；在 ~src/core/org-task-graph-store.ts~ 的状态白名单与 ~src/core/org-task-execution.ts~ 的叶状态汇聚中把 ~VERIFY~ 视为未结束并排除出可启动集合。
+*** Criteria
+**** 待验收叶的读取与调度
+~tspec task tree --change <name> --json~ 能返回 ~VERIFY~ 状态；含未知关键字、空关键字列表、重复声明或位于首个标题之后的 ~#+TODO:~ 指令被拒绝并报告源行号，省略 ~VERIFY~ 的旧指令仍可读取；~VERIFY~ 叶既不进入 ~task next --runnable --json~ 的可启动集合也不进入可续做集合，父任务物化为 ~DOING~；~pnpm exec vitest run test/core/org-task-execution.test.ts test/core/org-task-graph-store.test.ts~ 与 ~pnpm exec tsc --noEmit~ 通过。
+**** 子树验收与状态保留
+验证 ~Scenario: 开始任务前检查粒度和输入~、~Scenario: 拆分后整体验收与历史分离~。对照停工前后及拆分后的执行图，检查新叶独立验收、旧证据归属及强制结构修改不改下游实际状态。
 ** TODO 统一 verifier 验收角色并改写角色契约卡
 :PROPERTIES:
 :ID: 70551d7c-ef7f-4e27-9bc5-d9ae3f31d56a
 :FILES: src/commands/workflow/role-contract.ts
 :END:
 在 ~src/commands/workflow/role-contract.ts~ 中只保留 ~solo~、~planner~、~executor~、~verifier~ 四个角色，改写契约卡：~executor~ 只能调用 ~task submit~，~verifier~ 与 ~planner~ 可调用 ~task accept~ 或 ~task reject~，~verifier~ 只读复核业务源码与测试，全部契约卡不再出现 ~task done~。
-*** Acceptance Criteria
-~tspec task next --start --role verifier --json~ 返回 ~verifier~ 的 5 至 10 行契约卡并包含 ~task accept~ 与 ~task reject~；传入非法 ~--role~ 值时被拒绝并列出合法角色枚举；~executor~ 契约卡允许 ~task submit~ 并禁止 ~task accept~、~task reject~、~task evidence~、~task abort~、~task reopen~；所有契约卡不再包含 ~task done~；~pnpm exec vitest run test/commands/org-task-editing.test.ts test/commands/apply-instructions-tasks.test.ts~ 与 ~pnpm exec tsc --noEmit~ 通过。
+*** Criteria
+**** 验收职责与角色契约
+~tspec task next --start --change <name> --role verifier --json~ 返回 ~verifier~ 的 5 至 10 行契约卡并包含 ~task accept~ 与 ~task reject~；传入非法 ~--role~ 值时被拒绝并列出合法角色枚举；~executor~ 契约卡允许 ~task submit~ 并禁止 ~task accept~、~task reject~、~task evidence~、~task abort~、~task reopen~；所有契约卡不再包含 ~task done~；~pnpm exec vitest run test/commands/org-task-editing.test.ts test/commands/apply-instructions-tasks.test.ts~ 与 ~pnpm exec tsc --noEmit~ 通过。
 ** TODO 实现 submit/accept/reject 转移与记录者校验
 :PROPERTIES:
 :ID: 6404045a-d344-4620-bf5b-0b2563c3b16f
 :DEPENDS_ON: 4ff841b8-ee71-45f5-aa1d-ed88ffc08e24
 :FILES: src/core/org-task-editor.ts,src/core/org-task-evidence.ts
 :END:
-在 ~src/core/org-task-editor.ts~ 新增 ~DOING→VERIFY~ 的 ~submit~、~VERIFY→DONE~ 的 ~accept~、~VERIFY→DOING~ 的 ~reject~ 变更并删除 ~done~ 变更，同步 ~NATIVE_STATE_DIRECTIVE~；~reopen~、~cancel~、~abort~ 把 ~VERIFY~ 视为未完成叶。在 ~src/core/org-task-evidence.ts~ 校验 ~:RECORDER:~ 非空且不等于任务 ~:DRIVER:~，任务缺 ~:DRIVER:~ 时拒绝提交、验收与打回，~reject~ 必带非空原因并追加绑定当前 ~CRITERIA_SHA256~ 的 ~fail~ 记录使旧 ~pass~ 失效。
-*** Acceptance Criteria
-状态机每个 state × event 只有唯一结果：~TODO~、~DOING~、~WAITING~、~DONE~、~CANCELLED~、~ABORTED~ 调用 ~accept~ 均被拒且文件字节不变；~DOING~ 经 ~submit~ 原子改为 ~VERIFY~ 且不写证据；~VERIFY~ 经 ~accept~ 与不同于 ~:DRIVER:~ 的 ~--recorder~ 在一次写入中追加 ~pass~ 记录并改为 ~DONE~；~reject~ 缺原因、~--recorder~ 缺失或等于 ~:DRIVER:~、任务缺 ~:DRIVER:~ 时拒绝且不落盘；打回后旧 ~pass~ 不再放行。~pnpm exec vitest run test/core/org-task-editor.test.ts test/core/org-task-evidence.test.ts~ 与 ~pnpm exec tsc --noEmit~ 通过。
+在 ~src/core/org-task-editor.ts~ 新增 ~DOING→VERIFY~ 的 ~submit~、~VERIFY→DONE~ 的 ~accept~、~VERIFY→DOING~ 的 ~reject~ 变更并删除 ~done~ 变更，同步 ~NATIVE_STATE_DIRECTIVE~；~reopen~、~cancel~、~abort~ 把 ~VERIFY~ 视为未完成叶。在 ~src/core/org-task-evidence.ts~ 校验 Core 认证来源、独立记录者、Criterion 引用和送验快照；任务缺 ~:DRIVER:~ 时拒绝提交，~reject~ 必带 Criterion selector 和非空原因并追加绑定失败 Criterion 和送验快照的裁决，使旧通过失效。
+*** Criteria
+**** 送验及签核状态转换
+状态机每个 state × event 只有唯一结果：~TODO~、~DOING~、~WAITING~、~DONE~、~CANCELLED~、~ABORTED~ 调用 ~accept~ 均被拒且文件字节不变；~DOING~ 经 ~submit~ 原子改为 ~VERIFY~ 且不写裁决；~VERIFY~ 在全部 Criterion 通过后由 Core 授权会话 ~accept~ 自动改为 ~DONE~；~reject~ 缺 Criterion selector、缺原因、调用会话缺少独立验收授权或任务缺 ~:DRIVER:~ 时拒绝且不落盘；打回后旧通过不再放行。~pnpm exec vitest run test/core/org-task-editor.test.ts test/core/org-task-evidence.test.ts~ 与 ~pnpm exec tsc --noEmit~ 通过。
 ** TODO 任务图渲染呈现 VERIFY 状态
 :PROPERTIES:
 :ID: 0c17c0e3-b45a-445c-9bf7-57f8d191b77d
@@ -40,26 +45,29 @@
 :FILES: src/core/org-task-graph-svg.ts,src/core/org-task-graph-mermaid.ts,src/core/templates/task-graph-html.ts
 :END:
 在 ~src/core/org-task-graph-svg.ts~、~src/core/org-task-graph-mermaid.ts~ 与 ~src/core/templates/task-graph-html.ts~ 的状态顺序、标签、图例与样式中加入 ~VERIFY~，按未结束节点渲染。
-*** Acceptance Criteria
-含 ~VERIFY~ 叶任务的清单在 ~task graph --format mermaid~、SVG 与 HTML 输出中都有独立的 ~VERIFY~ 标签与样式，与 ~DOING~、~DONE~ 可区分，节点状态取自同一份清单快照；~pnpm exec vitest run test/core/org-task-graph-svg.test.ts test/core/org-task-graph-html.test.ts test/core/org-task-graph.test.ts~ 与 ~pnpm exec tsc --noEmit~ 通过。
+*** Criteria
+**** 待验收状态的图形呈现
+含 ~VERIFY~ 叶任务的清单在内部任务图只读接口、SVG 与 HTML 投影中都有独立的 ~VERIFY~ 标签与样式，与 ~DOING~、~DONE~ 可区分，节点状态取自同一份清单快照；~pnpm exec vitest run test/core/org-task-graph-svg.test.ts test/core/org-task-graph-html.test.ts test/core/org-task-graph.test.ts~ 与 ~pnpm exec tsc --noEmit~ 通过。
 ** TODO 更新 schema 与任务模板说明
 :PROPERTIES:
 :ID: 81793b40-4cd3-4118-8ee9-772ca29d3c53
 :DEPENDS_ON: 4ff841b8-ee71-45f5-aa1d-ed88ffc08e24
 :FILES: schemas/spec-driven-org/schema.yaml,schemas/spec-driven-org/templates/tasks.org
 :END:
-在 ~schemas/spec-driven-org/schema.yaml~ 与 ~schemas/spec-driven-org/templates/tasks.org~ 把原生指令示例改为 ~#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED~，把“不要标 ~DONE~”与 ~task next --start~ 的指引改为提交验收与独立验收，并在 ~:DRIVER:~ 说明中写明验收记录者必须与实现者不同。
-*** Acceptance Criteria
-~schemas/spec-driven-org/schema.yaml~ 不再出现旧指令与 ~task done~ 指引，新增 ~task submit~、~task accept~、~task reject~ 与 ~:RECORDER:~ 不同于 ~:DRIVER:~ 的说明；~schemas/spec-driven-org/templates/tasks.org~ 与指令示例一致；~pnpm exec vitest run test/core/templates/schema-template-contract.test.ts~ 通过。
+在 ~schemas/spec-driven-org/schema.yaml~ 与 ~schemas/spec-driven-org/templates/tasks.org~ 把原生指令示例改为 ~#+TODO: TODO DOING VERIFY WAITING ABORTED | DONE CANCELLED~，把“不要标 ~DONE~”与 ~task next --start~ 的指引改为提交验收与独立验收，并在 ~:DRIVER:~ 说明中写明验收记录者必须与实现者不同。
+*** Criteria
+**** 任务模板与原生指令一致性
+~schemas/spec-driven-org/schema.yaml~ 不再出现旧指令与 ~task done~ 指引，新增 ~task submit~、~task accept~、~task reject~ 与 Core 绑定独立记录者的说明；~schemas/spec-driven-org/templates/tasks.org~ 与指令示例一致；~pnpm exec vitest run test/core/templates/schema-template-contract.test.ts~ 通过。
 ** TODO CLI 增加 submit/accept/reject 并删除 task done
 :PROPERTIES:
 :ID: 3ac45327-ecd2-46b3-a53a-cbb399652e52
 :DEPENDS_ON: 6404045a-d344-4620-bf5b-0b2563c3b16f, 70551d7c-ef7f-4e27-9bc5-d9ae3f31d56a
 :FILES: src/commands/task.ts,src/cli/commands/task.ts,src/core/completions/command-registry.ts
 :END:
-在 ~src/commands/task.ts~、~src/cli/commands/task.ts~ 与 ~src/core/completions/command-registry.ts~ 注册 ~task submit~、~task accept --recorder~、~task reject --reason --recorder~，删除 ~task done~ 及旧选项；~--json~ 输出状态与记录者字段，~task submit~ 成功与直接完成被拒时输出一行独立验收提醒。
-*** Acceptance Criteria
-~tspec task submit~、~tspec task accept~、~tspec task reject~ 在临时 change 上可用并支持 ~--json~ 与 ~--change~；~tspec task done~ 报错并指明替代命令；成功进入 ~VERIFY~ 与被拒的直接完成输出中有一行提醒，说明须由不同于 ~:DRIVER:~ 的独立验收者核查且运行期由 ~torcho-core~ 强制执行；补全注册表不再含 ~task done~ 且包含三条新命令与 ~--recorder~、~--reason~；~pnpm exec vitest run test/core/completions/command-registry.test.ts~ 与 ~pnpm exec tsc --noEmit~ 通过。
+在 ~src/commands/task.ts~、~src/cli/commands/task.ts~ 与 ~src/core/completions/command-registry.ts~ 注册 ~task submit~、~task accept~、~task reject --criterion --reason~，删除 ~task done~、~--recorder~ 与 ~--attempt~ 及旧选项；~--json~ 输出状态与待判结果，~task submit~ 成功与直接完成被拒时输出一行独立验收提醒。
+*** Criteria
+**** 命令注册与退役行为
+~tspec task submit~、~tspec task accept~、~tspec task reject --criterion <slug> --reason <text>~ 在临时 change 上可用并支持 ~--json~ 与 ~--change~；~tspec task done~ 作为未知命令拒绝；成功进入 ~VERIFY~ 与被拒的直接完成输出中有一行提醒，说明待判项须由 Core 授权的独立记录者核查；补全注册表不再含 ~task done~、~--recorder~ 或 ~--attempt~，且包含三条新命令、~--criterion~ 与 ~--reason~；~pnpm exec vitest run test/core/completions/command-registry.test.ts~ 与 ~pnpm exec tsc --noEmit~ 通过。
 ** TODO 补全单测与 CLI 端到端测试
 :PROPERTIES:
 :ID: a2ec22ad-79c3-46df-973a-c5baf2c10eb9
@@ -67,16 +75,18 @@
 :FILES: test/core/org-task-verify-state.test.ts,test/core/org-task-editor.test.ts,test/core/org-task-evidence.test.ts,test/cli-e2e/org-task-editing.test.ts
 :END:
 新增与更新 ~test/core/org-task-verify-state.test.ts~、~test/core/org-task-editor.test.ts~、~test/core/org-task-evidence.test.ts~ 与 ~test/cli-e2e/org-task-editing.test.ts~ 的用例，覆盖状态机每个 state × event、记录者校验、打回失效旧证据、提醒行、CRLF 与 BOM、Windows 子目录与共享 store 路径。
-*** Acceptance Criteria
-用例覆盖 ~submit~、~accept~、~reject~ 的全部合法与非法来源状态、~:DRIVER:~ 与 ~:RECORDER:~ 的组合、~task done~ 已删除、提醒行只在指定场景出现；~pnpm exec vitest run test/core/org-task-verify-state.test.ts test/core/org-task-editor.test.ts test/core/org-task-evidence.test.ts test/cli-e2e/org-task-editing.test.ts~ 全部通过，期望路径用 ~path.join~ 构造。
+*** Criteria
+**** 验收流程端到端覆盖
+用例覆盖 ~submit~、~accept~、~reject~ 的全部合法与非法来源状态、Core 授权与交付主体的组合、~task done~ 已删除、自报记录者入口已删除、提醒行只在指定场景出现；~pnpm exec vitest run test/core/org-task-verify-state.test.ts test/core/org-task-editor.test.ts test/core/org-task-evidence.test.ts test/cli-e2e/org-task-editing.test.ts~ 全部通过，期望路径用 ~path.join~ 构造。
 ** TODO 文档更新为新状态与命令面
 :PROPERTIES:
 :ID: 84a4725b-7aec-49d5-b69b-6ef46f1055ea
 :DEPENDS_ON: 3ac45327-ecd2-46b3-a53a-cbb399652e52
 :FILES: docs/cli.md,docs-lab/reference/cli.md
 :END:
-在 ~docs/cli.md~ 与 ~docs-lab/reference/cli.md~ 删除 ~task done~ 条目，记录 ~task submit~、~task accept --recorder~、~task reject --reason --recorder~、独立验收提醒行，以及 ~tspec~ 只做结构校验、主体强制由 ~torcho-core~ 完成的边界。
-*** Acceptance Criteria
+在 ~docs/cli.md~ 与 ~docs-lab/reference/cli.md~ 删除 ~task done~、~--recorder~ 与 ~--attempt~ 条目，记录 ~task submit~、~task accept~、~task reject --criterion --reason~、独立验收提醒行，以及 ~tspec~ 只做结构校验、主体强制由 ~torcho-core~ 完成的边界。
+*** Criteria
+**** 文档示例与帮助一致性
 两处文档都列出三条新命令与两个选项，说明提醒行与运行期强制边界，并且不再把 ~task done~ 描述为可用命令；文档中的状态流转写作 ~TODO → DOING → VERIFY → DONE~ 且打回回到 ~DOING~。
 ** TODO 独立复跑并记录验收证据
 :PROPERTIES:
@@ -84,8 +94,9 @@
 :DEPENDS_ON: a2ec22ad-79c3-46df-973a-c5baf2c10eb9, 84a4725b-7aec-49d5-b69b-6ef46f1055ea
 :END:
 由不同于实现者的验收者复跑类型检查、构建与任务测试，把命令与结果作为证据写到本任务，再用 ~tspec task accept~ 收口。
-*** Acceptance Criteria
-~pnpm exec tsc --noEmit~、~pnpm build~、~pnpm exec vitest run test/core/org-task-verify-state.test.ts test/core/org-task-editor.test.ts test/core/org-task-evidence.test.ts test/cli-e2e/org-task-editing.test.ts~ 与 ~PATH="/opt/homebrew/bin:$PATH" tspec change validate task-verify-state --strict --full~ 全部通过；~tspec task graph --change task-verify-state~ 输出 ~Diagnostics: none~；证据由不同于 ~:DRIVER:~ 的 ~:RECORDER:~ 记录后任务标为 ~DONE~。
+*** Criteria
+**** 独立复跑记录
+~pnpm exec tsc --noEmit~、~pnpm build~、~pnpm exec vitest run test/core/org-task-verify-state.test.ts test/core/org-task-editor.test.ts test/core/org-task-evidence.test.ts test/cli-e2e/org-task-editing.test.ts~ 与 ~tspec change validate task-verify-state --strict --no-cache~ 全部通过；~tspec task tree --change task-verify-state --json~ 无解析诊断；认证记录由 Core 绑定的独立主体写入后任务标为 ~DONE~。
 * TODO torcho-core 侧：运行期主体强制与验收联动
 :PROPERTIES:
 :ID: 39bc7e7b-8d09-40f7-b118-9da9cb0e33cc
@@ -97,7 +108,8 @@
 :DEPENDS_ON: 3ac45327-ecd2-46b3-a53a-cbb399652e52
 :END:
 在 torcho-core 仓库的派发与状态观察路径登记认领任务的 ~driver_principal~，并保证任务写入的 ~:DRIVER:~ 取自该 principal；观察到叶任务为 ~VERIFY~ 时创建独立验收工作项，只通知或指派与 ~driver_principal~ 不同的验收者 principal，并让 ~VERIFY~ 不进入派发候选。
-*** Acceptance Criteria
+*** Criteria
+**** 运行主体与验收工作项绑定
 认领 ~TODO~ 任务时任务上的 ~:DRIVER:~ 与登记的 ~driver_principal~ 一致；任务进入 ~VERIFY~ 后后台创建独立验收工作项且验收者 principal 不等于 ~driver_principal~；~VERIFY~ 任务不出现在派发候选中；torcho-core 读取含 ~VERIFY~ 的任务状态不报未知状态，旧版关闭白名单遇到 ~VERIFY~ 时显式失败。
 ** TODO 授权层拒绝自验与实现者直标完成
 :PROPERTIES:
@@ -105,21 +117,24 @@
 :DEPENDS_ON: d14331eb-55bb-4824-adcf-e9020f18fa96
 :END:
 在 torcho-core 的授权路径 ~authority.rs~ 对验收动作校验 ~verifier_principal != driver_principal~，并对 ~driver_principal~ 发起的验收通过或直标完成返回已有的 ~KIND_SELF_VERIFICATION_DENIED~，不调用 ~tspec~、不写文件。
-*** Acceptance Criteria
+*** Criteria
+**** 实现者自验拦截
 同一 principal 既实现又发起 ~accept~ 或 ~reject~ 时返回 ~KIND_SELF_VERIFICATION_DENIED~ 且任务文件字节不变；~driver_principal~ 发起完成请求时同样被拒；不同 principal 的验收请求被放行并进入 ~tspec~ 调用阶段；拒绝原因码复用既有常量而非新增字符串。
 ** TODO 验收结果驱动状态流转与显式重派
 :PROPERTIES:
 :ID: 72f7e3bf-3a84-4590-bf10-d658334b40d0
 :DEPENDS_ON: 4fcae38f-83e6-4d74-a7bc-3988a086c6d9
 :END:
-验收通过时 torcho-core 以验收者身份调用 ~tspec task accept --recorder <verifier>~，打回时调用 ~tspec task reject --reason <text> --recorder <verifier>~；打回后任务留在 ~DOING~，重新派发必须由显式动作发起。
-*** Acceptance Criteria
-验收通过后任务标题为 ~DONE~ 且新增记录的 ~:RECORDER:~ 等于验收者 principal；打回后标题为 ~DOING~ 且追加带非空原因的 ~fail~ 记录；打回后的 ~DOING~ 任务在没有显式重派动作时不被后台自动重新派发。
+验收通过时 torcho-core 以已认证验收会话调用 ~tspec task accept~，打回时调用 ~tspec task reject --criterion <slug> --reason <text>~；打回后任务留在 ~DOING~，重新派发必须由显式动作发起。
+*** Criteria
+**** 验收结果与重派行为
+验收通过后任务标题为 ~DONE~ 且认证记录的主体来自已授权验收会话；打回后标题为 ~DOING~ 且追加带非空原因的失败裁决；打回后的 ~DOING~ 任务在没有显式重派动作时不被后台自动重新派发。
 ** TODO torcho-core 契约测试覆盖主体边界
 :PROPERTIES:
 :ID: a70ec714-1be7-49b1-98cc-28ca3710f727
 :DEPENDS_ON: 72f7e3bf-3a84-4590-bf10-d658334b40d0
 :END:
 为 torcho-core 侧的主体登记、~VERIFY~ 观察、授权拒绝与结果驱动流转补集成测试，并在报告中附命令与输出。
-*** Acceptance Criteria
+*** Criteria
+**** 跨服务身份隔离
 测试覆盖自验拒绝、实现者直标完成拒绝、~:DRIVER:~ 缺失任务的提交与验收拒绝、对已打回任务重复验收、打回后显式重派四条路径且全部通过；报告给出运行的测试命令与通过数量。

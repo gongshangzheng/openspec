@@ -1,0 +1,20 @@
+#+TITLE: Tasks
+#+STARTUP: num
+#+TSPEC_TASK_MODEL: leaf-v1
+#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
+
+* TODO HYP 状态机与独立结算
+:PROPERTIES:
+:ID: 51d741d3-5cbc-48d2-b78c-a6d6dfcfd5b2
+:END:
+实现 HYP researching/open/testing/终态/deferred 迁移、依据 guard、独立 JUDGMENT guard 和拒绝诊断。
+** Criterion
+验证 ~HYP 生命周期与独立判断~ 全部场景；确认 open 回 researching、未列出组合拒绝、inconclusive 是终态、无有效实验或判断不能 confirmed/refuted。
+* TODO EXP 四闸与单变量执行
+:PROPERTIES:
+:ID: 617c3d62-adb8-4415-a7f8-e02351b54b86
+:DEPENDS_ON: 51d741d3-5cbc-48d2-b78c-a6d6dfcfd5b2
+:END:
+实现 EXP planned/running/completed/aborted/archived 迁移、四闸结构化核验、单变量控制和异常 OBS JUDGMENT 复核边界。
+** Criterion
+验证 ~EXP 生命周期、归档与失败~、~单变量控制与四道闸~ 与 ~异常 OBS 先复核~ 全部场景；用音频注意力计划验证 running 归档不能结算结论、多变量拒绝、四类闸失败码和四闸不授予权限。

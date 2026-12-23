@@ -6,22 +6,32 @@
 
 * ADDED Requirements
 
-** Requirement: 任务只读命令收敛为 next、tree、show
+** Requirement: 任务只读命令收敛为 next、tree、list、show
 
-面向模型的任务树读取入口 SHALL 只包含 ~tspec task next~、~tspec task tree [id] [--depth <n>]~ 与 ~tspec task show <id>~。~tspec task list~、~tspec task current~ 与 ~tspec task graph~ SHALL 作为未知子命令被拒绝且不写入任何文件。~tspec task ready~、~tspec task check-id~ 与 ~tspec task model~ 是交付校验命令，不属于任务树读取入口。
+面向模型的任务树读取入口 SHALL 包含 ~tspec task next~、~tspec task tree [id] [--depth <n>]~、~tspec task list <task> --change <change> --sections criteria,evidences~ 与 ~tspec task show <id>~。旧的无选择器全局任务枚举、~tspec task current~ 与 ~tspec task graph~ SHALL 作为未知用法或未知子命令被拒绝且不写入任何文件。~tspec task ready~、~tspec task check-id~ 与 ~tspec task model~ 是交付校验命令，不属于任务树读取入口。
 
-*** Scenario: list、current 与 graph 被拒绝
+*** Scenario: current 与 graph 被拒绝
 - *GIVEN* 一个含 ~tasks.org~ 的变更
-- *WHEN* 用户执行 ~tspec task list --change <name>~、~tspec task current --change <name>~ 或 ~tspec task graph --change <name>~
-- *THEN* CLI 以非零状态退出并报告未知命令，~tasks.org~ 字节不变
+- *WHEN* 用户执行 ~tspec task list~、~tspec task current --change <name>~ 或 ~tspec task graph --change <name>~
+- *THEN* CLI 以非零状态退出并报告未知命令或用法错误，~tasks.org~ 字节不变；带任务选择器和必要 sections 的 ~task list~ 按 Criterion/Evidence 契约继续可用
 
 *** Scenario: 任务只读入口帮助
 - *WHEN* 用户执行 ~tspec task --help~
-- *THEN* 只读子命令清单只含 ~next~、~tree~、~show~，不含 ~list~、~current~、~graph~
+- *THEN* 只读子命令清单含 ~next~、~tree~、按任务的 ~list~ 与 ~show~，不含 ~current~ 或 ~graph~
+
+*** Scenario: 缺选择器或 sections 报用法错误
+- *WHEN* 用户执行 ~tspec task list --change <name>~ 或 ~tspec task list <task> --change <name>~
+- *THEN* CLI 以非零状态报告缺失任务选择器或必要 sections；该错误不把全局枚举恢复为合法入口
 
 ** Requirement: task tree 的深度与子树范围
 
 ~tspec task tree [id] [--depth <n>]~ SHALL 按文档树读取任务并以顶层为默认范围。省略 ~--depth~ 时深度 SHALL 为 ~1~，只显示所选根的当前层；~--depth <n>~ SHALL 接受正整数并按层展开到第 ~n~ 层。传入 ~<id>~ 时 SHALL 只读取该任务为根的子树，其他分支不出现；省略 ~<id>~ 时 SHALL 列出全部顶层任务。输出 SHALL 为只读，不修改 ~tasks.org~ 或仓内图缓存。
+
+~task tree --tag <slug>~ SHALL 仅在指定范围及深度内返回显式持有该标签的可见任务，保留层级定位。标签、依赖的专用列表归 ~task-split-and-dynamic-dependencies~，不恢复全局任务枚举。可启动性与有效交付须按当前成员计算。
+
+*** Scenario: 标签筛选遵守子树深度与可见性
+- *WHEN* 对有标签的父任务、无标签子项、同标签的深层叶和不可见分支执行 ~tspec task tree --tag gpu --depth 3 --change audio-attention~
+- *THEN* 只返回可见范围内显式匹配的父节点和深层叶，保留层级，不把中间无标签节点作为成员；收窄深度时不越界
 
 *** Scenario: 默认顶层列表
 - *GIVEN* 含顶层任务与子任务的 ~tasks.org~
@@ -42,18 +52,50 @@
 - *WHEN* 用户执行 ~tspec task tree --depth 0 --change <name>~ 或传入不存在或歧义的选择器
 - *THEN* CLI 以非零状态退出并给出原因，不写入文件
 
+** Requirement: 任务查询只展示当前授权视图
+
+任务读取命令 SHALL 保持各自已有输出范围，MUST NOT 记录观察游标、补发前次操作的计数变化、返回额外属性抽屉或产生队列消息。任务树的显示过滤 SHALL 不改变同一授权范围的变更统计。
+
+*** Scenario: 写入后的重复查询不补发变化
+- *WHEN* 拆分成功后先按深度或标签查树，再重复查询 ~task next --runnable~、~task list~、~task show~ 及变更摘要
+- *THEN* 树与条目只返回所选范围，变更摘要按完整可见图统计，可启动数与相同范围的可启动集合一致；各次均无历史差值、额外通知或观察记录
+
 ** Requirement: 模型侧短句柄与短 ID 选择器
 
-任务读取命令 ~task tree~、~task next~ 与 ~task show~ 的默认文本与 ~--json~ 输出 SHALL 使用文档位置句柄（如 ~1.2~）与短 ID，不出现 36 字符完整 UUID。短 ID SHALL 是任务 Org ~:ID:~ 在变更内唯一的最短前缀，至少 8 个字符；同前缀冲突时 SHALL 按确定规则延长到唯一。完整 UUID SHALL 只在显式 ~--full~ 输出或 Org 源文件中出现。~task tree~、~task show~ 等接受位置参数选择器的任务命令 SHALL 接受位置句柄、短 ID（可带 ~id:~ 前缀）与完整 ~id:<uuid>~；~task next~ 不接收位置参数，其输出沿用短句柄与短 ID；歧义短前缀 SHALL 以非零状态拒绝并列出候选句柄。任务持久身份 SHALL 仍是 Org ~:ID:~ 中的完整 UUID，短句柄与短 ID 不写入 ~tasks.org~。
+任务读取命令 ~task tree~、~task list~、~task next~ 与 ~task show~ SHALL 显式要求 ~--change~，默认文本与 ~--json~ 输出 SHALL 使用持久稳定句柄，不使用文档位置号承载身份，不出现 36 字符完整 UUID。稳定句柄 SHALL 保存在任务 ~:PROPERTIES:~ 抽屉的 ~:HANDLE:~ 属性，是 Change 内唯一的语义 slug；~task create~ 与 ~task edit~ SHALL 生成或校验该属性，冲突时以 UUID 派生稳定词并在同一写锁内原子占用。句柄在重排、层级移动和标题改名后不变；已删除或已退役任务的句柄 SHALL NOT 分配给新任务。
 
 *** Scenario: 默认输出不含完整 UUID
 - *GIVEN* 含 36 字符 ~:ID:~ 的 ~tasks.org~
 - *WHEN* 用户执行 ~tspec task tree --change <name> --json~ 或 ~tspec task show <handle> --change <name> --json~
-- *THEN* 输出含位置句柄与至少 8 字符的短 ID，不出现完整 36 字符 UUID；传入 ~--full~ 时完整 UUID 可见
+- *THEN* 输出含 ~:HANDLE:~ 持久句柄，不把 ~id~ 字段填成短前缀，也不出现完整 36 字符 UUID；追加传入 ~--full~ 时命令以未知选项非零退出
+
+*** Scenario: 重排与改名后句柄不变
+- *GIVEN* 任务初始 ~:HANDLE:~ 为 ~parser-timeout~
+- *WHEN* 该任务被重排、移动层级或修改标题后再次读取
+- *THEN* ~task tree~ 与 ~task show parser-timeout --change <name>~ 仍解析到同一 Org ~:ID:~，位置号变化不改变句柄身份
+
+*** Scenario: 缺少显式 change 参数时拒绝猜测
+- *WHEN* 用户执行 ~tspec task tree~、~tspec task next~ 或 ~tspec task show <handle>~ 而未传 ~--change~
+- *THEN* 命令以非零状态退出并返回一条补好 ~--change <name>~ 占位的修复提示，不猜测唯一活跃 Change
+
+*** Scenario: 创建与编辑生成 Change 内唯一句柄
+- *GIVEN* 一个 Change 内不存在 ~parser-timeout~ 句柄
+- *WHEN* 用户创建或编辑任务并请求该语义句柄，或两个任务在同一写锁内竞争同一句柄
+- *THEN* 首个任务持久保存 ~:HANDLE: parser-timeout~，后继冲突任务获得 UUID 派生的稳定后缀；两个句柄在 Change 内唯一，其他 Change 可使用同名句柄
+
+*** Scenario: 既有任务缺少 HANDLE 时诊断并要求迁移
+- *GIVEN* 既有 ~tasks.org~ 中某任务没有 ~:HANDLE:~ 属性
+- *WHEN* 用户执行 ~tspec task tree --change <name>~ 或 ~tspec task show <selector> --change <name>~
+- *THEN* 命令以非零状态退出并报告任务 ~:ID:~、缺失属性和显式迁移指引，不回退到位置号，也不在读取时静默补写
+
+*** Scenario: 句柄冲突原子消歧
+- *GIVEN* 两个并发写请求在同一 Change 内申请相同语义句柄
+- *WHEN* 两个请求竞争写入
+- *THEN* 只有一个请求获得原句柄，另一个在重读后取得 UUID 派生后缀；不得出现重复 ~:HANDLE:~，失败请求不留下半写任务
 
 *** Scenario: 短句柄与短 ID 解析
-- *GIVEN* 一个位置为 ~1.2~ 且短 ID 前缀为 ~abcdef12~ 的任务
-- *WHEN* 用户分别执行 ~tspec task show 1.2 --change <name> --json~、~tspec task show abcdef12 --change <name> --json~ 与 ~tspec task show id:abcdef12 --change <name> --json~
+- *GIVEN* 一个持久句柄为 ~parser-timeout~ 且短 ID 前缀为 ~abcdef12~ 的任务
+- *WHEN* 用户分别执行 ~tspec task show parser-timeout --change <name> --json~、~tspec task show abcdef12 --change <name> --json~ 与 ~tspec task show id:abcdef12 --change <name> --json~
 - *THEN* 三个选择器解析到同一任务并输出相同句柄
 
 *** Scenario: 歧义短前缀被拒绝
@@ -64,7 +106,16 @@
 *** Scenario: task next 使用短标识
 - *GIVEN* 存在可推进的叶任务
 - *WHEN* 用户执行 ~tspec task next --change <name> --json~
-- *THEN* 输出的任务标识使用位置句柄与短 ID，不出现完整 UUID
+- *THEN* 输出的任务标识使用 ~:HANDLE:~ 持久句柄与短 ID，不出现完整 UUID
+
+** Requirement: 短 ID 选择器与完整 UUID 边界
+
+短 ID SHALL 是任务 Org ~:ID:~ 在变更内唯一的最短前缀，至少 8 个字符，只用于消歧诊断；同前缀冲突时按确定规则延长到唯一。完整 UUID SHALL 只在内部只读数据接口、显式 ~id:<uuid>~ 选择器输入或 Org 源文件中出现，模型读取输出 SHALL NOT 暴露完整 UUID。~task tree~、~task list~、~task show~ 等接受位置参数选择器的任务命令 SHALL 接受稳定句柄、短 ID（可带 ~id:~ 前缀）与完整 ~id:<uuid>~；~task next~ 不接收位置参数，其输出使用稳定句柄；歧义短前缀 SHALL 以非零状态拒绝并列出候选句柄。
+
+*** Scenario: 短 ID 可解析而模型输出仍不暴露完整 UUID
+- *GIVEN* 一个任务有唯一短 ID 前缀 ~abcdef12~ 和完整 Org ~:ID:~
+- *WHEN* 用户执行 ~tspec task show abcdef12 --change <name> --json~ 或显式传入 ~id:<完整 UUID>~
+- *THEN* 两个选择器解析到同一任务；模型输出仍使用 ~:HANDLE:~ 和短 ID，内部只读接口返回完整 ~:ID:~
 
 ** Requirement: 任务图内部只读数据接口
 

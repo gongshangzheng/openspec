@@ -5,6 +5,18 @@
 定义单一 ~tspec~ skill 入口、当前有效的命令与选项面、已退役命令与 flag 的拒绝，以及稳定的 CLI 与 JSON 输出契约。
 
 * ADDED Requirements
+
+** Requirement: 实体域与动词的目标数量
+
+系统 SHALL 使用单数实体域和 ~list~ 集合动词。每个动词 SHALL 显式声明支持的目标数量、输入形式和失败语义。未声明批量的动作只接受一项。批量入口 MUST NOT 通过复数实体域、通用 ~batch~ 或兼容别名提供。~--json~ 只控制输出。
+
+*** Scenario: 集合名与命令作用域独立
+- *WHEN* 在帮助和补全中查找变更、任务及任务内的验收条目
+- *THEN* 只出现 ~change~、~task~ 等单数实体域，~task list train-model --change audio-sync --sections criteria,evidences~ 仍按复数集合名列出标题，~changes~ 和 ~tasks~ 不作为命令注册
+
+*** Scenario: 单目标验收拒绝额外目标
+- *WHEN* 向 ~task submit~、~task accept~ 或 ~task reject~ 传入第二个任务
+- *THEN* 参数检查非零退出，不启动脚本、不派发、不写入任何任务或裁决
 ** Requirement: 单一 tspec skill 入口
 
 系统 SHALL 只维护并安装一个 ~tspec~ 工作流 skill（仓库内为 ~skills/tspec/SKILL.md~），作为创建、检查、修订、执行、决策与归档变更的唯一流程入口。旧的按动作拆分 skill（~opsx-apply~、~opsx-archive~、~opsx-bulk-archive~、~opsx-onboard~、~opsx-update~、~opsx-verify~、~specs-sync~）SHALL 不再作为有效契约出现。skill SHALL 要求每次 CLI 步骤后读取 ~next~ 并遵循，并在存在 pending 决策时暂停推进。
@@ -18,27 +30,38 @@
 - *WHEN* agent 按 ~tspec~ skill 执行下一步
 - *THEN* agent 按 ~next~ 指示行动，遇到 pending 决策时列出有限语义选项并调用 ~tspec decide~ 解析，不静默选择
 
-*** Scenario: skill 在 quick 实现前指引现有入口
-- *GIVEN* ~tspec change quick~ 仍为 planned 契约
-- *WHEN* agent 读取 ~skills/tspec/SKILL.md~ 并需要创建轻量 Change
-- *THEN* skill 标注 ~change quick~ 尚未实现并指引使用现有 ~tspec new change <name>~ 流程，不指示 agent 调用不存在的命令
-
 ** Requirement: 当前命令面
 
-系统 SHALL 提供当前命令面：~version~、~init~、~update~、~install~、~sync~、~archive~、~spec~（~list~、~show~、~validate~、~search~）、~change~（~list~、~show~、~validate~）、~config~、~schema~（~which~、~validate~、~fork~、~init~）、~doctor~、~status~、~instructions~、~task~、~graph~、~decide~、~fsm~（~list~、~show~）、~templates~、~schemas~、~new change~；目标契约还规划 ~change quick~（尚未实现，实现前调用按未知命令拒绝，详见 ~change-lifecycle~）。
+系统 SHALL 提供当前命令面：~version~、~init~、~update~、~install~、~sync~、~spec~（~list~、~show~、~diff~、~validate~、~search~）、~change~（~new~、~list~、~show~、~validate~、~quick~、~activate~、~cancel~、~abort~、~reopen~、~archive~、~dependency~）、~config~、~schema~（~which~、~validate~、~fork~、~init~）、~doctor~、~instructions~、~task~、~graph~、~decide~、~fsm~（~list~、~show~）、~templates~、~schemas~。创建与快速路径分别由 ~change-new-template-contract~ 和 ~change-quick~ 定义。
 
 *** Scenario: 当前命令可用
 - *WHEN* 用户执行 ~tspec change list --json~、~tspec task ready --help~、~tspec fsm list --json~、~tspec decide --help~、~tspec graph --help~
 - *THEN* 命令正常执行或输出帮助并以 0 退出
 
-*** Scenario: 目标 change quick 在实现前被拒绝
-- *GIVEN* ~tspec change quick~ 尚未实现
-- *WHEN* 用户或 agent 在当前 CLI 执行 ~tspec change quick demo~
-- *THEN* CLI 以非零状态退出并报告未知命令，agent 改为使用现有 ~tspec new change demo~ 流程
-
 ** Requirement: 退役命令、flag 与配置字段的拒绝
 
-系统 SHALL 把已退役顶层命令 ~list~、~show~、~validate~、~view~、~completion~、~context~、~worktree~、~store~ 与已退役 flag ~config --scope~、~new change --initiative~、~new change --areas~、~--store-path~、~change show --requirements-only~、~change show --deltas-only~、~graph --format~、~graph --output~、~graph --json~、~task graph --serve~、~task --round~ 拒绝为未知命令或未知选项。配置字段 ~featureFlags~ 与 ~delivery~ 与 ~store~ 注册写 API SHALL 不再被接受或持久化。
+系统 SHALL 把已退役顶层命令 ~list~、~show~、~validate~、~view~、~completion~、~context~、~worktree~、~store~ 与已退役 flag ~config --scope~、~new change --initiative~、~new change --areas~、~--store-path~、~change show --requirements-only~、~change show --deltas-only~ 拒绝为未知命令或未知选项。
+
+*** Scenario: 旧顶层命令与旧 Change flag 被拒绝
+- *WHEN* 用户执行 ~tspec view~、~tspec completion~、~tspec config --scope project~ 或 ~tspec change show <name> --requirements-only~
+- *THEN* CLI 以非零状态退出并报告未知命令或未知选项，不产生写入
+
+** Requirement: 已退役任务与图展示面拒绝
+
+目标命令面 SHALL 拒绝 ~new change~、旧的无选择器任务枚举形态 ~task list~、~task current~、~task graph~、~task done~、读取面 ~--full~、~graph --format~、~graph --output~、~graph --json~、~task graph --serve~ 与 ~task --round~。~task list <task> --change <change> --sections criteria,evidences~ 不属于旧枚举语义；缺少任务选择器或必要 sections 时按用法错误拒绝。
+
+*** Scenario: 退役任务与图调用被拒绝
+- *WHEN* 用户执行 ~tspec new change <name>~、~tspec task list~、~tspec task graph~、~tspec task done~、~tspec task tree --full~ 或 ~tspec graph --json~
+- *THEN* CLI 以非零状态退出并报告未知命令或未知选项，不产生写入；~tspec task list <task> --change <name> --sections criteria,evidences~ 按其所属契约继续可用，缺任务选择器或 sections 只报告用法错误
+
+** Requirement: 已退役配置字段与注册写 API 拒绝
+
+配置字段 ~featureFlags~、~delivery~ 与 ~store~ 注册写 API SHALL 不再被接受或持久化。
+
+*** Scenario: 旧配置字段与注册写 API 不持久化
+- *GIVEN* 项目配置或调用输入包含 ~featureFlags~、~delivery~ 或调用 ~store~ 注册写 API
+- *WHEN* CLI 读取或处理该输入
+- *THEN* CLI 以非零状态退出并报告未知字段或 API，不更新持久化配置
 
 *** Scenario: 退役命令与 flag 被拒绝
 - *WHEN* 用户执行 ~tspec view~、~tspec completion~、~tspec config --scope project~、~tspec task graph --serve~ 或 ~tspec graph --json~
@@ -46,7 +69,7 @@
 
 ** Requirement: 稳定 JSON 输出与失败形态
 
-每个接受 ~--json~ 的命令 SHALL 在成功时按命令自身形状输出单个 JSON 文档，并在包含根信息时带 ~root~ 字段与下一步 ~next~ 字段。命令失败且指定 ~--json~ 时 SHALL 仍只向标准输出写入单个 JSON 文档，包含该命令的空形状与 ~status~ 数组，并以非零状态退出。人类可读失败输出 SHALL 在可用时包含修复提示行 ~Fix: ...~，工作流输出 SHALL 在可用时包含 ~Next: ...~ 行。
+每个接受 ~--json~ 的命令 SHALL 在成功时按命令自身形状输出单个 JSON 文档，并在包含根信息时带 ~root~ 字段；仅需要指引的流程命令提供 ~next~ 字段。命令失败且指定 ~--json~ 时 SHALL 仍只向标准输出写入单个 JSON 文档，包含该命令的空形状与 ~status~ 数组，并以非零状态退出。人类可读失败输出 SHALL 在可用时包含修复提示行 ~Fix: ...~，工作流输出 SHALL 在可用时包含 ~Next: ...~ 行。
 
 *** Scenario: JSON 失败形态
 - *GIVEN* 用户在一个没有 ~tspec/~ 根的目录执行 ~tspec change list --json~
@@ -54,5 +77,5 @@
 - *THEN* 标准输出包含唯一一个 JSON 文档，带 ~status~ 数组说明失败原因，进程以非零状态退出
 
 *** Scenario: 人类可读输出的 Next 与 Fix
-- *WHEN* 用户执行不带 ~--json~ 的 ~tspec status --change <name>~
-- *THEN* 输出包含状态摘要与一行 ~Next: ...~，若根解析失败则包含一行 ~Fix: ...~
+- *WHEN* 用户执行不带 ~--json~ 的 ~tspec change show <name> --artifacts~
+- *THEN* 输出包含制品状态，不附默认 ~Next~；若根解析失败则包含一行 ~Fix: ...~。需要下一步指引的流程命令仍可给出一行 ~Next: ...~

@@ -1,0 +1,37 @@
+#+TITLE: Tasks
+#+STARTUP: num
+#+TSPEC_TASK_MODEL: leaf-v1
+#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
+
+* TODO 迁移 Change 创建入口、默认澄清与根帮助
+:PROPERTIES:
+:ID: c543fbbd-e77a-444a-a2c9-f7bf0790dc84
+:END:
+把标准创建入口迁入 tspec change 组，移除顶层 new 组；默认 ~tspec change new <name>~ 做名称及模板形状检查，不查询同名占用，返回澄清提示且不写盘。仅 ~--clarified~ 进入创建流程并在锁内核对占用。迁移仍生效提示、技能、模板和测试。
+** Criteria
+*** 创建入口与正文格式
+覆盖 ~Scenario: Change 组帮助展示常用入口~、~Scenario: 旧顶层入口按未知命令拒绝~、~Scenario: skill 指引迁移后的创建入口~、~Scenario: 根作用域与参数保留~；断言默认调用不创建目录或写入文件，~--clarified~ 才创建。核对描述与目标在帮助中均标为 ~<org>~，输入的多行列表和链接保持原有结构。
+* TODO 生成目标 schema 的真实模板
+:PROPERTIES:
+:ID: 3c789866-2af7-4209-8413-5c88e6a23c3d
+:DEPENDS_ON: c543fbbd-e77a-444a-a2c9-f7bf0790dc84
+:END:
+为 ~tspec change new --clarified~ 增加 ~--artifacts~，按目标 schema 解析真实模板并生成可编辑文件。
+** Acceptance Criteria
+覆盖 Scenario: 生成真实模板、Scenario: 已存在 artifact 或模板缺失时拒绝；断言省略 ~--clarified~ 时即使带 ~--artifacts~ 也不写盘。
+* TODO 校验生命周期与失败原子性
+:PROPERTIES:
+:ID: 89895c83-4aa5-4b90-a317-f73660053373
+:DEPENDS_ON: 3c789866-2af7-4209-8413-5c88e6a23c3d
+:END:
+保证新入口的生命周期引导、JSON/人类输出和创建失败无副作用，不改变 quick 契约。
+** Acceptance Criteria
+覆盖 Scenario: 创建并校验变更、Scenario: 创建失败不留下半成品；tspec change quick 现有测试保持通过。
+* TODO 补端到端测试与安装前复核
+:PROPERTIES:
+:ID: 9fcd2b47-7e59-4cc6-9f32-b34ac534d717
+:DEPENDS_ON: 89895c83-4aa5-4b90-a317-f73660053373
+:END:
+补齐 macOS/Linux/Windows 路径、技能 parity、JSON 失败形态与 artifact 原子性的端到端测试，并列出主分支构建/生成物刷新任务。
+** Acceptance Criteria
+tspec change validate change-new-template-contract --strict --no-cache --no-interactive --json 通过；跨平台模板路径测试通过；技能 parity 与 JSON 失败形态测试通过。

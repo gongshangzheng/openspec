@@ -1,0 +1,43 @@
+#+TITLE: Spec 审阅指引与完整示例
+
+* Why
+
+Design 的方案章节仍使用中文通用名，而最新决策要求模板、Instruction 与引用统一使用 ~Approach~。现有文档没有一份同时展示审阅 Proposal、Design、Spec、FSM、Task 与 Criterion 的完整样例，作者容易把审阅字段、授权需求和验收材料混在一起。
+
+* What Changes
+
+- 在审阅指引中用同一权限申请说明 Scenario 与 FSM 的区别，明确可观察结果、状态转换及任务验收各自应写的内容。
+- 新增后继能力 ~spec-review-instruction-examples~，作为 Design ~Approach~ 命名与完整审阅示例的唯一承接位置。
+- ~tspec instructions specs~ 保持短入口；启用审阅契约的制品用 ~tspec instructions specs.review --content~ 按需展开完整指引。
+- Proposal 模板保留最新决策列出的全部章节；~review_contract: true~ 时 ~Intent~、~Scope~、~Permissions Requested~ 与 ~Acceptance~ 必填，~Acceptance~ 写人要确认的交付结果和版本。
+- Design 模板保留 ~Context~、~Architecture & Module Breakdown~、~Approach~ 与 ~Risks & Boundaries~；~Approach~ 记录选定方案、备选方案和取舍，状态机单独引用。
+- 普通 Spec 模板沿用差量段、~Requirement~、~Constraint~ 和 ~Scenario~；不新增独立 ~Acceptance~ 或 ~Guard~ 一级章节。~THEN~ 写通过条件、阈值、容差和禁止副作用。
+- 新增暂存环境发布申请完整样例，展示 ~review_contract: true~、~requirement_refs~、Proposal、Design、Spec、FSM、Task、Criterion 与 Task 级 Evidence。
+
+* Non-Goals
+
+- 不重定义 ~human-decision-authorization-contract~ 的审阅字段、版本确认或授权需求 schema。
+- 不定义 235 的命令发现、Help 层级或 Skill 发布链。
+- 不实现模板生成、解析器、构建或安装；主分支产物刷新另立授权。
+- 不把报告链接变成验收门禁；Research 引用保持只读材料。
+
+* Capabilities
+
+** New Capabilities
+
+- ~spec-review-instruction-examples~
+
+** Modified Capabilities
+
+- 无。
+
+* Impact
+
+- 模板与 Instruction：~schemas/spec-driven-org/templates/design.org~、schema 规则、按需指令和示例索引需要同步。
+- 样例：新增 Change 内 ~samples/staging-release-authorization/~，只作设计样稿，不注册为运行 Change。
+- 跨组：tspec 235 引用本包的发现入口，但不重复定义行为；Core 拥有运行时授权。
+
+* Open Questions
+
+- ~instructions specs.review --content~ 的最终命令发现和键名归 tspec 235 实装时核对；本包固定按需展开和短入口行为。
+- 完整样例是否随模板安装或仅在文档仓发布，待主代理审阅后裁决。

@@ -2,19 +2,40 @@
 
 * Why
 
+人打开 ~changes/~ 时需要看清尚待推进的工作。把完成或取消的整份材料移到 ~changes/archive/~，既减少反复阅读历史的成本，也让每次收尾在文件树上清晰可见。中止的工作仍需处理，应当留在原处。
+
 旧规格仍留在 ~openspec/specs/~ 的 55 个能力目录中，而工具已经改名并迁移到 ~tspec/~ 规划根。当前真实 ~src/~ 的命令面、flag、skill 安装面、FSM 目录与 Org 任务状态机都已经偏离这些旧规格；旧目录里既有继续有效的契约，也有已退役的命令、flag、skill 与路径。继续以 ~openspec/specs/~ 作为契约来源，会让 agent 读到已删除的命令说明，也会让后续实现缺少一份与 ~src/~ 对齐的基线。
 
 同时，~tspec~ 自身的工作流状态机尚未以现行 FSM 契约落盘。~torcho-viewer~ 的全局 FSM 视图只读取规划根的 ~fsms/<name>.mmd~，当前仓库没有任何全局 FSM 文件，因此无法展示 Change 生命周期、Task 状态迁移与 Decision 节点的整体模型。
 
 * What Changes
 
+- Agent 通过 ~tspec fsm~ 的 ~create~、~edit~、~rename~、~remove~ 在指定变更内写入。创建时指定生命周期，编辑时提交完整 Mermaid 正文，由工具校验并维护文件头。保留 Mermaid 语法，不新增逐状态、转换或守卫编辑命令。
+- 并行规划可以在设计中说明对其他活跃变更拟新增状态和事件的依赖。跨机器调用只绑定全局已发布的事件；只有 UUID 的全局占位仅用于识别机器。
+- 移除机器或整图编辑删除状态、事件时，先报告受影响的引用并拒绝写入。核对同一影响后须以 ~--force~ 重试。确认只作用于本变更，成功归档前须消除合成结果中的失效调用。
+- FSM 文件头用 ~%% id: <uuid>~ 保存本机身份，用 ~%% ref: <slug>=<uuid>~ 保存外部机器绑定。工具在受控写入时维护，正文只写短名与事件。State 和 Event 不设独立 UUID；事件改名须显式更新调用方，校验报告悬空调用。
+- ~change-lifecycle~ 按阶段校验普通变更。单项和全仓严格校验对 ~planning~ 允许后续制品缺失或仅有结构合法的空模板。仅有合格 Proposal 时，生成未填写的 Spec 骨架不改变校验结果。元数据错误、已填写内容的语法错误和任务依赖环仍使校验失败。
+- 空模板只计为 ~created~。激活、重开与活跃期要求必需制品内容完整、存在有效叶任务且适用的图校验通过。未解决的激活类 Open Question 允许规划期校验通过，但阻止激活和重开。成功归档另验完成条件。保留 Quick 专用规则。
+- ~optional-fsm-rules~ 规定每个 ~.mmd~ 文件只描述一台机器，完整定义与增量均只针对一台。文件头以 ~lifecycle=terminating~ 或 ~lifecycle=persistent~ 声明生命周期。终止型机器的每个可达状态都须能到达本机终态，持久型机器允许持续运行。两类都检查可达性、死锁与转换歧义。跨机器调用不能充当本机的终止路径。
+- FSM 文件头的 ~target~ 改名为 ~slug~，不保留旧字段别名。~fsms/agent.mmd~ 的示例头为 ~%% tspec-fsm: mode=full slug=agent lifecycle=terminating~。完整定义与增量都使用 ~fsms/<slug>.mmd~。同一规划根内，一个 slug 只指向一台机器；增量引用该机器。显示名可重复。CLI 修改 slug 时保留工具生成的 UUID，同步更新文件名、文件头和相关引用。转换的目标状态字段不变。
+- 新增 ~tspec fsm rename <old-slug> <new-slug> --change <change>~。CLI 只修改指定变更，按机器定义 UUID 查找增量和事件引用，列出可见的跨变更引用位置（变更短名、相对路径、行号、引用内容）。跨变更引用本身不阻止改名。不同 UUID 的同名定义不能合并。
+- 成功归档时只合入当前变更的增量，一并发布新短名和全局引用。其他在途变更按已绑定的 UUID 解析新短名，在各自下一次有权写入或归档时自动更新引用文本。只读查询与校验不改文件。取消不发布，已归档材料保留原文。
+- 在源转换的 ~effect~ 中以 ~<slug>.<event>~ 引用目标机器的事件。例如 ~VerificationPassed / agent.HeadEnded~ 表示 Node 验收通过后发出事件，由 Agent 根据自身状态和守卫决定如何处理。校验器检查目标机器及事件是否存在，拒绝源机器直接修改目标机器的状态。Viewer 根据同一引用绘制调用关系，无需另行维护关系文件。
+- 比较本次写操作实际提交前后的可见计数，返回项目活跃变更数及各受影响变更的叶任务数、可启动叶任务数的净变化。只供当前 CLI 结果使用，不生成后台通知。
+- 制品状态查询迁入 ~change show~，移除顶层 ~status~。普通变更的 Proposal、Specs、Design、Tasks 必需，FSM 按需；Quick 继续按轻量规则判断。生成文件与验证内容分开判定。
+- 实体域固定用单数，批量能力和提交边界由动词声明。保留集合名的复数形式；迁移调用方后移除 ~task batch~。
+- 用 ~.tspec.yaml~ 中的 ~state~ 管理 Change 生命周期。归档目录只保存 ~completed~ 和 ~cancelled~，状态与整目录移动一并提交。~aborted~ 在原处阻断，只允许取消或重开。Task 中止同样阻断，收敛到 ~cancel~ 与 ~reopen~，~unstart~ 仅撤回 ~DOING~。
+- 由工具分配 UUID，以项目内唯一 slug 操作 Change 和依赖。未来一次性转换现有及历史元数据，不保留 ~.openspec.yaml~ 双读。此处只定义设计，现有目录、元数据和全局 FSM 均不改动。
+- 为活跃变更提供叶任务进度、可启动叶数和阻断根因。独立分支仍可执行时也报告异常，普通等待仅在没有可启动叶且无异常时概括。列表与详情共用底层判断，不新增持久化状态。
+
 - 在 ~tspec/specs/~ 建立核心基线能力，保留并重写与当前 ~src/~ 代码一致的六项能力：Change 生命周期、Task 图与可选 ~:FILES:~、~submit~ / ~accept~ / ~reject~ 与 ~VERIFY~ 状态机、Decision 选择节点、单一 skill 与标准 CLI/JSON 接口、可选 FSM 创建规则。
 - 给出 ~openspec/specs/~ 全部 55 个旧能力的迁移映射：迁移、合并、收窄或退役，并在 ~design.org~ 中逐项列出处置和对应的 ~src/~ 依据。
 - 明确退役清单：顶层命令 ~list~、~show~、~validate~、~view~、~completion~、~context~、~worktree~、~store~；~task done~；~config --scope~；~new change --initiative/--areas~；隐藏 ~--store-path~；~change show --requirements-only/--deltas-only~；~graph --format/--output/--json~ 与旧 ~--serve~ 冲突；~task graph --serve~；~task --round~；配置字段 ~featureFlags~ 与 ~delivery~；~store~ 注册写 API；旧 ~opsx-*~ 与 ~specs-sync~ skill；旧 FSM 路径 ~models/~、~model.mmd~ 与 ~%% openspec-model:~ 头；旧 ~openspec/~ 规划目录回退。
-- 按现行 FSM 契约新增 ~tspec/fsms/tspec-workflow.mmd~ 作为全局 FSM，并在本次变更的 ~fsms/tspec-workflow.mmd~ 保存同一份定义；它覆盖 Change 生命周期、Task 的 ~TODO~、~DOING~、~VERIFY~、~DONE~、~WAITING~、~CANCELLED~、~ABORTED~ 状态、~submit~ / ~accept~ / ~reject~ 迁移与 Decision 节点，其中 ~CANCELLED~ 为终态（仅有 ~--> [*]~ 出口），只有 ~ABORTED~ 可返回 ~TODO~ 或 ~DOING~ 或转 ~CANCELLED~，与 ~tspec/fsms/tspec-workflow.mmd~ 一致。旧的 ~model.mmd~ 文件名被当前校验器拒绝，因此本变更使用现行 ~fsms/<name>.mmd~ 命名。
-- 撤掉直改基线路径：所有对全局 ~tspec/specs/~ 与 ~tspec/fsms/*.mmd~ 的改动必须通过 Change；~proposal.org~ 与 ~design.org~ 模板仅作参考格式，~design.org~、~tasks.org~、~fsms/<name>.mmd~ 等更多工件按需可选。保留规格只写行为合同（What）、验收项只写验证手段与 spec 场景引用（How to prove）且禁止复述需求正文的规则，verifier 验收需同时核对实现 diff、对应 spec 场景与独立验证证据。
-- 新增 ~tspec change quick <name> [--summary <text>] [--spec <capability>] [--fsm <name>] [--apply]~ 设计与规格：创建极简 ~proposal.org~ 与可选 delta 规格或 FSM 骨架，不在 CLI 增加 ~--add-req~ 或 ~--remove-req~ 选项；~--apply~ 由机器硬校验（~validate --strict~ + ~fsm show~ + 边界守卫）通过后一步 ~sync~ 并 ~archive~，若检测到改动 ~src/~ 业务代码、公共接口或增删 FSM 状态节点则拒绝并提示走标准 Change 与独立 verifier 验收。
+- 将 ~tspec-workflow.mmd~ 拆为 Change、Task 和 Decision 三份独立模型，在本 Change 的 ~fsms/~ 中分别校验，归档后提升到 ~tspec/fsms/~。Task 模型保留 ~TODO~、~DOING~、~VERIFY~、~DONE~、~WAITING~、~CANCELLED~、~ABORTED~ 状态及 ~submit~ / ~accept~ / ~reject~ 迁移。~CANCELLED~ 为终态（仅有 ~--> [*]~ 出口），只有 ~ABORTED~ 可返回 ~TODO~ 或 ~DOING~ 或转 ~CANCELLED~。
+- 撤掉直改基线路径：所有对全局 ~tspec/specs/~ 与 ~tspec/fsms/*.mmd~ 的改动必须通过 Change；规划期按需生成模板，普通 Change 激活前须备齐 Proposal、Spec、Design、Tasks 及适用的 FSM。保留规格只写行为合同（What）、验收项只写验证手段与 spec 场景引用（How to prove）且禁止复述需求正文的规则，verifier 验收需同时核对实现 diff、对应 spec 场景与独立验证证据。
+- 轻量 Change 入口引用 ~tspec/changes/change-quick/~ 作为选项、JSON 与 ~--apply~ 边界的唯一 owner；本变更只固定生命周期顺序，不重复定义 ~quick~ 选项或守卫。~tspec change new~ 的创建与模板能力由 ~tspec/changes/change-new-template-contract/~ 唯一拥有。
 - 新增独立目录 ~tspec/automations/<auto-id>/{auto.org, scripts/}~ 与 ~automation-v1~ schema 概念：与 ~tspec/changes/~ 解耦，复用 Org 节点格式并增加触发器 ~:TRIGGER:~ 与开关 ~:ENABLED:~ 属性，触发时启动 ~command~ Node 或派发 ~agent~ Node。
+- ~automation-v1~ 的 tspec 侧只读入口为 ~automation list~ 与 ~automation show~：共用项目根与规划目录解析，跨平台路径错误、缺文件错误与属性错误报告相对路径、行号和属性名，不执行节点。
 - 本变更落盘规划制品、规则指引与全局 FSM，不实现 ~tspec change quick~ CLI 与 automation-v1 运行器；业务逻辑与 ~openspec/specs/~ 目录本身保持不变，目录级迁移在 ~tasks.org~ 中拆成后续任务。
 
 * Non-Goals
@@ -45,13 +66,12 @@
 * Impact
 
 - 规划根：在 ~tspec/specs/~ 下新增六项核心基线规格与 ~automation-v1~ 规格（由本变更的 delta 归档产生），在 ~tspec/fsms/~ 下新增全局 FSM；未来自动化目录位于独立的 ~tspec/automations/<auto-id>/{auto.org, scripts/}~。
-- 变更目录：~tspec/changes/tspec-baseline-specs-and-fsm/~ 新增 ~proposal.org~、~design.org~、~specs/~、~fsms/tspec-workflow.mmd~ 与 ~tasks.org~；其中 ~change-lifecycle~ 记录 ~tspec change quick~ 与全局基线改动必须走 Change 的契约。
+- 变更目录：~tspec/changes/tspec-baseline-specs-and-fsm/~ 包含 ~proposal.org~、~design.org~、~specs/~、~fsms/~ 与 ~tasks.org~；其中 ~change-lifecycle~ 定义身份、激活、验收完成与整目录归档契约，~tspec change quick~ 的选项与边界引用 ~tspec/changes/change-quick/~。
 - 模板与指引：skill 模板与生成产物、schema 指令与模板仅做与本规则相关的文本更新，不改变无关实现逻辑。
 - 后续影响：~openspec/specs/~ 的退役与删除必须等本基线与后续批次迁移完成，不能在本变更执行。
-- 工具消费方：~tspec fsm list --json~ 与 ~tspec fsm show tspec-workflow --json~ 可以直接读取 ~tspec/fsms/tspec-workflow.mmd~，~torcho-viewer~ 的全局 FSM 视图可以按目录直接消费该文件。
+- 工具消费方：~tspec fsm list --json~ 列出独立模型，~tspec fsm show <slug> --json~ 查询单台机器。~torcho-viewer~ 根据基线模型和跨机器关系组合全局视图，无需另行维护总图文件。Core 的 ~global-fsm.mmd~ 由 Core 仓库另行拆分。
 
 * Open Questions
 
 - ~openspec/specs/~ 的目录级删除时点取决于后续基础能力迁移批次全部完成；在本变更保持原样。
 - 六项核心之外的基础能力（schema、config、archive、validate、init/update、sync、telemetry 等）按能力组拆分后续变更，批次顺序在后续提案确定。
-- ~torcho-viewer~ 是否还需要从 ~fsms/~ 之外的目录读取 FSM，需要在 viewer 仓库确认；本变更按现行 ~tspec fsm~ 契约只写 ~tspec/fsms/tspec-workflow.mmd~。

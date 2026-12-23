@@ -1,0 +1,30 @@
+#+TITLE: Research 领域与问题设计
+#+STATUS: draft-awaiting-owner-review
+
+* Context
+
+Domain 是研究能力的分组单位，类似 Capability：有稳定身份、名称、范围、版本和读者，可包含多个 QUESTION。Domain 元数据写在 ~domain.org~ 文件头，不是 TODO 类型节点。QUESTION 是不可变的研究内容；DAG 由 QUESTION 的 UUID 属性表达，答案复用不可变 CONC，独立 JUDGMENT 提供判断依据。这样可以在不改变问题含义的情况下追加竞争解释、部分答案或纠错。
+
+机器读取文件级 Domain 元数据、文件级 ~#+TYP_TODO:~ 后的节点类型、~:PROPERTIES:~、tags 和声明关系；标题、层级和正文只供阅读。Domain 标题或 QUESTION 标题改名不影响 UUID 或语义。QUESTION 的机器语义保存在 ~:QUESTION:~、~:METRIC_REF:~ 与 ~:STOP_CONDITION:~；这些属性创建后不可变，正文编辑只影响人类阅读。
+
+* Architecture & Module Breakdown
+
+** Approach
+
+~domain.org~ 用文件级 ~#+DOMAIN_ID:~、~#+DOMAIN_VERSION:~、~#+DOMAIN_SCOPE:~ 与 ~#+DOMAIN_READERS:~ 声明 Domain 本体；主题 Org 放置 QUESTION、CONC Answer 与 JUDGMENT 记录；Change 内增量引用全局实体 UUID 并新增局部记录。QUESTION 的 DAG 用逗号分隔的 ~:PARENTS:~ 与 ~:CHILDREN:~ UUID 属性表达，允许一个节点被多个父问题引用，但不允许覆盖内容。CONC Answer 声明 ~:ANSWER_FOR:~、~:ANSWER_KIND:~、适用范围、版本、支持 JUDGMENT 和验收依赖；当前适用视图按范围、版本、JUDGMENT 有效性、~:SUPERSEDES:~ 与反证依赖派生。
+
+竞争猜想不由 QUESTION 持有唯一胜者，而是由多个 HYP 分别引用同一 QUESTION；部分答案可以只覆盖子问题或条件范围。accepted、partial 与 inconclusive Answer 都必须有一个独立 JUDGMENT；判为 partial 时其范围必须小于 QUESTION 的完整范围。持久化验收答案必须绑定通用验收条目和授权查询；不参与任务验收的知识答案仍保存 CONC 和 JUDGMENT，但不自动授予权限。
+
+音频注意力层消融示例中，Domain 是 ~audio-attention~。QUESTION 询问关闭跨帧注意力是否在固定语料和训练预算下改变词错误率。子问题分别覆盖数据可辨识性、延迟和可复现性。HYP-A 预测词错误率上升，HYP-B 预测无显著变化；两者是竞争解释，不是 DecisionTree 的分支选择。
+
+** 状态所有权
+
+Domain 只表达分组与版本；QUESTION 内容不可变；DAG 关系由 QUESTION 属性拥有；Answer 主体是不可变 CONC；当前适用是派生投影；HYP/EXP 状态归唯一权威 FSM；验收状态归通用契约。若一个答案失去有效支持，系统派生待复验或失效，不改写旧 CONC 或 JUDGMENT 内容。
+
+* Risks & Boundaries
+
+- 问题内容若允许编辑，历史复用会失真；本包要求不可变并拒绝覆盖。
+- DAG 若允许环，复用展开会不终止；结构校验必须拒绝。
+- 若把标题层级当作父子关系，重排文档会改变知识；UUID 关系是唯一机器边界。
+- 验收答案若不声明范围和版本，会被误用于新数据或新实现。
+- 若 Answer 被做成第二个实体，会与 CONC/JUDGMENT 形成平行事实；本包明确 Answer 只是 CONC 的结构化投影。

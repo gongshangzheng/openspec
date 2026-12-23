@@ -1,0 +1,20 @@
+#+TITLE: Tasks
+#+STARTUP: num
+#+TSPEC_TASK_MODEL: leaf-v1
+#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
+
+* TODO 核对 Research 根架构与九包引用
+:PROPERTIES:
+:ID: b7996d17-3fc7-49a7-a06d-be83fbb6fea3
+:END:
+核对根提案、设计与规范中的启用算法、包边界、术语、跨实体流转和九个具名引用，确保子包没有重定义根边界。
+** Criterion
+验证 ~可选 Research 与普通软件隔离~、~九个具名子包职责闭合~、~跨实体全流程与知识状态分层~ 与 ~历史、当前适用与纠正~ 全部场景；逐包核对引用、能力名、Answer 投影、OBS 复核、音频注意力消融示例和普通软件隔离边界。
+* TODO 跨包一致性与归档计划复核
+:PROPERTIES:
+:ID: 5edf0dc0-b858-4b6d-bfa4-dd50d4a806ef
+:DEPENDS_ON: b7996d17-3fc7-49a7-a06d-be83fbb6fea3
+:END:
+核对十个 Change 的能力名、状态所有权、证据链、授权边界、失效传播和负面研究归档规则，形成可一起复核的一致清单。
+** Criterion
+验证根场景与九个子包关键场景可互相对照；确认音频示例只表示验收计划、任务完成不结算知识、无关开放 HYP 不阻塞归档，并列出所有未决项。

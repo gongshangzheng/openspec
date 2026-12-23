@@ -1,0 +1,116 @@
+#+TITLE: Research Org 实体规范增量
+
+* Purpose
+
+定义 Research Org 实体的文件组织、类型关键字、唯一状态、专有字段、读者、合法引用与不可变内容。
+
+* ADDED Requirements
+
+** Requirement: 文件级类型与普通任务隔离
+Research Org 文件 SHALL 声明 ~#+TYP_TODO: QUESTION DEF AXIOM HYP EXP OBS LEMMA CONC JUDGMENT~；实体类型 SHALL 在节点 TODO 关键字位置。Research 文件 SHALL NOT 使用普通任务关键字 DONE、TODO 或 ABORTED；任务统计 SHALL NOT 统计 Research 节点。未声明 ~#+TYP_TODO:~ 的普通项目文件 SHALL NOT 被解析为 Research 记录。
+
+*** Scenario: 音频实验节点使用类型关键字
+- *GIVEN* 文件首部声明支持的类型关键字，且节点写作 ~** EXP 音频注意力层消融实验~
+- *WHEN* Research 解析器读取该文件
+- *THEN* 节点类型为 EXP；它不进入普通任务 TODO/DONE 统计，也不被层级重排改变身份
+
+*** Scenario: 禁止重复类型声明
+- *GIVEN* EXP 节点又写入 ~:TYPE: EXP~ 或同一节点出现两个类型关键字
+- *WHEN* 执行结构校验
+- *THEN* 系统报告重复类型并拒绝；原文件不变
+
+*** Scenario: 普通项目不受研究解析影响
+- *GIVEN* 未启用 Research 且文件没有 ~#+TYP_TODO:~
+- *WHEN* 运行普通任务、规格或归档校验
+- *THEN* 不生成研究实体，不注入研究指引，任务统计保持原行为
+
+** Requirement: 唯一状态与不可变内容
+HYP 与 EXP SHALL 拥有唯一 ~:STATE:~ 字段，每个节点 SHALL 最多出现一个 ~:STATE:~；合法取值由 HYP/EXP FSM 校验。QUESTION、DEF、AXIOM、OBS、LEMMA 与 CONC 内容 SHALL 不可变；JUDGMENT SHALL 记录判断者、目标、依据与结果，判断后不可改写判断语义。
+
+*** Scenario: 状态字段唯一且不被任务覆盖
+- *GIVEN* HYP 节点写入 ~:STATE: researching~，EXP 节点写入 ~:STATE: planned~
+- *WHEN* 校验或尝试把 EXP 关键字改为 DONE
+- *THEN* 状态字段解析唯一；Research 节点不接受 DONE 关键字，文件保持 EXP 并拒绝覆盖
+
+*** Scenario: 不可变定义被纠正
+- *GIVEN* WER 定义的旧版本
+- *WHEN* 评价规则变化
+- *THEN* 旧 DEF 保留；新 DEF 声明新版本和范围，依赖旧版本的路径派生待复验
+
+** Requirement: 专有字段、读者与来源范围
+每类节点 SHALL 只允许其声明的最小属性；QUESTION、DEF、AXIOM、HYP、EXP、OBS、LEMMA、CONC 与 JUDGMENT SHALL 有 UUID，并按需声明来源、范围、版本和具名读者。Domain SHALL 由文件级 ~#+DOMAIN_ID:~、~#+DOMAIN_VERSION:~、~#+DOMAIN_SCOPE:~ 与 ~#+DOMAIN_READERS:~ 声明。QUESTION SHALL 有不可变 ~:QUESTION:~、~:METRIC_REF:~ 与 ~:STOP_CONDITION:~。读者 SHALL 是有限枚举或显式身份集合；无权读者不得读取正文或展开引用。未知属性键、缺失必填键、未知读者和越权读取 SHALL 拒绝。
+
+*** Scenario: OBS 保留观测来源与范围
+- *GIVEN* OBS 声明 ATTR、SOURCE、OBSERVED_AT、EXP、SCOPE 和 READERS
+- *WHEN* 校验该节点
+- *THEN* 机器保留观测时间、来源、所属实验、适用范围和读者；正文措辞不参与类型判定
+
+*** Scenario: 结构化复核判定异常反证
+- *GIVEN* anomaly OBS 保存 AUTHOR_ID，且存在一个 JUDGMENT 声明 ~:REVIEW_OF: <OBS UUID>~、~:VERDICT: review_confirmed~、~:JUDGE_ID:~、证据 UUID、SCOPE 和 VERSION
+- *WHEN* 该 OBS 声明 REFUTES 或失效传播请求读取复核结果
+- *THEN* 只有 JUDGE_ID 与 AUTHOR_ID 不同且证据可解析时复核成立；任务 DONE、复核 EXP completed 或正文解释都不能单独满足复核 guard
+
+*** Scenario: 不可解析来源被拒绝
+- *GIVEN* DEF 的 SOURCE 写作自由文本而不匹配 repo 或 artifact 字面量语法，或 repo 提交在声明 checkout 不存在
+- *WHEN* 执行结构校验
+- *THEN* 系统返回 source_unreachable；不把非空字符串当作可追溯来源
+
+*** Scenario: JUDGMENT 使用唯一作者契约
+- *GIVEN* JUDGMENT 分别由 AI、人或程序产生
+- *WHEN* 读取或合并该记录
+- *THEN* 输出显式区分 ~ai~、~human~ 或 ~program~、唯一 JUDGE_ID、目标、verdict 和目标 AUTHOR_ID 独立性；一个 JUDGMENT 不含多个判断者，机器不把 JUDGMENT 改写为 OBS 或 CONC，也不把判断结果当作权限
+
+** Requirement: JUDGMENT 字段与作者归属
+JUDGMENT 的类型专属字段 SHALL 是 ~:ID:~、~:JUDGE_KIND:~、~:JUDGE_ID:~、~:TARGET:~、~:VERDICT:~、~:EVIDENCE:~、~:SCOPE:~、~:VERSION:~ 和按需 ~:REVIEW_OF:~。~:READERS:~ 与 ~:SOURCE:~ SHALL 是跨类可选元数据，分别受 ~专有字段、读者与来源范围~ 与 ~SOURCE 解析与缺失语义~ 约束，SHALL NOT 视为 JUDGMENT 的类型专属字段。~AUTHOR_ID~ SHALL 属于被判断目标记录，SHALL NOT 重复保存在 JUDGMENT 上；独立性 SHALL 只由 ~:JUDGE_ID:~ 与目标 ~:AUTHOR_ID:~ 不同派生。可被判断的 ~HYP~、~EXP~、~OBS~ 与 ~CONC~ SHALL 各保存一个唯一 ~:AUTHOR_ID:~。
+
+*** Scenario: 非独立或越界判断被拒绝
+- *GIVEN* JUDGE_ID 等于目标 AUTHOR_ID，JUDGMENT 私有 AUTHOR_ID，或 VERDICT 写作 pending
+- *WHEN* HYP、Answer、OBS 复核或 Lean 请求读取有效判断
+- *THEN* 作者归属或独立性问题分别返回 judge_not_independent 或 unknown_property；该判断不进入任何 guard
+
+*** Scenario: 目标作者缺失或重复被拒绝
+- *GIVEN* 可被判断目标缺少 AUTHOR_ID，或同一目标存在两个 AUTHOR_ID
+- *WHEN* 请求建立或读取 JUDGMENT
+- *THEN* 系统返回 missing_author_id 或 duplicate_author_id；不推断判断主体，也不进入任何 guard
+
+** Requirement: JUDGMENT verdict 闭集
+机器 verdict 闭集 SHALL 只有 ~support~、~refute~、~inconclusive~、~review_confirmed~、~review_rejected~；~pending~ SHALL NOT 是 verdict，只能作为抽屉外的模板状态。HYP、Answer、OBS 复核、Lean 和 CLI SHALL 引用本契约。
+
+*** Scenario: 有效 verdict 按用途受限
+- *GIVEN* 五个合法 verdict 分别出现在对应 JUDGMENT
+- *WHEN* HYP confirm/refute、Answer accepted/partial/inconclusive 或 OBS 复核读取判断
+- *THEN* support/refute 只服务对应状态或反证 guard，inconclusive 服务答案或不确定结论，review_confirmed/review_rejected 只服务 OBS 复核；跨用途 verdict 被拒绝
+
+*** Scenario: pending 不是有效 verdict
+- *GIVEN* JUDGMENT 的 VERDICT 写作 pending 或缺失
+- *WHEN* 任何 guard 或引擎请求读取有效判断
+- *THEN* 系统返回 invalid_verdict 或 review_missing；模板的 pending 提示只在抽屉外显示，不进入机器 verdict
+
+** Requirement: SOURCE 解析与缺失语义
+非空 ~:SOURCE:~ SHALL 只使用 ~repo:<repo-name>:<path>@<commit>~ 或 ~artifact:<artifact-id>@<version>~。项目配置 SHALL 为每个 repo name 和 artifact id 声明唯一的本地 checkout 或产物库根；repo 路径与 commit SHALL 在该 checkout 内解析，artifact 版本 SHALL 在该库内解析，SHALL NOT 跨未声明 worktree 猜测。字段缺失表示无来源；字段存在但为空、语法非法或目标不可达 SHALL 分别拒绝并报 ~source_empty~、~invalid_source~ 或 ~source_unreachable~。
+
+*** Scenario: 来源解析边界闭合
+- *GIVEN* repo 或 artifact 映射缺失，repo commit 不在声明 checkout，artifact 版本不在声明库，或 SOURCE 写作空值
+- *WHEN* 结构校验或 HYP 来源链检查执行
+- *THEN* 系统返回对应的闭集诊断并保持记录不变；不把自由文本或跨 checkout 猜测当作可追溯来源
+
+** Requirement: Answer 是 CONC 的结构化投影
+带 ~:ANSWER_FOR:~ 的 CONC SHALL 是唯一持久 Answer 载体，并声明 ~:ANSWER_KIND: accepted|partial|inconclusive~、适用范围、版本和一个独立 JUDGMENT。部分答案 SHALL 声明小于完整 QUESTION 范围的条件范围。Answer 当前适用状态 SHALL 由 JUDGMENT 有效性、范围、版本、SUPERSEDES 与反证依赖派生；系统 SHALL NOT 新增独立 ANSWER 节点类型。
+
+*** Scenario: 答案引用统一到 CONC
+- *GIVEN* 主题 Org 中有带 ANSWER_FOR 的 CONC、独立 support JUDGMENT 和授权验收引用
+- *WHEN* Domain 模型、CLI 或 Specviz 查询持久答案
+- *THEN* 它们解析同一个 CONC UUID、ANSWER_KIND 和范围；不存在没有底层 CONC 的独立 Answer 记录
+
+** Requirement: 合法引用与层级隔离
+引用 SHALL 只保存存在且读者可达的 UUID；关系 SHALL 仅允许声明过的源类型和目标类型。标题层级 SHALL NOT 进入机器推理，层级 SHALL NOT 暗示父子、因果或支持关系。悬空、重复、越权或未知关系 SHALL 拒绝。
+
+*** Scenario: 音频记录关系按类型闭合
+- *GIVEN* HYP 引用 QUESTION 与 AXIOM，EXP 引用 HYP，CONC 引用 HYP 与 EXP，JUDGMENT 引用 CONC 与证据
+- *WHEN* 执行合并视图校验
+- *THEN* 每个引用解析到目标 UUID；无环、无悬空引用，层级缩进变化不改变图语义
+
+*** Scenario: 层级不建立研究关系
+- *GIVEN* CONC 标题缩进在 EXP 标题之下，但没有声明 UUID 关系
+- *WHEN* 构建推理图
+- *THEN* 图中不存在 CONC 依赖 EXP 的边；只有显式 UUID 关系进入机器推理

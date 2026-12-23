@@ -1,0 +1,35 @@
+#+TITLE: Lean 推理内核接口设计
+#+STATUS: draft-awaiting-owner-review
+
+* Context
+
+推理内核是一个可选验证服务边界，不是知识所有权者。tspec 先从合法 Research 合并视图生成 JSON 快照，再把快照交给声明引擎。内核只回答规则是否满足；不写 Org、不推进 HYP/EXP、不归档 Change、不授权运行。
+
+Lean 适配器和 Datalog 适配器消费同一 JSON schema。Lean 的定理、公理、版本和部署清单是审计对象；Datalog 的规则库、版本和部署清单也是审计对象。快照身份包含实体/事件/关系 UUID、事件 revision、关系端点、Verification、授权引用和范围版本；metadata 白名单只包含 title 和 description，二者仅定位报告且被排除出全部哈希与验证输入。
+
+* Architecture & Module Breakdown
+
+** Approach
+
+请求包含 ~contract_version~、~engine~、~engine_version~、~snapshot_hash~、~entities~、~events~、~relations~、~verification~、~axioms~、~queries~ 与 ~options~。响应包含 ~accepted~、~diagnostics~、~checked_rules~、~engine_version~、~axiom_audit~ 和 ~elapsed_ms~。诊断使用稳定 code、entity UUID、relation UUID、rule id 和 non-empty message；缺失、悬空、类型不合法、状态不合法、Verification 缺失、公理未声明或引擎不可用都产生失败。
+
+每个 JUDGMENT JSON 对象只消费 Org 模型的 ~id~、~type~、~judge_kind~、~judge_id~、~target~、~verdict~、~evidence~、~scope~、~version~ 和目标记录的 ~AUTHOR_ID~；不得在 JUDGMENT 上重复定义作者或独立性契约。~independence~ 是 Org 唯一算法在 ~judge_id~ 与目标 ~AUTHOR_ID~ 不同时的结果。verdict 使用 Org 闭集 ~support~、~refute~、~inconclusive~、~review_confirmed~、~review_rejected~。~independence=false~、字段缺失或 verdict 不在闭集时，相关规则失败。
+
+规则只声明：QUESTION 引用 DOMAIN；HYP/EXP 状态迁移符合 FSM；BY 从 HYP 到 EXP；REFUTES 只来自复核成立的 anomaly OBS 或 HYP；Verification 必须指向 completed 非 archived EXP 或独立 JUDGMENT；CONC 支持 path 必须在声明范围内闭合。科学语义，例如跨帧注意力是否真正影响词错误率，不由内核判断。
+
+** 选型验证方案
+
+评估使用同一 Research 样本、同一规则集、同一查询集和同一失败注入集，分别实跑 Lean 候选与现成 Datalog 候选。记录正确判定数、错误码覆盖率、悬空引用诊断、公理审计结果、冷启动时间、查询延迟、部署体积、升级影响和维护责任。任何候选缺项都写入未决，不宣布胜出。
+
+音频样本包含：合法 planned EXP、多变量拒绝、planned -> archived 拒绝、异常 OBS 待复核、复核成立反证、无关开放 HYP 和跨版本复用拒绝。该样本验证结构规则，不包含实测实验结果。
+
+** 公理审计与失败边界
+
+每份规则库声明 axiom 清单、声明者、来源、范围和内容哈希。请求快照必须携带匹配哈希；未声明公理、重复公理或哈希不匹配拒绝验证。引擎进程缺失、版本不匹配、超时、输出 schema 非法或崩溃时返回失败；不自动安装、不自动切换引擎、不把超时当作通过。
+
+* Risks & Boundaries
+
+- 若 Lean title 被规则读取，显示名改动会改变验证结果；title/description 必须只在 metadata 读取。
+- 若 Datalog 对照不使用同一数据，比较结论会失真；选型验收必须记录两侧快照哈希。
+- 若缺引擎时回退，失败会被隐藏；边界必须是失败关闭。
+- 若内核改写状态，会越过实体所有权；内核只读快照并返回诊断。

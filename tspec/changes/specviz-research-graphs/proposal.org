@@ -1,0 +1,42 @@
+#+TITLE: Specviz Research 图视图
+
+* Why
+
+研究需要同时查看问题结构、知识推理和执行进度。若三张图合并成一个隐式状态图，任务 DONE、HYP confirmed 和运行状态会互相覆盖；若默认加载全图，又会暴露未授权内容并浪费注意力。Specviz 需要每 worktree 按需打开、显式折叠和授权跳转。
+
+本包定义问题图、知识推理图和执行图。问题图来自 Domain/QUESTION DAG；知识推理图来自 DEF、AXIOM、HYP、EXP、OBS、LEMMA、CONC、JUDGMENT 及声明关系；执行图复用 torcho-core 的 runtime-node-graph，不另建运行状态。
+
+* What Changes
+
+Specviz 新增三个只读 Research 图视图，每个 worktree 独立解析本地增量与已授权全局基线。三图默认关闭，用户按需打开并保存本地折叠状态；跨图跳转只沿显式授权关系，例如 QUESTION 到 HYP、CONC 到验收任务、EXP 到 runtime node。无权关系折叠为计数和权限提示，不展开内容。
+
+执行图直接复用仓名 ~torcho-core~ Change ~runtime-node-graph~ 的能力 ~orchestration/runtime-node-graph~，读取入口是 RPC ~node.graph~ 或 CLI ~torcho get <node_uuid> --graph~；Specviz 不复制节点状态、租约、attempt 或运行结果。Core 的 ~termination_reason~、~exit_code~ 和 command 状态只是执行事实，不得映射为 Research 的 ~EXP completed~ 或 ~HYP confirmed~。音频注意力层消融示例展示跨帧注意力停用变量、异常反例待复核、旧结论在新版本停用复用，以及 ~experiment.run~ 与 ~conclusion.reuse~ 权限提示。示例是视图验收计划，不表示实验或渲染已实跑。
+
+* Non-Goals
+
+- 不新增执行状态机、运行器、租约模型或节点状态副本。
+- 不默认渲染全部 Research 图或未授权全局 Domain。
+- 不允许通过图形操作直接改状态、归档 Change 或授予权限。
+- 不把折叠状态当作知识状态或共享基线。
+
+* Capabilities
+
+** New Capabilities
+
+- ~research/specviz-graphs~
+
+** Modified Capabilities
+
+- ~research/root~
+- ~orchestration/runtime-node-graph~
+
+* Impact
+
+- Specviz 需消费授权 Research 查询和 Core runtime-node-graph 投影。
+- 跨图关系需携带 source UUID、target UUID、relation kind、scope/version 和授权引用。
+- 渲染失败必须保持视图关闭，不显示部分未授权子图。
+
+* Open Questions
+
+- 折叠状态的存储位置（worktree 本地文件还是宿主 UI 设置）待 Specviz 配置评审。
+- Core runtime-node-graph 的 schema/contract version、每 worktree Research Session 根、授权投影和 ~engine_unavailable~/版本失败码由 torcho-core 后续契约定稿；Research 当前对缺失版本失败关闭。

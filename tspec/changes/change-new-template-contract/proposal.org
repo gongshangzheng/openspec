@@ -1,0 +1,46 @@
+#+TITLE: 统一 Change 创建入口并生成真实模板
+
+* Why
+
+当前创建入口是顶层 ~tspec new change <name>~，而查看、校验、快速创建与归档目标统一到 ~tspec change~ 组。用户与 agent 必须记住两个顶层入口；根帮助不能在一个位置列出常用 Change 子命令。同时 ~tspec change new~ 只创建目录与元数据，缺少按目标 schema 生成可编辑真实模板的能力，实际能力缺口需要在新入口内显式暴露而不是留给下一次手工复制。
+
+* What Changes
+
+- 将标准创建入口统一为 ~tspec change new <name>~；移除顶层 ~tspec new~ 组和旧 ~tspec new change~ 路径，不保留兼容别名。默认调用只做名称及模板形状检查，不探测同名占用并返回短澄清提示，不写盘；确认已澄清后用 ~--clarified~ 创建，该标志的语义与错误形状由 ~tspec-cli-entity-discovery~ 唯一拥有。
+- ~change new --clarified~ 复用当前创建逻辑，并新增 ~--artifacts <list>~。列表接受 ~proposal~、~specs~、~design~、~tasks~，默认为 ~proposal~；~--artifacts proposal,specs,design,tasks~ 可按目标 schema 生成对应真实模板。
+- 模板内容来自目标 schema 解析后的真实模板路径，而不是硬编码副本；Org schema 生成 ~.org~，Markdown schema 生成 ~.md~。生成物包含可编辑骨架、结构与路径占位，不标记为已完成。
+- ~tspec change --help~ 列出 ~new~、~list~、~show~、~validate~ 与 ~quick~；根帮助保留 ~change~ 组，并让用户能发现创建子命令。
+- 保留 ~-C/--cwd~、~--store~、~--schema~、~--json~、~--description <org>~ 与 ~--goal <org>~。同名、非法名、未知 schema 或目标模板缺失时命令失败且不留半成品；已存在 artifact 时拒绝并保留原文件。
+- 迁移仓库内仍生效的提示、技能真源、工作流模板、初始化引导、编辑器脚本、二进制 smoke 脚本与测试。归档 Change、历史设计与旧设计文档不改。
+- ~tspec change quick~ 保持独立轻量入口；本变更不改变 quick 的 ~--apply~ 边界和元数据语义。
+
+此变更为破坏性变更：旧顶层入口按未知命令拒绝。
+
+* Non-Goals
+
+- 不把 ~quick~ 与标准 ~change new~ 合并，也不在 ~quick~ 上新增逐条需求编辑选项。
+- 不重做整套根帮助、补全或顶层命令注册。
+- 不修改 torcho-core、MyConf、CyberVerse 等其他仓库或本机全局安装技能。
+- 不执行构建、安装、发布、重启服务或提交、合并、推送；主分支上的构建与生成物刷新单独授权。
+
+* Capabilities
+
+** New Capabilities
+
+- 无。
+
+** Modified Capabilities
+
+- ~change-lifecycle~：标准创建入口与真实模板生成契约。
+- ~single-skill-and-cli-contract~：~change~ 组帮助、旧顶层入口退役与调用方迁移契约。
+
+* Impact
+
+- CLI 注册：~src/cli/commands/change.ts~ 注册 ~new~，~src/cli/index.ts~ 移除顶层 ~new~ 组。
+- 模板生成：调用现有 schema/template 解析与写文件工具，生成 artifact 列表并做跨平台路径处理。
+- 调用方：~src/commands/~、~src/core/templates/~、~src/core/init.ts~、技能真源、生成技能、~scripts/binary/smoke.sh~、~editors/emacs/openspec-test.el~ 与测试同步迁移。
+- 测试：覆盖新入口帮助、真实模板生成、已存在 artifact 拒绝、旧顶层入口拒绝、根作用域、JSON 形状与失败无副作用。
+
+* Open Questions
+
+- 无。

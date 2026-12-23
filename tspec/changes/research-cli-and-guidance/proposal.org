@@ -1,0 +1,43 @@
+#+TITLE: Research CLI 与指引
+
+* Why
+
+研究图可能包含九类 Research 节点和任务 Evidence。默认展开全图会增加无关上下文并可能越过读权限；固定长提示又会把研究术语注入普通软件开发。CLI 需要最短查询、定向展开、单步指引和明确拒绝。
+
+本包定义研究查询、输出、模板、Skill、Org 书写、有效引用、权限拒绝和未启用项目隔离。它不拥有实体字段或状态机；它把其他包的机器可读契约呈现给人和 Agent。
+
+* What Changes
+
+新增按实体 UUID、类型、Domain、状态、范围或版本的最短查询。查询默认返回请求实体和最小摘要；关系、证据链、正文链接、任务和下游结论必须通过显式 expand 参数定向展开。输出区分全图结构状态、研究闭包状态、派生失效和授权缺口；未授权目标只显示拒绝原因。
+
+模板和 Skill 只在 Research 模式加载，提供 ~#+TYP_TODO:~、九类节点专有字段、完整音频示例、合法 UUID 引用、状态迁移、正文链接和 Criterion 书写指引。未启用 Research 的普通软件项目不出现研究模板、术语、Lean 或实验提示。指引每步只给一个下一步；稳定 JSON 拒绝按 ~code~、~entity_uuid~、~relation_uuid~、~missing~、~required_permission~、~adjudicator~ 和 ~next~ 顺序输出，不自动执行修复。
+
+* Non-Goals
+
+- 不提供全文搜索引擎、网页抓取器或文献数据库。
+- 不把正文当作机器查询条件。
+- 不在查询输出中泄露未授权正文或派生闭包。
+- 不重定义 FSM；CLI 只调用对应包的状态入口并展示结果。
+- 不提供绕过授权的 debug 展开。
+
+* Capabilities
+
+** New Capabilities
+
+- ~research/cli-guidance~
+
+** Modified Capabilities
+
+- ~research/root~
+- ~single-skill-and-cli-contract~
+
+* Impact
+
+- CLI 需支持实体查询、定向 expand、状态迁移诊断和权限拒绝输出。
+- 模板/Skill 生成需按 Research 模式分流，保持普通项目 parity 测试无研究文本。
+- 状态查询需显示唯一 STATE、事件 revision、待复核异常、失效传播和验收闭合差异。
+
+* Open Questions
+
+- JSON 输出的分页边界待 CLI schema 定稿；错误字段与授权继承已在本包闭集定义。
+- Skill 中音频示例是否随项目语言本地化，取决于模板生成策略。

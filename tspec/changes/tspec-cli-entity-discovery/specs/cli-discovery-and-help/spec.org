@@ -1,0 +1,485 @@
+#+TITLE: cli-discovery-and-help Specification Delta
+
+* Purpose
+
+规定模型和人从极简 Skill、三层帮助、语义键指引到按需动作发现的完整链路与 ~change new~ 澄清交互：Skill 只给职责和发现入口，帮助由唯一命令定义源派生，长认知指引按需检索，Task 默认投影使用持久稳定句柄且普通事实查询不夹带动作指令，错误短诊断与诊断细节分层，真实完整帮助和动态默认输出纳入构建预算 warning 与有意例外管理。
+
+* ADDED Requirements
+
+** Requirement: FSM 写命令按整台机器操作
+
+FSM 域帮助 SHALL 列出 ~create~、~edit~、~rename~、~remove~ 四个写命令，均要求 ~--change <change>~。创建指定 ~--lifecycle~，仅接受 ~terminating~ 或 ~persistent~。编辑使用 ~--body <mermaid>~，示例只展示完整图正文。CLI 不提供逐状态、迁移或守卫编辑入口。
+
+*** Scenario: 从域帮助发现整图编辑
+- *WHEN* 检查 FSM 域帮助、叶命令帮助和补全
+- *THEN* 四个写命令均标明必需的变更上下文，创建列出两种生命周期，编辑展示以 ~stateDiagram-v2~ 开始的正文，不要求提供 UUID 或文件头
+- *AND* 任一写命令缺少变更上下文，或创建缺少生命周期、编辑缺少正文时，返回非零且无文件变更
+
+** Requirement: FSM 写命令区分未发布事件和删除确认
+
+CLI SHALL 在 ~fsm remove~ 和 ~fsm edit~ 帮助与补全中列出 ~--force~，说明仅用于确认删除。删除被拒时 SHALL 非零退出，按领域结果列出可见引用的来源、相对路径、行号和内容，JSON 使用 ~references~。只有允许确认的删除才提示强制重试。未发布事件、权限不足和非法图不得建议用 ~--force~ 绕过。
+
+*** Scenario: 目标只有占位或草稿事件
+- *WHEN* 提交的 ~agent.HeadEnded~ 只有全局机器身份或事件只存在于某份草稿
+- *THEN* 指出源调用及事件尚未发布，不输出其他变更的未发布定义，也不提示强制重试
+
+*** Scenario: 删除先列影响再确认
+- *WHEN* 首次执行 ~tspec fsm remove agent --change orchestration~ 或整图编辑删除事件
+- *THEN* 文本与 JSON 分别定位全局及可见变更内的引用，行号从 1 开始，全局路径相对规划根，变更路径相对对应变更；无可见引用时返回空集合，不披露隐藏数量
+- *AND* 首次带 ~--force~ 或影响变化仍返回拒绝。有效确认后只报告本变更已记录的删除，不宣称调用方已修改或全局已发布
+
+** Requirement: FSM 改名命令展示跨变更影响范围
+
+CLI SHALL 在 FSM 帮助中提供 ~tspec fsm rename <old-slug> <new-slug> --change <change>~。结果区分本次改动与其他变更的引用，文本与 JSON 均只列可见的变更短名、变更内相对路径、行号和匹配的引用内容。Windows、macOS 和 Linux 均使用对应平台可定位的相对路径。
+
+*** Scenario: 从帮助发现改名并定位引用
+- *WHEN* 用户通过 ~tspec fsm --help~ 找到改名命令并执行 ~tspec fsm rename agent subagent --change change-a~
+- *THEN* 结果说明仅在 ~change-a~ 改名、尚未发布，分别定位其他可见变更中的增量头和事件调用；不显示隐藏引用或其数量，不报告其他变更已写入
+
+*** Scenario: 缺少改名上下文时不写入
+- *WHEN* 执行 ~tspec fsm rename agent subagent~ 而未指定变更
+- *THEN* 返回非零状态并提示必填的 ~--change~，不修改任何变更或全局模型
+
+** Requirement: 批量能力由动词声明
+
+CLI SHALL 从同一动词定义派生单数实体域、目标数量、互斥参数和提交边界。多目标查询和同参数操作 SHALL 使用多个位置参数。结构化创建 SHALL 接受对象或非空对象数组。批量请求逐项鉴权并校验状态与依赖；任一失败非零退出，按输入顺序标明各项结果，~--json~ 只切换输出编码。
+
+*** Scenario: 多个任务按选择器顺序返回
+- *WHEN* 执行 ~tspec task show train-model evaluate-model --change audio-sync~，其中一个目标不可见
+- *THEN* 可见目标返回摘要，另一项与不存在时同形；不泄露隐藏元数据，整体退出非零
+
+*** Scenario: 同一变更的状态操作整批提交
+- *WHEN* 分别用 ~task start~、~task cancel~、~task abort~ 指定同一 Change 内的两个任务
+- *THEN* 全部通过锁内复验才一次提交并刷新任务图；任一目标重复、越权、状态冲突、依赖不满足或预览过期时两项均不写，区分拒绝与未提交；旧 ~task batch~ 及复数域在本地拒绝
+
+*** Scenario: 创建的两种结构化输入共用校验
+- *WHEN* 分别用 ~task create --input~ 和 ~task create --input-file~ 提交等价对象或数组
+- *THEN* 同一输入得到相同的预览和提交语义；空数组、非对象成员、混用两种输入或单项字段、组内位置冲突均在写入前拒绝，不留下部分任务
+
+*** Scenario: 跨变更取消按目录报告
+- *GIVEN* ~old-api~ 可取消且 ~old-ui~ 仍为活跃状态
+- *WHEN* 执行 ~tspec change cancel old-api old-ui --json~
+- *THEN* 单份文档分别报告取消成功和状态拒绝；仅前者移入历史目录，两项均不发布规格，整体退出非零
+
+** Requirement: 任务结构操作按意图发现
+
+~task~ 域 SHALL 保留 ~split~ 并提供 ~dependency~ 和 ~tag~ 两个单数子域。帮助、补全和参数校验 SHALL 采用同一命令定义，显式要求 ~--change~。子树拆分、集合修改和冲突判定由 ~task-split-and-dynamic-dependencies~ 定义。模型入口 SHALL 只提供当下有效的参数，已删除参数不得作为别名受理。
+
+*** Scenario: 从帮助发现子树拆分
+- *WHEN* 查询 ~task split --help~，再试用旧的 ~--mode~、~--into~ 或 ~--redirect~
+- *THEN* 帮助展示至少两项的数组、~--input~ 与 ~--input-file~ 二选一及预览确认；旧参数逐个被拒绝且不改文件
+
+*** Scenario: 从创建过渡到集合调整
+- *WHEN* 查询创建、编辑、依赖、标签与任务树的帮助及补全
+- *THEN* 创建显示 ~--depends-on~ 和 ~--tags~，编辑拒绝 ~--depends-on~；两个子域都列 ~list/add/remove/set~，只有 ~set~ 可以显式 ~--clear~
+- *AND* ~task dependency list~ 提供展开与反查，~task tree~ 提供标签过滤；读取命令不接受强制写入选项
+
+*** Scenario: 冲突提示准确区分可强制与不可强制
+- *WHEN* 调整成员导致执行冲突，或候选图存在依赖环
+- *THEN* 前者列出影响并提示 ~--force~，强制成功返回实际影响；后者只报告结构错误，文本、JSON 和补全不暗示可以跳过校验
+
+*** Scenario: 结构操作指引按页发现
+- *WHEN* 在离线环境列出 ~task~ 和 ~task.dependency~ 的直属指引，再逐页查询四个设计键
+- *THEN* 默认只返回各页描述，~--content~ 仅显示选中正文，依赖页明确指向 ~tspec instructions task.dependency.example1 --content~ 且不展开示例
+
+** Requirement: 三层帮助与极简 Skill 发现链
+
+tspec SHALL 以极简 Skill、根帮助、域帮助和叶子帮助构成单一发现链：Skill 只声明职责、开始入口和下钻入口，不内嵌参数大全、流程手册或裸 ~hc~ 推荐；根帮助按 scope 一行一域并保留关键动词；域帮助只列本域命令与一条叶子帮助下钻提示；叶子帮助给出最短语法、必要参数和短例子。帮助文本与示例 SHALL 由命令定义源生成，不得手抄第二份命令表；Task 示例必须使用稳定语义句柄占位和显式 ~--change~，不得把位置号写成持久句柄。
+
+*** Scenario: 根帮助按域单行并含关键动词
+- *GIVEN* 一个未启用 Research 的普通项目
+- *WHEN* 用户运行 ~tspec --help~
+- *THEN* 输出对每个保留的顶层域用一行描述其主要动词与实体 scope
+- *AND* 输出不列出已退役的 ~new~、~templates~、~schemas~ 或任何 ~task list~ 别名，也不推荐裸 ~hc~ 命令
+- *AND* 输出包含指向 ~tspec <domain> --help~ 或 ~tspec instructions --list~ 的单条下钻提示
+
+*** Scenario: 域帮助只列命令与一条下钻提示
+- *WHEN* 用户运行 ~tspec task --help~ 或 ~tspec change --help~
+- *THEN* 帮助主体只列该域仍注册的子命令及其一行说明
+- *AND* 末尾只给一条形如 ~tspec <domain> <command> --help~ 的下钻提示，不嵌入大段执行手册
+
+*** Scenario: 叶子帮助给最短语法与可执行例子
+- *WHEN* 用户运行 ~tspec change new --help~ 或 ~tspec task tree --help~
+- *THEN* 帮助列出最短调用语法、必填参数与可选参数的有限取值
+- *AND* ~change new --help~ 明确默认只给澄清短提示不写盘、~--clarified~ 仅确认需求已澄清而非授权，并给出带 ~--clarified~ 的短例子
+- *AND* ~task tree --help~ 示例显式带 ~--change~ 与稳定句柄占位，所有示例不含 ~--full~、裸 ~hc~ 推荐或 36 字符 UUID
+
+*** Scenario: 制品正文统一标注为 Org
+- *WHEN* 查看 Proposal、Design、Spec、Task 及其子项的正文输入说明、命令帮助和批量 JSON 示例
+- *THEN* 正文参数均标为 ~<org>~，不使用 ~<text>~；标题用 ~<title>~。~--input <json>~ 保持原有输入类型，其中的正文字符串保留换行、列表与 Org 链接
+
+*** Scenario: 帮助文本与注册定义一致且无退役词
+- *GIVEN* 命令注册表与帮助渲染器
+- *WHEN* 静态契约检查遍历全部已注册命令的帮助文本
+- *THEN* 每条帮助中的子命令名、选项名与必填参数名都能在命令定义源中找到对应注册项
+- *AND* 所有帮助输出均不包含 ~--full~、~--key~ 或已退役子命令推荐，也不把位置号描述为跨重排不变的身份
+
+*** Scenario: 未知命令带 help 仍拒绝且不回落根帮助
+- *WHEN* 用户运行未注册命令路径并附加 ~--help~（例如 ~tspec list --help~ 或 ~tspec show x --help~）
+- *THEN* 命令以非零退出码失败并返回 ~unknown_command~，不打印根帮助冒充成功
+- *AND* 错误修复只给一条指向 ~tspec --help~ 或对应公开域帮助的短命令
+
+** Requirement: 帮助、提示、补全与 Skill 命令校验共用命令定义源
+
+tspec SHALL 从一份结构化命令定义源派生命令注册、帮助文本、动作提示中的命令拼接、shell 补全和 Skill 及模板命令引用静态校验，不得再维护第二份手抄命令清单或第二套平行命令状态机。命令定义源 SHALL 为每个命令声明所属实体域、跨实体保留理由（若为跨实体顶层入口）、可见性条件和稳定错误码。
+
+*** Scenario: 新增或退役命令自动反映到全部静态面
+- *GIVEN* 开发者在命令定义源中新增一个命令或移除一个退役命令
+- *WHEN* 构建期生成注册结构、帮助、补全和 Skill 引用校验
+- *THEN* 新命令同时出现在域帮助、根帮助摘要与补全候选中
+- *AND* 退役命令不再出现在任何静态生成面且 Skill 引用旧命令时校验失败
+
+*** Scenario: 补全与帮助叶子集合一致
+- *WHEN* 测试遍历命令定义源生成 shell 补全脚本并与根及各级域帮助比较
+- *THEN* 补全候选的子命令与选项集合与对应层级帮助列出的集合完全一致
+- *AND* 因 Research 未启用而隐藏的研究命令不出现在默认补全与帮助中
+
+*** Scenario: Skill 命令引用静态校验拦截不存在入口
+- *WHEN* 静态检查器扫描 ~src/core/templates/skill-templates.ts~、~schemas/~ 指引与 ~skills/tspec/SKILL.md~ 中的命令字面量
+- *THEN* 每个以 ~tspec ~ 开头的命令路径都能解析到命令定义源中的有效命令路径
+- *AND* 每个命令字面量中的长选项都存在于对应命令定义中
+- *AND* 发现把 ~task done~、~new change~ 或 ~--full~ 当作可执行入口推荐时测试失败并报告文件名与行号
+
+** Requirement: 稳定 Task 句柄投影与事实动作分离
+
+任务读取命令的模型默认投影 SHALL 使用持久绑定的稳定 ~handle~（作用域内语义 slug，冲突时以 UUID 派生稳定词消歧），不以位置号充当稳定身份，不回显 36 字符完整 UUID，不用 ~id~ 字段承载短前缀，来源路径使用相对 planning root 路径或省略。普通事实查询 SHALL 只返回事实与必要的帮助或语义键下钻指针，不主动内联写动作指令；按需查询当前实体合法动作使用显式候选参数 ~--actions~，~tspec task next --change <id>~ 负责选任务，单动作给一条可复制最短命令，多业务选择给最小动作集，无合法动作给阻塞短句柄与唤醒条件；动态动作查询复用权威状态机与权限判断，动作执行时仍由底层锁内重验。句柄的 Org 持久化存储与原子占用由 233 ~task-tree-and-cli-slimming~ 唯一规定，本 Requirement 只约束模型可见投影与发现行为。
+
+*** Scenario: 默认读取结果只含短标识与相对来源路径
+- *WHEN* 模型运行 ~tspec task next --change <id> --json~、~tspec task tree --change <id> --json~ 或 ~tspec task show <handle> --change <id> --json~
+- *THEN* 任务节点以稳定句柄字段 ~handle~ 标识且不把 ~id~ 字段填成短前缀，默认投影不含 36 字符完整 UUID
+- *AND* 来源字段为相对 planning root 的路径或省略，不包含 ~$HOME~ 展开的绝对用户路径
+
+*** Scenario: 位置重排与改名后稳定句柄不变
+- *GIVEN* 一个任务首次读取时得到句柄 ~parser-timeout~ 及其 UUID
+- *WHEN* 对该任务执行重排、移动层级或修改标题，再用 ~task tree~ 与 ~task show <原句柄> --change <id>~ 读取
+- *THEN* 两次读取返回的 ~handle~ 完全相同且原句柄仍解析到同一内部 UUID 任务
+- *AND* 位置号变化不会把原位置号重新绑定后冒充原句柄身份
+
+*** Scenario: 退役句柄不重新分配给新任务
+- *GIVEN* 句柄 ~old-parser-task~ 曾绑定到已删除或已退役身份
+- *WHEN* 后续在同一 Change 内创建或改名其他任务
+- *THEN* 新任务的稳定句柄不为 ~old-parser-task~
+- *AND* 用旧句柄查询已退役对象时按公开不可见对象返回统一未找到结果
+
+*** Scenario: Task 命令缺显式 change 参数时拒绝猜测目标
+- *WHEN* 模型执行 ~tspec task tree~、~tspec task next~ 或 ~tspec task show <handle>~ 而未传 ~--change~
+- *THEN* 命令以非零状态失败并返回 ~missing_context~ 或既有参数缺失错误码，不自行猜测唯一活跃 Change
+- *AND* 错误响应只给一条补好 ~--change <id>~ 占位的修复命令，不罗列全部 Change 名称列表
+
+*** Scenario: 普通事实查询只给事实与下钻指针
+- *GIVEN* 一个处于可启动状态的叶任务
+- *WHEN* 模型运行 ~task show <handle> --change <id>~ 或 ~task tree --change <id>~ 的默认读取
+- *THEN* 结果只包含任务状态、标题、依赖与句柄等事实字段以及可选的 ~--help~ 或 ~tspec instructions <key>~ 指针
+- *AND* 结果不主动插入 ~task start~、~task submit~ 或 ~task accept~ 等写动作推荐块
+
+*** Scenario: 按需 actions 查询返回当前主体合法动作且不自动执行
+- *GIVEN* 一个处于 ~DOING~ 且当前主体只有部分操作权限的任务
+- *WHEN* 模型显式运行 ~tspec task show <handle> --actions --change <id> --json~
+- *THEN* 返回当前状态与主体权限下的合法动作标识、一条最短命令模板和必要的语义键指针
+- *AND* 不带 ~--actions~ 的默认 ~task show~ 不输出该动作列表，且随后真正执行任一动作仍由底层重新校验权限与前置条件
+
+*** Scenario: 可执行下一步是一条可复制的最短命令
+- *GIVEN* 模型调用 ~tspec task next --change <id>~ 进行任务选择且存在唯一一个无需业务裁量的候选任务与动作
+- *WHEN* 命令以文本或 JSON 输出选出的任务与动作提示
+- *THEN* 提示给出一条参数已填好稳定句柄和显式 ~--change <id>~ 的可执行命令
+- *AND* 命令文本由命令定义源的构造器生成，不引用未注册选项或裸 ~hc~ 命令
+
+*** Scenario: 多业务选择返回最小动作集而非唯一代选
+- *GIVEN* 当前步骤需要人在多个业务方案间裁决，或存在多个同等优先且写入范围冲突的候选任务
+- *WHEN* 模型运行 ~tspec task next --change <id>~ 查询下一步
+- *THEN* 返回有限的最小候选动作集及每个选项的一句话业务差异
+- *AND* 不把其中一个业务选择包装成默认唯一推荐动作
+
+*** Scenario: 无可用动作返回等待条件而非轮询命令
+- *GIVEN* 任务图所有未完成叶均处于等待依赖、等待独立验收或等待授权裁决状态
+- *WHEN* 模型运行 ~tspec task next --change <id>~
+- *THEN* 结果列出阻塞来源的稳定句柄、等待对象与可唤醒条件
+- *AND* 下一步字段不为模型提供定时重跑 ~task next~ 的轮询指令
+
+*** Scenario: runnable 文本不含未定义占位且句柄可解析
+- *WHEN* 模型运行 ~tspec task next --runnable --change <id>~ 文本模式
+- *THEN* 每行包含真实标题或状态标签、稳定句柄，不出现未定义值占位
+- *AND* 受阻项的内部引用字段以稳定句柄投影，不以 ~id~ 类字段承载短前缀或位置号
+- *AND* 末尾提示只指向当前模型下可进一步查询或交接的公开入口，不泄露越权写命令
+
+*** Scenario: 叶模型不适用动作不进入提示
+- *GIVEN* 一个声明为 ~leaf-v1~ 且不含 ~:REVISITS:~ 的任务模型
+- *WHEN* 模型读取 ~task next~、~task show~、~task model~ 相关提示或错误修复
+- *THEN* 提示不推荐仅适用于 ~workflow-v1~ 的 ~task gate~ 或 ~task revise~ 动作
+- *AND* 若调用方显式对 ~leaf-v1~ 任务执行这类命令，底层以模型不适用错误拒绝且不改变文件
+
+** Requirement: Task 送验、Criterion 与 Evidence 的最短模型入口
+
+tspec SHALL 用 ~task list <task>~、~task criterion add/edit~、~task evidence~、~task submit~ 和 ~task show~ 构成验收材料的子项目录、发现与定向读取链。Criterion 与 Evidence SHALL 分别写入 Task 的 ~Criteria~ 和 ~Evidences~ 容器，Help SHALL 只给短用法；脚本 JSON 协议集中交给 ~tspec instructions task.criterion.script --content~，送验 JSON 交给 ~tspec instructions task.submit --content~。脚本 INPUT、结论、执行异常、Evidence 关联、最小交接和退役入口 SHALL 按下方场景约束。领域状态迁移、脚本执行条件、队列和签核授权的唯一权威仍归 233 与 Core。
+
+*** Scenario: Criterion 写入平级验证器枚举
+- *GIVEN* 一个 DOING 状态的任务和一段 Org Criterion 正文
+- *WHEN* 调用方运行 ~tspec task criterion add <handle> --change <id> --title <标题> --body <org> --verifier script:checks/release-check.py~ 或把 ~--verifier~ 换成 ~intelligence~
+- *THEN* 工具在唯一的 ~Criteria~ 下新增业务标题，生成条目 ID 和短名，把枚举值写入该条目的 ~:VERIFIER:~；容器无属性抽屉
+- *AND* Help 与错误提示不出现 ~--check~、~--human~、~hybrid~、~--parent~ 或 ~--judgment~
+
+*** Scenario: 脚本验证器路径固定在 Change Scripts 下
+- *WHEN* Help、Instruction 或参数解析处理 ~--verifier script:<path>~
+- *THEN* 路径解析为当前 Change 的 ~Scripts/<path>~，Help 只说明相对位置，不把该值展示为 shell 命令
+- *AND* 绝对路径、目录越界和链接逃逸按非法参数拒绝，是否允许执行由受信服务按版本与权限另行判断
+
+*** Scenario: Criterion INPUT 只随脚本验证器持久化
+- *GIVEN* 调用方为 ~script:checks/release-check.py~ 附加 ~--input {"threshold":0.9,"labels":["cat","dog"],"strict":false}~，或为另一项省略该参数
+- *WHEN* ~task criterion add~ 或编辑时的显式 ~--input~ 写入或变更 Org 抽屉
+- *THEN* 合法输入持久化为单行 ~:INPUT:~ JSON 对象，~false~、~null~、~0~、空字符串和 ~{}~ 都按原值保留；编辑省略时不改变现值
+- *AND* 缺值、空属性、非对象、重复键（含嵌套）或 ~intelligence~ 携带 INPUT 按稳定参数错误拒绝且零落盘；脚本自查必需键与业务类型，缺必需键是执行错误
+
+*** Scenario: Evidence 是无归属要求的任务材料
+- *GIVEN* 一份报告正文或多个 Criterion 共用的原始记录
+- *WHEN* 调用方运行 ~tspec task evidence <handle> --change <id> --body <org>~
+- *THEN* 命令把材料追加到该 Task 下，工具生成稳定身份，不要求 ~--criterion~
+- *AND* 材料可被零个、一个或多个 Criterion 的运行结果关联引用，但不因被引用而获得跨任务读取权
+
+*** Scenario: submit 只接受互斥的送验输入
+- *WHEN* 调用方运行 ~tspec task submit <handle> --change <id>~ 并附加 ~--input <json>~ 或 ~--input-file <path>~ 之一
+- *THEN* 命令把送验输入、报告正文和 Criterion 快照固定后进入 VERIFY，~--json~ 只控制输出格式
+- *AND* ~--input~ 与 ~--input-file~ 同时传入按参数冲突拒绝且零落盘
+
+*** Scenario: 送验报告不能自报通过
+- *GIVEN* 送验输入包含 ~{"report":{"body":"Org 正文，可含报告链接"},"verifier":{"to":"<agent>"}}~ 或 ~{"verifier":{"create":true}}~
+- *WHEN* CLI 渲染送验结果或 Instruction 解释该 JSON 结构
+- *THEN* ~report~ 被标为待核材料，不产生 pass 结论、签核记录或完成状态
+- *AND* 两部分均可省略，缺省字段不触发隐藏默认裁决
+
+*** Scenario: verification 摘要只给待判标题和可查询 ID
+- *WHEN* 模型运行 ~tspec task show <handle> --change <id> --sections verification~
+- *THEN* 输出按当前主体可见性列出待判断 Criterion 的标题与可查询 ID、一次查询入口和阻塞或队列状态
+- *AND* 该摘要是当前模型面发现可查 review 材料句柄的唯一入口；摘要不建立 Evidence 归属，也不内联 Criterion 正文、Evidence 正文、报告、Properties 抽屉、原始脚本 JSON 或已通过机器项内容
+
+*** Scenario: 指定 Task 的子项目录不恢复旧任务枚举
+- *WHEN* 模型运行 ~tspec task list train-model --change audio-attention --sections criteria,evidences~
+- *THEN* 输出只列该 Task 下所选各节的子项标题和短句柄；无参数的 ~task list~ 返回缺必填任务选择器的稳定错误，退役的 ~task current~ 和 ~task graph~ 仍按未注册命令拒绝
+- *AND* 任务树发现仍用 ~task tree~，该子项目录不返回无关任务、Properties 抽屉或原始 INPUT
+- *AND* 单选 ~--sections criteria~ 或 ~--sections evidences~ 只列对应容器的直属条目；旧单数节名作为参数错误拒绝，不自动改写
+
+*** Scenario: 写入证据与单项查询保持单数
+- *WHEN* 调用方用 ~tspec task evidence <task> --change <change> --body <org>~ 连续追加两份材料，再按 ~--evidence <slug>~ 定向读取
+- *THEN* 同一 ~Evidences~ 下产生两个平级业务标题，查询只返回选中的标题与 Org 正文；不要求绑定标准，不为容器分配身份
+- *AND* ~task criterion add~、~task criterion edit~ 和 ~--criterion~ 保持单数，~task show --sections verification~ 仍是验收摘要入口
+
+*** Scenario: Criterion 与 Evidence 定向展开不混用查询参数
+- *GIVEN* verification 摘要给出待判 Criterion ID ~c-audio-sync,c-audio-async~ 和可查 Evidence 句柄 ~e-run-1~
+- *WHEN* 获授权调用方运行 ~tspec task show <handle> --change <id> --criterion c-audio-sync,c-audio-async~ 或对 Evidence 句柄运行 ~--evidence e-run-1~
+- *THEN* 每个选中对象只返回标题和 Org 正文；输出不附加本次脚本输出、Evidence、报告、Intelligence 待判说明、Properties 抽屉或原始 INPUT
+- *AND* ~--criterion~ 或 ~--evidence~ 与 ~--sections~ 同传按参数错误拒绝；~--sections criteria,evidences~ 只属于 ~task list~，正文链接也不自动授予其他对象读取权
+
+*** Scenario: 脚本三态与执行异常分离
+- *GIVEN* 一个 ~:VERIFIER:~ 指向受信服务的脚本 Criterion
+- *WHEN* 服务收到退出码 0 且 stdout 恰为一个含 ~verdict~ 为 ~pass~、~fail~ 或 ~review~ 与非空 Org ~evidence~ 的 JSON 对象
+- *THEN* 保存本次结论和 Task 级 Evidence，~fail~ 使任务退回 DOING，~review~ 保留给 Verifier，~pass~ 只结算该 Criterion
+- *AND* 非零退出、超时、无效 JSON、非法字段或缺失 Evidence 记录为执行错误且不写入业务裁决；只有同一次送验没有其他有效 ~fail~ 时任务才留在 VERIFY 报阻塞，存在任一有效 ~fail~ 时其退回 DOING 的结果优先
+
+*** Scenario: Review 与 Intelligence 合并为一份待判交接
+- *GIVEN* 送验快照中同时存在 ~review~ 脚本结果与 ~intelligence~ Criterion，且没有有效 ~fail~
+- *WHEN* 服务创建验收交接
+- *THEN* 首条消息只合并列出待判标题、可查询 ID 和一次授权查询入口，不抢占忙碌 Verifier，也不创建 Fork
+- *AND* 查询能从同一 Run 与送验快照找回每个 ID 对应的本次输出和相关 Evidence；review Evidence 不因无 Criterion 归属而不可发现
+
+*** Scenario: 旧验收调度入口不进入模型面
+- *WHEN* 检查器遍历命令注册表、三层帮助、补全、~instructions~ 和 ~task show --actions~
+- *THEN* ~task verify assign~、~dispatch --verify~、~--attempt~、自报 ~--recorder~、~--artifact~、~--spec-ref~ 和 ~--research-ref~ 不作为验收入口注册或推荐
+- *AND* 旧入口按未知命令或未知选项拒绝，签核授权由 Core 从认证主体绑定，accept 与 reject 只写认证裁决
+
+** Requirement: Spec 写入槽位与定向读取的简短 Help
+
+tspec SHALL 把 Spec 写入槽位拆成明确的实体动词：~spec requirement add <capability>~、~spec constraint add <capability>~、~spec scenario add <capability> --under <slug>~ 分别写入 Requirement、Constraint 与父 Requirement 内的 Scenario，共用 ~--change~、~--title~、~--body~ 和可选 ~--slug~；Help 只给这些短用法，不提供 ~--kind~、正文文件参数或逐类引用参数。工具 SHALL 生成稳定 slug 和 UUID，标题与排序不作为身份；定向读取用 ~spec show <capability> --req <slug> [--scenario <slug>]~。Spec 的领域写作规则仍归模板与 Instruction，本 Requirement 只约束命令形状与发现。
+
+*** Scenario: Spec 写入槽位按实体动词分流
+- *WHEN* 用户查看 ~tspec spec --help~ 并需要新增普通条款、约束或场景
+- *THEN* 帮助分别指向 ~spec requirement add~、~spec constraint add~ 和 ~spec scenario add --under <slug>~，不推荐 ~--kind~
+- *AND* 每个叶子帮助只给共用参数、父槽位定位参数和一条短例子
+
+*** Scenario: Requirement 与 Constraint 共用命名空间而 Scenario 属于父条款
+- *GIVEN* 一个 capability 内已有 Requirement slug ~release-gate~
+- *WHEN* 调用方分别新增 Constraint 或使用 ~--under release-gate~ 新增 Scenario
+- *THEN* 工具在同一 capability 的 Requirement 与 Constraint slug 命名空间内检查前者，在父 Requirement 内检查后者
+- *AND* 冲突返回稳定错误与唯一修复，不自动改名或覆盖既有对象
+
+*** Scenario: Spec 定向读取不使用全量展开
+- *WHEN* 模型运行 ~tspec spec show <capability> --change <id> --req <slug>~ 或附加 ~--scenario <slug>~
+- *THEN* 输出只返回目标条款及其请求范围，工具生成的 slug 与内部 ID 保持稳定
+- *AND* Help、错误与动作提示不推荐 ~--full~ 或把标题和排序当作持久身份
+
+** Requirement: 静态用法与动态授权分离且写时重验
+
+tspec SHALL 把离线静态用法与运行时授权分开：帮助、补全和通用语义键指引在不启动 torcho-core、不读取受限任务内容的条件下可用；~--role~ 只是静态契约提示筛选参数，绝不作为权限凭证；任何写操作在底层锁内重新读取 Org 与授权事实并重新计算前置条件，缓存、模型声明或 ~--clarified~ 标志均不作为权限放行依据。帮助与静态错误 SHALL 不泄露调用方无权知道的受限对象存在性。
+
+*** Scenario: 离线读取叶子帮助不访问运行中 Core
+- *GIVEN* 本机没有运行 torcho-core 服务且处于普通离线终端
+- *WHEN* 用户执行任意域帮助、叶子帮助或通用语义键指引查询
+- *THEN* 命令在本地完成并返回退出码 0
+- *AND* 输出不包含要求先启动 Core 才能阅读静态用法的前置错误
+
+*** Scenario: 角色参数不是权限来源
+- *GIVEN* 调用方在 ~task next~ 或 ~instructions~ 上传入 ~--role verifier~
+- *WHEN* 命令返回契约提示
+- *THEN* 返回内容按该角色筛选提示文本，同时明确该角色只是提示选择器
+- *AND* 后续写命令仍由底层执行主体与任务 ~:DRIVER:~ 校验决定是否放行
+
+*** Scenario: 写提交不信任缓存中的可执行状态
+- *GIVEN* 调用方缓存的 ~task next~ 结果认为某任务可启动，但磁盘上的任务已被他人改为其他状态或依赖已失效
+- *WHEN* 调用方根据旧缓存发起写命令
+- *THEN* 底层在写锁内重读事实并拒绝过期转换，返回稳定错误码和一条重新读取命令
+- *AND* 文件字节保持调用前状态
+
+*** Scenario: 静态帮助不泄露受限对象
+- *GIVEN* 一个包含受限 Change 或隐藏 Research 对象的 planning root
+- *WHEN* 未获授权的调用方请求根帮助、域帮助或不存在的语义键
+- *THEN* 帮助与键清单只展示通用或公开可见项
+- *AND* 错误响应不返回隐藏对象名称、隐藏 UUID 或可推断其数量的统计
+
+** Requirement: 普通文本与 JSON 分层、短诊断细节分离与输出预算
+
+tspec 的普通文本面向模型与人提供短结论；错误默认先给一行短诊断（稳定错误码与一句原因）加一条修复命令或语义键指针，诊断细节通过 ~--report findings~、~--json~ 的结构化诊断数组或显式明细参数按需获取，不在短诊断里倾倒模板或全部规则文本。~--json~ 失败时 stdout SHALL 恰为一个合法 JSON 文档，stderr 不输出进度动画或重复错误文本（跨仓通道与字段最终统一见 Open Questions）。指引与帮助预算 SHALL 覆盖真实渲染的完整根/域/叶帮助、~instructions~ 正文和动态默认输出实际拼接文本：按汉字字符数加非汉字空白分隔 token 数计量整条，构建阶段对超预算项发出含键名、文件行号、单位数、字节数和预算值的非截断 warning；预算器自身异常必须使检查失败；有意例外只能来自显式登记的例外表。动态长列表截断必须声明隐藏数量和展开参数，且永不截断权限与禁止条款。
+
+*** Scenario: JSON 失败恰为一个文档且错误码稳定
+- *WHEN* 任一支持 ~--json~ 的命令因未知命令、未知选项、参数缺失或业务前置失败退出
+- *THEN* stdout 可被 JSON 解析器一次解析为单个文档且退出码非零
+- *AND* 文档包含稳定的 ~code~ 错误码字符串与一条修复提示或语义键指针，stderr 不含进度条或重复 JSON
+
+*** Scenario: 错误短诊断与诊断细节分层输出
+- *GIVEN* 一个同时存在多条 Org 标记、delta 与 FSM 结构错误的 Change
+- *WHEN* 用户先运行普通文本的 ~tspec change validate <id> --strict~，再运行带 ~--report findings~ 或 ~--json~ 的校验命令
+- *THEN* 第一次输出只给简短失败结论、首要原因或错误码与一条查看明细或修复命令，不打印全部诊断段落
+- *AND* 后两次输出给出可定位到文件与行号的诊断细节列表，机器 JSON 结构字段保持稳定
+
+*** Scenario: 中英文混合默认指引按整条计量告警
+- *GIVEN* 一条混合中文句子与英文命令标识的指引模板
+- *WHEN* 输出预算检查计算该指引整条正文
+- *THEN* 计量单位等于汉字字符数加上非汉字连续非空白片段的 token 数
+- *AND* 超过预算时构建输出 warning 并记录语义键、文件与行号、实际单位数、字节数和预算上限，编译本身不因该 warning 中断且不截断文本
+
+*** Scenario: 真实完整帮助与动态默认输出纳入预算检查
+- *GIVEN* 命令定义源渲染出的全部根/域/叶帮助与真实默认 ~task next~ 等输出拼接结果
+- *WHEN* 构建期或测试期预算检查扫描上述真实渲染文本并读取有意例外表
+- *THEN* 每个超预算项要么在例外表中存在匹配的键名、上限与理由记录，要么产生非截断超预算 warning
+- *AND* 预算检查器自身抛错时检查以非零状态失败，不退回静默跳过
+
+*** Scenario: 动态长列表截断声明隐藏数量与展开参数
+- *GIVEN* 一个超过默认条目上限的任务子树或规格目录
+- *WHEN* 模型运行默认读取命令
+- *THEN* 结果显式返回已显示条数、隐藏条数和剩余节点总数
+- *AND* 结果给出带明确深度或过滤参数的下一条展开命令
+
+*** Scenario: 预算超限不截断权限关键条款
+- *WHEN* 某条包含权限禁止条款或必需验收约束的指引超出默认预算
+- *THEN* 权限与禁止条款在返回文本中完整保留
+- *AND* 系统把超出部分处理为非截断 warning 或引导到显式语义键，绝不从句子中间截断禁止条件
+
+** Requirement: Change 状态操作与历史查询
+
+~tspec change~ SHALL 提供 ~activate~、~cancel~、~abort~、~reopen~、~archive~、~dependency add/remove/list~ 与 ~list --state~。~list~ SHALL 默认只列活跃明细，在表尾显示活跃、规划与中止计数和筛选语法。可见范围、计数、状态合法性及归档提交由 ~change-lifecycle~ 判定。命令发现 SHALL 仅展示可见目标和合法动作，不提供任意写状态或自报验收完成的入口。
+
+*** Scenario: 归档命令归属 Change 域
+- *WHEN* 用户查阅帮助、补全或 ~tspec instructions change.lifecycle --content~
+- *THEN* 普通成功归档入口为 ~tspec change archive <slug>~，仅 ~change quick --apply~ 可经专用检查从规划直接完成；旧顶层 ~tspec archive~ 按未知命令拒绝，命令参数不能绕过必需检查
+- *AND* ~tspec change dependency add <slug> <other-slug>~ 和 ~remove~ 接受两个短名，~list <slug>~ 只列可见依赖
+
+*** Scenario: 默认聚焦当前工作并按结果回看历史
+- *WHEN* 在 Windows、macOS 或 Linux 查询 ~tspec change list~
+- *THEN* 默认只列可见的 ~active~ 明细；表尾列出 ~Active~、~Planning~、~Aborted~ 数量及 ~--state <state>~，不附其他状态的明细或动作建议
+- *AND* ~--state planning~ 和 ~--state aborted~ 分别列出规划和中止项；~--state completed~ 和 ~--state cancelled~ 分别查询成功和取消记录
+- *AND* 终态提交成功时给出短名、结果和实际归档相对路径，文本与 JSON 含义一致；提交失败不显示完成或移动成功
+
+*** Scenario: 空活跃清单仍显示可见计数
+- *GIVEN* 可见的活跃、规划、中止项分别有 0、2、1 个，另有未授权的规划项
+- *WHEN* 查询默认文本、JSON 和 ~--state planning~ 明细
+- *THEN* 默认文本保留 ~Active: 0 · Planning: 2 · Aborted: 1  (--state <state>)~，默认 JSON 的 ~changes~ 为空数组；规划筛选只列两条可见明细
+- *AND* 两次查询的 ~counts~ 均为 ~{"active":0,"planning":2,"aborted":1}~；全部为零时也保留三个计数
+
+*** Scenario: 中止项只显示取消和重开
+- *WHEN* 查询中止的 Change 或 Task 可用的状态操作
+- *THEN* 仅按权限显示 ~cancel~ 和 ~reopen~；直接请求中止变更归档或对中止叶执行 ~unstart~ 时均拒绝，不能用强制参数绕过
+- *AND* 中止操作不返回归档位置；重开中止任务默认回 ~TODO~，~--continue~ 通过准入才回 ~DOING~
+
+** Requirement: 计数变化仅附在当前写命令结果
+
+CLI SHALL 只在引起变化的写命令结果中附上可核实的净变化。项目活跃数最多报告一次，叶数和可启动数按可见变更短名分组。JSON 写结果的可选 ~changes~ 对象 SHALL 使用 ~active~ 和 ~byChange~，后者按短名包含 ~leafCount~ 或 ~startable~，每个指标含 ~before~、~after~。空字段与空容器 SHALL 省略。统计不得进入任务队列、消息队列或后续提示词。
+
+*** Scenario: 文本与 JSON 逐项对应本次提交
+- *WHEN* 上游归档使活跃数从四变为三，并使 ~audio-attention~ 的可启动数从零变为二
+- *THEN* 文本在原结果后只附 ~Active changes: 4 → 3~ 与该下游的 ~Startable: 0 → 2~；JSON 仅增加对应的 ~changes.active~ 及 ~changes.byChange~ 中该下游的 ~startable~，不重复总数或输出未变化的叶总数
+
+*** Scenario: 无变化及只读查询不带写入摘要
+- *WHEN* 写入只改标题、预览拆分、执行失败且未提交，或提交后再次读取清单和详情
+- *THEN* 无额外变化行或空摘要，原退出码不变；清单的 ~changes~ 保持明细数组，~counts~ 只反映当前值，独立运行和接入 Torcho 时均不发提醒
+
+** Requirement: 活跃变更清单的进度与异常摘要
+
+~tspec change list~ SHALL 依次显示 ~ACTIVE CHANGE~、~PROGRESS~、~STARTABLE~、~ATTENTION~，分别表示短名、已关闭叶数与总叶数之比、可启动叶数和首要事实。命令 SHALL 使用 ~change-lifecycle~ 判定的可见结果，不根据进度或零值猜测原因。文本与 JSON 须区分未知和零。
+
+*** Scenario: 可启动叶与任务异常同时显示
+- *WHEN* 一个变更有十四个叶，两个关闭，五个可新启动，另有两个独立的中止叶
+- *THEN* 同一行显示 ~2/14~、~5~ 和 ~2 aborted~，JSON 启动数为 ~5~，异常数量为 ~2~
+- *AND* 有可启动叶且只有普通依赖等待时，末列留空，JSON 的 ~attention~ 为 ~null~
+
+*** Scenario: 摘要只列首要可见根因
+- *WHEN* 三个可见上游尚未完成，首项为 ~cli-core~，另有未授权的上游
+- *THEN* 默认显示 ~depends on cli-core +2~，JSON 的 ~remaining~ 为 ~2~；~tspec change show <slug>~ 列出三个可见根因，不泄露隐藏项
+- *AND* 单个根因任务中止并阻断多个下游时只显示 ~blocked by prepare-data (aborted)~，不把下游数计入余数
+
+*** Scenario: 变更详情帮助区分事实与原文
+- *WHEN* 从 ~tspec change --help~ 进入 ~tspec change show --help~ 并检查补全
+- *THEN* 帮助给出 ~change show <slug...>~、依赖和任务异常的查询例子，说明 ~--artifacts~ 列全部制品、~--artifact specs,fsm~ 筛选类型、~--actions~ 查询合法动作、READ 读取原文。补全仅为单数参数提供可见制品类型，帮助和补全不推荐 ~--section~ 或 ~--full~
+
+*** Scenario: 从 Spec 域发现需求差异查询
+- *WHEN* 查看 ~tspec spec --help~、~tspec spec diff --help~、补全与 Skill 样稿
+- *THEN* 入口为 ~tspec spec diff audio-sync --change audio-attention~，指明能力和变更必填；帮助说明按需求对照同一规划根的主规格与所选增量，排除 Git 与其他制品
+- *AND* ~change show~ 帮助和补全不再列 ~--diff~，旧选项被拒绝并提示新命令
+
+*** Scenario: 退役顶层制品状态命令
+- *WHEN* 调用方查询根帮助、补全和制品状态，或执行 ~tspec status~、~tspec change status~
+- *THEN* 查询制品只指向 ~tspec change show <slug...> --artifacts~ 或带类型的 ~--artifact~，两个无效命令均按未知命令拒绝。失败 JSON 的 ~status~ 字段仍按错误契约保留
+
+*** Scenario: 未知启动数与正常等待分开展示
+- *WHEN* 启动数因依赖环无法计算，但可信进度为 ~2/8~
+- *THEN* 保留 ~2/8~，显示 ~—~ 和 ~dependency cycle~，JSON 的 ~startableLeaves~ 为 ~null~
+- *AND* 若启动数确为零且无异常，显示 ~0~ 及对应事实，如 ~2 running~、~1 verifying~ 或 ~ready to archive~；JSON 返回数字 ~0~
+
+** Requirement: Change 创建前的短提示澄清交互
+
+~tspec change new~ 的 CLI 交互由本 Requirement 唯一规定：~tspec change new <name>~ 默认 SHALL 只校验参数与模板形状（名称语法、已注册 schema 名、该 schema 合法制品名）后输出不超过三行的短澄清提示、通用指引入口与实际创建命令模板，不查询名称占用、不读取任何 Change 目录判定存在性、不创建目录或文件，退出码为 0；默认路径对“同名对象存在但调用方不可见”与“名称不存在”返回完全同形的状态、文本、退出码与字段集；~tspec instructions clarify~ SHALL 无需 ~--change~ 与 Core 独立可读；~--clarified~ SHALL 仅确认需求已澄清而非执行授权，且不要求先做独立预检步骤。模板生成、目录布局与失败回滚的唯一权威为 ~change-new-template-contract~；~change quick~ 保持轻路径。
+
+*** Scenario: 默认 change new 只给短提示且零磁盘写入
+- *GIVEN* 一个不存在同名 Change 的有效名称 ~demo-change~ 和目标 schema
+- *WHEN* 用户执行 ~tspec change new demo-change --json~ 而不传 ~--clarified~
+- *THEN* 命令退出码为 0，返回状态标明需要澄清的单个 JSON 对象，其中 ~prompt~ 字段不超过三行
+- *AND* 输出同时给出指向 ~tspec instructions clarify~ 的通用指引入口与补好 ~--clarified~ 的实际创建命令模板
+- *AND* 文件系统中不存在新建的 Change 目录、~.tspec.yaml~ 或任何部分模板文件
+- *AND* 运行中不读取任何 Change 目录或索引以探测名称占用
+
+*** Scenario: 默认 change new 对不可见同名与不存在同形
+- *GIVEN* 名称 ~demo-change~ 实际被一个对当前调用方不可见的 Change 占用，以及另一个未被任何对象占用的名称
+- *WHEN* 调用方分别以两个名称执行 ~tspec change new <name> --json~ 而不传 ~--clarified~
+- *THEN* 两次调用的退出码、状态字段、提示文本、字段集与键顺序完全一致，无法据此区分名称是否被隐藏对象占用
+- *AND* 输出不含已有对象的名称、路径、UUID、负责人或模板片段，也不发生磁盘写入
+
+*** Scenario: instructions clarify 独立离线可读
+- *GIVEN* 未选择任何 Change、没有运行 Core 且 Research 未启用的目录
+- *WHEN* 用户执行 ~tspec instructions clarify~，再用 ~tspec instructions clarify --content --json~ 读取正文
+- *THEN* 两次都退出 0，首次仅显示描述，第二次返回澄清指引正文，覆盖需求发现、CLI/GUI/API 使用流程演示、实体分析、异常场景与成功标准要点
+- *AND* 正文明确 ~--clarified~ 非授权边界、不要求先传 ~--change~、不推荐裸 ~hc~ 命令，也不包含 ~--full~ 展开提示
+
+*** Scenario: 已明确需求时直接使用 clarified 创建且不豁免权限
+- *GIVEN* 用户已经明确给出需求范围与验收且 ~demo-change~ 不存在
+- *WHEN* 获授权的调用方执行 ~tspec change new demo-change --clarified --artifacts proposal --json~
+- *THEN* 命令不再输出前置澄清短提示而直接按目标模板规则创建变更目录与所选制品
+- *AND* 成功结果的下一步提示只给一条 ~tspec change validate demo-change --strict~ 命令
+- *AND* 同一命令若由底层判定无写权限则仍返回权限错误且不创建目录，证明 ~--clarified~ 不是授权
+
+*** Scenario: 带 clarified 的非法或冲突输入仍被拒绝且不残留文件
+- *GIVEN* 一个已存在的 Change 名（含对调用方不可见的占用）、含路径分隔符的名称、未知 schema 或未知 ~--artifacts~ 项之一
+- *WHEN* 调用方在 ~tspec change new~ 上传入该非法输入并附加 ~--clarified~
+- *THEN* 命令以非零退出码失败并返回对应稳定错误码与一条通用修复提示
+- *AND* 占用对象不可见时只返回与“名称不可用”同形的错误，不返回已有名称、路径、UUID、负责人或模板片段
+- *AND* 不覆盖已有 Change 文件，不留下新建目录或已生成的部分模板文件
+
+*** Scenario: quick 轻路径不增加强制澄清门
+- *WHEN* 用户查看 ~tspec change quick --help~ 或按 ~change-quick~ 契约运行 ~tspec change quick <name>~
+- *THEN* 帮助与输出不要求先通过 ~change new~ 的默认澄清提示或 ~--clarified~ 步骤
+- *AND* 不引入新的讨论实体、强制问卷或普遍反思门禁

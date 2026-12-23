@@ -1,0 +1,34 @@
+#+TITLE: Proposal
+
+* Why
+
+拆分任务时，规划者需要保留原任务的身份、交付责任和外部依赖。先删除再插入会丢失关联，已有证据或下游引用还会阻止删除。任务也可能依赖一组持续变化的准备工作，逐项维护 UUID 难以看清组成员变化对执行的影响。
+
+* What Changes
+
+- 保留 ~task split~ 的独立操作语义，只将可拆分的叶任务转为原位父任务。已有 Criteria 由新增验收叶承接，历史证据留在原任务。
+- 用 ~task dependency~ 管理任务引用和动态标签依赖，用 ~task tag~ 管理成员，通过 ~task tree --tag~ 查找任务。支持查看反向引用与展开当前成员。
+- 修改会让已开工或已完成的任务新增未满足前置条件时，先报告影响并拒绝。授权者用 ~--force~ 提交后自行处理冲突，工具重算有效交付和启动资格。
+- 破坏性变更：删除同级替换以及 ~--mode~、~--into~、~--redirect~；创建后不再通过 ~task edit --depends-on~ 变更依赖。
+
+* Non-Goals
+
+不把原任务 UUID 转换成标签，不复制派发权限，不冻结开工时的标签成员，不自动停止、重开或重新派发下游任务。不改变 Change 间的成功依赖规则。
+
+* Capabilities
+
+** New Capabilities
+
+- ~task-split-and-dynamic-dependencies~：子树拆分、动态任务依赖、成员管理、影响分析与受限的强制写入。
+
+** Modified Capabilities
+
+任务树过滤、验收与帮助的配套变化分别由 ~task-tree-and-cli-slimming~、~task-verify-state~ 和 ~tspec-cli-entity-discovery~ 的在途增量承接，不重复修改同一需求。
+
+* Impact
+
+涉及 Org 任务编辑、依赖图、有效交付、只读查询、调度与归档检查。CLI、补全、指引和旧调用方须在切换时同步迁移。本轮只更新规划制品，未启用新命令。
+
+* Open Questions
+
+本轮已确认范围内无待决项。运行绑定与实际停止的判断由运行服务提供，缺少可信结论时不得拆分。

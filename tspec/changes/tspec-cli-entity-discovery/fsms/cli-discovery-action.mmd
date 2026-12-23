@@ -1,0 +1,41 @@
+%% tspec-fsm: mode=full target=cli-discovery-action
+%% Provenance: original FSM authored for tspec-cli-entity-discovery; no historical diagram restored.
+stateDiagram-v2
+    state "Intake" as Intake
+    state "UsageAnswered" as UsageAnswered
+    state "UsageError" as UsageError
+    state "AuthorizedCheck" as AuthorizedCheck
+    state "ResultProjected" as ResultProjected
+    state "NotFoundOrHidden" as NotFoundOrHidden
+    state "Denied" as Denied
+    state "WriteRevalidating" as WriteRevalidating
+    state "Committed" as Committed
+    state "Rejected" as Rejected
+
+    [*] --> Intake : start
+    Intake --> UsageAnswered : submit [input_valid and request_kind=static] / render_parameter_shape_projection
+    Intake --> UsageError : submit [not input_valid] / emit_usage_diagnostic
+    Intake --> AuthorizedCheck : submit [input_valid and request_kind=dynamic] / bind_caller_principal
+
+    AuthorizedCheck --> ResultProjected : authorize [caller_permitted and read_op] / project_short_handles
+    AuthorizedCheck --> WriteRevalidating : authorize [caller_permitted and write_op] / open_locked_transaction
+    AuthorizedCheck --> NotFoundOrHidden : authorize [caller_denied and existence_hidden] / emit_not_found_envelope
+    AuthorizedCheck --> Denied : authorize [caller_denied and existence_visible] / emit_authorization_gap
+
+    WriteRevalidating --> Committed : commit [under_lock_preconditions_and_revision_hold] / append_submission_snapshot_or_verdict_and_event
+    WriteRevalidating --> Rejected : commit [under_lock_precondition_or_revision_failed] / emit_typed_rejection_and_fix
+
+    UsageAnswered --> [*] : close_turn
+    UsageError --> [*] : close_turn
+    ResultProjected --> [*] : close_turn
+    NotFoundOrHidden --> [*] : close_turn
+    Denied --> [*] : close_turn
+    Committed --> [*] : close_turn
+    Rejected --> [*] : close_turn
+
+    note right of NotFoundOrHidden
+        Not found and unauthorized-with-hidden-existence share one external shape.
+    end note
+    note right of WriteRevalidating
+        Engine re-reads Org under lock and recomputes identity, submission snapshot, verdict scope and permissions. --clarified confirms clarified requirements only and never bypasses caller_permitted.
+    end note

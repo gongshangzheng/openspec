@@ -1,0 +1,16 @@
+#+TITLE: Design
+
+* Context
+
+Go 迁移是一项技术评估，不是实施授权。现有 TypeScript 契约需要先冻结并通过目标安装版验收，评估再对照接口等价性与迁移成本。
+
+* Architecture & Module Breakdown
+
+- 对照面：CLI、JSON、FSM、Org、任务图、校验、安装、错误码与跨平台路径。
+- 评估记录：逐项记录 PASS/FAIL、证据、风险、依赖、CI 方案和是否可另立实现 Change。
+- 决策边界：本变更不选型，不启动 Go 实现，不引入双运行时。
+
+* Risks & Boundaries
+
+- 未冻结接口时评估结果只能作草稿。
+- 安装版实跑是验收基准；开发构建不用于替代最终判定。

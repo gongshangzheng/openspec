@@ -1,0 +1,14 @@
+%% tspec-fsm: mode=full target=release-authorization
+stateDiagram-v2
+    state "Checking Authorization" as Checking
+    state "Authorized" as Authorized
+    state "Authorization Unknown" as Unknown
+    state "Authorization Denied" as Denied
+
+    [*] --> Checking : receive_release_request [release_target_is_staging] / bind_request_snapshot
+    Checking --> Authorized : authorization_checked [authorization_granted] / mark_authorized
+    Checking --> Unknown : authorization_checked [authorization_unavailable_or_version_invalid] / pause_release
+    Checking --> Denied : authorization_checked [authorization_denied] / terminate_release
+    Authorized --> [*] : start_release [deploy_executor_ready] / invoke_executor
+    Unknown --> [*] : resume_after_authorization [authorization_granted_or_request_cancelled] / leave_pause
+    Denied --> [*] : record_denial [audit_record_written] / finish_request

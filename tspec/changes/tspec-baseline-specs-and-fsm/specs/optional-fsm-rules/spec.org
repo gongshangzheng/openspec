@@ -7,40 +7,133 @@
 * ADDED Requirements
 ** Requirement: 可选 FSM 的创建时机与现行路径
 
-系统 SHALL 只在变更涉及多状态迁移、等待或重试或取消或打回生命周期、guard 条件或并发分支时要求作者编写 FSM；纯配置、文案、样式或单步 CRUD 变更 SHALL 跳过 FSM。变更携带的 FSM SHALL 存放在 ~fsms/<name>.mmd~，文件头 SHALL 为 ~%% tspec-fsm: mode=full|delta target=<kebab-id>~，其中 target 必须与文件名一致。旧路径 ~models/~、旧文件名 ~model.mmd~ 与旧文件头 ~%% openspec-model:~ SHALL 被拒绝并报告迁移到 ~fsms/<name>.mmd~ 的指引。
+系统 SHALL 只在变更涉及多状态迁移、等待或重试或取消或打回生命周期、guard 条件或并发分支时要求作者编写 FSM；纯配置、文案、样式或单步 CRUD 变更 SHALL 跳过 FSM。每个 ~fsms/<slug>.mmd~ 文件只描述一台机器。文件头 SHALL 声明 ~mode~（~full~ 或 ~delta~）、与文件主名一致的 ~slug~ 和 ~lifecycle~（~terminating~ 或 ~persistent~）。Windows、macOS 与 Linux 使用同一规则，旧头字段 ~target~ 不作为别名。
 
 *** Scenario: 变更携带 full 模式 FSM
-- *WHEN* 变更目录写入 ~fsms/tspec-workflow.mmd~，首行为 ~%% tspec-fsm: mode=full target=tspec-workflow~
+- *WHEN* 变更目录写入 ~fsms/agent.mmd~，首行为 ~%% tspec-fsm: mode=full slug=agent lifecycle=terminating~
 - *THEN* ~tspec change validate <name> --strict~ 解析该文件并校验其状态机结构
 - *AND* 路径在 Windows、macOS 与 Linux 上由 ~path.join()~ 与 ~path.resolve()~ 构造，不因分隔符差异失效
 
 *** Scenario: 拒绝旧 FSM 路径与文件头
 - *GIVEN* 变更目录存在 ~model.mmd~、~models/xxx.mmd~ 或首行为 ~%% openspec-model: scope=persistent target=change-lifecycle~ 的文件
 - *WHEN* 用户执行 ~tspec change validate <name> --strict~
-- *THEN* 校验以 ERROR 报告旧格式不再受支持并要求移动到 ~fsms/<name>.mmd~ 并使用 ~%% tspec-fsm:~ 头
+- *THEN* 校验以 ERROR 报告旧格式不再受支持并要求移动到 ~fsms/<slug>.mmd~ 并使用声明短名和生命周期的 ~%% tspec-fsm:~ 头
+- *AND* 同时声明 ~slug~ 和 ~target~、短名与文件主名不一致或缺少生命周期时均拒绝
+
+** Requirement: 每台机器按自身生命周期和事件校验
+
+终止型机器的每个可达状态 SHALL 能到达本机终态。持久型机器允许持续运行。两类都须通过图结构检查。跨机器调用 SHALL 在源转换的 ~effect~ 中以 ~<slug>.<event>~ 引用目标事件，目标机器自行判断守卫与状态转换。调用不能替代本机终止路径或直接设置另一台机器的状态。
+
+*** Scenario: 持久循环不掩盖终止型错误
+- *WHEN* 持久型恢复屏障在 ~Clear~ 与 ~Set~ 之间循环，终止型 Node 有一个可达状态无法到达本机终态
+- *THEN* 仅 Node 报终态不可达；若删除屏障的唯一出边，屏障仍报死锁
+
+*** Scenario: 跨机器事件只建立调用关系
+- *WHEN* Node 的转换包含 ~VerificationPassed / agent.HeadEnded~
+- *THEN* 校验器核对目标机器和事件，Viewer 据此连线；目标不存在、事件未声明或直接改写 Agent 状态时报告源转换位置
+
+** Requirement: 并行规划只从全局解析跨机器事件
+
+设计正文可引用其他活跃变更拟增加的状态和事件。工具 SHALL 仅按全局机器身份和已发布事件解析跨机器调用，并检查本变更合成后仍存在该事件。只有 UUID 的占位不得作为事件定义或有效图。其他变更的增量、当前变更新增的事件以及变更依赖声明均不得替代已发布事件。该限制不妨碍本机声明自己的状态和事件。
+
+*** Scenario: 并行规划等待事件发布
+- *GIVEN* 全局已知 Agent 的 UUID，只有活跃变更 A 声明 ~Busy~ 下的 ~HeadEnded~，B 的设计引用该状态并声明依赖 A
+- *WHEN* B 尝试写入 ~agent.HeadEnded~，或 A 内另一台机器先行调用同一新事件
+- *THEN* 均拒绝写入，指出调用位置，不生成绑定；仅有全局身份占位时结果相同
+- *AND* A 归档发布该事件后 B 可写入调用；若 A 取消或未发布该事件，B 仍无法写入
+
+** Requirement: 通过 CLI 提交完整的状态机正文
+
+Agent SHALL 使用 ~tspec fsm create~、~edit~、~rename~、~remove~ 写入指定 Change。创建须声明生命周期。编辑 SHALL 接受完整 Mermaid 正文，保留机器 UUID，校验新图和引用后一起提交正文与工具维护的文件头。写入失败 SHALL 保留原文件。移除不得直接改动已发布基线。
+
+*** Scenario: 从骨架写入第一条外部调用
+- *WHEN* 作者创建终止型 Node 骨架，再提交含 ~agent.HeadEnded~ 的完整有效正文，目标机器和事件均存在
+- *THEN* 工具保留创建时的 UUID，写入正文及唯一的 Agent 引用，作者无须手填身份或引用行
+
+*** Scenario: 非法正文保留原模型
+- *WHEN* 提交的正文包含工具管理的文件头、语法错误或未声明的目标事件
+- *THEN* 命令报告错误，原正文、机器身份及引用表均保持不变
+
+*** Scenario: 移除未发布的新机器
+- *WHEN* 作者移除刚创建且无调用方的机器，首次收到空影响清单和拒绝结果后，在同一变更中以 ~--force~ 重试
+- *THEN* 该变更不再包含这台机器，全局基线和其他变更保持原样
+
+** Requirement: 删除机器或本机定义须先确认影响
+
+移除机器或整图编辑删除状态、事件时，系统 SHALL 首次列出受影响的可见引用并拒绝写入，即使没有引用或已带 ~--force~。只有原主体以 ~--force~ 重试同一变更、同一目标和同一删除，且锁内复核版本、影响及授权通过，才可写入当前变更。系统 SHALL 保留调用方及历史，校验合成结果时拒绝失效引用。不得借确认绕过其他校验或直接修改全局基线。
+
+*** Scenario: 首次强制与过期确认均拒绝
+- *GIVEN* 全局 Node 和在途变更 B 均调用 ~agent.HeadEnded~
+- *WHEN* A 首次带 ~--force~ 移除 Agent，或确认前又出现一个调用方
+- *THEN* 分别列出当时可见的最新引用并拒绝写入；不带 ~--force~ 重试同样拒绝。不能核实完整影响或缺少写权时不得强制执行
+
+*** Scenario: 整图编辑识别最后一个事件定义
+- *WHEN* 编辑仅移除同名事件的一个处理分支，其余状态和事件仍存在
+- *THEN* 不触发删除确认；移除最后一个处理分支、改掉事件名或删除状态时须先报告受影响的调用或本机转换
+- *AND* 确认不能放行死锁、语法错误或新引入的未发布事件调用
+
+*** Scenario: 确认删除后按合成结果检查调用
+- *GIVEN* A 经确认在规划稿记录删除已发布的 Agent，基线 Node 仍调用它
+- *WHEN* 校验或尝试激活 A
+- *THEN* 报告 Node 的调用位置并阻止激活；A 修订对应调用后可重新校验，取消 A 则保留原基线
+- *AND* 若归档锁内发现新的全局调用则拒绝发布；其他在途变更的草稿不参与合成，成功发布后按新基线重验其引用
+
+** Requirement: 文件头绑定机器身份和外部引用
+
+每份 FSM 文件 SHALL 在图正文之前包含唯一的 ~%% id: <uuid>~，增量沿用被修改机器的 UUID。工具 SHALL 在受控写入时按每个被引用的外部机器维护一条 ~%% ref: <slug>=<uuid>~，默认查询隐藏 UUID。State 与 Event 使用本机标识，无独立 UUID。校验 SHALL 报告缺失、冲突或无法解析的绑定及悬空事件，不改写文件。
+
+*** Scenario: 多个调用共享一条机器引用
+- *WHEN* 两处转换都调用 ~agent.HeadEnded~，作者通过受控写入依次删除这两处调用
+- *THEN* 首次删除后保留唯一的 ~agent~ 引用，最后一次删除后移除该引用，文件自身的 UUID 不变
+
+*** Scenario: 引用绑定缺失时只读报错
+- *WHEN* 正文仍调用 ~agent.HeadEnded~，但文件头缺少该绑定或同一短名指向两个 UUID
+- *THEN* 校验定位引用或冲突行，保持原文，即便全局恰有同名机器也不自动补绑
+
+*** Scenario: 事件改名须显式更新调用方
+- *WHEN* 目标机器保留 UUID，将 ~HeadEnded~ 改名为 ~NodeFinished~，现有调用仍引用 ~agent.HeadEnded~
+- *THEN* 校验报告旧事件和源调用位置；可先发布新增事件并保留旧事件，再显式迁移调用并删除旧事件，机器绑定不变
 
 ** Requirement: FSM 图结构校验与 delta 合并
 
 系统 SHALL 对每份 FSM 校验：存在至少一条顶层初始迁移 ~[*] --> <state>~；所有状态从初始迁移可达；每个非终态有出边或显式终态迁移；同一 ~(source, event, guard)~ 只允许一个目标状态；同一 ~(source, target)~ 的平行边 SHALL 产生告警。~mode=delta~ 的文件 SHALL 使用 ~%% ADDED~、~%% MODIFIED~、~%% REMOVED~ 段头声明状态与迁移，并在 ~%% MODIFIED~ 或 ~%% REMOVED~ 目标不存在、~%% ADDED~ 目标已存在、同一目标重复出现时报告错误。严格校验 SHALL 在存在任何错误或告警时失败。
 
 *** Scenario: delta 合并到全局 FSM
-- *GIVEN* 全局存在 ~tspec/fsms/tspec-workflow.mmd~，变更 ~fsms/tspec-workflow.mmd~ 使用 ~%% MODIFIED~ 修改一条已存在迁移
-- *WHEN* 用户执行 ~tspec change validate <name> --strict~ 与 ~tspec archive <name>~
-- *THEN* 校验先在内存副本上应用 delta 并校验整图，归档再把合并结果原子写回 ~tspec/fsms/tspec-workflow.mmd~ 并去除 delta 段头
+- *GIVEN* 全局存在 ~tspec/fsms/task.mmd~，变更 ~fsms/task.mmd~ 使用 ~%% MODIFIED~ 修改一条已存在迁移
+- *WHEN* 用户执行 ~tspec change validate <name> --strict~ 与 ~tspec change archive <slug>~
+- *THEN* 校验先在内存副本上应用 delta 并校验整图，归档再把合并结果原子写回 ~tspec/fsms/task.mmd~ 并去除 delta 段头
 
 *** Scenario: delta 目标不存在或重复
 - *GIVEN* delta 文件在 ~%% MODIFIED~ 中声明一个全局不存在的状态或迁移
 - *WHEN* 用户执行 ~tspec change validate <name> --strict~
-- *THEN* 校验报告该目标在全局基线中不存在，变更保持活跃且不写入全局 FSM
+- *THEN* 校验报告该目标在全局基线中不存在，变更保持原状态且不写入全局 FSM
+
+** Requirement: FSM 改名保持身份并分阶段更新引用
+
+机器定义 SHALL 具有工具生成的不可变 UUID，规划根内短名唯一，显示名可重复。~tspec fsm rename <old-slug> <new-slug> --change <change>~ SHALL 只在指定变更内修改文件名、文件头及绑定到该 UUID 的结构化引用，并列出可见的跨变更引用位置。已有引用不阻止改名。成功归档时 SHALL 一并提交新短名、全局引用与当前变更的增量。其他在途变更按 UUID 解析，下一次有权写入或归档时自动更新对应文本。取消不发布，既有归档记录保持原样。
+
+*** Scenario: 改名仅在指定变更生效
+- *GIVEN* 基线已有 ~agent~，变更 B 修改该机器，变更 C 引用 ~agent.HeadEnded~
+- *WHEN* 在变更 A 中将 ~agent~ 改为 ~subagent~
+- *THEN* A 内使用新名，返回 B 的增量声明和 C 的调用位置；基线、B、C 及历史文件保持原样。若取消 A，其他变更仍解析旧名
+
+*** Scenario: 发布后按身份读取并延迟更新文本
+- *WHEN* A 成功归档，随后查询和校验 B、C
+- *THEN* 基线及全局调用使用新名，不包含 B、C 的未发布改动；B、C 解析为原 UUID 对应的 ~subagent~ 和 ~subagent.HeadEnded~，文件内容不变
+- *AND* B 下次获准写入时同步更新文件名和头部，C 若直接归档则在提交前更新事件引用；任一步都不改写其他变更或历史
+
+*** Scenario: 身份冲突不误绑
+- *WHEN* 新短名被另一 UUID 占用，或旧引用失去可验证的身份绑定且旧名已被复用
+- *THEN* 拒绝冲突操作，不按同名猜测、不覆盖文件、不留下部分改名；无相应写权时不得改写引用
 
 ** Requirement: 全局 FSM 的只读查询与目录消费
 
-系统 SHALL 以 ~tspec/fsms/<name>.mmd~ 作为全局 FSM 真源，并通过 ~tspec fsm list --json~ 返回规划根下所有 ~.mmd~ 文件，通过 ~tspec fsm show <name> [--state <id>] [--event <name>] --json~ 返回解析后的状态、迁移与元数据。~tspec~ 自身的工作流全局 FSM SHALL 位于 ~tspec/fsms/tspec-workflow.mmd~，覆盖 Change 生命周期、Task 的 ~TODO~、~DOING~、~VERIFY~、~DONE~、~WAITING~、~CANCELLED~、~ABORTED~ 状态、~submit~ / ~accept~ / ~reject~ 与取消或中止迁移及 Decision 节点，供只读视图（如 ~torcho-viewer~ 全局 FSM 视图）直接消费。
+系统 SHALL 以 ~tspec/fsms/<slug>.mmd~ 为发布基线。~tspec fsm list --json~ 列出可见模型，~tspec fsm show <slug> [--state <id>] [--event <name>] --json~ 查询单台机器；指定 ~--change <change>~ 时只查询对应变更的模型并标明来源。Change、Task、Decision 各自定义，Viewer 从基线及事件引用组合全局视图，无需手写总图或独立关系文件。
 
 *** Scenario: 列出与查看全局 FSM
-- *WHEN* 用户在规划根执行 ~tspec fsm list --json~ 与 ~tspec fsm show tspec-workflow --json~
-- *THEN* 列表包含 ~name: tspec-workflow~ 与相对路径 ~fsms/tspec-workflow.mmd~，详情包含 ~ChangeProposed~、~TODO~、~DOING~、~VERIFY~、~DONE~、~WAITING~、~CANCELLED~、~ABORTED~、~DecisionPending~ 等状态与对应迁移
+- *WHEN* 用户在规划根执行 ~tspec fsm list --json~ 与 ~tspec fsm show task --json~
+- *THEN* 列表分别包含 Change、Task、Decision 的短名与相对路径；Task 详情仅包含本机的状态及迁移，不混入未发布变更
 
 *** Scenario: 查看不存在的 FSM
-- *WHEN* 用户执行 ~tspec fsm show missing-flow --json~ 或传入非法 target
-- *THEN* 命令以非零状态退出并报告 FSM 不存在或 target 校验失败，不读取或写入任何文件
+- *WHEN* 用户执行 ~tspec fsm show missing-flow --json~ 或传入非法 slug
+- *THEN* 命令以非零状态退出并报告 FSM 不存在或 slug 校验失败，不写入文件

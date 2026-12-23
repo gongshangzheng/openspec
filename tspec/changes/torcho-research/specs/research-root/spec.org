@@ -1,0 +1,64 @@
+#+TITLE: Research 根架构规范增量
+
+* Purpose
+
+定义可选 Research 能力的根边界、术语和跨实体职责，使九个子包可以一起复核。
+
+* ADDED Requirements
+
+** Requirement: 可选 Research 与普通软件隔离
+Research SHALL 作为 torcho-spec 内置可选能力由项目配置的 ~tspec/config.yaml#research.enabled~ 显式启用。键缺失或为 false 时 SHALL 视为 disabled；disabled 项目 SHALL 忽略 ~#+TYP_TODO:~ 研究声明并保持普通解析。enabled 时 ~tspec/research/~ SHALL 存在，否则报 ~research_root_missing~。配置读取 SHALL NOT 合并依赖目录、环境变量或文件级标记；~#+TYP_TODO:~ 只在 enabled 后被识别。未启用时，普通软件开发 SHALL NOT 加载 Research 模板、Lean、推理内核、Research 查询或 Research 指引；现有规格、任务、Evidence 和归档行为 SHALL 保持不变。Research SHALL 复用现有 Org 解析、UUID、Task、Evidence、归档和校验，SHALL NOT 引入通用插件框架。
+
+*** Scenario: 普通软件项目不出现研究入口
+- *GIVEN* 一个 ~research.enabled~ 缺失或为 false 的 tspec 项目，即使文件含 ~#+TYP_TODO:~ 或存在 ~tspec/research/~
+- *WHEN* 用户读取模板、状态、指引或归档校验输出
+- *THEN* 输出不含 Research 领域、QUESTION、HYP、EXP、Lean 或推理内核要求，普通任务与规格流程照常通过
+
+*** Scenario: 启用后缺少研究根失败关闭
+- *GIVEN* 项目配置写入 ~research.enabled: true~
+- *WHEN* 校验发现 ~tspec/research/~ 不存在
+- *THEN* 系统返回 ~research_root_missing~ 并拒绝 Research 校验；不创建目录，不回退为普通项目
+
+*** Scenario: 插件扩展请求被拒绝
+- *GIVEN* 一个未知外部 Research 校验器或插件
+- *WHEN* 校验或归档请求尝试加载它
+- *THEN* 系统报告 Research 不支持通用插件框架并保持原文件不变
+
+** Requirement: 九个具名子包职责闭合
+Research 根 SHALL 具名引用 ~research-domain-and-question~、~research-org-entity-model~、~research-hypothesis-experiment-fsm~、~reasoning-evidence-records~、~lean-inference-kernel~、~research-change-workflow~、~research-acceptance-integration~、~research-cli-and-guidance~ 与 ~specviz-research-graphs~。根 SHALL 定义跨实体职责和引用方向；子包 SHALL NOT 重定义根边界或创建平行全能包。跨仓引用 SHALL 使用仓名加 Change 名，实际路径 SHALL 仅在目标存在时写入。
+
+*** Scenario: 根引用表与子包能力闭合
+- *GIVEN* 本变更引用的九个 Change
+- *WHEN* 跨包复核检查根引用与子包 New Capabilities
+- *THEN* 每个引用解析到唯一子包，职责不重复、不缺失，且没有未具名的第十个 Research 子包
+
+*** Scenario: 根不复制子包状态机
+- *GIVEN* 根文档描述 HYP、EXP、QUESTION、归档或图形导航
+- *WHEN* 校验职责边界
+- *THEN* 根只定义职责和流转方向，具体合法状态、字段、guard 与场景由对应子包声明
+
+** Requirement: 跨实体全流程与知识状态分层
+Research 全流程 SHALL 从 QUESTION 经子问题 UUID 边、前提、观测、竞争 HYP、单变量 EXP、支持或反驳证据到达有适用范围的 CONC 或持久 Answer 投影。带 ~:ANSWER_FOR:~ 的 CONC 是唯一 Answer 载体；Answer 当前适用状态 SHALL 由范围、版本、有效支持路径和失效依赖派生。异常 OBS 的有效反证 SHALL 以结构化 JUDGMENT 复核为前提。Org 标题和正文 SHALL NOT 进入机器推理；层级 SHALL NOT 暗示实体关系。任务进度、知识状态、验证状态和执行授权 SHALL 保持独立所有权；一个记录的成功 SHALL NOT 自动授予权限或改写另一实体状态。
+
+*** Scenario: 音频注意力消融计划按实体流转
+- *GIVEN* “EXP 音频注意力层消融实验”的 QUESTION、WER 定义、固定数据前提、两个竞争 HYP 与单变量 EXP 计划
+- *WHEN* 校验跨实体计划
+- *THEN* 问题、定义、前提、猜想、实验与结论可通过稳定 ID 和声明关系追溯；标题层级和正文叙述不参与机器判定
+
+*** Scenario: 任务完成不结算科学结论
+- *GIVEN* 准备实验的任务为 DONE，而对应 EXP 未完成、HYP 未终结
+- *WHEN* 查询知识状态或请求归档
+- *THEN* DONE 只表示任务进度；系统不把 HYP 标记为 confirmed，也不把研究 Change 判定为验收闭合
+
+*** Scenario: 归档实验保留证据但不能结算结论
+- *GIVEN* EXP 已从 running 进入 archived，且没有 completed 事件
+- *WHEN* HYP 请求 confirmed/refuted 或验收引用该实验作为有效验证
+- *THEN* 系统拒绝并说明 archived 实验不能作为有效 judging evidence；OBS、运行日志和归档原因仍可查询
+
+** Requirement: 历史、当前适用与纠正
+QUESTION 内容、DEF、AXIOM、OBS、LEMMA 与 CONC 内容 SHALL 不可变；更正 SHALL 以新记录和版本化适用范围表达。历史已接受答案 SHALL 保留并可查询；当前适用答案 SHALL 按范围、版本与有效支持路径派生。失效 SHALL 传播到依赖结论和验收引用，SHALL NOT 覆盖或删除历史。
+
+*** Scenario: 音频结论被新版本纠正
+- *GIVEN* 某数据集版本下关闭跨帧注意力增加词错误率的旧 CONC
+- *WHEN* 新数据集版本或新实现得出不同结论
+- *THEN* 旧 CONC 保留为历史已接受记录，新 CONC 声明新范围；旧范围外的复用被拒绝或提示失效，旧文件不被改写

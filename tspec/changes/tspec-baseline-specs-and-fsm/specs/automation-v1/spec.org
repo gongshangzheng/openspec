@@ -63,3 +63,26 @@
 - *GIVEN* 自动化 ~:ENABLED: false~，或同一自动化上一次触发仍在运行
 - *WHEN* 触发器再次命中
 - *THEN* 系统不启动新的 ~command~ 或 ~agent~ Node，并记录跳过原因
+
+** Requirement: automation-v1 tspec 侧只读命令
+
+~tspec~ SHALL 提供 ~automation list~ 与 ~automation show <auto-id>~ 作为 ~automation-v1~ 的只读入口：两个命令只做 schema 校验与读取，SHALL NOT 调度触发器、执行 ~command~ Node 或派发 ~agent~ Node。两个命令 SHALL 共用同一项目根与规划目录解析：先取 ~TSPEC_DIR~（或 ~SPEC_DIR~）覆盖，再取项目配置的 ~planningDir~，再取全局配置的 ~planningDir~，最后取默认 ~tspec/~；自动化目录为规划根下的 ~automations/~。
+
+*** Scenario: 只读 list 与 show
+- *GIVEN* ~tspec/automations/nightly-check/auto.org~ 是合法定义
+- *WHEN* 用户执行 ~tspec automation list~ 与 ~tspec automation show nightly-check~
+- *THEN* 输出自动化标识、标题、触发器、开关与节点摘要；两个命令都不启动任何节点，也不修改 ~auto.org~
+
+*** Scenario: 统一根解析与跨平台路径
+- *WHEN* 用户通过 ~TSPEC_DIR~、项目配置或全局配置指定不同的规划目录，或在 macOS、Linux 与 Windows 上访问同一自动化
+- *THEN* ~list~ 与 ~show~ 使用相同解析结果；路径构造使用 ~path.join()~ 与 ~path.resolve()~，不假设路径分隔符或大小写
+
+*** Scenario: 目录和文件错误报告相对路径
+- *GIVEN* ~automations/~ 下存在非法目录名、合法名称的非目录条目或缺少 ~auto.org~ 的合法目录
+- *WHEN* 用户执行 ~tspec automation list~ 或 ~tspec automation show <auto-id>~
+- *THEN* 命令以非零状态退出并报告相对项目根的路径、条目类型或缺失文件原因；诊断不包含绝对路径，也不触发任何执行
+
+*** Scenario: 属性错误报告路径、行号与属性名
+- *GIVEN* ~auto.org~ 缺失根属性、属性值非法、子节点声明根属性、~:ID:~ 重复或 ~:PROPERTIES:~ drawer 未闭合
+- *WHEN* 用户执行只读命令
+- *THEN* 命令以非零状态退出并报告相对 ~auto.org~ 路径、行号与属性名，不启动任何节点

@@ -7,18 +7,36 @@
 :PROPERTIES:
 :ID: d134adff-78f5-4af3-80fc-922fe8f32801
 :END:
-在 ~src/core/org-task-identity.ts~ 增加位置句柄与变更内唯一短 ID 的派生和选择器解析，并在 ~src/commands/task.ts~ 的读取输出中默认使用句柄与短 ID，完整 UUID 仅在 ~--full~ 输出中出现。
-*** Acceptance Criteria
-~tspec task show~ 接受位置句柄、短 ID 与 ~id:<短 ID>~ 并解析到同一任务；默认输出不含 36 字符 UUID 且 ~--full~ 可见；歧义短前缀以非零状态退出并列出候选。验证场景：~Scenario: 默认输出不含完整 UUID~、~Scenario: 短句柄与短 ID 解析~、~Scenario: 歧义短前缀被拒绝~。
+在 ~src/core/org-task-identity.ts~ 增加 ~:HANDLE:~ 持久句柄与变更内唯一短 ID 的派生和选择器解析，并在 ~src/commands/task.ts~ 的读取输出中默认使用句柄与短 ID，完整 UUID 仅在 ~id:<uuid>~ 选择器或 Org 源文件中出现。
+** Criteria
+*** 任务句柄解析与消歧
+~tspec task show <selector> --change <name>~ 接受持久句柄、短 ID 与 ~id:<uuid>~ 并解析到同一任务；默认输出不含 36 字符 UUID，完整 UUID 只在选择器或 Org 源文件中出现；歧义短前缀以非零状态退出并列出候选。验证场景：~Scenario: 默认输出不含完整 UUID~、~Scenario: 短句柄与短 ID 解析~、~Scenario: 歧义短前缀被拒绝~。
 
-* TODO 收敛任务只读入口并实现 task tree
+* TODO 持久 HANDLE 生成、原子消歧与既有任务迁移
+:PROPERTIES:
+:ID: 9dadbd8d-64c4-4bc5-83b7-1ba19b481a2b
+:DEPENDS_ON: d134adff-78f5-4af3-80fc-922fe8f32801
+:FILES: src/core/org-task-identity.ts,src/commands/task.ts,src/cli/commands/task.ts
+:END:
+在 ~task create~ 与 ~task edit~ 写入或校验 Change 内唯一 ~:HANDLE:~，冲突时以 UUID 派生稳定词并在同一写锁内原子占用；为既有任务缺少该属性提供显式迁移命令和可操作诊断，读取命令不回退位置号。方案 A 的 fail-closed 与方案 B 的首读派生必须在 owner 选定后才实现；未选定前本任务保持阻塞。
+** Criteria
+*** 句柄唯一性与迁移
+创建与编辑会生成或校验 Change 内唯一 ~:HANDLE:~；并发申请同名句柄时只有一个成功，另一个获得 UUID 派生后缀且无重复或半写；既有任务缺少 ~:HANDLE:~ 时 ~task tree~ 与 ~task show~ 非零退出并报告任务 ID、缺失属性和迁移指引，不回退位置号；owner 选定迁移方案前不合并实现。验证场景：~Scenario: 创建与编辑生成 Change 内唯一句柄~、~Scenario: 既有任务缺少 HANDLE 时诊断并要求迁移~、~Scenario: 句柄冲突原子消歧~。
+
+* TODO 收敛任务只读入口并实现 task tree 与 task list
 :PROPERTIES:
 :ID: 4d26b021-d1a0-4c35-9dc1-f1b536edff25
-:DEPENDS_ON: d134adff-78f5-4af3-80fc-922fe8f32801
+:DEPENDS_ON: 9dadbd8d-64c4-4bc5-83b7-1ba19b481a2b
 :END:
-在 ~src/cli/commands/task.ts~ 与 ~src/commands/task.ts~ 注册 ~task tree [id] [--depth <n>]~，默认深度 1 并按子树范围读取；移除 ~task list~、~task current~ 与 ~task graph~ 子命令及其选项。
-*** Acceptance Criteria
-不传 ~--depth~ 时 ~tspec task tree --json~ 只返回顶层节点且 ~depth~ 为 1；~--depth 2~ 返回直接子任务；传子树选择器时只返回该子树；非法深度、未知与歧义选择器均非零退出；~task list~、~task current~、~task graph~ 作为未知命令非零退出且不改文件；~task --help~ 的只读子命令只含 ~next~、~tree~、~show~。验证场景：~Scenario: list、current 与 graph 被拒绝~、~Scenario: 任务只读入口帮助~、~Scenario: 默认顶层列表~、~Scenario: 指定深度展开~、~Scenario: 只展开指定子树~、~Scenario: 非法深度与未知选择器~、~Scenario: task next 使用短标识~。
+在 ~src/cli/commands/task.ts~ 与 ~src/commands/task.ts~ 注册 ~task tree [id] [--depth <n>]~ 和按任务的 ~task list~，默认树深度 1 并按子树范围读取；移除旧全局任务枚举、~task current~ 与 ~task graph~ 子命令及其选项。
+** Criteria
+*** 查询与写入结果分离
+验证 ~Scenario: 写入后的重复查询不补发变化~。比较过滤前后的变更统计及任务查询字段，核对无新增观察记录、历史计数和队列事件。
+*** 动态标签查询
+验证 ~Scenario: 标签筛选遵守子树深度与可见性~。调整成员后比较过滤树、依赖展开、就绪集合与进度，并确认查询不写回清单。
+*** 任务树深度与单任务目录
+在同一叶任务下放入 ~Criteria~ 与 ~Evidences~，逐节和并列查询均只返回对应直属条目。确认 ~task tree~ 的任务深度、叶数和依赖图均不因增加标准或证据而改变。
+不传 ~--depth~ 时 ~tspec task tree --change <name> --json~ 只返回顶层节点且 ~depth~ 为 1；~--depth 2~ 返回直接子任务；传子树选择器时只返回该子树；非法深度、未知与歧义选择器均非零退出；旧全局 ~task list~、~task current~、~task graph~ 作为未知用法或未知命令非零退出且不改文件；带任务选择器和 sections 的 ~task list~ 保持可用；~task --help~ 的只读子命令含 ~next~、~tree~、~list~、~show~。验证场景：~Scenario: current 与 graph 被拒绝~、~Scenario: 任务只读入口帮助~、~Scenario: 缺选择器或 sections 报用法错误~、~Scenario: 默认顶层列表~、~Scenario: 指定深度展开~、~Scenario: 只展开指定子树~、~Scenario: 非法深度与未知选择器~、~Scenario: task next 使用短标识~。
 
 * TODO 保留任务图内部只读数据接口
 :PROPERTIES:
@@ -26,59 +44,91 @@
 :DEPENDS_ON: 4d26b021-d1a0-4c35-9dc1-f1b536edff25
 :END:
 在 ~src/core/org-task-graph.ts~ 与 ~src/core/org-task-graph-store.ts~ 固定只读图投影导出供 ~torcho-viewer~ 与 ~torcho-core~ 准入调度消费，并让顶层 ~src/commands/graph.ts~ 继续通过同一接口取图；确认任务 CLI 不再暴露图渲染选项。
-*** Acceptance Criteria
+** Criteria
+*** 内部图接口可用性
 内部只读接口返回含完整 ~:ID:~、状态、父子关系与依赖关系的节点、边、摘要与诊断，调用后 ~tasks.org~ 与仓库内无新增文件；~tspec task graph~ 非零退出，顶层 ~tspec graph~ 仍能从同一接口取到相同图数据。验证场景：~Scenario: 内部接口返回完整图数据~、~Scenario: task graph CLI 移除后内部接口仍支撑渲染~。
 
-* TODO 精简 spec show 默认输出并增加 --req 与 --full
+* TODO 精简 spec show 并提供按能力查询的 spec diff
 :PROPERTIES:
 :ID: 72b3f61e-f64c-4ab5-b97e-1b70e51cbffe
 :DEPENDS_ON: 315058ed-2188-4a88-b2ab-56a16e56e439
 :END:
-在 ~src/commands/spec.ts~ 与 ~src/cli/commands/spec.ts~ 让 ~spec show~ 默认只输出 Requirement 目录，新增 ~--req <name>~ 与 ~--full~ 展开正文，退役数值型 ~--requirement~、~--requirements~ 与 ~--no-scenarios~，并保持 ~node:path~ 跨平台查找。
-*** Acceptance Criteria
-默认文本与 JSON 只含标识与需求名称目录，不含正文与场景；~--req <名称>~ 只展开匹配需求，~--full~ 展开全部；未知需求名与退役选项非零退出；Windows 分隔符路径下 JSON 与 ~--full~ 均成功输出。验证场景：~Scenario: 默认目录输出~、~Scenario: --req 展开单个需求~、~Scenario: --full 展开全部正文~、~Scenario: 未知需求名称与退役选项被拒绝~、~Scenario: Windows 路径下的 spec show~。
+在 ~src/commands/spec.ts~ 与 ~src/cli/commands/spec.ts~ 让 ~spec show~ 默认只输出 Requirement 目录，新增 ~--req <name>~ 定向展开正文，退役数值型 ~--requirement~、~--requirements~、~--no-scenarios~ 与 ~--full~，并保持 ~node:path~ 跨平台查找。接入 ~spec diff~ 并限制到同一规划根下的单个能力。
+** Criteria
+*** 规格目录与定向读取
+默认文本与 JSON 只含标识与需求名称目录，不含正文与场景；~--req <名称>~ 只展开匹配需求；未知需求名与退役选项非零退出；Windows 分隔符路径下 JSON 与定向查询均成功输出。验证场景：~Scenario: 默认目录输出~、~Scenario: --req 展开单个需求~、~Scenario: 未知需求名称与退役选项被拒绝~、~Scenario: Windows 路径下的 spec show~。
+*** 需求差异与查询边界
+验证 ~Scenario: 对照单个能力的四类需求变化~、~Scenario: 区分空差异与缺少对照条目~ 和 ~Scenario: 规格差异限制目标并退役旧入口~。对照文本和 JSON，核对前后文件不变。
 
-* TODO 精简 change show 默认输出并增加 --full
+* TODO 精简 change show 并按目标展开可见根因
 :PROPERTIES:
 :ID: 9b8d8506-db7b-40d0-8496-20fab5e85703
 :DEPENDS_ON: 72b3f61e-f64c-4ab5-b97e-1b70e51cbffe
 :END:
-在 ~src/commands/show.ts~、~src/commands/change.ts~ 与 ~src/cli/commands/change.ts~ 让 ~change show~ 默认输出摘要与小节标题，新增 ~--full~ 展开完整提案与 delta，保留 ~--diff~ 与 ~Next: ...~ 指引。
-*** Acceptance Criteria
-默认文本与 JSON 只含变更标识、摘要与小节标题，不含完整提案与 delta 正文；~--full~ 与 ~--full --json~ 输出全文；有下一步建议时默认文本保留一行 ~Next: ...~。验证场景：~Scenario: 默认摘要与小节标题~、~Scenario: --full 输出全文~、~Scenario: 默认输出保留 Next 指引~。
+在 ~src/commands/show.ts~、~src/commands/change.ts~ 与 ~src/cli/commands/change.ts~ 复用清单事实并支持单目标和多目标摘要。移除提案摘要、目录与默认建议，按需提供 ~--actions~，拒绝 ~--diff~ 并提示迁移到 ~spec diff~。
+** Criteria
+*** 多目标摘要一致性
+验证 ~Scenario: 多目标变更摘要分别展开可见根因~，与同一快照的清单核对叶数和可见根因，交换请求顺序后结果随之交换。
+*** 制品筛选与状态
+在 Windows CI、macOS、Linux 上验证 ~Scenario: 制品状态覆盖未生成项且不读取正文~、~Scenario: 多规格文件按能力名展示~ 和 ~Scenario: 制品类型筛选与可选标记~。对照同一授权快照的制品图，检查默认省略、筛选拒绝、长列表换行、可选标记及任务进度独立性。
+*** 变更详情与按需动作
+核对文本与 JSON 的状态、叶数、可见上游和受阻关系，检查默认查询不包含正文或建议、显式动作查询不写入。验证 ~Scenario: 单目标区分上游状态和任务阻断~、~Scenario: 变更详情拒绝正文展开参数~ 和 ~Scenario: 变更详情按需显示合法动作~。
 
-* TODO 精简 fsm show 默认输出并增加 --full
+* TODO 精简 fsm show 默认输出并保留定向筛选
 :PROPERTIES:
 :ID: 5c780875-bcbb-4f1f-bd11-b32150a677e2
 :DEPENDS_ON: 9b8d8506-db7b-40d0-8496-20fab5e85703
 :END:
-在 ~src/commands/fsm.ts~ 与 ~src/cli/index.ts~ 让 ~fsm show~ 默认只输出状态清单与计数，保留 ~--state~ 与 ~--event~ 筛选展开，新增 ~--full~ 展开全部转移边。
-*** Acceptance Criteria
-默认文本与 JSON 只列状态及状态/转移计数，不含 ~transitions~ 或转移边文本；~--state~ 与 ~--event~ 输出匹配转移和引用状态；~--full~ 输出全部状态与全部转移边。验证场景：~Scenario: 默认状态清单与计数~、~Scenario: --state 与 --event 展开筛选转移~、~Scenario: --full 展开全部转移~。
+在 ~src/commands/fsm.ts~ 与 ~src/cli/index.ts~ 让 ~fsm show~ 默认只输出状态清单与计数，保留 ~--state~ 与 ~--event~ 筛选展开，退役旧 ~--full~。
+** Criteria
+*** 状态清单与迁移筛选
+默认文本与 JSON 只列状态及状态/转移计数，不含 ~transitions~ 或转移边文本；~--state~ 与 ~--event~ 输出匹配转移和引用状态；旧 ~--full~ 非零退出。验证场景：~Scenario: 默认状态清单与计数~、~Scenario: --state 与 --event 展开筛选转移~、~Scenario: 旧展开选项被拒绝~。
 
-* TODO 精简 instructions 默认输出并增加 --full
+* TODO 精简 instructions 默认输出并衔接语义键查询
 :PROPERTIES:
 :ID: 1ba4ebef-8f3e-4876-85ee-e9da5cc536bb
 :DEPENDS_ON: 5c780875-bcbb-4f1f-bd11-b32150a677e2
 :END:
-在 ~src/commands/workflow/instructions.ts~ 与 ~src/cli/index.ts~ 为 ~instructions~ 的 artifact、~apply~ 与 ~archive~ 分支增加 ~--full~，默认只输出一行短指引与按需展开路径，并收窄默认 JSON 字段。
-*** Acceptance Criteria
-~instructions proposal~、~apply~ 与 ~archive~ 默认文本均为一行短指引并包含 ~--full~ 路径，不含完整规则、模板与上下文；默认 JSON 只含标识、短指引与展开路径字段；~--full~ 与 ~--full --json~ 输出完整内容。验证场景：~Scenario: 默认一行与按需路径~、~Scenario: apply 与 archive 默认同样精简~、~Scenario: --full 展开全文~、~Scenario: JSON 默认精简字段~。
+在 ~src/commands/workflow/instructions.ts~ 与 ~src/cli/index.ts~ 将 artifact、~apply~ 与 ~archive~ 分支的默认输出收窄为一行描述；语义键查询命令面由 ~tspec-cli-entity-discovery~ 拥有，本任务不重复定义。
+** Criteria
+*** 指引正文按需读取
+~instructions proposal~、~apply~ 与 ~archive~ 默认只显示描述，JSON 仅含键和描述，显式 ~--content~ 只读单页；旧 ~--full~ 非零退出。验证场景：~Scenario: 默认一行与按需路径~、~Scenario: apply 与 archive 默认同样精简~、~Scenario: JSON 默认精简字段~。
 
 * TODO 同步技能、schema 指令、Pi 集成与文档
 :PROPERTIES:
 :ID: 69c4d926-de12-4ff8-be05-c6ec0ba59a9b
 :DEPENDS_ON: 1ba4ebef-8f3e-4876-85ee-e9da5cc536bb
 :END:
-更新 ~skills/tspec/SKILL.md~、~src/core/templates/skill-templates.ts~、~schemas/spec-driven-org/schema.yaml~、~src/integrations/pi/adapter.ts~ 与 CLI 文档，改用三项任务读取命令与新展开选项，移除已退役命令和选项的示例。
-*** Acceptance Criteria
-技能、schema 指令与 Pi 提示不再出现 ~task list~、~task current~ 或 ~task graph~，改为 ~task tree~、~task next~、~task show~；文档示例使用新默认行为与展开选项，并说明 ~--depth~、~--req~、~--full~、~--state~、~--event~ 的按需展开。验证场景：~Scenario: 任务只读入口帮助~、~Scenario: task next 使用短标识~、~Scenario: 默认一行与按需路径~、~Scenario: 默认目录输出~。
+更新 ~skills/tspec/SKILL.md~、~src/core/templates/skill-templates.ts~、~schemas/spec-driven-org/schema.yaml~、~src/integrations/pi/adapter.ts~ 与 CLI 文档，改用三项任务读取命令与定向查询，移除已退役命令、选项和 ~task done~ 示例。
+** Criteria
+*** 模板与集成提示一致性
+技能、schema 指令与 Pi 提示不再出现旧全局任务枚举、~task current~、~task graph~ 或 ~task done~，改为 ~task tree~、按任务的 ~task list~、~task next~、~task show~ 与验收命令；文档示例使用新默认行为与定向查询，并说明 ~--depth~、~--req~、~--actions~、~--state~ 与 ~--event~ 的按需展开以及 READ 的原文读取职责；指引语义键查询走 235 CLI 的 ~instructions <key>~，本包不定义其选项。验证场景：~Scenario: 任务只读入口帮助~、~Scenario: task next 使用短标识~、~Scenario: 默认一行与按需路径~、~Scenario: 默认目录输出~。
 
+* TODO 迁移旧任务读取与校验调用方
+:PROPERTIES:
+:ID: b1e1d6f2-7fbd-44f9-b381-5c72ff6bc2d4
+:DEPENDS_ON: 9f58ae4a-dbea-40d9-b4ca-91c14f02da4a
+:END:
+逐项迁移 task-verify-state、change-quick、human-decision-authorization-contract、skill 真源、Pi 适配器、补全与文档中的旧全局 task list、task graph、task tree --full 和 change validate --full 调用。
+** Criteria
+*** 旧调用方清理
+覆盖 Scenario: 旧读取命令调用方迁移、Scenario: 旧校验开关调用方迁移；迁移后 task-verify-state 使用 task tree、task list、task show 与 change validate --no-cache，change-quick 保留 task tree 边界守卫，全仓生效指引不再推荐退役入口。
+
+* TODO 接入 change validate 的 no-cache 与 spec validate 清理
+:PROPERTIES:
+:ID: 9f58ae4a-dbea-40d9-b4ca-91c14f02da4a
+:DEPENDS_ON: 4d26b021-d1a0-4c35-9dc1-f1b536edff25
+:END:
+实现 change validate --no-cache 的真实缓存绕过，移除 spec validate 的旧展开选项。
+** Criteria
+*** 缓存开关与退役参数
+覆盖 Scenario: no-cache 绕过增量缓存、Scenario: 输入变化使缓存失效、Scenario: 旧展开选项按未知选项拒绝。
 * TODO 补齐只读精简契约的端到端测试
 :PROPERTIES:
 :ID: cdaf4ca4-c709-463e-a8db-388229bec953
 :DEPENDS_ON: 69c4d926-de12-4ff8-be05-c6ec0ba59a9b
 :END:
 为任务树、短句柄选择器、内部任务图接口、四个精简读取命令、退役命令拒绝与 Windows 路径行为补齐端到端与跨平台契约测试。
-*** Acceptance Criteria
-端到端测试逐项验证 ~Scenario: 默认顶层列表~、~Scenario: 指定深度展开~、~Scenario: 只展开指定子树~、~Scenario: 歧义短前缀被拒绝~、~Scenario: list、current 与 graph 被拒绝~、~Scenario: 默认目录输出~、~Scenario: 默认摘要与小节标题~、~Scenario: 默认状态清单与计数~、~Scenario: 默认一行与按需路径~、~Scenario: Windows 路径下的 spec show~；每个场景断言对应默认输出或非零退出，且只读命令执行前后仓库文件无变化。
+** Criteria
+*** 精简读取链路回归
+端到端测试逐项验证 ~Scenario: 默认顶层列表~、~Scenario: 指定深度展开~、~Scenario: 只展开指定子树~、~Scenario: 歧义短前缀被拒绝~、~Scenario: current 与 graph 被拒绝~、~Scenario: 缺选择器或 sections 报用法错误~、~Scenario: 默认目录输出~、~Scenario: 单目标区分上游状态和任务阻断~、~Scenario: 默认状态清单与计数~、~Scenario: 默认一行与按需路径~、~Scenario: Windows 路径下的 spec show~；每个场景断言对应默认输出或非零退出，且只读命令执行前后仓库文件无变化。

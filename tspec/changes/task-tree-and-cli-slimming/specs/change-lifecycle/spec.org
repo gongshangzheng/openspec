@@ -1,0 +1,42 @@
+#+TITLE: change-lifecycle Specification Delta
+
+* Purpose
+
+定义 ~change validate~ 的真实缓存绕过开关与 ~spec validate~ 的旧选项清理边界。
+
+* ADDED Requirements
+
+** Requirement: change validate 的真实缓存绕过
+
+~tspec change validate <name>~ SHALL 提供显式 ~--no-cache~，让校验读取当前输入并重新运行受影响检查器。~--no-cache~ SHALL NOT 返回缓存摘要；缓存失效、缓存缺失或文件变化时 SHALL 重新计算，结果与归档前的全量复核一致。~--no-cache~ SHALL 是该命令唯一的显式全量复核入口；旧 ~--full~ SHALL 作为未知选项拒绝，模板、文档与旧调用方迁移后不得再写该开关。
+
+*** Scenario: no-cache 绕过增量缓存
+- *GIVEN* 一个变更在增量缓存中存在未变化域的结果
+- *WHEN* 用户执行 ~tspec change validate <name> --no-cache --strict~
+- *THEN* 命令读取当前文件并重新执行检查，输出不标记缓存命中；结果与全量复核一致
+
+*** Scenario: 输入变化使缓存失效
+- *WHEN* 缓存摘要对应文件的字节、路径或元数据变化
+- *THEN* 后续校验重建该域缓存或直接重算，旧结果不作为当前通过依据
+
+** Requirement: spec validate 旧展开选项清除
+
+~tspec spec validate <id>~ SHALL 只保留目标、严格校验和命令自身必需选项；旧数值型展开选项与面向展示的 ~--full~ SHALL 作为未知选项拒绝。校验结果 SHALL 保留结构化错误、警告与下一步修复指引。
+
+*** Scenario: 旧展开选项按未知选项拒绝
+- *WHEN* 用户执行 ~tspec spec validate <id> --requirement 1~、~tspec spec validate <id> --requirements~ 或 ~tspec spec validate <id> --full~
+- *THEN* CLI 以非零状态退出并报告未知选项，不输出展开正文，也不修改文件
+
+** Requirement: 旧读取与校验入口的调用方迁移
+
+仓库内生效的技能、schema 指令、Pi 提示、补全、文档与既有 Change 引用 SHALL 从旧全局 ~task list~、~task graph~、~task tree --full~ 与 ~change validate --full~ 迁移到 ~task tree~、按任务的 ~task list~、~task show~、~task ready~、定向查询与 ~change validate --no-cache~。迁移完成前，生效指引 SHALL NOT 推荐退役入口；描述退役行为的规范可以保留旧名作为拒绝对象。
+
+*** Scenario: 旧读取命令调用方迁移
+- *GIVEN* 技能、schema 指令、Pi 提示、补全或文档仍引用旧全局 ~task list~、~task graph~ 或 ~task tree --full~
+- *WHEN* 调用方迁移与回归测试运行
+- *THEN* 所有生效指引改为 ~task tree~、按任务的 ~task list~、~task show~ 与 ~task ready~；~task-verify-state~ 使用 ~task tree~、~task list~ 与 ~task show~，~change-quick~ 保留 ~task tree~ 边界守卫；旧全局枚举只作为拒绝或退役说明出现
+
+*** Scenario: 旧校验开关调用方迁移
+- *GIVEN* 模板、文档或既有任务仍引用 ~change validate --full~
+- *WHEN* 调用方迁移与回归测试运行
+- *THEN* 显式全量复核改用 ~change validate --no-cache~，归档仍默认全量校验；~--full~ 按未知选项拒绝，且不再有生效指引推荐该开关

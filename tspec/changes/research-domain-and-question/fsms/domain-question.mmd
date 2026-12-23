@@ -1,0 +1,16 @@
+%% tspec-fsm: mode=full target=domain-question
+stateDiagram-v2
+    state "Answer Historical" as ANSWER_historical
+    state "Answer Current" as ANSWER_current
+    state "Answer Stale" as ANSWER_stale
+
+    note right of ANSWER_historical
+        Content and observed_at are immutable.
+        current/stale are derived projections, not stored answer fields.
+    end note
+
+    [*] --> ANSWER_historical : create_answer / append_record
+    ANSWER_historical --> ANSWER_current : applicability_valid [scope_version_supported]
+    ANSWER_current --> ANSWER_stale : invalidate [contradiction_or_scope_changed]
+    ANSWER_historical --> ANSWER_stale : invalidate [contradiction_or_scope_changed]
+    ANSWER_stale --> [*]

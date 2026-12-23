@@ -1,0 +1,40 @@
+#+TITLE: 暂停角色删除并单列职责边界
+
+* Why
+
+历史方案曾讨论删除或合并角色，但现有 ~solo~、~planner~、~executor~、~verifier~ 的边界仍在消费方、CLI、Pi 工具与模板中使用。若在没有确认下游职责、权限模型和迁移路径前继续删除，执行者、验收者与调度方会失去当前可读的职责卡。本变更记录暂停决定，并把职责边界作为独立能力维护，避免恢复未批准的删除计划。
+
+* What Changes
+
+- 暂停角色删除：本变更 SHALL NOT 删除或合并角色，SHALL NOT 修改现有角色枚举、契约卡数量或下游角色依赖。
+- 单独维护职责边界：~solo~、~planner~、~executor~、~verifier~ 各自列出手写权、只读权、可执行的验收转移和不可执行操作。
+- 记录待决条件：恢复角色删除、合并或新增角色前，需要确认 torcho-core 权限枚举、Pi 工具 schema、CLI ~--role~、模板与技能的同步方案，以及历史任务的迁移策略。
+- 本变更不实现运行时权限，也不改变 ~submit -> VERIFY -> accept/reject~。跨端主体认证与授权仍归 torcho-core。
+
+* Non-Goals
+
+- 不删除角色，不合并 ~solo~ 与 ~planner~，不删除 ~verifier~。
+- 不恢复或实施历史角色删除计划。
+- 不实现 torcho-core 主体认证、租约或权限裁决。
+- 不把职责卡文本转换为运行时授权依据。
+
+* Capabilities
+
+** New Capabilities
+
+- ~role-boundary~
+
+** Modified Capabilities
+
+- 无。
+
+* Impact
+
+- tspec 文本：保留并单列职责边界，不在未决前删除角色枚举或契约卡。
+- torcho-core：继续拥有运行期主体身份、权限与验收工作项；本变更只定义 tspec 侧边界描述。
+- Pi 与模板：现有角色契约继续消费；后续若改变角色集，需要另立协调变更。
+
+* Open Questions
+
+- 是否长期保留 ~solo~ 与 ~planner~ 的差异，以及是否需要专门的 ~verifier~ 专属派发池，待 torcho-core 权限模型确认。
+- 是否允许 ~planner~ 对非自己创建的任务验收，需要按项目与主体策略决定。

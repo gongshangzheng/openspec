@@ -1,0 +1,19 @@
+#+TITLE: Design
+
+* Context
+
+标准创建入口迁移到 ~tspec change new~ 后，~tspec change~ 组可以在帮助中集中展示创建、查询、校验与归档。默认调用只给零写盘澄清短提示；~--clarified~ 之后才进入创建与模板生成。模板生成能力解决用户复制旧模板或手工猜测 artifact 结构的问题；~quick~ 仍保持轻量边界。
+
+* Architecture & Module Breakdown
+
+- 正文参数：~--description <org>~ 和 ~--goal <org>~ 接收 Org 片段。帮助及指引保留这一标注；写入时保留换行、列表和链接。~--artifacts~ 仍只选择要生成的模板。
+- 命令注册：~src/cli/commands/change.ts~ 注册 ~new~；默认路径先做名称及模板形状检查，不探测同名占用并输出短澄清提示，不调用写盘实现；~--clarified~ 时复用现有创建实现。~src/cli/index.ts~ 移除顶层 ~new~ 组。根作用域与 ~--store~ 契约保持不变。
+- artifact 列表：~--artifacts <list>~ 接受 ~proposal~、~specs~、~design~、~tasks~，默认 ~proposal~。列表解析先验证 artifact 名，再按 schema 格式解析模板路径；未知 artifact、缺失模板或已存在文件在写入前失败。
+- 模板生成：Org schema 生成 ~.org~，Markdown schema 生成 ~.md~。生成文件只包含可编辑骨架与结构占位，不写入完成状态或验收证据。~specs/<capability>/spec.org~ 骨架的 capability 路径按现有解析规则校验。
+- 调用方迁移：仍生效的提示、技能真源、工作流模板、初始化引导、编辑器脚本、smoke 脚本与测试统一迁移；归档 Change 与历史设计不改。
+
+* Risks & Boundaries
+
+- 模板生成必须复用目标 schema 的真源，不复制另一套模板；主分支生成物刷新仍需单独授权。
+- 已存在 artifact 拒绝写入，避免覆盖用户编辑；命令失败时不留下第二个 Change 目录。
+- 顶层 ~new~ 退役为破坏性变更，旧调用按未知命令拒绝。

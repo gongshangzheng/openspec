@@ -1,0 +1,25 @@
+#+TITLE: HYP 与 EXP 状态机设计
+#+STATUS: draft-awaiting-owner-review
+
+* Context
+
+HYP 表达可证伪解释；EXP 表达严格单变量验证单元。HYP 从 ~researching~ 开始，调研依据充分后进入 ~open~；依据失效时 ~open -> researching~。开放态经已接受验收计划进入 ~testing~；testing 只有绑定 completed 且未 archived 的 EXP，加上独立支持或反驳 JUDGMENT，才能进入 confirmed 或 refuted。无法结算时可 inconclusive；任何未终结态都可 deferred。
+
+EXP 从 planned 进入 running 前过四闸；运行后可 completed、aborted 或 archived。completed 保留正结果或负结果；archived 保留已观察到的运行证据但不能支持或反驳 HYP；aborted 记录中断原因。不存在独立 failed 状态。EXP 状态事件只追加 EXP 事件，不改写 HYP。
+
+* Architecture & Module Breakdown
+
+** Approach
+
+状态迁移由 HYP 或 EXP 自身事件执行，事件记录实体 UUID、旧状态、目标状态、原因和依赖 UUID。本文件是唯一权威 FSM；任何其他包引用它，不复制迁移矩阵。~open -> testing~ 的 guard 要求至少一个可追溯研究依据、一个完整验收计划和一个绑定 planned EXP。confirm/refute 的 guard 分别要求有效支持或反驳判断，其字段、AUTHOR_ID 归属、独立性算法和 verdict 闭集引用 ~research-org-entity-model~；inconclusive 要求说明缺失数据、噪声边界或不可判定原因，且 inconclusive 是终态。
+
+四闸按顺序核验并写入唯一 ~:GATES:~ 事件，每闸引用 evidence UUID、输入哈希、observed_at 和 pass/fail。验收计划声明 HYP、对照、指标单位、样本量门槛、失败汇报和单变量 diff；审计与冒烟记录检查结果和资源上限；容量与环境记录探针、分支、部署和环境证据；受守卫执行记录守卫引用和授权引用。闭集失败码为 ~gate_missing~、~gate_failed~、~gate_timeout~、~gate_stale~ 与 ~authorization_missing~；任何失败保持 planned。四闸不授予权限；执行请求仍由授权契约检查。
+
+音频注意力实验的唯一变量是跨帧注意力开关。数据集、随机种子集合、优化器、训练步数、评测协议和硬件环境固定。异常种子观测先进入复核；复核结论由 author/JUDGE 不同的 JUDGMENT 记录，复核通过后可绑定反证实验或新调研，复核不通过则保留 OBS 但不派生失效。运行中的实验可归档以保留部分证据，但不能产生 confirm/refute。
+
+* Risks & Boundaries
+
+- 若 open 直接 testing，会跳过可证伪性检查；该迁移必须拒绝。
+- 若 archived EXP 能确认 HYP，结论会复用失效证据；confirm/refute 必须检查 completed 且非 archived。
+- 若程序异常自动生成 HYP，会产生未调研解释；异常 OBS 先进入复核。
+- 若四闸通过被当作权限，会绕过授权；它们只是执行准备门槛。

@@ -1,0 +1,40 @@
+#+TITLE: Tasks
+#+STARTUP: num
+#+TSPEC_TASK_MODEL: leaf-v1
+#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
+
+* TODO 收敛 task 组帮助并保留叶子详情
+:PROPERTIES:
+:ID: 8d2533ea-c242-45e0-beba-50309b12dfa8
+:END:
+从真实注册的可见业务子命令派生 tspec task --help，只列命令与一条叶子查看提示，保留叶子完整帮助。
+** Acceptance Criteria
+覆盖 Scenario: 任务组帮助收敛、Scenario: 叶子帮助保持完整。
+* TODO 建立默认指引注册表与预算检查
+:PROPERTIES:
+:ID: b477d0e4-7c17-41f7-a58e-295e80c8e09e
+:DEPENDS_ON: 8d2533ea-c242-45e0-beba-50309b12dfa8
+:END:
+从独立 Markdown 文档生成索引，检查 YAML、跨页引用和路径映射。接入完整输出聚合计量和构建期告警，保留编译失败原始错误。
+** Criteria
+*** 独立页面与文档检查
+用 Windows 和 POSIX 路径覆盖 ~Scenario: 同名页面与子目录独立注册~、~Scenario: 无效指引来源可定位~。
+*** 默认指引与预算
+覆盖 Scenario: 按键读取默认指引、Scenario: 未注册默认指引被报告、Scenario: 多段跨行合计、Scenario: 超长告警不阻断构建、Scenario: 编译失败不误报预算。
+* TODO 分离状态机提示与 instructions 查询
+:PROPERTIES:
+:ID: 78d238fc-8c7c-4596-ae58-ea13db023d32
+:DEPENDS_ON: b477d0e4-7c17-41f7-a58e-295e80c8e09e
+:END:
+把状态转移、角色限制和验收要求保留在相关任务输出，让 ~tspec instructions <key>~ 默认只返回描述，显式 ~--content~ 才返回正文；命令面由 ~tspec-cli-entity-discovery~ 拥有。
+** Criteria
+*** 静态指引与动态决策分离
+覆盖 Scenario: 任务输出保留状态机上下文、Scenario: instructions 不重复 task next。
+* TODO 补 Org literal 与跨平台路径检查
+:PROPERTIES:
+:ID: 17a7bd9a-a364-42ca-a864-f1e8a9aecca5
+:DEPENDS_ON: 78d238fc-8c7c-4596-ae58-ea13db023d32
+:END:
+为模板、场景和校验覆盖路径/代码 literal、path.join 期望、错误提示与绝对 home 路径诊断。
+** Acceptance Criteria
+覆盖 Scenario: 路径与代码保持可读、Scenario: 绝对 home 路径被报告；tspec change validate cli-instruction-registry --strict --no-cache --no-interactive --json 通过。

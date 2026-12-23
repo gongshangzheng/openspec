@@ -1,0 +1,20 @@
+#+TITLE: Tasks
+#+STARTUP: num
+#+TSPEC_TASK_MODEL: leaf-v1
+#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
+
+* TODO 定义内核 JSON 契约与诊断
+:PROPERTIES:
+:ID: be28f9ec-d65a-453b-ad93-02e2e62be693
+:END:
+定义快照、响应、metadata、有限诊断、公理审计和版本字段；快照身份覆盖 UUID 与结构关系，title/description 只定位且排除出哈希。
+** Criterion
+验证 ~结构化 JSON 接口~、~JUDGMENT JSON 契约~、~快照身份与 metadata 哈希~ 与 ~声明字段是唯一验证输入~ 全部场景；用音频结构样例、相同显示文本不同身份/端点、相同结构不同 title 的对照确认确定性。
+* TODO 执行候选同数据选型评估
+:PROPERTIES:
+:ID: 2566d175-2d14-4626-8d27-8132b0979644
+:DEPENDS_ON: be28f9ec-d65a-453b-ad93-02e2e62be693
+:END:
+在授权隔离环境中固定 Lean 与现成 Datalog 候选版本，使用同一快照、规则、查询和失败注入实跑比较，记录部署与维护成本。
+** Criterion
+验证 ~Lean 与 Datalog 同数据选型验证~ 与 ~固定版本、公理审计与失败关闭~ 全部场景；报告两侧实跑证据、快照哈希、公理审计、失败关闭行为和选型未决项，不把计划当作已完成基准。

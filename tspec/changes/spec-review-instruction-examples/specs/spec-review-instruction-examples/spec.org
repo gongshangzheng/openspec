@@ -1,0 +1,54 @@
+#+TITLE: spec-review-instruction-examples Specification Delta
+
+* Purpose
+
+定义 Design ~Approach~ 命名、Spec 审阅指引分层与完整暂存发布样例的契约。
+
+* ADDED Requirements
+
+** Requirement: Design 方案章节统一为 Approach
+
+Design 模板、Instruction、生成指引和跨文档引用 SHALL 使用 ~Approach~ 作为承载选定方案、备选方案和取舍的唯一章节名，SHALL NOT 保留 ~方案~ 或旧技术权衡标题作为兼容入口。~Context~、~Architecture & Module Breakdown~、~Approach~ 与 ~Risks & Boundaries~ SHALL 保留。状态机 SHALL 存放在独立 FSM 文件中，Design 只引用其路径和关键边界。
+
+*** Scenario: Approach 与模板引用一致
+- *GIVEN* 作者读取 Design 模板、~instructions design --content~ 或跨文档引用
+- *WHEN* 查找承载方案取舍的章节
+- *THEN* 所有入口显示 ~Approach~，不出现 ~方案~ 或旧技术权衡标题；正文仍可用中文描述选定方案、备选方案和取舍
+
+*** Scenario: 状态机不在 Design 复制
+- *WHEN* Design 需要解释状态转换
+- *THEN* Design 引用 ~fsms/<name>.mmd~ 的路径、状态和关键守卫，不复制完整状态机正文
+
+** Requirement: Spec 指引按普通与审阅分层
+
+普通 ~tspec instructions specs~ SHALL 只显示描述。~tspec instructions specs --content~ SHALL 只给出适用差量段、~Requirement~、~Constraint~、~Scenario~ 和审阅入口。~tspec instructions specs.review --content~ SHALL 按需展开完整写法：~THEN~ 包含通过条件、适用阈值、容差和禁止副作用；Task 的 Criterion 写验证方式；Spec 不新增独立 ~Acceptance~ 或 ~Guard~ 一级章节。
+
+审阅正文 SHALL 用同一实例区分 Requirement 的行为、Constraint 的边界、Scenario 的可观察结果、Criterion 的核验方式及 FSM 的状态、事件、守卫和效果。场景可跨实体或验证状态不变，MUST NOT 要求每个场景对应一个状态转换或新建一个 FSM。
+
+*** Scenario: 同一申请的场景与状态转换分开说明
+- *WHEN* 作者按需阅读权限申请的审阅示例
+- *THEN* 示例说明排队和发送事实时可观察的结果及申请状态不变，另引 FSM 说明批准的守卫和状态变化，并给出核验投递方式的 Criterion
+
+*** Scenario: 普通指引保持短输出
+- *GIVEN* 作者执行普通 Spec 指引查询
+- *WHEN* 系统返回结果
+- *THEN* 默认只见描述，显式读取正文才见差量段、规范节点和指向审阅指引的短入口，不展开完整样例或授权抽屉说明
+
+*** Scenario: 审阅指引按需展开
+- *WHEN* 启用审阅契约的作者查询 ~instructions specs.review --content~
+- *THEN* 输出包含 Proposal 审阅章节、Design ~Approach~、Spec Constraint、授权抽屉、Criterion 与 Evidence 链接边界；不改变普通模板的必填范围
+
+** Requirement: 完整审阅示例保持单一主线
+
+~samples/staging-release-authorization/~ SHALL 提供同一暂存发布主线下的 ~.openspec.yaml~、Proposal、Design、Spec、FSM、Task、Criterion 和 Evidence 样稿。元数据 SHALL 展示 ~review_contract: true~ 和与已确认需求匹配的 ~requirement_refs~。示例中的身份和 slug SHALL 使用工具生成值；正文 SHALL NOT 让模型自编 UUID。示例 SHALL 沿用 ~human-decision-authorization-contract~ 的审阅与授权字段，SHALL NOT 重定义这些字段。
+
+*** Scenario: 暂存发布示例完整可读
+- *GIVEN* 审阅者打开 ~samples/staging-release-authorization/~
+- *WHEN* 从元数据开始读取 Proposal、Design、Spec、FSM、Task、Criterion 和 Evidence
+- *THEN* 能追踪同一发布授权需求、Scope、权限请求、行为场景、状态边和验证材料；不出现相互冲突的第二条主线
+- *AND* 同一 Task 下的 ~Criteria~ 与 ~Evidences~ 各有两个平级业务条目，容器无身份，条目各有独立 ID 和短名
+
+*** Scenario: 报告链接不构成验收门禁
+- *GIVEN* 样例 Criterion 或 Evidence 正文包含报告、Research 节点或文件链接
+- *WHEN* 系统读取验收状态
+- *THEN* 链接只作为可读材料展示，不授予读取权，也不自动构成 Criterion 通过或归档门禁

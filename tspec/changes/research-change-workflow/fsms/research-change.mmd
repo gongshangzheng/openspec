@@ -1,0 +1,36 @@
+%% tspec-fsm: mode=full target=research-change
+stateDiagram-v2
+    state "Research Registered" as RESEARCH_registered
+    state "Research Investigating" as RESEARCH_investigating
+    state "Evidence Review" as RESEARCH_review
+    state "Conclusion Ready" as RESEARCH_ready
+    state "Change Archived" as RESEARCH_archived
+    state "Change Withdrawn" as RESEARCH_withdrawn
+    state "Merge Recovery" as RESEARCH_recovery
+
+    note right of RESEARCH_registered
+        research mode starts from a QUESTION or Domain delta;
+        it does not synthesize an implementation Proposal.
+    end note
+    note right of RESEARCH_ready
+        A refuted or inconclusive target with a closed evidence chain is successful.
+        Unrelated open HYP does not block archive.
+    end note
+    note right of RESEARCH_recovery
+        Recovery replays idempotent checks only after rehashing the latest baseline.
+        Conflicts, new contradictions, or an indeterminate lock owner fail closed.
+    end note
+
+    [*] --> RESEARCH_registered : register_research [question_or_domain_delta_valid] / append_change_state
+    RESEARCH_registered --> RESEARCH_investigating : start_investigation [scope_authorized] / append_change_state
+    RESEARCH_investigating --> RESEARCH_review : submit_evidence [local_graph_valid] / append_change_state
+    RESEARCH_review --> RESEARCH_investigating : request_more_evidence [chain_open_or_conflict] / append_change_state
+    RESEARCH_review --> RESEARCH_ready : approve_conclusion [verification_closed_and_baseline_unchanged] / append_change_state
+    RESEARCH_ready --> RESEARCH_recovery : recover_archive [lock_or_baseline_interrupted] / append_recovery_log
+    RESEARCH_recovery --> RESEARCH_review : revalidate [recovery_log_consistent] / append_change_state
+    RESEARCH_ready --> RESEARCH_archived : archive [global_revalidation_pass] / append_archive
+    RESEARCH_review --> RESEARCH_withdrawn : withdraw [scope_cancelled] / append_withdrawal
+    RESEARCH_ready --> RESEARCH_withdrawn : withdraw [scope_cancelled] / append_withdrawal
+    RESEARCH_archived --> [*]
+    RESEARCH_withdrawn --> [*]
+    RESEARCH_recovery --> [*]

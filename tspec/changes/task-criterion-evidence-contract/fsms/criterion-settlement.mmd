@@ -1,0 +1,38 @@
+%% tspec-fsm: mode=full target=criterion-settlement
+stateDiagram-v2
+    state "Pending" as Pending
+    state "Script Pending" as ScriptPending
+    state "Script Passed" as ScriptPassed
+    state "Script Failed" as ScriptFailed
+    state "Script Review" as ScriptReview
+    state "Execution Blocked" as ExecutionBlocked
+    state "Judgment Pending" as JudgmentPending
+    state "Judgment Passed" as JudgmentPassed
+    state "Judgment Failed" as JudgmentFailed
+    state "Passed" as Passed
+    state "Failed" as Failed
+
+    [*] --> Pending : discover_criterion [valid_identity_and_kind] / read_stable_id
+    Pending --> Failed : reject_criterion [invalid_identity_kind_or_conflicting_flags] / record_failure
+    Pending --> ScriptPending : settle_script [verifier_script_and_input_contract_valid] / prepare_script_input
+    Pending --> JudgmentPending : request_judgment [verifier_intelligence] / prepare_minimal_handoff
+    ScriptPending --> ScriptPassed : script_pass [fixed_root_no_args_stdin_contract_valid_output_and_verdict_pass] / append_result_and_task_evidence
+    ScriptPending --> ScriptFailed : script_fail [fixed_root_no_args_stdin_contract_valid_output_and_verdict_fail] / append_result_and_task_evidence
+    ScriptPending --> ScriptReview : script_review [fixed_root_no_args_stdin_contract_valid_output_and_verdict_review] / retain_for_verifier
+    ScriptPending --> ExecutionBlocked : execution_error [nonzero_exit_including_missing_key_invalid_output_timeout_or_boundary_missing] / retain_execution_error
+    ScriptFailed --> Failed : confirm_failure [valid_fail_recorded] / record_failure
+    ScriptReview --> JudgmentPending : merge_review [task_has_no_effective_fail_or_error] / add_to_judgment_work
+    ScriptReview --> Pending : invalidate_review [criterion_standard_script_or_input_changed] / rerun_script_on_next_submit
+    ScriptPassed --> Passed : close_script_criterion [script_result_bound_to_criterion] / close_criterion
+    ExecutionBlocked --> ScriptPending : retry_script [authorized_resubmit_and_boundary_restored] / retain_history
+    JudgmentPending --> JudgmentPassed : judgment_pass [authorized_recorder_and_kind_allowed] / append_pass_evidence
+    JudgmentPending --> JudgmentFailed : judgment_fail [authorized_recorder_and_reason_non_empty] / append_fail_evidence
+    JudgmentPending --> Pending : invalidate_judgment_input [criterion_standard_script_or_input_changed] / rerun_script_on_next_submit
+    JudgmentPassed --> Passed : accept_judgment [authorized_recorder_and_valid_pass] / close_judgment_criterion
+    JudgmentPassed --> Pending : invalidate_judgment [criterion_standard_script_or_input_changed] / rerun_script_on_next_submit
+    JudgmentFailed --> Failed : reject_criterion / record_failure
+    Passed --> Pending : invalidate_passed [standard_script_or_criterion_input_changed] / retain_history_and_mark_result_invalid
+    Passed --> Failed : deny_recorder [recorder_missing_unverified_same_or_wrong_kind] / retain_history
+    Failed --> Pending : resubmit_task / retain_history
+    Passed --> [*] : complete_task [all_criteria_passed] / close_task
+    Failed --> [*] : reject_task [authorized_failure_recorded] / return_to_doing

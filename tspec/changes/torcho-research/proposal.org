@@ -1,0 +1,47 @@
+#+TITLE: torcho-research 总架构
+
+* Why
+
+~torcho-spec~ 已有任务、规格、证据与推理记录规划，但缺少把领域、问题、猜想、实验、推理、归档、验收、查询与图形视图串成一条流程的 Research 根契约。零散扩展会让普通软件开发承担研究负担，也会让实验状态、知识状态与执行进度混在同一个状态机中。
+
+本轮以基线 ~origin/main~ 的 ~094182b160824bbe03ca05d6614ba14bb14ebc26~ 为准复核。~reasoning-evidence-records~ 已提供可追溯记录草案，但没有领域与问题层，也保留了与当前决策冲突的异常观测规则和 HYP 迁移顺序。本轮更新该包，并按独立能力拆出其余九个 Change，供一次性复核。
+
+* What Changes
+
+~torcho-spec~ 新增内置可选 Research 能力和可复用 Logic。Research 复用 Org、身份、Task、Evidence、归档与校验，不新增通用插件框架。普通软件开发不依赖 Lean、Research 或运行中的 torcho-core；Research 文档、查询与指引只在显式启用时出现。
+
+根包定义跨实体全流程与职责边界，并具名引用九个子包：~research-domain-and-question~、~research-org-entity-model~、~research-hypothesis-experiment-fsm~、~reasoning-evidence-records~、~lean-inference-kernel~、~research-change-workflow~、~research-acceptance-integration~、~research-cli-and-guidance~ 与 ~specviz-research-graphs~。根包只负责边界、术语、共享身份与全局验收，不重复定义子包内部契约。
+
+~reasoning-evidence-records~ 按当前决策修订：异常 OBS 可先进入结构化复核，不强制新 HYP；HYP 顺序改为 ~researching -> open -> testing -> confirmed | refuted | inconclusive~，开放态可回到 ~researching~，未终结态可 ~deferred~；~EXP~ 采用 ~running -> archived~，归档实验保留证据但不能支持或反驳结论。类型唯一来自文件级 ~#+TYP_TODO:~ 的节点关键字。原有设计与新决策冲突处逐项删除或重写。
+
+贯穿示例是“EXP 音频注意力层消融实验”：同一音频注意力模型在固定数据、随机种子、训练步数与评测口径下，分别关闭跨帧注意力层并比较词错误率。该示例只表达设计与验收计划，不表示实验已经执行或结果已经取得。
+
+* Non-Goals
+
+- 不新增通用插件框架、用户脚本加载器或第三方校验器接口。
+- 不要求普通软件开发使用 Lean、研究实体、实验模式或运行中的 Core。
+- 不把 HYP、EXP、QUESTION 或 CONC 状态写入任务关键字；任务 FSM 只记录进度。
+- 不把 Evidence 当作权限；运行、部署与授权仍由通用 ~task-criterion-evidence~ 能力及其执行侧契约约束。
+- 不在本包重复定义领域图、Org 字段、HYP/EXP 状态机、推理记录或图形视图契约。
+
+* Capabilities
+
+** New Capabilities
+
+- ~research/root~
+
+** Modified Capabilities
+
+- ~reasoning-record-model~
+
+* Impact
+
+- tspec 规划：新增 ~tspec/research/<domain>/domain.org~、主题 Org、~tspec/changes/<change>/research/<domain>/~ 增量与 Research 合并视图。
+- tspec 代码：后续实现需增加显式启用检测、Research 结构校验、跨实体查询、归档重验和按能力的指引注入；本提案不授权实现。
+- torcho-core：只消费结构化授权与运行契约；Research 不要求 Core 常驻。
+- specviz：按授权读取 Research 图；跨图跳转必须通过显式授权关系。
+
+* Open Questions
+
+- Lean 与现成 Datalog 的候选版本、部署形态和实测阈值属于后续评估，不在本轮冻结。
+- 跨树执行图授权、每 worktree Session 根映射和 Research 版本过滤仍需与 Core 对齐；本包不宣称 Core 已提供这些字段。

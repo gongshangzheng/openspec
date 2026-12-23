@@ -22,7 +22,7 @@
 
 ** Requirement: 当前命令面
 
-系统 SHALL 提供当前命令面：~version~、~init~、~update~、~install~、~sync~、~archive~、~spec~（~list~、~show~、~validate~、~search~）、~change~（~list~、~show~、~validate~、~quick~）、~config~、~schema~（~which~、~validate~、~fork~、~init~）、~doctor~、~status~、~instructions~、~task~、~graph~、~decide~、~fsm~（~list~、~show~）、~templates~、~schemas~、~new change~。
+系统 SHALL 提供当前命令面：~version~、~init~、~update~、~install~、~sync~、~spec~（~list~、~show~、~diff~、~validate~、~search~）、~change~（~new~、~list~、~show~、~validate~、~quick~、~activate~、~cancel~、~abort~、~reopen~、~archive~、~dependency~）、~config~、~schema~（~which~、~validate~、~fork~、~init~）、~doctor~、~instructions~、~task~、~graph~、~decide~、~fsm~（~list~、~show~）、~templates~、~schemas~。
 
 *** Scenario: 当前命令可用
 - *WHEN* 用户执行 ~tspec change list --json~、~tspec change quick demo --help~、~tspec task ready --help~、~tspec fsm list --json~、~tspec decide --help~、~tspec graph --help~
@@ -30,7 +30,7 @@
 
 *** Scenario: quick 帮助列出已实现选项
 - *WHEN* 用户执行 ~tspec change quick --help~
-- *THEN* 帮助列出 ~--summary~、~--spec~、~--fsm~、~--apply~、~--json~、~--store~，不列出 ~--add-req~ 或 ~--remove-req~
+- *THEN* 帮助列出 ~--summary <org>~、~--spec~、~--fsm~、~--apply~、~--json~、~--store~，不列出 ~--add-req~ 或 ~--remove-req~
 
 ** Requirement: quick 命令的 JSON 成功与失败形状
 

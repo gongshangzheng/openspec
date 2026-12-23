@@ -5,14 +5,28 @@
 定义 Org 任务的待验收状态 ~VERIFY~，以及 ~tspec task submit~、~accept~、~reject~ 命令与独立验收记录者约束。
 
 * ADDED Requirements
+** Requirement: 中止叶保留阻断直到取消或重开
+
+~ABORTED~ SHALL 计为未关闭，阻断父任务、依赖方和所属 Change 的成功归档。中止叶只能经 ~task cancel~ 或 ~task reopen~ 离开中止状态。~task unstart~ SHALL 仅撤回 ~DOING~。任务保留在 ~tasks.org~ 内，不单独移动目录。
+
+*** Scenario: 中止叶不影响独立分支
+- *WHEN* 活跃 Change 的一个叶任务中止
+- *THEN* 父任务等待，依赖该叶的任务不可启动，独立叶仍按各自准入条件推进，Change 保持 ~active~
+- *AND* 即使指定强制参数，~task unstart~ 也不能撤回中止叶
+
+*** Scenario: 中止叶取消或重开
+- *WHEN* 获授权者处理 ~ABORTED~ 叶
+- *THEN* ~task cancel~ 需非空理由，写入有效取消记录后进入不可重开的 ~CANCELLED~；~task reopen~ 默认回 ~TODO~，只有 ~--continue~ 且重新准入通过才回 ~DOING~
+- *AND* 缺少必要记录或请求续做未通过准入时保持 ~ABORTED~，原有证据保留，不自动开工
+
 ** Requirement: 叶任务待验收状态 VERIFY
 
-系统 SHALL 接受任务状态 ~VERIFY~ 并把它归入未结束集合。原生状态指令 SHALL 使用 ~#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED~。~VERIFY~ 任务 SHALL NOT 出现在可启动、可续做或可派发候选中；任务图、Mermaid、SVG 与 HTML 输出 SHALL 以独立的 ~VERIFY~ 标签与样式呈现该状态。
+系统 SHALL 接受任务状态 ~VERIFY~ 并把它归入未结束集合。原生状态指令 SHALL 使用 ~#+TODO: TODO DOING VERIFY WAITING ABORTED | DONE CANCELLED~。~VERIFY~ 任务 SHALL NOT 出现在可启动、可续做或可派发候选中；任务图、Mermaid、SVG 与 HTML 输出 SHALL 以独立的 ~VERIFY~ 标签与样式呈现该状态。
 
 *** Scenario: 原生清单声明 VERIFY
-- *WHEN* ~tasks.org~ 声明 ~#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED~ 并包含一个 ~VERIFY~ 叶任务
-- *THEN* ~tspec task list --json~ 返回该任务状态为 ~VERIFY~，~tspec task next --runnable --change <name> --json~ 的 ~startable~ 与 ~resumable~ 不包含该任务，该任务停留在 ~blocked~ 列表中
-- *AND* ~tspec task graph --format mermaid~ 与 SVG、HTML 输出为该节点显示 ~VERIFY~ 样式与图例
+- *WHEN* ~tasks.org~ 声明 ~#+TODO: TODO DOING VERIFY WAITING ABORTED | DONE CANCELLED~ 并包含一个 ~VERIFY~ 叶任务
+- *THEN* ~tspec task tree --change <name> --json~ 返回该任务状态为 ~VERIFY~，~tspec task next --runnable --change <name> --json~ 的 ~startable~ 与 ~resumable~ 不包含该任务，该任务停留在 ~blocked~ 列表中
+- *AND* 内部任务图只读接口为该节点返回 ~VERIFY~ 状态；渲染投影与 SVG、HTML 输出使用相同标签与样式
 
 *** Scenario: 旧清单缺少 VERIFY
 - *GIVEN* 一个旧清单声明 ~#+TODO: TODO DOING | DONE CANCELLED~ 且包含一个 ~VERIFY~ 叶任务
@@ -21,7 +35,7 @@
 
 ** Requirement: 提交、验收与打回命令
 
-系统 SHALL 提供 ~tspec task submit <id>~（~DOING~ 到 ~VERIFY~）、~tspec task accept <id> --recorder <id>~（~VERIFY~ 到 ~DONE~）与 ~tspec task reject <id> --reason <text> --recorder <id>~（~VERIFY~ 到 ~DOING~）。~tspec task done~ SHALL 不再执行状态转移，调用时 SHALL 返回指向上述三条命令的提示。
+系统 SHALL 提供 ~tspec task submit <id>~（~DOING~ 到 ~VERIFY~）、~tspec task accept <id> --recorder <id>~（~VERIFY~ 到 ~DONE~）与 ~tspec task reject <id> --reason <text> --recorder <id>~（~VERIFY~ 到 ~DOING~）。~tspec task done~ SHALL 从注册面删除，调用时按未知命令拒绝；只读图入口由内部接口或顶层宿主提供。
 
 *** Scenario: 提交与验收完成叶任务
 - *GIVEN* 一个状态为 ~DOING~ 且已声明 ~:DRIVER:~ 的叶任务
@@ -36,15 +50,15 @@
 
 *** Scenario: task done 已删除
 - *WHEN* 用户执行 ~tspec task done <id> --change <name>~
-- *THEN* 命令拒绝该调用并以非零状态退出，输出说明使用 ~task submit~ 与 ~task accept~ 或 ~task reject~
+- *THEN* 命令报告未知命令并以非零状态退出，不进入状态转移；替代命令在迁移指引与帮助中说明
 
 ** Requirement: 规格合同与零重复验收项
 
-规格 ~spec.org~ SHALL 只写行为合同（What），描述可观察行为与约束；叶任务 ~Acceptance Criteria~ SHALL 只写验证手段与对应规格场景引用（How to prove），包括要运行的命令、检查项与场景名称，SHALL NOT 复述或抄写需求正文。verifier 验收 SHALL 同时核对实现 diff、对应规格场景与独立验证证据，三者一致时才可在只读报告中判定通过。
+规格 ~spec.org~ SHALL 只写行为合同（What），描述可观察行为与约束；叶任务 ~Criteria~ 下的业务条目 SHALL 只写验证手段与对应规格场景引用（How to prove），包括要运行的命令、检查项与场景名称，SHALL NOT 复述或抄写需求正文。verifier 验收 SHALL 同时核对实现 diff、对应规格场景与独立验证证据，三者一致时才可在只读报告中判定通过。
 
 *** Scenario: 验收项引用规格场景而不复述需求
 - *GIVEN* 规格中的需求正文描述行为合同，包含 Requirement 与 Scenario
-- *WHEN* 作者为叶任务编写 ~Acceptance Criteria~
+- *WHEN* 作者为叶任务编写 ~Criteria~ 下的业务条目
 - *THEN* 验收项只写验证手段（如要运行的命令或检查）与对应规格场景引用，不复制需求正文作为验收项正文
 
 *** Scenario: verifier 三方核对后判定通过

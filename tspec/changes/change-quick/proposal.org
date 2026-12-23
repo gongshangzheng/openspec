@@ -2,19 +2,19 @@
 
 * Why
 
-当前 CLI 只有 ~tspec new change~ 与逐步编辑 draft 制品的流程，轻量文档或状态迁移改动需要手动创建 ~proposal.org~、delta 规格或 FSM 骨架，再分别执行校验、同步与归档。主人已确认 ~change quick~ 的边界只比较当前工作区未提交变更（含未跟踪未忽略文件），且 ~--apply~ 仅限已有的 quick change；把这些约束落成可验证的规范与实现，可以避免把业务源码、公共接口或状态节点增删夹带进快速通道。
+标准创建入口已由统一契约收敛到 ~tspec change new~；轻量文档或状态迁移改动仍需手动创建 ~proposal.org~、delta 规格或 FSM 骨架，再分别执行校验、同步与归档。主人已确认 ~change quick~ 的边界只比较当前工作区未提交变更（含未跟踪未忽略文件），且 ~--apply~ 仅限已有的 quick change；把这些约束落成可验证的规范与实现，可以避免把业务源码、公共接口或状态节点增删夹带进快速通道。
 
 * What Changes
 
-- 新增 ~tspec change quick <name> [--summary <text>] [--spec <capability>] [--fsm <name>] [--apply] [--json] [--store <id>]~，创建仅含极简 ~proposal.org~ 与可选的 delta 规格或 FSM 骨架，并在 ~.openspec.yaml~ 写入 ~quick: true~。
+- 新增 ~tspec change quick <name> [--summary <org>] [--spec <capability>] [--fsm <name>] [--apply] [--json] [--store <id>]~，创建仅含极简 ~proposal.org~ 与可选的 delta 规格或 FSM 骨架，并在 ~.tspec.yaml~ 写入 ~state: planning~ 和 ~quick: true~。
 - 未提供 ~--spec~ 时自动写入 ~skip_specs: true~ 并跳过规格骨架与 ~sync~；提供 ~--spec~ 时创建对应 delta 规格骨架且不写 ~skip_specs~。
-- ~--apply~ 仅接受已存在的 quick change，对当前工作区未暂存与暂存 git diff 执行边界守卫，然后严格校验；有 delta 时依次非交互执行 ~sync~ 与 ~archive~，无 delta 时跳过 ~sync~ 直接 ~archive~。
+- ~--apply~ 仅接受处于 ~planning~ 的既有 quick change，检查工作区边界并严格校验。适用的同步与成功归档共用一次可恢复提交，无 delta 时跳过规格同步，仍写 ~completed~ 并移动整目录。
 - 边界守卫拒绝未提交或暂存在 ~src/~、~schemas/~、~skills/~、~bin/~、~packages/~、~package.json~、~pnpm-lock.yaml~ 的改动，以及任何现有 FSM 或变更携带 FSM 的状态节点新增或删除；仅已提交的历史改动不参与比较。拒绝时保持全局基线与 change 目录不变。
 - 明确 ~--json~ 成功与失败的单文档输出形状、稳定错误码和失败时零副作用；不提供 ~--add-req~ 或 ~--remove-req~ 选项。
 
 * Non-Goals
 
-- 不改变 ~tspec new change~、~tspec task~ 或任务种类（~TASK_KIND~/~workflow-v1~）的现有语义。
+- 不改变 ~tspec change new~、~tspec task~ 或任务种类（~TASK_KIND~/~workflow-v1~）的现有语义。
 - 不把 ~--apply~ 做成一步创建并归档；不比较相对主分支的提交 diff。
 - 不允许 quick change 修改业务源码、公共接口或增删 FSM 状态节点，不提供绕过校验或交互式确认的隐藏选项。
 - 不修改 ~automation-v1~ 或已另行实施的自动化命令。

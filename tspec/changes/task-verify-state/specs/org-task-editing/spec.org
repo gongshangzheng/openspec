@@ -3,7 +3,7 @@
 * MODIFIED Requirements
 ** Requirement: 显式开始任务并返回拆分检查
 
-原生模式的交付状态 SHALL 按 ~TODO → DOING → VERIFY → DONE~ 流转，其中 ~VERIFY~ 由实现者提交、由独立验收者通过或打回；未结束状态可由显式命令转为 ~CANCELLED~。CLI 提供 ~task start <selector>~、~task next --start~、~task submit <selector>~、~task accept <selector>~ 与 ~task reject <selector>~，并删除 ~task done~。只有实际进入 ~DOING~ 的成功响应包含任务粒度检查提示，提示同时要求确认最小原子行为并保持 change 文档与任务持续更新。手动 ~task start~ 实际开始时返回该检查提示与指向 ~task next --start~ 的 ~hint~，提醒读取其角色契约。~task next --start~ SHALL 支持 ~--role <solo|planner|executor|verifier>~（默认 ~solo~），在返回末尾附加对应角色的 5 至 10 行执行契约卡（并拒绝未知角色值），不注入 Org 语法撰写卡；~verifier~ 是专职独立验收角色，可在只读复核后执行 ~task accept~ 或 ~task reject~，~planner~ 亦可执行 ~task accept~ 或 ~task reject~。
+原生模式的交付状态 SHALL 按 ~TODO → DOING → VERIFY → DONE~ 流转，其中 ~VERIFY~ 由实现者提交、由独立验收者通过或打回；未结束状态可由显式命令转为 ~CANCELLED~。CLI 提供 ~task start <selector>~、~task next --start~、~task submit <selector>~、~task accept <selector>~ 与 ~task reject <selector> --criterion <slug> --reason <text>~，并删除 ~task done~。所有任务读取与开始命令 SHALL 显式要求 ~--change <name>~，~task next --start~ 不例外。只有实际进入 ~DOING~ 的成功响应包含任务粒度检查提示，提示同时要求确认最小原子行为并保持 change 文档与任务持续更新。手动 ~task start~ 实际开始时返回该检查提示与指向 ~task next --start~ 的 ~hint~，提醒读取其角色契约。~task next --start~ SHALL 支持 ~--role <solo|planner|executor|verifier>~（默认 ~solo~），在返回末尾附加对应角色的 5 至 10 行执行契约卡（并拒绝未知角色值），不注入 Org 语法撰写卡；~verifier~ 是专职独立验收角色，可在只读复核后执行 ~task accept~ 或 ~task reject~，~planner~ 亦可执行 ~task accept~ 或 ~task reject~。
 
 在叶执行模式下，开始命令只接受叶任务，父任务或祖先入口未解锁时拒绝开始，不返回执行提示。
 
@@ -11,26 +11,26 @@
 - *GIVEN* ~TODO~ 任务的前置条件已满足
 - *WHEN* 用户或模型调用 ~task start~
 - *THEN* CLI 将其标为 ~DOING~，返回结构化提示，要求开始实施前核对验收结果、范围、歧义和缺失输入
-- *AND* 若需要拆分，提示按原任务是否仍有整体验收结果直接拆分为子任务或同级替换，说明各任务的验收和依赖，无须先取得用户确认
-- *AND* 若发现未预见的工作，提示按需要直接插入或新增任务，明确验收标准和依赖，必要时拆分为父子或兄弟任务，而不是忽略或硬塞进当前任务；仅具备任务图写入权限的角色（如 ~solo~ 或 ~planner~）可直接插入，~executor~ 与 ~verifier~ 应报告而非修改 ~tasks.org~
+- *AND* 需拆分时指向 ~tspec instructions task.split --content~；已启动叶须先确认停止并回到 ~TODO~，仅允许拆为子树
+- *AND* 只有具备任务图写权限的主体可拆分或插入任务；~executor~ 与 ~verifier~ 报告范围变化，不直接修改 ~tasks.org~
 
 *** Scenario: 手动 task start 提示读取角色契约入口
 - *GIVEN* 一个可开始的叶任务
 - *WHEN* 用户或模型调用 ~task start <selector> --change <id> --json~
 - *THEN* 返回的 ~details.guidance~ 包含任务粒度检查、最小原子行为确认与持续维护 change 文档的提醒
-- *AND* 返回顶层 ~hint~ 指向 ~openspec task next --start --change <id> --json~ 以获取角色契约与启动指导
+- *AND* 返回顶层 ~hint~ 指向 ~tspec task next --start --change <id> --json~ 以获取角色契约与启动指导
 - *AND* 对已 ~DOING~ 任务重复调用不重复返回该提示或 ~hint~
 
 *** Scenario: 选择并开始下一项
 - *GIVEN* 文档有可执行的下一项
-- *WHEN* 用户调用 ~task next --start~（未传 ~--role~）
+- *WHEN* 用户调用 ~task next --start --change <name>~（未传 ~--role~）
 - *THEN* CLI 在同一写锁内使用只读 ~next~ 的选择规则选定目标，并复用 ~start~ 的状态转换及提示
 - *AND* 返回中附带 ~role: "solo"~ 与对应角色契约卡（读写实现、自检、提交验收 ~task submit~，并在独立记录者验收后由 ~task accept~ 收口）
 - *AND* 若候选已在 ~DOING~，返回它但不重复开始提示；若阻塞或没有候选，保持文件原样
 
 *** Scenario: task next --start 按 executor 角色抑制自行完结引导
 - *GIVEN* 文档有可执行的下一项
-- *WHEN* 编排器或代理调用 ~task next --start --role executor~
+- *WHEN* 编排器或代理调用 ~task next --start --change <name> --role executor~
 - *THEN* 返回中的角色契约卡明确限定仅实现当前任务并自检，禁止修改 ~tasks.org~ 或执行 ~task accept~ / ~task reject~ / ~abort~ / ~reopen~ / ~evidence~，并允许调用 ~task submit~ 把任务推进到 ~VERIFY~，要求三段式回报
 - *AND* 传入非法 ~--role~ 值时 CLI 直接报错并列出合法角色枚举（含 ~verifier~）
 
@@ -41,7 +41,11 @@
 
 ** Requirement: 父任务在子任务验收后完成
 
-父任务的交付 SHALL 由其前置与全部后代叶任务的结束状态推导，并物化为父任务标题：全部叶 =DONE= 或 =CANCELLED= 且无 =ABORTED= 后代时为 =DONE=，存在 =ABORTED= 后代时为 =WAITING=。处于 ~VERIFY~ 的叶不算结束，父任务保持 ~DOING~。父任务不写独立验收证据。
+父任务交付 SHALL 由前置条件与全部后代叶的有效关闭情况推导。正常汇总时前置满足且全部后代叶有效完成或有效取消才物化为 ~DONE~；有 ~ABORTED~ 后代时为 ~WAITING~，仅有未决 ~VERIFY~ 叶时保持 ~DOING~。父任务不写独立验收证据。~task-split-and-dynamic-dependencies~ 的强制结构修改 SHALL 保留下游实际状态，不能凭历史标题认定有效交付。
+
+*** Scenario: 拆分后整体验收与历史分离
+- *WHEN* 有原标准的历史叶停止后回到 TODO 并拆分，全部工作子任务完成
+- *THEN* 新验收叶仍需按独立验收流程关闭；原 ID 只保留历史材料，父级和下游不因旧通过记录获得有效交付
 
 *** Scenario: 子任务完成后向上汇总
 - *WHEN* 最后一项所需叶任务以有效验收完成或以理由取消
@@ -64,7 +68,7 @@
 * ADDED Requirements
 ** Requirement: 待验收态的提交、验收与打回
 
-CLI SHALL 提供对称的三条转移命令：~task submit <selector>~ 把 ~DOING~ 叶任务改为 ~VERIFY~，~task accept <selector> --recorder <value>~ 把 ~VERIFY~ 叶任务改为 ~DONE~，~task reject <selector> --reason <text> --recorder <value>~ 把 ~VERIFY~ 叶任务打回 ~DOING~。三条命令都支持 ~--change~、~--json~、~--store~，在同一次持锁原子写入中更新任务文件与匹配的持久图，并拒绝未知状态来源。
+CLI SHALL 提供对称的三条转移命令：~task submit <selector>~ 把 ~DOING~ 叶任务改为 ~VERIFY~，~task accept <selector>~ 把全部有效 Criterion 通过的 ~VERIFY~ 叶任务改为 ~DONE~，~task reject <selector> --criterion <slug> --reason <text>~ 把 ~VERIFY~ 叶任务打回 ~DOING~。三条命令都支持 ~--change~、~--json~、~--store~，在同一次持锁原子写入中更新任务文件与匹配的持久图，并拒绝未知状态来源；~--recorder~ 与 ~--attempt~ SHALL NOT 存在。
 
 *** Scenario: 提交只接受进行中的叶任务
 - *GIVEN* 目标是 ~TODO~、~VERIFY~、~WAITING~、~DONE~、~CANCELLED~ 或 ~ABORTED~，或是父任务
@@ -87,6 +91,6 @@ CLI SHALL 提供对称的三条转移命令：~task submit <selector>~ 把 ~DOIN
 - *WHEN* 用户执行 ~task abort~ 或 ~task cancel~ 并满足其既有前置
 - *THEN* CLI 按未完成叶的既有规则写入 ~ABORTED~ 或 ~CANCELLED~，状态机不留下无法离开的 ~VERIFY~
 
-*** Scenario: 删除 task done 命令
+*** Scenario: 旧 task done 命令按未知命令拒绝
 - *WHEN* 用户执行 ~task done~
-- *THEN* CLI 报告该命令已删除并指明用 ~task submit~ 提交验收、用 ~task accept~ 完成验收；命令面、补全注册表、skill 与文档不再列出 ~task done~
+- *THEN* CLI 按未知子命令非零退出，命令面、补全注册表、skill 与文档不再列出 ~task done~

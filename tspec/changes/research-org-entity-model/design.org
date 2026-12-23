@@ -1,0 +1,131 @@
+#+TITLE: Research Org 实体设计
+#+STATUS: draft-awaiting-owner-review
+
+* Context
+
+Research Org 使用文件级类型关键字，而不是把类型重复写入正文或属性。项目必须先用 ~tspec/config.yaml#research.enabled: true~ 启用；之后 ~#+TYP_TODO:~ 才生效。研究解析器读取 TODO 关键字位置的九类节点类型，任务解析器不把这些节点计入 TODO/DONE 统计。
+
+标题和正文供 Agent 和人阅读；机器只读取关键字、层级身份所在节点、~:PROPERTIES:~、tags 与声明关系。层级不表达父子、因果、支持或反驳关系；层级重排不改变 UUID 或图语义。
+
+* Architecture & Module Breakdown
+
+** Approach
+
+每类记录有最小字段、具名读者和合法引用。Domain 分组、范围、版本和读者写在 ~domain.org~ 文件头的 ~#+DOMAIN_*:~ 元数据。QUESTION 保存不可变的 ~:QUESTION:~、~:METRIC_REF:~ 和 ~:STOP_CONDITION:~。DEF 固定定义，AXIOM 保存前提，OBS 保存观测，LEMMA 保存推导，CONC 保存结论或带 ~:ANSWER_FOR:~ 的 Answer 投影，JUDGMENT 保存 AI、人或程序判断。HYP 和 EXP 有状态；其状态在唯一 ~:STATE:~ 中，由唯一权威 FSM 校验。
+
+合法关系只按类型声明。QUESTION 用 ~:DOMAIN_ID:~ 绑定文件元数据，并用 ~:PARENTS:~/:CHILDREN: 表达子问题边。HYP 可引用 QUESTION、DEF、AXIOM、OBS、LEMMA；EXP 可引用 HYP；OBS 可引用 EXP 或 OBS；LEMMA 可引用 DEF、AXIOM、OBS、LEMMA；CONC 可引用 HYP、EXP、OBS、LEMMA；JUDGMENT 必须用 ~:TARGET:~ 指向一个实体，依据可用 ~:EVIDENCE:~。复核异常 OBS 的 JUDGMENT 另用 ~:REVIEW_OF:~ 指向该 OBS。JUDGMENT 的字段、AUTHOR_ID 归属、独立性算法和 verdict 闭集由下方唯一契约声明；所有 UUID 必须存在，读者必须覆盖目标实体，未知关系被拒绝。
+
+** 完整音频注意力层研究示例
+
+以下示例是可读契约，不是机器输入。真实机器读取每个节点的属性抽屉和关键字。
+
+#+BEGIN_SRC org
+#+TYP_TODO: QUESTION DEF AXIOM HYP EXP OBS LEMMA CONC JUDGMENT
+
+#+DOMAIN_ID: 1e0a6d51-6f31-4d78-942f-068cf9ad08f1
+#+DOMAIN_VERSION: research-v1
+#+DOMAIN_SCOPE: audio-attention
+#+DOMAIN_READERS: owner,research-agent
+
+** QUESTION Does disabling cross-frame attention increase WER?
+:PROPERTIES:
+:ID: 74a84219-8c95-4660-a0b7-875ef557b4ba
+:DOMAIN_ID: 1e0a6d51-6f31-4d78-942f-068cf9ad08f1
+:QUESTION: Does disabling cross-frame attention increase WER under the fixed corpus?
+:METRIC_REF: 39f7a233-24dd-4d29-925f-936b3b74439f
+:STOP_CONDITION: Support or refutation reaches the declared sample threshold.
+:SOURCE: repo:torcho-spec:docs/audio-research/owner-request.org@094182b160824bbe03ca05d6614ba14bb14ebc26
+:SCOPE: synthetic-noisy-speech@2026-12
+:READERS: owner,research-agent
+:END:
+
+** DEF Word error rate
+:PROPERTIES:
+:ID: 39f7a233-24dd-4d29-925f-936b3b74439f
+:SOURCE: repo:asr-eval:docs/evaluation-spec.org@2a0f4baa7dd64ce916f0ba4bc85f0317810a7bd2
+:SCOPE: synthetic-noisy-speech@2026-12
+:READERS: owner,research-agent
+:END:
+
+** AXIOM Fixed corpus and training budget
+:PROPERTIES:
+:ID: afb9dd3f-8141-4b96-a24b-d59f4b1395ec
+:SOURCE: artifact:dataset-manifest@2026-12
+:SCOPE: synthetic-noisy-speech@2026-12
+:READERS: owner,research-agent
+:END:
+
+** HYP Removing cross-frame attention increases WER
+:PROPERTIES:
+:ID: 79e74372-2cc4-4b41-a0b4-ba5ce3ec6c94
+:STATE: researching
+:QUESTION: 74a84219-8c95-4660-a0b7-875ef557b4ba
+:AUTHOR_ID: research-agent@1
+:FROM: afb9dd3f-8141-4b96-a24b-d59f4b1395ec
+:SCOPE: synthetic-noisy-speech@2026-12
+:READERS: owner,research-agent
+:END:
+
+** EXP 音频注意力层消融实验
+:PROPERTIES:
+:ID: 902f945b-5180-4cf6-a52f-970c763f6f42
+:STATE: planned
+:HYP: 79e74372-2cc4-4b41-a0b4-ba5ce3ec6c94
+:AUTHOR_ID: research-agent@1
+:VARIABLE: attention.cross_frame.enabled false -> true
+:SCOPE: synthetic-noisy-speech@2026-12
+:READERS: owner,research-agent
+:END:
+
+** OBS Planned baseline observation
+:PROPERTIES:
+:ID: 55bda36f-9988-4992-a1c8-48e6f0473ee3
+:ATTR: expected
+:AUTHOR_ID: research-agent@1
+:SOURCE: artifact:acceptance-plan@2026-12-draft
+:OBSERVED_AT: 2026-12-23T00:00:00Z
+:EXP: 902f945b-5180-4cf6-a52f-970c763f6f42
+:SCOPE: synthetic-noisy-speech@2026-12
+:READERS: owner,research-agent
+:END:
+
+** LEMMA Single-layer ablation isolates cross-frame effect
+:PROPERTIES:
+:ID: bdd5a1e5-4459-4d03-becb-370a70b13bf4
+:FROM: afb9dd3f-8141-4b96-a24b-d59f4b1395ec
+:ASSUMES: 39f7a233-24dd-4d29-925f-936b3b74439f
+:SCOPE: synthetic-noisy-speech@2026-12
+:READERS: owner,research-agent
+:END:
+
+** CONC Pending accepted conclusion placeholder
+:PROPERTIES:
+:ID: 4e946e50-068a-4f76-a34a-a2a89c09e5e9
+:HYP: 79e74372-2cc4-4b41-a0b4-ba5ce3ec6c94
+:FROM: 902f945b-5180-4cf6-a52f-970c763f6f42
+:AUTHOR_ID: research-agent@1
+:SCOPE: synthetic-noisy-speech@2026-12
+:READERS: owner,research-agent
+:END:
+
+** JUDGMENT Independent acceptance judgment
+:PROPERTIES:
+:ID: 7e96e39f-54f2-48b8-97ad-2b8d1d8f8a7d
+:JUDGE_KIND: program
+:JUDGE_ID: acceptance-verifier@1
+:TARGET: 4e946e50-068a-4f76-a34a-a2a89c09e5e9
+:EVIDENCE: 902f945b-5180-4cf6-a52f-970c763f6f42
+:SCOPE: synthetic-noisy-speech@2026-12
+:VERSION: audio-acceptance-v1
+:READERS: owner,research-agent
+:END:
+#+END_SRC
+
+示例中的 CONC 与 JUDGMENT 是计划骨架：JUDGMENT 暂不写 verdict，模板在抽屉外显示 pending；pending 不是合法 verdict。没有 OBS 完成结果与有效判断前，不能读取为已接受结论。~:VERSION:~ 是 JUDGMENT 的类型专属字段；~:READERS:~ 和 ~:SOURCE:~ 是跨类可选元数据，分别受读者和来源契约约束，不属于 JUDGMENT 类型专属字段。OBS 的 ~:OBSERVED_AT:~ 是计划口径的示例时间，不代表实测已发生；实现验收必须用实际观测时间。复核异常 OBS 时，目标 OBS 保存 ~:AUTHOR_ID:~，JUDGMENT 写 ~:REVIEW_OF: <OBS UUID>~、~:VERDICT: review_confirmed~ 或 ~review_rejected~、~:JUDGE_ID:~ 和证据 UUID；仅任务 DONE 或复核 EXP 完成都不是复核通过。
+
+* Risks & Boundaries
+
+- 若普通任务解析器读取 Research 文件，会污染统计；必须按文件级声明分流。
+- 若类型同时来自关键字和 ~:TYPE:~，会互相矛盾；重复声明直接拒绝。
+- 若一个节点写入多个 ~:STATE:~，状态所有者不唯一；校验必须报告重复字段。
+- 若正文关系被机器解析，标题改写会改变推理；正文只供阅读。

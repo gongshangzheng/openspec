@@ -8,23 +8,42 @@
 :ID: 69a5cf76-c968-4341-ab2e-77d300a07d78
 :END:
 把本变更 specs/ 下的六项 delta 规格归档到 tspec/specs/，形成 Change 生命周期、Task 图与可选 :FILES:、submit/accept/reject 与 VERIFY 状态机、Decision 节点、单一 skill 与 CLI/JSON 接口、可选 FSM 创建规则的首版基线。
-** Acceptance Criteria
-tspec spec list --json 返回六项核心能力；tspec spec validate <id> --strict 对六项全部通过；tspec/specs/ 中不出现旧 openspec/ 路径、model.mmd 或 task done 的有效指引。
+** Criteria
+*** 命令作用域和验收目标数量
+核对注册表、帮助、补全和多余参数拒绝后的任务快照，覆盖 ~Scenario: 集合名与命令作用域独立~ 和 ~Scenario: 单目标验收拒绝额外目标~。
+*** 六项基线能力的可读性
+tspec spec list --json 返回六项核心能力；tspec spec validate <id> --strict 对六项全部通过；tspec/specs/ 中不出现旧 openspec/ 路径、model.mmd 或 task done 的有效指引；change lifecycle 不重复定义 change new 或 change quick 的选项与守卫，只引用 change-new-template-contract 与 change-quick。
+*** 变更身份和激活
+对照 ~Scenario: 规划期空模板不阻止校验~ 与 ~Scenario: 校验失败回到起草~，在隔离根检查单项与全仓结果一致，规划稿能校验但缺必需内容时不能激活。
+
+按 ~Scenario: 普通变更的设计必需且状态机按需~ 对照 schema、指引、制品图和激活条件，验证缺失 Design、空模板、适用与不适用 FSM 及 Quick 的不同结果。
+
+在隔离规划根验证 ~Scenario: 稳定引用跨越目录移动~、~Scenario: 一次性转换不猜测旧状态~、~Scenario: 规划稿不计入活跃数~、~Scenario: 当前状态计数与明细使用同一可见范围~ 和 ~Scenario: 验收通过不改变活跃状态~。复核历史同名、依赖环、模板空壳、未通过验收和失效结果。
+*** 活跃变更统计与根因
+以同一任务图对比清单、详情与 ~task next --runnable~，验证 ~Scenario: 父任务和续做任务不重复计数~、~Scenario: 上游未完成与普通零值分开判定~、~Scenario: 未知统计与归档资格独立判定~。用多分支依赖和先失败后通过的验收记录验证 ~Scenario: 多个下游共用一个根因~ 和 ~Scenario: 验收异常随当前事实更新~。
+*** 提交前后计数
+用同一授权范围核对 ~Scenario: 拆分按实际叶节点和启动资格统计~、~Scenario: 上游归档同时改变下游启动资格~、~Scenario: 批量写入只比较可核实的提交净值~。比对实际执行图及分目录提交结果，确认没有对其他调用者的变化、未知值或隐藏对象计数。
+*** 整目录归档与失败恢复
+在 Windows CI、macOS 和 Linux 覆盖 ~Scenario: 归档前全量校验与规格合入~、~Scenario: 取消规划或中止中的变更~、~Scenario: 归档失败不留下部分结果~。比对隐藏元数据、脚本、子目录和证据清单，确认终态无原目录副本、失败无覆盖、取消无发布，成功只计 ~completed~。
+*** 中止与恢复
+验证 ~Scenario: 中止不可直接归档~、~Scenario: 重开中止变更~ 和 ~Scenario: 中止叶阻断成功归档~，覆盖强制跳过校验、停止结果未知、重开准入失败与原地保留。
 * TODO 迁移仍有效的基础能力规格到 tspec/specs
 :PROPERTIES:
 :ID: ae7c8142-e702-4a73-8fdf-5dfe2ba7551d
 :DEPENDS_ON: 69a5cf76-c968-4341-ab2e-77d300a07d78
 :END:
 把旧 openspec/specs 中行为仍存在于 src/ 的基础能力按能力组重写为 tspec 基线：schema、config、artifact-graph、instructions/context/rules、validate、archive、init/update、spec/change 查询、telemetry、host adapter 与工具路径。删除旧 openspec 命名、已退役 flag 与命令描述。
-** Acceptance Criteria
-每个迁入能力都能在 src/ 找到对应实现并由 tspec spec validate --strict 通过；tspec/specs 中不含 list/show/validate/view/completion/context/worktree/store 顶层命令、--scope、--initiative、--areas、--store-path、--requirements-only、--deltas-only、task done、models/、model.mmd 或 openspec-model 头的有效契约；文件路径说明覆盖 Windows 分隔符与大小写。
+** Criteria
+*** 迁移后的能力清单
+每个迁入能力都能在 src/ 找到对应实现并由 tspec spec validate --strict 通过；tspec/specs 中不含 list/show/validate/view/completion/context/worktree/store 顶层命令、new change、task list、task current、task graph、task done、--full、--scope、--initiative、--areas、--store-path、--requirements-only、--deltas-only、models/、model.mmd 或 openspec-model 头的有效契约；文件路径说明覆盖 Windows 分隔符与大小写。
 * TODO 标注并退役失效旧能力规格
 :PROPERTIES:
 :ID: 6d116558-2fd1-4913-928c-ee7a2eca3bd0
 :DEPENDS_ON: 69a5cf76-c968-4341-ab2e-77d300a07d78
 :END:
 对当前 src/ 已无实现的旧能力写出退役结论与迁移路径：opsx-apply/archive/bulk-archive/onboard/update/verify、specs-sync、cli-completion、cli-view、cli-list、cli-show、command-generation、emacs-host-adapter、mcp-host-adapter、legacy-cleanup，以及 cli-validate 顶层命令部分。
-** Acceptance Criteria
+** Criteria
+*** 退役范围与替代入口
 每个退役能力列出旧路径、退役原因与替代入口（如 skills/tspec/SKILL.md、change list/spec list、pi-host-adapter）；退役结论与 design.org 的审计表一致。
 * TODO 删除旧 openspec/specs 目录并复核全仓校验
 :PROPERTIES:
@@ -32,26 +51,49 @@ tspec spec list --json 返回六项核心能力；tspec spec validate <id> --str
 :DEPENDS_ON: ae7c8142-e702-4a73-8fdf-5dfe2ba7551d, 6d116558-2fd1-4913-928c-ee7a2eca3bd0
 :END:
 确认所有仍有效能力已迁入 tspec/specs 且退役能力已记录后，删除 openspec/specs 旧目录，并在仓库根运行文档与规格校验。
-** Acceptance Criteria
+** Criteria
+*** 旧目录清理后的全仓校验
 openspec/specs 目录已移除；tspec spec list --json 的能力清单与迁移映射一致；tspec change validate tspec-baseline-specs-and-fsm --strict 通过；无残留对 openspec/specs 的有效引用。
 * TODO 验证全局 FSM 被 tspec fsm 与 torcho-viewer 读取
 :PROPERTIES:
 :ID: fda1f57d-66a6-4c17-8a48-f2ba112e0236
 :END:
-核对 tspec/fsms/tspec-workflow.mmd 覆盖 Change 生命周期、Task TODO/DOING/VERIFY/DONE/WAITING/CANCELLED/ABORTED、submit/accept/reject 与 Decision 节点；确认 CANCELLED 为终态仅 --> [*]，只有 ABORTED 可返回 TODO 或 DOING 或转 CANCELLED，并确认 torcho-viewer 全局 FSM 视图按目录读取该文件。
-** Acceptance Criteria
-tspec fsm list --json 列出 tspec-workflow；tspec fsm show tspec-workflow --json 返回完整状态与迁移且 CANCELLED 只有 --> [*] 出口、ABORTED 有返回 TODO/DOING 或转 CANCELLED 的迁移；torcho-viewer 全局 FSM 视图显示同一张图；若 viewer 期望其他目录，记录差异并同步两份 FSM 文件。
+核对独立的 Change、Task 与 Decision 迁移。验证 ~Scenario: 中止叶不影响独立分支~、~Scenario: 中止叶取消或重开~，检查默认重开、显式续做、续做准入失败和拒绝强制撤回。
+** Criteria
+*** 单机生命周期与调用
+核对 ~Scenario: 变更携带 full 模式 FSM~、~Scenario: 拒绝旧 FSM 路径与文件头~、~Scenario: 持久循环不掩盖终止型错误~ 与 ~Scenario: 跨机器事件只建立调用关系~。删除本机必要出口及被引用事件，分别检查错误定位。
+*** 受控写入与失败保护
+在隔离规划根核对 ~Scenario: 从骨架写入第一条外部调用~、~Scenario: 非法正文保留原模型~ 和 ~Scenario: 移除未发布的新机器~，比较文件头、正文与基线的写前写后内容。
+*** 全局事件与删除确认
+按 ~Scenario: 并行规划等待事件发布~ 比较只有 UUID、事件仅在本变更或其他活跃变更中、已经发布三类结果。按 ~Scenario: 首次强制与过期确认均拒绝~、~Scenario: 整图编辑识别最后一个事件定义~ 和 ~Scenario: 确认删除后按合成结果检查调用~ 核对拒绝前后文件哈希、确认范围、调用方修订、取消与归档复核。
+*** 文件头绑定和事件改名
+验证 ~Scenario: 多个调用共享一条机器引用~、~Scenario: 引用绑定缺失时只读报错~ 和 ~Scenario: 事件改名须显式更新调用方~。对比完整定义、增量和调用方的文件头，核对绑定复用、清理、错误行号及只读校验前后文件哈希。
+*** 改名与延迟更新
+在隔离规划根按 ~Scenario: 改名仅在指定变更生效~、~Scenario: 发布后按身份读取并延迟更新文本~、~Scenario: 基线改名使相关引用重新校验~ 和 ~Scenario: 身份冲突不误绑~ 逐步比对 UUID、路径、内容哈希与发布结果。覆盖取消、无写权、旧名复用、已归档材料不变以及 B 先写入、C 直接归档两条路径。Windows CI、macOS 和 Linux 均验证文件名及相对路径定位。
+*** 查看器与状态机一致性
+对照 ~Scenario: 列出与查看全局 FSM~、~Scenario: 查看不存在的 FSM~、~Scenario: delta 合并到全局 FSM~ 和 ~Scenario: delta 目标不存在或重复~。逐机查询与查看器组合图一致；Change 仅 ~completed~ 与 ~cancelled~ 进入历史，~aborted~ 只可取消或重开。Task 的 ~ABORTED~ 只能经取消转 ~CANCELLED~，或经重开转 ~TODO~、~DOING~。~CANCELLED~ 没有恢复出口。
 * TODO 将 tester 角色统一改名为 verifier
 :PROPERTIES:
 :ID: 2e6124d5-ff8b-46a4-8a45-0db234132646
 :END:
 将既有 tspec/changes/task-verify-state 的制品与 src/commands/workflow/role-contract.ts 中并列保留的 tester 角色统一改名为 verifier，并同步 CLI --role 枚举、Pi 工具 schema、schema 模板、skill 提示与相关测试。
-** Acceptance Criteria
+** Criteria
+*** 验证角色命名一致性
 src/commands/workflow/role-contract.ts 的 WORKFLOW_ROLES 只保留 verifier 而不再包含 tester；tspec/changes/task-verify-state 的 proposal、design、specs 与 tasks 中相关角色表述统一为 verifier；CLI --role、Pi 工具 schema、schema 模板与测试同步更新；tspec change validate task-verify-state --strict 通过。
 * TODO 在 TODO 清单缺少 VERIFY 关键字时守卫验收流转
 :PROPERTIES:
 :ID: ad41d7ca-c562-424c-9f38-ba82432d0471
 :END:
 当前解析器对省略 VERIFY 的旧 #+TODO 清单仍接受合法关键字并读取 VERIFY 叶任务，submit/accept/reject 也不检查声明是否包含 VERIFY。为该缺失守卫补充实现与测试：当变更清单的 #+TODO 声明未包含 VERIFY 时拒绝 submit/accept/reject 验收流转并给出补全指令的修复提示。
-** Acceptance Criteria
-原生 #+TODO 声明缺少 VERIFY 时，tspec task submit、accept 与 reject 以非零状态退出且任务保持原状态；规范声明 #+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED 不受影响；相关解析与编辑器测试覆盖该守卫并通过；tspec change validate --strict --full 通过。
+** Criteria
+*** 缺少待验收关键字时的保护
+原生 #+TODO 声明缺少 VERIFY 时，tspec task submit、accept 与 reject 以非零状态退出且任务保持原状态；规范声明 #+TODO: TODO DOING VERIFY WAITING ABORTED | DONE CANCELLED 不受影响；相关解析与编辑器测试覆盖该守卫并通过；tspec change validate --strict --no-cache 通过。
+* TODO 验证 automation-v1 的 tspec 侧只读契约
+:PROPERTIES:
+:ID: f7ee261d-0e7f-4504-a412-5bd31b6ba4ec
+:DEPENDS_ON: 69a5cf76-c968-4341-ab2e-77d300a07d78
+:END:
+实现 automation list/show 的根解析、路径校验、错误契约与只读边界。
+** Criteria
+*** 自动化查询的只读边界
+覆盖 Scenario: 只读 list 与 show、Scenario: 统一根解析与跨平台路径、Scenario: 目录和文件错误报告相对路径、Scenario: 属性错误报告路径、行号与属性名。

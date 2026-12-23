@@ -8,10 +8,10 @@
 
 ** Quick change 创建
 
-- 命令入口：~src/cli/commands/change.ts~ 在 ~change~ 组注册 ~quick <name>~，支持 ~--summary <text>~、可重复 ~--spec <capability>~、可重复 ~--fsm <name>~、~--apply~、~--json~、~--store <id>~；不注册 ~--add-req~、~--remove-req~ 或其它逐条需求编辑选项。
+- 命令入口：~src/cli/commands/change.ts~ 在 ~change~ 组注册 ~quick <name>~，支持 ~--summary <org>~、可重复 ~--spec <capability>~、可重复 ~--fsm <name>~、~--apply~、~--json~、~--store <id>~；不注册 ~--add-req~、~--remove-req~ 或其它逐条需求编辑选项。
 - 实现：~src/commands/change-quick.ts~ 解析根与 schema，校验 change 名与 ~--spec~/~--fsm~ 路径参数，调用 ~createChange~ 创建目录与元数据；schema 必须为 Org 格式（~resolveSchemaArtifactFormat(schema) === 'org'~），否则在创建前拒绝。
 - 元数据：~src/core/change-metadata/schema.ts~ 的 ~ChangeMetadataSchema~ 增加可选布尔值 ~quick~，并加入 ~CHANGE_METADATA_KNOWN_KEYS~；创建 quick change 时写入 ~quick: true~，未提供 ~--spec~ 时同时写入 ~skip_specs: true~。~--apply~ 通过读取元数据判断 ~quick === true~，缺失或非 quick change 一律拒绝。
-- 提案骨架：~proposal.org~ 使用当前 Org 模板结构，包含 ~Why~、~What Changes~、~Non-Goals~、~Capabilities~、~Impact~、~Open Questions~。~--summary~ 文本写入 ~Why~ 与 ~What Changes~；未提供时写入固定最小说明并补足 Why 长度，保证创建后的提案在未编辑时也能通过提案结构校验。
+- 提案骨架：~proposal.org~ 使用当前 Org 模板结构，包含 ~Why~、~What Changes~、~Non-Goals~、~Capabilities~、~Impact~、~Open Questions~。~--summary <org>~ 的正文保留换行、列表和链接，写入 ~Why~ 与 ~What Changes~；未提供时写入固定最小说明并补足 Why 长度，保证创建后的提案在未编辑时也能通过提案结构校验。
 - 规格骨架：每个 ~--spec <capability>~ 创建 ~tspec/changes/<name>/specs/<capability>/spec.org~，capability 只允许小写 kebab-case 路径段并通过 ~path.join~ / ~path.resolve~ 约束在 ~specs/~ 内。主规格存在时骨架使用 ~* MODIFIED Requirements~，不存在时使用 ~* Purpose~ 与 ~* ADDED Requirements~；骨架只包含说明注释与空 section，作者填写完整 Requirement 与 Scenario 前严格校验失败，不把占位内容同步到主规格。
 - FSM 骨架：~--fsm <name>~ 只允许合法 kebab target；若 ~tspec/fsms/<name>.mmd~ 存在，则复制为变更 ~fsms/<name>.mmd~ 的可编辑 full skeleton（保证状态集与全局基线一致，允许作者改 transition/guard/effect/note）；若全局不存在，则写入一个含初态与终态的最小合法 full FSM 骨架供扩展。~--fsm~ 路径与 target 通过当前 FSM 解析器校验。
 
@@ -23,17 +23,17 @@
 - FSM 状态节点守卫：对上述并集中除当前 quick change 目录之外的 ~tspec/fsms/*.mmd~ 与 ~tspec/changes/*/fsms/*.mmd~ 文件，解析 HEAD、index 与工作区内容（可用时）的状态 ID 集合，任一阶段新增或删除状态 ID 即拒绝；仅修改 transition、guard、effect 或注释且状态集合不变允许通过。对当前 quick change 的 ~fsms/*.mmd~，当全局 ~tspec/fsms/<target>.mmd~ 存在时基于当前 delta/full 模型计算 effective 状态集并与全局基线状态集比较，任何新增或删除状态 ID 同样拒绝；全局不存在的新 FSM 允许创建（其状态作为新文件内容由现有严格校验检查）。FSM 解析出错属于语法损坏而非状态节点越界：不参与状态集合比较，由后续严格校验以 ~quick_fsm_validation_failed~ 报告实际语法诊断。
 - 解析错误契约：Commander 在 quick 命令解析阶段失败（如缺少 ~<name>~、未知选项或缺少选项值）且携带 ~--json~ 时，仅 quick 命令补齐与动作失败相同的字段（~change: null~、~artifacts: []~、~skipSpecs: false~、~applied: false~、~sync: null~、~archive: null~、~root: null~ 与 ~status~ 数组）；其它命令的全局解析错误继续只输出 ~status~ 数组。
 - 校验顺序：边界守卫（只读）→ ~tspec change validate <name> --strict~ 等价的 ~Validator(true)~ 提案/增量规格/Org model/任务图严格校验（full，避免缓存掩盖）→ 对 change 携带的每个 FSM 使用与 ~tspec fsm show~ 相同的内建 parser/checker 做严格校验；任一失败都直接报错，不执行 sync 或 archive。
-- 应用序列：校验通过后检测实际 delta 文件（~specs/**/spec.org~ 或 ~spec.md~ 与 schema 格式对应）。存在 delta 且未声明 ~skip_specs~ 时调用同步核心写入主规格，再以非交互 ~yes: true, json: true~ 调用归档核心；声明 ~skip_specs: true~ 且无 delta 时跳过 sync，直接非交互归档。sync/archive 内部产生的 JSON 不单独打印，quick 汇总为一个顶层 JSON 文档；任何阶段失败不再执行后续阶段。
+- 应用序列：校验通过后识别实际 delta。将适用的规格同步、FSM 提升、~planning~ 转为 ~completed~ 和目录移动纳入同一次可恢复的非交互归档提交。~skip_specs: true~ 且无 delta 时跳过规格同步，其余步骤不变。命令只输出一个汇总 JSON 文档。
 
 * Technical Trade-offs
 
 - 复用现有 ~createChange~、~Validator~、~sync~ 与 ~archive~ 核心，而不是另写简化版的规格合并或归档事务，保证 quick 与标准流程共用冲突检查、降级证据与并发安全语义。
-- ~quick~ 标记放在 ~.openspec.yaml~ 而不是从目录形状猜测，避免标准 change 仅因缺少可选 design/tasks 被误判为 quick；代价是扩展一个元数据已知键并保持 schema 兼容。
+- ~quick~ 标记放在 ~.tspec.yaml~ 而不是从目录形状猜测，避免标准 change 仅因尚未写完 design/tasks 被误判为 quick；轻量变更仍使用统一身份和终态，归档提交失败时不得留下已发布的部分结果。
 - 边界守卫只读 git 工作区未提交变更（含未跟踪未忽略文件）并按阶段分别比较状态集合，能捕获“已暂存后又修改工作区”“已暂存但工作区撤回”和未跟踪受保护文件的越界状态，同时满足不比较分支提交的主人决定。
 
 * Risks & Boundaries
 
-- 若 quick 携带 delta 规格，sync 写入主规格后才调用 archive；边界守卫与严格校验都在 sync 前执行，保证越界或校验失败不会写入主规格或归档目录。
+- 边界守卫与严格校验先于任何发布写入。归档提交失败时恢复原基线、状态和目录，不能单独保留同步结果。
 - 归档仍执行自身完整校验与事务性移动；若归档失败不静默成功，按命令契约以非零状态返回诊断，quick JSON 中带 ~status~ 数组。
 - 所有路径通过 ~path.join~、~path.resolve~ 与包含检查构造，Windows 路径分隔符与大小写不影响定位；git diff 与未跟踪路径按项目相对路径归一化后再匹配。
 

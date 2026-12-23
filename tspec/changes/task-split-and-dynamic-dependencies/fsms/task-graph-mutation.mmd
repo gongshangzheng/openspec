@@ -1,0 +1,23 @@
+%% tspec-fsm: mode=full target=task-graph-mutation
+stateDiagram-v2
+    state "检查请求与当前快照" as Checking
+    state "计算完整候选图" as Candidate
+    state "比较前置条件" as Impact
+    state "预览结果" as Previewed
+    state "提交修改" as Commit
+    state "拒绝请求" as Rejected
+    state "已提交" as Committed
+
+    [*] --> Checking : request / read_current_snapshot
+    Checking --> Rejected : invalid_request [invalid_input_or_permission_or_state_or_confirmation] / reject_without_write
+    Checking --> Candidate : admitted [request_valid] / build_candidate
+    Candidate --> Rejected : graph_invalid [invalid_identity_or_reference_or_cycle] / report_graph_error
+    Candidate --> Impact : graph_valid [graph_valid] / compare_effective_prerequisites
+    Impact --> Previewed : preview [preview_only] / show_diff_impact_and_hash
+    Impact --> Rejected : conflict [write_and_new_conflict_without_force] / list_impact_and_force_option
+    Impact --> Commit : accepted [write_and_no_new_conflict_or_explicitly_forced_write] / recheck_locked_snapshot
+    Commit --> Rejected : commit_failed [stale_or_disallowed_or_write_failed] / keep_original
+    Commit --> Committed : commit_succeeded [current_and_authorized_and_written] / report_effective_graph_and_impact
+    Previewed --> [*] : preview_return / leave_unchanged
+    Rejected --> [*] : failure_return / exit_nonzero
+    Committed --> [*] : success_return / leave_recovery_to_caller

@@ -1,0 +1,85 @@
+#+TITLE: Lean 推理内核规范增量
+
+* Purpose
+
+定义结构化 JSON 内核接口、Lean/Datalog 同数据选型验证、固定版本、公理审计和缺失引擎失败行为。
+
+* ADDED Requirements
+
+** Requirement: 结构化 JSON 接口
+Research SHALL 先生成确定序列化的 JSON 快照，再调用声明引擎。快照 SHALL 包含契约版本、实体、事件、关系、Verification、公理清单、查询和快照哈希；实体 metadata 可包含 title 与 description 供定位，验证规则 SHALL NOT 读取它们。响应 SHALL 使用有限诊断码、相关 UUID、规则 ID、引擎版本和公理审计结果；内核 SHALL NOT 修改 Org、实体状态或 Change 归档状态。
+
+*** Scenario: 音频结构规则通过机器检查
+- *GIVEN* 音频注意力消融快照包含 HYP researching、EXP planned、BY 引用、范围版本和 draft JUDGMENT 骨架
+- *WHEN* 使用合法候选引擎验证结构规则
+- *THEN* 引擎返回可判定结果和规则清单；title 只出现在 metadata，科学内容不被判为真或假，Org 文件不变
+
+*** Scenario: 正文或标题不参与验证
+- *GIVEN* 两个快照的结构化字段相同，仅 HYP title 和 description 不同
+- *WHEN* 分别调用同一引擎版本
+- *THEN* 诊断结果和规则判定相同；报告可显示 title 便于定位，但不因显示文本变化改变结果
+
+** Requirement: JUDGMENT JSON 契约
+JUDGMENT 的 JSON 契约 SHALL 只包含 Org 模型声明的 ~id~、~type~、~judge_kind~、~judge_id~、~target~、~verdict~、~evidence~、~scope~、~version~，并解析目标记录的 ~AUTHOR_ID~。内核 SHALL NOT 定义第二种作者归属、独立性算法或 verdict 值；~independence~ SHALL 由 ~judge_id~ 与目标 ~AUTHOR_ID~ 不同派生，verdict SHALL 使用 Org 闭集。
+
+*** Scenario: 非独立判断不能支持机器规则
+- *GIVEN* JUDGE_ID 与目标记录 AUTHOR_ID 相同，或 independence 为 false
+- *WHEN* 内核验证 HYP confirm 或 refute
+- *THEN* 内核返回 judgment_not_independent，不把该判断计为有效支持或反驳；HYP 状态保持不变
+
+*** Scenario: 越界判断不能进入机器规则
+- *GIVEN* JUDGMENT 的 verdict 缺失或不属于 Org 闭集
+- *WHEN* 内核验证任何依赖判断的规则
+- *THEN* 内核返回 invalid_verdict；不推断默认值，也不把记录改写为有效判断
+
+** Requirement: 快照身份与 metadata 哈希
+快照身份 SHALL 覆盖实体、事件和关系 UUID、事件 revision、关系端点、Verification、授权引用、范围和版本。metadata 白名单 SHALL 只有 ~title~ 和 ~description~；二者仅用于报告定位，SHALL 被排除出哈希与验证。
+
+*** Scenario: 显示文本变化不进入哈希
+- *GIVEN* 两个快照除 title 和 description 外的 UUID、事件 revision、关系端点和结构化字段完全相同
+- *WHEN* 计算快照哈希并分别验证
+- *THEN* 两个快照哈希相同；title 与 description 只在报告 metadata 中显示，不参与规则哈希或公理审计
+
+*** Scenario: 身份或关系端点变化改变快照哈希
+- *GIVEN* 两个快照的显示文本相同，但实体 UUID 不同，或同一条关系指向不同端点
+- *WHEN* 计算快照哈希
+- *THEN* 两个快照哈希不同；缓存或验收不能把第二个快照当作第一个输入的重放
+
+** Requirement: 声明字段是唯一验证输入
+内核 SHALL 只验证已声明类型、状态、关系、范围、版本和核验证据。AI、人类和程序判断 SHALL 通过 JUDGMENT 类型与判断者字段表达；科学内容的正确性 SHALL 由相应判断者裁定，内核 SHALL NOT 生成或改写科学结论。正文叙述、标题层级和未经声明的直觉 SHALL NOT 进入规则输入。
+
+*** Scenario: 结构合法但科学判断不通过
+- *GIVEN* EXP 结构合法并完成，但独立 JUDGMENT 判定不支持 HYP
+- *WHEN* 内核验证 HYP 不能 confirmed
+- *THEN* 内核报告 Verification 不支持 confirmed；不把 HYP 改为 refuted，科学反驳决定留给合法 refute 事件
+
+*** Scenario: 未声明事实被拒绝
+- *GIVEN* 快照正文声称实验已完成，但 Verification 引用缺失
+- *WHEN* 内核验证 confirm 前置条件
+- *THEN* 内核返回 verification_missing；不读取正文补齐证据，也不接受自然语言声明
+
+** Requirement: Lean 与 Datalog 同数据选型验证
+选型评估 SHALL 以同一快照哈希、规则集哈希、查询集和失败注入集分别验证 Lean 候选与现成 Datalog 候选。结果 SHALL 记录正确判定、错误码、公理审计、耗时、部署体积、版本和维护边界。评估 SHALL NOT 预设 Lean 已选；缺少任一候选实测结果时 SHALL 保持选型未决。
+
+*** Scenario: 相同数据对照两个候选
+- *GIVEN* Lean 与 Datalog 候选配置完成，输入快照哈希和规则集哈希相同
+- *WHEN* 执行同一查询集与失败注入集
+- *THEN* 报告分别列出两侧结果；两侧覆盖差异、耗时和部署成本，不因单一指标宣布已选
+
+*** Scenario: 缺少实测候选保持未决
+- *GIVEN* Datalog 候选未能提供可复现实跑结果
+- *WHEN* 汇总选型结论
+- *THEN* 结论保持未决并列出缺失项；不把设计偏好写成已选型，不删除已完成的 Lean 结果
+
+** Requirement: 固定版本、公理审计与失败关闭
+每个内核请求 SHALL 声明引擎、固定版本、部署清单和规则库哈希。规则库 SHALL 声明公理清单、声明者、来源、范围和内容哈希；未声明、重复、范围不匹配或哈希不一致 SHALL 拒绝。引擎缺失、版本不匹配、超时、输出非法或崩溃 SHALL 失败关闭，不回退其他引擎、不自动安装、不把部分结果当作通过。普通软件 FSM 是否复用内核 SHALL 另列评估，Research 引入 SHALL NOT 使普通软件依赖该服务。
+
+*** Scenario: 公理审计拦截未声明前提
+- *GIVEN* 规则使用“评估集可辨识”前提，但 axiom 清单未声明它
+- *WHEN* 验证音频结论复用
+- *THEN* 内核报告 undeclared_axiom 并失败；不自动把正文前提升级为公理
+
+*** Scenario: 缺失引擎失败关闭
+- *GIVEN* 请求声明 Lean，但目标主机没有对应版本或部署清单
+- *WHEN* 调用内核
+- *THEN* 系统返回 engine_unavailable 和版本诊断；不切换 Datalog、不跳过验证、不修改 Research 记录

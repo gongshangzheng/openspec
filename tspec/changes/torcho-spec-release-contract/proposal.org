@@ -1,0 +1,41 @@
+#+TITLE: Torcho Spec 的发行来源与 Core 按需安装契约
+
+* Why
+
+用户可以单独安装 Torcho Core，也可以在交互配置中选择 ~tspec~ 或运行 ~torcho config enable tspec~。Core 现有入口只检查 PATH。要让缺少程序的用户完成安装，Torcho Spec 需要提供来源可核对、版本兼容的发行包。
+
+截至 2026-12-24，~gongshangzheng/torcho-spec~ 的 GitHub Releases 只有两份旧 OpenSpec 预发布包，公共 npm 注册表查询 ~torcho-spec~ 返回 404。~src/commands/install-standalone.ts~ 与两个平台安装脚本仍默认读取上游 OpenSpec。当前不能将这些来源交给 Core 自动安装。
+
+* What Changes
+
+- 首版自动下载只使用 ~gongshangzheng/torcho-spec~ 的 GitHub Releases 正式发行包。安装说明、包元数据、独立安装入口和发行流水线统一使用本项目身份。停止下载上游 OpenSpec，不回退到预发布包或其他渠道。
+- 每份平台发行包同时提供免 Node.js 的独立 CLI 和与 CLI 同版本的只读任务图模块。后者声明 Node.js 运行要求和稳定入口，供 Core 读取任务图。
+- 发行侧提供平台、架构、版本、运行依赖、完整性校验依据和只读任务图接口兼容信息。Core 使用与自身兼容的固定版本；包缺失、来源不可核实或校验失败时停止，并给出简短原因。安装入口与交互行为归 Core 的 ~torcho-cli-entity-discovery~。
+- 保留独立使用 ~tspec~ 的能力。Core 启用时，已有兼容安装可直接复用；已有安装不兼容时保留原文件并提示用户。安装程序与初始化项目、更新 Skill 分开。
+- 跨仓验收使用真实安装产物，在 macOS、Linux 和 Windows 分别检查独立调用、显式启用、重复启用和只读任务图读取。核对 Core 实际解析的安装来源；单独报告当前终端与服务的可见性。验收同时覆盖缺包、错误平台、摘要不符及旧版冲突。
+
+* Non-Goals
+
+- 不让 Core 默认捆绑或自动下载 ~tspec~，不新增同义安装命令，不接管外部安装的卸载。
+- 不恢复已退役的 ~tspec task graph~ 命令，不改变任务图语义，不增加侧边栏配置。
+- 本轮仅补齐设计制品，不实现、构建、发布、安装或变更本机环境。
+
+* Capabilities
+
+** New Capabilities
+
+- ~distribution/torcho-spec-release~：定义可供独立用户与 Core 使用的发行包身份、兼容性及验收边界。
+
+** Modified Capabilities
+
+无。只读任务图的数据契约由对应能力维护，本提案只要求使用发行产物验证其可用性。
+
+* Impact
+
+涉及 ~package.json~、~src/commands/install-standalone.ts~、~scripts/binary/~、~.github/workflows/binaries.yml~ 与安装说明。与 ~tspec-cli-entity-discovery~ 的独立安装和共享库导出、Core 的 ~torcho-cli-entity-discovery~ 配套核验。
+
+Core 当前桥接器从命令所在位置推断 ~dist/core/org-task-graph.js~。单文件程序没有该目录。即使 ~tspec --version~ 成功，仍需实际读取隔离样例的任务图才能确认两仓兼容。
+
+* Open Questions
+
+无。首版发行来源和模块交付方式已确定。各平台发行产物核验后，由 Core 固定兼容版本与摘要，再进行跨仓启用验收。

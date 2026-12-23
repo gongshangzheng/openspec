@@ -1,0 +1,25 @@
+#+TITLE: Specviz Research 图设计
+#+STATUS: draft-awaiting-owner-review
+
+* Context
+
+问题图只显示 DOMAIN、QUESTION、DAG 边和答案适用性投影。知识推理图显示研究实体和 FROM、ASSUMES、BY、REFUTES；待复核反例显示为待复核样式，不显示为已反驳。执行图从 Core Change runtime-node-graph 的能力 orchestration/runtime-node-graph 接收节点、边、状态和运行标识，入口是 RPC node.graph 或 CLI torcho get <node_uuid> --graph；Specviz 只负责布局、折叠和授权过滤。Core command 的 termination_reason、exit_code 和 Verifying 是执行事实，不得映射为 EXP completed 或 HYP confirmed。
+
+每个 worktree 的活动 Research 增量决定可见基线。跨图边是引用投影，不是新状态：QUESTION-HYP、CONC-Criterion、EXP-runtime 和 JUDGMENT-Evidence 都必须先通过授权查询；CONC-Criterion 与 JUDGMENT-Evidence 只由正文链接投影生成，不进入 Research 机器闭包。折叠只控制显示，不改变实体、关系或权限。
+
+* Architecture & Module Breakdown
+
+** Approach
+
+Specviz 读取四个授权投影：Domain/QUESTION、推理记录、Criterion/Evidence 正文链接投影和 Core orchestration/runtime-node-graph。三图各自保留视图状态；共享选中实体 UUID 用于授权跳转。点击音频 QUESTION 的 HYP-A/HYP-B 显示竞争解释；点击 CONC 的 Criterion link 调用授权 linked 投影并显示任务与 Evidence 摘要；点击 EXP runtime link 调用授权的 node.graph 投影。Core 当前没有每 worktree Research Session 根和 Research 版本过滤契约；Core 补齐前，Specviz 请求必须携带本地 worktree 根、选中的 Research 基线版本和授权引用，缺失或不可验证时失败关闭。
+
+反例路径中，异常 OBS 显示为 ~review_pending~。复核成立后知识图显示 REFUTES 和派生待复验；复核不通过时显示 OBS 保留但反例路径失效。复用路径中，旧数据版本 CONC 在新版本视图显示 stopped/reuse-blocked，用户必须请求 ~conclusion.reuse~；权限通过后显示替代新 CONC，权限失败只显示裁决人。
+
+跨图停用边界包括两层：音频变量 ~attention.cross_frame.enabled=false~ 是实验配置；旧结论在新范围停止复用是派生有效性投影。两者都不写入 Specviz 本地图状态。
+
+* Risks & Boundaries
+
+- 若 Specviz 复制运行状态，会与 Core 冲突；执行图必须只消费投影。
+- 若默认加载未授权图，会泄露内容；每图和跨图边都需授权。
+- 若折叠状态写入知识记录，会污染不可变内容；折叠只存在视图层。
+- 若验收计划被渲染成 completed，会虚报实测；示例必须保持 planned/pending。

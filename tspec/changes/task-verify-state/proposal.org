@@ -14,34 +14,36 @@
 
 ** tspec 层：状态机与证据结构
 
-- 新增 Org 待办关键字 ~VERIFY~（待验收）。原生指令改为 ~#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED~（现为 ~src/core/org-task-editor.ts:2776~），解析器的状态联合与标题正则同步（~src/core/parsers/org-tasks.ts:51~、~:158~）。~VERIFY~ 在分隔符 ~|~ 之前，与 ~TODO~、~DOING~、~WAITING~ 同属未完成态。
+- 配合 ~task-split-and-dynamic-dependencies~：已开始的任务须先确认停止并回到 TODO 才能拆为子树；新增验收叶承接原标准，原任务保留历史。强制变更依赖不改写下游任务的实际状态。
+
+- 新增 Org 待办关键字 ~VERIFY~（待验收）。原生指令改为 ~#+TODO: TODO DOING VERIFY WAITING ABORTED | DONE CANCELLED~（现为 ~src/core/org-task-editor.ts:2776~），解析器的状态联合与标题正则同步（~src/core/parsers/org-tasks.ts:51~、~:158~）。~VERIFY~ 在分隔符 ~|~ 之前，与 ~TODO~、~DOING~、~WAITING~ 同属未完成态。
 - 合法转移表：
   - ~TODO -> DOING~：认领或启动，语义不变。
-  - ~DOING -> VERIFY~：实现者提交验收，是向前推进的唯一路径；要求当前验收标准非空，不写 ~pass~ 证据。
-  - ~VERIFY -> DONE~：验收通过；要求当前 ~CRITERIA_SHA256~ 下最新匹配的验收记录为 ~pass~、~:RECORDER:~ 非空且与任务 ~:DRIVER:~ 不同。
-  - ~VERIFY -> DOING~：验收打回；必须提供非空原因，追加一条绑定当前 ~CRITERIA_SHA256~ 的 ~fail~ 记录并写入 ~:RECORDER:~，使此前 ~pass~ 不再放行，任务回到实现者手中。
+  - ~DOING -> VERIFY~：实现者提交验收，是向前推进的唯一路径；~submit~ 固定送验快照与 Criterion，不写通过裁决。
+  - ~VERIFY -> DONE~：全部有效 Criterion 通过；认证记录由 torcho-core 从认证会话绑定，记录者与实际写入该交付的主体不同。
+  - ~VERIFY -> DOING~：验收打回；必须提供非空原因和失败 Criterion selector，追加一条认证失败记录，使此前通过不再放行，任务回到实现者手中。
   - ~VERIFY -> ABORTED~ 与 ~VERIFY -> CANCELLED~：沿用未完成叶的既有出口与既有前置（~src/core/org-task-editor.ts:2316-2334~、~:2450-2462~），不新增旁路。
-- ~DONE~ 只从 ~VERIFY~ 进入。~applyDone~ 的现有前置“非 ~DOING~ 且非 ~DONE~ 即拒绝”（~src/core/org-task-editor.ts:2193-2198~）改为要求 ~VERIFY~；对 ~DOING~ 调用 ~task accept~ 以状态门槛拒绝并输出提示，不写文件。转移命令沿用对称动词：~task submit~（~DOING→VERIFY~）、~task accept --recorder~（~VERIFY→DONE~）、~task reject --reason --recorder~（~VERIFY→DOING~）；~task done~ 从命令面删除，不保留别名。
+- ~DONE~ 只从 ~VERIFY~ 进入。~applyDone~ 的现有前置“非 ~DOING~ 且非 ~DONE~ 即拒绝”（~src/core/org-task-editor.ts:2193-2198~）改为要求 ~VERIFY~；对 ~DOING~ 调用 ~task accept~ 以状态门槛拒绝并输出提示，不写文件。转移命令沿用对称动词：~task submit~（~DOING -> VERIFY~）、~task accept~（~VERIFY -> DONE~）、~task reject --criterion <slug> --reason~（~VERIFY -> DOING~）；~task done~ 从命令面删除，不保留别名。CLI 不提供 ~--recorder~ 或 ~--attempt~。
 - 独立验收提醒：~tspec~ 在任务成功进入 ~VERIFY~，或拒绝从 ~DOING~ 直接完成时，在输出中给出一行简洁提醒，说明须由不同于 ~:DRIVER:~ 的独立验收者对照验收规则核查，运行期由 ~torcho-core~ 强制执行。
-- 验收证据结构：任务属性 ~:DRIVER:~ 声明实现者标识，验收与打回证据上的 ~:RECORDER:~ 声明验收者标识。~tspec~ 只做字段级静态校验：~:RECORDER:~ 缺失、或与 ~:DRIVER:~ 字符串相同，一律拒绝；~:DRIVER:~ 缺失或空白时拒绝提交、验收与打回，不在 ~VERIFY~ 路径上降级为手动验收（既有 gate 任务的降级规则不变，~src/core/org-task-evidence.ts:411-438~）。~tspec~ 不认证调用 CLI 的主体是谁，也不读取租约、进程表或 agent 身份；它保证的是“任何被接受的 ~DONE~ 都对应一条声明了独立记录者的验收证据”。
+- 验收证据结构：任务属性 ~:DRIVER:~ 声明实现者标识；认证裁决记录者由 ~torcho-core~ 从认证会话绑定，不由 CLI 参数自报。~tspec~ 只做结构与送验快照静态校验：~:DRIVER:~ 缺失或空白时拒绝提交，认证裁决缺少可核对记录者、送验快照或 Criterion 引用时不得完成；不在 ~VERIFY~ 路径上降级为手动验收。~tspec~ 不认证调用 CLI 的主体是谁，也不读取租约、进程表或 agent 身份；它保证的是“任何被接受的 ~DONE~ 都对应 Core 接受的逐 Criterion 认证记录”。
 - 角色边界：
   - ~WORKFLOW_ROLES~ 统一为 ~solo~、~planner~、~executor~、~verifier~，不保留额外的独立验收角色；~verifier~ 与 ~planner~ 可执行 ~task accept~ 或 ~task reject~，~verifier~ 只读复核业务源码与测试并独立完成验收。
   - ~executor~ 只能执行 ~DOING -> VERIFY~ 的提交（~task submit~），绝不调用 ~task accept~、~task reject~、~task evidence~、~task abort~ 或 ~task reopen~；契约行改写为可机械核对的一条。
-  - ~solo~ 保留单人路径，但同一任务仍需显式分两步：提交验收，再以不同的 ~:RECORDER:~ 完成验收。
+  - ~solo~ 保留单人路径，但同一任务仍需显式分两步：提交验收，再由 Core 绑定的不同记录者完成验收。
 - 执行图与派生：~VERIFY~ 叶是未完成叶，父任务不因它变成 ~DONE~；下游依赖继续被阻塞；~task next --runnable~ 与可续做集合都不把 ~VERIFY~ 当作可启动；图缓存、SVG、Mermaid 与 HTML 的状态白名单、顺序、标签与配色都加入 ~VERIFY~（~src/core/org-task-graph-store.ts:44~、~src/core/templates/task-graph-html.ts:532~、~src/core/org-task-graph-mermaid.ts:44~、~src/core/org-task-graph-svg.ts:34~）。
 - 验收规则（本变更自身的完成判据，tspec 侧）：
   - 转移表闭合：每个 state × event 只有唯一 outcome 或明确 rejection；全部状态可达，无 deadlock；~VERIFY~ 没有直接到 ~DONE~ 之外的前向旁路。
-  - 从 ~TODO~、~DOING~、~WAITING~、~DONE~、~CANCELLED~、~ABORTED~ 调用 ~task accept~ 全部拒绝；只有 ~VERIFY~ 加合格验收记录能写入 ~DONE~；调用已删除的 ~task done~ 报错并指明替代命令。
-  - ~:RECORDER:~ 缺失或等于 ~:DRIVER:~ 时，~task accept~ 与 ~task reject~ 都拒绝且不落盘；~task reject --reason~ 缺失或空白时拒绝；打回后旧 ~pass~ 失效。
+  - 从 ~TODO~、~DOING~、~WAITING~、~DONE~、~CANCELLED~、~ABORTED~ 调用 ~task accept~ 全部拒绝；只有 ~VERIFY~ 加合格验收记录能写入 ~DONE~；调用已退役的 ~task done~ 按未知命令拒绝。
+  - 认证裁决缺少记录者、记录者等于交付主体或缺少 Criterion 引用时，~task accept~ 与 ~task reject~ 都拒绝且不落盘；~task reject --criterion <slug> --reason~ 任一必需参数缺失或空白时拒绝；打回后旧通过失效。
   - 单测与 CLI 端到端覆盖上述每一条，并覆盖 CRLF、BOM 与 Windows 路径读取。
 
 ** torcho-core 层：真实主体身份与授权
 
-- 主体登记：~torcho-core~ 在认领 ~TODO~ 任务时把 worker/agent principal 绑定为该任务的 ~driver_principal~，并保证任务上的 ~:DRIVER:~ 取自该 principal，不由 agent 自报。
+- 主体登记：~torcho-core~ 在认领 ~TODO~ 任务时把执行主体绑定为该任务的 ~driver_principal~，并保证任务上的 ~:DRIVER:~ 取自该 principal，不由 agent 自报。验收记录者也从认证会话绑定，不提供可自报字段。
 - 进入 ~VERIFY~ 的联动：~tspec~ 只落盘状态。~torcho-core~ 的后台机制在观察到叶任务为 ~VERIFY~ 时，为该任务创建独立验收工作项，并指派或通知一个 ~verifier_principal~；该 principal 不得等于 ~driver_principal~。
 - 强制 ~verifier_principal != driver_principal~：验收者执行通过或打回时，~torcho-core~ 在调用 ~tspec~ 之前校验 principal；相等时以 ~authority.rs~ 的 ~KIND_SELF_VERIFICATION_DENIED~ 拒绝，不写文件。
 - 实现者直标 ~DONE~ 的机械拒绝：~driver_principal~ 发起的 ~done~ 请求在 ~torcho-core~ 层直接以 ~KIND_SELF_VERIFICATION_DENIED~ 拒绝，即使 ~tspec~ 侧状态已是 ~VERIFY~ 且证据齐全。
-- 结果驱动流转：验收通过时 ~torcho-core~ 以验收者身份调用 ~tspec task accept --recorder <verifier>~；打回时调用 ~tspec task reject --reason <text> --recorder <verifier>~，把任务送回 ~DOING~。验收者不手工拼参数，状态与证据由机器生成。
+- 结果驱动流转：验收通过时 ~torcho-core~ 以已认证验收会话调用 ~tspec task accept~；打回时调用 ~tspec task reject --criterion <slug> --reason <text>~，把任务送回 ~DOING~。验收者不手工拼参数，状态、记录者与证据由机器生成。
 - 打回后显式重派：~task reject~ 只把任务改回 ~DOING~，~torcho-core~ 不自动重新派发；重新派发是显式动作。
 - 不派发 ~VERIFY~：后台调度只接受 ~TODO~ 叶任务，~DOING~ 视为运行中，~VERIFY~ 一律不进派发候选。
 - 验收规则（torcho-core 侧）：principal 相同必须返回 ~KIND_SELF_VERIFICATION_DENIED~；测试覆盖自验、直标 ~DONE~、对已打回任务重复验收、~:DRIVER:~ 缺失时的验收者指派，以及旧版消费侧遇到 ~VERIFY~ 时显式失败而不是跳过。
@@ -50,7 +52,7 @@
 - ~tspec~ 不做运行时主体认证：不读取 orch 租约、进程表、~authority~ 记录或 agent 身份，不判断调用 CLI 的是否为 ~:DRIVER:~ 本人。
 - 不在本变更实现 ~torcho-core~ 的调度、队列或 ~authority~ 改动；这里只定义契约与消费侧要求，~torcho-core~ 的实现另立变更。
 - 不引入兼容读取：不识别 ~VERIFY~ 之外的别名，不把 ~VERIFY~ 隐式降级为 ~DOING~，不批量改写历史 ~tasks.org~。
-- 不改验收标准哈希算法与证据记录存储格式（复用既有 ~:STAGE:~、~:RECORDER:~ 与 ~fail~/~pass~ 结果值）。
+- 不改 Criterion 摘要算法与证据记录存储格式（保留追加语义、Core 绑定记录者与 ~fail~/~pass~ 结果值）。
 - 本次变更按 ~design.org~、delta ~specs/~ 与 ~tasks.org~ 推进；业务代码由后续任务按波次实施。
 - 不提供 ~task done~ 别名，不提供旧状态文件的兼容读取。
 
@@ -60,7 +62,7 @@
 
 ** Modified Capabilities
 - ~specs/org-task-editing/spec.org~：状态集合新增 ~VERIFY~，转移表补 ~DOING→VERIFY~、~VERIFY→DONE~、~VERIFY→DOING~（打回）以及 ~VERIFY~ 的既有未完成叶出口。
-- ~specs/org-task-evidence/spec.org~：验收与打回证据的 ~:RECORDER:~ / ~:DRIVER:~ 结构约束，以及打回记录使旧 ~pass~ 失效的规则。
+- ~specs/org-task-evidence/spec.org~：认证裁决、Core 绑定记录者与交付主体的隔离约束，以及打回记录使旧通过失效的规则。
 - ~specs/org-leaf-execution/spec.org~：~VERIFY~ 叶对父任务派生、下游阻塞与可调度集合的影响。
 - ~specs/org-task-reading/spec.org~：~#+TODO:~ 原生指令与标题解析新增 ~VERIFY~。
 - ~specs/org-task-graph/spec.org~：图缓存与渲染状态集合新增 ~VERIFY~。
@@ -70,8 +72,8 @@
 - tspec 代码：
   - ~src/core/parsers/org-tasks.ts~：状态联合、标题正则、父/叶状态约束。
   - ~src/core/org-task-editor.ts~：~applyDone~ 的前置状态与证据校验、新增提交验收与打回转移、~NATIVE_STATE_DIRECTIVE~、~reopen~ / ~abort~ / ~cancel~ 状态表、父任务物化。
-  - ~src/core/org-task-evidence.ts~：~:RECORDER:~ 与 ~:DRIVER:~ 约束扩展到 ~VERIFY~ 的验收与打回记录。
-  - ~src/commands/task.ts~、~src/cli/commands/task.ts~ 与 ~src/core/completions/command-registry.ts~：新增 ~task submit~、~task accept --recorder~、~task reject --reason --recorder~，删除 ~task done~ 及其补全条目、~--json~ 输出、错误码与独立验收提醒行。
+  - ~src/core/org-task-evidence.ts~：Core 绑定记录者、交付主体隔离与送验快照约束覆盖 ~VERIFY~ 的验收与打回记录。
+  - ~src/commands/task.ts~、~src/cli/commands/task.ts~ 与 ~src/core/completions/command-registry.ts~：新增 ~task submit~、~task accept~、~task reject --criterion --reason~，删除 ~task done~、~--recorder~、~--attempt~ 及其补全条目，同步 ~--json~ 输出、错误码与独立验收提醒行。
   - ~src/core/org-task-graph-store.ts~、~src/core/org-task-graph-svg.ts~、~src/core/org-task-graph-mermaid.ts~、~src/core/templates/task-graph-html.ts~：状态白名单、顺序、标签、配色。
   - ~src/commands/workflow/role-contract.ts~：~WORKFLOW_ROLES~ 只保留 ~solo~、~planner~、~executor~、~verifier~，由 ~verifier~ 契约卡覆盖独立复核与 ~task accept~ / ~task reject~，并改写 ~executor~ / ~planner~ / ~solo~ 契约行。
   - ~schemas/spec-driven-org/schema.yaml~：第 66 行原生 ~#+TODO:~ 指令、第 77-80 行 ~:DRIVER:~ / ~:ROLE:~ 边界说明、第 89 行 ~task next --start~ 指引、第 92 行“不要标 ~DONE~”的措辞改为提交验收。
@@ -88,9 +90,10 @@
 
 - 验收角色统一为 ~verifier~：~WORKFLOW_ROLES~ 只保留 ~solo~、~planner~、~executor~、~verifier~；~verifier~ 与 ~planner~ 执行验收通过与打回。
 - 转移命令沿用对称动词：~task submit~、~task accept~、~task reject~，删除 ~task done~。
-- 打回必带非空原因：~task reject --reason <text> --recorder <value>~。
+- 打回必带失败 Criterion selector 和非空原因：~task reject --criterion <slug> --reason <text>~；记录者由 Core 会话绑定。
 - 缺 ~:DRIVER:~ 的任务拒绝提交、验收与打回，不降级为手动验收。
 - 打回回到 ~DOING~，不自动重新派发，重新派发是显式动作。
+- 只有脚本项的 Task 在全部通过后自动 ~DONE~；存在 ~review~ 或 ~intelligence~ 项时，Core 指派独立记录者收口。条目和脚本语义由 Criterion 契约拥有。
 
 仍在实施阶段确认的实现细节：
 

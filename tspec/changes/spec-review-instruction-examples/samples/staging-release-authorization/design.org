@@ -1,0 +1,23 @@
+#+TITLE: Design
+
+* Context
+
+发布服务在调用部署执行器前需要当前授权结论；测试通过和 Proposal 确认都只是背景材料。
+
+* Architecture & Module Breakdown
+
+- 发布请求服务读取当前授权结论并进入发布 FSM。
+- 授权查询由 ~torcho-core~ 按主体、动作、资源和范围裁决。
+- Criterion 和 Evidence 保存验证材料；脚本结果或报告链接不产生授权。
+
+* Approach
+
+选定方案是在部署调用前增加一个显式授权检查状态，三种结论分别映射可执行、暂停和拒绝。备选方案是在部署执行器内部轮询授权，但会把安全边界下沉到执行器并使未知状态的审计更弱。
+
+* Risks & Boundaries
+
+授权服务不可用时必须暂停，不得默认放行；本设计不实现 Core 权限判断。
+
+* Open Questions
+
+授权缓存有效期和撤销通知由 torcho-core 侧另审。

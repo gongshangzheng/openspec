@@ -1,0 +1,87 @@
+#+TITLE: cli-instruction-registry Specification Delta
+
+* Purpose
+
+定义内置 Agent 指引的语义键注册表、短提示/详情边界、构建期预算告警、任务组帮助收敛与 Org 路径/代码 literal 检查。
+
+* ADDED Requirements
+
+** Requirement: 指引按语义键注册
+
+系统 SHALL 将产品内置 Agent 指引登记为带稳定语义键、源位置、默认短提示与按需详情的 ~Instruction~ 条目。运行时输出 SHALL 能从注册表解析语义键；缺失、重复或未注册的默认指引 SHALL 报告诊断。~tspec instructions <key>~、~--list~ 与 ~--content~ 是唯一键查询命令面，由 ~tspec-cli-entity-discovery~ 拥有；本包拥有注册表数据、真源映射与预算。注册表 SHALL NOT 截断文本，SHALL NOT 改变业务 JSON 字段或人类待决输入，旧 ~--full~ SHALL 不作为详情入口。
+
+*** Scenario: 按键读取默认指引
+- *GIVEN* 某条默认指引已注册并引用生产真源
+- *WHEN* 运行时输出该指引
+- *THEN* 默认按键查询只返回描述。详情只经 235 CLI 包定义的 ~tspec instructions <key> --content~ 读取，不复制副本
+
+*** Scenario: 未注册默认指引被报告
+- *WHEN* 新增或修改默认输出中的 Agent 指引但未注册
+- *THEN* 构建或测试报告未注册指引的命令、语义键候选与源位置，相关回归失败
+
+** Requirement: 每条指引有独立的 Markdown 来源
+
+每个键 SHALL 唯一映射到一份带 YAML 前置区的 Markdown 文件。~description~ SHALL 是非空单行字符串，正文 SHALL 非空。注册表 SHALL 从文档根下的相对路径生成点分键，在 Windows、macOS 与 Linux 使用相同键。目录与同名页面可共存。正文可以给出另一个可见键的读取命令，SHALL NOT 自动嵌入目标正文。
+
+*** Scenario: 同名页面与子目录独立注册
+- *WHEN* 在 Windows 和 POSIX 平台登记 ~specs/requirement.md~ 与 ~specs/requirement/example1.md~
+- *THEN* 分别得到 ~specs.requirement~ 和 ~specs.requirement.example1~，修改示例只改变该页内容，父页仍只引用其查询命令
+
+*** Scenario: 无效指引来源可定位
+- *WHEN* 文档检查发现非法 YAML、缺失或无效描述、空正文、重复键、悬空引用或公开页引用受限键
+- *THEN* 报告源位置和错误类别，不发布歧义条目或以正文代替摘要
+
+** Requirement: 任务组帮助只列命令与下钻提示
+
+~tspec task --help~ SHALL 从真实注册的可见业务子命令派生清单，过滤隐式 ~help~，只列命令名和一条查看叶子提示。叶子命令帮助 SHALL 保留描述、参数与选项。组帮助 SHALL NOT 展开参数、选项、用途或重复 ~task next~/状态机说明。
+
+*** Scenario: 任务组帮助收敛
+- *WHEN* 用户执行 ~tspec task --help~
+- *THEN* 命令清单与真实注册的可见业务子命令一致，不含隐式 ~help~、参数、选项或每个命令用途，末尾包含查看叶子帮助的固定提示
+
+*** Scenario: 叶子帮助保持完整
+- *WHEN* 用户执行 ~tspec task next --help~、~tspec task split --help~ 或 ~tspec task create --help~
+- *THEN* 每个叶子帮助仍包含自己的描述、参数、选项和退出语义，不因组帮助精简而缺项
+
+** Requirement: 默认指引预算与回归门禁
+
+构建阶段 SHALL 按完整默认输出聚合计量所有默认指引，不按单行、单字段或单分支拆分规避。超出候选预算时输出稳定键、命令、源位置、实际长度与建议移入详情的提示，只告警不截断；编译失败 SHALL 保留原始错误并失败。新增或修改默认指引 SHALL 通过注册表一致性与预算回归。中文与中英混排的计量规则、最终预算数值仍由 Open Questions 决定，本规格不冻结该计量方式或阈值。
+
+*** Scenario: 多段跨行合计
+- *GIVEN* 同一默认输出包含多段指引且跨多行
+- *WHEN* 构建检查运行
+- *THEN* 计量按整个默认指引聚合，不按单行、单字段或单分支规避；中文与中英混排的具体计量规则按 Open Questions 的裁决执行
+
+*** Scenario: 超长告警不阻断构建
+- *WHEN* 某条默认指引超过候选 30 英文空白词预算
+- *THEN* 构建输出包含键、命令、源位置、实际长度和候选预算的 stderr 告警，且进程以 0 退出、不截断文本
+
+*** Scenario: 编译失败不误报预算
+- *WHEN* 构建检查前的编译失败
+- *THEN* 进程以非零状态退出，stderr 保留原始编译错误与 ~Build failed~，不输出预算告警替代错误
+
+** Requirement: 状态机提示与 instructions 查询分离
+
+状态机转移、角色权限和验收限制 SHALL 在相关任务输出中按需提示；~tspec instructions <key>~ SHALL 默认只返回描述，显式 ~--content~ 只返回本页正文，SHALL NOT 重复 ~task next~ 的下一步选择或状态机说明。
+
+*** Scenario: 任务输出保留状态机上下文
+- *GIVEN* 用户在任务 ~DOING~ 或 ~VERIFY~ 状态查询下一步
+- *WHEN* 系统输出提示
+- *THEN* 任务输出只包含当前转移、角色限制和验收要求，不把同一整段说明复制进 instructions 详情
+
+*** Scenario: instructions 不重复 task next
+- *WHEN* 用户调用 ~tspec instructions <artifact>~ 或 ~tspec instructions apply~
+- *THEN* 只返回描述，不重复 ~task next~ 的候选选择或状态机说明
+
+** Requirement: Org 路径与代码 literal 场景检查
+
+Org 工件中的路径、命令、选项、代码与标识符 SHALL 使用 ~literal~ 标记。模板、校验和场景 SHALL 覆盖路径可读性、跨平台路径处理、错误提示和绝对 home 路径检查；未标记的代码片段或绝对 home 路径 SHALL 报告诊断。
+
+*** Scenario: 路径与代码保持可读
+- *GIVEN* 一个 Org 工件中的路径或命令被写成 ~path.join()~
+- *WHEN* 校验运行
+- *THEN* 代码片段保持可读，路径期望使用 ~path.join()~ 构造，校验不把路径分隔符或大小写写死到单平台
+
+*** Scenario: 绝对 home 路径被报告
+- *WHEN* Org 工件中写入机器特定的绝对 home 路径或未标记的可执行命令
+- *THEN* 校验报告位置和替代写法，相关场景覆盖 Windows、macOS 与 Linux 的路径期望

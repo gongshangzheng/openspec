@@ -1,0 +1,17 @@
+#+TITLE: Design
+
+* Context
+
+角色删除计划没有同时满足跨面同步和历史任务迁移条件。当前四个角色仍在 tspec CLI、Pi 工具、模板和 torcho-core 消费方中使用，因此本变更先单列边界并保持暂停。
+
+* Architecture & Module Breakdown
+
+- ~solo~：单人路径，可写自己的任务范围，但智能项仍需独立核验。
+- ~planner~：可整理任务图与写域；是否验收非自建任务待项目策略确认。
+- ~executor~：只实现与 ~task submit~，不得验收或改任务图。
+- ~verifier~：只读复核后在独立 recorder 允许时执行 ~task accept~ 或 ~task reject~。
+
+* Risks & Boundaries
+
+- 本设计不实现权限；真实主体、租约与工作项隔离由 torcho-core 维护。
+- 恢复角色删除、合并或新增角色需要另立变更，并列出 tspec、torcho-core、Pi、CLI、模板与技能的同步方案。

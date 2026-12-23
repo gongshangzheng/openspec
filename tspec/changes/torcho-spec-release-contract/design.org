@@ -1,0 +1,51 @@
+#+TITLE: Torcho Spec 发行包与 Core 只读任务图集成设计
+
+* Context
+
+~proposal.org~ 确定首版使用本项目 GitHub Releases 的正式包，独立 CLI 免 Node.js，Core 使用随包交付的同版本只读模块。行为约定见 ~specs/distribution/torcho-spec-release/spec.org~。本 Change 定义交付内容及验收条件，不改变任务图数据语义或 Core 的配置命令。
+
+现有 ~package.json~ 已注册 ~tspec~，但仓库地址、~src/commands/install-standalone.ts~ 的安装器来源及两个平台脚本仍指向上游。~.github/workflows/binaries.yml~ 目前按 OpenSpec 命名并打包独立程序及许可证。只替换下载地址仍会缺少图模块。
+
+Core 的 ~crates/herdr-core/src/orchestration/graph/tspec_bridge.mjs~ 从命令真实路径推断工程目录，并分别导入规划根选择、变更检查、元数据、制品图和任务图模块。单独复制 ~dist/core/org-task-graph.js~ 无法满足这些导入。跨仓集成需要从真实安装目录完成一次只读查询。
+
+* Architecture & Module Breakdown
+
+** 发行与安装
+
+- ~package.json~、~README.md~ 和 ~install.md~ 对齐仓库、产品名、命令名、支持的平台与两种运行要求。~scripts/binary/build.mjs~ 的 ~ASSETS~ 是平台目标清单，保留 Linux 的 glibc 与 musl 区分。
+- ~.github/workflows/binaries.yml~ 从同一版本生成独立程序、只读模块及运行资源，打包后生成发行清单和 ~SHA256SUMS~。平台包内含许可证；版本、资产和摘要核对失败时不把该包列为可用。
+- ~src/commands/install-standalone.ts~、~scripts/binary/install.sh~ 和 ~scripts/binary/install.ps1~ 按同一发行规则解析版本、检查清单并安装整包。~test/commands/install-standalone.test.ts~、~test/binary-installer.test.ts~ 及 ~scripts/binary/install-check.sh~ 覆盖来源、选择和文件保护。
+
+** 图接口与消费方
+
+~tspec-cli-entity-discovery~ 负责 ~package.json~ 的稳定导出，~task-tree-and-cli-slimming~ 中的 ~task-graph~ 负责只读数据契约。发行侧打包该导出及运行所需的 ESM 依赖和 schema 资源，复用 ~src/core/org-task-graph.ts~ 的 ~loadProjectedOrgTaskGraph~ 只读模式。不得依赖用户另行安装源码工程或从工作目录加载缺失依赖。
+
+Core 的 ~torcho-cli-entity-discovery~ 负责交互配置和 ~torcho config enable tspec~、固定兼容版本与受信摘要、检查已有安装，以及把经核实的模块入口交给桥接器。Core 侧须完成桥接迁移，才能进行跨仓验收。本 Change 不在 Core 仓库分派写入任务。
+
+* Approach
+
+** 发行清单与信任依据
+
+首版从 ~gongshangzheng/torcho-spec~ 的正式 Release 选择资产。独立安装指定版本时精确匹配，省略时选择最新正式版。Core 始终提交兼容版本，不追随最新版本。旧 OpenSpec 发行物、预发布、其他项目和 npm 均不参与候选选择。安装器自身也须来自受信入口，不执行从浮动分支临时下载的脚本。
+
+每份清单标识发行项目、版本和图接口版本。每条平台记录列出操作系统、架构、Linux 适用运行库、准确的归档文件名、整包 SHA-256、包内 CLI 与图模块的相对入口和 Node.js 要求。摘要在打包后计算，覆盖程序、模块和资源。CLI 与模块的发行版本必须一致；接口版本单独用于判定 Core 能否消费该模块。Node.js 要求取自该发行版的运行声明，当前 ~package.json~ 为 ~>=22.20.0~。
+
+独立安装核对本项目正式发行来源与完整包摘要。Core 还要把实际下载包的摘要与 Core 发布时固定的可信值比对，避免只用同一次下载得到的清单和包互相证明。缺少固定版本或对应平台的受信摘要时，Core 保持组件未启用。具体版本和摘要是发布输入，本文不使用示例值代替。
+
+** 定位与复用
+
+按明确的目标清单匹配唯一资产。先核对来源和摘要，再检查解包内容、版本、接口与所需文件。包内路径须在本次安装根内解析；TypeScript 使用 ~path.join()~、~path.resolve()~，PowerShell 使用 ~Join-Path~。Windows 入口为 ~tspec.exe~，macOS 和 Linux 为 ~tspec~；路径含空格或非 ASCII 字符时保持原值。文件名按清单核对大小写，更新或清理只处理明确登记的受管文件。
+
+显式启用先核实已有安装。来源与兼容性通过时复用同一包；不兼容或来源不明时保留文件并说明原因。缺失时才按固定版本获取。命令、模块和资源必须来自同一安装，不能把终端中较早命中的二进制与另一份库组合。终端与运行服务分别报告解析结果；没有服务时记录未检查，不为验收启动服务。独立使用不要求 Node.js，Core 缺少模块运行环境时明确报告该依赖，不代装 Node.js。
+
+** 验收与任务依赖
+
+先统一产品身份和正式发行选择，再交付双入口发行包及清单。安装校验使用该清单，随后执行平台验收，最后由真实 Core 消费同一已核验版本。前序任务提供后序任务所需的发布输入，依次执行；平台验收的 macOS、Linux 和 Windows CI 可并行，各自记录平台、架构、包摘要及结果。
+
+在隔离 HOME、PATH 和项目中检验两种环境：无 Node.js 时运行独立 CLI；满足模块运行要求时通过 Core 读取已知任务依赖。对比目标 Change 与同名任务所在的另一 Change，核实完整任务 ID、依赖方向、状态和可启动性，并比较读前读后的项目快照。另用实际发行包的损坏副本验证拒绝路径，不修改正式资产。验收证据按任务记录，不能以构建目录、版本输出或 CLI 自测替代安装版跨仓读取。
+
+* Risks & Boundaries
+
+发行侧停用旧项目默认地址和旧资产名。保留已有外部安装，不自动改写项目、更新 Skill 或管理服务。若稳定导出、可信正式发行或 Core 消费方尚未就绪，相应验收任务保持未完成，记录缺少的上游输入。发布、安装与产品验证均需后续授权。
+
+本设计只描述发行物及其消费条件，沿用现有安装和启用流程，无独立持久状态或新增生命周期，故不新增 FSM。

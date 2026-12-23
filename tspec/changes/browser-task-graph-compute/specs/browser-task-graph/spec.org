@@ -1,0 +1,47 @@
+#+TITLE: browser-task-graph Specification Delta
+
+* Purpose
+
+定义浏览器端任务图的共享快照、React Flow 适配输入与只读刷新边界。
+
+* ADDED Requirements
+
+** Requirement: 共享任务图快照
+
+在上游共享快照 schema、依赖与波次接口冻结并通过独立审阅后，系统 SHALL 提供一次计算的共享任务图快照，包含快照版本、内容哈希、节点、边、状态、父子关系、依赖关系、波次与诊断。字段级 JSON schema、版本与哈希算法、增量事件形状、节点/边最小键与未知字段错误规则 SHALL 在实施前写入本包；上游未冻结时这些字段属于阻塞项，不得先编码。浏览器端 SHALL 只读消费该快照；页面执行 SHALL NOT 修改 ~tasks.org~ 或任务图缓存。
+
+*** Scenario: 页面读取共享快照
+- *GIVEN* 一个 Change 的任务图包含依赖、波次与状态
+- *WHEN* 浏览器端请求共享快照
+- *THEN* 响应包含同一份节点、边、波次、诊断、版本与内容哈希，页面渲染后任务文件与缓存不变
+
+*** Scenario: 快照内容变化
+- *WHEN* 任务、依赖或状态变化导致任务图结果变化
+- *THEN* 快照版本或内容哈希变化，旧快照失效；增量不可用时浏览器端重新加载整份快照
+
+** Requirement: React Flow 适配输入
+
+浏览器端 SHALL 通过适配层把共享快照转换为 React Flow 的节点与边输入。适配输入 SHALL 显式声明节点 ID、显示标题、状态、父子关系、依赖边、波次分组、选中项与布局来源。未知字段 SHALL 选择 fail 或 ignore-with-diagnostic 之一，并由上游冻结后的字段级契约指定；实现不得隐式写回任务图。
+
+*** Scenario: React Flow 消费适配层
+- *GIVEN* 共享快照包含依赖边与波次
+- *WHEN* 浏览器端执行适配层
+- *THEN* 适配层返回 React Flow 可消费的节点与边，且每条边能追溯到共享快照中的节点 ID 与依赖关系
+
+*** Scenario: UI 状态不写回 tspec
+- *WHEN* 用户在浏览器中选中、筛选、缩放或展开节点
+- *THEN* 这些状态只影响视图，~tasks.org~、任务图缓存与共享快照保持只读不变
+
+** Requirement: 上游冻结前的实施等待
+
+在本接口进入实施前，上游任务依赖、波次与共享快照 schema SHALL 先冻结。上游未冻结时系统 SHALL NOT 开始浏览器实现、App 集成或接口迁移。
+
+*** Scenario: 上游未冻结时保持规划
+- *GIVEN* 上游共享快照 schema 未冻结
+- *WHEN* 系统检查本变更状态
+- *THEN* 实现任务保持未完成，浏览器代码、App 集成与接口迁移不启动
+
+*** Scenario: 上游冻结后启动实施
+- *GIVEN* 上游共享快照、依赖与波次接口已冻结并通过独立审阅
+- *WHEN* 本变更进入实施
+- *THEN* 实施先建立共享快照契约测试，再实现 React Flow 适配层与页面刷新，不引入旧格式兼容层

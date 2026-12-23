@@ -2,7 +2,7 @@
 
 * Context
 
-本设计承接 ~tspec/changes/task-tree-and-cli-slimming/proposal.org~。目标是把模型侧任务读取入口收敛为 ~task next~、~task tree~、~task show~ 三项，并通过短句柄与短 ID 压缩默认输出，同时把 ~spec show~、~change show~、~fsm show~ 与 ~instructions~ 的默认输出收敛为目录、摘要、计数或单行指引，只在显式选项下展开全文。内部任务图数据接口继续服务 ~torcho-viewer~ 与 ~torcho-core~ 准入调度。
+本设计承接 ~tspec/changes/task-tree-and-cli-slimming/proposal.org~。目标是把模型侧任务读取入口收敛为 ~task next~、~task tree~、按任务的 ~task list~ 与 ~task show~，并通过持久稳定句柄压缩默认输出；读面不提供 ~--full~，用定向查询替代全文展开。~change validate~ 用 ~--no-cache~ 真实绕过缓存，~spec validate~ 清理旧展开选项。内部任务图数据接口继续服务 ~torcho-viewer~ 与 ~torcho-core~ 准入调度。
 
 范围边界：本变更只写规划制品；实现工作按 ~tasks.org~ 在本仓库串行执行。外部消费方仓库的调度与界面实现不在本仓库内。
 
@@ -10,13 +10,17 @@
 
 ** 任务句柄与标识解析
 
-- ~src/core/org-task-identity.ts~：保留 ~indexOrgTasks~ 的完整 ~:ID:~ 索引与位置索引，新增从任务集合派生位置句柄和变更内唯一短 ID 的函数，以及统一选择器解析函数。短 ID 取 UUID 前缀，至少 8 个字符；同前缀冲突时按确定顺序延长到唯一。解析失败区分为未找到与歧义，歧义时返回候选任务句柄。
-- ~src/commands/task.ts~：读取输出改用统一句柄格式化；~task tree~ 按文档树构建节点并从根计算可见深度；~task show~ 等接受选择器的命令与默认输出使用同一解析器，~task next~ 只使用输出句柄格式化且不接收位置选择器。持久身份仍是 Org ~:ID:~ 中的 UUID，短句柄与短 ID 只存在于输出与选择器层。
-- ~src/cli/commands/task.ts~：注册 ~task tree [id]~ 与 ~--depth <n>~，移除 ~task list~、~task current~ 与 ~task graph~ 的注册；保留写命令注册不变。
+- ~src/core/org-task-identity.ts~：以任务 ~:PROPERTIES:~ 抽屉中的 ~:HANDLE:~ 为稳定句柄，保留完整 ~:ID:~ 索引与 Change 内唯一短 ID 消歧函数。~task create~ 与 ~task edit~ 生成或校验 Change 内唯一 slug；冲突时追加 UUID 派生词并在同一写锁内原子占用。既有任务缺少 ~:HANDLE:~ 时，读取返回带迁移指引的非零诊断，不回退位置号，也不在读取路径静默补写。解析失败区分为未找到与歧义，歧义时返回候选任务句柄。
+- ~src/commands/task.ts~：读取输出改用统一稳定句柄格式化；~task tree~ 按文档树构建节点并从根计算可见深度；~task list~ 只列一个 Task 所选 ~Criteria~ 或 ~Evidences~ 节的子项标题和短句柄；~task show~ 等接受选择器的命令与默认输出使用同一解析器，~task next~ 只使用输出句柄格式化且不接收位置选择器。持久身份仍是 Org ~:ID:~ 中的 UUID，句柄持久保存在 ~:HANDLE:~，短 ID 只存在于消歧诊断层。
+- ~src/cli/commands/task.ts~：注册 ~task tree [id]~、按任务的 ~task list~ 与 ~--depth <n>~，移除旧全局任务枚举、~task current~ 与 ~task graph~ 的注册；保留写命令注册不变。
 
 ** 任务树输出模型
 
-- 文本输出：每个可见节点一行，按层级缩进，包含位置句柄、短 ID、状态与标题；隐藏的直接子任务以数量标注，避免静默丢失层级信息。
+~task tree~、~task next~、~task list~ 与 ~task show~ 均只读当前授权快照。~change list~ 和 ~change show~ 的统计按完整可见图计算，不受树的深度或标签筛选影响。~task next --runnable~ 的可启动集合与同一范围的启动数一致。只读接口不缓存每个 Agent 上次看到的数量，不附带前后差值，不向队列发送提醒。写命令的统计由 ~change-lifecycle~ 提供。
+
+~--tag <slug>~ 在指定子树和深度范围内筛选显式成员，保留其原始层级信息，不把父标签解释为继承。省略深度仍为 1。完整成员和反向来源从 ~task dependency list~ 查询。树、可启动列表与 Change 进度共用 ~task-split-and-dynamic-dependencies~ 的当前有效图，不按历史标题推断有效关闭。
+
+- 文本输出：每个可见节点一行，按层级缩进，包含 ~:HANDLE:~ 持久句柄、短 ID、状态与标题；隐藏的直接子任务以数量标注，避免静默丢失层级信息。
 - JSON 输出：根对象包含 ~change~、~depth~、~focus~ 与 ~nodes~；节点包含 ~handle~、~shortId~、~title~、~state~、~childCount~，在深度允许时包含 ~children~。默认不包含完整 UUID、属性抽屉、调度提示与原始依赖列表。
 - ~--depth~ 校验：只接受正整数，默认 1；~<id>~ 省略时从全部顶层任务开始，传入时只从匹配任务的子树开始；非法深度与未找到/歧义选择器都以非零状态退出且不写入文件。
 
@@ -30,21 +34,68 @@
 
 | 命令 | 默认输出 | 展开入口 |
 |---|---|---|
-| ~tspec spec show <id>~ | 规格标识与 Requirement 名称目录 | ~--req <name>~ 展开单个需求，~--full~ 展开全部 |
-| ~tspec change show <name>~ | 变更摘要与小节标题 | ~--full~ 展开完整提案与 delta，~--diff~ 保留差异视图 |
-| ~tspec fsm show <name>~ | 状态清单与状态/转移计数 | ~--state <id>~、~--event <name>~、~--full~ 展开转移边 |
-| ~tspec instructions [artifact]~ | 一行短指引与 ~--full~ 展开路径 | ~--full~ 展开完整规则、模板与上下文 |
+| ~tspec spec show <id>~ | 规格标识与 Requirement 名称目录 | ~--req <name>~ 展开单个需求 |
+| ~tspec change show <slug...>~ | 状态、叶进度、可启动数、依赖与任务异常 | ~--artifacts~ 查全部制品，~--artifact <id,...>~ 筛选，~--actions~ 查合法动作；原文用 READ |
+| ~tspec spec diff <capability> --change <slug>~ | 对照主规格与指定变更中的单一能力 | 按 Requirement 返回变化，~--json~ 保持相同范围 |
+| ~tspec fsm show <name>~ | 状态清单与状态/转移计数 | ~--state <id>~ 或 ~--event <name>~ |
+| ~tspec instructions <key>~ | 仅一行 ~description~ | ~--content~ 读取本页正文，~--list~ 只列下一层；入口归 ~tspec-cli-entity-discovery~ |
 
-- ~src/commands/spec.ts~ 与 ~src/cli/commands/spec.ts~：默认文本输出需求名称列表，默认 JSON 只含标识、数量与需求名称；~--req~ 按精确需求名称匹配并展开正文与场景，~--full~ 展开全部。退役数值型 ~--requirement~、~--requirements~ 与 ~--no-scenarios~。
-- ~src/commands/show.ts~ 与 ~src/commands/change.ts~：默认文本输出提案摘要与小节标题，默认 JSON 输出摘要字段与标题列表；~--full~ 展开完整提案正文与 delta 内容。保留 ~--diff~ 的按需求差异输出与 ~Next: ...~ 指引。
-- ~src/commands/fsm.ts~ 与 ~src/cli/index.ts~：默认文本与 JSON 只输出状态清单和 ~stateCount~、~transitionCount~；~--state~、~--event~ 保持筛选语义并输出转移；新增 ~--full~ 输出全部转移。
-- ~src/commands/workflow/instructions.ts~ 与 ~src/cli/index.ts~：为 artifact、~apply~ 与 ~archive~ 增加 ~--full~ 选项；默认文本一行短指引并带完整展开命令，默认 JSON 只含标识、短指引与展开路径字段；~--full~ 恢复完整字段与全文输出。
+- ~src/commands/spec.ts~ 与 ~src/cli/commands/spec.ts~：默认文本输出需求名称列表，默认 JSON 只含标识、数量与需求名称；~--req~ 按精确需求名称匹配并展开正文与场景，~--full~ 作为未知选项退役。数值型 ~--requirement~、~--requirements~ 与 ~--no-scenarios~ 同步退役。
+- ~src/commands/show.ts~ 与 ~src/commands/change.ts~：复用 ~change list~ 的授权快照与叶任务计算，逐个展开 ~ATTENTION~ 里被 ~+N~ 省略的可见根因，区分未满足的上游 Change 与任务自身异常。多目标文本按输入顺序分块，JSON 为单文档有序结果。~task show train-model evaluate-model --change audio-sync~ 同样分组，任务内条目选择沿用原规则。查询不改变状态。
+- ~change show~ 的单目标和多目标共用以下分组。~DEPENDENCIES~ 列出可见直接上游的短名和状态；~TASK ISSUES~ 将可见任务异常与受阻关系分开显示，同一根因只计一次。无内容的分组省略。进度与可启动数沿用清单的未知值语义，不能从零值猜测原因。
+
+#+BEGIN_EXAMPLE
+tspec change show audio-attention
+CHANGE      audio-attention
+STATE       active
+PROGRESS    4/12
+STARTABLE   0
+
+DEPENDENCIES
+  audio-encoder    aborted
+
+TASK ISSUES
+  prepare-data     aborted
+  train-model      blocked by prepare-data
+#+END_EXAMPLE
+
+- 需要原文时通过已授权的 READ 打开文件。~--actions~ 复用 ~tspec-cli-entity-discovery~ 的合法动作查询。不给默认 ~Next~，不提供 ~--section~。
+- 迁出 ~src/commands/change.ts~ 的需求对照逻辑，复用 ~src/utils/requirement-diff.ts~。解析同一规划根内可见的主规格及该 Change 的目标增量，不走旧的全量展开分支。只读显示新增、删除、改名及修改，拒绝旧 ~change show --diff~。
+- ~--artifacts~ 无值，按目标 Change 的 schema 顺序列出全部可见制品。~--artifact <id,...>~ 按制品类型筛选同一结果，单项如 ~--artifact specs~，多项如 ~--artifact specs,fsm~。这两个参数互斥。默认不显示制品清单。创建命令的 ~--artifacts <list>~ 仍用于选择模板。
+- 从原 ~tspec status~ 提取制品图查询，移除顶层命令。复用 ~src/core/artifact-graph/~ 的生成物识别、跳过规则和依赖判定。将内部已生成事实投影为 ~created~，其余为 ~ready~、~blocked~、~skipped~。是否通过内容校验由 ~change validate~ 判定，空模板不能令 Change 激活。普通变更的 Design 必填，FSM 按需；Quick 沿用轻量规则。
+- ~ITEMS~ 只列可见的能力名或 FSM 名，固定单文件留空；多个名字以逗号和空格分隔，超出列宽时在下一行对齐续列。复用能力标识解析，保留区分嵌套能力所需的命名空间，不输出文件路径。受阻项显示 ~requires~ 和实际缺失的可见依赖。先过滤权限再生成列表，不暴露隐藏项数量。可选制品名后加 ~?~，有标记时仅显示一次图例。
+
+#+BEGIN_EXAMPLE
+tspec change show audio-attention --artifacts
+ARTIFACT  STATUS   ITEMS
+proposal  created
+specs     created  audio-sync, audio-encoder
+design    created
+fsm?      ready
+tasks     ready
+
+? optional
+#+END_EXAMPLE
+
+另一变更尚未生成必需的 Specs，且任务清单依赖 Specs：
+
+#+BEGIN_EXAMPLE
+tspec change show video-sync --artifact tasks
+ARTIFACT  STATUS   ITEMS
+tasks     blocked  requires specs
+#+END_EXAMPLE
+
+JSON 每项保留原始类型名、状态、可选标志和成员数组，如 ~{"id":"fsm","status":"ready","optional":true,"items":[]}~。可见缺失依赖单独放入 ~missingDeps~，不混入 ~items~。禁止返回原始路径和正文。
+
+- ~src/commands/fsm.ts~ 与 ~src/cli/index.ts~：默认文本与 JSON 只输出状态清单和 ~stateCount~、~transitionCount~；~--state~、~--event~ 保持筛选语义并输出转移；旧 ~--full~ 拒绝。
+- ~src/commands/workflow/instructions.ts~ 与 ~src/cli/index.ts~：单键默认文本只显示描述，JSON 只含 ~key~ 和 ~description~。~--content~ 不递归读引用页，拒绝 ~--full~。
+- ~src/commands/validate.ts~ 与 ~src/cli/commands/change.ts~：~change validate~ 增加 ~--no-cache~，真实读取当前输入并重算受影响域；~spec validate~ 清理旧展示选项。
 
 ** 指引、补全与文档
 
-- ~skills/tspec/SKILL.md~ 与 ~src/core/templates/skill-templates.ts~：替换 ~task list~、~task current~、~task graph~ 为 ~task tree~、~task next~、~task show~，并记录 ~--depth~、~--req~、~--full~、~--state~、~--event~ 的按需展开方式。
+- ~skills/tspec/SKILL.md~ 与 ~src/core/templates/skill-templates.ts~：替换旧全局任务枚举、~task current~、~task graph~ 与 ~task done~ 为新读取和验收入口，并记录按任务使用 ~task list~、~--depth~、~--req~、~--actions~、~--state~ 与 ~--event~ 的定向查询方式。
 - ~schemas/spec-driven-org/schema.yaml~：任务与规格指引更新为新命令和短句柄说明，不再要求模型读取完整 UUID 或使用已移除子命令。
-- ~src/integrations/pi/adapter.ts~：文档顺序与提示注入从 ~task list --json~ 改为 ~task tree --json~，移除对 ~task graph~ 的提示文本。
+- ~src/integrations/pi/adapter.ts~：文档顺序与提示注入从旧全局 ~task list --json~ 改为 ~task tree --json~，移除对 ~task graph~ 的提示文本；按任务子项目录改用受契约约束的 ~task list~。
 - ~docs-lab/reference/cli.md~ 与相关 CLI 文档：删除已移除子命令和选项，补齐新选项与默认行为。
 - 路径处理统一使用 ~node:path~ 的 ~path.join~、~path.resolve~；输出中不拼接硬编码分隔符，Windows 与 POSIX 使用同一查找逻辑。
 
@@ -54,17 +105,19 @@
 
 * Technical Trade-offs
 
-- 短句柄采用位置路径，模型无需查询即可从树形输出直接复制；短 ID 采用最短唯一 UUID 前缀，跨重排仍可定位同一任务。两者都作为派生显示值，不写入 Org 文件，避免产生第二套持久身份。
+- 稳定句柄写入 ~:HANDLE:~，模型无需查询位置即可跨重排引用同一任务；短 ID 采用最短唯一 UUID 前缀，仅用于消歧诊断。位置号只是树形投影，不进入选择器身份。
 - 默认 ~--depth 1~ 让无参数调用只返回顶层，符合“默认即顶层列表”；子树通过 ~<id>~ 限定根节点，再用 ~--depth~ 控制展开，避免一次调用隐式递归整棵树。
 - ~task graph~ 从 CLI 移除而保留内部只读接口，使图渲染和调度消费方不依赖模型命令面；顶层 ~tspec graph~ 仍作为面向人的浏览器入口保留。
-- ~--full~ 统一作为全文展开开关，配合 ~--req~、~--state~、~--event~ 提供局部展开；退役旧筛选选项避免同一行为存在两套入口。
+- 读面不提供全文开关；~--req~、~--state~ 与 ~--event~ 覆盖规格与 FSM 的局部展开；指引详情查询由 ~tspec-cli-entity-discovery~ 拥有。
+- ~--no-cache~ 只作用于 ~change validate~；归档前的校验继续默认全量复核。缓存摘要与实际输入不一致时必须重算，不得用旧结果放行。
 - 破坏性接口变更按当前开发阶段直接切换，不做旧选项别名或双格式输出；调用方失败时得到未知命令或未知选项错误。
 
 * Risks & Boundaries
 
 - 短 ID 冲突会随新增任务出现；派生规则必须确定且歧义选择器必须报错，不能截断为固定 8 字符后静默选第一个。风险缓解是在解析时按当前任务集合重新计算唯一前缀并列出候选。
-- 移除 ~task list~、~task current~ 与 ~task graph~ 会破坏现有提示、Pi 集成与脚本；任务清单包含集中更新技能、schema、适配器、补全与文档的工作。
+- 既有任务缺少 ~:HANDLE:~ 的迁移策略尚未由 owner 定案。方案 A（fail-closed，读取非零并给出迁移命令）会暂时阻断未迁移 Change，但身份确定、无读侧写入；方案 B（首读派生并原子持久化）保持读取可用，但引入读侧锁、并发竞态与身份延迟确定。实施任务在选定方案前保持阻塞，任何方案都不得回退位置号。
+- 移除旧全局任务枚举、~task current~ 与 ~task graph~ 会破坏现有提示、Pi 集成与脚本；保留的按任务 ~task list~ 有独立 selector/sections 用法约束。任务清单包含集中更新技能、schema、适配器、补全与文档的工作。
 - 内部只读接口的跨仓库交接方式仍需在消费者仓库确认；本仓库固定接口数据形状与只读约束，不实现外部仓库改动。
-- 默认精简输出可能隐藏用户需要的字段；所有隐藏内容必须能通过 ~--full~ 或具体局部选项显式展开，且输出中保留展开路径。
+- 默认精简输出可能隐藏用户需要的字段；隐藏内容必须通过具体局部选项显式展开，且输出中保留展开路径。
 - 路径查找在 Windows 上使用原生分隔符；测试须以 ~path.join~ 构造期望路径，避免硬编码正斜杠。
 - 本变更只写规划制品，不验证实现代码；后续实现需由独立 verifier 按规格场景与任务验收标准复核。

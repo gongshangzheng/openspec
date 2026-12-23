@@ -1,0 +1,27 @@
+#+TITLE: change-lifecycle Specification Delta
+
+* MODIFIED Requirements
+
+** Requirement: 变更从创建到归档的单一生命周期
+
+系统 SHALL 以 ~tspec/~ 规划根为唯一真源管理一个 Change 的生命周期。标准创建入口 SHALL 为 ~tspec change new <name>~。默认调用 SHALL 只检查名称及模板形状并返回短澄清提示，不探测同名占用，不创建目录或写入文件；~--clarified~ 后，该命令 SHALL 在所有输入校验通过时创建变更目录，并按 ~--artifacts <list>~ 生成目标 schema 的真实模板。创建时在锁内检查当前及历史短名占用。后续转换遵循 ~change-lifecycle~ 的身份、激活与终态规则。
+
+*** Scenario: 创建并校验变更
+- *WHEN* 用户先执行 ~tspec change new <name>~，确认需求已澄清后再执行 ~tspec change new <name> --clarified~ 并写入必需与按需工件
+- *THEN* 默认调用不写盘，~--clarified~ 调用在 ~.tspec.yaml~ 写入工具生成的 UUID、唯一 slug 与 ~state: planning~，按请求生成对应 artifact，并在成功后返回 ~tspec change validate <name> --strict~ 的下一步指引
+- *AND* 后续校验失败时返回带文件路径与行号的诊断，不推进任务或归档
+
+*** Scenario: 生成真实模板
+- *GIVEN* 用户执行 ~tspec change new demo --clarified --schema spec-driven-org --artifacts proposal,specs,design,tasks~
+- *WHEN* 命令完成创建
+- *THEN* 变更目录包含从目标 schema 解析到的 ~proposal.org~、可编辑 ~specs/<capability>/spec.org~ 骨架、~design.org~ 与 ~tasks.org~
+- *AND* 文件扩展名与目标 schema artifact 格式一致，占位说明可编辑，未预填完成状态或验收证据
+
+*** Scenario: 已存在 artifact 或模板缺失时拒绝
+- *WHEN* 请求生成的 artifact 已存在，或目标 schema 缺少必需模板，或 artifact 列表包含未知项
+- *THEN* 命令以非零状态退出，保留已存在文件与已生成部分之外的原状，输出缺失模板或未知 artifact 的可操作诊断
+
+*** Scenario: 创建失败不留下半成品
+- *GIVEN* 目标 Change 名已存在、名称含路径分隔符，或指定了未知 schema
+- *WHEN* 用户执行 ~tspec change new <name> --clarified~
+- *THEN* 命令以非零状态退出并报告对应错误，不创建第二个目录，不改写已有 Change 元数据

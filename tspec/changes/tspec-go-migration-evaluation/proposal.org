@@ -1,0 +1,40 @@
+#+TITLE: tspec Go 迁移技术评估
+
+* Why
+
+当前 torcho-spec 是 TypeScript、Node.js 与 pnpm 生态的 CLI。Go 迁移只应在现有接口稳定后评估，不应与当前行为变更同时重写。评估需要确认 CLI/JSON/FSM/Org/校验/安装面的等价性、迁移成本和回归门禁，而不是先选型。
+
+* What Changes
+
+- 记录一项技术评估 Change：在 torcho-spec 现有 TypeScript 契约冻结并通过安装版验收后，评估 Go 版本的候选架构、依赖、Org/FSM/任务图/校验工具链与发布方案。
+- 评估产物为技术评估 proposal、验收任务与对照表；不启动 Go 实现，不生成 Go 源码。
+- 评估基准按“目标安装版实跑通过”结算：~tspec~、~tspec change validate~、~tspec task~、~tspec graph~、~tspec fsm~、~tspec sync/archive~ 与安装产物必须在真实安装版本上对照验收。
+- 评估完成后再决定是否另立实现 Change；本变更不假定选型结果。
+
+* Non-Goals
+
+- 不实现 Go 版本，不引入 Go 构建依赖或测试。
+- 不删除 TypeScript 实现，不提供双运行时兼容层。
+- 不改变当前 CLI、JSON、FSM、Org 或任务图契约。
+- 不在本变更内选定 Go 迁移版本或发布计划。
+
+* Capabilities
+
+** New Capabilities
+
+- 无（评估类变更不影响可观察行为）。
+
+** Modified Capabilities
+
+- 无。
+
+* Impact
+
+- 技术评估：评估记录应覆盖包结构、Node 生态替换、跨平台安装、错误码、FSM/Org 解析、并发安全与 CI。
+- 后续决策：若接口稳定并允许迁移，需另立实现 Change；若评估否决，记录否决理由。
+- 安装验收：评估不能使用开发构建替代目标安装版。
+
+* Open Questions
+
+- 接口冻结范围和验收清单待现有 Change 合并后再确定。
+- Go 的 JSON 库、Org 解析器、FSM 校验器与发布/安装路径是否满足当前行为，需实测对照。

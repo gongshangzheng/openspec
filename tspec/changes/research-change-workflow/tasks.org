@@ -1,0 +1,20 @@
+#+TITLE: Tasks
+#+STARTUP: num
+#+TSPEC_TASK_MODEL: leaf-v1
+#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
+
+* TODO 计划模式与研究入口
+:PROPERTIES:
+:ID: 46ddfd19-6be9-4cb4-9d45-f934207ca060
+:END:
+实现 research/spec/mixed 元数据、研究意图校验、纯研究免 Proposal、混合双增量分离和现有规格模式隔离。
+** Criterion
+验证 ~三类计划模式与入口~ 全部场景；确认音频研究从 QUESTION 开始、混合研究不能替代规格或上游 Criterion/Evidence 结算、普通规格流程不出现研究负担。
+* TODO 合并归档、负面研究与恢复
+:PROPERTIES:
+:ID: d425f6dd-614d-4ba5-8e53-255ccb0e90b2
+:DEPENDS_ON: 46ddfd19-6be9-4cb4-9d45-f934207ca060
+:END:
+实现锁内最新基线重验、并发冲突保护、恢复日志、负面研究成功归档和无关开放假设边界。
+** Criterion
+验证 ~领域增量合并与并发归档~、~负面研究与失败运行成功归档~ 与 ~归档失败恢复与冲突保护~ 全部场景；用音频负结果、inconclusive、并发基线变化、旧验收桥接字段拒绝和锁外编辑测试。

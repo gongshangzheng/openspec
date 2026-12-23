@@ -1,0 +1,43 @@
+#+TITLE: Design
+
+* Context
+
+当前指引分散在任务输出、schema、模板与 Skill 中。设计从 Markdown 文档生成索引，用 ~tspec instructions <key> --content~ 读取详情；命令面由 ~tspec-cli-entity-discovery~ 拥有。
+
+* Architecture & Module Breakdown
+
+- 注册表：以稳定语义键登记 ~next~、~hint~、~fix~、~guidance~、~roleContract~、~instruction~、~syntaxHint~ 和 ~reminder~；条目直接引用生产真源，不复制文本。
+- 帮助：~tspec task --help~ 从真实可见子命令派生清单，只保留命令名和叶子下钻提示；叶子帮助保持完整。
+- 预算：构建期按完整默认输出聚合计量，不按单行、单字段或单分支规避；超长告警不截断，编译失败保留原始错误。中文与中英混排的计量规则和最终阈值留在 Open Questions，本设计不冻结。
+- Org literal：路径、命令、选项、代码和标识符用 ~...~；路径期望用 ~path.join()~ 构造，机器特定 home 路径报错。
+
+** Markdown 指引源示例
+
+每页一个 ~.md~。去掉相对路径的扩展名，以点连接目录段和文件名；单段不含点或路径分隔符。只查注册键，不把用户输入当路径。可见性、~requiresChange~ 与业务状态从原定义取得。描述和正文分开计量。
+
+~instructions/specs/requirement.md~ 对应 ~specs.requirement~：
+
+#+BEGIN_SRC markdown :eval never
+---
+description: 如何描述可验证的需求。
+---
+写明可观察行为和适用条件。示例见 `tspec instructions specs.requirement.example1 --content`。
+#+END_SRC
+
+~instructions/specs/requirement/example1.md~ 对应 ~specs.requirement.example1~：
+
+#+BEGIN_SRC markdown :eval never
+---
+description: 音频同步需求的 Org 示例。
+---
+    ** Requirement: 音频同步
+    系统 SHALL 将音画偏移绝对值限制在 40 ms 以内。
+    *** Scenario: 检查同步偏移
+    - *WHEN* 播放同步样本
+    - *THEN* 每个采样点的偏移绝对值不超过 40 ms
+#+END_SRC
+
+* Risks & Boundaries
+
+- 状态机提示与 instructions 查询保持分离，避免重复 ~task next~。235 CLI 包拥有 ~instructions <key>~、~--list~ 与 ~--content~，本包不新增第二套入口。
+- 未注册检测的失败级别、动态文本识别、中文与中英混排的计量规则及最终预算数值保持 Open Questions，实现前不得把测试夹具当作生产真源。

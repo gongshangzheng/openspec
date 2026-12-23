@@ -1,0 +1,41 @@
+#+TITLE: Research 领域与问题模型
+
+* Why
+
+研究需要稳定的问题边界和可复用答案。若只把问题写在正文或任务标题里，标题改名、层级调整或任务重开会破坏引用；若把答案当作任务状态，就会把进度、知识和适用范围混在一起。人类 DecisionTree 表达决策路径，不能替代可证伪研究问题的 DAG。
+
+本轮扩展原事项 206：以 Domain 组织多个 QUESTION，支持子问题 DAG、多竞争猜想、部分答案、持久化验收答案和跨 Change/Domain 复用。本包遵循 ~torcho-research~ 的根边界，不定义推理字段、HYP/EXP 状态机或 CLI。
+
+* What Changes
+
+新增 Domain 与 QUESTION 模型。Domain 类似 Capability，按 ~tspec/research/<domain>/domain.org~ 的文件级元数据组织，声明 UUID、版本、范围、读者和授权查询；Domain 不是 ~#+TYP_TODO:~ 节点类型。QUESTION 内容在创建后不可变；子问题边用 QUESTION 的结构化 ~:PARENTS:~ 与 ~:CHILDREN:~ 属性表达，竞争 HYP、部分答案与验收答案用稳定 UUID 连接。
+
+Answer 不是新实体。带 ~:ANSWER_FOR:~ 的 CONC 是唯一持久 Answer 载体，使用 ~:ANSWER_KIND: accepted|partial|inconclusive~；每种 Answer 都必须绑定一个独立 JUDGMENT。答案区分历史已接受与当前适用。纠正通过新 CONC 与范围/版本声明完成，旧答案保留。跨 Change/Domain 复用只允许通过授权的实体 UUID，并重新检查范围、版本与有效支持路径。用户明确要求 “EXP 音频注意力层消融实验” 作为贯穿示例，本包只建立其 QUESTION、子问题、竞争 HYP 与计划答案边界。
+
+* Non-Goals
+
+- 不定义 DEF、AXIOM、OBS、LEMMA 的完整 Org 字段；本包引用 Org 包定稿的 CONC Answer 字段和 JUDGMENT guard。
+- 不定义 HYP 或 EXP 状态转换。
+- 不实现人类 DecisionTree、任务树或 UI 决策向导。
+- 不把实验计划写成已完成的实测结论。
+- 不建立通用插件框架或全局规则引擎。
+
+* Capabilities
+
+** New Capabilities
+
+- ~research/domain-question~
+
+** Modified Capabilities
+
+- ~research/root~
+
+* Impact
+
+- 新增 ~tspec/research/<domain>/domain.org~、主题 Org 与 Change 局部 ~tspec/changes/<change>/research/<domain>/~ 增量。
+- 跨 Change 合并视图需合并 Domain、QUESTION、子问题边、答案和授权范围。
+- 后续 CLI 需提供按 Domain、QUESTION、答案或 HYP 的最短查询；具体入口由 ~research-cli-and-guidance~ 定义。
+
+* Open Questions
+
+- Domain 版本标识的语义版本命名规则仍可评审；当前契约要求同时保存语义版本与内容哈希派生标识。

@@ -1,0 +1,27 @@
+#+TITLE: Research CLI 与指引设计
+#+STATUS: draft-awaiting-owner-review
+
+* Context
+
+CLI 查询以稳定 UUID 和 Domain 的 ~:DOMAIN_ID:~ 为入口，显示名只用于输出。最短查询返回 UUID、TYPE、唯一 STATE（存在时）、SCOPE、VERSION、SOURCE 摘要和有效性投影。~expand~ 只接受有限维度：~parents~、~children~、~basis~、~verification~、~linked~、~invalidation~、~tasks~。~linked~ 只解析显式记录正文中规范的 Research、Spec 或 report 链接，逐项授权后返回目标类型与有效性摘要；它不建立结构边或验收门禁。每个维度单独授权；无权维度返回诊断，不返回内容。实体未写 READERS 时继承 Domain READERS；显式 READERS 只能等于或窄于 Domain，不能扩大权限。
+
+指引分三个入口：规划提示如何从 QUESTION 开始并选择计划模式；执行提示下一步状态迁移或补证据；验收提示缺失的 Scenario、Evidence、JUDGMENT 或授权。模板提供完整音频示例，但 planned 状态与抽屉外的 pending 提示保持不变，防止复制成虚假结果；pending 不是 JUDGMENT verdict。
+
+* Architecture & Module Breakdown
+
+** Approach
+
+查询命令组合 filter 与 expand，不提供隐式递归。结构化 ~expand~ 每层输出 relation UUID、目标 UUID、关系类型和授权可达性；遇到未授权节点停止并返回 ~unauthorized_target~。~expand=linked~ 输出链接身份、规范目标、目标契约和授权可达性，不输出反向图或全文索引。状态迁移命令先读取唯一 STATE，再调用 FSM guard，失败输出旧状态、目标状态、缺失 guard 和建议事件；不改文件。
+
+稳定 JSON 诊断只使用闭集 ~research_disabled~、~research_root_missing~、~unknown_entity~、~unknown_relation~、~invalid_relation_target~、~missing_type_keyword~、~duplicate_type~、~source_empty~、~invalid_source~、~source_unreachable~、~review_missing~、~judge_not_independent~、~invalid_verdict~、~verification_missing~、~authorization_missing~、~unauthorized_target~、~fsm_guard_failed~。JSON 键按 ~code~、~entity_uuid~、~relation_uuid~、~missing~、~required_permission~、~adjudicator~、~next~ 固定排序；无值键省略。文本输出按同一顺序给出对应字段。~unknown_entity~ 与 ~unauthorized_target~ 对调用者返回相同形状；~unauthorized_target~ 只能引用已出现在已授权源关系中的 UUID，不返回标题、正文或未授权目标图。未授权聚合边只报告已授权源侧的关系计数，不推断或枚举隐藏节点。
+
+模板生成按模式分流。Research 模板包含文件级 ~#+TYP_TODO:~、九类节点骨架、读者、来源、范围、UUID 占位和音频示例。普通软件模板保持原样；普通 ~tspec status~、~instructions~ 和 ~next~ 不出现 QUESTION、HYP、EXP、Lean、四闸或推理链。
+
+Skill 指引按当前 artifact 单步输出。规划阶段提醒区分任务与知识；执行阶段提醒 EXP 不改 HYP、异常 OBS 先由独立 JUDGMENT 复核；验收阶段提醒 Criterion/Evidence 正文链接只作支持材料，Evidence 和 Research 状态不授权。拒绝时每条输出包含固定诊断字段和下一步，不批量展开未授权图。
+
+* Risks & Boundaries
+
+- 若默认展开全链，会泄露未授权内容；expand 必须逐段授权。
+- 若正文成为查询索引或验收门禁，标题和链接改写会影响结果；机器规则只读声明字段，链接只在显式记录上投影。
+- 若普通项目加载 Research Skill，会违反最小注入；未启用时模板与指引必须完全缺席。
+- 若 CLI 提示建议绕过 guard，会破坏状态所有权；拒绝信息只指向合法事件。

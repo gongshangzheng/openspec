@@ -1,0 +1,66 @@
+#+TITLE: Research CLI 与指引规范增量
+
+* Purpose
+
+定义按实体最短查询、定向展开、模板/Skill 注入、有效引用、权限拒绝和普通软件隔离。
+
+* ADDED Requirements
+
+** Requirement: 最短查询与定向展开
+研究查询 SHALL 支持按实体 UUID、类型、Domain 的 ~:DOMAIN_ID:~、状态、范围或版本返回最小结果，并 SHALL 通过显式 ~expand~ 维度定向展开关系、依据、Verification、正文链接、失效或任务。输出 SHALL 区分结构状态、研究闭包、派生失效和授权缺口；正文、标题层级和全文 SHALL NOT 参与查询匹配。递归展开 SHALL 逐层执行授权检查，无权目标 SHALL 停止并返回诊断。查询 SHALL 明确 Domain；实体 READERS 缺省时继承 Domain READERS，显式 READERS SHALL NOT 超过 Domain READERS。
+
+*** Scenario: 音频 HYP 只返回最小字段
+- *GIVEN* 用户按 UUID 查询音频注意力 HYP
+- *WHEN* 未传 expand
+- *THEN* 输入使用 ~:DOMAIN_ID:~；输出 UUID、TYPE researching、SCOPE、VERSION 和有效性摘要，不自动返回 EXP、OBS、CONC、任务或全文
+
+*** Scenario: 定向展开证据链
+- *GIVEN* 用户请求 expand verification
+- *WHEN* 读者有权访问 EXP 与 JUDGMENT
+- *THEN* 输出相关关系 UUID、目标 UUID、关系类型和 Verification 摘要；不展开无关 parents、tasks 或未授权兄弟节点
+
+*** Scenario: Criterion 正文链接定向查询
+- *GIVEN* 一个 Criterion 正文包含规范的 Research 或 Spec 链接
+- *WHEN* 读者请求 ~expand=linked~
+- *THEN* 查询逐条解析链接、按目标契约授权并返回目标类型与有效性摘要；不把链接写入结构关系，也不改变上游 Criterion/Evidence 或验收状态
+
+*** Scenario: 展开遇到未授权目标停止
+- *GIVEN* HYP 依据链中有一个目标读者不可达
+- *WHEN* 请求 expand basis
+- *THEN* 可达节点正常返回，链条在目标处停止；输出 ~unauthorized_target~、目标 UUID 和所需权限，不泄露目标正文
+
+*** Scenario: 稳定诊断字段失败关闭
+- *GIVEN* 请求遇到 research_disabled、source_unreachable、review_missing、judge_not_independent、fsm_guard_failed 或 authorization_missing
+- *WHEN* CLI 输出 JSON 或 text
+- *THEN* JSON 按 ~code~、~entity_uuid~、~relation_uuid~、~missing~、~required_permission~、~adjudicator~、~next~ 固定顺序输出可用字段；text 按同一顺序给出对应信息，不输出自由格式替代字段，也不建议直接编辑 STATE
+
+*** Scenario: 未授权目标不泄露存在性或内容
+- *GIVEN* 调用者只能读取已授权源节点，目标不在其读权限内
+- *WHEN* 查询陌生 UUID 或请求聚合未授权跨图边
+- *THEN* 查询返回 ~unknown_entity~ 或源关系中的 ~unauthorized_target~，两者使用同一响应形状；输出无目标标题、正文、子图、隐藏节点枚举，聚合计数只计已授权源侧关系
+
+** Requirement: 模板、Skill 与有效引用指引
+Research 模式 SHALL 提供文件级 ~#+TYP_TODO:~、九类实体骨架、专有字段、UUID 引用、唯一 STATE、来源、范围、读者和可读完整音频示例。Skill SHALL 按当前 artifact 给出单步下一步，区分任务进度与知识状态。模板与指引 SHALL 要求引用存在、读者可达、关系类型合法；示例 SHALL 保留 planned 状态和抽屉外 pending 提示，不把验收计划写成实测，也不把 pending 写入 VERDICT。
+
+*** Scenario: 模板防止伪造结果
+- *GIVEN* Agent 使用音频注意力模板创建 EXP 和 JUDGMENT
+- *WHEN* 未输入实际运行结果
+- *THEN* EXP 保持 planned，JUDGMENT 骨架不写 VERDICT 且只在界面显示 pending；指引提醒不写入数字结论，验收计划不当作已完成实验
+
+*** Scenario: 引用诊断给出最小修复
+- *GIVEN* HYP 的 FROM 包含悬空 UUID 或 ASSUMES 指向 OBS
+- *WHEN* 校验或读取指引
+- *THEN* 输出 relation UUID、源类型、目标类型和合法目标集合；不自动改写记录，也不建议正文补充替代结构化引用
+
+** Requirement: 权限拒绝与普通软件隔离
+每个查询和 expand 维度 SHALL 先执行授权；拒绝输出 SHALL 包含缺失权限、动作、目标和裁决人，SHALL NOT 泄露内容或提供绕过路径。未启用 Research 的普通软件项目 SHALL NOT 加载 Research 模板、Skill、查询入口或指引；普通 CLI 输出 SHALL 不出现 QUESTION、HYP、EXP、Lean 或实验四闸。
+
+*** Scenario: CLI 拒绝越权状态迁移
+- *GIVEN* Agent 请求把 audio HYP 从 testing 改为 confirmed，但缺少独立 JUDGMENT 且无 confirm 授权
+- *WHEN* CLI 执行请求
+- *THEN* 输出旧状态、目标状态、缺失独立判断和 authorization_missing；文件不变，不提示直接编辑 STATE
+
+*** Scenario: 普通项目没有研究指引
+- *GIVEN* 项目未启用 Research
+- *WHEN* 读取模板、status、instructions、next 或 Skill
+- *THEN* 输出保持普通软件开发契约；不出现 Research 模板、研究实体、Lean、四闸或推理链术语

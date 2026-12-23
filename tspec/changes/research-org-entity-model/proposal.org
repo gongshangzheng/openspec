@@ -1,0 +1,46 @@
+#+TITLE: Research Org 实体模型
+
+* Why
+
+研究记录需要机器可校验身份、类型、状态、来源、范围和引用。若类型写在属性里，重复声明会互相矛盾；若状态混入普通任务关键字，会误切 DONE 并污染任务统计。若只有层级和正文，重排标题就会改变推理关系。
+
+本包定义九类研究 Org 节点的文件组织、关键字、字段、读者、行为和合法引用，并把 Domain 表达为文件级元数据。类型唯一放在文件级 ~#+TYP_TODO:~ 声明支持的 TODO 关键字位置；有状态转换的记录使用唯一 ~:STATE:~ 字段。QUESTION、DEF、AXIOM、OBS、LEMMA、CONC 内容不可变；HYP、EXP 按唯一权威 FSM 推进，JUDGMENT 写入后不可改写判断语义。
+
+* What Changes
+
+新增 Research Org 实体模型，覆盖 QUESTION、DEF、AXIOM、HYP、EXP、OBS、LEMMA、CONC 和 JUDGMENT。Domain 由 ~domain.org~ 的 ~#+DOMAIN_*:~ 文件级元数据表达，不是节点类型。按 ~tspec/research/<domain>/domain.org~、主题 Org 与 ~tspec/changes/<change>/research/<domain>/~ 增量组织。每条实体实例有 UUID、来源、范围和合法读者；引用只保存 UUID。
+
+Research Org 文件 SHALL 声明文件级 ~#+TYP_TODO: QUESTION DEF AXIOM HYP EXP OBS LEMMA CONC JUDGMENT~。类型 SHALL 在节点 TODO 关键字位置，例如 ~** EXP 音频注意力层消融实验~；机器 SHALL 拒绝重复 ~:TYPE:~。有状态记录的 ~:STATE:~ SHALL 唯一；普通任务关键字 DONE 不进入 Research 文件，避免误切状态和污染任务统计。
+
+JUDGMENT SHALL 记录一个判断者、一个目标、闭集 verdict、依据、范围、版本和独立性输入；OBS 的复核也由以 ~:REVIEW_OF:~ 指向异常 OBS 的 JUDGMENT 表达。带 ~:ANSWER_FOR:~ 的 CONC 是唯一持久 Answer 投影。
+
+本包提供可读完整研究示例，贯穿音频注意力层消融实验。示例表达验收计划，不表示实验已经执行。
+
+* Non-Goals
+
+- 不定义 Domain/QUESTION DAG 的图语义；由 ~research-domain-and-question~ 拥有。
+- 不定义 HYP/EXP 合法状态转换；由 ~research-hypothesis-experiment-fsm~ 拥有。
+- 不定义推理失效传播和 Lean 接口；由 ~reasoning-evidence-records~ 与 ~lean-inference-kernel~ 拥有。
+- 不把 JUDGMENT 当作权限或授权来源。
+- 不为普通任务文件引入 ~#+TYP_TODO:~ 或研究实体。
+
+* Capabilities
+
+** New Capabilities
+
+- ~research/org-entity-model~
+
+** Modified Capabilities
+
+- ~research/root~
+
+* Impact
+
+- Research Org 解析器需区分任务 TODO 与文件级 ~#+TYP_TODO:~，并保持任务统计不受研究文件影响。
+- 校验需检查类型关键字、UUID、唯一状态字段、来源、范围、读者、合法引用和不可变内容。
+- 模板需生成可读研究示例，但不自动填入未取得的实验结果。
+
+* Open Questions
+
+- OBS 数值是否统一要求 ~:VALUE:~ 结构，待与推理记录属性审查合并裁定；当前最小契约要求 anomaly 使用 ~:OBSERVED_VALUE_REF:~ 指向可核验产物。
+- 除目标 ~:AUTHOR_ID:~ 外，是否还需要独立的 judgment requester/submitter 身份字段，以及草稿骨架是否需要结构化 draft 状态，属业主裁决；当前模板只在抽屉外显示 pending，pending 不是 verdict。
