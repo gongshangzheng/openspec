@@ -1,25 +1,14 @@
-import { spawn } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
-import chalk from 'chalk';
-import { findCopiesOnPath, samePath } from '../utils/executable-path.js';
-import {
-  getCliInstallInfo,
-  getStandaloneBinaryPath,
-  type CliInstallInfo,
-} from '../core/version-check.js';
+import { getStandaloneBinaryPath, type CliInstallInfo } from '../core/version-check.js';
 
-/**
- * `tspec install`: installs the standalone binary (no Node.js needed) by
- * running the same release installer the docs give users, then says how to
- * retire the package-manager copy. It never removes that copy itself: switching
- * is the user's choice, and so is when.
- */
-
-// The installers come from main, which always has them; they then pick the
-// newest release whose files are all attached (see install.sh).
-const INSTALLER_BASE = 'https://raw.githubusercontent.com/Fission-AI/OpenSpec/main/scripts/binary';
-const RELEASE_VERSION = /^v?\d{1,10}\.\d{1,10}\.\d{1,10}(?:-[0-9A-Za-z.-]{1,64})?$/;
+// Release selection uses this project's formal GitHub Releases page. A
+// trusted installer artifact is not available yet; until it is published with
+// release assets, this command must stop instead of executing a branch script.
+const OFFICIAL_RELEASES_URL = 'https://github.com/gongshangzheng/torcho-spec/releases';
+const TRUSTED_INSTALLER_MISSING =
+  'No trusted installer is published with the release assets yet; run the installer from a checked-out release tag instead.';
+const RELEASE_VERSION = /^v?\d{1,10}\.\d{1,10}\.\d{1,10}$/;
 
 export interface InstallTarget {
   dir: string;
@@ -92,77 +81,30 @@ export function checkSource(label: string, value: string): string {
   return url.href.replace(/\/+$/, '');
 }
 
-/** Where the installer script comes from: OPENSPEC_DOWNLOAD_URL when set (mirrors, tests), else main. */
-export function installerBase(env: NodeJS.ProcessEnv = process.env): string {
-  if (env.TSPEC_RELEASES_URL) checkSource('TSPEC_RELEASES_URL', env.TSPEC_RELEASES_URL);
-  return env.TSPEC_DOWNLOAD_URL ? checkSource('TSPEC_DOWNLOAD_URL', env.TSPEC_DOWNLOAD_URL) : INSTALLER_BASE;
+/** Release selection accepts only this project's GitHub Releases, or loopback for tests. */
+export function checkReleasesSource(value: string): string {
+  const href = checkSource('TSPEC_RELEASES_URL', value);
+  const url = new URL(href);
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  const official = url.origin === 'https://github.com'
+    && url.pathname.replace(/\/+$/, '') === '/gongshangzheng/torcho-spec/releases';
+  if (!local && !official) {
+    throw new Error(`TSPEC_RELEASES_URL must point to ${OFFICIAL_RELEASES_URL}: ${value}`);
+  }
+  return href;
 }
 
-// Fixed scripts: the installer URL reaches them as data (an argument, or an
-// environment variable), never as part of the command text.
-const POSIX_RUNNER =
-  'f=$(mktemp) || exit 1; { curl -fsSL "$1" -o "$f" 2>/dev/null || wget -q -O "$f" "$1"; } && sh "$f"; s=$?; rm -f "$f"; exit $s';
-const WINDOWS_RUNNER = 'irm $env:TSPEC_INSTALLER_URL | iex';
-
-/**
- * Downloads and runs the installer with the same tools as the documented
- * one-liners (curl or wget; PowerShell's irm), so proxies and certificates
- * behave as they do for those. Saved to a file first on macOS and Linux:
- * piped straight into sh, a failed download would look like a successful run.
- */
-function runInstaller(scriptUrl: string, env: NodeJS.ProcessEnv): Promise<number> {
-  const windows = process.platform === 'win32';
-  const command = windows ? 'powershell.exe' : 'sh';
-  const args = windows
-    ? ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', WINDOWS_RUNNER]
-    : ['-c', POSIX_RUNNER, 'tspec-install', scriptUrl];
-  return new Promise((resolve, reject) => {
-    const child = spawn(command, args, {
-      stdio: 'inherit',
-      env: windows ? { ...env, TSPEC_INSTALLER_URL: scriptUrl } : env,
-    });
-    child.on('error', reject);
-    child.on('close', (code) => resolve(code ?? 1));
-  });
+function assertReleaseVersion(value: string): void {
+  if (!RELEASE_VERSION.test(value)) {
+    throw new Error(`Not a formal release version: ${value}. Use a stable version like 0.1.0, or leave it out for the latest stable release.`);
+  }
 }
 
 export async function installStandalone(options: { version?: string } = {}): Promise<void> {
   const { version } = options;
   if (version && version !== 'latest' && !RELEASE_VERSION.test(version)) {
-    throw new Error(`Not a release version: ${version}. Use one like 1.15.0, or leave it out for the latest.`);
+    throw new Error(`Not a release version: ${version}. Use a stable version like 0.1.0, or leave it out for the latest stable release.`);
   }
 
-  const scriptUrl = `${installerBase()}/${process.platform === 'win32' ? 'install.ps1' : 'install.sh'}`;
-  const target = resolveInstallTarget();
-  const exitCode = await runInstaller(scriptUrl, {
-    ...process.env,
-    TSPEC_INSTALL_DIR: target.dir,
-    TSPEC_INSTALL_NAME: target.name,
-    ...(version && version !== 'latest' ? { TSPEC_VERSION: version } : {}),
-  });
-  if (exitCode !== 0) {
-    throw new Error(`The standalone install did not finish (installer: ${scriptUrl}).`);
-  }
-
-  const installedPath = path.join(target.dir, target.name);
-  const defaultName = process.platform === 'win32' ? 'tspec.exe' : 'tspec';
-  // A custom file name is never what `openspec` on PATH finds, so skip that check.
-  const first = target.name === defaultName ? findCopiesOnPath()[0] : undefined;
-  const runsStandalone = first !== undefined && samePath(first, installedPath);
-  // Run from a package manager, the old copy stays until the user removes it.
-  const remove = getStandaloneBinaryPath() ? null : removeCommandFor(getCliInstallInfo());
-
-  console.log();
-  if (runsStandalone) {
-    console.log('tspec now runs the standalone copy.');
-  } else if (first) {
-    console.log(`${first} comes first on your PATH, so it still runs.`);
-  } else if (target.name === defaultName) {
-    console.log('Open a new terminal so it picks up the new PATH.');
-  }
-  if (remove) {
-    console.log(runsStandalone ? 'To remove your package-manager copy:' : 'To switch, remove your package-manager copy:');
-    console.log(chalk.cyan(`  ${remove}`));
-  }
-  console.log(chalk.dim("Check with 'tspec version'; it shows (standalone)."));
+  throw new Error(TRUSTED_INSTALLER_MISSING);
 }

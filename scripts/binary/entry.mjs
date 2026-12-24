@@ -1,4 +1,4 @@
-// Entry point of the standalone `openspec` binary built by build.mjs. The
+// Entry point of the standalone `tspec` binary built by build.mjs. The
 // binary has no package directory on disk, so the built-in schemas are
 // embedded at build time and written to a real directory before the CLI runs.
 import fs from 'node:fs';
@@ -9,7 +9,7 @@ import { setPackageSchemasDir } from '../../dist/core/artifact-graph/resolver.js
 import { markStandaloneBinary } from '../../dist/core/version-check.js';
 
 // Replaced by build.mjs: { hash, files: { 'spec-driven/schema.yaml': '...' } }
-const { hash, files } = OPENSPEC_EMBEDDED_SCHEMAS;
+const { hash, files } = TSPEC_EMBEDDED_SCHEMAS;
 
 // Checked on every start, so a copy someone edited or partly deleted is
 // replaced instead of breaking the CLI until they find and remove it.
@@ -63,7 +63,7 @@ function extractSchemas() {
     return extractToDataDir();
   } catch {
     // Read-only home, locked-down CI: use a private copy for this run only.
-    const dir = writeFiles(fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-schemas-')));
+    const dir = writeFiles(fs.mkdtempSync(path.join(os.tmpdir(), 'tspec-schemas-')));
     process.on('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
     return dir;
   }

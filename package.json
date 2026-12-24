@@ -1,7 +1,7 @@
 {
   "name": "torcho-spec",
   "version": "0.1.0",
-  "description": "AI-native spec-driven workflow CLI (torcho-spec)",
+  "description": "Torcho Spec: AI-native spec-driven workflow CLI (tspec)",
   "keywords": [
     "torcho-spec",
     "tspec",
@@ -10,10 +10,10 @@
     "ai",
     "development"
   ],
-  "homepage": "https://github.com/Fission-AI/OpenSpec",
+  "homepage": "https://github.com/gongshangzheng/torcho-spec",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Fission-AI/OpenSpec"
+    "url": "https://github.com/gongshangzheng/torcho-spec"
   },
   "license": "MIT",
   "author": "FISSION AI INC",

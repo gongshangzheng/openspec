@@ -1,25 +1,22 @@
 <p align="center">
-  <a href="https://github.com/Fission-AI/torcho-spec">
+  <a href="https://github.com/gongshangzheng/torcho-spec">
     <picture>
       <source srcset="assets/openspec_bg.png">
-      <img src="assets/openspec_bg.png" alt="torcho-spec logo">
+      <img src="assets/openspec_bg.png" alt="Torcho Spec logo">
     </picture>
   </a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Fission-AI/torcho-spec/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Fission-AI/torcho-spec/actions/workflows/ci.yml/badge.svg" /></a>
-  <a href="https://www.npmjs.com/package/torcho-spec"><img alt="npm version" src="https://img.shields.io/npm/v/torcho-spec?style=flat-square" /></a>
+  <a href="https://github.com/gongshangzheng/torcho-spec/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/gongshangzheng/torcho-spec/actions/workflows/ci.yml/badge.svg" /></a>
   <a href="./LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square" /></a>
-  <a href="https://discord.gg/YctCnvvshC"><img alt="Discord" src="https://img.shields.io/discord/1411657095639601154?style=flat-square&logo=discord&logoColor=white&label=Discord&suffix=%20online" /></a>
 </p>
 
 <details>
 <summary><strong>The most loved spec framework.</strong></summary>
 
-[![Stars](https://img.shields.io/github/stars/Fission-AI/torcho-spec?style=flat-square&label=Stars)](https://github.com/Fission-AI/torcho-spec/stargazers)
-[![Downloads](https://img.shields.io/npm/dm/torcho-spec?style=flat-square&label=Downloads/mo)](https://www.npmjs.com/package/torcho-spec)
-[![Contributors](https://img.shields.io/github/contributors/Fission-AI/torcho-spec?style=flat-square&label=Contributors)](https://github.com/Fission-AI/torcho-spec/graphs/contributors)
+[![Stars](https://img.shields.io/github/stars/gongshangzheng/torcho-spec?style=flat-square&label=Stars)](https://github.com/gongshangzheng/torcho-spec/stargazers)
+[![Contributors](https://img.shields.io/github/contributors/gongshangzheng/torcho-spec?style=flat-square&label=Contributors)](https://github.com/gongshangzheng/torcho-spec/graphs/contributors)
 
 </details>
 <p></p>
@@ -129,19 +126,27 @@ Solo, torcho-spec keeps you and your AI honest on a single repo. On a team, the 
 
 ## Quick Start
 
-Install torcho-spec. On macOS or Linux, in your terminal:
+The production installation command is not enabled yet because Torcho Spec has not published a trusted installer with its formal release assets. Do not download and execute the installer from a branch. Until then, the only supported manual path is a checkout at an exact release tag, with the same exact version bound for the installer:
 
 ```bash
-curl -fsSL https://openspec.dev/cli/install.sh | sh
+git clone --branch <version> https://github.com/gongshangzheng/torcho-spec.git
+cd torcho-spec
+TSPEC_VERSION=<version> TSPEC_INSTALL_DIR="$HOME/.local/bin" sh scripts/binary/install.sh
 ```
 
-On Windows, in PowerShell:
+On Windows, from a checked-out release tag in PowerShell:
 
 ```powershell
-irm https://openspec.dev/cli/install.ps1 | iex
+git clone --branch <version> https://github.com/gongshangzheng/torcho-spec.git
+cd torcho-spec
+$env:TSPEC_VERSION = '<version>'; $env:TSPEC_INSTALL_DIR = "$env:LOCALAPPDATA\Programs\tspec"; powershell -NoProfile -ExecutionPolicy Bypass -File scripts/binary/install.ps1
 ```
 
-Prefer a package manager? `npm install -g torcho-spec@0.1.0` (needs Node.js 22.20.0 or higher) or the official [Homebrew formula](https://formulae.brew.sh/formula/openspec), `brew install torcho-spec`.
+The installers use only formal releases from the `gongshangzheng/torcho-spec` GitHub Releases page. When `TSPEC_VERSION` is omitted and the official release feed is available, they select the latest stable release; isolated loopback fixtures instead require an exact version and an HTTP loopback asset base.
+
+Prereleases, drafts, other projects, npm packages, and remote fixture mirrors are not candidates. A mismatched version, missing version or formal release, or an other-project source stops the installer and leaves an existing installation byte-for-byte unchanged. The standalone CLI needs no Node.js; the read-only task graph module shipped in the same release requires Node.js 22.20.0 or higher. Supported standalone targets are macOS 13+ (x64, arm64), Linux (x64, arm64; glibc or musl), and Windows 10+ (x64, arm64). On Alpine Linux, install `libstdc++` and `libgcc` first.
+
+An existing package-manager installation keeps its own update and removal commands and needs Node.js 22.20.0 or higher.
 
 Standalone projects store planning artifacts under `tspec/` at the repository root (tracked by Git). Projects may override the planning root with a repository-relative path such as `.torcho/tspec/` (via `TSPEC_DIR` or project configuration); `tspec` does not modify `.gitignore` automatically — add `!.torcho/tspec/` manually if your repository ignores `.torcho/` and you want to track planning files. `tspec` provides no `migrate` command and does not fall back to legacy `openspec/`.
 
@@ -152,7 +157,7 @@ cd your-project
 tspec init
 ```
 
-> **Want your AI to do it?** Paste the [setup prompt](https://openspec.dev/docs/installation#install-with-your-ai-assistant) into your coding assistant — it installs the CLI, runs `tspec init`, and verifies the result.
+> **Want your AI to do it?** Paste the [setup prompt](https://github.com/gongshangzheng/torcho-spec/blob/main/install.md) into your coding assistant — it installs the CLI, runs `tspec init`, and verifies the result.
 
 Now talk to your AI:
 
@@ -213,17 +218,7 @@ AI coding assistants are powerful but unpredictable when requirements live only 
 
 **Upgrade the CLI**
 
-With the standalone install, run `tspec install`. If you installed with npm:
-
-```bash
-npm install -g torcho-spec@0.1.0
-```
-
-If you installed torcho-spec with Homebrew:
-
-```bash
-brew upgrade torcho-spec
-```
+With the standalone install, run `tspec install <version>` to pin an exact stable release. Until the trusted installer artifact is published, the command reports the missing trusted installer and stops rather than executing a branch script. If torcho-spec was installed with a package manager, update it with that package manager.
 
 **Refresh agent instructions**
 

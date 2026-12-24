@@ -1,12 +1,11 @@
-# Installs the standalone `openspec.exe` (no Node.js needed) on Windows.
+# Installs the standalone `tspec.exe` (no Node.js needed) on Windows from a
+# checked-out release-tag installer while formal installer assets are pending.
 #
-#   irm https://openspec.dev/cli/install.ps1 | iex
-#
-# $env:OPENSPEC_VERSION      release to install (default: the newest complete one), e.g. v1.15.0
-# $env:OPENSPEC_INSTALL_DIR  where to put it (default: %LOCALAPPDATA%\Programs\openspec)
-# $env:OPENSPEC_INSTALL_NAME file name to install as (default: openspec.exe)
-# $env:OPENSPEC_RELEASES_URL releases page to install from (default: GitHub's; mirrors, testing)
-# $env:OPENSPEC_DOWNLOAD_URL one folder holding the release files (mirrors, testing)
+# $env:TSPEC_VERSION      exact stable release to install, e.g. 0.1.0 or v0.1.0 (default: latest stable)
+# $env:TSPEC_INSTALL_DIR  where to put it (default: %LOCALAPPDATA%\Programs\tspec)
+# $env:TSPEC_INSTALL_NAME file name to install as (default: tspec.exe)
+# $env:TSPEC_RELEASES_URL releases page to install from (default: this project's GitHub Releases; loopback for tests)
+# $env:TSPEC_DOWNLOAD_URL one folder holding the release files (mirrors, testing)
 #
 # Runs in Windows PowerShell 5.1 and PowerShell 7. It throws instead of
 # calling exit, which would close the window of anyone who piped it into iex.
@@ -27,12 +26,17 @@
   $arch = switch ("$osArch") {
     { $_ -in 'X64', 'AMD64' } { 'x64' }
     'Arm64' { 'arm64' }
-    default { throw "openspec install: unsupported CPU $_. Install with npm instead: npm install -g @fission-ai/openspec" }
+    default { throw "tspec install: unsupported CPU $_ for Torcho Spec standalone releases" }
   }
-  $asset = "openspec-windows-$arch.exe"
+  $asset = "tspec-windows-$arch.exe"
 
-  $version = if ($env:OPENSPEC_VERSION) { $env:OPENSPEC_VERSION } else { 'latest' }
-  if ($version -ne 'latest' -and -not $version.StartsWith('v')) { $version = "v$version" }
+  $version = if ($env:TSPEC_VERSION) { $env:TSPEC_VERSION } else { 'latest' }
+  if ($version -ne 'latest') {
+    if (-not $version.StartsWith('v')) { $version = "v$version" }
+    if ($version -notmatch '^v\d+\.\d+\.\d+$') {
+      throw "tspec install: not a formal release version: $version; use a stable version like 0.1.0, or leave it out for the latest stable release"
+    }
+  }
   # The binary and SHA256SUMS come from the same place, so a remote plain HTTP
   # source could swap both: only https, or http to this machine. [Uri] parses
   # the host, so http://localhost:80@evil.example/ is evil.example, not loopback.
@@ -40,100 +44,101 @@
     $uri = $null
     if (-not [Uri]::TryCreate($value, 'Absolute', [ref]$uri) -or $uri.UserInfo -or
         -not ($uri.Scheme -eq 'https' -or ($uri.Scheme -eq 'http' -and $uri.IsLoopback))) {
-      throw "openspec install: $label must use https (or http to localhost): $value"
+      throw "tspec install: $label must use https (or http to localhost): $value"
     }
   }
-  $releases = if ($env:OPENSPEC_RELEASES_URL) { $env:OPENSPEC_RELEASES_URL.TrimEnd('/') } else { 'https://github.com/Fission-AI/OpenSpec/releases' }
-  Assert-Source 'OPENSPEC_RELEASES_URL' $releases
-  if ($env:OPENSPEC_DOWNLOAD_URL) { Assert-Source 'OPENSPEC_DOWNLOAD_URL' $env:OPENSPEC_DOWNLOAD_URL }
-  $npmHint = 'Or install with npm (Node.js 22.20.0+): npm install -g @fission-ai/openspec'
-  $dir = if ($env:OPENSPEC_INSTALL_DIR) { $env:OPENSPEC_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'Programs\openspec' }
+  $officialReleases = 'https://github.com/gongshangzheng/torcho-spec/releases'
+  $releases = if ($env:TSPEC_RELEASES_URL) { $env:TSPEC_RELEASES_URL.TrimEnd('/') } else { $officialReleases }
+  Assert-Source 'TSPEC_RELEASES_URL' $releases
+  $releasesUri = [Uri]$releases
+  $releasesLoopback = $releasesUri.IsLoopback -or $releasesUri.Host -in 'localhost', '127.0.0.1', '::1', '[::1]'
+  if (-not $releasesLoopback -and ($releasesUri.Scheme -ne 'https' -or $releasesUri.Host -ne 'github.com' -or
+      $releasesUri.AbsolutePath.TrimEnd('/') -ne '/gongshangzheng/torcho-spec/releases')) {
+    throw "tspec install: TSPEC_RELEASES_URL must point to $officialReleases (or localhost for tests): $releases"
+  }
+  if ($env:TSPEC_DOWNLOAD_URL) {
+    Assert-Source 'TSPEC_DOWNLOAD_URL' $env:TSPEC_DOWNLOAD_URL
+    $downloadUri = [Uri]$env:TSPEC_DOWNLOAD_URL
+    if ($downloadUri.Scheme -ne 'http' -or -not $downloadUri.IsLoopback) {
+      throw "tspec install: TSPEC_DOWNLOAD_URL must use http to localhost: $($env:TSPEC_DOWNLOAD_URL)"
+    }
+  }
+  if ($env:TSPEC_DOWNLOAD_URL -and $version -eq 'latest') {
+    throw "tspec install: loopback fixtures must set TSPEC_VERSION to an exact formal release"
+  }
+  $dir = if ($env:TSPEC_INSTALL_DIR) { $env:TSPEC_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'Programs\tspec' }
   # Absolute, so the user PATH entry works from any directory.
   $dir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($dir)
-  $name = if ($env:OPENSPEC_INSTALL_NAME) { $env:OPENSPEC_INSTALL_NAME } else { 'openspec.exe' }
+  $name = if ($env:TSPEC_INSTALL_NAME) { $env:TSPEC_INSTALL_NAME } else { 'tspec.exe' }
 
   # Staged inside the install dir so the final move is a same-volume rename.
   New-Item -ItemType Directory -Force -Path $dir | Out-Null
   # Copies set aside by an earlier upgrade, once nothing runs them any more.
   Get-ChildItem -Path $dir -Filter "$name.old-*" -ErrorAction SilentlyContinue |
     Remove-Item -Force -ErrorAction SilentlyContinue
-  $tmp = Join-Path $dir ('.openspec-install-' + [Guid]::NewGuid().ToString('N'))
+  $tmp = Join-Path $dir ('.tspec-install-' + [Guid]::NewGuid().ToString('N'))
   New-Item -ItemType Directory -Path $tmp | Out-Null
   try {
     $exe = Join-Path $tmp $asset
     $sums = Join-Path $tmp 'SHA256SUMS'
-    if ($env:OPENSPEC_DOWNLOAD_URL) {
-      $base = $env:OPENSPEC_DOWNLOAD_URL.TrimEnd('/')
+    if ($env:TSPEC_DOWNLOAD_URL) {
+      $base = $env:TSPEC_DOWNLOAD_URL.TrimEnd('/')
     } elseif ($version -ne 'latest') {
       $base = "$releases/download/$version"
     } else {
-      # The newest stable release whose files are all attached. GitHub calls a
-      # release "latest" the moment it is published, minutes before the
-      # Binaries workflow attaches the files (and for good, if that fails), so
-      # "latest" is not trusted. SHA256SUMS is uploaded last: a release that
-      # has it is complete.
+      # Stable tags from this project's release feed, newest first. Pre-release
+      # and scoped tags do not match, and an incomplete newest release is not
+      # replaced by an older one.
       $feed = ''
       try { $feed = (Invoke-WebRequest -UseBasicParsing -Uri "$releases.atom").Content } catch { Write-Verbose "No release feed: $_" }
       $tags = @([regex]::Matches($feed, '/releases/tag/(v\d+\.\d+\.\d+)"') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
-      foreach ($tag in $tags) {
-        try {
-          Invoke-WebRequest -UseBasicParsing -Uri "$releases/download/$tag/SHA256SUMS" -OutFile $sums
-          $version = $tag
-          break
-        } catch {
-          Write-Verbose "$tag is not complete yet: $_"
-        }
-      }
-      if ($version -eq 'latest') { throw "openspec install: found no release with the standalone files at $releases. $npmHint" }
-      if ($tags.Count -gt 0 -and $version -ne $tags[0]) { Write-Host "$($tags[0]) is still being prepared; installing $version." }
+      if ($tags.Count -eq 0) { throw "tspec install: found no stable release at $releases; refusing to install" }
+      $version = $tags[0]
       $base = "$releases/download/$version"
     }
 
     try {
       if (-not (Test-Path $sums)) { Invoke-WebRequest -UseBasicParsing -Uri "$base/SHA256SUMS" -OutFile $sums }
     } catch {
-      throw "openspec install: could not download from ${base}: $($_.Exception.Message). $npmHint"
+      throw "tspec install: release $($version.TrimStart('v')) is missing from $releases or has no standalone files"
     }
 
-    # Releases ship a .zip; v1.15.0 and earlier, the bare .exe.
     $lines = Get-Content $sums
-    $file = $null
-    $expected = $null
-    foreach ($candidate in "$($asset -replace '\.exe$', '.zip')", $asset) {
-      $line = $lines | Where-Object { ($_ -split '\s+')[1] -eq $candidate } | Select-Object -First 1
-      if ($line) { $file = $candidate; $expected = ($line -split '\s+')[0]; break }
-    }
-    if (-not $file) { throw "openspec install: $asset is not listed in SHA256SUMS" }
+    $file = $asset -replace '\.exe$', '.zip'
+    $line = $lines | Where-Object { ($_ -split '\s+')[1] -eq $file } | Select-Object -First 1
+    if (-not $line) { throw "tspec install: $file is not listed in SHA256SUMS for $($version.TrimStart('v'))" }
+    $expected = ($line -split '\s+')[0]
 
-    Write-Host "Downloading $file ($version)..."
+    Write-Host "Downloading $file ($($version.TrimStart('v')))..."
     $download = Join-Path $tmp $file
     try {
       Invoke-WebRequest -UseBasicParsing -Uri "$base/$file" -OutFile $download
     } catch {
-      throw "openspec install: could not download from ${base}: $($_.Exception.Message). $npmHint"
+      throw "tspec install: could not download $base/$file; release $($version.TrimStart('v')) has no $file"
     }
     $actual = (Get-FileHash -Algorithm SHA256 -Path $download).Hash
-    if ($actual -ne $expected) { throw "openspec install: checksum mismatch for $file; refusing to install" }
-    if ($file -ne $asset) {
-      $unpacked = Join-Path $tmp 'unpacked'
-      Expand-Archive -Path $download -DestinationPath $unpacked
-      Move-Item -Path (Join-Path $unpacked 'openspec.exe') -Destination $exe
-    }
+    if ($actual -ne $expected) { throw "tspec install: checksum mismatch for $file; refusing to install" }
+    $unpacked = Join-Path $tmp 'unpacked'
+    Expand-Archive -Path $download -DestinationPath $unpacked
+    Move-Item -Path (Join-Path $unpacked 'tspec.exe') -Destination $exe
 
     $installed = $null
     # A binary that cannot start at all throws instead of setting an exit code.
-    try { $installed = & $exe --version } catch { Write-Verbose "openspec --version failed: $_" }
+    try { $installed = & $exe --version } catch { Write-Verbose "tspec --version failed: $_" }
     if ($LASTEXITCODE -ne 0 -or -not $installed) {
       # Antivirus that distrusts the file deletes it or stops it from starting
       # (#2243), which is not a Windows version problem and should not read as one.
       if (-not (Test-Path -LiteralPath $exe)) {
-        throw "openspec install: $asset was removed before it could run, most likely by your antivirus. $npmHint"
+        throw "tspec install: $asset was removed before it could run, most likely by your antivirus"
       }
-      throw "openspec install: the downloaded $asset does not run on this machine. It needs Windows 10 or later; on those, your antivirus may be blocking it. $npmHint"
+      throw "tspec install: the downloaded $asset does not run on this machine. It needs Windows 10 or later; on those, your antivirus may be blocking it"
+    }
+    if ($installed -ne $version.TrimStart('v')) {
+      throw "tspec install: downloaded $asset reports version $installed, expected $($version.TrimStart('v'))"
     }
 
     $target = Join-Path $dir $name
-    # Windows cannot overwrite a running exe, and `openspec install` runs this
+    # Windows cannot overwrite a running exe, and `tspec install` runs this
     # from the very exe it replaces. Renaming a running exe is allowed, so the
     # old copy moves aside: deleted now, or by the next install if still running.
     $old = $null
@@ -150,13 +155,13 @@
       } catch {
         if ($attempt -lt 10) { Start-Sleep -Milliseconds 500; continue }
         if ($old) { Rename-Item -Path $old -NewName $name -ErrorAction SilentlyContinue }
-        throw "openspec install: could not install to ${target}: $($_.Exception.Message)"
+        throw "tspec install: could not install to ${target}: $($_.Exception.Message)"
       }
     }
     if ($old) { Remove-Item -Force -Path $old -ErrorAction SilentlyContinue }
     # Clear any "downloaded from the internet" mark so Windows does not block it.
     Unblock-File -Path $target -ErrorAction SilentlyContinue
-    Write-Host "Installed openspec $installed to $target"
+    Write-Host "Installed tspec $installed to $target"
   } finally {
     Remove-Item -Recurse -Force -Path $tmp -ErrorAction SilentlyContinue
   }
@@ -172,10 +177,10 @@
     if ($entries -notcontains $dir) {
       $key.SetValue('Path', (($entries + $dir) -join ';'), [Microsoft.Win32.RegistryValueKind]::ExpandString)
       # Setting any user variable broadcasts the change, so new terminals see it.
-      [Environment]::SetEnvironmentVariable('OPENSPEC_INSTALL_PATH_CHANGED', '1', 'User')
-      [Environment]::SetEnvironmentVariable('OPENSPEC_INSTALL_PATH_CHANGED', $null, 'User')
+      [Environment]::SetEnvironmentVariable('TSPEC_INSTALL_PATH_CHANGED', '1', 'User')
+      [Environment]::SetEnvironmentVariable('TSPEC_INSTALL_PATH_CHANGED', $null, 'User')
       $env:Path = "$env:Path;$dir"
-      Write-Host "Added $dir to your user PATH. Open a new terminal to use openspec everywhere."
+      Write-Host "Added $dir to your user PATH. Open a new terminal to use tspec everywhere."
     }
   } finally {
     $key.Close()
