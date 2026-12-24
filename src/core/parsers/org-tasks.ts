@@ -1,3 +1,8 @@
+import {
+  isValidTaskSlug,
+  parseOrgHeadlineTags,
+  resolveOrgTaskDependencyValue,
+} from '../org-task-dependencies.js';
 import { orgTaskPosition } from '../org-task-identity.js';
 import { OrgDocument, type Heading } from './org-structure.js';
 
@@ -54,11 +59,13 @@ export type OrgTaskState = (typeof ORG_TASK_STATES)[number];
 
 export interface OrgTask {
   id: string;
+  handle?: string;
   title: string;
   state: OrgTaskState;
   position?: string;
   parentId?: string;
   dependencies: string[];
+  tags?: string[];
   files?: string[];
   resources?: string[];
   driver?: string;
@@ -907,11 +914,20 @@ export function parseOrgTasksDocument(
       const taskEnd = clampEnd(heading.end);
       const { start, directEnd, planningEndLine, properties, propertyDrawer, continuations } = readTaskBody(heading);
       const line = heading.index + 1;
+      const { title: taskTitle, tags } = parseOrgHeadlineTags(match[2] ?? '', sourcePath, line);
       if (properties.has('TASK_ID')) {
         throw new OrgTaskParseError(sourcePath, line, `legacy TASK_ID property is not supported in ${taskModel}; use :ID:`);
       }
       const id = properties.get(identityKey);
       if (!id) throw new OrgTaskParseError(sourcePath, line, `${match[1]} heading is missing ${identityKey}`);
+      const handleProperty = properties.get('HANDLE');
+      if (handleProperty !== undefined && !isValidTaskSlug(handleProperty)) {
+        throw new OrgTaskParseError(
+          sourcePath,
+          line,
+          `invalid :HANDLE: value '${handleProperty}' in task ${id}: expected a slug`
+        );
+      }
       const previous = taskById.get(id);
       if (previous) {
         throw new OrgTaskParseError(sourcePath, line, `duplicate ${identityKey} ${id} (first defined at line ${previous.line})`);
@@ -919,7 +935,8 @@ export function parseOrgTasksDocument(
 
       const task: OrgTask = {
         id,
-        title: match[2] ?? '',
+        ...(handleProperty ? { handle: handleProperty } : {}),
+        title: taskTitle,
         state: match[1] as OrgTaskState,
         position,
         ...(parentId !== undefined ? { parentId } : {}),
@@ -931,6 +948,7 @@ export function parseOrgTasksDocument(
               .filter(Boolean)
           ),
         ],
+        tags,
         line,
         description: readOrgTaskDirectBody(lines, { startLine: start, endLine: directEnd }),
         criteria: '',
@@ -1069,6 +1087,38 @@ export function parseOrgTasksDocument(
   }
 
   visit(doc.roots);
+
+  const tasksByHandle = new Map<string, string>();
+  for (const { task } of tasks) {
+    if (!task.handle) continue;
+    const previousTaskId = tasksByHandle.get(task.handle);
+    if (previousTaskId) {
+      throw new OrgTaskParseError(
+        sourcePath,
+        task.line,
+        `duplicate :HANDLE: ${task.handle} in task ${task.id} (first assigned to task ${previousTaskId})`
+      );
+    }
+    tasksByHandle.set(task.handle, task.id);
+  }
+
+  const tasksById = new Map(tasks.map(({ task }) => [task.id, task]));
+  const dependencyHandleTasks = new Map(
+    tasks.flatMap(({ task }) => (task.handle ? [[task.handle, task] as const] : []))
+  );
+  for (const { task } of tasks) {
+    for (const dependency of task.dependencies) {
+      try {
+        resolveOrgTaskDependencyValue(dependency, tasksById, dependencyHandleTasks);
+      } catch (error) {
+        throw new OrgTaskParseError(
+          sourcePath,
+          task.line,
+          error instanceof Error ? error.message : String(error)
+        );
+      }
+    }
+  }
 
   return {
     sourcePath,

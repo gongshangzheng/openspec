@@ -21,6 +21,10 @@ import {
 } from './org-task-graph-store.js';
 import { normalizeOrgTaskDispatchPath } from './org-task-dispatch.js';
 import {
+  buildOrgTaskDependencyDeclarations,
+  type OrgTaskDependencyDeclaration,
+} from './org-task-dependencies.js';
+import {
   parseOrgTasksDocument,
   type OrgTaskModel,
   type OrgTaskState,
@@ -36,14 +40,16 @@ export interface OrgTaskGraphOwnershipEdge {
 export interface OrgTaskGraphDependencyEdge {
   fromTaskId: string;
   toTaskId: string;
-  kind: 'depends_on' | 'parent' | 'revisits';
+  kind: 'depends_on' | 'parent' | 'revisits' | 'tag_depends_on';
   resolved: boolean;
+  declaration?: string;
   fromRole: OrgTaskExecutionRole;
   toRole?: OrgTaskExecutionRole;
 }
 
 export interface OrgTaskGraphNode {
   id: string;
+  handle?: string;
   position: string;
   title: string;
   level: number;
@@ -57,6 +63,7 @@ export interface OrgTaskGraphNode {
   ancestorIds: string[];
   childIds: string[];
   descendantLeafIds: string[];
+  tags?: string[];
   dependencies: string[];
   entry: OrgTaskEntryState;
   delivery: PersistedOrgTaskDeliveryState;
@@ -79,6 +86,7 @@ export interface OrgTaskGraph {
   leafIds: string[];
   ownership: OrgTaskGraphOwnershipEdge[];
   edges: OrgTaskGraphDependencyEdge[];
+  dependencyDeclarations: OrgTaskDependencyDeclaration[];
   summary: OrgTaskSubtreeSummary;
   cycleEdges: OrgTaskExecutionCycleEdge[];
   diagnostics: OrgTaskExecutionDiagnostic[];
@@ -180,6 +188,8 @@ function projectNode(
     ancestorIds: [...persistedNode.ancestorIds],
     childIds: [...persistedNode.childIds],
     descendantLeafIds: [...persistedNode.descendantLeafIds],
+    ...(structure.task.handle ? { handle: structure.task.handle } : {}),
+    ...(structure.task.tags ? { tags: [...structure.task.tags] } : {}),
     dependencies: [...persistedNode.entry.ownDependencies],
     entry: cloneEntryState(persistedNode.entry),
     delivery: cloneDeliveryState(persistedNode.delivery),
@@ -205,6 +215,7 @@ export function projectOrgTaskGraph(
   doc: OrgTasksDocument,
   options: ProjectOrgTaskGraphOptions = {}
 ): OrgTaskGraph {
+  const dependencyDeclarations = buildOrgTaskDependencyDeclarations(doc).declarations;
   const persisted =
     options.persistedGraph ??
     buildPersistedOrgTaskGraph(doc, {
@@ -223,20 +234,6 @@ export function projectOrgTaskGraph(
   );
 
   const nodes = persisted.nodes.map((node) => projectNode(node, doc, taskById));
-  if (doc.taskModel === 'workflow-v1') {
-    const byId = new Map(nodes.map((node) => [node.id, node]));
-    for (const node of nodes) {
-      if (node.kind !== 'join') continue;
-      const branches = node.dependencies.map((id) => byId.get(id));
-      const satisfied = node.joinMode === 'best_of_n'
-        ? branches.some((branch) => branch?.state === 'DONE' && branch.delivery.delivered)
-        : branches.length > 0 && branches.every((branch) => branch?.state === 'DONE' || branch?.state === 'CANCELLED');
-      if (satisfied) {
-        node.entry.blockedBy = node.entry.blockedBy.filter((blocker) => blocker.inherited || blocker.reason === 'cycle' || !node.dependencies.includes(blocker.dependencyId));
-        node.entry.ready = node.entry.blockedBy.length === 0 && !persisted.diagnostics.some((diagnostic) => diagnostic.code === 'dependency_cycle' && diagnostic.taskIds.includes(node.id));
-      }
-    }
-  }
   const rootIds: string[] = [];
   const parentIds: string[] = [];
   const leafIds: string[] = [];
@@ -259,22 +256,31 @@ export function projectOrgTaskGraph(
     }
   }
 
-  const edges: OrgTaskGraphDependencyEdge[] = persisted.edges.map((edge) => {
-    const fromRole = roleById.get(edge.fromTaskId);
+  const nodeById = new Map(nodes.map((node) => [node.id, node]));
+  const edges: OrgTaskGraphDependencyEdge[] = dependencyDeclarations.flatMap((declaration) => {
+    const fromRole = roleById.get(declaration.sourceTaskId);
     if (!fromRole) {
       throw new Error(
-        `Persisted graph edge references unknown source task '${edge.fromTaskId}' in '${doc.sourcePath}'.`
+        `Dependency declaration references unknown source task '${declaration.sourceTaskId}' in '${doc.sourcePath}'.`
       );
     }
-    const toRole = edge.resolved ? roleById.get(edge.toTaskId) : undefined;
-    return {
-      fromTaskId: edge.fromTaskId,
-      toTaskId: edge.toTaskId,
-      kind: 'depends_on',
-      resolved: edge.resolved,
-      fromRole,
-      ...(toRole !== undefined ? { toRole } : {}),
-    };
+    const targets = declaration.type === 'tag'
+      ? declaration.memberIds
+      : declaration.targetId
+        ? [declaration.targetId]
+        : [declaration.declaration];
+    return targets.map((toTaskId) => {
+      const toRole = roleById.get(toTaskId);
+      return {
+        fromTaskId: declaration.sourceTaskId,
+        toTaskId,
+        kind: declaration.type === 'tag' ? 'tag_depends_on' : 'depends_on',
+        resolved: nodeById.has(toTaskId),
+        declaration: declaration.declaration,
+        fromRole,
+        ...(toRole !== undefined ? { toRole } : {}),
+      };
+    });
   });
 
   if (doc.taskModel === 'workflow-v1') {
@@ -300,6 +306,7 @@ export function projectOrgTaskGraph(
     leafIds,
     ownership,
     edges,
+    dependencyDeclarations,
     summary: { ...persisted.summary },
     cycleEdges: persisted.cycleEdges.map(cloneCycleEdge),
     diagnostics: persisted.diagnostics.map(cloneDiagnostic),
@@ -318,6 +325,81 @@ export function buildOrgTaskGraphFromContent(
     sourcePath,
     sourceSha256: computeOrgTaskSourceSha256(Buffer.from(content, 'utf-8')),
   });
+}
+
+export interface OrgTaskGraphDependencyProjection extends OrgTaskDependencyDeclaration {
+  sourcePosition: string;
+  visibleMemberIds: string[];
+  hasHiddenMembers: boolean;
+  satisfied: boolean;
+}
+
+export interface OrgTaskDependencyReverseReference {
+  targetId: string;
+  direct: OrgTaskGraphDependencyProjection[];
+  viaTags: OrgTaskGraphDependencyProjection[];
+}
+
+export interface OrgTaskDependencyGraphIndex {
+  forward: OrgTaskGraphDependencyProjection[];
+  reverse: OrgTaskDependencyReverseReference[];
+}
+
+function projectDependencyDeclaration(
+  declaration: OrgTaskDependencyDeclaration,
+  graph: OrgTaskGraph,
+  visibleTaskIds?: ReadonlySet<string>
+): OrgTaskGraphDependencyProjection {
+  const byId = new Map(graph.nodes.map((node) => [node.id, node]));
+  const source = byId.get(declaration.sourceTaskId)!;
+  const visible = visibleTaskIds ?? new Set(graph.nodes.map((node) => node.id));
+  const visibleMemberIds = declaration.memberIds.filter((memberId) => visible.has(memberId));
+  const memberIds = declaration.type === 'direct' && declaration.targetId !== undefined
+    ? [declaration.targetId]
+    : declaration.memberIds;
+  return {
+    ...declaration,
+    ...(declaration.type === 'direct' && !visible.has(declaration.targetId ?? '')
+      ? { targetId: undefined }
+      : {}),
+    sourcePosition: source.position,
+    visibleMemberIds,
+    hasHiddenMembers: memberIds.some((memberId) => !visible.has(memberId)),
+    satisfied: memberIds.length > 0 && memberIds.every(
+      (memberId) => byId.get(memberId)?.delivery.closed === true
+    ),
+  };
+}
+
+export function projectOrgTaskDependencyIndex(
+  graph: OrgTaskGraph,
+  visibleTaskIds?: ReadonlySet<string>
+): OrgTaskDependencyGraphIndex {
+  const visible = visibleTaskIds ?? new Set(graph.nodes.map((node) => node.id));
+  const forward = graph.dependencyDeclarations
+    .filter((declaration) => visible.has(declaration.sourceTaskId))
+    .map((declaration) => projectDependencyDeclaration(declaration, graph, visible));
+
+  const reverse: OrgTaskDependencyReverseReference[] = [];
+  for (const targetId of graph.nodes
+    .map((node) => node.id)
+    .filter((nodeId) => visible.has(nodeId))) {
+    const direct: OrgTaskGraphDependencyProjection[] = [];
+    const viaTags: OrgTaskGraphDependencyProjection[] = [];
+    for (const declaration of forward) {
+      const referencesTarget = declaration.type === 'direct'
+        ? declaration.targetId === targetId
+        : declaration.memberIds.includes(targetId);
+      if (!referencesTarget) continue;
+      const projected = projectDependencyDeclaration(declaration, graph, visible);
+      if (declaration.type === 'direct') direct.push(projected);
+      else viaTags.push(projected);
+    }
+    if (direct.length > 0 || viaTags.length > 0) {
+      reverse.push({ targetId, direct, viaTags });
+    }
+  }
+  return { forward, reverse };
 }
 
 /**
@@ -381,6 +463,7 @@ export interface OrgTaskRunnableCandidate {
   driver?: string;
   kind?: OrgTaskGraphNode['kind'];
   dependencies?: string[];
+  dependencyIds?: string[];
 }
 
 export interface OrgTaskRunnableBlocker {
@@ -425,6 +508,7 @@ function toRunnableCandidate(node: OrgTaskGraphNode): OrgTaskRunnableCandidate {
     ...(node.resources !== undefined ? { resources: [...node.resources] } : {}),
     ...(node.driver !== undefined ? { driver: node.driver } : {}),
     ...(node.kind !== undefined ? { kind: node.kind, dependencies: node.dependencies } : {}),
+    dependencyIds: [...node.entry.effectiveDependencies],
   };
 }
 
@@ -458,6 +542,11 @@ function buildBlockedCandidate(
       inheritedAncestors.add(
         source ? `${source.position} (id:${source.id})` : `id:${blocker.sourceTaskId}`
       );
+    }
+
+    if (blocker.reason === 'empty_tag') {
+      incomplete.add(`${blocker.dependencyId} (empty tag)`);
+      continue;
     }
 
     if (blocker.reason === 'unknown' || !dep) {
@@ -672,7 +761,12 @@ export function groupOrgTaskWaves(
   for (const task of ordered) {
     const claims = buildOrgTaskWaveClaims(task, platform);
     const current = packed[packed.length - 1];
-    if (current && current.claims.every((existing) => !orgTaskWaveClaimsConflict(existing, claims)) && current.tasks.every((existing) => !(task.kind === 'join' && task.dependencies?.includes(existing.orgId)) && !(existing.kind === 'join' && existing.dependencies?.includes(task.orgId)))) {
+    const taskDependencyIds = task.dependencyIds ?? task.dependencies ?? [];
+    if (current && current.claims.every((existing) => !orgTaskWaveClaimsConflict(existing, claims)) && current.tasks.every((existing) => {
+      const existingDependencyIds = existing.dependencyIds ?? existing.dependencies ?? [];
+      return !(task.kind === 'join' && taskDependencyIds.includes(existing.orgId)) &&
+        !(existing.kind === 'join' && existingDependencyIds.includes(task.orgId));
+    })) {
       current.tasks.push(task);
       current.claims.push(claims);
       continue;

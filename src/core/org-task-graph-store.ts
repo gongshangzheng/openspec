@@ -26,6 +26,7 @@ import {
   type OrgTaskExecutionVertexRef,
   type OrgTaskSubtreeSummary,
 } from './org-task-execution.js';
+import { buildOrgTaskDependencyDeclarations } from './org-task-dependencies.js';
 import {
   ORG_TASK_MODEL_LEAF_V1,
   ORG_TASK_STATES,
@@ -38,7 +39,7 @@ import {
 const fs = nodeFs.promises;
 
 export const ORG_TASK_GRAPH_FILENAME = 'task-graph.json';
-export const ORG_TASK_GRAPH_FORMAT_VERSION = 1 as const;
+export const ORG_TASK_GRAPH_FORMAT_VERSION = 2 as const;
 
 const TRANSIENT_RENAME_DELAYS_MS = [15, 30, 60, 120] as const;
 
@@ -46,6 +47,7 @@ const VALID_TASK_STATES = new Set<OrgTaskState>(ORG_TASK_STATES);
 const VALID_ROLES = new Set<OrgTaskExecutionRole>(['leaf', 'parent']);
 const VALID_ENTRY_BLOCK_REASONS = new Set<OrgTaskEntryBlockReason>([
   'unknown',
+  'empty_tag',
   'not_delivered',
   'cancelled',
   'aborted',
@@ -73,6 +75,7 @@ const VALID_EVIDENCE_STATUSES = new Set<OrgTaskEvidenceStatus>([
 const VALID_EVIDENCE_RESULTS = new Set<OrgTaskEvidenceResult>(ORG_TASK_EVIDENCE_RESULTS);
 const VALID_EDGE_KINDS = new Set<OrgTaskExecutionEdgeKind>([
   'depends_on',
+  'tag_depends_on',
   'inherited_entry',
   'entry_gate',
   'child_delivery',
@@ -121,6 +124,15 @@ export interface PersistedOrgTaskExplicitEdge {
   resolved: boolean;
 }
 
+export interface PersistedOrgTaskDependencyDeclaration {
+  sourceTaskId: string;
+  declaration: string;
+  type: 'direct' | 'tag';
+  targetId?: string;
+  tagSlug?: string;
+  memberIds: string[];
+}
+
 export interface PersistedOrgTaskGraph {
   formatVersion: typeof ORG_TASK_GRAPH_FORMAT_VERSION;
   taskModel: OrgTaskModel;
@@ -128,6 +140,7 @@ export interface PersistedOrgTaskGraph {
   sourceSha256: string;
   nodes: PersistedOrgTaskNode[];
   edges: PersistedOrgTaskExplicitEdge[];
+  dependencyDeclarations: PersistedOrgTaskDependencyDeclaration[];
   summary: OrgTaskSubtreeSummary;
   cycleEdges: OrgTaskExecutionCycleEdge[];
   diagnostics: OrgTaskExecutionDiagnostic[];
@@ -695,16 +708,17 @@ export function buildPersistedOrgTaskGraph(
 ): PersistedOrgTaskGraph {
   const execution = options.execution ?? evaluateOrgTaskExecution(doc);
   const nodes = execution.nodes.map(toPersistedNode);
+  const dependencyDeclarations = buildOrgTaskDependencyDeclarations(doc).declarations;
   const edges: PersistedOrgTaskExplicitEdge[] = [];
-  for (const node of execution.nodes) {
-    for (const depId of node.entry.ownDependencies) {
+  for (const declaration of dependencyDeclarations) {
+    if (declaration.type !== 'direct') continue;
+    const toTaskId = declaration.targetId ?? declaration.declaration;
       edges.push({
-        fromTaskId: node.taskId,
-        toTaskId: depId,
+        fromTaskId: declaration.sourceTaskId,
+        toTaskId,
         kind: 'depends_on',
-        resolved: execution.byId.has(depId),
+        resolved: execution.byId.has(toTaskId),
       });
-    }
   }
   return {
     formatVersion: ORG_TASK_GRAPH_FORMAT_VERSION,
@@ -713,6 +727,14 @@ export function buildPersistedOrgTaskGraph(
     sourceSha256: options.sourceSha256,
     nodes,
     edges,
+    dependencyDeclarations: dependencyDeclarations.map((declaration) => ({
+      sourceTaskId: declaration.sourceTaskId,
+      declaration: declaration.declaration,
+      type: declaration.type,
+      targetId: declaration.targetId,
+      tagSlug: declaration.tagSlug,
+      memberIds: [...declaration.memberIds],
+    })),
     summary: { ...execution.summary },
     cycleEdges: execution.cycleEdges.map(cloneCycleEdge),
     diagnostics: execution.diagnostics.map(cloneDiagnostic),
@@ -782,6 +804,7 @@ export function validatePersistedOrgTaskGraph(
   if (
     !Array.isArray(parsed.nodes) ||
     !Array.isArray(parsed.edges) ||
+    !Array.isArray(parsed.dependencyDeclarations) ||
     !validateSummary(parsed.summary, 'root') ||
     !Array.isArray(parsed.cycleEdges) ||
     !Array.isArray(parsed.diagnostics)
@@ -840,6 +863,36 @@ export function validatePersistedOrgTaskGraph(
           `Node '${node.taskId}' references missing undelivered child '${undeliveredId}'.`
         );
       }
+    }
+  }
+
+  for (const rawDeclaration of parsed.dependencyDeclarations) {
+    if (
+      !isPlainRecord(rawDeclaration) ||
+      !isNonEmptyString(rawDeclaration.sourceTaskId) ||
+      !nodeById.has(rawDeclaration.sourceTaskId) ||
+      !isNonEmptyString(rawDeclaration.declaration) ||
+      (rawDeclaration.type !== 'direct' && rawDeclaration.type !== 'tag') ||
+      !isStringArray(rawDeclaration.memberIds)
+    ) {
+      return invalid('invalid_structure', 'Invalid task graph dependency declaration.');
+    }
+    if (rawDeclaration.type === 'tag') {
+      if (!isNonEmptyString(rawDeclaration.tagSlug) || rawDeclaration.targetId !== undefined) {
+        return invalid('invalid_structure', 'Invalid tag dependency declaration.');
+      }
+    } else if (
+      rawDeclaration.tagSlug !== undefined ||
+      (rawDeclaration.targetId !== undefined && !isNonEmptyString(rawDeclaration.targetId))
+    ) {
+      return invalid('invalid_structure', 'Invalid direct dependency declaration.');
+    }
+    if (
+      rawDeclaration.memberIds.some((memberId) => !nodeById.has(memberId)) ||
+      (rawDeclaration.type === 'tag' &&
+        new Set(rawDeclaration.memberIds).size !== rawDeclaration.memberIds.length)
+    ) {
+      return invalid('invalid_structure', 'Invalid dependency declaration members.');
     }
   }
 

@@ -30,6 +30,9 @@ function uniqueShortIds(tasks: readonly OrgTask[]): Map<string, string> {
 
 export function indexOrgTasks(tasks: readonly OrgTask[]) {
   const byId = new Map(tasks.map((task) => [task.id, task]));
+  const byHandle = new Map(
+    tasks.flatMap((task) => (task.handle ? [[task.handle, task] as const] : []))
+  );
   const byPosition = new Map(tasks.flatMap((task) =>
     task.position === undefined ? [] : [[task.position, task] as const]
   ));
@@ -53,6 +56,12 @@ export function indexOrgTasks(tasks: readonly OrgTask[]) {
   };
 
   const resolveSelector = (selector: string): OrgTaskSelectorResolution => {
+    if (selector.startsWith('task:')) {
+      const handle = selector.slice(5);
+      const exact = byHandle.get(handle);
+      if (exact) return { status: 'found', task: exact };
+      return { status: 'not_found' };
+    }
     if (selector.startsWith('id:')) {
       const value = selector.slice(3);
       const exact = byId.get(value);

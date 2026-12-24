@@ -7,6 +7,9 @@ import {
   type PendingDecision,
 } from './change-decisions.js';
 import {
+  buildOrgTaskDependencyDeclarations,
+} from './org-task-dependencies.js';
+import {
   evaluateOrgTaskEvidence,
   hasValidOrgTaskCancellation,
   type OrgTaskEvidenceEvaluation,
@@ -27,6 +30,7 @@ export type OrgTaskExecutionRole = 'leaf' | 'parent';
 
 export type OrgTaskEntryBlockReason =
   | 'unknown'
+  | 'empty_tag'
   | 'not_delivered'
   | 'cancelled'
   | 'aborted'
@@ -79,6 +83,7 @@ export type OrgTaskExecutionPhase = 'entry' | 'delivery';
 
 export type OrgTaskExecutionEdgeKind =
   | 'depends_on'
+  | 'tag_depends_on'
   | 'inherited_entry'
   | 'entry_gate'
   | 'child_delivery';
@@ -364,6 +369,13 @@ export function evaluateOrgTaskExecution(doc: OrgTasksDocument): OrgTaskExecutio
   const hasDeliveredBranch = new Uint8Array(taskCount);
   const remaining = new Int32Array(vertexCount);
   const danglingDiagnostics: OrgTaskDanglingDependencyDiagnostic[] = [];
+  const dependencyIndex = buildOrgTaskDependencyDeclarations(doc);
+  const declarationsByTaskId = new Map<string, typeof dependencyIndex.declarations>();
+  for (const declaration of dependencyIndex.declarations) {
+    const entries = declarationsByTaskId.get(declaration.sourceTaskId) ?? [];
+    entries.push(declaration);
+    declarationsByTaskId.set(declaration.sourceTaskId, entries);
+  }
 
   const addPrereq = (from: number, to: number, kind: OrgTaskExecutionEdgeKind) => {
     prereqs[from].push({ to, kind });
@@ -383,11 +395,16 @@ export function evaluateOrgTaskExecution(doc: OrgTasksDocument): OrgTaskExecutio
       }
     }
 
+    const taskDeclarations = declarationsByTaskId.get(task.id) ?? [];
     const isBestOfNJoin =
       isWorkflowV1 && task.kind === 'join' && task.joinMode === 'best_of_n';
     if (isBestOfNJoin) {
       bestOfNJoinIdxSet.add(i);
-      remaining[entryV]++;
+      const hasResolvedDirectBranch = taskDeclarations.some(
+        (declaration) => declaration.type === 'direct' && declaration.targetId !== undefined
+      );
+      const hasTagConstraint = taskDeclarations.some((declaration) => declaration.type === 'tag');
+      if (hasResolvedDirectBranch || !hasTagConstraint) remaining[entryV]++;
     } else if (
       isWorkflowV1 &&
       task.kind === 'join' &&
@@ -396,12 +413,24 @@ export function evaluateOrgTaskExecution(doc: OrgTasksDocument): OrgTaskExecutio
       remaining[entryV]++;
     }
 
-    for (const depId of task.dependencies) {
+    for (const declaration of taskDeclarations) {
+      if (declaration.type === 'tag') {
+        if (declaration.memberIds.length === 0) {
+          remaining[entryV]++;
+          continue;
+        }
+        for (const memberId of declaration.memberIds) {
+          const depIdx = indexById.get(memberId)!;
+          addPrereq(entryV, 2 * depIdx + 1, 'tag_depends_on');
+        }
+        continue;
+      }
+      const depId = declaration.targetId ?? declaration.declaration;
       const depIdx = indexById.get(depId);
       if (depIdx !== undefined) {
         if (isBestOfNJoin) {
-          // Keep depends_on edge in prereqs for cycle diagnostics while gating
-          // entry satisfaction on any single delivered branch.
+          // Keep the direct edge visible to cycle diagnostics; best-of-n satisfaction
+          // is settled separately after queue evaluation.
           prereqs[entryV].push({ to: 2 * depIdx + 1, kind: 'depends_on' });
           bestOfNDependents[2 * depIdx + 1].push(entryV);
         } else {
@@ -411,12 +440,12 @@ export function evaluateOrgTaskExecution(doc: OrgTasksDocument): OrgTaskExecutio
         if (!isBestOfNJoin) remaining[entryV]++;
         danglingDiagnostics.push({
           code: 'dangling_dependency',
-          key: JSON.stringify(['dangling_dependency', task.id, depId]),
+          key: JSON.stringify(['dangling_dependency', task.id, declaration.declaration]),
           taskId: task.id,
           position: task.position ?? '',
           line: task.line,
-          dependencyId: depId,
-          message: `Task ${task.position ?? ''} (id:${task.id}, line ${task.line}) depends on unknown task id:${depId}`,
+          dependencyId: declaration.declaration,
+          message: `Task ${task.position ?? ''} (id:${task.id}, line ${task.line}) depends on unknown task id:${declaration.declaration}`,
         });
       }
     }
@@ -617,29 +646,50 @@ export function evaluateOrgTaskExecution(doc: OrgTasksDocument): OrgTaskExecutio
     const entryReady = satisfied[2 * i] === 1;
     const effectiveDepSet = new Set<string>();
     const blockedBy: OrgTaskEntryBlocker[] = [];
+    const blockedKeys = new Set<string>();
     for (const sourceIdx of [...ancestorIndicesByIdx[i], i]) {
       const sourceTask = structures[sourceIdx].task;
-      for (const depId of sourceTask.dependencies) {
-        effectiveDepSet.add(depId);
-        if (entryReady && sourceIdx === i && bestOfNJoinIdxSet.has(i)) continue;
-        const depIdx = indexById.get(depId);
-        if (depIdx !== undefined && satisfied[2 * depIdx + 1] === 1) continue;
-        const reason: OrgTaskEntryBlockReason =
-          depIdx === undefined
-            ? 'unknown'
-            : cycleVertexSet.has(2 * depIdx + 1)
-              ? 'cycle'
-              : hasAbortedLeaf(depIdx)
-                ? 'aborted'
-              : childIndices[depIdx].length === 0 && structures[depIdx].task.state === 'CANCELLED'
-                ? 'cancelled'
-                : 'not_delivered';
-        blockedBy.push({
-          dependencyId: depId,
-          sourceTaskId: sourceTask.id,
-          inherited: sourceIdx !== i,
-          reason,
-        });
+      for (const declaration of declarationsByTaskId.get(sourceTask.id) ?? []) {
+        const isEmptyTag = declaration.type === 'tag' && declaration.memberIds.length === 0;
+        const unresolvedDirect =
+          declaration.type === 'direct' && declaration.targetId === undefined;
+        const targetIds = isEmptyTag || unresolvedDirect
+          ? [declaration.declaration]
+          : declaration.type === 'tag'
+            ? declaration.memberIds
+            : [declaration.targetId!];
+        for (const depId of targetIds) {
+          effectiveDepSet.add(depId);
+          const blockerKey = `${sourceTask.id}\0${depId}`;
+          if (blockedKeys.has(blockerKey)) continue;
+          if (
+            sourceIdx === i &&
+            bestOfNJoinIdxSet.has(i) &&
+            declaration.type === 'direct'
+          ) continue;
+          const depIdx = indexById.get(depId);
+          if (depIdx !== undefined && satisfied[2 * depIdx + 1] === 1) continue;
+          const reason: OrgTaskEntryBlockReason =
+            isEmptyTag
+              ? 'empty_tag'
+              : depIdx === undefined
+                ? 'unknown'
+                : cycleVertexSet.has(2 * depIdx + 1)
+                  ? 'cycle'
+                  : hasAbortedLeaf(depIdx)
+                    ? 'aborted'
+                    : childIndices[depIdx].length === 0 &&
+                        structures[depIdx].task.state === 'CANCELLED'
+                      ? 'cancelled'
+                      : 'not_delivered';
+          blockedBy.push({
+            dependencyId: depId,
+            sourceTaskId: sourceTask.id,
+            inherited: sourceIdx !== i,
+            reason,
+          });
+          blockedKeys.add(blockerKey);
+        }
       }
     }
 
@@ -1302,10 +1352,19 @@ export function startBestOfNJoinOrgTask(
     );
   }
 
-  const winnerBranchIds = task.dependencies.filter(
+  const directBranchIds = [
+    ...new Set(
+      buildOrgTaskDependencyDeclarations(doc)
+        .bySourceTaskId.get(task.id)
+        ?.filter((declaration) => declaration.type === 'direct' && declaration.targetId !== undefined)
+        .map((declaration) => declaration.targetId!) ?? []
+    ),
+  ];
+  const winnerBranchIds = directBranchIds.filter(
     (depId) => execution.byId.get(depId)?.delivery.delivered === true
   );
-  if (!node.entry.ready || winnerBranchIds.length === 0) {
+  const requiresDirectWinner = directBranchIds.length > 0;
+  if (!node.entry.ready || (requiresDirectWinner && winnerBranchIds.length === 0)) {
     throw new OrgTaskWorkflowExecutionError(
       `best_of_n join task '${taskId}' is not ready: no branch is validly delivered.`,
       'join_not_ready',
@@ -1314,7 +1373,7 @@ export function startBestOfNJoinOrgTask(
   }
 
   const winnerLeafIds = collectSubtreeLeafIds(execution, winnerBranchIds);
-  const otherBranchIds = task.dependencies.filter((depId) => !winnerBranchIds.includes(depId));
+  const otherBranchIds = directBranchIds.filter((depId) => !winnerBranchIds.includes(depId));
   const otherLeafIds = collectSubtreeLeafIds(execution, otherBranchIds);
   const toCancel = doc.tasks.filter(
     (item) =>

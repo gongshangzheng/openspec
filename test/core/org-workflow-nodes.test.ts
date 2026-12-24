@@ -24,7 +24,12 @@ import {
   startBestOfNJoinOrgTask,
   suspendOrgDecisionTask,
 } from '../../src/core/org-task-execution.js';
-import { buildOrgTaskGraphFromContent, projectOrgTaskGraph, selectRunnableOrgTasks } from '../../src/core/org-task-graph.js';
+import {
+  buildOrgTaskGraphFromContent,
+  groupOrgTaskWaves,
+  projectOrgTaskGraph,
+  selectRunnableOrgTasks,
+} from '../../src/core/org-task-graph.js';
 import { computeOrgTaskGraphWaves } from '../../src/core/org-task-graph-waves.js';
 import {
   parseOrgTasksDocument,
@@ -744,5 +749,341 @@ describe('workflow-v1 revision loops and join barriers', () => {
     expect(closedWaves.byTaskId.get('br-a')?.wave).toBe(0);
     expect(closedWaves.byTaskId.get('br-b')?.wave).toBe(0);
     expect(closedWaves.byTaskId.get('join-all')?.wave).toBe(1);
+  });
+
+  it('requires every tag member before a pure-tag best-of-n join starts', () => {
+    const branchCriteria = '- Branch delivered';
+    const joinCriteria = '- Join started';
+    const deliveredEvidence = evidenceBlock({
+      result: 'pass',
+      criteria: branchCriteria,
+      summary: 'A delivered',
+    });
+    const doc = workflowDoc([
+      '* DONE Branch A :pool:',
+      ':PROPERTIES:',
+      ':ID: branch-a',
+      ':END:',
+      '*** Acceptance Criteria',
+      branchCriteria,
+      ...deliveredEvidence,
+      '* TODO Branch B :pool:',
+      ':PROPERTIES:',
+      ':ID: branch-b',
+      ':END:',
+      '*** Acceptance Criteria',
+      branchCriteria,
+      '* TODO Join pool',
+      ':PROPERTIES:',
+      ':ID: join-pool',
+      ':KIND: join',
+      ':JOIN_MODE: best_of_n',
+      ':DEPENDS_ON: tag:pool',
+      ':END:',
+      '*** Acceptance Criteria',
+      joinCriteria,
+    ]);
+    const node = evaluateOrgTaskExecution(doc).byId.get('join-pool')!;
+    expect(node.entry.ready).toBe(false);
+    expect(node.entry.blockedBy).toEqual([
+      expect.objectContaining({ dependencyId: 'branch-b', reason: 'not_delivered' }),
+    ]);
+
+    const graph = projectOrgTaskGraph(doc);
+    const graphNode = new Map(graph.nodes.map((node) => [node.id, node])).get('join-pool')!;
+    expect(graphNode.entry.ready).toBe(false);
+    expect(graphNode.entry.blockedBy).toEqual([
+      expect.objectContaining({ dependencyId: 'branch-b', reason: 'not_delivered' }),
+    ]);
+    expect(selectRunnableOrgTasks(graph).blocked).toEqual([
+      expect.objectContaining({ orgId: 'join-pool' }),
+    ]);
+
+    expect(() => startBestOfNJoinOrgTask(doc, 'join-pool')).toThrowError(
+      expect.objectContaining({ code: 'join_not_ready' })
+    );
+  });
+
+  it('keeps direct best-of-n selection while requiring tag constraints in a mixed join', () => {
+    const branchCriteria = '- Branch delivered';
+    const joinCriteria = '- Join started';
+    const deliveredEvidence = evidenceBlock({
+      result: 'pass',
+      criteria: branchCriteria,
+      summary: 'Selected branch delivered',
+    });
+    const tagDeliveredEvidence = evidenceBlock({
+      result: 'pass',
+      criteria: branchCriteria,
+      summary: 'Tag constraint delivered',
+    });
+    const doc = workflowDoc([
+      '* TODO Branch A',
+      ':PROPERTIES:',
+      ':ID: branch-a',
+      ':HANDLE: branch-a',
+      ':END:',
+      '*** Acceptance Criteria',
+      branchCriteria,
+      '* DONE Branch C :pool:',
+      ':PROPERTIES:',
+      ':ID: branch-c',
+      ':HANDLE: branch-c',
+      ':END:',
+      '*** Acceptance Criteria',
+      branchCriteria,
+      ...deliveredEvidence,
+      '* TODO Branch B :pool:',
+      ':PROPERTIES:',
+      ':ID: branch-b',
+      ':END:',
+      '*** Acceptance Criteria',
+      branchCriteria,
+      '* TODO Join mixed',
+      ':PROPERTIES:',
+      ':ID: join-mixed',
+      ':KIND: join',
+      ':JOIN_MODE: best_of_n',
+      ':DEPENDS_ON: task:branch-a, task:branch-c, tag:pool',
+      ':END:',
+      '*** Acceptance Criteria',
+      joinCriteria,
+    ]);
+    const before = evaluateOrgTaskExecution(doc).byId.get('join-mixed')!;
+    expect(before.entry.ready).toBe(false);
+    expect(before.entry.blockedBy).toEqual([
+      expect.objectContaining({ dependencyId: 'branch-b', reason: 'not_delivered' }),
+    ]);
+    expect(() => startBestOfNJoinOrgTask(doc, 'join-mixed')).toThrowError(
+      expect.objectContaining({ code: 'join_not_ready' })
+    );
+
+    const startedDoc = workflowDoc([
+      '* TODO Branch A',
+      ':PROPERTIES:',
+      ':ID: branch-a',
+      ':HANDLE: branch-a',
+      ':END:',
+      '*** Acceptance Criteria',
+      branchCriteria,
+      '* DONE Branch B :pool:',
+      ':PROPERTIES:',
+      ':ID: branch-b',
+      ':END:',
+      '*** Acceptance Criteria',
+      branchCriteria,
+      ...tagDeliveredEvidence,
+      '* DONE Branch C :pool:',
+      ':PROPERTIES:',
+      ':ID: branch-c',
+      ':HANDLE: branch-c',
+      ':END:',
+      '*** Acceptance Criteria',
+      branchCriteria,
+      ...deliveredEvidence,
+      '* TODO Join mixed',
+      ':PROPERTIES:',
+      ':ID: join-mixed',
+      ':KIND: join',
+      ':JOIN_MODE: best_of_n',
+      ':DEPENDS_ON: task:branch-a, task:branch-c, tag:pool',
+      ':END:',
+      '*** Acceptance Criteria',
+      joinCriteria,
+    ]);
+    const started = startBestOfNJoinOrgTask(startedDoc, 'join-mixed', {
+      recordedAt: '2026-12-01T04:00:00.000Z',
+    });
+    expect(started.winnerBranchIds).toEqual(['branch-c']);
+    expect(started.cancelledTaskIds).toEqual(['branch-a']);
+
+    const graph = projectOrgTaskGraph(startedDoc);
+    const startedNodeById = new Map(graph.nodes.map((node) => [node.id, node]));
+    expect(startedNodeById.get('join-mixed')?.entry.ready).toBe(true);
+    const runnable = selectRunnableOrgTasks(graph);
+    expect(runnable.startable.map((candidate) => candidate.orgId)).toEqual(['branch-a', 'join-mixed']);
+    expect(groupOrgTaskWaves(runnable).map((wave) => wave.tasks.map((candidate) => candidate.orgId)))
+      .toEqual([['branch-a'], ['join-mixed']]);
+  });
+
+  it('starts a fully delivered pure-tag best-of-n join without a direct winner or cancellations', () => {
+    const branchCriteria = '- Branch delivered';
+    const joinCriteria = '- Join started';
+    const branchAEvidence = evidenceBlock({
+      result: 'pass',
+      criteria: branchCriteria,
+      summary: 'A delivered',
+    });
+    const branchBEvidence = evidenceBlock({
+      result: 'pass',
+      criteria: branchCriteria,
+      summary: 'B delivered',
+    });
+    const doc = workflowDoc([
+      '* DONE Branch A :pool:',
+      ':PROPERTIES:',
+      ':ID: branch-a',
+      ':END:',
+      '*** Acceptance Criteria',
+      branchCriteria,
+      ...branchAEvidence,
+      '* DONE Branch B :pool:',
+      ':PROPERTIES:',
+      ':ID: branch-b',
+      ':END:',
+      '*** Acceptance Criteria',
+      branchCriteria,
+      ...branchBEvidence,
+      '* TODO Join pool',
+      ':PROPERTIES:',
+      ':ID: join-pool',
+      ':KIND: join',
+      ':JOIN_MODE: best_of_n',
+      ':DEPENDS_ON: tag:pool',
+      ':END:',
+      '*** Acceptance Criteria',
+      joinCriteria,
+    ]);
+    const executionNode = evaluateOrgTaskExecution(doc).byId.get('join-pool')!;
+    expect(executionNode.entry.ready).toBe(true);
+    expect(executionNode.entry.blockedBy).toEqual([]);
+
+    const graph = projectOrgTaskGraph(doc);
+    const graphNode = new Map(graph.nodes.map((node) => [node.id, node])).get('join-pool')!;
+    expect(graphNode.entry.ready).toBe(true);
+    expect(graphNode.entry.blockedBy).toEqual([]);
+    expect(selectRunnableOrgTasks(graph).startable).toEqual([
+      expect.objectContaining({ orgId: 'join-pool' }),
+    ]);
+
+    const started = startBestOfNJoinOrgTask(doc, 'join-pool', {
+      recordedAt: '2026-12-01T04:00:00.000Z',
+    });
+    expect(started.winnerBranchIds).toEqual([]);
+    expect(started.cancelledTaskIds).toEqual([]);
+    const reparsed = parseOrgTasksDocument(started.content, 'started.org', {
+      expectedTaskModel: 'workflow-v1',
+    });
+    const tasksById = new Map(reparsed.tasks.map((entry) => [entry.task.id, entry.task]));
+    expect(tasksById.get('join-pool')?.state).toBe('DOING');
+    expect(tasksById.get('branch-a')?.state).toBe('DONE');
+    expect(tasksById.get('branch-b')?.state).toBe('DONE');
+  });
+
+  it('keeps a tag blocker when the same member is also a direct best-of-n branch', () => {
+    const branchCriteria = '- Branch delivered';
+    const joinCriteria = '- Join started';
+    const deliveredEvidence = evidenceBlock({
+      result: 'pass',
+      criteria: branchCriteria,
+      summary: 'Direct winner delivered',
+    });
+    const doc = workflowDoc([
+      '* DONE Branch A',
+      ':PROPERTIES:',
+      ':ID: branch-a',
+      ':END:',
+      '*** Acceptance Criteria',
+      branchCriteria,
+      ...deliveredEvidence,
+      '* TODO Branch B :pool:',
+      ':PROPERTIES:',
+      ':ID: branch-b',
+      ':END:',
+      '*** Acceptance Criteria',
+      branchCriteria,
+      '* TODO Join overlapping',
+      ':PROPERTIES:',
+      ':ID: join-overlapping',
+      ':KIND: join',
+      ':JOIN_MODE: best_of_n',
+      ':DEPENDS_ON: id:branch-a, id:branch-b, tag:pool',
+      ':END:',
+      '*** Acceptance Criteria',
+      joinCriteria,
+    ]);
+    const executionNode = evaluateOrgTaskExecution(doc).byId.get('join-overlapping')!;
+    expect(executionNode.entry.ready).toBe(false);
+    expect(executionNode.entry.blockedBy).toEqual([
+      expect.objectContaining({ dependencyId: 'branch-b', reason: 'not_delivered' }),
+    ]);
+    expect(() => startBestOfNJoinOrgTask(doc, 'join-overlapping')).toThrowError(
+      expect.objectContaining({ code: 'join_not_ready' })
+    );
+
+    const graph = projectOrgTaskGraph(doc);
+    const graphNode = new Map(graph.nodes.map((node) => [node.id, node])).get('join-overlapping')!;
+    expect(graphNode.entry.ready).toBe(false);
+    expect(graphNode.entry.blockedBy).toEqual([
+      expect.objectContaining({ dependencyId: 'branch-b', reason: 'not_delivered' }),
+    ]);
+    const runnable = selectRunnableOrgTasks(graph);
+    expect(runnable.startable.map((candidate) => candidate.orgId)).toEqual(['branch-b']);
+    expect(runnable.blocked).toEqual([
+      expect.objectContaining({ orgId: 'join-overlapping' }),
+    ]);
+  });
+
+  it('uses the same pure-tag gate for all-mode projection', () => {
+    const branchCriteria = '- Branch delivered';
+    const branchEvidence = evidenceBlock({
+      result: 'pass',
+      criteria: branchCriteria,
+      summary: 'A delivered',
+    });
+    const partialDoc = workflowDoc([
+      '* DONE Branch A :pool:',
+      ':PROPERTIES:',
+      ':ID: branch-a',
+      ':END:',
+      '*** Acceptance Criteria',
+      branchCriteria,
+      ...branchEvidence,
+      '* TODO Branch B :pool:',
+      ':PROPERTIES:',
+      ':ID: branch-b',
+      ':END:',
+      '*** Acceptance Criteria',
+      branchCriteria,
+      '* TODO Join pool',
+      ':PROPERTIES:',
+      ':ID: join-pool',
+      ':KIND: join',
+      ':JOIN_MODE: all',
+      ':DEPENDS_ON: tag:pool',
+      ':END:',
+      '*** Acceptance Criteria',
+      '- Join closed',
+    ]);
+    expect(evaluateOrgTaskExecution(partialDoc).byId.get('join-pool')?.entry.ready).toBe(false);
+    expect(projectOrgTaskGraph(partialDoc).nodes.find((node) => node.id === 'join-pool')?.entry.ready).toBe(false);
+
+    const completeDoc = workflowDoc([
+      '* DONE Branch A :pool:',
+      ':PROPERTIES:',
+      ':ID: branch-a',
+      ':END:',
+      '*** Acceptance Criteria',
+      branchCriteria,
+      ...branchEvidence,
+      '* DONE Branch B :pool:',
+      ':PROPERTIES:',
+      ':ID: branch-b',
+      ':END:',
+      '*** Acceptance Criteria',
+      branchCriteria,
+      ...branchEvidence,
+      '* TODO Join pool',
+      ':PROPERTIES:',
+      ':ID: join-pool',
+      ':KIND: join',
+      ':JOIN_MODE: all',
+      ':DEPENDS_ON: tag:pool',
+      ':END:',
+      '*** Acceptance Criteria',
+      '- Join closed',
+    ]);
+    expect(evaluateOrgTaskExecution(completeDoc).byId.get('join-pool')?.entry.ready).toBe(true);
+    expect(projectOrgTaskGraph(completeDoc).nodes.find((node) => node.id === 'join-pool')?.entry.ready).toBe(true);
   });
 });
