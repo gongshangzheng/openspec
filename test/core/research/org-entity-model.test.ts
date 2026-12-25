@@ -21,7 +21,7 @@ const DOMAIN_ID = '1e0a6d51-6f31-4d78-942f-068cf9ad08f1';
 const HYP_ID_IN = `:QUESTION: ${QUESTION_ID}`;
 const HYP_BODY = [':PROPERTIES:', `:ID: ${HYP_ID}`, ':STATE: researching', HYP_ID_IN, ':AUTHOR_ID: research-agent@1', ':SCOPE: synthetic-noisy-speech@2026-12', ':READERS: owner,research-agent', ':END:'].join('\n');
 const EXP_BODY = [':PROPERTIES:', `:ID: ${EXP_ID}`, ':STATE: planned', `:HYP: ${HYP_ID}`, ':AUTHOR_ID: research-agent@1', ':VARIABLE: attention.cross_frame.enabled false -> true', ':SCOPE: synthetic-noisy-speech@2026-12', ':READERS: owner,research-agent', ':END:'].join('\n');
-const QUESTION_BODY = [':PROPERTIES:', `:ID: ${QUESTION_ID}`, `:DOMAIN_ID: ${DOMAIN_ID}`, ':QUESTION: Does disabling cross-frame attention increase WER under the fixed corpus?', ':METRIC_REF: metric-ref-1', ':STOP_CONDITION: Support or refutation reaches the declared sample threshold.', ':SCOPE: synthetic-noisy-speech@2026-12', ':READERS: owner,research-agent', ':END:'].join('\n');
+const QUESTION_BODY = [':PROPERTIES:', `:ID: ${QUESTION_ID}`, `:DOMAIN_ID: ${DOMAIN_ID}`, ':QUESTION: Does disabling cross-frame attention increase WER under the fixed corpus?', ':METRIC_REF: metric-ref-1', ':STOP_CONDITION: Support or refutation reaches the declared sample threshold.', ':VERSION: research-v1', ':SCOPE: synthetic-noisy-speech@2026-12', ':READERS: owner,research-agent', ':END:'].join('\n');
 const DEF_BODY = [':PROPERTIES:', `:ID: ${DEF_ID}`, ':SOURCE: repo:asr-eval:docs/evaluation-spec.org@2a0f4baa7dd64ce916f0ba4bc85f0317810a7bd2', ':SCOPE: synthetic-noisy-speech@2026-12', ':READERS: owner,research-agent', ':END:'].join('\n');
 
 function researchDoc(...headings: string[]): string {
@@ -123,7 +123,66 @@ describe('UUID, Domain ID, source, scope and readers', () => {
   it('parses Domain metadata and binds QUESTION to it', () => {
     const doc = parseResearchOrgDocument(researchDoc(`** QUESTION Question\n${QUESTION_BODY}`), 'topic.org');
     expect(doc.domain?.domainId).toBe(DOMAIN_ID);
+    expect(doc.domain?.domainVersion).toBe('research-v1');
+    expect(doc.domain?.domainScope).toBe('audio-attention');
+    expect(doc.domain?.domainReaders).toEqual(['owner', 'research-agent']);
     expect(doc.records[0].properties.DOMAIN_ID).toBe(DOMAIN_ID);
+  });
+
+  it('keeps QUESTION identity and machine content stable when display text changes', () => {
+    const original = parseResearchOrgDocument(
+      researchDoc(`** QUESTION Original title\n${QUESTION_BODY}\nOriginal background.`),
+      'topic.org'
+    );
+    const revisedContent = researchDoc(`** QUESTION Renamed title\n${QUESTION_BODY}\nOriginal background.\nAdditional background.`);
+    const revised = parseResearchOrgDocument(revisedContent, 'topic.org');
+    const machineContent = (record: typeof original.records[number]) => [
+      record.properties.QUESTION,
+      record.properties.METRIC_REF,
+      record.properties.STOP_CONDITION,
+      record.properties.VERSION,
+    ];
+    expect(revised.records[0].uuid).toBe(original.records[0].uuid);
+    expect(machineContent(revised.records[0])).toEqual(machineContent(original.records[0]));
+    expect(revised.records[0].title).toBe('Renamed title');
+  });
+
+  it('rejects a second QUESTION with the same UUID as an overwrite', () => {
+    const changedQuestionBody = QUESTION_BODY.replace(
+      ':QUESTION: Does disabling cross-frame attention increase WER under the fixed corpus?',
+      ':QUESTION: A different machine question'
+    );
+    const overwrite = researchDoc(`** QUESTION First\n${QUESTION_BODY}\n** QUESTION Second\n${changedQuestionBody}`);
+    expect(() => parseResearchOrgDocument(overwrite, 'topic.org')).toThrow(/duplicate record UUID/);
+  });
+
+  it('rejects partial, duplicate or non-file-level Domain metadata', () => {
+    const missingVersion = researchDoc(`** QUESTION Q\n${QUESTION_BODY}`).replace('#+DOMAIN_VERSION: research-v1\n', '');
+    expect(() => parseResearchOrgDocument(missingVersion, 'topic.org')).toThrow(/exactly one #\+DOMAIN_ID:/);
+    const duplicateId = researchDoc(`** QUESTION Q\n${QUESTION_BODY}`).replace(
+      `#+DOMAIN_ID: ${DOMAIN_ID}`,
+      `#+DOMAIN_ID: ${DOMAIN_ID}\n#+DOMAIN_ID: 2e0a6d51-6f31-4d78-942f-068cf9ad08f1`
+    );
+    expect(() => parseResearchOrgDocument(duplicateId, 'topic.org')).toThrow(/exactly one #\+DOMAIN_ID:/);
+    const nested = researchDoc(`** QUESTION Q\n#+DOMAIN_VERSION: research-v1\n${QUESTION_BODY}`);
+    expect(() => parseResearchOrgDocument(nested, 'topic.org')).toThrow(/before the first heading/);
+    const emptyScope = researchDoc(`** QUESTION Q\n${QUESTION_BODY}`).replace('audio-attention', '');
+    expect(() => parseResearchOrgDocument(emptyScope, 'topic.org')).toThrow(/must not be empty/);
+    const unknownKey = researchDoc(`** QUESTION Q\n${QUESTION_BODY}`).replace(
+      '#+DOMAIN_SCOPE: audio-attention',
+      '#+DOMAIN_SCOPE: audio-attention\n#+DOMAIN_OWNER: owner'
+    );
+    expect(() => parseResearchOrgDocument(unknownKey, 'topic.org')).toThrow(/unknown file-level Domain metadata/);
+    expect(() => parseResearchOrgDocument(researchDoc(`** DOMAIN Audio attention\n${QUESTION_BODY}`), 'topic.org'))
+      .toThrow(/Domain is file-level metadata/);
+  });
+
+  it('rejects a QUESTION without VERSION or a display title', () => {
+    const noVersion = QUESTION_BODY.replace(':VERSION: research-v1\n', '');
+    expect(() => parseResearchOrgDocument(researchDoc(`** QUESTION Q\n${noVersion}`), 'topic.org'))
+      .toThrow(/missing required :VERSION:/);
+    expect(() => parseResearchOrgDocument(researchDoc(`** QUESTION\n${QUESTION_BODY}`), 'topic.org'))
+      .toThrow(/requires a display title/);
   });
 
   it('rejects a QUESTION whose DOMAIN_ID disagrees with the file header', () => {

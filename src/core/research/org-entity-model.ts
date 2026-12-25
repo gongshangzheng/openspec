@@ -22,7 +22,7 @@ export type ResearchEntityType = (typeof RESEARCH_ENTITY_TYPES)[number];
 export const RESEARCH_ENTITY_TYPE_SET: ReadonlySet<string> = new Set(RESEARCH_ENTITY_TYPES);
 
 const RESEARCH_TYPE_FIELDS: Record<ResearchEntityType, { required: readonly string[]; optional: readonly string[] }> = {
-  QUESTION: { required: ['DOMAIN_ID', 'QUESTION', 'METRIC_REF', 'STOP_CONDITION'], optional: [] },
+  QUESTION: { required: ['DOMAIN_ID', 'QUESTION', 'METRIC_REF', 'STOP_CONDITION', 'VERSION'], optional: [] },
   DEF: { required: [], optional: [] },
   AXIOM: { required: [], optional: [] },
   HYP: { required: ['STATE', 'QUESTION'], optional: ['AUTHOR_ID', 'FROM'] },
@@ -125,12 +125,70 @@ export function hasResearchTypTodoDeclaration(content: string): boolean {
   return false;
 }
 
-function parseListValue(key: string, value: string): string[] {
+function parseListValue(key: string, value: string, sourcePath: string, line: number): string[] {
   const items = value.split(',').map((item) => item.trim()).filter(Boolean);
   if (items.length === 0) {
-    throw new Error(`:${key}: must list at least one comma-separated value`);
+    throw new ResearchOrgParseError(sourcePath, line, `:${key}: must list at least one comma-separated value`);
   }
   return items;
+}
+
+function parseDomainMetadata(
+  doc: OrgDocument,
+  sourcePath: string,
+  firstHeadingIndex: number
+): ResearchDomainMetadata | undefined {
+  const metadataKeys = ['DOMAIN_ID', 'DOMAIN_VERSION', 'DOMAIN_SCOPE', 'DOMAIN_READERS'] as const;
+  const domainKeywords = doc.keywords.filter((keyword) => keyword.key.startsWith('DOMAIN_'));
+  if (domainKeywords.length === 0) return undefined;
+  const unknownDomainKeys = [...new Set(domainKeywords.map((keyword) => keyword.key))]
+    .filter((key) => !metadataKeys.includes(key as typeof metadataKeys[number]));
+  if (unknownDomainKeys.length > 0) {
+    throw new ResearchOrgParseError(
+      sourcePath,
+      domainKeywords[0].line,
+      `unknown file-level Domain metadata: ${unknownDomainKeys.join(', ')} (allowed ${metadataKeys.join(', ')})`
+    );
+  }
+
+  const entriesByKey = new Map<string, OrgDocument['keywords']>();
+  for (const keyword of domainKeywords) {
+    entriesByKey.set(keyword.key, [...entriesByKey.get(keyword.key) ?? [], keyword]);
+  }
+
+  const entries = metadataKeys.flatMap((key) => entriesByKey.get(key) ?? []);
+  const firstLine = Math.min(...entries.map((entry) => entry.line));
+  const isUniqueAndFileLevel = metadataKeys.every((key) => {
+    const entries = entriesByKey.get(key) ?? [];
+    return entries.length === 1 && entries[0].index < firstHeadingIndex;
+  });
+  if (!isUniqueAndFileLevel) {
+    throw new ResearchOrgParseError(
+      sourcePath,
+      firstLine,
+      'file-level Domain metadata requires exactly one #+DOMAIN_ID:, #+DOMAIN_VERSION:, #+DOMAIN_SCOPE: and #+DOMAIN_READERS: declaration before the first heading'
+    );
+  }
+
+  const [domainId, domainVersion, domainScope, domainReaders] = metadataKeys.map((key) => entriesByKey.get(key)![0]);
+  if (!UUID_REGEX.test(domainId.value)) {
+    throw new ResearchOrgParseError(sourcePath, domainId.line, `#+DOMAIN_ID: '${domainId.value}' is not a UUID`);
+  }
+  if (domainVersion.value === '' || domainScope.value === '') {
+    throw new ResearchOrgParseError(
+      sourcePath,
+      domainId.line,
+      `#+DOMAIN_VERSION: and #+DOMAIN_SCOPE: must not be empty`
+    );
+  }
+
+  return {
+    domainId: domainId.value,
+    domainVersion: domainVersion.value,
+    domainScope: domainScope.value,
+    domainReaders: parseListValue('DOMAIN_READERS', domainReaders.value, sourcePath, domainReaders.line),
+    line: domainId.line,
+  };
 }
 
 function validateRecordProperties(
@@ -158,6 +216,9 @@ function validateRecordProperties(
     fail(`:ID: '${record.properties.ID}' on ${record.type} record is not a UUID`);
   }
   if (record.type === 'QUESTION') {
+    if (record.title === '') {
+      fail(`QUESTION record requires a display title`);
+    }
     if (domainId === undefined) {
       fail(`QUESTION record '${record.uuid}' requires file-level #+DOMAIN_ID: metadata`);
     }
@@ -202,31 +263,7 @@ export function parseResearchOrgDocument(content: string, sourcePath: string): R
     );
   }
 
-  const domainKeywords = doc.keywords.filter((entry) => entry.key === 'DOMAIN_ID');
-  let domain: ResearchDomainMetadata | undefined;
-  if (domainKeywords.length > 0) {
-    const [first] = domainKeywords;
-    const domainVersion = doc.keywords.find((entry) => entry.key === 'DOMAIN_VERSION');
-    const domainScope = doc.keywords.find((entry) => entry.key === 'DOMAIN_SCOPE');
-    const domainReaders = doc.keywords.find((entry) => entry.key === 'DOMAIN_READERS');
-    if (!domainVersion || !domainScope || !domainReaders) {
-      throw new ResearchOrgParseError(
-        sourcePath,
-        first.line,
-        'file-level Domain metadata requires #+DOMAIN_ID:, #+DOMAIN_VERSION:, #+DOMAIN_SCOPE: and #+DOMAIN_READERS:'
-      );
-    }
-    if (!UUID_REGEX.test(first.value)) {
-      throw new ResearchOrgParseError(sourcePath, first.line, `#+DOMAIN_ID: '${first.value}' is not a UUID`);
-    }
-    domain = {
-      domainId: first.value,
-      domainVersion: domainVersion.value,
-      domainScope: domainScope.value,
-      domainReaders: parseListValue('DOMAIN_READERS', domainReaders.value),
-      line: first.line,
-    };
-  }
+  const domain = parseDomainMetadata(doc, sourcePath, firstHeadingIndex);
 
   const records: ResearchRecord[] = [];
   const seen = new Map<string, number>();
@@ -238,6 +275,13 @@ export function parseResearchOrgDocument(content: string, sourcePath: string): R
           sourcePath,
           heading.index + 1,
           `research file must not use the native task keyword ${match[1]} at line ${heading.index + 1}`
+        );
+      }
+      if (match?.[1] === 'DOMAIN') {
+        throw new ResearchOrgParseError(
+          sourcePath,
+          heading.index + 1,
+          'Domain is file-level metadata and must not be used as a record type'
         );
       }
       if (match && RESEARCH_ENTITY_TYPE_SET.has(match[1])) {
@@ -279,8 +323,8 @@ export function parseResearchOrgDocument(content: string, sourcePath: string): R
           line: heading.index + 1,
         };
         validateRecordProperties(record, sourcePath, domain?.domainId);
-        record.scope = parseListValue('SCOPE', properties.SCOPE);
-        record.readers = parseListValue('READERS', properties.READERS);
+        record.scope = parseListValue('SCOPE', properties.SCOPE, sourcePath, record.line);
+        record.readers = parseListValue('READERS', properties.READERS, sourcePath, record.line);
         const previous = seen.get(record.uuid);
         if (previous !== undefined) {
           throw new ResearchOrgParseError(
