@@ -55,6 +55,7 @@ function audioDocument(readers = 'owner,research-agent'): ResearchOrgDocument {
         QUESTION: 'Does cross-frame attention reduce WER?',
         METRIC_REF: 'wer-v1',
         STOP_CONDITION: 'Sample threshold reached.',
+        VERSION: '1',
         SCOPE: scope,
         READERS: readers,
       }),

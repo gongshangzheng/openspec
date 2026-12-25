@@ -44,6 +44,7 @@ function buildAudioBaseline(overrides: Partial<WorktreeResearchBaseline> = {}): 
     ':QUESTION: Does disabling cross-frame attention increase WER?',
     ':METRIC_REF: wer',
     ':STOP_CONDITION: sample threshold reached',
+    ':VERSION: 1',
     ':SCOPE: synthetic-noisy-speech@2026-12',
     ':READERS: owner,research-agent',
     ':END:',
