@@ -467,7 +467,7 @@ artifacts:
       );
       expect(initialized.exitCode).toBe(0);
 
-      const created = await runCLI(['change', 'new', 'uses-default', '--json'], {
+      const created = await runCLI(['change', 'new', 'uses-default', '--clarified', '--json'], {
         cwd: tempDir,
       });
       expect(created.exitCode).toBe(0);
@@ -494,7 +494,7 @@ artifacts:
       );
       expect(initialized.exitCode).toBe(0);
 
-      const created = await runCLI(['change', 'new', 'progress-schema'], { cwd: tempDir });
+      const created = await runCLI(['change', 'new', 'progress-schema', '--clarified'], { cwd: tempDir });
       expect(created.exitCode).toBe(0);
       expect(created.stderr).toContain("Creating change 'progress-schema' with schema 'my-workflow'");
       expect(created.stderr).not.toContain("with schema 'spec-driven'");
@@ -525,7 +525,7 @@ artifacts:
 
       // createChange ignores a falsy --schema, so the announced schema is
       // the configured one, not the empty string.
-      const created = await runCLI(['change', 'new', 'empty-schema', '--schema', ''], {
+      const created = await runCLI(['change', 'new', 'empty-schema', '--schema', '', '--clarified'], {
         cwd: tempDir,
       });
       expect(created.exitCode).toBe(0);
@@ -546,7 +546,7 @@ artifacts:
       fs.mkdirSync(path.join(planningDir, 'changes'), { recursive: true });
       fs.writeFileSync(path.join(planningDir, 'config.yaml'), 'schema: spec-driven\ncontext: 5\n');
 
-      const created = await runCLI(['change', 'new', 'one-warning'], { cwd: tempDir });
+      const created = await runCLI(['change', 'new', 'one-warning', '--clarified'], { cwd: tempDir });
       expect(created.exitCode).toBe(0);
       expect(created.stderr.match(/Invalid 'context' field/g)).toHaveLength(1);
     });

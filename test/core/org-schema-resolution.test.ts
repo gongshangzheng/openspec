@@ -68,7 +68,7 @@ describe('org schema resolution and forked schema generalization', () => {
     await fs.writeFile(path.join(cwd, 'tspec', 'config.yaml'), 'schema: custom-org\n', 'utf-8');
 
     const created = JSON.parse(
-      (await runCLI(['change', 'new', 'forked-change', '--json'], { cwd })).stdout
+      (await runCLI(['change', 'new', 'forked-change', '--clarified', '--json'], { cwd })).stdout
     );
     expect(created.change.schema).toBe('custom-org');
 
@@ -179,7 +179,7 @@ describe('org schema resolution and forked schema generalization', () => {
     await fs.writeFile(path.join(cwd, 'tspec', 'config.yaml'), 'schema: custom-org\n', 'utf-8');
 
     const orgChange = JSON.parse(
-      (await runCLI(['change', 'new', 'syntax-card', '--json'], { cwd })).stdout
+      (await runCLI(['change', 'new', 'syntax-card', '--clarified', '--json'], { cwd })).stdout
     );
     await fs.writeFile(
       path.join(orgChange.change.path, 'proposal.org'),
@@ -201,7 +201,7 @@ describe('org schema resolution and forked schema generalization', () => {
     // Same repo, Markdown schema: no Org card on the drafting surface.
     const mdChange = JSON.parse(
       (
-        await runCLI(['change', 'new', 'markdown-card', '--schema', 'spec-driven', '--json'], {
+        await runCLI(['change', 'new', 'markdown-card', '--clarified', '--schema', 'spec-driven', '--json'], {
           cwd,
         })
       ).stdout

@@ -82,7 +82,7 @@ async function seededProject() {
 
   expect((await cli(['init', '--tools', 'claude'])).exitCode).toBe(0);
   await fs.writeFile(path.join(project, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
-  expect((await cli(['change', 'new', 'seed'])).exitCode).toBe(0);
+  expect((await cli(['change', 'new', 'seed', '--clarified'])).exitCode).toBe(0);
   const seedDir = path.join(project, 'openspec', 'changes', 'seed');
   await fs.mkdir(path.join(seedDir, 'specs', 'billing'), { recursive: true });
   await fs.writeFile(path.join(seedDir, 'proposal.md'), PROPOSAL);
@@ -90,7 +90,7 @@ async function seededProject() {
   await fs.writeFile(path.join(seedDir, 'specs', 'billing', 'spec.md'), SEED);
   expect((await cli(['archive', 'seed', '--yes'])).exitCode).toBe(0);
 
-  expect((await cli(['change', 'new', 'edit'])).exitCode).toBe(0);
+  expect((await cli(['change', 'new', 'edit', '--clarified'])).exitCode).toBe(0);
   const editDir = path.join(project, 'openspec', 'changes', 'edit');
   await fs.mkdir(path.join(editDir, 'specs', 'billing'), { recursive: true });
   await fs.writeFile(path.join(editDir, 'proposal.md'), PROPOSAL);

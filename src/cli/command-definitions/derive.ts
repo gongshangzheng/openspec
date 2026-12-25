@@ -1,6 +1,24 @@
 import type { Command } from 'commander';
 import { COMMAND_REGISTRY, getCommandDefinition } from './registry.js';
-import type { CommandSpec } from './types.js';
+import type { CommandRegistry, CommandSpec, ScopeSpec } from './types.js';
+
+export interface DiscoveryScopeMetadata {
+  readonly scope: ScopeSpec;
+  readonly commands: readonly CommandSpec[];
+}
+
+export function getRootDiscoveryMetadata(): CommandRegistry {
+  return COMMAND_REGISTRY;
+}
+
+export function getScopeDiscoveryMetadata(scopeName: string): DiscoveryScopeMetadata | undefined {
+  const scope = COMMAND_REGISTRY.scopes.find((candidate) => candidate.name === scopeName);
+  if (!scope) return undefined;
+  return {
+    scope,
+    commands: COMMAND_REGISTRY.commands.filter((candidate) => candidate.scope === scopeName),
+  };
+}
 
 function commandKey(path: readonly string[]): string {
   return path.join(' ');
@@ -104,4 +122,4 @@ export function buildCommand(input: {
   ].join(' ');
 }
 
-export type { CommandSpec };
+export type { CommandRegistry, CommandSpec, ScopeSpec };

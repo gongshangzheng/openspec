@@ -42,12 +42,12 @@ it('completes the cross-platform Org task editing journey from nested cwd withou
     expect((await runCLI(['init', '--tools', 'none'], { cwd: root, env: sharedEnv })).exitCode).toBe(0);
     await fs.mkdir(nested, { recursive: true });
 
-    const mdChange = (await runJson(['change', 'new', 'md-change'], root)).change;
+    const mdChange = (await runJson(['change', 'new', 'md-change', '--clarified'], root)).change;
     const mdTasksPath = path.join(mdChange.path, 'tasks.md');
     await fs.writeFile(mdTasksPath, '- [ ] Markdown item\n', 'utf-8');
 
     const orgChange = (
-      await runJson(['change', 'new', 'org-change', '--schema', 'spec-driven-org'], root)
+      await runJson(['change', 'new', 'org-change', '--clarified', '--schema', 'spec-driven-org'], root)
     ).change;
     const templates = await runJson(['templates', '--schema', 'spec-driven-org'], root);
     const templateContent = await fs.readFile(templates.tasks.path, 'utf-8');
@@ -302,7 +302,7 @@ it('creates a brand-new spec-driven-org change with Day-0 check-id/create using 
 
   try {
     expect((await runCLI(['init', '--tools', 'none'], { cwd: root, env: sharedEnv })).exitCode).toBe(0);
-    const freshChange = (await runJson(['change', 'new', 'fresh-org', '--schema', 'spec-driven-org'])).change;
+    const freshChange = (await runJson(['change', 'new', 'fresh-org', '--clarified', '--schema', 'spec-driven-org'])).change;
     const freshTasksPath = path.join(freshChange.path, 'tasks.org');
 
     const initialList = await runJson(['change', 'list']);
@@ -398,7 +398,7 @@ it('creates a brand-new spec-driven-org change with Day-0 check-id/create using 
     });
 
     // Legacy tasks.org in the same repo stays rejected on task commands without auto-migration.
-    const legacyChange = (await runJson(['change', 'new', 'legacy-org', '--schema', 'spec-driven-org'])).change;
+    const legacyChange = (await runJson(['change', 'new', 'legacy-org', '--clarified', '--schema', 'spec-driven-org'])).change;
     const legacyTasksPath = path.join(legacyChange.path, 'tasks.org');
     const legacyRaw = '* Tasks\n** TODO Legacy item\n:PROPERTIES:\n:TASK_ID: 1.1\n:END:\n';
     await fs.writeFile(legacyTasksPath, legacyRaw, 'utf-8');

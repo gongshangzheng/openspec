@@ -64,7 +64,7 @@ describe('global defaultSchema configuration', () => {
 
     const implicitProject = path.join(tempDir, 'implicit-project');
     fs.mkdirSync(path.join(implicitProject, 'openspec'), { recursive: true });
-    const implicitRes = await runCLI(['change', 'new', 'org-by-global'], {
+    const implicitRes = await runCLI(['change', 'new', 'org-by-global', '--clarified'], {
       cwd: implicitProject,
       env,
     });
@@ -82,7 +82,7 @@ describe('global defaultSchema configuration', () => {
       'schema: spec-driven\n'
     );
 
-    const projectRes = await runCLI(['change', 'new', 'md-by-project'], {
+    const projectRes = await runCLI(['change', 'new', 'md-by-project', '--clarified'], {
       cwd: explicitProject,
       env,
     });
@@ -94,7 +94,7 @@ describe('global defaultSchema configuration', () => {
     expect(projectMeta).toContain('schema: spec-driven');
 
     const cliOverrideRes = await runCLI(
-      ['change', 'new', 'org-by-flag', '--schema', 'spec-driven-org'],
+      ['change', 'new', 'org-by-flag', '--clarified', '--schema', 'spec-driven-org'],
       { cwd: explicitProject, env }
     );
     expect(cliOverrideRes.exitCode).toBe(0);

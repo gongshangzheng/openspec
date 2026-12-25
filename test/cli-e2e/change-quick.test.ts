@@ -245,7 +245,7 @@ describe('tspec change quick', () => {
 
   it('rejects missing and non-quick changes with a single JSON document and no changes', async () => {
     const project = await createProject();
-    const standard = await cli(project, ['change', 'new', 'standard-change', '--json']);
+    const standard = await cli(project, ['change', 'new', 'standard-change', '--clarified', '--json']);
     expect(standard.exitCode, standard.stdout + standard.stderr).toBe(0);
 
     const standardApply = await cli(project, ['change', 'quick', 'standard-change', '--apply', '--json']);

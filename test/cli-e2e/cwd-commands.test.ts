@@ -50,7 +50,7 @@ async function initRoot(root: string, changeName: string, env: NodeJS.ProcessEnv
   await fs.mkdir(root, { recursive: true });
   const init = await runCLI(['init', '--tools', 'none'], { cwd: root, env });
   expect(init.exitCode, init.stdout + init.stderr).toBe(0);
-  const created = await runCLI(['change', 'new', changeName, '--json'], { cwd: root, env });
+  const created = await runCLI(['change', 'new', changeName, '--clarified', '--json'], { cwd: root, env });
   expect(created.exitCode, created.stdout + created.stderr).toBe(0);
 }
 
@@ -134,7 +134,7 @@ describe('openspec -C on every root-scoped command', () => {
   it('writes through -C: change new and archive land in B, never in A', async () => {
     const { a, b, env } = fixture;
 
-    const created = await runCLI(['change', 'new', 'gamma', '-C', b, '--json'], { cwd: a, env });
+    const created = await runCLI(['change', 'new', 'gamma', '-C', b, '--clarified', '--json'], { cwd: a, env });
     expect(created.exitCode, created.stdout + created.stderr).toBe(0);
     const createdPayload = JSON.parse(created.stdout);
     expect(createdPayload.root).toMatchObject({ path: await fs.realpath(b), source: 'nearest' });

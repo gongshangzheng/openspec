@@ -54,7 +54,7 @@ describe('declared store fallback (3.2)', () => {
   it('runs the externalized-planning journey without --store anywhere', async () => {
     const pointerBefore = snapshot(pointerRepo);
 
-    const created = await runCLI(['change', 'new', 'billing-rework', '--json'], {
+    const created = await runCLI(['change', 'new', 'billing-rework', '--clarified', '--json'], {
       cwd: pointerRepo,
       env,
     });
@@ -142,7 +142,7 @@ describe('declared store fallback (3.2)', () => {
       'schema: spec-driven\nreferences:\n  - upstream-context\n'
     );
 
-    const created = await runCLI(['change', 'new', 'ref-check', '--json'], {
+    const created = await runCLI(['change', 'new', 'ref-check', '--clarified', '--json'], {
       cwd: pointerRepo,
       env,
     });

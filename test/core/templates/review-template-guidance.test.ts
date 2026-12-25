@@ -174,7 +174,7 @@ describe('spec-driven-org human review template guidance', () => {
       const init = await runCLI(['init', '--tools', 'none'], { cwd: tempRoot });
       expect(init.exitCode, init.stdout + init.stderr).toBe(0);
       const created = await runCLI(
-        ['change', 'new', 'review-template-check', '--schema', 'spec-driven-org', '--json'],
+        ['change', 'new', 'review-template-check', '--clarified', '--schema', 'spec-driven-org', '--json'],
         { cwd: tempRoot }
       );
       expect(created.exitCode, created.stdout + created.stderr).toBe(0);

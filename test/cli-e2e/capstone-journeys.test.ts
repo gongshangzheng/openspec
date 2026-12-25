@@ -83,7 +83,7 @@ describe('capstone persona journeys (6.1)', () => {
 
     // Low-level design lands in the app repo's own root, not the store.
     const created = await runCLI(
-      ['change', 'new', 'implement-invoice-immutability', '--json'],
+      ['change', 'new', 'implement-invoice-immutability', '--clarified', '--json'],
       { cwd: appRepo, env }
     );
     expect(created.exitCode).toBe(0);
@@ -118,7 +118,7 @@ describe('capstone persona journeys (6.1)', () => {
 
     // The whole lifecycle from the code repo, zero --store flags.
     const created = await runCLI(
-      ['change', 'new', 'add-rate-limits', '--schema', 'spec-driven', '--json'],
+      ['change', 'new', 'add-rate-limits', '--clarified', '--schema', 'spec-driven', '--json'],
       { cwd: codeRepo, env }
     );
     expect(created.exitCode).toBe(0);

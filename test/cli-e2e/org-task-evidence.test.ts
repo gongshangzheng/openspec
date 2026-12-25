@@ -27,12 +27,12 @@ it('completes the cross-platform Org evidence gate, criteria invalidation, and r
     expect((await runCLI(['init', '--tools', 'none'], { cwd: root, env: sharedEnv })).exitCode).toBe(0);
     await fs.mkdir(nested, { recursive: true });
 
-    const mdChange = (await runJson(['change', 'new', 'md-change', '--schema', 'spec-driven'], root)).change;
+    const mdChange = (await runJson(['change', 'new', 'md-change', '--clarified', '--schema', 'spec-driven'], root)).change;
     const mdTasksPath = path.join(mdChange.path, 'tasks.md');
     await fs.writeFile(mdTasksPath, '- [ ] Markdown item\n', 'utf-8');
 
     const orgChange = (
-      await runJson(['change', 'new', 'org-change', '--schema', 'spec-driven-org'], root)
+      await runJson(['change', 'new', 'org-change', '--clarified', '--schema', 'spec-driven-org'], root)
     ).change;
     const orgTasksPath = path.join(orgChange.path, 'tasks.org');
     const initialBytes =

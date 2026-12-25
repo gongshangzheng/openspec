@@ -129,7 +129,7 @@ describe('legacy command groups are removed', () => {
     // behavior cannot silently start writing into this fixture.
     expect((await runCLI(['update'], { cwd: projectDir, env })).exitCode).toBe(1);
     expect(
-      (await runCLI(['change', 'new', 'survival-check', '--store', 'team-context', '--json'], {
+      (await runCLI(['change', 'new', 'survival-check', '--clarified', '--store', 'team-context', '--json'], {
         cwd: projectDir,
         env,
       })).exitCode

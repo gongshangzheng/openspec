@@ -814,13 +814,13 @@ rules:
       return JSON.parse(result.stdout);
     };
     const status = (name: string) => runJson(['status', '--change', name]);
-    const markdown = await runJson(['change', 'new', 'markdown-change']);
+    const markdown = await runJson(['change', 'new', 'markdown-change', '--clarified']);
     expect(markdown.change.schema).toBe('spec-driven');
     const before = await status('markdown-change');
     expect(before.artifactPaths.tasks.outputPath).toBe('tasks.md');
 
     await fs.writeFile(path.join(tempDir, 'tspec', 'config.yaml'), 'schema: spec-driven-org\n');
-    const org = await runJson(['change', 'new', 'org-change']);
+    const org = await runJson(['change', 'new', 'org-change', '--clarified']);
     expect(org.change.schema).toBe('spec-driven-org');
     const changeDir = org.change.path;
     await fs.writeFile(path.join(changeDir, 'proposal.org'), '* Why\nUse the native Org workflow.\n');
@@ -892,8 +892,52 @@ rules:
   }, 60_000);
 
   describe('new change command', () => {
+    it('prints a zero-write clarification prompt when --clarified is omitted', async () => {
+      const before = await fs.readdir(changesDir);
+      const textResult = await runCLI(['change', 'new', 'draft-only'], { cwd: tempDir });
+      expect(textResult.exitCode).toBe(0);
+      const lines = textResult.stdout.trimEnd().split(/\r?\n/);
+      expect(lines.length).toBeLessThanOrEqual(3);
+      expect(textResult.stdout).toContain('tspec instructions clarify');
+      expect(textResult.stdout).toContain('tspec change new draft-only --clarified');
+      expect(await fs.readdir(changesDir)).toEqual(before);
+
+      const jsonResult = await runCLI(['change', 'new', 'draft-only', '--json'], { cwd: tempDir });
+      expect(jsonResult.exitCode).toBe(0);
+      const payload = JSON.parse(jsonResult.stdout) as {
+        status: string;
+        prompt: string;
+        instructions: string;
+        create: string;
+        shape: { schema: string; artifacts: string[] };
+      };
+      expect(payload.status).toBe('clarification_required');
+      expect(payload.prompt.split(/\r?\n/).length).toBeLessThanOrEqual(3);
+      expect(payload.instructions).toBe('tspec instructions clarify');
+      expect(payload.create).toBe('tspec change new draft-only --clarified');
+      expect(payload.shape.schema).toBe('spec-driven-org');
+      expect(Array.isArray(payload.shape.artifacts)).toBe(true);
+      expect(payload.shape.artifacts.length).toBeGreaterThan(0);
+      expect(await fs.readdir(changesDir)).toEqual(before);
+    });
+
+    it('returns the same zero-write prompt shape for existing and missing names', async () => {
+      await createTestChange('existing-hidden-shape');
+      const existing = await runCLI(['change', 'new', 'existing-hidden-shape', '--json'], { cwd: tempDir });
+      const missing = await runCLI(['change', 'new', 'missing-hidden-shape', '--json'], { cwd: tempDir });
+      expect(existing.exitCode).toBe(0);
+      expect(missing.exitCode).toBe(0);
+      const existingPayload = JSON.parse(existing.stdout) as Record<string, unknown>;
+      const missingPayload = JSON.parse(missing.stdout) as Record<string, unknown>;
+      expect(Object.keys(existingPayload)).toEqual(Object.keys(missingPayload));
+      expect(existingPayload.status).toBe('clarification_required');
+      expect(existingPayload.prompt).toBe(missingPayload.prompt);
+      expect(existingPayload.instructions).toBe(missingPayload.instructions);
+      expect(existingPayload.shape).toEqual(missingPayload.shape);
+    });
+
     it('creates a new change directory', async () => {
-      const result = await runCLI(['change', 'new', 'my-new-feature'], { cwd: tempDir });
+      const result = await runCLI(['change', 'new', 'my-new-feature', '--clarified'], { cwd: tempDir });
       expect(result.exitCode).toBe(0);
       const output = getOutput(result);
       expect(output).toContain("Created change 'my-new-feature'");
@@ -936,7 +980,7 @@ apply:
         'schema: no-specs\n'
       );
 
-      const result = await runCLI(['change', 'new', 'no-spec-change'], { cwd: tempDir });
+      const result = await runCLI(['change', 'new', 'no-spec-change', '--clarified'], { cwd: tempDir });
       expect(result.exitCode).toBe(0);
 
       const metadata = await fs.readFile(
@@ -976,7 +1020,7 @@ artifacts:
       );
 
       const changeName = `${schemaName}-change`;
-      const result = await runCLI(['change', 'new', changeName], { cwd: tempDir });
+      const result = await runCLI(['change', 'new', changeName, '--clarified'], { cwd: tempDir });
       expect(result.exitCode).toBe(0);
 
       const changeDir = path.join(changesDir, changeName);
@@ -1025,7 +1069,7 @@ The system SHALL support the example behavior.
 
     it('keeps --goal as ordinary metadata without switching schema', async () => {
       const result = await runCLI(
-        ['change', 'new', 'goal-change', '--goal', 'Improve billing'],
+        ['change', 'new', 'goal-change', '--goal', 'Improve billing', '--clarified'],
         { cwd: tempDir }
       );
       expect(result.exitCode).toBe(0);
@@ -1042,7 +1086,7 @@ The system SHALL support the example behavior.
 
     it('creates README.md when --description is provided', async () => {
       const result = await runCLI(
-        ['change', 'new', 'described-feature', '--description', 'This is a test feature'],
+        ['change', 'new', 'described-feature', '--description', 'This is a test feature', '--clarified'],
         { cwd: tempDir }
       );
       expect(result.exitCode).toBe(0);
@@ -1063,7 +1107,7 @@ The system SHALL support the example behavior.
     it('errors for duplicate change name', async () => {
       await createTestChange('existing-change');
 
-      const result = await runCLI(['change', 'new', 'existing-change'], { cwd: tempDir });
+      const result = await runCLI(['change', 'new', 'existing-change', '--clarified'], { cwd: tempDir });
       expect(result.exitCode).toBe(1);
       const output = getOutput(result);
       expect(output).toContain('exists');
@@ -1782,7 +1826,7 @@ operations:
     it('change new help lists parameters and root-scoped option', async () => {
       const result = await runCLI(['change', 'new', '--help']);
       expect(result.exitCode).toBe(0);
-      for (const option of ['--description', '--goal', '--schema', '--json', '--store', '-C, --cwd']) {
+      for (const option of ['--description', '--goal', '--schema', '--clarified', '--json', '--store', '-C, --cwd']) {
         expect(result.stdout).toContain(option);
       }
     });
@@ -1816,7 +1860,7 @@ operations:
         );
 
         // Create a new change without specifying schema
-        const result = await runCLI(['change', 'new', 'test-change'], { cwd: tempDir, timeoutMs: 30000 });
+        const result = await runCLI(['change', 'new', 'test-change', '--clarified'], { cwd: tempDir, timeoutMs: 30000 });
         expect(result.exitCode).toBe(0);
 
         // Verify the change was created with spec-driven schema
@@ -1835,7 +1879,7 @@ operations:
 
         // Create change with explicit schema
         const result = await runCLI(
-          ['change', 'new', 'override-test', '--schema', 'spec-driven'],
+          ['change', 'new', 'override-test', '--schema', 'spec-driven', '--clarified'],
           { cwd: tempDir, timeoutMs: 30000 }
         );
         expect(result.exitCode).toBe(0);

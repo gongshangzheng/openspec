@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { Command } from 'commander';
 import { program } from '../../src/cli/index.js';
-import { buildCommand } from '../../src/cli/command-definitions/derive.js';
+import {
+  buildCommand,
+  getRootDiscoveryMetadata,
+  getScopeDiscoveryMetadata,
+} from '../../src/cli/command-definitions/derive.js';
 import { COMMAND_REGISTRY } from '../../src/cli/command-definitions/registry.js';
 import { runCLI } from '../helpers/run-cli.js';
 
@@ -115,6 +119,39 @@ describe('command definitions', () => {
     );
     expect(() => buildCommand({ path: ['task', 'show'], flags: ['--full'] })).toThrow('Unknown option');
     expect(() => buildCommand({ path: ['unknown'] })).toThrow('Unknown command path');
+  });
+
+  it('exposes typed root and domain discovery metadata helpers', () => {
+    const root = getRootDiscoveryMetadata();
+    expect(root.scopes).toEqual(COMMAND_REGISTRY.scopes);
+    expect(root.commands).toEqual(COMMAND_REGISTRY.commands);
+
+    const change = getScopeDiscoveryMetadata('change');
+    expect(change?.scope.name).toBe('change');
+    expect(change?.commands.map((command) => command.path.join(' '))).toContain('change new');
+    expect(change?.commands.every((command) => command.scope === 'change')).toBe(true);
+    expect(getScopeDiscoveryMetadata('does-not-exist')).toBeUndefined();
+  });
+
+  it('outputs root and domain discovery metadata as JSON for --help --json', async () => {
+    const rootResult = await runCLI(['--help', '--json']);
+    expect(rootResult.exitCode, rootResult.stdout + rootResult.stderr).toBe(0);
+    const rootPayload = JSON.parse(rootResult.stdout) as { scopes: { name: string }[]; commands: { path: string[] }[] };
+    expect(rootPayload.scopes.map((scope) => scope.name)).toEqual(COMMAND_REGISTRY.scopes.map((scope) => scope.name));
+    expect(rootPayload.commands.map((command) => command.path.join(' '))).toEqual(
+      COMMAND_REGISTRY.commands.map((command) => command.path.join(' '))
+    );
+
+    const changeResult = await runCLI(['change', '--help', '--json']);
+    expect(changeResult.exitCode, changeResult.stdout + changeResult.stderr).toBe(0);
+    const changePayload = JSON.parse(changeResult.stdout) as { scope: { name: string }; commands: { path: string[]; scope: string }[] };
+    expect(changePayload.scope.name).toBe('change');
+    expect(changePayload.commands.every((command) => command.scope === 'change')).toBe(true);
+    expect(changePayload.commands.map((command) => command.path.join(' '))).toContain('change new');
+
+    const textResult = await runCLI(['change', '--help']);
+    expect(textResult.exitCode).toBe(0);
+    expect(textResult.stdout).toContain('Usage: tspec change');
   });
 
   it('rejects unknown root and domain paths without falling back to help', async () => {

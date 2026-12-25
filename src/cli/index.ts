@@ -14,7 +14,11 @@ import { registerDoctorCommand } from './commands/doctor.js';
 import { registerInstructionCommand } from './commands/instructions.js';
 import { registerTaskCommand } from './commands/task.js';
 import { registerGraphCommand } from './commands/graph.js';
-import { installDefinitionHelp } from './command-definitions/derive.js';
+import {
+  getRootDiscoveryMetadata,
+  getScopeDiscoveryMetadata,
+  installDefinitionHelp,
+} from './command-definitions/derive.js';
 import { COMMAND_REGISTRY } from './command-definitions/registry.js';
 import {
   STORE_OPTION_DESCRIPTION,
@@ -740,13 +744,31 @@ export function runCli(argv = process.argv): void {
   // Parse-time failures (unknown options/commands, missing or invalid option
   // values) never reach a command action, so they need the same --json
   // single-document contract here as failWithError gives action failures.
-  const jsonRequested = argv.includes('--json');
+  const rawArgs = argv.slice(2);
+  const stopAt = rawArgs.indexOf('--');
+  const flagArgs = stopAt === -1 ? rawArgs : rawArgs.slice(0, stopAt);
+  const jsonRequested = flagArgs.includes('--json');
+  const helpRequested = flagArgs.includes('--help') || flagArgs.includes('-h');
   suppressCommanderStderr = jsonRequested;
   try {
     // Commander prints help before validating an unknown path, so both root
     // and domain rejection happen before parse.
     assertRemovedNewCommand(argv);
     assertKnownCommandPath(argv);
+    if (jsonRequested && helpRequested) {
+      const tokens = commandOperands(argv);
+      if (tokens.length === 0) {
+        console.log(JSON.stringify(getRootDiscoveryMetadata(), null, 2));
+        return;
+      }
+      if (tokens.length === 1) {
+        const metadata = getScopeDiscoveryMetadata(tokens[0]!);
+        if (metadata) {
+          console.log(JSON.stringify(metadata, null, 2));
+          return;
+        }
+      }
+    }
     program.parse(argv);
   } catch (error) {
     if (error instanceof CommanderError) {

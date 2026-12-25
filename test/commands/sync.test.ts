@@ -19,7 +19,7 @@ describe('tspec sync command', () => {
   });
 
   it('syncs a Markdown change in text and JSON modes while keeping the change active', async () => {
-    const created = await runCLI(['change', 'new', 'md-sync', '--schema', 'spec-driven', '--json'], { cwd: root });
+    const created = await runCLI(['change', 'new', 'md-sync', '--clarified', '--schema', 'spec-driven', '--json'], { cwd: root });
     expect(created.exitCode).toBe(0);
     const changeDir = JSON.parse(created.stdout).change.path;
 
@@ -68,7 +68,7 @@ describe('tspec sync command', () => {
 
   it('syncs an Org change, supports retirement with retire_capabilities, and blocks unsafe retirement', async () => {
     await fs.writeFile(path.join(root, 'tspec', 'config.yaml'), 'schema: spec-driven-org\n');
-    const created = await runCLI(['change', 'new', 'org-sync', '--json'], { cwd: root });
+    const created = await runCLI(['change', 'new', 'org-sync', '--clarified', '--json'], { cwd: root });
     expect(created.exitCode).toBe(0);
     const changeDir = JSON.parse(created.stdout).change.path;
 
@@ -130,7 +130,7 @@ describe('tspec sync command', () => {
     expect(missing.exitCode).toBe(1);
     expect(JSON.parse(missing.stdout).status[0].message).toContain("Change 'does-not-exist' not found");
 
-    const empty = await runCLI(['change', 'new', 'empty-change', '--json'], { cwd: root });
+    const empty = await runCLI(['change', 'new', 'empty-change', '--clarified', '--json'], { cwd: root });
     expect(empty.exitCode).toBe(0);
     const noDeltas = await runCLI(['sync', 'empty-change', '--json'], { cwd: root });
     expect(noDeltas.exitCode).toBe(1);
@@ -143,7 +143,7 @@ describe('tspec sync command', () => {
     expect(JSON.parse(storePath.stdout).status[0].code).toBe('unknown_option');
 
     const cross = await runCLI(
-      ['change', 'new', 'org-in-md', '--schema', 'spec-driven-org', '--json'],
+      ['change', 'new', 'org-in-md', '--clarified', '--schema', 'spec-driven-org', '--json'],
       { cwd: root }
     );
     expect(cross.exitCode).toBe(0);

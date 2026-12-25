@@ -24,7 +24,7 @@ describe('host-adapters shared preview/approval CLI protocol', () => {
     expect((await runCLI(['init', '--tools', 'none'], { cwd })).exitCode).toBe(0);
     await fs.writeFile(path.join(cwd, 'openspec', 'config.yaml'), 'schema: spec-driven-org\n');
     const created = JSON.parse(
-      (await runCLI(['change', 'new', 'proto-change', '--json'], { cwd })).stdout
+      (await runCLI(['change', 'new', 'proto-change', '--clarified', '--json'], { cwd })).stdout
     ) as { change: { path: string } };
     const changeDir = created.change.path;
     await fs.writeFile(

@@ -111,7 +111,7 @@ apply:
 `);
     await fs.writeFile(path.join(schemaDir, 'templates', 'brief.md'), '# Brief\n');
     await fs.writeFile(path.join(root, 'openspec', 'config.yaml'), 'schema: handoff-test\ncontext: Preserve existing behavior.\nrules:\n  brief:\n    - Include a verification plan.\n');
-    await cli(['change', 'new', 'original', ...flags]);
+    await cli(['change', 'new', 'original', '--clarified', ...flags]);
     const changeRoot = path.join(root, 'openspec', 'changes', 'original');
     const before = await fs.readdir(changeRoot);
     const blocked = JSON.parse(await cli(['instructions', 'apply', '--change', 'original', '--json', ...flags]));
@@ -135,7 +135,7 @@ apply:
     await fs.writeFile(instructions.resolvedOutputPath, '# Brief\n\nConfirmed planning artifact.\n');
     const ready = JSON.parse(await cli(['instructions', 'apply', '--change', 'original', '--json', ...flags]));
     expect(ready.state).toBe('ready');
-    await cli(['change', 'new', 'different-intent', ...flags]);
+    await cli(['change', 'new', 'different-intent', '--clarified', ...flags]);
     expect(await fs.readFile(instructions.resolvedOutputPath, 'utf-8')).toBe('# Brief\n\nConfirmed planning artifact.\n');
     if (scope === 'store') {
       expect(await fs.readdir(path.join(project, 'openspec', 'changes'))).toEqual(['archive']);
@@ -164,7 +164,7 @@ apply:
 `);
     await fs.writeFile(path.join(schemaDir, 'templates', 'brief.md'), '# Brief\n');
     await fs.writeFile(path.join(project, 'openspec', 'config.yaml'), 'schema: tracking-test\n');
-    await cli(['change', 'new', 'tracking']);
+    await cli(['change', 'new', 'tracking', '--clarified']);
     const changeRoot = path.join(project, 'openspec', 'changes', 'tracking');
     const briefPath = path.join(changeRoot, 'brief.md');
     await fs.writeFile(briefPath, '# Brief\n\nKeep this plan unchanged.\n');

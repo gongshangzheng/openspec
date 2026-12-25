@@ -20,6 +20,8 @@ import {
   isStoreSelectedRoot,
 } from '../../core/root-selection.js';
 import { readProjectConfig } from '../../core/project-config.js';
+import { resolveSchema } from '../../core/artifact-graph/index.js';
+import { buildCommand } from '../../cli/command-definitions/derive.js';
 import { printJson, statusFromError, validateSchemaExists } from './shared.js';
 
 // -----------------------------------------------------------------------------
@@ -30,8 +32,20 @@ export interface NewChangeOptions {
   description?: string;
   goal?: string;
   schema?: string;
+  clarified?: boolean;
   store?: string;
   json?: boolean;
+}
+
+interface ClarificationRequiredOutput {
+  status: 'clarification_required';
+  prompt: string;
+  instructions: string;
+  create: string;
+  shape: {
+    schema: string;
+    artifacts: string[];
+  };
 }
 
 interface NewChangeOutput {
@@ -93,7 +107,7 @@ function printImplicitRootNotice(root: ResolvedOpenSpecRoot): void {
 
 export async function newChangeCommand(name: string | undefined, options: NewChangeOptions): Promise<void> {
   let spinner: Ora | undefined;
-  if (!options.json) {
+  if (!options.json && options.clarified) {
     const { default: ora } = await import('ora');
     spinner = ora();
   }
@@ -129,6 +143,40 @@ export async function newChangeCommand(name: string | undefined, options: NewCha
     // absent, matching createChange's `if (options.schema)`.
     const projectConfig = !options.schema || options.json ? readProjectConfig(projectRoot) : null;
     const resolvedSchema = options.schema || (projectConfig?.schema ?? root.defaultSchema);
+
+    if (!options.clarified) {
+      const quoteFlagValue = (value: string): string =>
+        /[\s"'\\$`]/u.test(value) ? `'${value.replaceAll("'", "'\\''")}'` : value;
+      const clarificationPayload: ClarificationRequiredOutput = {
+        status: 'clarification_required',
+        prompt: 'Confirm goal, scope/permissions, and acceptance criteria before creating.',
+        instructions: 'tspec instructions clarify',
+        create: buildCommand({
+          path: ['change', 'new'],
+          positionals: [name],
+          flags: [
+            '--clarified',
+            ...(options.schema ? [`--schema ${quoteFlagValue(options.schema)}`] : []),
+            ...(options.description ? [`--description ${quoteFlagValue(options.description)}`] : []),
+            ...(options.goal ? [`--goal ${quoteFlagValue(options.goal)}`] : []),
+            ...(options.store ? [`--store ${quoteFlagValue(options.store)}`] : []),
+          ],
+        }),
+        shape: {
+          schema: resolvedSchema,
+          artifacts: resolveSchema(resolvedSchema, projectRoot).artifacts.map((artifact) => artifact.id),
+        },
+      };
+      if (options.json) {
+        printJson(clarificationPayload);
+        return;
+      }
+      console.log(clarificationPayload.prompt);
+      console.log(`Method: ${clarificationPayload.instructions}`);
+      console.log(`Create: ${clarificationPayload.create}`);
+      return;
+    }
+
     if (spinner) {
       spinner.start(`Creating change '${name}' with schema '${resolvedSchema}'...`);
     }

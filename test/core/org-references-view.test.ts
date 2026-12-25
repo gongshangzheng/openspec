@@ -137,7 +137,7 @@ describe('Org references, tspec view, and completion discovery', () => {
     );
     await registerStore({ id: 'org-planning', localPath: planningStore, globalDataDir });
 
-    const created = await runCLI(['change', 'new', 'ref-check', '--store', 'org-planning', '--json'], {
+    const created = await runCLI(['change', 'new', 'ref-check', '--clarified', '--store', 'org-planning', '--json'], {
       cwd: tempDir,
       env,
     });
