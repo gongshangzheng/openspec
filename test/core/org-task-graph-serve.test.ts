@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import * as fs from 'node:fs/promises';
 import * as http from 'node:http';
 import * as net from 'node:net';
@@ -20,24 +21,38 @@ beforeEach(async () => {
 async function makeRoot(): Promise<string> {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-graph-serve-'));
   tempRoots.push(root);
-  const changeDir = path.join(root, 'openspec', 'changes', 'sample-change');
+  const changeDir = path.join(root, 'tspec', 'changes', 'sample-change');
   await fs.mkdir(changeDir, { recursive: true });
-  await fs.writeFile(path.join(root, 'openspec', 'config.yaml'), 'schema: spec-driven-org\n');
+  await fs.writeFile(path.join(root, 'tspec', 'config.yaml'), 'schema: spec-driven-org\n');
   await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
   await fs.writeFile(path.join(changeDir, 'tasks.org'), [
     '#+TITLE: Tasks',
-    '#+OPENSPEC_TASK_MODEL: leaf-v1',
+    '#+TSPEC_TASK_MODEL: leaf-v1',
     '#+TODO: TODO DOING | DONE CANCELLED ABORTED',
     '* TODO Public task title',
     ':PROPERTIES:',
     ':ID: task-public-id',
     ':END:',
     'PRIVATE_TASK_DESCRIPTION',
-    '*** Acceptance Criteria',
+    '*** Criteria',
     '- remains read only',
     '',
   ].join('\n'));
   return root;
+}
+
+async function installWikiCore(dir: string, designScript: string): Promise<string> {
+  const file = path.join(dir, 'hc');
+  await fs.writeFile(file, [
+    `#!${process.execPath}`,
+    "if (process.argv.includes('--version')) process.stdout.write('hc 9.9.3\\n');",
+    "if (process.argv.includes('design-principles')) {",
+    `  ${designScript}`,
+    '}',
+    'process.exit(0);',
+    '',
+  ].join('\n'), { mode: 0o755 });
+  return file;
 }
 
 async function start(root: string) {
@@ -139,7 +154,7 @@ describe('read-only Org task graph HTTP service', () => {
 
   it('does not create graph or view files in changeDir and serves on demand even if OS cache is unwritable', async () => {
     const root = await makeRoot();
-    const changeDir = path.join(root, 'openspec', 'changes', 'sample-change');
+    const changeDir = path.join(root, 'tspec', 'changes', 'sample-change');
     const blockerFile = path.join(root, 'cache-blocker');
     await fs.writeFile(blockerFile, 'not-a-dir', 'utf-8');
     process.env.OPENSPEC_CACHE_DIR = blockerFile;
@@ -164,5 +179,87 @@ describe('read-only Org task graph HTTP service', () => {
     runningServers.splice(runningServers.indexOf(service), 1);
 
     expect(await canBind(port)).toBe(true);
+  });
+
+  it('serves wiki content fresh on every request and ignores query parameters', async () => {
+    const root = await makeRoot();
+    const wikiDir = await fs.mkdtemp(path.join(os.tmpdir(), 'wiki-core-'));
+    tempRoots.push(wikiDir);
+    const contentFile = path.join(wikiDir, 'content.org');
+    const initialContent = '= Design Principles\n\nFirst body.\n';
+    await fs.writeFile(contentFile, initialContent);
+    const core = await installWikiCore(wikiDir, [
+      "const fs = require('node:fs');",
+      "const crypto = require('node:crypto');",
+      `const content = fs.readFileSync(${JSON.stringify(contentFile)}, 'utf8');`,
+      'process.stdout.write(JSON.stringify({',
+      '  schemaVersion: 1,',
+      "  coreVersion: '9.9.3',",
+      "  contentSha256: crypto.createHash('sha256').update(content, 'utf8').digest('hex'),",
+      '  content,',
+      '}));',
+    ].join('\n'));
+    const service = await startOrgTaskGraphServer({
+      planningRoot: root,
+      changeNames: ['sample-change'],
+      initialChange: 'sample-change',
+      port: 0,
+      wiki: { torchoCore: core },
+    });
+    runningServers.push(service);
+
+    const first = await request(service.port, '/api/wiki?torchoCore=/should/not/change');
+    const firstResult = JSON.parse(first.body) as { status: string; coreVersion: string; contentSha256: string; content: string };
+    expect(first.status).toBe(200);
+    expect(first.headers['cache-control']).toBe('no-store');
+    expect(firstResult).toMatchObject({ status: 'ready', coreVersion: '9.9.3', content: initialContent });
+    expect(firstResult.contentSha256).toBe(createHash('sha256').update(initialContent, 'utf8').digest('hex'));
+
+    const updatedContent = '= Design Principles\n\nUpdated body.\n';
+    await fs.writeFile(contentFile, updatedContent);
+    const second = await request(service.port, '/api/wiki');
+    const secondResult = JSON.parse(second.body) as { status: string; contentSha256: string; content: string };
+    expect(secondResult).toMatchObject({ status: 'ready', content: updatedContent });
+    expect(secondResult.contentSha256).toBe(createHash('sha256').update(updatedContent, 'utf8').digest('hex'));
+    expect(secondResult.contentSha256).not.toBe(firstResult.contentSha256);
+  });
+
+  it('maps a fixed startup failure to unavailable and does not allow query overrides', async () => {
+    const root = await makeRoot();
+    const service = await startOrgTaskGraphServer({
+      planningRoot: root,
+      changeNames: ['sample-change'],
+      initialChange: 'sample-change',
+      port: 0,
+      wiki: { coreMode: 'app', coreStatus: 'active_core_unavailable' },
+    });
+    runningServers.push(service);
+
+    const response = await request(service.port, '/api/wiki?torchoCore=/should/not/change');
+    expect(response.status).toBe(200);
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(JSON.parse(response.body)).toEqual({ status: 'unavailable', reason: 'active_core_unavailable' });
+    expect(response.body).not.toContain('/should/not/change');
+    expect(response.body).not.toContain('Design Principles');
+  });
+
+  it('maps invalid core output to an unavailable core error without PATH fallback', async () => {
+    const root = await makeRoot();
+    const wikiDir = await fs.mkdtemp(path.join(os.tmpdir(), 'invalid-wiki-core-'));
+    tempRoots.push(wikiDir);
+    const core = await installWikiCore(wikiDir, "process.stdout.write('not-json');");
+    const service = await startOrgTaskGraphServer({
+      planningRoot: root,
+      changeNames: ['sample-change'],
+      initialChange: 'sample-change',
+      port: 0,
+      wiki: { torchoCore: core },
+    });
+    runningServers.push(service);
+
+    const response = await request(service.port, '/api/wiki');
+    expect(response.status).toBe(200);
+    expect(JSON.parse(response.body)).toEqual({ status: 'unavailable', reason: 'design_principles_invalid_output' });
+    expect(response.body).not.toContain('not-json');
   });
 });

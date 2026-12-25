@@ -15,7 +15,7 @@ import { buildOrgTaskGraphTimeline } from './org-task-graph-svg-timeline.js';
 import { resolveArtifactOutputPath, resolveSchema } from './artifact-graph/index.js';
 import { resolveSchemaForChange } from '../utils/change-metadata.js';
 import { resolvePlanningDir } from './project-dir.js';
-import type { WikiStartupInput } from './org-task-graph-wiki.js';
+import { readWikiCore, type WikiStartupInput } from './org-task-graph-wiki.js';
 
 const IDENTITY = { product: 'OpenSpec', service: 'task-graph', protocol: 1 } as const;
 const WATCH_DEBOUNCE_MS = 75;
@@ -325,6 +325,10 @@ export async function startOrgTaskGraphServer(
       }
       if (url.pathname === '/api/changes') {
         json(response, 200, { listRevision, changes });
+        return;
+      }
+      if (url.pathname === '/api/wiki') {
+        json(response, 200, await readWikiCore(options.wiki ?? {}));
         return;
       }
       if (url.pathname === '/' || url.pathname === '/api/graph' || url.pathname === '/api/events' || url.pathname === '/api/evidence') {
