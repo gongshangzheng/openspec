@@ -6,11 +6,13 @@
 * TODO torcho-spec 侧：待验收状态机与独立验收契约
 :PROPERTIES:
 :ID: aeaf686d-9297-4d30-8f76-f8e7f0702889
+:HANDLE: spec-verify-state-machine
 :END:
 在 tspec 内实现 VERIFY 状态、对称转移命令与记录者字段校验。
 ** TODO 解析器与执行图接受 VERIFY 状态
 :PROPERTIES:
 :ID: 4ff841b8-ee71-45f5-aa1d-ed88ffc08e24
+:HANDLE: parser-execution-verify-state
 :FILES: src/core/parsers/org-tasks.ts,src/core/org-task-graph-store.ts,src/core/org-task-execution.ts
 :END:
 在 ~src/core/parsers/org-tasks.ts~ 的 OrgTaskState 与标题正则加入 ~VERIFY~，并把原生指令规范值改为 ~#+TODO: TODO DOING VERIFY WAITING ABORTED | DONE CANCELLED~ 且校验清单指令与关键字集合一致；在 ~src/core/org-task-graph-store.ts~ 的状态白名单与 ~src/core/org-task-execution.ts~ 的叶状态汇聚中把 ~VERIFY~ 视为未结束并排除出可启动集合。
@@ -32,6 +34,7 @@
 ** DONE 统一 verifier 验收角色并改写角色契约卡
 :PROPERTIES:
 :ID: 70551d7c-ef7f-4e27-9bc5-d9ae3f31d56a
+:HANDLE: verifier-role-contract
 :FILES: src/commands/workflow/role-contract.ts
 :END:
 在 ~src/commands/workflow/role-contract.ts~ 中只保留 ~solo~、~planner~、~executor~、~verifier~ 四个角色，改写契约卡：~executor~ 只能调用 ~task submit~，~verifier~ 与 ~planner~ 可调用 ~task accept~ 或 ~task reject~，~verifier~ 只读复核业务源码与测试，全部契约卡不再出现 ~task done~。
@@ -46,6 +49,7 @@
 ** TODO 实现 submit/accept/reject 转移与记录者校验
 :PROPERTIES:
 :ID: 6404045a-d344-4620-bf5b-0b2563c3b16f
+:HANDLE: submit-accept-reject-transitions
 :DEPENDS_ON: 4ff841b8-ee71-45f5-aa1d-ed88ffc08e24
 :FILES: src/core/org-task-editor.ts,src/core/org-task-evidence.ts
 :END:
@@ -61,6 +65,7 @@
 ** TODO 任务图渲染呈现 VERIFY 状态
 :PROPERTIES:
 :ID: 0c17c0e3-b45a-445c-9bf7-57f8d191b77d
+:HANDLE: graph-render-verify-state
 :DEPENDS_ON: 4ff841b8-ee71-45f5-aa1d-ed88ffc08e24
 :FILES: src/core/org-task-graph-svg.ts,src/core/org-task-graph-mermaid.ts,src/core/templates/task-graph-html.ts
 :END:
@@ -76,6 +81,7 @@
 ** TODO 更新 schema 与任务模板说明
 :PROPERTIES:
 :ID: 81793b40-4cd3-4118-8ee9-772ca29d3c53
+:HANDLE: schema-template-verify-docs
 :DEPENDS_ON: 4ff841b8-ee71-45f5-aa1d-ed88ffc08e24
 :FILES: schemas/spec-driven-org/schema.yaml,schemas/spec-driven-org/templates/tasks.org
 :END:
@@ -91,6 +97,7 @@
 ** TODO CLI 增加 submit/accept/reject 并删除 task done
 :PROPERTIES:
 :ID: 3ac45327-ecd2-46b3-a53a-cbb399652e52
+:HANDLE: cli-submit-accept-reject
 :DEPENDS_ON: 6404045a-d344-4620-bf5b-0b2563c3b16f, 70551d7c-ef7f-4e27-9bc5-d9ae3f31d56a
 :FILES: src/commands/task.ts,src/cli/commands/task.ts,src/core/completions/command-registry.ts
 :END:
@@ -106,6 +113,7 @@
 ** TODO 补全单测与 CLI 端到端测试
 :PROPERTIES:
 :ID: a2ec22ad-79c3-46df-973a-c5baf2c10eb9
+:HANDLE: verify-state-test-coverage
 :DEPENDS_ON: 0c17c0e3-b45a-445c-9bf7-57f8d191b77d, 81793b40-4cd3-4118-8ee9-772ca29d3c53, 3ac45327-ecd2-46b3-a53a-cbb399652e52
 :FILES: test/core/org-task-verify-state.test.ts,test/core/org-task-editor.test.ts,test/core/org-task-evidence.test.ts,test/cli-e2e/org-task-editing.test.ts
 :END:
@@ -121,6 +129,7 @@
 ** TODO 文档更新为新状态与命令面
 :PROPERTIES:
 :ID: 84a4725b-7aec-49d5-b69b-6ef46f1055ea
+:HANDLE: docs-verify-command-surface
 :DEPENDS_ON: 3ac45327-ecd2-46b3-a53a-cbb399652e52
 :FILES: docs/cli.md,docs-lab/reference/cli.md
 :END:
@@ -136,6 +145,7 @@
 ** TODO 独立复跑并记录验收证据
 :PROPERTIES:
 :ID: cc82e9b5-3f4e-4ad1-9aff-2fc58582cf6d
+:HANDLE: independent-verify-evidence
 :DEPENDS_ON: a2ec22ad-79c3-46df-973a-c5baf2c10eb9, 84a4725b-7aec-49d5-b69b-6ef46f1055ea
 :END:
 由不同于实现者的验收者复跑类型检查、构建与任务测试，把命令与结果作为证据写到本任务，再用 ~tspec task accept~ 收口。
@@ -150,11 +160,13 @@
 * TODO torcho-core 侧：运行期主体强制与验收联动
 :PROPERTIES:
 :ID: 39bc7e7b-8d09-40f7-b118-9da9cb0e33cc
+:HANDLE: core-principal-enforcement
 :END:
 在 torcho-core 仓库实现真实主体授权与 VERIFY 联动，与 tspec 层配合形成闭合门禁。
 ** TODO 登记 driver principal 并创建独立验收工作项
 :PROPERTIES:
 :ID: d14331eb-55bb-4824-adcf-e9020f18fa96
+:HANDLE: driver-principal-workitems
 :DEPENDS_ON: 3ac45327-ecd2-46b3-a53a-cbb399652e52
 :END:
 在 torcho-core 仓库的派发与状态观察路径登记认领任务的 ~driver_principal~，并保证任务写入的 ~:DRIVER:~ 取自该 principal；观察到叶任务为 ~VERIFY~ 时创建独立验收工作项，只通知或指派与 ~driver_principal~ 不同的验收者 principal，并让 ~VERIFY~ 不进入派发候选。
@@ -169,6 +181,7 @@
 ** TODO 授权层拒绝自验与实现者直标完成
 :PROPERTIES:
 :ID: 4fcae38f-83e6-4d74-a7bc-3988a086c6d9
+:HANDLE: authorization-self-verification-block
 :DEPENDS_ON: d14331eb-55bb-4824-adcf-e9020f18fa96
 :END:
 在 torcho-core 的授权路径 ~authority.rs~ 对验收动作校验 ~verifier_principal != driver_principal~，并对 ~driver_principal~ 发起的验收通过或直标完成返回已有的 ~KIND_SELF_VERIFICATION_DENIED~，不调用 ~tspec~、不写文件。
@@ -183,6 +196,7 @@
 ** TODO 验收结果驱动状态流转与显式重派
 :PROPERTIES:
 :ID: 72f7e3bf-3a84-4590-bf10-d658334b40d0
+:HANDLE: acceptance-outcome-transitions
 :DEPENDS_ON: 4fcae38f-83e6-4d74-a7bc-3988a086c6d9
 :END:
 验收通过时 torcho-core 以已认证验收会话调用 ~tspec task accept~，打回时调用 ~tspec task reject --criterion <slug> --reason <text>~；打回后任务留在 ~DOING~，重新派发必须由显式动作发起。
@@ -197,6 +211,7 @@
 ** TODO torcho-core 契约测试覆盖主体边界
 :PROPERTIES:
 :ID: a70ec714-1be7-49b1-98cc-28ca3710f727
+:HANDLE: core-principal-contract-tests
 :DEPENDS_ON: 72f7e3bf-3a84-4590-bf10-d658334b40d0
 :END:
 为 torcho-core 侧的主体登记、~VERIFY~ 观察、授权拒绝与结果驱动流转补集成测试，并在报告中附命令与输出。

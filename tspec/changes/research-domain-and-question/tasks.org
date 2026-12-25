@@ -6,6 +6,7 @@
 * TODO 实现 Domain 与 QUESTION 解析校验
 :PROPERTIES:
 :ID: 6d361102-a10e-4b01-98d0-6ea70f5d5061
+:HANDLE: domain-question-parse-validation
 :END:
 解析 Domain、QUESTION、UUID、范围、版本、读者与不可变内容；拒绝覆盖、未知键、重复 ID 和缺失字段。
 ** Criterion
@@ -13,6 +14,7 @@
 * TODO DAG、竞争引用与答案合并校验
 :PROPERTIES:
 :ID: 8c8a5285-3e9b-4000-ae43-10cf13045fdb
+:HANDLE: dag-competing-answer-validation
 :DEPENDS_ON: 6d361102-a10e-4b01-98d0-6ea70f5d5061
 :END:
 实现子问题 DAG、多 HYP 引用、部分答案、验收答案、范围版本派生与跨 Change 合并；拒绝环、悬空引用和未授权展开。

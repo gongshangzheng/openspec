@@ -6,6 +6,7 @@
 * TODO Proposal 与 Spec 审阅/授权章节解析与校验
 :PROPERTIES:
 :ID: 3bf0225b-61d4-4ef8-ae2a-3b5ead119de3
+:HANDLE: proposal-spec-authorization-validation
 :END:
 实现 Proposal、Design 方案章节与 Spec 审阅/授权章节的解析与静态校验，以 .openspec.yaml 的 review_contract: true 作为显式启用条件，并在规划根 tspec/requirements/requirements.org 中校验最小需求记录（:ID:、:CONFIRMED_VERSION:）与 Change 元数据 requirement_refs 的版本匹配、重复检测与多 Change 引用。Constraint: 块必须有场景；普通 Change 不要求审阅字段。
 ** Criteria
@@ -13,6 +14,7 @@
 * TODO 版本哈希与人工确认记录绑定
 :PROPERTIES:
 :ID: 140f7565-871d-4fa3-816c-66c6df550330
+:HANDLE: version-hash-confirmation-binding
 :DEPENDS_ON: 3bf0225b-61d4-4ef8-ae2a-3b5ead119de3
 :END:
 实现内容版本标识计算、decisions.yaml 历史 subject_hash/approver 字段校验与过期检测，保持原子写入与单一 pending 阻塞，并明确记录非授权。
@@ -22,6 +24,7 @@
 * TODO 审阅字段 sync/archive 携带与主规格审计
 :PROPERTIES:
 :ID: 8e35b3d8-7f9c-4c7a-b20c-2f7a8fb6c5d1
+:HANDLE: review-fields-sync-archive-audit
 :DEPENDS_ON: 3bf0225b-61d4-4ef8-ae2a-3b5ead119de3
 :END:
 在 src/core/specs-apply-org.ts 与主规格校验中合并 ADDED/MODIFIED 的 Constraint: 块和 Requirement 抽屉的 :KNOWN_INFORMATION:/:AUTHORIZATION_NEEDS:/:ACCEPTANCE:，MODIFIED 省略已有审阅属性时保留并返回非空 warning，归档/退休审计跳过 Requirement 与 Scenario 的 PROPERTIES 行；未知一级章节必须报错而非静默丢弃。
@@ -30,6 +33,7 @@
 * TODO 未定义策略、授权缺口与裁决恢复
 :PROPERTIES:
 :ID: 2423530e-c760-413a-b514-89270de457cf
+:HANDLE: undefined-policy-authorization-gaps
 :DEPENDS_ON: 140f7565-871d-4fa3-816c-66c6df550330
 :END:
 实现未定义动作的裁决者与拒绝/暂停策略校验、授权缺口阻塞、可信授权来源引用与决策解决后的下一步恢复，不把 tspec 确认作为权限边界。
@@ -38,6 +42,7 @@
 * TODO 工作流、Skill 与 instructions 引导更新
 :PROPERTIES:
 :ID: 807f9523-0e1b-45c0-883e-3326ea21ce81
+:HANDLE: workflow-skill-instruction-guidance
 :DEPENDS_ON: 2423530e-c760-413a-b514-89270de457cf
 :END:
 更新规划、执行、验证指引与 Skill 真源 src/core/templates/skill-templates.ts，经 pnpm build 与 pnpm generate:skills 生成产物并运行 parity 测试；落实需求澄清先于 Change、一个需求多个 Change、Design 通用方案章节、已批准 Spec 与有效 delta 为主及 MyConf 边界。
@@ -46,6 +51,7 @@
 * TODO 归档前确认版本校验与发布历史保留
 :PROPERTIES:
 :ID: cf01b4fb-6aa5-45de-9763-0d621386b64d
+:HANDLE: archive-version-history-retention
 :DEPENDS_ON: 2423530e-c760-413a-b514-89270de457cf
 :END:
 在 tspec 归档流程校验中加入当前 Proposal/Spec 版本与最近流程确认匹配检查及未决授权缺口阻塞，保留确认历史随 Change 归档；该检查不构成执行授权。

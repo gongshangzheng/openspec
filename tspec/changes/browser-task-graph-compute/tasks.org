@@ -6,6 +6,7 @@
 * TODO 等待上游接口冻结
 :PROPERTIES:
 :ID: 5747ecd0-0528-4184-85b8-685be8454ed6
+:HANDLE: upstream-freeze
 :END:
 确认上游共享快照、依赖与波次接口冻结，并记录冻结版本与独立审阅结果。
 ** Criteria
@@ -13,6 +14,7 @@
 * TODO 定义共享快照契约测试
 :PROPERTIES:
 :ID: 9bb9183b-3d79-4ec8-88e1-316a7d96ef74
+:HANDLE: snapshot-contract-tests
 :DEPENDS_ON: 5747ecd0-0528-4184-85b8-685be8454ed6
 :END:
 在实施前建立共享快照的节点、边、波次、哈希与只读约束契约测试。
@@ -21,6 +23,7 @@
 * TODO 实现 React Flow 适配层与页面刷新
 :PROPERTIES:
 :ID: 611eb349-05b6-41f1-b132-54c0fa3efa44
+:HANDLE: react-flow-refresh
 :DEPENDS_ON: 9bb9183b-3d79-4ec8-88e1-316a7d96ef74
 :END:
 在共享快照契约测试通过后实现 React Flow 适配层、加载状态、失效重载与只读交互。

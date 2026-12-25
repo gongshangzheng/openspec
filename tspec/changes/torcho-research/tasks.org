@@ -6,6 +6,7 @@
 * TODO 核对 Research 根架构与九包引用
 :PROPERTIES:
 :ID: b7996d17-3fc7-49a7-a06d-be83fbb6fea3
+:HANDLE: research-root-nine-packages
 :END:
 核对根提案、设计与规范中的启用算法、包边界、术语、跨实体流转和九个具名引用，确保子包没有重定义根边界。
 ** Criterion
@@ -13,6 +14,7 @@
 * TODO 跨包一致性与归档计划复核
 :PROPERTIES:
 :ID: 5edf0dc0-b858-4b6d-bfa4-dd50d4a806ef
+:HANDLE: cross-package-archive-review
 :DEPENDS_ON: b7996d17-3fc7-49a7-a06d-be83fbb6fea3
 :END:
 核对十个 Change 的能力名、状态所有权、证据链、授权边界、失效传播和负面研究归档规则，形成可一起复核的一致清单。

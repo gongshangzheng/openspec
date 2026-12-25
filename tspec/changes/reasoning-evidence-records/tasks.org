@@ -6,6 +6,7 @@
 * TODO 推理记录解析、关系校验与全图结构检查
 :PROPERTIES:
 :ID: b9411c9f-8590-4b04-8caa-794402022d4a
+:HANDLE: reasoning-record-graph-validation
 :END:
 实现 Org 实体节点与 PROPERTIES 抽屉解析、各实体类最小属性读取者、稳定实体 UUID 与独立事件 UUID/revision、不可变写入、未知键/重复 ID/关系类型/必填事件字段校验与全关系循环检查，派生失效与状态不写回不可变记录。
 ** Criterion
@@ -13,6 +14,7 @@
 * TODO HYP 与 EXP 独立状态机及转换命令
 :PROPERTIES:
 :ID: c8598a98-d880-4130-a009-09edea9d5a01
+:HANDLE: hyp-exp-state-machines
 :DEPENDS_ON: b9411c9f-8590-4b04-8caa-794402022d4a
 :END:
 实现 HYP 与 EXP 独立状态机、唯一 STATE、迁移矩阵和 HYP researching -> open -> testing 调研 guard；校验至少一个有效 OBS/LEMMA/DEF/AXIOM FROM 依据与可追溯来源（DEF/AXIOM 可选 SOURCE、空来源不单独计入），拒绝空依据/悬空/自由文本，支持 researching/open 之间的失效回退，确认与反驳分别要求独立判断，禁止 EXP 直接改写 HYP。
@@ -21,6 +23,7 @@
 * TODO 研究依赖闭包、反证与过期失效传播
 :PROPERTIES:
 :ID: f2006a0a-4412-46d3-a782-afebae0738fc
+:HANDLE: dependency-closure-disproof-staleness
 :DEPENDS_ON: b9411c9f-8590-4b04-8caa-794402022d4a
 :END:
 实现全图结构与 Research 内部依赖闭包分离、反向依赖闭包派生计算、待复验/失效派生状态与过期重验入口；不读取任务桥接字段。
@@ -29,6 +32,7 @@
 * TODO 跨 Change 合并视图与并发归档重验
 :PROPERTIES:
 :ID: a23c420e-badb-40bc-821c-15983d1d94dc
+:HANDLE: cross-change-merge-archive-revalidation
 :DEPENDS_ON: f2006a0a-4412-46d3-a782-afebae0738fc
 :END:
 实现全局实体与局部增量合并、归档独占锁内最新基线重验与并发冲突检测，以及覆盖 specs/fsms/research 读者的统一代际清单原子发布、提交日志、Change 归档移动顺序与 stale lock 恢复。
@@ -37,6 +41,7 @@
 * TODO 推理记录只读查询与诊断输出
 :PROPERTIES:
 :ID: 2d4440ab-b3cc-4f70-a1e9-767a34a502d1
+:HANDLE: reasoning-query-diagnostics
 :DEPENDS_ON: b9411c9f-8590-4b04-8caa-794402022d4a
 :END:
 提供按实体 UUID、事件 UUID、类型、派生状态和关系查询的只读入口，分别报告全图状态、研究依赖闭合状态与派生失效集合。
@@ -45,6 +50,7 @@
 * TODO Criterion/Evidence 正文链接与 Research 检查集成
 :PROPERTIES:
 :ID: cd239be1-b775-4a54-8763-ce53dac42cc1
+:HANDLE: criterion-evidence-research-links
 :DEPENDS_ON: b9411c9f-8590-4b04-8caa-794402022d4a, f2006a0a-4412-46d3-a782-afebae0738fc
 :END:
 引用上游 Criterion/Evidence 契约，实现旧桥接键拒绝、Org 正文链接解析、授权分段、未解析链接诊断和 Research 自身检查边界；不新增替代字段或验收门禁参数。
@@ -53,6 +59,7 @@
 * TODO Agent 引导、Skill、CLI next 与链接摘要入口
 :PROPERTIES:
 :ID: 0c7bbaf1-17a1-4611-ab94-a4e5243a58c2
+:HANDLE: agent-guidance-cli-link-summary
 :DEPENDS_ON: cd239be1-b775-4a54-8763-ce53dac42cc1
 :END:
 更新规划、执行、验证指引、schema/instructions 实体说明与 next 单步阻塞顺序；全局/实体说明写清各推理实体角色、允许属性与关系，researching 阶段提示只保留一句把调研结果落地到推理实体并满足来源/依据要求的行为要求；正文链接输出只读展示，不作为门禁；Skill 通过真源更新。

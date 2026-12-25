@@ -6,6 +6,7 @@
 * DONE 收敛 task 组帮助并保留叶子详情
 :PROPERTIES:
 :ID: 8d2533ea-c242-45e0-beba-50309b12dfa8
+:HANDLE: task-help-leaf-detail
 :END:
 从真实注册的可见业务子命令派生 tspec task --help，只列命令与一条叶子查看提示，保留叶子完整帮助。
 ** Criteria
@@ -23,6 +24,7 @@
 * TODO 建立默认指引注册表与预算检查
 :PROPERTIES:
 :ID: b477d0e4-7c17-41f7-a58e-295e80c8e09e
+:HANDLE: instruction-registry-budget
 :DEPENDS_ON: 8d2533ea-c242-45e0-beba-50309b12dfa8
 :END:
 从独立 Markdown 文档生成索引，检查 YAML、跨页引用和路径映射。接入完整输出聚合计量和构建期告警，保留编译失败原始错误。
@@ -44,6 +46,7 @@
 * TODO 分离状态机提示与 instructions 查询
 :PROPERTIES:
 :ID: 78d238fc-8c7c-4596-ae58-ea13db023d32
+:HANDLE: fsm-hints-instruction-query
 :DEPENDS_ON: b477d0e4-7c17-41f7-a58e-295e80c8e09e
 :END:
 把状态转移、角色限制和验收要求保留在相关任务输出，让 ~tspec instructions <key>~ 默认只返回描述，显式 ~--content~ 才返回正文；命令面由 ~tspec-cli-entity-discovery~ 拥有。
@@ -58,6 +61,7 @@
 * TODO 补 Org literal 与跨平台路径检查
 :PROPERTIES:
 :ID: 17a7bd9a-a364-42ca-a864-f1e8a9aecca5
+:HANDLE: org-literal-cross-platform-paths
 :DEPENDS_ON: 78d238fc-8c7c-4596-ae58-ea13db023d32
 :END:
 为模板、场景和校验覆盖路径/代码 literal、path.join 期望、错误提示与绝对 home 路径诊断。

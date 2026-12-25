@@ -6,6 +6,7 @@
 * TODO 统一 Design Approach 指引
 :PROPERTIES:
 :ID: 190a2636-99ef-48aa-8f5c-fc79c6ada62b
+:HANDLE: design-approach-guidance
 :END:
 更新 Design 模板、Instruction 与引用为 ~Approach~，保留 Context、架构、风险和状态机引用边界。
 ** Criteria
@@ -19,6 +20,7 @@
 * TODO 分层 Spec 审阅指引
 :PROPERTIES:
 :ID: 377165a2-6a32-423a-ac13-393351f81b02
+:HANDLE: layered-spec-review-guidance
 :DEPENDS_ON: 190a2636-99ef-48aa-8f5c-fc79c6ada62b
 :END:
 保持普通 ~instructions specs~ 短输出，新增 ~instructions specs.review --content~ 按需展开审阅写法；235 拥有命令发现实装。
@@ -40,6 +42,7 @@
 * TODO 落盘暂存发布完整样例
 :PROPERTIES:
 :ID: bbccb7a7-99d5-410d-b00e-1b90ae35f3b7
+:HANDLE: staged-publish-complete-examples
 :DEPENDS_ON: 377165a2-6a32-423a-ac13-393351f81b02
 :END:
 维护 ~samples/staging-release-authorization/~，用工具生成身份和 slug，保持授权字段引用唯一权威契约；将 ~requirement_refs~ 改为规划根已确认需求，不复用 Task 或 Spec 节点身份。

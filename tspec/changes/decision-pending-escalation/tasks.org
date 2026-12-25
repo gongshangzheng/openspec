@@ -6,6 +6,7 @@
 * TODO Implement structured pending projection
 :PROPERTIES:
 :ID: e75c4d88-df06-40cf-84e7-cacfbcf1652d
+:HANDLE: structured-pending-projection
 :END:
 Extend task graph and task next JSON projection so every decision_pending response carries the required summary fields and typed validation.
 ** Criteria
@@ -19,6 +20,7 @@ Targeted task graph and task next tests pass for the spec scenarios named Struct
 * TODO Implement closed decision outcomes
 :PROPERTIES:
 :ID: b6bac40f-42c6-4bfc-8136-407b8ad5ac69
+:HANDLE: closed-decision-outcomes
 :END:
 Extend strict decisions record format version 2 validation for bounded decided and escalated_to_human outcomes, decider state, atomic escalation updates, and queue-bound replay. External blocker: torcho-core has not yet defined the addressable Needs-you identifier syntax and namespace that the tspec needs_you_id field must store; this task cannot close queue-bound recovery until the separate torcho-core Change fixes that contract.
 ** Criteria
@@ -32,6 +34,7 @@ Targeted decisions, execution, and replay tests pass for the scenarios named Bou
 * TODO Verify cross-platform decision flow
 :PROPERTIES:
 :ID: b918393a-6414-493c-b4c5-8b626a91e12a
+:HANDLE: cross-platform-decision-flow
 :END:
 Run an isolated workflow-v1 end-to-end case that covers direct and upstream pending summaries, escalation recording, human replay, and path handling through the planning-root resolver.
 ** Criteria

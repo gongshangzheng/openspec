@@ -6,6 +6,7 @@
 * TODO 解析 Criterion 身份与 Task 材料
 :PROPERTIES:
 :ID: 32922813-0294-45ac-ab90-57ab1cc9b224
+:HANDLE: criterion-task-material-parsing
 :END:
 同步修改 Org 解析器、写入器和校验器，按 Task 深度识别唯一的 ~Criteria~ 与 ~Evidences~。实现 ~task criterion add/edit~、稳定 slug 与 UUID 身份、~--verifier script:<path>|intelligence~ 与可选单行 ~:INPUT:~ 校验，以及 ~task evidence~ 的 Task 级追加和运行结果关联。
 ** Criteria
@@ -26,6 +27,7 @@
 * TODO 接入脚本三态与执行错误
 :PROPERTIES:
 :ID: d2d21447-f540-4bdf-9555-9f00dd134ec3
+:HANDLE: script-three-state-execution-errors
 :DEPENDS_ON: 32922813-0294-45ac-ab90-57ab1cc9b224
 :END:
 实现 Change 内 ~Scripts/~ 安全解析、受信隔离执行、stdout JSON 三态解析、Task 级 Evidence 保存、有效失败优先、执行错误阻塞和空标准拒绝。
@@ -40,6 +42,7 @@
 * TODO 处理失效与 Research 边界
 :PROPERTIES:
 :ID: 5493d10d-7b6c-4170-abbd-30ab8befb27e
+:HANDLE: invalidation-research-boundary
 :DEPENDS_ON: d2d21447-f540-4bdf-9555-9f00dd134ec3
 :END:
 实现送验快照、重放去重、送验内容、标准、脚本或 Criterion INPUT 变化后的旧证据失效和 Research 正文边界。条目级失效与任务级重开两案的 owner 裁决前不合并实现。
@@ -54,6 +57,7 @@
 * TODO 接入最小交接与认证裁决
 :PROPERTIES:
 :ID: 22dfee11-a395-43e7-9c00-35b4f0d4873c
+:HANDLE: handoff-auth-verdicts
 :DEPENDS_ON: d2d21447-f540-4bdf-9555-9f00dd134ec3
 :END:
 实现 review 与 intelligence 合并去重、首条最小消息、按 ID 查询本次材料、忙碌排队、只读材料、~accept/reject~ 按 Criterion 写入和全项通过自动完成；CLI 移除 ~--attempt~ 与 ~--recorder~。
@@ -68,6 +72,7 @@
 * TODO 校验契约与迁移模板
 :PROPERTIES:
 :ID: 1ea367f8-7814-40fa-be14-be55bef2eb72
+:HANDLE: contract-template-validation
 :DEPENDS_ON: 22dfee11-a395-43e7-9c00-35b4f0d4873c
 :END:
 校验本地 FSM，同步任务模板、Instruction、CLI 和一次性迁移流程，移除旧标题、混合子项、验收依赖闭包和检查器注册表入口，并实现分开的 ~task list~ 与定向 ~task show~。

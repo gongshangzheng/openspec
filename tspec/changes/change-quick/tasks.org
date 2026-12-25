@@ -6,6 +6,7 @@
 * TODO Implement quick change scaffolding and metadata marker
 :PROPERTIES:
 :ID: b1e2c3d4-1111-4111-8111-000000000001
+:HANDLE: quick-scaffold-metadata
 :END:
 在 ~src/core/change-metadata/schema.ts~ 增加 ~quick~ 元数据标记并更新已知键，新增 ~src/commands/change-quick.ts~ 实现 ~tspec change quick~ 创建极简 ~proposal.org~、按 ~--spec~ 创建 delta 规格骨架、按 ~--fsm~ 创建 ~fsms/<slug>.mmd~ 骨架，未提供 ~--spec~ 时写 ~skip_specs: true~。
 
@@ -15,6 +16,7 @@
 * TODO Implement quick boundary guard and apply pipeline
 :PROPERTIES:
 :ID: b1e2c3d4-1111-4111-8111-000000000002
+:HANDLE: quick-boundary-apply-pipeline
 :DEPENDS_ON: b1e2c3d4-1111-4111-8111-000000000001
 :END:
 在 ~src/commands/change-quick.ts~ 实现 ~--apply~ 的只读边界守卫与非交互应用流水线：只比较暂存、未暂存与未跟踪未忽略的当前工作区变更，拒绝禁止路径与 FSM 状态节点增删，区分 FSM 语法损坏为 ~quick_fsm_validation_failed~，严格校验后按存在实际 delta 与否执行 sync 与非交互 archive，并输出稳定 JSON 成功/失败形状。
@@ -25,6 +27,7 @@
 * TODO Wire CLI, reusable sync/archive APIs, and documentation
 :PROPERTIES:
 :ID: b1e2c3d4-1111-4111-8111-000000000003
+:HANDLE: quick-cli-sync-archive-docs
 :DEPENDS_ON: b1e2c3d4-1111-4111-8111-000000000002
 :END:
 在 ~src/cli/commands/change.ts~ 注册 ~quick~ 子命令与参数，重构 ~src/commands/sync.ts~ 与 ~src/core/archive.ts~ 提供不直接打印的非交互调用入口；更新 ~skills/tspec/SKILL.md~、技能模板与 ~schemas/spec-driven-org/schema.yaml~ 的 quick 指引，移除“尚未实现”的说明并补充边界提示。
@@ -41,6 +44,7 @@
 * TODO Add integration coverage for quick boundary and apply paths
 :PROPERTIES:
 :ID: b1e2c3d4-1111-4111-8111-000000000004
+:HANDLE: quick-boundary-integration-coverage
 :DEPENDS_ON: b1e2c3d4-1111-4111-8111-000000000003
 :END:
 新增真实 CLI 集成/E2E 测试覆盖 quick 创建、JSON 形状、暂存/未暂存/未跟踪边界、仅已提交改动、FSM 状态节点增删与语法损坏区分、quick 解析错误 JSON 字段、校验失败零副作用、不存在或非 quick 拒绝以及有/无 delta 的非交互 apply。

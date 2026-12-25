@@ -6,6 +6,7 @@
 * TODO 在 tspec/specs 建立六项核心基线规格
 :PROPERTIES:
 :ID: 69a5cf76-c968-4341-ab2e-77d300a07d78
+:HANDLE: six-core-baseline-specs
 :END:
 把本变更 specs/ 下的六项 delta 规格归档到 tspec/specs/，形成 Change 生命周期、Task 图与可选 :FILES:、submit/accept/reject 与 VERIFY 状态机、Decision 节点、单一 skill 与 CLI/JSON 接口、可选 FSM 创建规则的首版基线。
 ** Criteria
@@ -65,6 +66,7 @@ tspec spec list --json 返回六项核心能力；tspec spec validate <id> --str
 * TODO 记录仍有效基础能力的后续契约 owner
 :PROPERTIES:
 :ID: ae7c8142-e702-4a73-8fdf-5dfe2ba7551d
+:HANDLE: capability-contract-owners
 :DEPENDS_ON: 69a5cf76-c968-4341-ab2e-77d300a07d78
 :END:
 为旧 openspec/specs 中行为仍存在于 src/ 或仓库配置的能力保留 design.org 的能力迁移记录，逐项写明当前实现依据、替代入口与后续正式契约 owner；本轮不把这些能力写入 tspec/specs。
@@ -79,6 +81,7 @@ tspec spec list --json 返回六项核心能力；tspec spec validate <id> --str
 * TODO 标注并退役失效旧能力规格
 :PROPERTIES:
 :ID: 6d116558-2fd1-4913-928c-ee7a2eca3bd0
+:HANDLE: retire-invalid-legacy-specs
 :DEPENDS_ON: 69a5cf76-c968-4341-ab2e-77d300a07d78
 :END:
 对旧契约已无有效实现的路径写出退役结论与替代入口：opsx-apply/archive/bulk-archive/onboard/update/verify、specs-sync、cli-completion、cli-view、cli-list、cli-show、command-generation 的旧命令文件生成契约、mcp-host-adapter，以及 cli-validate 顶层命令部分。仍存在运行时行为的 emacs-host-adapter 与 legacy-cleanup 按 design.org 记录为后续迁移，legacy-cleanup 只退役旧 marker 与 AGENTS 清理部分。
@@ -93,6 +96,7 @@ tspec spec list --json 返回六项核心能力；tspec spec validate <id> --str
 * TODO 删除旧 openspec/specs 目录并复核全仓校验
 :PROPERTIES:
 :ID: f5588a98-3148-4f95-bdfe-914239c2dcf6
+:HANDLE: remove-legacy-specs-validation
 :DEPENDS_ON: ae7c8142-e702-4a73-8fdf-5dfe2ba7551d, 6d116558-2fd1-4913-928c-ee7a2eca3bd0
 :END:
 确认 55 个旧能力位置已在 design.org 的“Capability Migration（能力迁移记录）”中逐项记录处置、实现依据与替代入口后，删除 openspec/specs 旧目录，并在仓库根运行文档与规格校验。
@@ -107,6 +111,7 @@ openspec/specs 目录已移除；design.org 的“Capability Migration（能力�
 * TODO 验证全局 FSM 被 tspec fsm 与 torcho-viewer 读取
 :PROPERTIES:
 :ID: fda1f57d-66a6-4c17-8a48-f2ba112e0236
+:HANDLE: global-fsm-viewer-reads
 :END:
 核对独立的 Change、Task 与 Decision 迁移。验证 ~Scenario: 中止叶不影响独立分支~、~Scenario: 中止叶取消或重开~，检查默认重开、显式续做、续做准入失败和拒绝强制撤回。
 ** Criteria
@@ -155,6 +160,7 @@ openspec/specs 目录已移除；design.org 的“Capability Migration（能力�
 * TODO 将 tester 角色统一改名为 verifier
 :PROPERTIES:
 :ID: 2e6124d5-ff8b-46a4-8a45-0db234132646
+:HANDLE: tester-to-verifier-rename
 :END:
 将既有 tspec/changes/task-verify-state 的制品与 src/commands/workflow/role-contract.ts 中并列保留的 tester 角色统一改名为 verifier，并同步 CLI --role 枚举、Pi 工具 schema、schema 模板、skill 提示与相关测试。
 ** Criteria
@@ -168,6 +174,7 @@ src/commands/workflow/role-contract.ts 的 WORKFLOW_ROLES 只保留 verifier 而
 * TODO 在 TODO 清单缺少 VERIFY 关键字时守卫验收流转
 :PROPERTIES:
 :ID: ad41d7ca-c562-424c-9f38-ba82432d0471
+:HANDLE: verify-keyword-flow-guard
 :END:
 当前解析器对省略 VERIFY 的旧 #+TODO 清单仍接受合法关键字并读取 VERIFY 叶任务，submit/accept/reject 也不检查声明是否包含 VERIFY。为该缺失守卫补充实现与测试：当变更清单的 #+TODO 声明未包含 VERIFY 时拒绝 submit/accept/reject 验收流转并给出补全指令的修复提示。
 ** Criteria
@@ -181,6 +188,7 @@ src/commands/workflow/role-contract.ts 的 WORKFLOW_ROLES 只保留 verifier 而
 * TODO 验证 automation-v1 的 tspec 侧只读契约
 :PROPERTIES:
 :ID: f7ee261d-0e7f-4504-a412-5bd31b6ba4ec
+:HANDLE: automation-read-contract-validation
 :DEPENDS_ON: 69a5cf76-c968-4341-ab2e-77d300a07d78
 :END:
 实现 automation list/show 的根解析、路径校验、错误契约与只读边界。

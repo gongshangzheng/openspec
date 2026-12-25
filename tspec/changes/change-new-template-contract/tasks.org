@@ -6,6 +6,7 @@
 * TODO 迁移 Change 创建入口、默认澄清与根帮助
 :PROPERTIES:
 :ID: c543fbbd-e77a-444a-a2c9-f7bf0790dc84
+:HANDLE: migrate-create-entry-clarity-root-help
 :END:
 把标准创建入口迁入 tspec change 组，移除顶层 new 组；默认 ~tspec change new <name>~ 做名称及模板形状检查，不查询同名占用，返回澄清提示且不写盘。仅 ~--clarified~ 进入创建流程并在锁内核对占用。迁移仍生效提示、技能、模板和测试。
 ** Criteria
@@ -19,6 +20,7 @@
 * TODO 生成目标 schema 的真实模板
 :PROPERTIES:
 :ID: 3c789866-2af7-4209-8413-5c88e6a23c3d
+:HANDLE: generate-real-schema-template
 :DEPENDS_ON: c543fbbd-e77a-444a-a2c9-f7bf0790dc84
 :END:
 为 ~tspec change new --clarified~ 增加 ~--artifacts~，按目标 schema 解析真实模板并生成可编辑文件。
@@ -27,6 +29,7 @@
 * TODO 校验生命周期与失败原子性
 :PROPERTIES:
 :ID: 89895c83-4aa5-4b90-a317-f73660053373
+:HANDLE: validate-lifecycle-atomicity
 :DEPENDS_ON: 3c789866-2af7-4209-8413-5c88e6a23c3d
 :END:
 保证新入口的生命周期引导、JSON/人类输出和创建失败无副作用，不改变 quick 契约。
@@ -35,6 +38,7 @@
 * TODO 补端到端测试与安装前复核
 :PROPERTIES:
 :ID: 9fcd2b47-7e59-4cc6-9f32-b34ac534d717
+:HANDLE: add-e2e-install-review
 :DEPENDS_ON: 89895c83-4aa5-4b90-a317-f73660053373
 :END:
 补齐 macOS/Linux/Windows 路径、技能 parity、JSON 失败形态与 artifact 原子性的端到端测试，并列出主分支构建/生成物刷新任务。

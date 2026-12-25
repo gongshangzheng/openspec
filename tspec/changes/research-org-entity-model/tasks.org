@@ -6,6 +6,7 @@
 * TODO Research Org 解析与类型分流
 :PROPERTIES:
 :ID: 180f3521-122c-4058-9756-bdb6beb17a56
+:HANDLE: research-org-parse-routing
 :END:
 实现文件级 ~#+TYP_TODO:~、类型关键字、普通任务隔离、UUID、Domain ID、来源、范围和读者解析；拒绝重复类型与越权读取。
 ** Criterion
@@ -13,6 +14,7 @@
 * TODO 实体字段、状态与引用校验
 :PROPERTIES:
 :ID: 3dbcbb63-49c9-4b56-a8fe-f7cb5497414e
+:HANDLE: entity-field-state-reference-validation
 :DEPENDS_ON: 180f3521-122c-4058-9756-bdb6beb17a56
 :END:
 实现九类节点专有字段、文件级 Domain 元数据、唯一 STATE、不可变内容、JUDGMENT 契约、来源解析、合法引用和层级隔离校验，提供完整音频示例模板。

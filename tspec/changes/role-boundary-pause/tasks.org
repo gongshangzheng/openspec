@@ -6,6 +6,7 @@
 * TODO 单列当前角色边界
 :PROPERTIES:
 :ID: e8c275a9-c1f8-4e24-8b9c-4088a5a389ad
+:HANDLE: single-role-boundary
 :END:
 保留并单独整理 solo、planner、executor、verifier 的写权、只读权、验收转移与禁止操作。
 ** Criteria
@@ -13,6 +14,7 @@
 * TODO 记录暂停与恢复条件
 :PROPERTIES:
 :ID: d99c8ac2-fceb-40e3-9912-f4b2142c4657
+:HANDLE: pause-resume-conditions
 :END:
 在帮助、模板、技能和任务指引中保持角色删除暂停，明确跨面同步与历史迁移条件。
 ** Criteria

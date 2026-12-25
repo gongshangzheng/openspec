@@ -6,6 +6,7 @@
 * TODO 定义内核 JSON 契约与诊断
 :PROPERTIES:
 :ID: be28f9ec-d65a-453b-ad93-02e2e62be693
+:HANDLE: kernel-json-contract-diagnostics
 :END:
 定义快照、响应、metadata、有限诊断、公理审计和版本字段；快照身份覆盖 UUID 与结构关系，title/description 只定位且排除出哈希。
 ** Criterion
@@ -13,6 +14,7 @@
 * TODO 执行候选同数据选型评估
 :PROPERTIES:
 :ID: 2566d175-2d14-4626-8d27-8132b0979644
+:HANDLE: candidate-selection-evaluation
 :DEPENDS_ON: be28f9ec-d65a-453b-ad93-02e2e62be693
 :END:
 在授权隔离环境中固定 Lean 与现成 Datalog 候选版本，使用同一快照、规则、查询和失败注入实跑比较，记录部署与维护成本。

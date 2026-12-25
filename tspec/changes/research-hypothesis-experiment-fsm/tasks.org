@@ -6,6 +6,7 @@
 * TODO HYP 状态机与独立结算
 :PROPERTIES:
 :ID: 51d741d3-5cbc-48d2-b78c-a6d6dfcfd5b2
+:HANDLE: hyp-state-machine-settlement
 :END:
 实现 HYP researching/open/testing/终态/deferred 迁移、依据 guard、独立 JUDGMENT guard 和拒绝诊断。
 ** Criterion
@@ -13,6 +14,7 @@
 * TODO EXP 四闸与单变量执行
 :PROPERTIES:
 :ID: 617c3d62-adb8-4415-a7f8-e02351b54b86
+:HANDLE: exp-gates-single-variable
 :DEPENDS_ON: 51d741d3-5cbc-48d2-b78c-a6d6dfcfd5b2
 :END:
 实现 EXP planned/running/completed/aborted/archived 迁移、四闸结构化核验、单变量控制和异常 OBS JUDGMENT 复核边界。

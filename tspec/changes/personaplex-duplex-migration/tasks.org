@@ -6,6 +6,7 @@
 * TODO 实现旧任务模型声明诊断
 :PROPERTIES:
 :ID: 429f06aa-44a6-4d4f-9d6f-484cda54c02e
+:HANDLE: legacy-model-declaration-diagnostics
 :END:
 在 tspec doctor --change 读取路径中识别 #+OPENSPEC_TASK_MODEL:，报告路径、行号、声明值和修复提示，不自动改写。
 ** Criteria
@@ -13,6 +14,7 @@
 * TODO 记录 CyberVerse 迁移待办
 :PROPERTIES:
 :ID: 6160e98a-6e81-47fa-a868-917c845626bf
+:HANDLE: cyberverse-migration-todos
 :END:
 把 personaplex-duplex-backend 记录为 CyberVerse 独立迁移待办，列出后续任务树、任务读取、就绪检查与安装前复核要求。
 ** Criteria

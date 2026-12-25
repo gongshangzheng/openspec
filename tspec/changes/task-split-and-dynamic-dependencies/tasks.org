@@ -6,6 +6,7 @@
 * TODO 统一任务引用与动态标签求值
 :PROPERTIES:
 :ID: ce61f085-b440-4c3f-a4a2-120bf92a5048
+:HANDLE: unified-task-references-dynamic-tags
 :END:
 接入稳定短名解析、显式 Org 标签、动态依赖投影和正反向索引，供查询、执行和归档共用。
 ** Criteria
@@ -27,6 +28,7 @@
 * TODO 在统一写入入口检查影响与强制边界
 :PROPERTIES:
 :ID: efb18f1b-e391-4796-b350-235dd4a4e121
+:HANDLE: write-entry-boundary-validation
 :DEPENDS_ON: ce61f085-b440-4c3f-a4a2-120bf92a5048
 :END:
 在候选图上比较前置条件，按 ~task-graph-mutation~ 区分预览、拒绝、正常提交和强制提交。提交前重验授权与快照。
@@ -49,6 +51,7 @@
 * TODO 实现原位子树拆分与验收叶承接
 :PROPERTIES:
 :ID: ee5a148a-e7f5-4c4c-bd19-493cdf3ade60
+:HANDLE: in-place-subtree-split-acceptance
 :DEPENDS_ON: efb18f1b-e391-4796-b350-235dd4a4e121
 :END:
 复用结构化创建协议与预览确认，保留父身份和历史，按需移动标准，移除同级模式与重定向逻辑。
@@ -78,6 +81,7 @@
 * TODO 接入依赖和成员的集合编辑与查询
 :PROPERTIES:
 :ID: 0844507d-365c-470f-af5a-78972a3781bb
+:HANDLE: dependency-member-edit-query
 :DEPENDS_ON: efb18f1b-e391-4796-b350-235dd4a4e121
 :END:
 实现两组集合操作与来源查询，衔接任务树筛选和命令定义源。迁移旧编辑入口。
@@ -93,6 +97,7 @@
 * TODO 联合验证拆分与动态依赖的完整流程
 :PROPERTIES:
 :ID: ff2a3b08-2112-4015-aa9b-c0cdfc0c2b4c
+:HANDLE: combined-split-dependency-validation
 :DEPENDS_ON: ee5a148a-e7f5-4c4c-bd19-493cdf3ade60, 0844507d-365c-470f-af5a-78972a3781bb
 :END:
 使用真实 CLI、独立临时项目和授权运行服务验证结构编辑、送验、调度、进度和归档门禁，不使用替代实现。

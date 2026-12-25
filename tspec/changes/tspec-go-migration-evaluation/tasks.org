@@ -6,6 +6,7 @@
 * TODO 等待接口冻结与安装版验收
 :PROPERTIES:
 :ID: f1cde79d-3a0f-4684-a00c-2ba62a3cbbb3
+:HANDLE: await-interface-freeze-install
 :END:
 确认 TypeScript 契约与安装版验收清单冻结后再启动评估；在此之前不写 Go 实现。
 ** Criteria
@@ -13,6 +14,7 @@
 * TODO 评估 Go 等价性与迁移成本
 :PROPERTIES:
 :ID: 308248ef-fbc7-4fa0-92de-ae82b44af645
+:HANDLE: go-equivalence-cost-evaluation
 :DEPENDS_ON: f1cde79d-3a0f-4684-a00c-2ba62a3cbbb3
 :END:
 对照 CLI、JSON、FSM、Org、任务图、校验、安装与错误码，评估依赖、跨平台发布、CI 和测试迁移成本。

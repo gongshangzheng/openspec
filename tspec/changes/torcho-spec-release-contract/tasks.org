@@ -6,6 +6,7 @@
 * TODO 统一本项目的正式发行来源与版本选择
 :PROPERTIES:
 :ID: 16bc731f-fc4b-4a18-b005-90cbf265c4a3
+:HANDLE: release-source-version-selection
 :END:
 在 ~package.json~、~README.md~、~install.md~、~src/commands/install-standalone.ts~ 和 ~scripts/binary/~ 对齐发行身份与版本选择。
 ** Criteria
@@ -27,6 +28,7 @@
 * TODO 将同版本只读模块与独立命令打入平台包
 :PROPERTIES:
 :ID: 678c3432-9912-4b88-b16d-00a9f60f88aa
+:HANDLE: platform-package-read-module
 :DEPENDS_ON: 16bc731f-fc4b-4a18-b005-90cbf265c4a3
 :END:
 在 ~scripts/binary/build.mjs~ 和 ~.github/workflows/binaries.yml~ 打包稳定导出、依赖与 schema。以 ~tspec-cli-entity-discovery~ 的共享图接口可用为前置。
@@ -49,6 +51,7 @@
 * TODO 生成可唯一选择的发行清单和整包摘要
 :PROPERTIES:
 :ID: 47b018a6-e25f-4687-870e-29e8b96f176f
+:HANDLE: release-manifest-package-digest
 :DEPENDS_ON: 678c3432-9912-4b88-b16d-00a9f60f88aa
 :END:
 在 ~.github/workflows/binaries.yml~ 按 ~ASSETS~ 记录平台、模块入口、运行要求与校验依据。
@@ -71,6 +74,7 @@
 * TODO 在使用安装包前校验来源和完整性
 :PROPERTIES:
 :ID: f733914c-f923-4b16-862a-a5c1098ba894
+:HANDLE: preinstall-source-integrity
 :DEPENDS_ON: 47b018a6-e25f-4687-870e-29e8b96f176f
 :END:
 在 ~src/commands/install-standalone.ts~ 与 ~scripts/binary/~ 核实下载结果和目标文件，补齐 ~test/binary-installer.test.ts~ 与 ~test/commands/install-standalone.test.ts~。
@@ -86,6 +90,7 @@
 * TODO 在 Windows CI、macOS 和 Linux 验证独立安装与模块定位
 :PROPERTIES:
 :ID: 153015d8-e32e-4cb7-b6b9-8c65a3675f6e
+:HANDLE: ci-platform-install-module-location
 :DEPENDS_ON: f733914c-f923-4b16-862a-a5c1098ba894
 :END:
 在 ~.github/workflows/binaries.yml~、~scripts/binary/smoke.sh~ 及 ~scripts/binary/install-check.sh~ 使用隔离目录运行各平台测试。
@@ -108,6 +113,7 @@
 * TODO 验证 Core 通过发行模块只读加载指定任务图
 :PROPERTIES:
 :ID: 5dbfb655-9625-4c88-8f00-69f50fb700b3
+:HANDLE: core-release-task-graph-load
 :DEPENDS_ON: 153015d8-e32e-4cb7-b6b9-8c65a3675f6e
 :END:
 对照 ~src/core/org-task-graph.ts~ 的只读契约，在三平台使用真实 Core 和正式安装包检验隔离样例。依赖 Core 桥接器接入稳定入口及已核实的兼容版本。
@@ -130,6 +136,7 @@
 * TODO 核验 Core 显式启用、重复使用和失败保护
 :PROPERTIES:
 :ID: ee5f7eeb-3dd6-4485-aa7d-8f3ff7944a12
+:HANDLE: core-enable-reuse-failure-protection
 :DEPENDS_ON: 5dbfb655-9625-4c88-8f00-69f50fb700b3
 :END:
 按 ~install.md~ 在三平台核对真实发行包与 Core 配置入口，记录各自安装来源和可见性。依赖 Core 固定版本、摘要和按需安装能力。

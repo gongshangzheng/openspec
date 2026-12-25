@@ -6,6 +6,7 @@
 * TODO 任务句柄与短 ID 解析
 :PROPERTIES:
 :ID: d134adff-78f5-4af3-80fc-922fe8f32801
+:HANDLE: handle-short-id-resolution
 :END:
 在 ~src/core/org-task-identity.ts~ 增加 ~:HANDLE:~ 持久句柄与变更内唯一短 ID 的派生和选择器解析，并在 ~src/commands/task.ts~ 的读取输出中默认使用句柄与短 ID，完整 UUID 仅在 ~id:<uuid>~ 选择器或 Org 源文件中出现。
 ** Criteria
@@ -20,6 +21,7 @@
 * TODO 持久 HANDLE 生成、原子消歧与既有任务迁移
 :PROPERTIES:
 :ID: 9dadbd8d-64c4-4bc5-83b7-1ba19b481a2b
+:HANDLE: persistent-handle-generation
 :DEPENDS_ON: d134adff-78f5-4af3-80fc-922fe8f32801
 :FILES: src/core/org-task-identity.ts,src/commands/task.ts,src/cli/commands/task.ts
 :END:
@@ -36,6 +38,7 @@
 * TODO 收敛任务只读入口并实现 task tree 与 task list
 :PROPERTIES:
 :ID: 4d26b021-d1a0-4c35-9dc1-f1b536edff25
+:HANDLE: task-tree-list-read-entry
 :DEPENDS_ON: 9dadbd8d-64c4-4bc5-83b7-1ba19b481a2b
 :END:
 在 ~src/cli/commands/task.ts~ 与 ~src/commands/task.ts~ 注册 ~task tree [id] [--depth <n>]~ 和按任务的 ~task list~，默认树深度 1 并按子树范围读取；移除旧全局任务枚举、~task current~ 与 ~task graph~ 子命令及其选项。
@@ -66,6 +69,7 @@
 * TODO 实现跨 Change 的 task next 只读分组查询
 :PROPERTIES:
 :ID: 31e459af-4fe4-4f75-a63e-88fb3a21d011
+:HANDLE: cross-change-task-next
 :DEPENDS_ON: 4d26b021-d1a0-4c35-9dc1-f1b536edff25
 :END:
 在 ~src/commands/task.ts~ 实现只读候选查询：默认扫描当前规划根全部可见 Active Change，按 Change 分组列出可启动叶任务并省略空组；~--change <slug,...>~ 按输入顺序筛选并保留显式空组。不迁移、不认领、不写入、不派发，写命令仍要求单一显式 Change。
@@ -90,6 +94,7 @@
 * TODO 保留任务图内部只读数据接口
 :PROPERTIES:
 :ID: 315058ed-2188-4a88-b2ab-56a16e56e439
+:HANDLE: internal-graph-data-interface
 :DEPENDS_ON: 4d26b021-d1a0-4c35-9dc1-f1b536edff25
 :END:
 在 ~src/core/org-task-graph.ts~ 与 ~src/core/org-task-graph-store.ts~ 固定只读图投影导出供 ~torcho-viewer~ 与 ~torcho-core~ 准入调度消费，并让顶层 ~src/commands/graph.ts~ 继续通过同一接口取图；确认任务 CLI 不再暴露图渲染选项。
@@ -105,6 +110,7 @@
 * TODO 精简 spec show 并提供按能力查询的 spec diff
 :PROPERTIES:
 :ID: 72b3f61e-f64c-4ab5-b97e-1b70e51cbffe
+:HANDLE: spec-show-capability-diff
 :DEPENDS_ON: 315058ed-2188-4a88-b2ab-56a16e56e439
 :END:
 在 ~src/commands/spec.ts~ 与 ~src/cli/commands/spec.ts~ 让 ~spec show~ 默认只输出 Requirement 目录，新增 ~--req <name>~ 定向展开正文，退役数值型 ~--requirement~、~--requirements~、~--no-scenarios~ 与 ~--full~，并保持 ~node:path~ 跨平台查找。接入 ~spec diff~ 并限制到同一规划根下的单个能力。
@@ -127,6 +133,7 @@
 * TODO 精简 change show 并按目标展开可见根因
 :PROPERTIES:
 :ID: 9b8d8506-db7b-40d0-8496-20fab5e85703
+:HANDLE: change-show-visible-roots
 :DEPENDS_ON: 72b3f61e-f64c-4ab5-b97e-1b70e51cbffe
 :END:
 在 ~src/commands/show.ts~、~src/commands/change.ts~ 与 ~src/cli/commands/change.ts~ 复用清单事实并支持单目标和多目标摘要。移除提案摘要、目录与默认建议，按需提供 ~--actions~，拒绝 ~--diff~ 并提示迁移到 ~spec diff~。
@@ -156,6 +163,7 @@
 * TODO 精简 fsm show 默认输出并保留定向筛选
 :PROPERTIES:
 :ID: 5c780875-bcbb-4f1f-bd11-b32150a677e2
+:HANDLE: fsm-show-directed-filter
 :DEPENDS_ON: 9b8d8506-db7b-40d0-8496-20fab5e85703
 :END:
 在 ~src/commands/fsm.ts~ 与 ~src/cli/index.ts~ 让 ~fsm show~ 默认只输出状态清单与计数，保留 ~--state~ 与 ~--event~ 筛选展开，退役旧 ~--full~。
@@ -171,6 +179,7 @@
 * TODO 精简 instructions 默认输出并衔接语义键查询
 :PROPERTIES:
 :ID: 1ba4ebef-8f3e-4876-85ee-e9da5cc536bb
+:HANDLE: instructions-semantic-keys
 :DEPENDS_ON: 5c780875-bcbb-4f1f-bd11-b32150a677e2
 :END:
 在 ~src/commands/workflow/instructions.ts~ 与 ~src/cli/index.ts~ 将 artifact、~apply~ 与 ~archive~ 分支的默认输出收窄为一行描述；语义键查询命令面由 ~tspec-cli-entity-discovery~ 拥有，本任务不重复定义。
@@ -186,6 +195,7 @@
 * TODO 同步技能、schema 指令、Pi 集成与文档
 :PROPERTIES:
 :ID: 69c4d926-de12-4ff8-be05-c6ec0ba59a9b
+:HANDLE: skills-schema-pi-docs
 :DEPENDS_ON: 1ba4ebef-8f3e-4876-85ee-e9da5cc536bb
 :END:
 更新 ~skills/tspec/SKILL.md~、~src/core/templates/skill-templates.ts~、~schemas/spec-driven-org/schema.yaml~、~src/integrations/pi/adapter.ts~ 与 CLI 文档，改用三项任务读取命令与定向查询，移除已退役命令、选项和 ~task done~ 示例。
@@ -201,6 +211,7 @@
 * TODO 迁移旧任务读取与校验调用方
 :PROPERTIES:
 :ID: b1e1d6f2-7fbd-44f9-b381-5c72ff6bc2d4
+:HANDLE: migrate-task-reading-calls
 :DEPENDS_ON: 9f58ae4a-dbea-40d9-b4ca-91c14f02da4a
 :END:
 逐项迁移 task-verify-state、change-quick、human-decision-authorization-contract、skill 真源、Pi 适配器、补全与文档中的旧全局 task list、task graph、task tree --full 和 change validate --full 调用。
@@ -216,6 +227,7 @@
 * TODO 接入 change validate 的 no-cache 与 spec validate 清理
 :PROPERTIES:
 :ID: 9f58ae4a-dbea-40d9-b4ca-91c14f02da4a
+:HANDLE: validate-no-cache-spec-cleanup
 :DEPENDS_ON: 4d26b021-d1a0-4c35-9dc1-f1b536edff25
 :END:
 实现 change validate --no-cache 的真实缓存绕过，移除 spec validate 的旧展开选项。
@@ -230,6 +242,7 @@
 * TODO 补齐只读精简契约的端到端测试
 :PROPERTIES:
 :ID: cdaf4ca4-c709-463e-a8db-388229bec953
+:HANDLE: e2e-read-slim-contract
 :DEPENDS_ON: 69c4d926-de12-4ff8-be05-c6ec0ba59a9b
 :END:
 为任务树、短句柄选择器、内部任务图接口、四个精简读取命令、退役命令拒绝与 Windows 路径行为补齐端到端与跨平台契约测试。
