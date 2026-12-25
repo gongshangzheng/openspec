@@ -2,17 +2,18 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { promises as fs } from 'fs';
 import path from 'path';
 import { runCLI } from '../helpers/run-cli.js';
+import { ValidateCommand } from '../../src/commands/validate.js';
 
-describe('top-level validate command', () => {
+describe('change/spec validate commands', () => {
   const projectRoot = process.cwd();
   const testDir = path.join(projectRoot, 'test-validate-command-tmp');
-  const changesDir = path.join(testDir, 'openspec', 'changes');
-  const specsDir = path.join(testDir, 'openspec', 'specs');
+  const changesDir = path.join(testDir, 'tspec', 'changes');
+  const specsDir = path.join(testDir, 'tspec', 'specs');
 
   beforeEach(async () => {
     await fs.mkdir(changesDir, { recursive: true });
     await fs.mkdir(specsDir, { recursive: true });
-    await fs.writeFile(path.join(testDir, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
+    await fs.writeFile(path.join(testDir, 'tspec', 'config.yaml'), 'schema: spec-driven\n');
 
     // Create a valid spec
     const specContent = [
@@ -65,9 +66,10 @@ describe('top-level validate command', () => {
   });
 
   it('prints a helpful hint when no args in non-interactive mode', async () => {
-    const result = await runCLI(['validate'], { cwd: testDir });
+    const result = await runCLI(['change', 'validate'], { cwd: testDir });
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain('Nothing to validate. Try one of:');
+    expect(result.stderr).toContain('tspec change validate --all');
   });
 
   it('shows marker-specific next steps on a skip_specs conflict, not delta-authoring guidance', async () => {
@@ -81,7 +83,7 @@ describe('top-level validate command', () => {
       'utf-8'
     );
 
-    const result = await runCLI(['validate', 'marked-conflict', '--type', 'change'], { cwd: testDir });
+    const result = await runCLI(['change', 'validate', 'marked-conflict'], { cwd: testDir });
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain('delete the files under specs/');
     expect(result.stderr).not.toContain('Ensure change has deltas in specs/');
@@ -94,7 +96,7 @@ describe('top-level validate command', () => {
     // "delete the files" would describe files that don't exist.
     await fs.writeFile(path.join(chDir, '.openspec.yaml'), 'skip_specs: true\n', 'utf-8');
 
-    const result = await runCLI(['validate', 'marked-invalid', '--type', 'change'], { cwd: testDir });
+    const result = await runCLI(['change', 'validate', 'marked-invalid'], { cwd: testDir });
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain('Fix .openspec.yaml so the skip_specs marker can be honored');
     expect(result.stderr).not.toContain('delete the files under specs/');
@@ -106,14 +108,14 @@ describe('top-level validate command', () => {
     const chDir = path.join(changesDir, 'plain-empty');
     await fs.mkdir(chDir, { recursive: true });
 
-    const result = await runCLI(['validate', 'plain-empty', '--type', 'change'], { cwd: testDir });
+    const result = await runCLI(['change', 'validate', 'plain-empty'], { cwd: testDir });
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain('Ensure change has deltas in specs/');
     expect(result.stderr).not.toContain('delete the files under specs/');
   });
 
   it('validates all with --all and outputs JSON summary', async () => {
-    const result = await runCLI(['validate', '--all', '--json'], { cwd: testDir });
+    const result = await runCLI(['change', 'validate', '--all', '--json'], { cwd: testDir });
     expect(result.exitCode).toBe(0);
     const output = result.stdout.trim();
     expect(output).not.toBe('');
@@ -123,8 +125,8 @@ describe('top-level validate command', () => {
     expect(json.version).toBe('1.0');
   });
 
-  it('validates only specs with --specs and respects --concurrency', async () => {
-    const result = await runCLI(['validate', '--specs', '--json', '--concurrency', '1'], { cwd: testDir });
+  it('validates only specs with spec validate --all and respects --concurrency', async () => {
+    const result = await runCLI(['spec', 'validate', '--all', '--json', '--concurrency', '1'], { cwd: testDir });
     expect(result.exitCode).toBe(0);
     const output = result.stdout.trim();
     expect(output).not.toBe('');
@@ -132,10 +134,14 @@ describe('top-level validate command', () => {
     expect(json.items.every((i: any) => i.type === 'spec')).toBe(true);
   });
 
-  it('errors on ambiguous item names and suggests type override', async () => {
-    const result = await runCLI(['validate', 'dup'], { cwd: testDir });
-    expect(result.exitCode).toBe(1);
-    expect(result.stderr).toContain('Ambiguous item');
+  it('disambiguates identical change and spec names via domain subcommands', async () => {
+    const changeResult = await runCLI(['change', 'validate', 'dup'], { cwd: testDir });
+    expect(changeResult.exitCode).toBe(0);
+    expect(changeResult.stdout).toContain("Change 'dup' is valid");
+
+    const specResult = await runCLI(['spec', 'validate', 'dup'], { cwd: testDir });
+    expect(specResult.exitCode).toBe(0);
+    expect(specResult.stdout).toContain("Specification 'dup' is valid");
   });
 
   it('accepts change proposals saved with CRLF line endings', async () => {
@@ -170,7 +176,7 @@ describe('top-level validate command', () => {
     await fs.mkdir(deltaDir, { recursive: true });
     await fs.writeFile(path.join(deltaDir, 'spec.md'), deltaContent, 'utf-8');
 
-    const result = await runCLI(['validate', changeId], { cwd: testDir });
+    const result = await runCLI(['change', 'validate', changeId], { cwd: testDir });
     expect(result.exitCode).toBe(0);
   });
 
@@ -202,7 +208,7 @@ describe('top-level validate command', () => {
     await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven\n', 'utf-8');
     await fs.writeFile(path.join(deltaDir, 'spec.md'), validDelta, 'utf-8');
 
-    const result = await runCLI(['validate', 'scaffolded'], { cwd: testDir });
+    const result = await runCLI(['change', 'validate', 'scaffolded'], { cwd: testDir });
     expect(result.stderr).not.toContain('Unknown item');
     expect(result.exitCode).toBe(0);
   });
@@ -213,21 +219,21 @@ describe('top-level validate command', () => {
     await fs.mkdir(changeDir, { recursive: true });
     await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven\n', 'utf-8');
 
-    const result = await runCLI(['validate', 'scaffolded-empty'], { cwd: testDir });
+    const result = await runCLI(['change', 'validate', 'scaffolded-empty'], { cwd: testDir });
     expect(result.stderr).not.toContain('Unknown item');
     expect(result.exitCode).toBe(1);
   });
 
   it('includes a sole proposal-less change in --all (not "No items found") (#1182)', async () => {
     const isoRoot = path.join(projectRoot, 'test-validate-iso-tmp');
-    const isoChanges = path.join(isoRoot, 'openspec', 'changes');
+    const isoChanges = path.join(isoRoot, 'tspec', 'changes');
     const deltaDir = path.join(isoChanges, 'only', 'specs', 'alpha');
     await fs.mkdir(deltaDir, { recursive: true });
     try {
       await fs.writeFile(path.join(isoChanges, 'only', '.openspec.yaml'), 'schema: spec-driven\n', 'utf-8');
       await fs.writeFile(path.join(deltaDir, 'spec.md'), validDelta, 'utf-8');
 
-      const result = await runCLI(['validate', '--all'], { cwd: isoRoot });
+      const result = await runCLI(['change', 'validate', '--all'], { cwd: isoRoot });
       expect(result.stdout + result.stderr).not.toContain('No items found to validate');
       expect(result.exitCode).toBe(0);
     } finally {
@@ -239,7 +245,7 @@ describe('top-level validate command', () => {
     // This test ensures Commander.js --no-interactive flag is correctly parsed
     // and passed to the validate command. The flag sets options.interactive = false
     // (not options.noInteractive = true) due to Commander.js convention.
-    const result = await runCLI(['validate', '--specs', '--no-interactive'], {
+    const result = await runCLI(['spec', 'validate', '--all', '--no-interactive'], {
       cwd: testDir,
       // Don't set OPEN_SPEC_INTERACTIVE to ensure we're testing the flag itself
       env: { ...process.env, OPEN_SPEC_INTERACTIVE: undefined },
@@ -259,7 +265,7 @@ describe('top-level validate command', () => {
     await fs.writeFile(
       path.join(changeDir, 'tasks.org'),
       [
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
         '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
         '* TODO Ship the change',
         ':PROPERTIES:',
@@ -273,7 +279,7 @@ describe('top-level validate command', () => {
       'utf-8'
     );
 
-    const result = await runCLI(['validate', changeId, '--type', 'change', '--json'], { cwd: testDir });
+    const result = await runCLI(['change', 'validate', changeId, '--json'], { cwd: testDir });
     expect(result.exitCode).toBe(0);
     const json = JSON.parse(result.stdout);
     const item = json.items[0];
@@ -300,7 +306,7 @@ describe('top-level validate command', () => {
     await fs.writeFile(
       path.join(changeDir, 'tasks.org'),
       [
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
         '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
         '* TODO Ship the change',
         ':PROPERTIES:',
@@ -314,7 +320,7 @@ describe('top-level validate command', () => {
       'utf-8'
     );
 
-    const result = await runCLI(['validate', changeId, '--type', 'change', '--json'], { cwd: testDir });
+    const result = await runCLI(['change', 'validate', changeId, '--json'], { cwd: testDir });
     expect(result.exitCode).toBe(0);
     const json = JSON.parse(result.stdout);
     expect(json.items[0].valid).toBe(true);
@@ -332,8 +338,8 @@ describe('top-level validate command', () => {
 describe('validate --json issue scope', () => {
   const projectRoot = process.cwd();
   const scopeRoot = path.join(projectRoot, 'test-validate-scope-tmp');
-  const scopeSpecsDir = path.join(scopeRoot, 'openspec', 'specs');
-  const scopeChangesDir = path.join(scopeRoot, 'openspec', 'changes');
+  const scopeSpecsDir = path.join(scopeRoot, 'tspec', 'specs');
+  const scopeChangesDir = path.join(scopeRoot, 'tspec', 'changes');
 
   // A main specification whose single requirement omits SHALL/MUST: exactly one
   // WARNING, so the item stays valid in non-strict mode.
@@ -363,7 +369,7 @@ describe('validate --json issue scope', () => {
 
   const tasksWithDriver = (driver: string) =>
     [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
       '* TODO Ship the scope fixture',
       ':PROPERTIES:',
@@ -381,7 +387,7 @@ describe('validate --json issue scope', () => {
   };
 
   beforeEach(async () => {
-    await writeFileIn(path.join(scopeRoot, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
+    await writeFileIn(path.join(scopeRoot, 'tspec', 'config.yaml'), 'schema: spec-driven\n');
     await writeFileIn(path.join(scopeSpecsDir, 'beta', 'spec.md'), warnedSpec);
     // A valid Org change carrying a WARNING (unknown :DRIVER:, relative path).
     await writeFileIn(path.join(scopeChangesDir, 'warned', '.openspec.yaml'), 'schema: spec-driven-org\n');
@@ -395,8 +401,8 @@ describe('validate --json issue scope', () => {
     await fs.rm(scopeRoot, { recursive: true, force: true });
   });
 
-  it('reports the repository main-spec warnings as baselineWarnings with changedIssues empty', async () => {
-    const result = await runCLI(['validate', '--specs', '--strict', '--json'], { cwd: projectRoot });
+  it('reports main-spec warnings as baselineWarnings with changedIssues empty', async () => {
+    const result = await runCLI(['spec', 'validate', '--all', '--strict', '--json'], { cwd: scopeRoot });
     // Strict still fails on the baseline warnings; grouping did not touch that.
     expect(result.exitCode).toBe(1);
 
@@ -426,8 +432,8 @@ describe('validate --json issue scope', () => {
   });
 
   it('keeps the same baselineWarnings and exits 0 without --strict', async () => {
-    const strict = await runCLI(['validate', '--specs', '--strict', '--json'], { cwd: projectRoot });
-    const lax = await runCLI(['validate', '--specs', '--json'], { cwd: projectRoot });
+    const strict = await runCLI(['spec', 'validate', '--all', '--strict', '--json'], { cwd: scopeRoot });
+    const lax = await runCLI(['spec', 'validate', '--all', '--json'], { cwd: scopeRoot });
 
     expect(strict.exitCode).toBe(1);
     expect(lax.exitCode).toBe(0);
@@ -440,8 +446,8 @@ describe('validate --json issue scope', () => {
     expect(strictJson.summary.totals.failed).toBeGreaterThan(0);
   });
 
-  it('puts change-owned issues in changedIssues for --changes and keeps each issues array', async () => {
-    const result = await runCLI(['validate', '--changes', '--json'], { cwd: scopeRoot });
+  it('puts change-owned issues in changedIssues for change validate --all and keeps each issues array', async () => {
+    const result = await runCLI(['change', 'validate', '--all', '--json'], { cwd: scopeRoot });
     // The ERROR-bearing change still fails the run exactly as before.
     expect(result.exitCode).toBe(1);
 
@@ -460,11 +466,28 @@ describe('validate --json issue scope', () => {
     expect(itemsById.get('warned').issues).toHaveLength(1);
   });
 
-  it('fills both buckets for --all while every item keeps its full issues array', async () => {
-    const result = await runCLI(['validate', '--all', '--json'], { cwd: scopeRoot });
-    expect(result.exitCode).toBe(1);
+  it('fills both buckets for ValidateCommand --all while every item keeps its full issues array', async () => {
+    const origCwd = process.cwd();
+    const origExitCode = process.exitCode;
+    const origLog = console.log;
+    const captured: string[] = [];
+    let exitCode: number | undefined;
+    try {
+      process.chdir(scopeRoot);
+      process.exitCode = 0;
+      console.log = (...args: unknown[]) => {
+        captured.push(args.join(' '));
+      };
+      await new ValidateCommand().execute(undefined, { all: true, json: true });
+      exitCode = typeof process.exitCode === 'number' ? process.exitCode : undefined;
+    } finally {
+      console.log = origLog;
+      process.exitCode = origExitCode;
+      process.chdir(origCwd);
+    }
+    expect(exitCode).toBe(1);
 
-    const json = JSON.parse(result.stdout);
+    const json = JSON.parse(captured.join('\n'));
     expect(json.baselineWarnings).toHaveLength(1);
     expect(json.baselineWarnings[0]).toMatchObject({
       itemType: 'spec',
@@ -485,8 +508,8 @@ describe('validate --json issue scope', () => {
   it('keeps the strict warnings-as-errors rule for change-owned warnings', async () => {
     await fs.rm(path.join(scopeChangesDir, 'broken'), { recursive: true, force: true });
 
-    const lax = await runCLI(['validate', '--changes', '--json'], { cwd: scopeRoot });
-    const strict = await runCLI(['validate', '--changes', '--strict', '--json'], { cwd: scopeRoot });
+    const lax = await runCLI(['change', 'validate', '--all', '--json'], { cwd: scopeRoot });
+    const strict = await runCLI(['change', 'validate', '--all', '--strict', '--json'], { cwd: scopeRoot });
 
     expect(lax.exitCode).toBe(0);
     expect(strict.exitCode).toBe(1);
@@ -495,7 +518,7 @@ describe('validate --json issue scope', () => {
   });
 
   it('treats a directly validated change as the increment', async () => {
-    const result = await runCLI(['validate', 'warned', '--type', 'change', '--json'], { cwd: scopeRoot });
+    const result = await runCLI(['change', 'validate', 'warned', '--json'], { cwd: scopeRoot });
     expect(result.exitCode).toBe(0);
 
     const json = JSON.parse(result.stdout);
@@ -509,7 +532,7 @@ describe('validate --json issue scope', () => {
   });
 
   it('treats a directly validated spec as the increment, not as the baseline', async () => {
-    const result = await runCLI(['validate', 'beta', '--type', 'spec', '--json'], { cwd: scopeRoot });
+    const result = await runCLI(['spec', 'validate', 'beta', '--json'], { cwd: scopeRoot });
     expect(result.exitCode).toBe(0);
 
     const json = JSON.parse(result.stdout);
