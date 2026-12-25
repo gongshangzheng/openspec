@@ -95,6 +95,10 @@ import {
 import { checkOrgTaskGraph } from './graph-checker.js';
 import { checkOrgMarkup } from './org-markup.js';
 import {
+  readReviewConfirmationContext,
+  readReviewSubjects,
+} from './review-decisions.js';
+import {
   VALIDATION_CACHE_FORMAT_VERSION,
   canReuseValidationDomain,
   computeContentSha256,
@@ -723,6 +727,9 @@ export class Validator {
 
     if (org) {
       const reviewContract = readReviewContractMarker(changeDir);
+      const reviewSubjects = readReviewSubjects(changeDir);
+      const reviewConfirmation = readReviewConfirmationContext(changeDir, reviewSubjects);
+      issues.push(...reviewConfirmation.issues);
       if (reviewContract.invalidReason) {
         issues.push({
           level: 'ERROR',
@@ -736,6 +743,17 @@ export class Validator {
           authorizationNeeds: reviewAuthorizationSeen,
           acceptance: reviewAcceptanceSeen,
         }));
+      }
+      for (const state of reviewConfirmation.states) {
+        if (state.status !== 'expired') continue;
+        issues.push({
+          level: reviewContract.declared ? 'ERROR' : 'WARNING',
+          path: 'decisions.yaml',
+          ...(state.record.line !== undefined ? { line: state.record.line } : {}),
+          message: reviewContract.declared
+            ? `${state.subject} confirmation ${state.record.subjectHash} is expired; current ${state.subject} is ${state.currentHash}. Reconfirm the current version. This record is process history only; it does not grant execution authorization.`
+            : `${state.subject} confirmation ${state.record.subjectHash} is older than the current ${state.subject} ${state.currentHash}. This record is process history only; it does not grant execution authorization.`,
+        });
       }
       const specsSha256 =
         orgSpecHashEntries.length > 0 ? computeMultiFileSha256(orgSpecHashEntries) : undefined;
