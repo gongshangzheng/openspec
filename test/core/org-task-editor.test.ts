@@ -10,6 +10,7 @@ import {
 } from '../../src/core/org-task-evidence.js';
 import { parseOrgTasksDocument, readOrgTasks } from '../../src/core/parsers/org-tasks.js';
 import { evaluateOrgTaskExecution, selectNextOrgTask } from '../../src/core/org-task-execution.js';
+import { buildOrgTaskDependencyDeclarations } from '../../src/core/org-task-dependencies.js';
 import {
   buildPersistedOrgTaskGraph,
   computeOrgTaskSourceSha256,
@@ -638,6 +639,364 @@ describe('org-task-editor', () => {
         dependsOn: ['id:consumer'],
       })
     ).toThrow(/Dependency cycle/);
+  });
+
+  it('applies tag dependencies only in dependsOn and rejects cycles without writes', async () => {
+    const sourcePath = path.join(tempDir, 'dynamic-dependency-cycles.org');
+    const source = [
+      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '* TODO Ready :ready:',
+      ':PROPERTIES:',
+      ':ID: ready',
+      ':END:',
+      '* TODO Consumer',
+      ':PROPERTIES:',
+      ':ID: consumer',
+      ':END:',
+      '* TODO Self :loop:',
+      ':PROPERTIES:',
+      ':ID: self',
+      ':END:',
+      '* TODO Parent',
+      ':PROPERTIES:',
+      ':ID: parent',
+      ':END:',
+      '** TODO Child',
+      ':PROPERTIES:',
+      ':ID: child',
+      ':END:',
+      '* TODO Mixed A',
+      ':PROPERTIES:',
+      ':ID: mixed-a',
+      ':END:',
+      '* TODO Mixed B :mixed:',
+      ':PROPERTIES:',
+      ':ID: mixed-b',
+      ':DEPENDS_ON: mixed-a',
+      ':END:',
+      '',
+    ].join('\n');
+    await nodeFs.writeFile(sourcePath, source, 'utf-8');
+
+    const validTagMutation: OrgTaskMutation = {
+      type: 'edit',
+      taskId: 'id:consumer',
+      dependsOn: ['tag:ready'],
+    };
+    const validTag = planOrgTaskMutation(source, sourcePath, validTagMutation);
+    const validTagApplied = await applyOrgTaskMutation(sourcePath, validTagMutation);
+    expect(validTagApplied.applied).toBe(true);
+    expect(validTag.nextContent).toContain(':DEPENDS_ON: tag:ready');
+    expect(await nodeFs.readFile(sourcePath, 'utf-8')).toBe(validTag.nextContent);
+
+    const explicitIdPath = path.join(tempDir, 'explicit-id-dependency.org');
+    await nodeFs.writeFile(explicitIdPath, source, 'utf-8');
+    const explicitIdMutation: OrgTaskMutation = {
+      type: 'edit',
+      taskId: 'id:consumer',
+      dependsOn: ['id:ready'],
+    };
+    const explicitId = planOrgTaskMutation(source, explicitIdPath, explicitIdMutation);
+    const explicitIdApplied = await applyOrgTaskMutation(explicitIdPath, explicitIdMutation);
+    expect(explicitIdApplied.applied).toBe(true);
+    expect(explicitId.nextContent).toContain(':DEPENDS_ON: ready');
+
+    const splitPath = path.join(tempDir, 'split-tag-dependency.org');
+    await nodeFs.writeFile(splitPath, source, 'utf-8');
+    const splitMutation: OrgTaskMutation = {
+      type: 'split',
+      taskId: 'id:consumer',
+      mode: 'children',
+      parts: [
+        {
+          id: 'part-a',
+          title: 'Split work',
+          criteria: '- Split work done',
+          dependsOn: ['tag:ready'],
+        },
+        { id: 'part-b', title: 'Remaining work', criteria: '- Remaining work done' },
+      ],
+    };
+    const splitPreview = planOrgTaskMutation(source, splitPath, splitMutation);
+    const splitApplied = await applyOrgTaskMutation(splitPath, splitMutation, {
+      previewHash: splitPreview.previewHash,
+    });
+    expect(splitApplied.applied).toBe(true);
+    expect(splitApplied.nextContent).toContain(':DEPENDS_ON: tag:ready');
+
+    const selectorPath = path.join(tempDir, 'tag-is-not-a-task-selector.org');
+    await nodeFs.writeFile(selectorPath, source, 'utf-8');
+    const selectorMutations: OrgTaskMutation[] = [
+      { type: 'edit', taskId: 'tag:ready', title: 'Must not match the tag' },
+      { type: 'edit', taskId: 'tag:invalid!', title: 'Must not validate as a dependency' },
+      { type: 'create', id: '', title: 'Anchored by a tag', before: 'tag:ready' },
+      { type: 'move', taskId: 'id:consumer', before: 'tag:ready' },
+      {
+        type: 'split',
+        taskId: 'id:consumer',
+        mode: 'children',
+        parts: [{ id: 'part-a', title: 'Split work' }],
+        redirects: [{ taskId: 'tag:ready', partIds: ['part-a'] }],
+      },
+    ];
+    for (const mutation of selectorMutations) {
+      await expect(applyOrgTaskMutation(selectorPath, mutation)).rejects.toMatchObject({
+        name: 'OrgTaskEditError',
+        diagnostic: { code: 'task_not_found' },
+      });
+      expect(await nodeFs.readFile(selectorPath, 'utf-8')).toBe(source);
+    }
+
+    const cyclesPath = path.join(tempDir, 'dependency-cycles.org');
+    await nodeFs.writeFile(cyclesPath, source, 'utf-8');
+    const cycleMutations: OrgTaskMutation[] = [
+      { type: 'edit', taskId: 'id:self', dependsOn: ['id:self'] },
+      { type: 'edit', taskId: 'id:self', dependsOn: ['tag:loop'] },
+      { type: 'edit', taskId: 'id:child', dependsOn: ['id:parent'] },
+      {
+        type: 'edit',
+        taskId: 'id:mixed-a',
+        dependsOn: ['id:mixed-b', 'tag:mixed'],
+      },
+    ];
+    const expectedCycleLocations = [
+      ['self', 'self'],
+      ['self', 'self'],
+      ['child', 'parent'],
+      ['mixed-a', 'mixed-b'],
+    ];
+    const expectedCycleEdges = ['--depends_on-->', '--tag_depends_on-->'];
+    for (const mutation of cycleMutations) {
+      const mutationIndex = cycleMutations.indexOf(mutation);
+      const [firstTaskId, secondTaskId] = expectedCycleLocations[mutationIndex]!;
+      await expect(applyOrgTaskMutation(cyclesPath, mutation)).rejects.toSatisfy((error: unknown) => {
+        expect(error).toBeInstanceOf(OrgTaskEditError);
+        expect(error).toMatchObject({ diagnostic: { code: 'dependency_cycle' } });
+        const message = (error as OrgTaskEditError).message;
+        expect(message).toContain(`id:${firstTaskId}`);
+        expect(message).toContain(`id:${secondTaskId}`);
+        const expectedCycleEdge = expectedCycleEdges[mutationIndex];
+        if (expectedCycleEdge !== undefined) expect(message).toContain(expectedCycleEdge);
+        return true;
+      });
+      expect(await nodeFs.readFile(cyclesPath, 'utf-8')).toBe(source);
+    }
+
+    const mixedCandidate = source.replace(
+      ':ID: mixed-a\n:END:',
+      ':ID: mixed-a\n:DEPENDS_ON: id:mixed-b, tag:mixed\n:END:'
+    );
+    const mixedGraph = evaluateOrgTaskExecution(
+      parseOrgTasksDocument(mixedCandidate, sourcePath, { expectedTaskModel: 'leaf-v1' })
+    );
+    const mixedCycle = mixedGraph.diagnostics.find((diagnostic) =>
+      diagnostic.code === 'dependency_cycle' &&
+      ['mixed-a', 'mixed-b'].every((taskId) => diagnostic.taskIds.includes(taskId))
+    );
+    expect(mixedCycle).toBeDefined();
+    expect(mixedCycle?.edges.map((edge) => edge.kind)).toEqual(
+      expect.arrayContaining(['depends_on', 'tag_depends_on'])
+    );
+  });
+
+  it('encodes literal selector-like dependency IDs unambiguously across create, edit, and split', async () => {
+    const source = [
+      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '* TODO Literal target',
+      ':PROPERTIES:',
+      ':ID: tag:literal',
+      ':END:',
+      '* TODO ID-prefixed literal target',
+      ':PROPERTIES:',
+      ':ID: id:literal',
+      ':END:',
+      '* TODO Handle-prefixed literal target',
+      ':PROPERTIES:',
+      ':ID: task:literal',
+      ':END:',
+      '* TODO Same headline tag :literal:',
+      ':PROPERTIES:',
+      ':ID: tagged-same-name',
+      ':END:',
+      '* TODO Ordinary target',
+      ':PROPERTIES:',
+      ':ID: ordinary-target',
+      ':END:',
+      '* TODO Consumer',
+      ':PROPERTIES:',
+      ':ID: consumer',
+      ':END:',
+      '',
+    ].join('\n');
+    const sourcePath = path.join(tempDir, 'literal-selector-like-dependency-ids.org');
+    await nodeFs.writeFile(sourcePath, source, 'utf-8');
+
+    const editMutation: OrgTaskMutation = {
+      type: 'edit',
+      taskId: 'id:consumer',
+      dependsOn: [
+        'id:id:literal',
+        'id:task:literal',
+        'id:tag:literal',
+        'id:ordinary-target',
+      ],
+    };
+    const editPlan = planOrgTaskMutation(source, sourcePath, editMutation);
+    const editApplied = await applyOrgTaskMutation(sourcePath, editMutation);
+    expect(editApplied.applied).toBe(true);
+    expect(editPlan.nextContent).toContain(
+      ':DEPENDS_ON: id:id:literal, id:task:literal, id:tag:literal, ordinary-target'
+    );
+    expect(await nodeFs.readFile(sourcePath, 'utf-8')).toBe(editPlan.nextContent);
+
+    const editDoc = parseOrgTasksDocument(editPlan.nextContent, sourcePath, {
+      expectedTaskModel: 'leaf-v1',
+    });
+    const editDeclarations = buildOrgTaskDependencyDeclarations(editDoc).declarations.filter(
+      (declaration) => declaration.sourceTaskId === 'consumer'
+    );
+    expect(editDeclarations).toEqual([
+      expect.objectContaining({
+        declaration: 'id:id:literal',
+        type: 'direct',
+        targetId: 'id:literal',
+        memberIds: ['id:literal'],
+      }),
+      expect.objectContaining({
+        declaration: 'id:task:literal',
+        type: 'direct',
+        targetId: 'task:literal',
+        memberIds: ['task:literal'],
+      }),
+      expect.objectContaining({
+        declaration: 'id:tag:literal',
+        type: 'direct',
+        targetId: 'tag:literal',
+        memberIds: ['tag:literal'],
+      }),
+      expect.objectContaining({
+        declaration: 'ordinary-target',
+        type: 'direct',
+        targetId: 'ordinary-target',
+        memberIds: ['ordinary-target'],
+      }),
+    ]);
+    const editNode = evaluateOrgTaskExecution(editDoc).byId.get('consumer')!;
+    expect(editNode.entry.effectiveDependencies).toContain('id:literal');
+    expect(editNode.entry.effectiveDependencies).toContain('task:literal');
+    expect(editNode.entry.effectiveDependencies).toContain('tag:literal');
+    expect(editNode.entry.effectiveDependencies).toContain('ordinary-target');
+    expect(editNode.entry.effectiveDependencies).not.toContain('tagged-same-name');
+
+    const createPath = path.join(tempDir, 'create-literal-selector-like-dependency.org');
+    await nodeFs.writeFile(createPath, source, 'utf-8');
+    const createMutation: OrgTaskMutation = {
+      type: 'create',
+      id: '7',
+      title: 'Created consumer',
+      dependsOn: [
+        'id:id:literal',
+        'id:task:literal',
+        'id:tag:literal',
+        'id:ordinary-target',
+      ],
+    };
+    const createPlan = planOrgTaskMutation(source, createPath, createMutation);
+    const createApplied = await applyOrgTaskMutation(createPath, createMutation);
+    expect(createApplied.applied).toBe(true);
+    expect(createPlan.nextContent).toContain(
+      ':DEPENDS_ON: id:id:literal, id:task:literal, id:tag:literal, ordinary-target'
+    );
+    const createOrgId = createPlan.details.orgId as string;
+    const createDoc = parseOrgTasksDocument(createPlan.nextContent, createPath, {
+      expectedTaskModel: 'leaf-v1',
+    });
+    const createDeclarations = buildOrgTaskDependencyDeclarations(createDoc).declarations.filter(
+      (declaration) => declaration.sourceTaskId === createOrgId
+    );
+    expect(createDeclarations).toEqual([
+      expect.objectContaining({
+        type: 'direct',
+        targetId: 'id:literal',
+        memberIds: ['id:literal'],
+      }),
+      expect.objectContaining({
+        type: 'direct',
+        targetId: 'task:literal',
+        memberIds: ['task:literal'],
+      }),
+      expect.objectContaining({
+        type: 'direct',
+        targetId: 'tag:literal',
+        memberIds: ['tag:literal'],
+      }),
+      expect.objectContaining({
+        type: 'direct',
+        targetId: 'ordinary-target',
+        memberIds: ['ordinary-target'],
+      }),
+    ]);
+
+    const splitPath = path.join(tempDir, 'split-literal-selector-like-dependency.org');
+    await nodeFs.writeFile(splitPath, source, 'utf-8');
+    const splitMutation: OrgTaskMutation = {
+      type: 'split',
+      taskId: 'id:consumer',
+      mode: 'children',
+      parts: [
+        {
+          id: 'part-a',
+          title: 'Split work',
+          criteria: '- Split work done',
+          dependsOn: [
+            'id:id:literal',
+            'id:task:literal',
+            'id:tag:literal',
+            'id:ordinary-target',
+          ],
+        },
+        { id: 'part-b', title: 'Remaining work', criteria: '- Remaining work done' },
+      ],
+    };
+    const splitPreview = planOrgTaskMutation(source, splitPath, splitMutation);
+    const splitApplied = await applyOrgTaskMutation(splitPath, splitMutation, {
+      previewHash: splitPreview.previewHash,
+    });
+    expect(splitApplied.applied).toBe(true);
+    expect(splitApplied.nextContent).toContain(
+      ':DEPENDS_ON: id:id:literal, id:task:literal, id:tag:literal, ordinary-target'
+    );
+    const splitPartIds = splitApplied.details.newTaskIds as string[];
+    const splitDoc = parseOrgTasksDocument(splitApplied.nextContent, splitPath, {
+      expectedTaskModel: 'leaf-v1',
+    });
+    const splitDeclarations = buildOrgTaskDependencyDeclarations(splitDoc).declarations.filter(
+      (declaration) => declaration.sourceTaskId === splitPartIds[0]
+    );
+    expect(splitDeclarations).toEqual([
+      expect.objectContaining({
+        type: 'direct',
+        targetId: 'id:literal',
+        memberIds: ['id:literal'],
+      }),
+      expect.objectContaining({
+        type: 'direct',
+        targetId: 'task:literal',
+        memberIds: ['task:literal'],
+      }),
+      expect.objectContaining({
+        type: 'direct',
+        targetId: 'tag:literal',
+        memberIds: ['tag:literal'],
+      }),
+      expect.objectContaining({
+        type: 'direct',
+        targetId: 'ordinary-target',
+        memberIds: ['ordinary-target'],
+      }),
+    ]);
   });
 
   it('splits plain TODO leaves normally and preserves acceptance identity when criteria or evidence exist', () => {

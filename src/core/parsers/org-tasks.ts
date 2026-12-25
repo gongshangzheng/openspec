@@ -13,6 +13,7 @@ import {
   type OrgTaskCriterion,
   type OrgTaskEvidenceMaterial,
 } from './org-task-criterion.js';
+import { hasResearchTypTodoDeclaration } from '../research/org-entity-model.js';
 import { OrgDocument, type Heading } from './org-structure.js';
 
 export const ORG_TASK_MODEL_DIRECTIVE = 'TSPEC_TASK_MODEL';
@@ -890,6 +891,13 @@ export function parseOrgTasksDocument(
   sourcePath: string,
   options?: ParseOrgTasksOptions
 ): OrgTasksDocument {
+  if (hasResearchTypTodoDeclaration(content)) {
+    throw new OrgTaskParseError(
+      sourcePath,
+      1,
+      'file declares a research #+TYP_TODO: header; research records are not task statistics input'
+    );
+  }
   const hasBom = content.startsWith('\uFEFF');
   const withoutBom = hasBom ? content.slice(1) : content;
   const doc = new OrgDocument(content);

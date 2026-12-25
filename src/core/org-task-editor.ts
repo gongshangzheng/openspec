@@ -64,6 +64,11 @@ import {
   indexOrgTasks,
   orgTaskPosition,
 } from './org-task-identity.js';
+import {
+  isValidTaskSlug,
+  ORG_TASK_HANDLE_SELECTOR_PREFIX,
+  ORG_TASK_TAG_DEPENDENCY_PREFIX,
+} from './org-task-dependencies.js';
 import type { StoreDiagnostic } from './store/errors.js';
 
 export class OrgTaskEditError extends Error {
@@ -3064,8 +3069,27 @@ function resolveMutationSelectors(doc: OrgTasksDocument, mutation: OrgTaskMutati
     if (!task) throw new OrgTaskEditError(`Task '${selector}' not found in ${doc.sourcePath}.`, 'task_not_found');
     return task.id;
   };
+  const resolveDependency = (selector: string, field: string) => {
+    if (selector.startsWith(ORG_TASK_TAG_DEPENDENCY_PREFIX)) {
+      const tagSlug = selector.slice(ORG_TASK_TAG_DEPENDENCY_PREFIX.length);
+      if (!isValidTaskSlug(tagSlug)) {
+        throw new OrgTaskEditError(
+          `Invalid ${field} '${selector}': expected tag:<slug>.`,
+          'invalid_task_id'
+        );
+      }
+      return selector;
+    }
+    const taskId = resolve(selector, field);
+    const isSelectorLikeTaskId = [
+      ORG_TASK_TAG_DEPENDENCY_PREFIX,
+      ORG_TASK_HANDLE_SELECTOR_PREFIX,
+      'id:',
+    ].some((prefix) => taskId.startsWith(prefix));
+    return isSelectorLikeTaskId ? `id:${taskId}` : taskId;
+  };
   const list = (selectors: string[] | undefined, field: string) =>
-    selectors?.map((selector) => resolve(selector, field));
+    selectors?.map((selector) => resolveDependency(selector, field));
   let resolved: OrgTaskMutation;
   switch (mutation.type) {
     case 'start-next':
@@ -3106,7 +3130,7 @@ function resolveMutationSelectors(doc: OrgTasksDocument, mutation: OrgTaskMutati
         taskId: resolve(mutation.taskId, 'task selector'),
         parts: mutation.parts.map((part) => ({
           ...part,
-          dependsOn: part.dependsOn?.map((dep) => (partLabels.has(dep) ? dep : resolve(dep, '--depends-on'))),
+          dependsOn: part.dependsOn?.map((dep) => (partLabels.has(dep) ? dep : resolveDependency(dep, '--depends-on'))),
         })),
         redirects: mutation.redirects?.map((entry) => ({ ...entry, taskId: resolve(entry.taskId, '--redirect') })),
       };
