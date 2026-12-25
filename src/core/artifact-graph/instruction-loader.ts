@@ -32,6 +32,15 @@ import type { PlanningHome } from '../planning-home.js';
 import type { ChangeMetadata } from '../change-metadata/index.js';
 import type { Artifact, CompletedSet } from './types.js';
 import { ORG_SYNTAX_HINT } from '../org-authoring-guidance.js';
+import {
+  researchEnablementDiagnostic,
+  researchReferenceReport,
+  researchStageGuidance,
+  resolveResearchEnablement,
+  scanResearchDocuments,
+  type ResearchReferenceDiagnostic,
+} from '../research/research-guidance.js';
+import { getResearchTemplates } from '../research/research-templates.js';
 
 export { ORG_SYNTAX_HINT } from '../org-authoring-guidance.js';
 
@@ -140,6 +149,20 @@ export interface ArtifactInstructions {
   warning?: string;
   /** Non-fatal metadata diagnostics */
   warnings?: string[];
+  /**
+   * Research-only guidance. Present only when research.enabled is true in
+   * tspec/config.yaml; every ordinary project omits it, so Research stage,
+   * template and reference text cannot leak into the default surface.
+   */
+  research?: ResearchInstructions;
+}
+
+export interface ResearchInstructions {
+  readonly stage: 'planning' | 'executing' | 'accepting';
+  readonly next: string;
+  readonly nextFiles: readonly string[];
+  readonly referenceDiagnostics: readonly ResearchReferenceDiagnostic[];
+  readonly gate?: { readonly code: 'research_root_missing'; readonly next: string };
 }
 
 /**
@@ -509,6 +532,11 @@ export function generateInstructions(
       ? projectConfig.rules[artifactId]
       : undefined;
   const configRules = rulesForArtifact && rulesForArtifact.length > 0 ? rulesForArtifact : undefined;
+  const research = resolveResearchGuidance({
+    projectConfig,
+    projectRoot: effectiveProjectRoot,
+    artifactId: artifact.id,
+  });
 
   return {
     changeName: context.changeName,
@@ -533,7 +561,55 @@ export function generateInstructions(
     dependencies,
     unlocks,
     ...(syntaxHint ? { syntaxHint } : {}),
+    ...(research ? { research } : {}),
   };
+}
+
+/**
+ * Builds the Research-only instructions block. It returns undefined for a
+ * disabled project so the artifact surface stays byte-identical to the
+ * ordinary software contract. A project that enabled Research but has no
+ * declared root gets a research_root_missing gate instead of an implicit
+ * directory creation.
+ */
+export function resolveResearchGuidance(input: {
+  readonly projectConfig: ProjectConfig | null;
+  readonly projectRoot: string | undefined;
+  readonly artifactId: string;
+}): ResearchInstructions | undefined {
+  if (input.projectConfig?.research?.enabled !== true || input.projectRoot === undefined) {
+    return undefined;
+  }
+  const enablement = resolveResearchEnablement({
+    projectRoot: input.projectRoot,
+    projectConfig: input.projectConfig,
+  });
+  const gate = researchEnablementDiagnostic(enablement);
+  if (gate?.code === 'research_root_missing') {
+    return {
+      stage: 'planning',
+      next: gate.next,
+      nextFiles: [],
+      referenceDiagnostics: [],
+      gate: { code: 'research_root_missing', next: gate.next },
+    };
+  }
+  const stage = researchStageFor(input.artifactId);
+  const guidance = researchStageGuidance(stage);
+  const templates = getResearchTemplates({ enabled: true, stage });
+  const documents = scanResearchDocuments(enablement);
+  return {
+    stage,
+    next: guidance.next,
+    nextFiles: templates?.files.map((file) => file.path) ?? [],
+    referenceDiagnostics: researchReferenceReport(documents).diagnostics,
+  };
+}
+
+function researchStageFor(artifactId: string): 'planning' | 'executing' | 'accepting' {
+  if (artifactId === 'tasks') return 'executing';
+  if (artifactId === 'specs' || artifactId === 'design') return 'accepting';
+  return 'planning';
 }
 
 /**

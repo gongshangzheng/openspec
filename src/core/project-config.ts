@@ -119,6 +119,16 @@ export const ProjectConfigSchema = z.object({
   adapters: HostAdaptersConfigSchema.optional().describe(
     'Project-level enablement switches for host and editor adapters'
   ),
+
+  // Optional: explicit Research capability switch. Absent or false keeps the
+  // project on the ordinary software contract; no file-level marker, directory
+  // presence, dependency directory or environment variable may enable it.
+  research: z
+    .object({
+      enabled: z.boolean().optional(),
+    })
+    .optional()
+    .describe('Explicit Research capability switch'),
 });
 
 /** Normalized in-memory shape of a referenced store declaration. */
@@ -507,6 +517,21 @@ export function readProjectConfig(
     const adapters = parseHostAdaptersConfig(raw.adapters);
     if (adapters) {
       config.adapters = adapters;
+    }
+
+    // Parse research.enabled: only an explicit boolean in this project's
+    // config.yaml turns Research on.
+    if (raw.research !== undefined) {
+      if (typeof raw.research === 'object' && raw.research !== null && !Array.isArray(raw.research)) {
+        const enabled = (raw.research as Record<string, unknown>).enabled;
+        if (typeof enabled === 'boolean') {
+          config.research = { enabled };
+        } else if (enabled !== undefined) {
+          console.warn("Invalid 'research.enabled' field in config (must be a boolean)");
+        }
+      } else {
+        console.warn("Invalid 'research' field in config (must be an object)");
+      }
     }
 
     // Return partial config even if some fields failed

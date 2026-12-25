@@ -245,14 +245,14 @@ const ENTITY_FIELD_SPECS: Record<ResearchEntityType, EntityFieldSpec> = {
   },
 };
 
-const ALLOWED_RELATION_SOURCES: Record<ReasoningRelationKind, ReadonlySet<ResearchEntityType>> = {
+export const ALLOWED_RELATION_SOURCES: Record<ReasoningRelationKind, ReadonlySet<ResearchEntityType>> = {
   FROM: new Set(['LEMMA', 'HYP', 'EXP', 'CONC']),
   ASSUMES: new Set(['LEMMA', 'HYP', 'EXP', 'CONC']),
   BY: new Set(['HYP']),
   REFUTES: new Set(['OBS', 'HYP']),
 };
 
-const ALLOWED_RELATION_TARGETS: Record<ReasoningRelationKind, ReadonlySet<ResearchEntityType> | undefined> = {
+export const ALLOWED_RELATION_TARGETS: Record<ReasoningRelationKind, ReadonlySet<ResearchEntityType> | undefined> = {
   FROM: undefined,
   ASSUMES: new Set(['DEF', 'AXIOM']),
   BY: new Set(['EXP']),

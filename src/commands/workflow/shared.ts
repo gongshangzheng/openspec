@@ -13,6 +13,7 @@ import {
 } from '../../utils/nested-change.js';
 import * as fs from 'fs';
 import { getSchemaDir, listSchemas } from '../../core/artifact-graph/index.js';
+import type { ResearchInstructions } from '../../core/artifact-graph/instruction-loader.js';
 import type { ReferenceIndexEntry } from '../../core/references.js';
 import { isRootSelectionError } from '../../core/root-selection.js';
 import type { OrgTaskNext } from '../../core/parsers/org-tasks.js';
@@ -72,6 +73,8 @@ export interface ApplyInstructions {
   missingPrerequisites?: string[];
   /** Non-blocking problems with the change, reported alongside the instruction. */
   warnings?: string[];
+  /** Research-only execution guidance; omitted unless research.enabled is true. */
+  research?: ResearchInstructions;
   instruction: string;
   /** Referenced-store index (read-only upstream context; omitted when none declared) */
   references?: ReferenceIndexEntry[];

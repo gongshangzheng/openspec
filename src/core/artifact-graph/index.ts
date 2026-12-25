@@ -40,6 +40,7 @@ export {
   loadTemplate,
   loadChangeContext,
   generateInstructions,
+  resolveResearchGuidance,
   formatChangeStatus,
   TemplateLoadError,
   type ChangeContext,

@@ -14,6 +14,7 @@ import {
   generateInstructions,
   resolveSchema,
   resolveArtifactOutputs,
+  resolveResearchGuidance,
   type ArtifactInstructions,
 } from '../../core/artifact-graph/index.js';
 import { readChangeDecisions } from '../../core/change-decisions.js';
@@ -50,6 +51,7 @@ import {
   readProjectConfig,
   type ProjectConfig,
 } from '../../core/project-config.js';
+import { formatReferenceDiagnostic } from '../../core/research/research-guidance.js';
 import {
   validateChangeExists,
   validateSchemaExists,
@@ -111,6 +113,7 @@ const ARTIFACT_DETAIL_KEYS = [
   'skipped',
   'warning',
   'warnings',
+  'research',
 ] as const;
 
 const APPLY_DETAIL_KEYS = [
@@ -126,6 +129,7 @@ const APPLY_DETAIL_KEYS = [
   'missingArtifacts',
   'missingPrerequisites',
   'warnings',
+  'research',
   'references',
   'context',
   'operationGuidance',
@@ -371,6 +375,7 @@ export function printInstructionsText(instructions: ArtifactInstructions, isBloc
     template,
     dependencies,
     unlocks,
+    research,
   } = instructions;
 
   // Opening tag. The change name is a directory name read from disk, and the
@@ -390,6 +395,23 @@ export function printInstructionsText(instructions: ArtifactInstructions, isBloc
       console.log('</warning>');
       console.log();
     }
+  }
+
+  // Research-only block: emitted only when tspec/config.yaml sets
+  // research.enabled. An ordinary project's output never contains it.
+  if (research) {
+    console.log('<research_guidance>');
+    for (const diagnostic of research.referenceDiagnostics) {
+      console.log(escapeEnvelopeTags(formatReferenceDiagnostic(diagnostic)));
+    }
+    if (research.referenceDiagnostics.length === 0) {
+      console.log(escapeEnvelopeTags(research.next));
+    }
+    if (research.nextFiles.length > 0) {
+      console.log(escapeEnvelopeTags(`templates: ${research.nextFiles.join(', ')}`));
+    }
+    console.log('</research_guidance>');
+    console.log();
   }
 
   // Artifacts skipped via skip_specs get no creation directive: emitting the
@@ -728,11 +750,14 @@ export async function generateApplyInstructions(
   // the change, and the contract it names is what the rest of the output serves.
   const role = resolveWorkflowRole(options.role);
   const references = options.references;
+  const projectConfig = options.projectConfig !== undefined
+    ? options.projectConfig
+    : readProjectConfig(projectRoot);
   // loadChangeContext will auto-detect schema from metadata if not provided
   const context = loadChangeContext(projectRoot, changeName, schemaName, {
     changeDir: getChangeDir(planningHome, changeName),
     planningHome,
-    projectConfig: options.projectConfig,
+    projectConfig,
   });
   const changeDir = context.changeDir;
 
@@ -746,6 +771,11 @@ export async function generateApplyInstructions(
   const tracksFile = applyConfig?.tracks ?? null;
   const schemaInstruction = applyConfig?.instruction ?? null;
   const operationInputs = loadOperationInputs(options.projectConfig ?? null, 'apply');
+  const research = resolveResearchGuidance({
+    projectConfig,
+    projectRoot,
+    artifactId: 'tasks',
+  });
 
   if (context.pendingDecision) {
     const decisionStep = resolveNextStep({
@@ -948,6 +978,7 @@ export async function generateApplyInstructions(
     instruction,
     ...(references !== undefined ? { references } : {}),
     ...operationInputs,
+    ...(research ? { research } : {}),
     role,
     roleContract: getRoleContract(role),
   };
@@ -1186,6 +1217,7 @@ export function printApplyInstructionsText(instructions: ApplyInstructions): voi
   console.log();
 
   printOperationInputsText(instructions);
+  printResearchInstructions(instructions.research);
 
   // Role contract last: it is the boundary the agent acts inside, and the
   // coding phase never receives an Org authoring card.
@@ -1362,4 +1394,20 @@ function printOperationInputsText(inputs: {
   if (!inputs.context && !inputs.operationGuidance) {
     console.log('No project context or operation guidance configured.');
   }
+}
+
+function printResearchInstructions(research: ArtifactInstructions['research']): void {
+  if (!research) return;
+  console.log('<research_guidance>');
+  for (const diagnostic of research.referenceDiagnostics) {
+    console.log(escapeEnvelopeTags(formatReferenceDiagnostic(diagnostic)));
+  }
+  if (research.referenceDiagnostics.length === 0) {
+    console.log(escapeEnvelopeTags(research.next));
+  }
+  if (research.nextFiles.length > 0) {
+    console.log(escapeEnvelopeTags(`templates: ${research.nextFiles.join(', ')}`));
+  }
+  console.log('</research_guidance>');
+  console.log();
 }

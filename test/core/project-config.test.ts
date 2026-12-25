@@ -197,6 +197,33 @@ githubCopilot:
         expect(consoleWarnSpy).not.toHaveBeenCalled();
       });
 
+      it('should parse an explicit research.enabled boolean and ignore non-booleans', () => {
+        const configDir = path.join(tempDir, 'tspec');
+        fs.mkdirSync(configDir, { recursive: true });
+        fs.writeFileSync(
+          path.join(configDir, 'config.yaml'),
+          `schema: spec-driven
+research:
+  enabled: true
+`
+        );
+
+        expect(readProjectConfig(tempDir)?.research?.enabled).toBe(true);
+        expect(consoleWarnSpy).not.toHaveBeenCalled();
+
+        fs.writeFileSync(
+          path.join(configDir, 'config.yaml'),
+          `schema: spec-driven
+research:
+  enabled: "yes"
+`
+        );
+        expect(readProjectConfig(tempDir)?.research).toBeUndefined();
+        expect(consoleWarnSpy).toHaveBeenCalledWith(
+          expect.stringContaining("Invalid 'research.enabled' field")
+        );
+      });
+
       it('should warn on a non-boolean cloudAgent and keep the rest of the config', () => {
         const configDir = path.join(tempDir, 'openspec');
         fs.mkdirSync(configDir, { recursive: true });

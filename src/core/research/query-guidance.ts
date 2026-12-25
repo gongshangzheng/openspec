@@ -197,7 +197,7 @@ function hasViewerAccess(readers: readonly string[], viewerReaders: readonly str
   return readers.some((reader) => viewer.has(reader));
 }
 
-function stableRelationUuid(source: string, kind: string, target: string): string {
+export function stableRelationUuid(source: string, kind: string, target: string): string {
   const digest = createHash('sha256').update(`${source}\0${kind}\0${target}`).digest();
   digest[6] = (digest[6]! & 0x0f) | 0x40;
   digest[8] = (digest[8]! & 0x3f) | 0x80;
