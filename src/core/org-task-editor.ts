@@ -3103,17 +3103,38 @@ function applyCreate(doc: OrgTasksDocument, mutation: CreateOrgTaskMutation, see
   };
 }
 
+function isIdentitySelector(selector: string, taskHandle: string | undefined): boolean {
+  return (
+    selector.startsWith('id:') ||
+    selector.startsWith(ORG_TASK_HANDLE_SELECTOR_PREFIX) ||
+    (taskHandle !== undefined && selector === taskHandle)
+  );
+}
+
 function resolveMutationSelectors(doc: OrgTasksDocument, mutation: OrgTaskMutation) {
   const index = indexOrgTasks(doc.tasks.map(({ task }) => task));
   let usesPosition = false;
   let positionalField: string | undefined;
+  const resolveIdentity = (selector: string) => {
+    const resolution = index.resolveSelector(selector);
+    if (resolution.status === 'ambiguous') {
+      throw new OrgTaskEditError(
+        `Task selector '${selector}' is ambiguous in ${doc.sourcePath}.`,
+        'task_not_found',
+        { fix: 'Use the stable handle or the full id:<uuid> selector.' }
+      );
+    }
+    if (resolution.status !== 'found') {
+      throw new OrgTaskEditError(`Task '${selector}' not found in ${doc.sourcePath}.`, 'task_not_found');
+    }
+    return resolution.task;
+  };
   const resolve = (selector: string, field: string) => {
-    if (!selector.startsWith('id:')) {
+    const task = resolveIdentity(selector);
+    if (!isIdentitySelector(selector, task.handle)) {
       usesPosition = true;
       positionalField ??= field;
     }
-    const task = index.resolve(selector);
-    if (!task) throw new OrgTaskEditError(`Task '${selector}' not found in ${doc.sourcePath}.`, 'task_not_found');
     return task.id;
   };
   const resolveDependency = (selector: string, field: string) => {
