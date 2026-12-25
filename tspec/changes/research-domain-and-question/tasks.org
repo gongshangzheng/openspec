@@ -3,14 +3,25 @@
 #+TSPEC_TASK_MODEL: leaf-v1
 #+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
 
-* TODO 实现 Domain 与 QUESTION 解析校验
+* VERIFY 实现 Domain 与 QUESTION 解析校验
 :PROPERTIES:
 :ID: 6d361102-a10e-4b01-98d0-6ea70f5d5061
 :HANDLE: domain-question-parse-validation
+:DRIVER: orca
 :END:
 解析 Domain、QUESTION、UUID、范围、版本、读者与不可变内容；拒绝覆盖、未知键、重复 ID 和缺失字段。
-** Criterion
+** Criteria
 验证 ~Domain 与 QUESTION 身份~ 全部场景；用音频注意力问题覆盖身份稳定与覆盖拒绝，确认标题和正文不进入机器语义。
+** Evidences
+*** [PASS] 2026-12-25T16:38:00.174Z Verified Domain and QUESTION parsing on 1924593d
+:PROPERTIES:
+:ID: a811d589-9e71-4151-ba1f-12692289487e
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 97bd09f8fae008aefbc7d7bbc54da89ab3f4abd2ebb2fa15184be2189a53b419
+:RECORDED_AT: 2026-12-25T16:38:00.174Z
+:END:
+At 1924593d, research parsing binds QUESTION identity to the file-level Domain metadata, keeps machine fields stable across display changes, and rejects overwrite, malformed UUID, missing VERSION, and unknown metadata. test/core/research/org-entity-model.test.ts passed in a 3-file 43-test run; the linked DAG and competing-answer leaf remains TODO.
 * TODO DAG、竞争引用与答案合并校验
 :PROPERTIES:
 :ID: 8c8a5285-3e9b-4000-ae43-10cf13045fdb
@@ -18,5 +29,5 @@
 :DEPENDS_ON: 6d361102-a10e-4b01-98d0-6ea70f5d5061
 :END:
 实现子问题 DAG、多 HYP 引用、部分答案、验收答案、范围版本派生与跨 Change 合并；拒绝环、悬空引用和未授权展开。
-** Criterion
+** Criteria
 验证 ~子问题 DAG 与多竞争猜想~、~部分答案与当前适用~ 与 ~跨 Change 与 Domain 复用~ 全部场景；确认音频竞争 HYP 可并列、异常种子只形成部分答案、新版本纠正保留历史。

@@ -3,14 +3,25 @@
 #+TSPEC_TASK_MODEL: leaf-v1
 #+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
 
-* TODO Research Org 解析与类型分流
+* VERIFY Research Org 解析与类型分流
 :PROPERTIES:
 :ID: 180f3521-122c-4058-9756-bdb6beb17a56
 :HANDLE: research-org-parse-routing
+:DRIVER: orca
 :END:
 实现文件级 ~#+TYP_TODO:~、类型关键字、普通任务隔离、UUID、Domain ID、来源、范围和读者解析；拒绝重复类型与越权读取。
-** Criterion
+** Criteria
 验证 ~文件级类型与普通任务隔离~ 全部场景；确认 ~** EXP 音频注意力层消融实验~ 不进入任务统计，普通项目无多余研究指引。
+** Evidences
+*** [PASS] 2026-12-25T16:38:01.560Z Verified research routing on 1924593d
+:PROPERTIES:
+:ID: 72b907da-dbe8-4bc2-b8a1-cb347de49fd9
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 9875de95e76c0fff237b3b2a74998c4196eb2c4ef19c3666e7fcdcd1303223ea
+:RECORDED_AT: 2026-12-25T16:38:01.560Z
+:END:
+At 1924593d, research Org parsing reads file-level TYP_TODO, types ENTRY headings by keyword, isolates research files from task statistics, and rejects duplicate type declarations while preserving IDs across hierarchy changes. test/core/research/org-entity-model.test.ts passed in a 3-file 43-test run; entity field and reference validation remains TODO.
 * TODO 实体字段、状态与引用校验
 :PROPERTIES:
 :ID: 3dbcbb63-49c9-4b56-a8fe-f7cb5497414e
@@ -18,5 +29,5 @@
 :DEPENDS_ON: 180f3521-122c-4058-9756-bdb6beb17a56
 :END:
 实现九类节点专有字段、文件级 Domain 元数据、唯一 STATE、不可变内容、JUDGMENT 契约、来源解析、合法引用和层级隔离校验，提供完整音频示例模板。
-** Criterion
+** Criteria
 验证 ~唯一状态与不可变内容~、~专有字段、读者与来源范围~、~JUDGMENT 字段与作者归属~、~JUDGMENT verdict 闭集~、~SOURCE 解析与缺失语义~、~Answer 是 CONC 的结构化投影~ 与 ~合法引用与层级隔离~ 全部场景；确认示例只是计划、无实测数字，重复 TYPE/STATE、悬空 UUID、私有 JUDGMENT AUTHOR_ID、越界 VERDICT、缺失/空/非法来源或共享判断者被拒绝。

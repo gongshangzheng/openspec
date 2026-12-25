@@ -3,14 +3,25 @@
 #+TSPEC_TASK_MODEL: leaf-v1
 #+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
 
-* TODO Proposal 与 Spec 审阅/授权章节解析与校验
+* VERIFY Proposal 与 Spec 审阅/授权章节解析与校验
 :PROPERTIES:
 :ID: 3bf0225b-61d4-4ef8-ae2a-3b5ead119de3
 :HANDLE: proposal-spec-authorization-validation
+:DRIVER: orca
 :END:
 实现 Proposal、Design 方案章节与 Spec 审阅/授权章节的解析与静态校验，以 .openspec.yaml 的 review_contract: true 作为显式启用条件，并在规划根 tspec/requirements/requirements.org 中校验最小需求记录（:ID:、:CONFIRMED_VERSION:）与 Change 元数据 requirement_refs 的版本匹配、重复检测与多 Change 引用。Constraint: 块必须有场景；普通 Change 不要求审阅字段。
 ** Criteria
 验证 ~Proposal 审阅字段与内容版本确认~、~需求澄清记录与 Change 引用~、~Spec 正式章节结构~ 与 ~Design 方案章节使用通用名称~ 的解析校验场景；运行严格校验测试，确认启用审阅契约后缺失字段、无场景 Constraint、缺少来源、缺失/悬空/过期 requirement_refs 时拒绝，普通 Change 不被迫填写。
+** Evidences
+*** [PASS] 2026-12-25T16:38:02.255Z Verified review-contract parsing on 1924593d
+:PROPERTIES:
+:ID: d5256a68-a52d-4ac1-bf8d-8ffe909c36ab
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 916f62bb690b54babbb441fdc966d56d399c5a5d25a451939346d6b5bd578515
+:RECORDED_AT: 2026-12-25T16:38:02.255Z
+:END:
+At 1924593d, review_contract validation requires Proposal Intent Scope Permissions Requested and Acceptance, checks requirement_refs against planning-root requirement records and versions, rejects scenario-less Constraints and unknown sections, requires Approach in Design, and leaves ordinary Changes optional. test/core/validation/review-decisions.test.ts and test/core/templates/review-template-guidance.test.ts passed with test/core/specs-apply-org.test.ts in a 3-file 40-test run.
 * TODO 版本哈希与人工确认记录绑定
 :PROPERTIES:
 :ID: 140f7565-871d-4fa3-816c-66c6df550330

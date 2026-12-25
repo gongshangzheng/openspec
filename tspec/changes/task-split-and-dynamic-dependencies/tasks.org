@@ -3,10 +3,11 @@
 #+TSPEC_TASK_MODEL: leaf-v1
 #+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
 
-* TODO 统一任务引用与动态标签求值
+* VERIFY 统一任务引用与动态标签求值
 :PROPERTIES:
 :ID: ce61f085-b440-4c3f-a4a2-120bf92a5048
 :HANDLE: unified-task-references-dynamic-tags
+:DRIVER: orca
 :END:
 接入稳定短名解析、显式 Org 标签、动态依赖投影和正反向索引，供查询、执行和归档共用。
 ** Criteria
@@ -24,6 +25,16 @@
 :VERIFIER: intelligence
 :END:
 以直接边、标签展开边和父子交付边构造反例，对照写入与严格校验的定位结果，验证 ~Scenario: 直接与展开后的依赖环均拒绝~。
+** Evidences
+*** [PASS] 2026-12-25T16:38:02.910Z Verified dynamic tag evaluation on 1924593d
+:PROPERTIES:
+:ID: 7b6b0f71-41c0-42e2-a6d4-e31da3eb06ba
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 62d57491477c1c442606bc90f1b91f4c9d4e73fb90b9968859663fb1fc5bce72
+:RECORDED_AT: 2026-12-25T16:38:02.910Z
+:END:
+At 1924593d, direct and tag dependency declarations are evaluated together, tag membership changes alter readiness, parent UUID membership is deduplicated, empty tags block instead of falsely satisfying, and direct-plus-tag cycles are rejected. test/commands/org-task-dynamic-dependencies.test.ts, test/core/org-task-execution.test.ts, and test/core/org-task-editor.test.ts passed in a 3-file 104-test run; split and member-edit leaves remain TODO.
 
 * TODO 在统一写入入口检查影响与强制边界
 :PROPERTIES:

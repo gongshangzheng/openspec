@@ -3,14 +3,25 @@
 #+TSPEC_TASK_MODEL: leaf-v1
 #+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
 
-* TODO 映射研究记录与通用验收契约
+* VERIFY 映射研究记录与通用验收契约
 :PROPERTIES:
 :ID: 90c083aa-8d12-44bc-99df-fc8b7d351a1d
 :HANDLE: research-acceptance-mapping
+:DRIVER: orca
 :END:
 实现 Criterion/Evidence 正文链接投影、Research 自身有效性摘要、授权查询与上游契约引用；不复制 Criterion 的 ~:VERIFIER:~、任务级 Evidence 或验收依赖字段。
-** Criterion
+** Criteria
 验证 ~研究记录映射到通用验收契约~ 与 ~授权查询与证据边界~ 全部场景；确认音频计划未实测时不结算，权限缺失不泄露内容。
+** Evidences
+*** [PASS] 2026-12-25T16:37:59.405Z Verified acceptance mapping on 1924593d
+:PROPERTIES:
+:ID: 46e9d3dd-0eea-43af-b4d2-4e25382f6103
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 519ef7f03deb15e8bd152715483ae080edd3e7556297b19d452eb9a62c4d00d0
+:RECORDED_AT: 2026-12-25T16:37:59.405Z
+:END:
+At 1924593d, the research acceptance projection maps Criterion and Evidence links, checks independent judgment and completed experiments, fails closed with settlement not_settled, and withholds unreadable research content. test/core/research/acceptance-mapping.test.ts passed in a 3-file 43-test run that also covered org-entity-model and hypothesis-fsm.
 * TODO 实现机器自动结算与独立核验边界
 :PROPERTIES:
 :ID: a9ba92b8-1b15-40eb-b04f-a2af1ea17709
@@ -18,5 +29,5 @@
 :DEPENDS_ON: 90c083aa-8d12-44bc-99df-fc8b7d351a1d
 :END:
 实现脚本三态、执行错误、独立判断交接、Task 级 Evidence 关联与首条消息最小化；不建检查器注册表，不把脚本异常当业务结论。
-** Criterion
+** Criteria
 验证 ~脚本三态与独立判断分离~ 全部场景；覆盖 pass/fail/review、非法输出、直接 intelligence、混合去重、共享与无专属 Evidence、旧结果失效和首条消息最小化。
