@@ -3,10 +3,11 @@
 #+TSPEC_TASK_MODEL: leaf-v1
 #+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
 
-* TODO 统一本项目的正式发行来源与版本选择
+* DONE 统一本项目的正式发行来源与版本选择
 :PROPERTIES:
 :ID: 16bc731f-fc4b-4a18-b005-90cbf265c4a3
 :HANDLE: release-source-version-selection
+:DRIVER: group/worker
 :END:
 在 ~package.json~、~README.md~、~install.md~、~src/commands/install-standalone.ts~ 和 ~scripts/binary/~ 对齐发行身份与版本选择。
 ** Criteria
@@ -24,8 +25,19 @@
 :VERIFIER: intelligence
 :END:
 按 ~Scenario: 正式发行缺失时停止~，检查两种安装脚本的请求来源、失败诊断和原文件快照。
+** Evidences
+*** [PASS] 2026-12-25T16:15:08.683Z Accepted by local-independent-review
+:PROPERTIES:
+:ID: bde43c49-c247-4ea0-a855-d85e4035ff8e
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 796a9133a30150e9028ccc7337a2cb63326eb182e65163d45691e04af4284efd
+:RECORDED_AT: 2026-12-25T16:15:08.683Z
+:RECORDER: local-independent-review
+:END:
+Accepted by local-independent-review after independent verification.
 
-* TODO 将同版本只读模块与独立命令打入平台包
+* DOING 将同版本只读模块与独立命令打入平台包
 :PROPERTIES:
 :ID: 678c3432-9912-4b88-b16d-00a9f60f88aa
 :HANDLE: platform-package-read-module

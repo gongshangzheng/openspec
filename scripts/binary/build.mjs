@@ -9,34 +9,67 @@
 // Output: dist-bin/tspec-<asset>[.exe]
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { packageRelease, RELEASE_TARGETS } from './release-package.mjs';
 
 // Release asset → Bun target. x64 uses Bun's "baseline" builds, which drop
 // the AVX2 requirement of the default ones so pre-2013 CPUs and some VMs work.
 // The -musl assets are for Alpine and other non-glibc Linux.
-export const ASSETS = {
-  'linux-x64': 'bun-linux-x64-baseline',
-  'linux-arm64': 'bun-linux-arm64',
-  'linux-x64-musl': 'bun-linux-x64-musl-baseline',
-  'linux-arm64-musl': 'bun-linux-arm64-musl',
-  'darwin-x64': 'bun-darwin-x64-baseline',
-  'darwin-arm64': 'bun-darwin-arm64',
-  'windows-x64': 'bun-windows-x64-baseline',
-  'windows-arm64': 'bun-windows-arm64',
-};
+const ASSETS = Object.fromEntries(RELEASE_TARGETS.map((target) => [target.asset, target.bunTarget]));
+export { ASSETS };
 
-const root = path.resolve(import.meta.dir, '../..');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const args = process.argv.slice(2);
-const assets = args.includes('--all')
+const graphOnly = args.includes('--graph-only');
+const noPackage = args.includes('--no-package');
+const assets = graphOnly
+  ? []
+  : args.includes('--all')
   ? Object.keys(ASSETS)
-  : args.length > 0
-    ? args
+  : args.filter((argument) => !argument.startsWith('--')).length > 0
+    ? args.filter((argument) => !argument.startsWith('--'))
     : [`${process.platform === 'win32' ? 'windows' : process.platform}-${process.arch}`];
 for (const asset of assets) {
   if (!ASSETS[asset]) {
     console.error(`Unknown asset "${asset}". Known: ${Object.keys(ASSETS).join(', ')}`);
     process.exit(1);
   }
+}
+
+// A Node.js consumer imports one ESM bundle, so all graph dependencies and
+// their relative imports resolve inside the installed package instead of the
+// development checkout. The schemas stay outside the module as package files.
+export async function buildGraphModule(rootDirectory = root) {
+  const outfile = path.join(rootDirectory, 'dist-bin/graph/org-task-graph.mjs');
+  fs.mkdirSync(path.dirname(outfile), { recursive: true });
+  const result = await Bun.build({
+    entrypoints: [path.join(rootDirectory, 'dist/core/org-task-graph.js')],
+    target: 'node',
+    format: 'esm',
+    sourcemap: 'none',
+    outfile,
+  });
+  if (!result.success) {
+    for (const log of result.logs) console.error(log);
+    process.exit(1);
+  }
+  const contents = fs.readFileSync(outfile, 'utf8');
+  if (contents.includes(rootDirectory)) {
+    throw new Error(`${path.relative(rootDirectory, outfile)} embeds the build path ${rootDirectory}`);
+  }
+  const graphModule = await import(outfile);
+  const formatVersion = graphModule.ORG_TASK_GRAPH_FORMAT_VERSION;
+  if (!Number.isInteger(formatVersion)) {
+    throw new Error('The bundled graph module does not export a format version');
+  }
+  const interfaceVersion = `org-task-graph-v${formatVersion}`;
+  fs.writeFileSync(
+    path.join(rootDirectory, 'dist-bin/graph/interface.json'),
+    `${JSON.stringify({ schemaVersion: 1, interfaceVersion, formatVersion }, null, 2)}\n`,
+    { mode: 0o644 }
+  );
+  return { outfile, formatVersion, interfaceVersion };
 }
 
 // Node resolves `createRequire(import.meta.url)(...)` at runtime against the
@@ -116,4 +149,20 @@ for (const asset of assets) {
     process.exit(1);
   }
   console.log(`Built ${path.relative(root, outfile)}`);
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  await buildGraphModule();
+  if (!noPackage) {
+    const targets = graphOnly
+      ? []
+      : RELEASE_TARGETS.filter((target) => assets.includes(target.asset));
+    if (targets.length > 0) {
+      await packageRelease({
+        root,
+        targets,
+      });
+      console.log(`Packaged ${targets.length} release target in dist-bin/release`);
+    }
+  }
 }

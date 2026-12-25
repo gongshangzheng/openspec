@@ -1,6 +1,7 @@
 name: Binaries
 
-# Standalone `openspec` executables for people without Node.js (#2055).
+# Standalone `tspec` executables and the read-only graph module for people
+# without Node.js. Each package carries the same-version module and schemas.
 # One Linux job cross-compiles every asset but the Windows ones, which a
 # Windows job builds. Each asset is then tested on its own OS and CPU, and only
 # then attached to a published release. Not run in the merge queue: the PR run
@@ -53,7 +54,7 @@ jobs:
               - '!*.md'
 
   # Built on Windows because only there can Bun label the executables as
-  # OpenSpec (name, publisher, version). Unlabeled they still say "Bun", which
+  # Torcho Spec (name, publisher, version). Unlabeled they still say "Bun", which
   # antivirus tools read as a disguised program and remove (#2243).
   windows:
     name: Build Windows
@@ -84,7 +85,7 @@ jobs:
           no-cache: true
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build
-      - run: bun scripts/binary/build.mjs windows-x64 windows-arm64
+      - run: bun scripts/binary/build.mjs windows-x64 windows-arm64 --no-package
       # The binaries report package.json's version (smoke.sh checks), so this
       # keeps assets off a release they do not belong to.
       - name: Check the version matches the release tag
@@ -102,7 +103,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-binaries
-          path: dist-bin/openspec-windows-*.exe
+          path: dist-bin/tspec-windows-*.exe
           if-no-files-found: error
           retention-days: 7
 
@@ -130,32 +131,19 @@ jobs:
           no-cache: true
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build
-      - run: bun scripts/binary/build.mjs linux-x64 linux-arm64 linux-x64-musl linux-arm64-musl darwin-x64 darwin-arm64
+      - run: bun scripts/binary/build.mjs linux-x64 linux-arm64 linux-x64-musl linux-arm64-musl darwin-x64 darwin-arm64 --no-package
       # The Windows executables, from the job above.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: windows-binaries
           path: dist-bin
-      # Users download archives: .tar.gz, or .zip on Windows. The bare
+      # Users download complete packages: .tar.gz, or .zip on Windows. The bare
       # binaries stay in dist-bin for the tests below.
-      - name: Archives, checksums and installer
+      - name: Complete release packages and installer
         run: |
-          cd dist-bin
-          for bin in openspec-*; do
-            name=${bin%.exe}
-            rm -rf pack && mkdir pack && cp ../LICENSE pack/
-            if [ "$bin" != "$name" ]; then
-              cp "$bin" pack/openspec.exe
-              (cd pack && zip -q "../$name.zip" openspec.exe LICENSE)
-            else
-              cp "$bin" pack/openspec && chmod 755 pack/openspec
-              tar -czf "$name.tar.gz" -C pack openspec LICENSE
-            fi
-          done
-          rm -rf pack
-          sha256sum openspec-*.tar.gz openspec-*.zip > SHA256SUMS
-          cp ../scripts/binary/install.sh ../scripts/binary/install.ps1 .
-          cat SHA256SUMS
+          bun scripts/binary/release-package.mjs --all
+          cp scripts/binary/install.sh scripts/binary/install.ps1 dist-bin/release/
+          cat dist-bin/release/SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: binaries
@@ -196,41 +184,41 @@ jobs:
         with:
           name: binaries
           path: dist-bin
-      - run: chmod +x dist-bin/openspec-*
+      - run: chmod +x dist-bin/tspec-*
 
       - name: Smoke test
         run: |
           if [ -n "$ALPINE" ]; then
             docker run --rm -v "$PWD:/src" -w /src "alpine:$ALPINE" sh -c \
-              "apk add --no-cache bash git nodejs libstdc++ libgcc >/dev/null && bash scripts/binary/smoke.sh dist-bin/openspec-$ASSET"
+              "apk add --no-cache bash git nodejs libstdc++ libgcc >/dev/null && bash scripts/binary/smoke.sh dist-bin/tspec-$ASSET"
           elif [ "$RUNNER_OS" = Windows ]; then
-            bash scripts/binary/smoke.sh "dist-bin/openspec-$ASSET.exe"
+            bash scripts/binary/smoke.sh "dist-bin/tspec-$ASSET.exe"
           else
-            bash scripts/binary/smoke.sh "dist-bin/openspec-$ASSET"
+            bash scripts/binary/smoke.sh "dist-bin/tspec-$ASSET"
           fi
 
       - name: Run from PowerShell and cmd
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $exe = "dist-bin\openspec-$env:ASSET.exe"
+          $exe = "dist-bin\tspec-$env:ASSET.exe"
           & $exe --version
           if ($LASTEXITCODE -ne 0) { exit 1 }
           cmd /c "$exe --version"
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
-      # What Windows and antivirus tools read off the file: OpenSpec's own
+      # What Windows and antivirus tools read off the file: Torcho Spec's own
       # name, publisher and version. Bun's own details here are what got it
       # removed (#2243).
       - name: File details
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $exe = "dist-bin\openspec-$env:ASSET.exe"
+          $exe = "dist-bin\tspec-$env:ASSET.exe"
           $info = (Get-Item $exe).VersionInfo
           $info | Format-List ProductName, CompanyName, FileDescription, ProductVersion, FileVersion, LegalCopyright
           $version = ((Get-Content package.json -Raw | ConvertFrom-Json).version -split '-')[0]
-          if ($info.ProductName -ne 'OpenSpec') { throw "product name is '$($info.ProductName)', expected OpenSpec" }
+          if ($info.ProductName -ne 'Torcho Spec') { throw "product name is '$($info.ProductName)', expected Torcho Spec" }
           if ($info.CompanyName -ne 'FISSION AI INC') { throw "publisher is '$($info.CompanyName)', expected FISSION AI INC" }
           if ($info.ProductVersion -ne "$version.0") { throw "product version is '$($info.ProductVersion)', expected $version.0" }
 
@@ -239,16 +227,16 @@ jobs:
       - name: Install script
         if: runner.os != 'Windows'
         run: |
-          python3 -m http.server 8765 --directory dist-bin >/dev/null 2>&1 &
+          python3 -m http.server 8765 --directory dist-bin/release >/dev/null 2>&1 &
           for _ in $(seq 20); do curl -sf -o /dev/null http://127.0.0.1:8765/SHA256SUMS && break; sleep 0.5; done
           if [ -n "$ALPINE" ]; then
             docker run --rm --network host -v "$PWD/dist-bin:/dist:ro" "alpine:$ALPINE" sh -c \
               "apk add --no-cache libstdc++ libgcc >/dev/null &&
-               OPENSPEC_DOWNLOAD_URL=http://127.0.0.1:8765 OPENSPEC_INSTALL_DIR=/opt/bin sh /dist/install.sh &&
-               cmp /opt/bin/openspec /dist/openspec-$ASSET"
+               TSPEC_DOWNLOAD_URL=http://127.0.0.1:8765 TSPEC_INSTALL_DIR=/opt/bin sh /dist/release/install.sh &&
+               cmp /opt/bin/tspec /dist/tspec-$ASSET"
           else
-            OPENSPEC_DOWNLOAD_URL=http://127.0.0.1:8765 OPENSPEC_INSTALL_DIR="$RUNNER_TEMP/bin" sh dist-bin/install.sh
-            cmp "$RUNNER_TEMP/bin/openspec" "dist-bin/openspec-$ASSET"
+            TSPEC_DOWNLOAD_URL=http://127.0.0.1:8765 TSPEC_INSTALL_DIR="$RUNNER_TEMP/bin" sh dist-bin/release/install.sh
+            cmp "$RUNNER_TEMP/bin/tspec" "dist-bin/tspec-$ASSET"
           fi
 
       # Same as above for Windows, in both PowerShell 7 and the Windows
@@ -269,35 +257,35 @@ jobs:
             $mapped = if ($machine -eq 'AMD64') { 'x64' } else { "$machine".ToLowerInvariant() }
             if ($mapped -ne $want) { throw "$shell PROCESSOR_ARCHITECTURE says $machine, expected $want" }
           }
-          $server = Start-Process python -ArgumentList '-m', 'http.server', '8765', '--directory', 'dist-bin' -PassThru -WindowStyle Hidden
+          $server = Start-Process python -ArgumentList '-m', 'http.server', '8765', '--directory', 'dist-bin/release' -PassThru -WindowStyle Hidden
           foreach ($i in 1..40) { try { Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8765/SHA256SUMS | Out-Null; break } catch { Start-Sleep -Milliseconds 500 } }
           # A user PATH entry that relies on expansion must survive untouched.
           $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
           $before = [string]$key.GetValue('Path', '', 'DoNotExpandEnvironmentNames')
-          $key.SetValue('Path', "$before;%USERPROFILE%\openspec-path-probe", 'ExpandString')
+          $key.SetValue('Path', "$before;%USERPROFILE%\tspec-path-probe", 'ExpandString')
           try {
             foreach ($shell in 'pwsh', 'powershell') {
               $dir = Join-Path $env:RUNNER_TEMP "install $shell"
               foreach ($run in 1, 2) {
-                & $shell -NoProfile -Command "`$env:OPENSPEC_DOWNLOAD_URL='http://127.0.0.1:8765'; `$env:OPENSPEC_INSTALL_DIR='$dir'; irm http://127.0.0.1:8765/install.ps1 | iex"
+                & $shell -NoProfile -Command "`$env:TSPEC_DOWNLOAD_URL='http://127.0.0.1:8765'; `$env:TSPEC_INSTALL_DIR='$dir'; irm http://127.0.0.1:8765/install.ps1 | iex"
                 if ($LASTEXITCODE -ne 0) { throw "$shell install run $run failed" }
               }
-              $exe = Join-Path $dir 'openspec.exe'
-              if ((Get-FileHash $exe).Hash -ne (Get-FileHash "dist-bin/openspec-$env:ASSET.exe").Hash) { throw "$shell installed the wrong file" }
+              $exe = Join-Path $dir 'tspec.exe'
+              if ((Get-FileHash $exe).Hash -ne (Get-FileHash "dist-bin/tspec-$env:ASSET.exe").Hash) { throw "$shell installed the wrong file" }
               & $exe --version
               if ($LASTEXITCODE -ne 0) { throw "$shell's installed copy does not run" }
               $raw = [string]$key.GetValue('Path', '', 'DoNotExpandEnvironmentNames')
               if (@($raw -split ';' | Where-Object { $_ -eq $dir }).Count -ne 1) { throw "$shell did not add $dir to the user PATH exactly once: $raw" }
-              if ($raw -notlike '*%USERPROFILE%\openspec-path-probe*') { throw "$shell expanded the user PATH: $raw" }
+          if ($raw -notlike '*%USERPROFILE%\tspec-path-probe*') { throw "$shell expanded the user PATH: $raw" }
               if ($key.GetValueKind('Path') -ne 'ExpandString') { throw "$shell changed the user PATH type" }
             }
             # A relative folder is saved to PATH as an absolute one; a custom name is kept.
             Push-Location $env:RUNNER_TEMP
-            pwsh -NoProfile -Command "`$env:OPENSPEC_DOWNLOAD_URL='http://127.0.0.1:8765'; `$env:OPENSPEC_INSTALL_DIR='relative install'; `$env:OPENSPEC_INSTALL_NAME='openspec-renamed.exe'; irm http://127.0.0.1:8765/install.ps1 | iex"
+            pwsh -NoProfile -Command "`$env:TSPEC_DOWNLOAD_URL='http://127.0.0.1:8765'; `$env:TSPEC_INSTALL_DIR='relative install'; `$env:TSPEC_INSTALL_NAME='tspec-renamed.exe'; irm http://127.0.0.1:8765/install.ps1 | iex"
             Pop-Location
             if ($LASTEXITCODE -ne 0) { throw 'relative install failed' }
             $abs = Join-Path $env:RUNNER_TEMP 'relative install'
-            if (-not (Test-Path (Join-Path $abs 'openspec-renamed.exe'))) { throw 'custom name not used' }
+            if (-not (Test-Path (Join-Path $abs 'tspec-renamed.exe'))) { throw 'custom name not used' }
             $raw = [string]$key.GetValue('Path', '', 'DoNotExpandEnvironmentNames')
             if (($raw -split ';') -notcontains $abs) { throw "relative folder not saved as $abs : $raw" }
 
@@ -307,20 +295,20 @@ jobs:
             foreach ($tag in 'v1.1.0', 'v1.2.0') {
               $d = Join-Path $site "releases/download/$tag"
               New-Item -ItemType Directory -Force -Path $d | Out-Null
-              Copy-Item "dist-bin/openspec-$env:ASSET.zip" $d
-              if ($tag -eq 'v1.1.0') { Copy-Item dist-bin/SHA256SUMS $d }
+              Copy-Item "dist-bin/release/tspec-$env:ASSET.zip" $d
+              if ($tag -eq 'v1.1.0') { Copy-Item dist-bin/release/SHA256SUMS $d }
             }
-            Set-Content -Path (Join-Path $site 'releases.atom') -Value ('<feed>' + (('v1.2.0', 'v1.1.0' | ForEach-Object { "<link href=""https://github.com/Fission-AI/OpenSpec/releases/tag/$_""/>" }) -join '') + '</feed>')
+            Set-Content -Path (Join-Path $site 'releases.atom') -Value ('<feed>' + (('v1.2.0', 'v1.1.0' | ForEach-Object { "<link href=""https://github.com/gongshangzheng/torcho-spec/releases/tag/$_""/>" }) -join '') + '</feed>')
             foreach ($shell in 'pwsh', 'powershell') {
               $dir = Join-Path $env:RUNNER_TEMP "fallback $shell"
-              $out = & $shell -NoProfile -Command "`$env:OPENSPEC_RELEASES_URL='http://127.0.0.1:8765/site/releases'; `$env:OPENSPEC_INSTALL_DIR='$dir'; irm http://127.0.0.1:8765/install.ps1 | iex" 2>&1 | Out-String
+              $out = & $shell -NoProfile -Command "`$env:TSPEC_RELEASES_URL='http://127.0.0.1:8765/site/releases'; `$env:TSPEC_INSTALL_DIR='$dir'; irm http://127.0.0.1:8765/install.ps1 | iex" 2>&1 | Out-String
               if ($LASTEXITCODE -ne 0) { throw "$shell fallback install failed: $out" }
               if ($out -notmatch 'v1\.2\.0 is still being prepared; installing v1\.1\.0\.') { throw "$shell did not fall back with a note: $out" }
-              if ((Get-FileHash (Join-Path $dir 'openspec.exe')).Hash -ne (Get-FileHash "dist-bin/openspec-$env:ASSET.exe").Hash) { throw "$shell fallback installed the wrong file" }
+              if ((Get-FileHash (Join-Path $dir 'tspec.exe')).Hash -ne (Get-FileHash "dist-bin/tspec-$env:ASSET.exe").Hash) { throw "$shell fallback installed the wrong file" }
               # A localhost-looking URL whose real host is remote is refused before any download.
-              $out = & $shell -NoProfile -Command "`$env:OPENSPEC_DOWNLOAD_URL='http://localhost:80@evil.example/x'; `$env:OPENSPEC_INSTALL_DIR='$dir-evil'; irm http://127.0.0.1:8765/install.ps1 | iex" 2>&1 | Out-String
+              $out = & $shell -NoProfile -Command "`$env:TSPEC_DOWNLOAD_URL='http://localhost:80@evil.example/x'; `$env:TSPEC_INSTALL_DIR='$dir-evil'; irm http://127.0.0.1:8765/install.ps1 | iex" 2>&1 | Out-String
               if ($LASTEXITCODE -eq 0 -or $out -notmatch 'must use https') { throw "$shell accepted a remote host behind localhost: $out" }
-              if (Test-Path "$dir-evil/openspec.exe") { throw "$shell installed from a refused source" }
+            if (Test-Path "$dir-evil/tspec.exe") { throw "$shell installed from a refused source" }
             }
           } finally {
             $key.SetValue('Path', $before, 'ExpandString')
@@ -336,12 +324,12 @@ jobs:
         with:
           node-version: '22.20.0'
           package-manager-cache: false
-      - name: CLI test suite and `openspec install` against the binary
+      - name: CLI test suite and `tspec install` against the binary
         run: |
-          # `openspec install` (install-check.sh) downloads from this build, served locally.
+          # `tspec install` (install-check.sh) downloads from this build, served locally.
           # On Windows, python3 can be the Microsoft Store stub; python is the real one.
           py=python3; [ "$RUNNER_OS" = Windows ] && py=python
-          $py -m http.server 8766 --directory dist-bin >/dev/null 2>&1 &
+          $py -m http.server 8766 --directory dist-bin/release >/dev/null 2>&1 &
           for _ in $(seq 20); do curl -sf -o /dev/null http://127.0.0.1:8766/SHA256SUMS && break; sleep 0.5; done
           if [ -n "$ALPINE" ]; then
             # Copied in: the container installs its own (musl) dependencies.
@@ -350,21 +338,21 @@ jobs:
               "apk add -q --no-cache bash git libstdc++ libgcc && corepack enable &&
                mkdir /w && cd /src && tar --exclude=./node_modules -cf - . | tar -xf - -C /w && chown -R node /w &&
                su node -c 'cd /w && pnpm install --frozen-lockfile && pnpm run build &&
-                 bash scripts/binary/e2e.sh dist-bin/openspec-$ASSET &&
-                 OPENSPEC_DOWNLOAD_URL=http://127.0.0.1:8766 bash scripts/binary/install-check.sh dist-bin/openspec-$ASSET'"
+                 bash scripts/binary/e2e.sh dist-bin/tspec-$ASSET &&
+                 TSPEC_DOWNLOAD_URL=http://127.0.0.1:8766 bash scripts/binary/install-check.sh dist-bin/tspec-$ASSET'"
           else
             pnpm install --frozen-lockfile
             pnpm run build
-            bin="dist-bin/openspec-$ASSET"
+            bin="dist-bin/tspec-$ASSET"
             [ "$RUNNER_OS" = Windows ] && bin="$bin.exe"
             bash scripts/binary/e2e.sh "$bin"
-            OPENSPEC_DOWNLOAD_URL=http://127.0.0.1:8766 bash scripts/binary/install-check.sh "$bin"
+            TSPEC_DOWNLOAD_URL=http://127.0.0.1:8766 bash scripts/binary/install-check.sh "$bin"
           fi
 
   release:
     name: Attach to release
     needs: verify
-    if: github.repository == 'Fission-AI/OpenSpec' && (github.event_name == 'release' || github.event_name == 'workflow_dispatch')
+    if: github.repository == 'gongshangzheng/torcho-spec' && (github.event_name == 'release' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -382,7 +370,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_ID: ${{ github.event.release.id }}
         run: |
-          cd dist-bin
+          cd dist-bin/release
           sha256sum --check SHA256SUMS
           # A release can be retagged while this runs (the
           # torcho-spec@x.y.z tag corrected to vx.y.z), so find it by
@@ -394,7 +382,7 @@ jobs:
           # SHA256SUMS goes last: installers treat a release that has it as
           # complete and keep installing the previous one until then. The
           # installers themselves are served from main, not from releases.
-          gh release upload "$tag" openspec-*.tar.gz openspec-*.zip --clobber --repo "$GITHUB_REPOSITORY"
+          gh release upload "$tag" tspec-*.tar.gz tspec-*.zip --clobber --repo "$GITHUB_REPOSITORY"
           gh release upload "$tag" SHA256SUMS --clobber --repo "$GITHUB_REPOSITORY"
       # Signed proof each archive was built by this workflow from this tag, which
       # anyone can check with `gh attestation verify`. The binaries are not
@@ -404,5 +392,5 @@ jobs:
         continue-on-error: true
         with:
           subject-path: |
-            dist-bin/openspec-*.tar.gz
-            dist-bin/openspec-*.zip
+            dist-bin/release/tspec-*.tar.gz
+            dist-bin/release/tspec-*.zip
