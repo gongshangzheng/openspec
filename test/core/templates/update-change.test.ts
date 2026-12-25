@@ -237,7 +237,7 @@ describe('update-change templates', () => {
         'use the returned `detail.value` fields'
       );
       expect(body, label).toContain('Run `--detail context` and `--detail rules` for their constraints; do not copy them into the file');
-      expect(body, label).toContain('If `--detail skipped` returns a value, do not create the file');
+      expect(body, label).toContain('Use `tspec status --change "<name>" --json` for skipped and warning state');
       expect(body, label).toContain('Read current dependency files from disk');
       expect(body, label).toContain('if a required non-skipped dependency is missing, stop and ask the user to restore it first');
       expect(body, label).toContain('If `instruction` delegates creation to another skill or command');

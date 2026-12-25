@@ -75,10 +75,10 @@ ${PROJECT_ROOT_GUARD}
         - \`template\`: The structure to use for your output file
         - \`instruction\`: Schema-specific guidance for this artifact type
         - \`syntaxHint\`: mandatory Org syntax rules for \`.org\` artifacts; follow them exactly
-        - \`skipped\`/\`warning\`: present when the change declares skip_specs and this artifact must NOT be created - stop and pick another artifact
+        - \`skipped\`/\`warning\`: read from \`tspec status --change "<name>" --json\`; \`status: "skipped"\` means the change declares skip_specs and this artifact must NOT be created - stop and pick another artifact
         - \`resolvedOutputPath\`: Resolved path or pattern to write the artifact
         - \`dependencies\`: Completed artifacts to read for context
-      - Read each field with its own command: \`--detail template\`, \`--detail syntaxHint\`, \`--detail context\`, \`--detail rules\`, \`--detail resolvedOutputPath\`, \`--detail dependencies\`, and \`--detail skipped\`.
+      - Read each field with its own command: \`--detail template\`, \`--detail syntaxHint\`, \`--detail context\`, \`--detail rules\`, \`--detail resolvedOutputPath\`, and \`--detail dependencies\`.
       - Read any completed dependency files for context - always re-read them from disk, even if you saw them earlier in the conversation (the user may have edited them)
       - **Inspect the relevant project before drafting**: Read \`context\` and \`rules\` first, then inspect relevant implementation, nearby tests, configuration, and documentation outside \`tspec/\`. Keep inspection read-only and proportional to the change; reuse findings for later artifacts and inspect more only as needed.
         - Identify the target project from the request and project context; the planning home may be separate from the code. If the target is unclear, ask. For greenfield or non-code changes, inspect the available structure and relevant documents. If source is unavailable, state the limitation and ask when it materially affects the plan.
@@ -203,10 +203,10 @@ ${PROJECT_ROOT_GUARD}
         - \`template\`: The structure to use for your output file
         - \`instruction\`: Schema-specific guidance for this artifact type
         - \`syntaxHint\`: mandatory Org syntax rules for \`.org\` artifacts; follow them exactly
-        - \`skipped\`/\`warning\`: present when the change declares skip_specs and this artifact must NOT be created - stop and pick another artifact
+        - \`skipped\`/\`warning\`: read from \`tspec status --change "<name>" --json\`; \`status: "skipped"\` means the change declares skip_specs and this artifact must NOT be created - stop and pick another artifact
         - \`resolvedOutputPath\`: Resolved path or pattern to write the artifact
         - \`dependencies\`: Completed artifacts to read for context
-      - Read each field with its own command: \`--detail template\`, \`--detail syntaxHint\`, \`--detail context\`, \`--detail rules\`, \`--detail resolvedOutputPath\`, \`--detail dependencies\`, and \`--detail skipped\`.
+      - Read each field with its own command: \`--detail template\`, \`--detail syntaxHint\`, \`--detail context\`, \`--detail rules\`, \`--detail resolvedOutputPath\`, and \`--detail dependencies\`.
       - Read any completed dependency files for context - always re-read them from disk, even if you saw them earlier in the conversation (the user may have edited them)
       - **Inspect the relevant project before drafting**: Read \`context\` and \`rules\` first, then inspect relevant implementation, nearby tests, configuration, and documentation outside \`tspec/\`. Keep inspection read-only and proportional to the change; reuse findings for later artifacts and inspect more only as needed.
         - Identify the target project from the request and project context; the planning home may be separate from the code. If the target is unclear, ask. For greenfield or non-code changes, inspect the available structure and relevant documents. If source is unavailable, state the limitation and ask when it materially affects the plan.

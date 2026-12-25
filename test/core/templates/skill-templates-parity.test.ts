@@ -50,16 +50,16 @@ function specDrivenTitles(): Record<string, string> {
 const EXPECTED_FUNCTION_HASHES: Record<string, string> = {
   getOpsxExploreCommandTemplate: 'b48d052d34ecdd226523438eb8e2568c9caf256c899eb9ed04f1e0df7bbdffc9',
   getOpsxNewCommandTemplate: '7c9ddd893faa7d40fd1737f8ed9132f505fa8049b78e5e7c193e0eb05ab6ab31',
-  getOpsxContinueCommandTemplate: '00b78e4f60ccea5eb5d0b19f4e39842b4bc58d8c60a08cdfecaa17921c3e660e',
+  getOpsxContinueCommandTemplate: '3ca9194133179649bb2fde56c1c09a86e4a31efe676b71eaaba41df491bca80c',
   getOpsxApplyCommandTemplate: '52e7167c1a3a6506794ae0f272e40a241b4227ebd3e1d73b6002909d10bf6413',
-  getOpsxFfCommandTemplate: '6fc281d1d5eea63e0cee22e1ed970e6731040d39605532367d868730766fb441',
+  getOpsxFfCommandTemplate: '987c8df8ca3674ccb8028dd7c12f3b50efdeda56267eef8c3ddac467feb563ea',
   getOpsxSyncCommandTemplate: 'ab4cc971ba5bc3a89f0bad58145ef96915d609c314024907427bdddd6d837855',
   getOpsxArchiveCommandTemplate: '96b6b88305f15ef61ce1be277ae0606a2054b71e504764fd110afa770110acab',
   getOpsxOnboardCommandTemplate: '66e990a4c8a21f91f2fecde66dc637fb0846b5faa956cded27059ec4677a4c9d',
   getOpsxBulkArchiveCommandTemplate: '33050be86b5bda1a56e54b4ad3ecc0f1c72bdfcc57e88f70148d531fbaeb22ee',
   getOpsxVerifyCommandTemplate: '017a969340fb0c20c69277bfe564d6e02d450045d327acc256280c6460db042e',
   getOpsxProposeCommandTemplate: '95cea53f7af5df776f1499fa3c5d02811b6d4a97f7afe034f11564fd9377b142',
-  getOpsxUpdateCommandTemplate: 'e00e0664ff30fcbe835af7b99b93853d1b36db1015928afb69a2c5d29aa41fcf',
+  getOpsxUpdateCommandTemplate: '4fddddc55554c7c33378535120e2d843b0fe0346a403df6727a7f09f540aa63d',
 };
 
 const EXPECTED_GENERATED_SKILL_CONTENT_HASHES: Record<string, string> = {
