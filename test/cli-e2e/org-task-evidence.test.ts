@@ -53,7 +53,7 @@ it('completes the cross-platform Org evidence gate, criteria invalidation, and r
         ':DRIVER: driver-1',
         ':END:',
         'Build *feature* module.',
-        '*** Acceptance Criteria',
+        '*** Criteria',
         'Unit checks pass.',
         '',
         '** TODO Verify integration',
@@ -63,7 +63,7 @@ it('completes the cross-platform Org evidence gate, criteria invalidation, and r
         ':DEPENDS_ON: t1',
         ':END:',
         'Verify ~CLI~ integration.',
-        '*** Acceptance Criteria',
+        '*** Criteria',
         'E2E checks pass.',
         '',
       ].join('\r\n');

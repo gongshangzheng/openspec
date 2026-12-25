@@ -485,7 +485,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
     );
     await fs.writeFile(
       path.join(lossDir, 'tasks.org'),
-      '#+TITLE: Tasks\n#+OPENSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n\n* TODO Pending\n:PROPERTIES:\n:ID: t1\n:END:\n** Acceptance Criteria\nPass.\n',
+      '#+TITLE: Tasks\n#+OPENSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n\n* TODO Pending\n:PROPERTIES:\n:ID: t1\n:END:\n** Criteria\nPass.\n',
       'utf-8'
     );
 
@@ -512,7 +512,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
     );
     await fs.writeFile(
       path.join(bypassDir, 'tasks.org'),
-      '#+TITLE: Tasks\n#+OPENSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n\n* TODO Still pending\n:PROPERTIES:\n:ID: t1\n:END:\n** Acceptance Criteria\nDone.\n',
+      '#+TITLE: Tasks\n#+OPENSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n\n* TODO Still pending\n:PROPERTIES:\n:ID: t1\n:END:\n** Criteria\nDone.\n',
       'utf-8'
     );
     const bypassRes = await runCLI(['archive', 'bypass-gate', '--no-validate', '-y'], {
@@ -544,7 +544,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
     );
     await fs.writeFile(
       path.join(retireDir, 'tasks.org'),
-      '#+TITLE: Tasks\n#+OPENSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n\n* TODO Verify legacy removal\n:PROPERTIES:\n:ID: t1\n:END:\n** Acceptance Criteria\nDone.\n',
+      '#+TITLE: Tasks\n#+OPENSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n\n* TODO Verify legacy removal\n:PROPERTIES:\n:ID: t1\n:END:\n** Criteria\nDone.\n',
       'utf-8'
     );
     expect(
@@ -605,7 +605,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Optional', ':PROPERTIES:', ':ID: optional', ':END:',
       '* TODO Dependent', ':PROPERTIES:', ':ID: dependent', ':DEPENDS_ON: optional', ':END:', '',
-      '** Acceptance Criteria',
+      '** Criteria',
       '- Dependent check',
       '',
     ].join('\n'));
@@ -719,20 +719,20 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
         ':PROPERTIES:',
         ':ID: leaf-1',
         ':END:',
-        '*** Acceptance Criteria',
+        '*** Criteria',
         '- Criterion one',
         '** DOING Cancelled Child',
         ':PROPERTIES:',
         ':ID: leaf-2',
         ':END:',
-        '*** Acceptance Criteria',
+        '*** Criteria',
         '- Criterion two',
         '* TODO Downstream Leaf',
         ':PROPERTIES:',
         ':ID: down-leaf',
         ':DEPENDS_ON: parent-scope',
         ':END:',
-        '** Acceptance Criteria',
+        '** Criteria',
         '- Downstream criterion',
         '',
       ].join('\r\n');
@@ -907,20 +907,20 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
         ':PROPERTIES:',
         ':ID: a-1',
         ':END:',
-        '*** Acceptance Criteria',
+        '*** Criteria',
         '- Criterion A',
         '** DOING Leaf B',
         ':PROPERTIES:',
         ':ID: b-1',
         ':END:',
-        '*** Acceptance Criteria',
+        '*** Criteria',
         '- Criterion B',
         '* TODO Downstream Leaf',
         ':PROPERTIES:',
         ':ID: c-1',
         ':DEPENDS_ON: p-1',
         ':END:',
-        '** Acceptance Criteria',
+        '** Criteria',
         '- Criterion C',
         '',
       ].join('\n'),
@@ -994,7 +994,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
       ':PROPERTIES:',
       ':ID: local-1',
       ':END:',
-      '** Acceptance Criteria',
+      '** Criteria',
       '- Untouched when targeting external --store',
       '',
     ].join('\n');
@@ -1047,14 +1047,14 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
           ':PROPERTIES:',
           ':ID: a1',
           ':END:',
-          '*** Acceptance Criteria',
+          '*** Criteria',
           '- Core passes v1',
           '* TODO Downstream Leaf',
           ':PROPERTIES:',
           ':ID: b1',
           ':DEPENDS_ON: p1',
           ':END:',
-          '** Acceptance Criteria',
+          '** Criteria',
           '- Downstream passes',
           '* TODO Optional Scope',
           ':PROPERTIES:',
@@ -1064,14 +1064,14 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
           ':PROPERTIES:',
           ':ID: c1',
           ':END:',
-          '*** Acceptance Criteria',
+          '*** Criteria',
           '- Optional passes',
           '* TODO Waiting On Optional',
           ':PROPERTIES:',
           ':ID: d1',
           ':DEPENDS_ON: p2',
           ':END:',
-          '** Acceptance Criteria',
+          '** Criteria',
           '- Needs optional',
           '',
         ].join('\r\n'),
@@ -1314,7 +1314,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
           ':PROPERTIES:',
           ':ID: l-done',
           ':END:',
-          '*** Acceptance Criteria',
+          '*** Criteria',
           '- API ships',
           '',
           '* TODO Failed branch',
@@ -1325,7 +1325,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
           ':PROPERTIES:',
           ':ID: l-abort',
           ':END:',
-          '*** Acceptance Criteria',
+          '*** Criteria',
           '- Worker ships',
           '',
           '* TODO Downstream',
@@ -1333,7 +1333,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
           ':ID: l-downstream',
           ':DEPENDS_ON: l-abort',
           ':END:',
-          '*** Acceptance Criteria',
+          '*** Criteria',
           '- Downstream ships',
           '',
         ].join('\r\n'),

@@ -776,7 +776,7 @@ function buildTaskLines(
   lines.push(makeLine(':END:', eol));
   lines.push(...textToLines(task.description ?? '', eol));
   if (task.criteria !== undefined) {
-    lines.push(makeLine(`${subStars} Acceptance Criteria`, eol));
+    lines.push(makeLine(`${subStars} Criteria`, eol));
     lines.push(...textToLines(task.criteria, eol));
   }
   return lines;
@@ -1304,7 +1304,7 @@ function applyEdit(
       const insertAt =
         evidenceOrCustom?.startLine ?? slice.length - trailingBlankLinesCount(slice, 0, slice.length);
       slice = replaceLineSpan(slice, insertAt, insertAt, [
-        makeLine(`${subStars} Acceptance Criteria`, doc.eol),
+        makeLine(`${subStars} Criteria`, doc.eol),
         ...newBodyLines,
       ]);
     }
@@ -1780,6 +1780,7 @@ function deriveEvidenceSummary(body: string, explicitSummary?: string): string {
 
 function buildEvidenceRecordLines(options: {
   level: number;
+  entryCount: number;
   result: OrgTaskEvidenceResult;
   recordedAt: string;
   summary: string;
@@ -1795,6 +1796,8 @@ function buildEvidenceRecordLines(options: {
       options.eol
     ),
     makeLine(':PROPERTIES:', options.eol),
+    makeLine(`:ID: ${randomUUID()}`, options.eol),
+    makeLine(`:SLUG: record-${options.entryCount + 1}`, options.eol),
     makeLine(`:RESULT: ${options.result}`, options.eol),
   ];
   if (options.criteriaSha256 !== null) {
@@ -1825,6 +1828,7 @@ function appendEvidenceLinesToTask(
   const existingEvidence = target.sections.find((section) => section.kind === 'evidence');
   const recordLines = buildEvidenceRecordLines({
     level: target.level + 2,
+    entryCount: target.task.evidenceEntries.length,
     ...recordOptions,
   });
 
@@ -1840,7 +1844,7 @@ function appendEvidenceLinesToTask(
 
   const trailingBlanks = trailingBlankLinesCount(lines, target.startLine, target.endLine);
   const insertAt = target.endLine - trailingBlanks;
-  const headingLine = makeLine(`${'*'.repeat(target.level + 1)} Evidence`, recordOptions.eol);
+  const headingLine = makeLine(`${'*'.repeat(target.level + 1)} Evidences`, recordOptions.eol);
   return replaceLineSpan(lines, insertAt, insertAt, [headingLine, ...recordLines]);
 }
 

@@ -40,7 +40,7 @@ describe('Org task graph checker', () => {
       ':FILES: src/a.ts,test/a.test.ts',
       ':END:',
       'Implement A.',
-      '*** Acceptance Criteria',
+      '*** Criteria',
       'A passes.',
       '',
       '** TODO Leaf B',
@@ -49,7 +49,7 @@ describe('Org task graph checker', () => {
       ':FILES: src/b.ts,test/b.test.ts',
       ':END:',
       'Implement B.',
-      '*** Acceptance Criteria',
+      '*** Criteria',
       'B passes.',
       '',
       '* TODO Wave 2',
@@ -63,7 +63,7 @@ describe('Org task graph checker', () => {
       ':FILES: src/c.ts',
       ':END:',
       'Implement C.',
-      '*** Acceptance Criteria',
+      '*** Criteria',
       'C passes.',
     ].join('\n');
     await fs.writeFile(tasksPath, content, 'utf-8');

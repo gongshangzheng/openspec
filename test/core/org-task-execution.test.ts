@@ -5,15 +5,21 @@ import { parseOrgTasksDocument, type OrgTaskState } from '../../src/core/parsers
 
 const MODEL = '#+TSPEC_TASK_MODEL: leaf-v1';
 
+let evidenceEntrySeq = 0;
+
 function evidenceEntry(
   result: 'pass' | 'fail' | 'partial' | 'blocked' | 'reopened',
   criteriaSha256: string,
   stars = '****',
   label = result.toUpperCase()
 ): string {
+  evidenceEntrySeq += 1;
+  const tail = String(evidenceEntrySeq).padStart(12, '0').slice(-12);
   return [
     `${stars} [${label}] Check`,
     ':PROPERTIES:',
+    `:ID: 88888888-8888-4888-8888-${tail}`,
+    `:SLUG: record-${evidenceEntrySeq}`,
     `:RESULT: ${result}`,
     `:CRITERIA_SHA256: ${criteriaSha256}`,
     ':RECORDED_AT: 2026-12-02T12:00:00Z',
@@ -41,10 +47,10 @@ function makeTaskBlock(options: {
     ':END:',
   ];
   if (options.criteria !== undefined) {
-    lines.push(`${childStars} Acceptance Criteria`, options.criteria);
+    lines.push(`${childStars} Criteria`, options.criteria);
   }
   if (options.evidence?.length) {
-    lines.push(`${childStars} Evidence`, ...options.evidence);
+    lines.push(`${childStars} Evidences`, ...options.evidence);
   }
   if (options.cancellation !== undefined) {
     lines.push(`${childStars} Cancellation`, options.cancellation);
@@ -851,10 +857,10 @@ describe('org-task-execution', () => {
         taskIds: ['B', 'C'],
         positions: ['2', '3'],
         members: [
-          { taskId: 'B', position: '2', line: 17, phase: 'entry' },
-          { taskId: 'B', position: '2', line: 17, phase: 'delivery' },
-          { taskId: 'C', position: '3', line: 32, phase: 'entry' },
-          { taskId: 'C', position: '3', line: 32, phase: 'delivery' },
+          { taskId: 'B', position: '2', line: 19, phase: 'entry' },
+          { taskId: 'B', position: '2', line: 19, phase: 'delivery' },
+          { taskId: 'C', position: '3', line: 36, phase: 'entry' },
+          { taskId: 'C', position: '3', line: 36, phase: 'delivery' },
         ],
         edgeKeys: bcEdges,
         edges: [
@@ -862,57 +868,57 @@ describe('org-task-execution', () => {
             key: bcEdges[0],
             fromTaskId: 'B',
             fromPosition: '2',
-            fromLine: 17,
+            fromLine: 19,
             fromPhase: 'delivery',
             kind: 'entry_gate',
             toTaskId: 'B',
             toPosition: '2',
-            toLine: 17,
+            toLine: 19,
             toPhase: 'entry',
           },
           {
             key: bcEdges[1],
             fromTaskId: 'B',
             fromPosition: '2',
-            fromLine: 17,
+            fromLine: 19,
             fromPhase: 'entry',
             kind: 'depends_on',
             toTaskId: 'C',
             toPosition: '3',
-            toLine: 32,
+            toLine: 36,
             toPhase: 'delivery',
           },
           {
             key: bcEdges[2],
             fromTaskId: 'C',
             fromPosition: '3',
-            fromLine: 32,
+            fromLine: 36,
             fromPhase: 'delivery',
             kind: 'entry_gate',
             toTaskId: 'C',
             toPosition: '3',
-            toLine: 32,
+            toLine: 36,
             toPhase: 'entry',
           },
           {
             key: bcEdges[3],
             fromTaskId: 'C',
             fromPosition: '3',
-            fromLine: 32,
+            fromLine: 36,
             fromPhase: 'entry',
             kind: 'depends_on',
             toTaskId: 'B',
             toPosition: '2',
-            toLine: 17,
+            toLine: 19,
             toPhase: 'delivery',
           },
         ],
         path: [
-          { taskId: 'B', position: '2', line: 17, phase: 'entry', edgeKind: 'depends_on' },
-          { taskId: 'C', position: '3', line: 32, phase: 'delivery', edgeKind: 'entry_gate' },
-          { taskId: 'C', position: '3', line: 32, phase: 'entry', edgeKind: 'depends_on' },
-          { taskId: 'B', position: '2', line: 17, phase: 'delivery', edgeKind: 'entry_gate' },
-          { taskId: 'B', position: '2', line: 17, phase: 'entry' },
+          { taskId: 'B', position: '2', line: 19, phase: 'entry', edgeKind: 'depends_on' },
+          { taskId: 'C', position: '3', line: 36, phase: 'delivery', edgeKind: 'entry_gate' },
+          { taskId: 'C', position: '3', line: 36, phase: 'entry', edgeKind: 'depends_on' },
+          { taskId: 'B', position: '2', line: 19, phase: 'delivery', edgeKind: 'entry_gate' },
+          { taskId: 'B', position: '2', line: 19, phase: 'entry' },
         ],
         message:
           'Dependency cycle: 2 (id:B, entry) --depends_on--> 3 (id:C, delivery) --entry_gate--> 3 (id:C, entry) --depends_on--> 2 (id:B, delivery) --entry_gate--> 2 (id:B, entry)',

@@ -48,21 +48,29 @@ describe('generateApplyInstructions task list', () => {
     expect(await detail('state')).toBe('blocked');
     expect(await detail('missingArtifacts')).toEqual(['tasks']);
     const passSha = computeCriteriaSha256('Done');
-    const verifiedBlock = (title: string, id: string) => [
+    let verifiedSeq = 0;
+    const verifiedBlock = (title: string, id: string) => {
+      verifiedSeq += 1;
+      const seq = String(verifiedSeq).padStart(2, '0');
+      return [
       `* DONE ${title}`,
       ':PROPERTIES:',
       `:ID: ${id}`,
       ':END:',
-      '** Acceptance Criteria',
+      '** Criteria',
       'Done',
-      '** Evidence',
+      '** Evidences',
       '*** [PASS] 2026-12-03T00:00:00.000Z Verified',
       ':PROPERTIES:',
+      `:ID: 93a82039-e345-51cf-901e-5f75da9385${seq}`,
+      `:SLUG: rec-0${verifiedSeq}`,
       ':RESULT: pass',
       `:CRITERIA_SHA256: ${passSha}`,
       ':RECORDED_AT: 2026-12-03T00:00:00.000Z',
       ':END:',
-    ].join('\n');
+      'Verified pass.',
+      ].join('\n');
+    };
     const depTodo = '* TODO Dependency\n:PROPERTIES:\n:ID: dep\n:END:';
     const source = [
       '#+TSPEC_TASK_MODEL: leaf-v1',
@@ -451,7 +459,7 @@ describe('apply role contracts', () => {
     ':END:',
     'Do alpha.',
     '',
-    '** Acceptance Criteria',
+    '** Criteria',
     'Alpha passes.',
     '',
   ].join('\n');

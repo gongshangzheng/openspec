@@ -26,11 +26,11 @@ function independentSource(): string {
   return [
     ...header,
     '* TODO Batch A', ':PROPERTIES:', ':ID: batch-a', ':END:',
-    '*** Acceptance Criteria', 'Batch A criterion',
+    '*** Criteria', 'Batch A criterion',
     '* TODO Batch B', ':PROPERTIES:', ':ID: batch-b', ':END:',
-    '*** Acceptance Criteria', 'Batch B criterion',
+    '*** Criteria', 'Batch B criterion',
     '* TODO Batch C', ':PROPERTIES:', ':ID: batch-c', ':END:',
-    '*** Acceptance Criteria', 'Batch C criterion',
+    '*** Criteria', 'Batch C criterion',
     '',
   ].join('\n');
 }
@@ -39,9 +39,9 @@ function blockedSource(): string {
   return [
     ...header,
     '* TODO Batch A', ':PROPERTIES:', ':ID: batch-a', ':END:',
-    '*** Acceptance Criteria', 'Batch A criterion',
+    '*** Criteria', 'Batch A criterion',
     '* TODO Batch B', ':PROPERTIES:', ':ID: batch-b', ':DEPENDS_ON: batch-a', ':END:',
-    '*** Acceptance Criteria', 'Batch B criterion',
+    '*** Criteria', 'Batch B criterion',
     '',
   ].join('\n');
 }

@@ -8,7 +8,7 @@
 :ID: 5747ecd0-0528-4184-85b8-685be8454ed6
 :END:
 确认上游共享快照、依赖与波次接口冻结，并记录冻结版本与独立审阅结果。
-** Acceptance Criteria
+** Criteria
 覆盖 Scenario: 上游未冻结时保持规划、Scenario: 上游冻结后启动实施；实施开始前该任务不得标记 DONE。
 * TODO 定义共享快照契约测试
 :PROPERTIES:
@@ -16,7 +16,7 @@
 :DEPENDS_ON: 5747ecd0-0528-4184-85b8-685be8454ed6
 :END:
 在实施前建立共享快照的节点、边、波次、哈希与只读约束契约测试。
-** Acceptance Criteria
+** Criteria
 覆盖 Scenario: 页面读取共享快照、Scenario: 快照内容变化、Scenario: UI 状态不写回 tspec。
 * TODO 实现 React Flow 适配层与页面刷新
 :PROPERTIES:
@@ -24,5 +24,5 @@
 :DEPENDS_ON: 9bb9183b-3d79-4ec8-88e1-316a7d96ef74
 :END:
 在共享快照契约测试通过后实现 React Flow 适配层、加载状态、失效重载与只读交互。
-** Acceptance Criteria
+** Criteria
 覆盖 Scenario: React Flow 消费适配层、Scenario: UI 状态不写回 tspec；真实浏览器与 App 内嵌 WebView 验收通过。

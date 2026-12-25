@@ -58,7 +58,7 @@ it('completes the cross-platform Org task editing journey from nested cwd withou
     expect(templateContent).toMatch(/^:ID: [a-f0-9-]{36}\r?$/m);
     expect(templateContent).not.toContain(':TASK_ID:');
     expect(templateContent).not.toMatch(/^\*+ Description\r?$/m);
-    expect(templateContent).toMatch(/^\*\*\* Acceptance Criteria\r?$/m);
+    expect(templateContent).toMatch(/^\*\*\* Criteria\r?$/m);
     const parsedTemplate = parseOrgTasksDocument(templateContent, templates.tasks.path);
     expect(parsedTemplate.taskModel).toBe('leaf-v1');
     expect(parsedTemplate.tasks).toHaveLength(3);
@@ -83,11 +83,13 @@ it('completes the cross-platform Org task editing journey from nested cwd withou
         ':ID: bootstrap',
         ':END:',
         'Setup workspace with ~pnpm~.',
-        '*** Acceptance Criteria',
+        '*** Criteria',
         'Environment ready.',
-        '*** Evidence',
+        '*** Evidences',
         '**** [PASS] 2026-12-03T00:00:00.000Z Checked on runner',
         ':PROPERTIES:',
+        ':ID: dee74a38-342f-576e-9125-c0ea137ec33f',
+        ':SLUG: rec-01',
         ':RESULT: pass',
         `:CRITERIA_SHA256: ${computeCriteriaSha256('Environment ready.')}`,
         ':RECORDED_AT: 2026-12-03T00:00:00.000Z',
@@ -100,11 +102,13 @@ it('completes the cross-platform Org task editing journey from nested cwd withou
         ':DEPENDS_ON: bootstrap',
         ':END:',
         'Build *core* module.',
-        '*** Acceptance Criteria',
+        '*** Criteria',
         'Core builds.',
-        '*** Evidence',
+        '*** Evidences',
         '**** [FAIL] 2026-12-03T00:00:00.000Z Pending review',
         ':PROPERTIES:',
+        ':ID: 2eaa8062-e821-5d8d-ac23-4111b0f1bb3d',
+        ':SLUG: rec-02',
         ':RESULT: fail',
         ':CRITERIA_SHA256: none',
         ':RECORDED_AT: 2026-12-03T00:00:00.000Z',
@@ -116,7 +120,7 @@ it('completes the cross-platform Org task editing journey from nested cwd withou
         ':ID: cleanup',
         ':END:',
         'Temporary item.',
-        '*** Acceptance Criteria',
+        '*** Criteria',
         'Clean.',
         '',
         '* TODO Verify',
@@ -133,7 +137,7 @@ it('completes the cross-platform Org task editing journey from nested cwd withou
         ':DEPENDS_ON: module',
         ':END:',
         'Run E2E.',
-        '*** Acceptance Criteria',
+        '*** Criteria',
         'All green.',
         '',
       ].join('\r\n');
@@ -366,7 +370,7 @@ it('creates a brand-new spec-driven-org change with Day-0 check-id/create using 
     const generatedBytes = await fs.readFile(freshTasksPath, 'utf-8');
     expect(generatedBytes).toContain('#+TSPEC_TASK_MODEL: leaf-v1\n');
     expect(generatedBytes).toContain('#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED\n');
-    expect(generatedBytes).toContain('\nImplement Day-0 behavior.\n*** Acceptance Criteria\nTests pass');
+    expect(generatedBytes).toContain('\nImplement Day-0 behavior.\n*** Criteria\nTests pass');
     expect(generatedBytes).not.toMatch(/^\*+ Description$/m);
     expect(parseOrgTasksDocument(generatedBytes, freshTasksPath).tasks).toHaveLength(2);
 
@@ -430,7 +434,7 @@ it('returns a DOING leaf to TODO through task unstart with preview, force, and J
       ':PROPERTIES:',
       ':ID: leaf-1',
       ':END:',
-      '*** Acceptance Criteria',
+      '*** Criteria',
       '- Leaf OK',
       '** TODO Downstream',
       ':PROPERTIES:',

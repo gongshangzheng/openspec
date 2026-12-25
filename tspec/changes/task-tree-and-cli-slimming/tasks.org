@@ -10,6 +10,11 @@
 在 ~src/core/org-task-identity.ts~ 增加 ~:HANDLE:~ 持久句柄与变更内唯一短 ID 的派生和选择器解析，并在 ~src/commands/task.ts~ 的读取输出中默认使用句柄与短 ID，完整 UUID 仅在 ~id:<uuid>~ 选择器或 Org 源文件中出现。
 ** Criteria
 *** 任务句柄解析与消歧
+:PROPERTIES:
+:ID: dd80e7d3-9a42-5cfa-984d-50e9caa68e64
+:SLUG: entry
+:VERIFIER: intelligence
+:END:
 ~tspec task show <selector> --change <name>~ 接受持久句柄、短 ID 与 ~id:<uuid>~ 并解析到同一任务；默认输出不含 36 字符 UUID，完整 UUID 只在选择器或 Org 源文件中出现；歧义短前缀以非零状态退出并列出候选。验证场景：~Scenario: 默认输出不含完整 UUID~、~Scenario: 短句柄与短 ID 解析~、~Scenario: 歧义短前缀被拒绝~。
 
 * TODO 持久 HANDLE 生成、原子消歧与既有任务迁移
@@ -21,6 +26,11 @@
 在 ~task create~ 与 ~task edit~ 写入或校验 Change 内唯一 ~:HANDLE:~，冲突时以 UUID 派生稳定词并在同一写锁内原子占用；为既有任务缺少该属性提供显式迁移命令和可操作诊断，读取命令不回退位置号。方案 A 的 fail-closed 与方案 B 的首读派生必须在 owner 选定后才实现；未选定前本任务保持阻塞。
 ** Criteria
 *** 句柄唯一性与迁移
+:PROPERTIES:
+:ID: 86e3a1bf-0463-5e73-bcf1-3c4c9f0cfb67
+:SLUG: entry-2
+:VERIFIER: intelligence
+:END:
 创建与编辑会生成或校验 Change 内唯一 ~:HANDLE:~；并发申请同名句柄时只有一个成功，另一个获得 UUID 派生后缀且无重复或半写；既有任务缺少 ~:HANDLE:~ 时 ~task tree~ 与 ~task show~ 非零退出并报告任务 ID、缺失属性和迁移指引，不回退位置号；owner 选定迁移方案前不合并实现。验证场景：~Scenario: 创建与编辑生成 Change 内唯一句柄~、~Scenario: 既有任务缺少 HANDLE 时诊断并要求迁移~、~Scenario: 句柄冲突原子消歧~。
 
 * TODO 收敛任务只读入口并实现 task tree 与 task list
@@ -31,10 +41,25 @@
 在 ~src/cli/commands/task.ts~ 与 ~src/commands/task.ts~ 注册 ~task tree [id] [--depth <n>]~ 和按任务的 ~task list~，默认树深度 1 并按子树范围读取；移除旧全局任务枚举、~task current~ 与 ~task graph~ 子命令及其选项。
 ** Criteria
 *** 查询与写入结果分离
+:PROPERTIES:
+:ID: 23c667ac-2e52-59ed-81f5-efb279637612
+:SLUG: entry-3
+:VERIFIER: intelligence
+:END:
 验证 ~Scenario: 写入后的重复查询不补发变化~。比较过滤前后的变更统计及任务查询字段，核对无新增观察记录、历史计数和队列事件。
 *** 动态标签查询
+:PROPERTIES:
+:ID: d222d56b-faa6-51ba-83fd-c2a5b31dddbd
+:SLUG: entry-4
+:VERIFIER: intelligence
+:END:
 验证 ~Scenario: 标签筛选遵守子树深度与可见性~。调整成员后比较过滤树、依赖展开、就绪集合与进度，并确认查询不写回清单。
 *** 任务树深度与单任务目录
+:PROPERTIES:
+:ID: 41feab97-245f-5beb-9cae-b7fa07ea11a5
+:SLUG: entry-5
+:VERIFIER: intelligence
+:END:
 在同一叶任务下放入 ~Criteria~ 与 ~Evidences~，逐节和并列查询均只返回对应直属条目。确认 ~task tree~ 的任务深度、叶数和依赖图均不因增加标准或证据而改变。
 不传 ~--depth~ 时 ~tspec task tree --change <name> --json~ 只返回顶层节点且 ~depth~ 为 1；~--depth 2~ 返回直接子任务；传子树选择器时只返回该子树；非法深度、未知与歧义选择器均非零退出；旧全局 ~task list~、~task current~、~task graph~ 作为未知用法或未知命令非零退出且不改文件；带任务选择器和 sections 的 ~task list~ 保持可用；~task --help~ 的只读子命令含 ~next~、~tree~、~list~、~show~。验证场景：~Scenario: current 与 graph 被拒绝~、~Scenario: 任务只读入口帮助~、~Scenario: 缺选择器或 sections 报用法错误~、~Scenario: 默认顶层列表~、~Scenario: 指定深度展开~、~Scenario: 只展开指定子树~、~Scenario: 非法深度与未知选择器~、~Scenario: task next 使用短标识~。
 
@@ -46,9 +71,19 @@
 在 ~src/commands/task.ts~ 实现只读候选查询：默认扫描当前规划根全部可见 Active Change，按 Change 分组列出可启动叶任务并省略空组；~--change <slug,...>~ 按输入顺序筛选并保留显式空组。不迁移、不认领、不写入、不派发，写命令仍要求单一显式 Change。
 ** Criteria
 *** 分组顺序与空组展示
+:PROPERTIES:
+:ID: 6537be9f-7de3-44a5-8567-db4c6aeebd06
+:SLUG: entry-18
+:VERIFIER: intelligence
+:END:
 在隔离规划根准备多个 Active Change，其中一个无候选，另一个含隐藏 Change 或任务。分别以默认文本、JSON 和重复、逆序的 ~--change~ 筛选运行 ~task next~，核对左边分组标题、组内稳定句柄和标题、省略空组及显式空组的 ~No startable tasks~；比对调用前后文件哈希及任务状态、认领记录和队列，确认查询无副作用。
 验证场景：~Scenario: task next 使用短标识~、~Scenario: 跨 Change 分组查询只读且保留显式空组~。
 *** 单 Change 与写命令边界
+:PROPERTIES:
+:ID: 0d672cd1-9861-482e-b389-a5e08d36a1a8
+:SLUG: entry-19
+:VERIFIER: intelligence
+:END:
 核对默认查询不把隐藏 Change 的空组或名称泄露给主体，显式请求无权读取的 Change 按同一不可见规则拒绝；~task tree~、~task list~、~task show~ 与写命令仍拒绝缺少显式 Change 的调用，不把分组查询扩展成写入目标。
 验证场景：~Scenario: 缺少显式 change 参数时拒绝猜测~、~Scenario: 跨 Change 分组查询只读且保留显式空组~。
 
@@ -60,6 +95,11 @@
 在 ~src/core/org-task-graph.ts~ 与 ~src/core/org-task-graph-store.ts~ 固定只读图投影导出供 ~torcho-viewer~ 与 ~torcho-core~ 准入调度消费，并让顶层 ~src/commands/graph.ts~ 继续通过同一接口取图；确认任务 CLI 不再暴露图渲染选项。
 ** Criteria
 *** 内部图接口可用性
+:PROPERTIES:
+:ID: dc234496-6ecc-5103-9a0c-2bdb9eb66731
+:SLUG: entry-6
+:VERIFIER: intelligence
+:END:
 内部只读接口返回含完整 ~:ID:~、状态、父子关系与依赖关系的节点、边、摘要与诊断，调用后 ~tasks.org~ 与仓库内无新增文件；~tspec task graph~ 非零退出，顶层 ~tspec graph~ 仍能从同一接口取到相同图数据。验证场景：~Scenario: 内部接口返回完整图数据~、~Scenario: task graph CLI 移除后内部接口仍支撑渲染~。
 
 * TODO 精简 spec show 并提供按能力查询的 spec diff
@@ -70,8 +110,18 @@
 在 ~src/commands/spec.ts~ 与 ~src/cli/commands/spec.ts~ 让 ~spec show~ 默认只输出 Requirement 目录，新增 ~--req <name>~ 定向展开正文，退役数值型 ~--requirement~、~--requirements~、~--no-scenarios~ 与 ~--full~，并保持 ~node:path~ 跨平台查找。接入 ~spec diff~ 并限制到同一规划根下的单个能力。
 ** Criteria
 *** 规格目录与定向读取
+:PROPERTIES:
+:ID: f376047c-9e64-5226-8a88-91bedefe1e6b
+:SLUG: entry-7
+:VERIFIER: intelligence
+:END:
 默认文本与 JSON 只含标识与需求名称目录，不含正文与场景；~--req <名称>~ 只展开匹配需求；未知需求名与退役选项非零退出；Windows 分隔符路径下 JSON 与定向查询均成功输出。验证场景：~Scenario: 默认目录输出~、~Scenario: --req 展开单个需求~、~Scenario: 未知需求名称与退役选项被拒绝~、~Scenario: Windows 路径下的 spec show~。
 *** 需求差异与查询边界
+:PROPERTIES:
+:ID: a6fa5b8c-69b1-5384-9163-573e25ffb79a
+:SLUG: entry-8
+:VERIFIER: intelligence
+:END:
 验证 ~Scenario: 对照单个能力的四类需求变化~、~Scenario: 区分空差异与缺少对照条目~ 和 ~Scenario: 规格差异限制目标并退役旧入口~。对照文本和 JSON，核对前后文件不变。
 
 * TODO 精简 change show 并按目标展开可见根因
@@ -82,10 +132,25 @@
 在 ~src/commands/show.ts~、~src/commands/change.ts~ 与 ~src/cli/commands/change.ts~ 复用清单事实并支持单目标和多目标摘要。移除提案摘要、目录与默认建议，按需提供 ~--actions~，拒绝 ~--diff~ 并提示迁移到 ~spec diff~。
 ** Criteria
 *** 多目标摘要一致性
+:PROPERTIES:
+:ID: ac30f7ac-6500-59fb-ab77-5d7de1b52678
+:SLUG: entry-9
+:VERIFIER: intelligence
+:END:
 验证 ~Scenario: 多目标变更摘要分别展开可见根因~，与同一快照的清单核对叶数和可见根因，交换请求顺序后结果随之交换。
 *** 制品筛选与状态
+:PROPERTIES:
+:ID: 07edda26-cf59-5817-8e24-670c35883475
+:SLUG: entry-10
+:VERIFIER: intelligence
+:END:
 在 Windows CI、macOS、Linux 上验证 ~Scenario: 制品状态覆盖未生成项且不读取正文~、~Scenario: 多规格文件按能力名展示~ 和 ~Scenario: 制品类型筛选与可选标记~。对照同一授权快照的制品图，检查默认省略、筛选拒绝、长列表换行、可选标记及任务进度独立性。
 *** 变更详情与按需动作
+:PROPERTIES:
+:ID: 884a52e7-95df-5678-91e6-4f0c5a9d2831
+:SLUG: entry-11
+:VERIFIER: intelligence
+:END:
 核对文本与 JSON 的状态、叶数、可见上游和受阻关系，检查默认查询不包含正文或建议、显式动作查询不写入。验证 ~Scenario: 单目标区分上游状态和任务阻断~、~Scenario: 变更详情拒绝正文展开参数~ 和 ~Scenario: 变更详情按需显示合法动作~。
 
 * TODO 精简 fsm show 默认输出并保留定向筛选
@@ -96,6 +161,11 @@
 在 ~src/commands/fsm.ts~ 与 ~src/cli/index.ts~ 让 ~fsm show~ 默认只输出状态清单与计数，保留 ~--state~ 与 ~--event~ 筛选展开，退役旧 ~--full~。
 ** Criteria
 *** 状态清单与迁移筛选
+:PROPERTIES:
+:ID: 019c539a-8140-5bf2-87c1-9126e8ccfddd
+:SLUG: entry-12
+:VERIFIER: intelligence
+:END:
 默认文本与 JSON 只列状态及状态/转移计数，不含 ~transitions~ 或转移边文本；~--state~ 与 ~--event~ 输出匹配转移和引用状态；旧 ~--full~ 非零退出。验证场景：~Scenario: 默认状态清单与计数~、~Scenario: --state 与 --event 展开筛选转移~、~Scenario: 旧展开选项被拒绝~。
 
 * TODO 精简 instructions 默认输出并衔接语义键查询
@@ -106,6 +176,11 @@
 在 ~src/commands/workflow/instructions.ts~ 与 ~src/cli/index.ts~ 将 artifact、~apply~ 与 ~archive~ 分支的默认输出收窄为一行描述；语义键查询命令面由 ~tspec-cli-entity-discovery~ 拥有，本任务不重复定义。
 ** Criteria
 *** 指引正文按需读取
+:PROPERTIES:
+:ID: c3e4711a-dc9f-5aac-8d00-a604c5df404d
+:SLUG: entry-13
+:VERIFIER: intelligence
+:END:
 ~instructions proposal~、~apply~ 与 ~archive~ 默认只显示描述，JSON 仅含键和描述，显式 ~--content~ 只读单页；旧 ~--full~ 非零退出。验证场景：~Scenario: 默认一行与按需路径~、~Scenario: apply 与 archive 默认同样精简~、~Scenario: JSON 默认精简字段~。
 
 * TODO 同步技能、schema 指令、Pi 集成与文档
@@ -116,6 +191,11 @@
 更新 ~skills/tspec/SKILL.md~、~src/core/templates/skill-templates.ts~、~schemas/spec-driven-org/schema.yaml~、~src/integrations/pi/adapter.ts~ 与 CLI 文档，改用三项任务读取命令与定向查询，移除已退役命令、选项和 ~task done~ 示例。
 ** Criteria
 *** 模板与集成提示一致性
+:PROPERTIES:
+:ID: 63d799ee-4b3f-504d-b4ba-0c283c312372
+:SLUG: entry-14
+:VERIFIER: intelligence
+:END:
 技能、schema 指令与 Pi 提示不再出现旧全局任务枚举、~task current~、~task graph~ 或 ~task done~，改为 ~task tree~、按任务的 ~task list~、~task next~、~task show~ 与验收命令；文档示例使用新默认行为与定向查询，并说明 ~--depth~、~--req~、~--actions~、~--state~ 与 ~--event~ 的按需展开以及 READ 的原文读取职责；指引语义键查询走 235 CLI 的 ~instructions <key>~，本包不定义其选项。验证场景：~Scenario: 任务只读入口帮助~、~Scenario: task next 使用短标识~、~Scenario: 默认一行与按需路径~、~Scenario: 默认目录输出~。
 
 * TODO 迁移旧任务读取与校验调用方
@@ -126,6 +206,11 @@
 逐项迁移 task-verify-state、change-quick、human-decision-authorization-contract、skill 真源、Pi 适配器、补全与文档中的旧全局 task list、task graph、task tree --full 和 change validate --full 调用。
 ** Criteria
 *** 旧调用方清理
+:PROPERTIES:
+:ID: 017f31c8-7d0f-57a7-81e6-431c146e2764
+:SLUG: entry-15
+:VERIFIER: intelligence
+:END:
 覆盖 Scenario: 旧读取命令调用方迁移、Scenario: 旧校验开关调用方迁移；迁移后 task-verify-state 使用 task tree、task list、task show 与 change validate --no-cache，change-quick 保留 task tree 边界守卫，全仓生效指引不再推荐退役入口。
 
 * TODO 接入 change validate 的 no-cache 与 spec validate 清理
@@ -136,6 +221,11 @@
 实现 change validate --no-cache 的真实缓存绕过，移除 spec validate 的旧展开选项。
 ** Criteria
 *** 缓存开关与退役参数
+:PROPERTIES:
+:ID: b5f465fa-8d76-594b-951c-fe6d3bca5ae2
+:SLUG: entry-16
+:VERIFIER: intelligence
+:END:
 覆盖 Scenario: no-cache 绕过增量缓存、Scenario: 输入变化使缓存失效、Scenario: 旧展开选项按未知选项拒绝。
 * TODO 补齐只读精简契约的端到端测试
 :PROPERTIES:
@@ -145,4 +235,9 @@
 为任务树、短句柄选择器、内部任务图接口、四个精简读取命令、退役命令拒绝与 Windows 路径行为补齐端到端与跨平台契约测试。
 ** Criteria
 *** 精简读取链路回归
+:PROPERTIES:
+:ID: b010f003-b40a-51c2-98a0-71fe8645abc7
+:SLUG: entry-17
+:VERIFIER: intelligence
+:END:
 端到端测试逐项验证 ~Scenario: 默认顶层列表~、~Scenario: 指定深度展开~、~Scenario: 只展开指定子树~、~Scenario: 歧义短前缀被拒绝~、~Scenario: current 与 graph 被拒绝~、~Scenario: 缺选择器或 sections 报用法错误~、~Scenario: 默认目录输出~、~Scenario: 单目标区分上游状态和任务阻断~、~Scenario: 默认状态清单与计数~、~Scenario: 默认一行与按需路径~、~Scenario: Windows 路径下的 spec show~；每个场景断言对应默认输出或非零退出，且只读命令执行前后仓库文件无变化。

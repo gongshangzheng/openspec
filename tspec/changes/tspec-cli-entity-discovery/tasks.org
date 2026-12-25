@@ -10,28 +10,83 @@
 在 ~src/cli/command-definitions/~ 新建类型化命令定义与注册表（声明路径、参数、选项、实体 scope、跨实体理由 ~crossEntityReason~、可见性条件与稳定错误码 ~code~），改造 ~src/cli/index.ts~ 与 ~src/cli/commands/~ 从该源挂载 Commander 并由同一源渲染帮助。根帮助按 scope 一行一域含关键动词，域帮助只列子命令与一条叶子提示，叶子帮助给必要参数、显式 ~--change~ 与稳定句柄示例（含 ~change new~ 默认三行内提示和 ~--clarified~ 短例子、~task create~ 的 Org ~literal~ 一行规则）；顶层 ~sync~、~decide~ 写明跨实体白名单理由；未知顶层 token（含带 ~--help~ 的拼错路径）立即报 ~unknown_command~ 而不回落根帮助。
 ** Criteria
 *** FSM 整图写入入口
+:PROPERTIES:
+:ID: 39993328-d087-5b9b-9039-8e289c65bc05
+:SLUG: fsm
+:VERIFIER: intelligence
+:END:
 按 ~Scenario: 从域帮助发现整图编辑~ 检查四个写命令的注册、补全、必填参数拒绝和多行 Mermaid 示例，核对编辑正文不含工具维护的头部。
 *** FSM 事件诊断与删除确认
+:PROPERTIES:
+:ID: d5b3de68-c714-5f5c-858c-a5d77a562462
+:SLUG: fsm-2
+:VERIFIER: intelligence
+:END:
 按 ~Scenario: 目标只有占位或草稿事件~ 和 ~Scenario: 删除先列影响再确认~ 在 Windows CI、macOS 与 Linux 比较帮助、补全、退出码、文本及 JSON；核对全局与变更相对路径、空清单、隐藏引用、首次强制与过期确认，检查成功提示仅指向当前变更。
 *** FSM 改名的命令发现与位置输出
+:PROPERTIES:
+:ID: 71c4d92b-df34-57c9-b3ce-37098a400e3a
+:SLUG: fsm-3
+:VERIFIER: intelligence
+:END:
 在 Windows CI、macOS 与 Linux 核对 ~Scenario: 从帮助发现改名并定位引用~、~Scenario: 缺少改名上下文时不写入~。对照帮助、补全、文本及 JSON 的路径、行号与引用，比较其他变更及基线写前写后哈希。
 *** 批量动词与失败边界
+:PROPERTIES:
+:ID: a0edc313-92d7-5ed2-bdb8-df9de164adea
+:SLUG: entry
+:VERIFIER: intelligence
+:END:
 对照帮助、补全和解析结果，覆盖 ~Scenario: 多个任务按选择器顺序返回~、~Scenario: 同一变更的状态操作整批提交~、~Scenario: 创建的两种结构化输入共用校验~ 和 ~Scenario: 跨变更取消按目录报告~。在隔离根比较写前后任务图、历史目录和退出码，迁移旧批处理调用方并验证无兼容入口。
 *** 任务结构命令与迁移
+:PROPERTIES:
+:ID: 17f42a12-4823-5fc4-aca0-7abd7dc10aea
+:SLUG: entry-2
+:VERIFIER: intelligence
+:END:
 接入 ~task-split-and-dynamic-dependencies~ 的领域判定，逐项比对命令注册、Help、补全、参数拒绝与输出。验证 ~Scenario: 从帮助发现子树拆分~、~Scenario: 从创建过渡到集合调整~、~Scenario: 冲突提示准确区分可强制与不可强制~。安装版切换前迁移旧参数调用方，保留创建时的依赖声明。
 *** 正文输入格式
+:PROPERTIES:
+:ID: 5da6ac7c-68fc-550f-b09d-b97e7dd725ba
+:SLUG: entry-3
+:VERIFIER: intelligence
+:END:
 验证 ~Scenario: 制品正文统一标注为 Org~。比对创建和编辑帮助、指引与模板，用含多行列表和链接的正文核对直接传参与 JSON 输入的结果。
 *** 帮助层级与命令注册一致性
+:PROPERTIES:
+:ID: b225aea8-3c4e-5d66-8e7d-ce2ed0af1746
+:SLUG: entry-4
+:VERIFIER: intelligence
+:END:
 遍历 ~src/cli/command-definitions/~ 导出全部帮助文本并与运行时 ~tspec --help~、~tspec <domain> --help~、叶子 ~--help~ 快照比对一致；新增测试 ~test/cli/command-definitions.test.ts~ 验证跨实体顶层命令均有非空白名单理由，所有帮助与示例不含 ~--full~、~--key~、裸底层终端命令推荐，也不把位置号写成持久句柄；带 ~--help~ 的未知命令测试断言退出码非零且 ~--json~ 返回 ~unknown_command~；~pnpm exec vitest run test/cli/command-definitions.test.ts~ 与类型检查通过。验证场景：~Scenario: 根帮助按域单行并含关键动词~、~Scenario: 域帮助只列命令与一条下钻提示~、~Scenario: 叶子帮助给最短语法与可执行例子~、~Scenario: 帮助文本与注册定义一致且无退役词~、~Scenario: 未知命令带 help 仍拒绝且不回落根帮助~、~Scenario: 跨实体顶层命令必须声明存在理由~。
 
 *** 状态筛选与中止操作
+:PROPERTIES:
+:ID: ee22e6f2-1b9e-525f-ae9e-77111f432f06
+:SLUG: entry-5
+:VERIFIER: intelligence
+:END:
 在命令定义、帮助、补全与指引检查 ~Scenario: 归档命令归属 Change 域~。在 Windows CI、macOS 与 Linux 的隔离规划根验证 ~Scenario: 默认聚焦当前工作并按结果回看历史~、~Scenario: 空活跃清单仍显示可见计数~ 和 ~Scenario: 中止项只显示取消和重开~，对比文本与 JSON 的默认明细、零计数、隐藏项过滤、按状态查询和强制归档或撤回被拒时的响应；依赖通用生命周期服务提供真实结果。
 
 *** 写命令计数输出
+:PROPERTIES:
+:ID: 8198a1da-dcbf-5053-a1cd-18cdb31e0c46
+:SLUG: entry-6
+:VERIFIER: intelligence
+:END:
 验证 ~Scenario: 文本与 JSON 逐项对应本次提交~ 和 ~Scenario: 无变化及只读查询不带写入摘要~。在独立规划根和接入 Torcho 的会话比较输出、队列和退出码，核对下游分组、零值、未知值省略和批量提交的净变化。
 *** 进度与异常摘要
+:PROPERTIES:
+:ID: 53308d7d-e439-5183-87d5-c735105307ed
+:SLUG: entry-7
+:VERIFIER: intelligence
+:END:
 比对命令注册、帮助与补全，验证 ~Scenario: 变更详情帮助区分事实与原文~。验证 ~Scenario: 退役顶层制品状态命令~，迁移指引、脚本及补全，包括既有 Decision、Research 对状态入口的引用。检查 ~change show --artifact <id,...>~ 必须带值且与无值 ~--artifacts~ 互斥，~change new --artifacts~ 和 ~task list --sections~ 仍按各自契约工作。
 *** 规格差异入口
+:PROPERTIES:
+:ID: 5f10beb1-874c-5328-ad6b-c12dee07114d
+:SLUG: entry-8
+:VERIFIER: intelligence
+:END:
 在定义源注册 ~spec diff~，对照 ~task-tree-and-cli-slimming~ 验证 ~Scenario: 从 Spec 域发现需求差异查询~，包括旧选项拒绝、短例与补全。
 
 使用通用生命周期服务的同一授权快照，对比默认表格、JSON 与 ~tspec change show <slug>~，验证 ~Scenario: 可启动叶与任务异常同时显示~、~Scenario: 摘要只列首要可见根因~ 和 ~Scenario: 未知启动数与正常等待分开展示~。核对四列表头、计数表尾、隐藏上游不计入余数、普通等待留空与未知值区别于零。
@@ -44,6 +99,11 @@
 新建 ~src/cli/completion.ts~ 由命令定义源生成 bash、zsh 与 fish 补全候选（当前仓库尚无 shell 补全模块），并在测试与构建期校验器中解析 Skill 模板、workflow 模板、schema 指引与提示构造结果中的命令字面量，逐项核对命令路径和长选项。对 tspec 模型可见静态面（Skill、帮助、~instructions~ 正文）增加可执行命令块扫描：不允许推荐裸底层运维命令作为模型入口；保留底层错误码透传测试语义而不把运维命令写进模型示例。
 ** Criteria
 *** 补全与公开命令边界
+:PROPERTIES:
+:ID: 6b60f227-5334-52fa-893a-d982d32d9bc4
+:SLUG: entry-9
+:VERIFIER: intelligence
+:END:
 ~test/cli/completion-parity.test.ts~ 断言各级补全候选与帮助列出的子命令和选项集合完全一致且默认不包含 Research 隐藏项；~test/core/templates/skill-command-refs.test.ts~ 对植入的 ~task done~、~new change~、~--full~ 与不存在长选项样例报错并给出文件行号，对 tspec Skill 与帮助快照做可执行命令块扫描确认零裸底层运维命令推荐；对应 vitest 测试通过。验证场景：~Scenario: 新增或退役命令自动反映到全部静态面~、~Scenario: 补全与帮助叶子集合一致~、~Scenario: Skill 命令引用静态校验拦截不存在入口~、~Scenario: 模型可见 tspec 面不推荐裸 hc 入口~。
 
 * TODO 衔接 --full 与退役命令候选并收敛 schema/templates 管理入口
@@ -54,6 +114,11 @@
 不重复实现已由未合候选承担的 ~--full~ 与退役命令功能（衔接 ~remove-full-flags~ 与 ~change-new-command~，见 design.org 修订清单）；本任务负责把候选合并后的命令面收口到命令定义源：在 ~schema~ 域新增 ~templates~ 子命令承接顶层 ~templates~，把顶层 ~schemas~ 的 description 与 artifacts 字段并入 ~schema which --all~（或按 Open Questions 1 另立 ~schema list~，二选一），删除顶层 ~schemas~ 与 ~templates~，确认 ~task done~、~new~、~task list~、~task current~、~task graph~ 均无注册，核对 ~change validate --no-cache~ 真实重算全部增量域并写完整快照而 ~spec validate~ 不带任何假缓存开关，保留 ~--report full~ 枚举值。与 233 确认后把 ~--actions~ 加入 ~task show~ 选项定义（功能发现契约见任务 5）。
 ** Criteria
 *** 旧参数退役与管理入口
+:PROPERTIES:
+:ID: caf3e1f0-836d-507a-b0f7-3124b620545a
+:SLUG: entry-10
+:VERIFIER: intelligence
+:END:
 集成测试断言 ~task done~、~new change~、~templates~、~schemas~ 返回未注册命令错误，9 个命令传 ~--full~ 均返回 ~unknown_option~，~instructions~ 传 ~--full~、~--key~ 或旧 ~--keys~ 均报未知选项；制造增量域缓存快照后带 ~--no-cache~ 的 ~change validate~ 重算模型与图域并写完整快照，默认缓存命令仍可复用，~spec validate~ 传 ~--no-cache~ 或 ~--full~ 均报未知选项；~tspec schema which --all --json~ 含名称、描述与 artifacts，~tspec schema templates --json~ 返回制品路径映射，~change validate --report full --json~ 成功；~pnpm exec vitest run test/commands/cli-retirement.test.ts test/core/validation/no-cache.test.ts~ 通过。验证场景：~Scenario: 同一创建动作只有一个命令路径~、~Scenario: 管理域命令保留脚本 JSON 契约~。
 
 * TODO 按键读取指引描述、正文和直接子目录
@@ -64,10 +129,25 @@
 对接 ~cli-instruction-registry~ 生成的 Markdown 页索引。在 ~src/commands/workflow/instructions.ts~ 与 ~src/cli/index.ts~ 实现单键默认描述、显式 ~--content~ 取本页、裸调用与 ~--list~ 只列下一层。通用键和 ~clarify~ 支持离线查询，指引来源按 Open Questions 4 确定。校验可见性、参数互斥和 ~requiresChange~。
 ** Criteria
 *** 指引检索与需求澄清
+:PROPERTIES:
+:ID: ecec7083-cbee-5815-82fc-d067bf31c849
+:SLUG: entry-11
+:VERIFIER: intelligence
+:END:
 在不含 Change 的临时目录运行 ~tspec instructions cli.domain --json~、~tspec instructions clarify~、裸 ~tspec instructions~ 与 ~tspec instructions --list --json~ 均退出码 0；制品键默认只返回描述，加 ~--content~ 才取正文且默认不要求 ~--change~；~requiresChange: true~ 键缺 ~--change~ 与未知键分别返回 ~missing_context~、~unknown_instruction_key~ 及非零退出码，错误文本不含 Change 列表；~instructions --list --json~ 不含隐藏研究键且结果 ~hint~ 不内联长正文；~pnpm exec vitest run test/commands/instructions-keys.test.ts~ 通过。验证场景：~Scenario: 通用语义键默认只返回描述~、~Scenario: 裸 instructions 默认列出可见键目录~、~Scenario: 需要目标上下文的键缺目标时给单条修复~、~Scenario: 结果提示只给语义键指针不重复正文~、~Scenario: 未知语义键返回稳定错误码~、~Scenario: 键清单查询按可见性过滤研究键~、~Scenario: instructions clarify 独立离线可读~。
 *** 任务结构指引样稿
+:PROPERTIES:
+:ID: 9671a05b-14d9-5bf5-af29-dabf18ab1ddf
+:SLUG: entry-12
+:VERIFIER: intelligence
+:END:
 验证 ~Scenario: 结构操作指引按页发现~。对照四个独立 Markdown 样稿的 YAML 描述、正文、引用和命令示例，核对发布索引和 Skill 入口，不把样稿目录当成安装源。
 *** 逐层目录与单页边界
+:PROPERTIES:
+:ID: 739378df-d393-5473-a923-47da398be22d
+:SLUG: entry-13
+:VERIFIER: intelligence
+:END:
 验证 ~Scenario: 指引逐层列出并直接读取独立示例~、~Scenario: 读取正文不递归展开引用~、~Scenario: 指引拒绝无目标和冲突选项~。对照文本和 JSON，检查目录、隐藏键、空子层与跨页命令。
 
 * TODO 统一稳定 Task 句柄投影、事实与动作分离、--actions 与 runnable 文本
@@ -78,6 +158,11 @@
 在 ~src/commands/task.ts~ 与 ~src/core/org-task-identity.ts~ 修正默认模型投影：以持久稳定句柄 ~handle~ 标识任务（消费 233 ~task-tree-and-cli-slimming~ 稳定契约中的持久 ~:HANDLE:~ 属性与稳定句柄绑定/解析接口（稳定基线 ~094182b1~ 目前仍是位置句柄与 ~--full~ 旧规则，21:25 只读稿尚未合入，不当作兼容依据；在本 Change 的实施验收中，持久绑定集成断言显式标记上游阻塞，待该稳定契约落盘且实现合入后才解除，不用位置号或临时随机句柄替代）），省略默认投影中的完整 UUID、短前缀重载的 ~id~ 字段和绝对家目录来源路径；定向读取、动作与写命令的提示和模板显式带 ~--change~。~task next~ 的候选读取与只读查询契约归 233，本包负责 CLI 分组、筛选参数和帮助：默认跨可见 Active Change，省略空组，~--change <slug,...>~ 按输入顺序并保留显式空组，文本与 JSON 同分组且不认领、不写入、不派发。分离普通事实查询与动作发现：~task tree~、~task show~ 默认只给事实与下钻指针；实现显式 ~--actions~ 按需合法动作查询（复用任务状态机与权限过滤）；修复 ~task next --runnable~ 文本未定义占位并把受阻引用改为 ~handle~；~task next~ 给单条最短动作、最小业务选择集或阻塞与唤醒条件；按任务模型（~leaf-v1~ 与 ~workflow-v1~）过滤不适用动作提示。
 ** Criteria
 *** 任务句柄与合法动作发现
+:PROPERTIES:
+:ID: eba6270d-c80d-5040-b111-47cd37360823
+:SLUG: entry-14
+:VERIFIER: intelligence
+:END:
 集成测试断言 ~task next~、~task tree~、~task show~ 带 ~--change~ 时输出稳定 ~handle~、不含完整 UUID 与绝对家目录路径，且同一任务重排、移动或改标题后 ~handle~ 不变、退役句柄不复用；~task tree~、~task list~、~task show~ 及写命令缺 ~--change~ 返回非零与 ~missing_context~ 单条修复且不列全部 Change 名；默认 ~tree~ / ~show~ 不含写动作推荐块而显式 ~--actions~ 返回按当前主体权限过滤的动作且不自动执行；~task next --runnable~ 文本无未定义占位；全部阻塞返回唤醒条件无轮询指令；~leaf-v1~ 提示与 ~--actions~ 结果不含 ~task gate~ 或 ~task revise~；~pnpm exec vitest run test/commands/task-discovery-projection.test.ts~ 通过。验证场景：~Scenario: 默认读取结果只含短标识与相对来源路径~、~Scenario: 位置重排与改名后稳定句柄不变~、~Scenario: 退役句柄不重新分配给新任务~、~Scenario: Task 命令缺显式 change 参数时拒绝猜测目标~、~Scenario: 普通事实查询只给事实与下钻指针~、~Scenario: 按需 actions 查询返回当前主体合法动作且不自动执行~、~Scenario: 可执行下一步是一条可复制的最短命令~、~Scenario: 多业务选择返回最小动作集而非唯一代选~、~Scenario: 无可用动作返回等待条件而非轮询命令~、~Scenario: runnable 文本不含未定义占位且句柄可解析~、~Scenario: 叶模型不适用动作不进入提示~、~Scenario: 默认分组筛选与定向查询边界~。
 
 * TODO 落实静态用法离线可用、角色提示非权限、写时锁内重验与跨域权限交接
@@ -88,6 +173,11 @@
 确保帮助、补全与通用 ~instructions~ 键不导入或探测运行中的 Core；在角色契约输出中明确 ~--role~ 只是静态提示筛选器；修订 ~src/core/org-task-editor.ts~ 的选择器判定：稳定句柄按持久身份解析且不触发位置预览哈希，只有真实位置锚点参数触发预览保护，同时保证所有写变更在锁内重读 Org、稳定句柄绑定、幂等键与前置权限并返回稳定错误码；静态与遍历错误不泄露隐藏对象存在性；涉及运行编排的指引统一指向 ~torcho~ 入口并声明按主体、动作、资源、状态与有效权限门禁，不暗示换底层接口可绕过权限。
 ** Criteria
 *** 离线帮助与运行授权隔离
+:PROPERTIES:
+:ID: a54c4c63-ba58-5619-bd83-b00f02f0397a
+:SLUG: entry-15
+:VERIFIER: intelligence
+:END:
 在无 Core 进程环境测试全部帮助与通用键返回 0；以 ~--role verifier~ 运行提示命令后执行未授权写仍被底层拒绝；并发预改状态后使用旧缓存信息写入返回过期或前置错误且文件哈希不变；稳定句柄选择器写命令不要求位置预览哈希而位置锚点参数缺预览哈希仍拒绝；帮助与静态错误不含隐藏 Change 名与隐藏键，遍历隐藏目标与 ~not_found~ 外部形状一致；跨域权限交接指引不含绕过措辞；~pnpm exec vitest run test/commands/static-vs-dynamic-auth.test.ts~ 通过。验证场景：~Scenario: 离线读取叶子帮助不访问运行中 Core~、~Scenario: 角色参数不是权限来源~、~Scenario: 写提交不信任缓存中的可执行状态~、~Scenario: 静态帮助不泄露受限对象~、~Scenario: tspec 跨域交接不暗示绕过底层权限~。
 
 * TODO 固定 JSON 失败单文档、短诊断与细节分层及真实输出预算门禁
@@ -98,6 +188,11 @@
 在 ~src/cli/index.ts~ 与 ~src/commands/shared-output.ts~ 统一 tspec 原生 ~--json~ 失败契约（若 Open Questions 2 由 owner 另选跨仓方案则按裁决迁移）：stdout 恰一个含稳定 ~code~ 与 ~fix~ 的 JSON 文档，stderr 无进度动画或重复文本。普通错误文本只输出一行短诊断加一条修复或键指针，诊断细节通过 ~--report findings~ 与 ~--json~ 结构化诊断数组按需输出。实现中英文整条计量（汉字数加非汉字空白 token 数）预算检查，扫描真实渲染的全部根/域/叶帮助、全部语义键正文和动态默认输出拼接文本；超预算发非截断构建 warning（含键名、文件行号、单位数、字节数与预算上限），读取显式版本化的有意例外表（含豁免上限、理由、负责人），预算器或例外表自身异常使门禁非零失败；动态列表截断始终报告可见计数、隐藏计数与展开参数。
 ** Criteria
 *** 错误通道与输出预算
+:PROPERTIES:
+:ID: cf6413b2-af87-58cf-a4f1-3fffa910edf1
+:SLUG: entry-16
+:VERIFIER: intelligence
+:END:
 对未知命令（含带 ~--help~）、未知选项、缺 ~--change~ 和业务失败分别解析 stdout 恰为一个 JSON 文档且退出码非零、stderr 无进度文本；多错误 Change 的普通文本默认输出不含全部诊断明细而 ~--report findings~ 与 ~--json~ 给出文件行号列表；构造超预算纯中文、混合中英文和拆段规避样例验证整条计量与 warning 字段齐全且编译不被普通 warning 阻断；未登记在例外表的超预算项在 CI 检查按 Open Questions 3 结果验收，已登记例外不重复误报，预算器抛错时门禁非零退出；权限条款完整保留；动态超限列表返回隐藏计数与显式展开命令；~pnpm exec vitest run test/cli/json-error-contract.test.ts test/cli/output-budget.test.ts~ 通过。验证场景：~Scenario: JSON 失败恰为一个文档且错误码稳定~、~Scenario: 错误短诊断与诊断细节分层输出~、~Scenario: 中英文混合默认指引按整条计量告警~、~Scenario: 真实完整帮助与动态默认输出纳入预算检查~、~Scenario: 动态长列表截断声明隐藏数量与展开参数~、~Scenario: 预算超限不截断权限关键条款~。
 
 * TODO 迁移旧调用方并保持机器图读取、HC 错误透传与跨仓接口边界
@@ -108,6 +203,11 @@
 在不改动既有功能规范归属的前提下，配合 ~change-new-template-contract~、~task-tree-and-cli-slimming~、~task-verify-state~ 与 ~task-criterion-evidence~ 归属方迁移残留调用方：~src/core/templates/workflows/~ 与 ~src/commands/workflow/~ 中的旧创建路径、~task done~、~task tree --full~、~task list~、~task graph~ 字面量改到新入口；同步清理位置句柄当持久标识与每次命令后强制跟 ~next~ 的旧提示文本。机器图读取改用共享库稳定导出接口；与 Core 对齐其 ~web/task-graph-host~ 和 ~tspec_bridge.mjs~ 迁移（不扫 PATH 猜 ~dist/~，兼容无 ~dist/~ 的独立二进制）；Torcho 直接复用底层 API 且保留底层错误码与关键上下文，适配层只附加指向 ~torcho~ 入口的修复指针而不推荐裸底层命令。
 ** Criteria
 *** 旧调用方与机器接口
+:PROPERTIES:
+:ID: a114345d-0240-5e42-9484-1edb37bf4ccf
+:SLUG: entry-17
+:VERIFIER: intelligence
+:END:
 全仓静态扫描证明 ~src/~、~schemas/~、~skills/~、~tspec/config.yaml~ 中不再出现把退役命令当作可执行建议的文本，~task tree --full~ 与 ~change validate --full~ 调用清零；机器图消费者经内部只读接口获得完整节点、边、状态与修订字段；模拟底层返回结构化错误码时适配输出保留原错误码且不替换为同名新码，修复字段指向 ~torcho~ 或文档而非底层命令；~pnpm exec vitest run test/commands/caller-migration.test.ts~ 与 schema 模板契约测试通过。验证场景：~Scenario: 模型读图入口退役但机器图读取保留~、~Scenario: HC 底层错误格式不被二次包装~。
 
 * TODO 固定顶层 graph 页面宿主契约并隔离三类图接口命名
@@ -118,6 +218,11 @@
 在 ~src/commands/graph.ts~ 与 ~src/core/org-task-graph-serve.ts~ 把 ~tspec graph~ 明确标注为面向人与 App 的本地只读页面宿主，固定 ~--no-open~、~--port~、~--cwd~、~--change~ 参数与 stderr 单行 ~serving <url>~ 就绪协议及 SIGINT/SIGTERM 退出；清理模型指引中推荐启动页面的语句；内部图接口与 Core ~graph.list~、~node.graph~ 在命名和文档中分开。冻结的 wiki 扩展（~--torcho-core~ 等）只通过后继新 Change 处理，不在本任务偷加未实现选项。
 ** Criteria
 *** 图形宿主与内部接口隔离
+:PROPERTIES:
+:ID: 11e1a572-7c24-5d38-a32e-d1172c564f5d
+:SLUG: entry-18
+:VERIFIER: intelligence
+:END:
 集成测试用子进程启动页面宿主并捕获 stderr ~serving~ 行，断言浏览器未打开、首页与图 JSON 接口可访问、发送 SIGTERM 后进程在超时内退出；全量检查模型指引与结果提示均不推荐 ~tspec graph~；接口契约文档分别列出 tspec 内部任务图、~graph.list~ 与 ~node.graph~ 的字段与版本；~pnpm exec vitest run test/commands/graph-host-contract.test.ts~ 通过。验证场景：~Scenario: 模型任务读取结果不推荐 graph 页面宿主~、~Scenario: App 宿主启动契约参数与 URL 行保持稳定~、~Scenario: 图数据接口与运行节点图分开命名和投影~。
 
 * TODO 实现基于 research.enabled 的可见性门控与管理域脚本兼容验证
@@ -128,6 +233,11 @@
 在项目配置读取层消费 ~torcho-research~ 声明的 ~tspec/config.yaml~ 中 ~research.enabled~ 开关（键名常量只在一处引用；若归属包改名则同步常量；若通过 ~tspec config set research.enabled true~ 写入需与配置 schema 白名单同步），并作为命令定义源可见性条件输入：未启用时从帮助、补全、~--list~ 与裸键目录、Skill 默认渲染中排除研究项，研究键查询与未知键返回同一外部错误码；启用后只开放离线只读入口，研究运行操作指引交接给 ~torcho~。验证管理域命令脚本 JSON 字段不因文本精简丢失，实验性 stderr 说明不污染 ~--json~ stdout。
 ** Criteria
 *** 研究功能可见范围
+:PROPERTIES:
+:ID: 6198a02e-a6d4-52bc-b6d0-474c8312422f
+:SLUG: entry-19
+:VERIFIER: intelligence
+:END:
 未启用项目（含存在 ~#+TYP_TODO:~ 字样的 Org 文件）的全部静态输出检索不到研究专属词，查询研究键返回与随机未知键相同的错误码和外形；显式开启后键清单出现研究键而普通结果不自动注入正文；研究运行指引不修改本地状态或声称已执行实验，且交接文本指向 ~torcho~ 并声明统一权限门禁；配置与 schema 的脚本 JSON 回归测试通过；~pnpm exec vitest run test/cli/research-visibility.test.ts test/commands/management-json-contract.test.ts~ 通过。验证场景：~Scenario: 未启用 Research 的普通项目全静态面零研究词~、~Scenario: 未启用项目请求研究指引键不泄露键清单~、~Scenario: 显式启用后研究指引按需出现且不自动注入~、~Scenario: Research 运行操作不被离线 CLI 冒充执行~。
 
 * TODO 替换极简 Skill 真源模板、刷新 parity 并增加安装只读比对
@@ -138,6 +248,11 @@
 以本 Change 的 ~skill/SKILL.md~ 为蓝本更新 ~src/core/templates/skill-templates.ts~ 的 tspec 模板（只含职责与定位、发现入口、简短 scope 起点与最短边界），运行既有生成脚本同步 ~skills/tspec/SKILL.md~ 并更新 parity 哈希；按 Open Questions 4 选定的命令形态（扩 ~update --check --json~ 或新增只读 ~skill check~）在 ~src/core/skill-installer.ts~ 提供只读比对：对项目级与全局安装目录中 ~expectedSkillContents~ 的每个文件做字节一致比对并报告额外文件 ~unexpected_files~，不自动改写或删除用户已安装 Skill。Skill 正文不超过预算且无退役命令词、无裸底层运维命令推荐。
 ** Criteria
 *** 技能副本与安装一致性
+:PROPERTIES:
+:ID: 305e999c-a1ef-50b4-9487-d7fa0a4e5462
+:SLUG: entry-20
+:VERIFIER: intelligence
+:END:
 ~test/core/templates/skillssh-parity.test.ts~、~test/core/templates/skill-templates-parity.test.ts~ 与 schema 模板契约测试全部通过；Skill 静态文本不含 ~--full~ 与退役命令字面量、长度低于预算阈值且 Skill 正文中模型命令示例不含退役别名；安装只读检查在缺少文件、内容被改或存在多余文件时返回非零与逐项差异清单，检查前后目标目录哈希不变；~pnpm exec vitest run test/core/skill-installer-check.test.ts~ 通过。验证场景：~Scenario: 帮助文本与注册定义一致且无退役词~、~Scenario: 新增或退役命令自动反映到全部静态面~。
 
 * TODO 对齐跨仓接口并完成空白上下文端到端演练与负例验收
@@ -148,6 +263,11 @@
 与 Core 和 App 归属方按 design.org 跨仓接口清单联调统一接口：按已定口径统一 ~torcho child list~ 与 ~torcho run list~（动词 ~list~ 与 Child scope 名已定，Core 235 在途 ~agent ls~ / ~run ls~ 属待修订不兼容项，不作为可选方案）、Core 模型面不再推荐裸底层命令、Core 句柄改为 UUID 派生词名后与本演练兼容、机器图快照改由版本匹配的共享模块或稳定 RPC 提供（不再扫 PATH 拼 ~dist/~）、~web/task-graph-host~ 不再调用已退役模型图 CLI、JSON 错误通道按 Open Questions 2 裁决对齐、~torcho run log~ 有界读取与默认回传/~wait~ 契约可用。跨仓联调排在 Core 与 App 对应接口变更落盘之后执行，不以未冻结版本冒充验收。用集成测试在真实临时 planning root 与独立 Core 测试会话中从空白上下文走完主流程（含模糊需求澄清与已明确需求直达创建两路、机器纯项自动验收分支与混合仅智能项 verifier 分支、驳回重验与完成）及全部边界与负例演练。
 ** Criteria
 *** 跨仓协作与负例演练
+:PROPERTIES:
+:ID: a7dd9a5e-31bf-5087-be65-dcfef5748c72
+:SLUG: entry-21
+:VERIFIER: intelligence
+:END:
 端到端测试断言每组演练中模型只看到当时主体有权执行且已注册的命令，所有 tspec Task 动作提示带显式 ~--change~ 和稳定句柄，动作提示均能解析到命令定义源；断言无可用动作返回唤醒条件、重复派发幂等不新建第二个 Agent、角色切换后 ~--actions~ 与底层权限一致、隐藏对象不泄露存在性、~leaf-v1~ 不出现 gate 提示、普通查询不重复注入指引、已完成任务不重复注入历史指引；模拟 PATH 中无 tspec 时 torcho 核心非规格调度功能独立可用；App 按契约参数启动页面宿主并解析就绪行成功；~pnpm exec vitest run test/e2e/cli-discovery-walkthrough.test.ts~ 通过。验证场景：~Scenario: tspec 不存在时 torcho 核心运行可独立使用~。
 
 * TODO 实现 change new 默认三行短提示、clarified 创建编排与 quick 边界隔离
@@ -158,6 +278,11 @@
 在 Change 创建 CLI 适配层实现本 Change 拥有的 ~change new~ 交互契约（上游目录创建与模板写入接口衔接 233 ~change-new-template-contract~，代码迁移衔接 ~change-new-command~；上游未按默认零写盘对齐前，集成验收阻塞等待上游变更，不在 235 任务里私自复制模板生成逻辑）：默认不带 ~--clarified~ 时只做参数与模板形状校验（名称语法、schema 名是否已注册、~--artifacts~ 是否属于该 schema 合法集合）；不查名称占用、不读取 Change 目录、不写盘；通过后输出不超过三行的短提示、~tspec instructions clarify~ 入口与带 ~--clarified~ 的实际创建命令模板，退出码 0 且零磁盘写入（~--json~ 返回 ~clarification_required~ 单对象，~prompt~ 不超过三行）；~--clarified~ 不要求先跑默认提示或独立预检步骤，直接进入上游原子创建流程，并仍在锁内执行权限、同名占用、防覆盖与模板校验；占用对象不可见时返回与“名称不可用”同形且不泄露存在性的错误。~change quick~ 保持轻路径，不接入门禁提示。其他命令不新增 ~--clarified~。
 ** Criteria
 *** 创建前澄清的零写入保证
+:PROPERTIES:
+:ID: 9e938fe1-a596-5ae9-a2b8-eebafa0e27b1
+:SLUG: entry-22
+:VERIFIER: intelligence
+:END:
 集成测试断言默认 ~change new <name>~（文本与 ~--json~）退出码 0、提示不超过三行、输出含 ~tspec instructions clarify~ 与 ~--clarified~ 创建命令，且运行前后目录树哈希完全不变（无新目录、无 ~.tspec.yaml~、无临时文件）；默认路径对“同名对象存在但调用方不可见”与“不存在”输出完全同形，且不读取 Change 目录（用只读挂载或无目录权限环境证明不探测占用）；需求明确时直接运行带 ~--clarified~ 命令一次成功创建并按上游规则生成所选 ~--artifacts~ 模板，下一步提示只给 ~tspec change validate <name> --strict~；对同名已存在、名称含路径分隔符、未知 schema、未知 artifact 以及模拟无写权限五种情况附加 ~--clarified~ 均非零退出且文件系统哈希不变；~change quick~ 回归测试不触发 ~change new~ 提示门；除 ~change new~ 外其余命令定义不含 ~--clarified~；~pnpm exec vitest run test/commands/change-new-clarify.test.ts~ 通过。验证场景：~Scenario: 默认 change new 只给短提示且零磁盘写入~、~Scenario: 默认 change new 对不可见同名与不存在同形~、~Scenario: 已明确需求时直接使用 clarified 创建且不豁免权限~、~Scenario: 带 clarified 的非法或冲突输入仍被拒绝且不残留文件~、~Scenario: quick 轻路径不增加强制澄清门~。
 
 * TODO 实现 Criterion、Task Evidence、送验输入、定向验收投影与 Spec 写入槽位
@@ -168,5 +293,10 @@
 在命令定义源中登记目标候选入口并衔接上游领域服务：~task criterion add/edit~ 写入 ~Criteria~ 的直属条目与 ~:VERIFIER: script:<path>|intelligence~，~task evidence~ 在 ~Evidences~ 下追加 Task 级 Org 材料，~task submit --input~ 与 ~--input-file~ 互斥并固定报告、送验对象和 Criterion 快照，~task list <task> --change <change> --sections criteria,evidences~ 只给子项目录，~task show --sections verification~ 给最小交接和唯一 review 句柄发现入口，~task show --criterion~ 与 ~--evidence~ 只返回选中标题和 Org 正文，~task accept/reject --criterion <slug>~ 只写认证裁决；同时登记 ~spec requirement add~、~spec constraint add~、~spec scenario add --under <slug>~ 与定向读取参数。上游 233 与 Core 未落成 Criterion/Evidence、脚本执行、Run、队列和签核契约前，集成验收显式阻塞；本任务不实现脚本执行器、领域状态机或权限模型。安装版实际命令面以未来安装版实跑为验收。
 ** Criteria
 *** 验收材料的读写与投影
+:PROPERTIES:
+:ID: 2b03daa1-de84-5d39-852a-32b5c754baf1
+:SLUG: entry-23
+:VERIFIER: intelligence
+:END:
 验证 ~Scenario: 写入证据与单项查询保持单数~，对照文件层级、单节与双节目录、定向正文、旧单数节名拒绝和 Skill 样稿。确认目录仅列直属条目，文本和 JSON 均不回显属性抽屉。
 集成测试断言 Criterion 写入后 Org 标题为 ~Criterion~ 且 ~:VERIFIER:~ 取值仅为两种枚举；脚本路径相对 Change ~Scripts/~，绝对路径、越界和链接逃逸被参数校验拒绝；Evidence 追加无 ~--criterion~ 归属要求；~--input~ 与 ~--input-file~ 同传冲突且零落盘；verification 摘要只含待判标题、可查询 ID、一次查询入口和唯一可发现的 review 材料句柄来源；~task show --criterion~ 与 ~--evidence~ 只返回选中标题和正文，~task list <task> --change <change> --sections criteria,evidences~ 只返回子项标题与短句柄，无参数 ~task list~ 报缺必填任务选择器；任何有效脚本 ~fail~ 优先使任务回 DOING，执行错误只在无有效 ~fail~ 时留 VERIFY；~task verify assign~、~dispatch --verify~、~--attempt~、~--recorder~ 和逐类引用参数在静态面为零；Spec 三个写入槽位生成稳定身份且 Help 无 ~--kind~ 或 ~--full~；上述安装版能力在当前版本全部标记未实现，未来以安装版实跑复核。验证场景：~Scenario: Criterion 写入平级验证器枚举~、~Scenario: 脚本验证器路径固定在 Change Scripts 下~、~Scenario: Criterion INPUT 只随脚本验证器持久化~、~Scenario: Evidence 是无归属要求的任务材料~、~Scenario: submit 只接受互斥的送验输入~、~Scenario: 送验报告不能自报通过~、~Scenario: verification 摘要只给待判标题和可查询 ID~、~Scenario: 指定 Task 的子项目录不恢复旧任务枚举~、~Scenario: Criterion 与 Evidence 定向展开不混用查询参数~、~Scenario: 脚本三态与执行异常分离~、~Scenario: Review 与 Intelligence 合并为一份待判交接~、~Scenario: 旧验收调度入口不进入模型面~、~Scenario: Spec 写入槽位按实体动词分流~、~Scenario: Requirement 与 Constraint 共用命名空间而 Scenario 属于父条款~、~Scenario: Spec 定向读取不使用全量展开~。

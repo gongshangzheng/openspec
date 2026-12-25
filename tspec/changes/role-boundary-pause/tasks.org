@@ -8,12 +8,12 @@
 :ID: e8c275a9-c1f8-4e24-8b9c-4088a5a389ad
 :END:
 保留并单独整理 solo、planner、executor、verifier 的写权、只读权、验收转移与禁止操作。
-** Acceptance Criteria
+** Criteria
 覆盖 Scenario: 帮助与契约卡不删除角色、Scenario: executor 只提交不验收。
 * TODO 记录暂停与恢复条件
 :PROPERTIES:
 :ID: d99c8ac2-fceb-40e3-9912-f4b2142c4657
 :END:
 在帮助、模板、技能和任务指引中保持角色删除暂停，明确跨面同步与历史迁移条件。
-** Acceptance Criteria
+** Criteria
 覆盖 Scenario: 未决角色删除不进入实施、Scenario: 恢复删除需要跨面同步；tspec change validate role-boundary-pause --strict --no-cache --no-interactive --json 通过。

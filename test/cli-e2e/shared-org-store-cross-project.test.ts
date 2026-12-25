@@ -596,7 +596,7 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
           ':ID: t0',
           ':END:',
           'Baseline smoke task.',
-          '*** Acceptance Criteria',
+          '*** Criteria',
           'Verified across hosts.',
           '',
         ].join('\n')

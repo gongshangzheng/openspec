@@ -117,7 +117,7 @@ describe('artifact-workflow CLI commands', () => {
         ':END:',
         'Do it.',
         '',
-        '** Acceptance Criteria',
+        '** Criteria',
         'Pass.',
         '',
       ].join('\n')
@@ -866,7 +866,7 @@ rules:
     expect(tasksTemplate).toMatch(/^\* TODO Deployment\r?$/m);
     expect(tasksTemplate).not.toMatch(/^\*+ Description\r?$/m);
     expect(tasksTemplate).not.toContain(':TASK_ID:');
-    expect(tasksTemplate).toMatch(/^\*\*\* Acceptance Criteria\r?$/m);
+    expect(tasksTemplate).toMatch(/^\*\*\* Criteria\r?$/m);
     const designInstructions = await detail('design', ['instruction'], 'org-change');
     expect(designInstructions.instruction).toContain('Document task dependencies and independent verification evidence');
     const tasksInstructions = await detail('tasks', ['instruction'], 'org-change');
@@ -878,7 +878,7 @@ rules:
     await fs.writeFile(path.join(changeDir, 'design.org'), '* Context\nOrg design.\n');
     await fs.writeFile(
       path.join(changeDir, 'tasks.org'),
-      '#+TSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n* TODO Item\n:PROPERTIES:\n:ID: item-1\n:END:\nDo\n** Acceptance Criteria\nPass\n'
+      '#+TSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n* TODO Item\n:PROPERTIES:\n:ID: item-1\n:END:\nDo\n** Criteria\nPass\n'
     );
     const applyInstructions = await detail('apply', ['instruction'], 'org-change');
     expect(applyInstructions.instruction).toContain('tspec task evidence');

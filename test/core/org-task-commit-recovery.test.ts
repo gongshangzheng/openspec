@@ -35,7 +35,7 @@ interface FailureCase {
 function buildPassEvidenceLines(criteriaText: string, recordedAt = '2026-12-03T00:00:00.000Z'): string[] {
   const criteriaSha = computeCriteriaSha256(criteriaText);
   return [
-    '*** Evidence',
+    '*** Evidencess',
     `**** [PASS] ${recordedAt} Initial verified pass`,
     ':PROPERTIES:',
     ':RESULT: pass',
@@ -65,7 +65,7 @@ function buildScenarioTasks(options: {
     ':PROPERTIES:',
     ':ID: a1',
     ':END:',
-    '*** Acceptance Criteria',
+    '*** Criteria',
     criteriaText,
     ...(options.withInitialPass ? buildPassEvidenceLines(criteriaText) : []),
     '* TODO Downstream Dependent',
@@ -73,7 +73,7 @@ function buildScenarioTasks(options: {
     ':ID: b1',
     ':DEPENDS_ON: p1',
     ':END:',
-    '*** Acceptance Criteria',
+    '*** Criteria',
     '- Runs after p1 delivery',
     '',
   ].join('\n');
@@ -149,13 +149,13 @@ describe('org-task two-file commit failure matrix and crash recovery', () => {
       ':PROPERTIES:',
       ':ID: leaf-1',
       ':END:',
-      '*** Acceptance Criteria',
+      '*** Criteria',
       '- First done',
       '** TODO Second leaf',
       ':PROPERTIES:',
       ':ID: leaf-2',
       ':END:',
-      '*** Acceptance Criteria',
+      '*** Criteria',
       '- Second done',
       '',
     ].join('\n');

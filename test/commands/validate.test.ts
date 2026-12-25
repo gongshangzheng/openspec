@@ -267,7 +267,7 @@ describe('top-level validate command', () => {
         ':DRIVER: ocra',
         ':END:',
         'Implement the change.',
-        '*** Acceptance Criteria',
+        '*** Criteria',
         'The change is validated.',
       ].join('\n'),
       'utf-8'
@@ -308,7 +308,7 @@ describe('top-level validate command', () => {
         `:DRIVER: ${driver}`,
         ':END:',
         'Implement the change.',
-        '*** Acceptance Criteria',
+        '*** Criteria',
         'The change is validated.',
       ].join('\n'),
       'utf-8'
@@ -371,7 +371,7 @@ describe('validate --json issue scope', () => {
       `:DRIVER: ${driver}`,
       ':END:',
       'Implement the scope fixture.',
-      '*** Acceptance Criteria',
+      '*** Criteria',
       'The fixture is validated.',
     ].join('\n');
 

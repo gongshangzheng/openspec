@@ -32,7 +32,7 @@ function tasksSource(filesLine?: string): string {
     ':DRIVER: orca',
     ':END:',
     'Implement the change.',
-    '** Acceptance Criteria',
+    '** Criteria',
     'The change is validated.',
     '',
   ].join('\n');

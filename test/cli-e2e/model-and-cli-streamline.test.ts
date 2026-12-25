@@ -67,17 +67,24 @@ function buildTasksOrg(opts?: { verified?: boolean; criteriaSuffix?: string }): 
   const suffix = opts?.criteriaSuffix ?? '';
   const criteriaAlpha = `Alpha criteria pass.${suffix}`;
   const criteriaBeta = 'Beta criteria pass.';
+  let evidenceSeq = 0;
   const evidenceBlock = (criteria: string, ts: string) =>
     verified
-      ? [
-          '*** Evidence',
+      ? (() => {
+          evidenceSeq += 1;
+          return [
+          '*** Evidences',
           `**** [PASS] ${ts} Verified`,
           ':PROPERTIES:',
+          `:ID: 13131313-1313-4313-8313-1313131313${String(evidenceSeq).padStart(2, '0')}`,
+          `:SLUG: rec-verified-${evidenceSeq}`,
           ':RESULT: pass',
           `:CRITERIA_SHA256: ${computeCriteriaSha256(criteria)}`,
           `:RECORDED_AT: ${ts}`,
           ':END:',
-        ]
+          `Verified at ${ts}.`,
+        ];
+        })()
       : [];
 
   return [
@@ -100,7 +107,7 @@ function buildTasksOrg(opts?: { verified?: boolean; criteriaSuffix?: string }): 
     ':OWNER: team-a',
     ':END:',
     'Alpha body.',
-    '*** Acceptance Criteria',
+    '*** Criteria',
     criteriaAlpha,
     ...evidenceBlock(criteriaAlpha, '2026-12-20T01:00:00.000Z'),
     `** ${verified ? 'DONE' : 'DOING'} Beta Task`,
@@ -114,7 +121,7 @@ function buildTasksOrg(opts?: { verified?: boolean; criteriaSuffix?: string }): 
     ':OWNER: team-b',
     ':END:',
     'Beta body.',
-    '*** Acceptance Criteria',
+    '*** Criteria',
     criteriaBeta,
     ...evidenceBlock(criteriaBeta, '2026-12-20T02:00:00.000Z'),
     '',

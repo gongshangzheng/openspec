@@ -33,11 +33,13 @@ describe('dynamic Org task dependencies through the CLI', () => {
       const doneEvidence = (stars: string, criteria: string) => {
         const sha = computeCriteriaSha256(criteria);
         return [
-          `${stars} Acceptance Criteria`,
+          `${stars} Criteria`,
           criteria,
-          `${stars} Evidence`,
+          `${stars} Evidences`,
           `${stars}* [PASS] 2026-12-03T00:00:00.000Z Verified ${criteria}`,
           ':PROPERTIES:',
+          `:ID: 16161616-1616-4616-8616-${sha.slice(0, 12)}`,
+          `:SLUG: record-${stars.length}`,
           ':RESULT: pass',
           `:CRITERIA_SHA256: ${sha}`,
           ':RECORDED_AT: 2026-12-03T00:00:00.000Z',

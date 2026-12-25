@@ -26,10 +26,10 @@ function leafSource(
     ':ID: leaf',
     ...(options.driver === null ? [] : [`:DRIVER: ${options.driver ?? 'driver-1'}`]),
     ':END:',
-    '** Acceptance Criteria',
+    '** Criteria',
     'Leaf passes',
   ];
-  if (options.evidence?.length) lines.push('** Evidence', ...options.evidence);
+  if (options.evidence?.length) lines.push('** Evidences', ...options.evidence);
   return lines.join('\n') + '\n';
 }
 
@@ -45,7 +45,7 @@ function parentSource(state: string): string {
     ':ID: child',
     ':DRIVER: driver-1',
     ':END:',
-    '*** Acceptance Criteria',
+    '*** Criteria',
     'Child passes',
     '',
   ].join('\n');
@@ -155,6 +155,8 @@ describe('org-task verify state machine', () => {
     const priorPass = [
       '*** [PASS] 2026-12-20T10:00:00Z Accepted earlier',
       ':PROPERTIES:',
+      ':ID: 63708f44-2383-5deb-8265-03412fec8351',
+      ':SLUG: rec-01',
       ':RESULT: pass',
       `:CRITERIA_SHA256: ${sha}`,
       ':RECORDED_AT: 2026-12-20T10:00:00Z',

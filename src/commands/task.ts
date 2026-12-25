@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import {
@@ -955,6 +956,8 @@ function appendStageEvidenceToLines(
       doc.eol
     ),
     makeCommandOrgLine(':PROPERTIES:', doc.eol),
+    makeCommandOrgLine(`:ID: ${randomUUID()}`, doc.eol),
+    makeCommandOrgLine(`:SLUG: record-${target.task.evidenceEntries.length + 1}`, doc.eol),
     makeCommandOrgLine(`:RESULT: ${input.result}`, doc.eol),
     ...(criteriaSha256 !== null
       ? [makeCommandOrgLine(`:CRITERIA_SHA256: ${criteriaSha256}`, doc.eol)]
@@ -988,7 +991,7 @@ function appendStageEvidenceToLines(
     nextLines.splice(
       target.endLine - trailingBlank,
       0,
-      makeCommandOrgLine(`${'*'.repeat(target.level + 1)} Evidence`, doc.eol),
+      makeCommandOrgLine(`${'*'.repeat(target.level + 1)} Evidences`, doc.eol),
       ...recordLines
     );
   }
@@ -2524,9 +2527,9 @@ export async function taskCommand(
       console.log(`Properties: ${formatPropertiesLine(task.properties as Record<string, string>)}`);
     }
     if (task.description !== undefined) console.log(`\nDescription\n${task.description}`);
-    if (task.criteria !== undefined) console.log(`\nAcceptance Criteria\n${task.criteria}`);
+    if (task.criteria !== undefined) console.log(`\nCriteria\n${task.criteria}`);
     if (task.evidence !== undefined) {
-      console.log('\nEvidence');
+      console.log('\nEvidences');
       process.stdout.write(task.evidence);
       if (!/[\r\n]$/.test(task.evidence)) process.stdout.write('\n');
     }

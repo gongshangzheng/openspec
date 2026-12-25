@@ -10,8 +10,18 @@
 在 ~package.json~、~README.md~、~install.md~、~src/commands/install-standalone.ts~ 和 ~scripts/binary/~ 对齐发行身份与版本选择。
 ** Criteria
 *** 版本选择
+:PROPERTIES:
+:ID: 76ffa50b-13d2-54be-8790-fcbea55e6c73
+:SLUG: entry
+:VERIFIER: intelligence
+:END:
 按 ~Scenario: 固定版本不随最新发行变化~ 对照正式发行记录，核对独立安装指定版本、省略版本和 Core 固定版本的选择结果。
 *** 来源拒绝
+:PROPERTIES:
+:ID: 5a465143-4ac2-53bb-ad34-462dade42fbe
+:SLUG: entry-2
+:VERIFIER: intelligence
+:END:
 按 ~Scenario: 正式发行缺失时停止~，检查两种安装脚本的请求来源、失败诊断和原文件快照。
 
 * TODO 将同版本只读模块与独立命令打入平台包
@@ -22,8 +32,18 @@
 在 ~scripts/binary/build.mjs~ 和 ~.github/workflows/binaries.yml~ 打包稳定导出、依赖与 schema。以 ~tspec-cli-entity-discovery~ 的共享图接口可用为前置。
 ** Criteria
 *** 模块可独立加载
+:PROPERTIES:
+:ID: cb12523c-7f7a-530e-aa0d-6d6e844162bc
+:SLUG: entry-3
+:VERIFIER: intelligence
+:END:
 按 ~Scenario: Windows 和其他平台按安装位置读取模块~，在没有源码工程的环境中核对解包内容、实际加载入口及 CLI 和模块版本。
 *** 缺失资源可诊断
+:PROPERTIES:
+:ID: 97ba9129-963d-502b-8709-53cdbe08f4c0
+:SLUG: entry-4
+:VERIFIER: intelligence
+:END:
 按 ~Scenario: 版本输出成功但图模块不可用~，分别从隔离副本移除模块、换入异版模块或移除所需 schema，检查加载诊断。
 
 * TODO 生成可唯一选择的发行清单和整包摘要
@@ -34,8 +54,18 @@
 在 ~.github/workflows/binaries.yml~ 按 ~ASSETS~ 记录平台、模块入口、运行要求与校验依据。
 ** Criteria
 *** 目标唯一性
+:PROPERTIES:
+:ID: 19c460f8-a8e8-5c7c-b97c-ca8b5c0b36e7
+:SLUG: entry-5
+:VERIFIER: intelligence
+:END:
 按 ~Scenario: 平台或清单无法唯一匹配~ 逐项对照构建目标与清单，核对架构、运行库、缺项和重复项。
 *** 完整包摘要
+:PROPERTIES:
+:ID: 1fced55a-8f4f-5bb0-822d-3be5017595cb
+:SLUG: entry-6
+:VERIFIER: intelligence
+:END:
 按 ~Scenario: 包内容或校验依据不符~，独立重算每个平台归档的 SHA-256，再仅替换图资源并重新打包，核对摘要变化。
 
 * TODO 在使用安装包前校验来源和完整性
@@ -46,6 +76,11 @@
 在 ~src/commands/install-standalone.ts~ 与 ~scripts/binary/~ 核实下载结果和目标文件，补齐 ~test/binary-installer.test.ts~ 与 ~test/commands/install-standalone.test.ts~。
 ** Criteria
 *** 错误包拒绝与文件保护
+:PROPERTIES:
+:ID: acc19f1b-e5f9-57f8-a9af-069068e676c7
+:SLUG: entry-7
+:VERIFIER: intelligence
+:END:
 按 ~Scenario: 平台或清单无法唯一匹配~ 和 ~Scenario: 包内容或校验依据不符~，以不匹配平台、缺失摘要及损坏副本核对退出码、诊断、程序执行记录与原安装哈希。
 
 * TODO 在 Windows CI、macOS 和 Linux 验证独立安装与模块定位
@@ -56,8 +91,18 @@
 在 ~.github/workflows/binaries.yml~、~scripts/binary/smoke.sh~ 及 ~scripts/binary/install-check.sh~ 使用隔离目录运行各平台测试。
 ** Criteria
 *** 独立命令
+:PROPERTIES:
+:ID: 54b18e58-713c-5f67-ac42-319fb7fad8e5
+:SLUG: entry-8
+:VERIFIER: intelligence
+:END:
 按 ~Scenario: 无 Node.js 时独立命令可用~，从不提供 Node.js 的环境运行安装版 ~tspec --version~ 和 ~tspec task tree --change release-sample~，记录退出码与实际任务树。
 *** 跨平台定位
+:PROPERTIES:
+:ID: 24f7c835-c3cd-5494-81c3-8db72876fee5
+:SLUG: entry-9
+:VERIFIER: intelligence
+:END:
 按 ~Scenario: Windows 和其他平台按安装位置读取模块~，在含空格及中文的路径中加载模块。对照平台清单和真实入口，检查名称大小写、路径分隔符及同名文件干扰。
 
 * TODO 验证 Core 通过发行模块只读加载指定任务图
@@ -68,8 +113,18 @@
 对照 ~src/core/org-task-graph.ts~ 的只读契约，在三平台使用真实 Core 和正式安装包检验隔离样例。依赖 Core 桥接器接入稳定入口及已核实的兼容版本。
 ** Criteria
 *** 读取正确性
+:PROPERTIES:
+:ID: 64ba5cc5-1800-55ec-b37d-2485ca0d0027
+:SLUG: entry-10
+:VERIFIER: intelligence
+:END:
 按 ~Scenario: 从隔离样例读取已知依赖~ 和 ~Scenario: 输入缺失不冒充空图~，对照预先记录的任务 ID、边、状态、可启动性和读前读后项目快照，核对输入错误诊断。
 *** 运行环境与接口不兼容
+:PROPERTIES:
+:ID: 591e99e2-3c54-52d9-891d-844b45a79e1a
+:SLUG: entry-11
+:VERIFIER: intelligence
+:END:
 按 ~Scenario: 无 Node.js 时独立命令可用~ 和 ~Scenario: 版本输出成功但图模块不可用~，分别核对 Node.js 缺失、版本过低和图接口不兼容的结果，检查实际加载来源。
 
 * TODO 核验 Core 显式启用、重复使用和失败保护
@@ -80,8 +135,23 @@
 按 ~install.md~ 在三平台核对真实发行包与 Core 配置入口，记录各自安装来源和可见性。依赖 Core 固定版本、摘要和按需安装能力。
 ** Criteria
 *** 显式启用与复用
+:PROPERTIES:
+:ID: 0def09da-ad65-58f3-b1ec-ad70ddb3b2c4
+:SLUG: entry-12
+:VERIFIER: intelligence
+:END:
 按 ~Scenario: 显式启用后复用同一安装~ 交替使用交互配置和 ~torcho config enable tspec~，检查下载记录、安装位置、项目、Skill 和服务状态。
 *** 拒绝替换
+:PROPERTIES:
+:ID: 634f207e-255a-56ca-a7d8-7d785ee3789e
+:SLUG: entry-13
+:VERIFIER: intelligence
+:END:
 按 ~Scenario: 已有安装不兼容或来源不明~ 和 ~Scenario: 包内容或校验依据不符~，比较外部安装的前后哈希，核对包与随包摘要同时改变时 Core 的拒绝结果。
 *** 服务可见性
+:PROPERTIES:
+:ID: f7837391-2f70-56a0-b48d-e27f24e0aa14
+:SLUG: entry-14
+:VERIFIER: intelligence
+:END:
 按 ~Scenario: 终端与服务解析结果不同~ 分别记录当前终端与已有服务的解析位置、版本和检查结果，并覆盖无服务的情况。

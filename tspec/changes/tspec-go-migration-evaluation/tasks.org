@@ -8,7 +8,7 @@
 :ID: f1cde79d-3a0f-4684-a00c-2ba62a3cbbb3
 :END:
 确认 TypeScript 契约与安装版验收清单冻结后再启动评估；在此之前不写 Go 实现。
-** Acceptance Criteria
+** Criteria
 现有目标安装版实跑通过后记录版本、摘要与验收结果；未冻结时本任务保持 TODO。
 * TODO 评估 Go 等价性与迁移成本
 :PROPERTIES:
@@ -16,5 +16,5 @@
 :DEPENDS_ON: f1cde79d-3a0f-4684-a00c-2ba62a3cbbb3
 :END:
 对照 CLI、JSON、FSM、Org、任务图、校验、安装与错误码，评估依赖、跨平台发布、CI 和测试迁移成本。
-** Acceptance Criteria
+** Criteria
 评估表逐项给出 PASS/FAIL、证据、风险和是否可另立实现 Change；不把目标安装版验收替换为开发构建。

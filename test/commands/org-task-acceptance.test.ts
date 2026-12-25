@@ -23,14 +23,16 @@ function buildSource(state: string, options: { driver?: string | null; priorPass
     ':ID: leaf',
     ...(options.driver === null ? [] : [`:DRIVER: ${options.driver ?? 'driver-1'}`]),
     ':END:',
-    '** Acceptance Criteria',
+    '** Criteria',
     criteria,
   ];
   if (options.priorPass) {
     lines.push(
-      '** Evidence',
+      '** Evidences',
       '*** [PASS] 2026-12-20T10:00:00Z Accepted earlier',
       ':PROPERTIES:',
+      ':ID: 15151515-1515-4515-8515-151515151515',
+      ':SLUG: rec-accepted',
       ':RESULT: pass',
       `:CRITERIA_SHA256: ${computeCriteriaSha256(criteria)}`,
       ':RECORDED_AT: 2026-12-20T10:00:00Z',

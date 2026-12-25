@@ -40,7 +40,7 @@ const VALID_TASKS_ORG = [
   ':FILES: src/one.ts',
   ':END:',
   'First task.',
-  '*** Acceptance Criteria',
+  '*** Criteria',
   'First passes.',
   '',
   '* TODO Leaf 2',
@@ -50,7 +50,7 @@ const VALID_TASKS_ORG = [
   ':FILES: src/two.ts',
   ':END:',
   'Second task.',
-  '*** Acceptance Criteria',
+  '*** Criteria',
   'Second passes.',
   '',
 ].join('\n');

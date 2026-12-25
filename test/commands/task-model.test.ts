@@ -39,7 +39,7 @@ const leafTaskLines = [
   ':PROPERTIES:',
   ':ID: leaf-task',
   ':END:',
-  '*** Acceptance Criteria',
+  '*** Criteria',
   '- Leaf work complete',
 ];
 
@@ -53,7 +53,7 @@ const decisionTaskLines = [
   ':BRANCH_single-format: leaf-task',
   ':END:',
   'Keep dual format or switch to single format?',
-  '*** Acceptance Criteria',
+  '*** Criteria',
   '- Format chosen',
 ];
 

@@ -112,7 +112,7 @@ describe('Emacs Org host adapter integration', () => {
       ':ID: t1',
       ':END:',
       'Baseline task.',
-      '*** Acceptance Criteria',
+      '*** Criteria',
       'Baseline criteria.',
       '',
     ].join('\n');

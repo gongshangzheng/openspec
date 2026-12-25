@@ -4,6 +4,15 @@ import {
   resolveOrgTaskDependencyValue,
 } from '../org-task-dependencies.js';
 import { orgTaskPosition } from '../org-task-identity.js';
+import {
+  ORG_TASK_CRITERIA_SECTION,
+  ORG_TASK_EVIDENCES_SECTION,
+  parseCriterionEntry,
+  parseEvidenceEntry,
+  parseOrgTaskEntryProperties,
+  type OrgTaskCriterion,
+  type OrgTaskEvidenceMaterial,
+} from './org-task-criterion.js';
 import { OrgDocument, type Heading } from './org-structure.js';
 
 export const ORG_TASK_MODEL_DIRECTIVE = 'TSPEC_TASK_MODEL';
@@ -85,7 +94,9 @@ export interface OrgTask {
   line: number;
   description: string;
   criteria: string;
+  criteriaEntries: OrgTaskCriterion[];
   evidence?: string;
+  evidenceEntries: OrgTaskEvidenceMaterial[];
   cancellation?: string;
   custom: Array<{ title: string; content: string }>;
 }
@@ -744,16 +755,18 @@ export const ORG_TASK_HISTORICAL_EVIDENCE = 'Historical Evidence';
 export const ORG_TASK_CANCELLATION = 'Cancellation';
 
 const SPECIAL_SECTIONS = new Map<string, Exclude<OrgTaskSectionKind, 'custom'>>([
-  ['Acceptance Criteria', 'criteria'],
-  ['Evidence', 'evidence'],
+  [ORG_TASK_CRITERIA_SECTION, 'criteria'],
+  [ORG_TASK_EVIDENCES_SECTION, 'evidence'],
   [ORG_TASK_CANCELLATION, 'cancellation'],
 ]);
 
 const LEGACY_SECTION_DIAGNOSTICS = new Map<string, string>([
   ['Description', 'use direct body prose after the task properties instead'],
   ['描述', 'use direct body prose after the task properties instead'],
-  ['验收标准', "use 'Acceptance Criteria' instead"],
-  ['验收结果', "use 'Evidence' instead"],
+  ['Acceptance Criteria', "use the direct 'Criteria' container instead"],
+  ['Evidence', "use the direct 'Evidences' container instead"],
+  ['验收标准', "use the direct 'Criteria' container instead"],
+  ['验收结果', "use the direct 'Evidences' container instead"],
 ]);
 
 export function isReservedOrgTaskSectionTitle(title: string): boolean {
@@ -794,6 +807,52 @@ function collectSubheadings(
     out.push({ line: h.index, level: h.level, title: h.title });
     collectSubheadings(h.children, out);
   }
+}
+
+function parseEntryDrawer(
+  doc: OrgDocument,
+  heading: Heading,
+  headingEnd: number,
+  sourcePath: string
+): {
+  properties: Map<string, { value: string; line: number }>;
+  bodyStartLine: number;
+} {
+  let start = heading.index + 1;
+  const drawerStart = start;
+  const properties = new Map<string, { value: string; line: number }>();
+  if (
+    start >= headingEnd ||
+    !/^\s*:PROPERTIES:\s*$/i.test(doc.visible[start])
+  ) {
+    throw new OrgTaskParseError(sourcePath, heading.index + 1, `entry '${heading.title}' is missing a PROPERTIES drawer`);
+  }
+  start += 1;
+  while (start < headingEnd && !/^\s*:END:\s*$/i.test(doc.visible[start])) {
+    const property = /^\s*:([\w_-]+):[ \t]*(.*)$/.exec(doc.visible[start]);
+    if (!property) {
+      throw new OrgTaskParseError(
+        sourcePath,
+        start + 1,
+        `invalid PROPERTIES drawer in entry '${heading.title}': only single-line properties are allowed`
+      );
+    }
+    const key = property[1].toUpperCase();
+    if (properties.has(key)) {
+      throw new OrgTaskParseError(
+        sourcePath,
+        start + 1,
+        `duplicate :${key}: declaration in entry '${heading.title}' (first defined at line ${properties.get(key)!.line + 1})`
+      );
+    }
+    properties.set(key, { value: property[2].trim(), line: start });
+    start += 1;
+  }
+  if (start >= headingEnd) {
+    throw new OrgTaskParseError(sourcePath, heading.index + 1, `unclosed PROPERTIES drawer in entry '${heading.title}'`);
+  }
+  void drawerStart;
+  return { properties, bodyStartLine: start + 1 };
 }
 
 function assertNoNestedTasks(
@@ -845,6 +904,7 @@ export function parseOrgTasksDocument(
 
   const taskById = new Map<string, OrgTask>();
   const tasks: OrgTaskStructure[] = [];
+  const entryIdById = new Map<string, { slug: string; line: number }>();
 
   function readTaskBody(heading: Heading) {
     const directEnd = clampEnd(heading.children[0]?.index ?? heading.end);
@@ -952,7 +1012,9 @@ export function parseOrgTasksDocument(
         line,
         description: readOrgTaskDirectBody(lines, { startLine: start, endLine: directEnd }),
         criteria: '',
+        criteriaEntries: [],
         custom: [],
+        evidenceEntries: [],
       };
 
       const sections: OrgTaskSectionSpan[] = [];
@@ -981,6 +1043,20 @@ export function parseOrgTasksDocument(
           assertNoNestedTasks(child.children, sourcePath, id, line, { title: child.title, line: childLine }, taskPattern, taskModel);
         }
 
+        if (kind === 'criteria' || kind === 'evidence') {
+          const childEnd = clampEnd(child.end);
+          if (
+            child.index + 1 < childEnd &&
+            /^\s*:PROPERTIES:\s*$/i.test(doc.visible[child.index + 1])
+          ) {
+            throw new OrgTaskParseError(
+              sourcePath,
+              childLine,
+              `container '${child.title}' in task ${id} must not have a PROPERTIES drawer`
+            );
+          }
+        }
+
         if (kind === 'criteria') {
           if (seenCriteriaLine !== undefined) {
             throw new OrgTaskParseError(
@@ -990,6 +1066,46 @@ export function parseOrgTasksDocument(
             );
           }
           seenCriteriaLine = childLine;
+          const criteriaBySlug = new Map<string, number>();
+          for (const entryHeading of child.children) {
+            const entryLine = entryHeading.index + 1;
+            if (taskPattern.exec(entryHeading.title)) {
+              throw new OrgTaskParseError(
+                sourcePath,
+                entryLine,
+                `task heading inside Criteria of task ${id} is not allowed; Criteria contains only criterion entries`
+              );
+            }
+            const { title, tags } = parseOrgHeadlineTags(entryHeading.title, sourcePath, entryLine);
+            if (tags.length > 0) {
+              throw new OrgTaskParseError(sourcePath, entryLine, `Criterion '${title}' must not have headline tags`);
+            }
+            const drawer = parseEntryDrawer(doc, entryHeading, clampEnd(entryHeading.end), sourcePath);
+            const entry = parseOrgTaskEntryProperties(sourcePath, entryLine, drawer.properties, title);
+            const previousEntry = entryIdById.get(entry.id);
+            if (previousEntry) {
+              throw new OrgTaskParseError(
+                sourcePath,
+                entryLine,
+                `duplicate entry ID ${entry.id} (first defined at line ${previousEntry.line})`
+              );
+            }
+            entryIdById.set(entry.id, { slug: entry.slug, line: entryLine });
+            if (criteriaBySlug.has(entry.slug)) {
+              throw new OrgTaskParseError(
+                sourcePath,
+                entryLine,
+                `duplicate Criterion slug '${entry.slug}' in task ${id} (first defined at line ${criteriaBySlug.get(entry.slug)})`
+              );
+            }
+            criteriaBySlug.set(entry.slug, entryLine);
+            const body = lines
+              .slice(drawer.bodyStartLine, clampEnd(entryHeading.end))
+              .map((entryLine2) => entryLine2.raw)
+              .join('')
+              .trim();
+            task.criteriaEntries.push({ ...parseCriterionEntry(entry, body, sourcePath), line: entryLine });
+          }
           task.criteria = rawBody(child).trim();
         } else if (kind === 'evidence') {
           if (seenEvidenceLine !== undefined) {
@@ -1000,6 +1116,46 @@ export function parseOrgTasksDocument(
             );
           }
           seenEvidenceLine = childLine;
+          const evidenceBySlug = new Map<string, number>();
+          for (const entryHeading of child.children) {
+            const entryLine = entryHeading.index + 1;
+            if (taskPattern.exec(entryHeading.title)) {
+              throw new OrgTaskParseError(
+                sourcePath,
+                entryLine,
+                `task heading inside Evidences of task ${id} is not allowed; Evidences contains only material entries`
+              );
+            }
+            const { title, tags } = parseOrgHeadlineTags(entryHeading.title, sourcePath, entryLine);
+            if (tags.length > 0) {
+              throw new OrgTaskParseError(sourcePath, entryLine, `Evidence material '${title}' must not have headline tags`);
+            }
+            const drawer = parseEntryDrawer(doc, entryHeading, clampEnd(entryHeading.end), sourcePath);
+            const entry = parseOrgTaskEntryProperties(sourcePath, entryLine, drawer.properties, title);
+            const previousEntry = entryIdById.get(entry.id);
+            if (previousEntry) {
+              throw new OrgTaskParseError(
+                sourcePath,
+                entryLine,
+                `duplicate entry ID ${entry.id} (first defined at line ${previousEntry.line})`
+              );
+            }
+            entryIdById.set(entry.id, { slug: entry.slug, line: entryLine });
+            if (evidenceBySlug.has(entry.slug)) {
+              throw new OrgTaskParseError(
+                sourcePath,
+                entryLine,
+                `duplicate Evidence slug '${entry.slug}' in task ${id} (first defined at line ${evidenceBySlug.get(entry.slug)})`
+              );
+            }
+            evidenceBySlug.set(entry.slug, entryLine);
+            const body = lines
+              .slice(drawer.bodyStartLine, clampEnd(entryHeading.end))
+              .map((entryLine2) => entryLine2.raw)
+              .join('')
+              .trim();
+            task.evidenceEntries.push({ ...parseEvidenceEntry(entry, body, sourcePath), line: entryLine });
+          }
           task.evidence = rawBody(child);
         } else if (kind === 'cancellation') {
           if (task.cancellation !== undefined) {

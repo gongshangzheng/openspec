@@ -10,6 +10,11 @@
 更新 Design 模板、Instruction 与引用为 ~Approach~，保留 Context、架构、风险和状态机引用边界。
 ** Criteria
 *** 方案章节命名一致性
+:PROPERTIES:
+:ID: 6c5c6680-230f-5b9b-9412-d8635ff202eb
+:SLUG: entry
+:VERIFIER: intelligence
+:END:
 覆盖 Scenario: Approach 与模板引用一致、Scenario: 状态机不在 Design 复制；模板与安装版指令检查不再出现旧方案标题。
 * TODO 分层 Spec 审阅指引
 :PROPERTIES:
@@ -19,8 +24,18 @@
 保持普通 ~instructions specs~ 短输出，新增 ~instructions specs.review --content~ 按需展开审阅写法；235 拥有命令发现实装。
 ** Criteria
 *** 场景和状态机对照
+:PROPERTIES:
+:ID: ee2e9c22-84f5-5bee-bb8b-f51ede301de5
+:SLUG: entry-2
+:VERIFIER: intelligence
+:END:
 验证 ~Scenario: 同一申请的场景与状态转换分开说明~，核对审阅正文包含状态不变与守卫通过两例，普通指引不展开示例，模板不要求逐场景建图。
 *** 审阅指引按需展开
+:PROPERTIES:
+:ID: fdc9a1d8-7265-552e-84a4-35afd336fda0
+:SLUG: entry-3
+:VERIFIER: intelligence
+:END:
 覆盖 Scenario: 普通指引保持短输出、Scenario: 审阅指引按需展开；目标安装版命令可用后补安装验收证据。
 * TODO 落盘暂存发布完整样例
 :PROPERTIES:
@@ -30,4 +45,9 @@
 维护 ~samples/staging-release-authorization/~，用工具生成身份和 slug，保持授权字段引用唯一权威契约。
 ** Criteria
 *** 暂存发布样例的完整性
+:PROPERTIES:
+:ID: 65b96d82-fbc8-5815-808d-c10972074560
+:SLUG: entry-4
+:VERIFIER: intelligence
+:END:
 覆盖 Scenario: 暂存发布示例完整可读、Scenario: 报告链接不构成验收门禁；主代理审阅确认样例不重定义授权字段。

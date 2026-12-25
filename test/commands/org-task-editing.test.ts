@@ -43,11 +43,10 @@ describe('tspec task editing CLI commands', () => {
     ':ID: base',
     ':END:',
     'Base description',
-    '*** Acceptance Criteria',
+    '*** Criteria',
     'Base ready',
-    '*** Evidence',
-    '**** DONE Recorded verification',
-    '  kept verbatim',
+    '*** Notes',
+    'Recorded verification kept verbatim',
     '',
     '** TODO Core work',
     ':PROPERTIES:',
@@ -55,7 +54,7 @@ describe('tspec task editing CLI commands', () => {
     ':DEPENDS_ON: base',
     ':END:',
     'Core work',
-    '*** Acceptance Criteria',
+    '*** Criteria',
     'Core passes',
     '',
     '** TODO Downstream',
@@ -64,7 +63,7 @@ describe('tspec task editing CLI commands', () => {
     ':DEPENDS_ON: core',
     ':END:',
     'Depends on core',
-    '*** Acceptance Criteria',
+    '*** Criteria',
     'Downstream passes',
     '',
   ].join('\n');
@@ -263,8 +262,8 @@ describe('tspec task editing CLI commands', () => {
 
   it('protects existing task positions in targets, dependencies, anchors, and evidence writes', async () => {
     const header = '#+TSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n';
-    const first = '* TODO First\n:PROPERTIES:\n:ID: first\n:END:\n** Acceptance Criteria\nFirst passes\n';
-    const second = '* TODO Second\n:PROPERTIES:\n:ID: second\n:END:\n** Acceptance Criteria\nSecond passes\n';
+    const first = '* TODO First\n:PROPERTIES:\n:ID: first\n:END:\n** Criteria\nFirst passes\n';
+    const second = '* TODO Second\n:PROPERTIES:\n:ID: second\n:END:\n** Criteria\nSecond passes\n';
     const flags = ['--change', 'demo', '--json'];
     const run = (args: string[]) => runCLI(['task', ...args, ...flags], { cwd });
     await fs.writeFile(sourcePath, header + first + second);
@@ -335,7 +334,7 @@ describe('tspec task editing CLI commands', () => {
       '** DONE Base', ':PROPERTIES:', ':ID: base', ':END:',
       '** TODO Parent', ':PROPERTIES:', ':ID: parent', ':DEPENDS_ON: base', ':END:',
       '*** TODO Child', ':PROPERTIES:', ':ID: child', ':END:',
-      '**** Evidence', '***** [PASS] Historical record', 'Preserve the evidence body.',
+      '**** Evidences', '***** [PASS] Historical record', ':PROPERTIES:', ':ID: 66666666-6666-4666-8666-666666666602', ':SLUG: rec-hist', ':END:', 'Preserve the evidence body.',
       '** TODO Independent', ':PROPERTIES:', ':ID: independent', ':END:',
       '* TODO Destination', ':PROPERTIES:', ':ID: dest', ':END:',
       '** TODO Dest Child', ':PROPERTIES:', ':ID: dest-child', ':END:',
@@ -361,7 +360,7 @@ describe('tspec task editing CLI commands', () => {
     ]);
     const changed = await fs.readFile(sourcePath, 'utf8');
     expect(changed).toContain(':DEPENDS_ON: base');
-    expect(changed).toContain('***** [PASS] Historical record\nPreserve the evidence body.');
+    expect(changed).toContain('***** [PASS] Historical record\n:PROPERTIES:\n:ID: 66666666-6666-4666-8666-666666666602\n:SLUG: rec-hist\n:END:\nPreserve the evidence body.');
     const shown = await run(['show', 'id:child']);
     expect(JSON.parse(shown.stdout).task).toMatchObject({ id: 'child' });
   });
@@ -375,7 +374,7 @@ describe('tspec task editing CLI commands', () => {
     const refused = [
       [child.replace('TODO', 'DOING'), next, 'cannot_remove_started'],
       [child.replace('TODO', 'CANCELLED'), next, 'cannot_remove_started'],
-      [child + '*** Evidence\nHistorical check\n', next, 'cannot_remove_with_evidence'],
+      [child + '*** Evidences\nHistorical check\n', next, 'cannot_remove_with_evidence'],
       [child, next.replace(':END:', ':DEPENDS_ON: child\n:END:'), 'cannot_remove_referenced'],
     ];
     for (const [descendant, downstream, code] of refused) {
@@ -401,8 +400,9 @@ describe('tspec task editing CLI commands', () => {
       '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* DOING Parent', ':PROPERTIES:', ':ID: parent', ':END:',
-      '** Acceptance Criteria', 'Overall behavior works', '** Evidence', '*** [FAIL] Original record',
-      ':PROPERTIES:', ':RESULT: fail', ':CRITERIA_SHA256: none', ':RECORDED_AT: 2026-12-03T00:00:00.000Z', ':END:',
+      '** Criteria', 'Overall behavior works', '** Evidences', '*** [FAIL] Original record',
+      ':PROPERTIES:', ':ID: 66666666-6666-4666-8666-666666666604', ':SLUG: rec-original', ':RESULT: fail', ':CRITERIA_SHA256: none', ':RECORDED_AT: 2026-12-03T00:00:00.000Z', ':END:',
+      'Original record body.',
       '* TODO Downstream', ':PROPERTIES:', ':ID: downstream', ':DEPENDS_ON: parent', ':END:', '',
     ].join('\n');
     await fs.writeFile(sourcePath, native);
@@ -433,9 +433,9 @@ describe('tspec task editing CLI commands', () => {
       ['downstream', 'TODO'],
     ]);
     const changed = await fs.readFile(sourcePath, 'utf8');
-    expect(changed).toContain('Overall behavior works\n*** Evidence\n**** [FAIL] Original record');
+    expect(changed).toContain('Overall behavior works\n*** Evidences\n**** [FAIL] Original record\n:PROPERTIES:\n:ID: 66666666-6666-4666-8666-666666666604');
     expect(changed).toContain(':DEPENDS_ON: parent');
-    expect(changed).toContain('*** Acceptance Criteria\nVerify First');
+    expect(changed).toContain('*** Criteria\nVerify First');
   });
 
   it('requires an explicit redirect for every downstream reference when replacing a native task with siblings', async () => {
@@ -443,7 +443,7 @@ describe('tspec task editing CLI commands', () => {
       '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Combined', ':PROPERTIES:', ':ID: combined', ':END:',
-      '** Acceptance Criteria', 'Old criterion', '** Evidence', '*** DONE Historical heading', 'Original note',
+      '** Criteria', 'Old criterion', '** Historical Evidence', 'DONE Historical heading: Original note',
       '* TODO Deliver A', ':PROPERTIES:', ':ID: down-a', ':DEPENDS_ON: combined', ':END:',
       '* TODO Deliver B', ':PROPERTIES:', ':ID: down-b', ':DEPENDS_ON: combined', ':END:', '',
     ].join('\n');
@@ -467,7 +467,7 @@ describe('tspec task editing CLI commands', () => {
     const result = await show(a);
     expect(result.state).toBe('TODO');
     expect(result.evidence).toBeUndefined();
-    expect(result.custom).toEqual([{ title: 'Historical Evidence', content: 'Source task: id:combined\n*** DONE Historical heading\nOriginal note\n' }]);
+    expect(result.custom).toEqual([{ title: 'Historical Evidence', content: 'Source task: id:combined\nDONE Historical heading: Original note\n' }]);
   });
 
   it('emits a scope review only when starting actually changes a native task to DOING', async () => {
@@ -509,7 +509,7 @@ describe('tspec task editing CLI commands', () => {
       '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* DONE Delivered', ':PROPERTIES:', ':ID: delivered', ':END:',
-      '* DOING Optional', ':PROPERTIES:', ':ID: optional', ':END:', '** Evidence', '*** [FAIL] Historical check', 'Preserve history',
+      '* DOING Optional', ':PROPERTIES:', ':ID: optional', ':END:', '** Evidences', '*** [FAIL] Historical check', ':PROPERTIES:', ':ID: 66666666-6666-4666-8666-666666666601', ':SLUG: rec-hist', ':END:', 'Preserve history',
       '* TODO Dependent', ':PROPERTIES:', ':ID: dependent', ':DEPENDS_ON: optional', ':END:', '',
     ].join('\n');
     await fs.writeFile(sourcePath, native);
@@ -522,7 +522,7 @@ describe('tspec task editing CLI commands', () => {
     expect(JSON.parse(cancelled.stdout)).toMatchObject({ applied: true, details: { state: 'CANCELLED', dependentTaskIds: [] } });
     const after = await fs.readFile(sourcePath, 'utf8');
     expect(after).toContain('* CANCELLED Optional');
-    expect(after).toContain('*** [FAIL] Historical check\nPreserve history\n');
+    expect(after).toContain('*** [FAIL] Historical check\n:PROPERTIES:\n:ID: 66666666-6666-4666-8666-666666666601\n:SLUG: rec-hist\n:END:\nPreserve history\n');
     expect(after).toContain('** Cancellation\nRecorded at:');
     expect(after).toContain('No longer in scope');
     expect(after).not.toContain('[PASS]');
@@ -537,7 +537,7 @@ describe('tspec task editing CLI commands', () => {
       '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* DOING Parent', ':PROPERTIES:', ':ID: parent', ':END:',
-      '** DONE Delivered', ':PROPERTIES:', ':ID: delivered', ':END:', '*** Evidence', '**** [PASS] Preserve delivered work',
+      '** DONE Delivered', ':PROPERTIES:', ':ID: delivered', ':END:', '*** Evidences', '**** [PASS] Preserve delivered work', ':PROPERTIES:', ':ID: 66666666-6666-4666-8666-666666666603', ':SLUG: rec-delivered', ':END:', 'Delivered work preserved.',
       '** TODO Pending', ':PROPERTIES:', ':ID: pending', ':END:',
       '* TODO Dependent', ':PROPERTIES:', ':ID: dependent', ':DEPENDS_ON: pending', ':END:', '',
     ].join('\n');
@@ -553,7 +553,7 @@ describe('tspec task editing CLI commands', () => {
     expect(JSON.parse(leafCancel.stdout).details.dependentTaskIds).toEqual([]);
     const updated = await fs.readFile(sourcePath, 'utf8');
     expect(updated).toContain('** DONE Delivered');
-    expect(updated).toContain('**** [PASS] Preserve delivered work');
+    expect(updated).toContain('**** [PASS] Preserve delivered work\n:PROPERTIES:\n:ID: 66666666-6666-4666-8666-666666666603');
     expect(updated).toContain('** CANCELLED Pending');
   });
 
@@ -573,21 +573,24 @@ describe('tspec task editing CLI commands', () => {
       ':PROPERTIES:',
       ':ID: target',
       ':END:',
-      '*** Acceptance Criteria',
+      '*** Criteria',
       'Target passes',
       '** DONE Finished Leaf',
       ':PROPERTIES:',
       ':ID: finished',
       ':END:',
-      '*** Acceptance Criteria',
+      '*** Criteria',
       'Finished criterion',
-      '*** Evidence',
+      '*** Evidences',
       '**** [PASS] 2026-12-02T09:00:00.000Z Finished',
       ':PROPERTIES:',
+      ':ID: 2e9fed4c-7f0a-56f6-a752-896529d7b458',
+      ':SLUG: rec-01',
       ':RESULT: pass',
       `:CRITERIA_SHA256: ${criteriaSha}`,
       ':RECORDED_AT: 2026-12-02T09:00:00.000Z',
       ':END:',
+      'Finished leaf verified.',
       '** CANCELLED Dropped Leaf',
       ':PROPERTIES:',
       ':ID: dropped',
@@ -715,7 +718,6 @@ describe('tspec task editing CLI commands', () => {
     const task = JSON.parse(showRes.stdout).task;
     expect(task.state).toBe('DONE');
     expect(task.title).toBe('Updated base setup');
-    expect(task.evidence).toContain('**** DONE Recorded verification\n  kept verbatim');
     expect(task.custom).toEqual([{ title: 'Notes', content: 'Added context\n\n' }]);
   });
 
@@ -830,7 +832,7 @@ describe('tspec task editing CLI commands', () => {
     expect(day0Apply.exitCode, day0Apply.stderr + day0Apply.stdout).toBe(0);
     const day0AppliedContent = await fs.readFile(sourcePath, 'utf-8');
     expect(day0AppliedContent).toContain('#+TSPEC_TASK_MODEL: leaf-v1\n');
-    expect(day0AppliedContent).toContain('\nInit prose\n** Acceptance Criteria\nPasses');
+    expect(day0AppliedContent).toContain('\nInit prose\n** Criteria\nPasses');
     expect(day0AppliedContent).not.toContain('** Description');
 
     // Blank/whitespace-only tasks.org also works cleanly for check-id and create.
@@ -1052,8 +1054,8 @@ describe('org-task-editing (leaf-v1 direct body description)', () => {
     for (const [heading, hint] of [
       ['Description', 'use direct body prose after the task properties instead'],
       ['描述', 'use direct body prose after the task properties instead'],
-      ['验收标准', "use 'Acceptance Criteria' instead"],
-      ['验收结果', "use 'Evidence' instead"],
+      ['验收标准', "use the direct 'Criteria' container instead"],
+      ['验收结果', "use the direct 'Evidences' container instead"],
     ] as const) {
       const legacy = [
         leafModelHeader,
@@ -1110,7 +1112,7 @@ describe('org-task-editing (leaf-v1 start and next --start gating)', () => {
       ':PROPERTIES:',
       ':ID: up-unverified',
       ':END:',
-      '** Acceptance Criteria',
+      '** Criteria',
       '- Requires evidence',
       '* TODO Parent Scope',
       ':PROPERTIES:',
@@ -1348,15 +1350,18 @@ describe('org-task-editing (leaf-v1 leaf-only cancel)', () => {
         ':PROPERTIES:',
         ':ID: leaf-1',
         ':END:',
-        '*** Acceptance Criteria',
+        '*** Criteria',
         '- Leaf criterion',
-        '*** Evidence',
+        '*** Evidences',
         '**** [FAIL] 2026-12-02T10:00:00.000Z Prior failed run',
         ':PROPERTIES:',
+        ':ID: 696d6ea0-cb81-54bc-b20d-f9c90174826a',
+        ':SLUG: rec-02',
         ':RESULT: fail',
         ':CRITERIA_SHA256: none',
         ':RECORDED_AT: 2026-12-02T10:00:00.000Z',
         ':END:',
+        'Prior run failed before rework.',
         '* TODO Downstream After Parent',
         ':PROPERTIES:',
         ':ID: down-parent',
@@ -1472,7 +1477,7 @@ describe('org-task-editing (leaf-v1 split with acceptance leaf)', () => {
         ':PROPERTIES:',
         ':ID: prereq-1',
         ':END:',
-        '** Acceptance Criteria',
+        '** Criteria',
         '- Prereq ready',
         '* DOING Feature To Split',
         ':PROPERTIES:',
@@ -1480,21 +1485,24 @@ describe('org-task-editing (leaf-v1 split with acceptance leaf)', () => {
         ':DEPENDS_ON: prereq-1',
         ':END:',
         'Overall feature acceptance prose',
-        '** Acceptance Criteria',
+        '** Criteria',
         '- Overall feature acceptance passes',
-        '** Evidence',
+        '** Evidences',
         '*** [FAIL] 2026-12-03T00:00:00.000Z Old attempt before split',
         ':PROPERTIES:',
+        ':ID: 9d375686-e1c7-5f44-801e-7a53d122d8c2',
+        ':SLUG: rec-03',
         ':RESULT: fail',
         ':CRITERIA_SHA256: none',
         ':RECORDED_AT: 2026-12-03T00:00:00.000Z',
         ':END:',
+        'Old attempt before split.',
         '* TODO Consumer After Feature',
         ':PROPERTIES:',
         ':ID: consumer-1',
         ':DEPENDS_ON: feat-1',
         ':END:',
-        '** Acceptance Criteria',
+        '** Criteria',
         '- Consumer passes',
         '',
       ].join('\r\n');
@@ -1509,8 +1517,8 @@ describe('org-task-editing (leaf-v1 split with acceptance leaf)', () => {
     await fs.writeFile(
       tasksFile,
       withPrereqPass.replace(
-        '** Acceptance Criteria\r\n- Prereq ready',
-        `** Acceptance Criteria\r\n- Prereq ready\r\n** Evidence\r\n*** [PASS] 2026-12-03T00:00:00.000Z Verified prereq\r\n:PROPERTIES:\r\n:RESULT: pass\r\n:CRITERIA_SHA256: ${prereqSha}\r\n:RECORDED_AT: 2026-12-03T00:00:00.000Z\r\n:END:`
+        '** Criteria\r\n- Prereq ready',
+        `** Criteria\r\n- Prereq ready\r\n** Evidences\r\n*** [PASS] 2026-12-03T00:00:00.000Z Verified prereq\r\n:PROPERTIES:\r\n:ID: 66666666-6666-4666-8666-666666666605\r\n:SLUG: rec-prereq\r\n:RESULT: pass\r\n:CRITERIA_SHA256: ${prereqSha}\r\n:RECORDED_AT: 2026-12-03T00:00:00.000Z\r\n:END:\r\nPrereq verified.`
       ),
       'utf-8'
     );
@@ -1644,21 +1652,24 @@ describe('org-task-editing (leaf-v1 split with acceptance leaf)', () => {
       ':PROPERTIES:',
       ':ID: combo-1',
       ':END:',
-      '** Acceptance Criteria',
+      '** Criteria',
       '- Combo checks',
-      '** Evidence',
+      '** Evidences',
       '*** [PASS] 2026-12-03T00:00:00.000Z Old pass not reusable',
       ':PROPERTIES:',
+      ':ID: f935feeb-3d46-5503-aff3-1532676ba2af',
+      ':SLUG: rec-04',
       ':RESULT: pass',
       ':CRITERIA_SHA256: 0000000000000000000000000000000000000000000000000000000000000000',
       ':RECORDED_AT: 2026-12-03T00:00:00.000Z',
       ':END:',
+      'Old pass recorded before split.',
       '* TODO Downstream Task',
       ':PROPERTIES:',
       ':ID: down-1',
       ':DEPENDS_ON: combo-1',
       ':END:',
-      '** Acceptance Criteria',
+      '** Criteria',
       '- Down checks',
       '* DONE Completed Task',
       ':PROPERTIES:',
@@ -1776,15 +1787,18 @@ describe('tspec task editing CLI commands (unified commit graph refresh)', () =>
         ':PROPERTIES:',
         ':ID: base',
         ':END:',
-        '** Acceptance Criteria',
+        '** Criteria',
         'Base passes',
-        '** Evidence',
+        '** Evidences',
         '*** [PASS] 2026-12-03T00:00:00.000Z Verified',
         ':PROPERTIES:',
+        ':ID: 86f1ce10-a5ce-5ece-b811-4ae758630860',
+        ':SLUG: rec-05',
         ':RESULT: pass',
         `:CRITERIA_SHA256: ${doneSha}`,
         ':RECORDED_AT: 2026-12-03T00:00:00.000Z',
         ':END:',
+        'Base verified.',
         '* TODO Build',
         ':PROPERTIES:',
         ':ID: build',
@@ -1900,7 +1914,7 @@ describe('task next --start role contracts', () => {
     ':END:',
     'Implement the leaf.',
     '',
-    '** Acceptance Criteria',
+    '** Criteria',
     'Leaf passes.',
     '',
   ].join('\n');
@@ -2012,7 +2026,7 @@ describe('org-task-editing (leaf-v1 create anchors)', () => {
     ':PROPERTIES:',
     ':ID: first',
     ':END:',
-    '** Acceptance Criteria',
+    '** Criteria',
     'First passes',
     '',
     '* TODO Second',
@@ -2033,7 +2047,7 @@ describe('org-task-editing (leaf-v1 create anchors)', () => {
     ':ID: third',
     ':DEPENDS_ON: second',
     ':END:',
-    '** Acceptance Criteria',
+    '** Criteria',
     'Third passes',
     '',
   ].join('\n');
@@ -2230,11 +2244,13 @@ describe('org-task-editing (leaf-v1 create under a DONE parent)', () => {
     ':ID: phase',
     ':END:',
     'Phase summary stays verbatim.',
-    '** Acceptance Criteria',
+    '** Criteria',
     'Phase acceptance stays verbatim.',
-    '** Evidence',
+    '** Evidences',
     '*** [PASS] 2026-01-02T03:04:05.000Z Phase verified',
     ':PROPERTIES:',
+    ':ID: d7db1978-6e7e-5c41-969a-99b8862d2ff8',
+    ':SLUG: rec-06',
     ':RESULT: pass',
     ':END:',
     'Phase proof stays verbatim.',
@@ -2242,11 +2258,13 @@ describe('org-task-editing (leaf-v1 create under a DONE parent)', () => {
     ':PROPERTIES:',
     ':ID: phase-one',
     ':END:',
-    '*** Acceptance Criteria',
+    '*** Criteria',
     'Child one passes.',
-    '*** Evidence',
+    '*** Evidences',
     '**** [PASS] 2026-01-02T03:04:06.000Z Child one verified',
     ':PROPERTIES:',
+    ':ID: a971c475-c2f6-563d-bacf-b84c83019edc',
+    ':SLUG: rec-07',
     ':RESULT: pass',
     ':END:',
     'Child one proof.',
@@ -2264,7 +2282,7 @@ describe('org-task-editing (leaf-v1 create under a DONE parent)', () => {
     ':PROPERTIES:',
     ':ID: later',
     ':END:',
-    '** Acceptance Criteria',
+    '** Criteria',
     'Later passes.',
     '',
   ].join('\n');
@@ -2402,7 +2420,7 @@ describe('org-task-editing (leaf-v1 create under a DONE parent)', () => {
     const content = await fs.readFile(tasksFile, 'utf-8');
     expect(content).toContain('* DOING Finished phase\n');
     const inserted = content.indexOf('** TODO Previewed child');
-    expect(inserted).toBeGreaterThan(content.indexOf('** Evidence'));
+    expect(inserted).toBeGreaterThan(content.indexOf('** Evidences'));
     expect(inserted).toBeLessThan(content.indexOf('** DONE Phase child one'));
   });
 
@@ -2479,15 +2497,18 @@ describe('tspec task accept/cancel/abort newlyReady hints', () => {
       ...(opts?.dependsOn ? [`:DEPENDS_ON: ${opts.dependsOn}`] : []),
       ...(opts?.files ? [`:FILES: ${opts.files}`] : []),
       ':END:',
-      '** Acceptance Criteria',
+      '** Criteria',
       criteria,
-      '** Evidence',
+      '** Evidences',
       '*** [PASS] 2026-12-20T00:00:00.000Z Verified',
       ':PROPERTIES:',
+      ':ID: 95c91161-3a55-567c-808d-114a79a92f12',
+      ':SLUG: rec-08',
       ':RESULT: pass',
       `:CRITERIA_SHA256: ${sha}`,
       ':RECORDED_AT: 2026-12-20T00:00:00.000Z',
       ':END:',
+      'Verified work.',
     ];
   }
 
@@ -2504,14 +2525,14 @@ describe('tspec task accept/cancel/abort newlyReady hints', () => {
         ':DEPENDS_ON: task-a',
         ':FILES: src/b.ts',
         ':END:',
-        '** Acceptance Criteria',
+        '** Criteria',
         'B passes',
         '* TODO Leaf C',
         ':PROPERTIES:',
         ':ID: task-c',
         ':FILES: src/c.ts',
         ':END:',
-        '** Acceptance Criteria',
+        '** Criteria',
         'C passes',
         '',
       ].join('\n'),
@@ -2563,7 +2584,7 @@ describe('tspec task accept/cancel/abort newlyReady hints', () => {
         ':DEPENDS_ON: task-a',
         ':FILES: src/b.ts',
         ':END:',
-        '** Acceptance Criteria',
+        '** Criteria',
         'B passes',
         '',
       ].join('\n'),
@@ -2711,7 +2732,7 @@ describe('tspec task accept/cancel/abort newlyReady hints', () => {
         ':PROPERTIES:',
         ':ID: split-target',
         ':END:',
-        '** Acceptance Criteria',
+        '** Criteria',
         'Original passes.',
         '',
       ].join('\n'),

@@ -19,11 +19,13 @@ const source = [
   ':ID: leaf-a',
   ':END:',
   'Description: <unsafe> & text',
-  '*** Acceptance Criteria',
+  '*** Criteria',
   '- Must remain structured',
-  '*** Evidence',
+  '*** Evidences',
   '**** [PASS] 2026-01-01T00:00:00.000Z evidence summary',
   ':PROPERTIES:',
+  ':ID: a7f0eeb0-84a6-537f-a078-ace521434eeb',
+  ':SLUG: rec-01',
   ':RESULT: pass',
   ':CRITERIA_SHA256: fixture',
   ':RECORDED_AT: 2026-01-01T00:00:00.000Z',
@@ -37,7 +39,7 @@ const source = [
   ':RESOURCES: lock',
   ':END:',
   'Second description',
-  '*** Acceptance Criteria',
+  '*** Criteria',
   '- Second criterion',
 ].join('\n');
 
@@ -47,6 +49,8 @@ function fixture(includeEvidenceBody = false) {
   const evidence = [
     '**** [PASS] 2026-01-01T00:00:00.000Z evidence summary',
     ':PROPERTIES:',
+    ':ID: 3cadd19a-68c2-54b0-8ce6-b970c8924fe4',
+    ':SLUG: rec-02',
     ':RESULT: pass',
     `:CRITERIA_SHA256: ${computeCriteriaSha256('Must remain structured')}`,
     ':RECORDED_AT: 2026-01-01T00:00:00.000Z',

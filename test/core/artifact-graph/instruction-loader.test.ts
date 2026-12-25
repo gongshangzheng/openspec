@@ -1069,7 +1069,7 @@ rules:
             ':END:',
             'Implement the behavior described in specs.',
             '',
-            '** Acceptance Criteria',
+            '** Criteria',
             'Behavior passes verification.',
             '',
           ].join('\n')
