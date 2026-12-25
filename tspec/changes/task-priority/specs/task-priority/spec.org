@@ -1,0 +1,160 @@
+#+TITLE: task-priority Spec Delta
+
+* Purpose
+
+让作者用同一套词汇声明"先做什么"，并让读取、排序与派发只在明确列出的消费者中遵循该声明；缺省不改变现有顺序，非法值明确诊断并拒绝消费。
+
+* ADDED Requirements
+
+** Requirement: 变更与叶任务使用同一优先级词汇
+
+变更元数据与叶任务的属性抽屉 MAY 声明优先级，取值 MUST 为 ~high~、~normal~ 或 ~low~，比较时按此顺序从先到后。未声明时有效值为 ~normal~。优先级只允许出现在叶任务的抽屉里；父任务声明 MUST 被拒绝。优先级是闭合词汇，不接受数字、大小写别名或其他拼写。
+
+变更级优先级声明在 ~tspec/changes/<change>/.openspec.yaml~ 的顶层 ~priority~ 键；叶级优先级声明在叶任务属性抽屉的 ~:PRIORITY:~ 键。
+
+*** Scenario: 未声明的任务视为 normal
+- *GIVEN* 一个叶任务没有 ~:PRIORITY:~ 键
+- *WHEN* 用户查询候选或波次
+- *THEN* 该任务按 ~normal~ 参与排序
+- *AND* 输出中不出现 ~priority~ 字段
+
+*** Scenario: 父任务不能声明优先级
+- *GIVEN* 一个带子任务的父节点声明了 ~:PRIORITY: high~
+- *WHEN* 用户读取任务
+- *THEN* CLI 报错并指出该行与"只有叶子任务可声明"
+- *AND* 不返回部分结果
+
+*** Scenario: 词汇外取值被拒绝
+- *GIVEN* 叶任务写 ~:PRIORITY: urgent~，或 change 元数据写 ~priority: 1~
+- *WHEN* 用户排序、派发或验证
+- *THEN* 按本 spec 的诊断规则报错，不把该值当作 ~normal~
+- *AND* 不因此把任务或 change 当作正常优先级消费
+
+** Requirement: 叶级优先级决定派发顺序
+
+叶级优先级 SHALL 只影响可执行候选的显示与派发顺序：单项 ~tspec task next~ 在未结束叶任务中先按有效优先级、再按文档位置、最后按稳定 ~orgId~ 选择；~task next --runnable~ 的可开始与可续做列表按同一顺序返回；~--waves~ 以同一顺序访问候选后再按既有互斥规则打包。~task tree~、~task list~ 与 ~tspec graph~ MUST 保持文档顺序，只读取值而不重排。
+
+排序 MUST 确定：同一输入总得到同一顺序，未声明与 ~normal~ 等价；~task next --runnable --start~ 的候选集合不因优先级改变。
+
+*** Scenario: 高优先级任务先于更早的普通任务
+- *GIVEN* 文档中较早的叶任务未声明优先级，较晚的叶任务声明 ~:PRIORITY: high~
+- *WHEN* 用户查询 ~task next~ 或 ~task next --runnable~
+- *THEN* 高优先级任务排在普通任务之前
+- *AND* 普通任务仍是候选，不被跳过
+
+*** Scenario: 同优先级保持文档顺序
+- *GIVEN* 两个叶任务都声明 ~:PRIORITY: high~
+- *WHEN* 用户查询候选
+- *THEN* 位置更早的任务先返回
+- *AND* 位置相同不可能出现，稳定 ~orgId~ 只用于跨快照的确定性破平
+
+*** Scenario: 低优先级让位但仍可见
+- *GIVEN* 一个叶任务声明 ~:PRIORITY: low~，另有未声明优先级的叶任务
+- *WHEN* 用户查询候选
+- *THEN* 低优先级任务排在普通任务之后
+- *AND* 它仍出现在候选或受阻列表中，不因优先级被丢弃
+
+*** Scenario: 波次按优先级访问候选
+- *GIVEN* 一个高优先级任务与一个普通任务写入范围互不冲突，另有一个普通任务与高优先级任务冲突
+- *WHEN* 用户查询 ~--waves~
+- *THEN* 高优先级任务进入首个波次
+- *AND* 与它冲突的任务顺延，未冲突的普通任务按访问顺序加入
+
+*** Scenario: 非候选视图不重排
+- *GIVEN* 叶任务声明了不同的优先级
+- *WHEN* 用户运行 ~task tree~、~task list~ 或 ~tspec graph~
+- *THEN* 结果仍按文档顺序排列
+- *AND* 声明值只在对应字段中出现，不改变顺序
+
+** Requirement: 变更级优先级只服务显式排序视图
+
+变更级优先级 SHALL 只被显式的 ~tspec change list --sort priority~ 读取和消费。该模式按有效优先级（~high~、~normal~、~low~）排序，优先级相同按 change 名升序。~tspec change list~ 的默认 ~recent~ 与 ~name~ 模式 MUST 保持现状且不读取 ~.openspec.yaml~ 的优先级。
+
+本变更 MUST NOT 引入跨 change 调度：任何任务、工件或编排命令仍要求调用方显式给出 change；变更级优先级不选择、不排队、不启动任何 change。
+
+*** Scenario: 显式优先级排序
+- *GIVEN* 三个 change 分别声明 ~priority: low~、未声明、~priority: high~
+- *WHEN* 用户运行 ~tspec change list --sort priority~
+- *THEN* 顺序为 high、normal（未声明）、low
+- *AND* 同级按 change 名升序
+
+*** Scenario: 默认排序不读取优先级
+- *GIVEN* 一个 change 声明 ~priority: high~，但最近修改时间最早
+- *WHEN* 用户运行不带 ~--sort priority~ 的 ~tspec change list~
+- *THEN* 默认 ~recent~ 排序与未声明优先级时完全一致
+- *AND* 命令不读取该 change 的 ~.openspec.yaml~ 优先级
+
+*** Scenario: 没有跨 change 调度
+- *GIVEN* 多个 change 声明了不同优先级且都包含可执行叶任务
+- *WHEN* 用户没有显式指定 change 就调用任务或编排命令
+- *THEN* 命令仍要求显式 change 并列出可用 change
+- *AND* 不按优先级自动挑选 change
+
+** Requirement: 优先级非法时明确诊断并拒绝消费
+
+优先级值不在词汇内、无法读取或声明位置非法时，消费优先级的入口 MUST 明确报错并以非零状态拒绝，不得回落到文档顺序、~recent~ 或其他默认值；~tspec change validate~ MUST 把非法优先级报为 ERROR。
+
+- 叶级：父任务声明、重复声明、空值和跨行值属于读取错误，MUST 给出来源文件与行号并返回非零；词汇外取值 MUST 使 ~task next~、~task next --runnable~ 与 ~--waves~ 在排序前失败，错误包含任务身份、行号与允许值。
+- 变更级：~tspec change list --sort priority~ MUST 在输出任何部分列表前失败，错误包含 change 名、~.openspec.yaml~ 与允许值。
+- 未知的 ~--sort~ 取值 MUST 报错，不得静默当作 ~recent~。
+
+*** Scenario: 非法叶级取值阻止派发
+- *GIVEN* 一个叶任务写 ~:PRIORITY: urgent~
+- *WHEN* 用户运行 ~task next --runnable~
+- *THEN* CLI 报错指出任务、行号与允许值
+- *AND* 不返回候选列表，也不按文档顺序继续
+
+*** Scenario: 非法变更级取值阻止列表
+- *GIVEN* 一个 change 的 ~.openspec.yaml~ 写 ~priority: urgent~
+- *WHEN* 用户运行 ~tspec change list --sort priority~
+- *THEN* CLI 报错指出 change、文件与允许值
+- *AND* 不输出部分表格或部分 JSON
+
+*** Scenario: validate 报 ERROR
+- *GIVEN* 叶任务或 change 元数据存在词汇外优先级
+- *WHEN* 用户运行 ~tspec change validate~
+- *THEN* 报告 ERROR 并给出来源文件与行号（change 级为 ~.openspec.yaml~）
+- *AND* 退出状态非零
+
+*** Scenario: 未知排序值不再静默回落
+- *GIVEN* 用户运行 ~tspec change list --sort newest~
+- *WHEN* 命令解析参数
+- *THEN* CLI 报错列出 ~recent~、~name~、~priority~
+- *AND* 不当作 ~recent~ 输出
+
+** Requirement: 读取面按声明暴露优先级
+
+当叶任务声明了 ~:PRIORITY:~ 时，~task list --json~、~task show --json~ 与 ~task next --runnable --json~（含 ~--waves~）SHALL 在对应叶任务节点上返回 ~priority~ 字段，取值按原样返回。未声明时字段 MUST 不出现；父任务节点 MUST 不出现该字段。该值 MUST NOT 写入系统任务图缓存，读取时按任务正文重新求值。~tspec change list --sort priority --json~ SHALL 为声明了优先级的 change 返回 ~priority~ 字段；未声明的 change 不出现该字段。
+
+*** Scenario: 声明的叶任务返回字段
+- *GIVEN* 一个叶任务写 ~:PRIORITY: high~
+- *WHEN* 用户运行 ~task list --json~ 或 ~task next --runnable --waves --json~
+- *THEN* 该节点带 ~priority: "high"~
+- *AND* 字段值与文件原样一致
+
+*** Scenario: 未声明与父任务不出现字段
+- *GIVEN* 一个普通叶任务和一个父任务都没有声明优先级
+- *WHEN* 用户读取任务或图视图
+- *THEN* 两个节点都不出现 ~priority~ 字段
+- *AND* 不输出 ~normal~ 作为占位
+
+*** Scenario: 图索引不保存优先级
+- *GIVEN* 用户读取或刷新一个声明了优先级的 change
+- *WHEN* CLI 重建系统任务图缓存
+- *THEN* 图文件不新增优先级字段
+- *AND* 后续读取仍从任务正文得到该值
+
+** Requirement: 旧版 CLI 的最低版本
+
+本项目 SHALL 在文档中声明支持优先级声明的最低 CLI 版本。低于该版本的 CLI 可能忽略 ~.openspec.yaml~ 的 ~priority~ 与抽屉的 ~:PRIORITY:~ 而不报错；当前版本对未知键与未知属性的行为可核实，旧版本的实际输出未实测，文档 MUST NOT 声称旧版会告警、迁移或保持顺序。
+
+*** Scenario: 文档声明最低版本
+- *WHEN* 用户阅读 ~docs/cli.md~ 中关于优先级的说明
+- *THEN* 文档给出最低 CLI 版本
+- *AND* 说明旧版可能静默忽略该声明
+
+*** Scenario: 不承诺未实测行为
+- *GIVEN* 一个旧版 CLI 读取带优先级的 change
+- *WHEN* 维护者描述其行为
+- *THEN* 只能说明"可能忽略"，不声称已验证
+- *AND* 不把该情形写成兼容保证

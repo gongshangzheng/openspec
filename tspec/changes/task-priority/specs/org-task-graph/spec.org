@@ -1,0 +1,77 @@
+#+TITLE: org-task-graph Spec Delta
+
+* MODIFIED Requirements
+
+** Requirement: 一次查询全部可推进任务
+
+=tspec task next --runnable --change <id>= SHALL 检查完整执行图，返回所有可开始、可续做和受阻的叶任务，判断同时考虑父任务门槛、被依赖子树的交付与叶任务自身依赖。可开始与可续做候选 SHALL 按有效优先级（~high~、~normal~、~low~，未声明为 ~normal~）、文档位置、稳定 =orgId= 依次排序；受阻列表保持文档顺序，单项 ~task next~ 见 ~org-task-reading~。
+
+传入 =--waves= 时按同一顺序访问候选，再按互斥规则分组；互斥只由 ~:FILES:~ 与 ~:RESOURCES:~ 决定。词汇外 ~:PRIORITY:~ 使排序消费者在排序前报错并返回非零，不回落到文档顺序。
+
+*** Scenario: 两个独立任务同时可推进
+- *GIVEN* A、B 均未开始且所有前置均已验收，C 依赖 A 和 B
+- *WHEN* 用户查询 =task next --runnable=
+- *THEN* A、B 同时为可开始候选，C 报告未满足的两条依赖；查询不抢占或启动任何任务
+
+*** Scenario: 按父任务依赖解锁不等深的子树
+- *GIVEN* 父任务 B 依赖父任务 A，B 同时包含直属叶任务和更深的叶任务；后面的子树 C 不依赖 A
+- *WHEN* 用户查询候选
+- *THEN* C 中就绪的叶任务不因文档位置靠后而被遗漏；A 的全部后代交付前，B 各层叶任务都报告受阻，A 交付后重新检查每项自身的依赖
+
+*** Scenario: 阻塞子树与失效前置
+- *GIVEN* 叶任务等待被取消、缺失、证据失效或被环阻塞的前置，或反过来依赖自己的祖先交付
+- *WHEN* 用户查询候选
+- *THEN* 报告相应原因；仅结束但未交付的前置不放行，归属与依赖合成的循环不会产生假就绪任务
+
+*** Scenario: 用同一格式诊断拒绝旧清单
+- *GIVEN* 清单使用旧编号或旧分组模型
+- *WHEN* 用户查看任务图和候选，或请求批量开始
+- *THEN* CLI 使用统一诊断拒绝，不生成兼容视图、不更改任务或保存旧格式图
+
+*** Scenario: 按写入范围与独占资源分组波次
+- *GIVEN* A、B、C 都是就绪叶任务，A 声明 =:FILES: src/a.ts= ，B 声明 =:FILES: src/b.ts= ，C 声明 =:FILES: src/a.ts=
+- *WHEN* 用户运行 =task next --runnable --waves --json=
+- *THEN* A 与 B 出现在同一波次，C 顺延到下一个波次
+- *AND* 返回的 =waves= 每项含 =index= 与 =tasks= ，每个任务项带稳定 =orgId= 与文档位置 =position= ，调用方不需要重新比较写入范围
+
+*** Scenario: 独占资源冲突顺延波次
+- *GIVEN* A 与 B 都已就绪，且都声明 =:RESOURCES: test-db=
+- *WHEN* 用户查询波次
+- *THEN* 二者不在同一波次，后出现的一项顺延
+- *AND* 未声明该资源的一方不被资源冲突影响
+
+*** Scenario: 未声明写入范围的任务单独成波
+- *GIVEN* 一个就绪叶任务既未声明 =:FILES:= 也未声明 =:RESOURCES:=
+- *WHEN* 用户查询波次
+- *THEN* 它不与任何其他任务同波，因为它无法被证明互不冲突
+
+*** Scenario: 优先级改变候选顺序
+- *GIVEN* 文档中较早的 A 未声明优先级，较晚的 B 声明 ~:PRIORITY: high~，两者都就绪
+- *WHEN* 用户运行 =task next --runnable --json=
+- *THEN* =startable= 中 B 排在 A 之前
+- *AND* A 仍留在候选中，受阻列表不因优先级重排
+
+*** Scenario: 优先级改变波次访问顺序
+- *GIVEN* 较早的 A 声明 ~:PRIORITY: low~，较晚的 B 声明 ~:PRIORITY: high~，两者写入范围冲突
+- *WHEN* 用户运行 =task next --runnable --waves --json=
+- *THEN* B 先被访问并进入首个波次
+- *AND* A 顺延到后续波次，而不是按文档位置先进入
+
+*** Scenario: 词汇外优先级阻止排序
+- *GIVEN* 任一叶任务声明了 ~:PRIORITY: urgent~
+- *WHEN* 用户运行 =task next=、=task next --runnable= 或 =--waves=
+- *THEN* CLI 报错指出任务、行号与允许值，并返回非零
+- *AND* 不输出按文档顺序计算的候选或波次
+
+*** Scenario: 不传 --waves 时输出不变
+- *WHEN* 用户运行 =task next --runnable --json= 而不传 =--waves=
+- *THEN* 返回中不出现 =waves= 字段，其余字段与候选顺序遵循本需求的优先级规则
+
+*** Scenario: --waves 必须与 --runnable 搭配
+- *WHEN* 用户运行 =task next --waves= 而没有 =--runnable=
+- *THEN* CLI 报错说明二者必须一起使用，且不读取或改写任何任务状态
+
+*** Scenario: 波次查询不写盘
+- *GIVEN* 任务清单与派生任务图缓存都已存在
+- *WHEN* 用户查询波次
+- *THEN* 任务文件、任务状态与任务图缓存都不因这次查询改变

@@ -1,0 +1,122 @@
+#+TITLE: 任务与变更优先级设计
+
+* Context
+
+本设计实现 ~tspec/changes/task-priority/proposal.org~ 与 ~tspec/changes/task-priority/specs/~/ 下的四个修改、一个新能力。约束来自已核实的现状：
+
+- 叶任务顺序完全由文档位置决定：~src/core/org-task-execution.ts:682~ 的 ~selectNextOrgTask~ 用 ~nodes.find~ 取第一个未关闭叶；~src/core/org-task-graph.ts:615~ 的 ~groupOrgTaskWaves~ 用 ~compareOrgTaskWaveOrder~ 打包。
+- 真正消费叶顺序的只有 ~task next~、~task next --runnable~、~--waves~，以及 orch 的 ~run~（取 ~startable[0]~）与 ~wave~（使用 CLI 返回的 waves）。~task tree~、~task list~、~tspec graph~ 与 ~orch integrate~ 不是消费者。
+- ~tspec change list~ 目前只支持 ~--sort recent|name~，且完全不读 ~.openspec.yaml~；未知 ~--sort~ 值被静默当作 ~recent~（~src/cli/index.ts:515~）。没有任何跨 change 调度。
+- ~.openspec.yaml~ 路径为 ~tspec/changes/<change>/.openspec.yaml~，可选；已知键由 ~CHANGE_METADATA_KNOWN_KEYS~ 与 ~ChangeMetadataSchema~ 同步维护（测试要求两者一致）；未知键告警并忽略；已知键非法值会抛 ~ChangeMetadataError~。
+- 叶抽屉的未知属性被静默忽略；~:DRIVER:~ 词汇外取值只给 validate WARNING；结构性非法（父任务、重复、空值、跨行）是读取错误。
+
+* Goals / Non-Goals
+
+Goals：
+
+- 两级优先级：change 级 ~priority~（~.openspec.yaml~ 顶层）与叶级 ~:PRIORITY:~（属性抽屉），取值 ~high|normal|low~，未声明等同 ~normal~。
+- 只有明确列出的消费者读取优先级，其他 metadata、状态机与证据链不受影响。
+- 非法值有明确诊断并默认拒绝消费/调度，不静默回落。
+- 未声明时行为与现在完全一致；不向系统任务图缓存新增字段。
+- 文档与 schema 指令同步更新，声明最低 CLI 版本。
+
+Non-Goals（与提案一致）：跨 change 调度、队列/抢占/配额、~orch integrate~ 重排、状态机或验收语义变化、自动重排 tasks.org、父任务优先级、旧格式兼容层。
+
+* Approach
+
+** D1. 单一词汇，两级存储
+
+- ~high~、~normal~、~low~，比较秩依次为 0、1、2（~high~ 先，~low~ 后）；缺省 ~normal~；拒绝数字、别名与大小写变体。
+- change 级写入 ~.openspec.yaml~ 顶层 ~priority~；叶级写入抽屉 ~:PRIORITY:~，仅叶任务。
+- 理由：两级回答不同问题（先看哪个 change、先派哪个 leaf），同一词汇避免两套语义；不引入项目级默认，避免与每 change 值冲突。
+
+** D2. 变更级：已知键 + 专用读取器，不扩宽其他 metadata 的失败面
+
+- ~src/core/change-metadata/schema.ts~：把 ~priority~ 加入 ~CHANGE_METADATA_KNOWN_KEYS~ 与 ~ChangeMetadataSchema~，类型为 ~z.unknown().optional()~（带注释：本字段只用于"已知键"判定，取值由专用读取器解释）。这样 ~readChangeMetadata~ 绝不会因为优先级取值而抛错，~status~、~instructions~、~archive~ 的行为不变；未知键的 WARNING 不会误报 ~priority~。
+- ~src/utils/change-metadata.ts~：新增 ~readChangePriorityMarker(changeDir)~，仿 ~readBooleanMarker~ 但不要求其余 metadata 通过 schema 校验。理由：排序与"change 能否加载"之间不存在 ~skip_specs~ 那种跨命令不变量；若复用整文件校验，一个无关的 ~created~ 错误会让排序失败，违背"只在受影响操作读取"。
+- 返回值：~{declared:false}~（文件缺失或键缺失）、~{declared:true, priority}~（合法）、~{declared:false, invalidReason}~（键存在但值非法、文件不可读、YAML 无法解析且文中提到该键）。~invalidReason~ 复用现有控制字符清洗规则。
+- 只有 ~tspec change list --sort priority~ 与 ~validate~ 调用该读取器；其他命令不新增调用。
+- 不把优先级加入 ~readSkipSpecsMarker~ 那类整文件校验路径。
+
+** D3. ~tspec change list --sort priority~
+
+- ~src/core/list.ts~：~ListOptions.sort~ 增加 ~'priority'~；~ChangeInfo~ 增加可选 ~priority~。排序用有效秩，组内 ~name.localeCompare~ 升序；不读 ~lastModified~，保证同一输入同一输出。
+- ~tspec change list~ 只在排序模式为 ~priority~ 时对每个 change 调用 ~readChangePriorityMarker~；~recent~ 与 ~name~ 路径保持现有实现，不读该文件。
+- 任一 change 的 marker 非法：命令在输出任何表格或 JSON 之前失败（非零），消息包含 change 名、~.openspec.yaml~ 与允许值；不跳过该 change 继续排序。
+- ~--json~：仅在 ~--sort priority~ 模式下、且该 change 声明了优先级时输出 ~priority~ 字段；未声明不出现该字段。
+- ~src/cli/index.ts~：把现有的三元默认判断改为显式白名单校验；未知值报错并列出 ~recent~、~name~、~priority~。
+
+** D4. validate 的 ERROR 只加在两处 metadata 检查点
+
+- ~src/core/validation/validator.ts~ 的 ~validateChangeDeltaSpecs~ 中，与未知键 WARNING 并列，检查 change 级 marker；非法时新增 ERROR，~path~ 为 ~.openspec.yaml~，消息使用专用格式化函数。
+- 叶级词汇外取值在同一验证器的任务扫描阶段报 ERROR（与 ~:DRIVER:~ WARNING 相邻，但级别为 ERROR，并带文件与行号）；结构性非法已由解析器抛错，不在此重复。
+- ~validateChange~（proposal 级旧路径）与 ~archive~ 不新增优先级检查：archive 不消费优先级，让它因排序字段失败属于无关影响。
+
+** D5. 叶级：结构错误在读取时抛，词汇外取值延后到 validate 与排序消费者
+
+- ~src/core/parsers/org-tasks.ts~：把 ~PRIORITY~ 加入 ~ORG_TASK_DISPATCH_KEYS~；像 ~DRIVER~ 一样单值处理，并复用现有结构校验：父任务声明、重复、空值、跨行 → ~OrgTaskParseError~，带文件与行号，读取命令不返回部分结果。
+- 词汇外取值不在解析时抛错：解析结果保留原字符串，读取面原样返回。理由：与 ~:DRIVER:~ 一样属于取值域问题，让 ~task list~ 仍可用于诊断；但排序消费者必须在排序前拒绝，~validate~ 报 ERROR。
+- 共享断言 ~assertDispatchPriorities(document)~：扫描所有叶任务的 ~priority~，任一不在词汇内即抛错，消息列出任务身份、位置或行号、允许值；由 ~task next~（单项与 ~--runnable~）和 ~start-runnable~ 两条入口在计算候选前调用。
+
+** D6. 排序算法与语义边界
+
+- 新增 ~compareOrgTaskPriorityOrder~：先比较有效秩，再复用现有位置比较（数字段落），最后 ~orgId~。~compareOrgTaskWaveOrder~ 扩展为同一比较器，波次打包与候选排序共享一个实现。
+- 单项 ~task next~：在未结束叶（排除 ~DONE~、~CANCELLED~，保留 ~ABORTED~）中按上述比较器取第一项，再执行现有的就绪/阻塞判断。不改成"第一个就绪叶"；高优先级但受阻的叶仍会被选中并报告 ~blocked~，这是既有语义，文档写明。
+- ~--runnable~：~startable~ 与 ~resumable~ 按比较器排序；~blocked~ 保持文档顺序（不可派发，避免扩大行为变化）。
+- ~--waves~：访问顺序使用比较器，互斥规则与贪心首适不变；成员与顺序可能因此变化，但同一输入仍确定。
+- ~--start~（~start-runnable~）：候选集合不变，只按新顺序处理；任一叶优先级词汇外则整次操作拒绝。
+- ~task tree~、~task list~、~tspec graph~ 不排序。
+
+** D7. 不向系统任务图缓存写优先级
+
+- 优先级是任务正文属性，像 ~:ROLE:~ 与 ~:EFFORT:~ 一样在读取时用文档数据连接，不进入持久化图。系统任务图缓存的 ~formatVersion~ 保持 1，避免缓存过期与格式迁移。
+- 现有 ~withOrgTaskPromptHints~ 的 join 位置扩展到 ~priority~；排序在 join 之前由选择器接收一个 ~priorityByOrgId~ 映射，避免改动图存储格式。
+
+** D8. 编辑器与命令面
+
+- ~src/core/org-task-editor.ts~：~ORG_TASK_DISPATCH_PROPERTY_KEYS~ 加入 ~PRIORITY~，使 ~split~ 像其他派发键一样从子任务移除、移动时保持；创建与编辑接受 ~--priority <value>~，空串清除，值参与预览哈希。
+- ~src/commands/task.ts~：~task create~ 与 ~task edit~ 增加 ~--priority~；~task list/show/next/graph~ 的 JSON 输出在声明时带 ~priority~；~task next~ 排序前调用 ~assertDispatchPriorities~。
+- 父任务不接受 ~--priority~：预览阶段即报错。
+
+** D9. 文档与 schema 指令
+
+- ~schemas/spec-driven-org/schema.yaml~ 的 tasks instruction：把"五个执行约束"改为六个，补充 ~:PRIORITY:~ 是闭合词汇、仅叶任务、只影响排序视图。
+- ~schemas/spec-driven-org/templates/tasks.org~：注释示例加入 ~:PRIORITY: high~。
+- ~docs/cli.md~：记录 ~list --sort priority~、未知 ~--sort~ 报错、~task create/edit --priority~、JSON 字段与非法值行为；~docs/agent-contract.md~ 更新 ~list --json~ 与任务 JSON 字段说明。
+- 文档声明最低 CLI 版本，并明确旧版可能静默忽略优先级（不声称已验证）。
+
+** D10. 兼容与迁移
+
+- 不写迁移脚本；未声明优先级的 change 与任务行为不变。旧版 CLI 的未知键/未知属性路径保持现状，不做双键回退或版本探测。
+- 已归档 change 不受影响；~archive~ 原样保留现存 ~priority~ 与 ~:PRIORITY:~。
+- 回滚：移除读取器调用与排序比较器即可恢复文档顺序；文件中的声明可保留（旧版会忽略）或手工删除，不需要数据迁移。
+
+** Parallel Boundaries & File Ownership
+
+- 变更级（D2、D3、D4 的变更部分）与叶级（D5、D6、D8）可并行，但 ~src/core/validation/validator.ts~ 只有一个写者，因此 change 级与叶级的 validate ERROR 合并在同一个叶任务。
+- ~src/commands/task.ts~ 只有一个写者：排序/JSON 与编辑选项必须串行，后者依赖前者。
+- 文档与 schema 指令（D9）文件独立，可与实现并行。
+- 独立验证由一个 tester 叶任务承担，只读全部实现并复跑测试，不写业务文件。
+
+* Risks / Trade-offs
+
+- 优先级可能被当作缺失依赖的替代品。缓解：文档明确优先级不创建依赖、不解锁阻塞；~task next~ 仍按现状报告受阻。
+- ~--waves~ 的成员会随优先级变化，已有 change 采用后波次与合并顺序变化。缓解：未声明时完全不变；声明是显式选择。
+- ~ChangeMetadataSchema~ 的 ~z.unknown()~ 占位可能被未来代码误读。缓解：注释、单测断言 ~readChangeMetadata~ 不解释该值、只有 ~readChangePriorityMarker~ 解释它。
+- 旧版 CLI 静默忽略优先级会让人误以为已生效。缓解：文档声明最低版本；不承诺旧版行为。
+- 词汇外取值让 ~task list~ 可读但排序失败，可能造成"看得见但不派发"的困惑。缓解：~validate~ ERROR 与排序错误都给出同一修复措辞。
+- ~tspec change list --sort priority~ 首次读取 ~.openspec.yaml~，新增文件读取与失败路径；只用专用读取器，避免扩大成整文件校验失败。
+
+* Migration Plan
+
+1. 合入后，未声明优先级的仓库行为不变；CI 现有测试全绿即可证明。
+2. 采用者按需在 ~.openspec.yaml~ 写 ~priority~、在叶任务抽屉写 ~:PRIORITY:~；可选地在 ~task create/edit~ 传 ~--priority~。
+3. 若出现非法值，~validate~ 与排序命令给出同一允许值列表；修复后无需迁移数据。
+4. 回滚只需回退代码；文件中的声明对旧版是未知键/未知属性，按现有行为忽略，不阻塞归档或读取。
+
+* Open Questions
+
+- 是否让 ~tspec change show~ 也支持优先级排序？本变更只实现 ~tspec change list --sort priority~，其余留待后续需求。
+- 文本（非 JSON）任务列表是否显示优先级列？本变更只在 JSON 暴露；文本格式保持不变，避免破坏现有对齐与快照。
+- 是否允许未来的调度器消费 change 级优先级？当前明确不做跨 change 调度，若引入需要新的变更与用户确认。
+- 是否需要超过三档的词汇？本变更固定 ~high|normal|low~，扩展需要新的 spec 变更。

@@ -1,0 +1,162 @@
+#+TITLE: Tasks
+#+STARTUP: num
+#+TSPEC_TASK_MODEL: leaf-v1
+#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
+
+* TODO 叶级优先级
+:PROPERTIES:
+:ID: 06581117-4290-4893-ac89-38dda02876ed
+:HANDLE: leaf-priority
+:END:
+解析叶任务 ~:PRIORITY:~，让 ~task next~、~--runnable~ 与 ~--waves~ 按 ~high~、~normal~、~low~ 稳定排序，非法值拒绝排序；创建、编辑与 JSON 暴露同步。
+** TODO 抽屉解析 PRIORITY 与结构错误
+:PROPERTIES:
+:ID: 16a62ada-f411-49ab-9937-89aea6cbf0d0
+:HANDLE: parse-priority
+:FILES: src/core/parsers/org-tasks.ts,test/core/org-task-reading.test.ts
+:END:
+把 ~PRIORITY~ 加入派发键；父任务、重复、空值与跨行报读取错误并给出行号；词汇外取值保留原字符串，交由 ~validate~ 与排序消费者处理。
+*** Criteria
+**** Parse and validate priority drawers
+:PROPERTIES:
+:ID: 2575bd22-1a39-4a5d-a99d-e42b80d7eac9
+:SLUG: parse-priority-drawers
+:VERIFIER: intelligence
+:END:
+~:PRIORITY: high~、~normal~、~low~ 被解析为叶子声明；父任务声明、重复、空值与跨行均报 ~tasks.org:<line>~ 错误且不返回部分结果。词汇外取值（如 ~urgent~）读取成功，~task list --json~ 原样返回 ~priority~。未声明时解析结果不含 ~priority~；~pnpm exec vitest run test/core/org-task-reading.test.ts~ 通过；~pnpm exec tsc --noEmit~ 通过。
+** TODO 优先级排序与排序前拒绝
+:PROPERTIES:
+:ID: 37d48812-df8d-4efa-be89-ce6946ac76d9
+:HANDLE: priority-ordering
+:DEPENDS_ON: 16a62ada-f411-49ab-9937-89aea6cbf0d0
+:FILES: src/core/org-task-graph.ts,src/core/org-task-execution.ts,src/commands/task.ts,test/core/org-task-graph.test.ts,test/core/org-task-execution.test.ts
+:END:
+实现共享比较器与拒绝断言；单项 ~task next~ 取优先级最高的未结束叶，~--runnable~ 排序可开始与可续做，~--waves~ 按同一顺序访问；受阻列表保持文档序；JSON 暴露声明的 ~priority~。
+*** Criteria
+**** Verify priority ordering and rejection
+:PROPERTIES:
+:ID: 9a43fcde-6db7-41d2-a3aa-4a261e629a7f
+:SLUG: priority-ordering-and-rejection
+:VERIFIER: intelligence
+:END:
+~task next~：较晚出现的高优先级叶先于更早的普通叶；同优先级回落到位置；未声明等同 ~normal~；受阻选择语义不变。~--runnable~ 的可开始与可续做按优先级、位置、~orgId~ 排序；受阻列表保持文档顺序；~--waves~ 按新访问顺序打包且结果确定。词汇外优先级使 ~task next~、~--runnable~、~--waves~ 非零报错并指出任务、行号与允许值，不输出回退顺序。~task list/show/next~ 的 JSON 仅在声明时带 ~priority~；~task tree~ 与 ~task list~ 顺序不变。~pnpm exec vitest run test/core/org-task-graph.test.ts test/core/org-task-execution.test.ts test/core/org-task-reading.test.ts~ 通过；~pnpm exec tsc --noEmit~ 通过。
+** TODO 创建与编辑优先级及 JSON 暴露
+:PROPERTIES:
+:ID: 611f82f6-0483-414b-88c4-3d97e80b3fb3
+:HANDLE: priority-editing
+:DEPENDS_ON: 37d48812-df8d-4efa-be89-ce6946ac76d9
+:FILES: src/core/org-task-editor.ts,src/commands/task.ts,test/core/org-task-editor.test.ts,test/core/org-task-dispatch.test.ts
+:END:
+~task create~ 与 ~task edit~ 接受 ~--priority~，空串清除；编辑器在拆分与移动时维护叶级不变量；父任务设置被拒绝。
+*** Criteria
+**** Verify priority editing and JSON exposure
+:PROPERTIES:
+:ID: 0f763a9e-7d0b-4fa3-b5f4-7fa8ff42c34c
+:SLUG: priority-editing-and-json
+:VERIFIER: intelligence
+:END:
+~task create --priority high~ 写入抽屉；~task edit --priority ""~ 移除；未传时原值保留并计入预览哈希。父任务设置优先级在预览阶段报错且不落盘；~task split~ 后子任务不继承优先级。~task show --json~ 与 ~task list --json~ 在声明时暴露 ~priority~；~pnpm exec vitest run test/core/org-task-editor.test.ts~ 通过；~pnpm exec tsc --noEmit~ 通过。
+* TODO 变更级优先级
+:PROPERTIES:
+:ID: d839ba25-8be5-4c6f-b03d-021d8d77b0ab
+:HANDLE: change-priority
+:END:
+让 ~.openspec.yaml~ 的 ~priority~ 成为已知键，提供只读取该键的专用读取器，并让 ~tspec change list --sort priority~ 消费；其他 metadata 读取路径保持不变。
+** TODO 元数据已知键与专用优先级读取器
+:PROPERTIES:
+:ID: ef9fad60-c427-4669-baf5-6e36f54dfd94
+:HANDLE: priority-metadata
+:FILES: src/core/change-metadata/schema.ts,src/utils/change-metadata.ts,test/utils/change-metadata.test.ts,test/core/validation.unknown-metadata-keys.test.ts
+:END:
+在 ~ChangeMetadataSchema~ 与已知键列表中加入 ~priority~（容忍占位，不在此校验取值），并新增 ~readChangePriorityMarker~ 只读取并校验 ~.openspec.yaml~ 的顶层 ~priority~；它不得让 ~status~、~instructions~、~archive~ 因该值失败。
+*** Criteria
+**** Verify priority metadata reader isolation
+:PROPERTIES:
+:ID: 1b93149e-2b51-46f3-bd24-fa25f3660bc7
+:SLUG: priority-metadata-reader
+:VERIFIER: intelligence
+:END:
+~pnpm exec vitest run test/utils/change-metadata.test.ts test/core/validation.unknown-metadata-keys.test.ts~ 通过，且新增断言：~priority~ 出现在已知键列表、未知键告警不包含它、~readChangeMetadata~ 对非法 ~priority~ 不抛错。~readChangePriorityMarker~ 覆盖：文件缺失、键缺失、合法三值、词汇外取值、YAML 无法解析但文中提到该键、文件不可读；非法结果带清洗后的 ~invalidReason~。其他 metadata 行为不变：非法 ~priority~ 时 ~tspec status~ 与 ~tspec instructions~ 仍按现有语义读取该 change。~pnpm exec tsc --noEmit~ 通过。
+** TODO tspec change list --sort priority 与 --sort 校验
+:PROPERTIES:
+:ID: 919be696-e72d-470b-922f-f5f8f53604e8
+:HANDLE: priority-list
+:DEPENDS_ON: ef9fad60-c427-4669-baf5-6e36f54dfd94
+:FILES: src/core/list.ts,src/cli/index.ts,test/core/list.test.ts,test/cli-e2e/list-priority.test.ts
+:END:
+新增显式排序模式，按有效优先级（未声明为 ~normal~）排序、同级按 change 名升序；默认 ~recent~ 与 ~name~ 不读取 ~priority~；未知 ~--sort~ 值报错。
+*** Criteria
+**** Verify explicit priority list sorting
+:PROPERTIES:
+:ID: 67ace769-9c3e-4028-89a0-f98ab68637be
+:SLUG: priority-list-sorting
+:VERIFIER: intelligence
+:END:
+~tspec change list --sort priority~ 对 ~high~、~normal~、~low~ 输出正确顺序，同级按名称升序，且不依赖最后修改时间。非法 change priority：命令非零退出，消息包含 change 名、~.openspec.yaml~ 与允许值，且不输出部分表格或 JSON。~tspec change list --json --sort priority~ 仅为声明了优先级的 change 返回 ~priority~；默认模式不读取也不输出该字段。~tspec change list --sort newest~ 报错并列出 ~recent~、~name~、~priority~；~pnpm exec vitest run test/core/list.test.ts~ 与新增 e2e 通过；~pnpm exec tsc --noEmit~ 通过。
+* TODO 非法优先级的 validate ERROR
+:PROPERTIES:
+:ID: a163a8b7-e271-4788-bd41-6db1ee2f6564
+:HANDLE: priority-validation
+:DEPENDS_ON: 16a62ada-f411-49ab-9937-89aea6cbf0d0, ef9fad60-c427-4669-baf5-6e36f54dfd94
+:FILES: src/core/validation/validator.ts,test/core/validation.priority.test.ts
+:END:
+在 ~validate~ 中把非法 change priority 与词汇外叶 priority 报为 ERROR，带来源与允许值；~archive~ 与其他 metadata 读取不受影响。
+** Criteria
+*** Verify priority validation errors
+:PROPERTIES:
+:ID: 378ec243-a881-415b-8b97-64d350e09fc5
+:SLUG: priority-validation-errors
+:VERIFIER: intelligence
+:END:
+非法 ~.openspec.yaml~ priority 报 ERROR（path 为 ~.openspec.yaml~），退出非零；合法时该 change 仍按现有规则判定。叶 ~:PRIORITY: urgent~ 报 ERROR 并带文件与行号；同 change 的其他校验项与未知键 WARNING 不变。~validate~ 行为不因优先级改动 ~archive~；~pnpm exec vitest run test/core/validation.priority.test.ts~（新增）与现有 validate 测试通过；~pnpm exec tsc --noEmit~ 通过。
+* TODO 文档与 schema 指令
+:PROPERTIES:
+:ID: fd48bc9b-cc45-4f58-bce8-5773c4aecb57
+:HANDLE: priority-docs
+:END:
+同步更新 schema 指令、任务模板与 CLI/agent 文档，并声明最低 CLI 版本。
+** TODO schema 指令与任务模板
+:PROPERTIES:
+:ID: 70164241-23b3-4401-a97e-6fa75da8149e
+:HANDLE: priority-schema-guidance
+:FILES: schemas/spec-driven-org/schema.yaml,schemas/spec-driven-org/templates/tasks.org
+:END:
+把 tasks instruction 的执行约束从五个改为六个，补充 ~:PRIORITY:~ 的词汇、仅叶任务与排序语义；模板示例加入该键。
+*** Criteria
+**** Verify schema and template guidance
+:PROPERTIES:
+:ID: ef2f861c-a272-404c-b9b5-97c15cae76a6
+:SLUG: schema-template-guidance
+:VERIFIER: intelligence
+:END:
+~schemas/spec-driven-org/schema.yaml~ 的 tasks instruction 包含 ~:PRIORITY:~ 规则，且不再写"五个"约束。~schemas/spec-driven-org/templates/tasks.org~ 含可照抄的 ~:PRIORITY:~ 示例，仍使用 Org 标记且不含 Markdown 反引号。现有 schema、模板测试与 ~tspec instructions tasks --change task-priority --json~ 通过。
+** TODO CLI 与 agent 契约文档
+:PROPERTIES:
+:ID: 861f4ef3-de86-4d62-b5fc-f16124ee2318
+:HANDLE: priority-contract-docs
+:FILES: docs/cli.md,docs/agent-contract.md,docs/commands.md
+:END:
+在 ~docs/cli.md~ 记录 ~list --sort priority~、未知 ~--sort~ 报错、~task create/edit --priority~、JSON 字段与非法值行为；在 ~docs/agent-contract.md~ 与 ~docs/commands.md~ 同步说明；声明最低 CLI 版本。
+*** Criteria
+**** Verify CLI and agent contract documentation
+:PROPERTIES:
+:ID: 40117348-c9d4-4550-bf20-8648911daebd
+:SLUG: cli-agent-contract-docs
+:VERIFIER: intelligence
+:END:
+~docs/cli.md~ 覆盖 list 的三种排序、优先级取值与非法值、task 命令选项与 JSON 字段。~docs/agent-contract.md~ 与 ~docs/commands.md~ 的字段与命令描述与实现一致。文档声明最低 CLI 版本，并说明旧版可能静默忽略优先级，不声称已验证旧版行为。
+* TODO 独立验证优先级变更
+:PROPERTIES:
+:ID: 0098d8f1-2d26-475c-844e-d7770ec2aed9
+:HANDLE: priority-integration
+:DEPENDS_ON: 37d48812-df8d-4efa-be89-ce6946ac76d9, 611f82f6-0483-414b-88c4-3d97e80b3fb3, 919be696-e72d-470b-922f-f5f8f53604e8, a163a8b7-e271-4788-bd41-6db1ee2f6564, 70164241-23b3-4401-a97e-6fa75da8149e, 861f4ef3-de86-4d62-b5fc-f16124ee2318
+:END:
+在独立环境复跑关键路径：未声明时行为不变、非法值拒绝、两级排序、JSON 契约与文档一致性；不写业务文件。
+** Criteria
+*** Verify task priority integration
+:PROPERTIES:
+:ID: fef0de2f-851e-4af7-9190-f7f43d9d62b7
+:SLUG: task-priority-integration
+:VERIFIER: intelligence
+:END:
+在临时项目复跑：未声明优先级的 change 排序与任务选择与基线一致；非法 ~.openspec.yaml~ priority 使 ~change list --sort priority~ 失败且 ~validate~ 报 ERROR；词汇外 ~:PRIORITY:~ 使排序命令失败。复跑 ~pnpm exec vitest run~ 的相关套件（list、org-task-reading/graph/execution/editor、change-metadata、validation）与 ~pnpm exec tsc --noEmit~，独立记录命令与结果。验证系统任务图缓存不新增 priority 字段、~task tree~ 仍按文档顺序、默认 ~tspec change list~ 不读 metadata。

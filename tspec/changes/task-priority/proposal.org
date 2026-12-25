@@ -1,0 +1,76 @@
+#+TITLE: 任务与变更优先级
+
+* Why
+当前"先做哪一个"没有声明式答案。以下区分已核实的消费者与非消费者（2026-12-08，旧 OpenSpec CLI 2.4.0-fork 只读调查，迁移后映射到 tspec 契约）。
+
+叶任务顺序与消费者：
+
+- 单项 ~tspec task next --change X~ 由 ~selectNextOrgTask~ 取任务图中第一个未关闭叶（~nodes.find~），与是否就绪无关；实测两个 TODO 叶 1.1、1.2 时返回 1.1。
+- ~tspec task next --runnable --change X~ 返回全部可开始与可续做候选，顺序为文档顺序；~--waves~ 用 ~compareOrgTaskWaveOrder~ 按位置数字段打包，位置同时决定波次成员与波次内顺序；实测候选为 1.1、1.2。
+- 实际消费方：~tspec task next~（单项）、~tspec task next --runnable~、~tspec task next --runnable --waves~；以及 orch 的 ~run~（~getRunnableTasks~ 调用 ~task next --runnable --json~ 后取 ~startable[0]~）与 ~wave~（~getWaves~ 调用 ~task next --runnable --waves --json~ 并直接使用返回的 waves，标记 ~waveSource: engine~）。
+- 非消费方：~task tree~（规范要求按文档顺序）、~task list~、~tspec graph~（结构视图）、~task next --runnable --start~（同一快照全量开始，集合不变）、~orch integrate~（自建 ~topologicalWaves~，按依赖分层，位置只做同层破平）。
+
+变更顺序与消费者：
+
+- ~tspec change list~ 只支持 ~--sort recent~（默认）与 ~--sort name~，~--json~ 输出 name、completedTasks、totalTasks、lastModified、status；旧 OpenSpec 的 change list 按 id 排序，旧 view 按完成度再按名称，graph serve 侧栏按名称。
+- 不存在跨 change 调度：每个 ~tspec task~ 命令都要求显式 ~--change~（~validateChangeExists~ 在缺省时报 ~Missing required option --change~ 并列出可用 change），orch 的 ~run~、~wave~、~launch~、~integrate~ 也都接收显式 change。因此变更级优先级只能影响浏览/规划顺序，不能被称为"跨 change 调度"。
+
+无效值与静默回落的现状（实测）：
+
+- ~.openspec.yaml~ 未知键：~tspec change validate~ 报 WARNING（非 strict 仍 valid，strict 失败），消息列出未知键与已知键；~tspec change list --json~ 完全不读 ~.openspec.yaml~，今天看不到该告警。
+- ~.openspec.yaml~ 已知键非法值：~readChangeMetadata~ 抛 ~ChangeMetadataError~，~tspec status~ 直接报错；实测把 ~created~ 写成 ~not-a-date~ 触发。
+- 叶抽屉未知属性：解析器静默忽略，~task list --json~ 不输出也不告警；实测 ~:PRIORITY: high~ 被忽略，编辑同一任务后该行仍保留。
+- 未知 ~--sort~ 值被静默当作 ~recent~（~src/cli/index.ts:515~），没有诊断。
+- ~:DRIVER:~ 的非法值只是 WARNING（~collectOrgTaskDriverIssues~），因为它属于 orchestrator 的自由提示；这与本提案要求的"非法值明确诊断并拒绝消费"相反。
+
+旧版 CLI：
+
+- 当前版本对未知键与未知属性的处理是实测结果。旧版（未安装、未测）对 ~.openspec.yaml~ 新键和抽屉新属性的实际输出未知，不能声称"旧版会如何"。可确认的只有当前代码路径：未知元数据键在 validate 为 WARNING、在 list 不可见；未知抽屉属性被静默忽略。
+
+因此需要声明式优先级，并明确边界：叶级影响派发顺序，变更级只影响显式请求的浏览/规划顺序。
+
+* What Changes
+- 规则：叶级优先级影响派发顺序；变更级优先级只影响显式请求的浏览/规划顺序；不引入跨 change 调度，也不改变任何命令或 orch 的显式 change 入参。
+- 变更级：在 ~tspec/changes/<change>/.openspec.yaml~ 增加可选优先级。唯一消费者是新增的显式 ~tspec change list --sort priority~（以及该模式的 ~--json~ 值）；~change list~ 的默认 ~recent~ 与 ~name~ 不读取该值，排序不变。是否让 ~change show~ 也支持，见 Open Questions。
+- 叶级：在叶任务 property drawer 增加 ~:PRIORITY:~（与 ~:FILES:~、~:RESOURCES:~、~:DRIVER:~ 同层，仅叶任务可声明）。消费者为 ~task next~、~task next --runnable~、~task next --runnable --waves~ 的顺序与打包，JSON 带出该值；~task tree~、~task list~、~tspec graph~ 保持文档顺序，只可在显示或 JSON 中带值。
+- orch 边界：~orch run~ 与 ~orch wave~ 随 CLI 返回顺序变化即可生效，orch 不新增代码或配置；~orch integrate~ 的依赖波次保持现状；orch 继续不解析 ~tasks.org~ 或系统任务图缓存。
+- 无效值：优先级是闭合取值，不是 ~:DRIVER:~ 式的自由提示。任何消费优先级的命令遇到非法值必须给出明确诊断（包含 change 名或文件路径与行号）并以非零状态拒绝消费/调度，不得回落到文档顺序或 ~recent~ 排序；~tspec change validate~ 必须把非法值报为 ERROR。
+- 不静默：未知 ~--sort~ 值改为报错，不再静默映射到 ~recent~；未声明优先级时不改变现有顺序，也不新增输出。
+- 编辑入口：~task create~ 与 ~task edit~ 暴露对应选项；split/move 像 ~:FILES:~、~:RESOURCES:~、~:DRIVER:~ 一样维持"仅叶任务"不变量。
+- ~.openspec.yaml~ 契约不变：文件仍位于 change 目录、可选、~schema~ 必需、未知键 WARNING、小写 ~x-*~ 为扩展；新增键的解析位置见 Open Questions。
+
+* Non-Goals
+- 不实现跨 change 调度、队列、抢占、截止时间、公平性、配额或加权；不声称补上不存在的跨 change 调度。
+- 不改变 ~orch integrate~ 的依赖波次与合并顺序，也不改变 orch 的并发、资源守卫与显式 change 入参。
+- 不改变任务状态机、依赖门禁、验收标准与证据契约；优先级不创建或覆盖依赖，也不解锁受阻任务。
+- 不把优先级做成可自由填写的弱提示，不在非法值时静默回落，不提供默认的忽略开关。
+- 不自动重排 tasks.org，不提供父任务优先级。
+- 不写 design.org、spec 增量或 tasks.org，不实施代码。
+
+* Capabilities
+** New Capabilities
+- ~specs/task-priority/spec.org~：声明并读取变更与叶任务的优先级，在明确列出的消费者中排序，非法值明确诊断并拒绝消费；缺省保持文档顺序。
+
+** Modified Capabilities
+- ~specs/org-task-reading/spec.org~：单项 ~task next~ 的选择顺序与派发声明字段暴露 ~priority~；非法声明的读取规则覆盖新键。
+- ~specs/org-task-editing/spec.org~：创建与编辑保留、写入和清除 ~:PRIORITY:~，拆分不继承。
+- ~specs/org-task-graph/spec.org~：~--runnable~ 与 ~--waves~ 的顺序与打包携带叶级优先级，受阻列表与 ~task tree~ 仍按文档顺序。
+- ~specs/cli-list/spec.org~：~tspec change list~ 新增显式 ~--sort priority~，未知 ~--sort~ 值不再静默回落。
+- ~specs/tspec-conventions/spec.org~：任务抽屉的派发声明集合加入 ~:PRIORITY:~，并说明它只影响排序视图。
+
+* Impact
+- 命令：~tspec change list~ 新增读取 ~.openspec.yaml~ 的显式模式（今天 change list 完全不读该文件）；~task next~、~task next --runnable~、~--waves~ 的顺序与 JSON 字段变化；~task create/edit~ 新增选项；~validate~ 对非法优先级报 ERROR；~--sort~ 未知值改为报错。
+- orch：~run~ 的默认首个候选、~wave~ 的波次成员与顺序随 CLI 变化；~integrate~ 不变。前提是保留 ~task next --runnable --json~ 的 ~orgId~ 与 ~position~ 契约。
+- 兼容性：未声明优先级时顺序与输出不变；旧版 CLI 对 ~.openspec.yaml~ 新键会告警并忽略、对抽屉新属性会静默忽略（当前代码路径可核实，旧版实测未知）；是否要求最低 CLI 版本，见 Open Questions。
+- 风险：优先级被当作缺失依赖的替代品；变更级优先级被误读为调度；~change list~ 新读路径使非法元数据成为硬错误（今天 change list 不受影响）。
+- 测试范围：两级排序与并列、缺省保持文档顺序、单项 ~task next~、~--waves~ 打包、~--sort priority~ 与未知值报错、非法值诊断与拒绝、~.openspec.yaml~ 已知键与未知键、编辑器 split/move 不变量；本变更不涉及路径语义，无需平台相关断言。
+
+* Open Questions
+- 变更级消费者范围：仅新增 ~tspec change list --sort priority~（推荐），还是也让 ~tspec change show~ 读它？默认 ~change list~ 是否继续保持完全不读 ~.openspec.yaml~（今天如此），需明确。
+- 变更级解析位置：加入 ~ChangeMetadataSchema~，让 ~status~、~instructions~ 等所有读元数据的命令在非法值时一起失败；或由独立的优先级读取器只让排序命令失败，同时 ~validate~ 报 ERROR。推荐后者以限制影响面，但两者都满足"明确诊断并拒绝消费"，请确认。
+- 叶级取值与方向：枚举 ~high|normal|low~（推荐，避免数字方向歧义）还是数字？是否考虑 Org 原生 ~[#A]~ cookie——采用它会改变任务标题契约，而 orch 导航只在显示层剥离 cookie。
+- 非法值的诊断载体：~validate~ 报 ERROR 加消费命令非零退出（推荐）；是否需要 ~--ignore-invalid-priority~ 之类逃生阀（默认不提供）。
+- 并列破平：优先级分组后保持文档位置，并以稳定 ~orgId~ 破平（推荐）；是否需要再按依赖深度排序。
+- 父任务与子树：父任务不可声明（推荐）；是否需要"子树默认优先级"及其与逐叶覆盖的冲突规则。
+- 旧版兼容：接受旧版静默忽略并要求最低 CLI 版本（推荐），还是把优先级做成必需字段以排斥旧版？旧版实际行为未知，需先定策略。
+- 派生输出：是否把值写入系统任务图缓存，以及 ~task list~ / ~task show~ / ~task next~ JSON 与 ~tspec graph~ 是否带出该值（推荐任务 JSON 带出但不排序）。

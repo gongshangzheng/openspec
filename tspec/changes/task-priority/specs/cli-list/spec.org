@@ -1,0 +1,47 @@
+#+TITLE: cli-list Spec Delta
+
+* MODIFIED Requirements
+
+** Requirement: Sorting
+
+The ~tspec change list~ command SHALL accept ~--sort recent|name|priority~ and keep each mode deterministic. ~recent~ is the default (last-modified descending); ~name~ orders by name ascending; ~priority~ orders by effective priority (~high~, ~normal~, ~low~, undeclared equals ~normal~) then by name ascending. An unrecognized value MUST fail with the accepted values and exit non-zero. Only ~priority~ reads ~.openspec.yaml~ priority.
+
+*** Scenario: Ordering changes
+- *WHEN* displaying multiple changes with ~--sort name~
+- *THEN* sort them in alphabetical order by change name
+- *AND* the default ~recent~ mode keeps last-modified ordering unchanged
+
+*** Scenario: Ordering changes by priority
+- *GIVEN* three changes declare ~priority: low~, no priority, and ~priority: high~ respectively
+- *WHEN* the user runs ~tspec change list --sort priority~
+- *THEN* the order is high, normal, low
+- *AND* changes with the same priority are ordered by name ascending
+
+*** Scenario: Priority mode does not use the clock
+- *GIVEN* two changes share the same effective priority
+- *WHEN* the user runs ~tspec change list --sort priority~ twice while their files change
+- *THEN* both runs return the same order
+- *AND* the tie-break is the change name, not the last-modified time
+
+*** Scenario: Unknown sort value is rejected
+- *WHEN* the user runs ~tspec change list --sort newest~
+- *THEN* the command fails and lists ~recent~, ~name~, and ~priority~
+- *AND* it does not silently fall back to ~recent~
+
+*** Scenario: Default modes do not read priority metadata
+- *GIVEN* a change declares ~priority: high~ but has the oldest last-modified time
+- *WHEN* the user runs ~tspec change list~ without ~--sort priority~
+- *THEN* the default ordering is exactly what it would be without the declaration
+- *AND* the command does not read that change's ~.openspec.yaml~ priority
+
+*** Scenario: Invalid priority blocks the sorted list
+- *GIVEN* a change declares ~priority: urgent~
+- *WHEN* the user runs ~tspec change list --sort priority~
+- *THEN* the command fails before printing any table or JSON
+- *AND* the message names the change, ~.openspec.yaml~, and the accepted values
+
+*** Scenario: Priority appears in JSON only when declared and requested
+- *GIVEN* one change declares ~priority: high~ and another declares none
+- *WHEN* the user runs ~tspec change list --sort priority --json~
+- *THEN* the declaring change's entry includes ~priority: "high"~
+- *AND* the undeclared change's entry omits the field, and the other sort modes never add it
