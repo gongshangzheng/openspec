@@ -22,6 +22,7 @@ export function registerChangeCommand(program: Command, helpers: RegisterChangeC
     .option('--description <text>', 'Description to add to README.md')
     .option('--goal <text>', 'Optional goal metadata to store with the change')
     .option('--schema <name>', `Workflow schema to use (default: ${DEFAULT_SCHEMA})`)
+    .option('--artifacts <list>', 'Comma-separated artifact IDs (proposal,specs,design,tasks)')
     .option('--clarified', 'Confirm requirements are clarified and create the change directory (not an authorization bypass)')
     .option('--json', 'Output as JSON')
     .option('--store <id>', STORE_OPTION_DESCRIPTION)

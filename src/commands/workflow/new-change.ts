@@ -8,7 +8,9 @@
 import chalk from 'chalk';
 import type { Ora } from 'ora';
 import path from 'path';
+import { readFile, rm, stat } from 'node:fs/promises';
 import { createChange, validateChangeName } from '../../utils/change-utils.js';
+import { FileSystemUtils } from '../../utils/file-system.js';
 import { formatChangeLocation } from '../../core/planning-home.js';
 import {
   resolveRootForCommand,
@@ -21,6 +23,9 @@ import {
 } from '../../core/root-selection.js';
 import { readProjectConfig } from '../../core/project-config.js';
 import { resolveSchema } from '../../core/artifact-graph/index.js';
+import { getSchemaDir } from '../../core/artifact-graph/resolver.js';
+import { isGlobPattern, resolveArtifactOutputPath } from '../../core/artifact-graph/outputs.js';
+import type { Artifact, SchemaYaml } from '../../core/artifact-graph/types.js';
 import { buildCommand } from '../../cli/command-definitions/derive.js';
 import { printJson, statusFromError, validateSchemaExists } from './shared.js';
 
@@ -32,6 +37,7 @@ export interface NewChangeOptions {
   description?: string;
   goal?: string;
   schema?: string;
+  artifacts?: string;
   clarified?: boolean;
   store?: string;
   json?: boolean;
@@ -57,6 +63,82 @@ interface NewChangeOutput {
   };
   context?: string;
   root: RootOutput;
+}
+
+interface PlannedTemplate {
+  id: string;
+  outputPath: string;
+  templatePath: string;
+  content: string;
+}
+
+function parseRequestedArtifacts(value: string | undefined): string[] {
+  const requested = value === undefined
+    ? ['proposal']
+    : Array.from(new Set(value.split(',').map((artifactId) => artifactId.trim())));
+  const valid = new Set(['proposal', 'specs', 'design', 'tasks']);
+  const unknown = requested.find((artifactId) => !valid.has(artifactId));
+  if (unknown) {
+    throw new Error(`Unknown artifact '${unknown}' in --artifacts. Valid artifact IDs: proposal, specs, design, tasks`);
+  }
+  return requested;
+}
+
+function resolveCreationOutputPath(
+  changeDir: string,
+  artifact: Artifact,
+  fallbackName: string
+): string {
+  const generates = FileSystemUtils.toPosixPath(artifact.generates);
+  if (!isGlobPattern(generates)) {
+    return resolveArtifactOutputPath(changeDir, generates);
+  }
+  if (artifact.id !== 'specs') {
+    throw new Error(`Artifact '${artifact.id}' uses glob output '${generates}', which is not supported by template generation`);
+  }
+  return path.join(
+    changeDir,
+    'specs',
+    fallbackName,
+    path.posix.basename(FileSystemUtils.toPosixPath(artifact.template))
+  );
+}
+
+async function planCreationTemplates(
+  schema: SchemaYaml,
+  schemaDir: string,
+  changeDir: string,
+  changeName: string,
+  requestedArtifacts: string[]
+): Promise<PlannedTemplate[]> {
+  const artifacts = new Map(schema.artifacts.map((artifact) => [artifact.id, artifact]));
+  const templatesDir = path.join(schemaDir, 'templates');
+  const planned: PlannedTemplate[] = [];
+  for (const artifactId of requestedArtifacts) {
+    const artifact = artifacts.get(artifactId);
+    if (!artifact) {
+      const available = schema.artifacts.map((entry) => entry.id).join(', ');
+      throw new Error(`Unknown artifact '${artifactId}' for schema '${schema.name}'. Available artifacts: ${available}`);
+    }
+
+    const outputPath = resolveCreationOutputPath(changeDir, artifact, changeName);
+    const templatePath = path.join(templatesDir, artifact.template);
+    FileSystemUtils.assertPathWithin(templatesDir, templatePath);
+    if (await stat(outputPath).then(() => true).catch(() => false)) {
+      throw new Error(`Artifact '${artifact.id}' already exists at ${outputPath}`);
+    }
+    try {
+      await stat(templatePath);
+      const template = await readFile(templatePath, 'utf-8');
+      planned.push({ id: artifact.id, outputPath, templatePath, content: template });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        throw new Error(`Template file '${artifact.template}' not found for artifact '${artifact.id}'`);
+      }
+      throw error;
+    }
+  }
+  return planned;
 }
 
 // -----------------------------------------------------------------------------
@@ -143,6 +225,8 @@ export async function newChangeCommand(name: string | undefined, options: NewCha
     // absent, matching createChange's `if (options.schema)`.
     const projectConfig = !options.schema || options.json ? readProjectConfig(projectRoot) : null;
     const resolvedSchema = options.schema || (projectConfig?.schema ?? root.defaultSchema);
+    const requestedArtifacts = parseRequestedArtifacts(options.artifacts);
+    const schema = resolveSchema(resolvedSchema, projectRoot);
 
     if (!options.clarified) {
       const quoteFlagValue = (value: string): string =>
@@ -157,6 +241,7 @@ export async function newChangeCommand(name: string | undefined, options: NewCha
           flags: [
             '--clarified',
             ...(options.schema ? [`--schema ${quoteFlagValue(options.schema)}`] : []),
+            ...(options.artifacts ? [`--artifacts ${quoteFlagValue(options.artifacts)}`] : []),
             ...(options.description ? [`--description ${quoteFlagValue(options.description)}`] : []),
             ...(options.goal ? [`--goal ${quoteFlagValue(options.goal)}`] : []),
             ...(options.store ? [`--store ${quoteFlagValue(options.store)}`] : []),
@@ -164,7 +249,7 @@ export async function newChangeCommand(name: string | undefined, options: NewCha
         }),
         shape: {
           schema: resolvedSchema,
-          artifacts: resolveSchema(resolvedSchema, projectRoot).artifacts.map((artifact) => artifact.id),
+          artifacts: requestedArtifacts,
         },
       };
       if (options.json) {
@@ -181,6 +266,18 @@ export async function newChangeCommand(name: string | undefined, options: NewCha
       spinner.start(`Creating change '${name}' with schema '${resolvedSchema}'...`);
     }
 
+    const schemaDir = getSchemaDir(schema.name, projectRoot);
+    if (!schemaDir) {
+      throw new Error(`Schema '${schema.name}' template directory could not be resolved`);
+    }
+    const plannedTemplates = await planCreationTemplates(
+      schema,
+      schemaDir,
+      path.join(root.changesDir, name),
+      name,
+      requestedArtifacts
+    );
+
     const result = await createChange(projectRoot, name, {
       schema: resolvedSchema,
       defaultSchema: root.defaultSchema,
@@ -190,11 +287,18 @@ export async function newChangeCommand(name: string | undefined, options: NewCha
       },
     });
 
-    // If description provided, create README.md with description
-    if (options.description) {
-      const { promises: fs } = await import('fs');
-      const readmePath = path.join(result.changeDir, 'README.md');
-      await fs.writeFile(readmePath, `# ${name}\n\n${options.description}\n`, 'utf-8');
+    try {
+      for (const template of plannedTemplates) {
+        await FileSystemUtils.writeFile(template.outputPath, template.content);
+      }
+
+      if (options.description) {
+        const readmePath = path.join(result.changeDir, 'README.md');
+        await FileSystemUtils.writeFile(readmePath, `# ${name}\n\n${options.description}\n`);
+      }
+    } catch (error) {
+      await rm(result.changeDir, { recursive: true, force: true });
+      throw error;
     }
 
     const context = options.json ? projectConfig?.context?.trim() : undefined;
