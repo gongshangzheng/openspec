@@ -394,7 +394,7 @@ describe('openspec CLI e2e basics', () => {
       expect(config).toContain('All artifacts must be written in French.');
       expect(config).toContain('Keep OpenSpec structural headings and SHALL/MUST keywords in English.');
 
-      const created = await runCLI(['new', 'change', 'language-check'], {
+      const created = await runCLI(['change', 'new', 'language-check'], {
         cwd: emptyProjectDir,
       });
       expect(created.exitCode).toBe(0);

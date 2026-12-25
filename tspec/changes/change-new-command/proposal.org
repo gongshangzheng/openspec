@@ -1,0 +1,50 @@
+#+TITLE: Migrate Change creation entry to tspec change new
+
+* Why
+
+当前 CLI 把创建变更放在独立顶层组 ~tspec new change <name>~，而查看、校验、快速创建与归档都位于 ~tspec change~ 组。用户与 agent 必须记住两个顶层入口才能完成同一类 Change 操作，组帮助也无法在一个位置列出常用子命令。把创建入口移入 ~tspec change new~ 并移除旧顶层组，可使 Change 操作集中在 ~tspec change~ 下，同时保持创建行为本身不变。
+
+当前对 ~tspec new change~ 的调用分布在入组提示、状态/任务/同步/决策输出、工作流模板、技能真源、初始化提示、GitHub Copilot 指令、Emacs 编辑器测试脚本、二进制 smoke 脚本与大量测试中。若只改注册而不迁移这些落地文本，agent 与用户会继续看到并执行已移除的命令。
+
+* What Changes
+
+- 把创建入口从 ~tspec new change <name>~ 迁移为 ~tspec change new <name>~，复用同一个 ~createChange~ 创建实现与 ~newChangeCommand~ 命令实现，保留 ~--description~、~--goal~、~--schema~、~--json~、~--store~ 与根作用域 ~-C/--cwd~ 参数。
+- 移除顶层 ~new~ 组及其唯一的 ~change~ 子命令，不保留旧命令别名或兼容 shim；旧调用按未知命令拒绝。
+- 保留 ~--json~ 成功与失败形状、错误码与退出码、未知选项拒绝、同名变更拒绝、隐式根提示，以及仅创建目录与 ~.openspec.yaml~ 元数据（~--description~ 时另加 ~README.md~）的行为。
+- 更新 ~tspec change~ 组描述与组帮助，使常用子命令在一处可见，并在组帮助中列出 ~new~；不改 ~tspec change quick~ 的创建与 ~--apply~ 语义。
+- 把仓库内仍生效的提示与建议命令、技能真源、工作流模板、初始化提示、Copilot 指令、编辑器脚本与测试迁移到 ~tspec change new~；已归档 Change 与旧设计文档保持原样。
+- 同步由技能真源生成的仓库内产物（~skills/tspec/SKILL.md~、~.agents/skills/tspec/SKILL.md~）与受 parity 约束的测试哈希，不触发需要先构建的生成流程。
+
+此变更为有意的破坏性变更：旧入口不再可用，迁移后的文本与测试必须一致指向新入口。
+
+* Non-Goals
+
+- 不改变 ~tspec change quick <name>~ 的创建、~--apply~、JSON 形状、边界守卫或 ~change-quick~ 契约。
+- 不改动其他 CLI 命令的注册、参数、帮助或输出，也不借本次迁移重做整套顶层帮助生成。
+- 不迁移已归档 Change、历史设计文档或历史变更记录中的旧命令文本。
+- 不修改 torcho-core、MyConf、CyberVerse 等其他仓库，也不改本机全局安装的技能。
+- 不执行构建、安装、发布、重启服务或提交、合并、推送；需要在主分支完成的全量构建与生成物刷新单独列出。
+
+* Capabilities
+
+** New Capabilities
+
+- 无。
+
+** Modified Capabilities
+
+- ~single-skill-and-cli-contract~：当前命令面把 Change 创建入口改为 ~tspec change new~，并移除顶层 ~new~ 组；技能真源与命令面测试同步。
+- ~change-lifecycle~：Change 的创建步骤通过 ~tspec change new <name>~ 开始，后续校验、状态与归档契约不变。
+
+* Impact
+
+- CLI 注册：~src/cli/index.ts~ 移除顶层 ~new~ 组，~src/cli/commands/change.ts~ 在 ~change~ 组注册 ~new~ 子命令并复用 ~newChangeCommand~。
+- 根作用域：~src/cli/commands/root-option.ts~ 的命令路径清单由 ~new change~ 改为 ~change new~，保持 ~-C/--cwd~ 声明与缺失命令的漂移检查。
+- 提示与输出：~src/commands/workflow/{status,instructions,shared}.ts~、~src/commands/{sync,task,decide,change-quick,change}.ts~、~src/core/init.ts~ 与 ~src/core/github-copilot/cloud-agent.ts~ 的建议命令与注释迁移到新入口。
+- 技能与模板：~src/core/templates/skill-templates.ts~ 与 ~src/core/templates/workflows/*.ts~ 的工作流指引改为 ~tspec change new~，并同步 ~skills/tspec/SKILL.md~、~.agents/skills/tspec/SKILL.md~ 与 parity 哈希。
+- 仓库内调用：~scripts/binary/smoke.sh~、~editors/emacs/openspec-test.el~ 与现有生效测试改用新入口；旧入口拒绝行为新增测试覆盖。
+- 文档：~docs-lab/reference/cli.md~ 与 ~docs-lab/multi-repo/stores.md~ 中仍生效的示例、命令列表与说明迁移到新入口；~docs-lab/Notes.md~、已归档 Change 与既有 Change 设计文档保持原样。
+
+* Open Questions
+
+- 无；迁移后的入口名、移除旧组与复用创建实现已由任务说明确认。

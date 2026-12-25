@@ -22,7 +22,7 @@ Exploring is a conversation, not a command. Read \`tspec change list --json\`, t
 
 ## /opsx:propose, /opsx:new, /opsx:continue, /opsx:ff
 
-1. Start the change: \`tspec new change "<name>"\`, using a short kebab-case name.
+1. Start the change: \`tspec change new "<name>"\`, using a short kebab-case name.
 2. Run \`tspec status --change "<name>" --json\` to see which artifacts are ready.
 3. For each artifact you write, run \`tspec instructions <artifact-id> --change "<name>" --detail instruction --json\` and \`tspec instructions <artifact-id> --change "<name>" --detail template --json\`; follow both returned \`detail.value\` fields. Write the file at its \`outputPath\`.
    For \`.org\` artifacts, follow the returned \`syntaxHint\` and write Org syntax only (never Markdown syntax).

@@ -511,7 +511,7 @@ describe('pi host adapter lifecycle and extension tools', () => {
     fs.writeFileSync(path.join(projectDir, 'tspec', 'config.yaml'), 'schema: spec-driven-org\n', 'utf-8');
 
     const created = JSON.parse(
-      (await runCLI(['new', 'change', 'pi-change', '--json'], { cwd: projectDir, env: process.env })).stdout
+      (await runCLI(['change', 'new', 'pi-change', '--json'], { cwd: projectDir, env: process.env })).stdout
     ) as { change: { path: string } };
     const changeDir = created.change.path;
     fs.writeFileSync(
@@ -843,7 +843,7 @@ describe('pi host adapter lifecycle and extension tools', () => {
     fs.writeFileSync(path.join(projectDir, 'tspec', 'config.yaml'), 'schema: spec-driven-org\n', 'utf-8');
 
     const created = JSON.parse(
-      (await runCLI(['new', 'change', 'pi-val-change', '--json'], { cwd: projectDir, env: process.env })).stdout
+      (await runCLI(['change', 'new', 'pi-val-change', '--json'], { cwd: projectDir, env: process.env })).stdout
     ) as { change: { path: string } };
     const changeDir = created.change.path;
     fs.writeFileSync(
@@ -978,7 +978,7 @@ describe('pi host adapter lifecycle and extension tools', () => {
     });
 
     const storeChange = JSON.parse(
-      (await runCLI(['new', 'change', 'store-change', '--json'], { cwd: storeRoot, env: process.env })).stdout
+      (await runCLI(['change', 'new', 'store-change', '--json'], { cwd: storeRoot, env: process.env })).stdout
     ) as { change: { path: string } };
     const storeTasksPath = path.join(storeChange.change.path, 'tasks.org');
     fs.writeFileSync(

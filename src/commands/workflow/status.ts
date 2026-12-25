@@ -91,7 +91,7 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
     const planningHome = toPlanningHome(root);
     const projectRoot = root.path;
     const rootOutput = toRootOutput(root);
-    const newChangeHint = withStoreFlag(root, 'tspec new change <name>');
+    const newChangeHint = withStoreFlag(root, 'tspec change new <name>');
 
     // One store-flag decision serves the JSON `nextSteps` sentence and the text
     // `Next:` line, so a store-selected root can never carry `--store` in one

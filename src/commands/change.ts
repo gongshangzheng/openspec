@@ -157,7 +157,7 @@ export class ChangeCommand {
     try {
       await fs.access(proposalPath);
     } catch {
-      // A change can exist without a proposal: `tspec new change` scaffolds
+      // A change can exist without a proposal: `tspec change new` scaffolds
       // only .openspec.yaml, and a custom schema need not define a proposal
       // artifact. Say which of the two cases this is instead of reporting a
       // change that does exist as missing. A stray file under changes/ is not a

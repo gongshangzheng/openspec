@@ -1,5 +1,7 @@
 import { Command } from 'commander';
 import { STORE_OPTION_DESCRIPTION } from './root-option.js';
+import type { NewChangeOptions } from '../../commands/workflow/index.js';
+import { DEFAULT_SCHEMA } from '../../commands/workflow/default-schema.js';
 
 export interface RegisterChangeCommandHelpers {
   failWithError: (
@@ -12,7 +14,25 @@ export function registerChangeCommand(program: Command, helpers: RegisterChangeC
   const { failWithError } = helpers;
   const change = program
     .command('change')
-    .description('Manage torcho-spec change proposals');
+    .description('Create and manage torcho-spec changes');
+
+  change
+    .command('new <name>')
+    .description('Create a new change directory')
+    .option('--description <text>', 'Description to add to README.md')
+    .option('--goal <text>', 'Optional goal metadata to store with the change')
+    .option('--schema <name>', `Workflow schema to use (default: ${DEFAULT_SCHEMA})`)
+    .option('--json', 'Output as JSON')
+    .option('--store <id>', STORE_OPTION_DESCRIPTION)
+    .action(async (name: string, options: NewChangeOptions) => {
+      try {
+        const { newChangeCommand } = await import('../../commands/workflow/new-change.js');
+        await newChangeCommand(name, options);
+      } catch (error) {
+        await failWithError(error);
+        process.exit(1);
+      }
+    });
 
   change
     .command('list')

@@ -138,7 +138,7 @@ When asked to work with OpenSpec, follow this pattern:
 
 When the user wants to propose a new change:
 
-1. Run \`tspec new change <name>\`.
+1. Run \`tspec change new <name>\`.
 2. Run \`tspec status --change <name> --json\` to see the artifact sequence.
 3. Use \`tspec instructions [artifact] --change <name> --json\` before creating each artifact.
 4. Run \`tspec change validate <name> --json\` when the artifacts are complete.

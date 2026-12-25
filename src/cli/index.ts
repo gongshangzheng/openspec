@@ -24,7 +24,6 @@ import type {
   StatusOptions,
   TemplatesOptions,
   SchemasOptions,
-  NewChangeOptions,
 } from '../commands/workflow/index.js';
 import type { RootSelectionDiagnostic } from '../core/root-selection.js';
 
@@ -616,27 +615,6 @@ program
     }
   });
 
-// New command group with change subcommand
-const newCmd = program.command('new').description('Create new items');
-
-newCmd
-  .command('change <name>')
-  .description('Create a new change directory')
-  .option('--description <text>', 'Description to add to README.md')
-  .option('--goal <text>', 'Optional goal metadata to store with the change')
-  .option('--schema <name>', `Workflow schema to use (default: ${DEFAULT_SCHEMA})`)
-  .option('--json', 'Output as JSON')
-  .option('--store <id>', STORE_OPTION_DESCRIPTION)
-  .action(async (name: string, options: NewChangeOptions) => {
-    try {
-      const { newChangeCommand } = await import('../commands/workflow/new-change.js');
-      await newChangeCommand(name, options);
-    } catch (error) {
-      await failWithError(error);
-      process.exit(1);
-    }
-  });
-
 // Declared once, for every command that resolves an OpenSpec root. Commands
 // that do not resolve a root (version, feedback, init, update, config, schema)
 // deliberately do not receive it.
@@ -681,6 +659,37 @@ function isQuickChangeInvocation(argv: string[]): boolean {
   return tokens[0] === 'change' && tokens[1] === 'quick';
 }
 
+function assertRemovedNewCommand(argv: string[]): void {
+  const rootOptions = new Set(['--no-color', '-h', '--help', '-V', '--version']);
+  let firstOperand: string | undefined;
+  for (let index = 2; index < argv.length; index++) {
+    const token = argv[index];
+    if (token === '--') {
+      firstOperand = argv[index + 1];
+      break;
+    }
+    if (rootOptions.has(token)) {
+      if (['-h', '--help', '-V', '--version'].includes(token)) {
+        return;
+      }
+      continue;
+    }
+    if (token.startsWith('-')) {
+      return;
+    }
+    firstOperand = token;
+    break;
+  }
+  if (!firstOperand || firstOperand === 'help') {
+    return;
+  }
+  if (firstOperand === 'new') {
+    program.error(`error: unknown command '${firstOperand}'`, {
+      code: 'commander.unknownCommand',
+    });
+  }
+}
+
 export function runCli(argv = process.argv): void {
   // Parse-time failures (unknown options/commands, missing or invalid option
   // values) never reach a command action, so they need the same --json
@@ -688,6 +697,10 @@ export function runCli(argv = process.argv): void {
   const jsonRequested = argv.includes('--json');
   suppressCommanderStderr = jsonRequested;
   try {
+    // Commander outputs help before validating a removed root command, so a
+    // removed group followed by --help would otherwise print root help and
+    // exit 0.
+    assertRemovedNewCommand(argv);
     program.parse(argv);
   } catch (error) {
     if (error instanceof CommanderError) {

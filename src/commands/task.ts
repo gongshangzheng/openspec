@@ -471,7 +471,7 @@ async function resolveOrgTaskContext(options: {
   const root = await resolveRootForCommand(options, { json: options.json });
   if (!root) return undefined;
   const change = await validateChangeExists(options.change, root.path, root.changesDir, {
-    newChangeHint: withStoreFlag(root, 'tspec new change <name>'),
+    newChangeHint: withStoreFlag(root, 'tspec change new <name>'),
   });
   const changeDir = path.join(root.changesDir, change);
   const schemaName = resolveSchemaForChange(changeDir, undefined, root.path);
@@ -2287,7 +2287,7 @@ export async function taskCommand(
   const root = await resolveRootForCommand(options, { json: options.json });
   if (!root) return;
   const change = await validateChangeExists(options.change, root.path, root.changesDir, {
-    newChangeHint: withStoreFlag(root, 'tspec new change <name>'),
+    newChangeHint: withStoreFlag(root, 'tspec change new <name>'),
   });
   const changeDir = path.join(root.changesDir, change);
   const schemaName = resolveSchemaForChange(changeDir, undefined, root.path);

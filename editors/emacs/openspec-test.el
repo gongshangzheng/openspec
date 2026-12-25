@@ -94,9 +94,9 @@ Returns plist `(:project-dir DIR :change \"demo\" :tasks-path PATH)'."
     (openspec-test--write-file
      (expand-file-name "tspec/config.yaml" project-dir)
      (or config-yaml "schema: spec-driven-org\n"))
-    (let ((new-res (openspec-test--raw-cli project-dir "new" "change" "demo" "--json")))
+    (let ((new-res (openspec-test--raw-cli project-dir "change" "new" "demo" "--json")))
       (unless (eql (plist-get new-res :exit-code) 0)
-        (error "tspec new change failed: %s" (plist-get new-res :stderr))))
+        (error "tspec change new failed: %s" (plist-get new-res :stderr))))
     (openspec-test--write-file
      (expand-file-name "tspec/changes/demo/proposal.org" project-dir)
      "* Why\nTest Emacs adapter.\n\n* What Changes\n- Verify Org adapter.\n")

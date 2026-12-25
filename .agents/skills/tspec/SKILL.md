@@ -18,7 +18,7 @@ Use this skill whenever the user asks to start, inspect, revise, execute, valida
 ## CLI Entry Points
 
 - `tspec list --json` — list active changes and specs
-- `tspec new change "<name>"` — create a new change
+- `tspec change new "<name>"` — create a new change
 - `tspec status --change "<name>" --json` — inspect artifact status and next step
 - `tspec instructions <artifact-id|apply> --change "<name>" --json` — get task or artifact instructions
 - `tspec show "<name>" --json` — inspect a change or spec

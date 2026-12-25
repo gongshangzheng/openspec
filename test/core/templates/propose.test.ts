@@ -241,7 +241,7 @@ describe('propose project context', () => {
       expect(section, label).toContain('stop without creating or changing any files');
       expect(section, label).toContain('Offer `tspec init`');
       expect(section, label).toContain('wait for the user to request initialization');
-      expect(section, label).toContain('Do not initialize automatically or run `tspec new change`');
+      expect(section, label).toContain('Do not initialize automatically or run `tspec change new`');
       expect(section, label).toContain('After initialization, rerun this context check before continuing');
       expect(body, label).not.toContain('resolve the implicit root');
     }
@@ -402,7 +402,7 @@ describe('propose implementation boundary', () => {
       expect(generated, adapter.toolId).not.toContain('ask me to implement');
       expect(generated, adapter.toolId).toContain('stop without creating or changing any files');
       expect(generated, adapter.toolId).toContain('Offer `tspec init`');
-      expect(generated, adapter.toolId).toContain('Do not initialize automatically or run `tspec new change`');
+      expect(generated, adapter.toolId).toContain('Do not initialize automatically or run `tspec change new`');
     }
   });
 });
@@ -421,9 +421,9 @@ describe('propose schema selection', () => {
       expect(statusStep, `${label} is missing status lookup`).toBeGreaterThan(createStep);
 
       const createSection = body.slice(createStep, statusStep);
-      expect(createSection, label).toMatch(/^\s*tspec new change "<name>" --json\s*$/m);
+      expect(createSection, label).toMatch(/^\s*tspec change new "<name>" --json\s*$/m);
       expect(createSection, label).toMatch(
-        /^\s*tspec new change "<name>" --schema "<schema-name>" --json\s*$/m
+        /^\s*tspec change new "<name>" --schema "<schema-name>" --json\s*$/m
       );
       expect(createSection, label).toContain('apply the returned `context`, when present');
       expect(createSection, label).toContain('before drafting any artifact');

@@ -14,7 +14,7 @@ it('selects task roots using -C and --cwd without touching the calling root', as
       await fs.mkdir(root);
       const init = await runCLI(['init', '--tools', 'none'], { cwd: root, env });
       expect(init.exitCode, init.stderr).toBe(0);
-      const create = await runCLI(['new', 'change', 'example', '--schema', 'spec-driven-org', '--json'], { cwd: root, env });
+      const create = await runCLI(['change', 'new', 'example', '--schema', 'spec-driven-org', '--json'], { cwd: root, env });
       expect(create.exitCode, create.stdout + create.stderr).toBe(0);
       await fs.writeFile(path.join(root, 'openspec', 'changes', 'example', 'tasks.org'),
         `#+OPENSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n* TODO ${title}\n:PROPERTIES:\n:ID: example\n:END:\n`);

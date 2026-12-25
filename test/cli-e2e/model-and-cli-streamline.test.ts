@@ -173,7 +173,7 @@ describe('E2E: five-file Org model workflow, OS cache, incremental validate, arc
     opts?: { model?: string; verified?: boolean; includeDesign?: boolean }
   ): Promise<string> {
     const created = await runCLI(
-      ['new', 'change', changeId, '--schema', 'spec-driven-org', '--json'],
+      ['change', 'new', changeId, '--schema', 'spec-driven-org', '--json'],
       { cwd: workspaceDir, env: cliEnv() }
     );
     expect(created.exitCode, created.stdout + created.stderr).toBe(0);

@@ -47,7 +47,7 @@ describe('CLI E2E: sync-native-org-specs', () => {
     );
 
     const created = await runCLI(
-      ['new', 'change', 'nested-org-sync', '--store', 'org-store', '--json'],
+      ['change', 'new', 'nested-org-sync', '--store', 'org-store', '--json'],
       { cwd: nestedCwd, env }
     );
     expect(created.exitCode, created.stdout + created.stderr).toBe(0);
@@ -181,7 +181,7 @@ describe('CLI E2E: sync-native-org-specs', () => {
     expect((await runCLI(['init', '--tools', 'none'], { cwd: localRepo, env })).exitCode).toBe(0);
     await fs.writeFile(path.join(localRepo, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
     const mdChange = JSON.parse(
-      (await runCLI(['new', 'change', 'md-ok', '--schema', 'spec-driven', '--json'], { cwd: localRepo, env })).stdout
+      (await runCLI(['change', 'new', 'md-ok', '--schema', 'spec-driven', '--json'], { cwd: localRepo, env })).stdout
     ).change;
     const mdDelta = path.join(mdChange.path, 'specs', 'core', 'spec.md');
     await fs.mkdir(path.dirname(mdDelta), { recursive: true });
@@ -211,7 +211,7 @@ describe('CLI E2E: sync-native-org-specs', () => {
     const badOrg = JSON.parse(
       (
         await runCLI(
-          ['new', 'change', 'bad-org', '--schema', 'spec-driven-org', '--json'],
+          ['change', 'new', 'bad-org', '--schema', 'spec-driven-org', '--json'],
           { cwd: localRepo, env }
         )
       ).stdout

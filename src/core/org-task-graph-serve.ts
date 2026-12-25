@@ -15,6 +15,7 @@ import { buildOrgTaskGraphTimeline } from './org-task-graph-svg-timeline.js';
 import { resolveArtifactOutputPath, resolveSchema } from './artifact-graph/index.js';
 import { resolveSchemaForChange } from '../utils/change-metadata.js';
 import { resolvePlanningDir } from './project-dir.js';
+import type { WikiStartupInput } from './org-task-graph-wiki.js';
 
 const IDENTITY = { product: 'OpenSpec', service: 'task-graph', protocol: 1 } as const;
 const WATCH_DEBOUNCE_MS = 75;
@@ -32,6 +33,7 @@ export interface StartOrgTaskGraphServerOptions {
   initialChange?: string;
   depth?: number;
   maxNodes?: number;
+  wiki?: WikiStartupInput;
 }
 
 export interface OrgTaskGraphServer {

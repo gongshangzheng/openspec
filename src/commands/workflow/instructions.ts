@@ -219,7 +219,7 @@ export async function instructionsCommand(
       options.change,
       projectRoot,
       root.changesDir,
-      { newChangeHint: withStoreFlag(root, 'tspec new change <name>') }
+      { newChangeHint: withStoreFlag(root, 'tspec change new <name>') }
     );
 
     // Validate schema if explicitly provided
@@ -979,7 +979,7 @@ export async function applyInstructionsCommand(options: ApplyInstructionsOptions
       options.change,
       projectRoot,
       root.changesDir,
-      { newChangeHint: withStoreFlag(root, 'tspec new change <name>') }
+      { newChangeHint: withStoreFlag(root, 'tspec change new <name>') }
     );
 
     // Validate schema if explicitly provided
@@ -1225,7 +1225,7 @@ export async function archiveInstructionsCommand(
       options.change,
       root.path,
       root.changesDir,
-      { newChangeHint: withStoreFlag(root, 'tspec new change <name>') }
+      { newChangeHint: withStoreFlag(root, 'tspec change new <name>') }
     );
     const planningHome = toPlanningHome(root);
     const storeId = isStoreSelectedRoot(root) ? root.storeId : undefined;

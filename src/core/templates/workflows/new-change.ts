@@ -18,7 +18,7 @@ const EXISTING_CHANGE_HINT =
 export function getNewChangeSkillTemplate(): SkillTemplate {
   return {
     name: 'openspec-new-change',
-    description: 'Start a new tspec change using the experimental artifact workflow. Use when the user wants to create a new feature, fix, or modification with a structured step-by-step approach. Also use when the user says "tspec new change" or "opsx new".',
+    description: 'Start a new tspec change using the experimental artifact workflow. Use when the user wants to create a new feature, fix, or modification with a structured step-by-step approach. Also use when the user says "tspec change new" or "opsx new".',
     instructions: `Start a new change using the experimental artifact-driven approach.
 
 ${ORG_SKILL_GUIDANCE}
@@ -54,7 +54,7 @@ ${PROJECT_ROOT_GUARD}
 
 3. **Create the change directory**
    \`\`\`bash
-   tspec new change "<name>"
+   tspec change new "<name>"
    \`\`\`
    Add \`--schema <name>\` only if the user requested a specific workflow.
    This creates a scaffolded change in the planning home resolved by the CLI.
@@ -138,7 +138,7 @@ ${PROJECT_ROOT_GUARD}
 
 3. **Create the change directory**
    \`\`\`bash
-   tspec new change "<name>"
+   tspec change new "<name>"
    \`\`\`
    Add \`--schema <name>\` only if the user requested a specific workflow.
    This creates a scaffolded change in the planning home resolved by the CLI.

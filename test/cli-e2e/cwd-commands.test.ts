@@ -50,7 +50,7 @@ async function initRoot(root: string, changeName: string, env: NodeJS.ProcessEnv
   await fs.mkdir(root, { recursive: true });
   const init = await runCLI(['init', '--tools', 'none'], { cwd: root, env });
   expect(init.exitCode, init.stdout + init.stderr).toBe(0);
-  const created = await runCLI(['new', 'change', changeName, '--json'], { cwd: root, env });
+  const created = await runCLI(['change', 'new', changeName, '--json'], { cwd: root, env });
   expect(created.exitCode, created.stdout + created.stderr).toBe(0);
 }
 
@@ -131,10 +131,10 @@ describe('openspec -C on every root-scoped command', () => {
     }
   }, TIMEOUT_MS);
 
-  it('writes through -C: new change and archive land in B, never in A', async () => {
+  it('writes through -C: change new and archive land in B, never in A', async () => {
     const { a, b, env } = fixture;
 
-    const created = await runCLI(['new', 'change', 'gamma', '-C', b, '--json'], { cwd: a, env });
+    const created = await runCLI(['change', 'new', 'gamma', '-C', b, '--json'], { cwd: a, env });
     expect(created.exitCode, created.stdout + created.stderr).toBe(0);
     const createdPayload = JSON.parse(created.stdout);
     expect(createdPayload.root).toMatchObject({ path: await fs.realpath(b), source: 'nearest' });
@@ -223,7 +223,7 @@ describe('openspec -C on every root-scoped command', () => {
       expect(start, `${commandPath} completion function`).toBeGreaterThanOrEqual(0);
       return generated.stdout.slice(start, generated.stdout.indexOf('\n}\n', start));
     };
-    for (const commandPath of ['list', 'show', 'status', 'instructions', 'validate', 'sync', 'archive', 'schemas', 'new change', 'view', 'context', 'doctor']) {
+    for (const commandPath of ['list', 'show', 'status', 'instructions', 'validate', 'sync', 'archive', 'schemas', 'change new', 'view', 'context', 'doctor']) {
       expect(section(commandPath), `${commandPath} completion`).toContain("'(-C --cwd)'{-C,--cwd}");
     }
     for (const commandPath of ['completion', 'completion generate', 'version']) {

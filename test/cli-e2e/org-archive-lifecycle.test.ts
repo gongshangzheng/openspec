@@ -112,7 +112,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
 
     // Create change from nested subdirectory targeting the external --store
     const created = await runCLI(
-      ['new', 'change', 'org-life', '--store', 'org-store', '--json'],
+      ['change', 'new', 'org-life', '--store', 'org-store', '--json'],
       { cwd: nestedCwd, env }
     );
     expect(created.exitCode, created.stdout + created.stderr).toBe(0);
@@ -462,7 +462,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
 
     // 1. MODIFIED scenario loss aborts cleanly without mutating main spec.org
     const lossDir = JSON.parse(
-      (await runCLI(['new', 'change', 'drop-scenario', '--json'], { cwd: projectDir, env })).stdout
+      (await runCLI(['change', 'new', 'drop-scenario', '--json'], { cwd: projectDir, env })).stdout
     ).change.path as string;
     await fs.writeFile(
       path.join(lossDir, 'proposal.org'),
@@ -503,7 +503,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
 
     // 2. --no-validate -y bypasses Org gate with warning when delta is empty / skipped, leaving zero tasks.md
     const bypassDir = JSON.parse(
-      (await runCLI(['new', 'change', 'bypass-gate', '--json'], { cwd: projectDir, env })).stdout
+      (await runCLI(['change', 'new', 'bypass-gate', '--json'], { cwd: projectDir, env })).stdout
     ).change.path as string;
     await fs.writeFile(
       path.join(bypassDir, 'proposal.org'),
@@ -524,7 +524,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
 
     // 3. retire_capabilities: true retires legacy/spec.org once task passes evidence verification
     const retireDir = JSON.parse(
-      (await runCLI(['new', 'change', 'retire-legacy', '--json'], { cwd: projectDir, env })).stdout
+      (await runCLI(['change', 'new', 'retire-legacy', '--json'], { cwd: projectDir, env })).stdout
     ).change.path as string;
     await fs.writeFile(
       path.join(retireDir, '.openspec.yaml'),
@@ -644,7 +644,7 @@ describe('CLI E2E: archive-native-org-workflow lifecycle', () => {
     await fs.writeFile(path.join(mdDir, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
 
     const changeDir = JSON.parse(
-      (await runCLI(['new', 'change', 'md-regression', '--json'], { cwd: mdDir, env })).stdout
+      (await runCLI(['change', 'new', 'md-regression', '--json'], { cwd: mdDir, env })).stdout
     ).change.path as string;
     await fs.writeFile(
       path.join(changeDir, 'proposal.md'),

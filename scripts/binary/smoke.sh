@@ -33,7 +33,7 @@ version=$("$bin" --version)
 "$bin" init --scope project --tools claude > /dev/null
 [ -f .claude/skills/openspec-propose/SKILL.md ] || fail "Claude cannot read the tagged propose skill"
 [ -f tspec/config.yaml ] || fail "init did not write tspec/config.yaml"
-"$bin" new change demo > /dev/null
+"$bin" change new demo > /dev/null
 "$bin" status --change demo --json | grep -q '"schemaName": "spec-driven"' || fail "status did not resolve the schema"
 "$bin" instructions proposal --change demo | grep -q '<template>' || fail "instructions missing the proposal template"
 

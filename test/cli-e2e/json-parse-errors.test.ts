@@ -9,12 +9,16 @@ interface ParseErrorCase {
 
 const CASES: ParseErrorCase[] = [
   { name: 'unknown command', args: ['bogus', '--json'], code: 'unknown_command' },
-  { name: 'unknown option', args: ['list', '--nope', '--json'], code: 'unknown_option' },
-  { name: 'missing option argument', args: ['task', 'graph', '--json', '--format'], code: 'missing_argument' },
-  { name: 'missing required option', args: ['task', 'graph', '--json'], code: 'missing_argument' },
+  {
+    name: 'removed command with help',
+    args: ['new', '--help', '--json'],
+    code: 'unknown_command',
+  },
+  { name: 'unknown option', args: ['change', 'list', '--nope', '--json'], code: 'unknown_option' },
+  { name: 'missing required option', args: ['task', 'show', '--json'], code: 'missing_argument' },
   {
     name: 'invalid option value',
-    args: ['task', 'graph', '--change', 'demo', '--format', 'json', '--json'],
+    args: ['task', 'split', '--mode', 'bogus', '--json'],
     code: 'invalid_argument',
   },
   {
@@ -22,7 +26,7 @@ const CASES: ParseErrorCase[] = [
     args: ['task', 'create', '--change', 'x', '--title', 't', 'extra', '--id', '1', '--json'],
     code: 'unexpected_argument',
   },
-  { name: 'invalid cwd', args: ['list', '-C', '/no/such/openspec-dir', '--json'], code: 'invalid_cwd' },
+  { name: 'invalid cwd', args: ['change', 'list', '-C', '/no/such/openspec-dir', '--json'], code: 'invalid_cwd' },
 ];
 
 describe('--json parse errors leave one JSON document on stdout', () => {
@@ -42,7 +46,7 @@ describe('--json parse errors leave one JSON document on stdout', () => {
   }, 120_000);
 
   it('keeps the human error path on stderr without --json', async () => {
-    const result = await runCLI(['list', '--nope']);
+    const result = await runCLI(['change', 'list', '--nope']);
     expect(result.exitCode).toBe(1);
     expect(result.stdout).toBe('');
     expect(result.stderr).toContain("unknown option '--nope'");

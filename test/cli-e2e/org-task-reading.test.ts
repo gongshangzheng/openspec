@@ -17,8 +17,8 @@ it('reads Org tasks from a nested working directory without changing the Markdow
     const init = await runCLI(['init', '--tools', 'none'], { cwd: root });
     expect(init.exitCode, init.stdout + init.stderr).toBe(0);
     await fs.mkdir(nested, { recursive: true });
-    const markdown = (await run(['new', 'change', 'markdown-change', '--schema', 'spec-driven'], root)).change;
-    const org = (await run(['new', 'change', 'org-change', '--schema', 'spec-driven-org'], root)).change;
+    const markdown = (await run(['change', 'new', 'markdown-change', '--schema', 'spec-driven'], root)).change;
+    const org = (await run(['change', 'new', 'org-change', '--schema', 'spec-driven-org'], root)).change;
     const markdownTasks = path.join(markdown.path, 'tasks.md');
     await fs.writeFile(markdownTasks, '- [ ] Markdown task\n');
     const orgTasks = path.join(org.path, 'tasks.org');

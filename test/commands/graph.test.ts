@@ -302,4 +302,59 @@ describe('graph serve CLI', () => {
     expect(taskHelp.stdout).not.toContain('--serve');
     expect(taskHelp.stdout).not.toContain('--port');
   });
+
+  it('accepts --torcho-core and still serves the ordinary graph flow', async () => {
+    const port = await freePort();
+    const coreDir = await fs.mkdtemp(path.join(os.tmpdir(), 'wiki-cli-core-'));
+    try {
+      const core = path.join(coreDir, 'hc');
+      await fs.writeFile(core, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+      const child = startGraph(['graph', 'graph-demo', '--port', String(port), '--no-open', '--torcho-core', core]);
+      const output = collect(child);
+      await waitFor(child, () => output.stderr.includes('mode: wave-demo'));
+      expect(output.stderr).toContain(`http://127.0.0.1:${port}/?change=graph-demo`);
+      const page = await (await fetch(`http://127.0.0.1:${port}/?change=graph-demo`)).text();
+      expect(page).toContain('task-graph-data');
+      if (process.platform === 'win32') await stopChildForCleanup(child);
+      else {
+        await stopChildForTest(child);
+        expect(child.exitCode).toBe(0);
+      }
+      await bindAgain(port);
+    } finally {
+      await fs.rm(coreDir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it('starts in app failure mode without touching PATH and without falling back', async () => {
+    const port = await freePort();
+    const coreDir = await fs.mkdtemp(path.join(os.tmpdir(), 'wiki-cli-path-'));
+    try {
+      const marker = path.join(coreDir, 'invocations.marker');
+      const probe = [
+        '#!/bin/sh',
+        `printf '%s\n' "$*" >> ${JSON.stringify(marker)}`,
+        'exit 0',
+      ].join('\n');
+      await fs.writeFile(path.join(coreDir, 'hc'), probe, { mode: 0o755 });
+      const child = startGraph(['graph', 'graph-demo', '--port', String(port), '--no-open'], {
+        PATH: `${coreDir}${path.delimiter}${process.env.PATH ?? ''}`,
+        TORCHO_TASK_GRAPH_CORE_MODE: 'app',
+        TORCHO_TASK_GRAPH_CORE_STATUS: 'active_core_unavailable',
+      });
+      const output = collect(child);
+      await waitFor(child, () => output.stderr.includes('mode: wave-demo'));
+      const page = await (await fetch(`http://127.0.0.1:${port}/?change=graph-demo`)).text();
+      expect(page).toContain('task-graph-data');
+      await stopChildForCleanup(child);
+      const invocations = await fs.readFile(marker, 'utf8').then(
+        (value) => value.split('\n').filter((line) => line !== ''),
+        () => [] as string[]
+      );
+      expect(invocations).toEqual([]);
+      await bindAgain(port);
+    } finally {
+      await fs.rm(coreDir, { recursive: true, force: true });
+    }
+  }, 30_000);
 });

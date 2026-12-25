@@ -352,8 +352,8 @@ describe('update-change templates', () => {
       expect(body, label).toContain(
         'ask for a distinct unused name'
       );
-      expect(body, label).toContain('tspec new change "<new-change-name>"');
-      expect(body, label).not.toContain('tspec new change "<name>"');
+      expect(body, label).toContain('tspec change new "<new-change-name>"');
+      expect(body, label).not.toContain('tspec change new "<name>"');
     }
   });
 

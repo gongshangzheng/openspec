@@ -536,7 +536,7 @@ describe('InitCommand', () => {
 
         const logCalls = vi.mocked(console.log).mock.calls.flat().map(String);
         const startHint = logCalls.find((entry) => entry.includes('Start your first change'));
-        expect(startHint).toBe('  Start your first change: tspec new change "<name>"');
+        expect(startHint).toBe('  Start your first change: tspec change new "<name>"');
         expect(startHint).not.toMatch(/\/opsx/);
       }
     );
@@ -677,7 +677,7 @@ describe('InitCommand', () => {
       const logCalls = (console.log as unknown as { mock: { calls: unknown[][] } }).mock.calls
         .flat()
         .map(String);
-      expect(logCalls.some((entry) => entry.includes('tspec new change "<name>"'))).toBe(true);
+      expect(logCalls.some((entry) => entry.includes('tspec change new "<name>"'))).toBe(true);
       expect(logCalls.some((entry) => entry.includes('/opsx:propose'))).toBe(false);
     });
 
@@ -821,7 +821,7 @@ describe('InitCommand', () => {
       const hintLine = rovoLogCalls.find((entry) => entry.includes('Start your first change'));
       expect(hintLine).toBeDefined();
       expect(hintLine).not.toMatch(/\/openspec-/);
-      expect(hintLine).toContain('tspec new change');
+      expect(hintLine).toContain('tspec change new');
     });
 
     it('should support DeepSeek Harness as an adapterless skills-only tool', async () => {
@@ -875,7 +875,7 @@ describe('InitCommand', () => {
       // when the user types it (`/tspec`).
       const hintLine = dshLogCalls.find((entry) => entry.includes('Start your first change'));
       expect(hintLine).toBeDefined();
-      expect(hintLine).toContain('tspec new change');
+      expect(hintLine).toContain('tspec change new');
       expect(hintLine).not.toContain('/opsx:');
     });
 
@@ -941,7 +941,7 @@ describe('InitCommand', () => {
         )).toBe(false);
       }
       const startHint = logCalls.find((entry) => entry.includes('Start your first change'));
-      expect(startHint).toContain('tspec new change');
+      expect(startHint).toContain('tspec change new');
       expect(startHint).not.toContain('/opsx:');
     });
 
@@ -2036,7 +2036,7 @@ describe('InitCommand - profile and detection features', () => {
     // The getting-started hint must point at the skill, not a missing command
     const logCalls = (console.log as unknown as { mock: { calls: unknown[][] } }).mock.calls.flat().map(String);
     const startHint = logCalls.find((entry) => entry.includes('Start your first change'));
-    expect(startHint).toContain('tspec new change');
+    expect(startHint).toContain('tspec change new');
     expect(startHint).not.toContain('/opsx:propose');
   });
 
@@ -2106,7 +2106,7 @@ describe('InitCommand - profile and detection features', () => {
 
       const logCalls = (console.log as unknown as { mock: { calls: unknown[][] } }).mock.calls.flat().map(String);
       const startHints = logCalls.filter((entry) => entry.includes('Start your first change'));
-      expect(startHints).toEqual(['  Start your first change: tspec new change "<name>"']);
+      expect(startHints).toEqual(['  Start your first change: tspec change new "<name>"']);
       expect(logCalls.some((entry) => entry.includes('No skills or commands were generated'))).toBe(false);
     }
   );
@@ -2124,7 +2124,7 @@ describe('InitCommand - profile and detection features', () => {
 
     const logCalls = (console.log as unknown as { mock: { calls: unknown[][] } }).mock.calls.flat().map(String);
     const startHints = logCalls.filter((entry) => entry.includes('Start your first change'));
-    expect(startHints).toEqual(['  Start your first change: tspec new change "<name>"']);
+    expect(startHints).toEqual(['  Start your first change: tspec change new "<name>"']);
   });
 
   it.each(['both', 'skills', 'commands'] as const)(
@@ -2142,7 +2142,7 @@ describe('InitCommand - profile and detection features', () => {
 
       const logCalls = (console.log as unknown as { mock: { calls: unknown[][] } }).mock.calls.flat().map(String);
       const startHints = logCalls.filter((entry) => entry.includes('Start your first change'));
-      expect(startHints).toEqual(['  Start your first change: tspec new change "<name>"']);
+      expect(startHints).toEqual(['  Start your first change: tspec change new "<name>"']);
       const restartHint = logCalls.find((entry) => entry.includes('Restart your IDE'));
       expect(restartHint).toBeUndefined();
     }
@@ -2154,7 +2154,7 @@ describe('InitCommand - profile and detection features', () => {
 
     const logCalls = (console.log as unknown as { mock: { calls: unknown[][] } }).mock.calls.flat().map(String);
     const startHints = logCalls.filter((entry) => entry.includes('Start your first change'));
-    expect(startHints).toEqual(['  Start your first change: tspec new change "<name>"']);
+    expect(startHints).toEqual(['  Start your first change: tspec change new "<name>"']);
   });
 
   it('should give cursor, claude, and qwen one shared skill and no command files', async () => {
@@ -2178,7 +2178,7 @@ describe('InitCommand - profile and detection features', () => {
 
     const logCalls = (console.log as unknown as { mock: { calls: unknown[][] } }).mock.calls.flat().map(String);
     const startHints = logCalls.filter((entry) => entry.includes('Start your first change'));
-    expect(startHints).toEqual(['  Start your first change: tspec new change "<name>"']);
+    expect(startHints).toEqual(['  Start your first change: tspec change new "<name>"']);
   });
 
   it('should advertise one usable instruction under delivery=commands', async () => {
@@ -2196,7 +2196,7 @@ describe('InitCommand - profile and detection features', () => {
 
     const logCalls = (console.log as unknown as { mock: { calls: unknown[][] } }).mock.calls.flat().map(String);
     const startHints = logCalls.filter((entry) => entry.includes('Start your first change'));
-    expect(startHints).toEqual(['  Start your first change: tspec new change "<name>"']);
+    expect(startHints).toEqual(['  Start your first change: tspec change new "<name>"']);
     expect(logCalls.some((entry) => entry.includes('No skills or commands were generated'))).toBe(false);
   });
 
@@ -2212,7 +2212,7 @@ describe('InitCommand - profile and detection features', () => {
 
       const logCalls = (console.log as unknown as { mock: { calls: unknown[][] } }).mock.calls.flat().map(String);
       const startHints = logCalls.filter((entry) => entry.includes('Start your first change'));
-      expect(startHints).toEqual(['  Start your first change: tspec new change "<name>"']);
+      expect(startHints).toEqual(['  Start your first change: tspec change new "<name>"']);
       expect(logCalls.some((entry) => entry.includes('No skills or commands were generated'))).toBe(false);
     }
   );
@@ -2228,7 +2228,7 @@ describe('InitCommand - profile and detection features', () => {
 
     const logCalls = (console.log as unknown as { mock: { calls: unknown[][] } }).mock.calls.flat().map(String);
     const startHint = logCalls.find((entry) => entry.includes('Start your first change'));
-    expect(startHint).toBe('  Start your first change: tspec new change "<name>"');
+    expect(startHint).toBe('  Start your first change: tspec change new "<name>"');
     expect(startHint).not.toContain('/opsx');
   });
 

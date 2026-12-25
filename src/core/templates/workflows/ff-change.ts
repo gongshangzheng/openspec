@@ -45,7 +45,7 @@ ${PROJECT_ROOT_GUARD}
 
 2. **Create the change directory**
    \`\`\`bash
-   tspec new change "<name>"
+   tspec change new "<name>"
    \`\`\`
    This creates a scaffolded change in the planning home resolved by the CLI.
 
@@ -173,7 +173,7 @@ ${PROJECT_ROOT_GUARD}
 
 2. **Create the change directory**
    \`\`\`bash
-   tspec new change "<name>"
+   tspec change new "<name>"
    \`\`\`
    This creates a scaffolded change in the planning home resolved by the CLI.
 

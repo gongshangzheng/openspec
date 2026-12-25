@@ -74,7 +74,7 @@ describe('nested change detection (#1846)', () => {
     });
 
     it('recognises a nested change that has only delta specs', async () => {
-      // A nested change is always hand-made (`new change` rejects a separator),
+      // A nested change is always hand-made (`change new` rejects a separator),
       // and "mkdir the tree, write the deltas first" is how someone gets here.
       await write(path.join('mobile', 'refresh-token', 'specs', 'auth', 'spec.md'));
 

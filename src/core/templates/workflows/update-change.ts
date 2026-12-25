@@ -35,7 +35,7 @@ const ARCHIVE_HANDOFF =
   'suggest archiving with `tspec archive "<name>"`';
 
 const INTENT_CHANGE_GUARDRAIL =
-  'ask for a distinct unused name and recommend `tspec new change "<new-change-name>"`';
+  'ask for a distinct unused name and recommend `tspec change new "<new-change-name>"`';
 
 const ORG_UPDATE_GUIDANCE =
   '- When revising a change whose schema uses `.org` artifacts (such as `spec-driven-org` or custom `.org` forks), follow the Org artifact layout (required `proposal.org`, `specs/<capability-path>/spec.org`, `tasks.org`; optional `design.org` for the general `Approach` section, architecture, module breakdown, risks, and boundaries; optional `fsms/<name>.mmd` for state-machine topology; keep guards, effects, errors, rules, and scenarios in `specs/<capability-path>/spec.org`; never create `model.view.json`). Edit `.org` artifacts natively in Org syntax (never Markdown or plain text), honor any `syntaxHint` returned by `tspec instructions <artifact-id> --detail syntaxHint`, and manage tracked `.org` tasks via `tspec task edit` / `create` / `remove` / `reorder` / `move` / `split` / `reopen` rather than creating Markdown task projections. ' +

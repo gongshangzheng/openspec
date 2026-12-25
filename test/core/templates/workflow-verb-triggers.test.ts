@@ -20,7 +20,7 @@ import {
  */
 const NATURAL_VERB_BY_WORKFLOW: Record<string, string> = {
   explore: 'explore',
-  new: 'new change',
+  new: 'change new',
   continue: 'continue',
   apply: 'apply',
   update: 'update change',
@@ -48,7 +48,7 @@ const DELIBERATE_CLI_PHRASE_CLAIMS: Record<string, string> = {
     'both archive and merge delta specs, but the workflow confirms with the user and verifies the merge capability-by-capability before anything moves, where the bare command does it in one shot; an agent asked to archive should take the checked path',
   'tspec archive all': 'same, for several changes at once (bulk-archive)',
   'tspec archive these changes': 'same, for several changes at once (bulk-archive)',
-  'tspec new change':
+  'tspec change new':
     'the new-change workflow runs this exact CLI command as its first step, then continues with the artifacts',
   'tspec sync':
     'syncs delta specs from a change to main specs with agent-guided verification and validation before reporting success',
@@ -146,7 +146,7 @@ describe('workflow verb triggers', () => {
     // blind spot that scanning src/cli/index.ts for `.command('…')` had: these
     // six groups are registered from their own modules.
     const names = collectCommandNames(program);
-    for (const known of ['init', 'update', 'archive', 'new', 'validate', 'list']) {
+    for (const known of ['init', 'update', 'archive', 'change', 'validate', 'list']) {
       expect(names, `CLI command "${known}" is missing`).toContain(known);
     }
     for (const delegated of ['spec', 'config', 'schema', 'store', 'doctor', 'context']) {

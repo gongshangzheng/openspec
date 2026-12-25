@@ -202,7 +202,7 @@ describe('explore templates', () => {
         'creating or editing schemas, templates, or `openspec/config.yaml` is a change'
       );
       expect(body, label).toContain(
-        'including `tspec new change` or another command that writes files'
+        'including `tspec change new` or another command that writes files'
       );
       expect(body, label).toContain(
         'Creating or updating OpenSpec change artifacts within the confirmed scope is fine, writing anything else is not'
@@ -211,7 +211,7 @@ describe('explore templates', () => {
   });
 
   // Regression for #1828: the #1715 write-confirmation rule named
-  // `tspec new change` as something that needs a separate yes/no, while
+  // `tspec change new` as something that needs a separate yes/no, while
   // the capture branch told the agent to transition "seamlessly" into
   // running it. Both readings were defensible, so the same request either
   // wrote files immediately or stopped and asked. The rule now resolves the
@@ -233,7 +233,7 @@ describe('explore templates', () => {
   it('keeps the strict rule for a capture the agent proposed itself (#1828)', () => {
     for (const [label, body] of bodies) {
       expect(body, label).toContain(
-        'That rule governs `tspec new change` whenever you are the one proposing the capture'
+        'That rule governs `tspec change new` whenever you are the one proposing the capture'
       );
       // The guardrail points at the capture transition rather than restating
       // the contract a third time, so the three sites cannot drift apart.
@@ -249,7 +249,7 @@ describe('explore templates', () => {
       const carveOut = transition.indexOf(
         'that request is the confirmation required above'
       );
-      const scaffold = transition.indexOf('1. Run `tspec new change "<name>"`');
+      const scaffold = transition.indexOf('1. Run `tspec change new "<name>"`');
 
       expect(carveOut, label).toBeGreaterThanOrEqual(0);
       expect(scaffold, label).toBeGreaterThan(carveOut);
@@ -326,7 +326,7 @@ describe('explore templates', () => {
   // here and stays a review responsibility.
   const CONSENT_WORDS =
     /\b(confirm(?:ation|s|ed)?|yes\/no|approv(?:al|es|ed)|permission|consent)\b/i;
-  const CAPTURE_WORDS = /(tspec new change|scaffold|captur|write-capable|first write)/i;
+  const CAPTURE_WORDS = /(tspec change new|scaffold|captur|write-capable|first write)/i;
 
   const SANCTIONED_CONSENT = [
     // The stance paragraph: the rule, then the carve-out.
@@ -340,8 +340,8 @@ describe('explore templates', () => {
     /Don't re-ask for what they already asked for/,
     /Do not create an unrequested prerequisite unless the user approves/,
     // The guardrail: the rule, and a pointer back to the branch.
-    /Before the first write-capable action—including `tspec new change`/,
-    /That rule governs `tspec new change` whenever you are the one proposing the capture/,
+    /Before the first write-capable action—including `tspec change new`/,
+    /That rule governs `tspec change new` whenever you are the one proposing the capture/,
   ];
 
   // The `--store` reminder repeats on five steps and says "confirmed" only to
@@ -390,7 +390,7 @@ describe('explore templates', () => {
     for (const [label, body] of bodies) {
       const transition = newChangeTransition(body, label);
 
-      expect(transition, label).toContain('tspec new change "<name>"');
+      expect(transition, label).toContain('tspec change new "<name>"');
       expect(transition, label).toContain(
         'Never create a new change directory under `openspec/changes/` by hand'
       );
@@ -404,7 +404,7 @@ describe('explore templates', () => {
   it('retains the selected store throughout the capture transition (#668, #720)', () => {
     for (const [label, body] of bodies) {
       const transition = newChangeTransition(body, label);
-      const scaffold = transition.indexOf('1. Run `tspec new change "<name>"`');
+      const scaffold = transition.indexOf('1. Run `tspec change new "<name>"`');
       const retainStore = transition.indexOf(
         'Keep the selected `--store <id>` on every applicable follow-up `status` and `instructions` command'
       );
@@ -454,7 +454,7 @@ describe('explore templates', () => {
   it('keeps the seamless capture steps ordered (#668, #720)', () => {
     for (const [label, body] of bodies) {
       const transition = newChangeTransition(body, label);
-      const scaffold = transition.indexOf('1. Run `tspec new change "<name>"`');
+      const scaffold = transition.indexOf('1. Run `tspec change new "<name>"`');
       const initialStatus = transition.indexOf(
         '2. Run `tspec status --change "<name>" --json`'
       );
@@ -473,7 +473,7 @@ describe('explore templates', () => {
       expect(readyInstructions, label).toBeGreaterThan(initialStatus);
       expect(verifyOutput, label).toBeGreaterThan(readyInstructions);
       expect(refreshStatus, label).toBeGreaterThan(verifyOutput);
-      expect(occurrenceCount(transition, 'tspec new change "<name>"'), label).toBe(1);
+      expect(occurrenceCount(transition, 'tspec change new "<name>"'), label).toBe(1);
       expect(
         occurrenceCount(transition, 'tspec status --change "<name>" --json'),
         label

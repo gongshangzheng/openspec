@@ -1,7 +1,7 @@
 /**
  * Shared OpenSpec root resolution for normal commands.
  *
- * Normal commands (`new change`, `status`, `instructions`, `list`, `show`,
+ * Normal commands (`change new`, `status`, `instructions`, `list`, `show`,
  * `validate`, `archive`) resolve one OpenSpec root through this module:
  *
  * - `--store <id>` selects a registered store's root.

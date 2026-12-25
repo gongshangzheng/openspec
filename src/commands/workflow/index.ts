@@ -1,7 +1,7 @@
 /**
  * Workflow CLI Commands
  *
- * Commands for the artifact-driven workflow: status, instructions, templates, schemas, new change.
+ * Commands for the artifact-driven workflow: status, instructions, templates, schemas, change new.
  */
 
 export { statusCommand, BATCH_STATUS_FAILURE_PAYLOAD } from './status.js';

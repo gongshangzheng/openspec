@@ -82,7 +82,7 @@ describe('tspec archive for native Org workflow', () => {
 
   async function scaffoldOrgChange(name: string, specOrg: string, tasksOrg: string): Promise<string> {
     const created = JSON.parse(
-      (await runCLI(['new', 'change', name, '--json'], { cwd })).stdout
+      (await runCLI(['change', 'new', name, '--json'], { cwd })).stdout
     ).change;
     const changeDir = created.path as string;
     await fs.writeFile(

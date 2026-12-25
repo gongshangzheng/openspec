@@ -55,7 +55,7 @@ async function projectWithApply(
   await fs.writeFile(schemaFile, stringify(schema));
   await fs.writeFile(path.join(project, 'tspec', 'config.yaml'), 'schema: myflow\n');
 
-  // Written by hand: `tspec new change` loads the schema, so it cannot
+  // Written by hand: `tspec change new` loads the schema, so it cannot
   // create a change on a schema that no longer parses.
   const changeDir = path.join(project, 'tspec', 'changes', 'c');
   await fs.mkdir(changeDir, { recursive: true });

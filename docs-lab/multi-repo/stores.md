@@ -4,7 +4,7 @@
 
 OpenSpec normally lives inside one repo: an `tspec/` folder next to the code it plans. A store moves that folder into a repository of its own, and several code repos can share it.
 
-After a one-time setup on each machine, commands like `status`, `new change`, and `archive` can work in the store from any directory.
+After a one-time setup on each machine, commands like `status`, `change new`, and `archive` can work in the store from any directory.
 
 ```
          team-plans  (a store: OpenSpec in its own repo)
@@ -150,7 +150,7 @@ tspec status
 
 ```yaml
 Using OpenSpec root: team-plans (/Users/you/openspec/team-plans)
-No active changes. Create one with: tspec new change <name> --store team-plans
+No active changes. Create one with: tspec change new <name> --store team-plans
 ```
 
 - **Without the line**: run a plain command in a store-only project and OpenSpec stops with an error listing your registered stores.
@@ -206,7 +206,7 @@ Create a change from inside a store-only repo and it lands in the store:
 
 ```bash
 # inside web-app; the store: line routes this to team-plans
-tspec new change add-login
+tspec change new add-login
 ```
 
 ```yaml

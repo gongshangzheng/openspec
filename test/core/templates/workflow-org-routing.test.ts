@@ -170,7 +170,7 @@ const EXPECTATIONS: Record<WorkflowId, WorkflowSurfaceExpectation> = {
       /tasks\.md/,
     ],
     markdownPreservedPatterns: [
-      /tspec new change "<name>"/,
+      /tspec change new "<name>"/,
       /tspec status --change "<name>" --json/,
     ],
   },

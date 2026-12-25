@@ -910,7 +910,7 @@ async function createQuickChange(
     throw new QuickChangeError(
       'quick_create_failed',
       error instanceof Error ? error.message : String(error),
-      { fix: 'Fix the argument or filesystem issue and rerun, or use the standard tspec new change flow.' }
+      { fix: 'Fix the argument or filesystem issue and rerun, or use the standard tspec change new flow.' }
     );
   }
 }

@@ -131,7 +131,7 @@ describe('project root guard', () => {
   it('precedes every command block and write instruction it guards', () => {
     const writeMarkers = [
       '```', // any command block, whatever the language tag
-      'tspec new change',
+      'tspec change new',
       'tspec archive',
       'tspec sync',
       'tspec instructions',

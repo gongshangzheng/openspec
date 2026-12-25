@@ -149,7 +149,7 @@ describe('validate rejects a requirement whose only scenario is empty', () => {
 });
 
 /**
- * A real project, created with `tspec init` and `tspec new change`, whose
+ * A real project, created with `tspec init` and `tspec change new`, whose
  * change `edit` adds a Credit Notes requirement with the given scenarios.
  */
 async function projectWithScenarios(scenarios: string[]) {
@@ -169,7 +169,7 @@ async function projectWithScenarios(scenarios: string[]) {
 
   expect((await cli(['init', '--tools', 'claude'])).exitCode).toBe(0);
   await fs.writeFile(path.join(project, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
-  expect((await cli(['new', 'change', 'edit'])).exitCode).toBe(0);
+  expect((await cli(['change', 'new', 'edit'])).exitCode).toBe(0);
   const dir = path.join(project, 'openspec', 'changes', 'edit');
   await fs.mkdir(path.join(dir, 'specs', 'billing'), { recursive: true });
   await fs.writeFile(

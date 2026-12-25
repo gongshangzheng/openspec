@@ -209,7 +209,7 @@ Let me create one for our task.
 
 **DO:** Create the change with a derived kebab-case name:
 \`\`\`bash
-tspec new change "<derived-name>"
+tspec change new "<derived-name>"
 \`\`\`
 
 **SHOW:**

@@ -21,7 +21,7 @@ it.each(['markdown', 'org'] as const)('plans and validates a nested capability u
     const init = await run(['init', '--tools', 'none']);
     expect(init.exitCode, init.stdout + init.stderr).toBe(0);
     await fs.writeFile(path.join(cwd, 'openspec', 'config.yaml'), `schema: ${org ? 'spec-driven-org' : 'spec-driven'}\n`);
-    const created = await json(['new', 'change', name]);
+    const created = await json(['change', 'new', name]);
     expect(created.change.schema).toBe(org ? 'spec-driven-org' : 'spec-driven');
     const changeDir = created.change.path;
     const status = () => json(['status', '--change', name]);

@@ -60,7 +60,7 @@ export async function decideCommand(
     options.change,
     root.path,
     root.changesDir,
-    { newChangeHint: withStoreFlag(root, 'tspec new change <name>') }
+    { newChangeHint: withStoreFlag(root, 'tspec change new <name>') }
   );
   const changeDir = getChangeDir(planningHome, changeName);
 

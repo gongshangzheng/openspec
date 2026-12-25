@@ -1405,7 +1405,7 @@ export async function schemaInitCommand(
       console.log(`\nNext steps:`);
       console.log(`  1. Edit ${schemaDir}/schema.yaml to customize artifacts`);
       console.log(`  2. Modify templates in the schema directory`);
-      console.log(`  3. Use with: tspec new --schema ${name}`);
+      console.log(`  3. Use with: tspec change new <name> --schema ${name}`);
     }
   } catch (error) {
     if (spinner) spinner.fail(`Creation failed`);

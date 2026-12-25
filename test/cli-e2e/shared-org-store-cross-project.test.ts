@@ -332,7 +332,7 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
 
       // 2. From service-b (no openspec/ dir) with --store org-planning: scaffold change & inspect live references.
       const scaffoldRes = await runCLI(
-        ['new', 'change', 'cross-repo-auth', '--store', 'org-planning', '--json'],
+        ['change', 'new', 'cross-repo-auth', '--store', 'org-planning', '--json'],
         { cwd: serviceB, env }
       );
       expect(scaffoldRes.exitCode, scaffoldRes.stderr).toBe(0);
@@ -531,7 +531,7 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
 
       // 4. Verify standalone Markdown workflow regression remains intact and isolated.
       const snapOrgPlanningAfterArchive = snapshotDirectory(orgPlanning);
-      expect((await runCLI(['new', 'change', 'md-regression', '--json'], { cwd: legacyWeb, env })).exitCode).toBe(0);
+      expect((await runCLI(['change', 'new', 'md-regression', '--json'], { cwd: legacyWeb, env })).exitCode).toBe(0);
       const mdChangeDir = path.join(legacyWeb, 'openspec', 'changes', 'md-regression');
       fs.writeFileSync(path.join(mdChangeDir, 'proposal.md'), '## Why\nAdd filtering.\n\n## What Changes\nFilter endpoint.\n');
       fs.mkdirSync(path.join(mdChangeDir, 'specs', 'web-ui'), { recursive: true });
@@ -572,7 +572,7 @@ describe('Phase 5: Shared Org Store & Cross-Project Acceptance', () => {
   it(
     'smoke-verifies Pi, shared stdio MCP, and Emacs adapters against the shared Org store with zero sibling or reference writes',
     async () => {
-      const created = await runCLI(['new', 'change', 'adapter-smoke', '--store', 'org-planning', '--json'], {
+      const created = await runCLI(['change', 'new', 'adapter-smoke', '--store', 'org-planning', '--json'], {
         cwd: serviceB,
         env,
       });

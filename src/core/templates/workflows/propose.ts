@@ -69,7 +69,7 @@ ${PROJECT_ROOT_GUARD}
 
 2. **Load project context**
 
-   Run \`tspec doctor --json\` from the current working directory (or \`tspec doctor --json --store "<store-id>"\` when a registered store was explicitly selected). Use the returned \`root.path\` as the authoritative tspec root. If context reports \`no_openspec_root\`, stop without creating or changing any files and follow the **Project check** above for how this workflow was reached. Offer \`tspec init\` only for an explicit tspec request, and wait for the user to request initialization. Do not initialize automatically or run \`tspec new change\`. After initialization, rerun this context check before continuing. For any other context failure, stop and report the error; do not fall back to the current directory or run later tspec commands without the selected store.
+   Run \`tspec doctor --json\` from the current working directory (or \`tspec doctor --json --store "<store-id>"\` when a registered store was explicitly selected). Use the returned \`root.path\` as the authoritative tspec root. If context reports \`no_openspec_root\`, stop without creating or changing any files and follow the **Project check** above for how this workflow was reached. Offer \`tspec init\` only for an explicit tspec request, and wait for the user to request initialization. Do not initialize automatically or run \`tspec change new\`. After initialization, rerun this context check before continuing. For any other context failure, stop and report the error; do not fall back to the current directory or run later tspec commands without the selected store.
 
    Only when context returns a resolved \`root.path\`, read \`<root.path>/tspec/config.yaml\`. Use \`config.yml\` only when \`config.yaml\` does not exist. If neither file exists, continue without project context. Do not fall back to \`config.yml\` if \`config.yaml\` is unreadable or invalid.
 
@@ -93,12 +93,12 @@ ${PROJECT_ROOT_GUARD}
 
    Using the configured default:
    \`\`\`bash
-   tspec new change "<name>" --json
+   tspec change new "<name>" --json
    \`\`\`
 
    Using an explicitly requested schema:
    \`\`\`bash
-   tspec new change "<name>" --schema "<schema-name>" --json
+   tspec change new "<name>" --schema "<schema-name>" --json
    \`\`\`
    This creates a scaffolded change in the planning home resolved by the CLI with \`.openspec.yaml\`.
 
@@ -252,7 +252,7 @@ ${PROJECT_ROOT_GUARD}
 
 2. **Load project context**
 
-   Run \`tspec doctor --json\` from the current working directory (or \`tspec doctor --json --store "<store-id>"\` when a registered store was explicitly selected). Use the returned \`root.path\` as the authoritative tspec root. If context reports \`no_openspec_root\`, stop without creating or changing any files and follow the **Project check** above for how this workflow was reached. Offer \`tspec init\` only for an explicit tspec request, and wait for the user to request initialization. Do not initialize automatically or run \`tspec new change\`. After initialization, rerun this context check before continuing. For any other context failure, stop and report the error; do not fall back to the current directory or run later tspec commands without the selected store.
+   Run \`tspec doctor --json\` from the current working directory (or \`tspec doctor --json --store "<store-id>"\` when a registered store was explicitly selected). Use the returned \`root.path\` as the authoritative tspec root. If context reports \`no_openspec_root\`, stop without creating or changing any files and follow the **Project check** above for how this workflow was reached. Offer \`tspec init\` only for an explicit tspec request, and wait for the user to request initialization. Do not initialize automatically or run \`tspec change new\`. After initialization, rerun this context check before continuing. For any other context failure, stop and report the error; do not fall back to the current directory or run later tspec commands without the selected store.
 
    Only when context returns a resolved \`root.path\`, read \`<root.path>/tspec/config.yaml\`. Use \`config.yml\` only when \`config.yaml\` does not exist. If neither file exists, continue without project context. Do not fall back to \`config.yml\` if \`config.yaml\` is unreadable or invalid.
 
@@ -276,12 +276,12 @@ ${PROJECT_ROOT_GUARD}
 
    Using the configured default:
    \`\`\`bash
-   tspec new change "<name>" --json
+   tspec change new "<name>" --json
    \`\`\`
 
    Using an explicitly requested schema:
    \`\`\`bash
-   tspec new change "<name>" --schema "<schema-name>" --json
+   tspec change new "<name>" --schema "<schema-name>" --json
    \`\`\`
    This creates a scaffolded change in the planning home resolved by the CLI with \`.openspec.yaml\`.
 

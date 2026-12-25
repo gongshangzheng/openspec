@@ -78,7 +78,7 @@ async function gatherChangeTaskModelReport(
   changeName: string
 ): Promise<ChangeTaskModelReport> {
   const change = await validateChangeExists(changeName, root.path, root.changesDir, {
-    newChangeHint: withStoreFlag(root, 'tspec new change <name>'),
+    newChangeHint: withStoreFlag(root, 'tspec change new <name>'),
   });
   const changeDir = path.join(root.changesDir, change);
   const schemaName = resolveSchemaForChange(changeDir, undefined, root.path);

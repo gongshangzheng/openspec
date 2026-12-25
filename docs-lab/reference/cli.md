@@ -18,7 +18,7 @@
 
 | Command | What it does |
 |---|---|
-| [`tspec change`](#change) | List, show, and validate changes (`change list`, `change show`, `change validate`). |
+| [`tspec change`](#change) | Create, list, show, validate, and quick-create changes (`change new`, `change list`, `change show`, `change validate`, `change quick`). |
 | [`tspec spec`](#spec) | List, show, validate, and search specifications (`spec list`, `spec show`, `spec validate`, `spec search`). |
 | [`tspec archive`](#openspec-archive) | Move a completed change to the archive and update the main specs. |
 | [`tspec fsm`](#tspec-fsm) | List and inspect state machines under `fsms/`. |
@@ -29,7 +29,7 @@ Your agent runs most of these during the workflow.
 
 | Command | What it does |
 |---|---|
-| [`openspec new`](#openspec-new) | Create a new change directory. |
+| [`tspec change new`](#tspec-change-new) | Create a new change directory. |
 | [`tspec status`](#openspec-status) | Artifact completion status for one or every active change. |
 | [`tspec instructions`](#openspec-instructions) | Instructions for creating an artifact, applying, or archiving. |
 | [`tspec templates`](#openspec-templates) | Resolved template paths for a schema's artifacts. |
@@ -80,7 +80,7 @@ tspec task next --change add-rate-limit -C ../checkout-api  # work in that chang
 | Without the option | Behavior is unchanged: the search starts at the working directory, and the commands that accept an implicit root still do. |
 | Reported root | `--json` puts the resolved root in `root`: `path` is that root's directory and `source` is `nearest`, `declared`, `store`, `global_default`, or `implicit`. |
 
-`-C` is declared per command, not as a global option. It is offered on `list`, `show`, `view`, `validate`, `sync`, `archive`, `status`, `instructions`, `schemas`, `new change`, `context`, `doctor`, `graph`, and every `openspec task` subcommand. Commands that resolve no root, such as `init`, `update`, `completion`, `version`, `store`, `config`, and `schema`, do not accept it.
+`-C` is declared per command, not as a global option. It is offered on `list`, `show`, `view`, `validate`, `sync`, `archive`, `status`, `instructions`, `schemas`, `change new`, `context`, `doctor`, `graph`, and every `openspec task` subcommand. Commands that resolve no root, such as `init`, `update`, `completion`, `version`, `store`, `config`, and `schema`, do not accept it.
 
 **Exit codes**
 
@@ -638,12 +638,14 @@ If a workflow cannot be loaded, view prints a warning and keeps that change's ta
 
 ## change
 
-Manage change proposals.
+Create and manage torcho-spec changes.
 
 ```bash
+tspec change new <name> [--description <text>] [--goal <text>] [--schema <name>] [--json] [--store <id>]
 tspec change list [--archived] [--all] [--sort recent|name] [--json]
 tspec change show <change-name> [--json] [--full] [--diff]
 tspec change validate [change-name] [--all] [--archived] [--strict] [--full] [--json] [--report full|findings]
+tspec change quick <name> [--summary <text>] [--spec <capability>] [--fsm <name>] [--apply] [--json] [--store <id>]
 ```
 
 ## spec
@@ -751,16 +753,16 @@ Warning: 1 incomplete task(s) found. Continuing due to --yes flag.
 - `0`: the change was archived, with or without spec updates.
 - `1`: validation failed, the change name is unknown, or a confirmation was needed and no answer could be read.
 
-## openspec new
+## tspec change new
 
 Creates a new change directory.
 
 ```bash
-tspec new change add-caching                                # metadata only
-tspec new change add-search --goal "Users can search docs"  # record a goal
+tspec change new add-caching                                # metadata only
+tspec change new add-search --goal "Users can search docs"  # record a goal
 ```
 
-`new` has one subcommand, `new change <name>`. It creates `tspec/changes/<name>/` containing a single [`.openspec.yaml` metadata file](configuration/change-metadata.md):
+`change new <name>` creates `tspec/changes/<name>/` containing a single [`.openspec.yaml` metadata file](configuration/change-metadata.md):
 
 ```yaml
 schema: spec-driven
@@ -795,7 +797,7 @@ Next: tspec status --change add-caching
 [1511 more lines in file. Use offset=1201 to continue.]
 ```
 
-When no `tspec/` directory was found, `new change` creates one where you are and says so:
+When no `tspec/` directory was found, `change new` creates one where you are and says so:
 
 ```
 Created change 'add-caching' at tspec/changes/add-caching/
@@ -825,7 +827,7 @@ With `--json`, in a project that already has `tspec/`:
 }
 ```
 
-When no `tspec/` directory was found and `new change` created one, the JSON has the same shape. `root.path` is the directory you ran it from, and `root.source` reads `implicit`:
+When no `tspec/` directory was found and `change new` created one, the JSON has the same shape. `root.path` is the directory you ran it from, and `root.source` reads `implicit`:
 
 ```json
 "root": {
@@ -993,7 +995,7 @@ When active changes exist, use exactly one of `--change` or `--all`. Without eit
   add-rate-limit
 ```
 
-When the project has no active changes, status prints `No active changes. Create one with: tspec new change <name>` and exits 0 even without either flag. With `--all --json`, the same empty state is `{ "changes": [], "message": "No active changes.", "root": ... }`.
+When the project has no active changes, status prints `No active changes. Create one with: tspec change new <name>` and exits 0 even without either flag. With `--all --json`, the same empty state is `{ "changes": [], "message": "No active changes.", "root": ... }`.
 
 **Options**
 
@@ -1468,7 +1470,7 @@ tspec/schemas/my-schema/
     └── tasks.md
 ```
 
-`schema.yaml` wires the selected artifacts with their dependencies. When `tasks` is included it also gets an `apply` phase that tracks `tasks.md`. Use the schema with `tspec new --schema my-schema`.
+`schema.yaml` wires the selected artifacts with their dependencies. When `tasks` is included it also gets an `apply` phase that tracks `tasks.md`. Use the schema with `tspec change new <name> --schema my-schema`.
 
 ## tspec doctor
 

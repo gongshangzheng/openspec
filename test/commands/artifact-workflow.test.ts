@@ -421,7 +421,7 @@ describe('artifact-workflow CLI commands', () => {
       const result = await runCLI(['status'], { cwd: tempDir });
       expect(result.exitCode).toBe(0);
       expect(result.stdout).toContain('No active changes');
-      expect(result.stdout).toContain('tspec new change');
+      expect(result.stdout).toContain('tspec change new');
     });
 
     it('exits gracefully with JSON when no changes exist', async () => {
@@ -814,13 +814,13 @@ rules:
       return JSON.parse(result.stdout);
     };
     const status = (name: string) => runJson(['status', '--change', name]);
-    const markdown = await runJson(['new', 'change', 'markdown-change']);
+    const markdown = await runJson(['change', 'new', 'markdown-change']);
     expect(markdown.change.schema).toBe('spec-driven');
     const before = await status('markdown-change');
     expect(before.artifactPaths.tasks.outputPath).toBe('tasks.md');
 
     await fs.writeFile(path.join(tempDir, 'tspec', 'config.yaml'), 'schema: spec-driven-org\n');
-    const org = await runJson(['new', 'change', 'org-change']);
+    const org = await runJson(['change', 'new', 'org-change']);
     expect(org.change.schema).toBe('spec-driven-org');
     const changeDir = org.change.path;
     await fs.writeFile(path.join(changeDir, 'proposal.org'), '* Why\nUse the native Org workflow.\n');
@@ -893,7 +893,7 @@ rules:
 
   describe('new change command', () => {
     it('creates a new change directory', async () => {
-      const result = await runCLI(['new', 'change', 'my-new-feature'], { cwd: tempDir });
+      const result = await runCLI(['change', 'new', 'my-new-feature'], { cwd: tempDir });
       expect(result.exitCode).toBe(0);
       const output = getOutput(result);
       expect(output).toContain("Created change 'my-new-feature'");
@@ -936,7 +936,7 @@ apply:
         'schema: no-specs\n'
       );
 
-      const result = await runCLI(['new', 'change', 'no-spec-change'], { cwd: tempDir });
+      const result = await runCLI(['change', 'new', 'no-spec-change'], { cwd: tempDir });
       expect(result.exitCode).toBe(0);
 
       const metadata = await fs.readFile(
@@ -976,7 +976,7 @@ artifacts:
       );
 
       const changeName = `${schemaName}-change`;
-      const result = await runCLI(['new', 'change', changeName], { cwd: tempDir });
+      const result = await runCLI(['change', 'new', changeName], { cwd: tempDir });
       expect(result.exitCode).toBe(0);
 
       const changeDir = path.join(changesDir, changeName);
@@ -1014,7 +1014,7 @@ The system SHALL support the example behavior.
         ['linked-change', '--initiative', 'billing-launch'],
         ['area-change', '--areas', 'api'],
       ] as const) {
-        const result = await runCLI(['new', 'change', name, flag, value], { cwd: tempDir });
+        const result = await runCLI(['change', 'new', name, flag, value], { cwd: tempDir });
         expect(result.exitCode).toBe(1);
         expect(getOutput(result)).toContain(`unknown option '${flag}'`);
         await expect(fs.stat(path.join(changesDir, name))).rejects.toMatchObject({
@@ -1025,7 +1025,7 @@ The system SHALL support the example behavior.
 
     it('keeps --goal as ordinary metadata without switching schema', async () => {
       const result = await runCLI(
-        ['new', 'change', 'goal-change', '--goal', 'Improve billing'],
+        ['change', 'new', 'goal-change', '--goal', 'Improve billing'],
         { cwd: tempDir }
       );
       expect(result.exitCode).toBe(0);
@@ -1042,7 +1042,7 @@ The system SHALL support the example behavior.
 
     it('creates README.md when --description is provided', async () => {
       const result = await runCLI(
-        ['new', 'change', 'described-feature', '--description', 'This is a test feature'],
+        ['change', 'new', 'described-feature', '--description', 'This is a test feature'],
         { cwd: tempDir }
       );
       expect(result.exitCode).toBe(0);
@@ -1054,7 +1054,7 @@ The system SHALL support the example behavior.
     });
 
     it('errors for invalid change name with spaces', async () => {
-      const result = await runCLI(['new', 'change', 'invalid name'], { cwd: tempDir });
+      const result = await runCLI(['change', 'new', 'invalid name'], { cwd: tempDir });
       expect(result.exitCode).toBe(1);
       const output = getOutput(result);
       expect(output).toContain('Error');
@@ -1063,14 +1063,14 @@ The system SHALL support the example behavior.
     it('errors for duplicate change name', async () => {
       await createTestChange('existing-change');
 
-      const result = await runCLI(['new', 'change', 'existing-change'], { cwd: tempDir });
+      const result = await runCLI(['change', 'new', 'existing-change'], { cwd: tempDir });
       expect(result.exitCode).toBe(1);
       const output = getOutput(result);
       expect(output).toContain('exists');
     });
 
     it('errors when name argument is missing', async () => {
-      const result = await runCLI(['new', 'change'], { cwd: tempDir });
+      const result = await runCLI(['change', 'new'], { cwd: tempDir });
       expect(result.exitCode).toBe(1);
     });
   });
@@ -1770,10 +1770,38 @@ operations:
       expect(result.stdout).toContain('Show resolved template paths');
     });
 
-    it('new command help shows description', async () => {
-      const result = await runCLI(['new', '--help']);
+    it('change group help shows creation and common subcommands', async () => {
+      const result = await runCLI(['change', '--help']);
       expect(result.exitCode).toBe(0);
-      expect(result.stdout).toContain('Create new items');
+      expect(result.stdout).toContain('Create and manage torcho-spec changes');
+      for (const subcommand of ['new', 'list', 'show', 'quick', 'validate']) {
+        expect(result.stdout, subcommand).toMatch(new RegExp(`^  ${subcommand}\\s`, 'm'));
+      }
+    });
+
+    it('change new help lists parameters and root-scoped option', async () => {
+      const result = await runCLI(['change', 'new', '--help']);
+      expect(result.exitCode).toBe(0);
+      for (const option of ['--description', '--goal', '--schema', '--json', '--store', '-C, --cwd']) {
+        expect(result.stdout).toContain(option);
+      }
+    });
+
+    it('rejects the removed top-level new group without creating files', async () => {
+      const before = await fs.readdir(tempDir);
+      for (const args of [
+        ['new', 'change', 'should-not-exist'],
+        ['new', '--help'],
+      ]) {
+        const result = await runCLI(args, { cwd: tempDir });
+        expect(result.exitCode, args.join(' ')).not.toBe(0);
+        expect(getOutput(result), args.join(' ')).toContain("unknown command 'new'");
+        expect(result.stdout, args.join(' ')).not.toContain('Usage:');
+        expect(await fs.readdir(tempDir), args.join(' ')).toEqual(before);
+      }
+      await expect(fs.stat(path.join(changesDir, 'should-not-exist'))).rejects.toMatchObject({
+        code: 'ENOENT',
+      });
     });
   });
 
@@ -1788,7 +1816,7 @@ operations:
         );
 
         // Create a new change without specifying schema
-        const result = await runCLI(['new', 'change', 'test-change'], { cwd: tempDir, timeoutMs: 30000 });
+        const result = await runCLI(['change', 'new', 'test-change'], { cwd: tempDir, timeoutMs: 30000 });
         expect(result.exitCode).toBe(0);
 
         // Verify the change was created with spec-driven schema
@@ -1807,7 +1835,7 @@ operations:
 
         // Create change with explicit schema
         const result = await runCLI(
-          ['new', 'change', 'override-test', '--schema', 'spec-driven'],
+          ['change', 'new', 'override-test', '--schema', 'spec-driven'],
           { cwd: tempDir, timeoutMs: 30000 }
         );
         expect(result.exitCode).toBe(0);

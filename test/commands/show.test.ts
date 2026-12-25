@@ -123,7 +123,7 @@ describe('top-level show command', () => {
   });
 
   it('resolves a scaffolded change that has no proposal.md yet', async () => {
-    // `tspec new change <name>` writes only .openspec.yaml, so `show` must
+    // `tspec change new <name>` writes only .openspec.yaml, so `show` must
     // resolve the change the same way `list` and `status` already do.
     await fs.mkdir(path.join(changesDir, 'scaffolded'), { recursive: true });
     await fs.writeFile(path.join(changesDir, 'scaffolded', '.openspec.yaml'), 'schema: spec-driven\n', 'utf-8');

@@ -29,7 +29,7 @@ export const ROOT_SCOPED_COMMAND_PATHS = [
   'sync',
   'archive',
   'schemas',
-  'new change',
+  'change new',
   'doctor',
   'graph',
   'decide',

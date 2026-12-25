@@ -13,7 +13,7 @@ import { hasAnyFileUnder } from './spec-discovery.js';
  * directory directly under `changes/` and nothing else (#1846).
  *
  * The list is deliberately short. Every entry is written by OpenSpec itself for
- * the default schema - `.openspec.yaml` by `tspec new change` for *every*
+ * the default schema - `.openspec.yaml` by `tspec change new` for *every*
  * schema. A custom schema whose root artifacts are named differently can still
  * be missed when the directory was created by hand rather than by the CLI; that
  * misses the diagnostic and behaves exactly as it did before, which is the safe
@@ -64,7 +64,7 @@ async function hasChangeRootMarker(dir: string): Promise<boolean> {
  * covers the CLI-created change and the hand-made one that starts from a
  * proposal. A populated `specs/` covers the change that starts from its delta
  * specs - the case that arrives here most often, since a nested change is
- * always hand-made (`tspec new change` rejects a name with a separator) and
+ * always hand-made (`tspec change new` rejects a name with a separator) and
  * "mkdir the tree, write the deltas" is how someone gets there.
  *
  * The `specs/` signal is what keeps a custom schema safe. A schema may generate

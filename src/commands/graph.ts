@@ -5,11 +5,13 @@ import { resolveRootForCommand, type ResolvedOpenSpecRoot } from '../core/root-s
 import { getAvailableChanges } from './workflow/shared.js';
 import { getOrgTaskGraphChanges, selectInitialOrgTaskGraphChange } from '../core/org-task-graph-changes.js';
 import { startOrgTaskGraphServer } from '../core/org-task-graph-serve.js';
+import { resolveWikiStartupCore } from '../core/org-task-graph-wiki.js';
 import { loadProjectedOrgTaskGraph } from '../core/org-task-graph.js';
 import { computeOrgTaskGraphLayout } from '../core/org-task-graph-layout.js';
 import { buildOrgTaskGraphTimeline } from '../core/org-task-graph-svg-timeline.js';
 import { resolveArtifactOutputPath, resolveSchema } from '../core/artifact-graph/index.js';
 import { resolveSchemaForChange } from '../utils/change-metadata.js';
+import type { WikiStartupInput } from '../core/org-task-graph-wiki.js';
 
 export const DEFAULT_GRAPH_PORT = 4317;
 
@@ -20,6 +22,27 @@ export interface GraphCommandOptions {
   maxNodes?: string;
   noOpen?: boolean;
   store?: string;
+  torchoCore?: string;
+}
+
+export interface WikiServerStartup {
+  wiki?: WikiStartupInput;
+}
+
+export function resolveWikiServerStartup(
+  input: { torchoCore?: string },
+  env: NodeJS.ProcessEnv = process.env
+): WikiServerStartup {
+  const resolution = resolveWikiStartupCore({
+    torchoCore: input.torchoCore,
+    coreMode: env.TORCHO_TASK_GRAPH_CORE_MODE,
+    coreStatus: env.TORCHO_TASK_GRAPH_CORE_STATUS,
+  });
+  if (resolution.kind === 'standalone') return {};
+  if (resolution.kind === 'app-unavailable') {
+    return { wiki: { coreMode: 'app', coreStatus: resolution.reason } };
+  }
+  return { wiki: { torchoCore: resolution.executablePath } };
 }
 
 export function parseGraphDepth(value: string): number {
@@ -113,6 +136,7 @@ export async function graphCommand(options: GraphCommandOptions = {}): Promise<v
       ...(options.depth !== undefined ? { depth: parseGraphDepth(options.depth) } : {}),
       maxNodes: parseGraphMaxNodes(options.maxNodes),
       ...(initialChange !== undefined ? { initialChange } : {}),
+      ...resolveWikiServerStartup({ ...(options.torchoCore !== undefined ? { torchoCore: options.torchoCore } : {}) }),
     });
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'EADDRINUSE') {

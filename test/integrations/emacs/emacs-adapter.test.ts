@@ -94,7 +94,7 @@ describe('Emacs Org host adapter integration', () => {
     });
 
     // CLI remains operational even when adapters.emacs.enabled is false.
-    const created = await runCLI(['new', 'change', 'emacs-bridge', '--json'], { cwd: tempDir });
+    const created = await runCLI(['change', 'new', 'emacs-bridge', '--json'], { cwd: tempDir });
     expect(created.exitCode, created.stderr + created.stdout).toBe(0);
     const changeDir = (JSON.parse(created.stdout) as { change: { path: string } }).change.path;
     const tasksPath = path.join(changeDir, 'tasks.org');
