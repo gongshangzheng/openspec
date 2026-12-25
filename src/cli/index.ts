@@ -14,6 +14,7 @@ import { registerDoctorCommand } from './commands/doctor.js';
 import { registerInstructionCommand } from './commands/instructions.js';
 import { registerTaskCommand } from './commands/task.js';
 import { registerGraphCommand } from './commands/graph.js';
+import { registerAutomationCommand } from './commands/automation.js';
 import {
   getRootDiscoveryMetadata,
   getScopeDiscoveryMetadata,
@@ -501,6 +502,8 @@ fsmCmd
       process.exitCode = 1;
     }
   });
+
+registerAutomationCommand(program, { failWithError });
 
 registerConfigCommand(program);
 registerSchemaCommand(program);

@@ -22,6 +22,7 @@
 | [`tspec spec`](#spec) | List, show, validate, and search specifications (`spec list`, `spec show`, `spec validate`, `spec search`). |
 | [`tspec archive`](#openspec-archive) | Move a completed change to the archive and update the main specs. |
 | [`tspec fsm`](#tspec-fsm) | List and inspect state machines under `fsms/`. |
+| [`tspec automation`](#tspec-automation) | List and inspect automation definitions under `automations/`. |
 
 **Workflows and schemas**
 
@@ -1895,6 +1896,25 @@ tspec fsm show <slug> --json
 ```
 
 By default `fsm show <slug>` prints the lifecycle, state list and state/transition counts. Add `--state <id>` or `--event <name>` to expand matching transitions and their referenced states.
+
+## tspec automation
+
+Lists and inspects `automation-v1` definitions stored under `tspec/automations/<auto-id>/auto.org`. `tspec` validates the schema and reads definitions only; scheduling, trigger execution, and agent dispatch belong to `torcho-core`.
+
+```bash
+tspec automation list
+tspec automation list --json
+tspec automation show <auto-id>
+tspec automation show <auto-id> --full
+tspec automation show <auto-id> --json
+tspec automation list -C <dir>
+```
+
+Both commands resolve the planning root the same way as other root-scoped commands: `TSPEC_DIR` (or `SPEC_DIR`), then the project or global `planningDir`, then the default `tspec/`; automations live in `automations/` under that planning root, and `-C, --cwd <dir>` starts root discovery from another directory.
+
+Each automation lives in `tspec/automations/<auto-id>/` with a lowercase kebab-case `<auto-id>` and an `auto.org` file. The root heading declares `:ID:`, `:TRIGGER:` (`cron <5 fields>` or `event <event-name>`), and `:ENABLED:` (`true` or `false`); child headings declare node properties and must not declare `:TRIGGER:` or `:ENABLED:`.
+
+By default `automation show <auto-id>` prints the root trigger and switch with node ids and titles; add `--full` to expand root and node properties. Errors exit non-zero and report the relative path plus a line number and property name for schema errors, or just the relative entry path and reason for directory and missing-file errors.
 
 Both lifecycle types require reachable states, unambiguous transitions and no deadlocks. Multiple initial states must belong to the same connected graph, excluding the `[*]` markers. Only `terminating` machines require a path from every reachable state to a local terminal. A `persistent` machine may run indefinitely.
 

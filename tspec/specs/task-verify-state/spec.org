@@ -24,10 +24,10 @@
 - *AND* 缺少必要记录或请求续做未通过准入时保持 ~ABORTED~，原有证据保留，不自动开工
 
 ** Requirement: 叶任务待验收状态 VERIFY
-系统 SHALL 接受任务状态 ~VERIFY~ 并把它归入未结束集合。原生状态指令 SHALL 使用 ~#+TODO: TODO DOING VERIFY WAITING ABORTED | DONE CANCELLED~。~VERIFY~ 任务 SHALL NOT 出现在可启动、可续做或可派发候选中；任务图、Mermaid、SVG 与 HTML 输出 SHALL 以独立的 ~VERIFY~ 标签与样式呈现该状态。
+系统 SHALL 接受任务状态 ~VERIFY~ 并把它归入未结束集合。原生状态指令 SHALL 使用 ~#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED~。~VERIFY~ 任务 SHALL NOT 出现在可启动、可续做或可派发候选中；任务图、Mermaid、SVG 与 HTML 输出 SHALL 以独立的 ~VERIFY~ 标签与样式呈现该状态。
 
 *** Scenario: 原生清单声明 VERIFY
-- *WHEN* ~tasks.org~ 声明 ~#+TODO: TODO DOING VERIFY WAITING ABORTED | DONE CANCELLED~ 并包含一个 ~VERIFY~ 叶任务
+- *WHEN* ~tasks.org~ 声明 ~#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED~ 并包含一个 ~VERIFY~ 叶任务
 - *THEN* ~tspec task tree --change <name> --json~ 返回该任务状态为 ~VERIFY~，~tspec task next --runnable --change <name> --json~ 的 ~startable~ 与 ~resumable~ 不包含该任务，该任务停留在 ~blocked~ 列表中
 - *AND* 内部任务图只读接口为该节点返回 ~VERIFY~ 状态；渲染投影与 SVG、HTML 输出使用相同标签与样式
 

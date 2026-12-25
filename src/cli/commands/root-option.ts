@@ -24,6 +24,8 @@ export const ROOT_SCOPED_COMMAND_PATHS = [
   'spec search',
   'fsm list',
   'fsm show',
+  'automation list',
+  'automation show',
   'status',
   'instructions',
   'sync',
