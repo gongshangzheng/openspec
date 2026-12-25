@@ -109,6 +109,55 @@
     if (-not $line) { throw "tspec install: $file is not listed in SHA256SUMS for $($version.TrimStart('v'))" }
     $expected = ($line -split '\s+')[0]
 
+    foreach ($metadataName in 'release-manifest.json', 'release-summary.json') {
+      $path = Join-Path $tmp $metadataName
+      try { Invoke-WebRequest -UseBasicParsing -Uri "$base/$metadataName" -OutFile $path } catch {
+        throw "tspec install: $metadataName is missing for $($version.TrimStart('v'))"
+      }
+    }
+    $manifest = Get-Content (Join-Path $tmp 'release-manifest.json') -Raw | ConvertFrom-Json
+    $summary = Get-Content (Join-Path $tmp 'release-summary.json') -Raw | ConvertFrom-Json
+    $manifestHash = (Get-FileHash -Algorithm SHA256 -Path (Join-Path $tmp 'release-manifest.json')).Hash.ToLowerInvariant()
+    if ($manifest.schemaVersion -ne 1) { throw 'tspec install: unsupported release manifest schemaVersion' }
+    if ($manifest.release.project -ne 'torcho-spec') { throw 'tspec install: release manifest is not for torcho-spec' }
+    if ($manifest.release.productName -ne 'Torcho Spec') { throw 'tspec install: release manifest productName is not Torcho Spec' }
+    if ($manifest.release.command -ne 'tspec') { throw 'tspec install: release manifest command is not tspec' }
+    if ($manifest.release.version -ne $version.TrimStart('v')) { throw "tspec install: release manifest version does not match $($version.TrimStart('v'))" }
+    if (-not $manifest.release.nodeRequirement) { throw 'tspec install: release manifest nodeRequirement is missing' }
+    if ($manifest.graph.entry -ne 'graph/org-task-graph.mjs') { throw 'tspec install: release manifest graph entry is wrong' }
+    if ($manifest.graph.interfaceEntry -ne 'graph/interface.json') { throw 'tspec install: release manifest graph interfaceEntry is wrong' }
+    if (-not $manifest.graph.interfaceVersion) { throw 'tspec install: release manifest graph interfaceVersion is missing' }
+    if ("$($manifest.graph.formatVersion)" -notmatch '^\d+$' -or [int]$manifest.graph.formatVersion -lt 1) { throw 'tspec install: release manifest graph formatVersion is missing or invalid' }
+    if ($summary.schemaVersion -ne 1) { throw 'tspec install: unsupported release summary schemaVersion' }
+    if ($summary.release.project -ne 'torcho-spec') { throw 'tspec install: release summary is not for torcho-spec' }
+    if ($summary.release.version -ne $version.TrimStart('v')) { throw "tspec install: release summary version does not match $($version.TrimStart('v'))" }
+    if ($summary.release.manifestSha256 -ne $manifestHash) { throw 'tspec install: release manifest digest mismatch' }
+
+    $duplicate = @($manifest.targets | Group-Object asset | Where-Object Count -gt 1 | Select-Object -First 1)
+    if ($duplicate) { throw "tspec install: release manifest has duplicate target records: $($duplicate.Name)" }
+    $duplicate = @($manifest.targets | Group-Object { "$($_.platform)-$($_.architecture)-$($_.libc)" } | Where-Object Count -gt 1 | Select-Object -First 1)
+    if ($duplicate) { throw "tspec install: release manifest has duplicate target records: $($duplicate.Name)" }
+    $targetAsset = $asset.Replace('.exe', '')
+    $targets = @($manifest.targets | Where-Object { $_.asset -eq $targetAsset })
+    if ($targets.Count -ne 1) { throw "tspec install: release manifest has $($targets.Count) records for $targetAsset; expected exactly one" }
+    $target = $targets[0]
+    $summaryTargets = @($summary.targets | Where-Object { $_.asset -eq $targetAsset })
+    if ($summaryTargets.Count -ne 1) { throw "tspec install: release summary has $($summaryTargets.Count) records for $targetAsset; expected exactly one" }
+    $summaryDuplicate = @($summary.targets | Group-Object asset | Where-Object Count -gt 1 | Select-Object -First 1)
+    if ($summaryDuplicate) { throw "tspec install: release summary has duplicate target records: $($summaryDuplicate.Name)" }
+    $summaryTarget = $summaryTargets[0]
+    if ($target.archive -ne $file -or $target.packageSha256 -ne $expected) { throw "tspec install: release manifest digest for $file does not match SHA256SUMS" }
+    if ($summaryTarget.archive -ne $file -or $summaryTarget.packageSha256 -ne $expected) { throw "tspec install: release summary digest for $file does not match SHA256SUMS" }
+    if ($target.platform -ne 'windows' -or $target.architecture -ne $arch) { throw "tspec install: release target $($target.asset) does not match this machine" }
+    if ($target.libc) { throw "tspec install: release target $($target.asset) declares libc on windows" }
+    if ($target.cliEntry -ne 'tspec.exe') { throw "tspec install: release target $($target.asset) cliEntry is $($target.cliEntry), expected tspec.exe" }
+    if ($target.releaseVersion -ne $manifest.release.version) { throw "tspec install: release target $($target.asset) releaseVersion does not match manifest" }
+    if ($target.nodeRequirement -ne $manifest.release.nodeRequirement) { throw "tspec install: release target $($target.asset) nodeRequirement does not match manifest" }
+    if ($target.graphModule -ne $manifest.graph.entry) { throw "tspec install: release target $($target.asset) graphModule does not match manifest" }
+    if ($target.graphInterface -ne $manifest.graph.interfaceEntry) { throw "tspec install: release target $($target.asset) graphInterface does not match manifest" }
+    if ($target.interfaceVersion -ne $manifest.graph.interfaceVersion) { throw "tspec install: release target $($target.asset) interfaceVersion does not match manifest" }
+    if ($target.formatVersion -ne $manifest.graph.formatVersion) { throw "tspec install: release target $($target.asset) formatVersion does not match manifest" }
+
     Write-Host "Downloading $file ($($version.TrimStart('v')))..."
     $download = Join-Path $tmp $file
     try {
@@ -119,7 +168,48 @@
     $actual = (Get-FileHash -Algorithm SHA256 -Path $download).Hash
     if ($actual -ne $expected) { throw "tspec install: checksum mismatch for $file; refusing to install" }
     $unpacked = Join-Path $tmp 'unpacked'
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zip = [IO.Compression.ZipFile]::OpenRead($download)
+    try {
+      $memberNames = @()
+      foreach ($entry in $zip.Entries) {
+        $entryName = $entry.FullName
+        $memberNames += $entryName
+        if ($entryName.StartsWith('/') -or $entryName.Contains('\') -or
+            $entryName.Split('/') -contains '..') {
+          throw "tspec install: archive member escapes the release root: $entryName"
+        }
+        if (-not ($entryName -eq 'tspec.exe' -or $entryName -eq 'LICENSE' -or
+            $entryName -eq 'graph/' -or $entryName -match '^graph/.+$' -or
+            $entryName -eq 'schemas/' -or $entryName -match '^schemas/.+$')) {
+          throw "tspec install: archive member is not part of the release package: $entryName"
+        }
+        $mode = ($entry.ExternalAttributes -shr 16) -band 0xF000
+        if ($mode -eq 0xA000) { throw "tspec install: archive contains a symbolic link, which is not allowed: $entryName" }
+      }
+      foreach ($required in 'tspec.exe', 'LICENSE', 'graph/org-task-graph.mjs', 'graph/interface.json') {
+        if ($memberNames -notcontains $required) { throw "tspec install: archive is missing required file $required" }
+      }
+      $graphEntries = @($memberNames | Where-Object { $_ -eq 'graph/' -or $_ -eq 'schemas/' -or $_ -match '^graph/.+$' -or $_ -match '^schemas/.+$' })
+      if ($graphEntries.Count -eq 0) { throw 'tspec install: archive is missing graph or schema resources' }
+      $interfaceEntry = $zip.GetEntry('graph/interface.json')
+      $interfaceReader = New-Object IO.StreamReader($interfaceEntry.Open())
+      try { $graphInterface = $interfaceReader.ReadToEnd() | ConvertFrom-Json } finally { $interfaceReader.Dispose() }
+      if ($graphInterface.schemaVersion -ne 1) { throw "tspec install: release graph interface has unsupported schemaVersion $($graphInterface.schemaVersion)" }
+      if ($graphInterface.entry -ne 'graph/org-task-graph.mjs') { throw "tspec install: release graph interface entry is $($graphInterface.entry), expected graph/org-task-graph.mjs" }
+      if ($graphInterface.interfaceVersion -ne $manifest.graph.interfaceVersion) { throw "tspec install: release graph interface interfaceVersion is $($graphInterface.interfaceVersion), expected $($manifest.graph.interfaceVersion)" }
+      if ($graphInterface.formatVersion -ne $manifest.graph.formatVersion) { throw "tspec install: release graph interface formatVersion is $($graphInterface.formatVersion), expected $($manifest.graph.formatVersion)" }
+      if ($graphInterface.releaseVersion -ne $manifest.release.version) { throw "tspec install: release graph interface releaseVersion is $($graphInterface.releaseVersion), expected $($manifest.release.version)" }
+      if ($graphInterface.nodeRequirement -ne $manifest.release.nodeRequirement) { throw "tspec install: release graph interface nodeRequirement is $($graphInterface.nodeRequirement), expected $($manifest.release.nodeRequirement)" }
+    } finally {
+      $zip.Dispose()
+    }
     Expand-Archive -Path $download -DestinationPath $unpacked
+    $entries = Get-ChildItem -Path $unpacked -Force -Recurse
+    foreach ($entry in $entries) {
+      if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "tspec install: archive contains a link, which is not allowed: $($entry.FullName)" }
+      if ($entry.FullName -notlike "$unpacked\*") { throw "tspec install: archive member escapes the release root: $($entry.FullName)" }
+    }
     Move-Item -Path (Join-Path $unpacked 'tspec.exe') -Destination $exe
 
     $installed = $null

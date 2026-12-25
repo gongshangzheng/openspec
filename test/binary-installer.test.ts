@@ -6,6 +6,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { packageRelease, RELEASE_TARGETS } from '../scripts/binary/release-package.mjs';
 
 // scripts/binary/install.sh against a local stand-in for GitHub's releases
 // page: its .atom feed plus /download/<tag>/<file>. The "binaries" are tiny
@@ -20,29 +21,92 @@ const ASSETS = [
   'tspec-linux-arm64-musl',
   'tspec-linux-x64-musl',
 ];
+const GRAPH_MODULE_CONTENT = 'export const ORG_TASK_GRAPH_FORMAT_VERSION = 3;\n';
+const GRAPH_INTERFACE_CONTENT = `${JSON.stringify({ schemaVersion: 1, interfaceVersion: 'org-task-graph-v3', formatVersion: 3 }, null, 2)}\n`;
+const NODE_REQUIREMENT = '>=22.20.0';
+
+function selectedTarget(): (typeof RELEASE_TARGETS)[number] {
+  const platform = process.platform === 'darwin' ? 'darwin' : 'linux';
+  return RELEASE_TARGETS.find((entry) => entry.platform === platform && entry.architecture === process.arch)
+    ?? RELEASE_TARGETS[0];
+}
 
 describe.skipIf(process.platform === 'win32')('standalone installer (install.sh)', () => {
   let root: string;
   let server: http.Server;
   let base: string;
 
-  /**
-   * A release whose files are attached as .tar.gz archives. `complete: false`
-   * leaves out SHA256SUMS, as mid-upload.
-   */
-  function release(site: string, tag: string, options: { complete?: boolean; tamper?: boolean } = {}) {
-    const dir = path.join(root, site, 'releases', 'download', tag);
-    fs.mkdirSync(dir, { recursive: true });
-    const sums: string[] = [];
+  function pkgRoot(site: string, tag: string) {
+    const workspace = fs.mkdtempSync(path.join(root, `${site}-${tag}-`));
+    const version = tag.replace(/^v/, '');
+    fs.mkdirSync(path.join(workspace, 'dist-bin/graph'), { recursive: true });
+    fs.mkdirSync(path.join(workspace, 'schemas/spec-driven/templates'), { recursive: true });
+    fs.writeFileSync(path.join(workspace, 'LICENSE'), 'MIT\n');
+    fs.writeFileSync(path.join(workspace, 'schemas/spec-driven/schema.yaml'), 'id: spec-driven\n');
+    fs.writeFileSync(path.join(workspace, 'schemas/spec-driven/templates/proposal.md'), '# Proposal\n');
+    fs.writeFileSync(path.join(workspace, 'dist-bin/graph/org-task-graph.mjs'), GRAPH_MODULE_CONTENT);
+    fs.writeFileSync(path.join(workspace, 'dist-bin/graph/interface.json'), GRAPH_INTERFACE_CONTENT);
     for (const asset of ASSETS) {
-      const file = `${asset}.tar.gz`;
-      const pack = fs.mkdtempSync(path.join(root, 'pack-'));
-      fs.writeFileSync(path.join(pack, 'tspec'), `#!/bin/sh\necho ${tag.replace(/^v/, '')}\n`);
-      execFileSync('tar', ['-czf', path.join(dir, file), '-C', pack, 'tspec']);
-      sums.push(`${createHash('sha256').update(fs.readFileSync(path.join(dir, file))).digest('hex')}  ${file}`);
-      if (options.tamper) fs.appendFileSync(path.join(dir, file), '# changed\n');
+      fs.writeFileSync(
+        path.join(workspace, `dist-bin/${asset}`),
+        '#!/bin/sh\n' +
+        `echo ${version}\n` +
+        'if [ -n "${TSPEC_PROBE_MARKER:-}" ]; then echo ran > "$TSPEC_PROBE_MARKER"; fi\n',
+        { mode: 0o755 }
+      );
     }
-    if (options.complete !== false) fs.writeFileSync(path.join(dir, 'SHA256SUMS'), sums.join('\n') + '\n');
+    return workspace;
+  }
+
+  /**
+   * A release produced by the real packager, then served exactly as GitHub
+   * does. `complete: false` leaves out SHA256SUMS, as mid-upload.
+   */
+  async function release(
+    site: string,
+    tag: string,
+    options: {
+      complete?: boolean;
+      tamper?: boolean;
+      mutate?: (dir: string, workspace: string) => void;
+      reseal?: boolean;
+    } = {}
+  ) {
+    const dir = path.join(root, site, 'releases', 'download', tag);
+    const workspace = pkgRoot(site, tag);
+    const targets = RELEASE_TARGETS.filter((target) => ASSETS.includes(`tspec-${target.asset}`));
+    await packageRelease({
+      root: workspace,
+      targets,
+      version: tag.replace(/^v/, ''),
+      nodeRequirement: NODE_REQUIREMENT,
+      outputDir: dir,
+    });
+    if (options.tamper) {
+      for (const target of targets) fs.appendFileSync(path.join(dir, target.archive), '# changed\n');
+    }
+    options.mutate?.(dir, workspace);
+    if (options.reseal) {
+      const manifestPath = path.join(dir, 'release-manifest.json');
+      const summaryPath = path.join(dir, 'release-summary.json');
+      const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+      const summary = JSON.parse(fs.readFileSync(summaryPath, 'utf8'));
+      for (const target of manifest.targets) {
+        target.packageSha256 = createHash('sha256')
+          .update(fs.readFileSync(path.join(dir, target.archive)))
+          .digest('hex');
+        const summaryTarget = summary.targets.find((entry: any) => entry.asset === target.asset);
+        summaryTarget.packageSha256 = target.packageSha256;
+      }
+      fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+      summary.release.manifestSha256 = createHash('sha256').update(fs.readFileSync(manifestPath)).digest('hex');
+      fs.writeFileSync(summaryPath, `${JSON.stringify(summary, null, 2)}\n`);
+      fs.writeFileSync(
+        path.join(dir, 'SHA256SUMS'),
+        manifest.targets.map((target: any) => `${target.packageSha256}  ${target.archive}`).join('\n') + '\n'
+      );
+    }
+    if (options.complete === false) fs.writeFileSync(path.join(dir, 'SHA256SUMS'), '');
   }
 
   /** The releases feed, newest first, as GitHub lists it. */
@@ -57,11 +121,19 @@ describe.skipIf(process.platform === 'win32')('standalone installer (install.sh)
   function install(site: string, env: Record<string, string> = {}, existing?: string) {
     const home = fs.mkdtempSync(path.join(root, 'home-'));
     const bin = path.join(home, 'bin');
+    const marker = path.join(home, 'executed');
     if (existing !== undefined) {
       fs.mkdirSync(bin, { recursive: true });
       fs.writeFileSync(path.join(bin, 'tspec'), existing);
     }
-    return new Promise<{ code: number; out: string; installed: string | null; leftovers: string[] }>((resolve) => {
+    return new Promise<{
+      code: number;
+      out: string;
+      installed: string | null;
+      installedSha256: string | null;
+      leftovers: string[];
+      binaryExecuted: boolean;
+    }>((resolve) => {
       execFile(
         'sh',
         [installer],
@@ -71,16 +143,20 @@ describe.skipIf(process.platform === 'win32')('standalone installer (install.sh)
             HOME: home,
             TSPEC_RELEASES_URL: `${base}/${site}/releases`,
             TSPEC_INSTALL_DIR: bin,
+            TSPEC_PROBE_MARKER: marker,
             ...env,
           },
         },
         (error, stdout, stderr) => {
           const target = path.join(bin, 'tspec');
+          const installedBytes = fs.existsSync(target) ? fs.readFileSync(target) : null;
           resolve({
             code: error ? Number(error.code ?? 1) : 0,
             out: stdout + stderr,
-            installed: fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : null,
+            installed: installedBytes?.toString('utf8') ?? null,
+            installedSha256: installedBytes ? createHash('sha256').update(installedBytes).digest('hex') : null,
             leftovers: fs.existsSync(bin) ? fs.readdirSync(bin).filter((name) => name !== 'tspec') : [],
+            binaryExecuted: fs.existsSync(marker),
           });
         }
       );
@@ -106,48 +182,187 @@ describe.skipIf(process.platform === 'win32')('standalone installer (install.sh)
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
     feed('current', ['v1.2.0', 'v1.1.0']);
-    release('current', 'v1.2.0');
-    release('current', 'v1.1.0');
+    await release('current', 'v1.2.0');
+    await release('current', 'v1.1.0');
 
     feed('pinned', ['v1.3.0-beta.1', 'v1.2.0', 'v1.1.0']);
-    release('pinned', 'v1.3.0-beta.1');
-    release('pinned', 'v1.2.0');
-    release('pinned', 'v1.1.0');
+    await release('pinned', 'v1.3.0-beta.1');
+    await release('pinned', 'v1.2.0');
+    await release('pinned', 'v1.1.0');
 
     // The newest stable release has no standalone files; an older stable one
     // must not be selected in its place.
     feed('incomplete-latest', ['v1.2.0', 'v1.1.0']);
-    release('incomplete-latest', 'v1.2.0', { complete: false });
-    release('incomplete-latest', 'v1.1.0');
+    await release('incomplete-latest', 'v1.2.0', { complete: false });
+    await release('incomplete-latest', 'v1.1.0');
 
     feed('nothing-stable', ['v1.3.0-beta.1', 'v1.2.0-rc.1']);
-    release('nothing-stable', 'v1.3.0-beta.1');
-    release('nothing-stable', 'v1.2.0-rc.1');
+    await release('nothing-stable', 'v1.3.0-beta.1');
+    await release('nothing-stable', 'v1.2.0-rc.1');
 
     feed('empty', []);
 
     // Betas and the scoped tag changesets creates first are not stable v-tags.
     feed('noise', ['v1.3.0-beta.1', '%40fission-ai%2Fopenspec%401.3.0', 'v1.2.0']);
-    release('noise', 'v1.3.0-beta.1');
-    release('noise', 'v1.2.0');
+    await release('noise', 'v1.3.0-beta.1');
+    await release('noise', 'v1.2.0');
 
     feed('tampered', ['v1.2.0']);
-    release('tampered', 'v1.2.0', { tamper: true });
+    await release('tampered', 'v1.2.0', { tamper: true });
+
+    feed('missing-manifest', ['v1.2.0']);
+    await release('missing-manifest', 'v1.2.0', {
+      mutate: (dir) => fs.rmSync(path.join(dir, 'release-manifest.json')),
+    });
+
+    feed('missing-summary', ['v1.2.0']);
+    await release('missing-summary', 'v1.2.0', {
+      mutate: (dir) => fs.rmSync(path.join(dir, 'release-summary.json')),
+    });
+
+    feed('mismatched-digest', ['v1.2.0']);
+    await release('mismatched-digest', 'v1.2.0', {
+      mutate: (dir) => {
+        const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'release-manifest.json'), 'utf8'));
+        const target = manifest.targets.find((entry: any) => entry.asset === selectedTarget().asset);
+        target.packageSha256 = '0'.repeat(64);
+        fs.writeFileSync(path.join(dir, 'release-manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+        const summary = JSON.parse(fs.readFileSync(path.join(dir, 'release-summary.json'), 'utf8'));
+        summary.release.manifestSha256 = createHash('sha256')
+          .update(fs.readFileSync(path.join(dir, 'release-manifest.json')))
+          .digest('hex');
+        fs.writeFileSync(path.join(dir, 'release-summary.json'), `${JSON.stringify(summary, null, 2)}\n`);
+      },
+    });
+
+    feed('wrong-platform', ['v1.2.0']);
+    await release('wrong-platform', 'v1.2.0', {
+      mutate: (dir) => {
+        const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'release-manifest.json'), 'utf8'));
+        const target = manifest.targets.find((entry: any) => entry.asset === selectedTarget().asset);
+        target.platform = target.platform === 'darwin' ? 'linux' : 'darwin';
+        fs.writeFileSync(path.join(dir, 'release-manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+        const summary = JSON.parse(fs.readFileSync(path.join(dir, 'release-summary.json'), 'utf8'));
+        summary.release.manifestSha256 = createHash('sha256')
+          .update(fs.readFileSync(path.join(dir, 'release-manifest.json')))
+          .digest('hex');
+        fs.writeFileSync(path.join(dir, 'release-summary.json'), `${JSON.stringify(summary, null, 2)}\n`);
+      },
+    });
+
+    feed('duplicate-target', ['v1.2.0']);
+    await release('duplicate-target', 'v1.2.0', {
+      mutate: (dir) => {
+        const manifestPath = path.join(dir, 'release-manifest.json');
+        const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+        const target = manifest.targets.find((entry: any) => entry.asset === selectedTarget().asset);
+        manifest.targets.push({ ...target });
+        fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+        const summaryPath = path.join(dir, 'release-summary.json');
+        const summary = JSON.parse(fs.readFileSync(summaryPath, 'utf8'));
+        summary.release.manifestSha256 = createHash('sha256')
+          .update(fs.readFileSync(manifestPath))
+          .digest('hex');
+        fs.writeFileSync(summaryPath, `${JSON.stringify(summary, null, 2)}\n`);
+      },
+    });
+
+    feed('missing-interface-version', ['v1.2.0']);
+    await release('missing-interface-version', 'v1.2.0', {
+      mutate: (dir) => {
+        const manifestPath = path.join(dir, 'release-manifest.json');
+        const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+        delete manifest.graph.interfaceVersion;
+        fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+        const summaryPath = path.join(dir, 'release-summary.json');
+        const summary = JSON.parse(fs.readFileSync(summaryPath, 'utf8'));
+        summary.release.manifestSha256 = createHash('sha256')
+          .update(fs.readFileSync(manifestPath))
+          .digest('hex');
+        fs.writeFileSync(summaryPath, `${JSON.stringify(summary, null, 2)}\n`);
+      },
+    });
+
+    feed('symlink-escape', ['v1.2.0']);
+    await release('symlink-escape', 'v1.2.0', {
+      reseal: true,
+      mutate: (_dir, workspace) => {
+        const target = selectedTarget();
+        const pack = fs.mkdtempSync(path.join(workspace, 'symlink-pack-'));
+        fs.mkdirSync(path.join(pack, 'graph'));
+        fs.mkdirSync(path.join(pack, 'schemas/spec-driven'), { recursive: true });
+        fs.writeFileSync(path.join(pack, 'tspec'), '#!/bin/sh\necho 1.2.0\n', { mode: 0o755 });
+        fs.writeFileSync(path.join(pack, 'graph/org-task-graph.mjs'), GRAPH_MODULE_CONTENT);
+        fs.writeFileSync(path.join(pack, 'graph/interface.json'), GRAPH_INTERFACE_CONTENT);
+        fs.writeFileSync(path.join(pack, 'schemas/spec-driven/schema.yaml'), 'id: spec-driven\n');
+        fs.writeFileSync(path.join(pack, 'LICENSE'), 'MIT\n');
+        fs.symlinkSync('/etc/passwd', path.join(pack, 'schemas/escape'));
+        execFileSync('tar', ['-czf', path.join(root, 'symlink-escape', 'releases', 'download', 'v1.2.0', target.archive), '-C', pack, 'tspec', 'graph', 'schemas', 'LICENSE']);
+      },
+    });
+
+    feed('missing-graph-module', ['v1.2.0']);
+    await release('missing-graph-module', 'v1.2.0', {
+      reseal: true,
+      mutate: (_dir, workspace) => {
+        const target = selectedTarget();
+        const pack = fs.mkdtempSync(path.join(workspace, 'missing-graph-pack-'));
+        fs.mkdirSync(path.join(pack, 'graph'));
+        fs.mkdirSync(path.join(pack, 'schemas/spec-driven'), { recursive: true });
+        fs.writeFileSync(path.join(pack, 'tspec'), '#!/bin/sh\necho 1.2.0\n', { mode: 0o755 });
+        fs.writeFileSync(path.join(pack, 'graph/interface.json'), GRAPH_INTERFACE_CONTENT);
+        fs.writeFileSync(path.join(pack, 'schemas/spec-driven/schema.yaml'), 'id: spec-driven\n');
+        fs.writeFileSync(path.join(pack, 'LICENSE'), 'MIT\n');
+        execFileSync('tar', ['-czf', path.join(root, 'missing-graph-module', 'releases', 'download', 'v1.2.0', target.archive), '-C', pack, 'tspec', 'graph', 'schemas', 'LICENSE']);
+      },
+    });
+
+    feed('mismatched-graph-interface', ['v1.2.0']);
+    await release('mismatched-graph-interface', 'v1.2.0', {
+      reseal: true,
+      mutate: (_dir, workspace) => {
+        const target = selectedTarget();
+        const pack = fs.mkdtempSync(path.join(workspace, 'mismatched-graph-pack-'));
+        fs.mkdirSync(path.join(pack, 'graph'));
+        fs.mkdirSync(path.join(pack, 'schemas/spec-driven'), { recursive: true });
+        fs.writeFileSync(path.join(pack, 'tspec'), '#!/bin/sh\necho 1.2.0\n', { mode: 0o755 });
+        fs.writeFileSync(path.join(pack, 'graph/org-task-graph.mjs'), GRAPH_MODULE_CONTENT);
+        fs.writeFileSync(path.join(pack, 'graph/interface.json'), `${JSON.stringify({
+          schemaVersion: 1,
+          entry: 'graph/org-task-graph.mjs',
+          interfaceVersion: 'org-task-graph-v2',
+          formatVersion: 3,
+          releaseVersion: '1.2.0',
+          nodeRequirement: NODE_REQUIREMENT,
+        }, null, 2)}\n`);
+        fs.writeFileSync(path.join(pack, 'schemas/spec-driven/schema.yaml'), 'id: spec-driven\n');
+        fs.writeFileSync(path.join(pack, 'LICENSE'), 'MIT\n');
+        execFileSync('tar', ['-czf', path.join(root, 'mismatched-graph-interface', 'releases', 'download', 'v1.2.0', target.archive), '-C', pack, 'tspec', 'graph', 'schemas', 'LICENSE']);
+      },
+    });
 
     // A complete, checksum-valid archive whose packaged binary reports the
     // wrong version: the installer must reject it after checking the package.
     feed('wrong-package-version', ['v1.2.0']);
     const wrongDir = path.join(root, 'wrong-package-version', 'releases', 'download', 'v1.2.0');
-    fs.mkdirSync(wrongDir, { recursive: true });
-    const wrongSums: string[] = [];
+    const wrongWorkspace = fs.mkdtempSync(path.join(root, 'wrong-repack-'));
+    fs.mkdirSync(path.join(wrongWorkspace, 'dist-bin/graph'), { recursive: true });
+    fs.mkdirSync(path.join(wrongWorkspace, 'schemas/spec-driven/templates'), { recursive: true });
+    fs.writeFileSync(path.join(wrongWorkspace, 'LICENSE'), 'MIT\n');
+    fs.writeFileSync(path.join(wrongWorkspace, 'schemas/spec-driven/schema.yaml'), 'id: spec-driven\n');
+    fs.writeFileSync(path.join(wrongWorkspace, 'schemas/spec-driven/templates/proposal.md'), '# Proposal\n');
+    fs.writeFileSync(path.join(wrongWorkspace, 'dist-bin/graph/org-task-graph.mjs'), GRAPH_MODULE_CONTENT);
+    fs.writeFileSync(path.join(wrongWorkspace, 'dist-bin/graph/interface.json'), GRAPH_INTERFACE_CONTENT);
     for (const asset of ASSETS) {
-      const file = `${asset}.tar.gz`;
-      const pack = fs.mkdtempSync(path.join(root, 'wrong-pack-'));
-      fs.writeFileSync(path.join(pack, 'tspec'), '#!/bin/sh\necho 9.9.9\n');
-      execFileSync('tar', ['-czf', path.join(wrongDir, file), '-C', pack, 'tspec']);
-      wrongSums.push(`${createHash('sha256').update(fs.readFileSync(path.join(wrongDir, file))).digest('hex')}  ${file}`);
+      fs.writeFileSync(path.join(wrongWorkspace, `dist-bin/${asset}`), '#!/bin/sh\necho 9.9.9\n', { mode: 0o755 });
     }
-    fs.writeFileSync(path.join(wrongDir, 'SHA256SUMS'), wrongSums.join('\n') + '\n');
+    await packageRelease({
+      root: wrongWorkspace,
+      targets: RELEASE_TARGETS.filter((target) => ASSETS.includes(`tspec-${target.asset}`)),
+      version: '1.2.0',
+      nodeRequirement: NODE_REQUIREMENT,
+      outputDir: wrongDir,
+    });
   });
 
   afterAll(async () => {
@@ -280,6 +495,99 @@ describe.skipIf(process.platform === 'win32')('standalone installer (install.sh)
     expect(result.out).toContain('checksum mismatch');
   });
 
+  it('refuses a release without a formal manifest before downloading its archive', async () => {
+    const result = await install('missing-manifest', {}, 'existing-tspec');
+    expect(result.code, result.out).not.toBe(0);
+    expect(result.installed).toBe('existing-tspec');
+    expect(result.leftovers).toEqual([]);
+    expect(result.binaryExecuted).toBe(false);
+    expect(result.out).toContain('release-manifest.json is missing for 1.2.0');
+    expect(result.out).not.toContain('Downloading tspec-');
+  });
+
+  it('refuses a release without an independent package summary', async () => {
+    const result = await install('missing-summary', {}, 'existing-tspec');
+    expect(result.code, result.out).not.toBe(0);
+    expect(result.installed).toBe('existing-tspec');
+    expect(result.leftovers).toEqual([]);
+    expect(result.binaryExecuted).toBe(false);
+    expect(result.out).toContain('release-summary.json is missing for 1.2.0');
+  });
+
+  it('refuses a manifest digest that differs from SHA256SUMS and preserves the install', async () => {
+    const result = await install('mismatched-digest', {}, 'existing-tspec');
+    expect(result.code, result.out).not.toBe(0);
+    expect(result.installed).toBe('existing-tspec');
+    expect(result.leftovers).toEqual([]);
+    expect(result.binaryExecuted).toBe(false);
+    expect(result.out).toContain('does not match SHA256SUMS');
+  });
+
+  it('refuses a manifest target whose platform differs from the selected host', async () => {
+    const result = await install('wrong-platform', {}, 'existing-tspec');
+    expect(result.code, result.out).not.toBe(0);
+    expect(result.installed).toBe('existing-tspec');
+    expect(result.leftovers).toEqual([]);
+    expect(result.binaryExecuted).toBe(false);
+    expect(result.out).toContain('does not match its platform, architecture, and libc');
+  });
+
+  it('refuses duplicate manifest records for the selected target', async () => {
+    const result = await install('duplicate-target', {}, 'existing-tspec');
+    expect(result.code, result.out).not.toBe(0);
+    expect(result.installed).toBe('existing-tspec');
+    expect(result.leftovers).toEqual([]);
+    expect(result.binaryExecuted).toBe(false);
+    expect(result.out).toContain('duplicate target records');
+  });
+
+  it('refuses a manifest with a missing graph interface version', async () => {
+    const result = await install('missing-interface-version', {}, 'existing-tspec');
+    expect(result.code, result.out).not.toBe(0);
+    expect(result.installed).toBe('existing-tspec');
+    expect(result.leftovers).toEqual([]);
+    expect(result.binaryExecuted).toBe(false);
+    expect(result.out).toContain('interfaceVersion is missing');
+  });
+
+  it('refuses an archive with a symlink escaping the package root and does not execute it', async () => {
+    const result = await install('symlink-escape', {}, 'existing-tspec');
+    expect(result.code, result.out).not.toBe(0);
+    expect(result.installed).toBe('existing-tspec');
+    expect(result.leftovers).toEqual([]);
+    expect(result.binaryExecuted).toBe(false);
+    expect(result.out).toContain('archive contains a link, which is not allowed');
+  });
+
+  it('refuses an archive missing the declared graph module', async () => {
+    const result = await install('missing-graph-module', {}, 'existing-tspec');
+    expect(result.code, result.out).not.toBe(0);
+    expect(result.installed).toBe('existing-tspec');
+    expect(result.leftovers).toEqual([]);
+    expect(result.binaryExecuted).toBe(false);
+    expect(result.out).toContain('archive is missing required file graph/org-task-graph.mjs');
+  });
+
+  it('refuses an archive whose graph interface disagrees with the manifest', async () => {
+    const result = await install('mismatched-graph-interface', {}, 'existing-tspec');
+    expect(result.code, result.out).not.toBe(0);
+    expect(result.installed).toBe('existing-tspec');
+    expect(result.leftovers).toEqual([]);
+    expect(result.binaryExecuted).toBe(false);
+    expect(result.out).toContain('release graph interface interfaceVersion is org-task-graph-v2');
+  });
+
+  it('installs from a real release without Node.js or Python on PATH', async () => {
+    const result = await install('current', {
+      PATH: '/usr/bin:/bin',
+      TSPEC_VERSION: '1.2.0',
+    });
+    expect(result.code, result.out).toBe(0);
+    expect(result.installed).toContain('echo 1.2.0');
+    expect(result.binaryExecuted).toBe(true);
+    expect(result.out).not.toContain('command not found');
+  });
+
   it.each([
     'http://localhost:80@evil.example/releases',
     'http://localhost@evil.example',
@@ -329,6 +637,11 @@ describe('installer sources', () => {
     expect(ps1).toContain('.tspec-install-');
     expect(ps1).toContain('$version -eq \'latest\'');
     expect(ps1).toContain('reports version $installed');
+    expect(ps1).toContain('release-manifest.json');
+    expect(ps1).toContain('release-summary.json');
+    expect(ps1).toContain('release manifest digest mismatch');
+    expect(ps1).toContain('expected exactly one');
+    expect(ps1).toContain('ReparsePoint');
 
     const readme = fs.readFileSync(path.resolve('README.md'), 'utf8');
     const installPrompt = fs.readFileSync(path.resolve('install.md'), 'utf8');

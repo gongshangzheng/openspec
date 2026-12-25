@@ -73,11 +73,15 @@ main() {
     arch=arm64
   fi
   asset="tspec-$os-$arch"
+  expected_libc=
   # Alpine and other musl distros cannot run the glibc build. Ask glibc first:
   # a glibc system can have musl installed alongside, loader and all.
   if [ "$os" = linux ] && ! getconf GNU_LIBC_VERSION >/dev/null 2>&1 &&
     { ldd --version 2>&1 | grep -qi musl || ls /lib/ld-musl-* >/dev/null 2>&1; }; then
     asset="$asset-musl"
+    expected_libc=musl
+  elif [ "$os" = linux ]; then
+    expected_libc=glibc
   fi
 
   version="${TSPEC_VERSION:-latest}"
@@ -131,6 +135,258 @@ main() {
       fail "curl or wget is required"
     fi
   }
+  sha256_file() {
+    if command -v sha256sum >/dev/null 2>&1; then
+      sha256sum "$1" | awk '{ print $1 }'
+    else
+      shasum -a 256 "$1" | awk '{ print $1 }'
+    fi
+  }
+  json_value() {
+    awk -v section="$2" -v key="$3" '
+      function value(line) {
+        sub(/^[^:]*: */, "", line)
+        sub(/,?$/, "", line)
+        gsub(/"/, "", line)
+        return line
+      }
+      section == "root" && index($0, "\"" key "\":") {
+        print value($0)
+        exit
+      }
+      /^  "[a-zA-Z]+":/ {
+        name = $0
+        sub(/^  "/, "", name)
+        sub(/".*/, "", name)
+        current = name
+      }
+      current == section && index($0, "\"" key "\":") {
+        print value($0)
+        exit
+      }
+    ' "$1"
+  }
+  target_value() {
+    awk -v target="$2" -v key="$3" '
+      function value(line) {
+        sub(/^[^:]*: */, "", line)
+        sub(/,?$/, "", line)
+        gsub(/"/, "", line)
+        return line
+      }
+      /^    \{/ { asset = "" }
+      /^      "asset":/ { asset = value($0) }
+      asset == target && index($0, "\"" key "\":") {
+        print value($0)
+        exit
+      }
+    ' "$1"
+  }
+  target_count() {
+    awk -v target="$2" '
+      function value(line) {
+        sub(/^[^:]*: */, "", line)
+        sub(/,?$/, "", line)
+        gsub(/"/, "", line)
+        return line
+      }
+      /^      "asset":/ && value($0) == target { count++ }
+      END { print count + 0 }
+    ' "$1"
+  }
+  duplicate_target() {
+    awk '
+      function value(line) {
+        sub(/^[^:]*: */, "", line)
+        sub(/,?$/, "", line)
+        gsub(/"/, "", line)
+        return line
+      }
+      function flush() {
+        if (asset != "") print "asset:" asset
+        if (platform != "" || architecture != "" || libc != "") {
+          print "runtime:" platform "-" architecture "-" libc
+        }
+        asset = platform = architecture = libc = ""
+      }
+      /^    \{/ { flush() }
+      /^      "asset":/ { asset = value($0) }
+      /^      "platform":/ { platform = value($0) }
+      /^      "architecture":/ { architecture = value($0) }
+      /^      "libc":/ { libc = value($0) }
+      END { flush() }
+    ' "$1" | sort | uniq -d | head -n 1
+  }
+  duplicate_asset() {
+    awk '
+      function value(line) {
+        sub(/^[^:]*: */, "", line)
+        sub(/,?$/, "", line)
+        gsub(/"/, "", line)
+        return line
+      }
+      /^      "asset":/ {
+        asset = value($0)
+        if (seen[asset]++ == 1) print asset
+      }
+    ' "$1"
+  }
+  verify_release() {
+    manifest_sha=$(sha256_file "$tmp/release-manifest.json")
+    manifest_schema=$(json_value "$tmp/release-manifest.json" root schemaVersion)
+    [ "$manifest_schema" = 1 ] ||
+      fail "unsupported release manifest schemaVersion"
+    manifest_project=$(json_value "$tmp/release-manifest.json" release project)
+    [ "$manifest_project" = torcho-spec ] ||
+      fail "release manifest project is not torcho-spec"
+    manifest_product=$(json_value "$tmp/release-manifest.json" release productName)
+    [ "$manifest_product" = "Torcho Spec" ] ||
+      fail "release manifest productName is not Torcho Spec"
+    manifest_command=$(json_value "$tmp/release-manifest.json" release command)
+    [ "$manifest_command" = tspec ] ||
+      fail "release manifest command is not tspec"
+    manifest_version=$(json_value "$tmp/release-manifest.json" release version)
+    [ "$manifest_version" = "${tag#v}" ] ||
+      fail "release manifest version does not match ${tag#v}"
+    manifest_node=$(json_value "$tmp/release-manifest.json" release nodeRequirement)
+    [ -n "$manifest_node" ] ||
+      fail "release manifest nodeRequirement is missing"
+    manifest_entry=$(json_value "$tmp/release-manifest.json" graph entry)
+    [ "$manifest_entry" = graph/org-task-graph.mjs ] ||
+      fail "release manifest graph entry is not graph/org-task-graph.mjs"
+    manifest_interface=$(json_value "$tmp/release-manifest.json" graph interfaceEntry)
+    [ "$manifest_interface" = graph/interface.json ] ||
+      fail "release manifest graph interfaceEntry is not graph/interface.json"
+    manifest_interface_version=$(json_value "$tmp/release-manifest.json" graph interfaceVersion)
+    [ -n "$manifest_interface_version" ] ||
+      fail "release manifest graph interfaceVersion is missing"
+    manifest_format_version=$(json_value "$tmp/release-manifest.json" graph formatVersion)
+    case "$manifest_format_version" in
+      "" | *[!0-9]*) fail "release manifest graph formatVersion is missing or invalid" ;;
+    esac
+
+    summary_schema=$(json_value "$tmp/release-summary.json" root schemaVersion)
+    [ "$summary_schema" = 1 ] ||
+      fail "unsupported release summary schemaVersion"
+    summary_project=$(json_value "$tmp/release-summary.json" release project)
+    [ "$summary_project" = torcho-spec ] ||
+      fail "release summary project is not torcho-spec"
+    summary_version=$(json_value "$tmp/release-summary.json" release version)
+    [ "$summary_version" = "${tag#v}" ] ||
+      fail "release summary version does not match ${tag#v}"
+    summary_sha=$(json_value "$tmp/release-summary.json" release manifestSha256)
+    [ "$summary_sha" = "$manifest_sha" ] ||
+      fail "release manifest digest mismatch for ${tag#v}"
+
+    duplicate=$(duplicate_target "$tmp/release-manifest.json")
+    [ -z "$duplicate" ] ||
+      fail "release manifest has duplicate target records: $duplicate"
+    duplicate=$(duplicate_asset "$tmp/release-summary.json")
+    [ -z "$duplicate" ] ||
+      fail "release summary has duplicate target records: $duplicate"
+    manifest_target_count=$(target_count "$tmp/release-manifest.json" "$asset_name")
+    [ "$manifest_target_count" -eq 1 ] ||
+      fail "release manifest has $manifest_target_count records for $asset_name; expected exactly one"
+    summary_target_count=$(target_count "$tmp/release-summary.json" "$asset_name")
+    [ "$summary_target_count" -eq 1 ] ||
+      fail "release summary has $summary_target_count records for $asset_name; expected exactly one"
+
+    manifest_platform=$(target_value "$tmp/release-manifest.json" "$asset_name" platform)
+    manifest_architecture=$(target_value "$tmp/release-manifest.json" "$asset_name" architecture)
+    manifest_libc=$(target_value "$tmp/release-manifest.json" "$asset_name" libc)
+    [ "$manifest_libc" = "" ] || [ "$manifest_libc" = glibc ] || [ "$manifest_libc" = musl ] ||
+      fail "release target $asset_name libc is $manifest_libc"
+    case "$asset_name" in
+      "$manifest_platform-$manifest_architecture"|"$manifest_platform-$manifest_architecture-$manifest_libc") ;;
+      *) fail "release target $asset_name does not match its platform, architecture, and libc" ;;
+    esac
+    [ "$manifest_platform" = "$os" ] ||
+      fail "release target $asset_name platform is $manifest_platform, expected $os"
+    [ "$manifest_architecture" = "$arch" ] ||
+      fail "release target $asset_name architecture is $manifest_architecture, expected $arch"
+    [ "$manifest_libc" = "$expected_libc" ] ||
+      fail "release target $asset_name libc is $manifest_libc, expected $expected_libc"
+    manifest_archive=$(target_value "$tmp/release-manifest.json" "$asset_name" archive)
+    manifest_cli=$(target_value "$tmp/release-manifest.json" "$asset_name" cliEntry)
+    manifest_digest=$(target_value "$tmp/release-manifest.json" "$asset_name" packageSha256)
+    [ "$manifest_archive" = "$file" ] ||
+      fail "release target $asset_name archive is $manifest_archive, expected $file"
+    [ "$manifest_cli" = tspec ] ||
+      fail "release target $asset_name cliEntry is $manifest_cli, expected tspec"
+    [ "$manifest_digest" = "$expected" ] ||
+      fail "release manifest digest for $file does not match SHA256SUMS"
+    manifest_target_release=$(target_value "$tmp/release-manifest.json" "$asset_name" releaseVersion)
+    [ "$manifest_target_release" = "$manifest_version" ] ||
+      fail "release target $asset_name releaseVersion is $manifest_target_release, expected $manifest_version"
+    manifest_target_node=$(target_value "$tmp/release-manifest.json" "$asset_name" nodeRequirement)
+    [ "$manifest_target_node" = "$manifest_node" ] ||
+      fail "release target $asset_name nodeRequirement is $manifest_target_node, expected $manifest_node"
+    manifest_target_graph=$(target_value "$tmp/release-manifest.json" "$asset_name" graphModule)
+    [ "$manifest_target_graph" = "$manifest_entry" ] ||
+      fail "release target $asset_name graphModule is $manifest_target_graph, expected $manifest_entry"
+    manifest_target_graph_interface=$(target_value "$tmp/release-manifest.json" "$asset_name" graphInterface)
+    [ "$manifest_target_graph_interface" = "$manifest_interface" ] ||
+      fail "release target $asset_name graphInterface is $manifest_target_graph_interface, expected $manifest_interface"
+    manifest_target_interface=$(target_value "$tmp/release-manifest.json" "$asset_name" interfaceVersion)
+    [ "$manifest_target_interface" = "$manifest_interface_version" ] ||
+      fail "release target $asset_name interfaceVersion is $manifest_target_interface, expected $manifest_interface_version"
+    manifest_target_format=$(target_value "$tmp/release-manifest.json" "$asset_name" formatVersion)
+    [ "$manifest_target_format" = "$manifest_format_version" ] ||
+      fail "release target $asset_name formatVersion is $manifest_target_format, expected $manifest_format_version"
+    summary_archive=$(target_value "$tmp/release-summary.json" "$asset_name" archive)
+    [ "$summary_archive" = "$file" ] ||
+      fail "release summary archive for $asset_name is $summary_archive, expected $file"
+    summary_digest=$(target_value "$tmp/release-summary.json" "$asset_name" packageSha256)
+    [ "$summary_digest" = "$expected" ] ||
+      fail "release summary digest for $file does not match SHA256SUMS"
+  }
+  verify_archive() {
+    tar -tzf "$1" > "$tmp/archive.names" || fail "could not list $1"
+    awk '
+      function reject(message) {
+        print "tspec install: " message
+        exit 1
+      }
+      {
+        if ($0 ~ /^\// || $0 ~ /\\/ || $0 ~ /\.\.\//) reject("archive member escapes the release root: " $0)
+        if ($0 == "tspec" || $0 == "LICENSE" || $0 == "graph/" || $0 == "schemas/" ||
+            $0 ~ /^graph\/.+$/ || $0 ~ /^schemas\/.+$/) next
+        reject("archive member is not part of the release package: " $0)
+      }
+    ' "$tmp/archive.names"
+    tar -tvzf "$1" | awk '
+      substr($0, 1, 1) == "l" || substr($0, 1, 1) == "h" {
+        print "tspec install: archive contains a link, which is not allowed"
+        exit 1
+      }
+    '
+    for required in tspec LICENSE graph/org-task-graph.mjs graph/interface.json; do
+      grep -Fxq "$required" "$tmp/archive.names" ||
+        fail "archive is missing required file $required"
+    done
+    grep -Eq '^(graph|schemas)/' "$tmp/archive.names" ||
+      fail "archive is missing graph or schema resources"
+    tar -xOzf "$1" graph/interface.json > "$tmp/graph-interface.json" ||
+      fail "archive is missing graph/interface.json"
+    graph_interface_schema=$(json_value "$tmp/graph-interface.json" root schemaVersion)
+    [ "$graph_interface_schema" = 1 ] ||
+      fail "release graph interface has unsupported schemaVersion $graph_interface_schema"
+    graph_interface_entry=$(json_value "$tmp/graph-interface.json" root entry)
+    [ "$graph_interface_entry" = graph/org-task-graph.mjs ] ||
+      fail "release graph interface entry is $graph_interface_entry, expected graph/org-task-graph.mjs"
+    graph_interface_version=$(json_value "$tmp/graph-interface.json" root interfaceVersion)
+    [ "$graph_interface_version" = "$manifest_interface_version" ] ||
+      fail "release graph interface interfaceVersion is $graph_interface_version, expected $manifest_interface_version"
+    graph_interface_format=$(json_value "$tmp/graph-interface.json" root formatVersion)
+    [ "$graph_interface_format" = "$manifest_format_version" ] ||
+      fail "release graph interface formatVersion is $graph_interface_format, expected $manifest_format_version"
+    graph_interface_release=$(json_value "$tmp/graph-interface.json" root releaseVersion)
+    [ "$graph_interface_release" = "$manifest_version" ] ||
+      fail "release graph interface releaseVersion is $graph_interface_release, expected $manifest_version"
+    graph_interface_node=$(json_value "$tmp/graph-interface.json" root nodeRequirement)
+    [ "$graph_interface_node" = "$manifest_node" ] ||
+      fail "release graph interface nodeRequirement is $graph_interface_node, expected $manifest_node"
+  }
 
   if [ -n "${TSPEC_DOWNLOAD_URL:-}" ]; then
     case "${TSPEC_DOWNLOAD_URL%%://*}" in
@@ -176,19 +432,25 @@ main() {
     download "$base/SHA256SUMS" "$tmp/SHA256SUMS" ||
       fail "release ${tag#v} is missing from $releases or has no standalone files"
   fi
+  [ -s "$tmp/SHA256SUMS" ] ||
+    fail "release ${tag#v} is missing from $releases or has no standalone files"
+
+  download "$base/release-manifest.json" "$tmp/release-manifest.json" ||
+    fail "release-manifest.json is missing for ${tag#v}"
+  download "$base/release-summary.json" "$tmp/release-summary.json" ||
+    fail "release-summary.json is missing for ${tag#v}"
 
   file="$asset.tar.gz"
   expected=$(awk -v f="$file" '$2 == f { print $1 }' "$tmp/SHA256SUMS")
   [ -n "$expected" ] || fail "$asset is not listed in SHA256SUMS for ${tag#v}"
+  asset_name=${asset#tspec-}
+  verify_release
 
   echo "Downloading $file (${tag#v})..."
   download "$base/$file" "$tmp/$file" || fail "could not download $base/$file; release ${tag#v} has no $file"
-  if command -v sha256sum >/dev/null 2>&1; then
-    actual=$(sha256sum "$tmp/$file" | awk '{ print $1 }')
-  else
-    actual=$(shasum -a 256 "$tmp/$file" | awk '{ print $1 }')
-  fi
+  actual=$(sha256_file "$tmp/$file")
   [ "$actual" = "$expected" ] || fail "checksum mismatch for $file; refusing to install"
+  verify_archive "$tmp/$file"
 
   mkdir "$tmp/unpacked"
   tar -xzf "$tmp/$file" -C "$tmp/unpacked" tspec || fail "could not unpack $file"
