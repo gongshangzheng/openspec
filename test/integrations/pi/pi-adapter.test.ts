@@ -654,7 +654,7 @@ describe('pi host adapter lifecycle and extension tools', () => {
     // The optional role is forwarded verbatim to `tspec task next --role`.
     expect(started.details).toMatchObject({ role: 'executor' });
     expect((started.details as { roleContract?: string[] }).roleContract ?? []).toContain(
-      'Do not edit tasks.org, reorder or split the task graph, or change states other than submitting your own task.'
+      'Read tasks.org; do not edit it, reorder or split the task graph, or change states other than submitting your own task.'
     );
     await expect(invoke('tspec_task_next', { start: true, role: 'architect' })).rejects.toMatchObject({
       name: 'TspecCliError',

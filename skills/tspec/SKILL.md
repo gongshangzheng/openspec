@@ -20,10 +20,10 @@ Use this skill whenever the user asks to start, inspect, revise, execute, valida
 - `tspec change list --json` — list active changes
 - `tspec new change "<name>"` — create a new change
 - `tspec status --change "<name>" --json` — inspect artifact status and next step
-- `tspec instructions <artifact-id|apply|archive> --change "<name>" --json` — one-line guidance and the `--full` path; add `--full` for rules, templates, and context
+- `tspec instructions <artifact-id|apply|archive> --change "<name>" --json` — stable keys, short hints, and source; add `--detail <key>` for one rule, template, context, or role-contract field
 - `tspec change show "<name>" --json` — change summary and section headings; add `--full` for the full proposal and deltas
 - `tspec spec show "<spec-id>" --json` — requirement catalog; add `--req <name>` for one requirement or `--full` for all text and scenarios
-- `tspec fsm list --json` / `tspec fsm show <name> [--state <id>] [--event <name>] [--full] --json` — states and state/transition counts; expand transitions with `--state`, `--event`, or `--full`
+- `tspec fsm list --json` / `tspec fsm show <slug> [--state <id>] [--event <name>] [--full] --json` — slug, lifecycle, states and counts; add `--change <id>` to either command to read only that change
 - `tspec task tree [id] [--depth <n>] --change "<name>" --json` — task tree with short handles and short IDs; default depth 1 lists top-level tasks, add `--depth` to expand and `--full` for full UUIDs
 - `tspec task next --change "<name>" --json` — next leaf task using short handles and short IDs
 - `tspec task show <handle|short-id> --change "<name>" --json` — one task by handle, short ID, or `id:<uuid>`; add `--full` for full details
@@ -34,10 +34,10 @@ Use this skill whenever the user asks to start, inspect, revise, execute, valida
 
 ## Routing: All Baseline Changes Go Through Changes
 
-All changes to global `tspec/specs/` and `tspec/fsms/*.mmd` go through a Change; never edit baseline specs or baseline FSMs directly. For lightweight spec or FSM-transition changes use `tspec change quick <name> [--summary ...] [--spec <cap>] [--fsm <name>]` to scaffold a minimal `proposal.org` plus optional delta/FSM skeletons and `quick: true` metadata (`skip_specs: true` when `--spec` is omitted). `tspec change quick <name> --apply` works only on an existing quick change: it compares current uncommitted workspace changes (staged, unstaged, and untracked non-ignored files), rejects edits under `src/`, `schemas/`, `skills/`, `bin/`, `packages/`, `package.json`, or `pnpm-lock.yaml` and any FSM state-node addition or removal, validates strictly, then runs non-interactive sync/archive (skipping sync when there are no delta specs). Committed-only changes are ignored by the boundary guard; move protected edits or FSM state-node changes to a standard Change with independent verifier acceptance.
+All changes to global `tspec/specs/` and `tspec/fsms/*.mmd` go through a Change; never edit baseline specs or baseline FSMs directly. For lightweight spec or FSM-transition changes use `tspec change quick <name> [--summary ...] [--spec <cap>] [--fsm <slug>[=<terminating|persistent>]]` to scaffold a minimal `proposal.org` plus optional delta/FSM skeletons and `quick: true` metadata (`skip_specs: true` when `--spec` is omitted); a baseline FSM uses `<slug>` and preserves its lifecycle, while a new FSM requires `=<terminating|persistent>`. `tspec change quick <name> --apply` works only on an existing quick change: it compares current uncommitted workspace changes (staged, unstaged, and untracked non-ignored files), rejects edits under `src/`, `schemas/`, `skills/`, `bin/`, `packages/`, `package.json`, or `pnpm-lock.yaml` and any FSM state-node addition or removal, validates strictly, then runs non-interactive sync/archive (skipping sync when there are no delta specs). Committed-only changes are ignored by the boundary guard; move protected edits or FSM state-node changes to a standard Change with independent verifier acceptance.
 
 **Human review (`spec-driven-org`)**
-- Opt in with `review_contract: true` in `.openspec.yaml`; then Proposal fills `Intent`, `Scope`, `Permissions Requested`, `Acceptance`, and `requirement_refs` cites confirmed `tspec/requirements/requirements.org` IDs and versions. Design uses `方案`; Spec uses `** Constraint:` plus review drawer properties. Ordinary Changes keep these optional. Read the full rules and templates with `tspec instructions <artifact-id> --change "<name>" --full --json`.
+- Opt in with `review_contract: true` in `.openspec.yaml`; then Proposal fills `Intent`, `Scope`, `Permissions Requested`, `Acceptance`, and `requirement_refs` cites confirmed `tspec/requirements/requirements.org` IDs and versions. Design uses `Approach`; Spec uses `** Constraint:` plus review drawer properties. Ordinary Changes keep these optional. Read one rule, template, or context value with `tspec instructions <artifact-id> --change "<name>" --detail <key> --json`.
 - Approved Spec scenarios and effective deltas govern execution; Proposal is background and confirmation is version-bound. Facts, checks, and `decisions.yaml` records never grant permission (`torcho-core` or a trusted channel checks it). Clarify before Change; one requirement may yield many Changes, without personal questionnaires (`MyConf` boundary).
 
 ## Spec and Acceptance Evidence
@@ -50,7 +50,7 @@ Specs state the behavioral contract (What). Acceptance Criteria state only how t
 
 ## Optional FSM
 
-Author the optional FSM (`fsms/<name>.mmd`) only when the change involves multi-state transitions, waiting/retry/cancel/reject lifecycles, guard conditions, or concurrent branches; skip it for pure config, copy, styling, or single-step CRUD.
+Author the optional FSM (`fsms/<slug>.mmd`) with `%% tspec-fsm: mode=<full|delta> slug=<file-name> lifecycle=<terminating|persistent>` only when the change involves multi-state transitions, waiting/retry/cancel/reject lifecycles, guard conditions, or concurrent branches; skip it for pure config, copy, styling, or single-step CRUD.
 
 ## Next / Decide Discipline
 

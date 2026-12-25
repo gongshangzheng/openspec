@@ -33,6 +33,7 @@ import {
   toPlanningHome,
   toRootOutput,
   type ResolvedOpenSpecRoot,
+  type RootOutput,
 } from '../../core/root-selection.js';
 import {
   assembleReferenceIndex,
@@ -74,7 +75,8 @@ export interface InstructionsOptions {
   schema?: string;
   store?: string;
   json?: boolean;
-  full?: boolean;
+  detail?: string;
+  rootOutput?: RootOutput;
   /** Explicit execution role; validated on every surface, applied on `apply`. */
   role?: string;
 }
@@ -84,12 +86,74 @@ export interface ApplyInstructionsOptions {
   schema?: string;
   store?: string;
   json?: boolean;
-  full?: boolean;
+  detail?: string;
   /** Explicit execution role; `solo` when omitted. Validated against the enum. */
   role?: string;
 }
 
 export type ArchiveInstructionsOptions = ApplyInstructionsOptions;
+
+const ARTIFACT_DETAIL_KEYS = [
+  'description',
+  'instruction',
+  'syntaxHint',
+  'context',
+  'rules',
+  'template',
+  'dependencies',
+  'unlocks',
+  'references',
+  'outputPath',
+  'resolvedOutputPath',
+  'existingOutputPaths',
+  'planningHome',
+  'optional',
+  'skipped',
+  'warning',
+  'warnings',
+] as const;
+
+const APPLY_DETAIL_KEYS = [
+  'instruction',
+  'tasks',
+  'contextFiles',
+  'progress',
+  'next',
+  'state',
+  'orgTaskPath',
+  'taskTrackingConfigured',
+  'unavailableTrackingFiles',
+  'missingArtifacts',
+  'missingPrerequisites',
+  'warnings',
+  'references',
+  'context',
+  'operationGuidance',
+  'role',
+  'roleContract',
+] as const;
+
+const ARCHIVE_DETAIL_KEYS = ['context', 'operationGuidance', 'next'] as const;
+
+function detailValue(
+  source: Record<string, unknown>,
+  key: string,
+  keys: readonly string[],
+  surface: string
+): unknown {
+  if (!keys.includes(key)) {
+    throw new Error(`Unknown ${surface} detail key '${key}'. Available keys: ${keys.join(', ')}`);
+  }
+  return source[key];
+}
+
+function detailCommand(
+  root: ResolvedOpenSpecRoot,
+  args: string[],
+  keyPlaceholder = '<key>'
+): string {
+  return withStoreFlag(root, `tspec instructions ${args.join(' ')} --detail ${keyPlaceholder}`);
+}
 
 // -----------------------------------------------------------------------------
 // Artifact Instructions Command
@@ -222,12 +286,20 @@ export async function instructionsCommand(
       );
     }
 
-    if (!options.full) {
-      const expandPath = withStoreFlag(
-        root,
-        `tspec instructions ${artifactId} --change ${changeName} --full`
+    const instructions = generateInstructions(context, artifactId, projectRoot, {
+      projectConfig,
+      references,
+    });
+    const isBlocked = instructions.dependencies.some((d) => !d.done);
+    const detailKeys = ARTIFACT_DETAIL_KEYS.filter((key) => instructions[key] !== undefined);
+
+    if (options.detail !== undefined) {
+      const value = detailValue(
+        instructions as unknown as Record<string, unknown>,
+        options.detail,
+        detailKeys,
+        'artifact'
       );
-      const hint = `Run "${expandPath}" for the full ${artifactId} instructions, rules, template, and context.`;
       spinner?.stop();
       if (options.json) {
         console.log(
@@ -236,8 +308,7 @@ export async function instructionsCommand(
               changeName,
               artifactId,
               schemaName: context.schemaName,
-              hint,
-              expand: expandPath,
+              detail: { key: options.detail, value },
               root: toRootOutput(root),
             },
             null,
@@ -246,24 +317,31 @@ export async function instructionsCommand(
         );
         return;
       }
-      console.log(hint);
+      if (typeof value === 'string') {
+        console.log(value);
+      } else {
+        console.log(JSON.stringify(value, null, 2));
+      }
       return;
     }
 
-    const instructions = generateInstructions(context, artifactId, projectRoot, {
-      projectConfig,
-      references,
-    });
-    const isBlocked = instructions.dependencies.some((d) => !d.done);
-
+    const detailPath = detailCommand(root, [artifactId, '--change', changeName, '--json']);
+    const hint = `Run "${detailPath}" with one key from: ${detailKeys.join(', ')}.`;
     spinner?.stop();
-
     if (options.json) {
       console.log(
         JSON.stringify(
           {
-            ...instructions,
+            changeName,
+            artifactId,
+            schemaName: context.schemaName,
+            source: instructions.changeDir,
+            hint,
+            details: detailKeys,
+            detailPath,
             ...(status.next ? { next: status.next } : {}),
+            ...(isBlocked ? { warnings: ['This artifact has unmet dependencies.'] } : {}),
+            ...(instructions.dependencies.length > 0 ? { dependencies: instructions.dependencies } : {}),
             root: toRootOutput(root),
           },
           null,
@@ -272,12 +350,7 @@ export async function instructionsCommand(
       );
       return;
     }
-
-    printInstructionsText(instructions, isBlocked);
-    if (status.next) {
-      console.log('');
-      console.log(`Next: ${status.next}`);
-    }
+    console.log(hint);
   } catch (error) {
     spinner?.stop();
     throw error;
@@ -972,17 +1045,20 @@ export async function applyInstructionsCommand(options: ApplyInstructionsOptions
       return;
     }
 
-    if (!options.full) {
-      const expandPath = withStoreFlag(root, `tspec instructions apply --change ${changeName} --full`);
-      const hint = `Run "${expandPath}" for the full apply instructions, scope, tasks, and role contract.`;
+    if (options.detail !== undefined) {
+      const value = detailValue(
+        instructions as unknown as Record<string, unknown>,
+        options.detail,
+        APPLY_DETAIL_KEYS.filter((key) => (instructions as unknown as Record<string, unknown>)[key] !== undefined),
+        'apply'
+      );
       if (options.json) {
         console.log(
           JSON.stringify(
             {
               changeName: instructions.changeName,
               schemaName: instructions.schemaName,
-              hint,
-              expand: expandPath,
+              detail: { key: options.detail, value },
               root: toRootOutput(root),
             },
             null,
@@ -991,16 +1067,43 @@ export async function applyInstructionsCommand(options: ApplyInstructionsOptions
         );
         return;
       }
-      console.log(hint);
+      if (typeof value === 'string') console.log(value);
+      else console.log(JSON.stringify(value, null, 2));
       return;
     }
 
+    const detailKeys = APPLY_DETAIL_KEYS.filter(
+      (key) => (instructions as unknown as Record<string, unknown>)[key] !== undefined
+    );
+    const detailPath = detailCommand(root, ['apply', '--change', changeName, '--json']);
+    const hint = `Run "${detailPath}" with one key from: ${detailKeys.join(', ')}.`;
     if (options.json) {
-      console.log(JSON.stringify({ ...instructions, root: toRootOutput(root) }, null, 2));
+      console.log(
+        JSON.stringify(
+          {
+            changeName: instructions.changeName,
+            schemaName: instructions.schemaName,
+            state: instructions.state,
+            source: instructions.changeDir,
+            hint,
+            details: detailKeys,
+            detailPath,
+            ...(instructions.next ? { next: instructions.next } : {}),
+            ...(instructions.role ? { role: instructions.role } : {}),
+            ...(instructions.roleContract ? { roleContract: instructions.roleContract } : {}),
+            root: toRootOutput(root),
+          },
+          null,
+          2
+        )
+      );
       return;
     }
-
-    printApplyInstructionsText(instructions);
+    console.log(hint);
+    if (instructions.role && instructions.roleContract) {
+      console.log();
+      console.log(renderRoleContractText(instructions.role));
+    }
   } catch (error) {
     spinner?.stop();
     throw error;
@@ -1180,16 +1283,16 @@ export async function archiveInstructionsCommand(
 
     spinner?.stop();
 
-    if (!options.full) {
-      const expandPath = withStoreFlag(root, `tspec instructions archive --change ${changeName} --full`);
-      const hint = `Run "${expandPath}" for the full archive inputs and project context.`;
+    const detailSource = { ...instructions, ...(next ? { next } : {}) } as unknown as Record<string, unknown>;
+    const detailKeys = ARCHIVE_DETAIL_KEYS.filter((key) => detailSource[key] !== undefined);
+    if (options.detail !== undefined) {
+      const value = detailValue(detailSource, options.detail, detailKeys, 'archive');
       if (options.json) {
         console.log(
           JSON.stringify(
             {
               changeName: instructions.changeName,
-              hint,
-              expand: expandPath,
+              detail: { key: options.detail, value },
               root: toRootOutput(root),
             },
             null,
@@ -1198,15 +1301,22 @@ export async function archiveInstructionsCommand(
         );
         return;
       }
-      console.log(hint);
+      if (typeof value === 'string') console.log(value);
+      else console.log(JSON.stringify(value, null, 2));
       return;
     }
 
+    const detailPath = detailCommand(root, ['archive', '--change', changeName, '--json']);
+    const hint = `Run "${detailPath}" with one key from: ${detailKeys.join(', ')}.`;
     if (options.json) {
       console.log(
         JSON.stringify(
           {
-            ...instructions,
+            changeName: instructions.changeName,
+            source: changeDir,
+            hint,
+            details: detailKeys,
+            detailPath,
             ...(next ? { next } : {}),
             root: toRootOutput(root),
           },
@@ -1216,12 +1326,7 @@ export async function archiveInstructionsCommand(
       );
       return;
     }
-
-    printArchiveInstructionsText(instructions);
-    if (next) {
-      console.log('');
-      console.log(`Next: ${next}`);
-    }
+    console.log(hint);
   } catch (error) {
     spinner?.stop();
     throw error;

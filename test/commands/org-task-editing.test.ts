@@ -1981,7 +1981,7 @@ describe('task next --start role contracts', () => {
       const verifierContractLines = (payload.roleContract as string).split('\n').filter(Boolean);
       expect(verifierContractLines.length).toBeGreaterThanOrEqual(5);
       expect(verifierContractLines.length).toBeLessThanOrEqual(10);
-      expect(payload.roleContract).toContain('Do not modify business source');
+      expect(payload.roleContract).toContain('do not modify business source');
       expect(payload.roleContract).toContain('tspec task accept');
       expect(payload.roleContract).toContain('tspec task reject');
       expect(payload.roleContract).toContain(':DRIVER:');

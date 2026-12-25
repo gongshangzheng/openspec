@@ -4,28 +4,32 @@ import path from 'path';
 import {
   checkStateMachineModel,
   resolveFsmPath,
+  parseStateMachineModel,
+  type FsmLifecycle,
   type StateMachineNode,
+  type StateMachineNote,
   type StateMachineTransition,
 } from '../core/model/index.js';
-import { resolveRootForCommand } from '../core/root-selection.js';
+import { resolveRootForCommand, type ResolvedOpenSpecRoot } from '../core/root-selection.js';
+import { validateChangeName } from '../utils/change-utils.js';
 import { FileSystemUtils } from '../utils/file-system.js';
 
 export interface FsmListOptions {
+  change?: string;
   json?: boolean;
   store?: string;
 }
 
 export interface FsmListItem {
-  name: string;
+  slug: string;
+  lifecycle: FsmLifecycle;
   path: string;
 }
 
-export interface FsmShowOptions {
+export interface FsmShowOptions extends FsmListOptions {
   state?: string;
   event?: string;
   full?: boolean;
-  json?: boolean;
-  store?: string;
 }
 
 export interface FsmShowState {
@@ -49,9 +53,10 @@ export interface FsmShowTransition {
 }
 
 export interface FsmShowOutput {
-  name: string;
+  slug: string;
   path: string;
   mode: 'full' | 'delta';
+  lifecycle: FsmLifecycle;
   direction?: string;
   filters?: {
     state?: string;
@@ -60,6 +65,7 @@ export interface FsmShowOutput {
   stateCount: number;
   transitionCount: number;
   states: FsmShowState[];
+  notes?: StateMachineNote[];
   transitions?: FsmShowTransition[];
 }
 
@@ -111,6 +117,25 @@ function normalizeFilterOption(value: string | undefined, flag: string): string 
   return trimmed;
 }
 
+async function resolveFsmDirectory(root: ResolvedOpenSpecRoot, change?: string): Promise<string> {
+  if (change === undefined) return path.join(path.dirname(root.specsDir), 'fsms');
+  const validation = validateChangeName(change);
+  if (!validation.valid || change === 'archive') {
+    throw new Error(validation.error ?? `Invalid change '${change}'`);
+  }
+  const changeDir = path.join(root.changesDir, change);
+  FileSystemUtils.assertPathWithin(root.changesDir, changeDir);
+  try {
+    if (!(await fs.stat(changeDir)).isDirectory()) throw new Error(`Invalid change '${change}'`);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      throw new Error(`Change '${change}' not found`);
+    }
+    throw error;
+  }
+  return FileSystemUtils.resolveProjectArtifactPath(changeDir, 'fsms');
+}
+
 export async function fsmListCommand(options: FsmListOptions = {}): Promise<void> {
   const root = await resolveRootForCommand(
     { store: options.store },
@@ -124,8 +149,9 @@ export async function fsmListCommand(options: FsmListOptions = {}): Promise<void
   }
 
   const planningRoot = path.dirname(root.specsDir);
-  const fsmsDir = path.resolve(path.join(planningRoot, 'fsms'));
+  const fsmsDir = await resolveFsmDirectory(root, options.change);
   const items: FsmListItem[] = [];
+  const invalidItems: string[] = [];
 
   let entries: Dirent[];
   try {
@@ -158,13 +184,29 @@ export async function fsmListCommand(options: FsmListOptions = {}): Promise<void
       continue;
     }
 
+    const content = await fs.readFile(fullPath, 'utf-8');
+    const parsed = parseStateMachineModel(content, { filePath: fullPath });
+    const errors = parsed.issues.filter((issue) => issue.level === 'ERROR');
+    if (errors.length > 0) {
+      const relativePath = FileSystemUtils.toPosixPath(path.relative(planningRoot, fullPath));
+      invalidItems.push(
+        ...errors.map((issue) => `${relativePath}:${issue.line ?? '?'}: ${issue.message}`)
+      );
+      continue;
+    }
+
     items.push({
-      name: entry.name.slice(0, -4),
+      slug: parsed.model.metadata.slug,
+      lifecycle: parsed.model.metadata.lifecycle,
       path: FileSystemUtils.toPosixPath(path.relative(planningRoot, fullPath)),
     });
   }
 
-  items.sort((a, b) => a.name.localeCompare(b.name));
+  if (invalidItems.length > 0) {
+    throw new Error(`Invalid FSM files:\n  - ${invalidItems.join('\n  - ')}`);
+  }
+
+  items.sort((a, b) => a.slug.localeCompare(b.slug));
 
   if (options.json) {
     console.log(JSON.stringify(items, null, 2));
@@ -177,7 +219,7 @@ export async function fsmListCommand(options: FsmListOptions = {}): Promise<void
   }
 
   for (const item of items) {
-    console.log(`${item.name}: ${item.path}`);
+    console.log(`${item.slug}: ${item.path} (${item.lifecycle})`);
   }
 }
 
@@ -196,7 +238,7 @@ export async function fsmShowCommand(name: string, options: FsmShowOptions = {})
   }
 
   const planningRoot = path.dirname(root.specsDir);
-  const fsmsDir = path.join(planningRoot, 'fsms');
+  const fsmsDir = await resolveFsmDirectory(root, options.change);
   const fsmPath = resolveFsmPath(fsmsDir, name);
   const relativePath = FileSystemUtils.toPosixPath(path.relative(planningRoot, fsmPath));
 
@@ -246,9 +288,10 @@ export async function fsmShowCommand(name: string, options: FsmShowOptions = {})
 
   const includeTransitions = full || filtersActive;
   const output: FsmShowOutput = {
-    name,
+    slug: parsed.model.metadata.slug,
     path: relativePath,
     mode: parsed.model.metadata.mode,
+    lifecycle: parsed.model.metadata.lifecycle,
     ...(parsed.model.direction !== undefined ? { direction: parsed.model.direction } : {}),
     ...(filtersActive
       ? {
@@ -261,6 +304,7 @@ export async function fsmShowCommand(name: string, options: FsmShowOptions = {})
     stateCount: filteredStates.length,
     transitionCount: filteredTransitions.length,
     states: filteredStates.map(toShowState),
+    ...(full ? { notes: parsed.model.notes } : {}),
     ...(includeTransitions
       ? { transitions: filteredTransitions.map(toShowTransition) }
       : {}),
@@ -271,7 +315,7 @@ export async function fsmShowCommand(name: string, options: FsmShowOptions = {})
     return;
   }
 
-  console.log(`FSM: ${output.name} (${output.path})`);
+  console.log(`FSM: ${output.slug} (${output.path}, ${output.lifecycle})`);
   if (output.direction) {
     console.log(`Direction: ${output.direction}`);
   }

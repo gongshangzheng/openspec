@@ -79,11 +79,16 @@ it('reads Org tasks from a nested working directory without changing the Markdow
     });
     const next = (await run(['task', 'next', ...target])).next;
     expect(next).toMatchObject({ state: 'ready', id: 'validate' });
-    expect(await run(['instructions', 'apply', ...target, '--full'])).toMatchObject({
+    expect((await run(['instructions', 'apply', ...target, '--detail', 'state'])).detail.value).toBe('ready');
+    expect((await run(['instructions', 'apply', ...target, '--detail', 'next'])).detail.value).toMatchObject({
       state: 'ready',
-      next: { state: 'ready', id: 'validate', taskState: 'TODO' },
-      orgTaskPath: sourcePath,
-      progress: { total: 2, complete: 1, remaining: 1 },
+      id: 'validate',
+      taskState: 'TODO',
+    });
+    expect((await run(['instructions', 'apply', ...target, '--detail', 'progress'])).detail.value).toEqual({
+      total: 2,
+      complete: 1,
+      remaining: 1,
     });
 
     const changes = (await run(['change', 'list', '--sort', 'name'])).changes;
@@ -91,8 +96,17 @@ it('reads Org tasks from a nested working directory without changing the Markdow
       { name: 'markdown-change', completedTasks: 0, totalTasks: 1 },
       { name: 'org-change', completedTasks: 1, totalTasks: 2 },
     ]);
-    const apply = await run(['instructions', 'apply', '--change', 'markdown-change', '--full']);
-    expect(apply).toMatchObject({ state: 'ready', tasks: [{ description: 'Markdown task', done: false }] });
+    const apply = await run([
+      'instructions',
+      'apply',
+      '--change',
+      'markdown-change',
+      '--detail',
+      'tasks',
+    ]);
+    expect(apply.detail.value).toEqual([
+      expect.objectContaining({ description: 'Markdown task', done: false }),
+    ]);
     expect(apply).not.toHaveProperty('next');
     expect(await fs.readFile(markdownTasks, 'utf8')).toBe('- [ ] Markdown task\n');
     expect(await fs.readFile(orgTasks, 'utf8')).toBe(content);

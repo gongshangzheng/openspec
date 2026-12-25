@@ -14,7 +14,7 @@ const CONTINUE_SCOPE_NOTE =
   'Revise existing artifacts. If an artifact is missing, identify it and show the next ready artifact from `tspec status --change "<name>" --json`.';
 
 const CONTINUE_CREATE_THEM =
-  'show how to create the next ready artifact with `tspec instructions "<artifact-id>" --change "<name>" --json`';
+  'show how to create the next ready artifact with `tspec instructions "<artifact-id>" --change "<name>" --detail instruction --json`';
 
 const CONTINUE_NEXT_STEP =
   'give the CLI command for the next ready artifact';
@@ -38,7 +38,7 @@ const INTENT_CHANGE_GUARDRAIL =
   'ask for a distinct unused name and recommend `tspec new change "<new-change-name>"`';
 
 const ORG_UPDATE_GUIDANCE =
-  '- When revising a change whose schema uses `.org` artifacts (such as `spec-driven-org` or custom `.org` forks), follow the Org artifact layout (required `proposal.org`, `specs/<capability-path>/spec.org`, `tasks.org`; optional `design.org` for the general `方案` section, architecture, module breakdown, risks, and boundaries; optional `fsms/<name>.mmd` for state-machine topology; keep guards, effects, errors, rules, and scenarios in `specs/<capability-path>/spec.org`; never create `model.view.json`). Edit `.org` artifacts natively in Org syntax (never Markdown or plain text), honor any `syntaxHint` returned by `tspec instructions <artifact-id>`, and manage tracked `.org` tasks via `tspec task edit` / `create` / `remove` / `reorder` / `move` / `split` / `reopen` rather than creating Markdown task projections. ' +
+  '- When revising a change whose schema uses `.org` artifacts (such as `spec-driven-org` or custom `.org` forks), follow the Org artifact layout (required `proposal.org`, `specs/<capability-path>/spec.org`, `tasks.org`; optional `design.org` for the general `Approach` section, architecture, module breakdown, risks, and boundaries; optional `fsms/<name>.mmd` for state-machine topology; keep guards, effects, errors, rules, and scenarios in `specs/<capability-path>/spec.org`; never create `model.view.json`). Edit `.org` artifacts natively in Org syntax (never Markdown or plain text), honor any `syntaxHint` returned by `tspec instructions <artifact-id> --detail syntaxHint`, and manage tracked `.org` tasks via `tspec task edit` / `create` / `remove` / `reorder` / `move` / `split` / `reopen` rather than creating Markdown task projections. ' +
   ORG_TASK_CREATE_GUIDANCE;
 
 export function getUpdateChangeSkillTemplate(): SkillTemplate {
@@ -101,7 +101,7 @@ ${CONTINUE_SCOPE_NOTE}
    - Note everything that is now inconsistent, missing, or contradictory.
    - Propose revisions to files that already exist (\`existingOutputPaths\`). If an artifact has no existing output files and status \`ready\` or \`blocked\`, note it and ${CONTINUE_CREATE_THEM}. Leave \`skipped\` artifacts untouched; do not treat them as missing or defer them to the continue workflow.
    - A glob artifact (e.g. \`specs/**/*.md\`) is marked \`done\` after at least one file matches, and the continue workflow only handles \`ready\` artifacts. When reconciliation identifies a missing file for a glob artifact whose \`existingOutputPaths\` is non-empty:
-     1. Run \`tspec instructions "<artifact-id>" --change "<name>" --json\` and use its \`instruction\` and \`template\`. Treat \`context\` and \`rules\` as constraints; do not copy them into the file. If instructions report \`skipped: true\`, do not create the file. Read current dependency files from disk; if a required non-skipped dependency is missing, stop and ask the user to restore it first.
+     1. Run \`tspec instructions "<artifact-id>" --change "<name>" --detail instruction --json\` and \`tspec instructions "<artifact-id>" --change "<name>" --detail template --json\`; use the returned \`detail.value\` fields. Run \`--detail context\` and \`--detail rules\` for their constraints; do not copy them into the file. If \`--detail skipped\` returns a value, do not create the file. Read current dependency files from disk; if a required non-skipped dependency is missing, stop and ask the user to restore it first.
      2. Choose a concrete path inside \`changeRoot\` that matches \`artifactPaths.<id>.outputPath\` and does not already exist. Verify it remains inside \`changeRoot\` after resolving any symlinked parent directories. The glob \`resolvedOutputPath\` is not a valid target.
      3. Include the new file in step 5's proposed revisions and create it only after the user confirms.
      4. After confirmation, immediately before creation, refresh status and instructions. Verify the artifact is still in scope, not skipped, and partially populated; repeat the concrete-path checks above.
@@ -112,9 +112,10 @@ ${CONTINUE_SCOPE_NOTE}
    - This step performs every artifact write in this workflow; no earlier step edits an artifact.
    - Show each proposed revision and why - including the requested edit drafted in step 4. Write only after the user confirms.
    - If the user rejects a revision, do not write it - leave that artifact unchanged.
-   - When a substantial rewrite is needed, get that artifact's rules and template first:
+   - When a substantial rewrite is needed, get that artifact's instruction and template first:
      \`\`\`bash
-     tspec instructions "<artifact-id>" --change "<name>" --json
+     tspec instructions "<artifact-id>" --change "<name>" --detail instruction --json
+     tspec instructions "<artifact-id>" --change "<name>" --detail template --json
      \`\`\`
 
 6. **Point to the next step (guidance only - NEVER act on it)**
@@ -206,7 +207,7 @@ ${CONTINUE_SCOPE_NOTE}
    - Note everything that is now inconsistent, missing, or contradictory.
    - Propose revisions to files that already exist (\`existingOutputPaths\`). If an artifact has no existing output files and status \`ready\` or \`blocked\`, note it and ${CONTINUE_CREATE_THEM}. Leave \`skipped\` artifacts untouched; do not treat them as missing or defer them to the continue workflow.
    - A glob artifact (e.g. \`specs/**/*.md\`) is marked \`done\` after at least one file matches, and the continue workflow only handles \`ready\` artifacts. When reconciliation identifies a missing file for a glob artifact whose \`existingOutputPaths\` is non-empty:
-     1. Run \`tspec instructions "<artifact-id>" --change "<name>" --json\` and use its \`instruction\` and \`template\`. Treat \`context\` and \`rules\` as constraints; do not copy them into the file. If instructions report \`skipped: true\`, do not create the file. Read current dependency files from disk; if a required non-skipped dependency is missing, stop and ask the user to restore it first.
+     1. Run \`tspec instructions "<artifact-id>" --change "<name>" --detail instruction --json\` and \`tspec instructions "<artifact-id>" --change "<name>" --detail template --json\`; use the returned \`detail.value\` fields. Run \`--detail context\` and \`--detail rules\` for their constraints; do not copy them into the file. If \`--detail skipped\` returns a value, do not create the file. Read current dependency files from disk; if a required non-skipped dependency is missing, stop and ask the user to restore it first.
      2. Choose a concrete path inside \`changeRoot\` that matches \`artifactPaths.<id>.outputPath\` and does not already exist. Verify it remains inside \`changeRoot\` after resolving any symlinked parent directories. The glob \`resolvedOutputPath\` is not a valid target.
      3. Include the new file in step 5's proposed revisions and create it only after the user confirms.
      4. After confirmation, immediately before creation, refresh status and instructions. Verify the artifact is still in scope, not skipped, and partially populated; repeat the concrete-path checks above.
@@ -217,9 +218,10 @@ ${CONTINUE_SCOPE_NOTE}
    - This step performs every artifact write in this workflow; no earlier step edits an artifact.
    - Show each proposed revision and why - including the requested edit drafted in step 4. Write only after the user confirms.
    - If the user rejects a revision, do not write it - leave that artifact unchanged.
-   - When a substantial rewrite is needed, get that artifact's rules and template first:
+   - When a substantial rewrite is needed, get that artifact's instruction and template first:
      \`\`\`bash
-     tspec instructions "<artifact-id>" --change "<name>" --json
+     tspec instructions "<artifact-id>" --change "<name>" --detail instruction --json
+     tspec instructions "<artifact-id>" --change "<name>" --detail template --json
      \`\`\`
 
 6. **Point to the next step (guidance only - NEVER act on it)**

@@ -43,6 +43,8 @@ export const CHANGE_METADATA_KNOWN_KEYS = [
 
 export type ChangeMetadataKnownKey = (typeof CHANGE_METADATA_KNOWN_KEYS)[number];
 
+export const RequirementIdSchema = z.string().uuid();
+
 // Per-change metadata schema. The schema field is validated against available
 // workflow schemas when metadata is read or written.
 export const ChangeMetadataSchema = z.object({
@@ -79,7 +81,7 @@ export const ChangeMetadataSchema = z.object({
   requirement_refs: z
     .array(
       z.object({
-        id: z.string().uuid(),
+        id: RequirementIdSchema,
         version: z.string().min(1),
       })
     )

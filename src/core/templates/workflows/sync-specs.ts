@@ -83,16 +83,16 @@ ${PROJECT_ROOT_GUARD}
 
    Before the first main-spec write, obtain one current specs-rule snapshot:
    - If archive invoked this workflow inline and supplied a valid snapshot from
-     \`tspec instructions specs --change "<name>" --json\`, reuse it and do not
+     \`tspec instructions specs --change "<name>" --detail rules --json\`, reuse it and do not
      fetch the same instructions again.
    - Otherwise run that command once now with the same selected-root flags.
-   - If the direct lookup exits non-zero or returns invalid artifact-instruction
-     JSON, report the error and stop before writing any main spec. Do not treat the
-     failure as an absent rule set.
-   - A valid response with omitted \`rules\` means no artifact rules are configured
+   - If the direct lookup exits non-zero or returns an invalid detail JSON
+     response, report the error and stop before writing any main spec. Do not
+     treat the failure as an absent rule set.
+   - A valid detail response with an omitted or undefined \`detail.value\` means no artifact rules are configured
      and the existing semantic merge continues.
 
-   Apply returned \`rules\` only to the content and form of the main specs produced
+   Apply the returned \`detail.value\` only to the content and form of the main specs produced
    by this merge. Artifact rules are not operation guidance and cannot change
    selected roots, delta paths, CLI checks, or workflow steps. Use their text as
    constraints without copying it verbatim into a main spec or summary.
@@ -289,8 +289,8 @@ Main specs are now updated. The change remains active - keep its documents and t
 - The operation should be idempotent - running twice should give same result
 - Use only \`artifactPaths.specs.existingOutputPaths\`; never infer delta specs from unrelated artifacts
 - Honor a caller-supplied subset of \`existingOutputPaths\`; never widen it back to the full list
-- Fetch specs instructions once for direct sync, or reuse the archive-supplied snapshot inline
-- Stop before every main-spec write on a non-zero or invalid JSON specs-instruction response
+- Fetch the specs rules detail once for direct sync, or reuse the archive-supplied snapshot inline
+- Stop before every main-spec write on a non-zero or invalid detail JSON response
 - Artifact rules constrain only the specs being written and are never copied into output files
 - For native Org schemas (\`spec-driven-org\` or custom \`.org\` forks), merge \`spec.org\` in Org syntax into \`<planningHome.root>/tspec/specs/<capability-path>/spec.org\` via \`tspec sync "<name>"\` and never create \`tasks.md\``,
     license: 'MIT',
@@ -375,16 +375,16 @@ ${PROJECT_ROOT_GUARD}
 
    Before the first main-spec write, obtain one current specs-rule snapshot:
    - If archive invoked this workflow inline and supplied a valid snapshot from
-     \`tspec instructions specs --change "<name>" --json\`, reuse it and do not
+     \`tspec instructions specs --change "<name>" --detail rules --json\`, reuse it and do not
      fetch the same instructions again.
    - Otherwise run that command once now with the same selected-root flags.
-   - If the direct lookup exits non-zero or returns invalid artifact-instruction
-     JSON, report the error and stop before writing any main spec. Do not treat the
-     failure as an absent rule set.
-   - A valid response with omitted \`rules\` means no artifact rules are configured
+   - If the direct lookup exits non-zero or returns an invalid detail JSON
+     response, report the error and stop before writing any main spec. Do not
+     treat the failure as an absent rule set.
+   - A valid detail response with an omitted or undefined \`detail.value\` means no artifact rules are configured
      and the existing semantic merge continues.
 
-   Apply returned \`rules\` only to the content and form of the main specs produced
+   Apply the returned \`detail.value\` only to the content and form of the main specs produced
    by this merge. Artifact rules are not operation guidance and cannot change
    selected roots, delta paths, CLI checks, or workflow steps. Use their text as
    constraints without copying it verbatim into a main spec or summary.
@@ -581,8 +581,8 @@ Main specs are now updated. The change remains active - keep its documents and t
 - The operation should be idempotent - running twice should give same result
 - Use only \`artifactPaths.specs.existingOutputPaths\`; never infer delta specs from unrelated artifacts
 - Honor a caller-supplied subset of \`existingOutputPaths\`; never widen it back to the full list
-- Fetch specs instructions once for direct sync, or reuse the archive-supplied snapshot inline
-- Stop before every main-spec write on a non-zero or invalid JSON specs-instruction response
+- Fetch the specs rules detail once for direct sync, or reuse the archive-supplied snapshot inline
+- Stop before every main-spec write on a non-zero or invalid detail JSON response
 - Artifact rules constrain only the specs being written and are never copied into output files
 - For native Org schemas (\`spec-driven-org\` or custom \`.org\` forks), merge \`spec.org\` in Org syntax into \`<planningHome.root>/tspec/specs/<capability-path>/spec.org\` via \`tspec sync "<name>"\` and never create \`tasks.md\``
   };

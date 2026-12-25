@@ -5,10 +5,11 @@ import path from 'node:path';
 import { runCLI } from '../helpers/run-cli.js';
 
 const ORDER_FSM = [
-  '%% tspec-fsm: mode=full target=order-flow',
+  '%% tspec-fsm: mode=full slug=order-flow lifecycle=terminating',
   'stateDiagram-v2',
   '    state "Draft Order" as Draft',
   '    state "Submitted Order" as Submitted',
+  '    note right of Submitted : Requires review',
   '    [*] --> Draft : create',
   '    Draft --> Submitted : submit [itemsReady] / lock # reserve inventory',
   '    Submitted --> [*] : close / release',
@@ -45,13 +46,31 @@ describe('tspec fsm and spec query CLI', () => {
   it('lists and shows FSMs with --state and --event filters in human and --json modes', async () => {
     const listJson = await runCLI(['fsm', 'list', '--json'], { cwd });
     expect(listJson.exitCode, listJson.stderr).toBe(0);
-    expect(JSON.parse(listJson.stdout).map((f: { name: string }) => f.name)).toEqual([
-      'order-flow',
+    expect(JSON.parse(listJson.stdout)).toEqual([
+      {
+        slug: 'order-flow',
+        lifecycle: 'terminating',
+        path: 'fsms/order-flow.mmd',
+      },
     ]);
 
     const listText = await runCLI(['fsm', 'list'], { cwd });
     expect(listText.exitCode, listText.stderr).toBe(0);
-    expect(listText.stdout).toContain('order-flow');
+    expect(listText.stdout).toContain('order-flow: fsms/order-flow.mmd (terminating)');
+
+    const showBySlug = await runCLI(['fsm', 'show', 'order-flow', '--json'], { cwd });
+    expect(showBySlug.exitCode, showBySlug.stderr).toBe(0);
+    expect(JSON.parse(showBySlug.stdout)).toMatchObject({
+      slug: 'order-flow',
+      lifecycle: 'terminating',
+      mode: 'full',
+    });
+    expect(JSON.parse(showBySlug.stdout)).not.toHaveProperty('notes');
+    const snapshot = await runCLI(['fsm', 'show', 'order-flow', '--full', '--json'], { cwd });
+    expect(snapshot.exitCode, snapshot.stderr).toBe(0);
+    expect(JSON.parse(snapshot.stdout).notes).toMatchObject([
+      { targetId: 'Submitted', position: 'right', text: 'Requires review' },
+    ]);
 
     const showByState = await runCLI(['fsm', 'show', 'order-flow', '--state', 'Draft', '--json'], {
       cwd,
@@ -60,6 +79,7 @@ describe('tspec fsm and spec query CLI', () => {
     const statePayload = JSON.parse(showByState.stdout);
     expect(statePayload.states.map((s: { id: string }) => s.id)).toEqual(['Draft']);
     expect(statePayload.transitions).toHaveLength(2);
+    expect(statePayload).not.toHaveProperty('notes');
 
     const showByEvent = await runCLI(['fsm', 'show', 'order-flow', '--event', 'submit', '--json'], {
       cwd,
@@ -83,7 +103,7 @@ describe('tspec fsm and spec query CLI', () => {
     await fs.writeFile(
       path.join(cwd, 'tspec', 'fsms', 'cycle-flow.mmd'),
       [
-        '%% tspec-fsm: mode=full target=cycle-flow',
+        '%% tspec-fsm: mode=full slug=cycle-flow lifecycle=terminating',
         'stateDiagram-v2',
         '    [*] --> Draft : create',
         '    Draft --> Review : submit',
@@ -102,6 +122,66 @@ describe('tspec fsm and spec query CLI', () => {
     const textShow = await runCLI(['fsm', 'show', 'cycle-flow'], { cwd });
     expect(textShow.exitCode).toBe(1);
     expect(textShow.stderr).toContain('Non-terminating state');
+  });
+
+  it('isolates change-local machines from the published baseline', async () => {
+    const directory = path.join(cwd, 'tspec', 'changes', 'draft', 'fsms');
+    await fs.mkdir(directory, { recursive: true });
+    await fs.writeFile(path.join(directory, 'barrier.mmd'), [
+      '%% tspec-fsm: mode=full slug=barrier lifecycle=persistent',
+      'stateDiagram-v2',
+      '    [*] --> Clear',
+      '    Clear --> Clear : tick',
+    ].join('\n'));
+    const list = await runCLI(['fsm', 'list', '--change', 'draft', '--json'], { cwd });
+    expect(list.exitCode, list.stderr).toBe(0);
+    const item = { slug: 'barrier', lifecycle: 'persistent', path: 'changes/draft/fsms/barrier.mmd' };
+    expect(JSON.parse(list.stdout)).toEqual([item]);
+    const show = await runCLI(['fsm', 'show', 'barrier', '--change', 'draft', '--json'], { cwd });
+    expect(show.exitCode, show.stderr).toBe(0);
+    expect(JSON.parse(show.stdout)).toMatchObject({ ...item, stateCount: 1, transitionCount: 2 });
+    const missing = await runCLI(['fsm', 'list', '--change', 'missing', '--json'], { cwd });
+    expect(missing.exitCode).toBe(1);
+    expect(JSON.parse(missing.stdout).status[0].message).toContain("Change 'missing' not found");
+    for (const args of [
+      ['show', 'barrier'],
+      ['show', 'order-flow', '--change', 'draft'],
+      ['list', '--change', '..'],
+    ]) {
+      const result = await runCLI(['fsm', ...args, '--json'], { cwd });
+      expect(result.exitCode, result.stdout).toBe(1);
+    }
+  });
+
+  it('rejects target aliases and missing lifecycle headers without fallbacks', async () => {
+    for (const header of [
+      '%% tspec-fsm: mode=full slug=legacy lifecycle=terminating target=legacy',
+      '%% tspec-fsm: mode=full slug=legacy',
+    ]) {
+      await fs.writeFile(path.join(cwd, 'tspec', 'fsms', 'legacy.mmd'), `${header}\n`, 'utf-8');
+      const invalidList = await runCLI(['fsm', 'list', '--json'], { cwd });
+      expect(invalidList.exitCode).toBe(1);
+      const listPayload = JSON.parse(invalidList.stdout);
+      expect(listPayload.status[0].message).toContain('Invalid FSM files');
+      expect(listPayload.status[0].message).toContain('fsms/legacy.mmd:1');
+      const result = await runCLI(['fsm', 'show', 'legacy', '--json'], { cwd });
+      expect(result.exitCode).toBe(1);
+      const payload = JSON.parse(result.stdout);
+      expect(payload.status[0].message).toContain("Failed to validate FSM 'legacy'");
+    }
+  });
+
+  it('rejects a slug that does not match the FSM file name', async () => {
+    await fs.writeFile(
+      path.join(cwd, 'tspec', 'fsms', 'order-flow.mmd'),
+      '%% tspec-fsm: mode=full slug=other-flow lifecycle=terminating\n',
+      'utf-8'
+    );
+    const list = await runCLI(['fsm', 'list', '--json'], { cwd });
+    expect(list.exitCode).toBe(1);
+    const listPayload = JSON.parse(list.stdout);
+    expect(listPayload.status[0].message).toContain('slug "other-flow"');
+    expect(listPayload.status[0].message).toContain('"order-flow"');
   });
 
   it('supports spec list and spec search in human and --json modes', async () => {

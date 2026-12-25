@@ -5,6 +5,7 @@
  */
 import {
   resolveRootForCommand,
+  withStoreFlag,
   type ResolvedOpenSpecRoot,
 } from '../core/root-selection.js';
 import { readOptionalStoreMetadataState } from '../core/store/foundation.js';
@@ -24,6 +25,7 @@ import {
 } from '../core/relationship-health.js';
 import { emitFailure, printJson } from './shared-output.js';
 import * as fs from 'node:fs';
+import * as fsPromises from 'node:fs/promises';
 import * as path from 'node:path';
 import {
   assembleWorkingSet,
@@ -33,8 +35,118 @@ import {
   type WorkingSetMember,
 } from '../core/working-set.js';
 import { StoreError } from '../core/store/errors.js';
+import { resolveSchemaForChange } from '../utils/change-metadata.js';
+import { resolveSchemaArtifactFormat } from '../utils/change-utils.js';
+import { resolveArtifactOutputPath, resolveSchema } from '../core/artifact-graph/index.js';
+import { OrgDocument } from '../core/parsers/org-structure.js';
+import { ORG_TASK_MODEL_DIRECTIVE } from '../core/parsers/org-tasks.js';
+import { FileSystemUtils } from '../utils/file-system.js';
+import { validateChangeExists } from './workflow/shared.js';
+import { sanitizeInline } from '../core/references.js';
 
 const FAILURE_PAYLOAD = { root: null, store: null, references: [] };
+
+export interface ChangeTaskModelDiagnostic {
+  severity: 'error';
+  code: 'legacy_openspec_task_model' | 'missing_org_tasks_file';
+  message: string;
+  target: 'tasks';
+  path: string;
+  line?: number;
+  declaredValue: string | null;
+  fix: string;
+}
+
+export interface ChangeTaskModelReport {
+  name: string;
+  tasksPath: string;
+  status: ChangeTaskModelDiagnostic[];
+}
+
+function legacyTaskModelFix(declaredValue: string): string {
+  if (declaredValue === 'workflow-v1') {
+    return `Replace #+OPENSPEC_TASK_MODEL with #+${ORG_TASK_MODEL_DIRECTIVE}: workflow-v1, and set or keep task_model: workflow-v1 in .openspec.yaml.`;
+  }
+  if (declaredValue === 'leaf-v1') {
+    return `Replace #+OPENSPEC_TASK_MODEL with #+${ORG_TASK_MODEL_DIRECTIVE}: leaf-v1.`;
+  }
+  return `Replace #+OPENSPEC_TASK_MODEL with #+${ORG_TASK_MODEL_DIRECTIVE}: <value>; do not keep the legacy directive.`;
+}
+
+async function gatherChangeTaskModelReport(
+  root: ResolvedOpenSpecRoot,
+  changeName: string
+): Promise<ChangeTaskModelReport> {
+  const change = await validateChangeExists(changeName, root.path, root.changesDir, {
+    newChangeHint: withStoreFlag(root, 'tspec new change <name>'),
+  });
+  const changeDir = path.join(root.changesDir, change);
+  const schemaName = resolveSchemaForChange(changeDir, undefined, root.path);
+  if (resolveSchemaArtifactFormat(schemaName, root.path) !== 'org') {
+    throw new Error(`Change '${change}' uses schema '${schemaName}' and does not use the Org workflow.`);
+  }
+  const schema = resolveSchema(schemaName, root.path);
+  const tracks = schema.apply?.tracks;
+  const artifact = tracks
+    ? schema.artifacts.find((item) => item.generates === tracks)
+    : schema.artifacts.find((item) => item.id === 'tasks');
+  if (!artifact || !artifact.generates.toLowerCase().endsWith('.org')) {
+    throw new Error('The Org workflow must track an .org tasks file');
+  }
+  const sourcePath = resolveArtifactOutputPath(changeDir, artifact.generates);
+  const tasksPath = FileSystemUtils.toPosixPath(path.relative(root.path, sourcePath));
+
+  let content: string;
+  try {
+    content = await fsPromises.readFile(sourcePath, 'utf-8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return {
+        name: change,
+        tasksPath,
+        status: [
+          {
+            severity: 'error',
+            code: 'missing_org_tasks_file',
+            message: 'Org task file is missing',
+            target: 'tasks',
+            path: tasksPath,
+            declaredValue: null,
+            fix: `Create ${tasksPath} with a #+${ORG_TASK_MODEL_DIRECTIVE}: leaf-v1 declaration.`,
+          },
+        ],
+      };
+    }
+    throw error;
+  }
+
+  const legacy = new OrgDocument(content).keywords.find(
+    (entry) => entry.key === 'OPENSPEC_TASK_MODEL'
+  );
+  if (!legacy) {
+    return { name: change, tasksPath, status: [] };
+  }
+  const declaredValue = sanitizeInline(legacy.value);
+  return {
+    name: change,
+    tasksPath,
+    status: [
+      {
+        severity: 'error',
+        code: 'legacy_openspec_task_model',
+        message:
+          declaredValue === ''
+            ? 'legacy #+OPENSPEC_TASK_MODEL directive has no declared value'
+            : `legacy #+OPENSPEC_TASK_MODEL directive declares '${declaredValue}'`,
+        target: 'tasks',
+        path: tasksPath,
+        line: legacy.line,
+        declaredValue: declaredValue === '' ? null : declaredValue,
+        fix: legacyTaskModelFix(declaredValue),
+      },
+    ],
+  };
+}
 
 async function gatherHealth(
   root: ResolvedOpenSpecRoot
@@ -251,6 +363,23 @@ function printHumanWorkingSet(workingSet: WorkingSet, declaredReferenceCount: nu
   }
 }
 
+function printHumanChangeTaskModel(report: ChangeTaskModelReport): void {
+  console.log('');
+  console.log('Change');
+  console.log(`  Name: ${report.name}`);
+  console.log(`  Tasks: ${report.tasksPath}`);
+  if (report.status.length === 0) {
+    console.log('  Legacy task model declaration: none');
+    return;
+  }
+  for (const diagnostic of report.status) {
+    const location =
+      diagnostic.line !== undefined ? `${diagnostic.path}:${diagnostic.line}` : diagnostic.path;
+    console.log(`  - ${location}: ${diagnostic.message}`);
+    console.log(`    Fix: ${diagnostic.fix}`);
+  }
+}
+
 function writeCodeWorkspace(workingSet: WorkingSet, outputPath: string, force: boolean): void {
   const resolved = path.resolve(outputPath);
   if (fs.existsSync(resolved) && !force) {
@@ -277,6 +406,7 @@ function writeCodeWorkspace(workingSet: WorkingSet, outputPath: string, force: b
 
 export interface DoctorOptions {
   store?: string;
+  change?: string;
   json?: boolean;
   codeWorkspace?: string;
   force?: boolean;
@@ -284,6 +414,9 @@ export interface DoctorOptions {
 
 export async function doctorCommand(options: DoctorOptions): Promise<void> {
   try {
+    if (options.change !== undefined && options.codeWorkspace !== undefined) {
+      throw new Error('Use --change or --code-workspace, not both.');
+    }
     const root = await resolveRootForCommand(
       { store: options.store },
       { json: options.json, failurePayload: FAILURE_PAYLOAD, allowImplicitRoot: false }
@@ -293,19 +426,30 @@ export async function doctorCommand(options: DoctorOptions): Promise<void> {
     }
 
     const { health, declaredReferenceCount, workingSet } = await gatherHealth(root);
+    const changeReport =
+      options.change !== undefined ? await gatherChangeTaskModelReport(root, options.change) : undefined;
 
     if (options.json) {
       if (options.codeWorkspace) {
         writeCodeWorkspace(workingSet, options.codeWorkspace, options.force === true);
       }
-      printJson({ ...health, workingSet });
+      printJson({ ...health, workingSet, ...(changeReport ? { change: changeReport } : {}) });
+      if (changeReport && changeReport.status.length > 0) {
+        process.exitCode = 1;
+      }
       return;
     }
     printHumanHealth(health, declaredReferenceCount);
     console.log('');
     printHumanWorkingSet(workingSet, declaredReferenceCount);
+    if (changeReport) {
+      printHumanChangeTaskModel(changeReport);
+    }
     if (options.codeWorkspace) {
       writeCodeWorkspace(workingSet, options.codeWorkspace, options.force === true);
+    }
+    if (changeReport && changeReport.status.length > 0) {
+      process.exitCode = 1;
     }
   } catch (error) {
     emitFailure(options.json, FAILURE_PAYLOAD, error, 'doctor_failed');

@@ -20,7 +20,7 @@ const PLANNING_COMPLETE_HANDOFF =
  */
 const PARTIAL_ARTIFACT_CHECK = `**Before anything else, finish a partly written artifact**:
    - An artifact whose output is a glob pattern (e.g. \`specs/**/*.md\`) reads \`done\` as soon as one matching file exists, so a run interrupted while writing its files leaves it \`done\` with some still missing
-   - For each such \`done\` artifact, first get its instructions and read any completed dependencies needed to determine the expected files. Then compare those files with \`artifactPaths.<id>.existingOutputPaths\`. For spec-driven's \`specs\`, read the proposal and check for one \`specs/<capability-path>/spec.md\` per capability it lists; resolve each expected path against \`changeRoot\` before comparing path identity, and verify each one remains inside \`changeRoot\` after resolving symlinks, both in its parent directories and in the file itself if it already exists
+   - For each such \`done\` artifact, first run \`tspec instructions <artifact-id> --change "<name>" --detail instruction --json\` and \`--detail dependencies --json\`, and read any completed dependencies needed to determine the expected files. Then compare those files with \`artifactPaths.<id>.existingOutputPaths\`. For spec-driven's \`specs\`, read the proposal and check for one \`specs/<capability-path>/spec.md\` per capability it lists; resolve each expected path against \`changeRoot\` before comparing path identity, and verify each one remains inside \`changeRoot\` after resolving symlinks, both in its parent directories and in the file itself if it already exists
    - Never write an expected path that fails that check; stop and tell the user. If any are missing, write only the missing files, each at its checked path - when the \`instruction\` field delegates creation to a skill or command, invoke it only if it can write each file to its checked path; otherwise stop and tell the user - and STOP - that counts as this invocation's ONE artifact. If you cannot tell whether a file was left out on purpose, ask the user`;
 
 export function getContinueChangeSkillTemplate(): SkillTemplate {
@@ -85,25 +85,19 @@ ${PROJECT_ROOT_GUARD}
 
    **If artifacts are ready to create** (status shows artifacts with \`status: "ready"\`):
    - Pick the FIRST artifact with \`status: "ready"\` from the status output
-   - Get its instructions:
+   - Get its instruction detail:
      \`\`\`bash
-     tspec instructions <artifact-id> --change "<name>" --json
+     tspec instructions <artifact-id> --change "<name>" --detail instruction --json
      \`\`\`
-   - Parse the JSON. The key fields are:
-     - \`context\`: Project background (constraints for you - do NOT include in output)
-     - \`rules\`: Artifact-specific rules (constraints for you - do NOT include in output)
-     - \`template\`: The structure to use for your output file
-     - \`instruction\`: Schema-specific guidance
-     - \`syntaxHint\`: mandatory Org syntax rules for \`.org\` artifacts; follow them exactly
-     - \`resolvedOutputPath\`: Resolved path or pattern to write the artifact
-     - \`dependencies\`: Completed artifacts to read for context (entries with \`skipped: true\` have no files - do not look for them)
-     - \`skipped\`/\`warning\`: present when the change declares skip_specs and this artifact must NOT be created - pick another artifact
+   - Read each remaining field with its own command: \`--detail template\`, \`--detail syntaxHint\`, \`--detail context\`, \`--detail rules\`, \`--detail resolvedOutputPath\`, and \`--detail dependencies\`.
+     - The instruction detail is the schema-specific guidance. Follow it even when the artifact has a familiar name.
+     - The skip marker is in \`--detail skipped\`: when it is present, the change declares skip_specs and this artifact must NOT be created - pick another artifact.
    - **Create the artifact file**:
      - Read any completed dependency files for context - always re-read them from disk, even if you saw them earlier in the conversation (the user may have edited them)
      - Choose the output path before creating anything. If the \`resolvedOutputPath\` specified in instructions is a glob pattern, choose a concrete path inside \`changeRoot\` using the schema instruction and the change's context, and verify it remains inside \`changeRoot\` after resolving symlinks, both in its parent directories and in the file itself if it already exists; if it does not, stop and tell the user. Otherwise the output path is \`resolvedOutputPath\`
      - If the \`instruction\` field delegates creation to a specific skill or command, invoke it only if it can write the artifact to that output path; otherwise stop and tell the user
      - Otherwise, write it yourself:
-       - Use \`template\` as the structure - fill in its sections
+       - Use the template detail as the structure - fill in its sections
        - Apply \`context\` and \`rules\` as constraints when writing - but do NOT copy them into the file
        - Write the file to that output path
      - Either way, verify the artifact file exists at that output path
@@ -132,7 +126,7 @@ After each invocation, show:
 
 **Artifact Creation Guidelines**
 
-The artifact types and their purpose depend on the schema. The \`instruction\` field from the instructions output is the authoritative guidance for each artifact - follow it even when the artifact has a familiar name (proposal.md, tasks.md, etc.), since custom schemas may define different content or a different process for the same file names.
+The artifact types and their purpose depend on the schema. The \`--detail instruction\` value is the authoritative guidance for each artifact - follow it even when the artifact has a familiar name (proposal.md, tasks.md, etc.), since custom schemas may define different content or a different process for the same file names.
 
 If the \`instruction\` field directs you to use a specific skill or command to create the artifact, invoke it instead of writing the artifact directly - but only once you have chosen and checked the output path, and only if it can write there.
 
@@ -143,7 +137,7 @@ If the \`instruction\` field directs you to use a specific skill or command to c
 - If context is unclear, ask the user before creating
 - Verify the artifact file exists after writing before marking progress
 - Use the schema's artifact sequence, don't assume specific artifact names
-- For native Org schemas (\`spec-driven-org\` or custom \`.org\` forks), follow the schema-resolved Org artifact layout: required \`proposal.org\`, \`specs/<capability-path>/spec.org\`, and \`tasks.org\`; optional \`design.org\` (general \`方案\` section, architecture, module breakdown, risks, and boundaries); and optional \`fsms/<name>.mmd\` in Mermaid \`stateDiagram-v2\`; keep state and transition topology in FSMs and guard/effect semantics, error codes, rules, and scenarios in specs; never create \`model.view.json\`. Manage tracked tasks via \`tspec task\` (such as \`tspec task check-id <position>\` and \`tspec task create\`). New task lists use the \`leaf-v1\` model (\`#+TSPEC_TASK_MODEL: leaf-v1\`, real task headings with CLI-assigned \`:ID:\` properties at every tree level — never hand-write UUIDs — and direct body prose — never plain group headings or \`Description\` subsections); starting on a missing or blank \`tasks.org\` initializes \`leaf-v1\` automatically. Never create \`tasks.md\`. ${ORG_TASK_CREATE_GUIDANCE}
+- For native Org schemas (\`spec-driven-org\` or custom \`.org\` forks), follow the schema-resolved Org artifact layout: required \`proposal.org\`, \`specs/<capability-path>/spec.org\`, and \`tasks.org\`; optional \`design.org\` (general \`Approach\` section, architecture, module breakdown, risks, and boundaries); and optional \`fsms/<name>.mmd\` in Mermaid \`stateDiagram-v2\`; keep state and transition topology in FSMs and guard/effect semantics, error codes, rules, and scenarios in specs; never create \`model.view.json\`. Manage tracked tasks via \`tspec task\` (such as \`tspec task check-id <position>\` and \`tspec task create\`). New task lists use the \`leaf-v1\` model (\`#+TSPEC_TASK_MODEL: leaf-v1\`, real task headings with CLI-assigned \`:ID:\` properties at every tree level — never hand-write UUIDs — and direct body prose — never plain group headings or \`Description\` subsections); starting on a missing or blank \`tasks.org\` initializes \`leaf-v1\` automatically. Never create \`tasks.md\`. ${ORG_TASK_CREATE_GUIDANCE}
 - Every \`.org\` change artifact must use Org syntax (Org headings, property drawers, lists, inline code, source blocks, tables); never write Markdown syntax
 - **IMPORTANT**: \`context\` and \`rules\` are constraints for YOU, not content for the file
   - Do NOT copy \`<context>\`, \`<rules>\`, \`<project_context>\` blocks into the artifact
@@ -218,25 +212,19 @@ ${PROJECT_ROOT_GUARD}
 
    **If artifacts are ready to create** (status shows artifacts with \`status: "ready"\`):
    - Pick the FIRST artifact with \`status: "ready"\` from the status output
-   - Get its instructions:
+   - Get its instruction detail:
      \`\`\`bash
-     tspec instructions <artifact-id> --change "<name>" --json
+     tspec instructions <artifact-id> --change "<name>" --detail instruction --json
      \`\`\`
-   - Parse the JSON. The key fields are:
-     - \`context\`: Project background (constraints for you - do NOT include in output)
-     - \`rules\`: Artifact-specific rules (constraints for you - do NOT include in output)
-     - \`template\`: The structure to use for your output file
-     - \`instruction\`: Schema-specific guidance
-     - \`syntaxHint\`: mandatory Org syntax rules for \`.org\` artifacts; follow them exactly
-     - \`resolvedOutputPath\`: Resolved path or pattern to write the artifact
-     - \`dependencies\`: Completed artifacts to read for context (entries with \`skipped: true\` have no files - do not look for them)
-     - \`skipped\`/\`warning\`: present when the change declares skip_specs and this artifact must NOT be created - pick another artifact
+   - Read each remaining field with its own command: \`--detail template\`, \`--detail syntaxHint\`, \`--detail context\`, \`--detail rules\`, \`--detail resolvedOutputPath\`, and \`--detail dependencies\`.
+     - The instruction detail is the schema-specific guidance. Follow it even when the artifact has a familiar name.
+     - The skip marker is in \`--detail skipped\`: when it is present, the change declares skip_specs and this artifact must NOT be created - pick another artifact.
    - **Create the artifact file**:
      - Read any completed dependency files for context - always re-read them from disk, even if you saw them earlier in the conversation (the user may have edited them)
      - Choose the output path before creating anything. If the \`resolvedOutputPath\` specified in instructions is a glob pattern, choose a concrete path inside \`changeRoot\` using the schema instruction and the change's context, and verify it remains inside \`changeRoot\` after resolving symlinks, both in its parent directories and in the file itself if it already exists; if it does not, stop and tell the user. Otherwise the output path is \`resolvedOutputPath\`
      - If the \`instruction\` field delegates creation to a specific skill or command, invoke it only if it can write the artifact to that output path; otherwise stop and tell the user
      - Otherwise, write it yourself:
-       - Use \`template\` as the structure - fill in its sections
+       - Use the template detail as the structure - fill in its sections
        - Apply \`context\` and \`rules\` as constraints when writing - but do NOT copy them into the file
        - Write the file to that output path
      - Either way, verify the artifact file exists at that output path
@@ -265,7 +253,7 @@ After each invocation, show:
 
 **Artifact Creation Guidelines**
 
-The artifact types and their purpose depend on the schema. The \`instruction\` field from the instructions output is the authoritative guidance for each artifact - follow it even when the artifact has a familiar name (proposal.md, tasks.md, etc.), since custom schemas may define different content or a different process for the same file names.
+The artifact types and their purpose depend on the schema. The \`--detail instruction\` value is the authoritative guidance for each artifact - follow it even when the artifact has a familiar name (proposal.md, tasks.md, etc.), since custom schemas may define different content or a different process for the same file names.
 
 If the \`instruction\` field directs you to use a specific skill or command to create the artifact, invoke it instead of writing the artifact directly - but only once you have chosen and checked the output path, and only if it can write there.
 
@@ -276,7 +264,7 @@ If the \`instruction\` field directs you to use a specific skill or command to c
 - If context is unclear, ask the user before creating
 - Verify the artifact file exists after writing before marking progress
 - Use the schema's artifact sequence, don't assume specific artifact names
-- For native Org schemas (\`spec-driven-org\` or custom \`.org\` forks), follow the schema-resolved Org artifact layout: required \`proposal.org\`, \`specs/<capability-path>/spec.org\`, and \`tasks.org\`; optional \`design.org\` (general \`方案\` section, architecture, module breakdown, risks, and boundaries); and optional \`fsms/<name>.mmd\` in Mermaid \`stateDiagram-v2\`; keep state and transition topology in FSMs and guard/effect semantics, error codes, rules, and scenarios in specs; never create \`model.view.json\`. Manage tracked tasks via \`tspec task\` (such as \`tspec task check-id <position>\` and \`tspec task create\`). New task lists use the \`leaf-v1\` model (\`#+TSPEC_TASK_MODEL: leaf-v1\`, real task headings with CLI-assigned \`:ID:\` properties at every tree level — never hand-write UUIDs — and direct body prose — never plain group headings or \`Description\` subsections); starting on a missing or blank \`tasks.org\` initializes \`leaf-v1\` automatically. Never create \`tasks.md\`. ${ORG_TASK_CREATE_GUIDANCE}
+- For native Org schemas (\`spec-driven-org\` or custom \`.org\` forks), follow the schema-resolved Org artifact layout: required \`proposal.org\`, \`specs/<capability-path>/spec.org\`, and \`tasks.org\`; optional \`design.org\` (general \`Approach\` section, architecture, module breakdown, risks, and boundaries); and optional \`fsms/<name>.mmd\` in Mermaid \`stateDiagram-v2\`; keep state and transition topology in FSMs and guard/effect semantics, error codes, rules, and scenarios in specs; never create \`model.view.json\`. Manage tracked tasks via \`tspec task\` (such as \`tspec task check-id <position>\` and \`tspec task create\`). New task lists use the \`leaf-v1\` model (\`#+TSPEC_TASK_MODEL: leaf-v1\`, real task headings with CLI-assigned \`:ID:\` properties at every tree level — never hand-write UUIDs — and direct body prose — never plain group headings or \`Description\` subsections); starting on a missing or blank \`tasks.org\` initializes \`leaf-v1\` automatically. Never create \`tasks.md\`. ${ORG_TASK_CREATE_GUIDANCE}
 - Every \`.org\` change artifact must use Org syntax (Org headings, property drawers, lists, inline code, source blocks, tables); never write Markdown syntax
 - **IMPORTANT**: \`context\` and \`rules\` are constraints for YOU, not content for the file
   - Do NOT copy \`<context>\`, \`<rules>\`, \`<project_context>\` blocks into the artifact

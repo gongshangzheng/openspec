@@ -4,11 +4,12 @@ import path from 'node:path';
 import {
   formatFsmEdgeMatchKey,
   getFsmEdgeMatchKey,
-  isValidFsmTarget,
+  isValidFsmSlug,
   parseStateMachineModel,
   resolveFsmPath,
   type FsmDeltaBucket,
   type FsmDeltaSection,
+  type FsmLifecycle,
   type ParsedStateMachineModel,
   type PathContainmentApi,
   type StateMachineCheckResult,
@@ -32,14 +33,15 @@ const TRANSIENT_RENAME_DELAYS_MS = [15, 30, 60] as const;
 const DELTA_SECTION_LINE_PATTERN = /^%%\s*(ADDED|MODIFIED|REMOVED)\s*$/;
 const NOTE_MULTI_LINE_PATTERN = /^note\s+(?:right|left)\s+of\s+[A-Za-z0-9_-]+\s*$/i;
 const END_NOTE_PATTERN = /^end\s+note$/i;
+export const FSM_VALIDATION_RULE_VERSION = '2026-12-24:slug-lifecycle:2';
 
-export interface ResolveModelTargetOptions {
+export interface ResolveFsmPathOptions {
   pathApi?: PathContainmentApi;
   openspecDir?: string;
 }
 
 export interface DiscoveredFsmFile {
-  target: string;
+  slug: string;
   filePath: string;
   relativePath: string;
 }
@@ -47,7 +49,7 @@ export interface DiscoveredFsmFile {
 export interface FsmPromotionPlan {
   sourcePath: string;
   relativeSourcePath: string;
-  target: string;
+  slug: string;
   targetPath: string;
   fsmsDir: string;
   exists: boolean;
@@ -80,7 +82,7 @@ export interface FsmPromotionTransaction {
 
 export interface ValidateChangeFsmOptions {
   filePath: string;
-  target: string;
+  slug: string;
   fsmsDir?: string;
   strict?: boolean;
 }
@@ -155,15 +157,15 @@ async function writeFileAtomically(
   }
 }
 
-export function resolveSafeModelTargetPath(
+export function resolveSafeFsmPath(
   fsmsDir: string,
-  target: string,
-  options?: ResolveModelTargetOptions
+  slug: string,
+  options?: ResolveFsmPathOptions
 ): string {
   if (options?.pathApi === undefined && options?.openspecDir !== undefined) {
     FileSystemUtils.assertPathWithinAllowingLinkedLeaf(options.openspecDir, fsmsDir);
   }
-  return resolveFsmPath(fsmsDir, target, options?.pathApi);
+  return resolveFsmPath(fsmsDir, slug, options?.pathApi);
 }
 
 export async function checkLegacyModelInputs(
@@ -179,7 +181,7 @@ export async function checkLegacyModelInputs(
       path: LEGACY_MODEL_FILENAME,
       line: 1,
       message:
-        'Legacy "model.mmd" is no longer supported. Move the file to "fsms/<name>.mmd" and update its header to "%% tspec-fsm: mode=<full|delta> target=<kebab-id>".',
+        'Legacy "model.mmd" is no longer supported. Move the file to "fsms/<slug>.mmd" and update its header to "%% tspec-fsm: mode=<full|delta> slug=<kebab-id> lifecycle=<terminating|persistent>".',
     });
   }
 
@@ -190,7 +192,7 @@ export async function checkLegacyModelInputs(
       path: LEGACY_MODELS_DIR_NAME,
       line: 1,
       message:
-        'Legacy "models/" directory is no longer supported in a change. Move FSM files to "fsms/<name>.mmd" and update headers to "%% tspec-fsm: mode=<full|delta> target=<kebab-id>".',
+        'Legacy "models/" directory is no longer supported in a change. Move FSM files to "fsms/<slug>.mmd" and update headers to "%% tspec-fsm: mode=<full|delta> slug=<kebab-id> lifecycle=<terminating|persistent>".',
     });
   }
 
@@ -226,9 +228,9 @@ export async function discoverChangeFsmFiles(changeDir: string): Promise<Discove
     if (path.extname(entry.name).toLowerCase() !== '.mmd') {
       continue;
     }
-    const target = entry.name.slice(0, -4);
+    const slug = entry.name.slice(0, -4);
     files.push({
-      target,
+      slug,
       filePath: path.join(changeFsmsDir, entry.name),
       relativePath: path.join(FSMS_DIR_NAME, entry.name),
     });
@@ -330,7 +332,7 @@ function cloneNote(note: StateMachineNote): StateMachineNote {
 export function applyFsmDeltaToBaseline(
   deltaModel: ParsedStateMachineModel,
   baseModel: ParsedStateMachineModel | undefined,
-  target: string,
+  slug: string,
   filePath: string
 ): { model: ParsedStateMachineModel; issues: ValidationIssue[] } {
   const entries = buildDeltaEntriesFromModel(deltaModel);
@@ -347,6 +349,16 @@ export function applyFsmDeltaToBaseline(
   const transitions: StateMachineTransition[] = (baseModel?.transitions ?? []).map(cloneTransition);
   let notes: StateMachineNote[] = (baseModel?.notes ?? []).map(cloneNote);
   const removedStateIds = new Set<string>();
+
+  const lifecycle: FsmLifecycle = baseModel?.metadata.lifecycle ?? deltaModel.metadata.lifecycle;
+  if (baseModel && baseModel.metadata.lifecycle !== deltaModel.metadata.lifecycle) {
+    issues.push({
+      level: 'ERROR',
+      path: filePath,
+      line: deltaModel.metadata.line ?? 1,
+      message: `FSM lifecycle mismatch: baseline "${baseModel.metadata.lifecycle}" and delta "${deltaModel.metadata.lifecycle}" must be identical.`,
+    });
+  }
 
   for (const state of deltaModel.delta.removed.states) {
     removedStateIds.add(state.id);
@@ -435,8 +447,8 @@ export function applyFsmDeltaToBaseline(
         mergedTransitions.length > 0,
       metadata: {
         mode: 'full',
-        target,
-        scope: 'persistent',
+        slug,
+        lifecycle,
         explicit: true,
       },
       ...((deltaModel.direction ?? baseModel?.direction)
@@ -478,12 +490,12 @@ function formatTransitionLabel(transition: StateMachineTransition): string | und
 
 export function renderCleanFsmMermaid(
   model: ParsedStateMachineModel,
-  target?: string
+  slug: string
 ): string {
   const lines: string[] = [];
-  if (target !== undefined) {
-    lines.push(`%% tspec-fsm: mode=full target=${target}`);
-  }
+  lines.push(
+    `%% tspec-fsm: mode=full slug=${slug} lifecycle=${model.metadata.lifecycle}`
+  );
   lines.push('stateDiagram-v2');
   if (model.direction) {
     lines.push(`    direction ${model.direction}`);
@@ -557,14 +569,14 @@ export async function validateChangeFsmFile(
   const issues: ValidationIssue[] = [...parsed.issues];
   const { model } = parsed;
 
-  if (!isValidFsmTarget(options.target)) {
+  if (!isValidFsmSlug(options.slug)) {
     issues.push({
       level: 'ERROR',
       path: model.filePath,
       line: 1,
-      message: `Invalid FSM filename target "${options.target}": must be lowercase kebab-case without path separators, drive prefixes, or traversal segments.`,
+      message: `Invalid FSM filename slug "${options.slug}": must be lowercase kebab-case without path separators, drive prefixes, or traversal segments.`,
     });
-  } else if (options.target === 'model') {
+  } else if (options.slug === 'model') {
     issues.push({
       level: 'ERROR',
       path: model.filePath,
@@ -574,12 +586,12 @@ export async function validateChangeFsmFile(
     });
   }
 
-  if (model.metadata.target !== undefined && model.metadata.target !== options.target) {
+  if (!issues.some((issue) => issue.level === 'ERROR') && model.metadata.slug !== options.slug) {
     issues.push({
       level: 'ERROR',
       path: model.filePath,
       line: model.metadata.line ?? 1,
-      message: `FSM header target "${model.metadata.target}" does not match filename "${options.target}.mmd". Align the header target and filename.`,
+      message: `FSM header slug "${model.metadata.slug}" does not match filename "${options.slug}.mmd". Align the header slug and filename.`,
     });
   }
 
@@ -587,9 +599,9 @@ export async function validateChangeFsmFile(
   let baselinePath: string | undefined;
   let baselineSha256 = 'absent';
 
-  if (options.fsmsDir && isValidFsmTarget(options.target) && options.target !== 'model') {
+  if (options.fsmsDir && isValidFsmSlug(options.slug) && options.slug !== 'model') {
     try {
-      baselinePath = resolveSafeModelTargetPath(options.fsmsDir, options.target);
+      baselinePath = resolveSafeFsmPath(options.fsmsDir, options.slug);
     } catch (error) {
       issues.push({
         level: 'ERROR',
@@ -631,7 +643,7 @@ export async function validateChangeFsmFile(
       }
     }
 
-    const applied = applyFsmDeltaToBaseline(model, baseModel, options.target, model.filePath);
+    const applied = applyFsmDeltaToBaseline(model, baseModel, options.slug, model.filePath);
     issues.push(...applied.issues);
 
     const hasPreGraphErrors = issues.some((issue) => issue.level === 'ERROR');
@@ -650,7 +662,7 @@ export async function validateChangeFsmFile(
 
     effectiveModel = applied.model;
     const graphResult = checkStateMachineGraph(effectiveModel, { strict, initialIssues: issues });
-    mergedContent = renderCleanFsmMermaid(effectiveModel, options.target);
+    mergedContent = renderCleanFsmMermaid(effectiveModel, options.slug);
     return {
       ...graphResult,
       mergedContent,
@@ -692,14 +704,14 @@ export async function planFsmPromotions(
 
     const sourceBytes = await fs.readFile(file.filePath);
     const contentText = sourceBytes.toString('utf-8');
-    const targetPath = resolveSafeModelTargetPath(fsmsDir, file.target, {
+    const targetPath = resolveSafeFsmPath(fsmsDir, file.slug, {
       pathApi: options?.pathApi,
       openspecDir: options?.openspecDir,
     });
 
     const validation = await validateChangeFsmFile(contentText, {
       filePath: file.relativePath,
-      target: file.target,
+      slug: file.slug,
       fsmsDir: options?.pathApi === undefined ? fsmsDir : undefined,
       strict: false,
     });
@@ -735,7 +747,7 @@ export async function planFsmPromotions(
     plans.push({
       sourcePath: file.filePath,
       relativeSourcePath: file.relativePath,
-      target: file.target,
+      slug: file.slug,
       targetPath,
       fsmsDir: activePath.resolve(fsmsDir),
       exists,
@@ -767,12 +779,12 @@ export function createFsmPromotionTransaction(
         return snapshot;
       }
 
-      const verifiedTarget = resolveSafeModelTargetPath(plan.fsmsDir, plan.target, {
+      const verifiedTarget = resolveSafeFsmPath(plan.fsmsDir, plan.slug, {
         openspecDir: options?.openspecDir,
       });
       if (verifiedTarget !== plan.targetPath) {
         throw new Error(
-          `FSM target path changed unexpectedly: expected ${plan.targetPath}, got ${verifiedTarget}.`
+          `FSM promotion path changed unexpectedly: expected ${plan.targetPath}, got ${verifiedTarget}.`
         );
       }
 

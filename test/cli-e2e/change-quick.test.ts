@@ -30,7 +30,7 @@ The system SHALL provide a demo response.
 - *THEN* it responds
 `;
 
-const baselineFsm = `%% tspec-fsm: mode=full target=demo
+const baselineFsm = `%% tspec-fsm: mode=full slug=demo lifecycle=terminating
 stateDiagram-v2
     state "Idle" as Idle
     state "Done" as Done
@@ -166,6 +166,83 @@ describe('tspec change quick', () => {
     expect(proposal).toContain('tspec/specs/demo/spec.org');
   });
 
+  it('requires lifecycle only when creating a new FSM and preserves baseline lifecycle', async () => {
+    const project = await createProject();
+    const missingLifecycle = await cli(project, [
+      'change',
+      'quick',
+      'new-flow',
+      '--summary',
+      'create FSM',
+      '--fsm',
+      'new-flow',
+      '--json',
+    ]);
+    expect(missingLifecycle.exitCode).toBe(1);
+    const missingPayload = parseJson(missingLifecycle.stdout);
+    expect(missingPayload.status[0].code).toBe('quick_invalid_argument');
+    expect(missingPayload.change).toBeNull();
+    expect(missingPayload.artifacts).toEqual([]);
+    expect(await listOptional(path.join(project, 'tspec', 'changes'))).toEqual([]);
+
+    const created = await cli(project, [
+      'change',
+      'quick',
+      'created-flow',
+      '--summary',
+      'create FSM',
+      '--fsm',
+      'created-flow=terminating',
+      '--json',
+    ]);
+    expect(created.exitCode, created.stdout + created.stderr).toBe(0);
+    const fsmSkeleton = await fs.readFile(
+      path.join(project, 'tspec', 'changes', 'created-flow', 'fsms', 'created-flow.mmd'),
+      'utf-8'
+    );
+    expect(fsmSkeleton).toContain(
+      '%% tspec-fsm: mode=full slug=created-flow lifecycle=terminating'
+    );
+
+    const persistentCreated = await cli(project, [
+      'change',
+      'quick',
+      'created-persistent',
+      '--summary',
+      'create persistent FSM',
+      '--fsm=created-persistent=persistent',
+      '--json',
+    ]);
+    expect(persistentCreated.exitCode, persistentCreated.stdout + persistentCreated.stderr).toBe(0);
+    const persistentSkeleton = await fs.readFile(
+      path.join(project, 'tspec', 'changes', 'created-persistent', 'fsms', 'created-persistent.mmd'),
+      'utf-8'
+    );
+    expect(persistentSkeleton).toContain(
+      '%% tspec-fsm: mode=full slug=created-persistent lifecycle=persistent'
+    );
+    expect(persistentSkeleton).toContain('Running --> Running : tick');
+    expect(persistentSkeleton).not.toContain('Running --> [*]');
+
+    const baselineUse = await cli(project, [
+      'change',
+      'quick',
+      'baseline-flow',
+      '--summary',
+      'revise baseline FSM',
+      '--fsm',
+      'demo',
+      '--json',
+    ]);
+    expect(baselineUse.exitCode, baselineUse.stdout + baselineUse.stderr).toBe(0);
+    expect(
+      await fs.readFile(
+        path.join(project, 'tspec', 'changes', 'baseline-flow', 'fsms', 'demo.mmd'),
+        'utf-8'
+      )
+    ).toBe(baselineFsm);
+  });
+
   it('rejects missing and non-quick changes with a single JSON document and no changes', async () => {
     const project = await createProject();
     const standard = await cli(project, ['new', 'change', 'standard-change', '--json']);
@@ -255,7 +332,7 @@ describe('tspec change quick', () => {
 
     await fs.writeFile(
       changeFsmPath,
-      `%% tspec-fsm: mode=full target=demo
+      `%% tspec-fsm: mode=full slug=demo lifecycle=terminating
 stateDiagram-v2
     state "Idle" as Idle
     state "Done" as Done
@@ -277,7 +354,7 @@ stateDiagram-v2
     expect(await readOptional(globalFsmPath)).toBe(baselineFsm);
 
     await fs.writeFile(changeFsmPath, baselineFsm, 'utf-8');
-    const globalWithExtra = `%% tspec-fsm: mode=full target=demo
+    const globalWithExtra = `%% tspec-fsm: mode=full slug=demo lifecycle=terminating
 stateDiagram-v2
     state "Idle" as Idle
     state "Done" as Done
@@ -389,7 +466,7 @@ The system SHALL provide a clean demo response.
 
     await fs.rm(newSource);
     const untrackedFsmPath = path.join(project, 'tspec', 'fsms', 'untracked.mmd');
-    const untrackedFsm = `%% tspec-fsm: mode=full target=untracked
+    const untrackedFsm = `%% tspec-fsm: mode=full slug=untracked lifecycle=terminating
 stateDiagram-v2
     state "Idle" as Idle
     state "Done" as Done
@@ -441,7 +518,7 @@ stateDiagram-v2
     const changeFsmPath = path.join(changeDir, 'fsms', 'demo.mmd');
     const globalFsmPath = path.join(project, 'tspec', 'fsms', 'demo.mmd');
     const archiveDir = path.join(project, 'tspec', 'changes', 'archive');
-    const corruptedFsm = `%% tspec-fsm: mode=full target=demo
+    const corruptedFsm = `%% tspec-fsm: mode=full slug=demo lifecycle=terminating
 stateDiagram-v2
     [*] --> ;;;
 `;

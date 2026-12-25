@@ -76,7 +76,7 @@ describe('skills.sh distribution parity', () => {
     expect(content).toContain('single-line `next`');
     expect(content).toContain('tspec decide <slug> --change "<name>" --reason "<why>"');
     expect(content).toContain('pause immediately');
-    expect(content).toContain('fsms/<name>.mmd');
+    expect(content).toContain('fsms/<slug>.mmd');
     expect(content).toContain('tspec fsm list --json');
     expect(content).toContain('tspec spec search <query> --json');
   });

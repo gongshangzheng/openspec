@@ -38,8 +38,10 @@ describe('optional FSM creation guidance', () => {
     );
     const fsmArtifact = schema.artifacts.find(artifact => artifact.id === 'fsm');
     expect(fsmArtifact?.generates).toBe('fsms/*.mmd');
-    expect(fsmArtifact?.instruction).toContain('fsms/<name>.mmd');
+    expect(fsmArtifact?.instruction).toContain('fsms/<slug>.mmd');
     expect(fsmArtifact?.instruction).toContain('%% tspec-fsm:');
+    expect(fsmArtifact?.instruction).toContain('slug=<kebab-id>');
+    expect(fsmArtifact?.instruction).toContain('lifecycle=<terminating|persistent>');
     expectRule(fsmArtifact?.instruction ?? '', 'fsm instruction');
 
     for (const file of ['fsm.mmd', 'design.org']) {
@@ -47,14 +49,16 @@ describe('optional FSM creation guidance', () => {
         path.join(REPO_ROOT, 'schemas', 'spec-driven-org', 'templates', file),
         'utf-8'
       );
-      expect(content, file).toContain('fsms/<name>.mmd');
+      expect(content, file).toContain('fsms/<slug>.mmd');
       expectRule(content, file);
     }
   });
 
   it('states the rule in the tspec skill template and published skill', () => {
     expectRule(FSM_CREATION_RULE, 'FSM_CREATION_RULE');
-    expect(FSM_CREATION_RULE, 'FSM_CREATION_RULE').toContain('fsms/<name>.mmd');
+    expect(FSM_CREATION_RULE, 'FSM_CREATION_RULE').toContain('fsms/<slug>.mmd');
+    expect(FSM_CREATION_RULE, 'FSM_CREATION_RULE').toContain('slug=<file-name>');
+    expect(FSM_CREATION_RULE, 'FSM_CREATION_RULE').toContain('lifecycle=<terminating|persistent>');
     expectRule(getTspecSkillTemplate().instructions, 'tspec skill template');
 
     const published = fs.readFileSync(

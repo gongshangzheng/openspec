@@ -59,7 +59,7 @@ export function registerChangeCommand(program: Command, helpers: RegisterChangeC
     .description('Create a minimal quick change or apply an existing quick change')
     .option('--summary <text>', 'Summary for the minimal proposal')
     .option('--spec <capability>', 'Create an optional delta spec skeleton', (value: string, previous: string[]) => [...previous, value], [])
-    .option('--fsm <name>', 'Create an optional FSM skeleton', (value: string, previous: string[]) => [...previous, value], [])
+    .option('--fsm <slug[=lifecycle]>', 'Use a baseline FSM or create a new FSM with terminating|persistent', (value: string, previous: string[]) => [...previous, value], [])
     .option('--apply', 'Apply validation, sync (when needed), and archive for an existing quick change')
     .option('--json', 'Output as JSON')
     .option('--store <id>', STORE_OPTION_DESCRIPTION)

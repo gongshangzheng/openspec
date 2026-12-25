@@ -105,8 +105,13 @@ function proposalReviewSections(proposal: string): Array<{ heading: string; body
   }));
 }
 
+function reviewIssueMessages(result: { stdout: string; stderr: string }): string[] {
+  const payload = JSON.parse(result.stdout);
+  return payload.items[0].issues.map((issue: { message: string }) => issue.message);
+}
+
 describe('spec-driven-org human review template guidance', () => {
-  it('keeps schema instructions, Skill, and command instructions aligned on opt-in review fields and 方案', async () => {
+  it('keeps schema instructions, Skill, and command instructions aligned on opt-in review fields and Approach', async () => {
     const proposalInstruction = artifactInstruction('proposal');
     expect(proposalInstruction).toContain('~review_contract: true~');
     expect(proposalInstruction).toContain('~requirement_refs~');
@@ -122,7 +127,7 @@ describe('spec-driven-org human review template guidance', () => {
     expect(specsInstruction).toContain(':AUTHORIZATION_NEEDS:');
     expect(specsInstruction).toContain(':ACCEPTANCE:');
     expect(specsInstruction).toMatch(/Never add unknown level-one sections/);
-    expect(artifactInstruction('design')).toContain('~方案~');
+    expect(artifactInstruction('design')).toContain('~Approach~');
     expect(artifactInstruction('apply')).toContain('~proposal.org~ only as background');
     expect(artifactInstruction('tasks')).toContain('~requirement_refs~');
 
@@ -142,17 +147,17 @@ describe('spec-driven-org human review template guidance', () => {
       expect(text).toContain('torcho-core');
     }
 
-    expect(getTspecSkillTemplate().instructions).toContain('方案');
+    expect(getTspecSkillTemplate().instructions).toContain('Approach');
     expect(getTspecSkillTemplate().instructions).toContain('Permissions Requested');
     expect(getTspecSkillTemplate().instructions).toContain('requirement_refs');
     expect(getTspecSkillTemplate().instructions).toContain('tspec/requirements/requirements.org');
     expect(getTspecSkillTemplate().instructions).toContain('review_contract: true');
     expect(getOpsxProposeCommandTemplate().content).toContain('requirement_refs');
     expect(getOpsxProposeCommandTemplate().content).toContain('tspec/requirements/requirements.org');
-    expect(getOpsxVerifyCommandTemplate().content).toContain('方案');
+    expect(getOpsxVerifyCommandTemplate().content).toContain('Approach');
 
     const publishedSkill = await fs.readFile(path.join(REPO_ROOT, 'skills', 'tspec', 'SKILL.md'), 'utf8');
-    expect(publishedSkill).toContain('方案');
+    expect(publishedSkill).toContain('Approach');
     expect(publishedSkill).toContain('Permissions Requested');
     expect(publishedSkill).toContain('requirement_refs');
     expect(publishedSkill).toContain('tspec/requirements/requirements.org');
@@ -226,11 +231,11 @@ describe('spec-driven-org human review template guidance', () => {
       expect(payload.items[0]).toMatchObject({ valid: true, issues: [] });
 
       const instructions = await runCLI(
-        ['instructions', 'design', '--change', 'review-template-check', '--full', '--json'],
+        ['instructions', 'design', '--change', 'review-template-check', '--detail', 'instruction', '--json'],
         { cwd: tempRoot }
       );
       expect(instructions.exitCode, instructions.stdout + instructions.stderr).toBe(0);
-      expect(JSON.parse(instructions.stdout).instruction).toContain('~方案~');
+      expect(JSON.parse(instructions.stdout).detail.value).toContain('~Approach~');
     });
 
     it('passes strict validation and preserves all four review items through sync when review_contract is enabled', async () => {
@@ -357,6 +362,185 @@ describe('spec-driven-org human review template guidance', () => {
       expect(mismatched.stdout + mismatched.stderr).toContain('does not match current req-v1');
     });
 
+    it('fails strict validation when a requirements record lacks a drawer or UUID ID', async () => {
+      await writeReviewContractFixture(tempRoot, changeDir);
+      const requirementsPath = path.join(tempRoot, 'tspec', 'requirements', 'requirements.org');
+      const record = await fs.readFile(requirementsPath, 'utf8');
+
+      await fs.writeFile(requirementsPath, record.replace(/\n:PROPERTIES:\n:ID: .*\n:CONFIRMED_VERSION: .*\n:END:/, ''));
+      const noDrawer = await runCLI(
+        ['change', 'validate', 'review-template-check', '--strict', '--json'],
+        { cwd: tempRoot }
+      );
+      expect(noDrawer.exitCode).toBe(1);
+      expect(reviewIssueMessages(noDrawer)).toContain(
+        'requirement "Confirmed release authorization" is missing its :PROPERTIES: drawer'
+      );
+
+      await fs.writeFile(requirementsPath, record.replace(`:ID: ${REQUIREMENT_ID}`, ':ID: release-authorization'));
+      const nonUuid = await runCLI(
+        ['change', 'validate', 'review-template-check', '--strict', '--json'],
+        { cwd: tempRoot }
+      );
+      expect(nonUuid.exitCode).toBe(1);
+      expect(reviewIssueMessages(nonUuid)).toContain('requirement ID release-authorization is not a UUID');
+    });
+
+    it('fails strict validation when a requirements record repeats an ID or adds an unknown property', async () => {
+      await writeReviewContractFixture(tempRoot, changeDir);
+      const requirementsPath = path.join(tempRoot, 'tspec', 'requirements', 'requirements.org');
+      const record = await fs.readFile(requirementsPath, 'utf8');
+
+      await fs.writeFile(
+        requirementsPath,
+        `${record}\n\n* Duplicate confirmed release authorization\n:PROPERTIES:\n:ID: ${REQUIREMENT_ID}\n:CONFIRMED_VERSION: req-v1\n:END:\n`
+      );
+      const duplicate = await runCLI(
+        ['change', 'validate', 'review-template-check', '--strict', '--json'],
+        { cwd: tempRoot }
+      );
+      expect(duplicate.exitCode).toBe(1);
+      expect(reviewIssueMessages(duplicate)).toContain(`duplicate requirement ID ${REQUIREMENT_ID}`);
+
+      await fs.writeFile(
+        requirementsPath,
+        record.replace(':END:', ':OWNER: platform\n:END:')
+      );
+      const unknown = await runCLI(
+        ['change', 'validate', 'review-template-check', '--strict', '--json'],
+        { cwd: tempRoot }
+      );
+      expect(unknown.exitCode).toBe(1);
+      expect(reviewIssueMessages(unknown)).toContain(
+        'unknown requirement property :OWNER:; only :ID: and :CONFIRMED_VERSION: are supported'
+      );
+    });
+
+    it('fails strict validation when a requirements record lacks :ID: or :CONFIRMED_VERSION:', async () => {
+      await writeReviewContractFixture(tempRoot, changeDir);
+      const requirementsPath = path.join(tempRoot, 'tspec', 'requirements', 'requirements.org');
+      const record = await fs.readFile(requirementsPath, 'utf8');
+
+      await fs.writeFile(requirementsPath, record.replace(`:ID: ${REQUIREMENT_ID}\n`, ''));
+      const missingId = await runCLI(
+        ['change', 'validate', 'review-template-check', '--strict', '--json'],
+        { cwd: tempRoot }
+      );
+      expect(missingId.exitCode).toBe(1);
+      expect(reviewIssueMessages(missingId)).toContain(
+        'requirement "Confirmed release authorization" is missing :ID:'
+      );
+
+      await fs.writeFile(requirementsPath, record.replace(':CONFIRMED_VERSION: req-v1\n', ''));
+      const missingVersion = await runCLI(
+        ['change', 'validate', 'review-template-check', '--strict', '--json'],
+        { cwd: tempRoot }
+      );
+      expect(missingVersion.exitCode).toBe(1);
+      expect(reviewIssueMessages(missingVersion)).toContain(
+        `requirement ${REQUIREMENT_ID} is missing :CONFIRMED_VERSION:`
+      );
+    });
+
+    it('fails strict validation when an unreferenced requirement record lacks :CONFIRMED_VERSION:', async () => {
+      await writeReviewContractFixture(tempRoot, changeDir);
+      const requirementsPath = path.join(tempRoot, 'tspec', 'requirements', 'requirements.org');
+      const record = await fs.readFile(requirementsPath, 'utf8');
+      await fs.writeFile(
+        requirementsPath,
+        `${record}\n\n* Unreferenced confirmed requirement\n:PROPERTIES:\n:ID: 22222222-2222-4222-8222-222222222222\n:END:\n`
+      );
+
+      const result = await runCLI(
+        ['change', 'validate', 'review-template-check', '--strict', '--json'],
+        { cwd: tempRoot }
+      );
+      expect(result.exitCode).toBe(1);
+      expect(reviewIssueMessages(result)).toContain(
+        'requirement 22222222-2222-4222-8222-222222222222 is missing :CONFIRMED_VERSION:'
+      );
+    });
+
+    it('validates requirement records nested under container headings', async () => {
+      await writeReviewContractFixture(tempRoot, changeDir);
+      const requirementsPath = path.join(tempRoot, 'tspec', 'requirements', 'requirements.org');
+      const record = await fs.readFile(requirementsPath, 'utf8');
+      const container = record.replace(
+        '* Confirmed release authorization',
+        '* Release requirements\n\n** Nested unreferenced requirement'
+      );
+      await fs.writeFile(
+        requirementsPath,
+        `${container.replace(':CONFIRMED_VERSION: req-v1', ':CONFIRMED_VERSION: req-v2')}\n\n** Bad nested requirement\n:PROPERTIES:\n:ID: 33333333-3333-4333-8333-333333333333\n:END:\n`
+      );
+
+      const result = await runCLI(
+        ['change', 'validate', 'review-template-check', '--strict', '--json'],
+        { cwd: tempRoot }
+      );
+      expect(result.exitCode).toBe(1);
+      expect(reviewIssueMessages(result)).toContain(
+        'requirement 33333333-3333-4333-8333-333333333333 is missing :CONFIRMED_VERSION:'
+      );
+      expect(reviewIssueMessages(result)).toContain(
+        'requirement_refs version req-v1 for 11111111-1111-4111-8111-111111111111 does not match current req-v2'
+      );
+    });
+
+    it('fails strict validation when design.org lacks the Approach section', async () => {
+      await writeReviewContractFixture(tempRoot, changeDir);
+      await fs.writeFile(
+        path.join(changeDir, 'design.org'),
+        [
+          '* Context',
+          'Reviewable release authorization.',
+          '',
+          '* Architecture & Module Breakdown',
+          'Validate review fields in the change validator.',
+          '',
+          '* Technical Approach',
+          'Use a shared schema.',
+          '',
+          '* Risks & Boundaries',
+          'None.',
+        ].join('\n')
+      );
+
+      const result = await runCLI(
+        ['change', 'validate', 'review-template-check', '--strict', '--json'],
+        { cwd: tempRoot }
+      );
+      expect(result.exitCode).toBe(1);
+      expect(reviewIssueMessages(result)).toContain(
+        'review_contract is enabled but design.org is missing the required "Approach" section'
+      );
+    });
+
+    it('accepts two Changes that reference the same confirmed requirement', async () => {
+      await writeReviewContractFixture(tempRoot, changeDir);
+      const secondChangeDir = path.join(tempRoot, 'tspec', 'changes', 'review-template-check-2');
+      await fs.mkdir(path.join(secondChangeDir, 'specs', 'release-summary'), { recursive: true });
+      for (const file of [
+        path.join('proposal.org'),
+        path.join('design.org'),
+        path.join('specs', 'release-summary', 'spec.org'),
+      ]) {
+        await fs.copyFile(path.join(changeDir, file), path.join(secondChangeDir, file));
+      }
+      await fs.copyFile(
+        path.join(changeDir, '.openspec.yaml'),
+        path.join(secondChangeDir, '.openspec.yaml')
+      );
+
+      for (const name of ['review-template-check', 'review-template-check-2']) {
+        const result = await runCLI(
+          ['change', 'validate', name, '--strict', '--json'],
+          { cwd: tempRoot }
+        );
+        expect(result.exitCode, result.stdout + result.stderr).toBe(0);
+      }
+    });
+
     it('fails strict validation when a Constraint has no scenario', async () => {
       const specPath = path.join(capacityDir, 'spec.org');
       const spec = await fs.readFile(specPath, 'utf8');
@@ -397,26 +581,31 @@ describe('spec-driven-org human review template guidance', () => {
       );
     });
 
-    it('keeps default instructions output to a short --full pointer', async () => {
+    it('keeps default instructions output to a short --detail pointer', async () => {
       const compact = await runCLI(
         ['instructions', 'proposal', '--change', 'review-template-check', '--json'],
         { cwd: tempRoot }
       );
       expect(compact.exitCode, compact.stdout + compact.stderr).toBe(0);
       const compactJson = JSON.parse(compact.stdout);
-      expect(compactJson.hint).toContain('--full');
-      expect(compactJson.instruction).toBeUndefined();
-      expect(compactJson.template).toBeUndefined();
+      expect(compactJson.hint).toContain('--detail <key>');
+      expect(compactJson.details).toEqual(expect.arrayContaining(['instruction', 'template']));
+      expect(compactJson).not.toHaveProperty('instruction');
+      expect(compactJson).not.toHaveProperty('template');
 
       const expanded = await runCLI(
-        ['instructions', 'proposal', '--change', 'review-template-check', '--full', '--json'],
+        ['instructions', 'proposal', '--change', 'review-template-check', '--detail', 'template', '--json'],
         { cwd: tempRoot }
       );
       expect(expanded.exitCode, expanded.stdout + expanded.stderr).toBe(0);
       const expandedJson = JSON.parse(expanded.stdout);
-      expect(expandedJson.instruction).toContain('Permissions Requested');
-      expect(expandedJson.instruction).toContain('requirement_refs');
-      expect(expandedJson.template).toContain('* Intent');
+      expect(expandedJson.detail.value).toContain('* Intent');
+      const instruction = await runCLI(
+        ['instructions', 'proposal', '--change', 'review-template-check', '--detail', 'instruction', '--json'],
+        { cwd: tempRoot }
+      );
+      expect(JSON.parse(instruction.stdout).detail.value).toContain('Permissions Requested');
+      expect(JSON.parse(instruction.stdout).detail.value).toContain('requirement_refs');
     });
 
     it('still fails strict validation when a template requirement loses its outcome', async () => {

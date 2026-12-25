@@ -1094,13 +1094,13 @@ rules:
         expect(context.graph.getArtifact('tasks')?.requires).toEqual(['specs']);
 
         const designInstructions = generateInstructions(context, 'design', tempDir);
-        expect(designInstructions.instruction).toContain('fsms/<name>.mmd');
-        expect(designInstructions.template).toContain('fsms/<name>.mmd');
+        expect(designInstructions.instruction).toContain('fsms/<slug>.mmd');
+        expect(designInstructions.template).toContain('fsms/<slug>.mmd');
         expect(designInstructions.template).not.toContain('`');
 
         const fsmInstructions = generateInstructions(context, 'fsm', tempDir);
         expect(fsmInstructions.outputPath).toBe('fsms/*.mmd');
-        expect(fsmInstructions.template).toContain('%% tspec-fsm:');
+        expect(fsmInstructions.template).toContain('%% tspec-fsm: mode=full slug=<kebab-id> lifecycle=<terminating|persistent>');
         expect(fsmInstructions.template).toContain('stateDiagram-v2');
         expect(fsmInstructions.template).toMatch(/state\s+"[^"]+"\s+as\s+\w+/);
         expect(fsmInstructions.template).toMatch(/\S+\s+\[[^\]]+\]\s*\/\s*\S+\s*#\s*.+/);

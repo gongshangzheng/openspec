@@ -73,7 +73,7 @@ describe('built-in schema and template contract', () => {
     for (const heading of [
       'Context',
       'Architecture & Module Breakdown',
-      '方案',
+      'Approach',
       'Risks & Boundaries',
     ]) {
       expect(designDoc.section(heading), `design.org is missing "${heading}"`).toBeDefined();

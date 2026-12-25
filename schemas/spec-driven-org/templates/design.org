@@ -5,15 +5,15 @@
 * Context
 # Summarize architectural background, constraints, and scope boundaries from ~proposal.org~.
 # Author ~design.org~ only when human-facing architectural structure or trade-offs need explanation.
-# Keep core state machines and execution-flow abstractions in ~fsms/<name>.mmd~ instead of duplicating them in prose here.
-# Author ~fsms/<name>.mmd~ only when the change involves multi-state transitions, waiting/retry/cancel/reject lifecycles, guard conditions, or concurrent branches; skip it for pure config, copy, styling, or single-step CRUD.
+# Keep core state machines and execution-flow abstractions in ~fsms/<slug>.mmd~ instead of duplicating them in prose here.
+# Author ~fsms/<slug>.mmd~ with ~%% tspec-fsm: mode=<full|delta> slug=<file-name> lifecycle=<terminating|persistent>~ only when the change involves multi-state transitions, waiting/retry/cancel/reject lifecycles, guard conditions, or concurrent branches; skip it for pure config, copy, styling, or single-step CRUD.
 
 * Architecture & Module Breakdown
 # Describe the high-level architecture, module breakdown, concrete file responsibilities, and interfaces.
 
-* 方案
+* Approach
 # Describe the general approach: qualitative, process, or technical decisions, alternatives, and rationale.
 
 * Risks & Boundaries
 # Document known risks, non-goals, operational boundaries, and mitigations.
-# Reference files like ~schemas/spec-driven-org/templates/design.org~, sibling FSMs like ~fsms/<name>.mmd~, commands like ~tspec instructions design --change "<name>" --json~, and source blocks with ~#+BEGIN_SRC org~ and ~#+END_SRC~.
+# Reference files like ~schemas/spec-driven-org/templates/design.org~, sibling FSMs like ~fsms/<slug>.mmd~, commands like ~tspec instructions design --change "<name>" --json~, and source blocks with ~#+BEGIN_SRC org~ and ~#+END_SRC~.

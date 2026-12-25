@@ -18,10 +18,10 @@ import { asStatus } from './shared-output.js';
 import {
   applyFsmDeltaToBaseline,
   discoverChangeFsmFiles,
-  resolveSafeModelTargetPath,
+  resolveSafeFsmPath,
   validateChangeFsmFile,
 } from '../core/models-apply.js';
-import { isValidFsmTarget, parseStateMachineModel } from '../core/model/index.js';
+import { type FsmLifecycle, isValidFsmSlug, parseStateMachineModel } from '../core/model/index.js';
 import { readChangeMetadata, METADATA_FILENAME } from '../utils/change-metadata.js';
 import { syncResolvedChange, type SyncResult } from './sync.js';
 
@@ -30,7 +30,15 @@ const GIT_MAX_BUFFER = 32 * 1024 * 1024;
 const FORBIDDEN_PATH_PREFIXES = ['src/', 'schemas/', 'skills/', 'bin/', 'packages/'];
 const FORBIDDEN_PATHS = new Set(['package.json', 'pnpm-lock.yaml']);
 const CAPABILITY_SEGMENT_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const FSM_TARGET_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+interface FsmCreationRequest {
+  slug: string;
+  lifecycle?: FsmLifecycle;
+}
+
+interface WritableFsmCreationRequest extends FsmCreationRequest {
+  content: string;
+}
 
 export interface ChangeQuickOptions {
   summary?: string;
@@ -159,19 +167,33 @@ function parseCapabilities(values: string[] | undefined): string[] {
   return unique;
 }
 
-function parseFsmNames(values: string[] | undefined): string[] {
-  const unique: string[] = [];
+function parseFsmRequests(values: string[] | undefined): FsmCreationRequest[] {
+  const requests = new Map<string, FsmCreationRequest>();
   for (const raw of values ?? []) {
     const value = raw.trim();
-    if (!FSM_TARGET_PATTERN.test(value) || !isValidFsmTarget(value) || value === 'model') {
+    const separator = value.indexOf('=');
+    const slug = separator < 0 ? value : value.slice(0, separator);
+    const lifecycle = separator < 0 ? undefined : value.slice(separator + 1);
+    if (
+      !isValidFsmSlug(slug) ||
+      slug === 'model' ||
+      (lifecycle !== undefined && lifecycle !== 'terminating' && lifecycle !== 'persistent')
+    ) {
       throw new QuickChangeError(
         'quick_invalid_argument',
-        `Invalid --fsm target '${raw}': use a lowercase kebab-case target without path separators.`
+        `Invalid --fsm request '${raw}': use --fsm <slug> for a baseline FSM or --fsm <slug>=<terminating|persistent> to create one.`
       );
     }
-    if (!unique.includes(value)) unique.push(value);
+    const previous = requests.get(slug);
+    if (previous && previous.lifecycle !== lifecycle) {
+      throw new QuickChangeError(
+        'quick_invalid_argument',
+        `Conflicting lifecycle declarations for FSM '${slug}'.`
+      );
+    }
+    if (!previous) requests.set(slug, { slug, lifecycle });
   }
-  return unique;
+  return [...requests.values()];
 }
 
 function normalizeSummary(summary: string | undefined): string | undefined {
@@ -240,8 +262,8 @@ ${purpose}
 `;
 }
 
-async function readGlobalFsm(fsmsDir: string, target: string): Promise<{ path: string; content: string } | null> {
-  const baselinePath = resolveSafeModelTargetPath(fsmsDir, target);
+async function readGlobalFsm(fsmsDir: string, slug: string): Promise<{ path: string; content: string } | null> {
+  const baselinePath = resolveSafeFsmPath(fsmsDir, slug);
   try {
     const content = await fs.readFile(baselinePath, 'utf-8');
     return { path: baselinePath, content };
@@ -251,12 +273,53 @@ async function readGlobalFsm(fsmsDir: string, target: string): Promise<{ path: s
   }
 }
 
-function minimalFsmSkeleton(target: string): string {
-  return `%% tspec-fsm: mode=full target=${target}
+function minimalFsmSkeleton(slug: string, lifecycle: FsmLifecycle): string {
+  return `%% tspec-fsm: mode=full slug=${slug} lifecycle=${lifecycle}
 stateDiagram-v2
-    [*] --> Initial : init
-    Initial --> [*] : complete
+    [*] --> Running : init
+    Running --> ${lifecycle === 'persistent' ? 'Running : tick' : '[*] : complete'}
 `;
+}
+
+async function prepareFsmCreationRequests(
+  root: ResolvedOpenSpecRoot,
+  fsms: FsmCreationRequest[]
+): Promise<WritableFsmCreationRequest[]> {
+  const fsmsDir = path.join(path.dirname(root.specsDir), 'fsms');
+  return Promise.all(fsms.map(async (request) => {
+    const baseline = await readGlobalFsm(fsmsDir, request.slug);
+    if (baseline === null) {
+      const lifecycle = request.lifecycle;
+      if (lifecycle === undefined) {
+        throw new QuickChangeError(
+          'quick_invalid_argument',
+          `FSM '${request.slug}' does not exist. Declare its lifecycle with --fsm ${request.slug}=<terminating|persistent>.`
+        );
+      }
+      return { ...request, lifecycle, content: minimalFsmSkeleton(request.slug, lifecycle) };
+    }
+
+    const parsed = parseStateMachineModel(baseline.content, { filePath: baseline.path });
+    if (parsed.issues.some((issue) => issue.level === 'ERROR')) {
+      throw new QuickChangeError(
+        'quick_invalid_argument',
+        `Baseline FSM '${request.slug}' is invalid: ${parsed.issues
+          .filter((issue) => issue.level === 'ERROR')
+          .map((issue) => issue.message)
+          .join('; ')}`
+      );
+    }
+    if (
+      request.lifecycle !== undefined &&
+      parsed.model.metadata.lifecycle !== request.lifecycle
+    ) {
+      throw new QuickChangeError(
+        'quick_invalid_argument',
+        `Baseline FSM '${request.slug}' has lifecycle '${parsed.model.metadata.lifecycle}', not '${request.lifecycle}'.`
+      );
+    }
+    return { ...request, content: baseline.content };
+  }));
 }
 
 async function writeCreationArtifacts(
@@ -265,11 +328,11 @@ async function writeCreationArtifacts(
   name: string,
   summary: string | undefined,
   specs: string[],
-  fsms: string[]
+  fsms: WritableFsmCreationRequest[]
 ): Promise<QuickArtifact[]> {
   const artifacts: QuickArtifact[] = [];
   const proposalPath = path.join(changeDir, 'proposal.org');
-  await fs.writeFile(proposalPath, renderProposal(name, summary, specs, fsms), 'utf-8');
+  await fs.writeFile(proposalPath, renderProposal(name, summary, specs, fsms.map(fsm => fsm.slug)), 'utf-8');
   artifacts.push({
     kind: 'proposal',
     path: proposalPath,
@@ -295,15 +358,13 @@ async function writeCreationArtifacts(
     });
   }
 
-  for (const target of fsms) {
-    const fsmPath = path.join(changeDir, 'fsms', `${target}.mmd`);
+  for (const request of fsms) {
+    const fsmPath = path.join(changeDir, 'fsms', `${request.slug}.mmd`);
     await fs.mkdir(path.dirname(fsmPath), { recursive: true });
-    const fsmsDir = path.join(path.dirname(root.specsDir), 'fsms');
-    const baseline = await readGlobalFsm(fsmsDir, target);
-    await fs.writeFile(fsmPath, baseline ? baseline.content : minimalFsmSkeleton(target), 'utf-8');
+    await fs.writeFile(fsmPath, request.content, 'utf-8');
     artifacts.push({
       kind: 'fsm',
-      name: target,
+      name: request.slug,
       path: fsmPath,
       relativePath: toPosix(path.relative(root.path, fsmPath)),
     });
@@ -340,7 +401,7 @@ async function discoverArtifacts(root: ResolvedOpenSpecRoot, changeDir: string):
   for (const fsm of await discoverChangeFsmFiles(changeDir)) {
     artifacts.push({
       kind: 'fsm',
-      name: fsm.target,
+      name: fsm.slug,
       path: fsm.filePath,
       relativePath: toPosix(path.relative(root.path, fsm.filePath)),
     });
@@ -588,7 +649,7 @@ async function inspectFsmsInDiff(
   for (const file of await discoverChangeFsmFiles(changeDir)) {
     let baseline: { path: string; content: string } | null;
     try {
-      baseline = await readGlobalFsm(fsmsDir, file.target);
+      baseline = await readGlobalFsm(fsmsDir, file.slug);
     } catch {
       continue;
     }
@@ -604,7 +665,7 @@ async function inspectFsmsInDiff(
       const applied = applyFsmDeltaToBaseline(
         changeParsed.model,
         baseParsed.model,
-        file.target,
+        file.slug,
         file.relativePath
       );
       if (applied.issues.some((issue) => issue.level === 'ERROR')) continue;
@@ -617,7 +678,7 @@ async function inspectFsmsInDiff(
       addViolation(violations, {
         kind: 'fsm_state_change',
         path: toPosix(path.relative(root.path, file.filePath)),
-        detail: `Change FSM modifies baseline state nodes for '${file.target}': added=[${changes.added.join(', ')}] removed=[${changes.removed.join(', ')}].`,
+        detail: `Change FSM modifies baseline state nodes for '${file.slug}': added=[${changes.added.join(', ')}] removed=[${changes.removed.join(', ')}].`,
       });
     }
   }
@@ -734,7 +795,7 @@ async function validateQuickChange(
     const content = await fs.readFile(file.filePath, 'utf-8');
     const report = await validateChangeFsmFile(content, {
       filePath: file.relativePath,
-      target: file.target,
+      slug: file.slug,
       fsmsDir,
       strict: true,
     });
@@ -805,7 +866,7 @@ async function createQuickChange(
   name: string,
   summary: string | undefined,
   specs: string[],
-  fsms: string[]
+  fsms: FsmCreationRequest[]
 ): Promise<{ change: QuickChangeInfo; artifacts: QuickArtifact[]; skipSpecs: boolean }> {
   const projectConfig = readProjectConfig(root.path);
   const schema = projectConfig?.schema ?? root.defaultSchema;
@@ -829,6 +890,7 @@ async function createQuickChange(
   }
 
   const skipSpecs = specs.length === 0;
+  const writableFsms = await prepareFsmCreationRequests(root, fsms);
   let created = false;
   try {
     await createChange(root.path, name, {
@@ -838,7 +900,7 @@ async function createQuickChange(
       metadata: { quick: true, ...(skipSpecs ? { skip_specs: true } : {}) },
     });
     created = true;
-    const artifacts = await writeCreationArtifacts(root, changeDir, name, summary, specs, fsms);
+    const artifacts = await writeCreationArtifacts(root, changeDir, name, summary, specs, writableFsms);
     return { change: changeInfo(root, name, schema), artifacts, skipSpecs };
   } catch (error) {
     if (created) {
@@ -974,7 +1036,7 @@ export async function changeQuickCommand(
     }
     const summary = normalizeSummary(options.summary);
     const specs = parseCapabilities(options.spec);
-    const fsms = parseFsmNames(options.fsm);
+    const fsms = parseFsmRequests(options.fsm);
     const created = await createQuickChange(root, options, name, summary, specs, fsms);
     change = created.change;
     skipSpecs = created.skipSpecs;

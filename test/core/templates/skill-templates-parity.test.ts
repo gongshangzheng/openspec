@@ -48,22 +48,22 @@ function specDrivenTitles(): Record<string, string> {
 }
 
 const EXPECTED_FUNCTION_HASHES: Record<string, string> = {
-  getOpsxExploreCommandTemplate: '7c5d1a67baeeae3dc2f8b7605653c9e866b9de5c3cfbeefed0de7b1ca630dd16',
-  getOpsxNewCommandTemplate: 'ddc6623e5e4ab77f282dd61b7669fd1be5d8ec8dd896e78d0cf87618259e3e92',
-  getOpsxContinueCommandTemplate: '4926ce85cbb782e5b1f336175acb97fc9ecd07f7ef03687d6cebf377af4edab3',
-  getOpsxApplyCommandTemplate: 'ca1bc3dc2d6a12e42702626562d867b058c6cb1bd85b4bdc36f902f0fb9e01e2',
-  getOpsxFfCommandTemplate: 'c8866eb776b1100ca16b32ec32108690cd823671faa98c2230c9dacab09fa8be',
-  getOpsxSyncCommandTemplate: '2aa33b4e4825bb7f08e91f9a22dcdca3042e2f115637b77fbfbc2d298066bcb2',
+  getOpsxExploreCommandTemplate: '87932aec239c5b2ea17dd337c8184c78e89f29b1f427698c68f1d40e3bd6e89d',
+  getOpsxNewCommandTemplate: '12a3dd3aa8a0d2de1ffbe724d77d3c6a1b86d54e848a3c82229e4c6a5f16adae',
+  getOpsxContinueCommandTemplate: '3c57e4002ccb9a61f1899a4710a7a41e6a7492e783d08923a37a20805b5ad784',
+  getOpsxApplyCommandTemplate: 'f52267384fb7e606915222924210aaa50cfe807da98da439b5eceb3c5a519186',
+  getOpsxFfCommandTemplate: 'bcba018a5dd5c4e1763864f65cf0d432cf0eaaee817d91abcbb89f4116a2cee4',
+  getOpsxSyncCommandTemplate: 'e14df54444bb107244e0168d70f0c5f23560b9a173014ea18bb66ffc01d0e9de',
   getOpsxArchiveCommandTemplate: 'a285ab4b6541a168e2cb8811688146b91708b3e66b2aab1139228bcdbd599a4c',
-  getOpsxOnboardCommandTemplate: '2239a0f3d38f2209d6f02b9482b7564c6cd922324e303c8d156ff073d64d056f',
-  getOpsxBulkArchiveCommandTemplate: '968722b88cc8d8fb3c60f5921cf6b45dee56f114d0ad024b39f4651205429e61',
-  getOpsxVerifyCommandTemplate: '03432f9f12b1093c03c6d1f40dcaad5de00c079a095c5ecc3198e8478fdfdaa6',
-  getOpsxProposeCommandTemplate: 'cfe6a499c6e9cfb8053bae7cbad287151807ed4ad15a4ef2c1cc47d2847f46e3',
-  getOpsxUpdateCommandTemplate: 'ab79eb24d2cb075393157972b2dfcd98e4509ff18222bdf2efe8a0de7692fb27',
+  getOpsxOnboardCommandTemplate: 'fb0e71bb9ef7600201afc45a01d3024b495815053705c53bc9ac88f092535865',
+  getOpsxBulkArchiveCommandTemplate: 'b3c3bb2dda7c8122af19775931fba95fbbba4a8bbf0662125bf2a6a1d69ce8ca',
+  getOpsxVerifyCommandTemplate: '8e04ae52c3f15a24d2d67b424c654a31f9f36cddad3c6f177344b544696dcdec',
+  getOpsxProposeCommandTemplate: 'e871895d647d60e6fdc576193e7aa88be7fcb18911d325684752982f761d4327',
+  getOpsxUpdateCommandTemplate: 'fd4c03a784156585ba2bcb735475144b5058bfb05009916f5c473a92b1fc7c2c',
 };
 
 const EXPECTED_GENERATED_SKILL_CONTENT_HASHES: Record<string, string> = {
-  'tspec': 'd40701e59e371c3386582a1b6271c4d015e0e852aa1e8c762b569620fe6cc43e',
+  'tspec': '6416729ae7fc65803f0744638cdbc3b77ff5f6841d0a04dc89c45ba0158df234',
 };
 
 const GENERATED_SKILL_FACTORIES: Array<[string, () => SkillTemplate]> = [
@@ -118,14 +118,18 @@ describe('skill templates split parity', () => {
       );
       expect(content, variant).toContain(
         '**PAUSE** - Wait for user approval/feedback.\n\n' +
-        'After approval, save to the `resolvedOutputPath` from `tspec instructions tasks --change "<name>" --json`.'
+        'After approval, fetch the tasks output path:\n' +
+        '```bash\n' +
+        'tspec instructions tasks --change "<name>" --detail resolvedOutputPath --json\n' +
+        '```\n' +
+        'Save to the `detail.value` of `resolvedOutputPath`.'
       );
       expect(content, variant).toContain('> "Tasks are saved. Ready to implement?"');
       expect(content, variant).toContain(
         '**PAUSE** - Wait for user to confirm before implementation.'
       );
 
-      const saveAt = content.indexOf('After approval, save to the `resolvedOutputPath`');
+      const saveAt = content.indexOf('After approval, fetch the tasks output path');
       const implementationChoiceAt = content.indexOf('> "Tasks are saved. Ready to implement?"');
       const implementationAt = content.indexOf('## Phase 9: Apply (Implementation)');
       expect(saveAt, variant).toBeGreaterThanOrEqual(0);
@@ -838,8 +842,8 @@ describe('skill templates split parity', () => {
       expect(content, variant).toContain('reuse it and do not\n     fetch the same instructions again');
       expect(content, variant).toContain('Otherwise run that command once now');
       expect(content, variant).toContain('stop before writing any main spec');
-      expect(content, variant).toContain('Do not treat the\n     failure as an absent rule set');
-      expect(content, variant).toContain('valid response with omitted `rules`');
+      expect(content, variant).toContain('Do not\n     treat the failure as an absent rule set');
+      expect(content, variant).toContain('A valid detail response with an omitted or undefined `detail.value`');
       expect(content, variant).toContain('Artifact rules are not operation guidance');
       expect(content, variant).toContain('without copying it verbatim');
     }
@@ -853,8 +857,10 @@ describe('skill templates split parity', () => {
     for (const [variant, content] of variants) {
       expect(content, variant).toContain('archive inputs once for the selected root');
       expect(content, variant).toContain(
-        'tspec instructions archive --change "<selected-change>" --json'
+        'tspec instructions archive --change "<selected-change>"'
       );
+      expect(content, variant).toContain('--detail context');
+      expect(content, variant).toContain('--detail operationGuidance');
       // Same rule as the single-change skill: a missing archive-inputs command
       // must not take down a whole batch.
       expect(content, variant).toContain('advisory and optional');
@@ -880,11 +886,9 @@ describe('skill templates split parity', () => {
       expect(content, variant).toContain(
         'sync must reuse it without fetching instructions again'
       );
+      expect(content, variant).toContain('Treat the `context` detail value\n   as a required prompt-level input across the batch');
       expect(content, variant).toContain(
-        'Treat\n   `context` as a required prompt-level input across the batch'
-      );
-      expect(content, variant).toContain(
-        'Treat\n   `operationGuidance` as optional additive advice'
+        'Treat the\n   `operationGuidance` detail value as optional additive advice'
       );
       expect(content, variant).toContain('read and consider every');
       expect(content, variant).toContain('report the conflict and preserve the controlling');

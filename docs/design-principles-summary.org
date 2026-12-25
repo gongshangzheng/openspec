@@ -13,7 +13,7 @@
 
 - 目标：人只审阅意图、范围、权限请求与验收结果；Agent 完成调研、起草、实现与验证，机器检查结构、版本、引用与运行时授权。
 - 当前：Proposal 解析只要求 ~Why~ 与 ~What Changes~；Spec 校验只要求 ~Purpose~、需求与带触发和结果的场景；~decisions.yaml~ 尚无版本哈希与声明者字段；推理实体与关系尚未实现；~next~ 尚无授权缺口、版本过期与推理链优先级；归档尚无版本确认检查。
-- 已落地：Design 模板与相关指引的方案章节统一使用 ~方案~；Proposal 的 ~Intent~、~Scope~、~Permissions Requested~、~Acceptance~ 与 Spec 的 ~Constraint:~ 块、~:KNOWN_INFORMATION:~、~:AUTHORIZATION_NEEDS:~、~:ACCEPTANCE:~ 抽屉仅在 Change 设置 ~review_contract: true~ 时要求，普通 Change 保留模板注释；对应解析、版本确认与归档机器门禁仍属后续实现。
+- 已落地：Design 模板与相关指引的方案章节统一使用 ~Approach~；Proposal 的 ~Intent~、~Scope~、~Permissions Requested~、~Acceptance~ 与 Spec 的 ~Constraint:~ 块、~:KNOWN_INFORMATION:~、~:AUTHORIZATION_NEEDS:~、~:ACCEPTANCE:~ 抽屉仅在 Change 设置 ~review_contract: true~ 时要求，普通 Change 保留模板注释；对应解析、版本确认与归档机器门禁仍属后续实现。
 - 当前：Skill 文本真源在 ~src/core/templates/skill-templates.ts~，生成的 ~skills/tspec/SKILL.md~ 受 parity 测试约束；安装副本需由 ~tspec init~ 或 ~tspec update~ 刷新。
 
 * 实体与状态机基础
@@ -52,7 +52,7 @@
 - 需求澄清先于 Change，需求生命周期可以长于单个 Change。一次澄清可以形成 0、1 或多个 Change；长期意图与已确认约束留在需求侧，每个 Change 只引用对应版本并声明自身范围、权限需求与验收。
 - 当前草案用项目级需求记录的 ~:ID:~ 与 ~:CONFIRMED_VERSION:~，以及 Change 元数据的 ~requirement_refs~ 表达引用；需求正文供 Agent 阅读，机器只校验标识、版本与引用匹配。
 - Proposal 是人审阅意图、范围、权限请求与验收的入口；Spec 是正式行为契约，结构化表达需求、约束、已知信息、授权需求与验收；执行读取已批准的 Spec 场景与有效 delta，Proposal 只补充背景。
-- Design 是面向审阅者的方案文档，承载方案的章节统一使用“方案”，允许质性、流程性与技术性变更使用同一结构。Design 不承担范围授权或行为契约。
+- Design 是面向审阅者的方案文档，承载方案的章节统一使用 ~Approach~，允许质性、流程性与技术性变更使用同一结构。Design 不承担范围授权或行为契约。
 - Tasks 与 FSM 由机器规划与校验；任务 FSM 只表达进度，不承载科学论证或授权状态。
 
 * 版本确认、授权与中断

@@ -241,12 +241,12 @@ export interface ArchiveResult {
   specsUpdated: boolean;
   totals?: { added: number; modified: number; removed: number; renamed: number };
   modelPromoted?: {
-    target: string;
+    slug: string;
     path: string;
     updated: boolean;
   };
   fsmsPromoted?: Array<{
-    target: string;
+    slug: string;
     path: string;
     updated: boolean;
   }>;
@@ -301,7 +301,7 @@ async function validateChangeModelForArchive(
     const content = await fs.readFile(file.filePath, 'utf-8');
     const report = await validateChangeFsmFile(content, {
       filePath: file.relativePath,
-      target: file.target,
+      slug: file.slug,
       fsmsDir,
       strict: false,
     });
@@ -2711,7 +2711,7 @@ export class ArchiveCommand {
             await finalizeRetirementBackups(specSnapshots, mainSpecsDir);
             if (fsmTxs.length > 0) {
               fsmsPromoted = fsmTxs.map((fsmTx) => ({
-                target: fsmTx.plan.target,
+                slug: fsmTx.plan.slug,
                 path: fsmTx.plan.targetPath,
                 updated: fsmTx.plan.exists,
               }));
@@ -2803,7 +2803,7 @@ export class ArchiveCommand {
           changeArchived = true;
           if (fsmTxs.length > 0) {
             fsmsPromoted = fsmTxs.map((fsmTx) => ({
-              target: fsmTx.plan.target,
+              slug: fsmTx.plan.slug,
               path: fsmTx.plan.targetPath,
               updated: fsmTx.plan.exists,
             }));

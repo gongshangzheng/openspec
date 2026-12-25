@@ -8,7 +8,7 @@ import {
   checkStateMachineModel,
   checkStateMachineModelFile,
   isLegacyModelPath,
-  isValidFsmTarget,
+  isValidFsmSlug,
   parseStateMachineModel,
   resolveFsmPath,
 } from '../../src/core/model/index.js';
@@ -17,7 +17,7 @@ import {
   checkFsmDeltaEntries,
 } from '../../src/core/model/state-machine-checker.js';
 
-describe('fsms/<name>.mmd state machine parser and checker', () => {
+describe('fsms/<slug>.mmd state machine parser and checker', () => {
   let tempDir: string;
 
   beforeEach(async () => {
@@ -32,7 +32,7 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
     it('passes strict validation for a complete lifecycle state machine with 4-part labels', async () => {
       const modelPath = path.join(tempDir, 'change-lifecycle.mmd');
       const content = [
-        '%% tspec-fsm: mode=full target=change-lifecycle',
+        '%% tspec-fsm: mode=full slug=change-lifecycle lifecycle=terminating',
         'stateDiagram-v2',
         '    [*] --> Proposed : new_change [valid_kebab_id] / create_change_dir # 仅写入基础目录与元数据',
         '    Proposed --> Specified : author_specs [has_delta_or_skip_specs] / write_spec_deltas # 必需层：外部契约',
@@ -52,8 +52,8 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
       expect(result.summary).toEqual({ errors: 0, warnings: 0, info: 0 });
       expect(result.model.metadata).toEqual({
         mode: 'full',
-        scope: 'persistent',
-        target: 'change-lifecycle',
+        slug: 'change-lifecycle',
+        lifecycle: 'terminating',
         line: 1,
         explicit: true,
       });
@@ -71,7 +71,7 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
 
     it('parses all optional combinations of event [guard] / effect # note and CRLF/BOM', () => {
       const content =
-        '\uFEFFstateDiagram-v2\r\n' +
+        '\uFEFF%% tspec-fsm: mode=full slug=crlf lifecycle=terminating\r\nstateDiagram-v2\r\n' +
         '    [*] --> A\r\n' +
         '    A --> B : start\r\n' +
         '    B --> C : check [ratio / base > 1 && (ok || force)]\r\n' +
@@ -89,46 +89,46 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
       expect(result.model.transitions[0]).toEqual({
         from: '[*]',
         to: 'A',
-        line: 2,
+        line: 3,
       });
       expect(result.model.transitions[1]).toEqual({
         from: 'A',
         to: 'B',
         rawLabel: 'start',
         event: 'start',
-        line: 3,
+        line: 4,
       });
       expect(result.model.transitions[2]).toMatchObject({
         event: 'check',
         guard: 'ratio / base > 1 && (ok || force)',
-        line: 4,
+        line: 5,
       });
       expect(result.model.transitions[2].effect).toBeUndefined();
       expect(result.model.transitions[2].note).toBeUndefined();
       expect(result.model.transitions[3]).toMatchObject({
         event: 'proceed',
         effect: 'emit_log',
-        line: 5,
+        line: 6,
       });
       expect(result.model.transitions[3].guard).toBeUndefined();
       expect(result.model.transitions[4]).toMatchObject({
         guard: 'auto_ready',
         effect: 'run_hook',
         note: '自动跳转',
-        line: 6,
+        line: 7,
       });
       expect(result.model.transitions[4].event).toBeUndefined();
       expect(result.model.transitions[5]).toMatchObject({
         effect: 'cleanup_only',
         note: '仅副作用',
-        line: 7,
+        line: 8,
       });
       expect(result.model.transitions[5].event).toBeUndefined();
       expect(result.model.transitions[5].guard).toBeUndefined();
       expect(result.model.transitions[6]).toMatchObject({
         event: 'finish',
         note: '仅事件与备注',
-        line: 8,
+        line: 9,
       });
       expect(result.model.transitions[6].guard).toBeUndefined();
       expect(result.model.transitions[6].effect).toBeUndefined();
@@ -136,6 +136,7 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
 
     it('keeps validation unchanged when only # notes, %% comments, or note descriptions change', () => {
       const base = [
+        '%% tspec-fsm: mode=full slug=sample lifecycle=terminating',
         'stateDiagram-v2',
         '    state "等待" as Idle',
         '    state "完成" as Done',
@@ -146,6 +147,7 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
 
       const edited = [
         '%% 新增顶部注释',
+        '%% tspec-fsm: mode=full slug=sample lifecycle=terminating',
         'stateDiagram-v2',
         '    %% 内部注释 [未闭合括号不会报错',
         '    state "等待" as Idle',
@@ -170,6 +172,7 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
   describe('node ID/label separation and native Mermaid notes', () => {
     it('parses both `state "标题" as ID` and `ID : 标题` into { id, label } and extracts note descriptions', () => {
       const content = [
+        '%% tspec-fsm: mode=full slug=sample lifecycle=terminating',
         'stateDiagram-v2',
         '    state "待提案" as Proposed',
         '    Specified : 规格已定',
@@ -207,6 +210,7 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
 
     it('updates implicit node label when label declaration appears after transitions', () => {
       const content = [
+        '%% tspec-fsm: mode=full slug=sample lifecycle=terminating',
         'stateDiagram-v2',
         '    [*] --> Review : submit',
         '    Review --> [*] : approve',
@@ -225,6 +229,7 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
 
     it('reports ERROR for unclosed note blocks or notes targeting unknown states', () => {
       const unclosed = [
+        '%% tspec-fsm: mode=full slug=unclosed-note lifecycle=terminating',
         'stateDiagram-v2',
         '    [*] --> Ready',
         '    Ready --> [*]',
@@ -240,11 +245,12 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
         expect.objectContaining({
           level: 'ERROR',
           path: path.join(tempDir, 'unclosed-note.mmd'),
-          line: 4,
+          line: 5,
         }),
       );
 
       const unknownTarget = [
+        '%% tspec-fsm: mode=full slug=unknown-note lifecycle=terminating',
         'stateDiagram-v2',
         '    [*] --> Ready',
         '    Ready --> [*]',
@@ -261,7 +267,7 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
         expect.objectContaining({
           level: 'ERROR',
           path: path.join(tempDir, 'unknown-note.mmd'),
-          line: 4,
+          line: 5,
         }),
       );
     });
@@ -271,6 +277,7 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
     it('rejects empty [], unclosed [guard, multiple guards, unbalanced parens, and control chars', () => {
       const modelPath = path.join(tempDir, 'bad-guards.mmd');
       const content = [
+        '%% tspec-fsm: mode=full slug=bad-guards lifecycle=terminating',
         'stateDiagram-v2',
         '    [*] --> A : start [] / init',
         '    A --> B : step [unclosed / run',
@@ -288,12 +295,12 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
         .map((issue) => ({ path: issue.path, line: issue.line }));
 
       expect(errorLines).toEqual([
-        { path: modelPath, line: 2 },
         { path: modelPath, line: 3 },
         { path: modelPath, line: 4 },
         { path: modelPath, line: 5 },
         { path: modelPath, line: 6 },
         { path: modelPath, line: 7 },
+        { path: modelPath, line: 8 },
       ]);
     });
 
@@ -313,9 +320,29 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
   });
 
   describe('structural graph checks (reachability, initial transition, deadlock, duplicates, composites)', () => {
+    it('rejects disconnected machines but allows multiple entries into one machine', () => {
+      const content = [
+        '%% tspec-fsm: mode=full slug=order-flow lifecycle=persistent',
+        'stateDiagram-v2',
+        '    [*] --> Ready',
+        '    [*] --> Waiting',
+        '    Ready --> Ready : tick',
+        '    Waiting --> Waiting : poll',
+      ].join('\n');
+      const separate = checkStateMachineModel(content, { strict: true });
+      expect(separate.valid).toBe(false);
+      expect(separate.issues).toContainEqual(expect.objectContaining({
+        level: 'ERROR', line: 4, message: expect.stringMatching(/disconnected/i),
+      }));
+      const joined = checkStateMachineModel(`${content}\n    Waiting --> Ready : resume`, { strict: true });
+      expect(joined.issues).toEqual([]);
+      expect(joined.valid).toBe(true);
+    });
+
     it('reports ERROR when initial [*] transition is missing', () => {
       const modelPath = path.join(tempDir, 'no-initial.mmd');
       const content = [
+        '%% tspec-fsm: mode=full slug=no-initial lifecycle=terminating',
         'stateDiagram-v2',
         '    A --> B : move',
         '    B --> [*]',
@@ -336,6 +363,7 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
     it('reports ERROR naming unreachable isolated states with their declaration line', () => {
       const modelPath = path.join(tempDir, 'unreachable.mmd');
       const content = [
+        '%% tspec-fsm: mode=full slug=unreachable lifecycle=terminating',
         'stateDiagram-v2',
         '    [*] --> Start : go',
         '    Start --> [*] : stop',
@@ -351,17 +379,17 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
         expect.arrayContaining([
           expect.objectContaining({
             path: modelPath,
-            line: 4,
+            line: 5,
             message: expect.stringContaining('Orphan'),
           }),
           expect.objectContaining({
             path: modelPath,
-            line: 5,
+            line: 6,
             message: expect.stringContaining('GhostA'),
           }),
           expect.objectContaining({
             path: modelPath,
-            line: 5,
+            line: 6,
             message: expect.stringContaining('GhostB'),
           }),
         ]),
@@ -371,6 +399,7 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
     it('reports ERROR for deadlock non-terminal states without outgoing transitions', () => {
       const modelPath = path.join(tempDir, 'deadlock.mmd');
       const content = [
+        '%% tspec-fsm: mode=full slug=deadlock lifecycle=terminating',
         'stateDiagram-v2',
         '    [*] --> Active : start',
         '    Active --> Stuck : fail',
@@ -393,6 +422,7 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
     it('reports ERROR for pure cycles that cannot reach a terminal state', () => {
       const modelPath = path.join(tempDir, 'cycle.mmd');
       const content = [
+        '%% tspec-fsm: mode=full slug=cycle lifecycle=terminating',
         'stateDiagram-v2',
         '    [*] --> A : start',
         '    A --> B : step',
@@ -407,12 +437,12 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
         expect.arrayContaining([
           expect.objectContaining({
             path: modelPath,
-            line: 2,
+            line: 3,
             message: expect.stringContaining('Non-terminating state "A"'),
           }),
           expect.objectContaining({
             path: modelPath,
-            line: 3,
+            line: 4,
             message: expect.stringContaining('Non-terminating state "B"'),
           }),
         ])
@@ -422,6 +452,7 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
     it('reports ERROR when an unguarded transition shadows a guarded transition for the same state and event', () => {
       const modelPath = path.join(tempDir, 'ambiguous-event.mmd');
       const content = [
+        '%% tspec-fsm: mode=full slug=ambiguous-event lifecycle=terminating',
         'stateDiagram-v2',
         '    [*] --> Open : init',
         '    Open --> Done : resolve',
@@ -437,7 +468,7 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
         expect.objectContaining({
           level: 'ERROR',
           path: modelPath,
-          line: 4,
+          line: 5,
           message: expect.stringContaining('same state and event "resolve"'),
         })
       );
@@ -446,6 +477,7 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
     it('reports ERROR for duplicate competing labeled transitions sharing (from, event, guard)', () => {
       const modelPath = path.join(tempDir, 'duplicate.mmd');
       const content = [
+        '%% tspec-fsm: mode=full slug=duplicate lifecycle=terminating',
         'stateDiagram-v2',
         '    [*] --> A : init',
         '    A --> B : retry [allowed] / first_effect # 备注1',
@@ -460,7 +492,7 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
         expect.objectContaining({
           level: 'ERROR',
           path: modelPath,
-          line: 4,
+          line: 5,
           message: expect.stringContaining('Duplicate competing transition'),
         }),
       );
@@ -469,6 +501,7 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
     it('reports WARNING for duplicate unlabeled transitions', () => {
       const modelPath = path.join(tempDir, 'duplicate-unlabeled.mmd');
       const content = [
+        '%% tspec-fsm: mode=full slug=duplicate-unlabeled lifecycle=terminating',
         'stateDiagram-v2',
         '    [*] --> A',
         '    A --> B',
@@ -482,7 +515,7 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
         expect.objectContaining({
           level: 'WARNING',
           path: modelPath,
-          line: 4,
+          line: 5,
         }),
       );
     });
@@ -490,6 +523,7 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
     it('reports ERROR for non-deterministic labeled transitions targeting different states', () => {
       const modelPath = path.join(tempDir, 'nondeterministic.mmd');
       const content = [
+        '%% tspec-fsm: mode=full slug=nondeterministic lifecycle=terminating',
         'stateDiagram-v2',
         '    [*] --> Open : init',
         '    Open --> Done : go [ready]',
@@ -505,7 +539,7 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
         expect.objectContaining({
           level: 'ERROR',
           path: modelPath,
-          line: 4,
+          line: 5,
           message: expect.stringContaining('Non-deterministic transition'),
         }),
       );
@@ -514,6 +548,7 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
     it('reports WARNING (non-blocking) for parallel transitions sharing (from, to) with distinct events or guards', () => {
       const modelPath = path.join(tempDir, 'parallel.mmd');
       const content = [
+        '%% tspec-fsm: mode=full slug=parallel lifecycle=terminating',
         'stateDiagram-v2',
         '    [*] --> Executing : start',
         '    Executing --> Archived : request_archive [model_persistent] / promote',
@@ -530,13 +565,13 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
           expect.objectContaining({
             level: 'WARNING',
             path: modelPath,
-            line: 4,
+            line: 5,
             message: expect.stringContaining('Parallel transition'),
           }),
           expect.objectContaining({
             level: 'WARNING',
             path: modelPath,
-            line: 5,
+            line: 6,
             message: expect.stringContaining('Parallel transition'),
           }),
         ]),
@@ -549,6 +584,7 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
 
     it('allows same event with distinct guards and unlabeled fan-out transitions', () => {
       const guarded = [
+        '%% tspec-fsm: mode=full slug=sample lifecycle=terminating',
         'stateDiagram-v2',
         '    [*] --> Open',
         '    Open --> Done : resolve [ok]',
@@ -559,6 +595,7 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
       expect(checkStateMachineModel(guarded, { strict: true }).valid).toBe(true);
 
       const unlabeled = [
+        '%% tspec-fsm: mode=full slug=sample lifecycle=terminating',
         'stateDiagram-v2',
         '    [*] --> Open',
         '    Open --> BranchA',
@@ -571,6 +608,7 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
 
     it('supports simple composite state blocks and checks inner reachability', () => {
       const validComposite = [
+        '%% tspec-fsm: mode=full slug=sample lifecycle=terminating',
         'stateDiagram-v2',
         '    [*] --> Active : boot',
         '    state "运行中" as Active {',
@@ -593,6 +631,7 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
       );
 
       const unclosedComposite = [
+        '%% tspec-fsm: mode=full slug=sample lifecycle=terminating',
         'stateDiagram-v2',
         '    [*] --> Active',
         '    state Active {',
@@ -603,13 +642,13 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
       const unclosedResult = checkStateMachineModel(unclosedComposite);
       expect(unclosedResult.valid).toBe(false);
       expect(unclosedResult.issues).toContainEqual(
-        expect.objectContaining({ level: 'ERROR', line: 3 }),
+        expect.objectContaining({ level: 'ERROR', line: 4 }),
       );
     });
   });
 
   describe('tspec-fsm header metadata, legacy rejection, and cross-platform path containment', () => {
-    it('defaults to full ephemeral mode when metadata header is omitted', () => {
+    it('requires mode, slug, and lifecycle before the diagram', () => {
       const content = [
         'stateDiagram-v2',
         '    [*] --> Ready : start',
@@ -617,12 +656,139 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
       ].join('\n');
 
       const result = checkStateMachineModel(content, { strict: true });
-      expect(result.valid).toBe(true);
-      expect(result.model.metadata).toEqual({
+      expect(result.valid).toBe(false);
+      expect(result.issues).toContainEqual(
+        expect.objectContaining({
+          level: 'ERROR',
+          line: 1,
+          message: expect.stringMatching(/header.*mode.*slug.*lifecycle/i),
+        }),
+      );
+    });
+
+    it('rejects the old target header and any missing required field', () => {
+      const bodies = [
+        '%% tspec-fsm: mode=full slug=order-flow lifecycle=terminating target=order-flow',
+        '%% tspec-fsm: mode=full slug=order-flow',
+        '%% tspec-fsm: mode=full lifecycle=terminating',
+        '%% tspec-fsm: slug=order-flow lifecycle=terminating',
+        '%% tspec-fsm: mode=full slug=order-flow lifecycle=optional',
+      ];
+
+      for (const header of bodies) {
+        const result = checkStateMachineModel(
+          [header, 'stateDiagram-v2', '    [*] --> Ready', '    Ready --> [*]'].join('\n'),
+          { filePath: 'fsms/order-flow.mmd' },
+        );
+        expect(result.valid).toBe(false);
+        expect(result.issues[0]).toMatchObject({ level: 'ERROR', line: 1 });
+        if (header.includes('target=')) {
+          expect(result.issues[0].message).toMatch(/target.*no longer supported/i);
+        } else {
+          expect(result.issues[0].message).toMatch(/Missing|Invalid/);
+        }
+      }
+    });
+
+    it('rejects a slug that differs from the file basename', () => {
+      const result = checkStateMachineModel(
+        [
+          '%% tspec-fsm: mode=full slug=other-flow lifecycle=terminating',
+          'stateDiagram-v2',
+          '    [*] --> Ready',
+          '    Ready --> [*]',
+        ].join('\n'),
+        { filePath: 'fsms/order-flow.mmd' },
+      );
+
+      expect(result.valid).toBe(false);
+      expect(result.issues).toContainEqual(
+        expect.objectContaining({
+          level: 'ERROR',
+          line: 1,
+          message: expect.stringMatching(/slug "other-flow".*"order-flow"/i),
+        }),
+      );
+    });
+
+    it('applies terminal reachability only to terminating machines', () => {
+      const body = [
+        'stateDiagram-v2',
+        '    [*] --> Running : start',
+        '    Running --> Running : tick',
+      ].join('\n');
+
+      const persistent = checkStateMachineModel(
+        ['%% tspec-fsm: mode=full slug=order-flow lifecycle=persistent', body].join('\n'),
+        { filePath: 'fsms/order-flow.mmd', strict: true },
+      );
+      expect(persistent.valid).toBe(true);
+      expect(persistent.model.metadata).toEqual({
         mode: 'full',
-        scope: 'ephemeral',
-        explicit: false,
+        slug: 'order-flow',
+        lifecycle: 'persistent',
+        line: 1,
+        explicit: true,
       });
+
+      const terminating = checkStateMachineModel(
+        ['%% tspec-fsm: mode=full slug=order-flow lifecycle=terminating', body].join('\n'),
+        { filePath: 'fsms/order-flow.mmd', strict: true },
+      );
+      expect(terminating.valid).toBe(false);
+      expect(terminating.issues).toContainEqual(
+        expect.objectContaining({
+          level: 'ERROR',
+          message: expect.stringMatching(/cannot reach a terminal/i),
+        }),
+      );
+    });
+
+    it('checks unreachable states, deadlocks, and ambiguity even for persistent machines', () => {
+      const cases = [
+        {
+          body: [
+            '    [*] --> Running : start',
+            '    Isolated : unused',
+            '    Running --> [*] : stop',
+          ],
+          message: /Unreachable isolated state "Isolated"/,
+        },
+        {
+          body: [
+            '    [*] --> Running : start',
+            '    Stopped : stuck',
+            '    Running --> Stopped : stop',
+            '    Running --> [*] : terminate',
+          ],
+          message: /Deadlock non-terminal state "Stopped"/,
+        },
+        {
+          body: [
+            '    [*] --> Running : start',
+            '    Running --> Paused : tick',
+            '    Running --> Stopped : tick',
+            '    Paused --> [*] : resume',
+            '    Stopped --> [*] : finish',
+          ],
+          message: /Non-deterministic transition/,
+        },
+      ];
+
+      for (const { body, message } of cases) {
+        const result = checkStateMachineModel(
+          [
+            '%% tspec-fsm: mode=full slug=order-flow lifecycle=persistent',
+            'stateDiagram-v2',
+            ...body,
+          ].join('\n'),
+          { filePath: 'fsms/order-flow.mmd', strict: true },
+        );
+        expect(result.valid).toBe(false);
+        expect(result.issues).toContainEqual(
+          expect.objectContaining({ level: 'ERROR', message: expect.stringMatching(message) }),
+        );
+      }
     });
 
     it('rejects legacy %% openspec-model header, models/ directory, and model.mmd filename', () => {
@@ -654,18 +820,18 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
       expect(legacyDirParsed.issues[0]).toMatchObject({ level: 'ERROR' });
     });
 
-    it('rejects delta mode without target and invalid/traversal targets', () => {
-      const missingTarget = [
-        '%% tspec-fsm: mode=delta',
+    it('rejects delta mode without a slug and invalid/traversal slugs', () => {
+      const missingSlug = [
+        '%% tspec-fsm: mode=delta lifecycle=terminating',
         'stateDiagram-v2',
         '%% ADDED',
         '    state Ready',
       ].join('\n');
-      const missingRes = checkStateMachineModel(missingTarget);
+      const missingRes = checkStateMachineModel(missingSlug);
       expect(missingRes.valid).toBe(false);
       expect(missingRes.issues[0]).toMatchObject({ level: 'ERROR', line: 1 });
 
-      for (const badTarget of [
+      for (const badSlug of [
         '../escape',
         '..\\escape',
         'nested/model',
@@ -675,9 +841,9 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
         'bad_underscore',
         'model.mmd',
       ]) {
-        expect(isValidFsmTarget(badTarget)).toBe(false);
+        expect(isValidFsmSlug(badSlug)).toBe(false);
         const content = [
-          `%% tspec-fsm: mode=full target=${badTarget}`,
+          `%% tspec-fsm: mode=full slug=${badSlug} lifecycle=terminating`,
           'stateDiagram-v2',
           '    [*] --> Ready',
           '    Ready --> [*]',
@@ -688,7 +854,7 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
       }
     });
 
-    it('enforces target containment on both native paths and Windows backslash/drive paths', async () => {
+    it('enforces slug containment on both native paths and Windows backslash/drive paths', async () => {
       const fsmsDir = path.join(tempDir, 'tspec', 'fsms');
       await fs.mkdir(fsmsDir, { recursive: true });
 
@@ -715,7 +881,7 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
       expect(() => resolveFsmPath(fsmsDir, 'linked-escape')).toThrow();
 
       const symlinkModel = [
-        '%% tspec-fsm: mode=full target=linked-escape',
+        '%% tspec-fsm: mode=full slug=linked-escape lifecycle=terminating',
         'stateDiagram-v2',
         '    [*] --> Ready',
         '    Ready --> [*]',
@@ -735,7 +901,7 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
 
   describe('declarative FSM delta set validation', () => {
     const baseContent = [
-      '%% tspec-fsm: mode=full target=order-flow',
+      '%% tspec-fsm: mode=full slug=order-flow lifecycle=terminating',
       'stateDiagram-v2',
       '    [*] --> Draft : create',
       '    Draft --> Active : submit [valid] / lock',
@@ -744,7 +910,7 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
 
     it('accepts valid ADDED/MODIFIED/REMOVED delta entries against a baseline', () => {
       const delta = [
-        '%% tspec-fsm: mode=delta target=order-flow',
+        '%% tspec-fsm: mode=delta slug=order-flow lifecycle=terminating',
         'stateDiagram-v2',
         '%% ADDED',
         '    state Reviewing',
@@ -761,6 +927,8 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
       });
       expect(report.valid).toBe(true);
       expect(report.issues).toEqual([]);
+      expect(checkFsmDeltaContent(delta, { baseContent }).issues).toEqual([]);
+      expect(checkStateMachineModel(delta, { baseContent }).issues).toEqual([]);
     });
 
     it('rejects duplicate targets, cancelling ADDED/REMOVED, ADDED conflicts, and missing MODIFIED/REMOVED targets', () => {
@@ -776,7 +944,7 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
         ],
         {
           filePath: 'fsms/order-flow.mmd',
-          baseModel: parseStateMachineModel(baseContent, { filePath: 'base.mmd' }).model,
+          baseModel: parseStateMachineModel(baseContent, { filePath: 'order-flow.mmd' }).model,
         },
       );
 
@@ -789,7 +957,7 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
 
     it('rejects delta entries placed outside %% ADDED/MODIFIED/REMOVED headers', () => {
       const delta = [
-        '%% tspec-fsm: mode=delta target=order-flow',
+        '%% tspec-fsm: mode=delta slug=order-flow lifecycle=terminating',
         'stateDiagram-v2',
         '    Draft --> Review : submit',
         '%% ADDED',
@@ -829,8 +997,8 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
         '    Idle --> [*] : shutdown',
       ].join('\n');
 
-      await fs.writeFile(authPath, sharedBody, 'utf-8');
-      await fs.writeFile(syncPath, sharedBody, 'utf-8');
+      await fs.writeFile(authPath, `%% tspec-fsm: mode=full slug=auth-flow lifecycle=terminating\n${sharedBody}`, 'utf-8');
+      await fs.writeFile(syncPath, `%% tspec-fsm: mode=full slug=sync-flow lifecycle=terminating\n${sharedBody}`, 'utf-8');
 
       const authResult = await checkStateMachineModelFile(authPath, { strict: true });
       const syncResult = await checkStateMachineModelFile(syncPath, { strict: true });
@@ -849,7 +1017,7 @@ describe('fsms/<name>.mmd state machine parser and checker', () => {
       const modelPath = path.join(fsmsDir, 'sample-flow.mmd');
       await fs.writeFile(
         modelPath,
-        'stateDiagram-v2\n    [*] --> Ready\n    Ready --> [*]\n',
+        '%% tspec-fsm: mode=full slug=sample-flow lifecycle=terminating\nstateDiagram-v2\n    [*] --> Ready\n    Ready --> [*]\n',
         'utf-8',
       );
 

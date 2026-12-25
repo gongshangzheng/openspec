@@ -5,11 +5,13 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { existsSync, promises as fs } from 'fs';
 import type { ArchiveOptions } from '../core/archive.js';
+import type { FsmListOptions, FsmShowOptions } from '../commands/fsm.js';
 import { registerSpecCommand } from './commands/spec.js';
 import { registerChangeCommand } from './commands/change.js';
 import { registerConfigCommand } from './commands/config.js';
 import { registerSchemaCommand } from './commands/schema.js';
 import { registerDoctorCommand } from './commands/doctor.js';
+import { registerInstructionCommand } from './commands/instructions.js';
 import { registerTaskCommand } from './commands/task.js';
 import { registerGraphCommand } from './commands/graph.js';
 import {
@@ -18,10 +20,8 @@ import {
   registerRootScopedCwdOptions,
 } from './commands/root-option.js';
 import { DEFAULT_SCHEMA } from '../commands/workflow/default-schema.js';
-import { WORKFLOW_ROLES } from '../commands/workflow/role-contract.js';
 import type {
   StatusOptions,
-  InstructionsOptions,
   TemplatesOptions,
   SchemasOptions,
   NewChangeOptions,
@@ -466,9 +466,10 @@ const fsmCmd = program
 fsmCmd
   .command('list')
   .description('List all state machines under fsms/')
+  .option('--change <id>', 'Read only the FSMs in this change')
   .option('--json', 'Output as JSON')
   .option('--store <id>', STORE_OPTION_DESCRIPTION)
-  .action(async (options: { json?: boolean; store?: string }) => {
+  .action(async (options: FsmListOptions) => {
     try {
       const { fsmListCommand } = await import('../commands/fsm.js');
       await fsmListCommand(options);
@@ -479,17 +480,18 @@ fsmCmd
   });
 
 fsmCmd
-  .command('show <name>')
+  .command('show <slug>')
   .description('Display a state machine and optionally filter by state or event')
+  .option('--change <id>', 'Read only the FSM in this change')
   .option('--state <id>', 'Filter transitions and state info by state ID')
   .option('--event <name>', 'Filter transitions and referenced states by event name')
   .option('--full', 'Expand all transition edges')
   .option('--json', 'Output as JSON')
   .option('--store <id>', STORE_OPTION_DESCRIPTION)
-  .action(async (name: string, options: { state?: string; event?: string; full?: boolean; json?: boolean; store?: string }) => {
+  .action(async (slug: string, options: FsmShowOptions) => {
     try {
       const { fsmShowCommand } = await import('../commands/fsm.js');
-      await fsmShowCommand(name, options);
+      await fsmShowCommand(slug, options);
     } catch (error) {
       await failWithError(error, { enabled: options.json, fallbackCode: 'fsm_error' });
       process.exitCode = 1;
@@ -531,41 +533,7 @@ program
     }
   });
 
-// Instructions command
-program
-  .command('instructions [artifact]')
-  .description('Output enriched instructions for artifacts, apply, or archive')
-  .option('--change <id>', 'Change name')
-  .option('--schema <name>', 'Schema override (auto-detected from config.yaml)')
-  .option('--role <role>', `Execution role for the apply contract card: ${WORKFLOW_ROLES.join(', ')} (default: solo)`)
-  .option('--full', 'Expand full rules, templates, context, and task details')
-  .option('--json', 'Output as JSON')
-  .option('--store <id>', STORE_OPTION_DESCRIPTION)
-  .action(async (artifactId: string | undefined, options: InstructionsOptions) => {
-    try {
-      // `--role` only takes effect on `apply`, but an unknown value is a usage
-      // error on every branch of this command, so it is rejected here before
-      // any root or file work. Thrown inside the action, not declared as a
-      // Commander choice, so a --json run still gets its status document.
-      if (options.role !== undefined) {
-        const { resolveWorkflowRole } = await import('../commands/workflow/role-contract.js');
-        resolveWorkflowRole(options.role);
-      }
-      const { applyInstructionsCommand, archiveInstructionsCommand, instructionsCommand } =
-        await import('../commands/workflow/instructions.js');
-      // Workflow instruction surfaces are reserved command branches, not artifacts.
-      if (artifactId === 'apply') {
-        await applyInstructionsCommand(options);
-      } else if (artifactId === 'archive') {
-        await archiveInstructionsCommand(options);
-      } else {
-        await instructionsCommand(artifactId, options);
-      }
-    } catch (error) {
-      await failWithError(error, { enabled: options.json, fallbackCode: 'change_error' });
-      process.exit(1);
-    }
-  });
+registerInstructionCommand(program, { failWithError });
 
 registerTaskCommand(program, { failWithError });
 registerGraphCommand(program, { failWithError });

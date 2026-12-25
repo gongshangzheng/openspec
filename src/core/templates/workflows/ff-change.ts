@@ -67,9 +67,9 @@ ${PROJECT_ROOT_GUARD}
    a. **For each artifact that is \`ready\` (dependencies satisfied)**:
       - Get instructions:
         \`\`\`bash
-        tspec instructions <artifact-id> --change "<name>" --json
+        tspec instructions <artifact-id> --change "<name>" --detail instruction --json
         \`\`\`
-      - The instructions JSON includes:
+      - The fields you read with separate \`--detail\` commands include:
         - \`context\`: Project background (constraints for you - do NOT include in output)
         - \`rules\`: Artifact-specific rules (constraints for you - do NOT include in output)
         - \`template\`: The structure to use for your output file
@@ -78,6 +78,7 @@ ${PROJECT_ROOT_GUARD}
         - \`skipped\`/\`warning\`: present when the change declares skip_specs and this artifact must NOT be created - stop and pick another artifact
         - \`resolvedOutputPath\`: Resolved path or pattern to write the artifact
         - \`dependencies\`: Completed artifacts to read for context
+      - Read each field with its own command: \`--detail template\`, \`--detail syntaxHint\`, \`--detail context\`, \`--detail rules\`, \`--detail resolvedOutputPath\`, \`--detail dependencies\`, and \`--detail skipped\`.
       - Read any completed dependency files for context - always re-read them from disk, even if you saw them earlier in the conversation (the user may have edited them)
       - **Inspect the relevant project before drafting**: Read \`context\` and \`rules\` first, then inspect relevant implementation, nearby tests, configuration, and documentation outside \`tspec/\`. Keep inspection read-only and proportional to the change; reuse findings for later artifacts and inspect more only as needed.
         - Identify the target project from the request and project context; the planning home may be separate from the code. If the target is unclear, ask. For greenfield or non-code changes, inspect the available structure and relevant documents. If source is unavailable, state the limitation and ask when it materially affects the plan.
@@ -85,7 +86,7 @@ ${PROJECT_ROOT_GUARD}
         - Do this discovery now, rather than leaving generic "explore the codebase" or "make a plan" tasks for implementation. Keep any necessary follow-up investigation specific to an unresolved question.
       - Choose the output path before creating anything. If \`resolvedOutputPath\` is a glob, follow \`instruction\` to choose a concrete path inside \`changeRoot\` that matches the glob, and verify it remains inside \`changeRoot\` after resolving symlinks, both in its parent directories and in the file itself if it already exists; if it does not, stop and tell the user. Otherwise the output path is \`resolvedOutputPath\`
       - If the \`instruction\` field delegates creation to a specific skill or command, invoke it only if it can write the artifact to that output path; otherwise stop and tell the user. Then verify the artifact file exists at that output path
-      - Otherwise create the artifact file using \`template\` as the structure and write it to that output path
+      - Otherwise create the artifact file using the template detail as the structure and write it to that output path
       - Apply \`context\` and \`rules\` as constraints - but do NOT copy them into the file
       - Show brief progress: "✓ Created <artifact-id>"
 
@@ -95,7 +96,7 @@ ${PROJECT_ROOT_GUARD}
       - \`status\` is file-existence only, so an \`applyRequires\` artifact reading \`done\` does NOT mean its dependencies exist - writing \`tasks.md\` early marks \`tasks\` done while \`specs\` was never written. Use each artifact's \`requires\` edges, not its \`status\`, to build the required set: a \`done\` artifact still lists what it depends on
       - An artifact already reading \`status: "skipped"\` is satisfied: the change declares \`skip_specs\` in \`.openspec.yaml\`, so its files must NOT exist. Never try to create one
       - Create every artifact in the required set that is missing, then re-check - creating one can unblock others
-      - Skip one only when \`status\` already reports it \`skipped\`, or when its own \`instruction\` says it is conditional: run \`tspec instructions <artifact-id> --change "<name>" --json\` and skip only if its \`instruction\` field marks it optional (e.g. "create only if..."). Spec-driven's \`design.md\` qualifies; \`specs\` qualifies only via the \`skipped\` status above, never by your own judgment. Tell the user, and do not reconsider it
+      - Skip one only when \`status\` already reports it \`skipped\`, or when its instruction detail says it is conditional: run \`tspec instructions <artifact-id> --change "<name>" --detail instruction --json\` and skip only if its \`detail.value\` marks it optional (e.g. "create only if..."). Spec-driven's \`design.md\` qualifies; \`specs\` qualifies only via the \`skipped\` status above, never by your own judgment. Tell the user, and do not reconsider it
       - Dependencies are enablers, not gates: if a required artifact is still \`blocked\` only because you skipped a conditional dependency, write it anyway
       - Stop when every artifact in the required set is \`done\`, \`skipped\`, or was deliberately skipped
 
@@ -118,12 +119,12 @@ After completing all artifacts, summarize:
 
 **Artifact Creation Guidelines**
 
-- Follow the \`instruction\` field from \`tspec instructions\` for each artifact type - it is the authoritative guidance, even for familiar artifact names
+- Follow the \`--detail instruction\` value from \`tspec instructions\` for each artifact type - it is the authoritative guidance, even for familiar artifact names
 - For \`.org\` artifacts, apply the Org syntax guidance above and the returned \`syntaxHint\`; write each file in Org syntax
 - If the \`instruction\` field directs you to use a specific skill or command to create the artifact, invoke it instead of writing the artifact directly - but only once you have chosen and checked the output path, and only if it can write there
 - The schema defines what each artifact should contain - follow it
 - Read dependency artifacts for context before creating new ones
-- Use \`template\` as the structure for your output file - fill in its sections
+- Use the \`--detail template\` value as the structure for your output file - fill in its sections
 - **IMPORTANT**: \`context\` and \`rules\` are constraints for YOU, not content for the file
   - Do NOT copy \`<context>\`, \`<rules>\`, \`<project_context>\` blocks into the artifact
   - These guide what you write, but should never appear in the output
@@ -134,7 +135,7 @@ After completing all artifacts, summarize:
 - If context is critically unclear, ask the user - but prefer making reasonable decisions to keep momentum
 - If a change with that name already exists, suggest continuing that change instead
 - Verify each artifact file exists after writing before proceeding to next
-- For native Org schemas (\`spec-driven-org\` or custom \`.org\` forks), follow the Org artifact layout: required \`proposal.org\`, \`specs/<capability-path>/spec.org\`, and \`tasks.org\`; optional \`design.org\` (general \`方案\` section, architecture, module breakdown, risks, and boundaries); and optional \`fsms/<name>.mmd\` in Mermaid \`stateDiagram-v2\`; keep state and transition topology in FSMs and guard/effect semantics, error codes, rules, and scenarios in specs; never create \`model.view.json\`. Seed tasks via \`tspec task create\` (auto-assigns stable \`:ID:\` — never hand-write UUIDs), and never generate a \`tasks.md\` projection; every \`.org\` artifact must use Org syntax, never Markdown syntax. ${ORG_TASK_CREATE_GUIDANCE}`,
+- For native Org schemas (\`spec-driven-org\` or custom \`.org\` forks), follow the Org artifact layout: required \`proposal.org\`, \`specs/<capability-path>/spec.org\`, and \`tasks.org\`; optional \`design.org\` (general \`Approach\` section, architecture, module breakdown, risks, and boundaries); and optional \`fsms/<name>.mmd\` in Mermaid \`stateDiagram-v2\`; keep state and transition topology in FSMs and guard/effect semantics, error codes, rules, and scenarios in specs; never create \`model.view.json\`. Seed tasks via \`tspec task create\` (auto-assigns stable \`:ID:\` — never hand-write UUIDs), and never generate a \`tasks.md\` projection; every \`.org\` artifact must use Org syntax, never Markdown syntax. ${ORG_TASK_CREATE_GUIDANCE}`,
     license: 'MIT',
     compatibility: 'Requires tspec CLI.',
     metadata: { author: 'tspec', version: '1.0' },
@@ -194,9 +195,9 @@ ${PROJECT_ROOT_GUARD}
    a. **For each artifact that is \`ready\` (dependencies satisfied)**:
       - Get instructions:
         \`\`\`bash
-        tspec instructions <artifact-id> --change "<name>" --json
+        tspec instructions <artifact-id> --change "<name>" --detail instruction --json
         \`\`\`
-      - The instructions JSON includes:
+      - The fields you read with separate \`--detail\` commands include:
         - \`context\`: Project background (constraints for you - do NOT include in output)
         - \`rules\`: Artifact-specific rules (constraints for you - do NOT include in output)
         - \`template\`: The structure to use for your output file
@@ -205,6 +206,7 @@ ${PROJECT_ROOT_GUARD}
         - \`skipped\`/\`warning\`: present when the change declares skip_specs and this artifact must NOT be created - stop and pick another artifact
         - \`resolvedOutputPath\`: Resolved path or pattern to write the artifact
         - \`dependencies\`: Completed artifacts to read for context
+      - Read each field with its own command: \`--detail template\`, \`--detail syntaxHint\`, \`--detail context\`, \`--detail rules\`, \`--detail resolvedOutputPath\`, \`--detail dependencies\`, and \`--detail skipped\`.
       - Read any completed dependency files for context - always re-read them from disk, even if you saw them earlier in the conversation (the user may have edited them)
       - **Inspect the relevant project before drafting**: Read \`context\` and \`rules\` first, then inspect relevant implementation, nearby tests, configuration, and documentation outside \`tspec/\`. Keep inspection read-only and proportional to the change; reuse findings for later artifacts and inspect more only as needed.
         - Identify the target project from the request and project context; the planning home may be separate from the code. If the target is unclear, ask. For greenfield or non-code changes, inspect the available structure and relevant documents. If source is unavailable, state the limitation and ask when it materially affects the plan.
@@ -212,7 +214,7 @@ ${PROJECT_ROOT_GUARD}
         - Do this discovery now, rather than leaving generic "explore the codebase" or "make a plan" tasks for implementation. Keep any necessary follow-up investigation specific to an unresolved question.
       - Choose the output path before creating anything. If \`resolvedOutputPath\` is a glob, follow \`instruction\` to choose a concrete path inside \`changeRoot\` that matches the glob, and verify it remains inside \`changeRoot\` after resolving symlinks, both in its parent directories and in the file itself if it already exists; if it does not, stop and tell the user. Otherwise the output path is \`resolvedOutputPath\`
       - If the \`instruction\` field delegates creation to a specific skill or command, invoke it only if it can write the artifact to that output path; otherwise stop and tell the user. Then verify the artifact file exists at that output path
-      - Otherwise create the artifact file using \`template\` as the structure and write it to that output path
+      - Otherwise create the artifact file using the template detail as the structure and write it to that output path
       - Apply \`context\` and \`rules\` as constraints - but do NOT copy them into the file
       - Show brief progress: "✓ Created <artifact-id>"
 
@@ -222,7 +224,7 @@ ${PROJECT_ROOT_GUARD}
       - \`status\` is file-existence only, so an \`applyRequires\` artifact reading \`done\` does NOT mean its dependencies exist - writing \`tasks.md\` early marks \`tasks\` done while \`specs\` was never written. Use each artifact's \`requires\` edges, not its \`status\`, to build the required set: a \`done\` artifact still lists what it depends on
       - An artifact already reading \`status: "skipped"\` is satisfied: the change declares \`skip_specs\` in \`.openspec.yaml\`, so its files must NOT exist. Never try to create one
       - Create every artifact in the required set that is missing, then re-check - creating one can unblock others
-      - Skip one only when \`status\` already reports it \`skipped\`, or when its own \`instruction\` says it is conditional: run \`tspec instructions <artifact-id> --change "<name>" --json\` and skip only if its \`instruction\` field marks it optional (e.g. "create only if..."). Spec-driven's \`design.md\` qualifies; \`specs\` qualifies only via the \`skipped\` status above, never by your own judgment. Tell the user, and do not reconsider it
+      - Skip one only when \`status\` already reports it \`skipped\`, or when its instruction detail says it is conditional: run \`tspec instructions <artifact-id> --change "<name>" --detail instruction --json\` and skip only if its \`detail.value\` marks it optional (e.g. "create only if..."). Spec-driven's \`design.md\` qualifies; \`specs\` qualifies only via the \`skipped\` status above, never by your own judgment. Tell the user, and do not reconsider it
       - Dependencies are enablers, not gates: if a required artifact is still \`blocked\` only because you skipped a conditional dependency, write it anyway
       - Stop when every artifact in the required set is \`done\`, \`skipped\`, or was deliberately skipped
 
@@ -245,12 +247,12 @@ After completing all artifacts, summarize:
 
 **Artifact Creation Guidelines**
 
-- Follow the \`instruction\` field from \`tspec instructions\` for each artifact type - it is the authoritative guidance, even for familiar artifact names
+- Follow the \`--detail instruction\` value from \`tspec instructions\` for each artifact type - it is the authoritative guidance, even for familiar artifact names
 - For \`.org\` artifacts, apply the Org syntax guidance above and the returned \`syntaxHint\`; write each file in Org syntax
 - If the \`instruction\` field directs you to use a specific skill or command to create the artifact, invoke it instead of writing the artifact directly - but only once you have chosen and checked the output path, and only if it can write there
 - The schema defines what each artifact should contain - follow it
 - Read dependency artifacts for context before creating new ones
-- Use \`template\` as the structure for your output file - fill in its sections
+- Use the \`--detail template\` value as the structure for your output file - fill in its sections
 - **IMPORTANT**: \`context\` and \`rules\` are constraints for YOU, not content for the file
   - Do NOT copy \`<context>\`, \`<rules>\`, \`<project_context>\` blocks into the artifact
   - These guide what you write, but should never appear in the output
@@ -261,6 +263,6 @@ After completing all artifacts, summarize:
 - If context is critically unclear, ask the user - but prefer making reasonable decisions to keep momentum
 - If a change with that name already exists, ask if user wants to continue it or create a new one
 - Verify each artifact file exists after writing before proceeding to next
-- For native Org schemas (\`spec-driven-org\` or custom \`.org\` forks), follow the Org artifact layout: required \`proposal.org\`, \`specs/<capability-path>/spec.org\`, and \`tasks.org\`; optional \`design.org\` (general \`方案\` section, architecture, module breakdown, risks, and boundaries); and optional \`fsms/<name>.mmd\` in Mermaid \`stateDiagram-v2\`; keep state and transition topology in FSMs and guard/effect semantics, error codes, rules, and scenarios in specs; never create \`model.view.json\`. Seed tasks via \`tspec task create\` (auto-assigns stable \`:ID:\` — never hand-write UUIDs), and never generate a \`tasks.md\` projection; every \`.org\` artifact must use Org syntax, never Markdown syntax. ${ORG_TASK_CREATE_GUIDANCE}`
+- For native Org schemas (\`spec-driven-org\` or custom \`.org\` forks), follow the Org artifact layout: required \`proposal.org\`, \`specs/<capability-path>/spec.org\`, and \`tasks.org\`; optional \`design.org\` (general \`Approach\` section, architecture, module breakdown, risks, and boundaries); and optional \`fsms/<name>.mmd\` in Mermaid \`stateDiagram-v2\`; keep state and transition topology in FSMs and guard/effect semantics, error codes, rules, and scenarios in specs; never create \`model.view.json\`. Seed tasks via \`tspec task create\` (auto-assigns stable \`:ID:\` — never hand-write UUIDs), and never generate a \`tasks.md\` projection; every \`.org\` artifact must use Org syntax, never Markdown syntax. ${ORG_TASK_CREATE_GUIDANCE}`
   };
 }

@@ -64,17 +64,17 @@ ${PROJECT_ROOT_GUARD}
    **Load current archive inputs once for the selected root before batch validation:**
 
    Choose one selected change from this root and run
-   \`tspec instructions archive --change "<selected-change>" --json\` with the
-   same selected-root flags. This lookup is advisory and optional: it only supplies
-   extra prompt inputs, so it must never block the batch. If it fails or returns
-   invalid JSON — for example on an older CLI that does not support this command
-   yet — continue the batch with no context and no operation guidance. Do not
+   \`tspec instructions archive --change "<selected-change>" --detail context --json\`
+   and \`tspec instructions archive --change "<selected-change>" --detail operationGuidance --json\`
+   with the same selected-root flags. This lookup is advisory and optional: it only supplies
+   extra prompt inputs, so it must never block the batch. If either lookup fails or returns
+   invalid JSON, continue the batch with no context and no operation guidance. Do not
    report an error and do not stop.
 
-   A valid response may omit \`context\` and \`operationGuidance\`. Treat
-   \`context\` as a required prompt-level input across the batch: read and consider
-   it, and apply relevant project facts, conventions, and constraints. Treat
-   \`operationGuidance\` as optional additive advice: read and consider every
+   A valid detail response may omit \`detail.value\`. Treat the \`context\` detail value
+   as a required prompt-level input across the batch: read and consider
+   it, and apply relevant project facts, conventions, and constraints. Treat the
+   \`operationGuidance\` detail value as optional additive advice: read and consider every
    entry, and follow entries that are applicable and compatible with the built-in
    batch workflow.
 
@@ -202,12 +202,12 @@ ${PROJECT_ROOT_GUARD}
    Before step 8 writes the first main spec or moves any change, fetch every
    required specs-rule snapshot for the confirmed batch. For each change that will
    sync concrete \`artifactPaths.specs.existingOutputPaths\`, run
-   \`tspec instructions specs --change "<name>" --json\` exactly once with the
+   \`tspec instructions specs --change "<name>" --detail rules --json\` exactly once with the
    same selected-root flags. Obtain all snapshots before the first write or move.
-   If any lookup exits non-zero or returns invalid artifact-instruction JSON,
+   If any lookup exits non-zero or returns invalid detail JSON,
    identify the affected change, report the error, and stop the whole batch before
    any main-spec write or change move. Do not treat lookup failure as omitted
-   rules. A valid response without \`rules\` is the no-rules case.
+   rules. A valid detail response with an omitted or undefined \`detail.value\` is the no-rules case.
 
 8. **Execute archive for each confirmed change**
 
@@ -438,17 +438,17 @@ ${PROJECT_ROOT_GUARD}
    **Load current archive inputs once for the selected root before batch validation:**
 
    Choose one selected change from this root and run
-   \`tspec instructions archive --change "<selected-change>" --json\` with the
-   same selected-root flags. This lookup is advisory and optional: it only supplies
-   extra prompt inputs, so it must never block the batch. If it fails or returns
-   invalid JSON — for example on an older CLI that does not support this command
-   yet — continue the batch with no context and no operation guidance. Do not
+   \`tspec instructions archive --change "<selected-change>" --detail context --json\`
+   and \`tspec instructions archive --change "<selected-change>" --detail operationGuidance --json\`
+   with the same selected-root flags. This lookup is advisory and optional: it only supplies
+   extra prompt inputs, so it must never block the batch. If either lookup fails or returns
+   invalid JSON, continue the batch with no context and no operation guidance. Do not
    report an error and do not stop.
 
-   A valid response may omit \`context\` and \`operationGuidance\`. Treat
-   \`context\` as a required prompt-level input across the batch: read and consider
-   it, and apply relevant project facts, conventions, and constraints. Treat
-   \`operationGuidance\` as optional additive advice: read and consider every
+   A valid detail response may omit \`detail.value\`. Treat the \`context\` detail value
+   as a required prompt-level input across the batch: read and consider
+   it, and apply relevant project facts, conventions, and constraints. Treat the
+   \`operationGuidance\` detail value as optional additive advice: read and consider every
    entry, and follow entries that are applicable and compatible with the built-in
    batch workflow.
 
@@ -576,12 +576,12 @@ ${PROJECT_ROOT_GUARD}
    Before step 8 writes the first main spec or moves any change, fetch every
    required specs-rule snapshot for the confirmed batch. For each change that will
    sync concrete \`artifactPaths.specs.existingOutputPaths\`, run
-   \`tspec instructions specs --change "<name>" --json\` exactly once with the
+   \`tspec instructions specs --change "<name>" --detail rules --json\` exactly once with the
    same selected-root flags. Obtain all snapshots before the first write or move.
-   If any lookup exits non-zero or returns invalid artifact-instruction JSON,
+   If any lookup exits non-zero or returns invalid detail JSON,
    identify the affected change, report the error, and stop the whole batch before
    any main-spec write or change move. Do not treat lookup failure as omitted
-   rules. A valid response without \`rules\` is the no-rules case.
+   rules. A valid detail response with an omitted or undefined \`detail.value\` is the no-rules case.
 
 8. **Execute archive for each confirmed change**
 

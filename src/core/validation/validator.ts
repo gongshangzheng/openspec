@@ -12,6 +12,8 @@ import {
   readOrgPropertyDrawer,
   readOrgRequirement,
   REVIEW_PROPERTY_KEYS,
+  type Heading,
+  type OrgPropertyDrawer,
 } from '../parsers/org-structure.js';
 import { ValidationReport, ValidationIssue, ValidationLevel } from './types.js';
 import { findSpecUpdates, buildUpdatedSpec } from '../specs-apply.js';
@@ -65,6 +67,7 @@ import { getPackageSchemasDir, getSchemaDir } from '../artifact-graph/index.js';
 import {
   ChangeTaskModelSchema,
   DEFAULT_CHANGE_TASK_MODEL,
+  RequirementIdSchema,
   type ChangeTaskModel,
 } from '../change-metadata/index.js';
 import {
@@ -83,6 +86,7 @@ import {
   FSMS_DIR_NAME,
   checkLegacyModelInputs,
   discoverChangeFsmFiles,
+  FSM_VALIDATION_RULE_VERSION,
   validateChangeFsmFile,
 } from '../models-apply.js';
 import { checkOrgTaskGraph } from './graph-checker.js';
@@ -100,6 +104,8 @@ import {
 } from './incremental-cache.js';
 
 export type { IncrementalDomainStatus, IncrementalValidationStatus };
+
+const TSPEC_REQUIREMENTS_PATH = 'tspec/requirements/requirements.org';
 
 export interface ChangeValidationReport extends ValidationReport {
   incremental?: IncrementalValidationStatus;
@@ -767,7 +773,7 @@ export class Validator {
     const fsmFiles = await discoverChangeFsmFiles(changeDir);
     if (fsmFiles.length > 0) {
       const fsmHashEntries: Array<{ relativePath: string; bytes: Buffer }> = [];
-      const fsmContents: Array<{ target: string; relativePath: string; content: string }> = [];
+      const fsmContents: Array<{ slug: string; relativePath: string; content: string }> = [];
       let fsmReadFailed = false;
 
       for (const file of fsmFiles) {
@@ -775,17 +781,17 @@ export class Validator {
           const bytes = await fs.readFile(file.filePath);
           fsmHashEntries.push({ relativePath: file.relativePath, bytes });
           fsmContents.push({
-            target: file.target,
+            slug: file.slug,
             relativePath: file.relativePath,
             content: bytes.toString('utf-8'),
           });
-          const baselinePath = path.join(fsmsDir, `${file.target}.mmd`);
+          const baselinePath = path.join(fsmsDir, `${file.slug}.mmd`);
           try {
             const baselineBytes = await fs.readFile(baselinePath);
-            fsmHashEntries.push({ relativePath: `baseline:${file.target}`, bytes: baselineBytes });
+            fsmHashEntries.push({ relativePath: `baseline:${file.slug}`, bytes: baselineBytes });
           } catch (error) {
             if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') {
-              fsmHashEntries.push({ relativePath: `baseline:${file.target}`, bytes: Buffer.from('absent') });
+              fsmHashEntries.push({ relativePath: `baseline:${file.slug}`, bytes: Buffer.from('absent') });
             } else {
               fsmReadFailed = true;
               issues.push({
@@ -810,6 +816,10 @@ export class Validator {
       if (fsmReadFailed) {
         modelStatus = 'checked';
       } else {
+        fsmHashEntries.push({
+          relativePath: 'tspec-fsm-validation-rule',
+          bytes: Buffer.from(FSM_VALIDATION_RULE_VERSION),
+        });
         const fsmSha256 = computeMultiFileSha256(fsmHashEntries);
         if (
           legacyIssues.length === 0 &&
@@ -826,7 +836,7 @@ export class Validator {
           for (const item of fsmContents) {
             const report = await validateChangeFsmFile(item.content, {
               filePath: item.relativePath,
-              target: item.target,
+              slug: item.slug,
               fsmsDir,
               strict: this.strictMode,
             });
@@ -1664,6 +1674,21 @@ export class Validator {
       }
     }
 
+    const designPath = path.join(changeDir, 'design.org');
+    let design: OrgDocument | undefined;
+    try {
+      design = new OrgDocument(readFileSync(designPath, 'utf-8'));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException)?.code !== 'ENOENT') throw error;
+    }
+    if (design && !design.section('Approach')) {
+      issues.push({
+        level: 'ERROR',
+        path: 'design.org',
+        message: 'review_contract is enabled but design.org is missing the required "Approach" section',
+      });
+    }
+
     for (const [present, heading] of [
       [specPresence.constraint, 'Constraint:'],
       [specPresence.knownInformation, ':KNOWN_INFORMATION:'],
@@ -1711,7 +1736,7 @@ export class Validator {
       if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') {
         issues.push({
           level: 'ERROR',
-          path: 'tspec/requirements/requirements.org',
+          path: TSPEC_REQUIREMENTS_PATH,
           message: 'review_contract is enabled but the project requirements record is missing',
         });
         return issues;
@@ -1719,14 +1744,34 @@ export class Validator {
       throw error;
     }
 
-    const records = new Map<string, { version?: string; line: number }>();
-    for (const node of requirements.roots) {
+    const recordNodes: Array<{ node: Heading; drawer: OrgPropertyDrawer }> = [];
+    const collectRecords = (node: Heading): boolean => {
       const drawer = readOrgPropertyDrawer(requirements, node);
-      if (!drawer) continue;
+      if (drawer) {
+        recordNodes.push({ node, drawer });
+      }
+      let hasRecords = false;
+      for (const child of node.children) {
+        if (collectRecords(child)) hasRecords = true;
+      }
+      if (!drawer && !hasRecords) {
+        issues.push({
+          level: 'ERROR',
+          path: TSPEC_REQUIREMENTS_PATH,
+          line: node.index + 1,
+          message: `requirement "${node.title}" is missing its :PROPERTIES: drawer`,
+        });
+      }
+      return drawer !== undefined || hasRecords;
+    };
+    for (const node of requirements.roots) collectRecords(node);
+
+    const records = new Map<string, { version?: string; line: number }>();
+    for (const { node, drawer } of recordNodes) {
       for (const duplicate of drawer.duplicates) {
         issues.push({
           level: 'ERROR',
-          path: 'tspec/requirements/requirements.org',
+          path: TSPEC_REQUIREMENTS_PATH,
           line: drawer.start + 1,
           message: `duplicate requirement property :${duplicate}: in requirements record`,
         });
@@ -1734,7 +1779,7 @@ export class Validator {
       if (!drawer.closed) {
         issues.push({
           level: 'ERROR',
-          path: 'tspec/requirements/requirements.org',
+          path: TSPEC_REQUIREMENTS_PATH,
           line: drawer.start + 1,
           message: 'unterminated :PROPERTIES: drawer in requirements record',
         });
@@ -1743,25 +1788,51 @@ export class Validator {
         if (!['ID', 'CONFIRMED_VERSION'].includes(property.key)) {
           issues.push({
             level: 'ERROR',
-            path: 'tspec/requirements/requirements.org',
+            path: TSPEC_REQUIREMENTS_PATH,
             line: property.line,
             message: `unknown requirement property :${property.key}:; only :ID: and :CONFIRMED_VERSION: are supported`,
           });
         }
       }
       const id = drawer.properties.find((property) => property.key === 'ID')?.value;
-      if (!id) continue;
+      if (!id) {
+        issues.push({
+          level: 'ERROR',
+          path: TSPEC_REQUIREMENTS_PATH,
+          line: node.index + 1,
+          message: `requirement "${node.title}" is missing :ID:`,
+        });
+        continue;
+      }
+      if (!RequirementIdSchema.safeParse(id).success) {
+        issues.push({
+          level: 'ERROR',
+          path: TSPEC_REQUIREMENTS_PATH,
+          line: node.index + 1,
+          message: `requirement ID ${id} is not a UUID`,
+        });
+        continue;
+      }
+      const version = drawer.properties.find((property) => property.key === 'CONFIRMED_VERSION')?.value;
+      if (!version) {
+        issues.push({
+          level: 'ERROR',
+          path: TSPEC_REQUIREMENTS_PATH,
+          line: node.index + 1,
+          message: `requirement ${id} is missing :CONFIRMED_VERSION:`,
+        });
+      }
       if (records.has(id)) {
         issues.push({
           level: 'ERROR',
-          path: 'tspec/requirements/requirements.org',
+          path: TSPEC_REQUIREMENTS_PATH,
           line: node.index + 1,
           message: `duplicate requirement ID ${id}`,
         });
         continue;
       }
       records.set(id, {
-        version: drawer.properties.find((property) => property.key === 'CONFIRMED_VERSION')?.value,
+        version,
         line: node.index + 1,
       });
     }
@@ -1774,14 +1845,7 @@ export class Validator {
           path: METADATA_FILENAME,
           message: `requirement_refs references unknown requirement id ${ref.id}`,
         });
-      } else if (!record.version) {
-        issues.push({
-          level: 'ERROR',
-          path: 'tspec/requirements/requirements.org',
-          line: record.line,
-          message: `requirement ${ref.id} is missing :CONFIRMED_VERSION:`,
-        });
-      } else if (record.version !== ref.version) {
+      } else if (record.version && record.version !== ref.version) {
         issues.push({
           level: 'ERROR',
           path: METADATA_FILENAME,

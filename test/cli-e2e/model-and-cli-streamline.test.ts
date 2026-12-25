@@ -13,7 +13,7 @@ import { FileSystemUtils } from '../../src/utils/file-system.js';
 import { runCLI } from '../helpers/run-cli.js';
 
 const MODEL_PERSISTENT_V1 = [
-  '%% tspec-fsm: mode=full target=order-flow',
+  '%% tspec-fsm: mode=full slug=order-flow lifecycle=terminating',
   'stateDiagram-v2',
   '    state "草稿订单" as Draft',
   '    state "已提交" as Submitted',
@@ -27,7 +27,7 @@ const MODEL_PERSISTENT_V1 = [
 ].join('\n');
 
 const MODEL_PERSISTENT_V2 = [
-  '%% tspec-fsm: mode=full target=order-flow',
+  '%% tspec-fsm: mode=full slug=order-flow lifecycle=terminating',
   'stateDiagram-v2',
   '    state "草稿订单" as Draft',
   '    state "已提交" as Submitted',
@@ -43,7 +43,7 @@ const MODEL_PERSISTENT_V2 = [
 ].join('\n');
 
 const MODEL_DELTA_V3 = [
-  '%% tspec-fsm: mode=delta target=order-flow',
+  '%% tspec-fsm: mode=delta slug=order-flow lifecycle=terminating',
   'stateDiagram-v2',
   '%% ADDED',
   '    state "已取消" as Cancelled',
@@ -379,7 +379,7 @@ describe('E2E: five-file Org model workflow, OS cache, incremental validate, arc
     await fs.writeFile(
       changeFsmPath,
       [
-        '%% tspec-fsm: mode=full target=order-flow',
+        '%% tspec-fsm: mode=full slug=order-flow lifecycle=terminating',
         'stateDiagram-v2',
         '    [*] --> Draft : start [unclosedGuard',
         '    Orphan --> [*] : orphan',
@@ -412,7 +412,7 @@ describe('E2E: five-file Org model workflow, OS cache, incremental validate, arc
     );
     expect(archiveV1Json.archive.fsmsPromoted).toEqual([
       {
-        target: 'order-flow',
+        slug: 'order-flow',
         path: expectedModelPath,
         updated: false,
       },
@@ -429,7 +429,7 @@ describe('E2E: five-file Org model workflow, OS cache, incremental validate, arc
     expect(archiveV2.exitCode, archiveV2.stdout + archiveV2.stderr).toBe(0);
     expect(JSON.parse(archiveV2.stdout).archive.fsmsPromoted).toEqual([
       {
-        target: 'order-flow',
+        slug: 'order-flow',
         path: expectedModelPath,
         updated: true,
       },
@@ -445,13 +445,13 @@ describe('E2E: five-file Org model workflow, OS cache, incremental validate, arc
     expect(archiveDelta.exitCode, archiveDelta.stdout + archiveDelta.stderr).toBe(0);
     expect(JSON.parse(archiveDelta.stdout).archive.fsmsPromoted).toEqual([
       {
-        target: 'order-flow',
+        slug: 'order-flow',
         path: expectedModelPath,
         updated: true,
       },
     ]);
     const mergedGlobal = await fs.readFile(expectedModelPath, 'utf-8');
-    expect(mergedGlobal).toContain('%% tspec-fsm: mode=full target=order-flow');
+    expect(mergedGlobal).toContain('%% tspec-fsm: mode=full slug=order-flow lifecycle=terminating');
     expect(mergedGlobal).toContain('Draft --> Cancelled : cancel [notSubmitted] / release');
     expect(mergedGlobal).not.toMatch(/^%%\s*(ADDED|MODIFIED|REMOVED)\s*$/m);
   }, 120_000);

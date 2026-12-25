@@ -10,6 +10,7 @@ import { createOpenSpecRoot, writeSpec } from '../helpers/openspec-fixtures.js';
 import { snapshotDirectory as snapshot } from '../helpers/fs-snapshot.js';
 import { cleanupTempPath } from '../helpers/temp-cleanup.js';
 import { isolatedGitEnv } from '../helpers/store-git.js';
+import { FileSystemUtils } from '../../src/utils/file-system.js';
 
 describe('tspec doctor (3.6)', () => {
   let tempDir: string;
@@ -381,5 +382,187 @@ describe('tspec doctor (3.6)', () => {
     expect(snapshot(storeRoot)).toEqual(rootBefore);
     expect(snapshot(path.join(tempDir, 'data'))).toEqual(dataBefore);
     expect(listAfter.stdout).toBe(listBefore.stdout);
+  });
+});
+
+describe('tspec doctor --change task model diagnostics', () => {
+  let root: string;
+
+  beforeEach(() => {
+    root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'tspec-doctor-change-')));
+    createOpenSpecRoot(root);
+    fs.writeFileSync(path.join(root, 'tspec', 'config.yaml'), 'schema: spec-driven-org\n');
+  });
+
+  afterEach(() => {
+    cleanupTempPath(root);
+  });
+
+  function writeLegacyChange(
+    name: string,
+    declaredValue: string,
+    metadata = 'schema: spec-driven-org\n'
+  ): { changeDir: string; tasksPath: string; content: string } {
+    const changeDir = path.join(root, 'tspec', 'changes', name);
+    fs.mkdirSync(changeDir, { recursive: true });
+    fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), metadata);
+    const content = [
+      '#+TITLE: Tasks',
+      `#+OPENSPEC_TASK_MODEL: ${declaredValue}`,
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '* TODO Legacy task',
+      ':PROPERTIES:',
+      ':ID: legacy-task',
+      ':END:',
+      '',
+    ].join('\n');
+    const tasksPath = path.join(changeDir, 'tasks.org');
+    fs.writeFileSync(tasksPath, content);
+    return { changeDir, tasksPath, content };
+  }
+
+  it('reports a legacy leaf-v1 declaration with path, line, value, and fix without rewriting the file', async () => {
+    const { tasksPath, content } = writeLegacyChange('legacy-leaf', 'leaf-v1');
+    const posixTasksPath = FileSystemUtils.toPosixPath(
+      path.join('tspec', 'changes', 'legacy-leaf', 'tasks.org')
+    );
+
+    const json = await runCLI(['doctor', '--change', 'legacy-leaf', '--json'], { cwd: root });
+    expect(json.exitCode, json.stderr).toBe(1);
+    const report = JSON.parse(json.stdout).change;
+    expect(report).toEqual({
+      name: 'legacy-leaf',
+      tasksPath: posixTasksPath,
+      status: [
+        {
+          severity: 'error',
+          code: 'legacy_openspec_task_model',
+          message: "legacy #+OPENSPEC_TASK_MODEL directive declares 'leaf-v1'",
+          target: 'tasks',
+          path: posixTasksPath,
+          line: 2,
+          declaredValue: 'leaf-v1',
+          fix: 'Replace #+OPENSPEC_TASK_MODEL with #+TSPEC_TASK_MODEL: leaf-v1.',
+        },
+      ],
+    });
+
+    const human = await runCLI(['doctor', '--change', 'legacy-leaf'], { cwd: root });
+    expect(human.exitCode, human.stderr).toBe(1);
+    expect(human.stdout).toContain(
+      `${posixTasksPath}:2: legacy #+OPENSPEC_TASK_MODEL directive declares 'leaf-v1'`
+    );
+    expect(human.stdout).toContain('Fix: Replace #+OPENSPEC_TASK_MODEL with #+TSPEC_TASK_MODEL: leaf-v1.');
+    expect(fs.readFileSync(tasksPath, 'utf-8')).toBe(content);
+  });
+
+  it('requires matching task_model metadata in the workflow-v1 fix', async () => {
+    const { tasksPath, content } = writeLegacyChange(
+      'legacy-workflow',
+      'workflow-v1',
+      'schema: spec-driven-org\ntask_model: workflow-v1\n'
+    );
+
+    const json = await runCLI(['doctor', '--change', 'legacy-workflow', '--json'], { cwd: root });
+    expect(json.exitCode, json.stderr).toBe(1);
+    const diagnostic = JSON.parse(json.stdout).change.status[0];
+    expect(diagnostic.declaredValue).toBe('workflow-v1');
+    expect(diagnostic.fix).toContain('#+TSPEC_TASK_MODEL: workflow-v1');
+    expect(diagnostic.fix).toContain('task_model: workflow-v1');
+    expect(diagnostic.fix).toContain('.openspec.yaml');
+    expect(fs.readFileSync(tasksPath, 'utf-8')).toBe(content);
+  });
+
+  it('reports an empty legacy declaration without suggesting an alias or default value', async () => {
+    const { tasksPath, content } = writeLegacyChange('legacy-empty', '');
+
+    const json = await runCLI(['doctor', '--change', 'legacy-empty', '--json'], { cwd: root });
+    expect(json.exitCode, json.stderr).toBe(1);
+    const diagnostic = JSON.parse(json.stdout).change.status[0];
+    expect(diagnostic.message).toBe('legacy #+OPENSPEC_TASK_MODEL directive has no declared value');
+    expect(diagnostic.declaredValue).toBeNull();
+    expect(diagnostic.fix).toContain('#+TSPEC_TASK_MODEL: <value>');
+    expect(fs.readFileSync(tasksPath, 'utf-8')).toBe(content);
+  });
+
+  it('keeps the task path in POSIX form for the JSON and human reports', async () => {
+    writeLegacyChange('legacy-path', 'leaf-v1');
+
+    const json = await runCLI(['doctor', '--change', 'legacy-path', '--json'], { cwd: root });
+    expect(json.exitCode, json.stderr).toBe(1);
+    const report = JSON.parse(json.stdout).change;
+    const posixTasksPath = FileSystemUtils.toPosixPath(
+      path.join('tspec', 'changes', 'legacy-path', 'tasks.org')
+    );
+    expect(report.tasksPath).toBe(posixTasksPath);
+    expect(report.status[0].path).toBe(posixTasksPath);
+  });
+
+  it('rejects combining --change with --code-workspace', async () => {
+    writeLegacyChange('legacy-combined', 'leaf-v1');
+    const output = path.join(root, 'doctor.code-workspace');
+
+    const json = await runCLI(
+      ['doctor', '--change', 'legacy-combined', '--code-workspace', output, '--json'],
+      { cwd: root }
+    );
+    expect(json.exitCode, json.stderr).toBe(1);
+    expect(JSON.parse(json.stdout).status[0].message).toBe(
+      'Use --change or --code-workspace, not both.'
+    );
+    expect(fs.existsSync(output)).toBe(false);
+  });
+
+  it('reports a missing Org task file instead of accepting the Change silently', async () => {
+    const changeDir = path.join(root, 'tspec', 'changes', 'missing-tasks');
+    fs.mkdirSync(changeDir, { recursive: true });
+    fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+
+    const json = await runCLI(['doctor', '--change', 'missing-tasks', '--json'], { cwd: root });
+    expect(json.exitCode, json.stderr).toBe(1);
+    const posixTasksPath = FileSystemUtils.toPosixPath(
+      path.join('tspec', 'changes', 'missing-tasks', 'tasks.org')
+    );
+    expect(JSON.parse(json.stdout).change.status).toEqual([
+      {
+        severity: 'error',
+        code: 'missing_org_tasks_file',
+        message: 'Org task file is missing',
+        target: 'tasks',
+        path: posixTasksPath,
+        declaredValue: null,
+        fix: `Create ${posixTasksPath} with a #+TSPEC_TASK_MODEL: leaf-v1 declaration.`,
+      },
+    ]);
+  });
+
+  it('reports no diagnostic for a current TSPEC_TASK_MODEL declaration', async () => {
+    const changeDir = path.join(root, 'tspec', 'changes', 'current-model');
+    fs.mkdirSync(changeDir, { recursive: true });
+    fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    fs.writeFileSync(
+      path.join(changeDir, 'tasks.org'),
+      '#+TSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n'
+    );
+
+    const json = await runCLI(['doctor', '--change', 'current-model', '--json'], { cwd: root });
+    expect(json.exitCode, json.stderr).toBe(0);
+    expect(JSON.parse(json.stdout).change).toEqual({
+      name: 'current-model',
+      tasksPath: FileSystemUtils.toPosixPath(
+        path.join('tspec', 'changes', 'current-model', 'tasks.org')
+      ),
+      status: [],
+    });
+  });
+
+  it('keeps the legacy declaration out of the task graph with no implicit fallback', async () => {
+    const { tasksPath, content } = writeLegacyChange('legacy-graph', 'leaf-v1');
+
+    const tree = await runCLI(['task', 'tree', '--change', 'legacy-graph'], { cwd: root });
+    expect(tree.exitCode).toBe(1);
+    expect(tree.stderr + tree.stdout).toContain('#+OPENSPEC_TASK_MODEL directive is not supported');
+    expect(tree.stderr + tree.stdout).toContain('use #+TSPEC_TASK_MODEL: leaf-v1');
+    expect(fs.readFileSync(tasksPath, 'utf-8')).toBe(content);
   });
 });

@@ -1599,11 +1599,7 @@ function applySplit(doc: OrgTasksDocument, mutation: SplitOrgTaskMutation, seed:
     source.task.files !== undefined ||
     source.task.resources !== undefined ||
     source.task.driver !== undefined
-      ? {
-          guidance: {
-            message: 'Dispatch props cleared; re-declare --files/--resources/--driver.',
-          },
-        }
+      ? { guidance: SPLIT_DISPATCH_GUIDANCE }
       : {};
 
   const resolvePartDeps = (deps?: string[]) => [
@@ -1920,10 +1916,14 @@ function applyEvidence(
   };
 }
 
-const TASK_START_GUIDANCE = {
+export const TASK_START_GUIDANCE = {
   code: 'review_task_granularity',
   message:
     'Confirm leaf scope and criteria; split/insert tasks if needed (executor/verifier report), keep docs living, use Org syntax.',
+};
+
+export const SPLIT_DISPATCH_GUIDANCE = {
+  message: 'Dispatch props cleared; re-declare --files/--resources/--driver.',
 };
 
 function formatEntryBlockers(node: OrgTaskExecutionNode): string {

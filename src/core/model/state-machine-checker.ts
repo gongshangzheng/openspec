@@ -5,9 +5,9 @@ import type { ValidationIssue, ValidationReport } from '../validation/types.js';
 import {
   type ParsedStateMachineModel,
   type StateMachineTransition,
-  isValidModelTarget,
+  isValidFsmSlug,
   parseStateMachineModel,
-  resolvePersistentModelPath,
+  resolveFsmPath,
 } from './state-machine-parser.js';
 
 export const MODEL_VIEW_SIDECAR_FILENAME = 'model.view.json';
@@ -261,7 +261,7 @@ function resolveBaseModel(
     return undefined;
   }
   const parsed = parseStateMachineModel(options.baseContent, {
-    filePath: options.filePath ? `${options.filePath} (baseline)` : 'baseline.mmd',
+    filePath: options.filePath,
   });
   issues.push(...parsed.issues);
   return parsed.model;
@@ -353,7 +353,7 @@ export function checkFsmDeltaContent(
     {
       baseModel: options?.baseModel,
       baseContent: options?.baseContent,
-      filePath: model.filePath,
+      filePath: options?.filePath,
     },
     issues,
   );
@@ -579,6 +579,28 @@ export function checkStateMachineGraph(
     }
   }
 
+  if (rootInitialTransitions.length > 1) {
+    const connected = new Set([rootInitialTransitions[0].to]);
+    for (const current of connected) {
+      for (const adjacent of [
+        ...(outgoingByState.get(current) ?? []),
+        ...(compositeInitialByParent.get(current) ?? []),
+        ...(reverseEdges.get(current) ?? []),
+      ]) {
+        connected.add(adjacent);
+      }
+    }
+    const disconnected = rootInitialTransitions.find((entry) => !connected.has(entry.to));
+    if (disconnected) {
+      issues.push({
+        level: 'ERROR',
+        path: model.filePath,
+        line: disconnected.line,
+        message: `Initial state "${disconnected.to}" starts a disconnected machine. Use a separate FSM file for each machine.`,
+      });
+    }
+  }
+
   const canReachTerminal = new Set<string>();
   const terminalQueue: string[] = [];
   for (const source of terminalSources) {
@@ -605,7 +627,7 @@ export function checkStateMachineGraph(
       unreachableStates.push(state);
     } else if (!hasAnyOutgoing.has(state.id)) {
       deadlockedStates.push(state);
-    } else if (!canReachTerminal.has(state.id)) {
+    } else if (model.metadata.lifecycle === 'terminating' && !canReachTerminal.has(state.id)) {
       nonTerminatingStates.push(state);
     }
   }
@@ -651,14 +673,9 @@ export function checkStateMachineModel(
   const strict = options?.strict ?? false;
   const { model, issues } = parseStateMachineModel(content, { filePath: options?.filePath });
 
-  if (
-    model.metadata.scope === 'persistent' &&
-    model.metadata.target &&
-    isValidModelTarget(model.metadata.target) &&
-    options?.modelsDir
-  ) {
+  if (options?.modelsDir && isValidFsmSlug(model.metadata.slug)) {
     try {
-      resolvePersistentModelPath(options.modelsDir, model.metadata.target);
+      resolveFsmPath(options.modelsDir, model.metadata.slug);
     } catch (error) {
       issues.push({
         level: 'ERROR',
@@ -675,7 +692,7 @@ export function checkStateMachineModel(
       {
         baseModel: options?.baseModel,
         baseContent: options?.baseContent,
-        filePath: model.filePath,
+        filePath: options?.filePath,
       },
       issues,
     );

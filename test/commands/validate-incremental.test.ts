@@ -13,13 +13,13 @@ const VALID_SPEC_ORG = [
   '** Requirement: Incremental dual checker',
   'The validator SHALL run Model and Graph checks incrementally by content SHA-256.',
   '*** Scenario: Valid change passes',
-  '- *WHEN* tspec validate runs',
+  '- *WHEN* tspec change validate runs',
   '- *THEN* both checkers validate the change',
   '',
 ].join('\n');
 
 const VALID_MODEL_MMD = [
-  '%% tspec-fsm: mode=full target=dual-flow',
+  '%% tspec-fsm: mode=full slug=dual-flow lifecycle=terminating',
   'stateDiagram-v2',
   '    [*] --> Draft : create [valid] / init # 初始状态',
   '    Draft --> Ready : verify [clean] / unlock # 校验通过',
@@ -55,7 +55,7 @@ const VALID_TASKS_ORG = [
   '',
 ].join('\n');
 
-describe('tspec validate Model/Graph dual checkers and incremental cache', () => {
+describe('tspec change validate Model/Graph dual checkers and incremental cache', () => {
   let workspaceDir: string;
   let cacheDir: string;
   let changeDir: string;
@@ -122,7 +122,7 @@ describe('tspec validate Model/Graph dual checkers and incremental cache', () =>
     await seedOrgChange();
 
     // Run 1: both Model and Graph run
-    const run1 = await runCLI(['validate', changeId, '--strict', '--json'], {
+    const run1 = await runCLI(['change', 'validate', changeId, '--strict', '--json'], {
       cwd: workspaceDir,
       env: cliEnv(),
     });
@@ -150,7 +150,7 @@ describe('tspec validate Model/Graph dual checkers and incremental cache', () =>
       VALID_TASKS_ORG.replace('Second passes.', 'Second passes after edit.'),
       'utf-8'
     );
-    const run2 = await runCLI(['validate', changeId, '--strict', '--json'], {
+    const run2 = await runCLI(['change', 'validate', changeId, '--strict', '--json'], {
       cwd: workspaceDir,
       env: cliEnv(),
     });
@@ -165,7 +165,7 @@ describe('tspec validate Model/Graph dual checkers and incremental cache', () =>
       VALID_MODEL_MMD.replace('# 校验通过', '# 更新备注后仍通过'),
       'utf-8'
     );
-    const run3 = await runCLI(['validate', changeId, '--strict', '--json'], {
+    const run3 = await runCLI(['change', 'validate', changeId, '--strict', '--json'], {
       cwd: workspaceDir,
       env: cliEnv(),
     });
@@ -175,7 +175,7 @@ describe('tspec validate Model/Graph dual checkers and incremental cache', () =>
     expect(json3.items[0].incremental).toEqual({ model: 'checked', graph: 'skipped' });
 
     // Run 4: no edits -> both skipped
-    const run4 = await runCLI(['validate', changeId, '--strict', '--json'], {
+    const run4 = await runCLI(['change', 'validate', changeId, '--strict', '--json'], {
       cwd: workspaceDir,
       env: cliEnv(),
     });
@@ -184,7 +184,7 @@ describe('tspec validate Model/Graph dual checkers and incremental cache', () =>
     expect(json4.incremental).toEqual({ model: 'skipped', graph: 'skipped' });
 
     // Run 5: --full forces both Model and Graph to run despite cache hit
-    const run5 = await runCLI(['validate', changeId, '--strict', '--full', '--json'], {
+    const run5 = await runCLI(['change', 'validate', changeId, '--strict', '--full', '--json'], {
       cwd: workspaceDir,
       env: cliEnv(),
     });
@@ -206,7 +206,7 @@ describe('tspec validate Model/Graph dual checkers and incremental cache', () =>
     ].join('\n');
     await seedOrgChange({ tasks: danglingTasks });
 
-    const fail1 = await runCLI(['validate', changeId, '--json'], {
+    const fail1 = await runCLI(['change', 'validate', changeId, '--json'], {
       cwd: workspaceDir,
       env: cliEnv(),
     });
@@ -226,7 +226,7 @@ describe('tspec validate Model/Graph dual checkers and incremental cache', () =>
     );
 
     // Re-running without edits MUST re-run Graph (never skipped) and still fail
-    const fail2 = await runCLI(['validate', changeId, '--json'], {
+    const fail2 = await runCLI(['change', 'validate', changeId, '--json'], {
       cwd: workspaceDir,
       env: cliEnv(),
     });
@@ -261,7 +261,7 @@ describe('tspec validate Model/Graph dual checkers and incremental cache', () =>
     ].join('\n');
     await fs.writeFile(path.join(changeDir, 'tasks.org'), cyclicTasks, 'utf-8');
 
-    const cycleRes = await runCLI(['validate', changeId], {
+    const cycleRes = await runCLI(['change', 'validate', changeId], {
       cwd: workspaceDir,
       env: cliEnv(),
     });
@@ -272,14 +272,14 @@ describe('tspec validate Model/Graph dual checkers and incremental cache', () =>
 
   it('reports ERROR for invalid fsms/dual-flow.mmd guard or unreachable state and never caches a failed Model domain', async () => {
     const brokenModel = [
-      '%% tspec-fsm: mode=full target=dual-flow',
+      '%% tspec-fsm: mode=full slug=dual-flow lifecycle=terminating',
       'stateDiagram-v2',
       '    [*] --> Start : boot [unclosed_guard / init',
       '    Orphan --> Start : jump',
     ].join('\n');
     await seedOrgChange({ model: brokenModel });
 
-    const run1 = await runCLI(['validate', changeId, '--json'], {
+    const run1 = await runCLI(['change', 'validate', changeId, '--json'], {
       cwd: workspaceDir,
       env: cliEnv(),
     });
@@ -305,7 +305,7 @@ describe('tspec validate Model/Graph dual checkers and incremental cache', () =>
     );
 
     // Re-running without edits MUST re-run Model and still fail
-    const run2 = await runCLI(['validate', changeId, '--json'], {
+    const run2 = await runCLI(['change', 'validate', changeId, '--json'], {
       cwd: workspaceDir,
       env: cliEnv(),
     });
@@ -318,7 +318,7 @@ describe('tspec validate Model/Graph dual checkers and incremental cache', () =>
   it('warns on forbidden model.view.json sidecar even when model/graph are cached, and fails under --strict', async () => {
     await seedOrgChange();
 
-    const cleanRun = await runCLI(['validate', changeId, '--strict', '--json'], {
+    const cleanRun = await runCLI(['change', 'validate', changeId, '--strict', '--json'], {
       cwd: workspaceDir,
       env: cliEnv(),
     });
@@ -327,7 +327,7 @@ describe('tspec validate Model/Graph dual checkers and incremental cache', () =>
     // Manually drop forbidden model.view.json without touching model.mmd or tasks.org
     await fs.writeFile(path.join(changeDir, 'model.view.json'), '{"zoom":1}\n', 'utf-8');
 
-    const nonStrict = await runCLI(['validate', changeId, '--json'], {
+    const nonStrict = await runCLI(['change', 'validate', changeId, '--json'], {
       cwd: workspaceDir,
       env: cliEnv(),
     });
@@ -344,7 +344,7 @@ describe('tspec validate Model/Graph dual checkers and incremental cache', () =>
       ])
     );
 
-    const strict = await runCLI(['validate', changeId, '--strict', '--json'], {
+    const strict = await runCLI(['change', 'validate', changeId, '--strict', '--json'], {
       cwd: workspaceDir,
       env: cliEnv(),
     });
@@ -363,7 +363,7 @@ describe('tspec validate Model/Graph dual checkers and incremental cache', () =>
 
   it('re-checks a domain when switching from non-strict pass with warnings to --strict', async () => {
     const parallelWarningModel = [
-      '%% tspec-fsm: mode=full target=dual-flow',
+      '%% tspec-fsm: mode=full slug=dual-flow lifecycle=terminating',
       'stateDiagram-v2',
       '    [*] --> Active : begin',
       '    Active --> Done : finish [ok]',
@@ -372,13 +372,13 @@ describe('tspec validate Model/Graph dual checkers and incremental cache', () =>
     ].join('\n');
     await seedOrgChange({ model: parallelWarningModel });
 
-    const nonStrict = await runCLI(['validate', changeId, '--json'], {
+    const nonStrict = await runCLI(['change', 'validate', changeId, '--json'], {
       cwd: workspaceDir,
       env: cliEnv(),
     });
     expect(nonStrict.exitCode).toBe(0);
 
-    const strict = await runCLI(['validate', changeId, '--strict', '--json'], {
+    const strict = await runCLI(['change', 'validate', changeId, '--strict', '--json'], {
       cwd: workspaceDir,
       env: cliEnv(),
     });
@@ -397,7 +397,7 @@ describe('tspec validate Model/Graph dual checkers and incremental cache', () =>
     const blockerFile = path.join(cacheDir, 'not-a-dir');
     await fs.writeFile(blockerFile, 'blocked', 'utf-8');
 
-    const res = await runCLI(['validate', changeId, '--strict', '--json'], {
+    const res = await runCLI(['change', 'validate', changeId, '--strict', '--json'], {
       cwd: workspaceDir,
       env: { TSPEC_CACHE_DIR: blockerFile },
     });
@@ -407,10 +407,10 @@ describe('tspec validate Model/Graph dual checkers and incremental cache', () =>
     expect(json.incremental).toEqual({ model: 'checked', graph: 'checked' });
   });
 
-  it('recovers from corrupt cache files, marks absent artifacts, supports bulk --changes --full, and resolves cross-platform cache roots', async () => {
+  it('recovers from corrupt cache files, marks absent artifacts, supports bulk --all --full, and resolves cross-platform cache roots', async () => {
     await seedOrgChange({ model: null });
 
-    const run1 = await runCLI(['validate', changeId, '--strict', '--json'], {
+    const run1 = await runCLI(['change', 'validate', changeId, '--strict', '--json'], {
       cwd: workspaceDir,
       env: cliEnv(),
     });
@@ -420,14 +420,14 @@ describe('tspec validate Model/Graph dual checkers and incremental cache', () =>
     const cacheFile = resolveValidationCachePath(changeDir, { env: cliEnv() });
     await fs.writeFile(cacheFile, '{corrupt json', 'utf-8');
 
-    const run2 = await runCLI(['validate', changeId, '--strict', '--json'], {
+    const run2 = await runCLI(['change', 'validate', changeId, '--strict', '--json'], {
       cwd: workspaceDir,
       env: cliEnv(),
     });
     expect(run2.exitCode, run2.stderr).toBe(0);
     expect(JSON.parse(run2.stdout).incremental).toEqual({ model: 'absent', graph: 'checked' });
 
-    const bulkSkip = await runCLI(['validate', '--changes', '--strict', '--json'], {
+    const bulkSkip = await runCLI(['change', 'validate', '--all', '--strict', '--json'], {
       cwd: workspaceDir,
       env: cliEnv(),
     });
@@ -437,7 +437,7 @@ describe('tspec validate Model/Graph dual checkers and incremental cache', () =>
       graph: 'skipped',
     });
 
-    const bulkFull = await runCLI(['validate', '--changes', '--strict', '--full', '--json'], {
+    const bulkFull = await runCLI(['change', 'validate', '--all', '--strict', '--full', '--json'], {
       cwd: workspaceDir,
       env: cliEnv(),
     });

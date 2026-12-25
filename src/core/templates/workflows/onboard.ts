@@ -284,11 +284,12 @@ Does this capture the intent? I can adjust before we save it.
 
 **PAUSE** - Wait for user approval/feedback.
 
-After approval, save the proposal:
+After approval, save the proposal. Fetch the template and output path as separate detail values:
 \`\`\`bash
-tspec instructions proposal --change "<name>" --json
+tspec instructions proposal --change "<name>" --detail template --json
+tspec instructions proposal --change "<name>" --detail resolvedOutputPath --json
 \`\`\`
-Then write the content to the \`resolvedOutputPath\` from \`tspec instructions proposal --change "<name>" --json\`.
+Then write the content to the \`detail.value\` of \`resolvedOutputPath\`.
 
 \`\`\`
 Proposal saved. This is your "why" document—you can always come back and refine it as understanding evolves.
@@ -311,8 +312,9 @@ For a small task like this, we might only need one spec file.
 
 **DO:** Resolve where the spec file should be created:
 \`\`\`bash
-tspec instructions specs --change "<name>" --json
-# Use resolvedOutputPath from the JSON. If it is a glob, choose the concrete file path using the schema instruction and the change's context.
+tspec instructions specs --change "<name>" --detail instruction --json
+tspec instructions specs --change "<name>" --detail resolvedOutputPath --json
+# Use the resolvedOutputPath detail.value. If it is a glob, choose the concrete file path using the instruction detail.value and the change's context.
 \`\`\`
 
 Draft the spec content:
@@ -341,7 +343,7 @@ Here's the spec:
 This format—WHEN/THEN/AND—makes requirements testable. You can literally read them as test cases.
 \`\`\`
 
-Save to the concrete file path chosen from \`resolvedOutputPath\`.
+Save to the concrete file path chosen from the \`resolvedOutputPath\` detail value.
 
 ---
 
@@ -388,7 +390,12 @@ Here's the design:
 For a small task, this captures the key decisions without over-engineering.
 \`\`\`
 
-Save to the \`resolvedOutputPath\` from \`tspec instructions design --change "<name>" --json\`.
+Before saving, fetch the design template and output path:
+\`\`\`bash
+tspec instructions design --change "<name>" --detail template --json
+tspec instructions design --change "<name>" --detail resolvedOutputPath --json
+\`\`\`
+Save to the \`detail.value\` of \`resolvedOutputPath\`.
 
 ---
 
@@ -428,7 +435,11 @@ Each checkbox becomes a unit of work in the apply phase. Does this task breakdow
 
 **PAUSE** - Wait for user approval/feedback.
 
-After approval, save to the \`resolvedOutputPath\` from \`tspec instructions tasks --change "<name>" --json\`.
+After approval, fetch the tasks output path:
+\`\`\`bash
+tspec instructions tasks --change "<name>" --detail resolvedOutputPath --json
+\`\`\`
+Save to the \`detail.value\` of \`resolvedOutputPath\`.
 
 Then ask:
 > "Tasks are saved. Ready to implement?"

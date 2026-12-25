@@ -375,6 +375,10 @@ function withOrgTaskPromptHints<T extends { orgId: string }>(
 
 export const CLAIM_SCOPE_NEXT_HINT = 'Next: Claim only a task matching your current role and scope.';
 
+export function formatTaskStartNextHint(change: string): string {
+  return 'Use tspec task next --start --change ' + change + ' --json.';
+}
+
 function hasClaimableOrgTask(tasks: readonly OrgTask[]): boolean {
   const parentIds = new Set(tasks.flatMap((task) => (task.parentId ? [task.parentId] : [])));
   return tasks.some(
@@ -649,7 +653,7 @@ export async function taskMutateCommand(
   const graphWarnings = result.graph?.warning ? { warnings: [result.graph.warning] } : {};
   const manualStartHint =
     mutation.type === 'start' && result.applied
-      ? 'Use tspec task next --start --change ' + change + ' --json.'
+      ? formatTaskStartNextHint(change)
       : undefined;
   const acceptanceReminder =
     mutation.type === 'submit' && result.applied

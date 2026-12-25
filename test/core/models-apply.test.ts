@@ -12,13 +12,13 @@ import {
   discoverChangeFsmFiles,
   planFsmPromotions,
   renderCleanFsmMermaid,
-  resolveSafeModelTargetPath,
+  resolveSafeFsmPath,
   validateChangeFsmFile,
 } from '../../src/core/models-apply.js';
 import { parseStateMachineModel } from '../../src/core/model/index.js';
 
 const VALID_FULL_FSM = [
-  '%% tspec-fsm: mode=full target=change-lifecycle',
+  '%% tspec-fsm: mode=full slug=change-lifecycle lifecycle=terminating',
   'stateDiagram-v2',
   '    [*] --> Draft : create',
   '    Draft --> Active : propose [valid] / initialize # initial transition',
@@ -28,7 +28,7 @@ const VALID_FULL_FSM = [
 ].join('\n');
 
 const VALID_DELTA_FSM = [
-  '%% tspec-fsm: mode=delta target=change-lifecycle',
+  '%% tspec-fsm: mode=delta slug=change-lifecycle lifecycle=terminating',
   'stateDiagram-v2',
   '%% ADDED',
   '    state "Reviewing" as Reviewing',
@@ -38,6 +38,34 @@ const VALID_DELTA_FSM = [
   '    Active --> Archived : archive [verified] / seal',
   '%% REMOVED',
   '    Draft --> Active : propose [valid]',
+  '',
+].join('\n');
+
+const PERSISTENT_FULL_FSM = [
+  '%% tspec-fsm: mode=full slug=supervisor lifecycle=persistent',
+  'stateDiagram-v2',
+  '    [*] --> Running : start',
+  '    Running --> Running : tick',
+  '',
+].join('\n');
+
+const PERSISTENT_DELTA_FSM = [
+  '%% tspec-fsm: mode=delta slug=supervisor lifecycle=persistent',
+  'stateDiagram-v2',
+  '%% ADDED',
+  '    state "Paused" as Paused',
+  '    Running --> Paused : pause [allowed] / hold',
+  '    Paused --> Running : resume [ready] / release',
+  '',
+].join('\n');
+
+const TERMINATING_DELTA_FSM = [
+  '%% tspec-fsm: mode=delta slug=supervisor lifecycle=terminating',
+  'stateDiagram-v2',
+  '%% ADDED',
+  '    state "Stopped" as Stopped',
+  '    Running --> Stopped : stop [allowed] / finish',
+  '    Stopped --> [*] : complete',
   '',
 ].join('\n');
 
@@ -75,9 +103,9 @@ describe('models-apply (fsms/)', () => {
     await fs.writeFile(path.join(changeFsmsDir, 'README.md'), 'ignore me\n', 'utf-8');
 
     const discovered = await discoverChangeFsmFiles(changeDir);
-    expect(discovered.map((f) => ({ target: f.target, rel: f.relativePath }))).toEqual([
-      { target: 'alpha-flow', rel: path.join(FSMS_DIR_NAME, 'alpha-flow.mmd') },
-      { target: 'zeta-flow', rel: path.join(FSMS_DIR_NAME, 'zeta-flow.mmd') },
+    expect(discovered.map((f) => ({ slug: f.slug, rel: f.relativePath }))).toEqual([
+      { slug: 'alpha-flow', rel: path.join(FSMS_DIR_NAME, 'alpha-flow.mmd') },
+      { slug: 'zeta-flow', rel: path.join(FSMS_DIR_NAME, 'zeta-flow.mmd') },
     ]);
   });
 
@@ -111,7 +139,7 @@ describe('models-apply (fsms/)', () => {
 
     const result = await validateChangeFsmFile(VALID_DELTA_FSM, {
       filePath: path.join('fsms', 'change-lifecycle.mmd'),
-      target: 'change-lifecycle',
+      slug: 'change-lifecycle',
       fsmsDir,
       strict: true,
     });
@@ -119,7 +147,9 @@ describe('models-apply (fsms/)', () => {
     expect(result.valid).toBe(true);
     expect(result.summary).toEqual({ errors: 0, warnings: 0, info: 0 });
     expect(result.mergedContent).toBeDefined();
-    expect(result.mergedContent).toContain('%% tspec-fsm: mode=full target=change-lifecycle');
+    expect(result.mergedContent).toContain(
+      '%% tspec-fsm: mode=full slug=change-lifecycle lifecycle=terminating',
+    );
     expect(result.mergedContent).toContain('Draft --> Reviewing : submit [ready] / lock');
     expect(result.mergedContent).toContain('Active --> Archived : archive [verified] / seal');
     expect(result.mergedContent).not.toContain('%% ADDED');
@@ -135,7 +165,7 @@ describe('models-apply (fsms/)', () => {
     await fs.writeFile(path.join(fsmsDir, 'change-lifecycle.mmd'), VALID_FULL_FSM, 'utf-8');
 
     const parallelDelta = [
-      '%% tspec-fsm: mode=delta target=change-lifecycle',
+      '%% tspec-fsm: mode=delta slug=change-lifecycle lifecycle=terminating',
       'stateDiagram-v2',
       '%% ADDED',
       '    Draft --> Active : force_open [admin] / bypass',
@@ -144,7 +174,7 @@ describe('models-apply (fsms/)', () => {
 
     const relaxed = await validateChangeFsmFile(parallelDelta, {
       filePath: path.join('fsms', 'change-lifecycle.mmd'),
-      target: 'change-lifecycle',
+      slug: 'change-lifecycle',
       fsmsDir,
       strict: false,
     });
@@ -159,7 +189,7 @@ describe('models-apply (fsms/)', () => {
 
     const strict = await validateChangeFsmFile(parallelDelta, {
       filePath: path.join('fsms', 'change-lifecycle.mmd'),
-      target: 'change-lifecycle',
+      slug: 'change-lifecycle',
       fsmsDir,
       strict: true,
     });
@@ -172,7 +202,7 @@ describe('models-apply (fsms/)', () => {
 
     const mismatch = await validateChangeFsmFile(VALID_FULL_FSM, {
       filePath: path.join('fsms', 'other-name.mmd'),
-      target: 'other-name',
+      slug: 'other-name',
       fsmsDir,
     });
     expect(mismatch.valid).toBe(false);
@@ -185,26 +215,25 @@ describe('models-apply (fsms/)', () => {
 
     const legacyTarget = await validateChangeFsmFile(
       'stateDiagram-v2\n    [*] --> Ready\n    Ready --> [*]\n',
-      { filePath: path.join('fsms', 'model.mmd'), target: 'model', fsmsDir }
+      { filePath: path.join('fsms', 'model.mmd'), slug: 'model', fsmsDir }
     );
     expect(legacyTarget.valid).toBe(false);
 
-    const baseParsed = parseStateMachineModel(VALID_FULL_FSM, { filePath: 'base.mmd' }).model;
+    const baseParsed = parseStateMachineModel(VALID_FULL_FSM).model;
     const removeReferencedState = parseStateMachineModel(
       [
-        '%% tspec-fsm: mode=delta target=change-lifecycle',
+        '%% tspec-fsm: mode=delta slug=change-lifecycle lifecycle=terminating',
         'stateDiagram-v2',
         '%% REMOVED',
         '    state Active',
         '',
-      ].join('\n'),
-      { filePath: 'delta.mmd' }
+      ].join('\n')
     ).model;
     const applied = applyFsmDeltaToBaseline(
       removeReferencedState,
       baseParsed,
       'change-lifecycle',
-      'delta.mmd'
+      'change-lifecycle.mmd'
     );
     expect(applied.issues).toContainEqual(
       expect.objectContaining({
@@ -214,8 +243,78 @@ describe('models-apply (fsms/)', () => {
     );
 
     const clean = renderCleanFsmMermaid(baseParsed, 'change-lifecycle');
-    expect(clean).toContain('%% tspec-fsm: mode=full target=change-lifecycle');
+    expect(clean).toContain(
+      '%% tspec-fsm: mode=full slug=change-lifecycle lifecycle=terminating',
+    );
     expect(clean).not.toMatch(/^%%\s*(ADDED|MODIFIED|REMOVED)\s*$/m);
+  });
+
+  it('validates and merges a persistent delta while preserving persistent lifecycle', async () => {
+    await fs.mkdir(fsmsDir, { recursive: true });
+    const baselinePath = path.join(fsmsDir, 'supervisor.mmd');
+    await fs.writeFile(baselinePath, PERSISTENT_FULL_FSM, 'utf-8');
+
+    const result = await validateChangeFsmFile(PERSISTENT_DELTA_FSM, {
+      filePath: path.join('fsms', 'supervisor.mmd'),
+      slug: 'supervisor',
+      fsmsDir,
+      strict: true,
+    });
+    expect(result.valid).toBe(true);
+    expect(result.summary).toEqual({ errors: 0, warnings: 0, info: 0 });
+    expect(result.mergedContent).toContain(
+      '%% tspec-fsm: mode=full slug=supervisor lifecycle=persistent',
+    );
+    expect(result.mergedContent).toContain('Running --> Paused : pause [allowed] / hold');
+    expect(result.mergedContent).toContain('Paused --> Running : resume [ready] / release');
+    expect(result.mergedContent).not.toContain('%% ADDED');
+    expect(await fs.readFile(baselinePath, 'utf-8')).toBe(PERSISTENT_FULL_FSM);
+
+    const baseParsed = parseStateMachineModel(PERSISTENT_FULL_FSM).model;
+    const deltaParsed = parseStateMachineModel(PERSISTENT_DELTA_FSM).model;
+    const applied = applyFsmDeltaToBaseline(deltaParsed, baseParsed, 'supervisor', 'supervisor.mmd');
+    expect(applied.issues).toEqual([]);
+    expect(applied.model.metadata).toEqual({
+      mode: 'full',
+      slug: 'supervisor',
+      lifecycle: 'persistent',
+      explicit: true,
+    });
+    expect(renderCleanFsmMermaid(applied.model, 'supervisor')).toContain(
+      '%% tspec-fsm: mode=full slug=supervisor lifecycle=persistent',
+    );
+  });
+
+  it('rejects a terminating delta against a persistent baseline', async () => {
+    await fs.mkdir(fsmsDir, { recursive: true });
+    const baselinePath = path.join(fsmsDir, 'supervisor.mmd');
+    await fs.writeFile(baselinePath, PERSISTENT_FULL_FSM, 'utf-8');
+
+    const result = await validateChangeFsmFile(TERMINATING_DELTA_FSM, {
+      filePath: path.join('fsms', 'supervisor.mmd'),
+      slug: 'supervisor',
+      fsmsDir,
+      strict: true,
+    });
+    expect(result.valid).toBe(false);
+    expect(result.issues).toContainEqual(
+      expect.objectContaining({
+        level: 'ERROR',
+        message: expect.stringMatching(/lifecycle mismatch/i),
+      }),
+    );
+    expect(await fs.readFile(baselinePath, 'utf-8')).toBe(PERSISTENT_FULL_FSM);
+
+    const baseParsed = parseStateMachineModel(PERSISTENT_FULL_FSM).model;
+    const deltaParsed = parseStateMachineModel(TERMINATING_DELTA_FSM).model;
+    const applied = applyFsmDeltaToBaseline(deltaParsed, baseParsed, 'supervisor', 'supervisor.mmd');
+    expect(applied.issues).toContainEqual(
+      expect.objectContaining({
+        level: 'ERROR',
+        message: expect.stringMatching(/lifecycle mismatch/i),
+      }),
+    );
+    expect(applied.model.metadata.lifecycle).toBe('persistent');
   });
 
   it('promotes full FSM to fsms/<target>.mmd and rolls back newly created files and directory', async () => {
@@ -226,7 +325,7 @@ describe('models-apply (fsms/)', () => {
     const plans = await planFsmPromotions(changeDir, fsmsDir, { openspecDir: tspecDir });
     expect(plans).toHaveLength(1);
     const plan = plans[0];
-    expect(plan.target).toBe('change-lifecycle');
+    expect(plan.slug).toBe('change-lifecycle');
     expect(plan.targetPath).toBe(path.join(fsmsDir, 'change-lifecycle.mmd'));
     expect(plan.exists).toBe(false);
 
@@ -256,7 +355,9 @@ describe('models-apply (fsms/)', () => {
     const tx = createFsmPromotionTransaction(plan, { openspecDir: tspecDir });
     await tx.apply();
     const promoted = await fs.readFile(targetPath, 'utf-8');
-    expect(promoted).toContain('%% tspec-fsm: mode=full target=change-lifecycle');
+    expect(promoted).toContain(
+      '%% tspec-fsm: mode=full slug=change-lifecycle lifecycle=terminating',
+    );
     expect(promoted).toContain('Draft --> Reviewing : submit [ready] / lock');
     expect(promoted).toContain('Active --> Archived : archive [verified] / seal');
     expect(promoted).not.toMatch(/^%%\s*(ADDED|MODIFIED|REMOVED)\s*$/m);
@@ -266,10 +367,33 @@ describe('models-apply (fsms/)', () => {
     expect(await fs.readdir(fsmsDir)).toEqual(['change-lifecycle.mmd']);
   });
 
-  it('rejects targets escaping fsms/ including Windows backslashes, traversal, drive prefixes, and legacy model', async () => {
+  it('promotes a persistent delta to a clean persistent full FSM', async () => {
+    await fs.mkdir(fsmsDir, { recursive: true });
+    const targetPath = path.join(fsmsDir, 'supervisor.mmd');
+    await fs.writeFile(targetPath, PERSISTENT_FULL_FSM, 'utf-8');
+    await fs.writeFile(path.join(changeFsmsDir, 'supervisor.mmd'), PERSISTENT_DELTA_FSM, 'utf-8');
+
+    const plans = await planFsmPromotions(changeDir, fsmsDir, { openspecDir: tspecDir });
+    expect(plans).toHaveLength(1);
+    expect(plans[0].slug).toBe('supervisor');
+
+    const tx = createFsmPromotionTransaction(plans[0], { openspecDir: tspecDir });
+    await tx.apply();
+    const promoted = await fs.readFile(targetPath, 'utf-8');
+    expect(promoted).toContain(
+      '%% tspec-fsm: mode=full slug=supervisor lifecycle=persistent',
+    );
+    expect(promoted).toContain('Running --> Paused : pause [allowed] / hold');
+    expect(promoted).not.toMatch(/^%%\s*ADDED\s*$/m);
+
+    await tx.rollback();
+    expect(await fs.readFile(targetPath, 'utf-8')).toBe(PERSISTENT_FULL_FSM);
+  });
+
+  it('rejects slugs escaping fsms/ including Windows backslashes, traversal, drive prefixes, and legacy model', async () => {
     const winFsmsDir = 'C:\\workspace\\tspec\\fsms';
     expect(
-      resolveSafeModelTargetPath(winFsmsDir, 'change-lifecycle', { pathApi: path.win32 })
+      resolveSafeFsmPath(winFsmsDir, 'change-lifecycle', { pathApi: path.win32 })
     ).toBe('C:\\workspace\\tspec\\fsms\\change-lifecycle.mmd');
 
     const badTargets = [
@@ -287,15 +411,15 @@ describe('models-apply (fsms/)', () => {
 
     for (const badTarget of badTargets) {
       expect(() =>
-        resolveSafeModelTargetPath(winFsmsDir, badTarget, { pathApi: path.win32 })
+        resolveSafeFsmPath(winFsmsDir, badTarget, { pathApi: path.win32 })
       ).toThrow();
-      expect(() => resolveSafeModelTargetPath(fsmsDir, badTarget)).toThrow();
+      expect(() => resolveSafeFsmPath(fsmsDir, badTarget)).toThrow();
     }
 
     await fs.writeFile(
       path.join(changeFsmsDir, 'bad-header.mmd'),
       [
-        '%% tspec-fsm: mode=full target=..\\outside',
+        '%% tspec-fsm: mode=full slug=Invalid_Name lifecycle=terminating',
         'stateDiagram-v2',
         '    [*] --> Ready',
         '    Ready --> [*]',

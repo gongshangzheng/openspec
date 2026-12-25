@@ -1,4 +1,4 @@
-import { Command, Option } from 'commander';
+import { Command, Help, Option } from 'commander';
 import { WORKFLOW_ROLES } from '../../commands/workflow/role-contract.js';
 import { STORE_OPTION_DESCRIPTION, addCwdOption } from './root-option.js';
 import type {
@@ -532,5 +532,12 @@ export function registerTaskCommand(
       const { taskReviseCommand } = await import('../../commands/task.js');
       await taskReviseCommand(selector, options);
     });
+  });
+
+  task.addHelpText('after', '\nRun "tspec task <command> --help" for arguments, options, and exit semantics.');
+  task.configureHelp({
+    visibleCommands: (cmd) => new Help().visibleCommands(cmd).filter((sub) => cmd.commands.includes(sub)),
+    subcommandTerm: (sub) => sub.name(),
+    subcommandDescription: () => '',
   });
 }

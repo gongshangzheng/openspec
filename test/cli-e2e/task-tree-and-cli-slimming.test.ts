@@ -140,7 +140,7 @@ describe('task tree and compact read contracts', () => {
     await write(
       path.join(workspace, 'tspec', 'fsms', 'flow.mmd'),
       [
-        '%% tspec-fsm: mode=full target=flow',
+        '%% tspec-fsm: mode=full slug=flow lifecycle=terminating',
         'stateDiagram-v2',
         '    [*] --> Idle : init',
         '    Idle --> Running : start [ok] / go',
@@ -417,12 +417,12 @@ describe('task tree and compact read contracts', () => {
     expect(JSON.parse(full.stdout).transitions).toHaveLength(3);
   });
 
-  it('slims instructions to one line and expands with --full', async () => {
+  it('slims instructions to one line and reads details by key', async () => {
     const before = await fs.readFile(tasksPath);
     const proposal = await cli(['instructions', 'proposal', '--change', 'demo']);
     expect(proposal.exitCode, proposal.stdout + proposal.stderr).toBe(0);
     expect(proposal.stdout.trim().split('\n')).toHaveLength(1);
-    expect(proposal.stdout).toContain('--full');
+    expect(proposal.stdout).toContain('--detail <key>');
     expect(proposal.stdout).not.toContain('<rules>');
     expect(proposal.stdout).not.toContain('<template>');
     expect(proposal.stdout).not.toContain('PROJECT_CONTEXT_SENTINEL');
@@ -430,38 +430,47 @@ describe('task tree and compact read contracts', () => {
 
     const apply = await cli(['instructions', 'apply', '--change', 'demo']);
     expect(apply.exitCode, apply.stdout + apply.stderr).toBe(0);
-    expect(apply.stdout.trim().split('\n')).toHaveLength(1);
-    expect(apply.stdout).toContain('--full');
+    expect(apply.stdout).toContain('--detail <key>');
+    expect(apply.stdout).toContain('Role Contract');
 
     const archive = await cli(['instructions', 'archive', '--change', 'demo']);
     expect(archive.exitCode, archive.stdout + archive.stderr).toBe(0);
     expect(archive.stdout.trim().split('\n')).toHaveLength(1);
-    expect(archive.stdout).toContain('--full');
+    expect(archive.stdout).toContain('--detail <key>');
 
     const json = await cli(['instructions', 'proposal', '--change', 'demo', '--json']);
     expect(json.exitCode, json.stdout + json.stderr).toBe(0);
     const payload = JSON.parse(json.stdout);
     expect(payload.artifactId).toBe('proposal');
     expect(payload.changeName).toBe('demo');
-    expect(payload.hint).toContain('--full');
-    expect(payload.expand).toContain('--full');
+    expect(payload.hint).toContain('--detail <key>');
+    expect(payload.detailPath).toContain('--detail <key>');
+    expect(payload.details).toEqual(expect.arrayContaining(['instruction', 'rules', 'template']));
     expect(payload.rules).toBeUndefined();
     expect(payload.template).toBeUndefined();
     expect(payload.context).toBeUndefined();
     expect(json.stdout).not.toContain('PROJECT_CONTEXT_SENTINEL');
     expect(json.stdout).not.toContain('PROJECT_RULE_SENTINEL');
 
+    const details = await cli(['instructions', 'proposal', '--change', 'demo', '--detail', 'rules', '--json']);
+    expect(details.exitCode, details.stdout + details.stderr).toBe(0);
+    expect(JSON.parse(details.stdout).detail).toMatchObject({ key: 'rules' });
+    expect(details.stdout).toContain('PROJECT_RULE_SENTINEL');
+    const template = await cli(['instructions', 'proposal', '--change', 'demo', '--detail', 'template', '--json']);
+    expect(template.exitCode, template.stdout + template.stderr).toBe(0);
+    expect(JSON.parse(template.stdout).detail).toMatchObject({ key: 'template' });
+    const context = await cli(['instructions', 'proposal', '--change', 'demo', '--detail', 'context', '--json']);
+    expect(context.exitCode, context.stdout + context.stderr).toBe(0);
+    expect(JSON.parse(context.stdout).detail.value).toContain('PROJECT_CONTEXT_SENTINEL');
+    const detailText = await cli(['instructions', 'proposal', '--change', 'demo', '--detail', 'rules']);
+    expect(detailText.exitCode, detailText.stdout + detailText.stderr).toBe(0);
+    expect(detailText.stdout).toContain('PROJECT_RULE_SENTINEL');
     const full = await cli(['instructions', 'proposal', '--change', 'demo', '--full', '--json']);
-    expect(full.exitCode, full.stdout + full.stderr).toBe(0);
-    const fullPayload = JSON.parse(full.stdout);
-    expect(fullPayload.rules).toBeDefined();
-    expect(fullPayload.template).toBeDefined();
-    expect(fullPayload.context).toContain('PROJECT_CONTEXT_SENTINEL');
-    expect(full.stdout).toContain('PROJECT_RULE_SENTINEL');
-    const fullText = await cli(['instructions', 'proposal', '--change', 'demo', '--full']);
-    expect(fullText.exitCode, fullText.stdout + fullText.stderr).toBe(0);
-    expect(fullText.stdout).toContain('PROJECT_RULE_SENTINEL');
-    expect(fullText.stdout).toContain('<template>');
+    expect(full.exitCode).toBe(1);
+    expect(JSON.parse(full.stdout).status[0]).toMatchObject({
+      code: 'unknown_option',
+      message: "unknown option '--full'",
+    });
     expect(await fs.readFile(tasksPath)).toEqual(before);
   }, 30000);
 });

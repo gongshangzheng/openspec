@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import { generateApplyInstructions, printApplyInstructionsText } from '../../src/commands/workflow/instructions.js';
+import { getRoleContract, WORKFLOW_ROLES } from '../../src/commands/workflow/role-contract.js';
 import { computeCriteriaSha256 } from '../../src/core/org-task-evidence.js';
 import { getTaskProgressForChange } from '../../src/utils/task-progress.js';
 import { runCLI } from '../helpers/run-cli.js';
@@ -42,9 +43,10 @@ describe('generateApplyInstructions task list', () => {
       expect(result.exitCode, result.stdout + result.stderr).toBe(0);
       return JSON.parse(result.stdout);
     };
-    const instructions = () => read(['instructions', 'apply', '--full']);
-    const missing = await instructions();
-    expect(missing).toMatchObject({ state: 'blocked', missingArtifacts: ['tasks'], orgTaskPath: path.join(fs.realpathSync.native(changeDir), 'tasks.org') });
+    const detail = async (key: string) =>
+      (await read(['instructions', 'apply', '--detail', key])).detail.value;
+    expect(await detail('state')).toBe('blocked');
+    expect(await detail('missingArtifacts')).toEqual(['tasks']);
     const passSha = computeCriteriaSha256('Done');
     const verifiedBlock = (title: string, id: string) => [
       `* DONE ${title}`,
@@ -77,21 +79,30 @@ describe('generateApplyInstructions task list', () => {
     fs.writeFileSync(sourcePath, source);
     const next = await read(['task', 'next']);
     expect(next.next).toMatchObject({ state: 'blocked', shortId: 'candidat', incomplete: ['3 (id:dep)'] });
-    const apply = await instructions();
-    expect(apply).toMatchObject({ state: 'blocked', next: { id: 'candidate', state: 'blocked', incomplete: next.next.incomplete, unknown: next.next.unknown }, orgTaskPath: fs.realpathSync.native(sourcePath),
-      progress: { total: 3, complete: 1, remaining: 2 },
-      tasks: [{ id: 'completed', done: true }, { id: 'candidate', done: false }, { id: 'dep', done: false }] });
-    const text = await cli(['instructions', 'apply', '--change', 'my-change', '--full']);
+    expect(await detail('state')).toBe('blocked');
+    expect(await detail('next')).toMatchObject({
+      id: 'candidate',
+      state: 'blocked',
+      incomplete: next.next.incomplete,
+      unknown: next.next.unknown,
+    });
+    expect(await detail('progress')).toEqual({ total: 3, complete: 1, remaining: 2 });
+    expect(await detail('tasks')).toMatchObject([
+      { id: 'completed', done: true },
+      { id: 'candidate', done: false },
+      { id: 'dep', done: false },
+    ]);
+    const text = await cli(['instructions', 'apply', '--change', 'my-change', '--detail', 'instruction']);
     expect(text.stdout).toContain('Task id:candidate is blocked (incomplete dependencies: 3 (id:dep)).');
     expect(fs.readFileSync(sourcePath, 'utf8')).toBe(source);
     expect(fs.existsSync(path.join(changeDir, 'tasks.md'))).toBe(false);
     writeTasks('- [x] Decoy\n');
     fs.writeFileSync(sourcePath, source.replace(depTodo, verifiedBlock('Dependency', 'dep')));
-    const ready = await instructions();
     expect((await read(['task', 'next'])).next).toMatchObject({ id: 'candidat', shortId: 'candidat', handle: '2' });
-    expect(ready).toMatchObject({ state: 'ready', next: { id: 'candidate', state: 'ready' },
-      progress: { total: 3, complete: 2, remaining: 1 } });
-    expect(ready.instruction).toContain('Next task: id:candidate.');
+    expect(await detail('state')).toBe('ready');
+    expect(await detail('next')).toMatchObject({ id: 'candidate', state: 'ready' });
+    expect(await detail('progress')).toEqual({ total: 3, complete: 2, remaining: 1 });
+    expect(await detail('instruction')).toContain('Next task: id:candidate.');
     expect(fs.readFileSync(path.join(changeDir, 'tasks.md'), 'utf8')).toBe('- [x] Decoy\n');
   });
 
@@ -484,6 +495,28 @@ describe('apply role contracts', () => {
     }
   );
 
+  it('lists each role boundary and the four current roles without deletions', () => {
+    expect(WORKFLOW_ROLES).toEqual(['solo', 'planner', 'executor', 'verifier']);
+    expect(getRoleContract('solo')).toContain('Never accept or reject your own implementation');
+
+    const plannerContract = getRoleContract('planner');
+    expect(plannerContract).toContain('write tasks.org');
+    expect(plannerContract).toContain('never edit the business files');
+    expect(plannerContract).toContain('tspec task accept');
+    expect(plannerContract).toContain('tspec task reject');
+
+    const executorContract = getRoleContract('executor');
+    expect(executorContract).toContain('write only files inside the task scope');
+    expect(executorContract).toContain('tspec task submit');
+    expect(executorContract).toContain('Never run tspec task accept, reject, abort, reopen, or evidence');
+
+    const verifierContract = getRoleContract('verifier');
+    expect(verifierContract).toContain('Read only');
+    expect(verifierContract).toContain('Write only the VERIFY verdict');
+    expect(verifierContract).toContain('tspec task accept');
+    expect(verifierContract).toContain('tspec task reject');
+  });
+
   it('defaults to solo when no role is given', async () => {
     const instructions = await generateApplyInstructions(tempDir, 'role-change');
 
@@ -514,7 +547,7 @@ describe('apply role contracts', () => {
 
     expect(contract).toContain('Read only');
     expect(contract).toContain('Acceptance Criteria');
-    expect(contract).toContain('Do not modify business source');
+    expect(contract).toContain('do not modify business source');
     expect(contract).toContain('tspec task accept');
     expect(contract).toContain('tspec task reject');
     expect(contract).toContain(':DRIVER:');

@@ -340,7 +340,7 @@ describe('tspec archive for native Org workflow', () => {
     // 1. Invalid fsms/broken-flow.mmd (unclosed [guard and unreachable state) blocks archive even with cached pass marker.
     const badModelDir = await scaffoldOrgChange('bad-model', validDelta, buildVerifiedTasksOrg());
     const badModelContent = [
-      '%% tspec-fsm: mode=full target=broken-flow',
+      '%% tspec-fsm: mode=full slug=broken-flow lifecycle=terminating',
       'stateDiagram-v2',
       '  [*] --> Ready : start [unclosed',
       '  Orphan --> [*]',
@@ -515,7 +515,7 @@ describe('tspec archive for native Org workflow', () => {
       '',
     ].join('\n');
     const persistentModelV1 = [
-      '%% tspec-fsm: mode=full target=change-lifecycle',
+      '%% tspec-fsm: mode=full slug=change-lifecycle lifecycle=terminating',
       'stateDiagram-v2',
       '  [*] --> Draft : create',
       '  Draft --> Active : approve [ready] / activate #中文注释',
@@ -542,7 +542,7 @@ describe('tspec archive for native Org workflow', () => {
     );
     expect(JSON.parse(promoteRes1.stdout).archive.fsmsPromoted).toEqual([
       {
-        target: 'change-lifecycle',
+        slug: 'change-lifecycle',
         path: expectedModelPath,
         updated: false,
       },
@@ -558,7 +558,7 @@ describe('tspec archive for native Org workflow', () => {
 
     // 2. Delta FSM merges into tspec/fsms/change-lifecycle.mmd and strips all %% ADDED/MODIFIED/REMOVED headers.
     const deltaModelV2 = [
-      '%% tspec-fsm: mode=delta target=change-lifecycle',
+      '%% tspec-fsm: mode=delta slug=change-lifecycle lifecycle=terminating',
       'stateDiagram-v2',
       '%% ADDED',
       '  state Reviewing',
@@ -585,13 +585,13 @@ describe('tspec archive for native Org workflow', () => {
     expect(promoteRes2.exitCode, promoteRes2.stderr + promoteRes2.stdout).toBe(0);
     expect(JSON.parse(promoteRes2.stdout).archive.fsmsPromoted).toEqual([
       {
-        target: 'change-lifecycle',
+        slug: 'change-lifecycle',
         path: expectedModelPath,
         updated: true,
       },
     ]);
     const mergedContent = await fs.readFile(path.join(fsmsDir, 'change-lifecycle.mmd'), 'utf-8');
-    expect(mergedContent).toContain('%% tspec-fsm: mode=full target=change-lifecycle');
+    expect(mergedContent).toContain('%% tspec-fsm: mode=full slug=change-lifecycle lifecycle=terminating');
     expect(mergedContent).toContain('Draft --> Reviewing : submit');
     expect(mergedContent).toContain('Active --> Archived : archive [verified] / finalize');
     expect(mergedContent).not.toMatch(/^%%\s*(ADDED|MODIFIED|REMOVED)\s*$/m);
@@ -610,7 +610,7 @@ describe('tspec archive for native Org workflow', () => {
     ].join('\n');
 
     const newModel = [
-      '%% tspec-fsm: mode=full target=rollback-target',
+      '%% tspec-fsm: mode=full slug=rollback-target lifecycle=terminating',
       'stateDiagram-v2',
       '  [*] --> Ready : init',
       '  Ready --> Done : finish',
@@ -652,7 +652,7 @@ describe('tspec archive for native Org workflow', () => {
     // Case 2: Updating an existing FSM restores its previous contents on move failure (even with --skip-specs).
     await fs.mkdir(fsmsDir, { recursive: true });
     const previousModel = [
-      '%% tspec-fsm: mode=full target=rollback-target',
+      '%% tspec-fsm: mode=full slug=rollback-target lifecycle=terminating',
       'stateDiagram-v2',
       '  [*] --> OldState : boot',
       '  OldState --> [*]',
@@ -691,7 +691,7 @@ describe('tspec archive for native Org workflow', () => {
       '',
     ].join('\n');
     const escapingModel = [
-      '%% tspec-fsm: mode=full target=..\\outside-escape',
+      '%% tspec-fsm: mode=full slug=..\\outside-escape lifecycle=terminating',
       'stateDiagram-v2',
       '  [*] --> Ready : init',
       '  Ready --> [*]',

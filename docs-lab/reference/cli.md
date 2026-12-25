@@ -725,7 +725,7 @@ With `--json --yes`:
 }
 ```
 
-Archive runs full fallback validation first — for Org changes, specs, optional `fsms/<name>.mmd`, and the `tasks.org` graph are always read directly from disk, bypassing incremental validation caches — and refuses a change that fails:
+Archive runs full fallback validation first — for Org changes, specs, optional `fsms/<slug>.mmd`, and the `tasks.org` graph are always read directly from disk, bypassing incremental validation caches — and refuses a change that fails:
 
 ```
 Validation errors in change delta specs:
@@ -737,7 +737,7 @@ To skip validation (not recommended), use --no-validate flag.
 
 **FSM promotion and delta merge**
 
-When an archived change contains `fsms/<name>.mmd` files with header `%% tspec-fsm: mode=full target=<kebab-name>` or `%% tspec-fsm: mode=delta target=<kebab-name>`, archive merges each file into `tspec/fsms/<target>.mmd` atomically, strips all `%% ADDED`, `%% MODIFIED`, and `%% REMOVED` section headers from delta outputs so the global file stays a pure `stateDiagram-v2` graph, and records `archive.fsmsPromoted` (array of `{ target, path, updated }`) in `--json` output. If a spec mutation or final archive move fails, promoted files under `tspec/fsms/` are rolled back alongside the specs. Legacy `model.mmd` files and `models/` directories are rejected.
+Each `fsms/<slug>.mmd` describes one machine. Its header must match the filename, for example `%% tspec-fsm: mode=full slug=barrier lifecycle=persistent`. A `mode=delta` file uses the same slug and lifecycle as its baseline. Archive merges the delta into `tspec/fsms/<slug>.mmd`, removes the delta section markers, and reports `{ slug, path, updated }` entries in `archive.fsmsPromoted` with `--json`. If a spec mutation or final archive move fails, promoted files are rolled back alongside the specs. The old `target` header field is rejected.
 
 Incomplete tasks warn but don't block. Interactively archive asks whether to continue, and `-y` continues on its own:
 
@@ -1125,58 +1125,15 @@ tspec instructions archive --change add-rate-limit    # inputs for archiving
 |---|---|
 | `--change <id>` | The change to generate instructions for. Required. |
 | `--schema <name>` | Override the schema. Auto-detected from `config.yaml` otherwise. |
-| `--full` | Expand full rules, templates, context, role contract, and task details. |
+| `--detail <key>` | Read one detail key from the artifact, apply, or archive instruction result. |
 | `--json` | Print a structured object instead of text. |
 | `--store <id>` | Use a registered store as the OpenSpec root instead of the current project. |
 
 **Output**
 
-By default text mode prints one short guidance line with the `--full` command path, and `--json` returns only identifier fields, the short hint, and the expansion path. Add `--full` to print the full instruction block: the task, rules, template, context, and what completing it unlocks.
+By default text mode prints one short guidance line naming the `--detail <key>` command and the keys this surface accepts. `--json` returns identifier fields, the short hint, the accepted key list, and the detail command path. `--detail <key>` returns only the requested value, so the full instruction block is no longer printed by one command.
 
-```
-<artifact id="proposal" change="add-rate-limit" schema="spec-driven">
-
-<task>
-Create the proposal artifact for change "add-rate-limit".
-Initial proposal document outlining the change
-</task>
-
-<output>
-Write to: /Users/you/projects/my-app/tspec/changes/add-rate-limit/proposal.md
-</output>
-
-<instruction>
-Create the proposal document that establishes WHY this change is needed.
-...
-```
-
-`apply` prints context files, task progress, and the working instruction:
-
-```
-## Apply: add-rate-limit
-Schema: spec-driven
-
-### Context Files
-- proposal: /Users/you/projects/my-app/tspec/changes/add-rate-limit/proposal.md
-- specs: /Users/you/projects/my-app/tspec/changes/add-rate-limit/specs/api/spec.md
-- tasks: /Users/you/projects/my-app/tspec/changes/add-rate-limit/tasks.md
-
-### Progress
-1/3 complete
-
-### Tasks
-- [x] 1.1 Add rate limit middleware
-- [ ] 1.2 Return 429 with Retry-After header
-- [ ] 1.3 Add tests for burst traffic
-
-### Instruction
-Read context files, work through pending tasks, mark complete as you go.
-Pause if you hit blockers or need clarification.
-
-No project context or operation guidance configured.
-```
-
-When required artifacts are missing, `apply` reports `### ⚠️ Blocked` and names them instead. `archive` prints the change name plus any project context and operation guidance from config. With none configured it says so and nothing more.
+The artifact surface accepts `description`, `instruction`, `syntaxHint`, `context`, `rules`, `template`, `dependencies`, `unlocks`, and `references`. The apply surface accepts `instruction`, `tasks`, `contextFiles`, `progress`, `next`, `missingArtifacts`, `missingPrerequisites`, `warnings`, `references`, `context`, `operationGuidance`, and `roleContract`. The archive surface accepts `context`, `operationGuidance`, and `next`.
 
 With `--json`, each form returns one object. The artifact form starts:
 
@@ -1185,14 +1142,20 @@ With `--json`, each form returns one object. The artifact form starts:
   "changeName": "add-rate-limit",
   "artifactId": "proposal",
   "schemaName": "spec-driven",
-  "changeDir": "/Users/you/projects/my-app/tspec/changes/add-rate-limit",
-  ...
+  "source": "/Users/you/projects/my-app/tspec/changes/add-rate-limit",
+  "hint": "Run \"tspec instructions proposal --change add-rate-limit --json --detail <key>\" with one key from: description, instruction, syntaxHint, context, rules, template, dependencies, unlocks, references.",
+  "details": ["description", "instruction", "syntaxHint", "context", "rules", "template", "dependencies", "unlocks", "references"],
+  "detailPath": "tspec instructions proposal --change add-rate-limit --json --detail <key>",
+  "dependencies": [...],
+  "root": {...}
 ```
 
-and continues with `outputPath`, `existingOutputPaths`, the full `instruction` and `template` strings, `dependencies`, `unlocks`, and `root`. The `apply` form carries `contextFiles`, `progress`, `tasks`, `taskTrackingConfigured`, `state` (`blocked`, `ready`, `all_done`), and `instruction`.
+`--detail instruction --json` returns only `changeName`, `artifactId`, `schemaName`, `detail`, and `root`, where `detail` is `{ "key": "instruction", "value": ... }`.
 
+The Markdown Instruction pages use a separate surface: `tspec instructions <key>` prints the page description, `--content` prints only that page body, and bare or `--list` lists visible direct children. Unknown or hidden keys return `unknown_instruction_key`.
 
-[796 more lines in file. Use offset=1201 to continue.]
+`--detail tasks` on the apply surface returns the task list described below.
+
 Each `tasks` entry carries `id`, `description`, `done`, `sourcePath`, and `line`. `sourcePath` is the absolute path to the tracked file that supplied the task. `line` is the task checkbox's one-based line number in that file. `description` is the task's full text: a task wrapped onto several lines comes back as one line, with a trailing `\` line break removed.
 
 `taskTrackingConfigured` is always a boolean: `true` when the schema sets a non-null [`apply.tracks`](schemas/schema-yaml.md#tracks), even if no file matches, and `false` otherwise. If a matched tracking file cannot be read, `unavailableTrackingFiles` contains its absolute `path` and error `reason`. This field is omitted when every matched file is readable. Readable files still contribute to `tasks` and `progress`, but `state` cannot be `all_done` until every matched file is read.
@@ -1514,6 +1477,7 @@ Reports relationship health for the resolved OpenSpec root.
 ```bash
 tspec doctor                       # nearest openspec/ root above your cwd
 tspec doctor --store team-context  # a registered store as the root
+tspec doctor --change my-change    # diagnose that Change's task model declaration
 ```
 
 Doctor is read-only: it never clones, syncs, or repairs. It reports whether the root is healthy and whether each reference declared in `tspec/config.yaml` resolves on this machine. With no root above your cwd and no `--store`, it exits 1 and names your registered stores.
@@ -1523,6 +1487,7 @@ Doctor is read-only: it never clones, syncs, or repairs. It reports whether the 
 | Flag | Effect |
 |---|---|
 | `--store <id>` | Use a registered store as the OpenSpec root instead of the current project. |
+| `--change <name>` | Read one active Change's Org task file and report a `#+OPENSPEC_TASK_MODEL:` declaration as a diagnostic without rewriting the file. |
 | `--json` | Print the health report as JSON. |
 
 **Output**
@@ -1573,10 +1538,33 @@ References
 }
 ```
 
+With `--change`, the report contains a `change` object. When the Org task file declares `#+OPENSPEC_TASK_MODEL:`, each diagnostic carries the root-relative file path, line, declared value, and a fix that names the current `#+TSPEC_TASK_MODEL:` directive. The run exits 1 for that finding and leaves the task file unchanged. A `workflow-v1` finding also requires matching `task_model: workflow-v1` in `.openspec.yaml`:
+
+```json
+{
+  "change": {
+    "name": "my-change",
+    "tasksPath": "tspec/changes/my-change/tasks.org",
+    "status": [
+      {
+        "severity": "error",
+        "code": "legacy_openspec_task_model",
+        "message": "legacy #+OPENSPEC_TASK_MODEL directive declares 'leaf-v1'",
+        "target": "tasks",
+        "path": "tspec/changes/my-change/tasks.org",
+        "line": 2,
+        "declaredValue": "leaf-v1",
+        "fix": "Replace #+OPENSPEC_TASK_MODEL with #+TSPEC_TASK_MODEL: leaf-v1."
+      }
+    ]
+  }
+}
+```
+
 **Exit codes**
 
-- `0`: the report printed, including when it lists issues.
-- `1`: no root resolved (no `tspec/` above your cwd and no `--store`), or an unknown `--store` id.
+- `0`: the report printed without a `--change` legacy task model finding, including when relationship health lists issues.
+- `1`: no root resolved (no `tspec/` above your cwd and no `--store`), an unknown `--store` id, or `--change` found `#+OPENSPEC_TASK_MODEL:`.
 
 ## openspec task
 
@@ -1888,16 +1876,20 @@ Afterwards it says which copy `openspec` now runs, since a package-manager copy 
 
 ## tspec fsm
 
-Lists and inspects state machines stored under `tspec/fsms/`.
+List and inspect published machines under `tspec/fsms/`. With `--change <id>`, read only `tspec/changes/<id>/fsms/`. The returned path identifies the source. A missing local machine never selects a published one.
 
 ```bash
 tspec fsm list
 tspec fsm list --json
-tspec fsm show <name>
-tspec fsm show <name> --state <id>
-tspec fsm show <name> --event <name>
-tspec fsm show <name> --full
-tspec fsm show <name> --json
+tspec fsm list --change global-fsm --json
+tspec fsm show node --change global-fsm --state N_Verifying
+tspec fsm show <slug> --event <name>
+tspec fsm show <slug> --full
+tspec fsm show <slug> --json
 ```
 
-By default `fsm show <name>` prints the state list and state/transition counts without transition edges; add `--state <id>`, `--event <name>`, or `--full` to expand transitions. `fsm show <name>` exits non-zero when `<name>` does not exist, fails kebab-case target validation, or references legacy `model`.
+By default `fsm show <slug>` prints the lifecycle, state list and state/transition counts. Add `--state <id>`, `--event <name>`, or `--full` to expand transitions. An unfiltered `--full --json` snapshot also includes the machine's `notes` with their target state IDs.
+
+Both lifecycle types require reachable states, unambiguous transitions and no deadlocks. Multiple initial states must belong to the same connected graph, excluding the `[*]` markers. Only `terminating` machines require a path from every reachable state to a local terminal. A `persistent` machine may run indefinitely.
+
+For `tspec change quick`, use `--fsm <slug>` to copy an existing baseline, or specify the lifecycle of a new machine explicitly, for example `--fsm barrier=persistent` or `--fsm node=terminating`.

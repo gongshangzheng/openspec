@@ -26,9 +26,10 @@ const STEP_FIVE = `5. **Confirm and apply, one artifact at a time**
    - This step performs every artifact write in this workflow; no earlier step edits an artifact.
    - Show each proposed revision and why - including the requested edit drafted in step 4. Write only after the user confirms.
    - If the user rejects a revision, do not write it - leave that artifact unchanged.
-   - When a substantial rewrite is needed, get that artifact's rules and template first:
+   - When a substantial rewrite is needed, get that artifact's instruction and template first:
      \`\`\`bash
-     tspec instructions "<artifact-id>" --change "<name>" --json
+     tspec instructions "<artifact-id>" --change "<name>" --detail instruction --json
+     tspec instructions "<artifact-id>" --change "<name>" --detail template --json
      \`\`\`
 
 `;
@@ -198,9 +199,9 @@ describe('update-change templates', () => {
 
     for (const [label, body] of bodies) {
       expect(body, label).toContain(STORE_SELECTION_GUIDANCE);
-      expect(body, label).toContain('tspec list --json');
+      expect(body, label).toContain('tspec change list --json');
       expect(body, label).toContain('tspec status --change "<name>" --json');
-      expect(body, label).toContain('tspec instructions "<artifact-id>" --change "<name>" --json');
+      expect(body, label).toContain('tspec instructions "<artifact-id>" --change "<name>" --detail instruction --json');
     }
   });
 
@@ -233,10 +234,10 @@ describe('update-change templates', () => {
       expect(body, label).toContain('the continue workflow only handles `ready` artifacts');
       expect(body, label).toContain('whose `existingOutputPaths` is non-empty');
       expect(body, label).toContain(
-        'use its `instruction` and `template`'
+        'use the returned `detail.value` fields'
       );
-      expect(body, label).toContain('Treat `context` and `rules` as constraints; do not copy them into the file');
-      expect(body, label).toContain('If instructions report `skipped: true`, do not create the file');
+      expect(body, label).toContain('Run `--detail context` and `--detail rules` for their constraints; do not copy them into the file');
+      expect(body, label).toContain('If `--detail skipped` returns a value, do not create the file');
       expect(body, label).toContain('Read current dependency files from disk');
       expect(body, label).toContain('if a required non-skipped dependency is missing, stop and ask the user to restore it first');
       expect(body, label).toContain('If `instruction` delegates creation to another skill or command');
@@ -330,7 +331,7 @@ describe('update-change templates', () => {
   it('shows the next ready artifact and how to get its instructions', () => {
     for (const [label, body] of bodies) {
       expect(body, label).toContain('tspec status --change "<name>" --json');
-      expect(body, label).toContain('tspec instructions "<artifact-id>" --change "<name>" --json');
+      expect(body, label).toContain('tspec instructions "<artifact-id>" --change "<name>" --detail instruction --json');
     }
   });
 
@@ -358,7 +359,7 @@ describe('update-change templates', () => {
 
   it('honors syntaxHint when revising .org artifacts and avoids obsolete worktree references', () => {
     for (const [label, body] of bodies) {
-      expect(body, label).toContain('honor any `syntaxHint` returned by `tspec instructions <artifact-id>`');
+      expect(body, label).toContain('honor any `syntaxHint` returned by `tspec instructions <artifact-id> --detail syntaxHint`');
       expect(body, label).toContain(PROJECT_ROOT_GUARD);
       expect(body, label).not.toContain('openspec worktree');
     }

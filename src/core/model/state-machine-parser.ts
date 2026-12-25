@@ -4,13 +4,13 @@ import { FileSystemUtils } from '../../utils/file-system.js';
 
 export type FsmMode = 'full' | 'delta';
 export type FsmDeltaSection = 'ADDED' | 'MODIFIED' | 'REMOVED';
-export type ModelScope = 'persistent' | 'ephemeral';
+export type FsmLifecycle = 'terminating' | 'persistent';
 export type NotePosition = 'left' | 'right';
 
 export interface ModelMetadata {
   mode: FsmMode;
-  target?: string;
-  scope: ModelScope;
+  slug: string;
+  lifecycle: FsmLifecycle;
   line?: number;
   explicit: boolean;
 }
@@ -91,8 +91,7 @@ export type PathContainmentApi = Pick<
   'join' | 'resolve' | 'relative' | 'isAbsolute' | 'sep' | 'basename'
 >;
 
-export const FSM_TARGET_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-export const MODEL_TARGET_PATTERN = FSM_TARGET_PATTERN;
+export const FSM_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 const PSEUDO_STATE = '[*]';
 const CONTROL_CHAR_PATTERN = /[\x00-\x1F\x7F]/;
@@ -112,11 +111,9 @@ const TRANSITION_PATTERN =
 const STATE_LABEL_PATTERN = /^([A-Za-z0-9_-]+)\s*:\s*(.*)$/;
 const PSEUDO_LABEL_PATTERN = /^\[\*\]\s*:/;
 
-export function isValidFsmTarget(target: string): boolean {
-  return FSM_TARGET_PATTERN.test(target);
+export function isValidFsmSlug(slug: string): boolean {
+  return FSM_SLUG_PATTERN.test(slug);
 }
-
-export const isValidModelTarget = isValidFsmTarget;
 
 export function isLegacyModelPath(filePath: string): 'models-dir' | 'model-file' | null {
   const segments = filePath.split(/[\\/]/).filter(Boolean);
@@ -174,30 +171,30 @@ function getDeltaBucket(delta: FsmDeltaSet, section: FsmDeltaSection): FsmDeltaB
 
 export function resolveFsmPath(
   fsmsDir: string,
-  target: string,
+  slug: string,
   pathApi?: PathContainmentApi,
 ): string {
   const activePath = pathApi ?? path;
   const resolvedFsmsDir = activePath.resolve(fsmsDir);
   if (activePath.basename(resolvedFsmsDir).toLowerCase() === 'models') {
     throw new Error(
-      `Legacy "models/" directory is not supported: "${fsmsDir}". Move FSM files to "fsms/<name>.mmd".`,
+      `Legacy "models/" directory is not supported: "${fsmsDir}". Move FSM files to "fsms/<slug>.mmd".`,
     );
   }
 
-  if (!isValidFsmTarget(target)) {
+  if (!isValidFsmSlug(slug)) {
     throw new Error(
-      `Invalid FSM target "${target}": must be lowercase kebab-case without path separators, drive prefixes, or traversal segments.`,
+      `Invalid FSM slug "${slug}": must be lowercase kebab-case without path separators, drive prefixes, or traversal segments.`,
     );
   }
 
-  if (target === 'model') {
+  if (slug === 'model') {
     throw new Error(
-      `Legacy FSM target "${target}" maps to "model.mmd", which is no longer supported. Rename the FSM to a descriptive name under "fsms/<name>.mmd".`,
+      `Legacy FSM slug "${slug}" maps to "model.mmd", which is no longer supported. Rename the FSM to a descriptive name under "fsms/<slug>.mmd".`,
     );
   }
 
-  const candidatePath = activePath.join(resolvedFsmsDir, `${target}.mmd`);
+  const candidatePath = activePath.join(resolvedFsmsDir, `${slug}.mmd`);
   const relative = activePath.relative(resolvedFsmsDir, candidatePath);
 
   if (
@@ -208,7 +205,7 @@ export function resolveFsmPath(
     relative.includes('/') ||
     relative.includes('\\')
   ) {
-    throw new Error(`FSM target "${target}" escapes fsms directory: ${candidatePath}`);
+    throw new Error(`FSM slug "${slug}" escapes fsms directory: ${candidatePath}`);
   }
 
   if (pathApi === undefined) {
@@ -217,8 +214,6 @@ export function resolveFsmPath(
 
   return candidatePath;
 }
-
-export const resolvePersistentModelPath = resolveFsmPath;
 
 function hasBalancedInnerDelimiters(expression: string): boolean {
   const stack: string[] = [];
@@ -406,9 +401,12 @@ export function parseTransitionLabel(
   return { event, effect, note, issues };
 }
 
-function deriveScope(mode: FsmMode, target?: string): ModelScope {
-  return mode === 'delta' || target !== undefined ? 'persistent' : 'ephemeral';
-}
+const invalidMetadata: ModelMetadata = {
+  mode: 'full',
+  slug: '',
+  lifecycle: 'terminating',
+  explicit: false,
+};
 
 function parseMetadataDirective(
   rawDirective: string,
@@ -417,17 +415,6 @@ function parseMetadataDirective(
   issues: ValidationIssue[],
 ): ModelMetadata {
   const tokens = rawDirective.trim().split(/\s+/).filter(Boolean);
-  if (tokens.length === 0) {
-    issues.push({
-      level: 'ERROR',
-      path: filePath,
-      line,
-      message:
-        'Empty "%% tspec-fsm:" header. Specify "mode=full [target=<kebab-id>]" or "mode=delta target=<kebab-id>".',
-    });
-    return { mode: 'full', scope: 'ephemeral', line, explicit: true };
-  }
-
   const fields = new Map<string, string>();
   for (const token of tokens) {
     const eqIndex = token.indexOf('=');
@@ -443,12 +430,14 @@ function parseMetadataDirective(
 
     const key = token.slice(0, eqIndex).toLowerCase();
     const value = token.slice(eqIndex + 1);
-    if (key !== 'mode' && key !== 'target') {
+    if (key !== 'mode' && key !== 'slug' && key !== 'lifecycle') {
       issues.push({
         level: 'ERROR',
         path: filePath,
         line,
-        message: `Unknown metadata key "${key}" in "%% tspec-fsm:" header. Allowed keys are "mode" and "target".`,
+        message: key === 'target'
+          ? 'FSM header field "target" is no longer supported. Use "slug" and "lifecycle".'
+          : `Unknown metadata key "${key}". Allowed keys are "mode", "slug" and "lifecycle".`,
       });
       continue;
     }
@@ -466,48 +455,34 @@ function parseMetadataDirective(
     fields.set(key, value);
   }
 
-  const modeValue = fields.get('mode');
-  let mode: FsmMode = 'full';
-  if (modeValue === 'full' || modeValue === 'delta') {
-    mode = modeValue;
-  } else if (modeValue !== undefined) {
+  const mode = fields.get('mode');
+  const slug = fields.get('slug');
+  const lifecycle = fields.get('lifecycle');
+  const validMode = mode === 'full' || mode === 'delta';
+  const validSlug = slug !== undefined && isValidFsmSlug(slug) && slug !== 'model';
+  const validLifecycle = lifecycle === 'terminating' || lifecycle === 'persistent';
+  if (!validMode) {
     issues.push({
-      level: 'ERROR',
-      path: filePath,
-      line,
-      message: `Invalid FSM mode "${modeValue}". Expected "mode=full" or "mode=delta".`,
-    });
-  } else {
-    issues.push({
-      level: 'ERROR',
-      path: filePath,
-      line,
-      message:
-        'Missing "mode" in "%% tspec-fsm:" header. Specify "mode=full" or "mode=delta".',
+      level: 'ERROR', path: filePath, line,
+      message: 'Missing or invalid FSM mode. Expected mode=full or mode=delta.',
     });
   }
-
-  const target = fields.get('target');
-  if (target !== undefined && !isValidFsmTarget(target)) {
+  if (!validSlug) {
     issues.push({
-      level: 'ERROR',
-      path: filePath,
-      line,
-      message: `Invalid FSM target "${target}". Use lowercase kebab-case (e.g. "change-lifecycle") with no path separators, drive letters, or ".." segments.`,
+      level: 'ERROR', path: filePath, line,
+      message: 'Missing or invalid FSM slug. Use a lowercase kebab-case filename stem.',
     });
   }
-
-  if (mode === 'delta' && target === undefined) {
+  if (!validLifecycle) {
     issues.push({
-      level: 'ERROR',
-      path: filePath,
-      line,
-      message:
-        'Delta FSM header requires "target=<kebab-id>" in "%% tspec-fsm:" to map to fsms/<target>.mmd.',
+      level: 'ERROR', path: filePath, line,
+      message: 'Missing or invalid FSM lifecycle. Expected lifecycle=terminating or lifecycle=persistent.',
     });
   }
-
-  return { mode, target, scope: deriveScope(mode, target), line, explicit: true };
+  if (!validMode || !validSlug || !validLifecycle) {
+    return { ...invalidMetadata, line, explicit: true };
+  }
+  return { mode, slug, lifecycle, line, explicit: true };
 }
 
 function normalizeNoteLines(lines: string[]): string {
@@ -555,13 +530,13 @@ export function parseStateMachineModel(
         level: 'ERROR',
         path: filePath,
         line: 1,
-        message: `Legacy "models/" directory is no longer supported ("${rawFilePath}"). Move the file to "fsms/<name>.mmd" and update its header to "%% tspec-fsm: mode=<full|delta> target=<kebab-id>".`,
+        message: `Legacy "models/" directory is no longer supported ("${rawFilePath}"). Move the file to "fsms/<slug>.mmd" and update its header to "%% tspec-fsm: mode=<full|delta> slug=<kebab-id> lifecycle=<terminating|persistent>".`,
       });
       return {
         model: {
           filePath,
           hasDiagramHeader: false,
-          metadata: { mode: 'full', scope: 'ephemeral', explicit: false },
+          metadata: invalidMetadata,
           states: [],
           transitions: [],
           notes: [],
@@ -574,13 +549,13 @@ export function parseStateMachineModel(
         level: 'ERROR',
         path: filePath,
         line: 1,
-        message: `Legacy "model.mmd" filename is no longer supported ("${rawFilePath}"). Move the file to "fsms/<name>.mmd" and update its header to "%% tspec-fsm: mode=<full|delta> target=<kebab-id>".`,
+        message: `Legacy "model.mmd" filename is no longer supported ("${rawFilePath}"). Move the file to "fsms/<slug>.mmd" and update its header to "%% tspec-fsm: mode=<full|delta> slug=<kebab-id> lifecycle=<terminating|persistent>".`,
       });
       return {
         model: {
           filePath,
           hasDiagramHeader: false,
-          metadata: { mode: 'full', scope: 'ephemeral', explicit: false },
+          metadata: invalidMetadata,
           states: [],
           transitions: [],
           notes: [],
@@ -599,11 +574,10 @@ export function parseStateMachineModel(
   const notes: StateMachineNote[] = [];
   const compositeStack: Array<{ id: string; line: number }> = [];
 
-  let metadata: ModelMetadata = { mode: 'full', scope: 'ephemeral', explicit: false };
+  let metadata: ModelMetadata = invalidMetadata;
   let delta: FsmDeltaSet | undefined;
   let activeDeltaSection: FsmDeltaSection | undefined;
   let hasSawDeltaSection = false;
-  let hasUnsectionedContent = false;
   let hasDiagramHeader = false;
   let direction: string | undefined;
   let activeNote: { targetId: string; position: NotePosition; line: number; lines: string[] } | null =
@@ -710,7 +684,7 @@ export function parseStateMachineModel(
         path: filePath,
         line: lineNumber,
         message:
-          'Legacy "%% openspec-model:" header is no longer supported. Replace it with "%% tspec-fsm: mode=<full|delta> target=<kebab-id>" and move the file to "fsms/<name>.mmd".',
+          'Legacy "%% openspec-model:" header is no longer supported. Replace it with "%% tspec-fsm: mode=<full|delta> slug=<kebab-id> lifecycle=<terminating|persistent>" and move the file to "fsms/<slug>.mmd".',
       });
       continue;
     }
@@ -733,6 +707,15 @@ export function parseStateMachineModel(
         });
       } else {
         metadata = parseMetadataDirective(metadataMatch[1], filePath, lineNumber, issues);
+        if (rawFilePath && metadata.slug) {
+          const stem = path.win32.basename(rawFilePath, '.mmd');
+          if (stem !== metadata.slug) {
+            issues.push({
+              level: 'ERROR', path: filePath, line: lineNumber,
+              message: `FSM slug "${metadata.slug}" does not match filename stem "${stem}".`,
+            });
+          }
+        }
         if (metadata.mode === 'delta') {
           delta = createEmptyDeltaSet();
         }
@@ -750,7 +733,7 @@ export function parseStateMachineModel(
           line: lineNumber,
           message: `Delta section "%% ${section}" must appear after "stateDiagram-v2".`,
         });
-      } else if (metadata.explicit && metadata.mode === 'full') {
+      } else if (metadata.mode === 'full') {
         issues.push({
           level: 'ERROR',
           path: filePath,
@@ -764,21 +747,7 @@ export function parseStateMachineModel(
           line: lineNumber,
           message: `Delta section "%% ${section}" cannot appear inside composite state "${compositeStack[compositeStack.length - 1].id}".`,
         });
-      } else if (!metadata.explicit && metadata.mode === 'full' && hasUnsectionedContent) {
-        issues.push({
-          level: 'ERROR',
-          path: filePath,
-          line: lineNumber,
-          message: `Delta section "%% ${section}" cannot be mixed with unsectioned statements above it. Place every state and transition inside "%% ADDED", "%% MODIFIED", or "%% REMOVED".`,
-        });
       } else {
-        if (!delta) {
-          delta = createEmptyDeltaSet();
-        }
-        if (!metadata.explicit) {
-          metadata.mode = 'delta';
-          metadata.scope = deriveScope('delta', metadata.target);
-        }
         hasSawDeltaSection = true;
         activeDeltaSection = section;
       }
@@ -791,6 +760,12 @@ export function parseStateMachineModel(
 
     if (!hasDiagramHeader) {
       if (trimmed === 'stateDiagram-v2') {
+        if (!metadata.explicit) {
+          issues.push({
+            level: 'ERROR', path: filePath, line: lineNumber,
+            message: 'Missing "%% tspec-fsm:" header. Specify mode, slug and lifecycle before stateDiagram-v2.',
+          });
+        }
         hasDiagramHeader = true;
       } else {
         issues.push({
@@ -826,7 +801,6 @@ export function parseStateMachineModel(
     }
 
     if (trimmed === '}') {
-      hasUnsectionedContent = true;
       if (compositeStack.length === 0) {
         issues.push({
           level: 'ERROR',
@@ -842,9 +816,6 @@ export function parseStateMachineModel(
 
     const singleNoteMatch = trimmed.match(NOTE_SINGLE_LINE_PATTERN);
     if (singleNoteMatch) {
-      if (!activeDeltaSection) {
-        hasUnsectionedContent = true;
-      }
       if (metadata.mode === 'delta' && !activeDeltaSection) {
         issues.push({
           level: 'ERROR',
@@ -868,9 +839,6 @@ export function parseStateMachineModel(
 
     const multiNoteMatch = trimmed.match(NOTE_MULTI_LINE_PATTERN);
     if (multiNoteMatch) {
-      if (!activeDeltaSection) {
-        hasUnsectionedContent = true;
-      }
       if (metadata.mode === 'delta' && !activeDeltaSection) {
         issues.push({
           level: 'ERROR',
@@ -890,9 +858,6 @@ export function parseStateMachineModel(
     }
 
     if (/^note\b/i.test(trimmed)) {
-      if (!activeDeltaSection) {
-        hasUnsectionedContent = true;
-      }
       issues.push({
         level: 'ERROR',
         path: filePath,
@@ -910,9 +875,6 @@ export function parseStateMachineModel(
     }
 
     if (STATE_PSEUDO_ALIAS_PATTERN.test(trimmed)) {
-      if (!activeDeltaSection) {
-        hasUnsectionedContent = true;
-      }
       issues.push({
         level: 'ERROR',
         path: filePath,
@@ -924,9 +886,6 @@ export function parseStateMachineModel(
 
     const stateAliasMatch = trimmed.match(STATE_ALIAS_PATTERN);
     if (stateAliasMatch) {
-      if (!activeDeltaSection) {
-        hasUnsectionedContent = true;
-      }
       const label = unescapeQuotedLabel(stateAliasMatch[1]).trim();
       const id = stateAliasMatch[2];
       const opensComposite = stateAliasMatch[3] === '{';
@@ -950,9 +909,6 @@ export function parseStateMachineModel(
 
     const stateCompositeMatch = trimmed.match(STATE_COMPOSITE_PATTERN);
     if (stateCompositeMatch) {
-      if (!activeDeltaSection) {
-        hasUnsectionedContent = true;
-      }
       const id = stateCompositeMatch[1];
       recordExplicitState(id, lineNumber, undefined, true);
       compositeStack.push({ id, line: lineNumber });
@@ -961,18 +917,12 @@ export function parseStateMachineModel(
 
     const stateSimpleMatch = trimmed.match(STATE_SIMPLE_PATTERN);
     if (stateSimpleMatch) {
-      if (!activeDeltaSection) {
-        hasUnsectionedContent = true;
-      }
       recordExplicitState(stateSimpleMatch[1], lineNumber);
       continue;
     }
 
     const transitionMatch = trimmed.match(TRANSITION_PATTERN);
     if (transitionMatch) {
-      if (!activeDeltaSection) {
-        hasUnsectionedContent = true;
-      }
       const from = transitionMatch[1];
       const to = transitionMatch[2];
       const rawLabel = transitionMatch[3];
@@ -1035,9 +985,6 @@ export function parseStateMachineModel(
     }
 
     if (PSEUDO_LABEL_PATTERN.test(trimmed)) {
-      if (!activeDeltaSection) {
-        hasUnsectionedContent = true;
-      }
       issues.push({
         level: 'ERROR',
         path: filePath,
@@ -1049,9 +996,6 @@ export function parseStateMachineModel(
 
     const stateLabelMatch = trimmed.match(STATE_LABEL_PATTERN);
     if (stateLabelMatch) {
-      if (!activeDeltaSection) {
-        hasUnsectionedContent = true;
-      }
       const id = stateLabelMatch[1];
       const label = stateLabelMatch[2].trim();
       if (label.length === 0) {
@@ -1067,9 +1011,6 @@ export function parseStateMachineModel(
       continue;
     }
 
-    if (!activeDeltaSection) {
-      hasUnsectionedContent = true;
-    }
     issues.push({
       level: 'ERROR',
       path: filePath,
