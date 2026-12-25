@@ -57,7 +57,13 @@ import {
   type OrgTaskBlockedDownstreamEntry,
   type OrgTaskNewlyReadyEntry,
 } from './org-task-graph.js';
-import { checkOrgTaskPosition, checkOpenOrgTaskParent, indexOrgTasks, orgTaskPosition } from './org-task-identity.js';
+import {
+  allocateOrgTaskHandle,
+  checkOrgTaskPosition,
+  checkOpenOrgTaskParent,
+  indexOrgTasks,
+  orgTaskPosition,
+} from './org-task-identity.js';
 import type { StoreDiagnostic } from './store/errors.js';
 
 export class OrgTaskEditError extends Error {
@@ -736,6 +742,7 @@ function buildTaskLines(
   eol: '\r\n' | '\n',
   task: {
     id: string;
+    handle: string;
     title: string;
     description?: string;
     criteria?: string;
@@ -752,6 +759,7 @@ function buildTaskLines(
     makeLine(`${stars} TODO ${task.title}`, eol),
     makeLine(':PROPERTIES:', eol),
     makeLine(`:ID: ${task.id}`, eol),
+    makeLine(`:HANDLE: ${task.handle}`, eol),
   ];
   if (task.dependsOn && task.dependsOn.length > 0) {
     lines.push(makeLine(`:DEPENDS_ON: ${task.dependsOn.join(', ')}`, eol));
@@ -1602,6 +1610,7 @@ function applySplit(doc: OrgTasksDocument, mutation: SplitOrgTaskMutation, seed:
       ? { guidance: SPLIT_DISPATCH_GUIDANCE }
       : {};
 
+  const usedHandles = new Set(doc.tasks.flatMap(({ task }) => (task.handle ? [task.handle] : [])));
   const resolvePartDeps = (deps?: string[]) => [
     ...new Set((deps ?? []).map((dep) => idByPart.get(dep) ?? dep)),
   ];
@@ -1613,13 +1622,15 @@ function applySplit(doc: OrgTasksDocument, mutation: SplitOrgTaskMutation, seed:
         'unexpected_split_redirect'
       );
     }
-    const childLines = mutation.parts.flatMap((part) =>
-      buildTaskLines(source.level + 1, doc.eol, {
+    const childLines = mutation.parts.flatMap((part) => {
+      const id = idByPart.get(part.id)!;
+      return buildTaskLines(source.level + 1, doc.eol, {
         ...part,
-        id: idByPart.get(part.id)!,
+        id,
+        handle: allocateOrgTaskHandle(part.title, id, usedHandles),
         dependsOn: resolvePartDeps(part.dependsOn),
-      })
-    );
+      });
+    });
     const childIds = [...idByPart.values()];
     const trailingBlanks = trailingBlankLinesCount(doc.lines, source.startLine, source.endLine);
     const contentEndLine = source.endLine - trailingBlanks;
@@ -1642,6 +1653,7 @@ function applySplit(doc: OrgTasksDocument, mutation: SplitOrgTaskMutation, seed:
     const parentId = previewOrgId(seed, mutation.parts.length);
     const parentLines = buildTaskLines(source.level, doc.eol, {
       id: parentId,
+      handle: allocateOrgTaskHandle(source.task.title, parentId, usedHandles),
       title: source.task.title,
       dependsOn: source.task.dependencies,
     });
@@ -1719,9 +1731,11 @@ function applySplit(doc: OrgTasksDocument, mutation: SplitOrgTaskMutation, seed:
     (section) => section.kind === 'evidence' || section.title === ORG_TASK_HISTORICAL_EVIDENCE
   );
   const siblings = mutation.parts.flatMap((part, index) => {
+    const id = idByPart.get(part.id)!;
     const lines = buildTaskLines(source.level, doc.eol, {
       ...part,
-      id: idByPart.get(part.id)!,
+      id,
+      handle: allocateOrgTaskHandle(part.title, id, usedHandles),
       dependsOn: [...new Set([...source.task.dependencies, ...resolvePartDeps(part.dependsOn)])],
     });
     if (index === 0 && history.length) {
@@ -2997,8 +3011,10 @@ function applyCreate(doc: OrgTasksDocument, mutation: CreateOrgTaskMutation, see
     parentPosition = placement.parentPosition;
   }
   const id = previewOrgId(seed, 0);
+  const usedHandles = new Set(doc.tasks.flatMap(({ task }) => (task.handle ? [task.handle] : [])));
   const task = buildTaskLines(level, doc.eol, {
     id,
+    handle: allocateOrgTaskHandle(mutation.title, id, usedHandles),
     title: mutation.title,
     description: mutation.description,
     criteria: mutation.criteria,

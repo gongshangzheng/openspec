@@ -35,7 +35,18 @@ describe('generateApplyInstructions task list', () => {
   });
 
   it('reports the same Org candidate as task next and keeps the missing artifact gate', async () => {
-    fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    fs.rmSync(path.join(changeDir, '.openspec.yaml'), { force: true });
+    fs.writeFileSync(
+      path.join(changeDir, '.tspec.yaml'),
+      [
+        'schema: spec-driven-org',
+        'id: 00000000-0000-4000-8000-000000000001',
+        'slug: my-change',
+        'state: active',
+        'created: 2026-01-01',
+        '',
+      ].join('\n')
+    );
     const sourcePath = path.join(changeDir, 'tasks.org');
     const cli = (args: string[]) => runCLI(args, { cwd: tempDir });
     const read = async (args: string[]) => {
@@ -56,6 +67,7 @@ describe('generateApplyInstructions task list', () => {
       `* DONE ${title}`,
       ':PROPERTIES:',
       `:ID: ${id}`,
+      `:HANDLE: ${id}`,
       ':END:',
       '** Criteria',
       'Done',
@@ -71,7 +83,7 @@ describe('generateApplyInstructions task list', () => {
       'Verified pass.',
       ].join('\n');
     };
-    const depTodo = '* TODO Dependency\n:PROPERTIES:\n:ID: dep\n:END:';
+    const depTodo = '* TODO Dependency\n:PROPERTIES:\n:ID: dep\n:HANDLE: dep\n:END:';
     const source = [
       '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
@@ -79,6 +91,7 @@ describe('generateApplyInstructions task list', () => {
       '* TODO Candidate',
       ':PROPERTIES:',
       ':ID: candidate',
+      ':HANDLE: candidate',
       ':DEPENDS_ON: dep',
       ':END:',
       depTodo,
@@ -86,13 +99,24 @@ describe('generateApplyInstructions task list', () => {
     ].join('\n');
     fs.writeFileSync(sourcePath, source);
     const next = await read(['task', 'next']);
-    expect(next.next).toMatchObject({ state: 'blocked', shortId: 'candidat', incomplete: ['3 (id:dep)'] });
+    expect(next.groups).toEqual([
+      { change: 'my-change', tasks: [{ task: 'dep', title: 'Dependency' }] },
+    ]);
+    const runnableBlocked = await read(['task', 'next', '--runnable']);
+    expect(runnableBlocked.runnable.startable).toMatchObject([
+      { id: 'dep', handle: 'dep', shortId: 'dep', state: 'TODO', title: 'Dependency' },
+    ]);
+    expect(runnableBlocked.runnable.blocked[0]).toMatchObject({
+      shortId: 'candidat',
+      handle: 'candidate',
+      incomplete: ['3 (id:dep)'],
+    });
     expect(await detail('state')).toBe('blocked');
     expect(await detail('next')).toMatchObject({
       id: 'candidate',
       state: 'blocked',
-      incomplete: next.next.incomplete,
-      unknown: next.next.unknown,
+      incomplete: runnableBlocked.runnable.blocked[0].incomplete,
+      unknown: runnableBlocked.runnable.blocked[0].unknown,
     });
     expect(await detail('progress')).toEqual({ total: 3, complete: 1, remaining: 2 });
     expect(await detail('tasks')).toMatchObject([
@@ -106,7 +130,14 @@ describe('generateApplyInstructions task list', () => {
     expect(fs.existsSync(path.join(changeDir, 'tasks.md'))).toBe(false);
     writeTasks('- [x] Decoy\n');
     fs.writeFileSync(sourcePath, source.replace(depTodo, verifiedBlock('Dependency', 'dep')));
-    expect((await read(['task', 'next'])).next).toMatchObject({ id: 'candidat', shortId: 'candidat', handle: '2' });
+    expect((await read(['task', 'next'])).groups).toEqual([
+      { change: 'my-change', tasks: [{ task: 'candidate', title: 'Candidate' }] },
+    ]);
+    expect((await read(['task', 'next', '--runnable'])).runnable.startable[0]).toMatchObject({
+      id: 'candidat',
+      shortId: 'candidat',
+      handle: 'candidate',
+    });
     expect(await detail('state')).toBe('ready');
     expect(await detail('next')).toMatchObject({ id: 'candidate', state: 'ready' });
     expect(await detail('progress')).toEqual({ total: 3, complete: 2, remaining: 1 });

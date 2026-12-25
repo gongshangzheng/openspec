@@ -1,4 +1,4 @@
-import { Command, Help, Option } from 'commander';
+import { Command, Help, InvalidArgumentError, Option } from 'commander';
 import { WORKFLOW_ROLES } from '../../commands/workflow/role-contract.js';
 import { STORE_OPTION_DESCRIPTION, addCwdOption } from './root-option.js';
 import type {
@@ -38,11 +38,20 @@ function collectOption(value: string, previous: string[]): string[] {
   return [...previous, value];
 }
 
-function addSharedOrgTaskFlags(command: Command): Command {
-  return addCwdOption(command)
-    .requiredOption('--change <id>', 'Change name')
+function addSharedOrgTaskFlags(command: Command, grouped = false): Command {
+  const scoped = addCwdOption(command)
     .option('--json', 'Output as JSON')
     .option('--store <id>', STORE_OPTION_DESCRIPTION);
+  const parse = (value: string, previous?: string): string => {
+    if (previous !== undefined) throw new InvalidArgumentError('Pass --change only once.');
+    if (!grouped && value.includes(',')) {
+      throw new InvalidArgumentError('Specify exactly one Change with --change.');
+    }
+    return value;
+  };
+  return grouped
+    ? scoped.option('--change <slug,...>', 'Limit the query to these Changes in the given order; start and runnable require one Change', parse)
+    : scoped.requiredOption('--change <id>', 'Change name', parse);
 }
 
 function addMutationPreviewFlags(
@@ -115,12 +124,13 @@ export function registerTaskCommand(
   const nextCmd = addSharedOrgTaskFlags(
     task
       .command('next')
-      .description('Find the next leaf task')
-      .option('--full', 'Expand full property drawer, dispatch declarations, and hierarchy metadata')
+      .description('List startable leaf tasks by visible Active Change')
+      .option('--full', 'Expand properties and hierarchy in the single-Change --runnable diagnostic')
       .option('--start', 'Select and start the next leaf task atomically')
       .option('--runnable', 'List all startable, resumable, and blocked leaf tasks without writing')
       .option('--waves', 'Group the --runnable snapshot into mutex waves (requires --runnable)')
-      .option('--role <role>', `Execution role for the --start contract card: ${WORKFLOW_ROLES.join(', ')} (default: solo)`)
+      .option('--role <role>', `Execution role for the --start contract card: ${WORKFLOW_ROLES.join(', ')} (default: solo)`),
+    true
   );
   nextCmd.action(async () => {
     await runTaskAction<TaskOptions>(nextCmd, async (options) => {

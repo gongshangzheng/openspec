@@ -23,14 +23,17 @@ function tasksOrg(ids: { a?: string; a1?: string; a1a?: string; b?: string } = {
     '* TODO Top A',
     ':PROPERTIES:',
     `:ID: ${a}`,
+    ':HANDLE: top-a',
     ':END:',
     '** TODO Child A1',
     ':PROPERTIES:',
     `:ID: ${a1}`,
+    ':HANDLE: child-a1',
     ':END:',
     '*** TODO Grandchild A1A',
     ':PROPERTIES:',
     `:ID: ${a1a}`,
+    ':HANDLE: grandchild-a1a',
     ':FILES: src/c.ts',
     ':ROLE: executor',
     ':EFFORT: S',
@@ -40,6 +43,7 @@ function tasksOrg(ids: { a?: string; a1?: string; a1a?: string; b?: string } = {
     '* TODO Top B',
     ':PROPERTIES:',
     `:ID: ${b}`,
+    ':HANDLE: top-b',
     ':END:',
     '** Criteria',
     '- top criteria',
@@ -54,6 +58,7 @@ function nextReadyTasks(): string {
     '* TODO Ready leaf',
     ':PROPERTIES:',
     `:ID: ${UUID_A}`,
+    ':HANDLE: ready-leaf',
     ':END:',
     '** Criteria',
     '- ready criteria',
@@ -90,7 +95,17 @@ describe('task tree and compact read contracts', () => {
     );
     changeDir = path.join(workspace, 'tspec', 'changes', 'demo');
     tasksPath = path.join(changeDir, 'tasks.org');
-    await write(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    await write(
+      path.join(changeDir, '.tspec.yaml'),
+      [
+        'schema: spec-driven-org',
+        'id: 00000000-0000-4000-8000-000000000001',
+        'slug: demo',
+        'state: active',
+        'created: 2026-01-01',
+        '',
+      ].join('\n')
+    );
     await write(
       path.join(changeDir, 'proposal.org'),
       [
@@ -163,7 +178,7 @@ describe('task tree and compact read contracts', () => {
     const flatPayload = JSON.parse(flat.stdout);
     expect(flatPayload.depth).toBe(1);
     expect(flatPayload.focus).toBeNull();
-    expect(flatPayload.nodes.map((node: { handle: string }) => node.handle)).toEqual(['1', '2']);
+    expect(flatPayload.nodes.map((node: { handle: string }) => node.handle)).toEqual(['top-a', 'top-b']);
     expect(flatPayload.nodes[0].childCount).toBe(1);
     expect(flatPayload.nodes[0]).not.toHaveProperty('children');
     expect(flat.stdout).not.toContain(UUID_A);
@@ -173,22 +188,22 @@ describe('task tree and compact read contracts', () => {
     expect(deep.exitCode, deep.stdout + deep.stderr).toBe(0);
     const deepPayload = JSON.parse(deep.stdout);
     expect(deepPayload.depth).toBe(2);
-    expect(deepPayload.nodes[0].children.map((node: { handle: string }) => node.handle)).toEqual(['1.1']);
+    expect(deepPayload.nodes[0].children.map((node: { handle: string }) => node.handle)).toEqual(['child-a1']);
     expect(deepPayload.nodes[0].children[0]).not.toHaveProperty('children');
-    expect(deep.stdout).not.toContain('1.1.1');
+    expect(deep.stdout).not.toContain('grandchild-a1a');
 
     const focused = await cli(['task', 'tree', 'aaaaaaaa-2222', '--change', 'demo', '--depth', '2', '--json']);
     expect(focused.exitCode, focused.stdout + focused.stderr).toBe(0);
     const focusPayload = JSON.parse(focused.stdout);
-    expect(focusPayload.focus).toBe('1.1');
-    expect(focusPayload.nodes.map((node: { handle: string }) => node.handle)).toEqual(['1.1']);
-    expect(focusPayload.nodes[0].children.map((node: { handle: string }) => node.handle)).toEqual(['1.1.1']);
+    expect(focusPayload.focus).toBe('child-a1');
+    expect(focusPayload.nodes.map((node: { handle: string }) => node.handle)).toEqual(['child-a1']);
+    expect(focusPayload.nodes[0].children.map((node: { handle: string }) => node.handle)).toEqual(['grandchild-a1a']);
     expect(focused.stdout).not.toContain('Top B');
 
     const full = await cli(['task', 'tree', '--change', 'demo', '--json', '--full']);
     expect(full.exitCode, full.stdout + full.stderr).toBe(0);
     expect(full.stdout).toContain(UUID_A);
-    const fullRoot = JSON.parse(full.stdout).nodes.find((node: { handle: string }) => node.handle === '1');
+    const fullRoot = JSON.parse(full.stdout).nodes.find((node: { handle: string }) => node.handle === 'top-a');
     expect(fullRoot).toMatchObject({
       id: UUID_A,
       properties: expect.objectContaining({ ID: UUID_A }),
@@ -198,9 +213,9 @@ describe('task tree and compact read contracts', () => {
     const fullDeep = await cli(['task', 'tree', '--depth', '3', '--change', 'demo', '--json', '--full']);
     expect(fullDeep.exitCode, fullDeep.stdout + fullDeep.stderr).toBe(0);
     const fullGrandchild = JSON.parse(fullDeep.stdout).nodes
-      .find((node: { handle: string }) => node.handle === '1')
-      .children.find((node: { handle: string }) => node.handle === '1.1')
-      .children.find((node: { handle: string }) => node.handle === '1.1.1');
+      .find((node: { handle: string }) => node.handle === 'top-a')
+      .children.find((node: { handle: string }) => node.handle === 'child-a1')
+      .children.find((node: { handle: string }) => node.handle === 'grandchild-a1a');
     expect(fullGrandchild).toMatchObject({
       id: UUID_A1A,
       parent: { id: UUID_A1 },
@@ -218,7 +233,7 @@ describe('task tree and compact read contracts', () => {
 
     const text = await cli(['task', 'tree', '--change', 'demo']);
     expect(text.exitCode, text.stdout + text.stderr).toBe(0);
-    expect(text.stdout).toContain('1');
+    expect(text.stdout).toContain('top-a');
     expect(text.stdout).toContain('aaaaaaaa-1');
     expect(text.stdout).not.toContain(UUID_A);
     expect(text.stdout).toContain('hidden');
@@ -240,8 +255,8 @@ describe('task tree and compact read contracts', () => {
     const beforeAmbiguous = await fs.readFile(tasksPath);
     const ambiguous = await cli(['task', 'show', 'abcdef12', '--change', 'demo', '--json']);
     expect(ambiguous.exitCode).not.toBe(0);
-    expect(ambiguous.stdout).toContain('1');
-    expect(ambiguous.stdout).toContain('1.1');
+    expect(ambiguous.stdout).toContain('top-a');
+    expect(ambiguous.stdout).toContain('child-a1');
     expect(await fs.readFile(tasksPath)).toEqual(beforeAmbiguous);
   });
 
@@ -253,7 +268,7 @@ describe('task tree and compact read contracts', () => {
     expect(JSON.parse(byShort.stdout).task).toEqual(JSON.parse(byHandle.stdout).task);
     expect(JSON.parse(byPrefixed.stdout).task).toEqual(JSON.parse(byHandle.stdout).task);
     const payload = JSON.parse(byHandle.stdout);
-    expect(payload.task.handle).toBe('1.1');
+    expect(payload.task.handle).toBe('child-a1');
     expect(payload.task.shortId.length).toBeGreaterThanOrEqual(8);
     expect(byHandle.stdout).not.toContain(UUID_A1);
 
@@ -281,20 +296,21 @@ describe('task tree and compact read contracts', () => {
     await write(tasksPath, nextReadyTasks());
     const before = await fs.readFile(tasksPath);
     const filesBefore = await fs.readdir(changeDir);
-    const next = await cli(['task', 'next', '--change', 'demo', '--json', '--full']);
+    const next = await cli(['task', 'next', '--runnable', '--change', 'demo', '--json', '--full']);
     expect(next.exitCode, next.stdout + next.stderr).toBe(0);
     expect(next.stdout).toContain(UUID_A);
 
     const compact = await cli(['task', 'next', '--change', 'demo', '--json']);
     expect(compact.exitCode, compact.stdout + compact.stderr).toBe(0);
     const nextPayload = JSON.parse(compact.stdout);
-    expect(nextPayload.next.handle).toBe('1');
-    expect(nextPayload.next.shortId.length).toBeGreaterThanOrEqual(8);
+    expect(nextPayload.groups).toEqual([
+      { change: 'demo', tasks: [{ task: 'ready-leaf', title: 'Ready leaf' }] },
+    ]);
     expect(compact.stdout).not.toContain(UUID_A);
 
     const text = await cli(['task', 'next', '--change', 'demo']);
     expect(text.exitCode, text.stdout + text.stderr).toBe(0);
-    expect(text.stdout).toContain('1');
+    expect(text.stdout).toContain('ready-leaf');
     expect(text.stdout).not.toContain(UUID_A);
 
     const loaded = await loadProjectedOrgTaskGraph({

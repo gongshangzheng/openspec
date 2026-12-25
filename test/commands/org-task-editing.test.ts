@@ -37,10 +37,12 @@ describe('tspec task editing CLI commands', () => {
     '* TODO Build',
     ':PROPERTIES:',
     ':ID: build',
+    ':HANDLE: build',
     ':END:',
     '** DONE Base setup',
     ':PROPERTIES:',
     ':ID: base',
+    ':HANDLE: base',
     ':END:',
     'Base description',
     '*** Criteria',
@@ -51,6 +53,7 @@ describe('tspec task editing CLI commands', () => {
     '** TODO Core work',
     ':PROPERTIES:',
     ':ID: core',
+    ':HANDLE: core',
     ':DEPENDS_ON: base',
     ':END:',
     'Core work',
@@ -60,6 +63,7 @@ describe('tspec task editing CLI commands', () => {
     '** TODO Downstream',
     ':PROPERTIES:',
     ':ID: down',
+    ':HANDLE: down',
     ':DEPENDS_ON: core',
     ':END:',
     'Depends on core',
@@ -330,14 +334,14 @@ describe('tspec task editing CLI commands', () => {
     const native = [
       '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
-      '* TODO Phase', ':PROPERTIES:', ':ID: phase', ':END:',
-      '** DONE Base', ':PROPERTIES:', ':ID: base', ':END:',
-      '** TODO Parent', ':PROPERTIES:', ':ID: parent', ':DEPENDS_ON: base', ':END:',
-      '*** TODO Child', ':PROPERTIES:', ':ID: child', ':END:',
+      '* TODO Phase', ':PROPERTIES:', ':ID: phase', ':HANDLE: phase', ':END:',
+      '** DONE Base', ':PROPERTIES:', ':ID: base', ':HANDLE: base', ':END:',
+      '** TODO Parent', ':PROPERTIES:', ':ID: parent', ':HANDLE: parent', ':DEPENDS_ON: base', ':END:',
+      '*** TODO Child', ':PROPERTIES:', ':ID: child', ':HANDLE: child', ':END:',
       '**** Evidences', '***** [PASS] Historical record', ':PROPERTIES:', ':ID: 66666666-6666-4666-8666-666666666602', ':SLUG: rec-hist', ':END:', 'Preserve the evidence body.',
-      '** TODO Independent', ':PROPERTIES:', ':ID: independent', ':END:',
-      '* TODO Destination', ':PROPERTIES:', ':ID: dest', ':END:',
-      '** TODO Dest Child', ':PROPERTIES:', ':ID: dest-child', ':END:',
+      '** TODO Independent', ':PROPERTIES:', ':ID: independent', ':HANDLE: independent', ':END:',
+      '* TODO Destination', ':PROPERTIES:', ':ID: dest', ':HANDLE: dest', ':END:',
+      '** TODO Dest Child', ':PROPERTIES:', ':ID: dest-child', ':HANDLE: dest-child', ':END:',
       '',
     ].join('\n');
     const run = (args: string[]) => runCLI(['task', ...args, '--change', 'demo', '--json'], { cwd });
@@ -399,11 +403,11 @@ describe('tspec task editing CLI commands', () => {
     const native = [
       '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
-      '* DOING Parent', ':PROPERTIES:', ':ID: parent', ':END:',
+      '* DOING Parent', ':PROPERTIES:', ':ID: parent', ':HANDLE: parent', ':END:',
       '** Criteria', 'Overall behavior works', '** Evidences', '*** [FAIL] Original record',
       ':PROPERTIES:', ':ID: 66666666-6666-4666-8666-666666666604', ':SLUG: rec-original', ':RESULT: fail', ':CRITERIA_SHA256: none', ':RECORDED_AT: 2026-12-03T00:00:00.000Z', ':END:',
       'Original record body.',
-      '* TODO Downstream', ':PROPERTIES:', ':ID: downstream', ':DEPENDS_ON: parent', ':END:', '',
+      '* TODO Downstream', ':PROPERTIES:', ':ID: downstream', ':HANDLE: downstream', ':DEPENDS_ON: parent', ':END:', '',
     ].join('\n');
     await fs.writeFile(sourcePath, native);
     const run = (args: string[]) => runCLI(['task', ...args, '--change', 'demo', '--json'], { cwd });
@@ -442,10 +446,10 @@ describe('tspec task editing CLI commands', () => {
     const native = [
       '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
-      '* TODO Combined', ':PROPERTIES:', ':ID: combined', ':END:',
+      '* TODO Combined', ':PROPERTIES:', ':ID: combined', ':HANDLE: combined', ':END:',
       '** Criteria', 'Old criterion', '** Historical Evidence', 'DONE Historical heading: Original note',
-      '* TODO Deliver A', ':PROPERTIES:', ':ID: down-a', ':DEPENDS_ON: combined', ':END:',
-      '* TODO Deliver B', ':PROPERTIES:', ':ID: down-b', ':DEPENDS_ON: combined', ':END:', '',
+      '* TODO Deliver A', ':PROPERTIES:', ':ID: down-a', ':HANDLE: down-a', ':DEPENDS_ON: combined', ':END:',
+      '* TODO Deliver B', ':PROPERTIES:', ':ID: down-b', ':HANDLE: down-b', ':DEPENDS_ON: combined', ':END:', '',
     ].join('\n');
     await fs.writeFile(sourcePath, native);
     const run = (args: string[]) => runCLI(['task', ...args, '--change', 'demo', '--json'], { cwd });
@@ -1097,7 +1101,17 @@ describe('org-task-editing (leaf-v1 start and next --start gating)', () => {
     rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-leaf-start-'));
     const dir = path.join(rootDir, 'tspec', 'changes', 'leaf-start');
     await fs.mkdir(dir, { recursive: true });
-    await fs.writeFile(path.join(dir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    await fs.writeFile(
+      path.join(dir, '.tspec.yaml'),
+      [
+        'schema: spec-driven-org',
+        'id: 00000000-0000-4000-8000-000000000011',
+        'slug: leaf-start',
+        'state: active',
+        'created: 2026-01-01',
+        '',
+      ].join('\n')
+    );
     tasksFile = path.join(dir, 'tasks.org');
   });
 
@@ -1170,30 +1184,37 @@ describe('org-task-editing (leaf-v1 start and next --start gating)', () => {
       '* TODO Parent Scope',
       ':PROPERTIES:',
       ':ID: parent-1',
+      ':HANDLE: parent-1',
       ':END:',
       '** TODO First Leaf',
       ':PROPERTIES:',
       ':ID: leaf-1',
+      ':HANDLE: leaf-1',
       ':END:',
       '** TODO Second Leaf',
       ':PROPERTIES:',
       ':ID: leaf-2',
+      ':HANDLE: leaf-2',
       ':END:',
       '',
     ].join('\n');
     await fs.writeFile(tasksFile, content, 'utf-8');
 
-    // Read-only next selects leaf-1 without mutating disk; first next --start transitions leaf-1 -> DOING with review guidance.
+    // Read-only next lists startable leaves without mutating disk; first next --start transitions leaf-1 -> DOING with review guidance.
     const nextRead = await runCLI(
       ['task', 'next', '--change', 'leaf-start', '--json'],
       { cwd: rootDir }
     );
     expect(nextRead.exitCode, nextRead.stderr + nextRead.stdout).toBe(0);
-    expect(JSON.parse(nextRead.stdout).next).toMatchObject({
-      state: 'ready',
-      id: 'leaf-1',
-      taskState: 'TODO',
-    });
+    expect(JSON.parse(nextRead.stdout).groups).toEqual([
+      {
+        change: 'leaf-start',
+        tasks: [
+          { task: 'leaf-1', title: 'First Leaf' },
+          { task: 'leaf-2', title: 'Second Leaf' },
+        ],
+      },
+    ]);
     expect(JSON.parse(nextRead.stdout).guidance).toBeUndefined();
     expect(await fs.readFile(tasksFile, 'utf-8')).toBe(content);
 
@@ -1266,7 +1287,17 @@ describe('org-task-editing (leaf-v1 leaf-only cancel)', () => {
     rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-leaf-cancel-'));
     const dir = path.join(rootDir, 'tspec', 'changes', 'leaf-cancel');
     await fs.mkdir(dir, { recursive: true });
-    await fs.writeFile(path.join(dir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    await fs.writeFile(
+      path.join(dir, '.tspec.yaml'),
+      [
+        'schema: spec-driven-org',
+        'id: 00000000-0000-4000-8000-000000000012',
+        'slug: leaf-cancel',
+        'state: active',
+        'created: 2026-01-01',
+        '',
+      ].join('\n')
+    );
     tasksFile = path.join(dir, 'tasks.org');
   });
 
@@ -1345,10 +1376,12 @@ describe('org-task-editing (leaf-v1 leaf-only cancel)', () => {
         '* TODO Parent Deliverable',
         ':PROPERTIES:',
         ':ID: parent-1',
+        ':HANDLE: parent-1',
         ':END:',
         '** DOING Leaf Work',
         ':PROPERTIES:',
         ':ID: leaf-1',
+        ':HANDLE: leaf-1',
         ':END:',
         '*** Criteria',
         '- Leaf criterion',
@@ -1365,11 +1398,13 @@ describe('org-task-editing (leaf-v1 leaf-only cancel)', () => {
         '* TODO Downstream After Parent',
         ':PROPERTIES:',
         ':ID: down-parent',
+        ':HANDLE: down-parent',
         ':DEPENDS_ON: parent-1',
         ':END:',
         '* TODO Downstream After Leaf',
         ':PROPERTIES:',
         ':ID: down-leaf',
+        ':HANDLE: down-leaf',
         ':DEPENDS_ON: leaf-1',
         ':END:',
         '',
@@ -1436,11 +1471,14 @@ describe('org-task-editing (leaf-v1 leaf-only cancel)', () => {
 
     const nextRes = await run(['next']);
     expect(nextRes.exitCode, nextRes.stderr + nextRes.stdout).toBe(0);
-    expect(JSON.parse(nextRes.stdout).next).toMatchObject({
-      state: 'ready',
+    expect(JSON.parse(nextRes.stdout).groups).toEqual([
+      { change: 'leaf-cancel', tasks: [{ task: 'down-leaf', title: 'Downstream After Leaf' }] },
+    ]);
+    const runnableAfterCancel = JSON.parse((await run(['next', '--runnable'])).stdout).runnable;
+    expect(runnableAfterCancel.resumable[0]).toMatchObject({
       id: 'down-par',
       shortId: 'down-par',
-      taskState: 'DOING',
+      state: 'DOING',
     });
   }, 25_000);
 });
@@ -1460,7 +1498,17 @@ describe('org-task-editing (leaf-v1 split with acceptance leaf)', () => {
     rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-leaf-split-'));
     const dir = path.join(rootDir, 'tspec', 'changes', 'leaf-split');
     await fs.mkdir(dir, { recursive: true });
-    await fs.writeFile(path.join(dir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    await fs.writeFile(
+      path.join(dir, '.tspec.yaml'),
+      [
+        'schema: spec-driven-org',
+        'id: 00000000-0000-4000-8000-000000000013',
+        'slug: leaf-split',
+        'state: active',
+        'created: 2026-01-01',
+        '',
+      ].join('\n')
+    );
     tasksFile = path.join(dir, 'tasks.org');
   });
 
@@ -1476,12 +1524,14 @@ describe('org-task-editing (leaf-v1 split with acceptance leaf)', () => {
         '* DONE Prereq',
         ':PROPERTIES:',
         ':ID: prereq-1',
+        ':HANDLE: prereq-1',
         ':END:',
         '** Criteria',
         '- Prereq ready',
         '* DOING Feature To Split',
         ':PROPERTIES:',
         ':ID: feat-1',
+        ':HANDLE: feat-1',
         ':DEPENDS_ON: prereq-1',
         ':END:',
         'Overall feature acceptance prose',
@@ -1500,6 +1550,7 @@ describe('org-task-editing (leaf-v1 split with acceptance leaf)', () => {
         '* TODO Consumer After Feature',
         ':PROPERTIES:',
         ':ID: consumer-1',
+        ':HANDLE: consumer-1',
         ':DEPENDS_ON: feat-1',
         ':END:',
         '** Criteria',
@@ -1608,16 +1659,15 @@ describe('org-task-editing (leaf-v1 split with acceptance leaf)', () => {
       ],
     });
 
-    // Verify next selects Backend Slice -> Frontend Slice -> Feature To Split acceptance leaf -> Consumer.
+    // Verify next --runnable selects Backend Slice -> Frontend Slice -> Feature To Split acceptance leaf -> Consumer.
     const expectSelectedNext = async (id: string) => {
-      const next = JSON.parse((await run(['next'])).stdout).next as {
-        state: string;
+      const startable = JSON.parse((await run(['next', '--runnable'])).stdout).runnable.startable as Array<{
         id: string;
         shortId: string;
-      };
-      expect(next.state).toBe('ready');
-      expect(id.startsWith(next.shortId)).toBe(true);
-      expect(next.shortId.length).toBeGreaterThanOrEqual(Math.min(8, id.length));
+      }>;
+      expect(startable.length).toBeGreaterThan(0);
+      expect(id.startsWith(startable[0].shortId)).toBe(true);
+      expect(startable[0].shortId.length).toBeGreaterThanOrEqual(Math.min(8, id.length));
     };
     await expectSelectedNext(child1Id);
     for (const id of [child1Id, child2Id, 'feat-1', 'consumer-1']) {
@@ -1647,10 +1697,12 @@ describe('org-task-editing (leaf-v1 split with acceptance leaf)', () => {
       '* TODO Clean Parent',
       ':PROPERTIES:',
       ':ID: clean-1',
+      ':HANDLE: clean-1',
       ':END:',
       '* DOING Combo Task',
       ':PROPERTIES:',
       ':ID: combo-1',
+      ':HANDLE: combo-1',
       ':END:',
       '** Criteria',
       '- Combo checks',
@@ -1667,6 +1719,7 @@ describe('org-task-editing (leaf-v1 split with acceptance leaf)', () => {
       '* TODO Downstream Task',
       ':PROPERTIES:',
       ':ID: down-1',
+      ':HANDLE: down-1',
       ':DEPENDS_ON: combo-1',
       ':END:',
       '** Criteria',
@@ -1674,6 +1727,7 @@ describe('org-task-editing (leaf-v1 split with acceptance leaf)', () => {
       '* DONE Completed Task',
       ':PROPERTIES:',
       ':ID: done-1',
+      ':HANDLE: done-1',
       ':END:',
       '',
     ].join('\r\n');
@@ -1772,7 +1826,17 @@ describe('tspec task editing CLI commands (unified commit graph refresh)', () =>
     cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-cli-commit-graph-'));
     changeDir = path.join(cwd, 'tspec', 'changes', 'demo');
     await fs.mkdir(changeDir, { recursive: true });
-    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    await fs.writeFile(
+      path.join(changeDir, '.tspec.yaml'),
+      [
+        'schema: spec-driven-org',
+        'id: 00000000-0000-4000-8000-000000000014',
+        'slug: demo',
+        'state: active',
+        'created: 2026-01-01',
+        '',
+      ].join('\n')
+    );
     sourcePath = path.join(changeDir, 'tasks.org');
     const doneSha = computeCriteriaSha256('Base passes');
     await fs.writeFile(
@@ -1786,6 +1850,7 @@ describe('tspec task editing CLI commands (unified commit graph refresh)', () =>
         '* DONE Base',
         ':PROPERTIES:',
         ':ID: base',
+        ':HANDLE: base',
         ':END:',
         '** Criteria',
         'Base passes',
@@ -1802,23 +1867,28 @@ describe('tspec task editing CLI commands (unified commit graph refresh)', () =>
         '* TODO Build',
         ':PROPERTIES:',
         ':ID: build',
+        ':HANDLE: build',
         ':END:',
         '** TODO Core Impl',
         ':PROPERTIES:',
         ':ID: impl',
+        ':HANDLE: impl',
         ':DEPENDS_ON: base',
         ':END:',
         '* TODO Verify',
         ':PROPERTIES:',
         ':ID: verify',
+        ':HANDLE: verify',
         ':END:',
         '** TODO Independent Check',
         ':PROPERTIES:',
         ':ID: check',
+        ':HANDLE: check',
         ':END:',
         '* TODO Removable',
         ':PROPERTIES:',
         ':ID: extra',
+        ':HANDLE: extra',
         ':END:',
         '',
       ].join('\n'),
@@ -2025,6 +2095,7 @@ describe('org-task-editing (leaf-v1 create anchors)', () => {
     '* TODO First',
     ':PROPERTIES:',
     ':ID: first',
+    ':HANDLE: first',
     ':END:',
     '** Criteria',
     'First passes',
@@ -2032,19 +2103,23 @@ describe('org-task-editing (leaf-v1 create anchors)', () => {
     '* TODO Second',
     ':PROPERTIES:',
     ':ID: second',
+    ':HANDLE: second',
     ':END:',
     '** TODO Second A',
     ':PROPERTIES:',
     ':ID: second-a',
+    ':HANDLE: second-a',
     ':END:',
     '** TODO Second B',
     ':PROPERTIES:',
     ':ID: second-b',
+    ':HANDLE: second-b',
     ':END:',
     '',
     '* TODO Third',
     ':PROPERTIES:',
     ':ID: third',
+    ':HANDLE: third',
     ':DEPENDS_ON: second',
     ':END:',
     '** Criteria',
@@ -2242,6 +2317,7 @@ describe('org-task-editing (leaf-v1 create under a DONE parent)', () => {
     '* DONE Finished phase',
     ':PROPERTIES:',
     ':ID: phase',
+    ':HANDLE: phase',
     ':END:',
     'Phase summary stays verbatim.',
     '** Criteria',
@@ -2257,6 +2333,7 @@ describe('org-task-editing (leaf-v1 create under a DONE parent)', () => {
     '** DONE Phase child one',
     ':PROPERTIES:',
     ':ID: phase-one',
+    ':HANDLE: phase-one',
     ':END:',
     '*** Criteria',
     'Child one passes.',
@@ -2272,15 +2349,18 @@ describe('org-task-editing (leaf-v1 create under a DONE parent)', () => {
     '* CANCELLED Halted phase',
     ':PROPERTIES:',
     ':ID: halted',
+    ':HANDLE: halted',
     ':END:',
     '** CANCELLED Halted child',
     ':PROPERTIES:',
     ':ID: halted-child',
+    ':HANDLE: halted-child',
     ':END:',
     '',
     '* TODO Later work',
     ':PROPERTIES:',
     ':ID: later',
+    ':HANDLE: later',
     ':END:',
     '** Criteria',
     'Later passes.',

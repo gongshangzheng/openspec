@@ -70,7 +70,9 @@ import {
   suspendOrgDecisionTask,
 } from '../core/org-task-execution.js';
 import { resolveOrgTaskGraphPaths } from '../core/org-task-graph-store.js';
-import { checkOrgTaskPosition, indexOrgTasks } from '../core/org-task-identity.js';
+import { checkOrgTaskPosition, indexOrgTasks, requireOrgTaskHandle } from '../core/org-task-identity.js';
+import { isKebabId } from '../core/id.js';
+import { taskNextGroupsCommand } from './task-next-groups.js';
 import {
   OrgTaskEditError,
   applyOrgTaskBatch,
@@ -94,7 +96,7 @@ import {
 
 export type TaskAction = 'show' | 'next' | 'tree';
 export interface TaskOptions {
-  change: string;
+  change?: string;
   json?: boolean;
   full?: boolean;
   store?: string;
@@ -387,12 +389,12 @@ function hasClaimableOrgTask(tasks: readonly OrgTask[]): boolean {
   );
 }
 
-export type OrgTaskRefFormatter = (taskId: string) => { handle: string; shortId: string; id?: string };
+export type OrgTaskRefFormatter = (taskId: string) => { handle?: string; shortId: string; id?: string };
 
 function formatOrgTaskRef(taskId: string, refs?: OrgTaskRefFormatter): string {
   if (!refs) return `id:${taskId}`;
   const ref = refs(taskId);
-  return `${ref.handle} ${ref.shortId}${ref.id !== undefined ? ` id:${ref.id}` : ''}`;
+  return [ref.handle, ref.shortId, ref.id === undefined ? undefined : `id:${ref.id}`].filter(Boolean).join(' ');
 }
 
 export function describeOrgTaskNext(next: OrgTaskNext, refs?: OrgTaskRefFormatter): string {
@@ -464,7 +466,7 @@ export function describeOrgTaskRunnable(
 }
 
 async function resolveOrgTaskContext(options: {
-  change: string;
+  change?: string;
   json?: boolean;
   store?: string;
 }): Promise<{ root: ResolvedOpenSpecRoot; change: string; changeDir: string; schemaName: string; sourcePath: string } | undefined> {
@@ -475,10 +477,15 @@ async function resolveOrgTaskContext(options: {
   });
   const changeDir = path.join(root.changesDir, change);
   const schemaName = resolveSchemaForChange(changeDir, undefined, root.path);
-  if (resolveSchemaArtifactFormat(schemaName, root.path) !== 'org') {
+  const sourcePath = resolveOrgTaskSourcePath(changeDir, change, schemaName, root.path);
+  return { root, change, changeDir, schemaName, sourcePath };
+}
+
+function resolveOrgTaskSourcePath(changeDir: string, change: string, schemaName: string, rootPath: string): string {
+  if (resolveSchemaArtifactFormat(schemaName, rootPath) !== 'org') {
     throw new Error(`Change '${change}' uses schema '${schemaName}' and does not use the Org workflow.`);
   }
-  const schema = resolveSchema(schemaName, root.path);
+  const schema = resolveSchema(schemaName, rootPath);
   const tracks = schema.apply?.tracks;
   const artifact =
     tracks != null
@@ -487,8 +494,7 @@ async function resolveOrgTaskContext(options: {
   if (!artifact || !artifact.generates.toLowerCase().endsWith('.org')) {
     throw new Error('The Org workflow must track an .org tasks file');
   }
-  const sourcePath = resolveArtifactOutputPath(changeDir, artifact.generates);
-  return { root, change, changeDir, schemaName, sourcePath };
+  return resolveArtifactOutputPath(changeDir, artifact.generates);
 }
 
 function parseDependsOnFlag(value?: string): string[] | undefined {
@@ -2093,7 +2099,7 @@ function resolveTaskSelectorOrThrow(
   if (resolved.status === 'found') return resolved.task;
   if (resolved.status === 'ambiguous') {
     const candidates = resolved.candidates
-      .map((candidate) => `${candidate.handle} (${candidate.shortId})`)
+      .map(({ handle, shortId }) => handle ? `${handle} (${shortId})` : shortId)
       .join(', ');
     throw new Error(`Task selector '${selector}' is ambiguous in ${sourcePath}; candidates: ${candidates}`);
   }
@@ -2110,20 +2116,33 @@ export async function taskCommand(
   if (action === 'next' && options.waves && !options.runnable) {
     throw new Error('--waves requires --runnable: pass both flags to inspect execution waves.');
   }
-  if (action === 'next') {
-    const context = await resolveOrgTaskContext(options);
+  if (action === 'next' && !options.start && !options.runnable) {
+    if (options.full) throw new Error('--full requires the single-Change --runnable diagnostic.');
+    const requested = options.change?.split(',');
+    if (requested?.some((slug) => !isKebabId(slug))) {
+      throw new Error('Pass --change <slug,...> with comma-separated Change slugs.');
+    }
+    await taskNextGroupsCommand(options, requested, resolveOrgTaskSourcePath);
+    return;
+  }
+  if (!options.change || options.change.includes(',')) {
+    throw new Error('Specify exactly one Change with --change <slug>.');
+  }
+  const scopedOptions = { ...options, change: options.change };
+  if (action === 'next' && options.start) {
+    const context = await resolveOrgTaskContext(scopedOptions);
     if (!context) return;
     const { taskModel } = await readChangeTaskModel(context.changeDir, context.root.path);
     if (taskModel === ORG_TASK_MODEL_WORKFLOW_V1) {
       await resumePendingDecisionsIfResolved(context.changeDir, context.sourcePath, taskModel);
-      if (options.start && !options.runnable) {
+      if (!options.runnable) {
         const raw = await fs.readFile(context.sourcePath, 'utf-8');
         const doc = parseOrgTasksDocument(raw, context.sourcePath, { expectedTaskModel: taskModel });
         const next = selectNextOrgTask(evaluateOrgTaskExecution(doc));
         if (next.state === 'ready' && next.orgId) {
           const target = doc.tasks.find((entry) => entry.task.id === next.orgId)?.task;
           if (target?.kind === 'decision' || (target?.kind === 'join' && target.joinMode === 'best_of_n')) {
-            await taskStartCommand(`id:${target.id}`, options);
+            await taskStartCommand(`id:${target.id}`, scopedOptions);
             return;
           }
         }
@@ -2131,20 +2150,20 @@ export async function taskCommand(
     }
   }
   if (action === 'next' && options.start && options.runnable) {
-    await taskMutateCommand({ type: 'start-runnable' }, options);
+    await taskMutateCommand({ type: 'start-runnable' }, scopedOptions);
     return;
   }
   if (action === 'next' && options.start) {
-    await taskMutateCommand({ type: 'start-next' }, options);
+    await taskMutateCommand({ type: 'start-next' }, scopedOptions);
     return;
   }
-  if (action === 'next' && options.runnable) {
-    const context = await resolveOrgTaskContext(options);
+  if (action === 'next') {
+    const context = await resolveOrgTaskContext(scopedOptions);
     if (!context) return;
     const loaded = await loadProjectedOrgTaskGraph({
       changeDir: context.changeDir,
       sourcePath: context.sourcePath,
-      mode: 'refresh',
+      mode: 'readonly',
     });
     if (loaded.missing) throw new Error(`Missing Org tasks file: ${loaded.sourcePath}`);
     const rootOutput = options.json ? { root: toRootOutput(context.root) } : {};
@@ -2243,7 +2262,10 @@ export async function taskCommand(
       if (Array.isArray(value)) return value.map(sanitizeDeep);
       if (value && typeof value === 'object') {
         return Object.fromEntries(
-          Object.entries(value as Record<string, unknown>).map(([key, entry]) => [key, sanitizeDeep(entry)])
+          Object.entries(value as Record<string, unknown>).map(([key, entry]) => [
+            key,
+            key === 'handle' ? entry : sanitizeDeep(entry),
+          ])
         );
       }
       return value;
@@ -2276,7 +2298,16 @@ export async function taskCommand(
         )
       );
     } else {
-      console.log(describeOrgTaskRunnable(runnable as unknown as OrgTaskRunnableResult, refs));
+      const textRunnable: OrgTaskRunnableResult = {
+        ...rawRunnable,
+        blocked: rawRunnable.blocked.map((task) => ({
+          ...task,
+          incomplete: task.incomplete.map(sanitizeText),
+          unknown: task.unknown.map(sanitizeText),
+          ...(task.reason !== undefined ? { reason: sanitizeText(task.reason) } : {}),
+        })),
+      };
+      console.log(describeOrgTaskRunnable(textRunnable, refs));
       if (rawWaves) console.log(describeOrgTaskWaves(rawWaves, refs));
       if (rawRunnable.state === 'runnable') console.log(CLAIM_SCOPE_NEXT_HINT);
     }
@@ -2284,18 +2315,11 @@ export async function taskCommand(
   }
 
   const selected = action === 'show' ? selectSections(options.sections) : new Set<string>();
-  const root = await resolveRootForCommand(options, { json: options.json });
-  if (!root) return;
-  const change = await validateChangeExists(options.change, root.path, root.changesDir, {
-    newChangeHint: withStoreFlag(root, 'tspec change new <name>'),
-  });
-  const changeDir = path.join(root.changesDir, change);
-  const schemaName = resolveSchemaForChange(changeDir, undefined, root.path);
-  if (resolveSchemaArtifactFormat(schemaName, root.path) !== 'org') {
-    throw new Error(`Change '${change}' uses schema '${schemaName}' and does not use the Org workflow.`);
-  }
+  const context = await resolveOrgTaskContext(scopedOptions);
+  if (!context) return;
+  const { root, change, changeDir, schemaName } = context;
   const result = await readOrgTaskProgress(changeDir, root.path, schemaName, {
-    graphMode: 'refresh',
+    graphMode: 'readonly',
     includeTasks: true,
   });
   if (result.missing) throw new Error(`Missing Org tasks file: ${result.sourcePath}`);
@@ -2310,22 +2334,7 @@ export async function taskCommand(
       )
     : undefined;
 
-  const refs: OrgTaskRefFormatter = (id) => ({
-    handle: identity.handleFor(id),
-    shortId: identity.shortIdFor(id),
-    ...(options.full ? { id } : {}),
-  });
   const shortRef = (id: string) => (identity.byId.has(id) ? identity.shortIdFor(id) : id);
-  const sanitizeText = (text: string): string => {
-    if (options.full) return text;
-    let output = text;
-    for (const task of result.tasks) {
-      if (task.id.length > identity.shortIdFor(task.id).length) {
-        output = output.split(task.id).join(identity.shortIdFor(task.id));
-      }
-    }
-    return output;
-  };
 
   if (action === 'tree') {
     const depth = parseTaskTreeDepth(options.depth);
@@ -2348,7 +2357,7 @@ export async function taskCommand(
     const buildNode = (task: OrgTask, remaining: number): Record<string, unknown> => {
       const childTasks = childrenByParent.get(task.id) ?? [];
       return {
-        handle: identity.handleFor(task.id),
+        handle: requireOrgTaskHandle(task, result.sourcePath),
         shortId: identity.shortIdFor(task.id),
         title: task.title,
         state: task.state,
@@ -2374,7 +2383,7 @@ export async function taskCommand(
           {
             change,
             depth,
-            focus: focusTask ? identity.handleFor(focusTask.id) : null,
+            focus: focusTask ? requireOrgTaskHandle(focusTask, result.sourcePath) : null,
             nodes,
             ...(options.full ? graphWarnings : {}),
             ...rootOutput,
@@ -2405,80 +2414,6 @@ export async function taskCommand(
     return;
   }
 
-  if (action === 'next') {
-    const workflowNext = await (async () => {
-      const { taskModel } = await readChangeTaskModel(changeDir, root.path);
-      if (taskModel !== ORG_TASK_MODEL_WORKFLOW_V1) return undefined;
-      const raw = await fs.readFile(result.sourcePath, 'utf-8');
-      return selectNextOrgTask(
-        evaluateOrgTaskExecution(
-          parseOrgTasksDocument(raw, result.sourcePath, { expectedTaskModel: taskModel })
-        )
-      );
-    })();
-    const resolvedNext = workflowNext ?? result.next;
-    const nextPayload = (() => {
-      if (resolvedNext.state !== 'ready' && resolvedNext.state !== 'blocked') {
-        return resolvedNext;
-      }
-      const {
-        taskId: _taskId,
-        position: _position,
-        orgId,
-        ...rest
-      } = resolvedNext;
-      const id = orgId ?? resolvedNext.taskId;
-      const base = {
-        ...rest,
-        ...('incomplete' in resolvedNext && !options.full
-          ? { incomplete: resolvedNext.incomplete.map(shortRef).map(sanitizeText) }
-          : {}),
-        ...('unknown' in resolvedNext && !options.full
-          ? { unknown: resolvedNext.unknown.map(shortRef).map(sanitizeText) }
-          : {}),
-        ...('reason' in resolvedNext && typeof resolvedNext.reason === 'string' && !options.full
-          ? { reason: sanitizeText(resolvedNext.reason) }
-          : {}),
-        id: options.full ? id : identity.shortIdFor(id),
-        handle: identity.handleFor(id),
-        shortId: identity.shortIdFor(id),
-      };
-      if (!fullLookup) return base;
-      const found = orgId === undefined ? undefined : fullLookup.index.byId.get(orgId);
-      if (!found) return base;
-      return {
-        ...base,
-        id: found.id,
-        title: found.title,
-        ...taskDispatchDeclaration(found),
-        dependencies: [...found.dependencies],
-        line: found.line,
-        ...taskHierarchyAndProperties(found, fullLookup),
-      };
-    })();
-    if (options.json) {
-      console.log(JSON.stringify({ change, next: nextPayload, ...graphWarnings, ...rootOutput }, null, 2));
-    } else {
-      const textNext = resolvedNext.state === 'ready' || resolvedNext.state === 'blocked'
-        ? {
-            ...resolvedNext,
-            ...(resolvedNext.state === 'blocked' && !options.full
-              ? {
-                  incomplete: resolvedNext.incomplete.map(sanitizeText),
-                  unknown: resolvedNext.unknown.map(sanitizeText),
-                  ...(resolvedNext.reason !== undefined ? { reason: sanitizeText(resolvedNext.reason) } : {}),
-                }
-              : {}),
-          }
-        : resolvedNext;
-      console.log(describeOrgTaskNext(textNext, refs));
-      if ('properties' in nextPayload) {
-        console.log(`Properties: ${formatPropertiesLine(nextPayload.properties as Record<string, string>)}`);
-      }
-    }
-    return;
-  }
-
   const selectors = Array.isArray(taskId)
     ? taskId
     : taskId !== undefined
@@ -2492,7 +2427,7 @@ export async function taskCommand(
   );
   const shownTasks = foundTasks.map((found) => ({
     id: options.full ? found.id : identity.shortIdFor(found.id),
-    handle: identity.handleFor(found.id),
+    handle: requireOrgTaskHandle(found, result.sourcePath),
     shortId: identity.shortIdFor(found.id),
     title: found.title,
     state: found.state,

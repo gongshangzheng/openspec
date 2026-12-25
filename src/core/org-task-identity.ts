@@ -1,3 +1,4 @@
+import { toKebabCase } from './id.js';
 import type { OrgTask, OrgTasksDocument } from './parsers/org-tasks.js';
 
 export const ORG_TASK_SHORT_ID_MIN_LENGTH = 8;
@@ -11,7 +12,7 @@ export function orgTaskPosition(parentPosition: string | undefined, siblingIndex
 export type OrgTaskSelectorResolution =
   | { status: 'found'; task: OrgTask }
   | { status: 'not_found' }
-  | { status: 'ambiguous'; candidates: Array<{ handle: string; shortId: string }> };
+  | { status: 'ambiguous'; candidates: Array<{ handle?: string; shortId: string }> };
 
 function uniqueShortIds(tasks: readonly OrgTask[]): Map<string, string> {
   const byId = new Map<string, string>();
@@ -28,6 +29,29 @@ function uniqueShortIds(tasks: readonly OrgTask[]): Map<string, string> {
   return byId;
 }
 
+export function requireOrgTaskHandle(task: OrgTask, sourcePath: string): string {
+  if (!task.handle) {
+    throw new Error(`Task '${task.id}' in ${sourcePath} is missing :HANDLE:; migrate task handles before using this query.`);
+  }
+  return task.handle;
+}
+
+export function allocateOrgTaskHandle(
+  title: string,
+  fallbackId: string,
+  usedHandles: Set<string>
+): string {
+  const base = toKebabCase(title) || toKebabCase(fallbackId) || 'task';
+  let candidate = base;
+  let suffix = 2;
+  while (usedHandles.has(candidate)) {
+    candidate = `${base}-${suffix}`;
+    suffix += 1;
+  }
+  usedHandles.add(candidate);
+  return candidate;
+}
+
 export function indexOrgTasks(tasks: readonly OrgTask[]) {
   const byId = new Map(tasks.map((task) => [task.id, task]));
   const byHandle = new Map(
@@ -37,7 +61,7 @@ export function indexOrgTasks(tasks: readonly OrgTask[]) {
     task.position === undefined ? [] : [[task.position, task] as const]
   ));
   const shortIdByTaskId = uniqueShortIds(tasks);
-  const handleByTaskId = new Map(tasks.map((task) => [task.id, task.position ?? task.id]));
+  const handleByTaskId = new Map([...byHandle].map(([handle, task]) => [task.id, handle]));
 
   const resolvePrefix = (value: string): OrgTaskSelectorResolution => {
     if (value.length < ORG_TASK_SHORT_ID_MIN_LENGTH) return { status: 'not_found' };
@@ -47,7 +71,7 @@ export function indexOrgTasks(tasks: readonly OrgTask[]) {
       return {
         status: 'ambiguous',
         candidates: matches.map((task) => ({
-          handle: handleByTaskId.get(task.id) ?? task.id,
+          handle: handleByTaskId.get(task.id),
           shortId: shortIdByTaskId.get(task.id) ?? task.id.slice(0, ORG_TASK_SHORT_ID_MIN_LENGTH),
         })),
       };
@@ -68,6 +92,8 @@ export function indexOrgTasks(tasks: readonly OrgTask[]) {
       if (exact) return { status: 'found', task: exact };
       return resolvePrefix(value);
     }
+    const named = byHandle.get(selector);
+    if (named) return { status: 'found', task: named };
     const positional = byPosition.get(selector);
     if (positional) return { status: 'found', task: positional };
     return resolvePrefix(selector);
@@ -78,8 +104,8 @@ export function indexOrgTasks(tasks: readonly OrgTask[]) {
     shortIdByTaskId,
     handleByTaskId,
     resolveSelector,
-    handleFor(taskId: string): string {
-      return handleByTaskId.get(taskId) ?? taskId;
+    handleFor(taskId: string): string | undefined {
+      return handleByTaskId.get(taskId);
     },
     shortIdFor(taskId: string): string {
       return shortIdByTaskId.get(taskId) ?? taskId;
