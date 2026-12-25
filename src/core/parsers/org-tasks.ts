@@ -158,6 +158,11 @@ export interface OrgTaskStructure {
 export interface OrgTasksDocument {
   sourcePath: string;
   taskModel: OrgTaskModel;
+  todoDeclaration?: {
+    value: string;
+    line: number;
+    includesVerify: boolean;
+  };
   hasBom: boolean;
   eol: '\r\n' | '\n';
   trailingNewline: boolean;
@@ -185,7 +190,11 @@ const ORG_TASK_STATE_SET: ReadonlySet<string> = new Set(ORG_TASK_STATES);
 export const ORG_TASK_TODO_DIRECTIVE = 'TODO';
 export const NATIVE_TODO_DIRECTIVE_VALUE = 'TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED';
 
-function validateNativeTodoDirective(doc: OrgDocument, firstHeadingLine: number, sourcePath: string): void {
+function readNativeTodoDirective(
+  doc: OrgDocument,
+  firstHeadingLine: number,
+  sourcePath: string
+): OrgTasksDocument['todoDeclaration'] {
   const declarations = doc.keywords.filter((entry) => entry.key === ORG_TASK_TODO_DIRECTIVE);
   if (declarations.length > 1) {
     throw new OrgTaskParseError(
@@ -195,7 +204,7 @@ function validateNativeTodoDirective(doc: OrgDocument, firstHeadingLine: number,
     );
   }
   const [declaration] = declarations;
-  if (!declaration) return;
+  if (!declaration) return undefined;
   if (declaration.index >= firstHeadingLine) {
     throw new OrgTaskParseError(
       sourcePath,
@@ -203,6 +212,7 @@ function validateNativeTodoDirective(doc: OrgDocument, firstHeadingLine: number,
       `#+${ORG_TASK_TODO_DIRECTIVE} declaration must appear before the first heading`
     );
   }
+  const [signalSide = ''] = declaration.value.split('|');
   const tokens = declaration.value.split(/[\s|]+/).filter(Boolean);
   if (tokens.length === 0) {
     throw new OrgTaskParseError(
@@ -219,6 +229,11 @@ function validateNativeTodoDirective(doc: OrgDocument, firstHeadingLine: number,
       `unsupported #+${ORG_TASK_TODO_DIRECTIVE} keyword${unknown.length === 1 ? '' : 's'} ${unknown.map((token) => `'${token}'`).join(', ')}; expected keywords from '${NATIVE_TODO_DIRECTIVE_VALUE}'`
     );
   }
+  return {
+    value: declaration.value,
+    line: declaration.line,
+    includesVerify: signalSide.split(/\s+/).filter(Boolean).includes('VERIFY'),
+  };
 }
 
 const ORG_TASK_DISPATCH_KEYS = ['FILES', 'RESOURCES', 'DRIVER', 'ROLE', 'EFFORT', 'PRIORITY'] as const;
@@ -974,7 +989,7 @@ export function parseOrgTasksDocument(
 
   const firstHeadingLine = doc.roots[0]?.index ?? logicalLineCount;
   const taskModel = parseOrgTaskModel(doc, firstHeadingLine, sourcePath, options);
-  validateNativeTodoDirective(doc, firstHeadingLine, sourcePath);
+  const todoDeclaration = readNativeTodoDirective(doc, firstHeadingLine, sourcePath);
   const taskPattern = NATIVE_TASK_HEADING_PATTERN;
   const identityKey = 'ID';
 
@@ -1302,6 +1317,7 @@ export function parseOrgTasksDocument(
   return {
     sourcePath,
     taskModel,
+    ...(todoDeclaration ? { todoDeclaration } : {}),
     hasBom,
     eol,
     trailingNewline,

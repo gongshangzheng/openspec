@@ -21,17 +21,18 @@
 
 ** Requirement: 叶任务待验收状态 VERIFY
 
-系统 SHALL 接受任务状态 ~VERIFY~ 并把它归入未结束集合。原生状态指令 SHALL 使用 ~#+TODO: TODO DOING VERIFY WAITING ABORTED | DONE CANCELLED~。~VERIFY~ 任务 SHALL NOT 出现在可启动、可续做或可派发候选中；任务图、Mermaid、SVG 与 HTML 输出 SHALL 以独立的 ~VERIFY~ 标签与样式呈现该状态。
+系统 SHALL 接受任务状态 ~VERIFY~ 并把它归入未结束集合。原生状态指令 SHALL 使用 ~#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED~，且 ~VERIFY~ 只计入 ~|~ 前的未完成关键字。~VERIFY~ 任务 SHALL NOT 出现在可启动、可续做或可派发候选中；任务图、Mermaid、SVG 与 HTML 输出 SHALL 以独立的 ~VERIFY~ 标签与样式呈现该状态。
 
 *** Scenario: 原生清单声明 VERIFY
-- *WHEN* ~tasks.org~ 声明 ~#+TODO: TODO DOING VERIFY WAITING ABORTED | DONE CANCELLED~ 并包含一个 ~VERIFY~ 叶任务
+- *WHEN* ~tasks.org~ 声明 ~#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED~ 并包含一个 ~VERIFY~ 叶任务
 - *THEN* ~tspec task tree --change <name> --json~ 返回该任务状态为 ~VERIFY~，~tspec task next --runnable --change <name> --json~ 的 ~startable~ 与 ~resumable~ 不包含该任务，该任务停留在 ~blocked~ 列表中
 - *AND* 内部任务图只读接口为该节点返回 ~VERIFY~ 状态；渲染投影与 SVG、HTML 输出使用相同标签与样式
 
 *** Scenario: 旧清单缺少 VERIFY
 - *GIVEN* 一个旧清单声明 ~#+TODO: TODO DOING | DONE CANCELLED~ 且包含一个 ~VERIFY~ 叶任务
 - *WHEN* 用户读取该任务清单或执行 ~tspec task submit~、~accept~、~reject~
-- *THEN* 解析器接受声明中合法的关键字并读取 ~VERIFY~ 叶任务状态，不改写 ~#+TODO:~ 声明；当前代码不因清单缺少 ~VERIFY~ 关键字而拒绝验收流转，该缺失守卫已登记为后续对齐项
+- *THEN* 解析器接受声明中合法的关键字并读取 ~VERIFY~ 叶任务状态，不改写 ~#+TODO:~ 声明；~tspec task submit~、~accept~、~reject~ 以 ~missing_verify_keyword~ 拒绝验收流转并给出补全 ~|~ 前 ~VERIFY~ 关键字的修复提示，任务保持原状态
+- *AND* 缺少 ~#+TODO:~ 声明时同样以 ~missing_verify_keyword~ 拒绝验收流转，并在修复提示中给出规范指令
 
 ** Requirement: 提交、验收与打回命令
 

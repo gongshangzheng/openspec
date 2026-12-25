@@ -12,15 +12,19 @@ let cwd: string;
 let changeDir: string;
 let tasksFile: string;
 
-function buildSource(state: string, options: { driver?: string | null; priorPass?: boolean } = {}): string {
+function buildSource(
+  state: string,
+  options: { driver?: string | null; priorPass?: boolean; todoDirective?: string } = {}
+): string {
   const criteria = 'Leaf passes';
   const lines = [
     '#+TITLE: Tasks',
     '#+TSPEC_TASK_MODEL: leaf-v1',
-    '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
+    options.todoDirective ?? '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
     `* ${state} Acceptance leaf`,
     ':PROPERTIES:',
     ':ID: leaf',
+    ':HANDLE: leaf',
     ...(options.driver === null ? [] : [`:DRIVER: ${options.driver ?? 'driver-1'}`]),
     ':END:',
     '** Criteria',
@@ -60,6 +64,77 @@ afterEach(async () => {
 });
 
 describe('tspec task submit/accept/reject CLI', () => {
+  it('rejects submit, accept, and reject under a #+TODO declaration without VERIFY', async () => {
+    const legacyDirective = '#+TODO: TODO DOING | DONE CANCELLED';
+    const verify = buildSource('VERIFY', { todoDirective: legacyDirective });
+    await fs.writeFile(tasksFile, verify, 'utf-8');
+    const tree = await runCLI(args(['tree', '--json']), { cwd });
+    expect(tree.exitCode, tree.stderr + tree.stdout).toBe(0);
+    expect(JSON.parse(tree.stdout).nodes[0]).toMatchObject({
+      handle: 'leaf',
+      shortId: 'leaf',
+      state: 'VERIFY',
+    });
+    expect(await fs.readFile(tasksFile, 'utf-8')).toBe(verify);
+
+    const doing = buildSource('DOING', { todoDirective: legacyDirective });
+    await fs.writeFile(tasksFile, doing, 'utf-8');
+    const submitted = await runCLI(args(['submit', 'id:leaf', '--json']), { cwd });
+    expect(submitted.exitCode).toBe(1);
+    const submitPayload = JSON.parse(submitted.stdout);
+    expect(submitPayload.status[0]).toMatchObject({
+      code: 'missing_verify_keyword',
+      message: expect.stringContaining('does not declare VERIFY'),
+      fix: expect.stringContaining('#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED'),
+    });
+    expect(submitPayload.status[0].fix).toContain(tasksFile);
+    expect(await fs.readFile(tasksFile, 'utf-8')).toBe(doing);
+
+    await fs.writeFile(tasksFile, verify, 'utf-8');
+    const accepted = await runCLI(args(['accept', 'id:leaf', '--recorder', 'tester-1', '--json']), { cwd });
+    expect(accepted.exitCode).toBe(1);
+    expect(JSON.parse(accepted.stdout).status[0].code).toBe('missing_verify_keyword');
+    expect(await fs.readFile(tasksFile, 'utf-8')).toBe(verify);
+
+    const rejected = await runCLI(
+      args(['reject', 'id:leaf', '--reason', 'missing tests', '--recorder', 'tester-1', '--json']),
+      { cwd }
+    );
+    expect(rejected.exitCode).toBe(1);
+    expect(JSON.parse(rejected.stdout).status[0].code).toBe('missing_verify_keyword');
+    expect(await fs.readFile(tasksFile, 'utf-8')).toBe(verify);
+  });
+
+  it('rejects when VERIFY appears only after the separator or #+TODO is missing', async () => {
+    const verifyAfterSeparator = buildSource('VERIFY', {
+      todoDirective: '#+TODO: TODO DOING | DONE VERIFY CANCELLED ABORTED',
+    });
+    await fs.writeFile(tasksFile, verifyAfterSeparator, 'utf-8');
+    const accepted = await runCLI(args(['accept', 'id:leaf', '--recorder', 'tester-1', '--json']), { cwd });
+    expect(accepted.exitCode).toBe(1);
+    expect(JSON.parse(accepted.stdout).status[0].code).toBe('missing_verify_keyword');
+    expect(await fs.readFile(tasksFile, 'utf-8')).toBe(verifyAfterSeparator);
+
+    const noDirective = buildSource('VERIFY').replace('#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED\n', '');
+    await fs.writeFile(tasksFile, noDirective, 'utf-8');
+    const submitted = await runCLI(args(['submit', 'id:leaf', '--json']), { cwd });
+    expect(submitted.exitCode).toBe(1);
+    const submitPayload = JSON.parse(submitted.stdout);
+    expect(submitPayload.status[0]).toMatchObject({
+      code: 'missing_verify_keyword',
+      message: expect.stringContaining('Missing #+TODO declaration'),
+      fix: expect.stringContaining('#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED'),
+    });
+    expect(await fs.readFile(tasksFile, 'utf-8')).toBe(noDirective);
+    const rejected = await runCLI(
+      args(['reject', 'id:leaf', '--reason', 'missing tests', '--recorder', 'tester-1', '--json']),
+      { cwd }
+    );
+    expect(rejected.exitCode).toBe(1);
+    expect(JSON.parse(rejected.stdout).status[0].code).toBe('missing_verify_keyword');
+    expect(await fs.readFile(tasksFile, 'utf-8')).toBe(noDirective);
+  });
+
   it('submits a DOING leaf to VERIFY and prints the independent acceptance reminder', async () => {
     await fs.writeFile(tasksFile, buildSource('DOING'), 'utf-8');
     const res = await runCLI(args(['submit', 'id:leaf', '--json']), { cwd });

@@ -91,7 +91,7 @@
 
 - Change 生命周期：每个 Change 的 ~.tspec.yaml~ 是其状态真源。~change validate~ 只检查，不推进状态；~change validate --no-cache~ 显式绕过缓存。~change archive~ 必须全量复核。规划期可分步写入，普通激活要求 Proposal、Spec、Design 和非空有效的 Tasks，涉及状态机时还须校验 FSM。
 - Task 图与可选 ~:FILES:~：任务身份使用 Org 原生 ~:ID:~，位置由文档树计算；~:FILES:~ 可省略，省略或无法证明不相交时在波次计算中按冲突处理；图缓存只在系统临时/缓存目录按内容哈希复用，不写入仓内 ~task-graph.json~。
-- ~submit~ / ~accept~ / ~reject~ 与 ~VERIFY~ 状态机：原生指令为 ~#+TODO: TODO DOING VERIFY WAITING ABORTED | DONE CANCELLED~；~DOING → VERIFY~ 由 ~task submit~ 完成，~VERIFY → DONE~ 由 ~task accept --recorder~ 完成，~VERIFY → DOING~ 由 ~task reject --reason --recorder~ 完成；~task done~ 已删除。规格只写行为合同（What），验收项只写验证手段与 spec 场景引用（How to prove），禁止复述需求正文；verifier 验收时同时核对实现 diff、对应 spec 场景与独立验证证据。
+- ~submit~ / ~accept~ / ~reject~ 与 ~VERIFY~ 状态机：原生指令为 ~#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED~；~DOING → VERIFY~ 由 ~task submit~ 完成，~VERIFY → DONE~ 由 ~task accept --recorder~ 完成，~VERIFY → DOING~ 由 ~task reject --reason --recorder~ 完成；~task done~ 已删除。规格只写行为合同（What），验收项只写验证手段与 spec 场景引用（How to prove），禁止复述需求正文；verifier 验收时同时核对实现 diff、对应 spec 场景与独立验证证据。
 - Decision 选择节点：Change 级由 ~tspec decide --pending~ 在 ~decisions.yaml~ 写入 pending 记录，选项使用语义 slug，~tspec decide <slug> --change <name> --reason <text>~ 解析并恢复；任务级由 ~workflow-v1~ 的 ~:KIND: decision~、~:OPTIONS:~、~:BRANCH_<slug>:~ 与 ~tspec decide~ 配合。
 - 单一 skill 与标准 CLI/JSON 接口：仓库仅维护 ~skills/tspec/SKILL.md~；目标命令为 ~version~、~init~、~update~、~install~、~sync~、~spec~、~change~（~new~、~list~、~show~、~validate~、~quick~、~activate~、~cancel~、~abort~、~reopen~、~archive~、~dependency~）、~config~、~schema~、~doctor~、~instructions~、~task~、~graph~、~decide~、~fsm~、~templates~、~schemas~；~--json~ 失败时输出单个 JSON 文档并带 ~status~ 数组。~change new~ 与 ~change quick~ 的创建行为分别由 ~change-new-template-contract~ 与 ~change-quick~ 唯一定义。
 - 可选 FSM 创建规则：只在存在多状态迁移、等待、重试、取消、打回、guard 或并发分支时创建 ~fsms/<slug>.mmd~；纯配置、文案、样式或单步 CRUD 不创建；文件头为 ~%% tspec-fsm: mode=full|delta slug=<kebab-id> lifecycle=terminating|persistent~；旧 ~model.mmd~、~models/~ 与 ~%% openspec-model:~ 头被拒绝。对全局 ~tspec/fsms/<slug>.mmd~ 的任何改动都必须通过 Change；~tspec change quick --apply~ 的边界守卫会拒绝增删 FSM 状态节点并提示改走标准 Change 与独立 verifier 验收。
@@ -108,7 +108,7 @@
 ** 后续对齐项
 
 - tester 角色统一改名为 verifier：既有变更 ~tspec/changes/task-verify-state~ 与 ~src/commands/workflow/role-contract.ts~ 中仍保留 ~tester~ 角色，并且当前 ~WORKFLOW_ROLES~ 同时列出 ~verifier~ 与 ~tester~。本变更不修改业务源码或既有变更，只把“将既有 ~task-verify-state~ 与 ~src/commands/workflow/role-contract.ts~ 中的 ~tester~ 统一改名为 ~verifier~”登记为 ~tasks.org~ 中任务 6 的后续对齐项；后续任务需同步 ~tspec~ CLI 的 ~--role~ 枚举、Pi 工具 schema、schema 模板、skill 提示与相关测试，并在改完后运行相关校验。
-- TODO 清单缺少 ~VERIFY~ 关键字的守卫：当前解析器只在 ~#+TODO:~ 声明为空、出现未知关键字、重复或位于首个标题之后时报错，对省略 ~VERIFY~ 的旧清单（如 ~#+TODO: TODO DOING | DONE CANCELLED~）仍接受其中合法的关键字并读取 ~VERIFY~ 叶任务；~submit~、~accept~、~reject~ 也不检查声明中是否包含 ~VERIFY~。本变更不修改业务源码，将“在 TODO 清单缺少 ~VERIFY~ 关键字时拒绝进入或接受验收流转”登记为 ~tasks.org~ 中任务 7 的后续对齐项。
+- TODO 清单缺少 ~VERIFY~ 关键字的守卫：解析器仍接受省略 ~VERIFY~ 的旧清单中合法关键字并读取 ~VERIFY~ 叶任务，但 ~submit~、~accept~、~reject~ 在写前检查声明，缺少 ~|~ 前的 ~VERIFY~ 或完全缺少 ~#+TODO:~ 声明时以 ~missing_verify_keyword~ 拒绝并给出规范指令；~#+TODO: TODO DOING | DONE VERIFY CANCELLED ABORTED~ 也因 ~VERIFY~ 位于 ~|~ 后而拒绝。实现与测试见 ~src/core/org-task-editor.ts~、~src/core/parsers/org-tasks.ts~ 与 ~test/commands/org-task-acceptance.test.ts~。
 
 ** Change 状态与目录的职责
 

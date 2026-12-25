@@ -1490,7 +1490,7 @@ describe('org-task-editing (leaf-v1 split with acceptance leaf)', () => {
     '#+TITLE: Leaf Tasks',
     '#+STARTUP: num',
     '#+TSPEC_TASK_MODEL: leaf-v1',
-    '#+TODO: TODO DOING | DONE CANCELLED',
+    '#+TODO: TODO DOING VERIFY | DONE CANCELLED',
     '',
   ].join('\r\n');
 
@@ -1674,7 +1674,8 @@ describe('org-task-editing (leaf-v1 split with acceptance leaf)', () => {
       await expectSelectedNext(id);
       expect((await run(['start', `id:${id}`])).exitCode).toBe(0);
       expect((await run(['edit', `id:${id}`, '--driver', 'driver-1'])).exitCode).toBe(0);
-      expect((await run(['submit', `id:${id}`])).exitCode).toBe(0);
+      const submitted = await run(['submit', `id:${id}`]);
+      expect(submitted.exitCode, submitted.stdout + submitted.stderr).toBe(0);
       expect((await run(['accept', `id:${id}`, '--recorder', 'tester-1'])).exitCode).toBe(0);
     }
 
@@ -2597,7 +2598,7 @@ describe('tspec task accept/cancel/abort newlyReady hints', () => {
       tasksFile,
       [
         '#+TSPEC_TASK_MODEL: leaf-v1',
-        '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
+        '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
         ...buildVerifiedLeaf('task-a', 'Leaf A', 'A passes', { files: 'src/a.ts', state: 'VERIFY' }),
         '* TODO Leaf B',
         ':PROPERTIES:',
@@ -2656,7 +2657,7 @@ describe('tspec task accept/cancel/abort newlyReady hints', () => {
       tasksFile,
       [
         '#+TSPEC_TASK_MODEL: leaf-v1',
-        '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
+        '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
         ...buildVerifiedLeaf('task-a', 'Leaf A', 'A passes', { files: 'src/a.ts', state: 'VERIFY' }),
         '* TODO Leaf B',
         ':PROPERTIES:',
@@ -2684,7 +2685,7 @@ describe('tspec task accept/cancel/abort newlyReady hints', () => {
       tasksFile,
       [
         '#+TSPEC_TASK_MODEL: leaf-v1',
-        '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
+        '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
         ...buildVerifiedLeaf('leaf-done', 'Finish Me', 'Done passes', { state: 'VERIFY' }),
         '* TODO Cancel Target',
         ':PROPERTIES:',

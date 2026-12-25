@@ -25,6 +25,8 @@ import {
   ORG_TASK_MODEL_DIRECTIVE,
   ORG_TASK_MODEL_LEAF_V1,
   ORG_TASK_MODEL_WORKFLOW_V1,
+  ORG_TASK_TODO_DIRECTIVE,
+  NATIVE_TODO_DIRECTIVE_VALUE,
   getOrgTaskDirectBodySpan,
   isReservedOrgTaskSectionTitle,
   parseOrgTasksDocument,
@@ -2301,10 +2303,32 @@ function rethrowAcceptanceError(error: unknown): never {
   throw error;
 }
 
+function assertAcceptanceTodoDeclaration(doc: OrgTasksDocument): void {
+  const declaration = doc.todoDeclaration;
+  if (!declaration) {
+    throw new OrgTaskEditError(
+      `Missing #+${ORG_TASK_TODO_DIRECTIVE} declaration; submit, accept, and reject acceptance transitions require '#+${ORG_TASK_TODO_DIRECTIVE}: ${NATIVE_TODO_DIRECTIVE_VALUE}'.`,
+      'missing_verify_keyword',
+      {
+        fix: `Add '#+${ORG_TASK_TODO_DIRECTIVE}: ${NATIVE_TODO_DIRECTIVE_VALUE}' before the first heading in ${doc.sourcePath} before running the acceptance transition.`,
+      }
+    );
+  }
+  if (declaration.includesVerify) return;
+  throw new OrgTaskEditError(
+    `#+${ORG_TASK_TODO_DIRECTIVE}: ${declaration.value} does not declare VERIFY; submit, accept, and reject acceptance transitions require '${NATIVE_TODO_DIRECTIVE_VALUE}'.`,
+    'missing_verify_keyword',
+    {
+      fix: `Replace line ${declaration.line} in ${doc.sourcePath} with '#+${ORG_TASK_TODO_DIRECTIVE}: ${NATIVE_TODO_DIRECTIVE_VALUE}' before running the acceptance transition.`,
+    }
+  );
+}
+
 function applySubmit(
   doc: OrgTasksDocument,
   mutation: SubmitOrgTaskMutation
 ): { nextLines: OrgLine[]; summary: string; changed: boolean; details: Record<string, unknown> } {
+  assertAcceptanceTodoDeclaration(doc);
   const target = findTask(doc, mutation.taskId);
   const node = evaluateOrgTaskExecution(doc).byId.get(target.task.id);
   if (!node || node.role !== 'leaf') {
@@ -2349,6 +2373,7 @@ function applyAccept(
   doc: OrgTasksDocument,
   mutation: AcceptOrgTaskMutation
 ): { nextLines: OrgLine[]; summary: string; changed: boolean; details: Record<string, unknown> } {
+  assertAcceptanceTodoDeclaration(doc);
   const target = findTask(doc, mutation.taskId);
   const execution = evaluateOrgTaskExecution(doc);
   const node = execution.byId.get(target.task.id);
@@ -2424,6 +2449,7 @@ function applyReject(
   doc: OrgTasksDocument,
   mutation: RejectOrgTaskMutation
 ): { nextLines: OrgLine[]; summary: string; changed: boolean; details: Record<string, unknown> } {
+  assertAcceptanceTodoDeclaration(doc);
   const target = findTask(doc, mutation.taskId);
   const execution = evaluateOrgTaskExecution(doc);
   const node = execution.byId.get(target.task.id);

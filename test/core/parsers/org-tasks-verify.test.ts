@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseOrgTasksDocument, readOrgTasks } from '../../../src/core/parsers/org-tasks.js';
+import { parseOrgTasksDocument } from '../../../src/core/parsers/org-tasks.js';
 
 const MODEL_HEADER = '#+TSPEC_TASK_MODEL: leaf-v1';
 const CANONICAL_DIRECTIVE = '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED';
@@ -8,16 +8,36 @@ const leaf = (state: string, id = 'leaf') =>
   ['* ' + state + ' Pending acceptance', ':PROPERTIES:', ':ID: ' + id, ':END:'].join('\n');
 
 describe('org-tasks VERIFY state and native TODO directive', () => {
-  it('reads a VERIFY leaf under canonical and legacy directives without rewriting it', () => {
+  it('reads a VERIFY leaf under canonical and legacy directives while recording VERIFY coverage', () => {
     const canonical = [MODEL_HEADER, CANONICAL_DIRECTIVE, leaf('VERIFY')].join('\n');
-    const [task] = readOrgTasks(canonical, 'tasks.org');
+    const canonicalDoc = parseOrgTasksDocument(canonical, 'tasks.org');
+    const [task] = canonicalDoc.tasks.map((entry) => entry.task);
     expect(task.state).toBe('VERIFY');
     expect(task.id).toBe('leaf');
     expect(task.position).toBe('1');
+    expect(canonicalDoc.todoDeclaration?.includesVerify).toBe(true);
 
     const legacy = [MODEL_HEADER, '#+TODO: TODO DOING | DONE CANCELLED', leaf('VERIFY')].join('\n');
     const parsed = parseOrgTasksDocument(legacy, 'tasks.org');
     expect(parsed.tasks[0].task).toMatchObject({ state: 'VERIFY', position: '1', line: 3 });
+    expect(parsed.todoDeclaration).toMatchObject({
+      value: 'TODO DOING | DONE CANCELLED',
+      line: 2,
+      includesVerify: false,
+    });
+  });
+
+  it('records VERIFY coverage only from the incomplete-state side of the separator', () => {
+    const verifyAfterSeparator = [
+      MODEL_HEADER,
+      '#+TODO: TODO DOING | DONE VERIFY CANCELLED ABORTED',
+      leaf('VERIFY'),
+    ].join('\n');
+    const parsed = parseOrgTasksDocument(verifyAfterSeparator, 'tasks.org');
+    expect(parsed.todoDeclaration).toMatchObject({
+      value: 'TODO DOING | DONE VERIFY CANCELLED ABORTED',
+      includesVerify: false,
+    });
   });
 
   it('exposes VERIFY in the declared state list', async () => {
