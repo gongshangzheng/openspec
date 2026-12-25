@@ -24,7 +24,7 @@ describe('shared Org task create guidance', () => {
     // guidance must stay free of them.
     expect(ORG_TASK_CREATE_GUIDANCE).not.toMatch(/(?:over|re)?writ(?:e|es|ing|ten)\b|(?:re)?appl(?:y|ies|ied|ying)\b/i);
     expect(ORG_TASK_CREATE_GUIDANCE).toContain('`details.orgId`');
-    expect(ORG_TASK_CREATE_GUIDANCE).toContain('`tspec task tree --full --json`');
+    expect(ORG_TASK_CREATE_GUIDANCE).toContain('`tspec task tree --identity-ids --json`');
     expect(ORG_TASK_CREATE_GUIDANCE).toContain('--body');
     expect(ORG_TASK_CREATE_GUIDANCE).toContain('`tspec task evidence` refuses a task without them');
   });

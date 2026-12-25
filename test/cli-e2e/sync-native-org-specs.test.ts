@@ -3,6 +3,8 @@ import { promises as fs, realpathSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { runCLI } from '../helpers/run-cli.js';
+import { registerStore } from '../helpers/store-registration.js';
+import { getGlobalDataDir } from '../../src/core/global-config.js';
 
 describe('CLI E2E: sync-native-org-specs', () => {
   let tempRoot: string;
@@ -21,7 +23,7 @@ describe('CLI E2E: sync-native-org-specs', () => {
       XDG_DATA_HOME: path.join(home, 'data'),
       XDG_STATE_HOME: path.join(home, 'state'),
       XDG_CACHE_HOME: path.join(home, 'cache'),
-      OPENSPEC_TELEMETRY: '0',
+      TSPEC_TELEMETRY: '0',
     };
   }
 
@@ -30,21 +32,15 @@ describe('CLI E2E: sync-native-org-specs', () => {
     const localRepo = path.join(tempRoot, 'local-repo');
     const nestedCwd = path.join(localRepo, 'packages', 'app', 'src');
     const env = isolatedEnv(path.join(tempRoot, 'home'));
+    const globalDataDir = getGlobalDataDir({ env });
 
     await fs.mkdir(storeRoot, { recursive: true });
     await fs.mkdir(nestedCwd, { recursive: true });
 
-    // Initialize a registered Org store
-    expect(
-      (await runCLI(['store', 'setup', 'org-store', '--path', storeRoot, '--no-init-git', '--json'], {
-        cwd: tempRoot,
-        env,
-      })).exitCode
-    ).toBe(0);
-    await fs.writeFile(
-      path.join(storeRoot, 'openspec', 'config.yaml'),
-      'schema: spec-driven-org\n'
-    );
+    await fs.mkdir(path.join(storeRoot, 'tspec', 'specs'), { recursive: true });
+    await fs.mkdir(path.join(storeRoot, 'tspec', 'changes', 'archive'), { recursive: true });
+    await fs.writeFile(path.join(storeRoot, 'tspec', 'config.yaml'), 'schema: spec-driven-org\n');
+    await registerStore({ id: 'org-store', localPath: storeRoot, globalDataDir });
 
     const created = await runCLI(
       ['change', 'new', 'nested-org-sync', '--clarified', '--store', 'org-store', '--json'],
@@ -54,7 +50,7 @@ describe('CLI E2E: sync-native-org-specs', () => {
     const changeDir = JSON.parse(created.stdout).change.path;
 
     // Pre-existing CRLF main spec at nested capability path a/b
-    const mainSpec = path.join(storeRoot, 'openspec', 'specs', 'a', 'b', 'spec.org');
+    const mainSpec = path.join(storeRoot, 'tspec', 'specs', 'a', 'b', 'spec.org');
     await fs.mkdir(path.dirname(mainSpec), { recursive: true });
     const untouchedBlock = [
       '** Requirement: Retain formatting',
@@ -152,7 +148,7 @@ describe('CLI E2E: sync-native-org-specs', () => {
     // Change stays active and no .md projections were written
     expect((await fs.stat(changeDir)).isDirectory()).toBe(true);
     await expect(fs.stat(path.join(changeDir, 'tasks.md'))).rejects.toMatchObject({ code: 'ENOENT' });
-    await expect(fs.stat(path.join(storeRoot, 'openspec', 'specs', 'a', 'b', 'spec.md'))).rejects.toMatchObject({
+    await expect(fs.stat(path.join(storeRoot, 'tspec', 'specs', 'a', 'b', 'spec.md'))).rejects.toMatchObject({
       code: 'ENOENT',
     });
 
@@ -179,7 +175,7 @@ describe('CLI E2E: sync-native-org-specs', () => {
 
     // Cross-format rejection in local Markdown repo with zero writes
     expect((await runCLI(['init', '--tools', 'none'], { cwd: localRepo, env })).exitCode).toBe(0);
-    await fs.writeFile(path.join(localRepo, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
+    await fs.writeFile(path.join(localRepo, 'tspec', 'config.yaml'), 'schema: spec-driven\n');
     const mdChange = JSON.parse(
       (await runCLI(['change', 'new', 'md-ok', '--clarified', '--schema', 'spec-driven', '--json'], { cwd: localRepo, env })).stdout
     ).change;
@@ -204,7 +200,7 @@ describe('CLI E2E: sync-native-org-specs', () => {
     const mdSync = await runCLI(['sync', 'md-ok', '--json'], { cwd: nestedCwd, env });
     expect(mdSync.exitCode, mdSync.stdout + mdSync.stderr).toBe(0);
     expect(
-      await fs.readFile(path.join(localRepo, 'openspec', 'specs', 'core', 'spec.md'), 'utf-8')
+      await fs.readFile(path.join(localRepo, 'tspec', 'specs', 'core', 'spec.md'), 'utf-8')
     ).toContain('Keep markdown working');
 
     // Org change against local Markdown repo is rejected before any write
@@ -225,7 +221,7 @@ describe('CLI E2E: sync-native-org-specs', () => {
     expect(blockedCross.exitCode).toBe(1);
     expect(JSON.parse(blockedCross.stdout).status[0].message).toContain('Cross-format spec sync rejected');
     await expect(
-      fs.stat(path.join(localRepo, 'openspec', 'specs', 'core', 'spec.org'))
+      fs.stat(path.join(localRepo, 'tspec', 'specs', 'core', 'spec.org'))
     ).rejects.toMatchObject({ code: 'ENOENT' });
   }, 60_000);
 });
