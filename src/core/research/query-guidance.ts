@@ -41,7 +41,6 @@ export const RESEARCH_QUERY_DIAGNOSTIC_CODES = [
   'invalid_verdict',
   'verification_missing',
   'authorization_missing',
-  'unauthorized_target',
   'fsm_guard_failed',
   'linked_target_unresolved',
 ] as const;
@@ -136,7 +135,6 @@ export interface ResearchQueryExpansion {
   readonly relations: readonly ResearchQueryRelation[];
   readonly linked: readonly ResearchLinkedProjection[];
   readonly tasks: readonly ResearchTaskProjection[];
-  readonly unauthorized_target_count: number;
 }
 
 export interface ResearchQueryResult {
@@ -162,14 +160,29 @@ interface QueryRelation {
 }
 
 interface LinkedTargetRecord extends ResearchLinkedTarget {
-  readonly targetKind: 'research' | 'spec' | 'report';
-  readonly entity?: ResearchEntityType;
+  readonly targetKind: 'spec' | 'report';
 }
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 const EXPAND_DIMENSION_SET = new Set<string>(RESEARCH_EXPAND_DIMENSIONS);
 const LINKED_SOURCE_REGEX =
   /\[\[(research|spec|report):([^\]|]+)\](?:\[([^\]]*)\])?\]/gu;
+const QUERY_RELATION_KEYS: ReadonlySet<string> = new Set([
+  'FROM',
+  'ASSUMES',
+  'BY',
+  'REFUTES',
+  'QUESTION',
+  'HYP',
+  'EXP',
+  'ANSWER_FOR',
+  'TARGET',
+  'EVIDENCE',
+  'REVIEW_OF',
+  'PARENTS',
+  'CHILDREN',
+  'SUPERSEDED_BY',
+]);
 
 function isUuid(value: string): boolean {
   return UUID_REGEX.test(value.toLowerCase());
@@ -304,7 +317,7 @@ function relationsFromRecord(record: ResearchRecord): QueryRelation[] {
   };
 
   for (const [key, value] of Object.entries(record.properties)) {
-    if (key === 'SOURCE' || key === 'DOMAIN_ID') continue;
+    if (!QUERY_RELATION_KEYS.has(key)) continue;
     if (value !== '' && (isUuid(value) || value.includes(','))) addReference(key, value);
   }
   return relations;
@@ -352,8 +365,7 @@ function relationKindsForDimension(dimension: ResearchExpandDimension): Readonly
 }
 
 function parseLinkedTargets(
-  source: ResearchLinkedSource,
-  knownTargets: ReadonlyMap<string, LinkedTargetRecord>
+  source: ResearchLinkedSource
 ): Array<{ target: string; targetKind: 'research' | 'spec' | 'report' }> {
   const parsed: Array<{ target: string; targetKind: 'research' | 'spec' | 'report' }> = [];
   for (const match of source.text.matchAll(LINKED_SOURCE_REGEX)) {
@@ -371,11 +383,19 @@ function parseLinkedTargets(
   return parsed;
 }
 
-function readLinkedEntity(
-  target: string,
+function linkedEntity(
+  domainId: string,
+  entityUuid: string,
+  viewerReaders: readonly string[],
   entities: ReadonlyMap<string, QueryEntity>
-): QueryEntity | undefined {
-  return entities.get(target);
+): QueryEntity | 'unauthorized' | undefined {
+  const target = entities.get(normalizeUuid(entityUuid));
+  if (target === undefined) return undefined;
+  if (target.domainId !== normalizeUuid(domainId)) return undefined;
+  if (!target.authorized || !hasViewerAccess(target.effectiveReaders, viewerReaders)) {
+    return 'unauthorized';
+  }
+  return target;
 }
 
 function buildEntityIndex(
@@ -400,10 +420,7 @@ function buildEntityIndex(
         domainId: normalizeUuid(domain.domainId),
         domainVersion: domain.domainVersion,
         effectiveReaders,
-        authorized:
-          readersWithinDomain &&
-          hasViewerAccess(effectiveReaders, viewer) &&
-          hasViewerAccess(domain.domainReaders, viewer),
+        authorized: readersWithinDomain && hasViewerAccess(effectiveReaders, viewer),
         validity: validityFor(record, graph, issues),
       });
     }
@@ -425,17 +442,10 @@ function projectedEntity(entity: QueryEntity): ResearchQueryEntity {
   };
 }
 
-function unauthorizedDiagnostic(
-  relation: QueryRelation | undefined,
-  entityUuid: string
-): ResearchQueryDiagnostic {
+function hiddenTargetDiagnostic(entityUuid: string): ResearchQueryDiagnostic {
   return diagnostic({
-    code: 'unauthorized_target',
+    code: 'unknown_entity',
     entityUuid,
-    relationUuid: relation?.relationUuid,
-    requiredPermission: 'read',
-    adjudicator: 'owner',
-    next: 'request authorization through the owner adjudication path',
   });
 }
 
@@ -450,7 +460,6 @@ function expansionFor(
   const entityId = entity.record.uuid;
   const diagnostics: ResearchQueryDiagnostic[] = [];
   const relations: ResearchQueryRelation[] = [];
-  let unauthorizedCount = 0;
 
   if (dimension !== 'linked' && dimension !== 'tasks') {
     const allowedKinds = relationKindsForDimension(dimension);
@@ -487,8 +496,9 @@ function expansionFor(
         : outgoing;
     for (const relation of selected) {
       if (allowedKinds !== undefined && !allowedKinds.has(relation.kind)) continue;
+      const source = entities.get(relation.from);
       const target = entities.get(relation.to);
-      if (target === undefined) {
+      if (source === undefined || target === undefined) {
         diagnostics.push(diagnostic({
           code: 'invalid_relation_target',
           relationUuid: relation.relationUuid,
@@ -496,15 +506,8 @@ function expansionFor(
         }));
         break;
       }
-      if (!target.authorized) {
-        unauthorizedCount += 1;
-        const unauthorizedRelation: QueryRelation = {
-          relationUuid: relation.relationUuid,
-          from: relation.from,
-          kind: relation.kind,
-          to: relation.to,
-        };
-        diagnostics.push(unauthorizedDiagnostic(unauthorizedRelation, entityId));
+      if (!source.authorized || !target.authorized) {
+        diagnostics.push(hiddenTargetDiagnostic(entityId));
         break;
       }
       const projected = queryRelation(relation.from, relation.kind, relation.to, entities);
@@ -521,28 +524,21 @@ function expansionFor(
     for (const target of input.linked_targets ?? []) {
       linkedTargets.set(target.target, { ...target, targetKind: target.kind });
     }
-    for (const researchTarget of entities.values()) {
-      const target = `research:${researchTarget.domainId}:${researchTarget.record.uuid.toLowerCase()}`;
-      linkedTargets.set(target, {
-        target,
-        kind: 'spec',
-        readers: researchTarget.effectiveReaders,
-        valid: researchTarget.validity.status !== 'invalid',
-        targetKind: 'research',
-        entity: researchTarget.record.type,
-      });
-    }
 
     for (const source of input.linked_sources ?? []) {
       if (source.entity_uuid !== entityId) continue;
-      for (const parsed of parseLinkedTargets(source, linkedTargets)) {
+      for (const parsed of parseLinkedTargets(source)) {
         if (parsed.targetKind === 'research') {
           const parts = parsed.target.split(':');
-          const target = readLinkedEntity(parts[2] ?? '', entities);
-          if (target === undefined || !target.authorized) {
-            unauthorizedCount += 1;
-            diagnostics.push(unauthorizedDiagnostic(undefined, entityId));
-            continue;
+          const target = linkedEntity(
+            parts[1] ?? '',
+            parts[2] ?? '',
+            input.viewer_readers,
+            entities
+          );
+          if (target === undefined || target === 'unauthorized') {
+            diagnostics.push(hiddenTargetDiagnostic(entityId));
+            break;
           }
           linked.push({
             source_uuid: entityId,
@@ -560,14 +556,13 @@ function expansionFor(
           diagnostics.push(diagnostic({
             code: 'linked_target_unresolved',
             entityUuid: entityId,
-            relationUuid: parsed.target,
+            missing: parsed.target,
           }));
-          continue;
+          break;
         }
         if (!hasViewerAccess(target.readers, input.viewer_readers)) {
-          unauthorizedCount += 1;
-          diagnostics.push(unauthorizedDiagnostic(undefined, entityId));
-          continue;
+          diagnostics.push(hiddenTargetDiagnostic(entityId));
+          break;
         }
         linked.push({
           source_uuid: entityId,
@@ -586,7 +581,6 @@ function expansionFor(
       relations,
       linked,
       tasks,
-      unauthorized_target_count: unauthorizedCount,
     },
     diagnostics,
   };
@@ -689,6 +683,23 @@ function projectGraphDiagnostics(
       diagnostics.push(diagnostic({
         code: issue.code as ResearchQueryDiagnosticCode,
         entityUuid: entityId,
+        ...(issue.message.includes(':SOURCE:')
+          ? { missing: issue.message.slice(issue.message.indexOf(':SOURCE:') + ':SOURCE:'.length).trim() }
+          : {}),
+        next:
+          issue.code === 'review_missing'
+            ? 'record an independent review JUDGMENT before using the relation'
+            : issue.code === 'judge_not_independent'
+              ? 'record a JUDGMENT whose JUDGE_ID differs from the target AUTHOR_ID'
+              : issue.code === 'invalid_verdict'
+                ? 'use one of the closed verdict values'
+                : issue.code === 'invalid_relation_target'
+                  ? 'replace the relation target with an allowed target type'
+                  : issue.code === 'source_empty'
+                    ? 'omit SOURCE or provide a repo or artifact source'
+                    : issue.code === 'invalid_source'
+                      ? 'use repo:<repo-name>:<path>@<commit> or artifact:<artifact-id>@<version>'
+                      : undefined,
       }));
     }
   }

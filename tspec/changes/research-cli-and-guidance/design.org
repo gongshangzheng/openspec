@@ -11,9 +11,9 @@ CLI 查询以稳定 UUID 和 Domain 的 ~:DOMAIN_ID:~ 为入口，显示名只�
 
 ** Approach
 
-查询命令组合 filter 与 expand，不提供隐式递归。结构化 ~expand~ 每层输出 relation UUID、目标 UUID、关系类型和授权可达性；遇到未授权节点停止并返回 ~unauthorized_target~。~expand=linked~ 输出链接身份、规范目标、目标契约和授权可达性，不输出反向图或全文索引。状态迁移命令先读取唯一 STATE，再调用 FSM guard，失败输出旧状态、目标状态、缺失 guard 和建议事件；不改文件。
+查询命令组合 filter 与 expand，不提供隐式递归。结构化 ~expand~ 每层输出 relation UUID、目标 UUID、关系类型和授权可达性；遍历遇到未授权目标或缺失关系端点时停止，并按 ~unknown_entity~ 同形诊断返回，不输出目标 UUID、标题、正文或子图；incoming 与 outgoing 边都按实际暴露端点的授权执行，未授权父节点、JUDGMENT 或 OBS 源不得以 ~source_uuid~ 泄露。~expand=linked~ 输出链接身份、规范目标、目标契约和授权可达性；未授权或不存在的 Research 链接目标同样按 ~unknown_entity~ 同形返回，仅 ~spec~ 与 ~report~ 的调用方自给链接身份可用 ~linked_target_unresolved~，不输出反向图或全文索引。状态迁移命令先读取唯一 STATE，再调用 FSM guard，失败输出旧状态、目标状态、缺失 guard 和建议事件；不改文件。
 
-稳定 JSON 诊断只使用闭集 ~research_disabled~、~research_root_missing~、~unknown_entity~、~unknown_relation~、~invalid_relation_target~、~missing_type_keyword~、~duplicate_type~、~source_empty~、~invalid_source~、~source_unreachable~、~review_missing~、~judge_not_independent~、~invalid_verdict~、~verification_missing~、~authorization_missing~、~unauthorized_target~、~fsm_guard_failed~。JSON 键按 ~code~、~entity_uuid~、~relation_uuid~、~missing~、~required_permission~、~adjudicator~、~next~ 固定排序；无值键省略。文本输出按同一顺序给出对应字段。~unknown_entity~ 与 ~unauthorized_target~ 对调用者返回相同形状；~unauthorized_target~ 只能引用已出现在已授权源关系中的 UUID，不返回标题、正文或未授权目标图。未授权聚合边只报告已授权源侧的关系计数，不推断或枚举隐藏节点。
+稳定 JSON 诊断只使用闭集 ~research_disabled~、~research_root_missing~、~unknown_entity~、~unknown_relation~、~invalid_relation_target~、~missing_type_keyword~、~duplicate_type~、~source_empty~、~invalid_source~、~source_unreachable~、~review_missing~、~judge_not_independent~、~invalid_verdict~、~verification_missing~、~authorization_missing~、~fsm_guard_failed~、~linked_target_unresolved~。JSON 键按 ~code~、~entity_uuid~、~relation_uuid~、~missing~、~required_permission~、~adjudicator~、~next~ 固定排序；无值键省略。文本输出按同一顺序给出对应字段。遍历遇到的未授权目标与不存在实体都按 ~unknown_entity~ 同形返回，不输出目标 UUID、标题、正文、子图或隐藏计数；调用方显式点名且披露策略允许时才可出现 ~authorization_missing~ 和调用方自给的句柄。
 
 模板生成按模式分流。Research 模板包含文件级 ~#+TYP_TODO:~、九类节点骨架、读者、来源、范围、UUID 占位和音频示例。普通软件模板保持原样；普通 ~tspec status~、~instructions~ 和 ~next~ 不出现 QUESTION、HYP、EXP、Lean、四闸或推理链。
 

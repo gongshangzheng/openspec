@@ -208,40 +208,40 @@ interface EntityFieldSpec {
 // Keep AUTHOR_ID per-type so JUDGMENT rejects it as unknown_property per the org-entity-model spec.
 const ENTITY_FIELD_SPECS: Record<ResearchEntityType, EntityFieldSpec> = {
   QUESTION: {
-    required: ['ID', 'SCOPE', 'READERS', 'DOMAIN_ID', 'QUESTION', 'METRIC_REF', 'STOP_CONDITION', 'VERSION'],
-    optional: ['SOURCE', 'AUTHOR_ID'],
+    required: ['ID', 'SCOPE', 'DOMAIN_ID', 'QUESTION', 'METRIC_REF', 'STOP_CONDITION', 'VERSION'],
+    optional: ['SOURCE', 'AUTHOR_ID', 'READERS'],
   },
   DEF: {
-    required: ['ID', 'SCOPE', 'READERS'],
-    optional: ['SOURCE', 'AUTHOR_ID'],
+    required: ['ID', 'SCOPE'],
+    optional: ['SOURCE', 'AUTHOR_ID', 'READERS'],
   },
   AXIOM: {
-    required: ['ID', 'SCOPE', 'READERS'],
-    optional: ['SOURCE', 'AUTHOR_ID'],
+    required: ['ID', 'SCOPE'],
+    optional: ['SOURCE', 'AUTHOR_ID', 'READERS'],
   },
   HYP: {
-    required: ['ID', 'SCOPE', 'READERS', 'STATE', 'QUESTION'],
-    optional: ['SOURCE', 'AUTHOR_ID', 'FROM', 'ASSUMES', 'BY', 'REFUTES'],
+    required: ['ID', 'SCOPE', 'STATE', 'QUESTION'],
+    optional: ['SOURCE', 'AUTHOR_ID', 'READERS', 'FROM', 'ASSUMES', 'BY', 'REFUTES'],
   },
   EXP: {
-    required: ['ID', 'SCOPE', 'READERS', 'STATE', 'HYP'],
-    optional: ['SOURCE', 'AUTHOR_ID', 'VARIABLE', 'FROM', 'ASSUMES'],
+    required: ['ID', 'SCOPE', 'STATE', 'HYP'],
+    optional: ['SOURCE', 'AUTHOR_ID', 'READERS', 'VARIABLE', 'FROM', 'ASSUMES'],
   },
   OBS: {
-    required: ['ID', 'SCOPE', 'READERS', 'ATTR', 'OBSERVED_AT', 'SOURCE'],
-    optional: ['AUTHOR_ID', 'EXP', 'VERSION', 'REFUTES'],
+    required: ['ID', 'SCOPE', 'ATTR', 'OBSERVED_AT', 'SOURCE'],
+    optional: ['AUTHOR_ID', 'READERS', 'EXP', 'VERSION', 'REFUTES'],
   },
   LEMMA: {
-    required: ['ID', 'SCOPE', 'READERS'],
-    optional: ['SOURCE', 'AUTHOR_ID', 'FROM', 'ASSUMES'],
+    required: ['ID', 'SCOPE'],
+    optional: ['SOURCE', 'AUTHOR_ID', 'READERS', 'FROM', 'ASSUMES'],
   },
   CONC: {
-    required: ['ID', 'SCOPE', 'READERS'],
-    optional: ['SOURCE', 'AUTHOR_ID', 'HYP', 'FROM', 'ASSUMES', 'ANSWER_FOR', 'ANSWER_KIND'],
+    required: ['ID', 'SCOPE'],
+    optional: ['SOURCE', 'AUTHOR_ID', 'READERS', 'HYP', 'FROM', 'ASSUMES', 'ANSWER_FOR', 'ANSWER_KIND'],
   },
   JUDGMENT: {
-    required: ['ID', 'SCOPE', 'READERS', 'JUDGE_KIND', 'JUDGE_ID', 'TARGET'],
-    optional: ['SOURCE', 'VERDICT', 'EVIDENCE', 'REVIEW_OF', 'VERSION'],
+    required: ['ID', 'SCOPE', 'JUDGE_KIND', 'JUDGE_ID', 'TARGET'],
+    optional: ['SOURCE', 'READERS', 'VERDICT', 'EVIDENCE', 'REVIEW_OF', 'VERSION'],
   },
 };
 
@@ -707,7 +707,10 @@ export function parseReasoningDocument(content: string, sourcePath: string): Res
           );
         }
         draft.scope = parseStrictList('SCOPE', properties.SCOPE, sourcePath, draft.line, draft.uuid).items;
-        draft.readers = parseStrictList('READERS', properties.READERS, sourcePath, draft.line, draft.uuid).items;
+        draft.readers =
+          properties.READERS === undefined
+            ? []
+            : parseStrictList('READERS', properties.READERS, sourcePath, draft.line, draft.uuid).items;
 
         const previous = seen.get(draft.uuid);
         if (previous !== undefined) {

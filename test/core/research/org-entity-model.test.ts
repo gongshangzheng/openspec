@@ -198,10 +198,10 @@ describe('UUID, Domain ID, source, scope and readers', () => {
     expect(() => parseResearchOrgDocument(twice, 'topic.org')).toThrow(/duplicate record UUID/);
   });
 
-  it('requires SCOPE and READERS on every record', () => {
+  it('requires SCOPE on every record and lets omitted READERS inherit from the Domain', () => {
     const noReaders = EXP_BODY.replace(':READERS: owner,research-agent', '');
-    expect(() => parseResearchOrgDocument(researchDoc(`** EXP A\n${noReaders}`), 'topic.org'))
-      .toThrow(/missing required :READERS:/);
+    const inherited = parseResearchOrgDocument(researchDoc(`** EXP A\n${noReaders}`), 'topic.org');
+    expect(inherited.records[0]?.readers).toEqual([]);
     const emptyScope = EXP_BODY.replace(':SCOPE: synthetic-noisy-speech@2026-12', ':SCOPE:');
     expect(() => parseResearchOrgDocument(researchDoc(`** EXP A\n${emptyScope}`), 'topic.org'))
       .toThrow(/missing required :SCOPE:/);

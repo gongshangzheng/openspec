@@ -22,12 +22,12 @@
 *** Scenario: Criterion 正文链接定向查询
 - *GIVEN* 一个 Criterion 正文包含规范的 Research 或 Spec 链接
 - *WHEN* 读者请求 ~expand=linked~
-- *THEN* 查询逐条解析链接、按目标契约授权并返回目标类型与有效性摘要；不把链接写入结构关系，也不改变上游 Criterion/Evidence 或验收状态
+- *THEN* 查询逐条解析链接、按目标契约授权并返回目标类型与有效性摘要；未授权或不存在的 Research 链接目标按 ~unknown_entity~ 同形返回且不泄露目标 UUID，只有 ~spec~ 与 ~report~ 的调用方自给链接身份可用 ~linked_target_unresolved~；不把链接写入结构关系，也不改变上游 Criterion/Evidence 或验收状态
 
 *** Scenario: 展开遇到未授权目标停止
 - *GIVEN* HYP 依据链中有一个目标读者不可达
 - *WHEN* 请求 expand basis
-- *THEN* 可达节点正常返回，链条在目标处停止；输出 ~unauthorized_target~、目标 UUID 和所需权限，不泄露目标正文
+- *THEN* 可达节点正常返回，链条在目标处停止；输出与不存在实体同形的 ~unknown_entity~ 诊断，携带源实体 UUID，不输出目标 UUID、所需权限、标题或正文
 
 *** Scenario: 稳定诊断字段失败关闭
 - *GIVEN* 请求遇到 research_disabled、source_unreachable、review_missing、judge_not_independent、fsm_guard_failed 或 authorization_missing
@@ -37,7 +37,7 @@
 *** Scenario: 未授权目标不泄露存在性或内容
 - *GIVEN* 调用者只能读取已授权源节点，目标不在其读权限内
 - *WHEN* 查询陌生 UUID 或请求聚合未授权跨图边
-- *THEN* 查询返回 ~unknown_entity~ 或源关系中的 ~unauthorized_target~，两者使用同一响应形状；输出无目标标题、正文、子图、隐藏节点枚举，聚合计数只计已授权源侧关系
+- *THEN* 查询陌生实体和对源关系的未授权遍历目标都返回同形 ~unknown_entity~，携带源实体 UUID；输出无目标标题、正文、子图、隐藏节点枚举或跨图聚合计数，遍历在授权缺口处停止
 
 ** Requirement: 模板、Skill 与有效引用指引
 Research 模式 SHALL 提供文件级 ~#+TYP_TODO:~、九类实体骨架、专有字段、UUID 引用、唯一 STATE、来源、范围、读者和可读完整音频示例。Skill SHALL 按当前 artifact 给出单步下一步，区分任务进度与知识状态。模板与指引 SHALL 要求引用存在、读者可达、关系类型合法；示例 SHALL 保留 planned 状态和抽屉外 pending 提示，不把验收计划写成实测，也不把 pending 写入 VERDICT。

@@ -33,8 +33,8 @@ const RESEARCH_TYPE_FIELDS: Record<ResearchEntityType, { required: readonly stri
   JUDGMENT: { required: ['JUDGE_KIND', 'JUDGE_ID', 'TARGET'], optional: ['VERDICT', 'EVIDENCE', 'REVIEW_OF'] },
 };
 
-const COMMON_REQUIRED_FIELDS = ['ID', 'SCOPE', 'READERS'] as const;
-const COMMON_OPTIONAL_FIELDS = ['SOURCE', 'AUTHOR_ID'] as const;
+const COMMON_REQUIRED_FIELDS = ['ID', 'SCOPE'] as const;
+const COMMON_OPTIONAL_FIELDS = ['SOURCE', 'AUTHOR_ID', 'READERS'] as const;
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 
@@ -324,7 +324,10 @@ export function parseResearchOrgDocument(content: string, sourcePath: string): R
         };
         validateRecordProperties(record, sourcePath, domain?.domainId);
         record.scope = parseListValue('SCOPE', properties.SCOPE, sourcePath, record.line);
-        record.readers = parseListValue('READERS', properties.READERS, sourcePath, record.line);
+        record.readers =
+          properties.READERS === undefined
+            ? []
+            : parseListValue('READERS', properties.READERS, sourcePath, record.line);
         const previous = seen.get(record.uuid);
         if (previous !== undefined) {
           throw new ResearchOrgParseError(
