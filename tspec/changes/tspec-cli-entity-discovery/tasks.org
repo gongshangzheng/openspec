@@ -3,9 +3,10 @@
 #+TSPEC_TASK_MODEL: leaf-v1
 #+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
 
-* TODO 建立唯一命令定义源并派生三层帮助、域元数据与未知路径拒绝
+* VERIFY 建立唯一命令定义源并派生三层帮助、域元数据与未知路径拒绝
 :PROPERTIES:
 :ID: 9009ff4a-bf68-46ba-8b71-d1581ec0c678
+:DRIVER: orca
 :END:
 在 ~src/cli/command-definitions/~ 新建类型化命令定义与注册表（声明路径、参数、选项、实体 scope、跨实体理由 ~crossEntityReason~、可见性条件与稳定错误码 ~code~），改造 ~src/cli/index.ts~ 与 ~src/cli/commands/~ 从该源挂载 Commander 并由同一源渲染帮助。根帮助按 scope 一行一域含关键动词，域帮助只列子命令与一条叶子提示，叶子帮助给必要参数、显式 ~--change~ 与稳定句柄示例（含 ~change new~ 默认三行内提示和 ~--clarified~ 短例子、~task create~ 的 Org ~literal~ 一行规则）；顶层 ~sync~、~decide~ 写明跨实体白名单理由；未知顶层 token（含带 ~--help~ 的拼错路径）立即报 ~unknown_command~ 而不回落根帮助。
 ** Criteria

@@ -14,6 +14,8 @@ import { registerDoctorCommand } from './commands/doctor.js';
 import { registerInstructionCommand } from './commands/instructions.js';
 import { registerTaskCommand } from './commands/task.js';
 import { registerGraphCommand } from './commands/graph.js';
+import { installDefinitionHelp } from './command-definitions/derive.js';
+import { COMMAND_REGISTRY } from './command-definitions/registry.js';
 import {
   STORE_OPTION_DESCRIPTION,
   addCwdOption,
@@ -622,6 +624,7 @@ program
 // that do not resolve a root (version, feedback, init, update, config, schema)
 // deliberately do not receive it.
 registerRootScopedCwdOptions(program);
+installDefinitionHelp(program);
 
 export { program };
 
@@ -693,6 +696,46 @@ function assertRemovedNewCommand(argv: string[]): void {
   }
 }
 
+function commandOperands(argv: string[]): string[] {
+  const operands: string[] = [];
+  for (let index = 2; index < argv.length; index++) {
+    const token = argv[index]!;
+    if (token === '--') {
+      const operand = argv[index + 1];
+      if (operand) operands.push(operand);
+      break;
+    }
+    if (token === '-C' || token === '--cwd' || token === '--store') {
+      index++;
+      continue;
+    }
+    if (token.startsWith('-')) continue;
+    operands.push(token);
+  }
+  return operands;
+}
+
+function assertKnownCommandPath(argv: string[]): void {
+  if (!argv.includes('--help') && !argv.includes('-h')) return;
+  const tokens = commandOperands(argv);
+  let current: Command = program;
+  const consumed: string[] = [];
+  for (const token of tokens) {
+    const next = current.commands.find((command) => command.name() === token);
+    if (!next) {
+      if (current.commands.length > 0) {
+        program.error(
+          `error: unknown command '${[...consumed, token].join(' ')} --help'`,
+          { code: 'commander.unknownCommand' }
+        );
+      }
+      return;
+    }
+    consumed.push(token);
+    current = next;
+  }
+}
+
 export function runCli(argv = process.argv): void {
   // Parse-time failures (unknown options/commands, missing or invalid option
   // values) never reach a command action, so they need the same --json
@@ -700,10 +743,10 @@ export function runCli(argv = process.argv): void {
   const jsonRequested = argv.includes('--json');
   suppressCommanderStderr = jsonRequested;
   try {
-    // Commander outputs help before validating a removed root command, so a
-    // removed group followed by --help would otherwise print root help and
-    // exit 0.
+    // Commander prints help before validating an unknown path, so both root
+    // and domain rejection happen before parse.
     assertRemovedNewCommand(argv);
+    assertKnownCommandPath(argv);
     program.parse(argv);
   } catch (error) {
     if (error instanceof CommanderError) {

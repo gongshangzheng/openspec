@@ -1,0 +1,144 @@
+import { describe, expect, it } from 'vitest';
+import type { Command } from 'commander';
+import { program } from '../../src/cli/index.js';
+import { buildCommand } from '../../src/cli/command-definitions/derive.js';
+import { COMMAND_REGISTRY } from '../../src/cli/command-definitions/registry.js';
+import { runCLI } from '../helpers/run-cli.js';
+
+function runtimeCommand(path: readonly string[]): Command {
+  let current: Command = program;
+  for (const segment of path) {
+    const next = current.commands.find((candidate) => candidate.name() === segment);
+    if (!next) throw new Error(`${path.join(' ')} is not registered`);
+    current = next;
+  }
+  return current;
+}
+
+function runtimeFlags(command: Command): string[] {
+  return command.options.map((option) => option.flags).sort();
+}
+
+function renderedHelp(command: Command): string {
+  let text = '';
+  command.configureOutput({ writeOut: (chunk) => { text += chunk; } });
+  command.outputHelp();
+  return text;
+}
+
+function declarationFlags(path: readonly string[]): string[] {
+  const definition = COMMAND_REGISTRY.commands.find((candidate) => candidate.path.join(' ') === path.join(' '));
+  if (!definition) throw new Error(`${path.join(' ')} is not declared`);
+  return definition.options.map((option) => option.flags).sort();
+}
+
+function runtimeArguments(command: Command): string {
+  return command.registeredArguments
+    .map((argument) => {
+      const name = argument.variadic ? `${argument._name}...` : argument._name;
+      return argument.required ? `<${name}>` : `[${name}]`;
+    })
+    .join(' ');
+}
+
+describe('command definitions', () => {
+  it('declares every runtime command exactly once with scope metadata and stable codes', () => {
+    const paths = COMMAND_REGISTRY.commands.map((definition) => definition.path.join(' '));
+    expect(new Set(paths).size).toBe(paths.length);
+    const runtimePaths: string[] = [];
+    function visit(command: Command, path: readonly string[]): void {
+      if (path.length > 0 && path[0] !== 'help') runtimePaths.push(path.join(' '));
+      for (const child of command.commands) visit(child, [...path, child.name()]);
+    }
+    visit(program, []);
+    const groupPaths = ['change', 'config', 'fsm', 'schema', 'spec', 'task'];
+    expect(runtimePaths.sort()).toEqual([...paths, ...groupPaths].sort());
+    expect(COMMAND_REGISTRY.commands.every((definition) => definition.code.trim().length > 0)).toBe(true);
+    expect(COMMAND_REGISTRY.commands.every((definition) => definition.scope.trim().length > 0)).toBe(true);
+    for (const definition of COMMAND_REGISTRY.commands) {
+      if (definition.scopeKind === 'cross-entity') {
+        expect(definition.crossEntityReason?.trim().length ?? 0).toBeGreaterThan(0);
+      }
+    }
+    expect(COMMAND_REGISTRY.commands.find((definition) => definition.path.join(' ') === 'sync')?.crossEntityReason).toBe('cross-artifact-transaction');
+    expect(COMMAND_REGISTRY.commands.find((definition) => definition.path.join(' ') === 'decide')?.crossEntityReason).toBe('decision-resolution');
+  });
+
+  it('matches runtime arguments and declared options', () => {
+    for (const definition of COMMAND_REGISTRY.commands) {
+      const runtime = runtimeCommand(definition.path);
+      expect(runtimeArguments(runtime), definition.path.join(' ')).toBe(definition.args);
+      expect(runtimeFlags(runtime), definition.path.join(' ')).toEqual(declarationFlags(definition.path));
+    }
+  });
+
+  it('renders one root line per scope with key verbs and one domain drill-down hint', () => {
+    const rootHelp = program.helpInformation();
+    expect(rootHelp).not.toMatch(/^  new\b/mu);
+    expect(rootHelp).not.toContain('templates');
+    expect(rootHelp).not.toContain('schemas');
+    expect(rootHelp).not.toContain('task list');
+    expect(rootHelp).not.toMatch(/\bhc\b/u);
+    for (const scope of COMMAND_REGISTRY.scopes) {
+      const matches = rootHelp.match(new RegExp(`^  ${scope.name} .+$`, 'gm'));
+      expect(matches, scope.name).toHaveLength(1);
+    for (const verb of scope.verbs) expect(matches![0]).toContain(verb.name);
+    }
+    expect(rootHelp.match(/Run "tspec <scope> --help"/gu)).toHaveLength(1);
+
+    const taskHelp = renderedHelp(runtimeCommand(['task']));
+    expect(taskHelp).toContain('Commands:');
+    for (const name of ['next', 'tree', 'show', 'create', 'start', 'submit']) {
+      expect(taskHelp).toMatch(new RegExp(`^  ${name}(?:\\s|$)`, 'm'));
+    }
+    expect(taskHelp).not.toMatch(/^  graph$/mu);
+    expect(taskHelp.trimEnd().endsWith('Run "tspec task <command> --help" for arguments, options, and exit semantics.')).toBe(true);
+  });
+
+  it('renders leaf examples with explicit change selectors and stable handles', () => {
+    const help = renderedHelp(runtimeCommand(['task', 'show']));
+    expect(help).toContain('Usage: tspec task show [options] <task-id...>');
+    expect(help).toContain('--change <id>');
+    expect(help).toContain('tspec task show fix-tests --change fix-audio-sync --json');
+    expect(help).not.toContain('--full');
+    expect(help).not.toContain('--key');
+    expect(help).not.toMatch(/\btc?:?\/?Users\b/u);
+
+    const create = renderedHelp(runtimeCommand(['task', 'create']));
+    expect(create).toContain('Org');
+    expect(create).toMatch(/--description <text>.*Org/u);
+  });
+
+  it('builds only declared command actions', () => {
+    expect(buildCommand({ path: ['task', 'show'], positionals: ['fix-tests'], flags: ['--change fix-audio-sync'] })).toBe(
+      'tspec task show fix-tests --change fix-audio-sync'
+    );
+    expect(() => buildCommand({ path: ['task', 'show'], flags: ['--full'] })).toThrow('Unknown option');
+    expect(() => buildCommand({ path: ['unknown'] })).toThrow('Unknown command path');
+  });
+
+  it('rejects unknown root and domain paths without falling back to help', async () => {
+    for (const argv of [['unknown', '--help'], ['task', 'unknown', '--help'], ['task', 'unknown', '--help', '--json']]) {
+      const result = await runCLI(argv);
+      expect(result.exitCode, `${argv.join(' ')}: ${result.stdout} ${result.stderr}`).toBe(1);
+      expect(result.stdout).not.toContain('Usage: tspec');
+      if (argv.includes('--json')) {
+        const payload = JSON.parse(result.stdout) as { status: { code: string }[] };
+        expect(payload.status[0]?.code).toBe('unknown_command');
+      }
+    }
+  });
+
+  it('accepts positional operands on leaf commands before --help', async () => {
+    for (const argv of [
+      ['status', 'some-change', '--help'],
+      ['instructions', 'proposal', '--help'],
+      ['task', 'show', 'fix-tests', '--help'],
+    ]) {
+      const result = await runCLI(argv);
+      expect(result.exitCode, `${argv.join(' ')}: ${result.stdout} ${result.stderr}`).toBe(0);
+      expect(result.stdout).toContain('Usage: tspec');
+      expect(result.stderr).not.toContain('unknown command');
+    }
+  });
+});
