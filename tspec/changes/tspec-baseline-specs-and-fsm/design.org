@@ -2,9 +2,9 @@
 
 * Context
 
-本设计承接 ~tspec/changes/tspec-baseline-specs-and-fsm/proposal.org~。仓库已经完成从 ~openspec~ 到 ~tspec~ 的改名，规划根为 ~tspec/~，但旧契约仍存放在 ~openspec/specs/~ 的 55 个能力目录中。本变更把与当前 ~src/~ 一致的契约提炼为六项核心基线规格并给出全部旧能力的迁移映射，同时落盘 ~tspec~ 自己的全局 FSM 供 ~torcho-viewer~ 全局 FSM 视图直接读取；最终决定所有对全局 ~tspec/specs/~ 与 ~tspec/fsms/~ 的改动都必须通过 Change，新增 ~tspec change quick~ 轻量入口与独立的 ~tspec/automations/~ 及 ~automation-v1~ schema 概念。本变更定义目标契约，代码实现尚未改动 ~schemas/spec-driven-org/schema.yaml~ 与 ~src/commands/workflow/status.ts~ 的必选制品判定；运行期仍按现行 schema 要求 ~specs/~ 与 ~tasks.org~ 等制品。
+本设计承接 ~tspec/changes/tspec-baseline-specs-and-fsm/proposal.org~。仓库已经完成从 ~openspec~ 到 ~tspec~ 的改名，规划根为 ~tspec/~；删除前旧契约存放在 ~openspec/specs/~ 的 55 个能力目录中。本变更把与当前 ~src/~ 一致的契约提炼为六项核心基线规格并给出全部旧能力的迁移映射，同时落盘 ~tspec~ 自己的全局 FSM 供 ~torcho-viewer~ 全局 FSM 视图直接读取；最终决定所有对全局 ~tspec/specs/~ 与 ~tspec/fsms/~ 的改动都必须通过 Change，新增 ~tspec change quick~ 轻量入口与独立的 ~tspec/automations/~ 及 ~automation-v1~ schema 概念。本变更定义目标契约，代码实现尚未改动 ~schemas/spec-driven-org/schema.yaml~ 与 ~src/commands/workflow/status.ts~ 的必选制品判定；运行期仍按现行 schema 要求 ~specs/~ 与 ~tasks.org~ 等制品。
 
-范围边界：本变更只写规划制品、FSM 文件与相关模板/指引文本，不改业务逻辑源码，不删除 ~openspec/specs/~。运行时真实主体授权（验收者与实现者身份隔离）由 ~torcho-core~ 强制，~tspec~ 只负责静态状态、证据字段与 CLI 记录者校验。
+范围边界：本变更写规划制品、FSM 文件、相关模板/指引文本与能力迁移记录，不改业务逻辑源码，并按记录删除 stale ~openspec/specs/~。运行时真实主体授权（验收者与实现者身份隔离）由 ~torcho-core~ 强制，~tspec~ 只负责静态状态、证据字段与 CLI 记录者校验。
 
 * Architecture & Module Breakdown
 
@@ -23,66 +23,69 @@
 - ~tspec/fsms/<slug>.mmd~：成功归档后发布的独立机器。~tspec fsm list~ 与 ~tspec fsm show <slug>~ 默认读基线，指定 ~--change~ 时仅展示对应变更的模型及其来源。
 - ~tspec/changes/tspec-baseline-specs-and-fsm/tasks.org~：后续目录级迁移与删除的依赖任务清单。
 
-** 旧能力的处置分类
+** Capability Migration（能力迁移记录）
 
-处置分四类：迁移（作为六项核心基线之一重写）、保留待后续批次（行为仍存在于 ~src/~，但不属于六项核心）、收窄（能力保留但删除已退役部分组成）、退役（当前 ~src/~ 已无对应实现）。所有旧文件中的 ~openspec~ 命名、已删除命令与已删除 flag 都不得进入 ~tspec/specs/~。
+本表是 ~openspec/specs/~ 删除前 55 个旧路径的唯一迁移记录。处置按“旧契约位置”与“运行时能力”分开记录。每个旧路径只有一个处置：并入（由六项核心基线承载）、后续迁移（运行时行为仍在，正式契约 owner 待后续 Change）、或退役（旧契约已无有效实现，替代入口明确）。收窄表示并入或后续迁移时明确删除旧命令、flag、路径或 skill 部分。删除只移除旧契约位置，不会删除仍被 ~src/~、~editors/~、构建或测试使用的运行时行为。
 
-| 旧能力 | 处置 | 目标或理由 | 当前 ~src/~ 依据 |
+记录恰好覆盖删除前的 55 个目录，路径集合以 ~git ls-tree -r --name-only HEAD openspec/specs~ 为清单。
+
+| 旧路径 | 处置 | 替代入口或后续契约 owner | 当前实现依据或退役证据 |
 |---|---|---|---|
-| ~change-creation~ | 迁移 | 并入 ~change-lifecycle~ | ~src/commands/workflow/new-change.ts~、~src/core/change-metadata/~ |
-| ~cli-archive~ | 迁移 | 并入 ~change-lifecycle~ 与 ~optional-fsm-rules~ | ~src/core/archive.ts~、~src/cli/index.ts~ 的 ~archive~ 注册 |
-| ~cli-sync~ | 迁移 | 并入 ~change-lifecycle~ 的规格合入部分 | ~src/commands/sync.ts~ |
-| ~org-task-identity~ | 迁移 | 并入 ~task-graph~ | ~src/core/org-task-identity.ts~ |
-| ~org-task-graph~ | 迁移 | 并入 ~task-graph~ | ~src/core/org-task-graph.ts~、~src/commands/task.ts~ |
-| ~org-leaf-execution~ | 迁移 | 并入 ~task-graph~，图缓存不再落盘仓内 | ~src/core/org-task-graph-store.ts~、~src/core/org-task-execution.ts~ |
-| ~org-task-editing~ | 迁移 | 并入 ~task-graph~ 与 ~task-verify-state~ | ~src/core/org-task-editor.ts~、~src/cli/commands/task.ts~ |
-| ~org-task-reading~ | 迁移 | 并入 ~task-graph~，最小读取字段与定向查询（~--req~/~--state~/~--event~），读取面不接受 ~--full~ | ~src/commands/task.ts~ |
-| ~org-task-evidence~ | 迁移 | 并入 ~task-verify-state~ | ~src/core/org-task-evidence.ts~ |
-| ~opsx-apply-skill~ | 退役 | 由单一 ~skills/tspec/SKILL.md~ 取代 | ~skills/tspec/SKILL.md~ |
-| ~opsx-archive-skill~ | 退役 | 由单一 ~skills/tspec/SKILL.md~ 取代 | ~skills/tspec/SKILL.md~ |
-| ~opsx-bulk-archive-skill~ | 退役 | 单 skill 不再按动作拆技能 | ~skills/tspec/SKILL.md~ |
-| ~opsx-onboard-skill~ | 退役 | 单 skill 不再按动作拆技能 | ~skills/tspec/SKILL.md~ |
-| ~opsx-update-skill~ | 退役 | 单 skill 不再按动作拆技能 | ~skills/tspec/SKILL.md~ |
-| ~opsx-verify-skill~ | 退役 | 单 skill 不再按动作拆技能 | ~skills/tspec/SKILL.md~ |
-| ~specs-sync-skill~ | 退役 | 同步由 ~tspec sync~ 与单一 skill 覆盖 | ~src/commands/sync.ts~、~skills/tspec/SKILL.md~ |
-| ~cli-completion~ | 退役 | ~completion~ 顶层命令已移除 | ~src/cli/index.ts~ 无 ~completion~ 注册 |
-| ~cli-view~ | 退役 | ~view~ 顶层命令已移除 | ~src/cli/index.ts~ 无 ~view~ 注册 |
-| ~cli-list~ | 退役 | 顶层 ~list~ 已移除，读取改走 ~change list~ 与 ~spec list~ | ~src/cli/index.ts~、~src/cli/commands/change.ts~ |
-| ~cli-show~ | 退役 | 顶层 ~show~ 已移除，保留 ~change show~ 查询变更状态与阻断详情，~spec show~ 查询规格；变更制品原文直接用 READ | ~src/cli/index.ts~、~src/cli/commands/change.ts~、~src/cli/commands/spec.ts~ |
-| ~cli-validate~ | 收窄 | 顶层 ~validate~ 退役；变更与规格校验规则保留到后续批次 | ~src/cli/commands/change.ts~、~src/cli/commands/spec.ts~ |
-| ~cli-change~ | 收窄 | 删除 Legacy Compatibility；保留 ~change list/show/validate~ | ~src/cli/commands/change.ts~ |
-| ~cli-config~ | 收窄 | 保留配置读写；~--scope~、~featureFlags~ 与 ~delivery~ 退役 | ~src/cli/commands/config.ts~、~src/core/config-schema.ts~ |
-| ~cli-init~ | 收窄 | 保留 skills-only 安装；旧 experiment alias 退役 | ~src/core/init.ts~ |
-| ~cli-update~ | 收窄 | 保留 skills-only 更新与旧命令文件清理 | ~src/core/update.ts~ |
-| ~cli-artifact-workflow~ | 保留待后续批次 | 制品状态归 ~change show --artifacts~，后续迁移 ~instructions~、~templates~、~schemas~ 细节 | ~src/commands/workflow/~ |
-| ~cli-archive-instructions~ | 保留待后续批次 | 后续迁移归档指令输入契约 | ~src/commands/workflow/~ |
-| ~artifact-graph~ | 保留待后续批次 | 后续迁移 schema 制品图契约 | ~src/core/artifact-graph/~ |
-| ~instruction-loader~ | 保留待后续批次 | 后续迁移模板与上下文加载契约 | ~src/core/artifact-graph/instruction-loader.ts~ |
-| ~context-injection~ | 保留待后续批次 | 后续迁移 schema 上下文注入 | ~src/commands/workflow/instructions.ts~ |
-| ~rules-injection~ | 保留待后续批次 | 后续迁移 schema 规则注入 | ~src/commands/workflow/instructions.ts~ |
-| ~config-loading~ | 保留待后续批次 | 后续迁移项目配置读取 | ~src/core/project-config.ts~ |
-| ~global-config~ | 保留待后续批次 | 后续迁移全局配置，删 ~featureFlags~ 与 ~delivery~ | ~src/core/global-config.ts~、~src/core/config-schema.ts~ |
-| ~operation-guidance~ | 保留待后续批次 | 后续迁移操作指引注入 | ~src/core/project-config.ts~ |
-| ~graceful-status-empty~ | 保留待后续批次 | 后续迁移空状态输出 | ~src/commands/workflow/status.ts~ |
-| ~cli-spec~ | 保留待后续批次 | 后续迁移 ~spec list/show/validate/search~ 细节 | ~src/cli/commands/spec.ts~、~src/core/spec-query.ts~ |
-| ~cli-version~ | 保留待后续批次 | 后续迁移版本与更新检查契约 | ~src/cli/index.ts~、~src/core/version-check.ts~ |
-| ~ai-tool-paths~ / ~oh-my-pi-tool~ | 收窄 | 保留工具路径与 skills 安装；命令文件生成退役 | ~src/core/available-tools.ts~、~src/core/command-surface.ts~ |
-| ~command-generation~ | 退役 | 只安装 skill；旧命令文件仅由适配器清理 | ~src/core/command-surface.ts~、~src/core/command-generation/~ |
-| ~schema-resolution~ | 保留待后续批次 | 后续迁移 schema 解析优先级 | ~src/core/artifact-graph/resolver.ts~ |
-| ~schema-which-command~ | 保留待后续批次 | 后续迁移 ~schema which~ | ~src/cli/commands/schema.ts~ |
-| ~schema-validate-command~ | 保留待后续批次 | 后续迁移 ~schema validate~ | ~src/cli/commands/schema.ts~ |
-| ~schema-fork-command~ | 保留待后续批次 | 后续迁移 ~schema fork~ | ~src/cli/commands/schema.ts~ |
-| ~schema-init-command~ | 保留待后续批次 | 后续迁移 ~schema init~ | ~src/cli/commands/schema.ts~ |
-| ~telemetry~ | 保留待后续批次 | 后续迁移遥测契约 | ~src/telemetry/~ |
-| ~ci-nix-validation~ | 保留待后续批次 | 后续迁移 Nix 与 CI 验证契约 | ~flake.nix~、~scripts/~ |
-| ~docs-agent-instructions~ | 保留待后续批次 | 后续迁移文档指引契约 | ~src/core/org-authoring-guidance.ts~ |
-| ~openspec-conventions~ | 收窄重写 | 更名重写为 ~tspec~ 约定，只保留 Org 制品与行为优先契约 | ~tspec/config.yaml~、~schemas/spec-driven-org/~ |
-| ~host-adapter-contract~ | 收窄 | 保留项目级 adapter 契约，当前仅注册 ~pi~ | ~src/core/host-adapters/registry.ts~ |
-| ~pi-host-adapter~ | 保留待后续批次 | 后续迁移唯一内置 adapter 契约 | ~src/integrations/pi/~ |
-| ~emacs-host-adapter~ | 退役 | 默认 adapter 列表只含 ~pi~ | ~src/core/host-adapters/registry.ts~ |
-| ~mcp-host-adapter~ | 退役 | 默认 adapter 列表只含 ~pi~ | ~src/core/host-adapters/registry.ts~ |
-| ~legacy-cleanup~ | 退役 | 旧 ~openspec/~ 目录检测与清理路径已移除 | ~src/core/openspec-root.ts~、~src/core/planning-home.ts~ |
-| ~shared-org-store-workflow~ | 收窄 | 保留只读 ~--store~ 解析与多仓定位；写注册 API 退役 | ~src/core/root-selection.ts~、~src/commands/doctor.ts~ |
+| ~openspec/specs/ai-tool-paths/spec.org~ | 后续迁移 | 工具路径与 skills 安装组 | ~src/core/config.ts~、~src/core/available-tools.ts~、~src/core/shared/skill-paths.ts~ |
+| ~openspec/specs/artifact-graph/spec.org~ | 后续迁移 | 制品图与 schema 组 | ~src/core/artifact-graph/~ |
+| ~openspec/specs/change-creation/spec.org~ | 并入 | ~change-lifecycle~ | ~src/commands/workflow/new-change.ts~、~src/core/change-metadata/~ |
+| ~openspec/specs/ci-nix-validation/spec.org~ | 后续迁移 | CI 与 Nix 验证组 | ~flake.nix~、~scripts/~ |
+| ~openspec/specs/cli-archive-instructions/spec.org~ | 后续迁移 | instructions 与归档输入组 | ~src/commands/workflow/instructions.ts~ |
+| ~openspec/specs/cli-archive/spec.org~ | 并入 | ~change-lifecycle~ 与 ~optional-fsm-rules~ | ~src/core/archive.ts~、~src/cli/index.ts~ 的 ~archive~ 注册 |
+| ~openspec/specs/cli-artifact-workflow/spec.org~ | 后续迁移 | 制品状态与 instructions 组；顶层 ~status~ 仍注册，退役归后续 Change | ~src/cli/index.ts~、~src/commands/workflow/status.ts~、~src/commands/workflow/instructions.ts~ |
+| ~openspec/specs/cli-change/spec.org~ | 后续迁移 | ~change-lifecycle~、~single-skill-and-cli-contract~ | ~src/cli/commands/change.ts~ |
+| ~openspec/specs/cli-completion/spec.org~ | 退役 | shell 补全由后续 ~tspec-cli-entity-discovery~ 重建 | ~src/cli/index.ts~ 无 ~completion~ 注册 |
+| ~openspec/specs/cli-config/spec.org~ | 后续迁移 | 配置组 | ~src/cli/commands/config.ts~、~src/core/config-schema.ts~ |
+| ~openspec/specs/cli-init/spec.org~ | 后续迁移 | 工具与 skills 安装组 | ~src/core/init.ts~ |
+| ~openspec/specs/cli-list/spec.org~ | 退役 | ~change list~ 与 ~spec list~ | ~src/cli/index.ts~ 无顶层 ~list~ 注册 |
+| ~openspec/specs/cli-show/spec.org~ | 退役 | ~change show~ 与 ~spec show~ | ~src/cli/index.ts~ 无顶层 ~show~ 注册 |
+| ~openspec/specs/cli-spec/spec.org~ | 后续迁移 | spec 查询与校验组 | ~src/cli/commands/spec.ts~、~src/core/spec-query.ts~ |
+| ~openspec/specs/cli-sync/spec.org~ | 并入 | ~change-lifecycle~ 的规格合入部分 | ~src/commands/sync.ts~ |
+| ~openspec/specs/cli-update/spec.org~ | 后续迁移 | 工具与 skills 更新组 | ~src/core/update.ts~ |
+| ~openspec/specs/cli-validate/spec.org~ | 后续迁移 | ~change validate~ 与 ~spec validate~；顶层 ~validate~ 部分退役 | ~src/commands/validate.ts~、~src/cli/commands/change.ts~、~src/cli/commands/spec.ts~ |
+| ~openspec/specs/cli-version/spec.org~ | 后续迁移 | 版本与更新检查组 | ~src/cli/index.ts~、~src/core/version-check.ts~ |
+| ~openspec/specs/cli-view/spec.org~ | 退役 | ~change list~、~spec list~ 与任务图查看器 | ~src/cli/index.ts~ 无 ~view~ 注册 |
+| ~openspec/specs/command-generation/spec.org~ | 退役 | 只安装 ~skills/tspec/SKILL.md~；adapters 仅保留清理与调用名解析 | ~src/core/command-surface.ts~、~src/core/command-generation/~ 无生成安装路径 |
+| ~openspec/specs/config-loading/spec.org~ | 后续迁移 | 项目配置组 | ~src/core/project-config.ts~ |
+| ~openspec/specs/context-injection/spec.org~ | 后续迁移 | instructions 与上下文组 | ~src/commands/workflow/instructions.ts~ |
+| ~openspec/specs/docs-agent-instructions/spec.org~ | 后续迁移 | Org 指引与 schema 文档组 | ~src/core/org-authoring-guidance.ts~、~schemas/spec-driven-org/~ |
+| ~openspec/specs/emacs-host-adapter/spec.org~ | 后续迁移 | Emacs 编辑器集成组；默认注册仍只含 ~pi~ | ~editors/emacs/openspec.el~、~src/core/host-adapters/config.ts~ |
+| ~openspec/specs/global-config/spec.org~ | 后续迁移 | 全局配置组；删 ~featureFlags~ 与 ~delivery~ | ~src/core/global-config.ts~、~src/core/config-schema.ts~ |
+| ~openspec/specs/graceful-status-empty/spec.org~ | 后续迁移 | 状态查询组 | ~src/commands/workflow/status.ts~ |
+| ~openspec/specs/host-adapter-contract/spec.org~ | 后续迁移 | host adapter 协议组；默认注册仍只含 ~pi~ | ~src/core/host-adapters/~ |
+| ~openspec/specs/instruction-loader/spec.org~ | 后续迁移 | 制品图与 instructions 组 | ~src/core/artifact-graph/instruction-loader.ts~ |
+| ~openspec/specs/legacy-cleanup/spec.org~ | 后续迁移 | 旧 1.x marker 与 AGENTS 清理不再由本仓执行；legacy skill 目录与 ~.openspec-target~ 清理仍有效 | ~src/core/init.ts~、~src/core/update.ts~、~src/core/shared/shared-skill-install.ts~ |
+| ~openspec/specs/mcp-host-adapter/spec.org~ | 退役 | stdio MCP 入口未注册；任务工具由 Pi adapter 承载 | ~src/cli/index.ts~ 无 ~mcp~ 注册、~src/core/host-adapters/registry.ts~ |
+| ~openspec/specs/oh-my-pi-tool/spec.org~ | 后续迁移 | 工具检测与 skills 安装组；命令文件生成退役 | ~src/core/config.ts~、~src/core/command-surface.ts~ |
+| ~openspec/specs/openspec-conventions/spec.org~ | 后续迁移 | tspec 约定与 Org 制品组 | ~tspec/config.yaml~、~AGENTS.md~、~schemas/spec-driven-org/~ |
+| ~openspec/specs/operation-guidance/spec.org~ | 后续迁移 | 项目配置与 operation guidance 组 | ~src/core/project-config.ts~ |
+| ~openspec/specs/opsx-apply-skill/spec.org~ | 退役 | 单一 ~skills/tspec/SKILL.md~ | 旧 ~opsx-apply~ skill 不再安装 |
+| ~openspec/specs/opsx-archive-skill/spec.org~ | 退役 | 单一 ~skills/tspec/SKILL.md~ | 旧 ~opsx-archive~ skill 不再安装 |
+| ~openspec/specs/opsx-bulk-archive-skill/spec.org~ | 退役 | 单一 ~skills/tspec/SKILL.md~ | 旧 ~opsx-bulk-archive~ skill 不再安装 |
+| ~openspec/specs/opsx-onboard-skill/spec.org~ | 退役 | 单一 ~skills/tspec/SKILL.md~ | 旧 ~opsx-onboard~ skill 不再安装 |
+| ~openspec/specs/opsx-update-skill/spec.org~ | 退役 | 单一 ~skills/tspec/SKILL.md~ | 旧 ~opsx-update~ skill 不再安装 |
+| ~openspec/specs/opsx-verify-skill/spec.org~ | 退役 | 单一 ~skills/tspec/SKILL.md~ | 旧 ~opsx-verify~ skill 不再安装 |
+| ~openspec/specs/org-leaf-execution/spec.org~ | 并入 | ~task-graph~；图缓存不落盘仓内 | ~src/core/org-task-graph-store.ts~、~src/core/org-task-execution.ts~ |
+| ~openspec/specs/org-task-editing/spec.org~ | 并入 | ~task-graph~ 与 ~task-verify-state~ | ~src/core/org-task-editor.ts~、~src/cli/commands/task.ts~ |
+| ~openspec/specs/org-task-evidence/spec.org~ | 并入 | ~task-verify-state~ | ~src/core/org-task-evidence.ts~ |
+| ~openspec/specs/org-task-graph/spec.org~ | 并入 | ~task-graph~ | ~src/core/org-task-graph.ts~、~src/commands/task.ts~ |
+| ~openspec/specs/org-task-identity/spec.org~ | 并入 | ~task-graph~ | ~src/core/org-task-identity.ts~ |
+| ~openspec/specs/org-task-reading/spec.org~ | 并入 | ~task-graph~；读取面不接受 ~--full~ | ~src/commands/task.ts~ |
+| ~openspec/specs/pi-host-adapter/spec.org~ | 后续迁移 | Pi 编辑器集成组 | ~src/integrations/pi/~、~src/core/host-adapters/registry.ts~ |
+| ~openspec/specs/rules-injection/spec.org~ | 后续迁移 | instructions 与 schema rules 组 | ~src/commands/workflow/instructions.ts~ |
+| ~openspec/specs/schema-fork-command/spec.org~ | 后续迁移 | schema 管理组 | ~src/cli/commands/schema.ts~ |
+| ~openspec/specs/schema-init-command/spec.org~ | 后续迁移 | schema 管理组 | ~src/cli/commands/schema.ts~ |
+| ~openspec/specs/schema-resolution/spec.org~ | 后续迁移 | schema 解析组 | ~src/core/artifact-graph/resolver.ts~ |
+| ~openspec/specs/schema-validate-command/spec.org~ | 后续迁移 | schema 管理组 | ~src/cli/commands/schema.ts~ |
+| ~openspec/specs/schema-which-command/spec.org~ | 后续迁移 | schema 管理组 | ~src/cli/commands/schema.ts~ |
+| ~openspec/specs/shared-org-store-workflow/spec.org~ | 后续迁移 | store 与 reference 读取组；注册写 API 退役 | ~src/core/root-selection.ts~、~src/core/references.ts~、~src/commands/doctor.ts~ |
+| ~openspec/specs/specs-sync-skill/spec.org~ | 退役 | ~tspec sync~ 与单一 skill | 旧 ~specs-sync~ skill 不再安装、~src/commands/sync.ts~ |
+| ~openspec/specs/telemetry/spec.org~ | 后续迁移 | telemetry 组 | ~src/telemetry/~ |
 
 ** 核心基线摘要（六项能力）
 
@@ -93,11 +96,11 @@
 - 单一 skill 与标准 CLI/JSON 接口：仓库仅维护 ~skills/tspec/SKILL.md~；目标命令为 ~version~、~init~、~update~、~install~、~sync~、~spec~、~change~（~new~、~list~、~show~、~validate~、~quick~、~activate~、~cancel~、~abort~、~reopen~、~archive~、~dependency~）、~config~、~schema~、~doctor~、~instructions~、~task~、~graph~、~decide~、~fsm~、~templates~、~schemas~；~--json~ 失败时输出单个 JSON 文档并带 ~status~ 数组。~change new~ 与 ~change quick~ 的创建行为分别由 ~change-new-template-contract~ 与 ~change-quick~ 唯一定义。
 - 可选 FSM 创建规则：只在存在多状态迁移、等待、重试、取消、打回、guard 或并发分支时创建 ~fsms/<slug>.mmd~；纯配置、文案、样式或单步 CRUD 不创建；文件头为 ~%% tspec-fsm: mode=full|delta slug=<kebab-id> lifecycle=terminating|persistent~；旧 ~model.mmd~、~models/~ 与 ~%% openspec-model:~ 头被拒绝。对全局 ~tspec/fsms/<slug>.mmd~ 的任何改动都必须通过 Change；~tspec change quick --apply~ 的边界守卫会拒绝增删 FSM 状态节点并提示改走标准 Change 与独立 verifier 验收。
 
-** 已退役命令与 flag 清单
+** 目标退役命令与 flag 清单
 
 - 顶层命令：~list~、~show~、~validate~、~view~、~completion~、~context~、~worktree~、~store~（包含旧 ~openspec worktree~）。
-- 任务命令：~task done~ 从注册面删除；~task batch~ 的三种动作迁回 ~task start/cancel/abort~，迁移脚本和预览后删除旧入口。两者均按未知命令拒绝。~task list <task>~ 只枚举指定任务的子项；退役的是旧的全局枚举形式。批量参数、结果和帮助由 ~tspec-cli-entity-discovery~ 定义，查询投影归 ~task-tree-and-cli-slimming~。
-- 其他子命令与选项：顶层 ~status~、~new change~、~task list~、~task current~、~task graph~、~task done~、读取面 ~--full~、~new change --initiative~、~new change --areas~、隐藏 ~--store-path~、~change show --requirements-only~、~change show --deltas-only~、~graph --format~、~graph --output~、~graph --json~、~graph~ 的旧 ~--serve~ 冲突检查、~task graph --serve~、~task --round~、~config --scope~、隐藏的旧 experiment alias。
+- 任务命令：~task done~ 在目标命令面删除；当前注册的桩只用于拒绝调用并给出替代命令。~task batch~ 的三种动作迁回 ~task start/cancel/abort~，迁移脚本和预览后删除旧入口；当前仍注册，退役由 ~tspec-cli-entity-discovery~ 承接。~task list <task>~ 只枚举指定任务的子项；退役的是旧的全局枚举形式。批量参数、结果和帮助由 ~tspec-cli-entity-discovery~ 定义，查询投影归 ~task-tree-and-cli-slimming~。
+- 其他子命令与选项：顶层 ~status~、~new change~、~task list~、~task current~、~task graph~、~task done~、读取面 ~--full~、~new change --initiative~、~new change --areas~、隐藏 ~--store-path~、~change show --requirements-only~、~change show --deltas-only~、~graph --format~、~graph --output~、~graph --json~、~graph~ 的旧 ~--serve~ 冲突检查、~task graph --serve~、~task --round~、~config --scope~、隐藏的旧 experiment alias。顶层 ~status~ 当前仍注册，其退役由 ~task-tree-and-cli-slimming~ 与 ~tspec-cli-entity-discovery~ 承接。
 - 配置与存储：~featureFlags~ 与 ~delivery~ 配置字段；~store~ 注册写 API。
 - 制品与 FSM 路径：~openspec/~ 规划目录回退、~models/~ 目录、~model.mmd~ 文件名、~%% openspec-model:~ 文件头；替换为 ~tspec/~、~fsms/<slug>.mmd~ 与 ~%% tspec-fsm:~。
 - Skill：~opsx-apply~、~opsx-archive~、~opsx-bulk-archive~、~opsx-onboard~、~opsx-update~、~opsx-verify~ 与 ~specs-sync~ 由单一 ~tspec~ skill 取代。
@@ -232,7 +235,7 @@ State 与 Event 只在所属机器内解析。同一事件可在多个状态下�
 
 * Implementation Waves & File Ownership
 
-本变更自身不可再拆分实现任务；它只落盘规划制品与规则指引。后续迁移批次在 ~tasks.org~ 中按依赖排序：先创建六项核心基线 delta 与全局 FSM（本变更内容），再迁移其余基础能力，最后删除 ~openspec/specs/~ 并把旧能力标记为退役。各批次的文件所有权按目录切分：~tspec/specs/~ 与 ~tspec/changes/~ 归规划制品任务，~openspec/specs/~ 归退役删除任务；同一批次不并行写同一目录。
+本变更自身不可再拆分实现任务；它只落盘规划制品、规则指引与能力迁移记录。后续迁移批次在 ~tasks.org~ 中按依赖排序：先创建六项核心基线 delta 与全局 FSM（本变更内容），再记录其余基础能力的当前实现与后续 owner，最后删除 ~openspec/specs/~。各批次的文件所有权按目录切分：~tspec/specs/~ 与 ~tspec/changes/~ 归规划制品任务，~openspec/specs/~ 归清单核对与删除任务；同一批次不并行写同一目录。
 
 * Technical Trade-offs
 
@@ -245,7 +248,7 @@ State 与 Event 只在所属机器内解析。同一事件可在多个状态下�
 
 * Risks & Boundaries
 
-- 若在后续批次完成前删除 ~openspec/specs/~，会丢失尚未迁移但仍在 ~src/~ 中实现的基础能力契约。缓解方式是把删除放在最后一批任务，并要求先核对能力清单。
+- 删除 ~openspec/specs/~ 会移除尚未迁入 ~tspec/specs/~ 的旧契约文本。缓解方式是先以 55 行能力迁移记录固定每个旧路径的运行时依据与后续 owner，再删除目录；后续 Change 负责把仍有效能力写成正式基线。
 - ~openspec/specs/~ 中部分能力描述仍可能含未列出的旧 flag；后续批次每条能力都要对照 ~src/~ 与文档复核，不能只做文件改名。
 - ~torcho-viewer~ 从已发布模型和事件引用组合全局图，不把未归档增量纳入基线。真实 Viewer 读取和连线在后续验收中核对。
 - 对同一 ~(source, event, guard)~ 的多目标迁移或平行边执行严格校验。变更内先对增量合成结果检查，不能通过手改基线解决冲突。

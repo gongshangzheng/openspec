@@ -62,26 +62,26 @@ tspec spec list --json 返回六项核心能力；tspec spec validate <id> --str
 :VERIFIER: intelligence
 :END:
 验证 ~Scenario: 中止不可直接归档~、~Scenario: 重开中止变更~ 和 ~Scenario: 中止叶阻断成功归档~，覆盖强制跳过校验、停止结果未知、重开准入失败与原地保留。
-* TODO 迁移仍有效的基础能力规格到 tspec/specs
+* TODO 记录仍有效基础能力的后续契约 owner
 :PROPERTIES:
 :ID: ae7c8142-e702-4a73-8fdf-5dfe2ba7551d
 :DEPENDS_ON: 69a5cf76-c968-4341-ab2e-77d300a07d78
 :END:
-把旧 openspec/specs 中行为仍存在于 src/ 的基础能力按能力组重写为 tspec 基线：schema、config、artifact-graph、instructions/context/rules、validate、archive、init/update、spec/change 查询、telemetry、host adapter 与工具路径。删除旧 openspec 命名、已退役 flag 与命令描述。
+为旧 openspec/specs 中行为仍存在于 src/ 或仓库配置的能力保留 design.org 的能力迁移记录，逐项写明当前实现依据、替代入口与后续正式契约 owner；本轮不把这些能力写入 tspec/specs。
 ** Criteria
-*** 迁移后的能力清单
+*** 后续迁移能力清单
 :PROPERTIES:
 :ID: ed3e2ee6-5245-5148-9ff9-9dcaf3268c8d
 :SLUG: entry-8
 :VERIFIER: intelligence
 :END:
-每个迁入能力都能在 src/ 找到对应实现并由 tspec spec validate --strict 通过；tspec/specs 中不含 list/show/validate/view/completion/context/worktree/store 顶层命令、new change、task list、task current、task graph、task done、--full、--scope、--initiative、--areas、--store-path、--requirements-only、--deltas-only、models/、model.mmd 或 openspec-model 头的有效契约；文件路径说明覆盖 Windows 分隔符与大小写。
+每个后续迁移能力均在 src/ 或仓库配置找到实现依据并逐项登记；design.org 的“Capability Migration（能力迁移记录）”不把旧 openspec 命名、已删除命令或 flag 当作现行契约；六项基线不复制旧路径与旧命令。记录覆盖 Windows 分隔符、大小写与相对路径定位。
 * TODO 标注并退役失效旧能力规格
 :PROPERTIES:
 :ID: 6d116558-2fd1-4913-928c-ee7a2eca3bd0
 :DEPENDS_ON: 69a5cf76-c968-4341-ab2e-77d300a07d78
 :END:
-对当前 src/ 已无实现的旧能力写出退役结论与迁移路径：opsx-apply/archive/bulk-archive/onboard/update/verify、specs-sync、cli-completion、cli-view、cli-list、cli-show、command-generation、emacs-host-adapter、mcp-host-adapter、legacy-cleanup，以及 cli-validate 顶层命令部分。
+对旧契约已无有效实现的路径写出退役结论与替代入口：opsx-apply/archive/bulk-archive/onboard/update/verify、specs-sync、cli-completion、cli-view、cli-list、cli-show、command-generation 的旧命令文件生成契约、mcp-host-adapter，以及 cli-validate 顶层命令部分。仍存在运行时行为的 emacs-host-adapter 与 legacy-cleanup 按 design.org 记录为后续迁移，legacy-cleanup 只退役旧 marker 与 AGENTS 清理部分。
 ** Criteria
 *** 退役范围与替代入口
 :PROPERTIES:
@@ -95,7 +95,7 @@ tspec spec list --json 返回六项核心能力；tspec spec validate <id> --str
 :ID: f5588a98-3148-4f95-bdfe-914239c2dcf6
 :DEPENDS_ON: ae7c8142-e702-4a73-8fdf-5dfe2ba7551d, 6d116558-2fd1-4913-928c-ee7a2eca3bd0
 :END:
-确认所有仍有效能力已迁入 tspec/specs 且退役能力已记录后，删除 openspec/specs 旧目录，并在仓库根运行文档与规格校验。
+确认 55 个旧能力位置已在 design.org 的“Capability Migration（能力迁移记录）”中逐项记录处置、实现依据与替代入口后，删除 openspec/specs 旧目录，并在仓库根运行文档与规格校验。
 ** Criteria
 *** 旧目录清理后的全仓校验
 :PROPERTIES:
@@ -103,7 +103,7 @@ tspec spec list --json 返回六项核心能力；tspec spec validate <id> --str
 :SLUG: entry-10
 :VERIFIER: intelligence
 :END:
-openspec/specs 目录已移除；tspec spec list --json 的能力清单与迁移映射一致；tspec change validate tspec-baseline-specs-and-fsm --strict 通过；无残留对 openspec/specs 的有效引用。
+openspec/specs 目录已移除；design.org 的“Capability Migration（能力迁移记录）”与实际旧路径清单一一对应；tspec spec list --json 只列出现有基线能力；tspec change validate tspec-baseline-specs-and-fsm --strict 通过；生效指引不把 openspec/specs 当作主规格来源。
 * TODO 验证全局 FSM 被 tspec fsm 与 torcho-viewer 读取
 :PROPERTIES:
 :ID: fda1f57d-66a6-4c17-8a48-f2ba112e0236
