@@ -1,0 +1,45 @@
+#+TITLE: Decision Nodes Specification
+
+* Purpose
+
+定义 Change 级与任务级的显式 Decision 选择节点，包括悬挂、有限语义选项、解析与恢复行为。
+
+* Approach
+
+本规格把所有待决选择持久化到 ~decisions.yaml~，由 CLI 校验选项并在解析后恢复原阶段或任务分支。
+
+* Requirements
+
+** Requirement: Change 级 Decision 节点的悬挂、查询与解析
+系统 SHALL 支持用 ~tspec decide --pending --change <name> --question <text> --reason <text> --option <slug:summary>~ 在变更目录的 ~decisions.yaml~ 追加一条 ~pending~ 记录，记录包含生成的身份、~question~、~reason~、~resume_state~ 与至少一个选项。存在 pending 决策时，~tspec change show~ SHALL 显示可见待决事实；~tspec change validate~ 与流程指引的 ~next~ SHALL 报告该决策并要求先解析。用户 SHALL 通过 ~tspec decide <slug> --change <name> --reason <text>~ 解析决策，解析后 SHALL 追加历史记录并把待恢复阶段写回 ~next~。
+
+*** Scenario: 悬挂并解析变更级决策
+- *WHEN* 用户执行 ~tspec decide --pending --change <name> --question "选择部署目标" --reason "需要主人决定" --option "managed-host:使用托管主机" --option "self-host:使用自建主机"~
+- *THEN* ~decisions.yaml~ 包含一条 ~pending~ 记录，~tspec decide --change <name> --json~ 返回 ~status: pending~ 与选项列表
+- *AND* 用户执行 ~tspec decide managed-host --change <name> --reason "合规要求"~ 后，pending 记录移入历史，输出返回 ~status: resolved~ 与恢复阶段
+
+*** Scenario: pending 期间不得推进
+- *GIVEN* 变更存在一条 pending 决策记录
+- *WHEN* 用户执行 ~tspec decide --change <name> --json~ 或需要读取下一步的流程命令
+- *THEN* 输出包含该 pending 决策的问题与有限选项，并要求先用 ~tspec decide~ 解析
+
+** Requirement: 语义选项 slug 与有限集合校验
+系统 SHALL 要求每个决策选项使用语义 slug：长度至少 3、由小写 kebab-case 或 snake_case 组成且包含至少两个连续小写字母。系统 SHALL 拒绝裸字母（如 ~A~、~B~、~C~）、UUID 形式、重复选项 slug、空原因、空字段与未知 slug。
+
+*** Scenario: 非法选项与重复选项
+- *WHEN* 用户执行 ~tspec decide --pending~ 并传入选项 slug ~A~ 或 UUID，或重复传入相同 slug
+- *THEN* 命令以非零状态退出并报告具体校验错误，不写入 ~decisions.yaml~
+
+*** Scenario: 解析未知 slug 或空原因
+- *GIVEN* 变更存在 pending 决策且选项为 ~managed-host~ 与 ~self-host~
+- *WHEN* 用户执行 ~tspec decide unknown-slug --change <name> --reason "x"~，或执行解析时给出空 ~--reason~
+- *THEN* 命令拒绝该解析并保留 pending 状态与已有选项
+
+** Requirement: 任务级 Decision 节点
+~workflow-v1~ 变更中的任务 SHALL 可通过 ~:KIND: decision~、~:OPTIONS:~ 与 ~:BRANCH_<slug>:~ 声明决策节点。到达该节点时任务 SHALL 进入 ~WAITING~ 并向 ~decisions.yaml~ 追加 pending 记录，问题取自该任务直接正文；解析后 SHALL 按分支映射推进对应下游任务并恢复任务状态。
+
+*** Scenario: 任务级决策挂起与分支恢复
+- *GIVEN* 一个 ~workflow-v1~ 变更包含 ~:KIND: decision~、~:OPTIONS: managed-host,self-host~ 与 ~:BRANCH_managed-host: <id>~ 的任务
+- *WHEN* 上游依赖完成后流程到达该决策任务
+- *THEN* 该任务状态变为 ~WAITING~ 并写入 pending 决策记录
+- *AND* 用户执行 ~tspec decide managed-host --change <name> --reason "选定托管"~ 后，任务记录进入历史且 ~:BRANCH_managed-host:~ 指定的下游任务解除阻塞

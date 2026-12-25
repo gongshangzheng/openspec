@@ -1,0 +1,192 @@
+#+TITLE: Change Lifecycle Specification
+
+* Purpose
+
+定义 ~tspec~ 中 Change 从创建、校验、执行、修订到归档的单一生命周期、delta 规格同步与主规格合入，以及增量校验与归档全量兜底的可见契约。创建入口的选项、JSON 与 ~--apply~ 边界由 ~change-new-template-contract~ 与 ~change-quick~ 定义。
+
+* Approach
+
+本规格以变更目录中的生命周期元数据为状态真源，把激活、任务推进、验收与归档作为顺序门禁，并按当前事实计算进度与异常。
+
+* Requirements
+
+** Requirement: Change 生命周期与创建约束
+系统 SHALL 在已选规划根下创建处于 ~planning~ 的 Change，后续状态只经合法转换更新。创建入口由 ~change-new-template-contract~ 与 ~change-quick~ 定义；本能力规定身份、激活、执行、归档与校验顺序。
+
+*** Scenario: 创建并校验变更
+- *WHEN* 用户先执行 ~tspec change new <name>~ 读取澄清提示，再执行 ~tspec change new <name> --clarified~ 并在变更目录写入 ~proposal.org~ 与按需工件（如 ~specs/~、~design.org~、~tasks.org~、~fsms/~）
+- *THEN* ~tspec change validate <name> --strict~ 按规划根的 schema 校验所需制品，通过时报告该变更有效，并把下一步写入输出
+- *AND* ~tspec change show <name> --artifacts --json~ 返回该变更的可见制品状态，不附默认 ~next~
+
+** Requirement: Change 的身份、状态与依赖
+每个 Change SHALL 以 ~.tspec.yaml~ 的 ~id~、~slug~、~state~、~created~ 与 ~schema~ 描述自身。工具 SHALL 生成不可变 UUID，短名在同一项目当前与历史记录中唯一；~depends_on~ 保存目标 UUID。校验 SHALL 拒绝未知状态、双文件、悬空或环形依赖。
+
+*** Scenario: 稳定引用跨越目录移动
+- *WHEN* 用户按 slug 建立依赖，上游随后移动到 ~changes/archive/~
+- *THEN* 原 UUID 仍解析为同一上游；重复身份或短名、悬空、自依赖与环在写入及校验时均被拒绝
+- *AND* 仅 ~completed~ 满足成功依赖；取消或中止上游均不解除阻断
+
+** Requirement: 激活与验收完成分开判定
+普通 Change SHALL 在 Proposal、Spec、Design 与非空有效 Tasks 齐备，并通过制品、依赖图及适用 FSM 校验后经 ~change activate~ 进入 ~active~。归档资格 SHALL 按当前事实计算；状态参数、空清单或仅关闭任务 MUST NOT 绕过验收。
+
+*** Scenario: 规划稿不计入活跃数
+- *WHEN* 创建规划稿、仅生成空模板或在缺少有效叶任务时尝试激活
+- *THEN* 仍为 ~planning~，不能执行，活跃数不变；补齐并成功激活才计入可见的 ~active~ 数量
+- *AND* 依赖阻塞、就绪数、进度与校验结果按当前事实计算，均不写成额外状态字段
+
+*** Scenario: 普通变更的设计必需且状态机按需
+- *GIVEN* 普通变更已有 Proposal、Specs 与有效叶任务，缺少 Design，且没有适用的状态机
+- *WHEN* 查询制品并尝试激活
+- *THEN* Design 标为必需，缺失时拒绝激活；补齐有效 Design 且其他条件满足后可以激活，无须创建无关 FSM。适用 FSM 的变更仍须通过相应校验，Quick 保持专用规则
+
+*** Scenario: 当前状态计数与明细使用同一可见范围
+- *GIVEN* 当前规划根中调用方可见一个活跃项、两个规划项和一个中止项，另有不可见的中止项及历史记录
+- *WHEN* 查询默认清单或按状态筛选
+- *THEN* 底层从同一快照先按权限过滤，再分别返回活跃、规划和中止计数 1、2、1；默认只返回活跃项明细，筛选只改变明细范围
+- *AND* 唯一活跃项中止后，下次默认查询的明细为空，计数为 0、2、2；取消这个中止项后计数为 0、2、1
+
+*** Scenario: 验收通过不改变活跃状态
+- *WHEN* 机器确认全部必需验收通过
+- *THEN* 普通变更保持 ~active~ 和原位置；直到归档成功才计为成功交付
+- *AND* 归档提交前如有未通过或已失效的验收，拒绝成功归档
+
+** Requirement: 规划期校验与起草回归
+规划期校验 SHALL 接受尚未创建或仅有结构合法空模板的后续制品，并在已填写制品存在结构错误、任务依赖成环或活跃变更缺少必选制品时报告带路径与行号的诊断。规划期校验失败 SHALL NOT 推进任务或归档。
+
+*** Scenario: 规划期空模板不阻止校验
+- *GIVEN* 普通变更处于 ~planning~，元数据和 Proposal 合法，后续必需制品尚未创建或仅有结构合法的空模板
+- *WHEN* 分别运行单项及全仓严格校验
+- *THEN* 两者对该变更均通过，已生成的空模板只计为 ~created~，激活仍拒绝；未解决的激活类问题同样只阻止激活或重开，不导致规划期校验失败
+
+*** Scenario: 校验失败回到起草
+- *GIVEN* 规划稿的元数据错误、已填写的制品存在语法错误或任务依赖成环，或活跃变更缺少必选制品
+- *WHEN* 用户执行 ~tspec change validate <name> --strict~
+- *THEN* 命令以非零状态退出并列出带文件路径与行号的诊断，不推进任务或归档
+
+** Requirement: 活跃变更的进度与启动资格
+系统 SHALL 按同一授权快照返回已关闭叶数、全部叶数与可新启动叶数。启动资格 SHALL 与 ~task next --runnable~ 的 ~startable~ 一致。无法可靠计算的指标 SHALL 标为未知，不能以零替代；归档资格单独判定。
+
+*** Scenario: 父任务和续做任务不重复计数
+- *GIVEN* 父任务下有六个叶，分别为有效完成、有效取消、可启动、可续做、待验收和中止
+- *WHEN* 查询该活跃变更的进度和启动资格
+- *THEN* 进度为 ~2/6~，可启动数为 ~1~；父任务不参与计数，中止仍作为异常返回
+
+*** Scenario: 上游未完成与普通零值分开判定
+- *GIVEN* 一个叶在本地已就绪，但所属变更仍有尚未完成的前置 Change
+- *WHEN* 查询当前可启动叶数
+- *THEN* 可启动数为零，报告未满足的上游；前置全部完成后，未受其他约束的叶可启动，已满足的依赖不再提示
+- *AND* 仅有执行中或待验收叶时可启动数也为零，但不得推断存在上游阻断
+
+*** Scenario: 未知统计与归档资格独立判定
+- *WHEN* 依赖环或无效引用导致启动集合无法可靠计算，关闭数和总数仍可核实
+- *THEN* 启动数未知，保留进度和相应的结构诊断，其他变更仍可查询
+- *AND* 即使全部叶均关闭，只要必需验收失效或归档条件未满足，就不标记为可归档
+
+** Requirement: 写操作只报告本次提交引起的可见计数变化
+系统 SHALL 比较写操作提交前后的项目活跃变更数、受影响变更叶数与可启动叶数，包含受依赖变化影响的可见下游。系统 SHALL 只报告已提交且可核实的非零净变化，MUST NOT 计入并发写入或向队列发布统计。
+
+*** Scenario: 拆分按实际叶节点和启动资格统计
+- *GIVEN* 一个变更有十二个叶，其中三个可启动
+- *WHEN* 将一个带原有标准的可启动叶拆成两个可启动工作叶及一个等待中的验收叶
+- *THEN* 叶总数从十二变为十四，可启动数从三变为四；父项、标准和证据不作为额外叶，项目活跃数未变不返回
+
+*** Scenario: 上游归档同时改变下游启动资格
+- *WHEN* 四个可见活跃变更中有一个成功归档，两个可见下游及一个不可见下游因此解除前置阻断
+- *THEN* 项目活跃数从四变为三，仅返回两个可见下游实际变化的启动数，不泄露隐藏变更或将归档项叶数置零
+
+*** Scenario: 批量写入只比较可核实的提交净值
+- *WHEN* 批量操作中有多次相抵的变化、未提交的目录和无法可靠比较的启动数，其他调用者同时修改无关变更
+- *THEN* 仅返回本次已提交部分可核实的净变化；未知不折算为零。只读查询、预览、整体回滚、拒绝和无新提交的重放均无变化摘要
+
+** Requirement: 活跃变更按根因报告异常
+系统 SHALL 报告可见的结构错误、未满足上游、中止与有效验收失败。受同一异常影响的下游 SHALL 共用一个根因；仅当无异常且可启动数为零时，系统 SHALL 汇总正常执行、续做、待验收与等待等事实。
+
+*** Scenario: 多个下游共用一个根因
+- *GIVEN* ~prepare-data~ 已中止，直接或间接阻断三个任务，另有独立叶可启动
+- *WHEN* 查询列表和详情
+- *THEN* 仅报告一次 ~prepare-data~ 中止导致阻断，保留独立叶的启动资格；普通等待不计作异常
+
+*** Scenario: 验收异常随当前事实更新
+- *WHEN* 独立分支仍可启动，另一叶存在有效的验收失败结果
+- *THEN* 失败作为异常返回；有效新结果取代失败后不再用该失败提示，正常依赖等待不产生额外异常
+
+** Requirement: 中止原地阻断
+~change abort~ SHALL 仅在确认执行停止后将 ~active~ 改为 ~aborted~，保留原目录并阻断调度、同步与归档。中止后只允许 ~change reopen~ 或 ~change cancel~ 改变状态。
+
+*** Scenario: 中止不可直接归档
+- *WHEN* 对活跃变更请求中止
+- *THEN* 执行仍在进行或停止结果未知时保持原状；确认停止后留在原目录，从默认明细移除，计入可见的中止数，按 ~--state aborted~ 可查
+- *AND* 即使此前验收通过，调度、同步和直接归档均被拒绝，状态、位置和基线不变
+
+*** Scenario: 重开中止变更
+- *WHEN* 请求重开 ~aborted~ 变更
+- *THEN* 重新检查准入、依赖、版本与证据有效性，准入失败保持阻断，通过后恢复 ~active~，不自动重启任务或复用失效裁决
+
+** Requirement: 终态和完整目录共同归档
+~changes/archive/~ SHALL 只保存 ~completed~ 与 ~cancelled~ 的完整目录，包括隐藏元数据、制品、脚本与证据；状态、移动与适用发布 SHALL 一并提交。普通 ~change archive~ 只接受 ~active~；轻量变更可经 ~change quick --apply~ 从 ~planning~ 直接提交。终态不可重开。
+
+*** Scenario: 归档前全量校验与规格合入
+- *GIVEN* 普通变更处于 ~active~，其验收仍有效
+- *WHEN* 用户执行 ~tspec change archive <slug>~
+- *THEN* 系统绕过缓存复核规格、FSM、任务图与验收，通过后按需合入 delta、提升 FSM，将 ~state~ 写为 ~completed~ 并把整个目录移入 ~changes/archive/~
+- *AND* 当前目录不再保留副本，默认列表移除该项，按原 slug 可查询历史与最终位置；成功交付只计 ~completed~
+
+*** Scenario: 取消规划或中止中的变更
+- *WHEN* 对 ~planning~ 或 ~aborted~ 执行 ~change cancel~
+- *THEN* 写入 ~cancelled~ 并移入历史区，不合入 delta、不提升 FSM、不改变已发布基线，也不计为成功交付
+- *AND* 对 ~active~ 直接取消或对任一终态请求重开均被拒绝，状态与目录不变
+
+*** Scenario: 中止叶阻断成功归档
+- *GIVEN* 活跃变更的任务树中有 ~ABORTED~ 叶
+- *WHEN* 请求成功归档或试图跳过校验
+- *THEN* 请求被拒绝，不发布也不移动；处理该叶后仍须重新检查所有归档条件
+
+*** Scenario: 归档失败不留下部分结果
+- *WHEN* Windows、macOS 或 Linux 出现复核失败、目标重名、路径不可写、移动失败或提交中断
+- *THEN* 不覆盖既有历史、不报告成功；失败保持原状态、目录和基线，中断时先恢复一致性再开放查询或写入，重试不会重复发布
+- *AND* 手工移动造成路径与状态不一致时报告冲突，不据路径重分类
+
+** Requirement: 增量校验与全量复核开关
+~tspec change validate~ SHALL 按内容哈希复用未变更域的校验结果，并提供 ~--no-cache~ 强制全量复核。~tspec change archive~ SHALL 始终执行全量复核。
+
+*** Scenario: 未变更域跳过与强制复核
+- *GIVEN* 一个已校验过的变更，其阶段、制品、依赖及所引用的 FSM 基线均未变化
+- *WHEN* 用户再次执行 ~tspec change validate <name>~
+- *THEN* 输出报告域状态为 ~skipped~ 而不重复运行检查器
+- *AND* 用户追加 ~--no-cache~ 时同一命令重新运行全部检查器
+
+*** Scenario: 基线改名使相关引用重新校验
+- *GIVEN* 在途变更的文件未动，但其引用的机器已在另一变更归档时改名
+- *WHEN* 再次校验在途变更
+- *THEN* 按 UUID 复核当前短名和事件，不沿用先前的引用检查结果，不改写在途文件
+
+** Requirement: 所有全局规格与 FSM 改动必须通过 Change
+所有对全局 ~tspec/specs/~ 与 ~tspec/fsms/*.mmd~ 的改动 SHALL 通过 Change 完成，不得直接编辑基线规格或基线 FSM。规划稿可分步补齐；普通 Change 激活前 SHALL 按本能力校验，轻量模式按 ~change-quick~ 校验。
+
+*** Scenario: 全局基线改动通过 Change
+- *GIVEN* 需要修改 ~tspec/specs/<capability>/spec.org~、新增能力或修改 ~tspec/fsms/<slug>.mmd~
+- *WHEN* 作者落地该改动
+- *THEN* 必须建立或使用 Change，在变更内写入 ~proposal.org~ 与按需的 delta 规格或 ~fsms/<slug>.mmd~，经 ~tspec change validate <name> --strict~ 与归档合入全局基线；不得直接编辑 ~tspec/specs/~ 或 ~tspec/fsms/~ 中的基线文件
+
+*** Scenario: 规划期间分步补齐制品
+- *GIVEN* 一个 Change 使用 ~proposal.org~ 与 ~design.org~ 模板起草
+- *WHEN* 作者按变更实际需要选择制品
+- *THEN* 起草时允许暂缺制品；普通 Change 激活前必须补齐规划材料，涉及状态机时同时提交 FSM
+
+** Requirement: 将变更 delta 规格同步到主规格
+~tspec sync [change-name]~ SHALL 把活跃变更的 delta 规格按能力路径合并写入 ~tspec/specs/<capability-path>/spec.org~，同步后保持活跃。~--json~ SHALL 输出 ~change~、~format~、~synced~、~specsUpdated~、~changeActive~、~totals~、~specs~、~warnings~ 与 ~root~。变更声明 ~skip_specs: true~ 却含 delta、delta 位于能力目录之外或格式不匹配时，命令 SHALL 在写入前拒绝。
+
+*** Scenario: 同步活跃变更的 delta 规格
+- *GIVEN* 活跃变更在 ~specs/change-lifecycle/spec.org~ 含 delta 规格
+- *WHEN* 用户执行 ~tspec sync <name> --json~
+- *THEN* 命令把 delta 合入 ~tspec/specs/change-lifecycle/spec.org~，输出包含 ~change~、~format~、~synced~、~specsUpdated~、~changeActive~、~totals~、~specs~、~warnings~ 与 ~root~，且 ~changeActive~ 为 ~true~
+- *AND* 已存在且无变化的规格在 ~specs~ 结果中标记为 ~unchanged~ 或 ~skipped~
+
+*** Scenario: 拒绝跨格式与非法 delta 路径
+- *GIVEN* 变更声明 ~skip_specs: true~ 却包含 delta，或 delta 位于 ~specs/spec.org~ 根层，或 Org 变更与 Markdown 主规格格式不匹配
+- *WHEN* 用户执行 ~tspec sync <name>~
+- *THEN* 命令以非零状态退出并报告对应错误，主规格与变更目录均不写入
+
+*** Scenario: 跨平台同步路径
+- *WHEN* 在 Windows、macOS 或 Linux 上执行 ~tspec sync <name>~ 写入能力规格
+- *THEN* 能力规格路径由 ~path.join()~ 与 ~path.resolve()~ 构造，Windows 反斜杠与大小写差异不影响能力定位与写入

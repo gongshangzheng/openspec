@@ -1,0 +1,51 @@
+#+TITLE: Task Graph Specification
+
+* Purpose
+
+定义 Org 任务树的稳定身份、依赖图与波次读取、可选 ~:FILES:~ 写范围提示，以及默认 ~leaf-v1~ 与可选 ~workflow-v1~ 任务模型。
+
+* Approach
+
+本规格把任务身份的持久性与依赖图计算分开：身份固定在 Org 属性中，波次与冲突由当前依赖和写范围派生。
+
+* Requirements
+
+** Requirement: Org 任务持久身份与依赖图
+系统 SHALL 以 Org 原生 ~:ID:~ 持久标识每一个任务层级，并由 CLI 生成该 ID；任务位置 SHALL 按文档树计算。系统 SHALL 从 ~:DEPENDS_ON:~ 有向边派生依赖图、可推进任务与波次，并对悬空依赖、依赖回环与非法归属报告错误。
+
+*** Scenario: 生成任务并读取依赖图
+- *WHEN* 用户使用 ~tspec task create --change <name>~ 创建任务并声明 ~--depends-on id:<org-id>~
+- *THEN* CLI 为任务写入唯一 ~:ID:~ 与直接正文，~tspec task tree --change <name> --json~ 返回该任务的句柄、短 ID、标题与状态，~tspec task show <handle> --change <name> --json~ 可按需读取依赖与属性
+- *AND* 内部只读任务图接口返回由依赖边派生的节点与边，查询不修改 ~tasks.org~
+
+*** Scenario: 依赖回环与悬空依赖
+- *GIVEN* 两条任务依赖形成回环或指向不存在的 ~:ID:~
+- *WHEN* 用户执行 ~tspec change validate <name> --strict~
+- *THEN* 校验以图错误报告涉及的 ~:ID:~ 与行号，任务不可进入执行波次
+
+** Requirement: 可选 :FILES: 写范围提示
+叶任务的 ~:FILES:~ SHALL 可省略。省略 ~:FILES:~、声明 glob 或绝对路径而无法证明写范围不相交时，波次计算 SHALL 将任务视为冲突并排入后续波次。并行工作树中的任务 MAY 声明粗粒度目录或模块范围；系统 MUST NOT 把任务图缓存写入仓库内的 ~task-graph.json~。
+
+*** Scenario: 无 :FILES: 的串行任务
+- *GIVEN* 一个只有一个可推进叶任务且该任务未声明 ~:FILES:~ 的变更
+- *WHEN* 用户执行 ~tspec task next --runnable --waves --change <name> --json~
+- *THEN* 该任务出现在波次结果的某个 ~waves~ 条目的 ~tasks~ 中，条目字段为 ~id~、~title~ 与 ~state~，条目所在波次由 ~index~ 标识
+- *AND* 仓库内不产生或读取 ~task-graph.json~
+
+*** Scenario: 并行候选的写范围冲突
+- *GIVEN* 同一波次有两个候选任务，其中至少一个省略 ~:FILES:~ 或声明与另一个重叠的范围
+- *WHEN* 用户执行 ~tspec task next --runnable --waves --change <name> --json~
+- *THEN* 两个候选不共享同一波次，无法证明不相交的一方进入后续波次
+
+** Requirement: 默认 leaf-v1 与显式 workflow-v1 任务模型
+系统 SHALL 默认使用 ~leaf-v1~ 任务模型，仅在变更元数据 ~task_model: workflow-v1~ 与 ~tasks.org~ 的 ~#+TSPEC_TASK_MODEL: workflow-v1~ 同时声明且一致时启用 ~workflow-v1~。~workflow-v1~ SHALL 支持可选 ~:KIND:~（~task~、~decision~、~gate~、~join~）与修订循环属性 ~:REVISITS:~、~:MAX_ROUNDS:~ 或 ~:UNTIL:~、~:JOIN_MODE:~。
+
+*** Scenario: 模型声明不一致
+- *GIVEN* 变更元数据声明 ~task_model: workflow-v1~ 而 ~tasks.org~ 声明 ~leaf-v1~ 或缺失模型指令
+- *WHEN* 用户执行 ~tspec change validate <name> --strict~ 或 ~tspec task model --change <name> --json~
+- *THEN* 命令报告两个声明必须一致并拒绝按任一模型执行
+
+*** Scenario: workflow-v1 修订循环与 join 屏障
+- *GIVEN* 一个启用 ~workflow-v1~ 的变更，某任务声明 ~:REVISITS: <target-id>~ 与 ~:MAX_ROUNDS: 2~
+- *WHEN* 用户执行 ~tspec task revise <selector> --change <name>~ 两次
+- *THEN* ~:ROUND:~ 由 CLI 递增到上限并触发终止行为，作者手写该属性被拒绝
