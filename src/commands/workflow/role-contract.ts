@@ -4,7 +4,8 @@
  * A single static skill template serves every role; the CLI supplies the
  * role-scoped execution contract instead of shipping one skill per role.
  * Each card is 5 to 10 short lines so it can be appended to apply output and
- * to `task next --start` without re-inflating the prompt budget.
+ * to `task next --start` without re-inflating the prompt budget. A shared
+ * pause note records that changing the role set needs a separate Change.
  */
 
 export const WORKFLOW_ROLES = ['solo', 'planner', 'executor', 'verifier'] as const;
@@ -12,6 +13,9 @@ export const WORKFLOW_ROLES = ['solo', 'planner', 'executor', 'verifier'] as con
 export type WorkflowRole = (typeof WORKFLOW_ROLES)[number];
 
 export const DEFAULT_WORKFLOW_ROLE: WorkflowRole = 'solo';
+
+export const ROLE_SET_CHANGE_PAUSE =
+  'Role deletion paused: delete, merge, or add roles only in a separate Change syncing tspec, torcho-core, Pi, CLI, templates, skills, and legacy task migration.';
 
 /**
  * The execution contract for each role, kept as individual lines so callers can
@@ -24,6 +28,7 @@ export const ROLE_CONTRACTS: Readonly<Record<WorkflowRole, readonly string[]>> =
     'Run the checks and tests the acceptance criteria name, and fix what fails.',
     'Submit the finished task with tspec task submit <id> when the checks pass.',
     'A different recorder closes it with tspec task accept <id> --recorder <name>, or sends it back with tspec task reject <id> --reason "<why>" --recorder <name>.',
+    ROLE_SET_CHANGE_PAUSE,
     'Never accept or reject your own implementation.',
   ],
   planner: [
@@ -31,6 +36,7 @@ export const ROLE_CONTRACTS: Readonly<Record<WorkflowRole, readonly string[]>> =
     'Dispatch independent leaf tasks and keep the graph unlocked and in build order.',
     'Read worker-owned business files; never edit the business files of a dispatched task.',
     'Verify each worker report, then close the task yourself: tspec task accept <id> --recorder <name> or tspec task reject <id> --reason "<why>" --recorder <name>.',
+    ROLE_SET_CHANGE_PAUSE,
     'Reopen with tspec task reopen <id> when a closed task needs rework.',
   ],
   executor: [
@@ -39,6 +45,7 @@ export const ROLE_CONTRACTS: Readonly<Record<WorkflowRole, readonly string[]>> =
     'Submit the finished task with tspec task submit <id> when the checks pass.',
     'Never run tspec task accept, reject, abort, reopen, or evidence; an independent acceptance role records the verdict.',
     'Run the checks and tests the acceptance criteria name before reporting.',
+    ROLE_SET_CHANGE_PAUSE,
     'Report back in three parts: files changed, verification commands and results, remaining blockers or notes.',
   ],
   verifier: [
@@ -48,6 +55,7 @@ export const ROLE_CONTRACTS: Readonly<Record<WorkflowRole, readonly string[]>> =
     'Write only the VERIFY verdict: do not modify business source, tests, or tasks.org, and do not run tspec task submit, abort, reopen, or evidence.',
     'Close with tspec task accept <id> --recorder <your-name> when every criterion passes.',
     'Reject with tspec task reject <id> --reason "<why>" --recorder <your-name> when any criterion fails.',
+    ROLE_SET_CHANGE_PAUSE,
     'Never accept work you implemented: your recorder name must differ from the task :DRIVER:.',
   ],
 };

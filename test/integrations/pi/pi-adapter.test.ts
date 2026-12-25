@@ -24,6 +24,7 @@ import {
   resolvePiExtensionDir,
   resolvePiExtensionFilePath,
 } from '../../../src/integrations/pi/index.js';
+import { ROLE_SET_CHANGE_PAUSE } from '../../../src/commands/workflow/role-contract.js';
 import { createOpenSpecRoot } from '../../helpers/openspec-fixtures.js';
 import { ensureCliBuilt, runCLI } from '../../helpers/run-cli.js';
 import { cleanupTempPath } from '../../helpers/temp-cleanup.js';
@@ -644,7 +645,8 @@ describe('pi host adapter lifecycle and extension tools', () => {
     fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
     const tasksPath = path.join(changeDir, 'tasks.org');
     const header = '#+TSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n';
-    const task = (id: string) => `* TODO ${id}\n:PROPERTIES:\n:ID: ${id}\n:END:\n`;
+    const task = (id: string) =>
+      `* TODO ${id}\n:PROPERTIES:\n:ID: ${id}\n:HANDLE: ${id}\n:END:\n`;
     fs.writeFileSync(tasksPath, header + task('a') + task('b'));
     const tools = await loadGeneratedPiTools(writeGeneratedPiExtension(projectDir));
     const ctx = { cwd: projectDir };
@@ -653,8 +655,11 @@ describe('pi host adapter lifecycle and extension tools', () => {
     expect(started.details).toMatchObject({ details: { next: { orgId: 'a', taskState: 'DOING' }, guidance: { code: 'review_task_granularity' } } });
     // The optional role is forwarded verbatim to `tspec task next --role`.
     expect(started.details).toMatchObject({ role: 'executor' });
-    expect((started.details as { roleContract?: string[] }).roleContract ?? []).toContain(
+    expect((started.details as { roleContract?: string }).roleContract ?? '').toContain(
       'Read tasks.org; do not edit it, reorder or split the task graph, or change states other than submitting your own task.'
+    );
+    expect((started.details as { roleContract?: string }).roleContract ?? '').toContain(
+      ROLE_SET_CHANGE_PAUSE
     );
     await expect(invoke('tspec_task_next', { start: true, role: 'architect' })).rejects.toMatchObject({
       name: 'TspecCliError',

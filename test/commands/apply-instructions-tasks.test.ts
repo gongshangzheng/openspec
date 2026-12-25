@@ -3,7 +3,11 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import { generateApplyInstructions, printApplyInstructionsText } from '../../src/commands/workflow/instructions.js';
-import { getRoleContract, WORKFLOW_ROLES } from '../../src/commands/workflow/role-contract.js';
+import {
+  getRoleContract,
+  ROLE_SET_CHANGE_PAUSE,
+  WORKFLOW_ROLES,
+} from '../../src/commands/workflow/role-contract.js';
 import { computeCriteriaSha256 } from '../../src/core/org-task-evidence.js';
 import { getTaskProgressForChange } from '../../src/utils/task-progress.js';
 import { runCLI } from '../helpers/run-cli.js';
@@ -536,6 +540,17 @@ describe('apply role contracts', () => {
 
   it('lists each role boundary and the four current roles without deletions', () => {
     expect(WORKFLOW_ROLES).toEqual(['solo', 'planner', 'executor', 'verifier']);
+    for (const role of WORKFLOW_ROLES) {
+      expect(getRoleContract(role)).toContain(ROLE_SET_CHANGE_PAUSE);
+    }
+    expect(ROLE_SET_CHANGE_PAUSE).toContain('separate Change');
+    expect(ROLE_SET_CHANGE_PAUSE).toContain('tspec');
+    expect(ROLE_SET_CHANGE_PAUSE).toContain('torcho-core');
+    expect(ROLE_SET_CHANGE_PAUSE).toContain('Pi');
+    expect(ROLE_SET_CHANGE_PAUSE).toContain('CLI');
+    expect(ROLE_SET_CHANGE_PAUSE).toContain('templates');
+    expect(ROLE_SET_CHANGE_PAUSE).toContain('skills');
+    expect(ROLE_SET_CHANGE_PAUSE).toContain('legacy task migration');
     expect(getRoleContract('solo')).toContain('Never accept or reject your own implementation');
 
     const plannerContract = getRoleContract('planner');
@@ -631,6 +646,42 @@ describe('apply role contracts', () => {
     ).rejects.toThrow(/solo, planner, executor, verifier/);
     // Rejected before any output is built for the change.
     expect(fs.readFileSync(path.join(changeDir, 'tasks.org'), 'utf-8')).toBe(tasksSource);
+  });
+
+  it('keeps every help and contract surface on the four current roles', async () => {
+    const rendered = new Map<string, string>();
+    for (const role of WORKFLOW_ROLES) {
+      const instructions = await generateApplyInstructions(tempDir, 'role-change', undefined, {
+        role,
+      });
+      rendered.set(role, renderText(instructions));
+    }
+    const { stdout: help } = await runCLI(['task', 'next', '--help']);
+
+    for (const role of WORKFLOW_ROLES) {
+      const text = rendered.get(role) ?? '';
+      expect(text).toContain(`### Role Contract (${role})`);
+      expect(text).toContain(`- ${getRoleContract(role).split('\n')[0]}`);
+      expect(text).toContain(ROLE_SET_CHANGE_PAUSE);
+      expect(text).not.toMatch(/roles? (are|will be) (soon )?(deleted|merged)/iu);
+    }
+    for (const role of WORKFLOW_ROLES) expect(help).toContain(role);
+    expect(help).not.toMatch(/roles? (are|will be) (soon )?(deleted|merged)/iu);
+  });
+
+  it('returns the pause condition on task next --start JSON without changing the role set', async () => {
+    const started = await runCLI(
+      ['task', 'next', '--start', '--change', 'role-change', '--role', 'executor', '--json'],
+      { cwd: tempDir }
+    );
+    expect(started.exitCode, started.stderr + started.stdout).toBe(0);
+    const payload = JSON.parse(started.stdout);
+
+    expect(payload.role).toBe('executor');
+    expect(payload.roleContract).toContain(getRoleContract('executor').split('\n')[0]);
+    expect(payload.roleContract).toContain(ROLE_SET_CHANGE_PAUSE);
+    expect(payload.roleContract).not.toMatch(/roles? (are|will be) (soon )?(deleted|merged)/iu);
+    expect(fs.readFileSync(path.join(changeDir, 'tasks.org'), 'utf-8')).toContain('* DOING Alpha');
   });
 
   it('never attaches an Org syntax card to apply, even for an Org schema', async () => {
