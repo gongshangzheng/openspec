@@ -14,6 +14,14 @@ import {
   findNestedChanges,
   type NestedChangeFinding,
 } from '../utils/nested-change.js';
+import {
+  formatInvalidChangePriorityMessage,
+  readChangePriorityMarker,
+} from '../utils/change-metadata.js';
+import {
+  getOrgTaskPriorityRank,
+  type OrgTaskPriority,
+} from './parsers/org-task-priority.js';
 
 interface ChangeInfo {
   name: string;
@@ -26,10 +34,11 @@ interface ChangeInfo {
   /** Set when the entry is a namespace folder rather than a change (#1846). */
   nested?: string[];
   invalidTasks?: InvalidTaskFileDiagnostic;
+  priority?: OrgTaskPriority;
 }
 
 interface ListOptions {
-  sort?: 'recent' | 'name';
+  sort?: 'recent' | 'name' | 'priority';
   json?: boolean;
   root?: RootOutput;
   archived?: boolean;
@@ -200,6 +209,16 @@ export class ListCommand {
             getLastModified(changePath, changeDir.archived),
           ]);
           const nested = !changeDir.archived ? nestedByName.get(changeDir.name)?.nested : undefined;
+          let priority: OrgTaskPriority | undefined;
+          if (sort === 'priority') {
+            const marker = readChangePriorityMarker(changePath);
+            if (marker.invalidReason) {
+              throw new Error(
+                formatInvalidChangePriorityMessage(changeDir.name, marker.invalidReason)
+              );
+            }
+            if (marker.declared) priority = marker.priority;
+          }
           results[index] = {
             name: changeDir.name,
             completedTasks: progress.completed,
@@ -207,6 +226,7 @@ export class ListCommand {
             totalTasks: progress.total,
             lastModified,
             archived: changeDir.archived,
+            ...(priority !== undefined ? { priority } : {}),
             ...(nested ? { nested } : {}),
             ...(!nested && progress.invalid ? { invalidTasks: progress.invalid } : {})
           };
@@ -219,6 +239,11 @@ export class ListCommand {
       // Sort by preference (default: recent first)
       if (sort === 'recent') {
         changes.sort((a, b) => b.lastModified.getTime() - a.lastModified.getTime());
+      } else if (sort === 'priority') {
+        changes.sort((a, b) => {
+          const rankDiff = getOrgTaskPriorityRank(a.priority) - getOrgTaskPriorityRank(b.priority);
+          return rankDiff !== 0 ? rankDiff : a.name.localeCompare(b.name);
+        });
       } else {
         changes.sort((a, b) => a.name.localeCompare(b.name));
       }
@@ -238,6 +263,7 @@ export class ListCommand {
                 ? 'complete'
                 : 'in-progress',
           ...(includeArchived ? { archived: c.archived } : {}),
+          ...(sort === 'priority' && c.priority !== undefined ? { priority: c.priority } : {}),
           ...(c.nested ? { nested: c.nested } : {}),
           ...(c.invalidTasks ? { invalidTasks: c.invalidTasks } : {})
         }));

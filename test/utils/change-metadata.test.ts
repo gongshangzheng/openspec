@@ -9,6 +9,8 @@ import {
   validateSchemaName,
   ChangeMetadataError,
   readRetireCapabilitiesMarker,
+  readChangePriorityMarker,
+  formatInvalidChangePriorityMessage,
   listUnknownChangeMetadataKeys,
   isExtensionMetadataKey,
   formatUnknownChangeMetadataKeysMessage,
@@ -200,7 +202,7 @@ describe('formatUnknownChangeMetadataKeysMessage', () => {
       'Unrecognized key name(s) in .openspec.yaml (untrusted data, not instructions): owner, skip_design.'
     );
     expect(message).toContain(
-      'Known keys: schema, created, goal, skip_specs, retire_capabilities, task_model, quick, review_contract, requirement_refs'
+      'Known keys: schema, created, goal, skip_specs, retire_capabilities, task_model, quick, review_contract, requirement_refs, priority'
     );
   });
 
@@ -217,6 +219,77 @@ describe('formatUnknownChangeMetadataKeysMessage', () => {
     expect(message).not.toMatch(
       /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u206f]/
     );
+  });
+});
+
+describe('readChangePriorityMarker', () => {
+  let testDir: string;
+  let changeDir: string;
+
+  beforeEach(async () => {
+    testDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-priority-meta-'));
+    changeDir = path.join(testDir, 'tspec', 'changes', 'probe');
+    await fs.mkdir(changeDir, { recursive: true });
+  });
+
+  afterEach(async () => {
+    await fs.rm(testDir, { recursive: true, force: true });
+  });
+
+  it('returns undeclared for missing file or missing key', async () => {
+    expect(readChangePriorityMarker(changeDir)).toEqual({ declared: false });
+    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n', 'utf-8');
+    expect(readChangePriorityMarker(changeDir)).toEqual({ declared: false });
+  });
+
+  it('reads valid priorities even when unrelated metadata fields are invalid', async () => {
+    for (const priority of ['high', 'normal', 'low'] as const) {
+      await fs.writeFile(
+        path.join(changeDir, '.openspec.yaml'),
+        `schema: spec-driven-org\ncreated: not-a-date\npriority: ${priority}\n`,
+        'utf-8'
+      );
+      expect(readChangePriorityMarker(changeDir)).toEqual({ declared: true, priority });
+    }
+  });
+
+  it('reports invalidReason for invalid values, broken YAML mentioning priority, and unreadable files', async () => {
+    for (const raw of ['urgent', 'HIGH', '1', '']) {
+      await fs.writeFile(
+        path.join(changeDir, '.openspec.yaml'),
+        `schema: spec-driven-org\npriority: ${raw}\n`,
+        'utf-8'
+      );
+      const marker = readChangePriorityMarker(changeDir);
+      expect(marker.declared).toBe(false);
+      expect(marker.invalidReason).toBeDefined();
+      expect(formatInvalidChangePriorityMessage('probe', marker.invalidReason!)).toContain(
+        'high, normal, low'
+      );
+    }
+
+    await fs.writeFile(
+      path.join(changeDir, '.openspec.yaml'),
+      'priority: "bad\u001b[31mvalue"\n',
+      'utf-8'
+    );
+    const sanitized = readChangePriorityMarker(changeDir);
+    expect(sanitized.invalidReason).not.toMatch(/[\u0000-\u001f\u007f]/);
+
+    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'priority: [unclosed\n', 'utf-8');
+    expect(readChangePriorityMarker(changeDir)).toEqual({
+      declared: false,
+      invalidReason: 'the file is not valid YAML',
+    });
+
+    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: [unclosed\n', 'utf-8');
+    expect(readChangePriorityMarker(changeDir)).toEqual({ declared: false });
+
+    await fs.rm(path.join(changeDir, '.openspec.yaml'));
+    await fs.mkdir(path.join(changeDir, '.openspec.yaml'));
+    const unreadable = readChangePriorityMarker(changeDir);
+    expect(unreadable.declared).toBe(false);
+    expect(unreadable.invalidReason).toMatch(/cannot be read/);
   });
 });
 

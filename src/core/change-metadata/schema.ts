@@ -39,6 +39,7 @@ export const CHANGE_METADATA_KNOWN_KEYS = [
   'quick',
   'review_contract',
   'requirement_refs',
+  'priority',
 ] as const;
 
 export type ChangeMetadataKnownKey = (typeof CHANGE_METADATA_KNOWN_KEYS)[number];
@@ -86,6 +87,9 @@ export const ChangeMetadataSchema = z.object({
       })
     )
     .optional(),
+  // Recognized here so unknown-key warnings ignore it; value validation lives
+  // in readChangePriorityMarker so invalid priority never breaks unrelated metadata reads.
+  priority: z.unknown().optional(),
 });
 
 export type ChangeMetadata = z.infer<typeof ChangeMetadataSchema>;

@@ -810,4 +810,76 @@ Regular text that should be ignored
       }
     }, 60_000);
   });
+
+  describe('priority sorting', () => {
+    it('sorts explicitly by priority with name tie-breaking and keeps default order unchanged', async () => {
+      const changesDir = path.join(tempDir, 'tspec', 'changes');
+      await fs.mkdir(changesDir, { recursive: true });
+      await fs.writeFile(path.join(tempDir, 'tspec', 'config.yaml'), 'schema: spec-driven\n', 'utf-8');
+      const entries = [
+        { name: 'z-low', meta: 'schema: spec-driven\npriority: low\n', mtime: new Date('2026-01-04T00:00:00Z') },
+        { name: 'b-plain', meta: 'schema: spec-driven\n', mtime: new Date('2026-01-03T00:00:00Z') },
+        { name: 'a-normal', meta: 'schema: spec-driven\npriority: normal\n', mtime: new Date('2026-01-02T00:00:00Z') },
+        { name: 'a-high', meta: 'schema: spec-driven\npriority: high\n', mtime: new Date('2026-01-01T00:00:00Z') },
+      ];
+      for (const entry of entries) {
+        const dir = path.join(changesDir, entry.name);
+        await fs.mkdir(dir, { recursive: true });
+        const metaPath = path.join(dir, '.openspec.yaml');
+        await fs.writeFile(metaPath, entry.meta, 'utf-8');
+        await fs.utimes(metaPath, entry.mtime, entry.mtime);
+        await fs.utimes(dir, entry.mtime, entry.mtime);
+      }
+
+      const priorityRes = await runCLI(['change', 'list', '--sort', 'priority', '--json'], { cwd: tempDir });
+      expect(priorityRes.exitCode, priorityRes.stdout + priorityRes.stderr).toBe(0);
+      const priorityChanges = JSON.parse(priorityRes.stdout).changes as Array<{ name: string; priority?: string }>;
+      expect(priorityChanges.map(({ name, priority }) => ({ name, priority }))).toEqual([
+        { name: 'a-high', priority: 'high' },
+        { name: 'a-normal', priority: 'normal' },
+        { name: 'b-plain', priority: undefined },
+        { name: 'z-low', priority: 'low' },
+      ]);
+      expect(priorityChanges[2]).not.toHaveProperty('priority');
+
+      const defaultRes = await runCLI(['change', 'list', '--json'], { cwd: tempDir });
+      expect(defaultRes.exitCode, defaultRes.stdout + defaultRes.stderr).toBe(0);
+      const defaultChanges = JSON.parse(defaultRes.stdout).changes as Array<{ name: string }>;
+      expect(defaultChanges.map((entry) => entry.name)).toEqual([
+        'z-low',
+        'b-plain',
+        'a-normal',
+        'a-high',
+      ]);
+      expect(defaultChanges.every((entry) => !('priority' in entry))).toBe(true);
+
+      const unknownSort = await runCLI(['change', 'list', '--sort', 'newest'], { cwd: tempDir });
+      expect(unknownSort.exitCode).not.toBe(0);
+      expect(unknownSort.stdout + unknownSort.stderr).toMatch(/recent.*name.*priority/);
+    });
+
+    it('rejects invalid change priority in --sort priority without affecting default listing', async () => {
+      const changesDir = path.join(tempDir, 'tspec', 'changes');
+      await fs.mkdir(changesDir, { recursive: true });
+      await fs.writeFile(path.join(tempDir, 'tspec', 'config.yaml'), 'schema: spec-driven\n', 'utf-8');
+      const goodDir = path.join(changesDir, 'good');
+      const badDir = path.join(changesDir, 'bad-priority');
+      await fs.mkdir(goodDir, { recursive: true });
+      await fs.mkdir(badDir, { recursive: true });
+      await fs.writeFile(path.join(goodDir, '.openspec.yaml'), 'schema: spec-driven\npriority: high\n', 'utf-8');
+      await fs.writeFile(path.join(badDir, '.openspec.yaml'), 'schema: spec-driven\npriority: urgent\n', 'utf-8');
+
+      const defaultRes = await runCLI(['change', 'list', '--sort', 'name', '--json'], { cwd: tempDir });
+      expect(defaultRes.exitCode, defaultRes.stdout + defaultRes.stderr).toBe(0);
+      expect(JSON.parse(defaultRes.stdout).changes.map((c: { name: string }) => c.name)).toEqual([
+        'bad-priority',
+        'good',
+      ]);
+
+      const failed = await runCLI(['change', 'list', '--sort', 'priority', '--json'], { cwd: tempDir });
+      expect(failed.exitCode).not.toBe(0);
+      expect(failed.stdout + failed.stderr).toMatch(/bad-priority.*\.openspec\.yaml.*high, normal, low/);
+      expect(failed.stdout).not.toContain('"name": "good"');
+    });
+  });
 });

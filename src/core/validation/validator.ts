@@ -52,13 +52,16 @@ import { resolvePlanningRootPath } from '../project-dir.js';
 import {
   METADATA_FILENAME,
   ChangeMetadataError,
+  formatInvalidChangePriorityMessage,
   formatUnknownChangeMetadataKeysMessage,
   readChangeMetadata,
+  readChangePriorityMarker,
   readReviewContractMarker,
   readSkipSpecsMarker,
   readUnknownChangeMetadataKeys,
   resolveSchemaForChange,
 } from '../../utils/change-metadata.js';
+import { collectOrgTaskPriorityIssues } from '../parsers/org-task-priority.js';
 import { resolveTaskFilesForChange } from '../../utils/task-progress.js';
 import { findTaskNumberingIssues } from './task-numbering.js';
 import { findMissingTaskCheckboxIssues } from './task-checkboxes.js';
@@ -674,6 +677,18 @@ export class Validator {
       });
     }
 
+    const priorityMarker = readChangePriorityMarker(changeDir);
+    if (priorityMarker.invalidReason) {
+      issues.push({
+        level: 'ERROR',
+        path: METADATA_FILENAME,
+        message: formatInvalidChangePriorityMessage(
+          path.basename(changeDir),
+          priorityMarker.invalidReason
+        ),
+      });
+    }
+
     // ANY file under specs/ contradicts the marker - not just parsed deltas.
     // Headerless or stray files would be silently dropped at archive time (and
     // some still satisfy the artifact graph's specs/**  glob) while the change
@@ -952,6 +967,14 @@ export class Validator {
             }
 
             graphIssues.push(...this.collectOrgWorkflowIssues(parsedDoc, taskDoc.relativePath));
+            for (const priorityIssue of collectOrgTaskPriorityIssues(parsedDoc)) {
+              graphIssues.push({
+                level: 'ERROR',
+                path: taskDoc.relativePath,
+                line: priorityIssue.line,
+                message: priorityIssue.message,
+              });
+            }
             const graphReport = checkOrgTaskGraph(content, {
               filePath: taskDoc.relativePath,
               strict: this.strictMode,

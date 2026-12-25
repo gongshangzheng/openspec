@@ -10,6 +10,11 @@ import { listSchemas, resolveSchema } from '../core/artifact-graph/resolver.js';
 import { readProjectConfig, type ProjectConfig } from '../core/project-config.js';
 import { getDefaultSchema } from '../core/global-config.js';
 import { sanitizeInline } from '../core/references.js';
+import {
+  ORG_TASK_PRIORITIES,
+  isOrgTaskPriority,
+  type OrgTaskPriority,
+} from '../core/parsers/org-task-priority.js';
 
 export const METADATA_FILENAME = '.openspec.yaml';
 
@@ -355,6 +360,57 @@ export function readReviewContractMarker(changeDir: string): MetadataMarker {
   return readBooleanMarker(changeDir, 'review_contract');
 }
 
+export type ChangePriorityMarker =
+  | { declared: false; invalidReason?: string }
+  | { declared: true; priority: OrgTaskPriority; invalidReason?: undefined };
+
+export function formatInvalidChangePriorityMessage(
+  changeName: string,
+  invalidReason: string
+): string {
+  return `Invalid priority in change '${changeName}' (${METADATA_FILENAME}): ${invalidReason}. Expected one of: ${ORG_TASK_PRIORITIES.join(', ')}.`;
+}
+
+export function readChangePriorityMarker(changeDir: string): ChangePriorityMarker {
+  let raw: string;
+  try {
+    raw = fs.readFileSync(path.join(changeDir, METADATA_FILENAME), 'utf-8');
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') {
+      return { declared: false };
+    }
+    const message = err instanceof Error ? err.message : String(err);
+    return unhonorable(`the metadata file cannot be read (${message})`);
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = yaml.parse(raw);
+  } catch {
+    const mentioned = /^\s*(['"]?)priority\1\s*:/m.test(raw);
+    return mentioned ? unhonorable('the file is not valid YAML') : { declared: false };
+  }
+
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { declared: false };
+  }
+  const record = parsed as Record<string, unknown>;
+  if (!('priority' in record)) {
+    return { declared: false };
+  }
+  const value = record.priority;
+  if (typeof value === 'string' && isOrgTaskPriority(value)) {
+    return { declared: true, priority: value };
+  }
+  const rendered =
+    value === null
+      ? 'null'
+      : typeof value === 'string'
+        ? `'${value}'`
+        : String(value);
+  return unhonorable(`got ${rendered}`);
+}
+
 /**
  * Shared implementation for the boolean change-metadata markers, keyed by field
  * name. One body rather than two, so a marker can never drift into honoring
@@ -369,7 +425,7 @@ export function readReviewContractMarker(changeDir: string): MetadataMarker {
  * could forge a line of its own and an ESC could redraw the screen, so control
  * characters never leave this function.
  */
-function unhonorable(reason: string): MetadataMarker {
+function unhonorable(reason: string): { declared: false; invalidReason: string } {
   return { declared: false, invalidReason: reason.replace(/[\u0000-\u001f\u007f]/g, '?') };
 }
 

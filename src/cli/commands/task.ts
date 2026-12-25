@@ -236,6 +236,7 @@ export function registerTaskCommand(
         .option('--files <patterns>', 'Updated comma-separated file patterns (empty clears)')
         .option('--resources <names>', 'Updated comma-separated resource names (empty clears)')
         .option('--driver <name>', 'Updated dispatch driver (empty clears)')
+        .option('--priority <level>', 'Updated leaf :PRIORITY: (high, normal, or low; empty clears)')
         .option('--custom <name=content>', 'Create or update a custom section (repeatable)', collectOption, [] as string[])
     )
   );

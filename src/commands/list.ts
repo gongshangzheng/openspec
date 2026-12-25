@@ -30,7 +30,15 @@ export async function listCommand(options: ListCommandOptions = {}): Promise<voi
     return;
   }
 
-  const sort: 'recent' | 'name' = options.sort === 'name' ? 'name' : 'recent';
+  const sortOptions = ['recent', 'name', 'priority'] as const;
+  type ListSort = (typeof sortOptions)[number];
+  const rawSort = options.sort ?? 'recent';
+  if (!sortOptions.includes(rawSort as ListSort)) {
+    throw new Error(
+      `Invalid --sort value '${rawSort}'; expected one of: ${sortOptions.join(', ')}.`
+    );
+  }
+  const sort = rawSort as ListSort;
   const coreList = new ListCommand();
   const baseOptions = {
     sort,

@@ -146,6 +146,7 @@ export interface EditOrgTaskMutation extends OrgTaskWorkflowMutation {
   files?: string;
   resources?: string;
   driver?: string;
+  priority?: OrgTaskPriority | '';
 }
 
 export interface RemoveOrgTaskMutation {
@@ -514,6 +515,9 @@ function normalizeMutation(mutation: OrgTaskMutation): OrgTaskMutation {
         ...(mutation.files !== undefined ? { files: mutation.files } : {}),
         ...(mutation.resources !== undefined ? { resources: mutation.resources } : {}),
         ...(mutation.driver !== undefined ? { driver: mutation.driver } : {}),
+        ...(mutation.priority !== undefined
+          ? { priority: mutation.priority === '' ? '' : validatePriorityValue(mutation.priority) }
+          : {}),
         ...normalizeWorkflowMutation(mutation),
       };
     case 'remove':
@@ -866,12 +870,13 @@ function updateDependsOnInLines(
   ];
 }
 
-type OrgTaskDispatchPropertyKey = 'FILES' | 'RESOURCES' | 'DRIVER';
+type OrgTaskDispatchPropertyKey = 'FILES' | 'RESOURCES' | 'DRIVER' | 'PRIORITY';
 
 const ORG_TASK_DISPATCH_PROPERTY_KEYS: readonly OrgTaskDispatchPropertyKey[] = [
   'FILES',
   'RESOURCES',
   'DRIVER',
+  'PRIORITY',
 ];
 
 function updateDispatchPropertiesInLines(
@@ -1197,10 +1202,11 @@ function applyEdit(
     mutation.files !== undefined ||
     mutation.resources !== undefined ||
     mutation.driver !== undefined ||
+    mutation.priority !== undefined ||
     (mutation.custom !== undefined && mutation.custom.length > 0);
   if (!hasAnyUpdate) {
     throw new OrgTaskEditError(
-      'No edits specified. Pass at least one of --title, --description, --criteria, --depends-on, --custom, --files, --resources, or --driver.',
+      'No edits specified. Pass at least one of --title, --description, --criteria, --depends-on, --custom, --files, --resources, --driver, or --priority.',
       'no_edits_specified'
     );
   }
@@ -1221,6 +1227,16 @@ function applyEdit(
   }
 
   const target = findTask(doc, mutation.taskId);
+  if (
+    mutation.priority !== undefined &&
+    mutation.priority !== '' &&
+    doc.tasks.some(({ task }) => task.parentId === target.task.id)
+  ) {
+    throw new OrgTaskEditError(
+      `:PRIORITY: is only allowed on leaf tasks; task '${target.task.id}' has child tasks.`,
+      'invalid_priority'
+    );
+  }
   const offset = target.startLine;
   let slice = doc.lines.slice(target.startLine, target.endLine);
 
@@ -1283,6 +1299,7 @@ function applyEdit(
     mutation.files !== undefined ||
     mutation.resources !== undefined ||
     mutation.driver !== undefined ||
+    mutation.priority !== undefined ||
     workflow.length > 0
   ) {
     const current = reparseSlice();
@@ -1293,6 +1310,7 @@ function applyEdit(
         { key: 'FILES', value: mutation.files },
         { key: 'RESOURCES', value: mutation.resources },
         { key: 'DRIVER', value: mutation.driver },
+        { key: 'PRIORITY', value: mutation.priority },
         ...workflow,
       ],
       doc.eol
@@ -1386,6 +1404,7 @@ function applyEdit(
     mutation.files !== undefined ? 'files' : '',
     mutation.resources !== undefined ? 'resources' : '',
     mutation.driver !== undefined ? 'driver' : '',
+    mutation.priority !== undefined ? 'priority' : '',
     ...workflow.map(({ key }) => key),
     mutation.custom?.length ? `custom(${mutation.custom.map((c) => c.title).join(', ')})` : '',
   ].filter(Boolean);
@@ -1633,7 +1652,8 @@ function applySplit(doc: OrgTasksDocument, mutation: SplitOrgTaskMutation, seed:
   const splitDispatchNotice =
     source.task.files !== undefined ||
     source.task.resources !== undefined ||
-    source.task.driver !== undefined
+    source.task.driver !== undefined ||
+    source.task.priority !== undefined
       ? { guidance: SPLIT_DISPATCH_GUIDANCE }
       : {};
 

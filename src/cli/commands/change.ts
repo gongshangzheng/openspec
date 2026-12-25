@@ -40,7 +40,7 @@ export function registerChangeCommand(program: Command, helpers: RegisterChangeC
     .description('List active and archived changes')
     .option('--archived', 'Show only archived changes')
     .option('--all', 'Show both active and archived changes')
-    .option('--sort <order>', 'Sort order: "recent" (default) or "name"', 'recent')
+    .option('--sort <order>', 'Sort order: "recent" (default), "name", or "priority"', 'recent')
     .option('--json', 'Output as JSON (for programmatic use)')
     .option('--store <id>', STORE_OPTION_DESCRIPTION)
     .action(async (options?: { archived?: boolean; all?: boolean; sort?: string; json?: boolean; store?: string }) => {

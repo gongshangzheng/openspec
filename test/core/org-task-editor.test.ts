@@ -421,6 +421,137 @@ describe('org-task-editor', () => {
     }
   });
 
+  it('preserves, updates, clears, hashes, and strips :PRIORITY: across edit and split', async () => {
+    const source = [
+      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '* TODO Parent',
+      ':PROPERTIES:',
+      ':ID: parent',
+      ':HANDLE: parent',
+      ':END:',
+      '** TODO Priority leaf',
+      ':PROPERTIES:',
+      ':ID: priority-leaf',
+      ':HANDLE: priority-leaf',
+      ':PRIORITY: high',
+      ':END:',
+      '** TODO Accepted priority leaf',
+      ':PROPERTIES:',
+      ':ID: accepted-priority',
+      ':HANDLE: accepted-priority',
+      ':PRIORITY: low',
+      ':END:',
+      'Direct body',
+      '*** Criteria',
+      'Passes',
+      '',
+    ].join('\n');
+    const sourcePath = path.join(tempDir, 'priority-edit-split.org');
+    await nodeFs.writeFile(sourcePath, source, 'utf-8');
+
+    const titleOnly = planOrgTaskMutation(source, sourcePath, {
+      type: 'edit',
+      taskId: 'id:priority-leaf',
+      title: 'Renamed priority leaf',
+    });
+    expect(readOrgTasks(titleOnly.nextContent, sourcePath)[1]).toMatchObject({
+      title: 'Renamed priority leaf',
+      priority: 'high',
+    });
+
+    const updated = planOrgTaskMutation(source, sourcePath, {
+      type: 'edit',
+      taskId: 'id:priority-leaf',
+      priority: 'low',
+    });
+    const cleared = planOrgTaskMutation(source, sourcePath, {
+      type: 'edit',
+      taskId: 'id:priority-leaf',
+      priority: '',
+    });
+    expect(readOrgTasks(updated.nextContent, sourcePath)[1].priority).toBe('low');
+    expect(cleared.nextContent).not.toContain(':PRIORITY: high');
+    expect(readOrgTasks(cleared.nextContent, sourcePath)[1]).not.toHaveProperty('priority');
+    expect(readOrgTasks(cleared.nextContent, sourcePath)[2].priority).toBe('low');
+    expect(updated.previewHash).not.toBe(cleared.previewHash);
+    expect(updated.previewHash).not.toBe(titleOnly.previewHash);
+
+    for (const invalid of ['urgent', 'HIGH', '1', ' high ', 'high\nlow']) {
+      await expect(
+        applyOrgTaskMutation(sourcePath, {
+          type: 'edit',
+          taskId: 'id:priority-leaf',
+          priority: invalid as OrgTaskPriority,
+        })
+      ).rejects.toMatchObject({
+        name: 'OrgTaskEditError',
+        diagnostic: { code: 'invalid_priority' },
+      });
+      expect(await nodeFs.readFile(sourcePath, 'utf-8')).toBe(source);
+    }
+
+    await expect(
+      applyOrgTaskMutation(sourcePath, {
+        type: 'edit',
+        taskId: 'id:parent',
+        priority: 'high',
+      })
+    ).rejects.toMatchObject({
+      name: 'OrgTaskEditError',
+      diagnostic: { code: 'invalid_priority' },
+      message: expect.stringContaining(':PRIORITY: is only allowed on leaf tasks'),
+    });
+    expect(await nodeFs.readFile(sourcePath, 'utf-8')).toBe(source);
+
+    const parts = [
+      { id: 'one', title: 'Part one', criteria: 'One passes' },
+      { id: 'two', title: 'Part two', criteria: 'Two passes' },
+    ];
+    const cleanChildren = planOrgTaskMutation(source, sourcePath, {
+      type: 'split',
+      taskId: 'id:priority-leaf',
+      mode: 'children',
+      parts,
+    });
+    expect(cleanChildren.details.guidance).toEqual({
+      message: 'Dispatch props cleared; re-declare --files/--resources/--driver.',
+    });
+    expect(
+      readOrgTasks(cleanChildren.nextContent, sourcePath).filter(
+        (task) => task.id === 'priority-leaf' || task.parentId === 'priority-leaf'
+      )
+    ).toEqual(expect.not.arrayContaining([expect.objectContaining({ priority: expect.anything() })]));
+
+    const acceptanceChildren = planOrgTaskMutation(source, sourcePath, {
+      type: 'split',
+      taskId: 'id:accepted-priority',
+      mode: 'children',
+      parts,
+    });
+    expect(acceptanceChildren.details.guidance).toEqual({
+      message: 'Dispatch props cleared; re-declare --files/--resources/--driver.',
+    });
+    expect(
+      readOrgTasks(acceptanceChildren.nextContent, sourcePath).filter((task) => task.id !== 'priority-leaf')
+    ).toEqual(expect.not.arrayContaining([expect.objectContaining({ priority: expect.anything() })]));
+
+    const siblings = planOrgTaskMutation(source, sourcePath, {
+      type: 'split',
+      taskId: 'id:priority-leaf',
+      mode: 'siblings',
+      parts,
+    });
+    expect(siblings.details.guidance).toEqual({
+      message: 'Dispatch props cleared; re-declare --files/--resources/--driver.',
+    });
+    expect(
+      readOrgTasks(siblings.nextContent, sourcePath).filter(
+        (task) => task.title === 'Part one' || task.title === 'Part two'
+      )
+    ).toEqual(expect.not.arrayContaining([expect.objectContaining({ priority: expect.anything() })]));
+  });
+
   it('edits title, description, criteria, dependencies, and custom sections while preserving DONE state and raw evidence', () => {
     const evidence = [
       '** Historical Evidence',

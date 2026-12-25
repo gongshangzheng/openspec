@@ -169,6 +169,7 @@ export interface TaskEditOptions extends TaskMutationBaseOptions, TaskWorkflowOp
   files?: string;
   resources?: string;
   driver?: string;
+  priority?: string;
 }
 
 export type TaskRemoveOptions = TaskMutationBaseOptions;
@@ -1322,6 +1323,17 @@ export async function taskCreateCommand(options: TaskCreateOptions): Promise<voi
 }
 
 export async function taskEditCommand(taskId: string, options: TaskEditOptions): Promise<void> {
+  if (
+    options.priority !== undefined &&
+    options.priority !== '' &&
+    !isOrgTaskPriority(options.priority)
+  ) {
+    throw new OrgTaskEditError(
+      `Invalid priority '${options.priority}'; expected one of: ${ORG_TASK_PRIORITIES.join(', ')}.`,
+      'invalid_priority',
+      { fix: `Pass one of: ${ORG_TASK_PRIORITIES.join(', ')}, or '' to clear.` }
+    );
+  }
   const workflow = parseWorkflowMutationOptions(options);
   await taskMutateCommand(
     {
@@ -1337,6 +1349,7 @@ export async function taskEditCommand(taskId: string, options: TaskEditOptions):
       ...(options.files !== undefined ? { files: options.files } : {}),
       ...(options.resources !== undefined ? { resources: options.resources } : {}),
       ...(options.driver !== undefined ? { driver: options.driver } : {}),
+      ...(options.priority !== undefined ? { priority: options.priority } : {}),
       ...workflow,
     },
     options

@@ -72,7 +72,7 @@ describe('unrecognized keys in .openspec.yaml', () => {
   });
 
   it('does not warn when every key is a known metadata field', async () => {
-    await writeMetadata('schema: spec-driven\nskip_specs: true\ncreated: "2026-09-19"\n');
+    await writeMetadata('schema: spec-driven\nskip_specs: true\ncreated: "2026-09-19"\npriority: high\n');
 
     const report = await new Validator().validateChangeDeltaSpecs(testDir);
 
@@ -151,6 +151,19 @@ describe('status/instructions report unrecognized change metadata keys', () => {
     await fs.writeFile(
       path.join(changeDir, METADATA_FILENAME),
       'schema: spec-driven\nskip_specs: true\nx-goal: G-12\nx-owner:\n  team: payments\n',
+      'utf-8'
+    );
+
+    const context = loadChangeContext(tempDir, 'probe');
+
+    expect(context.metadata?.skip_specs).toBe(true);
+    expect(context.warnings).toBeUndefined();
+  });
+
+  it('does not fail or warn on priority in loadChangeContext even when priority is invalid', async () => {
+    await fs.writeFile(
+      path.join(changeDir, METADATA_FILENAME),
+      'schema: spec-driven\nskip_specs: true\npriority: urgent\n',
       'utf-8'
     );
 
