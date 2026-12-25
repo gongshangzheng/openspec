@@ -73,6 +73,13 @@
 
   # Staged inside the install dir so the final move is a same-volume rename.
   New-Item -ItemType Directory -Force -Path $dir | Out-Null
+  foreach ($managed in 'graph', 'schemas', 'LICENSE', 'RELEASE-MANIFEST.json', $name) {
+    $destination = Join-Path $dir $managed
+    $item = Get-Item -LiteralPath $destination -Force -ErrorAction SilentlyContinue
+    if ($item -and ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+      throw "tspec install: refusing managed destination link $destination"
+    }
+  }
   # Copies set aside by an earlier upgrade, once nothing runs them any more.
   Get-ChildItem -Path $dir -Filter "$name.old-*" -ErrorAction SilentlyContinue |
     Remove-Item -Force -ErrorAction SilentlyContinue
@@ -126,6 +133,9 @@
     if (-not $manifest.release.nodeRequirement) { throw 'tspec install: release manifest nodeRequirement is missing' }
     if ($manifest.graph.entry -ne 'graph/org-task-graph.mjs') { throw 'tspec install: release manifest graph entry is wrong' }
     if ($manifest.graph.interfaceEntry -ne 'graph/interface.json') { throw 'tspec install: release manifest graph interfaceEntry is wrong' }
+    if ($manifest.graph.installEntry -ne 'graph/org-task-graph.mjs') { throw 'tspec install: release manifest graph installEntry is wrong' }
+    if ($manifest.graph.installSchemas -ne 'schemas') { throw 'tspec install: release manifest graph installSchemas is wrong' }
+    if ($manifest.graph.installLicense -ne 'LICENSE') { throw 'tspec install: release manifest graph installLicense is wrong' }
     if (-not $manifest.graph.interfaceVersion) { throw 'tspec install: release manifest graph interfaceVersion is missing' }
     if ("$($manifest.graph.formatVersion)" -notmatch '^\d+$' -or [int]$manifest.graph.formatVersion -lt 1) { throw 'tspec install: release manifest graph formatVersion is missing or invalid' }
     if ($summary.schemaVersion -ne 1) { throw 'tspec install: unsupported release summary schemaVersion' }
@@ -137,7 +147,7 @@
     if ($duplicate) { throw "tspec install: release manifest has duplicate target records: $($duplicate.Name)" }
     $duplicate = @($manifest.targets | Group-Object { "$($_.platform)-$($_.architecture)-$($_.libc)" } | Where-Object Count -gt 1 | Select-Object -First 1)
     if ($duplicate) { throw "tspec install: release manifest has duplicate target records: $($duplicate.Name)" }
-    $targetAsset = $asset.Replace('.exe', '')
+    $targetAsset = "windows-$arch"
     $targets = @($manifest.targets | Where-Object { $_.asset -eq $targetAsset })
     if ($targets.Count -ne 1) { throw "tspec install: release manifest has $($targets.Count) records for $targetAsset; expected exactly one" }
     $target = $targets[0]
@@ -155,6 +165,9 @@
     if ($target.nodeRequirement -ne $manifest.release.nodeRequirement) { throw "tspec install: release target $($target.asset) nodeRequirement does not match manifest" }
     if ($target.graphModule -ne $manifest.graph.entry) { throw "tspec install: release target $($target.asset) graphModule does not match manifest" }
     if ($target.graphInterface -ne $manifest.graph.interfaceEntry) { throw "tspec install: release target $($target.asset) graphInterface does not match manifest" }
+    if ($target.installedModule -ne $manifest.graph.installEntry) { throw "tspec install: release target $($target.asset) installedModule does not match manifest" }
+    if ($target.installedSchemas -ne $manifest.graph.installSchemas) { throw "tspec install: release target $($target.asset) installedSchemas does not match manifest" }
+    if ($target.installedLicense -ne $manifest.graph.installLicense) { throw "tspec install: release target $($target.asset) installedLicense does not match manifest" }
     if ($target.interfaceVersion -ne $manifest.graph.interfaceVersion) { throw "tspec install: release target $($target.asset) interfaceVersion does not match manifest" }
     if ($target.formatVersion -ne $manifest.graph.formatVersion) { throw "tspec install: release target $($target.asset) formatVersion does not match manifest" }
 
@@ -197,6 +210,9 @@
       try { $graphInterface = $interfaceReader.ReadToEnd() | ConvertFrom-Json } finally { $interfaceReader.Dispose() }
       if ($graphInterface.schemaVersion -ne 1) { throw "tspec install: release graph interface has unsupported schemaVersion $($graphInterface.schemaVersion)" }
       if ($graphInterface.entry -ne 'graph/org-task-graph.mjs') { throw "tspec install: release graph interface entry is $($graphInterface.entry), expected graph/org-task-graph.mjs" }
+      if ($graphInterface.installEntry -ne 'graph/org-task-graph.mjs') { throw "tspec install: release graph interface installEntry is $($graphInterface.installEntry), expected graph/org-task-graph.mjs" }
+      if ($graphInterface.installSchemas -ne 'schemas') { throw "tspec install: release graph interface installSchemas is $($graphInterface.installSchemas), expected schemas" }
+      if ($graphInterface.installLicense -ne 'LICENSE') { throw "tspec install: release graph interface installLicense is $($graphInterface.installLicense), expected LICENSE" }
       if ($graphInterface.interfaceVersion -ne $manifest.graph.interfaceVersion) { throw "tspec install: release graph interface interfaceVersion is $($graphInterface.interfaceVersion), expected $($manifest.graph.interfaceVersion)" }
       if ($graphInterface.formatVersion -ne $manifest.graph.formatVersion) { throw "tspec install: release graph interface formatVersion is $($graphInterface.formatVersion), expected $($manifest.graph.formatVersion)" }
       if ($graphInterface.releaseVersion -ne $manifest.release.version) { throw "tspec install: release graph interface releaseVersion is $($graphInterface.releaseVersion), expected $($manifest.release.version)" }
@@ -226,6 +242,51 @@
     if ($installed -ne $version.TrimStart('v')) {
       throw "tspec install: downloaded $asset reports version $installed, expected $($version.TrimStart('v'))"
     }
+    $installedGraphItems = @(
+      'graph/org-task-graph.mjs',
+      'graph/interface.json',
+      'schemas',
+      'LICENSE'
+    )
+    foreach ($item in $installedGraphItems) {
+      if (-not (Test-Path -LiteralPath (Join-Path $unpacked $item))) {
+        throw "tspec install: unpacked package is missing $item"
+      }
+    }
+    $graphRoot = Join-Path $unpacked 'graph'
+    $schemaRoot = Join-Path $unpacked 'schemas'
+    $graphLinks = @(Get-ChildItem -Path $graphRoot, $schemaRoot -Force -Recurse |
+      Where-Object {
+      $_.Attributes -band [IO.FileAttributes]::ReparsePoint
+      })
+    if ($graphLinks.Count -ne 0) { throw "tspec install: graph or schemas contains a link: $($graphLinks[0].FullName)" }
+    if (@(Get-ChildItem -Path $schemaRoot -Recurse -File -Filter schema.yaml).Count -eq 0) {
+      throw 'tspec install: unpacked schemas has no schema.yaml'
+    }
+
+    $releaseHost = Join-Path $tmp 'release'
+    New-Item -ItemType Directory -Force -Path $releaseHost | Out-Null
+    New-Item -ItemType Directory -Path (Join-Path $releaseHost 'schemas') | Out-Null
+    Copy-Item -Recurse -Path (Join-Path $unpacked 'schemas/*') -Destination (Join-Path $releaseHost 'schemas')
+    foreach ($item in 'graph/org-task-graph.mjs', 'graph/interface.json', 'LICENSE') {
+      $source = Join-Path $unpacked $item
+      $destination = Join-Path $releaseHost $item
+      New-Item -ItemType Directory -Force -Path (Split-Path $destination -Parent) | Out-Null
+      Copy-Item -Force -Path $source -Destination $destination
+    }
+    Copy-Item -Force -Path (Join-Path $tmp 'release-manifest.json') -Destination (Join-Path $releaseHost 'RELEASE-MANIFEST.json')
+    Copy-Item -Force -Path $exe -Destination (Join-Path $releaseHost $name)
+    foreach ($entry in Get-ChildItem -Path $releaseHost -Force -Recurse) {
+      if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "tspec install: staged layout contains a link: $($entry.FullName)" }
+    }
+    foreach ($item in $name, 'graph/org-task-graph.mjs', 'graph/interface.json', 'LICENSE', 'schemas', 'RELEASE-MANIFEST.json') {
+      if (-not (Test-Path -LiteralPath (Join-Path $releaseHost $item))) {
+        throw "tspec install: staged layout is missing $item"
+      }
+    }
+    if (@(Get-ChildItem -Path (Join-Path $releaseHost 'schemas') -Recurse -File -Filter schema.yaml).Count -eq 0) {
+      throw 'tspec install: staged schemas has no schema.yaml'
+    }
 
     $target = Join-Path $dir $name
     # Windows cannot overwrite a running exe, and `tspec install` runs this
@@ -240,7 +301,7 @@
     # above ran it, usually while antivirus scans it, so the move is retried.
     for ($attempt = 1; ; $attempt++) {
       try {
-        Move-Item -Path $exe -Destination $target
+        Move-Item -Path (Join-Path $releaseHost $name) -Destination $target
         break
       } catch {
         if ($attempt -lt 10) { Start-Sleep -Milliseconds 500; continue }
@@ -251,7 +312,36 @@
     if ($old) { Remove-Item -Force -Path $old -ErrorAction SilentlyContinue }
     # Clear any "downloaded from the internet" mark so Windows does not block it.
     Unblock-File -Path $target -ErrorAction SilentlyContinue
-    Write-Host "Installed tspec $installed to $target"
+    foreach ($item in 'graph/org-task-graph.mjs', 'graph/interface.json', 'LICENSE', 'schemas', 'RELEASE-MANIFEST.json') {
+      $source = Join-Path $releaseHost $item
+      $destination = Join-Path $dir $item
+      if (Test-Path -LiteralPath $destination) {
+        Remove-Item -Recurse -Force -Path $destination
+      }
+      Copy-Item -Recurse -Force -Path $source -Destination $destination
+    }
+    $schemasDestination = Join-Path $dir 'schemas'
+    if (-not (Test-Path -LiteralPath (Join-Path $dir 'graph/org-task-graph.mjs'))) {
+      throw "tspec install: graph module is missing from $dir"
+    }
+    if (-not (Test-Path -LiteralPath (Join-Path $dir 'graph/interface.json'))) {
+      throw "tspec install: graph interface is missing from $dir"
+    }
+    if (-not (Test-Path -LiteralPath (Join-Path $dir 'LICENSE'))) {
+      throw "tspec install: LICENSE is missing from $dir"
+    }
+    if (-not (Test-Path -LiteralPath (Join-Path $dir 'RELEASE-MANIFEST.json'))) {
+      throw "tspec install: RELEASE-MANIFEST.json is missing from $dir"
+    }
+    $stagedGraphLinks = @(Get-ChildItem -Path (Join-Path $dir 'graph'), $schemasDestination -Force -Recurse |
+      Where-Object {
+      $_.Attributes -band [IO.FileAttributes]::ReparsePoint
+      })
+    if ($stagedGraphLinks.Count -ne 0) { throw "tspec install: installed graph or schemas contains a link: $($stagedGraphLinks[0].FullName)" }
+    if (@(Get-ChildItem -Path $schemasDestination -Recurse -File -Filter schema.yaml).Count -eq 0) {
+      throw "tspec install: installed module schemas are missing from $dir"
+    }
+    Write-Host "Installed tspec $installed to $target; graph module at $(Join-Path $dir 'graph/org-task-graph.mjs')"
   } finally {
     Remove-Item -Recurse -Force -Path $tmp -ErrorAction SilentlyContinue
   }

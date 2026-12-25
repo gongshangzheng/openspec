@@ -6,12 +6,23 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { packageRelease, RELEASE_TARGETS, verifyReleasePackages } from '../scripts/binary/release-package.mjs';
+import { verifyInstalledModule } from '../scripts/binary/verify-installed-module.mjs';
 
 const execFileAsync = promisify(execFile);
 
 const target = RELEASE_TARGETS[0];
-const graphModuleContent = 'export const ORG_TASK_GRAPH_FORMAT_VERSION = 3;\n';
-const graphInterfaceContent = `${JSON.stringify({ schemaVersion: 1, interfaceVersion: 'org-task-graph-v3', formatVersion: 3 }, null, 2)}\n`;
+const graphModuleContent = 'export async function loadProjectedOrgTaskGraph() { return {}; }\n';
+const graphInterfaceContent = `${JSON.stringify({
+  schemaVersion: 1,
+  entry: 'graph/org-task-graph.mjs',
+  interfaceVersion: 'org-task-graph-v3',
+  formatVersion: 3,
+  releaseVersion: '1.2.3',
+  nodeRequirement: '>=22.20.0',
+  installEntry: 'graph/org-task-graph.mjs',
+  installSchemas: 'schemas',
+  installLicense: 'LICENSE',
+}, null, 2)}\n`;
 
 function createReleaseRoot(root: string, graphContent = graphModuleContent): string {
   fs.mkdirSync(path.join(root, 'dist-bin/graph'), { recursive: true });
@@ -58,6 +69,19 @@ function replaceArchiveWithGraphResource(root: string, graphContent: string) {
   fs.cpSync(path.join(root, 'schemas'), path.join(pack, 'schemas'), { recursive: true });
   execFileSync('tar', ['-czf', releaseFile(root, target.archive), '-C', pack, 'tspec', 'graph', 'schemas', 'LICENSE']);
   fs.rmSync(pack, { recursive: true, force: true });
+}
+
+function unpackRelease(root: string, name: string): string {
+  const unpacked = path.join(root, `unpacked-${name}`);
+  fs.mkdirSync(unpacked);
+  execFileSync('tar', ['-xzf', releaseFile(root, target.archive), '-C', unpacked]);
+  return unpacked;
+}
+
+async function stageArchiveLayout(root: string, name: string): Promise<string> {
+  const layout = unpackRelease(root, name);
+  fs.copyFileSync(releaseFile(root, 'release-manifest.json'), path.join(layout, 'RELEASE-MANIFEST.json'));
+  return layout;
 }
 
 describe('release packaging', () => {
@@ -182,6 +206,9 @@ describe('release packaging', () => {
       interfaceEntry: 'graph/interface.json',
       interfaceVersion: 'org-task-graph-v3',
       formatVersion: 3,
+      installEntry: 'graph/org-task-graph.mjs',
+      installSchemas: 'schemas',
+      installLicense: 'LICENSE',
     });
     expect(packaged.manifest.targets).toEqual([{
       asset: 'linux-x64',
@@ -192,6 +219,9 @@ describe('release packaging', () => {
       cliEntry: 'tspec',
       graphModule: 'graph/org-task-graph.mjs',
       graphInterface: 'graph/interface.json',
+      installedModule: 'graph/org-task-graph.mjs',
+      installedSchemas: 'schemas',
+      installedLicense: 'LICENSE',
       packageSha256: packaged.manifest.targets[0].packageSha256,
       releaseVersion: '1.2.3',
       nodeRequirement: '>=22.20.0',
@@ -211,6 +241,9 @@ describe('release packaging', () => {
       formatVersion: 3,
       releaseVersion: '1.2.3',
       nodeRequirement: '>=22.20.0',
+      installEntry: 'graph/org-task-graph.mjs',
+      installSchemas: 'schemas',
+      installLicense: 'LICENSE',
     });
     expect(fs.readFileSync(path.join(unpacked, 'schemas/spec-driven/schema.yaml'), 'utf8')).toContain('spec-driven');
     expect(fs.readFileSync(path.join(unpacked, 'schemas/spec-driven/templates/proposal.md'), 'utf8')).toContain('# Proposal');
@@ -228,6 +261,61 @@ describe('release packaging', () => {
     const first = await runPackage(root);
     const changed = await runPackage(root, `${graphModuleContent}export const releaseSource = 'changed';\n`);
     expect(changed.manifest.targets[0].packageSha256).not.toBe(first.manifest.targets[0].packageSha256);
+  });
+
+  it('verifies the staged archive layout used by CI', async () => {
+    await runPackage(root);
+    const layout = await stageArchiveLayout(root, 'ci-layout');
+    const verified = await verifyInstalledModule({
+      installDir: layout,
+      cliEntry: 'tspec',
+      version: '1.2.3',
+      manifestPath: path.join(layout, 'RELEASE-MANIFEST.json'),
+      asset: target.asset,
+    });
+    expect(verified.graphModulePath).toBe(path.join(layout, 'graph/org-task-graph.mjs'));
+    expect(verified.graphInterface.installEntry).toBe('graph/org-task-graph.mjs');
+  });
+
+  it('rejects an installed module with an interface that disagrees with the manifest without fallback', async () => {
+    await runPackage(root);
+    const unpacked = unpackRelease(root, 'interface-mismatch');
+    fs.copyFileSync(releaseFile(root, 'release-manifest.json'), path.join(unpacked, 'RELEASE-MANIFEST.json'));
+    const interfacePath = path.join(unpacked, 'graph/interface.json');
+    const value = JSON.parse(fs.readFileSync(interfacePath, 'utf8'));
+    value.interfaceVersion = 'org-task-graph-v2';
+    fs.writeFileSync(interfacePath, `${JSON.stringify(value, null, 2)}\n`);
+    await expect(verifyInstalledModule({
+      installDir: unpacked,
+      cliEntry: 'tspec',
+      version: '1.2.3',
+      manifestPath: releaseFile(root, 'release-manifest.json'),
+      asset: target.asset,
+    })).rejects.toThrow('interfaceVersion is org-task-graph-v3, expected org-task-graph-v2');
+  });
+
+  it('rejects missing schemas, a case-mismatched module, and an absent installed manifest', async () => {
+    for (const [label, mutate, message] of [
+      ['schemas', (dir: string) => fs.rmSync(path.join(dir, 'schemas'), { recursive: true }), 'schemas is missing exact name schemas'],
+      ['case', (dir: string) => {
+        fs.renameSync(path.join(dir, 'graph/org-task-graph.mjs'), path.join(dir, 'graph/ORG-TASK-GRAPH.mjs'));
+      }, 'graph/org-task-graph.mjs is missing exact name org-task-graph.mjs'],
+      ['manifest', (dir: string) => fs.rmSync(path.join(dir, 'RELEASE-MANIFEST.json')), 'RELEASE-MANIFEST.json is missing'],
+    ] as const) {
+      await runPackage(root);
+      const unpacked = unpackRelease(root, label);
+      fs.copyFileSync(releaseFile(root, 'release-manifest.json'), path.join(unpacked, 'RELEASE-MANIFEST.json'));
+      mutate(unpacked);
+      await expect(verifyInstalledModule({
+        installDir: unpacked,
+        cliEntry: 'tspec',
+        version: '1.2.3',
+        manifestPath: releaseFile(root, 'release-manifest.json'),
+        asset: target.asset,
+      })).rejects.toThrow(message);
+      fs.rmSync(root, { recursive: true, force: true });
+      root = fs.mkdtempSync(path.join(os.tmpdir(), 'tspec-release-'));
+    }
   });
 
   it('recomputes the digest of the assembled archive independently of the manifest record', async () => {
@@ -310,6 +398,9 @@ describe('release packaging', () => {
       ['nodeRequirement', '>=24.0.0', 'nodeRequirement is ">=24.0.0", expected >=22.20.0'],
       ['graphModule', 'graph/other.mjs', 'graphModule is "graph/other.mjs", expected graph/org-task-graph.mjs'],
       ['graphInterface', 'graph/other.json', 'graphInterface is "graph/other.json", expected graph/interface.json'],
+      ['installedModule', 'graph/other.mjs', 'installedModule is "graph/other.mjs", expected graph/org-task-graph.mjs'],
+      ['installedSchemas', 'resources', 'installedSchemas is "resources", expected schemas'],
+      ['installedLicense', 'NOTICE', 'installedLicense is "NOTICE", expected LICENSE'],
       ['interfaceVersion', 'org-task-graph-v2', 'interfaceVersion is "org-task-graph-v2", expected org-task-graph-v3'],
       ['formatVersion', 2, 'formatVersion is 2, expected 3'],
     ] as const) {
@@ -425,6 +516,9 @@ describe('release packaging', () => {
       [(manifest: any) => { manifest.release.version = ''; }, 'release manifest version is missing'],
       [(manifest: any) => { manifest.graph.entry = 'graph/other.mjs'; }, 'expected graph/org-task-graph.mjs'],
       [(manifest: any) => { manifest.graph.interfaceEntry = ''; }, 'expected graph/interface.json'],
+      [(manifest: any) => { manifest.graph.installEntry = 'graph/other.mjs'; }, 'expected graph/org-task-graph.mjs'],
+      [(manifest: any) => { manifest.graph.installSchemas = 'resources'; }, 'expected schemas'],
+      [(manifest: any) => { manifest.graph.installLicense = 'NOTICE'; }, 'expected LICENSE'],
       [(manifest: any) => { manifest.graph.formatVersion = '3'; }, 'formatVersion is missing'],
     ] as const) {
       await runPackage(root);

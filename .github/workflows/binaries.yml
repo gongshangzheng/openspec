@@ -190,6 +190,30 @@ jobs:
       - name: Verify release manifests and package digests
         run: node scripts/binary/release-package.mjs --verify --all
 
+      - name: Verify installed module layout
+        shell: bash
+        run: |
+          layout="dist-bin/layout-$ASSET"
+          rm -rf "$layout"
+          mkdir -p "$layout"
+          version=$(node -p "require('./package.json').version")
+          if [ "$RUNNER_OS" = Windows ]; then
+            archive="dist-bin/release/tspec-$ASSET.zip"
+            cli="tspec.exe"
+            unzip -q "$archive" -d "$layout"
+          else
+            archive="dist-bin/release/tspec-$ASSET.tar.gz"
+            cli="tspec"
+            tar -xzf "$archive" -C "$layout"
+          fi
+          cp dist-bin/release/release-manifest.json "$layout/RELEASE-MANIFEST.json"
+          node scripts/binary/verify-installed-module.mjs \
+            --install-dir "$layout" \
+            --cli "$cli" \
+            --version "$version" \
+            --manifest dist-bin/release/release-manifest.json \
+            --asset "$ASSET"
+
       - name: Smoke test
         run: |
           if [ -n "$ALPINE" ]; then
@@ -232,15 +256,24 @@ jobs:
         if: runner.os != 'Windows'
         run: |
           python3 -m http.server 8765 --directory dist-bin/release >/dev/null 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           for _ in $(seq 20); do curl -sf -o /dev/null http://127.0.0.1:8765/SHA256SUMS && break; sleep 0.5; done
+          expected="$(node -p "require('./package.json').version")"
           if [ -n "$ALPINE" ]; then
             docker run --rm --network host -v "$PWD/dist-bin:/dist:ro" "alpine:$ALPINE" sh -c \
               "apk add --no-cache libstdc++ libgcc >/dev/null &&
-               TSPEC_DOWNLOAD_URL=http://127.0.0.1:8765 TSPEC_INSTALL_DIR=/opt/bin sh /dist/release/install.sh &&
+               TSPEC_VERSION=v$expected TSPEC_DOWNLOAD_URL=http://127.0.0.1:8765 TSPEC_INSTALL_DIR=/opt/bin sh /dist/release/install.sh &&
                cmp /opt/bin/tspec /dist/tspec-$ASSET"
           else
-            TSPEC_DOWNLOAD_URL=http://127.0.0.1:8765 TSPEC_INSTALL_DIR="$RUNNER_TEMP/bin" sh dist-bin/release/install.sh
+            TSPEC_VERSION=v$expected TSPEC_DOWNLOAD_URL=http://127.0.0.1:8765 TSPEC_INSTALL_DIR="$RUNNER_TEMP/bin" sh dist-bin/release/install.sh
             cmp "$RUNNER_TEMP/bin/tspec" "dist-bin/tspec-$ASSET"
+            node scripts/binary/verify-installed-module.mjs \
+              --install-dir "$RUNNER_TEMP/bin" \
+              --cli tspec \
+              --version "$expected" \
+              --manifest dist-bin/release/release-manifest.json \
+              --asset "$ASSET"
           fi
 
       # Same as above for Windows, in both PowerShell 7 and the Windows
@@ -250,6 +283,7 @@ jobs:
         shell: pwsh
         run: |
           Invoke-ScriptAnalyzer -Path scripts/binary/install.ps1 -Severity Warning,Error -ExcludeRule PSAvoidUsingWriteHost -EnableExit
+          $expectedVersion = (Get-Content package.json -Raw | ConvertFrom-Json).version
           # Each CPU source install.ps1 reads must name this runner's asset on
           # its own, so the fallback works where RuntimeInformation is empty (#2220).
           $want = ($env:ASSET -split '-')[1]
@@ -271,13 +305,15 @@ jobs:
             foreach ($shell in 'pwsh', 'powershell') {
               $dir = Join-Path $env:RUNNER_TEMP "install $shell"
               foreach ($run in 1, 2) {
-                & $shell -NoProfile -Command "`$env:TSPEC_DOWNLOAD_URL='http://127.0.0.1:8765'; `$env:TSPEC_INSTALL_DIR='$dir'; irm http://127.0.0.1:8765/install.ps1 | iex"
+                & $shell -NoProfile -Command "`$env:TSPEC_VERSION='v$expectedVersion'; `$env:TSPEC_DOWNLOAD_URL='http://127.0.0.1:8765'; `$env:TSPEC_INSTALL_DIR='$dir'; irm http://127.0.0.1:8765/install.ps1 | iex"
                 if ($LASTEXITCODE -ne 0) { throw "$shell install run $run failed" }
               }
               $exe = Join-Path $dir 'tspec.exe'
               if ((Get-FileHash $exe).Hash -ne (Get-FileHash "dist-bin/tspec-$env:ASSET.exe").Hash) { throw "$shell installed the wrong file" }
               & $exe --version
               if ($LASTEXITCODE -ne 0) { throw "$shell's installed copy does not run" }
+              node scripts/binary/verify-installed-module.mjs --install-dir $dir --cli tspec.exe --version $expectedVersion --manifest dist-bin/release/release-manifest.json --asset $env:ASSET
+              if ($LASTEXITCODE -ne 0) { throw "$shell did not install the graph module layout" }
               $raw = [string]$key.GetValue('Path', '', 'DoNotExpandEnvironmentNames')
               if (@($raw -split ';' | Where-Object { $_ -eq $dir }).Count -ne 1) { throw "$shell did not add $dir to the user PATH exactly once: $raw" }
           if ($raw -notlike '*%USERPROFILE%\tspec-path-probe*') { throw "$shell expanded the user PATH: $raw" }
@@ -285,7 +321,7 @@ jobs:
             }
             # A relative folder is saved to PATH as an absolute one; a custom name is kept.
             Push-Location $env:RUNNER_TEMP
-            pwsh -NoProfile -Command "`$env:TSPEC_DOWNLOAD_URL='http://127.0.0.1:8765'; `$env:TSPEC_INSTALL_DIR='relative install'; `$env:TSPEC_INSTALL_NAME='tspec-renamed.exe'; irm http://127.0.0.1:8765/install.ps1 | iex"
+            pwsh -NoProfile -Command "`$env:TSPEC_VERSION='v$expectedVersion'; `$env:TSPEC_DOWNLOAD_URL='http://127.0.0.1:8765'; `$env:TSPEC_INSTALL_DIR='relative install'; `$env:TSPEC_INSTALL_NAME='tspec-renamed.exe'; irm http://127.0.0.1:8765/install.ps1 | iex"
             Pop-Location
             if ($LASTEXITCODE -ne 0) { throw 'relative install failed' }
             $abs = Join-Path $env:RUNNER_TEMP 'relative install'

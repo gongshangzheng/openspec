@@ -115,6 +115,9 @@ main() {
   # Absolute, so the PATH advice below works from any directory.
   dir=$(cd "$dir" && pwd) || fail "cannot use $dir"
   name="${TSPEC_INSTALL_NAME:-tspec}"
+  for destination in "$dir/$name" "$dir/graph" "$dir/schemas" "$dir/LICENSE" "$dir/RELEASE-MANIFEST.json"; do
+    [ ! -L "$destination" ] || fail "installer: refusing managed destination link $destination"
+  done
   tmp=$(mktemp -d "$dir/.tspec-install.XXXXXX") || fail "cannot write to $dir"
   trap 'rm -rf "$tmp"' EXIT
   download() {
@@ -257,6 +260,15 @@ main() {
     manifest_interface=$(json_value "$tmp/release-manifest.json" graph interfaceEntry)
     [ "$manifest_interface" = graph/interface.json ] ||
       fail "release manifest graph interfaceEntry is not graph/interface.json"
+    manifest_install_entry=$(json_value "$tmp/release-manifest.json" graph installEntry)
+    [ "$manifest_install_entry" = graph/org-task-graph.mjs ] ||
+      fail "release manifest graph installEntry is not graph/org-task-graph.mjs"
+    manifest_install_schemas=$(json_value "$tmp/release-manifest.json" graph installSchemas)
+    [ "$manifest_install_schemas" = schemas ] ||
+      fail "release manifest graph installSchemas is not schemas"
+    manifest_install_license=$(json_value "$tmp/release-manifest.json" graph installLicense)
+    [ "$manifest_install_license" = LICENSE ] ||
+      fail "release manifest graph installLicense is not LICENSE"
     manifest_interface_version=$(json_value "$tmp/release-manifest.json" graph interfaceVersion)
     [ -n "$manifest_interface_version" ] ||
       fail "release manifest graph interfaceVersion is missing"
@@ -318,6 +330,15 @@ main() {
     manifest_target_release=$(target_value "$tmp/release-manifest.json" "$asset_name" releaseVersion)
     [ "$manifest_target_release" = "$manifest_version" ] ||
       fail "release target $asset_name releaseVersion is $manifest_target_release, expected $manifest_version"
+    manifest_target_installed=$(target_value "$tmp/release-manifest.json" "$asset_name" installedModule)
+    [ "$manifest_target_installed" = "$manifest_install_entry" ] ||
+      fail "release target $asset_name installedModule is $manifest_target_installed, expected $manifest_install_entry"
+    manifest_target_installed_schemas=$(target_value "$tmp/release-manifest.json" "$asset_name" installedSchemas)
+    [ "$manifest_target_installed_schemas" = "$manifest_install_schemas" ] ||
+      fail "release target $asset_name installedSchemas is $manifest_target_installed_schemas, expected $manifest_install_schemas"
+    manifest_target_installed_license=$(target_value "$tmp/release-manifest.json" "$asset_name" installedLicense)
+    [ "$manifest_target_installed_license" = "$manifest_install_license" ] ||
+      fail "release target $asset_name installedLicense is $manifest_target_installed_license, expected $manifest_install_license"
     manifest_target_node=$(target_value "$tmp/release-manifest.json" "$asset_name" nodeRequirement)
     [ "$manifest_target_node" = "$manifest_node" ] ||
       fail "release target $asset_name nodeRequirement is $manifest_target_node, expected $manifest_node"
@@ -386,6 +407,66 @@ main() {
     graph_interface_node=$(json_value "$tmp/graph-interface.json" root nodeRequirement)
     [ "$graph_interface_node" = "$manifest_node" ] ||
       fail "release graph interface nodeRequirement is $graph_interface_node, expected $manifest_node"
+    graph_interface_install_entry=$(json_value "$tmp/graph-interface.json" root installEntry)
+    [ "$graph_interface_install_entry" = graph/org-task-graph.mjs ] ||
+      fail "release graph interface installEntry is $graph_interface_install_entry, expected graph/org-task-graph.mjs"
+    graph_interface_install_schemas=$(json_value "$tmp/graph-interface.json" root installSchemas)
+    [ "$graph_interface_install_schemas" = schemas ] ||
+      fail "release graph interface installSchemas is $graph_interface_install_schemas, expected schemas"
+    graph_interface_install_license=$(json_value "$tmp/graph-interface.json" root installLicense)
+    [ "$graph_interface_install_license" = LICENSE ] ||
+      fail "release graph interface installLicense is $graph_interface_install_license, expected LICENSE"
+  }
+  verify_installed_module() {
+    root=$1
+    cli=$2
+    interface_file="$root/graph/interface.json"
+    exact_file() {
+      [ -n "$(find "$1" -mindepth 1 -maxdepth 1 -type f -name "$2" -print -quit)" ] ||
+        fail "installer: missing exact file $1/$2"
+    }
+    exact_dir() {
+      [ -n "$(find "$1" -mindepth 1 -maxdepth 1 -type d -name "$2" -print -quit)" ] ||
+        fail "installer: missing exact directory $1/$2"
+    }
+    exact_dir "$root" graph
+    exact_file "$root" "$cli"
+    exact_file "$root/graph" org-task-graph.mjs
+    exact_file "$root/graph" interface.json
+    exact_file "$root" LICENSE
+    exact_dir "$root" schemas
+    exact_file "$root" RELEASE-MANIFEST.json
+    manifest_graph_entry=$(json_value "$root/RELEASE-MANIFEST.json" graph entry)
+    [ "$manifest_graph_entry" = graph/org-task-graph.mjs ] ||
+      fail "installer: installed manifest graph entry is $manifest_graph_entry"
+    manifest_graph_install=$(json_value "$root/RELEASE-MANIFEST.json" graph installEntry)
+    [ "$manifest_graph_install" = graph/org-task-graph.mjs ] ||
+      fail "installer: installed manifest graph installEntry is $manifest_graph_install"
+    manifest_graph_schemas=$(json_value "$root/RELEASE-MANIFEST.json" graph installSchemas)
+    [ "$manifest_graph_schemas" = schemas ] ||
+      fail "installer: installed manifest graph installSchemas is $manifest_graph_schemas"
+    manifest_graph_license=$(json_value "$root/RELEASE-MANIFEST.json" graph installLicense)
+    [ "$manifest_graph_license" = LICENSE ] ||
+      fail "installer: installed manifest graph installLicense is $manifest_graph_license"
+    [ -n "$(find "$root/schemas" -type f -name schema.yaml -print -quit)" ] ||
+      fail "installer: schemas has no schema.yaml"
+    [ -z "$(find "$root/graph" "$root/schemas" -type l -print -quit)" ] ||
+      fail "installer: graph or schemas contains a symbolic link"
+    interface_entry=$(json_value "$interface_file" root entry)
+    [ "$interface_entry" = graph/org-task-graph.mjs ] ||
+      fail "installer: graph interface entry is $interface_entry, expected graph/org-task-graph.mjs"
+    interface_install_entry=$(json_value "$interface_file" root installEntry)
+    [ "$interface_install_entry" = graph/org-task-graph.mjs ] ||
+      fail "installer: graph interface installEntry is $interface_install_entry, expected graph/org-task-graph.mjs"
+    interface_install_schemas=$(json_value "$interface_file" root installSchemas)
+    [ "$interface_install_schemas" = schemas ] ||
+      fail "installer: graph interface installSchemas is $interface_install_schemas, expected schemas"
+    interface_install_license=$(json_value "$interface_file" root installLicense)
+    [ "$interface_install_license" = LICENSE ] ||
+      fail "installer: graph interface installLicense is $interface_install_license, expected LICENSE"
+    interface_release=$(json_value "$interface_file" root releaseVersion)
+    [ "$interface_release" = "${tag#v}" ] ||
+      fail "installer: graph interface releaseVersion is $interface_release, expected ${tag#v}"
   }
 
   if [ -n "${TSPEC_DOWNLOAD_URL:-}" ]; then
@@ -453,7 +534,11 @@ main() {
   verify_archive "$tmp/$file"
 
   mkdir "$tmp/unpacked"
-  tar -xzf "$tmp/$file" -C "$tmp/unpacked" tspec || fail "could not unpack $file"
+  tar -xzf "$tmp/$file" -C "$tmp/unpacked" || fail "could not unpack $file"
+  for required in tspec graph/org-task-graph.mjs graph/interface.json LICENSE; do
+    [ -f "$tmp/unpacked/$required" ] || fail "unpacked package is missing $required"
+  done
+  [ -d "$tmp/unpacked/schemas" ] || fail "unpacked package is missing schemas"
   mv "$tmp/unpacked/tspec" "$tmp/$asset"
   chmod 755 "$tmp/$asset"
   if ! installed=$("$tmp/$asset" --version); then
@@ -464,8 +549,38 @@ main() {
     esac
   fi
   [ "$installed" = "${tag#v}" ] || fail "downloaded $asset reports version $installed, expected ${tag#v}"
-  mv -f "$tmp/$asset" "$dir/$name"
-  echo "Installed tspec $installed to $dir/$name"
+  move_to_dir() {
+    source=$1
+    target=$2
+    mkdir -p "$(dirname "$target")" || fail "cannot create $(dirname "$target")"
+    cp "$source" "$target" || fail "cannot install $target"
+  }
+  release_host="$tmp/release"
+  mkdir -p "$release_host/graph" || fail "cannot stage the release layout"
+  cp "$tmp/$asset" "$release_host/$name" || fail "cannot stage $name"
+  cp "$tmp/unpacked/graph/org-task-graph.mjs" "$release_host/graph/org-task-graph.mjs" ||
+    fail "cannot stage graph/org-task-graph.mjs"
+  cp "$tmp/unpacked/graph/interface.json" "$release_host/graph/interface.json" ||
+    fail "cannot stage graph/interface.json"
+  cp "$tmp/unpacked/LICENSE" "$release_host/LICENSE" || fail "cannot stage LICENSE"
+  mkdir "$release_host/schemas" || fail "cannot stage schemas"
+  cp -R "$tmp/unpacked/schemas/." "$release_host/schemas/" || fail "cannot stage schemas"
+  cp "$tmp/release-manifest.json" "$release_host/RELEASE-MANIFEST.json" ||
+    fail "cannot stage RELEASE-MANIFEST.json"
+  verify_installed_module "$release_host" "$name" "$tmp/release-manifest.json" "$asset_name"
+  for destination in "$dir/$name" "$dir/graph" "$dir/schemas" "$dir/LICENSE" "$dir/RELEASE-MANIFEST.json"; do
+    [ ! -L "$destination" ] || fail "installer: refusing managed destination link $destination"
+  done
+  move_to_dir "$release_host/$name" "$dir/$name"
+  move_to_dir "$release_host/graph/org-task-graph.mjs" "$dir/graph/org-task-graph.mjs"
+  move_to_dir "$release_host/graph/interface.json" "$dir/graph/interface.json"
+  move_to_dir "$release_host/LICENSE" "$dir/LICENSE"
+  move_to_dir "$release_host/RELEASE-MANIFEST.json" "$dir/RELEASE-MANIFEST.json"
+  rm -rf "$dir/schemas" || fail "cannot replace schemas in $dir"
+  mkdir "$dir/schemas" || fail "cannot install schemas to $dir"
+  cp -R "$release_host/schemas/." "$dir/schemas/" || fail "cannot install schemas to $dir"
+  verify_installed_module "$dir" "$name" "$tmp/release-manifest.json" "$asset_name"
+  echo "Installed tspec $installed to $dir/$name; graph module at $dir/graph/org-task-graph.mjs"
 
   case ":$PATH:" in
     *":$dir:"*) ;;

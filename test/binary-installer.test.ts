@@ -22,8 +22,18 @@ const ASSETS = [
   'tspec-linux-x64-musl',
 ];
 const GRAPH_MODULE_CONTENT = 'export const ORG_TASK_GRAPH_FORMAT_VERSION = 3;\n';
-const GRAPH_INTERFACE_CONTENT = `${JSON.stringify({ schemaVersion: 1, interfaceVersion: 'org-task-graph-v3', formatVersion: 3 }, null, 2)}\n`;
 const NODE_REQUIREMENT = '>=22.20.0';
+const GRAPH_INTERFACE_CONTENT = `${JSON.stringify({
+  schemaVersion: 1,
+  entry: 'graph/org-task-graph.mjs',
+  interfaceVersion: 'org-task-graph-v3',
+  formatVersion: 3,
+  releaseVersion: '1.2.0',
+  nodeRequirement: NODE_REQUIREMENT,
+  installEntry: 'graph/org-task-graph.mjs',
+  installSchemas: 'schemas',
+  installLicense: 'LICENSE',
+}, null, 2)}\n`;
 
 function selectedTarget(): (typeof RELEASE_TARGETS)[number] {
   const platform = process.platform === 'darwin' ? 'darwin' : 'linux';
@@ -131,6 +141,10 @@ describe.skipIf(process.platform === 'win32')('standalone installer (install.sh)
       out: string;
       installed: string | null;
       installedSha256: string | null;
+      installedGraphModule: string | null;
+      installedGraphInterface: Record<string, unknown> | null;
+      installedSchemas: boolean;
+      installedManifest: boolean;
       leftovers: string[];
       binaryExecuted: boolean;
     }>((resolve) => {
@@ -150,11 +164,19 @@ describe.skipIf(process.platform === 'win32')('standalone installer (install.sh)
         (error, stdout, stderr) => {
           const target = path.join(bin, 'tspec');
           const installedBytes = fs.existsSync(target) ? fs.readFileSync(target) : null;
+          const graphModule = path.join(bin, 'graph/org-task-graph.mjs');
+          const graphInterface = path.join(bin, 'graph/interface.json');
           resolve({
             code: error ? Number(error.code ?? 1) : 0,
             out: stdout + stderr,
             installed: installedBytes?.toString('utf8') ?? null,
             installedSha256: installedBytes ? createHash('sha256').update(installedBytes).digest('hex') : null,
+            installedGraphModule: fs.existsSync(graphModule) ? fs.readFileSync(graphModule, 'utf8') : null,
+            installedGraphInterface: fs.existsSync(graphInterface)
+              ? JSON.parse(fs.readFileSync(graphInterface, 'utf8'))
+              : null,
+            installedSchemas: fs.existsSync(path.join(bin, 'schemas')),
+            installedManifest: fs.existsSync(path.join(bin, 'RELEASE-MANIFEST.json')),
             leftovers: fs.existsSync(bin) ? fs.readdirSync(bin).filter((name) => name !== 'tspec') : [],
             binaryExecuted: fs.existsSync(marker),
           });
@@ -334,6 +356,9 @@ describe.skipIf(process.platform === 'win32')('standalone installer (install.sh)
           formatVersion: 3,
           releaseVersion: '1.2.0',
           nodeRequirement: NODE_REQUIREMENT,
+          installEntry: 'graph/org-task-graph.mjs',
+          installSchemas: 'schemas',
+          installLicense: 'LICENSE',
         }, null, 2)}\n`);
         fs.writeFileSync(path.join(pack, 'schemas/spec-driven/schema.yaml'), 'id: spec-driven\n');
         fs.writeFileSync(path.join(pack, 'LICENSE'), 'MIT\n');
@@ -375,6 +400,97 @@ describe.skipIf(process.platform === 'win32')('standalone installer (install.sh)
     expect(result.code, result.out).toBe(0);
     expect(result.installed).toContain('echo 1.2.0');
     expect(result.out).not.toContain('beta');
+    expect(result.installedGraphModule).toBe(GRAPH_MODULE_CONTENT);
+    expect(result.installedGraphInterface).toMatchObject({
+      entry: 'graph/org-task-graph.mjs',
+      installEntry: 'graph/org-task-graph.mjs',
+      installSchemas: 'schemas',
+      installLicense: 'LICENSE',
+      releaseVersion: '1.2.0',
+    });
+    expect(result.installedSchemas).toBe(true);
+    expect(result.installedManifest).toBe(true);
+    expect(result.leftovers.sort()).toEqual(['LICENSE', 'RELEASE-MANIFEST.json', 'graph', 'schemas']);
+  });
+
+  it('installs the declared module layout into a path with a space and non-ASCII characters', async () => {
+    const rootWithSpaces = fs.mkdtempSync(path.join(root, 'install ü '));
+    const bin = path.join(rootWithSpaces, 'bin ü');
+    const result = await new Promise<{
+      code: number;
+      out: string;
+      graphModule: boolean;
+      graphInterface: boolean;
+      schemas: boolean;
+      manifest: boolean;
+    }>((resolve) => {
+      execFile(
+        'sh',
+        [installer],
+        {
+          env: {
+            PATH: process.env.PATH,
+            HOME: rootWithSpaces,
+            TSPEC_RELEASES_URL: `${base}/current/releases`,
+            TSPEC_DOWNLOAD_URL: `${base}/current/releases/download/v1.2.0`,
+            TSPEC_VERSION: '1.2.0',
+            TSPEC_INSTALL_DIR: bin,
+          },
+        },
+        (error, stdout, stderr) => {
+          resolve({
+            code: error ? Number(error.code ?? 1) : 0,
+            out: stdout + stderr,
+            graphModule: fs.existsSync(path.join(bin, 'graph/org-task-graph.mjs')),
+            graphInterface: fs.existsSync(path.join(bin, 'graph/interface.json')),
+            schemas: fs.existsSync(path.join(bin, 'schemas/spec-driven/schema.yaml')),
+            manifest: fs.existsSync(path.join(bin, 'RELEASE-MANIFEST.json')),
+          });
+        }
+      );
+    });
+    expect(result.code, result.out).toBe(0);
+    expect(result.graphModule).toBe(true);
+    expect(result.graphInterface).toBe(true);
+    expect(result.schemas).toBe(true);
+    expect(result.manifest).toBe(true);
+  });
+
+  it('refuses a symlinked managed destination before writing outside the install root', async () => {
+    const home = fs.mkdtempSync(path.join(root, 'symlink-destination-'));
+    const bin = path.join(home, 'bin');
+    const outside = path.join(home, 'outside');
+    fs.mkdirSync(bin);
+    fs.mkdirSync(outside);
+    fs.symlinkSync(outside, path.join(bin, 'graph'), 'dir');
+    const result = await new Promise<{ code: number; out: string; outsideGraph: string | null }>((resolve) => {
+      execFile(
+        'sh',
+        [installer],
+        {
+          env: {
+            PATH: process.env.PATH,
+            HOME: home,
+            TSPEC_RELEASES_URL: `${base}/current/releases`,
+            TSPEC_DOWNLOAD_URL: `${base}/current/releases/download/v1.2.0`,
+            TSPEC_VERSION: '1.2.0',
+            TSPEC_INSTALL_DIR: bin,
+          },
+        },
+        (error, stdout, stderr) => {
+          const outsideGraph = path.join(outside, 'graph/org-task-graph.mjs');
+          resolve({
+            code: error ? Number(error.code ?? 1) : 0,
+            out: stdout + stderr,
+            outsideGraph: fs.existsSync(outsideGraph) ? fs.readFileSync(outsideGraph, 'utf8') : null,
+          });
+        }
+      );
+    });
+    expect(result.code, result.out).not.toBe(0);
+    expect(result.out).toContain('refusing managed destination link');
+    expect(result.out).not.toContain('Downloading');
+    expect(result.outsideGraph).toBeNull();
   });
 
   it.each(['1.1.0', 'v1.1.0'])('installs the exact pinned version %s even when newer stable releases exist', async (version) => {
@@ -642,6 +758,8 @@ describe('installer sources', () => {
     expect(ps1).toContain('release manifest digest mismatch');
     expect(ps1).toContain('expected exactly one');
     expect(ps1).toContain('ReparsePoint');
+    expect(ps1).toContain('$targetAsset = "windows-$arch"');
+    expect(ps1).not.toContain('$targetAsset = $asset.Replace(\'.exe\', \'\')');
 
     const readme = fs.readFileSync(path.resolve('README.md'), 'utf8');
     const installPrompt = fs.readFileSync(path.resolve('install.md'), 'utf8');

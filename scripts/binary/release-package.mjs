@@ -29,6 +29,9 @@ export const RELEASE_TARGETS = Object.freeze([
 
 export const GRAPH_MODULE_ENTRY = 'graph/org-task-graph.mjs';
 export const GRAPH_INTERFACE_ENTRY = 'graph/interface.json';
+export const INSTALLED_MODULE_ENTRY = 'graph/org-task-graph.mjs';
+export const INSTALLED_SCHEMAS_ENTRY = 'schemas';
+export const INSTALLED_LICENSE_ENTRY = 'LICENSE';
 
 function assertTargetsUnique(targets) {
   if (!Array.isArray(targets) || targets.length === 0) throw new Error('release targets are missing');
@@ -189,6 +192,15 @@ function assertManifest(manifest) {
   }
   assertString(graph.interfaceVersion, 'release manifest graph interfaceVersion');
   if (!Number.isInteger(graph.formatVersion)) throw new Error('release manifest graph formatVersion is missing');
+  if (graph.installEntry !== INSTALLED_MODULE_ENTRY) {
+    throw new Error(`release manifest graph installEntry is "${graph.installEntry}", expected ${INSTALLED_MODULE_ENTRY}`);
+  }
+  if (graph.installSchemas !== INSTALLED_SCHEMAS_ENTRY) {
+    throw new Error(`release manifest graph installSchemas is "${graph.installSchemas}", expected ${INSTALLED_SCHEMAS_ENTRY}`);
+  }
+  if (graph.installLicense !== INSTALLED_LICENSE_ENTRY) {
+    throw new Error(`release manifest graph installLicense is "${graph.installLicense}", expected ${INSTALLED_LICENSE_ENTRY}`);
+  }
   assertTargetsUnique(manifest.targets);
   for (const target of manifest.targets) {
     assertSha256(target.packageSha256, `release target ${target.asset} packageSha256`);
@@ -203,6 +215,15 @@ function assertManifest(manifest) {
     }
     if (target.graphInterface !== graph.interfaceEntry) {
       throw new Error(`release target ${target.asset} graphInterface is "${target.graphInterface}", expected ${graph.interfaceEntry}`);
+    }
+    if (target.installedModule !== graph.installEntry) {
+      throw new Error(`release target ${target.asset} installedModule is "${target.installedModule}", expected ${graph.installEntry}`);
+    }
+    if (target.installedSchemas !== graph.installSchemas) {
+      throw new Error(`release target ${target.asset} installedSchemas is "${target.installedSchemas}", expected ${graph.installSchemas}`);
+    }
+    if (target.installedLicense !== graph.installLicense) {
+      throw new Error(`release target ${target.asset} installedLicense is "${target.installedLicense}", expected ${graph.installLicense}`);
     }
     if (target.interfaceVersion !== graph.interfaceVersion) {
       throw new Error(`release target ${target.asset} interfaceVersion is "${target.interfaceVersion}", expected ${graph.interfaceVersion}`);
@@ -332,8 +353,21 @@ export async function packageRelease({
         formatVersion: graph.formatVersion,
         releaseVersion: version,
         nodeRequirement,
+        installEntry: INSTALLED_MODULE_ENTRY,
+        installSchemas: INSTALLED_SCHEMAS_ENTRY,
+        installLicense: INSTALLED_LICENSE_ENTRY,
       }, null, 2)}\n`, 'utf8');
       fs.writeFileSync(path.join(stageDir, GRAPH_INTERFACE_ENTRY), interfaceBytes, { mode: 0o644 });
+      if (!fs.existsSync(path.join(stageDir, INSTALLED_SCHEMAS_ENTRY))) {
+        throw new Error(`staged package is missing ${INSTALLED_SCHEMAS_ENTRY}`);
+      }
+      const schemaEntries = fs.readdirSync(path.join(stageDir, INSTALLED_SCHEMAS_ENTRY), { recursive: true });
+      if (!schemaEntries.some((entry) => path.basename(entry) === 'schema.yaml')) {
+        throw new Error(`staged package ${INSTALLED_SCHEMAS_ENTRY} has no schema.yaml`);
+      }
+      if (!fs.existsSync(path.join(stageDir, INSTALLED_LICENSE_ENTRY))) {
+        throw new Error(`staged package is missing ${INSTALLED_LICENSE_ENTRY}`);
+      }
 
       const archivePath = path.join(outputDir, target.archive);
       await createArchive(target, stageDir, archivePath);
@@ -348,6 +382,9 @@ export async function packageRelease({
         cliEntry: target.cliEntry,
         graphModule: GRAPH_MODULE_ENTRY,
         graphInterface: GRAPH_INTERFACE_ENTRY,
+        installedModule: INSTALLED_MODULE_ENTRY,
+        installedSchemas: INSTALLED_SCHEMAS_ENTRY,
+        installedLicense: INSTALLED_LICENSE_ENTRY,
         packageSha256,
         releaseVersion: version,
         nodeRequirement,
@@ -373,6 +410,9 @@ export async function packageRelease({
       interfaceEntry: GRAPH_INTERFACE_ENTRY,
       interfaceVersion: graph.interfaceVersion,
       formatVersion: graph.formatVersion,
+      installEntry: INSTALLED_MODULE_ENTRY,
+      installSchemas: INSTALLED_SCHEMAS_ENTRY,
+      installLicense: INSTALLED_LICENSE_ENTRY,
     },
     targets: targetRecords,
   };
