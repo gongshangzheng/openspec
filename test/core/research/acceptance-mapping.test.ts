@@ -21,8 +21,8 @@ const EVENT_ID = 'a1111111-1111-4111-8111-111111111111';
 const OWNER = 'owner';
 const AGENT = 'research-agent';
 const ARBITER = 'release-arbiter';
-const FUTURE = '2027-01-01T00:00:00Z';
-const PAST = '2026-01-01T00:00:00Z';
+const FUTURE = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString();
+const PAST = new Date(Date.now() - 365 * 24 * 60 * 60 * 1000).toISOString();
 
 function header(): string {
   return [
@@ -275,6 +275,32 @@ describe('research verification and authorization boundaries', () => {
       arbiter: ARBITER,
       reason: 'coverage_mismatch',
     });
+  });
+
+  it('reports malformed authorization policy fields as invalid rather than expired', () => {
+    const query = input().conclusionReuse!.query;
+    const validPolicy = input().conclusionReuse!.policies[0];
+    expect(queryAuthorization(query, [{ ...validPolicy, expiresAt: 'not-a-timestamp' }])).toMatchObject({
+      status: 'authorization_missing',
+      reason: 'authorization_invalid',
+    });
+    expect(queryAuthorization(query, [{ ...validPolicy, reference: '   ' }])).toMatchObject({
+      status: 'authorization_missing',
+      reason: 'authorization_invalid',
+    });
+  });
+
+  it('rejects judgment authored by the conclusion or experiment author', () => {
+    const documents = [audioDocument()];
+    const judgment = documents[0].records.find((record) => record.type === 'JUDGMENT');
+    expect(judgment).toBeDefined();
+    judgment!.properties.JUDGE_ID = AGENT;
+    const result = validateResearchAcceptance(input({ documents }));
+    expect(result.verification).toMatchObject({
+      independentJudgment: false,
+      supportChain: false,
+    });
+    expect(result.verification?.missingFields).toContain('verification.independent_judgment');
   });
 
   it('withholds unreadable research targets and does not return their body or title', () => {

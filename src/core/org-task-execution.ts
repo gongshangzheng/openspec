@@ -3,7 +3,7 @@ import {
   suspendChangeDecision,
   validateDecisionSlug,
   type ChangeDecisions,
-  type DecisionHistoryEntry,
+  type DecidedDecisionHistoryEntry,
   type PendingDecision,
 } from './change-decisions.js';
 import {
@@ -138,6 +138,12 @@ export type OrgTaskExecutionDiagnostic =
   | OrgTaskDanglingDependencyDiagnostic
   | OrgTaskDependencyCycleDiagnostic;
 
+export interface OrgTaskDecisionContext {
+  title: string;
+  question: string;
+  options: string[];
+}
+
 export interface OrgTaskExecutionNode {
   taskId: string;
   position: string;
@@ -147,6 +153,7 @@ export interface OrgTaskExecutionNode {
   role: OrgTaskExecutionRole;
   kind?: OrgWorkflowNodeKind;
   joinMode?: OrgJoinMode;
+  decisionContext?: OrgTaskDecisionContext;
   parentId?: string;
   ancestorIds: string[];
   childIds: string[];
@@ -766,6 +773,15 @@ export function evaluateOrgTaskExecution(doc: OrgTasksDocument): OrgTaskExecutio
       role,
       ...(isWorkflowV1 && task.kind !== undefined ? { kind: task.kind } : {}),
       ...(isWorkflowV1 && task.joinMode !== undefined ? { joinMode: task.joinMode } : {}),
+      ...(isWorkflowV1 && task.kind === 'decision'
+        ? {
+            decisionContext: {
+              title: task.title,
+              question: task.description.trim(),
+              options: [...(task.options ?? [])],
+            },
+          }
+        : {}),
       ...(task.parentId !== undefined ? { parentId: task.parentId } : {}),
       ancestorIds,
       childIds,
@@ -980,7 +996,7 @@ export type OrgTaskDecisionResumeResult =
       selectedBranchIds: string[];
       cancelledTaskIds: string[];
       cancellationReason: string;
-      entry: DecisionHistoryEntry;
+      entry: DecidedDecisionHistoryEntry;
       nextLines: OrgLine[];
       content: string;
     };
@@ -1183,6 +1199,9 @@ export function suspendOrgDecisionTask(
   });
 
   const decisions = suspendChangeDecision(changeDir, {
+    nodeId: task.id,
+    title: task.title,
+    blockerSource: 'decision_node',
     question: task.description.trim(),
     reason: task.reason?.trim() || task.title,
     resumeState: task.resumeState?.trim() || 'Executing',
@@ -1239,18 +1258,25 @@ export function resumeOrgDecisionTask(
     return { status: 'missing', taskId, state: 'WAITING' };
   }
 
-  if (
-    decisions.pending !== undefined &&
-    decisions.pending.question === question &&
-    decisions.pending.reason === reason
-  ) {
-    return { status: 'pending', taskId, state: 'WAITING', pending: decisions.pending };
+  if (decisions.pending !== undefined) {
+    const pendingMatches =
+      decisions.pending.node_id !== undefined
+        ? decisions.pending.node_id === taskId
+        : decisions.pending.question === question && decisions.pending.reason === reason;
+    if (pendingMatches) {
+      return { status: 'pending', taskId, state: 'WAITING', pending: decisions.pending };
+    }
   }
 
-  let matchedEntry: DecisionHistoryEntry | undefined;
+  let matchedEntry: DecidedDecisionHistoryEntry | undefined;
   for (let i = decisions.history.length - 1; i >= 0; i--) {
     const candidate = decisions.history[i];
-    if (candidate.question === question && candidate.reason === reason) {
+    if (candidate.outcome !== 'decided') continue;
+    const entryMatches =
+      candidate.node_id !== undefined
+        ? candidate.node_id === taskId
+        : candidate.question === question && candidate.reason === reason;
+    if (entryMatches) {
       matchedEntry = candidate;
       break;
     }

@@ -1,4 +1,16 @@
 import {
+  DECISION_BLOCKER_SOURCES,
+  DECISION_DECIDERS,
+  DECISION_DECIDER_STATUSES,
+  validateDecisionSlug,
+  type ChangeDecisions,
+  type DecisionBlockerSource,
+  type DecisionDecider,
+  type DecisionDeciderStatus,
+  type DecisionOption,
+} from './change-decisions.js';
+import {
+  type OrgTaskDecisionContext,
   type OrgTaskDeliveryReason,
   type OrgTaskEntryBlocker,
   type OrgTaskEntryState,
@@ -74,6 +86,7 @@ export interface OrgTaskGraphNode {
   driver?: string;
   kind?: 'task' | 'decision' | 'gate' | 'join';
   joinMode?: 'all' | 'best_of_n';
+  decisionContext?: OrgTaskDecisionContext;
 }
 
 export interface OrgTaskGraph {
@@ -204,6 +217,15 @@ function projectNode(
     ...(structure.task.driver !== undefined ? { driver: structure.task.driver } : {}),
     ...(doc.taskModel === 'workflow-v1' && structure.task.kind !== undefined ? { kind: structure.task.kind } : {}),
     ...(doc.taskModel === 'workflow-v1' && structure.task.joinMode !== undefined ? { joinMode: structure.task.joinMode } : {}),
+    ...(doc.taskModel === 'workflow-v1' && structure.task.kind === 'decision'
+      ? {
+          decisionContext: {
+            title: structure.task.title,
+            question: structure.task.description.trim(),
+            options: [...(structure.task.options ?? [])],
+          },
+        }
+      : {}),
   };
 }
 
@@ -535,7 +557,7 @@ function buildBlockedCandidate(
       sourceTaskId: blocker.sourceTaskId,
       ...(source ? { sourcePosition: source.position } : {}),
       inherited: blocker.inherited,
-      reason: node.kind === 'join' ? (dep?.state === 'ABORTED' ? 'join_aborted' : 'join_pending') : dep?.kind === 'gate' ? 'gate_pending' : dep?.kind === 'join' ? 'join_pending' : dep?.kind === 'decision' ? 'decision_pending' : blocker.reason,
+      reason: node.kind === 'join' ? (dep?.state === 'ABORTED' ? 'join_aborted' : 'join_pending') : dep?.kind === 'gate' ? 'gate_pending' : dep?.kind === 'join' ? 'join_pending' : dep?.kind === 'decision' && dep.state === 'WAITING' ? 'decision_pending' : blocker.reason,
     });
 
     if (blocker.inherited) {
@@ -859,6 +881,343 @@ export function computeNewlyReadyOrgTasks(
         ...(wave !== undefined ? { wave } : {}),
       };
     });
+}
+
+export interface PendingDecisionSummary {
+  node_id: string;
+  title: string;
+  question: string;
+  declared_options: DecisionOption[];
+  blocker_source: DecisionBlockerSource;
+  blocked_task_id?: string;
+  decider: DecisionDecider;
+  decider_status: DecisionDeciderStatus;
+  needs_you_id?: string;
+}
+
+export interface PendingDecisionProjection {
+  pendingDecisions: PendingDecisionSummary[];
+  byBlockedTaskId: Map<string, PendingDecisionSummary[]>;
+}
+
+export type PendingDecisionProjectionErrorCode =
+  | 'multiple_pending_decisions'
+  | 'duplicate_pending_decision'
+  | 'missing_decision_context'
+  | 'missing_decision_options'
+  | 'invalid_blocker_source'
+  | 'invalid_decider_state'
+  | 'missing_needs_you_id'
+  | 'decision_record_mismatch';
+
+export class PendingDecisionProjectionError extends Error {
+  constructor(
+    message: string,
+    public readonly code: PendingDecisionProjectionErrorCode,
+    public readonly nodeId?: string
+  ) {
+    super(message);
+    this.name = 'PendingDecisionProjectionError';
+  }
+}
+
+export function validatePendingDecisionSummaries(
+  summaries: readonly PendingDecisionSummary[]
+): PendingDecisionSummary[] {
+  const seenNodeIds = new Set<string>();
+  for (const summary of summaries) {
+    if (!summary.node_id.trim() || !summary.title.trim() || !summary.question.trim()) {
+      throw new PendingDecisionProjectionError(
+        `Pending decision summary for node '${summary.node_id || '<empty>'}' is missing node_id, title, or question.`,
+        'missing_decision_context',
+        summary.node_id || undefined
+      );
+    }
+    if (!DECISION_BLOCKER_SOURCES.includes(summary.blocker_source)) {
+      throw new PendingDecisionProjectionError(
+        `Pending decision summary for node '${summary.node_id}' has invalid blocker_source '${String(summary.blocker_source)}'.`,
+        'invalid_blocker_source',
+        summary.node_id
+      );
+    }
+    if (
+      summary.blocker_source === 'upstream_decision_node' &&
+      (!summary.blocked_task_id || summary.blocked_task_id.trim().length === 0)
+    ) {
+      throw new PendingDecisionProjectionError(
+        `Pending decision summary for node '${summary.node_id}' requires blocked_task_id when blocker_source is 'upstream_decision_node'.`,
+        'missing_decision_context',
+        summary.node_id
+      );
+    }
+    if (summary.blocker_source === 'decision_node' && summary.blocked_task_id !== undefined) {
+      throw new PendingDecisionProjectionError(
+        `Pending decision summary for node '${summary.node_id}' must not include blocked_task_id when blocker_source is 'decision_node'.`,
+        'invalid_blocker_source',
+        summary.node_id
+      );
+    }
+    if (!Array.isArray(summary.declared_options) || summary.declared_options.length === 0) {
+      throw new PendingDecisionProjectionError(
+        `Pending decision summary for node '${summary.node_id}' must declare at least one option.`,
+        'missing_decision_options',
+        summary.node_id
+      );
+    }
+    const seenSlugs = new Set<string>();
+    for (const option of summary.declared_options) {
+      validateDecisionSlug(option.slug, 'pendingDecisions');
+      if (!option.summary.trim()) {
+        throw new PendingDecisionProjectionError(
+          `Pending decision option '${option.slug}' for node '${summary.node_id}' must have a non-empty summary.`,
+          'missing_decision_context',
+          summary.node_id
+        );
+      }
+      if (seenSlugs.has(option.slug)) {
+        throw new PendingDecisionProjectionError(
+          `Pending decision summary for node '${summary.node_id}' contains duplicate option slug '${option.slug}'.`,
+          'missing_decision_options',
+          summary.node_id
+        );
+      }
+      seenSlugs.add(option.slug);
+    }
+    if (!DECISION_DECIDERS.includes(summary.decider)) {
+      throw new PendingDecisionProjectionError(
+        `Pending decision summary for node '${summary.node_id}' has invalid decider '${String(summary.decider)}'.`,
+        'invalid_decider_state',
+        summary.node_id
+      );
+    }
+    if (!DECISION_DECIDER_STATUSES.includes(summary.decider_status)) {
+      throw new PendingDecisionProjectionError(
+        `Pending decision summary for node '${summary.node_id}' has invalid decider_status '${String(summary.decider_status)}'.`,
+        'invalid_decider_state',
+        summary.node_id
+      );
+    }
+    if (summary.decider_status === 'needs_you_active') {
+      if (summary.decider !== 'human') {
+        throw new PendingDecisionProjectionError(
+          `Pending decision summary for node '${summary.node_id}' must use decider 'human' when decider_status is 'needs_you_active'.`,
+          'invalid_decider_state',
+          summary.node_id
+        );
+      }
+      if (!summary.needs_you_id || summary.needs_you_id.trim().length === 0) {
+        throw new PendingDecisionProjectionError(
+          `Pending decision summary for node '${summary.node_id}' requires needs_you_id when decider_status is 'needs_you_active'.`,
+          'missing_needs_you_id',
+          summary.node_id
+        );
+      }
+    } else if (summary.decider_status === 'auto_resolution_pending') {
+      if (summary.decider !== 'planner_or_coordinator') {
+        throw new PendingDecisionProjectionError(
+          `Pending decision summary for node '${summary.node_id}' must use decider 'planner_or_coordinator' when decider_status is 'auto_resolution_pending'.`,
+          'invalid_decider_state',
+          summary.node_id
+        );
+      }
+      if (summary.needs_you_id !== undefined) {
+        throw new PendingDecisionProjectionError(
+          `Pending decision summary for node '${summary.node_id}' must not include needs_you_id when decider_status is 'auto_resolution_pending'.`,
+          'invalid_decider_state',
+          summary.node_id
+        );
+      }
+    } else {
+      throw new PendingDecisionProjectionError(
+        `Pending decision summary for node '${summary.node_id}' cannot have terminal decider_status '${summary.decider_status}'.`,
+        'invalid_decider_state',
+        summary.node_id
+      );
+    }
+    if (seenNodeIds.has(summary.node_id)) {
+      throw new PendingDecisionProjectionError(
+        `Duplicate pending decision entry for node '${summary.node_id}'.`,
+        'duplicate_pending_decision',
+        summary.node_id
+      );
+    }
+    seenNodeIds.add(summary.node_id);
+  }
+  if (summaries.length > 1) {
+    throw new PendingDecisionProjectionError(
+      `Change has multiple active pending decisions (${summaries.map((item) => item.node_id).join(', ')}); at most one active pending decision is allowed per Change.`,
+      'multiple_pending_decisions',
+      summaries[1].node_id
+    );
+  }
+  return [...summaries];
+}
+
+function buildPendingDecisionSummary(
+  decisionNodeId: string,
+  blockerSource: DecisionBlockerSource,
+  blockedTaskId: string | undefined,
+  byId: ReadonlyMap<string, OrgTaskGraphNode>,
+  decisions: ChangeDecisions | null
+): PendingDecisionSummary {
+  const decisionNode = byId.get(decisionNodeId);
+  if (!decisionNode) {
+    throw new PendingDecisionProjectionError(
+      `Decision node '${decisionNodeId}' is missing from task graph.`,
+      'missing_decision_context',
+      decisionNodeId
+    );
+  }
+  const title = (decisionNode.decisionContext?.title ?? decisionNode.title).trim();
+  const question = (decisionNode.decisionContext?.question ?? '').trim();
+  const rawOptions = decisionNode.decisionContext?.options ?? [];
+  if (!title || !question) {
+    throw new PendingDecisionProjectionError(
+      `Decision node '${decisionNodeId}' is missing required title or question context.`,
+      'missing_decision_context',
+      decisionNodeId
+    );
+  }
+  if (rawOptions.length === 0) {
+    throw new PendingDecisionProjectionError(
+      `Decision node '${decisionNodeId}' must declare at least one option in :OPTIONS:.`,
+      'missing_decision_options',
+      decisionNodeId
+    );
+  }
+
+  let declaredOptions: DecisionOption[] = rawOptions.map((slug) => ({
+    slug: validateDecisionSlug(slug, 'decisions.yaml'),
+    summary: slug,
+  }));
+  let decider: DecisionDecider = 'planner_or_coordinator';
+  let deciderStatus: DecisionDeciderStatus = 'auto_resolution_pending';
+  let needsYouId: string | undefined;
+
+  const pending = decisions?.pending;
+  if (pending !== undefined) {
+    if (pending.node_id !== undefined && pending.node_id !== decisionNodeId) {
+      throw new PendingDecisionProjectionError(
+        `Active decisions.yaml pending node '${pending.node_id}' does not match blocking decision node '${decisionNodeId}'.`,
+        'decision_record_mismatch',
+        decisionNodeId
+      );
+    }
+    const matchesPending =
+      pending.node_id === decisionNodeId ||
+      (pending.node_id === undefined && pending.question === question);
+    if (!matchesPending) {
+      throw new PendingDecisionProjectionError(
+        `Active decisions.yaml pending record does not match blocking decision node '${decisionNodeId}'.`,
+        'decision_record_mismatch',
+        decisionNodeId
+      );
+    }
+    const recordSlugs = pending.options.map((option) => option.slug);
+    const nodeSlugs = declaredOptions.map((option) => option.slug);
+    if (
+      recordSlugs.length !== nodeSlugs.length ||
+      recordSlugs.some((slug, index) => slug !== nodeSlugs[index])
+    ) {
+      throw new PendingDecisionProjectionError(
+        `Declared options for decision node '${decisionNodeId}' do not match decisions.yaml pending options.`,
+        'decision_record_mismatch',
+        decisionNodeId
+      );
+    }
+    declaredOptions = pending.options.map((option) => ({
+      slug: option.slug,
+      summary: option.summary,
+    }));
+    decider = pending.decider;
+    deciderStatus = pending.decider_status;
+    needsYouId = pending.needs_you_id;
+  }
+
+  const summary: PendingDecisionSummary = {
+    node_id: decisionNodeId,
+    title,
+    question,
+    declared_options: declaredOptions,
+    blocker_source: blockerSource,
+    ...(blockerSource === 'upstream_decision_node' ? { blocked_task_id: blockedTaskId } : {}),
+    decider,
+    decider_status: deciderStatus,
+    ...(needsYouId !== undefined ? { needs_you_id: needsYouId } : {}),
+  };
+  return validatePendingDecisionSummaries([summary])[0];
+}
+
+export function projectPendingDecisions(
+  graph: OrgTaskGraph,
+  runnable: OrgTaskRunnableResult,
+  decisions: ChangeDecisions | null
+): PendingDecisionProjection {
+  const byId = new Map(graph.nodes.map((node) => [node.id, node]));
+  const byBlockedTaskId = new Map<string, PendingDecisionSummary[]>();
+  const directByDecisionId = new Map<string, PendingDecisionSummary>();
+  const firstUpstreamByDecisionId = new Map<string, PendingDecisionSummary>();
+  const activeDecisionIds = new Set<string>();
+
+  for (const candidate of runnable.blocked) {
+    const isDirect = candidate.kind === 'decision' && candidate.state === 'WAITING';
+    const upstreamDecisionIds = [
+      ...new Set(
+        candidate.blockedBy
+          .filter((blocker) => blocker.reason === 'decision_pending')
+          .map((blocker) => blocker.dependencyId)
+      ),
+    ];
+    if (!isDirect && upstreamDecisionIds.length === 0) continue;
+
+    const candidateSummaries: PendingDecisionSummary[] = [];
+    if (isDirect) {
+      const summary = buildPendingDecisionSummary(
+        candidate.orgId,
+        'decision_node',
+        undefined,
+        byId,
+        decisions
+      );
+      activeDecisionIds.add(candidate.orgId);
+      directByDecisionId.set(candidate.orgId, summary);
+      candidateSummaries.push(summary);
+    }
+    for (const decisionNodeId of upstreamDecisionIds) {
+      const summary = buildPendingDecisionSummary(
+        decisionNodeId,
+        'upstream_decision_node',
+        candidate.orgId,
+        byId,
+        decisions
+      );
+      activeDecisionIds.add(decisionNodeId);
+      if (!firstUpstreamByDecisionId.has(decisionNodeId)) {
+        firstUpstreamByDecisionId.set(decisionNodeId, summary);
+      }
+      candidateSummaries.push(summary);
+    }
+    byBlockedTaskId.set(candidate.orgId, validatePendingDecisionSummaries(candidateSummaries));
+  }
+
+  if (activeDecisionIds.size === 0) {
+    return { pendingDecisions: [], byBlockedTaskId };
+  }
+  if (activeDecisionIds.size > 1) {
+    const ids = [...activeDecisionIds];
+    throw new PendingDecisionProjectionError(
+      `Change has multiple active pending decision nodes (${ids.join(', ')}); at most one active pending decision is allowed per Change.`,
+      'multiple_pending_decisions',
+      ids[1]
+    );
+  }
+  const [singleDecisionId] = activeDecisionIds;
+  const topLevel =
+    directByDecisionId.get(singleDecisionId) ?? firstUpstreamByDecisionId.get(singleDecisionId)!;
+  return {
+    pendingDecisions: validatePendingDecisionSummaries([topLevel]),
+    byBlockedTaskId,
+  };
 }
 
 /**

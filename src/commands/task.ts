@@ -11,7 +11,7 @@ import {
 import { readChangeMetadata, resolveSchemaForChange } from '../utils/change-metadata.js';
 import { resolveSchemaArtifactFormat } from '../utils/change-utils.js';
 import { readOrgTaskProgress, readOrgTasksReadiness } from '../utils/task-progress.js';
-import { validateDecisionSlug } from '../core/change-decisions.js';
+import { readChangeDecisions, validateDecisionSlug } from '../core/change-decisions.js';
 import {
   DEFAULT_CHANGE_TASK_MODEL,
   type ChangeTaskModel,
@@ -19,11 +19,13 @@ import {
 import {
   groupOrgTaskWaves,
   loadProjectedOrgTaskGraph,
+  projectPendingDecisions,
   selectRunnableOrgTasks,
   type OrgTaskBlockedDownstreamEntry,
   type OrgTaskNewlyReadyEntry,
   type OrgTaskRunnableResult,
   type OrgTaskWave,
+  type PendingDecisionSummary,
 } from '../core/org-task-graph.js';
 
 import {
@@ -2258,6 +2260,8 @@ export async function taskCommand(
       };
     };
     const rawRunnable = selectRunnableOrgTasks(loaded.graph);
+    const decisions = readChangeDecisions(context.changeDir);
+    const pendingProjection = projectPendingDecisions(loaded.graph, rawRunnable, decisions);
     const sanitizeDeep = (value: unknown): unknown => {
       if (options.identityIds) return value;
       if (typeof value === 'string') return sanitizeText(value);
@@ -2272,12 +2276,21 @@ export async function taskCommand(
       }
       return value;
     };
-    const runnable = sanitizeDeep({
-      ...rawRunnable,
-      startable: rawRunnable.startable.map(decorateCandidate),
-      resumable: rawRunnable.resumable.map(decorateCandidate),
-      blocked: rawRunnable.blocked.map(decorateCandidate),
-    });
+    const runnable = {
+      ...(sanitizeDeep({
+        ...rawRunnable,
+        startable: rawRunnable.startable.map(decorateCandidate),
+        resumable: rawRunnable.resumable.map(decorateCandidate),
+        blocked: rawRunnable.blocked.map(decorateCandidate),
+      }) as Record<string, unknown>),
+      blocked: rawRunnable.blocked.map((candidate) => {
+        const sanitized = sanitizeDeep(decorateCandidate(candidate)) as Record<string, unknown>;
+        const candidatePending = pendingProjection.byBlockedTaskId.get(candidate.orgId);
+        return candidatePending && candidatePending.length > 0
+          ? { ...sanitized, pendingDecisions: candidatePending }
+          : sanitized;
+      }),
+    };
     const rawWaves = options.waves ? groupOrgTaskWaves(rawRunnable) : undefined;
     const waves = rawWaves
       ? rawWaves.map((wave) => ({
@@ -2291,6 +2304,9 @@ export async function taskCommand(
           {
             change: context.change,
             runnable,
+            ...(pendingProjection.pendingDecisions.length > 0
+              ? { pendingDecisions: pendingProjection.pendingDecisions }
+              : {}),
             ...(waves ? { waves } : {}),
             ...graphWarnings,
             ...rootOutput,
@@ -2310,6 +2326,12 @@ export async function taskCommand(
         })),
       };
       console.log(describeOrgTaskRunnable(textRunnable, refs));
+      for (const summary of pendingProjection.pendingDecisions as readonly PendingDecisionSummary[]) {
+        const queueSuffix = summary.needs_you_id ? ` needs_you_id=${summary.needs_you_id}` : '';
+        console.log(
+          `Pending decision: ${summary.node_id} (${summary.title}) [${summary.blocker_source}, decider=${summary.decider}, status=${summary.decider_status}${queueSuffix}]`
+        );
+      }
       if (rawWaves) console.log(describeOrgTaskWaves(rawWaves, refs));
       if (rawRunnable.state === 'runnable') console.log(CLAIM_SCOPE_NEXT_HINT);
     }

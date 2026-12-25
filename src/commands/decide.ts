@@ -3,6 +3,7 @@ import {
   readChangeDecisions,
   resolveChangeDecision,
   suspendChangeDecision,
+  type DecisionDecider,
   type DecisionOption,
 } from '../core/change-decisions.js';
 import { getChangeDir, type PlanningHome } from '../core/planning-home.js';
@@ -23,6 +24,8 @@ export interface DecideOptions {
   reason?: string;
   resumeState?: string;
   option?: string[];
+  decider?: string;
+  needsYouId?: string;
   json?: boolean;
   store?: string;
   cwd?: string;
@@ -136,6 +139,8 @@ export async function decideCommand(
     const result = resolveChangeDecision(changeDir, {
       slug,
       reason: options.reason ?? '',
+      ...(options.decider !== undefined ? { decider: options.decider as DecisionDecider } : {}),
+      ...(options.needsYouId !== undefined ? { needsYouId: options.needsYouId } : {}),
     });
     const { next } = resolveChangeNextHint(root.path, changeName, planningHome, storeId);
 

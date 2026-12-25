@@ -296,13 +296,14 @@ export function queryAuthorization(
 
   let sawAction = false;
   let expired = false;
+  let invalid = false;
   for (const policy of policies) {
     if (policy.action !== query.action) continue;
     sawAction = true;
     if (policy.resource !== query.resource) continue;
     if (!policy.scopes.includes(query.scope) || !policy.principals.includes(query.principal)) continue;
     if (!ISO_TIMESTAMP_REGEX.test(policy.expiresAt) || Number.isNaN(Date.parse(policy.expiresAt)) || !nonEmpty(policy.reference)) {
-      expired = true;
+      invalid = true;
       continue;
     }
     if (Date.parse(policy.expiresAt) <= Date.now()) {
@@ -322,7 +323,11 @@ export function queryAuthorization(
     status: 'authorization_missing',
     ...identifiers,
     arbiter: query.arbiter,
-    ...(sawAction && expired ? { reason: 'authorization_expired' as const } : { reason: 'coverage_mismatch' as const }),
+    ...(sawAction && invalid
+      ? { reason: 'authorization_invalid' as const }
+      : sawAction && expired
+        ? { reason: 'authorization_expired' as const }
+        : { reason: 'coverage_mismatch' as const }),
   };
 }
 
@@ -456,21 +461,22 @@ function summarizeVerification(input: ResearchAcceptanceInput, graph: ReturnType
   if (graph.valid === false) missingFields.add('research.validity');
   if (conclusion?.type !== 'CONC') missingFields.add('verification.support_chain');
 
+  const experimentId = conclusion?.properties.FROM?.split(',').map((value) => value.trim().toLowerCase()).find(
+    (candidate) => graph.entities.get(candidate)?.type === 'EXP'
+  );
+  const experiment = experimentId === undefined ? undefined : graph.entities.get(experimentId);
   const judgments = [...graph.entities.values()].filter(
     (record) =>
       record.type === 'JUDGMENT' &&
       record.properties.TARGET?.toLowerCase() === normalizedId &&
       record.properties.VERDICT === 'support' &&
       nonEmpty(record.properties.JUDGE_ID) &&
-      record.properties.JUDGE_ID !== conclusion?.properties.AUTHOR_ID
+      record.properties.JUDGE_ID !== conclusion?.properties.AUTHOR_ID &&
+      record.properties.JUDGE_ID !== experiment?.properties.AUTHOR_ID
   );
   const independentJudgment = judgments.length > 0;
   if (!independentJudgment) missingFields.add('verification.independent_judgment');
 
-  const experimentId = conclusion?.properties.FROM?.split(',').map((value) => value.trim().toLowerCase()).find(
-    (candidate) => graph.entities.get(candidate)?.type === 'EXP'
-  );
-  const experiment = experimentId === undefined ? undefined : graph.entities.get(experimentId);
   const completedExperiment = Boolean(
     experimentId &&
     experiment?.properties.STATE === 'completed' &&

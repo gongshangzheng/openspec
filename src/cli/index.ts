@@ -550,6 +550,8 @@ const decideCmd = program
     'Semantic option in <slug>:<summary> form (repeatable, with --pending)',
     (value: string, previous: string[] = []) => [...previous, value]
   )
+  .option('--decider <role>', 'Decider role recording resolution (planner_or_coordinator or human)')
+  .option('--needs-you-id <id>', 'Needs you item identifier for escalated decision replay')
   .option('--json', 'Output as JSON')
   .option('--store <id>', STORE_OPTION_DESCRIPTION)
   .action(
@@ -562,6 +564,8 @@ const decideCmd = program
         reason?: string;
         resumeState?: string;
         option?: string[];
+        decider?: string;
+        needsYouId?: string;
         json?: boolean;
         store?: string;
         cwd?: string;

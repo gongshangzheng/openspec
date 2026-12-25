@@ -384,6 +384,11 @@ function readPendingDecision(changeDir: string): PendingDecision | undefined {
   if (!root) {
     throw new Error(`Invalid decisions file ${decisionsPath}: root value must be a YAML mapping.`);
   }
+  if (root.format_version !== 2) {
+    throw new Error(
+      `Invalid decisions file ${decisionsPath}: format_version must be 2 (got ${String(root.format_version)}).`
+    );
+  }
   if (root.pending === null || root.pending === undefined) {
     return undefined;
   }

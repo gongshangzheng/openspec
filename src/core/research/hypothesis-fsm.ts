@@ -216,7 +216,9 @@ function requireIndependentJudgment(
     (record) =>
       record.type === 'JUDGMENT' &&
       record.properties.TARGET === hypothesis.uuid &&
-      record.properties.EVIDENCE === experiment.uuid &&
+      record.properties.EVIDENCE?.split(',').some(
+        (evidenceId) => evidenceId.trim().toLowerCase() === experiment.uuid.toLowerCase()
+      ) === true &&
       record.properties.VERDICT === requiredVerdict
   );
   if (matchingJudgment === undefined) {

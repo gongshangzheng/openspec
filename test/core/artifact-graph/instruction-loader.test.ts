@@ -831,12 +831,15 @@ rules:
       fs.writeFileSync(
         path.join(changeDir, 'decisions.yaml'),
         [
+          'format_version: 2',
           'pending:',
           '  id: 7a1c4d2e-1111-4222-8333-944455566677',
           // Quoted: a bare trailing "?" would start a YAML explicit key.
           '  question: "Which schema family should the redesign target?"',
           '  reason: The proposal leaves the schema choice open',
           '  resume_state: Proposed',
+          '  decider: planner_or_coordinator',
+          '  decider_status: auto_resolution_pending',
           '  options:',
           '    - slug: spec-driven-org',
           '      summary: Stay on the Org schema',
@@ -893,7 +896,7 @@ rules:
       // File present but no pending entry (only history).
       fs.writeFileSync(
         path.join(changeDir, 'decisions.yaml'),
-        'pending: null\nhistory:\n  - question: Old question\n    selected_slug: old-choice\n'
+        'format_version: 2\npending: null\nhistory:\n  - outcome: decided\n    question: Old question\n    selected_slug: old-choice\n'
       );
       expect(load().pendingDecision).toBeUndefined();
       const status = formatChangeStatus(load());
@@ -907,8 +910,18 @@ rules:
       expect(() => load()).toThrow();
 
       // Malformed pending entry without a question must fail loudly.
-      fs.writeFileSync(path.join(changeDir, 'decisions.yaml'), 'pending:\n  reason: missing question\n');
+      fs.writeFileSync(
+        path.join(changeDir, 'decisions.yaml'),
+        'format_version: 2\npending:\n  reason: missing question\n'
+      );
       expect(() => load()).toThrow(/pending must be a mapping with a non-empty question string/);
+
+      // Legacy decisions.yaml without format_version: 2 must fail loudly.
+      fs.writeFileSync(
+        path.join(changeDir, 'decisions.yaml'),
+        'pending:\n  question: Missing version\n  options: []\n'
+      );
+      expect(() => load()).toThrow(/format_version must be 2/);
 
       // A symlink escaping the change directory must be rejected.
       const outsideFile = path.join(tempDir, 'outside-decisions.yaml');

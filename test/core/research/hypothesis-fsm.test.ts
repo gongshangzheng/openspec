@@ -137,6 +137,13 @@ describe('HYP independent settlement', () => {
     }
   });
 
+  it('accepts the judged experiment inside a comma-separated evidence list', () => {
+    const machine = new HypothesisStateMachine(records('testing').HYP);
+    const input = testingInput('completed');
+    input.judgments[0]!.properties.EVIDENCE = `${EXP_ID.toUpperCase()},related-experiment`;
+    expect(machine.apply('confirm', input).dependencyId).toBe(JUDGMENT_ID);
+  });
+
   it('rejects settlement without a completed experiment or an independent judgment', () => {
     for (const experimentState of ['planned', 'running', 'aborted', 'archived'] as const) {
       for (const event of ['confirm', 'refute'] as const) {

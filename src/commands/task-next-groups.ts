@@ -10,6 +10,13 @@ import {
 import { DEFAULT_CHANGE_TASK_MODEL } from '../core/change-metadata/schema.js';
 import { isNodeErrorCode } from '../core/file-state.js';
 import { FileSystemUtils } from '../utils/file-system.js';
+import { readChangeDecisions } from '../core/change-decisions.js';
+import {
+  projectOrgTaskGraph,
+  projectPendingDecisions,
+  selectRunnableOrgTasks,
+  type PendingDecisionSummary,
+} from '../core/org-task-graph.js';
 import { parseOrgTasksDocument, type OrgTasksDocument } from '../core/parsers/org-tasks.js';
 import { resolveRootForCommand, toRootOutput } from '../core/root-selection.js';
 import { getAvailableChanges } from './workflow/shared.js';
@@ -18,11 +25,15 @@ import { selectTaskNextCandidates } from './task-next-candidates.js';
 export interface VisibleTaskNextChange {
   doc: OrgTasksDocument;
   visibleTaskIds: ReadonlySet<string>;
+  pendingDecisions?: PendingDecisionSummary[];
 }
 
 interface TaskNextGroup {
   change: string;
   tasks: ReturnType<typeof selectTaskNextCandidates>;
+  state?: 'blocked';
+  reason?: 'decision_pending';
+  pendingDecisions?: PendingDecisionSummary[];
 }
 
 export async function selectTaskNextGroups(
@@ -39,11 +50,27 @@ export async function selectTaskNextGroups(
       (id) => resolveDependency(snapshot, id).kind === 'satisfied'
     );
     let tasks: TaskNextGroup['tasks'] = [];
+    let pendingDecisions: PendingDecisionSummary[] | undefined;
     if (eligible) {
-      const { doc, visibleTaskIds } = await loadChange(entry);
+      const { doc, visibleTaskIds, pendingDecisions: loadedPending } = await loadChange(entry);
       tasks = selectTaskNextCandidates(doc, visibleTaskIds);
+      if (loadedPending && loadedPending.length > 0) {
+        pendingDecisions = loadedPending;
+      }
     }
-    if (requestedChanges !== undefined || tasks.length > 0) groups.push({ change, tasks });
+    if (requestedChanges !== undefined || tasks.length > 0 || pendingDecisions !== undefined) {
+      groups.push({
+        change,
+        tasks,
+        ...(pendingDecisions !== undefined
+          ? {
+              state: 'blocked' as const,
+              reason: 'decision_pending' as const,
+              pendingDecisions,
+            }
+          : {}),
+      });
+    }
   }
   return groups;
 }
@@ -91,18 +118,51 @@ export async function taskNextGroupsCommand(
     const doc = parseOrgTasksDocument(await fs.readFile(sourcePath, 'utf8'), sourcePath, {
       expectedTaskModel: metadata.task_model ?? DEFAULT_CHANGE_TASK_MODEL,
     });
-    return { doc, visibleTaskIds: new Set(doc.tasks.map(({ task }) => task.id)) };
+    const graph = projectOrgTaskGraph(doc);
+    const runnable = selectRunnableOrgTasks(graph);
+    const decisions = readChangeDecisions(changeDir);
+    const pendingDecisions = projectPendingDecisions(graph, runnable, decisions).pendingDecisions;
+    return {
+      doc,
+      visibleTaskIds: new Set(doc.tasks.map(({ task }) => task.id)),
+      ...(pendingDecisions.length > 0 ? { pendingDecisions } : {}),
+    };
   }, requestedChanges);
   if (options.json) {
-    console.log(JSON.stringify({ groups, root: toRootOutput(root) }, null, 2));
+    const singlePending =
+      requestedChanges?.length === 1 && groups[0]?.pendingDecisions?.length
+        ? groups[0].pendingDecisions
+        : undefined;
+    console.log(
+      JSON.stringify(
+        {
+          ...(singlePending
+            ? {
+                state: 'blocked',
+                reason: 'decision_pending',
+                pendingDecisions: singlePending,
+              }
+            : {}),
+          groups,
+          root: toRootOutput(root),
+        },
+        null,
+        2
+      )
+    );
     return;
   }
-  const blocks = groups.map(({ change, tasks }) => {
+  const blocks = groups.map(({ change, tasks, pendingDecisions }) => {
     const width = Math.max(4, ...tasks.map(({ task }) => task.length));
+    const pendingLines = (pendingDecisions ?? []).map((summary) => {
+      const queueSuffix = summary.needs_you_id ? ` needs_you_id=${summary.needs_you_id}` : '';
+      return `Pending decision: ${summary.node_id} (${summary.title}) [${summary.blocker_source}, decider=${summary.decider}, status=${summary.decider_status}${queueSuffix}]`;
+    });
     return [
       `CHANGE ${change}`,
       `${'TASK'.padEnd(width)}  TITLE`,
       ...(tasks.length ? tasks.map(({ task, title }) => `${task.padEnd(width)}  ${title}`) : ['No startable tasks']),
+      ...pendingLines,
     ].join('\n');
   });
   console.log(blocks.length ? blocks.join('\n\n') : 'No startable tasks');

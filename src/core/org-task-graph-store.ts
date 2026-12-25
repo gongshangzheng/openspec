@@ -30,16 +30,20 @@ import { buildOrgTaskDependencyDeclarations } from './org-task-dependencies.js';
 import {
   ORG_TASK_MODEL_LEAF_V1,
   ORG_TASK_STATES,
+  ORG_WORKFLOW_NODE_KINDS,
   parseOrgTasksDocument,
   type OrgTaskModel,
   type OrgTaskState,
   type OrgTasksDocument,
+  type OrgWorkflowNodeKind,
 } from './parsers/org-tasks.js';
 
 const fs = nodeFs.promises;
 
 export const ORG_TASK_GRAPH_FILENAME = 'task-graph.json';
-export const ORG_TASK_GRAPH_FORMAT_VERSION = 2 as const;
+export const ORG_TASK_GRAPH_FORMAT_VERSION = 3 as const;
+
+const VALID_WORKFLOW_NODE_KINDS = new Set<OrgWorkflowNodeKind>(ORG_WORKFLOW_NODE_KINDS);
 
 const TRANSIENT_RENAME_DELAYS_MS = [15, 30, 60, 120] as const;
 
@@ -101,6 +105,12 @@ export interface PersistedOrgTaskDeliveryState {
   evidence?: PersistedOrgTaskEvidenceSummary;
 }
 
+export interface PersistedOrgTaskDecisionContext {
+  title: string;
+  question: string;
+  options: string[];
+}
+
 export interface PersistedOrgTaskNode {
   taskId: string;
   position: string;
@@ -108,6 +118,8 @@ export interface PersistedOrgTaskNode {
   state: OrgTaskState;
   materializedState: OrgTaskState;
   role: OrgTaskExecutionRole;
+  kind?: OrgWorkflowNodeKind;
+  decisionContext?: PersistedOrgTaskDecisionContext;
   parentId?: string;
   ancestorIds: string[];
   childIds: string[];
@@ -276,6 +288,16 @@ function toPersistedNode(node: OrgTaskExecutionNode): PersistedOrgTaskNode {
     state: node.state,
     materializedState: node.materializedState,
     role: node.role,
+    ...(node.kind !== undefined ? { kind: node.kind } : {}),
+    ...(node.decisionContext !== undefined
+      ? {
+          decisionContext: {
+            title: node.decisionContext.title,
+            question: node.decisionContext.question,
+            options: [...node.decisionContext.options],
+          },
+        }
+      : {}),
     ...(node.parentId !== undefined ? { parentId: node.parentId } : {}),
     ancestorIds: [...node.ancestorIds],
     childIds: [...node.childIds],
@@ -505,6 +527,15 @@ function validateDeliveryState(value: unknown): value is PersistedOrgTaskDeliver
   return true;
 }
 
+function validateDecisionContext(value: unknown): value is PersistedOrgTaskDecisionContext {
+  if (!isPlainRecord(value)) return false;
+  return (
+    isNonEmptyString(value.title) &&
+    typeof value.question === 'string' &&
+    isStringArray(value.options)
+  );
+}
+
 function validatePersistedNode(value: unknown): value is PersistedOrgTaskNode {
   if (!isPlainRecord(value)) return false;
   if (
@@ -517,6 +548,10 @@ function validatePersistedNode(value: unknown): value is PersistedOrgTaskNode {
     !VALID_TASK_STATES.has(value.materializedState as OrgTaskState) ||
     typeof value.role !== 'string' ||
     !VALID_ROLES.has(value.role as OrgTaskExecutionRole) ||
+    (value.kind !== undefined &&
+      (typeof value.kind !== 'string' ||
+        !VALID_WORKFLOW_NODE_KINDS.has(value.kind as OrgWorkflowNodeKind))) ||
+    (value.decisionContext !== undefined && !validateDecisionContext(value.decisionContext)) ||
     (value.parentId !== undefined && !isNonEmptyString(value.parentId)) ||
     !isNonEmptyStringArray(value.ancestorIds) ||
     !isNonEmptyStringArray(value.childIds) ||
