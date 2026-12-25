@@ -88,7 +88,7 @@ describe('legacy command groups are removed', () => {
     const result = await runCLI(['update'], { cwd: tempDir, env });
 
     expect(result.exitCode).toBe(1);
-    expect(result.stderr).toContain('No OpenSpec directory found');
+    expect(result.stderr).toContain('No torcho-spec directory found');
     expect(result.stderr).not.toContain('workspace');
   });
 
@@ -117,10 +117,14 @@ describe('legacy command groups are removed', () => {
     const initiativeBefore = snapshotDirectory(path.join(storeRoot, 'initiatives'));
     const viewBefore = snapshotDirectory(path.join(projectDir, '.openspec-workspace'));
 
-    expect((await runCLI(['store', 'list', '--json'], { cwd: projectDir, env })).exitCode).toBe(0);
-    expect((await runCLI(['store', 'doctor', '--json'], { cwd: projectDir, env })).exitCode).toBe(0);
     expect(
-      (await runCLI(['store', 'remove', 'other-context', '--yes', '--json'], {
+      (await runCLI(['change', 'list', '--store', 'team-context', '--json'], {
+        cwd: projectDir,
+        env,
+      })).exitCode
+    ).toBe(0);
+    expect(
+      (await runCLI(['doctor', '--store', 'team-context', '--json'], {
         cwd: projectDir,
         env,
       })).exitCode
@@ -148,7 +152,7 @@ describe('legacy command groups are removed', () => {
   it('tolerates legacy initiative metadata without re-emitting it', async () => {
     const projectDir = path.join(tempDir, 'legacy-project');
     createHealthyOpenSpecRoot(projectDir);
-    const changeDir = path.join(projectDir, 'openspec', 'changes', 'legacy-change');
+    const changeDir = path.join(projectDir, 'tspec', 'changes', 'legacy-change');
     fs.mkdirSync(changeDir, { recursive: true });
     fs.writeFileSync(
       path.join(changeDir, '.openspec.yaml'),
@@ -172,7 +176,7 @@ describe('legacy command groups are removed', () => {
     const projectDir = path.join(tempDir, 'view-project');
     createHealthyOpenSpecRoot(projectDir);
     writeWorkspaceViewFixture(projectDir);
-    const changeDir = path.join(projectDir, 'openspec', 'changes', 'mode-check');
+    const changeDir = path.join(projectDir, 'tspec', 'changes', 'mode-check');
     fs.mkdirSync(changeDir, { recursive: true });
     fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven\n');
 

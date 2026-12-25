@@ -17,20 +17,20 @@ import { cleanupTempPath } from '../helpers/temp-cleanup.js';
 const TIMEOUT_MS = 180_000;
 
 // B-only content, so a command that silently used A cannot produce B's output.
-const B_ONLY_SPEC = `# billing
+const B_ONLY_SPEC = `#+TITLE: billing
 
-## Purpose
+* Purpose
 
 Billing rules only the B root declares.
 
-## Requirements
+* Requirements
 
-### Requirement: Billing is charged
+** Requirement: Billing is charged
 The system SHALL charge for usage.
 
-#### Scenario: Charge on use
-- **WHEN** usage is recorded
-- **THEN** a charge is created
+*** Scenario: Charge on use
+- *WHEN* usage is recorded
+- *THEN* a charge is created
 `;
 
 /** Durations are wall-clock noise, not root selection. */
@@ -74,8 +74,8 @@ describe('openspec -C on every root-scoped command', () => {
       { cwd: b, env }
     );
     expect(schema.exitCode, schema.stdout + schema.stderr).toBe(0);
-    await fs.mkdir(path.join(b, 'openspec', 'specs', 'billing'), { recursive: true });
-    await fs.writeFile(path.join(b, 'openspec', 'specs', 'billing', 'spec.md'), B_ONLY_SPEC);
+    await fs.mkdir(path.join(b, 'tspec', 'specs', 'billing'), { recursive: true });
+    await fs.writeFile(path.join(b, 'tspec', 'specs', 'billing', 'spec.org'), B_ONLY_SPEC);
 
     fixture = { temp, a, b, env, aSnapshot: snapshotDirectory(a) };
   }, TIMEOUT_MS);
@@ -89,15 +89,14 @@ describe('openspec -C on every root-scoped command', () => {
     // `beta` exists only in B, `b-only`/`billing` only in B: a command that
     // ignored `-C` would answer from A and differ from the in-B run.
     const cases: Array<{ name: string; args: string[] }> = [
-      { name: 'list', args: ['list', '--json'] },
-      { name: 'view', args: ['view'] },
-      { name: 'validate', args: ['validate', '--changes', '--json'] },
-      { name: 'show', args: ['show', 'beta', '--json'] },
+      { name: 'change list', args: ['change', 'list', '--json'] },
+      { name: 'spec list', args: ['spec', 'list', '--json'] },
+      { name: 'change validate', args: ['change', 'validate', '--all', '--json'] },
+      { name: 'change show', args: ['change', 'show', 'beta', '--json'] },
       { name: 'sync', args: ['sync', 'beta', '--json'] },
       { name: 'schemas', args: ['schemas', '--json'] },
       { name: 'status', args: ['status', '--change', 'beta', '--json'] },
       { name: 'instructions', args: ['instructions', 'proposal', '--change', 'beta', '--json'] },
-      { name: 'context', args: ['context', '--json'] },
       { name: 'doctor', args: ['doctor', '--json'] },
     ];
 
@@ -122,7 +121,7 @@ describe('openspec -C on every root-scoped command', () => {
 
   it('treats --cwd exactly like -C', async () => {
     const { a, b, env } = fixture;
-    for (const args of [['list', '--changes', '--json'], ['context', '--json'], ['doctor', '--json']]) {
+    for (const args of [['change', 'list', '--json'], ['status', '--change', 'beta', '--json'], ['doctor', '--json']]) {
       const short = await runCLI([...args, '-C', b], { cwd: a, env });
       const long = await runCLI([...args, '--cwd', b], { cwd: a, env });
       expect(long.exitCode, `${args.join(' ')} exit`).toBe(short.exitCode);
@@ -138,19 +137,19 @@ describe('openspec -C on every root-scoped command', () => {
     expect(created.exitCode, created.stdout + created.stderr).toBe(0);
     const createdPayload = JSON.parse(created.stdout);
     expect(createdPayload.root).toMatchObject({ path: await fs.realpath(b), source: 'nearest' });
-    expect(createdPayload.change.path).toBe(path.join(await fs.realpath(b), 'openspec', 'changes', 'gamma'));
-    await expect(fs.access(path.join(b, 'openspec', 'changes', 'gamma'))).resolves.toBeUndefined();
-    await expect(fs.access(path.join(a, 'openspec', 'changes', 'gamma'))).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(createdPayload.change.path).toBe(path.join(await fs.realpath(b), 'tspec', 'changes', 'gamma'));
+    await expect(fs.access(path.join(b, 'tspec', 'changes', 'gamma'))).resolves.toBeUndefined();
+    await expect(fs.access(path.join(a, 'tspec', 'changes', 'gamma'))).rejects.toMatchObject({ code: 'ENOENT' });
 
     const archived = await runCLI(['archive', 'beta', '--yes', '--no-validate', '--json', '-C', b], { cwd: a, env });
     expect(archived.exitCode, archived.stdout + archived.stderr).toBe(0);
     const archivedPayload = JSON.parse(archived.stdout);
     expect(archivedPayload.archive.change).toBe('beta');
     expect(archivedPayload.root.path).toBe(await fs.realpath(b));
-    const archivedDirs = await fs.readdir(path.join(b, 'openspec', 'changes', 'archive'));
+    const archivedDirs = await fs.readdir(path.join(b, 'tspec', 'changes', 'archive'));
     expect(archivedDirs.some((entry) => entry.endsWith('-beta'))).toBe(true);
-    await expect(fs.access(path.join(a, 'openspec', 'changes', 'beta'))).rejects.toMatchObject({ code: 'ENOENT' });
-    expect(await fs.readdir(path.join(a, 'openspec', 'changes'))).toEqual(['alpha', 'archive']);
+    await expect(fs.access(path.join(a, 'tspec', 'changes', 'beta'))).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(await fs.readdir(path.join(a, 'tspec', 'changes'))).toEqual(['alpha', 'archive']);
 
     expect(snapshotDirectory(a)).toEqual(fixture.aSnapshot);
   }, TIMEOUT_MS);
@@ -164,13 +163,13 @@ describe('openspec -C on every root-scoped command', () => {
     await fs.mkdir(empty);
 
     for (const bad of [missing, file]) {
-      const human = await runCLI(['list', '-C', bad], { cwd: a, env });
-      expect(human.exitCode, `list -C ${bad}`).not.toBe(0);
+      const human = await runCLI(['change', 'list', '-C', bad], { cwd: a, env });
+      expect(human.exitCode, `change list -C ${bad}`).not.toBe(0);
       expect(human.stdout).toBe('');
       expect(human.stderr).toContain(bad);
       expect(human.stderr).toContain('-C <existing-directory>');
 
-      const json = await runCLI(['list', '--json', '--cwd', bad], { cwd: a, env });
+      const json = await runCLI(['change', 'list', '--json', '--cwd', bad], { cwd: a, env });
       expect(json.exitCode).not.toBe(0);
       const payload = JSON.parse(json.stdout);
       // One parseable document on stdout: the rejection happens while the
@@ -181,12 +180,12 @@ describe('openspec -C on every root-scoped command', () => {
     }
 
     // A file is rejected before the file itself can be read as a root.
-    const viaShow = await runCLI(['show', 'beta', '-C', file], { cwd: a, env });
+    const viaShow = await runCLI(['change', 'show', 'beta', '-C', file], { cwd: a, env });
     expect(viaShow.exitCode).not.toBe(0);
     expect(viaShow.stdout).toBe('');
 
     // `-C` never becomes an implicit root, on any command.
-    const list = await runCLI(['list', '--json', '-C', empty], { cwd: a, env });
+    const list = await runCLI(['change', 'list', '--json', '-C', empty], { cwd: a, env });
     expect(list.exitCode).not.toBe(0);
     const listPayload = JSON.parse(list.stdout);
     expect(listPayload.changes).toEqual([]);
@@ -213,21 +212,36 @@ describe('openspec -C on every root-scoped command', () => {
     expect(snapshotDirectory(b).size).toBeGreaterThan(0);
   }, TIMEOUT_MS);
 
-  it('publishes -C in completions only for commands that accept it', async () => {
+  it('declares -C in discovery metadata only for commands that accept it', async () => {
     const { a, env } = fixture;
-    const generated = await runCLI(['completion', 'generate', 'zsh'], { cwd: a, env });
-    expect(generated.exitCode, generated.stderr).toBe(0);
-    const section = (commandPath: string): string => {
-      const name = `_openspec_${commandPath.replace(/ /gu, '_')}`;
-      const start = generated.stdout.indexOf(`\n${name}() {`);
-      expect(start, `${commandPath} completion function`).toBeGreaterThanOrEqual(0);
-      return generated.stdout.slice(start, generated.stdout.indexOf('\n}\n', start));
+    const discovery = await runCLI(['--help', '--json'], { cwd: a, env });
+    expect(discovery.exitCode, discovery.stderr).toBe(0);
+    const commands = (
+      JSON.parse(discovery.stdout) as { commands: Array<{ path: string[]; options: Array<{ flags: string }> }> }
+    ).commands;
+    const hasCwd = (commandPath: string): boolean => {
+      const entry = commands.find((candidate) => candidate.path.join(' ') === commandPath);
+      expect(entry, `${commandPath} discovery entry`).toBeDefined();
+      return entry!.options.some((option) => option.flags.includes('-C, --cwd'));
     };
-    for (const commandPath of ['list', 'show', 'status', 'instructions', 'validate', 'sync', 'archive', 'schemas', 'change new', 'view', 'context', 'doctor']) {
-      expect(section(commandPath), `${commandPath} completion`).toContain("'(-C --cwd)'{-C,--cwd}");
+    for (const commandPath of [
+      'change list',
+      'change show',
+      'change new',
+      'change validate',
+      'spec list',
+      'spec show',
+      'status',
+      'instructions',
+      'sync',
+      'archive',
+      'schemas',
+      'doctor',
+    ]) {
+      expect(hasCwd(commandPath), `${commandPath} -C, --cwd`).toBe(true);
     }
-    for (const commandPath of ['completion', 'completion generate', 'version']) {
-      expect(section(commandPath), `${commandPath} completion`).not.toContain('cwd');
+    for (const commandPath of ['version', 'init', 'update']) {
+      expect(hasCwd(commandPath), `${commandPath} should not declare -C, --cwd`).toBe(false);
     }
 
     // A command that cannot use the option rejects it instead of ignoring it.
