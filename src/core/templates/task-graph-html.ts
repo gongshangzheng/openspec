@@ -1978,13 +1978,12 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
 
   function renderWikiInline(host, value) {
     var source = text(value);
-    var pattern = new RegExp('(~|=)([^~' + String.fromCharCode(10) + ']+)(~|=)', 'g');
+    var pattern = new RegExp('~([^~' + String.fromCharCode(10) + ']+)~|=([^=' + String.fromCharCode(10) + ']+)=', 'g');
     var last = 0;
     var match;
     while ((match = pattern.exec(source)) !== null) {
-      if (match[1] !== match[3] || match[2] === '') { continue; }
       if (match.index > last) { host.appendChild(doc.createTextNode(source.slice(last, match.index))); }
-      host.appendChild(html('code', 'wiki-doc__code', match[2]));
+      host.appendChild(html('code', 'wiki-doc__code', match[1] !== undefined ? match[1] : match[2]));
       last = pattern.lastIndex;
     }
     if (last < source.length) { host.appendChild(doc.createTextNode(source.slice(last))); }

@@ -280,4 +280,44 @@ describe('review confirmation content hashing and decision binding', () => {
       { relativePath: 'access-control/spec.org', content: secondCapability },
     ]));
   });
+
+  it('reports exact history entry line numbers from the YAML AST across comments and key orders', async () => {
+    const { changeDir, proposal } = await writeReviewChange(root);
+    const validHash = hash(proposal);
+    const yamlText = [
+      'format_version: 2',
+      'history:',
+      '  # - outcome: comment decoy',
+      '  - note: |',
+      '      - outcome: scalar decoy',
+      '  - question: Confirm the current proposal version.',
+      '    subject: proposal',
+      `    subject_hash: ${validHash}`,
+      '    approver: ""',
+      '  - {',
+      '      subject: spec,',
+      `      subject_hash: ${validHash},`,
+      `      approver: ${APPROVER}`,
+      '    }',
+      '',
+    ].join('\n');
+    await fs.writeFile(path.join(changeDir, 'decisions.yaml'), yamlText);
+    const read = readReviewConfirmationRecords(changeDir);
+    expect(read.issues).toEqual([
+      expect.objectContaining({
+        level: 'ERROR',
+        path: 'decisions.yaml',
+        line: 6,
+        message: expect.stringContaining('approver is required'),
+      }),
+    ]);
+    expect(read.records).toEqual([
+      expect.objectContaining({
+        subject: 'spec',
+        subjectHash: validHash,
+        approver: APPROVER,
+        line: 10,
+      }),
+    ]);
+  });
 });

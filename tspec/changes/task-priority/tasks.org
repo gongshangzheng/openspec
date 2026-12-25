@@ -121,7 +121,7 @@
 :HANDLE: priority-schema-guidance
 :FILES: schemas/spec-driven-org/schema.yaml,schemas/spec-driven-org/templates/tasks.org
 :END:
-把 tasks instruction 的执行约束从五个改为六个，补充 ~:PRIORITY:~ 的词汇、仅叶任务与排序语义；模板示例加入该键。
+把 tasks instruction 的执行约束从五个改为六个，补充 ~:PRIORITY:~ 的词汇、仅叶任务与排序语义；模板示例加入该键。当前 ~schemas/spec-driven-org/templates/tasks.org~ 已记录可选叶 ~:PRIORITY:~ 约束；~schemas/spec-driven-org/schema.yaml~ 的 tasks instruction 仍写"五个"约束，待后续同步。
 *** Criteria
 **** Verify schema and template guidance
 :PROPERTIES:
@@ -136,7 +136,7 @@
 :HANDLE: priority-contract-docs
 :FILES: docs/cli.md,docs/agent-contract.md,docs/commands.md
 :END:
-在 ~docs/cli.md~ 记录 ~list --sort priority~、未知 ~--sort~ 报错、~task create/edit --priority~、JSON 字段与非法值行为；在 ~docs/agent-contract.md~ 与 ~docs/commands.md~ 同步说明；声明最低 CLI 版本。
+在 ~docs/cli.md~ 记录 ~list --sort priority~、未知 ~--sort~ 报错、~task create/edit --priority~、JSON 字段与非法值行为；在 ~docs/agent-contract.md~ 与 ~docs/commands.md~ 同步说明；声明最低 CLI 版本。当前仓库不存在 ~docs/cli.md~、~docs/agent-contract.md~ 与 ~docs/commands.md~；现行 CLI 参考 ~docs-lab/reference/cli.md~ 已补充 ~change list --sort priority~ 与 ~task create/edit --priority~ 说明，最低 CLI 版本声明待定。
 *** Criteria
 **** Verify CLI and agent contract documentation
 :PROPERTIES:

@@ -642,11 +642,13 @@ Create and manage torcho-spec changes.
 
 ```bash
 tspec change new <name> [--description <text>] [--goal <text>] [--schema <name>] [--json] [--store <id>]
-tspec change list [--archived] [--all] [--sort recent|name] [--json]
+tspec change list [--archived] [--all] [--sort recent|name|priority] [--json]
 tspec change show <change-name> [--json] [--section <heading>] [--diff]
 tspec change validate [change-name] [--all] [--archived] [--strict] [--no-cache] [--json] [--report full|findings]
 tspec change quick <name> [--summary <text>] [--spec <capability>] [--fsm <name>] [--apply] [--json] [--store <id>]
 ```
+
+`change list --sort` accepts `recent` (default), `name`, or `priority`; any other value exits non-zero listing those three values. With `--sort priority`, `tspec` reads top-level `priority` from each change's `.openspec.yaml` (`high`, `normal`, or `low`; omitted counts as `normal`), breaks ties by change name ascending, emits `priority` in `--json` only when declared, and exits non-zero without partial output if any listed change declares an invalid `priority`. Default `recent` and `name` neither read nor emit `priority`.
 
 ## spec
 
@@ -870,6 +872,7 @@ tspec task create --change add-rate-limit \
 | `--files <patterns>` | Optional comma-separated coarse write scope (repository-relative directory or module range; exact files are not required). |
 | `--resources <names>` | Comma-separated exclusive resource names. |
 | `--driver <name>` | Preferred dispatch driver. |
+| `--priority <level>` | Optional leaf `:PRIORITY:` (`high`, `normal`, or `low`; omitted defaults to `normal`). |
 | `--preview` | Print the summary, `previewHash`, and diff without writing. |
 | `--preview-hash <hash>` | Write only when the hash still matches the current file and parameters. |
 | `-C, --cwd <dir>` | Start [root discovery](#choosing-the-openspec-root) from this directory. |
@@ -1680,6 +1683,8 @@ Besides the structural fields, both accept the two optional hints:
 | `--effort <hint>` | Writes the leaf's `:EFFORT:` property. |
 
 Both take a free-form single-line value without commas; it is kept verbatim, with no case folding or alias mapping, and is never checked against a known role or effort list. Only leaf tasks may declare them. They describe execution constraints only: they never create or override a role contract, never select a driver, and never block or unlock delivery. `--task-role ""` or `--effort ""` clears the property.
+
+Both commands also accept `--priority <level>` for leaf tasks only. Unlike `--task-role` and `--effort`, `:PRIORITY:` is a closed vocabulary (`high`, `normal`, or `low`; omitted defaults to `normal`): invalid values and parent-task declarations are rejected, omitted `--priority` keeps the existing value, and `task edit --priority ""` clears the property. `task next`, `--runnable`, and `--waves` order eligible leaves by priority, then position, then `orgId`, and reject out-of-vocabulary `:PRIORITY:` values before sorting.
 
 ## openspec worktree
 

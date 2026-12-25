@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { parse as parseYaml } from 'yaml';
+import { isMap, isNode, isSeq, LineCounter, parseDocument } from 'yaml';
 import { FileSystemUtils } from '../../utils/file-system.js';
 import { assertDiscoveredSpecFile } from '../../utils/spec-path-containment.js';
 import type { ValidationIssue } from './types.js';
@@ -132,29 +132,30 @@ function resolveSubjectFromQuestion(question: unknown): ReviewConfirmationSubjec
   return /\b(?:spec|specs|specification|specifications)\b/i.test(question) ? 'spec' : undefined;
 }
 
-function lineAt(source: string, offset: number): number {
-  return source.slice(0, offset).split('\n').length;
-}
-
 interface HistoryLocation {
   values: unknown[];
   lines: Array<number | undefined>;
 }
 
 function locateHistory(source: string): HistoryLocation | undefined {
-  const document = parseYaml(source) as unknown;
-  if (!isPlainRecord(document) || !Array.isArray(document.history)) return undefined;
-
-  const lines: Array<number | undefined> = [];
-  let cursor = 0;
-  for (const line of source.split('\n')) {
-    const start = cursor;
-    cursor += line.length + 1;
-    if (/^\s*-\s+(?:outcome\s*:|subject\s*:|subject_hash\s*:|approver\s*:)/.test(line)) {
-      lines.push(lineAt(source, start + line.indexOf('-')));
-    }
+  const lineCounter = new LineCounter();
+  const document = parseDocument(source, { lineCounter });
+  if (document.errors.length > 0) {
+    throw document.errors[0];
   }
-  return { values: document.history, lines };
+  const contents = document.contents;
+  if (!isMap(contents)) return undefined;
+  const historyNode = contents.get('history', true);
+  if (!isSeq(historyNode)) return undefined;
+
+  const value = document.toJS() as unknown;
+  if (!isPlainRecord(value) || !Array.isArray(value.history)) return undefined;
+
+  const lines = historyNode.items.map((item) => {
+    if (!isNode(item) || !item.range) return undefined;
+    return lineCounter.linePos(item.range[0]).line;
+  });
+  return { values: value.history, lines };
 }
 
 export function readReviewConfirmationRecords(

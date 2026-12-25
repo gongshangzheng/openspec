@@ -642,6 +642,33 @@ describe('task graph HTML design principles view', () => {
     expect(content.some((node) => node.tagName === 'img' || node.tagName === 'a')).toBe(false);
   });
 
+  it('keeps separate verbatim spans and unmatched tilde prefixes intact', async () => {
+    const runtime = wikiRuntime(renderOrgTaskGraphHtml(fixture()));
+    runtime.setPayload({
+      status: 'ready', schemaVersion: 1, coreVersion: '9.9.3', contentSha256: 'e'.repeat(64),
+      content: [
+        '* Inline',
+        'Use =first= and =second= together.',
+        'Prefix ~foo=bar= tail.',
+        'Mixed ~a=b~ and =c~d= stay distinct.',
+        'Empty ~~ and == stay plain.',
+        '',
+      ].join('\n'),
+    });
+    runtime.click('wiki-open');
+    await settle();
+    const paragraph = runtime.dom.byId['wiki-content'].children.find((node) => node.className === 'wiki-doc__paragraph');
+    expect(paragraph).toBeDefined();
+    expect(paragraph!.children.filter((node) => node.className === 'wiki-doc__code').map((node) => node.textContent))
+      .toEqual(['first', 'second', 'bar', 'a=b', 'c~d']);
+    expect(paragraph!.textContent).toBe([
+      'Use first and second together.',
+      'Prefix ~foobar tail.',
+      'Mixed a=b and c~d stay distinct.',
+      'Empty ~~ and == stay plain.',
+    ].join('\n'));
+  });
+
   it('maps every server unavailable reason to the same stable message', async () => {
     const runtime = wikiRuntime(renderOrgTaskGraphHtml(fixture()));
     runtime.click('wiki-open');
