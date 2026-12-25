@@ -212,6 +212,7 @@ export function registerTaskCommand(
         .option('--files <patterns>', 'Comma-separated repository-relative file patterns')
         .option('--resources <names>', 'Comma-separated exclusive resource names')
         .option('--driver <name>', 'Preferred dispatch driver')
+        .option('--priority <level>', 'Optional leaf :PRIORITY: (high, normal, or low)')
     )
   );
   addTaskHintFlags(createCmd);

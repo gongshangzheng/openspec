@@ -34,6 +34,11 @@ import {
   type OrgTaskStructure,
   type OrgTasksDocument,
 } from './parsers/org-tasks.js';
+import {
+  ORG_TASK_PRIORITIES,
+  isOrgTaskPriority,
+  type OrgTaskPriority,
+} from './parsers/org-task-priority.js';
 import { OrgDocument } from './parsers/org-structure.js';
 import {
   OrgTaskAcceptanceError,
@@ -122,6 +127,7 @@ export interface CreateOrgTaskMutation extends OrgTaskWorkflowMutation {
   files?: string;
   resources?: string;
   driver?: string;
+  priority?: OrgTaskPriority;
 }
 
 export interface EditOrgTaskCustomSection {
@@ -485,6 +491,7 @@ function normalizeMutation(mutation: OrgTaskMutation): OrgTaskMutation {
         ...(mutation.files !== undefined ? { files: mutation.files } : {}),
         ...(mutation.resources !== undefined ? { resources: mutation.resources } : {}),
         ...(mutation.driver !== undefined ? { driver: mutation.driver } : {}),
+        ...(mutation.priority !== undefined ? { priority: validatePriorityValue(mutation.priority) } : {}),
         ...normalizeWorkflowMutation(mutation),
       };
     }
@@ -681,6 +688,17 @@ function validateSingleLineTitle(title: string, label = 'title'): void {
   }
 }
 
+function validatePriorityValue(value: string): OrgTaskPriority {
+  if (!isOrgTaskPriority(value)) {
+    throw new OrgTaskEditError(
+      `Invalid priority '${value}'; expected one of: ${ORG_TASK_PRIORITIES.join(', ')}.`,
+      'invalid_priority',
+      { fix: `Pass one of: ${ORG_TASK_PRIORITIES.join(', ')}.` }
+    );
+  }
+  return value;
+}
+
 function validateDirectBodyDescription(description: string): void {
   if (new OrgDocument(description).roots.length > 0) {
     throw new OrgTaskEditError(
@@ -755,6 +773,7 @@ function buildTaskLines(
     files?: string;
     resources?: string;
     driver?: string;
+    priority?: OrgTaskPriority;
     workflow?: ReadonlyArray<{ key: string; value: string | undefined }>;
   }
 ): OrgLine[] {
@@ -777,6 +796,9 @@ function buildTaskLines(
   }
   if (task.driver !== undefined) {
     lines.push(makeLine(`:DRIVER: ${task.driver}`, eol));
+  }
+  if (task.priority !== undefined) {
+    lines.push(makeLine(`:PRIORITY: ${task.priority}`, eol));
   }
   for (const property of task.workflow ?? []) {
     if (property.value !== undefined && property.value !== '') {
@@ -3027,6 +3049,7 @@ function applyCreate(doc: OrgTasksDocument, mutation: CreateOrgTaskMutation, see
     files: mutation.files,
     resources: mutation.resources,
     driver: mutation.driver,
+    priority: mutation.priority,
     workflow: workflowPropertyUpdates(doc, mutation),
   });
   let nextLines = replaceLineSpan(doc.lines, insertAt, insertAt, task);

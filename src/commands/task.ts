@@ -36,6 +36,10 @@ import {
 import { resolveArtifactOutputPath, resolveSchema } from '../core/artifact-graph/index.js';
 import { OrgDocument } from '../core/parsers/org-structure.js';
 import {
+  ORG_TASK_PRIORITIES,
+  isOrgTaskPriority,
+} from '../core/parsers/org-task-priority.js';
+import {
   ORG_JOIN_MODES,
   ORG_TASK_CANCELLATION,
   ORG_TASK_MODEL_DIRECTIVE,
@@ -153,6 +157,7 @@ export interface TaskCreateOptions extends TaskMutationBaseOptions, TaskWorkflow
   files?: string;
   resources?: string;
   driver?: string;
+  priority?: string;
 }
 
 export interface TaskEditOptions extends TaskMutationBaseOptions, TaskWorkflowOptions {
@@ -1288,6 +1293,13 @@ export async function taskCreateCommand(options: TaskCreateOptions): Promise<voi
       fix: 'Pass --id <position>, or anchor the new task with --before/--after <selector>.',
     });
   }
+  if (options.priority !== undefined && !isOrgTaskPriority(options.priority)) {
+    throw new OrgTaskEditError(
+      `Invalid priority '${options.priority}'; expected one of: ${ORG_TASK_PRIORITIES.join(', ')}.`,
+      'invalid_priority',
+      { fix: `Pass one of: ${ORG_TASK_PRIORITIES.join(', ')}.` }
+    );
+  }
   const workflow = parseWorkflowMutationOptions(options);
   await taskMutateCommand(
     {
@@ -1302,6 +1314,7 @@ export async function taskCreateCommand(options: TaskCreateOptions): Promise<voi
       ...(options.files !== undefined ? { files: options.files } : {}),
       ...(options.resources !== undefined ? { resources: options.resources } : {}),
       ...(options.driver !== undefined ? { driver: options.driver } : {}),
+      ...(options.priority !== undefined ? { priority: options.priority } : {}),
       ...workflow,
     },
     options

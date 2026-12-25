@@ -9,6 +9,7 @@ import {
   evaluateOrgTasksReadiness,
 } from '../../src/core/org-task-evidence.js';
 import { parseOrgTasksDocument, readOrgTasks } from '../../src/core/parsers/org-tasks.js';
+import type { OrgTaskPriority } from '../../src/core/parsers/org-task-priority.js';
 import { evaluateOrgTaskExecution, selectNextOrgTask } from '../../src/core/org-task-execution.js';
 import { buildOrgTaskDependencyDeclarations } from '../../src/core/org-task-dependencies.js';
 import {
@@ -358,6 +359,66 @@ describe('org-task-editor', () => {
     expect(acceptanceSplit.details.acceptanceTaskId).toBe('declared-leaf');
     expect(acceptanceSplit.nextContent).not.toMatch(/:(?:FILES|RESOURCES|DRIVER):/);
     expect(readOrgTasks(acceptanceSplit.nextContent, 'tasks.org')).toHaveLength(4);
+  });
+
+  it('writes validated :PRIORITY: on task create, omits it when undeclared, and includes it in previewHash', async () => {
+    const source = [
+      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '* TODO Existing',
+      ':PROPERTIES:',
+      ':ID: existing',
+      ':HANDLE: existing',
+      ':END:',
+      '',
+    ].join('\n');
+    const sourcePath = path.join(tempDir, 'priority-create.org');
+    await nodeFs.writeFile(sourcePath, source, 'utf-8');
+
+    const plain = planOrgTaskMutation(source, sourcePath, {
+      type: 'create',
+      id: '2',
+      title: 'Plain task',
+      criteria: 'Passes',
+    });
+    expect(plain.nextContent).not.toContain(':PRIORITY:');
+    expect(readOrgTasks(plain.nextContent, sourcePath)[1]).not.toHaveProperty('priority');
+
+    const high = planOrgTaskMutation(source, sourcePath, {
+      type: 'create',
+      id: '2',
+      title: 'High task',
+      criteria: 'Passes',
+      priority: 'high',
+    });
+    expect(high.nextContent).toContain(':PRIORITY: high');
+    expect(readOrgTasks(high.nextContent, sourcePath)[1].priority).toBe('high');
+
+    const low = planOrgTaskMutation(source, sourcePath, {
+      type: 'create',
+      id: '2',
+      title: 'High task',
+      criteria: 'Passes',
+      priority: 'low',
+    });
+    expect(low.nextContent).toContain(':PRIORITY: low');
+    expect(high.previewHash).not.toBe(low.previewHash);
+    expect(high.previewHash).not.toBe(plain.previewHash);
+
+    for (const invalid of ['', 'urgent', 'HIGH', '1', ' high ', 'high\nlow']) {
+      await expect(
+        applyOrgTaskMutation(sourcePath, {
+          type: 'create',
+          id: '2',
+          title: 'Invalid priority task',
+          priority: invalid as OrgTaskPriority,
+        })
+      ).rejects.toMatchObject({
+        name: 'OrgTaskEditError',
+        diagnostic: { code: 'invalid_priority' },
+      });
+      expect(await nodeFs.readFile(sourcePath, 'utf-8')).toBe(source);
+    }
   });
 
   it('edits title, description, criteria, dependencies, and custom sections while preserving DONE state and raw evidence', () => {
