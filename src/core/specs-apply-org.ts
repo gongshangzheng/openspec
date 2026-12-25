@@ -15,6 +15,7 @@ import {
   readOrgPropertyDrawer,
   readOrgRequirement,
   REVIEW_PROPERTY_KEYS,
+  REVIEW_SECTION_TITLES,
   type Heading,
 } from './parsers/org-structure.js';
 import {
@@ -53,6 +54,11 @@ function normalizeOrgRequirementName(name: string): string {
   return name.trim();
 }
 
+function formatOrgBlockKey(rawTitle: string, name: string): string {
+  const normalized = normalizeOrgRequirementName(name);
+  return /^Constraint:/i.test(rawTitle.trim()) ? `Constraint: ${normalized}` : normalized;
+}
+
 function foldOrgRequirementName(name: string): string {
   return normalizeOrgRequirementName(name).toLowerCase().replace(/\s+/g, ' ');
 }
@@ -88,6 +94,11 @@ function carryReviewProperties(
   const incomingDrawer = heading ? readOrgPropertyDrawer(doc, heading) : undefined;
   const rows = missing.map((property) => property.rawLine);
   const lines = [...incomingLines];
+  if (incomingDrawer && !incomingDrawer.closed) {
+    throw new Error(
+      'MODIFIED block has an unterminated :PROPERTIES: drawer; cannot safely carry existing review properties.'
+    );
+  }
   if (incomingDrawer?.closed) {
     const insertAt = incomingDrawer.end;
     lines.splice(insertAt, 0, ...rows);
@@ -95,9 +106,6 @@ function carryReviewProperties(
     let insertAt = 1;
     while (insertAt < lines.length && lines[insertAt].trim() === '') insertAt++;
     lines.splice(insertAt, 0, ':PROPERTIES:', ...rows, ':END:', '');
-    if (insertAt + rows.length + 2 < lines.length && lines[insertAt + rows.length + 2].trim() !== '') {
-      lines.splice(insertAt + rows.length + 2, 0, '');
-    }
   }
   return { lines, carried: missing.map((property) => property.key) };
 }
@@ -183,7 +191,7 @@ export function findOrgMainSpecStructureIssues(content: string): OrgMainSpecStru
       continue;
     }
 
-    const name = normalizeOrgRequirementName(reqMatch[1]);
+    const name = formatOrgBlockKey(heading.title, reqMatch[1]);
     const previousLine = seenRequirements.get(name);
     if (previousLine !== undefined) {
       issues.push({
@@ -356,7 +364,7 @@ function auditOrgRequirementBlock(
         paragraphOpen = false;
         continue;
       }
-      if (scenarioDrawer && lineIdx >= scenarioDrawer.start && lineIdx <= scenarioDrawer.end) continue;
+      if (scenarioDrawer?.closed && lineIdx >= scenarioDrawer.start && lineIdx <= scenarioDrawer.end) continue;
 
       const indent = contentColumn(/^[ \t]*/.exec(line)![0]);
       const insideItem = listContentIndent !== null && indent >= listContentIndent;
@@ -521,19 +529,15 @@ export async function buildUpdatedOrgSpec(
   }
   if (plan.unsupportedReviewSections.length > 0) {
     const section = plan.unsupportedReviewSections[0];
-    throw new Error(
-      `${specName} validation failed - section "* ${section.section}" (line ${section.line}) is not carried into the main spec. ` +
-      'Record Known Information, Authorization Needs, and Acceptance in the Requirement :PROPERTIES: drawer, and write Constraints as "** Constraint: <name>" under ADDED or MODIFIED Requirements.'
+    const isReviewSection = REVIEW_SECTION_TITLES.has(
+      section.section.trim().toLowerCase().replace(/\s+/g, ' ')
     );
-  }
-  const misplacedConstraintBlock = plan.orphanedRequirements.find(
-    (orphan) => /^Constraint:/i.test(orphan.name) && isUnrecognizedDeltaSection(orphan.section)
-  );
-  if (misplacedConstraintBlock) {
     throw new Error(
-      `${specName} validation failed - constraint "${misplacedConstraintBlock.name}" (line ${misplacedConstraintBlock.line}) is under ` +
-      `"* ${misplacedConstraintBlock.section}", which is not a delta section, so it would not be applied. ` +
-      'Move it under ADDED or MODIFIED Requirements.'
+      isReviewSection
+        ? `${specName} validation failed - section "* ${section.section}" (line ${section.line}) is not carried into the main spec. ` +
+          'Record Known Information, Authorization Needs, and Acceptance in the Requirement :PROPERTIES: drawer, and write Constraints as "** Constraint: <name>" under ADDED or MODIFIED Requirements.'
+        : `${specName} validation failed - unknown level-one section "* ${section.section}" (line ${section.line}) is not carried into the main spec. ` +
+          'Use "* ADDED/MODIFIED/REMOVED/RENAMED Requirements" (or "* Purpose" for a new capability).'
     );
   }
   if (plan.misplacedConstraints.length > 0) {
@@ -728,9 +732,7 @@ export async function buildUpdatedOrgSpec(
     const { contentLines, trailingBlanks } = splitContentAndTrailingBlanks(slice);
     const reqMatch = child.level === 2 ? ORG_BLOCK_TITLE_RE.exec(child.title) : null;
     if (reqMatch) {
-      const key = child.title.trim().startsWith('Constraint:')
-        ? `Constraint: ${normalizeOrgRequirementName(reqMatch[1])}`
-        : normalizeOrgRequirementName(reqMatch[1]);
+      const key = formatOrgBlockKey(child.title, reqMatch[1]);
       const slot: RequirementSlot = {
         kind: 'req',
         key,
@@ -787,12 +789,16 @@ export async function buildUpdatedOrgSpec(
       );
     }
 
-    const toHeader = to.startsWith('Constraint:') ? to : `Requirement: ${to}`;
+    const constraintTo = /^Constraint:[ \t]*(\S.*)$/i.exec(to)?.[1];
+    const toHeader = constraintTo
+      ? `Constraint: ${normalizeOrgRequirementName(constraintTo)}`
+      : `Requirement: ${to}`;
+    const nextKey = constraintTo ? toHeader : to;
     slot.rawLines = [`** ${toHeader}`, ...slot.rawLines.slice(1)];
-    slot.name = to;
-    slot.key = to;
+    slot.name = nextKey;
+    slot.key = nextKey;
     nameToSlot.delete(from);
-    nameToSlot.set(to, slot);
+    nameToSlot.set(nextKey, slot);
     renamedApplied++;
   }
 

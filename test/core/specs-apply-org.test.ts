@@ -567,4 +567,195 @@ describe('specs-apply-org', () => {
       )
     ).toBe(true);
   });
+
+  it('rejects unknown non-review level-one sections in both sync and strict delta validation', async () => {
+    await writeDelta(
+      [
+        '* ADDED Requirements',
+        '** Requirement: Kept requirement',
+        'The system SHALL keep behavior.',
+        '',
+        '*** Scenario: Kept',
+        '- *WHEN* called',
+        '- *THEN* kept',
+        '',
+        '* Extra Policy',
+        'This section must not be silently dropped.',
+      ].join('\n')
+    );
+
+    const [update] = await findSpecUpdates(changeDir, mainSpecsDir, 'org');
+    await expect(buildUpdatedOrgSpec(update, 'org-sync-test', { silent: true })).rejects.toThrow(
+      /unknown level-one section "\* Extra Policy"/i
+    );
+
+    const report = await new Validator(true).validateChangeDeltaSpecs(changeDir, {
+      format: 'org',
+      checkOrgMarkup: false,
+    });
+    expect(report.valid).toBe(false);
+    expect(
+      report.issues.some(
+        (issue) =>
+          issue.level === 'ERROR' &&
+          issue.message.includes('Section "* Extra Policy" is an unknown level-one section')
+      )
+    ).toBe(true);
+  });
+
+  it('keeps Requirement and Constraint with the same suffix distinct and handles Constraint renames and case variants', async () => {
+    const main = [
+      '#+TITLE: Auth Specification',
+      '',
+      '* Purpose',
+      'Verify distinct Requirement and Constraint keys and rename handling.',
+      '',
+      '* Requirements',
+      '** Requirement: Scope',
+      'The system SHALL check scope.',
+      '',
+      '*** Scenario: Scope checked',
+      '- *WHEN* called',
+      '- *THEN* scope is checked',
+      '',
+      '** constraint: Scope',
+      ':PROPERTIES:',
+      ':KNOWN_INFORMATION: env=staging; source=policy-1',
+      ':END:',
+      'The system MUST stay inside staging scope.',
+      '',
+      '*** Scenario: Outside staging rejected',
+      '- *GIVEN* production scope',
+      '- *THEN* rejected',
+    ].join('\n');
+
+    expect(findOrgMainSpecStructureIssues(main)).toEqual([]);
+    await writeMain(main);
+
+    await writeDelta(
+      [
+        '* RENAMED Requirements',
+        '- FROM: ** Constraint: Scope',
+        '- TO: ** Constraint: Staging scope',
+        '',
+        '* MODIFIED Requirements',
+        '** Constraint: Staging scope',
+        'The system MUST stay strictly inside staging scope.',
+        '',
+        '*** Scenario: Outside staging rejected',
+        '- *GIVEN* production scope',
+        '- *THEN* rejected',
+      ].join('\n')
+    );
+
+    const [update] = await findSpecUpdates(changeDir, mainSpecsDir, 'org');
+    const built = await buildUpdatedOrgSpec(update, 'org-sync-test', { silent: true });
+
+    expect(built.counts).toEqual({ added: 0, modified: 1, removed: 0, renamed: 1 });
+    expect(built.warnings.join('\n')).toMatch(/omitted review propert/i);
+    expect(built.rebuilt).toContain('** Requirement: Scope');
+    expect(built.rebuilt).toContain('** Constraint: Staging scope');
+    expect(built.rebuilt).toContain(':KNOWN_INFORMATION: env=staging; source=policy-1');
+    expect(built.rebuilt).toContain('strictly inside staging scope');
+
+    const report = await new Validator(true).validateSpecContent('auth', built.rebuilt, {
+      format: 'org',
+    });
+    expect(report.valid).toBe(true);
+  });
+
+  it('rejects an unterminated PROPERTIES drawer on MODIFIED when carrying review properties', async () => {
+    await writeMain([
+      '#+TITLE: Auth Specification',
+      '',
+      '* Purpose',
+      'Guard against corrupting unterminated drawers on MODIFIED.',
+      '',
+      '* Requirements',
+      '** Requirement: Reviewed release',
+      ':PROPERTIES:',
+      ':KNOWN_INFORMATION: env=staging; source=ops-1',
+      ':END:',
+      'The system SHALL check release approval.',
+      '',
+      '*** Scenario: Checked',
+      '- *WHEN* deploying',
+      '- *THEN* approval is checked',
+    ].join('\n'));
+
+    await writeDelta([
+      '* MODIFIED Requirements',
+      '** Requirement: Reviewed release',
+      ':PROPERTIES:',
+      ':ACCEPTANCE: verify=tspec change validate',
+      'The system SHALL check release approval.',
+      '',
+      '*** Scenario: Checked',
+      '- *WHEN* deploying',
+      '- *THEN* approval is checked',
+    ].join('\n'));
+
+    const [update] = await findSpecUpdates(changeDir, mainSpecsDir, 'org');
+    await expect(buildUpdatedOrgSpec(update, 'org-sync-test', { silent: true })).rejects.toThrow(
+      /unterminated :PROPERTIES: drawer/i
+    );
+  });
+
+  it('flags trailing prose after an unclosed Scenario PROPERTIES drawer during retirement audit', async () => {
+    await writeDelta(['* REMOVED Requirements', '** Requirement: Only req'].join('\n'));
+    await writeMain([
+      '#+TITLE: Auth Specification',
+      '',
+      '* Purpose',
+      'Clean purpose that is long enough to validate cleanly in strict mode.',
+      '',
+      '* Requirements',
+      '** Requirement: Only req',
+      'The system SHALL work.',
+      '',
+      '*** Scenario: Works',
+      ':PROPERTIES:',
+      ':ID: 22222222-2222-4222-8222-222222222222',
+      'Unclosed trailing note.',
+    ].join('\n'));
+
+    const [update] = await findSpecUpdates(changeDir, mainSpecsDir, 'org');
+    const built = await buildUpdatedOrgSpec(update, 'org-sync-test', { silent: true });
+
+    expect(built.noRequirementBlocks).toBe(true);
+    expect(built.unaccountedContent).toContain('Unclosed trailing note.');
+  });
+
+  it('rejects misplaced Constraint blocks outside Requirements during main spec validation', async () => {
+    const invalidMain = [
+      '#+TITLE: Auth Specification',
+      '',
+      '* Purpose',
+      'Validate main spec structural checks for review sections.',
+      '',
+      '* Requirements',
+      '** Requirement: Demo',
+      'The system SHALL work.',
+      '',
+      '*** Scenario: Works',
+      '- *WHEN* called',
+      '- *THEN* works',
+      '',
+      '* Constraints',
+      '** Constraint: Staging only',
+      'The system MUST stay in staging.',
+    ].join('\n');
+
+    const report = await new Validator(true).validateSpecContent('auth', invalidMain, {
+      format: 'org',
+    });
+    expect(report.valid).toBe(false);
+    expect(
+      report.issues.some(
+        (issue) =>
+          issue.level === 'ERROR' &&
+          issue.message.includes('outside the main "* Requirements" section')
+      )
+    ).toBe(true);
+  });
 });

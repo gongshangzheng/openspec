@@ -19,7 +19,7 @@ const blockName = (title: string) => {
   const constraint = constraintName(title);
   return constraint ? `Constraint: ${constraint}` : undefined;
 };
-const REVIEW_SECTION_TITLES = new Set([
+export const REVIEW_SECTION_TITLES = new Set([
   'constraints',
   'known information',
   'authorization needs',
@@ -245,10 +245,8 @@ export function readOrgDelta(content: string): DeltaPlan & {
   for (const section of doc.roots) {
     const operation = section.level === 1 && operations.find((key) => section.title.toLowerCase() === `${key} requirements`);
     if (!operation) {
-      if (
-        section.level === 1 &&
-        REVIEW_SECTION_TITLES.has(section.title.trim().toLowerCase().replace(/\s+/g, ' '))
-      ) {
+      const normalizedTitle = section.title.trim().toLowerCase().replace(/\s+/g, ' ');
+      if (section.level === 1 && normalizedTitle !== 'purpose') {
         plan.unsupportedReviewSections.push({ section: section.title, line: section.index + 1 });
       }
       const orphaned = section.level === 1 ? doc.requirements(section) : [];
@@ -280,10 +278,11 @@ export function readOrgDelta(content: string): DeltaPlan & {
       for (let index = section.index + 1; index < section.end; index++) {
         const match = /^[ \t]*[-+][ \t]+(FROM|TO):[ \t]*(\S.*)$/i.exec(doc.visible[index]);
         if (!match) continue;
-        const name = match[2]
-          .trim()
-          .replace(/^([~=])(.*)\1$/, '$2')
-          .replace(/^\*\*[ \t]+(?:Requirement|Constraint):[ \t]*/i, '');
+        const rawName = match[2].trim().replace(/^([~=])(.*)\1$/, '$2');
+        const constraintTarget = /^\*\*[ \t]+Constraint:[ \t]*(\S.*)$/i.exec(rawName)?.[1];
+        const name = constraintTarget
+          ? `Constraint: ${constraintTarget}`
+          : rawName.replace(/^\*\*[ \t]+Requirement:[ \t]*/i, '');
         if (match[1].toUpperCase() === 'FROM') {
           if (pending) plan.unpairedRenames.push(pending);
           pending = { side: 'FROM', name, line: index + 1 };

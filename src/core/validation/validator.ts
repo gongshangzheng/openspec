@@ -12,9 +12,11 @@ import {
   readOrgPropertyDrawer,
   readOrgRequirement,
   REVIEW_PROPERTY_KEYS,
+  REVIEW_SECTION_TITLES,
   type Heading,
   type OrgPropertyDrawer,
 } from '../parsers/org-structure.js';
+import { findOrgMainSpecStructureIssues } from '../specs-apply-org.js';
 import { ValidationReport, ValidationIssue, ValidationLevel } from './types.js';
 import { findSpecUpdates, buildUpdatedSpec } from '../specs-apply.js';
 import {
@@ -366,13 +368,18 @@ export class Validator {
 
         if (org) {
           for (const section of plan.unsupportedReviewSections ?? []) {
+            const isReviewSection = REVIEW_SECTION_TITLES.has(
+              section.section.trim().toLowerCase().replace(/\s+/g, ' ')
+            );
             issues.push({
               level: 'ERROR',
               path: entryPath,
               line: section.line,
-              message:
-                `Section "* ${section.section}" is not carried into the main spec. ` +
-                'Record Known Information, Authorization Needs, and Acceptance in the Requirement :PROPERTIES: drawer, and write Constraints as "** Constraint: <name>" Requirement blocks with scenarios.',
+              message: isReviewSection
+                ? `Section "* ${section.section}" is not carried into the main spec. ` +
+                  'Record Known Information, Authorization Needs, and Acceptance in the Requirement :PROPERTIES: drawer, and write Constraints as "** Constraint: <name>" Requirement blocks with scenarios.'
+                : `Section "* ${section.section}" is an unknown level-one section and is not carried into the main spec. ` +
+                  'Use "* ADDED/MODIFIED/REMOVED/RENAMED Requirements" (or "* Purpose" for a new capability).',
             });
           }
           for (const constraint of plan.misplacedConstraints ?? []) {
@@ -1523,6 +1530,20 @@ export class Validator {
     const { spec, blocks, purposeLine } = readOrgMainSpec(content, name);
     const result = SpecSchema.safeParse(spec);
     const issues = result.success ? [] : this.convertZodErrors(result.error).map((issue) => ({ ...issue, path: filePath }));
+    for (const structureIssue of findOrgMainSpecStructureIssues(content)) {
+      if (
+        structureIssue.kind === 'missing-requirements-section' ||
+        structureIssue.kind === 'duplicate-requirement'
+      ) {
+        continue;
+      }
+      issues.push({
+        level: 'ERROR',
+        path: filePath,
+        line: structureIssue.line,
+        message: structureIssue.message,
+      });
+    }
     if (findPurposePlaceholderIssue(spec.overview)) {
       issues.push({ level: 'WARNING', path: filePath, line: purposeLine, message: VALIDATION_MESSAGES.PURPOSE_IS_PLACEHOLDER });
     } else if (spec.overview.length < MIN_PURPOSE_LENGTH) {
