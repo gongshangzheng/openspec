@@ -53,7 +53,17 @@ describe('tspec task evidence, done, reopen, and ready CLI commands', () => {
     cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-task-ev-cmd-'));
     changeDir = path.join(cwd, 'tspec', 'changes', 'demo');
     await fs.mkdir(changeDir, { recursive: true });
-    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    await fs.writeFile(
+      path.join(changeDir, '.tspec.yaml'),
+      [
+        'schema: spec-driven-org',
+        'id: 00000000-0000-4000-8000-000000000001',
+        'slug: demo',
+        'state: active',
+        'created: 2026-01-01',
+        '',
+      ].join('\n')
+    );
     sourcePath = path.join(changeDir, 'tasks.org');
     await fs.writeFile(sourcePath, initialSource, 'utf-8');
   });
@@ -113,9 +123,9 @@ describe('tspec task evidence, done, reopen, and ready CLI commands', () => {
     const source = [
       '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
-      '* TODO Parent', ':PROPERTIES:', ':ID: parent', ':END:',
-      '** DOING Child', ':PROPERTIES:', ':ID: child', ':DRIVER: driver-1', ':END:', '*** Criteria', 'Child works',
-      '* TODO Downstream', ':PROPERTIES:', ':ID: downstream', ':DEPENDS_ON: parent', ':END:', '',
+      '* TODO Parent', ':PROPERTIES:', ':ID: parent', ':HANDLE: parent', ':END:',
+      '** DOING Child', ':PROPERTIES:', ':ID: child', ':HANDLE: child', ':DRIVER: driver-1', ':END:', '*** Criteria', 'Child works',
+      '* TODO Downstream', ':PROPERTIES:', ':ID: downstream', ':HANDLE: downstream', ':DEPENDS_ON: parent', ':END:', '',
     ].join('\n');
     await fs.writeFile(sourcePath, source);
     const run = (args: string[]) => runCLI(['task', ...args, '--change', 'demo', '--json'], { cwd });
@@ -126,24 +136,28 @@ describe('tspec task evidence, done, reopen, and ready CLI commands', () => {
     expect(JSON.parse(reopen.stdout).details).toMatchObject({ dependentTaskIds: ['downstream'] });
     const revised = await fs.readFile(sourcePath, 'utf8');
     expect(revised).toMatch(/^\*\* TODO Child/m);
-    expect(revised).toContain('* TODO Downstream\n:PROPERTIES:\n:ID: downstream\n:DEPENDS_ON: parent');
-    expect(JSON.parse((await run(['next'])).stdout).next).toMatchObject({ state: 'ready', id: 'child' });
+    expect(revised).toContain('* TODO Downstream\n:PROPERTIES:\n:ID: downstream\n:HANDLE: downstream\n:DEPENDS_ON: parent');
+    expect(JSON.parse((await run(['next'])).stdout).groups).toEqual([
+      { change: 'demo', tasks: [{ task: 'child', title: 'Child' }] },
+    ]);
     const blockedDownstream = await run(['start', 'id:downstream']);
     expect(blockedDownstream.exitCode).toBe(1);
     expect(JSON.parse(blockedDownstream.stdout).status[0].code).toBe('unsatisfied_dependency');
     expect((await run(['start', 'id:child'])).exitCode).toBe(0);
     expect((await run(['submit', 'id:child'])).exitCode).toBe(0);
     expect((await run(['accept', 'id:child', '--recorder', 'tester-1'])).exitCode).toBe(0);
-    expect(JSON.parse((await run(['next'])).stdout).next).toMatchObject({ state: 'ready', id: 'downstream' });
+    expect(JSON.parse((await run(['next'])).stdout).groups).toEqual([
+      { change: 'demo', tasks: [{ task: 'downstream', title: 'Downstream' }] },
+    ]);
   }, 30_000);
 
   it('reports raw DONE, verified DONE, cancelled, and closed counts separately for native tasks', async () => {
     const source = [
       '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING VERIFY | DONE CANCELLED',
-      '* DOING Deliver', ':PROPERTIES:', ':ID: deliver', ':DRIVER: driver-1', ':END:', '** Criteria', 'Works',
-      '* TODO Skip', ':PROPERTIES:', ':ID: skip', ':END:',
-      '* TODO Pending', ':PROPERTIES:', ':ID: pending', ':END:', '',
+      '* DOING Deliver', ':PROPERTIES:', ':ID: deliver', ':HANDLE: deliver', ':DRIVER: driver-1', ':END:', '** Criteria', 'Works',
+      '* TODO Skip', ':PROPERTIES:', ':ID: skip', ':HANDLE: skip', ':END:',
+      '* TODO Pending', ':PROPERTIES:', ':ID: pending', ':HANDLE: pending', ':END:', '',
     ].join('\n');
     await fs.writeFile(sourcePath, source);
     const run = (args: string[]) => runCLI(['task', ...args, '--change', 'demo', '--json'], { cwd });
@@ -160,7 +174,11 @@ describe('tspec task evidence, done, reopen, and ready CLI commands', () => {
       closedCount: 2,
     };
     expect(JSON.parse(ready.stdout)).toMatchObject(expected);
-    expect(JSON.parse((await run(['list'])).stdout).progress).toEqual(expected);
+    for (const action of ['list', 'current', 'graph']) {
+      const removed = await run([action]);
+      expect(removed.exitCode).toBe(1);
+      expect(removed.stdout).toContain('unknown command');
+    }
     const changes = await runCLI(['change', 'list', '--json'], { cwd });
     expect(JSON.parse(changes.stdout).changes).toContainEqual(expect.objectContaining({ name: 'demo', completedTasks: 2, totalTasks: 3 }));
   });
@@ -388,7 +406,17 @@ describe('org-task-evidence (leaf-v1 leaf-only evidence and done)', () => {
     cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-leaf-ev-cmd-'));
     const changeDir = path.join(cwd, 'tspec', 'changes', 'leaf-ev');
     await fs.mkdir(changeDir, { recursive: true });
-    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    await fs.writeFile(
+      path.join(changeDir, '.tspec.yaml'),
+      [
+        'schema: spec-driven-org',
+        'id: 00000000-0000-4000-8000-000000000002',
+        'slug: leaf-ev',
+        'state: active',
+        'created: 2026-01-01',
+        '',
+      ].join('\n')
+    );
     tasksFile = path.join(changeDir, 'tasks.org');
   });
 
@@ -451,22 +479,25 @@ describe('org-task-evidence (leaf-v1 leaf-only evidence and done)', () => {
       '* DONE Upstream Unverified',
       ':PROPERTIES:',
       ':ID: upstream-1',
+      ':HANDLE: upstream-1',
       ':END:',
       '** Criteria',
       '- Upstream check',
       '* TODO Parent Scope',
       ':PROPERTIES:',
       ':ID: parent-1',
+      ':HANDLE: parent-1',
       ':DEPENDS_ON: upstream-1',
       ':END:',
       '** DOING Child Leaf',
       ':PROPERTIES:',
       ':ID: child-1',
+      ':HANDLE: child-1',
       ':DRIVER: driver-1',
       ':END:',
       '*** Criteria',
       '- Leaf passes v1',
-      '*** Evidencess',
+      '*** Evidences',
       '**** [FAIL] Earlier failure',
       ':PROPERTIES:',
       ':ID: 3f215294-68ff-5241-a068-25d3096ce1ee',
@@ -479,6 +510,7 @@ describe('org-task-evidence (leaf-v1 leaf-only evidence and done)', () => {
       '* TODO Downstream Waiting On Parent',
       ':PROPERTIES:',
       ':ID: down-1',
+      ':HANDLE: down-1',
       ':DEPENDS_ON: parent-1',
       ':END:',
       '',
@@ -511,11 +543,9 @@ describe('org-task-evidence (leaf-v1 leaf-only evidence and done)', () => {
     // Downstream waiting on parent-1 becomes ready cleanly.
     const nextAfter = await run(['next']);
     expect(nextAfter.exitCode).toBe(0);
-    expect(JSON.parse(nextAfter.stdout).next).toMatchObject({
-      state: 'ready',
-      id: 'down-1',
-      taskState: 'TODO',
-    });
+    expect(JSON.parse(nextAfter.stdout).groups).toEqual([
+      { change: 'leaf-ev', tasks: [{ task: 'down-1', title: 'Downstream Waiting On Parent' }] },
+    ]);
   }, 25_000);
 });
 
@@ -864,7 +894,17 @@ describe('CLI status and evidence mutations refresh persisted task-graph.json', 
     cwd = realpathSync.native(await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-status-graph-cli-')));
     changeDir = path.join(cwd, 'tspec', 'changes', 'status-graph');
     await fs.mkdir(changeDir, { recursive: true });
-    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    await fs.writeFile(
+      path.join(changeDir, '.tspec.yaml'),
+      [
+        'schema: spec-driven-org',
+        'id: 00000000-0000-4000-8000-000000000004',
+        'slug: status-graph',
+        'state: active',
+        'created: 2026-01-01',
+        '',
+      ].join('\n')
+    );
     tasksFile = path.join(changeDir, 'tasks.org');
     graphFile = path.join(changeDir, ORG_TASK_GRAPH_FILENAME);
 
@@ -879,10 +919,12 @@ describe('CLI status and evidence mutations refresh persisted task-graph.json', 
         '* TODO Parent Scope',
         ':PROPERTIES:',
         ':ID: p1',
+        ':HANDLE: p1',
         ':END:',
         '** TODO First Leaf',
         ':PROPERTIES:',
         ':ID: a1',
+        ':HANDLE: a1',
         ':DRIVER: driver-1',
         ':END:',
         '*** Criteria',
@@ -890,6 +932,7 @@ describe('CLI status and evidence mutations refresh persisted task-graph.json', 
         '* TODO Downstream Leaf',
         ':PROPERTIES:',
         ':ID: b1',
+        ':HANDLE: b1',
         ':DEPENDS_ON: p1',
         ':END:',
         '*** Criteria',
@@ -897,16 +940,19 @@ describe('CLI status and evidence mutations refresh persisted task-graph.json', 
         '* TODO Optional Branch',
         ':PROPERTIES:',
         ':ID: p2',
+        ':HANDLE: p2',
         ':END:',
         '** TODO Cancellable Leaf',
         ':PROPERTIES:',
         ':ID: c1',
+        ':HANDLE: c1',
         ':END:',
         '*** Criteria',
         '- May be cancelled',
         '* TODO Waiting On Optional',
         ':PROPERTIES:',
         ':ID: d1',
+        ':HANDLE: d1',
         ':DEPENDS_ON: p2',
         ':END:',
         '*** Criteria',
@@ -935,7 +981,7 @@ describe('CLI status and evidence mutations refresh persisted task-graph.json', 
     expect(validated.valid).toBe(true);
     if (!validated.valid) throw new Error(validated.message);
     expect((await fs.readdir(changeDir)).sort()).toEqual([
-      '.openspec.yaml',
+      '.tspec.yaml',
       'tasks.org',
     ]);
     return { sourceSha, rawGraph, graph: validated.graph, cachedGraphFile };
@@ -1035,7 +1081,15 @@ describe('CLI status and evidence mutations refresh persisted task-graph.json', 
     expect(afterDone.graph.nodes.find((n) => n.taskId === 'b1')?.entry.ready).toBe(true);
 
     const nextReadyB1 = JSON.parse((await run(['next'])).stdout);
-    expect(nextReadyB1.next).toMatchObject({ state: 'ready', id: 'b1' });
+    expect(nextReadyB1.groups).toEqual([
+      {
+        change: 'status-graph',
+        tasks: [
+          { task: 'b1', title: 'Downstream Leaf' },
+          { task: 'c1', title: 'Cancellable Leaf' },
+        ],
+      },
+    ]);
 
     // 5. reopen resets a1 -> TODO, revokes p1 delivery, blocks b1, and updates task-graph.json.
     const reopenPreview = await run(['reopen', 'id:a1', '--reason', 'Regression', '--preview']);
