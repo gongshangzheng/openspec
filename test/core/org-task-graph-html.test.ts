@@ -5,7 +5,8 @@ import { computeOrgTaskGraphLayout } from '../../src/core/org-task-graph-layout.
 import { buildOrgTaskGraphTimeline } from '../../src/core/org-task-graph-svg-timeline.js';
 import { renderOrgTaskGraphHtml } from '../../src/core/org-task-graph-html.js';
 import { parseOrgTasksDocument } from '../../src/core/parsers/org-tasks.js';
-import { TASK_GRAPH_HTML_DATA_PLACEHOLDER, TASK_GRAPH_HTML_TITLE_PLACEHOLDER } from '../../src/core/templates/task-graph-html.js';
+import { TASK_GRAPH_HTML_DATA_PLACEHOLDER, TASK_GRAPH_HTML_TEMPLATE, TASK_GRAPH_HTML_TITLE_PLACEHOLDER } from '../../src/core/templates/task-graph-html.js';
+import { WIKI_UNAVAILABLE_MESSAGES } from '../../src/core/org-task-graph-wiki.js';
 
 const source = [
   '#+TSPEC_TASK_MODEL: leaf-v1',
@@ -360,5 +361,300 @@ describe('renderOrgTaskGraphHtml', () => {
       ...options,
       template: `${TASK_GRAPH_HTML_TITLE_PLACEHOLDER}${TASK_GRAPH_HTML_TITLE_PLACEHOLDER}${TASK_GRAPH_HTML_DATA_PLACEHOLDER}`,
     })).toThrow(/exactly once/u);
+  });
+});
+
+class WikiClassList {
+  private readonly values = new Set<string>();
+  add(...names: string[]): void { names.forEach((name) => this.values.add(name)); }
+  remove(...names: string[]): void { names.forEach((name) => this.values.delete(name)); }
+  contains(name: string): boolean { return this.values.has(name); }
+}
+
+class WikiTextNode {
+  constructor(public textContent: string) {}
+}
+
+class WikiNode {
+  readonly children: WikiNode[] = [];
+  readonly attributes: Record<string, string> = {};
+  readonly style: Record<string, string> = {};
+  readonly listeners: Record<string, Array<(event: WikiEvent) => void>> = {};
+  readonly classList = new WikiClassList();
+  parent: WikiNode | null = null;
+  className = '';
+  private explicitText = '';
+  hidden = false;
+  disabled = false;
+  id = '';
+  focused = false;
+  scrolled = false;
+  clientWidth = 800;
+  readonly namespaceURI = 'http://www.w3.org/2000/svg';
+  constructor(public readonly tagName: string) {}
+  get textContent(): string {
+    if (this.children.length) return this.children.map((child) => child.textContent).join('');
+    return this.explicitText;
+  }
+  set textContent(value: string) {
+    this.children.length = 0;
+    this.explicitText = value;
+  }
+  appendChild(child: WikiNode): WikiNode { this.children.push(child); child.parent = this; return child; }
+  removeChild(child: WikiNode): void {
+    const index = this.children.indexOf(child);
+    if (index !== -1) this.children.splice(index, 1);
+  }
+  get firstChild(): WikiNode | null { return this.children[0] ?? null; }
+  setAttribute(name: string, value: string): void { this.attributes[name] = String(value); }
+  getAttribute(name: string): string | null { return this.attributes[name] ?? null; }
+  addEventListener(type: string, handler: (event: WikiEvent) => void): void {
+    (this.listeners[type] ??= []).push(handler);
+  }
+  dispatch(type: string, event: WikiEvent): void {
+    let node: WikiNode | null = this;
+    while (node) {
+      (node.listeners[type] ?? []).forEach((handler) => handler(event));
+      node = node.parent;
+    }
+  }
+  closest(selector: string): WikiNode | null {
+    const attribute = selector.slice(1, -1);
+    let node: WikiNode | null = this;
+    while (node) {
+      if (node.attributes[attribute] !== undefined) return node;
+      node = node.parent;
+    }
+    return null;
+  }
+  focus(): void { this.focused = true; }
+  scrollIntoView(): void { this.scrolled = true; }
+}
+
+interface WikiEvent { target: WikiNode; key?: string }
+
+function wikiDocument() {
+  const ids = [
+    'app', 'graph', 'change-name', 'mode-line', 'state-filters', 'search', 'wave-chips', 'startable-filter',
+    'wave-toggle', 'zoom-out', 'zoom-in', 'zoom-fit', 'theme-toggle', 'wiki-open', 'sidebar', 'connection-status',
+    'change-list', 'canvas', 'warnings', 'legend', 'viewport', 'canvas-empty', 'wiki-view', 'wiki-title', 'wiki-status',
+    'wiki-refresh', 'wiki-back', 'wiki-meta', 'wiki-source', 'wiki-version', 'wiki-checksum', 'wiki-toc', 'wiki-content',
+    'detail', 'detail-title', 'detail-close', 'detail-body', 'play', 'wave-prev', 'wave-next', 'speed', 'clock',
+    'timeline-legend', 'scrub', 'fill', 'status-bar', 'task-graph-data',
+  ];
+  const byId: Record<string, WikiNode> = {};
+  for (const id of ids) {
+    byId[id] = new WikiNode(id === 'graph' ? 'svg' : 'div');
+    byId[id].id = id;
+  }
+  const findById = (nodes: WikiNode[], id: string): WikiNode | null => {
+    for (const node of nodes) {
+      if (node.id === id) return node;
+      const found = findById(node.children.filter((child) => child instanceof WikiNode), id);
+      if (found) return found;
+    }
+    return null;
+  };
+  const document = Object.assign(new WikiNode('document'), {
+    documentElement: new WikiNode('html'),
+    getElementById: (id: string): WikiNode | null => byId[id] ?? findById(Object.values(byId), id),
+    createElement: (tag: string): WikiNode => new WikiNode(tag),
+    createElementNS: (_namespace: string, tag: string): WikiNode => new WikiNode(tag),
+    createTextNode: (text: string): WikiTextNode => new WikiTextNode(text),
+  });
+  return {
+    byId,
+    document,
+  };
+}
+
+function wikiRuntime(html: string) {
+  const dom = wikiDocument();
+  const requests: string[] = [];
+  const requestOptions: Array<Record<string, unknown>> = [];
+  let payload: Record<string, unknown> = { status: 'unavailable', reason: 'active_core_unavailable' };
+  const window = {
+    matchMedia: () => ({ matches: false }),
+    requestAnimationFrame: () => 1,
+    cancelAnimationFrame: () => undefined,
+    location: { search: '' },
+    history: { replaceState: () => undefined },
+    EventSource: class {
+      addEventListener(): void {}
+      close(): void {}
+    },
+  };
+  dom.byId['task-graph-data'].textContent = JSON.stringify({
+    change: 'demo', stats: { nodes: 0 }, nodes: [], edges: [], treeEdges: [], steps: [], changes: [],
+    serve: { change: 'demo', eventsUrl: '/api/events', snapshotUrl: '/api/graph', evidenceUrl: '/api/evidence', changeListUrl: '/api/changes' },
+  });
+  const script = html.split('<script>\n')[1].split('</script>')[0];
+  new Function('document', 'window', 'fetch', 'AbortController', 'URLSearchParams', 'EventSource', script)(
+    dom.document,
+    window,
+    async (url: string, options: Record<string, unknown>) => {
+      requests.push(url);
+      requestOptions.push(options);
+      return { ok: true, json: async () => payload };
+    },
+    class { abort(): void {} get signal() { return { aborted: false }; } },
+    URLSearchParams,
+    window.EventSource
+  );
+  return {
+    dom,
+    requests,
+    requestOptions,
+    setPayload(next: Record<string, unknown>) { payload = next; },
+    click(id: string) { dom.byId[id].dispatch('click', { target: dom.byId[id] }); },
+  };
+}
+
+async function settle(): Promise<void> {
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+}
+
+describe('task graph HTML design principles view', () => {
+  it('loads once into a toc and returns without replacing the graph DOM', async () => {
+    const html = renderOrgTaskGraphHtml(fixture());
+    const runtime = wikiRuntime(html);
+    const graphFirstChild = runtime.dom.byId.graph.children[0];
+    runtime.click('theme-toggle');
+    expect(runtime.dom.document.documentElement.getAttribute('data-theme')).toBe('light');
+    runtime.setPayload({
+      status: 'ready', schemaVersion: 1, coreVersion: '9.9.3', contentSha256: 'a'.repeat(64),
+      content: '#+TITLE: x\n* Top\nBody with ~code~.\n- one\n| a | b |\n|---+---|\n| c | d |\n** Sub\nEnd\n',
+    });
+    runtime.click('wiki-open');
+    await settle();
+    expect(runtime.requests).toEqual(['/api/wiki']);
+    expect(runtime.requestOptions[0]).toMatchObject({
+      headers: { accept: 'application/json' }, cache: 'no-store',
+    });
+    expect(runtime.dom.byId.app.classList.contains('is-wiki')).toBe(true);
+    expect(runtime.dom.byId['wiki-view'].hidden).toBe(false);
+    expect(runtime.dom.byId['wiki-source'].textContent).toBe('torcho-core/docs/design-principles.org');
+    expect(runtime.dom.byId['wiki-toc'].children.map((node) => node.textContent)).toEqual(['Top', 'Sub']);
+    expect(runtime.dom.byId['wiki-content'].children.filter((node) => node.className === 'wiki-doc__heading').map((node) => ({
+      id: node.id, text: node.textContent, level: node.attributes['data-level'],
+    }))).toEqual([{ id: 'wiki-section-1', text: 'Top', level: '1' }, { id: 'wiki-section-2', text: 'Sub', level: '2' }]);
+    expect(runtime.dom.byId['wiki-version'].textContent).toBe('torcho-core 9.9.3');
+    expect(runtime.dom.byId['wiki-checksum'].textContent).toBe('a'.repeat(64));
+    expect(runtime.dom.byId['wiki-meta'].hidden).toBe(false);
+    expect(runtime.dom.byId.graph.children.length).toBeGreaterThan(0);
+    runtime.dom.byId['wiki-toc'].children[1].dispatch('click', { target: runtime.dom.byId['wiki-toc'].children[1] });
+    expect(runtime.dom.byId['wiki-content'].children.find((node) => node.id === 'wiki-section-2')?.focused).toBe(true);
+    runtime.click('wiki-back');
+    expect(runtime.dom.byId.app.classList.contains('is-wiki')).toBe(false);
+    expect(runtime.dom.byId['wiki-view'].hidden).toBe(true);
+    expect(runtime.dom.byId.graph.children[0]).toBe(graphFirstChild);
+    expect(runtime.dom.document.documentElement.getAttribute('data-theme')).toBe('light');
+    runtime.dom.document.dispatch('keydown', { key: 'Escape', target: runtime.dom.document });
+    expect(runtime.dom.byId['wiki-view'].hidden).toBe(true);
+  });
+
+  it('refreshes with fresh content and clears old text on failure', async () => {
+    const runtime = wikiRuntime(renderOrgTaskGraphHtml(fixture()));
+    runtime.setPayload({ status: 'ready', schemaVersion: 1, coreVersion: '9.9.3', contentSha256: 'a'.repeat(64), content: '* Old\nold body\n' });
+    runtime.click('wiki-open');
+    await settle();
+    expect(runtime.dom.byId['wiki-content'].children[1].textContent).toBe('old body');
+    runtime.setPayload({ status: 'ready', schemaVersion: 1, coreVersion: '10.0.0', contentSha256: 'b'.repeat(64), content: '* New\nnew body\n' });
+    runtime.click('wiki-refresh');
+    await settle();
+    expect(runtime.dom.byId['wiki-content'].children[1].textContent).toBe('new body');
+    expect(runtime.dom.byId['wiki-version'].textContent).toBe('torcho-core 10.0.0');
+    expect(runtime.dom.byId['wiki-checksum'].textContent).toBe('b'.repeat(64));
+    runtime.setPayload({ status: 'unavailable', reason: 'active_core_unavailable' });
+    runtime.click('wiki-refresh');
+    await settle();
+    expect(runtime.dom.byId['wiki-content'].children.map((node) => node.textContent)).toEqual([
+      'Design principles are unavailable: no installed torcho-core was found. Install torcho-core and retry.',
+    ]);
+    expect(runtime.dom.byId['wiki-toc'].children).toEqual([]);
+    expect(runtime.dom.byId['wiki-meta'].hidden).toBe(true);
+    expect(runtime.dom.byId['wiki-status'].textContent).toBe('设计原则不可用');
+  });
+
+  it('shows version mismatch without content and never loads document links', async () => {
+    const runtime = wikiRuntime(renderOrgTaskGraphHtml(fixture()));
+    runtime.setPayload({ status: 'version-mismatch', receivedSchemaVersion: 2, supportedSchemaVersion: 1, binaryVersion: '9.9.3' });
+    runtime.click('wiki-open');
+    await settle();
+    expect(runtime.dom.byId['wiki-status'].textContent).toBe('设计原则版本不匹配');
+    expect(runtime.dom.byId['wiki-content'].children[0].textContent).toBe('更新 torcho-core 或 tspec 后重试。');
+    expect(runtime.dom.byId['wiki-content'].children[1].children.map((node) => node.textContent)).toEqual([
+      '已安装 torcho-core 版本', '9.9.3', '收到的契约版本', '2', '当前支持的契约版本', '1',
+    ]);
+    expect(runtime.dom.byId['wiki-meta'].hidden).toBe(true);
+    expect(runtime.dom.byId['wiki-toc'].children).toEqual([]);
+    runtime.setPayload({
+      status: 'ready', schemaVersion: 1, coreVersion: '9.9.3', contentSha256: 'c'.repeat(64),
+      content: '* Top\n<script>alert(1)</script> [[https://example.test][link]]\n',
+    });
+    runtime.click('wiki-refresh');
+    await settle();
+    expect(runtime.dom.byId['wiki-content'].children
+      .filter((node) => node.className === 'wiki-doc__paragraph')
+      .map((node) => node.textContent)).toEqual(['<script>alert(1)</script> [[https://example.test][link]]']);
+    expect(runtime.dom.byId['wiki-content'].children.some((node) => node.tagName === 'a')).toBe(false);
+  });
+
+  it('renders supported org structures as text-only nodes and exits wiki before clearing selection', async () => {
+    const runtime = wikiRuntime(renderOrgTaskGraphHtml(fixture()));
+    runtime.setPayload({
+      status: 'ready', schemaVersion: 1, coreVersion: '9.9.3', contentSha256: 'd'.repeat(64),
+      content: [
+        '#+TITLE: ignored',
+        '* Structures',
+        'Inline ~alpha~ and =beta=.',
+        '1. first',
+        '2) second',
+        '| a | b |',
+        '|---+---|',
+        '| c | <script>d</script> |',
+        '#+begin_src ts',
+        'const x = 1;',
+        '#+end_src',
+        '#+begin_example',
+        'raw <tag>',
+        '#+end_example',
+        '#+TITLE: split directive',
+        'same paragraph',
+        '[[https://example.test][link]]',
+        '',
+      ].join('\r\n'),
+    });
+    runtime.click('wiki-open');
+    await settle();
+    const content = runtime.dom.byId['wiki-content'].children;
+    expect(content.find((node) => node.className === 'wiki-doc__paragraph' && node.textContent.includes('alpha'))?.children
+      .filter((node) => node.className === 'wiki-doc__code')
+      .map((node) => node.textContent)).toEqual(['alpha', 'beta']);
+    expect(content.find((node) => node.tagName === 'ol')?.children.map((node) => node.textContent)).toEqual(['first', 'second']);
+    expect(content.find((node) => node.tagName === 'table')?.children[0].children.map((row) => row.children.map((cell) => cell.textContent)))
+      .toEqual([['a', 'b'], ['c', '<script>d</script>']]);
+    expect(content.find((node) => node.className === 'wiki-doc__source')?.textContent).toBe('const x = 1;');
+    expect(content.filter((node) => node.className === 'wiki-doc__source')[1].textContent).toBe('raw <tag>');
+    expect(content.some((node) => node.className === 'wiki-doc__paragraph' && node.textContent === '#+TITLE: split directive\nsame paragraph\n[[https://example.test][link]]')).toBe(true);
+    expect(content.some((node) => node.tagName === 'img' || node.tagName === 'a')).toBe(false);
+  });
+
+  it('maps every server unavailable reason to the same stable message', async () => {
+    const runtime = wikiRuntime(renderOrgTaskGraphHtml(fixture()));
+    runtime.click('wiki-open');
+    await settle();
+    for (const [reason, message] of Object.entries(WIKI_UNAVAILABLE_MESSAGES)) {
+      runtime.setPayload({ status: 'unavailable', reason });
+      runtime.click('wiki-refresh');
+      await settle();
+      expect(runtime.dom.byId['wiki-content'].children.map((node) => node.textContent)).toEqual([message]);
+    }
+    runtime.setPayload({ status: 'unavailable', reason: 'unknown_fixture_reason' });
+    runtime.click('wiki-refresh');
+    await settle();
+    expect(runtime.dom.byId['wiki-content'].children[0].textContent).toBe(WIKI_UNAVAILABLE_MESSAGES.active_core_fixed_failed);
   });
 });

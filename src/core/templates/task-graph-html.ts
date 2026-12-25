@@ -416,6 +416,159 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
 .statusbar[hidden] { display: none; }
 .statusbar.is-error { border-color: var(--danger); color: var(--danger); }
 
+/* ---------- design principles wiki ---------- */
+.wiki {
+  grid-area: wiki;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(1200px 600px at 20% 0%, var(--grid), transparent 70%),
+    var(--bg);
+  overflow: hidden;
+}
+.wiki[hidden] { display: none; }
+.app.is-wiki {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas:
+    "toolbar"
+    "wiki";
+}
+.app.is-wiki .sidebar,
+.app.is-wiki .canvas,
+.app.is-wiki .detail,
+.app.is-wiki .timeline { display: none; }
+.wiki__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 18px;
+  padding: 18px 24px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+.wiki__title { font-size: 18px; line-height: 1.3; }
+.wiki__status { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
+.wiki__status.is-error { color: var(--danger); }
+.wiki__actions { display: flex; gap: 8px; margin-left: auto; flex-wrap: wrap; }
+.wiki__meta {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 14px;
+  margin: 0;
+  padding: 10px 24px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  font-size: 12px;
+}
+.wiki__meta[hidden] { display: none; }
+.wiki__meta dt { color: var(--muted); }
+.wiki__meta dd { margin: 0; word-break: break-all; }
+.wiki__checksum {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  font-size: 11px;
+}
+.wiki__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 0;
+  padding: 0 24px 24px;
+}
+.wiki__toc {
+  grid-column: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px 18px 24px 0;
+  border-right: 1px solid var(--line);
+}
+.wiki__toc-title {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.wiki__toc-list { display: flex; flex-direction: column; gap: 3px; }
+.wiki-toc__item {
+  display: block;
+  width: 100%;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  font-size: 12px;
+  cursor: pointer;
+}
+.wiki-toc__item:hover { border-color: var(--line-strong); background: var(--panel-2); }
+.wiki__content {
+  grid-column: 2;
+  min-height: 0;
+  overflow: auto;
+  padding: 18px 0 36px 24px;
+  outline: none;
+}
+.wiki-doc__heading {
+  margin: 18px 0 6px;
+  font-size: 16px;
+  line-height: 1.4;
+  outline: none;
+}
+.wiki-doc__heading[data-level="1"] { margin-top: 0; font-size: 20px; }
+.wiki-doc__heading[data-level="2"] { font-size: 17px; }
+.wiki-doc__heading[data-level="4"],
+.wiki-doc__heading[data-level="5"],
+.wiki-doc__heading[data-level="6"] { color: var(--muted); }
+.wiki-doc__paragraph {
+  margin: 0 0 10px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.wiki-doc__list { margin: 0 0 10px; padding-left: 22px; }
+.wiki-doc__list li { margin: 2px 0; }
+.wiki-doc__code {
+  padding: 1px 4px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--panel-3);
+  font-size: 12px;
+}
+.wiki-doc__source {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+  font-size: 12px;
+  white-space: pre;
+}
+.wiki-doc__table {
+  width: 100%;
+  margin: 0 0 12px;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.wiki-doc__table td {
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  vertical-align: top;
+}
+.wiki-doc__table td:first-child { color: var(--muted); }
+.wiki__empty { margin: 0; color: var(--muted); }
+.wiki__error-details {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 14px;
+  margin: 0;
+  font-size: 12px;
+}
+.wiki__error-details dt { color: var(--muted); }
+.wiki__error-details dd { margin: 0; word-break: break-all; }
+
 @media (max-width: 1080px) {
   .detail { width: 330px; }
   .sidebar { width: 196px; }
@@ -428,6 +581,24 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
   }
   .sidebar { width: auto; max-height: 120px; overflow: auto; }
   .detail { display: none; }
+  .wiki__body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    padding: 0 16px 18px;
+  }
+  .wiki__toc {
+    grid-column: 1;
+    grid-row: 1;
+    max-height: 150px;
+    padding: 12px 0;
+    border-right: none;
+    border-bottom: 1px solid var(--line);
+  }
+  .wiki__content {
+    grid-column: 1;
+    grid-row: 2;
+    padding: 12px 0 24px;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .node.is-doing .node__dot { animation: none; }
@@ -457,6 +628,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
       <button class="button" id="startable-filter" type="button" aria-pressed="false">现在可开工</button>
     </div>
     <div class="toolbar__group toolbar__group--right">
+      <button class="button" id="wiki-open" type="button" aria-pressed="false">设计原则</button>
       <button class="button" id="wave-toggle" type="button" aria-pressed="false">只看当前波</button>
       <button class="button" id="zoom-out" type="button" aria-label="缩小">缩小</button>
       <button class="button" id="zoom-in" type="button" aria-label="放大">放大</button>
@@ -489,6 +661,34 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
     </div>
     <p class="canvas__empty" id="canvas-empty" hidden>没有可显示的节点。</p>
     <p class="canvas__hint">每个任务和子任务都是一个节点：横向列 = 父子层级（左侧为父），行 = 前序顺序；灰色箭头父任务 → 子任务，蓝色箭头前置任务 → 依赖方；点击节点或按 Tab 后回车查看详情；拖动平移或滚动浏览，Ctrl+滚轮缩放；父任务角标或双击可收起或展开子树。</p>
+  </main>
+
+  <main class="wiki" id="wiki-view" hidden aria-labelledby="wiki-title">
+    <header class="wiki__head">
+      <div>
+        <h2 class="wiki__title" id="wiki-title">设计原则</h2>
+        <p class="wiki__status" id="wiki-status" role="status">尚未读取</p>
+      </div>
+      <div class="wiki__actions">
+        <button class="button" id="wiki-refresh" type="button">刷新</button>
+        <button class="button button--primary" id="wiki-back" type="button">返回任务图</button>
+      </div>
+    </header>
+    <dl class="wiki__meta" id="wiki-meta" hidden>
+      <dt>来源</dt>
+      <dd id="wiki-source"></dd>
+      <dt>版本</dt>
+      <dd id="wiki-version"></dd>
+      <dt>内容摘要</dt>
+      <dd id="wiki-checksum" class="wiki__checksum"></dd>
+    </dl>
+    <div class="wiki__body">
+      <aside class="wiki__toc" aria-labelledby="wiki-toc-title">
+        <h3 class="wiki__toc-title" id="wiki-toc-title">目录</h3>
+        <nav class="wiki__toc-list" id="wiki-toc" aria-label="设计原则目录"></nav>
+      </aside>
+      <article class="wiki__content" id="wiki-content" tabindex="-1" aria-label="设计原则正文"></article>
+    </div>
   </main>
 
   <aside class="detail" id="detail" hidden aria-labelledby="detail-title">
@@ -539,6 +739,17 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
   var STATE_ICON = {
     TODO: '○', DOING: '◐', VERIFY: '◔', WAITING: '⏸', DONE: '✓', CANCELLED: '✕', ABORTED: '!'
   };
+  var WIKI_SOURCE = 'torcho-core/docs/design-principles.org';
+  var WIKI_UNAVAILABLE_TEXT = {
+    active_core_unavailable: 'Design principles are unavailable: no installed torcho-core was found. Install torcho-core and retry.',
+    active_core_not_executable: 'Design principles are unavailable: the selected torcho-core is missing or not executable. Check its permissions or reinstall torcho-core.',
+    active_core_outside_repository: 'Design principles are unavailable: the selected torcho-core is inside the current Git worktree and was rejected before execution. Install torcho-core outside the repository.',
+    wsl_guest_path_unsupported: 'Design principles are unavailable: a WSL guest torcho-core cannot be used here. Install torcho-core on the host.',
+    active_core_fixed_failed: 'Design principles are unavailable: the application did not select a working torcho-core at startup. Restart the application or reinstall torcho-core.',
+    design_principles_read_failed: 'Design principles are unavailable: the installed torcho-core failed to provide design principles content. Update or reinstall torcho-core.',
+    design_principles_invalid_output: 'Design principles are unavailable: the installed torcho-core returned invalid design principles output. Update or reinstall torcho-core.',
+    design_principles_checksum_mismatch: 'Design principles are unavailable: the design principles content checksum did not match. Update or reinstall torcho-core.'
+  };
   var NODE_W = 216;
   var NODE_H = 84;
   var COL_GAP = 82;
@@ -585,7 +796,10 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
     pending: {},
     serve: null,
     source: null,
-    resyncing: false
+    resyncing: false,
+    wikiOpen: false,
+    wikiRequest: 0,
+    wikiAbort: null
   };
 
   function readPayload() {
@@ -1757,6 +1971,311 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
     blocks.forEach(function (block) { host.appendChild(renderBlock(block)); });
   }
 
+  function wikiUnavailableText(reason) {
+    var known = (WIKI_UNAVAILABLE_TEXT)[text(reason)];
+    return known || WIKI_UNAVAILABLE_TEXT.active_core_fixed_failed;
+  }
+
+  function renderWikiInline(host, value) {
+    var source = text(value);
+    var pattern = new RegExp('(~|=)([^~' + String.fromCharCode(10) + ']+)(~|=)', 'g');
+    var last = 0;
+    var match;
+    while ((match = pattern.exec(source)) !== null) {
+      if (match[1] !== match[3] || match[2] === '') { continue; }
+      if (match.index > last) { host.appendChild(doc.createTextNode(source.slice(last, match.index))); }
+      host.appendChild(html('code', 'wiki-doc__code', match[2]));
+      last = pattern.lastIndex;
+    }
+    if (last < source.length) { host.appendChild(doc.createTextNode(source.slice(last))); }
+  }
+
+  function wikiHeading(line) {
+    var match = /^([*]+) +(.+)[ ]*$/.exec(line);
+    if (!match) { return null; }
+    return { level: match[1].length, title: match[2] };
+  }
+
+  function wikiListLine(line) {
+    var match = /^( *)([-+]|[0-9]+[.)]) +(.+)[ ]*$/.exec(line);
+    if (!match) { return null; }
+    return { indent: match[1].length, ordered: /^[0-9]/.test(match[2]), text: match[3].trim() };
+  }
+
+  function wikiBlockStart(line) {
+    var match = /^( *)[#][+]begin_(.+)$/i.exec(line);
+    if (!match) { return null; }
+    var tokens = match[2].trim().split(' ');
+    var kind = tokens.shift().toLowerCase();
+    if (kind !== 'src' && kind !== 'example') { return null; }
+    return { kind: kind, language: tokens.join(' ') };
+  }
+
+  function wikiTableCells(line) {
+    var trimmed = line.trim();
+    if (trimmed.charAt(0) !== '|') { return null; }
+    var inner = trimmed.replace(/^[|]/, '').replace(/[|]$/, '');
+    return inner.split('|').map(function (cell) { return cell.trim(); });
+  }
+
+  function wikiTableDivider(cells) {
+    return cells.length > 0 && cells.every(function (cell) { return /^[-+:]+$/.test(cell); });
+  }
+
+  function appendWikiParagraph(host, lines) {
+    var paragraph = html('p', 'wiki-doc__paragraph');
+    renderWikiInline(paragraph, lines.join(String.fromCharCode(10)));
+    host.appendChild(paragraph);
+  }
+
+  function appendWikiList(host, lines, start) {
+    var first = wikiListLine(lines[start]);
+    var ordered = first.ordered;
+    var list = html(ordered ? 'ol' : 'ul', 'wiki-doc__list');
+    var index = start;
+    while (index < lines.length) {
+      var item = wikiListLine(lines[index]);
+      if (!item || item.ordered !== ordered) { break; }
+      var entry = html('li');
+      renderWikiInline(entry, item.text);
+      list.appendChild(entry);
+      index++;
+    }
+    host.appendChild(list);
+    return index;
+  }
+
+  function appendWikiTable(host, lines, start) {
+    var table = html('table', 'wiki-doc__table');
+    var body = html('tbody');
+    var index = start;
+    while (index < lines.length) {
+      var cells = wikiTableCells(lines[index]);
+      if (!cells) { break; }
+      if (!wikiTableDivider(cells)) {
+        var row = html('tr');
+        cells.forEach(function (cell) {
+          var cellNode = html('td');
+          renderWikiInline(cellNode, cell);
+          row.appendChild(cellNode);
+        });
+        body.appendChild(row);
+      }
+      index++;
+    }
+    table.appendChild(body);
+    host.appendChild(table);
+    return index;
+  }
+
+  function appendWikiSource(host, lines, start, block) {
+    var body = [];
+    var index = start + 1;
+    var endPattern = block.kind === 'example' ? /^( *#[+]end_example)[ ]*$/i : /^( *#[+]end_src)[ ]*$/i;
+    while (index < lines.length && !endPattern.test(lines[index])) {
+      body.push(lines[index]);
+      index++;
+    }
+    if (index < lines.length) { index++; }
+    var pre = html('pre', 'wiki-doc__source');
+    pre.textContent = body.join(String.fromCharCode(10));
+    host.appendChild(pre);
+    return index;
+  }
+
+  function renderWikiDocument(host, toc, content) {
+    var lines = text(content).replaceAll(String.fromCharCode(13), '').split(String.fromCharCode(10));
+    var headingCount = 0;
+    var index = 0;
+    var paragraph = [];
+    var inParagraph = false;
+    function flushParagraph() {
+      if (!inParagraph) { return; }
+      appendWikiParagraph(host, paragraph);
+      paragraph = [];
+      inParagraph = false;
+    }
+    function startParagraph(line) {
+      paragraph = [line];
+      inParagraph = true;
+    }
+    while (index < lines.length) {
+      var line = lines[index];
+      if (!line.trim()) { flushParagraph(); index++; continue; }
+      var heading = wikiHeading(line);
+      if (heading) {
+        flushParagraph();
+        headingCount++;
+        var anchor = 'wiki-section-' + String(headingCount);
+        var title = html('h2', 'wiki-doc__heading');
+        title.id = anchor;
+        title.tabIndex = -1;
+        title.setAttribute('data-level', String(heading.level));
+        title.textContent = heading.title;
+        host.appendChild(title);
+        var tocItem = html('button', 'wiki-toc__item');
+        tocItem.type = 'button';
+        tocItem.setAttribute('data-wiki-target', anchor);
+        tocItem.style.paddingLeft = String(6 + (heading.level - 1) * 12) + 'px';
+        tocItem.textContent = heading.title;
+        toc.appendChild(tocItem);
+        index++;
+        continue;
+      }
+      var block = wikiBlockStart(line);
+      if (block) {
+        flushParagraph();
+        index = appendWikiSource(host, lines, index, block);
+        continue;
+      }
+      if (wikiTableCells(line)) {
+        flushParagraph();
+        index = appendWikiTable(host, lines, index);
+        continue;
+      }
+      if (wikiListLine(line)) {
+        flushParagraph();
+        index = appendWikiList(host, lines, index);
+        continue;
+      }
+      if (inParagraph) { paragraph.push(line); } else { startParagraph(line); }
+      index++;
+    }
+    flushParagraph();
+    if (!host.firstChild) { host.appendChild(html('p', 'wiki__empty', '文档没有可显示内容。')); }
+    if (!toc.firstChild) { toc.appendChild(html('p', 'wiki__empty', '文档没有标题。')); }
+  }
+
+  function resetWikiView() {
+    clear(doc.getElementById('wiki-toc'));
+    clear(doc.getElementById('wiki-content'));
+    doc.getElementById('wiki-meta').hidden = true;
+    doc.getElementById('wiki-source').textContent = '';
+    doc.getElementById('wiki-version').textContent = '';
+    doc.getElementById('wiki-checksum').textContent = '';
+    doc.getElementById('wiki-status').classList.remove('is-error');
+  }
+
+  function setWikiStatus(message, isError) {
+    var status = doc.getElementById('wiki-status');
+    status.textContent = message;
+    if (isError) { status.classList.add('is-error'); } else { status.classList.remove('is-error'); }
+  }
+
+  function appendWikiError(message, details) {
+    var host = doc.getElementById('wiki-content');
+    host.appendChild(html('p', 'wiki__empty', message));
+    if (Array.isArray(details) && details.length) {
+      var list = html('dl', 'wiki__error-details');
+      details.forEach(function (detail) {
+        list.appendChild(html('dt', null, detail[0]));
+        list.appendChild(html('dd', null, detail[1]));
+      });
+      host.appendChild(list);
+    }
+  }
+
+  function renderWikiResult(payload) {
+    var host = doc.getElementById('wiki-content');
+    var toc = doc.getElementById('wiki-toc');
+    var status = text(payload && payload.status);
+    if (status === 'ready') {
+      var coreVersion = text(payload.coreVersion);
+      var checksum = text(payload.contentSha256);
+      if (coreVersion === '' || !/^[0-9a-f]{64}$/.test(checksum) || typeof payload.content !== 'string') {
+        setWikiStatus('设计原则不可用', true);
+        appendWikiError('设计原则不可用：服务返回的就绪结果不完整。');
+        return;
+      }
+      var meta = doc.getElementById('wiki-meta');
+      doc.getElementById('wiki-source').textContent = WIKI_SOURCE;
+      doc.getElementById('wiki-version').textContent = 'torcho-core ' + coreVersion;
+      doc.getElementById('wiki-checksum').textContent = checksum;
+      meta.hidden = false;
+      setWikiStatus('设计原则已就绪', false);
+      renderWikiDocument(host, toc, payload.content);
+      return;
+    }
+    if (status === 'unavailable') {
+      setWikiStatus('设计原则不可用', true);
+      appendWikiError(wikiUnavailableText(payload.reason));
+      return;
+    }
+    if (status === 'version-mismatch') {
+      setWikiStatus('设计原则版本不匹配', true);
+      var details = [
+        ['已安装 torcho-core 版本', text(payload.binaryVersion)],
+        ['收到的契约版本', text(payload.receivedSchemaVersion)],
+        ['当前支持的契约版本', text(payload.supportedSchemaVersion)]
+      ];
+      if (payload.declaredCoreVersion !== undefined && payload.declaredCoreVersion !== '') {
+        details.push(['输出声明的内核版本', text(payload.declaredCoreVersion)]);
+      }
+      appendWikiError('更新 torcho-core 或 tspec 后重试。', details);
+      return;
+    }
+    setWikiStatus('设计原则不可用', true);
+    appendWikiError('设计原则不可用：服务返回了无法识别的状态 ' + status + '。');
+  }
+
+  function finishWikiRequest(request) {
+    if (request !== state.wikiRequest) { return; }
+    state.wikiAbort = null;
+    doc.getElementById('wiki-refresh').disabled = false;
+  }
+
+  function loadWiki() {
+    if (!state.wikiOpen) { return; }
+    state.wikiRequest += 1;
+    var request = state.wikiRequest;
+    if (state.wikiAbort) { state.wikiAbort.abort(); }
+    var controller = typeof AbortController === 'function' ? new AbortController() : null;
+    state.wikiAbort = controller;
+    resetWikiView();
+    setWikiStatus('正在读取设计原则…', false);
+    doc.getElementById('wiki-refresh').disabled = true;
+    var options = { headers: { accept: 'application/json' }, cache: 'no-store' };
+    if (controller) { options.signal = controller.signal; }
+    fetch('/api/wiki', options)
+      .then(function (response) {
+        if (request !== state.wikiRequest) { return null; }
+        if (!response.ok) { throw new Error('HTTP ' + response.status); }
+        return response.json();
+      })
+      .then(function (payload) {
+        if (request !== state.wikiRequest || payload === null) { return; }
+        renderWikiResult(payload);
+        finishWikiRequest(request);
+      })
+      .catch(function (error) {
+        if (request !== state.wikiRequest || (error && error.name === 'AbortError')) { return; }
+        resetWikiView();
+        setWikiStatus('设计原则不可用', true);
+        appendWikiError('设计原则不可用：读取服务失败。' + (error && error.message ? ' ' + text(error.message) : ''));
+        finishWikiRequest(request);
+      });
+  }
+
+  function openWiki() {
+    state.wikiOpen = true;
+    doc.getElementById('app').classList.add('is-wiki');
+    doc.getElementById('wiki-view').hidden = false;
+    doc.getElementById('wiki-open').setAttribute('aria-pressed', 'true');
+    loadWiki();
+  }
+
+  function closeWiki() {
+    state.wikiRequest += 1;
+    if (state.wikiAbort) { state.wikiAbort.abort(); state.wikiAbort = null; }
+    state.wikiOpen = false;
+    doc.getElementById('app').classList.remove('is-wiki');
+    doc.getElementById('wiki-view').hidden = true;
+    doc.getElementById('wiki-open').setAttribute('aria-pressed', 'false');
+    doc.getElementById('wiki-refresh').disabled = false;
+    resetWikiView();
+    setWikiStatus('尚未读取', false);
+  }
+
   function relatedButton(id, suffix) {
     var node = state.nodeById[id];
     var button = html('button', 'detail__link');
@@ -2213,6 +2732,17 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
     doc.getElementById('zoom-in').addEventListener('click', function () { zoomAt(1.2); });
     doc.getElementById('zoom-out').addEventListener('click', function () { zoomAt(0.83); });
     doc.getElementById('zoom-fit').addEventListener('click', function () { fitView(); });
+    doc.getElementById('wiki-open').addEventListener('click', openWiki);
+    doc.getElementById('wiki-back').addEventListener('click', closeWiki);
+    doc.getElementById('wiki-refresh').addEventListener('click', loadWiki);
+    doc.getElementById('wiki-toc').addEventListener('click', function (event) {
+      var button = event.target.closest ? event.target.closest('[data-wiki-target]') : null;
+      if (!button) { return; }
+      var target = doc.getElementById(button.getAttribute('data-wiki-target'));
+      if (!target) { return; }
+      if (target.scrollIntoView) { target.scrollIntoView({ block: 'start' }); }
+      target.focus();
+    });
     doc.getElementById('theme-toggle').addEventListener('click', function () {
       setTheme(state.theme === 'light' ? 'dark' : 'light');
     });
@@ -2291,7 +2821,9 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation M
       if (button) { selectChange(button.getAttribute('data-change')); }
     });
     doc.addEventListener('keydown', function (event) {
-      if (event.key === 'Escape') { clearSelection(); }
+      if (event.key !== 'Escape') { return; }
+      if (state.wikiOpen) { closeWiki(); return; }
+      clearSelection();
     });
   }
 
