@@ -31,6 +31,10 @@ export const TASK_PREVIEW_OPTIONS: readonly OptionSpec[] = [
   { flags: '--preview', description: 'Step 1: preview changes and print previewHash without writing', mode: 'boolean' },
   { flags: '--preview-hash <hash>', description: 'Step 2: commit using the exact previewHash from --preview', mode: 'value' },
 ];
+export const TASK_REQUIRED_PREVIEW_OPTIONS: readonly OptionSpec[] = [
+  { flags: '--preview', description: 'Step 1 (required): preview changes and print previewHash without writing', mode: 'boolean' },
+  { flags: '--preview-hash <hash>', description: 'Step 2 (required): commit using the exact previewHash from --preview', mode: 'value' },
+];
 export const TASK_MUTATION_OPTIONS: readonly OptionSpec[] = [
   ...TASK_PREVIEW_OPTIONS,
   ...TASK_READ_OPTIONS,
