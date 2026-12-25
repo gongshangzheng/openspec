@@ -9,7 +9,13 @@
 :END:
 核对 origin/main 基准、工作树状态、AGENTS.md、现有 ~new change~ 注册、~change~ 组注册、共享创建实现与现有测试，并记录本次小型 CLI 合同变更。
 
-*** Acceptance Criteria
+** Criteria
+**** Verify the recorded baseline and healthy change
+:PROPERTIES:
+:ID: ca5209b7-50ee-41c1-83c2-e5bb46e24cd0
+:SLUG: verify-baseline-and-change
+:VERIFIER: intelligence
+:END:
 ~git rev-parse HEAD~ 与 ~git rev-parse origin/main~ 均为 ~094182b1~，~tspec doctor --json~ 报告本工作树根健康；~tspec change show change-new-command --json~ 能读取本 Change。
 
 * TODO Move the creation entry into the change group
@@ -19,7 +25,13 @@
 :END:
 在 ~src/cli/commands/change.ts~ 注册 ~change new <name>~，复用 ~src/commands/workflow/new-change.ts~ 的 ~newChangeCommand~ 与全部现有参数；在 ~src/cli/index.ts~ 移除顶层 ~new~ 组；更新 ~src/cli/commands/root-option.ts~ 的根作用域路径清单与组描述。
 
-*** Acceptance Criteria
+** Criteria
+**** Verify the change-group command surface
+:PROPERTIES:
+:ID: a6c9a81a-b096-4b7f-9e69-aa3be4629628
+:SLUG: verify-change-group-surface
+:VERIFIER: intelligence
+:END:
 ~tspec change new --help~ 列出 ~--description~、~--goal~、~--schema~、~--json~、~--store~ 与 ~-C/--cwd~；~tspec new change demo~ 与 ~tspec new --help~ 均以未知命令拒绝；不新增别名或兼容 shim。
 
 * TODO Migrate active repository calls, hints, skills, and templates
@@ -29,7 +41,13 @@
 :END:
 把仍生效的提示、建议命令、工作流模板、技能真源、初始化引导、Copilot 指令、Emacs 测试脚本、二进制 smoke 脚本与 docs-lab 示例改为 ~tspec change new~；同步生成的 ~skills/tspec/SKILL.md~ 与 ~.agents/skills/tspec/SKILL.md~，不动归档与旧设计。
 
-*** Acceptance Criteria
+** Criteria
+**** Verify the migrated entry points and parity
+:PROPERTIES:
+:ID: 41c1d64e-b9e8-4e81-86ad-7ec5f357d921
+:SLUG: verify-migrated-entry-points
+:VERIFIER: intelligence
+:END:
 在 ~src~、~skills~、~.agents~、~schemas~、~scripts~、~editors~、~docs-lab~ 与生效测试中对 ~tspec new change~、~tspec new~ 组及 ~['new','change']~ 调用只保留归档或明确的历史说明；技能 parity 哈希更新且生成文件与真源一致。
 
 * TODO Migrate tests and add rejection coverage
@@ -39,7 +57,13 @@
 :END:
 把现有生效测试的创建调用改为 ~change new~，覆盖新入口的帮助与参数、旧顶层入口拒绝、组帮助可见性、~-C~ 根解析、JSON 形状、退出码与仅建目录/元数据行为；~change quick~ 测试保持不变。
 
-*** Acceptance Criteria
+** Criteria
+**** Verify the migrated tests and rejection behavior
+:PROPERTIES:
+:ID: 46eb2bd6-5517-4ed5-8373-7bd00c56f730
+:SLUG: verify-migrated-tests-and-rejection
+:VERIFIER: intelligence
+:END:
 新增或用例断言 ~Scenario: skill 指引迁移后的创建入口~、~Scenario: Change 组帮助展示常用入口~、~Scenario: 旧顶层入口按未知命令拒绝~、~Scenario: 新入口保留根作用域与参数~ 与 ~Scenario: 创建失败不留下半成品~；旧入口拒绝时目标目录不存在。
 
 * TODO Validate the change and assemble acceptance evidence
@@ -49,5 +73,11 @@
 :END:
 运行 ~tspec change validate change-new-command --strict --full --no-interactive --json~ 与 diff 检查，收集跨仓只读调用证据，并列出需要主分支授权后才能执行的构建、生成物刷新与需要现成构建的测试。
 
-*** Acceptance Criteria
+** Criteria
+**** Verify validation and the clean candidate diff
+:PROPERTIES:
+:ID: 24ad1831-9459-405b-bf2b-7604dd6162bd
+:SLUG: verify-validation-and-clean-diff
+:VERIFIER: intelligence
+:END:
 ~tspec change validate change-new-command --strict --full --no-interactive --json~ 报告有效；~git diff --check~ 无输出；候选 diff 不含 ~dist~、安装、提交、合并或推送产物。
