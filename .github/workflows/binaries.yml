@@ -142,6 +142,7 @@ jobs:
       - name: Complete release packages and installer
         run: |
           bun scripts/binary/release-package.mjs --all
+          bun scripts/binary/release-package.mjs --verify --all
           cp scripts/binary/install.sh scripts/binary/install.ps1 dist-bin/release/
           cat dist-bin/release/SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -185,6 +186,9 @@ jobs:
           name: binaries
           path: dist-bin
       - run: chmod +x dist-bin/tspec-*
+
+      - name: Verify release manifests and package digests
+        run: node scripts/binary/release-package.mjs --verify --all
 
       - name: Smoke test
         run: |
@@ -383,6 +387,7 @@ jobs:
           # complete and keep installing the previous one until then. The
           # installers themselves are served from main, not from releases.
           gh release upload "$tag" tspec-*.tar.gz tspec-*.zip --clobber --repo "$GITHUB_REPOSITORY"
+          gh release upload "$tag" release-manifest.json release-summary.json --clobber --repo "$GITHUB_REPOSITORY"
           gh release upload "$tag" SHA256SUMS --clobber --repo "$GITHUB_REPOSITORY"
       # Signed proof each archive was built by this workflow from this tag, which
       # anyone can check with `gh attestation verify`. The binaries are not
