@@ -142,7 +142,7 @@ tspec SHALL 从一份结构化命令定义源派生命令注册、帮助文本�
 
 ** Requirement: 稳定 Task 句柄投影与事实动作分离
 
-任务读取命令的模型默认投影 SHALL 使用持久绑定的稳定 ~handle~（作用域内语义 slug，冲突时以 UUID 派生稳定词消歧），不以位置号充当稳定身份，不回显 36 字符完整 UUID，不用 ~id~ 字段承载短前缀，来源路径使用相对 planning root 路径或省略。普通事实查询 SHALL 只返回事实与必要的帮助或语义键下钻指针，不主动内联写动作指令；按需查询当前实体合法动作使用显式候选参数 ~--actions~，~tspec task next --change <id>~ 负责选任务，单动作给一条可复制最短命令，多业务选择给最小动作集，无合法动作给阻塞短句柄与唤醒条件；动态动作查询复用权威状态机与权限判断，动作执行时仍由底层锁内重验。句柄的 Org 持久化存储与原子占用由 233 ~task-tree-and-cli-slimming~ 唯一规定，本 Requirement 只约束模型可见投影与发现行为。
+任务读取命令的模型默认投影 SHALL 使用持久稳定 ~handle~，不以位置号充当身份，不回显完整 UUID，不用 ~id~ 承载短前缀，来源用相对 planning root 路径或省略。~task next~ SHALL 默认按可见 Active Change 分组列出可启动叶任务并省略空组，~--change <slug,...>~ SHALL 按输入顺序筛选并保留显式空组；文本与 JSON 同分组，查询不认领、不写入、不派发。普通事实查询只给事实与下钻指针；~--actions~ 按当前权限给合法动作，单动作给最短命令、多选择给最小集合、无动作给阻塞与唤醒条件，执行仍由底层重验。句柄存储、占用与候选读取归 233。
 
 *** Scenario: 默认读取结果只含短标识与相对来源路径
 - *WHEN* 模型运行 ~tspec task next --change <id> --json~、~tspec task tree --change <id> --json~ 或 ~tspec task show <handle> --change <id> --json~
@@ -162,9 +162,15 @@ tspec SHALL 从一份结构化命令定义源派生命令注册、帮助文本�
 - *AND* 用旧句柄查询已退役对象时按公开不可见对象返回统一未找到结果
 
 *** Scenario: Task 命令缺显式 change 参数时拒绝猜测目标
-- *WHEN* 模型执行 ~tspec task tree~、~tspec task next~ 或 ~tspec task show <handle>~ 而未传 ~--change~
+- *WHEN* 模型执行 ~tspec task tree~、~tspec task list~ 或 ~tspec task show <handle>~ 而未传 ~--change~
 - *THEN* 命令以非零状态失败并返回 ~missing_context~ 或既有参数缺失错误码，不自行猜测唯一活跃 Change
 - *AND* 错误响应只给一条补好 ~--change <id>~ 占位的修复命令，不罗列全部 Change 名称列表
+
+*** Scenario: 默认分组筛选与定向查询边界
+- *GIVEN* 规划根有可见 Active Change ~audio-sync~ 和无可启动叶任务的 ~video-export~
+- *WHEN* 模型分别执行 ~tspec task next --json~、~tspec task next --change video-export,audio-sync --json~ 和定向 ~task tree~ / ~task show~ / 写命令
+- *THEN* 默认只保留 ~audio-sync~ 组；显式筛选按输入顺序保留两组且空组为 ~No startable tasks~；定向查询与写命令仍须显式单一 Change
+- *AND* ~task next~ 查询不认领任务、不修改文件、不派发，输出使用稳定句柄且保留左置 Change 标题和同构 JSON 分组
 
 *** Scenario: 普通事实查询只给事实与下钻指针
 - *GIVEN* 一个处于可启动状态的叶任务

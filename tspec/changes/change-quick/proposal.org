@@ -6,7 +6,7 @@
 
 * What Changes
 
-- 新增 ~tspec change quick <name> [--summary <org>] [--spec <capability>] [--fsm <name>] [--apply] [--json] [--store <id>]~，创建仅含极简 ~proposal.org~ 与可选的 delta 规格或 FSM 骨架，并在 ~.tspec.yaml~ 写入 ~state: planning~ 和 ~quick: true~。
+- 新增 ~tspec change quick <name> [--summary <org>] [--spec <capability>] [--fsm <slug>[=<lifecycle>]] [--apply] [--json] [--store <id>]~，创建仅含极简 ~proposal.org~ 与可选的 delta 规格或 FSM 骨架，并在 ~.tspec.yaml~ 写入 ~state: planning~ 和 ~quick: true~。
 - 未提供 ~--spec~ 时自动写入 ~skip_specs: true~ 并跳过规格骨架与 ~sync~；提供 ~--spec~ 时创建对应 delta 规格骨架且不写 ~skip_specs~。
 - ~--apply~ 仅接受处于 ~planning~ 的既有 quick change，检查工作区边界并严格校验。适用的同步与成功归档共用一次可恢复提交，无 delta 时跳过规格同步，仍写 ~completed~ 并移动整目录。
 - 边界守卫拒绝未提交或暂存在 ~src/~、~schemas/~、~skills/~、~bin/~、~packages/~、~package.json~、~pnpm-lock.yaml~ 的改动，以及任何现有 FSM 或变更携带 FSM 的状态节点新增或删除；仅已提交的历史改动不参与比较。拒绝时保持全局基线与 change 目录不变。

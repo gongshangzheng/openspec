@@ -11,7 +11,7 @@ EXP 从 planned 进入 running 前过四闸；运行后可 completed、aborted �
 
 ** Approach
 
-状态迁移由 HYP 或 EXP 自身事件执行，事件记录实体 UUID、旧状态、目标状态、原因和依赖 UUID。本文件是唯一权威 FSM；任何其他包引用它，不复制迁移矩阵。~open -> testing~ 的 guard 要求至少一个可追溯研究依据、一个完整验收计划和一个绑定 planned EXP。confirm/refute 的 guard 分别要求有效支持或反驳判断，其字段、AUTHOR_ID 归属、独立性算法和 verdict 闭集引用 ~research-org-entity-model~；inconclusive 要求说明缺失数据、噪声边界或不可判定原因，且 inconclusive 是终态。
+状态迁移由 HYP 或 EXP 自身事件执行，事件记录实体 UUID、旧状态、目标状态、原因和依赖 UUID。~fsms/hypothesis.mmd~ 与 ~fsms/experiment.mmd~ 分别定义 HYP 和 EXP 的迁移；任何其他包引用它，不复制迁移矩阵。~open -> testing~ 的 guard 要求至少一个可追溯研究依据、一个完整验收计划和一个绑定 planned EXP。confirm/refute 的 guard 分别要求有效支持或反驳判断，其字段、AUTHOR_ID 归属、独立性算法和 verdict 闭集引用 ~research-org-entity-model~；inconclusive 要求说明缺失数据、噪声边界或不可判定原因，且 inconclusive 是终态。
 
 四闸按顺序核验并写入唯一 ~:GATES:~ 事件，每闸引用 evidence UUID、输入哈希、observed_at 和 pass/fail。验收计划声明 HYP、对照、指标单位、样本量门槛、失败汇报和单变量 diff；审计与冒烟记录检查结果和资源上限；容量与环境记录探针、分支、部署和环境证据；受守卫执行记录守卫引用和授权引用。闭集失败码为 ~gate_missing~、~gate_failed~、~gate_timeout~、~gate_stale~ 与 ~authorization_missing~；任何失败保持 planned。四闸不授予权限；执行请求仍由授权契约检查。
 

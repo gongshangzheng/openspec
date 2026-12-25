@@ -1,4 +1,4 @@
-%% tspec-fsm: mode=full target=hypothesis-experiment
+%% tspec-fsm: mode=full slug=hypothesis lifecycle=terminating
 stateDiagram-v2
     state "HYP researching" as HYP_researching
     state "HYP open" as HYP_open
@@ -7,28 +7,18 @@ stateDiagram-v2
     state "HYP refuted" as HYP_refuted
     state "HYP inconclusive" as HYP_inconclusive
     state "HYP deferred" as HYP_deferred
-    state "EXP planned" as EXP_planned
-    state "EXP running" as EXP_running
-    state "EXP completed" as EXP_completed
-    state "EXP aborted" as EXP_aborted
-    state "EXP archived" as EXP_archived
 
     note right of HYP_open
         Basis invalid returns to researching.
         Testing requires accepted plan, traceable basis, and planned EXP binding.
     end note
+
     note right of HYP_confirmed
         Confirm requires completed non-archived EXP and an independent support JUDGMENT.
     end note
+
     note right of HYP_refuted
         Refute requires completed non-archived EXP and an independent refutation JUDGMENT.
-    end note
-    note right of EXP_planned
-        Start requires acceptance plan, audit/smoke, capacity/environment, and guarded-execution evidence.
-        This is the single authoritative HYP/EXP transition graph.
-    end note
-    note right of EXP_completed
-        completed may carry a positive or negative result; aborted records failure.
     end note
 
     [*] --> HYP_researching : create_hypothesis [content_immutable] / append_state
@@ -45,12 +35,3 @@ stateDiagram-v2
     HYP_refuted --> [*]
     HYP_inconclusive --> [*]
     HYP_deferred --> [*]
-
-    [*] --> EXP_planned : create_experiment [single_variable_declared] / append_state
-    EXP_planned --> EXP_running : start_experiment [four_gates_pass_and_authorized] / record_start
-    EXP_running --> EXP_completed : complete_experiment [result_present] / append_state
-    EXP_running --> EXP_archived : archive_experiment [evidence_preserved] / append_state
-    EXP_running --> EXP_aborted : abort_experiment [reason_present] / append_state
-    EXP_completed --> [*]
-    EXP_aborted --> [*]
-    EXP_archived --> [*]

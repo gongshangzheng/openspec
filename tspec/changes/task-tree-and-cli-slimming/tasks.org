@@ -38,6 +38,20 @@
 在同一叶任务下放入 ~Criteria~ 与 ~Evidences~，逐节和并列查询均只返回对应直属条目。确认 ~task tree~ 的任务深度、叶数和依赖图均不因增加标准或证据而改变。
 不传 ~--depth~ 时 ~tspec task tree --change <name> --json~ 只返回顶层节点且 ~depth~ 为 1；~--depth 2~ 返回直接子任务；传子树选择器时只返回该子树；非法深度、未知与歧义选择器均非零退出；旧全局 ~task list~、~task current~、~task graph~ 作为未知用法或未知命令非零退出且不改文件；带任务选择器和 sections 的 ~task list~ 保持可用；~task --help~ 的只读子命令含 ~next~、~tree~、~list~、~show~。验证场景：~Scenario: current 与 graph 被拒绝~、~Scenario: 任务只读入口帮助~、~Scenario: 缺选择器或 sections 报用法错误~、~Scenario: 默认顶层列表~、~Scenario: 指定深度展开~、~Scenario: 只展开指定子树~、~Scenario: 非法深度与未知选择器~、~Scenario: task next 使用短标识~。
 
+* TODO 实现跨 Change 的 task next 只读分组查询
+:PROPERTIES:
+:ID: 31e459af-4fe4-4f75-a63e-88fb3a21d011
+:DEPENDS_ON: 4d26b021-d1a0-4c35-9dc1-f1b536edff25
+:END:
+在 ~src/commands/task.ts~ 实现只读候选查询：默认扫描当前规划根全部可见 Active Change，按 Change 分组列出可启动叶任务并省略空组；~--change <slug,...>~ 按输入顺序筛选并保留显式空组。不迁移、不认领、不写入、不派发，写命令仍要求单一显式 Change。
+** Criteria
+*** 分组顺序与空组展示
+在隔离规划根准备多个 Active Change，其中一个无候选，另一个含隐藏 Change 或任务。分别以默认文本、JSON 和重复、逆序的 ~--change~ 筛选运行 ~task next~，核对左边分组标题、组内稳定句柄和标题、省略空组及显式空组的 ~No startable tasks~；比对调用前后文件哈希及任务状态、认领记录和队列，确认查询无副作用。
+验证场景：~Scenario: task next 使用短标识~、~Scenario: 跨 Change 分组查询只读且保留显式空组~。
+*** 单 Change 与写命令边界
+核对默认查询不把隐藏 Change 的空组或名称泄露给主体，显式请求无权读取的 Change 按同一不可见规则拒绝；~task tree~、~task list~、~task show~ 与写命令仍拒绝缺少显式 Change 的调用，不把分组查询扩展成写入目标。
+验证场景：~Scenario: 缺少显式 change 参数时拒绝猜测~、~Scenario: 跨 Change 分组查询只读且保留显式空组~。
+
 * TODO 保留任务图内部只读数据接口
 :PROPERTIES:
 :ID: 315058ed-2188-4a88-b2ab-56a16e56e439

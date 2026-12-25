@@ -19,6 +19,7 @@
 - ~tspec change list~ 默认显示 ~ACTIVE CHANGE~、~PROGRESS~、~STARTABLE~、~ATTENTION~。只在没有异常且无可启动叶时概括正常状态。保留 ~tspec change show <slug...>~ 查看状态、叶进度、可启动数、可见上游及任务异常。~--actions~ 按需查询合法动作。原文通过 READ 读取，~--artifacts~ 查询全部制品，~--artifact <id,...>~ 按类型筛选，成员只列名称，不提供 ~--section~。
 - 普通成功归档使用 ~tspec change archive~，提供 ~activate~、~cancel~、~abort~、~reopen~、~dependency~ 与 ~list --state~。默认只列活跃明细，附活跃、规划与中止计数，按状态展开。只对 ~completed~ 和 ~cancelled~ 返回归档位置。Change 和 Task 中止后只提供取消和重开两种状态操作。状态转换由通用 tspec 判定，此处只定义命令发现和输出。
 - 写命令按实际提交附上活跃变更数、叶任务数和可启动叶任务数的变化。只在 CLI 结果显示，查询不补发，不依赖 Torcho。
+- ~task next~ 默认按可见 Active Change 分组列出可启动叶任务并省略空组；~--change <slug,...>~ 按输入顺序筛选并保留显式空组。查询只读，不认领、不写入、不派发；定向读取与写命令仍要求显式单一 Change。
 
 - 新增能力 ~cli-discovery-and-help~：固定“Skill 只给职责与发现入口、根 Help 列 scope、scope Help 列命令、叶 Help 给必要参数与短例子”的三层帮助链；长认知指引统一由 ~tspec instructions <key> --content~ 读取单页 Markdown 正文，按键默认只给 YAML 的 ~description~，裸调用列根目录，~--list~ 只列下一层可见键，可独立主题不要求 ~--change~；普通事实查询只给事实与下钻指针，~task next~ 负责选任务与按需动作发现，写执行时底层重验。固定稳定 Task ~handle~ 投影、相对来源路径、错误短诊断与诊断细节分层、覆盖真实完整帮助与动态默认输出的预算 warning 与有意例外登记，以及全部静态与模型运行面共用一份命令定义源并拒绝裸 ~hc~ 推荐。
 - 将需求差异查询从 ~change show --diff~ 移至 ~tspec spec diff <capability> --change <slug>~。Help、补全与 Skill 只公开新入口；对照规则归 ~task-tree-and-cli-slimming~。

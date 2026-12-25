@@ -1,0 +1,25 @@
+%% tspec-fsm: mode=full slug=experiment lifecycle=terminating
+stateDiagram-v2
+    state "EXP planned" as EXP_planned
+    state "EXP running" as EXP_running
+    state "EXP completed" as EXP_completed
+    state "EXP aborted" as EXP_aborted
+    state "EXP archived" as EXP_archived
+
+    note right of EXP_planned
+        Start requires acceptance plan, audit/smoke, capacity/environment, and guarded-execution evidence.
+        EXP transitions do not change HYP state.
+    end note
+
+    note right of EXP_completed
+        completed may carry a positive or negative result; aborted records failure.
+    end note
+
+    [*] --> EXP_planned : create_experiment [single_variable_declared] / append_state
+    EXP_planned --> EXP_running : start_experiment [four_gates_pass_and_authorized] / record_start
+    EXP_running --> EXP_completed : complete_experiment [result_present] / append_state
+    EXP_running --> EXP_archived : archive_experiment [evidence_preserved] / append_state
+    EXP_running --> EXP_aborted : abort_experiment [reason_present] / append_state
+    EXP_completed --> [*]
+    EXP_aborted --> [*]
+    EXP_archived --> [*]

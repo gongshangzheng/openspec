@@ -1,0 +1,14 @@
+%% tspec-fsm: mode=full target=decision-pending-escalation
+stateDiagram-v2
+    state "Decision Pending Observed" as Observed
+    state "Auto Resolution Attempt" as Auto
+    state "Needs You Active" as NeedsYou
+    state "Decision Closed" as Closed
+
+    [*] --> Observed : task_next [decision_pending_and_single_active_pending] / project_pending_decision # Summary includes node id, title, nonempty options, blocker source, and decider status
+    Observed --> Auto : start_auto_resolution [planner_or_coordinator_available] / set_auto_resolution_pending # Coordinator attempts declared options before human work
+    Auto --> Closed : resolve [valid_option_and_reason] / record_decided # outcome is decided and the pending record is removed
+    Auto --> NeedsYou : escalate [cannot_decide_or_external_authority] / create_needs_you_record_escalated # outcome is escalated_to_human and the queue id is recorded
+    NeedsYou --> Closed : human_answer [same_queue_item_valid_option_and_reason] / record_decided # Answer replays through tspec decide
+    NeedsYou --> NeedsYou : reject_answer [invalid_option_empty_reason_or_wrong_queue_item] / return_typed_error # Pending and queue binding stay unchanged
+    Closed --> [*] : resume [outcome_recorded] / apply_branch_or_resume_state # No unresolved pending decision remains

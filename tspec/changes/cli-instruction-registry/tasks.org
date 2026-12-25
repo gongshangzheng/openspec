@@ -3,13 +3,21 @@
 #+TSPEC_TASK_MODEL: leaf-v1
 #+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
 
-* TODO 收敛 task 组帮助并保留叶子详情
+* DONE 收敛 task 组帮助并保留叶子详情
 :PROPERTIES:
 :ID: 8d2533ea-c242-45e0-beba-50309b12dfa8
 :END:
 从真实注册的可见业务子命令派生 tspec task --help，只列命令与一条叶子查看提示，保留叶子完整帮助。
 ** Acceptance Criteria
 覆盖 Scenario: 任务组帮助收敛、Scenario: 叶子帮助保持完整。
+** Evidence
+*** [PASS] 2026-12-24T14:36:11.223Z 主线交付回填
+:PROPERTIES:
+:RESULT: pass
+:CRITERIA_SHA256: 1f36cc5d71682244ba1f02d3a4e942459934a2a4f753bcfb57e048408a48bee9
+:RECORDED_AT: 2026-12-24T14:36:11.223Z
+:END:
+在 main 工作树接入帮助改动后，从当前源文件快照构建并独立复验：Vitest 三文件 16/16，覆盖只列可见业务子命令、隐藏命令不泄露、隐式 help 路由及叶子完整帮助；构建、ESLint、严格 Change 校验均通过。
 * TODO 建立默认指引注册表与预算检查
 :PROPERTIES:
 :ID: b477d0e4-7c17-41f7-a58e-295e80c8e09e

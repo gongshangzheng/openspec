@@ -1,0 +1,41 @@
+#+TITLE: Proposal: decision-pending-escalation
+
+# Org syntax only: write this entire .org file in Org syntax, never Markdown syntax.
+
+* Why
+
+当 ~workflow-v1~ 到达 ~:KIND: decision~ 节点时，~tspec task next~ 目前只返回字符串 ~decision_pending~，调用方无法稳定获得节点身份、声明选项、阻塞来源或当前裁决者状态。规划或协调方需要先尝试裁决；只有它无法裁决，或决定属于人类、外部权威时，才应把该节点交给人类 ~Needs you~ 队列。没有结构化投影和必须落盘的裁决出口时，节点可能在两个系统之间静默停留。
+
+* What Changes
+
+- ~tspec task next~ 的 JSON 结果在出现 ~decision_pending~ 时必须携带结构化的 ~pendingDecisions~ 摘要，字段覆盖节点 UUID、标题、问题、声明选项数组、阻塞来源、裁决者与裁决者状态。每个 Change 同时最多只有一个活动 Decision pending；摘要数组在该状态存在时恰有一个元素。
+- 任务级 Decision 节点新增裁决上下文：默认裁决者是 ~planner_or_coordinator~；无法机器裁决或需要人类、外部权威时，~torcho~ 必须创建或更新 ~Needs you~ 项，并把地址化的 ~needs_you_id~ 同步写入追加式 ~escalated_to_human~ 记录。
+- 所有任务级 Decision 的最终记录必须使用封闭的 ~outcome~ 枚举：~decided~ 或 ~escalated_to_human~。~decided~ 记录必须绑定合法选项；~escalated_to_human~ 记录必须绑定稳定的 ~Needs you~ 项。
+- 进入 ~decision_pending~ 的 Decision 节点必须已声明至少一个语义选项；~declared_options~ 按声明顺序复制这些选项，不出现空数组或自由文本答案。
+- 这是当前开发契约中的破坏性收紧：任务级 Decision 状态缺少结构化来源、裁决者上下文或合法最终记录时被拒绝；本 Change 不添加旧格式读取、默认裁决或静默恢复路径。
+
+* Non-Goals
+
+- 不实现 ~torcho-core~ 的运行时状态机、授权主体认证或人工界面；该仓库需要独立的 Change 消费本契约并实现 ~Needs you~ 投影。
+- 不改 Change 级 ~tspec decide --pending~ 的通用入口语义，也不把裁决记录变成运行时执行授权。
+- 不为缺少选项、缺少记录或旧格式提供回退值；无效输入保持显式失败。
+- 不引入多 Decision 并发裁决策略；每个 Change 只保留一个活动 pending，其他 Decision 节点保持其当前任务状态并等待后续处理。
+
+* Capabilities
+
+** New Capabilities
+
+- ~decision-pending-escalation~：任务级 Decision 的结构化阻塞投影、裁决上下文、~Needs you~ 升级与最终记录契约。
+
+** Modified Capabilities
+
+* Impact
+
+- tspec：~schemas/spec-driven-org/schema.yaml~ 的 Decision 指引、~src/core/org-task-graph.ts~、~src/core/org-task-graph-store.ts~、~src/core/org-task-execution.ts~、~src/core/change-decisions.ts~、~src/commands/task.ts~、~task next~ 与 ~--runnable~ 投影构建点。~PendingDecisionSchema~ 与 ~DecisionHistoryEntrySchema~ 需要升级为 decisions record format version 2；~ORG_TASK_GRAPH_FORMAT_VERSION~ 需要升级以携带决策投影所需节点上下文。
+- torcho-core：读取 ~pendingDecisions~ 的适配器、静态 Decision Tree 合成、显式升级、~Needs you~ 项标识回写与答案回放到 ~tspec decide~。这些行为需要独立的 torcho-core Change，不得由本 tspec Change 直接修改。
+- 兼容性：新增任务级 Decision 字段按当前开发约定严格校验；缺失、未知键、无最终记录或无 ~Needs you~ 引用的升级均被拒绝，不提供双读或迁移别名。
+- 用户体验：模型和协调者从 ~task next~ 获得可直接处理的决策事实；人只在自动裁决失败或明确需要授权时看到 ~Needs you~ 项。
+
+* Open Questions
+
+- torcho-core 必须为 ~Needs you~ 项定义稳定的地址化标识语法与命名空间；tspec 记录字段固定为 ~needs_you_id~，但在该契约落地前，实现任务无法完成 queue-bound recovery 的跨仓库验收。这是 record task 的外部阻塞项。

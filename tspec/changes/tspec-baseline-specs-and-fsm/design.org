@@ -19,7 +19,7 @@
 - ~tspec/changes/tspec-baseline-specs-and-fsm/specs/single-skill-and-cli-contract/spec.org~：单一 ~tspec~ skill、现行命令面、退役命令面与稳定 JSON 输出。
 - ~tspec/changes/tspec-baseline-specs-and-fsm/specs/optional-fsm-rules/spec.org~：可选 FSM 的创建时机、~fsms/<slug>.mmd~ 路径与文件头、图校验与 delta 合并。
 - ~tspec/changes/tspec-baseline-specs-and-fsm/specs/automation-v1/spec.org~：与 changes 解耦的 ~tspec/automations/<auto-id>/{auto.org, scripts/}~ 布局、~automation-v1~ Org 节点与触发器/开关属性、~command~ Node 与 ~agent~ Node 触发行为。
-- ~tspec/changes/tspec-baseline-specs-and-fsm/fsms/~：现有 ~tspec-workflow.mmd~ 是迁移输入。目标为每台机器一份文件，文件头示例为 ~%% tspec-fsm: mode=full slug=task lifecycle=terminating~。
+- ~tspec/changes/tspec-baseline-specs-and-fsm/fsms/~：~change.mmd~、~task.mmd~ 与 ~decision.mmd~ 分别承接原 ~tspec-workflow.mmd~ 的三台机器，文件头示例为 ~%% tspec-fsm: mode=full slug=task lifecycle=terminating~。
 - ~tspec/fsms/<slug>.mmd~：成功归档后发布的独立机器。~tspec fsm list~ 与 ~tspec fsm show <slug>~ 默认读基线，指定 ~--change~ 时仅展示对应变更的模型及其来源。
 - ~tspec/changes/tspec-baseline-specs-and-fsm/tasks.org~：后续目录级迁移与删除的依赖任务清单。
 

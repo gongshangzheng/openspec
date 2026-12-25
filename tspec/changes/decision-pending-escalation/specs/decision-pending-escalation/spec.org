@@ -1,0 +1,76 @@
+#+TITLE: decision-pending-escalation Specification Delta
+
+# Org syntax only: write this entire .org file in Org syntax, never Markdown syntax.
+
+* Purpose
+
+为任务级 Decision 的 ~decision_pending~ 状态定义机器可读摘要、有限裁决流程、~Needs you~ 升级和必须落盘的最终结果。
+
+* ADDED Requirements
+
+** Requirement: Structured decision pending projection
+
+当 ~tspec task next --change <name> --json~ 或 ~tspec task next --runnable --waves --change <name> --json~ 的结果包含 ~decision_pending~ 时，系统 SHALL 在同一 JSON 结果中提供非空 ~pendingDecisions~ 数组。每个 Change SHALL 最多有一个活动 Decision pending，该数组 SHALL 恰有一个元素。每个元素 SHALL 包含 ~node_id~、~title~、~question~、~declared_options~、~blocker_source~、~decider~ 和 ~decider_status~。~declared_options~ SHALL 按声明顺序保留至少一个语义 slug 与摘要。
+
+*** Scenario: Direct decision node exposes its full context
+
+- *GIVEN* 一个 ~workflow-v1~ 变更包含状态为 ~WAITING~ 的 ~:KIND: decision~ 节点
+- *WHEN* 用户执行 ~tspec task next --change <name> --json~
+- *THEN* 结果报告 ~state: blocked~、~reason: decision_pending~，并包含恰有一个元素的 ~pendingDecisions~
+- *AND* 该元素返回 Decision 节点的 ~node_id~ 与 ~title~、非空问题、节点声明选项、~blocker_source: decision_node~、~decider: planner_or_coordinator~ 和当前 ~decider_status~
+
+** Requirement: Decision blocker attribution and validation
+
+~pendingDecisions~ 的 ~blocker_source~ 只 SHALL 取 ~decision_node~ 或 ~upstream_decision_node~。当阻塞来自上游时，~node_id~ 和 ~title~ SHALL 指向 Decision 依赖，系统 SHALL 另外返回 ~blocked_task_id~ 指向候选任务。系统 SHALL 在同一响应内拒绝重复的 Decision 节点条目；缺失节点上下文、缺少声明选项、未知阻塞来源或重复条目 SHALL 使命令以类型化错误失败。
+
+*** Scenario: Downstream task exposes the deciding dependency
+
+- *GIVEN* 一个候选任务被状态为 ~WAITING~ 的上游 ~:KIND: decision~ 节点阻塞
+- *WHEN* 用户执行 ~tspec task next --runnable --waves --change <name> --json~
+- *THEN* 候选的阻塞原因包含 ~decision_pending~，其结果包含一个 ~pendingDecisions~ 元素
+- *AND* 元素的 ~node_id~ 与 ~title~ 指向上游 Decision 节点，~blocked_task_id~ 指向候选任务，~blocker_source~ 为 ~upstream_decision_node~
+
+*** Scenario: Invalid pending summary fails closed
+
+- *GIVEN* 一个 ~decision_pending~ 节点缺少结构化上下文、声明了未知 ~blocker_source~，或在响应中出现重复条目
+- *WHEN* 用户执行任一返回该状态的 ~tspec task next --json~ 形态
+- *THEN* 命令以类型化错误失败，不返回部分摘要或可被误读为完整上下文的投影
+
+** Requirement: Bounded default decider flow
+
+对进入 ~decision_pending~ 的任务级 Decision 节点，~planner_or_coordinator~ SHALL 先尝试依据已声明上下文裁决。它能选出声明选项并给出非空理由时，系统 SHALL 移除 pending、追加 ~outcome: decided~ 记录，并按该节点分支恢复。它无法裁决、需要人类意图或需要外部权威时，编排系统 ~torcho~ SHALL 创建或更新一个稳定的 ~Needs you~ 项，并在同一原子更新中追加 ~outcome: escalated_to_human~ 记录、写入 ~needs_you_id~、把 ~decider~ 更新为 ~human~、把 ~decider_status~ 更新为 ~needs_you_active~。系统 MUST NOT 留下既没有 ~decided~ 记录也没有带 ~needs_you_id~ 的 ~escalated_to_human~ 记录的 ~decision_pending~ 节点。
+
+*** Scenario: Coordinator decision closes without a human queue item
+
+- *GIVEN* Decision 节点声明了有限选项，且 planner/coordinator 上下文足以选择其中一个
+- *WHEN* planner/coordinator 提交所选 slug、非空理由和裁决者
+- *THEN* 系统追加 ~outcome: decided~、所选 slug、理由、裁决者与时间，移除 pending，并恢复该 Decision 节点
+
+*** Scenario: Unresolvable decision creates a Needs You item
+
+- *GIVEN* planner/coordinator 无法裁决，或 Decision 需要人类意图、外部权威
+- *WHEN* ~torcho~ 处理该 ~decision_pending~ 摘要
+- *THEN* ~torcho~ 创建稳定 ~Needs you~ 项，摘要包含节点 UUID、标题、问题、声明选项、阻塞来源与裁决者状态
+- *AND* 同一原子更新追加 ~outcome: escalated_to_human~、队列项标识、升级原因和时间，并把 pending 更新为 ~decider: human~ 与 ~decider_status: needs_you_active~
+
+*** Scenario: External authority still receives a Needs You item
+
+- *GIVEN* 决策上下文声明需要外部权威
+- *WHEN* planner/coordinator 不能代表该权威裁决
+- *THEN* ~torcho~ 使用同一个 ~Needs you~ 出口，不直接接受代理答案，也不把外部请求留在无队列项的等待状态
+
+** Requirement: Closed outcome records and queue-bound recovery
+
+任务级 Decision 的最终记录 SHALL 使用 decisions record format version 2 和封闭枚举 ~decided~ 或 ~escalated_to_human~。~decided~ 记录 SHALL 包含声明内 slug、非空理由、裁决者与时间；~escalated_to_human~ 记录 SHALL 包含非空原因、~needs_you_id~ 与时间。~Needs you~ 项的回答 SHALL 只能回放到原始节点、经 ~tspec decide~ 校验，并以 ~decided~ 记录关闭；~needs_you_id~ 与节点不匹配、slug 不在声明内、理由为空、 outcome 值未知或记录缺少必需字段时，系统 SHALL 拒绝写入并保持原状态。系统 MUST NOT 允许同一次升级产生第二个活动队列项。
+
+*** Scenario: Human answer replays through the original node
+
+- *GIVEN* 一个 ~escalated_to_human~ 记录绑定 ~needs_you_id~，其 pending 指向同一 Decision 节点并声明合法选项
+- *WHEN* 人类通过该队列项选择声明内 slug 并给出非空理由
+- *THEN* 系统用原始节点调用 ~tspec decide~，追加 ~outcome: decided~ 记录，清除 pending，并恢复任务分支
+
+*** Scenario: Invalid escalation or answer is rejected without mutation
+
+- *GIVEN* 升级记录缺少 ~needs_you_id~，或回答使用未知 slug、空理由、其他节点的队列项
+- *WHEN* 系统尝试写入升级或回放答案
+- *THEN* 系统返回类型化错误，不修改 pending、history、任务状态或队列项绑定

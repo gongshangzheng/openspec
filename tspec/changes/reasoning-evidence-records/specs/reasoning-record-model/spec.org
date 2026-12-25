@@ -132,7 +132,7 @@
 
 
 ** Requirement: EXP 生命周期与归档
-HYP/EXP SHALL 仅按唯一权威图 ~tspec/changes/research-hypothesis-experiment-fsm/fsms/hypothesis-experiment.mmd~ 转换。~EXP~ SHALL 按 ~planned -> running -> completed | archived | aborted~ 转换；~planned -> archived~、~completed -> archived~ 和其他未列出的终态出口 SHALL 拒绝。~EXP~ SHALL NOT 增加独立 ~failed~ 状态：失败运行记为 ~aborted~，负结果保留在 ~completed~；运行中的实验可 archived 并保留证据但不再具备 confirm/refute 资格。
+HYP/EXP SHALL 仅按各自的权威图 ~tspec/changes/research-hypothesis-experiment-fsm/fsms/hypothesis.mmd~ 和 ~tspec/changes/research-hypothesis-experiment-fsm/fsms/experiment.mmd~ 转换。~EXP~ SHALL 按 ~planned -> running -> completed | archived | aborted~ 转换；~planned -> archived~、~completed -> archived~ 和其他未列出的终态出口 SHALL 拒绝。~EXP~ SHALL NOT 增加独立 ~failed~ 状态：失败运行记为 ~aborted~，负结果保留在 ~completed~；运行中的实验可 archived 并保留证据但不再具备 confirm/refute 资格。
 
 *** Scenario: 运行中的实验归档后不能参与判定
 - *GIVEN* 处于 ~running~ 的 ~EXP~ 已产生部分证据，但尚未写入结果

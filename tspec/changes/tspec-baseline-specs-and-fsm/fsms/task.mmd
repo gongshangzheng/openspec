@@ -1,10 +1,5 @@
-%% tspec-fsm: mode=full target=tspec-workflow
+%% tspec-fsm: mode=full slug=task lifecycle=terminating
 stateDiagram-v2
-    state "planning" as ChangePlanning
-    state "active" as ChangeActive
-    state "completed" as ChangeCompleted
-    state "cancelled" as ChangeCancelled
-    state "aborted" as ChangeAborted
     state "Task TODO" as TODO
     state "Task DOING" as DOING
     state "Task VERIFY" as VERIFY
@@ -12,35 +7,14 @@ stateDiagram-v2
     state "Task WAITING" as WAITING
     state "Task CANCELLED" as CANCELLED
     state "Task ABORTED" as ABORTED
-    state "Decision Pending" as DecisionPending
-    state "Decision Resolved" as DecisionResolved
 
-    note right of ChangePlanning
-        Ordinary activation requires a complete plan and a valid nonempty task tree.
-    end note
-    note right of ChangeAborted
-        Block dispatch, sync and archive in place. Only completed and cancelled enter archive.
-    end note
     note right of VERIFY
         Submitted for independent acceptance; recorder must differ from driver.
     end note
+
     note right of WAITING
         Decision tasks suspend from TODO or DOING and resume to DOING after tspec decide.
     end note
-    note right of DecisionPending
-        Change or task is suspended until tspec decide resolves a semantic slug.
-    end note
-
-    [*] --> ChangePlanning : init_change / create_change_metadata
-    ChangePlanning --> ChangeActive : activate_change [standard_plan_valid] / enable_execution
-    ChangePlanning --> ChangeCancelled : cancel_change / archive_without_publish
-    ChangePlanning --> ChangeCompleted : apply_quick [quick_checks_passed] / publish_and_archive
-    ChangeActive --> ChangeAborted : abort_change [execution_stopped] / block_execution
-    ChangeAborted --> ChangeActive : reopen_change [entry_valid] / enable_execution
-    ChangeAborted --> ChangeCancelled : cancel_change / archive_without_publish
-    ChangeActive --> ChangeCompleted : archive_change [acceptance_and_full_recheck_passed] / publish_and_archive
-    ChangeCompleted --> [*] : close_completed_change
-    ChangeCancelled --> [*] : close_cancelled_change
 
     [*] --> TODO : init_task / generate_org_id
     TODO --> DOING : start_task
@@ -66,7 +40,3 @@ stateDiagram-v2
     ABORTED --> DOING : reopen_aborted_task_continue [entry_valid]
     DONE --> [*] : close_done
     CANCELLED --> [*] : close_cancelled
-
-    [*] --> DecisionPending : suspend_change_decision
-    DecisionPending --> DecisionResolved : resolve_decision [semantic_slug] / append_decision_history
-    DecisionResolved --> [*] : close_decision

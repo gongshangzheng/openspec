@@ -62,7 +62,7 @@
 
 ** Requirement: 模型侧短句柄与短 ID 选择器
 
-任务读取命令 ~task tree~、~task list~、~task next~ 与 ~task show~ SHALL 显式要求 ~--change~，默认文本与 ~--json~ 输出 SHALL 使用持久稳定句柄，不使用文档位置号承载身份，不出现 36 字符完整 UUID。稳定句柄 SHALL 保存在任务 ~:PROPERTIES:~ 抽屉的 ~:HANDLE:~ 属性，是 Change 内唯一的语义 slug；~task create~ 与 ~task edit~ SHALL 生成或校验该属性，冲突时以 UUID 派生稳定词并在同一写锁内原子占用。句柄在重排、层级移动和标题改名后不变；已删除或已退役任务的句柄 SHALL NOT 分配给新任务。
+~task tree~、~task list~ 与 ~task show~ SHALL 显式要求 ~--change~；~task next~ SHALL 默认只读扫描规划根全部可见 Active Change 的可启动叶任务，并可用 ~--change <slug,...>~ 按输入顺序筛选，不要求默认传参。任务读取命令的文本与 ~--json~ 输出 SHALL 使用持久稳定句柄，不用位置号承载身份，不出现完整 36 字符 UUID。稳定句柄 SHALL 保存在任务 ~:HANDLE:~ 属性，是 Change 内唯一的语义 slug；~task create~ 与 ~task edit~ SHALL 生成或校验该属性，冲突时以 UUID 派生稳定词并在同一写锁内原子占用。句柄在重排、层级移动和标题改名后不变；退役句柄 SHALL NOT 分配给新任务。
 
 *** Scenario: 默认输出不含完整 UUID
 - *GIVEN* 含 36 字符 ~:ID:~ 的 ~tasks.org~
@@ -75,7 +75,7 @@
 - *THEN* ~task tree~ 与 ~task show parser-timeout --change <name>~ 仍解析到同一 Org ~:ID:~，位置号变化不改变句柄身份
 
 *** Scenario: 缺少显式 change 参数时拒绝猜测
-- *WHEN* 用户执行 ~tspec task tree~、~tspec task next~ 或 ~tspec task show <handle>~ 而未传 ~--change~
+- *WHEN* 用户执行 ~tspec task tree~、~tspec task list~ 或 ~tspec task show <handle>~ 而未传 ~--change~
 - *THEN* 命令以非零状态退出并返回一条补好 ~--change <name>~ 占位的修复提示，不猜测唯一活跃 Change
 
 *** Scenario: 创建与编辑生成 Change 内唯一句柄
@@ -107,6 +107,12 @@
 - *GIVEN* 存在可推进的叶任务
 - *WHEN* 用户执行 ~tspec task next --change <name> --json~
 - *THEN* 输出的任务标识使用 ~:HANDLE:~ 持久句柄与短 ID，不出现完整 UUID
+
+*** Scenario: 跨 Change 分组查询只读且保留显式空组
+- *GIVEN* 规划根中存在 Audio Sync 与 Video Export 两个可见 Active Change，后者没有可启动叶任务
+- *WHEN* 用户分别执行 ~tspec task next~ 与 ~tspec task next --change video-export,audio-sync~
+- *THEN* 默认文本以 ~CHANGE audio-sync~ 与 ~CHANGE video-export~ 分组候选并省略空组；指定筛选按输入顺序保留两组，~video-export~ 组显示 ~No startable tasks~；JSON 与文本分组一致
+- *AND* 查询不认领任务、不写入任何文件、不启动子代理，写命令与任务定向查询仍须单一显式 Change
 
 ** Requirement: 短 ID 选择器与完整 UUID 边界
 

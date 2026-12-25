@@ -92,7 +92,7 @@
 
 ** 权威 FSM 引用
 
-任务进度 FSM 保持现行定义不变。HYP/EXP 的唯一权威迁移图是 ~tspec/changes/research-hypothesis-experiment-fsm/fsms/hypothesis-experiment.mmd~；其状态、事件、guard 和 effect 见同一 Change 的规格。本能力不复制矩阵：~HYP~ 走 ~researching -> open -> testing -> confirmed | refuted | inconclusive~，~open -> researching~ 与三个中途态到 ~deferred~ 合法；~EXP~ 走 ~planned -> running -> completed | archived | aborted~，其中 ~running -> archived~ 保留证据但不具备确认或反驳资格。未列出的 state x event 组合拒绝且不写文件；到 ~[*]~ 只是终止标记。
+任务进度 FSM 保持现行定义不变。HYP/EXP 的迁移图分别为 ~tspec/changes/research-hypothesis-experiment-fsm/fsms/hypothesis.mmd~ 和 ~tspec/changes/research-hypothesis-experiment-fsm/fsms/experiment.mmd~；其状态、事件、guard 和 effect 见同一 Change 的规格。本能力不复制矩阵：~HYP~ 走 ~researching -> open -> testing -> confirmed | refuted | inconclusive~，~open -> researching~ 与三个中途态到 ~deferred~ 合法；~EXP~ 走 ~planned -> running -> completed | archived | aborted~，其中 ~running -> archived~ 保留证据但不具备确认或反驳资格。未列出的 state x event 组合拒绝且不写文件；到 ~[*]~ 只是终止标记。
 
 调研阶段不新增平行实体。Agent 把调研结果落到既有推理实体，并满足 Org 模型的字段、来源、读者与引用规则；检索词、阅读清单与调研过程只作来源审计元数据，不建立事实实体。来源链沿支持关系递归检查；可追溯锚点必须解析为合法仓库路径或产物版本。悬空引用、不可达来源或仅正文依据拒绝进入 ~open~ 或 ~testing~。
 
@@ -175,7 +175,7 @@ Research 自身继续检查结构化来源、UUID 引用、支持路径、状态
 
 - 建议按职责拆成小模块：推理记录解析与结构校验、HYP/EXP 状态转换、合并视图与依赖闭包、正文链接投影与摘要派生、归档发布与并发重验、Agent 查询与 ~next~ 指引。每个模块保持纯函数式检查与单一写入边界，避免把规则集中到一个大校验器。
 - 有限可配置策略建议限制为少量枚举模式（例如草案中的日常模式与实验模式），配置只决定是否启用推理校验、相关引用门槛与验收是否要求链闭合；未知值按现有输入规则直接拒绝，不引入可执行脚本或任意规则表达式。
-- 可插拔 FSM 的复杂度高于本变更需要：HYP/EXP 的唯一静态权威图由 ~research-hypothesis-experiment-fsm~ 拥有；新增插件加载器、版本协商、自定义 guard 执行或按 Change 注入不同状态机，会引入生命周期、隔离与安全校验成本。本能力只消费权威图，不建立第二矩阵，把插件化保留为未决草案，不设接口、不建注册表、不做兼容承诺。
+- 可插拔 FSM 的复杂度高于本变更需要：HYP/EXP 的两份静态权威图由 ~research-hypothesis-experiment-fsm~ 拥有；新增插件加载器、版本协商、自定义 guard 执行或按 Change 注入不同状态机，会引入生命周期、隔离与安全校验成本。本能力只消费权威图，不建立第二矩阵，把插件化保留为未决草案，不设接口、不建注册表、不做兼容承诺。
 - ~MyConf~ 负责个人交互、偏好与问卷边界；~tspec~ 只承载变更意图、范围、权限需求、验收与决策记录，不内置个人问卷字段、画像或偏好采集流程。
 
 * Technical Trade-offs

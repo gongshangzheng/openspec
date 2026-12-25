@@ -1,0 +1,26 @@
+#+TITLE: Tasks
+#+STARTUP: num
+#+TSPEC_TASK_MODEL: leaf-v1
+#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
+
+* TODO Implement structured pending projection
+:PROPERTIES:
+:ID: e75c4d88-df06-40cf-84e7-cacfbcf1652d
+:END:
+Extend task graph and task next JSON projection so every decision_pending response carries the required summary fields and typed validation.
+** Acceptance Criteria
+Targeted task graph and task next tests pass for the spec scenarios named Structured decision pending projection, Decision blocker attribution and validation, and Invalid pending summary fails closed; single-active-pending and nonempty-option rejection is covered; tspec change validate decision-pending-escalation --strict --full --no-interactive passes.
+* TODO Implement closed decision outcomes
+:PROPERTIES:
+:ID: b6bac40f-42c6-4bfc-8136-407b8ad5ac69
+:END:
+Extend strict decisions record format version 2 validation for bounded decided and escalated_to_human outcomes, decider state, atomic escalation updates, and queue-bound replay. External blocker: torcho-core has not yet defined the addressable Needs-you identifier syntax and namespace that the tspec needs_you_id field must store; this task cannot close queue-bound recovery until the separate torcho-core Change fixes that contract.
+** Acceptance Criteria
+Targeted decisions, execution, and replay tests pass for the scenarios named Bounded default decider flow and Closed outcome records and queue-bound recovery; tests validate needs_you_id binding against the torcho-core contract once its addressable identifier lands; invalid records leave pending, history, task state, and queue binding unchanged.
+* TODO Verify cross-platform decision flow
+:PROPERTIES:
+:ID: b918393a-6414-493c-b4c5-8b626a91e12a
+:END:
+Run an isolated workflow-v1 end-to-end case that covers direct and upstream pending summaries, escalation recording, human replay, and path handling through the planning-root resolver.
+** Acceptance Criteria
+The isolated end-to-end tests pass on the local platform and Windows path assertions cover Node.js path joins for the planning root and change directory; tspec change validate decision-pending-escalation --strict --full --no-interactive passes.

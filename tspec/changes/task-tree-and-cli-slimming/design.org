@@ -11,12 +11,12 @@
 ** 任务句柄与标识解析
 
 - ~src/core/org-task-identity.ts~：以任务 ~:PROPERTIES:~ 抽屉中的 ~:HANDLE:~ 为稳定句柄，保留完整 ~:ID:~ 索引与 Change 内唯一短 ID 消歧函数。~task create~ 与 ~task edit~ 生成或校验 Change 内唯一 slug；冲突时追加 UUID 派生词并在同一写锁内原子占用。既有任务缺少 ~:HANDLE:~ 时，读取返回带迁移指引的非零诊断，不回退位置号，也不在读取路径静默补写。解析失败区分为未找到与歧义，歧义时返回候选任务句柄。
-- ~src/commands/task.ts~：读取输出改用统一稳定句柄格式化；~task tree~ 按文档树构建节点并从根计算可见深度；~task list~ 只列一个 Task 所选 ~Criteria~ 或 ~Evidences~ 节的子项标题和短句柄；~task show~ 等接受选择器的命令与默认输出使用同一解析器，~task next~ 只使用输出句柄格式化且不接收位置选择器。持久身份仍是 Org ~:ID:~ 中的 UUID，句柄持久保存在 ~:HANDLE:~，短 ID 只存在于消歧诊断层。
+- ~src/commands/task.ts~：读取输出改用统一稳定句柄格式化；~task tree~ 按文档树构建节点并从根计算可见深度；~task list~ 只列一个 Task 所选 ~Criteria~ 或 ~Evidences~ 节的子项标题和短句柄；~task show~ 等接受选择器的命令与默认输出使用同一解析器。~task next~ 不接收位置选择器，默认读取规划根全部可见 Active Change 的可启动叶任务，按 Change 分组且省略空组；~--change <slug,...>~ 按输入顺序选择分组并保留显式空组。文本每组以左侧 ~CHANGE <slug>~ 开头，组内任务使用 ~TASK / TITLE~ 和稳定句柄；JSON 保留相同分组。默认文本与 JSON 都不改变任务状态。
 - ~src/cli/commands/task.ts~：注册 ~task tree [id]~、按任务的 ~task list~ 与 ~--depth <n>~，移除旧全局任务枚举、~task current~ 与 ~task graph~ 的注册；保留写命令注册不变。
 
 ** 任务树输出模型
 
-~task tree~、~task next~、~task list~ 与 ~task show~ 均只读当前授权快照。~change list~ 和 ~change show~ 的统计按完整可见图计算，不受树的深度或标签筛选影响。~task next --runnable~ 的可启动集合与同一范围的启动数一致。只读接口不缓存每个 Agent 上次看到的数量，不附带前后差值，不向队列发送提醒。写命令的统计由 ~change-lifecycle~ 提供。
+~task tree~、~task next~、~task list~ 与 ~task show~ 均只读当前授权快照。~task next~ 不认领候选、不改写任务，也不触发派发；跨 Change 查询仅枚举可见且有权读取的 Active Change，空组规则和查询顺序只影响展示。~change list~ 和 ~change show~ 的统计按完整可见图计算，不受树的深度或标签筛选影响。~task next --runnable~ 的可启动集合与同一范围的启动数一致。只读接口不缓存每个 Agent 上次看到的数量，不附带前后差值，不向队列发送提醒。写命令的统计由 ~change-lifecycle~ 提供。
 
 ~--tag <slug>~ 在指定子树和深度范围内筛选显式成员，保留其原始层级信息，不把父标签解释为继承。省略深度仍为 1。完整成员和反向来源从 ~task dependency list~ 查询。树、可启动列表与 Change 进度共用 ~task-split-and-dynamic-dependencies~ 的当前有效图，不按历史标题推断有效关闭。
 

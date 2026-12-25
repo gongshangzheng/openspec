@@ -1,0 +1,12 @@
+%% tspec-fsm: mode=full slug=decision lifecycle=terminating
+stateDiagram-v2
+    state "Decision Pending" as DecisionPending
+    state "Decision Resolved" as DecisionResolved
+
+    note right of DecisionPending
+        Change or task is suspended until tspec decide resolves a semantic slug.
+    end note
+
+    [*] --> DecisionPending : suspend_change_decision
+    DecisionPending --> DecisionResolved : resolve_decision [semantic_slug] / append_decision_history
+    DecisionResolved --> [*] : close_decision

@@ -1,0 +1,31 @@
+#+TITLE: Design: decision-pending-escalation
+#+STATUS: design-only-awaiting-owner-review
+
+# Org syntax only: write this entire .org file in Org syntax, never Markdown syntax.
+
+* Context
+
+~tspec~ 现有任务图已用 ~decision_pending~ 标记直接 Decision 节点和上游 Decision 依赖，但公开投影缺少节点身份、声明选项和裁决者状态。~decisions.yaml~ 当前保存单个 pending；本设计保持该上限，只把记录升级到 version 2 并补充结构化上下文。history 只支持已选 slug，缺少“已升级给人类”这一必须即时落盘的出口。~torcho-core~ 的静态 Decision Tree 消费外部 pending 时要求合法选项，这与本设计的非空选项前提一致。
+
+* Architecture & Module Breakdown
+
+- 任务图投影层把 Org 节点 UUID、标题、~:OPTIONS:~、阻塞关系和决策记录合并为 ~pendingDecisions~ 数组；数组元素使用 snake_case 字段，便于与 ~decisions.yaml~ 和 ~torcho-core~ 适配器共享契约。
+- 决策记录层将 ~PendingDecisionSchema~ 与 ~DecisionHistoryEntrySchema~ 升级为 decisions record format version 2，扩展任务级 pending 的结构化来源与裁决者上下文；history 追加记录使用封闭的 ~outcome~。每个 Change 最多有一个活动 pending；升级时该 pending 继续存在，~decider_status~ 更新为 ~needs_you_active~，因此队列是唯一恢复入口而不是第二份真源。
+- CLI 投影层让默认 ~task next --json~ 和 ~task next --runnable --waves --json~ 都暴露数组；文本输出保留现有阻塞提示，但引用同一个决策节点，不发明第二套状态。
+- 跨仓库边界由稳定 JSON 契约承担：~torcho-core~ 只读取 ~pendingDecisions~，执行自动裁决尝试或升级，并通过现有 ~tspec decide~ 写回人类答案；本 Change 不让 torcho 直接改写任务节点或决策记录。
+
+* Approach
+
+默认流程是有限两段式。~planner_or_coordinator~ 先根据已声明上下文尝试选择一个合法 slug；成功时删除 pending，追加 ~outcome=decided~、所选 slug、理由、裁决者与时间，并恢复该节点。若缺少可判定的规则、需要人类意图或外部权威，~torcho~ 必须创建稳定 ~Needs you~ 项，把返回的地址写进记录字段 ~needs_you_id~ 与追加式 ~outcome=escalated_to_human~ 记录，并把 pending 的 ~decider_status~ 更新为 ~needs_you_active~。此后只有该队列项可以回放答案；答案仍必须通过 ~tspec decide~ 验证并追加 ~decided~ 记录。
+
+摘要的裁决者字段使用 ~planner_or_coordinator~ 或 ~human~；升级后从前者变为后者。~decider_status~ 只使用 ~auto_resolution_pending~、~needs_you_active~、~decided~、~escalated_to_human~。~blocker_source~ 只使用 ~decision_node~ 或 ~upstream_decision_node~：前者表示候选节点本身处于 Decision 等待，后者表示候选任务被另一个 Decision 节点阻塞。~node_id~ 和 ~title~ 始终指向真正待裁决的 Decision 节点；下游阻塞摘要另以 ~blocked_task_id~ 指向当前候选。
+
+~declared_options~ 按节点声明顺序复制语义 slug 和摘要，且至少包含一项。非空数组可合成单问题 Decision Tree 并尝试自动裁决；缺少可判定规则时直接升级，不生成自由文本选项，也不让适配器猜测。所有记录和状态校验失败时保持原状态并返回类型化错误；不存在默认答案、默认裁决者或旧格式回退。
+
+* Risks & Boundaries
+
+- 本 Change 只定义 tspec 契约和实现落点；~torcho-core~ 的 Decision Tree、授权主体和人工队列实现属于独立仓库与 Change。
+- 升级记录不认证人类身份，也不授予执行权限；运行时主体与授权仍由 ~torcho-core~ 或可信批准通道检查。
+- pending 与升级记录必须在同一写锁内更新；不同步会造成队列可回答但状态仍显示无裁决者。实现任务必须覆盖这一原子性。
+- 缺少选项、第二个 pending、缺失节点上下文、未知 slug、未知队列项和非封闭 outcome 都必须显式失败；这些检查不得放在可跳过的提示层。
+- 摘要路径使用 Node.js ~path~ API 处理跨平台文件路径；JSON 字段名与路径分隔符无关，测试需覆盖 Windows 相对规划根。

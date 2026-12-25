@@ -4,13 +4,18 @@
 
 ** Requirement: 轻量 Change 快速入口 tspec change quick
 
-系统 SHALL 提供 ~tspec change quick <name> [--summary <org>] [--spec <capability>] [--fsm <name>] [--apply] [--json] [--store <id>]~，在当前工作目录以 ~planning~ 创建极简 ~proposal.org~，写入 ~.tspec.yaml~ 元数据 ~quick: true~，并按选项创建 delta 规格骨架与 ~fsms/<name>.mmd~ 骨架；CLI SHALL NOT 暴露 ~--add-req~ 或 ~--remove-req~ 等逐条需求编辑选项。未指定 ~--spec~ 时 SHALL 写入 ~skip_specs: true~ 且不创建规格骨架；指定至少一个 ~--spec~ 时 SHALL NOT 写入 ~skip_specs: true~ 并创建对应规格骨架。~--apply~ SHALL 仅作用于已存在的 quick change，不得在缺失变更时一步创建并归档；执行前 SHALL 依次完成边界守卫、~tspec change validate <name> --strict~ 与相关 FSM 的严格检查；通过后存在实际 delta 规格时 SHALL 依次运行同步与归档核心，无 delta 规格且 ~skip_specs: true~ 时 SHALL 跳过同步直接运行归档核心，两个步骤均 SHALL 以非交互方式执行且不改写选项业务源码。任何校验或边界失败 SHALL 以非零状态退出且不写入全局规格、全局 FSM 或归档目录。
+系统 SHALL 提供 ~tspec change quick <name> [--summary <org>] [--spec <capability>] [--fsm <slug>[=<lifecycle>]] [--apply] [--json] [--store <id>]~，在当前工作目录以 ~planning~ 创建极简 ~proposal.org~，写入 ~.tspec.yaml~ 元数据 ~quick: true~，并按选项创建 delta 规格骨架与 ~fsms/<slug>.mmd~ 骨架；CLI SHALL NOT 暴露 ~--add-req~ 或 ~--remove-req~ 等逐条需求编辑选项。未指定 ~--spec~ 时 SHALL 写入 ~skip_specs: true~ 且不创建规格骨架；指定至少一个 ~--spec~ 时 SHALL NOT 写入 ~skip_specs: true~ 并创建对应规格骨架。~--apply~ SHALL 仅作用于已存在的 quick change，不得在缺失变更时一步创建并归档；执行前 SHALL 依次完成边界守卫、~tspec change validate <name> --strict~ 与相关 FSM 的严格检查；通过后存在实际 delta 规格时 SHALL 依次运行同步与归档核心，无 delta 规格且 ~skip_specs: true~ 时 SHALL 跳过同步直接运行归档核心，两个步骤均 SHALL 以非交互方式执行且不改写选项业务源码。任何校验或边界失败 SHALL 以非零状态退出且不写入全局规格、全局 FSM 或归档目录。 现有机器 SHALL 沿用基线生命周期，新机器 SHALL 显式指定 ~terminating~ 或 ~persistent~。
 
 *** Scenario: 创建轻量 Change 骨架
-- *GIVEN* 用户需要一个小改动且不存在同名活动变更
-- *WHEN* 用户执行 ~tspec change quick small-fix --summary "修正状态描述" --spec change-lifecycle --fsm tspec-workflow~
-- *THEN* 创建 ~tspec/changes/small-fix/proposal.org~ 极简提案，按选项创建 ~specs/change-lifecycle/spec.org~ 与 ~fsms/tspec-workflow.mmd~ 骨架，不强制创建 ~design.org~ 或 ~tasks.org~
+- *GIVEN* 用户需要一个小改动且不存在同名活动变更，已有合法的 ~task~ 基线
+- *WHEN* 用户执行 ~tspec change quick small-fix --summary "修正状态描述" --spec change-lifecycle --fsm task~
+- *THEN* 创建 ~tspec/changes/small-fix/proposal.org~ 极简提案，按选项创建 ~specs/change-lifecycle/spec.org~ 与 ~fsms/task.mmd~ 骨架，不强制创建 ~design.org~ 或 ~tasks.org~
 - *AND* 元数据包含 ~state: planning~、~quick: true~ 且不含 ~skip_specs: true~，CLI 不暴露 ~--add-req~ 或 ~--remove-req~ 选项，创建路径由 ~path.join()~ 与 ~path.resolve()~ 构造
+
+*** Scenario: 按机器声明生命周期
+- *WHEN* 使用 ~--fsm task --fsm barrier=persistent~，且仅 ~task~ 已发布
+- *THEN* 在 Windows、macOS 与 Linux 上，~task.mmd~ 沿用基线，~barrier.mmd~ 声明 ~slug=barrier lifecycle=persistent~ 并使用自环
+- *AND* 新机器缺少生命周期、声明非法或与基线冲突时，创建失败且不产生变更目录
 
 *** Scenario: quick --apply 通过后非交互同步归档
 - *GIVEN* 轻量变更已完成极简提案与可选 delta 或 FSM 骨架编辑

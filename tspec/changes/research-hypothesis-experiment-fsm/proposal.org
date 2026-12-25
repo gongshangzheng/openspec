@@ -4,7 +4,7 @@
 
 猜想推进和实验执行必须分开建模。若实验运行器直接改写 HYP，会把过程失败、归档和结论混同；若异常观测强制生成新猜想，会制造未经调研的解释；若只有一个状态机，也无法表达单变量实验先归档而猜想继续调研的情况。
 
-本包是 HYP 与 EXP 的唯一权威状态机。HYP 为 ~researching -> open -> testing -> confirmed | refuted | inconclusive~，开放态可回到 ~researching~，未终结态可 ~deferred~；EXP 为 ~planned -> running -> completed | archived | aborted~。EXP 不旁路改 HYP；确认与反驳是 HYP 的独立事件，必须有 completed 且非 archived 的实验和独立判断。archived 运行保留证据，但不再是有效 judging evidence。
+本包分别定义 HYP 与 EXP 的状态机。HYP 为 ~researching -> open -> testing -> confirmed | refuted | inconclusive~，开放态可回到 ~researching~，未终结态可 ~deferred~；EXP 为 ~planned -> running -> completed | archived | aborted~。EXP 不旁路改 HYP；确认与反驳是 HYP 的独立事件，必须有 completed 且非 archived 的实验和独立判断。archived 运行保留证据，但不再是有效 judging evidence。
 
 * What Changes
 

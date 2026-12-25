@@ -7,10 +7,10 @@
 :PROPERTIES:
 :ID: b1e2c3d4-1111-4111-8111-000000000001
 :END:
-在 ~src/core/change-metadata/schema.ts~ 增加 ~quick~ 元数据标记并更新已知键，新增 ~src/commands/change-quick.ts~ 实现 ~tspec change quick~ 创建极简 ~proposal.org~、按 ~--spec~ 创建 delta 规格骨架、按 ~--fsm~ 创建 ~fsms/<name>.mmd~ 骨架，未提供 ~--spec~ 时写 ~skip_specs: true~。
+在 ~src/core/change-metadata/schema.ts~ 增加 ~quick~ 元数据标记并更新已知键，新增 ~src/commands/change-quick.ts~ 实现 ~tspec change quick~ 创建极简 ~proposal.org~、按 ~--spec~ 创建 delta 规格骨架、按 ~--fsm~ 创建 ~fsms/<slug>.mmd~ 骨架，未提供 ~--spec~ 时写 ~skip_specs: true~。
 
 *** Acceptance Criteria
-运行 CLI 集成测试验证 ~Scenario: 创建轻量 Change 骨架~、~Scenario: 无 --spec 自动写入 skip_specs~ 与 ~Scenario: 指定 --spec 不写 skip_specs~：创建极简 ~proposal.org~，元数据含 ~quick: true~，按选项生成骨架，CLI 不暴露 ~--add-req~ 或 ~--remove-req~。
+运行 CLI 集成测试验证 ~Scenario: 创建轻量 Change 骨架~、~Scenario: 按机器声明生命周期~、~Scenario: 无 --spec 自动写入 skip_specs~ 与 ~Scenario: 指定 --spec 不写 skip_specs~：创建极简 ~proposal.org~，元数据含 ~quick: true~，按选项生成骨架，CLI 不暴露 ~--add-req~ 或 ~--remove-req~。
 
 * TODO Implement quick boundary guard and apply pipeline
 :PROPERTIES:
