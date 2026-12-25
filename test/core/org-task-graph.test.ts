@@ -27,9 +27,11 @@ function makePassLines(headingPrefix: string, criteriaText: string, recordedAt =
   const sha = computeCriteriaSha256(criteriaText);
   const sub = '*'.repeat(headingPrefix.length + 1);
   return [
-    `${headingPrefix} Evidence`,
+    `${headingPrefix} Evidences`,
     `${sub} [FAIL] 2026-12-02T00:00:00.000Z Earlier failure`,
     ':PROPERTIES:',
+    ':ID: 00000000-0000-4000-8000-000000000001',
+    ':SLUG: record-1',
     ':RESULT: fail',
     `:CRITERIA_SHA256: ${sha}`,
     ':RECORDED_AT: 2026-12-02T00:00:00.000Z',
@@ -37,6 +39,8 @@ function makePassLines(headingPrefix: string, criteriaText: string, recordedAt =
     'Failed first pass',
     `${sub} [PASS] ${recordedAt} Verified`,
     ':PROPERTIES:',
+    ':ID: 00000000-0000-4000-8000-000000000002',
+    ':SLUG: record-2',
     ':RESULT: pass',
     `:CRITERIA_SHA256: ${sha}`,
     `:RECORDED_AT: ${recordedAt}`,
@@ -56,15 +60,15 @@ describe('org-task-graph projection', () => {
     tempDir = path.join(tempRoot, 'change');
     cacheDir = path.join(tempRoot, 'cache');
     await fs.mkdir(tempDir, { recursive: true });
-    previousCacheDir = process.env.OPENSPEC_CACHE_DIR;
-    process.env.OPENSPEC_CACHE_DIR = cacheDir;
+    previousCacheDir = process.env.TSPEC_CACHE_DIR;
+    process.env.TSPEC_CACHE_DIR = cacheDir;
   });
 
   afterEach(async () => {
     if (previousCacheDir === undefined) {
-      delete process.env.OPENSPEC_CACHE_DIR;
+      delete process.env.TSPEC_CACHE_DIR;
     } else {
-      process.env.OPENSPEC_CACHE_DIR = previousCacheDir;
+      process.env.TSPEC_CACHE_DIR = previousCacheDir;
     }
     await fs.rm(tempRoot, { recursive: true, force: true });
   });
@@ -73,7 +77,7 @@ describe('org-task-graph projection', () => {
     const content = [
       '#+TITLE: Uneven Tree Graph',
       '#+STARTUP: num',
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '',
       '* TODO Platform Root',
@@ -235,12 +239,12 @@ describe('org-task-graph projection', () => {
 
     // Explicit edges reflect all 4 endpoint combinations: parent->leaf, leaf->leaf, parent->parent, leaf->parent.
     expect(graph.edges).toEqual([
-      { fromTaskId: 'p-mid', toTaskId: 'l-direct', kind: 'depends_on', resolved: true, fromRole: 'parent', toRole: 'leaf' },
-      { fromTaskId: 'l-mid', toTaskId: 'l-direct', kind: 'depends_on', resolved: true, fromRole: 'leaf', toRole: 'leaf' },
-      { fromTaskId: 'p-deep', toTaskId: 'p-top-sibling', kind: 'depends_on', resolved: true, fromRole: 'parent', toRole: 'parent' },
-      { fromTaskId: 'l-accept', toTaskId: 'l-direct', kind: 'depends_on', resolved: true, fromRole: 'leaf', toRole: 'leaf' },
-      { fromTaskId: 'l-accept', toTaskId: 'p-mid', kind: 'depends_on', resolved: true, fromRole: 'leaf', toRole: 'parent' },
-      { fromTaskId: 'l-solo', toTaskId: 'p-root', kind: 'depends_on', resolved: true, fromRole: 'leaf', toRole: 'parent' },
+      { declaration: 'l-direct', fromTaskId: 'p-mid', toTaskId: 'l-direct', kind: 'depends_on', resolved: true, fromRole: 'parent', toRole: 'leaf' },
+      { declaration: 'l-direct', fromTaskId: 'l-mid', toTaskId: 'l-direct', kind: 'depends_on', resolved: true, fromRole: 'leaf', toRole: 'leaf' },
+      { declaration: 'p-top-sibling', fromTaskId: 'p-deep', toTaskId: 'p-top-sibling', kind: 'depends_on', resolved: true, fromRole: 'parent', toRole: 'parent' },
+      { declaration: 'l-direct', fromTaskId: 'l-accept', toTaskId: 'l-direct', kind: 'depends_on', resolved: true, fromRole: 'leaf', toRole: 'leaf' },
+      { declaration: 'p-mid', fromTaskId: 'l-accept', toTaskId: 'p-mid', kind: 'depends_on', resolved: true, fromRole: 'leaf', toRole: 'parent' },
+      { declaration: 'p-root', fromTaskId: 'l-solo', toTaskId: 'p-root', kind: 'depends_on', resolved: true, fromRole: 'leaf', toRole: 'parent' },
     ]);
     expect(graph.diagnostics).toEqual([]);
   });
@@ -248,7 +252,7 @@ describe('org-task-graph projection', () => {
   it('keeps heading state and materialized state side by side and flags stale parents', () => {
     const content = [
       '#+TITLE: Materialized Projection',
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
       '* DONE Parent Scope',
       ':PROPERTIES:',
@@ -302,7 +306,7 @@ describe('org-task-graph projection', () => {
 
   it('propagates dangling dependencies, self-locks, and cross-subtree cycles verbatim from the shared evaluator', () => {
     const content = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Parent A',
       ':PROPERTIES:',
@@ -341,6 +345,7 @@ describe('org-task-graph projection', () => {
     expect(projected.cycleEdges).toEqual(sharedExec.cycleEdges);
     expect(projected.diagnostics).toEqual(sharedExec.diagnostics);
     expect(projected.edges).toContainEqual({
+      declaration: 'missing-task',
       fromTaskId: 'l-a',
       toTaskId: 'missing-task',
       kind: 'depends_on',
@@ -353,7 +358,7 @@ describe('org-task-graph projection', () => {
 
   it.each<{ label: string; content: string; expectedMessage: RegExp; expectedLine: number }>([
     {
-      label: 'missing OPENSPEC_TASK_MODEL',
+      label: 'missing TSPEC_TASK_MODEL',
       content: [
         '#+TITLE: Legacy Tasks',
         '* TODO Item',
@@ -361,13 +366,13 @@ describe('org-task-graph projection', () => {
         ':ID: t-1',
         ':END:',
       ].join('\n'),
-      expectedMessage: /missing #\+OPENSPEC_TASK_MODEL: leaf-v1 declaration/,
+      expectedMessage: /missing #\+TSPEC_TASK_MODEL: leaf-v1 declaration/,
       expectedLine: 1,
     },
     {
       label: 'legacy TASK_ID property',
       content: [
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
         '* TODO Legacy Item',
         ':PROPERTIES:',
         ':TASK_ID: 1.1',
@@ -379,7 +384,7 @@ describe('org-task-graph projection', () => {
     {
       label: 'plain top-level grouping without task state',
       content: [
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
         '* 1. Plain Group',
         '** TODO Child',
         ':PROPERTIES:',
@@ -390,15 +395,15 @@ describe('org-task-graph projection', () => {
       expectedLine: 2,
     },
     {
-      label: 'unsupported OPENSPEC_TASK_MODEL value',
+      label: 'unsupported TSPEC_TASK_MODEL value',
       content: [
-        '#+OPENSPEC_TASK_MODEL: legacy',
+        '#+TSPEC_TASK_MODEL: legacy',
         '* TODO Task',
         ':PROPERTIES:',
         ':ID: t-1',
         ':END:',
       ].join('\n'),
-      expectedMessage: /unsupported #\+OPENSPEC_TASK_MODEL value 'legacy'/,
+      expectedMessage: /unsupported #\+TSPEC_TASK_MODEL value 'legacy'/,
       expectedLine: 1,
     },
   ])('rejects $label with shared format diagnostics', ({ content, expectedMessage, expectedLine }) => {
@@ -417,7 +422,7 @@ describe('org-task-graph projection', () => {
   it('preserves dependency endpoint IDs across task reordering while updating display positions', () => {
     const initial = [
       '#+TITLE: Reorder Test',
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '',
       '* TODO Phase Alpha',
@@ -459,7 +464,7 @@ describe('org-task-graph projection', () => {
     // test clean reordering of two independent roots + independent children alongside dependency consumers!
     const reorderDoc = [
       '#+TITLE: Independent + Dependent Reorder',
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '',
       '* TODO Group First',
@@ -516,10 +521,10 @@ describe('org-task-graph projection', () => {
     );
     expect(new Set(graphAfterReorder.ownership)).toEqual(new Set(graphBeforeReorder.ownership));
     expect(graphAfterReorder.edges).toEqual([
-      { fromTaskId: 'd-1', toTaskId: 'p-2', kind: 'depends_on', resolved: true, fromRole: 'leaf', toRole: 'parent' },
-      { fromTaskId: 'd-1', toTaskId: 'a-1', kind: 'depends_on', resolved: true, fromRole: 'leaf', toRole: 'leaf' },
-      { fromTaskId: 'd-1', toTaskId: 'p-1', kind: 'depends_on', resolved: true, fromRole: 'leaf', toRole: 'parent' },
-      { fromTaskId: 'd-1', toTaskId: 'b-1', kind: 'depends_on', resolved: true, fromRole: 'leaf', toRole: 'leaf' },
+      { declaration: 'p-2', fromTaskId: 'd-1', toTaskId: 'p-2', kind: 'depends_on', resolved: true, fromRole: 'leaf', toRole: 'parent' },
+      { declaration: 'a-1', fromTaskId: 'd-1', toTaskId: 'a-1', kind: 'depends_on', resolved: true, fromRole: 'leaf', toRole: 'leaf' },
+      { declaration: 'p-1', fromTaskId: 'd-1', toTaskId: 'p-1', kind: 'depends_on', resolved: true, fromRole: 'leaf', toRole: 'parent' },
+      { declaration: 'b-1', fromTaskId: 'd-1', toTaskId: 'b-1', kind: 'depends_on', resolved: true, fromRole: 'leaf', toRole: 'leaf' },
     ]);
     expect(beforeGraph.edges).toHaveLength(3);
   });
@@ -546,7 +551,7 @@ describe('org-task-graph projection', () => {
 
     const lfContent = [
       '#+TITLE: Cache Store Projection',
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Scope',
       ':PROPERTIES:',
@@ -634,6 +639,7 @@ describe('org-task-graph projection', () => {
     expect(await fs.readdir(tempDir)).toEqual(['tasks.org']);
     expect(rebuiltAfterEdit.graph.edges).toEqual([
       {
+        declaration: 'p-1',
         fromTaskId: 'l-2',
         toTaskId: 'p-1',
         kind: 'depends_on',
@@ -646,7 +652,7 @@ describe('org-task-graph projection', () => {
     // Unwritable OS cache still projects on demand without persistence warnings or repo writes.
     const blockerFile = path.join(tempRoot, 'cache-blocker');
     await fs.writeFile(blockerFile, 'not-a-dir', 'utf-8');
-    process.env.OPENSPEC_CACHE_DIR = blockerFile;
+    process.env.TSPEC_CACHE_DIR = blockerFile;
     const fallbackRes = await loadProjectedOrgTaskGraph({
       changeDir: tempDir,
       sourcePath,
@@ -665,7 +671,7 @@ describe('org-task-graph projection', () => {
 describe('selectRunnableOrgTasks', () => {
   it('classifies startable, resumable, and blocked leaves without hiding later branches or listing parents', () => {
     const content = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* DOING Blocked Branch',
       ':PROPERTIES:',
@@ -764,7 +770,7 @@ describe('selectRunnableOrgTasks', () => {
   it('unlocks uneven-depth subtree leaves only after multi-level parent prerequisite delivers', () => {
     const buildTree = (upstreamDone: boolean) =>
       [
-        '#+OPENSPEC_TASK_MODEL: leaf-v1',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
         '#+TODO: TODO DOING | DONE CANCELLED',
         '* TODO Parent A',
         ':PROPERTIES:',
@@ -831,7 +837,7 @@ describe('selectRunnableOrgTasks', () => {
 
   it('blocks on cancelled prerequisites, invalid evidence, dangling references, self-locks, and cross-subtree cycles', () => {
     const content = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* CANCELLED Cancelled Leaf',
       ':PROPERTIES:',
@@ -938,7 +944,7 @@ describe('selectRunnableOrgTasks', () => {
 
   it('handles empty, all-done, and reopen --continue rework transitions', () => {
     const empty = selectRunnableOrgTasks(
-      buildOrgTaskGraphFromContent('#+OPENSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n', 'tasks.org')
+      buildOrgTaskGraphFromContent('#+TSPEC_TASK_MODEL: leaf-v1\n#+TODO: TODO DOING | DONE CANCELLED\n', 'tasks.org')
     );
     expect(empty.state).toBe('empty');
     expect(empty.startable).toEqual([]);
@@ -946,7 +952,7 @@ describe('selectRunnableOrgTasks', () => {
     expect(empty.blocked).toEqual([]);
 
     const completedDoc = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* DONE Finished Leaf',
       ':PROPERTIES:',
@@ -980,7 +986,7 @@ describe('selectRunnableOrgTasks', () => {
     expect(afterReopen.blocked[0].incomplete).toEqual(['1 (id:l-done)']);
 
     const allDoneDoc = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* DONE Only Leaf',
       ':PROPERTIES:',
@@ -1000,7 +1006,7 @@ describe('selectRunnableOrgTasks', () => {
 
   it('classifies unclosed DONE/CANCELLED leaves as blocked with delivery reasons and never swallows them or falsely returns all_done', () => {
     const reproDoc = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* DONE Missing Evidence Leaf',
       ':PROPERTIES:',
@@ -1035,7 +1041,7 @@ describe('selectRunnableOrgTasks', () => {
     const failAfterPassCriteria = '- Latest check must pass';
     const failAfterPassSha = computeCriteriaSha256(failAfterPassCriteria);
     const allUndeliveredDoc = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* DONE Done Missing Evidence',
       ':PROPERTIES:',
@@ -1097,7 +1103,7 @@ describe('selectRunnableOrgTasks', () => {
     }
 
     const mixedDoc = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* DONE Verified Closed Leaf',
       ':PROPERTIES:',
@@ -1172,7 +1178,7 @@ describe('selectRunnableOrgTasks', () => {
 });
 
 describe('groupOrgTaskWaves', () => {
-  const header = ['#+OPENSPEC_TASK_MODEL: leaf-v1', '#+TODO: TODO DOING | DONE CANCELLED'];
+  const header = ['#+TSPEC_TASK_MODEL: leaf-v1', '#+TODO: TODO DOING | DONE CANCELLED'];
 
   function groupFor(content: string, options?: GroupOrgTaskWavesOptions) {
     const runnable = selectRunnableOrgTasks(buildOrgTaskGraphFromContent(content, 'tasks.org'));
@@ -1381,8 +1387,8 @@ describe('groupOrgTaskWaves', () => {
     const changeDir = path.join(tempRoot, 'change');
     const cacheDir = path.join(tempRoot, 'cache');
     await fs.mkdir(changeDir, { recursive: true });
-    const previousCacheDir = process.env.OPENSPEC_CACHE_DIR;
-    process.env.OPENSPEC_CACHE_DIR = cacheDir;
+    const previousCacheDir = process.env.TSPEC_CACHE_DIR;
+    process.env.TSPEC_CACHE_DIR = cacheDir;
     try {
       const sourcePath = path.join(changeDir, 'tasks.org');
       await fs.writeFile(
@@ -1421,9 +1427,9 @@ describe('groupOrgTaskWaves', () => {
       expect(selectRunnableOrgTasks(loaded.graph)).toEqual(runnable);
     } finally {
       if (previousCacheDir === undefined) {
-        delete process.env.OPENSPEC_CACHE_DIR;
+        delete process.env.TSPEC_CACHE_DIR;
       } else {
-        process.env.OPENSPEC_CACHE_DIR = previousCacheDir;
+        process.env.TSPEC_CACHE_DIR = previousCacheDir;
       }
       await fs.rm(tempRoot, { recursive: true, force: true });
     }
@@ -1435,7 +1441,7 @@ describe('org-task-graph Mermaid export', () => {
     return [
       '#+TITLE: Mermaid Export',
       '#+STARTUP: num',
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* TODO Platform Root',
       ':PROPERTIES:',
