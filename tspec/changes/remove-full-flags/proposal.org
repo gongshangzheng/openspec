@@ -1,0 +1,60 @@
+#+TITLE: Proposal
+
+* Why
+
+~--full~ 当前在读取命令与校验命令上承担不同职责。读取命令用它把整份记录或整篇文档交给模型；~change validate~ 用它绕过增量缓存的复用判定并重新运行全部适用检查器；~spec validate~ 只声明该选项，主规格校验既不读取它，也没有可绕过的缓存域。共用同一个选项名让调用方难以判断一次展开是否接受完整内容，也让清理工作容易误删 ~change validate~ 的实际校验能力。
+
+已安装的 ~tspec 0.1.0~ 与 ~origin/main~ 提交 ~094182b1~ 的注册面共有九处 ~--full~：读取面七处，即 ~change show~、~spec show~、~fsm show~、~instructions~、~task tree~、~task show~ 与 ~task next~；校验面两处，即 ~change validate~ 与 ~spec validate~。两组选项的语义不同。~change validate --full~ 会忽略增量缓存并重新运行模型、图与增量检查；~spec validate --full~ 只出现在命令注册与帮助中，~validateMainSpec~ 不读取该标志，主规格校验也没有增量缓存域，因此该选项当前不改变校验范围。读取面的 ~--full~ 还承载机器消费方需要的完整 ~:ID:~、依赖、调度声明与层级属性。删除校验面的选项必须保留 ~change validate~ 的实际全量复核能力，并单独记录 ~spec validate~ 的无效选项。
+
+~torcho-core~ 主线已把任务图读取改为内部只读模块，并显式拒绝以 ~#[serde(default)]~ 静默填空准入字段。跨仓盘点仍发现 ~web/task-graph-host~ 的 ~loadSnapshot~ 调用已退役的 ~tspec task graph~，其 README 与测试也沿用该旧入口；~schemas/spec-driven-org/schema.yaml~、工作流模板、CLI 参考文档、全局 ~tspec~ 技能与 ~torcho-core~ 的 ~skill/boundaries.org~ 仍有 ~tspec task done~ 与 ~--full~ 示例。另有已公开但被移除的 ~tspec task done~ 拒绝桩，当前 submit/accept/reject 路径已提供独立验收，可直接无兼容迁移。
+
+* What Changes
+
+- 读取命令取消统一的 ~--full~ 整包展开，改为按具体对象定向取信息。~change show~ 默认摘要与小节标题，~--section <名称>~ 展开指定提案小节；~spec show~ 默认需求目录，~--req <名称>~ 展开单个需求及其场景；~fsm show~ 默认状态清单与计数，~--state <id>~ 与 ~--event <名称>~ 展开筛选转移。缺少可匹配的必填参数时以非零状态退出并列出可用名称。
+
+- 任务读取保留定向选择而非整包展开：~task tree~ 用 ~--depth~ 控制范围，~task show~ 用 ~--sections description|criteria|evidence|custom~ 读取指定正文，~task next~ 只返回唯一选出的下一任务。机器消费者需要完整身份、依赖与调度声明时，显式读取对应字段：~task tree --identity-ids~、~task show <selector> --identity-ids~、~task show <selector> --dispatch~、~task tree <id> --hierarchy~。字段按名称明确列出，不恢复覆盖全部内容的别名。
+
+- ~instructions~ 的短提示、稳定语义键与按需单条详情由 ~cli-instruction-registry~ 提供，并与本变更共同规划。默认只返回稳定键、短提示与来源，详情按稳定键读取；角色关键限制、权限与独立验收要求保持原地可读。不新增第二个全量输出别名，也不改变业务 JSON 的既有身份字段命名。
+
+- ~change validate~ 的缓存绕过语义迁移为显式全量复核选项 ~--no-cache~，其行为与当前 ~--full~ 一致：忽略增量缓存复用判定，运行全部适用检查器，并在输出中报告各域的实际检查状态。~--strict~ 的严格级别语义保持不变；归档继续无条件执行全量复核。~spec validate~ 删除声明但未生效的 ~--full~，不给该命令增加空操作选项，也不改变其直接检查全部已选规格的现行范围。
+
+- 退役命令按无兼容迁移处理：~tspec task done~ 从命令注册与帮助中移除，~tspec task graph~ 保持移除，内部只读任务图入口继续服务机器消费方；顶层面向人的 ~tspec graph~ 与内嵌 ~tspec graph --no-open~ 保持现有职责，不与已退役的 ~task graph~ 混同。
+
+- 文档、schema 指引、skill 模板、Pi 提示与 CLI 参考同步到新入口，删除 ~--full~ 示例与已退役命令描述。跨仓调用方在本变更中只登记迁移项与验收边界；除本仓规划文件外不修改其他仓库。
+
+* Non-Goals
+
+- 不实现运行时代码、测试、schema、skill、Pi 适配器或 CLI 文档，不运行构建。
+- 不修改 ~torcho-core~、~torcho-app~ 或 ~MyConf~ 的工作树，只登记跨仓迁移项。
+- 不删除权限门禁、独立验收、人类待决策输入或角色关键限制。
+- 不以默认截断代替按需读取；完整内容仍可通过具名字段或按需详情取到。
+- 不恢复已退役命令、旧选项别名或双格式输出。
+
+* Capabilities
+
+** New Capabilities
+
+- ~cli-output-projection~：读取命令按具体对象定向取信息、显式字段读取、验证全量复核选项与退役命令清理的产品契约。
+
+** Modified Capabilities
+
+当前规划根的 ~tspec/specs/~ 为空；本变更以 ~ADDED Requirements~ 新增独立能力，并以引用关系承接 ~tspec/changes/task-tree-and-cli-slimming~ 与 ~tspec/changes/cli-instruction-registry~。本变更只定义自身范围，重叠项与合并顺序由所有者决定。
+
+* Impact
+
+- 读取命令：~src/cli/commands/change.ts~、~src/cli/commands/spec.ts~、~src/cli/index.ts~、~src/cli/commands/task.ts~ 的选项注册，以及 ~src/commands/change.ts~、~src/commands/spec.ts~、~src/commands/fsm.ts~、~src/commands/task.ts~ 的投影与选择器。
+- 校验：~src/cli/commands/change.ts~、~src/cli/commands/spec.ts~、~src/commands/validate.ts~、~src/core/validation/validator.ts~ 与 ~src/core/archive.ts~ 的缓存身份、增量状态与全量复核入口。
+- 指引与模板：~src/commands/workflow/instructions.ts~、~src/core/templates/skill-templates.ts~、~src/core/templates/workflows/~、~src/core/org-authoring-guidance.ts~、~schemas/spec-driven-org/schema.yaml~、~src/integrations/pi/adapter.ts~、~skills/tspec/SKILL.md~ 与 ~docs-lab/reference/cli.md~。
+- 退役命令：~src/cli/commands/task.ts:441~ 的 ~done~ 注册与 ~src/commands/task.ts:2000~ 的拒绝桩；当前独立验收路径为 ~task submit~、~task accept --recorder~ 与 ~task reject --recorder~。
+- 任务错误修复文案：~src/commands/task.ts:1812~、~src/core/org-task-editor.ts:3469~ 与 ~src/core/org-task-editor.ts:3587~ 仍指引 ~tspec task tree --full --json~，需要随具名字段迁移同步改写。
+- 跨仓迁移登记：~/Volumes/LEGION_PSSD/code/torcho-core~ 的 ~web/task-graph-host/src/snapshotSource.ts~ 与 README、~crates/herdr-core/src/skill/boundaries.org~；~/Volumes/LEGION_PSSD/code/torcho-app~ 保留 ~tspec graph --no-open~ 调用；~MyConf~ 与全局技能中的旧命令文本另行核对。
+
+* Open Questions
+
+- 读取面的最终选项形状：提案采用 ~--section~、~--req~、~--state~、~--event~、~--depth~、~--sections~ 与具名身份字段；是否保留 ~task show~ 的 ~--sections~ 复合列表，是否将身份字段拆为独立选项，仍待主人确认。
+- 校验选项命名：提案采用 ~--no-cache~ 表达绕过增量缓存并运行全部适用检查器。若主人偏好 ~--fresh~、~--force-check~ 或其他名称，仍待确认；不得用无参数的默认行为隐式全量复核。
+- ~spec validate~ 的缓存边界：现行主规格校验不读取 ~--full~，也没有增量缓存域。提案的迁移是删除该无效选项，且不为 ~spec validate~ 新增空操作的 ~--no-cache~；是否为该命令引入增量缓存与独立的全量复核选项，待主人决定。
+- 与 ~#225~ 的 CLI 指令注册表合并边界：~instructions~ 的短提示、稳定键与单条详情由注册表拥有，读取面的定向选项由本变更拥有；两者是否在同一实现批次交付待确认。
+- 与 ~#227~ 的任务帮助与构建告警合并边界：~task~ 帮助是否直接展示具名字段清单与定向读取示例，构建告警是否覆盖剩余全量输出与未注册指引，待确认。
+- 迁移节奏：~torcho-core~ 的 ~task-graph-host~ 与文档是否在本次迁移波次内完成，还是先由本仓提供兼容的显式全图字段；本变更不授权跨仓实现。
+- 旧命令拒绝的保留期：~task done~ 按无兼容迁移从注册面移除；是否在文档发布说明中保留一次迁移指引，待主人决定。

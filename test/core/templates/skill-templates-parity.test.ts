@@ -48,22 +48,22 @@ function specDrivenTitles(): Record<string, string> {
 }
 
 const EXPECTED_FUNCTION_HASHES: Record<string, string> = {
-  getOpsxExploreCommandTemplate: '8bb621b7b574edbe956028fd9132e7e6a8ef68d85b13663613ea4cd0adeab426',
+  getOpsxExploreCommandTemplate: 'b48d052d34ecdd226523438eb8e2568c9caf256c899eb9ed04f1e0df7bbdffc9',
   getOpsxNewCommandTemplate: '7c9ddd893faa7d40fd1737f8ed9132f505fa8049b78e5e7c193e0eb05ab6ab31',
-  getOpsxContinueCommandTemplate: '8f55dbda69b0927daa1039b7963302e39dd8527668c1298c260f8076714039fd',
-  getOpsxApplyCommandTemplate: '22b85d14684bf192bfcd16b8d660615b5834dd3d86b4e11f1df4e2af24e59dc0',
-  getOpsxFfCommandTemplate: '0cb4aef230001f9e436a466a320506ce4404e592341fb0d2f705d01d3c2a5fa4',
+  getOpsxContinueCommandTemplate: '00b78e4f60ccea5eb5d0b19f4e39842b4bc58d8c60a08cdfecaa17921c3e660e',
+  getOpsxApplyCommandTemplate: '52e7167c1a3a6506794ae0f272e40a241b4227ebd3e1d73b6002909d10bf6413',
+  getOpsxFfCommandTemplate: '6fc281d1d5eea63e0cee22e1ed970e6731040d39605532367d868730766fb441',
   getOpsxSyncCommandTemplate: 'ab4cc971ba5bc3a89f0bad58145ef96915d609c314024907427bdddd6d837855',
   getOpsxArchiveCommandTemplate: '96b6b88305f15ef61ce1be277ae0606a2054b71e504764fd110afa770110acab',
   getOpsxOnboardCommandTemplate: '66e990a4c8a21f91f2fecde66dc637fb0846b5faa956cded27059ec4677a4c9d',
   getOpsxBulkArchiveCommandTemplate: '33050be86b5bda1a56e54b4ad3ecc0f1c72bdfcc57e88f70148d531fbaeb22ee',
   getOpsxVerifyCommandTemplate: '017a969340fb0c20c69277bfe564d6e02d450045d327acc256280c6460db042e',
-  getOpsxProposeCommandTemplate: '94a3c1b0f15fc3fd0d47fd788524cd32e2e41c466ae5a87ddea3beb2df73d853',
-  getOpsxUpdateCommandTemplate: '25b96cdb8f3062953d80c98b4718574da8de02a86b6f3f02a597ac3c95b6ecee',
+  getOpsxProposeCommandTemplate: '95cea53f7af5df776f1499fa3c5d02811b6d4a97f7afe034f11564fd9377b142',
+  getOpsxUpdateCommandTemplate: 'e00e0664ff30fcbe835af7b99b93853d1b36db1015928afb69a2c5d29aa41fcf',
 };
 
 const EXPECTED_GENERATED_SKILL_CONTENT_HASHES: Record<string, string> = {
-  'tspec': 'ecc59b57b2a561ce52411bd9663f9ae9454032498fd93ab8f10477841fb2cabc',
+  'tspec': 'fe61dfaaffa93ac61c1cab8f4ebd4b9ed4b86ba88dd29814c99b1011f5d03f5b',
 };
 
 const GENERATED_SKILL_FACTORIES: Array<[string, () => SkillTemplate]> = [

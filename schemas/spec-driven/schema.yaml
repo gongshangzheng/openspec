@@ -20,7 +20,7 @@ artifacts:
       IMPORTANT: The Capabilities section is critical. It creates the contract between
       proposal and specs phases. Research existing specs before filling this in:
       run `tspec spec list` for the project's capability inventory, then
-      `tspec spec show "<spec-id>" --json` for the requirement catalog, or add `--full` for requirement text for any that
+      `tspec spec show "<spec-id>" --json` for the requirement catalog, or add `--req <name>` for requirement text for any that
       look related - that returns a capability's purpose and requirement texts
       without pulling whole spec files into context. Append `--store "<id>"` to
       both commands only for a registered standalone store, and keep `--type

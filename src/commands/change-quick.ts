@@ -785,7 +785,7 @@ async function validateQuickChange(
     mainSpecsDir: root.specsDir,
     projectRoot: root.path,
     format: 'org',
-    full: true,
+    noCache: true,
     checkOrgMarkup: true,
   });
   issues.push(...deltaReport.issues);

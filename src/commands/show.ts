@@ -21,7 +21,7 @@ import { changeArtifactFormat } from '../utils/change-utils.js';
 
 interface ShowExecuteOptions {
   json?: boolean;
-  full?: boolean;
+  section?: string;
   noInteractive?: boolean;
   store?: string;
   [k: string]: any;

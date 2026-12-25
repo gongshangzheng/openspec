@@ -118,7 +118,7 @@ describe('tspec change validate Model/Graph dual checkers and incremental cache'
     await fs.rm(cacheDir, { recursive: true, force: true });
   });
 
-  it('passes strict validation, caches fingerprints in OS cache dir only, skips unchanged domains, and honors --full', async () => {
+  it('passes strict validation, caches fingerprints in OS cache dir only, skips unchanged domains, and honors --no-cache', async () => {
     await seedOrgChange();
 
     // Run 1: both Model and Graph run
@@ -183,8 +183,8 @@ describe('tspec change validate Model/Graph dual checkers and incremental cache'
     const json4 = JSON.parse(run4.stdout);
     expect(json4.incremental).toEqual({ model: 'skipped', graph: 'skipped' });
 
-    // Run 5: --full forces both Model and Graph to run despite cache hit
-    const run5 = await runCLI(['change', 'validate', changeId, '--strict', '--full', '--json'], {
+    // Run 5: --no-cache forces both Model and Graph to run despite cache hit
+    const run5 = await runCLI(['change', 'validate', changeId, '--strict', '--no-cache', '--json'], {
       cwd: workspaceDir,
       env: cliEnv(),
     });
@@ -407,7 +407,7 @@ describe('tspec change validate Model/Graph dual checkers and incremental cache'
     expect(json.incremental).toEqual({ model: 'checked', graph: 'checked' });
   });
 
-  it('recovers from corrupt cache files, marks absent artifacts, supports bulk --all --full, and resolves cross-platform cache roots', async () => {
+  it('recovers from corrupt cache files, marks absent artifacts, supports bulk --all --no-cache, and resolves cross-platform cache roots', async () => {
     await seedOrgChange({ model: null });
 
     const run1 = await runCLI(['change', 'validate', changeId, '--strict', '--json'], {
@@ -437,7 +437,7 @@ describe('tspec change validate Model/Graph dual checkers and incremental cache'
       graph: 'skipped',
     });
 
-    const bulkFull = await runCLI(['change', 'validate', '--all', '--strict', '--full', '--json'], {
+    const bulkFull = await runCLI(['change', 'validate', '--all', '--strict', '--no-cache', '--json'], {
       cwd: workspaceDir,
       env: cliEnv(),
     });

@@ -121,17 +121,22 @@ export function registerTaskCommand(
     }
   };
 
+  const addTaskReadFieldFlags = (command: Command): Command => command
+    .option('--identity-ids', 'Include the full 36-character Org ID in the id field')
+    .option('--hierarchy', 'Include parent, children, and dependency tasks')
+    .option('--dispatch', 'Include files, resources, driver, taskRole, and effort');
+
   const nextCmd = addSharedOrgTaskFlags(
     task
       .command('next')
       .description('List startable leaf tasks by visible Active Change')
-      .option('--full', 'Expand properties and hierarchy in the single-Change --runnable diagnostic')
       .option('--start', 'Select and start the next leaf task atomically')
       .option('--runnable', 'List all startable, resumable, and blocked leaf tasks without writing')
       .option('--waves', 'Group the --runnable snapshot into mutex waves (requires --runnable)')
       .option('--role <role>', `Execution role for the --start contract card: ${WORKFLOW_ROLES.join(', ')} (default: solo)`),
     true
   );
+  addTaskReadFieldFlags(nextCmd);
   nextCmd.action(async () => {
     await runTaskAction<TaskOptions>(nextCmd, async (options) => {
       // Only `next` declares --role. It is validated here for the whole
@@ -153,8 +158,8 @@ export function registerTaskCommand(
       .command('tree [task-id]')
       .description('Show the task tree from top-level tasks or one task subtree')
       .option('--depth <n>', 'Visible layers counting the selected roots as 1 (default: 1)')
-      .option('--full', 'Include full UUIDs, dependency data, and property drawers')
   );
+  addTaskReadFieldFlags(treeCmd);
   treeCmd.action(async (taskId: string | undefined) => {
     await runTaskAction<TaskOptions>(treeCmd, async (options) => {
       const { taskCommand } = await import('../../commands/task.js');
@@ -166,9 +171,9 @@ export function registerTaskCommand(
     task
       .command('show <task-id...>')
       .description('Show one or more tasks by handle, short ID, or id:<uuid>')
-      .option('--full', 'Expand full UUID, property drawer, dispatch declarations, and hierarchy metadata')
-      .option('--sections <names>', 'Select description, criteria, evidence, custom, or all')
+      .option('--sections <names>', 'Select description, criteria, evidence, or custom (comma-separated)')
   );
+  addTaskReadFieldFlags(showCmd);
   showCmd.action(async (taskIds: string[]) => {
     await runTaskAction<TaskOptions>(showCmd, async (options) => {
       const { taskCommand } = await import('../../commands/task.js');

@@ -96,10 +96,12 @@ function buildTasksOrg(opts?: { verified?: boolean; criteriaSuffix?: string }): 
     '* TODO Order Flow',
     ':PROPERTIES:',
     ':ID: parent-order',
+    ':HANDLE: parent-order',
     ':END:',
     `** ${verified ? 'DONE' : 'TODO'} Alpha Task`,
     ':PROPERTIES:',
     ':ID: alpha',
+    ':HANDLE: alpha',
     ':FILES: src/alpha.ts',
     ':DRIVER: orca',
     ':ROLE: executor',
@@ -113,6 +115,7 @@ function buildTasksOrg(opts?: { verified?: boolean; criteriaSuffix?: string }): 
     `** ${verified ? 'DONE' : 'DOING'} Beta Task`,
     ':PROPERTIES:',
     ':ID: beta',
+    ':HANDLE: beta',
     ':DEPENDS_ON: alpha',
     ':FILES: src/beta.ts',
     ':DRIVER: orca',
@@ -211,7 +214,7 @@ describe('E2E: five-file Org model workflow, OS cache, incremental validate, arc
     return changeDir;
   }
 
-  it('covers five-file layout, OS cache task graph, model.view.json warning/strict, incremental validate + --full, archive fallback & model promotion, and batch task show/--full', async () => {
+  it('covers five-file layout, OS cache task graph, model.view.json warning/strict, incremental validate + --no-cache, archive fallback & model promotion, and batch task show named fields', async () => {
     const changeId = 'order-flow-v1';
     const changeDir = await createFiveFileChange(changeId, { model: MODEL_PERSISTENT_V1, verified: false });
 
@@ -246,8 +249,8 @@ describe('E2E: five-file Org model workflow, OS cache, incremental validate, arc
     expect(val3.exitCode, val3.stdout + val3.stderr).toBe(0);
     expect(JSON.parse(val3.stdout).incremental).toEqual({ model: 'skipped', graph: 'checked' });
 
-    // 4. Validate run 4 (--full): forces both domains to run even on cache hit.
-    const val4 = await runCLI(['change', 'validate', changeId, '--strict', '--full', '--json'], {
+    // 4. Validate run 4 (--no-cache): forces both domains to run even on cache hit.
+    const val4 = await runCLI(['change', 'validate', changeId, '--strict', '--no-cache', '--json'], {
       cwd: workspaceDir,
       env: cliEnv(),
     });
@@ -282,7 +285,7 @@ describe('E2E: five-file Org model workflow, OS cache, incremental validate, arc
     expect(JSON.parse(sidecarStrict.stdout).items[0].valid).toBe(false);
     await fs.rm(sidecarPath);
 
-    // 6. Task read commands: compact default batch show in input order, atomic failure on invalid selector, and --full expansion.
+    // 6. Task read commands: compact default batch show in input order, atomic failure on invalid selector, and named-field expansion.
     const batchCompact = await runCLI(
       ['task', 'show', 'id:beta', '1.1', '--change', changeId, '--json'],
       { cwd: workspaceDir, env: cliEnv() }
@@ -305,7 +308,7 @@ describe('E2E: five-file Org model workflow, OS cache, incremental validate, arc
     }
 
     const batchFull = await runCLI(
-      ['task', 'show', 'id:beta', 'id:alpha', '--change', changeId, '--full', '--json'],
+      ['task', 'show', 'id:beta', 'id:alpha', '--change', changeId, '--identity-ids', '--hierarchy', '--dispatch', '--json'],
       { cwd: workspaceDir, env: cliEnv() }
     );
     expect(batchFull.exitCode, batchFull.stdout + batchFull.stderr).toBe(0);
@@ -317,22 +320,14 @@ describe('E2E: five-file Org model workflow, OS cache, incremental validate, arc
       effort: 'M',
       parent: { id: 'parent-order' },
       dependencyTasks: [{ id: 'alpha' }],
-      properties: {
-        ID: 'beta',
-        DEPENDS_ON: 'alpha',
-        OWNER: 'team-b',
-      },
     });
     expect(batchFullJson.tasks[1]).toMatchObject({
       id: 'alpha',
       files: ['src/alpha.ts'],
       parent: { id: 'parent-order' },
-      properties: {
-        ID: 'alpha',
-        FILES: 'src/alpha.ts',
-        OWNER: 'team-a',
-      },
     });
+    expect(batchFullJson.tasks[0]).not.toHaveProperty('properties');
+    expect(batchFullJson.tasks[1]).not.toHaveProperty('properties');
 
     const batchMissing = await runCLI(
       ['task', 'show', 'id:alpha', 'id:does-not-exist', '--change', changeId, '--json'],
@@ -342,14 +337,19 @@ describe('E2E: five-file Org model workflow, OS cache, incremental validate, arc
     expect(batchMissing.stdout + batchMissing.stderr).toContain('does-not-exist');
     expect(batchMissing.stdout).not.toContain('"Alpha Task"');
 
-    // Trigger task tree/next and confirm caches live strictly in OS cache dir with zero repo graph.json/task-graph.json.
+    // Trigger task tree/next (readonly) and task ready (cache refresh), confirming caches live strictly in OS cache dir with zero repo graph.json/task-graph.json.
     for (const args of [
       ['task', 'tree', '--change', changeId, '--json'],
-      ['task', 'next', '--change', changeId, '--json'],
+      ['task', 'next', '--runnable', '--change', changeId, '--json'],
     ]) {
       const res = await runCLI(args, { cwd: workspaceDir, env: cliEnv() });
       expect(res.exitCode, res.stdout + res.stderr).toBe(0);
     }
+    const readyCacheRes = await runCLI(['task', 'ready', '--change', changeId, '--json'], {
+      cwd: workspaceDir,
+      env: cliEnv(),
+    });
+    expect(readyCacheRes.exitCode).toBe(1);
     const removedGraph = await runCLI(['task', 'graph', '--change', changeId, '--json'], {
       cwd: workspaceDir,
       env: cliEnv(),

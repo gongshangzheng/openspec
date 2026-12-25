@@ -643,8 +643,8 @@ Create and manage torcho-spec changes.
 ```bash
 tspec change new <name> [--description <text>] [--goal <text>] [--schema <name>] [--json] [--store <id>]
 tspec change list [--archived] [--all] [--sort recent|name] [--json]
-tspec change show <change-name> [--json] [--full] [--diff]
-tspec change validate [change-name] [--all] [--archived] [--strict] [--full] [--json] [--report full|findings]
+tspec change show <change-name> [--json] [--section <heading>] [--diff]
+tspec change validate [change-name] [--all] [--archived] [--strict] [--no-cache] [--json] [--report full|findings]
 tspec change quick <name> [--summary <text>] [--spec <capability>] [--fsm <name>] [--apply] [--json] [--store <id>]
 ```
 
@@ -654,8 +654,8 @@ Manage specifications.
 
 ```bash
 tspec spec list [--json] [--long]
-tspec spec show <spec-id> [--json] [--req <name>] [--full]
-tspec spec validate [spec-id] [--all] [--strict] [--full] [--json] [--report full|findings]
+tspec spec show <spec-id> [--json] [--req <name>]
+tspec spec validate [spec-id] [--all] [--strict] [--json] [--report full|findings]
 tspec spec search <query> [--json]
 ```
 
@@ -1599,7 +1599,7 @@ tspec task batch --action done --task id:0d1f… --task id:5c2a…
 | `reopen`, `cancel`, `abort`, `unstart` | Undo delivery, cancel unfinished work, record a failed attempt, or return a `DOING`/`ABORTED` leaf to `TODO`. |
 | `ready` | Check that every task is DONE with passing evidence. |
 
-Every subcommand takes `--change <id>`, `--store <id>`, and `--json`. Read subcommands (`tree`, `show`, `next`) use positional handles and change-unique short IDs (at least 8 characters) by default, and accept `--full` to include full UUIDs: `show` and `tree --full` also expand raw property drawers, dispatch declarations (`files`, `driver`, `taskRole`, `effort`), and hierarchy references (`parent`, `children`, `dependencyTasks`). `--json` output omits full UUIDs by default as well. Subcommands that write also take `--preview` and `--preview-hash <hash>`. `tree`, `show`, `next`, `check-id`, and `ready` never write into the repository; derived task-graph cache entries live exclusively in the OS cache directory (`<cacheRoot>/task-graph`), never as `task-graph.json` or `graph.json` in the change folder. `task list`, `task current`, and `task graph` are rejected as unknown commands; consumers read the internal read-only task graph interface, while `tspec graph` remains the human-facing live graph.
+Every subcommand takes `--change <id>`, `--store <id>`, and `--json`. Read subcommands (`tree`, `show`, `next`) use positional handles and change-unique short IDs (at least 8 characters) by default. Use `--identity-ids` for full UUIDs, `--hierarchy` for `parent`, `children`, and `dependencyTasks`, and `--dispatch` for `files`, `resources`, `driver`, `taskRole`, and `effort`. `show` also selects body fields with `--sections`. Subcommands that write also take `--preview` and `--preview-hash <hash>`. `tree`, `show`, `next`, `check-id`, and `ready` never write into the repository; derived task-graph cache entries live exclusively in the OS cache directory (`<cacheRoot>/task-graph`), never as `task-graph.json` or `graph.json` in the change folder. `task list`, `task current`, and `task graph` are rejected as unknown commands; consumers read the internal read-only task graph interface, while `tspec graph` remains the human-facing live graph.
 
 `task unstart <selector> --reason <text> [--force]` returns a `DOING` or `ABORTED` leaf to `TODO`. A `DOING` target requires `--force`, which the caller passes only after stopping the task's orch run and lease; without it the command fails with `task_in_progress` and writes nothing. The write appends a `[REOPENED]` record bound to the current criteria hash, so an older `PASS` no longer counts, and re-materializes the parent to `TODO` when no other `DOING` or delivered leaf remains.
 
@@ -1886,11 +1886,10 @@ tspec fsm list --json
 tspec fsm list --change global-fsm --json
 tspec fsm show node --change global-fsm --state N_Verifying
 tspec fsm show <slug> --event <name>
-tspec fsm show <slug> --full
 tspec fsm show <slug> --json
 ```
 
-By default `fsm show <slug>` prints the lifecycle, state list and state/transition counts. Add `--state <id>`, `--event <name>`, or `--full` to expand transitions. An unfiltered `--full --json` snapshot also includes the machine's `notes` with their target state IDs.
+By default `fsm show <slug>` prints the lifecycle, state list and state/transition counts. Add `--state <id>` or `--event <name>` to expand matching transitions and their referenced states.
 
 Both lifecycle types require reachable states, unambiguous transitions and no deadlocks. Multiple initial states must belong to the same connected graph, excluding the `[*]` markers. Only `terminating` machines require a path from every reachable state to a local terminal. A `persistent` machine may run indefinitely.
 

@@ -595,7 +595,7 @@ describe('tspec task next --runnable CLI', () => {
     expect(Buffer.compare(await fs.readFile(sourcePath), beforeAllBad)).toBe(0);
   });
 
-  it('leaves task next --runnable JSON without a waves field while keeping dispatch fields and omitting internal drawer properties unless --full is set', async () => {
+  it('leaves task next --runnable JSON without a waves field while keeping dispatch fields and omitting internal drawer properties', async () => {
     const content = [
       '#+TITLE: Runnable Contract Demo',
       '#+OPENSPEC_TASK_MODEL: leaf-v1',
@@ -672,9 +672,9 @@ describe('tspec task next --runnable CLI', () => {
     });
     expect(wavesParsed.waves[0].tasks[0]).not.toHaveProperty('properties');
 
-    // `--full` expands the property drawer and hierarchy refs on runnable/wave entries.
+    // Named flags add hierarchy refs on runnable/wave entries without dumping the property drawer.
     const wavesFullRes = await runCLI(
-      ['task', 'next', '--runnable', '--waves', '--full', ...changeFlags, '--json'],
+      ['task', 'next', '--runnable', '--waves', '--identity-ids', '--hierarchy', ...changeFlags, '--json'],
       { cwd }
     );
     expect(wavesFullRes.exitCode, wavesFullRes.stderr + wavesFullRes.stdout).toBe(0);
@@ -688,17 +688,8 @@ describe('tspec task next --runnable CLI', () => {
       effort: 'M',
       children: [],
       dependencyTasks: [],
-      properties: {
-        ID: 'l-alpha',
-        FILES: 'src/alpha.ts',
-        RESOURCES: 'db',
-        DRIVER: 'orca',
-        ROLE: 'executor',
-        EFFORT: 'M',
-        ACCEPTANCE: 'vitest alpha',
-        OWNER: 'core',
-      },
     });
+    expect(wavesFullParsed.waves[0].tasks[0]).not.toHaveProperty('properties');
   });
 });
 

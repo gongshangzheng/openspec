@@ -1774,10 +1774,10 @@ export class ArchiveCommand {
         // validate runs (#1477) is the same one buildUpdatedSpec enforces a few
         // steps later, and reporting it here would relabel that failure.
         const deltaOptions: Parameters<Validator['validateChangeDeltaSpecs']>[1] & {
-          full?: boolean;
+          noCache?: boolean;
         } = {
           format: changeFormat,
-          full: true,
+          noCache: true,
         };
         const deltaReport = await validator.validateChangeDeltaSpecs(changeDir, deltaOptions);
         for (const issue of deltaReport.issues) {

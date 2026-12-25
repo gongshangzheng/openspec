@@ -151,7 +151,7 @@ describe('tspec task editing CLI commands', () => {
     expect(directJson.applied).toBe(true);
 
     const listRes = await runCLI(
-      ['task', 'tree', '--depth', '99', '--full', '--change', 'demo', '--json'],
+      ['task', 'tree', '--depth', '99', '--identity-ids', '--hierarchy', '--dispatch', '--change', 'demo', '--json'],
       { cwd }
     );
     expect(listRes.exitCode, listRes.stderr + listRes.stdout).toBe(0);
@@ -427,7 +427,7 @@ describe('tspec task editing CLI commands', () => {
     expect(applied.exitCode, applied.stdout + applied.stderr).toBe(0);
     expect(JSON.parse(applied.stdout).details.newTaskIds).toEqual(preview.details.newTaskIds);
     const tasks = flattenTaskTreeNodes(
-      JSON.parse((await run(['tree', '--depth', '99', '--full'])).stdout).nodes
+      JSON.parse((await run(['tree', '--depth', '99', '--identity-ids', '--hierarchy', '--dispatch'])).stdout).nodes
     );
     expect(tasks.map(({ id, state }: { id: string; state: string }) => [id, state])).toEqual([
       [preview.details.parentTaskId, 'TODO'],
@@ -465,7 +465,7 @@ describe('tspec task editing CLI commands', () => {
     expect(plan.details.redirects).toEqual([{ orgId: 'down-a', dependsOn: [a] }, { orgId: 'down-b', dependsOn: [b] }]);
     const saved = await run([...assigned, '--preview-hash', plan.previewHash]);
     expect(saved.exitCode, saved.stderr + saved.stdout).toBe(0);
-    const show = async (id: string) => JSON.parse((await run(['show', `id:${id}`, '--sections', 'all', '--full'])).stdout).task;
+    const show = async (id: string) => JSON.parse((await run(['show', `id:${id}`, '--sections', 'description,criteria,evidence,custom', '--identity-ids', '--hierarchy', '--dispatch'])).stdout).task;
     expect((await show('down-a')).dependencyTasks).toEqual([{ id: a }]);
     expect((await show('down-b')).dependencyTasks).toEqual([{ id: b }]);
     const result = await show(a);
@@ -716,7 +716,7 @@ describe('tspec task editing CLI commands', () => {
     );
     expect(editRes.exitCode, editRes.stderr + editRes.stdout).toBe(0);
     const showRes = await runCLI(
-      ['task', 'show', 'id:base', '--change', 'demo', '--sections', 'all', '--json'],
+      ['task', 'show', 'id:base', '--change', 'demo', '--sections', 'description,criteria,evidence,custom', '--json'],
       { cwd }
     );
     const task = JSON.parse(showRes.stdout).task;
@@ -908,7 +908,7 @@ describe('tspec task editing CLI commands', () => {
     expect(JSON.parse((await check('1.1')).stdout)).toMatchObject({ valid: true, parentPosition: '1', parentOrgId: applyJson.details.orgId });
 
     const listRes = await runCLI(
-      ['task', 'tree', '--depth', '99', '--full', '--change', 'demo', '--json'],
+      ['task', 'tree', '--depth', '99', '--identity-ids', '--hierarchy', '--dispatch', '--change', 'demo', '--json'],
       { cwd }
     );
     expect(listRes.exitCode).toBe(0);
@@ -1018,7 +1018,7 @@ describe('org-task-editing (leaf-v1 direct body description)', () => {
     expect(JSON.parse(parentShow.stdout).task.description).toBe('Updated parent prose');
 
     const leafShow = await runCLI(
-      ['task', 'show', `id:${leafId}`, '--change', 'leaf-edit', '--sections', 'all', '--json'],
+      ['task', 'show', `id:${leafId}`, '--change', 'leaf-edit', '--sections', 'description,criteria,evidence,custom', '--json'],
       { cwd: rootDir }
     );
     expect(JSON.parse(leafShow.stdout).task).toMatchObject({
@@ -1637,7 +1637,7 @@ describe('org-task-editing (leaf-v1 split with acceptance leaf)', () => {
     expect(updated).toContain('Old attempt before split');
 
     // Container parent holds entry prereq, never becomes next candidate, and carries no criteria.
-    const parentShow = JSON.parse((await run(['show', `id:${parentId}`, '--full'])).stdout).task;
+    const parentShow = JSON.parse((await run(['show', `id:${parentId}`, '--identity-ids', '--hierarchy', '--dispatch'])).stdout).task;
     expect(parentShow).toMatchObject({
       state: 'TODO',
       dependencyTasks: [{ id: 'prereq-1' }],
@@ -1648,7 +1648,7 @@ describe('org-task-editing (leaf-v1 split with acceptance leaf)', () => {
     const child1Show = JSON.parse((await run(['show', `id:${child1Id}`])).stdout).task;
     expect(child1Show.description).toBe('Backend direct body');
 
-    const acceptShow = JSON.parse((await run(['show', 'id:feat-1', '--full'])).stdout).task;
+    const acceptShow = JSON.parse((await run(['show', 'id:feat-1', '--identity-ids', '--hierarchy', '--dispatch'])).stdout).task;
     expect(acceptShow).toMatchObject({
       state: 'TODO',
       description: 'Overall feature acceptance prose',
@@ -1810,7 +1810,7 @@ describe('org-task-editing (leaf-v1 split with acceptance leaf)', () => {
     const [s1Id, s2Id] = sibPreviewJson.details.newTaskIds as [string, string];
     expect(JSON.parse((await run(['show', `id:${s1Id}`])).stdout).task.evidence).toBeUndefined();
     expect(JSON.parse((await run(['show', `id:${s2Id}`])).stdout).task.evidence).toBeUndefined();
-    expect(JSON.parse((await run(['show', 'id:down-1', '--full'])).stdout).task.dependencyTasks).toEqual([
+    expect(JSON.parse((await run(['show', 'id:down-1', '--hierarchy'])).stdout).task.dependencyTasks).toEqual([
       { id: s1Id },
       { id: s2Id },
     ]);
@@ -2181,7 +2181,7 @@ describe('org-task-editing (leaf-v1 create anchors)', () => {
     expect(content).toContain(':ID: third\n');
     expect(content).toContain(':DEPENDS_ON: second\n');
 
-    const listed = await run(['tree', '--depth', '99', '--full']);
+    const listed = await run(['tree', '--depth', '99', '--identity-ids', '--hierarchy', '--dispatch']);
     expect(listed.exitCode, listed.stderr + listed.stdout).toBe(0);
     expect(flattenTaskTreeNodes(JSON.parse(listed.stdout).nodes)).toMatchObject([
       { id: 'first' },
@@ -2227,7 +2227,7 @@ describe('org-task-editing (leaf-v1 create anchors)', () => {
       content.indexOf('* TODO Second')
     );
     expect(content).toContain(':ID: second\n');
-    const listed = await run(['tree', '--depth', '99', '--full']);
+    const listed = await run(['tree', '--depth', '99', '--identity-ids', '--hierarchy', '--dispatch']);
     expect(listed.exitCode, listed.stderr + listed.stdout).toBe(0);
     expect(flattenTaskTreeNodes(JSON.parse(listed.stdout).nodes)).toMatchObject([
       { id: 'first' },
@@ -2292,7 +2292,7 @@ describe('org-task-editing (leaf-v1 create anchors)', () => {
     const inserted = content.indexOf('** TODO Inserted between children');
     expect(inserted).toBeGreaterThan(content.indexOf('** TODO Second A'));
     expect(inserted).toBeLessThan(content.indexOf('** TODO Second B'));
-    const listed = await run(['tree', '--depth', '99', '--full']);
+    const listed = await run(['tree', '--depth', '99', '--identity-ids', '--hierarchy', '--dispatch']);
     expect(listed.exitCode, listed.stderr + listed.stdout).toBe(0);
     expect(flattenTaskTreeNodes(JSON.parse(listed.stdout).nodes)).toMatchObject([
       { id: 'first' },
@@ -2424,7 +2424,7 @@ describe('org-task-editing (leaf-v1 create under a DONE parent)', () => {
     );
     expect(content).not.toContain(':RESULT: reopened');
 
-    const listed = await run(['tree', '--depth', '99', '--full']);
+    const listed = await run(['tree', '--depth', '99', '--identity-ids', '--hierarchy', '--dispatch']);
     expect(listed.exitCode, listed.stderr + listed.stdout).toBe(0);
     expect(flattenTaskTreeNodes(JSON.parse(listed.stdout).nodes)).toMatchObject([
       { id: 'phase', state: 'DOING' },

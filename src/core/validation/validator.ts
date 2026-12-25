@@ -245,7 +245,7 @@ export class Validator {
    */
   async validateChangeDeltaSpecs(
     changeDir: string,
-    options: { mainSpecsDir?: string; projectRoot?: string; format?: 'markdown' | 'org'; full?: boolean; checkOrgMarkup?: boolean } = {}
+    options: { mainSpecsDir?: string; projectRoot?: string; format?: 'markdown' | 'org'; noCache?: boolean; checkOrgMarkup?: boolean } = {}
   ): Promise<ChangeValidationReport> {
     const issues: ValidationIssue[] = options.checkOrgMarkup ? await checkOrgMarkup(changeDir) : [];
     const org = options.format === 'org';
@@ -742,11 +742,11 @@ export class Validator {
 
   private async validateOrgModelAndGraph(
     changeDir: string,
-    options: { mainSpecsDir?: string; projectRoot?: string; full?: boolean },
+    options: { mainSpecsDir?: string; projectRoot?: string; noCache?: boolean },
     specsSha256?: string
   ): Promise<{ issues: ValidationIssue[]; incremental: IncrementalValidationStatus }> {
     const issues: ValidationIssue[] = [];
-    const full = options.full === true;
+    const noCache = options.noCache === true;
 
     const sidecarIssue = checkForbiddenModelViewSidecar(changeDir);
     if (sidecarIssue) {
@@ -756,7 +756,7 @@ export class Validator {
       });
     }
 
-    const previousSnapshot = full ? null : await readValidationCacheSnapshot(changeDir);
+    const previousSnapshot = noCache ? null : await readValidationCacheSnapshot(changeDir);
     const fsmsDir = options.mainSpecsDir
       ? path.join(path.dirname(options.mainSpecsDir), FSMS_DIR_NAME)
       : path.join(path.dirname(path.dirname(changeDir)), FSMS_DIR_NAME);
@@ -823,7 +823,7 @@ export class Validator {
         const fsmSha256 = computeMultiFileSha256(fsmHashEntries);
         if (
           legacyIssues.length === 0 &&
-          !full &&
+          !noCache &&
           canReuseValidationDomain(previousSnapshot?.domains.model, fsmSha256, this.strictMode)
         ) {
           modelStatus = 'skipped';
@@ -921,7 +921,7 @@ export class Validator {
             bytes: Buffer.from(expectedTaskModel, 'utf-8'),
           },
         ]);
-        if (!full && canReuseValidationDomain(previousSnapshot?.domains.graph, graphSha256, this.strictMode)) {
+        if (!noCache && canReuseValidationDomain(previousSnapshot?.domains.graph, graphSha256, this.strictMode)) {
           graphStatus = 'skipped';
           nextGraphDomain = previousSnapshot!.domains.graph;
         } else {

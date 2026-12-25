@@ -200,17 +200,14 @@ describe('task tree and compact read contracts', () => {
     expect(focusPayload.nodes[0].children.map((node: { handle: string }) => node.handle)).toEqual(['grandchild-a1a']);
     expect(focused.stdout).not.toContain('Top B');
 
-    const full = await cli(['task', 'tree', '--change', 'demo', '--json', '--full']);
+    const full = await cli(['task', 'tree', '--change', 'demo', '--json', '--identity-ids', '--hierarchy', '--dispatch']);
     expect(full.exitCode, full.stdout + full.stderr).toBe(0);
     expect(full.stdout).toContain(UUID_A);
     const fullRoot = JSON.parse(full.stdout).nodes.find((node: { handle: string }) => node.handle === 'top-a');
-    expect(fullRoot).toMatchObject({
-      id: UUID_A,
-      properties: expect.objectContaining({ ID: UUID_A }),
-    });
+    expect(fullRoot).toMatchObject({ id: UUID_A });
     expect(Array.isArray(fullRoot.children)).toBe(true);
 
-    const fullDeep = await cli(['task', 'tree', '--depth', '3', '--change', 'demo', '--json', '--full']);
+    const fullDeep = await cli(['task', 'tree', '--depth', '3', '--change', 'demo', '--json', '--identity-ids', '--hierarchy', '--dispatch']);
     expect(fullDeep.exitCode, fullDeep.stdout + fullDeep.stderr).toBe(0);
     const fullGrandchild = JSON.parse(fullDeep.stdout).nodes
       .find((node: { handle: string }) => node.handle === 'top-a')
@@ -222,12 +219,6 @@ describe('task tree and compact read contracts', () => {
       files: ['src/c.ts'],
       taskRole: 'executor',
       effort: 'S',
-      properties: expect.objectContaining({
-        ID: UUID_A1A,
-        FILES: 'src/c.ts',
-        ROLE: 'executor',
-        EFFORT: 'S',
-      }),
     });
     expect(Array.isArray(fullGrandchild.children)).toBe(true);
 
@@ -272,7 +263,7 @@ describe('task tree and compact read contracts', () => {
     expect(payload.task.shortId.length).toBeGreaterThanOrEqual(8);
     expect(byHandle.stdout).not.toContain(UUID_A1);
 
-    const full = await cli(['task', 'show', '1.1', '--change', 'demo', '--json', '--full']);
+    const full = await cli(['task', 'show', '1.1', '--change', 'demo', '--json', '--identity-ids', '--hierarchy', '--dispatch']);
     expect(full.exitCode, full.stdout + full.stderr).toBe(0);
     expect(full.stdout).toContain(UUID_A1);
   });
@@ -296,7 +287,7 @@ describe('task tree and compact read contracts', () => {
     await write(tasksPath, nextReadyTasks());
     const before = await fs.readFile(tasksPath);
     const filesBefore = await fs.readdir(changeDir);
-    const next = await cli(['task', 'next', '--runnable', '--change', 'demo', '--json', '--full']);
+    const next = await cli(['task', 'next', '--runnable', '--change', 'demo', '--json', '--identity-ids', '--hierarchy', '--dispatch']);
     expect(next.exitCode, next.stdout + next.stderr).toBe(0);
     expect(next.stdout).toContain(UUID_A);
 
@@ -327,7 +318,7 @@ describe('task tree and compact read contracts', () => {
     expect(await fs.readdir(changeDir)).toEqual(filesBefore);
   });
 
-  it('slims spec show by default and expands through --req and --full', async () => {
+  it('slims spec show by default and expands one requirement through --req', async () => {
     const before = await fs.readFile(path.join(workspace, 'tspec', 'specs', 'cap', 'spec.org'));
     const text = await cli(['spec', 'show', 'cap']);
     expect(text.exitCode, text.stdout + text.stderr).toBe(0);
@@ -352,9 +343,7 @@ describe('task tree and compact read contracts', () => {
     expect(one.stdout).not.toContain('Token refresh');
 
     const fullText = await cli(['spec', 'show', 'cap', '--full']);
-    expect(fullText.exitCode, fullText.stdout + fullText.stderr).toBe(0);
-    expect(fullText.stdout).toContain('AUTH_BODY_SENTINEL');
-    expect(fullText.stdout).toContain('TOKEN_BODY_SENTINEL');
+    expect(fullText.exitCode).not.toBe(0);
 
     const unknownReq = await cli(['spec', 'show', 'cap', '--req', 'Missing requirement']);
     expect(unknownReq.exitCode).not.toBe(0);
@@ -370,7 +359,7 @@ describe('task tree and compact read contracts', () => {
     expect(await fs.readFile(path.join(workspace, 'tspec', 'specs', 'cap', 'spec.org'))).toEqual(before);
   });
 
-  it('slims change show to summary and sections while --full expands proposal and deltas', async () => {
+  it('slims change show to summary and sections while --section reads one proposal section', async () => {
     const text = await cli(['change', 'show', 'demo']);
     expect(text.exitCode, text.stdout + text.stderr).toBe(0);
     expect(text.stdout).toContain('demo');
@@ -389,18 +378,18 @@ describe('task tree and compact read contracts', () => {
     expect(json.stdout).not.toContain('FULL_PROPOSAL_SENTINEL');
     expect(json.stdout).not.toContain('DELTA_BODY_SENTINEL');
 
-    const full = await cli(['change', 'show', 'demo', '--full', '--json']);
-    expect(full.exitCode, full.stdout + full.stderr).toBe(0);
-    expect(full.stdout).toContain('FULL_PROPOSAL_SENTINEL');
-    expect(full.stdout).toContain('DELTA_BODY_SENTINEL');
+    const section = await cli(['change', 'show', 'demo', '--section', 'What Changes', '--json']);
+    expect(section.exitCode, section.stdout + section.stderr).toBe(0);
+    const sectionPayload = JSON.parse(section.stdout);
+    expect(sectionPayload.section.name).toBe('What Changes');
+    expect(sectionPayload.section.body).toContain('FULL_PROPOSAL_SENTINEL');
+    expect(section.stdout).not.toContain('DELTA_BODY_SENTINEL');
 
-    const fullText = await cli(['change', 'show', 'demo', '--full']);
-    expect(fullText.exitCode, fullText.stdout + fullText.stderr).toBe(0);
-    expect(fullText.stdout).toContain('FULL_PROPOSAL_SENTINEL');
-    expect(fullText.stdout).toContain('DELTA_BODY_SENTINEL');
+    const full = await cli(['change', 'show', 'demo', '--full']);
+    expect(full.exitCode).not.toBe(0);
   });
 
-  it('slims fsm show to states and counts and expands transitions through filters and --full', async () => {
+  it('slims fsm show to states and counts and expands transitions through filters', async () => {
     const text = await cli(['fsm', 'show', 'flow']);
     expect(text.exitCode, text.stdout + text.stderr).toBe(0);
     expect(text.stdout).toContain('Idle');
@@ -429,8 +418,24 @@ describe('task tree and compact read contracts', () => {
     expect(JSON.parse(byState.stdout).transitions).toHaveLength(2);
 
     const full = await cli(['fsm', 'show', 'flow', '--full', '--json']);
-    expect(full.exitCode, full.stdout + full.stderr).toBe(0);
-    expect(JSON.parse(full.stdout).transitions).toHaveLength(3);
+    expect(full.exitCode).not.toBe(0);
+  });
+
+  it('rejects full expansion and cache-bypass aliases on read and validation surfaces', async () => {
+    for (const args of [
+      ['task', 'tree', '--full', '--change', 'demo', '--json'],
+      ['task', 'show', '1', '--full', '--change', 'demo', '--json'],
+      ['task', 'next', '--full', '--change', 'demo', '--json'],
+      ['change', 'show', 'demo', '--full', '--json'],
+      ['spec', 'show', 'cap', '--full', '--json'],
+      ['fsm', 'show', 'flow', '--full', '--json'],
+      ['change', 'validate', 'demo', '--full', '--json'],
+      ['spec', 'validate', 'cap', '--full', '--json'],
+    ]) {
+      const result = await cli(args);
+      expect(result.exitCode, args.join(' ')).not.toBe(0);
+      expect(result.stdout + result.stderr).toContain("unknown option '--full'");
+    }
   });
 
   it('slims instructions to one line and reads details by key', async () => {

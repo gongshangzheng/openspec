@@ -29,7 +29,6 @@ function assertSpecPath(specsDir: string, specPath: string): void {
 export interface ShowOptions {
   json?: boolean;
   req?: string;
-  full?: boolean;
   noInteractive?: boolean;
   store?: string;
   rootOutput?: RootOutput;
@@ -62,16 +61,6 @@ function printRequirementText(name: string, requirement: Spec['requirements'][nu
     console.log(`Scenario: ${scenario.name ?? ''}`.trimEnd());
     console.log(scenario.rawText.trim());
   }
-}
-
-/**
- * Print the raw markdown content for a spec file without any formatting.
- * Raw-first behavior ensures text mode is a passthrough for deterministic output.
- */
-function printSpecTextRaw(specsDir: string, specPath: string): void {
-  assertSpecPath(specsDir, specPath);
-  const content = readFileSync(specPath, 'utf-8');
-  console.log(content);
 }
 
 export class SpecCommand {
@@ -112,15 +101,12 @@ export class SpecCommand {
       throw new Error(`Spec '${specId}' not found at ${displayPath}`);
     }
 
-    if (options.req !== undefined && options.full) {
-      throw new Error('Options --req and --full cannot be used together');
-    }
     const parsed = parseSpecFromFile(this.specsDir, specPath, specId, format);
     const names = parsed.requirements.map(requirementName);
     const selected = options.req !== undefined ? selectRequirement(parsed, options.req) : undefined;
 
     if (options.json) {
-      const output = selected || options.full
+      const output = selected
         ? {
             id: specId,
             title: parsed.name,
@@ -141,10 +127,6 @@ export class SpecCommand {
             ...(options.rootOutput ? { root: options.rootOutput } : {}),
           };
       console.log(JSON.stringify(output, null, 2));
-      return;
-    }
-    if (options.full) {
-      printSpecTextRaw(this.specsDir, specPath);
       return;
     }
     if (selected) {

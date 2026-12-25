@@ -484,7 +484,6 @@ fsmCmd
   .option('--change <id>', 'Read only the FSM in this change')
   .option('--state <id>', 'Filter transitions and state info by state ID')
   .option('--event <name>', 'Filter transitions and referenced states by event name')
-  .option('--full', 'Expand all transition edges')
   .option('--json', 'Output as JSON')
   .option('--store <id>', STORE_OPTION_DESCRIPTION)
   .action(async (slug: string, options: FsmShowOptions) => {

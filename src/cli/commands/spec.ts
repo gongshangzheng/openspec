@@ -12,7 +12,6 @@ export function registerSpecCommand(rootProgram: Command): Command {
     .description('Display a specific specification')
     .option('--json', 'Output as JSON')
     .option('--req <name>', 'Expand one requirement by exact name')
-    .option('--full', 'Expand all requirements and scenarios')
     .option('--no-interactive', 'Disable interactive prompts')
     .option('--store <id>', STORE_OPTION_DESCRIPTION)
     .action(async (specId: string | undefined, options: ShowOptions & { noInteractive?: boolean; store?: string }) => {
@@ -37,19 +36,17 @@ export function registerSpecCommand(rootProgram: Command): Command {
     .option('--all', 'Validate all specs')
     .option('--report <full|findings>', 'Select bulk report content: full|findings; combine with --json for JSON')
     .option('--strict', 'Enable strict validation mode')
-    .option('--full', 'Bypass incremental validation cache and run all applicable checkers')
     .option('--json', 'Output validation results as JSON')
     .option('--concurrency <n>', 'Max concurrent validations (defaults to env TSPEC_CONCURRENCY or 6)')
     .option('--no-interactive', 'Disable interactive prompts')
     .option('--store <id>', STORE_OPTION_DESCRIPTION)
-    .action(async (specId: string | undefined, options: { all?: boolean; report?: string; strict?: boolean; full?: boolean; json?: boolean; noInteractive?: boolean; concurrency?: string; store?: string }) => {
+    .action(async (specId: string | undefined, options: { all?: boolean; report?: string; strict?: boolean; json?: boolean; noInteractive?: boolean; concurrency?: string; store?: string }) => {
       const { ValidateCommand } = await import('../../commands/validate.js');
       await new ValidateCommand().execute(specId, {
         domain: 'spec',
         specs: options.all,
         report: options.report,
         strict: options.strict,
-        full: options.full,
         json: options.json,
         noInteractive: options.noInteractive,
         concurrency: options.concurrency,

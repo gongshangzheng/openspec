@@ -46,7 +46,7 @@ interface ExecuteOptions {
   report?: string;
   type?: string;
   strict?: boolean;
-  full?: boolean;
+  noCache?: boolean;
   json?: boolean;
   noInteractive?: boolean;
   interactive?: boolean; // Commander sets this to false when --no-interactive is used
@@ -174,14 +174,14 @@ export class ValidateCommand {
       await this.runBulkValidation(root, {
         changes: !!options.all || !!options.changes,
         specs: !!options.all || !!options.specs,
-      }, { strict: !!options.strict, full: !!options.full, json: !!options.json, concurrency: options.concurrency, noInteractive: resolveNoInteractive(options), findingsScope });
+      }, { strict: !!options.strict, noCache: !!options.noCache, json: !!options.json, concurrency: options.concurrency, noInteractive: resolveNoInteractive(options), findingsScope });
       return;
     }
 
     // No item and no flags
     if (!itemName) {
       if (interactive) {
-        await this.runInteractiveSelector(root, { strict: !!options.strict, full: !!options.full, json: !!options.json, concurrency: options.concurrency }, options.domain);
+        await this.runInteractiveSelector(root, { strict: !!options.strict, noCache: !!options.noCache, json: !!options.json, concurrency: options.concurrency }, options.domain);
         return;
       }
       this.printNonInteractiveHint(root, options.domain);
@@ -191,7 +191,7 @@ export class ValidateCommand {
 
     // Direct item validation with type detection or override
     const typeOverride = options.domain ?? this.normalizeType(options.type);
-    await this.validateDirectItem(root, itemName, { typeOverride, domain: options.domain, strict: !!options.strict, full: !!options.full, json: !!options.json });
+    await this.validateDirectItem(root, itemName, { typeOverride, domain: options.domain, strict: !!options.strict, noCache: !!options.noCache, json: !!options.json });
   }
 
   private normalizeType(value?: string): ItemType | undefined {
@@ -215,7 +215,7 @@ export class ValidateCommand {
 
   private async runInteractiveSelector(
     root: ResolvedOpenSpecRoot,
-    opts: { strict: boolean; full?: boolean; json: boolean; concurrency?: string },
+    opts: { strict: boolean; noCache?: boolean; json: boolean; concurrency?: string },
     domain?: ItemType
   ): Promise<void> {
     const { select } = await import('@inquirer/prompts');
@@ -274,7 +274,7 @@ export class ValidateCommand {
   private async validateDirectItem(
     root: ResolvedOpenSpecRoot,
     itemName: string,
-    opts: { typeOverride?: ItemType; domain?: ItemType; strict: boolean; full?: boolean; json: boolean }
+    opts: { typeOverride?: ItemType; domain?: ItemType; strict: boolean; noCache?: boolean; json: boolean }
   ): Promise<void> {
     const [changes, specs] = await Promise.all([this.listChangeIds(root), getConfiguredSpecIds(root.path)]);
     const isChange = changes.includes(itemName);
@@ -375,7 +375,7 @@ export class ValidateCommand {
     };
   }
 
-  private async validateByType(root: ResolvedOpenSpecRoot, type: ItemType, id: string, opts: { strict: boolean; full?: boolean; json: boolean }): Promise<void> {
+  private async validateByType(root: ResolvedOpenSpecRoot, type: ItemType, id: string, opts: { strict: boolean; noCache?: boolean; json: boolean }): Promise<void> {
     // `--type` skips the membership check above, so the name still has to be
     // guarded before it is joined onto a directory. `show` already rejects a
     // traversing id.
@@ -414,7 +414,7 @@ export class ValidateCommand {
         process.exitCode = 1;
         return;
       }
-      const report = await this.validateChangeDir(validator, root, changeDir, !!opts.full);
+      const report = await this.validateChangeDir(validator, root, changeDir, !!opts.noCache);
       const durationMs = Date.now() - start;
       this.printReport('change', id, report, durationMs, opts.json, root);
       // Non-zero exit if invalid (keeps enriched output test semantics)
@@ -454,7 +454,7 @@ export class ValidateCommand {
     };
   }
 
-  private validateChangeDir(validator: Validator, root: ResolvedOpenSpecRoot, changeDir: string, full = false) {
+  private validateChangeDir(validator: Validator, root: ResolvedOpenSpecRoot, changeDir: string, noCache = false) {
     let format: 'markdown' | 'org';
     try {
       format = changeArtifactFormat(root.path, changeDir);
@@ -480,7 +480,7 @@ export class ValidateCommand {
       mainSpecsDir: format === mainSpecFormat(root.path) ? root.specsDir : undefined,
       projectRoot: root.path,
       format,
-      full,
+      noCache,
       checkOrgMarkup: true,
     });
   }
@@ -629,7 +629,7 @@ export class ValidateCommand {
     }
   }
 
-  private async runBulkValidation(root: ResolvedOpenSpecRoot, scope: { changes: boolean; specs: boolean }, opts: { strict: boolean; full?: boolean; json: boolean; concurrency?: string; noInteractive?: boolean; findingsScope?: BulkScope }): Promise<void> {
+  private async runBulkValidation(root: ResolvedOpenSpecRoot, scope: { changes: boolean; specs: boolean }, opts: { strict: boolean; noCache?: boolean; json: boolean; concurrency?: string; noInteractive?: boolean; findingsScope?: BulkScope }): Promise<void> {
     let spinner: Ora | undefined;
     if (!opts.json && isInteractive(opts) && canRenderSpinner()) {
       const { default: ora } = await import('ora');
@@ -659,7 +659,7 @@ export class ValidateCommand {
             durationMs: Date.now() - start,
           };
         }
-        const report = await this.validateChangeDir(validator, root, changeDir, !!opts.full);
+        const report = await this.validateChangeDir(validator, root, changeDir, !!opts.noCache);
         const durationMs = Date.now() - start;
         return {
           id,

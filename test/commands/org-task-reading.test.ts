@@ -72,23 +72,28 @@ it('shares section selection between text and JSON without writing any task arti
     sourcePath: await fs.realpath(sourcePath),
     line: 8,
   };
-  const fullMetadata = {
-    ...minimalMetadata,
-    dependencyTasks: [{ id: 'pre' }, { id: 'missing' }],
-    parent: { id: 'grp' },
-    children: [],
-    properties: { ID: 'pending', HANDLE: 'pending', DEPENDS_ON: 'pre, missing' },
-  };
   expect(JSON.parse(await run([...show, '--json'])).task).toEqual({
     ...minimalMetadata,
     description: 'Unselected description ~value~',
     criteria: 'Selected criterion',
   });
-  expect(JSON.parse(await run([...show, '--full', '--json'])).task).toEqual({
-    ...fullMetadata,
+  const full = JSON.parse(await run([...show, '--identity-ids', '--hierarchy', '--dispatch', '--json'])).task;
+  expect(full).toMatchObject({
+    id: 'pending',
+    handle: 'pending',
+    shortId: 'pending',
+    title: 'Pending title',
+    state: 'TODO',
+    dependencies: ['pre', 'missing'],
+    sourcePath: minimalMetadata.sourcePath,
+    line: 8,
+    dependencyTasks: [{ id: 'pre' }, { id: 'missing' }],
+    parent: { id: 'grp' },
+    children: [],
     description: 'Unselected description ~value~',
     criteria: 'Selected criterion',
   });
+  expect(full).not.toHaveProperty('properties');
   const selected = ['--sections', 'criteria,evidence'];
   expect(JSON.parse(await run([...show, ...selected, '--json'])).task).toEqual({
     ...minimalMetadata,
@@ -103,13 +108,15 @@ it('shares section selection between text and JSON without writing any task arti
   expect(rendered).toContain(evidence);
   expect(rendered).not.toMatch(/Unselected/);
   expect(await run(show)).not.toContain('Archived review');
-  expect(JSON.parse(await run([...show, '--sections', 'all', '--json'])).task).toEqual({
+  expect(JSON.parse(await run([...show, '--sections', 'description,criteria,evidence,custom', '--json'])).task).toEqual({
     ...minimalMetadata,
     description: 'Unselected description ~value~',
     criteria: 'Selected criterion',
     evidence,
     custom: [{ title: 'Rollback notes', content: 'Unselected notes\r\n' }],
   });
+  const rejectedAll = await runCLI(['task', 'show', '1.1', '--sections', 'all', ...options, '--json'], { cwd });
+  expect(rejectedAll.exitCode).not.toBe(0);
   const flatten = (nodes: Array<Record<string, unknown>>): Array<Record<string, unknown>> =>
     nodes.flatMap((node) => [
       node,
@@ -132,7 +139,7 @@ it('shares section selection between text and JSON without writing any task arti
   await expect(fs.stat(path.join(changeDir, 'tasks.md'))).rejects.toMatchObject({ code: 'ENOENT' });
 });
 
-it('omits dispatch declarations by default on tree/show and exposes them on --full and runnable views', async () => {
+it('omits dispatch declarations by default on tree/show and exposes them through named flags and runnable views', async () => {
   const dispatchSource = [
     '#+TSPEC_TASK_MODEL: leaf-v1',
     '#+TODO: TODO DOING | DONE CANCELLED',
@@ -198,9 +205,9 @@ it('omits dispatch declarations by default on tree/show and exposes them on --fu
     expectNoDrawerDump(item);
   }
 
-  // `task tree --full` expands dispatch declarations, hierarchy refs, and full property drawer.
+  // Named task fields expand dispatch declarations and hierarchy refs without dumping the property drawer.
   const fullTree = JSON.parse(
-    await run(['task', 'tree', '--depth', '99', '--full', ...options, '--json'])
+    await run(['task', 'tree', '--depth', '99', '--identity-ids', '--hierarchy', '--dispatch', ...options, '--json'])
   );
   const fullListed = flattenNodes(fullTree.nodes);
   const fullDeclaredList = fullListed.find((task) => task.shortId === 'declared');
@@ -209,18 +216,8 @@ it('omits dispatch declarations by default on tree/show and exposes them on --fu
     parent: { id: 'group' },
     children: [],
     dependencyTasks: [],
-    properties: {
-      ID: 'declared',
-      HANDLE: 'declared',
-      FILES: 'src/a.ts,src/{b,c}.ts,!src/generated/**',
-      RESOURCES: 'test-db,gpu',
-      DRIVER: 'orca',
-      ROLE: 'executor',
-      EFFORT: 'M',
-      ACCEPTANCE: 'npx vitest run test/a.test.ts',
-      OWNER: 'platform',
-    },
   });
+  expectNoDrawerDump(fullDeclaredList!);
   expectNoDeclaration(fullListed.find((task) => task.shortId === 'plain'));
   expectNoDeclaration(fullListed.find((task) => task.shortId === 'group'));
   expect(
@@ -242,26 +239,16 @@ it('omits dispatch declarations by default on tree/show and exposes them on --fu
   expect(minimalShown).not.toHaveProperty('children');
   expect(minimalShown).not.toHaveProperty('dependencyTasks');
 
-  // `task show --full` expands dispatch declarations, hierarchy refs, and full property drawer.
-  const fullShown = JSON.parse(await run(['task', 'show', '1.1', '--full', ...options, '--json'])).task;
+  // `task show` expands dispatch declarations and hierarchy refs through named flags.
+  const fullShown = JSON.parse(await run(['task', 'show', '1.1', '--identity-ids', '--hierarchy', '--dispatch', ...options, '--json'])).task;
   expect(fullShown).toMatchObject({
     ...declaration,
     parent: { id: 'group' },
     children: [],
     dependencyTasks: [],
-    properties: {
-      ID: 'declared',
-      HANDLE: 'declared',
-      FILES: 'src/a.ts,src/{b,c}.ts,!src/generated/**',
-      RESOURCES: 'test-db,gpu',
-      DRIVER: 'orca',
-      ROLE: 'executor',
-      EFFORT: 'M',
-      ACCEPTANCE: 'npx vitest run test/a.test.ts',
-      OWNER: 'platform',
-    },
   });
-  expectNoDeclaration(JSON.parse(await run(['task', 'show', '1.2', '--full', ...options, '--json'])).task);
+  expectNoDrawerDump(fullShown);
+  expectNoDeclaration(JSON.parse(await run(['task', 'show', '1.2', '--identity-ids', '--hierarchy', '--dispatch', ...options, '--json'])).task);
 
   // `task next --runnable` keeps dispatch declarations while omitting unrelated internal drawer keys.
   const runnablePayload = JSON.parse(
@@ -412,19 +399,18 @@ it('shows the same native task by position and stable Org ID, including full tre
   expect(childMinimal).not.toHaveProperty('dependencyTasks');
   expect(childMinimal).not.toHaveProperty('properties');
 
-  const childFull = await show('2.1', ['--full']);
-  expect(await show('id:child', ['--full'])).toEqual(childFull);
+  const childFull = await show('2.1', ['--identity-ids', '--hierarchy', '--dispatch']);
+  expect(await show('id:child', ['--identity-ids', '--hierarchy', '--dispatch'])).toEqual(childFull);
   expect(childFull).toMatchObject({
     id: 'child',
     line: 14,
     sourcePath: await fs.realpath(sourcePath),
     parent: { id: 'parent' },
     children: [],
-    dependencies: ['prerequisite', 'missing'],
     dependencyTasks: [{ id: 'prerequisite' }, { id: 'missing' }],
-    properties: { ID: 'child', HANDLE: 'child', DEPENDS_ON: 'prerequisite, missing' },
   });
-  expect((await show('2', ['--full'])).children).toEqual([{ id: 'child' }]);
+  expect(childFull).not.toHaveProperty('properties');
+  expect((await show('2', ['--hierarchy'])).children).toEqual([{ id: 'child' }]);
   expect(await run(['task', 'show', 'id:child', ...options])).toContain('TODO Child (handle:child, shortId:child)');
   expect(await fs.readFile(sourcePath, 'utf8')).toBe(native);
 });
@@ -489,9 +475,9 @@ it('supports batch reading via task show <id...> in input order and fails atomic
     expect(item).not.toHaveProperty('dependencyTasks');
   }
 
-  // Batch show with --full expands properties, dispatch declarations, and hierarchy refs.
+  // Batch show with named fields expands dispatch declarations and hierarchy refs without a drawer dump.
   const batchFull = JSON.parse(
-    await run(['task', 'show', 'id:beta', '1.1', '--full', ...options, '--json'])
+    await run(['task', 'show', 'id:beta', '1.1', '--identity-ids', '--hierarchy', '--dispatch', ...options, '--json'])
   );
   expect(batchFull.tasks).toHaveLength(2);
   expect(batchFull.tasks[0]).toMatchObject({
@@ -502,27 +488,11 @@ it('supports batch reading via task show <id...> in input order and fails atomic
     parent: { id: 'p-1' },
     children: [],
     dependencyTasks: [{ id: 'alpha' }],
-    properties: {
-      ID: 'beta',
-      HANDLE: 'beta',
-      DEPENDS_ON: 'alpha',
-      DRIVER: 'orca',
-      ROLE: 'executor',
-      EFFORT: 'S',
-      OWNER: 'team-b',
-    },
   });
   expect(batchFull.tasks[1]).toMatchObject({
     id: 'alpha',
     files: ['src/alpha.ts'],
     parent: { id: 'p-1' },
-    properties: {
-      ID: 'alpha',
-      HANDLE: 'alpha',
-      FILES: 'src/alpha.ts',
-      ACCEPTANCE: 'vitest alpha',
-      OWNER: 'team-a',
-    },
   });
 
   // Text mode batch output includes both tasks in order.
@@ -551,7 +521,7 @@ it('supports batch reading via task show <id...> in input order and fails atomic
   expect(invalidBatchText.stdout).toBe('');
   expect(invalidBatchText.stderr).toContain('id:does-not-exist');
 
-  // Removed task current is rejected; task next default is short and --full expands refs.
+  // Removed task current is rejected; task next default is short and named fields expand refs.
   const rejectedCurrent = await runCLI(['task', 'current', ...options, '--json'], { cwd });
   expect(rejectedCurrent.exitCode).toBe(1);
 
@@ -559,15 +529,15 @@ it('supports batch reading via task show <id...> in input order and fails atomic
   expect(nextDefault.groups).toEqual([
     { change: 'demo', tasks: [{ task: 'alpha', title: 'Alpha' }] },
   ]);
-  const nextFull = JSON.parse(await run(['task', 'next', '--runnable', '--full', ...options, '--json']));
+  const nextFull = JSON.parse(await run(['task', 'next', '--runnable', '--identity-ids', '--hierarchy', '--dispatch', ...options, '--json']));
   expect(nextFull.runnable.startable[0]).toMatchObject({
     id: 'alpha',
     state: 'TODO',
     title: 'Alpha',
     files: ['src/alpha.ts'],
     parent: { id: 'p-1' },
-    properties: { ID: 'alpha', HANDLE: 'alpha', ACCEPTANCE: 'vitest alpha', OWNER: 'team-a' },
   });
+  expect(nextFull.runnable.startable[0]).not.toHaveProperty('properties');
 
   expect(await fs.readFile(sourcePath, 'utf8')).toBe(batchSource);
 });

@@ -1,0 +1,73 @@
+#+TITLE: Tasks
+#+STARTUP: num
+#+TSPEC_TASK_MODEL: leaf-v1
+#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
+
+* TODO 收敛读取命令的选项注册
+:PROPERTIES:
+:ID: 1f0f8f2e-6b19-4f31-9c4c-0e9a0e3e6d11
+:HANDLE: remove-full-cli-options
+:END:
+在 ~src/cli/commands/change.ts~、~src/cli/commands/spec.ts~、~src/cli/index.ts~ 与 ~src/cli/commands/task.ts~ 移除读取命令的 ~--full~，注册 ~--section~、~--identity-ids~、~--hierarchy~、~--dispatch~ 与 ~--sections~，并删除 ~task done~ 的注册。
+** Criteria
+读取命令收到 ~--full~ 时以非零状态退出并报告未知选项；新选项出现在对应帮助中；~task --help~ 不含 ~done~ 与 ~graph~。验证场景：~Scenario: 读取命令拒绝 --full~、~Scenario: task done 从帮助与注册面消失~、~Scenario: 校验命令拒绝 --full~。
+
+* TODO 实现提案与规格的定向读取
+:PROPERTIES:
+:ID: 2b6f4c8a-1c9d-4a2e-8d7b-5f3a9c1e4b21
+:HANDLE: proposal-spec-targeted-read
+:DEPENDS_ON: 1f0f8f2e-6b19-4f31-9c4c-0e9a0e3e6d11
+:END:
+在 ~src/commands/change.ts~ 与 ~src/commands/spec.ts~ 按小节名称与需求名称读取指定对象，保留默认摘要与目录，删除整篇展开分支。
+** Criteria
+指定小节与指定需求的 JSON 只含目标正文；未知名称以非零状态退出并列出可用名称；默认输出仍含摘要、小节标题或需求目录。验证场景：~Scenario: 默认输出保持摘要~、~Scenario: 读取指定提案小节~、~Scenario: 读取指定需求~、~Scenario: 未知小节与未知需求被拒绝~。
+
+* TODO 实现 FSM 的定向读取
+:PROPERTIES:
+:ID: 3c7a1d5e-8f2b-4e6c-9a3d-1b4e7c2a5f32
+:HANDLE: fsm-targeted-read
+:DEPENDS_ON: 2b6f4c8a-1c9d-4a2e-8d7b-5f3a9c1e4b21
+:END:
+在 ~src/commands/fsm.ts~ 移除 ~--full~，保留并明确 ~--state~ 与 ~--event~ 的筛选与交集规则。
+** Criteria
+默认输出只含状态清单与计数；按状态或事件只展开匹配转移；未知状态或事件以非零状态退出并列出可用值。验证场景：~Scenario: 按状态读取转移~、~Scenario: 按事件读取转移~、~Scenario: 未知状态或事件被拒绝~。
+
+* TODO 实现任务具名字段投影
+:PROPERTIES:
+:ID: 4d8b3e6f-9a1c-4f7d-8b2e-3c5a1d7f9e43
+:HANDLE: task-named-field-projection
+:DEPENDS_ON: 3c7a1d5e-8f2b-4e6c-9a3d-1b4e7c2a5f32
+:END:
+在 ~src/commands/task.ts~ 按 ~--identity-ids~、~--hierarchy~、~--dispatch~ 与 ~--sections~ 组成输出，保留 ~--depth~、短句柄、短 ID 与选择器解析。
+** Criteria
+任务树按深度读取且具名字段按请求出现；单任务只输出请求的正文分段；完整身份、依赖与调度声明可由机器消费者显式取到，且 ~id~ 为 36 字符稳定 UUID、依赖引用与 ~dependencyTasks~ 一致；~task next~ 只输出下一任务；歧义选择器非零退出。验证场景：~Scenario: 任务树按深度与身份字段读取~、~Scenario: 单任务按正文分段与调度字段读取~、~Scenario: 任务机器消费方显式读取完整身份~、~Scenario: 任务选择器歧义被拒绝~、~Scenario: next 只返回下一任务~。
+
+* TODO 迁移校验为显式全量复核
+:PROPERTIES:
+:ID: 5e9c4f7a-2b3d-4a8e-9c1f-6d2b8e4a1f54
+:HANDLE: validate-no-cache-migration
+:DEPENDS_ON: 4d8b3e6f-9a1c-4f7d-8b2e-3c5a1d7f9e43
+:END:
+在 ~src/commands/validate.ts~、~src/core/validation/validator.ts~ 与 ~src/core/archive.ts~ 把 ~change validate~ 的缓存绕过语义迁移为 ~--no-cache~，保持严格级别、批量报告与归档强制复核；移除 ~spec validate~ 声明但未生效的 ~--full~，不为其新增空操作的 ~--no-cache~。
+** Criteria
+变化校验默认继续复用未变更域；~--no-cache~ 让全部适用检查器重新运行并报告 ~checked~；~--report findings~ 与全量复核可同时生效；归档继续无条件全量复核；主规格校验直接检查全部已选规格，其 ~--full~ 与 ~--no-cache~ 均作为未知选项非零退出。验证场景：~Scenario: 默认校验复用未变更域~、~Scenario: 显式全量复核~、~Scenario: 校验命令拒绝 --full~、~Scenario: 主规格校验不引入空操作选项~、~Scenario: 归档保持全量复核~、~Scenario: 批量报告与全量复核相互独立~。
+
+* TODO 迁移指引、模板、schema 与文档
+:PROPERTIES:
+:ID: 6f1d5a8b-3c4e-4b9f-a2d6-7e3c9f5b2a65
+:HANDLE: guidance-templates-docs-migration
+:DEPENDS_ON: 5e9c4f7a-2b3d-4a8e-9c1f-6d2b8e4a1f54
+:END:
+更新 ~src/commands/workflow/instructions.ts~、~src/core/templates/skill-templates.ts~、工作流模板、~schemas/spec-driven-org/schema.yaml~、Pi 适配器、~skills/tspec/SKILL.md~ 与 ~docs-lab/reference/cli.md~，改用定向读取与稳定键详情，并删除旧命令示例。同步改写 ~src/commands/task.ts:1812~、~src/core/org-task-editor.ts:3469~ 与 ~src/core/org-task-editor.ts:3587~ 中指向 ~tspec task tree --full --json~ 的错误修复提示，改为带 ~--identity-ids~ 的定向读取。
+** Criteria
+现行指引不含读取面 ~--full~、~task done~ 与已退役 ~task graph~ 示例；三处错误修复提示改用 ~--identity-ids~；~instructions~ 默认输出稳定键、短提示与来源；角色关键限制与权限待决输入保持原地完整；文档示例与 CLI 帮助一致；~validate --full~ 仅作为迁移说明保留必要的对照。验证场景：~Scenario: instructions 默认短提示~、~Scenario: 按稳定键读取单条详情~、~Scenario: 权限与待决输入保持完整~。
+
+* TODO 清理退役命令与输出投影契约测试
+:PROPERTIES:
+:ID: 7a2e6b9c-4d5f-4c1a-b3e7-8f4d1a6c3b76
+:HANDLE: retired-command-contract-tests
+:DEPENDS_ON: 6f1d5a8b-3c4e-4b9f-a2d6-7e3c9f5b2a65
+:END:
+补齐读取命令拒绝 ~--full~、任务具名字段、~change validate --no-cache~、~spec validate~ 拒绝无效 ~--full~ 与 ~--no-cache~、~task done~ 未知命令、~task graph~ 与顶层 ~graph~ 区分，以及 Windows 路径下的定向读取测试。
+** Criteria
+每个场景断言对应输出或非零退出，只读命令执行前后仓库文件无变化；Windows 路径下 ~spec show~ 与 ~task show~ 使用 ~path.join~ 期望值并通过；~task done~ 与 ~task graph~ 作为未知命令非零退出，顶层 ~tspec graph --no-open~ 仍可启动；~spec validate --no-cache~ 以未知选项退出而不是空操作成功。验证场景：~Scenario: 读取命令拒绝 --full~、~Scenario: task done 作为未知命令被拒绝~、~Scenario: 独立验收路径保持可用~、~Scenario: 已退役任务图与顶层图区分~、~Scenario: 主规格校验不引入空操作选项~。

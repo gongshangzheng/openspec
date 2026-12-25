@@ -98,7 +98,9 @@ export type TaskAction = 'show' | 'next' | 'tree';
 export interface TaskOptions {
   change?: string;
   json?: boolean;
-  full?: boolean;
+  identityIds?: boolean;
+  hierarchy?: boolean;
+  dispatch?: boolean;
   store?: string;
   cwd?: string;
   sections?: string;
@@ -263,10 +265,9 @@ const sections = ['description', 'criteria', 'evidence', 'custom'] as const;
 function selectSections(value?: string) {
   if (value === undefined) return new Set(['description', 'criteria']);
   const values = value.split(',').map((part) => part.trim());
-  if (values.length === 1 && values[0] === 'all') return new Set<string>(sections);
   if (values.some((part) => !sections.some((section) => section === part))) {
     throw new Error(
-      `Invalid --sections selection: ${JSON.stringify(value)}. Choose ${sections.join(', ')} (comma-separated) or all by itself.`
+      `Invalid --sections selection: ${JSON.stringify(value)}. Choose ${sections.join(', ')} (comma-separated).`
     );
   }
   return new Set(values);
@@ -291,16 +292,32 @@ function taskDispatchDeclaration({ files, resources, driver, role, effort }: Org
   };
 }
 
-interface OrgTaskFullLookup {
-  index: ReturnType<typeof indexOrgTasks>;
-  childrenByParentId: Map<string, Array<{ id: string }>>;
-  structureById: Map<string, OrgTaskStructure>;
+function taskCandidateDispatch(
+  orgId: string,
+  tasks: readonly OrgTask[],
+  hints: ReadonlyMap<string, OrgTaskPromptHints>
+): Record<string, unknown> {
+  const task = tasks.find((entry) => entry.id === orgId);
+  if (!task) return {};
+  return {
+    ...taskDispatchDeclaration(task),
+    ...hints.get(orgId),
+  };
 }
 
-function buildOrgTaskFullLookup(
-  tasks: readonly OrgTask[],
-  structures: readonly OrgTaskStructure[]
-): OrgTaskFullLookup {
+function taskDispatchFields(task: OrgTask): Record<string, unknown> {
+  return {
+    ...taskDispatchDeclaration(task),
+    ...orgTaskPromptHints(task),
+  };
+}
+
+interface OrgTaskHierarchyLookup {
+  index: ReturnType<typeof indexOrgTasks>;
+  childrenByParentId: Map<string, Array<{ id: string }>>;
+}
+
+function buildOrgTaskHierarchyLookup(tasks: readonly OrgTask[]): OrgTaskHierarchyLookup {
   const childrenByParentId = new Map<string, Array<{ id: string }>>();
   for (const task of tasks) {
     if (task.parentId === undefined) continue;
@@ -312,19 +329,10 @@ function buildOrgTaskFullLookup(
   return {
     index: indexOrgTasks(tasks),
     childrenByParentId,
-    structureById: new Map(structures.map((entry) => [entry.task.id, entry])),
   };
 }
 
-function taskPropertyDrawer(structure?: OrgTaskStructure): Record<string, string> {
-  const properties: Record<string, string> = {};
-  for (const entry of structure?.propertyDrawer?.properties ?? []) {
-    properties[entry.key] = entry.value;
-  }
-  return properties;
-}
-
-function taskHierarchyAndProperties(task: OrgTask, lookup: OrgTaskFullLookup) {
+function taskHierarchy(task: OrgTask, lookup: OrgTaskHierarchyLookup) {
   const parent = task.parentId === undefined ? undefined : lookup.index.byId.get(task.parentId);
   const dependencyTasks = task.dependencies.map((id) => {
     const dependency = lookup.index.byId.get(id);
@@ -334,14 +342,7 @@ function taskHierarchyAndProperties(task: OrgTask, lookup: OrgTaskFullLookup) {
     ...(parent ? { parent: nativeTaskRef(parent) } : {}),
     children: lookup.childrenByParentId.get(task.id) ?? [],
     dependencyTasks,
-    properties: taskPropertyDrawer(lookup.structureById.get(task.id)),
   };
-}
-
-function formatPropertiesLine(properties: Record<string, string>): string {
-  return Object.entries(properties)
-    .map(([key, value]) => `${key}=${value}`)
-    .join(', ');
 }
 
 interface OrgTaskPromptHints {
@@ -1822,7 +1823,7 @@ function assertStableOrgTaskBatchSelectors(
     throw new OrgTaskEditError(
       `A task batch only accepts stable identity selectors (id:<org-id>); got position selector${positional.length === 1 ? '' : 's'}: ${positional.join(', ')}.`,
       'batch_position_selector_rejected',
-      { fix: 'Read the stable IDs from `tspec task tree --full --json` and re-run with --task id:<org-id>.' }
+      { fix: 'Read the stable IDs from `tspec task tree --identity-ids --json` and re-run with --task id:<org-id>.' }
     );
   }
 }
@@ -2117,7 +2118,9 @@ export async function taskCommand(
     throw new Error('--waves requires --runnable: pass both flags to inspect execution waves.');
   }
   if (action === 'next' && !options.start && !options.runnable) {
-    if (options.full) throw new Error('--full requires the single-Change --runnable diagnostic.');
+    if (options.identityIds || options.hierarchy || options.dispatch) {
+      throw new Error('--identity-ids, --hierarchy, and --dispatch require the single-Change --runnable diagnostic.');
+    }
     const requested = options.change?.split(',');
     if (requested?.some((slug) => !isKebabId(slug))) {
       throw new Error('Pass --change <slug,...> with comma-separated Change slugs.');
@@ -2172,18 +2175,18 @@ export async function taskCommand(
       : {};
     const docTasks = loaded.doc.tasks.map(({ task }) => task);
     const identity = indexOrgTasks(docTasks);
-    const fullLookup = options.full
-      ? buildOrgTaskFullLookup(docTasks, loaded.doc.tasks)
+    const hierarchyLookup = options.hierarchy
+      ? buildOrgTaskHierarchyLookup(docTasks)
       : undefined;
     const promptHints = orgTaskPromptHintsByOrgId(docTasks);
     const refs: OrgTaskRefFormatter = (id) => ({
       handle: identity.handleFor(id),
       shortId: identity.shortIdFor(id),
-      ...(options.full ? { id } : {}),
+      ...(options.identityIds ? { id } : {}),
     });
     const shortRef = (id: string) => (identity.byId.has(id) ? identity.shortIdFor(id) : id);
     const sanitizeText = (text: string): string => {
-      if (options.full) return text;
+      if (options.identityIds) return text;
       let output = text;
       for (const task of docTasks) {
         if (task.id.length > identity.shortIdFor(task.id).length) {
@@ -2193,7 +2196,6 @@ export async function taskCommand(
       return output;
     };
     const decorateCandidate = <T extends { orgId: string }>(candidate: T): Record<string, unknown> => {
-      const withHints = withOrgTaskPromptHints(candidate, promptHints);
       const {
         id: _legacyId,
         taskId: _taskId,
@@ -2201,26 +2203,27 @@ export async function taskCommand(
         orgId: rawOrgId,
         parentId,
         ...rest
-      } = withHints as Record<string, unknown>;
+      } = withOrgTaskPromptHints(candidate, promptHints) as Record<string, unknown>;
       const orgId = rawOrgId as string;
       const base: Record<string, unknown> = {
         ...rest,
-        id: options.full ? orgId : identity.shortIdFor(orgId),
+        id: options.identityIds ? orgId : identity.shortIdFor(orgId),
         handle: identity.handleFor(orgId),
         shortId: identity.shortIdFor(orgId),
+        ...(options.dispatch ? taskCandidateDispatch(orgId, docTasks, promptHints) : {}),
         ...(typeof parentId === 'string'
-          ? { parentId: options.full ? parentId : shortRef(parentId) }
+          ? { parentId: options.identityIds ? parentId : shortRef(parentId) }
           : {}),
-        ...(Array.isArray(rest.dependencies) && !options.full
+        ...(Array.isArray(rest.dependencies) && !options.identityIds
           ? { dependencies: (rest.dependencies as string[]).map(shortRef) }
           : {}),
-        ...(Array.isArray(rest.incomplete) && !options.full
+        ...(Array.isArray(rest.incomplete) && !options.identityIds
           ? { incomplete: (rest.incomplete as string[]).map(shortRef).map(sanitizeText) }
           : {}),
-        ...(Array.isArray(rest.unknown) && !options.full
+        ...(Array.isArray(rest.unknown) && !options.identityIds
           ? { unknown: (rest.unknown as string[]).map(shortRef).map(sanitizeText) }
           : {}),
-        ...(typeof rest.reason === 'string' && !options.full
+        ...(typeof rest.reason === 'string' && !options.identityIds
           ? { reason: sanitizeText(rest.reason) }
           : {}),
         ...(Array.isArray(rest.blockedBy)
@@ -2231,7 +2234,7 @@ export async function taskCommand(
                   sourcePosition: _sourcePosition,
                   ...cleanEntry
                 } = entry as Record<string, unknown>;
-                if (options.full) return cleanEntry;
+                if (options.identityIds) return cleanEntry;
                 return {
                   ...cleanEntry,
                   ...(typeof cleanEntry.dependencyId === 'string'
@@ -2245,19 +2248,18 @@ export async function taskCommand(
             }
           : {}),
       };
-      if (!fullLookup) return base;
-      const task = fullLookup.index.byId.get(candidate.orgId);
+      if (!hierarchyLookup) return base;
+      const task = hierarchyLookup.index.byId.get(candidate.orgId);
       if (!task) return base;
       return {
         ...base,
-        dependencies: [...task.dependencies],
-        line: task.line,
-        ...taskHierarchyAndProperties(task, fullLookup),
+        ...(options.identityIds ? { dependencies: [...task.dependencies], line: task.line } : {}),
+        ...taskHierarchy(task, hierarchyLookup),
       };
     };
     const rawRunnable = selectRunnableOrgTasks(loaded.graph);
     const sanitizeDeep = (value: unknown): unknown => {
-      if (options.full) return value;
+      if (options.identityIds) return value;
       if (typeof value === 'string') return sanitizeText(value);
       if (Array.isArray(value)) return value.map(sanitizeDeep);
       if (value && typeof value === 'object') {
@@ -2326,12 +2328,8 @@ export async function taskCommand(
   const rootOutput = options.json ? { root: toRootOutput(root) } : {};
   const graphWarnings = result.graph.warning ? { warnings: [result.graph.warning] } : {};
   const identity = indexOrgTasks(result.tasks);
-  const fullLookup = options.full
-    ? buildOrgTaskFullLookup(
-        result.tasks,
-        parseOrgTasksDocument(await fs.readFile(result.sourcePath, 'utf-8'), result.sourcePath)
-          .tasks
-      )
+  const hierarchyLookup = options.hierarchy
+    ? buildOrgTaskHierarchyLookup(result.tasks)
     : undefined;
 
   const shortRef = (id: string) => (identity.byId.has(id) ? identity.shortIdFor(id) : id);
@@ -2362,15 +2360,15 @@ export async function taskCommand(
         title: task.title,
         state: task.state,
         childCount: childTasks.length,
-        ...(options.full && fullLookup
+        ...(options.identityIds
           ? {
               id: task.id,
               line: task.line,
               dependencies: [...task.dependencies],
-              ...taskDispatchDeclaration(task),
-              ...taskHierarchyAndProperties(task, fullLookup),
             }
           : {}),
+        ...(options.dispatch ? taskDispatchFields(task) : {}),
+        ...(hierarchyLookup ? taskHierarchy(task, hierarchyLookup) : {}),
         ...(remaining > 1
           ? { children: childTasks.map((child) => buildNode(child, remaining - 1)) }
           : {}),
@@ -2385,7 +2383,7 @@ export async function taskCommand(
             depth,
             focus: focusTask ? requireOrgTaskHandle(focusTask, result.sourcePath) : null,
             nodes,
-            ...(options.full ? graphWarnings : {}),
+            ...(options.identityIds ? graphWarnings : {}),
             ...rootOutput,
           },
           null,
@@ -2426,14 +2424,14 @@ export async function taskCommand(
     resolveTaskSelectorOrThrow(identity, selector, result.sourcePath)
   );
   const shownTasks = foundTasks.map((found) => ({
-    id: options.full ? found.id : identity.shortIdFor(found.id),
+    id: options.identityIds ? found.id : identity.shortIdFor(found.id),
     handle: requireOrgTaskHandle(found, result.sourcePath),
     shortId: identity.shortIdFor(found.id),
     title: found.title,
     state: found.state,
-    ...(fullLookup ? taskDispatchDeclaration(found) : {}),
-    dependencies: options.full ? [...found.dependencies] : found.dependencies.map(shortRef),
-    ...(fullLookup ? taskHierarchyAndProperties(found, fullLookup) : {}),
+    ...(options.dispatch ? taskDispatchFields(found) : {}),
+    dependencies: options.identityIds ? [...found.dependencies] : found.dependencies.map(shortRef),
+    ...(hierarchyLookup ? taskHierarchy(found, hierarchyLookup) : {}),
     sourcePath: result.sourcePath,
     line: found.line,
     ...(selected.has('description') ? { description: found.description } : {}),
@@ -2448,7 +2446,7 @@ export async function taskCommand(
   }
   for (const [entryIndex, task] of shownTasks.entries()) {
     if (entryIndex > 0) console.log('\n---');
-    const identitySuffix = options.full
+    const identitySuffix = options.identityIds
       ? ` (handle:${task.handle}, shortId:${task.shortId}, id:${task.id})`
       : ` (handle:${task.handle}, shortId:${task.shortId})`;
     console.log(`${task.state} ${task.title}${identitySuffix}`);
@@ -2458,9 +2456,6 @@ export async function taskCommand(
       console.log(`Children: ${task.children.map(({ id }: { id: string }) => id).join(', ')}`);
     }
     console.log(`Dependencies: ${task.dependencies.join(', ') || 'none'}`);
-    if ('properties' in task && task.properties) {
-      console.log(`Properties: ${formatPropertiesLine(task.properties as Record<string, string>)}`);
-    }
     if (task.description !== undefined) console.log(`\nDescription\n${task.description}`);
     if (task.criteria !== undefined) console.log(`\nCriteria\n${task.criteria}`);
     if (task.evidence !== undefined) {

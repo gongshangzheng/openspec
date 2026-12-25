@@ -58,13 +58,13 @@ export function registerChangeCommand(program: Command, helpers: RegisterChangeC
 
   change
     .command('show [change-name]')
-    .description('Show a change summary, section headings, or full proposal and deltas')
+    .description('Show a change summary, section headings, or one named proposal section')
     .option('--json', 'Output as JSON')
-    .option('--full', 'Expand the full proposal and delta contents')
+    .option('--section <name>', 'Read one proposal section by exact heading')
     .option('--diff', 'Show per-requirement diffs for delta specs')
     .option('--no-interactive', 'Disable interactive prompts')
     .option('--store <id>', STORE_OPTION_DESCRIPTION)
-    .action(async (changeName?: string, options?: { json?: boolean; full?: boolean; diff?: boolean; noInteractive?: boolean; store?: string }) => {
+    .action(async (changeName?: string, options?: { json?: boolean; section?: string; diff?: boolean; noInteractive?: boolean; store?: string }) => {
       try {
         const { ShowCommand } = await import('../../commands/show.js');
         await new ShowCommand().execute(changeName, options ?? {});
@@ -104,12 +104,12 @@ export function registerChangeCommand(program: Command, helpers: RegisterChangeC
     .option('--archived', 'Validate that archived changes have all tasks completed (for pre-commit linting)')
     .option('--report <full|findings>', 'Select bulk report content: full|findings; combine with --json for JSON')
     .option('--strict', 'Enable strict validation mode')
-    .option('--full', 'Bypass incremental validation cache and run all applicable checkers')
+    .option('--no-cache', 'Bypass incremental validation cache and run all applicable checkers')
     .option('--json', 'Output validation results as JSON')
     .option('--concurrency <n>', 'Max concurrent validations (defaults to env TSPEC_CONCURRENCY or 6)')
     .option('--no-interactive', 'Disable interactive prompts')
     .option('--store <id>', STORE_OPTION_DESCRIPTION)
-    .action(async (changeName?: string, options?: { all?: boolean; archived?: boolean; report?: string; strict?: boolean; full?: boolean; json?: boolean; noInteractive?: boolean; concurrency?: string; store?: string }) => {
+    .action(async (changeName?: string, options?: { all?: boolean; archived?: boolean; report?: string; strict?: boolean; cache?: boolean; json?: boolean; noInteractive?: boolean; concurrency?: string; store?: string }) => {
       try {
         const { ValidateCommand } = await import('../../commands/validate.js');
         await new ValidateCommand().execute(changeName, {
@@ -118,7 +118,7 @@ export function registerChangeCommand(program: Command, helpers: RegisterChangeC
           archived: options?.archived,
           report: options?.report,
           strict: options?.strict,
-          full: options?.full,
+          noCache: options?.cache === false,
           json: options?.json,
           noInteractive: options?.noInteractive,
           concurrency: options?.concurrency,

@@ -1,0 +1,89 @@
+#+TITLE: Design
+
+* Context
+
+本设计承接 ~tspec/changes/remove-full-flags/proposal.org~，基线为 ~origin/main~ 提交 ~094182b1~。清理对象是读取面的全量展开选项与校验面的缓存绕过选项，二者共用 ~--full~ 名称，但行为与调用方不同。
+
+本文所定选项是待实现的契约。已安装的 ~tspec 0.1.0~ 当前只有 ~--full~、~--req~、~--state~、~--event~ 与 ~--sections~；~--section~、~--identity-ids~、~--hierarchy~、~--dispatch~ 与 ~--no-cache~ 尚不存在。迁移完成前，调用方仍以现行选项读取，本变更不提供双轨兼容。
+
+~task tree~、~task show~ 与 ~task next~ 的 ~--full~ 同时提供完整 ~:ID:~、依赖、调度声明与属性抽屉。~torcho-core~ 的准入读取需要这些字段，且其桥接层拒绝以默认值静默填空。因此本设计不删除字段来源，只把读取方式改为按字段名显式请求。
+
+~change show~、~spec show~、~fsm show~ 与 ~instructions~ 的 ~--full~ 用于把完整文档或规则交给模型。本轮清理不改变默认摘要的决策价值，改用对象选择器和稳定键读取详情。
+
+* Architecture & Module Breakdown
+
+** CLI 选项注册
+
+- ~src/cli/commands/change.ts~：移除 ~change show~ 的 ~--full~，注册 ~--section <name>~；移除 ~change validate~ 的 ~--full~，注册 ~--no-cache~。
+- ~src/cli/commands/spec.ts~：移除 ~spec show~ 的 ~--full~，保留 ~--req <name>~；移除 ~spec validate~ 的无效 ~--full~，不注册空操作的 ~--no-cache~。
+- ~src/cli/index.ts~：移除 ~fsm show~ 的 ~--full~ 与 ~instructions~ 的 ~--full~，保留 ~--state~、~--event~，并按 ~cli-instruction-registry~ 的稳定键读取详情。
+- ~src/cli/commands/task.ts~：移除 ~task tree~、~task show~ 与 ~task next~ 的 ~--full~，注册 ~--identity-ids~、~--hierarchy~、~--dispatch~ 与 ~--sections~；删除 ~task done~ 的注册。
+
+** 读取投影
+
+- ~src/commands/change.ts~：从提案小节名称解析正文；当前解析器已有小节标题收集与属性抽屉读取结构，按名称查找使用既有标题列表，不做模糊匹配。
+- ~src/commands/spec.ts~：现有 ~selectRequirement~ 已按精确名称解析需求；移除 ~--full~ 分支与 ~--req~ 互斥检查，保留默认目录与单需求展开。
+- ~src/commands/fsm.ts~：现有 ~state~ 与 ~event~ 过滤器已展开匹配转移；移除 ~--full~，并明确双过滤器同时存在时的交集规则。
+- ~src/commands/task.ts~：保留 ~indexOrgTasks~、~buildOrgTaskFullLookup~ 与调度声明读取，按字段开关决定是否写入 ~id~、依赖与属性；~--sections~ 继续使用现有分段选择器。
+
+** 校验增量
+
+- ~src/commands/validate.ts~：把 ~change validate~ 的 ~ExecuteOptions.full~ 重命名为 ~noCache~，传入单条、批量与交互路径；~validateMainSpec~ 保持不接收缓存或全量复核标志，删除其注册面上的无效 ~--full~ 不改变主规格校验范围。
+- ~src/core/validation/validator.ts~：把变化增量校验中的 ~full~ 参数改为 ~noCache~，只在为真时跳过缓存读取与域复用；主规格的 ~validateSpec~ 路径不增加缓存域。
+- ~src/core/archive.ts~：保持传入的强制全量复核语义，不改为用户可关闭的选项；其调用点继续跳过缓存。
+
+** 指引与文档
+
+- ~src/commands/workflow/instructions.ts~：默认输出稳定键、短提示与来源；单条详情由注册表按稳定键读取。源码中剩余的 ~--full~ 路径文本随实现任务清理。
+- ~src/core/templates/skill-templates.ts~、~src/core/templates/workflows/~、~src/core/org-authoring-guidance.ts~、~schemas/spec-driven-org/schema.yaml~、~src/integrations/pi/adapter.ts~、~skills/tspec/SKILL.md~ 与 ~docs-lab/reference/cli.md~：替换定向读取示例，删除 ~task done~ 与 ~task graph~ 的现行示例。
+
+** 跨仓迁移登记
+
+- ~torcho-core~ 的 ~web/task-graph-host/src/snapshotSource.ts~ 仍调用 ~tspec task graph~，与主线内部只读桥不一致；迁移为内部图模块读取，或改用本变更提供的具名全图字段。该仓库当前为他人分支且工作树有未提交改动，本变更不写入。
+- ~torcho-core~ 的 ~crates/herdr-core/src/skill/boundaries.org~ 仍写 ~task done~；迁移为 submit/accept/reject 描述。
+- ~torcho-app~ 的 ~src/extensions/task_graph_host.rs~ 使用顶层 ~tspec graph --no-open~，与本变更不冲突；保留该入口。
+
+* Approach
+
+- 读取命令以被读取对象为第一层选择器：提案小节名称、需求名称、状态与事件、任务子树与正文分段。输出字段按名称显式出现，调用方不需要靠“打开全部”再过滤。
+- 任务身份字段拆为三个开关：~--identity-ids~ 负责完整稳定身份，~--hierarchy~ 负责父子与依赖引用，~--dispatch~ 负责调度声明。三者可组合，但不把整份属性抽屉塞进默认输出。
+- 校验命令以具体效果命名：~change validate~ 的 ~--no-cache~ 表示重新运行，默认行为保留缓存复用；~spec validate~ 没有增量缓存域，删除无效的 ~--full~ 即可，不新增与行为不符的选项。~--strict~ 与 ~--report full|findings~ 继续作为独立维度。
+- ~instructions~ 的稳定键与短提示由注册表拥有；读取面只负责值投影，不复制规则文本。这样 #225 的注册表与 #227 的帮助和构建告警可以并行实施。
+- 退役命令直接消失，不保留隐藏别名或旧输出兼容路径。发布说明可以提供一次迁移指引，但不进入命令注册面。
+
+* 逐项迁移
+
+下表只列现行命令表面、仓内指引与跨仓调用；每行的去向都由前述定向读取或具名字段承接。
+
+| 位置 | 现行用途 | 迁移去向 | 处置 |
+|---|---|---|---|
+| ~src/cli/commands/change.ts:43~ / ~src/commands/show.ts~ | ~change show --full~ 输出整份提案与 delta | ~change show --section <名称>~，默认保留摘要与标题 | 删除整包展开，新增按名称小节读取 |
+| ~src/cli/commands/spec.ts:15~ / ~src/commands/spec.ts:123,146~ | ~spec show --full~ 输出全部正文与场景 | 已有 ~spec show --req <名称>~，默认保留需求目录 | 删除 ~--full~ 与 ~--req~ 互斥分支，保留单需求展开 |
+| ~src/cli/index.ts:486~ / ~src/commands/fsm.ts:222~ | ~fsm show --full~ 输出全部转移 | 已有 ~--state <id>~ 与 ~--event <名称>~ | 删除 ~--full~，明确双过滤器规则 |
+| ~src/cli/index.ts:541~ / ~src/commands/workflow/instructions.ts:225,976,1184~ | ~instructions --full~ 输出完整规则、模板、上下文与任务详情 | 稳定键列表、短提示与来源；详情按稳定键读取 | 由 #225 的指令注册表承接；不新增第二套全量别名 |
+| ~src/cli/commands/task.ts:119~ / ~src/commands/task.ts:2149-2509~ | ~task next --full~ 或 ~--runnable --waves~ 展开完整 UUID、依赖、调度与属性 | ~task next~ 只返回唯一下一任务；~--runnable --waves~ 保留只读集合视图，按需追加具名字段 | 删除整包展开；唯一选择语义不变；具名字段待实现 |
+| ~src/cli/commands/task.ts:146~ / ~src/commands/task.ts:2160-2234~ | ~task tree --full~ 输出完整 UUID、依赖与属性抽屉 | 拟注册 ~--depth~、~--identity-ids~、~--hierarchy~、~--dispatch~ 与子树选择器 | 删除整包展开；机器消费方按字段显式组合；现行替代仍是 ~--full~ |
+| ~src/cli/commands/task.ts:159~ / ~src/commands/task.ts:2487-2494~ | ~task show --full~ 输出完整身份、属性、调度与层级 | 拟注册 ~--sections description|criteria|evidence|custom~ 与 ~--identity-ids~、~--hierarchy~、~--dispatch~ | 删除整包展开；业务字段命名不变；现行替代仍是 ~--full~ |
+| ~src/cli/commands/change.ts:87~ / ~src/commands/validate.ts:417,662~ / ~src/core/validation/validator.ts:743,753~ | ~change validate --full~ 绕过增量缓存并重跑适用检查器 | ~change validate --no-cache~ | 保留全量复核能力；默认仍复用内容哈希 |
+| ~src/cli/commands/spec.ts:40~ / ~src/commands/validate.ts:425,488~ | ~spec validate --full~ 仅注册在帮助中，~validateMainSpec~ 不读取该标志 | 直接删除该无效选项 | 主规格校验继续直接检查全部已选规格；不引入空操作选项 |
+| ~src/commands/task.ts:1812~ / ~src/core/org-task-editor.ts:3469,3587~ | 错误修复提示要求运行 ~task tree --full --json~ 取稳定 ID | 改为 ~task tree --identity-ids --json~ | 随读取面迁移同步改写提示与测试 |
+| ~schemas/spec-driven-org/schema.yaml:81,95~ / ~src/core/templates/workflows/apply-change.ts:126,142~ / ~src/core/templates/workflows/router.ts:127~ / ~src/core/templates/workflows/explore.ts:155,491~ / ~src/core/templates/workflows/propose.ts:125,308~ / ~src/core/org-authoring-guidance.ts:26~ / ~skills/tspec/SKILL.md:23-29,40~ | 仓内指引仍把 ~--full~ 当作展开入口 | 改用定向读取与具名字段；~task done~ 改为 submit/accept/reject | 索引、模板与示例同步，不留读取面全量别名 |
+| ~docs-lab/reference/cli.md:645-656,1128,1134,1612,1899,1903~ | CLI 参考仍记录读取面与校验面的 ~--full~ | 读取面改列定向选项；校验面只保留 ~change validate --no-cache~ | 删除已退役命令与旧展开示例 |
+| ~src/core/templates/workflows/apply-change.ts:130,144,227~ / ~src/core/templates/workflows/verify-change.ts:91,210~ | 工作流模板仍写 ~task done~ | 改为 ~task submit~、~task accept --recorder~ 或 ~task reject --reason --recorder~ | 与现行独立验收路径一致 |
+| ~src/core/templates/workflows/org-task.ts:8~ / ~test/core/templates/org-task-guidance.test.ts:27~ / ~test/core/templates/org-schema-markup-instructions.test.ts:55~ | 建任务指引与断言要求 ~task tree --full--json~ | 改用 ~task tree --identity-ids --json~ | 指引与契约测试同步替换 |
+| ~test/commands/org-task-reading.test.ts:76,124,190,234,481,551~ / ~test/commands/org-task-editing.test.ts:151,426,464~ | 任务读取测试以 ~--full~ 断言整包展开 | 拆成具名字段断言：身份、层级、调度与正文分段 | 覆盖机器消费方的完整身份读取 |
+| ~test/commands/validate-incremental.test.ts:121,187,410,440~ | 变化校验测试用 ~--full~ 断言缓存绕过 | 改为 ~--no-cache~ | 保留默认复用与强制重跑两个方向 |
+| ~/Volumes/LEGION_PSSD/code/torcho-core/web/task-graph-host/src/snapshotSource.ts:100-113~ 与 README、测试 | 运行已退役的 ~tspec task graph~ 读取快照 | 迁到内部只读任务图模块，或由本仓提供具名全图字段 | 跨仓迁移项；本变更不写入 |
+| ~/Volumes/LEGION_PSSD/code/torcho-core/crates/herdr-core/src/skill/boundaries.org:79,134~ | 技能边界仍把 ~task done~ 写成唯一写入口 | 改为 ~task submit~ 与独立验收 | 跨仓迁移项；本变更不写入 |
+| ~/Volumes/LEGION_PSSD/code/torcho-app/src/extensions/task_graph_host.rs:1,48-69~ / ~/Volumes/LEGION_PSSD/code/torcho-app/src/extensions/task_graph.rs:7~ | App 启动顶层 ~tspec graph --no-open~ 并读取其快照 | 保留顶层 ~graph~ 与只读服务 | 与已退役 ~task graph~ 分开登记，不改入口 |
+| ~/Volumes/LEGION_PSSD/code/torcho-core/crates/herdr-core/src/orchestration/graph/tests.rs:138~ | 注释与测试记录旧版 ~--full~ 字段缺失行为 | 改为具名字段契约测试 | 跨仓迁移项；与内部桥已切换的实现对齐 |
+| ~/Volumes/LEGION_PSSD/code/torcho-core/.torcho/tspec/changes/batch-parallel-task-dispatch/~ | 其它仓的活跃草稿仍引用 ~[--full]~ 与 ~task graph --full~ | 登记为跨仓草稿待协调者决定，不修改他人草稿 | 保护他人写域；只记录冲突 |
+| ~/Volumes/LEGION_PSSD/code/MyConf~ | 未发现现行 ~tspec --full~ 调用 | 无运行时迁移 | 不把旧 ~openspec~ 文本混入本变更证据 |
+
+* Risks & Boundaries
+
+- 移除 ~--full~ 会破坏现有脚本和提示。调用方必须迁移到具名对象、具名字段或 ~--no-cache~；未知选项会以非零状态退出，避免旧的整包输出悄然继续。
+- ~task tree --identity-ids~ 会让输出包含完整 UUID，若调用方同时请求大量节点，输出仍可能偏大。范围由 ~--depth~ 与子树选择器控制，调用方应按决策粒度读取。
+- 双过滤器交集规则若实现不一致，~fsm show --state --event~ 的输出可能与预期不符。实现任务必须先定一条规则并用测试覆盖，不在本设计冻结替代方案。
+- ~torcho-core~ 的 ~task-graph-host~ 与 ~skill/boundaries.org~ 不在本仓写域内；本变更只登记迁移项，不授权跨仓修改，也不把该仓库的当前状态当成已验证主线。
+- 读取面与 ~cli-instruction-registry~ 的职责边界需要主人确认；若注册表最终接管更多读取命令，读取投影仍需保持具名字段与稳定键，不新增全量别名。

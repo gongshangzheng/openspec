@@ -77,10 +77,12 @@ it('completes the cross-platform Org task editing journey from nested cwd withou
         '* TODO Build',
         ':PROPERTIES:',
         ':ID: build',
+        ':HANDLE: build',
         ':END:',
         '** DONE Bootstrap environment',
         ':PROPERTIES:',
         ':ID: bootstrap',
+        ':HANDLE: bootstrap',
         ':END:',
         'Setup workspace with ~pnpm~.',
         '*** Criteria',
@@ -99,6 +101,7 @@ it('completes the cross-platform Org task editing journey from nested cwd withou
         '** TODO Build module',
         ':PROPERTIES:',
         ':ID: module',
+        ':HANDLE: module',
         ':DEPENDS_ON: bootstrap',
         ':END:',
         'Build *core* module.',
@@ -118,6 +121,7 @@ it('completes the cross-platform Org task editing journey from nested cwd withou
         '** TODO Extra cleanup',
         ':PROPERTIES:',
         ':ID: cleanup',
+        ':HANDLE: cleanup',
         ':END:',
         'Temporary item.',
         '*** Criteria',
@@ -126,14 +130,17 @@ it('completes the cross-platform Org task editing journey from nested cwd withou
         '* TODO Verify',
         ':PROPERTIES:',
         ':ID: verify',
+        ':HANDLE: verify',
         ':END:',
         '** TODO Integration',
         ':PROPERTIES:',
         ':ID: integration',
+        ':HANDLE: integration',
         ':END:',
         '*** TODO Verify integration',
         ':PROPERTIES:',
         ':ID: verify-int',
+        ':HANDLE: verify-int',
         ':DEPENDS_ON: module',
         ':END:',
         'Run E2E.',
@@ -173,7 +180,7 @@ it('completes the cross-platform Org task editing journey from nested cwd withou
       'Bootstrap build environment',
     ]);
     const shown10 = (
-      await runJson(['task', 'show', 'id:bootstrap', '--change', 'org-change', '--sections', 'all'])
+      await runJson(['task', 'show', 'id:bootstrap', '--change', 'org-change', '--sections', 'description,criteria,evidence,custom'])
     ).task;
     expect(shown10.state).toBe('DONE');
     expect(shown10.sourcePath).toBe(fsSync.realpathSync.native(orgTasksPath));
@@ -232,8 +239,15 @@ it('completes the cross-platform Org task editing journey from nested cwd withou
     ]);
     const [partAId, partBId] = splitRes.details.newTaskIds as [string, string];
 
-    const finalList = (await runJson(['task', 'list', '--change', 'org-change'])).tasks;
-    expect(finalList.map((t: { id: string }) => t.id)).toEqual([
+    const flattenNodes = (nodes: Array<Record<string, unknown>>): Array<Record<string, unknown>> =>
+      nodes.flatMap((node) => [
+        node,
+        ...flattenNodes((node.children as Array<Record<string, unknown>> | undefined) ?? []),
+      ]);
+    const finalList = flattenNodes(
+      (await runJson(['task', 'tree', '--depth', '99', '--identity-ids', '--change', 'org-change'])).nodes
+    );
+    expect(finalList.map((t) => t.id)).toEqual([
       'build',
       'bootstrap',
       splitRes.details.parentTaskId,
@@ -246,12 +260,12 @@ it('completes the cross-platform Org task editing journey from nested cwd withou
       'verify-int',
     ]);
 
-    const shownVerifyInt = (await runJson(['task', 'show', 'id:verify-int', '--change', 'org-change', '--full'])).task;
+    const shownVerifyInt = (await runJson(['task', 'show', 'id:verify-int', '--change', 'org-change', '--identity-ids', '--hierarchy', '--dispatch'])).task;
     expect(shownVerifyInt.dependencyTasks).toEqual([expect.objectContaining({ id: 'module' })]);
 
-    // 7. Verify next task selection selects earliest ready leaf in document order.
-    expect((await runJson(['task', 'next', '--change', 'org-change'])).next).toMatchObject({
-      state: 'ready',
+    // 7. Verify next runnable task selection selects earliest ready leaf in document order.
+    expect((await runJson(['task', 'next', '--runnable', '--identity-ids', '--change', 'org-change'])).runnable.startable[0]).toMatchObject({
+      state: 'TODO',
       id: partAId,
     });
 
@@ -378,8 +392,8 @@ it('creates a brand-new spec-driven-org change with Day-0 check-id/create using 
       expect.objectContaining({ name: 'fresh-org', completedTasks: 0, totalTasks: 1, status: 'in-progress' }),
     ]);
     expect((await runJson(['status', '--change', 'fresh-org'])).schemaName).toBe('spec-driven-org');
-    expect((await runJson(['task', 'next', '--change', 'fresh-org'])).next).toMatchObject({
-      state: 'ready',
+    expect((await runJson(['task', 'next', '--runnable', '--change', 'fresh-org'])).runnable.startable[0]).toMatchObject({
+      state: 'TODO',
       id: expect.any(String),
     });
 
@@ -390,7 +404,7 @@ it('creates a brand-new spec-driven-org change with Day-0 check-id/create using 
     await fs.writeFile(legacyTasksPath, legacyRaw, 'utf-8');
 
     for (const args of [
-      ['task', 'list', '--change', 'legacy-org'],
+      ['task', 'tree', '--change', 'legacy-org'],
       ['task', 'check-id', '1', '--change', 'legacy-org'],
       ['task', 'create', '--change', 'legacy-org', '--id', '1', '--title', 'Nope'],
     ]) {

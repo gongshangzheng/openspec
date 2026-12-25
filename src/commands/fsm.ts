@@ -7,7 +7,6 @@ import {
   parseStateMachineModel,
   type FsmLifecycle,
   type StateMachineNode,
-  type StateMachineNote,
   type StateMachineTransition,
 } from '../core/model/index.js';
 import { resolveRootForCommand, type ResolvedOpenSpecRoot } from '../core/root-selection.js';
@@ -29,7 +28,6 @@ export interface FsmListItem {
 export interface FsmShowOptions extends FsmListOptions {
   state?: string;
   event?: string;
-  full?: boolean;
 }
 
 export interface FsmShowState {
@@ -65,7 +63,6 @@ export interface FsmShowOutput {
   stateCount: number;
   transitionCount: number;
   states: FsmShowState[];
-  notes?: StateMachineNote[];
   transitions?: FsmShowTransition[];
 }
 
@@ -260,11 +257,25 @@ export async function fsmShowCommand(name: string, options: FsmShowOptions = {})
   }
   const parsed = { model: validation.model };
 
+  const stateIds = new Set(parsed.model.states.map((state) => state.id));
+  const eventNames = new Set(
+    parsed.model.transitions
+      .map((transition) => transition.event)
+      .filter((event): event is string => event !== undefined)
+  );
+  if (stateFilter !== undefined && !stateIds.has(stateFilter)) {
+    throw new Error(
+      `Unknown state '${stateFilter}'. Available states: ${[...stateIds].join(', ')}`
+    );
+  }
+  if (eventFilter !== undefined && !eventNames.has(eventFilter)) {
+    throw new Error(
+      `Unknown event '${eventFilter}'. Available events: ${[...eventNames].join(', ')}`
+    );
+  }
+
   const filtersActive = Boolean(stateFilter || eventFilter);
-  const full = options.full === true && !filtersActive;
-  const filteredTransitions = full
-    ? parsed.model.transitions
-    : parsed.model.transitions.filter((transition) => {
+  const filteredTransitions = parsed.model.transitions.filter((transition) => {
         if (stateFilter && transition.from !== stateFilter && transition.to !== stateFilter) {
           return false;
         }
@@ -274,9 +285,7 @@ export async function fsmShowCommand(name: string, options: FsmShowOptions = {})
         return true;
       });
 
-  const filteredStates = full
-    ? parsed.model.states
-    : !stateFilter && !eventFilter
+  const filteredStates = !stateFilter && !eventFilter
       ? parsed.model.states
       : eventFilter
         ? parsed.model.states.filter((state) =>
@@ -286,7 +295,7 @@ export async function fsmShowCommand(name: string, options: FsmShowOptions = {})
           )
         : parsed.model.states.filter((state) => state.id === stateFilter);
 
-  const includeTransitions = full || filtersActive;
+  const includeTransitions = filtersActive;
   const output: FsmShowOutput = {
     slug: parsed.model.metadata.slug,
     path: relativePath,
@@ -304,7 +313,6 @@ export async function fsmShowCommand(name: string, options: FsmShowOptions = {})
     stateCount: filteredStates.length,
     transitionCount: filteredTransitions.length,
     states: filteredStates.map(toShowState),
-    ...(full ? { notes: parsed.model.notes } : {}),
     ...(includeTransitions
       ? { transitions: filteredTransitions.map(toShowTransition) }
       : {}),

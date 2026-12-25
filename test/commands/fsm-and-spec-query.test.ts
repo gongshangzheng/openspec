@@ -66,12 +66,6 @@ describe('tspec fsm and spec query CLI', () => {
       mode: 'full',
     });
     expect(JSON.parse(showBySlug.stdout)).not.toHaveProperty('notes');
-    const snapshot = await runCLI(['fsm', 'show', 'order-flow', '--full', '--json'], { cwd });
-    expect(snapshot.exitCode, snapshot.stderr).toBe(0);
-    expect(JSON.parse(snapshot.stdout).notes).toMatchObject([
-      { targetId: 'Submitted', position: 'right', text: 'Requires review' },
-    ]);
-
     const showByState = await runCLI(['fsm', 'show', 'order-flow', '--state', 'Draft', '--json'], {
       cwd,
     });
@@ -97,6 +91,14 @@ describe('tspec fsm and spec query CLI', () => {
 
     const missing = await runCLI(['fsm', 'show', 'does-not-exist', '--json'], { cwd });
     expect(missing.exitCode).toBe(1);
+
+    const unknownState = await runCLI(['fsm', 'show', 'order-flow', '--state', 'Missing', '--json'], { cwd });
+    expect(unknownState.exitCode).toBe(1);
+    expect(JSON.parse(unknownState.stdout).status[0].message).toContain('Available states: Draft, Submitted');
+
+    const unknownEvent = await runCLI(['fsm', 'show', 'order-flow', '--event', 'missing', '--json'], { cwd });
+    expect(unknownEvent.exitCode).toBe(1);
+    expect(JSON.parse(unknownEvent.stdout).status[0].message).toContain('Available events: create, submit, close');
   });
 
   it('reports validation diagnostics from fsm show when the FSM graph is invalid', async () => {
