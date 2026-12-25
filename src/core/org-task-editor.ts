@@ -2059,7 +2059,8 @@ function applyStart(
   if (!node || node.role !== 'leaf') {
     throw new OrgTaskEditError(
       `Task '${taskId}' is a parent task and cannot be started directly; start one of its leaf tasks instead.`,
-      'parent_task_not_startable'
+      'parent_task_not_startable',
+      { fix: 'Start one of the leaf tasks in this subtree.' }
     );
   }
   if (task.state === 'DONE' || task.state === 'CANCELLED') {

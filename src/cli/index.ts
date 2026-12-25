@@ -651,6 +651,25 @@ function parseErrorCode(error: CommanderError): string {
   }
 }
 
+function parseErrorFix(error: CommanderError): string {
+  switch (error.code) {
+    case 'commander.unknownCommand':
+      return 'Run `tspec --help` and select a registered command path.';
+    case 'commander.unknownOption':
+      return 'Run `tspec <command> --help` and use a registered option.';
+    case 'commander.missingArgument':
+    case 'commander.optionMissingArgument':
+    case 'commander.missingMandatoryOptionValue':
+      return 'Run `tspec <command> --help` and supply the required argument or option value.';
+    case 'commander.invalidArgument':
+      return 'Run `tspec <command> --help` and use a valid option value.';
+    case 'commander.excessArguments':
+      return 'Run `tspec <command> --help` and remove operands that are not in its usage.';
+    default:
+      return 'Run `tspec <command> --help` for the supported usage.';
+  }
+}
+
 function isQuickChangeInvocation(argv: string[]): boolean {
   const tokens: string[] = [];
   const args = argv.slice(2);
@@ -784,6 +803,7 @@ export function runCli(argv = process.argv): void {
         severity: 'error',
         code: parseErrorCode(error),
         message: error.message.replace(/^error:\s*/u, ''),
+        fix: parseErrorFix(error),
       };
       const payload = isQuickChangeInvocation(argv)
         ? {

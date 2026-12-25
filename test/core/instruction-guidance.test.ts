@@ -11,8 +11,9 @@ import {
 } from '../../src/commands/task.js';
 import { TASK_START_RECOMMENDATION } from '../../src/core/org-authoring-guidance.js';
 import {
-  CANDIDATE_ENGLISH_WORD_BUDGET,
+  OUTPUT_BUDGET_LIMIT,
   countEnglishWhitespaceWords,
+  countOutputBudgetUnits,
   findInstructionBudgetViolations,
   formatInstructionBudgetWarning,
   instructionBudgetText,
@@ -56,6 +57,7 @@ describe('Instruction guidance registry', () => {
     expect(summary.diagnostics).toEqual([]);
     const keyed = new Map(summary.budgetEntries.map((entry) => [entry.key, entry]));
     expect([...keyed.keys()].sort()).toEqual([
+      'clarify',
       'role-contract.executor',
       'role-contract.planner',
       'role-contract.solo',
@@ -82,7 +84,7 @@ describe('Instruction guidance registry', () => {
       .map((entry) => entry.key)
       .sort();
 
-    expect(staticKeys).toEqual(['task.dependency', 'task.dependency.example1']);
+    expect(staticKeys).toEqual(['clarify', 'task.dependency', 'task.dependency.example1']);
     const dependency = summary.budgetEntries.find((entry) => entry.key === 'task.dependency');
     expect(dependency?.command).toBe('tspec instructions task.dependency');
     expect(instructionBudgetText(dependency!)).toBe(
@@ -134,7 +136,7 @@ describe('Instruction guidance registry', () => {
       {
         key: 'task.unregistered',
         command: 'tspec task unregistered',
-        source: { root: repositoryRoot, file: 'src/commands/task.ts' },
+        source: { root: repositoryRoot, file: 'src/commands/task.ts', line: 269 },
         segments: ['Unregistered production guidance.'],
       },
     ]);
@@ -161,31 +163,53 @@ describe('Instruction guidance registry', () => {
     const entry = {
       key: 'test.multiline',
       command: 'tspec test',
-      source: { root: repositoryRoot, file: 'test/core/instruction-guidance.test.ts' },
+      source: { root: repositoryRoot, file: 'test/core/instruction-guidance.test.ts', line: 152 },
       segments: ['one two three', multiline],
     };
 
     expect(instructionBudgetText(entry)).toBe(`one two three\n${multiline}`);
     expect(countEnglishWhitespaceWords(instructionBudgetText(entry))).toBe(25);
     expect(findInstructionBudgetViolations([entry], 24)).toEqual([
-      expect.objectContaining({ entry, words: 25, budget: 24 }),
+      expect.objectContaining({ entry, units: 25, characters: 167, bytes: 167, budget: 24 }),
     ]);
     expect(findInstructionBudgetViolations([entry], 25)).toEqual([]);
   });
 
-  it('formats the candidate English threshold warning without truncating text', () => {
+  it('measures CJK characters and non-CJK whitespace tokens as one whole entry', () => {
+    expect(countOutputBudgetUnits('中文测试')).toBe(4);
+    expect(countOutputBudgetUnits('中文 two three')).toBe(4);
+    expect(countOutputBudgetUnits('中文\n中 文  four  five')).toBe(6);
+    expect(countOutputBudgetUnits('split\tacross\nlines')).toBe(3);
+  });
+
+  it('formats the output budget warning without truncating text', () => {
     const entries = buildDefaultDynamicInstructionEntries();
+    const expectedLines = new Map([
+      ['role-contract.solo', 89],
+      ['role-contract.planner', 89],
+      ['role-contract.executor', 89],
+      ['role-contract.verifier', 89],
+      ['task.submit', 269],
+      ['task.next-runnable', 389],
+      ['task.start', 1985],
+      ['task.reopen-continue', 1985],
+      ['task.split', 1991],
+    ]);
+    for (const entry of entries) {
+      expect(entry.source.line, entry.key).toBe(expectedLines.get(entry.key));
+    }
     const violations = findInstructionBudgetViolations(entries);
     expect(violations.length).toBeGreaterThan(0);
     const reminder = violations.find((violation) => violation.entry.key === 'task.submit')!;
     const warning = formatInstructionBudgetWarning(reminder);
 
     expect(warning).toContain('task.submit (tspec task submit)');
-    expect(warning).toContain('src/commands/task.ts');
-    expect(warning).toContain(`${reminder.words} English whitespace words`);
+    expect(warning).toContain('src/commands/task.ts:269');
+    expect(warning).toContain(`${reminder.units} units`);
     expect(warning).toContain(`${reminder.characters} characters`);
-    expect(warning).toContain(`candidate English threshold ${CANDIDATE_ENGLISH_WORD_BUDGET}`);
-    expect(warning).toContain('mixed-language policy deferred');
+    expect(warning).toContain(`${reminder.bytes} bytes`);
+    expect(warning).toContain(`budget ${OUTPUT_BUDGET_LIMIT}`);
+    expect(warning).toContain('no text was truncated');
     expect(instructionBudgetText(reminder.entry)).toBe(INDEPENDENT_ACCEPTANCE_REMINDER);
   });
 });

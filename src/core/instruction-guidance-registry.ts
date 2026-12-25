@@ -22,25 +22,26 @@ export function buildDefaultDynamicInstructionEntries(): DynamicInstructionEntry
       source: {
         root: REPOSITORY_ROOT,
         file: 'src/commands/workflow/role-contract.ts',
+        line: 89,
       },
       segments: [TASK_START_GUIDANCE.message, renderRoleContractText(role)],
     })),
     {
       key: 'task.submit',
       command: 'tspec task submit',
-      source: { root: REPOSITORY_ROOT, file: 'src/commands/task.ts' },
+      source: { root: REPOSITORY_ROOT, file: 'src/commands/task.ts', line: 269 },
       segments: [INDEPENDENT_ACCEPTANCE_REMINDER],
     },
     {
       key: 'task.next-runnable',
       command: 'tspec task next --runnable',
-      source: { root: REPOSITORY_ROOT, file: 'src/commands/task.ts' },
+      source: { root: REPOSITORY_ROOT, file: 'src/commands/task.ts', line: 389 },
       segments: [CLAIM_SCOPE_NEXT_HINT],
     },
     {
       key: 'task.start',
       command: 'tspec task start',
-      source: { root: REPOSITORY_ROOT, file: 'src/core/org-task-editor.ts' },
+      source: { root: REPOSITORY_ROOT, file: 'src/core/org-task-editor.ts', line: 1985 },
       segments: [
         TASK_START_GUIDANCE.message,
         TASK_START_RECOMMENDATION,
@@ -50,13 +51,13 @@ export function buildDefaultDynamicInstructionEntries(): DynamicInstructionEntry
     {
       key: 'task.reopen-continue',
       command: 'tspec task reopen --continue',
-      source: { root: REPOSITORY_ROOT, file: 'src/core/org-task-editor.ts' },
+      source: { root: REPOSITORY_ROOT, file: 'src/core/org-task-editor.ts', line: 1985 },
       segments: [TASK_START_GUIDANCE.message],
     },
     {
       key: 'task.split',
       command: 'tspec task split',
-      source: { root: REPOSITORY_ROOT, file: 'src/core/org-task-editor.ts' },
+      source: { root: REPOSITORY_ROOT, file: 'src/core/org-task-editor.ts', line: 1991 },
       segments: [SPLIT_DISPATCH_GUIDANCE.message],
     },
   ];

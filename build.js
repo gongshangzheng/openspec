@@ -16,6 +16,8 @@ const runTsc = (args = []) => {
 const checkInstructionBudgets = async () => {
   const registryModule = resolve('dist/core/instruction-guidance-registry.js');
   const guidanceModule = resolve('dist/core/instruction-guidance.js');
+  const outputRegistryModule = resolve('dist/core/output-budget-registry.js');
+  const outputExceptionsModule = resolve('dist/core/output-budget-exceptions.js');
   if (!existsSync(registryModule) || !existsSync(guidanceModule)) {
     const sourceRegistry = resolve('src/core/instruction-guidance-registry.ts');
     const sourceGuidance = resolve('src/core/instruction-guidance.ts');
@@ -29,22 +31,40 @@ const checkInstructionBudgets = async () => {
     );
     return;
   }
-  const { buildDefaultDynamicInstructionEntries } = await import(
-    pathToFileURL(registryModule).href
-  );
-  const { collectInstructionGuidance, findInstructionBudgetViolations, formatInstructionBudgetWarning } =
+  if (!existsSync(outputRegistryModule) || !existsSync(outputExceptionsModule)) {
+    throw new Error('compiled output budget modules are missing after a successful TypeScript build.');
+  }
+  const { findInstructionBudgetViolations, formatInstructionBudgetWarning } =
     await import(pathToFileURL(guidanceModule).href);
-  const summary = await collectInstructionGuidance(
-    'instructions',
-    buildDefaultDynamicInstructionEntries()
-  );
-  for (const diagnostic of summary.diagnostics) {
+  const { collectDefaultOutputBudgetEntries } = await import(pathToFileURL(outputRegistryModule).href);
+  const { applyOutputBudgetExceptions, OUTPUT_BUDGET_EXCEPTIONS_VERSION } =
+    await import(pathToFileURL(outputExceptionsModule).href);
+  if (OUTPUT_BUDGET_EXCEPTIONS_VERSION !== 1) {
+    throw new Error(`unsupported output budget exception table version: ${OUTPUT_BUDGET_EXCEPTIONS_VERSION}`);
+  }
+  const outputBudget = await collectDefaultOutputBudgetEntries();
+  for (const diagnostic of outputBudget.diagnostics) {
     console.warn(
       `[instruction-registry] ${diagnostic.path}${diagnostic.line ? `:${diagnostic.line}` : ''}: ${diagnostic.message}`
     );
   }
-  for (const violation of findInstructionBudgetViolations(summary.budgetEntries)) {
+  if (outputBudget.diagnostics.length > 0) {
+    throw new Error(`instruction guidance registry contains ${outputBudget.diagnostics.length} diagnostics.`);
+  }
+  const application = applyOutputBudgetExceptions(
+    findInstructionBudgetViolations(outputBudget.entries)
+  );
+  if (application.invalidExceptions.length > 0) {
+    throw new Error(application.invalidExceptions.join(' '));
+  }
+  for (const violation of application.unregisteredViolations) {
     console.warn(formatInstructionBudgetWarning(violation));
+  }
+  for (const violation of application.exemptViolations) {
+    console.warn(
+      `[output-budget-exception] ${violation.entry.key} (${violation.entry.command}): ` +
+      `${violation.units} units are within the registered cap ${violation.budget}.`
+    );
   }
 };
 

@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import type { WorkflowRole } from '../commands/workflow/role-contract.js';
@@ -17,7 +18,7 @@ export interface InstructionGuidanceSource {
 export interface DynamicInstructionEntry {
   readonly key: string;
   readonly command: string;
-  readonly source: InstructionGuidanceSource;
+  readonly source: InstructionGuidanceSource & { readonly line: number };
   readonly segments: readonly string[];
 }
 
@@ -31,8 +32,9 @@ export interface InstructionBudgetEntry {
 
 export interface InstructionBudgetViolation {
   readonly entry: InstructionBudgetEntry;
-  readonly words: number;
+  readonly units: number;
   readonly characters: number;
+  readonly bytes: number;
   readonly budget: number;
 }
 
@@ -51,6 +53,7 @@ export interface InstructionGuidanceDiagnostic {
 export interface InstructionGuidanceSummary {
   readonly dynamicEntries: readonly DynamicInstructionEntry[];
   readonly budgetEntries: readonly InstructionBudgetEntry[];
+  readonly contentEntries: readonly InstructionBudgetEntry[];
   readonly diagnostics: readonly InstructionGuidanceDiagnostic[];
 }
 
@@ -58,8 +61,7 @@ export const DEFAULT_INSTRUCTION_SOURCE_ROOT = fileURLToPath(
   new URL('../../instructions/', import.meta.url)
 );
 
-/** Candidate from the cli-instruction-registry proposal; mixed-language policy is not frozen. */
-export const CANDIDATE_ENGLISH_WORD_BUDGET = 30;
+export const OUTPUT_BUDGET_LIMIT = 30;
 
 export function instructionKeyFromSource(source: InstructionGuidanceSource): string {
   const relative = FileSystemUtils.toPosixPath(path.relative(source.root, source.file));
@@ -74,27 +76,35 @@ export function countEnglishWhitespaceWords(text: string): number {
   return text.trim().split(/\s+/u).filter(Boolean).length;
 }
 
+export function countOutputBudgetUnits(text: string): number {
+  const characters = [...text];
+  const cjkCount = characters.filter((character) => /\p{Script=Han}/u.test(character)).length;
+  const nonHanText = characters.filter((character) => !/\p{Script=Han}/u.test(character)).join('');
+  return cjkCount + countEnglishWhitespaceWords(nonHanText);
+}
+
 export function findInstructionBudgetViolations(
   entries: readonly InstructionBudgetEntry[],
-  budget = CANDIDATE_ENGLISH_WORD_BUDGET
+  budget = OUTPUT_BUDGET_LIMIT
 ): InstructionBudgetViolation[] {
   return entries
     .map((entry) => ({
       entry,
       text: instructionBudgetText(entry),
-      words: countEnglishWhitespaceWords(instructionBudgetText(entry)),
+      units: countOutputBudgetUnits(instructionBudgetText(entry)),
       characters: instructionBudgetText(entry).length,
+      bytes: Buffer.byteLength(instructionBudgetText(entry), 'utf8'),
     }))
-    .filter((violation) => violation.words > budget)
-    .map(({ entry, words, characters }) => ({ entry, words, characters, budget }));
+    .filter((violation) => violation.units > budget)
+    .map(({ entry, units, characters, bytes }) => ({ entry, units, characters, bytes, budget }));
 }
 
 export function formatInstructionBudgetWarning(violation: InstructionBudgetViolation): string {
   const { key, command, source } = violation.entry;
   return (
     `[instruction-budget] ${key} (${command}) at ${instructionKeyFromSource(source)}: ` +
-    `${violation.words} English whitespace words, ${violation.characters} characters ` +
-    `(candidate English threshold ${violation.budget}; mixed-language policy deferred).` +
+    `${violation.units} units, ${violation.characters} characters, ${violation.bytes} bytes ` +
+    `(budget ${violation.budget}); no text was truncated.` +
     ' Move non-essential explanation into the on-demand `--content` page.'
   );
 }
@@ -187,8 +197,24 @@ export async function collectInstructionGuidance(
       segments: [page.description],
     }));
   const budgetEntries = [...dynamicBudgetEntries, ...staticBudgetEntries];
+  const contentEntries = [...registry.pages.entries()]
+    .map(([key, page]): InstructionBudgetEntry => {
+      const raw = readFileSync(page.path, 'utf8');
+      const frontMatter = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/u.exec(raw);
+      if (!frontMatter) throw new Error(`Instruction page '${key}' lost its front matter during budget collection.`);
+      return {
+        key,
+        command: `tspec instructions ${key} --content`,
+        source: {
+          root: registry.root,
+          file: page.path,
+          line: page.line,
+        },
+        segments: [raw.slice(frontMatter[0].length)],
+      };
+    });
 
-  return { dynamicEntries: [...dynamicKeys.values()], budgetEntries, diagnostics };
+  return { dynamicEntries: [...dynamicKeys.values()], budgetEntries, contentEntries, diagnostics };
 }
 
 export function readInstructionGuidanceRegistry(

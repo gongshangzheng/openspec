@@ -2426,6 +2426,35 @@ export async function taskCommand(
       };
     };
     const nodes = (focusTask ? [focusTask] : roots).map((task) => buildNode(task, depth));
+    const visibleTaskCount = (function countNodes(entries: readonly Record<string, unknown>[]): number {
+      return entries.reduce(
+        (total, entry) => total + 1 + countNodes((entry.children as readonly Record<string, unknown>[] | undefined) ?? []),
+        0
+      );
+    })(nodes);
+    const countSubtreeTasks = (task: OrgTask): number =>
+      1 + (childrenByParent.get(task.id) ?? []).reduce(
+        (total, child) => total + countSubtreeTasks(child),
+        0
+      );
+    const totalTaskCount = focusTask ? countSubtreeTasks(focusTask) : result.tasks.length;
+    const hiddenTaskCount = Math.max(0, totalTaskCount - visibleTaskCount);
+    const truncation = hiddenTaskCount > 0 ? {
+      visibleTaskCount,
+      hiddenTaskCount,
+      totalTaskCount,
+      depth,
+      expandArgs: [
+        'task',
+        'tree',
+        ...(focusTask ? [requireOrgTaskHandle(focusTask, result.sourcePath)] : []),
+        '--depth',
+        String(depth + 1),
+        '--change',
+        change,
+        '--json',
+      ],
+    } : undefined;
     if (options.json) {
       console.log(
         JSON.stringify(
@@ -2434,6 +2463,7 @@ export async function taskCommand(
             depth,
             focus: focusTask ? requireOrgTaskHandle(focusTask, result.sourcePath) : null,
             nodes,
+            ...(truncation ? { truncation } : {}),
             ...(options.identityIds ? graphWarnings : {}),
             ...rootOutput,
           },
@@ -2451,7 +2481,7 @@ export async function taskCommand(
       for (const entry of entries) {
         const children = entry.children as ReadonlyArray<Record<string, unknown>> | undefined;
         const hidden = Math.max(0, Number(entry.childCount) - (children?.length ?? 0));
-        const hiddenSuffix = hidden > 0 ? ` (+${hidden} hidden)` : '';
+        const hiddenSuffix = hidden > 0 ? ` (+${hidden} hidden; rerun with --depth ${depth + 1})` : '';
         const idSuffix = typeof entry.id === 'string' ? ` id:${entry.id}` : '';
         console.log(
           `${'  '.repeat(level)}${String(entry.state)} ${String(entry.handle)} ${String(entry.shortId)} ${String(entry.title)}${hiddenSuffix}${idSuffix}`

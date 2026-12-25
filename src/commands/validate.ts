@@ -95,18 +95,22 @@ export class ValidateCommand {
   async execute(itemName: string | undefined, options: ExecuteOptions = {}): Promise<void> {
     const bulk = options.all || options.changes || options.specs;
     let findingsScope: BulkScope | undefined;
+    const directFindings = itemName !== undefined && options.report === 'findings';
     if (options.report !== undefined) {
       const message = options.report !== 'full' && options.report !== 'findings'
         ? `Unknown validation report '${options.report}'.`
-        : itemName !== undefined
-          ? 'A validation report cannot be combined with an item name.'
+        : itemName !== undefined && options.report !== 'findings'
+          ? 'Only --report findings can be combined with an item name.'
           : options.archived && bulk
             ? 'A validation report cannot combine archived and active scopes.'
-            : !options.archived && !bulk
+            : directFindings ? undefined
+              : !options.archived && !bulk
               ? 'A validation report requires an explicit bulk scope.'
               : undefined;
       if (message) {
-        const fix = 'Use --report full|findings with --all or --archived, without an item name. Do not combine archived and active scopes.';
+        const fix = itemName
+          ? 'Use --report findings with an item name, or --report full|findings with an explicit bulk scope.'
+          : 'Use --report full|findings with --all or --archived, without an item name. Do not combine archived and active scopes.';
         if (options.json) {
           console.log(JSON.stringify({ status: [{ severity: 'error', code: 'invalid_validation_report_request', message, fix }] }, null, 2));
         } else {
@@ -117,11 +121,13 @@ export class ValidateCommand {
         return;
       }
       if (options.report === 'findings') {
-        findingsScope = options.archived ? 'archived'
-          : options.domain === 'change' ? 'changes'
-            : options.domain === 'spec' ? 'specs'
-              : options.all || (options.changes && options.specs) ? 'all'
-                : options.changes ? 'changes' : 'specs';
+        if (!directFindings) {
+          findingsScope = options.archived ? 'archived'
+            : options.domain === 'change' ? 'changes'
+              : options.domain === 'spec' ? 'specs'
+                : options.all || (options.changes && options.specs) ? 'all'
+                  : options.changes ? 'changes' : 'specs';
+        }
       }
     }
     const root = await resolveRootForCommand(options, {
@@ -191,7 +197,7 @@ export class ValidateCommand {
 
     // Direct item validation with type detection or override
     const typeOverride = options.domain ?? this.normalizeType(options.type);
-    await this.validateDirectItem(root, itemName, { typeOverride, domain: options.domain, strict: !!options.strict, noCache: !!options.noCache, json: !!options.json });
+    await this.validateDirectItem(root, itemName, { typeOverride, domain: options.domain, strict: !!options.strict, noCache: !!options.noCache, json: !!options.json, findings: options.report === 'findings' });
   }
 
   private normalizeType(value?: string): ItemType | undefined {
@@ -274,7 +280,7 @@ export class ValidateCommand {
   private async validateDirectItem(
     root: ResolvedOpenSpecRoot,
     itemName: string,
-    opts: { typeOverride?: ItemType; domain?: ItemType; strict: boolean; noCache?: boolean; json: boolean }
+    opts: { typeOverride?: ItemType; domain?: ItemType; strict: boolean; noCache?: boolean; json: boolean; findings?: boolean }
   ): Promise<void> {
     const [changes, specs] = await Promise.all([this.listChangeIds(root), getConfiguredSpecIds(root.path)]);
     const isChange = changes.includes(itemName);
@@ -375,7 +381,7 @@ export class ValidateCommand {
     };
   }
 
-  private async validateByType(root: ResolvedOpenSpecRoot, type: ItemType, id: string, opts: { strict: boolean; noCache?: boolean; json: boolean }): Promise<void> {
+  private async validateByType(root: ResolvedOpenSpecRoot, type: ItemType, id: string, opts: { strict: boolean; noCache?: boolean; json: boolean; findings?: boolean }): Promise<void> {
     // `--type` skips the membership check above, so the name still has to be
     // guarded before it is joined onto a directory. `show` already rejects a
     // traversing id.
@@ -410,13 +416,13 @@ export class ValidateCommand {
       const start = Date.now();
       const nestedReport = await this.nestedChangeReport(root, id);
       if (nestedReport) {
-        this.printReport('change', id, nestedReport, Date.now() - start, opts.json, root);
+        this.printReport('change', id, nestedReport, Date.now() - start, opts.json, root, opts.findings);
         process.exitCode = 1;
         return;
       }
       const report = await this.validateChangeDir(validator, root, changeDir, !!opts.noCache);
       const durationMs = Date.now() - start;
-      this.printReport('change', id, report, durationMs, opts.json, root);
+      this.printReport('change', id, report, durationMs, opts.json, root, opts.findings);
       // Non-zero exit if invalid (keeps enriched output test semantics)
       process.exitCode = report.valid ? 0 : 1;
       return;
@@ -424,7 +430,7 @@ export class ValidateCommand {
     const start = Date.now();
     const report = await this.validateMainSpec(validator, root, id, mainSpecFormat(root.path));
     const durationMs = Date.now() - start;
-    this.printReport('spec', id, report, durationMs, opts.json, root);
+    this.printReport('spec', id, report, durationMs, opts.json, root, opts.findings);
     process.exitCode = report.valid ? 0 : 1;
   }
 
@@ -506,7 +512,32 @@ export class ValidateCommand {
     });
   }
 
-  private printReport(type: ItemType, id: string, report: { valid: boolean; issues: ValidationIssue[]; incremental?: IncrementalValidationStatus }, durationMs: number, json: boolean, root: ResolvedOpenSpecRoot): void {
+  private printReport(
+    type: ItemType,
+    id: string,
+    report: { valid: boolean; issues: ValidationIssue[]; incremental?: IncrementalValidationStatus },
+    durationMs: number,
+    json: boolean,
+    root: ResolvedOpenSpecRoot,
+    findings = false
+  ): void {
+    if (findings) {
+      const itemFindings = report.issues.length > 0 ? [{ type, id, issues: report.issues }] : [];
+      if (json) {
+        console.log(JSON.stringify({
+          report: { kind: 'validation-findings', version: '1.0', returnedItems: itemFindings.length, totalItems: 1 },
+          itemFindings,
+          summary: { items: 1, passed: report.valid ? 1 : 0, failed: report.valid ? 0 : 1 },
+        }, null, 2));
+        return;
+      }
+      console.error(`${type}/${id}`);
+      for (const issue of report.issues) {
+        const location = issue.line !== undefined ? `${issue.path}:${issue.line}` : issue.path;
+        console.error(`  [${issue.level}] ${location}: ${issue.message}`);
+      }
+      return;
+    }
     if (json) {
       const item: BulkItemResult = {
         id,
@@ -532,6 +563,13 @@ export class ValidateCommand {
       console.log(`${type === 'change' ? 'Change' : 'Specification'} '${id}' is valid`);
     } else {
       console.error(`${type === 'change' ? 'Change' : 'Specification'} '${id}' has issues`);
+      const firstIssue = report.issues.find(issue => issue.level === 'ERROR') ?? report.issues[0];
+      if (firstIssue) {
+        const location = firstIssue.line !== undefined ? `${firstIssue.path}:${firstIssue.line}` : firstIssue.path;
+        console.error(`${firstIssue.level} ${location}: ${firstIssue.message}`);
+      }
+      console.error(`Fix: run ${type} validation with --report findings for every file and line.`);
+      return;
     }
     for (const issue of report.issues) {
       const prefix = issue.level === 'ERROR' ? '✗' : issue.level === 'WARNING' ? '⚠' : 'ℹ';
