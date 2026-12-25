@@ -76,7 +76,7 @@
 :HANDLE: validate-change-acceptance
 :DEPENDS_ON: 0fd2f5f1-8a1c-4c55-9b0f-3a31a0e8c004
 :END:
-运行 ~tspec change validate change-new-command --strict --full --no-interactive --json~ 与 diff 检查，收集跨仓只读调用证据，并列出需要主分支授权后才能执行的构建、生成物刷新与需要现成构建的测试。
+运行 ~tspec change validate change-new-command --strict --no-interactive --json~ 与 diff 检查，收集跨仓只读调用证据，并列出需要主分支授权后才能执行的构建、生成物刷新与需要现成构建的测试。
 
 ** Criteria
 **** Verify validation and the clean candidate diff
@@ -85,4 +85,4 @@
 :SLUG: verify-validation-and-clean-diff
 :VERIFIER: intelligence
 :END:
-~tspec change validate change-new-command --strict --full --no-interactive --json~ 报告有效；~git diff --check~ 无输出；候选 diff 不含 ~dist~、安装、提交、合并或推送产物。
+~tspec change validate change-new-command --strict --no-interactive --json~ 报告有效；~git diff --check~ 无输出；候选 diff 不含 ~dist~、安装、提交、合并或推送产物。

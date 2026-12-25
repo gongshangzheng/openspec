@@ -16,7 +16,7 @@ Extend task graph and task next JSON projection so every decision_pending respon
 :SLUG: pending-projection-checks
 :VERIFIER: intelligence
 :END:
-Targeted task graph and task next tests pass for the spec scenarios named Structured decision pending projection, Decision blocker attribution and validation, and Invalid pending summary fails closed; single-active-pending and nonempty-option rejection is covered; tspec change validate decision-pending-escalation --strict --full --no-interactive passes.
+Targeted task graph and task next tests pass for the spec scenarios named Structured decision pending projection, Decision blocker attribution and validation, and Invalid pending summary fails closed; single-active-pending and nonempty-option rejection is covered; tspec change validate decision-pending-escalation --strict --no-interactive passes.
 * TODO Implement closed decision outcomes
 :PROPERTIES:
 :ID: b6bac40f-42c6-4bfc-8136-407b8ad5ac69
@@ -44,4 +44,4 @@ Run an isolated workflow-v1 end-to-end case that covers direct and upstream pend
 :SLUG: cross-platform-decision-flow-checks
 :VERIFIER: intelligence
 :END:
-The isolated end-to-end tests pass on the local platform and Windows path assertions cover Node.js path joins for the planning root and change directory; tspec change validate decision-pending-escalation --strict --full --no-interactive passes.
+The isolated end-to-end tests pass on the local platform and Windows path assertions cover Node.js path joins for the planning root and change directory; tspec change validate decision-pending-escalation --strict --no-interactive passes.

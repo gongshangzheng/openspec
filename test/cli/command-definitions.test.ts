@@ -111,6 +111,12 @@ describe('command definitions', () => {
     const create = renderedHelp(runtimeCommand(['task', 'create']));
     expect(create).toContain('Org');
     expect(create).toMatch(/--description <text>.*Org/u);
+
+    const changeNew = renderedHelp(runtimeCommand(['change', 'new']));
+    expect(changeNew).toContain('--description <org>');
+    expect(changeNew).toContain('--goal <org>');
+    const changeNewDeclaration = COMMAND_REGISTRY.commands.find((candidate) => candidate.path.join(' ') === 'change new');
+    expect(changeNewDeclaration?.options.map((option) => option.flags)).toEqual(expect.arrayContaining(['--description <org>', '--goal <org>']));
   });
 
   it('builds only declared command actions', () => {

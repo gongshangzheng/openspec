@@ -19,8 +19,8 @@ export function registerChangeCommand(program: Command, helpers: RegisterChangeC
   change
     .command('new <name>')
     .description('Print a clarification prompt or create a new change directory with --clarified')
-    .option('--description <text>', 'Description to add to README.md')
-    .option('--goal <text>', 'Optional goal metadata to store with the change')
+    .option('--description <org>', 'Org description to add to README.md')
+    .option('--goal <org>', 'Optional Org goal metadata to store with the change')
     .option('--schema <name>', `Workflow schema to use (default: ${DEFAULT_SCHEMA})`)
     .option('--artifacts <list>', 'Comma-separated artifact IDs (proposal,specs,design,tasks)')
     .option('--clarified', 'Confirm requirements are clarified and create the change directory (not an authorization bypass)')
