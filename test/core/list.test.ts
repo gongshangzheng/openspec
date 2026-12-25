@@ -14,8 +14,8 @@ describe('ListCommand', () => {
   beforeEach(async () => {
     // Create temp directory
     tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-list-test-'));
-    await fs.mkdir(path.join(tempDir, 'openspec'), { recursive: true });
-    await fs.writeFile(path.join(tempDir, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
+    await fs.mkdir(path.join(tempDir, 'tspec'), { recursive: true });
+    await fs.writeFile(path.join(tempDir, 'tspec', 'config.yaml'), 'schema: spec-driven\n');
 
     // Mock console.log to capture output
     originalLog = console.log;
@@ -35,7 +35,7 @@ describe('ListCommand', () => {
   });
 
   it('lists each change using its selected task file, without a Markdown fallback for Org', async () => {
-    const changes = path.join(tempDir, 'openspec', 'changes');
+    const changes = path.join(tempDir, 'tspec', 'changes');
     for (const name of ['org-change', 'org-empty', 'markdown-change']) {
       const dir = path.join(changes, name);
       await fs.mkdir(dir, { recursive: true });
@@ -43,7 +43,7 @@ describe('ListCommand', () => {
       await fs.writeFile(path.join(dir, 'tasks.md'), '- [x] Markdown task\n');
     }
     const orgText = [
-      '#+OPENSPEC_TASK_MODEL: leaf-v1',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '* DONE First',
       ':PROPERTIES:',
@@ -51,7 +51,7 @@ describe('ListCommand', () => {
       ':END:',
       '** Criteria',
       'Done',
-      '** Evidencess',
+      '** Evidences',
       '*** [PASS] 2026-12-03T00:00:00.000Z Verified',
       ':PROPERTIES:',
       ':ID: 3fcec847-f246-5c56-acab-d40f16e63f48',
@@ -60,6 +60,7 @@ describe('ListCommand', () => {
       `:CRITERIA_SHA256: ${computeCriteriaSha256('Done')}`,
       ':RECORDED_AT: 2026-12-03T00:00:00.000Z',
       ':END:',
+      'Verified output',
       '* TODO Second',
       ':PROPERTIES:',
       ':ID: 1.2',
@@ -69,7 +70,7 @@ describe('ListCommand', () => {
       await fs.writeFile(path.join(changes, name, 'tasks.org'), orgText);
     }
 
-    const output = await runCLI(['list', '--json', '--sort', 'name'], { cwd: tempDir });
+    const output = await runCLI(['change', 'list', '--json', '--sort', 'name'], { cwd: tempDir });
     expect(output.exitCode, output.stdout + output.stderr).toBe(0);
     expect(JSON.parse(output.stdout).changes).toMatchObject([
       { name: 'markdown-change', totalTasks: 1, completedTasks: 1, status: 'complete' },
@@ -80,7 +81,7 @@ describe('ListCommand', () => {
 
   describe('archive options', () => {
     async function writeChange(name: string, tasks = '- [x] Done\n- [ ] Pending\n'): Promise<string> {
-      const changeDir = path.join(tempDir, 'openspec', 'changes', name);
+      const changeDir = path.join(tempDir, 'tspec', 'changes', name);
       await fs.mkdir(changeDir, { recursive: true });
       await fs.writeFile(path.join(changeDir, 'tasks.md'), tasks);
       return changeDir;
@@ -90,7 +91,7 @@ describe('ListCommand', () => {
       await writeChange('active-change');
       await writeChange('archive/2026-01-01-old-change');
       await writeChange('archive/.hidden');
-      const archiveDir = path.join(tempDir, 'openspec', 'changes', 'archive');
+      const archiveDir = path.join(tempDir, 'tspec', 'changes', 'archive');
       await fs.writeFile(path.join(archiveDir, 'README.md'), 'Archive notes');
       await fs.symlink(
         path.join(archiveDir, '2026-01-01-old-change'),
@@ -151,7 +152,7 @@ describe('ListCommand', () => {
     });
 
     it.each(['archive', ''] as const)('rejects a malformed changes/%s path', async (entry) => {
-      const malformedPath = path.join(tempDir, 'openspec', 'changes', entry);
+      const malformedPath = path.join(tempDir, 'tspec', 'changes', entry);
       await fs.mkdir(path.dirname(malformedPath), { recursive: true });
       await fs.writeFile(malformedPath, 'not a directory');
 
@@ -167,11 +168,10 @@ describe('ListCommand', () => {
       expect(logOutput).toEqual([]);
     });
 
-    it.each([{ archived: true }, { all: true }])('rejects archive options in specs mode: %j', async (options) => {
-      await expect(new ListCommand().execute(tempDir, 'specs', options)).rejects.toThrow(
-        '--archived and --all can only be used when listing changes.'
-      );
-      expect(logOutput).toEqual([]);
+    it.each(['--archived', '--all'])('rejects %s on tspec spec list', async (flag) => {
+      const result = await runCLI(['spec', 'list', flag, '--json'], { cwd: tempDir });
+      expect(result.exitCode).not.toBe(0);
+      expect(result.stdout + result.stderr).toMatch(/unknown option/i);
     });
 
     it('preserves the exact default JSON shape and excludes archived changes', async () => {
@@ -197,7 +197,7 @@ describe('ListCommand', () => {
       await writeChange('archive/complete', '- [x] Done\n');
       await writeChange('archive/incomplete');
       await writeChange('archive/no-tasks', 'No checkboxes\n');
-      const root = { path: path.join(tempDir, 'openspec'), source: 'nearest' as const };
+      const root = { path: path.join(tempDir, 'tspec'), source: 'nearest' as const };
 
       await new ListCommand().execute(tempDir, 'changes', { archived: true, json: true, sort: 'name', root });
 
@@ -211,7 +211,7 @@ describe('ListCommand', () => {
     });
 
     it.each([{ archived: true }, { all: true }])('preserves root metadata in empty JSON: %j', async (options) => {
-      const root = { path: path.join(tempDir, 'openspec'), source: 'nearest' as const };
+      const root = { path: path.join(tempDir, 'tspec'), source: 'nearest' as const };
 
       await new ListCommand().execute(tempDir, 'changes', { ...options, json: true, root });
 
@@ -288,7 +288,7 @@ describe('ListCommand', () => {
     });
 
     it('resolves archived task progress using project-local schema metadata', async () => {
-      const schemaDir = path.join(tempDir, 'openspec', 'schemas', 'custom-tasks');
+      const schemaDir = path.join(tempDir, 'tspec', 'schemas', 'custom-tasks');
       await fs.mkdir(schemaDir, { recursive: true });
       await fs.writeFile(path.join(schemaDir, 'schema.yaml'), [
         'name: custom-tasks',
@@ -321,7 +321,7 @@ describe('ListCommand', () => {
   });
 
   describe('execute', () => {
-    it('should treat a missing openspec/changes directory as no active changes', async () => {
+    it('should treat a missing tspec/changes directory as no active changes', async () => {
       const listCommand = new ListCommand();
 
       await listCommand.execute(tempDir, 'changes');
@@ -330,7 +330,7 @@ describe('ListCommand', () => {
     });
 
     it('should handle empty changes directory', async () => {
-      const changesDir = path.join(tempDir, 'openspec', 'changes');
+      const changesDir = path.join(tempDir, 'tspec', 'changes');
       await fs.mkdir(changesDir, { recursive: true });
 
       const listCommand = new ListCommand();
@@ -339,9 +339,9 @@ describe('ListCommand', () => {
       expect(logOutput).toEqual(['No active changes found.']);
     });
 
-    it('should not report a malformed openspec/changes path as empty', async () => {
-      await fs.mkdir(path.join(tempDir, 'openspec'), { recursive: true });
-      await fs.writeFile(path.join(tempDir, 'openspec', 'changes'), 'not a directory\n');
+    it('should not report a malformed tspec/changes path as empty', async () => {
+      await fs.mkdir(path.join(tempDir, 'tspec'), { recursive: true });
+      await fs.writeFile(path.join(tempDir, 'tspec', 'changes'), 'not a directory\n');
 
       const listCommand = new ListCommand();
 
@@ -350,7 +350,7 @@ describe('ListCommand', () => {
     });
 
     it('should exclude archive directory', async () => {
-      const changesDir = path.join(tempDir, 'openspec', 'changes');
+      const changesDir = path.join(tempDir, 'tspec', 'changes');
       await fs.mkdir(path.join(changesDir, 'archive'), { recursive: true });
       await fs.mkdir(path.join(changesDir, 'my-change'), { recursive: true });
       
@@ -369,7 +369,7 @@ describe('ListCommand', () => {
     });
 
     it('should count tasks correctly', async () => {
-      const changesDir = path.join(tempDir, 'openspec', 'changes');
+      const changesDir = path.join(tempDir, 'tspec', 'changes');
       await fs.mkdir(path.join(changesDir, 'test-change'), { recursive: true });
       
       await fs.writeFile(
@@ -391,7 +391,7 @@ Regular text that should be ignored
     });
 
     it('should show complete status for fully completed changes', async () => {
-      const changesDir = path.join(tempDir, 'openspec', 'changes');
+      const changesDir = path.join(tempDir, 'tspec', 'changes');
       await fs.mkdir(path.join(changesDir, 'completed-change'), { recursive: true });
       
       await fs.writeFile(
@@ -406,7 +406,7 @@ Regular text that should be ignored
     });
 
     it('does not report a change with unfinished sub-tasks as complete (#1485)', async () => {
-      const changesDir = path.join(tempDir, 'openspec', 'changes');
+      const changesDir = path.join(tempDir, 'tspec', 'changes');
       await fs.mkdir(path.join(changesDir, 'nested-change'), { recursive: true });
 
       await fs.writeFile(
@@ -422,7 +422,7 @@ Regular text that should be ignored
     });
 
     it('does not report a change whose remaining work uses an unrecognised marker as complete (#1761)', async () => {
-      const changesDir = path.join(tempDir, 'openspec', 'changes');
+      const changesDir = path.join(tempDir, 'tspec', 'changes');
       await fs.mkdir(path.join(changesDir, 'deferred-change'), { recursive: true });
 
       await fs.writeFile(
@@ -438,7 +438,7 @@ Regular text that should be ignored
     });
 
     it('should handle changes without tasks.md', async () => {
-      const changesDir = path.join(tempDir, 'openspec', 'changes');
+      const changesDir = path.join(tempDir, 'tspec', 'changes');
       await fs.mkdir(path.join(changesDir, 'no-tasks'), { recursive: true });
 
       const listCommand = new ListCommand();
@@ -448,7 +448,7 @@ Regular text that should be ignored
     });
 
     it('should sort changes alphabetically when sort=name', async () => {
-      const changesDir = path.join(tempDir, 'openspec', 'changes');
+      const changesDir = path.join(tempDir, 'tspec', 'changes');
       await fs.mkdir(path.join(changesDir, 'zebra'), { recursive: true });
       await fs.mkdir(path.join(changesDir, 'alpha'), { recursive: true });
       await fs.mkdir(path.join(changesDir, 'middle'), { recursive: true });
@@ -466,7 +466,7 @@ Regular text that should be ignored
     });
 
     it('should handle multiple changes with various states', async () => {
-      const changesDir = path.join(tempDir, 'openspec', 'changes');
+      const changesDir = path.join(tempDir, 'tspec', 'changes');
       
       // Complete change
       await fs.mkdir(path.join(changesDir, 'completed'), { recursive: true });
@@ -496,7 +496,7 @@ Regular text that should be ignored
 
     describe('a namespace folder holding nested changes (#1846)', () => {
       async function seedNestedChange(): Promise<string> {
-        const changesDir = path.join(tempDir, 'openspec', 'changes');
+        const changesDir = path.join(tempDir, 'tspec', 'changes');
         await fs.mkdir(path.join(changesDir, 'mobile', 'refresh-token'), { recursive: true });
         await fs.writeFile(
           path.join(changesDir, 'mobile', 'refresh-token', 'tasks.md'),
@@ -527,7 +527,7 @@ Regular text that should be ignored
 
         const warning = logOutput.find(line => line.startsWith('Warning:'));
         expect(warning).toBeDefined();
-        expect(warning).toContain('openspec/changes/mobile/refresh-token/');
+        expect(warning).toContain('tspec/changes/mobile/refresh-token/');
         expect(warning).toContain('mobile-refresh-token');
       });
 
@@ -603,7 +603,7 @@ Regular text that should be ignored
       });
 
       it('omits warnings from --json when nothing is nested', async () => {
-        const changesDir = path.join(tempDir, 'openspec', 'changes');
+        const changesDir = path.join(tempDir, 'tspec', 'changes');
         await fs.mkdir(path.join(changesDir, 'add-auth'), { recursive: true });
 
         await new ListCommand().execute(tempDir, 'changes', { json: true });
@@ -618,7 +618,7 @@ Regular text that should be ignored
     // next to every file with unsaved edits. One such entry used to fail the
     // whole listing with ENOENT, so `list --json` reported zero changes.
     async function writeChange(name: string): Promise<string> {
-      const changeDir = path.join(tempDir, 'openspec', 'changes', name);
+      const changeDir = path.join(tempDir, 'tspec', 'changes', name);
       await fs.mkdir(changeDir, { recursive: true });
       await fs.writeFile(path.join(changeDir, 'tasks.md'), '- [x] Task 1\n- [ ] Task 2\n');
       return changeDir;
@@ -693,12 +693,12 @@ Regular text that should be ignored
 
     it.skipIf(process.platform === 'win32')('keeps list --json working end to end', async () => {
       const changeDir = await writeChange('cli-change');
-      await fs.mkdir(path.join(tempDir, 'openspec', 'specs'), { recursive: true });
+      await fs.mkdir(path.join(tempDir, 'tspec', 'specs'), { recursive: true });
       await fs.symlink('user@host.4242:1789000000', path.join(changeDir, '.#tasks.md'));
       const home = path.join(tempDir, 'home');
       await fs.mkdir(home, { recursive: true });
 
-      const result = await runCLI(['list', '--json'], {
+      const result = await runCLI(['change', 'list', '--json'], {
         cwd: tempDir,
         env: {
           HOME: home,
@@ -716,7 +716,7 @@ Regular text that should be ignored
 
   describe('per-change Org task parse isolation', () => {
     it('keeps list working when one Org change has a legacy/invalid tasks.org while single-change commands fail', async () => {
-      const changesDir = path.join(tempDir, 'openspec', 'changes');
+      const changesDir = path.join(tempDir, 'tspec', 'changes');
       const validDir = path.join(changesDir, 'alpha-valid-leaf');
       const legacyDir = path.join(changesDir, 'beta-legacy-org');
       await fs.mkdir(validDir, { recursive: true });
@@ -726,15 +726,16 @@ Regular text that should be ignored
       await fs.writeFile(
         path.join(validDir, 'tasks.org'),
         [
-          '#+OPENSPEC_TASK_MODEL: leaf-v1',
+          '#+TSPEC_TASK_MODEL: leaf-v1',
           '#+TODO: TODO DOING | DONE CANCELLED',
           '* DONE Verified Task',
           ':PROPERTIES:',
           ':ID: 1.1',
+          ':HANDLE: verified-task',
           ':END:',
           '** Criteria',
           'Done',
-          '** Evidencess',
+          '** Evidences',
           '*** [PASS] 2026-12-03T00:00:00.000Z Verified',
           ':PROPERTIES:',
           ':ID: f3353dfd-4290-5fae-9e49-bed6c9901ac1',
@@ -743,9 +744,11 @@ Regular text that should be ignored
           `:CRITERIA_SHA256: ${computeCriteriaSha256('Done')}`,
           ':RECORDED_AT: 2026-12-03T00:00:00.000Z',
           ':END:',
+          'Verified output',
           '* TODO Remaining Task',
           ':PROPERTIES:',
           ':ID: 1.2',
+          ':HANDLE: remaining-task',
           ':END:',
         ].join('\n')
       );
@@ -756,7 +759,7 @@ Regular text that should be ignored
         '* TODO Old format without task model directive\n'
       );
 
-      const listJson = await runCLI(['list', '--json', '--sort', 'name'], { cwd: tempDir });
+      const listJson = await runCLI(['change', 'list', '--json', '--sort', 'name'], { cwd: tempDir });
       expect(listJson.exitCode, listJson.stdout + listJson.stderr).toBe(0);
       const parsed = JSON.parse(listJson.stdout);
       expect(parsed.changes).toMatchObject([
@@ -768,7 +771,7 @@ Regular text that should be ignored
           status: 'invalid-tasks',
           invalidTasks: {
             path: expect.stringContaining(path.join('beta-legacy-org', 'tasks.org')),
-            message: expect.stringContaining('missing #+OPENSPEC_TASK_MODEL: leaf-v1 declaration'),
+            message: expect.stringContaining('missing #+TSPEC_TASK_MODEL: leaf-v1 declaration'),
           },
         },
       ]);
@@ -777,11 +780,11 @@ Regular text that should be ignored
           code: 'invalid_tasks_file',
           name: 'beta-legacy-org',
           path: expect.stringContaining(path.join('beta-legacy-org', 'tasks.org')),
-          message: expect.stringContaining('missing #+OPENSPEC_TASK_MODEL: leaf-v1 declaration'),
+          message: expect.stringContaining('missing #+TSPEC_TASK_MODEL: leaf-v1 declaration'),
         },
       ]);
 
-      const listText = await runCLI(['list', '--sort', 'name'], { cwd: tempDir });
+      const listText = await runCLI(['change', 'list', '--sort', 'name'], { cwd: tempDir });
       expect(listText.exitCode, listText.stdout + listText.stderr).toBe(0);
       expect(listText.stdout).toContain('alpha-valid-leaf');
       expect(listText.stdout).toContain('1/2 tasks');
@@ -789,15 +792,15 @@ Regular text that should be ignored
       expect(listText.stdout).toContain('invalid tasks');
       expect(listText.stdout).toContain('Warning: beta-legacy-org: invalid tasks file:');
       expect(listText.stdout).toContain(path.join('beta-legacy-org', 'tasks.org'));
-      expect(listText.stdout).toContain('missing #+OPENSPEC_TASK_MODEL: leaf-v1 declaration');
+      expect(listText.stdout).toContain('missing #+TSPEC_TASK_MODEL: leaf-v1 declaration');
 
-      const validTaskList = await runCLI(['task', 'list', '--change', 'alpha-valid-leaf', '--json'], {
+      const validTaskList = await runCLI(['task', 'tree', '--change', 'alpha-valid-leaf', '--json'], {
         cwd: tempDir,
       });
-      expect(validTaskList.exitCode).toBe(0);
+      expect(validTaskList.exitCode, validTaskList.stdout + validTaskList.stderr).toBe(0);
 
       for (const args of [
-        ['task', 'list', '--change', 'beta-legacy-org'],
+        ['task', 'tree', '--change', 'beta-legacy-org'],
         ['status', '--change', 'beta-legacy-org'],
         ['archive', 'beta-legacy-org', '-y', '--json'],
       ]) {
@@ -806,7 +809,7 @@ Regular text that should be ignored
         // JSON error output escapes Windows path separators; compare unescaped text.
         const combined = (res.stdout + res.stderr).replaceAll('\\\\', '\\');
         expect(combined).toContain(path.join('beta-legacy-org', 'tasks.org'));
-        expect(combined).toContain('missing #+OPENSPEC_TASK_MODEL: leaf-v1 declaration');
+        expect(combined).toContain('missing #+TSPEC_TASK_MODEL: leaf-v1 declaration');
       }
     }, 60_000);
   });
