@@ -107,6 +107,11 @@ describe('generic Instruction pages', () => {
     expect(root.exitCode).toBe(0);
     expect(JSON.parse(root.stdout)).toEqual({
       entries: [
+        {
+          key: 'clarify',
+          description: 'Confirm goal, scope, permissions, and acceptance criteria before creating a change.',
+          hasChildren: false,
+        },
         { key: 'role-contract', description: undefined, hasChildren: true },
         { key: 'task', description: undefined, hasChildren: true },
       ],
@@ -144,6 +149,25 @@ describe('generic Instruction pages', () => {
       content: 'Use `task dependency` for relationships only. Read the complete example separately with `tspec instructions task.dependency.example1 --content`.\n',
     });
     expect(content.stdout).not.toContain('Example-only body');
+  }, 60_000);
+
+  it('serves the clarify instruction page matching the change new --clarified contract', async () => {
+    const projectRoot = await createProject();
+    const description = await runCLI(['instructions', 'clarify', '--json'], { cwd: projectRoot });
+    const content = await runCLI(['instructions', 'clarify', '--content', '--json'], {
+      cwd: projectRoot,
+    });
+
+    expect(description.exitCode).toBe(0);
+    expect(JSON.parse(description.stdout)).toEqual({
+      key: 'clarify',
+      description: 'Confirm goal, scope, permissions, and acceptance criteria before creating a change.',
+    });
+    expect(content.exitCode).toBe(0);
+    const body = JSON.parse(content.stdout) as { key: string; content: string };
+    expect(body.key).toBe('clarify');
+    expect(body.content).toContain('--clarified');
+    expect(body.content).toContain('tspec change new');
   }, 60_000);
 
   it('rejects conflicting reader options', async () => {

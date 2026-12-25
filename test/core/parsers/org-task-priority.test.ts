@@ -6,6 +6,7 @@ import {
   OrgTaskPriorityError,
   assertDispatchPriorities,
   collectOrgTaskPriorityIssues,
+  compareOrgTaskPriorityOrder,
   getOrgTaskPriorityPropertyError,
   getOrgTaskPriorityRank,
   isOrgTaskPriority,
@@ -68,6 +69,29 @@ describe('org-task-priority vocabulary and rank', () => {
     expect(getOrgTaskPriorityPropertyError('high\rlow')).toBe(
       'must be a single-line value; line breaks are not allowed'
     );
+  });
+
+  it('compares tasks by priority rank, numeric position segments, and orgId', () => {
+    const items = [
+      { orgId: 'z', position: '1.2', priority: 'low' },
+      { orgId: 'b', position: '1.10', priority: 'high' },
+      { orgId: 'a', position: '1.2', priority: 'high' },
+      { orgId: 'm', position: '1.1' },
+      { orgId: 'n', position: '1.1', priority: 'normal' },
+    ];
+    expect([...items].sort(compareOrgTaskPriorityOrder).map((item) => item.orgId)).toEqual([
+      'a',
+      'b',
+      'm',
+      'n',
+      'z',
+    ]);
+    expect(() =>
+      compareOrgTaskPriorityOrder(
+        { orgId: 'a', position: '1', priority: 'urgent' },
+        { orgId: 'b', position: '2', priority: 'high' }
+      )
+    ).toThrow("Invalid priority 'urgent'; expected one of: high, normal, low");
   });
 });
 

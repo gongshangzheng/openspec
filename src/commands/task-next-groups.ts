@@ -18,6 +18,7 @@ import {
   type PendingDecisionSummary,
 } from '../core/org-task-graph.js';
 import { parseOrgTasksDocument, type OrgTasksDocument } from '../core/parsers/org-tasks.js';
+import { assertDispatchPriorities } from '../core/parsers/org-task-priority.js';
 import { resolveRootForCommand, toRootOutput } from '../core/root-selection.js';
 import { getAvailableChanges } from './workflow/shared.js';
 import { selectTaskNextCandidates } from './task-next-candidates.js';
@@ -118,6 +119,7 @@ export async function taskNextGroupsCommand(
     const doc = parseOrgTasksDocument(await fs.readFile(sourcePath, 'utf8'), sourcePath, {
       expectedTaskModel: metadata.task_model ?? DEFAULT_CHANGE_TASK_MODEL,
     });
+    assertDispatchPriorities(doc);
     const graph = projectOrgTaskGraph(doc);
     const runnable = selectRunnableOrgTasks(graph);
     const decisions = readChangeDecisions(changeDir);

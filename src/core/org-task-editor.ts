@@ -36,6 +36,7 @@ import {
 } from './parsers/org-tasks.js';
 import {
   ORG_TASK_PRIORITIES,
+  assertDispatchPriorities,
   isOrgTaskPriority,
   type OrgTaskPriority,
 } from './parsers/org-task-priority.js';
@@ -1988,7 +1989,7 @@ export const TASK_START_GUIDANCE = {
 };
 
 export const SPLIT_DISPATCH_GUIDANCE = {
-  message: 'Dispatch props cleared; re-declare --files/--resources/--driver.',
+  message: 'Dispatch props cleared; re-declare --files/--resources/--driver/--priority.',
 };
 
 function formatEntryBlockers(node: OrgTaskExecutionNode): string {
@@ -2075,6 +2076,7 @@ function applyStart(
 }
 
 function applyStartNext(doc: OrgTasksDocument) {
+  assertDispatchPriorities(doc);
   const execution = evaluateOrgTaskExecution(doc);
   const next = selectNextOrgTask(execution);
   if (next.state !== 'ready') {
@@ -2086,6 +2088,7 @@ function applyStartNext(doc: OrgTasksDocument) {
 
 
 function applyStartRunnable(doc: OrgTasksDocument) {
+  assertDispatchPriorities(doc);
   const execution = evaluateOrgTaskExecution(doc);
   const graph = projectOrgTaskGraph(doc, { execution });
   const runnable = selectRunnableOrgTasks(graph);

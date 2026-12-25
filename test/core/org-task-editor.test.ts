@@ -319,7 +319,7 @@ describe('org-task-editor', () => {
     });
     expect(children.nextContent).not.toMatch(/:(?:FILES|RESOURCES|DRIVER):/);
     expect(children.details.guidance).toEqual({
-      message: 'Dispatch props cleared; re-declare --files/--resources/--driver.',
+      message: 'Dispatch props cleared; re-declare --files/--resources/--driver/--priority.',
     });
     expect(readOrgTasks(children.nextContent, 'tasks.org')).toHaveLength(3);
 
@@ -331,7 +331,7 @@ describe('org-task-editor', () => {
     });
     expect(siblings.nextContent).not.toMatch(/:(?:FILES|RESOURCES|DRIVER):/);
     expect(siblings.details.guidance).toEqual({
-      message: 'Dispatch props cleared; re-declare --files/--resources/--driver.',
+      message: 'Dispatch props cleared; re-declare --files/--resources/--driver/--priority.',
     });
     expect(readOrgTasks(siblings.nextContent, 'tasks.org')).toHaveLength(2);
 
@@ -515,7 +515,7 @@ describe('org-task-editor', () => {
       parts,
     });
     expect(cleanChildren.details.guidance).toEqual({
-      message: 'Dispatch props cleared; re-declare --files/--resources/--driver.',
+      message: 'Dispatch props cleared; re-declare --files/--resources/--driver/--priority.',
     });
     expect(
       readOrgTasks(cleanChildren.nextContent, sourcePath).filter(
@@ -530,7 +530,7 @@ describe('org-task-editor', () => {
       parts,
     });
     expect(acceptanceChildren.details.guidance).toEqual({
-      message: 'Dispatch props cleared; re-declare --files/--resources/--driver.',
+      message: 'Dispatch props cleared; re-declare --files/--resources/--driver/--priority.',
     });
     expect(
       readOrgTasks(acceptanceChildren.nextContent, sourcePath).filter((task) => task.id !== 'priority-leaf')
@@ -543,13 +543,57 @@ describe('org-task-editor', () => {
       parts,
     });
     expect(siblings.details.guidance).toEqual({
-      message: 'Dispatch props cleared; re-declare --files/--resources/--driver.',
+      message: 'Dispatch props cleared; re-declare --files/--resources/--driver/--priority.',
     });
     expect(
       readOrgTasks(siblings.nextContent, sourcePath).filter(
         (task) => task.title === 'Part one' || task.title === 'Part two'
       )
     ).toEqual(expect.not.arrayContaining([expect.objectContaining({ priority: expect.anything() })]));
+  });
+
+  it('orders start-next and start-runnable by priority and rejects invalid :PRIORITY: before writing', async () => {
+    const source = [
+      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING | DONE CANCELLED',
+      '* TODO Low leaf',
+      ':PROPERTIES:',
+      ':ID: low-leaf',
+      ':PRIORITY: low',
+      ':END:',
+      '* TODO Plain leaf',
+      ':PROPERTIES:',
+      ':ID: plain-leaf',
+      ':END:',
+      '* TODO High leaf',
+      ':PROPERTIES:',
+      ':ID: high-leaf',
+      ':PRIORITY: high',
+      ':END:',
+      '',
+    ].join('\n');
+    const sourcePath = path.join(tempDir, 'priority-start.org');
+    await nodeFs.writeFile(sourcePath, source, 'utf-8');
+
+    const nextPlan = planOrgTaskMutation(source, sourcePath, { type: 'start-next' });
+    expect(nextPlan.details.orgId).toBe('high-leaf');
+
+    const runnablePlan = planOrgTaskMutation(source, sourcePath, { type: 'start-runnable' });
+    expect((runnablePlan.details.started as Array<{ orgId: string }>).map((item) => item.orgId)).toEqual([
+      'high-leaf',
+      'plain-leaf',
+      'low-leaf',
+    ]);
+
+    const invalidSource = source.replace(':PRIORITY: low', ':PRIORITY: urgent');
+    await nodeFs.writeFile(sourcePath, invalidSource, 'utf-8');
+    await expect(applyOrgTaskMutation(sourcePath, { type: 'start-next' })).rejects.toThrow(
+      /low-leaf.*expected one of: high, normal, low/
+    );
+    await expect(applyOrgTaskMutation(sourcePath, { type: 'start-runnable' })).rejects.toThrow(
+      /low-leaf.*expected one of: high, normal, low/
+    );
+    expect(await nodeFs.readFile(sourcePath, 'utf-8')).toBe(invalidSource);
   });
 
   it('edits title, description, criteria, dependencies, and custom sections while preserving DONE state and raw evidence', () => {

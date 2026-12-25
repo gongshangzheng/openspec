@@ -1619,4 +1619,57 @@ describe('selectNextOrgTask (leaf-only next selection)', () => {
       ])
     ).toEqual({ state: 'all_done' });
   });
+
+  it('selects the highest-priority unclosed leaf and keeps blocked selection semantics', () => {
+    const doc = parseOrgTasksDocument(
+      [
+        '#+TITLE: Tasks',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
+        '* TODO Plain leaf',
+        ':PROPERTIES:',
+        ':ID: plain-leaf',
+        ':END:',
+        '* TODO High leaf',
+        ':PROPERTIES:',
+        ':ID: high-leaf',
+        ':PRIORITY: high',
+        ':END:',
+        '',
+      ].join('\n'),
+      'tasks.org'
+    );
+    expect(selectNextOrgTask(evaluateOrgTaskExecution(doc))).toEqual({
+      state: 'ready',
+      taskId: '2',
+      position: '2',
+      orgId: 'high-leaf',
+      taskState: 'TODO',
+    });
+
+    const blockedHigh = parseOrgTasksDocument(
+      [
+        '#+TITLE: Tasks',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
+        '* TODO Plain leaf',
+        ':PROPERTIES:',
+        ':ID: plain-leaf',
+        ':END:',
+        '* TODO High blocked',
+        ':PROPERTIES:',
+        ':ID: high-blocked',
+        ':DEPENDS_ON: id:plain-leaf',
+        ':PRIORITY: high',
+        ':END:',
+        '',
+      ].join('\n'),
+      'tasks.org'
+    );
+    expect(selectNextOrgTask(evaluateOrgTaskExecution(blockedHigh))).toMatchObject({
+      state: 'blocked',
+      orgId: 'high-blocked',
+      incomplete: ['1 (id:plain-leaf)'],
+    });
+  });
 });

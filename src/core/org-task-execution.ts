@@ -25,6 +25,7 @@ import {
   type OrgTasksDocument,
   type OrgWorkflowNodeKind,
 } from './parsers/org-tasks.js';
+import { compareOrgTaskPriorityOrder } from './parsers/org-task-priority.js';
 
 export type OrgTaskExecutionRole = 'leaf' | 'parent';
 
@@ -151,6 +152,7 @@ export interface OrgTaskExecutionNode {
   state: OrgTaskState;
   materializedState: OrgTaskState;
   role: OrgTaskExecutionRole;
+  priority?: string;
   kind?: OrgWorkflowNodeKind;
   joinMode?: OrgJoinMode;
   decisionContext?: OrgTaskDecisionContext;
@@ -771,6 +773,7 @@ export function evaluateOrgTaskExecution(doc: OrgTasksDocument): OrgTaskExecutio
       state: task.state,
       materializedState,
       role,
+      ...(task.priority !== undefined ? { priority: task.priority } : {}),
       ...(isWorkflowV1 && task.kind !== undefined ? { kind: task.kind } : {}),
       ...(isWorkflowV1 && task.joinMode !== undefined ? { joinMode: task.joinMode } : {}),
       ...(isWorkflowV1 && task.kind === 'decision'
@@ -808,12 +811,14 @@ export interface OrgTaskExecutionNextInput {
   nodes: ReadonlyArray<
     Pick<OrgTaskExecutionNode, 'taskId' | 'position' | 'state' | 'role' | 'entry'> & {
       kind?: OrgWorkflowNodeKind;
+      priority?: string;
     }
   >;
   byId: ReadonlyMap<
     string,
     Pick<OrgTaskExecutionNode, 'taskId' | 'position' | 'state' | 'role' | 'entry'> & {
       kind?: OrgWorkflowNodeKind;
+      priority?: string;
     }
   >;
   diagnostics: readonly OrgTaskExecutionDiagnostic[];
@@ -822,10 +827,17 @@ export interface OrgTaskExecutionNextInput {
 export function selectNextOrgTask(graph: OrgTaskExecutionNextInput): OrgTaskNext {
   if (graph.nodes.length === 0) return { state: 'empty' };
 
-  const candidate = graph.nodes.find(
-    (node) =>
-      node.role === 'leaf' && node.state !== 'DONE' && node.state !== 'CANCELLED'
-  );
+  const candidate = graph.nodes
+    .filter(
+      (node) =>
+        node.role === 'leaf' && node.state !== 'DONE' && node.state !== 'CANCELLED'
+    )
+    .sort((left, right) =>
+      compareOrgTaskPriorityOrder(
+        { priority: left.priority, position: left.position, orgId: left.taskId },
+        { priority: right.priority, position: right.position, orgId: right.taskId }
+      )
+    )[0];
 
   if (!candidate) return { state: 'all_done' };
 

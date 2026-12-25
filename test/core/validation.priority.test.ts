@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Validator } from '../../src/core/validation/validator.js';
 import { METADATA_FILENAME } from '../../src/utils/change-metadata.js';
+import { runCLI } from '../helpers/run-cli.js';
 
 describe('priority validation diagnostics', () => {
   let rootDir: string;
@@ -164,5 +165,39 @@ describe('priority validation diagnostics', () => {
         )
       ).toEqual([]);
     }
+  });
+
+  it('emits structured ERROR diagnostics instead of crashing validate_error for invalid :PRIORITY: via CLI', async () => {
+    await fs.writeFile(
+      path.join(changeDir, 'tasks.org'),
+      [
+        '#+TITLE: Tasks',
+        '#+TSPEC_TASK_MODEL: leaf-v1',
+        '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
+        '* TODO Bad leaf',
+        ':PROPERTIES:',
+        ':ID: bad-leaf',
+        ':HANDLE: bad-leaf',
+        ':PRIORITY: urgent',
+        ':END:',
+        '',
+      ].join('\n'),
+      'utf-8'
+    );
+
+    const result = await runCLI(['change', 'validate', 'demo-priority', '--json'], { cwd: rootDir });
+    expect(result.exitCode).not.toBe(0);
+    expect(result.stdout).not.toContain('validate_error');
+    const payload = JSON.parse(result.stdout) as {
+      items: Array<{ valid: boolean; issues: Array<{ level: string; path: string; line?: number; message: string }> }>;
+    };
+    expect(payload.items[0].valid).toBe(false);
+    expect(payload.items[0].issues).toContainEqual({
+      level: 'ERROR',
+      path: 'tasks.org',
+      line: 8,
+      message:
+        "Invalid :PRIORITY: value 'urgent' on task bad-leaf at '1' (tasks.org:8); expected one of: high, normal, low",
+    });
   });
 });

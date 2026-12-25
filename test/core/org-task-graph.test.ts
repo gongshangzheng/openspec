@@ -1624,4 +1624,65 @@ describe('org-task-graph Mermaid export', () => {
     ];
     expect(dependencyNames.filter((name) => /mermaid|puppeteer|playwright|viz/iu.test(name))).toEqual([]);
   });
+
+  it('orders runnable startable/resumable and packs waves by priority while keeping blocked in document order', () => {
+    const source = [
+      '#+TITLE: Tasks',
+      '#+TSPEC_TASK_MODEL: leaf-v1',
+      '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
+      '* TODO Low leaf',
+      ':PROPERTIES:',
+      ':ID: low-leaf',
+      ':FILES: src/a.ts',
+      ':PRIORITY: low',
+      ':END:',
+      '* DOING Plain doing',
+      ':PROPERTIES:',
+      ':ID: plain-doing',
+      ':FILES: src/b.ts',
+      ':END:',
+      '* TODO High conflict',
+      ':PROPERTIES:',
+      ':ID: high-conflict',
+      ':FILES: src/a.ts',
+      ':PRIORITY: high',
+      ':END:',
+      '* TODO High blocked',
+      ':PROPERTIES:',
+      ':ID: high-blocked',
+      ':DEPENDS_ON: id:low-leaf',
+      ':PRIORITY: high',
+      ':END:',
+      '* TODO Plain blocked',
+      ':PROPERTIES:',
+      ':ID: plain-blocked',
+      ':DEPENDS_ON: id:low-leaf',
+      ':END:',
+      '* DOING High doing',
+      ':PROPERTIES:',
+      ':ID: high-doing',
+      ':FILES: src/c.ts',
+      ':PRIORITY: high',
+      ':END:',
+      '',
+    ].join('\n');
+    const graph = buildOrgTaskGraphFromContent(source, 'tasks.org');
+    const runnable = selectRunnableOrgTasks(graph);
+
+    expect(runnable.startable.map((item) => ({ id: item.orgId, priority: item.priority }))).toEqual([
+      { id: 'high-conflict', priority: 'high' },
+      { id: 'low-leaf', priority: 'low' },
+    ]);
+    expect(runnable.resumable.map((item) => ({ id: item.orgId, priority: item.priority }))).toEqual([
+      { id: 'high-doing', priority: 'high' },
+      { id: 'plain-doing', priority: undefined },
+    ]);
+    expect(runnable.blocked.map((item) => item.orgId)).toEqual(['high-blocked', 'plain-blocked']);
+
+    const waves = groupOrgTaskWaves(runnable);
+    expect(waves.map((wave) => wave.tasks.map((task) => task.orgId))).toEqual([
+      ['high-conflict', 'high-doing', 'plain-doing'],
+      ['low-leaf'],
+    ]);
+  });
 });

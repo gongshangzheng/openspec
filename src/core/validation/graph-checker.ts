@@ -17,6 +17,7 @@ import {
   OrgTaskParseError,
   parseOrgTasksDocument,
 } from '../parsers/org-tasks.js';
+import { collectOrgTaskPriorityIssues } from '../parsers/org-task-priority.js';
 import type { ValidationIssue, ValidationReport } from './types.js';
 
 export interface CheckOrgTaskGraphOptions {
@@ -412,6 +413,9 @@ export function checkOrgTaskGraph(
     sourcePath: filePath,
     sourceSha256: computeOrgTaskSourceSha256(content),
   });
+  if (collectOrgTaskPriorityIssues(doc).length > 0) {
+    return buildReport(issues, strict, []);
+  }
   const runnable = selectRunnableOrgTasks(projected);
   const waves = groupOrgTaskWaves(runnable, { platform });
 

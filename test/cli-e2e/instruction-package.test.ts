@@ -92,6 +92,11 @@ describe('packaged built-in Instruction pages', () => {
     const root = await runPackageCLI(['instructions', '--list', '--json']);
     expect(root.exitCode, `stderr: ${root.stderr}\nstdout: ${root.stdout}`).toBe(0);
     expect(JSON.parse(root.stdout).entries).toEqual([
+      {
+        key: 'clarify',
+        description: 'Confirm goal, scope, permissions, and acceptance criteria before creating a change.',
+        hasChildren: false,
+      },
       { key: 'role-contract', description: undefined, hasChildren: true },
       { key: 'task', description: undefined, hasChildren: true },
     ]);

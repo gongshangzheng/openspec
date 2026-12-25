@@ -46,6 +46,36 @@ export function getOrgTaskPriorityRank(priority: string | undefined): number {
   return ORG_TASK_PRIORITY_RANKS[priority];
 }
 
+function positionParts(position: string): number[] | undefined {
+  const parts = position.split('.');
+  if (parts.length === 0 || parts.some((part) => !/^\d+$/u.test(part))) return undefined;
+  return parts.map((part) => Number(part));
+}
+
+export function compareOrgTaskPriorityOrder(
+  left: { priority?: string; position: string; orgId: string },
+  right: { priority?: string; position: string; orgId: string }
+): number {
+  const rankDiff = getOrgTaskPriorityRank(left.priority) - getOrgTaskPriorityRank(right.priority);
+  if (rankDiff !== 0) return rankDiff;
+  const leftParts = positionParts(left.position);
+  const rightParts = positionParts(right.position);
+  if (leftParts && rightParts) {
+    const length = Math.min(leftParts.length, rightParts.length);
+    for (let index = 0; index < length; index += 1) {
+      if (leftParts[index] !== rightParts[index]) return leftParts[index] - rightParts[index];
+    }
+    if (leftParts.length !== rightParts.length) return leftParts.length - rightParts.length;
+  } else if (leftParts) {
+    return -1;
+  } else if (rightParts) {
+    return 1;
+  } else if (left.position !== right.position) {
+    return left.position < right.position ? -1 : 1;
+  }
+  return left.orgId < right.orgId ? -1 : left.orgId > right.orgId ? 1 : 0;
+}
+
 export function getOrgTaskPriorityPropertyError(value: string): string | undefined {
   if (value === '') return 'must not be empty';
   if (/[\r\n]/.test(value)) return 'must be a single-line value; line breaks are not allowed';

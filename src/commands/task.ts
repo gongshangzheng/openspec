@@ -37,6 +37,7 @@ import { resolveArtifactOutputPath, resolveSchema } from '../core/artifact-graph
 import { OrgDocument } from '../core/parsers/org-structure.js';
 import {
   ORG_TASK_PRIORITIES,
+  assertDispatchPriorities,
   isOrgTaskPriority,
 } from '../core/parsers/org-task-priority.js';
 import {
@@ -2169,6 +2170,7 @@ export async function taskCommand(
       if (!options.runnable) {
         const raw = await fs.readFile(context.sourcePath, 'utf-8');
         const doc = parseOrgTasksDocument(raw, context.sourcePath, { expectedTaskModel: taskModel });
+        assertDispatchPriorities(doc);
         const next = selectNextOrgTask(evaluateOrgTaskExecution(doc));
         if (next.state === 'ready' && next.orgId) {
           const target = doc.tasks.find((entry) => entry.task.id === next.orgId)?.task;
@@ -2197,6 +2199,7 @@ export async function taskCommand(
       mode: 'readonly',
     });
     if (loaded.missing) throw new Error(`Missing Org tasks file: ${loaded.sourcePath}`);
+    assertDispatchPriorities(loaded.doc);
     const rootOutput = options.json ? { root: toRootOutput(context.root) } : {};
     const graphWarnings = loaded.persistenceWarning
       ? { warnings: [loaded.persistenceWarning] }

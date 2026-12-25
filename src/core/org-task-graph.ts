@@ -42,6 +42,7 @@ import {
   type OrgTaskState,
   type OrgTasksDocument,
 } from './parsers/org-tasks.js';
+import { compareOrgTaskPriorityOrder } from './parsers/org-task-priority.js';
 
 export interface OrgTaskGraphOwnershipEdge {
   parentId: string;
@@ -84,6 +85,7 @@ export interface OrgTaskGraphNode {
   files?: string[];
   resources?: string[];
   driver?: string;
+  priority?: string;
   kind?: 'task' | 'decision' | 'gate' | 'join';
   joinMode?: 'all' | 'best_of_n';
   decisionContext?: OrgTaskDecisionContext;
@@ -215,6 +217,7 @@ function projectNode(
       ? { resources: [...structure.task.resources] }
       : {}),
     ...(structure.task.driver !== undefined ? { driver: structure.task.driver } : {}),
+    ...(structure.task.priority !== undefined ? { priority: structure.task.priority } : {}),
     ...(doc.taskModel === 'workflow-v1' && structure.task.kind !== undefined ? { kind: structure.task.kind } : {}),
     ...(doc.taskModel === 'workflow-v1' && structure.task.joinMode !== undefined ? { joinMode: structure.task.joinMode } : {}),
     ...(doc.taskModel === 'workflow-v1' && structure.task.kind === 'decision'
@@ -483,6 +486,7 @@ export interface OrgTaskRunnableCandidate {
   files?: string[];
   resources?: string[];
   driver?: string;
+  priority?: string;
   kind?: OrgTaskGraphNode['kind'];
   dependencies?: string[];
   dependencyIds?: string[];
@@ -529,6 +533,7 @@ function toRunnableCandidate(node: OrgTaskGraphNode): OrgTaskRunnableCandidate {
     ...(node.files !== undefined ? { files: [...node.files] } : {}),
     ...(node.resources !== undefined ? { resources: [...node.resources] } : {}),
     ...(node.driver !== undefined ? { driver: node.driver } : {}),
+    ...(node.priority !== undefined ? { priority: node.priority } : {}),
     ...(node.kind !== undefined ? { kind: node.kind, dependencies: node.dependencies } : {}),
     dependencyIds: [...node.entry.effectiveDependencies],
   };
@@ -678,39 +683,6 @@ interface OrgTaskWaveClaims {
   resources: string[];
 }
 
-function positionParts(position: string): number[] | undefined {
-  const parts = position.split('.');
-  if (parts.length === 0 || parts.some((part) => !/^\d+$/u.test(part))) return undefined;
-  return parts.map((part) => Number(part));
-}
-
-/**
- * Document order for wave packing: numeric position segments compare before the
- * lexical spelling, and the stable org ID breaks any remaining tie so one input
- * always yields one ordering.
- */
-function compareOrgTaskWaveOrder(
-  left: OrgTaskRunnableCandidate,
-  right: OrgTaskRunnableCandidate
-): number {
-  const leftParts = positionParts(left.position);
-  const rightParts = positionParts(right.position);
-  if (leftParts && rightParts) {
-    const length = Math.min(leftParts.length, rightParts.length);
-    for (let index = 0; index < length; index += 1) {
-      if (leftParts[index] !== rightParts[index]) return leftParts[index] - rightParts[index];
-    }
-    if (leftParts.length !== rightParts.length) return leftParts.length - rightParts.length;
-  } else if (leftParts) {
-    return -1;
-  } else if (rightParts) {
-    return 1;
-  } else if (left.position !== right.position) {
-    return left.position < right.position ? -1 : 1;
-  }
-  return left.orgId < right.orgId ? -1 : left.orgId > right.orgId ? 1 : 0;
-}
-
 /** A leading `!` marks a picomatch exclusion, so it never claims ownership itself. */
 function splitOrgTaskWaveFilePattern(declared: string): { pattern: string; excluded: boolean } {
   let bangs = 0;
@@ -769,16 +741,17 @@ function orgTaskWaveClaimsConflict(
 /**
  * Groups the startable and resumable candidates of one `--runnable` snapshot into
  * ordered mutex waves by greedy first-fit on the current wave: candidates are visited
- * in document order, join the current wave only when every declared write scope and
- * exclusive resource proves disjoint, and otherwise open the next wave. Nothing is
- * written to the change directory or task graph cache, and no task state changes.
+ * in priority, numeric position, and stable org ID order, join the current wave only
+ * when every declared write scope and exclusive resource proves disjoint, and otherwise
+ * open the next wave. Nothing is written to the change directory or task graph cache,
+ * and no task state changes.
  */
 export function groupOrgTaskWaves(
   runnable: OrgTaskRunnableResult,
   options: GroupOrgTaskWavesOptions = {}
 ): OrgTaskWave[] {
   const platform = options.platform ?? process.platform;
-  const ordered = [...runnable.startable, ...runnable.resumable].sort(compareOrgTaskWaveOrder);
+  const ordered = [...runnable.startable, ...runnable.resumable].sort(compareOrgTaskPriorityOrder);
   const packed: { index: number; tasks: OrgTaskRunnableCandidate[]; claims: OrgTaskWaveClaims[] }[] = [];
   for (const task of ordered) {
     const claims = buildOrgTaskWaveClaims(task, platform);
@@ -834,6 +807,9 @@ export function selectRunnableOrgTasks(graph: OrgTaskGraph): OrgTaskRunnableResu
       blocked.push(buildBlockedCandidate(node, byId, graph.diagnostics));
     }
   }
+
+  startable.sort(compareOrgTaskPriorityOrder);
+  resumable.sort(compareOrgTaskPriorityOrder);
 
   const state: OrgTaskRunnableResult['state'] =
     startable.length > 0 || resumable.length > 0
