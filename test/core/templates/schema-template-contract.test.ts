@@ -79,6 +79,25 @@ describe('built-in schema and template contract', () => {
       expect(designDoc.section(heading), `design.org is missing "${heading}"`).toBeDefined();
     }
     expect(designDoc.section('Technical Trade-offs')).toBeUndefined();
+    expect(designDoc.section('方案')).toBeUndefined();
+
+    const exampleDesign = new OrgDocument(
+      fs.readFileSync(
+        path.join(
+          REPO_ROOT,
+          'tspec',
+          'changes',
+          'spec-review-instruction-examples',
+          'samples',
+          'staging-release-authorization',
+          'design.org'
+        ),
+        'utf-8'
+      )
+    );
+    expect(exampleDesign.section('Approach')).toBeDefined();
+    expect(exampleDesign.section('方案')).toBeUndefined();
+    expect(exampleDesign.section('Technical Trade-offs')).toBeUndefined();
 
     const fsmTemplate = templates.get('fsm');
     expect(fsmTemplate).toBeDefined();

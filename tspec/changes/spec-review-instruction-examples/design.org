@@ -7,8 +7,8 @@
 * Architecture & Module Breakdown
 
 - Instruction 层：普通 ~instructions specs~ 只返回描述，~instructions specs --content~ 给差量语法和审阅入口；~instructions specs.review --content~ 展开 Proposal 必填章节、Design ~Approach~、Spec Constraint、授权抽屉与 Criterion 写法。
-- 模板层：Design 模板用 ~Approach~ 替换 ~方案~，保留 Context、架构、风险和边界；模板注释说明状态机放 ~fsms/~。
-- 样例层：~samples/staging-release-authorization/~ 提供同一主线下的元数据、Proposal、Design、Spec、FSM 和 Task。~Criteria~ 与 ~Evidences~ 是 Task 的平级子标题，各自容纳两个直接以业务名称命名的条目。结构以 ~task-criterion-evidence~ 为准。样例只作审阅和实现参考。
+- 模板层：Design 模板的 ~Approach~ 章节承载选定方案、备选方案和取舍，保留 Context、架构、风险和边界；模板注释说明状态机放 ~fsms/~。
+- 样例层：~samples/staging-release-authorization/~ 提供同一主线下的元数据、Proposal、Design、Spec、FSM 和 Task。~Criteria~ 与 ~Evidences~ 是 Task 的平级子标题，各自容纳两个直接以业务名称命名的条目。结构以 ~task-criterion-evidence~ 为准。样例的 ~requirement_refs~ 必须引用规划根已确认需求，不得复用 Task 或 Spec 节点身份；样例只作审阅和实现参考。
 - 235 边界：命令发现、键名查询和 Help 层级由 tspec 235 拥有；本包只声明短入口与按需展开的行为结果。
 
 * Approach
@@ -16,7 +16,7 @@
 ~instructions specs.review --content~ 使用以下对照。Requirement 规定行为，Constraint 限定边界，Scenario 用具体条件和可观察结果说明行为是否符合要求。Task 下的 Criterion 说明如何核验结果。FSM 描述一个有独立生命周期的实体，定义状态、事件、守卫、效果和拒绝；同一转换可由多个场景覆盖，场景也可以跨实体或验证状态不变。
 
 - Scenario：下游申请写入，上游正忙。上游的任务队列新增一条 ~follow-up~，原任务继续，申请仍待批。此时收到的直属代理数量变化通过 ~steer~ 交付，不改变申请状态。
-- FSM：参照 Torcho 的 ~fsms/write-scope-request.mmd~。仅当审批人有权且写域检查通过时，批准才使申请从 ~Pending~ 进入 ~Applying~；普通批准遇到冲突时保留 ~Pending~。排队与消息送达均不构成批准。
+- FSM：参照 Torcho 的 ~fsms/write-scope-request.mmd~。Design 只记录申请在批准、未知和拒绝三类结论下的生命周期边界，状态、事件、守卫与效果由该 FSM 文件承载。排队与消息送达均不构成批准。
 - Criterion：对比申请状态与宿主实际收到的投递类型、轮次和次数，核对提交重放没有重复交付。无需为每个 Scenario 建立 FSM。
 
 选择集中样例而不是让每个模板内嵌长例子：普通作者不会被长文本淹没，审阅者可以在一处核对完整链条。备选方案是把示例拆散到各 artifact 指令，便于就近查看，但会重复授权字段和 Criterion 例子，最新决策要求统一承接位置。

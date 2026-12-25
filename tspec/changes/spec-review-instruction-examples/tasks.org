@@ -9,13 +9,13 @@
 :END:
 更新 Design 模板、Instruction 与引用为 ~Approach~，保留 Context、架构、风险和状态机引用边界。
 ** Criteria
-*** 方案章节命名一致性
+*** Approach 章节命名一致性
 :PROPERTIES:
 :ID: 6c5c6680-230f-5b9b-9412-d8635ff202eb
 :SLUG: entry
 :VERIFIER: intelligence
 :END:
-覆盖 Scenario: Approach 与模板引用一致、Scenario: 状态机不在 Design 复制；模板与安装版指令检查不再出现旧方案标题。
+覆盖 Scenario: Approach 与模板引用一致、Scenario: 状态机不在 Design 复制；模板与安装版指令检查只出现 ~Approach~，不出现旧 ~方案~ 标题或 ~Technical Trade-offs~。
 * TODO 分层 Spec 审阅指引
 :PROPERTIES:
 :ID: 377165a2-6a32-423a-ac13-393351f81b02
@@ -42,7 +42,7 @@
 :ID: bbccb7a7-99d5-410d-b00e-1b90ae35f3b7
 :DEPENDS_ON: 377165a2-6a32-423a-ac13-393351f81b02
 :END:
-维护 ~samples/staging-release-authorization/~，用工具生成身份和 slug，保持授权字段引用唯一权威契约。
+维护 ~samples/staging-release-authorization/~，用工具生成身份和 slug，保持授权字段引用唯一权威契约；将 ~requirement_refs~ 改为规划根已确认需求，不复用 Task 或 Spec 节点身份。
 ** Criteria
 *** 暂存发布样例的完整性
 :PROPERTIES:
@@ -50,4 +50,4 @@
 :SLUG: entry-4
 :VERIFIER: intelligence
 :END:
-覆盖 Scenario: 暂存发布示例完整可读、Scenario: 报告链接不构成验收门禁；主代理审阅确认样例不重定义授权字段。
+覆盖 Scenario: 暂存发布示例完整可读、Scenario: 报告链接不构成验收门禁；确认样例不重定义授权字段，且 ~requirement_refs~ 引用规划根需求而非 Task 或 Spec 节点身份。

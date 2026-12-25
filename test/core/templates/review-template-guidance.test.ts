@@ -142,6 +142,7 @@ describe('spec-driven-org human review template guidance', () => {
       getOpsxVerifyCommandTemplate().content,
     ];
     for (const text of guidanceSurfaces) {
+      expect(text).not.toContain('方案');
       expect(text).not.toContain('Technical Trade-offs');
       expect(text).not.toMatch(/technical trade-offs/i);
       expect(text).toContain('torcho-core');
@@ -236,6 +237,8 @@ describe('spec-driven-org human review template guidance', () => {
       );
       expect(instructions.exitCode, instructions.stdout + instructions.stderr).toBe(0);
       expect(JSON.parse(instructions.stdout).detail.value).toContain('~Approach~');
+      expect(JSON.parse(instructions.stdout).detail.value).not.toContain('方案');
+      expect(JSON.parse(instructions.stdout).detail.value).not.toContain('Technical Trade-offs');
     });
 
     it('passes strict validation and preserves all four review items through sync when review_contract is enabled', async () => {

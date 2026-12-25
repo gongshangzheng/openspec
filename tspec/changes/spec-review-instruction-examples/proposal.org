@@ -2,7 +2,7 @@
 
 * Why
 
-Design 的方案章节仍使用中文通用名，而最新决策要求模板、Instruction 与引用统一使用 ~Approach~。现有文档没有一份同时展示审阅 Proposal、Design、Spec、FSM、Task 与 Criterion 的完整样例，作者容易把审阅字段、授权需求和验收材料混在一起。
+Design 此前用中文通用名承载选定方案与取舍，而最新决策要求模板、Instruction 与引用统一使用 ~Approach~。现有文档没有一份同时展示审阅 Proposal、Design、Spec、FSM、Task 与 Criterion 的完整样例，作者容易把审阅字段、授权需求和验收材料混在一起。
 
 * What Changes
 

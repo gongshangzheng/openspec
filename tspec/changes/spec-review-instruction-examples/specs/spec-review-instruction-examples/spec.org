@@ -6,7 +6,7 @@
 
 * ADDED Requirements
 
-** Requirement: Design 方案章节统一为 Approach
+** Requirement: Design 的 Approach 章节统一命名
 
 Design 模板、Instruction、生成指引和跨文档引用 SHALL 使用 ~Approach~ 作为承载选定方案、备选方案和取舍的唯一章节名，SHALL NOT 保留 ~方案~ 或旧技术权衡标题作为兼容入口。~Context~、~Architecture & Module Breakdown~、~Approach~ 与 ~Risks & Boundaries~ SHALL 保留。状态机 SHALL 存放在独立 FSM 文件中，Design 只引用其路径和关键边界。
 
@@ -40,7 +40,7 @@ Design 模板、Instruction、生成指引和跨文档引用 SHALL 使用 ~Appro
 
 ** Requirement: 完整审阅示例保持单一主线
 
-~samples/staging-release-authorization/~ SHALL 提供同一暂存发布主线下的 ~.openspec.yaml~、Proposal、Design、Spec、FSM、Task、Criterion 和 Evidence 样稿。元数据 SHALL 展示 ~review_contract: true~ 和与已确认需求匹配的 ~requirement_refs~。示例中的身份和 slug SHALL 使用工具生成值；正文 SHALL NOT 让模型自编 UUID。示例 SHALL 沿用 ~human-decision-authorization-contract~ 的审阅与授权字段，SHALL NOT 重定义这些字段。
+~samples/staging-release-authorization/~ SHALL 提供同一暂存发布主线下的 ~.openspec.yaml~、Proposal、Design、Spec、FSM、Task、Criterion 和 Evidence 样稿。元数据 SHALL 展示 ~review_contract: true~ 和与已确认需求匹配的 ~requirement_refs~，其 ~id~ SHALL 指向规划根 ~tspec/requirements/requirements.org~ 中的需求，SHALL NOT 复用 Task 或 Spec 节点身份。示例中的身份和 slug SHALL 使用工具生成值；正文 SHALL NOT 让模型自编 UUID。示例 SHALL 沿用 ~human-decision-authorization-contract~ 的审阅与授权字段，SHALL NOT 重定义这些字段。
 
 *** Scenario: 暂存发布示例完整可读
 - *GIVEN* 审阅者打开 ~samples/staging-release-authorization/~
