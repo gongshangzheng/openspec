@@ -39,6 +39,7 @@ const COMPACT_UUID_RE = /^[0-9a-f]{32}$/iu;
 const RESUME_STATE_RE = /^[A-Za-z][A-Za-z0-9_-]*$/u;
 const ISO_TIMESTAMP_RE =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/u;
+export const NEEDS_YOU_ID_RE = /^needs-you-[1-9][0-9]*$/u;
 
 export type ChangeDecisionErrorCode =
   | 'invalid_path'
@@ -54,6 +55,7 @@ export type ChangeDecisionErrorCode =
   | 'no_pending_decision'
   | 'unknown_slug'
   | 'missing_needs_you_id'
+  | 'invalid_needs_you_id'
   | 'needs_you_mismatch'
   | 'invalid_decider_state'
   | 'io_error';
@@ -113,6 +115,12 @@ const RecordUuidSchema = z
   .string()
   .regex(UUID_RE, { message: 'must be a UUID' });
 
+const NeedsYouIdSchema = z
+  .string()
+  .regex(NEEDS_YOU_ID_RE, {
+    message: 'must match needs-you-<seq> (positive integer without leading zeros)',
+  });
+
 export const DecisionOptionSchema = z
   .object({
     slug: DecisionSlugSchema,
@@ -134,7 +142,7 @@ export const PendingDecisionSchema = z
     blocked_task_id: NonEmptyTrimmedStringSchema.optional(),
     decider: z.enum(DECISION_DECIDERS),
     decider_status: z.enum(DECISION_DECIDER_STATUSES),
-    needs_you_id: NonEmptyTrimmedStringSchema.optional(),
+    needs_you_id: NeedsYouIdSchema.optional(),
     options: z
       .array(DecisionOptionSchema)
       .min(1, { message: 'must include at least one option' })
@@ -230,7 +238,7 @@ export const DecidedDecisionHistoryEntrySchema = z
     selected_slug: DecisionSlugSchema,
     decision_reason: NonEmptyTrimmedStringSchema,
     decider: z.enum(DECISION_DECIDERS),
-    needs_you_id: NonEmptyTrimmedStringSchema.optional(),
+    needs_you_id: NeedsYouIdSchema.optional(),
     decided_at: TimestampSchema,
   })
   .strict();
@@ -247,7 +255,7 @@ export const EscalatedDecisionHistoryEntrySchema = z
     resume_state: ResumeStateSchema,
     escalation_reason: NonEmptyTrimmedStringSchema,
     decider: z.literal('human'),
-    needs_you_id: NonEmptyTrimmedStringSchema,
+    needs_you_id: NeedsYouIdSchema,
     escalated_at: TimestampSchema,
   })
   .strict();
@@ -340,10 +348,31 @@ export function validateDecisionSlug(slug: string, decisionsPath = CHANGE_DECISI
   return slug;
 }
 
+export function validateNeedsYouId(
+  value: string,
+  decisionsPath = CHANGE_DECISIONS_FILENAME
+): string {
+  if (typeof value !== 'string' || value.trim().length === 0) {
+    throw new ChangeDecisionError(
+      'Needs you identifier (needs_you_id) must not be empty',
+      'missing_needs_you_id',
+      decisionsPath
+    );
+  }
+  if (!NEEDS_YOU_ID_RE.test(value)) {
+    throw new ChangeDecisionError(
+      `Invalid needs_you_id '${value}': must match needs-you-<seq> (positive integer without leading zeros)`,
+      'invalid_needs_you_id',
+      decisionsPath
+    );
+  }
+  return value;
+}
+
 function requireNonEmptyText(
   value: string,
   label: string,
-  code: 'empty_reason' | 'empty_field' | 'invalid_resume_state' | 'missing_needs_you_id',
+  code: 'empty_reason' | 'empty_field' | 'invalid_resume_state',
   decisionsPath: string
 ): string {
   const trimmed = typeof value === 'string' ? value.trim() : '';
@@ -604,12 +633,7 @@ export function escalateChangeDecision(
     );
   }
 
-  const needsYouId = requireNonEmptyText(
-    input.needsYouId,
-    'Needs you identifier (needs_you_id)',
-    'missing_needs_you_id',
-    decisionsPath
-  );
+  const needsYouId = validateNeedsYouId(input.needsYouId, decisionsPath);
   const escalationReason = requireNonEmptyText(
     input.reason,
     'Escalation reason',
@@ -675,14 +699,17 @@ export function resolveChangeDecision(
   }
 
   if (existing.pending.decider_status === 'needs_you_active') {
-    const providedQueueId = typeof input.needsYouId === 'string' ? input.needsYouId.trim() : '';
-    if (providedQueueId.length === 0) {
+    if (
+      input.needsYouId === undefined ||
+      (typeof input.needsYouId === 'string' && input.needsYouId.trim().length === 0)
+    ) {
       throw new ChangeDecisionError(
         `Pending decision is escalated to Needs you item '${existing.pending.needs_you_id}'; replay requires matching needs_you_id`,
         'missing_needs_you_id',
         decisionsPath
       );
     }
+    const providedQueueId = validateNeedsYouId(input.needsYouId, decisionsPath);
     if (providedQueueId !== existing.pending.needs_you_id) {
       throw new ChangeDecisionError(
         `Provided needs_you_id '${providedQueueId}' does not match active Needs you item '${existing.pending.needs_you_id}'`,
@@ -719,6 +746,16 @@ export function resolveChangeDecision(
   if (!DECISION_DECIDERS.includes(decider)) {
     throw new ChangeDecisionError(
       `Invalid decider '${String(decider)}': expected one of ${DECISION_DECIDERS.join(', ')}`,
+      'invalid_decider_state',
+      decisionsPath
+    );
+  }
+  if (
+    existing.pending.decider_status === 'needs_you_active' &&
+    decider === 'planner_or_coordinator'
+  ) {
+    throw new ChangeDecisionError(
+      `Pending decision escalated to Needs you item '${existing.pending.needs_you_id}' cannot be resolved with decider 'planner_or_coordinator'; human decider is required`,
       'invalid_decider_state',
       decisionsPath
     );

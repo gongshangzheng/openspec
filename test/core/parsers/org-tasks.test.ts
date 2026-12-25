@@ -20,7 +20,12 @@ import {
   readOrgTasks,
 } from '../../../src/core/parsers/org-tasks.js';
 
-const MODEL_HEADER = '#+OPENSPEC_TASK_MODEL: leaf-v1';
+const MODEL_HEADER = '#+TSPEC_TASK_MODEL: leaf-v1';
+
+const CRITERIA_UUID_1 = '11111111-1111-4111-8111-111111111111';
+const CRITERIA_UUID_2 = '22222222-2222-4222-8222-222222222222';
+const EVIDENCE_UUID_1 = '33333333-3333-4333-8333-333333333333';
+const EVIDENCE_UUID_2 = '44444444-4444-4444-8444-444444444444';
 
 const task = (id: string, state = 'TODO', dependencies?: string) => [
   `** ${state} Task ${id}`, ':PROPERTIES:', `:ID: ${id}`,
@@ -28,7 +33,7 @@ const task = (id: string, state = 'TODO', dependencies?: string) => [
 ].join('\n');
 
 it('accepts unique leaf-v1 declaration with BOM, CRLF, whitespace, case-insensitive directive, and empty plan', () => {
-  const bomCrlf = `\uFEFF  #+openspec_task_model:   leaf-v1   \r\n* TODO First\r\n:PROPERTIES:\r\n:ID: t1\r\n:END:\r\n`;
+  const bomCrlf = `\uFEFF  #+tspec_task_model:   leaf-v1   \r\n* TODO First\r\n:PROPERTIES:\r\n:ID: t1\r\n:END:\r\n`;
   const parsed = parseOrgTasksDocument(bomCrlf, 'tasks.org');
   expect(parsed.taskModel).toBe('leaf-v1');
   expect(parsed.hasBom).toBe(true);
@@ -42,46 +47,49 @@ it('accepts unique leaf-v1 declaration with BOM, CRLF, whitespace, case-insensit
 
 it('rejects missing model declarations at line 1', () => {
   expect(() => parseOrgTasksDocument('', 'empty.org')).toThrow(
-    'empty.org:1: missing #+OPENSPEC_TASK_MODEL: leaf-v1 declaration'
+    'empty.org:1: missing #+TSPEC_TASK_MODEL: leaf-v1 declaration'
   );
   expect(() => parseOrgTasksDocument('* TODO Task\n:PROPERTIES:\n:ID: t1\n:END:\n', 'native.org')).toThrow(
-    'native.org:1: missing #+OPENSPEC_TASK_MODEL: leaf-v1 declaration'
+    'native.org:1: missing #+TSPEC_TASK_MODEL: leaf-v1 declaration'
   );
   expect(() => parseOrgTasksDocument('* TODO Task\n:PROPERTIES:\n:TASK_ID: 1.1\n:END:\n', 'legacy.org')).toThrow(
-    'legacy.org:1: missing #+OPENSPEC_TASK_MODEL: leaf-v1 declaration'
+    'legacy.org:1: missing #+TSPEC_TASK_MODEL: leaf-v1 declaration'
   );
 });
 
 it('rejects unknown or empty model declarations with source line diagnostics', () => {
-  expect(() => parseOrgTasksDocument('#+OPENSPEC_TASK_MODEL: legacy\n', 'tasks.org')).toThrow(
-    "tasks.org:1: unsupported #+OPENSPEC_TASK_MODEL value 'legacy' (expected 'leaf-v1')"
+  expect(() => parseOrgTasksDocument('#+TSPEC_TASK_MODEL: legacy\n', 'tasks.org')).toThrow(
+    "tasks.org:1: unsupported #+TSPEC_TASK_MODEL value 'legacy' (expected 'leaf-v1' or 'workflow-v1')"
   );
-  expect(() => parseOrgTasksDocument('#+TITLE: Tasks\n#+OPENSPEC_TASK_MODEL: leaf-v2\n', 'tasks.org')).toThrow(
-    "tasks.org:2: unsupported #+OPENSPEC_TASK_MODEL value 'leaf-v2' (expected 'leaf-v1')"
+  expect(() => parseOrgTasksDocument('#+TITLE: Tasks\n#+TSPEC_TASK_MODEL: leaf-v2\n', 'tasks.org')).toThrow(
+    "tasks.org:2: unsupported #+TSPEC_TASK_MODEL value 'leaf-v2' (expected 'leaf-v1' or 'workflow-v1')"
   );
-  expect(() => parseOrgTasksDocument('#+OPENSPEC_TASK_MODEL: LEAF-V1\n', 'tasks.org')).toThrow(
-    "tasks.org:1: unsupported #+OPENSPEC_TASK_MODEL value 'LEAF-V1' (expected 'leaf-v1')"
+  expect(() => parseOrgTasksDocument('#+TSPEC_TASK_MODEL: LEAF-V1\n', 'tasks.org')).toThrow(
+    "tasks.org:1: unsupported #+TSPEC_TASK_MODEL value 'LEAF-V1' (expected 'leaf-v1' or 'workflow-v1')"
   );
-  expect(() => parseOrgTasksDocument('#+OPENSPEC_TASK_MODEL:   \n', 'tasks.org')).toThrow(
-    'tasks.org:1: unsupported #+OPENSPEC_TASK_MODEL value (empty) (expected \'leaf-v1\')'
+  expect(() => parseOrgTasksDocument('#+TSPEC_TASK_MODEL:   \n', 'tasks.org')).toThrow(
+    "tasks.org:1: unsupported #+TSPEC_TASK_MODEL value (empty) (expected 'leaf-v1' or 'workflow-v1')"
   );
-  expect(() => parseOrgTasksDocument('#+OPENSPEC_TASK_MODEL: leaf-v1 extra\n', 'tasks.org')).toThrow(
-    "tasks.org:1: unsupported #+OPENSPEC_TASK_MODEL value 'leaf-v1 extra' (expected 'leaf-v1')"
+  expect(() => parseOrgTasksDocument('#+TSPEC_TASK_MODEL: leaf-v1 extra\n', 'tasks.org')).toThrow(
+    "tasks.org:1: unsupported #+TSPEC_TASK_MODEL value 'leaf-v1 extra' (expected 'leaf-v1' or 'workflow-v1')"
+  );
+  expect(() => parseOrgTasksDocument('#+OPENSPEC_TASK_MODEL: leaf-v1\n', 'tasks.org')).toThrow(
+    'tasks.org:1: legacy #+OPENSPEC_TASK_MODEL directive is not supported; use #+TSPEC_TASK_MODEL: leaf-v1'
   );
 });
 
 it('rejects duplicate or misplaced model declarations', () => {
   expect(() => parseOrgTasksDocument(`${MODEL_HEADER}\n#+TITLE: T\n${MODEL_HEADER}\n`, 'dup.org')).toThrow(
-    'dup.org:3: duplicate #+OPENSPEC_TASK_MODEL declaration (first defined at line 1)'
+    'dup.org:3: duplicate #+TSPEC_TASK_MODEL declaration (first defined at line 1)'
   );
-  expect(() => parseOrgTasksDocument(`${MODEL_HEADER}\n#+TITLE: T\n#+OPENSPEC_TASK_MODEL: legacy\n`, 'mixed.org')).toThrow(
-    'mixed.org:3: duplicate #+OPENSPEC_TASK_MODEL declaration (first defined at line 1)'
+  expect(() => parseOrgTasksDocument(`${MODEL_HEADER}\n#+TITLE: T\n#+TSPEC_TASK_MODEL: legacy\n`, 'mixed.org')).toThrow(
+    'mixed.org:3: duplicate #+TSPEC_TASK_MODEL declaration (first defined at line 1)'
   );
   expect(() => parseOrgTasksDocument(`${MODEL_HEADER}\n* TODO Task\n:PROPERTIES:\n:ID: t1\n:END:\n${MODEL_HEADER}\n`, 'body-dup.org')).toThrow(
-    'body-dup.org:6: duplicate #+OPENSPEC_TASK_MODEL declaration (first defined at line 1)'
+    'body-dup.org:6: duplicate #+TSPEC_TASK_MODEL declaration (first defined at line 1)'
   );
   expect(() => parseOrgTasksDocument(`* TODO Task\n:PROPERTIES:\n:ID: t1\n:END:\n${MODEL_HEADER}\n`, 'late.org')).toThrow(
-    'late.org:5: #+OPENSPEC_TASK_MODEL declaration must appear before the first heading'
+    'late.org:5: #+TSPEC_TASK_MODEL declaration must appear before the first heading'
   );
 });
 
@@ -92,7 +100,7 @@ it('ignores model directives inside src blocks, example blocks, and Org comments
     '#+END_SRC',
   ].join('\n');
   expect(() => parseOrgTasksDocument(onlyInSrc, 'src-only.org')).toThrow(
-    'src-only.org:1: missing #+OPENSPEC_TASK_MODEL: leaf-v1 declaration'
+    'src-only.org:1: missing #+TSPEC_TASK_MODEL: leaf-v1 declaration'
   );
 
   const onlyInLowerExample = [
@@ -101,7 +109,7 @@ it('ignores model directives inside src blocks, example blocks, and Org comments
     '#+end_example',
   ].join('\n');
   expect(() => parseOrgTasksDocument(onlyInLowerExample, 'example-only.org')).toThrow(
-    'example-only.org:1: missing #+OPENSPEC_TASK_MODEL: leaf-v1 declaration'
+    'example-only.org:1: missing #+TSPEC_TASK_MODEL: leaf-v1 declaration'
   );
 
   const onlyInComment = [
@@ -112,7 +120,7 @@ it('ignores model directives inside src blocks, example blocks, and Org comments
     ':END:',
   ].join('\n');
   expect(() => parseOrgTasksDocument(onlyInComment, 'comment-only.org')).toThrow(
-    'comment-only.org:1: missing #+OPENSPEC_TASK_MODEL: leaf-v1 declaration'
+    'comment-only.org:1: missing #+TSPEC_TASK_MODEL: leaf-v1 declaration'
   );
 
   const unclosedSrc = [
@@ -121,18 +129,18 @@ it('ignores model directives inside src blocks, example blocks, and Org comments
     '* TODO Never closed',
   ].join('\n');
   expect(() => parseOrgTasksDocument(unclosedSrc, 'unclosed-src.org')).toThrow(
-    'unclosed-src.org:1: missing #+OPENSPEC_TASK_MODEL: leaf-v1 declaration'
+    'unclosed-src.org:1: missing #+TSPEC_TASK_MODEL: leaf-v1 declaration'
   );
 
   const mismatchedEndInsideSrc = [
     '#+BEGIN_SRC org',
     '#+END_EXAMPLE',
-    '#+OPENSPEC_TASK_MODEL: legacy',
+    '#+TSPEC_TASK_MODEL: legacy',
     MODEL_HEADER,
     '#+END_SRC',
   ].join('\n');
   expect(() => parseOrgTasksDocument(mismatchedEndInsideSrc, 'mismatched-only.org')).toThrow(
-    'mismatched-only.org:1: missing #+OPENSPEC_TASK_MODEL: leaf-v1 declaration'
+    'mismatched-only.org:1: missing #+TSPEC_TASK_MODEL: leaf-v1 declaration'
   );
 
   const validWithExamples = [
@@ -145,7 +153,7 @@ it('ignores model directives inside src blocks, example blocks, and Org comments
     '#+BEGIN_SRC org',
     '#+END_EXAMPLE',
     MODEL_HEADER,
-    '#+OPENSPEC_TASK_MODEL: legacy',
+    '#+TSPEC_TASK_MODEL: legacy',
     '#+END_SRC',
     '#+begin_example',
     MODEL_HEADER,
@@ -180,7 +188,7 @@ it('does not modify source text or file bytes when reading valid or invalid docu
       ':ID: t1',
       ':END:',
       '#+BEGIN_SRC org',
-      '#+OPENSPEC_TASK_MODEL: legacy',
+      '#+TSPEC_TASK_MODEL: legacy',
       '#+END_SRC',
       '',
     ].join('\r\n');
@@ -197,7 +205,7 @@ it('does not modify source text or file bytes when reading valid or invalid docu
     await fs.writeFile(invalidPath, invalidBytes);
     const rawBeforeInvalid = await fs.readFile(invalidPath);
     expect(() => parseOrgTasksDocument(rawBeforeInvalid.toString('utf8'), invalidPath)).toThrow(
-      `${invalidPath}:1: missing #+OPENSPEC_TASK_MODEL: leaf-v1 declaration`
+      `${invalidPath}:1: missing #+TSPEC_TASK_MODEL: leaf-v1 declaration`
     );
     expect(await fs.readFile(invalidPath)).toEqual(invalidBytes);
   } finally {
@@ -210,20 +218,50 @@ it('reads parent/child tasks, direct descriptions, and canonical sections while 
     MODEL_HEADER,
     '#+STARTUP: num', '* TODO Group', ':PROPERTIES:', ':ID: grp', ':END:',
     task('3.2'), '*bold* /italic/ ~code~',
-    '*** Acceptance Criteria', 'Keep =literal=.', '*** Evidence', '**** TODO Quoted evidence heading',
-    ':PROPERTIES:', ':RESULT: pass', ':END:', '  evidence ~*~',
+    '*** Criteria',
+    '**** Keep literal', ':PROPERTIES:', `:ID: ${CRITERIA_UUID_1}`, ':SLUG: keep-literal', ':VERIFIER: intelligence', ':END:',
+    'Keep =literal=.',
+    '*** Evidences',
+    '**** Recorded evidence', ':PROPERTIES:', `:ID: ${EVIDENCE_UUID_1}`, ':SLUG: recorded-evidence', ':END:',
+    '  evidence ~*~',
     '*** Notes', '  custom notes', '**** Nested notes', 'Keep this.',
     task('1.1', 'DONE'), 'Direct task body', '',
   ].join('\n').replace(/\n/g, '\r\n');
   expect(readOrgTasks(source, 'tasks.org')).toEqual([
-    { id: 'grp', state: 'TODO', title: 'Group', position: '1', line: 3, dependencies: [],
-      description: '', criteria: '', custom: [] },
-    { id: '3.2', state: 'TODO', title: 'Task 3.2', position: '1.1', parentId: 'grp', line: 7, dependencies: [],
-      description: '*bold* /italic/ ~code~', criteria: 'Keep =literal=.',
-      evidence: '**** TODO Quoted evidence heading\r\n:PROPERTIES:\r\n:RESULT: pass\r\n:END:\r\n  evidence ~*~\r\n',
+    { id: 'grp', state: 'TODO', title: 'Group', position: '1', line: 3, dependencies: [], tags: [],
+      description: '', criteria: '', criteriaEntries: [], evidenceEntries: [], custom: [] },
+    { id: '3.2', state: 'TODO', title: 'Task 3.2', position: '1.1', parentId: 'grp', line: 7, dependencies: [], tags: [],
+      description: '*bold* /italic/ ~code~',
+      criteria: [
+        '**** Keep literal', ':PROPERTIES:', `:ID: ${CRITERIA_UUID_1}`, ':SLUG: keep-literal', ':VERIFIER: intelligence', ':END:',
+        'Keep =literal=.',
+      ].join('\r\n'),
+      criteriaEntries: [
+        {
+          id: CRITERIA_UUID_1,
+          slug: 'keep-literal',
+          title: 'Keep literal',
+          body: 'Keep =literal=.',
+          verifier: { kind: 'intelligence' },
+          line: 13,
+        },
+      ],
+      evidence: [
+        '**** Recorded evidence', ':PROPERTIES:', `:ID: ${EVIDENCE_UUID_1}`, ':SLUG: recorded-evidence', ':END:',
+        '  evidence ~*~',
+      ].join('\r\n') + '\r\n',
+      evidenceEntries: [
+        {
+          id: EVIDENCE_UUID_1,
+          slug: 'recorded-evidence',
+          title: 'Recorded evidence',
+          body: 'evidence ~*~',
+          line: 21,
+        },
+      ],
       custom: [{ title: 'Notes', content: '  custom notes\r\n**** Nested notes\r\nKeep this.\r\n' }] },
-    { id: '1.1', state: 'DONE', title: 'Task 1.1', position: '1.2', parentId: 'grp', line: 24, dependencies: [],
-      description: 'Direct task body', criteria: '', custom: [] },
+    { id: '1.1', state: 'DONE', title: 'Task 1.1', position: '1.2', parentId: 'grp', line: 31, dependencies: [], tags: [],
+      description: 'Direct task body', criteria: '', criteriaEntries: [], evidenceEntries: [], custom: [] },
   ]);
 });
 
@@ -240,7 +278,36 @@ it('uses document order via shared execution graph, treating declared dependenci
     incomplete: ['2 (id:1.1)'],
     unknown: ['id:9.9'],
   });
-  const ready = `${MODEL_HEADER}\n** DONE Task 2.1\n:PROPERTIES:\n:ID: 2.1\n:END:\n*** Acceptance Criteria\nDone\n*** Evidence\n**** [PASS] 2026-12-03T00:00:00.000Z Verified\n:PROPERTIES:\n:RESULT: pass\n:CRITERIA_SHA256: ${computeCriteriaSha256('Done')}\n:RECORDED_AT: 2026-12-03T00:00:00.000Z\n:END:\n${task('3.2', 'TODO', '2.1')}\n${task('1.1')}`;
+  const doneCriteria = [
+    '**** Done check',
+    ':PROPERTIES:',
+    `:ID: ${CRITERIA_UUID_1}`,
+    ':SLUG: done-check',
+    ':VERIFIER: intelligence',
+    ':END:',
+    'Done',
+  ].join('\n');
+  const ready = [
+    MODEL_HEADER,
+    '** DONE Task 2.1',
+    ':PROPERTIES:',
+    ':ID: 2.1',
+    ':END:',
+    '*** Criteria',
+    doneCriteria,
+    '*** Evidences',
+    '**** [PASS] 2026-12-03T00:00:00.000Z Verified',
+    ':PROPERTIES:',
+    `:ID: ${EVIDENCE_UUID_1}`,
+    ':SLUG: verified',
+    ':RESULT: pass',
+    `:CRITERIA_SHA256: ${computeCriteriaSha256(doneCriteria)}`,
+    ':RECORDED_AT: 2026-12-03T00:00:00.000Z',
+    ':END:',
+    'Verified pass.',
+    task('3.2', 'TODO', '2.1'),
+    task('1.1'),
+  ].join('\n');
   expect(selectNextOrgTask(evaluateOrgTaskExecution(parseOrgTasksDocument(ready, 'tasks.org')))).toMatchObject({
     state: 'ready',
     orgId: '3.2',
@@ -262,7 +329,7 @@ it('distinguishes an empty plan from a completed plan and ignores headings in ex
   ).toEqual({ state: 'all_done' });
 });
 
-it('reads direct body, Acceptance Criteria, and Evidence while preserving raw inline markup', () => {
+it('reads direct body, Criteria, and Evidences while preserving raw inline markup', () => {
   const source = [
     MODEL_HEADER,
     '* TODO English task',
@@ -270,10 +337,20 @@ it('reads direct body, Acceptance Criteria, and Evidence while preserving raw in
     ':ID: 2.1',
     ':END:',
     'Keep *bold* and ~code~.',
-    '** Acceptance Criteria',
+    '** Criteria',
+    '*** Result check',
+    ':PROPERTIES:',
+    `:ID: ${CRITERIA_UUID_2}`,
+    ':SLUG: result-check',
+    ':VERIFIER: intelligence',
+    ':END:',
     'Check =result=.',
-    '** Evidence',
-    '*** DONE Recorded check',
+    '** Evidences',
+    '*** Recorded check',
+    ':PROPERTIES:',
+    `:ID: ${EVIDENCE_UUID_2}`,
+    ':SLUG: recorded-check',
+    ':END:',
     '  raw evidence line',
     '',
   ].join('\n');
@@ -285,10 +362,45 @@ it('reads direct body, Acceptance Criteria, and Evidence while preserving raw in
       state: 'TODO',
       position: '1',
       dependencies: [],
+      tags: [],
       line: 2,
       description: 'Keep *bold* and ~code~.',
-      criteria: 'Check =result=.',
-      evidence: '*** DONE Recorded check\n  raw evidence line\n',
+      criteria: [
+        '*** Result check',
+        ':PROPERTIES:',
+        `:ID: ${CRITERIA_UUID_2}`,
+        ':SLUG: result-check',
+        ':VERIFIER: intelligence',
+        ':END:',
+        'Check =result=.',
+      ].join('\n'),
+      criteriaEntries: [
+        {
+          id: CRITERIA_UUID_2,
+          slug: 'result-check',
+          title: 'Result check',
+          body: 'Check =result=.',
+          verifier: { kind: 'intelligence' },
+          line: 8,
+        },
+      ],
+      evidence: [
+        '*** Recorded check',
+        ':PROPERTIES:',
+        `:ID: ${EVIDENCE_UUID_2}`,
+        ':SLUG: recorded-check',
+        ':END:',
+        '  raw evidence line',
+      ].join('\n') + '\n',
+      evidenceEntries: [
+        {
+          id: EVIDENCE_UUID_2,
+          slug: 'recorded-check',
+          title: 'Recorded check',
+          body: 'raw evidence line',
+          line: 16,
+        },
+      ],
       custom: [],
     },
   ]);
@@ -298,25 +410,25 @@ it('rejects duplicate acceptance criteria or evidence sections with source path 
   const duplicateCriteria = [
     MODEL_HEADER,
     task('1.1'),
-    '*** Acceptance Criteria',
+    '*** Criteria',
     'First criteria',
-    '*** Acceptance Criteria',
+    '*** Criteria',
     'Second criteria',
   ].join('\n');
   expect(() => readOrgTasks(duplicateCriteria, 'change/tasks.org')).toThrow(
-    'change/tasks.org:8: duplicate acceptance criteria section (Acceptance Criteria) in task 1.1 (first defined at line 6)'
+    'change/tasks.org:8: duplicate acceptance criteria section (Criteria) in task 1.1 (first defined at line 6)'
   );
 
   const duplicateEvidence = [
     MODEL_HEADER,
     task('1.2'),
-    '*** Evidence',
+    '*** Evidences',
     'First evidence',
-    '*** Evidence',
+    '*** Evidences',
     'Second evidence',
   ].join('\n');
   expect(() => readOrgTasks(duplicateEvidence, 'change/tasks.org')).toThrow(
-    'change/tasks.org:8: duplicate evidence section (Evidence) in task 1.2 (first defined at line 6)'
+    'change/tasks.org:8: duplicate evidence section (Evidences) in task 1.2 (first defined at line 6)'
   );
 });
 
@@ -343,8 +455,15 @@ it('rejects nested task headings inside custom sections while allowing evidence 
     '#+BEGIN_SRC org',
     '** TODO Example inside src',
     '#+END_SRC',
-    '** Evidence',
-    '*** DONE Verified inside evidence',
+    '** Evidences',
+    '*** Verified evidence',
+    ':PROPERTIES:',
+    `:ID: ${EVIDENCE_UUID_1}`,
+    ':SLUG: verified-evidence',
+    ':END:',
+    'Checked output.',
+    '** Historical Evidence',
+    '*** DONE Verified inside historical evidence',
   ].join('\n');
   expect(readOrgTasks(allowedSrcAndEvidence, 'tasks.org')).toHaveLength(1);
 });
@@ -357,9 +476,11 @@ it('numbers native tasks by the tree without counting content sections, evidence
     '** DOING Parent', ':PROPERTIES:', ':ID: parent', ':END:',
     'Parent body',
     '*** TODO Child', ':PROPERTIES:', ':ID: child', ':END:',
-    '**** Acceptance Criteria', 'Child criteria',
+    '**** Criteria', 'Child criteria',
     '**** TODO Grandchild', ':PROPERTIES:', ':ID: grandchild', ':END:',
-    '*** Evidence', '**** CANCELLED Historical heading', ':PROPERTIES:', ':ID: history', ':END:',
+    '*** Evidences',
+    '**** Historical heading', ':PROPERTIES:', `:ID: ${EVIDENCE_UUID_1}`, ':SLUG: historical-heading', ':END:',
+    'Evidence body',
     '*** CANCELLED Other child', ':PROPERTIES:', ':ID: cancelled', ':END:',
     '*** DONE Completed child', ':PROPERTIES:', ':ID: done', ':END:',
     '#+BEGIN_EXAMPLE', '*** TODO Fake child', '#+END_EXAMPLE',
@@ -391,7 +512,7 @@ it('parses WAITING parents and ABORTED leaves with positions while preserving BO
     '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
     '* WAITING Release', ':PROPERTIES:', ':ID: release', ':END:',
     '** ABORTED Publish', ':PROPERTIES:', ':ID: publish', ':END:',
-    '*** Acceptance Criteria', 'Publish completes.',
+    '*** Criteria', 'Publish completes.',
     '** TODO Follow-up', ':PROPERTIES:', ':ID: follow-up', ':END:',
   ].join('\n');
   for (const content of [source, '\uFEFF' + source.replaceAll('\n', '\r\n')]) {
@@ -457,7 +578,7 @@ it('exports structural model with BOM, dominant EOL, drawer spans, and raw line 
       ':DEPENDS_ON: 0.9',
       ':END:',
       'Body',
-      '**** Acceptance Criteria',
+      '**** Criteria',
       'Done',
     ].join('\r\n');
 
@@ -569,7 +690,7 @@ it('does not treat body, criteria, evidence, cancellation, or custom sections as
     '#+BEGIN_EXAMPLE',
     '** DONE Fake task in example',
     '#+END_EXAMPLE',
-    '** Acceptance Criteria',
+    '** Criteria',
     'Parent criteria.',
     '** Notes',
     'Plain custom notes.',
@@ -579,14 +700,15 @@ it('does not treat body, criteria, evidence, cancellation, or custom sections as
     ':PROPERTIES:',
     ':ID: child-1',
     ':END:',
-    '*** Acceptance Criteria',
+    '*** Criteria',
     'Child 1 criteria.',
-    '*** Evidence',
-    '**** DONE Historical record',
+    '*** Evidences',
+    '**** Historical record',
     ':PROPERTIES:',
-    ':ID: child-1',
-    ':RESULT: pass',
+    `:ID: ${EVIDENCE_UUID_1}`,
+    ':SLUG: historical-record',
     ':END:',
+    'Recorded check output.',
     '** Historical Evidence',
     '*** CANCELLED Legacy attempt',
     ':PROPERTIES:',
@@ -767,10 +889,15 @@ it('reads direct body with lists, Org markup, and src/example blocks without pul
     '#+begin_example',
     '*** 验收标准',
     '#+end_example',
-    '*** Acceptance Criteria',
+    '*** Criteria',
     '- Child passes',
-    '*** Evidence',
-    '**** [PASS] Checked',
+    '*** Evidences',
+    '**** Checked',
+    ':PROPERTIES:',
+    `:ID: ${EVIDENCE_UUID_1}`,
+    ':SLUG: checked',
+    ':END:',
+    'Pass output.',
     '',
   ].join('\n');
 
@@ -1010,7 +1137,7 @@ it('rejects absolute and home-relative FILES entries with source line diagnostic
       ':END:',
     ].join('\n');
     expect(() => readOrgTasks(source, 'tasks.org')).toThrow(
-      `tasks.org:5: invalid :FILES: value in task leaf: entry '${value}' must be relative to the change's OpenSpec root; absolute paths and paths starting with ~ are not allowed`
+      `tasks.org:5: invalid :FILES: value in task leaf: entry '${value}' must be relative to the change's tspec root; absolute paths and paths starting with ~ are not allowed`
     );
   }
 });
@@ -1056,8 +1183,10 @@ it('rejects legacy Description headings and Chinese section aliases with unified
   for (const [heading, expectedHint] of [
     ['Description', 'use direct body prose after the task properties instead'],
     ['描述', 'use direct body prose after the task properties instead'],
-    ['验收标准', "use 'Acceptance Criteria' instead"],
-    ['验收结果', "use 'Evidence' instead"],
+    ['Acceptance Criteria', "use the direct 'Criteria' container instead"],
+    ['Evidence', "use the direct 'Evidences' container instead"],
+    ['验收标准', "use the direct 'Criteria' container instead"],
+    ['验收结果', "use the direct 'Evidences' container instead"],
   ] as const) {
     const legacy = [
       MODEL_HEADER,

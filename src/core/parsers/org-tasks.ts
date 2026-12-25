@@ -13,6 +13,7 @@ import {
   type OrgTaskCriterion,
   type OrgTaskEvidenceMaterial,
 } from './org-task-criterion.js';
+import { getOrgTaskPriorityPropertyError } from './org-task-priority.js';
 import { hasResearchTypTodoDeclaration } from '../research/org-entity-model.js';
 import { OrgDocument, type Heading } from './org-structure.js';
 
@@ -81,6 +82,7 @@ export interface OrgTask {
   driver?: string;
   role?: string;
   effort?: string;
+  priority?: string;
   kind?: OrgWorkflowNodeKind;
   options?: string[];
   reason?: string;
@@ -219,7 +221,7 @@ function validateNativeTodoDirective(doc: OrgDocument, firstHeadingLine: number,
   }
 }
 
-const ORG_TASK_DISPATCH_KEYS = ['FILES', 'RESOURCES', 'DRIVER', 'ROLE', 'EFFORT'] as const;
+const ORG_TASK_DISPATCH_KEYS = ['FILES', 'RESOURCES', 'DRIVER', 'ROLE', 'EFFORT', 'PRIORITY'] as const;
 type OrgTaskDispatchPropertyKey = (typeof ORG_TASK_DISPATCH_KEYS)[number];
 
 const ORG_WORKFLOW_NODE_KIND_SET: ReadonlySet<string> = new Set(ORG_WORKFLOW_NODE_KINDS);
@@ -480,11 +482,11 @@ function parseOrgTaskWorkflowDeclaration(
   return declaration;
 }
 
-// ROLE and EFFORT are single-value hints; they must never reach the RESOURCES branch that yields arrays.
-const ORG_TASK_HINT_KEYS: ReadonlySet<string> = new Set(['ROLE', 'EFFORT']);
+// ROLE, EFFORT, and PRIORITY are single-value properties; they must never reach the RESOURCES branch that yields arrays.
+const ORG_TASK_SINGLE_LINE_KEYS: ReadonlySet<string> = new Set(['ROLE', 'EFFORT', 'PRIORITY']);
 
 type OrgTaskDispatchDeclaration = Partial<
-  Pick<OrgTask, 'files' | 'resources' | 'driver' | 'role' | 'effort'>
+  Pick<OrgTask, 'files' | 'resources' | 'driver' | 'role' | 'effort' | 'priority'>
 >;
 
 interface OrgTaskDrawerContinuation {
@@ -557,7 +559,7 @@ function parseOrgTaskDispatchDeclaration(
   hasChildTasks: boolean,
   continuations: readonly OrgTaskDrawerContinuation[] = []
 ): OrgTaskDispatchDeclaration {
-  const continued = continuations.find((entry) => ORG_TASK_HINT_KEYS.has(entry.key));
+  const continued = continuations.find((entry) => ORG_TASK_SINGLE_LINE_KEYS.has(entry.key));
   if (continued) {
     throw new OrgTaskParseError(
       sourcePath,
@@ -607,6 +609,19 @@ function parseOrgTaskDispatchDeclaration(
       const value = parseOrgTaskHintValue(key, property, sourcePath, taskId);
       if (key === 'ROLE') declaration.role = value;
       else declaration.effort = value;
+      continue;
+    }
+
+    if (key === 'PRIORITY') {
+      const detail = getOrgTaskPriorityPropertyError(property.value);
+      if (detail !== undefined) {
+        throw new OrgTaskParseError(
+          sourcePath,
+          property.line + 1,
+          `invalid :PRIORITY: value in task ${taskId}: ${detail}`
+        );
+      }
+      declaration.priority = property.value;
       continue;
     }
 

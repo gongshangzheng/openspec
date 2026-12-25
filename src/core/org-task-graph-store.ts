@@ -532,7 +532,10 @@ function validateDecisionContext(value: unknown): value is PersistedOrgTaskDecis
   return (
     isNonEmptyString(value.title) &&
     typeof value.question === 'string' &&
-    isStringArray(value.options)
+    value.question.trim().length > 0 &&
+    Array.isArray(value.options) &&
+    value.options.length > 0 &&
+    value.options.every((entry) => typeof entry === 'string' && entry.trim().length > 0)
   );
 }
 

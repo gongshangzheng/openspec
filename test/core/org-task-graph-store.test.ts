@@ -586,4 +586,46 @@ describe('org-task-graph-store', () => {
       reason: 'invalid_structure',
     });
   });
+
+  it('rejects persisted decisionContext with empty question or empty options', async () => {
+    const source = [
+      '#+TITLE: Decision Graph',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
+      '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
+      '* WAITING Choose rollout',
+      ':PROPERTIES:',
+      ':ID: dec-1',
+      ':KIND: decision',
+      ':OPTIONS: keep-dual, single-format',
+      ':END:',
+      'Which rollout strategy?',
+      '** Criteria',
+      '- Strategy chosen',
+      '',
+    ].join('\n');
+    await fs.writeFile(sourcePath, source, 'utf-8');
+    const sha = computeOrgTaskSourceSha256(await fs.readFile(sourcePath));
+    const doc = parseOrgTasksDocument(source, sourcePath, { expectedTaskModel: 'workflow-v1' });
+    const graph = buildPersistedOrgTaskGraph(doc, {
+      sourcePath: 'tasks.org',
+      sourceSha256: sha,
+    });
+    const expected = { sourcePath: 'tasks.org', sourceSha256: sha, taskModel: 'workflow-v1' as const };
+    expect(validatePersistedOrgTaskGraph(serializeOrgTaskGraph(graph), expected).valid).toBe(true);
+
+    for (const invalidContext of [
+      { title: 'Choose rollout', question: '', options: ['keep-dual'] },
+      { title: 'Choose rollout', question: '   ', options: ['keep-dual'] },
+      { title: 'Choose rollout', question: 'Which rollout strategy?', options: [] },
+      { title: 'Choose rollout', question: 'Which rollout strategy?', options: ['   '] },
+    ]) {
+      const invalidGraph = {
+        ...graph,
+        nodes: graph.nodes.map((node) => ({ ...node, decisionContext: invalidContext })),
+      };
+      expect(
+        validatePersistedOrgTaskGraph(JSON.stringify(invalidGraph), expected)
+      ).toMatchObject({ valid: false, reason: 'invalid_structure' });
+    }
+  });
 });

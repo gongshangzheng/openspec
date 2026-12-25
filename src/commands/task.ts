@@ -2276,14 +2276,14 @@ export async function taskCommand(
       }
       return value;
     };
+    const { blocked: rawBlocked, ...rawRunnableWithoutBlocked } = rawRunnable;
     const runnable = {
       ...(sanitizeDeep({
-        ...rawRunnable,
+        ...rawRunnableWithoutBlocked,
         startable: rawRunnable.startable.map(decorateCandidate),
         resumable: rawRunnable.resumable.map(decorateCandidate),
-        blocked: rawRunnable.blocked.map(decorateCandidate),
       }) as Record<string, unknown>),
-      blocked: rawRunnable.blocked.map((candidate) => {
+      blocked: rawBlocked.map((candidate) => {
         const sanitized = sanitizeDeep(decorateCandidate(candidate)) as Record<string, unknown>;
         const candidatePending = pendingProjection.byBlockedTaskId.get(candidate.orgId);
         return candidatePending && candidatePending.length > 0

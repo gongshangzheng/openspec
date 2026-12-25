@@ -139,6 +139,74 @@ describe('decisions record format version 2 and closed outcomes', () => {
       history: [],
     });
     expect(activeNeedsYouWithoutId.success).toBe(false);
+
+    for (const invalidId of [
+      '',
+      '   ',
+      'needs-you-0',
+      'needs-you-01',
+      'needs-you-',
+      'needs-you-abc',
+      'ny-opaque-queue-token-1',
+      ' needs-you-1 ',
+      'NEEDS-YOU-1',
+    ]) {
+      expect(
+        ChangeDecisionsSchema.safeParse({
+          format_version: 2,
+          pending: {
+            id: '11111111-1111-4111-8111-111111111111',
+            question: 'Which strategy?',
+            reason: 'External authority',
+            resume_state: 'Executing',
+            decider: 'human',
+            decider_status: 'needs_you_active',
+            needs_you_id: invalidId,
+            options: [{ slug: 'keep-dual', summary: 'Keep dual' }],
+            created_at: '2026-12-25T00:00:00.000Z',
+          },
+          history: [],
+        }).success,
+        `pending should reject '${invalidId}'`
+      ).toBe(false);
+      expect(
+        ChangeDecisionsSchema.safeParse({
+          format_version: 2,
+          history: [
+            {
+              outcome: 'escalated_to_human',
+              question: 'Which strategy?',
+              reason: 'External authority',
+              resume_state: 'Executing',
+              escalation_reason: 'Needs owner signoff',
+              decider: 'human',
+              needs_you_id: invalidId,
+              escalated_at: '2026-12-25T00:00:00.000Z',
+            },
+          ],
+        }).success,
+        `escalated history should reject '${invalidId}'`
+      ).toBe(false);
+      expect(
+        ChangeDecisionsSchema.safeParse({
+          format_version: 2,
+          history: [
+            {
+              outcome: 'decided',
+              question: 'Which strategy?',
+              reason: 'External authority',
+              resume_state: 'Executing',
+              selected_slug: 'keep-dual',
+              decision_reason: 'Approved',
+              decider: 'human',
+              needs_you_id: invalidId,
+              decided_at: '2026-12-25T00:00:00.000Z',
+            },
+          ],
+        }).success,
+        `decided history should reject '${invalidId}'`
+      ).toBe(false);
+    }
   });
 
   it('rejects empty options and a second active pending decision with typed errors', () => {
@@ -267,22 +335,43 @@ describe('decisions record format version 2 and closed outcomes', () => {
     expect((missingQueueError as ChangeDecisionError).code).toBe('missing_needs_you_id');
     expect(fs.readFileSync(decisionsPath)).toEqual(beforeEscalationBytes);
 
+    for (const invalidId of [
+      'needs-you-0',
+      'needs-you-01',
+      'needs-you-abc',
+      'ny-opaque-queue-token-1',
+      ' needs-you-1 ',
+    ]) {
+      let invalidIdError: unknown;
+      try {
+        escalateChangeDecision(changeDir, {
+          needsYouId: invalidId,
+          reason: 'Needs external authority',
+        });
+      } catch (error) {
+        invalidIdError = error;
+      }
+      expect(invalidIdError).toBeInstanceOf(ChangeDecisionError);
+      expect((invalidIdError as ChangeDecisionError).code).toBe('invalid_needs_you_id');
+      expect(fs.readFileSync(decisionsPath)).toEqual(beforeEscalationBytes);
+    }
+
     const escalated = escalateChangeDecision(changeDir, {
       nodeId: '33333333-3333-4333-8333-333333333333',
-      needsYouId: 'ny-opaque-queue-token-1',
+      needsYouId: 'needs-you-1',
       reason: 'Requires external authority approval',
       now: new Date('2026-12-25T02:05:00.000Z'),
     });
     expect(escalated.pending).toMatchObject({
       decider: 'human',
       decider_status: 'needs_you_active',
-      needs_you_id: 'ny-opaque-queue-token-1',
+      needs_you_id: 'needs-you-1',
     });
     expect(escalated.entry).toMatchObject({
       outcome: 'escalated_to_human',
       node_id: '33333333-3333-4333-8333-333333333333',
       decider: 'human',
-      needs_you_id: 'ny-opaque-queue-token-1',
+      needs_you_id: 'needs-you-1',
       escalation_reason: 'Requires external authority approval',
     });
 
@@ -294,44 +383,106 @@ describe('decisions record format version 2 and closed outcomes', () => {
     expect(stillPending.status).toBe('pending');
 
     const afterEscalationBytes = fs.readFileSync(decisionsPath);
-    for (const attempt of [
-      () =>
-        escalateChangeDecision(changeDir, {
-          needsYouId: 'ny-opaque-queue-token-2',
-          reason: 'Duplicate escalation attempt',
-        }),
-      () =>
-        resolveChangeDecision(changeDir, {
-          slug: 'keep-dual',
-          reason: 'Missing queue binding',
-        }),
-      () =>
-        resolveChangeDecision(changeDir, {
-          slug: 'keep-dual',
-          reason: 'Wrong queue binding',
-          needsYouId: 'ny-other-item',
-        }),
-      () =>
-        resolveChangeDecision(changeDir, {
-          slug: 'unknown-slug',
-          reason: 'Bad slug',
-          needsYouId: 'ny-opaque-queue-token-1',
-        }),
-      () =>
-        resolveChangeDecision(changeDir, {
-          slug: 'keep-dual',
-          reason: '   ',
-          needsYouId: 'ny-opaque-queue-token-1',
-        }),
-      () =>
-        resolveChangeDecision(changeDir, {
-          slug: 'keep-dual',
-          reason: 'Wrong node id',
-          nodeId: '99999999-9999-4999-8999-999999999999',
-          needsYouId: 'ny-opaque-queue-token-1',
-        }),
-    ]) {
-      expect(attempt).toThrow(ChangeDecisionError);
+    for (const [attempt, expectedCode] of [
+      [
+        () =>
+          escalateChangeDecision(changeDir, {
+            needsYouId: 'needs-you-2',
+            reason: 'Duplicate escalation attempt',
+          }),
+        'already_escalated',
+      ],
+      [
+        () =>
+          resolveChangeDecision(changeDir, {
+            slug: 'keep-dual',
+            reason: 'Missing queue binding',
+          }),
+        'missing_needs_you_id',
+      ],
+      [
+        () =>
+          resolveChangeDecision(changeDir, {
+            slug: 'keep-dual',
+            reason: 'Legacy queue binding',
+            needsYouId: 'ny-other-item',
+          }),
+        'invalid_needs_you_id',
+      ],
+      [
+        () =>
+          resolveChangeDecision(changeDir, {
+            slug: 'keep-dual',
+            reason: 'Zero queue binding',
+            needsYouId: 'needs-you-0',
+          }),
+        'invalid_needs_you_id',
+      ],
+      [
+        () =>
+          resolveChangeDecision(changeDir, {
+            slug: 'keep-dual',
+            reason: 'Leading zero queue binding',
+            needsYouId: 'needs-you-01',
+          }),
+        'invalid_needs_you_id',
+      ],
+      [
+        () =>
+          resolveChangeDecision(changeDir, {
+            slug: 'keep-dual',
+            reason: 'Wrong queue binding',
+            needsYouId: 'needs-you-2',
+          }),
+        'needs_you_mismatch',
+      ],
+      [
+        () =>
+          resolveChangeDecision(changeDir, {
+            slug: 'keep-dual',
+            reason: 'Coordinator cannot resolve escalated item',
+            decider: 'planner_or_coordinator',
+            needsYouId: 'needs-you-1',
+          }),
+        'invalid_decider_state',
+      ],
+      [
+        () =>
+          resolveChangeDecision(changeDir, {
+            slug: 'unknown-slug',
+            reason: 'Bad slug',
+            needsYouId: 'needs-you-1',
+          }),
+        'unknown_slug',
+      ],
+      [
+        () =>
+          resolveChangeDecision(changeDir, {
+            slug: 'keep-dual',
+            reason: '   ',
+            needsYouId: 'needs-you-1',
+          }),
+        'empty_reason',
+      ],
+      [
+        () =>
+          resolveChangeDecision(changeDir, {
+            slug: 'keep-dual',
+            reason: 'Wrong node id',
+            nodeId: '99999999-9999-4999-8999-999999999999',
+            needsYouId: 'needs-you-1',
+          }),
+        'needs_you_mismatch',
+      ],
+    ] as const) {
+      let caught: unknown;
+      try {
+        attempt();
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toBeInstanceOf(ChangeDecisionError);
+      expect((caught as ChangeDecisionError).code).toBe(expectedCode);
       expect(fs.readFileSync(decisionsPath)).toEqual(afterEscalationBytes);
     }
 
@@ -339,7 +490,7 @@ describe('decisions record format version 2 and closed outcomes', () => {
       slug: 'keep-dual',
       reason: 'Owner approved dual format rollout',
       decider: 'human',
-      needsYouId: 'ny-opaque-queue-token-1',
+      needsYouId: 'needs-you-1',
       nodeId: '33333333-3333-4333-8333-333333333333',
       now: new Date('2026-12-25T02:10:00.000Z'),
     });
@@ -350,7 +501,7 @@ describe('decisions record format version 2 and closed outcomes', () => {
       outcome: 'decided',
       selected_slug: 'keep-dual',
       decider: 'human',
-      needs_you_id: 'ny-opaque-queue-token-1',
+      needs_you_id: 'needs-you-1',
       node_id: '33333333-3333-4333-8333-333333333333',
     });
 
@@ -547,7 +698,7 @@ describe('ORG_TASK_GRAPH_FORMAT_VERSION 3 and pendingDecisions projection', () =
 
     escalateChangeDecision(changeDir, {
       nodeId: '88888888-8888-4888-8888-888888888888',
-      needsYouId: 'ny-cli-replay-1',
+      needsYouId: 'needs-you-1',
       reason: 'Requires human signoff',
       now: new Date('2026-12-25T04:05:00.000Z'),
     });
@@ -560,7 +711,7 @@ describe('ORG_TASK_GRAPH_FORMAT_VERSION 3 and pendingDecisions projection', () =
     expect(JSON.parse(escalatedNext.stdout).pendingDecisions[0]).toMatchObject({
       decider: 'human',
       decider_status: 'needs_you_active',
-      needs_you_id: 'ny-cli-replay-1',
+      needs_you_id: 'needs-you-1',
     });
 
     const replayResult = await runCLI(
@@ -574,7 +725,7 @@ describe('ORG_TASK_GRAPH_FORMAT_VERSION 3 and pendingDecisions projection', () =
         '--decider',
         'human',
         '--needs-you-id',
-        'ny-cli-replay-1',
+        'needs-you-1',
         '--json',
       ],
       { cwd: root }
@@ -584,7 +735,7 @@ describe('ORG_TASK_GRAPH_FORMAT_VERSION 3 and pendingDecisions projection', () =
       outcome: 'decided',
       selected_slug: 'keep-dual',
       decider: 'human',
-      needs_you_id: 'ny-cli-replay-1',
+      needs_you_id: 'needs-you-1',
     });
 
     expect(
