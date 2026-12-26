@@ -1667,7 +1667,7 @@ describe('org-task-editor', () => {
     const sourcePath = path.join(tempDir, 'tasks.org');
     const initial = [
       '#+TSPEC_TASK_MODEL: workflow-v1',
-      '#+TODO: TODO DOING | DONE CANCELLED',
+      '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
       '* TODO Phase',
       ':PROPERTIES:',
       ':ID: phase',
@@ -2901,7 +2901,7 @@ describe('org-task-editor (workflow-v1 evidence and done gating)', () => {
     '#+TITLE: Tasks',
     '#+STARTUP: num',
     '#+TSPEC_TASK_MODEL: workflow-v1',
-    '#+TODO: TODO DOING | DONE CANCELLED',
+    '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
     '',
   ].join('\n');
 
@@ -2913,7 +2913,7 @@ describe('org-task-editor (workflow-v1 evidence and done gating)', () => {
         '#+TITLE: Tasks',
         '#+STARTUP: num',
         '#+TSPEC_TASK_MODEL: workflow-v1',
-        '#+TODO: TODO DOING | DONE CANCELLED',
+        '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
         '',
         '* DOING Parent With Legacy Criteria',
         ':PROPERTIES:',
@@ -3227,7 +3227,7 @@ describe('org-task-editor (workflow-v1 reopen gating and impact)', () => {
         '#+TITLE: Tasks',
         '#+STARTUP: num',
         '#+TSPEC_TASK_MODEL: workflow-v1',
-        '#+TODO: TODO DOING | DONE CANCELLED',
+        '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
         '',
         '* TODO Grandparent Scope',
         ':PROPERTIES:',
@@ -3388,7 +3388,7 @@ describe('org-task-editor (workflow-v1 reopen gating and impact)', () => {
         '#+TITLE: Tasks',
         '#+STARTUP: num',
         '#+TSPEC_TASK_MODEL: workflow-v1',
-        '#+TODO: TODO DOING | DONE CANCELLED',
+        '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
         '',
         '* DONE Upstream Prereq',
         ':PROPERTIES:',
@@ -3841,7 +3841,7 @@ describe('org-task-editor (workflow-v1 split preserving acceptance identity)', (
     '#+TITLE: Tasks',
     '#+STARTUP: num',
     '#+TSPEC_TASK_MODEL: workflow-v1',
-    '#+TODO: TODO DOING | DONE CANCELLED',
+    '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
     '',
   ].join('\r\n');
 
@@ -4619,7 +4619,7 @@ describe('OS-cached task graph refresh for status and evidence mutations', () =>
       '#+TITLE: Tasks',
       '#+STARTUP: num',
       '#+TSPEC_TASK_MODEL: workflow-v1',
-      '#+TODO: TODO DOING | DONE CANCELLED',
+      '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
       '',
       '* TODO Parent Alpha',
       ':PROPERTIES:',
@@ -4926,7 +4926,7 @@ describe('OS-cached task graph refresh for status and evidence mutations', () =>
       '#+TITLE: Lifecycle Tasks',
       '#+STARTUP: num',
       '#+TSPEC_TASK_MODEL: workflow-v1',
-      '#+TODO: TODO DOING | DONE CANCELLED',
+      '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
       '',
       '* TODO Parent Scope',
       ':PROPERTIES:',

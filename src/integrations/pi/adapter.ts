@@ -133,7 +133,7 @@ export function registerTools(pi: PiExtensionAPI): void {
         taskId: { type: 'string', description: 'Stable id:<id> returned by the CLI (or display position).' },
         sections: {
           type: 'string',
-          description: 'Optional sections: comma-separated description,criteria,evidence,custom or "all".',
+          description: 'Optional sections: comma-separated description,criteria,evidence,custom.',
         },
         store: { type: 'string', description: 'Optional shared store ID.' },
         cwd: { type: 'string', description: 'Optional working directory override.' },
