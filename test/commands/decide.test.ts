@@ -251,7 +251,7 @@ describe('tspec decide and unified single-line next hints', () => {
     expect(fs.existsSync(path.join(changeDir, 'decisions.yaml'))).toBe(false);
   }, 30_000);
 
-  it('emits normal single-line next hint on artifact and archive instructions when not suspended', async () => {
+  it('emits slim description on artifact and archive instructions when not suspended', async () => {
     const [proposalInstr, proposalText, archiveInstr] = await Promise.all([
       runTspec(['instructions', 'proposal', '--change', 'demo-change', '--json'], tempDir),
       runTspec(['instructions', 'proposal', '--change', 'demo-change'], tempDir),
@@ -259,13 +259,16 @@ describe('tspec decide and unified single-line next hints', () => {
     ]);
     expect(proposalInstr.status, proposalInstr.stderr).toBe(0);
     const payload = JSON.parse(proposalInstr.stdout);
-    expect(payload.next).toContain('proposal');
-    expect(payload.next).not.toContain('\n');
+    expect(Object.keys(payload).sort()).toEqual(['description', 'key']);
+    expect(payload.key).toBe('proposal');
+    expect(payload.description).not.toContain('\n');
 
     expect(proposalText.status, proposalText.stderr).toBe(0);
-    expect(proposalText.stdout.trim()).toBe(payload.hint);
+    expect(proposalText.stdout.trim()).toBe(payload.description);
 
     expect(archiveInstr.status, archiveInstr.stderr).toBe(0);
-    expect(JSON.parse(archiveInstr.stdout).next).toBe(payload.next);
+    const archivePayload = JSON.parse(archiveInstr.stdout);
+    expect(Object.keys(archivePayload).sort()).toEqual(['description', 'key']);
+    expect(archivePayload.key).toBe('archive');
   }, 30_000);
 });

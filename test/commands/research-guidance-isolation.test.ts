@@ -142,7 +142,9 @@ describe('ordinary project Research isolation', () => {
       env,
     });
     expect(apply.exitCode, apply.stderr).toBe(0);
-    expect(JSON.parse(apply.stdout).details).not.toContain('research');
+    expect(Object.keys(JSON.parse(apply.stdout)).sort()).toEqual(['description', 'key']);
+    expectNoResearchTerms(apply.stdout);
+    expect(apply.stdout).not.toContain('research');
   });
 
   it('keeps the Skill and schemas surfaces free of Research text', async () => {
@@ -179,12 +181,12 @@ describe('ordinary project Research isolation', () => {
     expect(detail.stdout).toContain('researching');
     expect(detail.stdout).toContain('QUESTION');
 
-    const apply = await runCLI(['instructions', 'apply', '--change', 'audio-project', '--json'], {
-      cwd: fixture.root,
-      env,
-    });
+    const apply = await runCLI(
+      ['instructions', 'apply', '--change', 'audio-project', '--detail', 'research', '--json'],
+      { cwd: fixture.root, env }
+    );
     expect(apply.exitCode, apply.stderr).toBe(0);
-    expect(JSON.parse(apply.stdout).details, `${apply.stdout}\n${apply.stderr}`).toContain('research');
+    expect(JSON.parse(apply.stdout).detail.key).toBe('research');
   });
 
   it('returns research_root_missing when enabled without a declared root', async () => {

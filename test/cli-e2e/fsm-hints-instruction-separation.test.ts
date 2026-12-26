@@ -205,7 +205,8 @@ describe('FSM hints and instructions query separation', () => {
     );
     expect(artifactJson.exitCode, artifactJson.stdout + artifactJson.stderr).toBe(0);
     const artifactPayload = JSON.parse(artifactJson.stdout);
-    expect(artifactPayload.hint).toContain('--detail <key>');
+    expect(Object.keys(artifactPayload).sort()).toEqual(['description', 'key']);
+    expect(artifactPayload.key).toBe('proposal');
     expect(artifactPayload).not.toHaveProperty('instruction');
     expect(artifactPayload).not.toHaveProperty('rules');
     expect(artifactPayload).not.toHaveProperty('template');
@@ -219,7 +220,7 @@ describe('FSM hints and instructions query separation', () => {
     });
     expect(artifactText.exitCode, artifactText.stdout + artifactText.stderr).toBe(0);
     expect(artifactText.stdout.trim().split('\n')).toHaveLength(1);
-    expect(artifactText.stdout).toContain('--detail <key>');
+    expect(artifactText.stdout).not.toContain('--detail <key>');
     expect(artifactText.stdout).not.toContain('Next task:');
 
     const applyDoingJson = await runCLI(
@@ -228,18 +229,19 @@ describe('FSM hints and instructions query separation', () => {
     );
     expect(applyDoingJson.exitCode, applyDoingJson.stdout + applyDoingJson.stderr).toBe(0);
     const applyDoingPayload = JSON.parse(applyDoingJson.stdout);
-    expect(applyDoingPayload.state).toBe('ready');
+    expect(Object.keys(applyDoingPayload).sort()).toEqual(['description', 'key']);
+    expect(applyDoingPayload.key).toBe('apply');
     expect(applyDoingPayload).not.toHaveProperty('next');
     expect(applyDoingPayload).not.toHaveProperty('instruction');
-    expect(applyDoingPayload.details).toContain('next');
     expect(applyDoingJson.stdout).not.toContain('22222222-2222-4222-8222-222222222222');
 
     const applyDoingText = await runCLI(['instructions', 'apply', '--change', 'sep-demo'], {
       cwd: root,
     });
     expect(applyDoingText.exitCode, applyDoingText.stdout + applyDoingText.stderr).toBe(0);
-    expect(applyDoingText.stdout).toContain('--detail <key>');
-    expect(applyDoingText.stdout).toContain('### Role Contract (solo)');
+    expect(applyDoingText.stdout.trim().split('\n')).toHaveLength(1);
+    expect(applyDoingText.stdout).not.toContain('--detail <key>');
+    expect(applyDoingText.stdout).not.toContain('### Role Contract (solo)');
     expect(applyDoingText.stdout).not.toContain('Next task:');
     expect(applyDoingText.stdout).not.toContain('Resumable:');
     expect(applyDoingText.stdout).not.toContain('Startable:');
@@ -255,9 +257,7 @@ describe('FSM hints and instructions query separation', () => {
       { cwd: root }
     );
     expect(applyVerifyJson.exitCode, applyVerifyJson.stdout + applyVerifyJson.stderr).toBe(0);
-    const applyVerifyPayload = JSON.parse(applyVerifyJson.stdout);
-    expect(applyVerifyPayload.state).toBe('blocked');
-    expect(applyVerifyPayload).not.toHaveProperty('next');
+    expect(Object.keys(JSON.parse(applyVerifyJson.stdout)).sort()).toEqual(['description', 'key']);
     expect(applyVerifyJson.stdout).not.toContain('task is VERIFY; awaiting independent acceptance');
 
     const applyDetailNext = await runCLI(

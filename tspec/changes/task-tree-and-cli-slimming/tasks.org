@@ -416,11 +416,12 @@ Independent verification by fsm-directed-verifier on HEAD/main 5b894cba (includi
 :END:
 Accepted by fsm-directed-verifier after independent verification.
 
-* TODO 精简 instructions 默认输出并衔接语义键查询
+* VERIFY 精简 instructions 默认输出并衔接语义键查询
 :PROPERTIES:
 :ID: 1ba4ebef-8f3e-4876-85ee-e9da5cc536bb
 :HANDLE: instructions-semantic-keys
 :DEPENDS_ON: 5c780875-bcbb-4f1f-bd11-b32150a677e2
+:DRIVER: orca
 :END:
 在 ~src/commands/workflow/instructions.ts~ 与 ~src/cli/index.ts~ 将 artifact、~apply~ 与 ~archive~ 分支的默认输出收窄为一行描述；语义键查询命令面由 ~tspec-cli-entity-discovery~ 拥有，本任务不重复定义。
 ** Criteria
@@ -431,6 +432,16 @@ Accepted by fsm-directed-verifier after independent verification.
 :VERIFIER: intelligence
 :END:
 ~instructions proposal~、~apply~ 与 ~archive~ 默认只显示描述，JSON 仅含键和描述，显式 ~--content~ 只读单页；旧 ~--full~ 非零退出。验证场景：~Scenario: 默认一行与按需路径~、~Scenario: apply 与 archive 默认同样精简~、~Scenario: JSON 默认精简字段~。
+** Evidences
+*** [PASS] 2026-12-26T16:28:24.108Z Slimmed default instructions output for artifact, apply, and archive to one-line description and {key, description} JSON
+:PROPERTIES:
+:ID: 9687e9b8-cfc2-480a-a825-518322472ed2
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 3a96fbd8093157551c31e6818aca676ed49dca6a2f9715c931d783af59afe0b2
+:RECORDED_AT: 2026-12-26T16:28:24.108Z
+:END:
+Based on main (51402a4c): narrowed default outputs of instructionsCommand, applyInstructionsCommand, and archiveInstructionsCommand in src/commands/workflow/instructions.ts (when --detail is omitted) to a single-line description in text mode and {key, description} in JSON mode, matching src/commands/instruction-pages.ts; removed unused detailCommand helper while preserving --detail <key>, pendingDecision/researchBlocker guards, and semantic-page --content routing without duplicating tspec-cli-entity-discovery options; --full remains retired and rejected as unknown option. Updated default-output assertions in test/cli-e2e/task-tree-and-cli-slimming.test.ts, test/cli-e2e/fsm-hints-instruction-separation.test.ts, test/cli-e2e/instruction-pages.test.ts, test/commands/decide.test.ts, test/commands/research-guidance-isolation.test.ts, and test/commands/artifact-workflow.test.ts (preserving underlying field assertions via --detail <key> and adding --content check on clarify). Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, focused eslint on src/commands/workflow/instructions.ts exit 0, vitest 6/6 suites 155/155 tests passed (task-tree-and-cli-slimming 22/22, instruction-pages 12/12, fsm-hints-instruction-separation 2/2, decide 3/3, research-guidance-isolation 9/9, artifact-workflow 106/107 plus 1/1 after fixing roleContract assertion), and ~tspec change validate --all --strict --no-cache~ (32/32 passed). Set :DRIVER: orca.
 
 * TODO 同步技能、schema 指令、Pi 集成与文档
 :PROPERTIES:

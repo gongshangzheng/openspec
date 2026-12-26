@@ -655,8 +655,8 @@ rules:
         cwd: tempDir,
       });
       expect(result.exitCode).toBe(0);
-      expect(result.stdout).toContain('--detail <key>');
-      expect(result.stdout).toContain('template');
+      expect(result.stdout.trim().split('\n')).toHaveLength(1);
+      expect(result.stdout).not.toContain('--detail <key>');
       const template = await detail('proposal', ['template'], 'scaffolded-change');
       expect(template.template).toContain('## ');
     });
@@ -668,7 +668,8 @@ rules:
         cwd: tempDir,
       });
       expect(result.exitCode).toBe(0);
-      expect(result.stdout).toContain('--detail <key>');
+      expect(result.stdout.trim().split('\n')).toHaveLength(1);
+      expect(result.stdout).not.toContain('--detail <key>');
       const template = await detail('design', ['template'], 'instr-change');
       expect(template.template).toContain('## ');
     });
@@ -681,9 +682,9 @@ rules:
         cwd: tempDir,
       });
       expect(result.exitCode).toBe(0);
-      expect(JSON.parse(result.stdout).warnings).toContain(
-        'This artifact has unmet dependencies.'
-      );
+      expect(Object.keys(JSON.parse(result.stdout)).sort()).toEqual(['description', 'key']);
+      const deps = await detail('tasks', ['dependencies'], 'blocked-change');
+      expect((deps.dependencies as Array<{ done: boolean }>).some((d) => !d.done)).toBe(true);
     });
 
     it('renders the Org syntax card for .org artifacts of an Org schema', async () => {
@@ -728,9 +729,10 @@ rules:
       expect(result.stderr).toBe('');
 
       const json = JSON.parse(result.stdout);
-      expect(json.artifactId).toBe('design');
-      expect(json.details).toEqual(expect.arrayContaining(['template', 'dependencies']));
-      expect(json.detailPath).toContain('--detail <key>');
+      expect(Object.keys(json).sort()).toEqual(['description', 'key']);
+      expect(json.key).toBe('design');
+      expect(typeof json.description).toBe('string');
+      expect(json.description.length).toBeGreaterThan(0);
       const values = await detail('design', ['template', 'dependencies'], 'json-instr');
       expect(typeof values.template).toBe('string');
       expect(Array.isArray(values.dependencies)).toBe(true);
@@ -766,7 +768,8 @@ rules:
         { cwd: tempDir }
       );
       expect(result.exitCode).toBe(0);
-      expect(JSON.parse(result.stdout).detailPath).toContain('--detail <key>');
+      expect(JSON.parse(result.stdout)).toMatchObject({ key: 'design' });
+      expect(Object.keys(JSON.parse(result.stdout)).sort()).toEqual(['description', 'key']);
     });
   });
 
@@ -1741,8 +1744,13 @@ The system SHALL support the example behavior.
         cwd: tempDir,
       });
       expect(result.exitCode).toBe(0);
-      expect(JSON.parse(result.stdout).schemaName).toBe('spec-driven');
-      expect(JSON.parse(result.stdout).details).toEqual(expect.arrayContaining(['contextFiles', 'instruction']));
+      expect(Object.keys(JSON.parse(result.stdout)).sort()).toEqual(['description', 'key']);
+      expect(JSON.parse(result.stdout).key).toBe('apply');
+      const applyDetail = await runCLI(['instructions', 'apply', '--change', 'apply-change', '--detail', 'state', '--json'], {
+        cwd: tempDir,
+      });
+      expect(applyDetail.exitCode).toBe(0);
+      expect(JSON.parse(applyDetail.stdout).schemaName).toBe('spec-driven');
     });
 
     it('shows blocked state when required artifacts are missing', async () => {
@@ -1764,9 +1772,10 @@ operations:
       });
       expect(result.exitCode).toBe(0);
       const blocked = JSON.parse(result.stdout);
-      expect(blocked.state).toBe('blocked');
-      expect(blocked.details).toContain('missingArtifacts');
-      expect((await detail('apply', ['missingArtifacts', 'context', 'operationGuidance'], 'blocked-apply')).missingArtifacts).toEqual(['tasks']);
+      expect(Object.keys(blocked).sort()).toEqual(['description', 'key']);
+      const blockedDetails = await detail('apply', ['state', 'missingArtifacts', 'context', 'operationGuidance'], 'blocked-apply');
+      expect(blockedDetails.state).toBe('blocked');
+      expect(blockedDetails.missingArtifacts).toEqual(['tasks']);
     });
 
     it('outputs JSON for apply instructions', async () => {
@@ -1781,10 +1790,11 @@ operations:
       const json = JSON.parse(summary.stdout);
       const expectedProposalPath = canonical(path.join(changesDir, 'json-apply', 'proposal.md'));
       const expectedSpecPath = canonical(path.join(changesDir, 'json-apply', 'specs', 'test-spec.md'));
-      expect(json.changeName).toBe('json-apply');
-      expect(json.schemaName).toBe('spec-driven');
-      expect(json.state).toBe('ready');
-      const contextFiles = (await detail('apply', ['contextFiles'], 'json-apply')).contextFiles as Record<string, string[]>;
+      expect(Object.keys(json).sort()).toEqual(['description', 'key']);
+      expect(json.key).toBe('apply');
+      const applyDetail = await detail('apply', ['state', 'contextFiles'], 'json-apply');
+      expect(applyDetail.state).toBe('ready');
+      const contextFiles = applyDetail.contextFiles as Record<string, string[]>;
       expect(contextFiles.proposal).toEqual([expectedProposalPath]);
       expect(contextFiles.specs).toEqual([expectedSpecPath]);
     });
@@ -1865,8 +1875,7 @@ rules:
 
       const json = await detail('apply', ['state'], 'apply-no-inputs');
       const summary = JSON.parse((await runCLI(['instructions', 'apply', '--change', 'apply-no-inputs', '--json'], { cwd: tempDir })).stdout);
-      expect(summary.details).not.toContain('context');
-      expect(summary.details).not.toContain('operationGuidance');
+      expect(Object.keys(summary).sort()).toEqual(['description', 'key']);
       expect(json.context).toBeUndefined();
       expect(json.operationGuidance).toBeUndefined();
       expect(json.state).toBe('ready');
@@ -1930,7 +1939,7 @@ operations:
         /Guidance for operation 'apply' must be an array of strings/g
       );
       expect(matches).toHaveLength(1);
-      expect(JSON.parse(result.stdout).details).not.toContain('operationGuidance');
+      expect(Object.keys(JSON.parse(result.stdout)).sort()).toEqual(['description', 'key']);
     });
 
     it('resolves single-star glob artifacts consistently between status and apply', async () => {
@@ -1983,9 +1992,10 @@ apply:
       expect(applyResult.exitCode).toBe(0);
       const applyJson = JSON.parse(applyResult.stdout);
       const resolvedSpecPath = canonical(specPath);
-      expect(applyJson.state).toBe('ready');
-      expect(applyJson.details).not.toContain('missingArtifacts');
-      expect((await detail('apply', ['contextFiles'], 'single-star-glob')).contextFiles).toEqual({
+      expect(Object.keys(applyJson).sort()).toEqual(['description', 'key']);
+      const applyDetail = await detail('apply', ['state', 'contextFiles'], 'single-star-glob');
+      expect(applyDetail.state).toBe('ready');
+      expect(applyDetail.contextFiles).toEqual({
         specs: [resolvedSpecPath],
       });
     });
@@ -2042,7 +2052,7 @@ operations:
       await createTestChange('apply-schema-test', ['proposal', 'design', 'specs', 'tasks']);
 
       const result = await runCLI(
-        ['instructions', 'apply', '--change', 'apply-schema-test', '--schema', 'spec-driven', '--json'],
+        ['instructions', 'apply', '--change', 'apply-schema-test', '--schema', 'spec-driven', '--detail', 'state', '--json'],
         { cwd: tempDir }
       );
       expect(result.exitCode).toBe(0);
@@ -2054,14 +2064,14 @@ operations:
       await createTestChange('apply-config-test', ['proposal', 'design', 'specs', 'tasks']);
 
       const result = await runCLI(
-        ['instructions', 'apply', '--change', 'apply-config-test', '--json'],
+        ['instructions', 'apply', '--change', 'apply-config-test', '--detail', 'state', '--json'],
         { cwd: tempDir }
       );
       expect(result.exitCode).toBe(0);
 
       const json = JSON.parse(result.stdout);
       expect(json.schemaName).toBe('spec-driven');
-      expect(json.state).toBe('ready');
+      expect(json.detail.value).toBe('ready');
     });
 
     it('fallback: requires all artifacts when schema has no apply block', async () => {
@@ -2099,7 +2109,7 @@ artifacts:
 
       // Run with XDG_DATA_HOME pointing to our temp user data dir
       const result = await runCLI(
-        ['instructions', 'apply', '--change', 'no-apply-test', '--schema', 'no-apply', '--json'],
+        ['instructions', 'apply', '--change', 'no-apply-test', '--schema', 'no-apply', '--detail', 'state', '--json'],
         {
           cwd: tempDir,
           env: { XDG_DATA_HOME: userDataDir },
@@ -2109,7 +2119,7 @@ artifacts:
 
       const json = JSON.parse(result.stdout);
       expect(json.schemaName).toBe('no-apply');
-      expect(json.state).toBe('blocked');
+      expect(json.detail.value).toBe('blocked');
       expect((await detail(
         'apply',
         ['missingArtifacts'],
@@ -2146,7 +2156,7 @@ artifacts:
       await fs.writeFile(path.join(changeDir, 'only.md'), '# Content');
 
       const result = await runCLI(
-        ['instructions', 'apply', '--change', 'no-apply-full-test', '--schema', 'no-apply-full', '--json'],
+        ['instructions', 'apply', '--change', 'no-apply-full-test', '--schema', 'no-apply-full', '--detail', 'state', '--json'],
         {
           cwd: tempDir,
           env: { XDG_DATA_HOME: userDataDir },
@@ -2157,7 +2167,7 @@ artifacts:
       const json = JSON.parse(result.stdout);
       // All artifacts exist, should be ready with default instruction
       expect(json.schemaName).toBe('no-apply-full');
-      expect(json.state).toBe('ready');
+      expect(json.detail.value).toBe('ready');
       expect(
         (await detail(
           'apply',
@@ -2169,27 +2179,23 @@ artifacts:
       ).toContain('All required artifacts complete');
     });
 
-    it('appends the default solo role contract and no Org syntax card', async () => {
+    it('returns slim one-line description on default apply and exposes roleContract via --detail', async () => {
       await createOrgChange('role-apply-change');
 
       const text = await runCLI(['instructions', 'apply', '--change', 'role-apply-change'], {
         cwd: tempDir,
       });
       expect(text.exitCode, getOutput(text)).toBe(0);
-      expect(text.stdout).toContain('### Role Contract (solo)');
-      expect(text.stdout).toContain('Read supporting code as context and write only the implementation inside the task scope.');
-      expect(text.stdout).toContain('Never accept or reject your own implementation.');
+      expect(text.stdout.trim().split('\n')).toHaveLength(1);
+      expect(text.stdout).not.toContain('### Role Contract (solo)');
+      const roleContract = (await detail('apply', ['roleContract'], 'role-apply-change')).roleContract;
+      expect(roleContract).toContain('Read supporting code as context and write only the implementation inside the task scope.');
+      expect(roleContract).toContain('Never accept or reject your own implementation.');
     const instruction = (await detail('apply', ['instruction'], 'role-apply-change')).instruction;
     expect(instruction).toContain('tspec task submit');
     expect(instruction).toContain('tspec task accept');
       expect(text.stdout).not.toContain('<syntax_hint>');
-      expect(
-        text.stdout
-          .trimEnd()
-          .endsWith(
-            '- Never accept or reject your own implementation.'
-          )
-      ).toBe(true);
+      expect(String(roleContract)).toContain('Never accept or reject your own implementation.');
     });
 
     it('outputs role and roleContract in apply JSON', async () => {
@@ -2216,15 +2222,10 @@ artifacts:
       );
       expect(artifactDefault.exitCode, getOutput(artifactDefault)).toBe(0);
       const artifactJson = JSON.parse(artifactDefault.stdout);
-      expect(artifactJson).toMatchObject({
-        changeName: 'instr-guidance-contract',
-        artifactId: 'design',
-        source: canonical(path.join(tempDir, 'tspec', 'changes', 'instr-guidance-contract')),
-      });
-      expect(typeof artifactJson.hint).toBe('string');
-      expect(artifactJson.detailPath).toContain('--detail <key>');
-      expect(Array.isArray(artifactJson.details)).toBe(true);
-      for (const expandedKey of ['instruction', 'template', 'context', 'rules', 'syntaxHint']) {
+      expect(Object.keys(artifactJson).sort()).toEqual(['description', 'key']);
+      expect(artifactJson.key).toBe('design');
+      expect(typeof artifactJson.description).toBe('string');
+      for (const expandedKey of ['instruction', 'template', 'context', 'rules', 'syntaxHint', 'detailPath', 'hint', 'details']) {
         expect(artifactJson).not.toHaveProperty(expandedKey);
       }
 
@@ -2250,13 +2251,13 @@ artifacts:
       expect(getOutput(unknownDetail)).toContain('Available keys:');
 
       const applyWithRole = await runCLI(
-        ['instructions', 'apply', '--change', 'instr-guidance-contract', '--role', 'executor', '--json'],
+        ['instructions', 'apply', '--change', 'instr-guidance-contract', '--role', 'executor', '--detail', 'roleContract', '--json'],
         { cwd: tempDir }
       );
       expect(applyWithRole.exitCode, getOutput(applyWithRole)).toBe(0);
       const applyJson = JSON.parse(applyWithRole.stdout);
-      expect(applyJson.role).toBe('executor');
-      expect(applyJson.roleContract).toContain(
+      expect(applyJson.detail.key).toBe('roleContract');
+      expect(applyJson.detail.value).toContain(
         'Never run tspec task accept, reject, abort, reopen, or evidence; an independent acceptance role records the verdict.'
       );
       expect(applyJson).not.toHaveProperty('instruction');
@@ -2313,8 +2314,8 @@ artifacts:
         { cwd: tempDir }
       );
       expect(detailResult.exitCode).toBe(0);
-      expect(JSON.parse(detailResult.stdout).details).toEqual(['next']);
-      expect(JSON.parse(detailResult.stdout).detailPath).toContain('--detail <key>');
+      expect(Object.keys(JSON.parse(detailResult.stdout)).sort()).toEqual(['description', 'key']);
+      expect(JSON.parse(detailResult.stdout).key).toBe('archive');
 
       const full = await runCLI(
         ['instructions', 'archive', '--change', 'archive-detail', '--full', '--json'],
@@ -2399,10 +2400,10 @@ operations:
 
       expect(jsonResult.exitCode).toBe(0);
       const json = JSON.parse(jsonResult.stdout);
-      expect(json.changeName).toBe('archive-no-inputs');
-      expect(json.context).toBeUndefined();
-      expect(json.operationGuidance).toBeUndefined();
-      expect(textResult.stdout).toContain('--detail <key>');
+      expect(Object.keys(json).sort()).toEqual(['description', 'key']);
+      expect(json.key).toBe('archive');
+      expect(textResult.stdout.trim().split('\n')).toHaveLength(1);
+      expect(textResult.stdout).not.toContain('--detail <key>');
     });
 
     it('requires a change and rejects changes outside the selected root', async () => {
@@ -2653,7 +2654,8 @@ rules:
           { cwd: tempDir, timeoutMs: 30000 }
         );
         expect(instrResult.exitCode).toBe(0);
-        expect(JSON.parse(instrResult.stdout).detailPath).toContain('--detail <key>');
+        expect(Object.keys(JSON.parse(instrResult.stdout)).sort()).toEqual(['description', 'key']);
+        expect(JSON.parse(instrResult.stdout).key).toBe('design');
       }, 60000);
 
       it('changes with metadata work without config file', async () => {
