@@ -4,7 +4,6 @@
 
 ** Requirement: 暂存发布需要当前授权
 :PROPERTIES:
-:ID: 190A2636-99EF-48AA-8F5C-FC79C6ADA62B
 :KNOWN_INFORMATION: environment=staging; source=release-policy
 :AUTHORIZATION_NEEDS: action=deploy; resource=release; scope=staging; approver=release-owner; authorization_source=torcho-core; version=req-v1; adjudicator=release-owner; policy=pause
 :ACCEPTANCE: verify=staging-release-authorization-integration
@@ -12,16 +11,10 @@
 系统 SHALL 只在当前请求的发布授权有效时允许继续。
 
 *** Scenario: 授权有效时继续
-:PROPERTIES:
-:ID: 377165A2-6A32-423A-AC13-393351F81B02
-:END:
 - *WHEN* 系统确认当前请求的发布授权有效
 - *THEN* 请求进入可执行状态
 
 ** Constraint: 未获有效授权时不得启动发布
-:PROPERTIES:
-:SLUG: deny-unauthorized-release
-:END:
 系统 MUST 阻止未获有效授权的发布。
 
 *** Scenario: 授权未知时暂停

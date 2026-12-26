@@ -1,0 +1,8 @@
+#+TITLE: Requirements
+
+* 暂存环境发布授权
+:PROPERTIES:
+:ID: 3035b498-954c-416a-9d07-cdc07c15876c
+:CONFIRMED_VERSION: req-v1
+:END:
+暂存环境发布必须只在当前请求获得有效运行时授权时执行；授权依据来自 ~torcho-core~，批准者为 ~release-owner~，未知授权保持暂停，拒绝则终止，已确认交付或测试通过不代替运行时授权。

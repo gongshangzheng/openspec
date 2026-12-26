@@ -99,11 +99,12 @@ Independent verification by spec-review-verifier on HEAD/main 0e83e6e2 (merging 
 :RECORDER: spec-review-verifier
 :END:
 Accepted by spec-review-verifier after independent verification.
-* TODO 落盘暂存发布完整样例
+* VERIFY 落盘暂存发布完整样例
 :PROPERTIES:
 :ID: bbccb7a7-99d5-410d-b00e-1b90ae35f3b7
 :HANDLE: staged-publish-complete-examples
 :DEPENDS_ON: 377165a2-6a32-423a-ac13-393351f81b02
+:DRIVER: orca
 :END:
 维护 ~samples/staging-release-authorization/~，用工具生成身份和 slug，保持授权字段引用唯一权威契约；将 ~requirement_refs~ 改为规划根已确认需求，不复用 Task 或 Spec 节点身份。
 ** Criteria
@@ -114,3 +115,13 @@ Accepted by spec-review-verifier after independent verification.
 :VERIFIER: intelligence
 :END:
 覆盖 Scenario: 暂存发布示例完整可读、Scenario: 报告链接不构成验收门禁；确认样例不重定义授权字段，且 ~requirement_refs~ 引用规划根需求而非 Task 或 Spec 节点身份。
+** Evidences
+*** [PASS] 2026-12-26T16:19:40.318Z Aligned staging-release-authorization sample with requirements.org, .tspec.yaml, lowercase UUIDv4s, and non-gating report links
+:PROPERTIES:
+:ID: 34f5cede-28a3-4e5f-b106-cc7482f54e8f
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 885f3d97446af8e744bb5d28cdb355a5e4d8ecd0be648f999e60eb9e42cea3f6
+:RECORDED_AT: 2026-12-26T16:19:40.318Z
+:END:
+Created ~tspec/requirements/requirements.org~ with confirmed requirement ~3035b498-954c-416a-9d07-cdc07c15876c~ (~req-v1~). Renamed sample metadata from ~.openspec.yaml~ to ~.tspec.yaml~ and updated ~spec.org~ line 43 to match. Replaced all colliding/uppercase UUIDs in ~samples/staging-release-authorization/~ with fresh tool-generated lowercase UUIDv4 values (none reuse Task or Spec node IDs), removed disallowed ~:ID:~/~:SLUG:~ properties from Requirement/Constraint drawers while preserving authoritative ~human-decision-authorization-contract~ review properties, cited ~fsms/release-authorization.mmd~ from ~design.org~, set ~:DRIVER: orca~, and added concrete read-only report links stating they never grant permission or gate acceptance/archive. Added unmocked integration test ~test/core/templates/staging-release-sample.test.ts~ (3/3). Verified: ~pnpm run build~ (0 registry diagnostics), ~pnpm exec tsc --noEmit~ (0 errors), 5/5 targeted vitest suites (40/40 tests passed), and ~node bin/tspec.js change validate --all --strict --no-cache~ (32/32 passed). Note: unrelated ~test/core/validation/review-decisions.test.ts~ has 2 pre-existing failures from unmarked ~tspec change~ in its own test fixture.

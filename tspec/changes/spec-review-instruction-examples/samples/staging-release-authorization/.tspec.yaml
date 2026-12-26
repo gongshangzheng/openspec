@@ -2,5 +2,5 @@ schema: spec-driven-org
 created: 2026-12-24
 review_contract: true
 requirement_refs:
-  - id: 190A2636-99EF-48AA-8F5C-FC79C6ADA62B
+  - id: 3035b498-954c-416a-9d07-cdc07c15876c
     version: req-v1
