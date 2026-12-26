@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 
 import {
   validateChangePlanMode,
@@ -10,6 +12,9 @@ import type {
   ResearchRecord,
 } from './org-entity-model.js';
 import {
+  buildMergedResearchView,
+  parseReasoningDocument,
+  parseReasoningEventsDocument,
   validateReasoningGraph,
   type ReasoningEvent,
   type ReasoningGraphResult,
@@ -49,6 +54,12 @@ export interface ResearchArchiveBaselineFile {
 export interface ResearchArchiveBaseline {
   readonly root: string;
   readonly files: readonly ResearchArchiveBaselineFile[];
+}
+
+export interface ResearchArchiveBaselineDiff {
+  readonly added: readonly string[];
+  readonly removed: readonly string[];
+  readonly modified: readonly string[];
 }
 
 export type ResearchArchiveLockOwner = 'current' | 'live' | 'exited' | 'unknown';
@@ -137,6 +148,7 @@ export interface ResearchArchiveRecoveryState {
 export interface ResearchArchiveRecoveryInput {
   readonly journal: ResearchArchiveJournal;
   readonly baseline: ResearchArchiveBaseline;
+  readonly expected_baseline?: ResearchArchiveBaseline;
   readonly lock: ResearchArchiveLock;
   readonly state: ResearchArchiveRecoveryState;
 }
@@ -144,9 +156,26 @@ export interface ResearchArchiveRecoveryInput {
 export interface ResearchArchiveRecoveryResult {
   readonly valid: boolean;
   readonly baseline_hash: string;
+  readonly baseline_diff?: ResearchArchiveBaselineDiff;
   readonly reused_steps: readonly ResearchArchiveStep[];
   readonly remaining_steps: readonly ResearchArchiveRecoveryStep[];
   readonly next_step: ResearchArchiveRecoveryStep;
+  readonly diagnostics: readonly ResearchArchiveDiagnostic[];
+}
+
+export interface ChangeResearchArchiveInput {
+  readonly changeDir: string;
+  readonly planningRoot: string;
+  readonly mode: ChangePlanMode;
+  readonly specClosureMissing?: readonly string[];
+}
+
+export interface ChangeResearchArchiveResult {
+  readonly valid: boolean;
+  readonly baseline: ResearchArchiveBaseline;
+  readonly baseline_hash: string;
+  readonly closure_roots: readonly string[];
+  readonly closure_entities: readonly string[];
   readonly diagnostics: readonly ResearchArchiveDiagnostic[];
 }
 
@@ -196,6 +225,92 @@ export function computeResearchArchiveBaselineHash(baseline: ResearchArchiveBase
     .sort((left, right) => comparePaths(left.path, right.path))
     .map((file) => [file.category, file.path, sha256(file.content)] as const);
   return sha256(JSON.stringify([baseline.root, entries]));
+}
+
+export function diffResearchArchiveBaselines(
+  expected: ResearchArchiveBaseline,
+  actual: ResearchArchiveBaseline
+): ResearchArchiveBaselineDiff {
+  const expectedByPath = new Map(expected.files.map((file) => [file.path, file]));
+  const actualByPath = new Map(actual.files.map((file) => [file.path, file]));
+  const added: string[] = [];
+  const removed: string[] = [];
+  const modified: string[] = [];
+  for (const [filePath, actualFile] of actualByPath) {
+    const expectedFile = expectedByPath.get(filePath);
+    if (expectedFile === undefined) {
+      added.push(filePath);
+    } else if (
+      expectedFile.category !== actualFile.category ||
+      sha256(expectedFile.content) !== sha256(actualFile.content)
+    ) {
+      modified.push(filePath);
+    }
+  }
+  for (const filePath of expectedByPath.keys()) {
+    if (!actualByPath.has(filePath)) removed.push(filePath);
+  }
+  added.sort(comparePaths);
+  removed.sort(comparePaths);
+  modified.sort(comparePaths);
+  return { added, removed, modified };
+}
+
+export function formatResearchArchiveBaselineDiff(diff: ResearchArchiveBaselineDiff): string {
+  const parts: string[] = [];
+  if (diff.added.length > 0) parts.push(`added: ${diff.added.join(', ')}`);
+  if (diff.removed.length > 0) parts.push(`removed: ${diff.removed.join(', ')}`);
+  if (diff.modified.length > 0) parts.push(`modified: ${diff.modified.join(', ')}`);
+  return parts.join('; ');
+}
+
+function walkBaselineFiles(rootDir: string, predicate: (name: string) => boolean): string[] {
+  if (!existsSync(rootDir)) return [];
+  const files: string[] = [];
+  const walk = (dir: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(fullPath);
+        continue;
+      }
+      if (entry.isFile() && predicate(entry.name)) files.push(fullPath);
+    }
+  };
+  walk(rootDir);
+  return files.sort(comparePaths);
+}
+
+export function collectResearchArchiveBaseline(planningRoot: string): ResearchArchiveBaseline {
+  const files: ResearchArchiveBaselineFile[] = [];
+  const toRelative = (fullPath: string): string =>
+    path.relative(planningRoot, fullPath).split(path.sep).join('/');
+
+  for (const fullPath of walkBaselineFiles(path.join(planningRoot, 'research'), (name) => name.endsWith('.org'))) {
+    const content = readFileSync(fullPath, 'utf-8');
+    const isDomain = /^[ \t]*#\+DOMAIN_ID:/m.test(content);
+    files.push({
+      category: isDomain ? 'domain' : 'reasoning',
+      path: toRelative(fullPath),
+      content,
+    });
+  }
+  for (const fullPath of walkBaselineFiles(path.join(planningRoot, 'specs'), (name) => name.endsWith('.org') || name.endsWith('.md'))) {
+    files.push({
+      category: 'spec',
+      path: toRelative(fullPath),
+      content: readFileSync(fullPath, 'utf-8'),
+    });
+  }
+  for (const fullPath of walkBaselineFiles(path.join(planningRoot, 'fsms'), (name) => name.endsWith('.mmd'))) {
+    files.push({
+      category: 'fsm',
+      path: toRelative(fullPath),
+      content: readFileSync(fullPath, 'utf-8'),
+    });
+  }
+  files.sort((left, right) => comparePaths(left.path, right.path));
+  return { root: planningRoot, files };
 }
 
 function diagnostic(
@@ -420,7 +535,10 @@ function closureDiagnostics(
       }
       if (state === 'confirmed' || state === 'refuted') {
         const verdict = state === 'confirmed' ? 'support' : 'refute';
-        if (!independentJudgment(graph, record, verdict, experiment.uuid)) {
+        const hasIndependentJudgment = completedExperiments.some((candidate) =>
+          independentJudgment(graph, record, verdict, candidate.uuid)
+        );
+        if (!hasIndependentJudgment) {
           diagnostics.push(diagnostic(
             'research_archive_negative_invalid',
             'bind an independent judgment with the matching verdict and evidence',
@@ -726,6 +844,7 @@ export function resumeResearchArchive(
     ? computeResearchArchiveBaselineHash(input.baseline)
     : '';
   const diagnostics: ResearchArchiveDiagnostic[] = [];
+  let baselineDiff: ResearchArchiveBaselineDiff | undefined;
   if (problems.length > 0) {
     diagnostics.push(diagnostic(
       'research_archive_recovery_journal_invalid',
@@ -740,10 +859,16 @@ export function resumeResearchArchive(
       { missing: baselineIssues.join('; ') },
     ));
   } else if (input.journal.baseline_hash !== baselineHash) {
+    const diffSummary = input.expected_baseline === undefined
+      ? undefined
+      : (() => {
+          baselineDiff = diffResearchArchiveBaselines(input.expected_baseline, input.baseline);
+          return formatResearchArchiveBaselineDiff(baselineDiff);
+        })();
     diagnostics.push(diagnostic(
       'research_archive_baseline_changed',
       'start a new attempt after revalidating the latest baseline',
-      { missing: input.journal.baseline_hash },
+      { missing: diffSummary ? `${input.journal.baseline_hash} (${diffSummary})` : input.journal.baseline_hash },
     ));
   }
 
@@ -760,6 +885,7 @@ export function resumeResearchArchive(
     return {
       valid: false,
       baseline_hash: baselineHash,
+      ...(baselineDiff === undefined ? {} : { baseline_diff: baselineDiff }),
       reused_steps: [],
       remaining_steps: [],
       next_step: 'resolve_diagnostics',
@@ -779,5 +905,109 @@ export function resumeResearchArchive(
     remaining_steps: remainingSteps,
     next_step: remainingSteps[0] ?? 'complete',
     diagnostics: [],
+  };
+}
+
+function loadResearchFiles(dir: string): {
+  documents: ResearchOrgDocument[];
+  events: ReasoningEvent[];
+  parseErrors: ResearchArchiveDiagnostic[];
+} {
+  const documents: ResearchOrgDocument[] = [];
+  const events: ReasoningEvent[] = [];
+  const parseErrors: ResearchArchiveDiagnostic[] = [];
+  for (const fullPath of walkBaselineFiles(dir, (name) => name.endsWith('.org') && !name.endsWith('.events.org'))) {
+    try {
+      documents.push(parseReasoningDocument(readFileSync(fullPath, 'utf-8'), fullPath));
+    } catch (error) {
+      parseErrors.push(diagnostic(
+        'research_archive_graph_invalid',
+        'fix the research document syntax and property errors before archiving',
+        { missing: error instanceof Error ? error.message : String(error) },
+      ));
+    }
+  }
+  for (const fullPath of walkBaselineFiles(dir, (name) => name.endsWith('.events.org'))) {
+    try {
+      events.push(...parseReasoningEventsDocument(readFileSync(fullPath, 'utf-8'), fullPath));
+    } catch (error) {
+      parseErrors.push(diagnostic(
+        'research_archive_graph_invalid',
+        'fix the research event document errors before archiving',
+        { missing: error instanceof Error ? error.message : String(error) },
+      ));
+    }
+  }
+  return { documents, events, parseErrors };
+}
+
+export function validateChangeResearchArchive(
+  input: ChangeResearchArchiveInput
+): ChangeResearchArchiveResult {
+  const baseline = collectResearchArchiveBaseline(input.planningRoot);
+  const baselineIssues = baselineProblems(baseline);
+  const baselineHash = baselineIssues.length === 0 ? computeResearchArchiveBaselineHash(baseline) : '';
+  const diagnostics: ResearchArchiveDiagnostic[] = [];
+  if (baselineIssues.length > 0) {
+    diagnostics.push(diagnostic(
+      'research_archive_baseline_invalid',
+      'ensure the declared research root contains at least one readable baseline file',
+      { missing: baselineIssues.join('; ') },
+    ));
+  }
+
+  const globalLoaded = loadResearchFiles(path.join(input.planningRoot, 'research'));
+  const localLoaded = loadResearchFiles(path.join(input.changeDir, 'research'));
+  diagnostics.push(...globalLoaded.parseErrors, ...localLoaded.parseErrors);
+
+  const localClosureRoots = localLoaded.documents
+    .flatMap((doc) => doc.records)
+    .filter((record) => record.type === 'CONC')
+    .map((record) => normalizeUuid(record.uuid))
+    .sort(comparePaths);
+
+  let closureEntities: string[] = [];
+  if (globalLoaded.parseErrors.length === 0 && localLoaded.parseErrors.length === 0) {
+    const merged = buildMergedResearchView({
+      global_documents: globalLoaded.documents,
+      local_documents: localLoaded.documents,
+      events: [...globalLoaded.events, ...localLoaded.events],
+    });
+    for (const conflict of merged.conflicts) {
+      diagnostics.push(diagnostic(
+        'research_archive_graph_invalid',
+        'resolve the duplicate entity UUID between global research and the change increment',
+        { entityUuid: conflict.entity_uuid, missing: `duplicate UUID across ${conflict.global_path} and ${conflict.local_path}` },
+      ));
+    }
+    if (!merged.graph.valid) {
+      diagnostics.push(diagnostic(
+        'research_archive_graph_invalid',
+        'fix every graph diagnostic before retrying the archive',
+        { missing: [...new Set(merged.graph.diagnostics.map((entry) => entry.code))].join(', ') },
+      ));
+    } else if (localClosureRoots.length > 0) {
+      const visited = collectClosure(merged.graph, localClosureRoots);
+      closureEntities = [...visited].sort(comparePaths);
+      diagnostics.push(...closureDiagnostics(merged.graph, localClosureRoots, visited));
+    }
+  }
+
+  if (input.mode === 'mixed' && input.specClosureMissing !== undefined && input.specClosureMissing.length > 0) {
+    diagnostics.push(diagnostic(
+      'research_archive_spec_closure_open',
+      'close the specification delta independently before archiving the mixed change',
+      { missing: input.specClosureMissing.join(', ') },
+    ));
+  }
+
+  const finalDiagnostics = uniqueDiagnostics(diagnostics);
+  return {
+    valid: finalDiagnostics.length === 0,
+    baseline,
+    baseline_hash: baselineHash,
+    closure_roots: localClosureRoots,
+    closure_entities: closureEntities,
+    diagnostics: finalDiagnostics,
   };
 }

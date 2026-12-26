@@ -6,9 +6,10 @@ import { readProjectConfig } from '../project-config.js';
 import type { ValidationIssue } from '../validation/types.js';
 import { METADATA_FILENAME } from '../../utils/change-metadata.js';
 import {
-  parseResearchOrgDocument,
   type ResearchOrgDocument,
 } from './org-entity-model.js';
+import { validateLegacyBridgeProperties } from './acceptance-mapping.js';
+import { parseReasoningDocument } from './reasoning-records.js';
 import {
   researchEnablementDiagnostic,
   resolveResearchEnablement,
@@ -213,6 +214,48 @@ function collectChangeResearchOrgFiles(dir: string): string[] {
   return files.sort();
 }
 
+function collectOrgFiles(dir: string): string[] {
+  if (!existsSync(dir)) return [];
+  const files: string[] = [];
+  const walk = (current: string): void => {
+    for (const entry of readdirSync(current, { withFileTypes: true })) {
+      const fullPath = path.join(current, entry.name);
+      if (entry.isDirectory()) {
+        walk(fullPath);
+        continue;
+      }
+      if (entry.isFile() && entry.name.endsWith('.org')) {
+        files.push(fullPath);
+      }
+    }
+  };
+  walk(dir);
+  return files.sort();
+}
+
+function collectLegacyBridgeIssues(changeDir: string): ValidationIssue[] {
+  const candidates: string[] = [];
+  const tasksPath = path.join(changeDir, 'tasks.org');
+  if (existsSync(tasksPath)) candidates.push(tasksPath);
+  candidates.push(...collectOrgFiles(path.join(changeDir, 'specs')));
+  candidates.push(...collectOrgFiles(path.join(changeDir, 'research')));
+
+  const issues: ValidationIssue[] = [];
+  for (const fullPath of candidates) {
+    const relativePath = path.relative(changeDir, fullPath).split(path.sep).join('/');
+    const result = validateLegacyBridgeProperties(readFileSync(fullPath, 'utf-8'), relativePath);
+    for (const diagnostic of result.diagnostics) {
+      issues.push({
+        level: 'ERROR',
+        path: relativePath,
+        ...(diagnostic.line === undefined ? {} : { line: diagnostic.line }),
+        message: `${diagnostic.code}: ${diagnostic.message}`,
+      });
+    }
+  }
+  return issues;
+}
+
 function formatPlanModeDiagnostic(entry: ChangePlanModeDiagnostic): string {
   const missing = entry.missing === undefined ? '' : ` (missing: ${entry.missing})`;
   return `${entry.code}${missing}: ${entry.next}`;
@@ -320,19 +363,24 @@ export function validateChangePlanModeForDirectory(
     }
   }
 
+  const legacyBridgeIssues = options.format === 'org' ? collectLegacyBridgeIssues(changeDir) : [];
+
   const researchDocuments: ResearchOrgDocument[] = [];
   if (hasChangeResearchDir) {
     for (const fullPath of collectChangeResearchOrgFiles(changeResearchDir)) {
       try {
-        researchDocuments.push(parseResearchOrgDocument(readFileSync(fullPath, 'utf-8'), fullPath));
+        researchDocuments.push(parseReasoningDocument(readFileSync(fullPath, 'utf-8'), fullPath));
       } catch (error) {
         return {
           ...(parsedMode === undefined ? {} : { mode: parsedMode }),
-          issues: [{
-            level: 'ERROR',
-            path: path.relative(changeDir, fullPath).split(path.sep).join('/'),
-            message: error instanceof Error ? error.message : String(error),
-          }],
+          issues: [
+            ...legacyBridgeIssues,
+            {
+              level: 'ERROR',
+              path: path.relative(changeDir, fullPath).split(path.sep).join('/'),
+              message: error instanceof Error ? error.message : String(error),
+            },
+          ],
         };
       }
     }
@@ -350,10 +398,13 @@ export function validateChangePlanModeForDirectory(
 
   return {
     ...(result.mode === undefined ? {} : { mode: result.mode }),
-    issues: result.diagnostics.map((entry) => ({
-      level: 'ERROR' as const,
-      path: METADATA_FILENAME,
-      message: formatPlanModeDiagnostic(entry),
-    })),
+    issues: [
+      ...legacyBridgeIssues,
+      ...result.diagnostics.map((entry) => ({
+        level: 'ERROR' as const,
+        path: METADATA_FILENAME,
+        message: formatPlanModeDiagnostic(entry),
+      })),
+    ],
   };
 }
