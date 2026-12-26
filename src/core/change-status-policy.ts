@@ -32,6 +32,11 @@ export interface PendingDecision {
   options: Array<{ slug: string; summary: string }>;
 }
 
+export interface ResearchReverificationBlocker {
+  readonly roots: readonly string[];
+  readonly reasons: readonly string[];
+}
+
 export interface ChangeNextStepsInput {
   changeName: string;
   artifactStatuses: ChangeStatusPolicyArtifact[];
@@ -40,6 +45,8 @@ export interface ChangeNextStepsInput {
   storeId?: string;
   /** When a decision is pending it outranks every artifact and completion state. */
   pendingDecision?: PendingDecision;
+  /** Active reverification/invalidated closure blocker on declared CONC/Answer roots. */
+  researchBlocker?: ResearchReverificationBlocker;
 }
 
 export interface ActionContextInput {
@@ -132,6 +139,9 @@ export function resolveNextStep(input: ChangeNextStepsInput): ChangeNextStep | u
   if (input.pendingDecision) {
     return pendingDecisionStep(input.changeName, input.pendingDecision, storeFlag);
   }
+  if (input.researchBlocker) {
+    return researchBlockerStep(input.researchBlocker, storeFlag);
+  }
 
   const readyArtifact = input.artifactStatuses.find((artifact) => artifact.status === 'ready');
 
@@ -149,6 +159,20 @@ export function resolveNextStep(input: ChangeNextStepsInput): ChangeNextStep | u
   }
 
   return undefined;
+}
+
+function researchBlockerStep(
+  blocker: ResearchReverificationBlocker,
+  storeFlag: string
+): ChangeNextStep {
+  const rootFlags = blocker.roots.map((root) => ` --closure-root ${root}`).join('');
+  const command = `tspec research diagnostics${rootFlags}${storeFlag} --json`;
+  const summary = blocker.roots.length > 0 ? blocker.roots.join(', ') : 'declared closure';
+  const reasonText = blocker.reasons.length > 0 ? ` (${blocker.reasons.join(', ')})` : '';
+  return {
+    command,
+    sentence: `Research support chain requires reverification for ${summary}${reasonText}. Run ${command} to inspect the blocker before advancing.`,
+  };
 }
 
 /**

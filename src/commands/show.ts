@@ -135,7 +135,12 @@ export class ShowCommand {
       return;
     }
 
-    const { next } = resolveChangeNextHint(root.path, changeName, planningHome, storeId);
+    const { next, researchBlocker } = resolveChangeNextHint(
+      root.path,
+      changeName,
+      planningHome,
+      storeId
+    );
     if (options.json) {
       const lines: string[] = [];
       const originalLog = console.log;
@@ -150,6 +155,9 @@ export class ShowCommand {
       const payload = JSON.parse(lines.join('\n')) as Record<string, unknown>;
       if (pendingDecision) {
         payload.pendingDecision = pendingDecision;
+      }
+      if (researchBlocker) {
+        payload.researchBlocker = researchBlocker;
       }
       if (next) {
         payload.next = next;

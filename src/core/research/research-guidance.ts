@@ -4,20 +4,91 @@ import path from 'node:path';
 import {
   ALLOWED_RELATION_SOURCES,
   ALLOWED_RELATION_TARGETS,
+  ENTITY_FIELD_SPECS,
+  parseReasoningDocument,
+  parseReasoningEventsDocument,
+  REASONING_RELATION_KINDS,
+  type ReasoningEvent,
   type ReasoningRelationKind,
 } from './reasoning-records.js';
 import {
-  parseResearchOrgDocument,
+  RESEARCH_ENTITY_TYPES,
   type ResearchEntityType,
   type ResearchOrgDocument,
   type ResearchRecord,
 } from './org-entity-model.js';
+import {
+  buildMergedResearchView,
+  declaredResearchClosureRoots,
+  evaluateResearchClosure,
+} from './research-publication.js';
 import { stableRelationUuid } from './query-guidance.js';
 import { resolvePlanningRootPath } from '../project-dir.js';
 import type { ProjectConfig } from '../project-config.js';
+import type { ResearchReverificationBlocker } from '../change-status-policy.js';
 
-export const RESEARCH_STAGES = ['planning', 'executing', 'accepting'] as const;
+export const RESEARCH_STAGES = ['planning', 'researching', 'executing', 'accepting'] as const;
 export type ResearchStage = (typeof RESEARCH_STAGES)[number];
+
+export interface ResearchEntityDefinition {
+  readonly type: ResearchEntityType;
+  readonly role: string;
+  readonly requiredProperties: readonly string[];
+  readonly optionalProperties: readonly string[];
+  readonly allowedRelations: readonly {
+    readonly kind: ReasoningRelationKind;
+    readonly targetTypes: readonly ResearchEntityType[] | 'any';
+  }[];
+}
+
+const RESEARCH_ENTITY_ROLES: Readonly<Record<ResearchEntityType, string>> = {
+  QUESTION: 'Research question specifying metric reference, stop condition, scope, and version.',
+  DEF: 'Exact definition of a metric, term, or symbol.',
+  AXIOM: 'Premise accepted without proof within the declared scope.',
+  LEMMA: 'Result derived from existing basis records.',
+  OBS: 'Immutable observation instance with attribute, observed timestamp, source, scope, and optional object version.',
+  HYP: 'Testable explanation formed from research basis records; tracks lifecycle state independently of EXP.',
+  EXP: 'Strict single-variable experiment verifying a hypothesis; tracks lifecycle state independently of HYP.',
+  CONC: 'Final conclusion with explicit scope and structured supporting chain.',
+  JUDGMENT: 'Independent evaluation or anomaly review judgment referencing a target entity and evidence.',
+};
+
+export const RESEARCH_ENTITY_DEFINITIONS: readonly ResearchEntityDefinition[] =
+  RESEARCH_ENTITY_TYPES.map((type) => ({
+    type,
+    role: RESEARCH_ENTITY_ROLES[type],
+    requiredProperties: ENTITY_FIELD_SPECS[type].required,
+    optionalProperties: ENTITY_FIELD_SPECS[type].optional,
+    allowedRelations: REASONING_RELATION_KINDS.filter((kind) =>
+      ALLOWED_RELATION_SOURCES[kind].has(type)
+    ).map((kind) => {
+      const targets = ALLOWED_RELATION_TARGETS[kind];
+      return {
+        kind,
+        targetTypes: targets === undefined ? 'any' : [...targets].sort(),
+      };
+    }),
+  }));
+
+export function formatResearchEntityDefinitions(
+  definitions: readonly ResearchEntityDefinition[] = RESEARCH_ENTITY_DEFINITIONS
+): string {
+  return definitions
+    .map((entry) => {
+      const props = [...entry.requiredProperties, ...entry.optionalProperties].join(',');
+      const relations =
+        entry.allowedRelations.length === 0
+          ? 'none'
+          : entry.allowedRelations
+              .map(
+                (rel) =>
+                  `${rel.kind}->${rel.targetTypes === 'any' ? 'any' : rel.targetTypes.join('|')}`
+              )
+              .join(',');
+      return `${entry.type}: ${entry.role} props=[${props}] relations=[${relations}]`;
+    })
+    .join('\n');
+}
 
 export const RESEARCH_RELATION_PROPERTIES: ReadonlySet<string> = new Set([
   'FROM',
@@ -111,6 +182,12 @@ export function researchStageGuidance(stage: ResearchStage): ResearchStageGuidan
         next:
           'Start from the QUESTION, its metric and stop condition, then record the competing HYP and the single-variable EXP plan. Keep task progress separate from knowledge state.',
       };
+    case 'researching':
+      return {
+        stage,
+        next:
+          'Record research findings in the existing reasoning entities and satisfy their source and basis requirements; do not argue from free text or empty basis, and keep search terms and reading lists as source audit metadata only.',
+      };
     case 'executing':
       return {
         stage,
@@ -154,6 +231,43 @@ export function researchEnablementDiagnostic(
   return undefined;
 }
 
+function walkResearchFiles(
+  rootDir: string,
+  predicate: (name: string) => boolean
+): string[] {
+  if (!existsSync(rootDir)) {
+    return [];
+  }
+  const files: string[] = [];
+  const walk = (dir: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(fullPath);
+        continue;
+      }
+      if (entry.isFile() && predicate(entry.name)) {
+        files.push(fullPath);
+      }
+    }
+  };
+  walk(rootDir);
+  return files.sort();
+}
+
+function scanResearchDocumentsAt(rootDir: string): readonly ResearchOrgDocument[] {
+  return walkResearchFiles(
+    rootDir,
+    (name) => name.endsWith('.org') && !name.endsWith('.events.org')
+  ).map((fullPath) => parseReasoningDocument(readFileSync(fullPath, 'utf-8'), fullPath));
+}
+
+function scanResearchEventsAt(rootDir: string): readonly ReasoningEvent[] {
+  return walkResearchFiles(rootDir, (name) => name.endsWith('.events.org')).flatMap((fullPath) =>
+    parseReasoningEventsDocument(readFileSync(fullPath, 'utf-8'), fullPath)
+  );
+}
+
 /**
  * Reads the declared Research root. Parser and filesystem errors propagate:
  * instructions fail closed rather than silently presenting an incomplete graph.
@@ -164,22 +278,58 @@ export function scanResearchDocuments(
   if (!enablement.enabled || !enablement.rootPresent) {
     return [];
   }
-  const documents: ResearchOrgDocument[] = [];
-  const walk = (dir: string): void => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const fullPath = path.join(dir, entry.name);
-      if (entry.isDirectory()) {
-        walk(fullPath);
-        continue;
-      }
-      if (!entry.isFile() || !entry.name.endsWith('.org') || entry.name.endsWith('.events.org')) {
-        continue;
-      }
-      documents.push(parseResearchOrgDocument(readFileSync(fullPath, 'utf-8'), fullPath));
-    }
+  return scanResearchDocumentsAt(enablement.researchRoot);
+}
+
+/**
+ * Resolves a blocking reverification or invalidated closure on declared
+ * CONC/Answer roots in the merged global + change-local Research view.
+ * Open hypotheses outside declared closure roots never trigger this blocker.
+ */
+export function resolveResearchReverificationBlocker(input: {
+  readonly projectRoot: string;
+  readonly projectConfig: ProjectConfig | null;
+  readonly changeDir?: string;
+}): ResearchReverificationBlocker | undefined {
+  const enablement = resolveResearchEnablement({
+    projectRoot: input.projectRoot,
+    projectConfig: input.projectConfig,
+  });
+  if (!enablement.enabled || !enablement.rootPresent) {
+    return undefined;
+  }
+
+  const globalDocuments = scanResearchDocumentsAt(enablement.researchRoot);
+  const localResearchDir = input.changeDir ? path.join(input.changeDir, RESEARCH_PLANNING_SUBDIR) : undefined;
+  const localDocuments =
+    localResearchDir && existsSync(localResearchDir) ? scanResearchDocumentsAt(localResearchDir) : [];
+  const events = [
+    ...scanResearchEventsAt(enablement.researchRoot),
+    ...(localResearchDir && existsSync(localResearchDir) ? scanResearchEventsAt(localResearchDir) : []),
+  ];
+
+  const merged = buildMergedResearchView({
+    global_documents: globalDocuments,
+    local_documents: localDocuments,
+    events,
+  });
+  const roots = declaredResearchClosureRoots(merged.graph);
+  if (roots.length === 0) {
+    return undefined;
+  }
+
+  const closure = evaluateResearchClosure({
+    graph: merged.graph,
+    root_uuids: roots,
+  });
+  if (closure.closed) {
+    return undefined;
+  }
+
+  return {
+    roots: closure.roots.filter((root) => !root.closed).map((root) => root.root_uuid),
+    reasons: [...new Set(closure.reasons.map((reason) => reason.code))],
   };
-  walk(enablement.researchRoot);
-  return documents;
 }
 
 function allowedTargetTypes(kind: ReasoningRelationKind): readonly ResearchEntityType[] {

@@ -51,7 +51,10 @@ import {
   readProjectConfig,
   type ProjectConfig,
 } from '../../core/project-config.js';
-import { formatReferenceDiagnostic } from '../../core/research/research-guidance.js';
+import {
+  formatResearchEntityDefinitions,
+  formatReferenceDiagnostic,
+} from '../../core/research/research-guidance.js';
 import {
   validateChangeExists,
   validateSchemaExists,
@@ -130,6 +133,7 @@ const APPLY_DETAIL_KEYS = [
   'missingPrerequisites',
   'warnings',
   'research',
+  'researchBlocker',
   'references',
   'context',
   'operationGuidance',
@@ -399,20 +403,7 @@ export function printInstructionsText(instructions: ArtifactInstructions, isBloc
 
   // Research-only block: emitted only when tspec/config.yaml sets
   // research.enabled. An ordinary project's output never contains it.
-  if (research) {
-    console.log('<research_guidance>');
-    for (const diagnostic of research.referenceDiagnostics) {
-      console.log(escapeEnvelopeTags(formatReferenceDiagnostic(diagnostic)));
-    }
-    if (research.referenceDiagnostics.length === 0) {
-      console.log(escapeEnvelopeTags(research.next));
-    }
-    if (research.nextFiles.length > 0) {
-      console.log(escapeEnvelopeTags(`templates: ${research.nextFiles.join(', ')}`));
-    }
-    console.log('</research_guidance>');
-    console.log();
-  }
+  printResearchInstructions(research);
 
   // Artifacts skipped via skip_specs get no creation directive: emitting the
   // task/template anyway would prompt an agent to write spec files that
@@ -803,6 +794,34 @@ export async function generateApplyInstructions(
     };
   }
 
+  if (context.researchBlocker) {
+    const blockerStep = resolveNextStep({
+      changeName,
+      artifactStatuses: [],
+      allArtifactsComplete: false,
+      ...(options.storeId ? { storeId: options.storeId } : {}),
+      researchBlocker: context.researchBlocker,
+    });
+    return {
+      changeName,
+      changeDir,
+      schemaName: context.schemaName,
+      contextFiles: {},
+      progress: { total: 0, complete: 0, remaining: 0 },
+      tasks: [],
+      taskTrackingConfigured: tracksFile !== null,
+      state: 'blocked',
+      ...(context.warnings && context.warnings.length > 0 ? { warnings: context.warnings } : {}),
+      ...(research ? { research } : {}),
+      researchBlocker: context.researchBlocker,
+      instruction: blockerStep?.sentence ?? 'Research support chain requires reverification before advancing.',
+      ...(references !== undefined ? { references } : {}),
+      ...operationInputs,
+      role,
+      roleContract: getRoleContract(role),
+    };
+  }
+
   // Check which required artifacts are missing. Artifacts the change skips
   // via skip_specs count as present - their files must not exist, and
   // status already reports them complete, so apply cannot block on them.
@@ -1072,6 +1091,43 @@ export async function applyInstructionsCommand(options: ApplyInstructionsOptions
       if (next) {
         console.log('');
         console.log(`Next: ${next}`);
+      }
+      return;
+    }
+
+    if (instructions.researchBlocker) {
+      const blockerNext = resolveNextStep({
+        changeName,
+        artifactStatuses: [],
+        allArtifactsComplete: false,
+        ...(storeId ? { storeId } : {}),
+        researchBlocker: instructions.researchBlocker,
+      })?.sentence;
+
+      if (options.json) {
+        console.log(
+          JSON.stringify(
+            {
+              ...instructions,
+              ...(blockerNext ? { next: blockerNext, nextSteps: [blockerNext] } : {}),
+              root: toRootOutput(root),
+            },
+            null,
+            2
+          )
+        );
+        return;
+      }
+
+      console.log(`## Apply: ${instructions.changeName}`);
+      console.log(`Schema: ${instructions.schemaName}`);
+      console.log('');
+      console.log('### ⚠️ Blocked (Research Reverification Required)');
+      console.log('');
+      console.log(instructions.instruction);
+      if (blockerNext) {
+        console.log('');
+        console.log(`Next: ${blockerNext}`);
       }
       return;
     }
@@ -1404,6 +1460,12 @@ function printResearchInstructions(research: ArtifactInstructions['research']): 
   }
   if (research.referenceDiagnostics.length === 0) {
     console.log(escapeEnvelopeTags(research.next));
+  }
+  if (research.entityDefinitions && research.entityDefinitions.length > 0) {
+    console.log(escapeEnvelopeTags('entities:'));
+    for (const line of formatResearchEntityDefinitions(research.entityDefinitions).split('\n')) {
+      console.log(escapeEnvelopeTags(`  ${line}`));
+    }
   }
   if (research.nextFiles.length > 0) {
     console.log(escapeEnvelopeTags(`templates: ${research.nextFiles.join(', ')}`));

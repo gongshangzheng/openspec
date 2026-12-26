@@ -215,6 +215,63 @@ describe('change status policy - next step', () => {
     });
   });
 
+  describe('a research reverification blocker is active', () => {
+    const blocker = {
+      roots: ['4e946e50-068a-4f76-a34a-a2a89c09e5e9'],
+      reasons: ['derived_needs_reverification', 'refuted_dependency'],
+    };
+
+    it('outranks a ready artifact and a complete plan alike', () => {
+      for (const candidate of [
+        input(),
+        input({ allArtifactsComplete: true }),
+        input({ artifactStatuses: artifacts(['proposal', 'ready']) }),
+      ]) {
+        const step = resolveNextStep({ ...candidate, researchBlocker: blocker });
+
+        expect(step?.command).toBe(
+          'tspec research diagnostics --closure-root 4e946e50-068a-4f76-a34a-a2a89c09e5e9 --json'
+        );
+        expect(step?.sentence).toContain('Research support chain requires reverification');
+        expect(step?.sentence).toContain('derived_needs_reverification, refuted_dependency');
+        expect(step?.sentence).toContain(step!.command);
+        expect(step?.sentence).not.toContain('instructions');
+      }
+    });
+
+    it('ranks below a pending decision', () => {
+      const pending: PendingDecision = {
+        question: 'Approve the scope revision?',
+        options: [{ slug: 'approve-scope', summary: 'Accept the revised scope' }],
+      };
+      const step = resolveNextStep({
+        ...input(),
+        pendingDecision: pending,
+        researchBlocker: blocker,
+      });
+
+      expect(step?.command).toBe(
+        'tspec decide approve-scope --change "add-dark-mode" --reason "<why>"'
+      );
+      expect(step?.sentence).not.toContain('research diagnostics');
+    });
+
+    it('carries --store and advances once the blocker clears', () => {
+      const blocked = resolveNextStep(
+        input({ researchBlocker: blocker, storeId: 'team-context' })
+      );
+      expect(blocked?.command).toBe(
+        'tspec research diagnostics --closure-root 4e946e50-068a-4f76-a34a-a2a89c09e5e9 --store team-context --json'
+      );
+
+      const cleared = resolveNextStep(input({ storeId: 'team-context' }));
+      expect(cleared?.command).toBe(
+        'tspec instructions specs --change "add-dark-mode" --store team-context --json'
+      );
+      expect(cleared?.sentence).not.toContain('reverification');
+    });
+  });
+
   describe('buildNextSteps stays the published contract', () => {
     it('is exactly the resolved sentence, one entry', () => {
       for (const candidate of [

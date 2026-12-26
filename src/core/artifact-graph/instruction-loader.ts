@@ -23,6 +23,7 @@ import {
   type ActionContext,
   type PendingDecision,
   type PlanningHomeSummary,
+  type ResearchReverificationBlocker,
 } from '../change-status-policy.js';
 import { readProjectConfig, validateConfigRules, type ProjectConfig } from '../project-config.js';
 import { resolveSchemaArtifactFormat } from '../../utils/change-utils.js';
@@ -33,11 +34,14 @@ import type { ChangeMetadata } from '../change-metadata/index.js';
 import type { Artifact, CompletedSet } from './types.js';
 import { ORG_SYNTAX_HINT } from '../org-authoring-guidance.js';
 import {
+  RESEARCH_ENTITY_DEFINITIONS,
   researchEnablementDiagnostic,
   researchReferenceReport,
   researchStageGuidance,
   resolveResearchEnablement,
+  resolveResearchReverificationBlocker,
   scanResearchDocuments,
+  type ResearchEntityDefinition,
   type ResearchReferenceDiagnostic,
 } from '../research/research-guidance.js';
 import { getResearchTemplates } from '../research/research-templates.js';
@@ -90,6 +94,8 @@ export interface ChangeContext {
   skippedArtifacts?: Set<string>;
   /** Open choice node from decisions.yaml; its presence suspends every other next step. */
   pendingDecision?: PendingDecision;
+  /** Active reverification/invalidated closure blocker on declared CONC/Answer roots. */
+  researchBlocker?: ResearchReverificationBlocker;
 }
 
 export interface LoadChangeContextOptions {
@@ -158,9 +164,10 @@ export interface ArtifactInstructions {
 }
 
 export interface ResearchInstructions {
-  readonly stage: 'planning' | 'executing' | 'accepting';
+  readonly stage: 'planning' | 'researching' | 'executing' | 'accepting';
   readonly next: string;
   readonly nextFiles: readonly string[];
+  readonly entityDefinitions?: readonly ResearchEntityDefinition[];
   readonly referenceDiagnostics: readonly ResearchReferenceDiagnostic[];
   readonly gate?: { readonly code: 'research_root_missing'; readonly next: string };
 }
@@ -246,6 +253,8 @@ export interface ChangeStatus {
   warnings?: string[];
   /** Open choice node that every next step must answer before anything else. */
   pendingDecision?: PendingDecision;
+  /** Active reverification/invalidated closure blocker on declared CONC/Answer roots. */
+  researchBlocker?: ResearchReverificationBlocker;
 }
 
 export interface ArtifactPathSummary {
@@ -351,6 +360,13 @@ export function loadChangeContext(
   // would block their dependents (e.g. tasks) on files that must not exist.
   // Tracked separately so status renders them as skipped, not done.
   const pendingDecision = readPendingDecision(changeDir);
+  const projectConfig =
+    options.projectConfig !== undefined ? options.projectConfig : readProjectConfig(projectRoot);
+  const researchBlocker = resolveResearchReverificationBlocker({
+    projectRoot,
+    projectConfig,
+    changeDir,
+  });
   const skippedArtifacts = new Set<string>();
   if (metadata?.skip_specs) {
     for (const artifact of graph.getAllArtifacts()) {
@@ -373,6 +389,7 @@ export function loadChangeContext(
     ...(warnings.length > 0 ? { warnings } : {}),
     ...(skippedArtifacts.size > 0 ? { skippedArtifacts } : {}),
     ...(pendingDecision ? { pendingDecision } : {}),
+    ...(researchBlocker ? { researchBlocker } : {}),
   };
 }
 
@@ -602,6 +619,7 @@ export function resolveResearchGuidance(input: {
     stage,
     next: guidance.next,
     nextFiles: templates?.files.map((file) => file.path) ?? [],
+    entityDefinitions: RESEARCH_ENTITY_DEFINITIONS,
     referenceDiagnostics: researchReferenceReport(documents).diagnostics,
   };
 }
@@ -759,6 +777,7 @@ export function formatChangeStatus(
     allArtifactsComplete: isComplete,
     ...(options.storeId ? { storeId: options.storeId } : {}),
     ...(context.pendingDecision ? { pendingDecision: context.pendingDecision } : {}),
+    ...(context.researchBlocker ? { researchBlocker: context.researchBlocker } : {}),
   });
 
   return {
@@ -771,6 +790,7 @@ export function formatChangeStatus(
     isComplete,
     applyRequires,
     ...(context.pendingDecision ? { pendingDecision: context.pendingDecision } : {}),
+    ...(context.researchBlocker ? { researchBlocker: context.researchBlocker } : {}),
     ...(nextStep ? { next: nextStep.sentence } : {}),
     nextSteps: nextStep ? [nextStep.sentence] : [],
     actionContext: buildActionContext({

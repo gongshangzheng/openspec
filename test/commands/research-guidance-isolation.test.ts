@@ -232,4 +232,214 @@ describe('ordinary project Research isolation', () => {
     expect(detail.exitCode, `${detail.stdout}\n${detail.stderr}`).not.toBe(0);
     expect(`${detail.stdout}\n${detail.stderr}`).toContain('must declare #+TYP_TODO:');
   });
+
+  it('emits complete entity definitions in enabled research instructions detail', async () => {
+    const fixture = await createFixture({ researchEnabled: true, researchRoot: true });
+    roots.push(fixture.root);
+    const env = isolatedEnv(fixture.root);
+
+    const detail = await runCLI(
+      ['instructions', 'proposal', '--change', 'audio-project', '--detail', 'research', '--json'],
+      { cwd: fixture.root, env }
+    );
+    expect(detail.exitCode, detail.stderr).toBe(0);
+    const payload = JSON.parse(detail.stdout) as {
+      detail: {
+        value: {
+          stage: string;
+          entityDefinitions: Array<{ type: string; role: string; requiredProperties: string[] }>;
+        };
+      };
+    };
+    expect(payload.detail.value.stage).toBe('planning');
+    expect(payload.detail.value.entityDefinitions.map((entry) => entry.type)).toEqual([
+      'QUESTION',
+      'DEF',
+      'AXIOM',
+      'HYP',
+      'EXP',
+      'OBS',
+      'LEMMA',
+      'CONC',
+      'JUDGMENT',
+    ]);
+  });
+
+  it('prioritizes pending decisions over research reverification blockers and clears after reverification', async () => {
+    const fixture = await createFixture({ researchEnabled: true, researchRoot: true });
+    roots.push(fixture.root);
+    const env = isolatedEnv(fixture.root);
+    const expId = '902f945b-5180-4cf6-a52f-970c763f6f42';
+    const concId = '4e946e50-068a-4f76-a34a-a2a89c09e5e9';
+    const anomalyId = '6b946e50-068a-4f76-a34a-a2a89c09e5e0';
+    const reviewId = '7b946e50-068a-4f76-a34a-a2a89c09e5e1';
+
+    const validGraph = [
+      researchDocument().replace(':STATE: researching', `:STATE: confirmed\n:AUTHOR_ID: researcher@1\n:BY: ${expId}`),
+      [
+        '** EXP Ablation experiment',
+        ':PROPERTIES:',
+        `:ID: ${expId}`,
+        ':STATE: completed',
+        `:HYP: ${HYP_ID}`,
+        ':AUTHOR_ID: researcher@1',
+        ':SCOPE: synthetic-noisy-speech@2026-12',
+        ':READERS: owner,research-agent',
+        ':END:',
+      ].join('\n'),
+      [
+        '** CONC Declared answer',
+        ':PROPERTIES:',
+        `:ID: ${concId}`,
+        `:HYP: ${HYP_ID}`,
+        `:FROM: ${expId}`,
+        `:ANSWER_FOR: ${QUESTION_ID}`,
+        ':ANSWER_KIND: accepted',
+        ':AUTHOR_ID: researcher@1',
+        ':SCOPE: synthetic-noisy-speech@2026-12',
+        ':READERS: owner,research-agent',
+        ':END:',
+      ].join('\n'),
+    ].join('\n\n');
+    const refutedGraph = [
+      validGraph,
+      [
+        '** OBS Refuting anomaly',
+        ':PROPERTIES:',
+        `:ID: ${anomalyId}`,
+        ':ATTR: anomaly',
+        ':OBSERVED_AT: 2026-12-24T00:00:00Z',
+        ':SOURCE: artifact:rerun@2026-12',
+        ':AUTHOR_ID: auditor@1',
+        `:REFUTES: ${HYP_ID}`,
+        ':SCOPE: synthetic-noisy-speech@2026-12',
+        ':READERS: owner,research-agent',
+        ':END:',
+      ].join('\n'),
+      [
+        '** JUDGMENT Anomaly review',
+        ':PROPERTIES:',
+        `:ID: ${reviewId}`,
+        ':JUDGE_KIND: human',
+        ':JUDGE_ID: owner@1',
+        `:TARGET: ${anomalyId}`,
+        `:REVIEW_OF: ${anomalyId}`,
+        `:EVIDENCE: ${anomalyId}`,
+        ':VERDICT: review_confirmed',
+        ':SCOPE: synthetic-noisy-speech@2026-12',
+        ':READERS: owner,research-agent',
+        ':END:',
+      ].join('\n'),
+    ].join('\n\n');
+
+    const researchFile = path.join(fixture.root, 'tspec', 'research', 'domain.org');
+    fs.writeFileSync(researchFile, refutedGraph, 'utf-8');
+
+    for (const args of [
+      ['status', '--change', 'audio-project', '--json'],
+      ['change', 'show', 'audio-project', '--json'],
+      ['change', 'list', '--json'],
+      ['instructions', 'apply', '--change', 'audio-project', '--json'],
+      ['instructions', 'specs', '--change', 'audio-project', '--json'],
+    ]) {
+      const res = await runCLI(args, { cwd: fixture.root, env });
+      expect(res.exitCode, `${args.join(' ')}: ${res.stderr}`).toBe(0);
+      const parsed = JSON.parse(res.stdout) as { next?: string };
+      expect(parsed.next, args.join(' ')).toContain(`tspec research diagnostics --closure-root ${concId} --json`);
+    }
+
+    const statusText = await runCLI(['status', '--change', 'audio-project'], { cwd: fixture.root, env });
+    expect(statusText.exitCode, statusText.stderr).toBe(0);
+    expect(statusText.stdout).toContain(`Next: Research support chain requires reverification for ${concId}`);
+
+    const decisionsPath = path.join(fixture.changeDir, 'decisions.yaml');
+    fs.writeFileSync(
+      decisionsPath,
+      [
+        'format_version: 2',
+        'pending:',
+        '  id: 11111111-1111-4111-8111-111111111111',
+        '  question: Pause for owner scope decision?',
+        '  reason: Scope ambiguity',
+        '  resume_state: Planning',
+        '  decider: planner_or_coordinator',
+        '  decider_status: auto_resolution_pending',
+        '  options:',
+        '    - slug: continue-scope',
+        '      summary: Keep current scope',
+        '  created_at: 2026-12-24T00:00:00Z',
+        'history: []',
+        '',
+      ].join('\n'),
+      'utf-8'
+    );
+    const pendingStatus = await runCLI(['status', '--change', 'audio-project', '--json'], { cwd: fixture.root, env });
+    expect(pendingStatus.exitCode, pendingStatus.stderr).toBe(0);
+    const pendingParsed = JSON.parse(pendingStatus.stdout) as { next?: string };
+    expect(pendingParsed.next).toContain('tspec decide continue-scope');
+    expect(pendingParsed.next).not.toContain('research diagnostics');
+
+    fs.rmSync(decisionsPath);
+    fs.writeFileSync(researchFile, validGraph, 'utf-8');
+    const clearedStatus = await runCLI(['status', '--change', 'audio-project', '--json'], { cwd: fixture.root, env });
+    expect(clearedStatus.exitCode, clearedStatus.stderr).toBe(0);
+    const clearedParsed = JSON.parse(clearedStatus.stdout) as { next?: string };
+    expect(clearedParsed.next).toContain('tspec instructions specs --change "audio-project" --json');
+    expect(clearedParsed.next).not.toContain('reverification');
+  });
+
+  it('keeps body Org links read-only and non-gating while excluding legacy bridge fields from schema and Skill', async () => {
+    const fixture = await createFixture({ researchEnabled: true, researchRoot: true });
+    roots.push(fixture.root);
+    const env = isolatedEnv(fixture.root);
+
+    const specDir = path.join(fixture.changeDir, 'specs', 'audio');
+    fs.mkdirSync(specDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(specDir, 'spec.org'),
+      '* ADDED Requirements\n** Requirement: AudioLink\n:PROPERTIES:\n:READERS: owner,research-agent\n:END:\nObservable contract.\n',
+      'utf-8'
+    );
+    const tasksPath = path.join(fixture.changeDir, 'tasks.org');
+    fs.writeFileSync(
+      tasksPath,
+      [
+        '#+TITLE: Tasks',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
+        '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
+        '* TODO Review open hypothesis link',
+        ':PROPERTIES:',
+        ':ID: 22222222-2222-4222-8222-222222222222',
+        ':END:',
+        `Checks [[research:${DOMAIN_ID}:${HYP_ID}][open hypothesis]] and [[spec:audio-project:audio:AudioLink][spec link]].`,
+        '',
+      ].join('\n'),
+      'utf-8'
+    );
+    const domainPath = path.join(fixture.root, 'tspec', 'research', 'domain.org');
+    const beforeDomain = fs.readFileSync(domainPath, 'utf-8');
+    const beforeTasks = fs.readFileSync(tasksPath, 'utf-8');
+
+    const status = await runCLI(['status', '--change', 'audio-project', '--json'], { cwd: fixture.root, env });
+    expect(status.exitCode, status.stderr).toBe(0);
+    expect(JSON.parse(status.stdout).next).toContain('tspec instructions apply --change "audio-project" --json');
+
+    const query = await runCLI(
+      ['research', 'query', '--domain', DOMAIN_ID, '--viewer', 'research-agent', '--entity', HYP_ID, '--expand', 'linked', '--json'],
+      { cwd: fixture.root, env }
+    );
+    expect(query.exitCode, query.stderr).toBe(0);
+    expect(fs.readFileSync(domainPath, 'utf-8')).toBe(beforeDomain);
+    expect(fs.readFileSync(tasksPath, 'utf-8')).toBe(beforeTasks);
+
+    const schemaText = fs.readFileSync(path.join(process.cwd(), 'schemas', 'spec-driven-org', 'schema.yaml'), 'utf-8');
+    const skillText = fs.readFileSync(path.join(process.cwd(), 'skills', 'tspec', 'SKILL.md'), 'utf-8');
+    for (const legacyKey of ['SPEC_SCENARIOS', 'ACCEPTANCE_DEPENDS_ON', 'REASONING_REFS']) {
+      expect(schemaText).not.toContain(legacyKey);
+      expect(skillText).not.toContain(legacyKey);
+    }
+    expect(schemaText).toContain('read-only projections');
+    expect(skillText).toContain('read-only projections');
+    expect(skillText).toContain('Blocking states');
+  });
 });

@@ -47,7 +47,7 @@ ${HUMAN_REVIEW_GUIDANCE}
 
 ## Spec and Acceptance Evidence
 
-Specs state the behavioral contract (What). Acceptance Criteria state only how to prove it (verification commands, checks, and matching spec scenario references) and never copy requirement prose. Before accepting, a verifier checks the implementation diff, the matching spec scenarios, and the independent verification evidence together.
+Specs state the behavioral contract (What). Acceptance Criteria state only how to prove it (verification commands, checks, and matching spec scenario references) and never copy requirement prose. Before accepting, a verifier checks the implementation diff, the matching spec scenarios, and the independent verification evidence together. Body Org links in Criterion or Evidence text are read-only projections; they never act as acceptance gates or legacy bridge fields.
 
 ## Optional Task Scope
 
@@ -60,6 +60,7 @@ ${FSM_CREATION_RULE}
 ## Next / Decide Discipline
 
 - After every CLI step, read the single-line \`next\` field (JSON) or \`Next:\` line (text) and follow it; do not guess or skip workflow steps from static manuals.
+- Blocking states (pending decisions, authorization gaps, or active reverification blockers) take priority over normal progression; follow only the single next action reported by the CLI until the blocker clears.
 - When the CLI reports a pending decision node, pause immediately, ask the user using the listed question and finite semantic slug options, and wait for an explicit choice.
 - Resolve a pending decision only by running \`tspec decide <slug> --change "<name>" --reason "<why>"\` with a non-empty \`--reason\`, then follow the resumed \`next\` line.
 - Never silently pick a slug, fabricate a reason, or advance tasks while a decision is pending.`,

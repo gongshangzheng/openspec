@@ -14,6 +14,7 @@ import {
 import * as fs from 'fs';
 import { getSchemaDir, listSchemas } from '../../core/artifact-graph/index.js';
 import type { ResearchInstructions } from '../../core/artifact-graph/instruction-loader.js';
+import type { ResearchReverificationBlocker } from '../../core/change-status-policy.js';
 import type { ReferenceIndexEntry } from '../../core/references.js';
 import { isRootSelectionError } from '../../core/root-selection.js';
 import type { OrgTaskNext } from '../../core/parsers/org-tasks.js';
@@ -75,6 +76,8 @@ export interface ApplyInstructions {
   warnings?: string[];
   /** Research-only execution guidance; omitted unless research.enabled is true. */
   research?: ResearchInstructions;
+  /** Active reverification/invalidated closure blocker on declared CONC/Answer roots. */
+  researchBlocker?: ResearchReverificationBlocker;
   instruction: string;
   /** Referenced-store index (read-only upstream context; omitted when none declared) */
   references?: ReferenceIndexEntry[];

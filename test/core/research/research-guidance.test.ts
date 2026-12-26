@@ -4,12 +4,17 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import {
+  formatResearchEntityDefinitions,
   formatReferenceDiagnostic,
   formatTransitionRejection,
   rejectResearchTransition,
+  RESEARCH_ENTITY_DEFINITIONS,
+  RESEARCH_STAGES,
   researchEnablementDiagnostic,
   researchReferenceReport,
+  researchStageGuidance,
   resolveResearchEnablement,
+  resolveResearchReverificationBlocker,
   scanResearchDocuments,
 } from '../../../src/core/research/research-guidance.js';
 import {
@@ -23,7 +28,10 @@ import {
   RESEARCH_TYP_TODO_VALUE,
   type ResearchOrgDocument,
 } from '../../../src/core/research/org-entity-model.js';
-import { validateReasoningGraph } from '../../../src/core/research/reasoning-records.js';
+import {
+  ENTITY_FIELD_SPECS,
+  validateReasoningGraph,
+} from '../../../src/core/research/reasoning-records.js';
 
 const DOMAIN_ID = '1e0a6d51-6f31-4d78-942f-068cf9ad08f1';
 const DEF_ID = '39f7a233-24dd-4d29-925f-936b3b74439f';
@@ -311,5 +319,196 @@ describe('research transition rejection', () => {
     });
     expect(report.diagnostics.map((entry) => entry.code)).toEqual(['fsm_guard_failed']);
     expect(report.diagnostics[0]?.next).toContain('bind support JUDGMENT');
+  });
+});
+
+describe('entity definitions and researching stage guidance layering', () => {
+  it('defines all nine entity types with exact schema fields and allowed relations', () => {
+    const types = RESEARCH_ENTITY_DEFINITIONS.map((entry) => entry.type);
+    expect(types).toEqual([
+      'QUESTION',
+      'DEF',
+      'AXIOM',
+      'HYP',
+      'EXP',
+      'OBS',
+      'LEMMA',
+      'CONC',
+      'JUDGMENT',
+    ]);
+    for (const def of RESEARCH_ENTITY_DEFINITIONS) {
+      expect(def.role.trim().length).toBeGreaterThan(10);
+      expect(def.requiredProperties).toEqual(ENTITY_FIELD_SPECS[def.type].required);
+      expect(def.optionalProperties).toEqual(ENTITY_FIELD_SPECS[def.type].optional);
+    }
+    const formatted = formatResearchEntityDefinitions();
+    for (const type of ['DEF', 'AXIOM', 'LEMMA', 'OBS', 'HYP', 'EXP', 'CONC']) {
+      expect(formatted).toContain(`${type}:`);
+    }
+    expect(formatted).toContain('FROM->any');
+    expect(formatted).toContain('ASSUMES->AXIOM|DEF');
+    expect(formatted).toContain('BY->EXP');
+    expect(formatted).toContain('REFUTES->AXIOM|HYP');
+  });
+
+  it('keeps the researching stage prompt to a single behavioral sentence without per-type mapping', () => {
+    expect(RESEARCH_STAGES).toContain('researching');
+    const guidance = researchStageGuidance('researching');
+    expect(guidance.stage).toBe('researching');
+    expect(guidance.next).toContain('existing reasoning entities');
+    expect(guidance.next).toContain('source and basis requirements');
+    expect(guidance.next).toContain('free text or empty basis');
+    expect(guidance.next).toContain('audit metadata');
+    expect(guidance.next.match(/\./gu)).toHaveLength(1);
+    for (const entityType of ['DEF', 'AXIOM', 'LEMMA', 'OBS', 'HYP', 'EXP', 'CONC', 'QUESTION', 'JUDGMENT']) {
+      expect(guidance.next).not.toContain(entityType);
+    }
+  });
+});
+
+describe('research reverification blocker resolution', () => {
+  const concId = '4e946e50-068a-4f76-a34a-a2a89c09e5e9';
+  const anomalyId = '6b946e50-068a-4f76-a34a-a2a89c09e5e0';
+  const reviewId = '7b946e50-068a-4f76-a34a-a2a89c09e5e1';
+  const openHypId = '8b946e50-068a-4f76-a34a-a2a89c09e5e2';
+
+  function baseNodes(): string[] {
+    return [
+      docHeader(),
+      node('QUESTION', 'Audio question', [
+        `:ID: ${DOMAIN_ID}`,
+        `:DOMAIN_ID: ${DOMAIN_ID}`,
+        ':QUESTION: Does disabling cross-frame attention increase WER?',
+        `:METRIC_REF: ${DEF_ID}`,
+        ':STOP_CONDITION: Reaches sample threshold.',
+        ':VERSION: 1',
+        ':SCOPE: synthetic-noisy-speech@2026-12',
+        ':READERS: owner,research-agent',
+      ]),
+      node('DEF', 'WER', [
+        `:ID: ${DEF_ID}`,
+        ':SOURCE: repo:asr-eval:docs/eval.org@2a0f4baa',
+        ':SCOPE: synthetic-noisy-speech@2026-12',
+        ':READERS: owner,research-agent',
+      ]),
+      node('AXIOM', 'Fixed corpus', [
+        `:ID: ${AXIOM_ID}`,
+        ':SOURCE: artifact:dataset@2026-12',
+        ':SCOPE: synthetic-noisy-speech@2026-12',
+        ':READERS: owner,research-agent',
+      ]),
+    ];
+  }
+
+  it('ignores open hypotheses not referenced by any declared CONC closure root', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'tspec-research-blocker-open-'));
+    try {
+      mkdirSync(path.join(root, 'tspec', 'research'), { recursive: true });
+      writeFileSync(
+        path.join(root, 'tspec', 'research', 'domain.org'),
+        [
+          ...baseNodes(),
+          node('HYP', 'Unreferenced open hypothesis', [
+            `:ID: ${openHypId}`,
+            ':STATE: researching',
+            `:QUESTION: ${DOMAIN_ID}`,
+            `:FROM: ${AXIOM_ID}`,
+            ':SCOPE: synthetic-noisy-speech@2026-12',
+            ':READERS: owner,research-agent',
+          ]),
+        ].join('\n\n'),
+        'utf-8'
+      );
+      const blocker = resolveResearchReverificationBlocker({
+        projectRoot: root,
+        projectConfig: { schema: 'spec-driven-org', research: { enabled: true } },
+      });
+      expect(blocker).toBeUndefined();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('blocks on a refuted declared CONC support chain and clears once the closure is valid', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'tspec-research-blocker-refute-'));
+    try {
+      const researchDir = path.join(root, 'tspec', 'research');
+      mkdirSync(researchDir, { recursive: true });
+      const validDoc = [
+        ...baseNodes(),
+        node('HYP', 'Confirmed hypothesis', [
+          `:ID: ${HYP_ID}`,
+          ':STATE: confirmed',
+          `:QUESTION: ${DOMAIN_ID}`,
+          ':AUTHOR_ID: researcher@1',
+          `:FROM: ${AXIOM_ID}`,
+          `:BY: ${EXP_ID}`,
+          ':SCOPE: synthetic-noisy-speech@2026-12',
+          ':READERS: owner,research-agent',
+        ]),
+        node('EXP', 'Completed experiment', [
+          `:ID: ${EXP_ID}`,
+          ':STATE: completed',
+          `:HYP: ${HYP_ID}`,
+          ':AUTHOR_ID: researcher@1',
+          ':SCOPE: synthetic-noisy-speech@2026-12',
+          ':READERS: owner,research-agent',
+        ]),
+        node('CONC', 'Declared conclusion', [
+          `:ID: ${concId}`,
+          `:HYP: ${HYP_ID}`,
+          `:FROM: ${EXP_ID}`,
+          ':ANSWER_FOR: ' + DOMAIN_ID,
+          ':ANSWER_KIND: accepted',
+          ':AUTHOR_ID: researcher@1',
+          ':SCOPE: synthetic-noisy-speech@2026-12',
+          ':READERS: owner,research-agent',
+        ]),
+      ];
+      const refutedDoc = [
+        ...validDoc,
+        node('OBS', 'Refuting anomaly', [
+          `:ID: ${anomalyId}`,
+          ':ATTR: anomaly',
+          ':OBSERVED_AT: 2026-12-24T00:00:00Z',
+          ':SOURCE: artifact:rerun@2026-12',
+          ':AUTHOR_ID: auditor@1',
+          `:REFUTES: ${HYP_ID}`,
+          ':SCOPE: synthetic-noisy-speech@2026-12',
+          ':READERS: owner,research-agent',
+        ]),
+        node('JUDGMENT', 'Independent anomaly review', [
+          `:ID: ${reviewId}`,
+          ':JUDGE_KIND: human',
+          ':JUDGE_ID: owner@1',
+          `:TARGET: ${anomalyId}`,
+          `:REVIEW_OF: ${anomalyId}`,
+          `:EVIDENCE: ${anomalyId}`,
+          ':VERDICT: review_confirmed',
+          ':SCOPE: synthetic-noisy-speech@2026-12',
+          ':READERS: owner,research-agent',
+        ]),
+      ];
+
+      writeFileSync(path.join(researchDir, 'domain.org'), refutedDoc.join('\n\n'), 'utf-8');
+      const blocker = resolveResearchReverificationBlocker({
+        projectRoot: root,
+        projectConfig: { schema: 'spec-driven-org', research: { enabled: true } },
+      });
+      expect(blocker).toMatchObject({
+        roots: [concId],
+      });
+      expect(blocker?.reasons).toContain('derived_needs_reverification');
+      expect(blocker?.reasons).toContain('refuted_dependency');
+
+      writeFileSync(path.join(researchDir, 'domain.org'), validDoc.join('\n\n'), 'utf-8');
+      const cleared = resolveResearchReverificationBlocker({
+        projectRoot: root,
+        projectConfig: { schema: 'spec-driven-org', research: { enabled: true } },
+      });
+      expect(cleared).toBeUndefined();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

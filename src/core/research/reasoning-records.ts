@@ -200,13 +200,13 @@ const AUTHOR_REQUIRED_FOR_JUDGMENT_SET: ReadonlySet<ResearchEntityType> = new Se
   'CONC',
 ]);
 
-interface EntityFieldSpec {
+export interface EntityFieldSpec {
   readonly required: readonly string[];
   readonly optional: readonly string[];
 }
 
 // Keep AUTHOR_ID per-type so JUDGMENT rejects it as unknown_property per the org-entity-model spec.
-const ENTITY_FIELD_SPECS: Record<ResearchEntityType, EntityFieldSpec> = {
+export const ENTITY_FIELD_SPECS: Record<ResearchEntityType, EntityFieldSpec> = {
   QUESTION: {
     required: ['ID', 'SCOPE', 'DOMAIN_ID', 'QUESTION', 'METRIC_REF', 'STOP_CONDITION', 'VERSION'],
     optional: ['SOURCE', 'AUTHOR_ID', 'READERS'],

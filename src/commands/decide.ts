@@ -15,7 +15,10 @@ import {
   withStoreFlag,
 } from '../core/root-selection.js';
 import { validateChangeExists } from './workflow/shared.js';
-import type { PendingDecision } from '../core/change-status-policy.js';
+import type {
+  PendingDecision,
+  ResearchReverificationBlocker,
+} from '../core/change-status-policy.js';
 
 export interface DecideOptions {
   change?: string;
@@ -36,7 +39,11 @@ export function resolveChangeNextHint(
   changeName: string,
   planningHome: PlanningHome,
   storeId?: string
-): { next?: string; pendingDecision?: PendingDecision } {
+): {
+  next?: string;
+  pendingDecision?: PendingDecision;
+  researchBlocker?: ResearchReverificationBlocker;
+} {
   const context = loadChangeContext(projectRoot, changeName, undefined, {
     changeDir: getChangeDir(planningHome, changeName),
     planningHome,
@@ -45,6 +52,7 @@ export function resolveChangeNextHint(
   return {
     ...(status.next ? { next: status.next } : {}),
     ...(status.pendingDecision ? { pendingDecision: status.pendingDecision } : {}),
+    ...(status.researchBlocker ? { researchBlocker: status.researchBlocker } : {}),
   };
 }
 
