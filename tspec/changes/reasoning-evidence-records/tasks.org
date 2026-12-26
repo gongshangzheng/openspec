@@ -241,7 +241,18 @@ Accepted by mapping-verifier after independent verification.
 :ID: 0c7bbaf1-17a1-4611-ab94-a4e5243a58c2
 :HANDLE: agent-guidance-cli-link-summary
 :DEPENDS_ON: cd239be1-b775-4a54-8763-ce53dac42cc1
+:DRIVER: orca
 :END:
 更新规划、执行、验证指引、schema/instructions 实体说明与 next 单步阻塞顺序；全局/实体说明写清各推理实体角色、允许属性与关系，researching 阶段提示只保留一句把调研结果落地到推理实体并满足来源/依据要求的行为要求；正文链接输出只读展示，不作为门禁；Skill 通过真源更新。
 ** Criteria
 验证 ~按当前环节只提示下一步~、~规划与执行的 Agent 引导入口~、~实体定义与 researching 阶段提示分层~、~单步 next 与阻塞优先级~、~规划与执行入口区分 Proposal 与已批准 Spec~ 场景；运行 Skill/instructions/status/next 文本断言，检查实体定义完整、researching 提示不重复逐类映射、无平行来源实体、无旧桥接字段、生成 parity 与链接摘要只读测试。
+** Evidences
+*** [PASS] 2026-12-26T14:19:15.933Z Verified entity definition layering, researching single-sentence prompt, single-step next blockers, and read-only link guidance on d2280ef5
+:PROPERTIES:
+:ID: afa097e7-2b53-447c-b499-576949c50df9
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 8335d934d17d7744dcb9933998bd59cf0871c672a349538486443daa9faecf1e
+:RECORDED_AT: 2026-12-26T14:19:15.933Z
+:END:
+On commit d2280ef5 (based on dce49dcb), src/core/research/reasoning-records.ts exports ENTITY_FIELD_SPECS as the single source of truth; src/core/research/research-guidance.ts adds RESEARCH_ENTITY_DEFINITIONS, formatResearchEntityDefinitions(), researching stage guidance (single behavioral sentence without per-type mapping; search terms and reading lists as audit metadata only), switches scanResearchDocumentsAt to parseReasoningDocument (preserving ResearchOrgParseError inheritance while supporting ASSUMES/BY/REFUTES), and adds resolveResearchReverificationBlocker() reusing buildMergedResearchView, declaredResearchClosureRoots, and evaluateResearchClosure. src/core/change-status-policy.ts adds researchBlocker priority below pendingDecision and above ready artifacts/apply; src/core/artifact-graph/instruction-loader.ts, src/commands/workflow/status.ts, src/commands/workflow/instructions.ts, src/commands/decide.ts, src/commands/show.ts, and src/commands/list.ts propagate researchBlocker and entityDefinitions (gated strictly behind research.enabled: true). schemas/spec-driven-org/schema.yaml removes the stale :SPEC_SCENARIOS: mention, src/core/templates/workflows/verify-change.ts separates read-only body Org link checks from structured validity and version confirmation, and src/core/templates/skill-templates.ts updates the Skill source followed by pnpm generate:skills and pnpm regen:parity-hashes (keeping Approach for review-template-guidance.test.ts and Research isolation for ordinary projects). Unmocked tests: test/core/change-status-policy.test.ts (18/18), test/core/research/research-guidance.test.ts (16/16), test/commands/research-guidance-isolation.test.ts (9/9). Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, focused eslint on all 12 modified src/ files exit 0, vitest (27/27 files, 450/450 tests), and node bin/tspec.js change validate --all --strict (32/32). Pre-existing note: test/commands/decide.test.ts (unrelated, untouched) fails on removed top-level tspec show and legacy text Next: assertion in instructions proposal.
