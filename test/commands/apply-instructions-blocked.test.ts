@@ -21,7 +21,7 @@ describe('generateApplyInstructions blocked prerequisites', () => {
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-apply-blocked-'));
     changeDir = path.join(tempDir, 'tspec', 'changes', 'my-change');
     fs.mkdirSync(changeDir, { recursive: true });
-    fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven\n');
+    fs.writeFileSync(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven\n');
     fs.writeFileSync(path.join(changeDir, 'proposal.md'), '## Why\nx\n');
   });
 
@@ -72,7 +72,7 @@ describe('generateApplyInstructions blocked prerequisites', () => {
 
   it('counts a skipped specs artifact as built', async () => {
     fs.writeFileSync(
-      path.join(changeDir, '.openspec.yaml'),
+      path.join(changeDir, '.tspec.yaml'),
       'schema: spec-driven\nskip_specs: true\n'
     );
 

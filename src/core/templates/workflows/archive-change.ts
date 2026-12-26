@@ -28,7 +28,7 @@ const SYNC_GUARDRAIL =
  * itself because that skill is not installed. Shared with bulk archive.
  */
 export const SYNC_FALLBACK_SAFEGUARDS =
-  '- When you merge inline because the sync skill is not installed, keep its safeguards. Delete a spec whose last requirement the delta removes only if the change\'s `.openspec.yaml` declares `retire_capabilities: true`, the spec has no other authored sections, and its path resolves inside the real specs root; otherwise stop before writing. After the merge, run `tspec spec validate --all` with the same selected-root flags, and treat a failure as a failed sync: stop and leave `changeRoot` where it is';
+  '- When you merge inline because the sync skill is not installed, keep its safeguards. Delete a spec whose last requirement the delta removes only if the change\'s `.tspec.yaml` declares `retire_capabilities: true`, the spec has no other authored sections, and its path resolves inside the real specs root; otherwise stop before writing. After the merge, run `tspec spec validate --all` with the same selected-root flags, and treat a failure as a failed sync: stop and leave `changeRoot` where it is';
 
 export function getArchiveChangeSkillTemplate(): SkillTemplate {
   return {
@@ -146,7 +146,7 @@ ${PROJECT_ROOT_GUARD}
    - Compare each delta spec with its corresponding main spec at \`<planningHome.root>/tspec/specs/<capability-path>/spec.md\` (use the store-aware \`planningHome.root\` from step 2, not a hardcoded repo path)
    - A missing main spec is **not automatically** "already synced". For a new capability, the main spec is an *output* of the sync, not an input:
      - If the delta has MODIFIED or RENAMED requirements, report that only ADDED requirements can create a new main spec and mark that capability as sync-blocked. Never invent a requirement that has no current version.
-     - Otherwise, if the delta has only REMOVED requirements and the change's \`.openspec.yaml\` declares \`retire_capabilities: true\`, the capability is already retired: count it as already synced, warn that there is nothing left to remove, and do not recreate the main spec. Apply this rule both now and when verifying a completed sync.
+     - Otherwise, if the delta has only REMOVED requirements and the change's \`.tspec.yaml\` declares \`retire_capabilities: true\`, the capability is already retired: count it as already synced, warn that there is nothing left to remove, and do not recreate the main spec. Apply this rule both now and when verifying a completed sync.
      - Otherwise, if the delta has no ADDED requirements, report that no sync is possible and mark that capability as sync-blocked. For a REMOVED-only delta, warn that there is no main spec to remove from and leave the main-spec tree unchanged. \`tspec archive\` refuses the unmarked REMOVED-only case with \`Spec must have at least one requirement\`.
      - Otherwise, count the capability as needing sync and name it in the summary (\`<capability-path>: new main spec will be created\`). If the delta also has REMOVED requirements, warn that they will be ignored because there is no main spec to remove from. The sync creates the main spec from only the delta's ADDED requirements, exactly as \`tspec archive\` does.
    - Determine what changes would be applied (adds, modifications, removals, renames)
@@ -240,7 +240,7 @@ ${PROJECT_ROOT_GUARD}
 - Announce the selected change; prompt for selection when it is ambiguous
 - Use artifact graph (tspec status --json) for completion checking
 - Don't block archive on warnings - just inform and confirm
-- Preserve .openspec.yaml when moving to archive (it moves with the directory)
+- Preserve .tspec.yaml when moving to archive (it moves with the directory)
 - Show clear summary of what happened
 - If sync is requested, run the \`openspec-sync-specs\` workflow inline if that skill is installed, or otherwise perform the delta-to-main-spec merge inline yourself (agent-driven either way)
 ${SYNC_FALLBACK_SAFEGUARDS}
@@ -376,7 +376,7 @@ ${PROJECT_ROOT_GUARD}
    - Compare each delta spec with its corresponding main spec at \`<planningHome.root>/tspec/specs/<capability-path>/spec.md\` (use the store-aware \`planningHome.root\` from step 2, not a hardcoded repo path)
    - A missing main spec is **not automatically** "already synced". For a new capability, the main spec is an *output* of the sync, not an input:
      - If the delta has MODIFIED or RENAMED requirements, report that only ADDED requirements can create a new main spec and mark that capability as sync-blocked. Never invent a requirement that has no current version.
-     - Otherwise, if the delta has only REMOVED requirements and the change's \`.openspec.yaml\` declares \`retire_capabilities: true\`, the capability is already retired: count it as already synced, warn that there is nothing left to remove, and do not recreate the main spec. Apply this rule both now and when verifying a completed sync.
+     - Otherwise, if the delta has only REMOVED requirements and the change's \`.tspec.yaml\` declares \`retire_capabilities: true\`, the capability is already retired: count it as already synced, warn that there is nothing left to remove, and do not recreate the main spec. Apply this rule both now and when verifying a completed sync.
      - Otherwise, if the delta has no ADDED requirements, report that no sync is possible and mark that capability as sync-blocked. For a REMOVED-only delta, warn that there is no main spec to remove from and leave the main-spec tree unchanged. \`tspec archive\` refuses the unmarked REMOVED-only case with \`Spec must have at least one requirement\`.
      - Otherwise, count the capability as needing sync and name it in the summary (\`<capability-path>: new main spec will be created\`). If the delta also has REMOVED requirements, warn that they will be ignored because there is no main spec to remove from. The sync creates the main spec from only the delta's ADDED requirements, exactly as \`tspec archive\` does.
    - Determine what changes would be applied (adds, modifications, removals, renames)
@@ -517,7 +517,7 @@ Target archive directory already exists.
 - Announce the selected change; prompt for selection when it is ambiguous
 - Use artifact graph (tspec status --json) for completion checking
 - Don't block archive on warnings - just inform and confirm
-- Preserve .openspec.yaml when moving to archive (it moves with the directory)
+- Preserve .tspec.yaml when moving to archive (it moves with the directory)
 - Show clear summary of what happened
 - If sync is requested, ${SYNC_GUARDRAIL}
 ${SYNC_FALLBACK_SAFEGUARDS}

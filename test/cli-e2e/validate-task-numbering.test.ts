@@ -95,7 +95,7 @@ describe('tspec validate checks task numbering (#1520)', () => {
 
     await write('openspec/schemas/glob-tasks/schema.yaml', globTasksSchema);
     await write(
-      'openspec/changes/nested-numbering/.openspec.yaml',
+      'openspec/changes/nested-numbering/.tspec.yaml',
       'schema: glob-tasks\n'
     );
     await write(

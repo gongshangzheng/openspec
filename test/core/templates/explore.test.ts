@@ -394,7 +394,7 @@ describe('explore templates', () => {
       expect(transition, label).toContain(
         'Never create a new change directory under `openspec/changes/` by hand'
       );
-      expect(transition, label).toContain('`.openspec.yaml`');
+      expect(transition, label).toContain('`.tspec.yaml`');
       expect(transition, label).not.toContain(
         'Never create files or directories directly under `openspec/changes/`'
       );

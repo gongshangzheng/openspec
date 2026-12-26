@@ -67,7 +67,7 @@ describe('artifact-workflow CLI commands', () => {
   ): Promise<string> {
     const changeDir = path.join(changesDir, changeName);
     await fs.mkdir(changeDir, { recursive: true });
-    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven\n');
+    await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven\n');
 
     // Always create proposal.md for the change to be detected as active
     // Content varies based on whether 'proposal' is in artifacts list
@@ -101,7 +101,7 @@ describe('artifact-workflow CLI commands', () => {
   async function createOrgChange(changeName: string): Promise<string> {
     const changeDir = path.join(changesDir, changeName);
     await fs.mkdir(path.join(changeDir, 'specs', 'demo'), { recursive: true });
-    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven-org\n');
     await fs.writeFile(path.join(changeDir, 'proposal.org'), '* Why\nOrg proposal.\n');
     await fs.writeFile(path.join(changeDir, 'specs', 'demo', 'spec.org'), '* ADDED Requirements\n');
     await fs.writeFile(path.join(changeDir, 'design.org'), '* Context\nOrg design.\n');
@@ -130,7 +130,7 @@ describe('artifact-workflow CLI commands', () => {
       // Create empty change directory (no proposal.md)
       const changeDir = path.join(changesDir, 'scaffolded-change');
       await fs.mkdir(changeDir, { recursive: true });
-      await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven\n');
+      await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven\n');
 
       const result = await runCLI(['status', '--change', 'scaffolded-change'], { cwd: tempDir });
       expect(result.exitCode).toBe(0);
@@ -182,7 +182,7 @@ describe('artifact-workflow CLI commands', () => {
     it('keeps unknown metadata warnings inside status and instructions JSON', async () => {
       const changeDir = await createTestChange('unknown-metadata-json', ['proposal']);
       await fs.writeFile(
-        path.join(changeDir, '.openspec.yaml'),
+        path.join(changeDir, '.tspec.yaml'),
         'schema: spec-driven\nskip_design: true\n'
       );
 
@@ -285,7 +285,7 @@ describe('artifact-workflow CLI commands', () => {
 
         const changeDir = path.join(changesDir, 'lean-change');
         await fs.mkdir(changeDir, { recursive: true });
-        await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: lean\n');
+        await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'schema: lean\n');
         await fs.writeFile(path.join(changeDir, 'brief.md'), '# Brief\n\nThe brief.\n');
 
         const ready = await runCLI(['status', '--change', 'lean-change'], { cwd: tempDir });
@@ -306,7 +306,7 @@ describe('artifact-workflow CLI commands', () => {
       it('never points at a skipped artifact', async () => {
         const changeDir = await createTestChange('skip-next-step', ['proposal']);
         await fs.writeFile(
-          path.join(changeDir, '.openspec.yaml'),
+          path.join(changeDir, '.tspec.yaml'),
           'schema: spec-driven\nskip_specs: true\n'
         );
 
@@ -392,7 +392,7 @@ describe('artifact-workflow CLI commands', () => {
         'tasks',
       ]);
       await fs.writeFile(
-        path.join(changeDir, '.openspec.yaml'),
+        path.join(changeDir, '.tspec.yaml'),
         'schema: spec-driven\nskip_specs: true\n'
       );
 
@@ -568,7 +568,7 @@ rules:
       const changeName = 'companion-review';
       const changeDir = path.join(changesDir, changeName);
       await fs.mkdir(changeDir, { recursive: true });
-      await fs.writeFile(path.join(changeDir, '.openspec.yaml'), `schema: ${schemaName}\n`);
+      await fs.writeFile(path.join(changeDir, '.tspec.yaml'), `schema: ${schemaName}\n`);
       const briefPath = path.join(changeDir, 'brief.md');
       await fs.writeFile(briefPath, '# Brief\nReview the API and UI.\n');
       const apiPath = path.join(changeDir, 'reviews', 'api', 'notes.md');
@@ -647,7 +647,7 @@ rules:
       // Create empty change directory (no proposal.md)
       const changeDir = path.join(changesDir, 'scaffolded-change');
       await fs.mkdir(changeDir, { recursive: true });
-      await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven\n');
+      await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven\n');
 
       const result = await runCLI(['instructions', 'proposal', '--change', 'scaffolded-change'], {
         cwd: tempDir,
@@ -967,7 +967,7 @@ rules:
       const stat = await fs.stat(changeDir);
       expect(stat.isDirectory()).toBe(true);
 
-      const metadata = await fs.readFile(path.join(changeDir, '.openspec.yaml'), 'utf-8');
+      const metadata = await fs.readFile(path.join(changeDir, '.tspec.yaml'), 'utf-8');
       expect(metadata).not.toContain('skip_specs');
 
       const proposal = await fs.readFile(path.join(changeDir, 'proposal.org'), 'utf-8');
@@ -1077,7 +1077,7 @@ apply:
       expect(result.exitCode).toBe(0);
 
       const metadata = await fs.readFile(
-        path.join(changesDir, 'no-spec-change', '.openspec.yaml'),
+        path.join(changesDir, 'no-spec-change', '.tspec.yaml'),
         'utf-8'
       );
       expect(metadata).toContain('skip_specs: true');
@@ -1123,7 +1123,7 @@ artifacts:
       expect(result.exitCode).toBe(0);
 
       const changeDir = path.join(changesDir, changeName);
-      const metadata = await fs.readFile(path.join(changeDir, '.openspec.yaml'), 'utf-8');
+      const metadata = await fs.readFile(path.join(changeDir, '.tspec.yaml'), 'utf-8');
       expect(metadata).not.toContain('skip_specs');
 
       const specDir = path.join(changeDir, 'specs', 'example');
@@ -1174,7 +1174,7 @@ The system SHALL support the example behavior.
       expect(result.exitCode).toBe(0);
 
       const metadata = await fs.readFile(
-        path.join(changesDir, 'goal-change', '.openspec.yaml'),
+        path.join(changesDir, 'goal-change', '.tspec.yaml'),
         'utf-8'
       );
       expect(metadata).toContain('schema: spec-driven');
@@ -1467,7 +1467,7 @@ apply:
       const changeDir = path.join(changesDir, 'single-star-glob');
       const specPath = path.join(changeDir, 'specs', 'single-star-glob', 'spec.md');
       await fs.mkdir(path.dirname(specPath), { recursive: true });
-      await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: glob-test\n');
+      await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'schema: glob-test\n');
       await fs.writeFile(specPath, '# Nested spec\n');
 
       const statusResult = await runCLI(['status', '--change', 'single-star-glob', '--json'], {
@@ -1963,7 +1963,7 @@ operations:
         expect(result.exitCode).toBe(0);
 
         // Verify the change was created with spec-driven schema
-        const metadataPath = path.join(changesDir, 'test-change', '.openspec.yaml');
+        const metadataPath = path.join(changesDir, 'test-change', '.tspec.yaml');
         const metadata = await fs.readFile(metadataPath, 'utf-8');
         expect(metadata).toContain('schema: spec-driven');
       }, 60000);
@@ -1984,7 +1984,7 @@ operations:
         expect(result.exitCode).toBe(0);
 
         // Verify the change uses the CLI-specified schema
-        const metadataPath = path.join(changesDir, 'override-test', '.openspec.yaml');
+        const metadataPath = path.join(changesDir, 'override-test', '.tspec.yaml');
         const metadata = await fs.readFile(metadataPath, 'utf-8');
         expect(metadata).toContain('schema: spec-driven');
       }, 60000);
@@ -2072,7 +2072,7 @@ rules:
         // Create change with explicit schema in metadata
         const changeDir = await createTestChange('metadata-only-change');
         await fs.writeFile(
-          path.join(changeDir, '.openspec.yaml'),
+          path.join(changeDir, '.tspec.yaml'),
           'schema: spec-driven\ncreated: "2025-01-05"\n'
         );
 

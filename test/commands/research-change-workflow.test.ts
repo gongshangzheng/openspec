@@ -132,7 +132,7 @@ function writeChange(
 ): string {
   const changeDir = path.join(root, 'tspec', 'changes', name);
   fs.mkdirSync(changeDir, { recursive: true });
-  fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), files.metadata, 'utf-8');
+  fs.writeFileSync(path.join(changeDir, '.tspec.yaml'), files.metadata, 'utf-8');
   if (files.proposal) {
     fs.writeFileSync(path.join(changeDir, 'proposal.org'), validProposal(), 'utf-8');
   }

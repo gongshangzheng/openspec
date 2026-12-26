@@ -155,7 +155,7 @@ describe('legacy command groups are removed', () => {
     const changeDir = path.join(projectDir, 'tspec', 'changes', 'legacy-change');
     fs.mkdirSync(changeDir, { recursive: true });
     fs.writeFileSync(
-      path.join(changeDir, '.openspec.yaml'),
+      path.join(changeDir, '.tspec.yaml'),
       ['schema: spec-driven', 'initiative:', '  store: team-context', '  id: billing-launch'].join(
         '\n'
       ) + '\n'
@@ -178,7 +178,7 @@ describe('legacy command groups are removed', () => {
     writeWorkspaceViewFixture(projectDir);
     const changeDir = path.join(projectDir, 'tspec', 'changes', 'mode-check');
     fs.mkdirSync(changeDir, { recursive: true });
-    fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven\n');
+    fs.writeFileSync(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven\n');
 
     const result = await runCLI(['status', '--change', 'mode-check', '--json'], {
       cwd: projectDir,

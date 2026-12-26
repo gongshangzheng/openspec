@@ -137,7 +137,7 @@ describe('priority validation diagnostics', () => {
     expect(report.issues.filter((issue) => issue.path === METADATA_FILENAME)).toEqual([]);
   });
 
-  it('reports ERROR on .openspec.yaml for invalid change-level priority', async () => {
+  it('reports ERROR on .tspec.yaml for invalid change-level priority', async () => {
     for (const rawPriority of ['urgent', '1', 'HIGH', '']) {
       await fs.writeFile(
         path.join(changeDir, METADATA_FILENAME),
@@ -156,7 +156,7 @@ describe('priority validation diagnostics', () => {
         expect.objectContaining({
           level: 'ERROR',
           path: METADATA_FILENAME,
-          message: expect.stringMatching(/demo-priority.*\.openspec\.yaml.*high, normal, low/),
+          message: expect.stringMatching(/demo-priority.*\.tspec\.yaml.*high, normal, low/),
         })
       );
       expect(

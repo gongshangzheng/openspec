@@ -15,7 +15,7 @@ describe('dynamic Org task dependencies through the CLI', () => {
     const changeDir = path.join(cwd, 'tspec', 'changes', 'dynamic-deps');
     await fs.mkdir(changeDir, { recursive: true });
     await fs.writeFile(path.join(cwd, 'tspec', 'config.yaml'), 'schema: spec-driven-org\n', 'utf8');
-    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n', 'utf8');
+    await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven-org\n', 'utf8');
     sourcePath = path.join(changeDir, 'tasks.org');
   });
 

@@ -244,7 +244,7 @@ apply:
 
     const changeDir = path.join(cwd, 'tspec', 'changes', 'mixed-change');
     await fs.mkdir(changeDir, { recursive: true });
-    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: mixed-org-md\n', 'utf-8');
+    await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'schema: mixed-org-md\n', 'utf-8');
 
     const taskRes = await runCLI(['task', 'list', '--change', 'mixed-change'], { cwd });
     expect(taskRes.exitCode).toBe(1);

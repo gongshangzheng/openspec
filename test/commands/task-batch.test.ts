@@ -51,7 +51,7 @@ beforeEach(async () => {
   cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-task-batch-'));
   changeDir = path.join(cwd, 'tspec', 'changes', 'demo');
   await fs.mkdir(changeDir, { recursive: true });
-  await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+  await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven-org\n');
   sourcePath = path.join(changeDir, 'tasks.org');
   graphPath = path.join(changeDir, ORG_TASK_GRAPH_FILENAME);
   await fs.writeFile(sourcePath, independentSource());

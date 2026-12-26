@@ -654,7 +654,7 @@ it('reports a missing Org file and rejects a Markdown change without rewriting e
   expect(missing.exitCode).toBe(1);
   expect(missing.stderr + missing.stdout).toContain('Missing Org tasks file:');
   await fs.rm(path.join(changeDir, '.tspec.yaml'), { force: true });
-  await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven\n');
+  await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven\n');
   const unsupported = await runCLI(['task', 'tree', ...options], { cwd });
   expect(unsupported.exitCode).toBe(1);
   expect(unsupported.stderr + unsupported.stdout).toContain('does not use the Org workflow');
@@ -1317,7 +1317,7 @@ describe('org-task-reading (OS cache read recovery & zero in-repo graph files)',
   it('keeps check-id, --preview, change list, status, and archive preflight non-writing for task-graph.json', async () => {
     const graphPath = path.join(changeDir, 'task-graph.json');
     await fs.writeFile(path.join(changeDir, 'proposal.org'), '* Why\nPreflight test.\n');
-    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\nskip_specs: true\n');
+    await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven-org\nskip_specs: true\n');
     await fs.writeFile(
       sourcePath,
       [

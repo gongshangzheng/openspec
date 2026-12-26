@@ -110,7 +110,7 @@ describe('tspec sync command', () => {
 
     // With retire_capabilities: true, retire cleanly and report * Purpose
     await fs.writeFile(
-      path.join(changeDir, '.openspec.yaml'),
+      path.join(changeDir, '.tspec.yaml'),
       'schema: spec-driven-org\ncreated: 2026-11-27\nretire_capabilities: true\n'
     );
     const retired = await runCLI(['sync', 'org-sync', '--json'], { cwd: root });

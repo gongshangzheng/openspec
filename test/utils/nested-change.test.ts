@@ -32,7 +32,7 @@ describe('nested change detection (#1846)', () => {
       ['proposal.md'],
       ['tasks.md'],
       ['design.md'],
-      ['.openspec.yaml'],
+      ['.tspec.yaml'],
     ])('when the nested directory carries %s', async (marker) => {
       await write(path.join('mobile', 'refresh-token', marker));
 
@@ -94,8 +94,8 @@ describe('nested change detection (#1846)', () => {
   });
 
   describe('leaves real changes alone', () => {
-    it('ignores a scaffolded change with only .openspec.yaml', async () => {
-      await write(path.join('add-auth', '.openspec.yaml'), 'schema: spec-driven\n');
+    it('ignores a scaffolded change with only .tspec.yaml', async () => {
+      await write(path.join('add-auth', '.tspec.yaml'), 'schema: spec-driven\n');
 
       expect(await findNestedChangesIn(changesDir, 'add-auth')).toBeUndefined();
     });
@@ -121,7 +121,7 @@ describe('nested change detection (#1846)', () => {
     it('ignores a change whose root artifacts live in a subdirectory', async () => {
       // A custom schema may generate every root artifact into a subdirectory
       // (`generates: rfc/proposal.md`). Created by hand, such a change has no
-      // .openspec.yaml, so without the delta-specs signal it would read as a
+      // .tspec.yaml, so without the delta-specs signal it would read as a
       // namespace folder wrapping a change called "rfc".
       await write(path.join('hand-made', 'rfc', 'proposal.md'));
       await write(path.join('hand-made', 'rfc', 'tasks.md'));

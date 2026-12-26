@@ -89,7 +89,7 @@ export interface CreateChangeOptions {
   defaultSchema?: string;
   /** Directory that should contain the change directories */
   changesDir?: string;
-  /** Additional metadata to persist in the change's .openspec.yaml */
+  /** Additional metadata to persist in the change's .tspec.yaml */
   metadata?: Partial<Pick<ChangeMetadata, 'goal' | 'skip_specs' | 'quick'>>;
 }
 

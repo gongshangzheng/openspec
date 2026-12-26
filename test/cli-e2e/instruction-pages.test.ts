@@ -19,7 +19,7 @@ async function createSameNameProject(): Promise<string> {
   const schemaDir = path.join(projectRoot, 'tspec', 'schemas', 'same-name');
   await fs.mkdir(path.join(schemaDir, 'templates'), { recursive: true });
   await fs.mkdir(path.join(projectRoot, 'tspec', 'changes', 'same-key'), { recursive: true });
-  await fs.writeFile(path.join(projectRoot, 'tspec', 'changes', 'same-key', '.openspec.yaml'), 'schema: same-name\n', 'utf8');
+  await fs.writeFile(path.join(projectRoot, 'tspec', 'changes', 'same-key', '.tspec.yaml'), 'schema: same-name\n', 'utf8');
   await fs.writeFile(path.join(projectRoot, 'tspec', 'changes', 'same-key', 'proposal.md'), '# Same key\n', 'utf8');
   await fs.writeFile(path.join(schemaDir, 'templates', 'task.dependency.md'), '# Artifact template\n', 'utf8');
   await fs.writeFile(

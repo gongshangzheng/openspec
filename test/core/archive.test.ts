@@ -136,7 +136,7 @@ describe('ArchiveCommand', () => {
       await fs.mkdir(changeDir, { recursive: true });
       await fs.writeFile(path.join(changeDir, 'tasks.md'), '- [x] Task 1\n');
       await fs.writeFile(
-        path.join(changeDir, '.openspec.yaml'),
+        path.join(changeDir, '.tspec.yaml'),
         'schema: spec-driven\n"owner\\u001b[31m\\u2028FORGED\\u202etxt": team-a\n'
       );
 
@@ -161,7 +161,7 @@ describe('ArchiveCommand', () => {
       await fs.writeFile(path.join(changeDir, 'tasks.md'), '- [x] Task 1\n');
       const metadata =
         'schema: spec-driven\nx-goal: G-12\nx-tracker:\n  system: linear\n  id: SB-5497\n';
-      await fs.writeFile(path.join(changeDir, '.openspec.yaml'), metadata);
+      await fs.writeFile(path.join(changeDir, '.tspec.yaml'), metadata);
 
       await archiveCommand.execute(changeName, { yes: true, noValidate: true, json: true });
 
@@ -175,7 +175,7 @@ describe('ArchiveCommand', () => {
       const archiveDir = path.join(tempDir, 'tspec', 'changes', 'archive');
       const [archived] = await fs.readdir(archiveDir);
       expect(
-        await fs.readFile(path.join(archiveDir, archived, '.openspec.yaml'), 'utf-8')
+        await fs.readFile(path.join(archiveDir, archived, '.tspec.yaml'), 'utf-8')
       ).toBe(metadata);
     });
 
@@ -969,7 +969,7 @@ The system SHALL archive.
       const changeDir = path.join(tempDir, 'tspec', 'changes', changeName);
       await fs.mkdir(path.join(changeDir, 'backend'), { recursive: true });
       await fs.mkdir(path.join(changeDir, 'frontend'), { recursive: true });
-      await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: glob-tasks\n');
+      await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'schema: glob-tasks\n');
       await fs.writeFile(path.join(changeDir, 'backend', 'tasks.md'), '- [x] 1.1 a\n- [x] 1.2 b\n');
       await fs.writeFile(path.join(changeDir, 'frontend', 'tasks.md'), '- [x] 2.1 a\n- [ ] 2.2 b\n- [ ] 2.3 c\n');
 
@@ -2647,7 +2647,7 @@ New feature description.
       const changeDir = path.join(tempDir, 'tspec', 'changes', changeName);
       await fs.mkdir(changeDir, { recursive: true });
       await fs.writeFile(
-        path.join(changeDir, '.openspec.yaml'),
+        path.join(changeDir, '.tspec.yaml'),
         'schema: spec-driven\nskip_specs: true\n'
       );
 
@@ -2665,14 +2665,14 @@ New feature description.
       await fs.mkdir(strayDir, { recursive: true });
       await fs.writeFile(path.join(strayDir, 'spec.md'), '# headerless notes\n');
       await fs.writeFile(
-        path.join(changeDir, '.openspec.yaml'),
+        path.join(changeDir, '.tspec.yaml'),
         'schema: spec-driven\nskip_specs: true\n'
       );
 
       await archiveCommand.execute(changeName, { yes: true });
 
       expect(console.log).toHaveBeenCalledWith(
-        expect.stringContaining('skip_specs is set in .openspec.yaml but spec files exist under specs/')
+        expect.stringContaining('skip_specs is set in .tspec.yaml but spec files exist under specs/')
       );
       expect(process.exitCode).toBe(1);
       // Change must not have moved.
@@ -2687,12 +2687,12 @@ New feature description.
       await fs.mkdir(changeDir, { recursive: true });
       // skip_specs without the required schema field: validate rejects this
       // metadata, so archive must not accept the change either.
-      await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'skip_specs: true\n');
+      await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'skip_specs: true\n');
 
       await archiveCommand.execute(changeName, { yes: true });
 
       expect(console.log).toHaveBeenCalledWith(
-        expect.stringContaining('skip_specs is set but .openspec.yaml is not valid change metadata')
+        expect.stringContaining('skip_specs is set but .tspec.yaml is not valid change metadata')
       );
       expect(process.exitCode).toBe(1);
       const archives = await fs.readdir(path.join(tempDir, 'tspec', 'changes', 'archive'));
@@ -2707,14 +2707,14 @@ New feature description.
       // rejects this metadata, so archive must not honor the marker and
       // bypass delta validation even though specs/ is empty.
       await fs.writeFile(
-        path.join(changeDir, '.openspec.yaml'),
+        path.join(changeDir, '.tspec.yaml'),
         'schema: does-not-exist\nskip_specs: true\n'
       );
 
       await archiveCommand.execute(changeName, { yes: true });
 
       expect(console.log).toHaveBeenCalledWith(
-        expect.stringContaining('skip_specs is set but .openspec.yaml is not valid change metadata')
+        expect.stringContaining('skip_specs is set but .tspec.yaml is not valid change metadata')
       );
       expect(process.exitCode).toBe(1);
       const archives = await fs.readdir(path.join(tempDir, 'tspec', 'changes', 'archive'));
@@ -2724,15 +2724,15 @@ New feature description.
     it('should block archiving when the metadata file exists but cannot be read', async () => {
       const changeName = 'metadata-as-directory';
       const changeDir = path.join(tempDir, 'tspec', 'changes', changeName);
-      // .openspec.yaml as a directory: every metadata-reading surface errors
+      // .tspec.yaml as a directory: every metadata-reading surface errors
       // and the marker state cannot be determined, so archive must fail
       // closed into validation instead of treating the change as unmarked.
-      await fs.mkdir(path.join(changeDir, '.openspec.yaml'), { recursive: true });
+      await fs.mkdir(path.join(changeDir, '.tspec.yaml'), { recursive: true });
 
       await archiveCommand.execute(changeName, { yes: true });
 
       expect(console.log).toHaveBeenCalledWith(
-        expect.stringContaining('skip_specs is set but .openspec.yaml is not valid change metadata')
+        expect.stringContaining('skip_specs is set but .tspec.yaml is not valid change metadata')
       );
       expect(process.exitCode).toBe(1);
       const archives = await fs.readdir(path.join(tempDir, 'tspec', 'changes', 'archive'));
@@ -2952,7 +2952,7 @@ The system SHALL survive.
       const target = path.join(mainSpecDir, 'spec.md');
       await fs.mkdir(deltaDir, { recursive: true });
       await fs.mkdir(mainSpecDir, { recursive: true });
-      await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven\nretire_capabilities: true\n');
+      await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven\nretire_capabilities: true\n');
       await fs.writeFile(path.join(changeDir, 'tasks.md'), '- [x] Done\n');
       await fs.writeFile(
         path.join(deltaDir, 'spec.md'),
@@ -3015,7 +3015,7 @@ The system SHALL preserve legacy behavior.
       await fs.mkdir(deltaDir, { recursive: true });
       await fs.writeFile(path.join(changeDir, 'tasks.md'), '- [x] Done\n');
       await fs.writeFile(
-        path.join(changeDir, '.openspec.yaml'),
+        path.join(changeDir, '.tspec.yaml'),
         'schema: spec-driven\nretire_capabilities: true\n'
       );
       await fs.writeFile(
@@ -3056,7 +3056,7 @@ The system SHALL preserve legacy behavior.
       mockConfirm.mockReset();
       mockConfirm.mockImplementationOnce(async () => {
         await fs.writeFile(
-          path.join(changeDir, '.openspec.yaml'),
+          path.join(changeDir, '.tspec.yaml'),
           'schema: spec-driven\nretire_capabilities: false\n'
         );
         return true;
@@ -4365,7 +4365,7 @@ The system SHALL do the thing differently.
       );
       if (options.declareRetirement !== false) {
         await fs.writeFile(
-          path.join(changeDir, '.openspec.yaml'),
+          path.join(changeDir, '.tspec.yaml'),
           'schema: spec-driven\nretire_capabilities: true\n'
         );
       }
@@ -4382,7 +4382,7 @@ The system SHALL do the thing differently.
           declareRetirement: false,
         });
         if (metadata !== undefined) {
-          await fs.writeFile(path.join(changeDir, '.openspec.yaml'), metadata);
+          await fs.writeFile(path.join(changeDir, '.tspec.yaml'), metadata);
         }
         const mainSpecDir = path.join(tempDir, 'tspec', 'specs', 'legacy-layer');
         await fs.mkdir(mainSpecDir, { recursive: true });
@@ -4546,7 +4546,7 @@ The system SHALL do the thing differently.
           { declareRetirement: false }
         );
         await fs.writeFile(
-          path.join(changeDir, '.openspec.yaml'),
+          path.join(changeDir, '.tspec.yaml'),
           'schema: spec-driven\nretire_capabilities: yes-please\n'
         );
         const mainSpecDir = path.join(tempDir, 'tspec', 'specs', 'legacy-layer');
@@ -5860,7 +5860,7 @@ The system SHALL do the thing differently.
         declareRetirement: false,
       });
       await fs.writeFile(
-        path.join(changeDir, '.openspec.yaml'),
+        path.join(changeDir, '.tspec.yaml'),
         'schema: spec-driven\nretire_capabilities: true\n  bad: [oops\n'
       );
       const mainSpecDir = path.join(tempDir, 'tspec', 'specs', 'legacy-layer');
@@ -6681,7 +6681,7 @@ The system SHALL preserve a concurrent requirement.
     it('does not retire when authorization is removed at the displacement boundary', async () => {
       const changeName = 'retire-authorization-race-at-displacement';
       const changeDir = await createChange(changeName, 'legacy-layer', REMOVE_ALL);
-      const metadata = path.join(changeDir, '.openspec.yaml');
+      const metadata = path.join(changeDir, '.tspec.yaml');
       const targetDir = path.join(tempDir, 'tspec', 'specs', 'legacy-layer');
       const target = path.join(targetDir, 'spec.md');
       await fs.mkdir(targetDir, { recursive: true });
@@ -6731,7 +6731,7 @@ The system SHALL preserve a concurrent requirement.
     it('rolls back retirement when authorization changes during the final move', async () => {
       const changeName = 'retire-authorization-race-at-final-move';
       const changeDir = await createChange(changeName, 'legacy-layer', REMOVE_ALL);
-      const metadata = path.join(changeDir, '.openspec.yaml');
+      const metadata = path.join(changeDir, '.tspec.yaml');
       const targetDir = path.join(tempDir, 'tspec', 'specs', 'legacy-layer');
       const target = path.join(targetDir, 'spec.md');
       await fs.mkdir(targetDir, { recursive: true });
@@ -8189,7 +8189,7 @@ The system SHALL provide a new behavior.
         await fs.writeFile(path.join(secondDeltaDir, 'spec.md'), REMOVE_ALL);
         await fs.writeFile(path.join(changeDir, 'tasks.md'), '- [x] Done\n');
         await fs.writeFile(
-          path.join(changeDir, '.openspec.yaml'),
+          path.join(changeDir, '.tspec.yaml'),
           'schema: spec-driven\nretire_capabilities: true\n'
         );
 
@@ -8251,7 +8251,7 @@ The system SHALL provide a new behavior.
         }
         await fs.writeFile(path.join(changeDir, 'tasks.md'), '- [x] Done\n');
         await fs.writeFile(
-          path.join(changeDir, '.openspec.yaml'),
+          path.join(changeDir, '.tspec.yaml'),
           'schema: spec-driven\nretire_capabilities: true\n'
         );
         const writtenTarget = path.join(
@@ -8376,7 +8376,7 @@ The system SHALL provide a new behavior.
         await fs.writeFile(path.join(deltaDir, 'spec.md'), delta);
       }
       await fs.writeFile(
-        path.join(changeDir, '.openspec.yaml'),
+        path.join(changeDir, '.tspec.yaml'),
         'schema: spec-driven\nretire_capabilities: true\n'
       );
       await fs.writeFile(path.join(changeDir, 'tasks.md'), '- [x] Done\n');

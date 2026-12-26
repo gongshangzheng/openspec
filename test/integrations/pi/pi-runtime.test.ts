@@ -112,7 +112,7 @@ function createProject(projectDir: string): void {
 function addChange(projectDir: string, name: string): void {
   const changeDir = path.join(projectDir, 'openspec', 'changes', name);
   fs.mkdirSync(path.join(changeDir, 'specs', 'sample'), { recursive: true });
-  fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+  fs.writeFileSync(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven-org\n');
   fs.writeFileSync(
     path.join(changeDir, 'proposal.org'),
     '* Why\nProbe runtime harness.\n\n* What Changes\n- Inject a stage prompt.\n'

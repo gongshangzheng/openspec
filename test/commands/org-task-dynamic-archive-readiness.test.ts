@@ -17,7 +17,7 @@ describe('dynamic dependencies in archive readiness', () => {
     tasksPath = path.join(changeDir, 'tasks.org');
     await fs.mkdir(changeDir, { recursive: true });
     await fs.writeFile(path.join(cwd, 'tspec', 'config.yaml'), 'schema: spec-driven-org\n');
-    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\nskip_specs: true\n');
+    await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven-org\nskip_specs: true\n');
   });
 
   afterEach(async () => {

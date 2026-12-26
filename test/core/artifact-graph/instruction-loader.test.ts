@@ -191,11 +191,11 @@ describe('instruction-loader', () => {
       expect(context.completed.size).toBe(0);
     });
 
-    it('should auto-detect schema from .openspec.yaml metadata', () => {
+    it('should auto-detect schema from .tspec.yaml metadata', () => {
       // Create change directory with metadata file
       const changeDir = path.join(tempDir, 'tspec', 'changes', 'my-change');
       fs.mkdirSync(changeDir, { recursive: true });
-      fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven\ncreated: "2025-01-05"\n');
+      fs.writeFileSync(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven\ncreated: "2025-01-05"\n');
 
       // Load without explicit schema - should detect from metadata
       const context = loadChangeContext(tempDir, 'my-change');
@@ -208,7 +208,7 @@ describe('instruction-loader', () => {
       // Create change directory with metadata file using spec-driven
       const changeDir = path.join(tempDir, 'tspec', 'changes', 'my-change');
       fs.mkdirSync(changeDir, { recursive: true });
-      fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven\n');
+      fs.writeFileSync(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven\n');
 
       // Load with explicit schema - should override metadata
       const context = loadChangeContext(tempDir, 'my-change', 'spec-driven');
@@ -232,7 +232,7 @@ describe('instruction-loader', () => {
       fs.mkdirSync(changeDir, { recursive: true });
       fs.writeFileSync(path.join(changeDir, 'proposal.md'), '# Proposal');
       fs.writeFileSync(
-        path.join(changeDir, '.openspec.yaml'),
+        path.join(changeDir, '.tspec.yaml'),
         'schema: spec-driven\nskip_specs: true\n'
       );
 
@@ -281,7 +281,7 @@ describe('instruction-loader', () => {
         ].join('\n')
       );
       fs.writeFileSync(
-        path.join(changeDir, '.openspec.yaml'),
+        path.join(changeDir, '.tspec.yaml'),
         'schema: dot-specs\nskip_specs: true\n'
       );
 
@@ -295,7 +295,7 @@ describe('instruction-loader', () => {
       const changeDir = path.join(tempDir, 'tspec', 'changes', 'my-change');
       fs.mkdirSync(changeDir, { recursive: true });
       fs.writeFileSync(path.join(changeDir, 'proposal.md'), '# Proposal');
-      fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven\n');
+      fs.writeFileSync(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven\n');
 
       const context = loadChangeContext(tempDir, 'my-change');
 
@@ -693,7 +693,7 @@ rules:
         const changeDir = path.join(tempDir, 'tspec', 'changes', 'my-change');
         fs.mkdirSync(changeDir, { recursive: true });
         fs.writeFileSync(
-          path.join(changeDir, '.openspec.yaml'),
+          path.join(changeDir, '.tspec.yaml'),
           'schema: spec-driven-org\nskip_specs: true\n'
         );
 
@@ -1001,7 +1001,7 @@ rules:
       const changeDir = path.join(tempDir, 'tspec', 'changes', 'my-change');
       fs.mkdirSync(changeDir, { recursive: true });
       fs.writeFileSync(
-        path.join(changeDir, '.openspec.yaml'),
+        path.join(changeDir, '.tspec.yaml'),
         'schema: spec-driven\nskip_specs: true\n'
       );
       fs.writeFileSync(path.join(changeDir, 'proposal.md'), '# Proposal');
@@ -1129,7 +1129,7 @@ rules:
         const changeDir = path.join(tempDir, 'tspec', 'changes', 'lean-org');
         const specDir = path.join(changeDir, 'specs', 'core');
         fs.mkdirSync(specDir, { recursive: true });
-        fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+        fs.writeFileSync(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven-org\n');
         fs.writeFileSync(path.join(changeDir, 'proposal.org'), '#+TITLE: Proposal\n\n* Why\nLean change.\n');
         fs.writeFileSync(
           path.join(specDir, 'spec.org'),

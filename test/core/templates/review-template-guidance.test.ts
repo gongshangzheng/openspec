@@ -221,7 +221,7 @@ describe('spec-driven-org human review template guidance', () => {
         'Constraint: Staging only',
       ]);
 
-      const metadataPath = path.join(changeDir, '.openspec.yaml');
+      const metadataPath = path.join(changeDir, '.tspec.yaml');
       await fs.writeFile(metadataPath, 'schema: spec-driven-org\n');
       const result = await runCLI(
         ['change', 'validate', 'review-template-check', '--strict', '--json'],
@@ -337,7 +337,7 @@ describe('spec-driven-org human review template guidance', () => {
 
     it('fails strict validation when requirement_refs is missing or its version mismatches', async () => {
       await writeReviewContractFixture(tempRoot, changeDir);
-      const metadataPath = path.join(changeDir, '.openspec.yaml');
+      const metadataPath = path.join(changeDir, '.tspec.yaml');
       await fs.writeFile(metadataPath, ['schema: spec-driven-org', 'review_contract: true'].join('\n'));
 
       const missing = await runCLI(
@@ -531,8 +531,8 @@ describe('spec-driven-org human review template guidance', () => {
         await fs.copyFile(path.join(changeDir, file), path.join(secondChangeDir, file));
       }
       await fs.copyFile(
-        path.join(changeDir, '.openspec.yaml'),
-        path.join(secondChangeDir, '.openspec.yaml')
+        path.join(changeDir, '.tspec.yaml'),
+        path.join(secondChangeDir, '.tspec.yaml')
       );
 
       for (const name of ['review-template-check', 'review-template-check-2']) {
@@ -633,7 +633,7 @@ describe('spec-driven-org human review template guidance', () => {
 
 async function writeReviewContractFixture(tempRoot: string, changeDir: string): Promise<void> {
   await fs.writeFile(
-    path.join(changeDir, '.openspec.yaml'),
+    path.join(changeDir, '.tspec.yaml'),
     [
       'schema: spec-driven-org',
       'review_contract: true',

@@ -65,7 +65,7 @@ export interface ChangeTaskModelReport {
 
 function legacyTaskModelFix(declaredValue: string): string {
   if (declaredValue === 'workflow-v1') {
-    return `Replace #+OPENSPEC_TASK_MODEL with #+${ORG_TASK_MODEL_DIRECTIVE}: workflow-v1, and set or keep task_model: workflow-v1 in .openspec.yaml.`;
+    return `Replace #+OPENSPEC_TASK_MODEL with #+${ORG_TASK_MODEL_DIRECTIVE}: workflow-v1, and set or keep task_model: workflow-v1 in .tspec.yaml.`;
   }
   if (declaredValue === '') {
     return `Replace #+OPENSPEC_TASK_MODEL with #+${ORG_TASK_MODEL_DIRECTIVE}: <value>; do not keep the legacy directive.`;

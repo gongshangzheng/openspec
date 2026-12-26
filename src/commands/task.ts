@@ -876,7 +876,7 @@ async function readChangeTaskModel(
   if (metadata?.task_model === undefined) {
     return { taskModel };
   }
-  const metaPath = path.join(changeDir, '.openspec.yaml');
+  const metaPath = path.join(changeDir, '.tspec.yaml');
   const raw = await fs.readFile(metaPath, 'utf-8');
   const lineIndex = raw.split(/\r?\n/).findIndex((line) => /^task_model\s*:/.test(line));
   return lineIndex >= 0 ? { taskModel, line: lineIndex + 1 } : { taskModel };
@@ -1083,7 +1083,7 @@ export async function taskModelCommand(options: TaskModelOptions): Promise<void>
   if (!context) return;
   const { root, change, changeDir, sourcePath } = context;
   const { taskModel, line: taskModelLine } = await readChangeTaskModel(changeDir, root.path);
-  const metadataPath = path.join(changeDir, '.openspec.yaml');
+  const metadataPath = path.join(changeDir, '.tspec.yaml');
   const rootOutput = options.json ? { root: toRootOutput(root) } : {};
 
   let content: string | null = null;

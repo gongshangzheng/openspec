@@ -35,7 +35,7 @@ beforeEach(async () => {
   reportDir = path.join(cwd, 'reports');
   await fs.mkdir(changeDir, { recursive: true });
   await fs.mkdir(reportDir, { recursive: true });
-  await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+  await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven-org\n');
   sourcePath = path.join(changeDir, 'tasks.org');
   await fs.writeFile(sourcePath, source);
   process.chdir(cwd);

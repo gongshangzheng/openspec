@@ -35,7 +35,7 @@ describe('task tree truncation contract', () => {
     const changeDir = path.join(cwd, 'tspec', 'changes', 'demo');
     await fs.mkdir(changeDir, { recursive: true });
     await fs.writeFile(path.join(cwd, 'tspec', 'config.yaml'), 'schema: spec-driven-org\n');
-    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven-org\n');
     await fs.writeFile(path.join(changeDir, 'tasks.org'), initialSource);
   });
 

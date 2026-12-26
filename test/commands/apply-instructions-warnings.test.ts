@@ -21,7 +21,7 @@ describe('generateApplyInstructions warnings', () => {
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-apply-warnings-'));
     changeDir = path.join(tempDir, 'tspec', 'changes', 'my-change');
     fs.mkdirSync(changeDir, { recursive: true });
-    fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven\n');
+    fs.writeFileSync(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven\n');
     fs.writeFileSync(path.join(changeDir, 'proposal.md'), '## Why\nx\n');
   });
 
@@ -61,7 +61,7 @@ describe('generateApplyInstructions warnings', () => {
     // Not the absolute path: on Windows the CLI resolves `os.tmpdir()`'s short
     // form (C:\Users\RUNNER~1) to its long one, so only the tail is stable.
     expect(instructions.warnings?.[0]).toContain(
-      path.join('my-change', '.openspec.yaml')
+      path.join('my-change', '.tspec.yaml')
     );
   });
 
@@ -77,7 +77,7 @@ describe('generateApplyInstructions warnings', () => {
 
   it('stays quiet for a change that declares skip_specs', async () => {
     fs.writeFileSync(
-      path.join(changeDir, '.openspec.yaml'),
+      path.join(changeDir, '.tspec.yaml'),
       'schema: spec-driven\nskip_specs: true\n'
     );
     writeTasks();
@@ -148,7 +148,7 @@ describe('generateApplyInstructions warnings', () => {
         '',
       ].join('\n')
     );
-    fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), 'schema: mini\n');
+    fs.writeFileSync(path.join(changeDir, '.tspec.yaml'), 'schema: mini\n');
     writeTasks();
 
     const instructions = await generateApplyInstructions(tempDir, 'my-change');
@@ -186,7 +186,7 @@ describe('generateApplyInstructions warnings', () => {
         '',
       ].join('\n')
     );
-    fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), 'schema: renamed\n');
+    fs.writeFileSync(path.join(changeDir, '.tspec.yaml'), 'schema: renamed\n');
     writeTasks();
 
     const instructions = await generateApplyInstructions(tempDir, 'my-change');
@@ -238,7 +238,7 @@ describe('generateApplyInstructions warnings', () => {
         '',
       ].join('\n')
     );
-    fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), 'schema: twospec\n');
+    fs.writeFileSync(path.join(changeDir, '.tspec.yaml'), 'schema: twospec\n');
     writeTasks();
 
     const instructions = await generateApplyInstructions(tempDir, 'my-change');

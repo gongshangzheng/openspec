@@ -98,23 +98,23 @@ describe('tspec validate checks task checkbox formatting (#354)', () => {
     );
 
     await write('openspec/schemas/glob-tasks/schema.yaml', globTasksSchema);
-    await write('openspec/changes/nested-bullets/.openspec.yaml', 'schema: glob-tasks\n');
+    await write('openspec/changes/nested-bullets/.tspec.yaml', 'schema: glob-tasks\n');
     await write('openspec/changes/nested-bullets/specs/tasks/spec.md', validDelta);
     await write('openspec/changes/nested-bullets/backend/tasks.md', '- build the api\n');
     await write('openspec/changes/nested-bullets/frontend/tasks.md', '- [ ] 2.1 build the ui\n');
 
-    await write('openspec/changes/nested-all-bullets/.openspec.yaml', 'schema: glob-tasks\n');
+    await write('openspec/changes/nested-all-bullets/.tspec.yaml', 'schema: glob-tasks\n');
     await write('openspec/changes/nested-all-bullets/specs/tasks/spec.md', validDelta);
     await write('openspec/changes/nested-all-bullets/backend/tasks.md', '- build the api\n');
     await write('openspec/changes/nested-all-bullets/frontend/tasks.md', '- build the ui\n');
 
     await write('openspec/schemas/implicit-tasks/schema.yaml', implicitTasksSchema);
-    await write('openspec/changes/implicit-tracking/.openspec.yaml', 'schema: implicit-tasks\n');
+    await write('openspec/changes/implicit-tracking/.tspec.yaml', 'schema: implicit-tasks\n');
     await write('openspec/changes/implicit-tracking/specs/tasks/spec.md', validDelta);
     await write('openspec/changes/implicit-tracking/tasks.md', '- build the api\n');
 
     await write('openspec/schemas/no-tasks-artifact/schema.yaml', untrackedTasksSchema);
-    await write('openspec/changes/untracked-tasks/.openspec.yaml', 'schema: no-tasks-artifact\n');
+    await write('openspec/changes/untracked-tasks/.tspec.yaml', 'schema: no-tasks-artifact\n');
     await write('openspec/changes/untracked-tasks/specs/tasks/spec.md', validDelta);
     await write('openspec/changes/untracked-tasks/tasks.md', '- an untracked bullet\n');
   });
@@ -228,7 +228,7 @@ describe('tspec validate checks task checkbox formatting (#354)', () => {
         return file;
       };
       await writeIn('openspec/schemas/glob-tasks/schema.yaml', globTasksSchema);
-      await writeIn('openspec/changes/half-read/.openspec.yaml', 'schema: glob-tasks\n');
+      await writeIn('openspec/changes/half-read/.tspec.yaml', 'schema: glob-tasks\n');
       await writeIn('openspec/changes/half-read/specs/tasks/spec.md', validDelta);
       await writeIn('openspec/changes/half-read/backend/tasks.md', '- build the api\n');
       const locked = await writeIn(

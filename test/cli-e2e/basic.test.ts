@@ -309,7 +309,7 @@ describe('openspec CLI e2e basics', () => {
     ].join('\n'));
     const changeDir = path.join(projectDir, 'openspec', 'changes', 'custom-change');
     await fs.mkdir(changeDir, { recursive: true });
-    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: custom-workflow\n');
+    await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'schema: custom-workflow\n');
     await fs.writeFile(path.join(changeDir, 'work.md'), expected.tasks);
 
     const listResult = await runCLI(['list', '--json'], { cwd: projectDir });

@@ -35,7 +35,7 @@ describe('format-aware specs-apply', () => {
   it('dispatches markdown by default and org when format is explicit, preserving CRLF', async () => {
     await fs.writeFile(path.join(projectRoot, 'tspec', 'config.yaml'), 'schema: spec-driven-org\n');
     await fs.writeFile(
-      path.join(changeDir, '.openspec.yaml'),
+      path.join(changeDir, '.tspec.yaml'),
       'schema: spec-driven-org\ncreated: 2026-11-27\n'
     );
 
@@ -117,7 +117,7 @@ describe('format-aware specs-apply', () => {
   it('rejects cross-format workflows and opposite-format target files with zero mutation', async () => {
     // Org change vs Markdown project config
     await fs.writeFile(
-      path.join(changeDir, '.openspec.yaml'),
+      path.join(changeDir, '.tspec.yaml'),
       'schema: spec-driven-org\ncreated: 2026-11-27\n'
     );
     expect(() => assertCompatibleSpecFormat(projectRoot, changeDir)).toThrow(
@@ -127,7 +127,7 @@ describe('format-aware specs-apply', () => {
     // Markdown change vs Org project config
     await fs.writeFile(path.join(projectRoot, 'tspec', 'config.yaml'), 'schema: spec-driven-org\n');
     await fs.writeFile(
-      path.join(changeDir, '.openspec.yaml'),
+      path.join(changeDir, '.tspec.yaml'),
       'schema: spec-driven\ncreated: 2026-11-27\n'
     );
     expect(() => assertCompatibleSpecFormat(projectRoot, changeDir)).toThrow(

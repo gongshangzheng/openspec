@@ -22,7 +22,7 @@ describe('printInstructionsText for skip_specs changes', () => {
     fs.mkdirSync(changeDir, { recursive: true });
     fs.writeFileSync(path.join(changeDir, 'proposal.md'), '# Proposal');
     fs.writeFileSync(
-      path.join(changeDir, '.openspec.yaml'),
+      path.join(changeDir, '.tspec.yaml'),
       'schema: spec-driven\nskip_specs: true\n'
     );
   });
@@ -145,7 +145,7 @@ describe('generateApplyInstructions for skip_specs changes', () => {
     fs.writeFileSync(path.join(changeDir, 'proposal.md'), '# Proposal');
     fs.writeFileSync(path.join(changeDir, 'tasks.md'), '## 1. W\n\n- [ ] 1.1 Do\n');
     fs.writeFileSync(
-      path.join(changeDir, '.openspec.yaml'),
+      path.join(changeDir, '.tspec.yaml'),
       'schema: mini\nskip_specs: true\n'
     );
 

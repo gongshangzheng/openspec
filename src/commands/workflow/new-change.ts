@@ -306,7 +306,7 @@ export async function newChangeCommand(name: string | undefined, options: NewCha
       change: {
         id: name,
         path: result.changeDir,
-        metadataPath: path.join(result.changeDir, '.openspec.yaml'),
+        metadataPath: path.join(result.changeDir, '.tspec.yaml'),
         schema: result.schema,
       },
       ...(context ? { context } : {}),

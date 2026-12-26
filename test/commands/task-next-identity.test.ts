@@ -9,7 +9,7 @@ it('reads an explicitly named task through the real CLI', async () => {
   try {
     const dir = path.join(cwd, 'tspec', 'changes', 'demo');
     await fs.mkdir(dir, { recursive: true });
-    await fs.writeFile(path.join(dir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    await fs.writeFile(path.join(dir, '.tspec.yaml'), 'schema: spec-driven-org\n');
     await fs.writeFile(path.join(dir, 'tasks.org'), [
       '#+TSPEC_TASK_MODEL: workflow-v1',
       '* TODO Check audio', ':PROPERTIES:', ':ID: 12345678-aaaa-4000-8000-000000000001', ':HANDLE: check-audio', ':END:',
@@ -28,7 +28,7 @@ it('reads an explicitly named task through the real CLI', async () => {
     const missing = await runCLI(['task', 'show', '87654321', '--change', 'demo', '--json'], { cwd });
     expect(missing.exitCode).not.toBe(0);
     expect(missing.stdout + missing.stderr).toMatch(/87654321.*:HANDLE:.*migrate/i);
-    expect((await fs.readdir(dir)).sort()).toEqual(['.openspec.yaml', 'tasks.org']);
+    expect((await fs.readdir(dir)).sort()).toEqual(['.tspec.yaml', 'tasks.org']);
   } finally {
     await fs.rm(cwd, { recursive: true, force: true });
   }

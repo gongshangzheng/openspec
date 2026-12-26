@@ -59,7 +59,7 @@ async function projectWithApply(
   // create a change on a schema that no longer parses.
   const changeDir = path.join(project, 'tspec', 'changes', 'c');
   await fs.mkdir(changeDir, { recursive: true });
-  await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: myflow\n');
+  await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'schema: myflow\n');
   await fs.writeFile(
     path.join(changeDir, 'proposal.md'),
     '# C\n\n## Why\nWe need this for a real reason that is long enough to pass.\n\n## What Changes\n- **billing**: y\n'

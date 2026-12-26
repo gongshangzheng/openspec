@@ -17,7 +17,7 @@ This is a sufficiently long explanation to pass the why length requirement for v
 ## What Changes
 Pure internal refactor with no spec-level behavior change.`;
 
-describe('unrecognized keys in .openspec.yaml', () => {
+describe('unrecognized keys in .tspec.yaml', () => {
   it('knows exactly the keys ChangeMetadataSchema defines', () => {
     // A key added to the schema but not to this list would warn on, and fail
     // --strict for, every change that uses it.
@@ -140,7 +140,7 @@ describe('status/instructions report unrecognized change metadata keys', () => {
     await fs.rm(tempDir, { recursive: true, force: true });
   });
 
-  it('returns a warning when loading a change whose .openspec.yaml has unknown keys', () => {
+  it('returns a warning when loading a change whose .tspec.yaml has unknown keys', () => {
     const context = loadChangeContext(tempDir, 'probe');
 
     expect(context.metadata?.skip_specs).toBe(true);

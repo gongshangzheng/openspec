@@ -615,14 +615,14 @@ export class ValidateCommand {
       bullets.push('- Move each nested change directly under tspec/changes/, folding the namespace into its name');
       bullets.push('- Only specs may be nested by domain; change directories are always flat');
     } else if (type === 'change' && taskModelIssue) {
-      bullets.push('- Align task_model in .openspec.yaml and #+TSPEC_TASK_MODEL: in tasks.org (current accepted value: workflow-v1)');
+      bullets.push('- Align task_model in .tspec.yaml and #+TSPEC_TASK_MODEL: in tasks.org (current accepted value: workflow-v1)');
       bullets.push(`- Inspect current model state: ${withStoreFlag(root, `tspec task model --change ${id} --json`)}`);
     } else if (type === 'change' && conflictIssue) {
-      bullets.push('- This change declares skip_specs (no spec deltas): delete the files under specs/, or remove skip_specs from .openspec.yaml if requirements do change');
-      bullets.push('- skip_specs is only honored when .openspec.yaml is valid change metadata (schema: <name> naming a known schema is required)');
+      bullets.push('- This change declares skip_specs (no spec deltas): delete the files under specs/, or remove skip_specs from .tspec.yaml if requirements do change');
+      bullets.push('- skip_specs is only honored when .tspec.yaml is valid change metadata (schema: <name> naming a known schema is required)');
     } else if (type === 'change' && invalidMarkerIssue) {
-      bullets.push('- Fix .openspec.yaml so the skip_specs marker can be honored (schema: <name> naming a known schema is required)');
-      bullets.push('- Or remove skip_specs from .openspec.yaml and add delta specs instead');
+      bullets.push('- Fix .tspec.yaml so the skip_specs marker can be honored (schema: <name> naming a known schema is required)');
+      bullets.push('- Or remove skip_specs from .tspec.yaml and add delta specs instead');
     } else if (type === 'change') {
       bullets.push('- Ensure change has deltas in specs/: use headers ## ADDED/MODIFIED/REMOVED/RENAMED Requirements');
       bullets.push('- For FSM deltas in fsms/*.mmd: use %% ADDED/MODIFIED/REMOVED section headers');

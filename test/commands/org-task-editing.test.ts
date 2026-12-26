@@ -76,7 +76,7 @@ describe('tspec task editing CLI commands', () => {
     cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-task-edit-cmd-'));
     changeDir = path.join(cwd, 'tspec', 'changes', 'demo');
     await fs.mkdir(changeDir, { recursive: true });
-    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven-org\n');
     sourcePath = path.join(changeDir, 'tasks.org');
     await fs.writeFile(sourcePath, initialSource, 'utf-8');
   });
@@ -728,7 +728,7 @@ describe('tspec task editing CLI commands', () => {
   it('rejects non-spec-driven-org changes and failed mutations without mutating files', async () => {
     const mdDir = path.join(cwd, 'tspec', 'changes', 'md-change');
     await fs.mkdir(mdDir, { recursive: true });
-    await fs.writeFile(path.join(mdDir, '.openspec.yaml'), 'schema: spec-driven\n');
+    await fs.writeFile(path.join(mdDir, '.tspec.yaml'), 'schema: spec-driven\n');
     await fs.writeFile(path.join(mdDir, 'tasks.md'), '- [ ] Markdown task\n');
 
     const mdRes = await runCLI(
@@ -933,7 +933,7 @@ describe('org-task-editing (workflow-v1 direct body description)', () => {
     rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-leaf-edit-'));
     const dir = path.join(rootDir, 'tspec', 'changes', 'leaf-edit');
     await fs.mkdir(dir, { recursive: true });
-    await fs.writeFile(path.join(dir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    await fs.writeFile(path.join(dir, '.tspec.yaml'), 'schema: spec-driven-org\n');
     tasksFile = path.join(dir, 'tasks.org');
   });
 
@@ -1994,7 +1994,7 @@ describe('task next --start role contracts', () => {
     rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-role-start-'));
     const dir = path.join(rootDir, 'tspec', 'changes', 'role-start');
     await fs.mkdir(dir, { recursive: true });
-    await fs.writeFile(path.join(dir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    await fs.writeFile(path.join(dir, '.tspec.yaml'), 'schema: spec-driven-org\n');
     tasksFile = path.join(dir, 'tasks.org');
     await fs.writeFile(tasksFile, tasksSource, 'utf-8');
   });
@@ -2132,7 +2132,7 @@ describe('org-task-editing (workflow-v1 create anchors)', () => {
     rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-create-anchor-'));
     const dir = path.join(rootDir, 'tspec', 'changes', 'anchor-demo');
     await fs.mkdir(dir, { recursive: true });
-    await fs.writeFile(path.join(dir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    await fs.writeFile(path.join(dir, '.tspec.yaml'), 'schema: spec-driven-org\n');
     tasksFile = path.join(dir, 'tasks.org');
     await fs.writeFile(tasksFile, anchorSource, 'utf-8');
   });
@@ -2372,7 +2372,7 @@ describe('org-task-editing (workflow-v1 create under a DONE parent)', () => {
     rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-org-create-reopen-'));
     const dir = path.join(rootDir, 'tspec', 'changes', 'reopen-demo');
     await fs.mkdir(dir, { recursive: true });
-    await fs.writeFile(path.join(dir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    await fs.writeFile(path.join(dir, '.tspec.yaml'), 'schema: spec-driven-org\n');
     tasksFile = path.join(dir, 'tasks.org');
     await fs.writeFile(tasksFile, reopenSource, 'utf-8');
   });
@@ -2555,7 +2555,7 @@ describe('tspec task accept/cancel/abort newlyReady hints', () => {
     rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-task-newly-ready-'));
     const dir = path.join(rootDir, 'tspec', 'changes', 'ready-demo');
     await fs.mkdir(dir, { recursive: true });
-    await fs.writeFile(path.join(dir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    await fs.writeFile(path.join(dir, '.tspec.yaml'), 'schema: spec-driven-org\n');
     tasksFile = path.join(dir, 'tasks.org');
   });
 

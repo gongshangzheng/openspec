@@ -83,7 +83,7 @@ describe('archive task discovery uses schema-resolved CLI progress', () => {
         '  requires: [implementation]',
         `  tracks: "${generates}"`,
       ].join('\n'));
-      await write('openspec/changes/selected/.openspec.yaml', 'schema: custom\n');
+      await write('openspec/changes/selected/.tspec.yaml', 'schema: custom\n');
       for (const file of files) {
         await write(`openspec/changes/selected/${file}`, '- [ x ] Finished\n- [~] Pending\n- [ ] Pending\n');
       }

@@ -69,7 +69,7 @@ async function writeReviewChange(root: string): Promise<{
     ].join('\n')
   );
   await fs.writeFile(
-    path.join(changeDir, '.openspec.yaml'),
+    path.join(changeDir, '.tspec.yaml'),
     [
       'schema: spec-driven-org',
       'review_contract: true',
@@ -246,7 +246,7 @@ describe('review confirmation content hashing and decision binding', () => {
 
   it('reports expired confirmations as warnings on ordinary Changes', async () => {
     const { changeDir, proposal } = await writeReviewChange(root);
-    await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven-org\n');
     await fs.writeFile(
       path.join(changeDir, 'decisions.yaml'),
       decisions([confirmation('proposal', hash(`${proposal}\n- Older version.`))])

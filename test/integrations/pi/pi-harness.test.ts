@@ -109,7 +109,7 @@ function createProject(name: string): string {
 function createChange(projectDir: string, name: string): string {
   const changeDir = path.join(projectDir, 'openspec', 'changes', name);
   fs.mkdirSync(changeDir, { recursive: true });
-  fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n', 'utf-8');
+  fs.writeFileSync(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven-org\n', 'utf-8');
   return changeDir;
 }
 

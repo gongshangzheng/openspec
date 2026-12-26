@@ -60,7 +60,7 @@ it('lists, shows and validates only the configured main spec format', async () =
 
 it('uses the change schema for proposal and delta even when the project defaults to Markdown', async () => {
   const change = ['changes', 'org-change'];
-  await write([...change, '.openspec.yaml'], 'schema: spec-driven-org\n');
+  await write([...change, '.tspec.yaml'], 'schema: spec-driven-org\n');
   const orgProposal = await write([...change, 'proposal.org'], '#+TITLE: Org change\n* Why\nUse Org.\n* What Changes\nRead native artifacts.\n');
   await write([...change, 'proposal.md'], '# Other title\n');
   const orgDelta = await write([...change, 'specs', 'platform', 'session', 'spec.org'], `* ADDED Requirements\n${orgRequirement}`);

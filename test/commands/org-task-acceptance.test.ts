@@ -54,7 +54,7 @@ beforeEach(async () => {
   cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'tspec-acceptance-cli-'));
   changeDir = path.join(cwd, 'tspec', 'changes', 'accept-demo');
   await fs.mkdir(changeDir, { recursive: true });
-  await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+  await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven-org\n');
   tasksFile = path.join(changeDir, 'tasks.org');
 });
 
@@ -153,7 +153,7 @@ describe('tspec task submit/accept/reject CLI', () => {
     try {
       const dir = path.join(textCwd, 'tspec', 'changes', 'accept-demo');
       await fs.mkdir(dir, { recursive: true });
-      await fs.writeFile(path.join(dir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+      await fs.writeFile(path.join(dir, '.tspec.yaml'), 'schema: spec-driven-org\n');
       await fs.writeFile(path.join(dir, 'tasks.org'), buildSource('DOING'), 'utf-8');
       const text = await runCLI(args(['submit', 'id:leaf']), { cwd: textCwd });
       expect(text.exitCode, text.stderr + text.stdout).toBe(0);

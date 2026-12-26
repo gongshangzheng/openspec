@@ -319,7 +319,7 @@ describe('tspec archive for native Org workflow', () => {
     ].join('\n');
     const retireDir = await scaffoldOrgChange('retire-change', removeDelta, buildVerifiedTasksOrg());
     await fs.writeFile(
-      path.join(retireDir, '.openspec.yaml'),
+      path.join(retireDir, '.tspec.yaml'),
       'schema: spec-driven-org\nretire_capabilities: true\n',
       'utf-8'
     );

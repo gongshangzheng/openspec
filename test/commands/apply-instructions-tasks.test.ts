@@ -25,7 +25,7 @@ describe('generateApplyInstructions task list', () => {
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-apply-tasks-'));
     changeDir = path.join(tempDir, 'tspec', 'changes', 'my-change');
     fs.mkdirSync(path.join(changeDir, 'specs', 'demo'), { recursive: true });
-    fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven\n');
+    fs.writeFileSync(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven\n');
     fs.writeFileSync(path.join(changeDir, 'proposal.md'), '## Why\nx\n');
     fs.writeFileSync(
       path.join(changeDir, 'specs', 'demo', 'spec.md'),
@@ -39,7 +39,6 @@ describe('generateApplyInstructions task list', () => {
   });
 
   it('reports the same Org candidate as task next and keeps the missing artifact gate', async () => {
-    fs.rmSync(path.join(changeDir, '.openspec.yaml'), { force: true });
     fs.writeFileSync(
       path.join(changeDir, '.tspec.yaml'),
       [
@@ -171,7 +170,7 @@ apply:
   tracks: "**/tasks.md"
 `
     );
-    fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), 'schema: glob-tasks\n');
+    fs.writeFileSync(path.join(changeDir, '.tspec.yaml'), 'schema: glob-tasks\n');
   }
 
   it.each([true, false])('resolves custom tracking configuration (enabled: %s)', async (tracked) => {
@@ -191,7 +190,7 @@ apply:
   requires: [implementation]
 ${tracked ? '  tracks: checklist.md\n' : ''}`
     );
-    fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), 'schema: custom\n');
+    fs.writeFileSync(path.join(changeDir, '.tspec.yaml'), 'schema: custom\n');
     const checklist = path.join(changeDir, 'checklist.md');
     fs.writeFileSync(checklist, '- [x] Finished task\n- [ ] Pending task\n');
 
@@ -503,7 +502,7 @@ describe('apply role contracts', () => {
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-apply-role-'));
     changeDir = path.join(tempDir, 'tspec', 'changes', 'role-change');
     fs.mkdirSync(path.join(changeDir, 'specs', 'demo'), { recursive: true });
-    fs.writeFileSync(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+    fs.writeFileSync(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven-org\n');
     fs.writeFileSync(path.join(changeDir, 'proposal.org'), '* Why\nOrg proposal.\n');
     fs.writeFileSync(path.join(changeDir, 'specs', 'demo', 'spec.org'), '* ADDED Requirements\n');
     fs.writeFileSync(path.join(changeDir, 'design.org'), '* Context\nOrg design.\n');
