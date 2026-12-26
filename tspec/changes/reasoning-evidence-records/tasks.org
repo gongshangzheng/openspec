@@ -197,7 +197,7 @@ Independent verification by diag-verifier at ffe2fb05 (includes 389d3291). Revie
 :RECORDER: diag-verifier
 :END:
 Accepted by diag-verifier after independent verification.
-* VERIFY Criterion/Evidence 正文链接与 Research 检查集成
+* DONE Criterion/Evidence 正文链接与 Research 检查集成
 :PROPERTIES:
 :ID: cd239be1-b775-4a54-8763-ce53dac42cc1
 :HANDLE: criterion-evidence-research-links
@@ -217,6 +217,25 @@ Accepted by diag-verifier after independent verification.
 :RECORDED_AT: 2026-12-26T14:10:01.340Z
 :END:
 On commit e0ef0d0d (based on 344f1b51), src/core/research/acceptance-mapping.ts exports FORBIDDEN_LEGACY_BRIDGE_KEYS and validateLegacyBridgeProperties() returning unknown_property across task, Criterion, Evidence, and Spec Scenario drawers (and wired into validateResearchAcceptance via optional orgDocuments), normalizes research canonical targets with deterministic linkId/targetKind/validityStatus while closing domain and entity existence oracles behind unauthorized_target and tracking authorizedSourceLinkCount per projection, reports linked_target_unresolved for missing authorized research/spec/report/invalid targets, supports optional readers authorization checks on spec/report summaries, and fails supportChain closed when derivedStatus is needs_reverification or pending_review while keeping settlement not_settled. src/commands/research.ts extends SPEC_BODY_LINK_REGEX and readLinkedSpecTargets() to resolve 4-segment spec:<change>:<capability>:<requirement>:<scenario> links with containment checks. Unmocked tests: test/core/research/acceptance-mapping.test.ts (14/14) and test/commands/research-query.test.ts (10/10). Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, eslint src/core/research/acceptance-mapping.ts src/commands/research.ts exit 0, vitest run test/core/research/ test/commands/research-query.test.ts test/commands/research-diagnostics.test.ts (17/17 files, 241/241 tests), and node bin/tspec.js change validate --all --strict (32/32).
+*** [PASS] 2026-12-26T14:13:08.449Z Independent verifier (mapping-verifier) pass on dce49dcb (includes 0f7c06ec)
+:PROPERTIES:
+:ID: 745b4a1b-73d6-404d-9456-23e5f63ca92a
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: ef3aa1d80729d5ac7a7f97b5738d1f5ee5427b3ec3cdcb89bd98ae404b7179b1
+:RECORDED_AT: 2026-12-26T14:13:08.449Z
+:END:
+Independent verification by mapping-verifier at dce49dcb (includes 0f7c06ec). Reviewed src/core/research/acceptance-mapping.ts, src/commands/research.ts, test/core/research/acceptance-mapping.test.ts, and test/commands/research-query.test.ts against every Criterion of leaf cd239be1 and specs/org-task-evidence/spec.org. Verified: FORBIDDEN_LEGACY_BRIDGE_KEYS and validateLegacyBridgeProperties() returning unknown_property across task/Criterion/Evidence/Spec Scenario drawers (wired into validateResearchAcceptance via orgDocuments); lowercase canonical research target normalization with deterministic linkId/targetKind/validityStatus, domain/entity existence oracles closed behind unauthorized_target via hasDomainReadAuthorization and reader checks, and authorizedSourceLinkCount per projection; linked_target_unresolved for missing or invalid authorized targets; supportChain failing closed when derivedStatus is needs_reverification or pending_review while settlement stays not_settled; and 4-segment spec:<change>:<capability>:<requirement>:<scenario> link resolution with isContainedPath checks in src/commands/research.ts. Non-blocking notes: queryAuthorization compares policy.resource case-sensitively while hasDomainReadAuthorization lowercases it (uppercase UUID policy resource fails closed as unauthorized_target); pending_review keeps link-level valid=true while validityStatus is pending_review and supportChain fails closed; prior implementer evidence cited pre-rebase SHA e0ef0d0d. Checks: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, eslint src/core/research/acceptance-mapping.ts src/commands/research.ts exit 0, vitest run test/core/research/ test/commands/research-query.test.ts test/commands/research-diagnostics.test.ts test/commands/research-change-workflow.test.ts (18/18 files, 257/257 tests), and node bin/tspec.js change validate --all --strict (32/32 passed).
+*** [PASS] 2026-12-26T14:13:13.158Z Accepted by mapping-verifier
+:PROPERTIES:
+:ID: 7e602cf2-f91c-4ef8-a845-590b390a0cfe
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: ef3aa1d80729d5ac7a7f97b5738d1f5ee5427b3ec3cdcb89bd98ae404b7179b1
+:RECORDED_AT: 2026-12-26T14:13:13.158Z
+:RECORDER: mapping-verifier
+:END:
+Accepted by mapping-verifier after independent verification.
 * TODO Agent 引导、Skill、CLI next 与链接摘要入口
 :PROPERTIES:
 :ID: 0c7bbaf1-17a1-4611-ab94-a4e5243a58c2
