@@ -202,15 +202,26 @@ Independent verification by validate-flag-verifier on HEAD f473878f2010390090337
 :END:
 Accepted by validate-flag-verifier after independent verification.
 
-* TODO 迁移指引、模板、schema 与文档
+* VERIFY 迁移指引、模板、schema 与文档
 :PROPERTIES:
 :ID: 6f1d5a8b-3c4e-4b9f-a2d6-7e3c9f5b2a65
 :HANDLE: guidance-templates-docs-migration
 :DEPENDS_ON: 5e9c4f7a-2b3d-4a8e-9c1f-6d2b8e4a1f54
+:DRIVER: orca
 :END:
 更新 ~src/commands/workflow/instructions.ts~、~src/core/templates/skill-templates.ts~、工作流模板、~schemas/spec-driven-org/schema.yaml~、Pi 适配器、~skills/tspec/SKILL.md~ 与 ~docs-lab/reference/cli.md~，改用定向读取与稳定键详情，并删除旧命令示例。同步改写 ~src/commands/task.ts:1812~、~src/core/org-task-editor.ts:3469~ 与 ~src/core/org-task-editor.ts:3587~ 中指向 ~tspec task tree --full --json~ 的错误修复提示，改为带 ~--identity-ids~ 的定向读取。
 ** Criteria
 现行指引不含读取面 ~--full~、~task done~ 与已退役 ~task graph~ 示例；三处错误修复提示改用 ~--identity-ids~；~instructions~ 默认输出稳定键、短提示与来源；角色关键限制与权限待决输入保持原地完整；文档示例与 CLI 帮助一致；~validate --full~ 仅作为迁移说明保留必要的对照。验证场景：~Scenario: instructions 默认短提示~、~Scenario: 按稳定键读取单条详情~、~Scenario: 权限与待决输入保持完整~。
+** Evidences
+*** [PASS] 2026-12-26T16:03:05.198Z Migrated remaining apply/explore/router templates and CLI reference docs, regenerated parity hashes, and verified instructions contract
+:PROPERTIES:
+:ID: bb52ad34-baa5-43f1-8f41-9e9f07eafb11
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 8a431c7feef5fa34933af038a9db62e6d992140732ec27051a8551916f811990
+:RECORDED_AT: 2026-12-26T16:03:05.198Z
+:END:
+Migrated remaining legacy references on main 844713b2 (after b00a208c): replaced retired task done references with submit/accept/reject in src/core/templates/workflows/apply-change.ts (and updated test/core/templates/apply-defer-guardrail.test.ts); removed retired --type spec and updated spec show catalog/--req wording in src/core/templates/workflows/explore.ts; separated change show and spec show descriptions in src/core/templates/workflows/router.ts; updated docs-lab/reference/cli.md to replace removed task done and task batch --action done with submit/accept/reject and start/cancel/abort, added validate --full vs --no-cache and spec validate migration notes, and documented fsm show intersection semantics. Verified all 3 error fix hints (src/commands/task.ts:2147, src/core/org-task-editor.ts:3641, 3759) already use --identity-ids, schemas/spec-driven-org/schema.yaml and skills/tspec/SKILL.md are clean, and src/integrations/pi/adapter.ts uses --sections and submit/accept/reject. Added unmocked CLI test in test/commands/artifact-workflow.test.ts covering default short hints, --detail instruction single-key read, unknown key rejection, executor roleContract inline, and pendingDecision inline across artifact/apply/archive surfaces. Verified pnpm run build (exit 0), pnpm run generate:skills (exit 0; skills/ unchanged), pnpm run regen:parity-hashes (exit 0; updated getOpsxExploreCommandTemplate and getOpsxApplyCommandTemplate), pnpm exec tsc --noEmit (exit 0), focused eslint on modified TS files (exit 0), node bin/tspec.js change validate --all --strict --no-cache (32/32 passed). Vitest: 11/11 focused suites passed (skill-templates-parity 36/36, skillssh-parity 3/3, apply-defer-guardrail 7/7, org-task-guidance 3/3, org-schema-markup-instructions 7/7, command-definitions 9/9, instruction-pages 10/10, fsm-creation-guidance 3/3, living-change-guidance 4/4, project-root-guard 14/14, review-template-guidance 17/17); artifact-workflow.test.ts 106/107 initial + 1/1 after fixing canonical path, executor contract text, and --resume-state Executing (107/107 total). Pre-existing failures untouched: glob-path-bounding.test.ts, list-json-contract.test.ts, schema-docs-instruction-parity.test.ts (removed single-skill exports and stale .openspec.yaml in docs-lab/reference/schemas/spec-driven/index.md).
 
 * TODO 清理退役命令与输出投影契约测试
 :PROPERTIES:

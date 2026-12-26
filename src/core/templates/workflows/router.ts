@@ -63,7 +63,7 @@ Use this when the user asks where things stand or what to do next. Look before y
 
 - \`tspec change list --json\` lists the changes in progress.
 - \`tspec status --change "<name>" --json\` shows which parts of a change's plan exist and what comes next. \`tspec status --all --json\` does this for every change.
-- \`tspec change show "<name>"\` prints a change or a spec.
+- \`tspec change show "<name>"\` prints a change summary and section headings (\`--section <heading>\` expands one proposal section); \`tspec spec show "<spec-id>"\` prints a requirement catalog (\`--req <name>\` expands one requirement).
 - Dependencies and waves (波次) for one change: \`tspec graph --change "<name>"\` opens the live read-only wave page, backed by the internal read-only task graph interface. Use it when the user asks which task blocks which, what can start now, or how the work groups into waves.
 - If the user names a store, add \`--store <id>\` to each of these.
 
@@ -89,7 +89,7 @@ Use this when the user asks how tspec works or how to set it up. Check an answer
 
 - What is in progress: \`tspec change list\`. The specs: \`tspec spec list\`.
 - Where one change stands: \`tspec status --change "<name>"\`.
-- Read a change or a spec: \`tspec change show "<name>"\`.
+- Read a change or a spec: \`tspec change show "<name>"\` / \`tspec spec show "<spec-id>"\`.
 - Check the files are well formed: \`tspec change validate "<name>"\`, or \`tspec change validate --all\`.
 - A dashboard of everything: \`tspec graph\`.
 

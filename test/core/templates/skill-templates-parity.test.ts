@@ -48,10 +48,10 @@ function specDrivenTitles(): Record<string, string> {
 }
 
 const EXPECTED_FUNCTION_HASHES: Record<string, string> = {
-  getOpsxExploreCommandTemplate: '8c540c00c37ea3890816f7990ea34e99bcc686f9b4432c6e41e7117fb0350143',
+  getOpsxExploreCommandTemplate: 'ad2e2b7af96a33c2c4b27dd2f71db906b21ff8c2542068392ebcf163faca3ae2',
   getOpsxNewCommandTemplate: 'e892b5a579355f0e57b53f8976553c20a8b26b8290169e26104813fb02871d9b',
   getOpsxContinueCommandTemplate: '0f2b173186ae4b6e377fcf670e6a02c7e3b03d7d9303f4f0e937004dfb8b815b',
-  getOpsxApplyCommandTemplate: 'c02861d5a67b8922e12868b507f91f89be43e3fc4c8395d4d37199a50b7807eb',
+  getOpsxApplyCommandTemplate: 'cfbe6551e541b636b061368dfed83794813b2717b3dc1faec5cff7ba35dc579e',
   getOpsxFfCommandTemplate: '75eae551311003e95e73024c6628986b7ff36438c07e5a3d67a8be29fc2d4a80',
   getOpsxSyncCommandTemplate: 'c964daf91cfc6634c08bf7ea13975c06f8d5c18024b9553fb32474eb9ec05775',
   getOpsxArchiveCommandTemplate: '6b532ef3602bbe206044c6c5f2f8f77cd58860be22c3c2cf4c193ad0b4a1753e',
