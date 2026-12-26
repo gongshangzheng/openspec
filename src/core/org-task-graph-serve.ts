@@ -207,6 +207,7 @@ export async function startOrgTaskGraphServer(
   const timers = new Map<string, NodeJS.Timeout>();
   let changes = await getOrgTaskGraphChanges(root, names);
   const limits = { ...(options.depth !== undefined ? { depth: options.depth } : {}), ...(options.maxNodes !== undefined ? { maxNodes: options.maxNodes } : {}) };
+  const wikiStartup: WikiStartupInput = options.wiki ? { ...options.wiki } : {};
   let closed = false;
 
   const ensureSnapshot = async (name: string): Promise<LoadedSnapshot | undefined> => {
@@ -328,7 +329,7 @@ export async function startOrgTaskGraphServer(
         return;
       }
       if (url.pathname === '/api/wiki') {
-        json(response, 200, await readWikiCore(options.wiki ?? {}));
+        json(response, 200, await readWikiCore(wikiStartup));
         return;
       }
       if (url.pathname === '/' || url.pathname === '/api/graph' || url.pathname === '/api/events' || url.pathname === '/api/evidence') {

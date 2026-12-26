@@ -83,15 +83,26 @@ Independently verified by verify-auditor on HEAD 07d3f64a: cited commit 018002c5
 :RECORDER: verify-auditor
 :END:
 Accepted by verify-auditor after independent verification.
-** TODO 在只读服务增加 Wiki 端点
+** VERIFY 在只读服务增加 Wiki 端点
 :PROPERTIES:
 :ID: 3cdbfd82-fc2a-4a5b-ba73-b3d7a974fe24
 :HANDLE: read-only-wiki-endpoint
 :DEPENDS_ON: b820f36b-8bf6-4589-b9b7-44e4546a05e6
+:DRIVER: orca
 :END:
 在 src/core/org-task-graph-serve.ts 增加 GET /api/wiki：沿用 Host 校验、仅 GET 与只读约束，不接受查询参数或请求体，不提供文件或命令选择，保留启动时传入的成功路径或失败原因，二者互斥且不被 HTTP 覆盖；app 模式只读取启动时固定的绝对路径，不重新发现；每次请求调用读取模块并返回 Cache-Control: no-store，以 HTTP 200 JSON 表达 ready、unavailable 或 version-mismatch；现有页面、图数据、证据与 SSE 端点保持不变。
 *** Criteria
 集成测试调用真实回环服务，验证启动参数传入的 --torcho-core 路径、模式与原因码不被 HTTP 查询参数覆盖，成功启动的响应不含失败原因，失败启动的响应不含可执行路径或正文，就绪响应含 coreVersion、contentSha256 与 content，重复请求在夹具 core 更新后返回新内容与版本，app 模式重复请求不重新发现或切换候选，同一失败结果重复打开返回同一原因码，失败后返回 unavailable 且不含旧正文，显式 active core 无效时不回退 PATH，非 GET 或非法 Host 按现有规则拒绝，查询参数不能改变读取目标或原因码；pnpm exec vitest run test/core/org-task-graph-serve.test.ts 与 pnpm exec tsc --noEmit 通过。验证场景：更新已安装 core 后刷新显示新版本与新正文、app 模式刷新不重新发现候选、app 同一失败结果重复打开显示相同诊断、HTTP 请求不能选择本地文件或命令、显式 active core 无效时不回退 PATH、app 固定失败时独立 PATH 候选不接管。
+*** Evidences
+**** [PASS] 2026-12-26T15:31:49.561Z Verified GET /api/wiki endpoint hardening and criteria coverage on 0ab04512
+:PROPERTIES:
+:ID: acdbd0cc-b1b7-41fa-a119-65b4b740bc78
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 0a2390e77d8ed9078cd37be2f9788b6a9a54ab473bd60f27198637cf173d722f
+:RECORDED_AT: 2026-12-26T15:31:49.561Z
+:END:
+Commit 0ab04512 (building on 09f068cb) snapshots wikiStartup at startOrgTaskGraphServer startup in src/core/org-task-graph-serve.ts so GET /api/wiki cannot drift from startup-fixed path/mode/status options, ignores query params and request body, enforces Host/GET-only checks, returns Cache-Control: no-store, and leaves existing endpoints and packages/spec-viz untouched. Unmocked loopback integration tests in test/core/org-task-graph-serve.test.ts (12/12) cover fresh content+version updates, removal -> unavailable without stale content, POST/PUT/DELETE 405 and untrusted Host 403 on /api/wiki, app mode pinning across repeated requests without PATH discovery, repeated fixed startup failure without PATH takeover, contradictory torchoCore+coreStatus rejection, explicit invalid core without PATH fallback, post-start wiki input mutation isolation, version-mismatch HTTP 200 without content, and invalid JSON output. Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, eslint src/core/org-task-graph-serve.ts exit 0, vitest (5/5 files, 87/87 tests across org-task-graph-serve, org-task-graph-wiki, org-task-graph-wiki-startup, org-task-graph-html, and task-graph-html-template), and node bin/tspec.js change validate --all --strict (32/32).
 ** TODO 页面模板增加 Wiki 入口、目录与只读渲染
 :PROPERTIES:
 :ID: 8b293cf3-ed6f-423c-92f6-1d3a4b8dd46e
