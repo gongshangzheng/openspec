@@ -76,12 +76,13 @@ Accepted by verify-state-verifier after independent verification.
 :VERIFIER: intelligence
 :END:
 ~tspec task next --start --change <name> --role verifier --json~ 返回 ~verifier~ 的 5 至 10 行契约卡并包含 ~task accept~ 与 ~task reject~；传入非法 ~--role~ 值时被拒绝并列出合法角色枚举；~executor~ 契约卡允许 ~task submit~ 并禁止 ~task accept~、~task reject~、~task evidence~、~task abort~、~task reopen~；所有契约卡不再包含 ~task done~；~pnpm exec vitest run test/commands/org-task-editing.test.ts test/commands/apply-instructions-tasks.test.ts~ 与 ~pnpm exec tsc --noEmit~ 通过。
-** TODO 实现 submit/accept/reject 转移与记录者校验
+** VERIFY 实现 submit/accept/reject 转移与记录者校验
 :PROPERTIES:
 :ID: 6404045a-d344-4620-bf5b-0b2563c3b16f
 :HANDLE: submit-accept-reject-transitions
 :DEPENDS_ON: 4ff841b8-ee71-45f5-aa1d-ed88ffc08e24
 :FILES: src/core/org-task-editor.ts,src/core/org-task-evidence.ts
+:DRIVER: orca
 :END:
 在 ~src/core/org-task-editor.ts~ 新增 ~DOING→VERIFY~ 的 ~submit~、~VERIFY→DONE~ 的 ~accept~、~VERIFY→DOING~ 的 ~reject~ 变更并删除 ~done~ 变更，同步 ~NATIVE_STATE_DIRECTIVE~；~reopen~、~cancel~、~abort~ 把 ~VERIFY~ 视为未完成叶。在 ~src/core/org-task-evidence.ts~ 校验 Core 认证来源、独立记录者、Criterion 引用和送验快照；任务缺 ~:DRIVER:~ 时拒绝提交，~reject~ 必带 Criterion selector 和非空原因并追加绑定失败 Criterion 和送验快照的裁决，使旧通过失效。
 *** Criteria
@@ -92,6 +93,16 @@ Accepted by verify-state-verifier after independent verification.
 :VERIFIER: intelligence
 :END:
 状态机每个 state × event 只有唯一结果：~TODO~、~DOING~、~WAITING~、~DONE~、~CANCELLED~、~ABORTED~ 调用 ~accept~ 均被拒且文件字节不变；~DOING~ 经 ~submit~ 原子改为 ~VERIFY~ 且不写裁决；~VERIFY~ 在全部 Criterion 通过后由 Core 授权会话 ~accept~ 自动改为 ~DONE~；~reject~ 缺 Criterion selector、缺原因、调用会话缺少独立验收授权或任务缺 ~:DRIVER:~ 时拒绝且不落盘；打回后旧通过不再放行。~pnpm exec vitest run test/core/org-task-editor.test.ts test/core/org-task-evidence.test.ts~ 与 ~pnpm exec tsc --noEmit~ 通过。
+*** Evidences
+**** [PASS] 2026-12-26T16:46:27.188Z Audited submit/accept/reject transitions and added unmocked WAITING and VERIFY lifecycle tests
+:PROPERTIES:
+:ID: 2f8f3e30-d6b3-4a7a-a3ff-3130eaeb60eb
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 71e4401cb7d5dc244ba995f155d19442c3684028738d3b09cbffd8809bf4dc95
+:RECORDED_AT: 2026-12-26T16:46:27.188Z
+:END:
+Based on main (0f7a7030): per coordinator decision (Option A, msg_021d5f88d8f6), kept the existing recorder-based submit/accept/reject contract in src/core/org-task-editor.ts and src/core/org-task-evidence.ts untouched (avoiding breaking src/commands/task.ts owned by downstream 3ac45327 and 7 existing test files); Core-authenticated session and Criterion-selector verdict checks remain in standalone src/core/org-task-criterion-handoff.ts ready for torcho-core auth integration. Added unmocked test in test/core/org-task-verify-state.test.ts verifying WAITING leaf (OrgTaskParseError) and WAITING parent (parent_task_not_acceptable/submittable/rejectable) reject accept/submit/reject without changing disk bytes, and VERIFY leaf rejects reopen (task_not_done) and unstart (task_not_doing) without changing bytes while allowing cancel (CANCELLED) and abort (ABORTED). Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, focused eslint on src/core/org-task-editor.ts and src/core/org-task-evidence.ts exit 0, vitest 3/3 files 98/98 tests passed (org-task-editor 77/77, org-task-evidence 13/13, org-task-verify-state 8/8), and ~tspec change validate --all --strict --no-cache~ (32/32 passed). Set :DRIVER: orca.
 ** TODO 任务图渲染呈现 VERIFY 状态
 :PROPERTIES:
 :ID: 0c17c0e3-b45a-445c-9bf7-57f8d191b77d

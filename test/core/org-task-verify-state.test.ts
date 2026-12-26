@@ -381,4 +381,82 @@ describe('org-task verify state machine', () => {
     expect(startedPayload.details.guidance.message).toContain('Confirm leaf scope and criteria');
     expect(startedPayload.hint).toContain('tspec task next --start');
   });
+
+  it('rejects WAITING leaf and parent accept/submit/reject without modifying bytes and treats VERIFY as an unfinished leaf for reopen/unstart/cancel/abort', async () => {
+    const sourcePath = path.join(tempDir, 'tasks.org');
+    const waitingLeaf = leafSource('WAITING');
+    await fs.writeFile(sourcePath, waitingLeaf, 'utf-8');
+    const waitingLeafBytes = await fs.readFile(sourcePath);
+
+    for (const mutation of [
+      { type: 'accept' as const, taskId: 'id:leaf', recorder: RECORDER, recordedAt: NOW },
+      { type: 'submit' as const, taskId: 'id:leaf' },
+      { type: 'reject' as const, taskId: 'id:leaf', recorder: RECORDER, reason: 'waiting', recordedAt: NOW },
+    ] as const) {
+      await expect(applyOrgTaskMutation(sourcePath, mutation)).rejects.toMatchObject({
+        name: 'OrgTaskParseError',
+        message: expect.stringContaining('WAITING is only allowed on parent tasks'),
+      });
+      expect(Buffer.compare(await fs.readFile(sourcePath), waitingLeafBytes)).toBe(0);
+    }
+
+    const waitingParent = parentSource('WAITING');
+    await fs.writeFile(sourcePath, waitingParent, 'utf-8');
+    const waitingParentBytes = await fs.readFile(sourcePath);
+
+    for (const [mutation, expectedCode] of [
+      [{ type: 'accept' as const, taskId: 'id:parent', recorder: RECORDER, recordedAt: NOW }, 'parent_task_not_acceptable'],
+      [{ type: 'submit' as const, taskId: 'id:parent' }, 'parent_task_not_submittable'],
+      [
+        { type: 'reject' as const, taskId: 'id:parent', recorder: RECORDER, reason: 'waiting', recordedAt: NOW },
+        'parent_task_not_rejectable',
+      ],
+    ] as const) {
+      await expect(applyOrgTaskMutation(sourcePath, mutation)).rejects.toMatchObject({
+        diagnostic: { code: expectedCode },
+      });
+      expect(Buffer.compare(await fs.readFile(sourcePath), waitingParentBytes)).toBe(0);
+    }
+
+    const verify = leafSource('VERIFY');
+    await fs.writeFile(sourcePath, verify, 'utf-8');
+    const verifyBytes = await fs.readFile(sourcePath);
+
+    await expect(
+      applyOrgTaskMutation(sourcePath, { type: 'reopen', taskId: 'id:leaf', reason: 'not done', recordedAt: NOW })
+    ).rejects.toMatchObject({ diagnostic: { code: 'task_not_done' } });
+    expect(Buffer.compare(await fs.readFile(sourcePath), verifyBytes)).toBe(0);
+
+    await expect(
+      applyOrgTaskMutation(sourcePath, {
+        type: 'unstart',
+        taskId: 'id:leaf',
+        reason: 'still in verify',
+        force: true,
+        recordedAt: NOW,
+      })
+    ).rejects.toMatchObject({ diagnostic: { code: 'task_not_doing' } });
+    expect(Buffer.compare(await fs.readFile(sourcePath), verifyBytes)).toBe(0);
+
+    const cancelled = await applyOrgTaskMutation(sourcePath, {
+      type: 'cancel',
+      taskId: 'id:leaf',
+      reason: 'superseded during verify',
+      recordedAt: NOW,
+    });
+    expect(cancelled.applied).toBe(true);
+    expect(cancelled.nextContent).toContain('* CANCELLED Leaf title');
+    expect(cancelled.nextContent).toContain('superseded during verify');
+
+    await fs.writeFile(sourcePath, verify, 'utf-8');
+    const aborted = await applyOrgTaskMutation(sourcePath, {
+      type: 'abort',
+      taskId: 'id:leaf',
+      reason: 'blocked during verify',
+      recordedAt: NOW,
+    });
+    expect(aborted.applied).toBe(true);
+    expect(aborted.nextContent).toContain('* ABORTED Leaf title');
+    expect(aborted.nextContent).toContain('blocked during verify');
+  });
 });
