@@ -124,6 +124,15 @@ describe('command definitions', () => {
       'tspec task show fix-tests --change fix-audio-sync'
     );
     expect(() => buildCommand({ path: ['task', 'show'], flags: ['--full'] })).toThrow('Unknown option');
+    expect(() => buildCommand({ path: ['change', 'validate'], flags: ['--full'] })).toThrow('Unknown option');
+    expect(() => buildCommand({ path: ['spec', 'validate'], flags: ['--requirement 1'] })).toThrow('Unknown option');
+    expect(() => buildCommand({ path: ['spec', 'validate'], flags: ['--requirements'] })).toThrow('Unknown option');
+    expect(() => buildCommand({ path: ['spec', 'validate'], flags: ['--no-scenarios'] })).toThrow('Unknown option');
+    expect(() => buildCommand({ path: ['spec', 'validate'], flags: ['--full'] })).toThrow('Unknown option');
+    expect(() => buildCommand({ path: ['spec', 'validate'], flags: ['--no-cache'] })).toThrow('Unknown option');
+    expect(buildCommand({ path: ['change', 'validate'], positionals: ['fix-audio-sync'], flags: ['--no-cache'] })).toBe(
+      'tspec change validate fix-audio-sync --no-cache'
+    );
     expect(() => buildCommand({ path: ['unknown'] })).toThrow('Unknown command path');
   });
 

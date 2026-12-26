@@ -742,4 +742,199 @@ describe('tspec change validate Model/Graph dual checkers and incremental cache'
     expect(archiveResult.stdout + archiveResult.stderr).toMatch(/dependency cycle/i);
     await expect(fs.stat(changeDir)).resolves.toBeDefined();
   });
+
+  it('bypasses a matching stale cache entry under --no-cache in JSON and text modes', async () => {
+    await seedOrgChange();
+
+    const run1 = await runCLI(['change', 'validate', changeId, '--strict', '--json'], {
+      cwd: workspaceDir,
+      env: cliEnv(),
+    });
+    expect(run1.exitCode, run1.stderr).toBe(0);
+    expect(JSON.parse(run1.stdout).incremental).toEqual({ model: 'checked', graph: 'checked' });
+
+    const cleanNoCacheText = await runCLI(['change', 'validate', changeId, '--strict', '--no-cache'], {
+      cwd: workspaceDir,
+      env: cliEnv(),
+    });
+    expect(cleanNoCacheText.exitCode, cleanNoCacheText.stderr).toBe(0);
+    expect(cleanNoCacheText.stdout).toContain(`Change '${changeId}' is valid`);
+    expect(cleanNoCacheText.stdout + cleanNoCacheText.stderr).not.toMatch(/skipped|cache hit/i);
+
+    // Poison the graph cache entry with the real SHA-256 of a broken tasks.org so only --no-cache catches the cycle.
+    const cyclicTasks = [
+      '#+TITLE: Tasks',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
+      '#+TODO: TODO DOING WAITING | DONE CANCELLED ABORTED',
+      '',
+      '* TODO Cycle A',
+      ':PROPERTIES:',
+      ':ID: cyc-a',
+      ':DEPENDS_ON: cyc-b',
+      ':END:',
+      '* TODO Cycle B',
+      ':PROPERTIES:',
+      ':ID: cyc-b',
+      ':DEPENDS_ON: cyc-a',
+      ':END:',
+      '',
+    ].join('\n');
+    const cyclicBytes = Buffer.from(cyclicTasks, 'utf-8');
+    await fs.writeFile(path.join(changeDir, 'tasks.org'), cyclicBytes);
+
+    const poisonedGraphSha = computeMultiFileSha256([
+      { relativePath: 'tasks.org', bytes: cyclicBytes },
+      { relativePath: '.tspec.yaml#task_model', bytes: Buffer.from('workflow-v1', 'utf-8') },
+    ]);
+    const cacheFile = resolveValidationCachePath(changeDir, { env: cliEnv() });
+    const snapshot = JSON.parse(await fs.readFile(cacheFile, 'utf-8'));
+    snapshot.graphSha256 = poisonedGraphSha;
+    snapshot.domains.graph.sha256 = poisonedGraphSha;
+    await fs.writeFile(cacheFile, JSON.stringify(snapshot, null, 2) + '\n', 'utf-8');
+
+    const cachedRun = await runCLI(['change', 'validate', changeId, '--strict', '--json'], {
+      cwd: workspaceDir,
+      env: cliEnv(),
+    });
+    expect(cachedRun.exitCode, cachedRun.stderr).toBe(0);
+    expect(JSON.parse(cachedRun.stdout).incremental).toEqual({ model: 'skipped', graph: 'skipped' });
+
+    const bypassedJson = await runCLI(['change', 'validate', changeId, '--strict', '--no-cache', '--json'], {
+      cwd: workspaceDir,
+      env: cliEnv(),
+    });
+    expect(bypassedJson.exitCode).toBe(1);
+    const bypassedPayload = JSON.parse(bypassedJson.stdout);
+    expect(bypassedPayload.incremental).toEqual({ model: 'checked', graph: 'checked' });
+    expect(bypassedPayload.items[0].incremental).toEqual({ model: 'checked', graph: 'checked' });
+    expect(bypassedPayload.items[0].valid).toBe(false);
+    expect(bypassedPayload.items[0].issues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          level: 'ERROR',
+          path: 'tasks.org',
+          message: expect.stringMatching(/dependency cycle/i),
+        }),
+      ])
+    );
+
+    const bypassedText = await runCLI(['change', 'validate', changeId, '--strict', '--no-cache'], {
+      cwd: workspaceDir,
+      env: cliEnv(),
+    });
+    expect(bypassedText.exitCode).toBe(1);
+    expect(bypassedText.stderr).toMatch(/dependency cycle/i);
+    expect(bypassedText.stdout + bypassedText.stderr).not.toMatch(/skipped|cache hit/i);
+  });
+
+  it('invalidates cache on file path rename, task_model metadata change, baseline FSM change, spec change, and directory move', async () => {
+    await seedOrgChange();
+
+    const warm1 = await runCLI(['change', 'validate', changeId, '--strict', '--json'], {
+      cwd: workspaceDir,
+      env: cliEnv(),
+    });
+    expect(warm1.exitCode, warm1.stderr).toBe(0);
+    const warm2 = await runCLI(['change', 'validate', changeId, '--strict', '--json'], {
+      cwd: workspaceDir,
+      env: cliEnv(),
+    });
+    expect(warm2.exitCode, warm2.stderr).toBe(0);
+    expect(JSON.parse(warm2.stdout).incremental).toEqual({ model: 'skipped', graph: 'skipped' });
+
+    // Global baseline FSM change invalidates only the model domain.
+    const baselineFile = path.join(workspaceDir, 'tspec', 'fsms', 'dual-flow.mmd');
+    await fs.mkdir(path.dirname(baselineFile), { recursive: true });
+    await fs.writeFile(
+      baselineFile,
+      VALID_MODEL_MMD.replace('# 初始状态', '# 基线变更'),
+      'utf-8'
+    );
+    const afterBaseline = await runCLI(['change', 'validate', changeId, '--strict', '--json'], {
+      cwd: workspaceDir,
+      env: cliEnv(),
+    });
+    expect(afterBaseline.exitCode, afterBaseline.stderr).toBe(0);
+    expect(JSON.parse(afterBaseline.stdout).incremental).toEqual({ model: 'checked', graph: 'skipped' });
+
+    // Rename FSM file with identical bytes -> path change invalidates model domain and reports slug mismatch.
+    const originalFsmPath = path.join(changeDir, FSM_REL_PATH);
+    const renamedFsmPath = path.join(changeDir, 'fsms', 'renamed-flow.mmd');
+    await fs.rename(originalFsmPath, renamedFsmPath);
+    const afterRename = await runCLI(['change', 'validate', changeId, '--strict', '--json'], {
+      cwd: workspaceDir,
+      env: cliEnv(),
+    });
+    expect(afterRename.exitCode).toBe(1);
+    const afterRenameJson = JSON.parse(afterRename.stdout);
+    expect(afterRenameJson.incremental).toEqual({ model: 'checked', graph: 'skipped' });
+    expect(afterRenameJson.items[0].issues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          level: 'ERROR',
+          path: path.join('fsms', 'renamed-flow.mmd'),
+          message: expect.stringMatching(/slug.*does not match filename/i),
+        }),
+      ])
+    );
+
+    // Restore FSM and re-warm both domains.
+    await fs.rename(renamedFsmPath, originalFsmPath);
+    const rewarm1 = await runCLI(['change', 'validate', changeId, '--strict', '--json'], {
+      cwd: workspaceDir,
+      env: cliEnv(),
+    });
+    expect(rewarm1.exitCode, rewarm1.stderr).toBe(0);
+    const rewarm2 = await runCLI(['change', 'validate', changeId, '--strict', '--json'], {
+      cwd: workspaceDir,
+      env: cliEnv(),
+    });
+    expect(rewarm2.exitCode, rewarm2.stderr).toBe(0);
+    expect(JSON.parse(rewarm2.stdout).incremental).toEqual({ model: 'skipped', graph: 'skipped' });
+
+    // Metadata change in .tspec.yaml invalidates graph domain without touching tasks.org.
+    await fs.writeFile(
+      path.join(changeDir, '.tspec.yaml'),
+      'schema: spec-driven-org\ntask_model: unsupported-model\n',
+      'utf-8'
+    );
+    const afterMetadata = await runCLI(['change', 'validate', changeId, '--strict', '--json'], {
+      cwd: workspaceDir,
+      env: cliEnv(),
+    });
+    expect(afterMetadata.exitCode).toBe(1);
+    const afterMetadataJson = JSON.parse(afterMetadata.stdout);
+    expect(afterMetadataJson.incremental).toBeUndefined();
+    expect(afterMetadataJson.items[0].valid).toBe(false);
+    expect(afterMetadataJson.items[0].issues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          level: 'ERROR',
+          path: '.tspec.yaml',
+          message: expect.stringMatching(/task_model|workflow-v1/i),
+        }),
+      ])
+    );
+
+    // Restore metadata and break spec.org -> specs are always re-checked even with cached model/graph.
+    await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven-org\n', 'utf-8');
+    await fs.writeFile(path.join(changeDir, 'specs', 'dual-cap', 'spec.org'), '* BROKEN\n', 'utf-8');
+    const afterSpec = await runCLI(['change', 'validate', changeId, '--strict', '--json'], {
+      cwd: workspaceDir,
+      env: cliEnv(),
+    });
+    expect(afterSpec.exitCode).toBe(1);
+
+    // Move change directory to a new path -> new canonical path does not reuse old cache entry.
+    await fs.writeFile(path.join(changeDir, 'specs', 'dual-cap', 'spec.org'), VALID_SPEC_ORG, 'utf-8');
+    const movedChangeId = 'moved-dual-check-change';
+    const movedChangeDir = path.join(workspaceDir, 'tspec', 'changes', movedChangeId);
+    await fs.cp(changeDir, movedChangeDir, { recursive: true });
+    const afterMove = await runCLI(['change', 'validate', movedChangeId, '--strict', '--json'], {
+      cwd: workspaceDir,
+      env: cliEnv(),
+    });
+    expect(afterMove.exitCode, afterMove.stderr).toBe(0);
+    expect(JSON.parse(afterMove.stdout).incremental).toEqual({ model: 'checked', graph: 'checked' });
+  });
 });
