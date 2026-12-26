@@ -1301,3 +1301,210 @@ describe('task named field projection contract (4d8b3e6f)', () => {
     expect(await fs.readFile(tasksPath)).toEqual(before);
   });
 });
+
+describe('legacy reading and validation caller migration (b1e1d6f2)', () => {
+  const repoRoot = path.resolve(import.meta.dirname, '..', '..');
+
+  async function readRepoFile(relativePath: string): Promise<string> {
+    return fs.readFile(path.join(repoRoot, relativePath), 'utf-8');
+  }
+
+  function findUnexpectedLegacyLines(
+    content: string,
+    pattern: RegExp,
+    allowedLineSubstrings: readonly string[] = []
+  ): string[] {
+    return content
+      .split(/\r?\n/)
+      .filter((line) => pattern.test(line))
+      .filter((line) => !allowedLineSubstrings.some((allowed) => line.includes(allowed)));
+  }
+
+  it('removes retired task reading and validate --full recommendations from active guidance surfaces', async () => {
+    const legacyCommandPattern =
+      /\btspec task (?:graph|current|done)\b|\btask tree\s+--full\b|\bchange validate\b[^\n]*--full\b/;
+
+    const workflowDir = path.join(repoRoot, 'src', 'core', 'templates', 'workflows');
+    const workflowFiles = (await fs.readdir(workflowDir))
+      .filter((name) => name.endsWith('.ts'))
+      .sort()
+      .map((name) => path.join('src', 'core', 'templates', 'workflows', name));
+
+    const surfaces: Array<{ file: string; allowed: string[] }> = [
+      { file: path.join('src', 'core', 'templates', 'skill-templates.ts'), allowed: [] },
+      { file: path.join('skills', 'tspec', 'SKILL.md'), allowed: [] },
+      ...workflowFiles.map((file) => ({ file, allowed: [] })),
+      {
+        file: path.join('schemas', 'spec-driven-org', 'schema.yaml'),
+        allowed: ['removed ~tspec task done~'],
+      },
+      { file: path.join('src', 'integrations', 'pi', 'adapter.ts'), allowed: [] },
+      { file: path.join('src', 'cli', 'command-definitions', 'registry.ts'), allowed: [] },
+      {
+        file: path.join('docs-lab', 'reference', 'cli.md'),
+        allowed: ['replaces the removed `change validate --full` option'],
+      },
+      {
+        file: 'README.md',
+        allowed: ['The former `tspec task graph` CLI subcommand has been removed'],
+      },
+    ];
+
+    for (const surface of surfaces) {
+      const content = await readRepoFile(surface.file);
+      expect(
+        findUnexpectedLegacyLines(content, legacyCommandPattern, surface.allowed),
+        `unexpected legacy command reference in ${surface.file}`
+      ).toEqual([]);
+    }
+
+    const skillSource = await readRepoFile(path.join('src', 'core', 'templates', 'skill-templates.ts'));
+    const generatedSkill = await readRepoFile(path.join('skills', 'tspec', 'SKILL.md'));
+    const cliDoc = await readRepoFile(path.join('docs-lab', 'reference', 'cli.md'));
+    const registry = await readRepoFile(path.join('src', 'cli', 'command-definitions', 'registry.ts'));
+
+    for (const [label, text] of [
+      ['skill-templates.ts', skillSource],
+      ['skills/tspec/SKILL.md', generatedSkill],
+      ['docs-lab/reference/cli.md', cliDoc],
+      ['registry.ts', registry],
+    ] as const) {
+      expect(text, label).toMatch(/task tree/);
+      expect(text, label).toMatch(/task list.*--sections/);
+    }
+    expect(cliDoc).toContain('Global selector-less `task list`, `task current`, and `task graph` are rejected');
+  });
+
+  it('keeps task-verify-state, change-quick, and human-decision-authorization-contract aligned with slim commands', async () => {
+    const verifyDesign = await readRepoFile(
+      path.join('tspec', 'changes', 'task-verify-state', 'design.org')
+    );
+    const verifyTasks = await readRepoFile(
+      path.join('tspec', 'changes', 'task-verify-state', 'tasks.org')
+    );
+    const verifyReadingSpec = await readRepoFile(
+      path.join('tspec', 'changes', 'task-verify-state', 'specs', 'org-task-reading', 'spec.org')
+    );
+    expect(verifyDesign).toContain('tspec change validate task-verify-state --strict --no-cache');
+    expect(verifyTasks).toContain('tspec change validate task-verify-state --strict --no-cache');
+    expect(verifyReadingSpec).toContain('task tree --change <name>');
+    expect(verifyReadingSpec).toContain('task list <task> --change <name> --sections criteria,evidences');
+    expect(verifyReadingSpec).toContain('task show <selector> --change <name>');
+    for (const content of [verifyDesign, verifyTasks, verifyReadingSpec]) {
+      expect(content).not.toMatch(/\btask tree\s+--full\b|\bchange validate\b[^\n]*--full\b/);
+    }
+
+    const quickSpec = await readRepoFile(
+      path.join('tspec', 'changes', 'change-quick', 'specs', 'change-lifecycle', 'spec.org')
+    );
+    const quickDesign = await readRepoFile(
+      path.join('tspec', 'changes', 'change-quick', 'design.org')
+    );
+    expect(quickSpec).toContain('quick --apply 的机器边界守卫');
+    for (const content of [quickSpec, quickDesign]) {
+      expect(content).not.toMatch(
+        /\btspec task (?:graph|current|done)\b|\btask tree\s+--full\b|\bchange validate\b[^\n]*--full\b/
+      );
+    }
+
+    const humanDecisionDesign = await readRepoFile(
+      path.join('tspec', 'changes', 'human-decision-authorization-contract', 'design.org')
+    );
+    expect(humanDecisionDesign).not.toContain('仍写已移除的 ~tspec task done~');
+    expect(humanDecisionDesign).toContain('~apply-change.ts~ 已改用 ~task submit~ / ~task accept~ / ~task reject~');
+  });
+
+  it('enforces migrated task list and change validate CLI contracts without mutating files', async () => {
+    const workspace = await fs.mkdtemp(path.join(os.tmpdir(), 'tspec-b1e1d6f2-'));
+    try {
+      const changeDir = path.join(workspace, 'tspec', 'changes', 'demo');
+      const tasksPath = path.join(changeDir, 'tasks.org');
+      await fs.mkdir(changeDir, { recursive: true });
+      await fs.writeFile(
+        path.join(workspace, 'tspec', 'config.yaml'),
+        'schema: spec-driven-org\n',
+        'utf-8'
+      );
+      await fs.writeFile(
+        path.join(changeDir, '.tspec.yaml'),
+        [
+          'schema: spec-driven-org',
+          'id: 00000000-0000-4000-8000-0000000000b1',
+          'slug: demo',
+          'state: active',
+          'skip_specs: true',
+          'created: 2026-01-01',
+          '',
+        ].join('\n'),
+        'utf-8'
+      );
+      await fs.writeFile(
+        path.join(changeDir, 'proposal.org'),
+        [
+          '#+TITLE: Migration demo',
+          '',
+          '* Why',
+          'Confirm migrated task list and change validate CLI behavior end to end.',
+          '',
+          '* What Changes',
+          '- Exercise task list and change validate --no-cache.',
+          '',
+        ].join('\n'),
+        'utf-8'
+      );
+      await fs.writeFile(
+        tasksPath,
+        [
+          '#+TITLE: Demo Tasks',
+          '#+TSPEC_TASK_MODEL: workflow-v1',
+          '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
+          '* TODO Leaf task',
+          ':PROPERTIES:',
+          `:ID: ${UUID_A}`,
+          ':HANDLE: leaf-task',
+          ':END:',
+          '** Criteria',
+          '*** Check passes',
+          ':PROPERTIES:',
+          ':ID: 11111111-1111-4111-8111-0000000000c1',
+          ':SLUG: check-passes',
+          ':VERIFIER: intelligence',
+          ':END:',
+          'Run verification.',
+          '',
+        ].join('\n'),
+        'utf-8'
+      );
+      const before = await fs.readFile(tasksPath);
+
+      const globalList = await runCLI(['task', 'list', '--change', 'demo'], { cwd: workspace });
+      expect(globalList.exitCode).not.toBe(0);
+
+      const scopedList = await runCLI(
+        ['task', 'list', 'leaf-task', '--change', 'demo', '--sections', 'criteria,evidences', '--json'],
+        { cwd: workspace }
+      );
+      expect(scopedList.exitCode, scopedList.stdout + scopedList.stderr).toBe(0);
+      expect(scopedList.stdout).not.toContain(UUID_A);
+      expect(JSON.parse(scopedList.stdout).criteria).toEqual([
+        { slug: 'check-passes', title: 'Check passes' },
+      ]);
+
+      const retiredValidate = await runCLI(
+        ['change', 'validate', 'demo', '--full', '--strict'],
+        { cwd: workspace }
+      );
+      expect(retiredValidate.exitCode).not.toBe(0);
+      expect(retiredValidate.stderr + retiredValidate.stdout).toMatch(/unknown option/i);
+
+      const noCacheValidate = await runCLI(
+        ['change', 'validate', 'demo', '--no-cache', '--strict', '--json'],
+        { cwd: workspace }
+      );
+      expect(noCacheValidate.exitCode, noCacheValidate.stdout + noCacheValidate.stderr).toBe(0);
+      expect(await fs.readFile(tasksPath)).toEqual(before);
+    } finally {
+      await fs.rm(workspace, { recursive: true, force: true });
+    }
+  });
+});
