@@ -29,21 +29,8 @@ describe('tool-detection', () => {
   });
 
   describe('SKILL_NAMES', () => {
-    it('should contain all skill names matching COMMAND_IDS, plus the router', () => {
-      expect(SKILL_NAMES).toHaveLength(13);
-      expect(SKILL_NAMES).toContain('openspec');
-      expect(SKILL_NAMES).toContain('openspec-explore');
-      expect(SKILL_NAMES).toContain('openspec-new-change');
-      expect(SKILL_NAMES).toContain('openspec-continue-change');
-      expect(SKILL_NAMES).toContain('openspec-apply-change');
-      expect(SKILL_NAMES).toContain('openspec-update-change');
-      expect(SKILL_NAMES).toContain('openspec-ff-change');
-      expect(SKILL_NAMES).toContain('openspec-sync-specs');
-      expect(SKILL_NAMES).toContain('openspec-archive-change');
-      expect(SKILL_NAMES).toContain('openspec-bulk-archive-change');
-      expect(SKILL_NAMES).toContain('openspec-verify-change');
-      expect(SKILL_NAMES).toContain('openspec-onboard');
-      expect(SKILL_NAMES).toContain('openspec-propose');
+    it('should contain the single tspec skill name', () => {
+      expect(SKILL_NAMES).toEqual(['tspec']);
     });
   });
 
@@ -80,13 +67,13 @@ describe('tool-detection', () => {
     });
 
     it('should detect when one skill exists', async () => {
-      const skillDir = path.join(testDir, '.claude', 'skills', 'openspec-explore');
+      const skillDir = path.join(testDir, '.claude', 'skills', 'tspec');
       await fs.mkdir(skillDir, { recursive: true });
       await fs.writeFile(path.join(skillDir, 'SKILL.md'), 'test content');
 
       const status = getToolSkillStatus(testDir, 'claude');
       expect(status.configured).toBe(true);
-      expect(status.fullyConfigured).toBe(false);
+      expect(status.fullyConfigured).toBe(true);
       expect(status.skillCount).toBe(1);
     });
 
@@ -109,7 +96,7 @@ describe('tool-detection', () => {
         'home',
         '.minimax',
         'skills',
-        'openspec-explore',
+        'tspec',
         'SKILL.md'
       );
       await fs.mkdir(path.dirname(globalSkill), { recursive: true });
@@ -122,7 +109,7 @@ describe('tool-detection', () => {
         testDir,
         '.minimax',
         'skills',
-        'openspec-explore',
+        'tspec',
         'SKILL.md'
       );
       await fs.mkdir(path.dirname(localSkill), { recursive: true });
@@ -132,14 +119,14 @@ describe('tool-detection', () => {
     });
 
     it('should detect DeepSeek Harness skills in the shared folder when listed', async () => {
-      const skillDir = path.join(testDir, '.agents', 'skills', 'openspec-explore');
+      const skillDir = path.join(testDir, '.agents', 'skills', 'tspec');
       await fs.mkdir(skillDir, { recursive: true });
       await fs.writeFile(path.join(skillDir, 'SKILL.md'), 'test content');
       await fs.writeFile(path.join(testDir, '.agents', 'skills', '.openspec-target'), 'dsh\n');
 
       expect(getToolSkillStatus(testDir, 'dsh')).toMatchObject({
         configured: true,
-        fullyConfigured: false,
+        fullyConfigured: true,
         skillCount: 1,
       });
       expect(getConfiguredTools(testDir)).toEqual(['dsh']);
@@ -157,7 +144,7 @@ describe('tool-detection', () => {
     });
 
     it('should detect configured tools', async () => {
-      const skillDir = path.join(testDir, '.claude', 'skills', 'openspec-explore');
+      const skillDir = path.join(testDir, '.claude', 'skills', 'tspec');
       await fs.mkdir(skillDir, { recursive: true });
       await fs.writeFile(path.join(skillDir, 'SKILL.md'), 'test content');
 
@@ -168,7 +155,7 @@ describe('tool-detection', () => {
 
     it('should expose only the marked owner of a shared skill tree as configured', async () => {
       const skillsDir = path.join(testDir, '.agents', 'skills');
-      const skillDir = path.join(skillsDir, 'openspec-explore');
+      const skillDir = path.join(skillsDir, 'tspec');
       await fs.mkdir(skillDir, { recursive: true });
       await fs.writeFile(path.join(skillDir, 'SKILL.md'), 'test content');
       await fs.writeFile(path.join(skillsDir, '.openspec-target'), 'agents\n');
@@ -183,12 +170,12 @@ describe('tool-detection', () => {
 
     it('should preserve global tool state while reconciling a shared project root', async () => {
       const sharedSkills = path.join(testDir, '.agents', 'skills');
-      const sharedSkill = path.join(sharedSkills, 'openspec-explore', 'SKILL.md');
+      const sharedSkill = path.join(sharedSkills, 'tspec', 'SKILL.md');
       const globalSkill = path.join(
         testDir,
         '.minimax',
         'skills',
-        'openspec-explore',
+        'tspec',
         'SKILL.md'
       );
       await fs.mkdir(path.dirname(sharedSkill), { recursive: true });
@@ -305,7 +292,7 @@ Content here
     });
 
     it('should detect needsUpdate when generatedBy is missing', async () => {
-      const skillDir = path.join(testDir, '.claude', 'skills', 'openspec-explore');
+      const skillDir = path.join(testDir, '.claude', 'skills', 'tspec');
       await fs.mkdir(skillDir, { recursive: true });
       await fs.writeFile(path.join(skillDir, 'SKILL.md'), `---
 name: openspec-explore
@@ -324,7 +311,7 @@ Content here
     });
 
     it('should detect needsUpdate when version differs', async () => {
-      const skillDir = path.join(testDir, '.claude', 'skills', 'openspec-explore');
+      const skillDir = path.join(testDir, '.claude', 'skills', 'tspec');
       await fs.mkdir(skillDir, { recursive: true });
       await fs.writeFile(path.join(skillDir, 'SKILL.md'), `---
 name: openspec-explore
@@ -344,7 +331,7 @@ Content here
     });
 
     it('should not need update when version matches', async () => {
-      const skillDir = path.join(testDir, '.claude', 'skills', 'openspec-explore');
+      const skillDir = path.join(testDir, '.claude', 'skills', 'tspec');
       await fs.mkdir(skillDir, { recursive: true });
       await fs.writeFile(path.join(skillDir, 'SKILL.md'), `---
 name: openspec-explore
@@ -438,7 +425,7 @@ Content here
 
       // Corrupt a skill file so its generatedBy version can no longer be read,
       // while every command file still matches the current generated content.
-      const skillFile = path.join(testDir, '.claude', 'skills', 'openspec-explore', 'SKILL.md');
+      const skillFile = path.join(testDir, '.claude', 'skills', 'tspec', 'SKILL.md');
       await fs.writeFile(skillFile, 'truncated skill file');
 
       const { version } = await import('../../../package.json');
@@ -452,7 +439,7 @@ Content here
     });
 
     it('should include tool name in status', async () => {
-      const skillDir = path.join(testDir, '.claude', 'skills', 'openspec-explore');
+      const skillDir = path.join(testDir, '.claude', 'skills', 'tspec');
       await fs.mkdir(skillDir, { recursive: true });
       await fs.writeFile(path.join(skillDir, 'SKILL.md'), 'content');
 
@@ -465,7 +452,7 @@ Content here
   describe('getConfiguredTools', () => {
     it('keeps the selected regional agent when two agents read the same folder', async () => {
       const shared = path.join(testDir, '.agents/skills');
-      const target = path.join(testDir, '.qoder/skills/openspec-propose');
+      const target = path.join(testDir, '.qoder/skills/tspec');
       await fs.mkdir(shared, { recursive: true });
       await fs.mkdir(target, { recursive: true });
       await fs.writeFile(path.join(target, 'SKILL.md'), 'installed');
@@ -482,12 +469,12 @@ Content here
 
     it('should return configured tools', async () => {
       // Setup Claude
-      const claudeSkillDir = path.join(testDir, '.claude', 'skills', 'openspec-explore');
+      const claudeSkillDir = path.join(testDir, '.claude', 'skills', 'tspec');
       await fs.mkdir(claudeSkillDir, { recursive: true });
       await fs.writeFile(path.join(claudeSkillDir, 'SKILL.md'), 'content');
 
       // Setup Qwen Code
-      const qwenSkillDir = path.join(testDir, '.qwen', 'skills', 'openspec-explore');
+      const qwenSkillDir = path.join(testDir, '.qwen', 'skills', 'tspec');
       await fs.mkdir(qwenSkillDir, { recursive: true });
       await fs.writeFile(path.join(qwenSkillDir, 'SKILL.md'), 'content');
 
@@ -506,7 +493,7 @@ Content here
 
     it('should return version status for all configured tools', async () => {
       // Setup Claude with old version
-      const claudeSkillDir = path.join(testDir, '.claude', 'skills', 'openspec-explore');
+      const claudeSkillDir = path.join(testDir, '.claude', 'skills', 'tspec');
       await fs.mkdir(claudeSkillDir, { recursive: true });
       await fs.writeFile(path.join(claudeSkillDir, 'SKILL.md'), `---
 metadata:
@@ -515,7 +502,7 @@ metadata:
 `);
 
       // Setup Qwen with current version
-      const qwenSkillDir = path.join(testDir, '.qwen', 'skills', 'openspec-explore');
+      const qwenSkillDir = path.join(testDir, '.qwen', 'skills', 'tspec');
       await fs.mkdir(qwenSkillDir, { recursive: true });
       await fs.writeFile(path.join(qwenSkillDir, 'SKILL.md'), `---
 metadata:

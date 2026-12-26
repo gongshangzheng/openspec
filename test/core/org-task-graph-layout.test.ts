@@ -94,7 +94,7 @@ describe('org task graph shared layout', () => {
     expect(nodes.get('p-first')).toMatchObject({ collapsed: true, hiddenDescendantCount: 3, childIds: [] });
     expect(nodes.get('p-second')).toMatchObject({ collapsed: true, hiddenDescendantCount: 1 });
     expect(nodes.get('p-consumer')).toMatchObject({ collapsed: true, hiddenDescendantCount: 1 });
-    expect(layout.omittedDependencyCount).toBe(2);
+    expect(layout.omittedDependencyCount).toBe(7);
     expect(layout.edges.find((edge) => edge.fromTaskId === 'p-consumer' && edge.toTaskId === 'p-first')).toMatchObject({
       visible: true,
       resolved: true,
@@ -111,8 +111,9 @@ describe('org task graph shared layout', () => {
 
     expect(omitted).toEqual([
       { fromTaskId: 'p-consumer', toTaskId: 'l-nested', resolved: true, visible: false },
+      { fromTaskId: 'l-nested', toTaskId: 'p-nested', resolved: true, visible: false },
     ]);
-    expect(layout.omittedDependencyCount).toBe(1);
+    expect(layout.omittedDependencyCount).toBe(2);
     expect(layout.unresolvedDependencyCount).toBe(1);
   });
 

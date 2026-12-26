@@ -79,25 +79,25 @@ describe('Warp integration', () => {
         expect(parse(frontmatter![1])).toMatchObject({ name: dirName, description: expect.any(String) });
         expect(content).not.toMatch(/\/opsx[:\-]|\$openspec-/);
       }
-      // The shared copy names other skills plainly, for every tool reading it.
-      expect(await fs.readFile(skillPath('openspec-propose'), 'utf8')).toContain('ask me to apply it');
-      expect((await fs.readdir(projectPath)).sort()).toEqual(['.agents', 'openspec']);
+      // The shared copy carries the single tspec router skill.
+      expect(await fs.readFile(skillPath('tspec'), 'utf8')).toContain('tspec change list --json');
+      expect((await fs.readdir(projectPath)).sort()).toEqual(['.agents', 'tspec']);
       expect(getConfiguredTools(projectPath)).toEqual(['warp']);
       expect(getToolSkillStatus(projectPath, 'warp').configured).toBe(true);
       const output = vi.mocked(console.log).mock.calls.flat().join('\n');
-      expect(output).toContain('/openspec-propose');
+      expect(output).toContain('1 skill in .agents/skills/');
       expect(output).not.toContain('/opsx:');
     }
   );
 
-  it('installs the full workflow set and rewrites onboarding references', async () => {
+  it('installs the single tspec skill without legacy workflow references', async () => {
     mockState.config = { profile: 'custom', workflows: [...ALL_WORKFLOWS], delivery: 'both' };
     await new InitCommand({ tools: 'warp' }).execute(projectPath);
 
     expect(await installedSkills()).toEqual(getSkillTemplates().map(({ dirName }) => dirName).sort());
-    const onboarding = await fs.readFile(skillPath('openspec-onboard'), 'utf8');
-    expect(onboarding).toContain('Omit workflows you cannot invoke');
-    expect(onboarding).not.toMatch(/\/opsx[:\-]|\$openspec-|\/openspec-/);
+    const skill = await fs.readFile(skillPath('tspec'), 'utf8');
+    expect(skill).toContain('name: tspec');
+    expect(skill).not.toMatch(/\/opsx[:\-]|\$openspec-|\/openspec-/);
   });
 
   it('refreshes and prunes skills for a custom commands-only profile without touching other files', async () => {
@@ -117,13 +117,13 @@ describe('Warp integration', () => {
     for (const [filePath, content] of Object.entries(preserved)) {
       expect(await fs.readFile(path.join(projectPath, filePath), 'utf8')).toBe(content);
     }
-    await fs.writeFile(skillPath('openspec-apply-change'), '# stale content\n');
+    await fs.writeFile(skillPath('tspec'), '# stale content\n');
     mockState.config = { profile: 'custom', workflows: ['apply'], delivery: 'commands' };
 
     await new UpdateCommand({ force: true }).execute(projectPath);
 
-    expect(await installedSkills()).toEqual(['my-skill', 'openspec', 'openspec-apply-change']);
-    expect(await fs.readFile(skillPath('openspec-apply-change'), 'utf8')).toContain('name: openspec-apply-change');
+    expect(await installedSkills()).toEqual(['my-skill', 'tspec']);
+    expect(await fs.readFile(skillPath('tspec'), 'utf8')).toContain('name: tspec');
     expect((await fs.readdir(path.join(projectPath, '.warp'))).sort()).toEqual(['settings.json', 'skills']);
     for (const [filePath, content] of Object.entries(preserved)) {
       expect(await fs.readFile(path.join(projectPath, filePath), 'utf8')).toBe(content);
@@ -132,22 +132,21 @@ describe('Warp integration', () => {
     expect((await fs.readdir(path.join(projectPath, '.agents', 'skills'))).sort()).toEqual([
       '.openspec-target',
       'my-skill',
-      'openspec',
-      'openspec-apply-change',
+      'tspec',
     ]);
     expect(getConfiguredTools(projectPath)).toContain('warp');
   });
 
   it('refreshes outdated skills without force and stays current after commands-only reinitialization', async () => {
     await new InitCommand({ tools: 'warp' }).execute(projectPath);
-    const original = await fs.readFile(skillPath('openspec-explore'), 'utf8');
+    const original = await fs.readFile(skillPath('tspec'), 'utf8');
     // The installed text has no version stamp; one from an older release is outdated.
-    const outdated = original.replace(/(\n {2}version: "[^"]+"\n)/, '$1  generatedBy: "0.0.1"\n');
+    const outdated = original.replace(/(\nname: tspec\n)/, '$1metadata:\n  generatedBy: "0.0.1"\n');
     expect(outdated).not.toBe(original);
-    await fs.writeFile(skillPath('openspec-explore'), outdated);
+    await fs.writeFile(skillPath('tspec'), outdated);
 
     await new UpdateCommand().execute(projectPath);
-    expect(await fs.readFile(skillPath('openspec-explore'), 'utf8')).toBe(original);
+    expect(await fs.readFile(skillPath('tspec'), 'utf8')).toBe(original);
 
     mockState.config.delivery = 'commands';
     await new InitCommand({ tools: 'warp' }).execute(projectPath);
@@ -159,7 +158,7 @@ describe('Warp integration', () => {
     await new UpdateCommand().execute(projectPath);
 
     expect(vi.mocked(console.log).mock.calls.flat().join('\n')).toContain('up to date');
-    expect(await fs.readFile(skillPath('openspec-explore'), 'utf8')).toBe(original);
+    expect(await fs.readFile(skillPath('tspec'), 'utf8')).toBe(original);
   });
 
   it.each(['.warp', 'WARP.md'])('detects %s as Warp without treating it as configured', async (signal) => {
@@ -172,7 +171,7 @@ describe('Warp integration', () => {
 
   it('does not infer Warp from shared or other tool instructions', async () => {
     await writeProjectFile('AGENTS.md', '# Shared rules\n');
-    await writeProjectFile('.agents/skills/openspec-propose/SKILL.md', '# Use /openspec-propose\n');
+    await writeProjectFile('.agents/skills/tspec/SKILL.md', '# Use tspec\n');
     await writeProjectFile('.claude/settings.json', '{}\n');
 
     expect(getAvailableTools(projectPath).map((tool) => tool.value)).not.toContain('warp');
