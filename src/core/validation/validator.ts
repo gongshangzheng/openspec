@@ -51,6 +51,7 @@ import { FileSystemUtils } from '../../utils/file-system.js';
 import { assertDiscoveredSpecFile } from '../../utils/spec-path-containment.js';
 import { discoverSpecFiles, findUnreadDeltaFiles, hasAnyFileUnder } from '../../utils/spec-discovery.js';
 import { resolvePlanningRootPath } from '../project-dir.js';
+import { validateChangePlanModeForDirectory } from '../research/change-workflow.js';
 import {
   METADATA_FILENAME,
   ChangeMetadataError,
@@ -264,6 +265,7 @@ export class Validator {
     const specsDir = path.join(changeDir, 'specs');
     const orgSpecHashEntries: Array<{ relativePath: string; bytes: Buffer }> = [];
     let totalDeltas = 0;
+    let discoveredSpecIds: string[] = [];
     let hasRootLevelSpec = false;
     const missingHeaderSpecs: string[] = [];
     const emptySectionSpecs: Array<{ path: string; sections: string[] }> = [];
@@ -279,6 +281,7 @@ export class Validator {
       // both specs/<capability>/spec.md and the nested multi-area
       // specs/<area>/<capability>/spec.md layout (#1182b).
       const discoveredSpecs = await discoverSpecFiles(specsDir, specFilename);
+      discoveredSpecIds = discoveredSpecs.map((entry) => entry.id);
 
       // A spec.md directly at the specs/ root has no capability folder, so the
       // merge path drops it: without this error the change validates clean and
@@ -720,13 +723,24 @@ export class Validator {
       issues.push({ level: 'ERROR', path: 'file', message: VALIDATION_MESSAGES.CHANGE_SKIP_SPECS_CONFLICT });
     }
 
+    const planModeCheck = options.projectRoot
+      ? validateChangePlanModeForDirectory(changeDir, {
+          projectRoot: options.projectRoot,
+          format: org ? 'org' : 'markdown',
+          specDeltaIds: discoveredSpecIds,
+        })
+      : undefined;
+    if (planModeCheck) {
+      issues.push(...planModeCheck.issues);
+    }
+
     // The root-level and unread-file errors already name the file and the fix;
     // adding "No deltas found" on top would contradict them, since the deltas
     // are sitting in the files just reported.
     if (totalDeltas === 0 && !hasRootLevelSpec && unreadDeltaFiles.length === 0) {
       if (skipSpecs && !specsDirHasFiles) {
         issues.push({ level: 'INFO', path: 'file', message: VALIDATION_MESSAGES.CHANGE_SKIP_SPECS_ACCEPTED });
-      } else if (!skipSpecs) {
+      } else if (!skipSpecs && planModeCheck?.mode !== 'research') {
         issues.push({ level: 'ERROR', path: 'file', message: this.enrichTopLevelError(VALIDATION_MESSAGES.CHANGE_NO_DELTAS) });
       }
     }

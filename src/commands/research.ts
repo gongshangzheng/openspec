@@ -120,7 +120,10 @@ export async function researchQueryCommand(options: ResearchQueryOptions): Promi
     ? readLinkedSpecTargets(path.dirname(loaded.researchRoot), linkedSources)
     : [];
   const tasks = wantsTasks
-    ? readResearchTaskProjections(path.join(path.dirname(loaded.researchRoot), 'changes'))
+    ? readResearchTaskProjections(
+        path.join(path.dirname(loaded.researchRoot), 'changes'),
+        options.domain
+      )
     : [];
 
   const result = queryResearchEntities({
@@ -251,6 +254,8 @@ function readLinkedSpecTargets(
   planningRoot: string,
   linkedSources: readonly ResearchLinkedSource[]
 ): ResearchLinkedTarget[] {
+  const changesRoot = path.join(planningRoot, 'changes');
+  const specsRoot = path.join(planningRoot, 'specs');
   const targets = new Map<string, ResearchLinkedTarget>();
   for (const source of linkedSources) {
     for (const match of source.text.matchAll(SPEC_BODY_LINK_REGEX)) {
@@ -260,12 +265,12 @@ function readLinkedSpecTargets(
       const targetKey = `spec:${change}:${capability}:${requirement}`;
       if (targets.has(targetKey)) continue;
 
-      const changeSpecPath = path.join(planningRoot, 'changes', change, 'specs', capability, 'spec.org');
-      const mainSpecPath = path.join(planningRoot, 'specs', capability, 'spec.org');
+      const changeSpecPath = path.join(changesRoot, change, 'specs', capability, 'spec.org');
+      const mainSpecPath = path.join(specsRoot, capability, 'spec.org');
       const specPath =
-        isContainedPath(planningRoot, changeSpecPath) && existsSync(changeSpecPath)
+        isContainedPath(changesRoot, changeSpecPath) && existsSync(changeSpecPath)
           ? changeSpecPath
-          : isContainedPath(planningRoot, mainSpecPath) && existsSync(mainSpecPath)
+          : isContainedPath(specsRoot, mainSpecPath) && existsSync(mainSpecPath)
             ? mainSpecPath
             : undefined;
       if (specPath === undefined) continue;
@@ -298,8 +303,12 @@ function findRequirementHeading(headings: Heading[], requirement: string): Headi
   return undefined;
 }
 
-function readResearchTaskProjections(changesRoot: string): ResearchTaskProjection[] {
+function readResearchTaskProjections(
+  changesRoot: string,
+  domainId: string
+): ResearchTaskProjection[] {
   if (!existsSync(changesRoot)) return [];
+  const normalizedDomainId = domainId.toLowerCase();
   const projections: ResearchTaskProjection[] = [];
   let entries;
   try {
@@ -326,8 +335,9 @@ function readResearchTaskProjections(changesRoot: string): ResearchTaskProjectio
       for (const item of parsed.tasks) {
         const heading = headingByLine.get(item.task.line);
         if (!heading) continue;
-        const body = doc.lines.slice(heading.index + 1, heading.end).join('\n');
+        const body = readHeadingBodyText(doc, heading);
         for (const match of body.matchAll(RESEARCH_BODY_LINK_REGEX)) {
+          if (match[1]!.toLowerCase() !== normalizedDomainId) continue;
           projections.push({
             task_id: item.task.id,
             entity_uuid: match[2]!.toLowerCase(),

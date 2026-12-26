@@ -318,6 +318,182 @@ describe('research query CLI', () => {
     expect(text.stdout).not.toContain('task-secret');
   });
 
+  it('excludes child subtask links and mismatched domain UUIDs from task projections', async () => {
+    const otherDomainId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    await fs.mkdir(path.join(root, 'tspec', 'changes', 'task-scope'), { recursive: true });
+    await fs.writeFile(
+      path.join(root, 'tspec', 'changes', 'task-scope', 'tasks.org'),
+      [
+        '#+TITLE: Tasks',
+        '#+TSPEC_TASK_MODEL: workflow-v1',
+        '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
+        '* TODO Parent task',
+        ':PROPERTIES:',
+        ':ID: task-parent',
+        ':END:',
+        `Checks wrong domain [[research:${otherDomainId}:${HYP_ID}][other domain hyp]].`,
+        '** TODO Child task',
+        ':PROPERTIES:',
+        ':ID: task-child',
+        ':END:',
+        `Checks [[research:${DOMAIN_ID}:${HYP_ID}][hyp]].`,
+        '',
+      ].join('\n'),
+      'utf-8'
+    );
+
+    const res = await runCLI(
+      [
+        'research',
+        'query',
+        '--domain',
+        DOMAIN_ID,
+        '--viewer',
+        'research-agent',
+        '--entity',
+        HYP_ID,
+        '--expand',
+        'tasks',
+        '--json',
+      ],
+      { cwd: root }
+    );
+    expect(res.exitCode, res.stderr).toBe(0);
+    const payload = JSON.parse(res.stdout) as {
+      expansions: Array<{
+        tasks: Array<{ task_id: string; entity_uuid: string; state: string }>;
+      }>;
+    };
+    expect(payload.expansions[0]!.tasks).toEqual([
+      {
+        task_id: 'task-child',
+        entity_uuid: HYP_ID,
+        state: 'TODO',
+      },
+    ]);
+  });
+
+  it('enforces changes/ and specs/ containment separately when resolving spec links', async () => {
+    const concChangesId = '4e946e50-068a-4f76-a34a-a2a89c09e5e9';
+    const concSpecsId = '5e946e50-068a-4f76-a34a-a2a89c09e5ea';
+    const domainFile = path.join(root, 'tspec', 'research', 'audio.org');
+    const existing = await fs.readFile(domainFile, 'utf-8');
+    await fs.writeFile(
+      domainFile,
+      existing +
+        '\n\n' +
+        record('CONC', 'Escape changes conclusion', {
+          ID: concChangesId,
+          HYP: HYP_ID,
+          AUTHOR_ID: 'research-agent@1',
+          SCOPE,
+          READERS: 'owner,research-agent',
+        }) +
+        '\nLinks [[spec:../other/fake:audio:LeakReq][escape changes]].\n\n' +
+        record('CONC', 'Escape specs conclusion', {
+          ID: concSpecsId,
+          HYP: HYP_ID,
+          AUTHOR_ID: 'research-agent@1',
+          SCOPE,
+          READERS: 'owner,research-agent',
+        }) +
+        '\nLinks [[spec:demo:../changes/demo/specs/audio:VisibleReq][escape specs]].\n',
+      'utf-8'
+    );
+    const outsideChangesSpec = path.join(root, 'tspec', 'other', 'fake', 'specs', 'audio');
+    await fs.mkdir(outsideChangesSpec, { recursive: true });
+    await fs.writeFile(
+      path.join(outsideChangesSpec, 'spec.org'),
+      [
+        '* ADDED Requirements',
+        '** Requirement: LeakReq',
+        ':PROPERTIES:',
+        ':READERS: owner,research-agent',
+        ':END:',
+        'Should not be reachable via changes traversal.',
+        '',
+      ].join('\n'),
+      'utf-8'
+    );
+    const demoSpecDir = path.join(root, 'tspec', 'changes', 'demo', 'specs', 'audio');
+    await fs.mkdir(demoSpecDir, { recursive: true });
+    await fs.writeFile(
+      path.join(demoSpecDir, 'spec.org'),
+      [
+        '* ADDED Requirements',
+        '** Requirement: VisibleReq',
+        ':PROPERTIES:',
+        ':READERS: owner,research-agent',
+        ':END:',
+        'Should not be reachable via specs traversal.',
+        '',
+      ].join('\n'),
+      'utf-8'
+    );
+
+    const escapeChanges = await runCLI(
+      [
+        'research',
+        'query',
+        '--domain',
+        DOMAIN_ID,
+        '--viewer',
+        'research-agent',
+        '--entity',
+        concChangesId,
+        '--expand',
+        'linked',
+        '--json',
+      ],
+      { cwd: root }
+    );
+    expect(escapeChanges.exitCode, escapeChanges.stderr).toBe(0);
+    const changesPayload = JSON.parse(escapeChanges.stdout) as {
+      expansions: Array<{ linked: unknown[] }>;
+      diagnostics: Array<{ code: string; missing?: string }>;
+    };
+    expect(changesPayload.expansions[0]!.linked).toEqual([]);
+    expect(changesPayload.diagnostics).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          code: 'linked_target_unresolved',
+          missing: 'spec:../other/fake:audio:LeakReq',
+        }),
+      ])
+    );
+
+    const escapeSpecs = await runCLI(
+      [
+        'research',
+        'query',
+        '--domain',
+        DOMAIN_ID,
+        '--viewer',
+        'research-agent',
+        '--entity',
+        concSpecsId,
+        '--expand',
+        'linked',
+        '--json',
+      ],
+      { cwd: root }
+    );
+    expect(escapeSpecs.exitCode, escapeSpecs.stderr).toBe(0);
+    const specsPayload = JSON.parse(escapeSpecs.stdout) as {
+      expansions: Array<{ linked: unknown[] }>;
+      diagnostics: Array<{ code: string; missing?: string }>;
+    };
+    expect(specsPayload.expansions[0]!.linked).toEqual([]);
+    expect(specsPayload.diagnostics).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          code: 'linked_target_unresolved',
+          missing: 'spec:demo:../changes/demo/specs/audio:VisibleReq',
+        }),
+      ])
+    );
+  });
+
   it('closes the domain-existence oracle with identical unknown_entity shape', async () => {
     const missingDomain = '22222222-2222-4222-8222-222222222222';
     const missingEntity = '33333333-3333-4333-8333-333333333333';

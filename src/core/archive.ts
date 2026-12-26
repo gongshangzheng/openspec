@@ -30,6 +30,7 @@ import {
 } from './models-apply.js';
 import { evaluateOrgTaskExecution } from './org-task-execution.js';
 import { OrgTaskParseError, parseOrgTasksDocument } from './parsers/org-tasks.js';
+import { validateChangePlanModeForDirectory } from './research/change-workflow.js';
 import chalk from 'chalk';
 import {
   emitStoreRootBanner,
@@ -1854,6 +1855,38 @@ export class ArchiveCommand {
               : chalk.yellow('\nValidation warnings in Org task graph:')
           );
           for (const issue of graphIssues) {
+            if (issue.level === 'ERROR') {
+              console.log(chalk.red(`  ✗ ${formatArchiveValidationIssue(issue)}`));
+            } else if (issue.level === 'WARNING') {
+              console.log(chalk.yellow(`  ⚠ ${formatArchiveValidationIssue(issue)}`));
+            }
+          }
+        }
+      }
+
+      const discoveredSpecIds = (await discoverSpecFiles(changeSpecsDir, specFilename)).map((entry) => entry.id);
+      const planModeIssues = validateChangePlanModeForDirectory(changeDir, {
+        projectRoot,
+        format: changeFormat,
+        specDeltaIds: discoveredSpecIds,
+      }).issues.filter((issue) => !reportedIssueKeys.has(`${issue.level}:${issue.message}`));
+      if (planModeIssues.length > 0) {
+        const hasPlanModeErrors = planModeIssues.some((issue) => issue.level === 'ERROR');
+        if (hasPlanModeErrors) {
+          hasValidationErrors = true;
+          for (const issue of planModeIssues) {
+            if (issue.level === 'ERROR') {
+              validationErrorSummaries.push(formatArchiveValidationIssue(issue));
+            }
+          }
+        }
+        if (!json) {
+          console.log(
+            hasPlanModeErrors
+              ? chalk.red('\nValidation errors in change plan_mode:')
+              : chalk.yellow('\nValidation warnings in change plan_mode:')
+          );
+          for (const issue of planModeIssues) {
             if (issue.level === 'ERROR') {
               console.log(chalk.red(`  ✗ ${formatArchiveValidationIssue(issue)}`));
             } else if (issue.level === 'WARNING') {

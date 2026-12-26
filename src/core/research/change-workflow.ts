@@ -1,4 +1,18 @@
-import type { ResearchOrgDocument } from './org-entity-model.js';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import yaml from 'yaml';
+
+import { readProjectConfig } from '../project-config.js';
+import type { ValidationIssue } from '../validation/types.js';
+import { METADATA_FILENAME } from '../../utils/change-metadata.js';
+import {
+  parseResearchOrgDocument,
+  type ResearchOrgDocument,
+} from './org-entity-model.js';
+import {
+  researchEnablementDiagnostic,
+  resolveResearchEnablement,
+} from './research-guidance.js';
 
 export const CHANGE_PLAN_MODES = ['research', 'spec', 'mixed'] as const;
 
@@ -173,5 +187,173 @@ export function validateChangePlanMode(input: ChangePlanModeInput): ChangePlanMo
     research_entry_points: validEntryPoints,
     valid: diagnostics.length === 0,
     diagnostics,
+  };
+}
+
+export interface ChangePlanModeDirectoryResult {
+  readonly mode?: ChangePlanMode;
+  readonly issues: ValidationIssue[];
+}
+
+function collectChangeResearchOrgFiles(dir: string): string[] {
+  const files: string[] = [];
+  const walk = (current: string): void => {
+    for (const entry of readdirSync(current, { withFileTypes: true })) {
+      const fullPath = path.join(current, entry.name);
+      if (entry.isDirectory()) {
+        walk(fullPath);
+        continue;
+      }
+      if (entry.isFile() && entry.name.endsWith('.org') && !entry.name.endsWith('.events.org')) {
+        files.push(fullPath);
+      }
+    }
+  };
+  walk(dir);
+  return files.sort();
+}
+
+function formatPlanModeDiagnostic(entry: ChangePlanModeDiagnostic): string {
+  const missing = entry.missing === undefined ? '' : ` (missing: ${entry.missing})`;
+  return `${entry.code}${missing}: ${entry.next}`;
+}
+
+export function validateChangePlanModeForDirectory(
+  changeDir: string,
+  options: {
+    readonly projectRoot: string;
+    readonly format: 'markdown' | 'org';
+    readonly specDeltaIds: readonly string[];
+  }
+): ChangePlanModeDirectoryResult {
+  const enablement = resolveResearchEnablement({
+    projectRoot: options.projectRoot,
+    projectConfig: readProjectConfig(options.projectRoot),
+  });
+  const metadataPath = path.join(changeDir, METADATA_FILENAME);
+  let raw: string | undefined;
+  try {
+    raw = readFileSync(metadataPath, 'utf-8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      if (!enablement.enabled) {
+        return { issues: [] };
+      }
+      return {
+        issues: [{
+          level: 'ERROR',
+          path: METADATA_FILENAME,
+          message: `missing_plan_mode: unable to read ${METADATA_FILENAME} (${error instanceof Error ? error.message : String(error)})`,
+        }],
+      };
+    }
+  }
+
+  let metadata: Record<string, unknown> = {};
+  if (raw !== undefined) {
+    let parsed: unknown;
+    try {
+      parsed = yaml.parse(raw);
+    } catch {
+      if (!enablement.enabled) {
+        const mentioned = /^\s*(['"]?)plan_mode\1\s*:/m.test(raw);
+        return {
+          issues: mentioned
+            ? [{
+                level: 'ERROR',
+                path: METADATA_FILENAME,
+                message: 'research_disabled: enable Research by setting research.enabled: true in tspec/config.yaml before declaring plan_mode',
+              }]
+            : [],
+        };
+      }
+      return {
+        issues: [{
+          level: 'ERROR',
+          path: METADATA_FILENAME,
+          message: `missing_plan_mode: ${METADATA_FILENAME} is not valid YAML; declare plan_mode as research, spec, or mixed`,
+        }],
+      };
+    }
+
+    if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      metadata = parsed as Record<string, unknown>;
+    } else if (enablement.enabled) {
+      return {
+        issues: [{
+          level: 'ERROR',
+          path: METADATA_FILENAME,
+          message: `missing_plan_mode: ${METADATA_FILENAME} must be a YAML mapping declaring plan_mode as research, spec, or mixed`,
+        }],
+      };
+    }
+  }
+
+  if (!enablement.enabled) {
+    if ('plan_mode' in metadata && metadata.plan_mode !== undefined) {
+      return {
+        issues: [{
+          level: 'ERROR',
+          path: METADATA_FILENAME,
+          message: 'research_disabled: enable Research by setting research.enabled: true in tspec/config.yaml before declaring plan_mode',
+        }],
+      };
+    }
+    return { issues: [] };
+  }
+
+  const parsedMode = parsePlanMode(metadata.plan_mode);
+  const changeResearchDir = path.join(changeDir, 'research');
+  const hasChangeResearchDir = existsSync(changeResearchDir);
+
+  if ((parsedMode === 'research' || parsedMode === 'mixed' || hasChangeResearchDir) && !enablement.rootPresent) {
+    const isolation = researchEnablementDiagnostic(enablement);
+    if (isolation !== undefined) {
+      return {
+        ...(parsedMode === undefined ? {} : { mode: parsedMode }),
+        issues: [{
+          level: 'ERROR',
+          path: METADATA_FILENAME,
+          message: `${isolation.code}: ${isolation.next}`,
+        }],
+      };
+    }
+  }
+
+  const researchDocuments: ResearchOrgDocument[] = [];
+  if (hasChangeResearchDir) {
+    for (const fullPath of collectChangeResearchOrgFiles(changeResearchDir)) {
+      try {
+        researchDocuments.push(parseResearchOrgDocument(readFileSync(fullPath, 'utf-8'), fullPath));
+      } catch (error) {
+        return {
+          ...(parsedMode === undefined ? {} : { mode: parsedMode }),
+          issues: [{
+            level: 'ERROR',
+            path: path.relative(changeDir, fullPath).split(path.sep).join('/'),
+            message: error instanceof Error ? error.message : String(error),
+          }],
+        };
+      }
+    }
+  }
+
+  const proposalPresent = existsSync(
+    path.join(changeDir, options.format === 'org' ? 'proposal.org' : 'proposal.md')
+  );
+  const result = validateChangePlanMode({
+    metadata,
+    proposalPresent,
+    research_documents: researchDocuments,
+    spec_delta_ids: options.specDeltaIds,
+  });
+
+  return {
+    ...(result.mode === undefined ? {} : { mode: result.mode }),
+    issues: result.diagnostics.map((entry) => ({
+      level: 'ERROR' as const,
+      path: METADATA_FILENAME,
+      message: formatPlanModeDiagnostic(entry),
+    })),
   };
 }
