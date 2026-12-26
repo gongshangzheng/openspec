@@ -369,7 +369,7 @@ Based on main (1093fde7): migrated requirement diff logic from src/commands/chan
 :END:
 技能、schema 指令与 Pi 提示不再出现旧全局任务枚举、~task current~、~task graph~ 或 ~task done~，改为 ~task tree~、按任务的 ~task list~、~task next~、~task show~ 与验收命令；文档示例使用新默认行为与定向查询，并说明 ~--depth~、~--req~、~--actions~、~--state~ 与 ~--event~ 的按需展开以及 READ 的原文读取职责；指引语义键查询走 235 CLI 的 ~instructions <key>~，本包不定义其选项。验证场景：~Scenario: 任务只读入口帮助~、~Scenario: task next 使用短标识~、~Scenario: 默认一行与按需路径~、~Scenario: 默认目录输出~。
 
-* VERIFY 迁移旧任务读取与校验调用方
+* DONE 迁移旧任务读取与校验调用方
 :PROPERTIES:
 :ID: b1e1d6f2-7fbd-44f9-b381-5c72ff6bc2d4
 :HANDLE: migrate-task-reading-calls
@@ -395,6 +395,25 @@ Based on main (1093fde7): migrated requirement diff logic from src/commands/chan
 :RECORDED_AT: 2026-12-26T16:09:56.847Z
 :END:
 Fast-forwarded branch from 1093fde7 to main 182e3605 (includes 2bdd770c accepting 9f58ae4a). Migrated remaining stale references: README.md (removed ~tspec task graph --format svg --output~ snippet in favor of internal read-only graph interface and live ~tspec graph --change <id>~); docs-lab/reference/cli.md (added parameterized task list <task-id> --sections <names> and narrowed rejection note to selector-less global task list, task current, and task graph); src/core/templates/skill-templates.ts, regenerated skills/tspec/SKILL.md, and updated test/core/templates/skill-templates-parity.test.ts hash (added parameterized task list entry); tspec/changes/human-decision-authorization-contract/design.org (updated stale apply-change.ts task done note to submit/accept/reject). Audited and confirmed clean: tspec/changes/task-verify-state/, tspec/changes/change-quick/, src/integrations/pi/adapter.ts, src/cli/command-definitions/registry.ts, schemas/spec-driven-org/schema.yaml, and src/core/templates/workflows/*.ts. Added 3 unmocked tests in test/cli-e2e/task-tree-and-cli-slimming.test.ts (legacy reading and validation caller migration (b1e1d6f2)) with zero mocks, zero legacy compatibility, and zero fallbacks. Verified: pnpm run build exit 0, pnpm run generate:skills exit 0, pnpm run regen:parity-hashes exit 0, pnpm exec tsc --noEmit exit 0, pnpm exec eslint src/core/templates/skill-templates.ts exit 0, vitest passed (skill-templates-parity 36/36, skillssh-parity 3/3, fsm-creation-guidance 3/3, review-template-guidance 17/17, command-definitions 9/9, pi-adapter 15/15, validate-incremental 12/12, task-tree-and-cli-slimming 18/18 existing + 3/3 new; pi-runtime 1 skipped), and node bin/tspec.js change validate --all --strict --no-cache (32/32 passed). Pre-existing unrelated failure left untouched: test/core/templates/workflow-org-routing.test.ts (18/18 failed expecting deleted per-workflow skills).
+*** [PASS] 2026-12-26T16:13:37.201Z Independent verifier (migrate-reading-verifier) pass on e1fd77c6 (131e027a)
+:PROPERTIES:
+:ID: d268317f-bcac-4838-b28c-59adb3205aff
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: 8e572c7ca4d3761e7cf1b425f7149b73a9bd76e5d28e29c389759ed3dfdaf51c
+:RECORDED_AT: 2026-12-26T16:13:37.201Z
+:END:
+Independent verification by migrate-reading-verifier on HEAD e1fd77c6 (merge of 131e027a). Reviewed 131e027a across README.md, docs-lab/reference/cli.md, skills/tspec/SKILL.md, src/core/templates/skill-templates.ts, test/cli-e2e/task-tree-and-cli-slimming.test.ts, test/core/templates/skill-templates-parity.test.ts, and tspec/changes/human-decision-authorization-contract/design.org against Criterion entry-15 and specs/change-lifecycle/spec.org (Scenario: 旧读取命令调用方迁移, Scenario: 旧校验开关调用方迁移). Confirmed zero mocks in test/cli-e2e/task-tree-and-cli-slimming.test.ts and no active guidance recommending retired commands across skill templates, SKILL.md, workflows, schema.yaml, Pi adapter, registry.ts, cli.md, README.md, task-verify-state, change-quick, and human-decision-authorization-contract (only rejection/removal notes remain). Non-blocking rebase note: src/core/templates/skill-templates.ts (lines 35 and 37) and skills/tspec/SKILL.md (lines 28 and 30) contain two slightly redundant bullets for the same valid parameterized ~tspec task list ... --sections criteria,evidences --json~ command; neither recommends a retired command, and merging them into one bullet keeping both <handle|short-id> and the selector-less rejection note is recommended as follow-up cleanup. Verified: pnpm run build (exit 0), pnpm exec tsc --noEmit (exit 0), vitest 3/3 files 61/61 tests (skill-templates-parity 36/36, skillssh-parity 3/3, task-tree-and-cli-slimming 22/22), and node bin/tspec.js change validate --all --strict --no-cache (32 passed, 0 failed).
+*** [PASS] 2026-12-26T16:13:37.464Z Accepted by migrate-reading-verifier
+:PROPERTIES:
+:ID: 77c1d127-e0d3-4d4a-9d65-26721f2bc7bf
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: 8e572c7ca4d3761e7cf1b425f7149b73a9bd76e5d28e29c389759ed3dfdaf51c
+:RECORDED_AT: 2026-12-26T16:13:37.464Z
+:RECORDER: migrate-reading-verifier
+:END:
+Accepted by migrate-reading-verifier after independent verification.
 
 * DONE 接入 change validate 的 no-cache 与 spec validate 清理
 :PROPERTIES:
