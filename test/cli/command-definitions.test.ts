@@ -197,4 +197,30 @@ describe('command definitions', () => {
       expect(result.stderr).not.toContain('unknown command');
     }
   });
+
+  it('registers task submit/accept/reject, retires task done, and omits --attempt everywhere', async () => {
+    const paths = new Set(COMMAND_REGISTRY.commands.map((definition) => definition.path.join(' ')));
+    expect(paths.has('task done')).toBe(false);
+    expect(paths.has('task submit')).toBe(true);
+    expect(paths.has('task accept')).toBe(true);
+    expect(paths.has('task reject')).toBe(true);
+    expect(runtimeCommand(['task']).commands.some((child) => child.name() === 'done')).toBe(false);
+
+    for (const definition of COMMAND_REGISTRY.commands) {
+      expect(
+        definition.options.some((opt) => opt.flags.startsWith('--attempt')),
+        definition.path.join(' ')
+      ).toBe(false);
+    }
+    expect(declarationFlags(['task', 'accept'])).toContain('--recorder <id>');
+    expect(declarationFlags(['task', 'reject'])).toEqual(
+      expect.arrayContaining(['--reason <text>', '--recorder <id>'])
+    );
+    expect(declarationFlags(['task', 'criterion', 'edit'])).toContain('--criterion <slug>');
+    expect(declarationFlags(['task', 'show'])).toContain('--criterion <slug,...>');
+
+    const doneHelp = await runCLI(['task', 'done', '--help', '--json']);
+    expect(doneHelp.exitCode).toBe(1);
+    expect(JSON.parse(doneHelp.stdout).status[0]?.code).toBe('unknown_command');
+  });
 });

@@ -224,12 +224,13 @@ Independent verification by verify-docs-verifier on HEAD e7fc7928 (merge of 51d0
 :RECORDER: verify-docs-verifier
 :END:
 Accepted by verify-docs-verifier after independent verification.
-** TODO CLI 增加 submit/accept/reject 并删除 task done
+** VERIFY CLI 增加 submit/accept/reject 并删除 task done
 :PROPERTIES:
 :ID: 3ac45327-ecd2-46b3-a53a-cbb399652e52
 :HANDLE: cli-submit-accept-reject
 :DEPENDS_ON: 6404045a-d344-4620-bf5b-0b2563c3b16f, 70551d7c-ef7f-4e27-9bc5-d9ae3f31d56a
 :FILES: src/commands/task.ts,src/cli/commands/task.ts,src/core/completions/command-registry.ts
+:DRIVER: orca
 :END:
 在 ~src/commands/task.ts~、~src/cli/commands/task.ts~ 与 ~src/core/completions/command-registry.ts~ 注册 ~task submit~、~task accept~、~task reject --criterion --reason~，删除 ~task done~、~--recorder~ 与 ~--attempt~ 及旧选项；~--json~ 输出状态与待判结果，~task submit~ 成功与直接完成被拒时输出一行独立验收提醒。
 *** Criteria
@@ -240,6 +241,16 @@ Accepted by verify-docs-verifier after independent verification.
 :VERIFIER: intelligence
 :END:
 ~tspec task submit~、~tspec task accept~、~tspec task reject --criterion <slug> --reason <text>~ 在临时 change 上可用并支持 ~--json~ 与 ~--change~；~tspec task done~ 作为未知命令拒绝；成功进入 ~VERIFY~ 与被拒的直接完成输出中有一行提醒，说明待判项须由 Core 授权的独立记录者核查；补全注册表不再含 ~task done~、~--recorder~ 或 ~--attempt~，且包含三条新命令、~--criterion~ 与 ~--reason~；~pnpm exec vitest run test/core/completions/command-registry.test.ts~ 与 ~pnpm exec tsc --noEmit~ 通过。
+*** Evidences
+**** [PASS] 2026-12-26T16:52:48.374Z Audited CLI submit/accept/reject surface and added unmocked registry and acceptance tests
+:PROPERTIES:
+:ID: 64a66e6d-6bc7-422d-b81e-87b65d4217c4
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 79f99e314e9ae56e8b92b7056c053c724bf32171b65c08c1410348d181294462
+:RECORDED_AT: 2026-12-26T16:52:48.374Z
+:END:
+Based on main (aee65632): audited src/commands/task.ts, src/cli/commands/task.ts, and src/cli/command-definitions/registry.ts (note: legacy src/core/completions/command-registry.ts and test/core/completions/command-registry.test.ts were removed in 9936726b). Per Option A decision (22dfee11/6404045a), kept standalone CLI ~tspec task accept~ and ~tspec task reject~ with --recorder working without adding a no-op --criterion flag on reject until torcho-core freezes authenticated session credentials (--criterion remains available on ~tspec task show~ and ~tspec task criterion edit~). Confirmed zero leftover task done or --attempt registrations in src/, ~tspec task submit~ success emits INDEPENDENT_ACCEPTANCE_REMINDER in both JSON and text, and early ~tspec task accept~ (task_not_verify) emits INDEPENDENT_ACCEPTANCE_REMINDER in both JSON and text. Added unmocked tests in test/cli/command-definitions.test.ts (task done retired, --attempt absent everywhere, submit/accept/reject and --reason/--recorder/--criterion registered, ~tspec task done --help --json~ returns unknown_command) and test/commands/org-task-acceptance.test.ts (JSON reminder on early accept, early reject task_not_verify without byte changes, --attempt rejected as unknown_option on accept/reject). Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, focused eslint on src/commands/task.ts, src/cli/commands/task.ts, and src/cli/command-definitions/registry.ts exit 0, vitest 3/3 files 26/26 tests passed (command-definitions 10/10, org-task-verify-state 8/8, org-task-acceptance 8/8), and ~tspec change validate --all --strict --no-cache~ (32/32 passed). Set :DRIVER: orca.
 ** TODO 补全单测与 CLI 端到端测试
 :PROPERTIES:
 :ID: a2ec22ad-79c3-46df-973a-c5baf2c10eb9
