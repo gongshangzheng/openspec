@@ -236,7 +236,7 @@ Independent verification by mapping-verifier at dce49dcb (includes 0f7c06ec). Re
 :RECORDER: mapping-verifier
 :END:
 Accepted by mapping-verifier after independent verification.
-* VERIFY Agent 引导、Skill、CLI next 与链接摘要入口
+* DONE Agent 引导、Skill、CLI next 与链接摘要入口
 :PROPERTIES:
 :ID: 0c7bbaf1-17a1-4611-ab94-a4e5243a58c2
 :HANDLE: agent-guidance-cli-link-summary
@@ -256,3 +256,22 @@ Accepted by mapping-verifier after independent verification.
 :RECORDED_AT: 2026-12-26T14:19:15.933Z
 :END:
 On commit d2280ef5 (based on dce49dcb), src/core/research/reasoning-records.ts exports ENTITY_FIELD_SPECS as the single source of truth; src/core/research/research-guidance.ts adds RESEARCH_ENTITY_DEFINITIONS, formatResearchEntityDefinitions(), researching stage guidance (single behavioral sentence without per-type mapping; search terms and reading lists as audit metadata only), switches scanResearchDocumentsAt to parseReasoningDocument (preserving ResearchOrgParseError inheritance while supporting ASSUMES/BY/REFUTES), and adds resolveResearchReverificationBlocker() reusing buildMergedResearchView, declaredResearchClosureRoots, and evaluateResearchClosure. src/core/change-status-policy.ts adds researchBlocker priority below pendingDecision and above ready artifacts/apply; src/core/artifact-graph/instruction-loader.ts, src/commands/workflow/status.ts, src/commands/workflow/instructions.ts, src/commands/decide.ts, src/commands/show.ts, and src/commands/list.ts propagate researchBlocker and entityDefinitions (gated strictly behind research.enabled: true). schemas/spec-driven-org/schema.yaml removes the stale :SPEC_SCENARIOS: mention, src/core/templates/workflows/verify-change.ts separates read-only body Org link checks from structured validity and version confirmation, and src/core/templates/skill-templates.ts updates the Skill source followed by pnpm generate:skills and pnpm regen:parity-hashes (keeping Approach for review-template-guidance.test.ts and Research isolation for ordinary projects). Unmocked tests: test/core/change-status-policy.test.ts (18/18), test/core/research/research-guidance.test.ts (16/16), test/commands/research-guidance-isolation.test.ts (9/9). Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, focused eslint on all 12 modified src/ files exit 0, vitest (27/27 files, 450/450 tests), and node bin/tspec.js change validate --all --strict (32/32). Pre-existing note: test/commands/decide.test.ts (unrelated, untouched) fails on removed top-level tspec show and legacy text Next: assertion in instructions proposal.
+*** [PASS] 2026-12-26T14:27:50.151Z Independent verifier (guidance-verifier) pass on cb708169
+:PROPERTIES:
+:ID: 5c1549e1-0d77-4509-b778-ea6810e6205e
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: 8335d934d17d7744dcb9933998bd59cf0871c672a349538486443daa9faecf1e
+:RECORDED_AT: 2026-12-26T14:27:50.151Z
+:END:
+Independent verification by guidance-verifier on cb708169 (fixing all 4 blocking findings from 0f754361 / e83781d1). Verified: (1) src/commands/research.ts:376 parses BY/REFUTES graphs via parseReasoningDocument; (2) src/core/change-status-policy.ts:169 emits --viewer "<viewer>" on tspec research diagnostics next hints, and omitting --viewer fails closed with unknown_entity; (3) src/core/artifact-graph/instruction-loader.ts:628-642 returns researching when a HYP record has STATE researching (emitting the single behavioral sentence without per-type mapping plus all 9 entityDefinitions) and falls back to planning otherwise; (4) src/commands/workflow/instructions.ts:279-309 short-circuits on context.researchBlocker across JSON, text, and --detail paths. Non-blocking notes: resolveResearchReverificationBlocker merges change-local research/ files while researchDiagnosticsCommand reads only global tspec/research/; formatResearchEntityDefinitions flattens required/optional properties into one props list (JSON keeps them separate); src/commands/list.ts re-scans global tspec/research/ per active change and selects firstBlockerNext alphabetically across changes; prior driver evidence cites d2280ef5. Checks: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, eslint on all 13 modified src/ files exit 0, vitest run test/core/research/ test/commands/research-guidance-isolation.test.ts test/commands/research-diagnostics.test.ts test/core/change-status-policy.test.ts test/core/templates/skill-templates-parity.test.ts (19/19 files, 308/308 tests), node bin/tspec.js change validate --all --strict (32/32 passed), and live CLI probes on BY/REFUTES, researching HYP, confirmed HYP, and research.enabled: false fixtures.
+*** [PASS] 2026-12-26T14:27:50.289Z Accepted by guidance-verifier
+:PROPERTIES:
+:ID: a58df14f-e267-4110-891f-7527938f8ff9
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: 8335d934d17d7744dcb9933998bd59cf0871c672a349538486443daa9faecf1e
+:RECORDED_AT: 2026-12-26T14:27:50.289Z
+:RECORDER: guidance-verifier
+:END:
+Accepted by guidance-verifier after independent verification.
