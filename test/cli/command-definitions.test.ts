@@ -55,7 +55,7 @@ describe('command definitions', () => {
       for (const child of command.commands) visit(child, [...path, child.name()]);
     }
     visit(program, []);
-    const groupPaths = ['automation', 'change', 'config', 'fsm', 'schema', 'spec', 'task'];
+    const groupPaths = ['automation', 'change', 'config', 'fsm', 'research', 'schema', 'spec', 'task'];
     expect(runtimePaths.sort()).toEqual([...paths, ...groupPaths].sort());
     expect(COMMAND_REGISTRY.commands.every((definition) => definition.code.trim().length > 0)).toBe(true);
     expect(COMMAND_REGISTRY.commands.every((definition) => definition.scope.trim().length > 0)).toBe(true);

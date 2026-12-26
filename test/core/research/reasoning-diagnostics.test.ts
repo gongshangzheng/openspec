@@ -319,14 +319,15 @@ describe('reasoning read-only query and diagnostics', () => {
     expect(hypResult.entities[0]?.created_event_uuid).toBeDefined();
   });
 
-  it('queries by event UUID without exposing unrelated hidden entities', () => {
+  it('queries by event UUID without exposing unrelated hidden entities or event UUIDs', () => {
     const hidden = query({
       events: [...creationEvents([researchDocument()]), event(EVENT_SECRET_ID, SECRET_OBS_ID, 2, 'record_updated')],
       query: { event_uuid: EVENT_SECRET_ID },
     });
     expect(hidden.entities).toHaveLength(0);
-    expect(hidden.diagnostics).toEqual([{ code: 'unknown_event', event_uuid: EVENT_SECRET_ID }]);
+    expect(hidden.diagnostics).toEqual([{ code: 'unknown_event' }]);
     expect(JSON.stringify(hidden)).not.toContain(SECRET_OBS_ID);
+    expect(JSON.stringify(hidden)).not.toContain(EVENT_SECRET_ID);
 
     const visibleEvents = creationEvents([researchDocument()]);
     const visibleEventId = visibleEvents[0]!.id;
@@ -335,15 +336,16 @@ describe('reasoning read-only query and diagnostics', () => {
     expect(visible.entities[0]?.entity_uuid).toBe(QUESTION_ID);
   });
 
-  it('reports unknown entity and unknown event with the requested UUID and no fallback', () => {
+  it('redacts hidden requests and reports truly missing identifiers without fallback', () => {
     const missingEntity = query({ query: { entity_uuid: SECRET_OBS_ID } });
     expect(missingEntity.entities).toEqual([]);
-    expect(missingEntity.diagnostics).toEqual([{ code: 'unknown_entity', entity_uuid: SECRET_OBS_ID }]);
+    expect(missingEntity.diagnostics).toEqual([{ code: 'unknown_entity' }]);
     expect(JSON.stringify(missingEntity)).not.toContain('Owner-only secret lineage observation');
+    expect(JSON.stringify(missingEntity)).not.toContain(SECRET_OBS_ID);
 
     const missingEvent = query({ query: { event_uuid: '9a000000-0000-4000-8000-0000000000ff' } });
     expect(missingEvent.diagnostics).toEqual([
-      { code: 'unknown_event', event_uuid: '9a000000-0000-4000-8000-0000000000ff' },
+      { code: 'unknown_event' },
     ]);
   });
 

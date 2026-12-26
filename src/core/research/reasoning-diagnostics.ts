@@ -405,7 +405,7 @@ function projectClosure(
   if (input.closure_root_uuids !== undefined) {
     for (const root of new Set(input.closure_root_uuids.map(normalizeUuid))) {
       if (!visibleIds.has(root)) {
-        diagnostics.push({ code: 'unknown_entity', entity_uuid: root });
+        diagnostics.push({ code: 'unknown_entity' });
         closed = false;
         continue;
       }
@@ -540,7 +540,7 @@ function projectEntities(
   const requestedEvent = query.event_uuid === undefined ? undefined : normalizeUuid(query.event_uuid);
 
   if (requestedEntity !== undefined && !visibleIds.has(requestedEntity)) {
-    diagnostics.push({ code: 'unknown_entity', entity_uuid: requestedEntity });
+    diagnostics.push({ code: 'unknown_entity' });
     return [];
   }
 
@@ -548,7 +548,7 @@ function projectEntities(
   if (requestedEvent !== undefined) {
     const eventEntity = visibleEvents.get(requestedEvent);
     if (eventEntity === undefined) {
-      diagnostics.push({ code: 'unknown_event', event_uuid: requestedEvent });
+      diagnostics.push({ code: 'unknown_event' });
       return [];
     }
     eventEntityId = normalizeUuid(eventEntity.entityId);

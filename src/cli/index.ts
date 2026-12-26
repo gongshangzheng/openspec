@@ -15,6 +15,7 @@ import { registerInstructionCommand } from './commands/instructions.js';
 import { registerTaskCommand } from './commands/task.js';
 import { registerGraphCommand } from './commands/graph.js';
 import { registerAutomationCommand } from './commands/automation.js';
+import { registerResearchCommand } from './commands/research.js';
 import {
   getRootDiscoveryMetadata,
   getScopeDiscoveryMetadata,
@@ -544,6 +545,7 @@ registerInstructionCommand(program, { failWithError });
 
 registerTaskCommand(program, { failWithError });
 registerGraphCommand(program, { failWithError });
+registerResearchCommand(program, { failWithError });
 
 // Decide command (standalone Change-level decision node)
 const decideCmd = program

@@ -172,7 +172,7 @@ export function scanResearchDocuments(
         walk(fullPath);
         continue;
       }
-      if (!entry.isFile() || !entry.name.endsWith('.org')) {
+      if (!entry.isFile() || !entry.name.endsWith('.org') || entry.name.endsWith('.events.org')) {
         continue;
       }
       documents.push(parseResearchOrgDocument(readFileSync(fullPath, 'utf-8'), fullPath));
