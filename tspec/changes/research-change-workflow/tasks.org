@@ -3,7 +3,7 @@
 #+TSPEC_TASK_MODEL: workflow-v1
 #+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
 
-* VERIFY 计划模式与研究入口
+* DONE 计划模式与研究入口
 :PROPERTIES:
 :ID: 46ddfd19-6be9-4cb4-9d45-f934207ca060
 :HANDLE: planning-mode-research-entry
@@ -31,6 +31,25 @@ At 9a4f9b55 (src/core/research/change-workflow.ts landed in 51868169), validateC
 :RECORDED_AT: 2026-12-26T12:32:19.118Z
 :END:
 Independent verification by mantaray-verifier at 3e2d9de8: change-workflow.test.ts passed 4/4 and full test/core/research/ passed 13/13 files (186/186). Left in VERIFY because validateChangePlanMode is wired only in src/core/research/change-archive-guard.ts:484 and is not yet wired into CLI change command entrypoints.
+*** [PASS] 2026-12-26T13:38:24.988Z Independent verifier (turban-verifier): PASS on d3b1aa9f (b9eecfb0 + 86f812b7)
+:PROPERTIES:
+:ID: d31bce49-244e-4315-832d-2017211d2f06
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: 2a67fe4bc7d1c91d1ac1dab822c7f0696bb27ee1d06ed827a2ecc0118e902316
+:RECORDED_AT: 2026-12-26T13:38:24.988Z
+:END:
+Verified commit d3b1aa9f (merging b9eecfb0 and 86f812b7 onto a01c14a8) read-only inside /Volumes/LEGION_PSSD/code/torcho-spec: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, focused eslint on 6 modified src/ files exit 0, vitest (20 files / 257 tests including research-change-workflow.test.ts 7/7 and change-workflow.test.ts 4/4) passed, and node bin/tspec.js change validate --all --strict passed 32/32. Confirmed validateChangePlanModeForDirectory enforces plan_mode across change validate, change quick --apply, and archive without silent fallbacks, with ordinary-project isolation and research_disabled rejection. Non-blocking notes: plain file at <changeDir>/research raises ENOTDIR; non-ENOENT metadata read errors return empty issues when research is disabled; proposalPresent checks only the active format file.
+*** [PASS] 2026-12-26T13:38:34.288Z Accepted by turban-verifier
+:PROPERTIES:
+:ID: c80de3d0-b656-4dfd-88e5-c5397af6a887
+:SLUG: record-4
+:RESULT: pass
+:CRITERIA_SHA256: 2a67fe4bc7d1c91d1ac1dab822c7f0696bb27ee1d06ed827a2ecc0118e902316
+:RECORDED_AT: 2026-12-26T13:38:34.288Z
+:RECORDER: turban-verifier
+:END:
+Accepted by turban-verifier after independent verification.
 * TODO 合并归档、负面研究与恢复
 :PROPERTIES:
 :ID: d425f6dd-614d-4ba5-8e53-255ccb0e90b2
