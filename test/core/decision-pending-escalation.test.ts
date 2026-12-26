@@ -863,5 +863,264 @@ describe('ORG_TASK_GRAPH_FORMAT_VERSION 3 and pendingDecisions projection', () =
         },
       ])
     ).toThrow(/invalid blocker_source/);
+
+    for (const invalidId of [
+      'needs-you-0',
+      'needs-you-01',
+      'ny-opaque-queue-token-1',
+      ' needs-you-1 ',
+    ]) {
+      let caught: unknown;
+      try {
+        validatePendingDecisionSummaries([
+          {
+            ...validSummary,
+            decider: 'human',
+            decider_status: 'needs_you_active',
+            needs_you_id: invalidId,
+          },
+        ]);
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toBeInstanceOf(PendingDecisionProjectionError);
+      expect((caught as PendingDecisionProjectionError).code).toBe('invalid_needs_you_id');
+    }
   });
+
+  it('rejects reusing a prior needs_you_id across escalations and rejects mismatched escalated resume records without mutation', () => {
+    const root = makeTempRoot();
+    const { changeDir, tasksPath } = writeChange(
+      root,
+      'queue-binding-guards',
+      'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      [
+        '* TODO First decision',
+        ':PROPERTIES:',
+        ':ID: cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+        ':KIND: decision',
+        ':OPTIONS: opt-alpha, opt-beta',
+        ':BRANCH_opt-alpha: dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+        ':BRANCH_opt-beta: eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+        ':END:',
+        'Pick alpha or beta?',
+        '** Criteria',
+        '- Choice made',
+        '* TODO Alpha task',
+        ':PROPERTIES:',
+        ':ID: dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+        ':END:',
+        '** Criteria',
+        '- Alpha done',
+        '* TODO Beta task',
+        ':PROPERTIES:',
+        ':ID: eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+        ':END:',
+        '** Criteria',
+        '- Beta done',
+      ]
+    );
+    const doc = parseOrgTasksDocument(fs.readFileSync(tasksPath, 'utf-8'), tasksPath, {
+      expectedTaskModel: 'workflow-v1',
+    });
+    const suspended = suspendOrgDecisionTask(
+      changeDir,
+      doc,
+      'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      { now: new Date('2026-12-26T01:00:00.000Z') }
+    );
+    fs.writeFileSync(tasksPath, suspended.content, 'utf-8');
+    const waitingDoc = parseOrgTasksDocument(suspended.content, tasksPath, {
+      expectedTaskModel: 'workflow-v1',
+    });
+
+    escalateChangeDecision(changeDir, {
+      nodeId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      needsYouId: 'needs-you-7',
+      reason: 'Needs owner decision',
+      now: new Date('2026-12-26T01:01:00.000Z'),
+    });
+    resolveChangeDecision(changeDir, {
+      slug: 'opt-alpha',
+      reason: 'Owner chose alpha',
+      decider: 'human',
+      needsYouId: 'needs-you-7',
+      nodeId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      now: new Date('2026-12-26T01:02:00.000Z'),
+    });
+
+    // Re-suspending a subsequent decision must not reuse needs-you-7 from history.
+    suspendChangeDecision(changeDir, {
+      nodeId: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
+      title: 'Second decision',
+      blockerSource: 'decision_node',
+      question: 'Second question?',
+      reason: 'Needs signoff',
+      resumeState: 'Executing',
+      options: [{ slug: 'opt-alpha', summary: 'Alpha' }],
+      now: new Date('2026-12-26T01:03:00.000Z'),
+    });
+    const decisionsPath = resolveChangeDecisionsPath(changeDir);
+    const beforeReuseBytes = fs.readFileSync(decisionsPath);
+    let reuseError: unknown;
+    try {
+      escalateChangeDecision(changeDir, {
+        nodeId: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
+        needsYouId: 'needs-you-7',
+        reason: 'Reused queue id',
+      });
+    } catch (error) {
+      reuseError = error;
+    }
+    expect(reuseError).toBeInstanceOf(ChangeDecisionError);
+    expect((reuseError as ChangeDecisionError).code).toBe('needs_you_mismatch');
+    expect(fs.readFileSync(decisionsPath)).toEqual(beforeReuseBytes);
+
+    // An escalated history entry with no closing decided record must not resume even if pending is absent.
+    const escalatedOnlyDir = path.join(root, 'escalated-only');
+    fs.mkdirSync(escalatedOnlyDir, { recursive: true });
+    fs.writeFileSync(
+      resolveChangeDecisionsPath(escalatedOnlyDir),
+      [
+        'format_version: 2',
+        'history:',
+        '  - outcome: escalated_to_human',
+        '    node_id: cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+        '    title: First decision',
+        '    question: Pick alpha or beta?',
+        '    reason: First decision',
+        '    resume_state: Executing',
+        '    escalation_reason: Needs owner',
+        '    decider: human',
+        '    needs_you_id: needs-you-9',
+        '    escalated_at: 2026-12-26T01:05:00.000Z',
+        '',
+      ].join('\n'),
+      'utf-8'
+    );
+    expect(
+      resumeOrgDecisionTask(
+        escalatedOnlyDir,
+        waitingDoc,
+        'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+      ).status
+    ).toBe('missing');
+
+    // A decided record that drops or mismatches the preceding escalation queue id or uses a non-human decider fails closed.
+    const mismatchedResumeCases = [
+      {
+        label: 'wrong needs_you_id',
+        extra: '    needs_you_id: needs-you-10\n',
+        decider: 'human',
+        pattern: /does not match escalation 'needs-you-9'/,
+      },
+      {
+        label: 'missing needs_you_id',
+        extra: '',
+        decider: 'human',
+        pattern: /does not match escalation 'needs-you-9'/,
+      },
+      {
+        label: 'non-human decider',
+        extra: '    needs_you_id: needs-you-9\n',
+        decider: 'planner_or_coordinator',
+        pattern: /must be closed by decider 'human'/,
+      },
+    ];
+    for (const testCase of mismatchedResumeCases) {
+      fs.writeFileSync(
+        resolveChangeDecisionsPath(escalatedOnlyDir),
+        [
+          'format_version: 2',
+          'history:',
+          '  - outcome: escalated_to_human',
+          '    node_id: cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+          '    title: First decision',
+          '    question: Pick alpha or beta?',
+          '    reason: First decision',
+          '    resume_state: Executing',
+          '    escalation_reason: Needs owner',
+          '    decider: human',
+          '    needs_you_id: needs-you-9',
+          '    escalated_at: 2026-12-26T01:05:00.000Z',
+          '  - outcome: decided',
+          '    node_id: cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+          '    title: First decision',
+          '    question: Pick alpha or beta?',
+          '    reason: First decision',
+          '    resume_state: Executing',
+          '    selected_slug: opt-alpha',
+          '    decision_reason: Bad close record',
+          `    decider: ${testCase.decider}`,
+          `${testCase.extra}    decided_at: 2026-12-26T01:06:00.000Z`,
+          '',
+        ].join('\n'),
+        'utf-8'
+      );
+      expect(
+        () =>
+          resumeOrgDecisionTask(
+            escalatedOnlyDir,
+            waitingDoc,
+            'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+          ),
+        testCase.label
+      ).toThrow(testCase.pattern);
+    }
+  });
+
+  it('rejects invalid escalated CLI replay without modifying decisions.yaml', async () => {
+    const root = makeTempRoot();
+    const { changeDir } = writeChange(
+      root,
+      'cli-replay-guards',
+      '12121212-1212-4212-8212-121212121212',
+      [
+        '* WAITING Choose rollout mode',
+        ':PROPERTIES:',
+        ':ID: 34343434-3434-4434-8434-343434343434',
+        ':KIND: decision',
+        ':OPTIONS: keep-dual, single-format',
+        ':END:',
+        'Which rollout mode?',
+        '** Criteria',
+        '- Decided',
+      ]
+    );
+    suspendChangeDecision(changeDir, {
+      nodeId: '34343434-3434-4434-8434-343434343434',
+      title: 'Choose rollout mode',
+      blockerSource: 'decision_node',
+      question: 'Which rollout mode?',
+      reason: 'Choose rollout mode',
+      resumeState: 'Executing',
+      options: [
+        { slug: 'keep-dual', summary: 'Keep dual' },
+        { slug: 'single-format', summary: 'Single format' },
+      ],
+      now: new Date('2026-12-26T02:00:00.000Z'),
+    });
+    escalateChangeDecision(changeDir, {
+      nodeId: '34343434-3434-4434-8434-343434343434',
+      needsYouId: 'needs-you-3',
+      reason: 'Needs external authority',
+      now: new Date('2026-12-26T02:01:00.000Z'),
+    });
+
+    const decisionsPath = resolveChangeDecisionsPath(changeDir);
+    const beforeBytes = fs.readFileSync(decisionsPath);
+    for (const [args, expectedCode] of [
+      [['decide', 'keep-dual', '--change', 'cli-replay-guards', '--reason', 'Missing queue id', '--json'], 'missing_needs_you_id'],
+      [['decide', 'keep-dual', '--change', 'cli-replay-guards', '--reason', 'Wrong queue id', '--needs-you-id', 'needs-you-4', '--json'], 'needs_you_mismatch'],
+      [['decide', 'keep-dual', '--change', 'cli-replay-guards', '--reason', 'Bad format', '--needs-you-id', 'needs-you-03', '--json'], 'invalid_needs_you_id'],
+      [['decide', 'keep-dual', '--change', 'cli-replay-guards', '--reason', 'Bad decider', '--decider', 'planner_or_coordinator', '--needs-you-id', 'needs-you-3', '--json'], 'invalid_decider_state'],
+      [['decide', 'unknown-opt', '--change', 'cli-replay-guards', '--reason', 'Bad slug', '--needs-you-id', 'needs-you-3', '--json'], 'unknown_slug'],
+      [['decide', 'keep-dual', '--change', 'cli-replay-guards', '--reason', '   ', '--needs-you-id', 'needs-you-3', '--json'], 'empty_reason'],
+    ] as const) {
+      const res = await runCLI(args, { cwd: root });
+      expect(res.exitCode, `${args.join(' ')}: ${res.stdout}\n${res.stderr}`).toBe(1);
+      expect(JSON.parse(res.stdout).status[0].code).toBe(expectedCode);
+      expect(fs.readFileSync(decisionsPath)).toEqual(beforeBytes);
+    }
+  }, 30_000);
 });

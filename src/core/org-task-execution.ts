@@ -1270,20 +1270,49 @@ export function resumeOrgDecisionTask(
   }
 
   let matchedEntry: DecidedDecisionHistoryEntry | undefined;
+  let matchedIndex = -1;
   for (let i = decisions.history.length - 1; i >= 0; i--) {
     const candidate = decisions.history[i];
-    if (candidate.outcome !== 'decided') continue;
     const entryMatches =
       candidate.node_id !== undefined
         ? candidate.node_id === taskId
         : candidate.question === question && candidate.reason === reason;
-    if (entryMatches) {
-      matchedEntry = candidate;
-      break;
+    if (!entryMatches) continue;
+    if (candidate.outcome === 'escalated_to_human') {
+      return { status: 'missing', taskId, state: 'WAITING' };
     }
+    matchedEntry = candidate;
+    matchedIndex = i;
+    break;
   }
   if (!matchedEntry) {
     return { status: 'missing', taskId, state: 'WAITING' };
+  }
+
+  for (let i = matchedIndex - 1; i >= 0; i--) {
+    const prev = decisions.history[i];
+    const prevMatches =
+      prev.node_id !== undefined
+        ? prev.node_id === taskId
+        : prev.question === question && prev.reason === reason;
+    if (!prevMatches) continue;
+    if (prev.outcome === 'escalated_to_human') {
+      if (matchedEntry.needs_you_id !== prev.needs_you_id) {
+        throw new OrgTaskWorkflowExecutionError(
+          `Decision task '${taskId}' closing record needs_you_id '${matchedEntry.needs_you_id ?? 'none'}' does not match escalation '${prev.needs_you_id}'.`,
+          'invalid_decision_state',
+          taskId
+        );
+      }
+      if (matchedEntry.decider !== 'human') {
+        throw new OrgTaskWorkflowExecutionError(
+          `Decision task '${taskId}' escalated to '${prev.needs_you_id}' must be closed by decider 'human', got '${matchedEntry.decider}'.`,
+          'invalid_decision_state',
+          taskId
+        );
+      }
+    }
+    break;
   }
 
   const selectedSlug = validateDecisionSlug(matchedEntry.selected_slug, doc.sourcePath);
