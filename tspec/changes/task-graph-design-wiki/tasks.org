@@ -161,7 +161,7 @@ Independent verification by batch-verifier-2 on HEAD 258f4944 (leaf commits 8f76
 :RECORDER: batch-verifier-2
 :END:
 Accepted by batch-verifier-2 after independent verification.
-** VERIFY 补齐 Wiki 集成测试与现有任务图回归测试
+** DONE 补齐 Wiki 集成测试与现有任务图回归测试
 :PROPERTIES:
 :ID: 36ed519d-dd98-4006-a01e-9174c12098a8
 :HANDLE: wiki-integration-regression-tests
@@ -181,6 +181,25 @@ pnpm exec vitest run test/core/org-task-graph-wiki.test.ts test/core/org-task-gr
 :RECORDED_AT: 2026-12-26T15:48:15.486Z
 :END:
 Fast-forwarded branch gongshangzheng/task-5e6d459a to main (5b2c9e20, after fd1ebd8f) so dependency 8b293cf3 is DONE. Fixed two real edge-case bugs in src/core/org-task-graph-wiki.ts: wikiUnavailableMessage now uses Object.prototype.hasOwnProperty.call so prototype keys map to active_core_fixed_failed, and discoverCoreFromPath preserves concrete rejection reasons (such as active_core_outside_repository) instead of overwriting them with a subsequent missing-file active_core_unavailable. Expanded test/core/org-task-graph-wiki.test.ts, test/core/org-task-graph-serve.test.ts, test/core/org-task-graph-html.test.ts, and test/core/templates/task-graph-html-template.test.ts with zero mocks and path.join paths covering prototype keys, WSL guest path variants, blank hc banner, in-place update/removal, worktree-only herdr-core, PATH symlink into worktree (alone and with fallback), nested cwd worktree detection and sibling acceptance, non-executable PATH candidate, CRLF document bytes and SHA-256, schemaVersion 2 without coreVersion, non-integer schemaVersion and uppercase hex SHA-256, HTTP coreVersion drift version-mismatch without content, standalone herdr-core-only resolution with unchanged CSP, all five app failure codes plus missing/unknown over HTTP without PATH execution, live SSE /api/events changes/snapshot/graph-delta regression, HTML TOC update and version-mismatch clearing, repeated fixed failure stability, wikiUnavailableMessage parity, and template invariants (wiki-open in toolbar, .app.is-wiki leaving toolbar visible, no /api/wiki? query construction, hasOwnProperty guard, strict schema/checksum checks). Cross-repo items owned by torcho-app (8a61232c: src/core_bin.rs, src/main.rs, src/extensions/task_graph_host.rs, HERDR_CORE_DIRS, core_bin::path()) and torcho-core (e7fdd66f: macOS bundle link order, missing torcho, standalone branch, Windows fresh install/update), plus native win32 .exe/separator execution, are outside this macOS torcho-spec repo and were not mocked. Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, pnpm exec eslint src/core/org-task-graph-wiki.ts exit 0, vitest 6/6 files 108/108 tests (org-task-graph-wiki, org-task-graph-wiki-startup, org-task-graph-serve, org-task-graph-serve-protocol, org-task-graph-html, task-graph-html-template), and node bin/tspec.js change validate --all --strict 32/32 passed.
+**** [PASS] 2026-12-26T15:51:06.848Z Independent verifier (batch-verifier-3) pass on f6495e29 (634c884e)
+:PROPERTIES:
+:ID: 178cc520-f8cd-49e4-8169-c7a3f6c4a9c4
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: d516a42b715a8c86ca9af9fb8e630277a96bd50a012c5c58d44bc061db85a089
+:RECORDED_AT: 2026-12-26T15:51:06.848Z
+:END:
+Independently verified by batch-verifier-3 on main f6495e29 (leaf commit 634c884e). Reviewed exact diff in src/core/org-task-graph-wiki.ts (hasOwnProperty guard in wikiUnavailableMessage; preserving concrete rejection reasons in discoverCoreFromPath instead of overwriting with active_core_unavailable), test/core/org-task-graph-wiki.test.ts, test/core/org-task-graph-serve.test.ts, test/core/org-task-graph-html.test.ts, and test/core/templates/task-graph-html-template.test.ts against Criterion and spec scenarios. Confirmed zero legacy fallbacks, zero mocks across modified test files, and path.join usage for expected paths. Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, eslint src/core/validation/org-markup.ts src/commands/schema.ts src/core/org-task-graph-wiki.ts exit 0, vitest 7/7 files 106/106 tests (org-markup 4/4, org-emphasis 4/4, schema-template-validation 5/5, org-task-graph-wiki 48/48, org-task-graph-serve 16/16, org-task-graph-html 16/16, task-graph-html-template 13/13), and ~tspec change validate --all --strict --no-cache~ (32/32). Non-blocking note: cross-repo items owned by torcho-app (8a61232c, TODO) and torcho-core (e7fdd66f, TODO), plus native win32 executable/separator execution, are outside this macOS torcho-spec repository.
+**** [PASS] 2026-12-26T15:51:07.255Z Accepted by batch-verifier-3
+:PROPERTIES:
+:ID: cba3f5fe-f79c-4ad0-9601-7b366899aed5
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: d516a42b715a8c86ca9af9fb8e630277a96bd50a012c5c58d44bc061db85a089
+:RECORDED_AT: 2026-12-26T15:51:07.255Z
+:RECORDER: batch-verifier-3
+:END:
+Accepted by batch-verifier-3 after independent verification.
 ** TODO 安装版与真实浏览器验收
 :PROPERTIES:
 :ID: cd8b0c87-e70d-4ebd-93a6-7adf905da352
