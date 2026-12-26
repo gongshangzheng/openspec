@@ -160,12 +160,26 @@ export function registerTaskCommand(
       .command('tree [task-id]')
       .description('Show the task tree from top-level tasks or one task subtree')
       .option('--depth <n>', 'Visible layers counting the selected roots as 1 (default: 1)')
+      .option('--tag <slug>', 'Filter to visible tasks explicitly holding this tag')
   );
   addTaskReadFieldFlags(treeCmd);
   treeCmd.action(async (taskId: string | undefined) => {
     await runTaskAction<TaskOptions>(treeCmd, async (options) => {
       const { taskCommand } = await import('../../commands/task.js');
       await taskCommand('tree', options, taskId);
+    });
+  });
+
+  const listCmd = addSharedOrgTaskFlags(
+    task
+      .command('list <task-id>')
+      .description('List direct Criteria or Evidences entries of one task')
+      .option('--sections <names>', 'Select criteria, evidences, or both (comma-separated)')
+  );
+  listCmd.action(async (taskId: string) => {
+    await runTaskAction<TaskOptions>(listCmd, async (options) => {
+      const { taskCommand } = await import('../../commands/task.js');
+      await taskCommand('list', options, taskId);
     });
   });
 

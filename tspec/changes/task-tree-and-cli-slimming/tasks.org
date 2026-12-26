@@ -95,11 +95,12 @@ Independent verification by batch-verifier-2 on HEAD 258f4944 (leaf commit 44c31
 :END:
 Accepted by batch-verifier-2 after independent verification.
 
-* TODO 收敛任务只读入口并实现 task tree 与 task list
+* VERIFY 收敛任务只读入口并实现 task tree 与 task list
 :PROPERTIES:
 :ID: 4d26b021-d1a0-4c35-9dc1-f1b536edff25
 :HANDLE: task-tree-list-read-entry
 :DEPENDS_ON: 9dadbd8d-64c4-4bc5-83b7-1ba19b481a2b
+:DRIVER: orca
 :END:
 在 ~src/cli/commands/task.ts~ 与 ~src/commands/task.ts~ 注册 ~task tree [id] [--depth <n>]~ 和按任务的 ~task list~，默认树深度 1 并按子树范围读取；移除旧全局任务枚举、~task current~ 与 ~task graph~ 子命令及其选项。
 ** Criteria
@@ -125,6 +126,16 @@ Accepted by batch-verifier-2 after independent verification.
 :END:
 在同一叶任务下放入 ~Criteria~ 与 ~Evidences~，逐节和并列查询均只返回对应直属条目。确认 ~task tree~ 的任务深度、叶数和依赖图均不因增加标准或证据而改变。
 不传 ~--depth~ 时 ~tspec task tree --change <name> --json~ 只返回顶层节点且 ~depth~ 为 1；~--depth 2~ 返回直接子任务；传子树选择器时只返回该子树；非法深度、未知与歧义选择器均非零退出；旧全局 ~task list~、~task current~、~task graph~ 作为未知用法或未知命令非零退出且不改文件；带任务选择器和 sections 的 ~task list~ 保持可用；~task --help~ 的只读子命令含 ~next~、~tree~、~list~、~show~。验证场景：~Scenario: current 与 graph 被拒绝~、~Scenario: 任务只读入口帮助~、~Scenario: 缺选择器或 sections 报用法错误~、~Scenario: 默认顶层列表~、~Scenario: 指定深度展开~、~Scenario: 只展开指定子树~、~Scenario: 非法深度与未知选择器~、~Scenario: task next 使用短标识~。
+** Evidences
+*** [PASS] 2026-12-26T15:48:58.651Z Implemented parameterized task list <task-id> --sections and task tree --tag <slug>
+:PROPERTIES:
+:ID: c7f54f41-81d4-4e94-9e97-9272aac43e4e
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 0bde5ed044e67a2c460333211fd0795797f110024e5cbe5f7e9f800f6254cefc
+:RECORDED_AT: 2026-12-26T15:48:58.651Z
+:END:
+Implemented leaf 4d26b021 (task-tree-list-read-entry) on branch gongshangzheng/orca-task-40d34b779dfb (rebased onto main f6495e29). Registered ~tspec task list <task-id> --change <id> --sections <criteria,evidences>~ (rejecting missing selector, missing/empty/singular/unknown --sections, and --criterion/--evidence flags; returning only direct slug/title with no body, properties, INPUT, or full UUID) and added --tag <slug> filtering to ~tspec task tree~ (explicit membership only, preserving hierarchy level, respecting depth/focus bounds, zero writes, and no untagged intermediate nodes emitted) in src/cli/command-definitions/registry.ts, src/cli/commands/task.ts, and src/commands/task.ts. Updated test/cli/command-definitions.test.ts, test/commands/org-task-reading.test.ts, test/core/org-schema-resolution.test.ts, and test/cli-e2e/task-tree-and-cli-slimming.test.ts with unmocked tests covering entry-3, entry-4, and entry-5. Verified after rebase onto f6495e29: pnpm run build (passed), vitest (test/core/org-schema-resolution.test.ts 4/4, test/cli-e2e/task-tree-and-cli-slimming.test.ts 18/18), and node bin/tspec.js change validate --all --strict --no-cache (32/32 passed). Upstream 9dadbd8d is DONE on f6495e29; ~tspec task start 4d26b021~ and ~tspec task submit 4d26b021~ moved 4d26b021 to VERIFY.
 
 * TODO 实现跨 Change 的 task next 只读分组查询
 :PROPERTIES:

@@ -92,10 +92,10 @@ describe('command definitions', () => {
 
     const taskHelp = renderedHelp(runtimeCommand(['task']));
     expect(taskHelp).toContain('Commands:');
-    for (const name of ['next', 'tree', 'show', 'create', 'start', 'submit']) {
+    for (const name of ['next', 'tree', 'list', 'show', 'create', 'start', 'submit']) {
       expect(taskHelp).toMatch(new RegExp(`^  ${name}(?:\\s|$)`, 'm'));
     }
-    expect(taskHelp).not.toMatch(/^  graph$/mu);
+    expect(taskHelp).not.toMatch(/^  (current|graph)$/mu);
     expect(taskHelp.trimEnd().endsWith('Run "tspec task <command> --help" for arguments, options, and exit semantics.')).toBe(true);
   });
 
