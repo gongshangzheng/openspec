@@ -288,7 +288,7 @@ function taskSummary({ id, title, state }: OrgTask) {
   return { id, title, state };
 }
 
-function taskDispatchDeclaration({ files, resources, driver, role, effort }: OrgTask) {
+function taskDispatchDeclaration({ files, resources, driver, role, effort, priority }: OrgTask) {
   return {
     ...(files !== undefined ? { files: [...files] } : {}),
     ...(resources !== undefined ? { resources: [...resources] } : {}),
@@ -296,6 +296,7 @@ function taskDispatchDeclaration({ files, resources, driver, role, effort }: Org
     // `:ROLE:`/`:EFFORT:` are weak hints: passed through verbatim, never interpreted.
     ...(role !== undefined ? { taskRole: role } : {}),
     ...(effort !== undefined ? { effort } : {}),
+    ...(priority !== undefined ? { priority } : {}),
   };
 }
 

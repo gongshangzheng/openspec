@@ -1438,3 +1438,111 @@ it('closes runnable next text with the claim scope hint and rejects removed list
     expect(result.exitCode).toBe(1);
   }
 });
+
+it('exposes :PRIORITY: via --dispatch and runnable/waves without sorting tree or caching priority, and rejects out-of-vocabulary values before sorting', async () => {
+  const prioritySource = [
+    '#+TSPEC_TASK_MODEL: workflow-v1',
+    '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
+    '* TODO Group',
+    ':PROPERTIES:',
+    ':ID: grp-prio',
+    ':HANDLE: grp-prio',
+    ':END:',
+    '** TODO Low Leaf',
+    ':PROPERTIES:',
+    ':ID: low-leaf',
+    ':HANDLE: low-leaf',
+    ':FILES: src/shared.ts',
+    ':PRIORITY: low',
+    ':END:',
+    '** TODO Plain Leaf',
+    ':PROPERTIES:',
+    ':ID: plain-leaf',
+    ':HANDLE: plain-leaf',
+    ':FILES: src/plain.ts',
+    ':END:',
+    '** TODO High Leaf',
+    ':PROPERTIES:',
+    ':ID: high-leaf',
+    ':HANDLE: high-leaf',
+    ':FILES: src/shared.ts',
+    ':PRIORITY: high',
+    ':END:',
+    '',
+  ].join('\n');
+  await fs.writeFile(sourcePath, prioritySource, 'utf-8');
+
+  const cacheDir = path.join(cwd, 'prio-cache');
+  const prevCacheDir = process.env.TSPEC_CACHE_DIR;
+  process.env.TSPEC_CACHE_DIR = cacheDir;
+  try {
+    const treePayload = JSON.parse(
+      await run(['task', 'tree', '--depth', '99', '--dispatch', ...options, '--json'])
+    );
+    const children = treePayload.nodes[0].children as Array<Record<string, unknown>>;
+    expect(children.map((node) => node.handle)).toEqual(['low-leaf', 'plain-leaf', 'high-leaf']);
+    expect(treePayload.nodes[0]).not.toHaveProperty('priority');
+    expect(children[0].priority).toBe('low');
+    expect(children[1]).not.toHaveProperty('priority');
+    expect(children[2].priority).toBe('high');
+
+    const showHigh = JSON.parse(
+      await run(['task', 'show', 'high-leaf', '--dispatch', ...options, '--json'])
+    ).task;
+    expect(showHigh.priority).toBe('high');
+    const showPlain = JSON.parse(
+      await run(['task', 'show', 'plain-leaf', '--dispatch', ...options, '--json'])
+    ).task;
+    expect(showPlain).not.toHaveProperty('priority');
+
+    const runnablePayload = JSON.parse(
+      await run(['task', 'next', '--runnable', '--waves', ...options, '--json'])
+    );
+    expect(
+      runnablePayload.runnable.startable.map((task: { handle: string; priority?: string }) => ({
+        handle: task.handle,
+        priority: task.priority,
+      }))
+    ).toEqual([
+      { handle: 'high-leaf', priority: 'high' },
+      { handle: 'plain-leaf', priority: undefined },
+      { handle: 'low-leaf', priority: 'low' },
+    ]);
+    expect(runnablePayload.runnable.startable[1]).not.toHaveProperty('priority');
+    expect(
+      runnablePayload.waves.map((wave: { tasks: Array<{ handle: string }> }) =>
+        wave.tasks.map((task) => task.handle)
+      )
+    ).toEqual([['high-leaf', 'plain-leaf'], ['low-leaf']]);
+
+    const cacheEnv = { TSPEC_CACHE_DIR: cacheDir };
+    const readyRes = await runCLI(['task', 'ready', ...options, '--json'], { cwd, env: cacheEnv });
+    expect(readyRes.exitCode).toBe(1);
+    const sha = computeOrgTaskSourceSha256(Buffer.from(prioritySource, 'utf-8'));
+    const graphPath = resolveOrgTaskGraphPaths(changeDir, sourcePath, {
+      env: cacheEnv,
+      sourceSha256: sha,
+    }).graphPath;
+    const rawCache = await fs.readFile(graphPath, 'utf-8');
+    expect(rawCache).not.toContain('"priority"');
+  } finally {
+    if (prevCacheDir === undefined) delete process.env.TSPEC_CACHE_DIR;
+    else process.env.TSPEC_CACHE_DIR = prevCacheDir;
+  }
+
+  const invalidSource = prioritySource.replace(':PRIORITY: low', ':PRIORITY: urgent');
+  await fs.writeFile(sourcePath, invalidSource, 'utf-8');
+  for (const args of [
+    ['task', 'next', ...options, '--json'],
+    ['task', 'next', '--runnable', ...options, '--json'],
+    ['task', 'next', '--runnable', '--waves', ...options, '--json'],
+  ]) {
+    const failed = await runCLI(args, { cwd });
+    expect(failed.exitCode).not.toBe(0);
+    const output = failed.stdout + failed.stderr;
+    expect(output).toContain('low-leaf');
+    expect(output).toContain(':13');
+    expect(output).toContain('high, normal, low');
+    expect(failed.stdout).not.toContain('high-leaf');
+  }
+});
