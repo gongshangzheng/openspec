@@ -61,15 +61,26 @@ Accepted by mantaray-verifier after independent verification.
 :RECORDED_AT: 2026-12-26T13:58:15.472Z
 :END:
 At commit 46a308e1 (based on 7cc639e1), hypothesis-fsm.ts enforces DEF/AXIOM/OBS/LEMMA-only :FROM: basis (removing QUESTION), rejects ASSUMES-only/empty/free-text/dangling/duplicate basis and empty or invalid :SOURCE:, allows unsourced DEF/AXIOM only alongside another traceable source anchor, resolves LEMMA :FROM: chains recursively with cycle protection, adds addResearch() allowed only in researching and locked outside researching (research_basis_locked), normalizes UUID comparisons, validates event history against the authoritative matrix (rejecting legacy_without_research and reversed ordering), and verifies the exact authoritative FSM paths hypothesis.mmd and experiment.mmd via parseStateMachineModel. experiment-fsm.ts adds validateExperimentEventHistory and verifyAuthoritativeExperimentFsm, keeping EXP strictly separate from HYP and preserving the no-failed-state contract. reasoning-roles.ts adds inspectReasoningRoleClosure evaluating Claim/Rule/Derivation/Context/Verification logical roles without new entity types, preserving distinct derivation paths across shared DEF/AXIOM nodes and reporting grantsExecutionAuthority: false. Unmocked tests: hypothesis-fsm.test.ts, experiment-fsm.test.ts, and reasoning-roles.test.ts. Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, eslint src/core/research/hypothesis-fsm.ts src/core/research/experiment-fsm.ts src/core/research/reasoning-roles.ts exit 0, vitest run test/core/research/ (14/14 files, 205/205 tests), and node bin/tspec.js change validate --all --strict (32/32 passed). Open note: no CLI transition command was invented because design.org explicitly defers CLI transition command names and output shapes pending owner confirmation.
-* TODO 研究依赖闭包、反证与过期失效传播
+* VERIFY 研究依赖闭包、反证与过期失效传播
 :PROPERTIES:
 :ID: f2006a0a-4412-46d3-a782-afebae0738fc
 :HANDLE: dependency-closure-disproof-staleness
 :DEPENDS_ON: b9411c9f-8590-4b04-8caa-794402022d4a
+:DRIVER: orca
 :END:
 实现全图结构与 Research 内部依赖闭包分离、反向依赖闭包派生计算、待复验/失效派生状态与过期重验入口；不读取任务桥接字段。
 ** Criteria
 验证 ~研究依赖闭合与开放假设边界~、~OBS 类实例与当前世界状态~、~反证、过期与循环引用的派生失效~ 与 ~全图结构校验~ 场景；覆盖开放非验收假设不阻塞、反证保留旧记录且派生状态不入历史、新 OBS 仅按范围匹配标记依赖且范围外结论保持有效、循环/悬空/过期诊断与无效复用拒绝。
+** Evidences
+*** [PASS] 2026-12-26T13:59:53.264Z Verified dependency closure, refutation propagation, scope staleness, and cycle/dangling rejection on cad6edc3
+:PROPERTIES:
+:ID: 0355cc96-3f82-452e-b2f5-2947ada1895e
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 43fead6b1c130ae657e1cad003642b4362541ad37ece092f1e0ed05c0a214086
+:RECORDED_AT: 2026-12-26T13:59:53.264Z
+:END:
+On commit cad6edc3 (based on 7cc639e1), buildSupportAdjacency was exported from src/core/research/reasoning-records.ts and reused by src/core/research/research-publication.ts; deriveRecordStatuses now excludes REFUTES from reverse support edges, includes CONC.HYP, and propagates review-confirmed REFUTES edges as needs_reverification (refuted_by:<uuid>) across reverse support closure without mutating immutable records or events. research-publication.ts derives refutation_impact from graph.derivedStatuses (preserving all refuters on multi-refuter conclusions) and matches cycle_detected across entry.path in structuralClosureReasons. reasoning-diagnostics.ts and query-guidance.ts preserve visible refuted_by:<uuid> reasons and redact unauthorized refuters. Unmocked tests in test/core/research/dependency-closure-disproof-staleness.test.ts (11/11) plus full research/CLI suites passed: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, focused eslint on all 4 modified src/ files exit 0, vitest (16/16 files, 222/222 tests), and node bin/tspec.js change validate --all --strict (32/32).
 * TODO 跨 Change 合并视图与并发归档重验
 :PROPERTIES:
 :ID: a23c420e-badb-40bc-821c-15983d1d94dc
