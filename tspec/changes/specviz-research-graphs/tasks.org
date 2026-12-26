@@ -9,7 +9,7 @@
 :HANDLE: three-graph-projection-collapse
 :END:
 实现每 worktree 问题、知识、执行三图的按需打开、授权过滤、跨图边、折叠视图和未授权计数。
-** Criterion
+** Criteria
 验证 ~每 worktree 三图按需打开~ 与 ~授权跨图跳转与折叠~ 全部场景；确认默认关闭、无权边折叠、正文链接投影只展示且折叠不改知识或上游 Criterion/Evidence 状态。
 * TODO 接入 Core 投影与音频视图验收
 :PROPERTIES:
@@ -18,5 +18,5 @@
 :DEPENDS_ON: 053130a2-281d-4a2c-83ca-85470f1eaeb7
 :END:
 复用 torcho-core runtime-node-graph，接入音频反例、复用阻断、停用变量、权限提示和 planned/pending 渲染。
-** Criterion
+** Criteria
 验证 ~执行图复用 Core runtime-node-graph~ 与 ~音频反例、复用、停用与权限视图~ 全部场景；确认 Specviz 不建运行状态、Core 不可用时失败关闭、验收计划不显示为实测完成。

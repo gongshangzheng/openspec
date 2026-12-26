@@ -9,7 +9,7 @@
 :HANDLE: research-query-directed-expansion
 :END:
 实现按 UUID/type/domain/state/scope/version 的最短查询、有限 expand（含 linked）、Domain READERS 继承、权限分段、闭集拒绝诊断和固定 JSON/text 字段顺序。
-** Criterion
+** Criteria
 验证 ~最短查询与定向展开~ 全部场景；确认音频 HYP 默认最小返回、验证链单独展开、正文链接授权投影、未授权目标停止且不泄露正文。
 * TODO 分流模板、Skill 与拒绝指引
 :PROPERTIES:
@@ -18,5 +18,5 @@
 :DEPENDS_ON: f02f47aa-3ae5-4096-abc8-b9741f2be53e
 :END:
 实现 Research/普通项目模板与 Skill 分流、音频完整示例、合法引用诊断和状态迁移拒绝提示。
-** Criterion
+** Criteria
 验证 ~模板、Skill 与有效引用指引~ 与 ~权限拒绝与普通软件隔离~ 全部场景；确认普通项目无研究文本、planned/pending 不被伪造、非法关系给出最小修复。

@@ -9,7 +9,7 @@
 :HANDLE: reasoning-record-graph-validation
 :END:
 实现 Org 实体节点与 PROPERTIES 抽屉解析、各实体类最小属性读取者、稳定实体 UUID 与独立事件 UUID/revision、不可变写入、未知键/重复 ID/关系类型/必填事件字段校验与全关系循环检查，派生失效与状态不写回不可变记录。
-** Criterion
+** Criteria
 验证 ~推理实体身份、不可变记录与关系~、~Org 节点、PROPERTIES 抽屉与时间语义~、~各实体类最小属性与派生值禁止~、~结构化异常复核~、~属性键、ID 与关系类型校验~ 与 ~OBS 类实例与当前世界状态~ 场景；覆盖合法 Org 示例、SOURCE 缺失/存在/解析边界、标题正文不改机器字段、文件 mtime 不影响 OBSERVED_AT、VERSION 为对象版本、未知键/重复 ID/非法关系/缺失事件字段拒绝与全关系循环。
 * TODO HYP 与 EXP 独立状态机及转换命令
 :PROPERTIES:
@@ -18,7 +18,7 @@
 :DEPENDS_ON: b9411c9f-8590-4b04-8caa-794402022d4a
 :END:
 实现 HYP 与 EXP 独立状态机、唯一 STATE、迁移矩阵和 HYP researching -> open -> testing 调研 guard；校验至少一个有效 OBS/LEMMA/DEF/AXIOM FROM 依据与可追溯来源（DEF/AXIOM 可选 SOURCE、空来源不单独计入），拒绝空依据/悬空/自由文本，支持 researching/open 之间的失效回退，确认与反驳分别要求独立判断，禁止 EXP 直接改写 HYP。
-** Criterion
+** Criteria
 验证 ~HYP 与 EXP 独立状态机~、~HYP 生命周期与独立判断~、~EXP 生命周期与归档~、~推理实体定义~、~调研阶段与调研结果落盘~、~调研依据 guard 与补充~、~调研阶段迁移与历史兼容~、~Claim/Rule/Derivation/Context/Verification 边界~ 与 ~状态转换拒绝与异常观测边界~ 全部场景以及唯一权威 FSM 路径严格校验；确认 researching 不能直接 testing、open 可回 researching、无来源依据拒绝立论、可解析 SOURCE 可作为来源锚点、testing 后禁止改写、越权与 archived 实验确认被拒、异常 OBS 先由独立 JUDGMENT 复核且不强制新 HYP。
 * TODO 研究依赖闭包、反证与过期失效传播
 :PROPERTIES:
@@ -27,7 +27,7 @@
 :DEPENDS_ON: b9411c9f-8590-4b04-8caa-794402022d4a
 :END:
 实现全图结构与 Research 内部依赖闭包分离、反向依赖闭包派生计算、待复验/失效派生状态与过期重验入口；不读取任务桥接字段。
-** Criterion
+** Criteria
 验证 ~研究依赖闭合与开放假设边界~、~OBS 类实例与当前世界状态~、~反证、过期与循环引用的派生失效~ 与 ~全图结构校验~ 场景；覆盖开放非验收假设不阻塞、反证保留旧记录且派生状态不入历史、新 OBS 仅按范围匹配标记依赖且范围外结论保持有效、循环/悬空/过期诊断与无效复用拒绝。
 * TODO 跨 Change 合并视图与并发归档重验
 :PROPERTIES:
@@ -36,7 +36,7 @@
 :DEPENDS_ON: f2006a0a-4412-46d3-a782-afebae0738fc
 :END:
 实现全局实体与局部增量合并、归档独占锁内最新基线重验与并发冲突检测，以及覆盖 specs/fsms/research 读者的统一代际清单原子发布、提交日志、Change 归档移动顺序与 stale lock 恢复。
-** Criterion
+** Criteria
 验证 ~跨 Change 合并与锁内基线重验~ 与 ~统一代际原子发布~ 全部场景；用并发归档、基线变化、绕过锁的手工编辑、清单替换前/后中断与 stale lock 测试确认冲突或反证时中止、读者只见完整代际、归档移动按日志幂等完成且不回滚历史。
 * TODO 推理记录只读查询与诊断输出
 :PROPERTIES:
@@ -45,7 +45,7 @@
 :DEPENDS_ON: b9411c9f-8590-4b04-8caa-794402022d4a
 :END:
 提供按实体 UUID、事件 UUID、类型、派生状态和关系查询的只读入口，分别报告全图状态、研究依赖闭合状态与派生失效集合。
-** Criterion
+** Criteria
 验证 ~推理记录只读查询与版本信息~、~缺失与无效引用的查询诊断~ 场景；检查 JSON 与文本输出包含实体 UUID、创建/最新事件 UUID 与 revision、OBS 观测时间/对象版本（存在时）/来源/范围、按范围派生的当前状态与底层实例、派生状态、原因和路径，查询不写文件。
 * TODO Criterion/Evidence 正文链接与 Research 检查集成
 :PROPERTIES:
@@ -54,7 +54,7 @@
 :DEPENDS_ON: b9411c9f-8590-4b04-8caa-794402022d4a, f2006a0a-4412-46d3-a782-afebae0738fc
 :END:
 引用上游 Criterion/Evidence 契约，实现旧桥接键拒绝、Org 正文链接解析、授权分段、未解析链接诊断和 Research 自身检查边界；不新增替代字段或验收门禁参数。
-** Criterion
+** Criteria
 验证 ~通用 Criterion 与 Evidence 契约引用~、~Research 正文链接只读投影~、~Research 自身检查边界~ 全部场景；覆盖 research/spec/report 三类链接、无权链接停止、目标缺失诊断、旧字段拒绝、有效 CONC 缺 JUDGMENT 时链接不结算以及上游契约独立拥有 Criterion/Evidence。
 * TODO Agent 引导、Skill、CLI next 与链接摘要入口
 :PROPERTIES:
@@ -63,5 +63,5 @@
 :DEPENDS_ON: cd239be1-b775-4a54-8763-ce53dac42cc1
 :END:
 更新规划、执行、验证指引、schema/instructions 实体说明与 next 单步阻塞顺序；全局/实体说明写清各推理实体角色、允许属性与关系，researching 阶段提示只保留一句把调研结果落地到推理实体并满足来源/依据要求的行为要求；正文链接输出只读展示，不作为门禁；Skill 通过真源更新。
-** Criterion
+** Criteria
 验证 ~按当前环节只提示下一步~、~规划与执行的 Agent 引导入口~、~实体定义与 researching 阶段提示分层~、~单步 next 与阻塞优先级~、~规划与执行入口区分 Proposal 与已批准 Spec~ 场景；运行 Skill/instructions/status/next 文本断言，检查实体定义完整、researching 提示不重复逐类映射、无平行来源实体、无旧桥接字段、生成 parity 与链接摘要只读测试。
