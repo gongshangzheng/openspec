@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   allocateOrgTaskHandle,
+  claimOrgTaskHandle,
   indexOrgTasks,
   requireOrgTaskHandle,
 } from '../../src/core/org-task-identity.js';
@@ -19,14 +20,26 @@ describe('persisted task handles', () => {
     expect(index.resolveSelector('check-audio')).toMatchObject({ status: 'found', task: { id: '12345678-aaaa' } });
     expect(index.resolveSelector('task:check-audio')).toMatchObject({ status: 'found', task: { id: '12345678-aaaa' } });
     expect(requireOrgTaskHandle(tasks[0], 'tasks.org')).toBe('check-audio');
-    expect(() => requireOrgTaskHandle(tasks[1], 'tasks.org')).toThrow(/12345678-bbbb.*HANDLE.*migra/i);
+    expect(() => requireOrgTaskHandle(tasks[1], 'tasks.org')).toThrow(
+      /12345678-bbbb.*:HANDLE:.*tspec task migrate-handles --change <name>/
+    );
   });
 
-  it('allocates deterministic unique kebab-case handles without missing-handle fallbacks', () => {
+  it('allocates deterministic unique handles with UUID-derived suffixes on collision', () => {
     const used = new Set(['check-audio']);
-    expect(allocateOrgTaskHandle('Check Audio', 'id-1', used)).toBe('check-audio-2');
-    expect(allocateOrgTaskHandle('Check Audio', 'id-2', used)).toBe('check-audio-3');
+    expect(
+      allocateOrgTaskHandle('Check Audio', 'a1b2c3d4-0000-4000-8000-000000000001', used)
+    ).toBe('check-audio-a1b2c3d4');
+    expect(
+      allocateOrgTaskHandle('Check Audio', 'a1b2c3d4-9999-4000-8000-000000000002', used)
+    ).toBe('check-audio-a1b2c3d49');
+    expect(
+      claimOrgTaskHandle('check-audio', 'e5f6a7b8-1111-4000-8000-000000000003', used)
+    ).toBe('check-audio-e5f6a7b8');
     expect(allocateOrgTaskHandle('任务标题', 'fallback_id_9', used)).toBe('fallback-id-9');
     expect(allocateOrgTaskHandle('!!!', '!!!', used)).toBe('task');
+    expect(claimOrgTaskHandle('custom_slug', '11112222-3333-4444-5555-666677778888', used)).toBe(
+      'custom_slug'
+    );
   });
 });

@@ -83,6 +83,7 @@ import {
   OrgTaskEditError,
   applyOrgTaskBatch,
   applyOrgTaskMutation,
+  migrateOrgTaskHandles,
   planOrgTaskBatch,
   planOrgTaskMutation,
   type EditOrgTaskCustomSection,
@@ -150,6 +151,7 @@ export interface TaskCreateOptions extends TaskMutationBaseOptions, TaskWorkflow
   after?: string;
   /** Insert as the previous sibling before this task selector. */
   before?: string;
+  handle?: string;
   title: string;
   description?: string;
   criteria?: string;
@@ -161,6 +163,7 @@ export interface TaskCreateOptions extends TaskMutationBaseOptions, TaskWorkflow
 }
 
 export interface TaskEditOptions extends TaskMutationBaseOptions, TaskWorkflowOptions {
+  handle?: string;
   title?: string;
   description?: string;
   criteria?: string;
@@ -203,6 +206,13 @@ export interface TaskEvidenceOptions extends TaskDirectMutationOptions {
 }
 
 export interface TaskModelOptions {
+  change: string;
+  json?: boolean;
+  store?: string;
+  cwd?: string;
+}
+
+export interface TaskMigrateHandlesOptions {
   change: string;
   json?: boolean;
   store?: string;
@@ -1305,6 +1315,7 @@ export async function taskCreateCommand(options: TaskCreateOptions): Promise<voi
       id: options.id ?? '',
       ...(options.after !== undefined ? { after: options.after } : {}),
       ...(options.before !== undefined ? { before: options.before } : {}),
+      ...(options.handle !== undefined ? { handle: options.handle } : {}),
       title: options.title,
       ...(options.description !== undefined ? { description: options.description } : {}),
       ...(options.criteria !== undefined ? { criteria: options.criteria } : {}),
@@ -1336,6 +1347,7 @@ export async function taskEditCommand(taskId: string, options: TaskEditOptions):
     {
       type: 'edit',
       taskId,
+      ...(options.handle !== undefined ? { handle: options.handle } : {}),
       ...(options.title !== undefined ? { title: options.title } : {}),
       ...(options.description !== undefined ? { description: options.description } : {}),
       ...(options.criteria !== undefined ? { criteria: options.criteria } : {}),
@@ -1355,6 +1367,43 @@ export async function taskEditCommand(taskId: string, options: TaskEditOptions):
 
 export async function taskRemoveCommand(taskId: string, options: TaskRemoveOptions): Promise<void> {
   await taskMutateCommand({ type: 'remove', taskId }, options);
+}
+
+export async function taskMigrateHandlesCommand(
+  options: TaskMigrateHandlesOptions
+): Promise<void> {
+  const context = await resolveOrgTaskContext(options);
+  if (!context) return;
+  const { root, change, changeDir, sourcePath } = context;
+  const result = await migrateOrgTaskHandles(sourcePath, { changeDir });
+  const rootOutput = options.json ? { root: toRootOutput(root) } : {};
+  if (options.json) {
+    console.log(
+      JSON.stringify(
+        {
+          change,
+          operation: 'migrate-handles',
+          applied: result.applied,
+          changed: result.changed,
+          migrated: result.migrated,
+          sourcePath: result.sourcePath,
+          ...(result.graph ? { graph: result.graph } : {}),
+          ...rootOutput,
+        },
+        null,
+        2
+      )
+    );
+    return;
+  }
+  if (result.migrated.length === 0) {
+    console.log(`All tasks in '${change}' already have :HANDLE: properties.`);
+    return;
+  }
+  console.log(`Migrated ${result.migrated.length} task handle(s) in '${change}':`);
+  for (const entry of result.migrated) {
+    console.log(`  ${entry.id} -> ${entry.handle} (${entry.title})`);
+  }
 }
 
 export async function taskReorderCommand(

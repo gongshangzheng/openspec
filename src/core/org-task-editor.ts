@@ -66,6 +66,7 @@ import {
 } from './org-task-graph.js';
 import {
   allocateOrgTaskHandle,
+  claimOrgTaskHandle,
   checkOrgTaskPosition,
   checkOpenOrgTaskParent,
   indexOrgTasks,
@@ -122,6 +123,7 @@ export interface CreateOrgTaskMutation extends OrgTaskWorkflowMutation {
   after?: string;
   /** Insert as the previous sibling before this task selector. */
   before?: string;
+  handle?: string;
   title: string;
   description?: string;
   criteria?: string;
@@ -140,6 +142,7 @@ export interface EditOrgTaskCustomSection {
 export interface EditOrgTaskMutation extends OrgTaskWorkflowMutation {
   type: 'edit';
   taskId: string;
+  handle?: string;
   title?: string;
   description?: string;
   criteria?: string;
@@ -427,6 +430,17 @@ function normalizeIds(ids: string[] | undefined): string[] | undefined {
   return [...new Set(ids.map((id) => id.trim()).filter(Boolean))];
 }
 
+function validateHandleValue(value: string): string {
+  const trimmed = value.trim();
+  if (!isValidTaskSlug(trimmed)) {
+    throw new OrgTaskEditError(
+      `Invalid handle '${value}': expected a slug matching letters, digits, hyphens, or underscores.`,
+      'invalid_handle'
+    );
+  }
+  return trimmed;
+}
+
 /**
  * `task create` takes either an explicit position or exactly one anchor task,
  * never both. Rejecting here (not only in the CLI) keeps the same code and
@@ -487,6 +501,7 @@ function normalizeMutation(mutation: OrgTaskMutation): OrgTaskMutation {
       return {
         type: 'create',
         ...placement,
+        ...(mutation.handle !== undefined ? { handle: validateHandleValue(mutation.handle) } : {}),
         title: mutation.title.trim(),
         ...(mutation.description !== undefined ? { description: mutation.description } : {}),
         ...(mutation.criteria !== undefined ? { criteria: mutation.criteria } : {}),
@@ -502,6 +517,7 @@ function normalizeMutation(mutation: OrgTaskMutation): OrgTaskMutation {
       return {
         type: 'edit',
         taskId: mutation.taskId.trim(),
+        ...(mutation.handle !== undefined ? { handle: validateHandleValue(mutation.handle) } : {}),
         ...(mutation.title !== undefined ? { title: mutation.title.trim() } : {}),
         ...(mutation.description !== undefined ? { description: mutation.description } : {}),
         ...(mutation.criteria !== undefined ? { criteria: mutation.criteria } : {}),
@@ -1194,6 +1210,7 @@ function applyEdit(
   const workflow = workflowPropertyUpdates(mutation);
   const hasAnyUpdate =
     workflow.length > 0 ||
+    mutation.handle !== undefined ||
     mutation.title !== undefined ||
     mutation.description !== undefined ||
     mutation.criteria !== undefined ||
@@ -1205,7 +1222,7 @@ function applyEdit(
     (mutation.custom !== undefined && mutation.custom.length > 0);
   if (!hasAnyUpdate) {
     throw new OrgTaskEditError(
-      'No edits specified. Pass at least one of --title, --description, --criteria, --depends-on, --custom, --files, --resources, --driver, or --priority.',
+      'No edits specified. Pass at least one of --handle, --title, --description, --criteria, --depends-on, --custom, --files, --resources, --driver, or --priority.',
       'no_edits_specified'
     );
   }
@@ -1294,7 +1311,18 @@ function applyEdit(
     slice = updateDependsOnInLines(slice, current, mutation.dependsOn, doc.eol);
   }
 
+  let allocatedHandle: string | undefined;
+  if (mutation.handle !== undefined) {
+    const usedHandles = new Set(
+      doc.tasks.flatMap(({ task }) =>
+        task.id !== target.task.id && task.handle ? [task.handle] : []
+      )
+    );
+    allocatedHandle = claimOrgTaskHandle(mutation.handle, target.task.id, usedHandles);
+  }
+
   if (
+    allocatedHandle !== undefined ||
     mutation.files !== undefined ||
     mutation.resources !== undefined ||
     mutation.driver !== undefined ||
@@ -1306,6 +1334,7 @@ function applyEdit(
       slice,
       current,
       [
+        { key: 'HANDLE', value: allocatedHandle },
         { key: 'FILES', value: mutation.files },
         { key: 'RESOURCES', value: mutation.resources },
         { key: 'DRIVER', value: mutation.driver },
@@ -1396,6 +1425,7 @@ function applyEdit(
 
   const nextLines = replaceLineSpan(doc.lines, offset, target.endLine, slice);
   const editedFields = [
+    allocatedHandle !== undefined ? 'handle' : '',
     mutation.title !== undefined ? 'title' : '',
     mutation.description !== undefined ? 'description' : '',
     mutation.criteria !== undefined ? 'criteria' : '',
@@ -1411,7 +1441,11 @@ function applyEdit(
   return {
     nextLines,
     summary: `Edit task '${mutation.taskId}' (${editedFields.join(', ')})`,
-    details: { taskId: mutation.taskId, editedFields },
+    details: {
+      taskId: mutation.taskId,
+      editedFields,
+      ...(allocatedHandle !== undefined ? { handle: allocatedHandle } : {}),
+    },
   };
 }
 
@@ -3085,9 +3119,12 @@ function applyCreate(doc: OrgTasksDocument, mutation: CreateOrgTaskMutation, see
   }
   const id = previewOrgId(seed, 0);
   const usedHandles = new Set(doc.tasks.flatMap(({ task }) => (task.handle ? [task.handle] : [])));
+  const handle = mutation.handle !== undefined
+    ? claimOrgTaskHandle(mutation.handle, id, usedHandles)
+    : allocateOrgTaskHandle(mutation.title, id, usedHandles);
   const task = buildTaskLines(level, doc.eol, {
     id,
-    handle: allocateOrgTaskHandle(mutation.title, id, usedHandles),
+    handle,
     title: mutation.title,
     description: mutation.description,
     criteria: mutation.criteria,
@@ -3117,6 +3154,7 @@ function applyCreate(doc: OrgTasksDocument, mutation: CreateOrgTaskMutation, see
     details: {
       position,
       orgId: id,
+      handle,
       ...(parentPosition !== undefined ? { parentPosition } : {}),
       ...(mutation.before !== undefined ? { before: mutation.before } : {}),
       ...(mutation.after !== undefined ? { after: mutation.after } : {}),
@@ -4207,4 +4245,93 @@ export async function applyOrgTaskBatch(
         ? 'blocked-downstream'
         : undefined
   );
+}
+
+export interface OrgTaskHandleMigrationEntry {
+  id: string;
+  handle: string;
+  title: string;
+}
+
+export interface OrgTaskHandleMigrationResult {
+  changed: boolean;
+  applied: boolean;
+  sourcePath: string;
+  migrated: OrgTaskHandleMigrationEntry[];
+  nextContent: string;
+  graph?: OrgTaskGraphCommitStatus;
+}
+
+export async function migrateOrgTaskHandles(
+  sourcePath: string,
+  options: Pick<ApplyOrgTaskMutationOptions, 'changeDir' | 'lockTimeoutMs' | 'commitHooks'> = {}
+): Promise<OrgTaskHandleMigrationResult> {
+  const result = await commitOrgTaskEdit<{
+    changed: boolean;
+    sourcePath: string;
+    migrated: OrgTaskHandleMigrationEntry[];
+    nextContent: string;
+  }>(
+    sourcePath,
+    (content, resolvedSourcePath) => {
+      const doc = parseOrgTasksDocument(content, resolvedSourcePath);
+      const usedHandles = new Set(doc.tasks.flatMap(({ task }) => (task.handle ? [task.handle] : [])));
+      const pending = doc.tasks
+        .filter((structure) => !structure.task.handle)
+        .map((structure) => ({
+          structure,
+          handle: allocateOrgTaskHandle(structure.task.title, structure.task.id, usedHandles),
+        }));
+      if (pending.length === 0) {
+        return {
+          plan: {
+            changed: false,
+            sourcePath: resolvedSourcePath,
+            migrated: [] as OrgTaskHandleMigrationEntry[],
+            nextContent: content,
+          },
+          nextDoc: doc,
+        };
+      }
+      let nextLines = doc.lines.slice();
+      for (const entry of [...pending].sort((left, right) => right.structure.startLine - left.structure.startLine)) {
+        nextLines = updateDispatchPropertiesInLines(
+          nextLines,
+          entry.structure,
+          [{ key: 'HANDLE', value: entry.handle }],
+          doc.eol
+        );
+      }
+      const nextContent = serializeDocument(nextLines, {
+        hasBom: doc.hasBom,
+        eol: doc.eol,
+        trailingNewline: doc.trailingNewline,
+        wasEmpty: false,
+      });
+      const nextDoc = parseOrgTasksDocument(nextContent, resolvedSourcePath);
+      return {
+        plan: {
+          changed: true,
+          sourcePath: resolvedSourcePath,
+          migrated: pending.map(({ structure, handle }) => ({
+            id: structure.task.id,
+            handle,
+            title: structure.task.title,
+          })),
+          nextContent,
+        },
+        nextDoc,
+      };
+    },
+    options,
+    false
+  );
+  return {
+    changed: result.changed,
+    applied: result.applied,
+    sourcePath: result.sourcePath,
+    migrated: result.migrated,
+    nextContent: result.nextContent,
+    ...(result.graph ? { graph: result.graph } : {}),
+  };
 }

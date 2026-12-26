@@ -48,12 +48,13 @@ Independently verified by verify-auditor on HEAD 07d3f64a: cited commits 03f2419
 :END:
 Accepted by verify-auditor after independent verification.
 
-* TODO 持久 HANDLE 生成、原子消歧与既有任务迁移
+* VERIFY 持久 HANDLE 生成、原子消歧与既有任务迁移
 :PROPERTIES:
 :ID: 9dadbd8d-64c4-4bc5-83b7-1ba19b481a2b
 :HANDLE: persistent-handle-generation
 :DEPENDS_ON: d134adff-78f5-4af3-80fc-922fe8f32801
 :FILES: src/core/org-task-identity.ts,src/commands/task.ts,src/cli/commands/task.ts
+:DRIVER: orca
 :END:
 在 ~task create~ 与 ~task edit~ 写入或校验 Change 内唯一 ~:HANDLE:~，冲突时以 UUID 派生稳定词并在同一写锁内原子占用；为既有任务缺少该属性提供显式迁移命令和可操作诊断，读取命令不回退位置号。方案 A 的 fail-closed 与方案 B 的首读派生必须在 owner 选定后才实现；未选定前本任务保持阻塞。
 ** Criteria
@@ -64,6 +65,16 @@ Accepted by verify-auditor after independent verification.
 :VERIFIER: intelligence
 :END:
 创建与编辑会生成或校验 Change 内唯一 ~:HANDLE:~；并发申请同名句柄时只有一个成功，另一个获得 UUID 派生后缀且无重复或半写；既有任务缺少 ~:HANDLE:~ 时 ~task tree~ 与 ~task show~ 非零退出并报告任务 ID、缺失属性和迁移指引，不回退位置号；owner 选定迁移方案前不合并实现。验证场景：~Scenario: 创建与编辑生成 Change 内唯一句柄~、~Scenario: 既有任务缺少 HANDLE 时诊断并要求迁移~、~Scenario: 句柄冲突原子消歧~。
+** Evidences
+*** [PASS] 2026-12-26T15:41:22.425Z Implemented persistent :HANDLE: allocation, UUID-derived atomic disambiguation, and migrate-handles
+:PROPERTIES:
+:ID: 325591a4-5978-4426-8924-6f46833cb448
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: e38107d00a1b3c34f056bb58e3d93c6187ffaf03f711ac6787ee152cc618dd50
+:RECORDED_AT: 2026-12-26T15:41:22.425Z
+:END:
+Based on 64d09c9f (Scheme A fail-closed already established in 6ac3cace/1924593d): replaced sequential -2/-3 collision suffixes in src/core/org-task-identity.ts with deterministic UUID-derived suffixes (extending prefix length on collision) and added claimOrgTaskHandle; updated requireOrgTaskHandle diagnostic to reference tspec task migrate-handles --change <name>; added validated --handle <slug> support to task create/edit and added atomic locked migrateOrgTaskHandles / tspec task migrate-handles --change <id> in src/core/org-task-editor.ts, src/commands/task.ts, src/cli/commands/task.ts, and src/cli/command-definitions/registry.ts. Added unmocked tests in test/core/org-task-identity.test.ts and test/commands/org-task-handles.test.ts covering Change-unique create/edit handles, idempotent self-edit, rename preservation, invalid slug rejection, fail-closed missing-:HANDLE: diagnostics without writes, explicit idempotent migration, and concurrent create/edit atomic disambiguation. Verified: pnpm run build, pnpm exec tsc --noEmit, focused eslint on modified src/ files, vitest (7 files, 96/96 tests passed), and node bin/tspec.js change validate --all --strict (32/32 passed). Open note: proposal.org/design.org still list the historical Scheme A vs B owner note; confirm Scheme A acceptance during VERIFY.
 
 * TODO 收敛任务只读入口并实现 task tree 与 task list
 :PROPERTIES:
