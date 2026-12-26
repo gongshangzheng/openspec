@@ -6,49 +6,58 @@ import { execFileSync } from 'child_process';
 describe('spec command', () => {
   const projectRoot = process.cwd();
   const testDir = path.join(projectRoot, 'test-spec-command-tmp');
-  const specsDir = path.join(testDir, 'openspec', 'specs');
-  const openspecBin = path.join(projectRoot, 'bin', 'openspec.js');
-  
-  
+  const tspecDir = path.join(testDir, 'tspec');
+  const specsDir = path.join(tspecDir, 'specs');
+  const tspecBin = path.join(projectRoot, 'bin', 'tspec.js');
+
   beforeEach(async () => {
     await fs.mkdir(specsDir, { recursive: true });
-    await fs.writeFile(path.join(testDir, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
-    
-    // Create test spec files
-    const testSpec = `## Purpose
+    await fs.writeFile(path.join(tspecDir, 'config.yaml'), 'schema: spec-driven-org\n');
+
+    const testSpec = `#+TITLE: Auth Specification
+
+* Purpose
 This is a test specification for the authentication system.
 
-## Requirements
+* Requirements
 
-### Requirement: User Authentication
-The system SHALL provide secure user authentication
+** Requirement: User Authentication
+The system SHALL provide secure user authentication.
 
-#### Scenario: Successful login
-- **GIVEN** a user with valid credentials
-- **WHEN** they submit the login form  
-- **THEN** they are authenticated
+*** Scenario: Successful login
+- *GIVEN* a user with valid credentials
+- *WHEN* they submit the login form
+- *THEN* they are authenticated
 
-### Requirement: Password Reset
-The system SHALL allow users to reset their password
+** Requirement: Password Reset
+The system SHALL allow users to reset their password.
 
-#### Scenario: Reset via email
-- **GIVEN** a user with a registered email
-- **WHEN** they request a password reset
-- **THEN** they receive a reset link`;
+*** Scenario: Reset via email
+- *GIVEN* a user with a registered email
+- *WHEN* they request a password reset
+- *THEN* they receive a reset link
+`;
 
     await fs.mkdir(path.join(specsDir, 'auth'), { recursive: true });
-    await fs.writeFile(path.join(specsDir, 'auth', 'spec.md'), testSpec);
-    
-    const testSpec2 = `## Purpose
+    await fs.writeFile(path.join(specsDir, 'auth', 'spec.org'), testSpec);
+
+    const testSpec2 = `#+TITLE: Payment Specification
+
+* Purpose
 This specification defines the payment processing system.
 
-## Requirements
+* Requirements
 
-### Requirement: Process Payments
-The system SHALL process credit card payments securely`;
+** Requirement: Process Payments
+The system SHALL process credit card payments securely.
+
+*** Scenario: Card payment
+- *WHEN* a user submits a valid card
+- *THEN* the payment is processed
+`;
 
     await fs.mkdir(path.join(specsDir, 'payment'), { recursive: true });
-    await fs.writeFile(path.join(specsDir, 'payment', 'spec.md'), testSpec2);
+    await fs.writeFile(path.join(specsDir, 'payment', 'spec.org'), testSpec2);
   });
 
   afterEach(async () => {
@@ -56,125 +65,80 @@ The system SHALL process credit card payments securely`;
   });
 
   describe('spec show', () => {
-    it('should display spec in text format', async () => {
+    it('should display requirement catalog in text format', () => {
       const originalCwd = process.cwd();
       try {
         process.chdir(testDir);
-        const output = execFileSync('node', [openspecBin, 'spec', 'show', 'auth'], {
+        const output = execFileSync('node', [tspecBin, 'spec', 'show', 'auth'], {
           encoding: 'utf-8'
         });
-        
-        // Raw passthrough should match spec.md content
-        const raw = await fs.readFile(path.join(specsDir, 'auth', 'spec.md'), 'utf-8');
-        expect(output.trim()).toBe(raw.trim());
+
+        expect(output).toContain('Spec: auth');
+        expect(output).toContain('Requirements (2):');
+        expect(output).toContain('User Authentication');
+        expect(output).toContain('Password Reset');
       } finally {
         process.chdir(originalCwd);
       }
     });
 
-    it('should output spec as JSON with --json flag', () => {
+    it('should output requirement catalog as JSON with --json flag', () => {
       const originalCwd = process.cwd();
       try {
         process.chdir(testDir);
-        const output = execFileSync('node', [openspecBin, 'spec', 'show', 'auth', '--json'], {
+        const output = execFileSync('node', [tspecBin, 'spec', 'show', 'auth', '--json'], {
           encoding: 'utf-8'
         });
-        
+
         const json = JSON.parse(output);
         expect(json.id).toBe('auth');
-        expect(json.title).toBe('auth');
-        expect(json.overview).toContain('test specification');
-        expect(json.requirements).toHaveLength(2);
-        expect(json.metadata.format).toBe('openspec');
+        expect(json.requirementCount).toBe(2);
+        expect(json.requirements).toEqual(['User Authentication', 'Password Reset']);
       } finally {
         process.chdir(originalCwd);
       }
     });
 
-    it('names each requirement and scenario in show --json', () => {
+    it('expands a single requirement in text and JSON with --req', () => {
       const originalCwd = process.cwd();
       try {
         process.chdir(testDir);
-        const json = JSON.parse(execFileSync('node', [openspecBin, 'show', 'auth', '--type', 'spec', '--json'], {
-          encoding: 'utf-8'
-        }));
-        expect(json.requirements.map((r: any) => r.name)).toEqual(['User Authentication', 'Password Reset']);
-        expect(json.requirements[0].scenarios[0].name).toBe('Successful login');
+        const json = JSON.parse(
+          execFileSync('node', [tspecBin, 'spec', 'show', 'auth', '--req', 'Password Reset', '--json'], {
+            encoding: 'utf-8'
+          })
+        );
+        expect(json.id).toBe('auth');
+        expect(json.requirementCount).toBe(1);
+        expect(json.requirements[0].name).toBe('Password Reset');
+        expect(json.requirements[0].text).toContain('allow users to reset their password');
+        expect(json.requirements[0].scenarios[0].name).toBe('Reset via email');
 
-        const one = JSON.parse(execFileSync('node', [openspecBin, 'show', 'auth', '--type', 'spec', '--json', '-r', '2'], {
-          encoding: 'utf-8'
-        }));
-        expect(one.requirements[0].name).toBe('Password Reset');
-
-        const bare = JSON.parse(execFileSync('node', [openspecBin, 'show', 'auth', '--type', 'spec', '--json', '--no-scenarios'], {
-          encoding: 'utf-8'
-        }));
-        expect(bare.requirements[1].name).toBe('Password Reset');
-      } finally {
-        process.chdir(originalCwd);
-      }
-    });
-
-    it('should filter to show only requirements with --requirements flag (JSON only)', () => {
-      const originalCwd = process.cwd();
-      try {
-        process.chdir(testDir);
-        const output = execFileSync('node', [openspecBin, 'spec', 'show', 'auth', '--json', '--requirements'], {
+        const text = execFileSync('node', [tspecBin, 'spec', 'show', 'auth', '--req', 'Password Reset'], {
           encoding: 'utf-8'
         });
-        
-        const json = JSON.parse(output);
-        expect(json.requirements).toHaveLength(2);
-        // Scenarios should be excluded when --requirements is used
-        expect(json.requirements.every((r: any) => Array.isArray(r.scenarios) && r.scenarios.length === 0)).toBe(true);
+        expect(text).toContain('Requirement: Password Reset');
+        expect(text).toContain('Scenario: Reset via email');
       } finally {
         process.chdir(originalCwd);
       }
     });
 
-    it('should exclude scenarios with --no-scenarios flag (JSON only)', () => {
+    it('errors when --req names a missing requirement', () => {
       const originalCwd = process.cwd();
       try {
         process.chdir(testDir);
-        const output = execFileSync('node', [openspecBin, 'spec', 'show', 'auth', '--json', '--no-scenarios'], {
-          encoding: 'utf-8'
-        });
-        
-        const json = JSON.parse(output);
-        expect(json.requirements).toHaveLength(2);
-        expect(json.requirements.every((r: any) => Array.isArray(r.scenarios) && r.scenarios.length === 0)).toBe(true);
-      } finally {
-        process.chdir(originalCwd);
-      }
-    });
-
-    it('should show specific requirement with -r flag (JSON only)', () => {
-      const originalCwd = process.cwd();
-      try {
-        process.chdir(testDir);
-        const output = execFileSync('node', [openspecBin, 'spec', 'show', 'auth', '--json', '-r', '1'], {
-          encoding: 'utf-8'
-        });
-        
-        const json = JSON.parse(output);
-        expect(json.requirements).toHaveLength(1);
-        expect(json.requirements[0].text).toContain('The system SHALL provide secure user authentication');
-      } finally {
-        process.chdir(originalCwd);
-      }
-    });
-
-    it('should return JSON with filtered requirements', () => {
-      const originalCwd = process.cwd();
-      try {
-        process.chdir(testDir);
-        const output = execFileSync('node', [openspecBin, 'spec', 'show', 'auth', '--json', '--no-scenarios'], {
-          encoding: 'utf-8'
-        });
-        
-        const json = JSON.parse(output);
-        expect(json.requirements).toHaveLength(2);
-        expect(json.requirements[0].scenarios).toHaveLength(0);
+        let error: any;
+        try {
+          execFileSync('node', [tspecBin, 'spec', 'show', 'auth', '--req', 'Does Not Exist'], {
+            encoding: 'utf-8'
+          });
+        } catch (e) {
+          error = e;
+        }
+        expect(error).toBeDefined();
+        expect(error.status).not.toBe(0);
+        expect(error.stderr.toString()).toContain('not found');
       } finally {
         process.chdir(originalCwd);
       }
@@ -182,18 +146,32 @@ The system SHALL process credit card payments securely`;
   });
 
   describe('spec list', () => {
-    it('should list all available specs (IDs only by default)', () => {
+    it('should list all available specs (id and title by default)', () => {
       const originalCwd = process.cwd();
       try {
         process.chdir(testDir);
-        const output = execFileSync('node', [openspecBin, 'spec', 'list'], {
+        const output = execFileSync('node', [tspecBin, 'spec', 'list'], {
           encoding: 'utf-8'
         });
-        
-        expect(output).toContain('auth');
-        expect(output).toContain('payment');
-        // Default should not include counts or teasers
-        expect(output).not.toMatch(/Requirements:\s*\d+/);
+
+        expect(output).toContain('auth: Auth Specification');
+        expect(output).toContain('payment: Payment Specification');
+        expect(output).not.toContain('spec.org');
+      } finally {
+        process.chdir(originalCwd);
+      }
+    });
+
+    it('should include specFile paths with --long', () => {
+      const originalCwd = process.cwd();
+      try {
+        process.chdir(testDir);
+        const output = execFileSync('node', [tspecBin, 'spec', 'list', '--long'], {
+          encoding: 'utf-8'
+        });
+
+        expect(output).toContain('auth: Auth Specification (');
+        expect(output).toContain('spec.org');
       } finally {
         process.chdir(originalCwd);
       }
@@ -203,15 +181,21 @@ The system SHALL process credit card payments securely`;
       const originalCwd = process.cwd();
       try {
         process.chdir(testDir);
-        const output = execFileSync('node', [openspecBin, 'spec', 'list', '--json'], {
+        const output = execFileSync('node', [tspecBin, 'spec', 'list', '--json'], {
           encoding: 'utf-8'
         });
-        
+
         const json = JSON.parse(output);
         expect(json).toHaveLength(2);
-        expect(json.find((s: any) => s.id === 'auth')).toBeDefined();
-        expect(json.find((s: any) => s.id === 'payment')).toBeDefined();
-        expect(json[0].requirementCount).toBeDefined();
+        expect(json.find((s: any) => s.id === 'auth')).toMatchObject({
+          id: 'auth',
+          title: 'Auth Specification',
+        });
+        expect(json.find((s: any) => s.id === 'payment')).toMatchObject({
+          id: 'payment',
+          title: 'Payment Specification',
+        });
+        expect(json[0].specFile).toContain('spec.org');
       } finally {
         process.chdir(originalCwd);
       }
@@ -223,10 +207,10 @@ The system SHALL process credit card payments securely`;
       const originalCwd = process.cwd();
       try {
         process.chdir(testDir);
-        const output = execFileSync('node', [openspecBin, 'spec', 'validate', 'auth'], {
+        const output = execFileSync('node', [tspecBin, 'spec', 'validate', 'auth'], {
           encoding: 'utf-8'
         });
-        
+
         expect(output).toContain("Specification 'auth' is valid");
       } finally {
         process.chdir(originalCwd);
@@ -237,16 +221,16 @@ The system SHALL process credit card payments securely`;
       const originalCwd = process.cwd();
       try {
         process.chdir(testDir);
-        const output = execFileSync('node', [openspecBin, 'spec', 'validate', 'auth', '--json'], {
+        const output = execFileSync('node', [tspecBin, 'spec', 'validate', 'auth', '--json'], {
           encoding: 'utf-8'
         });
-        
+
         const json = JSON.parse(output);
-        expect(json.valid).toBeDefined();
-        expect(json.issues).toBeDefined();
-        expect(json.summary).toBeDefined();
-        expect(json.summary.errors).toBeDefined();
-        expect(json.summary.warnings).toBeDefined();
+        expect(json.items).toHaveLength(1);
+        expect(json.items[0]).toMatchObject({ id: 'auth', type: 'spec', valid: true });
+        expect(Array.isArray(json.items[0].issues)).toBe(true);
+        expect(json.summary.totals).toEqual({ items: 1, passed: 1, failed: 0 });
+        expect(json.summary.byType.spec).toEqual({ items: 1, passed: 1, failed: 0 });
       } finally {
         process.chdir(originalCwd);
       }
@@ -256,41 +240,44 @@ The system SHALL process credit card payments securely`;
       const originalCwd = process.cwd();
       try {
         process.chdir(testDir);
-        const output = execFileSync('node', [openspecBin, 'spec', 'validate', 'auth', '--strict', '--json'], {
+        const output = execFileSync('node', [tspecBin, 'spec', 'validate', 'auth', '--strict', '--json'], {
           encoding: 'utf-8'
         });
-        
+
         const json = JSON.parse(output);
-        expect(json.valid).toBeDefined();
-        // In strict mode, warnings also affect validity
+        expect(json.items).toHaveLength(1);
+        expect(json.items[0]).toMatchObject({ id: 'auth', type: 'spec', valid: true });
+        expect(json.summary.totals).toEqual({ items: 1, passed: 1, failed: 0 });
       } finally {
         process.chdir(originalCwd);
       }
     });
 
     it('should detect invalid spec structure', async () => {
-      const invalidSpec = `## Purpose
+      const invalidSpec = `#+TITLE: Invalid Specification
 
-## Requirements
-This section has no actual requirements`;
+* Purpose
+
+* Requirements
+This section has no actual requirements
+`;
 
       await fs.mkdir(path.join(specsDir, 'invalid'), { recursive: true });
-      await fs.writeFile(path.join(specsDir, 'invalid', 'spec.md'), invalidSpec);
+      await fs.writeFile(path.join(specsDir, 'invalid', 'spec.org'), invalidSpec);
 
       const originalCwd = process.cwd();
       try {
         process.chdir(testDir);
-        
-        // This should exit with non-zero code
+
         let exitCode = 0;
         try {
-          execFileSync('node', [openspecBin, 'spec', 'validate', 'invalid'], {
+          execFileSync('node', [tspecBin, 'spec', 'validate', 'invalid'], {
             encoding: 'utf-8'
           });
         } catch (error: any) {
           exitCode = error.status;
         }
-        
+
         expect(exitCode).not.toBe(0);
       } finally {
         process.chdir(originalCwd);
@@ -303,16 +290,16 @@ This section has no actual requirements`;
       const originalCwd = process.cwd();
       try {
         process.chdir(testDir);
-        
+
         let error: any;
         try {
-          execFileSync('node', [openspecBin, 'spec', 'show', 'nonexistent'], {
+          execFileSync('node', [tspecBin, 'spec', 'show', 'nonexistent'], {
             encoding: 'utf-8'
           });
         } catch (e) {
           error = e;
         }
-        
+
         expect(error).toBeDefined();
         expect(error.status).not.toBe(0);
         expect(error.stderr.toString()).toContain('not found');
@@ -326,7 +313,7 @@ This section has no actual requirements`;
       const originalCwd = process.cwd();
       try {
         process.chdir(testDir);
-        const output = execFileSync('node', [openspecBin, 'spec', 'list'], { encoding: 'utf-8' });
+        const output = execFileSync('node', [tspecBin, 'spec', 'list'], { encoding: 'utf-8' });
         expect(output.trim()).toBe('No items found');
       } finally {
         process.chdir(originalCwd);
@@ -337,8 +324,7 @@ This section has no actual requirements`;
       const originalCwd = process.cwd();
       try {
         process.chdir(testDir);
-        const output = execFileSync('node', [openspecBin, '--no-color', 'spec', 'list', '--long'], { encoding: 'utf-8' });
-        // Basic ANSI escape pattern
+        const output = execFileSync('node', [tspecBin, '--no-color', 'spec', 'list', '--long'], { encoding: 'utf-8' });
         const hasAnsi = /\u001b\[[0-9;]*m/.test(output);
         expect(hasAnsi).toBe(false);
       } finally {

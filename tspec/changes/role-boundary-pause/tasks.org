@@ -56,7 +56,7 @@ Accepted by verify-auditor after independent verification.
 :ID: af052489-13ee-48ae-936b-ce1b90520b6f
 :SLUG: record-1
 :RESULT: pass
-:CRITERIA_SHA256: 2f2bbef96f254b344033c4b69ad11d20ce0809473eb495c5b5fb398db42a36cd
+:CRITERIA_SHA256: 26098f37181fa3106aa1e1916e9c40939a5f667134383ff8cc1aa77067c5dabd
 :RECORDED_AT: 2026-12-26T06:22:40.442Z
 :END:
 At 0f11632b (landed via aae2a52d), src/commands/workflow/role-contract.ts exposes ROLE_SET_CHANGE_PAUSE across all four role cards and role-boundary-pause passes strict change validation. test/commands/apply-instructions-tasks.test.ts (30/30) passed; 3 unrelated :HANDLE: fixture failures were observed in test/integrations/pi/pi-adapter.test.ts.
@@ -65,7 +65,7 @@ At 0f11632b (landed via aae2a52d), src/commands/workflow/role-contract.ts expose
 :ID: 2a3c2e6e-516b-4122-a835-ff8a44eba53c
 :SLUG: record-2
 :RESULT: pass
-:CRITERIA_SHA256: 2f2bbef96f254b344033c4b69ad11d20ce0809473eb495c5b5fb398db42a36cd
+:CRITERIA_SHA256: 26098f37181fa3106aa1e1916e9c40939a5f667134383ff8cc1aa77067c5dabd
 :RECORDED_AT: 2026-12-26T07:01:57.221Z
 :END:
 Independently verified by verify-auditor on HEAD 07d3f64a: cited commit aae2a52d is ancestor of 0f11632b; ROLE_SET_CHANGE_PAUSE present in all four role cards; test/commands/apply-instructions-tasks.test.ts (30/30) passed (24/24 files, 430/430 tests); strict change validate passed. Caveat: prior evidence noted 3 unrelated :HANDLE: fixture failures in pi-adapter.test.ts (not re-run).
@@ -74,7 +74,7 @@ Independently verified by verify-auditor on HEAD 07d3f64a: cited commit aae2a52d
 :ID: 17a9a571-20ee-4991-83f2-24a4b88877de
 :SLUG: record-3
 :RESULT: pass
-:CRITERIA_SHA256: 2f2bbef96f254b344033c4b69ad11d20ce0809473eb495c5b5fb398db42a36cd
+:CRITERIA_SHA256: 26098f37181fa3106aa1e1916e9c40939a5f667134383ff8cc1aa77067c5dabd
 :RECORDED_AT: 2026-12-26T07:01:57.468Z
 :RECORDER: verify-auditor
 :END:

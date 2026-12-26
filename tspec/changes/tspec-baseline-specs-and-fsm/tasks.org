@@ -185,7 +185,7 @@ src/commands/workflow/role-contract.ts 的 WORKFLOW_ROLES 只保留 verifier 而
 :ID: 966fe8e5-c616-413c-8942-500725ed2b36
 :SLUG: record-1
 :RESULT: pass
-:CRITERIA_SHA256: f471b84a65e74e35fc50e6ba25bd19216d9094b5298972121c32969b963d6c9d
+:CRITERIA_SHA256: 6edb6ccdf835a5fa255b3ee78d06dfaa0136d9c3cb254663ff901458d806ed0e
 :RECORDED_AT: 2026-12-26T06:22:44.248Z
 :END:
 At 0f11632b (landed via 87cf1664), WORKFLOW_ROLES in src/commands/workflow/role-contract.ts retains verifier without tester, and tspec/changes/task-verify-state/ contains zero tester references. test/commands/apply-instructions-tasks.test.ts (30/30) passed and strict validation passed for task-verify-state; 3 unrelated :HANDLE: fixture failures were observed in test/integrations/pi/pi-adapter.test.ts.
@@ -194,7 +194,7 @@ At 0f11632b (landed via 87cf1664), WORKFLOW_ROLES in src/commands/workflow/role-
 :ID: 94064091-a37d-4d3a-92b2-f834e333f706
 :SLUG: record-2
 :RESULT: pass
-:CRITERIA_SHA256: f471b84a65e74e35fc50e6ba25bd19216d9094b5298972121c32969b963d6c9d
+:CRITERIA_SHA256: 6edb6ccdf835a5fa255b3ee78d06dfaa0136d9c3cb254663ff901458d806ed0e
 :RECORDED_AT: 2026-12-26T07:02:00.844Z
 :END:
 Independently verified by verify-auditor on HEAD 07d3f64a: cited commit 87cf1664 is ancestor of 0f11632b; zero tester hits in role-contract.ts and tspec/changes/task-verify-state/; test/commands/apply-instructions-tasks.test.ts (30/30) passed (24/24 files, 430/430 tests); strict change validate passed for task-verify-state. Caveat: prior evidence noted 3 unrelated :HANDLE: fixture failures in pi-adapter.test.ts (not re-run).
@@ -203,7 +203,7 @@ Independently verified by verify-auditor on HEAD 07d3f64a: cited commit 87cf1664
 :ID: 76567d36-e798-4637-a31e-b4863be4f079
 :SLUG: record-3
 :RESULT: pass
-:CRITERIA_SHA256: f471b84a65e74e35fc50e6ba25bd19216d9094b5298972121c32969b963d6c9d
+:CRITERIA_SHA256: 6edb6ccdf835a5fa255b3ee78d06dfaa0136d9c3cb254663ff901458d806ed0e
 :RECORDED_AT: 2026-12-26T07:02:01.090Z
 :RECORDER: verify-auditor
 :END:
@@ -229,7 +229,7 @@ Accepted by verify-auditor after independent verification.
 :ID: cc795ff9-6bd7-41ad-91ec-36aa81d84919
 :SLUG: record-1
 :RESULT: pass
-:CRITERIA_SHA256: 22779ece1a4ad1e8662e7be16b951fa6426f41a883abef3b5790f6fa2efa005f
+:CRITERIA_SHA256: 9d03b5ec7129f905dde6751ddbf4ee33e1379d38b6b1374b672628224537346e
 :RECORDED_AT: 2026-12-26T06:22:44.802Z
 :END:
 At 0f11632b (landed via 71066da9), src/core/org-task-editor.ts and src/core/parsers/org-tasks.ts reject submit/accept/reject with missing_verify_keyword when VERIFY is absent before | or #+TODO is omitted while leaving task state unchanged. test/core/parsers/org-tasks-verify.test.ts (5/5) and test/commands/org-task-acceptance.test.ts (7/7) passed.
@@ -238,7 +238,7 @@ At 0f11632b (landed via 71066da9), src/core/org-task-editor.ts and src/core/pars
 :ID: 3b971a9b-4964-4c3d-a689-d4b085e98d87
 :SLUG: record-2
 :RESULT: pass
-:CRITERIA_SHA256: 22779ece1a4ad1e8662e7be16b951fa6426f41a883abef3b5790f6fa2efa005f
+:CRITERIA_SHA256: 9d03b5ec7129f905dde6751ddbf4ee33e1379d38b6b1374b672628224537346e
 :RECORDED_AT: 2026-12-26T07:02:01.344Z
 :END:
 Independently verified by verify-auditor on HEAD 07d3f64a: cited commit 71066da9 is ancestor of 0f11632b; missing_verify_keyword guard enforced in org-task-editor.ts:2307,2316; test/core/parsers/org-tasks-verify.test.ts (5/5) and test/commands/org-task-acceptance.test.ts (7/7) passed (24/24 files, 430/430 tests); strict change validate passed.
@@ -247,7 +247,7 @@ Independently verified by verify-auditor on HEAD 07d3f64a: cited commit 71066da9
 :ID: 57027ed5-3378-411a-af7a-428462c731b6
 :SLUG: record-3
 :RESULT: pass
-:CRITERIA_SHA256: 22779ece1a4ad1e8662e7be16b951fa6426f41a883abef3b5790f6fa2efa005f
+:CRITERIA_SHA256: 9d03b5ec7129f905dde6751ddbf4ee33e1379d38b6b1374b672628224537346e
 :RECORDED_AT: 2026-12-26T07:02:01.594Z
 :RECORDER: verify-auditor
 :END:
