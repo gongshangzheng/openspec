@@ -13,6 +13,7 @@ import {
 } from '../file-state.js';
 import type { ResearchOrgDocument, ResearchRecord } from './org-entity-model.js';
 import {
+  buildSupportAdjacency,
   validateReasoningGraph,
   type ReasoningDiagnostic,
   type ReasoningEvent,
@@ -73,8 +74,6 @@ const SHA256_REGEX = /^[0-9a-f]{64}$/u;
 const GENERATION_ID_REGEX = /^[0-9a-z][0-9a-z.-]*$/u;
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 const SETTLED_HYPOTHESIS_STATES: ReadonlySet<string> = new Set(['confirmed', 'refuted', 'inconclusive']);
-const SUPPORT_RELATION_KINDS: ReadonlySet<string> = new Set(['FROM', 'ASSUMES', 'BY']);
-const SUPPORT_RELATION_PROPERTY_KEYS = ['HYP'] as const;
 
 function isSafeRelativePath(value: string): boolean {
   if (value.length === 0 || path.isAbsolute(value)) return false;
@@ -328,45 +327,16 @@ function entityIdsByDocument(
  * merged graph. Records only derived status; immutable records stay untouched.
  */
 function deriveRefutationImpact(graph: ReasoningGraphResult): Map<string, RefutationImpact> {
-  const reverse = new Map<string, string[]>();
-  const append = (dependent: string, dependency: string): void => {
-    const existing = reverse.get(dependency) ?? [];
-    if (!existing.includes(dependent)) existing.push(dependent);
-    reverse.set(dependency, existing);
-  };
-  for (const [id, record] of graph.entities) {
-    for (const target of supportTargets(record)) append(id, target);
-  }
-  for (const edge of graph.relations) {
-    if (!SUPPORT_RELATION_KINDS.has(edge.kind)) continue;
-    append(edge.from, edge.to);
-  }
-
-  const visited = new Set<string>();
-  const ordered: Array<{ id: string; via: string }> = [];
-  const queue: Array<{ id: string; via: string }> = [];
-  for (const edge of graph.relations) {
-    if (edge.kind !== 'REFUTES') continue;
-    visited.add(edge.to);
-    queue.push({ id: edge.to, via: edge.from });
-  }
-  while (queue.length > 0) {
-    const entry = queue.shift()!;
-    ordered.push(entry);
-    for (const dependent of reverse.get(entry.id) ?? []) {
-      if (visited.has(dependent)) continue;
-      visited.add(dependent);
-      queue.push({ id: dependent, via: entry.via });
-    }
-  }
-
   const impact = new Map<string, RefutationImpact>();
-  for (const entry of ordered) {
-    const existing = impact.get(entry.id);
-    impact.set(entry.id, {
-      entity_uuid: entry.id,
+  for (const [entityId, derived] of graph.derivedStatuses) {
+    const via = derived.reasons.flatMap((reason) =>
+      reason.startsWith('refuted_by:') ? [reason.slice('refuted_by:'.length)] : []
+    );
+    if (via.length === 0) continue;
+    impact.set(entityId, {
+      entity_uuid: entityId,
       status: 'needs_reverification',
-      via: existing === undefined ? [entry.via] : [...existing.via, entry.via],
+      via,
     });
   }
   return impact;
@@ -425,29 +395,23 @@ export interface ResearchClosureEvaluation {
   readonly reasons: readonly ResearchClosureReason[];
 }
 
-function supportTargets(record: ResearchRecord): string[] {
-  if (record.type !== 'CONC') return [];
-  return SUPPORT_RELATION_PROPERTY_KEYS.flatMap((key) => {
-    const value = record.properties[key];
-    return value !== undefined && UUID_REGEX.test(value) ? [value.toLowerCase()] : [];
-  });
-}
-
-function buildSupportAdjacency(graph: ReasoningGraphResult): Map<string, string[]> {
-  const adjacency = new Map<string, string[]>();
-  const append = (from: string, to: string): void => {
-    const existing = adjacency.get(from) ?? [];
-    if (!existing.includes(to)) existing.push(to);
-    adjacency.set(from, existing);
-  };
-  for (const [id, record] of graph.entities) {
-    for (const target of supportTargets(record)) append(id, target);
-  }
-  for (const edge of graph.relations) {
-    if (!SUPPORT_RELATION_KINDS.has(edge.kind)) continue;
-    append(edge.from, edge.to);
-  }
-  return adjacency;
+function structuralClosureReasons(
+  diagnostics: readonly ReasoningDiagnostic[],
+  visited: ReadonlySet<string>
+): ResearchClosureReason[] {
+  return diagnostics
+    .filter(
+      (entry) =>
+        (entry.entityId !== undefined && visited.has(entry.entityId.toLowerCase())) ||
+        (entry.code === 'cycle_detected' &&
+          (entry.path ?? []).some((id) => visited.has(id.toLowerCase())))
+    )
+    .map((entry) => ({
+      code: 'structural_invalid' as const,
+      entity_uuid: entry.entityId,
+      path: entry.path ?? (entry.entityId === undefined ? [] : [entry.entityId]),
+      detail: entry.code,
+    }));
 }
 
 function diagnoseClosureRecord(
@@ -509,20 +473,6 @@ function diagnoseClosureRecord(
   return reasons;
 }
 
-function structuralClosureReasons(
-  diagnostics: readonly ReasoningDiagnostic[],
-  visited: ReadonlySet<string>
-): ResearchClosureReason[] {
-  return diagnostics
-    .filter((entry) => entry.entityId !== undefined && visited.has(entry.entityId))
-    .map((entry) => ({
-      code: 'structural_invalid' as const,
-      entity_uuid: entry.entityId,
-      path: entry.path ?? (entry.entityId === undefined ? [] : [entry.entityId]),
-      detail: entry.code,
-    }));
-}
-
 export function declaredResearchClosureRoots(graph: ReasoningGraphResult): string[] {
   return [...graph.entities.values()]
     .filter(
@@ -537,7 +487,7 @@ export function evaluateResearchClosure(input: {
   readonly graph: ReasoningGraphResult;
   readonly root_uuids: readonly string[];
 }): ResearchClosureEvaluation {
-  const adjacency = buildSupportAdjacency(input.graph);
+  const adjacency = buildSupportAdjacency(input.graph.entities, input.graph.relations);
   const refutingSources = new Map<string, string[]>();
   for (const edge of input.graph.relations) {
     if (edge.kind !== 'REFUTES') continue;

@@ -1232,6 +1232,32 @@ function deriveObsWorldState(
   return { worldState, supersededByObsId };
 }
 
+const SUPPORT_RELATION_KINDS: ReadonlySet<ReasoningRelationKind> = new Set(['FROM', 'ASSUMES', 'BY']);
+
+export function buildSupportAdjacency(
+  entities: ReadonlyMap<string, ResearchRecord>,
+  edges: readonly ReasoningRelationEdge[]
+): Map<string, string[]> {
+  const adjacency = new Map<string, string[]>();
+  const append = (from: string, to: string): void => {
+    const existing = adjacency.get(from) ?? [];
+    if (!existing.includes(to)) existing.push(to);
+    adjacency.set(from, existing);
+  };
+  for (const [id, record] of entities) {
+    if (record.type !== 'CONC') continue;
+    const hyp = record.properties.HYP;
+    if (hyp !== undefined && UUID_REGEX.test(hyp)) {
+      append(id, normalizeUuid(hyp));
+    }
+  }
+  for (const edge of edges) {
+    if (!SUPPORT_RELATION_KINDS.has(edge.kind)) continue;
+    append(edge.from, edge.to);
+  }
+  return adjacency;
+}
+
 function deriveRecordStatuses(
   entities: ReadonlyMap<string, ResearchRecord>,
   edges: readonly ReasoningRelationEdge[],
@@ -1239,13 +1265,15 @@ function deriveRecordStatuses(
   supersededByObsId: ReadonlyMap<string, Set<string>>
 ): Map<string, DerivedRecordStatus> {
   const reverseDeps = new Map<string, string[]>();
-  for (const edge of edges) {
-    let dependents = reverseDeps.get(edge.to);
-    if (!dependents) {
-      dependents = [];
-      reverseDeps.set(edge.to, dependents);
+  for (const [from, targets] of buildSupportAdjacency(entities, edges)) {
+    for (const to of targets) {
+      let dependents = reverseDeps.get(to);
+      if (!dependents) {
+        dependents = [];
+        reverseDeps.set(to, dependents);
+      }
+      dependents.push(from);
     }
-    dependents.push(edge.from);
   }
 
   const getScopes = (record: ResearchRecord): Set<string> => {
@@ -1287,15 +1315,57 @@ function deriveRecordStatuses(
     }
   }
 
+  const refutersByEntity = new Map<string, Set<string>>();
+  const refutationQueue: Array<{ id: string; refuterId: string }> = [];
+  for (const edge of edges) {
+    if (edge.kind !== 'REFUTES') continue;
+    const refuterId = edge.from;
+    const targetId = edge.to;
+    if (!entities.has(targetId)) continue;
+    let refuters = refutersByEntity.get(targetId);
+    if (!refuters) {
+      refuters = new Set<string>();
+      refutersByEntity.set(targetId, refuters);
+    }
+    if (!refuters.has(refuterId)) {
+      refuters.add(refuterId);
+      refutationQueue.push({ id: targetId, refuterId });
+    }
+  }
+
+  while (refutationQueue.length > 0) {
+    const { id, refuterId } = refutationQueue.shift()!;
+    for (const depId of reverseDeps.get(id) ?? []) {
+      if (!entities.has(depId)) continue;
+      let refuters = refutersByEntity.get(depId);
+      if (!refuters) {
+        refuters = new Set<string>();
+        refutersByEntity.set(depId, refuters);
+      }
+      if (!refuters.has(refuterId)) {
+        refuters.add(refuterId);
+        refutationQueue.push({ id: depId, refuterId });
+      }
+    }
+  }
+
   const statuses = new Map<string, DerivedRecordStatus>();
   for (const id of entities.keys()) {
     const anomalyStatus = anomalyReviews.get(id);
     const affectedScopes = reverifyScopes.get(id);
-    if (affectedScopes && affectedScopes.size > 0) {
+    const refuters = refutersByEntity.get(id);
+    if ((affectedScopes && affectedScopes.size > 0) || (refuters && refuters.size > 0)) {
+      const reasons = [
+        ...[...(affectedScopes ?? [])].map((scope) => `superseded_obs_in_scope:${scope}`),
+        ...[...(refuters ?? [])].map((refuterId) => `refuted_by:${refuterId}`),
+      ];
+      const relatedIds = [
+        ...new Set([...(reverifyCauses.get(id) ?? []), ...(refuters ?? [])]),
+      ];
       statuses.set(id, {
         status: 'needs_reverification',
-        reasons: [...affectedScopes].map((scope) => `superseded_obs_in_scope:${scope}`),
-        relatedIds: [...(reverifyCauses.get(id) ?? [])],
+        reasons,
+        relatedIds,
       });
     } else if (anomalyStatus === 'pending_review') {
       statuses.set(id, {

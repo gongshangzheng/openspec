@@ -129,6 +129,7 @@ export interface ReasoningDiagnosticsResult {
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 const SCOPED_REVERIFY_REASON_REGEX = /^superseded_obs_in_scope:(.+)$/u;
+const REFUTED_BY_REASON_REGEX = /^refuted_by:(.+)$/u;
 
 function normalizeUuid(value: string): string {
   return value.toLowerCase();
@@ -266,17 +267,26 @@ function derivedFor(
 ): DerivedStatusProjection {
   const derived = graph.derivedStatuses.get(entityId);
   if (derived?.status === 'needs_reverification') {
-    const scopes = derived.reasons.flatMap((reason) => {
-      const match = SCOPED_REVERIFY_REASON_REGEX.exec(reason);
-      if (match === null) return [];
-      const scope = match[1]!;
-      const current = graph.obsWorldState.get(scope)?.currentObsId;
-      return current !== undefined && visibleIds.has(normalizeUuid(current)) ? [scope] : [];
-    });
-    if (scopes.length > 0) {
+    const reasons: string[] = [];
+    for (const reason of derived.reasons) {
+      const scopeMatch = SCOPED_REVERIFY_REASON_REGEX.exec(reason);
+      if (scopeMatch !== null) {
+        const scope = scopeMatch[1]!;
+        const current = graph.obsWorldState.get(scope)?.currentObsId;
+        if (current !== undefined && visibleIds.has(normalizeUuid(current))) {
+          reasons.push(`superseded_obs_in_scope:${scope}`);
+        }
+        continue;
+      }
+      const refutedMatch = REFUTED_BY_REASON_REGEX.exec(reason);
+      if (refutedMatch !== null && visibleIds.has(normalizeUuid(refutedMatch[1]!))) {
+        reasons.push(`refuted_by:${normalizeUuid(refutedMatch[1]!)}`);
+      }
+    }
+    if (reasons.length > 0) {
       return {
         status: 'needs_reverification',
-        reasons: scopes.map((scope) => `superseded_obs_in_scope:${scope}`),
+        reasons,
         related: derived.relatedIds.map(normalizeUuid).filter((id) => visibleIds.has(id)),
       };
     }

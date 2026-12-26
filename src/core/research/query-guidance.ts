@@ -428,8 +428,20 @@ function buildEntityIndex(
   return entities;
 }
 
-function projectedEntity(entity: QueryEntity): ResearchQueryEntity {
+function projectedEntity(
+  entity: QueryEntity,
+  entities: ReadonlyMap<string, QueryEntity>
+): ResearchQueryEntity {
   const sourceValue = entity.record.properties.SOURCE;
+  const visibleReasons = entity.validity.reasons.flatMap((reason) => {
+    if (!reason.startsWith('refuted_by:')) return [reason];
+    const refuterId = normalizeUuid(reason.slice('refuted_by:'.length));
+    return entities.get(refuterId)?.authorized ? [`refuted_by:${refuterId}`] : [];
+  });
+  const validity: ResearchValidityProjection =
+    entity.validity.status === 'needs_reverification' && visibleReasons.length === 0
+      ? { status: 'valid', reasons: [] }
+      : { status: entity.validity.status, reasons: visibleReasons };
   return {
     entity_uuid: entity.record.uuid.toLowerCase(),
     entity_type: entity.record.type,
@@ -438,7 +450,7 @@ function projectedEntity(entity: QueryEntity): ResearchQueryEntity {
     scope: readRecordScopes(entity.record),
     ...(entity.record.properties.VERSION === undefined ? {} : { version: entity.record.properties.VERSION }),
     ...(sourceValue === undefined ? {} : { source: parseResearchSource(sourceValue) }),
-    validity: entity.validity,
+    validity,
   };
 }
 
@@ -670,7 +682,7 @@ export function queryResearchEntities(input: ResearchQueryInput): ResearchQueryR
   diagnostics.push(...projectGraphDiagnostics(matches, issues));
 
   return {
-    entities: matches.map(projectedEntity),
+    entities: matches.map((entity) => projectedEntity(entity, entities)),
     expansions,
     diagnostics,
   };
