@@ -434,4 +434,32 @@ describe('research query projection and finite expansion', () => {
     });
     expect(ordered.diagnostics).toEqual([{ code: 'unknown_entity', entity_uuid: HYP_ID }]);
   });
+
+  it('includes normalized entity_uuid for unmatched entity_uuid queries without distinguishing hidden vs missing', () => {
+    const documents = [researchDocument()];
+    const missingId = '00000000-0000-4000-8000-000000000099';
+    const missing = queryResearchEntities({
+      documents,
+      viewer_readers: ['research-agent'],
+      query: { domain_id: DOMAIN_ID, entity_uuid: missingId.toUpperCase() },
+    });
+    expect(missing.entities).toEqual([]);
+    expect(missing.diagnostics).toEqual([{ code: 'unknown_entity', entity_uuid: missingId }]);
+
+    const hidden = queryResearchEntities({
+      documents,
+      viewer_readers: ['research-agent'],
+      query: { domain_id: DOMAIN_ID, entity_uuid: AXIOM_ID.toUpperCase() },
+    });
+    expect(hidden.entities).toEqual([]);
+    expect(hidden.diagnostics).toEqual([{ code: 'unknown_entity', entity_uuid: AXIOM_ID }]);
+
+    const withoutEntityUuid = queryResearchEntities({
+      documents,
+      viewer_readers: ['research-agent'],
+      query: { domain_id: DOMAIN_ID, entity_type: 'EXP', state: 'archived' },
+    });
+    expect(withoutEntityUuid.entities).toEqual([]);
+    expect(withoutEntityUuid.diagnostics).toEqual([{ code: 'unknown_entity' }]);
+  });
 });
