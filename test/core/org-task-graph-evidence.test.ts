@@ -12,24 +12,26 @@ const runningServers: Array<{ close: () => Promise<void> }> = [];
 async function makeRoot(): Promise<string> {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-graph-evidence-'));
   tempRoots.push(root);
-  const changeDir = path.join(root, 'openspec', 'changes', 'sample-change');
+  const changeDir = path.join(root, 'tspec', 'changes', 'sample-change');
   await fs.mkdir(changeDir, { recursive: true });
-  await fs.writeFile(path.join(root, 'openspec', 'config.yaml'), 'schema: spec-driven-org\n');
-  await fs.writeFile(path.join(changeDir, '.openspec.yaml'), 'schema: spec-driven-org\n');
+  await fs.writeFile(path.join(root, 'tspec', 'config.yaml'), 'schema: spec-driven-org\n');
+  await fs.writeFile(path.join(changeDir, '.tspec.yaml'), 'schema: spec-driven-org\n');
   await fs.writeFile(path.join(changeDir, 'tasks.org'), [
     '#+TITLE: Tasks',
-    '#+OPENSPEC_TASK_MODEL: workflow-v1',
+    '#+TSPEC_TASK_MODEL: workflow-v1',
     '#+TODO: TODO DOING | DONE CANCELLED ABORTED',
     '* DONE Evidence task',
     ':PROPERTIES:',
     ':ID: evidence-task-id',
     ':END:',
     'Task description.',
-    '*** Acceptance Criteria',
+    '*** Criteria',
     '- criterion is satisfied',
-    '*** Evidence',
+    '*** Evidences',
     '**** [PASS] Evidence summary',
     ':PROPERTIES:',
+    ':ID: 00000000-0000-4000-8000-000000000001',
+    ':SLUG: evidence-summary',
     ':RESULT: pass',
     `:CRITERIA_SHA256: ${computeCriteriaSha256('- criterion is satisfied')}`,
     ':RECORDED_AT: 2026-01-02T03:04:05.000Z',
@@ -85,7 +87,7 @@ afterEach(async () => {
 describe('on-demand task graph evidence', () => {
   it('keeps full evidence out of the snapshot and returns rendered blocks only on request', async () => {
     const root = await makeRoot();
-    const changeDir = path.join(root, 'openspec', 'changes', 'sample-change');
+    const changeDir = path.join(root, 'tspec', 'changes', 'sample-change');
     const before = await filesUnder(changeDir);
     const server = await start(root);
 
@@ -101,6 +103,8 @@ describe('on-demand task graph evidence', () => {
     expect(evidence.blocks).toEqual([{
       type: 'heading', level: 4, title: '[PASS] Evidence summary', children: [
         { type: 'property-drawer', properties: [
+          { name: 'ID', value: '00000000-0000-4000-8000-000000000001' },
+          { name: 'SLUG', value: 'evidence-summary' },
           { name: 'RESULT', value: 'pass' },
           { name: 'CRITERIA_SHA256', value: computeCriteriaSha256('- criterion is satisfied') },
           { name: 'RECORDED_AT', value: '2026-01-02T03:04:05.000Z' },

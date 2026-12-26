@@ -21,7 +21,7 @@ describe('standalone tip', () => {
   let configHome: string;
   let originalConfigHome: string | undefined;
   let errorSpy: ReturnType<typeof vi.spyOn>;
-  const configPath = () => path.join(configHome, 'openspec', 'config.json');
+  const configPath = () => path.join(configHome, 'tspec', 'config.json');
   const shown = () => errorSpy.mock.calls.filter((call) => String(call[0]).includes(STANDALONE_TIP_MESSAGE)).length;
 
   beforeEach(() => {

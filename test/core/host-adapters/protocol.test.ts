@@ -22,7 +22,7 @@ describe('host-adapters shared preview/approval CLI protocol', () => {
   beforeEach(async () => {
     cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-adapter-proto-'));
     expect((await runCLI(['init', '--tools', 'none'], { cwd })).exitCode).toBe(0);
-    await fs.writeFile(path.join(cwd, 'openspec', 'config.yaml'), 'schema: spec-driven-org\n');
+    await fs.writeFile(path.join(cwd, 'tspec', 'config.yaml'), 'schema: spec-driven-org\n');
     const created = JSON.parse(
       (await runCLI(['change', 'new', 'proto-change', '--clarified', '--json'], { cwd })).stdout
     ) as { change: { path: string } };
@@ -35,7 +35,7 @@ describe('host-adapters shared preview/approval CLI protocol', () => {
     tasksPath = path.join(changeDir, 'tasks.org');
     initialTasks = [
       '#+TITLE: Tasks',
-      '#+OPENSPEC_TASK_MODEL: workflow-v1',
+      '#+TSPEC_TASK_MODEL: workflow-v1',
       '#+TODO: TODO DOING | DONE CANCELLED',
       '',
       '* TODO Implementation',
@@ -47,7 +47,7 @@ describe('host-adapters shared preview/approval CLI protocol', () => {
       ':ID: existing-task',
       ':END:',
       'Initial task.',
-      '*** Acceptance Criteria',
+      '*** Criteria',
       'Initial criteria.',
       '',
     ].join('\n');

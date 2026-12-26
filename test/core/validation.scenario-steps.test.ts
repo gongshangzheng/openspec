@@ -269,9 +269,9 @@ describe('validate and archive verdicts (e2e)', () => {
     const cli = (args: string[]) => runCLI(args, { cwd: project, env, timeoutMs: 60_000 });
 
     expect((await cli(['init', '--tools', 'claude'])).exitCode).toBe(0);
-    await fs.writeFile(path.join(project, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
+    await fs.writeFile(path.join(project, 'tspec', 'config.yaml'), 'schema: spec-driven\n');
     expect((await cli(['change', 'new', 'edit', '--clarified'])).exitCode).toBe(0);
-    const dir = path.join(project, 'openspec', 'changes', 'edit');
+    const dir = path.join(project, 'tspec', 'changes', 'edit');
     await fs.mkdir(path.join(dir, 'specs', 'billing'), { recursive: true });
     await fs.writeFile(
       path.join(dir, 'proposal.md'),
@@ -282,8 +282,8 @@ describe('validate and archive verdicts (e2e)', () => {
 
     return {
       verdicts: async () => {
-        const plain = JSON.parse((await cli(['validate', 'edit', '--json'])).stdout);
-        const strict = JSON.parse((await cli(['validate', 'edit', '--strict', '--json'])).stdout);
+        const plain = JSON.parse((await cli(['change', 'validate', 'edit', '--json'])).stdout);
+        const strict = JSON.parse((await cli(['change', 'validate', 'edit', '--strict', '--json'])).stdout);
         const archived = await cli(['archive', 'edit', '--yes']);
         return {
           valid: plain.items[0].valid as boolean,

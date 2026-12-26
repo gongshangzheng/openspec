@@ -217,9 +217,9 @@ describe('archive with an unread delta file', () => {
     tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-unread-archive-'));
     process.chdir(tempDir);
     process.env.XDG_DATA_HOME = path.join(tempDir, 'xdg-data');
-    await fs.mkdir(path.join(tempDir, 'openspec', 'specs'), { recursive: true });
-    await fs.mkdir(path.join(tempDir, 'openspec', 'changes', 'archive'), { recursive: true });
-    await fs.writeFile(path.join(tempDir, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
+    await fs.mkdir(path.join(tempDir, 'tspec', 'specs'), { recursive: true });
+    await fs.mkdir(path.join(tempDir, 'tspec', 'changes', 'archive'), { recursive: true });
+    await fs.writeFile(path.join(tempDir, 'tspec', 'config.yaml'), 'schema: spec-driven\n');
     console.log = vi.fn();
     process.exitCode = undefined;
     archiveCommand = new ArchiveCommand();
@@ -239,7 +239,7 @@ describe('archive with an unread delta file', () => {
   });
 
   async function change(name: string, specs: Array<[string[], string]>): Promise<string> {
-    const changeDir = path.join(tempDir, 'openspec', 'changes', name);
+    const changeDir = path.join(tempDir, 'tspec', 'changes', name);
     await write(changeDir, ['tasks.md'], '- [x] Task 1\n');
     for (const [segments, content] of specs) {
       await write(changeDir, ['specs', ...segments], content);
@@ -248,10 +248,10 @@ describe('archive with an unread delta file', () => {
   }
 
   const archived = async (name: string) =>
-    (await fs.readdir(path.join(tempDir, 'openspec', 'changes', 'archive'))).some((entry) =>
+    (await fs.readdir(path.join(tempDir, 'tspec', 'changes', 'archive'))).some((entry) =>
       entry.endsWith(name)
     );
-  const mainSpec = () => path.join(tempDir, 'openspec', 'specs', 'user-auth', 'spec.md');
+  const mainSpec = () => path.join(tempDir, 'tspec', 'specs', 'user-auth', 'spec.md');
 
   it('refuses to archive when the only delta is specs/<capability>.md', async () => {
     const changeDir = await change('flat-delta', [[['user-auth.md'], DELTA]]);
@@ -314,7 +314,7 @@ describe('instructions apply with an unread delta file', () => {
 
   beforeEach(async () => {
     tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-unread-apply-'));
-    changeDir = path.join(tempDir, 'openspec', 'changes', 'my-change');
+    changeDir = path.join(tempDir, 'tspec', 'changes', 'my-change');
     await write(changeDir, ['.openspec.yaml'], 'schema: spec-driven\n');
     await write(changeDir, ['proposal.md'], '## Why\nx\n');
     await write(changeDir, ['tasks.md'], '## 1. Implementation\n- [x] 1.1 Write the code\n');
@@ -334,7 +334,7 @@ describe('instructions apply with an unread delta file', () => {
     expect(instructions.warnings).toHaveLength(1);
     expect(instructions.warnings?.[0]).toContain('specs/user-auth.md');
     expect(instructions.warnings?.[0]).toContain('specs/user-auth/spec.md');
-    expect(instructions.warnings?.[0]).toContain('tspec validate my-change');
+    expect(instructions.warnings?.[0]).toContain('tspec change validate my-change');
     expect(report.valid).toBe(false);
   });
 
@@ -382,9 +382,9 @@ describe('end to end: a delta written as specs/<capability>.md', () => {
     };
     const cli = (args: string[]) => runCLI(args, { cwd: project, env, timeoutMs: 60_000 });
     expect((await cli(['init', '--tools', 'claude'])).exitCode).toBe(0);
-    await write(project, ['openspec', 'config.yaml'], 'schema: spec-driven\n');
+    await write(project, ['tspec', 'config.yaml'], 'schema: spec-driven\n');
     expect((await cli(['change', 'new', 'add-login', '--clarified'])).exitCode).toBe(0);
-    const dir = path.join(project, 'openspec', 'changes', 'add-login');
+    const dir = path.join(project, 'tspec', 'changes', 'add-login');
     await write(
       dir,
       ['proposal.md'],
@@ -393,7 +393,7 @@ describe('end to end: a delta written as specs/<capability>.md', () => {
     await write(dir, ['design.md'], '# Design\n\nSession cookies.\n');
     await write(dir, ['tasks.md'], '## 1. Work\n- [x] 1.1 Implement login\n');
     await write(dir, ['specs', ...deltaPath], DELTA);
-    const mainSpec = path.join(project, 'openspec', 'specs', 'user-auth', 'spec.md');
+    const mainSpec = path.join(project, 'tspec', 'specs', 'user-auth', 'spec.md');
     return { cli, dir, mainSpec };
   }
 
@@ -405,7 +405,7 @@ describe('end to end: a delta written as specs/<capability>.md', () => {
     );
     expect(apply.warnings?.join('\n')).toContain('specs/user-auth/spec.md');
 
-    const validated = await c.cli(['validate', 'add-login']);
+    const validated = await c.cli(['change', 'validate', 'add-login']);
     expect(validated.exitCode).not.toBe(0);
     expect(validated.stdout + validated.stderr).toContain('specs/user-auth.md');
 
@@ -422,7 +422,7 @@ describe('end to end: a delta written as specs/<capability>.md', () => {
       (await c.cli(['instructions', 'apply', '--change', 'add-login', '--json'])).stdout
     );
     expect(apply.warnings).toBeUndefined();
-    expect((await c.cli(['validate', 'add-login'])).exitCode).toBe(0);
+    expect((await c.cli(['change', 'validate', 'add-login'])).exitCode).toBe(0);
     expect((await c.cli(['archive', 'add-login', '--yes'])).exitCode).toBe(0);
     expect(await fs.readFile(c.mainSpec, 'utf-8')).toContain('Password Login');
   }, T);

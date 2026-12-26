@@ -57,8 +57,8 @@ describe('a spec.md linked to a file elsewhere in the project', () => {
   beforeEach(async () => {
     tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-project-linked-spec-'));
     projectDir = path.join(tempDir, 'repo');
-    changeDir = path.join(projectDir, 'openspec', 'changes', 'add-mfa');
-    mainSpecsDir = path.join(projectDir, 'openspec', 'specs');
+    changeDir = path.join(projectDir, 'tspec', 'changes', 'add-mfa');
+    mainSpecsDir = path.join(projectDir, 'tspec', 'specs');
     docsSpec = path.join(projectDir, 'docs', 'auth', 'specs', 'login.md');
     linkedSpec = path.join(mainSpecsDir, 'login', 'spec.md');
 

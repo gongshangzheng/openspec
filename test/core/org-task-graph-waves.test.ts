@@ -7,9 +7,11 @@ import { computeCriteriaSha256 } from '../../src/core/org-task-evidence.js';
 function passEvidence(headingPrefix: string, criteriaText: string): string[] {
   const sub = '*'.repeat(headingPrefix.length + 1);
   return [
-    `${headingPrefix} Evidence`,
+    `${headingPrefix} Evidences`,
     `${sub} [PASS] 2026-12-03T00:00:00.000Z Verified`,
     ':PROPERTIES:',
+    ':ID: 00000000-0000-4000-8000-000000000001',
+    ':SLUG: pass-verified',
     ':RESULT: pass',
     `:CRITERIA_SHA256: ${computeCriteriaSha256(criteriaText)}`,
     ':RECORDED_AT: 2026-12-03T00:00:00.000Z',
@@ -24,7 +26,7 @@ function leaf(lines: string[], state: string, title: string, id: string, extra: 
 
 function graphOf(lines: string[]) {
   return buildOrgTaskGraphFromContent(
-    ['#+OPENSPEC_TASK_MODEL: workflow-v1', '#+TODO: TODO DOING | DONE CANCELLED', ...lines, ''].join('\n'),
+    ['#+TSPEC_TASK_MODEL: workflow-v1', '#+TODO: TODO DOING | DONE CANCELLED', ...lines, ''].join('\n'),
     'tasks.org'
   );
 }
@@ -78,7 +80,7 @@ describe('computeOrgTaskGraphWaves', () => {
       ':ID: done',
       ':FILES: src/done.ts',
       ':END:',
-      '*** Acceptance Criteria',
+      '*** Criteria',
       '- Done criterion',
       ...passEvidence('***', '- Done criterion')
     );

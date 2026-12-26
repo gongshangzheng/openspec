@@ -63,11 +63,11 @@ describe('graph revision protocol', () => {
   it('streams incremental changes and replays or snapshots on reconnect', async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'graph-sse-'));
     cleanup.push(() => fs.rm(root, { recursive: true, force: true }));
-    const dir = path.join(root, 'openspec', 'changes', 'demo');
+    const dir = path.join(root, 'tspec', 'changes', 'demo');
     await fs.mkdir(dir, { recursive: true });
-    await fs.writeFile(path.join(root, 'openspec', 'config.yaml'), 'schema: spec-driven-org\n');
+    await fs.writeFile(path.join(root, 'tspec', 'config.yaml'), 'schema: spec-driven-org\n');
     await fs.writeFile(path.join(dir, '.openspec.yaml'), 'schema: spec-driven-org\n');
-    const manifest = (state: string, dependency = false) => ['#+TITLE: Tasks', '#+OPENSPEC_TASK_MODEL: workflow-v1', '#+TODO: TODO DOING | DONE CANCELLED ABORTED', `* ${state} First`, ':PROPERTIES:', ':ID: first', ...(dependency ? [':DEPENDS_ON: second'] : []), ':END:', '* TODO Second', ':PROPERTIES:', ':ID: second', ':END:', '* TODO Third', ':PROPERTIES:', ':ID: third', ':END:', ''].join('\n');
+    const manifest = (state: string, dependency = false) => ['#+TITLE: Tasks', '#+TSPEC_TASK_MODEL: workflow-v1', '#+TODO: TODO DOING | DONE CANCELLED ABORTED', `* ${state} First`, ':PROPERTIES:', ':ID: first', ...(dependency ? [':DEPENDS_ON: second'] : []), ':END:', '* TODO Second', ':PROPERTIES:', ':ID: second', ':END:', '* TODO Third', ':PROPERTIES:', ':ID: third', ':END:', ''].join('\n');
     const file = path.join(dir, 'tasks.org');
     await fs.writeFile(file, manifest('TODO'));
     const server = await startOrgTaskGraphServer({ planningRoot: root, changeNames: ['demo'], initialChange: 'demo', port: 0 });
@@ -115,12 +115,12 @@ describe('graph revision protocol', () => {
   it('falls back to a snapshot after the actual 200-event history evicts a revision', async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'graph-sse-history-'));
     cleanup.push(() => fs.rm(root, { recursive: true, force: true }));
-    const dir = path.join(root, 'openspec', 'changes', 'demo');
+    const dir = path.join(root, 'tspec', 'changes', 'demo');
     await fs.mkdir(dir, { recursive: true });
-    await fs.writeFile(path.join(root, 'openspec', 'config.yaml'), 'schema: spec-driven-org\n');
+    await fs.writeFile(path.join(root, 'tspec', 'config.yaml'), 'schema: spec-driven-org\n');
     await fs.writeFile(path.join(dir, '.openspec.yaml'), 'schema: spec-driven-org\n');
     const file = path.join(dir, 'tasks.org');
-    const manifest = (index: number) => ['#+TITLE: Tasks', '#+OPENSPEC_TASK_MODEL: workflow-v1', `* TODO Task ${index}`, ':PROPERTIES:', ':ID: first', ':END:', ''].join('\n');
+    const manifest = (index: number) => ['#+TITLE: Tasks', '#+TSPEC_TASK_MODEL: workflow-v1', `* TODO Task ${index}`, ':PROPERTIES:', ':ID: first', ':END:', ''].join('\n');
     await fs.writeFile(file, manifest(0));
     const server = await startOrgTaskGraphServer({ planningRoot: root, changeNames: ['demo'], initialChange: 'demo', port: 0 });
     cleanup.push(server.close);

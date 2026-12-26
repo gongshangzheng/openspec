@@ -25,12 +25,12 @@ describe('the list of projects that use OpenSpec', () => {
 
   const project = async (name: string): Promise<string> => {
     const dir = path.join(box, name);
-    await fs.mkdir(path.join(dir, 'openspec'), { recursive: true });
+    await fs.mkdir(path.join(dir, 'tspec'), { recursive: true });
     return dir;
   };
 
   it('is kept in the global data folder', () => {
-    expect(knownProjectsPath()).toBe(path.join(box, 'data', 'openspec', 'projects.json'));
+    expect(knownProjectsPath()).toBe(path.join(box, 'data', 'tspec', 'projects.json'));
   });
 
   it('records a project once, however it is named', async () => {
@@ -116,7 +116,7 @@ describe('the list of projects that use OpenSpec', () => {
   it('does not take a file named openspec for a project', async () => {
     const dir = path.join(box, 'tool');
     await fs.mkdir(dir);
-    await fs.writeFile(path.join(dir, 'openspec'), 'a binary, say');
+    await fs.writeFile(path.join(dir, 'tspec'), 'a binary, say');
     rememberProject(dir);
 
     expect(existsSync(knownProjectsPath())).toBe(false);
@@ -173,7 +173,7 @@ describe('local project history', { timeout: 60_000 }, () => {
     return dir;
   };
   const cli = (cwd: string, ...args: string[]) => runCLI(args, { cwd, env, timeoutMs: 60000 });
-  const listFile = () => path.join(home, '.local', 'share', 'openspec', 'projects.json');
+  const listFile = () => path.join(home, '.local', 'share', 'tspec', 'projects.json');
   const listed = (): string[] => (existsSync(listFile()) ? JSON.parse(readFileSync(listFile(), 'utf8')).projects : []);
   const NOTE = 'still has its own OpenSpec skills';
 
@@ -205,7 +205,7 @@ describe('local project history', { timeout: 60_000 }, () => {
 
   it('keeps init and update working when the list cannot be written', async () => {
     await fs.mkdir(path.join(home, '.local', 'share'), { recursive: true });
-    await fs.writeFile(path.join(home, '.local', 'share', 'openspec'), 'in the way');
+    await fs.writeFile(path.join(home, '.local', 'share', 'tspec'), 'in the way');
     const dir = await project('app');
 
     const init = await cli(dir, 'init', '--scope', 'project', '--tools', 'claude');
@@ -213,6 +213,6 @@ describe('local project history', { timeout: 60_000 }, () => {
 
     expect(init.exitCode).toBe(0);
     expect(update.exitCode).toBe(0);
-    expect(existsSync(path.join(dir, '.agents', 'skills', 'openspec-propose', 'SKILL.md'))).toBe(true);
+    expect(existsSync(path.join(dir, '.agents', 'skills', 'tspec', 'SKILL.md'))).toBe(true);
   });
 });

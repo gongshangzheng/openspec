@@ -12,13 +12,13 @@ import { ensureCliBuilt, runCLI } from '../helpers/run-cli.js';
 import { createOpenSpecRoot, writeSpec } from '../helpers/openspec-fixtures.js';
 
 function createOrgRoot(rootDir: string): void {
-  fs.mkdirSync(path.join(rootDir, 'openspec', 'specs'), { recursive: true });
-  fs.mkdirSync(path.join(rootDir, 'openspec', 'changes', 'archive'), { recursive: true });
-  fs.writeFileSync(path.join(rootDir, 'openspec', 'config.yaml'), 'schema: spec-driven-org\n');
+  fs.mkdirSync(path.join(rootDir, 'tspec', 'specs'), { recursive: true });
+  fs.mkdirSync(path.join(rootDir, 'tspec', 'changes', 'archive'), { recursive: true });
+  fs.writeFileSync(path.join(rootDir, 'tspec', 'config.yaml'), 'schema: spec-driven-org\n');
 }
 
 function writeOrgSpec(rootDir: string, specId: string, body: string): void {
-  const specDir = path.join(rootDir, 'openspec', 'specs', specId);
+  const specDir = path.join(rootDir, 'tspec', 'specs', specId);
   fs.mkdirSync(specDir, { recursive: true });
   fs.writeFileSync(path.join(specDir, 'spec.org'), body);
 }
@@ -132,7 +132,7 @@ describe('Org references, tspec view, and completion discovery', () => {
     const planningStore = path.join(tempDir, 'org-planning');
     createOrgRoot(planningStore);
     fs.writeFileSync(
-      path.join(planningStore, 'openspec', 'config.yaml'),
+      path.join(planningStore, 'tspec', 'config.yaml'),
       'schema: spec-driven-org\nreferences:\n  - org-standards\n  - md-standards\n'
     );
     await registerStore({ id: 'org-planning', localPath: planningStore, globalDataDir });

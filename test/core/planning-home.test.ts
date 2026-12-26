@@ -24,7 +24,7 @@ describe('planning home paths', () => {
     const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-planning-home-'));
     tempDirs.push(tempDir);
     const repoRoot = path.join(tempDir, 'foreign-tool-repo');
-    const changesDir = path.join(repoRoot, 'openspec', 'changes');
+    const changesDir = path.join(repoRoot, 'tspec', 'changes');
 
     fs.mkdirSync(changesDir, { recursive: true });
     fs.writeFileSync(
