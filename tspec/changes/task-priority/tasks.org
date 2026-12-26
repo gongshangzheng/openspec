@@ -3,7 +3,7 @@
 #+TSPEC_TASK_MODEL: workflow-v1
 #+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
 
-* DOING 叶级优先级
+* DONE 叶级优先级
 :PROPERTIES:
 :ID: 06581117-4290-4893-ac89-38dda02876ed
 :HANDLE: leaf-priority
@@ -100,7 +100,7 @@ Independently verified on 6e43452c (including b8850444) by priority-verifier. Re
 :RECORDER: priority-verifier
 :END:
 Accepted by priority-verifier after independent verification.
-** VERIFY 创建与编辑优先级及 JSON 暴露
+** DONE 创建与编辑优先级及 JSON 暴露
 :PROPERTIES:
 :ID: 611f82f6-0483-414b-88c4-3d97e80b3fb3
 :HANDLE: priority-editing
@@ -127,6 +127,25 @@ Accepted by priority-verifier after independent verification.
 :RECORDED_AT: 2026-12-26T15:40:39.247Z
 :END:
 Verified existing src/core/org-task-editor.ts, src/commands/task.ts, and src/cli/commands/task.ts implementations cover --priority create/edit/clear, omitted value preservation and previewHash participation, parent-task rejection during preview without writing, split non-inheritance with --priority guidance, and --dispatch JSON exposure on task show/tree (note: task list is removed on this branch and task show/tree expose priority under --dispatch; task next --runnable/--waves expose priority directly). Added unmocked test in test/core/org-task-editor.test.ts covering leaf move preservation and rejection of creating a child under a prioritized leaf, plus unmocked CLI e2e suite test/cli-e2e/task-priority-editing.test.ts. Verified: pnpm run build, pnpm exec tsc --noEmit, pnpm exec eslint src/core/org-task-editor.ts src/commands/task.ts, 13 priority-related vitest suites (312/312 passing after test fix; 77/77 in org-task-editor.test.ts), and node bin/tspec.js change validate --all --strict (32/32).
+**** [PASS] 2026-12-26T15:42:45.470Z Independent verification by priority-verifier-2 on 80bf3742 (b29e97c7)
+:PROPERTIES:
+:ID: 06e933c4-b373-4c80-b26d-8b1b66c3aaa7
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: 722964967c74c209f8c1e5b9a805f6d10d216ecd8856773613a589f851372a79
+:RECORDED_AT: 2026-12-26T15:42:45.470Z
+:END:
+Independently verified by priority-verifier-2 on HEAD 80bf3742 (including a4de228e and b29e97c7). Reviewed test/core/org-task-editor.test.ts (new unmocked test preserving :PRIORITY: on leaf move and rejecting child creation under a prioritized leaf without mutating disk) and test/cli-e2e/task-priority-editing.test.ts (unmocked CLI e2e covering create --priority high, invalid create rejection, tree/show --dispatch JSON exposure and parent/undeclared omission, parent edit preview rejection without writing, omitted value preservation and previewHash participation, edit --priority "" removal, and split non-inheritance with --priority guidance). Cross-checked src/core/org-task-editor.ts and src/commands/task.ts (task list is removed on this branch; task show/tree expose priority under --dispatch). Checks passed: pnpm run build, pnpm exec tsc --noEmit, vitest test/core/org-task-editor.test.ts (77/77) and test/cli-e2e/task-priority-editing.test.ts (1/1), and node bin/tspec.js change validate --all --strict (32/32).
+**** [PASS] 2026-12-26T15:42:46.687Z Accepted by priority-verifier-2
+:PROPERTIES:
+:ID: 74a903fb-8cd2-49df-863c-3985b9d5c72c
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: 722964967c74c209f8c1e5b9a805f6d10d216ecd8856773613a589f851372a79
+:RECORDED_AT: 2026-12-26T15:42:46.687Z
+:RECORDER: priority-verifier-2
+:END:
+Accepted by priority-verifier-2 after independent verification.
 * DONE 变更级优先级
 :PROPERTIES:
 :ID: d839ba25-8be5-4c6f-b03d-021d8d77b0ab
@@ -270,7 +289,7 @@ Independently verified on 6e43452c (including b8850444) by priority-verifier. Re
 :RECORDER: priority-verifier
 :END:
 Accepted by priority-verifier after independent verification.
-* DOING 文档与 schema 指令
+* DONE 文档与 schema 指令
 :PROPERTIES:
 :ID: fd48bc9b-cc45-4f58-bce8-5773c4aecb57
 :HANDLE: priority-docs
@@ -321,7 +340,7 @@ Independently verified by verify-auditor on HEAD 07d3f64a: cited commits 03d6565
 :RECORDER: verify-auditor
 :END:
 Accepted by verify-auditor after independent verification.
-** VERIFY CLI 与 agent 契约文档
+** DONE CLI 与 agent 契约文档
 :PROPERTIES:
 :ID: 861f4ef3-de86-4d62-b5fc-f16124ee2318
 :HANDLE: priority-contract-docs
@@ -366,6 +385,25 @@ On 6e43452c (b8850444), docs-lab/reference/cli.md:1688 documents a nonexistent c
 :RECORDED_AT: 2026-12-26T15:40:37.519Z
 :END:
 Updated docs-lab/reference/cli.md:1688 from task change validate to tspec change validate, and updated docs-lab/reference/configuration/change-metadata.md lines 1, 7, and 72 (all three remaining occurrences in the file) from .openspec.yaml to .tspec.yaml. Verified via node bin/tspec.js change validate --all --strict (32 passed, 0 failed), pnpm run build, and pnpm exec tsc --noEmit. All other priority contract claims (including minimum CLI version 0.1.0 and untested older-version note) match the implementation.
+**** [PASS] 2026-12-26T15:42:33.289Z Independent verification by priority-verifier-2 on 80bf3742 (b29e97c7)
+:PROPERTIES:
+:ID: 12b422eb-10c6-402f-bd07-e1dc159b583b
+:SLUG: record-4
+:RESULT: pass
+:CRITERIA_SHA256: abc0a13b6e78657d5f0bc70e0961651fa5f307d1d14d02108d072a3ca5920491
+:RECORDED_AT: 2026-12-26T15:42:33.289Z
+:END:
+Independently verified by priority-verifier-2 on HEAD 80bf3742 (including a4de228e and b29e97c7). Reviewed docs-lab/reference/cli.md:1688 (task change validate typo fixed to tspec change validate), docs-lab/reference/cli.md:652,1606,1621, and docs-lab/reference/configuration/change-metadata.md (lines 1, 7, 72 updated to .tspec.yaml; 0 remaining .openspec.yaml matches). Verified canonical docs-lab paths satisfy the leaf because docs/cli.md, docs/agent-contract.md, and docs/commands.md do not exist, and minimum CLI version 0.1.0 matches package.json with the untested older-version caveat. Checks passed: pnpm run build, pnpm exec tsc --noEmit, vitest test/core/org-task-editor.test.ts (77/77) and test/cli-e2e/task-priority-editing.test.ts (1/1), and node bin/tspec.js change validate --all --strict (32/32).
+**** [PASS] 2026-12-26T15:42:44.081Z Accepted by priority-verifier-2
+:PROPERTIES:
+:ID: 2665da33-91d1-4da3-83bc-cc72fdfb8c4f
+:SLUG: record-5
+:RESULT: pass
+:CRITERIA_SHA256: abc0a13b6e78657d5f0bc70e0961651fa5f307d1d14d02108d072a3ca5920491
+:RECORDED_AT: 2026-12-26T15:42:44.081Z
+:RECORDER: priority-verifier-2
+:END:
+Accepted by priority-verifier-2 after independent verification.
 * TODO 独立验证优先级变更
 :PROPERTIES:
 :ID: 0098d8f1-2d26-475c-844e-d7770ec2aed9
