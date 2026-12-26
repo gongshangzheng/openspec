@@ -192,11 +192,12 @@ Accepted by tree-verifier after independent verification.
 :END:
 Based on main (cdd09a2e, after 10a17eac). Cross-change read-only task next grouping was already landed in src/commands/task-next-groups.ts and src/commands/task-next-candidates.ts (6ac3cace); audited against entry-18 and entry-19 and fixed missing --change <name> repair hints in src/cli/index.ts (missingChangeFix for missingMandatoryOptionValue on required --change <id>, in both text stderr and JSON fix, preserving -- separator). Expanded unmocked CLI tests in test/commands/task-next-cli.test.ts with real 36-char UUIDs, duplicate/reversed --change order, empty/malformed --change rejection, hidden Change/task exclusion, SHA-256 recursive no-side-effect verification, and sole-active-Change refusal with --change <name> repair hint for task tree, task list, task show, and task start. Verified: pnpm run build (passed), pnpm exec tsc --noEmit (passed), focused eslint on src/cli/index.ts, src/commands/task-next-groups.ts, and src/commands/task-next-candidates.ts (passed), vitest (7 files, 40/40 tests passed), and node bin/tspec.js change validate --all --strict --no-cache (32/32 passed).
 
-* TODO 保留任务图内部只读数据接口
+* VERIFY 保留任务图内部只读数据接口
 :PROPERTIES:
 :ID: 315058ed-2188-4a88-b2ab-56a16e56e439
 :HANDLE: internal-graph-data-interface
 :DEPENDS_ON: 4d26b021-d1a0-4c35-9dc1-f1b536edff25
+:DRIVER: orca
 :END:
 在 ~src/core/org-task-graph.ts~ 与 ~src/core/org-task-graph-store.ts~ 固定只读图投影导出供 ~torcho-viewer~ 与 ~torcho-core~ 准入调度消费，并让顶层 ~src/commands/graph.ts~ 继续通过同一接口取图；确认任务 CLI 不再暴露图渲染选项。
 ** Criteria
@@ -207,6 +208,16 @@ Based on main (cdd09a2e, after 10a17eac). Cross-change read-only task next group
 :VERIFIER: intelligence
 :END:
 内部只读接口返回含完整 ~:ID:~、状态、父子关系与依赖关系的节点、边、摘要与诊断，调用后 ~tasks.org~ 与仓库内无新增文件；~tspec task graph~ 非零退出，顶层 ~tspec graph~ 仍能从同一接口取到相同图数据。验证场景：~Scenario: 内部接口返回完整图数据~、~Scenario: task graph CLI 移除后内部接口仍支撑渲染~。
+** Evidences
+*** [PASS] 2026-12-26T15:59:20.993Z Pinned internal read-only task graph exports, deduplicated graph command load, and added unmocked contract tests
+:PROPERTIES:
+:ID: c93d4be6-4ec9-45ff-9e16-318ea22aa3e7
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 6e6ad8195ff8a813db62ab4968d88b36b2900639be6fb8fdad6c4781fc9f41b1
+:RECORDED_AT: 2026-12-26T15:59:20.993Z
+:END:
+Implemented leaf 315058ed (internal-graph-data-interface) on branch gongshangzheng/sync-from-main-10a17eac (HEAD 3d335711). Re-exported ORG_TASK_GRAPH_FORMAT_VERSION and contract types from src/core/org-task-graph.ts (fixing missing formatVersion export for bundled graph module consumers), removed the duplicate loadProjectedOrgTaskGraph/computeOrgTaskGraphLayout pass in src/commands/graph.ts by reusing initialSnapshot, and replaced the unchecked Missing cast in src/core/org-task-graph-serve.ts with an explicit loaded.missing check returning 404. Confirmed zero legacy compatibility, zero fallbacks, zero mocks, and that src/cli/commands/task.ts and src/commands/task.ts expose no graph subcommand or --format/--output/--max-nodes/--include-evidence-body options. Fixed ignored env argument bug in test/commands/org-task-graph.test.ts and added unmocked tests in test/commands/org-task-graph.test.ts (18/18) and test/commands/graph.test.ts (11/11) covering pinned exports, full-UUID readonly projection without repo or cache writes, ignored legacy task-graph.json, task --help and task graph rejection, and live /api/graph parity with loadProjectedOrgTaskGraph. Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, focused eslint on modified src/ files exit 0, node check confirming dist/core/org-task-graph.js exports ORG_TASK_GRAPH_FORMAT_VERSION=3, vitest (org-task-graph-store 8/8, core/org-task-graph 27/27, org-task-graph-changes 3/3, org-task-graph-serve passed, commands/org-task-graph 18/18, commands/graph 11/11, cli-e2e/task-tree-and-cli-slimming 18/18), and change validate --all --strict --no-cache (32/32 passed). Separate pre-existing observation outside leaf scope: bun scripts/binary/build.mjs --graph-only --no-package fails on Bun v1.3.11 with ENOENT because Bun.build ignores outfile without outdir (outputs ./org-task-graph.js instead). Blocked state transition: task remains TODO (not VERIFY) because upstream prerequisite 4d26b021-d1a0-4c35-9dc1-f1b536edff25 is still VERIFY (not DONE), so ~tspec task start~ refused with ~unsatisfied_dependency~; submit to VERIFY after 4d26b021 is accepted.
 
 * TODO 精简 spec show 并提供按能力查询的 spec diff
 :PROPERTIES:

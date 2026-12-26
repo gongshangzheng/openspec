@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { runCLI, cliProjectRoot } from '../helpers/run-cli.js';
 import { DEFAULT_GRAPH_PORT, isDesktopEnvironment, shouldOpenGraphBrowser } from '../../src/commands/graph.js';
+import { loadProjectedOrgTaskGraph } from '../../src/core/org-task-graph.js';
 
 describe('graph serve CLI', () => {
   let cwd: string;
@@ -325,6 +326,75 @@ describe('graph serve CLI', () => {
     } finally {
       await fs.rm(coreDir, { recursive: true, force: true });
     }
+  }, 30_000);
+
+  it('serves the same full-ID nodes, tree edges, and dependency edges as loadProjectedOrgTaskGraph while task graph stays removed', async () => {
+    const changeDir = path.join(cwd, 'tspec', 'changes', 'graph-demo');
+    const sourcePath = path.join(changeDir, 'tasks.org');
+    const parentUuid = '11111111-1111-4111-8111-111111111111';
+    const childUuid = '22222222-2222-4222-8222-222222222222';
+    const depUuid = '33333333-3333-4333-8333-333333333333';
+    const rawTasks = [
+      '#+TSPEC_TASK_MODEL: workflow-v1',
+      '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED',
+      '* TODO Root Scope',
+      ':PROPERTIES:',
+      `:ID: ${parentUuid}`,
+      ':HANDLE: root-scope',
+      ':END:',
+      '** TODO First Leaf',
+      ':PROPERTIES:',
+      `:ID: ${childUuid}`,
+      ':HANDLE: first-leaf',
+      ':END:',
+      '** TODO Second Leaf',
+      ':PROPERTIES:',
+      `:ID: ${depUuid}`,
+      ':HANDLE: second-leaf',
+      `:DEPENDS_ON: ${childUuid}`,
+      ':END:',
+      '',
+    ].join('\n');
+    await fs.writeFile(sourcePath, rawTasks, 'utf8');
+    const beforeBytes = await fs.readFile(sourcePath);
+
+    const removed = await runCLI(['task', 'graph', '--change', 'graph-demo', '--json'], { cwd });
+    expect(removed.exitCode).toBe(1);
+    expect(JSON.parse(removed.stdout).status[0]?.code).toBe('unknown_command');
+
+    const loaded = await loadProjectedOrgTaskGraph({ changeDir, sourcePath, mode: 'readonly' });
+    expect(loaded.missing).toBe(false);
+    if (loaded.missing) return;
+
+    const port = await freePort();
+    const child = startGraph(['graph', 'graph-demo', '--port', String(port), '--no-open']);
+    const output = collect(child);
+    try {
+      await waitFor(child, () => output.stderr.includes('mode: wave-demo'));
+      const apiPayload = await (
+        await fetch(`http://127.0.0.1:${port}/api/graph?change=graph-demo`)
+      ).json() as {
+        graph: {
+          nodes: Array<{ id: string; state: string }>;
+          treeEdges: Array<{ parentId: string; childId: string; kind: 'parent_child' }>;
+          edges: Array<{ fromTaskId: string; toTaskId: string; kind: 'depends_on' }>;
+        };
+      };
+      expect(apiPayload.graph.nodes.map((node) => node.id)).toEqual(
+        loaded.graph.nodes.map((node) => node.id)
+      );
+      expect(apiPayload.graph.treeEdges).toEqual(
+        loaded.graph.ownership.map(({ parentId, childId }) => ({ parentId, childId, kind: 'parent_child' }))
+      );
+      expect(apiPayload.graph.edges).toEqual(
+        loaded.graph.edges.map(({ fromTaskId, toTaskId }) => ({ fromTaskId, toTaskId, kind: 'depends_on' }))
+      );
+    } finally {
+      await stopChildForCleanup(child);
+    }
+    expect(Buffer.compare(await fs.readFile(sourcePath), beforeBytes)).toBe(0);
+    await expect(fs.stat(path.join(changeDir, 'task-graph.json'))).rejects.toMatchObject({ code: 'ENOENT' });
+    await bindAgain(port);
   }, 30_000);
 
   it('starts in app failure mode without touching PATH and without falling back', async () => {

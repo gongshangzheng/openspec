@@ -109,7 +109,16 @@ export async function graphCommand(options: GraphCommandOptions = {}): Promise<v
   if (initialChange && !changes.includes(initialChange)) {
     throw new Error(`Change '${initialChange}' not found in ${root.changesDir}.`);
   }
+  const depth = options.depth !== undefined ? parseGraphDepth(options.depth) : undefined;
+  const maxNodes = parseGraphMaxNodes(options.maxNodes);
   const selectedName = initialChange;
+  let initialSnapshot:
+    | {
+        sourcePath: string;
+        loaded: Exclude<Awaited<ReturnType<typeof loadProjectedOrgTaskGraph>>, { missing: true }>;
+        layout: ReturnType<typeof computeOrgTaskGraphLayout>;
+      }
+    | undefined;
   if (selectedName) {
     const changeDir = path.join(root.changesDir, selectedName);
     const schemaName = resolveSchemaForChange(changeDir, undefined, root.path);
@@ -120,12 +129,12 @@ export async function graphCommand(options: GraphCommandOptions = {}): Promise<v
     const loaded = await loadProjectedOrgTaskGraph({ changeDir, sourcePath, mode: 'readonly' });
     if (loaded.missing) throw new Error(`Missing Org tasks file: ${sourcePath}`);
     const layout = computeOrgTaskGraphLayout(loaded.graph, {
-      ...(options.depth !== undefined ? { depth: parseGraphDepth(options.depth) } : {}),
+      ...(depth !== undefined ? { depth } : {}),
     });
-    const maxNodes = parseGraphMaxNodes(options.maxNodes);
     if (layout.nodes.length > maxNodes) {
       throw new Error(`Cannot serve ${layout.nodes.length} visible nodes; the limit is ${maxNodes}. Refusing to truncate silently; use --depth to collapse descendants or raise --max-nodes.`);
     }
+    initialSnapshot = { sourcePath, loaded, layout };
   }
   let server;
   try {
@@ -133,8 +142,8 @@ export async function graphCommand(options: GraphCommandOptions = {}): Promise<v
       planningRoot: root.path,
       changeNames: changes,
       port,
-      ...(options.depth !== undefined ? { depth: parseGraphDepth(options.depth) } : {}),
-      maxNodes: parseGraphMaxNodes(options.maxNodes),
+      ...(depth !== undefined ? { depth } : {}),
+      maxNodes,
       ...(initialChange !== undefined ? { initialChange } : {}),
       ...resolveWikiServerStartup({ ...(options.torchoCore !== undefined ? { torchoCore: options.torchoCore } : {}) }),
     });
@@ -150,22 +159,8 @@ export async function graphCommand(options: GraphCommandOptions = {}): Promise<v
   const changeLabel = initialChange ?? 'change selector';
   console.error(`serving ${url} · ${changeLabel} · read-only · Ctrl+C to stop`);
   let summary: string;
-  if (selectedName) {
-    const changeDir = path.join(root.changesDir, selectedName);
-    const schemaName = resolveSchemaForChange(changeDir, undefined, root.path);
-    const schema = resolveSchema(schemaName, root.path);
-    const taskArtifact = schema.artifacts.find((artifact) => artifact.id === 'tasks');
-    if (!taskArtifact) throw new Error(`Change '${selectedName}' has no task manifest artifact.`);
-    const sourcePath = resolveArtifactOutputPath(changeDir, taskArtifact.generates);
-    const loaded = await loadProjectedOrgTaskGraph({ changeDir, sourcePath, mode: 'readonly' });
-    if (loaded.missing) throw new Error(`Missing Org tasks file: ${sourcePath}`);
-    const layout = computeOrgTaskGraphLayout(loaded.graph, {
-      ...(options.depth !== undefined ? { depth: parseGraphDepth(options.depth) } : {}),
-    });
-    const maxNodes = parseGraphMaxNodes(options.maxNodes);
-    if (layout.nodes.length > maxNodes) {
-      throw new Error(`Cannot serve ${layout.nodes.length} visible nodes; the limit is ${maxNodes}. Refusing to truncate silently; use --depth to collapse descendants or raise --max-nodes.`);
-    }
+  if (initialSnapshot) {
+    const { sourcePath, loaded, layout } = initialSnapshot;
     const graphById = new Map(loaded.graph.nodes.map((node) => [node.id, node]));
     const timeline = buildOrgTaskGraphTimeline({
       nodes: layout.nodes.map((item) => {
