@@ -56,7 +56,7 @@ Independently verified commit bb022df5 (merge 258f4944) against both Criteria (e
 :RECORDER: criterion-verifier
 :END:
 Accepted by criterion-verifier after independent verification.
-* VERIFY 接入脚本三态与执行错误
+* DONE 接入脚本三态与执行错误
 :PROPERTIES:
 :ID: d2d21447-f540-4bdf-9555-9f00dd134ec3
 :HANDLE: script-three-state-execution-errors
@@ -82,6 +82,27 @@ Accepted by criterion-verifier after independent verification.
 :RECORDED_AT: 2026-12-26T15:51:34.785Z
 :END:
 Implemented leaf script-three-state-execution-errors (d2d21447) rebased onto main 7c5159b1 in src/core/parsers/org-task-criterion.ts (exported parseStrictJsonObject reusing DuplicateKeyJsonParser) and src/core/org-task-criterion-script.ts (resolveCriterionScriptPath with shell-metachar rejection, lstat/O_NOFOLLOW/realpath containment and SHA-256 pinning; executeCriterionScript with fail-closed authorized/isolated boundary, fixed worktree cwd, zero args, minimal allowlisted env, exact EOF/UTF-8 JSON stdin protocol, timeout, output-byte limit, and non-zero/signal/invalid-output execution_error handling; parseCriterionScriptOutput rejecting duplicate keys, extra task/signing fields, unknown verdict, and empty evidence while preserving stderr as diagnostic log; summarizeCriterionSettlement enforcing fail-over-error priority, execution-error blocking without dispatch, empty-criteria refusal, review+intelligence merge excluding pass, and unknown/duplicate/wrong-kind guards; settleTaskCriterionScripts saving Task-level Evidence via appendOrgTaskEvidence without verdict/CRITERIA_ID drawer fields). Added unmocked unit/integration tests in test/core/org-task-criterion-script.test.ts (10/10 passed) covering all 10 Scenarios in d700fa56 plus spoofed/self-signing rejection. Verified pnpm run build (passed), pnpm exec tsc --noEmit (passed), focused eslint on src/core/parsers/org-task-criterion.ts and src/core/org-task-criterion-script.ts (passed), vitest suites org-task-criterion-script (10/10), org-task-criterion, task-criterion-material, org-task-verify-state, org-task-acceptance, org-tasks, org-tasks-verify (74/74 total passed), and node bin/tspec.js change validate --all --strict --no-cache (32/32 passed).
+*** [PASS] 2026-12-26T15:53:40.375Z Independent verification passed for b20b5180 (b8095ad4 + 6cbde985)
+:PROPERTIES:
+:ID: a5166ae7-94e0-42e7-92db-3f0ab4aecb14
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: 7bdc80019e6688de89db3ac93f7a95c4e2bdab27b669ebe8c2cc99100f4a3cf6
+:RECORDED_AT: 2026-12-26T15:53:40.375Z
+:STAGE: independent
+:RECORDER: script-verifier
+:END:
+Independently verified HEAD b20b5180 (feat b8095ad4, submit 6cbde985) covering src/core/org-task-criterion-script.ts, src/core/parsers/org-task-criterion.ts, and test/core/org-task-criterion-script.test.ts against Criterion entry-3 (all 10 Scenarios: Scripts/ safe resolution, trust boundary refusal, fixed worktree root and stdin EOF/UTF-8 JSON protocol, missing required key execution error, stderr-only diagnostics preserving verdict, three-state verdict settlement per Criterion, invalid output/timeout/overflow/spoofed task or signing field rejection, effective fail priority without dispatch, execution error blocking in VERIFY without dispatch, and empty Criteria refusal). Zero legacy fallbacks and zero mocks in test/core/org-task-criterion-script.test.ts (real Python/shell scripts in temp dirs). All checks passed: pnpm run build (pass, pre-existing instruction-budget warnings), pnpm exec tsc --noEmit (pass), focused eslint on both src/ files (pass), vitest on test/core/org-task-criterion-script.test.ts and test/core/parsers/org-task-criterion.test.ts (2 files, 18/18 passed), and node bin/tspec.js change validate --all --strict --no-cache (32/32 passed). Non-blocking notes: resolveCriterionScriptPath strips OrgTaskCriterionParseError prefix via regex instead of reading error.detail; timeout kills direct child PID rather than process group.
+*** [PASS] 2026-12-26T15:53:45.323Z Accepted by script-verifier
+:PROPERTIES:
+:ID: 3cff4ad0-78e0-402a-b5a7-e1f9a2150fa0
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: 7bdc80019e6688de89db3ac93f7a95c4e2bdab27b669ebe8c2cc99100f4a3cf6
+:RECORDED_AT: 2026-12-26T15:53:45.323Z
+:RECORDER: script-verifier
+:END:
+Accepted by script-verifier after independent verification.
 * TODO 处理失效与 Research 边界
 :PROPERTIES:
 :ID: 5493d10d-7b6c-4170-abbd-30ab8befb27e
