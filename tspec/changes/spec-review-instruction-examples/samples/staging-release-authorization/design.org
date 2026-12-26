@@ -6,7 +6,7 @@
 
 * Architecture & Module Breakdown
 
-- 发布请求服务读取当前授权结论并进入发布 FSM。
+- 发布请求服务读取当前授权结论并进入发布 FSM（见 ~fsms/release-authorization.mmd~）。
 - 授权查询由 ~torcho-core~ 按主体、动作、资源和范围裁决。
 - Criterion 和 Evidence 保存验证材料；脚本结果或报告链接不产生授权。
 
