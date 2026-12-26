@@ -119,7 +119,7 @@ Independent verification by closure-verifier at e47487ef (includes 38a4e119). Re
 :RECORDER: closure-verifier
 :END:
 Accepted by closure-verifier after independent verification.
-* VERIFY 跨 Change 合并视图与并发归档重验
+* DONE 跨 Change 合并视图与并发归档重验
 :PROPERTIES:
 :ID: a23c420e-badb-40bc-821c-15983d1d94dc
 :HANDLE: cross-change-merge-archive-revalidation
@@ -139,6 +139,25 @@ Accepted by closure-verifier after independent verification.
 :RECORDED_AT: 2026-12-26T14:08:40.632Z
 :END:
 On commit f1a701cc (based on 344f1b51), src/core/research/research-publication.ts adds diffResearchBaselines and baseline_diff reporting on baseline_changed, re-captures and verifies the global baseline hash inside publishResearchGeneration immediately before atomic manifest replacement, exports listActivePublicationFiles(root, prefix?) across specs/fsms/research (listActiveResearchFiles delegates to it), rejects existing journal collisions and changes/archive/ move sources, hardens readLockOwner (non-empty token/hostname, positive integer pid, ISO createdAt) and re-reads lock ownership directly after lock_busy, wraps YAML parse errors in readManifestIfPresent/readJournal as manifest_invalid/journal_invalid, includes revalidation diagnostic details in archive_revalidation_failed, and updates recoverPublicationUnderLock to verify active generation file hashes and clean up orphaned staged generations (failing closed on invalid or mismatched journals) without touching non-journal or committed files. Unmocked tests in test/core/research/research-publication.test.ts (28/28) cover local-to-global references, independent append-only events referencing global entities, duplicate UUID conflicts, concurrent archive/sync lock serialization, out-of-band edit baseline diffs and pre-commit abort, real atomic manifest replacement-before failure (chmod 0o555), replacement-after move conflict recovery, orphaned staged cleanup (with and without active manifest), corrupt journal/manifest/lock fail-closed checks, invalid PIDs, archived CONC refutation immutability, and unified specs/fsms/research generation readers. Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, eslint src/core/research/research-publication.ts exit 0, vitest run test/core/research/ (15/15 files, 225/225 tests), vitest run test/commands/research-diagnostics.test.ts test/commands/research-query.test.ts test/commands/research-change-workflow.test.ts (3/3 files, 26/26 tests), and node bin/tspec.js change validate --all --strict (32/32). Open note: live CLI readers (spec, fsm, research, validate, archive, sync) remain untouched because design.org keeps tspec/publication/current.yaml as a candidate path and prohibits dual direct/manifest fallback before coordinated reader cutover.
+*** [PASS] 2026-12-26T14:10:42.166Z Independent verifier (pub-verifier) pass on ac37864b (includes f1a701cc)
+:PROPERTIES:
+:ID: a9a51583-b1d8-47a2-8a75-ed2c5b57da99
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: 4320ec3ff73beed88f2f777527ed96bfa9f211f397ecedb66aa49139c605ee11
+:RECORDED_AT: 2026-12-26T14:10:42.166Z
+:END:
+Independent verification by pub-verifier at ac37864b (includes f1a701cc). Reviewed src/core/research/research-publication.ts and test/core/research/research-publication.test.ts against every Criterion of leaf a23c420e and specs/reasoning-record-model/spec.org (跨 Change 合并与锁内基线重验 and 统一代际原子发布). Verified: diffResearchBaselines and baseline_diff reporting plus pre-commit baseline re-capture inside publishResearchGeneration before atomic manifest replacement (aborting with committed=false and cleaning staging/journal on mismatch); unified listActivePublicationFiles(root, prefix?) across research/specs/fsms with single-snapshot hash+byte verification (listActiveResearchFiles delegates); strict readLockOwner validation (non-empty token/hostname, positive integer pid, ISO createdAt) with no error.owner fallback (file-state.ts readLockMetadata is looser); YAML parse error wrapping as manifest_invalid and journal_invalid; existing-journal collision guard and changes/archive/ self-archive move guard; archive_revalidation_failed includes diagnostic code and message; recoverPublicationUnderLock verifies active generation file hashes and cleanupStagedJournalsUnderLock removes only staged journals matching filename==<gen>.yaml while leaving non-journal/committed files intact and failing closed on corrupt/mismatched journals. Non-blocking notes: (1) no direct test assertions for manifest_invalid YAML parse wrapping or archive_revalidation_failed message format; (2) validateMoves checks changes/archive/ with trailing slash, not bare changes/archive; (3) recoverPublicationUnderLock transitions journal status staged->committed before active file hash verification (manifest is already committed; still stops before moves/cleanup on generation_incomplete); (4) diffResearchBaselines uses a Map while hashPublicationBaseline hashes every entry (captureResearchBaseline emits unique paths); (5) ISO_TIMESTAMP_SCHEMA checks syntax only, not calendar bounds; (6) live CLI readers remain untouched per design.org pending coordinated cutover. Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, eslint src/core/research/research-publication.ts exit 0, vitest run test/core/research/ test/commands/research-diagnostics.test.ts test/commands/research-query.test.ts test/commands/research-change-workflow.test.ts (18/18 files, 251/251 tests), and node bin/tspec.js change validate --all --strict (32/32 passed).
+*** [PASS] 2026-12-26T14:10:48.035Z Accepted by pub-verifier
+:PROPERTIES:
+:ID: d46deb2f-486e-4ab7-8367-377b567b90f1
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: 4320ec3ff73beed88f2f777527ed96bfa9f211f397ecedb66aa49139c605ee11
+:RECORDED_AT: 2026-12-26T14:10:48.035Z
+:RECORDER: pub-verifier
+:END:
+Accepted by pub-verifier after independent verification.
 * DONE 推理记录只读查询与诊断输出
 :PROPERTIES:
 :ID: 2d4440ab-b3cc-4f70-a1e9-767a34a502d1
