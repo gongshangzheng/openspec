@@ -1,0 +1,72 @@
+#+TITLE: Spec Delta
+
+* Purpose
+~ci-targeted-verification~ 为指定提交提供可追溯的固定范围 Windows 验证，并保持该入口与完整 CI 门禁隔离。
+
+* ADDED Requirements
+** Requirement: 固定 Windows graph 定向目标
+系统 SHALL 提供固定目标 ~windows-graph~，在锁文件依赖安装和项目构建完成后，以一个组合执行运行全部指定 graph 测试。
+
+*** Scenario: 手动触发运行固定组合目标
+- *GIVEN* 开发者手动触发独立定向验证工作流
+- *WHEN* 依赖安装和构建成功完成
+- *THEN* 目标 ~windows-graph~ 使用以下命令执行以下测试清单
+- *AND* 目标不把任一测试拆成独立可选目标
+
+#+BEGIN_SRC text
+test/commands/graph.test.ts
+test/core/org-task-graph-changes.test.ts
+test/core/org-task-graph-svg-sample.test.ts
+#+END_SRC
+
+#+BEGIN_SRC sh
+pnpm exec vitest run test/commands/graph.test.ts test/core/org-task-graph-changes.test.ts test/core/org-task-graph-svg-sample.test.ts
+#+END_SRC
+
+*** Scenario: Windows 仓库相对测试路径保持固定
+- *GIVEN* 定向目标运行在 Windows runner
+- *WHEN* Vitest 解析固定测试清单中的仓库相对路径
+- *THEN* Windows 路径分隔符不改变执行的文件集合
+- *AND* 目标拒绝执行固定清单之外的测试路径
+
+** Requirement: 分阶段可追溯验证证据
+系统 SHALL 为每次 ~windows-graph~ 执行输出一份 job summary 和一份上传 artifact，两者都携带同一份结构化证据。artifact 保留期 SHALL 为 14 天。
+
+*** Scenario: 阶段结果和耗时可审计
+- *GIVEN* 一次定向执行结束
+- *WHEN* 读者打开该执行的 job summary 或下载 artifact
+- *THEN* 证据包含提交 SHA、workflow 标识、run id、run attempt、操作系统、~windows-graph~ 目标标识、精确测试清单和命令、缓存模式、依赖缓存命中观察值、总结果
+- *AND* 证据分别包含 ~queue/init~、依赖安装、构建和测试的开始时间、结束时间、毫秒耗时和结果
+- *AND* artifact 在 GitHub Actions 中保留 14 天
+
+*** Scenario: 阶段边界对应固定执行命令
+- *GIVEN* 目标保留完整准备流程
+- *WHEN* 证据助手记录阶段耗时
+- *THEN* 依赖安装对应 ~pnpm install --frozen-lockfile~
+- *AND* 构建对应 ~pnpm run build~
+- *AND* 测试对应固定 graph 测试命令
+
+** Requirement: 冷缓存与热缓存对照
+系统 SHALL 在同一次手动触发的定向执行中产生冷缓存和热缓存两类证据，并记录实际缓存命中观察值。
+
+*** Scenario: 两种缓存模式可比较
+- *GIVEN* 开发者触发一次定向验证
+- *WHEN* 冷缓存和热缓存执行面完成
+- *THEN* 每份证据声明 ~cold~ 或 ~warm~ 请求模式
+- *AND* 每份证据单独记录依赖缓存命中或未命中观察值
+- *AND* 两种模式的测试清单、准备命令和阶段定义保持相同
+
+** Constraint: 独立手动入口边界
+定向验证工作流 MUST 只由手动触发，并且 MUST 只执行固定准备命令和固定测试清单。
+
+*** Scenario: 定向入口与完整门禁隔离
+- *GIVEN* 完整 CI 定义了 PR、合并和发布门禁
+- *WHEN* 定向验证工作流运行
+- *THEN* 定向工作流只响应 ~workflow_dispatch~
+- *AND* 定向结果不满足完整 CI 门禁的验收语义
+
+*** Scenario: 受限输入与发布边界
+- *GIVEN* 调用者尝试通过 workflow input 提供命令、测试路径或发布请求
+- *WHEN* 工作流解析输入
+- *THEN* 工作流不把输入插入 shell、测试清单或发布流程
+- *AND* 工作流只执行固定的 graph 目标
