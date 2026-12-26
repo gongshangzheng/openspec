@@ -211,7 +211,7 @@ Independent verification by cross-next-verifier on HEAD 49706d9f (Merge commit 4
 :END:
 Accepted by cross-next-verifier after independent verification.
 
-* VERIFY 保留任务图内部只读数据接口
+* DONE 保留任务图内部只读数据接口
 :PROPERTIES:
 :ID: 315058ed-2188-4a88-b2ab-56a16e56e439
 :HANDLE: internal-graph-data-interface
@@ -237,6 +237,25 @@ Accepted by cross-next-verifier after independent verification.
 :RECORDED_AT: 2026-12-26T15:59:20.993Z
 :END:
 Implemented leaf 315058ed (internal-graph-data-interface) on branch gongshangzheng/sync-from-main-10a17eac (HEAD 3d335711). Re-exported ORG_TASK_GRAPH_FORMAT_VERSION and contract types from src/core/org-task-graph.ts (fixing missing formatVersion export for bundled graph module consumers), removed the duplicate loadProjectedOrgTaskGraph/computeOrgTaskGraphLayout pass in src/commands/graph.ts by reusing initialSnapshot, and replaced the unchecked Missing cast in src/core/org-task-graph-serve.ts with an explicit loaded.missing check returning 404. Confirmed zero legacy compatibility, zero fallbacks, zero mocks, and that src/cli/commands/task.ts and src/commands/task.ts expose no graph subcommand or --format/--output/--max-nodes/--include-evidence-body options. Fixed ignored env argument bug in test/commands/org-task-graph.test.ts and added unmocked tests in test/commands/org-task-graph.test.ts (18/18) and test/commands/graph.test.ts (11/11) covering pinned exports, full-UUID readonly projection without repo or cache writes, ignored legacy task-graph.json, task --help and task graph rejection, and live /api/graph parity with loadProjectedOrgTaskGraph. Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, focused eslint on modified src/ files exit 0, node check confirming dist/core/org-task-graph.js exports ORG_TASK_GRAPH_FORMAT_VERSION=3, vitest (org-task-graph-store 8/8, core/org-task-graph 27/27, org-task-graph-changes 3/3, org-task-graph-serve passed, commands/org-task-graph 18/18, commands/graph 11/11, cli-e2e/task-tree-and-cli-slimming 18/18), and change validate --all --strict --no-cache (32/32 passed). Separate pre-existing observation outside leaf scope: bun scripts/binary/build.mjs --graph-only --no-package fails on Bun v1.3.11 with ENOENT because Bun.build ignores outfile without outdir (outputs ./org-task-graph.js instead). Blocked state transition: task remains TODO (not VERIFY) because upstream prerequisite 4d26b021-d1a0-4c35-9dc1-f1b536edff25 is still VERIFY (not DONE), so ~tspec task start~ refused with ~unsatisfied_dependency~; submit to VERIFY after 4d26b021 is accepted.
+*** [PASS] 2026-12-26T16:03:23.293Z Independent verifier (graph-export-verifier) pass on f47401cf (7c24f47f + 3aea5fd4)
+:PROPERTIES:
+:ID: 2b6ea078-7494-4569-8e3c-570c7c148a23
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: 6e6ad8195ff8a813db62ab4968d88b36b2900639be6fb8fdad6c4781fc9f41b1
+:RECORDED_AT: 2026-12-26T16:03:23.293Z
+:END:
+Independent verification by graph-export-verifier on HEAD f47401cf (including 7c24f47f and 3aea5fd4). Reviewed src/core/org-task-graph.ts, src/commands/graph.ts, src/core/org-task-graph-serve.ts, test/commands/graph.test.ts, and test/commands/org-task-graph.test.ts against Criterion entry-6 and specs/task-graph/spec.org (Scenario: 内部接口返回完整图数据, Scenario: task graph CLI 移除后内部接口仍支撑渲染). Verified: ORG_TASK_GRAPH_FORMAT_VERSION (3) and contract types re-exported from src/core/org-task-graph.ts (confirmed in dist/core/org-task-graph.js); graphCommand parses depth/maxNodes once and reuses initialSnapshot without duplicating loadProjectedOrgTaskGraph/computeOrgTaskGraphLayout; org-task-graph-serve.ts replaces the unchecked cast with an explicit loaded.missing check returning 404; loadOrgTaskGraph defaults to readonly mode, reads tasks.org directly, ignores repo-local task-graph.json, and writes nothing to repo or cache; src/cli/commands/task.ts exposes no graph subcommand or rendering options (--format/--output/--max-nodes/--include-evidence-body); zero legacy fallbacks in 7c24f47f and zero vi.mock/vi.spyOn/monkeypatch/jest.mock mocks in the 3 test files. Non-blocking pre-existing observations outside 7c24f47f: src/commands/task.ts:2387 retains a task-graph.json warning string on the write/ready path, and src/core/org-task-graph-html.ts:100 types layout.edges as kind: depends_on. Executed checks: pnpm run build (exit 0), pnpm exec tsc --noEmit (exit 0), focused eslint on the 3 src/ files (exit 0), vitest on test/commands/graph.test.ts, test/commands/org-task-graph.test.ts, test/core/org-task-graph-store.test.ts (3/3 files, 37/37 tests passed), and node bin/tspec.js change validate --all --strict --no-cache (32/32 passed).
+*** [PASS] 2026-12-26T16:03:23.462Z Accepted by graph-export-verifier
+:PROPERTIES:
+:ID: 6ad3048f-4f3f-4d37-8a88-bac5ffdbc54c
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: 6e6ad8195ff8a813db62ab4968d88b36b2900639be6fb8fdad6c4781fc9f41b1
+:RECORDED_AT: 2026-12-26T16:03:23.462Z
+:RECORDER: graph-export-verifier
+:END:
+Accepted by graph-export-verifier after independent verification.
 
 * TODO 精简 spec show 并提供按能力查询的 spec diff
 :PROPERTIES:
