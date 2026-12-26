@@ -270,7 +270,7 @@ Independent verification by verify-cli-verifier on HEAD 50c6692e (merge of c585b
 :RECORDER: verify-cli-verifier
 :END:
 Accepted by verify-cli-verifier after independent verification.
-** VERIFY 补全单测与 CLI 端到端测试
+** DONE 补全单测与 CLI 端到端测试
 :PROPERTIES:
 :ID: a2ec22ad-79c3-46df-973a-c5baf2c10eb9
 :HANDLE: verify-state-test-coverage
@@ -297,7 +297,26 @@ Accepted by verify-cli-verifier after independent verification.
 :RECORDED_AT: 2026-12-26T16:55:53.070Z
 :END:
 Based on main (f69dc513), aligned with Option A (standalone CLI accept/reject --recorder retained until torcho-core freezes authenticated session credentials): added unmocked E2E test in test/cli-e2e/org-task-editing.test.ts using path.join, nested cwd, registered shared --store verify-store, and UTF-8 BOM+CRLF fixture covering retired ~tspec task done~ (unknown_command), early ~tspec task accept~ (task_not_verify with INDEPENDENT_ACCEPTANCE_REMINDER in JSON), ~tspec task submit~ (DOING->VERIFY with reminder and zero verdict written), --attempt (unknown_option) and self-verification (recorder_matches_driver) denied without changing bytes, ~tspec task reject~ (VERIFY->DOING invalidating prior pass, no reminder), re-submit and independent ~tspec task accept~ (DONE, no reminder, BOM+CRLF preserved, zero tasks.md created). Added direct unit test in test/core/org-task-evidence.test.ts covering validateOrgTaskAcceptanceDriver and validateOrgTaskAcceptanceRecorder for missing/blank :DRIVER:, missing/blank recorder, recorder_matches_driver, and valid independent recorder. Existing suites test/core/org-task-verify-state.test.ts and test/core/org-task-editor.test.ts already cover all state x event transitions, WAITING leaf/parent rejections, and VERIFY reopen/unstart/cancel/abort semantics with zero mocks. Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, vitest 4/4 files 103/103 tests passed (org-task-evidence 14/14, org-task-verify-state 8/8, org-task-editor 77/77, cli-e2e/org-task-editing 4/4), and ~tspec change validate --all --strict --no-cache~ (32/32 passed). Set :DRIVER: orca.
-** VERIFY 文档更新为新状态与命令面
+**** [PASS] 2026-12-26T16:57:50.411Z Independent verifier (verify-tests-final-verifier) pass on 5382711f
+:PROPERTIES:
+:ID: e9a9619a-aa9e-4116-9bed-4f7c723cb9f4
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: dace72a637922837c3147f3abd536e63a88766364b64dc708380d9c5346b9ae5
+:RECORDED_AT: 2026-12-26T16:57:50.411Z
+:END:
+Independent verification by verify-tests-final-verifier on HEAD 5382711f. Reviewed 5382711f (test/cli-e2e/org-task-editing.test.ts, test/core/org-task-evidence.test.ts, tspec/changes/task-verify-state/tasks.org) against Criterion entry-8 of a2ec22ad and Option A. Confirmed zero mocks across all 5 test files, full unmocked E2E submit/reject/accept journey using path.join, nested cwd, shared --store verify-store, and UTF-8 BOM+CRLF fixture (retired ~tspec task done~, early accept with reminder, submit emitting reminder without verdict, --attempt and self-verification denied without byte changes, reject invalidating prior pass, re-submit and independent accept preserving BOM+CRLF), plus direct unit tests for validateOrgTaskAcceptanceDriver and validateOrgTaskAcceptanceRecorder. Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, vitest 5/5 files 125/125 tests passed (task-tree-and-cli-slimming 22/22, org-task-editing 4/4, org-task-evidence 14/14, org-task-verify-state 8/8, org-task-editor 77/77), and ~tspec change validate --all --strict --no-cache~ (32 passed, 0 failed).
+**** [PASS] 2026-12-26T16:57:50.563Z Accepted by verify-tests-final-verifier
+:PROPERTIES:
+:ID: 7a6eb75e-0630-4d02-a0af-cacaafcde551
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: dace72a637922837c3147f3abd536e63a88766364b64dc708380d9c5346b9ae5
+:RECORDED_AT: 2026-12-26T16:57:50.563Z
+:RECORDER: verify-tests-final-verifier
+:END:
+Accepted by verify-tests-final-verifier after independent verification.
+** DONE 文档更新为新状态与命令面
 :PROPERTIES:
 :ID: 84a4725b-7aec-49d5-b69b-6ef46f1055ea
 :HANDLE: docs-verify-command-surface
@@ -324,6 +343,25 @@ Based on main (f69dc513), aligned with Option A (standalone CLI accept/reject --
 :RECORDED_AT: 2026-12-26T16:55:49.617Z
 :END:
 Updated ~docs-lab/reference/cli.md~ (the sole live CLI reference; legacy ~docs/cli.md~ was deleted in ~a85914d1~) with state flow ~TODO → DOING → VERIFY → DONE~ and rejection ~VERIFY → DOING~ (no auto-redispatch), added a dedicated ~### tspec task submit, accept, and reject~ section documenting all three commands and flags accurately under Option A (standalone CLI retains ~--recorder <id>~ until ~torcho-core~ authenticated session integration binds the recorder and adds ~--criterion <slug>~), stated ~task done~ and ~--attempt~ are removed, quoted ~INDEPENDENT_ACCEPTANCE_REMINDER~ verbatim, and described the ~tspec~ offline structural check vs ~torcho-core~ runtime principal enforcement boundary. Added doc-contract assertions in ~test/cli-e2e/task-tree-and-cli-slimming.test.ts~ importing ~INDEPENDENT_ACCEPTANCE_REMINDER~ from ~src/commands/task.ts~. No ~src/~ or ~skill-templates.ts~ edits required. Verified: ~pnpm run build~ (exit 0), ~pnpm exec tsc --noEmit~ (exit 0), vitest 4/4 files 36/36 tests passed (~task-tree-and-cli-slimming~, ~init-store-docs-claims~, ~org-task-acceptance~, ~org-emphasis~), and ~node bin/tspec.js change validate --all --strict --no-cache~ (32/32 passed).
+**** [PASS] 2026-12-26T16:57:50.112Z Independent verifier (verify-docs-final-verifier) pass on 5382711f (562151d4)
+:PROPERTIES:
+:ID: 06df623a-c69e-4641-abcf-785f340ee05c
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: 2576a892d6705b2cd9dccbeaf512e928e00456480cc55dbae3146367464195a0
+:RECORDED_AT: 2026-12-26T16:57:50.112Z
+:END:
+Independent verification by verify-docs-final-verifier on HEAD 5382711f (including 562151d4). Reviewed 562151d4 (docs-lab/reference/cli.md, test/cli-e2e/task-tree-and-cli-slimming.test.ts, tspec/changes/task-verify-state/tasks.org) against Criterion entry-9 of 84a4725b and Option A. Confirmed legacy docs/cli.md does not exist, docs-lab/reference/cli.md accurately documents ~tspec task submit~, ~tspec task accept~, ~tspec task reject~, ~TODO → DOING → VERIFY → DONE~ and ~VERIFY → DOING~ (no auto-redispatch), removal of task done and --attempt, Option A --recorder retention until ~torcho-core~ authenticated session integration, and verbatim INDEPENDENT_ACCEPTANCE_REMINDER. Verified zero mocks in test/cli-e2e/task-tree-and-cli-slimming.test.ts, pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, vitest 5/5 files 125/125 tests passed (task-tree-and-cli-slimming 22/22, org-task-editing 4/4, org-task-evidence 14/14, org-task-verify-state 8/8, org-task-editor 77/77), and ~tspec change validate --all --strict --no-cache~ (32 passed, 0 failed).
+**** [PASS] 2026-12-26T16:57:50.266Z Accepted by verify-docs-final-verifier
+:PROPERTIES:
+:ID: 7ae24f1f-f639-4453-9bc2-3643983921d2
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: 2576a892d6705b2cd9dccbeaf512e928e00456480cc55dbae3146367464195a0
+:RECORDED_AT: 2026-12-26T16:57:50.266Z
+:RECORDER: verify-docs-final-verifier
+:END:
+Accepted by verify-docs-final-verifier after independent verification.
 ** TODO 独立复跑并记录验收证据
 :PROPERTIES:
 :ID: cc82e9b5-3f4e-4ad1-9aff-2fc58582cf6d
