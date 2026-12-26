@@ -41,15 +41,26 @@ Independent verification by mantaray-verifier at 3e2d9de8 (includes ba0931da): p
 :RECORDER: mantaray-verifier
 :END:
 Accepted by mantaray-verifier after independent verification.
-* TODO HYP 与 EXP 独立状态机及转换命令
+* VERIFY HYP 与 EXP 独立状态机及转换命令
 :PROPERTIES:
 :ID: c8598a98-d880-4130-a009-09edea9d5a01
 :HANDLE: hyp-exp-state-machines
 :DEPENDS_ON: b9411c9f-8590-4b04-8caa-794402022d4a
+:DRIVER: orca
 :END:
 实现 HYP 与 EXP 独立状态机、唯一 STATE、迁移矩阵和 HYP researching -> open -> testing 调研 guard；校验至少一个有效 OBS/LEMMA/DEF/AXIOM FROM 依据与可追溯来源（DEF/AXIOM 可选 SOURCE、空来源不单独计入），拒绝空依据/悬空/自由文本，支持 researching/open 之间的失效回退，确认与反驳分别要求独立判断，禁止 EXP 直接改写 HYP。
 ** Criteria
 验证 ~HYP 与 EXP 独立状态机~、~HYP 生命周期与独立判断~、~EXP 生命周期与归档~、~推理实体定义~、~调研阶段与调研结果落盘~、~调研依据 guard 与补充~、~调研阶段迁移与历史兼容~、~Claim/Rule/Derivation/Context/Verification 边界~ 与 ~状态转换拒绝与异常观测边界~ 全部场景以及唯一权威 FSM 路径严格校验；确认 researching 不能直接 testing、open 可回 researching、无来源依据拒绝立论、可解析 SOURCE 可作为来源锚点、testing 后禁止改写、越权与 archived 实验确认被拒、异常 OBS 先由独立 JUDGMENT 复核且不强制新 HYP。
+** Evidences
+*** [PASS] 2026-12-26T13:58:15.472Z Verified HYP/EXP state machines, basis guards, authoritative FSM checks, and role closure on 46a308e1 (based on 7cc639e1)
+:PROPERTIES:
+:ID: ab15702e-437a-4e86-bd15-c59e467c92a5
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: bc0a691688a32b499f959adaead6f3ac1cad6cd810373fc981a72d55aa74beb4
+:RECORDED_AT: 2026-12-26T13:58:15.472Z
+:END:
+At commit 46a308e1 (based on 7cc639e1), hypothesis-fsm.ts enforces DEF/AXIOM/OBS/LEMMA-only :FROM: basis (removing QUESTION), rejects ASSUMES-only/empty/free-text/dangling/duplicate basis and empty or invalid :SOURCE:, allows unsourced DEF/AXIOM only alongside another traceable source anchor, resolves LEMMA :FROM: chains recursively with cycle protection, adds addResearch() allowed only in researching and locked outside researching (research_basis_locked), normalizes UUID comparisons, validates event history against the authoritative matrix (rejecting legacy_without_research and reversed ordering), and verifies the exact authoritative FSM paths hypothesis.mmd and experiment.mmd via parseStateMachineModel. experiment-fsm.ts adds validateExperimentEventHistory and verifyAuthoritativeExperimentFsm, keeping EXP strictly separate from HYP and preserving the no-failed-state contract. reasoning-roles.ts adds inspectReasoningRoleClosure evaluating Claim/Rule/Derivation/Context/Verification logical roles without new entity types, preserving distinct derivation paths across shared DEF/AXIOM nodes and reporting grantsExecutionAuthority: false. Unmocked tests: hypothesis-fsm.test.ts, experiment-fsm.test.ts, and reasoning-roles.test.ts. Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, eslint src/core/research/hypothesis-fsm.ts src/core/research/experiment-fsm.ts src/core/research/reasoning-roles.ts exit 0, vitest run test/core/research/ (14/14 files, 205/205 tests), and node bin/tspec.js change validate --all --strict (32/32 passed). Open note: no CLI transition command was invented because design.org explicitly defers CLI transition command names and output shapes pending owner confirmation.
 * TODO 研究依赖闭包、反证与过期失效传播
 :PROPERTIES:
 :ID: f2006a0a-4412-46d3-a782-afebae0738fc
