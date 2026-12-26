@@ -122,10 +122,13 @@ describe('tspec change quick', () => {
 
     const help = await cli(project, ['change', 'quick', '--help']);
     expect(help.exitCode).toBe(0);
-    expect(help.stdout).toContain('--summary');
+    expect(help.stdout).toContain('--summary <org>');
+    expect(help.stdout).not.toContain('--summary <text>');
     expect(help.stdout).toContain('--spec');
     expect(help.stdout).toContain('--fsm');
     expect(help.stdout).toContain('--apply');
+    expect(help.stdout).toContain('--json');
+    expect(help.stdout).toContain('--store');
     expect(help.stdout).not.toContain('--add-req');
     expect(help.stdout).not.toContain('--remove-req');
 
@@ -790,5 +793,43 @@ The system SHALL provide a rolled-back demo response.
     expect(await readOptional(path.join(noSpecDir, 'proposal.org'))).not.toBeNull();
     expect(await fs.readFile(path.join(noSpecDir, '.tspec.yaml'), 'utf-8')).toContain('state: planning');
     expect(await listOptional(archiveDir)).toEqual([]);
+  });
+
+  it('preserves multiline Org lists and links in --summary and keeps skill/schema quick docs aligned', async () => {
+    const project = await createProject();
+    const orgSummary = '- Update [[tspec/specs/demo/spec.org][demo spec]] wording\n- Keep [[file:proposal.org][proposal]] concise';
+    const created = await cli(project, [
+      'change',
+      'quick',
+      'org-summary',
+      '--summary',
+      orgSummary,
+      '--json',
+    ]);
+    expect(created.exitCode, created.stdout + created.stderr).toBe(0);
+    const proposal = await fs.readFile(
+      path.join(project, 'tspec', 'changes', 'org-summary', 'proposal.org'),
+      'utf-8'
+    );
+    expect(proposal).toContain(`* Why\n\n${orgSummary}\n\nThis quick change`);
+    expect(proposal).toContain(`* What Changes\n\n${orgSummary}\n\n* Non-Goals`);
+    expect(proposal).not.toContain('- - Update');
+
+    const validated = await cli(project, ['change', 'validate', 'org-summary', '--strict', '--no-cache']);
+    expect(validated.exitCode, validated.stdout + validated.stderr).toBe(0);
+
+    const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..');
+    const skillText = await fs.readFile(path.join(repoRoot, 'skills', 'tspec', 'SKILL.md'), 'utf-8');
+    const schemaText = await fs.readFile(path.join(repoRoot, 'schemas', 'spec-driven-org', 'schema.yaml'), 'utf-8');
+    expect(skillText).toContain('tspec change quick <name> [--summary <org>]');
+    expect(skillText).toContain('--apply');
+    expect(skillText).toContain('src/');
+    expect(skillText).not.toContain('尚未实现');
+    expect(skillText).not.toMatch(/not yet implemented/i);
+    expect(schemaText).toContain('tspec change quick <name> [--summary <org>]');
+    expect(schemaText).toContain('--apply');
+    expect(schemaText).toContain('src/');
+    expect(schemaText).not.toContain('尚未实现');
+    expect(schemaText).not.toMatch(/not yet implemented/i);
   });
 });

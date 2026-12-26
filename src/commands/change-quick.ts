@@ -198,7 +198,7 @@ function parseFsmRequests(values: string[] | undefined): FsmCreationRequest[] {
 
 function normalizeSummary(summary: string | undefined): string | undefined {
   if (summary === undefined) return undefined;
-  const normalized = summary.replace(/\s+/g, ' ').trim();
+  const normalized = summary.replace(/\r\n?/g, '\n').trim();
   if (!normalized) {
     throw new QuickChangeError('quick_invalid_argument', '--summary must not be empty.');
   }
@@ -210,7 +210,11 @@ function renderProposal(name: string, summary: string | undefined, specs: string
     summary ??
     `为 ~${name}~ 记录一个范围受控的轻量变更，仅更新规格文本或状态机迁移。`;
   const whyBody = `${why}\n\nThis quick change is intentionally limited to lightweight spec and FSM transition edits; it does not change executable source, public interfaces, or FSM state nodes.`;
-  const whatChanges = summary ?? '填写本 quick change 的最小规格或状态机迁移说明，并保持范围仅限轻量文档与迁移修订。';
+  const whatChangesBody = summary === undefined
+    ? '- 填写本 quick change 的最小规格或状态机迁移说明，并保持范围仅限轻量文档与迁移修订。'
+    : /^([-+*]|\d+[.)])\s+/.test(summary) || summary.includes('\n')
+      ? summary
+      : `- ${summary}`;
   const capabilityLines = specs.length > 0
     ? specs.map((capability) => `- ~tspec/specs/${capability}/spec.org~`).join('\n')
     : '- 无';
@@ -223,7 +227,7 @@ ${whyBody}
 
 * What Changes
 
-- ${whatChanges}${fsmLines}
+${whatChangesBody}${fsmLines}
 
 * Non-Goals
 
@@ -842,7 +846,7 @@ async function assertExistingQuickChange(
       throw new QuickChangeError(
         'quick_change_not_found',
         `Change '${name}' not found in ${root.changesDir}.`,
-        { fix: withStoreFlag(root, `tspec change quick ${name} --summary "<text>"`) }
+        { fix: withStoreFlag(root, `tspec change quick ${name} --summary "<org>"`) }
       );
     }
     throw error;
