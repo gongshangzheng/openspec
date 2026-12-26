@@ -515,6 +515,19 @@ describe('pi host adapter lifecycle and extension tools', () => {
       (await runCLI(['change', 'new', 'pi-change', '--clarified', '--json'], { cwd: projectDir, env: process.env })).stdout
     ) as { change: { path: string } };
     const changeDir = created.change.path;
+    fs.rmSync(path.join(changeDir, '.openspec.yaml'), { force: true });
+    fs.writeFileSync(
+      path.join(changeDir, '.tspec.yaml'),
+      [
+        'schema: spec-driven-org',
+        'id: 00000000-0000-4000-8000-000000000001',
+        'slug: pi-change',
+        'state: active',
+        'created: 2026-01-01',
+        '',
+      ].join('\n'),
+      'utf-8'
+    );
     fs.writeFileSync(
       path.join(changeDir, 'proposal.org'),
       '* Why\nValidate Pi adapter execution directly against CLI.\n\n* What Changes\n- Run Pi tools.\n',
@@ -529,6 +542,7 @@ describe('pi host adapter lifecycle and extension tools', () => {
       '* TODO Existing task',
       ':PROPERTIES:',
       ':ID: t1',
+      ':HANDLE: existing-task',
       ':END:',
       'Initial task.',
       '** Criteria',
@@ -592,13 +606,13 @@ describe('pi host adapter lifecycle and extension tools', () => {
     expect(treeRes.details).toMatchObject({
       change: 'pi-change',
       depth: 2,
-      focus: '1',
-      nodes: [{ handle: '1', shortId: 't1', state: 'TODO', title: 'Existing task', childCount: 0 }],
+      focus: 'existing-task',
+      nodes: [{ handle: 'existing-task', shortId: 't1', state: 'TODO', title: 'Existing task', childCount: 0 }],
     });
 
     const showRes = await tools.get('tspec_task_show')!.execute(
       'call-show',
-      { change: 'pi-change', taskId: 'id:t1', sections: 'all' },
+      { change: 'pi-change', taskId: 'id:t1', sections: 'description,criteria,evidence,custom' },
       undefined,
       undefined,
       strictCtx
@@ -618,8 +632,12 @@ describe('pi host adapter lifecycle and extension tools', () => {
       strictCtx
     );
     expect(nextRes.details).toMatchObject({
-      change: 'pi-change',
-      next: { state: 'ready', id: 't1' },
+      groups: [
+        {
+          change: 'pi-change',
+          tasks: [{ task: 'existing-task', title: 'Existing task' }],
+        },
+      ],
     });
 
     const notReadyRes = await tools.get('tspec_task_ready')!.execute(
@@ -689,6 +707,7 @@ describe('pi host adapter lifecycle and extension tools', () => {
         '* TODO Verifier leaf',
         ':PROPERTIES:',
         ':ID: a',
+        ':HANDLE: verifier-leaf',
         ':ROLE: verifier',
         ':EFFORT: S',
         ':END:',
@@ -696,6 +715,7 @@ describe('pi host adapter lifecycle and extension tools', () => {
         '* TODO Plain leaf',
         ':PROPERTIES:',
         ':ID: b',
+        ':HANDLE: plain-leaf',
         ':END:',
         '',
       ].join('\n'),
@@ -710,15 +730,15 @@ describe('pi host adapter lifecycle and extension tools', () => {
     const treeRes = await invoke('tspec_task_tree');
     expect(treeRes.details).toMatchObject({
       nodes: [
-        { handle: '1', shortId: 'a' },
-        { handle: '2', shortId: 'b' },
+        { handle: 'verifier-leaf', shortId: 'a' },
+        { handle: 'plain-leaf', shortId: 'b' },
       ],
     });
     const plainListed = (treeRes.details as { nodes: Array<Record<string, unknown>> }).nodes[1];
     expect(plainListed).not.toHaveProperty('taskRole');
     expect(plainListed).not.toHaveProperty('effort');
 
-    const showRes = await invoke('tspec_task_show', { taskId: 'id:a', sections: 'all' });
+    const showRes = await invoke('tspec_task_show', { taskId: 'id:a', sections: 'description,criteria,evidence,custom' });
     expect(showRes.details).toMatchObject({
       task: { id: 'a' },
     });
@@ -996,6 +1016,7 @@ describe('pi host adapter lifecycle and extension tools', () => {
         '* TODO Store task',
         ':PROPERTIES:',
         ':ID: s1',
+        ':HANDLE: store-task',
         ':END:',
         'Shared store task.',
         '** Criteria',
@@ -1017,7 +1038,7 @@ describe('pi host adapter lifecycle and extension tools', () => {
       change: 'store-change',
       depth: 1,
       focus: null,
-      nodes: [{ handle: '1', shortId: 's1', state: 'TODO', title: 'Store task', childCount: 0 }],
+      nodes: [{ handle: 'store-task', shortId: 's1', state: 'TODO', title: 'Store task', childCount: 0 }],
     });
 
     const startRes = await tools.get('tspec_task_next')!.execute(
