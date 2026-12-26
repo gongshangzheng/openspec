@@ -122,15 +122,26 @@ Independent verification by fsm-read-verifier on HEAD f2f7c43e9ee503017a35db9452
 :END:
 Accepted by fsm-read-verifier after independent verification.
 
-* TODO 实现任务具名字段投影
+* VERIFY 实现任务具名字段投影
 :PROPERTIES:
 :ID: 4d8b3e6f-9a1c-4f7d-8b2e-3c5a1d7f9e43
 :HANDLE: task-named-field-projection
 :DEPENDS_ON: 3c7a1d5e-8f2b-4e6c-9a3d-1b4e7c2a5f32
+:DRIVER: orca
 :END:
 在 ~src/commands/task.ts~ 按 ~--identity-ids~、~--hierarchy~、~--dispatch~ 与 ~--sections~ 组成输出，保留 ~--depth~、短句柄、短 ID 与选择器解析。
 ** Criteria
 任务树按深度读取且具名字段按请求出现；单任务只输出请求的正文分段；完整身份、依赖与调度声明可由机器消费者显式取到，且 ~id~ 为 36 字符稳定 UUID、依赖引用与 ~dependencyTasks~ 一致；~task next~ 只输出下一任务；歧义选择器非零退出。验证场景：~Scenario: 任务树按深度与身份字段读取~、~Scenario: 单任务按正文分段与调度字段读取~、~Scenario: 任务机器消费方显式读取完整身份~、~Scenario: 任务选择器歧义被拒绝~、~Scenario: next 只返回下一任务~。
+** Evidences
+*** [PASS] 2026-12-26T15:47:58.481Z Sanitized waves without --identity-ids, aligned --dispatch registry metadata, and added unmocked tests for all Criteria
+:PROPERTIES:
+:ID: fe3e7240-d257-4f04-8cd8-43b5fdc68716
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 100781d55e00bbce139989337c8233af6c160bc217880012ca0ae6d3fd031e6c
+:RECORDED_AT: 2026-12-26T15:47:58.481Z
+:END:
+Fixed src/commands/task.ts so task next --runnable --waves passes wave tasks through sanitizeDeep when --identity-ids is omitted, matching runnable and preventing full 36-char UUID leakage in parent, children, and dependencyTasks. Aligned TASK_READ_FIELD_OPTIONS --dispatch description in src/cli/command-definitions/scopes.ts with src/cli/commands/task.ts to include priority. Added 5 unmocked CLI E2E tests in test/cli-e2e/task-tree-and-cli-slimming.test.ts covering every Criterion: independent task tree depth and field flags, individual task show --sections and --dispatch projections plus invalid --sections rejection, consistent 36-char UUID id and dependencies/dependencyTasks for machine consumers plus short waves parity without --identity-ids, ambiguous selector rejection on task show and task tree, and task next returning only the next executable leaf while rejecting field flags without --runnable. Zero legacy --full fallbacks and zero mocks added. Verified pnpm run build (exit 0), pnpm exec tsc --noEmit (exit 0), eslint on src/commands/task.ts and src/cli/command-definitions/scopes.ts (exit 0), vitest 6/6 files 74/74 tests (command-definitions 9/9, org-task-graph 16/16, task-next-candidates 6/6, task-priority-editing 1/1, task-tree-and-cli-slimming 15/15, org-task-reading 27/27), and node bin/tspec.js change validate --all --strict (32/32 passed).
 
 * TODO 迁移校验为显式全量复核
 :PROPERTIES:

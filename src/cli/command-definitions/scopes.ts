@@ -25,7 +25,7 @@ export const TASK_READ_OPTIONS: readonly OptionSpec[] = [
 export const TASK_READ_FIELD_OPTIONS: readonly OptionSpec[] = [
   { flags: '--identity-ids', description: 'Include the full 36-character Org ID in the id field', mode: 'boolean' },
   { flags: '--hierarchy', description: 'Include parent, children, and dependency tasks', mode: 'boolean' },
-  { flags: '--dispatch', description: 'Include files, resources, driver, taskRole, and effort', mode: 'boolean' },
+  { flags: '--dispatch', description: 'Include files, resources, driver, taskRole, effort, and priority', mode: 'boolean' },
 ];
 export const TASK_PREVIEW_OPTIONS: readonly OptionSpec[] = [
   { flags: '--preview', description: 'Step 1: preview changes and print previewHash without writing', mode: 'boolean' },
