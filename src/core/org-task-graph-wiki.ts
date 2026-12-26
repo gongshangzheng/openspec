@@ -79,8 +79,9 @@ export const WIKI_UNAVAILABLE_MESSAGES: Record<WikiUnavailableReason, string> = 
 };
 
 export function wikiUnavailableMessage(reason: string): string {
-  const known = (WIKI_UNAVAILABLE_MESSAGES as Record<string, string>)[reason];
-  return known ?? WIKI_UNAVAILABLE_MESSAGES.active_core_fixed_failed;
+  return Object.prototype.hasOwnProperty.call(WIKI_UNAVAILABLE_MESSAGES, reason)
+    ? WIKI_UNAVAILABLE_MESSAGES[reason as WikiUnavailableReason]
+    : WIKI_UNAVAILABLE_MESSAGES.active_core_fixed_failed;
 }
 
 const APP_CORE_FAILURE_REASONS: readonly AppCoreFailureReason[] = [
@@ -314,7 +315,9 @@ async function discoverCoreFromPath(
     for (const name of coreExecutableNames()) {
       const check = checkCandidatePath(path.join(directory, name), worktreeTop);
       if (!check.ok) {
-        lastRejection = check.reason;
+        if (lastRejection === null || lastRejection === 'active_core_unavailable') {
+          lastRejection = check.reason;
+        }
         continue;
       }
       const identity = await probeCoreIdentity(check.executablePath, versionTimeoutMs);

@@ -3031,6 +3031,17 @@ describe('task graph HTML template', () => {
     expect(TASK_GRAPH_HTML_TEMPLATE).toContain('is-wiki');
     expect(TASK_GRAPH_HTML_TEMPLATE).toContain('state.wikiOpen');
     expect(TASK_GRAPH_HTML_TEMPLATE).toContain('state.wikiRequest');
+    expect(TASK_GRAPH_HTML_TEMPLATE).not.toContain('/api/wiki?');
+    const toolbarStart = TASK_GRAPH_HTML_TEMPLATE.indexOf('<header class="toolbar">');
+    const toolbarEnd = TASK_GRAPH_HTML_TEMPLATE.indexOf('</header>', toolbarStart);
+    const wikiOpenIndex = TASK_GRAPH_HTML_TEMPLATE.indexOf('id="wiki-open"');
+    expect(toolbarStart).toBeGreaterThan(-1);
+    expect(wikiOpenIndex).toBeGreaterThan(toolbarStart);
+    expect(wikiOpenIndex).toBeLessThan(toolbarEnd);
+    expect(TASK_GRAPH_HTML_TEMPLATE).not.toMatch(/\.app\.is-wiki\s+\.toolbar\b/);
+    expect(TASK_GRAPH_HTML_TEMPLATE).toContain('Object.prototype.hasOwnProperty.call(WIKI_UNAVAILABLE_TEXT, key)');
+    expect(TASK_GRAPH_HTML_TEMPLATE).toContain('payload.schemaVersion !== 1');
+    expect(TASK_GRAPH_HTML_TEMPLATE).toContain('/^[0-9a-f]{64}$/.test(checksum)');
   });
 
   it('stamps the template version into the page metadata', () => {
