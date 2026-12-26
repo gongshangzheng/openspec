@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { ArchiveCommand, type ArchiveResult } from '../core/archive.js';
+import { ArchiveCommand, type ArchiveResult, type QuickSyncResult } from '../core/archive.js';
 import { createChange, resolveSchemaArtifactFormat, validateChangeName, changeArtifactFormat } from '../utils/change-utils.js';
 import { readProjectConfig } from '../core/project-config.js';
 import {
@@ -23,7 +23,7 @@ import {
 } from '../core/models-apply.js';
 import { type FsmLifecycle, isValidFsmSlug, parseStateMachineModel } from '../core/model/index.js';
 import { readChangeMetadata, METADATA_FILENAME } from '../utils/change-metadata.js';
-import { syncResolvedChange, type SyncResult } from './sync.js';
+import { readChangeLifecycleMetadata } from '../core/change-metadata/lifecycle.js';
 
 const execFileAsync = promisify(execFile);
 const GIT_MAX_BUFFER = 32 * 1024 * 1024;
@@ -817,7 +817,7 @@ async function validateQuickChange(
 async function assertExistingQuickChange(
   root: ResolvedOpenSpecRoot,
   name: string
-): Promise<{ name: string; changeDir: string; metadata: ReturnType<typeof readChangeMetadata> }> {
+): Promise<{ name: string; changeDir: string; metadata: NonNullable<ReturnType<typeof readChangeMetadata>> }> {
 
   const problem = validateChangeName(name);
   if (!problem.valid) {
@@ -825,7 +825,14 @@ async function assertExistingQuickChange(
   }
   const changeDir = path.join(root.changesDir, name);
   try {
-    const stat = await fs.stat(changeDir);
+    const stat = await fs.lstat(changeDir);
+    if (stat.isSymbolicLink()) {
+      throw new QuickChangeError(
+        'quick_change_not_quick',
+        `Change '${name}' is a symbolic link and cannot be applied with quick --apply.`,
+        { fix: 'Replace it with a real change directory or use the standard change flow.' }
+      );
+    }
     if (!stat.isDirectory()) {
       throw new QuickChangeError('quick_change_not_found', `Change '${name}' not found.`);
     }
@@ -855,6 +862,21 @@ async function assertExistingQuickChange(
       'quick_change_not_quick',
       `Change '${name}' was not created by tspec change quick and cannot be applied with quick --apply.`,
       { fix: 'Use the standard tspec change validate/sync/archive flow for this change.' }
+    );
+  }
+  const lifecycle = readChangeLifecycleMetadata(changeDir);
+  if (lifecycle.kind !== 'valid') {
+    throw new QuickChangeError(
+      'quick_change_not_quick',
+      `Change '${name}' has invalid lifecycle metadata: ${lifecycle.kind === 'missing' ? 'missing .tspec.yaml' : lifecycle.problems.join('; ')}`,
+      { fix: 'Use the standard tspec change validate/sync/archive flow for this change.' }
+    );
+  }
+  if (lifecycle.metadata.state !== 'planning') {
+    throw new QuickChangeError(
+      'quick_change_not_quick',
+      `Change '${name}' is in state '${lifecycle.metadata.state}'; quick --apply only accepts planning quick changes.`,
+      { fix: 'Only planning quick changes can be applied with quick --apply; use the standard change flow for other states.' }
     );
   }
   return { name, changeDir, metadata };
@@ -921,7 +943,12 @@ async function applyQuickChange(
   name: string,
   changeDir: string,
   metadata: NonNullable<ReturnType<typeof readChangeMetadata>>
-): Promise<{ artifacts: QuickArtifact[]; sync: SyncResult | null; archive: ArchiveResult; skipSpecs: boolean }> {
+): Promise<{
+  artifacts: QuickArtifact[];
+  sync: QuickSyncResult | null;
+  archive: ArchiveResult;
+  skipSpecs: boolean;
+}> {
   const skipSpecs = metadata.skip_specs === true;
   const inspection = await inspectQuickBoundary(root, name, changeDir);
   if (inspection.violations.length > 0) {
@@ -938,35 +965,26 @@ async function applyQuickChange(
 
   const artifacts = await discoverArtifacts(root, changeDir);
   const deltaSpecs = await discoverSpecFiles(path.join(changeDir, 'specs'), 'spec.org');
-  let syncResult: SyncResult | null = null;
-  if (deltaSpecs.length > 0 && !skipSpecs) {
-    try {
-      syncResult = await syncResolvedChange(root, name, { silent: true });
-    } catch (error) {
-      throw new QuickChangeError(
-        'quick_sync_failed',
-        `Quick change sync failed: ${error instanceof Error ? error.message : String(error)}`,
-        { fix: 'Fix the delta specs and rerun quick --apply, or use the standard sync/archive flow.' }
-      );
-    }
-  }
-  let archiveResult: ArchiveResult;
+  const skipSpecSync = skipSpecs && deltaSpecs.length === 0;
   try {
-    archiveResult = await new ArchiveCommand().executeQuick(name, root, {
+    const outcome = await new ArchiveCommand().executeQuick(name, root, {
+      skipSpecs: skipSpecSync,
       ...(options.store !== undefined ? { store: options.store } : {}),
     });
+    return { artifacts, sync: outcome.sync, archive: outcome.archive, skipSpecs };
   } catch (error) {
-    const diagnostic = (error as { diagnostic?: { message?: string; fix?: string } }).diagnostic;
+    const diagnostic = (error as { diagnostic?: { code?: string; message?: string; fix?: string } }).diagnostic;
+    const isSyncError =
+      diagnostic?.code === 'archive_spec_update_failed' ||
+      diagnostic?.code === 'archive_spec_validation_failed';
     throw new QuickChangeError(
-      'quick_archive_failed',
-      `Quick change archive failed: ${diagnostic?.message ?? (error instanceof Error ? error.message : String(error))}`,
+      isSyncError ? 'quick_sync_failed' : 'quick_archive_failed',
+      `Quick change ${isSyncError ? 'sync' : 'archive'} failed: ${diagnostic?.message ?? (error instanceof Error ? error.message : String(error))}`,
       {
         ...(diagnostic?.fix ? { fix: diagnostic.fix } : {}),
-        ...(syncResult ? {} : {}),
       }
     );
   }
-  return { artifacts, sync: syncResult, archive: archiveResult, skipSpecs };
 }
 
 function printQuickErrorHuman(error: unknown): void {
@@ -1004,7 +1022,7 @@ export async function changeQuickCommand(
       const existing = await assertExistingQuickChange(root, name);
       change = changeInfo(root, existing.name, existing.metadata?.schema ?? 'spec-driven-org');
       skipSpecs = existing.metadata?.skip_specs === true;
-      const applied = await applyQuickChange(root, options, existing.name, existing.changeDir, existing.metadata!);
+      const applied = await applyQuickChange(root, options, existing.name, existing.changeDir, existing.metadata);
       const payload = {
         change,
         artifacts: applied.artifacts.map(artifactRecord),

@@ -1,6 +1,7 @@
 import { constants, createReadStream, promises as fs } from 'fs';
 import { createHash, randomUUID } from 'crypto';
 import path from 'path';
+import * as yaml from 'yaml';
 import { formatLocalDate } from '../utils/date.js';
 import {
   getListedTaskProgress,
@@ -75,6 +76,7 @@ import {
 import { confirmPrompt, isNonInteractivePromptError } from '../utils/interactive.js';
 import { FileSystemUtils } from '../utils/file-system.js';
 import { folderStyleNameProblem } from './id.js';
+import { writeFileAtomically } from './file-state.js';
 import {
   describeNestedChange,
   findNestedChangesIn,
@@ -243,6 +245,63 @@ interface ArchiveDiagnostic {
   code: string;
   message: string;
   fix?: string;
+}
+
+export interface QuickSyncSpecResult {
+  id: string;
+  action: 'created' | 'updated' | 'retired' | 'unchanged' | 'skipped';
+  path: string;
+  counts: { added: number; modified: number; removed: number; renamed: number };
+}
+
+export interface QuickSyncResult {
+  change: string;
+  format: SpecFormat;
+  synced: true;
+  specsUpdated: boolean;
+  changeActive: false;
+  totals: { added: number; modified: number; removed: number; renamed: number };
+  specs: QuickSyncSpecResult[];
+  warnings: string[];
+}
+
+export interface QuickArchiveOutcome {
+  archive: ArchiveResult;
+  sync: QuickSyncResult | null;
+}
+
+interface QuickCompletedMetadata {
+  originalMetadata: string;
+  completedMetadata: string;
+}
+
+async function prepareQuickCompletedMetadata(
+  changeDir: string,
+  changeName: string
+): Promise<QuickCompletedMetadata> {
+  const metadataPath = path.join(changeDir, METADATA_FILENAME);
+  const originalMetadata = await fs.readFile(metadataPath, 'utf-8');
+  const doc = yaml.parseDocument(originalMetadata);
+  if (doc.errors.length > 0 || !yaml.isMap(doc.contents)) {
+    throw new ArchiveBlockedError(
+      'archive_quick_state_invalid',
+      `Invalid ${METADATA_FILENAME} for quick change '${changeName}'.`,
+      'Fix the change metadata before running quick --apply.'
+    );
+  }
+  const currentState = doc.get('state');
+  if (currentState !== 'planning') {
+    throw new ArchiveBlockedError(
+      'archive_quick_state_invalid',
+      `Quick change '${changeName}' is in state '${String(currentState ?? '')}'; expected 'planning'.`,
+      'Only planning quick changes can be applied with quick --apply.'
+    );
+  }
+  doc.set('state', 'completed');
+  return {
+    originalMetadata,
+    completedMetadata: doc.toString(),
+  };
 }
 
 export interface ArchiveResult {
@@ -1530,18 +1589,31 @@ export class ArchiveCommand {
 
   /**
    * Non-interactive JSON-mode archive for internal callers such as quick --apply.
-   * Emits no stdout; throws the same ArchiveBlockedError diagnostics as execute().
+   * Performs spec sync (unless skipSpecs is true), FSM promotion, state: planning
+   * -> completed transition, and directory move inside one recoverable commit.
    */
   async executeQuick(
     changeName: string,
     root: ResolvedOpenSpecRoot,
     options: ArchiveOptions = {}
-  ): Promise<ArchiveResult> {
-    const result = await this.run(changeName, { ...options, json: true, yes: true }, root, true);
+  ): Promise<QuickArchiveOutcome> {
+    let quickSync: QuickSyncResult | null = null;
+    const result = await this.run(
+      changeName,
+      { ...options, json: true, yes: true },
+      root,
+      true,
+      {
+        transitionToCompleted: true,
+        onQuickSync: (sync) => {
+          quickSync = sync;
+        },
+      }
+    );
     if (!result) {
       throw new Error(`Archive did not produce a result for change '${changeName}'.`);
     }
-    return result;
+    return { archive: result, sync: quickSync };
   }
 
   private printJsonFailure(root: ResolvedOpenSpecRoot | undefined, diagnostic: ArchiveDiagnostic): void {
@@ -1568,7 +1640,11 @@ export class ArchiveCommand {
     changeName: string | undefined,
     options: ArchiveOptions,
     root: ResolvedOpenSpecRoot,
-    json: boolean
+    json: boolean,
+    internal?: {
+      transitionToCompleted?: boolean;
+      onQuickSync?: (sync: QuickSyncResult) => void;
+    }
   ): Promise<ArchiveResult | null> {
     const changesDir = root.changesDir;
     const archiveDir = root.archiveDir;
@@ -2198,13 +2274,19 @@ export class ArchiveCommand {
       }
     };
 
+    const quickMetadata = internal?.transitionToCompleted
+      ? await prepareQuickCompletedMetadata(changeDir, changeName)
+      : undefined;
+
     try {
       // Handle spec updates unless skipSpecs flag is set
       let specsUpdated = false;
       let totals: ArchiveResult['totals'];
       let fsmsPromoted: ArchiveResult['fsmsPromoted'];
       const specWarnings: string[] = [];
+      let quickSync: QuickSyncResult | undefined;
       let changeArchived = false;
+      let quickMetadataWritten = false;
       const createFsmTxs = (): FsmPromotionTransaction[] =>
         fsmPlans.map((plan) => createFsmPromotionTransaction(plan, { openspecDir }));
       if (options.skipSpecs) {
@@ -2563,6 +2645,7 @@ export class ArchiveCommand {
             assertResearchBaselineUnchanged();
             // All validations passed; write files and display counts
             const writeTotals = { added: 0, modified: 0, removed: 0, renamed: 0 };
+            const quickSpecResults: QuickSyncSpecResult[] = [];
             let wroteAny = false;
           for (const p of prepared) {
             // Deletions are deferred to the loop below.
@@ -2571,6 +2654,12 @@ export class ArchiveCommand {
             if (added + modified + removed + renamed === 0) {
               // Every operation was already synced: rewriting the file would
               // only churn normalization differences into it.
+              quickSpecResults.push({
+                id: p.update.id,
+                action: 'unchanged',
+                path: p.update.target,
+                counts: p.counts,
+              });
               continue;
             }
             await writeUpdatedSpec(p.update, p.rebuilt, p.counts, {
@@ -2595,6 +2684,12 @@ export class ArchiveCommand {
             writeTotals.modified += modified;
             writeTotals.removed += removed;
             writeTotals.renamed += renamed;
+            quickSpecResults.push({
+              id: p.update.id,
+              action: p.update.exists ? 'updated' : 'created',
+              path: p.update.target,
+              counts: p.counts,
+            });
           }
 
           // Retirements run only after every write has succeeded. If any
@@ -2645,7 +2740,15 @@ export class ArchiveCommand {
                 ...(isStoreSelectedRoot(root) ? { displayPath: p.update.target } : {}),
               }
             );
-            if (!retired) continue;
+            if (!retired) {
+              quickSpecResults.push({
+                id: p.update.id,
+                action: 'skipped',
+                path: p.update.target,
+                counts: p.counts,
+              });
+              continue;
+            }
             const retirementSnapshot = specSnapshotsByTarget.get(p.update.target);
             if (retirementSnapshot === undefined || displacedPath === undefined) {
               throw new Error(
@@ -2662,6 +2765,12 @@ export class ArchiveCommand {
             writeTotals.modified += p.counts.modified;
             writeTotals.removed += p.counts.removed;
             writeTotals.renamed += p.counts.renamed;
+            quickSpecResults.push({
+              id: p.update.id,
+              action: 'retired',
+              path: resolvedPath ?? p.update.target,
+              counts: p.counts,
+            });
             // Deleting a file is the one archive outcome a JSON consumer cannot
             // infer from the totals, so it is recorded the way every other
             // spec-merge divergence is. Purpose always goes with the file, so it
@@ -2832,6 +2941,16 @@ export class ArchiveCommand {
             });
             changeArchived = true;
             await verifyArchivedDeltas();
+            // Update state after verifyArchivedDeltas so retirement authorization
+            // verifies the exact pre-move metadata bytes.
+            if (quickMetadata) {
+              await writeFileAtomically(
+                path.join(archivePath, METADATA_FILENAME),
+                quickMetadata.completedMetadata,
+                { mode: 'preserve' }
+              );
+              quickMetadataWritten = true;
+            }
             await finalizeRetirementBackups(specSnapshots, mainSpecsDir);
             if (fsmTxs.length > 0) {
               fsmsPromoted = fsmTxs.map((fsmTx) => ({
@@ -2839,6 +2958,18 @@ export class ArchiveCommand {
                 path: fsmTx.plan.targetPath,
                 updated: fsmTx.plan.exists,
               }));
+            }
+            if (internal?.transitionToCompleted) {
+              quickSync = {
+                change: changeName,
+                format: changeFormat,
+                synced: true,
+                specsUpdated: wroteAny,
+                changeActive: false,
+                totals: writeTotals,
+                specs: quickSpecResults,
+                warnings: [...specWarnings],
+              };
             }
           } catch (error) {
             if (error instanceof MoveDestinationRetainedError) {
@@ -2893,6 +3024,22 @@ export class ArchiveCommand {
                 );
               }
             }
+            if (quickMetadataWritten && quickMetadata && !changeArchived) {
+              try {
+                await writeFileAtomically(
+                  path.join(changeDir, METADATA_FILENAME),
+                  quickMetadata.originalMetadata,
+                  { mode: 'preserve' }
+                );
+                quickMetadataWritten = false;
+              } catch (rollbackError) {
+                rollbackErrors.push(
+                  rollbackError instanceof Error
+                    ? rollbackError
+                    : new Error(String(rollbackError))
+                );
+              }
+            }
             if (rollbackErrors.length > 0) {
               const original = error instanceof Error ? error.message : String(error);
               throw new Error(
@@ -2930,6 +3077,14 @@ export class ArchiveCommand {
           // Move change to archive (uses copy+remove on EPERM/EXDEV, e.g. Windows)
           await moveDirectory(changeDir, archivePath);
           changeArchived = true;
+          if (quickMetadata) {
+            await writeFileAtomically(
+              path.join(archivePath, METADATA_FILENAME),
+              quickMetadata.completedMetadata,
+              { mode: 'preserve' }
+            );
+            quickMetadataWritten = true;
+          }
           if (fsmTxs.length > 0) {
             fsmsPromoted = fsmTxs.map((fsmTx) => ({
               slug: fsmTx.plan.slug,
@@ -2943,6 +3098,34 @@ export class ArchiveCommand {
             throw error;
           }
           const rollbackErrors: Error[] = [];
+          if (changeArchived) {
+            try {
+              await moveDirectory(archivePath, changeDir);
+              changeArchived = false;
+            } catch (rollbackError) {
+              rollbackErrors.push(
+                rollbackError instanceof Error
+                  ? rollbackError
+                  : new Error(String(rollbackError))
+              );
+            }
+          }
+          if (quickMetadataWritten && quickMetadata && !changeArchived) {
+            try {
+              await writeFileAtomically(
+                path.join(changeDir, METADATA_FILENAME),
+                quickMetadata.originalMetadata,
+                { mode: 'preserve' }
+              );
+              quickMetadataWritten = false;
+            } catch (rollbackError) {
+              rollbackErrors.push(
+                rollbackError instanceof Error
+                  ? rollbackError
+                  : new Error(String(rollbackError))
+              );
+            }
+          }
           for (const fsmTx of [...fsmTxs].reverse()) {
             if (fsmTx.applied) {
               try {
@@ -2977,6 +3160,10 @@ export class ArchiveCommand {
           );
         }
         console.log(`Change '${changeName}' archived as '${archiveName}'.`);
+      }
+
+      if (quickSync) {
+        internal?.onQuickSync?.(quickSync);
       }
 
       return {
