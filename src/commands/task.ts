@@ -41,6 +41,17 @@ import {
   isOrgTaskPriority,
 } from '../core/parsers/org-task-priority.js';
 import {
+  OrgTaskCriterionParseError,
+  parseCriterionInput,
+  type OrgTaskCriterionVerifier,
+} from '../core/parsers/org-task-criterion.js';
+import {
+  OrgTaskCriterionEditError,
+  addOrgTaskCriterion,
+  appendOrgTaskEvidence,
+  editOrgTaskCriterion,
+} from '../core/parsers/org-task-criterion-writer.js';
+import {
   ORG_JOIN_MODES,
   ORG_TASK_CANCELLATION,
   ORG_TASK_MODEL_DIRECTIVE,
@@ -189,8 +200,33 @@ export interface TaskSplitOptions extends TaskMutationBaseOptions {
 
 export type TaskDirectMutationOptions = TaskMutationBaseOptions;
 
+export interface TaskCriterionAddOptions {
+  change: string;
+  title: string;
+  body: string;
+  verifier: string;
+  input?: string;
+  json?: boolean;
+  store?: string;
+  cwd?: string;
+}
+
+export interface TaskCriterionEditOptions {
+  change: string;
+  criterion: string;
+  title?: string;
+  body?: string;
+  verifier?: string;
+  input?: string;
+  json?: boolean;
+  store?: string;
+  cwd?: string;
+}
+
 export interface TaskEvidenceOptions extends TaskDirectMutationOptions {
-  result: string;
+  result?: string;
+  /** Optional single-line title for Task-level Evidence material when `--result` is omitted. */
+  title?: string;
   /** Inline evidence body; exactly one of `body` and `reportFile` is required. */
   body?: string;
   /** Path to a report file whose composed body becomes the evidence body. */
@@ -1398,6 +1434,155 @@ export async function taskSplitCommand(taskId: string, options: TaskSplitOptions
   );
 }
 
+function formatCriterionVerifier(verifier: OrgTaskCriterionVerifier): string {
+  return verifier.kind === 'script' ? `script:${verifier.path}` : verifier.kind;
+}
+
+function parseRawCriterionInputOption(raw: string | undefined): Record<string, unknown> | undefined {
+  if (raw === undefined) return undefined;
+  try {
+    return parseCriterionInput(raw, '--input', 1);
+  } catch (error) {
+    throw new OrgTaskCriterionEditError(
+      error instanceof OrgTaskCriterionParseError ? error.detail : 'Invalid Criterion INPUT.',
+      'invalid_criterion_input'
+    );
+  }
+}
+
+function deriveMaterialTitle(body: string): string {
+  const firstLine =
+    body
+      .split(/\r\n|\r|\n/)
+      .map((line) => line.replace(/\s+/g, ' ').trim())
+      .find(Boolean) ?? '';
+  const codePoints = [...firstLine];
+  if (codePoints.length <= 80) return firstLine;
+  return `${codePoints.slice(0, 77).join('')}...`;
+}
+
+export async function taskCriterionAddCommand(
+  taskId: string,
+  options: TaskCriterionAddOptions
+): Promise<void> {
+  const parsedInput = parseRawCriterionInputOption(options.input);
+  const context = await resolveOrgTaskContext(options);
+  if (!context) return;
+  const { root, change, changeDir, sourcePath } = context;
+  const { taskModel } = await readChangeTaskModel(changeDir, root.path);
+  const outcome = await withOrgTaskFileLock(changeDir, sourcePath, async () => {
+    const raw = await fs.readFile(sourcePath, 'utf-8');
+    const doc = parseOrgTasksDocument(raw, sourcePath, { expectedTaskModel: taskModel });
+    const target = resolveTaskStructureBySelector(doc, taskId);
+    const result = addOrgTaskCriterion({
+      content: raw,
+      sourcePath,
+      taskId: target.task.id,
+      title: options.title,
+      body: options.body,
+      verifier: options.verifier,
+      ...(parsedInput !== undefined ? { input: parsedInput } : {}),
+    });
+    await writeFileAtomically(sourcePath, result.content, { mode: 'preserve' });
+    return { taskId: target.task.id, entry: result.entry };
+  });
+  const verifier = formatCriterionVerifier(outcome.entry.verifier);
+  const rootOutput = options.json ? { root: toRootOutput(root) } : {};
+  if (options.json) {
+    console.log(
+      JSON.stringify(
+        {
+          change,
+          operation: 'criterion-add',
+          applied: true,
+          taskId: outcome.taskId,
+          criterion: {
+            id: outcome.entry.id,
+            slug: outcome.entry.slug,
+            title: outcome.entry.title,
+            verifier,
+          },
+          sourcePath,
+          ...rootOutput,
+        },
+        null,
+        2
+      )
+    );
+    return;
+  }
+  console.log(
+    `Added Criterion '${outcome.entry.slug}' (id:${outcome.entry.id}, verifier:${verifier}) on task id:${outcome.taskId}.`
+  );
+}
+
+export async function taskCriterionEditCommand(
+  taskId: string,
+  options: TaskCriterionEditOptions
+): Promise<void> {
+  if (
+    options.title === undefined &&
+    options.body === undefined &&
+    options.verifier === undefined &&
+    options.input === undefined
+  ) {
+    throw new OrgTaskCriterionEditError(
+      'No Criterion edits specified. Pass at least one of --title, --body, --verifier, or --input.',
+      'no_criterion_edits'
+    );
+  }
+  const parsedInput = parseRawCriterionInputOption(options.input);
+  const context = await resolveOrgTaskContext(options);
+  if (!context) return;
+  const { root, change, changeDir, sourcePath } = context;
+  const { taskModel } = await readChangeTaskModel(changeDir, root.path);
+  const outcome = await withOrgTaskFileLock(changeDir, sourcePath, async () => {
+    const raw = await fs.readFile(sourcePath, 'utf-8');
+    const doc = parseOrgTasksDocument(raw, sourcePath, { expectedTaskModel: taskModel });
+    const target = resolveTaskStructureBySelector(doc, taskId);
+    const result = editOrgTaskCriterion({
+      content: raw,
+      sourcePath,
+      taskId: target.task.id,
+      selector: options.criterion,
+      ...(options.title !== undefined ? { title: options.title } : {}),
+      ...(options.body !== undefined ? { body: options.body } : {}),
+      ...(options.verifier !== undefined ? { verifier: options.verifier } : {}),
+      ...(parsedInput !== undefined ? { input: parsedInput } : {}),
+    });
+    await writeFileAtomically(sourcePath, result.content, { mode: 'preserve' });
+    return { taskId: target.task.id, entry: result.entry };
+  });
+  const verifier = formatCriterionVerifier(outcome.entry.verifier);
+  const rootOutput = options.json ? { root: toRootOutput(root) } : {};
+  if (options.json) {
+    console.log(
+      JSON.stringify(
+        {
+          change,
+          operation: 'criterion-edit',
+          applied: true,
+          taskId: outcome.taskId,
+          criterion: {
+            id: outcome.entry.id,
+            slug: outcome.entry.slug,
+            title: outcome.entry.title,
+            verifier,
+          },
+          sourcePath,
+          ...rootOutput,
+        },
+        null,
+        2
+      )
+    );
+    return;
+  }
+  console.log(
+    `Updated Criterion '${outcome.entry.slug}' (id:${outcome.entry.id}, verifier:${verifier}) on task id:${outcome.taskId}.`
+  );
+}
+
 export async function taskEvidenceCommand(
   taskId: string,
   options: TaskEvidenceOptions
@@ -1423,6 +1608,70 @@ export async function taskEvidenceCommand(
   const body = hasReportFile
     ? composeOrgTaskEvidenceReportBody(options.reportFile as string).body
     : (options.body as string);
+  if (options.result === undefined) {
+    if (
+      options.stage !== undefined ||
+      options.recorder !== undefined ||
+      options.verificationMode !== undefined
+    ) {
+      throw new OrgTaskEditError(
+        '--stage, --recorder, and --verification-mode require --result.',
+        'missing_evidence_result'
+      );
+    }
+    const title = options.title !== undefined ? options.title : deriveMaterialTitle(body);
+    const context = await resolveOrgTaskContext(options);
+    if (!context) return;
+    const { root, change, changeDir, sourcePath } = context;
+    const { taskModel } = await readChangeTaskModel(changeDir, root.path);
+    const outcome = await withOrgTaskFileLock(changeDir, sourcePath, async () => {
+      const raw = await fs.readFile(sourcePath, 'utf-8');
+      const doc = parseOrgTasksDocument(raw, sourcePath, { expectedTaskModel: taskModel });
+      const target = resolveTaskStructureBySelector(doc, taskId);
+      const result = appendOrgTaskEvidence({
+        content: raw,
+        sourcePath,
+        taskId: target.task.id,
+        title,
+        body,
+      });
+      await writeFileAtomically(sourcePath, result.content, { mode: 'preserve' });
+      return { taskId: target.task.id, entry: result.entry };
+    });
+    const rootOutput = options.json ? { root: toRootOutput(root) } : {};
+    if (options.json) {
+      console.log(
+        JSON.stringify(
+          {
+            change,
+            operation: 'evidence',
+            applied: true,
+            taskId: outcome.taskId,
+            evidence: {
+              id: outcome.entry.id,
+              slug: outcome.entry.slug,
+              title: outcome.entry.title,
+            },
+            sourcePath,
+            ...rootOutput,
+          },
+          null,
+          2
+        )
+      );
+      return;
+    }
+    console.log(
+      `Appended evidence material '${outcome.entry.slug}' (id:${outcome.entry.id}) on task id:${outcome.taskId}.`
+    );
+    return;
+  }
+  if (options.title !== undefined) {
+    throw new OrgTaskEditError(
+      '--title is only valid for Task-level Evidence material without --result; use --summary with --result.',
+      'conflicting_evidence_options'
+    );
+  }
   if (
     options.stage === undefined &&
     (options.recorder !== undefined || options.verificationMode !== undefined)

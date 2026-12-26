@@ -5,8 +5,10 @@ import {
 } from '../org-task-dependencies.js';
 import { orgTaskPosition } from '../org-task-identity.js';
 import {
+  LEGACY_ENTRY_TITLE_PREFIX_PATTERN,
   ORG_TASK_CRITERIA_SECTION,
   ORG_TASK_EVIDENCES_SECTION,
+  OrgTaskCriterionParseError,
   parseCriterionEntry,
   parseEvidenceEntry,
   parseOrgTaskEntryProperties,
@@ -846,10 +848,10 @@ function parseEntryDrawer(
       throw new OrgTaskParseError(
         sourcePath,
         start + 1,
-        `duplicate :${key}: declaration in entry '${heading.title}' (first defined at line ${properties.get(key)!.line + 1})`
+        `duplicate :${key}: declaration in entry '${heading.title}' (first defined at line ${properties.get(key)!.line})`
       );
     }
-    properties.set(key, { value: property[2].trim(), line: start });
+    properties.set(key, { value: property[2].trim(), line: start + 1 });
     start += 1;
   }
   if (start >= headingEnd) {
@@ -1050,6 +1052,13 @@ export function parseOrgTasksDocument(
             `legacy section heading '${child.title}' in task ${id} is not supported in ${taskModel}; ${legacyGuidance}`
           );
         }
+        if (LEGACY_ENTRY_TITLE_PREFIX_PATTERN.test(child.title.trim())) {
+          throw new OrgTaskParseError(
+            sourcePath,
+            childLine,
+            `direct entry heading '${child.title}' in task ${id} is not allowed; place entries under the 'Criteria' or 'Evidences' container without a legacy 'Criterion:' or 'Evidence:' prefix`
+          );
+        }
         if (kind !== 'evidence' && child.title !== ORG_TASK_HISTORICAL_EVIDENCE) {
           assertNoNestedTasks(child.children, sourcePath, id, line, { title: child.title, line: childLine }, taskPattern, taskModel);
         }
@@ -1092,7 +1101,15 @@ export function parseOrgTasksDocument(
               throw new OrgTaskParseError(sourcePath, entryLine, `Criterion '${title}' must not have headline tags`);
             }
             const drawer = parseEntryDrawer(doc, entryHeading, clampEnd(entryHeading.end), sourcePath);
-            const entry = parseOrgTaskEntryProperties(sourcePath, entryLine, drawer.properties, title);
+            let entry;
+            try {
+              entry = parseOrgTaskEntryProperties(sourcePath, entryLine, drawer.properties, title);
+            } catch (error) {
+              if (error instanceof OrgTaskCriterionParseError) {
+                throw new OrgTaskParseError(error.sourcePath, error.line, error.detail);
+              }
+              throw error;
+            }
             const previousEntry = entryIdById.get(entry.id);
             if (previousEntry) {
               throw new OrgTaskParseError(
@@ -1115,7 +1132,14 @@ export function parseOrgTasksDocument(
               .map((entryLine2) => entryLine2.raw)
               .join('')
               .trim();
-            task.criteriaEntries.push({ ...parseCriterionEntry(entry, body, sourcePath), line: entryLine });
+            try {
+              task.criteriaEntries.push({ ...parseCriterionEntry(entry, body, sourcePath), line: entryLine });
+            } catch (error) {
+              if (error instanceof OrgTaskCriterionParseError) {
+                throw new OrgTaskParseError(error.sourcePath, error.line, error.detail);
+              }
+              throw error;
+            }
           }
           task.criteria = rawBody(child).trim();
         } else if (kind === 'evidence') {
@@ -1142,7 +1166,15 @@ export function parseOrgTasksDocument(
               throw new OrgTaskParseError(sourcePath, entryLine, `Evidence material '${title}' must not have headline tags`);
             }
             const drawer = parseEntryDrawer(doc, entryHeading, clampEnd(entryHeading.end), sourcePath);
-            const entry = parseOrgTaskEntryProperties(sourcePath, entryLine, drawer.properties, title);
+            let entry;
+            try {
+              entry = parseOrgTaskEntryProperties(sourcePath, entryLine, drawer.properties, title);
+            } catch (error) {
+              if (error instanceof OrgTaskCriterionParseError) {
+                throw new OrgTaskParseError(error.sourcePath, error.line, error.detail);
+              }
+              throw error;
+            }
             const previousEntry = entryIdById.get(entry.id);
             if (previousEntry) {
               throw new OrgTaskParseError(
@@ -1165,7 +1197,14 @@ export function parseOrgTasksDocument(
               .map((entryLine2) => entryLine2.raw)
               .join('')
               .trim();
-            task.evidenceEntries.push({ ...parseEvidenceEntry(entry, body, sourcePath), line: entryLine });
+            try {
+              task.evidenceEntries.push({ ...parseEvidenceEntry(entry, body, sourcePath), line: entryLine });
+            } catch (error) {
+              if (error instanceof OrgTaskCriterionParseError) {
+                throw new OrgTaskParseError(error.sourcePath, error.line, error.detail);
+              }
+              throw error;
+            }
           }
           task.evidence = rawBody(child);
         } else if (kind === 'cancellation') {

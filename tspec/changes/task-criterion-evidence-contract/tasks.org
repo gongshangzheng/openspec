@@ -3,10 +3,11 @@
 #+TSPEC_TASK_MODEL: workflow-v1
 #+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
 
-* TODO 解析 Criterion 身份与 Task 材料
+* VERIFY 解析 Criterion 身份与 Task 材料
 :PROPERTIES:
 :ID: 32922813-0294-45ac-ab90-57ab1cc9b224
 :HANDLE: criterion-task-material-parsing
+:DRIVER: orca
 :END:
 同步修改 Org 解析器、写入器和校验器，按 Task 深度识别唯一的 ~Criteria~ 与 ~Evidences~。实现 ~task criterion add/edit~、稳定 slug 与 UUID 身份、~--verifier script:<path>|intelligence~ 与可选单行 ~:INPUT:~ 校验，以及 ~task evidence~ 的 Task 级追加和运行结果关联。
 ** Criteria
@@ -24,6 +25,16 @@
 :VERIFIER: intelligence
 :END:
 覆盖 Scenario: 创建并编辑稳定 Criterion、Scenario: 无效 Criterion 输入被拒绝、Scenario: 可选 INPUT 创建、编辑保留与空值合法、Scenario: 非法或错位的 Criterion INPUT 被拒绝、Scenario: Task 材料共享或无专属引用、Scenario: 直接写文件不产生裁决；断言旧 hybrid、检查器注册表和自写身份被拒绝。
+** Evidences
+*** [PASS] 2026-12-26T15:41:58.318Z Implemented Criterion/Evidence parsing, writer invariants, task criterion add/edit, and Task-level evidence append
+:PROPERTIES:
+:ID: 0c6aafd6-a064-4975-be96-8677af3ce52b
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 5c35a9bb9573bbd230d3976925e99442af9e3f98a6d0475870c0d63498b91c45
+:RECORDED_AT: 2026-12-26T15:41:58.318Z
+:END:
+Completed leaf criterion-task-material-parsing on branch gongshangzheng/torcho-spec-task-81a014b (base 3f2bb0a9). Parser & validator (src/core/parsers/org-task-criterion.ts, src/core/parsers/org-tasks.ts): reject legacy Criterion:/Evidence: prefixes both on direct task child headings and inside Criteria/Evidences containers; reject :INPUT: on intelligence Criteria; harden DuplicateKeyJsonParser against __proto__ prototype mutation; reject control characters and Windows drive-letter paths in script: verifiers; fix 0-based line numbers in parseEntryDrawer to exact 1-based lines; wrap OrgTaskCriterionParseError into OrgTaskParseError so validator/graph-checker/archive report structured path+line errors. Writer (src/core/parsers/org-task-criterion-writer.ts): preserve stable existing.slug when editing Criterion title; check currentInput when editing verifier to intelligence so existing :INPUT: cannot persist; reject legacy title prefixes in validateTitle with accurate labels; attach StoreDiagnostic to OrgTaskCriterionEditError; validate JSON.stringify output in serializeInput. CLI & registry (src/cli/commands/task.ts, src/commands/task.ts, src/cli/command-definitions/registry.ts): add task criterion add/edit (no legacy flags, --input parsed through DuplicateKeyJsonParser, raw input omitted from output) and support Task-level material append on task evidence when --result is omitted (rejecting --stage/--recorder/--verification-mode without --result and --title with --result). Tests: updated test/core/parsers/org-task-criterion.test.ts (8/8 passed) and added unmocked CLI integration test test/cli-e2e/task-criterion-material.test.ts (3/3 passed). Verified pnpm run build (passed), pnpm exec tsc --noEmit (passed), focused eslint on all 6 modified src/ files (passed), test/cli-e2e/org-task-evidence.test.ts (1/1 passed), test/commands/org-task-evidence.test.ts (12/12 passed), test/commands/org-task-editing.test.ts (47/47 passed), test/core/org-task-editor.test.ts (76/76 passed), test/core/parsers/org-tasks*.test.ts & org-workflow-model.test.ts (46/46 passed), and node bin/tspec.js change validate --all --strict (32/32 passed). Note: test/commands/task-evidence-report.test.ts has 3 pre-existing failures because its fixture uses legacy openspec/changes/demo, #+OPENSPEC_TASK_MODEL:, and *** Acceptance Criteria (left untouched as out of scope).
 * TODO 接入脚本三态与执行错误
 :PROPERTIES:
 :ID: d2d21447-f540-4bdf-9555-9f00dd134ec3

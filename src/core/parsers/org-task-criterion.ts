@@ -2,6 +2,7 @@ import { posix } from 'node:path';
 
 export const ORG_TASK_CRITERIA_SECTION = 'Criteria';
 export const ORG_TASK_EVIDENCES_SECTION = 'Evidences';
+export const LEGACY_ENTRY_TITLE_PREFIX_PATTERN = /^(?:Criterion|Evidence):/i;
 
 export type OrgTaskCriterionVerifier =
   | { kind: 'intelligence' }
@@ -35,12 +36,14 @@ export interface OrgTaskEntryProperties {
 export class OrgTaskCriterionParseError extends Error {
   readonly sourcePath: string;
   readonly line: number;
+  readonly detail: string;
 
   constructor(sourcePath: string, line: number, detail: string) {
     super(`${sourcePath}:${line}: ${detail}`);
     this.name = 'OrgTaskCriterionParseError';
     this.sourcePath = sourcePath;
     this.line = line;
+    this.detail = detail;
   }
 }
 
@@ -83,7 +86,12 @@ class DuplicateKeyJsonParser {
       this.skipWhitespace();
       if (this.value[this.position] !== ':') this.error("expected ':' after JSON key");
       this.position += 1;
-      result[key] = this.value_();
+      Object.defineProperty(result, key, {
+        value: this.value_(),
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
       this.skipWhitespace();
       const token = this.value[this.position];
       if (token === ',') {
@@ -190,6 +198,8 @@ export function parseCriterionVerifier(
   const scriptPath = value.slice('script:'.length);
   if (
     scriptPath === '' ||
+    /[\0\r\n]/.test(scriptPath) ||
+    /^[a-zA-Z]:/.test(scriptPath) ||
     posix.isAbsolute(scriptPath) ||
     scriptPath.includes('\\') ||
     scriptPath.split('/').some((part) => part === '' || part === '.' || part === '..')
@@ -232,6 +242,13 @@ export function parseOrgTaskEntryProperties(
       'entry title must be non-empty and single-line'
     );
   }
+  if (LEGACY_ENTRY_TITLE_PREFIX_PATTERN.test(title.trim())) {
+    throw new OrgTaskCriterionParseError(
+      sourcePath,
+      titleLine,
+      `entry title '${title}' must not use legacy 'Criterion:' or 'Evidence:' prefix`
+    );
+  }
   return { id, slug, title, properties: new Map(rawProperties) };
 }
 
@@ -252,6 +269,13 @@ export function parseCriterionEntry(
     );
   }
   const verifier = parseCriterionVerifier(verifierProperty.value, sourcePath, verifierProperty.line);
+  if (verifier.kind === 'intelligence' && inputProperty !== undefined) {
+    throw new OrgTaskCriterionParseError(
+      sourcePath,
+      inputProperty.line,
+      `intelligence Criterion '${entry.slug}' must not declare :INPUT:`
+    );
+  }
   const input =
     inputProperty === undefined
       ? undefined

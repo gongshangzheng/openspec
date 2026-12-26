@@ -1,8 +1,11 @@
 import { randomUUID } from 'node:crypto';
+import type { StoreDiagnostic } from '../store/errors.js';
 import {
   generateEntrySlug,
+  LEGACY_ENTRY_TITLE_PREFIX_PATTERN,
   ORG_TASK_CRITERIA_SECTION,
   ORG_TASK_EVIDENCES_SECTION,
+  OrgTaskCriterionParseError,
   parseCriterionInput,
   parseCriterionVerifier,
   type OrgTaskCriterionVerifier,
@@ -15,11 +18,17 @@ import {
 
 export class OrgTaskCriterionEditError extends Error {
   readonly code: string;
+  readonly diagnostic: StoreDiagnostic;
 
   constructor(message: string, code: string) {
     super(message);
     this.name = 'OrgTaskCriterionEditError';
     this.code = code;
+    this.diagnostic = {
+      severity: 'error',
+      code,
+      message,
+    };
   }
 }
 
@@ -89,10 +98,16 @@ function findTask(doc: ReturnType<typeof parseOrgTasksDocument>, taskId: string)
   return task;
 }
 
-function validateTitle(title: string): string {
+function validateTitle(title: string, label: string): string {
   if (title.trim() === '' || /[\r\n]/.test(title)) {
     throw new OrgTaskCriterionEditError(
-      'Criterion title must be non-empty and single-line.',
+      `${label} title must be non-empty and single-line.`,
+      'invalid_title'
+    );
+  }
+  if (LEGACY_ENTRY_TITLE_PREFIX_PATTERN.test(title.trim())) {
+    throw new OrgTaskCriterionEditError(
+      `${label} title '${title}' must not use legacy 'Criterion:' or 'Evidence:' prefix.`,
       'invalid_title'
     );
   }
@@ -118,8 +133,22 @@ function validateVerifier(verifier: string): OrgTaskCriterionVerifier {
 }
 
 function serializeInput(input: Record<string, unknown>): string {
-  parseCriterionInput(JSON.stringify(input), 'criterion', 1);
-  return JSON.stringify(input);
+  const serialized = JSON.stringify(input);
+  if (typeof serialized !== 'string') {
+    throw new OrgTaskCriterionEditError(
+      'Criterion INPUT must serialize to a JSON object.',
+      'invalid_criterion_input'
+    );
+  }
+  try {
+    parseCriterionInput(serialized, 'criterion', 1);
+  } catch (error) {
+    throw new OrgTaskCriterionEditError(
+      error instanceof OrgTaskCriterionParseError ? error.detail : 'Invalid Criterion INPUT.',
+      'invalid_criterion_input'
+    );
+  }
+  return serialized;
 }
 
 function criterionEntryLines(input: {
@@ -221,7 +250,7 @@ export function addOrgTaskCriterion(
   verifier: OrgTaskCriterionVerifier;
   input?: Record<string, unknown>;
 }> {
-  const title = validateTitle(input.title);
+  const title = validateTitle(input.title, 'Criterion');
   const body = validateBody(input.body, 'Criterion');
   const verifier = validateVerifier(input.verifier);
   if (verifier.kind === 'intelligence' && input.input !== undefined) {
@@ -327,23 +356,18 @@ export function editOrgTaskCriterion(
       'criterion_not_found'
     );
   }
-  const title = input.title === undefined ? existing.title : validateTitle(input.title);
+  const title = input.title === undefined ? existing.title : validateTitle(input.title, 'Criterion');
   const body = input.body === undefined ? existing.body : validateBody(input.body, 'Criterion');
   const verifier =
     input.verifier === undefined ? existing.verifier : validateVerifier(input.verifier);
-  if (verifier.kind === 'intelligence' && input.input !== undefined) {
+  const currentInput = input.input === undefined ? existing.input : input.input;
+  if (verifier.kind === 'intelligence' && currentInput !== undefined) {
     throw new OrgTaskCriterionEditError(
       'An intelligence Criterion must not have INPUT.',
       'invalid_criterion_input'
     );
   }
-  const currentInput = input.input === undefined ? existing.input : input.input;
-  const otherSlugs = new Set(
-    target.task.criteriaEntries
-      .filter((entry) => entry.id !== existing.id)
-      .map((entry) => entry.slug)
-  );
-  const slug = generateEntrySlug(title, otherSlugs);
+  const slug = existing.slug;
   const start = existing.line - 1;
   const end = findEntryEnd(doc, target, existing.line);
   const replacement = criterionEntryLines({
@@ -380,7 +404,7 @@ export function appendOrgTaskEvidence(
   title: string;
   body: string;
 }> {
-  const title = validateTitle(input.title);
+  const title = validateTitle(input.title, 'Evidence material');
   const body = validateBody(input.body, 'Evidence material');
   const doc = parseOrgTasksDocument(input.content, input.sourcePath);
   const target = findTask(doc, input.taskId);
