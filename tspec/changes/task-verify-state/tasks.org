@@ -103,7 +103,7 @@ Accepted by verify-state-verifier after independent verification.
 :RECORDED_AT: 2026-12-26T16:46:27.188Z
 :END:
 Based on main (0f7a7030): per coordinator decision (Option A, msg_021d5f88d8f6), kept the existing recorder-based submit/accept/reject contract in src/core/org-task-editor.ts and src/core/org-task-evidence.ts untouched (avoiding breaking src/commands/task.ts owned by downstream 3ac45327 and 7 existing test files); Core-authenticated session and Criterion-selector verdict checks remain in standalone src/core/org-task-criterion-handoff.ts ready for torcho-core auth integration. Added unmocked test in test/core/org-task-verify-state.test.ts verifying WAITING leaf (OrgTaskParseError) and WAITING parent (parent_task_not_acceptable/submittable/rejectable) reject accept/submit/reject without changing disk bytes, and VERIFY leaf rejects reopen (task_not_done) and unstart (task_not_doing) without changing bytes while allowing cancel (CANCELLED) and abort (ABORTED). Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, focused eslint on src/core/org-task-editor.ts and src/core/org-task-evidence.ts exit 0, vitest 3/3 files 98/98 tests passed (org-task-editor 77/77, org-task-evidence 13/13, org-task-verify-state 8/8), and ~tspec change validate --all --strict --no-cache~ (32/32 passed). Set :DRIVER: orca.
-** VERIFY 任务图渲染呈现 VERIFY 状态
+** DONE 任务图渲染呈现 VERIFY 状态
 :PROPERTIES:
 :ID: 0c17c0e3-b45a-445c-9bf7-57f8d191b77d
 :HANDLE: graph-render-verify-state
@@ -130,6 +130,25 @@ Based on main (0f7a7030): per coordinator decision (Option A, msg_021d5f88d8f6),
 :RECORDED_AT: 2026-12-26T16:45:55.157Z
 :END:
 Audited src/core/org-task-graph-svg.ts, src/core/org-task-graph-mermaid.ts (already complete), and src/core/templates/task-graph-html.ts against 0c17c0e3 (graph-render-verify-state). Added .node.verify rect dashed style and verify node class in src/core/org-task-graph-svg.ts plus legend-note vertical spacing for the 3-row 7-state legend (regenerating docs/assets/task-graph-demo/task-graph-demo.svg via UPDATE_TASK_GRAPH_SAMPLE=1). Added light-theme --state-verify, legend dot for 待验收, .node.is-verify .node__box style, and is-verify class toggle in src/core/templates/task-graph-html.ts. Added unmocked VERIFY tests across test/core/org-task-graph-svg.test.ts, test/core/org-task-graph-html.test.ts, and test/core/org-task-graph.test.ts confirming distinct VERIFY label/style/class from DOING and DONE using the same graph snapshot (parent materializedState DOING, leaf delivery.closed false). Verified: pnpm run build (pass), pnpm exec tsc --noEmit (pass), focused eslint on src/core/org-task-graph-svg.ts and src/core/templates/task-graph-html.ts (pass), vitest 5/5 files 69/69 tests passed (org-task-graph-svg 6/6, org-task-graph-html 17/17, org-task-graph 28/28, org-task-graph-svg-sample 3/3, org-task-graph-svg-timeline 15/15), and ~node bin/tspec.js change validate --all --strict --no-cache~ (32 passed, 0 failed).
+**** [PASS] 2026-12-26T16:48:24.159Z Independent verification PASS on 07d32eb6 (including a9a3b2f6)
+:PROPERTIES:
+:ID: 06446b1b-43af-4130-93df-2fe83b26af0d
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: 15f867be4bc7d0bf4ae604279d10c2437cd45316b1deff1b146f50f3889380e7
+:RECORDED_AT: 2026-12-26T16:48:24.159Z
+:END:
+Independent verification by verify-graph-verifier on HEAD/main 07d32eb6 (merging a9a3b2f6). Reviewed commit a9a3b2f6 across docs/assets/task-graph-demo/task-graph-demo.svg, src/core/org-task-graph-svg.ts, src/core/templates/task-graph-html.ts, test/core/org-task-graph-html.test.ts, test/core/org-task-graph-svg.test.ts, test/core/org-task-graph.test.ts, and tspec/changes/task-verify-state/tasks.org against Criterion entry-5 and task-verify-state specs/org-task-graph/spec.org. Verified: SVG renders VERIFY with distinct palette (#12314a/#58a6ff), dashed .node.verify rect style, verify node class, VERIFY awaiting acceptance legend label, and adjusted 3-row legend spacing (demo SVG regenerated); HTML renders dark (#58a6ff) and light (#0969da) --state-verify tokens, .state-VERIFY, dashed .node.is-verify .node__box, legend dot for 待验收, and is-verify class toggle; Mermaid renders distinct legend_verify and dashed stateVerify classDef; all projections read the same graph snapshot (parent materializedState DOING, VERIFY leaf delivery.closed false, distinct from DOING and DONE); zero mocks in reviewed test files (dispatch calls in org-task-graph-html.test.ts are a local DOM helper). Checks: pnpm run build exit 0 (pre-existing instruction-budget notice on task.criterion.script), pnpm exec tsc --noEmit exit 0, focused eslint on src/core/org-task-graph-svg.ts and src/core/templates/task-graph-html.ts exit 0, pnpm exec vitest run 5/5 files 69/69 tests passed (org-task-graph-svg 6/6, org-task-graph-html 17/17, org-task-graph 28/28, org-task-graph-svg-sample 3/3, org-task-graph-svg-timeline 15/15), and node bin/tspec.js change validate --all --strict --no-cache 32/32 passed (0 failed).
+**** [PASS] 2026-12-26T16:48:24.307Z Accepted by verify-graph-verifier
+:PROPERTIES:
+:ID: 8134f492-82d1-4402-9aba-f81e32d4c1dc
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: 15f867be4bc7d0bf4ae604279d10c2437cd45316b1deff1b146f50f3889380e7
+:RECORDED_AT: 2026-12-26T16:48:24.307Z
+:RECORDER: verify-graph-verifier
+:END:
+Accepted by verify-graph-verifier after independent verification.
 ** DONE 更新 schema 与任务模板说明
 :PROPERTIES:
 :ID: 81793b40-4cd3-4118-8ee9-772ca29d3c53
