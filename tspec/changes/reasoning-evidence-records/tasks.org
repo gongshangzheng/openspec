@@ -119,15 +119,26 @@ Independent verification by closure-verifier at e47487ef (includes 38a4e119). Re
 :RECORDER: closure-verifier
 :END:
 Accepted by closure-verifier after independent verification.
-* TODO 跨 Change 合并视图与并发归档重验
+* VERIFY 跨 Change 合并视图与并发归档重验
 :PROPERTIES:
 :ID: a23c420e-badb-40bc-821c-15983d1d94dc
 :HANDLE: cross-change-merge-archive-revalidation
 :DEPENDS_ON: f2006a0a-4412-46d3-a782-afebae0738fc
+:DRIVER: orca
 :END:
 实现全局实体与局部增量合并、归档独占锁内最新基线重验与并发冲突检测，以及覆盖 specs/fsms/research 读者的统一代际清单原子发布、提交日志、Change 归档移动顺序与 stale lock 恢复。
 ** Criteria
 验证 ~跨 Change 合并与锁内基线重验~ 与 ~统一代际原子发布~ 全部场景；用并发归档、基线变化、绕过锁的手工编辑、清单替换前/后中断与 stale lock 测试确认冲突或反证时中止、读者只见完整代际、归档移动按日志幂等完成且不回滚历史。
+** Evidences
+*** [PASS] 2026-12-26T14:08:40.632Z Verified cross-change merge, locked baseline revalidation, atomic generation publication, and stale-lock recovery on f1a701cc
+:PROPERTIES:
+:ID: 52406e9a-cb87-40bc-bf29-bb0df519dc0d
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 4320ec3ff73beed88f2f777527ed96bfa9f211f397ecedb66aa49139c605ee11
+:RECORDED_AT: 2026-12-26T14:08:40.632Z
+:END:
+On commit f1a701cc (based on 344f1b51), src/core/research/research-publication.ts adds diffResearchBaselines and baseline_diff reporting on baseline_changed, re-captures and verifies the global baseline hash inside publishResearchGeneration immediately before atomic manifest replacement, exports listActivePublicationFiles(root, prefix?) across specs/fsms/research (listActiveResearchFiles delegates to it), rejects existing journal collisions and changes/archive/ move sources, hardens readLockOwner (non-empty token/hostname, positive integer pid, ISO createdAt) and re-reads lock ownership directly after lock_busy, wraps YAML parse errors in readManifestIfPresent/readJournal as manifest_invalid/journal_invalid, includes revalidation diagnostic details in archive_revalidation_failed, and updates recoverPublicationUnderLock to verify active generation file hashes and clean up orphaned staged generations (failing closed on invalid or mismatched journals) without touching non-journal or committed files. Unmocked tests in test/core/research/research-publication.test.ts (28/28) cover local-to-global references, independent append-only events referencing global entities, duplicate UUID conflicts, concurrent archive/sync lock serialization, out-of-band edit baseline diffs and pre-commit abort, real atomic manifest replacement-before failure (chmod 0o555), replacement-after move conflict recovery, orphaned staged cleanup (with and without active manifest), corrupt journal/manifest/lock fail-closed checks, invalid PIDs, archived CONC refutation immutability, and unified specs/fsms/research generation readers. Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, eslint src/core/research/research-publication.ts exit 0, vitest run test/core/research/ (15/15 files, 225/225 tests), vitest run test/commands/research-diagnostics.test.ts test/commands/research-query.test.ts test/commands/research-change-workflow.test.ts (3/3 files, 26/26 tests), and node bin/tspec.js change validate --all --strict (32/32). Open note: live CLI readers (spec, fsm, research, validate, archive, sync) remain untouched because design.org keeps tspec/publication/current.yaml as a candidate path and prohibits dual direct/manifest fallback before coordinated reader cutover.
 * DONE 推理记录只读查询与诊断输出
 :PROPERTIES:
 :ID: 2d4440ab-b3cc-4f70-a1e9-767a34a502d1
