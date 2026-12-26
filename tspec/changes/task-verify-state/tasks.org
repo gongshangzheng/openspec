@@ -3,7 +3,7 @@
 #+TSPEC_TASK_MODEL: workflow-v1
 #+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED
 
-* DOING torcho-spec 侧：待验收状态机与独立验收契约
+* DONE torcho-spec 侧：待验收状态机与独立验收契约
 :PROPERTIES:
 :ID: aeaf686d-9297-4d30-8f76-f8e7f0702889
 :HANDLE: spec-verify-state-machine
@@ -362,7 +362,7 @@ Independent verification by verify-docs-final-verifier on HEAD 5382711f (includi
 :RECORDER: verify-docs-final-verifier
 :END:
 Accepted by verify-docs-final-verifier after independent verification.
-** VERIFY 独立复跑并记录验收证据
+** DONE 独立复跑并记录验收证据
 :PROPERTIES:
 :ID: cc82e9b5-3f4e-4ad1-9aff-2fc58582cf6d
 :HANDLE: independent-verify-evidence
@@ -388,6 +388,25 @@ Accepted by verify-docs-final-verifier after independent verification.
 :RECORDED_AT: 2026-12-26T16:59:07.777Z
 :END:
 Independent verification rerun on HEAD/main 5c95a031 after all 8 prior wave-1 leaves of task-verify-state reached DONE (4ff841b8, 70551d7c, 6404045a, 0c17c0e3, 81793b40, 3ac45327, a2ec22ad, 84a4725b). Checks executed on macOS host: ~pnpm run build~ exit 0 (pre-existing instruction-budget notice on task.criterion.script), ~pnpm exec tsc --noEmit~ exit 0, ~pnpm exec vitest run test/core/org-task-verify-state.test.ts test/core/org-task-editor.test.ts test/core/org-task-evidence.test.ts test/cli-e2e/org-task-editing.test.ts~ 4/4 files 103/103 tests passed (org-task-verify-state 8/8, org-task-editor 77/77, org-task-evidence 14/14, org-task-editing 4/4), ~node bin/tspec.js change validate task-verify-state --strict --no-cache~ valid, ~node bin/tspec.js change validate --all --strict --no-cache~ 32/32 passed (0 failed), and ~node bin/tspec.js task tree --change task-verify-state --json~ (plus --depth 2) exit 0 with zero parse diagnostics. Confirmed zero mocks (vi.mock/vi.spyOn/vi.stub/vi.fn/jest/monkeypatch/patch) across all 4 required test files. Option A boundary note: per coordinator decision (msg_021d5f88d8f6), standalone CLI ~tspec task accept/reject~ retains ~--recorder <id>~ for offline structural validation until wave-2 ~torcho-core~ authenticated session integration binds the independent principal and enforces self-verification denial at runtime (standalone checks live in src/core/org-task-criterion-handoff.ts). Host note: verification ran on macOS (Windows separator/CRLF/BOM assertions ran via path.join and in-memory/temp fixtures rather than a Windows host). Set :DRIVER: orca and submitted cc82e9b5 to VERIFY for independent acceptance.
+**** [PASS] 2026-12-26T16:59:46.056Z Independent verifier (verify-wave1-final-verifier) pass on 3ef24a22
+:PROPERTIES:
+:ID: d537d24b-9734-4c96-baed-0cb4900c3988
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: fb3c88083539d2315960610f8a6dad38f01713ff2ae74f78a001e39f11fe3b65
+:RECORDED_AT: 2026-12-26T16:59:46.056Z
+:END:
+Independent verification by verify-wave1-final-verifier on HEAD 3ef24a22. Reviewed cc82e9b5 record-1 in tspec/changes/task-verify-state/tasks.org against Criterion entry-10 and confirmed all 8 prior wave-1 leaves (4ff841b8, 70551d7c, 6404045a, 0c17c0e3, 81793b40, 3ac45327, a2ec22ad, 84a4725b) are DONE. Matches our prior independent run on 5382711f (committed at 5c95a031, identical code tree to 3ef24a22): pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, vitest 103/103 across those 4 suites (org-task-verify-state 8/8, org-task-editor 77/77, org-task-evidence 14/14, cli-e2e/org-task-editing 4/4; zero mocks), and ~tspec change validate --all --strict --no-cache~ 32/32 passed. Re-verified on 3ef24a22: ~tspec change validate task-verify-state --strict --no-cache~ valid and ~tspec task tree --change task-verify-state --depth 2 --json~ exit 0 with zero parse diagnostics. Option A and macOS-only host notes from record-1 remain accurate.
+**** [PASS] 2026-12-26T16:59:46.205Z Accepted by verify-wave1-final-verifier
+:PROPERTIES:
+:ID: 40138371-a5ec-4a49-8204-cbb236b3f022
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: fb3c88083539d2315960610f8a6dad38f01713ff2ae74f78a001e39f11fe3b65
+:RECORDED_AT: 2026-12-26T16:59:46.205Z
+:RECORDER: verify-wave1-final-verifier
+:END:
+Accepted by verify-wave1-final-verifier after independent verification.
 * TODO torcho-core 侧：运行期主体强制与验收联动
 :PROPERTIES:
 :ID: 39bc7e7b-8d09-40f7-b118-9da9cb0e33cc
