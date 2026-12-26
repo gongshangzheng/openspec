@@ -161,15 +161,26 @@ Independent verification by batch-verifier-2 on HEAD 258f4944 (leaf commits 8f76
 :RECORDER: batch-verifier-2
 :END:
 Accepted by batch-verifier-2 after independent verification.
-** TODO 补齐 Wiki 集成测试与现有任务图回归测试
+** VERIFY 补齐 Wiki 集成测试与现有任务图回归测试
 :PROPERTIES:
 :ID: 36ed519d-dd98-4006-a01e-9174c12098a8
 :HANDLE: wiki-integration-regression-tests
 :DEPENDS_ON: b820f36b-8bf6-4589-b9b7-44e4546a05e6, 3cdbfd82-fc2a-4a5b-ba73-b3d7a974fe24, 8b293cf3-ed6f-423c-92f6-1d3a4b8dd46e
+:DRIVER: orca
 :END:
 扩展 test/core/org-task-graph-wiki.test.ts、test/core/org-task-graph-serve.test.ts、test/core/org-task-graph-html.test.ts 与 test/core/templates/task-graph-html-template.test.ts，覆盖读取、服务端点、模板状态、目录、版本更新、不可用与契约或内核版本不匹配、CSP 与现有任务图回归；覆盖 Windows 路径分隔符与 .exe 可执行名、CRLF 文档、相对与空 PATH 项、非法候选、herdr-core-only 与显式 active core；覆盖 Git 工作树顶层内的绝对路径与符号链接在 --version 前被拒绝，顶层外相邻目录与非 Git 检出按现有契约处理、app 对 PATH 相对项与仅含 hc 文件名的候选按启动工作目录固定为绝对路径、app 配置相对路径时固定为绝对路径、configured 命中 Git 工作树顶层边界时拒绝且不改选其他候选、HERDR_CORE_DIRS 只在该目录列表内选择、app 模式且无参数时不读 PATH、五个原因码与缺失/未知值映射、成功只传路径与模式且无状态、失败只传模式与原因码且无路径、路径与状态同时出现时拒绝、同一结果重复打开、app 模式查询参数不能切换或改变原因码、core_bin::path() 默认字面 hc 与相对值不传参、WSL guest 原因码、固定成功后后续会话复用同一路径、首版显示实际安装 core、macOS 应用包的链接顺序与条件、包内缺少 torcho 时 --hc-install-bundle 不发布链接且安装脚本从归档复制 $bin/torcho、macOS 独立二进制分支、Windows 全新安装与更新分支。torcho-app 侧覆盖 src/core_bin.rs 的固定与路径检查先于版本探测规则、src/main.rs 的启动期固定、TORCHO_TASK_GRAPH_CORE_MODE 与 TORCHO_TASK_GRAPH_CORE_STATUS 的互斥设置及 src/extensions/task_graph_host.rs 的成功/失败分支。
 *** Criteria
 pnpm exec vitest run test/core/org-task-graph-wiki.test.ts test/core/org-task-graph-serve.test.ts test/core/org-task-graph-html.test.ts test/core/templates/task-graph-html-template.test.ts、pnpm exec tsc --noEmit 与 pnpm build 通过；期望路径用 path.join 构造；现有任务图视图与实时更新回归用例保持通过。验证场景：忽略空与相对 PATH 项、绝对路径或符号链接指向 Git 工作树顶层时固定为不可用、跳过身份校验失败的候选、仅有 herdr-core 的已安装 core 可显示、app 配置路径在选择时固定为绝对路径、显式 active core 无效时不回退 PATH、app 配置相对路径时在选择时固定为绝对路径、app 配置命中 Git 工作树顶层边界时拒绝且不改选其他候选、app 成功启动只传路径且不传状态、app 失败启动只传原因码且不传路径、app 同一失败结果重复打开显示相同诊断、app 固定失败后不在打开 Wiki 时重新发现、app 固定成功后的后续会话复用同一绝对路径、app 未解析默认 hc 时不传参、app 固定失败时独立 PATH 候选不接管、app 运行在 WSL 时不传 guest 路径、刷新读取失败时清除旧正文、输出内核版本与二进制不一致、首版显示实际安装 core 的版本。
+*** Evidences
+**** [PASS] 2026-12-26T15:48:15.486Z Expanded wiki integration and task-graph regression suites with two core edge-case fixes
+:PROPERTIES:
+:ID: b8db1b6d-ef95-43c9-92f5-b2213a734bd9
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: d516a42b715a8c86ca9af9fb8e630277a96bd50a012c5c58d44bc061db85a089
+:RECORDED_AT: 2026-12-26T15:48:15.486Z
+:END:
+Fast-forwarded branch gongshangzheng/task-5e6d459a to main (5b2c9e20, after fd1ebd8f) so dependency 8b293cf3 is DONE. Fixed two real edge-case bugs in src/core/org-task-graph-wiki.ts: wikiUnavailableMessage now uses Object.prototype.hasOwnProperty.call so prototype keys map to active_core_fixed_failed, and discoverCoreFromPath preserves concrete rejection reasons (such as active_core_outside_repository) instead of overwriting them with a subsequent missing-file active_core_unavailable. Expanded test/core/org-task-graph-wiki.test.ts, test/core/org-task-graph-serve.test.ts, test/core/org-task-graph-html.test.ts, and test/core/templates/task-graph-html-template.test.ts with zero mocks and path.join paths covering prototype keys, WSL guest path variants, blank hc banner, in-place update/removal, worktree-only herdr-core, PATH symlink into worktree (alone and with fallback), nested cwd worktree detection and sibling acceptance, non-executable PATH candidate, CRLF document bytes and SHA-256, schemaVersion 2 without coreVersion, non-integer schemaVersion and uppercase hex SHA-256, HTTP coreVersion drift version-mismatch without content, standalone herdr-core-only resolution with unchanged CSP, all five app failure codes plus missing/unknown over HTTP without PATH execution, live SSE /api/events changes/snapshot/graph-delta regression, HTML TOC update and version-mismatch clearing, repeated fixed failure stability, wikiUnavailableMessage parity, and template invariants (wiki-open in toolbar, .app.is-wiki leaving toolbar visible, no /api/wiki? query construction, hasOwnProperty guard, strict schema/checksum checks). Cross-repo items owned by torcho-app (8a61232c: src/core_bin.rs, src/main.rs, src/extensions/task_graph_host.rs, HERDR_CORE_DIRS, core_bin::path()) and torcho-core (e7fdd66f: macOS bundle link order, missing torcho, standalone branch, Windows fresh install/update), plus native win32 .exe/separator execution, are outside this macOS torcho-spec repo and were not mocked. Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, pnpm exec eslint src/core/org-task-graph-wiki.ts exit 0, vitest 6/6 files 108/108 tests (org-task-graph-wiki, org-task-graph-wiki-startup, org-task-graph-serve, org-task-graph-serve-protocol, org-task-graph-html, task-graph-html-template), and node bin/tspec.js change validate --all --strict 32/32 passed.
 ** TODO 安装版与真实浏览器验收
 :PROPERTIES:
 :ID: cd8b0c87-e70d-4ebd-93a6-7adf905da352

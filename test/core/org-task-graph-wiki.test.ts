@@ -198,6 +198,9 @@ describe('unavailable reason copy', () => {
     const fixed = wikiUnavailableMessage('active_core_fixed_failed');
     expect(wikiUnavailableMessage('totally_unknown')).toBe(fixed);
     expect(wikiUnavailableMessage('')).toBe(fixed);
+    expect(wikiUnavailableMessage('toString')).toBe(fixed);
+    expect(wikiUnavailableMessage('constructor')).toBe(fixed);
+    expect(wikiUnavailableMessage('__proto__')).toBe(fixed);
   });
 });
 
@@ -265,8 +268,15 @@ describe('explicit active core', () => {
     const pathDir = await makeDir('unused-path');
     const marker = path.join(pathDir, 'unused.marker');
     await installCore(pathDir, 'hc', { marker });
-    const result = await readWikiCore({ torchoCore: '\\\\wsl.localhost\\Ubuntu\\usr\\bin\\hc', env: pathEnv(pathDir) });
-    expect(result).toEqual({ status: 'unavailable', reason: 'wsl_guest_path_unsupported' });
+    for (const guestPath of [
+      '\\\\wsl.localhost\\Ubuntu\\usr\\bin\\hc',
+      '\\\\wsl$\\Ubuntu\\usr\\bin\\hc',
+      '//wsl.localhost/Ubuntu/usr/bin/hc',
+      '\\\\WSL$\\Ubuntu\\usr\\bin\\herdr-core.exe',
+    ]) {
+      const result = await readWikiCore({ torchoCore: guestPath, env: pathEnv(pathDir) });
+      expect(result).toEqual({ status: 'unavailable', reason: 'wsl_guest_path_unsupported' });
+    }
     expect(await markerInvocations(marker)).toEqual([]);
   });
 
@@ -299,11 +309,31 @@ describe('explicit active core', () => {
     expect(await markerInvocations(pathMarker)).toEqual([]);
   });
 
-  it('does not fall back to PATH when the version banner is not hc', async () => {
+  it('does not fall back to PATH when the version banner is not hc or lacks a version', async () => {
     const { adjacent } = await makeLayout();
     await installCore(adjacent, 'hc', { versionStdout: 'core 9.9.1\n' });
     const result = await readWikiCore({ torchoCore: path.join(adjacent, 'hc'), worktreeTop: null, env: pathEnv() });
     expect(result).toEqual({ status: 'unavailable', reason: 'active_core_unavailable' });
+    await installCore(adjacent, 'hc', { versionStdout: 'hc   \n' });
+    const blank = await readWikiCore({ torchoCore: path.join(adjacent, 'hc'), worktreeTop: null, env: pathEnv() });
+    expect(blank).toEqual({ status: 'unavailable', reason: 'active_core_unavailable' });
+  });
+
+  it('reads updated content and version in place and reports unavailable after removal', async () => {
+    const { adjacent } = await makeLayout();
+    const contentFile = await writeContentFile(adjacent, 'live.org', DOCUMENT_A);
+    const core = await installCore(adjacent, 'herdr-core', { version: '2.0.0', coreVersion: '2.0.0', contentFile });
+    const first = await readWikiCore({ torchoCore: core, worktreeTop: null });
+    expect(first).toMatchObject({ status: 'ready', coreVersion: '2.0.0', content: DOCUMENT_A });
+
+    await fs.writeFile(contentFile, DOCUMENT_B, 'utf8');
+    await installCore(adjacent, 'herdr-core', { version: '2.1.0', coreVersion: '2.1.0', contentFile });
+    const second = await readWikiCore({ torchoCore: core, worktreeTop: null });
+    expect(second).toMatchObject({ status: 'ready', coreVersion: '2.1.0', content: DOCUMENT_B });
+
+    await fs.rm(core);
+    const removed = await readWikiCore({ torchoCore: core, worktreeTop: null });
+    expect(removed).toEqual({ status: 'unavailable', reason: 'active_core_unavailable' });
   });
 });
 
@@ -346,6 +376,68 @@ describe('standalone PATH resolution', () => {
     const result = await readWikiCore({ env: pathEnv(repoBin), worktreeTop: repo });
     expect(result).toEqual({ status: 'unavailable', reason: 'active_core_outside_repository' });
     expect(await markerInvocations(marker)).toEqual([]);
+  });
+
+  it('preserves outside-repository when only herdr-core exists inside the worktree', async () => {
+    const { repo, repoBin } = await makeLayout();
+    const marker = path.join(repoBin, 'herdr-inside.marker');
+    await installCore(repoBin, 'herdr-core', { marker });
+    const result = await readWikiCore({ env: pathEnv(repoBin), worktreeTop: repo });
+    expect(result).toEqual({ status: 'unavailable', reason: 'active_core_outside_repository' });
+    expect(await markerInvocations(marker)).toEqual([]);
+  });
+
+  it('skips a PATH symlink pointing into the worktree and reports outside-repository when alone', async () => {
+    const { repo, repoBin, adjacent } = await makeLayout();
+    const targetMarker = path.join(repoBin, 'sym-inside.marker');
+    const target = await installCore(repoBin, 'herdr-core', { marker: targetMarker });
+    const linkDir = await makeDir('sym-path');
+    await fs.symlink(target, path.join(linkDir, 'herdr-core'));
+
+    const alone = await readWikiCore({ env: pathEnv(linkDir), worktreeTop: repo });
+    expect(alone).toEqual({ status: 'unavailable', reason: 'active_core_outside_repository' });
+    expect(await markerInvocations(targetMarker)).toEqual([]);
+
+    const content = await writeContentFile(adjacent, 'outside.org', DOCUMENT_A);
+    const outsideMarker = path.join(adjacent, 'outside.marker');
+    await installCore(adjacent, 'herdr-core', { contentFile: content, marker: outsideMarker });
+    const withFallback = await readWikiCore({ env: pathEnv(linkDir, adjacent), worktreeTop: repo });
+    expect(withFallback.status).toBe('ready');
+    if (withFallback.status === 'ready') expect(withFallback.content).toBe(DOCUMENT_A);
+    expect(await markerInvocations(targetMarker)).toEqual([]);
+    expect(await markerInvocations(outsideMarker)).toEqual(['--version', 'design-principles']);
+  });
+
+  it('detects worktree top from a nested cwd and accepts a sibling directory outside it', async () => {
+    const { repo, repoBin, adjacent } = await makeLayout();
+    const nestedCwd = path.join(repo, 'packages', 'sub');
+    await fs.mkdir(nestedCwd, { recursive: true });
+    const insideMarker = path.join(repoBin, 'nested.marker');
+    await installCore(repoBin, 'herdr-core', { marker: insideMarker });
+    const rejected = await readWikiCore({ env: pathEnv(repoBin), cwd: nestedCwd });
+    expect(rejected).toEqual({ status: 'unavailable', reason: 'active_core_outside_repository' });
+    expect(await markerInvocations(insideMarker)).toEqual([]);
+
+    const content = await writeContentFile(adjacent, 'sibling.org', DOCUMENT_A);
+    await installCore(adjacent, 'herdr-core', { contentFile: content });
+    const accepted = await readWikiCore({ env: pathEnv(repoBin, adjacent), cwd: nestedCwd });
+    expect(accepted.status).toBe('ready');
+    expect(await markerInvocations(insideMarker)).toEqual([]);
+  });
+
+  it('skips a non-executable candidate on PATH and reports not_executable when alone', async () => {
+    const badDir = await makeDir('nonexec-path');
+    const inert = path.join(badDir, 'herdr-core');
+    await fs.writeFile(inert, '#!/bin/sh\nexit 0\n', { mode: 0o644 });
+    const alone = await readWikiCore({ env: pathEnv(badDir), worktreeTop: null });
+    expect(alone).toEqual({ status: 'unavailable', reason: 'active_core_not_executable' });
+
+    const goodDir = await makeDir('exec-path');
+    const content = await writeContentFile(goodDir, 'doc.org', DOCUMENT_B);
+    await installCore(goodDir, 'hc', { contentFile: content });
+    const skipped = await readWikiCore({ env: pathEnv(badDir, goodDir), worktreeTop: null });
+    expect(skipped.status).toBe('ready');
+    if (skipped.status === 'ready') expect(skipped.content).toBe(DOCUMENT_B);
   });
 
   it('skips an invalid early candidate and continues the search', async () => {
@@ -461,11 +553,46 @@ describe('content reading and validation', () => {
 
   it('maps incomplete output fields to invalid output', async () => {
     const dir = await makeDir('missing-fields');
+    for (const payload of [
+      { schemaVersion: 1, coreVersion: '9.9.1', contentSha256: '0'.repeat(64) },
+      { schemaVersion: 1.5, coreVersion: '9.9.1', contentSha256: '0'.repeat(64), content: 'x' },
+      { schemaVersion: 1, coreVersion: '9.9.1', contentSha256: 'A'.repeat(64), content: 'x' },
+    ]) {
+      await installCore(dir, 'hc', { rawOutput: JSON.stringify(payload) });
+      const result = await readWikiCore({ torchoCore: path.join(dir, 'hc'), worktreeTop: null });
+      expect(result).toEqual({ status: 'unavailable', reason: 'design_principles_invalid_output' });
+    }
+  });
+
+  it('preserves exact CRLF bytes and matching sha256 when reading documents', async () => {
+    const dir = await makeDir('crlf-doc');
+    const crlf = '= Design Principles\r\n\r\nLine one.\r\nLine two.\r\n';
+    const content = await writeContentFile(dir, 'crlf.org', crlf);
+    const core = await installCore(dir, 'hc', { contentFile: content, version: '3.0.0', coreVersion: '3.0.0' });
+    const result = await readWikiCore({ torchoCore: core, worktreeTop: null });
+    expect(result).toEqual({
+      status: 'ready',
+      schemaVersion: 1,
+      coreVersion: '3.0.0',
+      contentSha256: createHash('sha256').update(crlf, 'utf8').digest('hex'),
+      content: crlf,
+    });
+  });
+
+  it('reports schema mismatch without declaredCoreVersion when output omits coreVersion', async () => {
+    const dir = await makeDir('schema-2-no-ver');
     await installCore(dir, 'hc', {
-      rawOutput: JSON.stringify({ schemaVersion: 1, coreVersion: '9.9.1', contentSha256: '0'.repeat(64) }),
+      rawOutput: JSON.stringify({ schemaVersion: 2, contentSha256: '0'.repeat(64), content: 'hidden' }),
     });
     const result = await readWikiCore({ torchoCore: path.join(dir, 'hc'), worktreeTop: null });
-    expect(result).toEqual({ status: 'unavailable', reason: 'design_principles_invalid_output' });
+    expect(result).toEqual({
+      status: 'version-mismatch',
+      receivedSchemaVersion: 2,
+      supportedSchemaVersion: 1,
+      binaryVersion: '9.9.1',
+    });
+    expect('declaredCoreVersion' in result).toBe(false);
+    expect('content' in result).toBe(false);
   });
 
   it('maps a content checksum mismatch to the checksum reason without content', async () => {

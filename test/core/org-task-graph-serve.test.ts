@@ -508,4 +508,176 @@ describe('read-only Org task graph HTTP service', () => {
     expect(JSON.parse(response.body)).toEqual({ status: 'unavailable', reason: 'design_principles_invalid_output' });
     expect(response.body).not.toContain('not-json');
   });
+
+  it('returns version-mismatch with HTTP 200 and no content when coreVersion drifts from binary', async () => {
+    const root = await makeRoot();
+    const wikiDir = await fs.mkdtemp(path.join(os.tmpdir(), 'wiki-core-drift-'));
+    tempRoots.push(wikiDir);
+    const content = '= Secret\n\nHidden drift body.\n';
+    const core = await installWikiCore(
+      wikiDir,
+      [
+        "const crypto = require('node:crypto');",
+        `const content = ${JSON.stringify(content)};`,
+        'process.stdout.write(JSON.stringify({',
+        '  schemaVersion: 1,',
+        "  coreVersion: '0.1.22',",
+        "  contentSha256: crypto.createHash('sha256').update(content, 'utf8').digest('hex'),",
+        '  content,',
+        '}));',
+      ].join('\n'),
+      '0.1.23'
+    );
+    const service = await startOrgTaskGraphServer({
+      planningRoot: root,
+      changeNames: ['sample-change'],
+      initialChange: 'sample-change',
+      port: 0,
+      wiki: { torchoCore: core },
+    });
+    runningServers.push(service);
+
+    const response = await request(service.port, '/api/wiki');
+    const result = JSON.parse(response.body) as Record<string, unknown>;
+    expect(response.status).toBe(200);
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(result).toEqual({
+      status: 'version-mismatch',
+      receivedSchemaVersion: 1,
+      supportedSchemaVersion: 1,
+      binaryVersion: '0.1.23',
+      declaredCoreVersion: '0.1.22',
+    });
+    expect(result).not.toHaveProperty('content');
+    expect(response.body).not.toContain('Hidden drift body.');
+  });
+
+  it('resolves herdr-core-only from safe standalone PATH and keeps page CSP unchanged', async () => {
+    const root = await makeRoot();
+    const pathDir = await fs.mkdtemp(path.join(os.tmpdir(), 'wiki-standalone-herdr-'));
+    tempRoots.push(pathDir);
+    await installRecordingWikiCore(pathDir, path.join(pathDir, 'calls.log'), '4.2.0', '= Standalone\n\nBody.\n', 'herdr-core');
+    process.env.PATH = ['', 'relative-dir', pathDir].join(path.delimiter);
+
+    const service = await start(root);
+    const page = await request(service.port, '/');
+    expect(page.status).toBe(200);
+    expect(page.headers['content-security-policy']).toBe(
+      "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'"
+    );
+
+    const wiki = await request(service.port, '/api/wiki?torchoCore=/override&coreMode=app&coreStatus=bogus');
+    expect(wiki.status).toBe(200);
+    expect(wiki.headers['cache-control']).toBe('no-store');
+    expect(JSON.parse(wiki.body)).toMatchObject({
+      status: 'ready',
+      schemaVersion: 1,
+      coreVersion: '4.2.0',
+      content: '= Standalone\n\nBody.\n',
+    });
+  });
+
+  it('maps every app failure reason code, missing and unknown status over HTTP without PATH execution', async () => {
+    const root = await makeRoot();
+    const pathDir = await fs.mkdtemp(path.join(os.tmpdir(), 'wiki-app-reasons-path-'));
+    tempRoots.push(pathDir);
+    const marker = path.join(pathDir, 'path.log');
+    await installRecordingWikiCore(pathDir, marker, '5.0.0', '= Path\n\nNever.\n', 'hc');
+    process.env.PATH = `${pathDir}${path.delimiter}${previousPath ?? ''}`;
+
+    const cases: Array<{ status?: string; expected: string }> = [
+      { status: 'active_core_unavailable', expected: 'active_core_unavailable' },
+      { status: 'active_core_not_executable', expected: 'active_core_not_executable' },
+      { status: 'active_core_outside_repository', expected: 'active_core_outside_repository' },
+      { status: 'wsl_guest_path_unsupported', expected: 'wsl_guest_path_unsupported' },
+      { status: 'active_core_fixed_failed', expected: 'active_core_fixed_failed' },
+      { status: undefined, expected: 'active_core_fixed_failed' },
+      { status: 'unknown_reason', expected: 'active_core_fixed_failed' },
+    ];
+    for (const entry of cases) {
+      const service = await startOrgTaskGraphServer({
+        planningRoot: root,
+        changeNames: ['sample-change'],
+        initialChange: 'sample-change',
+        port: 0,
+        wiki: { coreMode: 'app', ...(entry.status !== undefined ? { coreStatus: entry.status } : {}) },
+      });
+      runningServers.push(service);
+      const response = await request(service.port, '/api/wiki?coreStatus=override&torchoCore=/nope');
+      const body = JSON.parse(response.body) as Record<string, unknown>;
+      expect(response.status).toBe(200);
+      expect(response.headers['cache-control']).toBe('no-store');
+      expect(body).toEqual({ status: 'unavailable', reason: entry.expected });
+      expect(body).not.toHaveProperty('content');
+      expect(body).not.toHaveProperty('executablePath');
+      await service.close();
+      runningServers.splice(runningServers.indexOf(service), 1);
+    }
+    expect(await readMarkerLines(marker)).toEqual([]);
+  });
+
+  it('streams initial snapshot and live graph-delta updates over /api/events', async () => {
+    const root = await makeRoot();
+    const service = await start(root);
+    const events: string[] = [];
+
+    await new Promise<void>((resolve, reject) => {
+      let buffer = '';
+      let updated = false;
+      const req = http.get(
+        { host: '127.0.0.1', port: service.port, path: '/api/events?change=sample-change', headers: { host: `127.0.0.1:${service.port}` } },
+        (res) => {
+          expect(res.statusCode).toBe(200);
+          expect(res.headers['content-type']).toContain('text/event-stream');
+          expect(res.headers['cache-control']).toBe('no-store');
+          res.setEncoding('utf8');
+          const timer = setTimeout(() => {
+            req.destroy();
+            reject(new Error(`Timed out waiting for graph-delta SSE event. Seen: ${events.join(', ')}`));
+          }, 5000);
+          res.on('data', (chunk: string) => {
+            buffer += chunk;
+            const frames = buffer.split('\n\n');
+            buffer = frames.pop() ?? '';
+            for (const frame of frames) {
+              const eventLine = frame.split('\n').find((line) => line.startsWith('event: '));
+              if (!eventLine) continue;
+              const eventName = eventLine.slice('event: '.length);
+              events.push(eventName);
+              if (eventName === 'snapshot' && !updated) {
+                updated = true;
+                const tasksFile = path.join(root, 'tspec', 'changes', 'sample-change', 'tasks.org');
+                void fs.writeFile(tasksFile, [
+                  '#+TITLE: Tasks',
+                  '#+TSPEC_TASK_MODEL: workflow-v1',
+                  '#+TODO: TODO DOING | DONE CANCELLED ABORTED',
+                  '* DOING Updated task title',
+                  ':PROPERTIES:',
+                  ':ID: task-public-id',
+                  ':END:',
+                  'UPDATED_BODY',
+                  '*** Criteria',
+                  '- remains read only',
+                  '',
+                ].join('\n'));
+              }
+              if (eventName === 'graph-delta') {
+                clearTimeout(timer);
+                req.destroy();
+                resolve();
+              }
+            }
+          });
+        }
+      );
+      req.on('error', (error) => {
+        if (events.includes('graph-delta')) resolve();
+        else reject(error);
+      });
+    });
+
+    expect(events).toContain('changes');
+    expect(events).toContain('snapshot');
+    expect(events).toContain('graph-delta');
+  });
 });

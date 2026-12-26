@@ -6,7 +6,7 @@ import { buildOrgTaskGraphTimeline } from '../../src/core/org-task-graph-svg-tim
 import { renderOrgTaskGraphHtml } from '../../src/core/org-task-graph-html.js';
 import { parseOrgTasksDocument } from '../../src/core/parsers/org-tasks.js';
 import { TASK_GRAPH_HTML_DATA_PLACEHOLDER, TASK_GRAPH_HTML_TEMPLATE, TASK_GRAPH_HTML_TITLE_PLACEHOLDER } from '../../src/core/templates/task-graph-html.js';
-import { WIKI_UNAVAILABLE_MESSAGES } from '../../src/core/org-task-graph-wiki.js';
+import { WIKI_UNAVAILABLE_MESSAGES, wikiUnavailableMessage } from '../../src/core/org-task-graph-wiki.js';
 
 const source = [
   '#+TSPEC_TASK_MODEL: workflow-v1',
@@ -825,7 +825,61 @@ describe('task graph HTML design principles view', () => {
       runtime.setPayload({ status: 'unavailable', reason: unknownReason });
       runtime.click('wiki-refresh');
       await settle();
+      expect(runtime.dom.byId['wiki-content'].children[0].textContent).toBe(wikiUnavailableMessage(unknownReason));
       expect(runtime.dom.byId['wiki-content'].children[0].textContent).toBe(WIKI_UNAVAILABLE_MESSAGES.active_core_fixed_failed);
+    }
+  });
+
+  it('updates TOC headings on refresh, clears old content on version-mismatch, and keeps fixed failures stable', async () => {
+    const runtime = wikiRuntime(renderOrgTaskGraphHtml(fixture()));
+    runtime.setPayload({
+      status: 'ready',
+      schemaVersion: 1,
+      coreVersion: '1.0.0',
+      contentSha256: 'a'.repeat(64),
+      content: '* Old Top\nold paragraph\n',
+    });
+    runtime.click('wiki-open');
+    await settle();
+    expect(runtime.dom.byId['wiki-toc'].children.map((node) => node.textContent)).toEqual(['Old Top']);
+
+    runtime.setPayload({
+      status: 'ready',
+      schemaVersion: 1,
+      coreVersion: '1.1.0',
+      contentSha256: 'b'.repeat(64),
+      content: '* New Top\n** New Sub\nnew paragraph\n',
+    });
+    runtime.click('wiki-refresh');
+    await settle();
+    expect(runtime.dom.byId['wiki-toc'].children.map((node) => node.textContent)).toEqual(['New Top', 'New Sub']);
+    expect(runtime.dom.byId['wiki-version'].textContent).toBe('torcho-core 1.1.0');
+    expect(runtime.dom.byId['wiki-checksum'].textContent).toBe('b'.repeat(64));
+
+    runtime.setPayload({
+      status: 'version-mismatch',
+      receivedSchemaVersion: 2,
+      supportedSchemaVersion: 1,
+      binaryVersion: '1.2.0',
+      content: '* Leaked\nold or leaked\n',
+    });
+    runtime.click('wiki-refresh');
+    await settle();
+    expect(runtime.dom.byId['wiki-status'].textContent).toBe('设计原则版本不匹配');
+    expect(runtime.dom.byId['wiki-meta'].hidden).toBe(true);
+    expect(runtime.dom.byId['wiki-toc'].children).toEqual([]);
+    expect(runtime.dom.byId['wiki-content'].textContent).not.toContain('new paragraph');
+    expect(runtime.dom.byId['wiki-content'].textContent).not.toContain('Leaked');
+
+    for (const reason of ['active_core_outside_repository', 'wsl_guest_path_unsupported'] as const) {
+      runtime.setPayload({ status: 'unavailable', reason });
+      runtime.click('wiki-refresh');
+      await settle();
+      const firstText = runtime.dom.byId['wiki-content'].children.map((node) => node.textContent);
+      runtime.click('wiki-refresh');
+      await settle();
+      expect(runtime.dom.byId['wiki-content'].children.map((node) => node.textContent)).toEqual(firstText);
+      expect(firstText).toEqual([WIKI_UNAVAILABLE_MESSAGES[reason]]);
     }
   });
 });
