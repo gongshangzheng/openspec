@@ -84,7 +84,7 @@ Independent verification by change-quick-verifier on HEAD 14eda9cf (merge of 1f6
 :END:
 Accepted by change-quick-verifier after independent verification.
 
-* VERIFY Wire CLI, reusable sync/archive APIs, and documentation
+* DONE Wire CLI, reusable sync/archive APIs, and documentation
 :PROPERTIES:
 :ID: b1e2c3d4-1111-4111-8111-000000000003
 :HANDLE: quick-cli-sync-archive-docs
@@ -111,6 +111,25 @@ Accepted by change-quick-verifier after independent verification.
 :RECORDED_AT: 2026-12-26T16:31:07.772Z
 :END:
 Updated src/cli/commands/change.ts, src/cli/command-definitions/registry.ts, src/commands/change-quick.ts, src/core/templates/skill-templates.ts, skills/tspec/SKILL.md (via pnpm run generate:skills), schemas/spec-driven-org/schema.yaml, and parity hash in test/core/templates/skill-templates-parity.test.ts (via pnpm run regen:parity-hashes). CLI help now shows --summary <org> without --add-req/--remove-req; normalizeSummary and renderProposal preserve multiline Org lists and links without double-bulleting; skill/schema docs state quick is available with --summary <org> and boundary restrictions; syncResolvedChange and ArchiveCommand.executeQuick remain non-interactive reusable entry points. Added unmocked CLI E2E test coverage in test/cli-e2e/change-quick.test.ts. Verified: pnpm run build (pass), pnpm exec tsc --noEmit (pass), focused eslint on modified src/ files (pass), vitest 10/10 files 379/379 tests passed (change-quick 14/14, change-new-template-contract 4/4, skillssh-parity 3/3, skill-templates-parity 36/36, schema-template-contract 4/4, skill-template-contract 2/2, sync 3/3, sync-native-org-specs 1/1, archive-org 7/7, archive 305/305), and node bin/tspec.js change validate --all --strict --no-cache (32 passed, 0 failed).
+*** [PASS] 2026-12-26T16:32:35.841Z Independent verifier (change-quick-docs-verifier) pass on 7bb37ebe (fc1dbf2c)
+:PROPERTIES:
+:ID: 88e5dcb4-1ce0-4ebf-8f9a-140a3406817b
+:SLUG: record-2
+:RESULT: pass
+:CRITERIA_SHA256: 5a4733ce6efb6d1431a45dae8dd6aff00c41eeafc78049c0fc5b613a088e6871
+:RECORDED_AT: 2026-12-26T16:32:35.841Z
+:END:
+Independent verification by change-quick-docs-verifier on HEAD 7bb37ebe (merge of fc1dbf2c). Reviewed all 9 modified files in fc1dbf2c (schemas/spec-driven-org/schema.yaml, skills/tspec/SKILL.md, src/cli/command-definitions/registry.ts, src/cli/commands/change.ts, src/commands/change-quick.ts, src/core/templates/skill-templates.ts, test/cli-e2e/change-quick.test.ts, test/core/templates/skill-templates-parity.test.ts, and tspec/changes/change-quick/tasks.org) against Criterion entry of quick-cli-sync-archive-docs and change-quick specs. Confirmed zero mocks across all 5 test files, ~tspec change quick --help~ exposes --summary <org> without --summary <text>, --add-req, or --remove-req, normalizeSummary and renderProposal preserve multiline Org lists and links without double-bulleting, and skill/schema docs describe quick as available with explicit boundary restrictions and no remaining not-yet-implemented wording. Non-blocking note: test/cli-e2e/change-quick.test.ts:821 derives repoRoot via new URL(import.meta.url).pathname rather than fileURLToPath(import.meta.url) or import.meta.dirname (Windows portability). Verified: pnpm run build exit 0, pnpm exec tsc --noEmit exit 0, focused eslint on 4 src/ files exit 0, vitest 5/5 files 59/59 tests (change-quick 14/14, skill-templates-parity 36/36, skillssh-parity 3/3, schema-template-contract 4/4, skill-template-contract 2/2), and ~tspec change validate --all --strict --no-cache~ (32 passed, 0 failed).
+*** [PASS] 2026-12-26T16:32:36.138Z Accepted by change-quick-docs-verifier
+:PROPERTIES:
+:ID: 8e132a9b-7591-4f9b-8d6a-05b0a32f2188
+:SLUG: record-3
+:RESULT: pass
+:CRITERIA_SHA256: 5a4733ce6efb6d1431a45dae8dd6aff00c41eeafc78049c0fc5b613a088e6871
+:RECORDED_AT: 2026-12-26T16:32:36.138Z
+:RECORDER: change-quick-docs-verifier
+:END:
+Accepted by change-quick-docs-verifier after independent verification.
 
 * TODO Add integration coverage for quick boundary and apply paths
 :PROPERTIES:
