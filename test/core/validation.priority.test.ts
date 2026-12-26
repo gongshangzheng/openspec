@@ -200,4 +200,33 @@ describe('priority validation diagnostics', () => {
         "Invalid :PRIORITY: value 'urgent' on task bad-leaf at '1' (tasks.org:8); expected one of: high, normal, low",
     });
   });
+
+  it('reports ERROR for invalid change-level priority via CLI while preserving unknown-key warnings', async () => {
+    await fs.writeFile(
+      path.join(changeDir, METADATA_FILENAME),
+      'schema: spec-driven-org\nskip_specs: true\npriority: urgent\nmystery_key: true\n',
+      'utf-8'
+    );
+
+    const result = await runCLI(['change', 'validate', 'demo-priority', '--json'], { cwd: rootDir });
+    expect(result.exitCode).not.toBe(0);
+    const payload = JSON.parse(result.stdout) as {
+      items: Array<{ valid: boolean; issues: Array<{ level: string; path: string; message: string }> }>;
+    };
+    expect(payload.items[0].valid).toBe(false);
+    expect(payload.items[0].issues).toContainEqual(
+      expect.objectContaining({
+        level: 'ERROR',
+        path: METADATA_FILENAME,
+        message: expect.stringMatching(/demo-priority.*\.tspec\.yaml.*high, normal, low/),
+      })
+    );
+    expect(payload.items[0].issues).toContainEqual(
+      expect.objectContaining({
+        level: 'WARNING',
+        path: METADATA_FILENAME,
+        message: expect.stringContaining('mystery_key'),
+      })
+    );
+  });
 });

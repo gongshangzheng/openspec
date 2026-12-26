@@ -54,12 +54,13 @@ Independently verified by verify-auditor on HEAD 07d3f64a: cited commits ccc4f28
 :RECORDER: verify-auditor
 :END:
 Accepted by verify-auditor after independent verification.
-** TODO 优先级排序与排序前拒绝
+** VERIFY 优先级排序与排序前拒绝
 :PROPERTIES:
 :ID: 37d48812-df8d-4efa-be89-ce6946ac76d9
 :HANDLE: priority-ordering
 :DEPENDS_ON: 16a62ada-f411-49ab-9937-89aea6cbf0d0
 :FILES: src/core/org-task-graph.ts,src/core/org-task-execution.ts,src/commands/task.ts,test/core/org-task-graph.test.ts,test/core/org-task-execution.test.ts
+:DRIVER: orca
 :END:
 实现共享比较器与拒绝断言；单项 ~task next~ 取优先级最高的未结束叶，~--runnable~ 排序可开始与可续做，~--waves~ 按同一顺序访问；受阻列表保持文档序；JSON 暴露声明的 ~priority~。
 *** Criteria
@@ -70,6 +71,16 @@ Accepted by verify-auditor after independent verification.
 :VERIFIER: intelligence
 :END:
 ~task next~：较晚出现的高优先级叶先于更早的普通叶；同优先级回落到位置；未声明等同 ~normal~；受阻选择语义不变。~--runnable~ 的可开始与可续做按优先级、位置、~orgId~ 排序；受阻列表保持文档顺序；~--waves~ 按新访问顺序打包且结果确定。词汇外优先级使 ~task next~、~--runnable~、~--waves~ 非零报错并指出任务、行号与允许值，不输出回退顺序。~task list/show/next~ 的 JSON 仅在声明时带 ~priority~；~task tree~ 与 ~task list~ 顺序不变。~pnpm exec vitest run test/core/org-task-graph.test.ts test/core/org-task-execution.test.ts test/core/org-task-reading.test.ts~ 通过；~pnpm exec tsc --noEmit~ 通过。
+*** Evidences
+**** [PASS] 2026-12-26T15:32:41.471Z Verified priority ordering, --dispatch exposure, zero cache persistence, and pre-sort rejection
+:PROPERTIES:
+:ID: af8714c9-36bd-4626-888e-30f069a8239a
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 2c18d6857c21ef8e80d6908e77a519685f47abe98d68867d86cad8f1c540a733
+:RECORDED_AT: 2026-12-26T15:32:41.471Z
+:END:
+Exposed declared priority through taskDispatchDeclaration in src/commands/task.ts (used by task tree/show --dispatch --json and task next --runnable --dispatch --json) and updated --dispatch help text in src/cli/commands/task.ts; existing selectNextOrgTask, selectRunnableOrgTasks, groupOrgTaskWaves, assertDispatchPriorities, and non-priority task-graph cache (src/core/org-task-graph-store.ts) are verified. Added CLI test in test/commands/org-task-reading.test.ts covering tree document order, --dispatch exposure, runnable/waves priority ordering, absence of priority in task-graph.json, and non-zero pre-sort rejection on task next, --runnable, and --waves for :PRIORITY: urgent. Verified: pnpm run build, pnpm exec tsc --noEmit, focused eslint on src/commands/task.ts and src/cli/commands/task.ts, test/commands/org-task-reading.test.ts (27/27), test/core/org-task-graph.test.ts (27/27), test/core/org-task-execution.test.ts (27/27), test/core/parsers/org-task-priority.test.ts (11/11), test/core/task-next-candidates.test.ts (6/6), and test/core/task-next-groups.test.ts (2/2).
 ** TODO 创建与编辑优先级及 JSON 暴露
 :PROPERTIES:
 :ID: 611f82f6-0483-414b-88c4-3d97e80b3fb3
@@ -137,12 +148,13 @@ Independently verified by verify-auditor on HEAD 07d3f64a: cited commit 0325aeb8
 :RECORDER: verify-auditor
 :END:
 Accepted by verify-auditor after independent verification.
-** TODO tspec change list --sort priority 与 --sort 校验
+** VERIFY tspec change list --sort priority 与 --sort 校验
 :PROPERTIES:
 :ID: 919be696-e72d-470b-922f-f5f8f53604e8
 :HANDLE: priority-list
 :DEPENDS_ON: ef9fad60-c427-4669-baf5-6e36f54dfd94
 :FILES: src/core/list.ts,src/cli/index.ts,test/core/list.test.ts,test/cli-e2e/list-priority.test.ts
+:DRIVER: orca
 :END:
 新增显式排序模式，按有效优先级（未声明为 ~normal~）排序、同级按 change 名升序；默认 ~recent~ 与 ~name~ 不读取 ~priority~；未知 ~--sort~ 值报错。
 *** Criteria
@@ -153,12 +165,23 @@ Accepted by verify-auditor after independent verification.
 :VERIFIER: intelligence
 :END:
 ~tspec change list --sort priority~ 对 ~high~、~normal~、~low~ 输出正确顺序，同级按名称升序，且不依赖最后修改时间。非法 change priority：命令非零退出，消息包含 change 名、~.openspec.yaml~ 与允许值，且不输出部分表格或 JSON。~tspec change list --json --sort priority~ 仅为声明了优先级的 change 返回 ~priority~；默认模式不读取也不输出该字段。~tspec change list --sort newest~ 报错并列出 ~recent~、~name~、~priority~；~pnpm exec vitest run test/core/list.test.ts~ 与新增 e2e 通过；~pnpm exec tsc --noEmit~ 通过。
-* TODO 非法优先级的 validate ERROR
+*** Evidences
+**** [PASS] 2026-12-26T15:32:49.922Z Verified change list --sort priority, --sort validation, and added CLI e2e suite
+:PROPERTIES:
+:ID: 2a07d907-5dbf-40a5-a104-37e5005338c4
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: e14eeb2c8fabe062c5a5dbae5e5ad1f6e5243de04a3de6f17f08c0766a9db12d
+:RECORDED_AT: 2026-12-26T15:32:49.922Z
+:END:
+Verified src/core/list.ts and src/commands/list.ts implement explicit --sort priority (high, normal, low, undeclared as normal, name ascending tie-break independent of mtime), isolate default recent/name modes from invalid priority metadata, emit priority in JSON only when declared and --sort priority is active, fail before table/JSON output on invalid priority with change name, .tspec.yaml (current METADATA_FILENAME replacing legacy .openspec.yaml), and allowed values, and reject unknown --sort values listing recent, name, priority. Added test/cli-e2e/list-priority.test.ts covering all scenarios without mocks. Verified: test/core/list.test.ts (53/53), test/cli-e2e/list-priority.test.ts (all passing), pnpm run build, and pnpm exec tsc --noEmit.
+* VERIFY 非法优先级的 validate ERROR
 :PROPERTIES:
 :ID: a163a8b7-e271-4788-bd41-6db1ee2f6564
 :HANDLE: priority-validation
 :DEPENDS_ON: 16a62ada-f411-49ab-9937-89aea6cbf0d0, ef9fad60-c427-4669-baf5-6e36f54dfd94
 :FILES: src/core/validation/validator.ts,test/core/validation.priority.test.ts
+:DRIVER: orca
 :END:
 在 ~validate~ 中把非法 change priority 与词汇外叶 priority 报为 ERROR，带来源与允许值；~archive~ 与其他 metadata 读取不受影响。
 ** Criteria
@@ -169,6 +192,16 @@ Accepted by verify-auditor after independent verification.
 :VERIFIER: intelligence
 :END:
 非法 ~.openspec.yaml~ priority 报 ERROR（path 为 ~.openspec.yaml~），退出非零；合法时该 change 仍按现有规则判定。叶 ~:PRIORITY: urgent~ 报 ERROR 并带文件与行号；同 change 的其他校验项与未知键 WARNING 不变。~validate~ 行为不因优先级改动 ~archive~；~pnpm exec vitest run test/core/validation.priority.test.ts~（新增）与现有 validate 测试通过；~pnpm exec tsc --noEmit~ 通过。
+** Evidences
+*** [PASS] 2026-12-26T15:32:50.818Z Verified validate ERROR diagnostics for invalid change-level and leaf-level priorities
+:PROPERTIES:
+:ID: 0cc2126c-5a0e-4130-b754-f31b210232cd
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 7ae09637d484862c08c21cd9393b06a76435ed73efe453a7bceb66b8f486378d
+:RECORDED_AT: 2026-12-26T15:32:50.818Z
+:END:
+Verified src/core/validation/validator.ts emits ERROR on .tspec.yaml (current METADATA_FILENAME replacing legacy .openspec.yaml) for invalid change priority and ERROR with file and line for out-of-vocabulary leaf :PRIORITY:, leaving archive (no priority references in src/core/archive.ts) and unknown-key WARNINGs unaffected. Added CLI integration test in test/core/validation.priority.test.ts asserting non-zero exit and ERROR on .tspec.yaml alongside preserved unknown-key WARNING for mystery_key. Verified: test/core/validation.priority.test.ts (6/6), test/core/validation.unknown-metadata-keys.test.ts (10/10), test/utils/change-metadata.test.ts (47/47), pnpm run build, and pnpm exec tsc --noEmit.
 * DOING 文档与 schema 指令
 :PROPERTIES:
 :ID: fd48bc9b-cc45-4f58-bce8-5773c4aecb57
@@ -220,11 +253,12 @@ Independently verified by verify-auditor on HEAD 07d3f64a: cited commits 03d6565
 :RECORDER: verify-auditor
 :END:
 Accepted by verify-auditor after independent verification.
-** TODO CLI 与 agent 契约文档
+** VERIFY CLI 与 agent 契约文档
 :PROPERTIES:
 :ID: 861f4ef3-de86-4d62-b5fc-f16124ee2318
 :HANDLE: priority-contract-docs
 :FILES: docs/cli.md,docs/agent-contract.md,docs/commands.md
+:DRIVER: orca
 :END:
 在 ~docs/cli.md~ 记录 ~list --sort priority~、未知 ~--sort~ 报错、~task create/edit --priority~、JSON 字段与非法值行为；在 ~docs/agent-contract.md~ 与 ~docs/commands.md~ 同步说明；声明最低 CLI 版本。当前仓库不存在 ~docs/cli.md~、~docs/agent-contract.md~ 与 ~docs/commands.md~；现行 CLI 参考 ~docs-lab/reference/cli.md~ 已补充 ~change list --sort priority~ 与 ~task create/edit --priority~ 说明，最低 CLI 版本声明待定。
 *** Criteria
@@ -235,6 +269,16 @@ Accepted by verify-auditor after independent verification.
 :VERIFIER: intelligence
 :END:
 ~docs/cli.md~ 覆盖 list 的三种排序、优先级取值与非法值、task 命令选项与 JSON 字段。~docs/agent-contract.md~ 与 ~docs/commands.md~ 的字段与命令描述与实现一致。文档声明最低 CLI 版本，并说明旧版可能静默忽略优先级，不声称已验证旧版行为。
+*** Evidences
+**** [PASS] 2026-12-26T15:32:51.613Z Updated canonical docs-lab CLI and change-metadata references with priority contract and minimum CLI version 0.1.0
+:PROPERTIES:
+:ID: 817383a3-a5de-4d09-a3e9-f2cc84d5bf3d
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: abc0a13b6e78657d5f0bc70e0961651fa5f307d1d14d02108d072a3ca5920491
+:RECORDED_AT: 2026-12-26T15:32:51.613Z
+:END:
+Repository has no docs/cli.md, docs/agent-contract.md, or docs/commands.md; updated the live canonical references docs-lab/reference/cli.md and docs-lab/reference/configuration/change-metadata.md without creating duplicate stubs. Documented: change list --sort recent|name|priority, .tspec.yaml filename, deterministic name tie-breaking, non-zero rejection without partial output, unknown --sort error, task create/edit --priority and split non-inheritance, --dispatch and runnable/waves priority JSON exposure (omitted when undeclared or on parents, not persisted in task-graph.json), wave packing order by priority/position/orgId, validate ERROR behavior, isolation of recent/name/status/instructions/archive from invalid priority, and minimum CLI version 0.1.0 (older versions were not tested and may silently ignore priority declarations without error). Note: independent verifier should confirm docs-lab paths satisfy this leaf rather than legacy docs/ paths.
 * TODO 独立验证优先级变更
 :PROPERTIES:
 :ID: 0098d8f1-2d26-475c-844e-d7770ec2aed9

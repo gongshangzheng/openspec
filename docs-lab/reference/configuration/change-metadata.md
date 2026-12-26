@@ -17,6 +17,7 @@ Each change keeps its metadata at `tspec/changes/<change-name>/.openspec.yaml`, 
 | `initiative` | map: `store` and `id` | No | Records the initiative this change belongs to |
 | `skip_specs` | boolean | No | Declares the change makes no spec deltas, so zero deltas validate |
 | `retire_capabilities` | boolean | No | Authorizes archive to delete a capability this change empties |
+| `priority` | string (`high`, `normal`, `low`) | No | Declares change priority for `tspec change list --sort priority` |
 
 ### schema
 
@@ -41,6 +42,12 @@ Declares the change intentionally makes no spec deltas: a pure refactor, tooling
 ### retire_capabilities
 
 Authorizes archive to retire a capability. When this change's REMOVED deltas take away the last requirement a capability has, archive deletes that capability's main spec instead of stopping. The flag exists because the deletion is only recoverable from git, so it stays the author's call.
+
+### priority
+
+Optional top-level priority for browsing and planning order. Accepted values form a closed vocabulary: `high`, `normal`, or `low` (omitted counts as `normal`). Numeric values, uppercase variants, aliases, and empty values are invalid.
+
+Only `tspec change list --sort priority` and `tspec change validate` interpret `priority` (in `.tspec.yaml` on current releases). `change list` with `recent` or `name` does not read it, and `status`, `instructions`, and `archive` do not fail when `priority` is invalid. `tspec change list --sort priority` exits non-zero without partial output on any invalid `priority`, and `tspec change validate` reports an `ERROR` with the allowed values. Change priority does not introduce cross-change scheduling. Minimum CLI version: `0.1.0`; older CLI versions were not tested and may silently ignore `priority` without error.
 
 ### Extension keys
 

@@ -123,7 +123,7 @@ export function registerTaskCommand(
   const addTaskReadFieldFlags = (command: Command): Command => command
     .option('--identity-ids', 'Include the full 36-character Org ID in the id field')
     .option('--hierarchy', 'Include parent, children, and dependency tasks')
-    .option('--dispatch', 'Include files, resources, driver, taskRole, and effort');
+    .option('--dispatch', 'Include files, resources, driver, taskRole, effort, and priority');
 
   const nextCmd = addSharedOrgTaskFlags(
     task
