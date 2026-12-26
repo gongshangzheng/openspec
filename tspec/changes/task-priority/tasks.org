@@ -404,11 +404,12 @@ Independently verified by priority-verifier-2 on HEAD 80bf3742 (including a4de22
 :RECORDER: priority-verifier-2
 :END:
 Accepted by priority-verifier-2 after independent verification.
-* TODO 独立验证优先级变更
+* VERIFY 独立验证优先级变更
 :PROPERTIES:
 :ID: 0098d8f1-2d26-475c-844e-d7770ec2aed9
 :HANDLE: priority-integration
 :DEPENDS_ON: 37d48812-df8d-4efa-be89-ce6946ac76d9, 611f82f6-0483-414b-88c4-3d97e80b3fb3, 919be696-e72d-470b-922f-f5f8f53604e8, a163a8b7-e271-4788-bd41-6db1ee2f6564, 70164241-23b3-4401-a97e-6fa75da8149e, 861f4ef3-de86-4d62-b5fc-f16124ee2318
+:DRIVER: orca
 :END:
 在独立环境复跑关键路径：未声明时行为不变、非法值拒绝、两级排序、JSON 契约与文档一致性；不写业务文件。
 ** Criteria
@@ -419,3 +420,13 @@ Accepted by priority-verifier-2 after independent verification.
 :VERIFIER: intelligence
 :END:
 在临时项目复跑：未声明优先级的 change 排序与任务选择与基线一致；非法 ~.openspec.yaml~ priority 使 ~change list --sort priority~ 失败且 ~validate~ 报 ERROR；词汇外 ~:PRIORITY:~ 使排序命令失败。复跑 ~pnpm exec vitest run~ 的相关套件（list、org-task-reading/graph/execution/editor、change-metadata、validation）与 ~pnpm exec tsc --noEmit~，独立记录命令与结果。验证系统任务图缓存不新增 priority 字段、~task tree~ 仍按文档顺序、默认 ~tspec change list~ 不读 metadata。
+** Evidences
+*** [PASS] 2026-12-26T15:46:24.759Z Verified full task-priority lifecycle e2e and all 16 related vitest suites (322/322)
+:PROPERTIES:
+:ID: e38826dc-d975-4081-b287-a20cbecfe8a9
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: c243759eb585c6f744849a03108c62f7ff4c4afcbb6d1bd37772c8232a3a28a3
+:RECORDED_AT: 2026-12-26T15:46:24.759Z
+:END:
+Fast-forwarded branch to main (ee5c8c6e, including 0a31f8e6 so all six prerequisites are DONE). Added unmocked CLI E2E suite test/cli-e2e/task-priority-lifecycle.test.ts covering baseline undeclared parity, create --priority, change list --sort priority/name/recent isolation (and .tspec.yaml replacing legacy .openspec.yaml), show/tree --dispatch document-order preservation, task next / --runnable / --waves priority ordering with blocked document order, no cross-change scheduling when --change is omitted, task-graph.json cache isolation (no priority/PRIORITY field persisted), edit preservation and previewHash participation, clear with empty string, invalid change-level and leaf-level rejection, structured validate ERROR diagnostics alongside preserved unknown-key WARNINGs, status/instructions isolation, and structural parent-task :PRIORITY: errors. Verified: pnpm run build (pass), pnpm exec tsc --noEmit (pass), no src/ files modified, 15/15 existing priority vitest suites (320/320 pass: list-priority, task-priority-editing, list, org-task-priority, org-task-reading, org-task-graph, org-task-execution, org-task-editor, org-task-dispatch, task-next-candidates, task-next-groups, change-metadata, validation.priority, validation.unknown-metadata-keys, schema-template-contract), test/cli-e2e/task-priority-lifecycle.test.ts (2/2 pass; 16/16 suites, 322/322 tests total), and node bin/tspec.js change validate --all --strict (32/32 pass). Contract notes confirmed: task next --change <id> returns all ready tasks sorted by priority/position/orgId, and collectOrgTaskPriorityIssues reports the task :ID: with file and line.
