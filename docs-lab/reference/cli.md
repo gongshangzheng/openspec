@@ -1583,6 +1583,7 @@ Reads and advances the work inside an Org change. Org-format changes keep the ta
 ```bash
 tspec task tree [id] [--depth <n>] --change add-rate-limit
 tspec task tree --depth 2 --change add-rate-limit --json
+tspec task list 1.2 --change add-rate-limit --sections criteria,evidences --json
 tspec task next --change add-rate-limit --runnable --waves
 tspec task next --change add-rate-limit --start --role executor
 tspec task show 1.2 --change add-rate-limit --json
@@ -1595,6 +1596,7 @@ tspec task batch --action start --task id:0d1f… --task id:5c2a…
 | Subcommand | What it does |
 |---|---|
 | `tree [id] [--depth <n>]` | Show the task tree with short handles and short IDs; default depth 1 lists top-level tasks, `<id>` narrows to one subtree, and `--depth` expands layers. |
+| `list <task-id>` | List direct `Criteria` or `Evidences` entries of one task; requires `--sections <criteria,evidences>` and `--change <id>`. |
 | `show <task-id...>` | Show one or more tasks by handle, short ID, or `id:<org-id>` in input order (fails atomically if any selector is ambiguous or invalid). |
 | `next` | Find the next leaf task, or list every candidate with `--runnable`. |
 | `check-id <position>` | Check whether a position is free without writing. |
@@ -1609,7 +1611,7 @@ tspec task batch --action start --task id:0d1f… --task id:5c2a…
 | `reopen`, `cancel`, `abort`, `unstart` | Undo delivery, cancel unfinished work, record a failed attempt, or return a `DOING`/`ABORTED` leaf to `TODO`. |
 | `ready` | Check that every task is DONE with passing evidence. |
 
-Every subcommand takes `--change <id>`, `--store <id>`, and `--json`. Read subcommands (`tree`, `show`, `next`) use positional handles and change-unique short IDs (at least 8 characters) by default. Use `--identity-ids` for full UUIDs, `--hierarchy` for `parent`, `children`, and `dependencyTasks`, and `--dispatch` for `files`, `resources`, `driver`, `taskRole`, `effort`, and `priority`. `show` also selects body fields with `--sections`. Subcommands that write also take `--preview` and `--preview-hash <hash>`. `tree`, `show`, `next`, `check-id`, and `ready` never write into the repository; derived task-graph cache entries live exclusively in the OS cache directory (`<cacheRoot>/task-graph`), never as `task-graph.json` or `graph.json` in the change folder. `task list`, `task current`, and `task graph` are rejected as unknown commands; consumers read the internal read-only task graph interface, while `tspec graph` remains the human-facing live graph.
+Every subcommand takes `--change <id>`, `--store <id>`, and `--json`. Read subcommands (`tree`, `show`, `next`) use positional handles and change-unique short IDs (at least 8 characters) by default. Use `--identity-ids` for full UUIDs, `--hierarchy` for `parent`, `children`, and `dependencyTasks`, and `--dispatch` for `files`, `resources`, `driver`, `taskRole`, `effort`, and `priority`. `show` also selects body fields with `--sections`, and `list <task-id>` requires `--sections <criteria,evidences>` to list direct child titles and slugs of one task without bodies or properties. Subcommands that write also take `--preview` and `--preview-hash <hash>`. `tree`, `list`, `show`, `next`, `check-id`, and `ready` never write into the repository; derived task-graph cache entries live exclusively in the OS cache directory (`<cacheRoot>/task-graph`), never as `task-graph.json` or `graph.json` in the change folder. Global selector-less `task list`, `task current`, and `task graph` are rejected as unknown usage or unknown commands; consumers read the internal read-only task graph interface, while `tspec graph` remains the human-facing live graph.
 
 `task unstart <selector> --reason <text> [--force]` returns a `DOING` or `ABORTED` leaf to `TODO`. A `DOING` target requires `--force`, which the caller passes only after stopping the task's orch run and lease; without it the command fails with `task_in_progress` and writes nothing. The write appends a `[REOPENED]` record bound to the current criteria hash, so an older `PASS` no longer counts, and re-materializes the parent to `TODO` when no other `DOING` or delivered leaf remains.
 

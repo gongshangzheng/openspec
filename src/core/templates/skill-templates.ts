@@ -32,6 +32,7 @@ Use this skill whenever the user asks to start, inspect, revise, execute, valida
 - \`tspec spec show "<spec-id>" --json\` — requirement catalog; add \`--req <name>\` for one requirement and its scenarios
 - \`tspec fsm list --json\` / \`tspec fsm show <slug> [--state <id>] [--event <name>] --json\` — slug, lifecycle, states and counts; expand matching transitions with \`--state\` or \`--event\`, and add \`--change <id>\` to either command to read only that change
 - \`tspec task tree [id] [--depth <n>] --change "<name>" --json\` — task tree with short handles and short IDs; default depth 1 lists top-level tasks, \`--depth\` expands layers, and \`--identity-ids\`, \`--hierarchy\`, \`--dispatch\` add named fields
+- \`tspec task list <task-id> --change "<name>" --sections criteria,evidences --json\` — direct Criteria or Evidences titles and slugs of one task (selector-less global \`task list\` is rejected)
 - \`tspec task next --change "<name>" --json\` — next leaf task using short handles and short IDs
 - \`tspec task list <handle|short-id> --change "<name>" --sections criteria,evidences --json\` — list direct Criteria or Evidences entry titles and short slugs
 - \`tspec task show <handle|short-id> --change "<name>" --json\` — one task by handle, short ID, or \`id:<uuid>\`; \`--sections\` selects body parts, or \`--criterion <slug,...>\` / \`--evidence <slug,...>\` expands selected entry bodies (mutually exclusive with \`--sections\`)
