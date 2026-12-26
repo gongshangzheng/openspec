@@ -143,6 +143,37 @@ describe('built-in schema and template contract', () => {
     expect(parsedTasks.tasks.some(entry => entry.task.state === 'TODO')).toBe(true);
   });
 
+  it('spec-driven-org: schema instructions and tasks template document submit/accept/reject and Core-bound recorders without task done', () => {
+    const schema = loadSchema(path.join(REPO_ROOT, 'schemas', 'spec-driven-org', 'schema.yaml'));
+    const tasksInstruction = schema.artifacts.find(artifact => artifact.id === 'tasks')?.instruction ?? '';
+    const applyInstruction = schema.apply?.instruction ?? '';
+    const tasksTemplate = readSchemaFile('spec-driven-org', path.join('templates', 'tasks.org'));
+    const canonicalDirective = '#+TODO: TODO DOING VERIFY WAITING | DONE CANCELLED ABORTED';
+
+    expect(tasksInstruction).toContain(canonicalDirective);
+    expect(tasksTemplate).toContain(canonicalDirective);
+
+    for (const [label, text] of [
+      ['tasks.instruction', tasksInstruction],
+      ['apply.instruction', applyInstruction],
+      ['templates/tasks.org', tasksTemplate],
+    ] as const) {
+      expect(text, `${label} must not reference the old directive`).not.toContain('#+TODO: TODO DOING | DONE CANCELLED');
+      expect(text, `${label} must not reference task done`).not.toMatch(/\btask done\b/i);
+      expect(text, `${label} must not instruct --recorder on task accept`).not.toMatch(/task accept[^\n]*--recorder/);
+      expect(text, `${label} must not instruct --recorder on task reject`).not.toMatch(/task reject[^\n]*--recorder/);
+      expect(text, `${label} must document task submit`).toContain('task submit');
+      expect(text, `${label} must document task accept`).toContain('task accept');
+      expect(text, `${label} must document task reject`).toContain('task reject');
+      expect(text, `${label} must document :DRIVER:`).toContain(':DRIVER:');
+      expect(text, `${label} must document Core-bound independent recorder`).toContain('Core-bound independent recorder');
+    }
+
+    expect(applyInstruction).toContain('torcho-core');
+    expect(applyInstruction).toContain('--criterion <slug> --reason');
+    expect(tasksTemplate).toContain('--criterion <slug> --reason');
+  });
+
   it('spec-driven: Markdown templates carry every section the instruction names', () => {
     const proposal = readSchemaFile('spec-driven', path.join('templates', 'proposal.md'));
     for (const heading of ['# Proposal', '## Why', '## What Changes', '## Capabilities', '## Impact']) {
