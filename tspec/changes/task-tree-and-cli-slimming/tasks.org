@@ -156,11 +156,12 @@ Independent verification by tree-verifier on HEAD e9d2783f (Merge commit 6d34241
 :END:
 Accepted by tree-verifier after independent verification.
 
-* TODO 实现跨 Change 的 task next 只读分组查询
+* VERIFY 实现跨 Change 的 task next 只读分组查询
 :PROPERTIES:
 :ID: 31e459af-4fe4-4f75-a63e-88fb3a21d011
 :HANDLE: cross-change-task-next
 :DEPENDS_ON: 4d26b021-d1a0-4c35-9dc1-f1b536edff25
+:DRIVER: orca
 :END:
 在 ~src/commands/task.ts~ 实现只读候选查询：默认扫描当前规划根全部可见 Active Change，按 Change 分组列出可启动叶任务并省略空组；~--change <slug,...>~ 按输入顺序筛选并保留显式空组。不迁移、不认领、不写入、不派发，写命令仍要求单一显式 Change。
 ** Criteria
@@ -180,6 +181,16 @@ Accepted by tree-verifier after independent verification.
 :END:
 核对默认查询不把隐藏 Change 的空组或名称泄露给主体，显式请求无权读取的 Change 按同一不可见规则拒绝；~task tree~、~task list~、~task show~ 与写命令仍拒绝缺少显式 Change 的调用，不把分组查询扩展成写入目标。
 验证场景：~Scenario: 缺少显式 change 参数时拒绝猜测~、~Scenario: 跨 Change 分组查询只读且保留显式空组~。
+** Evidences
+*** [PASS] 2026-12-26T15:59:29.716Z Verified cross-change task next grouping and added missing --change <name> repair hint
+:PROPERTIES:
+:ID: 18132e64-4a24-497c-a213-ac4d956f5f24
+:SLUG: record-1
+:RESULT: pass
+:CRITERIA_SHA256: 0ce862f50e138318a6e21428c433437a96eb2db5f38bfa0aa561a2b981f9923e
+:RECORDED_AT: 2026-12-26T15:59:29.716Z
+:END:
+Based on main (cdd09a2e, after 10a17eac). Cross-change read-only task next grouping was already landed in src/commands/task-next-groups.ts and src/commands/task-next-candidates.ts (6ac3cace); audited against entry-18 and entry-19 and fixed missing --change <name> repair hints in src/cli/index.ts (missingChangeFix for missingMandatoryOptionValue on required --change <id>, in both text stderr and JSON fix, preserving -- separator). Expanded unmocked CLI tests in test/commands/task-next-cli.test.ts with real 36-char UUIDs, duplicate/reversed --change order, empty/malformed --change rejection, hidden Change/task exclusion, SHA-256 recursive no-side-effect verification, and sole-active-Change refusal with --change <name> repair hint for task tree, task list, task show, and task start. Verified: pnpm run build (passed), pnpm exec tsc --noEmit (passed), focused eslint on src/cli/index.ts, src/commands/task-next-groups.ts, and src/commands/task-next-candidates.ts (passed), vitest (7 files, 40/40 tests passed), and node bin/tspec.js change validate --all --strict --no-cache (32/32 passed).
 
 * TODO 保留任务图内部只读数据接口
 :PROPERTIES:
